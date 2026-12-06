@@ -173,3 +173,8 @@ img{display:block}
 
 .toast{position:absolute;left:50%;bottom:96px;transform:translateX(-50%) translateY(10px);opacity:0;padding:10px 16px;border-radius:20px;font-size:12.5px;z-index:30;transition:.25s;pointer-events:none;white-space:nowrap}
 .toast.show{opacity:1;transform:translateX(-50%)}
+.media-head{background:linear-gradient(180deg,rgba(10,20,40,.6),rgba(10,20,40,.25) 65%,transparent)}
+.media-head .who small{display:inline-block;margin-top:2px;padding:1px 7px;border-radius:8px;background:rgba(0,0,0,.35);backdrop-filter:blur(6px)}
+.media-head .ava.brand{display:grid;place-items:center;background:linear-gradient(145deg,#ff9a3c,#b4400f);font-weight:700;font-size:15px;color:#fff;border-color:rgba(255,255,255,.5)}
+#screen-feed .media{max-height:calc(100dvh - 360px)}
+@media (min-width:600px){#screen-feed .media{max-height:calc(min(932px,100dvh - 40px) - 360px)}}

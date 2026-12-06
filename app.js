@@ -25,7 +25,7 @@ function post({ title, subtitle, blue, avatar, views, likes = 3612, comments = 5
         <img src="${A}g10.jpg" alt="Улица с сакурой">
       </div>
       <div class="media-head" data-action="profile">
-        <span class="ava">${avatar ? `<img src="${A + avatar}" alt="">` : ''}</span>
+        <span class="ava${avatar ? "" : " brand"}">${avatar ? `<img src="${A + avatar}" alt="">` : "H"}</span>
         <span class="who"><b>${title} ${icon('verified', 'badge')}</b><small class="${blue ? 'blue' : ''}">${subtitle}</small></span>
         <button class="more" aria-label="Ещё">${icon('more')}</button>
       </div>
