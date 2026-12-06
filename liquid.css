@@ -6,7 +6,7 @@
   --r1:.62;--r2:.3;                         /* rim highlight strength: lit side / opposite side */
   --rim:conic-gradient(from var(--la),rgba(255,255,255,var(--r1)) 0deg,rgba(255,255,255,.07) 55deg,rgba(255,255,255,.02) 130deg,
     rgba(255,214,184,var(--r2)) 180deg,rgba(255,255,255,.02) 230deg,rgba(255,255,255,.07) 305deg,rgba(255,255,255,var(--r1)) 360deg);
-  --drop-tint:rgba(255,255,255,.06);
+  --drop-tint:rgba(255,255,255,.07);
 }
 :where(.glass){position:relative}
 
@@ -45,19 +45,16 @@
 .bottom-nav{touch-action:none}
 .tabs{touch-action:pan-y}
 
-/* --- the drop: thick convex living glass, only on active / pressed controls --- */
+/* --- active / pressed controls: flat, slightly glossy glass --- */
 .lens,.chip.on,.att-tabs button.on span,.c-btn.is-send,.add-cart.added,.ca.off svg,.ca.active svg,
 .post-bar button::before,.p-like::before,.more::before,.chat-head .icon-btn::before,.att-x::before,.rec-bar button::before{
-  --r1:.95;--r2:.55;
+  --r1:.6;--r2:.26;
   background:
-    radial-gradient(70% 55% at var(--lx) calc(var(--ly)*.7),rgba(255,255,255,.5),rgba(255,255,255,0) 70%),
-    radial-gradient(85% 60% at calc(100% - var(--lx)) 105%,rgba(255,196,150,.42),rgba(255,196,150,0) 70%),
-    radial-gradient(120% 120% at 50% 50%,rgba(255,255,255,0) 55%,rgba(255,255,255,.14) 100%),
+    linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,.02) 60%,rgba(255,255,255,0)),
+    radial-gradient(120% 110% at var(--lx) var(--ly),rgba(255,255,255,.1),rgba(255,255,255,0) 60%),
     var(--drop-tint);
-  -webkit-backdrop-filter:blur(2.5px) saturate(220%) brightness(1.22) contrast(1.06);
-  backdrop-filter:blur(2.5px) saturate(220%) brightness(1.22) contrast(1.06);
-  box-shadow:inset 0 0 0 .5px rgba(255,255,255,.3),inset 0 9px 12px -9px rgba(255,255,255,.5),inset 0 -11px 13px -8px rgba(0,0,0,.3),
-    inset 0 -1.5px 1px -.5px rgba(255,225,200,.5),0 10px 22px rgba(0,0,0,.36),0 2px 5px rgba(0,0,0,.24);
+  -webkit-backdrop-filter:blur(8px) saturate(150%);backdrop-filter:blur(8px) saturate(150%);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.12),0 4px 14px rgba(0,0,0,.14);
 }
 .lens{position:absolute;left:0;top:0;z-index:0;pointer-events:none;border-radius:999px;will-change:transform,width;transition:opacity .3s}
 .nav-lens{border-radius:28px}
