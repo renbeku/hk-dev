@@ -178,3 +178,4 @@ img{display:block}
 .media-head .ava.brand{display:grid;place-items:center;background:linear-gradient(145deg,#ff9a3c,#b4400f);font-weight:700;font-size:15px;color:#fff;border-color:rgba(255,255,255,.5)}
 #screen-feed .media{max-height:calc(100dvh - 360px)}
 @media (min-width:600px){#screen-feed .media{max-height:calc(min(932px,100dvh - 40px) - 360px)}}
+.media{width:100%}
