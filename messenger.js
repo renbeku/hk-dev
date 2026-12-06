@@ -259,9 +259,7 @@
     sheet.querySelectorAll('.att-pane').forEach(p => p.classList.toggle('active', p.dataset.pane === tab));
     const t = { gallery: ['Галерея', 'Фото и видео'], mydocs: ['Мои документы', 'Снимки, фото и файлы из медкарты'], file: ['Файл', 'Отправка документов'], geo: ['Локация', 'Поделиться местоположением'] }[tab];
     $('attTitle').textContent = t[0]; $('attSub').textContent = t[1];
-    $('attDevice').innerHTML = icon(tab === 'mydocs' ? 'upload' : 'image');
-    $('attDevice').setAttribute('aria-label', tab === 'mydocs' ? 'Загрузить документ' : 'Открыть с устройства');
-    $('attDevice').style.visibility = tab === 'gallery' || tab === 'mydocs' ? 'visible' : 'hidden';
+    $('attDevice').style.visibility = tab === 'gallery' ? 'visible' : 'hidden';
     if (tab !== 'gallery' && tab !== 'mydocs') { selected = []; }
     if (tab === 'gallery') renderGallery();
     if (tab === 'mydocs') renderDocs();
@@ -346,7 +344,7 @@
   $('attBackdrop').addEventListener('click', closeSheet);
   $('attSendBtn').addEventListener('click', sendSelected);
   $('attCaption').addEventListener('keydown', e => { if (e.key === 'Enter') sendSelected(); });
-  $('attDevice').addEventListener('click', () => attTab === 'mydocs' ? $('fileUpload').click() : $('fileMedia').click());
+  $('attDevice').addEventListener('click', () => $('fileMedia').click());
   sheet.addEventListener('click', e => {
     const t = e.target.closest('[data-tab-att]'); if (t) return setAttTab(t.dataset.tabAtt);
     const s = e.target.closest('[data-sel]');
