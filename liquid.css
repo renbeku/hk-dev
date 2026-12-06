@@ -1,0 +1,74 @@
+/* ===== Liquid Glass (iOS 26 style) ===== */
+@property --glow{syntax:'<number>';inherits:true;initial-value:0}
+:root{
+  --spring:cubic-bezier(.34,1.56,.64,1);
+  --smooth:cubic-bezier(.32,.72,0,1);
+  --lg-fill:linear-gradient(145deg,rgba(255,255,255,.22) 0%,rgba(255,255,255,.05) 38%,rgba(255,255,255,.03) 62%,rgba(255,200,160,.14) 100%);
+  --lg-rim:inset 1.5px 1.5px 0 -.5px rgba(255,255,255,.55),inset -1.5px -1.5px 0 -.5px rgba(255,215,190,.28),
+    inset 0 0 14px rgba(255,255,255,.07),inset 0 -8px 16px -8px rgba(255,150,80,.14);
+}
+/* base material */
+.glass,.att,.toast{
+  background:radial-gradient(circle at var(--x,30%) var(--y,0%),rgba(255,255,255,calc(var(--glow)*.55)),transparent 62%),var(--lg-fill),var(--glass);
+  -webkit-backdrop-filter:blur(16px) saturate(190%) brightness(1.08);
+  backdrop-filter:blur(16px) saturate(190%) brightness(1.08);
+  border:0;
+  box-shadow:var(--lg-rim),0 10px 32px rgba(0,0,0,.32),0 2px 6px rgba(0,0,0,.18);
+}
+.bottom-nav.glass{background:var(--lg-fill),rgba(34,19,13,.42)}
+.att{border-radius:32px 32px 0 0;box-shadow:var(--lg-rim),0 -20px 60px rgba(0,0,0,.5)}
+/* buttons that were plain: make them glass too */
+.att-x,.att-tabs span,.post-bar button,.ag-cam,.att-row .ar-ico,.search-clear,.more,.c-btn,.rating,.verified,.tab,.chip,.pill,.ca,.round{
+  -webkit-backdrop-filter:blur(14px) saturate(190%) brightness(1.1);backdrop-filter:blur(14px) saturate(190%) brightness(1.1)}
+.att-x,.att-tabs span{background:var(--lg-fill),rgba(255,255,255,.08);box-shadow:var(--lg-rim),0 6px 16px rgba(0,0,0,.25)}
+.att-tabs button.on span{background:radial-gradient(circle at 30% 20%,rgba(255,255,255,.55),transparent 55%),var(--c);box-shadow:var(--lg-rim),0 8px 22px color-mix(in srgb,var(--c) 55%,transparent)}
+.post-bar{gap:10px}
+.post-bar button{padding:7px 13px;border-radius:22px;background:var(--lg-fill),rgba(255,255,255,.06);box-shadow:var(--lg-rim),0 4px 14px rgba(0,0,0,.2)}
+.post-bar .share{padding:7px 10px}
+.p-like{padding:4px 9px;border-radius:14px;background:var(--lg-fill),rgba(255,255,255,.08);box-shadow:var(--lg-rim)}
+.more{border-radius:50%;width:32px;height:32px;display:grid;place-items:center;background:var(--lg-fill),rgba(255,255,255,.08);box-shadow:var(--lg-rim)}
+/* interactive press: spring + specular glow under finger */
+button,.icon-btn,.chip,.tab,.pill,.ca,.round,.c-btn,.row,.att-row,.doc-item,.ag-item,.search-clear,[data-action]{
+  transition:transform .45s var(--spring),box-shadow .3s,background-color .25s,--glow .35s;
+  -webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button:active,.pressing{transform:scale(.92);--glow:.5;transition:transform .12s ease-out,--glow .1s}
+.row:active,.doc-item:active,.att-row:active{transform:scale(.975)}
+.bottom-nav button:active{transform:scale(.86)}
+.ag-item:active{transform:scale(.97)}
+/* bottom bar lens (sliding glass pill) */
+.bottom-nav button{position:relative;z-index:1;background:none!important;transition:transform .45s var(--spring),color .2s}
+.bottom-nav button.on{color:#fff}
+.bottom-nav button:not(.on){color:rgba(255,255,255,.72)}
+.nav-lens{position:absolute;top:50%;left:0;height:54px;width:60px;margin-top:-27px;border-radius:30px;z-index:0;pointer-events:none;
+  background:linear-gradient(160deg,rgba(255,255,255,.3),rgba(255,255,255,.08) 55%,rgba(255,170,110,.2)),rgba(255,255,255,.06);
+  box-shadow:inset 1.5px 1.5px 0 -.5px rgba(255,255,255,.7),inset -1px -1px 0 -.5px rgba(255,220,190,.4),inset 0 0 16px rgba(255,255,255,.14),0 6px 20px rgba(0,0,0,.3);
+  transition:transform .55s var(--spring),width .55s var(--spring)}
+.nav-lens.moving{width:76px}
+/* iOS-like screen & sheet motion */
+.screen{transition:opacity .4s var(--smooth),transform .5s var(--smooth)}
+.att{transition:transform .5s var(--smooth)}
+.chip.on,.tab.active{background:radial-gradient(circle at 30% 0%,rgba(255,255,255,.4),transparent 60%),var(--lg-fill),rgba(255,138,61,.45)}
+.pill.primary,.c-btn.send{background:radial-gradient(circle at 30% 0%,rgba(255,255,255,.5),transparent 60%),linear-gradient(150deg,rgba(255,150,70,.75),rgba(200,70,20,.7))}
+.ca.end{background:radial-gradient(circle at 30% 0%,rgba(255,255,255,.4),transparent 60%),linear-gradient(150deg,rgba(255,80,70,.85),rgba(190,30,30,.85))}
+/* ===== heart ===== */
+.like svg{overflow:visible;transition:color .2s}
+.like svg path{transition:fill .25s,stroke .25s,filter .3s}
+.like.liked svg path,.post-bar .liked svg path,.p-like.liked svg path{fill:#ff2d4a;stroke:#ff2d4a;filter:drop-shadow(0 0 6px rgba(255,45,74,.75))}
+.like.liked{background:var(--lg-fill),rgba(255,45,74,.2)!important;box-shadow:var(--lg-rim),0 4px 16px rgba(255,45,74,.28)!important}
+.like.pop svg{animation:heartPop .6s var(--spring)}
+.like.unpop svg{animation:heartOut .3s ease}
+@keyframes heartPop{0%{transform:scale(.4)}35%{transform:scale(1.5) rotate(-8deg)}65%{transform:scale(.88) rotate(4deg)}100%{transform:scale(1) rotate(0)}}
+@keyframes heartOut{0%{transform:scale(1)}50%{transform:scale(.7)}100%{transform:scale(1)}}
+.burst{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;z-index:50}
+.burst i{position:absolute;left:-4px;top:-4px;width:8px;height:8px;border-radius:50%;background:#ff2d4a;box-shadow:0 0 8px #ff2d4a;
+  animation:burst .7s cubic-bezier(.2,.8,.3,1) forwards;animation-delay:var(--d,0s)}
+.burst i:nth-child(3n){background:#ff7a8a;width:6px;height:6px}
+.burst i:nth-child(3n+1){background:#ffb3bd;width:5px;height:5px}
+@keyframes burst{0%{transform:translate(0,0) scale(.3);opacity:1}100%{transform:translate(var(--dx),var(--dy)) scale(1);opacity:0}}
+.bigheart{position:absolute;left:50%;top:50%;width:104px;height:104px;margin:-52px 0 0 -52px;z-index:6;pointer-events:none;
+  color:#ff2d4a;filter:drop-shadow(0 8px 24px rgba(255,45,74,.6));animation:bigHeart .9s var(--smooth) forwards}
+.bigheart svg{width:100%;height:100%}
+.bigheart svg path{fill:#ff2d4a;stroke:#ff6b80;stroke-width:1.2}
+@keyframes bigHeart{0%{transform:scale(0);opacity:0}25%{transform:scale(1.25);opacity:1}45%{transform:scale(.95)}65%{transform:scale(1);opacity:1}100%{transform:scale(1.15) translateY(-30px);opacity:0}}
+.media{position:relative}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}}
