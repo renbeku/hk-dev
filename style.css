@@ -208,3 +208,33 @@ img{display:block}
 .empty b{display:block;font-size:14px}.empty small{display:block;font-size:12px;color:var(--muted);margin-top:4px}
 .bottom-nav button.on{background:rgba(255,255,255,.12)}
 .media-head .ava .ini{font-size:12px}
+/* marketplace */
+.cart-btn{position:relative}
+.cart-count{position:absolute;top:-3px;right:-3px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#ff7a2f;font-size:10px;font-weight:700;display:grid;place-items:center;transform:scale(0);transition:transform .2s}
+.cart-count.show{transform:scale(1)}
+#marketChips{margin-top:2px}
+.products{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.product{border-radius:20px;padding:5px;display:flex;flex-direction:column}
+.p-media{position:relative;border-radius:16px;overflow:hidden;aspect-ratio:3/3.6}
+.p-media img{width:100%;height:100%;object-fit:cover}
+.p-head{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:5px;padding:7px 8px 18px;background:linear-gradient(180deg,rgba(0,0,0,.45),transparent);cursor:pointer}
+.p-head .ava{width:22px;height:22px;border-radius:50%;overflow:hidden;border:1px solid rgba(255,255,255,.5)}
+.p-head .ava img{width:100%;height:100%;object-fit:cover}
+.p-head .ava .ini{font-size:8px}
+.p-head b{font-size:11px;font-weight:600;text-shadow:0 1px 4px rgba(0,0,0,.5)}
+.p-head .badge{width:12px;height:12px}
+.p-sale{position:absolute;left:7px;bottom:7px;padding:2px 7px;border-radius:9px;background:#ff5a3c;font-size:10.5px;font-weight:700}
+.p-body{padding:8px 5px 3px;display:flex;flex-direction:column;flex:1}
+.p-price{display:flex;align-items:baseline;gap:6px}
+.p-price b{font-size:14.5px;font-weight:700}
+.p-price s{font-size:10.5px;color:var(--dim)}
+.p-title{font-size:11.5px;line-height:1.3;color:rgba(255,255,255,.82);margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:30px}
+.p-foot{display:flex;align-items:center;gap:8px;margin-top:auto;padding-top:8px}
+.p-like{display:flex;align-items:center;gap:4px;font-size:11px}
+.p-like svg{width:15px;height:15px}
+.p-like.liked svg path{fill:#ff4d5e;stroke:#ff4d5e}
+.p-views{display:flex;align-items:center;gap:3px;font-size:10px;color:var(--dim)}
+.p-views svg{width:12px;height:12px}
+.add-cart{margin-left:auto;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.15);font-size:13px;font-weight:700;transition:background .2s}
+.add-cart svg{width:15px;height:15px}
+.add-cart.added{background:#ff7a2f;border-color:#ff7a2f}

@@ -32,6 +32,8 @@
     <symbol id="i-grid" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></g></symbol>
     <symbol id="i-bubble" viewBox="0 0 24 24"><path d="M12 3.2a8.8 8.8 0 0 0-7.7 13L3.2 20.8l4.6-1.1A8.8 8.8 0 1 0 12 3.2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
     <symbol id="i-user" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4.2"/><path d="M4 21c.8-4.2 4-6.5 8-6.5s7.2 2.3 8 6.5" stroke-linecap="round"/></g></symbol>
+    <symbol id="i-bag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 8h14l-1 12.5H6z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8" stroke-linecap="round"/></g></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
   </defs>
 </svg>
 
@@ -135,11 +137,23 @@
       </div>
     </section>
 
+    <!-- MARKET -->
+    <section class="screen" id="screen-market" data-screen="market">
+      <div class="scroll" id="marketScroll">
+        <header class="topbar">
+          <h1 class="logo">Маркетплейс</h1>
+          <button class="icon-btn glass cart-btn" aria-label="Корзина"><svg><use href="#i-bag"/></svg><span class="cart-count" id="cartCount">0</span></button>
+        </header>
+        <div class="chips" id="marketChips"></div>
+        <div class="products" id="products"></div>
+      </div>
+    </section>
+
     <!-- BOTTOM NAV -->
     <nav class="bottom-nav glass" aria-label="Навигация">
-      <button aria-label="Меню"><svg><use href="#i-menu"/></svg></button>
+      <button aria-label="Лента" data-action="home"><svg><use href="#i-menu"/></svg></button>
       <button aria-label="Поиск" data-action="search"><svg><use href="#i-search"/></svg></button>
-      <button aria-label="Каталог" data-action="home"><svg><use href="#i-grid"/></svg></button>
+      <button aria-label="Маркетплейс" data-action="market"><svg><use href="#i-grid"/></svg></button>
       <button aria-label="Сообщения"><svg><use href="#i-bubble"/></svg></button>
       <button aria-label="Профиль" data-action="profile"><svg><use href="#i-user"/></svg></button>
     </nav>

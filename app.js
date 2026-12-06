@@ -132,7 +132,7 @@ function fillProfile(d) {
 }
 
 /* navigation */
-const screens = { feed: document.getElementById('screen-feed'), profile: document.getElementById('screen-profile'), search: document.getElementById('screen-search') };
+const screens = { market: document.getElementById('screen-market'), feed: document.getElementById('screen-feed'), profile: document.getElementById('screen-profile'), search: document.getElementById('screen-search') };
 let current = 'feed', prev = 'feed';
 function show(name) {
   if (name === current) return;
@@ -157,11 +157,24 @@ document.addEventListener('click', e => {
       fillProfile(d); show('profile');
     }
     if (a === 'search') show('search');
+    if (a === 'market') show('market');
     if (a === 'home') show('feed');
     if (a === 'back') show(prev);
   }
 
-  const chip = e.target.closest('.chip');
+  const mchip = e.target.closest('.mchip');
+  if (mchip) { activeCat = mchip.dataset.cat; renderMarket(); return; }
+  const add = e.target.closest('.add-cart');
+  if (add) {
+    const on = add.classList.toggle('added');
+    cart += on ? 1 : -1;
+    document.getElementById('cartCount').textContent = cart;
+    document.getElementById('cartCount').classList.toggle('show', cart > 0);
+    add.innerHTML = on ? '✓' : icon('plus');
+    return;
+  }
+
+  const chip = e.target.closest('.chip:not(.mchip)');
   if (chip) { activeSpec = chip.dataset.spec; renderChips(); renderDoctors(); }
 
   const tab = e.target.closest('.tab');
@@ -193,3 +206,45 @@ document.querySelectorAll('.media').forEach(m => {
     dots.forEach((d, i) => d.classList.toggle('on', i === idx));
   }, { passive: true });
 });
+
+/* marketplace */
+const PRODUCTS = [
+  { img: 'p1', title: 'Электрическая зубная щётка SonicPro', price: 12990, old: 15990, cat: 'Уход за зубами', seller: 0, likes: 842, views: '24K' },
+  { img: 'p2', title: 'Ирригатор полости рта AquaJet', price: 8490, cat: 'Уход за зубами', seller: 1, likes: 517, views: '12K' },
+  { img: 'p3', title: 'Набор для отбеливания с LED-капой', price: 4990, old: 6490, cat: 'Отбеливание', seller: 0, likes: 1204, views: '58K' },
+  { img: 'p4', title: 'Ополаскиватель Mint Fresh, 500 мл', price: 690, cat: 'Уход за зубами', seller: 9, likes: 211, views: '6K' },
+  { img: 'p5', title: 'Автоматический тонометр на плечо', price: 5790, cat: 'Приборы', seller: 2, likes: 389, views: '9K' },
+  { img: 'p6', title: 'Комплекс витаминов D3 + K2, 90 капсул', price: 1290, cat: 'Витамины', seller: 3, likes: 655, views: '17K' },
+  { img: 'p7', title: 'Ортопедическая подушка с памятью формы', price: 3490, old: 4290, cat: 'Ортопедия', seller: 4, likes: 298, views: '7K' },
+  { img: 'p8', title: 'Набор флоссов и ёршиков в футляре', price: 990, cat: 'Уход за зубами', seller: 1, likes: 176, views: '4K' },
+];
+const cats = ['Все', ...new Set(PRODUCTS.map(p => p.cat))];
+let activeCat = 'Все', cart = 0;
+const rub = n => n.toLocaleString('ru-RU') + ' ₽';
+function renderMarket() {
+  document.getElementById('marketChips').innerHTML = cats.map(c => `<button class="chip mchip glass${c === activeCat ? ' on' : ''}" data-cat="${c}">${c}</button>`).join('');
+  document.getElementById('products').innerHTML = PRODUCTS.filter(p => activeCat === 'Все' || p.cat === activeCat).map(p => {
+    const s = DOCS[p.seller];
+    return `
+    <article class="product glass">
+      <div class="p-media">
+        <img src="${A + p.img}.jpg" alt="${p.title}" loading="lazy">
+        <div class="p-head" data-action="profile" data-doc="${s.id}">
+          <span class="ava">${avaHTML(s)}</span><b>${s.short.split(' ')[0]}</b>${icon('verified', 'badge')}
+        </div>
+        ${p.old ? `<span class="p-sale">−${Math.round((1 - p.price / p.old) * 100)}%</span>` : ''}
+      </div>
+      <div class="p-body">
+        <div class="p-price"><b>${rub(p.price)}</b>${p.old ? `<s>${rub(p.old)}</s>` : ''}</div>
+        <p class="p-title">${p.title}</p>
+        <div class="p-foot">
+          <button class="like p-like" data-likes="${p.likes}">${icon('heart')}<span>${p.likes.toLocaleString('en-US')}</span></button>
+          <span class="p-views">${icon('eye')} ${p.views}</span>
+          <button class="add-cart" aria-label="В корзину">${icon('plus')}</button>
+        </div>
+      </div>
+    </article>`;
+  }).join('');
+}
+renderMarket();
+document.querySelector('.bottom-nav [data-action=home]').classList.add('on');
