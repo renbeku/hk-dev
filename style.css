@@ -79,7 +79,7 @@ img{display:block}
 .media-head .who{flex:1;min-width:0}
 .media-head b{display:flex;align-items:center;gap:4px;font-size:13px;font-weight:600;text-shadow:0 1px 6px rgba(0,0,0,.35)}
 .media-head small{display:block;font-size:10.5px;color:#cfe2ff;text-shadow:0 1px 6px rgba(0,0,0,.4)}
-.media-head small.blue{color:#8fc0ff}
+.media-head small.blue{color:#6fb0ff;font-weight:500;text-shadow:0 1px 3px rgba(0,0,0,.7),0 0 10px rgba(0,0,0,.5)}
 .media-head .badge{width:14px;height:14px}
 .media-head .more{width:24px;height:24px;display:grid;place-items:center}
 .dots{position:absolute;left:0;right:0;bottom:10px;display:flex;justify-content:center;gap:5px}
