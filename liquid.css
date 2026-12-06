@@ -117,3 +117,6 @@ button.pressing{transform:scale(.96);transition:transform .12s ease-out}
 .doc,.chat-item{padding:6px 16px 6px 6px;border-radius:40px;gap:12px}
 .doc-ava,.ci-ava{width:58px;height:58px}
 .doc-info b,.ci-top b{font-size:12.5px}
+#screen-feed #feed{margin-top:14px}
+#screen-feed .media{max-height:calc(100dvh - 336px)}
+@media (min-width:600px){#screen-feed .media{max-height:calc(min(932px,100dvh - 40px) - 336px)}}
