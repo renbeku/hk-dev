@@ -179,7 +179,7 @@ document.addEventListener('click', e => {
     return;
   }
 
-  const chip = e.target.closest('.chip:not(.mchip)');
+  const chip = e.target.closest('.chip[data-spec]');
   if (chip) { activeSpec = chip.dataset.spec; renderChips(); renderDoctors(); }
 
   const tab = e.target.closest('.tab');

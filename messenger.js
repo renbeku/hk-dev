@@ -84,10 +84,11 @@
           <button class="v-play" aria-label="Воспроизвести">${icon('playf')}</button>
           <span class="v-wave">${m.bars.map(h => `<i style="height:${h}%"></i>`).join('')}</span>
           <span class="v-dur">${mmss(m.dur)}</span></div>`; break;
-      case 'photo': body = `<img class="m-photo" src="${m.src}" alt="Фото" data-view="${i}">`; break;
-      case 'video': body = `<video class="m-video" src="${m.src}" controls playsinline preload="metadata"></video>`; break;
+      case 'photo': body = `<img class="m-photo" src="${m.src}" alt="Фото" data-view="${i}">${m.label ? `<span class="m-cap"><em>${m.tag}</em>${esc(m.label)}</span>` : ''}`; break;
+      case 'video': body = m.src ? `<video class="m-video" src="${m.src}" controls playsinline preload="metadata"></video>`
+        : `<span class="m-vthumb"><img src="${m.poster}" alt="Видео"><span class="vt-play">${icon('playf')}</span><span class="ag-dur">${icon('video')} ${mmss(m.dur)}</span></span>`; break;
       case 'doc': body = `<a class="m-doc" ${m.url ? `href="${m.url}" download="${esc(m.name)}"` : ''}>
-          <span class="d-ico">${icon('file')}</span><span><b>${esc(m.name)}</b><small>${fmtSize(m.size)} · ${(m.name.split('.').pop() || '').toUpperCase()}</small></span></a>`; break;
+          <span class="d-ico">${icon('file')}</span><span><b>${esc(m.name)}</b><small>${m.tag ? m.tag + ' · ' : ''}${fmtSize(m.size)} · ${(m.name.split('.').pop() || '').toUpperCase()}</small></span></a>`; break;
       case 'geo': {
         const z = 15, x = Math.floor((m.lng + 180) / 360 * 2 ** z),
           y = Math.floor((1 - Math.log(Math.tan(m.lat * Math.PI / 180) + 1 / Math.cos(m.lat * Math.PI / 180)) / Math.PI) / 2 * 2 ** z);
@@ -221,31 +222,164 @@
     playing = null;
   }
 
-  /* attachments */
+  /* ---------- attachments (Telegram-style sheet) ---------- */
   const sheet = $('attachSheet');
-  const closeSheet = () => sheet.classList.remove('open');
-  $('attachBtn').addEventListener('click', () => sheet.classList.toggle('open'));
-  sheet.addEventListener('click', e => {
-    const b = e.target.closest('[data-attach]'); if (!b) return;
-    closeSheet();
-    const k = b.dataset.attach;
-    if (k === 'photo') $('filePhoto').click();
-    if (k === 'video') $('fileVideo').click();
-    if (k === 'doc') $('fileDoc').click();
-    if (k === 'geo') sendGeo();
-  });
-  $('filePhoto').addEventListener('change', e => { const f = e.target.files[0]; if (f) push({ me: true, type: 'photo', src: URL.createObjectURL(f) }); e.target.value = ''; });
-  $('fileVideo').addEventListener('change', e => { const f = e.target.files[0]; if (f) push({ me: true, type: 'video', src: URL.createObjectURL(f) }); e.target.value = ''; });
-  $('fileDoc').addEventListener('change', e => { const f = e.target.files[0]; if (f) push({ me: true, type: 'doc', name: f.name, size: f.size, url: URL.createObjectURL(f) }); e.target.value = ''; });
-  function sendGeo() {
-    const fallback = () => push({ me: true, type: 'geo', live: true, lat: 40.1792, lng: 44.4991, label: 'Ереван, площадь Республики' });
-    if (!navigator.geolocation) return fallback();
-    toast('Определяем местоположение…');
-    navigator.geolocation.getCurrentPosition(
-      p => push({ me: true, type: 'geo', live: true, lat: +p.coords.latitude.toFixed(5), lng: +p.coords.longitude.toFixed(5), label: `${p.coords.latitude.toFixed(4)}, ${p.coords.longitude.toFixed(4)}` }),
-      () => { toast('Доступ к геолокации запрещён — отправлена демо-точка'); fallback(); },
+  const GALLERY = [
+    { kind: 'photo', src: A + 'mountain.jpg' }, { kind: 'video', src: A + 'g9.jpg', dur: 42 }, { kind: 'photo', src: A + 'g5.jpg' },
+    { kind: 'photo', src: A + 'g7.jpg' }, { kind: 'photo', src: A + 'g10.jpg' }, { kind: 'video', src: A + 'g4.jpg', dur: 17 },
+    { kind: 'photo', src: A + 'g12.jpg' }, { kind: 'photo', src: A + 'g11.jpg' }, { kind: 'photo', src: A + 'g1.jpg' },
+    { kind: 'video', src: A + 'g6.jpg', dur: 95 }, { kind: 'photo', src: A + 'g8.jpg' }, { kind: 'photo', src: A + 'g2.jpg' },
+    { kind: 'photo', src: A + 'g3.jpg' }, { kind: 'photo', src: A + 'p3.jpg' },
+  ];
+  const MYDOCS = [
+    { kind: 'xray', src: A + 'x1.jpg', name: 'Панорамный снимок зубов (ОПТГ)', date: '28 нояб. 2026', size: 1840000 },
+    { kind: 'xray', src: A + 'x3.jpg', name: 'Прицельный снимок, зуб 36', date: '28 нояб. 2026', size: 620000 },
+    { kind: 'xray', src: A + 'x2.jpg', name: 'Флюорография', date: '12 окт. 2026', size: 2310000 },
+    { kind: 'photo', src: A + 'x4.jpg', name: 'Фото анализа крови', date: '3 окт. 2026', size: 980000 },
+    { kind: 'file', name: 'Общий_анализ_крови.pdf', date: '3 окт. 2026', size: 312000 },
+    { kind: 'file', name: 'Выписка_из_медкарты.docx', date: '15 сент. 2026', size: 88000 },
+    { kind: 'file', name: 'КТ_челюсти_2026.dcm', date: '2 сент. 2026', size: 14600000 },
+  ];
+  const RECENT = [
+    { name: 'Направление_на_КТ.pdf', size: 154000, date: 'вчера' },
+    { name: 'Договор_на_лечение.pdf', size: 402000, date: '2 дек.' },
+  ];
+  const kindLabel = { xray: 'Рентген', photo: 'Фото', file: 'Файл' };
+  let attTab = 'gallery', docFilter = 'all', selected = [], myPos = null;
+
+  function openSheet(tab = 'gallery') {
+    sheet.classList.add('open'); $('attBackdrop').classList.add('open');
+    selected = []; $('attCaption').value = ''; setAttTab(tab);
+  }
+  function closeSheet() { sheet.classList.remove('open'); $('attBackdrop').classList.remove('open'); selected = []; syncSel(); }
+
+  function setAttTab(tab) {
+    attTab = tab;
+    sheet.querySelectorAll('[data-tab-att]').forEach(b => b.classList.toggle('on', b.dataset.tabAtt === tab));
+    sheet.querySelectorAll('.att-pane').forEach(p => p.classList.toggle('active', p.dataset.pane === tab));
+    const t = { gallery: ['Галерея', 'Фото и видео'], mydocs: ['Мои документы', 'Снимки, фото и файлы из медкарты'], file: ['Файл', 'Отправка документов'], geo: ['Локация', 'Поделиться местоположением'] }[tab];
+    $('attTitle').textContent = t[0]; $('attSub').textContent = t[1];
+    $('attDevice').innerHTML = icon(tab === 'mydocs' ? 'upload' : 'image');
+    $('attDevice').setAttribute('aria-label', tab === 'mydocs' ? 'Загрузить документ' : 'Открыть с устройства');
+    $('attDevice').style.visibility = tab === 'gallery' || tab === 'mydocs' ? 'visible' : 'hidden';
+    if (tab !== 'gallery' && tab !== 'mydocs') { selected = []; }
+    if (tab === 'gallery') renderGallery();
+    if (tab === 'mydocs') renderDocs();
+    if (tab === 'file') renderFiles();
+    if (tab === 'geo') renderGeo();
+    syncSel();
+  }
+  const selIdx = (src, key) => selected.findIndex(x => x.src === src && x.key === key);
+  function check(key) {
+    const i = selIdx(...key);
+    return `<span class="sel-dot${i >= 0 ? ' on' : ''}">${i >= 0 ? i + 1 : ''}</span>`;
+  }
+  function renderGallery() {
+    $('attGrid').innerHTML = `<button class="ag-cam" data-pick="camera">${icon('camera')}<small>Камера</small></button>` +
+      GALLERY.map((g, i) => `<button class="ag-item${selIdx('g', i) >= 0 ? ' picked' : ''}" data-sel="g:${i}">
+        <img src="${g.src}" alt="" loading="lazy">${g.kind === 'video' ? `<span class="ag-dur">${icon('playf')} ${mmss(g.dur)}</span>` : ''}${check(['g', i])}</button>`).join('');
+  }
+  function renderDocs() {
+    const f = [['all', 'Все'], ['xray', 'Рентген'], ['photo', 'Фото'], ['file', 'Файлы']];
+    $('docChips').innerHTML = f.map(([k, l]) => `<button class="chip glass${docFilter === k ? ' on' : ''}" data-docf="${k}">${l}<small>${k === 'all' ? MYDOCS.length : MYDOCS.filter(d => d.kind === k).length}</small></button>`).join('');
+    const list = MYDOCS.map((d, i) => ({ d, i })).filter(({ d }) => docFilter === 'all' || d.kind === docFilter);
+    $('attDocs').innerHTML = `<button class="att-row upload" data-pick="upload"><span class="ar-ico" style="--c:#ff8a3d">${icon('upload')}</span><span><b>Загрузить в мои документы</b><small>Снимок, фото или файл</small></span></button>` +
+      list.map(({ d, i }) => `<button class="doc-item${selIdx('d', i) >= 0 ? ' picked' : ''}" data-sel="d:${i}">
+        <span class="di-thumb ${d.kind}">${d.src ? `<img src="${d.src}" alt="">` : icon('file')}</span>
+        <span class="di-main"><b>${esc(d.name)}</b><small><em class="k-${d.kind}">${kindLabel[d.kind]}</em> ${d.date} · ${fmtSize(d.size)}</small></span>
+        ${check(['d', i])}</button>`).join('');
+  }
+  function renderFiles() {
+    $('recentFiles').innerHTML = RECENT.map((f, i) => `<button class="att-row" data-recent="${i}"><span class="ar-ico file">${icon('file')}</span><span><b>${esc(f.name)}</b><small>${fmtSize(f.size)} · ${f.date}</small></span></button>`).join('');
+  }
+
+  /* map */
+  function mapTiles(lat, lng, z = 16) {
+    const n = 2 ** z, fx = (lng + 180) / 360 * n,
+      fy = (1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2 * n;
+    const tx = Math.floor(fx), ty = Math.floor(fy), ox = (fx - tx) * 256, oy = (fy - ty) * 256;
+    let h = '';
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++)
+      h += `<img src="https://tile.openstreetmap.org/${z}/${tx + dx}/${ty + dy}.png" style="left:calc(50% + ${(dx * 256 - ox).toFixed(0)}px);top:calc(50% + ${(dy * 256 - oy).toFixed(0)}px)" alt="">`;
+    return `<div class="tiles">${h}</div><span class="map-me"></span>`;
+  }
+  const PLACES = [
+    { name: 'Клиника HealKap', addr: 'ул. Абовяна, 12', lat: 40.1838, lng: 44.5147 },
+    { name: 'Аптека «Натали Фарм»', addr: 'пр. Маштоца, 8', lat: 40.1812, lng: 44.5089 },
+    { name: 'Медцентр «Эребуни»', addr: 'ул. Титогради, 14', lat: 40.1579, lng: 44.5276 },
+  ];
+  function renderGeo() {
+    const pos = myPos || { lat: 40.1792, lng: 44.4991 };
+    $('attMap').innerHTML = mapTiles(pos.lat, pos.lng);
+    $('geoAcc').textContent = myPos ? `Точность ${Math.round(myPos.acc || 20)} м` : 'Определяем…';
+    $('geoPlaces').innerHTML = PLACES.map((p, i) => `<button class="att-row" data-place="${i}"><span class="ar-ico" style="--c:#e2574c">${icon('pin')}</span><span><b>${p.name}</b><small>${p.addr}</small></span></button>`).join('');
+    if (!myPos && navigator.geolocation) navigator.geolocation.getCurrentPosition(
+      p => { myPos = { lat: +p.coords.latitude.toFixed(5), lng: +p.coords.longitude.toFixed(5), acc: p.coords.accuracy, real: true }; if (attTab === 'geo') renderGeo(); },
+      () => { myPos = { lat: 40.1792, lng: 44.4991, acc: 30 }; if (attTab === 'geo') { renderGeo(); $('geoAcc').textContent = 'Доступ запрещён — демо-точка'; } },
       { timeout: 6000 });
   }
+
+  function syncSel() {
+    const n = selected.length;
+    sheet.classList.toggle('has-sel', n > 0);
+    $('attCount').textContent = n;
+    sheet.querySelectorAll('[data-sel]').forEach(el => {
+      const [k, i] = el.dataset.sel.split(':'), j = selIdx(k, +i);
+      el.classList.toggle('picked', j >= 0);
+      const dot = el.querySelector('.sel-dot'); dot.classList.toggle('on', j >= 0); dot.textContent = j >= 0 ? j + 1 : '';
+    });
+  }
+  function sendSelected() {
+    const cap = $('attCaption').value.trim();
+    selected.forEach(({ src, key }) => {
+      if (src === 'g') { const g = GALLERY[key]; push(g.kind === 'video' ? { me: true, type: 'video', poster: g.src, dur: g.dur } : { me: true, type: 'photo', src: g.src }); }
+      if (src === 'd') { const d = MYDOCS[key];
+        push(d.src ? { me: true, type: 'photo', src: d.src, label: d.name, tag: kindLabel[d.kind] } : { me: true, type: 'doc', name: d.name, size: d.size, tag: 'Мои документы' }); }
+      if (src === 'u') { const d = key; push(d.src ? { me: true, type: d.isVideo ? 'video' : 'photo', src: d.src } : { me: true, type: 'doc', name: d.name, size: d.size, url: d.url }); }
+    });
+    if (cap) push({ me: true, type: 'text', text: cap });
+    closeSheet();
+  }
+
+  $('attachBtn').addEventListener('click', () => sheet.classList.contains('open') ? closeSheet() : openSheet());
+  $('attClose').addEventListener('click', closeSheet);
+  $('attBackdrop').addEventListener('click', closeSheet);
+  $('attSendBtn').addEventListener('click', sendSelected);
+  $('attCaption').addEventListener('keydown', e => { if (e.key === 'Enter') sendSelected(); });
+  $('attDevice').addEventListener('click', () => attTab === 'mydocs' ? $('fileUpload').click() : $('fileMedia').click());
+  sheet.addEventListener('click', e => {
+    const t = e.target.closest('[data-tab-att]'); if (t) return setAttTab(t.dataset.tabAtt);
+    const s = e.target.closest('[data-sel]');
+    if (s) { const [k, i] = s.dataset.sel.split(':'), j = selIdx(k, +i); j >= 0 ? selected.splice(j, 1) : selected.push({ src: k, key: +i }); return syncSel(); }
+    const f = e.target.closest('[data-docf]'); if (f) { docFilter = f.dataset.docf; return renderDocs(), syncSel(); }
+    const pk = e.target.closest('[data-pick]');
+    if (pk) { const k = pk.dataset.pick;
+      if (k === 'camera') $('fileMedia').click();
+      if (k === 'doc') $('fileDoc').click();
+      if (k === 'media-file') $('fileMediaDoc').click();
+      if (k === 'upload') $('fileUpload').click();
+      return; }
+    const r = e.target.closest('[data-recent]'); if (r) { const f2 = RECENT[+r.dataset.recent]; push({ me: true, type: 'doc', name: f2.name, size: f2.size }); return closeSheet(); }
+    const pl = e.target.closest('[data-place]'); if (pl) { const p2 = PLACES[+pl.dataset.place]; push({ me: true, type: 'geo', lat: p2.lat, lng: p2.lng, label: `${p2.name}, ${p2.addr}` }); return closeSheet(); }
+    if (e.target.closest('#geoSend')) { const p3 = myPos || { lat: 40.1792, lng: 44.4991 };
+      push({ me: true, type: 'geo', live: true, lat: p3.lat, lng: p3.lng, label: p3.real ? `${p3.lat.toFixed(4)}, ${p3.lng.toFixed(4)}` : 'Ереван, площадь Республики' }); return closeSheet(); }
+  });
+
+  /* device pickers */
+  $('fileMedia').addEventListener('change', e => {
+    [...e.target.files].forEach(f => push({ me: true, type: f.type.startsWith('video') ? 'video' : 'photo', src: URL.createObjectURL(f) }));
+    e.target.value = ''; closeSheet();
+  });
+  $('fileMediaDoc').addEventListener('change', e => { const f = e.target.files[0]; if (f) push({ me: true, type: 'doc', name: f.name, size: f.size, url: URL.createObjectURL(f) }); e.target.value = ''; closeSheet(); });
+  $('fileDoc').addEventListener('change', e => { const f = e.target.files[0]; if (f) { push({ me: true, type: 'doc', name: f.name, size: f.size, url: URL.createObjectURL(f) }); RECENT.unshift({ name: f.name, size: f.size, date: 'сейчас' }); } e.target.value = ''; closeSheet(); });
+  $('fileUpload').addEventListener('change', e => {
+    const f = e.target.files[0]; if (!f) return;
+    const img = f.type.startsWith('image');
+    MYDOCS.unshift({ kind: img ? 'photo' : 'file', src: img ? URL.createObjectURL(f) : null, name: f.name, size: f.size, date: 'сегодня' });
+    selected = selected.map(x => x.src === 'd' ? { ...x, key: x.key + 1 } : x);
+    e.target.value = ''; docFilter = 'all'; renderDocs(); syncSel(); toast('Документ добавлен в «Мои документы»');
+  });
+  function sendGeo() { openSheet('geo'); }
 
   /* ---------- calls ---------- */
   const call = $('call');
@@ -321,9 +455,8 @@
       if (a === 'chats') renderList();
     }
     const v = e.target.closest('.voice'); if (v) togglePlay(v);
-    if (!e.target.closest('#attachSheet, #attachBtn')) closeSheet();
   });
-  window.addEventListener('screen', e => { if (e.detail !== 'chat') { stopPlay(); if (isRecording()) stopRec(false); } });
+  window.addEventListener('screen', e => { if (e.detail !== 'chat') { closeSheet(); stopPlay(); if (isRecording()) stopRec(false); } });
 
   renderList();
 })();

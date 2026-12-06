@@ -49,6 +49,10 @@
     <symbol id="i-edit" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></g></symbol>
     <symbol id="i-check2" viewBox="0 0 24 24"><path d="M2 12.5l4 4 8-9M10 15.5l1 1 8-9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.5h6V7M6 7l1 13h10l1-13"/></g></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2.5h6.5A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></g></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M5 20h14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-xray" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 6v12M8 9c2 1 6 1 8 0M7.5 12.5c2.5 1 6.5 1 9 0M8 16c2 .8 6 .8 8 0"/></g></symbol>
   </defs>
 </svg>
 
@@ -193,11 +197,43 @@
       </header>
       <div class="messages" id="messages"></div>
 
-      <div class="attach-sheet glass" id="attachSheet">
-        <button data-attach="photo"><span style="--c:#3d8bff"><svg><use href="#i-image"/></svg></span>Фото</button>
-        <button data-attach="video"><span style="--c:#a45cff"><svg><use href="#i-video"/></svg></span>Видео</button>
-        <button data-attach="doc"><span style="--c:#ff8a3d"><svg><use href="#i-file"/></svg></span>Документ</button>
-        <button data-attach="geo"><span style="--c:#34c06a"><svg><use href="#i-pin"/></svg></span>Геолокация</button>
+      <div class="att-backdrop" id="attBackdrop"></div>
+      <div class="att" id="attachSheet" role="dialog" aria-label="Вложения">
+        <div class="att-grip"></div>
+        <div class="att-head">
+          <button class="att-x" id="attClose" aria-label="Закрыть">✕</button>
+          <span class="att-title"><b id="attTitle">Галерея</b><small id="attSub">Фото и видео</small></span>
+          <button class="att-x" id="attDevice" aria-label="Открыть с устройства"><svg><use href="#i-image"/></svg></button>
+        </div>
+        <div class="att-body">
+          <div class="att-pane active" data-pane="gallery"><div class="att-grid" id="attGrid"></div></div>
+          <div class="att-pane" data-pane="mydocs">
+            <div class="att-chips" id="docChips"></div>
+            <div class="att-docs" id="attDocs"></div>
+          </div>
+          <div class="att-pane" data-pane="file">
+            <button class="att-row" data-pick="doc"><span class="ar-ico" style="--c:#3d8bff"><svg><use href="#i-file"/></svg></span><span><b>Выбрать файл на устройстве</b><small>PDF, DOC, ZIP и другие</small></span></button>
+            <button class="att-row" data-pick="media-file"><span class="ar-ico" style="--c:#a45cff"><svg><use href="#i-image"/></svg></span><span><b>Отправить фото или видео как файл</b><small>Без сжатия</small></span></button>
+            <p class="att-label">Недавние файлы</p>
+            <div id="recentFiles"></div>
+          </div>
+          <div class="att-pane" data-pane="geo">
+            <div class="att-map" id="attMap"></div>
+            <button class="att-row geo-send" id="geoSend"><span class="ar-ico" style="--c:#34c06a"><svg><use href="#i-pin"/></svg></span><span><b>Отправить моё местоположение</b><small id="geoAcc">Определяем…</small></span></button>
+            <p class="att-label">Места рядом</p>
+            <div id="geoPlaces"></div>
+          </div>
+        </div>
+        <div class="att-send" id="attSend">
+          <input id="attCaption" placeholder="Добавить подпись…" autocomplete="off">
+          <button id="attSendBtn" aria-label="Отправить"><svg><use href="#i-send"/></svg><em id="attCount">1</em></button>
+        </div>
+        <nav class="att-tabs" id="attTabs">
+          <button class="on" data-tab-att="gallery"><span style="--c:#3d8bff"><svg><use href="#i-image"/></svg></span>Галерея</button>
+          <button data-tab-att="mydocs"><span style="--c:#ff8a3d"><svg><use href="#i-folder"/></svg></span>Мои документы</button>
+          <button data-tab-att="file"><span style="--c:#4fb6ff"><svg><use href="#i-file"/></svg></span>Файл</button>
+          <button data-tab-att="geo"><span style="--c:#34c06a"><svg><use href="#i-pin"/></svg></span>Локация</button>
+        </nav>
       </div>
 
       <div class="composer">
@@ -210,6 +246,9 @@
       </div>
       <input type="file" id="filePhoto" accept="image/*" hidden>
       <input type="file" id="fileVideo" accept="video/*" hidden>
+      <input type="file" id="fileMedia" accept="image/*,video/*" multiple hidden>
+      <input type="file" id="fileMediaDoc" accept="image/*,video/*" hidden>
+      <input type="file" id="fileUpload" accept="image/*,.pdf,.doc,.docx,.dcm" hidden>
       <input type="file" id="fileDoc" hidden>
     </section>
 
