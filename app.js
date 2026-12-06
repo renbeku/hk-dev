@@ -7,8 +7,8 @@ const doctors = [
   { name: 'Алексей Барханов', sub: 'Стоматолог, 32 года', exp: 'стаж 9 лет', rating: '5.5', img: 'avatar_man.jpg' },
 ];
 
-document.getElementById('stories').innerHTML = doctors.map(d => `
-  <button class="story glass" data-action="profile">
+document.getElementById('stories').innerHTML = doctors.map((d, i) => `
+  <button class="story glass" data-action="profile" data-doc="${i === 1 ? 1 : 0}">
     <img src="${A + d.img}" alt="${d.name}">
     <span><b>${d.name}</b><small>${d.sub}<br>${d.exp}<br>рейтинг ${d.rating} <span class="star">★</span></small></span>
   </button>`).join('');
@@ -73,24 +73,96 @@ document.getElementById('reviews').innerHTML = Array.from({ length: 4 }, () => `
     <div class="review-foot"><span>3 дн. назад</span><span class="stars">Оценка:&nbsp;${icon('star').repeat(4)}</span></div>
   </article>`).join('');
 
+/* doctors directory */
+const DOCS = [
+  { id: 0, full: 'Барханов Алексей Викторович', short: 'Алексей Барханов', spec: 'Стоматолог', city: 'Ереван', exp: 9, rating: 5.5, reviews: 2512, img: 'avatar_man.jpg' },
+  { id: 1, full: 'Иванова Анна Сергеевна', short: 'Анна Иванова', spec: 'Стоматолог', city: 'Ереван', exp: 9, rating: 6.2, reviews: 1840, img: 'avatar_woman.jpg' },
+  { id: 2, full: 'Саркисян Давид Арменович', short: 'Давид Саркисян', spec: 'Кардиолог', city: 'Ереван', exp: 14, rating: 5.8, reviews: 976 },
+  { id: 3, full: 'Петрова Мария Олеговна', short: 'Мария Петрова', spec: 'Терапевт', city: 'Москва', exp: 6, rating: 5.1, reviews: 431 },
+  { id: 4, full: 'Ковалёв Игорь Андреевич', short: 'Игорь Ковалёв', spec: 'Хирург', city: 'Санкт-Петербург', exp: 18, rating: 6.0, reviews: 2105 },
+  { id: 5, full: 'Акопян Лилит Ашотовна', short: 'Лилит Акопян', spec: 'Дерматолог', city: 'Ереван', exp: 7, rating: 5.6, reviews: 688 },
+  { id: 6, full: 'Смирнов Павел Дмитриевич', short: 'Павел Смирнов', spec: 'Невролог', city: 'Москва', exp: 11, rating: 5.3, reviews: 512 },
+  { id: 7, full: 'Григорян Нарине Вагановна', short: 'Нарине Григорян', spec: 'Педиатр', city: 'Ереван', exp: 12, rating: 5.9, reviews: 1327 },
+  { id: 8, full: 'Орлова Екатерина Павловна', short: 'Екатерина Орлова', spec: 'Офтальмолог', city: 'Рига', exp: 8, rating: 5.4, reviews: 390 },
+  { id: 9, full: 'Мартиросян Арам Гагикович', short: 'Арам Мартиросян', spec: 'Стоматолог', city: 'Ереван', exp: 5, rating: 5.0, reviews: 214 },
+];
+const initials = d => d.short.split(' ').map(w => w[0]).join('');
+const hue = d => [24, 200, 280, 140, 340, 45, 260, 170, 10, 220][d.id % 10];
+const avaHTML = d => d.img ? `<img src="${A + d.img}" alt="${d.short}">`
+  : `<span class="ini" style="--h:${hue(d)}">${initials(d)}</span>`;
+const yrs = n => n % 10 === 1 && n % 100 !== 11 ? 'год' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'года' : 'лет');
+
+const specs = ['Все', ...new Set(DOCS.map(d => d.spec))];
+let activeSpec = 'Все';
+const chipsEl = document.getElementById('chips');
+const input = document.getElementById('searchInput');
+function renderChips() {
+  chipsEl.innerHTML = specs.map(s => `<button class="chip glass${s === activeSpec ? ' on' : ''}" data-spec="${s}">${s}</button>`).join('');
+}
+function renderDoctors() {
+  const q = input.value.trim().toLowerCase();
+  const list = DOCS.filter(d => (activeSpec === 'Все' || d.spec === activeSpec) &&
+    (!q || `${d.full} ${d.spec} ${d.city}`.toLowerCase().includes(q)));
+  document.getElementById('searchCount').textContent = list.length ? `Найдено врачей: ${list.length}` : '';
+  document.getElementById('searchClear').style.visibility = input.value ? 'visible' : 'hidden';
+  document.getElementById('doctorList').innerHTML = list.length ? list.map(d => `
+    <button class="doc glass" data-action="profile" data-doc="${d.id}">
+      <span class="doc-ava">${avaHTML(d)}</span>
+      <span class="doc-info">
+        <b>${d.full} ${icon('verified', 'badge')}</b>
+        <small>${d.spec}, стаж ${d.exp} ${yrs(d.exp)} · ${d.city}</small>
+        <span class="doc-rate"><em>★ ${d.rating.toFixed(1)}</em> · ${d.reviews.toLocaleString('en-US')} отзывов</span>
+      </span>
+      ${icon('chev', 'row-chev')}
+    </button>`).join('')
+    : `<div class="empty glass"><b>Никого не нашли</b><small>Попробуйте изменить запрос или специальность</small></div>`;
+}
+renderChips(); renderDoctors();
+input.addEventListener('input', renderDoctors);
+document.getElementById('searchClear').addEventListener('click', e => { e.preventDefault(); input.value = ''; renderDoctors(); input.focus(); });
+
+function fillProfile(d) {
+  document.getElementById('pAvatar').innerHTML = avaHTML(d);
+  document.getElementById('pName').textContent = d.full;
+  document.getElementById('pSub').textContent = `${d.spec}, стаж ${d.exp} ${yrs(d.exp)}, рейтинг ${d.rating}`;
+  document.querySelector('.rating .row-text').innerHTML = `<b>${d.reviews.toLocaleString('en-US')} отзывов</b><small>Средний рейтинг: <em>${d.rating} ★</em></small>`;
+  document.querySelectorAll('#profilePosts .media-head b').forEach(b => b.innerHTML = `${d.short} ${icon('verified', 'badge')}`);
+  document.querySelectorAll('#profilePosts .media-head .ava').forEach(a => { a.className = 'ava'; a.innerHTML = avaHTML(d); });
+  document.querySelectorAll('#profilePosts .media-head small').forEach(s => s.textContent = `${d.spec}, стаж ${d.exp} ${yrs(d.exp)}`);
+}
+
 /* navigation */
-const feed = document.getElementById('screen-feed');
-const profile = document.getElementById('screen-profile');
+const screens = { feed: document.getElementById('screen-feed'), profile: document.getElementById('screen-profile'), search: document.getElementById('screen-search') };
+let current = 'feed', prev = 'feed';
 function show(name) {
-  const toProfile = name === 'profile';
-  profile.classList.toggle('active', toProfile);
-  feed.classList.toggle('active', !toProfile);
-  feed.classList.toggle('behind', toProfile);
-  if (toProfile) document.getElementById('profileScroll').scrollTop = 0;
+  if (name === current) return;
+  prev = current === 'profile' ? prev : current;
+  Object.entries(screens).forEach(([k, el]) => {
+    el.classList.toggle('active', k === name);
+    el.classList.toggle('behind', k !== name && name === 'profile');
+  });
+  current = name;
+  document.querySelectorAll('.bottom-nav [data-action]').forEach(b =>
+    b.classList.toggle('on', b.dataset.action === name || (name === 'feed' && b.dataset.action === 'home')));
+  if (name === 'profile') document.getElementById('profileScroll').scrollTop = 0;
+  if (name === 'search') setTimeout(() => input.focus({ preventScroll: true }), 320);
 }
 
 document.addEventListener('click', e => {
   const act = e.target.closest('[data-action]');
   if (act && !e.target.closest('.more')) {
     const a = act.dataset.action;
-    if (a === 'profile') show('profile');
-    if (a === 'back' || a === 'home') show('feed');
+    if (a === 'profile') {
+      const d = DOCS[act.dataset.doc ?? 0] || DOCS[0];
+      fillProfile(d); show('profile');
+    }
+    if (a === 'search') show('search');
+    if (a === 'home') show('feed');
+    if (a === 'back') show(prev);
   }
+
+  const chip = e.target.closest('.chip');
+  if (chip) { activeSpec = chip.dataset.spec; renderChips(); renderDoctors(); }
 
   const tab = e.target.closest('.tab');
   if (tab) {

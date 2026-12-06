@@ -179,3 +179,32 @@ img{display:block}
 #screen-feed .media{max-height:calc(100dvh - 360px)}
 @media (min-width:600px){#screen-feed .media{max-height:calc(min(932px,100dvh - 40px) - 360px)}}
 .media{width:100%}
+/* search */
+.search-field{display:flex;align-items:center;gap:10px;height:50px;padding:0 14px 0 16px;border-radius:26px;margin-top:2px}
+.search-field svg{width:19px;height:19px;color:rgba(255,255,255,.6)}
+.search-field input{flex:1;min-width:0;background:none;border:0;outline:0;color:#fff;font:inherit;font-size:14px}
+.search-field input::placeholder{color:rgba(255,255,255,.45)}
+.search-field input::-webkit-search-cancel-button{display:none}
+.search-field:focus-within{border-color:rgba(255,170,100,.45)}
+.search-clear{width:24px;height:24px;border-radius:50%;background:rgba(255,255,255,.14);font-size:11px;visibility:hidden}
+.chips{display:flex;gap:6px;overflow-x:auto;margin:12px -14px 0;padding:0 14px 2px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex-shrink:0;height:34px;padding:0 14px;border-radius:18px;font-size:12.5px;color:rgba(255,255,255,.85)}
+.chip.on{background:rgba(255,255,255,.2);color:#fff;font-weight:600}
+.search-count{font-size:12px;color:var(--muted);margin:14px 4px 8px}
+.doc{display:flex;align-items:center;gap:12px;width:100%;padding:10px 14px 10px 10px;border-radius:26px;margin-bottom:8px;text-align:left}
+.doc-ava{width:54px;height:54px;border-radius:50%;overflow:hidden;flex-shrink:0;border:1px solid rgba(255,255,255,.2)}
+.doc-ava img{width:100%;height:100%;object-fit:cover}
+.ini{width:100%;height:100%;display:grid;place-items:center;font-weight:600;font-size:17px;color:#fff;
+  background:linear-gradient(145deg,hsl(var(--h) 55% 45%),hsl(calc(var(--h) + 30) 50% 25%))}
+.avatar-xl .ini{border-radius:50%;font-size:36px}
+.doc-info{flex:1;min-width:0}
+.doc-info b{display:flex;align-items:center;gap:5px;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.doc-info .badge{width:15px;height:15px}
+.doc-info small{display:block;font-size:11px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.doc-rate{display:block;font-size:11px;color:rgba(255,255,255,.7);margin-top:3px}
+.doc-rate em{font-style:normal;color:var(--gold);font-weight:600}
+.empty{border-radius:22px;padding:22px;text-align:center}
+.empty b{display:block;font-size:14px}.empty small{display:block;font-size:12px;color:var(--muted);margin-top:4px}
+.bottom-nav button.on{background:rgba(255,255,255,.12)}
+.media-head .ava .ini{font-size:12px}

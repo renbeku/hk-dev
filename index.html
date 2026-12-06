@@ -63,9 +63,9 @@
         </header>
 
         <div class="profile-head">
-          <div class="avatar-xl"><img src="assets/avatar_man.jpg" alt="Барханов Алексей Викторович"></div>
-          <h2 class="profile-name">Барханов Алексей Викторович <svg class="badge"><use href="#i-verified"/></svg></h2>
-          <p class="profile-sub">Стоматолог, стаж 9 лет, рейтинг 5.5</p>
+          <div class="avatar-xl" id="pAvatar"><img src="assets/avatar_man.jpg" alt="Барханов Алексей Викторович"></div>
+          <h2 class="profile-name"><span id="pName">Барханов Алексей Викторович</span> <svg class="badge"><use href="#i-verified"/></svg></h2>
+          <p class="profile-sub" id="pSub">Стоматолог, стаж 9 лет, рейтинг 5.5</p>
         </div>
 
         <div class="actions">
@@ -117,10 +117,28 @@
       </div>
     </section>
 
+    <!-- SEARCH -->
+    <section class="screen" id="screen-search" data-screen="search">
+      <div class="scroll" id="searchScroll">
+        <header class="topbar">
+          <h1 class="logo">Поиск врачей</h1>
+          <button class="icon-btn glass" aria-label="Фильтры"><svg><use href="#i-filter"/></svg></button>
+        </header>
+        <label class="search-field glass">
+          <svg><use href="#i-search"/></svg>
+          <input id="searchInput" type="search" placeholder="Имя, специальность или город" autocomplete="off">
+          <button class="search-clear" id="searchClear" aria-label="Очистить">✕</button>
+        </label>
+        <div class="chips" id="chips"></div>
+        <p class="search-count" id="searchCount"></p>
+        <div id="doctorList"></div>
+      </div>
+    </section>
+
     <!-- BOTTOM NAV -->
     <nav class="bottom-nav glass" aria-label="Навигация">
       <button aria-label="Меню"><svg><use href="#i-menu"/></svg></button>
-      <button aria-label="Поиск"><svg><use href="#i-search"/></svg></button>
+      <button aria-label="Поиск" data-action="search"><svg><use href="#i-search"/></svg></button>
       <button aria-label="Каталог" data-action="home"><svg><use href="#i-grid"/></svg></button>
       <button aria-label="Сообщения"><svg><use href="#i-bubble"/></svg></button>
       <button aria-label="Профиль" data-action="profile"><svg><use href="#i-user"/></svg></button>
