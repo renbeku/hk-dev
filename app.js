@@ -121,7 +121,9 @@ renderChips(); renderDoctors();
 input.addEventListener('input', renderDoctors);
 document.getElementById('searchClear').addEventListener('click', e => { e.preventDefault(); input.value = ''; renderDoctors(); input.focus(); });
 
+let curDoc = null;
 function fillProfile(d) {
+  curDoc = d;
   document.getElementById('pAvatar').innerHTML = avaHTML(d);
   document.getElementById('pName').textContent = d.full;
   document.getElementById('pSub').textContent = `${d.spec}, стаж ${d.exp} ${yrs(d.exp)}, рейтинг ${d.rating}`;
@@ -132,16 +134,18 @@ function fillProfile(d) {
 }
 
 /* navigation */
-const screens = { market: document.getElementById('screen-market'), feed: document.getElementById('screen-feed'), profile: document.getElementById('screen-profile'), search: document.getElementById('screen-search') };
+const screens = { chats: document.getElementById('screen-chats'), chat: document.getElementById('screen-chat'), market: document.getElementById('screen-market'), feed: document.getElementById('screen-feed'), profile: document.getElementById('screen-profile'), search: document.getElementById('screen-search') };
 let current = 'feed', prev = 'feed';
 function show(name) {
   if (name === current) return;
-  prev = current === 'profile' ? prev : current;
+  if (current !== 'profile' && current !== 'chat') prev = current;
   Object.entries(screens).forEach(([k, el]) => {
     el.classList.toggle('active', k === name);
-    el.classList.toggle('behind', k !== name && name === 'profile');
+    el.classList.toggle('behind', k !== name && (name === 'profile' || name === 'chat'));
   });
   current = name;
+  document.getElementById('phone').classList.toggle('in-chat', name === 'chat');
+  window.dispatchEvent(new CustomEvent('screen', { detail: name }));
   document.querySelectorAll('.bottom-nav [data-action]').forEach(b =>
     b.classList.toggle('on', b.dataset.action === name || (name === 'feed' && b.dataset.action === 'home')));
   if (name === 'profile') document.getElementById('profileScroll').scrollTop = 0;
@@ -158,6 +162,7 @@ document.addEventListener('click', e => {
     }
     if (a === 'search') show('search');
     if (a === 'market') show('market');
+    if (a === 'chats') show('chats');
     if (a === 'home') show('feed');
     if (a === 'back') show(prev);
   }
