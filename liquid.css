@@ -1,7 +1,7 @@
 /* ===== Living Liquid Glass ===== */
 :root{
   --lx:28%;--ly:12%;--la:-32deg;            /* live light: position + rim angle (driven by liquid.js) */
-  --spring:cubic-bezier(.34,1.56,.64,1);
+  --spring:cubic-bezier(.22,.8,.24,1);
   --smooth:cubic-bezier(.32,.72,0,1);
   --r1:.62;--r2:.3;                         /* rim highlight strength: lit side / opposite side */
   --rim:conic-gradient(from var(--la),rgba(255,255,255,var(--r1)) 0deg,rgba(255,255,255,.07) 55deg,rgba(255,255,255,.02) 130deg,
@@ -40,10 +40,8 @@
 .tab,.tab.active{background:none}
 .tab{position:relative;z-index:1}
 .bottom-nav button,.bottom-nav button.on,.bottom-nav button:hover{position:relative;z-index:1;background:none}
-.bottom-nav button{color:rgba(255,255,255,.78);transition:transform .45s var(--spring),color .25s}
+.bottom-nav button{color:rgba(255,255,255,.78);transition:transform .28s var(--spring),color .25s}
 .bottom-nav button.on{color:#fff}
-.bottom-nav button.on svg{animation:iconPop .55s var(--spring)}
-@keyframes iconPop{0%{transform:scale(.7)}60%{transform:scale(1.16)}100%{transform:scale(1)}}
 .bottom-nav{touch-action:none}
 .tabs{touch-action:pan-y}
 
@@ -63,60 +61,55 @@
 }
 .lens{position:absolute;left:0;top:0;z-index:0;pointer-events:none;border-radius:999px;will-change:transform,width;transition:opacity .3s}
 .nav-lens{border-radius:28px}
-.chip.on{--drop-tint:rgba(255,150,80,.2);color:#fff;font-weight:600;animation:dropIn .6s var(--spring)}
-.att-tabs button.on span{--drop-tint:color-mix(in srgb,var(--c) 78%,transparent);color:#fff;animation:dropIn .6s var(--spring)}
+.chip.on{--drop-tint:rgba(255,150,80,.2);color:#fff;font-weight:600}
+.att-tabs button.on span{--drop-tint:color-mix(in srgb,var(--c) 78%,transparent);color:#fff}
 .c-btn.is-send{--drop-tint:rgba(255,118,40,.72)}
-.add-cart.added{--drop-tint:rgba(255,118,40,.8);border-color:transparent;animation:dropIn .6s var(--spring)}
+.add-cart.added{--drop-tint:rgba(255,118,40,.8);border-color:transparent}
 .ca.off svg{--drop-tint:rgba(255,255,255,.75);color:#2a160d}
 .ca.active svg{--drop-tint:rgba(255,255,255,.22)}
 .ca.end svg{background:radial-gradient(70% 55% at var(--lx) calc(var(--ly)*.7),rgba(255,255,255,.5),transparent 70%),#ff3b30;
   box-shadow:inset 0 -10px 12px -8px rgba(0,0,0,.3),0 8px 20px rgba(255,59,48,.4)}
-@keyframes dropIn{0%{transform:scale(.72,.82)}45%{transform:scale(1.1,.94)}72%{transform:scale(.97,1.03)}100%{transform:none}}
 
 /* drop that wells up under the finger on plain (transparent) buttons */
 .post-bar button,.p-like,.more,.chat-head .icon-btn,.att-x,.rec-bar button{position:relative;isolation:isolate;background:none;box-shadow:none}
 .post-bar button::before,.p-like::before,.more::before,.chat-head .icon-btn::before,.att-x::before,.rec-bar button::before{
   content:'';position:absolute;inset:-7px -11px;border-radius:999px;z-index:-1;pointer-events:none;padding:0;-webkit-mask:none;mask:none;
-  opacity:0;transform:scale(.5);transition:opacity .35s ease,transform .6s var(--spring)}
+  opacity:0;transform:scale(.9);transition:opacity .3s ease,transform .3s ease}
 .more::before,.chat-head .icon-btn::before,.att-x::before,.rec-bar button::before,.post-bar .share::before{inset:-5px}
 .chat-head .icon-btn::before{inset:1px}
 .att-x::before{inset:0}
-.pressing::before{opacity:1!important;transform:none!important;transition:opacity .08s,transform .35s var(--spring)!important}
+.pressing::before{opacity:1!important;transform:none!important;transition:opacity .1s,transform .18s ease-out!important}
 .post-bar{gap:16px}
 
 /* --- press physics --- */
 button,.icon-btn,.chip,.tab,.pill,.round,.c-btn,.row,[data-action]{
-  transition:transform .5s var(--spring),box-shadow .3s,color .25s;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-button.pressing{transform:scale(.9);transition:transform .12s ease-out}
-.row.pressing,.doc.pressing,.chat-item.pressing,.story.pressing,.doc-item.pressing,.att-row.pressing,.pill.pressing,.ag-item.pressing,.g-item.pressing{transform:scale(.97)}
-.glass.pressing{background:radial-gradient(circle at var(--x,50%) var(--y,50%),rgba(255,255,255,.3),rgba(255,255,255,0) 62%),var(--glass)}
-.jelly{animation:jelly .55s ease-out}
-@keyframes jelly{0%{transform:scale(.9)}32%{transform:scale(1.09,.93)}56%{transform:scale(.96,1.05)}78%{transform:scale(1.02,.99)}100%{transform:none}}
+  transition:transform .28s var(--spring),box-shadow .3s,color .25s;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button.pressing{transform:scale(.96);transition:transform .12s ease-out}
+.row.pressing,.doc.pressing,.chat-item.pressing,.story.pressing,.doc-item.pressing,.att-row.pressing,.pill.pressing,.ag-item.pressing,.g-item.pressing{transform:scale(.985)}
+.glass.pressing{background:radial-gradient(circle at var(--x,50%) var(--y,50%),rgba(255,255,255,.16),rgba(255,255,255,0) 62%),var(--glass)}
 .bottom-nav{touch-action:none}
 .tabs{touch-action:pan-y}
 
 /* --- motion --- */
-.screen{transition:opacity .4s var(--smooth),transform .5s var(--smooth)}
-.att{transition:transform .5s var(--smooth)}
+.screen{transition:opacity .3s ease,transform .36s var(--smooth)}
+.att{transition:transform .38s var(--smooth)}
 
 /* ===== heart ===== */
 .like{--hf:none}
 .like svg{overflow:visible;transition:color .2s,filter .3s}
 .like.liked{--hf:#ff2d4a}
-.like.liked svg{color:#ff2d4a;filter:drop-shadow(0 0 5px rgba(255,45,74,.7))}
-.like.pop svg{animation:heartPop .6s var(--spring)}
-.like.unpop svg{animation:heartOut .3s ease}
-@keyframes heartPop{0%{transform:scale(.4)}35%{transform:scale(1.5) rotate(-8deg)}65%{transform:scale(.88) rotate(4deg)}100%{transform:scale(1) rotate(0)}}
-@keyframes heartOut{0%{transform:scale(1)}50%{transform:scale(.7)}100%{transform:scale(1)}}
-.burst{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;z-index:50}
-.burst i{position:absolute;left:-4px;top:-4px;width:8px;height:8px;border-radius:50%;background:#ff2d4a;box-shadow:0 0 8px #ff2d4a;
-  animation:burst .7s cubic-bezier(.2,.8,.3,1) forwards;animation-delay:var(--d,0s)}
-.burst i:nth-child(3n){background:#ff7a8a;width:6px;height:6px}
-.burst i:nth-child(3n+1){background:#ffb3bd;width:5px;height:5px}
-@keyframes burst{0%{transform:translate(0,0) scale(.3);opacity:1}100%{transform:translate(var(--dx),var(--dy)) scale(1);opacity:0}}
+.like.liked svg{color:#ff2d4a}
+.like.pop svg{animation:heartPop .32s ease-out}
+@keyframes heartPop{0%{transform:scale(.8)}55%{transform:scale(1.18)}100%{transform:scale(1)}}
 .bigheart{position:absolute;left:50%;top:50%;width:104px;height:104px;margin:-52px 0 0 -52px;z-index:6;pointer-events:none;
-  color:#ff2d4a;filter:drop-shadow(0 8px 24px rgba(255,45,74,.6));animation:bigHeart .9s var(--smooth) forwards}
+  color:#ff2d4a;filter:drop-shadow(0 8px 24px rgba(255,45,74,.6));animation:bigHeart .7s ease forwards}
 .bigheart svg{width:100%;height:100%}
 .bigheart svg path{fill:#ff2d4a;stroke:#ff6b80;stroke-width:1.2}
-@keyframes bigHeart{0%{transform:scale(0);opacity:0}25%{transform:scale(1.25);opacity:1}45%{transform:scale(.95)}65%{transform:scale(1);opacity:1}100%{transform:scale(1.15) translateY(-30px);opacity:0}}
+@keyframes bigHeart{0%{transform:scale(.6);opacity:0}25%{transform:scale(1);opacity:1}70%{transform:scale(1);opacity:1}100%{transform:scale(1);opacity:0}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}}
+
+/* larger story avatars */
+.story{padding:6px 20px 6px 6px;gap:11px}
+.story img{width:58px;height:58px}
+#screen-feed .media{max-height:calc(100dvh - 374px)}
+@media (min-width:600px){#screen-feed .media{max-height:calc(min(932px,100dvh - 40px) - 374px)}}

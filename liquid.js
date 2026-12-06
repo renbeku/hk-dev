@@ -6,25 +6,19 @@
   /* ---------- living light: tilt, finger, scroll and a slow idle drift move every highlight ---------- */
   const L={x:.28,y:.12,vx:0,vy:0};
   let ptr=null,ptrT=-1e9,tilt=null,wrote=0,px=-1,py=-1;
-  addEventListener('pointermove',e=>{const r=phone.getBoundingClientRect();
-    ptr={x:clamp((e.clientX-r.left)/r.width,0,1),y:clamp((e.clientY-r.top)/r.height,0,1)};ptrT=performance.now()},{passive:true});
-  addEventListener('pointerdown',e=>{const r=phone.getBoundingClientRect();
+  addEventListener('pointermove',e=>{if(e.pointerType!=='mouse')return;const r=phone.getBoundingClientRect();
     ptr={x:clamp((e.clientX-r.left)/r.width,0,1),y:clamp((e.clientY-r.top)/r.height,0,1)};ptrT=performance.now()},{passive:true});
   addEventListener('deviceorientation',e=>{if(e.gamma==null||e.beta==null)return;
-    tilt={x:clamp(.5+e.gamma/50,0,1),y:clamp(.35+(e.beta-45)/70,0,1)}},{passive:true});
+    tilt={x:clamp(.28+e.gamma/90,0,1),y:clamp(.12+(e.beta-45)/140,0,.6)}},{passive:true});
   const DOE=window.DeviceOrientationEvent;
   if(DOE&&typeof DOE.requestPermission==='function')
     addEventListener('click',()=>{try{DOE.requestPermission().catch(()=>{})}catch(_){}} ,{once:true});
-  const tops=new WeakMap();
-  document.addEventListener('scroll',e=>{const t=e.target;if(!t||t.scrollTop==null)return;
-    const p=tops.get(t)||0,d=t.scrollTop-p;tops.set(t,t.scrollTop);L.vy+=clamp(d,-60,60)*.012},{capture:true,passive:true});
   function light(now){
-    const dt=Math.min(.05,(now-(light.t||now))/1000);light.t=now;const t=now/1000;
+    const dt=Math.min(.05,(now-(light.t||now))/1000);light.t=now;
     let tx=.28,ty=.12;
     if(tilt){tx=tilt.x;ty=tilt.y}
-    if(!calm){tx+=.11*Math.sin(t*.55)+.04*Math.sin(t*1.31);ty+=.07*Math.cos(t*.43)}
-    if(ptr&&now-ptrT<1600){tx=ptr.x;ty=ptr.y}
-    L.vx+=((tx-L.x)*34-L.vx*8)*dt;L.vy+=((ty-L.y)*34-L.vy*8)*dt;L.x+=L.vx*dt;L.y+=L.vy*dt;
+    if(ptr&&now-ptrT<4000){tx=.28+(ptr.x-.5)*.3;ty=.12+(ptr.y-.5)*.2}
+    L.vx+=((tx-L.x)*30-L.vx*11)*dt;L.vy+=((ty-L.y)*30-L.vy*11)*dt;L.x+=L.vx*dt;L.y+=L.vy*dt;
     const x=clamp(L.x,-.2,1.2),y=clamp(L.y,-.2,1.2);
     if(now-wrote>30&&(Math.abs(x-px)>.0015||Math.abs(y-py)>.0015)){
       wrote=now;px=x;py=y;
@@ -46,11 +40,11 @@
   function makeLens(box,itemSel,activeCls,cls,size){
     if(!box)return;
     const lens=document.createElement('span');lens.className='lens '+cls;lens.setAttribute('aria-hidden','true');box.prepend(lens);
-    const sx=new Spring(300,21),sw=new Spring(300,26),sp=new Spring(420,19);sp.snap(1);
+    const sx=new Spring(260,32),sw=new Spring(260,32),sp=new Spring(300,35);sp.snap(1);
     let y=0,h=0,ready=false,running=false,drag=false,down=null,last=0;
     const geom=el=>size?{x:el.offsetLeft+el.offsetWidth/2-size.w/2,y:el.offsetTop+el.offsetHeight/2-size.h/2,w:size.w,h:size.h}
       :{x:el.offsetLeft,y:el.offsetTop,w:el.offsetWidth,h:el.offsetHeight};
-    function draw(){const st=clamp(Math.abs(sx.vel)/1700,0,.5);
+    function draw(){const st=clamp(Math.abs(sx.vel)/6000,0,.08);
       lens.style.width=sw.v.toFixed(2)+'px';lens.style.height=h+'px';
       lens.style.transform=`translate3d(${sx.v.toFixed(2)}px,${y}px,0) scale(${((1+st)*sp.v).toFixed(4)},${((1-st*.42)*sp.v).toFixed(4)})`}
     function frame(now){const dt=Math.min(.034,(now-last)/1000)/2;last=now;
@@ -64,7 +58,7 @@
       if(!a||!a.offsetWidth){lens.style.opacity=0;return}
       lens.style.opacity=1;const g=geom(a);y=g.y;h=g.h;
       if(!ready||hard||calm){sx.snap(g.x);sw.snap(g.w);ready=true;draw()}
-      else{sx.t=g.x;sw.t=g.w;sp.vel-=1.2;run()}}
+      else{sx.t=g.x;sw.t=g.w;run()}}
     new MutationObserver(m=>{if(m.some(r=>r.target!==lens))sync()}).observe(box,{attributes:true,subtree:true,attributeFilter:['class']});
     addEventListener('resize',()=>sync(true));
     sync(true);setTimeout(()=>sync(true),120);setTimeout(()=>sync(true),700);
@@ -72,7 +66,7 @@
     /* drag the drop with a finger */
     box.addEventListener('pointerdown',e=>{if(e.button)return;down={x:e.clientX,id:e.pointerId}});
     box.addEventListener('pointermove',e=>{if(!down||e.pointerId!==down.id||!ready)return;
-      if(!drag&&Math.abs(e.clientX-down.x)>8){drag=true;sp.t=1.16;try{box.setPointerCapture(e.pointerId)}catch(_){}}
+      if(!drag&&Math.abs(e.clientX-down.x)>8){drag=true;sp.t=1.05;try{box.setPointerCapture(e.pointerId)}catch(_){}}
       if(drag){const r=box.getBoundingClientRect();sx.t=clamp(e.clientX-r.left-sw.v/2,2,box.clientWidth-sw.v-2);run()}});
     function end(e){if(!down||e.pointerId!==down.id)return;const was=drag;down=null;drag=false;sp.t=1;
       if(was){const c=sx.t+sw.v/2;let best=null,bd=1e9;
@@ -86,35 +80,24 @@
   makeLens(document.querySelector('.bottom-nav'),'button','on','nav-lens',{w:64,h:52});
   makeLens(document.querySelector('.tabs'),'.tab','active','tab-lens');
 
-  /* ---------- press: drop under the finger, jelly release ---------- */
+  /* ---------- press: drop under the finger ---------- */
   const SEL='button,.row,.icon-btn,.chip,.tab,.pill,.round';
   document.addEventListener('pointerdown',e=>{
     const el=e.target.closest(SEL);if(!el)return;
     const r=el.getBoundingClientRect();
     el.style.setProperty('--x',((e.clientX-r.left)/r.width*100).toFixed(1)+'%');
     el.style.setProperty('--y',((e.clientY-r.top)/r.height*100).toFixed(1)+'%');
-    el.classList.remove('jelly');el.classList.add('pressing');
+    el.classList.add('pressing');
     const off=()=>{removeEventListener('pointerup',off);removeEventListener('pointercancel',off);
-      el.classList.remove('pressing');
-      if(!calm&&r.width<170&&!el.classList.contains('rec')){el.classList.add('jelly');
-        el.addEventListener('animationend',function f(ev){if(ev.animationName==='jelly'){el.classList.remove('jelly');el.removeEventListener('animationend',f)}})}};
+      el.classList.remove('pressing')};
     addEventListener('pointerup',off);addEventListener('pointercancel',off);
   },{passive:true});
 
   /* ---------- heart ---------- */
-  function burst(el){
-    const svg=el.querySelector('svg')||el,r=svg.getBoundingClientRect(),pr=phone.getBoundingClientRect();
-    const b=document.createElement('div');b.className='burst';
-    b.style.left=(r.left-pr.left+r.width/2)+'px';b.style.top=(r.top-pr.top+r.height/2)+'px';
-    for(let i=0;i<10;i++){const p=document.createElement('i'),a=i/10*Math.PI*2+Math.random()*.4,d=20+Math.random()*20;
-      p.style.setProperty('--dx',Math.cos(a)*d+'px');p.style.setProperty('--dy',Math.sin(a)*d+'px');p.style.setProperty('--d',Math.random()*.06+'s');b.appendChild(p)}
-    phone.appendChild(b);setTimeout(()=>b.remove(),900);
-  }
   document.addEventListener('click',e=>{
     const l=e.target.closest('.like');if(!l)return;
     const on=l.classList.contains('liked');
-    l.classList.remove('pop','unpop');l.offsetWidth;l.classList.add(on?'pop':'unpop');
-    if(on){burst(l);if(navigator.vibrate)navigator.vibrate(12)}
+    l.classList.remove('pop');if(on){l.offsetWidth;l.classList.add('pop')}
   });
   let last=0,lastEl=null;
   document.addEventListener('pointerup',e=>{
