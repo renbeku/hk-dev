@@ -273,7 +273,7 @@
     return `<span class="sel-dot${i >= 0 ? ' on' : ''}">${i >= 0 ? i + 1 : ''}</span>`;
   }
   function renderGallery() {
-    $('attGrid').innerHTML = `<button class="ag-cam" data-pick="camera">${icon('camera')}<small>Камера</small></button>` +
+    $('attGrid').innerHTML = 
       GALLERY.map((g, i) => `<button class="ag-item${selIdx('g', i) >= 0 ? ' picked' : ''}" data-sel="g:${i}">
         <img src="${g.src}" alt="" loading="lazy">${g.kind === 'video' ? `<span class="ag-dur">${icon('playf')} ${mmss(g.dur)}</span>` : ''}${check(['g', i])}</button>`).join('');
   }
