@@ -14,11 +14,12 @@
   const PATIENT = { name: 'Морозова Елена Сергеевна', birth: '1994-03-14', sex: 'Женский', phone: '+7 916 555-01-42', email: 'elena.morozova@example.com', city: 'Ереван', photo: null };
   const patIni = () => PATIENT.name.trim().split(/\s+/).slice(0, 2).map(w => w[0]).reverse().join('').toUpperCase();
   const patAva = () => PATIENT.photo ? `<img src="${PATIENT.photo}" alt="${safe(PATIENT.name)}">` : `<span class="ini" style="--h:330">${safe(patIni())}</span>`;
+  window.PATIENT = PATIENT; window.patAva = patAva;
   const plural = (n, a, b, c) => n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? b : c;
 
   /* ---------- записи ---------- */
   const nb = t => t.replace(/(д\.|корп\.|ул\.) /g, '$1\u00a0');
-  const placeOf = d => nb(d.org ? `${d.full}, ${d.address}` : CLINIC.staff.includes(d.id) ? `${CLINIC.full}, ${CLINIC.address}` : `г. ${d.city}, онлайн-консультация`);
+  const placeOf = d => { const c = d.org ? d : clinicOf(d); return nb(c ? `${c.full}, ${c.address}` : d.address || `г. ${d.city}, онлайн-консультация`); };
   let apptId = 0;
   const APPTS = [
     { doc: 0, when: nextDow(4, 15, 30), service: 'Профессиональная чистка зубов', status: 'upcoming' },
@@ -134,13 +135,21 @@
       : `<div class="empty glass"><b>В этой категории пусто</b><small>Добавьте снимок, фото или файл кнопкой «+»</small></div>`;
   }
   const view = $('docView');
+  function openViewer({ src, html, cap }) {
+    $('dvImg').hidden = !src; $('dvPaper').hidden = !html;
+    if (src) { $('dvImg').src = src; $('dvImg').alt = cap; }
+    $('dvPaper').innerHTML = html || '';
+    $('dvCap').textContent = cap;
+    view.classList.add('open'); view.setAttribute('aria-hidden', 'false');
+  }
+  window.openViewer = openViewer;
   function openDoc(d) {
-    if (d.src) { $('dvImg').src = d.src; $('dvImg').alt = d.name; $('dvCap').textContent = `${d.name} · ${d.date}`; view.classList.add('open'); view.setAttribute('aria-hidden', 'false'); }
+    if (d.src) openViewer({ src: d.src, cap: `${d.name} · ${d.date}` });
     else if (d.url) { const a = document.createElement('a'); a.href = d.url; a.download = d.name; a.click(); }
     else toast('Предпросмотр этого файла недоступен в демо-версии');
   }
   const closeDoc = () => { view.classList.remove('open'); view.setAttribute('aria-hidden', 'true'); };
-  view.addEventListener('click', e => { if (e.target !== $('dvImg')) closeDoc(); });
+  view.addEventListener('click', e => { if (e.target !== $('dvImg') && !e.target.closest('#dvPaper')) closeDoc(); });
   $('cabDocAdd').addEventListener('click', () => $('cabDocFile').click());
   $('cabDocFile').addEventListener('change', e => {
     const files = [...e.target.files]; if (!files.length) return;

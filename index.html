@@ -274,7 +274,6 @@
       <div class="scroll">
         <header class="topbar">
           <h1 class="logo">Сообщения</h1>
-          <button class="icon-btn glass" data-action="new-chat" aria-label="Новый чат"><svg><use href="#i-edit"/></svg></button>
         </header>
         <label class="search-field glass">
           <svg><use href="#i-search"/></svg>
@@ -386,10 +385,24 @@
       <button class="pill glass bk-ok" id="bkOk">Записаться</button>
     </div>
 
+    <!-- шторка: комментарии, контакты, документы врача -->
+    <div class="bk-backdrop" id="shBackdrop"></div>
+    <div class="bk sheet" id="sheet" role="dialog" aria-hidden="true">
+      <div class="att-grip"></div>
+      <div class="sh-head"><b id="shTitle"></b><button class="att-x" id="shClose" aria-label="Закрыть">✕</button></div>
+      <div class="sh-body" id="shBody"></div>
+      <form class="sh-form" id="shForm" hidden>
+        <span class="ava" id="shAva"></span>
+        <input id="shInput" placeholder="Добавить комментарий…" autocomplete="off" maxlength="500" aria-label="Комментарий">
+        <button type="submit" id="shSend" aria-label="Отправить" disabled><svg><use href="#i-send"/></svg></button>
+      </form>
+    </div>
+
     <!-- просмотр документа -->
     <div class="dv" id="docView" aria-hidden="true">
       <button class="att-x" id="dvClose" aria-label="Закрыть">✕</button>
       <img id="dvImg" alt="">
+      <div id="dvPaper" hidden></div>
       <p id="dvCap"></p>
     </div>
 
@@ -409,6 +422,7 @@
 <script src="app.js"></script>
 <script src="messenger.js"></script>
 <script src="cabinet.js"></script>
+<script src="sheets.js"></script>
 <script src="liquid.js"></script>
 </body>
 </html>
