@@ -20,6 +20,26 @@ const DOCS = [
     phone: '+7 495 023-28-53', hours: 'Открыто до 21:00', address: 'ул. Шаболовка, д. 10, корп. 1', staff: [1, 0, 2, 5, 7, 9] },
 ];
 const CLINIC = DOCS[10];
+/* данные пациента, общие для кабинета и мессенджера */
+const MYDOCS = [
+  { kind: 'xray', src: A + 'x1.jpg', name: 'Панорамный снимок зубов (ОПТГ)', date: '28 нояб. 2026', size: 1840000 },
+  { kind: 'xray', src: A + 'x3.jpg', name: 'Прицельный снимок, зуб 36', date: '28 нояб. 2026', size: 620000 },
+  { kind: 'xray', src: A + 'x2.jpg', name: 'Флюорография', date: '12 окт. 2026', size: 2310000 },
+  { kind: 'photo', src: A + 'x4.jpg', name: 'Фото анализа крови', date: '3 окт. 2026', size: 980000 },
+  { kind: 'file', name: 'Общий_анализ_крови.pdf', date: '3 окт. 2026', size: 312000 },
+  { kind: 'file', name: 'Выписка_из_медкарты.docx', date: '15 сент. 2026', size: 88000 },
+  { kind: 'file', name: 'КТ_челюсти_2026.dcm', date: '2 сент. 2026', size: 14600000 },
+];
+const kindLabel = { xray: 'Рентген', photo: 'Фото', file: 'Файл' };
+const FAV = new Set([1, 2]);
+const CAB = ['appointments', 'mydocs', 'favorites', 'personal'];
+function toggleFav(id) {
+  const on = !FAV.has(id);
+  on ? FAV.add(id) : FAV.delete(id);
+  toast(on ? 'Добавлено в избранное' : 'Удалено из избранного');
+  window.cabSync && cabSync();
+  return on;
+}
 const initials = d => d.short.split(' ').map(w => w[0]).join('');
 const hue = d => [24, 200, 280, 140, 340, 45, 260, 170, 10, 220][d.id % 10];
 const avaHTML = d => d.logo ? `<span class="logo-ava"><img src="${A + d.logo}" alt="${d.full}"></span>`
@@ -156,7 +176,7 @@ function renderStaff() {
       </div>
       <p>${clip(DOC_REVIEW, 196)}</p>
       <div class="review-foot">
-        <span class="cdoc-acts"><button class="like${i ? '' : ' liked'}" aria-label="В избранное">${icon('heart')}</button><button data-action="share" aria-label="Поделиться">${icon('share')}</button></span>
+        <span class="cdoc-acts"><button class="like${FAV.has(d.id) ? ' liked' : ''}" data-fav="${d.id}" aria-label="В избранное">${icon('heart')}</button><button data-action="share" aria-label="Поделиться">${icon('share')}</button></span>
         ${stars(4, `Отзывы ${d.reviews.toLocaleString('ru-RU')}:`)}
       </div>
     </article>`).join('')
@@ -167,6 +187,7 @@ function setTab(name) {
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.dataset.panel === name));
 }
 function fillProfile(d) {
+  $id('pFav').classList.toggle('liked', FAV.has(d.id));
   curDoc = d;
   $id('pAvatar').innerHTML = avaHTML(d);
   $id('pName').textContent = d.full;
@@ -251,7 +272,7 @@ function show(name) {
   $id('phone').classList.toggle('in-chat', name === 'chat');
   window.dispatchEvent(new CustomEvent('screen', { detail: name }));
   document.querySelectorAll('.bottom-nav [data-action]').forEach(b =>
-    b.classList.toggle('on', b.dataset.action === name || (name === 'feed' && b.dataset.action === 'home')));
+    b.classList.toggle('on', b.dataset.action === name || (name === 'feed' && b.dataset.action === 'home') || (CAB.includes(name) && b.dataset.action === 'settings')));
   if (name !== 'profile') pStack.length = 0;
   if (name === 'search') setTimeout(() => input.focus({ preventScroll: true }), 320);
 }
@@ -271,6 +292,7 @@ document.addEventListener('click', e => {
   }
   const like = e.target.closest('.like');
   if (like) {
+    if (like.dataset.fav) { like.classList.toggle('liked', toggleFav(+like.dataset.fav)); return; }
     const on = like.classList.toggle('liked'), n = like.querySelector('span');
     if (n) n.textContent = (+like.dataset.likes + (on ? 1 : 0)).toLocaleString('en-US');
     return;
@@ -279,19 +301,21 @@ document.addEventListener('click', e => {
   if (info) { toast(info.dataset.info); return; }
 
   const act = e.target.closest('[data-action]');
-  if (act && !e.target.closest('.more')) {
+  if (act && !e.target.closest('.more, [data-unfav]')) {
     const a = act.dataset.action;
     if (a === 'profile') openProfile(DOCS[act.dataset.doc ?? 0] || DOCS[0]);
     if (a === 'search') show('search');
     if (a === 'market') show('market');
     if (a === 'chats') show('chats');
     if (a === 'settings') show('settings');
+    if (a === 'cab') show(act.dataset.cab);
+    if (a === 'fav' && curDoc) act.classList.toggle('liked', toggleFav(curDoc.id));
     if (a === 'home') show('feed');
     if (a === 'back') {
       if (current === 'profile' && pStack.length) { fillProfile(pStack.pop()); $id('profileScroll').scrollTop = 0; }
-      else show(current === 'settings' ? 'feed' : prev);
+      else show(CAB.includes(current) ? 'settings' : current === 'settings' ? 'feed' : prev);
     }
-    if (a === 'book') toast('Запрос на запись отправлен');
+    if (a === 'book') openBooking({ doc: curDoc || DOCS[0], service: act.closest('.svc')?.querySelector('h3')?.textContent });
     if (a === 'share') {
       const data = { title: 'HealKap', text: curDoc && current === 'profile' ? curDoc.full : 'HealKap', url: location.href };
       if (navigator.share) navigator.share(data).catch(() => {});

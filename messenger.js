@@ -231,20 +231,10 @@
     { kind: 'video', src: A + 'g6.jpg', dur: 95 }, { kind: 'photo', src: A + 'g8.jpg' }, { kind: 'photo', src: A + 'g2.jpg' },
     { kind: 'photo', src: A + 'g3.jpg' }, { kind: 'photo', src: A + 'p3.jpg' },
   ];
-  const MYDOCS = [
-    { kind: 'xray', src: A + 'x1.jpg', name: 'Панорамный снимок зубов (ОПТГ)', date: '28 нояб. 2026', size: 1840000 },
-    { kind: 'xray', src: A + 'x3.jpg', name: 'Прицельный снимок, зуб 36', date: '28 нояб. 2026', size: 620000 },
-    { kind: 'xray', src: A + 'x2.jpg', name: 'Флюорография', date: '12 окт. 2026', size: 2310000 },
-    { kind: 'photo', src: A + 'x4.jpg', name: 'Фото анализа крови', date: '3 окт. 2026', size: 980000 },
-    { kind: 'file', name: 'Общий_анализ_крови.pdf', date: '3 окт. 2026', size: 312000 },
-    { kind: 'file', name: 'Выписка_из_медкарты.docx', date: '15 сент. 2026', size: 88000 },
-    { kind: 'file', name: 'КТ_челюсти_2026.dcm', date: '2 сент. 2026', size: 14600000 },
-  ];
   const RECENT = [
     { name: 'Направление_на_КТ.pdf', size: 154000, date: 'вчера' },
     { name: 'Договор_на_лечение.pdf', size: 402000, date: '2 дек.' },
   ];
-  const kindLabel = { xray: 'Рентген', photo: 'Фото', file: 'Файл' };
   let attTab = 'gallery', docFilter = 'all', selected = [], myPos = null;
 
   function openSheet(tab = 'gallery') {
@@ -375,7 +365,7 @@
     const img = f.type.startsWith('image');
     MYDOCS.unshift({ kind: img ? 'photo' : 'file', src: img ? URL.createObjectURL(f) : null, name: f.name, size: f.size, date: 'сегодня' });
     selected = selected.map(x => x.src === 'd' ? { ...x, key: x.key + 1 } : x);
-    e.target.value = ''; docFilter = 'all'; renderDocs(); syncSel(); toast('Документ добавлен в «Мои документы»');
+    e.target.value = ''; docFilter = 'all'; renderDocs(); syncSel(); window.cabSync && cabSync(); toast('Документ добавлен в «Мои документы»');
   });
   function sendGeo() { openSheet('geo'); }
 

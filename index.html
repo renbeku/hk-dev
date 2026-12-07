@@ -60,6 +60,7 @@
     <symbol id="i-nav-grid" viewBox="0 0 40 40"><g fill="none" stroke="currentColor" stroke-width="2"><rect x="4.5" y="4" width="13.5" height="14" rx="4.5"/><rect x="22" y="4" width="13.5" height="14" rx="4.5"/><rect x="4.5" y="22" width="13.5" height="14" rx="4.5"/><rect x="22" y="22" width="13.5" height="14" rx="4.5"/></g></symbol>
     <symbol id="i-nav-chat" viewBox="0 0 40 40"><path d="M20 4.5a15 15 0 1 0 8.3 27.5l6.2 2.3-1.9-6.3A15 15 0 0 0 20 4.5z" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/></symbol>
     <symbol id="i-nav-user" viewBox="0 0 40 40"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><circle cx="20" cy="11.5" r="7.5"/><path d="M6 35.5c0-6.6 5.7-11.5 14-11.5s14 4.9 14 11.5c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1z"/></g></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></g></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.7"/><path d="M12 7v5.3l3.4 2"/></g></symbol>
     <symbol id="i-pinf" viewBox="0 0 24 24"><path d="M12 2.5a7.3 7.3 0 0 0-7.3 7.3c0 5.4 7.3 11.7 7.3 11.7s7.3-6.3 7.3-11.7A7.3 7.3 0 0 0 12 2.5zm0 10a2.8 2.8 0 1 1 0-5.6 2.8 2.8 0 0 1 0 5.6z" fill="currentColor"/></symbol>
     <symbol id="i-phonef" viewBox="0 0 24 24"><path d="M8.3 3.3c.6-.2 1.2.1 1.5.6l1.5 3.1c.3.6.1 1.2-.3 1.7l-1.2 1.1c1 2 2.5 3.5 4.5 4.5l1.1-1.2c.5-.5 1.1-.6 1.7-.3l3.1 1.5c.5.3.8.9.6 1.5l-.6 2.1c-.3 1.1-1.4 1.8-2.5 1.7C10.7 18.9 5.1 13.3 4.4 6.4c-.1-1.1.6-2.2 1.7-2.5z" fill="currentColor"/></symbol>
@@ -97,7 +98,10 @@
       <div class="scroll" id="profileScroll">
         <header class="topbar">
           <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
-          <button class="icon-btn glass" data-action="share" aria-label="Поделиться"><svg><use href="#i-share"/></svg></button>
+          <span class="top-actions">
+            <button class="icon-btn glass fav" id="pFav" data-action="fav" aria-label="В избранное"><svg><use href="#i-heart"/></svg></button>
+            <button class="icon-btn glass" data-action="share" aria-label="Поделиться"><svg><use href="#i-share"/></svg></button>
+          </span>
         </header>
 
         <div class="profile-head">
@@ -141,14 +145,20 @@
           <h1 class="set-title">Настройки</h1>
         </header>
 
-        <button class="set-head" data-action="profile" data-doc="0" aria-label="Мой профиль">
-          <span class="set-ava"><img src="assets/avatar_man.jpg" alt="Барханов Алексей Викторович"></span>
-          <span class="set-name">Барханов Алексей Викторович <svg class="badge"><use href="#i-verified"/></svg></span>
-          <span class="set-ver"><svg><use href="#i-shield"/></svg><span>Документы проверены!</span></span>
+        <button class="set-head" data-action="cab" data-cab="personal" aria-label="Личная информация">
+          <span class="set-ava" id="setAva"></span>
+          <span class="set-name" id="setName"></span>
+          <span class="set-sub" id="setSub"></span>
         </button>
 
         <div class="set-group glass">
-          <button class="set-row" data-action="profile" data-doc="0"><span class="set-ico"><svg><use href="#i-idcard"/></svg></span><b>Личная информация</b><svg class="row-chev"><use href="#i-chev"/></svg></button>
+          <button class="set-row" data-action="cab" data-cab="appointments"><span class="set-ico"><svg><use href="#i-calendar"/></svg></span><b>Мои записи</b><small id="cntAppt"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
+          <button class="set-row" data-action="cab" data-cab="mydocs"><span class="set-ico"><svg><use href="#i-folder"/></svg></span><b>Мои документы</b><small id="cntDocs"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
+          <button class="set-row" data-action="cab" data-cab="favorites"><span class="set-ico"><svg><use href="#i-heart"/></svg></span><b>Избранные врачи</b><small id="cntFav"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
+        </div>
+
+        <div class="set-group glass">
+          <button class="set-row" data-action="cab" data-cab="personal"><span class="set-ico"><svg><use href="#i-idcard"/></svg></span><b>Личная информация</b><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row" data-set="Пароль и безопасность"><span class="set-ico"><svg><use href="#i-lock"/></svg></span><b>Пароль и безопасность</b><svg class="row-chev"><use href="#i-chev"/></svg></button>
         </div>
 
@@ -163,6 +173,69 @@
           <button data-set="logout">Выйти из аккаунта</button>
           <button class="danger" data-set="delete">Удалить аккаунт</button>
         </div>
+      </div>
+    </section>
+
+    <!-- ЛИЧНЫЙ КАБИНЕТ ПАЦИЕНТА -->
+    <section class="screen cab" id="screen-appointments" data-screen="appointments">
+      <div class="scroll">
+        <header class="topbar">
+          <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
+          <h1 class="set-title">Мои записи</h1>
+          <button class="icon-btn glass" data-action="search" aria-label="Записаться к врачу"><svg><use href="#i-plus"/></svg></button>
+        </header>
+        <nav class="seg glass" id="apptSeg" aria-label="Период">
+          <button class="seg-btn on" data-seg="upcoming">Предстоящие</button>
+          <button class="seg-btn" data-seg="past">Прошедшие</button>
+        </nav>
+        <div id="apptList"></div>
+      </div>
+    </section>
+
+    <section class="screen cab" id="screen-mydocs" data-screen="mydocs">
+      <div class="scroll">
+        <header class="topbar">
+          <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
+          <h1 class="set-title">Мои документы</h1>
+          <button class="icon-btn glass" id="cabDocAdd" aria-label="Добавить документ"><svg><use href="#i-plus"/></svg></button>
+          <input type="file" id="cabDocFile" accept="image/*,.pdf,.doc,.docx,.dcm,.zip" multiple hidden>
+        </header>
+        <div class="chips" id="cabDocChips"></div>
+        <div id="cabDocs"></div>
+      </div>
+    </section>
+
+    <section class="screen cab" id="screen-favorites" data-screen="favorites">
+      <div class="scroll">
+        <header class="topbar">
+          <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
+          <h1 class="set-title">Избранные врачи</h1>
+          <button class="icon-btn glass" data-action="search" aria-label="Найти врача"><svg><use href="#i-search"/></svg></button>
+        </header>
+        <div id="favList"></div>
+      </div>
+    </section>
+
+    <section class="screen cab" id="screen-personal" data-screen="personal">
+      <div class="scroll">
+        <header class="topbar">
+          <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
+          <h1 class="set-title">Личная информация</h1>
+        </header>
+        <div class="set-head">
+          <span class="set-ava" id="piAva"></span>
+          <button class="pi-photo" id="piPhoto" type="button">Изменить фото</button>
+          <input type="file" id="piFile" accept="image/*" hidden>
+        </div>
+        <form class="pi frost" id="piForm" novalidate>
+          <label class="pi-row"><span>ФИО</span><input name="name" autocomplete="name" required></label>
+          <label class="pi-row"><span>Дата рождения</span><input name="birth" type="date"></label>
+          <label class="pi-row"><span>Пол</span><select name="sex"><option>Женский</option><option>Мужской</option></select></label>
+          <label class="pi-row"><span>Телефон</span><input name="phone" type="tel" inputmode="tel" autocomplete="tel"></label>
+          <label class="pi-row"><span>Email</span><input name="email" type="email" inputmode="email" autocomplete="email"></label>
+          <label class="pi-row"><span>Город</span><input name="city" autocomplete="address-level2"></label>
+        </form>
+        <button class="pill glass pi-save" type="submit" form="piForm">Сохранить</button>
       </div>
     </section>
 
@@ -297,6 +370,29 @@
       </div>
     </div>
 
+    <!-- запись на приём -->
+    <div class="bk-backdrop" id="bkBackdrop"></div>
+    <div class="bk" id="bkSheet" role="dialog" aria-label="Запись на приём" aria-hidden="true">
+      <div class="att-grip"></div>
+      <div class="bk-head">
+        <span class="ava" id="bkAva"></span>
+        <span class="who"><b id="bkName"></b><small id="bkSub"></small></span>
+        <button class="att-x" id="bkClose" aria-label="Закрыть">✕</button>
+      </div>
+      <p class="bk-label">Дата</p>
+      <div class="bk-days" id="bkDays"></div>
+      <p class="bk-label">Время</p>
+      <div class="bk-times" id="bkTimes"></div>
+      <button class="pill glass bk-ok" id="bkOk">Записаться</button>
+    </div>
+
+    <!-- просмотр документа -->
+    <div class="dv" id="docView" aria-hidden="true">
+      <button class="att-x" id="dvClose" aria-label="Закрыть">✕</button>
+      <img id="dvImg" alt="">
+      <p id="dvCap"></p>
+    </div>
+
     <div class="toast glass" id="toast"></div>
 
     <!-- BOTTOM NAV -->
@@ -312,6 +408,7 @@
 
 <script src="app.js"></script>
 <script src="messenger.js"></script>
+<script src="cabinet.js"></script>
 <script src="liquid.js"></script>
 </body>
 </html>
