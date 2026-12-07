@@ -42,8 +42,9 @@
     const lens=document.createElement('span');lens.className='lens '+cls;lens.setAttribute('aria-hidden','true');box.prepend(lens);
     const sx=new Spring(260,32),sw=new Spring(260,32),sp=new Spring(300,35);sp.snap(1);
     let y=0,h=0,ready=false,running=false,drag=false,down=null,last=0;
-    const geom=el=>size?{x:el.offsetLeft+el.offsetWidth/2-size.w/2,y:el.offsetTop+el.offsetHeight/2-size.h/2,w:size.w,h:size.h}
-      :{x:el.offsetLeft,y:el.offsetTop,w:el.offsetWidth,h:el.offsetHeight};
+    const geom=el=>{if(!size)return{x:el.offsetLeft,y:el.offsetTop,w:el.offsetWidth,h:el.offsetHeight};
+      const k=parseFloat(getComputedStyle(root).fontSize)/16,w=size.w*k,hh=size.h*k;
+      return{x:el.offsetLeft+el.offsetWidth/2-w/2,y:el.offsetTop+el.offsetHeight/2-hh/2,w,h:hh}};
     function draw(){const st=clamp(Math.abs(sx.vel)/6000,0,.08);
       lens.style.width=sw.v.toFixed(2)+'px';lens.style.height=h+'px';
       lens.style.transform=`translate3d(${sx.v.toFixed(2)}px,${y}px,0) scale(${((1+st)*sp.v).toFixed(4)},${((1-st*.42)*sp.v).toFixed(4)})`}
@@ -77,7 +78,7 @@
       run()}
     box.addEventListener('pointerup',end);box.addEventListener('pointercancel',end);
   }
-  makeLens(document.querySelector('.bottom-nav'),'button','on','nav-lens',{w:64,h:52});
+  makeLens(document.querySelector('.bottom-nav'),'button','on','nav-lens',{w:74,h:62});
   makeLens(document.querySelector('.tabs'),'.tab','active','tab-lens');
 
   /* ---------- press: drop under the finger ---------- */

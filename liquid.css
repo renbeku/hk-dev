@@ -13,11 +13,11 @@
 /* --- surfaces: cards, bars, panels (as in the mockup: dark see-through glass, bright thin rim) --- */
 .glass,.att{
   background:radial-gradient(130% 100% at var(--lx) var(--ly),rgba(255,255,255,.1),rgba(255,255,255,0) 58%),var(--glass);
-  -webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%);
-  border:0;box-shadow:0 8px 30px rgba(0,0,0,.25);
+  -webkit-backdrop-filter:blur(1.5478rem) saturate(150%);backdrop-filter:blur(1.5478rem) saturate(150%);
+  border:0;box-shadow:0 0.5628rem 2.1106rem rgba(0,0,0,.25);
 }
 .bottom-nav.glass{background:radial-gradient(130% 120% at var(--lx) var(--ly),rgba(255,255,255,.1),rgba(255,255,255,0) 58%),rgba(30,17,12,.44)}
-.att{border-radius:32px 32px 0 0;box-shadow:0 -20px 60px rgba(0,0,0,.5);
+.att{border-radius:2.2513rem 2.2513rem 0 0;box-shadow:0 -1.4071rem 4.2212rem rgba(0,0,0,.5);
   background:radial-gradient(130% 60% at var(--lx) 0%,rgba(255,255,255,.1),rgba(255,255,255,0) 58%),rgba(28,16,11,.86)}
 .glass::before,.att::before,.lens::before{
   content:'';position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;background:var(--rim);
@@ -30,8 +30,8 @@
 .icon-btn.glass,.pill.glass,.round.glass,.chip.glass,.c-btn.glass{
   --r1:.5;--r2:.22;
   background:radial-gradient(120% 110% at var(--lx) var(--ly),rgba(255,255,255,.09),rgba(255,255,255,0) 60%),rgba(255,255,255,.025);
-  -webkit-backdrop-filter:blur(8px) saturate(150%);backdrop-filter:blur(8px) saturate(150%);
-  box-shadow:0 4px 14px rgba(0,0,0,.14);
+  -webkit-backdrop-filter:blur(0.5628rem) saturate(150%);backdrop-filter:blur(0.5628rem) saturate(150%);
+  box-shadow:0 0.2814rem 0.9849rem rgba(0,0,0,.14);
 }
 .chip.glass{color:rgba(255,255,255,.8)}
 .ca svg{background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
@@ -53,11 +53,11 @@
     linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,.02) 60%,rgba(255,255,255,0)),
     radial-gradient(120% 110% at var(--lx) var(--ly),rgba(255,255,255,.1),rgba(255,255,255,0) 60%),
     var(--drop-tint);
-  -webkit-backdrop-filter:blur(8px) saturate(150%);backdrop-filter:blur(8px) saturate(150%);
-  box-shadow:inset 0 0 0 1px rgba(255,255,255,.12),0 4px 14px rgba(0,0,0,.14);
+  -webkit-backdrop-filter:blur(0.5628rem) saturate(150%);backdrop-filter:blur(0.5628rem) saturate(150%);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.12),0 0.2814rem 0.9849rem rgba(0,0,0,.14);
 }
-.lens{position:absolute;left:0;top:0;z-index:0;pointer-events:none;border-radius:999px;will-change:transform,width;transition:opacity .3s}
-.nav-lens{border-radius:28px}
+.lens{position:absolute;left:0;top:0;z-index:0;pointer-events:none;border-radius:70.2822rem;will-change:transform,width;transition:opacity .3s}
+.nav-lens{border-radius:1.9699rem}
 .chip.on{--drop-tint:rgba(255,150,80,.2);color:#fff;font-weight:600}
 .att-tabs button.on span{--drop-tint:color-mix(in srgb,var(--c) 78%,transparent);color:#fff}
 .c-btn.is-send{--drop-tint:rgba(255,118,40,.72)}
@@ -65,18 +65,18 @@
 .ca.off svg{--drop-tint:rgba(255,255,255,.75);color:#2a160d}
 .ca.active svg{--drop-tint:rgba(255,255,255,.22)}
 .ca.end svg{background:radial-gradient(70% 55% at var(--lx) calc(var(--ly)*.7),rgba(255,255,255,.5),transparent 70%),#ff3b30;
-  box-shadow:inset 0 -10px 12px -8px rgba(0,0,0,.3),0 8px 20px rgba(255,59,48,.4)}
+  box-shadow:inset 0 -0.7035rem 0.8442rem -0.5628rem rgba(0,0,0,.3),0 0.5628rem 1.4071rem rgba(255,59,48,.4)}
 
 /* drop that wells up under the finger on plain (transparent) buttons */
 .post-bar button,.p-like,.more,.chat-head .icon-btn,.att-x,.rec-bar button{position:relative;isolation:isolate;background:none;box-shadow:none}
 .post-bar button::before,.p-like::before,.more::before,.chat-head .icon-btn::before,.att-x::before,.rec-bar button::before{
-  content:'';position:absolute;inset:-7px -11px;border-radius:999px;z-index:-1;pointer-events:none;padding:0;-webkit-mask:none;mask:none;
+  content:'';position:absolute;inset:-0.4925rem -0.7739rem;border-radius:70.2822rem;z-index:-1;pointer-events:none;padding:0;-webkit-mask:none;mask:none;
   opacity:0;transform:scale(.9);transition:opacity .3s ease,transform .3s ease}
-.more::before,.chat-head .icon-btn::before,.att-x::before,.rec-bar button::before,.post-bar .share::before{inset:-5px}
+.more::before,.chat-head .icon-btn::before,.att-x::before,.rec-bar button::before,.post-bar .share::before{inset:-0.3518rem}
 .chat-head .icon-btn::before{inset:1px}
 .att-x::before{inset:0}
 .pressing::before{opacity:1!important;transform:none!important;transition:opacity .1s,transform .18s ease-out!important}
-.post-bar{gap:16px}
+.post-bar{gap:1.1256rem}
 
 /* --- press physics --- */
 button,.icon-btn,.chip,.tab,.pill,.round,.c-btn,.row,[data-action]{
@@ -98,25 +98,20 @@ button.pressing{transform:scale(.96);transition:transform .12s ease-out}
 .like.liked svg{color:#ff2d4a}
 .like.pop svg{animation:heartPop .32s ease-out}
 @keyframes heartPop{0%{transform:scale(.8)}55%{transform:scale(1.18)}100%{transform:scale(1)}}
-.bigheart{position:absolute;left:50%;top:50%;width:104px;height:104px;margin:-52px 0 0 -52px;z-index:6;pointer-events:none;
-  color:#ff2d4a;filter:drop-shadow(0 8px 24px rgba(255,45,74,.6));animation:bigHeart .7s ease forwards}
+.bigheart{position:absolute;left:50%;top:50%;width:7.3167rem;height:7.3167rem;margin:-3.6583rem 0 0 -3.6583rem;z-index:6;pointer-events:none;
+  color:#ff2d4a;filter:drop-shadow(0 0.5628rem 1.6885rem rgba(255,45,74,.6));animation:bigHeart .7s ease forwards}
 .bigheart svg{width:100%;height:100%}
 .bigheart svg path{fill:#ff2d4a;stroke:#ff6b80;stroke-width:1.2}
 @keyframes bigHeart{0%{transform:scale(.6);opacity:0}25%{transform:scale(1);opacity:1}70%{transform:scale(1);opacity:1}100%{transform:scale(1);opacity:0}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}}
 
 /* larger story avatars */
-.story{padding:6px 20px 6px 6px;gap:11px}
-.story img{width:58px;height:58px}
-#screen-feed .media{max-height:calc(100dvh - 374px)}
-@media (min-width:600px){#screen-feed .media{max-height:calc(min(932px,100dvh - 40px) - 374px)}}
+.story{padding:0.4221rem 1.4071rem 0.4221rem 0.4221rem;gap:0.7739rem}
+.story img{width:4.0804rem;height:4.0804rem}
 /* attach header buttons a bit larger */
-.att-x{width:44px;height:44px;font-size:17px}
-.att-x svg{width:22px;height:22px}
+.att-x{width:3.0955rem;height:3.0955rem;font-size:1.196rem}
+.att-x svg{width:1.5478rem;height:1.5478rem}
 /* account capsules match the feed stories */
-.doc,.chat-item{padding:6px 16px 6px 6px;border-radius:40px;gap:12px}
-.doc-ava,.ci-ava{width:58px;height:58px}
-.doc-info b,.ci-top b{font-size:12.5px}
-#screen-feed #feed{margin-top:14px}
-#screen-feed .media{max-height:calc(100dvh - 336px)}
-@media (min-width:600px){#screen-feed .media{max-height:calc(min(932px,100dvh - 40px) - 336px)}}
+.doc,.chat-item{padding:0.4221rem 1.1256rem 0.4221rem 0.4221rem;border-radius:2.8141rem;gap:0.8442rem}
+.doc-ava,.ci-ava{width:4.0804rem;height:4.0804rem}
+.doc-info b,.ci-top b{font-size:0.8794rem}
