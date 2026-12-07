@@ -31,4 +31,15 @@ if [ "$DOMAIN" != "_" ]; then
   apt-get install -y certbot python3-certbot-nginx
   certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos -m admin@"$DOMAIN" --redirect || echo "HTTPS не настроился: проверьте, что домен указывает на этот сервер"
 fi
+# автообновление: раз в минуту забираем изменения из GitHub и обновляем сайт
+cat > /usr/local/bin/healkap-update <<'UPD'
+#!/usr/bin/env bash
+cd /opt/healkap || exit 0
+git fetch -q origin && git reset -q --hard origin/master
+rsync -a --delete index.html *.css *.js assets /var/www/healkap/ 2>/dev/null || cp -r index.html *.css *.js assets /var/www/healkap/
+UPD
+chmod +x /usr/local/bin/healkap-update
+apt-get install -y rsync cron
+echo "* * * * * root /usr/local/bin/healkap-update >/dev/null 2>&1" > /etc/cron.d/healkap
+systemctl enable --now cron
 echo "Готово. Откройте http://${DOMAIN/_/$(curl -s ifconfig.me)}"
