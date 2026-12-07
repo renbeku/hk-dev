@@ -154,6 +154,7 @@
         <div class="set-group glass">
           <button class="set-row" data-action="cab" data-cab="appointments"><span class="set-ico"><svg><use href="#i-calendar"/></svg></span><b>Мои записи</b><small id="cntAppt"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row" data-action="cab" data-cab="mydocs"><span class="set-ico"><svg><use href="#i-folder"/></svg></span><b>Мои документы</b><small id="cntDocs"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
+          <button class="set-row" data-action="cab" data-cab="orders"><span class="set-ico"><svg><use href="#i-bag"/></svg></span><b>Мои заказы</b><small id="cntOrd"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row" data-action="cab" data-cab="favorites"><span class="set-ico"><svg><use href="#i-heart"/></svg></span><b>Избранные врачи</b><small id="cntFav"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
         </div>
 
@@ -202,6 +203,17 @@
         </header>
         <div class="chips" id="cabDocChips"></div>
         <div id="cabDocs"></div>
+      </div>
+    </section>
+
+    <section class="screen cab" id="screen-orders" data-screen="orders">
+      <div class="scroll">
+        <header class="topbar">
+          <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
+          <h1 class="set-title">Мои заказы</h1>
+          <button class="icon-btn glass" data-action="market" aria-label="Маркетплейс"><svg><use href="#i-bag"/></svg></button>
+        </header>
+        <div id="ordList"></div>
       </div>
     </section>
 

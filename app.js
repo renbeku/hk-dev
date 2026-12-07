@@ -56,7 +56,7 @@ const MYDOCS = [
 ];
 const kindLabel = { xray: 'Рентген', photo: 'Фото', file: 'Файл' };
 const FAV = new Set([1, 2]);
-const CAB = ['appointments', 'mydocs', 'favorites', 'personal'];
+const CAB = ['appointments', 'mydocs', 'orders', 'favorites', 'personal'];
 function toggleFav(id) {
   const on = !FAV.has(id);
   on ? FAV.add(id) : FAV.delete(id);

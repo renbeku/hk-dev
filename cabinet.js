@@ -203,6 +203,53 @@
     sync(); toast('Данные сохранены');
   });
 
+
+  /* ---------- заказы ---------- */
+  const ORDERS = window.ORDERS = [
+    { no: 'HK-48213', when: at(-12, 18, 40), items: [{ i: 3, q: 2 }, { i: 7, q: 1 }], ship: 'delivery', pay: 'card', addr: 'Москва, ул. Тверская, д. 1, кв. 5', status: 'done' },
+    { no: 'HK-36907', when: at(-34, 12, 5), items: [{ i: 5, q: 1 }], ship: 'pickup', pay: 'cash', status: 'done' },
+  ];
+  const ORD_ST = { new: ['В обработке', 'ok'], done: ['Получен', 'done'], cancelled: ['Отменён', 'off'] };
+  const ordTotal = o => {
+    const sum = o.items.reduce((s, x) => s + PRODUCTS[x.i].price * x.q, 0);
+    return sum + (o.ship === 'delivery' && sum < 3000 ? 300 : 0);
+  };
+  window.orderAdd = o => { ORDERS.unshift({ ...o, when: new Date(), status: 'new' }); sync(); };
+  let ordOpen = null, ordCancel = null;
+  function renderOrders() {
+    $('ordList').innerHTML = ORDERS.length ? ORDERS.map(o => {
+      const [st, cls] = ORD_ST[o.status], n = o.items.reduce((s, x) => s + x.q, 0), open = ordOpen === o.no;
+      return `
+      <article class="review ord frost" data-ord="${o.no}">
+        <div class="ord-head"><span><b>Заказ ${o.no}</b><small>${fmtDay(o.when)} · ${hm(o.when)}</small></span><span class="appt-st ${cls}">${st}</span></div>
+        <div class="ord-thumbs">${o.items.map(x => `<span><img src="${A + PRODUCTS[x.i].img}.jpg" alt="${safe(PRODUCTS[x.i].title)}">${x.q > 1 ? `<i>${x.q}</i>` : ''}</span>`).join('')}
+          <em>${n} ${plural(n, 'товар', 'товара', 'товаров')}<b>${rub(ordTotal(o))}</b></em></div>
+        ${open ? `<div class="ord-det">
+          ${o.items.map(x => `<p><span>${safe(PRODUCTS[x.i].title)}${x.q > 1 ? ` × ${x.q}` : ''}</span><b>${rub(PRODUCTS[x.i].price * x.q)}</b></p>`).join('')}
+          <p class="ord-meta">${icon('pinf')}<span>${o.ship === 'pickup' ? 'Самовывоз: клиника «Медпрайм», ул. Шаболовка, д. 10' : safe(o.addr || 'Доставка')}</span></p>
+          <p class="ord-meta">${icon('bag')}<span>${o.pay === 'card' ? 'Оплата картой онлайн' : 'Оплата при получении'}</span></p>
+        </div>` : ''}
+        <div class="appt-acts">
+          <button class="appt-btn glass" data-ord-act="toggle">${open ? 'Свернуть' : 'Подробнее'}</button>
+          <button class="appt-btn glass blue" data-ord-act="repeat">Повторить</button>
+          ${o.status === 'new' ? `<button class="appt-btn glass danger" data-ord-act="cancel">${ordCancel === o.no ? 'Точно отменить?' : 'Отменить'}</button>` : ''}
+        </div>
+      </article>`;
+    }).join('') : `<div class="empty glass"><b>Заказов пока нет</b><small>Оформите первый заказ в маркетплейсе</small></div>`;
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-ord-act]'); if (!b) return;
+    const o = ORDERS.find(x => x.no === b.closest('[data-ord]').dataset.ord), act = b.dataset.ordAct;
+    if (act === 'toggle') { ordOpen = ordOpen === o.no ? null : o.no; ordCancel = null; }
+    else if (act === 'cancel') {
+      if (ordCancel === o.no) { o.status = 'cancelled'; ordCancel = null; toast('Заказ отменён'); } else { ordCancel = o.no; }
+    } else if (act === 'repeat') {
+      o.items.forEach(x => CART.set(x.i, Math.min(9, (CART.get(x.i) || 0) + x.q)));
+      cartSync(); show('market'); document.querySelector('.cart-btn').click(); return;
+    }
+    renderOrders();
+  });
+
   /* ---------- шапка аккаунта и счётчики ---------- */
   function renderHead() {
     $('setAva').innerHTML = patAva();
@@ -212,17 +259,19 @@
     $('cntAppt').textContent = n ? `${n} ${plural(n, 'предстоящая', 'предстоящие', 'предстоящих')}` : 'Нет предстоящих';
     $('cntDocs').textContent = MYDOCS.length;
     $('cntFav').textContent = FAV.size;
+    $('cntOrd').textContent = ORDERS.length ? `${ORDERS.length} ${plural(ORDERS.length, 'заказ', 'заказа', 'заказов')}` : 'Пока нет';
   }
   function sync() {
     renderHead();
     if (current === 'appointments') renderAppts();
     if (current === 'mydocs') renderDocs();
     if (current === 'favorites') renderFavs();
+    if (current === 'orders') renderOrders();
     if (current === 'profile' && curDoc) $('pFav').classList.toggle('liked', FAV.has(curDoc.id));
   }
   window.cabSync = sync;
   window.addEventListener('screen', e => {
-    confirmCancel = rating = 0;
+    confirmCancel = rating = 0; ordCancel = null;
     if (e.detail === 'personal') fillPersonal();
     closeBooking(); closeDoc(); sync();
   });

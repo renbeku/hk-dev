@@ -169,7 +169,8 @@
         <b>Спасибо за заказ!</b>
         <small>Номер заказа ${done.no}. ${done.ship === 'pickup' ? 'Заказ можно забрать в течение 2 дней.' : 'Курьер свяжется с вами перед доставкой.'}</small>
         <p>${done.count} ${plural(done.count, 'товар', 'товара', 'товаров')} · ${rub(done.total)}</p>
-        <button class="appt-btn glass blue" data-cart-act="close">Готово</button></div>`;
+        <button class="appt-btn glass blue" data-cart-act="orders">Мои заказы</button>
+        <button class="appt-btn glass ct-back" data-cart-act="close">Готово</button></div>`;
       return;
     }
     if (!list.length) {
@@ -233,11 +234,14 @@
     if (!a) return;
     const act = a.dataset.cartAct;
     if (act === 'close') { close(); if (!done && typeof show === 'function') show('market'); return; }
+    if (act === 'orders') { close(); show('orders'); return; }
     if (act === 'next') { step = 'checkout'; renderCart(); return; }
     if (act === 'back') { step = 'cart'; renderCart(); return; }
     if (act === 'confirm') {
       const t = totals();
-      done = { no: 'HK-' + String(10000 + Math.floor(Math.random() * 89999)), total: t.total, count: qtyAll(), ship };
+      const no = 'HK-' + String(10000 + Math.floor(Math.random() * 89999));
+      orderAdd({ no, items: [...CART].map(([i, q]) => ({ i, q })), ship, pay, addr: addr.trim() });
+      done = { no, total: t.total, count: qtyAll(), ship };
       CART.clear(); step = 'cart'; cartSync(); renderCart();
     }
   });
