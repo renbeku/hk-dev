@@ -484,11 +484,9 @@ document.addEventListener('click', e => {
   if (mchip) { activeCat = mchip.dataset.cat; renderMarket(); return; }
   const add = e.target.closest('.add-cart');
   if (add) {
-    const on = add.classList.toggle('added');
-    cart += on ? 1 : -1;
-    $id('cartCount').textContent = cart;
-    $id('cartCount').classList.toggle('show', cart > 0);
-    add.innerHTML = on ? '✓' : icon('plus');
+    const pid = +add.dataset.pid;
+    if (CART.has(pid)) CART.delete(pid); else CART.set(pid, 1);
+    cartSync();
     return;
   }
 
@@ -521,10 +519,22 @@ const PRODUCTS = [
   { img: 'p8', title: 'Набор флоссов и ёршиков в футляре', price: 990, cat: 'Уход за зубами', seller: 1, likes: 176, views: '4K' },
 ];
 const cats = ['Все', ...new Set(PRODUCTS.map(p => p.cat))];
-let activeCat = 'Все', cart = 0;
+let activeCat = 'Все';
+const CART = new Map();   /* индекс товара -> количество */
+function cartSync() {
+  const n = [...CART.values()].reduce((a, b) => a + b, 0);
+  const c = $id('cartCount');
+  c.textContent = n; c.classList.toggle('show', n > 0);
+  document.querySelectorAll('.add-cart').forEach(b => {
+    const on = CART.has(+b.dataset.pid);
+    b.classList.toggle('added', on);
+    b.innerHTML = on ? '✓' : icon('plus');
+    b.setAttribute('aria-label', on ? 'Убрать из корзины' : 'В корзину');
+  });
+}
 function renderMarket() {
   document.getElementById('marketChips').innerHTML = cats.map(c => `<button class="chip mchip glass${c === activeCat ? ' on' : ''}" data-cat="${c}">${c}</button>`).join('');
-  document.getElementById('products').innerHTML = PRODUCTS.filter(p => activeCat === 'Все' || p.cat === activeCat).map(p => {
+  document.getElementById('products').innerHTML = PRODUCTS.map((p, pid) => ({ p, pid })).filter(({ p }) => activeCat === 'Все' || p.cat === activeCat).map(({ p, pid }) => {
     const s = DOCS[p.seller];
     return `
     <article class="product glass">
@@ -541,11 +551,12 @@ function renderMarket() {
         <div class="p-foot">
           <button class="like p-like" data-likes="${p.likes}">${icon('heart')}<span>${p.likes.toLocaleString('en-US')}</span></button>
           <span class="p-views">${icon('eye')} ${p.views}</span>
-          <button class="add-cart" aria-label="В корзину">${icon('plus')}</button>
+          <button class="add-cart" data-pid="${pid}" aria-label="В корзину">${icon('plus')}</button>
         </div>
       </div>
     </article>`;
   }).join('');
+  cartSync();
 }
 renderMarket();
 document.querySelector('.bottom-nav [data-action=home]').classList.add('on');

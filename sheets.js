@@ -141,5 +141,105 @@
     }
     if (e.target.closest('[data-action="profile"]')) close();
   });
+
+  /* ---------- корзина ---------- */
+  let step = 'cart', ship = 'delivery', pay = 'card', addr = '', done = null;
+  const items = () => [...CART].map(([i, q]) => ({ p: PRODUCTS[i], i, q }));
+  const qtyAll = () => [...CART.values()].reduce((a, b) => a + b, 0);
+  const plural = (n, a, b, c) => { const m = n % 100, k = n % 10; return m > 10 && m < 20 ? c : k === 1 ? a : k > 1 && k < 5 ? b : c; };
+  function totals() {
+    let sum = 0, old = 0;
+    items().forEach(({ p, q }) => { sum += p.price * q; old += (p.old || p.price) * q; });
+    const del = !sum || ship === 'pickup' || sum >= 3000 ? 0 : 300;
+    return { sum, save: old - sum, del, total: sum + del };
+  }
+  const sumRows = t => `
+    <div class="ct-sum frost">
+      <p><span>Товары (${qtyAll()})</span><b>${rub(t.sum + t.save)}</b></p>
+      ${t.save ? `<p><span>Скидка</span><b class="green">−${rub(t.save)}</b></p>` : ''}
+      <p><span>${ship === 'pickup' ? 'Самовывоз' : 'Доставка'}</span><b>${t.del ? rub(t.del) : 'Бесплатно'}</b></p>
+      <p class="ct-total"><span>Итого</span><b>${rub(t.total)}</b></p>
+    </div>`;
+  function renderCart() {
+    const list = items();
+    if (done) {
+      $('shTitle').textContent = 'Заказ оформлен';
+      body.innerHTML = `<div class="ct-done">
+        <span class="ct-ok">${icon('shield')}</span>
+        <b>Спасибо за заказ!</b>
+        <small>Номер заказа ${done.no}. ${done.ship === 'pickup' ? 'Заказ можно забрать в течение 2 дней.' : 'Курьер свяжется с вами перед доставкой.'}</small>
+        <p>${done.count} ${plural(done.count, 'товар', 'товара', 'товаров')} · ${rub(done.total)}</p>
+        <button class="appt-btn glass blue" data-cart-act="close">Готово</button></div>`;
+      return;
+    }
+    if (!list.length) {
+      $('shTitle').textContent = 'Корзина';
+      body.innerHTML = `<div class="sh-empty"><b>В корзине пока пусто</b><small>Добавьте товары в маркетплейсе</small>
+        <button class="appt-btn glass blue ct-go" data-cart-act="close">Перейти к товарам</button></div>`;
+      return;
+    }
+    const t = totals();
+    if (step === 'cart') {
+      $('shTitle').textContent = `Корзина · ${qtyAll()}`;
+      body.innerHTML = list.map(({ p, i, q }) => `
+        <div class="ct-item frost">
+          <img src="${A + p.img}.jpg" alt="${p.title}">
+          <div class="ct-info">
+            <p class="ct-title">${p.title}</p>
+            <small>${DOCS[p.seller].short.split(' ')[0]}</small>
+            <div class="ct-row">
+              <b>${rub(p.price * q)}</b>
+              <span class="ct-step">
+                <button data-cart-q="${i}" data-d="-1" aria-label="Меньше">${q === 1 ? icon('trash') : '−'}</button>
+                <i>${q}</i>
+                <button data-cart-q="${i}" data-d="1" aria-label="Больше">+</button>
+              </span>
+            </div>
+          </div>
+        </div>`).join('') + sumRows(t) +
+        (!t.del && ship === 'delivery' ? '' : (t.sum < 3000 ? `<p class="sh-note">Бесплатная доставка от ${rub(3000)}</p>` : '')) +
+        `<button class="appt-btn glass blue ct-main" data-cart-act="next">Оформить заказ · ${rub(t.total)}</button>`;
+    } else {
+      $('shTitle').textContent = 'Оформление';
+      const seg = (name, val, opts) => `<div class="ct-seg" data-seg="${name}">${opts.map(([k, l]) => `<button class="${val === k ? 'on' : ''}" data-seg-set="${name}:${k}">${l}</button>`).join('')}</div>`;
+      body.innerHTML = `<p class="bk-label">Получение</p>${seg('ship', ship, [['delivery', 'Доставка'], ['pickup', 'Самовывоз']])}
+        ${ship === 'delivery'
+          ? `<label class="ct-field frost">${icon('pinf')}<input id="ctAddr" type="text" placeholder="Город, улица, дом, квартира" value="${safe(addr)}" autocomplete="street-address"></label>`
+          : `<p class="sh-note">${icon('pinf')}Пункт выдачи: клиника «Медпрайм», ул. Шаболовка, д. 10, корп. 1</p>`}
+        <p class="bk-label">Оплата</p>${seg('pay', pay, [['card', 'Картой онлайн'], ['cash', 'При получении']])}
+        ${sumRows(t)}
+        <button class="appt-btn glass blue ct-main" id="ctConfirm" data-cart-act="confirm"${ship === 'delivery' && !addr.trim() ? ' disabled' : ''}>Подтвердить · ${rub(t.total)}</button>
+        <button class="appt-btn glass ct-back" data-cart-act="back">Назад в корзину</button>`;
+    }
+  }
+  function openCart() { step = 'cart'; done = null; open('Корзина', '', 'cart'); renderCart(); }
+  document.querySelector('.cart-btn').addEventListener('click', openCart);
+  document.addEventListener('input', e => {
+    if (e.target.id !== 'ctAddr') return;
+    addr = e.target.value;
+    const b = $('ctConfirm'); if (b) b.disabled = !addr.trim();
+  });
+  document.addEventListener('click', e => {
+    if (mode !== 'cart' || !e.target.closest('#sheet')) return;
+    const q = e.target.closest('[data-cart-q]');
+    if (q) {
+      const i = +q.dataset.cartQ, n = (CART.get(i) || 0) + +q.dataset.d;
+      if (n <= 0) CART.delete(i); else CART.set(i, Math.min(n, 9));
+      cartSync(); renderCart(); return;
+    }
+    const sg = e.target.closest('[data-seg-set]');
+    if (sg) { const [k, v] = sg.dataset.segSet.split(':'); if (k === 'ship') ship = v; else pay = v; renderCart(); return; }
+    const a = e.target.closest('[data-cart-act]');
+    if (!a) return;
+    const act = a.dataset.cartAct;
+    if (act === 'close') { close(); if (!done && typeof show === 'function') show('market'); return; }
+    if (act === 'next') { step = 'checkout'; renderCart(); return; }
+    if (act === 'back') { step = 'cart'; renderCart(); return; }
+    if (act === 'confirm') {
+      const t = totals();
+      done = { no: 'HK-' + String(10000 + Math.floor(Math.random() * 89999)), total: t.total, count: qtyAll(), ship };
+      CART.clear(); step = 'cart'; cartSync(); renderCart();
+    }
+  });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
 })();
