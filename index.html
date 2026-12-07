@@ -3,12 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#120a08">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="HealKap">
+<meta name="application-name" content="HealKap">
+<meta name="format-detection" content="telephone=no">
+<meta name="description" content="HealKap — социальная сеть врачей и пациентов: записи на приём, мессенджер, маркетплейс">
+<link rel="manifest" href="assets/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-180.png">
 <title>HealKap</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="liquid.css">
 <link rel="stylesheet" href="figma.css">
+<link rel="stylesheet" href="responsive.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -167,6 +180,7 @@
           <button class="set-row" id="setNotify" role="switch" aria-checked="true"><span class="set-ico"><svg><use href="#i-bell"/></svg></span><b>Уведомления</b><i class="switch on"></i></button>
           <button class="set-row" data-set="Внешний вид"><span class="set-ico"><svg><use href="#i-contrast"/></svg></span><b>Внешний вид</b><small>Темная тема</small><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row" data-set="Язык"><span class="set-ico"><svg><use href="#i-globe"/></svg></span><b>Язык</b><small>Русский</small><svg class="row-chev"><use href="#i-chev"/></svg></button>
+          <button class="set-row" id="installRow"><span class="set-ico"><svg><use href="#i-devices"/></svg></span><b>Установить приложение</b><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row" data-set="Связанные устройства"><span class="set-ico"><svg><use href="#i-devices"/></svg></span><b>Связанные устройства</b><svg class="row-chev"><use href="#i-chev"/></svg></button>
         </div>
 
@@ -436,5 +450,6 @@
 <script src="cabinet.js"></script>
 <script src="sheets.js"></script>
 <script src="liquid.js"></script>
+<script src="pwa.js"></script>
 </body>
 </html>

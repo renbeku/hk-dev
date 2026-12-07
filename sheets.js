@@ -19,6 +19,7 @@
     mode = null; input.blur();
     sheet.classList.remove('open'); backdrop.classList.remove('open'); sheet.setAttribute('aria-hidden', 'true');
   }
+  window.openSheet = open;
   backdrop.addEventListener('click', close);
   $('shClose').addEventListener('click', close);
   window.addEventListener('screen', close);

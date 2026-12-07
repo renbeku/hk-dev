@@ -1,0 +1,38 @@
+/* HealKap — сервис-воркер: работает офлайн, но код всегда берёт свежим из сети */
+const SHELL = 'hk-shell-v1', RUNTIME = 'hk-runtime-v1';
+const FILES = ['./', 'index.html', 'style.css', 'liquid.css', 'figma.css', 'app.js', 'messenger.js', 'cabinet.js', 'sheets.js', 'liquid.js', 'pwa.js',
+  'assets/manifest.webmanifest', 'assets/icons/icon-192.png', 'assets/icons/icon-512.png', 'assets/bg.jpg'];
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(SHELL).then(c => Promise.all(FILES.map(f => c.add(f).catch(() => {})))).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== SHELL && k !== RUNTIME).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+
+const isCode = u => /\.(html|css|js|webmanifest)$/.test(u.pathname) || u.pathname.endsWith('/');
+async function networkFirst(req, cacheName) {
+  const cache = await caches.open(cacheName);
+  try {
+    const res = await fetch(req, { cache: 'no-cache' });
+    if (res.ok) cache.put(req, res.clone());
+    return res;
+  } catch (err) {
+    return (await cache.match(req, { ignoreSearch: true })) || (req.mode === 'navigate' ? cache.match('index.html') : Response.error());
+  }
+}
+async function staleWhileRevalidate(req, cacheName) {
+  const cache = await caches.open(cacheName), hit = await cache.match(req);
+  const net = fetch(req).then(res => { if (res.ok || res.type === 'opaque') cache.put(req, res.clone()); return res; }).catch(() => hit);
+  return hit || net;
+}
+self.addEventListener('fetch', e => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const u = new URL(req.url);
+  if (u.origin === location.origin) {
+    e.respondWith(req.mode === 'navigate' || isCode(u) ? networkFirst(req, SHELL) : staleWhileRevalidate(req, RUNTIME));
+  } else if (/fonts\.(googleapis|gstatic)\.com$/.test(u.hostname)) {
+    e.respondWith(staleWhileRevalidate(req, RUNTIME));
+  }
+});

@@ -19,9 +19,11 @@ server {
   root /var/www/healkap;
   index index.html;
   location / { try_files \$uri \$uri/ /index.html; }
-  location /assets/ { expires 30d; add_header Cache-Control "public"; }
+  location = /sw.js { add_header Cache-Control "no-cache"; }
+  location = /index.html { add_header Cache-Control "no-cache"; }
+  location /assets/ { expires 7d; add_header Cache-Control "public"; }
   gzip on;
-  gzip_types text/css application/javascript image/svg+xml;
+  gzip_types text/css application/javascript application/manifest+json image/svg+xml;
 }
 CONF
 rm -f /etc/nginx/sites-enabled/default

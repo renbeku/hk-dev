@@ -10,6 +10,6 @@ def conv(css, factor):
         return ('%.4f' % (v * factor / 16)).rstrip('0').rstrip('.') + 'rem'
     parts = re.split(r'(@media[^{]*\{)', css)
     return ''.join(p if p.startswith('@media') else re.sub(r'(-?\d*\.?\d+)px\b', r, p) for p in parts)
-for name, f in (('style.css', 439 / 390), ('liquid.css', 439 / 390), ('figma.css', 1)):
+for name, f in (('style.css', 439 / 390), ('liquid.css', 439 / 390), ('figma.css', 1), ('responsive.css', 1)):
     (root / name).write_text(conv((root / 'src' / name).read_text(), f))
     print('built', name)
