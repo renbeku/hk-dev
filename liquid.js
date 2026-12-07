@@ -1,5 +1,5 @@
 (function(){
-  const root=document.documentElement, phone=document.getElementById('phone')||document.body;
+  const root=document.documentElement, nav=document.querySelector('.bottom-nav')||root, phone=document.getElementById('phone')||document.body;
   const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
   const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 
@@ -20,9 +20,9 @@
     if(ptr&&now-ptrT<4000){tx=.28+(ptr.x-.5)*.3;ty=.12+(ptr.y-.5)*.2}
     L.vx+=((tx-L.x)*30-L.vx*11)*dt;L.vy+=((ty-L.y)*30-L.vy*11)*dt;L.x+=L.vx*dt;L.y+=L.vy*dt;
     const x=clamp(L.x,-.2,1.2),y=clamp(L.y,-.2,1.2);
-    if(now-wrote>30&&(Math.abs(x-px)>.0015||Math.abs(y-py)>.0015)){
+    if(now-wrote>50&&(Math.abs(x-px)>.0015||Math.abs(y-py)>.0015)){
       wrote=now;px=x;py=y;
-      const s=root.style;
+      const s=nav.style;
       s.setProperty('--lx',(x*100).toFixed(2)+'%');s.setProperty('--ly',(y*100).toFixed(2)+'%');
       s.setProperty('--la',(Math.atan2((x-.5)*2.2,1.15-y)*180/Math.PI).toFixed(1)+'deg');
     }

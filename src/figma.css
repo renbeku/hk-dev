@@ -478,3 +478,9 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 .ord-det p b{flex-shrink:0;color:#fff;font-weight:510}
 .ord-det .ord-meta{justify-content:flex-start;align-items:flex-start;gap:10px}
 .ord-det .ord-meta svg{width:18px;height:18px;flex-shrink:0;color:#a9a9a9}
+
+/* производительность на iPhone: большие карточки без размытия фона, невидимые не рисуем */
+.post.glass,.product.glass,.review.frost,.ord.frost,.ct-item.frost,.ct-sum.frost,.empty.glass,.set-group.glass,.market-head.glass{
+  -webkit-backdrop-filter:none;backdrop-filter:none}
+.post,.product{content-visibility:auto;contain-intrinsic-size:auto 640px}
+.product{contain-intrinsic-size:auto 320px}
