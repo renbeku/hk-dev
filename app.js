@@ -428,6 +428,8 @@ document.addEventListener('click', e => {
     else box.textContent = box.dataset.full;
     return;
   }
+  const pf = e.target.closest('[data-pfav]');
+  if (pf) { const k = +pf.dataset.pfav; FAVP.has(k) ? FAVP.delete(k) : FAVP.add(k); pf.classList.toggle('on', FAVP.has(k)); return; }
   const like = e.target.closest('.like');
   if (like) {
     if (like.dataset.fav) { like.classList.toggle('liked', toggleFav(+like.dataset.fav)); return; }
@@ -532,6 +534,7 @@ function cartSync() {
     b.setAttribute('aria-label', on ? 'Убрать из корзины' : 'В корзину');
   });
 }
+const FAVP = new Set();
 function renderMarket() {
   document.getElementById('marketChips').innerHTML = cats.map(c => `<button class="chip mchip glass${c === activeCat ? ' on' : ''}" data-cat="${c}">${c}</button>`).join('');
   document.getElementById('products').innerHTML = PRODUCTS.map((p, pid) => ({ p, pid })).filter(({ p }) => activeCat === 'Все' || p.cat === activeCat).map(({ p, pid }) => {
@@ -549,8 +552,7 @@ function renderMarket() {
         <div class="p-price"><b>${rub(p.price)}</b>${p.old ? `<s>${rub(p.old)}</s>` : ''}</div>
         <p class="p-title">${p.title}</p>
         <div class="p-foot">
-          <button class="like p-like" data-likes="${p.likes}">${icon('heart')}<span>${p.likes.toLocaleString('en-US')}</span></button>
-          <span class="p-views">${icon('eye')} ${p.views}</span>
+          <button class="p-fav${FAVP.has(pid) ? ' on' : ''}" data-pfav="${pid}" aria-label="В избранное">${icon('bookmark')}</button>
           <button class="add-cart" data-pid="${pid}" aria-label="В корзину">${icon('plus')}</button>
         </div>
       </div>

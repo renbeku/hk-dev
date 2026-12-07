@@ -211,8 +211,8 @@ img{display:block}
 .cart-count{position:absolute;top:-0.2111rem;right:-0.2111rem;min-width:1.196rem;height:1.196rem;padding:0 0.2814rem;border-radius:0.6332rem;background:#ff7a2f;font-size:0.7035rem;font-weight:700;display:grid;place-items:center;transform:scale(0);transition:transform .2s}
 .cart-count.show{transform:scale(1)}
 #marketChips{margin-top:0.1407rem}
-.products{display:grid;grid-template-columns:1fr 1fr;gap:0.5628rem;margin-top:0.9849rem}
-.product{border-radius:1.4071rem;padding:0.3518rem;display:flex;flex-direction:column}
+.products{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.5628rem;margin-top:0.9849rem}
+.product{min-width:0;border-radius:1.4071rem;padding:0.3518rem;display:flex;flex-direction:column}
 .p-media{position:relative;border-radius:1.1256rem;overflow:hidden;aspect-ratio:3/3.6}
 .p-media img{width:100%;height:100%;object-fit:cover}
 .p-head{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:0.3518rem;padding:0.4925rem 0.5628rem 1.2663rem;background:linear-gradient(180deg,rgba(0,0,0,.45),transparent);cursor:pointer}
@@ -447,3 +447,8 @@ img{display:block}
 .vt-play{position:absolute;left:50%;top:50%;width:3.5176rem;height:3.5176rem;margin:-1.7588rem 0 0 -1.7588rem;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.5);backdrop-filter:blur(0.4221rem)}
 .vt-play svg{width:1.4071rem;height:1.4071rem}
 .m-vthumb .ag-dur{top:0.5628rem;bottom:auto;left:0.5628rem}
+
+.p-fav{width:2.1106rem;height:2.1106rem;display:grid;place-items:center;border-radius:50%;color:rgba(255,255,255,.85);transition:color .2s,transform .2s}
+.p-fav svg{width:1.3367rem;height:1.3367rem}
+.p-fav.on{color:#f5c04a}.p-fav.on svg path{fill:#f5c04a}
+.p-fav:active{transform:scale(.85)}
