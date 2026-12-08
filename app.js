@@ -563,3 +563,10 @@ function renderMarket() {
 }
 renderMarket();
 document.querySelector('.bottom-nav [data-action=home]').classList.add('on');
+
+/* закреплённые шапки: заголовок + истории/чипсы не прокручиваются */
+document.querySelectorAll('.scroll > .topbar').forEach(tb => {
+  const wrap = document.createElement('div'); wrap.className = 'fixhead';
+  tb.before(wrap); wrap.appendChild(tb);
+  while (wrap.nextElementSibling && wrap.nextElementSibling.matches('.stories,.chips')) wrap.appendChild(wrap.nextElementSibling);
+});
