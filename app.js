@@ -570,3 +570,18 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
   tb.before(wrap); wrap.appendChild(tb);
   while (wrap.nextElementSibling && wrap.nextElementSibling.matches('.stories,.chips,.search-field,.online-row')) wrap.appendChild(wrap.nextElementSibling);
 });
+
+/* свайп от левого края вправо = назад */
+(() => {
+  let sx = 0, sy = 0, on = false;
+  const ph = document.getElementById('phone');
+  ph.addEventListener('touchstart', e => { const t = e.touches[0]; on = t.clientX < 36 && e.touches.length === 1; sx = t.clientX; sy = t.clientY; }, { passive: true });
+  ph.addEventListener('touchend', e => {
+    if (!on) return; on = false;
+    const t = e.changedTouches[0], dx = t.clientX - sx, dy = Math.abs(t.clientY - sy);
+    if (dx < 70 || dy > dx * 0.6) return;
+    if (document.getElementById('sheet').classList.contains('open')) { document.getElementById('shClose').click(); return; }
+    const b = document.querySelector('.screen.active [data-action="back"], .screen.active .chat-head [data-action="chats"]');
+    if (b) b.click();
+  }, { passive: true });
+})();

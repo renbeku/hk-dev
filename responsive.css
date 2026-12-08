@@ -63,3 +63,9 @@ input,textarea{-webkit-user-select:text;user-select:text}
 #screen-feed .fixhead{padding-bottom:8PX}
 #screen-search .topbar{padding-top:calc(env(safe-area-inset-top) + 18PX);margin-bottom:0}
 #screen-chats .topbar{margin-bottom:10PX}
+#screen-search .topbar{padding-top:calc(env(safe-area-inset-top) + 6PX)}
+#screen-search .fixhead .chips{margin-top:16PX}
+/* lower bottom nav, edge-to-edge */
+.bottom-nav{bottom:max(4PX,calc(env(safe-area-inset-bottom) - 22PX))}
+.phone{min-height:100lvh}
+html,body{min-height:100lvh}
