@@ -61,3 +61,5 @@ input,textarea{-webkit-user-select:text;user-select:text}
 }
 #screen-feed .topbar{padding-top:calc(env(safe-area-inset-top) + 14PX);margin-bottom:6PX}
 #screen-feed .fixhead{padding-bottom:8PX}
+#screen-search .topbar{padding-top:calc(env(safe-area-inset-top) + 18PX);margin-bottom:0}
+#screen-chats .topbar{margin-bottom:10PX}

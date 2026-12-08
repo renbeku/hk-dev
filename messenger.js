@@ -69,8 +69,6 @@
         </span>
       </button>`;
     }).join('') || `<div class="empty glass"><b>Чатов не найдено</b><small>Попробуйте другое имя</small></div>`;
-    $('onlineRow').innerHTML = DOCS.slice(0, 8).map(d => `
-      <button class="on-item" data-open-chat="${d.id}"><span class="ci-ava">${avaHTML(d)}${chatOf(d.id)?.online || d.id % 3 === 0 ? '<i class="dot-online"></i>' : ''}</span><small>${d.short.split(' ')[0]}</small></button>`).join('');
   }
   $('chatSearch').addEventListener('input', renderList);
 
