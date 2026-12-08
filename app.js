@@ -359,7 +359,19 @@ function renderStaff() {
 function setTab(name) {
   document.querySelectorAll('#pTabs .tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.dataset.panel === name));
+  moveThumb();
 }
+function moveThumb(instant) {
+  const nav = $id('pTabs'); if (!nav) return;
+  let th = nav.querySelector('.tab-thumb');
+  if (!th) { th = document.createElement('i'); th.className = 'tab-thumb'; nav.prepend(th); }
+  const a = nav.querySelector('.tab.active'); if (!a || !a.offsetWidth) return;
+  if (instant) th.style.transition = 'none';
+  th.style.width = a.offsetWidth + 'px';
+  th.style.transform = `translateX(${a.offsetLeft}px)`;
+  if (instant) { void th.offsetWidth; th.style.transition = ''; }
+}
+window.addEventListener('resize', () => moveThumb(true));
 function fillProfile(d) {
   $id('pFav').classList.toggle('liked', FAV.has(d.id));
   curDoc = d;
@@ -376,7 +388,7 @@ function fillProfile(d) {
   nav.querySelectorAll('.tab').forEach(t => t.remove());
   nav.insertAdjacentHTML('beforeend', tabs.map(([k, l]) => `<button class="tab" data-tab="${k}" role="tab">${l}</button>`).join(''));
   setTab('posts');
-  requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+  requestAnimationFrame(() => { window.dispatchEvent(new Event('resize')); moveThumb(true); });
 
   $id('profilePosts').innerHTML = POSTS.filter(p => p.by === d.id).sort((x, y) => x.days - y.days).map(post).join('');
 

@@ -215,3 +215,18 @@ html.kbopen,body{overscroll-behavior:none}
 .search-clear .x-ic{width:1.125rem!important;height:1.125rem!important}
 .call-pill .icon-btn:not(.on):not(.active){background:none!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 .call-pill .icon-btn:not(.on):not(.active)::before{display:none!important}
+
+/* ===== сегмент-переключатель профиля: впадина + стеклянный ползунок с двойным ободком ===== */
+#pTabs{position:relative;padding:4PX;
+  background:linear-gradient(180deg,rgba(0,0,0,.28),rgba(255,255,255,.03))!important;
+  box-shadow:inset 0 2PX 6PX rgba(0,0,0,.45),inset 0 -1PX 0 rgba(255,255,255,.08)!important}
+#pTabs .tab{position:relative;z-index:2;background:none!important;box-shadow:none!important;transition:color .3s ease}
+#pTabs .tab::before{display:none!important}
+#pTabs .tab+.tab::after{opacity:.55;transition:opacity .25s}
+#pTabs .tab.active::after,#pTabs .tab.active+.tab::after{opacity:0}
+#pTabs .tab:not(.active){color:rgba(255,255,255,.82)}
+#pTabs .tab-thumb{position:absolute;z-index:1;left:0;top:4PX;bottom:4PX;border-radius:62.4375rem;pointer-events:none;
+  transition:transform .45s cubic-bezier(.3,.9,.3,1),width .45s cubic-bezier(.3,.9,.3,1);
+  background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,.07) 55%,rgba(255,255,255,.12));
+  -webkit-backdrop-filter:blur(8PX) saturate(150%);backdrop-filter:blur(8PX) saturate(150%);
+  box-shadow:0 0 0 1PX rgba(255,255,255,.2),0 6PX 16PX rgba(0,0,0,.35),inset 0 0 0 3PX rgba(255,255,255,.06),inset 0 0 0 4PX rgba(255,255,255,.22),inset 0 6PX 10PX -4PX rgba(255,150,70,.35)}
