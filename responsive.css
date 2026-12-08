@@ -339,3 +339,7 @@ html.kbopen,body{overscroll-behavior:none}
 
 /* кнопки «Назад» убраны: возврат только свайпом от левого края (элемент остаётся скрытым для жеста) */
 [data-action="back"]{visibility:hidden;pointer-events:none}
+
+/* единый размер: чат-кнопки в записях и сердечки в «Избранных врачах» = 2.8125rem */
+.appt-ico,.fav-row .fav,#favList .fav,.cdoc-acts .like{width:2.8125rem!important;height:2.8125rem!important;min-width:2.8125rem;border-radius:50%!important;display:inline-grid!important;place-items:center;padding:0!important}
+.appt-ico svg,.fav-row .fav svg,#favList .fav svg,.cdoc-acts .like svg{width:1.4375rem!important;height:1.4375rem!important}
