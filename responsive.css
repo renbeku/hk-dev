@@ -308,3 +308,5 @@ html.kbopen,body{overscroll-behavior:none}
 .chat-ava{padding:1PX;background:linear-gradient(135deg,#379eff,#d400ff);overflow:visible}
 .chat-ava img,.chat-ava .ini{border-radius:50%;display:block}
 .chat-head{padding-left:14PX}
+#pTabs .lens,#apptSeg .lens,#cabDocChips .lens,#docChips .lens,#specChips .lens{display:none!important}
+#pTabs .tab.active,#pTabs .tab.on{background:none!important;box-shadow:none!important}
