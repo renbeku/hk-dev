@@ -165,3 +165,14 @@ html.kbopen,body{overscroll-behavior:none}
 .pd-bar{background:none!important}
 /* сообщения появляются без анимации (убрано дрожание) */
 .msg,.messages>*{animation:none!important}
+
+/* ===== единый размер круглых кнопок = кнопка «Фильтры» (45px, значок 23px по центру) ===== */
+.icon-btn,.icon-btn.glass,.chat-head .icon-btn,.call-pill .icon-btn,.round,.round.glass,.att-x,.c-btn,.c-btn.glass,.att-send button,.pd-fav,.add-cart,.p-fav,.post-bar .more,.more,.sh-x{
+  width:45px!important;height:45px!important;min-width:45px;flex:none;padding:0!important;border-radius:50%!important;
+  display:inline-grid!important;place-items:center}
+.icon-btn svg,.round svg,.att-x svg,.c-btn svg,.att-send button svg,.pd-fav svg,.add-cart svg,.p-fav svg,.more svg,.sh-x svg,
+.chat-head .icon-btn svg,.call-pill .icon-btn svg{width:23px!important;height:23px!important;margin:0}
+.add-cart,.p-fav{font-size:18px}
+.call-pill{padding:3PX 8PX}
+.call-pill{padding:3PX 3PX;gap:0}
+.chat-head .chat-peer b{font-size:14.5PX}
