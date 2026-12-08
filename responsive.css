@@ -112,3 +112,8 @@ html.kbopen,body{overscroll-behavior:none}
 .call-actions .ca.off svg{background:#e8e4e1;color:#2a160d;border-color:transparent}
 .call-actions .ca.active svg{background:rgba(255,255,255,.38)}
 .call-actions .ca.end svg{background:#d4291e;border-color:rgba(255,120,110,.6);padding:20PX;box-shadow:0 0 22PX rgba(255,59,48,.35)}
+/* чат: сообщения идут под прозрачные шапку и поле ввода, без обрезки */
+#screen-chat .messages{position:absolute;inset:0;z-index:1;padding-top:calc(env(safe-area-inset-top) + 112PX);padding-bottom:calc(env(safe-area-inset-bottom) + 92PX)}
+#screen-chat .phone.kb .messages,.phone.kb #screen-chat .messages{padding-bottom:84PX}
+#screen-chat .chat-head,#screen-chat .composer{z-index:6}
+#screen-chat .composer{position:relative;margin-top:auto}
