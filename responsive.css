@@ -343,3 +343,9 @@ html.kbopen,body{overscroll-behavior:none}
 /* единый размер: чат-кнопки в записях и сердечки в «Избранных врачах» = 2.8125rem */
 .appt-ico,.fav-row .fav,#favList .fav,.cdoc-acts .like{width:2.8125rem!important;height:2.8125rem!important;min-width:2.8125rem;border-radius:50%!important;display:inline-grid!important;place-items:center;padding:0!important}
 .appt-ico svg,.fav-row .fav svg,#favList .fav svg,.cdoc-acts .like svg{width:1.4375rem!important;height:1.4375rem!important}
+
+/* единые главные кнопки действия: медный глянец */
+.appt-btn.blue.ct-main,.appt-btn.blue.ct-go,.ct-done .appt-btn.blue,.sh-form button:not(:disabled){background:linear-gradient(150deg,#ff8a3d,#c84a14)!important;color:#fff!important;border-color:rgba(255,200,160,.35)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.appt-btn.blue.ct-main:disabled{background:rgba(255,255,255,.06)!important;color:rgba(255,255,255,.4)!important}
+.appt-btn.blue.ct-main::before,.appt-btn.blue.ct-go::before,.ct-done .appt-btn.blue::before{display:none}
+.sh-form button:disabled{background:rgba(255,255,255,.1)}
