@@ -280,3 +280,11 @@ html.kbopen,body{overscroll-behavior:none}
 #pTabs .tab,#apptSeg .seg-btn,#cabDocChips .chip,#docChips .chip{color:rgba(255,255,255,.5)!important;font-weight:500}
 #pTabs .tab.active,#apptSeg .seg-btn.on,#cabDocChips .chip.on,#docChips .chip.on{color:#fff!important;font-weight:700;text-shadow:0 0 12PX rgba(255,255,255,.35)}
 #pTabs .tab+.tab::after{opacity:.4!important}
+
+/* поиск: бегущие капсулы платных врачей/центров как в ленте; специальности — простой ряд под поиском */
+#screen-search .fixhead .stories{margin-top:0}
+#specChips{margin:10PX -14PX 0;padding:0 14PX 2PX;gap:18PX!important}
+#specChips .chip{background:none!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;border:0!important;
+  padding:6PX 2PX!important;height:auto;color:rgba(255,255,255,.5);font-weight:500;flex:none}
+#specChips .chip::before{display:none!important}
+#specChips .chip.on{color:#fff;font-weight:700;text-shadow:0 0 12PX rgba(255,255,255,.35)}

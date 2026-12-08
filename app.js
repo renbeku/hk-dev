@@ -300,7 +300,8 @@ function bioOf(d) {
 /* search */
 const specs = ['Все', 'Клиники', ...new Set(DOCS.filter(d => !d.org).map(d => d.spec))];
 let activeSpec = 'Все';
-const chipsEl = $id('chips');
+const chipsEl = $id('specChips');
+$id('chips').innerHTML = $id('stories').innerHTML;
 const input = $id('searchInput');
 function renderChips() {
   chipsEl.innerHTML = specs.map(s => `<button class="chip glass${s === activeSpec ? ' on' : ''}" data-spec="${s}">${s}</button>`).join('');
