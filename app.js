@@ -429,7 +429,7 @@ document.addEventListener('click', e => {
     return;
   }
   const pf = e.target.closest('[data-pfav]');
-  if (pf) { const k = +pf.dataset.pfav; FAVP.has(k) ? FAVP.delete(k) : FAVP.add(k); pf.classList.toggle('on', FAVP.has(k)); return; }
+  if (pf) { const k = +pf.dataset.pfav; FAVP.has(k) ? FAVP.delete(k) : FAVP.add(k); pf.classList.toggle('on', FAVP.has(k)); favSync(); return; }
   const like = e.target.closest('.like');
   if (like) {
     if (like.dataset.fav) { like.classList.toggle('liked', toggleFav(+like.dataset.fav)); return; }
@@ -526,7 +526,7 @@ const CART = new Map();   /* индекс товара -> количество *
 function cartSync() {
   const n = [...CART.values()].reduce((a, b) => a + b, 0);
   const c = $id('cartCount');
-  c.textContent = n; c.classList.toggle('show', n > 0);
+  c.textContent = n; $id('cartFab').classList.toggle('show', n > 0);
   document.querySelectorAll('.add-cart').forEach(b => {
     const on = CART.has(+b.dataset.pid);
     b.classList.toggle('added', on);
@@ -535,6 +535,7 @@ function cartSync() {
   });
 }
 const FAVP = new Set();
+function favSync() { const c = $id('favCount'); c.textContent = FAVP.size; c.classList.toggle('show', FAVP.size > 0); }
 function renderMarket() {
   document.getElementById('marketChips').innerHTML = cats.map(c => `<button class="chip mchip glass${c === activeCat ? ' on' : ''}" data-cat="${c}">${c}</button>`).join('');
   document.getElementById('products').innerHTML = PRODUCTS.map((p, pid) => ({ p, pid })).filter(({ p }) => activeCat === 'Все' || p.cat === activeCat).map(({ p, pid }) => {

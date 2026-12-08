@@ -215,7 +215,7 @@
     }
   }
   function openCart() { step = 'cart'; done = null; open('Корзина', '', 'cart'); renderCart(); }
-  document.querySelector('.cart-btn').addEventListener('click', openCart);
+  $('cartFab').addEventListener('click', openCart);
   document.addEventListener('input', e => {
     if (e.target.id !== 'ctAddr') return;
     addr = e.target.value;
@@ -302,8 +302,31 @@
     const q = e.target.closest('[data-pd-q]');
     if (q) { const n = (CART.get(pdI) || 0) + +q.dataset.d; if (n <= 0) CART.delete(pdI); else CART.set(pdI, Math.min(n, 9)); cartSync(); bar(); return; }
     const f = e.target.closest('[data-pd-fav]');
-    if (f) { FAVP.has(pdI) ? FAVP.delete(pdI) : FAVP.add(pdI); bar(); document.querySelectorAll(`[data-pfav="${pdI}"]`).forEach(b => b.classList.toggle('on', FAVP.has(pdI))); return; }
+    if (f) { FAVP.has(pdI) ? FAVP.delete(pdI) : FAVP.add(pdI); favSync(); bar(); document.querySelectorAll(`[data-pfav="${pdI}"]`).forEach(b => b.classList.toggle('on', FAVP.has(pdI))); return; }
     if (e.target.closest('[data-pd-cart]')) { close(); setTimeout(openCart, 250); }
+  });
+
+  /* ---------- избранные товары ---------- */
+  function favHTML() {
+    if (!FAVP.size) return `<div class="empty-fav">${icon('bookmark')}<b>Пока пусто</b><p>Нажимайте на закладку у товара, чтобы сохранить его здесь</p></div>`;
+    return [...FAVP].map(i => { const p = PRODUCTS[i]; return `
+      <div class="fav-row" data-fav-open="${i}">
+        <img src="${A + p.img}.jpg" alt="">
+        <div><b>${rub(p.price)}</b>${p.old ? `<s>${rub(p.old)}</s>` : ''}<p>${safe(p.title)}</p></div>
+        <button class="p-fav on" data-fav-rm="${i}" aria-label="Убрать">${icon('bookmark')}</button>
+      </div>`; }).join('');
+  }
+  document.querySelector('.favs-btn').addEventListener('click', () => open('Избранное', favHTML(), 'favs'));
+  document.addEventListener('click', e => {
+    if (mode !== 'favs' || !e.target.closest('#sheet')) return;
+    const rm = e.target.closest('[data-fav-rm]');
+    if (rm) {
+      const i = +rm.dataset.favRm; FAVP.delete(i); favSync();
+      document.querySelectorAll(`[data-pfav="${i}"]`).forEach(b => b.classList.remove('on'));
+      body.innerHTML = favHTML(); return;
+    }
+    const o = e.target.closest('[data-fav-open]');
+    if (o) openProduct(+o.dataset.favOpen);
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
 })();
