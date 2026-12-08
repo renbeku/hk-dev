@@ -399,3 +399,23 @@ html.kbopen,body{overscroll-behavior:none}
 .st-err.ok{color:#5fd07f}
 .att-tabs{justify-content:space-evenly!important}
 .att-tabs button{flex:1 1 0;width:auto!important;max-width:33.333%}
+
+/* ободки аватаров по подписке: Базовый — без ободка, Стандарт — бронза, Про — серебро, Премиум — золото */
+:is(.s-ava,.chat-ava,.ava,.doc-ava,.ci-ava,.avatar-xl):has(>[data-plan]){position:relative;--rw:2PX}
+:is(.s-ava,.chat-ava,.ava,.doc-ava,.ci-ava,.avatar-xl):has(>[data-plan="standard"]){--rg:conic-gradient(from 210deg,#f2b681,#8d4b22,#e8a468,#6d3a18,#f2b681)}
+:is(.s-ava,.chat-ava,.ava,.doc-ava,.ci-ava,.avatar-xl):has(>[data-plan="pro"]){--rg:conic-gradient(from 210deg,#ffffff,#97a0b0,#f0f3f8,#7b8494,#ffffff)}
+:is(.s-ava,.chat-ava,.ava,.doc-ava,.ci-ava,.avatar-xl):has(>[data-plan="premium"]){--rg:conic-gradient(from 210deg,#ffeaa6,#e3a21f,#fff3c6,#b5731a,#ffeaa6);box-shadow:0 0 14PX rgba(255,196,70,.4)}
+:is(.s-ava,.chat-ava,.ava,.doc-ava,.ci-ava,.avatar-xl):has(>[data-plan])::after{content:"";position:absolute;inset:0;border-radius:50%;padding:var(--rw);background:var(--rg);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);pointer-events:none;z-index:3}
+.s-ava:has(>[data-plan]){--rw:3PX}
+.chat-ava:has(>[data-plan]){--rw:3PX}
+.avatar-xl:has(>[data-plan]){--rw:5PX}
+/* без подписки — без ободка */
+.s-ava:not(:has(>[data-plan])),.chat-ava:not(:has(>[data-plan])){background:none!important;padding:0!important}
+.avatar-xl{width:150PX!important;height:150PX!important;padding:0!important;background:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;border-radius:50%;box-shadow:0 10PX 36PX rgba(0,0,0,.4)}
+.avatar-xl:has(>[data-plan="premium"]){box-shadow:0 0 26PX rgba(255,196,70,.4),0 10PX 36PX rgba(0,0,0,.4)}
+.avatar-xl>*{width:100%;height:100%;border-radius:50%;box-shadow:none!important}
+.s-ava:has(>[data-plan]),.chat-ava:has(>[data-plan]){background:none!important;padding:0!important}
+.chat-ava:has(>[data-plan])>*,.s-ava:has(>[data-plan])>*{border-radius:50%}
+.profile-nick .plan-standard{background:linear-gradient(135deg,#f2b681,#8d4b22);color:#fff}
+.profile-nick .plan-pro{background:linear-gradient(135deg,#f4f6fa,#8e97a6);color:#1b1f27}

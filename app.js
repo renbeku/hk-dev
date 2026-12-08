@@ -34,10 +34,10 @@ const DOCS = [
 
 /* подписки врачей и центров: чем выше тариф, тем выше и чаще показ в лентах */
 const PLANS = {
-  free:     { name: 'Базовый',  w: 0, promo: 0 },
-  standard: { name: 'Стандарт', w: 1, promo: 1 },
-  pro:      { name: 'Про',      w: 2, promo: 3 },
-  premium:  { name: 'Премиум',  w: 3, promo: 99 },
+  free:     { name: 'Базовый',  w: 0, promo: 0,  ring: null },
+  standard: { name: 'Стандарт', w: 1, promo: 1,  ring: 'бронзовый' },
+  pro:      { name: 'Про',      w: 2, promo: 3,  ring: 'серебряный' },
+  premium:  { name: 'Премиум',  w: 3, promo: 99, ring: 'золотой' },
 };
 const PLAN_OF = { 0: 'pro', 1: 'premium', 10: 'premium', 2: 'standard', 17: 'pro', 7: 'standard', 15: 'premium', 18: 'pro', 5: 'standard', 11: 'pro', 19: 'standard', 16: 'standard' };
 const NICKS = ['alexey_barkhanov', 'anna_ivanovna', 'david_sarkisyan', 'maria_petrova', 'igor_kovalev', 'lilit_akopyan', 'pavel_smirnov', 'narine_grigoryan', 'ekaterina_orlova', 'aram_martirosyan', 'medprime', 'tigran_ovsepyan', 'olga_belova', 'artem_sokolov', 'ani_manukyan', 'sergey_volkov', 'diana_arutyunyan', 'denta_lux', 'cardiomed', 'zdorovie_spb'];
@@ -95,9 +95,12 @@ function toggleFav(id) {
 }
 const initials = d => d.short.split(' ').map(w => w[0]).join('');
 const hue = d => [24, 200, 280, 140, 340, 45, 260, 170, 10, 220][d.id % 10];
-const avaHTML = d => d.logo ? `<span class="logo-ava"><img src="${A + d.logo}" alt="${d.full}"></span>`
-  : d.img ? `<img src="${A + d.img}" alt="${d.short}">`
-  : `<span class="ini" style="--h:${hue(d)}">${initials(d)}</span>`;
+const avaHTML = d => {
+  const pl = d.plan && d.plan !== 'free' ? ` data-plan="${d.plan}"` : '';
+  return d.logo ? `<span class="logo-ava"${pl}><img src="${A + d.logo}" alt="${d.full}"></span>`
+    : d.img ? `<img${pl} src="${A + d.img}" alt="${d.short}">`
+    : `<span class="ini"${pl} style="--h:${hue(d)}">${initials(d)}</span>`;
+};
 const yrs = n => n % 10 === 1 && n % 100 !== 11 ? 'год' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'года' : 'лет');
 const subOf = d => d.org ? `${d.spec}, г.${d.city}` : `${d.spec}, стаж ${d.exp} ${yrs(d.exp)}`;
 const badge = icon('verified', 'badge');
