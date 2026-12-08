@@ -96,14 +96,15 @@ function toggleFav(id) {
 const initials = d => d.short.split(' ').map(w => w[0]).join('');
 const hue = d => [24, 200, 280, 140, 340, 45, 260, 170, 10, 220][d.id % 10];
 const avaHTML = d => {
-  const pl = d.plan && d.plan !== 'free' ? ` data-plan="${d.plan}"` : '';
+  const pl = d.plan ? ` data-plan="${d.plan}"` : '';
   return d.logo ? `<span class="logo-ava"${pl}><img src="${A + d.logo}" alt="${d.full}"></span>`
     : d.img ? `<img${pl} src="${A + d.img}" alt="${d.short}">`
     : `<span class="ini"${pl} style="--h:${hue(d)}">${initials(d)}</span>`;
 };
 const yrs = n => n % 10 === 1 && n % 100 !== 11 ? 'год' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'года' : 'лет');
 const subOf = d => d.org ? `${d.spec}, г.${d.city}` : `${d.spec}, стаж ${d.exp} ${yrs(d.exp)}`;
-const badge = icon('verified', 'badge');
+const badgeOf = d => icon('verified' + (d && d.plan && d.plan !== 'premium' ? '-' + d.plan : ''), 'badge');
+const badge = badgeOf(null);
 const stars = (n, label) => `<span class="stars"><span class="lbl">${label}</span>${icon('star').repeat(n)}${icon('star', 'off').repeat(5 - n)}</span>`;
 /* text clipped to n chars with the blue «... ещё» that expands it */
 const esc = t => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -212,7 +213,7 @@ function post(p) {
       <div class="slides">${p.imgs.map(f => `<img src="${A + f}.jpg" alt="${IMG_ALT[f] || 'Фото из поста'}" loading="lazy">`).join('')}</div>
       <div class="media-head" ${by ? `data-action="profile" data-doc="${by.id}"` : ''}>
         <span class="ava${by ? '' : ' brand'}">${by ? avaHTML(by) : 'H'}</span>
-        <span class="who"><b>${by ? (by.org ? by.full : by.short) : 'HealKap'} ${badge}</b><small${by ? '' : ' class="blue"'}>${by ? subOf(by) : 'Официальный аккаунт'}</small></span>
+        <span class="who"><b>${by ? (by.org ? by.full : by.short) : 'HealKap'} ${badgeOf(by)}</b><small${by ? '' : ' class="blue"'}>${by ? subOf(by) : 'Официальный аккаунт'}</small></span>
         <button class="more" aria-label="Ещё">${icon('more')}</button>
       </div>
     </div>
@@ -320,7 +321,7 @@ function renderDoctors() {
     <button class="doc glass" data-action="profile" data-doc="${d.id}">
       <span class="doc-ava">${avaHTML(d)}</span>
       <span class="doc-info">
-        <b>${d.full} ${badge}</b>
+        <b>${d.full} ${badgeOf(d)}</b>
         <small class="nick">@${d.nick}</small>
         <small>${subOf(d)}${d.org ? '' : ' · ' + d.city}</small>
         <span class="doc-rate"><em>★ ${d.rating.toFixed(1)}</em> · ${d.reviews.toLocaleString('en-US')} отзывов</span>
@@ -349,7 +350,7 @@ function renderStaff() {
     <article class="review cdoc glass">
       <div class="review-head" data-action="profile" data-doc="${d.id}">
         <span class="ava">${avaHTML(d)}</span>
-        <span class="who"><b>${d.short} ${badge}</b><small>${icon('shield')} ${d.spec}, ${d.city}, стаж ${d.exp} ${yrs(d.exp)}</small></span>
+        <span class="who"><b>${d.short} ${badgeOf(d)}</b><small>${icon('shield')} ${d.spec}, ${d.city}, стаж ${d.exp} ${yrs(d.exp)}</small></span>
         <button class="more" aria-label="Ещё">${icon('more')}</button>
       </div>
       <p>${clip(DOC_REVIEW, 196)}</p>
@@ -381,6 +382,7 @@ function fillProfile(d) {
   curDoc = d;
   $id('pAvatar').innerHTML = avaHTML(d);
   $id('pName').textContent = d.full;
+  $id('pBadge').innerHTML = `<use href="#i-verified${d.plan !== 'premium' ? '-' + d.plan : ''}"/>`;
   $id('pNick').innerHTML = `@${d.nick}${d.plan !== 'free' ? ` <em class="plan plan-${d.plan}">${PLANS[d.plan].name}</em>` : ''}`;
   $id('pSub').innerHTML = `${subOf(d)}, рейтинг ${rate(d)}`;
   $id('pVerified').textContent = d.org ? 'Лицензия проверена!' : 'Документы проверены!';
@@ -608,7 +610,7 @@ function renderMarket() {
       <div class="p-media">
         <img src="${A + p.img}.jpg" alt="${p.title}" loading="lazy">
         <div class="p-head" data-action="profile" data-doc="${s.id}">
-          <span class="ava">${avaHTML(s)}</span><b>${s.short.split(' ')[0]}</b>${badge}
+          <span class="ava">${avaHTML(s)}</span><b>${s.short.split(' ')[0]}</b>${badgeOf(s)}
         </div>
         ${p.old ? `<span class="p-sale">−${Math.round((1 - p.price / p.old) * 100)}%</span>` : ''}
       </div>

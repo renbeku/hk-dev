@@ -109,7 +109,7 @@
       return `<button class="chat-item glass" data-open-chat="${c.doc}">
         <span class="ci-ava">${avaHTML(d)}${c.online ? '<i class="dot-online"></i>' : ''}</span>
         <span class="ci-main">
-          <span class="ci-top"><b>${d.short} ${icon('verified', 'badge')}</b><small>${dayLabel(last.t)}</small></span>
+          <span class="ci-top"><b>${d.short} ${badgeOf(d)}</b><small>${dayLabel(last.t)}</small></span>
           <span class="ci-bot"><span class="ci-prev">${esc(preview(last))}</span>${c.unread ? `<em>${c.unread}</em>` : (last.me ? icon('check2', 'ci-read') : '')}</span>
         </span>
       </button>`;

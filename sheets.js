@@ -76,7 +76,7 @@
       <button class="doc glass" data-action="profile" data-doc="${c.id}">
         <span class="doc-ava">${avaHTML(c)}</span>
         <span class="doc-info">
-          <b>${c.full} ${badge}</b>
+          <b>${c.full} ${badgeOf(c)}</b>
           <small>${subOf(c)}</small>
           <span class="doc-rate"><em>★ ${c.rating.toFixed(1)}</em> · ${c.reviews.toLocaleString('en-US')} отзывов</span>
         </span>

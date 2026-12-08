@@ -54,7 +54,7 @@
       <article class="review appt frost" data-appt="${a.id}">
         <div class="review-head" data-action="profile" data-doc="${d.id}">
           <span class="ava">${avaHTML(d)}</span>
-          <span class="who"><b>${d.org ? d.full : d.short} ${badge}</b><small>${d.spec}, ${d.city}</small></span>
+          <span class="who"><b>${d.org ? d.full : d.short} ${badgeOf(d)}</b><small>${d.spec}, ${d.city}</small></span>
           <span class="appt-st ${cls}">${st}</span>
         </div>
         <div class="appt-info">
@@ -98,7 +98,7 @@
     if (cur) { const i = days.findIndex(d => dayKey(d) === dayKey(cur.when)); if (i >= 0) bk.day = i; }
     if (!days.slice(bk.day, bk.day + 1).some(d => SLOTS.some(t => !busy(d, t)))) bk.day = Math.min(bk.day + 1, days.length - 1);
     $('bkAva').innerHTML = avaHTML(doc);
-    $('bkName').innerHTML = `${doc.org ? doc.full : doc.short} ${badge}`;
+    $('bkName').innerHTML = `${doc.org ? doc.full : doc.short} ${badgeOf(doc)}`;
     $('bkSub').textContent = bk.service;
     renderBooking();
     sheet.classList.add('open'); backdrop.classList.add('open'); sheet.setAttribute('aria-hidden', 'false');
@@ -170,7 +170,7 @@
       <div class="doc glass fav-row" role="button" tabindex="0" data-action="profile" data-doc="${d.id}">
         <span class="doc-ava">${avaHTML(d)}</span>
         <span class="doc-info">
-          <b>${d.full} ${badge}</b>
+          <b>${d.full} ${badgeOf(d)}</b>
           <small>${subOf(d)}${d.org ? '' : ' · ' + d.city}</small>
           <span class="doc-rate"><em>★ ${d.rating.toFixed(1)}</em> · ${d.reviews.toLocaleString('en-US')} отзывов</span>
         </span>
