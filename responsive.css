@@ -295,3 +295,16 @@ html.kbopen,body{overscroll-behavior:none}
 .bottom-nav button{color:rgba(255,255,255,.5)!important}
 .bottom-nav button.on{color:#fff!important;filter:drop-shadow(0 0 6PX rgba(255,255,255,.45))}
 .bottom-nav button.on svg{stroke-width:2.2}
+
+/* ===== ПРЕДПРОСМОТР: единый материал блоков, как в «Настройках» (прозрачное стекло + тонкий ободок) ===== */
+.sheet,.bk,.att{background:radial-gradient(130% 60% at var(--lx) 0%,rgba(255,255,255,.07),rgba(255,255,255,0) 58%),rgba(18,10,8,.38)!important;
+  -webkit-backdrop-filter:blur(26PX) saturate(150%)!important;backdrop-filter:blur(26PX) saturate(150%)!important}
+.st-row,.pd-seller,.pd-ship>div,.pd-rev,.att-row,.fav-row,.bk-time,.bk-day,.att-docs>*,.set-row-card,.frost,.row,.empty,.appt,.review,.ct-seg,.ct-item,.cart-row,.order{
+  background:radial-gradient(130% 100% at var(--lx) var(--ly),rgba(255,255,255,.1),rgba(255,255,255,0) 58%),rgba(255,255,255,.012)!important;
+  -webkit-backdrop-filter:blur(22PX) saturate(150%)!important;backdrop-filter:blur(22PX) saturate(150%)!important;
+  box-shadow:0 8PX 30PX rgba(0,0,0,.25)!important}
+
+/* аватар в шапке чата как в капсулах ленты: градиентный ободок */
+.chat-ava{padding:1PX;background:linear-gradient(135deg,#379eff,#d400ff);overflow:visible}
+.chat-ava img,.chat-ava .ini{border-radius:50%;display:block}
+.chat-head{padding-left:14PX}
