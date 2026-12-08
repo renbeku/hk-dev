@@ -288,3 +288,10 @@ html.kbopen,body{overscroll-behavior:none}
   padding:6PX 2PX!important;height:auto;color:rgba(255,255,255,.5);font-weight:500;flex:none}
 #specChips .chip::before{display:none!important}
 #specChips .chip.on{color:#fff;font-weight:700;text-shadow:0 0 12PX rgba(255,255,255,.35)}
+
+/* нижнее меню: без капсулы под активным пунктом — активная иконка просто ярче */
+.bottom-nav .lens,.bottom-nav .nav-lens{display:none!important}
+.bottom-nav button,.bottom-nav button.on{background:none!important;box-shadow:none!important}
+.bottom-nav button{color:rgba(255,255,255,.5)!important}
+.bottom-nav button.on{color:#fff!important;filter:drop-shadow(0 0 6PX rgba(255,255,255,.45))}
+.bottom-nav button.on svg{stroke-width:2.2}
