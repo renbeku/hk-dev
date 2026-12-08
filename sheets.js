@@ -332,6 +332,22 @@
   /* ---------- настройки: язык, безопасность, устройства ---------- */
   const LANGS = [['ru', 'Русский', 'Russian'], ['hy', 'Հայերեն', 'Armenian'], ['en', 'English', 'English']];
   let lang = 'ru';
+  const COUNTRIES = {
+    'Армения': ['Ереван', 'Арагацотн', 'Арарат', 'Армавир', 'Гегаркуник', 'Котайк', 'Лори', 'Ширак', 'Сюник', 'Тавуш'],
+    'Россия': ['Москва', 'Санкт-Петербург', 'Московская область', 'Краснодарский край', 'Свердловская область', 'Татарстан'],
+    'Казахстан': ['Алматы', 'Астана', 'Шымкент', 'Карагандинская область'],
+    'Беларусь': ['Минск', 'Брестская область', 'Гомельская область', 'Гродненская область'],
+    'Грузия': ['Тбилиси', 'Батуми', 'Кутаиси'],
+    'Эстония': ['Харьюмаа', 'Тартумаа', 'Ида-Вирумаа'],
+    'Другая страна': ['Не указан'],
+  };
+  const REG = { c: 'Армения', r: 'Ереван' };
+  const regHTML = () => `<h4 class="st-h">Страна</h4>
+    <div class="st-list">${Object.keys(COUNTRIES).map(c => `
+    <button class="st-row" data-country="${c}"><div><b>${c}</b></div><span class="st-check${REG.c === c ? ' on' : ''}">${icon('check2')}</span></button>`).join('')}</div>
+    <h4 class="st-h">Регион</h4>
+    <div class="st-list">${COUNTRIES[REG.c].map(r => `
+    <button class="st-row" data-region="${r}"><div><b>${r}</b></div><span class="st-check${REG.r === r ? ' on' : ''}">${icon('check2')}</span></button>`).join('')}</div>`;
   const SEC = { twofa: true, bio: true };
   const DEVS = [
     { id: 'this', icon: 'phone', name: 'iPhone (это устройство)', sub: 'Safari · Ереван · сейчас в сети', cur: true },
@@ -370,6 +386,7 @@
     if (set && !e.target.closest('#sheet')) {
       const k = set.dataset.set;
       if (k === 'lang') open('Язык', langHTML(), 'lang');
+      else if (k === 'region') open('Страна и регион', regHTML(), 'region');
       else if (k === 'security') open('Пароль и безопасность', secHTML(), 'security');
       else if (k === 'devices') open('Связанные устройства', devHTML(), 'devices');
       return;
@@ -380,6 +397,10 @@
       lang = l.dataset.lang; $('langVal').textContent = LANGS.find(x => x[0] === lang)[1];
       body.innerHTML = langHTML(); toast('Язык: ' + $('langVal').textContent); return;
     }
+    const cn = e.target.closest('[data-country]');
+    if (cn && mode === 'region') { REG.c = cn.dataset.country; REG.r = COUNTRIES[REG.c][0]; $('regVal').textContent = REG.c; body.innerHTML = regHTML(); toast('Страна: ' + REG.c); return; }
+    const rg = e.target.closest('[data-region]');
+    if (rg && mode === 'region') { REG.r = rg.dataset.region; body.innerHTML = regHTML(); toast('Регион: ' + REG.r); return; }
     const sw = e.target.closest('[data-sw]');
     if (sw && mode === 'security') { const k = sw.dataset.sw; SEC[k] = !SEC[k]; sw.classList.toggle('on', SEC[k]); toast((k === 'twofa' ? 'Двухфакторная защита' : 'Вход по Face ID') + (SEC[k] ? ' включён' : ' выключен')); return; }
     const out = e.target.closest('[data-dev-out]');

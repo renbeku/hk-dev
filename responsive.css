@@ -95,3 +95,8 @@ html.kbopen,body{overscroll-behavior:none}
 .chat-peer b{font-size:15PX}
 .chat-head .icon-btn{width:38PX;height:38PX}
 .chat-head .icon-btn svg{width:22PX;height:22PX}
+.call-pill{display:flex;align-items:center;gap:2PX;flex:none;margin-left:auto;padding:3PX 8PX;border-radius:999PX;
+  background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.06));border:1PX solid rgba(255,255,255,.14);
+  box-shadow:inset 0 1PX 0 rgba(255,255,255,.18),0 4PX 12PX rgba(0,0,0,.25)}
+.call-pill .icon-btn{width:40PX;height:40PX}
+.call-pill .icon-btn svg{width:22PX;height:22PX}

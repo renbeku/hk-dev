@@ -173,6 +173,7 @@
 
         <div class="set-group glass">
           <button class="set-row" data-set="lang"><span class="set-ico"><svg><use href="#i-globe"/></svg></span><b>Язык</b><small id="langVal">Русский</small><svg class="row-chev"><use href="#i-chev"/></svg></button>
+          <button class="set-row" data-set="region"><span class="set-ico"><svg><use href="#i-pin"/></svg></span><b>Страна и регион</b><small id="regVal">Армения</small><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row" data-action="cab" data-cab="personal"><span class="set-ico"><svg><use href="#i-idcard"/></svg></span><b>Личная информация</b><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row" data-set="security"><span class="set-ico"><svg><use href="#i-lock"/></svg></span><b>Пароль и безопасность</b><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row" id="installRow"><span class="set-ico"><svg><use href="#i-devices"/></svg></span><b>Установить приложение</b><svg class="row-chev"><use href="#i-chev"/></svg></button>
@@ -311,8 +312,10 @@
           <span class="chat-ava" id="chatAva"></span>
           <span><b id="chatName"></b><small id="chatStatus">в сети</small></span>
         </button>
-        <button class="icon-btn" data-action="call-audio" aria-label="Аудиозвонок"><svg><use href="#i-phone"/></svg></button>
-        <button class="icon-btn" data-action="call-video" aria-label="Видеозвонок"><svg><use href="#i-video"/></svg></button>
+        <div class="call-pill">
+          <button class="icon-btn" data-action="call-video" aria-label="Видеозвонок"><svg><use href="#i-video"/></svg></button>
+          <button class="icon-btn" data-action="call-audio" aria-label="Аудиозвонок"><svg><use href="#i-phone"/></svg></button>
+        </div>
       </header>
       <div class="messages" id="messages"></div>
 
