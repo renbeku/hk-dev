@@ -189,3 +189,8 @@ html.kbopen,body{overscroll-behavior:none}
   mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
 .att-tabs button.on span{background:linear-gradient(180deg,rgba(255,255,255,.34),rgba(255,255,255,.18))!important}
 .att-tabs span{width:45px!important;height:45px!important}
+.att-x::before,.att-head>button::before,.att-tabs span::before{
+  inset:0!important;opacity:1!important;transform:none!important;z-index:auto!important;background:var(--rim)!important;
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;border-radius:inherit!important;padding:1PX!important;
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0)!important;-webkit-mask-composite:xor!important;
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)!important}
