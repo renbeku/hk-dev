@@ -100,3 +100,15 @@ html.kbopen,body{overscroll-behavior:none}
   box-shadow:inset 0 1PX 0 rgba(255,255,255,.18),0 4PX 12PX rgba(0,0,0,.25)}
 .call-pill .icon-btn{width:40PX;height:40PX}
 .call-pill .icon-btn svg{width:22PX;height:22PX}
+/* кнопки звонка как в iOS */
+.call-actions{padding:18PX 16PX 16PX;border-radius:38PX;background:rgba(30,22,18,.38);-webkit-backdrop-filter:blur(1.5rem) saturate(140%);backdrop-filter:blur(1.5rem) saturate(140%);border:1PX solid rgba(255,255,255,.08)}
+.call-actions .ca,.call-actions .ca::before,.call-actions .ca::after{background:none!important;box-shadow:none!important;border:0!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;outline:0}
+.call-actions .ca::before,.call-actions .ca::after{display:none!important}
+.call-actions .ca{width:70PX;gap:8PX;isolation:auto;-webkit-tap-highlight-color:transparent}
+.call-actions .ca svg{width:66PX;height:66PX;padding:20PX;border-radius:50%;color:#fff;
+  background:linear-gradient(160deg,rgba(255,255,255,.2),rgba(255,255,255,.1));
+  border:1PX solid rgba(255,255,255,.22);box-shadow:inset 0 1PX 1PX rgba(255,255,255,.25)}
+.call-actions .ca small{font-size:12PX;color:#fff}
+.call-actions .ca.off svg{background:#e8e4e1;color:#2a160d;border-color:transparent}
+.call-actions .ca.active svg{background:rgba(255,255,255,.38)}
+.call-actions .ca.end svg{background:#d4291e;border-color:rgba(255,120,110,.6);padding:20PX;box-shadow:0 0 22PX rgba(255,59,48,.35)}
