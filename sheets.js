@@ -262,10 +262,10 @@
   const stars = r => `<span class="pd-stars">${icon('star')}<b>${r.toFixed(1)}</b></span>`;
   function pdBar(i) {
     const q = CART.get(i);
-    return q ? `<button class="pd-fav${FAVP.has(i) ? ' on' : ''}" data-pd-fav="${i}" aria-label="В избранное">${icon('bookmark')}</button>
+    return q ? `<button class="pd-fav${FAVP.has(i) ? ' on' : ''}" data-pd-fav="${i}" aria-label="В избранное">${icon('heart')}</button>
       <div class="pd-step"><button data-pd-q="${i}" data-d="-1">−</button><b>${q}</b><button data-pd-q="${i}" data-d="1">+</button></div>
       <button class="pd-buy go" data-pd-cart="1">Перейти в корзину</button>`
-    : `<button class="pd-fav${FAVP.has(i) ? ' on' : ''}" data-pd-fav="${i}" aria-label="В избранное">${icon('bookmark')}</button>
+    : `<button class="pd-fav${FAVP.has(i) ? ' on' : ''}" data-pd-fav="${i}" aria-label="В избранное">${icon('heart')}</button>
       <button class="pd-buy" data-pd-add="${i}">В корзину · ${rub(PRODUCTS[i].price)}</button>`;
   }
   let pdI = null;
@@ -308,12 +308,12 @@
 
   /* ---------- избранные товары ---------- */
   function favHTML() {
-    if (!FAVP.size) return `<div class="empty-fav">${icon('bookmark')}<b>Пока пусто</b><p>Нажимайте на закладку у товара, чтобы сохранить его здесь</p></div>`;
+    if (!FAVP.size) return `<div class="empty-fav">${icon('heart')}<b>Пока пусто</b><p>Нажимайте на закладку у товара, чтобы сохранить его здесь</p></div>`;
     return [...FAVP].map(i => { const p = PRODUCTS[i]; return `
       <div class="fav-row" data-fav-open="${i}">
         <img src="${A + p.img}.jpg" alt="">
         <div><b>${rub(p.price)}</b>${p.old ? `<s>${rub(p.old)}</s>` : ''}<p>${safe(p.title)}</p></div>
-        <button class="p-fav on" data-fav-rm="${i}" aria-label="Убрать">${icon('bookmark')}</button>
+        <button class="p-fav on" data-fav-rm="${i}" aria-label="Убрать">${icon('heart')}</button>
       </div>`; }).join('');
   }
   document.querySelector('.favs-btn').addEventListener('click', () => open('Избранное', favHTML(), 'favs'));

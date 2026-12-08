@@ -511,3 +511,13 @@ img{display:block}
 .empty-fav b{display:block;color:#fff;font-size:16px}
 .empty-fav p{font-size:13px;margin-top:6px}
 .cart-fab{background:linear-gradient(180deg,rgba(120,70,40,.92),rgba(60,36,24,.94));border:1px solid rgba(255,255,255,.25);box-shadow:0 8px 22px rgba(0,0,0,.45)}
+.p-fav.on,.pd-fav.on{color:#ff4d5e}.p-fav.on svg path,.pd-fav.on svg path{fill:#ff4d5e;stroke:#ff4d5e}
+.p-fav.on svg{animation:pop .3s}
+@keyframes pop{50%{transform:scale(1.25)}}
+#favCount{background:#ff4d5e;color:#fff}
+.cart-fab{bottom:88PX;right:16PX;background:linear-gradient(180deg,#ff8c3f,#e0621a);border:1px solid rgba(255,255,255,.45);box-shadow:0 8px 22px rgba(0,0,0,.5),0 0 0 4px rgba(255,122,47,.18)}
+.cart-fab .cart-count{background:#fff;color:#c4500f}
+.p-fav.on,.pd-fav.on{--hf:#ff4d5e}
+.cart-fab.glass{background:linear-gradient(180deg,#ff8c3f,#e0621a)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.cart-fab.glass::before,.cart-fab.glass::after{display:none!important}
+.cart-fab svg{color:#fff}

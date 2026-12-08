@@ -553,7 +553,7 @@ function renderMarket() {
         <div class="p-price"><b>${rub(p.price)}</b>${p.old ? `<s>${rub(p.old)}</s>` : ''}</div>
         <p class="p-title">${p.title}</p>
         <div class="p-foot">
-          <button class="p-fav${FAVP.has(pid) ? ' on' : ''}" data-pfav="${pid}" aria-label="В избранное">${icon('bookmark')}</button>
+          <button class="p-fav${FAVP.has(pid) ? ' on' : ''}" data-pfav="${pid}" aria-label="В избранное">${icon('heart')}</button>
           <button class="add-cart" data-pid="${pid}" aria-label="В корзину">${icon('plus')}</button>
         </div>
       </div>
