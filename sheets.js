@@ -10,7 +10,7 @@
     $('shTitle').textContent = title;
     body.innerHTML = html;
     form.hidden = kind !== 'comments';
-    sheet.classList.toggle('tall', kind === 'comments');
+    sheet.classList.toggle('tall', kind === 'comments' || kind === 'product');
     sheet.classList.add('open'); backdrop.classList.add('open'); sheet.setAttribute('aria-hidden', 'false');
     body.scrollTop = 0;
   }
@@ -245,6 +245,65 @@
       done = { no, total: t.total, count: qtyAll(), ship };
       CART.clear(); step = 'cart'; cartSync(); renderCart();
     }
+  });
+
+  /* ---------- карточка товара ---------- */
+  const PD = [
+    { r: 4.9, n: 312, d: 'Звуковая щётка с 5 режимами очистки, таймером на 2 минуты и индикатором давления. Мягко удаляет налёт и бережёт эмаль.', s: [['Режимы', '5'], ['Автономность', 'до 30 дней'], ['Зарядка', 'индукционная'], ['Защита', 'IPX7'], ['Насадки', '2 в комплекте']] },
+    { r: 4.8, n: 204, d: 'Портативный ирригатор для ежедневной гигиены: 3 режима струи, резервуар 230 мл, подходит для брекетов и имплантов.', s: [['Режимы', '3'], ['Объём бака', '230 мл'], ['Зарядка', 'USB-C'], ['Защита', 'IPX7'], ['Насадки', '4 шт.']] },
+    { r: 4.7, n: 468, d: 'Домашний набор для бережного отбеливания: LED-капа и два шприца с гелем. Курс 10 дней, без чувствительности.', s: [['Курс', '10 дней'], ['Гель', '2 шприца по 3 мл'], ['Капа', 'универсальная, LED'], ['Эффект', 'до 6 тонов'], ['Хранение', 'в футляре']] },
+    { r: 4.8, n: 129, d: 'Освежающий ополаскиватель без спирта. Снижает образование налёта и защищает дёсны, подходит для ежедневного применения.', s: [['Объём', '500 мл'], ['Вкус', 'мята'], ['Спирт', 'не содержит'], ['Применение', '2 раза в день'], ['Срок годности', '24 месяца']] },
+    { r: 4.9, n: 251, d: 'Автоматический тонометр с манжетой на плечо, памятью на 2×99 измерений и индикацией аритмии.', s: [['Манжета', '22–42 см'], ['Память', '2×99 измерений'], ['Питание', 'сеть + батарейки'], ['Дисплей', 'крупный, с подсветкой'], ['Гарантия', '5 лет']] },
+    { r: 4.6, n: 387, d: 'Витамины D3 и K2 в одной капсуле для поддержки костей, зубов и иммунитета. Курс на 3 месяца.', s: [['Количество', '90 капсул'], ['D3', '2000 МЕ'], ['K2', '100 мкг'], ['Приём', '1 капсула в день'], ['Форма', 'капсулы']] },
+    { r: 4.7, n: 176, d: 'Анатомическая подушка с эффектом памяти формы поддерживает шею и позвоночник во сне. Съёмный чехол можно стирать.', s: [['Материал', 'memory foam'], ['Размер', '50×30×11 см'], ['Чехол', 'съёмный, хлопок'], ['Жёсткость', 'средняя'], ['Гарантия', '1 год']] },
+    { r: 4.8, n: 98, d: 'Набор для чистки межзубных промежутков: флоссы и ёршики разных размеров в компактном футляре.', s: [['Флоссы', '50 шт.'], ['Ёршики', '10 шт.'], ['Размеры', 'S / M / L'], ['Футляр', 'пластик, на магните'], ['Подходит', 'для брекетов']] },
+  ];
+  const REV = [['Мария', 'Заказала по рекомендации врача — очень довольна, качество на высоте.', 5], ['Игорь', 'Доставили быстро, всё как в описании. Рекомендую.', 5], ['Елена', 'Хороший товар за свои деньги, пользуюсь уже месяц.', 4]];
+  const stars = r => `<span class="pd-stars">${icon('star')}<b>${r.toFixed(1)}</b></span>`;
+  function pdBar(i) {
+    const q = CART.get(i);
+    return q ? `<button class="pd-fav${FAVP.has(i) ? ' on' : ''}" data-pd-fav="${i}" aria-label="В избранное">${icon('bookmark')}</button>
+      <div class="pd-step"><button data-pd-q="${i}" data-d="-1">−</button><b>${q}</b><button data-pd-q="${i}" data-d="1">+</button></div>
+      <button class="pd-buy go" data-pd-cart="1">Перейти в корзину</button>`
+    : `<button class="pd-fav${FAVP.has(i) ? ' on' : ''}" data-pd-fav="${i}" aria-label="В избранное">${icon('bookmark')}</button>
+      <button class="pd-buy" data-pd-add="${i}">В корзину · ${rub(PRODUCTS[i].price)}</button>`;
+  }
+  let pdI = null;
+  function openProduct(i) {
+    pdI = i;
+    const p = PRODUCTS[i], d = PD[i], sel = DOCS[p.seller];
+    const disc = p.old ? `<span class="pd-sale">−${Math.round((1 - p.price / p.old) * 100)}%</span>` : '';
+    open(p.cat, `
+      <div class="pd">
+        <div class="pd-img"><img src="${A + p.img}.jpg" alt="${safe(p.title)}">${disc}</div>
+        <div class="pd-price"><b>${rub(p.price)}</b>${p.old ? `<s>${rub(p.old)}</s>` : ''}</div>
+        <h3 class="pd-title">${safe(p.title)}</h3>
+        <div class="pd-meta">${stars(d.r)}<span>${d.n} отзывов</span><span class="pd-stock">В наличии</span></div>
+        <div class="pd-seller" data-action="profile" data-doc="${sel.id}"><span class="ava">${avaHTML(sel)}</span><div><small>Рекомендует врач</small><b>${safe(sel.full)}</b></div>${icon('chev')}</div>
+        <div class="pd-ship"><div>${icon('bag')}<span>Доставка 1–2 дня</span><small>300 ₽, бесплатно от 3 000 ₽</small></div><div>${icon('pin')}<span>Самовывоз из клиники</span><small>сегодня, бесплатно</small></div></div>
+        <h4>Описание</h4><p class="pd-desc">${safe(d.d)}</p>
+        <h4>Характеристики</h4>
+        <dl class="pd-specs">${d.s.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+        <h4>Отзывы</h4>
+        ${REV.map(([n, t, r]) => `<div class="pd-rev"><div><b>${n}</b>${stars(r)}</div><p>${t}</p></div>`).join('')}
+      </div>
+      <div class="pd-bar" id="pdBar">${pdBar(i)}</div>`, 'product');
+    sheet.classList.add('tall');
+  }
+  document.addEventListener('click', e => {
+    const card = e.target.closest('.product');
+    if (card && !e.target.closest('button, [data-action]')) {
+      const pid = +card.querySelector('.add-cart').dataset.pid; openProduct(pid); return;
+    }
+    if (mode !== 'product' || !e.target.closest('#sheet')) return;
+    const bar = () => { $('pdBar').innerHTML = pdBar(pdI); };
+    const add = e.target.closest('[data-pd-add]');
+    if (add) { CART.set(pdI, 1); cartSync(); bar(); return; }
+    const q = e.target.closest('[data-pd-q]');
+    if (q) { const n = (CART.get(pdI) || 0) + +q.dataset.d; if (n <= 0) CART.delete(pdI); else CART.set(pdI, Math.min(n, 9)); cartSync(); bar(); return; }
+    const f = e.target.closest('[data-pd-fav]');
+    if (f) { FAVP.has(pdI) ? FAVP.delete(pdI) : FAVP.add(pdI); bar(); document.querySelectorAll(`[data-pfav="${pdI}"]`).forEach(b => b.classList.toggle('on', FAVP.has(pdI))); return; }
+    if (e.target.closest('[data-pd-cart]')) { close(); setTimeout(openCart, 250); }
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
 })();
