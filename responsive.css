@@ -251,3 +251,26 @@ html.kbopen,body{overscroll-behavior:none}
   background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,.07) 55%,rgba(255,255,255,.12));
   -webkit-backdrop-filter:blur(8PX) saturate(150%);backdrop-filter:blur(8PX) saturate(150%);
   box-shadow:0 0 0 1PX rgba(255,255,255,.2),0 6PX 16PX rgba(0,0,0,.35),inset 0 0 0 3PX rgba(255,255,255,.06),inset 0 0 0 4PX rgba(255,255,255,.22),inset 0 6PX 10PX -4PX rgba(255,150,70,.35)}
+
+/* ===== списки строк = одна сгруппированная стеклянная карточка с разделителями (как «Настройки») ===== */
+#attDocs,#recentFiles,#geoPlaces,#cabDocs,#favList,.st-list,#shBody:has(>.fav-row){
+  position:relative;isolation:isolate;border-radius:28PX;padding:6PX 0!important;overflow:hidden;
+  background:radial-gradient(130% 100% at var(--lx) var(--ly),rgba(255,255,255,.07),rgba(255,255,255,0) 58%),rgba(255,255,255,.04);
+  -webkit-backdrop-filter:blur(8PX) saturate(150%);backdrop-filter:blur(8PX) saturate(150%);box-shadow:0 4PX 14PX rgba(0,0,0,.14);
+  display:flex;flex-direction:column;gap:0}
+#attDocs{margin:0 6PX}
+#attDocs::before,#recentFiles::before,#geoPlaces::before,#cabDocs::before,#favList::before,.st-list::before,#shBody:has(>.fav-row)::before{
+  content:'';position:absolute;inset:0;border-radius:inherit;padding:1PX;pointer-events:none;z-index:3;background:var(--rim);--r1:.5;--r2:.22;
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+:is(#attDocs,#recentFiles,#geoPlaces,#cabDocs,#favList,.st-list,#shBody:has(>.fav-row))>*{
+  position:relative;background:none!important;box-shadow:none!important;border-radius:0!important;margin:0!important;
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;border:0!important}
+:is(#attDocs,#recentFiles,#geoPlaces,#cabDocs,#favList,.st-list,#shBody:has(>.fav-row))>*::before{display:none!important}
+:is(#attDocs,#recentFiles,#geoPlaces,#cabDocs,#favList,.st-list,#shBody:has(>.fav-row))>*+*::after{
+  content:'';display:block!important;position:absolute;top:0;left:72PX;right:18PX;height:1PX;width:auto;background:rgba(255,255,255,.1)}
+#attDocs>.picked{background:rgba(255,122,47,.14)!important}
+#attDocs>.upload+*::after{left:72PX}
+#attDocs>*,#recentFiles>*,#geoPlaces>*{padding-left:14PX!important;padding-top:10PX!important;padding-bottom:10PX!important}
+#attDocs>.doc-item{padding-right:52PX!important}
+#attDocs>.doc-item .sel-dot{right:16PX}
