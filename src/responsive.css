@@ -194,3 +194,24 @@ html.kbopen,body{overscroll-behavior:none}
   -webkit-backdrop-filter:none!important;backdrop-filter:none!important;border-radius:inherit!important;padding:1PX!important;
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0)!important;-webkit-mask-composite:xor!important;
   mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)!important}
+
+/* ===== единый материал всех круглых кнопок платформы (как скрепка) ===== */
+.icon-btn:not(.on):not(.active),.round:not(.on),.pd-fav,.sh-x,.more,.p-fav:not(.on):not(.liked),.add-cart:not(.added),.c-btn:not(.is-send),.search-clear{
+  position:relative!important;isolation:isolate;--r1:.5;--r2:.22;
+  background:radial-gradient(120% 110% at var(--lx) var(--ly),rgba(255,255,255,.09),rgba(255,255,255,0) 60%),rgba(255,255,255,.025)!important;
+  -webkit-backdrop-filter:blur(8PX) saturate(150%)!important;backdrop-filter:blur(8PX) saturate(150%)!important;
+  box-shadow:0 4PX 14PX rgba(0,0,0,.14)!important;border:0!important}
+.icon-btn:not(.on):not(.active)::before,.round:not(.on)::before,.pd-fav::before,.sh-x::before,.more::before,.p-fav:not(.on):not(.liked)::before,.add-cart:not(.added)::before,.search-clear::before{
+  content:'';position:absolute;inset:0!important;border-radius:50%!important;padding:1PX!important;pointer-events:none;
+  opacity:1!important;transform:none!important;z-index:auto!important;background:var(--rim)!important;
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0)!important;-webkit-mask-composite:xor!important;
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)!important}
+.call-pill .icon-btn,.call-pill .icon-btn::before{background:none!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.call-pill .icon-btn::before{display:none}
+/* крестики: крупнее и строго по центру */
+.x-ic{width:26px!important;height:26px!important;display:block;margin:0!important}
+.search-clear{width:34PX!important;height:34PX!important;display:inline-grid;place-items:center;border-radius:50%}
+.search-clear .x-ic{width:18px!important;height:18px!important}
+.call-pill .icon-btn:not(.on):not(.active){background:none!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.call-pill .icon-btn:not(.on):not(.active)::before{display:none!important}
