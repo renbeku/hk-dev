@@ -526,3 +526,4 @@ img{display:block}
 .fixhead::before{content:"";position:absolute;left:-2.1106rem;right:-2.1106rem;top:0;bottom:0;z-index:-1;background:linear-gradient(180deg,rgba(14,9,7,.94) 0,rgba(14,9,7,.9) 88%,rgba(14,9,7,0) 100%);-webkit-backdrop-filter:blur(0.7035rem);backdrop-filter:blur(0.7035rem);pointer-events:none}
 .fixhead .topbar{margin-bottom:0.8442rem}
 .fixhead .chips,.fixhead .stories{margin-top:0}
+.fixhead::before{display:none!important}
