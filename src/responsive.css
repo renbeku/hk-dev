@@ -176,3 +176,16 @@ html.kbopen,body{overscroll-behavior:none}
 .call-pill{padding:3PX 8PX}
 .call-pill{padding:3PX 3PX;gap:0}
 .chat-head .chat-peer b{font-size:14.5PX}
+
+/* кнопки окна вложений = тот же элемент, что кнопка-скрепка (стекло + ободок с бликом) */
+.att-x,.att-tabs span,.att-head>button,.att-send button:not(.is-send){
+  position:relative!important;isolation:isolate;--r1:.5;--r2:.22;
+  background:radial-gradient(120% 110% at var(--lx) var(--ly),rgba(255,255,255,.09),rgba(255,255,255,0) 60%),rgba(255,255,255,.025)!important;
+  -webkit-backdrop-filter:blur(8PX) saturate(150%)!important;backdrop-filter:blur(8PX) saturate(150%)!important;
+  box-shadow:0 4PX 14PX rgba(0,0,0,.14)!important;border:0!important;color:#fff}
+.att-x::before,.att-tabs span::before,.att-head>button::before{
+  content:'';position:absolute;inset:0;border-radius:inherit;padding:1PX;pointer-events:none;background:var(--rim);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.att-tabs button.on span{background:linear-gradient(180deg,rgba(255,255,255,.34),rgba(255,255,255,.18))!important}
+.att-tabs span{width:45px!important;height:45px!important}
