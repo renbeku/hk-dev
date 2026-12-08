@@ -84,6 +84,8 @@ $id('stories').innerHTML = [0, 1, 10, 2, 17, 7, 15, 18, 5, 11, 19, 16].map(i => 
     <span><b>${d.org ? d.full : d.short}</b><small>${d.org ? `${d.spec}<br>г. ${d.city}` : `${d.spec}, ${d.age} ${yrs(d.age)}<br>стаж ${d.exp} ${yrs(d.exp)}`}<br>рейтинг ${rate(d)}</small></span>
   </button>`).join('');
 
+$id('marketStories').innerHTML = $id('stories').innerHTML;
+
 /* posts */
 const POST_TEXTS = {
   'Стоматолог': [
@@ -531,14 +533,14 @@ function cartSync() {
   document.querySelectorAll('.add-cart').forEach(b => {
     const on = CART.has(+b.dataset.pid);
     b.classList.toggle('added', on);
-    b.innerHTML = on ? '✓' : icon('plus');
+    b.innerHTML = on ? '✓' : icon('bag');
     b.setAttribute('aria-label', on ? 'Убрать из корзины' : 'В корзину');
   });
 }
 const FAVP = new Set();
 function favSync() { const c = $id('favCount'); c.textContent = FAVP.size; c.classList.toggle('show', FAVP.size > 0); }
 function renderMarket() {
-  document.getElementById('marketChips').innerHTML = cats.map(c => `<button class="chip mchip glass${c === activeCat ? ' on' : ''}" data-cat="${c}">${c}</button>`).join('');
+  { const d = $id('mFilterDot'); if (d) d.classList.toggle('show', activeCat !== 'Все'); }
   document.getElementById('products').innerHTML = PRODUCTS.map((p, pid) => ({ p, pid })).filter(({ p }) => activeCat === 'Все' || p.cat === activeCat).map(({ p, pid }) => {
     const s = DOCS[p.seller];
     return `
@@ -555,7 +557,7 @@ function renderMarket() {
         <p class="p-title">${p.title}</p>
         <div class="p-foot">
           <button class="p-fav${FAVP.has(pid) ? ' on' : ''}" data-pfav="${pid}" aria-label="В избранное">${icon('heart')}</button>
-          <button class="add-cart" data-pid="${pid}" aria-label="В корзину">${icon('plus')}</button>
+          <button class="add-cart" data-pid="${pid}" aria-label="В корзину">${icon('bag')}</button>
         </div>
       </div>
     </article>`;
@@ -614,7 +616,7 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
 
 /* авто-прокрутка капсул справа налево (бесконечная лента) */
 (function(){
-  const ids=['stories','chips','marketChips'];
+  const ids=['stories','chips','marketStories'];
   const SPEED=36; // px/сек
   const st=[];
   ids.forEach(id=>{

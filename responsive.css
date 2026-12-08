@@ -117,3 +117,7 @@ html.kbopen,body{overscroll-behavior:none}
 #screen-chat .phone.kb .messages,.phone.kb #screen-chat .messages{padding-bottom:84PX}
 #screen-chat .chat-head,#screen-chat .composer{z-index:6}
 #screen-chat .composer{position:relative;margin-top:auto}
+.top-actions{display:flex;align-items:center;gap:10PX}
+#mFilterDot{background:#f5c04a;color:#2a1a0e;min-width:10PX;width:10PX;height:10PX;padding:0;font-size:0}
+#screen-market .favs-btn svg{color:#ff4d5e}
+#screen-market .stories{margin-top:0}

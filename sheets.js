@@ -348,6 +348,10 @@
     <h4 class="st-h">Регион</h4>
     <div class="st-list">${COUNTRIES[REG.c].map(r => `
     <button class="st-row" data-region="${r}"><div><b>${r}</b></div><span class="st-check${REG.r === r ? ' on' : ''}">${icon('check2')}</span></button>`).join('')}</div>`;
+  const filtHTML = () => `<h4 class="st-h">Категория товара</h4>
+    <div class="st-list">${cats.map(c => `
+    <button class="st-row" data-fcat="${c}"><div><b>${c}</b><small>${(n => n + (n % 10 === 1 && n % 100 !== 11 ? ' товар' : n % 10 > 1 && n % 10 < 5 && (n % 100 < 10 || n % 100 > 20) ? ' товара' : ' товаров'))(c === 'Все' ? PRODUCTS.length : PRODUCTS.filter(p => p.cat === c).length)}</small></div><span class="st-check${activeCat === c ? ' on' : ''}">${icon('check2')}</span></button>`).join('')}</div>
+    <button class="st-btn" data-fshow="1">Показать товары</button>`;
   const SEC = { twofa: true, bio: true };
   const DEVS = [
     { id: 'this', icon: 'phone', name: 'iPhone (это устройство)', sub: 'Safari · Ереван · сейчас в сети', cur: true },
@@ -386,6 +390,7 @@
     if (set && !e.target.closest('#sheet')) {
       const k = set.dataset.set;
       if (k === 'lang') open('Язык', langHTML(), 'lang');
+      else if (k === 'mfilter') open('Фильтры', filtHTML(), 'filter');
       else if (k === 'region') open('Страна и регион', regHTML(), 'region');
       else if (k === 'security') open('Пароль и безопасность', secHTML(), 'security');
       else if (k === 'devices') open('Связанные устройства', devHTML(), 'devices');
@@ -397,6 +402,9 @@
       lang = l.dataset.lang; $('langVal').textContent = LANGS.find(x => x[0] === lang)[1];
       body.innerHTML = langHTML(); toast('Язык: ' + $('langVal').textContent); return;
     }
+    const fc = e.target.closest('[data-fcat]');
+    if (fc && mode === 'filter') { activeCat = fc.dataset.fcat; renderMarket(); body.innerHTML = filtHTML(); return; }
+    if (e.target.closest('[data-fshow]') && mode === 'filter') { close(); return; }
     const cn = e.target.closest('[data-country]');
     if (cn && mode === 'region') { REG.c = cn.dataset.country; REG.r = COUNTRIES[REG.c][0]; $('regVal').textContent = REG.c; body.innerHTML = regHTML(); toast('Страна: ' + REG.c); return; }
     const rg = e.target.closest('[data-region]');

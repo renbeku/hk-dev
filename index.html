@@ -282,9 +282,12 @@
       <div class="scroll" id="marketScroll">
         <header class="topbar">
           <h1 class="logo">Маркетплейс</h1>
-          <button class="icon-btn glass favs-btn" aria-label="Избранное"><svg><use href="#i-folder"/></svg><span class="cart-count" id="favCount">0</span></button>
+          <div class="top-actions">
+            <button class="icon-btn glass" id="mFilterBtn" data-set="mfilter" aria-label="Фильтры"><svg><use href="#i-filter"/></svg><span class="cart-count" id="mFilterDot">1</span></button>
+            <button class="icon-btn glass favs-btn" aria-label="Избранное"><svg><use href="#i-heart"/></svg><span class="cart-count" id="favCount">0</span></button>
+          </div>
         </header>
-        <div class="chips" id="marketChips"></div>
+        <div class="stories" id="marketStories"></div>
         <div class="products" id="products"></div>
       </div>
       <button class="cart-fab glass" id="cartFab" aria-label="Корзина"><svg><use href="#i-bag"/></svg><span class="cart-count show" id="cartCount">0</span></button>
