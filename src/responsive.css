@@ -76,3 +76,21 @@ input,textarea{-webkit-user-select:text;user-select:text}
 .phone.kb .composer{padding-bottom:12PX}
 .phone.kb,html:has(.phone.kb),html:has(.phone.kb) body{overflow:hidden}
 html.kbopen,body{overscroll-behavior:none}
+/* chat header: roomier like feed cards */
+.chat-head{padding:12PX 14PX;margin:calc(env(safe-area-inset-top) + 10PX) 12PX 0;border-radius:40PX;gap:8PX;min-height:84PX}
+.chat-head .icon-btn{width:46PX;height:46PX}
+.chat-head .icon-btn svg{width:24PX;height:24PX}
+.chat-ava{width:56PX;height:56PX}
+.chat-peer{gap:12PX}
+.chat-peer b{font-size:17PX}
+.chat-peer small{font-size:13PX;margin-top:2PX}
+.chat-peer>span:last-child{min-width:0;flex:1;overflow:hidden}
+.chat-peer b{font-size:16PX}
+.chat-head .icon-btn{width:42PX;height:42PX;flex:none}
+.chat-head{gap:4PX}
+.chat-head{padding:11PX 10PX 11PX 12PX;margin-left:10PX;margin-right:10PX}
+.chat-ava{width:52PX;height:52PX}
+.chat-peer{gap:10PX}
+.chat-peer b{font-size:15PX}
+.chat-head .icon-btn{width:38PX;height:38PX}
+.chat-head .icon-btn svg{width:22PX;height:22PX}
