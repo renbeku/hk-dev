@@ -46,6 +46,7 @@
   }
   function renderAppts() {
     document.querySelectorAll('#apptSeg .seg-btn').forEach(b => b.classList.toggle('on', b.dataset.seg === seg));
+    segSync($('apptSeg'), '.seg-btn');
     const list = seg === 'upcoming' ? upcoming() : past();
     $('apptList').innerHTML = list.length ? list.map(a => {
       const d = DOCS[a.doc], [st, cls] = ST[a.status];
@@ -125,6 +126,7 @@
   function renderDocs() {
     const f = [['all', 'Все'], ['xray', 'Рентген'], ['photo', 'Фото'], ['file', 'Файлы']];
     $('cabDocChips').innerHTML = f.map(([k, l]) => `<button class="chip glass${docF === k ? ' on' : ''}" data-cdocf="${k}">${l}<small>${k === 'all' ? MYDOCS.length : MYDOCS.filter(d => d.kind === k).length}</small></button>`).join('');
+    segSync($('cabDocChips'), '.chip');
     const list = MYDOCS.map((d, i) => ({ d, i })).filter(({ d }) => docF === 'all' || d.kind === docF);
     $('cabDocs').innerHTML = list.length ? list.map(({ d, i }) => `
       <button class="row frost doc-row" data-cdoc="${i}">

@@ -735,3 +735,27 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
   }
   requestAnimationFrame(tick);
 })();
+
+/* скользящий стеклянный ползунок для сегмент-переключателей */
+window.segSync = function (box, itemSel, instant) {
+  if (!box) return;
+  const on = box.querySelector(itemSel + '.on'); if (!on || !on.offsetWidth) return;
+  let th = box.querySelector(':scope > .seg-thumb');
+  const fresh = !th;
+  if (fresh) { th = document.createElement('i'); th.className = 'seg-thumb'; box.prepend(th); }
+  const x = on.offsetLeft, w = on.offsetWidth;
+  const prev = box._segPrev;
+  if (fresh || instant) {
+    th.style.transition = 'none';
+    th.style.width = (prev && !instant ? prev.w : w) + 'px';
+    th.style.transform = `translateX(${prev && !instant ? prev.x : x}px)`;
+    void th.offsetWidth; th.style.transition = '';
+  }
+  th.style.width = w + 'px'; th.style.transform = `translateX(${x}px)`;
+  box._segPrev = { x, w };
+};
+window.addEventListener('resize', () => {
+  segSync(document.getElementById('apptSeg'), '.seg-btn', true);
+  segSync(document.getElementById('cabDocChips'), '.chip', true);
+  segSync(document.getElementById('docChips'), '.chip', true);
+});

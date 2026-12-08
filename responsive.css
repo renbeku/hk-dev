@@ -234,3 +234,20 @@ html.kbopen,body{overscroll-behavior:none}
 /* крестик как на образце: тёмное стекло, тонкий ободок, тонкий светлый крест по центру */
 .att-x,.search-clear{background:radial-gradient(120% 110% at var(--lx) var(--ly),rgba(255,255,255,.07),rgba(255,255,255,0) 60%),rgba(20,16,16,.45)!important;color:rgba(255,255,255,.74)}
 .att-x .x-ic{width:1.875rem!important;height:1.875rem!important}
+
+/* ===== общий вид сегментов: впадина + скользящий ползунок ===== */
+#apptSeg,#cabDocChips,#docChips{position:relative;display:flex;gap:0;padding:4PX;border-radius:62.4375rem;
+  background:linear-gradient(180deg,rgba(0,0,0,.28),rgba(255,255,255,.03))!important;
+  box-shadow:inset 0 2PX 6PX rgba(0,0,0,.45),inset 0 -1PX 0 rgba(255,255,255,.08)!important}
+#cabDocChips{margin:0 0 14PX;overflow-x:auto}
+#docChips{margin:0 6PX 10PX;padding:4PX;overflow-x:auto}
+#apptSeg::before,#apptSeg::after{z-index:0}
+#apptSeg .seg-btn,#cabDocChips .chip,#docChips .chip{position:relative;z-index:2;flex:1 0 auto;background:none!important;box-shadow:none!important;
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;border:0!important;height:36PX;border-radius:62.4375rem;padding:0 14PX;color:rgba(255,255,255,.82);transition:color .3s}
+#cabDocChips .chip::before,#docChips .chip::before,#apptSeg .seg-btn::before{display:none!important}
+#apptSeg .seg-btn.on,#cabDocChips .chip.on,#docChips .chip.on{color:#fff}
+#apptSeg .seg-thumb,#cabDocChips .seg-thumb,#docChips .seg-thumb{position:absolute;z-index:1;left:0;top:4PX;bottom:4PX;border-radius:62.4375rem;pointer-events:none;
+  transition:transform .45s cubic-bezier(.3,.9,.3,1),width .45s cubic-bezier(.3,.9,.3,1);
+  background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,.07) 55%,rgba(255,255,255,.12));
+  -webkit-backdrop-filter:blur(8PX) saturate(150%);backdrop-filter:blur(8PX) saturate(150%);
+  box-shadow:0 0 0 1PX rgba(255,255,255,.2),0 6PX 16PX rgba(0,0,0,.35),inset 0 0 0 3PX rgba(255,255,255,.06),inset 0 0 0 4PX rgba(255,255,255,.22),inset 0 6PX 10PX -4PX rgba(255,150,70,.35)}
