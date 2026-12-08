@@ -469,6 +469,7 @@ document.addEventListener('click', e => {
   }
 
   const set = e.target.closest('[data-set]');
+  if (set && ['lang', 'security', 'devices'].includes(set.dataset.set)) return;
   if (set) {
     const k = set.dataset.set;
     toast(k === 'logout' ? 'Вы вышли бы из аккаунта — это демо-профиль' : k === 'delete' ? 'Удаление недоступно в демо-профиле' : `«${k}» — раздел в разработке`);

@@ -328,5 +328,71 @@
     const o = e.target.closest('[data-fav-open]');
     if (o) openProduct(+o.dataset.favOpen);
   });
+
+  /* ---------- настройки: язык, безопасность, устройства ---------- */
+  const LANGS = [['ru', 'Русский', 'Russian'], ['hy', 'Հայերեն', 'Armenian'], ['en', 'English', 'English']];
+  let lang = 'ru';
+  const SEC = { twofa: true, bio: true };
+  const DEVS = [
+    { id: 'this', icon: 'phone', name: 'iPhone (это устройство)', sub: 'Safari · Ереван · сейчас в сети', cur: true },
+    { id: 'mac', icon: 'devices', name: 'MacBook Pro', sub: 'Chrome · Ереван · вчера, 21:40' },
+    { id: 'ipad', icon: 'devices', name: 'iPad', sub: 'HealKap · Москва · 3 дек.' },
+  ];
+  const swHTML = (k, on) => `<i class="switch${on ? ' on' : ''}" data-sw="${k}"></i>`;
+  const langHTML = () => `<div class="st-list">${LANGS.map(([c, n, e]) => `
+    <button class="st-row" data-lang="${c}"><div><b>${n}</b><small>${e}</small></div><span class="st-check${lang === c ? ' on' : ''}">${icon('check2')}</span></button>`).join('')}</div>
+    <p class="st-note">Язык интерфейса сохраняется для вашего профиля.</p>`;
+  const secHTML = () => `
+    <div class="st-list">
+      <div class="st-row"><div><b>Двухфакторная защита</b><small>Код из СМС при входе</small></div>${swHTML('twofa', SEC.twofa)}</div>
+      <div class="st-row"><div><b>Вход по Face ID</b><small>Быстрый вход без пароля</small></div>${swHTML('bio', SEC.bio)}</div>
+    </div>
+    <h4 class="st-h">Сменить пароль</h4>
+    <form class="st-form" id="pwForm" autocomplete="off">
+      <input type="password" id="pwOld" placeholder="Текущий пароль" autocomplete="current-password">
+      <input type="password" id="pwNew" placeholder="Новый пароль (от 8 символов)" autocomplete="new-password">
+      <input type="password" id="pwNew2" placeholder="Повторите новый пароль" autocomplete="new-password">
+      <p class="st-err" id="pwErr"></p>
+      <button class="st-btn" type="submit">Сохранить пароль</button>
+    </form>
+    <h4 class="st-h">Последние входы</h4>
+    <div class="st-list">
+      <div class="st-row"><div><b>iPhone · Ереван</b><small>Сегодня, 03:43</small></div></div>
+      <div class="st-row"><div><b>MacBook Pro · Ереван</b><small>Вчера, 21:40</small></div></div>
+    </div>`;
+  const devHTML = () => `
+    <div class="st-list">${DEVS.map(d => `
+      <div class="st-row"><span class="set-ico">${icon(d.icon)}</span><div><b>${d.name}</b><small>${d.sub}</small></div>${d.cur ? '' : `<button class="st-out" data-dev-out="${d.id}">Выйти</button>`}</div>`).join('')}</div>
+    ${DEVS.length > 1 ? '<button class="st-btn warn" data-dev-all="1">Завершить все другие сеансы</button>' : '<p class="st-note">Других устройств нет.</p>'}`;
+  const devSync = () => { const v = $('devVal'); if (v) v.textContent = DEVS.length; };
+  document.addEventListener('click', e => {
+    const set = e.target.closest('[data-set]');
+    if (set && !e.target.closest('#sheet')) {
+      const k = set.dataset.set;
+      if (k === 'lang') open('Язык', langHTML(), 'lang');
+      else if (k === 'security') open('Пароль и безопасность', secHTML(), 'security');
+      else if (k === 'devices') open('Связанные устройства', devHTML(), 'devices');
+      return;
+    }
+    if (!e.target.closest('#sheet')) return;
+    const l = e.target.closest('[data-lang]');
+    if (l && mode === 'lang') {
+      lang = l.dataset.lang; $('langVal').textContent = LANGS.find(x => x[0] === lang)[1];
+      body.innerHTML = langHTML(); toast('Язык: ' + $('langVal').textContent); return;
+    }
+    const sw = e.target.closest('[data-sw]');
+    if (sw && mode === 'security') { const k = sw.dataset.sw; SEC[k] = !SEC[k]; sw.classList.toggle('on', SEC[k]); toast((k === 'twofa' ? 'Двухфакторная защита' : 'Вход по Face ID') + (SEC[k] ? ' включён' : ' выключен')); return; }
+    const out = e.target.closest('[data-dev-out]');
+    if (out && mode === 'devices') { const i = DEVS.findIndex(d => d.id === out.dataset.devOut); if (i > -1) DEVS.splice(i, 1); body.innerHTML = devHTML(); devSync(); toast('Устройство отключено'); return; }
+    if (e.target.closest('[data-dev-all]') && mode === 'devices') { for (let i = DEVS.length - 1; i >= 0; i--) if (!DEVS[i].cur) DEVS.splice(i, 1); body.innerHTML = devHTML(); devSync(); toast('Все другие сеансы завершены'); }
+  });
+  document.addEventListener('submit', e => {
+    if (e.target.id !== 'pwForm') return;
+    e.preventDefault();
+    const o = $('pwOld').value, n = $('pwNew').value, n2 = $('pwNew2').value, err = $('pwErr');
+    err.textContent = !o ? 'Введите текущий пароль' : n.length < 8 ? 'Новый пароль — не менее 8 символов' : n !== n2 ? 'Пароли не совпадают' : n === o ? 'Новый пароль должен отличаться' : '';
+    if (err.textContent) return;
+    e.target.reset(); toast('Пароль изменён');
+  });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
 })();
