@@ -382,3 +382,8 @@ html.kbopen,body{overscroll-behavior:none}
 .chat-head .call-pill{padding:4PX 6PX!important;gap:2PX!important}
 .chat-head .call-pill .icon-btn{width:50PX!important;height:50PX!important}
 .chat-head .call-pill .icon-btn svg{width:26px!important;height:26px!important}
+
+/* звонок: до ответа моя камера на весь экран, после ответа — маленькое окно справа внизу, собеседник на весь экран */
+.call-self{top:auto!important;left:auto!important;right:16PX;bottom:calc(env(safe-area-inset-bottom) + 170PX);width:104PX;height:150PX;border-radius:18PX;z-index:2;
+  transition:right .45s ease,bottom .45s ease,width .45s ease,height .45s ease,border-radius .45s ease}
+.call.has-self:not(.connected) .call-self{right:0;bottom:0;width:100%;height:100%;border-radius:0;border:0;z-index:0}
