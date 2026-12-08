@@ -68,3 +68,4 @@ input,textarea{-webkit-user-select:text;user-select:text}
 /* lower bottom nav, edge-to-edge */
 @media (max-width:599px){.bottom-nav{bottom:12PX}}
 @media (max-width:599px) and (display-mode:standalone),(max-width:599px) and (display-mode:fullscreen){.bottom-nav{bottom:max(4PX,calc(env(safe-area-inset-bottom) - 22PX))}}
+@media (max-width:599px){html.standalone .bottom-nav{bottom:max(4PX,calc(env(safe-area-inset-bottom) - 22PX))}html.standalone,html.standalone body{background:#120a08}html.standalone .phone{position:fixed;inset:0;height:auto}}

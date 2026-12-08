@@ -1,3 +1,4 @@
+if (window.navigator.standalone || matchMedia("(display-mode: standalone)").matches) document.documentElement.classList.add("standalone");
 /* Установка как приложение: сервис-воркер, подсказка установки, режим standalone */
 (() => {
   const root = document.documentElement;
