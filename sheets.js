@@ -427,3 +427,30 @@
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
 })();
+
+/* ---------- меню «Ещё» у постов и отзывов ---------- */
+(() => {
+  const ACTS = {
+    post: [['link', 'Скопировать ссылку', 'Ссылка скопирована'], ['share', 'Поделиться', null], ['hide', 'Скрыть публикацию', 'Публикация скрыта'], ['report', 'Пожаловаться', 'Жалоба отправлена, спасибо']],
+    review: [['copy', 'Скопировать текст', 'Текст скопирован'], ['report', 'Пожаловаться', 'Жалоба отправлена, спасибо']],
+  };
+  let ctx = null;
+  document.addEventListener('click', e => {
+    const m = e.target.closest('.more'); if (!m) return;
+    e.stopImmediatePropagation(); e.preventDefault();
+    const post = m.closest('.post'), review = m.closest('.review');
+    const kind = post ? 'post' : 'review';
+    ctx = { kind, el: post || review };
+    openSheet('Действия', `<div class="st-list">${ACTS[kind].map(([k, t]) => `<button class="st-row" data-more-act="${k}"><div><b>${t}</b></div></button>`).join('')}</div>`, 'more');
+  }, true);
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-more-act]'); if (!b || !ctx) return;
+    const k = b.dataset.moreAct, el = ctx.el;
+    document.getElementById('shClose').click();
+    if (k === 'hide') { el.style.transition = 'opacity .3s'; el.style.opacity = 0; setTimeout(() => { el.style.display = 'none'; }, 300); }
+    if (k === 'link' && navigator.clipboard) navigator.clipboard.writeText(location.href).catch(() => {});
+    if (k === 'copy' && navigator.clipboard) navigator.clipboard.writeText((el.querySelector('p') || el).textContent.trim()).catch(() => {});
+    if (k === 'share') { const d = { title: 'HealKap', url: location.href }; if (navigator.share) navigator.share(d).catch(() => {}); else toast('Ссылка скопирована'); return; }
+    toast(ACTS[ctx.kind].find(a => a[0] === k)[2]);
+  });
+})();
