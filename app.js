@@ -595,13 +595,12 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
   const sync = () => {
     const kb = window.innerHeight - vv.height > 120 && document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName);
     if (kb) {
-      ph.style.setProperty('--vvh', vv.height + 'px');
+      ph.style.setProperty('--vvh', vv.height + 'px'); ph.style.setProperty('--vvt', vv.offsetTop + 'px');
       if (!open) { open = true; ph.classList.add('kb'); }
-      window.scrollTo(0, 0);
       if (msgs && ph.classList.contains('in-chat')) msgs.scrollTop = msgs.scrollHeight;
-    } else if (open) { open = false; ph.classList.remove('kb'); ph.style.removeProperty('--vvh'); }
+    } else if (open) { open = false; ph.classList.remove('kb'); ph.style.removeProperty('--vvh'); ph.style.removeProperty('--vvt'); }
   };
   vv.addEventListener('resize', sync);
-  vv.addEventListener('scroll', () => { if (open) window.scrollTo(0, 0); });
+  vv.addEventListener('scroll', () => { if (open) ph.style.setProperty('--vvt', vv.offsetTop + 'px'); });
   document.addEventListener('focusout', () => setTimeout(sync, 150));
 })();
