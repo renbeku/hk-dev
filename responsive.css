@@ -66,6 +66,5 @@ input,textarea{-webkit-user-select:text;user-select:text}
 #screen-search .topbar{padding-top:calc(env(safe-area-inset-top) + 6PX)}
 #screen-search .fixhead .chips{margin-top:16PX}
 /* lower bottom nav, edge-to-edge */
-.bottom-nav{bottom:max(4PX,calc(env(safe-area-inset-bottom) - 22PX))}
-.phone{min-height:100lvh}
-html,body{min-height:100lvh}
+.bottom-nav{bottom:12PX}
+@media (display-mode:standalone),(display-mode:fullscreen){.bottom-nav{bottom:max(4PX,calc(env(safe-area-inset-bottom) - 22PX))}}
