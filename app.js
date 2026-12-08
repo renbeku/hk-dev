@@ -612,31 +612,64 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
   vv.addEventListener('resize', apply); vv.addEventListener('scroll', apply);
 })();
 
-/* авто-прокрутка капсул справа налево */
+/* авто-прокрутка капсул справа налево (бесконечная лента) */
 (function(){
   const ids=['stories','chips','marketChips'];
-  const SPEED=22; // px/сек
-  const st=ids.map(id=>({el:document.getElementById(id),pos:0,hold:0,paused:false,back:false})).filter(s=>s.el);
-  st.forEach(s=>{
-    const stop=()=>{s.paused=true};
-    const go=()=>{s.pos=s.el.scrollLeft;s.hold=1.5;s.paused=false};
-    s.el.addEventListener('touchstart',stop,{passive:true});
-    s.el.addEventListener('touchend',()=>setTimeout(go,2500),{passive:true});
-    s.el.addEventListener('mouseenter',stop);
-    s.el.addEventListener('mouseleave',go);
-    s.el.addEventListener('wheel',()=>{stop();clearTimeout(s.t);s.t=setTimeout(go,2500)},{passive:true});
+  const SPEED=36; // px/сек
+  const st=[];
+  ids.forEach(id=>{
+    const el=document.getElementById(id); if(!el) return;
+    const s={el,pos:0,paused:false,loop:0,busy:false};
+    st.push(s);
+    function build(){
+      s.busy=true;
+      el.querySelectorAll('[data-clone]').forEach(n=>n.remove());
+      const orig=[...el.children];
+      s.n=orig.length; s.loop=0;
+      if(orig.length>1){
+        orig.forEach(n=>{const c=n.cloneNode(true);c.setAttribute('data-clone','1');c.setAttribute('aria-hidden','true');el.appendChild(c)});
+        const gap=parseFloat(getComputedStyle(el).columnGap)||0;
+        const last=orig[orig.length-1];
+        s.loop=last.offsetLeft+last.offsetWidth+gap-orig[0].offsetLeft;
+        if(s.loop<=el.clientWidth){ // слишком короткий ряд — не зацикливаем
+          el.querySelectorAll('[data-clone]').forEach(n=>n.remove()); s.loop=0;
+        }
+      }
+      setTimeout(()=>{s.busy=false},0);
+    }
+    new MutationObserver(()=>{ if(!s.busy) build(); }).observe(el,{childList:true});
+    el.addEventListener('click',e=>{
+      const c=e.target.closest('[data-clone]'); if(!c||e.__fwd) return;
+      const idx=[...el.children].indexOf(c)%s.n, o=el.children[idx];
+      if(o){e.stopPropagation(); o.click();}
+    },true);
+    const stop=()=>{s.paused=true;clearTimeout(s.t)};
+    const go=(d)=>{clearTimeout(s.t);s.t=setTimeout(()=>{s.pos=el.scrollLeft;s.paused=false},d)};
+    el.addEventListener('touchstart',stop,{passive:true});
+    el.addEventListener('touchend',()=>go(900),{passive:true});
+    el.addEventListener('touchcancel',()=>go(900),{passive:true});
+    el.addEventListener('wheel',()=>{stop();go(900)},{passive:true});
+    el.addEventListener('mouseenter',stop);
+    el.addEventListener('mouseleave',()=>go(300));
+    build();
+    // на случай, если рендер был позже
+    setTimeout(()=>{if(!el.querySelector('[data-clone]'))build()},800);
   });
   let last=performance.now();
   function tick(now){
     const dt=Math.min(.05,(now-last)/1000);last=now;
     for(const s of st){
       const el=s.el;
-      if(s.paused||!el.offsetParent)continue;
+      if(!el.offsetParent||s.busy) continue;
+      if(s.paused){ // во время ручной прокрутки держим бесшовность
+        if(s.loop&&el.scrollLeft>=s.loop) el.scrollLeft-=s.loop;
+        continue;
+      }
       const max=el.scrollWidth-el.clientWidth;
-      if(max<=4)continue;
-      if(s.hold>0){s.hold-=dt;continue}
-      if(s.back){s.pos-=dt*SPEED*8;if(s.pos<=0){s.pos=0;s.back=false;s.hold=1.5}}
-      else{s.pos+=dt*SPEED;if(s.pos>=max){s.pos=max;s.back=true;s.hold=1.5}}
+      if(max<=4) continue;
+      s.pos+=dt*SPEED;
+      if(s.loop){ if(s.pos>=s.loop) s.pos-=s.loop; }
+      else if(s.pos>=max) s.pos=0;
       el.scrollLeft=s.pos;
     }
     requestAnimationFrame(tick);
