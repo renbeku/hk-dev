@@ -274,3 +274,9 @@ html.kbopen,body{overscroll-behavior:none}
 #attDocs>*,#recentFiles>*,#geoPlaces>*{padding-left:14PX!important;padding-top:10PX!important;padding-bottom:10PX!important}
 #attDocs>.doc-item{padding-right:52PX!important}
 #attDocs>.doc-item .sel-dot{right:16PX}
+
+/* без ползунка-кружка: активный пункт просто ярче */
+.tab-thumb,.seg-thumb{display:none!important}
+#pTabs .tab,#apptSeg .seg-btn,#cabDocChips .chip,#docChips .chip{color:rgba(255,255,255,.5)!important;font-weight:500}
+#pTabs .tab.active,#apptSeg .seg-btn.on,#cabDocChips .chip.on,#docChips .chip.on{color:#fff!important;font-weight:700;text-shadow:0 0 12PX rgba(255,255,255,.35)}
+#pTabs .tab+.tab::after{opacity:.4!important}
