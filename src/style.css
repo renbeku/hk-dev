@@ -32,7 +32,7 @@ img{display:block}
 }
 .bg{position:absolute;inset:0;background:
   linear-gradient(180deg,rgba(20,9,5,.35) 0%,rgba(20,9,5,.15) 40%,rgba(20,9,5,.35) 100%),
-  url(assets/bg.jpg) center/cover no-repeat;filter:saturate(1.05) brightness(.82)}
+  url(assets/bg2.jpg) center/cover no-repeat;filter:saturate(1.05) brightness(.82)}
 
 /* glass */
 .glass{

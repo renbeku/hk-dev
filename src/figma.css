@@ -14,7 +14,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 .stage{background:#0d0706}
 .phone{max-width:none;background:#120a08}
 @media (min-width:600px){.phone{width:439px;height:956px;border-radius:58px}}
-.bg{inset:auto;left:-115px;top:-13px;width:600px;height:1329px;background:url(assets/bg.jpg) center/cover no-repeat;filter:none}
+.bg{inset:auto;left:-115px;top:-13px;width:600px;height:1329px;background:url(assets/bg2.jpg) center/cover no-repeat;filter:none}
 
 /* --- Glass Effect (clear glass, thin live rim) and dark frosted plates --- */
 .glass{
