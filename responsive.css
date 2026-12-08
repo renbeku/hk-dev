@@ -397,3 +397,5 @@ html.kbopen,body{overscroll-behavior:none}
 .st-btn.st-blue:not(:disabled):active{transform:scale(.98);opacity:.85}
 .st-eye{justify-self:start;padding:4PX 2PX;font-size:14PX;color:var(--blue);background:none;border:0}
 .st-err.ok{color:#5fd07f}
+.att-tabs{justify-content:space-evenly!important}
+.att-tabs button{flex:1 1 0;width:auto!important;max-width:33.333%}
