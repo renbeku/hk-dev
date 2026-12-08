@@ -636,13 +636,19 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
 (() => {
   let sx = 0, sy = 0, on = false;
   const ph = document.getElementById('phone');
-  ph.addEventListener('touchstart', e => { const t = e.touches[0]; on = t.clientX < 36 && e.touches.length === 1; sx = t.clientX; sy = t.clientY; }, { passive: true });
+  ph.addEventListener('touchstart', e => { const t = e.touches[0]; on = t.clientX < 44 && e.touches.length === 1; sx = t.clientX; sy = t.clientY; }, { passive: true });
   ph.addEventListener('touchend', e => {
     if (!on) return; on = false;
     const t = e.changedTouches[0], dx = t.clientX - sx, dy = Math.abs(t.clientY - sy);
     if (dx < 70 || dy > dx * 0.6) return;
-    if (document.getElementById('sheet').classList.contains('open')) { document.getElementById('shClose').click(); return; }
-    const b = document.querySelector('.screen.active [data-action="back"], .screen.active .chat-head [data-action="chats"]');
+    for (const [box, btn] of [['docView', 'dvClose'], ['sheet', 'shClose'], ['bookSheet', 'bkClose'], ['attachSheet', 'attClose']]) {
+      const el = document.getElementById(box) || (btn === 'bkClose' && document.getElementById('bkClose').closest('.bk'));
+      if (el && el.classList.contains('open')) { document.getElementById(btn).click(); return; }
+    }
+    if (document.getElementById('phone').classList.contains('in-chat')) {
+      const t = document.createElement('button'); t.dataset.action = 'chats'; t.hidden = true; ph.appendChild(t); t.click(); t.remove(); return;
+    }
+    const b = document.querySelector('.screen.active [data-action="back"]');
     if (b) b.click();
   }, { passive: true });
 })();
