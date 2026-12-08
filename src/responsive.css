@@ -349,3 +349,4 @@ html.kbopen,body{overscroll-behavior:none}
 .appt-btn.blue.ct-main:disabled{background:rgba(255,255,255,.06)!important;color:rgba(255,255,255,.4)!important}
 .appt-btn.blue.ct-main::before,.appt-btn.blue.ct-go::before,.ct-done .appt-btn.blue::before{display:none}
 .sh-form button:disabled{background:rgba(255,255,255,.1)}
+.pd-buy,.pd-buy.go{background:linear-gradient(150deg,#ff8a3d,#c84a14)!important;border:1px solid rgba(255,200,160,.35)}
