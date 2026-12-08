@@ -350,3 +350,9 @@ html.kbopen,body{overscroll-behavior:none}
 .appt-btn.blue.ct-main::before,.appt-btn.blue.ct-go::before,.ct-done .appt-btn.blue::before{display:none}
 .sh-form button:disabled{background:rgba(255,255,255,.1)}
 .pd-buy,.pd-buy.go{background:linear-gradient(150deg,#ff8a3d,#c84a14)!important;border:1px solid rgba(255,200,160,.35)}
+
+/* профиль врача: запись, звонок, сообщение — одной высоты 2.8125rem */
+[data-action="book"].pill,[data-action="call-profile"],[data-action="chat-profile"]{height:2.8125rem!important;min-height:2.8125rem}
+[data-action="call-profile"],[data-action="chat-profile"]{width:2.8125rem!important;min-width:2.8125rem;padding:0!important;border-radius:50%!important;flex:0 0 2.8125rem}
+[data-action="book"].pill{flex:1;border-radius:34.6875rem;padding:0 1.125rem}
+[data-action="call-profile"] svg,[data-action="chat-profile"] svg{width:1.4375rem;height:1.4375rem}
