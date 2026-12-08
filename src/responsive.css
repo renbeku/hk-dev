@@ -128,3 +128,38 @@ html.kbopen,body{overscroll-behavior:none}
 .doc-info small.nick{color:rgba(255,255,255,.5);font-size:11PX}
 .story.promo small em{font-style:normal;color:#ffb066;font-weight:600}
 .story.promo small s{opacity:.55}
+
+/* ===== единый материал как в ленте: стеклянные панели, ряды и кнопки с тонким ободком ===== */
+.sheet,.bk,.att{
+  background:radial-gradient(130% 60% at var(--lx) 0%,rgba(255,255,255,.09),rgba(255,255,255,0) 58%),rgba(18,10,8,.66)!important;
+  -webkit-backdrop-filter:blur(30PX) saturate(150%)!important;backdrop-filter:blur(30PX) saturate(150%)!important;
+  border:0!important;border-radius:40PX 40PX 0 0!important;
+  box-shadow:0 -14PX 50PX rgba(0,0,0,.4)!important}
+.sheet::before,.bk::before{content:'';position:absolute;inset:0;border-radius:inherit;padding:1PX;pointer-events:none;background:var(--rim);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.sheet,.bk{--r1:.5;--r2:.18}
+.bk-backdrop,.att-backdrop{background:rgba(0,0,0,.28)}
+
+.st-row,.pd-seller,.pd-ship>div,.pd-rev,.att-row,.fav-row,.bk-time,.bk-day,.att-docs>*,.set-row-card{
+  position:relative;isolation:isolate;
+  background:radial-gradient(130% 100% at var(--lx) var(--ly),rgba(255,255,255,.07),rgba(255,255,255,0) 58%),rgba(255,255,255,.06)!important;
+  -webkit-backdrop-filter:blur(4PX) saturate(130%);backdrop-filter:blur(4PX) saturate(130%);
+  border:0!important;box-shadow:0 4PX 14PX rgba(0,0,0,.14)!important}
+.st-row,.pd-seller,.pd-ship>div,.pd-rev,.att-row,.fav-row{border-radius:28PX!important}
+.bk-day{border-radius:26PX!important}
+.bk-time{border-radius:999PX!important}
+.st-row::before,.pd-seller::before,.pd-ship>div::before,.pd-rev::before,.att-row::before,.fav-row::before,.bk-time::before,.bk-day::before{
+  content:'';position:absolute;inset:0;border-radius:inherit;padding:1PX;pointer-events:none;background:var(--rim);--r1:.45;--r2:.2;
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.st-row{padding:14PX 18PX}
+.st-btn{border-radius:999PX;height:52PX}
+.att-x,.att-tabs span,.pd-fav,.sh-x,#shClose{
+  background:radial-gradient(120% 110% at var(--lx) var(--ly),rgba(255,255,255,.09),rgba(255,255,255,0) 60%),rgba(255,255,255,.03)!important;
+  box-shadow:0 4PX 14PX rgba(0,0,0,.14),inset 0 0 0 1PX rgba(255,255,255,.2)!important}
+.att-grid>*,.att-img{border-radius:18PX}
+.att-grid{gap:6PX;padding:0 6PX}
+.pd-img{border-radius:32PX}
+.att-map{border-radius:28PX}
+.pd-bar{background:none!important}
