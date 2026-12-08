@@ -356,3 +356,10 @@ html.kbopen,body{overscroll-behavior:none}
 [data-action="call-profile"],[data-action="chat-profile"]{width:45px!important;min-width:45px;padding:0!important;border-radius:50%!important;flex:0 0 45px}
 [data-action="book"].pill{flex:1;border-radius:555px;padding:0 18px}
 [data-action="call-profile"] svg,[data-action="chat-profile"] svg{width:23px;height:23px}
+
+/* дни записи: круглые кнопки */
+.bk-day{flex:0 0 58PX!important;width:58PX;height:58PX!important;border-radius:50%!important;gap:1PX}
+.bk-day small{font-size:11PX;line-height:13PX}
+.bk-day b{font-size:18PX;line-height:20PX}
+.bk-days{gap:10PX}
+.bk-days{padding-top:10PX!important;padding-bottom:10PX!important;margin-top:-10PX!important;margin-bottom:-10PX!important}
