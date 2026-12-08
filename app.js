@@ -611,3 +611,35 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
   document.addEventListener('focusout', () => setTimeout(() => { if (!isField(document.activeElement)) { cancelAnimationFrame(raf); raf = 0; apply(); } }, 200));
   vv.addEventListener('resize', apply); vv.addEventListener('scroll', apply);
 })();
+
+/* авто-прокрутка капсул справа налево */
+(function(){
+  const ids=['stories','chips','marketChips'];
+  const SPEED=22; // px/сек
+  const st=ids.map(id=>({el:document.getElementById(id),pos:0,hold:0,paused:false,back:false})).filter(s=>s.el);
+  st.forEach(s=>{
+    const stop=()=>{s.paused=true};
+    const go=()=>{s.pos=s.el.scrollLeft;s.hold=1.5;s.paused=false};
+    s.el.addEventListener('touchstart',stop,{passive:true});
+    s.el.addEventListener('touchend',()=>setTimeout(go,2500),{passive:true});
+    s.el.addEventListener('mouseenter',stop);
+    s.el.addEventListener('mouseleave',go);
+    s.el.addEventListener('wheel',()=>{stop();clearTimeout(s.t);s.t=setTimeout(go,2500)},{passive:true});
+  });
+  let last=performance.now();
+  function tick(now){
+    const dt=Math.min(.05,(now-last)/1000);last=now;
+    for(const s of st){
+      const el=s.el;
+      if(s.paused||!el.offsetParent)continue;
+      const max=el.scrollWidth-el.clientWidth;
+      if(max<=4)continue;
+      if(s.hold>0){s.hold-=dt;continue}
+      if(s.back){s.pos-=dt*SPEED*8;if(s.pos<=0){s.pos=0;s.back=false;s.hold=1.5}}
+      else{s.pos+=dt*SPEED;if(s.pos>=max){s.pos=max;s.back=true;s.hold=1.5}}
+      el.scrollLeft=s.pos;
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
