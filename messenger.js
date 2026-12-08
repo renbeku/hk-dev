@@ -35,6 +35,51 @@
     { doc: 4, online: true, unread: 0, msgs: [
       { me: false, type: 'call', video: true, dur: 312, t: ago(4400) },
     ] },
+    { doc: 3, online: true, unread: 0, msgs: [
+      { me: false, type: 'text', text: 'Результаты анализов в норме, витамин D чуть ниже. Рекомендую курс.', t: ago(5200) },
+      { me: true, type: 'text', text: 'Спасибо, Мария! Начну с понедельника.', t: ago(5180) },
+    ] },
+    { doc: 5, online: false, unread: 0, msgs: [
+      { me: true, type: 'photo', src: A + 'x4.jpg', t: ago(7200) },
+      { me: false, type: 'text', text: 'Фото получила, это не опасно. Запишитесь на осмотр на следующей неделе.', t: ago(7150) },
+    ] },
+    { doc: 6, online: true, unread: 3, msgs: [
+      { me: false, type: 'text', text: 'Добрый вечер! Как самочувствие после назначенной терапии?', t: ago(8600) },
+      { me: false, type: 'text', text: 'Напишите, если головные боли возобновятся.', t: ago(8599) },
+      { me: false, type: 'text', text: 'И пришлите, пожалуйста, давление за последнюю неделю.', t: ago(8590) },
+    ] },
+    { doc: 8, online: false, unread: 0, msgs: [
+      { me: false, type: 'doc', name: 'Рекомендации_по_зрению.pdf', size: 412000, t: ago(10100) },
+      { me: true, type: 'text', text: 'Получил, благодарю!', t: ago(10080) },
+    ] },
+    { doc: 9, online: true, unread: 0, msgs: [
+      { me: true, type: 'text', text: 'Арам, подскажите, какую пасту выбрать для чувствительных зубов?', t: ago(12500) },
+      { me: false, type: 'text', text: 'Лучше с нитратом калия, без абразивов. Посмотрите в маркетплейсе.', t: ago(12480) },
+    ] },
+    { doc: 11, online: false, unread: 0, msgs: [
+      { me: false, type: 'voice', dur: 21, bars: wave(28), t: ago(15000) },
+      { me: true, type: 'text', text: 'Спасибо, всё понятно про элайнеры.', t: ago(14950) },
+    ] },
+    { doc: 12, online: false, unread: 0, msgs: [
+      { me: false, type: 'text', text: 'Напоминаю про плановый осмотр в январе.', t: ago(18000) },
+    ] },
+    { doc: 13, online: true, unread: 0, msgs: [
+      { me: false, type: 'geo', lat: YEREVAN.lat, lng: YEREVAN.lng, label: 'Клиника Дента Люкс, пр. Маштоца 30', t: ago(20500) },
+      { me: true, type: 'text', text: 'Буду вовремя, спасибо.', t: ago(20490) },
+    ] },
+    { doc: 14, online: false, unread: 0, msgs: [
+      { me: true, type: 'text', text: 'Ани, добрый день. Какие анализы сдавать натощак?', t: ago(26000) },
+      { me: false, type: 'text', text: 'Глюкоза и гормоны щитовидной железы. Не есть 8–10 часов.', t: ago(25900) },
+    ] },
+    { doc: 15, online: false, unread: 0, msgs: [
+      { me: false, type: 'call', video: false, dur: 184, t: ago(31000) },
+    ] },
+    { doc: 16, online: true, unread: 0, msgs: [
+      { me: false, type: 'text', text: 'Здравствуйте! Подтверждаю вашу запись на пятницу.', t: ago(40000) },
+    ] },
+    { doc: 10, online: false, unread: 0, msgs: [
+      { me: false, type: 'text', text: 'Клиника «Медпрайм»: ваш визит успешно завершён. Оставьте отзыв!', t: ago(52000) },
+    ] },
   ];
 
   const replies = [
