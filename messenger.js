@@ -424,7 +424,8 @@
     $('callState').textContent = video ? 'Видеовызов…' : 'Вызов…';
     call.classList.toggle('video', video);
     call.querySelectorAll('.ca').forEach(b => b.classList.remove('off', 'active'));
-    call.querySelector('[data-call=cam]').classList.toggle('off', !video);
+    call.querySelector('[data-call=cam]').classList.toggle('active', !!video);
+    call.querySelector('[data-call=mute] use').setAttribute('href', '#i-c-mic');
     call.classList.add('open'); call.setAttribute('aria-hidden', 'false');
     if (video) {
       try {
@@ -454,11 +455,11 @@
     const b = e.target.closest('[data-call]'); if (!b) return;
     const k = b.dataset.call;
     if (k === 'end') return endCall();
-    if (k === 'mute') { b.classList.toggle('off'); b.querySelector('use').setAttribute('href', b.classList.contains('off') ? '#i-mic-off' : '#i-mic'); callStream?.getAudioTracks().forEach(t => t.enabled = !b.classList.contains('off')); }
+    if (k === 'mute') { b.classList.toggle('active'); b.querySelector('use').setAttribute('href', b.classList.contains('active') ? '#i-c-mic-off' : '#i-c-mic'); callStream?.getAudioTracks().forEach(t => t.enabled = !b.classList.contains('active')); }
     if (k === 'speaker') b.classList.toggle('active');
     if (k === 'cam') {
-      const turnOn = b.classList.contains('off');
-      b.classList.toggle('off', !turnOn);
+      const turnOn = !b.classList.contains('active');
+      b.classList.toggle('active', turnOn);
       callVideo = callVideo || turnOn;
       call.classList.toggle('video', turnOn);
       if (turnOn && !callStream) {
