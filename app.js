@@ -586,3 +586,22 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
     if (b) b.click();
   }, { passive: true });
 })();
+
+/* клавиатура: шапка и сообщения стоят на месте, строка ввода поднимается над клавиатурой */
+(() => {
+  const vv = window.visualViewport; if (!vv) return;
+  const ph = document.getElementById('phone'), msgs = document.getElementById('messages');
+  let open = false;
+  const sync = () => {
+    const kb = window.innerHeight - vv.height > 120 && document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName);
+    if (kb) {
+      ph.style.setProperty('--vvh', vv.height + 'px');
+      if (!open) { open = true; ph.classList.add('kb'); }
+      window.scrollTo(0, 0);
+      if (msgs && ph.classList.contains('in-chat')) msgs.scrollTop = msgs.scrollHeight;
+    } else if (open) { open = false; ph.classList.remove('kb'); ph.style.removeProperty('--vvh'); }
+  };
+  vv.addEventListener('resize', sync);
+  vv.addEventListener('scroll', () => { if (open) window.scrollTo(0, 0); });
+  document.addEventListener('focusout', () => setTimeout(sync, 150));
+})();
