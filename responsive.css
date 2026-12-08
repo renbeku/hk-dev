@@ -389,3 +389,11 @@ html.kbopen,body{overscroll-behavior:none}
 .call.has-self:not(.connected) .call-self{right:0;bottom:0;width:100%;height:100%;border-radius:0;border:0;z-index:0}
 /* «Завершить»: та же структура стекла, что у остальных кнопок звонка, цвет красный */
 .call-actions .ca.end svg{background:linear-gradient(160deg,#e0493c,#c32e22)!important;border:1PX solid rgba(255,255,255,.22)!important;box-shadow:inset 0 1PX 1PX rgba(255,255,255,.25)!important;padding:20PX!important;filter:none!important}
+
+/* пароль: синяя кнопка как в iOS (цвет ссылок в постах) */
+.st-btn.st-blue{background:var(--blue)!important;color:#fff!important;border:0!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;transition:opacity .2s,transform .15s}
+.st-btn.st-blue::before{display:none!important}
+.st-btn.st-blue:disabled{opacity:.4}
+.st-btn.st-blue:not(:disabled):active{transform:scale(.98);opacity:.85}
+.st-eye{justify-self:start;padding:4PX 2PX;font-size:14PX;color:var(--blue);background:none;border:0}
+.st-err.ok{color:#5fd07f}

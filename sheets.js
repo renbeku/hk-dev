@@ -374,8 +374,9 @@
       <input type="password" id="pwOld" placeholder="Текущий пароль" autocomplete="current-password">
       <input type="password" id="pwNew" placeholder="Новый пароль (от 8 символов)" autocomplete="new-password">
       <input type="password" id="pwNew2" placeholder="Повторите новый пароль" autocomplete="new-password">
+      <button class="st-eye" type="button" id="pwEye">Показать пароли</button>
       <p class="st-err" id="pwErr"></p>
-      <button class="st-btn" type="submit">Сохранить пароль</button>
+      <button class="st-btn st-blue" type="submit" id="pwSave" disabled>Сохранить пароль</button>
     </form>
     <h4 class="st-h">Последние входы</h4>
     <div class="st-list">
@@ -417,13 +418,32 @@
     if (out && mode === 'devices') { const i = DEVS.findIndex(d => d.id === out.dataset.devOut); if (i > -1) DEVS.splice(i, 1); body.innerHTML = devHTML(); devSync(); toast('Устройство отключено'); return; }
     if (e.target.closest('[data-dev-all]') && mode === 'devices') { for (let i = DEVS.length - 1; i >= 0; i--) if (!DEVS[i].cur) DEVS.splice(i, 1); body.innerHTML = devHTML(); devSync(); toast('Все другие сеансы завершены'); }
   });
+  const pwCheck = (touched) => {
+    const o = $('pwOld').value, n = $('pwNew').value, n2 = $('pwNew2').value;
+    const msg = !o ? 'Введите текущий пароль' : n.length < 8 ? 'Новый пароль — не менее 8 символов' : n !== n2 ? 'Пароли не совпадают' : n === o ? 'Новый пароль должен отличаться' : '';
+    const err = $('pwErr');
+    err.textContent = (touched && (n || n2) && msg) ? msg : '';
+    err.classList.toggle('ok', !msg);
+    if (!msg) err.textContent = 'Пароль подходит';
+    $('pwSave').disabled = !!msg;
+    return msg;
+  };
+  document.addEventListener('input', e => {
+    if (e.target.closest('#pwForm')) pwCheck(true);
+  });
+  document.addEventListener('click', e => {
+    const eye = e.target.closest('#pwEye'); if (!eye) return;
+    const show = eye.dataset.on !== '1'; eye.dataset.on = show ? '1' : '';
+    eye.textContent = show ? 'Скрыть пароли' : 'Показать пароли';
+    ['pwOld', 'pwNew', 'pwNew2'].forEach(id => $(id).type = show ? 'text' : 'password');
+  });
   document.addEventListener('submit', e => {
     if (e.target.id !== 'pwForm') return;
     e.preventDefault();
-    const o = $('pwOld').value, n = $('pwNew').value, n2 = $('pwNew2').value, err = $('pwErr');
-    err.textContent = !o ? 'Введите текущий пароль' : n.length < 8 ? 'Новый пароль — не менее 8 символов' : n !== n2 ? 'Пароли не совпадают' : n === o ? 'Новый пароль должен отличаться' : '';
-    if (err.textContent) return;
-    e.target.reset(); toast('Пароль изменён');
+    if (pwCheck(true)) return;
+    e.target.reset(); $('pwErr').textContent = ''; $('pwErr').classList.remove('ok'); $('pwSave').disabled = true;
+    const eye = $('pwEye'); eye.dataset.on = ''; eye.textContent = 'Показать пароли';
+    toast('Пароль изменён');
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
 })();
