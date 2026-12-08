@@ -230,3 +230,7 @@ html.kbopen,body{overscroll-behavior:none}
   background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,.07) 55%,rgba(255,255,255,.12));
   -webkit-backdrop-filter:blur(8PX) saturate(150%);backdrop-filter:blur(8PX) saturate(150%);
   box-shadow:0 0 0 1PX rgba(255,255,255,.2),0 6PX 16PX rgba(0,0,0,.35),inset 0 0 0 3PX rgba(255,255,255,.06),inset 0 0 0 4PX rgba(255,255,255,.22),inset 0 6PX 10PX -4PX rgba(255,150,70,.35)}
+
+/* крестик как на образце: тёмное стекло, тонкий ободок, тонкий светлый крест по центру */
+.att-x,.search-clear{background:radial-gradient(120% 110% at var(--lx) var(--ly),rgba(255,255,255,.07),rgba(255,255,255,0) 60%),rgba(20,16,16,.45)!important;color:rgba(255,255,255,.74)}
+.att-x .x-ic{width:1.875rem!important;height:1.875rem!important}
