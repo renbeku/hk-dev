@@ -163,3 +163,5 @@ html.kbopen,body{overscroll-behavior:none}
 .pd-img{border-radius:32PX}
 .att-map{border-radius:28PX}
 .pd-bar{background:none!important}
+/* сообщения появляются без анимации (убрано дрожание) */
+.msg,.messages>*{animation:none!important}
