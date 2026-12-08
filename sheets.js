@@ -474,3 +474,35 @@
     toast(ACTS[ctx.kind].find(a => a[0] === k)[2]);
   });
 })();
+
+/* ---------- подсказка по галочке: какая подписка ---------- */
+(() => {
+  const INFO = {
+    media: ['Медийный аккаунт', 'Официальный аккаунт или публичная персона, подтверждённая HealKap.'],
+    free: ['Бронза', 'Подтверждённый специалист. Базовый профиль без платного продвижения.'],
+    standard: ['Серебро', 'Подтверждённый специалист с подпиской: повышенный показ в лентах и один товар в бегущей строке маркета.'],
+    pro: ['Золото', 'Подтверждённый специалист с подпиской: высокий приоритет в лентах и до трёх товаров в бегущей строке маркета.'],
+    premium: ['Платина', 'Высший тариф: максимальный приоритет в лентах и неограниченное продвижение товаров в маркете.'],
+  };
+  const ph = document.getElementById('phone');
+  const tip = document.createElement('div');
+  tip.className = 'badge-tip'; tip.setAttribute('role', 'tooltip');
+  ph.appendChild(tip);
+  let t, shownAt = 0;
+  const hide = () => { tip.classList.remove('show'); clearTimeout(t); };
+  document.addEventListener('click', e => {
+    const b = e.target.closest('svg.badge');
+    if (!b) { hide(); return; }
+    e.stopImmediatePropagation(); e.preventDefault();
+    const k = (b.querySelector('use')?.getAttribute('href') || '').replace('#i-verified', '').replace(/^-/, '') || 'pro';
+    const [title, text] = INFO[k] || INFO.pro;
+    const col = getComputedStyle(b).color;
+    tip.innerHTML = `<b><svg class="badge"><use href="#i-verified${k === 'pro' && !(b.querySelector('use').getAttribute('href').includes('-')) ? '' : '-' + k}"/></svg>${title}</b><p>${text}</p>`;
+    const pr = ph.getBoundingClientRect(), br = b.getBoundingClientRect(), sc = pr.width / ph.offsetWidth || 1;
+    const w = 250, left = Math.max(10, Math.min(ph.offsetWidth - w - 10, (br.left - pr.left) / sc + br.width / sc / 2 - w / 2));
+    tip.style.width = w + 'px'; tip.style.left = left + 'px';
+    tip.style.top = ((br.bottom - pr.top) / sc + 8) + 'px';
+    tip.classList.remove('show'); void tip.offsetWidth; tip.classList.add('show'); shownAt = Date.now();
+    clearTimeout(t); t = setTimeout(hide, 4500);
+  }, true);
+})();

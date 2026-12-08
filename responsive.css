@@ -430,3 +430,11 @@ html.kbopen,body{overscroll-behavior:none}
 .profile-nick .plan-standard{background:linear-gradient(135deg,#f4f6fa,#8e97a6);color:#1b1f27}
 .profile-nick .plan-pro{background:linear-gradient(135deg,#f5c04a,#e0892f);color:#2a1a0e}
 .profile-nick .plan-premium{background:linear-gradient(135deg,#eef1ff,#a9b3dc);color:#20264a}
+
+/* подсказка по галочке */
+svg.badge{cursor:pointer;pointer-events:auto}
+.badge-tip{position:absolute;z-index:80;padding:12PX 14PX;border-radius:20PX;background:rgba(24,14,10,.62);-webkit-backdrop-filter:blur(1.5rem) saturate(150%);backdrop-filter:blur(1.5rem) saturate(150%);border:1PX solid rgba(255,255,255,.18);box-shadow:0 10PX 30PX rgba(0,0,0,.4),inset 0 1PX 1PX rgba(255,255,255,.18);color:#fff;opacity:0;transform:translateY(-4PX) scale(.97);pointer-events:none;transition:opacity .22s,transform .22s}
+.badge-tip.show{opacity:1;transform:none}
+.badge-tip b{display:flex;align-items:center;gap:7PX;font-size:15PX;font-weight:700}
+.badge-tip b svg{width:18PX;height:18PX}
+.badge-tip p{margin:5PX 0 0;font-size:13PX;line-height:1.35;color:rgba(255,255,255,.78)}
