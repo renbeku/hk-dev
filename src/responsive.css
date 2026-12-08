@@ -64,7 +64,8 @@ input,textarea{-webkit-user-select:text;user-select:text}
 #screen-search .topbar{padding-top:calc(env(safe-area-inset-top) + 18PX);margin-bottom:0}
 #screen-chats .topbar{margin-bottom:10PX}
 #screen-search .topbar{padding-top:calc(env(safe-area-inset-top) + 6PX)}
-#screen-search .fixhead .chips{margin-top:16PX}
+#screen-search .fixhead .search-field{margin-top:14PX}
+  #screen-search .fixhead .chips{margin-top:8PX}
 /* lower bottom nav, edge-to-edge */
 @media (max-width:599px){.bottom-nav{bottom:12PX}}
 @media (max-width:599px) and (display-mode:standalone),(max-width:599px) and (display-mode:fullscreen){.bottom-nav{bottom:max(4PX,calc(env(safe-area-inset-bottom) - 22PX))}}
