@@ -121,3 +121,10 @@ html.kbopen,body{overscroll-behavior:none}
 #mFilterDot{background:#f5c04a;color:#2a1a0e;min-width:10PX;width:10PX;height:10PX;padding:0;font-size:0}
 #screen-market .favs-btn svg{color:#ff4d5e}
 #screen-market .stories{margin-top:0}
+.profile-nick{margin-top:4PX;font-size:13PX;color:rgba(255,255,255,.6);text-align:center}
+.profile-nick .plan{font-style:normal;font-size:10PX;font-weight:600;padding:2PX 8PX;border-radius:99PX;margin-left:6PX;background:rgba(255,255,255,.14);color:#fff}
+.profile-nick .plan-premium{background:linear-gradient(135deg,#f5c04a,#e0892f);color:#2a1a0e}
+.profile-nick .plan-pro{background:rgba(255,122,47,.35)}
+.doc-info small.nick{color:rgba(255,255,255,.5);font-size:11PX}
+.story.promo small em{font-style:normal;color:#ffb066;font-weight:600}
+.story.promo small s{opacity:.55}

@@ -291,6 +291,8 @@
     sheet.classList.add('tall');
   }
   document.addEventListener('click', e => {
+    const pr = e.target.closest('[data-promo]');
+    if (pr) { openProduct(+pr.dataset.promo); return; }
     const card = e.target.closest('.product');
     if (card && !e.target.closest('button, [data-action]')) {
       const pid = +card.querySelector('.add-cart').dataset.pid; openProduct(pid); return;

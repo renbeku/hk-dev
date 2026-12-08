@@ -31,6 +31,35 @@ const DOCS = [
   { id: 19, org: true, kind: 'multi', full: 'Клиника «Здоровье»', short: 'Здоровье', spec: 'Многопрофильная клиника', city: 'Санкт-Петербург', rating: 8.8, reviews: 1675, logo: 'logo19.svg',
     phone: '+7 812 555-01-19', hours: 'Круглосуточно', address: 'Невский пр-т, д. 88', staff: [4, 12] },
 ];
+
+/* подписки врачей и центров: чем выше тариф, тем выше и чаще показ в лентах */
+const PLANS = {
+  free:     { name: 'Базовый',  w: 0, promo: 0 },
+  standard: { name: 'Стандарт', w: 1, promo: 1 },
+  pro:      { name: 'Про',      w: 2, promo: 3 },
+  premium:  { name: 'Премиум',  w: 3, promo: 99 },
+};
+const PLAN_OF = { 0: 'pro', 1: 'premium', 10: 'premium', 2: 'standard', 17: 'pro', 7: 'standard', 15: 'premium', 18: 'pro', 5: 'standard', 11: 'pro', 19: 'standard', 16: 'standard' };
+const NICKS = ['alexey_barkhanov', 'anna_ivanovna', 'david_sarkisyan', 'maria_petrova', 'igor_kovalev', 'lilit_akopyan', 'pavel_smirnov', 'narine_grigoryan', 'ekaterina_orlova', 'aram_martirosyan', 'medprime', 'tigran_ovsepyan', 'olga_belova', 'artem_sokolov', 'ani_manukyan', 'sergey_volkov', 'diana_arutyunyan', 'denta_lux', 'cardiomed', 'zdorovie_spb'];
+DOCS.forEach(d => { d.plan = PLAN_OF[d.id] || 'free'; d.nick = NICKS[d.id]; });
+const planW = d => PLANS[d.plan].w;
+
+/* уникальные ники: a–z, 0–9, нижнее подчёркивание, 3–24 символа */
+const NICK_RE = /^[a-z0-9_]{3,24}$/;
+function nickCheck(nick, selfId) {
+  const n = String(nick || '').trim();
+  if (n.length < 3) return { ok: false, error: 'Ник — не короче 3 символов' };
+  if (n.length > 24) return { ok: false, error: 'Ник — не длиннее 24 символов' };
+  if (!NICK_RE.test(n)) return { ok: false, error: 'Только строчные латинские буквы, цифры и _' };
+  if (DOCS.some(d => d.id !== selfId && d.nick === n)) return { ok: false, error: 'Этот ник уже занят' };
+  return { ok: true, nick: n };
+}
+function setNick(id, nick) {
+  const r = nickCheck(nick, id);
+  if (r.ok) DOCS.find(d => d.id === id).nick = r.nick;
+  return r;
+}
+window.nickCheck = nickCheck; window.setNick = setNick;
 const ORGS = DOCS.filter(d => d.org);
 const clinicOf = d => ORGS.find(c => c.staff.includes(d.id));
 const pad2 = n => String(n % 100).padStart(2, '0');
@@ -78,13 +107,13 @@ const esc = t => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, 
 const clip = (t, n) => t.length <= n ? t : `<span data-full="${esc(t)}">${t.slice(0, n).trim()} <span class="more-link">... ещё</span></span>`;
 
 /* stories */
-$id('stories').innerHTML = [0, 1, 10, 2, 17, 7, 15, 18, 5, 11, 19, 16].map(i => DOCS[i]).map(d => `
+$id('stories').innerHTML = DOCS.filter(d => planW(d) > 0).sort((x, y) => planW(y) - planW(x) || x.id - y.id).map(d => `
   <button class="story glass" data-action="profile" data-doc="${d.id}">
     <span class="s-ava">${avaHTML(d)}</span>
     <span><b>${d.org ? d.full : d.short}</b><small>${d.org ? `${d.spec}<br>г. ${d.city}` : `${d.spec}, ${d.age} ${yrs(d.age)}<br>стаж ${d.exp} ${yrs(d.exp)}`}<br>рейтинг ${rate(d)}</small></span>
   </button>`).join('');
 
-$id('marketStories').innerHTML = $id('stories').innerHTML;
+
 
 /* posts */
 const POST_TEXTS = {
@@ -280,7 +309,7 @@ function renderDoctors() {
   const q = input.value.trim().toLowerCase();
   const list = [...ORGS, ...DOCS.filter(d => !d.org)].filter(d =>
     (activeSpec === 'Все' || (activeSpec === 'Клиники' ? d.org : d.spec === activeSpec)) &&
-    (!q || `${d.full} ${d.spec} ${d.city}`.toLowerCase().includes(q)));
+    (!q || `${d.full} ${d.spec} ${d.city} @${d.nick}`.toLowerCase().includes(q.replace(/^@/, q.length > 1 ? '@' : ''))));
   $id('searchCount').textContent = list.length ? `Найдено: ${list.length}` : '';
   $id('searchClear').style.visibility = input.value ? 'visible' : 'hidden';
   $id('doctorList').innerHTML = list.length ? list.map(d => `
@@ -288,6 +317,7 @@ function renderDoctors() {
       <span class="doc-ava">${avaHTML(d)}</span>
       <span class="doc-info">
         <b>${d.full} ${badge}</b>
+        <small class="nick">@${d.nick}</small>
         <small>${subOf(d)}${d.org ? '' : ' · ' + d.city}</small>
         <span class="doc-rate"><em>★ ${d.rating.toFixed(1)}</em> · ${d.reviews.toLocaleString('en-US')} отзывов</span>
       </span>
@@ -335,6 +365,7 @@ function fillProfile(d) {
   curDoc = d;
   $id('pAvatar').innerHTML = avaHTML(d);
   $id('pName').textContent = d.full;
+  $id('pNick').innerHTML = `@${d.nick}${d.plan !== 'free' ? ` <em class="plan plan-${d.plan}">${PLANS[d.plan].name}</em>` : ''}`;
   $id('pSub').innerHTML = `${subOf(d)}, рейтинг ${rate(d)}`;
   $id('pVerified').textContent = d.org ? 'Лицензия проверена!' : 'Документы проверены!';
   $id('pRating').innerHTML = `<b>${d.reviews.toLocaleString('en-US')} отзывов</b><small>Средний рейтинг: <em>${d.rating} ${icon('star')}</em></small>`;
@@ -523,6 +554,19 @@ const PRODUCTS = [
   { img: 'p7', title: 'Ортопедическая подушка с памятью формы', price: 3490, old: 4290, cat: 'Ортопедия', seller: 4, likes: 298, views: '7K' },
   { img: 'p8', title: 'Набор флоссов и ёршиков в футляре', price: 990, cat: 'Уход за зубами', seller: 1, likes: 176, views: '4K' },
 ];
+/* бегущая строка маркетплейса: товары продавцов с подпиской (лимит товаров зависит от тарифа) */
+function renderPromo() {
+  const used = {};
+  const list = PRODUCTS.map((p, pid) => ({ p, pid, s: DOCS[p.seller] }))
+    .filter(x => planW(x.s) > 0)
+    .sort((x, y) => planW(y.s) - planW(x.s) || x.pid - y.pid)
+    .filter(x => { used[x.s.id] = (used[x.s.id] || 0) + 1; return used[x.s.id] <= PLANS[x.s.plan].promo; });
+  $id('marketStories').innerHTML = list.map(({ p, pid, s }) => `
+  <button class="story glass promo" data-promo="${pid}">
+    <span class="s-ava"><img src="${A + p.img}.jpg" alt=""></span>
+    <span><b>${p.title.length > 26 ? p.title.slice(0, 25).trim() + '…' : p.title}</b><small>${s.short}<br><em>${rub(p.price)}</em>${p.old ? ` <s>${rub(p.old)}</s>` : ''}</small></span>
+  </button>`).join('');
+}
 const cats = ['Все', ...new Set(PRODUCTS.map(p => p.cat))];
 let activeCat = 'Все';
 const CART = new Map();   /* индекс товара -> количество */
@@ -564,6 +608,7 @@ function renderMarket() {
   }).join('');
   cartSync();
 }
+renderPromo();
 renderMarket();
 document.querySelector('.bottom-nav [data-action=home]').classList.add('on');
 
