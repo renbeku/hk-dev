@@ -567,3 +567,9 @@ svg.badge{cursor:pointer;pointer-events:auto}
 .chat-head .call-pill .icon-btn,.chat-head .call-pill .icon-btn svg{color:#fff!important;opacity:1!important}
 .chat-head .call-pill .icon-btn{filter:drop-shadow(0 0 6PX rgba(255,255,255,.45))}
 .chat-head .call-pill .icon-btn svg{stroke-width:2.2}
+
+/* во время записи голосового и во время звонка кнопки звонков неактивны */
+.phone.recording .chat-head .call-pill .icon-btn,
+.phone:has(.call.open) .chat-head .call-pill .icon-btn{color:rgba(255,255,255,.35)!important;filter:none!important;pointer-events:none!important;transition:color .25s,filter .25s}
+.phone.recording .chat-head .call-pill .icon-btn svg,
+.phone:has(.call.open) .chat-head .call-pill .icon-btn svg{color:rgba(255,255,255,.35)!important;opacity:1!important;stroke-width:2}
