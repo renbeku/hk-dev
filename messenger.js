@@ -110,7 +110,7 @@
       const d = DOCS[c.doc], missed = !m.me && !m.dur;
       const kind = missed ? 'Пропущенный' : m.me ? 'Исходящий' : 'Входящий';
       return `<div class="chat-item glass call-row${missed ? ' missed' : ''}" data-open-chat="${c.doc}">
-        <span class="ci-ava">${avaHTML(d)}</span>
+        <span class="ci-ava">${avaHTML(d)}${c.online ? '<i class="dot-online"></i>' : ''}</span>
         <span class="ci-main">
           <span class="ci-top"><b>${d.short} ${badgeOf(d)}</b><small>${dayLabel(m.t)}</small></span>
           <span class="ci-bot"><span class="ci-prev">${icon(m.video ? 'video' : 'phone')} ${kind}${m.dur ? ' · ' + mmss(m.dur) : ''}</span></span>
@@ -187,7 +187,7 @@
     if (!c) { c = { doc: id, online: id % 2 === 0, unread: 0, msgs: [] }; chats.push(c); }
     active = c; c.unread = 0;
     const d = DOCS[id];
-    $('chatAva').innerHTML = avaHTML(d);
+    $('chatAva').innerHTML = avaHTML(d) + (c.online ? '<i class="dot-online"></i>' : '');
     $('chatName').textContent = d.short;
     $('chatStatus').textContent = c.online ? 'в сети' : 'был(а) недавно';
     $('chatStatus').classList.toggle('on', c.online);

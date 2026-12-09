@@ -459,3 +459,9 @@ svg.badge{cursor:pointer;pointer-events:auto}
 .filt-group .set-row.on b{font-weight:700;text-shadow:0 0 12PX rgba(255,255,255,.45)}
 .filt-group .set-row.on .set-ico{background:linear-gradient(180deg,rgba(255,255,255,.24),rgba(255,255,255,.08));box-shadow:0 0 16PX rgba(255,160,90,.45),inset 0 0 0 1PX rgba(255,255,255,.22)}
 .filt-group .set-row.on small{color:rgba(255,255,255,.85)}
+
+.chat-ava{position:relative}
+.call-pill{padding:0 4px;gap:0}
+.call-pill button,.call-pill button.on{background:none!important;box-shadow:none!important;color:rgba(255,255,255,.55);transition:color .25s,filter .25s}
+.call-pill button.on{color:#fff!important;filter:drop-shadow(0 0 6PX rgba(255,255,255,.45))}
+.call-pill button.on svg{stroke-width:2.2}
