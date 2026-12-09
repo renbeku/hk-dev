@@ -507,3 +507,62 @@ svg.badge{cursor:pointer;pointer-events:auto}
 .co-group .set-row+.set-row::after{top:-4PX}
 .co-group .set-row.co-field{height:44PX}
 .tg-h{margin-top:12PX}
+
+/* ===== iMessage-стиль диалога ===== */
+#screen-chat .messages{gap:3PX}
+#screen-chat .msg{max-width:76%;padding:8PX 15PX;border-radius:22PX;font-size:17PX;line-height:22PX;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;animation:none}
+#screen-chat .msg p{padding-right:0}
+#screen-chat .msg .m-time{display:none}
+#screen-chat .msg.is-media .m-time,#screen-chat .msg.t-doc .m-time,#screen-chat .msg.t-call .m-time,#screen-chat .msg.t-voice .m-time{display:flex}
+#screen-chat .msg.t-text{padding-bottom:8PX}
+#screen-chat .msg.me{background:linear-gradient(180deg,#2d68d6 0%,#3b86ee 55%,#4c9bf7 100%);color:#fff}
+#screen-chat .msg.them{background:linear-gradient(180deg,rgba(78,76,80,.62),rgba(48,46,50,.66));-webkit-backdrop-filter:blur(18PX);backdrop-filter:blur(18PX);box-shadow:inset 0 0 0 1PX rgba(255,255,255,.1),inset 0 1PX 0 rgba(255,255,255,.16);color:#fff}
+#screen-chat .msg.me.tail{margin-bottom:6PX;border-bottom-right-radius:22PX}
+#screen-chat .msg.them.tail{margin-bottom:6PX;border-bottom-left-radius:22PX}
+#screen-chat .msg.tail::before{content:'';position:absolute;bottom:0;width:12PX;height:20PX;-webkit-mask:var(--tail) center/100% 100% no-repeat;mask:var(--tail) center/100% 100% no-repeat}
+#screen-chat .msg.me.tail::before{--tail:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 20'%3E%3Cpath d='M0 0h2c0 9 3 15 10 20-6 1-12 0-12-8z' fill='%23000'/%3E%3C/svg%3E");right:-6PX;background:#4c9bf7}
+#screen-chat .msg.them.tail::before{--tail:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 20'%3E%3Cpath d='M12 0h-2c0 9-3 15-10 20 6 1 12 0 12-8z' fill='%23000'/%3E%3C/svg%3E");left:-6PX;background:rgba(52,50,54,.66)}
+#screen-chat .msg.is-media.tail::before,#screen-chat .msg.t-typing::before{display:none}
+#screen-chat .msg.t-text.me.tail,#screen-chat .msg.t-text.them.tail{margin-left:0}
+#screen-chat .msg.me.tail{margin-right:6PX}
+#screen-chat .msg.them.tail{margin-left:6PX}
+.m-day{margin:14PX 0 8PX}
+.m-day span{padding:0;background:none;-webkit-backdrop-filter:none;backdrop-filter:none;font-size:13PX;font-weight:600;color:rgba(255,255,255,.85);text-shadow:0 1PX 6PX rgba(0,0,0,.6)}
+.m-status{align-self:flex-end;margin:-2PX 8PX 4PX 0;font-size:12PX;font-weight:600;color:rgba(255,255,255,.8);text-shadow:0 1PX 6PX rgba(0,0,0,.6)}
+.m-quote{margin:0 0 6PX;padding:2PX 0 2PX 10PX;border-left:3PX solid rgba(255,255,255,.55);font-size:14PX;line-height:18PX;opacity:.9}
+.m-quote b{display:block;font-weight:600}
+.m-quote span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220PX}
+#screen-chat .msg[data-mi]{touch-action:pan-y;--p:0}
+#screen-chat .msg[data-mi]::after{content:'';position:absolute;top:50%;left:calc(100% + 14PX);width:26PX;height:26PX;margin-top:-13PX;opacity:var(--p);transform:scale(calc(.6 + var(--p)*.4));background:rgba(255,255,255,.85);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M10 5L3 12l7 7v-4c5 0 8 1.5 11 5-1-7-5-11-11-11z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M10 5L3 12l7 7v-4c5 0 8 1.5 11 5-1-7-5-11-11-11z'/%3E%3C/svg%3E") center/contain no-repeat}
+/* поле ввода */
+#screen-chat .composer{position:relative;align-items:center;gap:10PX;padding:8PX 12PX calc(env(safe-area-inset-bottom) + 12PX)}
+#screen-chat .composer .c-btn#attachBtn{width:50PX;height:50PX;flex:0 0 50PX;border-radius:50%}
+#screen-chat .composer .c-btn#attachBtn svg{width:26PX;height:26PX}
+#screen-chat .c-field{flex:1;min-width:0;height:50PX;border-radius:555PX;display:flex;align-items:center;padding:0 54PX 0 18PX}
+#screen-chat .c-field input{font-size:17PX}
+#screen-chat #sendBtn{position:absolute;right:18PX;top:50%;transform:translateY(-50%);width:34PX;height:34PX;flex:none;border-radius:50%;background:none!important;border:0!important;box-shadow:none!important;color:rgba(255,255,255,.7)}
+#screen-chat #sendBtn::before,#screen-chat #sendBtn::after{display:none!important}
+#screen-chat #sendBtn svg{width:24PX;height:24PX}
+#screen-chat #sendBtn.is-send{background:#2f7cf6!important;color:#fff}
+#screen-chat #sendBtn.is-send svg{width:20PX;height:20PX}
+#screen-chat #sendBtn.rec{animation:none}
+/* панель ответа */
+.reply-bar{display:none;position:relative;z-index:6;align-items:center;gap:10PX;margin:0 12PX -2PX;padding:8PX 12PX;border-radius:22PX;background:rgba(40,38,42,.75);-webkit-backdrop-filter:blur(18PX);backdrop-filter:blur(18PX);box-shadow:inset 0 0 0 1PX rgba(255,255,255,.12)}
+.reply-bar.show{display:flex}
+.rb-ic{width:20PX;height:20PX;color:#4c9bf7;flex:none}
+.rb-t{flex:1;min-width:0;border-left:3PX solid #4c9bf7;padding-left:10PX}
+.rb-t b{display:block;font-size:14PX;font-weight:600;color:#fff}
+.rb-t small{display:block;font-size:14PX;color:rgba(255,255,255,.7);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rbX{width:28PX;height:28PX;flex:none;color:rgba(255,255,255,.8)}
+#rbX svg{width:20PX;height:20PX}
+
+#screen-chat .msg{font-size:16PX;line-height:21PX}
+#screen-chat .msg.them{background:linear-gradient(180deg,rgba(82,80,84,.8),rgba(52,50,54,.82))}
+#screen-chat .msg.me.tail{border-bottom-right-radius:7PX}
+#screen-chat .msg.them.tail{border-bottom-left-radius:7PX}
+#screen-chat .msg.tail::before{width:14PX;height:20PX;bottom:0}
+#screen-chat .msg.me.tail::before{--tail:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 20'%3E%3Cpath d='M0 3C0 12 4 17 11 19.5 11.5 19.7 11.4 20 11 20H0z' fill='%23000'/%3E%3C/svg%3E");right:-7PX}
+#screen-chat .msg.them.tail::before{--tail:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 20'%3E%3Cpath d='M12 3C12 12 8 17 1 19.5 .5 19.7 .6 20 1 20H12z' fill='%23000'/%3E%3C/svg%3E");left:-7PX;background:rgba(52,50,54,.82)}
+#screen-chat #sendBtn{filter:none!important;background:none!important}
+#screen-chat #sendBtn.is-send{background:#2f7cf6!important}
+#screen-chat #sendBtn{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}

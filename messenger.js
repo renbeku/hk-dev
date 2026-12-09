@@ -144,11 +144,11 @@
   $('chatSearch').addEventListener('input', renderList);
 
   /* ---------- chat ---------- */
-  function bubble(m, i) {
+  function bubble(m, i, tail) {
     const time = `<span class="m-time">${hm(m.t)}${m.me ? icon('check2', 'm-read') : ''}</span>`;
     let body = '';
     switch (m.type) {
-      case 'text': body = `<p>${esc(m.text)}</p>`; break;
+      case 'text': body = `${m.reply ? `<div class="m-quote"><b>${esc(m.reply.who)}</b><span>${esc(m.reply.text)}</span></div>` : ''}<p>${esc(m.text)}</p>`; break;
       case 'voice': body = `<div class="voice" data-voice="${i}">
           <button class="v-play" aria-label="Воспроизвести">${icon('playf')}</button>
           <span class="v-wave">${m.bars.map(h => `<i style="height:${h}%"></i>`).join('')}</span>
@@ -168,15 +168,28 @@
       case 'call': body = `<div class="m-call">${icon(m.video ? 'video' : 'phone')}<span><b>${m.video ? 'Видеозвонок' : 'Аудиозвонок'}</b><small>${m.dur ? mmss(m.dur) : 'Отменён'}</small></span></div>`; break;
     }
     const media = ['photo', 'video', 'geo'].includes(m.type);
-    return `<div class="msg ${m.me ? 'me' : 'them'} ${media ? 'is-media' : ''} t-${m.type}">${body}${time}</div>`;
+    return `<div class="msg ${m.me ? 'me' : 'them'} ${media ? 'is-media' : ''} ${tail ? 'tail' : ''} t-${m.type}" data-mi="${i}">${body}${time}</div>`;
   }
+  const dayStamp = t => {
+    const diff = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5);
+    const d = diff <= 0 ? 'Сегодня' : diff === 1 ? 'Вчера' : new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+    return `${d} ${hm(t)}`;
+  };
   function renderChat(scroll = true) {
     const box = $('messages');
     let html = '', lastDay = '';
-    active.msgs.forEach((m, i) => {
+    const msgs = active.msgs;
+    let lastMe = -1; msgs.forEach((m, i) => { if (m.me) lastMe = i; });
+    msgs.forEach((m, i) => {
       const day = new Date(m.t).toDateString();
-      if (day !== lastDay) { lastDay = day; const l = dayLabel(m.t); html += `<div class="m-day"><span>${l.includes(':') ? 'Сегодня' : l}</span></div>`; }
-      html += bubble(m, i);
+      if (day !== lastDay) { lastDay = day; html += `<div class="m-day"><span>${dayStamp(m.t)}</span></div>`; }
+      const nx = msgs[i + 1];
+      const tail = !nx || nx.me !== m.me || new Date(nx.t).toDateString() !== day;
+      html += bubble(m, i, tail);
+      if (i === lastMe) {
+        const rd = msgs.slice(i + 1).find(x => !x.me);
+        html += `<div class="m-status">${rd ? 'Прочитано в ' + hm(rd.t) : 'Доставлено'}</div>`;
+      }
     });
     if (active.typing) html += `<div class="msg them typing"><i></i><i></i><i></i></div>`;
     box.innerHTML = html;
@@ -218,7 +231,7 @@
   const input = $('msgInput'), sendBtn = $('sendBtn');
   function syncSend() {
     const hasText = input.value.trim().length > 0;
-    sendBtn.innerHTML = icon(hasText ? 'send' : 'mic');
+    sendBtn.innerHTML = icon(hasText ? 'sendup' : 'mic');
     sendBtn.classList.toggle('is-send', hasText);
     sendBtn.setAttribute('aria-label', hasText ? 'Отправить' : 'Голосовое сообщение');
   }
@@ -226,8 +239,44 @@
   input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendText(); } });
   function sendText() {
     const t = input.value.trim(); if (!t) return;
-    input.value = ''; syncSend(); push({ me: true, type: 'text', text: t });
+    input.value = ''; syncSend();
+    const r = replyTo; clearReply();
+    push(r ? { me: true, type: 'text', text: t, reply: r } : { me: true, type: 'text', text: t });
   }
+
+  /* ответ на сообщение (свайп влево) */
+  let replyTo = null;
+  function setReply(i) {
+    const x = active.msgs[i]; if (!x) return;
+    replyTo = { who: x.me ? 'Вы' : DOCS[active.doc].short, text: preview(x).replace(/^Вы: /, '') };
+    $('rbName').textContent = replyTo.who; $('rbText').textContent = replyTo.text;
+    $('replyBar').classList.add('show'); input.focus();
+  }
+  function clearReply() { replyTo = null; $('replyBar').classList.remove('show'); }
+  $('rbX').addEventListener('click', clearReply);
+  (() => {
+    const box = $('messages'); let el = null, x0 = 0, y0 = 0, dx = 0, lock = false;
+    box.addEventListener('pointerdown', e => {
+      el = e.target.closest('.msg[data-mi]'); if (!el || e.target.closest('video,a,.voice')) { el = null; return; }
+      x0 = e.clientX; y0 = e.clientY; dx = 0; lock = false;
+    });
+    box.addEventListener('pointermove', e => {
+      if (!el) return;
+      const mx = e.clientX - x0, my = e.clientY - y0;
+      if (!lock && Math.abs(my) > 12 && Math.abs(my) > Math.abs(mx)) { el = null; return; }
+      if (!lock && mx < -8) { lock = true; try { box.setPointerCapture(e.pointerId); } catch {} }
+      if (!lock) return;
+      dx = Math.max(-72, Math.min(0, mx));
+      el.style.transition = 'none'; el.style.transform = `translateX(${dx}px)`; el.style.setProperty('--p', Math.min(1, -dx / 56));
+    });
+    const end = () => {
+      if (!el) return;
+      el.style.transition = 'transform .25s cubic-bezier(.3,1.2,.5,1)'; el.style.transform = '';
+      if (dx < -52) setReply(+el.dataset.mi);
+      const e2 = el; setTimeout(() => e2.style.removeProperty('--p'), 250); el = null; dx = 0;
+    };
+    box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+  })();
 
   /* voice recording */
   let rec = null, recStart = 0, recTimer = null, chunks = [], stream = null;

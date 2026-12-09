@@ -54,6 +54,8 @@
     <symbol id="i-bubble" viewBox="0 0 24 24"><path d="M12 3.2a8.8 8.8 0 0 0-7.7 13L3.2 20.8l4.6-1.1A8.8 8.8 0 1 0 12 3.2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
     <symbol id="i-user" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4.2"/><path d="M4 21c.8-4.2 4-6.5 8-6.5s7.2 2.3 8 6.5" stroke-linecap="round"/></g></symbol>
     <symbol id="i-bag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 8h14l-1 12.5H6z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8" stroke-linecap="round"/></g></symbol>
+    <symbol id="i-reply" viewBox="0 0 24 24"><path d="M10 5L3 12l7 7v-4c5 0 8 1.500 11 5-1-7-5-11-11-11z" fill="currentColor"/></symbol>
+    <symbol id="i-sendup" viewBox="0 0 24 24"><path d="M12 19V6M6.500 11.500L12 6l5.500 5.500" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
     <symbol id="i-video" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="2.5" y="6" width="13" height="12" rx="3"/><path d="M15.5 10.5l6-3.5v10l-6-3.5z"/></g></symbol>
     <symbol id="i-mic" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></g></symbol>
@@ -378,10 +380,11 @@
         </nav>
       </div>
 
+      <div class="reply-bar" id="replyBar"><svg class="rb-ic"><use href="#i-reply"/></svg><span class="rb-t"><b id="rbName"></b><small id="rbText"></small></span><button id="rbX" aria-label="Отменить ответ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>
       <div class="composer">
-        <button class="c-btn glass" id="attachBtn" aria-label="Прикрепить"><svg><use href="#i-clip"/></svg></button>
+        <button class="c-btn glass" id="attachBtn" aria-label="Прикрепить"><svg><use href="#i-plus"/></svg></button>
         <div class="c-field glass">
-          <input id="msgInput" placeholder="Сообщение" autocomplete="off">
+          <input id="msgInput" placeholder="iMessage" autocomplete="off">
           <div class="rec-bar" id="recBar"><i class="rec-dot"></i><span id="recTime">0:00</span><span class="rec-hint">Запись голосового…</span><button id="recCancel" aria-label="Отменить"><svg><use href="#i-trash"/></svg></button></div>
         </div>
         <button class="c-btn send glass" id="sendBtn" aria-label="Голосовое сообщение"><svg><use href="#i-mic"/></svg></button>
