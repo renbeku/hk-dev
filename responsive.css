@@ -580,3 +580,10 @@ svg.badge{cursor:pointer;pointer-events:auto}
 :is(.s-ava,.chat-ava,.ava,.doc-ava,.ci-ava,.avatar-xl){border-radius:50%!important;aspect-ratio:1/1}
 :is(.s-ava,.chat-ava,.ava,.doc-ava,.ci-ava,.avatar-xl)>:is(img,.ini,.logo-ava,svg){border-radius:50%!important;aspect-ratio:1/1;object-fit:cover}
 :is(.s-ava,.chat-ava,.ava,.doc-ava,.ci-ava,.avatar-xl):has(>[data-plan])::after{border-radius:50%!important}
+
+/* кнопки подтверждения */
+#sheet .st-btn{width:100%;margin-top:10PX}
+.st-btn.st-red{background:#e5453a!important;color:#fff!important;border:0!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.st-btn.st-red::before{display:none!important}
+.st-btn[data-confirm="cancel"]{background:rgba(255,255,255,.1)!important;color:#fff!important;border:1PX solid rgba(255,255,255,.18)!important;box-shadow:none!important}
+.st-btn[data-confirm="cancel"]::before{display:none!important}
