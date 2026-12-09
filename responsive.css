@@ -475,3 +475,13 @@ svg.badge{cursor:pointer;pointer-events:auto}
 .tg-row small{display:block;font-size:14PX;line-height:18PX;color:rgba(255,255,255,.62)}
 .tg-row:active{background:rgba(255,255,255,.07)}
 .tg-check{flex:none;width:22PX;height:22PX;color:var(--blue)}
+
+/* синие стеклянные кнопки корзины (цвет как у «Сохранить пароль») */
+.add-cart.added,.cart-fab,.cart-fab.glass{
+  background:linear-gradient(180deg,rgba(255,255,255,.3),rgba(255,255,255,0) 48%),linear-gradient(160deg,#2b8bff,#0a62ff 55%,#0848c4)!important;
+  border:0!important;color:#fff!important;
+  box-shadow:inset 0 1PX 0 rgba(255,255,255,.6),inset 0 0 0 1PX rgba(255,255,255,.24),inset 0 -8PX 14PX rgba(0,30,120,.4),0 8PX 22PX rgba(0,0,0,.45),0 0 18PX rgba(10,98,255,.35)!important;
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.add-cart.added::before,.add-cart.added::after,.cart-fab::before,.cart-fab::after{display:none!important}
+.add-cart.added svg,.cart-fab svg{color:#fff;stroke:#fff}
+.cart-fab .cart-count{background:#fff!important;color:#0a62ff!important}
