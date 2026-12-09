@@ -438,3 +438,9 @@ svg.badge{cursor:pointer;pointer-events:auto}
 .badge-tip b{display:flex;align-items:center;gap:7PX;font-size:15PX;font-weight:700}
 .badge-tip b svg{width:18PX;height:18PX}
 .badge-tip p{margin:5PX 0 0;font-size:13PX;line-height:1.35;color:rgba(255,255,255,.78)}
+
+#screen-chats .topbar{display:flex;align-items:center;justify-content:space-between}
+.call-pill{display:flex;align-items:center;gap:4px;height:45px;padding:0 6px;border-radius:555px}
+.call-pill button{width:50px;height:37px;display:grid;place-items:center;color:#fff;border-radius:555px;transition:background .25s}
+.call-pill button:active{background:rgba(255,255,255,.14)}
+.call-pill svg{width:26px;height:26px}

@@ -481,6 +481,10 @@
       const a = act.dataset.action;
       if (a === 'chat-profile') openChat((curDoc || DOCS[0]).id);
       if (a === 'call-profile') startCall(curDoc || DOCS[0], false);
+      if (a === 'recent-video' || a === 'recent-audio') {
+        const top = [...chats].sort((x, y) => y.msgs.at(-1).t - x.msgs.at(-1).t)[0];
+        if (top) { active.doc = top.doc; startCall(DOCS[top.doc], a === 'recent-video'); }
+      }
       if (a === 'call-audio') startCall(DOCS[active.doc], false);
       if (a === 'call-video') startCall(DOCS[active.doc], true);
       if (a === 'peer-profile') { fillProfile(DOCS[active.doc]); prev = 'chat'; show('profile'); }
