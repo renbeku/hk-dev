@@ -417,12 +417,11 @@
       else if (k === 'security') open('Пароль и безопасность', secHTML(), 'security');
       else if (k === 'devices') open('Связанные устройства', devHTML(), 'devices');
       else if (k === 'logout') open('Выйти из аккаунта', '<p class="st-note">Вы сможете войти снова по номеру телефона или Face ID.</p><button class="st-btn st-blue" data-confirm="logout">Выйти</button><button class="st-btn" data-confirm="cancel">Отмена</button>', 'confirm');
-      else if (k === 'delete') open('Удалить аккаунт', '<p class="st-note">Профиль, записи, заказы и переписка будут удалены без возможности восстановления.</p><button class="st-btn st-red" data-confirm="delete">Удалить аккаунт</button><button class="st-btn" data-confirm="cancel">Отмена</button>', 'confirm');
       return;
     }
     if (!e.target.closest('#sheet')) return;
     const cf = e.target.closest('[data-confirm]');
-    if (cf && mode === 'confirm') { const a = cf.dataset.confirm; close(); if (a === 'logout') { toast('Вы вышли из аккаунта'); setTimeout(() => show('home'), 300); } else if (a === 'delete') toast('Заявка на удаление принята'); return; }
+    if (cf && mode === 'confirm') { const a = cf.dataset.confirm; close(); if (a === 'logout') { toast('Вы вышли из аккаунта'); setTimeout(() => show('home'), 300); } return; }
     const l = e.target.closest('[data-lang]');
     if (l && mode === 'lang') {
       lang = l.dataset.lang; $('langVal').textContent = LANGS.find(x => x[0] === lang)[1];
