@@ -587,3 +587,10 @@ svg.badge{cursor:pointer;pointer-events:auto}
 .st-btn.st-red::before{display:none!important}
 .st-btn[data-confirm="cancel"]{background:rgba(255,255,255,.1)!important;color:#fff!important;border:1PX solid rgba(255,255,255,.18)!important;box-shadow:none!important}
 .st-btn[data-confirm="cancel"]::before{display:none!important}
+
+/* заголовок «Настройки» слева, как «Сообщения» */
+#screen-settings .topbar{justify-content:flex-start}
+#screen-settings .topbar [data-action="back"]{display:none}
+#screen-settings .set-title{position:static;text-align:left;font-size:25PX;line-height:45PX}
+#screen-settings .topbar [data-action="back"]{display:none!important}
+#screen-settings .set-title{margin-left:-7PX}
