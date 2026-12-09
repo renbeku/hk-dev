@@ -340,7 +340,12 @@
 
   /* ---------- настройки: язык, безопасность, устройства ---------- */
   const LANGS = [['ru', 'Русский', 'Russian'], ['en', 'English', 'English'], ['hy', 'Հայերեն', 'Armenian'], ['af', 'Afrikaans', 'Afrikaans'], ['sq', 'Shqip', 'Albanian'], ['ar', 'العربية', 'Arabic'], ['az', 'Azərbaycanca', 'Azerbaijani'], ['be', 'Беларуская', 'Belarusian'], ['bg', 'Български', 'Bulgarian'], ['ka', 'ქართული', 'Georgian'], ['de', 'Deutsch', 'German'], ['el', 'Ελληνικά', 'Greek'], ['he', 'עברית', 'Hebrew'], ['es', 'Español', 'Spanish'], ['it', 'Italiano', 'Italian'], ['kk', 'Қазақша', 'Kazakh'], ['nl', 'Nederlands', 'Dutch'], ['pl', 'Polski', 'Polish'], ['pt', 'Português', 'Portuguese'], ['ro', 'Română', 'Romanian'], ['sr', 'Српски', 'Serbian'], ['tr', 'Türkçe', 'Turkish'], ['uk', 'Українська', 'Ukrainian'], ['uz', 'Oʻzbekcha', 'Uzbek'], ['fr', 'Français', 'French'], ['cs', 'Čeština', 'Czech']];
-  let lang = 'ru';
+  /* язык определяется системой устройства и не меняется вручную */
+  const sysCode = ((navigator.languages && navigator.languages[0]) || navigator.language || 'ru').toLowerCase().split('-')[0];
+  const sysLang = LANGS.find(x => x[0] === sysCode) || LANGS[0];
+  let lang = sysLang[0];
+  document.documentElement.lang = lang;
+  $('langVal').textContent = sysLang[1];
   const COUNTRIES = {
     'Армения': ['Ереван', 'Арагацотн', 'Арарат', 'Армавир', 'Гегаркуник', 'Котайк', 'Лори', 'Ширак', 'Сюник', 'Тавуш'],
     'Россия': ['Москва', 'Санкт-Петербург', 'Московская область', 'Краснодарский край', 'Свердловская область', 'Татарстан'],
@@ -411,7 +416,7 @@
     const set = e.target.closest('[data-set]');
     if (set && !e.target.closest('#sheet')) {
       const k = set.dataset.set;
-      if (k === 'lang') open('Язык', langHTML(), 'lang');
+      if (k === 'lang') return;
       else if (k === 'mfilter') open('Фильтры', filtHTML(), 'filter');
       else if (k === 'region') open('Страна и регион', regHTML(), 'region');
       else if (k === 'security') open('Пароль и безопасность', secHTML(), 'security');

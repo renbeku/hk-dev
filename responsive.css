@@ -594,3 +594,5 @@ svg.badge{cursor:pointer;pointer-events:auto}
 #screen-settings .set-title{position:static;text-align:left;font-size:25PX;line-height:45PX}
 #screen-settings .topbar [data-action="back"]{display:none!important}
 #screen-settings .set-title{margin-left:-7PX}
+
+.set-row.set-static{pointer-events:none;cursor:default}
