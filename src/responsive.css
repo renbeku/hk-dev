@@ -556,3 +556,7 @@ svg.badge{cursor:pointer;pointer-events:auto}
 #screen-chat .msg{touch-action:pan-y}
 #screen-chat{overflow-x:clip}
 #screen-chat .messages::after{content:none}
+#screen-chat .composer{align-items:center}
+#screen-chat .composer .c-btn,#screen-chat .composer .c-field{height:46PX!important;min-height:46PX}
+#screen-chat .composer .c-btn{width:46PX!important;min-width:46PX;flex:0 0 46PX}
+#screen-chat .composer .c-field{border-radius:555PX}
