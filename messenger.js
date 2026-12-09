@@ -231,7 +231,7 @@
   const input = $('msgInput'), sendBtn = $('sendBtn');
   function syncSend() {
     const hasText = input.value.trim().length > 0;
-    sendBtn.innerHTML = icon(hasText ? 'sendup' : 'mic');
+    sendBtn.innerHTML = icon(hasText ? 'send' : 'mic');
     sendBtn.classList.toggle('is-send', hasText);
     sendBtn.setAttribute('aria-label', hasText ? 'Отправить' : 'Голосовое сообщение');
   }
