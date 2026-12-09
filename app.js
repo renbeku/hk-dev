@@ -95,8 +95,10 @@ function toggleFav(id) {
 }
 const initials = d => d.short.split(' ').map(w => w[0]).join('');
 const hue = d => [24, 200, 280, 140, 340, 45, 260, 170, 10, 220][d.id % 10];
+const ONLINE_IDS = new Set([0, 1, 3, 4, 6, 9, 13, 16]);
+const isOnline = d => { const i = DOCS.indexOf(d); return i < 0 ? false : ONLINE_IDS.has(i); };
 const avaHTML = d => {
-  const pl = d.plan ? ` data-plan="${d.plan}"` : '';
+  const pl = (d.plan ? ` data-plan="${d.plan}"` : '') + (d.plan && !isOnline(d) ? ' data-off="1"' : '');
   return d.logo ? `<span class="logo-ava"${pl}><img src="${A + d.logo}" alt="${d.full}"></span>`
     : d.img ? `<img${pl} src="${A + d.img}" alt="${d.short}">`
     : `<span class="ini"${pl} style="--h:${hue(d)}">${initials(d)}</span>`;

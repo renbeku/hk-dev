@@ -560,3 +560,10 @@ svg.badge{cursor:pointer;pointer-events:auto}
 #screen-chat .composer .c-btn,#screen-chat .composer .c-field{height:46PX!important;min-height:46PX}
 #screen-chat .composer .c-btn{width:46PX!important;min-width:46PX;flex:0 0 46PX}
 #screen-chat .composer .c-field{border-radius:555PX}
+
+/* золотой ободок только у тех, кто в сети */
+:is(.s-ava,.chat-ava,.ava,.doc-ava,.ci-ava,.avatar-xl):has(>[data-off])::after{display:none!important}
+/* кнопки звонков в чате всегда активны */
+.chat-head .call-pill .icon-btn,.chat-head .call-pill .icon-btn svg{color:#fff!important;opacity:1!important}
+.chat-head .call-pill .icon-btn{filter:drop-shadow(0 0 6PX rgba(255,255,255,.45))}
+.chat-head .call-pill .icon-btn svg{stroke-width:2.2}

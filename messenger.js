@@ -197,7 +197,7 @@
   }
   function openChat(id) {
     let c = chatOf(id);
-    if (!c) { c = { doc: id, online: id % 2 === 0, unread: 0, msgs: [] }; chats.push(c); }
+    if (!c) { c = { doc: id, online: ONLINE_IDS.has(id), unread: 0, msgs: [] }; chats.push(c); }
     active = c; c.unread = 0;
     const d = DOCS[id];
     $('chatAva').innerHTML = avaHTML(d) + (c.online ? '<i class="dot-online"></i>' : '');
