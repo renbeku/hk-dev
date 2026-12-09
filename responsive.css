@@ -453,3 +453,9 @@ svg.badge{cursor:pointer;pointer-events:auto}
 .call-row .ci-prev svg{width:0.9375rem;height:0.9375rem;vertical-align:-0.125rem}
 .cr-btn{flex:none;width:2.5rem;height:2.5rem;margin-left:0.5rem;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
 .cr-btn svg{width:1.25rem;height:1.25rem}
+
+.filt-group{margin-top:0!important}
+.filt-group .set-row{transition:color .25s,text-shadow .25s}
+.filt-group .set-row.on b{font-weight:700;text-shadow:0 0 12PX rgba(255,255,255,.45)}
+.filt-group .set-row.on .set-ico{background:linear-gradient(180deg,rgba(255,255,255,.24),rgba(255,255,255,.08));box-shadow:0 0 16PX rgba(255,160,90,.45),inset 0 0 0 1PX rgba(255,255,255,.22)}
+.filt-group .set-row.on small{color:rgba(255,255,255,.85)}

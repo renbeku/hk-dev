@@ -350,10 +350,12 @@
     <h4 class="st-h">Регион</h4>
     <div class="st-list">${COUNTRIES[REG.c].map(r => `
     <button class="st-row" data-region="${r}"><div><b>${r}</b></div><span class="st-check${REG.r === r ? ' on' : ''}">${icon('check2')}</span></button>`).join('')}</div>`;
+  const CAT_ICO = { 'Все': 'grid', 'Уход за зубами': 'shield', 'Отбеливание': 'star', 'Приборы': 'devices', 'Витамины': 'heart', 'Ортопедия': 'user' };
+  const nTov = n => n + (n % 10 === 1 && n % 100 !== 11 ? ' товар' : n % 10 > 1 && n % 10 < 5 && (n % 100 < 10 || n % 100 > 20) ? ' товара' : ' товаров');
   const filtHTML = () => `<h4 class="st-h">Категория товара</h4>
-    <div class="st-list">${cats.map(c => `
-    <button class="st-row" data-fcat="${c}"><div><b>${c}</b><small>${(n => n + (n % 10 === 1 && n % 100 !== 11 ? ' товар' : n % 10 > 1 && n % 10 < 5 && (n % 100 < 10 || n % 100 > 20) ? ' товара' : ' товаров'))(c === 'Все' ? PRODUCTS.length : PRODUCTS.filter(p => p.cat === c).length)}</small></div><span class="st-check${activeCat === c ? ' on' : ''}">${icon('check2')}</span></button>`).join('')}</div>
-    <button class="st-btn" data-fshow="1">Показать товары</button>`;
+    <div class="set-group glass filt-group">${cats.map(c => `
+    <button class="set-row${activeCat === c ? ' on' : ''}" data-fcat="${c}"><span class="set-ico">${icon(CAT_ICO[c] || 'grid')}</span><b>${c}</b><small>${nTov(c === 'Все' ? PRODUCTS.length : PRODUCTS.filter(p => p.cat === c).length)}</small></button>`).join('')}</div>
+    <button class="st-btn st-blue" data-fshow="1">Показать товары</button>`;
   const SEC = { twofa: true, bio: true };
   const DEVS = [
     { id: 'this', icon: 'phone', name: 'iPhone (это устройство)', sub: 'Safari · Ереван · сейчас в сети', cur: true },
