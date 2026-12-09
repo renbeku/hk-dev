@@ -81,6 +81,7 @@
       { me: false, type: 'text', text: 'Клиника «Медпрайм»: ваш визит успешно завершён. Оставьте отзыв!', t: ago(52000) },
     ] },
   ];
+  [[0, false, true, 0, 3000], [1, true, false, 421, 5200], [3, false, false, 0, 2000], [2, true, true, 96, 9000], [5, false, true, 745, 12000]].forEach(([i, me, video, dur, t]) => { if (chats[i]) chats[i].msgs.unshift({ me, type: "call", video, dur, t: ago(t) }); });
 
   const replies = [
     'Понял вас, спасибо!', 'Хорошо, посмотрю и отвечу чуть позже.', 'Отлично, до встречи на приёме.',
@@ -100,8 +101,33 @@
     const diff = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5);
     return diff <= 0 ? hm(d) : diff === 1 ? 'вчера' : d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
   }
+  let listTab = 'chats';
+  function renderCalls(q) {
+    const rows = [];
+    chats.forEach(c => c.msgs.forEach(m => { if (m.type === 'call' && (!q || DOCS[c.doc].full.toLowerCase().includes(q))) rows.push({ c, m }); }));
+    rows.sort((a, b) => b.m.t - a.m.t);
+    $('chatList').innerHTML = rows.map(({ c, m }) => {
+      const d = DOCS[c.doc], missed = !m.me && !m.dur;
+      const kind = missed ? 'Пропущенный' : m.me ? 'Исходящий' : 'Входящий';
+      return `<div class="chat-item glass call-row${missed ? ' missed' : ''}" data-open-chat="${c.doc}">
+        <span class="ci-ava">${avaHTML(d)}</span>
+        <span class="ci-main">
+          <span class="ci-top"><b>${d.short} ${badgeOf(d)}</b><small>${dayLabel(m.t)}</small></span>
+          <span class="ci-bot"><span class="ci-prev">${icon(m.video ? 'video' : 'phone')} ${kind}${m.dur ? ' · ' + mmss(m.dur) : ''}</span></span>
+        </span>
+        <button class="cr-btn" data-callback="${c.doc}" data-video="${m.video ? 1 : 0}" aria-label="Перезвонить">${icon(m.video ? 'video' : 'phone')}</button>
+      </div>`;
+    }).join('') || `<div class="empty glass"><b>Звонков нет</b><small>Здесь появится история звонков</small></div>`;
+  }
+  document.addEventListener('click', e => {
+    const t = e.target.closest('#msgTabs [data-tab]');
+    if (t) { listTab = t.dataset.tab; document.querySelectorAll('#msgTabs [data-tab]').forEach(b => b.classList.toggle('on', b === t)); renderList(); return; }
+    const cb = e.target.closest('[data-callback]');
+    if (cb) { e.stopPropagation(); e.preventDefault(); active = chats.find(c => String(c.doc) === cb.dataset.callback) || active; startCall(DOCS[cb.dataset.callback], cb.dataset.video === '1'); }
+  }, true);
   function renderList() {
     const q = $('chatSearch').value.trim().toLowerCase();
+    if (listTab === 'calls') return renderCalls(q);
     const sorted = [...chats].sort((a, b) => b.msgs.at(-1).t - a.msgs.at(-1).t)
       .filter(c => !q || DOCS[c.doc].full.toLowerCase().includes(q));
     $('chatList').innerHTML = sorted.map(c => {
@@ -481,10 +507,6 @@
       const a = act.dataset.action;
       if (a === 'chat-profile') openChat((curDoc || DOCS[0]).id);
       if (a === 'call-profile') startCall(curDoc || DOCS[0], false);
-      if (a === 'recent-video' || a === 'recent-audio') {
-        const top = [...chats].sort((x, y) => y.msgs.at(-1).t - x.msgs.at(-1).t)[0];
-        if (top) { active.doc = top.doc; startCall(DOCS[top.doc], a === 'recent-video'); }
-      }
       if (a === 'call-audio') startCall(DOCS[active.doc], false);
       if (a === 'call-video') startCall(DOCS[active.doc], true);
       if (a === 'peer-profile') { fillProfile(DOCS[active.doc]); prev = 'chat'; show('profile'); }
