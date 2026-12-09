@@ -345,11 +345,11 @@ html.kbopen,body{overscroll-behavior:none}
 .appt-ico svg,.fav-row .fav svg,#favList .fav svg,.cdoc-acts .like svg{width:1.4375rem!important;height:1.4375rem!important}
 
 /* единые главные кнопки действия: медный глянец */
-.appt-btn.blue.ct-main,.appt-btn.blue.ct-go,.ct-done .appt-btn.blue,.sh-form button:not(:disabled){background:linear-gradient(150deg,#ff8a3d,#c84a14)!important;color:#fff!important;border-color:rgba(255,200,160,.35)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.appt-btn.blue.ct-main,.appt-btn.blue.ct-go,.ct-done .appt-btn.blue,.sh-form button:not(:disabled){background:var(--blue)!important;color:#fff!important;border:0!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 .appt-btn.blue.ct-main:disabled{background:rgba(255,255,255,.06)!important;color:rgba(255,255,255,.4)!important}
 .appt-btn.blue.ct-main::before,.appt-btn.blue.ct-go::before,.ct-done .appt-btn.blue::before{display:none}
 .sh-form button:disabled{background:rgba(255,255,255,.1)}
-.pd-buy,.pd-buy.go{background:linear-gradient(150deg,#ff8a3d,#c84a14)!important;border:1px solid rgba(255,200,160,.35)}
+.pd-buy,.pd-buy.go{background:var(--blue)!important;border:0!important;box-shadow:none!important}
 
 /* профиль врача: запись, звонок, сообщение — одной высоты 2.8125rem */
 [data-action="book"].pill,[data-action="call-profile"],[data-action="chat-profile"]{height:2.8125rem!important;min-height:2.8125rem}
@@ -485,3 +485,25 @@ svg.badge{cursor:pointer;pointer-events:auto}
 .add-cart.added::before,.add-cart.added::after,.cart-fab::before,.cart-fab::after{display:none!important}
 .add-cart.added svg,.cart-fab svg{color:#fff;stroke:#fff}
 .cart-fab .cart-count{background:#fff!important;color:#0a62ff!important}
+
+/* оформление заказа: блоки как в настройках */
+.co-group{margin-top:0!important;padding:10PX 0!important}
+.co-group .set-row{height:auto;min-height:48PX}
+.co-group .set-row.on b{font-weight:700;text-shadow:0 0 12PX rgba(255,255,255,.45)}
+.co-group .set-row.on .set-ico{background:linear-gradient(180deg,rgba(255,255,255,.24),rgba(255,255,255,.08));box-shadow:0 0 16PX rgba(255,160,90,.45),inset 0 0 0 1PX rgba(255,255,255,.22)}
+.co-group .set-row:not(:has(.set-ico)){padding-left:20PX}
+.co-group .set-row:not(:has(.set-ico))+.set-row::after,.co-group .set-row:not(:has(.set-ico))::after{left:20PX}
+.co-group small.green{color:#5fdc69}
+.co-group small{font-size:15PX;color:rgba(255,255,255,.75)}
+.co-total b{font-weight:700;font-size:17PX}
+.co-total small{font-size:18PX;font-weight:700;color:#fff}
+.co-info b{font-size:14PX;line-height:19PX}
+.co-field input{flex:1;min-width:0;height:100%;padding:0;border:0;outline:0;background:transparent;font:inherit;font-size:15PX;color:#fff;caret-color:#fff}
+.co-btns{display:flex;flex-direction:column;gap:10PX;margin-top:16PX}
+.co-btns .appt-btn{width:100%;height:52PX;margin:0;font-size:16PX;border-radius:555PX}
+.co-group{padding:6PX 0!important}
+.co-group .set-row{min-height:44PX}
+.co-group .set-row+.set-row{margin-top:6PX}
+.co-group .set-row+.set-row::after{top:-4PX}
+.co-group .set-row.co-field{height:44PX}
+.tg-h{margin-top:12PX}

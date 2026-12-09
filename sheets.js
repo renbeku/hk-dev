@@ -203,15 +203,22 @@
         `<button class="appt-btn glass blue ct-main" data-cart-act="next">Оформить заказ · ${rub(t.total)}</button>`;
     } else {
       $('shTitle').textContent = 'Оформление';
-      const seg = (name, val, opts) => `<div class="ct-seg" data-seg="${name}">${opts.map(([k, l]) => `<button class="${val === k ? 'on' : ''}" data-seg-set="${name}:${k}">${l}</button>`).join('')}</div>`;
-      body.innerHTML = `<p class="bk-label">Получение</p>${seg('ship', ship, [['delivery', 'Доставка'], ['pickup', 'Самовывоз']])}
-        ${ship === 'delivery'
-          ? `<label class="ct-field frost">${icon('pinf')}<input id="ctAddr" type="text" placeholder="Город, улица, дом, квартира" value="${safe(addr)}" autocomplete="street-address"></label>`
-          : `<p class="sh-note">${icon('pinf')}Пункт выдачи: клиника «Медпрайм», ул. Шаболовка, д. 10, корп. 1</p>`}
-        <p class="bk-label">Оплата</p>${seg('pay', pay, [['card', 'Картой онлайн'], ['cash', 'При получении']])}
-        ${sumRows(t)}
-        <button class="appt-btn glass blue ct-main" id="ctConfirm" data-cart-act="confirm"${ship === 'delivery' && !addr.trim() ? ' disabled' : ''}>Подтвердить · ${rub(t.total)}</button>
-        <button class="appt-btn glass ct-back" data-cart-act="back">Назад в корзину</button>`;
+      const grp = (rows) => `<div class="set-group glass co-group">${rows}</div>`;
+      const opt = (name, val, k, ico, l) => `<button class="set-row${val === k ? ' on' : ''}" data-seg-set="${name}:${k}"><span class="set-ico">${icon(ico)}</span><b>${l}</b></button>`;
+      body.innerHTML = `<h4 class="tg-h">Получение</h4>${grp(opt('ship', ship, 'delivery', 'bag', 'Доставка') + opt('ship', ship, 'pickup', 'pin', 'Самовывоз') +
+        (ship === 'delivery'
+          ? `<label class="set-row co-field"><span class="set-ico">${icon('pinf')}</span><input id="ctAddr" type="text" placeholder="Город, улица, дом, квартира" value="${safe(addr)}" autocomplete="street-address"></label>`
+          : `<div class="set-row co-info"><span class="set-ico">${icon('pinf')}</span><b>Клиника «Медпрайм», ул. Шаболовка, д. 10, корп. 1</b></div>`))}
+        <h4 class="tg-h">Оплата</h4>${grp(opt('pay', pay, 'card', 'card', 'Картой онлайн') + opt('pay', pay, 'cash', 'docs', 'При получении'))}
+        <h4 class="tg-h">Итого</h4>${grp(`
+          <div class="set-row"><b>Товары (${qtyAll()})</b><small>${rub(t.sum + t.save)}</small></div>
+          ${t.save ? `<div class="set-row"><b>Скидка</b><small class="green">−${rub(t.save)}</small></div>` : ''}
+          <div class="set-row"><b>${ship === 'pickup' ? 'Самовывоз' : 'Доставка'}</b><small>${t.del ? rub(t.del) : 'Бесплатно'}</small></div>
+          <div class="set-row co-total"><b>Итого</b><small>${rub(t.total)}</small></div>`)}
+        <div class="co-btns">
+          <button class="appt-btn glass blue ct-main" id="ctConfirm" data-cart-act="confirm"${ship === 'delivery' && !addr.trim() ? ' disabled' : ''}>Подтвердить · ${rub(t.total)}</button>
+          <button class="appt-btn glass ct-back" data-cart-act="back">Назад в корзину</button>
+        </div>`;
     }
   }
   function openCart() { step = 'cart'; done = null; open('Корзина', '', 'cart'); renderCart(); }
