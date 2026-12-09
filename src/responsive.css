@@ -465,3 +465,13 @@ svg.badge{cursor:pointer;pointer-events:auto}
 .call-pill button,.call-pill button.on{background:none!important;box-shadow:none!important;color:rgba(255,255,255,.55);transition:color .25s,filter .25s}
 .call-pill button.on{color:#fff!important;filter:drop-shadow(0 0 6PX rgba(255,255,255,.45))}
 .call-pill button.on svg{stroke-width:2.2}
+
+.tg-h{margin:18PX 0 8PX 18PX;font-size:13PX;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:rgba(255,255,255,.55)}
+.tg-list{border-radius:28PX;overflow:hidden;background:rgba(30,28,30,.72);box-shadow:inset 0 0 0 1PX rgba(255,255,255,.08)}
+.tg-row{position:relative;display:flex;align-items:center;gap:12PX;width:100%;min-height:58PX;padding:9PX 18PX;text-align:left;color:#fff}
+.tg-row+.tg-row::before{content:'';position:absolute;left:18PX;right:18PX;top:0;height:1PX;background:rgba(255,255,255,.1)}
+.tg-row>div{flex:1;min-width:0}
+.tg-row b{display:block;font-size:17PX;font-weight:400;line-height:22PX}
+.tg-row small{display:block;font-size:14PX;line-height:18PX;color:rgba(255,255,255,.62)}
+.tg-row:active{background:rgba(255,255,255,.07)}
+.tg-check{flex:none;width:22PX;height:22PX;color:var(--blue)}

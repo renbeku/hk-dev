@@ -332,7 +332,7 @@
   });
 
   /* ---------- настройки: язык, безопасность, устройства ---------- */
-  const LANGS = [['ru', 'Русский', 'Russian'], ['hy', 'Հայերեն', 'Armenian'], ['en', 'English', 'English']];
+  const LANGS = [['ru', 'Русский', 'Russian'], ['en', 'English', 'English'], ['hy', 'Հայերեն', 'Armenian'], ['af', 'Afrikaans', 'Afrikaans'], ['sq', 'Shqip', 'Albanian'], ['ar', 'العربية', 'Arabic'], ['az', 'Azərbaycanca', 'Azerbaijani'], ['be', 'Беларуская', 'Belarusian'], ['bg', 'Български', 'Bulgarian'], ['ka', 'ქართული', 'Georgian'], ['de', 'Deutsch', 'German'], ['el', 'Ελληνικά', 'Greek'], ['he', 'עברית', 'Hebrew'], ['es', 'Español', 'Spanish'], ['it', 'Italiano', 'Italian'], ['kk', 'Қазақша', 'Kazakh'], ['nl', 'Nederlands', 'Dutch'], ['pl', 'Polski', 'Polish'], ['pt', 'Português', 'Portuguese'], ['ro', 'Română', 'Romanian'], ['sr', 'Српски', 'Serbian'], ['tr', 'Türkçe', 'Turkish'], ['uk', 'Українська', 'Ukrainian'], ['uz', 'Oʻzbekcha', 'Uzbek'], ['fr', 'Français', 'French'], ['cs', 'Čeština', 'Czech']];
   let lang = 'ru';
   const COUNTRIES = {
     'Армения': ['Ереван', 'Арагацотн', 'Арарат', 'Армавир', 'Гегаркуник', 'Котайк', 'Лори', 'Ширак', 'Сюник', 'Тавуш'],
@@ -341,15 +341,25 @@
     'Беларусь': ['Минск', 'Брестская область', 'Гомельская область', 'Гродненская область'],
     'Грузия': ['Тбилиси', 'Батуми', 'Кутаиси'],
     'Эстония': ['Харьюмаа', 'Тартумаа', 'Ида-Вирумаа'],
+    'Азербайджан': ['Баку', 'Гянджа', 'Сумгаит'],
+    'Узбекистан': ['Ташкент', 'Самарканд', 'Бухара'],
+    'Украина': ['Киев', 'Львов', 'Одесса'],
+    'Германия': ['Берлин', 'Мюнхен', 'Гамбург'],
+    'Нидерланды': ['Амстердам', 'Роттердам', 'Утрехт'],
+    'Франция': ['Париж', 'Лион', 'Марсель'],
+    'США': ['Нью-Йорк', 'Калифорния', 'Флорида'],
+    'ОАЭ': ['Дубай', 'Абу-Даби', 'Шарджа'],
+    'Турция': ['Стамбул', 'Анкара', 'Анталья'],
     'Другая страна': ['Не указан'],
   };
   const REG = { c: 'Армения', r: 'Ереван' };
-  const regHTML = () => `<h4 class="st-h">Страна</h4>
-    <div class="st-list">${Object.keys(COUNTRIES).map(c => `
-    <button class="st-row" data-country="${c}"><div><b>${c}</b></div><span class="st-check${REG.c === c ? ' on' : ''}">${icon('check2')}</span></button>`).join('')}</div>
-    <h4 class="st-h">Регион</h4>
-    <div class="st-list">${COUNTRIES[REG.c].map(r => `
-    <button class="st-row" data-region="${r}"><div><b>${r}</b></div><span class="st-check${REG.r === r ? ' on' : ''}">${icon('check2')}</span></button>`).join('')}</div>`;
+  const tgRow = (attr, val, title, sub, on) => `
+    <button class="tg-row" ${attr}="${val}"><div><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</div>${on ? '<svg class="tg-check" viewBox="0 0 24 24"><path d="M4.5 12.8l4.6 4.6L19.5 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}</button>`;
+  const CEN = { 'Армения': 'Armenia', 'Россия': 'Russia', 'Казахстан': 'Kazakhstan', 'Беларусь': 'Belarus', 'Грузия': 'Georgia', 'Эстония': 'Estonia', 'Азербайджан': 'Azerbaijan', 'Узбекистан': 'Uzbekistan', 'Украина': 'Ukraine', 'Германия': 'Germany', 'Нидерланды': 'Netherlands', 'Франция': 'France', 'США': 'United States', 'ОАЭ': 'United Arab Emirates', 'Турция': 'Türkiye', 'Другая страна': 'Other' };
+  const regHTML = () => `<h4 class="tg-h">Страна</h4>
+    <div class="tg-list">${Object.keys(COUNTRIES).map(c => tgRow('data-country', c, c, CEN[c], REG.c === c)).join('')}</div>
+    <h4 class="tg-h">Регион</h4>
+    <div class="tg-list">${COUNTRIES[REG.c].map(r => tgRow('data-region', r, r, '', REG.r === r)).join('')}</div>`;
   const CAT_ICO = { 'Все': 'grid', 'Уход за зубами': 'shield', 'Отбеливание': 'star', 'Приборы': 'devices', 'Витамины': 'heart', 'Ортопедия': 'user' };
   const nTov = n => n + (n % 10 === 1 && n % 100 !== 11 ? ' товар' : n % 10 > 1 && n % 10 < 5 && (n % 100 < 10 || n % 100 > 20) ? ' товара' : ' товаров');
   const filtHTML = () => `<h4 class="st-h">Категория товара</h4>
@@ -363,8 +373,8 @@
     { id: 'ipad', icon: 'devices', name: 'iPad', sub: 'HealKap · Москва · 3 дек.' },
   ];
   const swHTML = (k, on) => `<i class="switch${on ? ' on' : ''}" data-sw="${k}"></i>`;
-  const langHTML = () => `<div class="st-list">${LANGS.map(([c, n, e]) => `
-    <button class="st-row" data-lang="${c}"><div><b>${n}</b><small>${e}</small></div><span class="st-check${lang === c ? ' on' : ''}">${icon('check2')}</span></button>`).join('')}</div>
+  const langHTML = () => `<h4 class="tg-h">Язык интерфейса</h4>
+    <div class="tg-list">${LANGS.map(([c, n, e]) => tgRow('data-lang', c, e, n, lang === c)).join('')}</div>
     <p class="st-note">Язык интерфейса сохраняется для вашего профиля.</p>`;
   const secHTML = () => `
     <div class="st-list">
