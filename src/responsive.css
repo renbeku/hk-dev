@@ -573,3 +573,10 @@ svg.badge{cursor:pointer;pointer-events:auto}
 .phone:has(.call.open) .chat-head .call-pill .icon-btn{color:rgba(255,255,255,.35)!important;filter:none!important;pointer-events:none!important;transition:color .25s,filter .25s}
 .phone.recording .chat-head .call-pill .icon-btn svg,
 .phone:has(.call.open) .chat-head .call-pill .icon-btn svg{color:rgba(255,255,255,.35)!important;opacity:1!important;stroke-width:2}
+
+/* зелёный значок онлайн — поверх аватара и ободка; аватары и ободки всегда круглые */
+.dot-online{z-index:8!important;right:1PX!important;bottom:1PX!important;width:15PX!important;height:15PX!important;border-radius:50%!important;background:#34c759!important;border:2.5PX solid #1b0f0a!important;box-shadow:0 0 8PX rgba(52,199,89,.55)!important}
+.chat-ava .dot-online{right:-1PX!important;bottom:-1PX!important}
+:is(.s-ava,.chat-ava,.ava,.doc-ava,.ci-ava,.avatar-xl){border-radius:50%!important;aspect-ratio:1/1}
+:is(.s-ava,.chat-ava,.ava,.doc-ava,.ci-ava,.avatar-xl)>:is(img,.ini,.logo-ava,svg){border-radius:50%!important;aspect-ratio:1/1;object-fit:cover}
+:is(.s-ava,.chat-ava,.ava,.doc-ava,.ci-ava,.avatar-xl):has(>[data-plan])::after{border-radius:50%!important}
