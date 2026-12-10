@@ -8,8 +8,8 @@
   let saved = null; try { saved = localStorage.getItem('hk_lang'); } catch (_) {}
   let hasSess = false; try { hasSess = !!JSON.parse(localStorage.getItem('hk_session')); } catch (_) {}
   const okSaved = saved === 'ru' || (saved && DATA[saved]);
-  window.HK_AUTO_EN = !okSaved && !hasSess && !!DATA.en;
-  const pick = okSaved ? saved : (window.HK_AUTO_EN ? 'en' : sys);
+  window.HK_AUTO_EN = false;
+  const pick = okSaved ? saved : (DATA.en ? 'en' : sys);
   const LANG = pick === 'ru' ? 'ru' : (DATA[pick] ? pick : 'en');
   window.HK_LANG = LANG;
   document.documentElement.lang = LANG;
