@@ -340,7 +340,7 @@
 
   /* ---------- настройки: язык, безопасность, устройства ---------- */
   const LANGS = [['ru', 'Русский', 'Russian'], ['en', 'English', 'English'], ['hy', 'Հայերեն', 'Armenian'], ['af', 'Afrikaans', 'Afrikaans'], ['sq', 'Shqip', 'Albanian'], ['ar', 'العربية', 'Arabic'], ['az', 'Azərbaycanca', 'Azerbaijani'], ['be', 'Беларуская', 'Belarusian'], ['bg', 'Български', 'Bulgarian'], ['ka', 'ქართული', 'Georgian'], ['de', 'Deutsch', 'German'], ['el', 'Ελληνικά', 'Greek'], ['he', 'עברית', 'Hebrew'], ['es', 'Español', 'Spanish'], ['it', 'Italiano', 'Italian'], ['kk', 'Қазақша', 'Kazakh'], ['nl', 'Nederlands', 'Dutch'], ['pl', 'Polski', 'Polish'], ['pt', 'Português', 'Portuguese'], ['ro', 'Română', 'Romanian'], ['sr', 'Српски', 'Serbian'], ['tr', 'Türkçe', 'Turkish'], ['uk', 'Українська', 'Ukrainian'], ['uz', 'Oʻzbekcha', 'Uzbek'], ['fr', 'Français', 'French'], ['cs', 'Čeština', 'Czech']];
-  /* язык определяется системой устройства и не меняется вручную */
+  /* язык: выбор пользователя (hk_lang) или язык системы устройства */
   const sysCode = window.HK_LANG || 'ru';
   const sysLang = LANGS.find(x => x[0] === sysCode) || LANGS[0];
   let lang = sysLang[0];
@@ -385,9 +385,7 @@
     { id: 'ipad', icon: 'devices', name: 'iPad', sub: 'HealKap · Москва · 3 дек.' },
   ];
   const swHTML = (k, on) => `<i class="switch${on ? ' on' : ''}" data-sw="${k}"></i>`;
-  const langHTML = () => `<h4 class="tg-h">Язык интерфейса</h4>
-    <div class="tg-list">${LANGS.map(([c, n, e]) => tgRow('data-lang', c, e, n, lang === c)).join('')}</div>
-    <p class="st-note">Язык интерфейса сохраняется для вашего профиля.</p>`;
+  const langHTML = () => `<div class="tg-list">${LANGS.map(([c, n, e]) => tgRow('data-lang', c, n, e, lang === c)).join('')}</div>`;
   const secHTML = () => `
     <div class="st-list">
       <div class="st-row"><div><b>Двухфакторная защита</b><small>Код из СМС при входе</small></div>${swHTML('twofa', SEC.twofa)}</div>
@@ -416,7 +414,7 @@
     const set = e.target.closest('[data-set]');
     if (set && !e.target.closest('#sheet')) {
       const k = set.dataset.set;
-      if (k === 'lang') return;
+      if (k === 'lang') open('Язык', langHTML(), 'lang');
       else if (k === 'mfilter') open('Фильтры', filtHTML(), 'filter');
       else if (k === 'region') open('Страна и регион', regHTML(), 'region');
       else if (k === 'security') open('Пароль и безопасность', secHTML(), 'security');
@@ -429,8 +427,9 @@
     if (cf && mode === 'confirm') { const a = cf.dataset.confirm; close(); if (a === 'logout') { toast('Вы вышли из аккаунта'); setTimeout(() => show('home'), 300); } return; }
     const l = e.target.closest('[data-lang]');
     if (l && mode === 'lang') {
-      lang = l.dataset.lang; $('langVal').textContent = LANGS.find(x => x[0] === lang)[1];
-      body.innerHTML = langHTML(); toast('Язык: ' + $('langVal').textContent); return;
+      const nl = l.dataset.lang;
+      if (nl !== lang) { try { localStorage.setItem('hk_lang', nl); } catch (_) {} location.reload(); } else close();
+      return;
     }
     const fc = e.target.closest('[data-fcat]');
     if (fc && mode === 'filter') { activeCat = fc.dataset.fcat; renderMarket(); body.innerHTML = filtHTML(); return; }
