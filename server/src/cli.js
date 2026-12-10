@@ -28,8 +28,9 @@ try {
     const name = args[0] || 'Owner';
     let u = (await db.query(`SELECT id FROM users WHERE role = 'superadmin'`)).rows[0];
     if (u) {
-      const n = (await db.query('SELECT count(*)::int n FROM webauthn_credentials WHERE user_id=$1 AND revoked_at IS NULL', [u.id])).rows[0].n;
-      if (n > 0) { console.error('Владелец уже настроен. Для потери ключей используйте recovery-start.'); process.exit(1); }
+      // Пока настройка не завершена (статус invited, меньше двух ключей), можно выдать новую ссылку.
+      const st = (await db.query('SELECT status FROM users WHERE id=$1', [u.id])).rows[0].status;
+      if (st !== 'invited') { console.error('Владелец уже настроен. Для потери ключей используйте recovery-start.'); process.exit(1); }
     } else {
       u = (await db.query(`INSERT INTO users(role, status, display_name) VALUES('superadmin','invited',$1) RETURNING id`, [name])).rows[0];
       await db.query('INSERT INTO owner_state(user_id) VALUES($1)', [u.id]);
