@@ -600,3 +600,4 @@ svg.badge{cursor:pointer;pointer-events:auto}
 html[lang=ar] body *,html[lang=he] body *{unicode-bidi:plaintext}
 
 .msg .m-tr{display:block;margin-top:4px;padding:0;background:none;border:0;color:var(--blue,#0a84ff);font:inherit;font-size:12px;font-weight:600;text-align:left}
+.msg .m-tr[hidden]{display:none}

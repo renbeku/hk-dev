@@ -558,6 +558,32 @@
       return t;
     } finally { clearTimeout(to); }
   }
+  const scriptOf = t => {
+    const c = { cyr: 0, lat: 0, ar: 0, he: 0, el: 0, hy: 0, ka: 0 };
+    for (const ch of t) {
+      if (/[\u0400-\u04FF]/.test(ch)) c.cyr++; else if (/[A-Za-z\u00C0-\u024F]/.test(ch)) c.lat++;
+      else if (/[\u0600-\u06FF]/.test(ch)) c.ar++; else if (/[\u0590-\u05FF]/.test(ch)) c.he++;
+      else if (/[\u0370-\u03FF]/.test(ch)) c.el++; else if (/[\u0530-\u058F]/.test(ch)) c.hy++; else if (/[\u10A0-\u10FF]/.test(ch)) c.ka++;
+    }
+    let best = '', n = 0; for (const k in c) if (c[k] > n) { n = c[k]; best = k; } return best;
+  };
+  const TSCRIPT = { ru: 'cyr', uk: 'cyr', be: 'cyr', bg: 'cyr', sr: 'cyr', kk: 'cyr', ar: 'ar', he: 'he', el: 'el', hy: 'hy', ka: 'ka' };
+  const looksEnglish = t => (t.match(/\b(the|and|you|is|are|to|of|hello|thanks|please|with|for|can|will)\b/gi) || []).length >= 2;
+  function foreign(text) {
+    const L = window.HK_LANG || 'ru', ts = TSCRIPT[L] || 'lat', sc = scriptOf(text);
+    if (!sc) return false;
+    if (sc !== ts) return true;
+    return ts === 'lat' && L !== 'en' && looksEnglish(text);
+  }
+  let trT = 0;
+  function syncTr() {
+    document.querySelectorAll('.m-tr:not([data-chk])').forEach(b => {
+      b.dataset.chk = '1';
+      const p = b.parentNode.querySelector('p');
+      if (!foreign(p ? p.textContent : '')) b.hidden = true;
+    });
+  }
+  new MutationObserver(() => { clearTimeout(trT); trT = setTimeout(syncTr, 60); }).observe(document.body, { childList: true, subtree: true });
   document.addEventListener('click', async e => {
     const b = e.target.closest && e.target.closest('.m-tr'); if (!b) return;
     const p = b.parentNode.querySelector('p'); if (!p) return;
