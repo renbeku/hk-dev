@@ -672,3 +672,6 @@ html:not([data-auth]) .bottom-nav{}
 .pv-zoom{width:min(80vw,320px);margin-bottom:18px;accent-color:var(--blue)}
 .pv-bar{width:100%;display:flex;flex-direction:column;gap:10px}
 .pv-sec{background:rgba(255,255,255,.12);backdrop-filter:blur(4px)}
+.au-code i{height:auto;aspect-ratio:1;border-radius:50%}
+.au-code{gap:10px}
+.au-step[data-step=code] .au-body{padding-top:56px}

@@ -53,7 +53,6 @@
   </div>
   <div class="au-step" data-step="code">
     <div class="au-body">
-      <button class="icon-btn glass au-back" data-au="toPhone" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
       <h1>Введите код</h1>
       <p class="au-sub">Код из 6 цифр отправлен на <b id="auTo"></b></p>
       <div class="au-code" id="auCells">${'<i class="glass"></i>'.repeat(6)}<input id="auCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Код из SMS"></div>
@@ -143,6 +142,9 @@
     else $('auCodeErr').textContent = 'Неверный код. Осталось попыток: ' + (MAX_TRIES - tries);
   }
   $('auResend').addEventListener('click', () => { sendCode(); toast('Код отправлен повторно'); });
+  let sw0 = null;
+  layer.addEventListener('touchstart', e => { e.stopPropagation(); const t = e.touches[0]; sw0 = t.clientX - layer.getBoundingClientRect().left < 44 ? { x: t.clientX, y: t.clientY } : null; }, { passive: true });
+  layer.addEventListener('touchend', e => { if (!sw0) return; const t = e.changedTouches[0]; const dx = t.clientX - sw0.x, dy = Math.abs(t.clientY - sw0.y); sw0 = null; if (dx > 70 && dy < 60 && cur === 'code') { clearInterval(tick); go('phone'); } }, { passive: true });
   layer.addEventListener('click', e => { const b = e.target.closest('[data-au]'); if (b && b.dataset.au === 'toPhone') { clearInterval(tick); go('phone'); } });
 
   /* ---------- шаг 3: регистрация ---------- */
