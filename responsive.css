@@ -678,3 +678,4 @@ html:not([data-auth]) .bottom-nav{}
 #auFace{margin-top:0.75rem;display:flex;align-items:center;justify-content:center;gap:0.625rem}
 #auFace[hidden]{display:none}
 .au-fid{width:1.5rem;height:1.5rem}
+.screen:not(.active) svg.badge,[aria-hidden="true"] svg.badge,.bk:not(.open) svg.badge,.sheet:not(.open) svg.badge{pointer-events:none}

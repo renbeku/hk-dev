@@ -4,8 +4,11 @@
   const $ = id => document.getElementById(id);
   const LS = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (_) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} } };
   const DEMO_CODE = '123456', CODE_TTL = 300, RESEND = 60, MAX_TRIES = 5;
-  const SEED = { phone: '77123456', last: 'Морозова', first: 'Елена', mid: 'Сергеевна', birth: '1994-03-14', sex: 'Женский', city: 'Ереван', email: 'elena.morozova@example.com', emailOk: true, photo: 'assets/avatar_woman.jpg' };
+  const SEED = { phone: '77123456', last: 'Morozova', first: 'Elena', mid: 'Sergeevna', birth: '1994-03-14', sex: 'Женский', city: 'Ереван', email: 'elena.morozova@example.com', emailOk: true, photo: 'assets/avatar_woman.jpg' };
   const CITIES = ['Ереван', 'Гюмри', 'Ванадзор', 'Вагаршапат', 'Абовян', 'Капан', 'Раздан', 'Армавир', 'Гавар', 'Артик', 'Чаренцаван', 'Севан', 'Масис', 'Арташат', 'Иджеван', 'Горис', 'Ашдарак', 'Дилижан', 'Джермук'];
+  const NAME_RE = /^[A-Za-z]+(?:[ '\-][A-Za-z]+)*$/;
+  const ageOk = dt => { const lim = new Date(); lim.setFullYear(lim.getFullYear() - 14); return dt <= lim; };
+  window.hkName = { re: NAME_RE, ageOk };
   const accts = () => Object.assign({ [SEED.phone]: SEED }, LS.get('hk_accts', {}));
   const saveAcct = a => { const all = LS.get('hk_accts', {}); all[a.phone] = a; LS.set('hk_accts', all); };
   const fmt = d => d.slice(0, 2) + (d.length > 2 ? ' ' + d.slice(2, 5) : '') + (d.length > 5 ? ' ' + d.slice(5, 8) : '');
@@ -150,11 +153,12 @@
 
   /* ---------- шаг 3: регистрация ---------- */
   const F = $('auForm'); let sex = '';
+  ['last', 'first', 'mid'].forEach(k => F.elements[k].addEventListener('input', e => { const c = e.target.value.replace(/[^A-Za-z '\-]/g, ''); if (c !== e.target.value) e.target.value = c; }));
   (function fillDob() {
     const d = F.elements.d, m = F.elements.m, y = F.elements.y;
     for (let i = 1; i <= 31; i++) d.insertAdjacentHTML('beforeend', `<option value="${i}">${i}</option>`);
     months().forEach((n, i) => m.insertAdjacentHTML('beforeend', `<option value="${i + 1}">${n}</option>`));
-    for (let i = new Date().getFullYear(); i >= 1920; i--) y.insertAdjacentHTML('beforeend', `<option>${i}</option>`);
+    for (let i = new Date().getFullYear() - 14; i >= 1920; i--) y.insertAdjacentHTML('beforeend', `<option>${i}</option>`);
   })();
   F.querySelectorAll('[data-sex]').forEach(b => b.addEventListener('click', () => { sex = b.dataset.sex; F.querySelectorAll('[data-sex]').forEach(x => x.classList.toggle('on', x === b)); }));
   function openReg() { $('auRegPhone').textContent = full(phone); $('auRegErr').textContent = ''; steps.reg.scrollTop = 0; go('reg'); }
@@ -163,9 +167,11 @@
     const v = k => F.elements[k].value.trim();
     if (v('last').length < 2) return regErr('Укажите фамилию', F.elements.last);
     if (v('first').length < 2) return regErr('Укажите имя', F.elements.first);
+    for (const k of ['last', 'first', 'mid']) if (v(k) && !NAME_RE.test(v(k))) return regErr('ФИО: только латинские буквы, без цифр и символов', F.elements[k]);
     const d = +v('d'), m = +v('m'), y = +v('y');
     const dt = new Date(y, m - 1, d);
     if (!d || !m || !y || dt.getDate() !== d || dt.getMonth() !== m - 1 || dt > new Date()) return regErr('Проверьте дату рождения');
+    if (!ageOk(dt)) return regErr('Регистрация доступна с 14 лет');
     if (!sex) return regErr('Выберите пол');
     if (!v('city')) return regErr('Выберите город', F.elements.city);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v('email'))) return regErr('Укажите корректный email', F.elements.email);

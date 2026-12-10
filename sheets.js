@@ -521,6 +521,7 @@
   const hide = () => { tip.classList.remove('show'); clearTimeout(t); };
   document.addEventListener('click', e => {
     const b = e.target.closest('svg.badge');
+    if (b && (b.closest('.screen:not(.active)') || !b.getClientRects().length)) return;
     if (!b) { hide(); return; }
     e.stopImmediatePropagation(); e.preventDefault();
     const k = (b.querySelector('use')?.getAttribute('href') || '').replace('#i-verified', '').replace(/^-/, '') || 'pro';

@@ -256,10 +256,14 @@
     if (!f || !f.type.startsWith('image')) return;
     showCrop(URL.createObjectURL(f));
   });
+  form.elements.name.addEventListener('input', e => { const c = e.target.value.replace(/[^A-Za-z '\-]/g, ''); if (c !== e.target.value) e.target.value = c; });
+  { const lim = new Date(); lim.setFullYear(lim.getFullYear() - 14); form.elements.birth.max = lim.toISOString().slice(0, 10); }
   form.addEventListener('submit', e => {
     e.preventDefault();
     const v = k => form.elements[k].value.trim();
     if (v('name').split(/\s+/).length < 2) { toast('Укажите фамилию и имя'); form.elements.name.focus(); return; }
+    if (!/^[A-Za-z]+(?:[ '\-][A-Za-z]+)*$/.test(v('name'))) { toast('ФИО: только латинские буквы, без цифр и символов'); form.elements.name.focus(); return; }
+    if (v('birth')) { const bd = new Date(v('birth')), lim = new Date(); lim.setFullYear(lim.getFullYear() - 14); if (isNaN(bd) || bd > lim) { toast('Регистрация доступна с 14 лет'); form.elements.birth.focus(); return; } }
     if (v('email') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v('email'))) { toast('Проверьте адрес почты'); form.elements.email.focus(); return; }
     if (v('phone').replace(/\D/g, '').length < 10) { toast('Проверьте номер телефона'); form.elements.phone.focus(); return; }
     ['name', 'birth', 'sex', 'phone', 'email', 'city'].forEach(k => { PATIENT[k] = v(k); });
