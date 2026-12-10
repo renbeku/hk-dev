@@ -612,7 +612,7 @@ html[lang=ar] body *,html[lang=he] body *{unicode-bidi:plaintext}
 .au h1{font-size:30px;line-height:36px;font-weight:700;margin:0}
 .au-sub{margin:10px 0 24px;font-size:15px;line-height:21px;color:var(--sub,rgba(255,255,255,.7))}
 .au-sub b{color:#fff;font-weight:600}
-.au-logo{width:84px;height:84px;border-radius:22px;margin:0 0 22px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.au-logo{width:104px;height:104px;margin:0 0 14px -8px;filter:drop-shadow(0 6px 18px rgba(0,0,0,.5))}
 .au-phone{display:flex;align-items:center;gap:12px;height:60px;padding:0 18px;border-radius:25px}
 .au-phone:focus-within{box-shadow:0 0 0 1.5px var(--blue),0 0 22px rgba(5,127,249,.35)}
 .au-cc{font-size:18px;font-weight:600;white-space:nowrap;padding-right:12px;border-right:1px solid rgba(255,255,255,.2)}
