@@ -675,3 +675,6 @@ html:not([data-auth]) .bottom-nav{}
 .au-code i{height:auto;aspect-ratio:1;border-radius:50%}
 .au-code{gap:0.625rem}
 .au-step[data-step=code] .au-body{padding-top:3.5rem}
+#auFace{margin-top:0.75rem;display:flex;align-items:center;justify-content:center;gap:0.625rem}
+#auFace[hidden]{display:none}
+.au-fid{width:1.5rem;height:1.5rem}

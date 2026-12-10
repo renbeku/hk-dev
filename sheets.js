@@ -386,7 +386,7 @@
   const secHTML = () => `
     <div class="st-list">
       <div class="st-row"><div><b>Двухфакторная защита</b><small>Код из СМС при входе</small></div>${swHTML('twofa', SEC.twofa)}</div>
-      <div class="st-row"><div><b>Вход по Face ID</b><small>Быстрый вход без пароля</small></div>${swHTML('bio', SEC.bio)}</div>
+      <div class="st-row"><div><b>Вход по Face ID</b><small>Быстрый вход без пароля</small></div>${swHTML('bio', !!(window.hkFace && hkFace.enabled()))}</div>
     </div>
     <h4 class="st-h">Сменить пароль</h4>
     <form class="st-form" id="pwForm" autocomplete="off">
@@ -436,6 +436,12 @@
     const rg = e.target.closest('[data-region]');
     if (rg && mode === 'region') { REG.r = rg.dataset.region; $('regVal').textContent = REG.r; body.innerHTML = regHTML(); toast('Регион: ' + REG.r); return; }
     const sw = e.target.closest('[data-sw]');
+    if (sw && mode === 'security' && sw.dataset.sw === 'bio') {
+      const F = window.hkFace; if (!F) return;
+      if (F.enabled()) { F.disable(); sw.classList.remove('on'); toast('Вход по Face ID выключен'); return; }
+      F.enable().then(ok => { sw.classList.toggle('on', ok); toast(ok ? 'Вход по Face ID включён' : F.supported ? 'Не удалось подтвердить Face ID' : 'Face ID недоступен на этом устройстве'); });
+      return;
+    }
     if (sw && mode === 'security') { const k = sw.dataset.sw; SEC[k] = !SEC[k]; sw.classList.toggle('on', SEC[k]); toast((k === 'twofa' ? 'Двухфакторная защита' : 'Вход по Face ID') + (SEC[k] ? ' включён' : ' выключен')); return; }
     const out = e.target.closest('[data-dev-out]');
     if (out && mode === 'devices') { const i = DEVS.findIndex(d => d.id === out.dataset.devOut); if (i > -1) DEVS.splice(i, 1); body.innerHTML = devHTML(); devSync(); toast('Устройство отключено'); return; }

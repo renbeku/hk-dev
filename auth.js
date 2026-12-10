@@ -46,6 +46,7 @@
       </label>
       <p class="au-err" id="auPhoneErr" role="alert"></p>
       <button class="au-cta" id="auSend" disabled>Получить код</button>
+      <button class="au-cta pv-sec" id="auFace" type="button" hidden><svg class="au-fid" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 10v1.5M15 10v1.5M12 10v3.5h-1M9 16c1.7 1.3 4.3 1.3 6 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Войти по Face ID</button>
     </div>
     <div class="au-foot">
       <p class="au-fine">Продолжая, вы соглашаетесь с условиями использования и политикой конфиденциальности.</p>
@@ -201,6 +202,33 @@
   $('auDemoLink').addEventListener('click', () => { const a = confirmEmail(pending && pending.token); if (a) { showMail(a); toast('Email подтверждён'); } });
   $('auGo').addEventListener('click', () => { if (pending) login(accts()[pending.phone] || pending, true); });
 
+
+  /* ---------- Face ID (WebAuthn, платформенный аутентификатор) ---------- */
+  const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+  const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const rnd = n => crypto.getRandomValues(new Uint8Array(n));
+  const FID = { supported: !!(window.PublicKeyCredential && navigator.credentials && window.isSecureContext) };
+  FID.enabled = () => { const f = LS.get('hk_fid'); return !!(f && f.id && accts()[f.phone]); };
+  FID.disable = () => { try { localStorage.removeItem('hk_fid'); } catch (_) {} syncFace(); };
+  FID.enable = async () => {
+    const ph = LS.get('hk_session'); if (!FID.supported || !ph) return false;
+    try {
+      const ok = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); if (!ok) { FID.supported = false; return false; }
+      const c = await navigator.credentials.create({ publicKey: { challenge: rnd(32), rp: { name: 'HealKap', id: location.hostname }, user: { id: new TextEncoder().encode(ph), name: '+374' + ph, displayName: 'HealKap' }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' }, timeout: 60000 } });
+      LS.set('hk_fid', { phone: ph, id: b64(c.rawId) }); syncFace(); return true;
+    } catch (_) { return false; }
+  };
+  FID.verify = async () => {
+    const f = LS.get('hk_fid'); if (!f) return null;
+    try {
+      await navigator.credentials.get({ publicKey: { challenge: rnd(32), rpId: location.hostname, allowCredentials: [{ type: 'public-key', id: unb64(f.id), transports: ['internal'] }], userVerification: 'required', timeout: 60000 } });
+      return accts()[f.phone] || null;
+    } catch (_) { return null; }
+  };
+  window.hkFace = FID;
+  function syncFace() { const b = $('auFace'); if (b) b.hidden = !FID.enabled(); }
+  $('auFace').addEventListener('click', async () => { const a = await FID.verify(); if (a) login(a, false); else toast('Не удалось подтвердить Face ID'); });
+
   /* ---------- вход / выход ---------- */
   function login(a, fresh) {
     LS.set('hk_session', a.phone); applyAcct(a); mailAt = 0;
@@ -211,7 +239,7 @@
   }
   function open() {
     layer.hidden = false; $('auPhone').value = ''; phone = ''; $('auSend').disabled = true; pending = null; mailAt = 0;
-    go('phone'); requestAnimationFrame(() => layer.classList.add('open'));
+    syncFace(); go('phone'); requestAnimationFrame(() => layer.classList.add('open'));
   }
   window.hkLogout = () => { saveFromPatient(); try { localStorage.removeItem('hk_session'); } catch (_) {} open(); };
   document.addEventListener('submit', e => { if (e.target.id === 'piForm') setTimeout(saveFromPatient, 0); });
@@ -222,5 +250,5 @@
 
   /* ---------- старт ---------- */
   const sess = LS.get('hk_session'), a0 = sess && accts()[sess];
-  if (a0) applyAcct(a0); else { LS.set('hk_session', null); open(); }
+  if (a0) { applyAcct(a0); if (FID.enabled() && FID.supported) { open(); setTimeout(async () => { const a = await FID.verify(); if (a) login(a, false); }, 400); } } else { LS.set('hk_session', null); open(); }
 })();
