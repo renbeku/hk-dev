@@ -1,0 +1,20 @@
+{
+  "name": "healkap-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node src/index.js --migrate",
+    "migrate": "node src/cli.js migrate",
+    "test": "node --test --test-concurrency=1 test/"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/helmet": "^13.2.1",
+    "@fastify/rate-limit": "^11.3.0",
+    "@simplewebauthn/server": "^14.0.3",
+    "fastify": "^5.12.8",
+    "pg": "^8.23.1"
+  }
+}

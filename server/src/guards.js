@@ -1,0 +1,67 @@
+import { sha256 } from './crypto.js';
+import { audit, HttpError } from './lib.js';
+
+export const PANEL_COOKIE = 'hk_panel';
+export const APP_COOKIE = 'hk_app';
+
+/** Загружает сеанс по cookie. Возвращает { user, session, perms } или null. */
+async function loadAuth(app, req, cookieName, kind) {
+  const token = req.cookies?.[cookieName];
+  if (!token) return null;
+  const { rows } = await app.db.query(
+    `SELECT s.id sid, s.stepup_until, s.expires_at, u.id, u.role, u.status, u.display_name,
+            coalesce(a.permissions, '{}') perms
+       FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN admin_profiles a ON a.user_id = u.id
+      WHERE s.token_hash = $1 AND s.kind = $2 AND s.revoked_at IS NULL AND s.expires_at > now()`,
+    [sha256(token), kind]);
+  const r = rows[0];
+  if (!r || r.status !== 'active') return null;
+  app.db.query('UPDATE sessions SET last_seen_at = now() WHERE id = $1', [r.sid]).catch(() => {});
+  return { user: { id: r.id, role: r.role, display_name: r.display_name }, session: { id: r.sid, stepup_until: r.stepup_until }, perms: r.perms };
+}
+
+export function registerGuards(app) {
+  const { cfg } = app;
+
+  app.decorate('panel', (opts = {}) => async (req) => {
+    // Защита от подделки запросов: нестандартный заголовок + проверка Origin.
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+      if (req.headers['x-hk-csrf'] !== '1') throw new HttpError(403, 'csrf');
+      const o = req.headers.origin;
+      if (o && o !== cfg.origin) throw new HttpError(403, 'csrf');
+    }
+    const auth = await loadAuth(app, req, PANEL_COOKIE, 'panel');
+    if (!auth) throw new HttpError(401, 'unauthorized');
+    req.auth = auth;
+    const { user } = auth;
+    const deny = async (code, status = 403, extra = {}) => {
+      await audit(app.db, { req, action: 'access.denied', targetType: 'route', targetId: `${req.method} ${req.routeOptions?.url || req.url}`, reason: code, result: 'denied' });
+      throw new HttpError(status, code, extra);
+    };
+    if (!['admin', 'superadmin'].includes(user.role)) return deny('forbidden');
+    if (opts.owner && user.role !== 'superadmin') return deny('owner_only');
+    if (opts.perm && user.role !== 'superadmin' && !auth.perms.includes(opts.perm)) return deny('missing_permission');
+    if (opts.stepup && !(auth.session.stepup_until && new Date(auth.session.stepup_until) > new Date())) {
+      throw new HttpError(403, 'stepup_required');
+    }
+    if (opts.noCooldown) {
+      const { rows } = await app.db.query('SELECT global_lock_until FROM owner_state WHERE global_lock_until > now() LIMIT 1');
+      if (rows[0]) throw new HttpError(423, 'cooldown', { until: rows[0].global_lock_until });
+    }
+  });
+
+  app.decorate('appAuth', () => async (req) => {
+    if (!['GET', 'HEAD'].includes(req.method)) {
+      if (req.headers['x-hk-csrf'] !== '1') throw new HttpError(403, 'csrf');
+    }
+    const auth = await loadAuth(app, req, APP_COOKIE, 'app');
+    if (!auth) throw new HttpError(401, 'unauthorized');
+    req.auth = auth;
+  });
+}
+
+export function requireConfirm(body, reason = true) {
+  if (body?.confirm !== true) throw new HttpError(400, 'confirm_required');
+  if (reason && (typeof body.reason !== 'string' || body.reason.trim().length < 3)) throw new HttpError(400, 'reason_required');
+  return body.reason?.trim().slice(0, 1000);
+}
