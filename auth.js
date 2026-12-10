@@ -145,7 +145,7 @@
   $('auResend').addEventListener('click', () => { sendCode(); toast('Код отправлен повторно'); });
   let sw0 = null;
   layer.addEventListener('touchstart', e => { e.stopPropagation(); const t = e.touches[0]; sw0 = t.clientX - layer.getBoundingClientRect().left < 44 ? { x: t.clientX, y: t.clientY } : null; }, { passive: true });
-  layer.addEventListener('touchend', e => { if (!sw0) return; const t = e.changedTouches[0]; const dx = t.clientX - sw0.x, dy = Math.abs(t.clientY - sw0.y); sw0 = null; if (dx > 70 && dy < 60 && cur === 'code') { clearInterval(tick); go('phone'); } }, { passive: true });
+  layer.addEventListener('touchend', e => { if (!sw0) return; const t = e.changedTouches[0]; const dx = t.clientX - sw0.x, dy = Math.abs(t.clientY - sw0.y); sw0 = null; if (dx > 70 && dy < 60 && (cur === 'code' || cur === 'reg')) { clearInterval(tick); go('phone'); } }, { passive: true });
   layer.addEventListener('click', e => { const b = e.target.closest('[data-au]'); if (b && b.dataset.au === 'toPhone') { clearInterval(tick); go('phone'); } });
 
   /* ---------- шаг 3: регистрация ---------- */

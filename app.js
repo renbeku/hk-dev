@@ -648,6 +648,7 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
     if (!on) return; on = false;
     const t = e.changedTouches[0], dx = t.clientX - sx, dy = Math.abs(t.clientY - sy);
     if (dx < 70 || dy > dx * 0.6) return;
+    const pvEl = document.querySelector('.pv:not([hidden])'); if (pvEl) { pvEl.querySelector('#pvBack').click(); return; }
     for (const [box, btn] of [['docView', 'dvClose'], ['sheet', 'shClose'], ['bookSheet', 'bkClose'], ['attachSheet', 'attClose']]) {
       const el = document.getElementById(box) || (btn === 'bkClose' && document.getElementById('bkClose').closest('.bk'));
       if (el && el.classList.contains('open')) { document.getElementById(btn).click(); return; }
