@@ -37,7 +37,7 @@
   layer.innerHTML = `
   <div class="au-step" data-step="phone">
     <div class="au-body">
-      <img class="au-logo" src="assets/icons/icon-192.png" alt="HealKap">
+      <img class="au-logo" src="assets/icons/login-logo.png" alt="HealKap">
       <h1>Вход в HealKap</h1>
       <p class="au-sub">Введите номер телефона. Мы отправим код подтверждения в SMS.</p>
       <label class="au-phone frost">
