@@ -71,14 +71,14 @@
       <h1>Регистрация</h1>
       <p class="au-sub">Расскажите немного о себе. Номер <b id="auRegPhone"></b> подтверждён.</p>
       <form class="pi frost au-form" id="auForm" novalidate>
-        <label class="pi-row"><span>Фамилия</span><input name="last" autocomplete="family-name" required></label>
-        <label class="pi-row"><span>Имя</span><input name="first" autocomplete="given-name" required></label>
-        <label class="pi-row"><span>Отчество</span><input name="mid" autocomplete="additional-name" placeholder="Если есть"></label>
+        <label class="pi-row"><span>Фамилия</span><input name="last" autocomplete="family-name" placeholder="Только латинские буквы" required></label>
+        <label class="pi-row"><span>Имя</span><input name="first" autocomplete="given-name" placeholder="Только латинские буквы" required></label>
+        <label class="pi-row"><span>Отчество</span><input name="mid" autocomplete="additional-name" placeholder="Если есть, латиницей"></label>
         <div class="pi-row"><span>Дата рождения</span>
           <div class="au-dob"><select name="d" aria-label="День"><option value="">День</option></select><select name="m" aria-label="Месяц"><option value="">Месяц</option></select><select name="y" aria-label="Год"><option value="">Год</option></select></div></div>
         <div class="pi-row"><span>Пол</span>
           <div class="au-seg"><button type="button" data-sex="Женский">Женский</button><button type="button" data-sex="Мужской">Мужской</button></div></div>
-        <label class="pi-row"><span>Страна</span><select name="country"><option>Армения</option></select></label>
+        <label class="pi-row"><span>Страна</span><select name="country"><option>Армения</option><option disabled>Другие страны — скоро</option></select></label>
         <label class="pi-row"><span>Город</span><select name="city"><option value="">Выберите город</option>${CITIES.map(c => `<option value="${c}">${c}</option>`).join('')}</select></label>
         <label class="pi-row"><span>Email</span><input name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" placeholder="name@example.com"></label>
       </form>
