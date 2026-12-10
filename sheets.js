@@ -368,10 +368,7 @@
   const tgRow = (attr, val, title, sub, on) => `
     <button class="tg-row" ${attr}="${val}"><div><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</div>${on ? '<svg class="tg-check" viewBox="0 0 24 24"><path d="M4.5 12.8l4.6 4.6L19.5 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}</button>`;
   const CEN = { 'Армения': 'Armenia', 'Россия': 'Russia', 'Казахстан': 'Kazakhstan', 'Беларусь': 'Belarus', 'Грузия': 'Georgia', 'Эстония': 'Estonia', 'Азербайджан': 'Azerbaijan', 'Узбекистан': 'Uzbekistan', 'Украина': 'Ukraine', 'Германия': 'Germany', 'Нидерланды': 'Netherlands', 'Франция': 'France', 'США': 'United States', 'ОАЭ': 'United Arab Emirates', 'Турция': 'Türkiye', 'Другая страна': 'Other' };
-  const regHTML = () => `<h4 class="tg-h">Страна</h4>
-    <div class="tg-list">${Object.keys(COUNTRIES).map(c => tgRow('data-country', c, c, CEN[c], REG.c === c)).join('')}</div>
-    <h4 class="tg-h">Регион</h4>
-    <div class="tg-list">${COUNTRIES[REG.c].map(r => tgRow('data-region', r, r, '', REG.r === r)).join('')}</div>`;
+  const regHTML = () => `<div class="tg-list">${COUNTRIES[REG.c].map(r => tgRow('data-region', r, r, '', REG.r === r)).join('')}</div>`;
   const CAT_ICO = { 'Все': 'grid', 'Уход за зубами': 'shield', 'Отбеливание': 'star', 'Приборы': 'devices', 'Витамины': 'heart', 'Ортопедия': 'user' };
   const nTov = n => n + (n % 10 === 1 && n % 100 !== 11 ? ' товар' : n % 10 > 1 && n % 10 < 5 && (n % 100 < 10 || n % 100 > 20) ? ' товара' : ' товаров');
   const filtHTML = () => `<h4 class="st-h">Категория товара</h4>
@@ -416,7 +413,7 @@
       const k = set.dataset.set;
       if (k === 'lang') open('Язык', langHTML(), 'lang');
       else if (k === 'mfilter') open('Фильтры', filtHTML(), 'filter');
-      else if (k === 'region') open('Страна и регион', regHTML(), 'region');
+      else if (k === 'region') open('Регион', regHTML(), 'region');
       else if (k === 'security') open('Пароль и безопасность', secHTML(), 'security');
       else if (k === 'devices') open('Связанные устройства', devHTML(), 'devices');
       else if (k === 'logout') open('Выйти из аккаунта', '<p class="st-note">Вы сможете войти снова по номеру телефона или Face ID.</p><button class="st-btn st-blue" data-confirm="logout">Выйти</button><button class="st-btn" data-confirm="cancel">Отмена</button>', 'confirm');
@@ -437,7 +434,7 @@
     const cn = e.target.closest('[data-country]');
     if (cn && mode === 'region') { REG.c = cn.dataset.country; REG.r = COUNTRIES[REG.c][0]; $('regVal').textContent = REG.c; body.innerHTML = regHTML(); toast('Страна: ' + REG.c); return; }
     const rg = e.target.closest('[data-region]');
-    if (rg && mode === 'region') { REG.r = rg.dataset.region; body.innerHTML = regHTML(); toast('Регион: ' + REG.r); return; }
+    if (rg && mode === 'region') { REG.r = rg.dataset.region; $('regVal').textContent = REG.r; body.innerHTML = regHTML(); toast('Регион: ' + REG.r); return; }
     const sw = e.target.closest('[data-sw]');
     if (sw && mode === 'security') { const k = sw.dataset.sw; SEC[k] = !SEC[k]; sw.classList.toggle('on', SEC[k]); toast((k === 'twofa' ? 'Двухфакторная защита' : 'Вход по Face ID') + (SEC[k] ? ' включён' : ' выключен')); return; }
     const out = e.target.closest('[data-dev-out]');

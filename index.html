@@ -185,11 +185,11 @@
           <h1 class="set-title">Настройки</h1>
         </header>
 
-        <button class="set-head" data-action="cab" data-cab="personal" aria-label="Личная информация">
-          <span class="set-ava" id="setAva"></span>
+        <div class="set-head">
+          <button class="set-ava" id="setAva" type="button" aria-label="Фото профиля"></button>
           <span class="set-name" id="setName"></span>
           <span class="set-sub" id="setSub"></span>
-        </button>
+        </div>
 
         <div class="set-group glass">
           <button class="set-row" data-action="cab" data-cab="appointments"><span class="set-ico"><svg><use href="#i-calendar"/></svg></span><b>Мои записи</b><small id="cntAppt"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
@@ -200,8 +200,8 @@
 
         <div class="set-group glass">
           <button class="set-row" data-set="lang"><span class="set-ico"><svg><use href="#i-globe"/></svg></span><b>Язык</b><small id="langVal">Русский</small><svg class="row-chev"><use href="#i-chev"/></svg></button>
-          <button class="set-row" data-set="region"><span class="set-ico"><svg><use href="#i-pin"/></svg></span><b>Страна и регион</b><small id="regVal">Армения</small><svg class="row-chev"><use href="#i-chev"/></svg></button>
-          <button class="set-row" data-action="cab" data-cab="personal"><span class="set-ico"><svg><use href="#i-idcard"/></svg></span><b>Личная информация</b><svg class="row-chev"><use href="#i-chev"/></svg></button>
+          <button class="set-row" data-set="region"><span class="set-ico"><svg><use href="#i-pin"/></svg></span><b>Регион</b><small id="regVal">Ереван</small><svg class="row-chev"><use href="#i-chev"/></svg></button>
+          <button class="set-row" data-action="cab" data-cab="personal"><span class="set-ico"><svg><use href="#i-idcard"/></svg></span><b>Изменить данные</b><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row" data-set="security"><span class="set-ico"><svg><use href="#i-lock"/></svg></span><b>Пароль и безопасность</b><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row" id="installRow"><span class="set-ico"><svg><use href="#i-devices"/></svg></span><b>Установить приложение</b><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row" data-set="devices"><span class="set-ico"><svg><use href="#i-devices"/></svg></span><b>Связанные устройства</b><small id="devVal">3</small><svg class="row-chev"><use href="#i-chev"/></svg></button>
@@ -268,10 +268,10 @@
       <div class="scroll">
         <header class="topbar">
           <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
-          <h1 class="set-title">Личная информация</h1>
+          <h1 class="set-title">Изменить данные</h1>
         </header>
         <div class="set-head">
-          <span class="set-ava" id="piAva"></span>
+          <button class="set-ava" id="piAva" type="button" aria-label="Фото профиля"></button>
           <button class="pi-photo" id="piPhoto" type="button">Изменить фото</button>
           <input type="file" id="piFile" accept="image/*" hidden>
         </div>
