@@ -424,7 +424,7 @@
     }
     if (!e.target.closest('#sheet')) return;
     const cf = e.target.closest('[data-confirm]');
-    if (cf && mode === 'confirm') { const a = cf.dataset.confirm; close(); if (a === 'logout') { toast('Вы вышли из аккаунта'); setTimeout(() => show('home'), 300); } return; }
+    if (cf && mode === 'confirm') { const a = cf.dataset.confirm; close(); if (a === 'logout') { window.hkLogout && hkLogout(); toast('Вы вышли из аккаунта'); } return; }
     const l = e.target.closest('[data-lang]');
     if (l && mode === 'lang') {
       const nl = l.dataset.lang;

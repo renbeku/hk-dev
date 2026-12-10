@@ -1,0 +1,224 @@
+/* HealKap — вход по номеру телефона, регистрация, подтверждение email (демо-режим: код 123456, Армения) */
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const LS = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (_) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} } };
+  const DEMO_CODE = '123456', CODE_TTL = 300, RESEND = 60, MAX_TRIES = 5;
+  const SEED = { phone: '77123456', last: 'Морозова', first: 'Елена', mid: 'Сергеевна', birth: '1994-03-14', sex: 'Женский', city: 'Ереван', email: 'elena.morozova@example.com', emailOk: true, photo: 'assets/avatar_woman.jpg' };
+  const CITIES = ['Ереван', 'Гюмри', 'Ванадзор', 'Вагаршапат', 'Абовян', 'Капан', 'Раздан', 'Армавир', 'Гавар', 'Артик', 'Чаренцаван', 'Севан', 'Масис', 'Арташат', 'Иджеван', 'Горис', 'Ашдарак', 'Дилижан', 'Джермук'];
+  const accts = () => Object.assign({ [SEED.phone]: SEED }, LS.get('hk_accts', {}));
+  const saveAcct = a => { const all = LS.get('hk_accts', {}); all[a.phone] = a; LS.set('hk_accts', all); };
+  const fmt = d => d.slice(0, 2) + (d.length > 2 ? ' ' + d.slice(2, 5) : '') + (d.length > 5 ? ' ' + d.slice(5, 8) : '');
+  const full = d => '+374 ' + fmt(d);
+  const emailKey = e => { e = e.trim().toLowerCase(); const [u, h] = e.split('@'); if (h === 'gmail.com' || h === 'googlemail.com') return u.split('+')[0].replace(/\./g, '') + '@gmail.com'; return u.split('+')[0] + '@' + h; };
+  const emailTaken = (e, except) => Object.values(accts()).some(a => a.phone !== except && emailKey(a.email) === emailKey(e));
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const toast = t => { const el = $('toast'); if (!el) return; el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2400); };
+  const lang = () => window.HK_LANG || 'ru';
+  const months = () => { const f = new Intl.DateTimeFormat(lang(), { month: 'long' }); return Array.from({ length: 12 }, (_, i) => { const s = f.format(new Date(2024, i, 15)); return s.charAt(0).toUpperCase() + s.slice(1); }); };
+
+  /* ---------- применить аккаунт к приложению ---------- */
+  function applyAcct(a) {
+    const P = window.PATIENT; if (!P) return;
+    P.name = [a.last, a.first, a.mid].filter(Boolean).join(' ');
+    P.birth = a.birth; P.sex = a.sex; P.phone = full(a.phone); P.email = a.email; P.city = a.city; P.photo = a.photo || null;
+    window.cabSync && window.cabSync();
+  }
+  function saveFromPatient() {
+    const ph = LS.get('hk_session'); if (!ph) return;
+    const a = accts()[ph]; if (!a) return; const P = window.PATIENT, w = P.name.trim().split(/\s+/);
+    Object.assign(a, { last: w[0] || '', first: w[1] || '', mid: w.slice(2).join(' '), birth: P.birth, sex: P.sex, email: P.email, city: P.city, photo: P.photo && P.photo.startsWith('blob:') ? null : P.photo });
+    saveAcct(a);
+  }
+
+  /* ---------- разметка ---------- */
+  const layer = document.createElement('section');
+  layer.className = 'au'; layer.id = 'auth'; layer.hidden = true;
+  layer.innerHTML = `
+  <div class="au-step" data-step="phone">
+    <div class="au-body">
+      <img class="au-logo" src="assets/icons/icon-192.png" alt="HealKap">
+      <h1>Вход в HealKap</h1>
+      <p class="au-sub">Введите номер телефона. Мы отправим код подтверждения в SMS.</p>
+      <label class="au-phone frost">
+        <span class="au-cc">🇦🇲 +374</span>
+        <input id="auPhone" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="77 123 456" aria-label="Номер телефона">
+      </label>
+      <p class="au-err" id="auPhoneErr" role="alert"></p>
+      <button class="au-cta" id="auSend" disabled>Получить код</button>
+    </div>
+    <div class="au-foot">
+      <p class="au-fine">Продолжая, вы соглашаетесь с условиями использования и политикой конфиденциальности.</p>
+    </div>
+  </div>
+  <div class="au-step" data-step="code">
+    <div class="au-body">
+      <button class="icon-btn glass au-back" data-au="toPhone" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
+      <h1>Введите код</h1>
+      <p class="au-sub">Код из 6 цифр отправлен на <b id="auTo"></b></p>
+      <div class="au-code" id="auCells">${'<i class="glass"></i>'.repeat(6)}<input id="auCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Код из SMS"></div>
+      <p class="au-err" id="auCodeErr" role="alert"></p>
+      <p class="au-timer" id="auTimer"></p>
+      <button class="au-link" id="auResend" hidden>Отправить код ещё раз</button>
+      <button class="au-link" data-au="toPhone">Изменить номер</button>
+      <p class="au-demo">Демо-режим: код 123456</p>
+    </div>
+  </div>
+  <div class="au-step au-scroll" data-step="reg">
+    <div class="au-body">
+      <h1>Регистрация</h1>
+      <p class="au-sub">Расскажите немного о себе. Номер <b id="auRegPhone"></b> подтверждён.</p>
+      <form class="pi frost au-form" id="auForm" novalidate>
+        <label class="pi-row"><span>Фамилия</span><input name="last" autocomplete="family-name" required></label>
+        <label class="pi-row"><span>Имя</span><input name="first" autocomplete="given-name" required></label>
+        <label class="pi-row"><span>Отчество</span><input name="mid" autocomplete="additional-name" placeholder="Если есть"></label>
+        <div class="pi-row"><span>Дата рождения</span>
+          <div class="au-dob"><select name="d" aria-label="День"><option value="">День</option></select><select name="m" aria-label="Месяц"><option value="">Месяц</option></select><select name="y" aria-label="Год"><option value="">Год</option></select></div></div>
+        <div class="pi-row"><span>Пол</span>
+          <div class="au-seg"><button type="button" data-sex="Женский">Женский</button><button type="button" data-sex="Мужской">Мужской</button></div></div>
+        <label class="pi-row"><span>Страна</span><select name="country"><option>Армения</option></select></label>
+        <label class="pi-row"><span>Город</span><select name="city"><option value="">Выберите город</option>${CITIES.map(c => `<option value="${c}">${c}</option>`).join('')}</select></label>
+        <label class="pi-row"><span>Email</span><input name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" placeholder="name@example.com"></label>
+      </form>
+      <label class="au-agree"><input type="checkbox" id="auAgree"><i></i><span>Я согласен(на) на обработку персональных данных</span></label>
+      <p class="au-err" id="auRegErr" role="alert"></p>
+      <button class="au-cta" id="auReg">Зарегистрироваться</button>
+    </div>
+  </div>
+  <div class="au-step" data-step="mail">
+    <div class="au-body au-center">
+      <span class="au-mail" id="auMailIco"><svg><use href="#i-mail"/></svg></span>
+      <h1 id="auMailTitle">Проверьте почту</h1>
+      <p class="au-sub" id="auMailSub"></p>
+      <a class="au-link" id="auOpenMail" href="mailto:">Открыть почту</a>
+      <button class="au-link" id="auMailResend">Отправить письмо ещё раз</button>
+      <button class="au-link" id="auDemoLink">Демо: перейти по ссылке из письма</button>
+    </div>
+    <div class="au-foot"><button class="au-cta" id="auGo">Продолжить</button></div>
+  </div>`;
+  document.getElementById('phone').appendChild(layer);
+  if (!document.getElementById('i-mail')) document.querySelector('svg defs, svg').insertAdjacentHTML('beforeend', '<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.6 4.6L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-mail" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="3.2"/><path d="M4.5 8l7.5 5.5L19.5 8"/></g></symbol>');
+
+  const steps = {}; layer.querySelectorAll('.au-step').forEach(s => steps[s.dataset.step] = s);
+  let cur = 'phone';
+  function go(n) { cur = n; Object.entries(steps).forEach(([k, el]) => el.classList.toggle('on', k === n)); const f = { phone: 'auPhone', code: 'auCode' }[n]; if (f) setTimeout(() => $(f).focus({ preventScroll: true }), 350); }
+
+  /* ---------- шаг 1: телефон ---------- */
+  let phone = '';
+  const ph = $('auPhone');
+  ph.addEventListener('input', () => {
+    let d = ph.value.replace(/\D/g, ''); if (d.startsWith('374') && d.length > 8) d = d.slice(3); d = d.replace(/^0+/, '').slice(0, 8);
+    ph.value = fmt(d); phone = d; $('auSend').disabled = d.length !== 8; $('auPhoneErr').textContent = '';
+  });
+  $('auSend').addEventListener('click', () => { if (phone.length === 8) sendCode(); });
+  ph.addEventListener('keydown', e => { if (e.key === 'Enter' && phone.length === 8) sendCode(); });
+
+  /* ---------- шаг 2: код ---------- */
+  let sentAt = 0, tries = 0, tick = null, locked = false;
+  function sendCode() {
+    sentAt = Date.now(); tries = 0; locked = false; $('auTo').textContent = full(phone);
+    $('auCode').value = ''; paint(); $('auCodeErr').textContent = ''; go('code'); startTimer();
+  }
+  function startTimer() {
+    clearInterval(tick); $('auResend').hidden = true; $('auTimer').hidden = false;
+    const upd = () => { const left = RESEND - Math.floor((Date.now() - sentAt) / 1000); if (left <= 0) { clearInterval(tick); $('auTimer').hidden = true; $('auResend').hidden = false; } else $('auTimer').textContent = 'Отправить ещё раз можно через 0:' + String(left).padStart(2, '0'); };
+    upd(); tick = setInterval(upd, 500);
+  }
+  function paint() {
+    const v = $('auCode').value, cs = $('auCells').children;
+    for (let i = 0; i < 6; i++) { cs[i].textContent = v[i] || ''; cs[i].classList.toggle('act', i === Math.min(v.length, 5) && !locked); cs[i].classList.toggle('full', !!v[i]); }
+  }
+  $('auCode').addEventListener('input', e => {
+    e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); paint(); $('auCodeErr').textContent = '';
+    if (e.target.value.length === 6) setTimeout(check, 120);
+  });
+  function check() {
+    if (locked) return;
+    const v = $('auCode').value;
+    if (Date.now() - sentAt > CODE_TTL * 1000) { $('auCodeErr').textContent = 'Код устарел. Запросите новый.'; return; }
+    if (v === DEMO_CODE) { clearInterval(tick); const a = accts()[phone]; if (a) login(a); else openReg(); return; }
+    tries++; $('auCells').classList.remove('shake'); void $('auCells').offsetWidth; $('auCells').classList.add('shake');
+    $('auCode').value = ''; paint();
+    if (tries >= MAX_TRIES) { locked = true; $('auCodeErr').textContent = 'Слишком много попыток. Запросите новый код.'; $('auResend').hidden = false; $('auTimer').hidden = true; clearInterval(tick); }
+    else $('auCodeErr').textContent = 'Неверный код. Осталось попыток: ' + (MAX_TRIES - tries);
+  }
+  $('auResend').addEventListener('click', () => { sendCode(); toast('Код отправлен повторно'); });
+  layer.addEventListener('click', e => { const b = e.target.closest('[data-au]'); if (b && b.dataset.au === 'toPhone') { clearInterval(tick); go('phone'); } });
+
+  /* ---------- шаг 3: регистрация ---------- */
+  const F = $('auForm'); let sex = '';
+  (function fillDob() {
+    const d = F.elements.d, m = F.elements.m, y = F.elements.y;
+    for (let i = 1; i <= 31; i++) d.insertAdjacentHTML('beforeend', `<option value="${i}">${i}</option>`);
+    months().forEach((n, i) => m.insertAdjacentHTML('beforeend', `<option value="${i + 1}">${n}</option>`));
+    for (let i = new Date().getFullYear(); i >= 1920; i--) y.insertAdjacentHTML('beforeend', `<option>${i}</option>`);
+  })();
+  F.querySelectorAll('[data-sex]').forEach(b => b.addEventListener('click', () => { sex = b.dataset.sex; F.querySelectorAll('[data-sex]').forEach(x => x.classList.toggle('on', x === b)); }));
+  function openReg() { $('auRegPhone').textContent = full(phone); $('auRegErr').textContent = ''; steps.reg.scrollTop = 0; go('reg'); }
+  function regErr(t, el) { $('auRegErr').textContent = t; if (el) el.focus && el.focus(); }
+  $('auReg').addEventListener('click', () => {
+    const v = k => F.elements[k].value.trim();
+    if (v('last').length < 2) return regErr('Укажите фамилию', F.elements.last);
+    if (v('first').length < 2) return regErr('Укажите имя', F.elements.first);
+    const d = +v('d'), m = +v('m'), y = +v('y');
+    const dt = new Date(y, m - 1, d);
+    if (!d || !m || !y || dt.getDate() !== d || dt.getMonth() !== m - 1 || dt > new Date()) return regErr('Проверьте дату рождения');
+    if (!sex) return regErr('Выберите пол');
+    if (!v('city')) return regErr('Выберите город', F.elements.city);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v('email'))) return regErr('Укажите корректный email', F.elements.email);
+    if (emailTaken(v('email'), phone)) return regErr('Этот email уже зарегистрирован. Войдите по номеру телефона, привязанному к нему.', F.elements.email);
+    if (accts()[phone]) return regErr('На этот номер уже зарегистрирован аккаунт');
+    if (!$('auAgree').checked) return regErr('Нужно согласие на обработку персональных данных');
+    const a = { phone, last: v('last'), first: v('first'), mid: v('mid'), birth: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, sex, country: 'Армения', city: v('city'), email: v('email'), emailOk: false, token: Math.random().toString(36).slice(2) + Date.now().toString(36), photo: null };
+    saveAcct(a); pending = a; showMail(a);
+  });
+
+  /* ---------- шаг 4: подтверждение email ---------- */
+  let pending = null, mailAt = 0, mailTick = null;
+  function showMail(a) {
+    $('auMailTitle').textContent = a.emailOk ? 'Email подтверждён' : 'Проверьте почту';
+    $('auMailSub').innerHTML = a.emailOk ? 'Адрес <b>' + esc(a.email) + '</b> подтверждён. Можно пользоваться HealKap.' : 'Мы отправили ссылку для подтверждения на <b>' + esc(a.email) + '</b>. Перейдите по ней, и адрес подтвердится автоматически.';
+    $('auOpenMail').hidden = $('auMailResend').hidden = $('auDemoLink').hidden = a.emailOk;
+    $('auMailIco').classList.toggle('ok', !!a.emailOk);
+    $('auMailIco').innerHTML = a.emailOk ? '<svg><use href="#i-check"/></svg>' : '<svg><use href="#i-mail"/></svg>';
+    $('auGo').textContent = a.emailOk ? 'Начать' : 'Продолжить';
+    $('auOpenMail').href = 'mailto:' + a.email;
+    if (!a.emailOk && !mailAt) mailAt = Date.now(), resendTimer();
+    go('mail');
+  }
+  function resendTimer() {
+    clearInterval(mailTick); const b = $('auMailResend'); b.disabled = true;
+    const upd = () => { const left = RESEND - Math.floor((Date.now() - mailAt) / 1000); if (left <= 0) { clearInterval(mailTick); b.disabled = false; b.textContent = 'Отправить письмо ещё раз'; } else b.textContent = 'Отправить ещё раз через 0:' + String(left).padStart(2, '0'); };
+    upd(); mailTick = setInterval(upd, 500);
+  }
+  $('auMailResend').addEventListener('click', () => { mailAt = Date.now(); resendTimer(); toast('Письмо отправлено повторно'); });
+  function confirmEmail(token) {
+    const all = accts(); const a = Object.values(all).find(x => x.token && x.token === token); if (!a) return false;
+    a.emailOk = true; delete a.token; saveAcct(a); if (pending && pending.phone === a.phone) pending = a; return a;
+  }
+  $('auDemoLink').addEventListener('click', () => { const a = confirmEmail(pending && pending.token); if (a) { showMail(a); toast('Email подтверждён'); } });
+  $('auGo').addEventListener('click', () => { if (pending) login(accts()[pending.phone] || pending, true); });
+
+  /* ---------- вход / выход ---------- */
+  function login(a, fresh) {
+    LS.set('hk_session', a.phone); applyAcct(a); mailAt = 0;
+    layer.classList.remove('open'); setTimeout(() => { layer.hidden = true; }, 350);
+    if (window.show) show('feed');
+    if (!a.emailOk) setTimeout(() => toast('Подтвердите email: письмо со ссылкой отправлено'), 500);
+    else if (!fresh) setTimeout(() => toast('С возвращением, ' + (a.first || '')), 500);
+  }
+  function open() {
+    layer.hidden = false; $('auPhone').value = ''; phone = ''; $('auSend').disabled = true; pending = null; mailAt = 0;
+    go('phone'); requestAnimationFrame(() => layer.classList.add('open'));
+  }
+  window.hkLogout = () => { saveFromPatient(); try { localStorage.removeItem('hk_session'); } catch (_) {} open(); };
+  document.addEventListener('submit', e => { if (e.target.id === 'piForm') setTimeout(saveFromPatient, 0); });
+
+  /* ---------- ссылка подтверждения из письма ---------- */
+  const q = new URLSearchParams(location.search), tok = q.get('verify');
+  if (tok) { const a = confirmEmail(tok); history.replaceState(null, '', location.pathname); if (a) { LS.set('hk_session', a.phone); setTimeout(() => toast('Email подтверждён'), 600); } }
+
+  /* ---------- старт ---------- */
+  const sess = LS.get('hk_session'), a0 = sess && accts()[sess];
+  if (a0) applyAcct(a0); else { LS.set('hk_session', null); open(); }
+})();

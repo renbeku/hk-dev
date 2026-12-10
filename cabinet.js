@@ -11,7 +11,7 @@
   const safe = t => esc(String(t)).replace(/>/g, '&gt;');
 
   /* ---------- пациент ---------- */
-  const PATIENT = { name: 'Морозова Елена Сергеевна', birth: '1994-03-14', sex: 'Женский', phone: '+7 916 555-01-42', email: 'elena.morozova@example.com', city: 'Ереван', photo: 'assets/avatar_woman.jpg' };
+  const PATIENT = { name: 'Морозова Елена Сергеевна', birth: '1994-03-14', sex: 'Женский', phone: '+374 77 123 456', email: 'elena.morozova@example.com', city: 'Ереван', photo: 'assets/avatar_woman.jpg' };
   const patIni = () => PATIENT.name.trim().split(/\s+/).slice(0, 2).map(w => w[0]).reverse().join('').toUpperCase();
   const patAva = () => PATIENT.photo ? `<img src="${PATIENT.photo}" alt="${safe(PATIENT.name)}">` : `<span class="ini" style="--h:330">${safe(patIni())}</span>`;
   window.PATIENT = PATIENT; window.patAva = patAva;
