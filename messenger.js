@@ -148,7 +148,7 @@
     const time = `<span class="m-time">${hm(m.t)}${m.me ? icon('check2', 'm-read') : ''}</span>`;
     let body = '';
     switch (m.type) {
-      case 'text': body = `${m.reply ? `<div class="m-quote"><b>${esc(m.reply.who)}</b><span>${esc(m.reply.text)}</span></div>` : ''}<p>${esc(m.text)}</p>`; break;
+      case 'text': body = `${m.reply ? `<div class="m-quote"><b>${esc(m.reply.who)}</b><span>${esc(m.reply.text)}</span></div>` : ''}<p>${esc(m.text)}</p>${m.me ? '' : `<button class="m-tr" type="button" data-orig="${esc(m.text)}">Перевести</button>`}`; break;
       case 'voice': body = `<div class="voice" data-voice="${i}">
           <button class="v-play" aria-label="Воспроизвести">${icon('playf')}</button>
           <span class="v-wave">${m.bars.map(h => `<i style="height:${h}%"></i>`).join('')}</span>
@@ -541,6 +541,33 @@
         try { callStream = await navigator.mediaDevices.getUserMedia({ video: true }); $('callSelf').srcObject = callStream; call.classList.add('has-self'); } catch {}
       } else { callStream?.getVideoTracks().forEach(t => t.enabled = turnOn); call.classList.toggle('has-self', turnOn && !!callStream); }
     }
+  });
+
+  /* ---------- перевод сообщений собеседника ---------- */
+  const TRC = (() => { try { return JSON.parse(localStorage.getItem('hk_trc') || '{}'); } catch (_) { return {}; } })();
+  async function translateText(text, target) {
+    const key = target + '|' + text;
+    if (TRC[key]) return TRC[key];
+    if (target !== 'ru' && window.HK_T) { const r = HK_T(text); if (r && r !== text) return r; }
+    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 9000);
+    try {
+      const res = await fetch('https://api.mymemory.translated.net/get?q=' + encodeURIComponent(text.slice(0, 480)) + '&langpair=Autodetect|' + target, { signal: ctl.signal });
+      const j = await res.json(); const t = j && j.responseData && j.responseData.translatedText;
+      if (!t || +j.responseStatus !== 200 || /MYMEMORY WARNING|INVALID/i.test(t)) throw 0;
+      TRC[key] = t; try { localStorage.setItem('hk_trc', JSON.stringify(TRC)); } catch (_) {}
+      return t;
+    } finally { clearTimeout(to); }
+  }
+  document.addEventListener('click', async e => {
+    const b = e.target.closest && e.target.closest('.m-tr'); if (!b) return;
+    const p = b.parentNode.querySelector('p'); if (!p) return;
+    p.setAttribute('data-no-i18n', '');
+    if (b.dataset.on) { p.textContent = b.dataset.orig; delete b.dataset.on; b.textContent = 'Перевести'; return; }
+    b.textContent = 'Перевод…';
+    try {
+      const t = await translateText(b.dataset.orig, window.HK_LANG || 'ru');
+      p.textContent = t; b.dataset.on = '1'; b.textContent = 'Показать оригинал';
+    } catch (_) { b.textContent = 'Перевести'; toast('Перевод недоступен'); }
   });
 
   /* ---------- toast ---------- */
