@@ -1,0 +1,65 @@
+#!/usr/bin/env node
+// Команды администрирования сервера. Требуют доступа к серверу и его окружению.
+import { loadConfig } from './config.js';
+import { makePool, migrate } from './db.js';
+import { generateEncKeyPair, sha256, newToken } from './crypto.js';
+import { audit, revokeUserSessions } from './lib.js';
+
+const [cmd, ...args] = process.argv.slice(2);
+
+if (cmd === 'gen-keys') {
+  const k = generateEncKeyPair();
+  console.log(`HK_ENC_PUBLIC_KEY=${k.publicKey}\nHK_ENC_PRIVATE_KEY=${k.privateKey}\nHK_HMAC_KEY=${newToken(32)}`);
+  process.exit(0);
+}
+
+const cfg = loadConfig();
+if (cmd === 'migrate') {
+  await migrate({ migrateUrl: cfg.migrateDatabaseUrl, appRole: cfg.appDbRole });
+  process.exit(0);
+}
+const db = makePool(cfg.databaseUrl);
+const link = (t) => `${cfg.origin}/admin/#enroll=${t}`;
+const cli = { role: 'superadmin', id: null };
+
+try {
+  if (cmd === 'owner-init') {
+    // Создание аккаунта владельца при первоначальной настройке. Другого способа получить роль нет.
+    const name = args[0] || 'Owner';
+    let u = (await db.query(`SELECT id FROM users WHERE role = 'superadmin'`)).rows[0];
+    if (u) {
+      const n = (await db.query('SELECT count(*)::int n FROM webauthn_credentials WHERE user_id=$1 AND revoked_at IS NULL', [u.id])).rows[0].n;
+      if (n > 0) { console.error('Владелец уже настроен. Для потери ключей используйте recovery-start.'); process.exit(1); }
+    } else {
+      u = (await db.query(`INSERT INTO users(role, status, display_name) VALUES('superadmin','invited',$1) RETURNING id`, [name])).rows[0];
+      await db.query('INSERT INTO owner_state(user_id) VALUES($1)', [u.id]);
+    }
+    const t = newToken();
+    await db.query(`INSERT INTO enrollment_tokens(token_hash, user_id, purpose, expires_at) VALUES($1,$2,'owner_setup', now() + make_interval(mins => $3))`, [sha256(t), u.id, cfg.enrollMinutes]);
+    await audit(db, { actor: cli, action: 'owner.init', targetType: 'user', targetId: u.id });
+    console.log(`Ссылка настройки владельца (действует ${cfg.enrollMinutes} мин, нужно добавить основной и резервный ключ):\n${link(t)}`);
+  } else if (cmd === 'recovery-start') {
+    const code = (args[0] || '').trim().toUpperCase();
+    const owner = (await db.query(`SELECT id FROM users WHERE role = 'superadmin'`)).rows[0];
+    const rc = owner && (await db.query('UPDATE recovery_codes SET used_at = now() WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL RETURNING id', [owner.id, sha256(code)])).rows[0];
+    if (!rc) { await audit(db, { actor: cli, action: 'recovery.start', reason: 'bad_code', result: 'failed' }); console.error('Код не подходит.'); process.exit(1); }
+    const r = await db.query(`INSERT INTO recovery_requests(user_id, eligible_at) VALUES($1, now() + make_interval(hours => $2)) RETURNING id, eligible_at`, [owner.id, cfg.recoveryDelayHours]);
+    await audit(db, { actor: cli, action: 'recovery.start', targetType: 'recovery_request', targetId: r.rows[0].id, after: { eligible_at: r.rows[0].eligible_at } });
+    console.log(`Заявка создана. Новые ключи можно будет добавить после ${r.rows[0].eligible_at.toISOString()}. Владелец может отменить заявку из панели.`);
+  } else if (cmd === 'recovery-complete') {
+    const r = (await db.query(`SELECT * FROM recovery_requests WHERE status = 'pending' ORDER BY created_at LIMIT 1`)).rows[0];
+    if (!r) { console.error('Нет активной заявки.'); process.exit(1); }
+    if (new Date(r.eligible_at) > new Date()) { console.error(`Рано. Доступно после ${new Date(r.eligible_at).toISOString()}`); process.exit(1); }
+    await db.query('BEGIN');
+    await db.query('UPDATE webauthn_credentials SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [r.user_id]);
+    await revokeUserSessions(db, r.user_id);
+    await db.query(`UPDATE recovery_requests SET status = 'completed' WHERE id = $1`, [r.id]);
+    const t = newToken();
+    await db.query(`INSERT INTO enrollment_tokens(token_hash, user_id, purpose, expires_at) VALUES($1,$2,'recovery', now() + make_interval(mins => $3))`, [sha256(t), r.user_id, cfg.enrollMinutes]);
+    await audit(db, { actor: cli, action: 'recovery.complete', targetType: 'user', targetId: r.user_id, reason: 'old keys and sessions revoked' });
+    await db.query('COMMIT');
+    console.log(`Старые ключи и сеансы отозваны. Ссылка для двух новых ключей (${cfg.enrollMinutes} мин):\n${link(t)}`);
+  } else {
+    console.log('Команды: gen-keys | migrate | owner-init [имя] | recovery-start <код> | recovery-complete');
+  }
+} finally { await db.end(); }

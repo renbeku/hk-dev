@@ -1,0 +1,108 @@
+// Настройки платформы. Глобальные изменения требуют повторной проверки, причины и не работают в период «охлаждения».
+import { audit, tx, HttpError, validateReason } from '../lib.js';
+import { hmac, safeEqual } from '../crypto.js';
+import { requireConfirm } from '../guards.js';
+
+const BG = /^(#[0-9a-fA-F]{3,8}|(linear|radial)-gradient\([#0-9a-zA-Z%.,() -]{1,200}\))$/;
+const bgSchema = {
+  type: 'object', required: ['type', 'value'], additionalProperties: false,
+  properties: { type: { enum: ['color', 'gradient', 'image'] }, value: { type: 'string', maxLength: 500 } },
+};
+function checkBg(b) {
+  if (b.type === 'image' ? !/^https:\/\/[^\s"'()<>]+$/.test(b.value) : !BG.test(b.value)) throw new HttpError(400, 'bad_background');
+}
+
+export default async function (app) {
+  const { db, cfg } = app;
+  const owner = (o = {}) => app.panel({ owner: true, ...o });
+  const getSetting = async (q, k) => (await q.query('SELECT value FROM platform_settings WHERE key = $1', [k])).rows[0]?.value;
+  const putSetting = (q, k, v, by) => q.query(
+    `INSERT INTO platform_settings(key, value, updated_by) VALUES($1,$2,$3) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_by=EXCLUDED.updated_by, updated_at=now()`, [k, JSON.stringify(v), by]);
+
+  app.get('/', { preHandler: owner() }, async () => ({
+    maintenance: await getSetting(db, 'maintenance'),
+    disabledFeatures: await getSetting(db, 'disabled_features'),
+    theme: await getSetting(db, 'theme'),
+    announcements: (await db.query('SELECT id, title, body, active, created_at FROM announcements ORDER BY created_at DESC LIMIT 50')).rows,
+  }));
+
+  // Фон: предпросмотр делает сама панель, сервер проверяет значения.
+  app.put('/theme', { preHandler: owner({ stepup: true, noCooldown: true }), schema: { body: { type: 'object', required: ['day', 'night', 'reason'], properties: { day: bgSchema, night: bgSchema, reason: { type: 'string' } } } } }, async (req) => {
+    const reason = validateReason(req.body.reason);
+    checkBg(req.body.day); checkBg(req.body.night);
+    return tx(db, async (q) => {
+      const before = await getSetting(q, 'theme');
+      const after = { day: req.body.day, night: req.body.night };
+      await putSetting(q, 'theme', after, req.auth.user.id);
+      await audit(q, { req, action: 'settings.theme', targetType: 'setting', targetId: 'theme', before, after, reason });
+      return { ok: true };
+    });
+  });
+
+  app.post('/announcements', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['title', 'body'], properties: { title: { type: 'string', minLength: 1, maxLength: 120 }, body: { type: 'string', minLength: 1, maxLength: 2000 } } } } }, async (req) => {
+    const r = await db.query('INSERT INTO announcements(title, body, created_by) VALUES($1,$2,$3) RETURNING id', [req.body.title, req.body.body, req.auth.user.id]);
+    await audit(db, { req, action: 'announcement.publish', targetType: 'announcement', targetId: r.rows[0].id, after: req.body });
+    return { id: r.rows[0].id };
+  });
+  app.post('/announcements/:id/archive', { preHandler: owner(), schema: { params: { type: 'object', properties: { id: { type: 'string', format: 'uuid' } } } } }, async (req) => {
+    const r = await db.query('UPDATE announcements SET active = false WHERE id = $1 AND active RETURNING id', [req.params.id]);
+    if (!r.rows[0]) throw new HttpError(404, 'not_found');
+    await audit(db, { req, action: 'announcement.archive', targetType: 'announcement', targetId: req.params.id });
+    return { ok: true };
+  });
+
+  // Режим обслуживания: включение — с повторной проверкой и подтверждением; выключение — всегда доступно владельцу.
+  app.post('/maintenance/enable', { preHandler: owner({ stepup: true, noCooldown: true }), schema: { body: { type: 'object', required: ['confirm', 'reason'], properties: { confirm: { type: 'boolean' }, reason: { type: 'string' }, message: { type: 'string', maxLength: 500 } } } } }, async (req) => {
+    const reason = requireConfirm(req.body);
+    return tx(db, async (q) => {
+      const before = await getSetting(q, 'maintenance');
+      const after = { enabled: true, message: req.body.message || '' };
+      await putSetting(q, 'maintenance', after, req.auth.user.id);
+      await audit(q, { req, action: 'maintenance.enable', targetType: 'setting', targetId: 'maintenance', before, after, reason });
+      return after;
+    });
+  });
+  app.post('/maintenance/disable', { preHandler: owner(), schema: { body: { type: 'object', properties: { reason: { type: 'string' } } } } }, async (req) => {
+    return tx(db, async (q) => {
+      const before = await getSetting(q, 'maintenance');
+      const after = { enabled: false, message: '' };
+      await putSetting(q, 'maintenance', after, req.auth.user.id);
+      await audit(q, { req, action: 'maintenance.disable', targetType: 'setting', targetId: 'maintenance', before, after, reason: req.body?.reason || 'owner' });
+      return after;
+    });
+  });
+
+  app.put('/disabled-features', { preHandler: owner({ stepup: true, noCooldown: true }), schema: { body: { type: 'object', required: ['features', 'reason'], properties: { features: { type: 'array', maxItems: 50, items: { type: 'string', pattern: '^[a-z0-9_.]{1,60}$' } }, reason: { type: 'string' } } } } }, async (req) => {
+    const reason = validateReason(req.body.reason);
+    if (req.body.features.includes('chat.reply')) throw new HttpError(400, 'feature_protected');
+    return tx(db, async (q) => {
+      const before = await getSetting(q, 'disabled_features');
+      await putSetting(q, 'disabled_features', req.body.features, req.auth.user.id);
+      await audit(q, { req, action: 'settings.features', targetType: 'setting', targetId: 'disabled_features', before, after: req.body.features, reason });
+      return { ok: true };
+    });
+  });
+
+  // Рассылка: сначала предпросмотр (текст + аудитория), затем отправка с подтверждающим кодом.
+  const audiences = { all: `role IN ('patient','doctor','clinic')`, patients: `role = 'patient'`, doctors: `role = 'doctor'`, clinics: `role = 'clinic'` };
+  const bSchema = { type: 'object', required: ['body', 'audience'], properties: { body: { type: 'string', minLength: 1, maxLength: 2000 }, audience: { enum: Object.keys(audiences) } } };
+  const sign = (b, a, n, exp) => hmac(cfg.hmacKey, `${b}|${a}|${n}|${exp}`);
+  async function count(a) { return (await db.query(`SELECT count(*)::int n FROM users WHERE status = 'active' AND ${audiences[a]}`)).rows[0].n; }
+
+  app.post('/broadcast/preview', { preHandler: owner(), schema: { body: bSchema } }, async (req) => {
+    const n = await count(req.body.audience);
+    const exp = Date.now() + 10 * 60e3;
+    return { body: req.body.body, audience: req.body.audience, recipients: n, confirmToken: `${exp}.${sign(req.body.body, req.body.audience, n, exp)}` };
+  });
+  app.post('/broadcast', { preHandler: owner({ stepup: true, noCooldown: true }), schema: { body: { ...bSchema, required: ['body', 'audience', 'confirmToken', 'confirm'], properties: { ...bSchema.properties, confirmToken: { type: 'string' }, confirm: { type: 'boolean' }, reason: { type: 'string' } } } } }, async (req) => {
+    requireConfirm(req.body, false);
+    const n = await count(req.body.audience);
+    const [exp, sig] = req.body.confirmToken.split('.');
+    if (!(Number(exp) > Date.now()) || !safeEqual(sig || '', sign(req.body.body, req.body.audience, n, exp))) throw new HttpError(409, 'preview_mismatch');
+    return tx(db, async (q) => {
+      const r = await q.query('INSERT INTO broadcasts(body, audience, recipients, created_by) VALUES($1,$2,$3,$4) RETURNING id', [req.body.body, req.body.audience, n, req.auth.user.id]);
+      await audit(q, { req, action: 'broadcast.send', targetType: 'broadcast', targetId: r.rows[0].id, after: { audience: req.body.audience, recipients: n, body: req.body.body }, reason: req.body.reason || 'broadcast' });
+      return { id: r.rows[0].id, recipients: n };
+    });
+  });
+}

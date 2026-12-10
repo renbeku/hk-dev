@@ -1,0 +1,114 @@
+// Тарифы, возможности и подписки. Тариф никогда не меняет отметку «Проверено HealKap».
+import { audit, tx, HttpError, validateReason } from '../lib.js';
+
+const uuid = { type: 'string', format: 'uuid' };
+
+/** Действующие возможности аккаунта: тариф + личные переопределения. Защищённые всегда включены. */
+export async function entitlements(q, userId, at = new Date()) {
+  const sub = await q.query('SELECT plan_id FROM subscriptions WHERE user_id = $1 AND effective_at <= $2 ORDER BY effective_at DESC LIMIT 1', [userId, at]);
+  const plan = sub.rows[0]?.plan_id || 'free';
+  const f = await q.query(
+    `SELECT f.key, f.protected, f.value_type,
+            CASE WHEN f.protected AND f.value_type = 'bool' THEN 'true'::jsonb ELSE coalesce(o.value, pf.value) END AS value
+       FROM features f
+       LEFT JOIN plan_features pf ON pf.feature_key = f.key AND pf.plan_id = $1
+       LEFT JOIN account_feature_overrides o ON o.feature_key = f.key AND o.user_id = $2 AND (o.until IS NULL OR o.until > $3)`,
+    [plan, userId, at]);
+  const dis = (await q.query(`SELECT value FROM platform_settings WHERE key = 'disabled_features'`)).rows[0]?.value || [];
+  return { plan, features: Object.fromEntries(f.rows.map((r) => [r.key, r.value])), disabledByPlatform: dis };
+}
+
+function validateFeatureValue(feat, value) {
+  if (feat.protected) throw new HttpError(400, 'feature_protected', { key: feat.key });
+  if (feat.value_type === 'bool' && typeof value !== 'boolean') throw new HttpError(400, 'bad_value', { key: feat.key });
+  if (feat.value_type === 'int' && !(Number.isInteger(value) && value >= 0 && value <= 100000)) throw new HttpError(400, 'bad_value', { key: feat.key });
+}
+
+export default async function (app) {
+  const { db } = app;
+  const owner = (o = {}) => app.panel({ owner: true, ...o });
+
+  app.get('/plans', { preHandler: owner() }, async () => {
+    const plans = (await db.query('SELECT * FROM plans ORDER BY rank')).rows;
+    const features = (await db.query('SELECT * FROM features ORDER BY key')).rows;
+    const pf = (await db.query('SELECT * FROM plan_features')).rows;
+    return { plans, features, values: pf };
+  });
+
+  // Изменение возможностей тарифа — глобальное изменение: повторная проверка, причина, запрет в период «охлаждения».
+  app.put('/plans/:id/features', {
+    preHandler: owner({ stepup: true, noCooldown: true }),
+    schema: { body: { type: 'object', required: ['features', 'reason'], properties: { features: { type: 'object', maxProperties: 50 }, reason: { type: 'string' } } } },
+  }, async (req) => {
+    const reason = validateReason(req.body.reason);
+    return tx(db, async (q) => {
+      const plan = await q.query('SELECT id FROM plans WHERE id = $1', [req.params.id]);
+      if (!plan.rows[0]) throw new HttpError(404, 'not_found');
+      const feats = Object.fromEntries((await q.query('SELECT * FROM features')).rows.map((f) => [f.key, f]));
+      const before = {}, after = {};
+      for (const [k, v] of Object.entries(req.body.features)) {
+        if (!feats[k]) throw new HttpError(400, 'unknown_feature', { key: k });
+        validateFeatureValue(feats[k], v);
+        const cur = await q.query('SELECT value FROM plan_features WHERE plan_id=$1 AND feature_key=$2', [req.params.id, k]);
+        before[k] = cur.rows[0]?.value ?? null; after[k] = v;
+        await q.query(`INSERT INTO plan_features(plan_id, feature_key, value) VALUES($1,$2,$3) ON CONFLICT (plan_id, feature_key) DO UPDATE SET value = EXCLUDED.value`, [req.params.id, k, JSON.stringify(v)]);
+      }
+      await audit(q, { req, action: 'plan.features', targetType: 'plan', targetId: req.params.id, before, after, reason });
+      return { ok: true };
+    });
+  });
+
+  app.get('/accounts', { preHandler: owner() }, async (req) =>
+    (await db.query(
+      `SELECT p.user_id, p.kind, u.display_name, p.verified,
+              coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = p.user_id AND s.effective_at <= now() ORDER BY effective_at DESC LIMIT 1), 'free') AS plan
+         FROM profiles p JOIN users u ON u.id = p.user_id
+        WHERE ($1::text IS NULL OR u.display_name ILIKE '%' || $1 || '%') ORDER BY u.display_name LIMIT 100`, [req.query.q || null])).rows);
+
+  app.get('/accounts/:id/entitlements', { preHandler: owner(), schema: { params: { type: 'object', properties: { id: uuid } } } }, async (req) => entitlements(db, req.params.id));
+
+  const subBody = { type: 'object', required: ['userId', 'planId'], properties: { userId: uuid, planId: { type: 'string', maxLength: 20 }, effectiveAt: { type: 'string', format: 'date-time' }, reason: { type: 'string' } } };
+  async function diff(userId, planId, effectiveAt) {
+    const profile = await db.query('SELECT verified FROM profiles WHERE user_id = $1', [userId]);
+    if (!profile.rows[0]) throw new HttpError(404, 'not_found');
+    const newPlan = await db.query('SELECT id FROM plans WHERE id = $1', [planId]);
+    if (!newPlan.rows[0]) throw new HttpError(400, 'unknown_plan');
+    const at = effectiveAt ? new Date(effectiveAt) : new Date();
+    const cur = await entitlements(db, userId, at);
+    const next = await db.query(
+      `SELECT f.key, f.title, CASE WHEN f.protected AND f.value_type='bool' THEN 'true'::jsonb ELSE coalesce(o.value, pf.value) END AS value
+         FROM features f LEFT JOIN plan_features pf ON pf.feature_key=f.key AND pf.plan_id=$1
+         LEFT JOIN account_feature_overrides o ON o.feature_key=f.key AND o.user_id=$2 AND (o.until IS NULL OR o.until > $3)`, [planId, userId, at]);
+    const titles = Object.fromEntries((await db.query('SELECT key, title FROM features')).rows.map((r) => [r.key, r.title]));
+    const changes = next.rows.filter((r) => JSON.stringify(r.value) !== JSON.stringify(cur.features[r.key])).map((r) => ({ key: r.key, title: titles[r.key], from: cur.features[r.key], to: r.value }));
+    return { currentPlan: cur.plan, newPlan: planId, effectiveAt: at.toISOString(), changes, verified: profile.rows[0].verified, verifiedUnchanged: true };
+  }
+  app.post('/subscriptions/preview', { preHandler: owner(), schema: { body: subBody } }, (req) => diff(req.body.userId, req.body.planId, req.body.effectiveAt));
+  app.post('/subscriptions', { preHandler: owner(), schema: { body: subBody } }, async (req) => {
+    const reason = validateReason(req.body.reason);
+    const d = await diff(req.body.userId, req.body.planId, req.body.effectiveAt);
+    await tx(db, async (q) => {
+      await q.query('INSERT INTO subscriptions(user_id, plan_id, effective_at, created_by) VALUES($1,$2,$3,$4)', [req.body.userId, req.body.planId, d.effectiveAt, req.auth.user.id]);
+      await audit(q, { req, action: 'subscription.change', targetType: 'user', targetId: req.body.userId, before: { plan: d.currentPlan }, after: { plan: d.newPlan, effectiveAt: d.effectiveAt }, reason });
+    });
+    return d;
+  });
+
+  // Личное переопределение возможности (например, подарочный доступ к маркетплейсу).
+  app.post('/accounts/:id/overrides', {
+    preHandler: owner(),
+    schema: { params: { type: 'object', properties: { id: uuid } }, body: { type: 'object', required: ['feature', 'reason'], properties: { feature: { type: 'string' }, value: {}, until: { type: ['string', 'null'], format: 'date-time' }, reason: { type: 'string' }, clear: { type: 'boolean' } } } },
+  }, async (req) => {
+    const reason = validateReason(req.body.reason);
+    return tx(db, async (q) => {
+      const feat = (await q.query('SELECT * FROM features WHERE key = $1', [req.body.feature])).rows[0];
+      if (!feat) throw new HttpError(400, 'unknown_feature');
+      validateFeatureValue(feat, req.body.value);
+      const before = (await q.query('SELECT value, until FROM account_feature_overrides WHERE user_id=$1 AND feature_key=$2', [req.params.id, feat.key])).rows[0] || null;
+      if (req.body.clear) await q.query('DELETE FROM account_feature_overrides WHERE user_id=$1 AND feature_key=$2', [req.params.id, feat.key]);
+      else await q.query(`INSERT INTO account_feature_overrides(user_id, feature_key, value, until) VALUES($1,$2,$3,$4) ON CONFLICT (user_id, feature_key) DO UPDATE SET value=EXCLUDED.value, until=EXCLUDED.until`, [req.params.id, feat.key, JSON.stringify(req.body.value), req.body.until || null]);
+      await audit(q, { req, action: 'account.override', targetType: 'user', targetId: req.params.id, before, after: req.body.clear ? null : { feature: feat.key, value: req.body.value, until: req.body.until || null }, reason });
+      return { ok: true };
+    });
+  });
+}
