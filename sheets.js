@@ -386,7 +386,8 @@
   const secHTML = () => `
     <div class="st-list">
       <div class="st-row"><div><b>Двухфакторная защита</b><small>Код из СМС при входе</small></div>${swHTML('twofa', SEC.twofa)}</div>
-      <div class="st-row"><div><b>Вход по Face ID</b><small>Быстрый вход без пароля</small></div>${swHTML('bio', !!(window.hkFace && hkFace.enabled()))}</div>
+      <div class="st-row"><div><b>Код-пароль</b><small>6 цифр при запуске приложения</small></div>${swHTML('pass', !!(window.hkLock && hkLock.has()))}</div>
+      <div class="st-row"><div><b>Вход по Face ID</b><small>Разблокировка при запуске</small></div>${swHTML('bio', !!(window.hkFace && hkFace.enabled()))}</div>
     </div>
     <h4 class="st-h">Сменить пароль</h4>
     <form class="st-form" id="pwForm" autocomplete="off">
@@ -436,8 +437,14 @@
     const rg = e.target.closest('[data-region]');
     if (rg && mode === 'region') { REG.r = rg.dataset.region; $('regVal').textContent = REG.r; body.innerHTML = regHTML(); toast('Регион: ' + REG.r); return; }
     const sw = e.target.closest('[data-sw]');
+    if (sw && mode === 'security' && sw.dataset.sw === 'pass') {
+      const L = window.hkLock; if (!L) return; const was = L.has();
+      close(); setTimeout(() => (was ? L.remove(() => toast('Код-пароль выключен')) : L.set(() => toast('Код-пароль включён'))), 320);
+      return;
+    }
     if (sw && mode === 'security' && sw.dataset.sw === 'bio') {
       const F = window.hkFace; if (!F) return;
+      if (!F.enabled() && !(window.hkLock && hkLock.has())) { toast('Сначала включите код-пароль'); return; }
       if (F.enabled()) { F.disable(); sw.classList.remove('on'); toast('Вход по Face ID выключен'); return; }
       F.enable().then(ok => { sw.classList.toggle('on', ok); toast(ok ? 'Вход по Face ID включён' : F.supported ? 'Не удалось подтвердить Face ID' : 'Face ID недоступен на этом устройстве'); });
       return;

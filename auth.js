@@ -49,7 +49,6 @@
       </label>
       <p class="au-err" id="auPhoneErr" role="alert"></p>
       <button class="au-cta" id="auSend" disabled>Получить код</button>
-      <button class="au-cta pv-sec" id="auFace" type="button" hidden><svg class="au-fid" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 10v1.5M15 10v1.5M12 10v3.5h-1M9 16c1.7 1.3 4.3 1.3 6 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Войти по Face ID</button>
     </div>
     <div class="au-foot">
       <p class="au-fine">Продолжая, вы соглашаетесь с условиями использования и политикой конфиденциальности.</p>
@@ -232,8 +231,74 @@
     } catch (_) { return null; }
   };
   window.hkFace = FID;
-  function syncFace() { const b = $('auFace'); if (b) b.hidden = !FID.enabled(); }
-  $('auFace').addEventListener('click', async () => { const a = await FID.verify(); if (a) login(a, false); else toast('Не удалось подтвердить Face ID'); });
+  function syncFace() {}
+
+  /* ---------- блокировка при запуске: Face ID и код-пароль (6 цифр) ---------- */
+  const sha = async str => { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str)); return b64(b); };
+  const lk = document.createElement('section'); lk.className = 'au lk'; lk.id = 'lockScr'; lk.hidden = true;
+  lk.innerHTML = `<div class="lk-body">
+    <img class="lk-logo" src="assets/icons/login-logo.png" alt="HealKap">
+    <h1 id="lkTitle">Введите код-пароль</h1>
+    <p class="au-sub" id="lkSub"></p>
+    <div class="lk-dots" id="lkDots"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <p class="au-err" id="lkErr" role="alert"></p>
+    <div class="lk-pad" id="lkPad">${[1,2,3,4,5,6,7,8,9].map(n => `<button type="button" class="lk-key glass" data-k="${n}">${n}</button>`).join('')}
+      <button type="button" class="lk-key lk-fid" id="lkFace" aria-label="Face ID"><svg viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 10v1.5M15 10v1.5M12 10v3.5h-1M9 16c1.7 1.3 4.3 1.3 6 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button type="button" class="lk-key glass" data-k="0">0</button>
+      <button type="button" class="lk-key lk-del" id="lkDel" aria-label="Удалить"><svg viewBox="0 0 24 24"><path d="M9 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-6-6 6-6zM12 10l4 4M16 10l-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
+    <button class="au-link" id="lkForgot" type="button">Забыли код?</button>
+    <button class="au-link" id="lkCancel" type="button" hidden>Отмена</button>
+  </div>`;
+  document.getElementById('phone').appendChild(lk);
+  const LOCK = { mode: 'unlock', val: '', first: '', tries: 0, until: 0, done: null, hiddenAt: 0 };
+  LOCK.has = () => !!LS.get('hk_lock');
+  LOCK.on = () => !!(LS.get('hk_session') && (LOCK.has() || FID.enabled()));
+  const dots = () => lk.querySelectorAll('#lkDots i').forEach((d, i) => d.classList.toggle('on', i < LOCK.val.length));
+  const setTxt = (t, sub) => { $('lkTitle').textContent = t; $('lkSub').textContent = sub || ''; $('lkErr').textContent = ''; };
+  LOCK.hide = () => { lk.classList.remove('open'); setTimeout(() => { lk.hidden = true; }, 300); };
+  LOCK.show = (mode, done) => {
+    LOCK.mode = mode; LOCK.val = ''; LOCK.first = ''; LOCK.done = done || null; dots();
+    const unl = mode === 'unlock', ask = mode === 'confirm';
+    setTxt(unl || ask ? 'Введите код-пароль' : 'Придумайте код-пароль', unl || ask ? '' : '6 цифр. Он будет запрашиваться при запуске приложения.');
+    $('lkForgot').hidden = !unl; $('lkCancel').hidden = unl;
+    $('lkFace').style.visibility = unl && FID.enabled() ? 'visible' : 'hidden';
+    lk.hidden = false; requestAnimationFrame(() => lk.classList.add('open'));
+    if (unl && FID.enabled() && FID.supported) setTimeout(tryFace, 450);
+  };
+  async function tryFace() { if (lk.hidden || LOCK.mode !== 'unlock') return; const a = await FID.verify(); if (a) LOCK.hide(); }
+  const bad = async t => { $('lkErr').textContent = t; const d = $('lkDots'); d.classList.remove('shake'); void d.offsetWidth; d.classList.add('shake'); LOCK.val = ''; dots(); };
+  async function submit() {
+    const v = LOCK.val;
+    if (LOCK.mode === 'unlock' || LOCK.mode === 'confirm') {
+      if (Date.now() < LOCK.until) return bad('Слишком много попыток. Подождите ' + Math.ceil((LOCK.until - Date.now()) / 1000) + ' с');
+      const o = LS.get('hk_lock'); const ok = o && (await sha(o.salt + v)) === o.hash;
+      if (ok) { LOCK.tries = 0; const d = LOCK.done; LOCK.hide(); d && d(); return; }
+      if (++LOCK.tries >= 5) { LOCK.tries = 0; LOCK.until = Date.now() + 30000; return bad('Слишком много попыток. Подождите 30 с'); }
+      return bad('Неверный код-пароль');
+    }
+    if (LOCK.mode === 'set1') { LOCK.first = v; LOCK.val = ''; LOCK.mode = 'set2'; dots(); setTxt('Повторите код-пароль', ''); return; }
+    if (LOCK.mode === 'set2') {
+      if (v !== LOCK.first) { LOCK.mode = 'set1'; LOCK.first = ''; setTxt('Придумайте код-пароль', ''); return bad('Коды не совпали. Попробуйте ещё раз'); }
+      const salt = b64(rnd(12)); LS.set('hk_lock', { salt, hash: await sha(salt + v) });
+      const d = LOCK.done; LOCK.hide(); d && d();
+    }
+  }
+  lk.addEventListener('click', e => {
+    const k = e.target.closest('[data-k]');
+    if (k && LOCK.val.length < 6) { LOCK.val += k.dataset.k; dots(); if (LOCK.val.length === 6) setTimeout(submit, 120); return; }
+    if (e.target.closest('#lkDel')) { LOCK.val = LOCK.val.slice(0, -1); dots(); }
+    if (e.target.closest('#lkFace') && LOCK.mode === 'unlock') tryFace();
+    if (e.target.closest('#lkForgot') && confirm('Выйти из аккаунта? Войти можно будет заново по номеру телефона.')) window.hkLogout();
+    if (e.target.closest('#lkCancel')) { LOCK.hide(); LOCK.done = null; window.dispatchEvent(new Event('hk-lock-cancel')); }
+  });
+  lk.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
+  lk.addEventListener('touchend', e => e.stopPropagation(), { passive: true });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) LOCK.hiddenAt = Date.now();
+    else if (LOCK.hiddenAt && Date.now() - LOCK.hiddenAt > 60000 && LOCK.on() && lk.hidden && layer.hidden) LOCK.show('unlock');
+  });
+  window.hkLock = { has: LOCK.has, set: done => LOCK.show('set1', done), remove: done => LOCK.show('confirm', () => { try { localStorage.removeItem('hk_lock'); } catch (_) {} FID.disable(); done && done(); }) };
 
   /* ---------- вход / выход ---------- */
   function login(a, fresh) {
@@ -245,9 +310,9 @@
   }
   function open() {
     layer.hidden = false; $('auPhone').value = ''; phone = ''; $('auSend').disabled = true; pending = null; mailAt = 0;
-    syncFace(); go('phone'); requestAnimationFrame(() => layer.classList.add('open'));
+    go('phone'); requestAnimationFrame(() => layer.classList.add('open'));
   }
-  window.hkLogout = () => { saveFromPatient(); try { localStorage.removeItem('hk_session'); } catch (_) {} open(); };
+  window.hkLogout = () => { saveFromPatient(); try { ['hk_session', 'hk_fid', 'hk_lock'].forEach(k => localStorage.removeItem(k)); } catch (_) {} LOCK.hide(); open(); };
   document.addEventListener('submit', e => { if (e.target.id === 'piForm') setTimeout(saveFromPatient, 0); });
 
   /* ---------- ссылка подтверждения из письма ---------- */
@@ -256,5 +321,5 @@
 
   /* ---------- старт ---------- */
   const sess = LS.get('hk_session'), a0 = sess && accts()[sess];
-  if (a0) { applyAcct(a0); if (FID.enabled() && FID.supported) { open(); setTimeout(async () => { const a = await FID.verify(); if (a) login(a, false); }, 400); } } else { LS.set('hk_session', null); open(); }
+  if (a0) { applyAcct(a0); if (LOCK.on()) LOCK.show('unlock'); } else { LS.set('hk_session', null); open(); }
 })();
