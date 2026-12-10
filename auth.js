@@ -39,6 +39,7 @@
   layer.className = 'au'; layer.id = 'auth'; layer.hidden = true;
   layer.innerHTML = `
   <div class="au-step" data-step="phone">
+    <button class="au-lang glass" id="auLang" type="button" aria-label="Language"><svg><use href="#i-globe"/></svg><span id="auLangName" data-no-i18n></span></button>
     <div class="au-body">
       <img class="au-logo" src="assets/icons/login-logo.png" alt="HealKap">
       <h1>Вход в HealKap</h1>
@@ -100,6 +101,20 @@
   </div>`;
   document.getElementById('phone').appendChild(layer);
   if (!document.getElementById('i-mail')) document.querySelector('svg defs, svg').insertAdjacentHTML('beforeend', '<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.6 4.6L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-mail" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="3.2"/><path d="M4.5 8l7.5 5.5L19.5 8"/></g></symbol>');
+
+  /* ---------- язык на экране входа (по умолчанию English) ---------- */
+  const LG = window.HK_LANGS || [['en', 'English', 'English']];
+  const curL = LG.find(x => x[0] === (window.HK_LANG || 'en')) || LG[0];
+  $('auLangName').textContent = curL[1];
+  const lgBox = document.createElement('div'); lgBox.className = 'au-langs'; lgBox.hidden = true; lgBox.setAttribute('data-no-i18n', '');
+  lgBox.innerHTML = '<div class="au-lg-card"><div class="tg-list">' + LG.map(([c, n, e]) => `<button class="tg-row" data-lg="${c}" type="button"><div><b>${n}</b>${e !== n ? `<small>${e}</small>` : ''}</div>${c === curL[0] ? '<svg class="tg-check" viewBox="0 0 24 24"><path d="M4.5 12.8l4.6 4.6L19.5 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}</button>`).join('') + '</div></div>';
+  layer.appendChild(lgBox);
+  $('auLang').addEventListener('click', () => { lgBox.hidden = false; });
+  lgBox.addEventListener('click', e => {
+    const b = e.target.closest('[data-lg]');
+    if (!b) { lgBox.hidden = true; return; }
+    if (b.dataset.lg !== curL[0]) { try { localStorage.setItem('hk_lang', b.dataset.lg); } catch (_) {} location.reload(); } else lgBox.hidden = true;
+  });
 
   const steps = {}; layer.querySelectorAll('.au-step').forEach(s => steps[s.dataset.step] = s);
   let cur = 'phone';
@@ -302,7 +317,7 @@
 
   /* ---------- вход / выход ---------- */
   function login(a, fresh) {
-    LS.set('hk_session', a.phone); applyAcct(a); mailAt = 0;
+    LS.set('hk_session', a.phone); if (window.HK_AUTO_EN && !localStorage.getItem('hk_lang')) { location.reload(); return; } applyAcct(a); mailAt = 0;
     layer.classList.remove('open'); setTimeout(() => { layer.hidden = true; }, 350);
     if (window.show) show('feed');
     if (!a.emailOk) setTimeout(() => toast('Подтвердите email: письмо со ссылкой отправлено'), 500);
