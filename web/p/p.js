@@ -124,6 +124,22 @@ $('pShare').addEventListener('click', () => {
   else if (navigator.clipboard) navigator.clipboard.writeText(location.href).then(() => toast('Ссылка скопирована'), () => toast('Не удалось скопировать ссылку'));
 });
 
+// Фон платформы: его меняет суперадмин в панели («Настройки»). Страница берёт ночной вариант, потому что оформление тёмное.
+// Если сервер не ответил, остаётся фон из стилей приложения.
+const BG_URL = /^\/api\/public\/background\/[0-9a-f-]{36}$/;
+async function applyPlatformBg() {
+  try {
+    const r = await fetch('/api/public/config', { credentials: 'omit' });
+    if (!r.ok) return;
+    const t = (await r.json()).theme?.night;
+    const bg = document.querySelector('.bg');
+    if (!t || !bg || typeof t.value !== 'string' || (t.type === 'color' && t.value === '#0b1220')) return; // #0b1220 — значение по умолчанию, фон ещё не менялся
+    if (t.type === 'image' && BG_URL.test(t.value)) bg.style.setProperty('background', `linear-gradient(rgba(13,7,6,.58),rgba(13,7,6,.58)), url(${t.value}) center top/cover no-repeat`);
+    else if (t.type === 'color' || t.type === 'gradient') bg.style.setProperty('background', t.value);
+  } catch { /* остаётся фон по умолчанию */ }
+}
+applyPlatformBg();
+
 (async () => {
   const nick = decodeURIComponent((location.pathname.match(/^\/p\/([^/]+)\/?$/) || [])[1] || '');
   if (!/^[A-Za-z0-9_.]{3,30}$/.test(nick)) return state('Страница не найдена', 'Проверьте ссылку.');
