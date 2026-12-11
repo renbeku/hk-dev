@@ -173,7 +173,7 @@ location ^~ /p/app/ {
   add_header X-Content-Type-Options nosniff always;
   add_header Cache-Control "no-cache" always;
 }
-location ~ ^/p/[A-Za-z0-9_.]{3,30}/?\$ {
+location ~ ^/p/[A-Za-z0-9_.]+/?\$ {
   root $HK_WEB_ADMIN_DIR;
   try_files /p/index.html =404;
   add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
