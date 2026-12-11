@@ -60,6 +60,11 @@ test('фон-изображение: загрузка только владел�
   assert.equal((await S.owner.put('/api/panel/settings/panel-background', { url: up.json.url })).status, 200);
   assert.equal((await S.admin.get('/api/panel/me')).json.panelBg, up.json.url);
   assert.equal((await S.owner.put('/api/panel/settings/panel-background', { url: null })).status, 200);
+  assert.equal((await S.admin.get('/api/panel/me')).json.panelTitle, 'GOR ASATUROVICH');
+  assert.equal((await S.admin.put('/api/panel/settings/panel-title', { text: 'X' })).status, 403);
+  assert.equal((await S.owner.put('/api/panel/settings/panel-title', { text: 'x'.repeat(41) })).status, 400);
+  assert.equal((await S.owner.put('/api/panel/settings/panel-title', { text: '  <b>Gor</b> A  ' })).json.text, 'bGor/b A');
+  assert.equal((await S.owner.put('/api/panel/settings/panel-title', { text: 'GOR ASATUROVICH' })).status, 200);
   assert.equal((await S.admin.get('/api/panel/me')).json.panelBg, null);
 });
 

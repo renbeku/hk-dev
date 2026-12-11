@@ -77,6 +77,17 @@ export default async function (app) {
     });
   });
 
+  // Надпись в шапке Главной. Только текст: клиент выводит её как текст, без разметки.
+  app.put('/panel-title', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['text'], additionalProperties: false, properties: { text: { type: 'string', maxLength: 40 } } } } }, async (req) => {
+    const text = req.body.text.replace(/[\u0000-\u001f\u007f<>]/g, '').trim();
+    return tx(db, async (q) => {
+      const before = await getSetting(q, 'panel_title');
+      await putSetting(q, 'panel_title', { text }, req.auth.user.id);
+      await audit(q, { req, action: 'settings.panel_title', targetType: 'setting', targetId: 'panel_title', before, after: { text } });
+      return { ok: true, text };
+    });
+  });
+
   app.post('/announcements', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['title', 'body'], properties: { title: { type: 'string', minLength: 1, maxLength: 120 }, body: { type: 'string', minLength: 1, maxLength: 2000 } } } } }, async (req) => {
     const r = await db.query('INSERT INTO announcements(title, body, created_by) VALUES($1,$2,$3) RETURNING id', [req.body.title, req.body.body, req.auth.user.id]);
     await audit(db, { req, action: 'announcement.publish', targetType: 'announcement', targetId: r.rows[0].id, after: req.body });

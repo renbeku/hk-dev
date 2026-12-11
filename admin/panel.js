@@ -159,7 +159,7 @@ async function render() {
   const title = state.page === 'home' ? (own(state.me) ? 'Супер Админ' : 'Админ') : PAGE_DEFS[state.page].title;
   const seg = cur.pages.filter(visible);
   $app.replaceChildren(h('div', { class: 'shell' }, h('aside', { class: 'side' }, h('div', { class: 'brand' }, 'HealKap · панель'), tabs),
-    h('div', { class: 'col' }, h('header', { class: 'top' }, h('img', { class: 'logo', src: 'assets/shield.png', alt: 'HealKap', width: 44, height: 54 }), state.page === 'home' ? null : h('h1', {}, title)), main)));
+    h('div', { class: 'col' }, h('header', { class: 'top' }, h('img', { class: 'logo', src: 'assets/shield.png', alt: 'HealKap', width: 44, height: 54 }), state.page === 'home' ? h('div', { class: 'owner-name' }, state.me.panelTitle || '') : h('h1', {}, title)), main)));
   if (seg.length > 1) main.append(h('div', { class: 'tabsub pages' }, seg.map((p) => h('button', { class: 'chip ' + (state.page === p ? 'on' : ''), onclick: () => go(p) }, PAGE_DEFS[p].title))));
   if (state.me.cooldownUntil) main.append(h('div', { class: 'banner' }, `После смены ключей глобальные изменения закрыты до ${fmt(state.me.cooldownUntil)}.`));
   try { await PAGES[state.page](main); } catch (e) { main.append(h('div', { class: 'banner red' }, e.message)); }
@@ -512,6 +512,11 @@ const prepareImage = async (file) => {
   return c.toDataURL('image/jpeg', 0.85).split(',')[1];
 };
 
+function panelTitleCard() {
+  const inp = h('input', { type: 'text', maxlength: 40, value: state.me.panelTitle || '', placeholder: 'Надпись в шапке' });
+  return h('div', { class: 'card' }, h('h2', {}, 'Надпись в шапке'), h('p', { class: 'muted' }, 'Показывается рядом с логотипом на Главной. До 40 символов.'), inp,
+    h('button', { class: 'btn primary', onclick: async () => { const r = await act(() => api('PUT', '/settings/panel-title', { text: inp.value }), 'Надпись сохранена'); if (r) { state.me.panelTitle = r.text; inp.value = r.text; } } }, 'Сохранить'));
+}
 function panelBgCard(s) {
   const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none' });
   const pick = h('button', { class: 'btn primary', type: 'button', onclick: () => file.click() }, 'Выбрать изображение');
@@ -526,7 +531,7 @@ function panelBgCard(s) {
 async function pgSettings(el) {
   el.append(sessionCard());
   const s = await api('GET', '/settings');
-  el.append(panelBgCard(s));
+  el.append(panelTitleCard(), panelBgCard(s));
   // Фон с предпросмотром
   // Уменьшаем фото до 1600 px по длинной стороне и сохраняем как JPEG: быстрее грузится и проходит лимит сервера.
   const mk = (title, cur) => {
