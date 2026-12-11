@@ -516,8 +516,7 @@ async function pgSubs(el) {
 }
 
 function bgStyle(b) { return b.type === 'image' ? `background-image:url("${b.value.replace(/["()\\]/g, '')}")` : `background:${b.value.replace(/[;"<>]/g, '')}`; }
-const sessionCard = () => h('div', { class: 'card row sp' }, h('div', {}, h('b', {}, 'Сеанс'), h('div', { class: 'muted' }, own(state.me) ? 'Владелец платформы' : 'Администратор')),
-  h('button', { class: 'btn', onclick: async () => { await act(() => api('POST', '/auth/logout', {})); state.me = null; renderLogin(); } }, 'Выйти'));
+const sessionCard = () => h('button', { class: 'btn danger logout', style: 'width:100%;margin:6px 0 18px', onclick: async () => { await act(() => api('POST', '/auth/logout', {})); state.me = null; renderLogin(); } }, 'Выйти из аккаунта');
 const prepareImage = async (file) => {
   // Читаем файл как data:-адрес: политика безопасности страницы разрешает data:, но не blob:.
   const src = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => rej(new Error('Не удалось прочитать файл.')); fr.readAsDataURL(file); });
@@ -660,7 +659,6 @@ function panelBgCard(s) {
     h('div', { class: 'row' }, pick, h('button', { class: 'btn', onclick: () => act(async () => { await api('PUT', '/settings/panel-background', { url: null }); applyPanelBg(null); }, 'Стандартный фон возвращён') }, 'Вернуть стандартный'), file));
 }
 async function pgSettings(el) {
-  el.append(sessionCard());
   const s = await api('GET', '/settings');
   el.append(panelTitleCard(), lockCard(), panelBgCard(s));
   // Фон с предпросмотром
@@ -700,6 +698,7 @@ async function pgSettings(el) {
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Отключение функций'), boxes, h('button', { class: 'btn', style: 'margin-top:8px', onclick: async () => { const r = await askReason('Отключение функций', 'Глобальное изменение.'); if (r) act(() => api('PUT', '/settings/disabled-features', { features: [...boxes.querySelectorAll('input:checked')].map((i) => i.value), reason: r }), 'Сохранено'); } }, 'Сохранить')));
   el.append(hkComposerCard());
   el.append(await hkHistoryCard());
+  el.append(sessionCard());
 }
 
 async function pgAudit(el) {
