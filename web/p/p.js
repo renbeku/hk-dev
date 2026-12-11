@@ -1,4 +1,4 @@
-/* Публичная страница врача или медцентра: healk.site/p/<ник>.
+/* Публичная страница врача или медцентра: healk.site/<ник> (и прежний адрес /p/<ник>).
    Данные: GET /api/public/profile/<ник>. Любой текст с сервера вставляется только через esc(). */
 'use strict';
 const $ = (id) => document.getElementById(id);
@@ -63,15 +63,15 @@ function render(d) {
   if (d.hours) about.push(row('clock', 'График работы', d.hours));
   if (d.address || d.city) about.push(row('pinf', 'Адрес', [d.city, d.address].filter(Boolean).join(', ')));
   if (d.languages.length) about.push(row('card', 'Языки', d.languages.join(', ')));
-  if ((d.clinics || []).length) about.push('<h3 class="desc-title">Место работы</h3>' + d.clinics.map((c) => row('pinf', c.name, [c.city, c.address].filter(Boolean).join(', ') || 'Медцентр', '/p/' + encodeURIComponent(c.nick))).join(''));
+  if ((d.clinics || []).length) about.push('<h3 class="desc-title">Место работы</h3>' + d.clinics.map((c) => row('pinf', c.name, [c.city, c.address].filter(Boolean).join(', ') || 'Медцентр', '/' + encodeURIComponent(c.nick))).join(''));
   if (d.bio) about.push(`<h3 class="desc-title">Описание</h3><p class="desc">${esc(d.bio).replace(/\n/g, '<br>')}</p>`);
   if (d.education.length) about.push(`<h3 class="desc-title">Образование и сертификаты</h3>` + d.education.map((e) => row('docs', e.title, [e.place, e.year].filter(Boolean).join(', ') || ' ')).join(''));
   const staff = org ? `<div class="org-docs frost"><b>Наши врачи</b><small>Врачей: <em>${d.staff.length}</em></small></div>` + (d.staff.length ? d.staff.map((s) => {
     const [sp] = PLAN_UI[s.plan] || PLAN_UI.free, tk = tickOf(s), sub2 = [s.specialty, s.experience_years != null && `стаж ${s.experience_years} ${yrs(s.experience_years)}`, s.city].filter(Boolean).join(', ');
-    return `<article class="review cdoc glass"><a class="review-head" href="/p/${encodeURIComponent(s.nick)}">
+    return `<article class="review cdoc glass"><a class="review-head" href="/${encodeURIComponent(s.nick)}">
         <span class="ava">${ava(s.name, s.avatar, false, sp)}</span>
         <span class="who"><b>${esc(s.name)}${tk ? ` <svg class="tick" role="img" aria-label="${tk[1]}"><use href="#b-${tk[0]}"/></svg>` : ''}</b><small>${esc(sub2)}</small><small class="rate">${s.rating ?? '—'} ${icon('star')}</small></span>
-      </a><a class="svc-book glass" href="/p/${encodeURIComponent(s.nick)}">Записаться</a></article>`;
+      </a><a class="svc-book glass" href="/${encodeURIComponent(s.nick)}">Записаться</a></article>`;
   }).join('') : '<div class="empty glass"><b>Врачи пока не добавлены</b></div>') : '';
 
   const services = d.services.map((c) => `
@@ -162,7 +162,7 @@ function tintBars(src) {
 applyPlatformBg();
 
 (async () => {
-  const nick = decodeURIComponent((location.pathname.match(/^\/p\/([^/]+)\/?$/) || [])[1] || '');
+  const nick = decodeURIComponent((location.pathname.match(/^\/(?:p\/)?([^/]+)\/?$/) || [])[1] || '');
   if (!/^[A-Za-z0-9_.]{3,30}$/.test(nick)) return state('Страница не найдена', 'Проверьте ссылку.');
   try {
     const r = await fetch('/api/public/profile/' + encodeURIComponent(nick), { headers: { accept: 'application/json' } });

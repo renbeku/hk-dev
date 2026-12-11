@@ -172,13 +172,22 @@ location /$HK_PANEL_PATH/ {
   add_header Referrer-Policy no-referrer always;
   add_header Cache-Control "no-cache" always;
 }
-# Публичная страница врача или медцентра: /p/<ник> отдаёт одну оболочку, данные она берёт из /api/public/profile/<ник>.
+# Публичная страница врача или медцентра: /ник (и прежний /p/ник) отдаёт одну оболочку, данные она берёт из /api/public/profile/<ник>.
 location ^~ /p/app/ {
   root $HK_WEB_ADMIN_DIR;
   add_header X-Content-Type-Options nosniff always;
   add_header Cache-Control "no-cache" always;
 }
 location ~ ^/p/[A-Za-z0-9_.]+/?\$ {
+  root $HK_WEB_ADMIN_DIR;
+  try_files /p/index.html =404;
+  add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+  add_header X-Content-Type-Options nosniff always;
+  add_header Referrer-Policy no-referrer always;
+  add_header Cache-Control "no-cache" always;
+}
+# healk.site/ник: страница профиля. Служебные адреса и имена файлов сюда не попадают.
+location ~ ^/(?!(?:api|garant|admin|assets|p|index|sw|app)(?:/|\$))(?![A-Za-z0-9_.]*\.(?:js|css|html?|json|png|jpe?g|gif|webp|svg|ico|txt|xml|map|webmanifest|woff2?)/?\$)[A-Za-z0-9][A-Za-z0-9_.]{2,29}/?\$ {
   root $HK_WEB_ADMIN_DIR;
   try_files /p/index.html =404;
   add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
