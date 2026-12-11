@@ -5,7 +5,8 @@ const ERR = {
   cooldown: 'Глобальные изменения временно закрыты после смены ключей.', reason_required: 'Укажите причину (не короче 3 символов).', confirm_required: 'Нужно подтверждение.',
   feature_protected: 'Эта возможность защищена от изменений.', clinical_data_forbidden: 'Клинические данные панели недоступны.', preview_mismatch: 'Текст или аудитория изменились. Повторите предпросмотр.',
   login_failed: 'Не удалось войти по ключу.', invalid_token: 'Ссылка недействительна или устарела.', stepup_failed: 'Проверка личности не пройдена.', bad_background: 'Недопустимое значение фона.',
-  bad_transition: 'Этот переход статуса недопустим.',
+  bad_transition: 'Этот переход статуса недопустим.', phone_exists: 'Этот номер уже зарегистрирован.', name_exists: 'Роль с таким названием уже есть.', role_in_use: 'Роль назначена админам: сначала смените им роль.',
+  code_exists: 'Такой промокод уже есть.', bad_participants: 'Выберите активного врача и активного пациента.', role_not_found: 'Роль не найдена.', not_found: 'Не найдено или уже изменено.',
 };
 const $app = document.getElementById('app');
 const state = { me: null, page: 'home', sub: null };
@@ -103,53 +104,316 @@ function renderEnroll(token) {
   draw(null); $app.replaceChildren(box);
 }
 
-// ---- Каркас ----
-const NAV = [
-  ['home', 'Главная', () => true], ['admins', 'Админы', (m) => m.role === 'superadmin'],
-  ['moderation', 'Модерация', () => true], ['subs', 'Подписки', (m) => m.role === 'superadmin'],
-  ['settings', 'Настройки', (m) => m.role === 'superadmin'], ['audit', 'Журнал', () => true], ['security', 'Безопасность', () => true],
+// ---- Иконки (статичные контуры, без внешних файлов) ----
+const ICONS = {
+  home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10', users: 'M9 11a3 3 0 100-6 3 3 0 000 6zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 5.2a3 3 0 010 5.6M18 14.3c1.8.8 3 2.8 3 5.7',
+  shield: 'M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6l8-3z', check: 'M12 21a9 9 0 100-18 9 9 0 000 18zM8 12.5l3 3 5-6',
+  finance: 'M3 17l6-6 4 4 8-8M15 7h6v6', gear: 'M12 15a3 3 0 100-6 3 3 0 000 6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1',
+  calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', tag: 'M3 12V4h8l10 10-8 8L3 12zM8 8h.01', bars: 'M5 20V12M12 20V4M19 20v-6', doc: 'M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3',
+  alert: 'M12 3l10 18H2L12 3zM12 10v5M12 18h.01', list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3z',
+  lock: 'M6 11h12v9H6zM8 11V8a4 4 0 118 0v3', chev: 'M9 6l6 6-6 6',
+};
+function icon(name, size = 24) {
+  const ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('width', size); s.setAttribute('height', size); s.setAttribute('class', 'ico');
+  for (const d of ICONS[name].split('M').filter(Boolean)) { const p = document.createElementNS(ns, 'path'); p.setAttribute('d', 'M' + d); s.append(p); }
+  return s;
+}
+const money = (minor, cur = 'RUB') => new Intl.NumberFormat('ru-RU', { style: 'currency', currency: cur, maximumFractionDigits: 2 }).format(minor / 100);
+const initial = (n) => (String(n || '?').trim()[0] || '?').toUpperCase();
+
+// ---- Каркас: разделы, нижнее меню из 5 пунктов ----
+const own = (m) => m.role === 'superadmin';
+const can = (m, p) => own(m) || m.permissions.includes(p);
+const PAGE_DEFS = {
+  accounts: { title: 'Аккаунты', sub: 'управление всеми профилями', icon: 'users', ok: (m) => can(m, 'accounts') },
+  admins: { title: 'Роли админов', sub: 'назначение и редактирование прав доступа', icon: 'shield', ok: own },
+  moderation: { title: 'Модерация', sub: 'проверка контента и документов', icon: 'check', ok: () => true },
+  records: { title: 'Записи', sub: 'приёмы: время, статус, участники', icon: 'calendar', ok: (m) => can(m, 'records') },
+  tariffs: { title: 'Тарифы и акции', sub: 'настройка цен, комиссий и промо', icon: 'tag', ok: own },
+  subs: { title: 'Подписки', sub: 'Free, Light, Pro и возможности', icon: 'star', ok: own },
+  stats: { title: 'Статистика', sub: 'аналитика и отчёты', icon: 'bars', ok: (m) => can(m, 'stats') },
+  licenses: { title: 'Лицензии и юр. данные', sub: 'контроль документов', icon: 'doc', ok: (m) => can(m, 'licenses') },
+  emergency: { title: 'Аварийный доступ', sub: 'экстренные действия', icon: 'alert', ok: own },
+  audit: { title: 'Логи', sub: 'журнал всех действий', icon: 'list', ok: () => true },
+  settings: { title: 'Настройки', sub: 'фон, обслуживание, объявления, рассылка', icon: 'gear', ok: own },
+  security: { title: 'Безопасность', sub: 'сеансы и восстановление доступа', icon: 'lock', ok: () => true },
+};
+const GROUPS = [
+  { id: 'home', label: 'Главная', icon: 'home', pages: ['home'] },
+  { id: 'users', label: 'Пользователи', icon: 'users', pages: ['accounts', 'admins', 'records'] },
+  { id: 'moderation', label: 'Модерация', icon: 'check', pages: ['moderation', 'licenses'] },
+  { id: 'finance', label: 'Финансы', icon: 'finance', pages: ['tariffs', 'subs', 'stats'] },
+  { id: 'settings', label: 'Настройки', icon: 'gear', pages: ['settings', 'audit', 'security', 'emergency'] },
 ];
-const PAGES = { home: pgHome, admins: pgAdmins, moderation: pgModeration, subs: pgSubs, settings: pgSettings, audit: pgAudit, security: pgSecurity };
+const PAGES = { home: pgHome, accounts: pgAccounts, admins: pgAdmins, records: pgRecords, moderation: pgModeration, licenses: pgLicenses, tariffs: pgTariffs, subs: pgSubs, stats: pgStats, settings: pgSettings, audit: pgAudit, security: pgSecurity, emergency: pgEmergency };
+const visible = (id) => id === 'home' || PAGE_DEFS[id].ok(state.me);
+const groupOf = (page) => GROUPS.find((g) => g.pages.includes(page));
+const go = (page) => { state.page = page; state.sub = null; render(); window.scrollTo(0, 0); };
 
 async function render() {
   const main = h('main');
-  const tabs = h('nav', { class: 'tabs' }, NAV.filter((n) => n[2](state.me)).map(([id, label]) => h('button', { class: state.page === id ? 'on' : '', onclick: () => { state.page = id; state.sub = null; render(); } }, label)));
+  const groups = GROUPS.filter((g) => g.pages.some(visible));
+  const cur = groupOf(state.page);
+  const tabs = h('nav', { class: 'tabs' }, groups.map((g) => h('button', { class: cur.id === g.id ? 'on' : '', onclick: () => go(g.pages.find(visible)) }, icon(g.icon, 22), h('span', {}, g.label))));
+  const title = state.page === 'home' ? (own(state.me) ? 'Супер Админ' : 'Админ') : PAGE_DEFS[state.page].title;
+  const seg = cur.pages.filter(visible);
   $app.replaceChildren(h('div', { class: 'shell' }, h('aside', { class: 'side' }, h('div', { class: 'brand' }, 'HealKap · панель'), tabs),
-    h('div', { class: 'col' }, h('header', { class: 'top' }, h('h1', {}, NAV.find((n) => n[0] === state.page)[1]), h('span', { class: 'badge' }, state.me.role === 'superadmin' ? 'Владелец' : 'Админ'),
+    h('div', { class: 'col' }, h('header', { class: 'top' }, h('h1', {}, title), h('span', { class: 'pill' }, own(state.me) ? 'Владелец' : 'Админ'),
       h('button', { class: 'btn sm', onclick: async () => { await act(() => api('POST', '/auth/logout', {})); state.me = null; renderLogin(); } }, 'Выйти')), main)));
+  if (seg.length > 1) main.append(h('div', { class: 'tabsub pages' }, seg.map((p) => h('button', { class: 'chip ' + (state.page === p ? 'on' : ''), onclick: () => go(p) }, PAGE_DEFS[p].title))));
   if (state.me.cooldownUntil) main.append(h('div', { class: 'banner' }, `После смены ключей глобальные изменения закрыты до ${fmt(state.me.cooldownUntil)}.`));
   try { await PAGES[state.page](main); } catch (e) { main.append(h('div', { class: 'banner red' }, e.message)); }
 }
 const reload = () => render();
 
+// Общие элементы интерфейса
+const pill = (text, kind = '') => h('span', { class: 'status ' + kind }, text);
+const chips = (items, current, onPick) => h('div', { class: 'tabsub' }, items.map(([id, label]) => h('button', { class: 'chip ' + (current === id ? 'on' : ''), onclick: () => onPick(id) }, label)));
+const searchBox = (ph, onInput) => { const i = h('input', { type: 'search', placeholder: ph, maxlength: 80 }); let t; i.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => onInput(i.value.trim()), 250); }); return i; };
+const field = (label, input) => h('div', {}, h('label', {}, label), input);
+const formModal = (title, nodes, okLabel, getValue) => modal((close) => [h('h2', {}, title), ...nodes, h('div', { class: 'row', style: 'margin-top:14px' },
+  h('button', { class: 'btn primary', onclick: () => { try { const v = getValue(); if (v) close(v); } catch (e) { toast(e.message); } } }, okLabel), h('button', { class: 'btn', onclick: () => close(null) }, 'Отмена'))]);
+async function download(path, name) {
+  const res = await fetch(API + path, { credentials: 'same-origin' });
+  if (!res.ok) throw new Error('Не удалось выгрузить');
+  const url = URL.createObjectURL(await res.blob()); const a = h('a', { href: url, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
 // ---- Страницы ----
 async function pgHome(el) {
   const d = await api('GET', '/dashboard');
-  el.append(h('div', { class: 'card row sp' }, h('div', {}, h('b', {}, 'Статус платформы'), h('div', { class: 'muted' }, d.maintenance.enabled ? 'Режим обслуживания включён' : 'Работает в штатном режиме')), h('span', { class: 'badge ' + (d.maintenance.enabled ? 'red' : 'green') }, d.maintenance.enabled ? 'Обслуживание' : 'Онлайн')));
+  el.append(h('div', { class: 'card row sp' }, h('div', {}, h('b', {}, 'Статус платформы'), h('div', { class: 'muted' }, d.maintenance.enabled ? 'Режим обслуживания включён' : 'Работает в штатном режиме')), pill(d.maintenance.enabled ? 'Обслуживание' : 'Онлайн', d.maintenance.enabled ? 'red' : 'green')));
   if (d.pendingRecovery) el.append(h('div', { class: 'banner red' }, 'Есть заявка на восстановление доступа. Если это не вы, отмените её в разделе «Безопасность».'));
+  el.append(h('div', { class: 'menu' }, Object.entries(PAGE_DEFS).filter(([id]) => visible(id)).map(([id, p]) => {
+    const badge = id === 'moderation' ? d.stats.openComplaints + d.verificationRequests : 0;
+    return h('button', { class: 'menu-item', onclick: () => go(id) }, h('span', { class: 'mi' }, icon(p.icon, 26)), h('span', { class: 'mt' }, h('b', {}, p.title), h('small', {}, p.sub)), badge ? h('span', { class: 'count' }, badge) : null, h('span', { class: 'chev' }, icon('chev', 18)));
+  })));
   el.append(h('div', { class: 'grid' }, [['Новые профили за 7 дней', d.stats.newProfiles7d], ['Опубликованные отзывы', d.stats.publishedReviews], ['Открытые жалобы', d.stats.openComplaints], ['Заявки на проверку', d.verificationRequests]].map(([t, n]) => h('div', { class: 'card stat' }, h('b', {}, n), h('span', { class: 'muted' }, t)))));
-  el.append(h('div', { class: 'card' }, h('h2', {}, 'Серьёзные жалобы'), d.seriousComplaints.length ? h('div', { class: 'list' }, d.seriousComplaints.map((c) => h('div', {}, h('span', { class: 'badge red' }, c.target_type), ' ', c.text || 'Без текста', h('div', { class: 'muted' }, fmt(c.created_at))))) : h('p', { class: 'muted' }, 'Нет')));
-  if (d.recent) el.append(h('div', { class: 'card' }, h('h2', {}, 'Последние важные изменения'), h('div', { class: 'list' }, d.recent.map((r) => h('div', {}, h('b', {}, r.action), ' ', r.result !== 'ok' ? h('span', { class: 'badge red' }, r.result) : null, h('div', { class: 'muted' }, `${fmt(r.ts)} · ${r.actor_role || 'система'}`))))));
+  el.append(h('div', { class: 'card' }, h('h2', {}, 'Серьёзные жалобы'), d.seriousComplaints.length ? h('div', { class: 'list' }, d.seriousComplaints.map((c) => h('div', {}, pill(c.target_type, 'red'), ' ', c.text || 'Без текста', h('div', { class: 'muted' }, fmt(c.created_at))))) : h('p', { class: 'muted' }, 'Нет')));
+  if (d.recent) el.append(h('div', { class: 'card' }, h('h2', {}, 'Последние важные изменения'), h('div', { class: 'list' }, d.recent.map((r) => h('div', {}, h('b', {}, r.action), ' ', r.result !== 'ok' ? pill(r.result, 'red') : null, h('div', { class: 'muted' }, `${fmt(r.ts)} · ${r.actor_role || 'система'}`))))));
 }
 
+const ROLE_RU = { doctor: 'Врач', patient: 'Пациент', clinic: 'Медцентр', admin: 'Администратор', superadmin: 'Владелец' };
+async function pgAccounts(el) {
+  const f = { kind: '', q: '' };
+  const out = h('div');
+  const load = async () => {
+    const rows = await api('GET', `/accounts?${f.kind ? 'kind=' + f.kind + '&' : ''}q=${encodeURIComponent(f.q)}`);
+    out.replaceChildren(rows.length ? h('div', { class: 'cards' }, rows.map((a) => {
+      const st = a.status === 'suspended' ? ['Заблокирован', 'red'] : a.status === 'invited' ? ['Приглашён', 'gold'] : ['requested', 'recommended'].includes(a.verify_status) ? ['На проверке', 'gold'] : a.status === 'revoked' ? ['Отозван', 'red'] : ['Активен', 'green'];
+      return h('button', { class: 'row-card', onclick: () => accountModal(a) }, h('span', { class: 'avatar' }, initial(a.display_name)), h('span', { class: 'rc-text' }, h('b', {}, a.display_name || 'Без имени'), h('small', {}, ROLE_RU[a.role], a.plan ? ' · ' + a.plan : '', a.verified ? ' · проверен' : '')), pill(st[0], st[1]));
+    })) : h('p', { class: 'muted' }, 'Ничего не найдено'));
+  };
+  const accountModal = async (a) => {
+    const rows = [h('p', { class: 'muted' }, `${ROLE_RU[a.role]} · создан ${fmt(a.created_at)}`), h('code', {}, a.id)];
+    if (own(state.me) && ['patient', 'doctor', 'clinic'].includes(a.role)) {
+      const blocked = a.status === 'suspended';
+      rows.push(h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn ' + (blocked ? 'primary' : 'danger'), onclick: async () => {
+        const r = await askReason(blocked ? 'Разблокировать аккаунт' : 'Заблокировать аккаунт', blocked ? a.display_name : 'Сеансы пользователя завершатся, войти он не сможет.', { danger: !blocked, okLabel: blocked ? 'Разблокировать' : 'Заблокировать' });
+        if (r) { document.querySelector('.modal')?.remove(); act(() => api('POST', `/accounts/${a.id}/${blocked ? 'unblock' : 'block'}`, { reason: r }), blocked ? 'Разблокирован' : 'Заблокирован').then(load); }
+      } }, blocked ? 'Разблокировать' : 'Заблокировать')));
+    }
+    await modal((close) => [h('h2', {}, a.display_name || 'Аккаунт'), ...rows, h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => close(true) }, 'Закрыть'))]);
+  };
+  el.append(searchBox('Поиск по имени или ID', (v) => { f.q = v; load(); }));
+  el.append(chips([['', 'Все'], ['doctor', 'Врачи'], ['patient', 'Пациенты'], ['clinic', 'Медцентры'], ['admin', 'Админы']], f.kind, (k) => { f.kind = k; el.querySelectorAll('.tabsub:not(.pages) .chip').forEach((c) => c.classList.toggle('on', c.textContent === ({ '': 'Все', doctor: 'Врачи', patient: 'Пациенты', clinic: 'Медцентры', admin: 'Админы' })[k])); load(); }));
+  el.append(out);
+  if (own(state.me)) el.append(h('button', { class: 'btn block', onclick: async () => {
+    const role = h('select', {}, [['patient', 'Пациент'], ['doctor', 'Врач'], ['clinic', 'Медцентр']].map(([v, t]) => h('option', { value: v }, t)));
+    const name = h('input', { type: 'text', maxlength: 80, placeholder: 'Имя или название' }), phone = h('input', { type: 'text', placeholder: '+374XXXXXXXX (необязательно)', inputmode: 'tel' }), spec = h('input', { type: 'text', maxlength: 80, placeholder: 'Специальность (для врача)' });
+    const v = await formModal('Создать аккаунт', [field('Роль', role), field('Имя', name), field('Телефон', phone), field('Специальность', spec)], 'Далее', () => { if (name.value.trim().length < 2) throw new Error('Укажите имя'); return { role: role.value, name: name.value.trim(), phone: phone.value.trim() || undefined, specialty: spec.value.trim() || undefined }; });
+    if (!v) return; const reason = await askReason('Создание аккаунта', v.name); if (reason) act(() => api('POST', '/accounts', { ...v, reason }), 'Аккаунт создан').then(load);
+  } }, '+ СОЗДАТЬ АККАУНТ'));
+  load();
+}
+
+const PERMS = { moderate: 'Модерация отзывов и контента', complaints: 'Жалобы', support: 'HK-поддержка', verify_review: 'Заявки на проверку (рекомендации)', accounts: 'Просмотр аккаунтов', records: 'Записи на приём', licenses: 'Лицензии и юр. данные', stats: 'Статистика' };
+const permBoxes = (sel = []) => Object.entries(PERMS).map(([k, t]) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', value: k, checked: sel.includes(k) }), t));
+const picked = (box) => [...box.querySelectorAll('input:checked')].map((i) => i.value);
 async function pgAdmins(el) {
-  const list = await api('GET', '/admins');
-  const PERMS = { moderate: 'Модерация отзывов и контента', complaints: 'Жалобы', support: 'HK-поддержка', verify_review: 'Заявки на проверку (рекомендации)' };
-  const permBoxes = (sel = []) => Object.entries(PERMS).map(([k, t]) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', value: k, checked: sel.includes(k) }), t));
-  const picked = (box) => [...box.querySelectorAll('input:checked')].map((i) => i.value);
-  const name = h('input', { type: 'text', placeholder: 'Имя админа', maxlength: 80 }), pb = h('div', {}, permBoxes(['moderate', 'complaints']));
-  el.append(h('div', { class: 'card' }, h('h2', {}, 'Пригласить админа'), name, pb, h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: () => act(async () => {
-    const r = await api('POST', '/admins/invite', { name: name.value.trim(), permissions: picked(pb) });
+  const [list, rl] = await Promise.all([api('GET', '/admins'), api('GET', '/roles')]);
+  el.append(h('div', { class: 'row sp', style: 'margin-bottom:10px' }, h('h2', { style: 'margin:0' }, 'Роли'), h('button', { class: 'btn primary sm', onclick: () => roleForm() }, '+ Создать роль')));
+  el.append(h('div', { class: 'cards' }, [
+    h('div', { class: 'card role' }, h('div', { class: 'row sp' }, h('b', {}, 'Супер админ'), pill('всегда', 'green')), h('div', { class: 'muted' }, '1 администратор'), h('div', {}, 'Полный доступ ко всем функциям. Создаётся только на сервере.')),
+    ...rl.roles.map((r) => h('div', { class: 'card role' }, h('div', { class: 'row sp' }, h('b', {}, r.name), h('button', { class: 'btn sm', onclick: () => roleForm(r) }, 'Редактировать')), h('div', { class: 'muted' }, `${r.admins} админ(ов)`), h('div', {}, r.description || r.permissions.map((p) => PERMS[p]).join(', ') || 'Без прав'))),
+  ]));
+  async function roleForm(r) {
+    const name = h('input', { type: 'text', maxlength: 60, value: r?.name || '', placeholder: 'Название роли' }), desc = h('input', { type: 'text', maxlength: 300, value: r?.description || '', placeholder: 'Описание' }), box = h('div', {}, permBoxes(r?.permissions || []));
+    const v = await formModal(r ? 'Роль: ' + r.name : 'Новая роль', [field('Название', name), field('Описание', desc), box, h('p', { class: 'muted' }, 'Изменение роли сразу меняет права всех админов с этой ролью.')], 'Далее', () => { if (name.value.trim().length < 2) throw new Error('Укажите название'); return { name: name.value.trim(), description: desc.value.trim(), permissions: picked(box) }; });
+    if (!v) return; const reason = await askReason(r ? 'Изменение роли' : 'Создание роли', v.name); if (!reason) return;
+    await act(() => (r ? api('PUT', `/roles/${r.id}`, { ...v, reason }) : api('POST', '/roles', { ...v, reason })), 'Роль сохранена'); reload();
+  }
+  const name = h('input', { type: 'text', placeholder: 'Имя админа', maxlength: 80 });
+  const roleSel = h('select', {}, [h('option', { value: '' }, 'Права вручную'), ...rl.roles.map((r) => h('option', { value: r.id }, r.name))]);
+  const pb = h('div', {}, permBoxes(['moderate', 'complaints']));
+  roleSel.addEventListener('change', () => { pb.style.display = roleSel.value ? 'none' : ''; });
+  el.append(h('div', { class: 'card' }, h('h2', {}, 'Пригласить админа'), name, field('Роль', roleSel), pb, h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: () => act(async () => {
+    const r = await api('POST', '/admins/invite', { name: name.value.trim(), ...(roleSel.value ? { roleId: roleSel.value } : { permissions: picked(pb) }) });
     await modal((close) => [h('h2', {}, 'Ссылка приглашения'), h('p', { class: 'muted' }, `Передайте её админу лично. Действует ${r.expiresInMinutes} мин, одноразовая.`), h('code', {}, r.inviteLink), h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => navigator.clipboard?.writeText(r.inviteLink).then(() => toast('Скопировано')) }, 'Копировать'), h('button', { class: 'btn primary', onclick: () => close(true) }, 'Готово'))]);
     reload();
   }) }, 'Создать приглашение')));
-  el.append(h('div', { class: 'card' }, h('h2', {}, 'Админы'), list.length ? h('div', { class: 'list' }, list.map((a) => h('div', {}, h('div', { class: 'row sp' }, h('b', {}, a.display_name), h('span', { class: 'badge ' + (a.status === 'active' ? 'green' : a.status === 'revoked' ? 'red' : 'gold') }, { active: 'Активен', suspended: 'Приостановлен', revoked: 'Отозван', invited: 'Приглашён' }[a.status])),
-    h('div', { class: 'muted' }, `Права: ${a.permissions.map((p) => PERMS[p]).join(', ') || 'нет'} · сеансов: ${a.open_sessions} · ключей: ${a.keys}`),
+  el.append(h('div', { class: 'card' }, h('h2', {}, 'Админы'), list.length ? h('div', { class: 'list' }, list.map((a) => h('div', {}, h('div', { class: 'row sp' }, h('b', {}, a.display_name), pill({ active: 'Активен', suspended: 'Приостановлен', revoked: 'Отозван', invited: 'Приглашён' }[a.status], a.status === 'active' ? 'green' : a.status === 'revoked' ? 'red' : 'gold')),
+    h('div', { class: 'muted' }, `Роль: ${a.role_name || 'вручную'} · права: ${a.permissions.map((p) => PERMS[p]).join(', ') || 'нет'} · сеансов: ${a.open_sessions} · ключей: ${a.keys}`),
     a.status !== 'revoked' ? h('div', { class: 'row', style: 'margin-top:6px' },
-      h('button', { class: 'btn sm', onclick: async () => { const box = h('div', {}, permBoxes(a.permissions)); const ok = await modal((close) => [h('h2', {}, 'Права: ' + a.display_name), box, h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn primary', onclick: () => close(picked(box)) }, 'Далее'), h('button', { class: 'btn', onclick: () => close(null) }, 'Отмена'))]); if (!ok) return; const reason = await askReason('Изменение прав', a.display_name); if (reason) act(() => api('PATCH', `/admins/${a.id}/permissions`, { permissions: ok, reason }), 'Права обновлены').then(reload); } }, 'Права'),
+      h('button', { class: 'btn sm', onclick: async () => { const sel = h('select', {}, rl.roles.map((r) => h('option', { value: r.id, selected: r.id === a.role_id }, r.name))); const ok = await formModal('Роль: ' + a.display_name, [sel], 'Далее', () => sel.value || null); if (!ok) return; const reason = await askReason('Назначение роли', a.display_name); if (reason) act(() => api('PATCH', `/admins/${a.id}/role`, { roleId: ok, reason }), 'Роль назначена').then(reload); } }, 'Роль'),
+      h('button', { class: 'btn sm', onclick: async () => { const box = h('div', {}, permBoxes(a.permissions)); const ok = await formModal('Права: ' + a.display_name, [box], 'Далее', () => ({ p: picked(box) })); if (!ok) return; const reason = await askReason('Изменение прав', a.display_name); if (reason) act(() => api('PATCH', `/admins/${a.id}/permissions`, { permissions: ok.p, reason }), 'Права обновлены').then(reload); } }, 'Права'),
       a.status === 'active' ? h('button', { class: 'btn sm', onclick: async () => { const r = await askReason('Приостановить доступ', 'Сеансы админа завершатся.'); if (r) act(() => api('POST', `/admins/${a.id}/suspend`, { reason: r }), 'Приостановлено').then(reload); } }, 'Приостановить') : null,
       a.status === 'suspended' ? h('button', { class: 'btn sm', onclick: async () => { const r = await askReason('Вернуть доступ', a.display_name); if (r) act(() => api('POST', `/admins/${a.id}/restore`, { reason: r }), 'Доступ возвращён').then(reload); } }, 'Вернуть') : null,
       h('button', { class: 'btn sm danger', onclick: async () => { const r = await askReason('Отозвать доступ', 'Сеансы и ключи будут отозваны. История действий сохранится.', { danger: true, okLabel: 'Отозвать' }); if (r) act(() => api('POST', `/admins/${a.id}/revoke`, { confirm: true, reason: r }), 'Доступ отозван').then(reload); } }, 'Отозвать')) : null))) : h('p', { class: 'muted' }, 'Пока нет админов')));
+}
+
+const REC_ST = { pending: ['Ожидает', 'gold'], confirmed: ['Подтверждена', 'green'], done: ['Завершена', ''], cancelled: ['Отменена', 'red'] };
+async function pgRecords(el) {
+  const f = { chip: '', q: '' }, out = h('div');
+  const CH = [['', 'Все'], ['online', 'Онлайн'], ['offline', 'Офлайн'], ['cancelled', 'Отменённые'], ['done', 'Завершённые']];
+  const load = async () => {
+    const qs = new URLSearchParams(); if (f.q) qs.set('q', f.q); if (['online', 'offline'].includes(f.chip)) qs.set('kind', f.chip); else if (f.chip) qs.set('status', f.chip);
+    const rows = await api('GET', '/records?' + qs);
+    out.replaceChildren(rows.length ? h('div', { class: 'cards' }, rows.map((r) => h('div', { class: 'card rec' },
+      h('div', { class: 'row sp' }, h('span', { class: 'rc-text' }, h('b', {}, r.doctor_name), h('small', {}, r.specialty || 'Врач')), pill(fmt(r.starts_at))),
+      h('div', { class: 'row sp', style: 'margin-top:8px' }, h('span', { class: 'rc-text' }, h('b', {}, r.patient_name), h('small', {}, `Пациент · ${r.kind === 'online' ? 'онлайн' : 'офлайн'}${r.price_minor ? ' · ' + money(r.price_minor) : ''}`)), pill(REC_ST[r.status][0], REC_ST[r.status][1])),
+      ['pending', 'confirmed'].includes(r.status) ? h('div', { class: 'row two' },
+        h('button', { class: 'btn', onclick: async () => { const t = h('input', { type: 'datetime-local' }); const v = await formModal('Перенести запись', [field('Новое время', t)], 'Далее', () => { if (!t.value) throw new Error('Укажите время'); return new Date(t.value).toISOString(); }); if (!v) return; const reason = await askReason('Перенос записи', ''); if (reason) act(() => api('POST', `/records/${r.id}/reschedule`, { startsAt: v, reason }), 'Запись перенесена').then(load); } }, 'Изменить'),
+        h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Отмена записи', 'Запись будет отменена. Пациенту и врачу уйдёт уведомление (после подключения приложения).', { danger: true, okLabel: 'Отменить запись' }); if (reason) act(() => api('POST', `/records/${r.id}/cancel`, { reason }), 'Запись отменена').then(load); } }, 'Отменить')) : null))) : h('p', { class: 'muted' }, 'Записей нет'));
+  };
+  el.append(h('div', { class: 'banner' }, 'Здесь только факт приёма: кто, когда, тип и статус. Чаты, файлы и медданные панели недоступны.'));
+  el.append(searchBox('Поиск пациента или врача', (v) => { f.q = v; load(); }));
+  const bar = chips(CH, f.chip, (k) => { f.chip = k; bar.querySelectorAll('.chip').forEach((c, i) => c.classList.toggle('on', CH[i][0] === k)); load(); }); el.append(bar, out);
+  el.append(h('button', { class: 'btn block', onclick: async () => {
+    const pick = (role, label) => { const q = h('input', { type: 'search', placeholder: label + ': поиск' }), sel = h('select', {}); const fill = async () => { const r = await api('GET', `/records/participants?role=${role}&q=${encodeURIComponent(q.value)}`); sel.replaceChildren(...r.map((x) => h('option', { value: x.id }, x.display_name))); }; q.addEventListener('input', fill); fill(); return { q, sel }; };
+    const d = pick('doctor', 'Врач'), p = pick('patient', 'Пациент'), when = h('input', { type: 'datetime-local' }), kind = h('select', {}, [['online', 'Онлайн'], ['offline', 'Офлайн']].map(([v, t]) => h('option', { value: v }, t))), svc = h('input', { type: 'text', maxlength: 120, placeholder: 'Услуга' }), price = h('input', { type: 'number', min: 0, step: '0.01', placeholder: 'Цена' });
+    const v = await formModal('Создать запись', [field('Врач', h('div', {}, d.q, d.sel)), field('Пациент', h('div', {}, p.q, p.sel)), field('Время', when), field('Тип', kind), field('Услуга', svc), field('Цена', price)], 'Далее', () => { if (!d.sel.value || !p.sel.value || !when.value) throw new Error('Заполните врача, пациента и время'); return { doctorId: d.sel.value, patientId: p.sel.value, startsAt: new Date(when.value).toISOString(), kind: kind.value, service: svc.value.trim(), priceMinor: Math.round(Number(price.value || 0) * 100) }; });
+    if (!v) return; const reason = await askReason('Создание записи', ''); if (reason) act(() => api('POST', '/records', { ...v, reason }), 'Запись создана').then(load);
+  } }, '+ Создать запись'));
+  load();
+}
+
+async function pgLicenses(el) {
+  const f = { s: '', q: '' }, out = h('div');
+  const CH = [['', 'Все'], ['valid', 'Действующие'], ['expired', 'Истёкшие'], ['pending', 'На модерации'], ['rejected', 'Отклонённые']];
+  const ST = { valid: ['Действует', 'green'], expired: ['Истёк', 'red'], pending: ['На модерации', 'gold'], rejected: ['Отклонён', 'red'] };
+  const load = async () => {
+    const rows = await api('GET', `/licenses?q=${encodeURIComponent(f.q)}${f.s ? '&status=' + f.s : ''}`);
+    out.replaceChildren(rows.length ? h('div', { class: 'cards' }, rows.map((l) => h('div', { class: 'card' }, h('div', { class: 'row sp' }, h('b', {}, l.holder_name), pill(ST[l.status][0], ST[l.status][1])), h('div', { class: 'muted' }, l.doc_type), h('div', { class: 'row sp' }, h('span', {}, '№ ' + l.number), h('span', { class: 'muted' }, l.valid_until ? 'До ' + new Date(l.valid_until).toLocaleDateString('ru-RU') : 'Бессрочно')),
+      l.status === 'pending' ? h('div', { class: 'row two' }, h('button', { class: 'btn primary', onclick: async () => { const r = await askReason('Одобрить документ', l.holder_name); if (r) act(() => api('POST', `/licenses/${l.id}/review`, { decision: 'approve', reason: r }), 'Одобрено').then(load); } }, 'Одобрить'), h('button', { class: 'btn', onclick: async () => { const r = await askReason('Отклонить документ', l.holder_name, { danger: true, okLabel: 'Отклонить' }); if (r) act(() => api('POST', `/licenses/${l.id}/review`, { decision: 'reject', reason: r }), 'Отклонено').then(load); } }, 'Отклонить')) : null))) : h('p', { class: 'muted' }, 'Документов нет'));
+  };
+  el.append(h('div', { class: 'banner' }, 'Хранятся только реквизиты документа: владелец, тип, номер и срок. Сканы и файлы не хранятся.'));
+  el.append(searchBox('Поиск по имени или номеру', (v) => { f.q = v; load(); }));
+  const bar = chips(CH, f.s, (k) => { f.s = k; bar.querySelectorAll('.chip').forEach((c, i) => c.classList.toggle('on', CH[i][0] === k)); load(); }); el.append(bar, out);
+  el.append(h('button', { class: 'btn block', onclick: async () => {
+    const holder = h('input', { type: 'text', maxlength: 120, placeholder: 'Врач или организация' }), type = h('input', { type: 'text', maxlength: 80, placeholder: 'Медицинская лицензия' }), num = h('input', { type: 'text', maxlength: 60, placeholder: '123-456789' }), till = h('input', { type: 'date' });
+    const v = await formModal('Добавить документ', [field('Владелец', holder), field('Тип документа', type), field('Номер', num), field('Действует до', till)], 'Добавить', () => { if (holder.value.trim().length < 2 || type.value.trim().length < 2 || !num.value.trim()) throw new Error('Заполните владельца, тип и номер'); return { holderName: holder.value.trim(), docType: type.value.trim(), number: num.value.trim(), validUntil: till.value || undefined }; });
+    if (v) act(() => api('POST', '/licenses', v), 'Документ добавлен').then(load);
+  } }, '+ Добавить документ'));
+  load();
+}
+
+async function pgTariffs(el) {
+  let chip = '';
+  const out = h('div');
+  const data = await api('GET', '/tariffs');
+  const KIND = { online: 'Онлайн', offline: 'Офлайн', other: 'Другое' };
+  const draw = () => {
+    out.replaceChildren();
+    const ts = data.tariffs.filter((t) => chip !== 'active' || t.active), ps = data.promos.filter((p) => chip !== 'active' || p.active);
+    if (chip !== 'promo') {
+      out.append(h('h3', { class: 'sect' }, 'Тарифы'), ts.length ? h('div', { class: 'cards' }, ts.map((t) => h('div', { class: 'card' }, h('div', { class: 'row sp' }, h('b', {}, t.name), h('b', {}, money(Number(t.price_minor), t.currency))), h('div', { class: 'row sp muted' }, h('span', {}, `${KIND[t.kind]} · ${t.duration_min} мин`), h('span', {}, `Комиссия ${t.commission_pct}%${t.vat_pct ? ', НДС ' + t.vat_pct + '%' : ''}`)),
+        h('div', { class: 'muted' }, 'Врачу: ' + money(t.payout.doctor, t.currency), t.active ? '' : ' · отключён'),
+        h('div', { class: 'row two' }, h('button', { class: 'btn', onclick: () => tariffForm(t) }, 'Редактировать'), h('button', { class: 'btn', onclick: async () => { const r = await askReason('В архив', 'Тариф исчезнет из списка. История сохранится.', { danger: true, okLabel: 'В архив' }); if (r) act(() => api('POST', `/tariffs/${t.id}/archive`, { reason: r }), 'В архиве').then(reload); } }, 'В архив'))))) : h('p', { class: 'muted' }, 'Тарифов нет'));
+    }
+    if (chip !== 'tariff') {
+      out.append(h('h3', { class: 'sect' }, 'Акции'), ps.length ? h('div', { class: 'cards' }, ps.map((p) => h('div', { class: 'card' }, h('div', { class: 'row sp' }, h('b', {}, p.title), pill(p.active ? 'Активна' : 'Выключена', p.active ? 'green' : '')), h('div', { class: 'muted' }, `${p.code ? 'Промокод: ' + p.code + ' · ' : ''}−${p.discount_pct}%${p.valid_until ? ' · до ' + new Date(p.valid_until).toLocaleDateString('ru-RU') : ''}`), h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => promoForm(p) }, 'Редактировать'))))) : h('p', { class: 'muted' }, 'Акций нет'));
+    }
+  };
+  el.append(h('div', { class: 'row sp', style: 'margin-bottom:8px' }, h('span', { class: 'muted' }, 'Цены услуг и комиссия платформы'), h('button', { class: 'btn primary sm', onclick: () => tariffForm() }, '+ Создать')));
+  const CH = [['', 'Все'], ['tariff', 'Только тарифы'], ['promo', 'Только акции'], ['active', 'Активные']];
+  const bar = chips(CH, chip, (k) => { chip = k; bar.querySelectorAll('.chip').forEach((c, i) => c.classList.toggle('on', CH[i][0] === k)); draw(); });
+  el.append(bar, out); draw();
+
+  async function tariffForm(t) {
+    const name = h('input', { type: 'text', maxlength: 80, value: t?.name || '', placeholder: 'Например, Первичный приём' });
+    const kind = h('select', {}, Object.entries(KIND).map(([v, l]) => h('option', { value: v, selected: t?.kind === v }, l)));
+    const dur = h('input', { type: 'number', min: 5, max: 600, value: t?.duration_min ?? 30 });
+    const price = h('input', { type: 'number', min: 0, step: '0.01', value: t ? Number(t.price_minor) / 100 : '' });
+    const cur = h('select', {}, ['RUB', 'AMD', 'USD', 'EUR'].map((c) => h('option', { value: c, selected: (t?.currency || 'RUB') === c }, c)));
+    const com = h('input', { type: 'number', min: 0, max: 100, step: '0.1', value: t?.commission_pct ?? 15 }), vat = h('input', { type: 'number', min: 0, max: 100, step: '0.1', value: t?.vat_pct ?? 0 });
+    const desc = h('input', { type: 'text', maxlength: 500, value: t?.description || '' }), lim = h('input', { type: 'text', maxlength: 500, value: t?.restrictions || '' });
+    const active = h('input', { type: 'checkbox', checked: t ? t.active : true });
+    const calc = h('div', { class: 'card calc' });
+    const recalc = () => {
+      const p = Math.round(Number(price.value || 0) * 100), c = Math.round(p * Number(com.value || 0) / 100), v = Math.round((p - c) * Number(vat.value || 0) / 100);
+      calc.replaceChildren(h('b', {}, 'Расчёт выплаты врачу'), h('div', { class: 'muted' }, `${money(p, cur.value)} − комиссия ${money(c, cur.value)} − НДС ${money(v, cur.value)}`), h('div', {}, h('b', {}, '= ' + money(p - c - v, cur.value))), h('div', { class: 'muted' }, 'НДС считается от остатка после комиссии. Порядок налогов уточните у бухгалтера.'));
+    };
+    [price, com, vat, cur].forEach((i) => i.addEventListener('input', recalc)); recalc();
+    const v = await formModal(t ? 'Редактировать тариф' : 'Новый тариф', [field('Название тарифа', name), field('Тип консультации', kind), field('Длительность, мин', dur), field('Цена', price), field('Валюта', cur), field('Комиссия, %', com), field('НДС, %', vat), h('label', { class: 'chk' }, active, 'Активен'), field('Описание', desc), field('Ограничения', lim), calc], 'Далее', () => {
+      if (name.value.trim().length < 2) throw new Error('Укажите название'); if (price.value === '' || Number(price.value) < 0) throw new Error('Укажите цену');
+      return { name: name.value.trim(), kind: kind.value, durationMin: Number(dur.value), priceMinor: Math.round(Number(price.value) * 100), currency: cur.value, commissionPct: Number(com.value), vatPct: Number(vat.value), description: desc.value.trim(), restrictions: lim.value.trim(), active: active.checked };
+    });
+    if (!v) return; const reason = await askReason(t ? 'Изменение тарифа' : 'Создание тарифа', 'Изменение цены или комиссии влияет на всех. Потребуется повторная проверка.'); if (!reason) return;
+    await act(() => (t ? api('PUT', `/tariffs/${t.id}`, { ...v, reason }) : api('POST', '/tariffs', { ...v, reason })), 'Тариф сохранён'); reload();
+  }
+  async function promoForm(p) {
+    const title = h('input', { type: 'text', maxlength: 120, value: p?.title || '', placeholder: '−10% на первичный приём' }), code = h('input', { type: 'text', maxlength: 30, value: p?.code || '', placeholder: 'MED2024 (необязательно)' });
+    const pct = h('input', { type: 'number', min: 1, max: 100, step: '0.1', value: p?.discount_pct ?? 10 }), till = h('input', { type: 'date', value: p?.valid_until ? String(p.valid_until).slice(0, 10) : '' }), active = h('input', { type: 'checkbox', checked: p ? p.active : true });
+    const v = await formModal(p ? 'Редактировать акцию' : 'Новая акция', [field('Название', title), field('Промокод', code), field('Скидка, %', pct), field('Действует до', till), h('label', { class: 'chk' }, active, 'Активна')], 'Далее', () => {
+      if (title.value.trim().length < 2) throw new Error('Укажите название'); if (code.value && !/^[A-Za-z0-9_-]{3,30}$/.test(code.value)) throw new Error('Промокод: латиница и цифры, 3–30 знаков');
+      return { title: title.value.trim(), code: code.value.trim() || undefined, discountPct: Number(pct.value), validUntil: till.value || undefined, active: active.checked };
+    });
+    if (!v) return; const reason = await askReason('Сохранение акции', ''); if (!reason) return;
+    await act(() => (p ? api('PUT', `/promos/${p.id}`, { ...v, reason }) : api('POST', '/promos', { ...v, reason })), 'Акция сохранена'); reload();
+  }
+}
+
+async function pgStats(el) {
+  let period = 'month';
+  const out = h('div');
+  const PCH = [['week', 'Неделя'], ['month', 'Месяц'], ['year', 'Год'], ['all', 'Всё время']];
+  const load = async () => {
+    const s = await api('GET', '/stats?period=' + period);
+    const max = Math.max(1, ...s.popular.map((x) => x.n)), sMax = Math.max(1, ...s.series.map((x) => x.n));
+    const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'); svg.setAttribute('viewBox', '0 0 300 80'); svg.setAttribute('class', 'spark');
+    if (s.series.length > 1) { const pts = s.series.map((x, i) => `${(i / (s.series.length - 1)) * 300},${76 - (x.n / sMax) * 68}`).join(' '); const pl = document.createElementNS(ns, 'polyline'); pl.setAttribute('points', pts); pl.setAttribute('fill', 'none'); pl.setAttribute('stroke', '#6ec3d4'); pl.setAttribute('stroke-width', '2'); svg.append(pl); }
+    out.replaceChildren(
+      h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Общая выручка (завершённые приёмы)'), h('div', { class: 'big' }, money(s.revenueMinor))),
+      h('div', { class: 'grid' },
+        h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Количество консультаций'), h('div', { class: 'big' }, s.consultations), h('div', { class: 'row sp' }, h('span', { class: 'accent' }, 'Онлайн'), h('b', {}, s.online)), h('div', { class: 'row sp' }, h('span', { class: 'accent' }, 'Офлайн'), h('b', {}, s.offline))),
+        h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Активные пользователи'), [['doctor', 'Врачи'], ['patient', 'Пациенты'], ['clinic', 'Медцентры']].map(([k, t]) => h('div', { class: 'row sp' }, h('span', {}, t), h('b', {}, s.users[k] || 0)))),
+        h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Средний чек'), h('div', { class: 'big' }, money(s.avgCheckMinor)))),
+      h('div', { class: 'card' }, h('h2', {}, 'Популярные специальности'), s.popular.length ? s.popular.map((x) => h('div', { class: 'barrow' }, h('span', {}, x.name), h('span', { class: 'bar' }, h('i', { style: `width:${Math.max(6, (x.n / max) * 100)}%` })), h('b', {}, x.n))) : h('p', { class: 'muted' }, 'Данных пока нет')),
+      h('div', { class: 'card' }, h('h2', {}, 'Приёмы за 30 дней'), svg, s.series.length < 2 ? h('p', { class: 'muted' }, 'Недостаточно данных для графика') : null),
+      h('button', { class: 'btn block', onclick: () => act(() => download('/stats/report', 'healkap-report.csv'), 'Отчёт скачан') }, 'Скачать отчёт'));
+  };
+  const bar = chips(PCH, period, (k) => { period = k; bar.querySelectorAll('.chip').forEach((c, i) => c.classList.toggle('on', PCH[i][0] === k)); load(); });
+  el.append(h('div', { class: 'banner' }, 'Цифры сводные. Личные данные пациентов в статистике не показываются.'), bar, out); await load();
+}
+
+async function pgEmergency(el) {
+  const s = await api('GET', '/settings'), rec = await api('GET', '/recovery/pending');
+  el.append(h('div', { class: 'banner red' }, 'Эти действия видят все пользователи или закрывают доступ. Каждое требует причину и записывается в журнал.'));
+  const item = (title, sub, body) => h('div', { class: 'card' }, h('b', {}, title), h('div', { class: 'muted' }, sub), body);
+  el.append(item('Блокировка платформы', s.maintenance.enabled ? 'Сейчас включена. Приложение закрыто для пользователей.' : 'Закрывает приложение для всех. Эта панель остаётся доступной.', s.maintenance.enabled ? h('p', { class: 'muted' }, 'Для разблокировки используйте карточку ниже.')
+    : h('button', { class: 'btn danger', onclick: async () => { const r = await askReason('Блокировка платформы', 'Приложение станет недоступно всем.', { danger: true, okLabel: 'Заблокировать' }); if (r) act(() => api('POST', '/settings/maintenance/enable', { confirm: true, reason: r, message: 'Идут технические работы. Скоро вернёмся.' }), 'Платформа заблокирована').then(reload); } }, 'Заблокировать платформу')));
+  el.append(item('Разблокировка платформы', 'Восстановление доступа для всех. Доступно всегда, даже после смены ключей.', h('button', { class: 'btn primary', disabled: !s.maintenance.enabled, onclick: () => act(() => api('POST', '/settings/maintenance/disable', {}), 'Платформа работает').then(reload) }, 'Разблокировать')));
+  const admins = (await api('GET', '/admins')).filter((a) => a.status === 'active');
+  const sel = h('select', {}, admins.map((a) => h('option', { value: a.id }, a.display_name)));
+  el.append(item('Блокировка аккаунта администратора', 'Приостановка (сеансы завершатся) или полный отзыв доступа. История сохраняется.', admins.length ? h('div', {}, sel, h('div', { class: 'row', style: 'margin-top:8px' },
+    h('button', { class: 'btn', onclick: async () => { const r = await askReason('Приостановить админа', ''); if (r) act(() => api('POST', `/admins/${sel.value}/suspend`, { reason: r }), 'Приостановлено').then(reload); } }, 'Приостановить'),
+    h('button', { class: 'btn danger', onclick: async () => { const r = await askReason('Отозвать доступ', 'Сеансы и ключи будут отозваны.', { danger: true, okLabel: 'Отозвать' }); if (r) act(() => api('POST', `/admins/${sel.value}/revoke`, { confirm: true, reason: r }), 'Доступ отозван').then(reload); } }, 'Отозвать'))) : h('p', { class: 'muted' }, 'Активных админов нет')));
+  el.append(item('Восстановление доступа владельца', 'Паролей нет: вход по ключам доступа. Если оба ключа потеряны, на сервере запускается восстановление по кодам, с ожиданием 24 часа.', rec.length ? h('div', {}, h('p', { class: 'banner red' }, `Есть заявка от ${fmt(rec[0].created_at)}. Сработает после ${fmt(rec[0].eligible_at)}.`), h('button', { class: 'btn danger', onclick: () => act(() => api('POST', '/recovery/cancel', {}), 'Заявка отменена').then(reload) }, 'Отменить заявку')) : h('p', { class: 'muted' }, 'Активных заявок нет. Порядок действий описан в docs/RECOVERY.md.')));
+  // Откат настроек
+  const at = h('input', { type: 'datetime-local' }), prev = h('div');
+  el.append(item('Откат настроек на дату', 'Возвращает фон, отключённые функции и режим обслуживания к состоянию на выбранный момент. Данные пользователей, записи и журнал не затрагиваются.', h('div', {}, at, h('div', { class: 'row', style: 'margin-top:8px' },
+    h('button', { class: 'btn', onclick: () => act(async () => {
+      if (!at.value) throw new Error('Выберите дату и время');
+      const p = await api('GET', '/emergency/rollback/preview?at=' + encodeURIComponent(new Date(at.value).toISOString()));
+      prev.replaceChildren(p.changes.length ? h('div', { class: 'card' }, p.changes.map((c) => h('div', {}, h('b', {}, c.key), h('div', { class: 'muted' }, h('code', {}, JSON.stringify(c.from)), ' → ', h('code', {}, JSON.stringify(c.to)))))) : h('p', { class: 'muted' }, 'С этого момента настройки не менялись'));
+    }) }, 'Показать изменения'),
+    h('button', { class: 'btn danger', onclick: async () => { if (!at.value) return toast('Выберите дату и время'); const r = await askReason('Откат настроек', 'Настройки вернутся к состоянию на ' + at.value.replace('T', ' ') + '. Нужна повторная проверка.', { danger: true, okLabel: 'Откатить' }); if (r) act(() => api('POST', '/emergency/rollback', { at: new Date(at.value).toISOString(), confirm: true, reason: r }), 'Настройки возвращены').then(reload); } }, 'Откатить')), prev)));
+  el.append(item('Уведомление всех пользователей', 'Массовая рассылка с предпросмотром и подтверждением.', h('button', { class: 'btn', onclick: () => go('settings') }, 'Открыть рассылку')));
+  el.append(item('Права администраторов', 'Роли и права доступа.', h('button', { class: 'btn', onclick: () => go('admins') }, 'Настроить права')));
+  const log = await api('GET', '/emergency/log');
+  el.append(h('div', { class: 'card' }, h('h2', {}, 'Журнал экстренных действий'), log.length ? h('div', { class: 'list' }, log.map((r) => h('div', {}, h('b', {}, r.action), ' ', r.result !== 'ok' ? pill(r.result, 'red') : null, h('div', { class: 'muted' }, `${fmt(r.ts)} · ${r.actor_role || 'система'}${r.reason ? ' · ' + r.reason : ''}`)))) : h('p', { class: 'muted' }, 'Записей нет')));
 }
 
 async function pgModeration(el) {
@@ -260,11 +524,21 @@ async function pgSettings(el) {
 }
 
 async function pgAudit(el) {
-  const res = await api('GET', '/audit?limit=100');
-  if (state.me.role === 'superadmin') {
-    el.append(h('div', { class: 'card row sp' }, h('span', { class: 'muted' }, 'Записи нельзя изменить или удалить.'), h('button', { class: 'btn sm', onclick: () => act(async () => { const v = await api('GET', '/audit/verify'); toast(v.intact ? 'Цепочка записей цела' : 'Нарушена запись №' + v.firstBrokenId); }) }, 'Проверить целостность')));
-  }
-  el.append(h('div', { class: 'card tablewrap' }, h('table', {}, h('tr', {}, ['Когда', 'Кто', 'Действие', 'Было → Стало', 'Причина'].map((x) => h('th', {}, x))), res.map((r) => h('tr', {}, h('td', {}, fmt(r.ts)), h('td', {}, r.actor_role || 'система'), h('td', {}, r.action, ' ', r.result !== 'ok' ? h('span', { class: 'badge red' }, r.result) : null, h('div', { class: 'muted' }, `${r.target_type || ''} ${r.target_id || ''}`)), h('td', {}, h('code', {}, r.before || r.after ? `${JSON.stringify(r.before)} → ${JSON.stringify(r.after)}` : '')), h('td', {}, r.reason || ''))))));
+  const f = { g: '', q: '' }, out = h('div'); let last = null;
+  const CH = [['', 'Все'], ['logins', 'Входы'], ['changes', 'Изменения'], ['deletion', 'Удаление'], ['errors', 'Ошибки'], ['moderation', 'Модерация']];
+  const qs = (before) => { const p = new URLSearchParams({ limit: '50' }); if (f.g) p.set('group', f.g); if (f.q) p.set('q', f.q); if (before) p.set('before', before); return p; };
+  const row = (r) => h('div', { class: 'card log' }, h('div', { class: 'muted' }, fmt(r.ts)), h('div', { class: 'row sp' }, h('b', {}, `${r.action}${r.actor_role ? ' · ' + (ROLE_RU[r.actor_role] || r.actor_role) : ''}`), r.result !== 'ok' ? pill(r.result === 'denied' ? 'Отказ' : 'Ошибка', 'red') : null),
+    h('div', { class: 'muted' }, `${r.target_type || ''} ${r.target_id || ''}`.trim() || ' '), h('div', { class: 'row sp' }, h('span', { class: 'muted' }, r.ip ? 'IP ' + r.ip : ''), h('button', { class: 'link', onclick: () => modal((close) => [h('h2', {}, r.action), h('p', { class: 'muted' }, `${fmt(r.ts)} · ${r.actor_role || 'система'} · ${r.ip || ''}`), r.reason ? h('p', {}, 'Причина: ' + r.reason) : null, r.before ? h('pre', { class: 'card' }, 'Было: ' + JSON.stringify(r.before, null, 1)) : null, r.after ? h('pre', { class: 'card' }, 'Стало: ' + JSON.stringify(r.after, null, 1)) : null, h('button', { class: 'btn', onclick: () => close(true) }, 'Закрыть')]) }, 'Подробнее ›')));
+  const more = h('button', { class: 'btn block', onclick: async () => { const rows = await api('GET', '/audit?' + qs(last)); append(rows); } }, 'Показать ещё');
+  const append = (rows) => { out.append(...rows.map(row)); if (rows.length) last = rows[rows.length - 1].id; more.style.display = rows.length < 50 ? 'none' : ''; };
+  const load = async () => { out.replaceChildren(); last = null; append(await api('GET', '/audit?' + qs())); if (!out.children.length) out.append(h('p', { class: 'muted' }, 'Записей нет')); };
+  const own_ = own(state.me);
+  el.append(h('div', { class: 'card row sp' }, h('span', { class: 'muted' }, 'Записи нельзя изменить или удалить. Очистки журнала нет.'), own_ ? h('div', { class: 'row' },
+    h('button', { class: 'btn sm', onclick: () => act(async () => { const v = await api('GET', '/audit/verify'); toast(v.intact ? 'Цепочка записей цела' : 'Нарушена запись №' + v.firstBrokenId); }) }, 'Проверить'),
+    h('button', { class: 'btn sm', onclick: () => act(() => download('/audit/export?' + qs().toString().replace(/limit=\d+&?/, ''), 'healkap-audit.csv'), 'Журнал выгружен') }, 'Выгрузить')) : null));
+  el.append(searchBox('Поиск по действию, объекту или причине', (v) => { f.q = v; load(); }));
+  const bar = chips(CH, f.g, (k) => { f.g = k; bar.querySelectorAll('.chip').forEach((c, i) => c.classList.toggle('on', CH[i][0] === k)); load(); });
+  el.append(bar, out, more); await load();
 }
 
 async function pgSecurity(el) {

@@ -11,20 +11,26 @@ export default async function (app) {
 
   app.get('/', { preHandler: owner() }, async () =>
     (await db.query(
-      `SELECT u.id, u.display_name, u.status, a.permissions, u.created_at,
+      `SELECT u.id, u.display_name, u.status, a.permissions, a.role_id, (SELECT name FROM admin_roles r WHERE r.id = a.role_id) AS role_name, u.created_at,
               (SELECT count(*)::int FROM sessions s WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > now()) AS open_sessions,
               (SELECT count(*)::int FROM webauthn_credentials c WHERE c.user_id = u.id AND c.revoked_at IS NULL) AS keys
          FROM users u JOIN admin_profiles a ON a.user_id = u.id WHERE u.role = 'admin' ORDER BY u.created_at DESC`)).rows);
 
   app.post('/invite', {
     preHandler: owner({ noCooldown: true }),
-    schema: { body: { type: 'object', required: ['name', 'permissions'], additionalProperties: false, properties: { name: { type: 'string', minLength: 2, maxLength: 80 }, permissions: permsSchema } } },
+    schema: { body: { type: 'object', required: ['name'], additionalProperties: false, properties: { name: { type: 'string', minLength: 2, maxLength: 80 }, permissions: permsSchema, roleId: { type: 'string', format: 'uuid' } } } },
   }, async (req) => tx(db, async (q) => {
+    let perms = req.body.permissions || [];
+    if (req.body.roleId) {
+      const r = (await q.query('SELECT permissions FROM admin_roles WHERE id = $1', [req.body.roleId])).rows[0];
+      if (!r) throw new HttpError(404, 'role_not_found');
+      perms = r.permissions;
+    }
     const u = await q.query(`INSERT INTO users(role, status, display_name) VALUES('admin','invited',$1) RETURNING id`, [req.body.name]);
-    await q.query('INSERT INTO admin_profiles(user_id, permissions, invited_by) VALUES($1,$2,$3)', [u.rows[0].id, req.body.permissions, req.auth.user.id]);
+    await q.query('INSERT INTO admin_profiles(user_id, permissions, role_id, invited_by) VALUES($1,$2,$3,$4)', [u.rows[0].id, perms, req.body.roleId || null, req.auth.user.id]);
     const token = newToken();
     await q.query(`INSERT INTO enrollment_tokens(token_hash, user_id, purpose, expires_at) VALUES($1,$2,'admin_invite', now() + make_interval(mins => $3))`, [sha256(token), u.rows[0].id, cfg.enrollMinutes]);
-    await audit(q, { req, action: 'admin.invite', targetType: 'user', targetId: u.rows[0].id, after: { permissions: req.body.permissions } });
+    await audit(q, { req, action: 'admin.invite', targetType: 'user', targetId: u.rows[0].id, after: { permissions: perms, roleId: req.body.roleId || null } });
     return { id: u.rows[0].id, inviteLink: `${cfg.origin}/admin/#enroll=${token}`, expiresInMinutes: cfg.enrollMinutes };
   }));
 
@@ -36,8 +42,24 @@ export default async function (app) {
     return tx(db, async (q) => {
       const cur = await q.query(`SELECT a.permissions FROM admin_profiles a JOIN users u ON u.id = a.user_id WHERE u.id = $1 AND u.role = 'admin' FOR UPDATE`, [req.params.id]);
       if (!cur.rows[0]) throw new HttpError(404, 'not_found');
-      await q.query('UPDATE admin_profiles SET permissions = $2, updated_at = now() WHERE user_id = $1', [req.params.id, req.body.permissions]);
+      await q.query('UPDATE admin_profiles SET permissions = $2, role_id = NULL, updated_at = now() WHERE user_id = $1', [req.params.id, req.body.permissions]);
       await audit(q, { req, action: 'admin.permissions', targetType: 'user', targetId: req.params.id, before: { permissions: cur.rows[0].permissions }, after: { permissions: req.body.permissions }, reason });
+      return { ok: true };
+    });
+  });
+
+  app.patch('/:id/role', {
+    preHandler: owner({ noCooldown: true }),
+    schema: { params: { type: 'object', properties: { id: { type: 'string', format: 'uuid' } } }, body: { type: 'object', required: ['roleId', 'reason'], additionalProperties: false, properties: { roleId: { type: 'string', format: 'uuid' }, reason: { type: 'string' } } } },
+  }, async (req) => {
+    const reason = validateReason(req.body.reason);
+    return tx(db, async (q) => {
+      const role = (await q.query('SELECT permissions FROM admin_roles WHERE id = $1', [req.body.roleId])).rows[0];
+      if (!role) throw new HttpError(404, 'role_not_found');
+      const cur = (await q.query(`SELECT a.permissions, a.role_id FROM admin_profiles a JOIN users u ON u.id = a.user_id WHERE u.id = $1 AND u.role = 'admin' FOR UPDATE`, [req.params.id])).rows[0];
+      if (!cur) throw new HttpError(404, 'not_found');
+      await q.query('UPDATE admin_profiles SET permissions = $2, role_id = $3, updated_at = now() WHERE user_id = $1', [req.params.id, role.permissions, req.body.roleId]);
+      await audit(q, { req, action: 'admin.role', targetType: 'user', targetId: req.params.id, before: { permissions: cur.permissions, roleId: cur.role_id }, after: { permissions: role.permissions, roleId: req.body.roleId }, reason });
       return { ok: true };
     });
   });

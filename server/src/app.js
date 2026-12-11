@@ -10,6 +10,7 @@ import moderation from './routes/moderation.js';
 import billing from './routes/billing.js';
 import platform from './routes/platform.js';
 import misc from './routes/misc.js';
+import ops from './routes/ops.js';
 import publicRoutes from './routes/public.js';
 
 export async function buildApp(cfg, db, { logger = true } = {}) {
@@ -43,6 +44,7 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   await app.register(panelAuth, { prefix: '/api/panel' });
   await app.register(moderation, { prefix: '/api/panel' });
   await app.register(misc, { prefix: '/api/panel' });
+  await app.register(ops, { prefix: '/api/panel' });
   await app.register(admins, { prefix: '/api/panel/admins' });
   await app.register(billing, { prefix: '/api/panel/billing' });
   await app.register(platform, { prefix: '/api/panel/settings' });

@@ -1,9 +1,9 @@
 import { sha256, newToken } from './crypto.js';
 
-export const ADMIN_PERMISSIONS = ['moderate', 'complaints', 'support', 'verify_review'];
+export const ADMIN_PERMISSIONS = ['moderate', 'complaints', 'support', 'verify_review', 'accounts', 'records', 'licenses', 'stats'];
 export const DANGEROUS = new Set([
   'admin.revoke', 'broadcast.send', 'maintenance.enable', 'maintenance.disable', 'settings.theme',
-  'settings.features', 'plan.features', 'verify.set', 'verify.unset', 'recovery.complete',
+  'settings.features', 'plan.features', 'emergency.rollback', 'account.block', 'tariff.update', 'role.update', 'verify.set', 'verify.unset', 'recovery.complete',
 ]);
 
 export class HttpError extends Error {

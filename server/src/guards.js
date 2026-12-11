@@ -23,6 +23,11 @@ async function loadAuth(app, req, cookieName, kind) {
 export function registerGuards(app) {
   const { cfg } = app;
 
+  // Сначала проверка прав, потом проверка тела запроса: чужой запрос получает 401/403, а не подсказки о формате.
+  app.addHook('onRoute', (opts) => {
+    if (opts.preHandler) { opts.preValidation = [].concat(opts.preValidation || [], opts.preHandler); delete opts.preHandler; }
+  });
+
   app.decorate('panel', (opts = {}) => async (req) => {
     // Защита от подделки запросов: нестандартный заголовок + проверка Origin.
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {

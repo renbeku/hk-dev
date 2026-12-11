@@ -30,21 +30,36 @@ export default async function (app) {
     if (owner) {
       out.recent = (await db.query(
         `SELECT id, ts, actor_role, action, target_type, target_id, result FROM audit_log
-          WHERE action NOT IN ('panel.stepup') AND (result <> 'ok' OR action ~ '^(admin|maintenance|broadcast|settings|plan|verify|recovery|subscription|review|complaint)') ORDER BY id DESC LIMIT 10`)).rows;
+          WHERE action NOT IN ('panel.stepup') AND (result <> 'ok' OR action ~ '^(admin|maintenance|broadcast|settings|plan|verify|recovery|subscription|review|complaint|account|role|tariff|promo|license|emergency|record)') ORDER BY id DESC LIMIT 10`)).rows;
       out.pendingRecovery = await one(`SELECT count(*)::int n FROM recovery_requests WHERE status = 'pending'`);
     }
     return out;
   });
 
   // Журнал: владелец видит всё, админ — только свои записи. Редактирования и удаления через панель нет.
-  app.get('/audit', { preHandler: app.panel(), schema: { querystring: { type: 'object', properties: { before: { type: 'integer' }, limit: { type: 'integer', minimum: 1, maximum: 200 }, action: { type: 'string', maxLength: 60 }, result: { enum: ['ok', 'denied', 'failed'] } } } } }, async (req) => {
-    const owner = req.auth.user.role === 'superadmin';
-    const { rows } = await db.query(
-      `SELECT id, ts, actor_id, actor_role, action, target_type, target_id, before, after, reason, result, ip FROM audit_log
+  const GROUPS = {
+    logins: '^(panel\.login|app\.login|key\.|session\.|recovery\.)',
+    changes: '^(settings|plan|subscription|admin|role|tariff|promo|account|record|license|maintenance|broadcast|announcement|emergency)',
+    deletion: '^deletion',
+    moderation: '^(review|complaint|profile|verify)',
+  };
+  const auditQuery = { type: 'object', properties: { before: { type: 'integer' }, limit: { type: 'integer', minimum: 1, maximum: 200 }, action: { type: 'string', maxLength: 60 }, result: { enum: ['ok', 'denied', 'failed'] }, group: { enum: [...Object.keys(GROUPS), 'errors'] }, q: { type: 'string', maxLength: 80 } } };
+  const auditSql = `SELECT id, ts, actor_id, actor_role, action, target_type, target_id, before, after, reason, result, ip FROM audit_log
         WHERE ($1 OR actor_id = $2) AND ($3::bigint IS NULL OR id < $3) AND ($4::text IS NULL OR action LIKE $4 || '%') AND ($5::text IS NULL OR result = $5)
-        ORDER BY id DESC LIMIT $6`,
-      [owner, req.auth.user.id, req.query.before ?? null, req.query.action ?? null, req.query.result ?? null, req.query.limit ?? 50]);
-    return rows;
+          AND ($7::text IS NULL OR action ~ $7) AND ($8::boolean IS NOT TRUE OR result <> 'ok')
+          AND ($9::text IS NULL OR action ILIKE $9 ESCAPE '\\' OR coalesce(target_id,'') ILIKE $9 ESCAPE '\\' OR coalesce(reason,'') ILIKE $9 ESCAPE '\\' OR coalesce(actor_role,'') ILIKE $9 ESCAPE '\\')
+        ORDER BY id DESC LIMIT $6`;
+  const auditArgs = (req, limit) => [req.auth.user.role === 'superadmin', req.auth.user.id, req.query.before ?? null, req.query.action ?? null, req.query.result ?? null, limit,
+    GROUPS[req.query.group] ?? null, req.query.group === 'errors' ? true : null, req.query.q ? `%${req.query.q.replace(/[\\%_]/g, '\\$&')}%` : null];
+  // Журнал: владелец видит всё, админ — только свои записи. Редактирования и удаления через панель нет.
+  app.get('/audit', { preHandler: app.panel(), schema: { querystring: auditQuery } }, async (req) => (await db.query(auditSql, auditArgs(req, req.query.limit ?? 50))).rows);
+  // Выгрузка журнала (для хранения копии вне сервера). Ячейки защищены от инъекции формул.
+  app.get('/audit/export', { preHandler: app.panel({ owner: true }), schema: { querystring: auditQuery } }, async (req, reply) => {
+    const rows = (await db.query(auditSql, auditArgs(req, 5000))).rows;
+    await audit(db, { req, action: 'audit.export', reason: 'export', after: { rows: rows.length } });
+    const cell = (v) => { const t = String(v ?? '').replace(/[\r\n;]+/g, ' '); return /^[=+\-@\t]/.test(t) ? `'${t}` : t; };
+    reply.header('content-type', 'text/csv; charset=utf-8').header('content-disposition', 'attachment; filename="healkap-audit.csv"');
+    return ['id;время;роль;действие;объект;причина;результат;ip', ...rows.map((r) => [r.id, new Date(r.ts).toISOString(), r.actor_role, r.action, `${r.target_type || ''} ${r.target_id || ''}`, r.reason, r.result, r.ip].map(cell).join(';'))].join('\n');
   });
   app.get('/audit/verify', { preHandler: app.panel({ owner: true }) }, async () => {
     const bad = await db.query(VERIFY_SQL);
