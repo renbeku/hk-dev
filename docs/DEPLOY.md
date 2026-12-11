@@ -10,7 +10,14 @@
 
 Переменные окружения: `HK_DOMAIN` (домен), `HK_EMAIL` (почта для сертификата), `HK_SKIP_HTTPS=1`, а также `HK_PORT`, `HK_DB_NAME`, `HK_APP_DIR`, `HK_ENV_DIR`, `HK_WEB_DIR`, `HK_SWAP_MB`. Все настройки платформы: `server/.env.example`.
 
-## Первая установка
+## Установка одной командой
+Подставьте токен GitHub (доступ на чтение к репозиторию), домен, почту и имя владельца. Домен уже должен указывать на IP сервера.
+```bash
+apt-get update && apt-get install -y git && git clone https://ВАШ_ТОКЕН@github.com/renbeku/HealKap.git /opt/healkap && cd /opt/healkap && git remote set-url origin https://github.com/renbeku/HealKap.git && HK_DOMAIN=ваш-домен HK_EMAIL=ваша@почта bash install.sh && healkap-ctl owner-init "Ваше имя"
+```
+После неё вручную: открыть выданную ссылку на iPhone (основной и резервный ключ), записать 10 кодов восстановления, сохранить `/etc/healkap/enc-private.key` в менеджер паролей и удалить файл с сервера.
+
+## Первая установка по шагам
 ```bash
 git clone https://github.com/renbeku/HealKap.git /opt/healkap && cd /opt/healkap
 ```
