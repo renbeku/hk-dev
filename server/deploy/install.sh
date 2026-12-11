@@ -133,6 +133,12 @@ systemctl daemon-reload && systemctl enable healkap-api && systemctl restart hea
 log "7/8 Панель и nginx"
 mkdir -p "$HK_WEB_ADMIN_DIR/admin"
 rsync -a --delete "$HK_APP_DIR/admin/" "$HK_WEB_ADMIN_DIR/admin/"
+# Публичные страницы врачей и медцентров (/p/<ник>): своя оболочка + стили и картинки приложения пациента
+mkdir -p "$HK_WEB_ADMIN_DIR/p/app"
+cp "$HK_APP_DIR/web/p/index.html" "$HK_WEB_ADMIN_DIR/p/index.html"
+cp "$HK_APP_DIR/web/p/p.js" "$HK_APP_DIR/web/p/p.css" "$HK_WEB_ADMIN_DIR/p/app/"
+cp "$HK_APP_DIR"/style.css "$HK_APP_DIR"/liquid.css "$HK_APP_DIR"/figma.css "$HK_APP_DIR"/responsive.css "$HK_WEB_ADMIN_DIR/p/app/"
+rsync -a --delete "$HK_APP_DIR/assets/" "$HK_WEB_ADMIN_DIR/p/app/assets/"
 if [ "${HK_SKIP_NGINX:-0}" != 1 ]; then
   mkdir -p /etc/nginx/snippets
   cat > /etc/nginx/snippets/healkap-api.conf <<NGX
@@ -157,6 +163,20 @@ location /admin/ {
   root $HK_WEB_ADMIN_DIR;
   index index.html;
   add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+  add_header X-Content-Type-Options nosniff always;
+  add_header Referrer-Policy no-referrer always;
+  add_header Cache-Control "no-cache" always;
+}
+# Публичная страница врача или медцентра: /p/<ник> отдаёт одну оболочку, данные она берёт из /api/public/profile/<ник>.
+location ^~ /p/app/ {
+  root $HK_WEB_ADMIN_DIR;
+  add_header X-Content-Type-Options nosniff always;
+  add_header Cache-Control "no-cache" always;
+}
+location ~ ^/p/[A-Za-z0-9_.]{3,30}/?\$ {
+  root $HK_WEB_ADMIN_DIR;
+  try_files /p/index.html =404;
+  add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
   add_header X-Content-Type-Options nosniff always;
   add_header Referrer-Policy no-referrer always;
   add_header Cache-Control "no-cache" always;
