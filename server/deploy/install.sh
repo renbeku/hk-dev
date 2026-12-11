@@ -149,7 +149,7 @@ location /api/ {
   proxy_set_header X-Real-IP \$remote_addr;
   proxy_set_header X-Forwarded-For \$remote_addr;
   proxy_set_header X-Forwarded-Proto \$scheme;
-  client_max_body_size 6m;
+  client_max_body_size 30m;
   proxy_read_timeout 30s;
   add_header Cache-Control "no-store" always;
 }

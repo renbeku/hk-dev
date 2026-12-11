@@ -76,16 +76,17 @@ export class Authenticator {
 // ---- HTTP-клиент с хранилищем cookie ----
 export class Client {
   constructor(app) { this.app = app; this.jar = {}; }
-  async req(method, url, body) {
+  async req(method, url, body, ctype) {
     const res = await this.app.inject({
       method, url, payload: body,
-      headers: { 'x-hk-csrf': '1', origin: ORIGIN, cookie: Object.entries(this.jar).map(([k, v]) => `${k}=${v}`).join('; ') },
+      headers: { ...(ctype ? { 'content-type': ctype } : {}), 'x-hk-csrf': '1', origin: ORIGIN, cookie: Object.entries(this.jar).map(([k, v]) => `${k}=${v}`).join('; ') },
     });
     for (const c of res.cookies) { if (c.value) this.jar[c.name] = c.value; else delete this.jar[c.name]; }
     let json = null; try { json = res.json(); } catch {}
     return { status: res.statusCode, json };
   }
   get(u) { return this.req('GET', u); }
+  upload(u, buf) { return this.req('POST', u, buf, 'application/octet-stream'); }
   post(u, b = {}) { return this.req('POST', u, b); }
   put(u, b) { return this.req('PUT', u, b); }
   patch(u, b) { return this.req('PATCH', u, b); }

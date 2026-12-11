@@ -68,6 +68,55 @@ test('фон-изображение: загрузка только владел�
   assert.equal((await S.admin.get('/api/panel/me')).json.panelBg, null);
 });
 
+test('сообщения от HealKap: вложения, аудитория, чат и лента, доступ только адресатам', async () => {
+  const png = Buffer.concat([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'), Buffer.alloc(40)]);
+  const anon = new Client(app);
+  assert.equal((await anon.upload('/api/panel/hk/media?name=a.png', png)).status, 401);
+  assert.equal((await S.admin.upload('/api/panel/hk/media?name=a.png', png)).status, 403, 'обычный админ');
+  assert.equal((await S.owner.upload('/api/panel/hk/media?name=x.svg', Buffer.from('<svg onload=alert(1)></svg>'.repeat(5)))).status, 400, 'SVG/HTML не принимаются');
+  assert.equal((await S.owner.upload('/api/panel/hk/media?name=x.html', Buffer.from('<html><script>1</script></html>'))).status, 400);
+  const up = await S.owner.upload('/api/panel/hk/media?name=photo.png', png);
+  assert.equal(up.status, 200); assert.equal(up.json.kind, 'image');
+  const pdf = await S.owner.upload('/api/panel/hk/media?name=doc.pdf', Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(60)]));
+  assert.equal(pdf.json.kind, 'document');
+  const mp4 = await S.owner.upload('/api/panel/hk/media?name=v.mp4', Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(40)]));
+  assert.equal(mp4.json.kind, 'video');
+
+  const msg = { channels: ['chat'], body: 'Привет от HealKap', mediaIds: [up.json.id, pdf.json.id], location: { lat: 40.18, lng: 44.51, label: 'Ереван' }, audience: { type: 'users', ids: [S.patient] } };
+  assert.equal((await S.admin.post('/api/panel/hk/messages/preview', msg)).status, 403);
+  assert.equal((await S.owner.post('/api/panel/hk/messages/preview', { ...msg, body: '', mediaIds: [], location: null })).status, 400, 'пустое сообщение');
+  const pv = await S.owner.post('/api/panel/hk/messages/preview', msg);
+  assert.equal(pv.json.recipients, 1);
+  assert.equal((await S.owner.post('/api/panel/hk/messages', { ...msg, body: 'подмена', confirm: true, confirmToken: pv.json.confirmToken })).status, 409, 'токен привязан к содержимому');
+  assert.equal((await S.owner.post('/api/panel/hk/messages', { ...msg, confirm: false, confirmToken: pv.json.confirmToken })).status, 400);
+  const sent = await S.owner.post('/api/panel/hk/messages', { ...msg, confirm: true, confirmToken: pv.json.confirmToken });
+  assert.equal(sent.status, 200); assert.equal(sent.json.recipients, 1);
+  assert.equal((await S.owner.post('/api/panel/hk/messages', { ...msg, confirm: true, confirmToken: pv.json.confirmToken })).status, 400, 'вложения нельзя использовать повторно');
+
+  const pat = new Client(app), doc = new Client(app);
+  await pat.post('/api/app/auth/sms/verify', { phone: '+37499000012', code: '123456' });
+  await doc.post('/api/app/auth/sms/verify', { phone: '+37499000011', code: '123456' });
+  const inbox = await pat.get('/api/app/hk/inbox');
+  assert.equal(inbox.json.length, 1); assert.equal(inbox.json[0].sender.name, 'HealKap'); assert.equal(inbox.json[0].media.length, 2);
+  assert.equal((await pat.get('/api/app/hk/feed')).json.length, 0, 'в ленту не публиковали');
+  assert.equal((await doc.get('/api/app/hk/inbox')).json.length, 0, 'чужое сообщение не видно');
+  assert.equal((await pat.get(`/api/app/hk/media/${up.json.id}`)).status, 200);
+  assert.equal((await doc.get(`/api/app/hk/media/${up.json.id}`)).status, 404, 'файл чужого сообщения недоступен');
+  assert.equal((await anon.get(`/api/app/hk/media/${up.json.id}`)).status, 401);
+
+  // Лента для всех пациентов и врачей
+  const f = { channels: ['feed'], body: 'Новость платформы', mediaIds: [mp4.json.id], audience: { type: 'roles', roles: ['patient', 'doctor'] } };
+  const pv2 = await S.owner.post('/api/panel/hk/messages/preview', f);
+  assert.ok(pv2.json.recipients >= 2);
+  assert.equal((await S.owner.post('/api/panel/hk/messages', { ...f, confirm: true, confirmToken: pv2.json.confirmToken })).status, 200);
+  assert.equal((await pat.get('/api/app/hk/feed')).json.length, 1); assert.equal((await doc.get('/api/app/hk/feed')).json.length, 1);
+  assert.equal((await pat.get('/api/app/hk/inbox')).json.length, 1, 'лента не попадает в чат');
+  assert.equal((await S.owner.get('/api/panel/hk/messages')).json.length, 2);
+  assert.equal((await S.owner.get('/api/panel/hk/recipients?q=Ivan')).json[0].name, 'Dr Ivanov');
+  assert.equal(JSON.stringify((await S.owner.get('/api/panel/hk/recipients')).json).includes('phone'), false);
+  assert.equal((await db.query(`SELECT count(*)::int n FROM audit_log WHERE action = 'hk.message.send'`)).rows[0].n, 2);
+});
+
 test('запись на приём: создание, перенос, отмена; все действия в журнале; чужие права не нужны', async () => {
   const startsAt = new Date(Date.now() + 86400e3).toISOString();
   const c = await S.admin.post('/api/panel/records', { doctorId: S.doctor, patientId: S.patient, startsAt, kind: 'online', service: 'Консультация', priceMinor: 150000, reason: 'по звонку' });

@@ -1,6 +1,7 @@
 // Панель суперадмина HealKap. Без внешних зависимостей, без innerHTML с данными (защита от XSS).
 const API = '/api/panel';
 const ERR = {
+  bad_media: 'Файл не подходит.', empty_message: 'Добавьте текст, вложение или геолокацию.', bad_audience: 'Проверьте список получателей.', no_recipients: 'Нет получателей для этого сообщения.',
   unauthorized: 'Сеанс закончился. Войдите снова.', forbidden: 'Нет доступа.', owner_only: 'Только для владельца.', missing_permission: 'Нет нужного права.',
   cooldown: 'Глобальные изменения временно закрыты после смены ключей.', reason_required: 'Укажите причину (не короче 3 символов).', confirm_required: 'Нужно подтверждение.',
   feature_protected: 'Эта возможность защищена от изменений.', clinical_data_forbidden: 'Клинические данные панели недоступны.', preview_mismatch: 'Текст или аудитория изменились. Повторите предпросмотр.',
@@ -532,6 +533,105 @@ function panelTitleCard() {
   return h('div', { class: 'card' }, h('h2', {}, 'Надпись в шапке'), h('p', { class: 'muted' }, 'Показывается рядом с логотипом на Главной. До 40 символов.'), inp,
     h('button', { class: 'btn primary', onclick: async () => { const r = await act(() => api('PUT', '/settings/panel-title', { text: inp.value }), 'Надпись сохранена'); if (r) { state.me.panelTitle = r.text; inp.value = r.text; } } }, 'Сохранить'));
 }
+// ---- Сообщения от имени HealKap: текст, фото, видео, документ, аудио, геолокация; в чат и/или в ленту; всем или выбранным ----
+const fmtSize = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' МБ' : Math.max(1, Math.round(n / 1024)) + ' КБ');
+const KIND_RU = { image: 'Фото', video: 'Видео', audio: 'Аудио', document: 'Документ' };
+async function toJpegBlob(file, max = 2000) {
+  const src = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => rej(new Error('Не удалось прочитать файл.')); fr.readAsDataURL(file); });
+  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Не удалось открыть изображение.')); i.src = src; });
+  const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+  c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Не удалось подготовить фото.'))), 'image/jpeg', 0.85));
+}
+async function uploadMedia(file) {
+  let blob = file, name = file.name || 'file';
+  if (file.type.startsWith('image/') && file.type !== 'image/gif') { blob = await toJpegBlob(file); name = name.replace(/\.[^.]+$/, '') + '.jpg'; }
+  const res = await fetch(API + '/hk/media?name=' + encodeURIComponent(name), { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/octet-stream', 'x-hk-csrf': '1' }, body: blob });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error === 'bad_media' ? 'Файл не подходит. Допустимы фото, видео до 25 МБ, аудио и документы до 15 МБ (PDF, Word, Excel).' : res.status === 413 ? 'Файл слишком большой.' : 'Не удалось загрузить файл.');
+  return data;
+}
+function hkComposerCard() {
+  const st = { channels: new Set(['chat']), audience: 'all', roles: new Set(), people: new Map(), media: [], location: null };
+  const text = h('textarea', { rows: 4, maxlength: 4000, placeholder: 'Текст сообщения' });
+  const attList = h('div', { class: 'att-list' }), chanBox = h('div', { class: 'tabsub' }), audBox = h('div', { class: 'tabsub' }), audExtra = h('div');
+  const drawAtt = () => attList.replaceChildren(...st.media.map((m, i) => h('div', { class: 'att' },
+    m.kind === 'image' ? h('img', { src: `${API}/hk/media/${m.id}`, alt: '', width: 40, height: 40 }) : h('span', { class: 'att-ico' }, KIND_RU[m.kind][0]),
+    h('div', { class: 'att-t' }, h('b', {}, m.name), h('small', {}, `${KIND_RU[m.kind]} · ${fmtSize(m.size)}`)),
+    h('button', { class: 'btn sm', 'aria-label': 'Убрать', onclick: () => { st.media.splice(i, 1); drawAtt(); } }, 'Убрать'))),
+    ...(st.location ? [h('div', { class: 'att' }, h('span', { class: 'att-ico' }, 'Г'), h('div', { class: 'att-t' }, h('b', {}, st.location.label || 'Геолокация'), h('small', {}, `${st.location.lat}, ${st.location.lng}`)),
+      h('button', { class: 'btn sm', onclick: () => { st.location = null; drawAtt(); } }, 'Убрать'))] : []));
+  const pickFile = (label, accept) => {
+    const inp = h('input', { type: 'file', accept, multiple: true, style: 'display:none' });
+    const btn = h('button', { class: 'btn sm', type: 'button', onclick: () => inp.click() }, label);
+    inp.addEventListener('change', async () => {
+      const files = [...inp.files]; inp.value = ''; if (!files.length) return;
+      btn.disabled = true;
+      for (const f of files) {
+        if (st.media.length >= 10) { toast('Не больше 10 вложений'); break; }
+        btn.textContent = 'Загружаю…';
+        const m = await act(() => uploadMedia(f)); if (m) { st.media.push(m); drawAtt(); }
+      }
+      btn.textContent = label; btn.disabled = false;
+    });
+    return h('span', {}, btn, inp);
+  };
+  const locBtn = h('button', { class: 'btn sm', type: 'button', onclick: async () => {
+    const lat = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Широта, например 40.1792', value: st.location?.lat ?? '' }), lng = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Долгота, например 44.4991', value: st.location?.lng ?? '' }), lab = h('input', { type: 'text', maxlength: 120, placeholder: 'Подпись (например, адрес клиники)', value: st.location?.label ?? '' });
+    const here = h('button', { class: 'btn', type: 'button', onclick: () => navigator.geolocation ? navigator.geolocation.getCurrentPosition((p) => { lat.value = p.coords.latitude.toFixed(6); lng.value = p.coords.longitude.toFixed(6); }, () => toast('Не удалось определить местоположение. Введите координаты вручную.'), { enableHighAccuracy: true, timeout: 10000 }) : toast('Определение местоположения недоступно') }, 'Определить моё местоположение');
+    const v = await formModal('Геолокация', [here, field('Широта', lat), field('Долгота', lng), field('Подпись', lab)], 'Добавить', () => {
+      const a = Number(lat.value.replace(',', '.')), o = Number(lng.value.replace(',', '.'));
+      if (!lat.value.trim() || !lng.value.trim() || !Number.isFinite(a) || !Number.isFinite(o) || Math.abs(a) > 90 || Math.abs(o) > 180) throw new Error('Проверьте координаты');
+      return { lat: a, lng: o, label: lab.value.trim() };
+    });
+    if (v) { st.location = v; drawAtt(); }
+  } }, 'Геолокация');
+
+  const drawChan = () => chanBox.replaceChildren(...[['chat', 'В чат'], ['feed', 'В ленту']].map(([k, t]) => h('button', { class: 'chip ' + (st.channels.has(k) ? 'on' : ''), onclick: () => { if (st.channels.has(k)) { if (st.channels.size > 1) st.channels.delete(k); } else st.channels.add(k); drawChan(); } }, t)));
+  const people = h('div', { class: 'att-list' }), found = h('div', { class: 'att-list' });
+  const drawPeople = () => people.replaceChildren(...[...st.people].map(([id, p]) => h('button', { class: 'chip on', onclick: () => { st.people.delete(id); drawPeople(); } }, `${p.name} ×`)));
+  const drawAud = () => {
+    audBox.replaceChildren(...[['all', 'Всем'], ['roles', 'По ролям'], ['users', 'Выбрать людей']].map(([k, t]) => h('button', { class: 'chip ' + (st.audience === k ? 'on' : ''), onclick: () => { st.audience = k; drawAud(); } }, t)));
+    if (st.audience === 'roles') audExtra.replaceChildren(...[['patient', 'Пациенты'], ['doctor', 'Врачи'], ['clinic', 'Медцентры']].map(([k, t]) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: st.roles.has(k), onchange: (e) => { e.target.checked ? st.roles.add(k) : st.roles.delete(k); } }), t)));
+    else if (st.audience === 'users') {
+      const box = searchBox('Найти по имени', async (q) => {
+        if (!q) { found.replaceChildren(); return; }
+        const r = await act(() => api('GET', '/hk/recipients?q=' + encodeURIComponent(q))) || [];
+        found.replaceChildren(...(r.length ? r.map((p) => h('button', { class: 'chip', onclick: () => { if (st.people.size >= 500) return toast('Не больше 500 получателей'); st.people.set(p.id, p); drawPeople(); } }, `${p.name} · ${ROLE_RU[p.role] || p.role}`)) : [h('p', { class: 'muted' }, 'Никого не найдено')]));
+      });
+      audExtra.replaceChildren(box, found, h('div', { class: 'muted' }, 'Выбрано:'), people); drawPeople();
+    } else audExtra.replaceChildren(h('p', { class: 'muted' }, 'Все активные пациенты, врачи и медцентры.'));
+  };
+  const payload = () => {
+    const audience = st.audience === 'all' ? { type: 'all' } : st.audience === 'roles' ? { type: 'roles', roles: [...st.roles] } : { type: 'users', ids: [...st.people.keys()] };
+    if (audience.type === 'roles' && !audience.roles.length) throw new Error('Выберите хотя бы одну роль');
+    if (audience.type === 'users' && !audience.ids.length) throw new Error('Выберите получателей');
+    return { channels: [...st.channels], body: text.value.trim(), mediaIds: st.media.map((m) => m.id), location: st.location, audience };
+  };
+  const sendBtn = h('button', { class: 'btn primary', style: 'margin-top:12px', onclick: async () => {
+    let body; try { body = payload(); } catch (e) { return toast(e.message); }
+    const p = await act(() => api('POST', '/hk/messages/preview', body)); if (!p) return;
+    const aud = st.audience === 'all' ? 'Все участники' : st.audience === 'roles' ? [...st.roles].map((r) => ROLE_RU[r] || r).join(', ') : `Выбранные люди (${st.people.size})`;
+    const ok = await modal((close) => [h('h2', {}, 'Проверьте сообщение'), h('p', {}, h('b', {}, 'От имени: '), 'HealKap'),
+      h('p', {}, h('b', {}, 'Куда: '), [...st.channels].map((c) => (c === 'chat' ? 'в чат' : 'в ленту')).join(' и ')), h('p', {}, h('b', {}, 'Кому: '), `${aud}. Получателей: ${p.recipients}`),
+      body.body ? h('pre', { class: 'card' }, body.body) : null, st.media.length || st.location ? h('p', { class: 'muted' }, `Вложений: ${st.media.length}${st.location ? ', геолокация' : ''}`) : null,
+      h('p', { class: 'muted' }, 'Отправленное нельзя отозвать из панели.'), h('div', { class: 'row' }, h('button', { class: 'btn danger', onclick: () => close(true) }, 'Отправить'), h('button', { class: 'btn', onclick: () => close(null) }, 'Отмена'))]);
+    if (!ok) return;
+    const r = await act(() => api('POST', '/hk/messages', { ...body, confirmToken: p.confirmToken, confirm: true }), 'Сообщение отправлено');
+    if (r) { text.value = ''; st.media = []; st.location = null; st.people.clear(); drawAtt(); reload(); }
+  } }, 'Предпросмотр и отправка');
+  drawChan(); drawAud(); drawAtt();
+  return h('div', { class: 'card' }, h('h2', {}, 'Сообщение от HealKap'), h('p', { class: 'muted' }, 'Отправляется от имени аккаунта HealKap. Можно приложить фото, видео, документ, аудио и геолокацию.'),
+    text, h('div', { class: 'row', style: 'margin:8px 0' }, pickFile('Фото', 'image/*'), pickFile('Видео', 'video/*'), pickFile('Документ', '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods'), pickFile('Аудио', 'audio/*'), locBtn), attList,
+    h('label', {}, 'Куда отправить'), chanBox, h('label', {}, 'Кому'), audBox, audExtra, sendBtn);
+}
+async function hkHistoryCard() {
+  const rows = await api('GET', '/hk/messages');
+  return h('div', { class: 'card' }, h('h2', {}, 'Отправленные от HealKap'), rows.length ? h('div', { class: 'list' }, rows.map((r) => h('div', {},
+    h('div', { class: 'row' }, r.channels.map((c) => pill(c === 'chat' ? 'Чат' : 'Лента')), pill(r.audience === 'all' ? 'Все' : r.audience === 'roles' ? 'Роли' : 'Выбранные'), h('span', { class: 'muted' }, `получателей ${r.recipients}, прочитали ${r.read_count}`)),
+    h('div', {}, r.body || (r.attachments ? 'Вложение' : 'Геолокация')), h('div', { class: 'muted' }, `${fmt(r.created_at)}${r.attachments ? ` · вложений ${r.attachments}` : ''}${r.has_location ? ' · геолокация' : ''}`)))) : h('p', { class: 'muted' }, 'Пока ничего не отправляли'));
+}
+
 function panelBgCard(s) {
   const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none' });
   const pick = h('button', { class: 'btn primary', type: 'button', onclick: () => file.click() }, 'Выбрать изображение');
@@ -581,17 +681,8 @@ async function pgSettings(el) {
   const feats = ['marketplace.publish', 'capsule.priority', 'booking', 'stats', 'profile.extended'];
   const boxes = h('div', {}, feats.map((k) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', value: k, checked: s.disabledFeatures.includes(k) }), 'Временно отключить: ' + k)));
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Отключение функций'), boxes, h('button', { class: 'btn', style: 'margin-top:8px', onclick: async () => { const r = await askReason('Отключение функций', 'Глобальное изменение.'); if (r) act(() => api('PUT', '/settings/disabled-features', { features: [...boxes.querySelectorAll('input:checked')].map((i) => i.value), reason: r }), 'Сохранено'); } }, 'Сохранить')));
-  // Объявления
-  const t = h('input', { type: 'text', placeholder: 'Заголовок', maxlength: 120 }), b = h('textarea', { rows: 3, placeholder: 'Текст объявления', maxlength: 2000 });
-  el.append(h('div', { class: 'card' }, h('h2', {}, 'Объявления от HealKap'), t, h('div', { style: 'height:8px' }), b, h('button', { class: 'btn primary', style: 'margin-top:8px', onclick: () => act(() => api('POST', '/settings/announcements', { title: t.value, body: b.value }), 'Опубликовано').then(reload) }, 'Опубликовать'),
-    h('div', { class: 'list', style: 'margin-top:8px' }, s.announcements.filter((a) => a.active).map((a) => h('div', { class: 'row sp' }, h('span', {}, a.title), h('button', { class: 'btn sm', onclick: () => act(() => api('POST', `/settings/announcements/${a.id}/archive`, {})).then(reload) }, 'Снять'))))));
-  // Рассылка
-  const bt = h('textarea', { rows: 3, maxlength: 2000, placeholder: 'Текст рассылки' }), aud = h('select', {}, [['all', 'Все'], ['patients', 'Пациенты'], ['doctors', 'Врачи'], ['clinics', 'Клиники']].map(([v, t2]) => h('option', { value: v }, t2)));
-  el.append(h('div', { class: 'card' }, h('h2', {}, 'Массовая рассылка'), bt, h('label', {}, 'Аудитория'), aud, h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: async () => {
-    const p = await act(() => api('POST', '/settings/broadcast/preview', { body: bt.value, audience: aud.value })); if (!p) return;
-    const ok = await modal((close) => [h('h2', {}, 'Проверьте рассылку'), h('p', {}, h('b', {}, 'Аудитория: '), `${aud.selectedOptions[0].text}, получателей: ${p.recipients}`), h('pre', { class: 'card' }, p.body), h('div', { class: 'row' }, h('button', { class: 'btn danger', onclick: () => close(true) }, 'Отправить'), h('button', { class: 'btn', onclick: () => close(null) }, 'Отмена'))]);
-    if (ok) act(() => api('POST', '/settings/broadcast', { body: p.body, audience: p.audience, confirmToken: p.confirmToken, confirm: true }), 'Рассылка отправлена');
-  } }, 'Предпросмотр и отправка')));
+  el.append(hkComposerCard());
+  el.append(await hkHistoryCard());
 }
 
 async function pgAudit(el) {

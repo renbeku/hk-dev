@@ -1,0 +1,160 @@
+// Сообщения от имени аккаунта HealKap: в чат и/или в ленту, всем / по ролям / выбранным людям, с вложениями.
+// Отправляет только владелец, после предпросмотра и повторной проверки ключом. Каждая отправка пишется в журнал.
+import { audit, tx, HttpError } from '../lib.js';
+import { hmac, safeEqual } from '../crypto.js';
+import { requireConfirm } from '../guards.js';
+
+const uuid = { type: 'string', format: 'uuid' };
+const ROLES = ['patient', 'doctor', 'clinic'];
+const MAX = { image: 10, video: 25, audio: 15, document: 15 }; // МБ
+const MAX_ATTACH = 10, MAX_PEOPLE = 500;
+const SENDER = { name: 'HealKap', official: true }; // от чьего имени видят сообщение получатели
+
+/** Тип файла определяем по содержимому, а не по заявленному клиентом. HTML, SVG и исполняемые файлы не проходят. */
+export function sniff(buf, name = '') {
+  const b = buf, ext = name.toLowerCase().split('.').pop();
+  const s = (a, z) => b.toString('latin1', a, z);
+  if (b.length < 12) return null;
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return { kind: 'image', mime: 'image/jpeg' };
+  if (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return { kind: 'image', mime: 'image/png' };
+  if (s(0, 4) === 'GIF8') return { kind: 'image', mime: 'image/gif' };
+  if (s(0, 4) === 'RIFF' && s(8, 12) === 'WEBP') return { kind: 'image', mime: 'image/webp' };
+  if (s(0, 4) === 'RIFF' && s(8, 12) === 'WAVE') return { kind: 'audio', mime: 'audio/wav' };
+  if (s(4, 8) === 'ftyp') { const br = s(8, 12); return /^M4[AB] /.test(br) ? { kind: 'audio', mime: 'audio/mp4' } : { kind: 'video', mime: br === 'qt  ' ? 'video/quicktime' : 'video/mp4' }; }
+  if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return { kind: 'video', mime: 'video/webm' };
+  if (s(0, 3) === 'ID3' || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) return { kind: 'audio', mime: 'audio/mpeg' };
+  if (s(0, 4) === 'OggS') return { kind: 'audio', mime: 'audio/ogg' };
+  if (s(0, 4) === 'fLaC') return { kind: 'audio', mime: 'audio/flac' };
+  if (s(0, 5) === '%PDF-') return { kind: 'document', mime: 'application/pdf' };
+  if (b[0] === 0x50 && b[1] === 0x4b && ['docx', 'xlsx', 'pptx', 'odt', 'ods'].includes(ext)) return { kind: 'document', mime: 'application/octet-stream' };
+  if (b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0 && ['doc', 'xls', 'ppt'].includes(ext)) return { kind: 'document', mime: 'application/octet-stream' };
+  return null;
+}
+const cleanName = (n) => String(n || 'file').replace(/[\u0000-\u001f\u007f<>:"/\\|?*]/g, '').trim().slice(0, 120) || 'file';
+const INLINE = new Set(['image', 'video', 'audio']);
+
+export default async function (app) {
+  const { db, cfg } = app;
+  const owner = (o = {}) => app.panel({ owner: true, ...o });
+  const auth = () => app.appAuth();
+
+  // Загрузка вложения: «сырое» тело запроса (без base64). Проверка владельца выполняется ДО чтения тела.
+  app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: 26 * 1024 * 1024 }, (req, body, done) => done(null, body));
+  app.post('/panel/hk/media', {
+    onRequest: owner(), bodyLimit: 26 * 1024 * 1024, config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+    schema: { querystring: { type: 'object', properties: { name: { type: 'string', maxLength: 200 } } } },
+  }, async (req) => {
+    if (!Buffer.isBuffer(req.body)) throw new HttpError(400, 'bad_media');
+    const name = cleanName(req.query.name);
+    const t = sniff(req.body, name);
+    if (!t || req.body.length > MAX[t.kind] * 1024 * 1024) throw new HttpError(400, 'bad_media');
+    const r = await db.query('INSERT INTO hk_media(kind, mime, name, size, data, created_by) VALUES($1,$2,$3,$4,$5,$6) RETURNING id', [t.kind, t.mime, name, req.body.length, req.body, req.auth.user.id]);
+    return { id: r.rows[0].id, kind: t.kind, name, size: req.body.length };
+  });
+
+  const send = (reply, m) => reply.header('Content-Type', m.mime).header('X-Content-Type-Options', 'nosniff')
+    .header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'private, max-age=3600')
+    .header('Content-Disposition', `${INLINE.has(m.kind) || m.mime === 'application/pdf' ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(m.name)}`).send(m.data);
+  const idParams = { schema: { params: { type: 'object', properties: { id: uuid } } } };
+
+  // Предпросмотр вложения в панели (только владелец).
+  app.get('/panel/hk/media/:id', { preHandler: owner(), ...idParams }, async (req, reply) => {
+    const m = (await db.query('SELECT kind, mime, name, data FROM hk_media WHERE id = $1', [req.params.id])).rows[0];
+    if (!m) throw new HttpError(404, 'not_found');
+    return send(reply, m);
+  });
+
+  // Поиск получателей: только имя и роль, без телефонов.
+  app.get('/panel/hk/recipients', { preHandler: owner(), schema: { querystring: { type: 'object', properties: { q: { type: 'string', maxLength: 80 }, role: { enum: ROLES } } } } }, async (req) =>
+    (await db.query(
+      `SELECT id, display_name AS name, role FROM users WHERE status = 'active' AND role = ANY($1::text[]) AND ($2 = '' OR display_name ILIKE '%' || $2 || '%')
+        ORDER BY display_name LIMIT 20`,
+      [req.query.role ? [req.query.role] : ROLES, (req.query.q || '').replace(/[\\%_]/g, (c) => '\\' + c)])).rows);
+
+  // ---- Разбор и проверка отправки ----
+  const bodySchema = {
+    type: 'object', required: ['channels', 'audience'], additionalProperties: false,
+    properties: {
+      channels: { type: 'array', minItems: 1, maxItems: 2, uniqueItems: true, items: { enum: ['chat', 'feed'] } },
+      body: { type: 'string', maxLength: 4000 },
+      mediaIds: { type: 'array', maxItems: MAX_ATTACH, uniqueItems: true, items: uuid },
+      location: { type: ['object', 'null'], additionalProperties: false, required: ['lat', 'lng'], properties: { lat: { type: 'number', minimum: -90, maximum: 90 }, lng: { type: 'number', minimum: -180, maximum: 180 }, label: { type: 'string', maxLength: 120 } } },
+      audience: {
+        type: 'object', required: ['type'], additionalProperties: false,
+        properties: { type: { enum: ['all', 'roles', 'users'] }, roles: { type: 'array', maxItems: 3, items: { enum: ROLES } }, ids: { type: 'array', maxItems: MAX_PEOPLE, uniqueItems: true, items: uuid } },
+      },
+    },
+  };
+  async function normalize(b) {
+    const text = (b.body || '').replace(/\u0000/g, '').trim();
+    const mediaIds = b.mediaIds || [];
+    const location = b.location ? { lat: b.location.lat, lng: b.location.lng, label: (b.location.label || '').replace(/[\u0000-\u001f]/g, '').trim() } : null;
+    if (!text && !mediaIds.length && !location) throw new HttpError(400, 'empty_message');
+    const a = b.audience;
+    if (a.type === 'roles' && !a.roles?.length) throw new HttpError(400, 'bad_audience');
+    if (a.type === 'users' && !a.ids?.length) throw new HttpError(400, 'bad_audience');
+    const audience = a.type === 'all' ? { type: 'all' } : a.type === 'roles' ? { type: 'roles', roles: [...new Set(a.roles)].sort() } : { type: 'users', ids: [...new Set(a.ids)].sort() };
+    if (mediaIds.length) {
+      const ok = (await db.query(`SELECT count(*)::int n FROM hk_media m WHERE id = ANY($1::uuid[]) AND NOT EXISTS (SELECT 1 FROM hk_post_media p WHERE p.media_id = m.id)`, [mediaIds])).rows[0].n;
+      if (ok !== mediaIds.length) throw new HttpError(400, 'bad_media');
+    }
+    return { channels: [...b.channels].sort(), text, mediaIds, location, audience };
+  }
+  const WHERE = `u.status = 'active' AND u.role IN ('patient','doctor','clinic')`;
+  const audSql = (a) => a.type === 'all' ? { sql: WHERE, args: [] } : a.type === 'roles' ? { sql: `${WHERE} AND u.role = ANY($1::text[])`, args: [a.roles] } : { sql: `${WHERE} AND u.id = ANY($1::uuid[])`, args: [a.ids] };
+  async function count(q, a) { const { sql, args } = audSql(a); return (await q.query(`SELECT count(*)::int n FROM users u WHERE ${sql}`, args)).rows[0].n; }
+  const digest = (n, count, exp) => hmac(cfg.hmacKey, `${JSON.stringify(n)}|${count}|${exp}`);
+
+  app.post('/panel/hk/messages/preview', { preHandler: owner(), schema: { body: bodySchema } }, async (req) => {
+    const n = await normalize(req.body), c = await count(db, n.audience);
+    if (!c) throw new HttpError(400, 'no_recipients');
+    const exp = Date.now() + 10 * 60e3;
+    return { recipients: c, channels: n.channels, confirmToken: `${exp}.${digest(n, c, exp)}` };
+  });
+
+  app.post('/panel/hk/messages', {
+    preHandler: owner({ stepup: true, noCooldown: true }),
+    schema: { body: { ...bodySchema, required: ['channels', 'audience', 'confirmToken', 'confirm'], properties: { ...bodySchema.properties, confirmToken: { type: 'string', maxLength: 200 }, confirm: { type: 'boolean' }, reason: { type: 'string', maxLength: 500 } } } },
+  }, async (req) => {
+    requireConfirm(req.body, false);
+    const n = await normalize(req.body), c = await count(db, n.audience);
+    const [exp, sig] = req.body.confirmToken.split('.');
+    if (!c || !(Number(exp) > Date.now()) || !safeEqual(sig || '', digest(n, c, exp))) throw new HttpError(409, 'preview_mismatch');
+    return tx(db, async (q) => {
+      const p = (await q.query('INSERT INTO hk_posts(channels, body, location, audience, recipients, created_by) VALUES($1,$2,$3,$4,$5,$6) RETURNING id',
+        [n.channels, n.text, n.location, n.audience, c, req.auth.user.id])).rows[0];
+      for (const [i, id] of n.mediaIds.entries()) await q.query('INSERT INTO hk_post_media(post_id, media_id, pos) VALUES($1,$2,$3)', [p.id, id, i]);
+      const { sql, args } = audSql(n.audience);
+      await q.query(`INSERT INTO hk_deliveries(post_id, user_id) SELECT $${args.length + 1}::uuid, u.id FROM users u WHERE ${sql}`, [...args, p.id]);
+      await audit(q, { req, action: 'hk.message.send', targetType: 'hk_post', targetId: p.id, after: { channels: n.channels, audience: n.audience.type, recipients: c, attachments: n.mediaIds.length, location: !!n.location, text: n.text.slice(0, 500) }, reason: req.body.reason || 'hk_message' });
+      return { id: p.id, recipients: c };
+    });
+  });
+
+  app.get('/panel/hk/messages', { preHandler: owner() }, async () =>
+    (await db.query(
+      `SELECT p.id, p.channels, left(p.body, 200) AS body, p.audience->>'type' AS audience, p.recipients, p.created_at,
+              (SELECT count(*)::int FROM hk_post_media m WHERE m.post_id = p.id) AS attachments, (p.location IS NOT NULL) AS has_location,
+              (SELECT count(*)::int FROM hk_deliveries d WHERE d.post_id = p.id AND d.read_at IS NOT NULL) AS read_count
+         FROM hk_posts p ORDER BY p.created_at DESC LIMIT 30`)).rows);
+
+  // ---- Для приложения: входящие в чат «HealKap» и лента. Показываем только то, что адресовано этому пользователю. ----
+  const postSql = (channel) => `SELECT p.id, p.channels, p.body, p.location, p.created_at, d.read_at,
+      coalesce((SELECT json_agg(json_build_object('id', m.id, 'kind', m.kind, 'mime', m.mime, 'name', m.name, 'size', m.size) ORDER BY pm.pos)
+                  FROM hk_post_media pm JOIN hk_media m ON m.id = pm.media_id WHERE pm.post_id = p.id), '[]') AS media
+    FROM hk_deliveries d JOIN hk_posts p ON p.id = d.post_id WHERE d.user_id = $1 AND '${channel}' = ANY(p.channels) ORDER BY p.created_at DESC LIMIT 50`;
+  const shape = (rows) => rows.map((r) => ({ ...r, sender: SENDER }));
+  app.get('/app/hk/inbox', { preHandler: auth() }, async (req) => shape((await db.query(postSql('chat'), [req.auth.user.id])).rows));
+  app.get('/app/hk/feed', { preHandler: auth() }, async (req) => shape((await db.query(postSql('feed'), [req.auth.user.id])).rows));
+  app.post('/app/hk/inbox/:id/read', { preHandler: auth(), ...idParams }, async (req) => {
+    await db.query('UPDATE hk_deliveries SET read_at = coalesce(read_at, now()) WHERE post_id = $1 AND user_id = $2', [req.params.id, req.auth.user.id]);
+    return { ok: true };
+  });
+  app.get('/app/hk/media/:id', { preHandler: auth(), ...idParams }, async (req, reply) => {
+    const m = (await db.query(
+      `SELECT m.kind, m.mime, m.name, m.data FROM hk_media m JOIN hk_post_media pm ON pm.media_id = m.id
+         JOIN hk_deliveries d ON d.post_id = pm.post_id AND d.user_id = $2 WHERE m.id = $1`, [req.params.id, req.auth.user.id])).rows[0];
+    if (!m) throw new HttpError(404, 'not_found');
+    return send(reply, m);
+  });
+}
