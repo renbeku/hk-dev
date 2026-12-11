@@ -43,6 +43,17 @@ export default async function (app) {
           WHERE action NOT IN ('panel.stepup') AND (result <> 'ok' OR action ~ '^(admin|maintenance|broadcast|settings|plan|verify|recovery|subscription|review|complaint|account|role|tariff|promo|license|emergency|record)') ORDER BY id DESC LIMIT 10`)).rows;
       out.pendingRecovery = await one(`SELECT count(*)::int n FROM recovery_requests WHERE status = 'pending'`);
     }
+    if (!owner) {
+      // Рабочая очередь админа: только то, что разрешено его правами.
+      const perms = req.auth.perms || [];
+      out.queue = {};
+      if (perms.includes('complaints')) out.queue.complaints = await one(`SELECT count(*)::int n FROM complaints WHERE status IN ('open','appeal')`);
+      if (perms.includes('verify_review')) out.queue.verification = await one(`SELECT count(*)::int n FROM profiles WHERE verify_status = 'requested'`);
+      if (perms.includes('moderate')) out.queue.hiddenReviews = await one(`SELECT count(*)::int n FROM reviews WHERE status = 'hidden'`);
+      if (perms.includes('records')) out.queue.pendingRecords = await one(`SELECT count(*)::int n FROM appointments WHERE status = 'pending' AND starts_at >= now()`);
+      out.mine = (await db.query(
+        `SELECT id, ts, action, result FROM audit_log WHERE actor_id = $1 AND action NOT IN ('panel.stepup') ORDER BY id DESC LIMIT 8`, [req.auth.user.id])).rows;
+    }
     return out;
   });
 

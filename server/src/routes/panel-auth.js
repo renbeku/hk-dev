@@ -180,7 +180,12 @@ export default async function (app) {
     const cd = await db.query('SELECT global_lock_until FROM owner_state WHERE global_lock_until > now() LIMIT 1');
     return { id: req.auth.user.id, role: req.auth.user.role, name: req.auth.user.display_name, permissions: req.auth.perms, cooldownUntil: cd.rows[0]?.global_lock_until ?? null,
       panelTitle: (await db.query(`SELECT value->>'text' AS t FROM platform_settings WHERE key = 'panel_title'`)).rows[0]?.t ?? '',
-      panelBg: (await db.query(`SELECT value->>'url' AS url FROM platform_settings WHERE key = 'panel_bg'`)).rows[0]?.url ?? null };
+      panelBg: await (async () => {
+        const get = async (k) => (await db.query(`SELECT value->>'url' AS url FROM platform_settings WHERE key = $1`, [k])).rows[0]?.url ?? null;
+        const own = await get('panel_bg');
+        return req.auth.user.role === 'superadmin' ? own : ((await get('admin_panel_bg')) ?? own);
+      })(),
+      adminPanelBg: req.auth.user.role === 'superadmin' ? ((await db.query(`SELECT value->>'url' AS url FROM platform_settings WHERE key = 'admin_panel_bg'`)).rows[0]?.url ?? null) : undefined };
   });
 
   // ---- Сеансы ----

@@ -199,8 +199,30 @@ async function download(path, name) {
 }
 
 // ---- Страницы ----
+async function pgAdminHome(el, d) {
+  const m = state.me, q = d.queue || {};
+  const tasks = [
+    ['complaints', 'Открытые жалобы', q.complaints, 'moderation'],
+    ['verify_review', 'Заявки на проверку', q.verification, 'moderation'],
+    ['moderate', 'Скрытые отзывы', q.hiddenReviews, 'moderation'],
+    ['records', 'Ближайшие приёмы в ожидании', q.pendingRecords, 'records'],
+  ].filter(([, , n]) => n !== undefined);
+  el.append(h('div', { class: 'card' }, h('div', { class: 'row sp', style: 'align-items:flex-start;flex-wrap:nowrap;gap:12px' },
+    h('div', {}, h('h2', {}, m.name || 'Админ'), h('p', { class: 'muted', style: 'margin:0' }, 'Ваши задачи по выданным правам')),
+    h('div', { class: 'statusbox' }, pill(d.maintenance.enabled ? 'Обслуживание' : 'Онлайн', d.maintenance.enabled ? 'red' : 'green')))));
+  el.append(tasks.length
+    ? h('div', { class: 'grid' }, tasks.map(([, t, n, page]) => h('button', { class: 'card stat', style: 'text-align:left;cursor:pointer', onclick: () => go(visible(page) ? page : 'home') }, h('b', {}, n), h('span', { class: 'muted' }, t))))
+    : h('div', { class: 'card' }, h('p', { class: 'muted', style: 'margin:0' }, 'Пока вам не выданы права. Обратитесь к владельцу платформы.')));
+  const quick = [['moderation', 'Модерация'], ['records', 'Записи'], ['accounts', 'Аккаунты'], ['stats', 'Статистика'], ['audit', 'Мои действия']].filter(([id]) => visible(id));
+  if (quick.length) el.append(h('div', { class: 'card' }, h('h2', {}, 'Быстрый переход'), h('div', { class: 'tabsub' }, quick.map(([id, t]) => h('button', { class: 'chip', onclick: () => go(id) }, t)))));
+  if (d.seriousComplaints?.length && q.complaints !== undefined) el.append(h('div', { class: 'card' }, h('h2', {}, 'Серьёзные жалобы'), h('div', { class: 'list' }, d.seriousComplaints.map((c) => h('div', {}, pill(c.target_type, 'red'), ' ', c.text || 'Без текста', h('div', { class: 'muted' }, fmt(c.created_at)))))));
+  el.append(h('div', { class: 'card' }, h('h2', {}, 'Мои последние действия'), d.mine?.length
+    ? h('div', { class: 'list' }, d.mine.map((r) => h('div', {}, h('b', {}, r.action), ' ', r.result !== 'ok' ? pill(r.result, 'red') : null, h('div', { class: 'muted' }, fmt(r.ts)))))
+    : h('p', { class: 'muted' }, 'Пока нет действий')));
+}
 async function pgHome(el) {
   const d = await api('GET', '/dashboard');
+  if (!own(state.me)) return pgAdminHome(el, d);
   const spark = (rows, color) => {
     const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), mx = Math.max(1, ...rows.map((x) => x.n));
     svg.setAttribute('viewBox', '0 0 280 44'); svg.setAttribute('class', 'spark'); svg.setAttribute('preserveAspectRatio', 'none');
@@ -667,20 +689,26 @@ async function hkHistoryCard() {
     h('div', {}, r.body || (r.attachments ? 'Вложение' : 'Геолокация')), h('div', { class: 'muted' }, `${fmt(r.created_at)}${r.attachments ? ` · вложений ${r.attachments}` : ''}${r.has_location ? ' · геолокация' : ''}`)))) : h('p', { class: 'muted' }, 'Пока ничего не отправляли'));
 }
 
-function panelBgCard(s) {
+function bgCard(title, text, endpoint, getUrl, apply) {
   const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none' });
   const pick = h('button', { class: 'btn primary', type: 'button', onclick: () => file.click() }, 'Выбрать изображение');
   file.addEventListener('change', async () => {
     const f = file.files[0]; if (!f) return; pick.disabled = true; pick.textContent = 'Загружаю…';
-    const ok = await act(async () => { const r = await api('POST', '/settings/background', { data: await prepareImage(f) }); await api('PUT', '/settings/panel-background', { url: r.url }); applyPanelBg(r.url); return true; }, 'Фон панели изменён');
-    pick.disabled = false; pick.textContent = 'Выбрать изображение'; file.value = ''; if (ok) { state.me.panelBg = localStorage.getItem('hk_panel_bg'); }
+    await act(async () => { const r = await api('POST', '/settings/background', { data: await prepareImage(f) }); await api('PUT', endpoint, { url: r.url }); apply(r.url); return true; }, 'Фон изменён');
+    pick.disabled = false; pick.textContent = 'Выбрать изображение'; file.value = '';
   });
-  return h('div', { class: 'card' }, h('h2', {}, 'Фон панели'), h('p', { class: 'muted' }, 'Картинка за карточками этой панели. Приложение пользователей не меняется: для него есть «Дневной фон» и «Ночной фон» ниже.'),
-    h('div', { class: 'row' }, pick, h('button', { class: 'btn', onclick: () => act(async () => { await api('PUT', '/settings/panel-background', { url: null }); applyPanelBg(null); }, 'Стандартный фон возвращён') }, 'Вернуть стандартный'), file));
+  return h('div', { class: 'card' }, h('h2', {}, title), h('p', { class: 'muted' }, text),
+    h('div', { class: 'row' }, pick, h('button', { class: 'btn', onclick: () => act(async () => { await api('PUT', endpoint, { url: null }); apply(null); }, 'Фон сброшен') }, 'Вернуть стандартный'), file));
+}
+function panelBgCard(s) {
+  return bgCard('Фон панели', 'Картинка за карточками этой панели (ваша). Приложение пользователей не меняется: для него есть «Дневной фон» и «Ночной фон» ниже.', '/settings/panel-background', null, (u) => { applyPanelBg(u); state.me.panelBg = u; });
+}
+function adminBgCard() {
+  return bgCard('Фон панели для админов', 'Картинка за карточками в панели у всех админов. Если не задана, у админов тот же фон, что и у вас. Появится у них при следующем открытии панели.', '/settings/admin-background', null, () => {});
 }
 async function pgSettings(el) {
   const s = await api('GET', '/settings');
-  el.append(panelTitleCard(), lockCard(), panelBgCard(s));
+  el.append(panelTitleCard(), lockCard(), panelBgCard(s), adminBgCard());
   // Фон с предпросмотром
   // Уменьшаем фото до 1600 px по длинной стороне и сохраняем как JPEG: быстрее грузится и проходит лимит сервера.
   const mk = (title, cur) => {

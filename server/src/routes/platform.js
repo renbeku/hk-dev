@@ -77,6 +77,17 @@ export default async function (app) {
     });
   });
 
+  // Фон панели для администраторов. Только владелец; null = как у владельца.
+  app.put('/admin-background', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['url'], additionalProperties: false, properties: { url: { type: ['string', 'null'], maxLength: 200 } } } } }, async (req) => {
+    if (req.body.url !== null) await checkBg(db, { type: 'image', value: req.body.url });
+    return tx(db, async (q) => {
+      const before = await getSetting(q, 'admin_panel_bg');
+      await putSetting(q, 'admin_panel_bg', { url: req.body.url }, req.auth.user.id);
+      await audit(q, { req, action: 'settings.admin_background', targetType: 'setting', targetId: 'admin_panel_bg', before, after: { url: req.body.url } });
+      return { ok: true };
+    });
+  });
+
   // Надпись в шапке Главной. Только текст: клиент выводит её как текст, без разметки.
   app.put('/panel-title', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['text'], additionalProperties: false, properties: { text: { type: 'string', maxLength: 40 } } } } }, async (req) => {
     const text = req.body.text.replace(/[\u0000-\u001f\u007f<>]/g, '').trim();
