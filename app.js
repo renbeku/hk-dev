@@ -452,8 +452,11 @@ const screens = {};
 document.querySelectorAll('.screen').forEach(el => { screens[el.dataset.screen] = el; });
 const OVER = ['profile', 'chat'];
 let current = 'feed', prev = 'feed';
+const scrollMem = {};
+const scrollEl = n => screens[n] && screens[n].querySelector('.scroll');
 function show(name) {
   if (name === current) return;
+  { const se = scrollEl(current); if (se) scrollMem[current] = se.scrollTop; }
   if (!OVER.includes(current)) prev = current;
   Object.entries(screens).forEach(([k, el]) => {
     el.classList.toggle('active', k === name);
@@ -466,6 +469,10 @@ function show(name) {
     b.classList.toggle('on', b.dataset.action === name || (name === 'feed' && b.dataset.action === 'home') || (CAB.includes(name) && b.dataset.action === 'settings')));
   if (name !== 'profile') pStack.length = 0;
   if (name === 'search') setTimeout(() => input.focus({ preventScroll: true }), 320);
+  if (name !== 'profile' && name !== 'chat' && scrollMem[name]) {
+    const se = scrollEl(name), y = scrollMem[name];
+    if (se) { const fix = () => { if (Math.abs(se.scrollTop - y) > 2) se.scrollTop = y; }; fix(); requestAnimationFrame(() => { fix(); requestAnimationFrame(fix); }); setTimeout(fix, 120); }
+  }
 }
 function openProfile(d) {
   if (current === 'profile' && curDoc && curDoc !== d) pStack.push(curDoc);
