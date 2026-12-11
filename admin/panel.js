@@ -694,8 +694,9 @@ async function pgSettings(el) {
     s.maintenance.enabled ? h('button', { class: 'btn primary', onclick: () => act(() => api('POST', '/settings/maintenance/disable', {}), 'Платформа снова работает').then(reload) }, 'Вернуть платформу в рабочий режим')
       : h('button', { class: 'btn danger', onclick: async () => { const r = await askReason('Включить режим обслуживания', 'Приложение станет недоступно пользователям.', { danger: true, okLabel: 'Включить' }); if (r) act(() => api('POST', '/settings/maintenance/enable', { confirm: true, reason: r, message: 'Идут технические работы. Скоро вернёмся.' }), 'Режим обслуживания включён').then(reload); } }, 'Включить режим обслуживания')));
   // Отключение функций
+  const FEATURE_RU = { 'marketplace.publish': 'публикация в маркетплейсе', 'capsule.priority': 'приоритет в бегущей строке капсул', booking: 'запись на приём', stats: 'статистика', 'profile.extended': 'расширенный профиль' };
   const feats = ['marketplace.publish', 'capsule.priority', 'booking', 'stats', 'profile.extended'];
-  const boxes = h('div', {}, feats.map((k) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', value: k, checked: s.disabledFeatures.includes(k) }), 'Временно отключить: ' + k)));
+  const boxes = h('div', {}, feats.map((k) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', value: k, checked: s.disabledFeatures.includes(k) }), 'Временно отключить: ' + (FEATURE_RU[k] || k))));
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Отключение функций'), boxes, h('button', { class: 'btn', style: 'margin-top:8px', onclick: async () => { const r = await askReason('Отключение функций', 'Глобальное изменение.'); if (r) act(() => api('PUT', '/settings/disabled-features', { features: [...boxes.querySelectorAll('input:checked')].map((i) => i.value), reason: r }), 'Сохранено'); } }, 'Сохранить')));
   el.append(hkComposerCard());
   el.append(await hkHistoryCard());
