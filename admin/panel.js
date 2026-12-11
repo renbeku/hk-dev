@@ -744,6 +744,7 @@ async function pgSecurity(el) {
     const rec = await api('GET', '/recovery/pending');
     if (rec.length) el.append(h('div', { class: 'banner red' }, h('b', {}, 'Заявка на восстановление доступа. '), `Создана ${fmt(rec[0].created_at)}, сработает после ${fmt(rec[0].eligible_at)}. `, h('button', { class: 'btn sm danger', onclick: () => act(() => api('POST', '/recovery/cancel', {}), 'Заявка отменена').then(reload) }, 'Отменить заявку')));
   }
+  el.append(h('button', { class: 'btn danger', style: 'width:100%;margin:6px 0 18px', onclick: async () => { await act(() => api('POST', '/auth/logout', {})); state.me = null; renderLogin(); } }, 'Выйти'));
 }
 
 const applyPanelBg = (url) => {
