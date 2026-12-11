@@ -87,14 +87,14 @@ function render(d) {
       <div class="avatar-xl" id="pAvatar">${ava(d.name, d.avatar, org, plan)}</div>
       <h2 class="profile-name"><span>${esc(d.name)}</span>${d.verified ? ` <svg class="badge"><use href="#i-verified-${plan}"/></svg>` : ''}</h2>
       <p class="profile-nick">@${esc(d.nick)} <em class="plan plan-${plan}">${planName}</em></p>
-      <p class="profile-sub">${esc(sub)}${d.rating != null ? `, рейтинг <em class="rate">${d.rating} ${icon('star')}</em>` : ''}</p>
+      <p class="profile-sub">${esc(sub)}, рейтинг <em class="rate${d.rating == null ? ' none' : ''}">${d.rating ?? '—'} ${icon('star')}</em></p>
     </div>
     <div class="actions">
-      <a class="pill glass primary" href="${APP}">Запись на приём</a>
-      ${d.phone ? `<a class="round glass" href="tel:${esc(d.phone.replace(/[^\d+]/g, ''))}" aria-label="Позвонить">${icon('phone')}</a>` : ''}
-      <a class="round glass" href="${APP}" aria-label="Написать в приложении">${icon('chat')}</a>
+      <a class="pill glass primary" data-action="book" href="${APP}">Запись на приём</a>
+      ${d.phone ? `<a class="round glass" data-action="call-profile" href="tel:${esc(d.phone.replace(/[^\d+]/g, ''))}" aria-label="Позвонить">${icon('phone')}</a>` : ''}
+      <a class="round glass" data-action="chat-profile" href="${APP}" aria-label="Написать в приложении">${icon('chat')}</a>
     </div>
-    ${d.verified ? `<div class="verified frost">${icon('shield')}<span>${org ? 'Лицензия проверена!' : 'Документы проверены!'}</span></div>` : ''}
+    <div class="verified frost${d.verified ? '' : ' pending'}">${icon('shield')}<span>${d.verified ? (org ? 'Лицензия проверена!' : 'Документы проверены!') : (org ? 'Лицензия ещё не проверена' : 'Документы ещё не проверены')}</span></div>
     <nav class="tabs glass" id="pTabs" role="tablist">${tabs.map(([k, l]) => `<button class="tab" data-tab="${k}" role="tab" type="button">${l}</button>`).join('')}</nav>
     <div class="tab-panel" data-panel="gallery"><div class="gallery">${d.gallery.map(safeMedia).filter(Boolean).map((u) => `<div class="g-item"><img src="${u}" alt="" loading="lazy"></div>`).join('')}</div></div>
     <div class="tab-panel" data-panel="about">${about.join('')}</div>

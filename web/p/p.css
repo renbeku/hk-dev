@@ -11,3 +11,6 @@ a.pill,a.round,a.brand-link,a.svc-book{color:inherit;text-decoration:none}
 a.pill{display:flex;align-items:center;justify-content:center}
 a.round{display:grid;place-items:center}
 a.svc-book{display:flex;align-items:center;justify-content:center;white-space:nowrap;color:var(--blue)}
+.verified.pending svg{color:#e0a23a}
+.verified.pending span{background:none;-webkit-background-clip:border-box;background-clip:border-box;color:rgba(255,255,255,.72)}
+.rate.none{opacity:.6}
