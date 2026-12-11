@@ -216,7 +216,7 @@ function post(p) {
       <div class="media-head" ${by ? `data-action="profile" data-doc="${by.id}"` : ''}>
         <span class="ava${by ? '' : ' brand'}">${by ? avaHTML(by) : 'H'}</span>
         <span class="who"><b>${by ? (by.org ? by.full : by.short) : 'HealKap'} ${badgeOf(by)}</b><small${by ? '' : ' class="blue"'}>${by ? subOf(by) : 'Официальный аккаунт'}</small></span>
-        <button class="more" aria-label="Ещё">${icon('more')}</button>
+        
       </div>
     </div>
     <div class="dots">${p.imgs.length > 1 ? p.imgs.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('') : ''}</div>
