@@ -319,3 +319,6 @@ main, .col { padding-bottom:calc(110px + env(safe-area-inset-bottom)); }
 }
 .btn.danger { --tint:224,5,29; }
 .btn.primary:active, .btn.danger:active { transform:scale(.97); filter:brightness(1.08); }
+
+.bg-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; max-height:50vh; overflow-y:auto; }
+.bg-thumb { aspect-ratio:3/4; border-radius:14px; border:1px solid rgba(255,255,255,.2); cursor:pointer; padding:0; background-color:#111; }

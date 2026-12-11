@@ -47,6 +47,8 @@ test('фон-изображение: загрузка только владел�
   assert.equal((await S.owner.post('/api/panel/settings/background', { data: Buffer.from('<svg onload=alert(1)>'.repeat(10)).toString('base64') })).status, 400, 'SVG и не-картинки отклоняются');
   const up = await S.owner.post('/api/panel/settings/background', { data: png.toString('base64') });
   assert.equal(up.status, 200);
+  assert.ok((await S.owner.get('/api/panel/settings/backgrounds')).json.some((x) => x.url === up.json.url), 'загруженный фон виден в истории');
+  assert.equal((await S.admin.get('/api/panel/settings/backgrounds')).status, 403, 'история фонов только владельцу');
   const pub = await app.inject({ method: 'GET', url: up.json.url });
   assert.equal(pub.statusCode, 200); assert.equal(pub.headers['content-type'], 'image/png'); assert.equal(pub.headers['x-content-type-options'], 'nosniff');
   const bad = { day: { type: 'image', value: 'https://evil.example/x.png' }, night: { type: 'color', value: '#000' }, reason: 'тест' };

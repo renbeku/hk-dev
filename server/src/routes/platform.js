@@ -52,6 +52,11 @@ export default async function (app) {
     });
   });
 
+  // История загруженных фонов: старые изображения не удаляются, их можно снова применить.
+  app.get('/backgrounds', { preHandler: owner() }, async () =>
+    (await db.query('SELECT id, created_at FROM background_images ORDER BY created_at DESC LIMIT 40')).rows
+      .map((r) => ({ id: r.id, url: `/api/public/background/${r.id}`, createdAt: r.created_at })));
+
   // Загрузка изображения (base64 в JSON). Применяется только после «Сохранить фон».
   app.post('/background', {
     preHandler: owner(), bodyLimit: 5 * 1024 * 1024, config: { rateLimit: { max: 10, timeWindow: '1 minute' } },

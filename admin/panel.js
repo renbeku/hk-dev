@@ -738,6 +738,13 @@ async function hkHistoryCard() {
 const bgPreview = () => h('div', { class: 'preview', style: 'height:84px;margin-top:12px' });
 const showBg = (pv, b) => { pv.style.cssText = 'height:84px;margin-top:12px;' + bgStyle(b) + ';background-size:cover;background-position:center'; };
 const urlBg = (u) => ({ type: 'image', value: u || 'assets/bg.jpg' });
+// Прежние фоны: все загруженные изображения хранятся на сервере, отсюда любой можно применить снова.
+async function pickOldBg() {
+  const list = await act(() => api('GET', '/settings/backgrounds')); if (!list) return null;
+  return modal((close) => [h('h2', {}, 'Прежние фоны'),
+    list.length ? h('div', { class: 'bg-grid' }, list.map((b) => h('button', { class: 'bg-thumb', type: 'button', title: new Date(b.createdAt).toLocaleString('ru-RU'), style: bgStyle({ type: 'image', value: b.url }) + ';background-size:cover;background-position:center', onclick: () => close(b.url) }))) : h('p', { class: 'muted' }, 'Загруженных фонов пока нет'),
+    h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => close(null) }, 'Закрыть'))]);
+}
 function bgCard(title, endpoint, current, apply) {
   const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none' });
   const pv = bgPreview(); showBg(pv, urlBg(current()));
@@ -748,7 +755,7 @@ function bgCard(title, endpoint, current, apply) {
     pick.disabled = false; pick.textContent = 'Выбрать изображение'; file.value = '';
   });
   return h('div', { class: 'card' }, h('h2', {}, title),
-    h('div', { class: 'row' }, pick, h('button', { class: 'btn', onclick: () => act(async () => { await api('PUT', endpoint, { url: null }); apply(null); showBg(pv, urlBg(current())); }, 'Фон сброшен') }, 'Вернуть стандартный'), file), pv);
+    h('div', { class: 'row' }, pick, h('button', { class: 'btn', onclick: () => act(async () => { await api('PUT', endpoint, { url: null }); apply(null); showBg(pv, urlBg(current())); }, 'Фон сброшен') }, 'Вернуть стандартный'), h('button', { class: 'btn', onclick: async () => { const u = await pickOldBg(); if (u) act(async () => { await api('PUT', endpoint, { url: u }); apply(u); showBg(pv, urlBg(current())); return true; }, 'Фон изменён'); } }, 'Прежние фоны'), file), pv);
 }
 function panelBgCard() {
   return bgCard('Фон панели', '/settings/panel-background', () => state.me.panelBg, (u) => { applyPanelBg(u); state.me.panelBg = u; });
@@ -775,7 +782,7 @@ async function pgSettings(el) {
       const f = file.files[0]; if (!f) return; pick.disabled = true; pick.textContent = 'Загружаю…';
       try { const up = await act(async () => api('POST', '/settings/background', { data: await prepareImage(f) })); if (up) { const b = { type: 'image', value: up.url }; await save(b, b, 'Фон сохранён'); } } finally { pick.disabled = false; pick.textContent = 'Выбрать изображение'; file.value = ''; }
     });
-    return h('div', { class: 'card' }, h('h2', {}, 'Фон платформы'), h('div', { class: 'row' }, pick, h('button', { class: 'btn', onclick: () => save(DAY, NIGHT, 'Фон сброшен') }, 'Вернуть стандартный'), file), pv);
+    return h('div', { class: 'card' }, h('h2', {}, 'Фон платформы'), h('div', { class: 'row' }, pick, h('button', { class: 'btn', onclick: () => save(DAY, NIGHT, 'Фон сброшен') }, 'Вернуть стандартный'), h('button', { class: 'btn', onclick: async () => { const u = await pickOldBg(); if (u) { const b = { type: 'image', value: u }; save(b, b, 'Фон сохранён'); } } }, 'Прежние фоны'), file), pv);
   };
   el.append(platformCard());
   // Режим обслуживания
