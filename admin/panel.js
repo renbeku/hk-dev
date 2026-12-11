@@ -540,7 +540,7 @@ async function pgModeration(el) {
     if (!rows.length) el.append(h('p', { class: 'muted' }, 'Заявок нет'));
     if (owner) {
       const all = await api('GET', '/profiles');
-      el.append(h('div', { class: 'card' }, h('h2', {}, 'Все профили'), h('div', { class: 'list' }, all.map((p) => h('div', { class: 'row sp' }, h('span', {}, p.display_name, ' ', p.verified ? h('span', { class: 'badge green' }, 'Проверено') : null), p.verified ? h('button', { class: 'btn sm', onclick: async () => { const r = await askReason('Снять отметку', p.display_name, { danger: true }); if (r) act(() => api('POST', `/profiles/${p.user_id}/unverify`, { confirm: true, reason: r }), 'Отметка снята').then(reload); } }, 'Снять') : null)))));
+      el.append(h('div', { class: 'card' }, h('h2', {}, 'Все профили'), h('div', { class: 'list' }, all.map((p) => h('div', { class: 'row sp' }, h('span', {}, p.display_name, ' ', p.verified ? h('span', { class: 'badge green' }, 'Проверено') : null), p.verified ? h('button', { class: 'btn sm', onclick: async () => { const r = await askReason('Снять отметку', p.display_name, { danger: true }); if (r) act(() => api('POST', `/profiles/${p.user_id}/unverify`, { confirm: true, reason: r }), 'Отметка снята').then(reload); } }, 'Снять') : h('button', { class: 'btn sm primary', onclick: async () => { const r = await askReason('Поставить отметку «Проверено HealKap»', p.display_name); if (r) act(() => api('POST', `/profiles/${p.user_id}/verify`, { confirm: true, reason: r }), 'Отметка поставлена').then(reload); } }, 'Проверено'))))));
     }
   } else if (state.sub === 'deletion') {
     const rows = await api('GET', '/deletion-requests');
