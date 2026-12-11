@@ -494,17 +494,15 @@ async function pgSettings(el) {
   const s = await api('GET', '/settings');
   // Фон с предпросмотром
   // Уменьшаем фото до 1600 px по длинной стороне и сохраняем как JPEG: быстрее грузится и проходит лимит сервера.
-  const prepareImage = (file) => new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file), img = new Image();
-    img.onload = () => {
-      const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
-      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
-      resolve(c.toDataURL('image/jpeg', 0.85).split(',')[1]);
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Не удалось прочитать изображение. Выберите JPG, PNG или WebP.')); };
-    img.src = url;
-  });
+  const prepareImage = async (file) => {
+    // Читаем файл как data:-адрес: политика безопасности страницы разрешает data:, но не blob:.
+    const src = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => rej(new Error('Не удалось прочитать файл.')); fr.readAsDataURL(file); });
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Не удалось прочитать изображение. Выберите JPG, PNG или WebP.')); i.src = src; });
+    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.85).split(',')[1];
+  };
   const mk = (title, cur) => {
     const type = h('select', {}, [['color', 'Цвет'], ['gradient', 'Градиент'], ['image', 'Изображение']].map(([v, t]) => h('option', { value: v, selected: cur.type === v }, t)));
     const val = h('input', { type: 'text', value: cur.value, maxlength: 500 }), pv = h('div', { class: 'preview' }, title);
