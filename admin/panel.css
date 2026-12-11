@@ -327,3 +327,6 @@ main, .col { padding-bottom:calc(110px + env(safe-area-inset-bottom)); }
 .bg-del { position:absolute; top:6px; right:6px; width:28px; height:28px; border-radius:50%; border:1px solid rgba(255,255,255,.35); background:rgba(224,5,29,.7); cursor:pointer; padding:0; }
 .bg-del::before, .bg-del::after { content:''; position:absolute; left:50%; top:50%; width:12px; height:2px; margin:-1px 0 0 -6px; border-radius:1px; background:#fff; transform:rotate(45deg); }
 .bg-del::after { transform:rotate(-45deg); }
+
+/* Телефон в Safari: верхняя панель не заходит под часы. */
+@media (hover:none) and (pointer:coarse) and (orientation:portrait){.top{padding-top:max(calc(env(safe-area-inset-top) + 8px),3rem)}}
