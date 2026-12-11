@@ -307,10 +307,16 @@ async function profilePageEditor(a) {
     h('button', { class: 'btn sm', onclick: async () => { if (await act(() => api('POST', `/profiles/${a.id}/media/${m.id}/delete`, {}))) { p.media = p.media.filter((x) => x.id !== m.id); drawPhotos(); } } }, 'Убрать'))));
   const pickPhoto = (label, kind) => { const f = h('input', { type: 'file', accept: 'image/*', style: 'display:none' }); f.addEventListener('change', async () => { const file = f.files[0]; f.value = ''; if (!file) return; const r = await act(() => uploadProfileImage(a.id, kind, file)); if (r) { if (kind === 'avatar') p.media = p.media.filter((x) => x.kind !== 'avatar'); p.media.push({ id: r.id, kind, url: r.url }); drawPhotos(); } }); return h('span', {}, h('button', { class: 'btn sm', type: 'button', onclick: () => f.click() }, label), f); };
   drawPhotos();
+  // Врачи медцентра: список с крестиками и поиск врача по ФИО, айди, номеру или e-mail.
+  const staff = [...(p.staff || [])]; const staffBox = h('div', { class: 'att-list' }), sq = h('input', { type: 'search', placeholder: 'Найти врача: ФИО, айди, номер или e-mail' }), ss = h('select', {});
+  const drawStaff = () => staffBox.replaceChildren(...(staff.length ? staff.map((d) => h('div', { class: 'att' }, h('div', { class: 'att-t' }, h('b', {}, d.name)), h('button', { class: 'btn sm', type: 'button', onclick: () => { staff.splice(staff.indexOf(d), 1); drawStaff(); } }, 'Убрать'))) : [h('div', { class: 'muted' }, 'Врачи не добавлены')]));
+  const fillStaff = async () => { const r = await api('GET', `/records/participants?role=doctor&q=${encodeURIComponent(sq.value)}`).catch(() => []); ss.replaceChildren(...r.filter((x) => !staff.some((d) => d.id === x.id)).map((x) => h('option', { value: x.id }, x.display_name))); };
+  sq.addEventListener('input', fillStaff); fillStaff(); drawStaff();
+  const staffField = p.kind === 'clinic' ? [h('b', {}, 'Врачи медцентра'), staffBox, sq, ss, h('button', { class: 'btn sm', type: 'button', onclick: () => { if (ss.value) { staff.push({ id: ss.value, name: ss.selectedOptions[0].textContent }); drawStaff(); fillStaff(); } } }, 'Добавить врача')] : [];
   const v = await formModal(`Страница: ${p.name || 'без имени'}`, [h('p', { class: 'muted' }, `${p.kind === 'clinic' ? 'Медцентр' : 'Врач'}${p.verified ? ' · документы проверены' : ' · документы не проверены'}. Страница видна всем по адресу /p/ник, когда включена публикация.`),
     field('Ник', nick), field('Специальность', spec), field('Город', city), field('Стаж', exp), field('Адрес', addr), field('Телефон', phone), field('График работы', hours), field('Языки', langs), field('Описание', bio),
     field('Образование и сертификаты', edu), field(p.kind === 'clinic' ? 'Услуги и цены' : 'Услуги и цены (необязательно)', svc),
-    h('div', { class: 'row', style: 'margin:8px 0' }, pickPhoto('Главное фото', 'avatar'), pickPhoto('В галерею', 'gallery')), photos,
+    h('div', { class: 'row', style: 'margin:8px 0' }, pickPhoto('Главное фото', 'avatar'), pickPhoto('В галерею', 'gallery')), photos, ...staffField,
     h('label', { class: 'chk' }, pub, 'Показывать страницу публично'), h('label', { class: 'chk' }, cel, 'Синяя галочка: медийная личность')], 'Сохранить', () => {
     if (pub.checked && !nick.value.trim()) throw new Error('Для публикации нужен ник');
     return { nick: nick.value.trim() || null, specialty: spec.value.trim(), city: city.value.trim(), celebrity: cel.checked, experienceYears: exp.value === '' ? null : Number(exp.value), address: addr.value.trim(), publicPhone: phone.value.trim(), hours: hours.value.trim(),
@@ -318,7 +324,7 @@ async function profilePageEditor(a) {
   });
   if (!v) return;
   const reason = await askReason('Сохранение страницы', p.name || ''); if (!reason) return;
-  act(() => api('PUT', `/profiles/${a.id}/page`, { ...v, reason }), 'Страница сохранена');
+  act(async () => { await api('PUT', `/profiles/${a.id}/page`, { ...v, reason }); if (p.kind === 'clinic') await api('PUT', `/profiles/${a.id}/staff`, { doctorIds: staff.map((d) => d.id), reason }); }, 'Страница сохранена');
 }
 
 const PERMS = { moderate: 'Модерация отзывов и контента', complaints: 'Жалобы', support: 'HK-поддержка', verify_review: 'Заявки на проверку (рекомендации)', accounts: 'Просмотр аккаунтов', records: 'Записи на приём', licenses: 'Лицензии и юр. данные', stats: 'Статистика' };
