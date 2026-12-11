@@ -7,8 +7,9 @@ button, input, select, textarea { font:inherit; color:inherit; }
 .top { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:12px; padding:calc(10px + env(safe-area-inset-top)) 16px 10px; background:var(--card); border-bottom:1px solid var(--line); }
 .top h1 { font-size:18px; margin:0; flex:1; }
 main { flex:1; padding:16px; padding-bottom:calc(90px + env(safe-area-inset-bottom)); max-width:1100px; width:100%; margin:0 auto; }
-nav.tabs { position:fixed; bottom:0; left:0; right:0; display:flex; background:var(--card); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); z-index:5; }
-nav.tabs button { flex:1; border:0; background:none; padding:10px 2px; font-size:12px; color:var(--muted); min-height:52px; }
+nav.tabs { position:fixed; bottom:0; left:0; right:0; display:flex; overflow-x:auto; scrollbar-width:none; background:var(--card); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); z-index:5; }
+nav.tabs::-webkit-scrollbar { display:none; }
+nav.tabs button { flex:0 0 auto; border:0; background:none; padding:10px 14px; font-size:13px; color:var(--muted); min-height:52px; white-space:nowrap; }
 nav.tabs button.on { color:var(--blue); font-weight:600; }
 @media (min-width: 860px) {
   .shell { flex-direction:row; }
