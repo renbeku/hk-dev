@@ -646,7 +646,7 @@ function panelBgCard(s) {
 async function pgSettings(el) {
   el.append(sessionCard());
   const s = await api('GET', '/settings');
-  el.append(panelTitleCard(), panelBgCard(s));
+  el.append(panelTitleCard(), lockCard(), panelBgCard(s));
   // Фон с предпросмотром
   // Уменьшаем фото до 1600 px по длинной стороне и сохраняем как JPEG: быстрее грузится и проходит лимит сервера.
   const mk = (title, cur) => {
@@ -719,11 +719,84 @@ const applyPanelBg = (url) => {
   else { document.documentElement.style.removeProperty('--panel-bg'); localStorage.removeItem('hk_panel_bg'); }
 };
 applyPanelBg(localStorage.getItem('hk_panel_bg'));
+// ---- Блокировка приложения: код-пароль и Face ID при каждом входе ----
+// Код хранится только на этом устройстве (PBKDF2, соль), сеанс сервера не заменяет. Face ID = повторная проверка ключом доступа.
+const LK = { code: 'hk_lock_code', faceid: 'hk_lock_face', tries: 'hk_lock_tries' };
+const lockOn = () => !!localStorage.getItem(LK.code);
+async function hashCode(code, salt) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveBits']);
+  return b64.enc(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 200000 }, key, 256));
+}
+async function setLockCode(code) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  localStorage.setItem(LK.code, JSON.stringify({ s: b64.enc(salt), h: await hashCode(code, salt) })); localStorage.removeItem(LK.tries);
+}
+async function checkLockCode(code) { try { const d = JSON.parse(localStorage.getItem(LK.code)); return (await hashCode(code, b64.dec(d.s))) === d.h; } catch { return false; } }
+// Ввод 6 цифр с цифровой клавиатурой. Возвращает код или null при отмене.
+function codePad(title, { face, onFace, cancel } = {}) {
+  return new Promise((resolve) => {
+    let v = '', err = h('p', { class: 'err' });
+    const dots = h('div', { class: 'dots' }, [0, 1, 2, 3, 4, 5].map(() => h('i')));
+    const draw = () => [...dots.children].forEach((d, i) => d.classList.toggle('on', i < v.length));
+    const root = h('div', { class: 'lock' }, h('img', { src: 'assets/shield.png', alt: '' }), h('h2', {}, title), dots, err);
+    const done = (r) => { root.remove(); resolve(r); };
+    const key = (d) => { if (v.length >= 6) return; v += d; err.textContent = ''; draw(); if (v.length === 6) { const c = v; v = ''; setTimeout(() => { draw(); done(c); }, 120); } };
+    const pad = h('div', { class: 'pad' }, ['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => h('button', { type: 'button', onclick: () => key(d) }, d)),
+      face ? h('button', { class: 'ghost', type: 'button', onclick: (e) => onFace(e) }, 'Face ID') : cancel ? h('button', { class: 'ghost', type: 'button', onclick: () => done(null) }, 'Отмена') : h('span'),
+      h('button', { type: 'button', onclick: () => key('0') }, '0'),
+      h('button', { class: 'ghost', type: 'button', onclick: () => { v = v.slice(0, -1); draw(); } }, 'Стереть'));
+    root.append(pad); root.__err = err; root.__done = done; document.body.append(root); codePad.last = root;
+  });
+}
+let unlocking = false;
+async function showLock() {
+  if (!lockOn() || document.querySelector('.lock')) return;
+  unlocking = true;
+  try {
+    for (;;) {
+      const face = localStorage.getItem(LK.faceid) === '1' && !!window.PublicKeyCredential;
+      const p = codePad('Введите код', { face, onFace: async (e) => { const auto = !e || !e.isTrusted; try { await passkeyLogin(); codePad.last.__done('face'); } catch { if (!auto && codePad.last) codePad.last.__err.textContent = 'Face ID не сработал. Введите код.'; } } });
+      if (face) setTimeout(() => codePad.last?.querySelector('.ghost')?.click(), 250);
+      const r = await p;
+      if (r === 'face') { localStorage.removeItem(LK.tries); return; }
+      if (await checkLockCode(r)) { localStorage.removeItem(LK.tries); return; }
+      const n = Number(localStorage.getItem(LK.tries) || 0) + 1; localStorage.setItem(LK.tries, String(n));
+      if (n >= 5) { localStorage.removeItem(LK.tries); try { await api('POST', '/auth/logout', {}); } catch {} location.reload(); await new Promise(() => {}); }
+      await new Promise((r2) => setTimeout(r2, 400));
+      const tmp = h('div', { class: 'toast' }, `Неверный код. Осталось попыток: ${5 - n}`); document.body.append(tmp); setTimeout(() => tmp.remove(), 2500);
+    }
+  } finally { unlocking = false; }
+}
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); if (lockOn() && !unlocking) document.body.classList.add('veil'); }
+  else { document.body.classList.remove('veil'); if (lockOn() && !unlocking && Date.now() - hiddenAt > 3000) showLock(); }
+});
+function lockCard() {
+  const box = h('div', { class: 'card' });
+  const draw = () => {
+    const on = lockOn(), face = localStorage.getItem(LK.faceid) === '1';
+    box.replaceChildren(h('h2', {}, 'Блокировка приложения'), h('p', { class: 'muted' }, 'Код и Face ID спрашиваются при каждом открытии панели и при возврате в неё. Код хранится только на этом устройстве.'),
+      h('div', { class: 'row sp' }, h('span', {}, 'Код-пароль'), on ? h('span', { class: 'row' }, h('button', { class: 'btn sm', onclick: async () => { if (await newCode()) { toast('Код изменён'); draw(); } } }, 'Изменить'),
+        h('button', { class: 'btn sm danger', onclick: async () => { const c = await codePad('Введите текущий код', { cancel: true }); if (c && await checkLockCode(c)) { localStorage.removeItem(LK.code); localStorage.removeItem(LK.faceid); draw(); } else if (c) toast('Неверный код'); } }, 'Выключить'))
+        : h('button', { class: 'btn primary sm', onclick: async () => { if (await newCode()) { localStorage.setItem(LK.faceid, window.PublicKeyCredential ? '1' : '0'); draw(); } } }, 'Включить')),
+      on ? h('div', { class: 'row sp', style: 'margin-top:10px' }, h('span', {}, 'Face ID'), h('button', { class: 'btn sm ' + (face ? 'primary' : ''), onclick: () => { localStorage.setItem(LK.faceid, face ? '0' : '1'); draw(); } }, face ? 'Включён' : 'Выключен')) : null);
+  };
+  async function newCode() {
+    const a = await codePad('Придумайте код', { cancel: true }); if (!a) return false;
+    const b = await codePad('Повторите код', { cancel: true }); if (!b) return false;
+    if (a !== b) { toast('Коды не совпали'); return false; }
+    await setLockCode(a); return true;
+  }
+  draw(); return box;
+}
+
 async function boot() {
   if (location.hash.startsWith('#enroll=')) return renderEnroll(location.hash.slice(8));
   try { state.me = await api('GET', '/me'); } catch { state.me = null; return renderLogin(); }
   applyPanelBg(state.me.panelBg);
   render();
+  showLock();
 }
 window.addEventListener('hashchange', () => location.reload());
 boot();

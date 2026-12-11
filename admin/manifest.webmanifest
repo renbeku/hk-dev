@@ -4,6 +4,8 @@
   "start_url": "/admin/",
   "scope": "/admin/",
   "display": "standalone",
+  "display_override": ["standalone"],
+  "orientation": "portrait",
   "background_color": "#05070a",
   "theme_color": "#05070a",
   "icons": [
