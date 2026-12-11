@@ -53,8 +53,9 @@ function render(d) {
     : [d.specialty, d.experienceYears != null && `стаж ${d.experienceYears} ${yrs(d.experienceYears)}`].filter(Boolean).join(', ');
   const tabs = [];
   if (d.gallery.length) tabs.push(['gallery', 'Галерея']);
+  if (org) tabs.push(['staff', 'Врачи']);
   tabs.push(['about', org ? 'О нас' : 'О враче']);
-  if (d.services.length) tabs.push(['services', 'Услуги']);
+  if (d.services.length || org) tabs.push(['services', 'Услуги']);
   tabs.push(['reviews', 'Отзывы']);
 
   const about = [];
@@ -64,19 +65,19 @@ function render(d) {
   if (d.languages.length) about.push(row('card', 'Языки', d.languages.join(', ')));
   if (d.bio) about.push(`<h3 class="desc-title">Описание</h3><p class="desc">${esc(d.bio).replace(/\n/g, '<br>')}</p>`);
   if (d.education.length) about.push(`<h3 class="desc-title">Образование и сертификаты</h3>` + d.education.map((e) => row('docs', e.title, [e.place, e.year].filter(Boolean).join(', ') || ' ')).join(''));
-  if (org && d.staff.length) {
-    about.push(`<div class="org-docs frost"><b>Врачи клиники «${esc(d.name)}»</b><small>Врачей: <em>${d.staff.length}</em></small></div>` + d.staff.map((s) => `
-      <article class="review cdoc glass"><a class="review-head" href="/p/${encodeURIComponent(s.nick)}">
-        <span class="ava">${ava(s.name, null, false)}</span>
-        <span class="who"><b>${esc(s.name)}</b><small>${icon('shield')} ${esc([s.specialty, s.city, s.experience_years != null && `стаж ${s.experience_years} ${yrs(s.experience_years)}`].filter(Boolean).join(', '))}</small></span>
-      </a></article>`).join(''));
-  }
+  const staff = org ? `<div class="org-docs frost"><b>Наши врачи</b><small>Врачей: <em>${d.staff.length}</em></small></div>` + (d.staff.length ? d.staff.map((s) => {
+    const [sp] = PLAN_UI[s.plan] || PLAN_UI.free, tk = tickOf(s), sub2 = [s.specialty, s.experience_years != null && `стаж ${s.experience_years} ${yrs(s.experience_years)}`, s.city].filter(Boolean).join(', ');
+    return `<article class="review cdoc glass"><a class="review-head" href="/p/${encodeURIComponent(s.nick)}">
+        <span class="ava">${ava(s.name, s.avatar, false, sp)}</span>
+        <span class="who"><b>${esc(s.name)}${tk ? ` <svg class="tick" role="img" aria-label="${tk[1]}"><use href="#b-${tk[0]}"/></svg>` : ''}</b><small>${esc(sub2)}</small><small class="rate">${s.rating ?? '—'} ${icon('star')}</small></span>
+      </a><a class="svc-book glass" href="/p/${encodeURIComponent(s.nick)}">Записаться</a></article>`;
+  }).join('') : '<div class="empty glass"><b>Врачи пока не добавлены</b></div>') : '';
 
   const services = d.services.map((c) => `
     <section class="svc frost"><h3>${esc(c.title)}</h3>
       ${c.items.map((i) => `<div class="svc-item"><span><b>${esc(i.name)}</b>${i.note ? `<small>${esc(i.note)}</small>` : ''}</span>${i.price != null ? `<em>${i.price === 0 ? "Бесплатно" : rub(i.price)}</em>` : ''}</div>`).join('')}
       <a class="svc-book glass" href="${APP}">Записаться</a>
-    </section>`).join('');
+    </section>`).join('') || '<div class="empty glass"><b>Услуги пока не добавлены</b></div>';
 
   const reviews = d.reviews.length ? d.reviews.map((r) => `
     <article class="review glass">
@@ -103,6 +104,7 @@ function render(d) {
     <div class="p-right">
     <nav class="tabs glass" id="pTabs" role="tablist">${tabs.map(([k, l]) => `<button class="tab" data-tab="${k}" role="tab" type="button">${l}</button>`).join('')}</nav>
     <div class="tab-panel" data-panel="gallery"><div class="gallery">${d.gallery.map(safeMedia).filter(Boolean).map((u) => `<div class="g-item"><img src="${u}" alt="" loading="lazy"></div>`).join('')}</div></div>
+    ${org ? `<div class="tab-panel" data-panel="staff">${staff}</div>` : ''}
     <div class="tab-panel" data-panel="about">${about.join('')}</div>
     <div class="tab-panel" data-panel="services">${services}</div>
     <div class="tab-panel" data-panel="reviews">

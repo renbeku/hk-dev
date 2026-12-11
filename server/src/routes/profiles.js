@@ -111,8 +111,12 @@ export default async function (app) {
     if (!p) throw new HttpError(404, 'not_found');
     const m = await media(db, p.user_id);
     const staff = p.kind === 'clinic' ? (await db.query(
-      `SELECT dp.nick, u.display_name AS name, dp.specialty, dp.experience_years, u.city, dp.verified FROM clinic_staff s JOIN profiles dp ON dp.user_id = s.doctor_id JOIN users u ON u.id = dp.user_id
-        WHERE s.clinic_id = $1 AND dp.published AND u.status = 'active' ORDER BY u.display_name`, [p.user_id])).rows : [];
+      `SELECT dp.user_id AS id, dp.nick, u.display_name AS name, dp.specialty, dp.experience_years, u.city, dp.verified, dp.celebrity,
+              coalesce((SELECT plan_id FROM subscriptions x WHERE x.user_id = dp.user_id AND x.effective_at <= now() ORDER BY x.effective_at DESC LIMIT 1), 'free') AS plan,
+              (SELECT round(avg(rating)::numeric, 1) FROM reviews r WHERE r.profile_id = dp.user_id AND r.status = 'published') AS rating,
+              (SELECT id FROM profile_media m WHERE m.profile_id = dp.user_id AND m.kind = 'avatar' ORDER BY pos, created_at LIMIT 1) AS avatar_id
+         FROM clinic_staff s JOIN profiles dp ON dp.user_id = s.doctor_id JOIN users u ON u.id = dp.user_id
+        WHERE s.clinic_id = $1 AND dp.published AND u.status = 'active' ORDER BY u.display_name`, [p.user_id])).rows.map(({ id, avatar_id, rating, ...r }) => ({ ...r, rating: rating ? Number(rating) : null, avatar: avatar_id ? `/api/public/profile-media/${avatar_id}` : null })) : [];
     const reviews = (await db.query(`SELECT rating, left(body, 600) AS body, created_at FROM reviews WHERE profile_id = $1 AND status = 'published' ORDER BY created_at DESC LIMIT 20`, [p.user_id])).rows;
     reply.header('Cache-Control', 'public, max-age=60');
     return { kind: p.kind, nick: p.nick, name: p.display_name, plan: p.plan, verified: p.verified, celebrity: p.celebrity, specialty: p.specialty, city: p.city, experienceYears: p.experience_years,

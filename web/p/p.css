@@ -40,3 +40,13 @@ a.svc-book{display:flex;align-items:center;justify-content:center;white-space:no
   #screen-profile .topbar{padding-top:calc(env(safe-area-inset-top) + .5rem)}
   #pRoot{padding-left:max(24PX,env(safe-area-inset-left));padding-right:max(24PX,env(safe-area-inset-right))}
 }
+.cdoc{padding:.75rem 1rem 1rem;margin-top:.75rem}
+.cdoc .review-head{display:flex;align-items:center;gap:.75rem;text-decoration:none;color:inherit}
+.cdoc .ava{width:3.5rem;height:3.5rem;flex:none}
+.cdoc .ava img,.cdoc .ava .ini{width:100%;height:100%;border-radius:50%;object-fit:cover}
+.cdoc .who{display:flex;flex-direction:column;min-width:0}
+.cdoc .who small{color:rgba(255,255,255,.6)}
+.cdoc .who .tick{width:1.1rem;height:1.1rem;vertical-align:-.2rem}
+.cdoc .svc-book{margin:.75rem 0 0;width:100%}
+.cdoc .who small.rate{color:#f2c14e;display:flex;align-items:center;gap:.25rem}
+.cdoc .who small.rate svg{width:.9rem;height:.9rem;color:#f2c14e;fill:currentColor}
