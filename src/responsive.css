@@ -740,3 +740,17 @@ html:not([data-auth]) .bottom-nav{}
   .bottom-nav,.bottom-nav.glass{left:8PX;top:8PX;bottom:8PX;padding:8PX;border-radius:28PX}
   .bottom-nav button{min-height:40PX;padding:6PX 12PX;font-size:13PX;gap:10PX}
 }
+
+/* ---------- ЭТАЛОН КНОПОК HealKap (см. docs/BUTTONS.md) ----------
+   Серая — стеклянная капсула. Синяя #007AFF и красная #E0051D — та же структура с приглушённой цветной заливкой. */
+:root{--hk-blue:0,122,255;--hk-red:224,5,29}
+.appt-btn.blue.ct-main:not(:disabled),.appt-btn.blue.ct-go,.ct-done .appt-btn.blue,.sh-form button:not(:disabled),.pd-buy,.pd-buy.go,.st-btn.st-blue,.au-cta,.appt-btn.danger.filled{
+  background:linear-gradient(rgba(0,0,0,.18),rgba(0,0,0,.18)),rgba(var(--hk-blue),.62)!important;
+  color:#fff!important;border:1px solid rgba(255,255,255,.22)!important;
+  box-shadow:0 4px 14px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.22)!important;
+  -webkit-backdrop-filter:blur(10px)!important;backdrop-filter:blur(10px)!important}
+.appt-btn.danger.filled,.call-actions .ca.end svg{
+  background:linear-gradient(rgba(0,0,0,.18),rgba(0,0,0,.18)),rgba(var(--hk-red),.62)!important;
+  border:1px solid rgba(255,255,255,.22)!important;
+  box-shadow:0 4px 14px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.22)!important;
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
