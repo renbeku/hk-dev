@@ -312,7 +312,7 @@ main, .col { padding-bottom:calc(110px + env(safe-area-inset-bottom)); }
 .btn.primary, .btn.danger {
   --tint:0,122,255;
   color:#fff; font-weight:500; text-shadow:none;
-  background:rgba(var(--tint),.86);
+  background:linear-gradient(rgba(0,0,0,.18), rgba(0,0,0,.18)), rgba(var(--tint),.62);
   border:1px solid rgba(255,255,255,.22);
   box-shadow:0 4px 14px rgba(0,0,0,.18), inset 0 1px 0 rgba(255,255,255,.22);
   -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
