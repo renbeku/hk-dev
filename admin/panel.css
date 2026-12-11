@@ -9,7 +9,7 @@
 }
 * { box-sizing:border-box; }
 html, body { margin:0; color:var(--text); background:#120a07; font:16px/1.45 -apple-system, system-ui, "SF Pro Text", "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust:100%; color-scheme:dark; }
-body::before { content:''; position:fixed; inset:0; z-index:-1; background:linear-gradient(rgba(18,10,7,.55), rgba(18,10,7,.82)), url(/assets/bg.jpg) center/cover no-repeat; }
+body::before { content:''; position:fixed; inset:0; z-index:-1; background:linear-gradient(rgba(18,10,7,.55), rgba(18,10,7,.82)), url(/assets/bg2.jpg) center/cover no-repeat; }
 button, input, select, textarea { font:inherit; color:inherit; }
 h1, h2 { letter-spacing:-.01em; }
 
