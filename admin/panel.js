@@ -121,6 +121,7 @@ function icon(name, size = 24) {
   return s;
 }
 const money = (minor, cur = 'RUB') => new Intl.NumberFormat('ru-RU', { style: 'currency', currency: cur, maximumFractionDigits: 2 }).format(minor / 100);
+const avatarNode = (url, name, cls = 'avatar') => h('span', { class: cls }, url ? h('img', { src: url, alt: '', class: 'avimg' }) : initial(name));
 const initial = (n) => (String(n || '?').trim()[0] || '?').toUpperCase();
 
 // ---- Каркас: разделы, нижнее меню из 5 пунктов ----
@@ -129,7 +130,7 @@ const can = (m, p) => own(m) || m.permissions.includes(p);
 const PAGE_DEFS = {
   accounts: { title: 'Аккаунты', sub: 'управление всеми профилями', icon: 'users', ok: (m) => can(m, 'accounts') },
   admins: { title: 'Управление', sub: 'админы, роли и ссылки входа', icon: 'shield', ok: own },
-  moderation: { title: 'Модерация', sub: 'проверка контента и документов', icon: 'check', ok: () => true },
+  moderation: { title: 'Модерация', sub: 'проверка контента и документов', icon: 'check', ok: (m) => own(m) || ['moderate', 'complaints', 'verify_review'].some((p) => m.permissions.includes(p)) },
   records: { title: 'Записи', sub: 'приёмы: время, статус, участники', icon: 'calendar', ok: (m) => can(m, 'records') },
   tariffs: { title: 'Тарифы и акции', sub: 'настройка цен, комиссий и промо', icon: 'tag', ok: own },
   subs: { title: 'Подписки', sub: 'Free, Light, Pro и возможности', icon: 'star', ok: own },
@@ -208,11 +209,11 @@ async function pgAdminHome(el, d) {
     ['records', 'Ближайшие приёмы в ожидании', q.pendingRecords, 'records'],
   ].filter(([, , n]) => n !== undefined);
   el.append(h('div', { class: 'card' }, h('div', { class: 'row sp', style: 'align-items:flex-start;flex-wrap:nowrap;gap:12px' },
-    h('div', {}, h('h2', {}, m.name || 'Админ'), h('p', { class: 'muted', style: 'margin:0' }, 'Ваши задачи по выданным правам')),
+    h('div', { class: 'row', style: 'flex-wrap:nowrap;gap:12px' }, avatarNode(m.avatarUrl, m.name), h('div', {}, h('h2', {}, m.name || 'Админ'), h('p', { class: 'muted', style: 'margin:0' }, 'Ваши задачи по выданным правам'))),
     h('div', { class: 'statusbox' }, pill(d.maintenance.enabled ? 'Обслуживание' : 'Онлайн', d.maintenance.enabled ? 'red' : 'green')))));
   el.append(tasks.length
     ? h('div', { class: 'grid' }, tasks.map(([, t, n, page]) => h('button', { class: 'card stat', style: 'text-align:left;cursor:pointer', onclick: () => go(visible(page) ? page : 'home') }, h('b', {}, n), h('span', { class: 'muted' }, t))))
-    : h('div', { class: 'card' }, h('p', { class: 'muted', style: 'margin:0' }, 'Пока вам не выданы права. Обратитесь к владельцу платформы.')));
+    : m.permissions.length ? null : h('div', { class: 'card' }, h('p', { class: 'muted', style: 'margin:0' }, 'Пока вам не выданы права. Обратитесь к владельцу платформы.')));
   const quick = [['moderation', 'Модерация'], ['records', 'Записи'], ['accounts', 'Аккаунты'], ['stats', 'Статистика'], ['audit', 'Мои действия']].filter(([id]) => visible(id));
   if (quick.length) el.append(h('div', { class: 'card' }, h('h2', {}, 'Быстрый переход'), h('div', { class: 'tabsub' }, quick.map(([id, t]) => h('button', { class: 'chip', onclick: () => go(id) }, t)))));
   if (d.seriousComplaints?.length && q.complaints !== undefined) el.append(h('div', { class: 'card' }, h('h2', {}, 'Серьёзные жалобы'), h('div', { class: 'list' }, d.seriousComplaints.map((c) => h('div', {}, pill(c.target_type, 'red'), ' ', c.text || 'Без текста', h('div', { class: 'muted' }, fmt(c.created_at)))))));
@@ -348,7 +349,7 @@ async function pgAdmins(el) {
     await modal((close) => [h('h2', {}, 'Ссылка приглашения'), h('p', { class: 'muted' }, `Передайте её админу лично. Действует ${r.expiresInMinutes} мин, одноразовая.`), h('code', {}, r.inviteLink), h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => navigator.clipboard?.writeText(r.inviteLink).then(() => toast('Скопировано')) }, 'Копировать'), h('button', { class: 'btn primary', onclick: () => close(true) }, 'Готово'))]);
     reload();
   }) }, 'Создать приглашение')));
-  el.append(h('div', { class: 'card' }, h('h2', {}, 'Админы'), list.length ? h('div', { class: 'list' }, list.map((a) => h('div', {}, h('div', { class: 'row sp' }, h('b', {}, a.display_name), pill({ active: 'Активен', suspended: 'Приостановлен', revoked: 'Отозван', invited: 'Приглашён' }[a.status], a.status === 'active' ? 'green' : a.status === 'revoked' ? 'red' : 'gold')),
+  el.append(h('div', { class: 'card' }, h('h2', {}, 'Админы'), list.length ? h('div', { class: 'list' }, list.map((a) => h('div', {}, h('div', { class: 'row sp' }, h('span', { class: 'row', style: 'flex-wrap:nowrap;gap:10px' }, avatarNode(a.avatar_v ? `${API}/avatar/${a.id}?v=${a.avatar_v}` : null, a.display_name), h('b', {}, a.display_name)), pill({ active: 'Активен', suspended: 'Приостановлен', revoked: 'Отозван', invited: 'Приглашён' }[a.status], a.status === 'active' ? 'green' : a.status === 'revoked' ? 'red' : 'gold')),
     h('div', { class: 'muted' }, `Роль: ${a.role_name || 'вручную'} · права: ${a.permissions.map((p) => PERMS[p]).join(', ') || 'нет'} · сеансов: ${a.open_sessions} · ключей: ${a.keys}`),
     a.status !== 'revoked' ? h('div', { class: 'row', style: 'margin-top:6px' },
       h('button', { class: 'btn sm', onclick: async () => { const sel = h('select', {}, rl.roles.map((r) => h('option', { value: r.id, selected: r.id === a.role_id }, r.name))); const ok = await formModal('Роль: ' + a.display_name, [sel], 'Далее', () => sel.value || null); if (!ok) return; const reason = await askReason('Назначение роли', a.display_name); if (reason) act(() => api('PATCH', `/admins/${a.id}/role`, { roleId: ok, reason }), 'Роль назначена').then(reload); } }, 'Роль'),
@@ -807,6 +808,22 @@ async function pgAudit(el) {
 
 async function pgSecurity(el) {
   const ss = await api('GET', '/sessions');
+  const me = state.me, big = avatarNode(me.avatarUrl, me.name, 'avatar big');
+  const file = h('input', { type: 'file', accept: 'image/*', style: 'display:none' });
+  file.addEventListener('change', async () => {
+    const f = file.files[0]; file.value = ''; if (!f) return;
+    const r = await act(async () => {
+      const blob = await toJpegBlob(f, 640);
+      const res = await fetch(`${API}/me/avatar`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/octet-stream', 'x-hk-csrf': '1' }, body: blob });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(ERR[d.error] || 'Не удалось сохранить фото');
+      return d;
+    }, 'Фото сохранено');
+    if (r) { me.avatarUrl = r.url; reload(); }
+  });
+  el.append(h('div', { class: 'card' }, h('h2', {}, 'Моё фото'), h('div', { class: 'row', style: 'flex-wrap:nowrap;gap:14px' }, big, h('div', { class: 'row' },
+    h('button', { class: 'btn primary sm', onclick: () => file.click() }, me.avatarUrl ? 'Заменить' : 'Загрузить'), file,
+    me.avatarUrl ? h('button', { class: 'btn sm', onclick: async () => { if (await act(() => api('POST', '/me/avatar/delete', {}), 'Фото удалено')) { me.avatarUrl = null; reload(); } } }, 'Убрать') : null))));
   el.append(h('div', { class: 'card' }, h('div', { class: 'row sp' }, h('h2', {}, 'Активные сеансы'), h('button', { class: 'btn sm', onclick: () => act(() => api('POST', '/sessions/revoke-others', {}), 'Остальные сеансы завершены').then(reload) }, 'Завершить остальные')),
     h('div', { class: 'list' }, ss.map((s) => h('div', { class: 'row sp' }, h('div', {}, h('b', {}, s.display_name), s.current ? h('span', { class: 'badge green' }, 'Этот') : null, h('div', { class: 'muted' }, `${fmt(s.last_seen_at)} · ${s.ip || ''} · ${(s.user_agent || '').slice(0, 50)}`)), !s.current ? h('button', { class: 'btn sm danger', onclick: () => act(() => api('POST', `/sessions/${s.id}/revoke`, {}), 'Сеанс завершён').then(reload) }, 'Завершить') : null)))));
   if (state.me.role === 'superadmin') {

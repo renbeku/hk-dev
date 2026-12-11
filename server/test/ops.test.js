@@ -150,6 +150,17 @@ test('новая ссылка входа админа; админов нет в 
   assert.equal((await S.owner.post(`/api/panel/admins/${S.doctor}/relink`, { reason: 'не админ' })).status, 404);
 });
 
+test('своё фото админа; роль финансового админа', async () => {
+  const png = Buffer.concat([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'), Buffer.alloc(40)]);
+  const up = await S.admin.upload('/api/panel/me/avatar', png); assert.equal(up.status, 200);
+  assert.equal((await S.admin.get(up.json.url)).status, 200);
+  assert.equal((await S.admin.get('/api/panel/me')).json.avatarUrl.startsWith('/api/panel/avatar/'), true);
+  assert.equal((await S.admin.upload('/api/panel/me/avatar', Buffer.from('<svg onload=1></svg>'.repeat(4)))).status, 400);
+  assert.equal((await new Client(app).get(up.json.url)).status, 401);
+  const roles = (await S.owner.get('/api/panel/roles')).json.roles;
+  assert.deepEqual(roles.find((r) => r.name === 'Финансовый админ').permissions, ['stats']);
+});
+
 test('публичные страницы врача и медцентра', async () => {
   const png = Buffer.concat([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'), Buffer.alloc(40)]);
   const doc = S.doctor, page = { reason: 'тест страницы', nick: 'Dr.Test', bio: 'Опыт', experienceYears: 9, address: 'Ереван', publicPhone: '+37499000011', hours: '9-18', languages: ['ru'], education: [{ title: 'ЕГМУ', year: 2010 }], services: [{ title: 'Приём', items: [{ name: 'Консультация', price: 15000 }] }], published: true };

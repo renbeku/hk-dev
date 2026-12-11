@@ -11,7 +11,7 @@ export default async function (app) {
 
   app.get('/', { preHandler: owner() }, async () =>
     (await db.query(
-      `SELECT u.id, u.display_name, u.status, a.permissions, a.role_id, (SELECT name FROM admin_roles r WHERE r.id = a.role_id) AS role_name, u.created_at,
+      `SELECT u.id, u.display_name, u.status, (SELECT extract(epoch FROM updated_at)::bigint FROM admin_avatars av WHERE av.user_id = u.id) AS avatar_v, a.permissions, a.role_id, (SELECT name FROM admin_roles r WHERE r.id = a.role_id) AS role_name, u.created_at,
               (SELECT count(*)::int FROM sessions s WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > now()) AS open_sessions,
               (SELECT count(*)::int FROM webauthn_credentials c WHERE c.user_id = u.id AND c.revoked_at IS NULL) AS keys
          FROM users u JOIN admin_profiles a ON a.user_id = u.id WHERE u.role = 'admin' ORDER BY u.created_at DESC`)).rows);
