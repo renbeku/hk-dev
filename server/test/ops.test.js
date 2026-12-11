@@ -55,6 +55,9 @@ test('фон-изображение: загрузка только владел�
   assert.equal((await S.owner.put('/api/panel/settings/theme', bad)).status, 400, 'внешние ссылки не принимаются');
   const ok = await S.owner.put('/api/panel/settings/theme', { day: { type: 'image', value: up.json.url }, night: { type: 'color', value: '#000000' }, reason: 'новый фон' });
   assert.equal(ok.status, 200);
+  assert.equal((await S.admin.post(`/api/panel/settings/backgrounds/${up.json.id}/delete`, { reason: 'тест удаления' })).status, 403, 'удалять фон может только владелец');
+  const inUse = await S.owner.post(`/api/panel/settings/backgrounds/${up.json.id}/delete`, { reason: 'тест удаления' });
+  assert.equal(inUse.status, 409, 'используемый фон удалить нельзя');
   assert.equal((await app.inject({ method: 'GET', url: '/api/public/config' })).json().theme.day.value, up.json.url);
   // Фон самой панели: только владелец, виден в /me всем админам
   assert.equal((await S.admin.put('/api/panel/settings/panel-background', { url: up.json.url })).status, 403);

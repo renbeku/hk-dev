@@ -742,7 +742,8 @@ const urlBg = (u) => ({ type: 'image', value: u || 'assets/bg.jpg' });
 async function pickOldBg() {
   const list = await act(() => api('GET', '/settings/backgrounds')); if (!list) return null;
   return modal((close) => [h('h2', {}, 'Прежние фоны'),
-    list.length ? h('div', { class: 'bg-grid' }, list.map((b) => h('button', { class: 'bg-thumb', type: 'button', title: new Date(b.createdAt).toLocaleString('ru-RU'), style: bgStyle({ type: 'image', value: b.url }) + ';background-size:cover;background-position:center', onclick: () => close(b.url) }))) : h('p', { class: 'muted' }, 'Загруженных фонов пока нет'),
+    list.length ? h('div', { class: 'bg-grid' }, list.map((b) => { const cell = h('div', { class: 'bg-cell' }, h('button', { class: 'bg-thumb', type: 'button', title: new Date(b.createdAt).toLocaleString('ru-RU'), style: bgStyle({ type: 'image', value: b.url }) + ';background-size:cover;background-position:center', onclick: () => close(b.url) }),
+      h('button', { class: 'bg-del', type: 'button', 'aria-label': 'Удалить фон', onclick: async () => { const r = await askReason('Удалить фон', 'Картинка будет удалена с сервера без возможности восстановления. Используемый сейчас фон удалить нельзя.', { danger: true, okLabel: 'Удалить' }); if (r && await act(() => api('POST', `/settings/backgrounds/${b.id}/delete`, { reason: r }), 'Фон удалён')) cell.remove(); } }, '×')); return cell; })) : h('p', { class: 'muted' }, 'Загруженных фонов пока нет'),
     h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => close(null) }, 'Закрыть'))]);
 }
 function bgCard(title, endpoint, current, apply) {

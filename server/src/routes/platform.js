@@ -57,6 +57,20 @@ export default async function (app) {
     (await db.query('SELECT id, created_at FROM background_images ORDER BY created_at DESC LIMIT 40')).rows
       .map((r) => ({ id: r.id, url: `/api/public/background/${r.id}`, createdAt: r.created_at })));
 
+  // Удаление прежнего фона из истории. Только владелец, с подтверждением ключом и причиной.
+  // Фон, который сейчас где-либо используется, удалить нельзя.
+  app.post('/backgrounds/:id/delete', { preHandler: owner({ stepup: true, noCooldown: true }), schema: { params: { type: 'object', properties: { id: { type: 'string', format: 'uuid' } } }, body: { type: 'object', required: ['reason'], properties: { reason: { type: 'string' } } } } }, async (req) => {
+    const reason = validateReason(req.body.reason);
+    return tx(db, async (q) => {
+      const id = req.params.id;
+      if (!(await q.query('SELECT 1 FROM background_images WHERE id = $1 FOR UPDATE', [id])).rows[0]) throw new HttpError(404, 'not_found');
+      if ((await q.query(`SELECT 1 FROM platform_settings WHERE value::text LIKE $1 LIMIT 1`, [`%${id}%`])).rows[0]) throw new HttpError(409, 'background_in_use');
+      await q.query('DELETE FROM background_images WHERE id = $1', [id]);
+      await audit(q, { req, action: 'settings.background_delete', targetType: 'background', targetId: id, reason });
+      return { ok: true };
+    });
+  });
+
   // Загрузка изображения (base64 в JSON). Применяется только после «Сохранить фон».
   app.post('/background', {
     preHandler: owner(), bodyLimit: 5 * 1024 * 1024, config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
