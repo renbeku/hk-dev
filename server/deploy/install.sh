@@ -137,13 +137,19 @@ if [ "${HK_SKIP_NGINX:-0}" != 1 ]; then
   mkdir -p /etc/nginx/snippets
   cat > /etc/nginx/snippets/healkap-api.conf <<NGX
 # Подключается внутри server { } сайта: /api — backend, /admin — панель.
+location ~ ^/api/public/background/ {
+  proxy_pass http://127.0.0.1:$HK_PORT;
+  proxy_set_header Host \$host;
+  proxy_set_header X-Forwarded-For \$remote_addr;
+  proxy_set_header X-Forwarded-Proto \$scheme;
+}
 location /api/ {
   proxy_pass http://127.0.0.1:$HK_PORT;
   proxy_set_header Host \$host;
   proxy_set_header X-Real-IP \$remote_addr;
   proxy_set_header X-Forwarded-For \$remote_addr;
   proxy_set_header X-Forwarded-Proto \$scheme;
-  client_max_body_size 256k;
+  client_max_body_size 6m;
   proxy_read_timeout 30s;
   add_header Cache-Control "no-store" always;
 }

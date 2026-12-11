@@ -19,6 +19,14 @@ export default async function (app) {
     return { maintenance: s.maintenance, disabledFeatures: s.disabled_features, theme: s.theme, announcements: ann };
   });
 
+  // Фоновое изображение платформы (то, что загружено в панели). Адрес содержит случайный id, поэтому кэш безопасен.
+  app.get('/public/background/:id', { schema: { params: { type: 'object', properties: { id: uuid } } } }, async (req, reply) => {
+    const r = (await db.query('SELECT mime, data FROM background_images WHERE id = $1', [req.params.id])).rows[0];
+    if (!r) throw new HttpError(404, 'not_found');
+    return reply.header('Content-Type', r.mime).header('X-Content-Type-Options', 'nosniff')
+      .header('Cross-Origin-Resource-Policy', 'cross-origin').header('Cache-Control', 'public, max-age=31536000, immutable').send(r.data);
+  });
+
   // Скрытые отзывы в публичный профиль не попадают.
   app.get('/public/profiles/:id/reviews', { schema: { params: { type: 'object', properties: { id: uuid } } } }, async (req) =>
     (await db.query(`SELECT id, rating, body, created_at FROM reviews WHERE profile_id = $1 AND status = 'published' ORDER BY created_at DESC LIMIT 100`, [req.params.id])).rows);

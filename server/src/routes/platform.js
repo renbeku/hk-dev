@@ -8,9 +8,22 @@ const bgSchema = {
   type: 'object', required: ['type', 'value'], additionalProperties: false,
   properties: { type: { enum: ['color', 'gradient', 'image'] }, value: { type: 'string', maxLength: 500 } },
 };
-function checkBg(b) {
-  if (b.type === 'image' ? !/^https:\/\/[^\s"'()<>]+$/.test(b.value) : !BG.test(b.value)) throw new HttpError(400, 'bad_background');
+const IMG_URL = /^\/api\/public\/background\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+// Картинка — только загруженная на сам сервер (внешние ссылки не принимаются).
+async function checkBg(q, b) {
+  if (b.type === 'image') {
+    const m = IMG_URL.exec(b.value);
+    if (!m || !(await q.query('SELECT 1 FROM background_images WHERE id = $1', [m[1]])).rows[0]) throw new HttpError(400, 'bad_background');
+  } else if (!BG.test(b.value)) throw new HttpError(400, 'bad_background');
 }
+// Тип файла определяем по содержимому, а не по заявленному типу. SVG не допускается.
+function sniff(buf) {
+  if (buf.length > 12 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf.length > 12 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (buf.length > 12 && buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
+  return null;
+}
+const MAX_IMG = 3 * 1024 * 1024;
 
 export default async function (app) {
   const { db, cfg } = app;
@@ -29,7 +42,7 @@ export default async function (app) {
   // Фон: предпросмотр делает сама панель, сервер проверяет значения.
   app.put('/theme', { preHandler: owner({ stepup: true, noCooldown: true }), schema: { body: { type: 'object', required: ['day', 'night', 'reason'], properties: { day: bgSchema, night: bgSchema, reason: { type: 'string' } } } } }, async (req) => {
     const reason = validateReason(req.body.reason);
-    checkBg(req.body.day); checkBg(req.body.night);
+    await checkBg(db, req.body.day); await checkBg(db, req.body.night);
     return tx(db, async (q) => {
       const before = await getSetting(q, 'theme');
       const after = { day: req.body.day, night: req.body.night };
@@ -37,6 +50,20 @@ export default async function (app) {
       await audit(q, { req, action: 'settings.theme', targetType: 'setting', targetId: 'theme', before, after, reason });
       return { ok: true };
     });
+  });
+
+  // Загрузка изображения (base64 в JSON). Применяется только после «Сохранить фон».
+  app.post('/background', {
+    preHandler: owner(), bodyLimit: 5 * 1024 * 1024, config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+    schema: { body: { type: 'object', required: ['data'], additionalProperties: false, properties: { data: { type: 'string', maxLength: 4300000 } } } },
+  }, async (req) => {
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(req.body.data)) throw new HttpError(400, 'bad_image');
+    const buf = Buffer.from(req.body.data, 'base64');
+    const mime = sniff(buf);
+    if (!mime || buf.length > MAX_IMG) throw new HttpError(400, 'bad_image');
+    const r = await db.query('INSERT INTO background_images(mime, data, created_by) VALUES($1,$2,$3) RETURNING id', [mime, buf, req.auth.user.id]);
+    await audit(db, { req, action: 'settings.background_upload', targetType: 'background', targetId: r.rows[0].id, after: { mime, bytes: buf.length } });
+    return { id: r.rows[0].id, url: `/api/public/background/${r.rows[0].id}` };
   });
 
   app.post('/announcements', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['title', 'body'], properties: { title: { type: 'string', minLength: 1, maxLength: 120 }, body: { type: 'string', minLength: 1, maxLength: 2000 } } } } }, async (req) => {

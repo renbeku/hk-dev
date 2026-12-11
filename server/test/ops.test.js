@@ -40,6 +40,22 @@ test('обычный админ не может управлять тарифа�
   for (const [m, u, b] of denied) assert.equal((await S.admin.req(m, u, b)).status, 403, `${m} ${u}`);
 });
 
+test('фон-изображение: загрузка только владельцем, проверка содержимого, публичная выдача, применение', async () => {
+  // PNG 1x1 с добавкой, чтобы пройти минимальный размер
+  const png = Buffer.concat([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'), Buffer.alloc(80)]);
+  assert.equal((await S.admin.post('/api/panel/settings/background', { data: png.toString('base64') })).status, 403, 'обычный админ');
+  assert.equal((await S.owner.post('/api/panel/settings/background', { data: Buffer.from('<svg onload=alert(1)>'.repeat(10)).toString('base64') })).status, 400, 'SVG и не-картинки отклоняются');
+  const up = await S.owner.post('/api/panel/settings/background', { data: png.toString('base64') });
+  assert.equal(up.status, 200);
+  const pub = await app.inject({ method: 'GET', url: up.json.url });
+  assert.equal(pub.statusCode, 200); assert.equal(pub.headers['content-type'], 'image/png'); assert.equal(pub.headers['x-content-type-options'], 'nosniff');
+  const bad = { day: { type: 'image', value: 'https://evil.example/x.png' }, night: { type: 'color', value: '#000' }, reason: 'тест' };
+  assert.equal((await S.owner.put('/api/panel/settings/theme', bad)).status, 400, 'внешние ссылки не принимаются');
+  const ok = await S.owner.put('/api/panel/settings/theme', { day: { type: 'image', value: up.json.url }, night: { type: 'color', value: '#000000' }, reason: 'новый фон' });
+  assert.equal(ok.status, 200);
+  assert.equal((await app.inject({ method: 'GET', url: '/api/public/config' })).json().theme.day.value, up.json.url);
+});
+
 test('запись на приём: создание, перенос, отмена; все действия в журнале; чужие права не нужны', async () => {
   const startsAt = new Date(Date.now() + 86400e3).toISOString();
   const c = await S.admin.post('/api/panel/records', { doctorId: S.doctor, patientId: S.patient, startsAt, kind: 'online', service: 'Консультация', priceMinor: 150000, reason: 'по звонку' });

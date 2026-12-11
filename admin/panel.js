@@ -4,7 +4,7 @@ const ERR = {
   unauthorized: 'Сеанс закончился. Войдите снова.', forbidden: 'Нет доступа.', owner_only: 'Только для владельца.', missing_permission: 'Нет нужного права.',
   cooldown: 'Глобальные изменения временно закрыты после смены ключей.', reason_required: 'Укажите причину (не короче 3 символов).', confirm_required: 'Нужно подтверждение.',
   feature_protected: 'Эта возможность защищена от изменений.', clinical_data_forbidden: 'Клинические данные панели недоступны.', preview_mismatch: 'Текст или аудитория изменились. Повторите предпросмотр.',
-  login_failed: 'Не удалось войти по ключу.', invalid_token: 'Ссылка недействительна или устарела.', stepup_failed: 'Проверка личности не пройдена.', bad_background: 'Недопустимое значение фона.',
+  login_failed: 'Не удалось войти по ключу.', invalid_token: 'Ссылка недействительна или устарела.', stepup_failed: 'Проверка личности не пройдена.', bad_background: 'Недопустимое значение фона.', bad_image: 'Подходят только JPG, PNG или WebP до 3 МБ.',
   bad_transition: 'Этот переход статуса недопустим.', phone_exists: 'Этот номер уже зарегистрирован.', name_exists: 'Роль с таким названием уже есть.', role_in_use: 'Роль назначена админам: сначала смените им роль.',
   code_exists: 'Такой промокод уже есть.', bad_participants: 'Выберите активного врача и активного пациента.', role_not_found: 'Роль не найдена.', not_found: 'Не найдено или уже изменено.',
 };
@@ -493,12 +493,39 @@ function bgStyle(b) { return b.type === 'image' ? `background-image:url("${b.val
 async function pgSettings(el) {
   const s = await api('GET', '/settings');
   // Фон с предпросмотром
+  // Уменьшаем фото до 1600 px по длинной стороне и сохраняем как JPEG: быстрее грузится и проходит лимит сервера.
+  const prepareImage = (file) => new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      resolve(c.toDataURL('image/jpeg', 0.85).split(',')[1]);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Не удалось прочитать изображение. Выберите JPG, PNG или WebP.')); };
+    img.src = url;
+  });
   const mk = (title, cur) => {
-    const type = h('select', {}, [['color', 'Цвет'], ['gradient', 'Градиент'], ['image', 'Картинка (https)']].map(([v, t]) => h('option', { value: v, selected: cur.type === v }, t)));
+    const type = h('select', {}, [['color', 'Цвет'], ['gradient', 'Градиент'], ['image', 'Изображение']].map(([v, t]) => h('option', { value: v, selected: cur.type === v }, t)));
     const val = h('input', { type: 'text', value: cur.value, maxlength: 500 }), pv = h('div', { class: 'preview' }, title);
-    const upd = () => { pv.style.cssText = bgStyle({ type: type.value, value: val.value }); };
-    type.addEventListener('change', upd); val.addEventListener('input', upd); upd();
-    return { node: h('div', {}, h('h2', {}, title), type, val, h('div', { style: 'height:8px' }), pv), get: () => ({ type: type.value, value: val.value.trim() }) };
+    const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none' });
+    const pick = h('button', { class: 'btn', type: 'button', onclick: () => file.click() }, 'Выбрать изображение');
+    const imgBox = h('div', {}, pick, file, h('p', { class: 'muted', style: 'margin-top:8px' }, 'JPG, PNG или WebP. Фото уменьшится автоматически. Изображение заменит фон только после «Сохранить фон».'));
+    const upd = () => {
+      const isImg = type.value === 'image';
+      val.style.display = isImg ? 'none' : ''; imgBox.style.display = isImg ? '' : 'none';
+      pv.style.cssText = bgStyle({ type: type.value, value: val.value }) + (isImg ? ';background-size:cover;background-position:center' : '');
+    };
+    file.addEventListener('change', async () => {
+      const f = file.files[0]; if (!f) return;
+      pick.disabled = true; pick.textContent = 'Загружаю…';
+      const r = await act(async () => api('POST', '/settings/background', { data: await prepareImage(f) }), 'Изображение загружено');
+      pick.disabled = false; pick.textContent = 'Выбрать другое изображение'; file.value = '';
+      if (r) { val.value = r.url; upd(); }
+    });
+    type.addEventListener('change', () => { if (type.value === 'image' && !val.value.startsWith('/api/')) val.value = ''; else if (type.value !== 'image' && val.value.startsWith('/api/')) val.value = type.value === 'gradient' ? 'linear-gradient(135deg,#0b1220,#1b2a49)' : '#0b1220'; upd(); });
+    val.addEventListener('input', upd); upd();
+    return { node: h('div', {}, h('h2', {}, title), type, val, imgBox, h('div', { style: 'height:8px' }), pv), get: () => ({ type: type.value, value: val.value.trim() }) };
   };
   const day = mk('Дневной фон', s.theme.day), night = mk('Ночной фон', s.theme.night);
   el.append(h('div', { class: 'card' }, day.node, h('div', { style: 'height:12px' }), night.node, h('button', { class: 'btn primary', style: 'margin-top:12px', onclick: async () => { const r = await askReason('Сохранить фон', 'Увидят все пользователи.'); if (r) act(() => api('PUT', '/settings/theme', { day: day.get(), night: night.get(), reason: r }), 'Фон сохранён'); } }, 'Сохранить фон')));
