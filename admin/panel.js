@@ -71,7 +71,7 @@ function modal(build) {
   return new Promise((resolve) => {
     const close = (v) => { m.remove(); resolve(v); };
     const m = h('div', { class: 'modal', onclick: (e) => { if (e.target === m) close(null); } }, h('div', {}, build(close)));
-    document.body.append(m);
+    m.__close = close; document.body.append(m);
   });
 }
 const confirmModal = (title, text, okLabel = 'Да', danger = false) => modal((close) => [h('h2', {}, title), h('p', {}, text), h('div', { class: 'row' }, h('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), onclick: () => close(true) }, okLabel), h('button', { class: 'btn', onclick: () => close(null) }, 'Отмена'))]).then((v) => { if (!v) throw new Error('Отменено'); return v; });
@@ -149,7 +149,25 @@ const GROUPS = [
 const PAGES = { home: pgHome, accounts: pgAccounts, admins: pgAdmins, records: pgRecords, moderation: pgModeration, licenses: pgLicenses, tariffs: pgTariffs, subs: pgSubs, stats: pgStats, settings: pgSettings, audit: pgAudit, security: pgSecurity, emergency: pgEmergency };
 const visible = (id) => id === 'home' || PAGE_DEFS[id].ok(state.me);
 const groupOf = (page) => GROUPS.find((g) => g.pages.includes(page));
-const go = (page) => { state.page = page; state.sub = null; render(); window.scrollTo(0, 0); };
+let depth = 0; // сколько шагов вглубь сделано внутри панели (для «назад»)
+const go = (page) => { if (page !== state.page) { history.pushState({ page }, ''); depth++; } state.page = page; state.sub = null; render(); window.scrollTo(0, 0); };
+window.addEventListener('popstate', (e) => { if (!state.me) return; depth = Math.max(0, depth - 1); state.page = e.state?.page && PAGES[e.state.page] ? e.state.page : 'home'; state.sub = null; render(); window.scrollTo(0, 0); });
+// Свайп слева направо = «назад»: закрывает окно, а если окна нет — возвращает на прошлую страницу. Правило для всех страниц.
+(() => {
+  let sx = 0, sy = 0, t0 = 0, ok = false;
+  document.addEventListener('touchstart', (e) => {
+    const t = e.touches[0]; sx = t.clientX; sy = t.clientY; t0 = Date.now();
+    ok = e.touches.length === 1 && !e.target.closest('.tabsub, .tablewrap, input, textarea, select, pre');
+  }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    if (!ok) return; ok = false;
+    const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (dx < 70 || Math.abs(dy) > dx * 0.6 || Date.now() - t0 > 700) return;
+    const m = [...document.querySelectorAll('.modal')].pop();
+    if (m) { m.__close?.(null); return; }
+    if (depth > 0) history.back();
+  }, { passive: true });
+})();
 
 async function render() {
   const main = h('main');
@@ -196,10 +214,6 @@ async function pgHome(el) {
     [['Новые профили', d.charts.profiles, '#4a9ae8'], ['Записи на приём', d.charts.appointments, '#7fe0c6'], ['Новые отзывы', d.charts.reviews, '#f0b46a']].map(([t, rows, c]) =>
       h('div', { class: 'chart' }, h('div', { class: 'row sp' }, h('span', { class: 'muted' }, t), h('b', {}, rows.reduce((a, x) => a + x.n, 0))), spark(rows, c)))));
   if (d.pendingRecovery) el.append(h('div', { class: 'banner red' }, 'Есть заявка на восстановление доступа. Если это не вы, отмените её в разделе «Безопасность».'));
-  el.append(h('div', { class: 'menu' }, Object.entries(PAGE_DEFS).filter(([id]) => visible(id)).map(([id, p]) => {
-    const badge = id === 'moderation' ? d.stats.openComplaints + d.verificationRequests : 0;
-    return h('button', { class: 'menu-item', onclick: () => go(id) }, h('span', { class: 'mi' }, icon(p.icon, 26)), h('span', { class: 'mt' }, h('b', {}, p.title), h('small', {}, p.sub)), badge ? h('span', { class: 'count' }, badge) : null, h('span', { class: 'chev' }, icon('chev', 18)));
-  })));
   el.append(h('div', { class: 'grid' }, [['Новые профили за 7 дней', d.stats.newProfiles7d], ['Опубликованные отзывы', d.stats.publishedReviews], ['Открытые жалобы', d.stats.openComplaints], ['Заявки на проверку', d.verificationRequests]].map(([t, n]) => h('div', { class: 'card stat' }, h('b', {}, n), h('span', { class: 'muted' }, t)))));
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Серьёзные жалобы'), d.seriousComplaints.length ? h('div', { class: 'list' }, d.seriousComplaints.map((c) => h('div', {}, pill(c.target_type, 'red'), ' ', c.text || 'Без текста', h('div', { class: 'muted' }, fmt(c.created_at))))) : h('p', { class: 'muted' }, 'Нет')));
   if (d.recent) el.append(h('div', { class: 'card' }, h('h2', {}, 'Последние важные изменения'), h('div', { class: 'list' }, d.recent.map((r) => h('div', {}, h('b', {}, r.action), ' ', r.result !== 'ok' ? pill(r.result, 'red') : null, h('div', { class: 'muted' }, `${fmt(r.ts)} · ${r.actor_role || 'система'}`))))));
