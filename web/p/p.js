@@ -136,10 +136,29 @@ async function applyPlatformBg() {
     const t = (await r.json()).theme?.night;
     const bg = document.querySelector('.bg'), root = document.documentElement;
     if (!t || !bg || typeof t.value !== 'string' || (t.type === 'color' && t.value === '#0b1220')) return; // #0b1220 — значение по умолчанию, фон ещё не менялся
-    if (t.type === 'image' && BG_URL.test(t.value)) { const v = `linear-gradient(rgba(13,7,6,.58),rgba(13,7,6,.58)), url(${t.value}) center top/cover no-repeat`; bg.style.setProperty('background', v); root.style.setProperty('background', v); root.style.setProperty('background-attachment', 'fixed'); }
+    if (t.type === 'image' && BG_URL.test(t.value)) { const v = `linear-gradient(rgba(13,7,6,.58),rgba(13,7,6,.58)), url(${t.value}) center top/cover no-repeat`; bg.style.setProperty('background', v); root.style.setProperty('background', v); root.style.setProperty('background-attachment', 'fixed'); tintBars(t.value); }
     else if (t.type === 'color' || t.type === 'gradient') { bg.style.setProperty('background', t.value); root.style.setProperty('background', t.value); }
   } catch { /* остаётся фон по умолчанию */ }
 }
+// Safari красит верхнюю и нижнюю панели в цвет края страницы: берём средний цвет краёв картинки фона.
+function tintBars(src) {
+  const img = new Image();
+  img.onload = () => {
+    try {
+      const c = document.createElement('canvas'); c.width = 32; c.height = 64;
+      const x = c.getContext('2d'); x.drawImage(img, 0, 0, 32, 64);
+      const avg = (y0, y1) => { const d = x.getImageData(0, y0, 32, y1 - y0).data; let r = 0, g = 0, b = 0, n = d.length / 4; for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; } return `rgb(${r / n | 0},${g / n | 0},${b / n | 0})`; };
+      const top = avg(0, 4), bottom = avg(60, 64);
+      let m = document.querySelector('meta[name=theme-color]');
+      if (!m) { m = document.createElement('meta'); m.name = 'theme-color'; document.head.appendChild(m); }
+      m.content = top;
+      document.documentElement.style.setProperty('background-color', bottom);
+      document.body.style.setProperty('background-color', bottom);
+    } catch { /* остаётся цвет по умолчанию */ }
+  };
+  img.src = src;
+}
+tintBars('/p/app/assets/bg2.jpg');
 applyPlatformBg();
 
 (async () => {
