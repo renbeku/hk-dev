@@ -67,4 +67,7 @@ html,body{height:auto!important;min-height:100%;overflow:auto!important;overflow
 
 /* Без цветной подложки: Safari сам берёт цвет панелей из картинки фона, которая закреплена на весь экран. */
 html,body{background-color:transparent!important}
-.phone .bg{position:fixed;left:0;right:0;top:0;bottom:0;width:100%;height:100lvh;z-index:-1}
+.phone .bg{position:fixed;left:0;right:0;top:0;bottom:0;width:100%;height:100lvh}
+
+/* Телефон: шапка не должна заходить под часы и индикаторы, даже если Safari отдаёт нулевой отступ. */
+@media (hover:none) and (pointer:coarse) and (orientation:portrait){#screen-profile .topbar{padding-top:max(calc(env(safe-area-inset-top) + .5rem),3.4rem)!important}}
