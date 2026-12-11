@@ -24,12 +24,12 @@ export default async function (app) {
   const perm = (p, extra = {}) => app.panel({ perm: p, ...extra });
 
   // ============ Аккаунты ============
-  app.get('/accounts', { preHandler: perm('accounts'), schema: { querystring: { type: 'object', properties: { kind: { enum: ['doctor', 'patient', 'clinic', 'admin'] }, q: str(80), limit: { type: 'integer', minimum: 1, maximum: 200 } } } } }, async (req) =>
+  app.get('/accounts', { preHandler: perm('accounts'), schema: { querystring: { type: 'object', properties: { kind: { enum: ['doctor', 'patient', 'clinic'] }, q: str(80), limit: { type: 'integer', minimum: 1, maximum: 200 } } } } }, async (req) =>
     (await db.query(
       `SELECT u.id, u.display_name, u.role, u.status, u.created_at, p.verified, p.verify_status,
               CASE WHEN u.role IN ('doctor','clinic') THEN coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = u.id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') END AS plan
          FROM users u LEFT JOIN profiles p ON p.user_id = u.id
-        WHERE u.role <> 'superadmin' AND ($1::text IS NULL OR u.role = $1)
+        WHERE u.role NOT IN ('superadmin','admin') AND ($1::text IS NULL OR u.role = $1)
           AND ($2::text IS NULL OR u.display_name ILIKE $2 ESCAPE '\\' OR u.id::text LIKE $3 ESCAPE '\\')
         ORDER BY u.created_at DESC LIMIT $4`,
       [req.query.kind ?? null, req.query.q ? like(req.query.q) : null, req.query.q ? like(req.query.q).replace(/^%/, '') : null, req.query.limit ?? 100])).rows);

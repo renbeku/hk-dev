@@ -73,6 +73,7 @@ test('приёмка 1: пациент и обычный админ не вхо�
   // Прямые запросы админа к командам владельца.
   const probes = [
     ['POST', '/api/panel/admins/invite', { name: 'Evil', permissions: ['moderate'] }],
+    ['POST', `/api/panel/admins/${S.adminId}/relink`, { reason: 'x' }],
     ['PATCH', `/api/panel/admins/${S.adminId}/permissions`, { permissions: ['moderate', 'support'], reason: 'self' }],
     ['POST', `/api/panel/admins/${S.adminId}/revoke`, { confirm: true, reason: 'x' }],
     ['PUT', '/api/panel/settings/theme', { day: { type: 'color', value: '#fff' }, night: { type: 'color', value: '#000' }, reason: 'x' }],

@@ -128,7 +128,7 @@ const own = (m) => m.role === 'superadmin';
 const can = (m, p) => own(m) || m.permissions.includes(p);
 const PAGE_DEFS = {
   accounts: { title: 'Аккаунты', sub: 'управление всеми профилями', icon: 'users', ok: (m) => can(m, 'accounts') },
-  admins: { title: 'Роли админов', sub: 'назначение и редактирование прав доступа', icon: 'shield', ok: own },
+  admins: { title: 'Управление', sub: 'админы, роли и ссылки входа', icon: 'shield', ok: own },
   moderation: { title: 'Модерация', sub: 'проверка контента и документов', icon: 'check', ok: () => true },
   records: { title: 'Записи', sub: 'приёмы: время, статус, участники', icon: 'calendar', ok: (m) => can(m, 'records') },
   tariffs: { title: 'Тарифы и акции', sub: 'настройка цен, комиссий и промо', icon: 'tag', ok: own },
@@ -267,7 +267,7 @@ async function pgAccounts(el) {
     await modal((close) => [h('h2', {}, a.display_name || 'Аккаунт'), ...rows, h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => close(true) }, 'Закрыть'))]);
   };
   el.append(searchBox('Поиск по имени или ID', (v) => { f.q = v; load(); }));
-  el.append(chips([['', 'Все'], ['doctor', 'Врачи'], ['patient', 'Пациенты'], ['clinic', 'Медцентры'], ['admin', 'Админы']], f.kind, (k) => { f.kind = k; el.querySelectorAll('.tabsub:not(.pages) .chip').forEach((c) => c.classList.toggle('on', c.textContent === ({ '': 'Все', doctor: 'Врачи', patient: 'Пациенты', clinic: 'Медцентры', admin: 'Админы' })[k])); load(); }));
+  el.append(chips([['', 'Все'], ['doctor', 'Врачи'], ['patient', 'Пациенты'], ['clinic', 'Медцентры']], f.kind, (k) => { f.kind = k; el.querySelectorAll('.tabsub:not(.pages) .chip').forEach((c) => c.classList.toggle('on', c.textContent === ({ '': 'Все', doctor: 'Врачи', patient: 'Пациенты', clinic: 'Медцентры', admin: 'Админы' })[k])); load(); }));
   el.append(out);
   if (own(state.me)) el.append(h('button', { class: 'btn block', onclick: async () => {
     const role = h('select', {}, [['patient', 'Пациент'], ['doctor', 'Врач'], ['clinic', 'Медцентр']].map(([v, t]) => h('option', { value: v }, t)));
@@ -355,6 +355,7 @@ async function pgAdmins(el) {
       h('button', { class: 'btn sm', onclick: async () => { const box = h('div', {}, permBoxes(a.permissions)); const ok = await formModal('Права: ' + a.display_name, [box], 'Далее', () => ({ p: picked(box) })); if (!ok) return; const reason = await askReason('Изменение прав', a.display_name); if (reason) act(() => api('PATCH', `/admins/${a.id}/permissions`, { permissions: ok.p, reason }), 'Права обновлены').then(reload); } }, 'Права'),
       a.status === 'active' ? h('button', { class: 'btn sm', onclick: async () => { const r = await askReason('Приостановить доступ', 'Сеансы админа завершатся.'); if (r) act(() => api('POST', `/admins/${a.id}/suspend`, { reason: r }), 'Приостановлено').then(reload); } }, 'Приостановить') : null,
       a.status === 'suspended' ? h('button', { class: 'btn sm', onclick: async () => { const r = await askReason('Вернуть доступ', a.display_name); if (r) act(() => api('POST', `/admins/${a.id}/restore`, { reason: r }), 'Доступ возвращён').then(reload); } }, 'Вернуть') : null,
+      h('button', { class: 'btn sm', onclick: async () => { const r = await askReason('Новая ссылка входа', `Прежняя ссылка для «${a.display_name}» перестанет работать.`); if (!r) return; const x = await act(() => api('POST', `/admins/${a.id}/relink`, { reason: r })); if (x) await modal((close) => [h('h2', {}, 'Новая ссылка входа'), h('p', { class: 'muted' }, `Передайте её админу лично. Действует ${x.expiresInMinutes} мин, одноразовая.`), h('code', {}, x.inviteLink), h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => navigator.clipboard?.writeText(x.inviteLink).then(() => toast('Скопировано')) }, 'Копировать'), h('button', { class: 'btn primary', onclick: () => close(true) }, 'Готово'))]); } }, 'Новая ссылка'),
       h('button', { class: 'btn sm danger', onclick: async () => { const r = await askReason('Отозвать доступ', 'Сеансы и ключи будут отозваны. История действий сохранится.', { danger: true, okLabel: 'Отозвать' }); if (r) act(() => api('POST', `/admins/${a.id}/revoke`, { confirm: true, reason: r }), 'Доступ отозван').then(reload); } }, 'Отозвать')) : null))) : h('p', { class: 'muted' }, 'Пока нет админов')));
 }
 

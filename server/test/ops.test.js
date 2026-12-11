@@ -138,6 +138,18 @@ test('сообщения от HealKap: вложения, аудитория, ч�
   assert.equal((await db.query(`SELECT count(*)::int n FROM audit_log WHERE action = 'hk.message.send'`)).rows[0].n, 2);
 });
 
+test('новая ссылка входа админа; админов нет в аккаунтах', async () => {
+  const list = (await S.owner.get('/api/panel/accounts?q=')).json;
+  assert.equal(list.some((a) => a.role === 'admin' || a.role === 'superadmin'), false);
+  const adminId = (await S.owner.get('/api/panel/admins')).json[0].id;
+  const first = await S.owner.post(`/api/panel/admins/${adminId}/relink`, { reason: 'ссылка устарела' });
+  if (first.json.error === 'stepup_required') await S.owner.stepup(S.k1);
+  const r = first.json.error ? await S.owner.post(`/api/panel/admins/${adminId}/relink`, { reason: 'ссылка устарела' }) : first;
+  assert.equal(r.status, 200); assert.match(r.json.inviteLink, /#enroll=/);
+  await S.owner.stepup(S.k1).catch(() => {});
+  assert.equal((await S.owner.post(`/api/panel/admins/${S.doctor}/relink`, { reason: 'не админ' })).status, 404);
+});
+
 test('публичные страницы врача и медцентра', async () => {
   const png = Buffer.concat([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'), Buffer.alloc(40)]);
   const doc = S.doctor, page = { reason: 'тест страницы', nick: 'Dr.Test', bio: 'Опыт', experienceYears: 9, address: 'Ереван', publicPhone: '+37499000011', hours: '9-18', languages: ['ru'], education: [{ title: 'ЕГМУ', year: 2010 }], services: [{ title: 'Приём', items: [{ name: 'Консультация', price: 15000 }] }], published: true };

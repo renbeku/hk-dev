@@ -64,6 +64,20 @@ export default async function (app) {
     });
   });
 
+  // Новая ссылка входа для админа, у которого старая устарела или ключ потерян. Прежние неиспользованные ссылки гаснут.
+  app.post('/:id/relink', { preHandler: owner({ noCooldown: true, stepup: true }), schema: { body: { type: 'object', required: ['reason'], additionalProperties: false, properties: { reason: { type: 'string' } } } } }, async (req) => {
+    const reason = validateReason(req.body.reason);
+    return tx(db, async (q) => {
+      const u = (await q.query(`SELECT id, status FROM users WHERE id = $1 AND role = 'admin' AND status IN ('invited','active')`, [req.params.id])).rows[0];
+      if (!u) throw new HttpError(404, 'not_found');
+      await q.query(`UPDATE enrollment_tokens SET used_at = now() WHERE user_id = $1 AND purpose = 'admin_invite' AND used_at IS NULL`, [u.id]);
+      const token = newToken();
+      await q.query(`INSERT INTO enrollment_tokens(token_hash, user_id, purpose, expires_at) VALUES($1,$2,'admin_invite', now() + make_interval(mins => $3))`, [sha256(token), u.id, cfg.enrollMinutes]);
+      await audit(q, { req, action: 'admin.relink', targetType: 'user', targetId: u.id, reason });
+      return { inviteLink: `${cfg.origin}/admin/#enroll=${token}`, expiresInMinutes: cfg.enrollMinutes };
+    });
+  });
+
   async function setStatus(req, from, to, action, killSessions) {
     const reason = validateReason(req.body?.reason);
     return tx(db, async (q) => {
