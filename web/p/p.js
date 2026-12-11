@@ -8,17 +8,18 @@ const MEDIA = /^\/api\/public\/profile-media\/[0-9a-f-]{36}$/i;
 const safeMedia = (u) => (typeof u === 'string' && MEDIA.test(u) ? u : null);
 const rub = (n) => Number(n).toLocaleString('ru-RU').replace(/\u00a0|\u202f/g, ' ') + ' ₽';
 const yrs = (n) => (n % 10 === 1 && n % 100 !== 11 ? 'год' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'года' : 'лет');
-const PLAN = { free: 'Free', light: 'Light', pro: 'Pro', premium: 'Premium' };
+// Тарифы сервера -> оформление приложения (названия и значки как в приложении пациента)
+const PLAN_UI = { free: ['free', 'Бронза'], light: ['standard', 'Серебро'], standard: ['standard', 'Серебро'], pro: ['pro', 'Золото'], premium: ['premium', 'Платина'] };
 const APP = '/';
 let toastTimer;
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2200); }
 
 const initials = (n) => String(n).replace(/[«»"]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 const hueOf = (n) => { let h = 0; for (const c of String(n)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
-function ava(name, url, org) {
-  const u = safeMedia(url);
-  if (u) return org ? `<span class="logo-ava"><img src="${u}" alt="${esc(name)}"></span>` : `<img src="${u}" alt="${esc(name)}">`;
-  return `<span class="ini" data-h="${hueOf(name)}">${esc(initials(name))}</span>`;
+function ava(name, url, org, plan) {
+  const u = safeMedia(url), pl = plan ? ` data-plan="${esc(plan)}"` : '';
+  if (u) return org ? `<span class="logo-ava"${pl}><img src="${u}" alt="${esc(name)}"></span>` : `<img${pl} src="${u}" alt="${esc(name)}">`;
+  return `<span class="ini"${pl} data-h="${hueOf(name)}">${esc(initials(name))}</span>`;
 }
 const stars = (n, label) => { const k = Math.max(0, Math.min(5, Math.round(n))); return `<span class="stars"><span class="lbl">${esc(label)}</span>${icon('star').repeat(k)}${icon('star', 'off').repeat(5 - k)}</span>`; };
 const row = (ico, title, sub, href) => `<${href ? 'a href="' + esc(href) + '"' : 'div'} class="row frost"><span class="row-ico">${icon(ico)}</span><span class="row-text"><b>${esc(title)}</b><small>${esc(sub)}</small></span>${href ? icon('chev', 'row-chev') : ''}</${href ? 'a' : 'div'}>`;
@@ -42,7 +43,8 @@ function moveThumb(instant) {
 window.addEventListener('resize', () => moveThumb(true));
 
 function render(d) {
-  const org = d.kind === 'clinic', plan = PLAN[d.plan] ? d.plan : 'free';
+  const org = d.kind === 'clinic';
+  const [plan, planName] = PLAN_UI[d.plan] || PLAN_UI.free;
   document.title = `${d.name} — HealKap`;
   const sub = org ? [d.specialty, d.city && 'г.' + d.city].filter(Boolean).join(', ')
     : [d.specialty, d.experienceYears != null && `стаж ${d.experienceYears} ${yrs(d.experienceYears)}`].filter(Boolean).join(', ');
@@ -82,10 +84,10 @@ function render(d) {
 
   $('pRoot').innerHTML = `
     <div class="profile-head">
-      <div class="avatar-xl" id="pAvatar">${ava(d.name, d.avatar, org)}</div>
-      <h2 class="profile-name"><span>${esc(d.name)}</span>${d.verified ? ` <svg class="badge"><use href="#i-verified-${plan === 'free' ? 'media' : plan}"/></svg>` : ''}</h2>
-      <p class="profile-nick">@${esc(d.nick)} <em class="plan plan-${plan}">${PLAN[plan]}</em></p>
-      <p class="profile-sub">${esc(sub)}${d.rating != null ? `, рейтинг ${d.rating}` : ''}</p>
+      <div class="avatar-xl" id="pAvatar">${ava(d.name, d.avatar, org, plan)}</div>
+      <h2 class="profile-name"><span>${esc(d.name)}</span>${d.verified ? ` <svg class="badge"><use href="#i-verified-${plan}"/></svg>` : ''}</h2>
+      <p class="profile-nick">@${esc(d.nick)} <em class="plan plan-${plan}">${planName}</em></p>
+      <p class="profile-sub">${esc(sub)}${d.rating != null ? `, рейтинг <em class="rate">${d.rating} ${icon('star')}</em>` : ''}</p>
     </div>
     <div class="actions">
       <a class="pill glass primary" href="${APP}">Запись на приём</a>
