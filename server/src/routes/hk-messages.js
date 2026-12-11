@@ -5,7 +5,7 @@ import { hmac, safeEqual } from '../crypto.js';
 import { requireConfirm } from '../guards.js';
 
 const uuid = { type: 'string', format: 'uuid' };
-const ROLES = ['patient', 'doctor', 'clinic'];
+const ROLES = ['patient', 'doctor', 'clinic', 'admin'];
 const MAX = { image: 10, video: 25, audio: 15, document: 15 }; // МБ
 const MAX_ATTACH = 10, MAX_PEOPLE = 500;
 const SENDER = { name: 'HealKap', official: true }; // от чьего имени видят сообщение получатели
@@ -64,12 +64,25 @@ export default async function (app) {
     return send(reply, m);
   });
 
-  // Поиск получателей: только имя и роль, без телефонов.
-  app.get('/panel/hk/recipients', { preHandler: owner(), schema: { querystring: { type: 'object', properties: { q: { type: 'string', maxLength: 80 }, role: { enum: ROLES } } } } }, async (req) =>
-    (await db.query(
-      `SELECT id, display_name AS name, role FROM users WHERE status = 'active' AND role = ANY($1::text[]) AND ($2 = '' OR display_name ILIKE '%' || $2 || '%')
-        ORDER BY display_name LIMIT 20`,
-      [req.query.role ? [req.query.role] : ROLES, (req.query.q || '').replace(/[\\%_]/g, (c) => '\\' + c)])).rows);
+  // Поиск получателей: по ФИО, id (начало), почте или номеру телефона (точное совпадение). В ответе только имя, роль и маска контакта.
+  app.get('/panel/hk/recipients', { preHandler: owner(), config: { rateLimit: { max: 60, timeWindow: '1 minute' } }, schema: { querystring: { type: 'object', properties: { q: { type: 'string', maxLength: 80 }, role: { enum: ROLES } } } } }, async (req) => {
+    const q = (req.query.q || '').trim(); if (!q) return [];
+    const esc = q.replace(/[\\%_]/g, (c) => '\\' + c);
+    const phone = /^\+?\d{8,15}$/.test(q) ? hmac(cfg.hmacKey, q.startsWith('+') ? q : '+' + q) : null;
+    const email = /^[^@\s]+@[^@\s]+$/.test(q) ? hmac(cfg.hmacKey, 'email:' + q.toLowerCase()) : null;
+    return (await db.query(
+      `SELECT u.id, u.display_name AS name, u.role, u.city, coalesce(p.specialty, '') AS specialty FROM users u LEFT JOIN profiles p ON p.user_id = u.id
+        WHERE u.status = 'active' AND u.role = ANY($1::text[])
+          AND (u.display_name ILIKE '%' || $2 || '%' OR u.id::text ILIKE $2 || '%' OR u.phone_hash = $3 OR u.email_hash = $4)
+        ORDER BY u.display_name LIMIT 20`,
+      [req.query.role ? [req.query.role] : ROLES, esc, phone, email])).rows;
+  });
+
+  // Списки для кнопок «Специальность» и «Город».
+  app.get('/panel/hk/facets', { preHandler: owner() }, async () => ({
+    specialties: (await db.query(`SELECT p.specialty AS name, count(*)::int n FROM profiles p JOIN users u ON u.id = p.user_id WHERE u.status = 'active' AND p.specialty <> '' GROUP BY 1 ORDER BY 1`)).rows,
+    cities: (await db.query(`SELECT city AS name, count(*)::int n FROM users WHERE status = 'active' AND city <> '' GROUP BY 1 ORDER BY 1`)).rows,
+  }));
 
   // ---- Разбор и проверка отправки ----
   const bodySchema = {
@@ -81,7 +94,7 @@ export default async function (app) {
       location: { type: ['object', 'null'], additionalProperties: false, required: ['lat', 'lng'], properties: { lat: { type: 'number', minimum: -90, maximum: 90 }, lng: { type: 'number', minimum: -180, maximum: 180 }, label: { type: 'string', maxLength: 120 } } },
       audience: {
         type: 'object', required: ['type'], additionalProperties: false,
-        properties: { type: { enum: ['all', 'roles', 'users'] }, roles: { type: 'array', maxItems: 3, items: { enum: ROLES } }, ids: { type: 'array', maxItems: MAX_PEOPLE, uniqueItems: true, items: uuid } },
+        properties: { type: { enum: ['all', 'roles', 'users', 'specialty', 'city'] }, roles: { type: 'array', maxItems: 4, items: { enum: ROLES } }, specialties: { type: 'array', maxItems: 30, items: { type: 'string', maxLength: 80 } }, cities: { type: 'array', maxItems: 30, items: { type: 'string', maxLength: 80 } }, ids: { type: 'array', maxItems: MAX_PEOPLE, uniqueItems: true, items: uuid } },
       },
     },
   };
@@ -93,15 +106,18 @@ export default async function (app) {
     const a = b.audience;
     if (a.type === 'roles' && !a.roles?.length) throw new HttpError(400, 'bad_audience');
     if (a.type === 'users' && !a.ids?.length) throw new HttpError(400, 'bad_audience');
-    const audience = a.type === 'all' ? { type: 'all' } : a.type === 'roles' ? { type: 'roles', roles: [...new Set(a.roles)].sort() } : { type: 'users', ids: [...new Set(a.ids)].sort() };
+    if ((a.type === 'specialty' && !a.specialties?.length) || (a.type === 'city' && !a.cities?.length)) throw new HttpError(400, 'bad_audience');
+    if (a.type !== 'all' && b.channels.includes('feed')) throw new HttpError(400, 'feed_all_only'); // в ленту — только всем
+    const uniq = (x) => [...new Set(x.map((v) => v.trim()).filter(Boolean))].sort();
+    const audience = a.type === 'specialty' ? { type: 'specialty', specialties: uniq(a.specialties) } : a.type === 'city' ? { type: 'city', cities: uniq(a.cities) } : a.type === 'all' ? { type: 'all' } : a.type === 'roles' ? { type: 'roles', roles: [...new Set(a.roles)].sort() } : { type: 'users', ids: [...new Set(a.ids)].sort() };
     if (mediaIds.length) {
       const ok = (await db.query(`SELECT count(*)::int n FROM hk_media m WHERE id = ANY($1::uuid[]) AND NOT EXISTS (SELECT 1 FROM hk_post_media p WHERE p.media_id = m.id)`, [mediaIds])).rows[0].n;
       if (ok !== mediaIds.length) throw new HttpError(400, 'bad_media');
     }
     return { channels: [...b.channels].sort(), text, mediaIds, location, audience };
   }
-  const WHERE = `u.status = 'active' AND u.role IN ('patient','doctor','clinic')`;
-  const audSql = (a) => a.type === 'all' ? { sql: WHERE, args: [] } : a.type === 'roles' ? { sql: `${WHERE} AND u.role = ANY($1::text[])`, args: [a.roles] } : { sql: `${WHERE} AND u.id = ANY($1::uuid[])`, args: [a.ids] };
+  const WHERE = `u.status = 'active' AND u.role IN ('patient','doctor','clinic','admin')`;
+  const audSql = (a) => a.type === 'all' ? { sql: WHERE, args: [] } : a.type === 'specialty' ? { sql: `${WHERE} AND u.id IN (SELECT user_id FROM profiles WHERE specialty = ANY($1::text[]))`, args: [a.specialties] } : a.type === 'city' ? { sql: `${WHERE} AND u.city = ANY($1::text[])`, args: [a.cities] } : a.type === 'roles' ? { sql: `${WHERE} AND u.role = ANY($1::text[])`, args: [a.roles] } : { sql: `${WHERE} AND u.id = ANY($1::uuid[])`, args: [a.ids] };
   async function count(q, a) { const { sql, args } = audSql(a); return (await q.query(`SELECT count(*)::int n FROM users u WHERE ${sql}`, args)).rows[0].n; }
   const digest = (n, count, exp) => hmac(cfg.hmacKey, `${JSON.stringify(n)}|${count}|${exp}`);
 

@@ -1,7 +1,7 @@
 // Панель суперадмина HealKap. Без внешних зависимостей, без innerHTML с данными (защита от XSS).
 const API = '/api/panel';
 const ERR = {
-  bad_media: 'Файл не подходит.', empty_message: 'Добавьте текст, вложение или геолокацию.', bad_audience: 'Проверьте список получателей.', no_recipients: 'Нет получателей для этого сообщения.',
+  bad_media: 'Файл не подходит.', feed_all_only: 'В ленту можно отправить только всем.', empty_message: 'Добавьте текст, вложение или геолокацию.', bad_audience: 'Проверьте список получателей.', no_recipients: 'Нет получателей для этого сообщения.',
   unauthorized: 'Сеанс закончился. Войдите снова.', forbidden: 'Нет доступа.', owner_only: 'Только для владельца.', missing_permission: 'Нет нужного права.',
   cooldown: 'Глобальные изменения временно закрыты после смены ключей.', reason_required: 'Укажите причину (не короче 3 символов).', confirm_required: 'Нужно подтверждение.',
   feature_protected: 'Эта возможность защищена от изменений.', clinical_data_forbidden: 'Клинические данные панели недоступны.', preview_mismatch: 'Текст или аудитория изменились. Повторите предпросмотр.',
@@ -552,7 +552,7 @@ async function uploadMedia(file) {
   return data;
 }
 function hkComposerCard() {
-  const st = { channels: new Set(['chat']), audience: 'all', roles: new Set(), people: new Map(), media: [], location: null };
+  const st = { channels: new Set(['chat']), audience: 'all', roles: new Set(), specs: new Set(), cities: new Set(), facets: null, people: new Map(), media: [], location: null };
   const text = h('textarea', { rows: 4, maxlength: 4000, placeholder: 'Текст сообщения' });
   const attList = h('div', { class: 'att-list' }), chanBox = h('div', { class: 'tabsub' }), audBox = h('div', { class: 'tabsub' }), audExtra = h('div');
   const drawAtt = () => attList.replaceChildren(...st.media.map((m, i) => h('div', { class: 'att' },
@@ -587,31 +587,47 @@ function hkComposerCard() {
     if (v) { st.location = v; drawAtt(); }
   } }, 'Геолокация');
 
-  const drawChan = () => chanBox.replaceChildren(...[['chat', 'В чат'], ['feed', 'В ленту']].map(([k, t]) => h('button', { class: 'chip ' + (st.channels.has(k) ? 'on' : ''), onclick: () => { if (st.channels.has(k)) { if (st.channels.size > 1) st.channels.delete(k); } else st.channels.add(k); drawChan(); } }, t)));
+  const drawChan = () => chanBox.replaceChildren(...[['chat', 'В чат'], ['feed', 'В ленту']].map(([k, t]) => {
+    const off = k === 'feed' && st.audience !== 'all';
+    return h('button', { class: 'chip ' + (st.channels.has(k) && !off ? 'on' : ''), disabled: off, style: off ? 'opacity:.4' : '', title: off ? 'В ленту можно отправить только всем' : '', onclick: () => { if (off) return toast('В ленту можно отправить только кнопкой «Всем»'); if (st.channels.has(k)) { if (st.channels.size > 1) st.channels.delete(k); } else st.channels.add(k); drawChan(); } }, t);
+  }));
   const people = h('div', { class: 'att-list' }), found = h('div', { class: 'att-list' });
   const drawPeople = () => people.replaceChildren(...[...st.people].map(([id, p]) => h('button', { class: 'chip on', onclick: () => { st.people.delete(id); drawPeople(); } }, `${p.name} ×`)));
+  const facetChips = (key, set, empty) => {
+    const r = st.facets ? st.facets[key] : null;
+    if (!r) return [h('p', { class: 'muted' }, 'Загружаю…')];
+    if (!r.length) return [h('p', { class: 'muted' }, empty)];
+    return [h('div', { class: 'att-list' }, r.map((f) => h('button', { class: 'chip ' + (set.has(f.name) ? 'on' : ''), onclick: () => { set.has(f.name) ? set.delete(f.name) : set.add(f.name); drawAud(); } }, `${f.name} · ${f.n}`)))];
+  };
   const drawAud = () => {
-    audBox.replaceChildren(...[['all', 'Всем'], ['roles', 'По ролям'], ['users', 'Выбрать людей']].map(([k, t]) => h('button', { class: 'chip ' + (st.audience === k ? 'on' : ''), onclick: () => { st.audience = k; drawAud(); } }, t)));
-    if (st.audience === 'roles') audExtra.replaceChildren(...[['patient', 'Пациенты'], ['doctor', 'Врачи'], ['clinic', 'Медцентры']].map(([k, t]) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: st.roles.has(k), onchange: (e) => { e.target.checked ? st.roles.add(k) : st.roles.delete(k); } }), t)));
+    audBox.replaceChildren(...[['all', 'Всем'], ['roles', 'По ролям'], ['specialty', 'Специальность'], ['city', 'Город'], ['users', 'Выбрать людей']].map(([k, t]) => h('button', { class: 'chip ' + (st.audience === k ? 'on' : ''), onclick: () => {
+      st.audience = k; if (k !== 'all') st.channels.delete('feed'); if (!st.channels.size) st.channels.add('chat');
+      if ((k === 'specialty' || k === 'city') && !st.facets) act(() => api('GET', '/hk/facets')).then((f) => { st.facets = f || { specialties: [], cities: [] }; drawAud(); });
+      drawChan(); drawAud(); } }, t)));
+    if (st.audience === 'roles') audExtra.replaceChildren(...[['patient', 'Пациенты'], ['doctor', 'Врачи'], ['clinic', 'Медцентры'], ['admin', 'Администраторы']].map(([k, t]) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: st.roles.has(k), onchange: (e) => { e.target.checked ? st.roles.add(k) : st.roles.delete(k); } }), t)));
+    else if (st.audience === 'specialty') audExtra.replaceChildren(h('p', { class: 'muted' }, 'Врачи и медцентры с выбранной специальностью.'), ...facetChips('specialties', st.specs, 'Специальности пока не указаны ни у кого.'));
+    else if (st.audience === 'city') audExtra.replaceChildren(h('p', { class: 'muted' }, 'Все участники из выбранных городов.'), ...facetChips('cities', st.cities, 'Города пока не указаны ни у кого.'));
     else if (st.audience === 'users') {
-      const box = searchBox('Найти по имени', async (q) => {
+      const box = searchBox('ФИО, ID, почта или телефон', async (q) => {
         if (!q) { found.replaceChildren(); return; }
         const r = await act(() => api('GET', '/hk/recipients?q=' + encodeURIComponent(q))) || [];
-        found.replaceChildren(...(r.length ? r.map((p) => h('button', { class: 'chip', onclick: () => { if (st.people.size >= 500) return toast('Не больше 500 получателей'); st.people.set(p.id, p); drawPeople(); } }, `${p.name} · ${ROLE_RU[p.role] || p.role}`)) : [h('p', { class: 'muted' }, 'Никого не найдено')]));
+        found.replaceChildren(...(r.length ? r.map((p) => h('button', { class: 'chip', onclick: () => { if (st.people.size >= 500) return toast('Не больше 500 получателей'); st.people.set(p.id, p); drawPeople(); } }, `${p.name || 'Без имени'} · ${ROLE_RU[p.role] || p.role}${p.city ? ' · ' + p.city : ''}`)) : [h('p', { class: 'muted' }, 'Никого не найдено. Телефон вводите полностью, с «+».')]));
       });
       audExtra.replaceChildren(box, found, h('div', { class: 'muted' }, 'Выбрано:'), people); drawPeople();
-    } else audExtra.replaceChildren(h('p', { class: 'muted' }, 'Все активные пациенты, врачи и медцентры.'));
+    } else audExtra.replaceChildren(h('p', { class: 'muted' }, 'Все активные пациенты, врачи, медцентры и администраторы. Только здесь доступна лента.'));
   };
   const payload = () => {
-    const audience = st.audience === 'all' ? { type: 'all' } : st.audience === 'roles' ? { type: 'roles', roles: [...st.roles] } : { type: 'users', ids: [...st.people.keys()] };
+    const audience = st.audience === 'all' ? { type: 'all' } : st.audience === 'specialty' ? { type: 'specialty', specialties: [...st.specs] } : st.audience === 'city' ? { type: 'city', cities: [...st.cities] } : st.audience === 'roles' ? { type: 'roles', roles: [...st.roles] } : { type: 'users', ids: [...st.people.keys()] };
     if (audience.type === 'roles' && !audience.roles.length) throw new Error('Выберите хотя бы одну роль');
+    if (audience.type === 'specialty' && !audience.specialties.length) throw new Error('Выберите специальность');
+    if (audience.type === 'city' && !audience.cities.length) throw new Error('Выберите город');
     if (audience.type === 'users' && !audience.ids.length) throw new Error('Выберите получателей');
     return { channels: [...st.channels], body: text.value.trim(), mediaIds: st.media.map((m) => m.id), location: st.location, audience };
   };
   const sendBtn = h('button', { class: 'btn primary', style: 'margin-top:12px', onclick: async () => {
     let body; try { body = payload(); } catch (e) { return toast(e.message); }
     const p = await act(() => api('POST', '/hk/messages/preview', body)); if (!p) return;
-    const aud = st.audience === 'all' ? 'Все участники' : st.audience === 'roles' ? [...st.roles].map((r) => ROLE_RU[r] || r).join(', ') : `Выбранные люди (${st.people.size})`;
+    const aud = st.audience === 'all' ? 'Все участники' : st.audience === 'specialty' ? 'Специальность: ' + [...st.specs].join(', ') : st.audience === 'city' ? 'Город: ' + [...st.cities].join(', ') : st.audience === 'roles' ? [...st.roles].map((r) => ROLE_RU[r] || r).join(', ') : `Выбранные люди (${st.people.size})`;
     const ok = await modal((close) => [h('h2', {}, 'Проверьте сообщение'), h('p', {}, h('b', {}, 'От имени: '), 'HealKap'),
       h('p', {}, h('b', {}, 'Куда: '), [...st.channels].map((c) => (c === 'chat' ? 'в чат' : 'в ленту')).join(' и ')), h('p', {}, h('b', {}, 'Кому: '), `${aud}. Получателей: ${p.recipients}`),
       body.body ? h('pre', { class: 'card' }, body.body) : null, st.media.length || st.location ? h('p', { class: 'muted' }, `Вложений: ${st.media.length}${st.location ? ', геолокация' : ''}`) : null,
@@ -628,7 +644,7 @@ function hkComposerCard() {
 async function hkHistoryCard() {
   const rows = await api('GET', '/hk/messages');
   return h('div', { class: 'card' }, h('h2', {}, 'Отправленные от HealKap'), rows.length ? h('div', { class: 'list' }, rows.map((r) => h('div', {},
-    h('div', { class: 'row' }, r.channels.map((c) => pill(c === 'chat' ? 'Чат' : 'Лента')), pill(r.audience === 'all' ? 'Все' : r.audience === 'roles' ? 'Роли' : 'Выбранные'), h('span', { class: 'muted' }, `получателей ${r.recipients}, прочитали ${r.read_count}`)),
+    h('div', { class: 'row' }, r.channels.map((c) => pill(c === 'chat' ? 'Чат' : 'Лента')), pill(({ all: 'Все', roles: 'Роли', specialty: 'Специальность', city: 'Город' }[r.audience] || 'Выбранные')), h('span', { class: 'muted' }, `получателей ${r.recipients}, прочитали ${r.read_count}`)),
     h('div', {}, r.body || (r.attachments ? 'Вложение' : 'Геолокация')), h('div', { class: 'muted' }, `${fmt(r.created_at)}${r.attachments ? ` · вложений ${r.attachments}` : ''}${r.has_location ? ' · геолокация' : ''}`)))) : h('p', { class: 'muted' }, 'Пока ничего не отправляли'));
 }
 

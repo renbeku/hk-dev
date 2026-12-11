@@ -34,12 +34,13 @@ export default async function (app) {
         ORDER BY u.created_at DESC LIMIT $4`,
       [req.query.kind ?? null, req.query.q ? like(req.query.q) : null, req.query.q ? like(req.query.q).replace(/^%/, '') : null, req.query.limit ?? 100])).rows);
 
-  app.post('/accounts', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['role', 'name', 'reason'], additionalProperties: false, properties: { role: { enum: ['patient', 'doctor', 'clinic'] }, name: str(80, 2), phone: { type: 'string', pattern: '^\\+374\\d{8}$' }, specialty: str(80), reason: str(500) } } } }, async (req) => {
+  app.post('/accounts', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['role', 'name', 'reason'], additionalProperties: false, properties: { role: { enum: ['patient', 'doctor', 'clinic'] }, name: str(80, 2), phone: { type: 'string', pattern: '^\\+374\\d{8}$' }, email: { type: 'string', format: 'email', maxLength: 120 }, city: str(80), specialty: str(80), reason: str(500) } } } }, async (req) => {
     const reason = validateReason(req.body.reason);
     return tx(db, async (q) => {
       const ph = req.body.phone ? hmac(cfg.hmacKey, req.body.phone) : null;
       if (ph && (await q.query('SELECT 1 FROM users WHERE phone_hash = $1', [ph])).rowCount) throw new HttpError(409, 'phone_exists');
-      const u = (await q.query('INSERT INTO users(role, display_name, phone_hash, phone_enc) VALUES($1,$2,$3,$4) RETURNING id', [req.body.role, req.body.name, ph, req.body.phone ? encrypt(req.body.phone, cfg.encPublicKey, 'users.phone') : null])).rows[0];
+      const em = req.body.email ? req.body.email.trim().toLowerCase() : null;
+      const u = (await q.query('INSERT INTO users(role, display_name, phone_hash, phone_enc, email_hash, email_enc, city) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id', [req.body.role, req.body.name, ph, req.body.phone ? encrypt(req.body.phone, cfg.encPublicKey, 'users.phone') : null, em ? hmac(cfg.hmacKey, 'email:' + em) : null, em ? encrypt(em, cfg.encPublicKey, 'users.email') : null, (req.body.city || '').trim()])).rows[0];
       if (req.body.role !== 'patient') await q.query('INSERT INTO profiles(user_id, kind, specialty) VALUES($1,$2,$3)', [u.id, req.body.role, req.body.specialty || '']);
       await audit(q, { req, action: 'account.create', targetType: 'user', targetId: u.id, after: { role: req.body.role, name: req.body.name }, reason });
       return { id: u.id };

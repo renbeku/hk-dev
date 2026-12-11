@@ -53,7 +53,7 @@ export default async function (app) {
   });
   app.post('/app/auth/sms/verify', {
     config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
-    schema: { body: { type: 'object', required: ['phone', 'code'], additionalProperties: false, properties: { phone: phoneSchema, code: { type: 'string', maxLength: 10 }, role: { enum: ['patient', 'doctor', 'clinic'] }, name: { type: 'string', maxLength: 80 } } } },
+    schema: { body: { type: 'object', required: ['phone', 'code'], additionalProperties: false, properties: { phone: phoneSchema, code: { type: 'string', maxLength: 10 }, role: { enum: ['patient', 'doctor', 'clinic'] }, name: { type: 'string', maxLength: 80 }, email: { type: 'string', format: 'email', maxLength: 120 }, city: { type: 'string', maxLength: 80 }, specialty: { type: 'string', maxLength: 80 } } } },
   }, async (req, reply) => {
     if (!cfg.testSmsCode) throw new HttpError(501, 'sms_provider_not_configured');
     if (!safeEqual(req.body.code, cfg.testSmsCode)) {
@@ -65,9 +65,10 @@ export default async function (app) {
     if (!u) {
       // Роль суперадмина/админа через регистрацию получить нельзя: схема допускает только три роли.
       const role = req.body.role || 'patient';
+      const em = req.body.email ? req.body.email.trim().toLowerCase() : null;
       u = await tx(db, async (q) => {
-        const r = (await q.query(`INSERT INTO users(role, display_name, phone_hash, phone_enc) VALUES($1,$2,$3,$4) RETURNING id, status`, [role, req.body.name || '', ph, encrypt(req.body.phone, cfg.encPublicKey, 'users.phone')])).rows[0];
-        if (role !== 'patient') await q.query('INSERT INTO profiles(user_id, kind) VALUES($1,$2)', [r.id, role]);
+        const r = (await q.query(`INSERT INTO users(role, display_name, phone_hash, phone_enc, email_hash, email_enc, city) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id, status`, [role, req.body.name || '', ph, encrypt(req.body.phone, cfg.encPublicKey, 'users.phone'), em ? hmac(cfg.hmacKey, 'email:' + em) : null, em ? encrypt(em, cfg.encPublicKey, 'users.email') : null, (req.body.city || '').trim()])).rows[0];
+        if (role !== 'patient') await q.query('INSERT INTO profiles(user_id, kind, specialty) VALUES($1,$2,$3)', [r.id, role, (req.body.specialty || '').trim()]);
         return r;
       });
     }

@@ -106,12 +106,25 @@ test('сообщения от HealKap: вложения, аудитория, ч�
 
   // Лента для всех пациентов и врачей
   const f = { channels: ['feed'], body: 'Новость платформы', mediaIds: [mp4.json.id], audience: { type: 'roles', roles: ['patient', 'doctor'] } };
+  assert.equal((await S.owner.post('/api/panel/hk/messages/preview', f)).status, 400, 'в ленту только всем');
+  f.audience = { type: 'all' };
   const pv2 = await S.owner.post('/api/panel/hk/messages/preview', f);
   assert.ok(pv2.json.recipients >= 2);
   assert.equal((await S.owner.post('/api/panel/hk/messages', { ...f, confirm: true, confirmToken: pv2.json.confirmToken })).status, 200);
   assert.equal((await pat.get('/api/app/hk/feed')).json.length, 1); assert.equal((await doc.get('/api/app/hk/feed')).json.length, 1);
   assert.equal((await pat.get('/api/app/hk/inbox')).json.length, 1, 'лента не попадает в чат');
   assert.equal((await S.owner.get('/api/panel/hk/messages')).json.length, 2);
+  // поиск по id и телефону; фильтры по городу и специальности
+  assert.equal((await S.owner.get(`/api/panel/hk/recipients?q=${S.patient.slice(0, 8)}`)).json[0].id, S.patient);
+  const byPhone = await S.owner.get('/api/panel/hk/recipients?q=%2B37499000012');
+  assert.equal(byPhone.json[0]?.id, S.patient, 'поиск по номеру');
+  assert.equal((await S.owner.get('/api/panel/hk/facets')).status, 200);
+  await db.query(`UPDATE users SET city = 'Ереван' WHERE id = $1`, [S.patient]);
+  const pc = await S.owner.post('/api/panel/hk/messages/preview', { channels: ['chat'], body: 'Ереван', audience: { type: 'city', cities: ['Ереван'] } });
+  assert.equal(pc.json.recipients, 1);
+  assert.equal((await S.owner.post('/api/panel/hk/messages/preview', { channels: ['feed'], body: 'x', audience: { type: 'city', cities: ['Ереван'] } })).status, 400);
+  assert.equal((await S.owner.post('/api/panel/hk/messages/preview', { channels: ['chat'], body: 'x', audience: { type: 'specialty', specialties: ['нет такой'] } })).status, 400);
+  assert.equal((await S.admin.get('/api/panel/hk/recipients?q=a')).status, 403);
   assert.equal((await S.owner.get('/api/panel/hk/recipients?q=Ivan')).json[0].name, 'Dr Ivanov');
   assert.equal(JSON.stringify((await S.owner.get('/api/panel/hk/recipients')).json).includes('phone'), false);
   assert.equal((await db.query(`SELECT count(*)::int n FROM audit_log WHERE action = 'hk.message.send'`)).rows[0].n, 2);

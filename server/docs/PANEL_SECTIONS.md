@@ -59,3 +59,11 @@
 - Поток: `POST /hk/messages/preview` возвращает число получателей и confirmToken (10 минут, привязан к содержимому); `POST /hk/messages` с `confirm:true` создаёт сообщение и доставки и пишет `hk.message.send` в журнал.
 - Для приложения: `GET /api/app/hk/inbox`, `GET /api/app/hk/feed`, `POST /api/app/hk/inbox/:id/read`, `GET /api/app/hk/media/:id` (только адресатам). Отправитель всегда `HealKap`, `official:true`.
 - Nginx: `client_max_body_size 30m` в блоке `/api/`.
+
+### Адресаты сообщений HealKap (дополнение)
+
+- Роли: пациенты, врачи, медцентры, администраторы. Аудитории: `all`, `roles`, `specialty` (`specialties[]`), `city` (`cities[]`), `users` (`ids[]`).
+- В ленту (`feed`) можно только при аудитории `all`; иначе сервер отвечает 400 `feed_all_only`.
+- Поиск людей `GET /api/panel/hk/recipients?q=`: по ФИО (часть), id (начало), номеру телефона (полностью, с «+») и почте (полностью). Телефон и почта ищутся по HMAC, открытым текстом не хранятся. Ответ: имя, роль, город, специальность.
+- `GET /api/panel/hk/facets`: списки специальностей и городов с числом участников.
+- Миграция 007: `users.email_hash`, `users.email_enc`, `users.city`. Заполняются при регистрации из приложения (`email`, `city`, `specialty` в `/api/app/auth/sms/verify`) и при создании аккаунта в панели.
