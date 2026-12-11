@@ -1,4 +1,4 @@
-import { audit, tx, HttpError, validateReason } from '../lib.js';
+import { audit, tx, HttpError, validateReason, personSearch } from '../lib.js';
 import { requireConfirm } from '../guards.js';
 
 const uuid = { type: 'string', format: 'uuid' };
@@ -61,13 +61,15 @@ export default async function (app) {
   });
 
   // ---- Проверка профилей ----
-  app.get('/profiles', { preHandler: app.panel({ perm: 'verify_review' }) }, async (req) =>
-    (await db.query(
+  app.get('/profiles', { preHandler: app.panel({ perm: 'verify_review' }) }, async (req) => {
+    const ps = personSearch(app.cfg.hmacKey, req.query.q, 'u', 2);
+    return (await db.query(
       `SELECT p.user_id, p.kind, u.display_name, p.verified, p.verify_status, p.verify_note,
               coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = p.user_id AND s.effective_at <= now() ORDER BY effective_at DESC LIMIT 1), 'free') AS plan
          FROM profiles p JOIN users u ON u.id = p.user_id
-        WHERE ($1::text IS NULL OR p.verify_status = $1) AND ($2::text IS NULL OR u.display_name ILIKE '%' || $2 || '%') ORDER BY p.created_at DESC LIMIT 100`,
-      [req.query.verify_status || null, req.query.q || null])).rows);
+        WHERE ($1::text IS NULL OR p.verify_status = $1) AND ${ps.sql} ORDER BY p.created_at DESC LIMIT 100`,
+      [req.query.verify_status || null, ...ps.args])).rows;
+  });
 
   app.post('/profiles/:id/recommend', { preHandler: app.panel({ perm: 'verify_review' }), schema: { params: { type: 'object', properties: { id: uuid } }, body: { type: 'object', required: ['note'], properties: { note: { type: 'string', maxLength: 1000 }, reject: { type: 'boolean' } } } } }, async (req) => {
     const note = validateReason(req.body.note);

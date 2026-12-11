@@ -1,4 +1,4 @@
-import { sha256, newToken } from './crypto.js';
+import { sha256, newToken, hmac } from './crypto.js';
 
 export const ADMIN_PERMISSIONS = ['moderate', 'complaints', 'support', 'verify_review', 'accounts', 'records', 'licenses', 'stats'];
 export const DANGEROUS = new Set([
@@ -50,4 +50,21 @@ export async function revokeUserSessions(q, userId, kind = null) {
 export function validateReason(reason, min = 3) {
   if (typeof reason !== 'string' || reason.trim().length < min) throw new HttpError(400, 'reason_required');
   return reason.trim().slice(0, 1000);
+}
+
+/**
+ * Единый поиск человека по ФИО, ID (целиком или началом), телефону или почте.
+ * Телефон и почта хранятся только как HMAC, поэтому ищутся по точному совпадению (телефон — с «+» и кодом страны).
+ * Возвращает SQL-условие (для пустого запроса — всегда истинное) и 4 параметра, номера которых начинаются с `from`.
+ */
+export function personSearch(hmacKey, rawQ, alias = 'u', from = 1) {
+  const q = String(rawQ ?? '').trim().slice(0, 80);
+  const esc = q.replace(/[\\%_]/g, (c) => '\\' + c);
+  const phone = /^\+?\d{8,15}$/.test(q) ? hmac(hmacKey, q.startsWith('+') ? q : '+' + q) : null;
+  const email = /^[^@\s]+@[^@\s]+$/.test(q) ? hmac(hmacKey, 'email:' + q.toLowerCase()) : null;
+  const n = (i) => `$${from + i}`;
+  return {
+    sql: `(${n(0)}::text IS NULL OR ${alias}.display_name ILIKE '%' || ${n(0)} || '%' ESCAPE '\\' OR ${alias}.id::text ILIKE ${n(1)} || '%' ESCAPE '\\' OR ${alias}.phone_hash = ${n(2)} OR ${alias}.email_hash = ${n(3)})`,
+    args: [q ? esc : null, q ? esc : null, phone, email],
+  };
 }

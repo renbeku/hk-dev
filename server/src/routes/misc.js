@@ -1,4 +1,4 @@
-import { audit, tx, HttpError, validateReason } from '../lib.js';
+import { audit, tx, HttpError, validateReason, personSearch } from '../lib.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const VERIFY_SQL = `
@@ -65,13 +65,15 @@ export default async function (app) {
     moderation: '^(review|complaint|profile|verify)',
   };
   const auditQuery = { type: 'object', properties: { before: { type: 'integer' }, limit: { type: 'integer', minimum: 1, maximum: 200 }, action: { type: 'string', maxLength: 60 }, result: { enum: ['ok', 'denied', 'failed'] }, group: { enum: [...Object.keys(GROUPS), 'errors'] }, q: { type: 'string', maxLength: 80 } } };
+  const PS = personSearch('-', '', 'u', 10);
   const auditSql = `SELECT id, ts, actor_id, actor_role, action, target_type, target_id, before, after, reason, result, ip FROM audit_log
         WHERE ($1 OR actor_id = $2) AND ($3::bigint IS NULL OR id < $3) AND ($4::text IS NULL OR action LIKE $4 || '%') AND ($5::text IS NULL OR result = $5)
           AND ($7::text IS NULL OR action ~ $7) AND ($8::boolean IS NOT TRUE OR result <> 'ok')
-          AND ($9::text IS NULL OR action ILIKE $9 ESCAPE '\\' OR coalesce(target_id,'') ILIKE $9 ESCAPE '\\' OR coalesce(reason,'') ILIKE $9 ESCAPE '\\' OR coalesce(actor_role,'') ILIKE $9 ESCAPE '\\')
+          AND ($9::text IS NULL OR action ILIKE $9 ESCAPE '\\' OR coalesce(target_id,'') ILIKE $9 ESCAPE '\\' OR coalesce(reason,'') ILIKE $9 ESCAPE '\\' OR coalesce(actor_role,'') ILIKE $9 ESCAPE '\\'
+               OR actor_id IN (SELECT u.id FROM users u WHERE ${PS.sql}) OR target_id IN (SELECT u.id::text FROM users u WHERE ${PS.sql}))
         ORDER BY id DESC LIMIT $6`;
   const auditArgs = (req, limit) => [req.auth.user.role === 'superadmin', req.auth.user.id, req.query.before ?? null, req.query.action ?? null, req.query.result ?? null, limit,
-    GROUPS[req.query.group] ?? null, req.query.group === 'errors' ? true : null, req.query.q ? `%${req.query.q.replace(/[\\%_]/g, '\\$&')}%` : null];
+    GROUPS[req.query.group] ?? null, req.query.group === 'errors' ? true : null, req.query.q ? `%${req.query.q.replace(/[\\%_]/g, '\\$&')}%` : null, ...personSearch(cfg.hmacKey, req.query.q, 'u', 10).args];
   // Журнал: владелец видит всё, админ — только свои записи. Редактирования и удаления через панель нет.
   app.get('/audit', { preHandler: app.panel(), schema: { querystring: auditQuery } }, async (req) => (await db.query(auditSql, auditArgs(req, req.query.limit ?? 50))).rows);
   // Выгрузка журнала (для хранения копии вне сервера). Ячейки защищены от инъекции формул.

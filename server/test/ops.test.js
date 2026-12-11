@@ -150,6 +150,21 @@ test('новая ссылка входа админа; админов нет в 
   assert.equal((await S.owner.post(`/api/panel/admins/${S.doctor}/relink`, { reason: 'не админ' })).status, 404);
 });
 
+test('единый поиск: ФИО, ID, телефон, почта', async () => {
+  const mk = await S.owner.post('/api/panel/accounts', { role: 'patient', name: 'Поисковый Тест', phone: '+37499123456', email: 'Find.Me@Example.com', reason: 'тест поиска' });
+  if (mk.json.error === 'stepup_required') await S.owner.stepup(S.k1);
+  const made = mk.json.error ? await S.owner.post('/api/panel/accounts', { role: 'patient', name: 'Поисковый Тест', phone: '+37499123456', email: 'Find.Me@Example.com', reason: 'тест поиска' }) : mk;
+  assert.equal(made.status, 200); const id = made.json.id;
+  for (const q of ['Поисковый', id, id.slice(0, 8), '+37499123456', 'find.me@example.com']) {
+    const r = await S.owner.get('/api/panel/accounts?q=' + encodeURIComponent(q));
+    assert.equal(r.json.some((a) => a.id === id), true, 'accounts: ' + q);
+    assert.equal((await S.owner.get('/api/panel/billing/accounts?q=' + encodeURIComponent(q))).status, 200);
+    assert.equal((await S.owner.get('/api/panel/records/participants?role=patient&q=' + encodeURIComponent(q))).json.some((a) => a.id === id), true, 'participants: ' + q);
+    assert.equal((await S.owner.get('/api/panel/audit?q=' + encodeURIComponent(q))).status, 200);
+  }
+  assert.equal((await S.owner.get('/api/panel/accounts?q=' + encodeURIComponent('+37499000000'))).json.some((a) => a.id === id), false);
+});
+
 test('своё фото админа; роль финансового админа', async () => {
   const png = Buffer.concat([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'), Buffer.alloc(40)]);
   const up = await S.admin.upload('/api/panel/me/avatar', png); assert.equal(up.status, 200);

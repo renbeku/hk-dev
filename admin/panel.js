@@ -267,7 +267,7 @@ async function pgAccounts(el) {
     }
     await modal((close) => [h('h2', {}, a.display_name || 'Аккаунт'), ...rows, h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => close(true) }, 'Закрыть'))]);
   };
-  el.append(searchBox('Поиск по имени или ID', (v) => { f.q = v; load(); }));
+  el.append(searchBox('ФИО, ID, телефон или почта', (v) => { f.q = v; load(); }));
   el.append(chips([['', 'Все'], ['doctor', 'Врачи'], ['patient', 'Пациенты'], ['clinic', 'Медцентры']], f.kind, (k) => { f.kind = k; el.querySelectorAll('.tabsub:not(.pages) .chip').forEach((c) => c.classList.toggle('on', c.textContent === ({ '': 'Все', doctor: 'Врачи', patient: 'Пациенты', clinic: 'Медцентры', admin: 'Админы' })[k])); load(); }));
   el.append(out);
   if (own(state.me)) el.append(h('button', { class: 'btn block', onclick: async () => {
@@ -375,7 +375,7 @@ async function pgRecords(el) {
         h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Отмена записи', 'Запись будет отменена. Пациенту и врачу уйдёт уведомление (после подключения приложения).', { danger: true, okLabel: 'Отменить запись' }); if (reason) act(() => api('POST', `/records/${r.id}/cancel`, { reason }), 'Запись отменена').then(load); } }, 'Отменить')) : null))) : h('p', { class: 'muted' }, 'Записей нет'));
   };
   el.append(h('div', { class: 'banner' }, 'Здесь только факт приёма: кто, когда, тип и статус. Чаты, файлы и медданные панели недоступны.'));
-  el.append(searchBox('Поиск пациента или врача', (v) => { f.q = v; load(); }));
+  el.append(searchBox('ФИО, ID, телефон или почта', (v) => { f.q = v; load(); }));
   const bar = chips(CH, f.chip, (k) => { f.chip = k; bar.querySelectorAll('.chip').forEach((c, i) => c.classList.toggle('on', CH[i][0] === k)); load(); }); el.append(bar, out);
   el.append(h('button', { class: 'btn block', onclick: async () => {
     const pick = (role, label) => { const q = h('input', { type: 'search', placeholder: label + ': поиск' }), sel = h('select', {}); const fill = async () => { const r = await api('GET', `/records/participants?role=${role}&q=${encodeURIComponent(q.value)}`); sel.replaceChildren(...r.map((x) => h('option', { value: x.id }, x.display_name))); }; q.addEventListener('input', fill); fill(); return { q, sel }; };
@@ -396,7 +396,7 @@ async function pgLicenses(el) {
       l.status === 'pending' ? h('div', { class: 'row two' }, h('button', { class: 'btn primary', onclick: async () => { const r = await askReason('Одобрить документ', l.holder_name); if (r) act(() => api('POST', `/licenses/${l.id}/review`, { decision: 'approve', reason: r }), 'Одобрено').then(load); } }, 'Одобрить'), h('button', { class: 'btn', onclick: async () => { const r = await askReason('Отклонить документ', l.holder_name, { danger: true, okLabel: 'Отклонить' }); if (r) act(() => api('POST', `/licenses/${l.id}/review`, { decision: 'reject', reason: r }), 'Отклонено').then(load); } }, 'Отклонить')) : null))) : h('p', { class: 'muted' }, 'Документов нет'));
   };
   el.append(h('div', { class: 'banner' }, 'Хранятся только реквизиты документа: владелец, тип, номер и срок. Сканы и файлы не хранятся.'));
-  el.append(searchBox('Поиск по имени или номеру', (v) => { f.q = v; load(); }));
+  el.append(searchBox('ФИО, ID, телефон или почта', (v) => { f.q = v; load(); }));
   const bar = chips(CH, f.s, (k) => { f.s = k; bar.querySelectorAll('.chip').forEach((c, i) => c.classList.toggle('on', CH[i][0] === k)); load(); }); el.append(bar, out);
   el.append(h('button', { class: 'btn block', onclick: async () => {
     const holder = h('input', { type: 'text', maxlength: 120, placeholder: 'Врач или организация' }), type = h('input', { type: 'text', maxlength: 80, placeholder: 'Медицинская лицензия' }), num = h('input', { type: 'text', maxlength: 60, placeholder: '123-456789' }), till = h('input', { type: 'date' });
@@ -690,7 +690,7 @@ function hkComposerCard() {
       }
       audExtra.replaceChildren(...nodes, countEl); refreshCount();
     } else if (st.audience === 'users') {
-      const box = searchBox('ФИО, ID, почта или телефон', async (q) => {
+      const box = searchBox('ФИО, ID, телефон или почта', async (q) => {
         if (!q) { found.replaceChildren(); return; }
         const r = await act(() => api('GET', '/hk/recipients?q=' + encodeURIComponent(q))) || [];
         found.replaceChildren(...(r.length ? r.map((p) => h('button', { class: 'chip', onclick: () => { if (st.people.size >= 500) return toast('Не больше 500 получателей'); st.people.set(p.id, p); drawPeople(); } }, `${p.name || 'Без имени'} · ${ROLE_RU[p.role] || p.role}${p.city ? ' · ' + p.city : ''}`)) : [h('p', { class: 'muted' }, 'Никого не найдено. Телефон вводите полностью, с «+».')]));
@@ -801,7 +801,7 @@ async function pgAudit(el) {
   el.append(h('div', { class: 'card row sp' }, h('span', { class: 'muted' }, 'Записи нельзя изменить или удалить. Очистки журнала нет.'), own_ ? h('div', { class: 'row' },
     h('button', { class: 'btn sm', onclick: () => act(async () => { const v = await api('GET', '/audit/verify'); toast(v.intact ? 'Цепочка записей цела' : 'Нарушена запись №' + v.firstBrokenId); }) }, 'Проверить'),
     h('button', { class: 'btn sm', onclick: () => act(() => download('/audit/export?' + qs().toString().replace(/limit=\d+&?/, ''), 'healkap-audit.csv'), 'Журнал выгружен') }, 'Выгрузить')) : null));
-  el.append(searchBox('Поиск по действию, объекту или причине', (v) => { f.q = v; load(); }));
+  el.append(searchBox('Действие, причина, ФИО, ID, телефон или почта', (v) => { f.q = v; load(); }));
   const bar = chips(CH, f.g, (k) => { f.g = k; bar.querySelectorAll('.chip').forEach((c, i) => c.classList.toggle('on', CH[i][0] === k)); load(); });
   el.append(bar, out, more); await load();
 }

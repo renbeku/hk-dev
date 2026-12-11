@@ -1,6 +1,6 @@
 // Этап 2: аккаунты, роли админов, записи, тарифы услуг и акции, статистика, лицензии, экстренные действия.
 // Все права проверяются на сервере при каждом запросе (app.panel). Содержимого приёмов, чатов и файлов здесь нет.
-import { audit, tx, HttpError, ADMIN_PERMISSIONS, revokeUserSessions, validateReason } from '../lib.js';
+import { audit, tx, HttpError, ADMIN_PERMISSIONS, revokeUserSessions, validateReason, personSearch } from '../lib.js';
 import { requireConfirm } from '../guards.js';
 import { hmac, encrypt } from '../crypto.js';
 
@@ -24,15 +24,17 @@ export default async function (app) {
   const perm = (p, extra = {}) => app.panel({ perm: p, ...extra });
 
   // ============ Аккаунты ============
-  app.get('/accounts', { preHandler: perm('accounts'), schema: { querystring: { type: 'object', properties: { kind: { enum: ['doctor', 'patient', 'clinic'] }, q: str(80), limit: { type: 'integer', minimum: 1, maximum: 200 } } } } }, async (req) =>
-    (await db.query(
+  app.get('/accounts', { preHandler: perm('accounts'), schema: { querystring: { type: 'object', properties: { kind: { enum: ['doctor', 'patient', 'clinic'] }, q: str(80), limit: { type: 'integer', minimum: 1, maximum: 200 } } } } }, async (req) => {
+    const ps = personSearch(cfg.hmacKey, req.query.q, 'u', 2);
+    return (await db.query(
       `SELECT u.id, u.display_name, u.role, u.status, u.created_at, p.verified, p.verify_status,
               CASE WHEN u.role IN ('doctor','clinic') THEN coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = u.id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') END AS plan
          FROM users u LEFT JOIN profiles p ON p.user_id = u.id
         WHERE u.role NOT IN ('superadmin','admin') AND ($1::text IS NULL OR u.role = $1)
-          AND ($2::text IS NULL OR u.display_name ILIKE $2 ESCAPE '\\' OR u.id::text LIKE $3 ESCAPE '\\')
-        ORDER BY u.created_at DESC LIMIT $4`,
-      [req.query.kind ?? null, req.query.q ? like(req.query.q) : null, req.query.q ? like(req.query.q).replace(/^%/, '') : null, req.query.limit ?? 100])).rows);
+          AND ${ps.sql}
+        ORDER BY u.created_at DESC LIMIT $6`,
+      [req.query.kind ?? null, ...ps.args, req.query.limit ?? 100])).rows;
+  });
 
   app.post('/accounts', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['role', 'name', 'reason'], additionalProperties: false, properties: { role: { enum: ['patient', 'doctor', 'clinic'] }, name: str(80, 2), phone: { type: 'string', pattern: '^\\+374\\d{8}$' }, email: { type: 'string', format: 'email', maxLength: 120 }, city: str(80), specialty: str(80), reason: str(500) } } } }, async (req) => {
     const reason = validateReason(req.body.reason);
@@ -105,12 +107,16 @@ export default async function (app) {
   const recSel = `SELECT a.id, a.starts_at, a.kind, a.status, a.service, a.price_minor,
       d.id doctor_id, d.display_name doctor_name, coalesce(p.specialty,'') specialty, pt.id patient_id, pt.display_name patient_name
     FROM appointments a JOIN users d ON d.id = a.doctor_id LEFT JOIN profiles p ON p.user_id = d.id JOIN users pt ON pt.id = a.patient_id`;
-  app.get('/records', { preHandler: perm('records'), schema: { querystring: { type: 'object', properties: { kind: { enum: ['online', 'offline'] }, status: { enum: ['pending', 'confirmed', 'done', 'cancelled'] }, q: str(80), limit: { type: 'integer', minimum: 1, maximum: 200 } } } } }, async (req) =>
-    (await db.query(`${recSel} WHERE ($1::text IS NULL OR a.kind = $1) AND ($2::text IS NULL OR a.status = $2) AND ($3::text IS NULL OR d.display_name ILIKE $3 ESCAPE '\\' OR pt.display_name ILIKE $3 ESCAPE '\\') ORDER BY a.starts_at DESC LIMIT $4`,
-      [req.query.kind ?? null, req.query.status ?? null, req.query.q ? like(req.query.q) : null, req.query.limit ?? 100])).rows);
+  app.get('/records', { preHandler: perm('records'), schema: { querystring: { type: 'object', properties: { kind: { enum: ['online', 'offline'] }, status: { enum: ['pending', 'confirmed', 'done', 'cancelled'] }, q: str(80), limit: { type: 'integer', minimum: 1, maximum: 200 } } } } }, async (req) => {
+    const pd = personSearch(cfg.hmacKey, req.query.q, 'd', 3), pp = personSearch(cfg.hmacKey, req.query.q, 'pt', 7);
+    return (await db.query(`${recSel} WHERE ($1::text IS NULL OR a.kind = $1) AND ($2::text IS NULL OR a.status = $2) AND (${pd.sql} OR ${pp.sql}) ORDER BY a.starts_at DESC LIMIT $11`,
+      [req.query.kind ?? null, req.query.status ?? null, ...pd.args, ...pp.args, req.query.limit ?? 100])).rows;
+  });
   // Выбор участников для новой записи: только имена и id активных врачей и пациентов.
-  app.get('/records/participants', { preHandler: perm('records'), schema: { querystring: { type: 'object', required: ['role'], properties: { role: { enum: ['doctor', 'patient'] }, q: str(80) } } } }, async (req) =>
-    (await db.query(`SELECT id, display_name FROM users WHERE role = $1 AND status = 'active' AND ($2::text IS NULL OR display_name ILIKE $2 ESCAPE '\\') ORDER BY display_name LIMIT 30`, [req.query.role, req.query.q ? like(req.query.q) : null])).rows);
+  app.get('/records/participants', { preHandler: perm('records'), schema: { querystring: { type: 'object', required: ['role'], properties: { role: { enum: ['doctor', 'patient'] }, q: str(80) } } } }, async (req) => {
+    const ps = personSearch(cfg.hmacKey, req.query.q, 'u', 2);
+    return (await db.query(`SELECT u.id, u.display_name FROM users u WHERE u.role = $1 AND u.status = 'active' AND ${ps.sql} ORDER BY u.display_name LIMIT 30`, [req.query.role, ...ps.args])).rows;
+  });
   app.post('/records', { preHandler: perm('records', { noCooldown: true }), schema: { body: { type: 'object', required: ['doctorId', 'patientId', 'startsAt', 'kind', 'reason'], additionalProperties: false, properties: { doctorId: uuid, patientId: uuid, startsAt: { type: 'string', format: 'date-time' }, kind: { enum: ['online', 'offline'] }, service: str(120), priceMinor: { type: 'integer', minimum: 0, maximum: 100000000 }, reason: str(500) } } } }, async (req) => {
     const reason = validateReason(req.body.reason);
     return tx(db, async (q) => {
@@ -219,8 +225,12 @@ export default async function (app) {
   // ============ Лицензии и юридические данные (без файлов: только реквизиты) ============
   const licSel = `SELECT id, holder_id, holder_name, doc_type, number, valid_until, review_note, created_at,
       CASE WHEN status = 'valid' AND valid_until < current_date THEN 'expired' ELSE status END AS status FROM license_docs`;
-  app.get('/licenses', { preHandler: perm('licenses'), schema: { querystring: { type: 'object', properties: { status: { enum: ['valid', 'expired', 'pending', 'rejected'] }, q: str(80) } } } }, async (req) =>
-    (await db.query(`SELECT * FROM (${licSel}) l WHERE ($1::text IS NULL OR status = $1) AND ($2::text IS NULL OR holder_name ILIKE $2 ESCAPE '\\' OR number ILIKE $2 ESCAPE '\\') ORDER BY created_at DESC LIMIT 200`, [req.query.status ?? null, req.query.q ? like(req.query.q) : null])).rows);
+  app.get('/licenses', { preHandler: perm('licenses'), schema: { querystring: { type: 'object', properties: { status: { enum: ['valid', 'expired', 'pending', 'rejected'] }, q: str(80) } } } }, async (req) => {
+    const ps = personSearch(cfg.hmacKey, req.query.q, 'u', 3), like2 = req.query.q ? like(req.query.q) : null;
+    return (await db.query(`SELECT * FROM (${licSel}) l WHERE ($1::text IS NULL OR status = $1)
+      AND ($2::text IS NULL OR holder_name ILIKE $2 ESCAPE '\\' OR number ILIKE $2 ESCAPE '\\' OR EXISTS (SELECT 1 FROM users u WHERE u.id = l.holder_id AND ${ps.sql})) ORDER BY created_at DESC LIMIT 200`,
+      [req.query.status ?? null, like2, ...ps.args])).rows;
+  });
   app.post('/licenses', { preHandler: perm('licenses', { noCooldown: true }), schema: { body: { type: 'object', required: ['holderName', 'docType', 'number'], additionalProperties: false, properties: { holderName: str(120, 2), docType: str(80, 2), number: str(60, 1), validUntil: { type: 'string', format: 'date' }, holderId: uuid } } } }, async (req) =>
     tx(db, async (q) => {
       const r = (await q.query('INSERT INTO license_docs(holder_id, holder_name, doc_type, number, valid_until) VALUES($1,$2,$3,$4,$5) RETURNING id', [req.body.holderId || null, req.body.holderName, req.body.docType, req.body.number, req.body.validUntil || null])).rows[0];

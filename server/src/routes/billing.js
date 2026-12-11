@@ -1,5 +1,5 @@
 // Тарифы, возможности и подписки. Тариф никогда не меняет отметку «Проверено HealKap».
-import { audit, tx, HttpError, validateReason } from '../lib.js';
+import { audit, tx, HttpError, validateReason, personSearch } from '../lib.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 
@@ -58,12 +58,14 @@ export default async function (app) {
     });
   });
 
-  app.get('/accounts', { preHandler: owner() }, async (req) =>
-    (await db.query(
+  app.get('/accounts', { preHandler: owner() }, async (req) => {
+    const ps = personSearch(app.cfg.hmacKey, req.query.q, 'u', 1);
+    return (await db.query(
       `SELECT p.user_id, p.kind, u.display_name, p.verified,
               coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = p.user_id AND s.effective_at <= now() ORDER BY effective_at DESC LIMIT 1), 'free') AS plan
          FROM profiles p JOIN users u ON u.id = p.user_id
-        WHERE ($1::text IS NULL OR u.display_name ILIKE '%' || $1 || '%') ORDER BY u.display_name LIMIT 100`, [req.query.q || null])).rows);
+        WHERE ${ps.sql} ORDER BY u.display_name LIMIT 100`, ps.args)).rows;
+  });
 
   app.get('/accounts/:id/entitlements', { preHandler: owner(), schema: { params: { type: 'object', properties: { id: uuid } } } }, async (req) => entitlements(db, req.params.id));
 
