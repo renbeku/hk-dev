@@ -14,3 +14,5 @@ a.svc-book{display:flex;align-items:center;justify-content:center;white-space:no
 .verified.pending svg{color:#e0a23a}
 .verified.pending span{background:none;-webkit-background-clip:border-box;background-clip:border-box;color:rgba(255,255,255,.72)}
 .rate.none{opacity:.6}
+.tick{width:1.25rem;height:1.25rem;vertical-align:-.3rem;margin-left:.25rem}
+.tick-free{color:#d7955a}.tick-standard{color:#c9d1dc}.tick-pro{color:#f2c14e}.tick-premium{color:#dfe8ff}

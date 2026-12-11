@@ -86,7 +86,7 @@ function render(d) {
     <div class="profile-head">
       <div class="avatar-xl" id="pAvatar">${ava(d.name, d.avatar, org, plan)}</div>
       <h2 class="profile-name"><span>${esc(d.name)}</span>${d.verified ? ` <svg class="badge"><use href="#i-verified-${plan}"/></svg>` : ''}</h2>
-      <p class="profile-nick">@${esc(d.nick)} <em class="plan plan-${plan}">${planName}</em></p>
+      <p class="profile-nick">@${esc(d.nick)} <svg class="tick tick-${plan}" viewBox="0 0 24 24" aria-label="${planName}"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></p>
       <p class="profile-sub">${esc(sub)}, рейтинг <em class="rate${d.rating == null ? ' none' : ''}">${d.rating ?? '—'} ${icon('star')}</em></p>
     </div>
     <div class="actions">
