@@ -517,7 +517,6 @@ async function pgSubs(el) {
 }
 
 function bgStyle(b) { return b.type === 'image' ? `background-image:url("${b.value.replace(/["()\\]/g, '')}")` : `background:${b.value.replace(/[;"<>]/g, '')}`; }
-const sessionCard = () => h('button', { class: 'btn danger logout', style: 'width:100%;margin:6px 0 18px', onclick: async () => { await act(() => api('POST', '/auth/logout', {})); state.me = null; renderLogin(); } }, 'Выйти из аккаунта');
 const prepareImage = async (file) => {
   // Читаем файл как data:-адрес: политика безопасности страницы разрешает data:, но не blob:.
   const src = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => rej(new Error('Не удалось прочитать файл.')); fr.readAsDataURL(file); });
@@ -713,7 +712,6 @@ async function pgSettings(el) {
   const feats = ['marketplace.publish', 'capsule.priority', 'booking', 'stats', 'profile.extended'];
   const boxes = h('div', {}, feats.map((k) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', value: k, checked: s.disabledFeatures.includes(k) }), 'Временно отключить: ' + (FEATURE_RU[k] || k))));
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Отключение функций'), boxes, h('button', { class: 'btn', style: 'margin-top:8px', onclick: async () => { const r = await askReason('Отключение функций', 'Глобальное изменение.'); if (r) act(() => api('PUT', '/settings/disabled-features', { features: [...boxes.querySelectorAll('input:checked')].map((i) => i.value), reason: r }), 'Сохранено'); } }, 'Сохранить')));
-  el.append(sessionCard());
 }
 
 async function pgAudit(el) {
@@ -735,7 +733,6 @@ async function pgAudit(el) {
 }
 
 async function pgSecurity(el) {
-  el.append(sessionCard());
   const ss = await api('GET', '/sessions');
   el.append(h('div', { class: 'card' }, h('div', { class: 'row sp' }, h('h2', {}, 'Активные сеансы'), h('button', { class: 'btn sm', onclick: () => act(() => api('POST', '/sessions/revoke-others', {}), 'Остальные сеансы завершены').then(reload) }, 'Завершить остальные')),
     h('div', { class: 'list' }, ss.map((s) => h('div', { class: 'row sp' }, h('div', {}, h('b', {}, s.display_name), s.current ? h('span', { class: 'badge green' }, 'Этот') : null, h('div', { class: 'muted' }, `${fmt(s.last_seen_at)} · ${s.ip || ''} · ${(s.user_agent || '').slice(0, 50)}`)), !s.current ? h('button', { class: 'btn sm danger', onclick: () => act(() => api('POST', `/sessions/${s.id}/revoke`, {}), 'Сеанс завершён').then(reload) }, 'Завершить') : null)))));
