@@ -216,6 +216,7 @@ async function pgHome(el) {
       h('div', { class: 'chart' }, h('div', { class: 'row sp' }, h('span', { class: 'muted' }, t), h('b', {}, rows.reduce((a, x) => a + x.n, 0))), spark(rows, c)))));
   if (d.pendingRecovery) el.append(h('div', { class: 'banner red' }, 'Есть заявка на восстановление доступа. Если это не вы, отмените её в разделе «Безопасность».'));
   el.append(h('div', { class: 'grid' }, [['Новые профили за 7 дней', d.stats.newProfiles7d], ['Опубликованные отзывы', d.stats.publishedReviews], ['Открытые жалобы', d.stats.openComplaints], ['Заявки на проверку', d.verificationRequests]].map(([t, n]) => h('div', { class: 'card stat' }, h('b', {}, n), h('span', { class: 'muted' }, t)))));
+  if (own(state.me)) { el.append(hkComposerCard()); el.append(await hkHistoryCard()); }
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Серьёзные жалобы'), d.seriousComplaints.length ? h('div', { class: 'list' }, d.seriousComplaints.map((c) => h('div', {}, pill(c.target_type, 'red'), ' ', c.text || 'Без текста', h('div', { class: 'muted' }, fmt(c.created_at))))) : h('p', { class: 'muted' }, 'Нет')));
   if (d.recent) el.append(h('div', { class: 'card' }, h('h2', {}, 'Последние важные изменения'), h('div', { class: 'list' }, d.recent.map((r) => h('div', {}, h('b', {}, r.action), ' ', r.result !== 'ok' ? pill(r.result, 'red') : null, h('div', { class: 'muted' }, `${fmt(r.ts)} · ${r.actor_role || 'система'}`))))));
 }
@@ -712,8 +713,6 @@ async function pgSettings(el) {
   const feats = ['marketplace.publish', 'capsule.priority', 'booking', 'stats', 'profile.extended'];
   const boxes = h('div', {}, feats.map((k) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', value: k, checked: s.disabledFeatures.includes(k) }), 'Временно отключить: ' + (FEATURE_RU[k] || k))));
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Отключение функций'), boxes, h('button', { class: 'btn', style: 'margin-top:8px', onclick: async () => { const r = await askReason('Отключение функций', 'Глобальное изменение.'); if (r) act(() => api('PUT', '/settings/disabled-features', { features: [...boxes.querySelectorAll('input:checked')].map((i) => i.value), reason: r }), 'Сохранено'); } }, 'Сохранить')));
-  el.append(hkComposerCard());
-  el.append(await hkHistoryCard());
   el.append(sessionCard());
 }
 
