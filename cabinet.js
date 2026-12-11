@@ -238,7 +238,7 @@
         c.getContext('2d').drawImage(img, 256 + ox * k - w / 2, 256 + oy * k - h / 2, w, h);
         draftPhoto = c.toDataURL('image/jpeg', .88);
         PATIENT.photo = draftPhoto; sync(); fillPersonal();
-        toast('Фото обновлено'); showView();
+        toast('Фото обновлено'); hideOv(); if (window.show) show('personal');
       };
     };
     img.src = url;
