@@ -55,3 +55,12 @@ a.svc-book{display:flex;align-items:center;justify-content:center;white-space:no
 html,body{background:#120a08 url(/p/app/assets/bg2.jpg) center/cover no-repeat fixed;min-height:100%}
 .phone{background:transparent}
 .phone .bg{position:fixed;inset:0;left:0;top:0;width:100%;height:100%;background:url(/p/app/assets/bg2.jpg) center/cover no-repeat}
+
+/* Прокручивается вся страница, а не внутренний блок: Safari тогда делает свои панели прозрачными, и фон виден под ними. */
+html,body{height:auto!important;min-height:100%;overflow:auto!important;overflow-x:hidden!important;overscroll-behavior-x:none}
+.stage{display:block!important;position:static!important;min-height:0!important;height:auto!important;padding:0!important}
+.phone{position:static!important;inset:auto!important;width:100%!important;max-width:none!important;height:auto!important;min-height:100vh;overflow:visible!important;border-radius:0!important;border:0!important;box-shadow:none!important;background:transparent!important}
+#screen-profile{position:relative!important;inset:auto!important;height:auto!important;overflow:visible!important;min-height:100vh}
+#screen-profile .topbar{padding-top:calc(env(safe-area-inset-top) + .5rem)}
+#pRoot{padding-bottom:calc(env(safe-area-inset-bottom) + 24PX)}
+#profileScroll{height:auto!important;overflow:visible!important}
