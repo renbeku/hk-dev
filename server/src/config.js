@@ -1,0 +1,34 @@
+// Вся конфигурация — из переменных окружения. Секретов в коде и репозитории нет.
+const env = process.env;
+const need = (k) => { if (!env[k]) throw new Error(`Не задана переменная окружения ${k}`); return env[k]; };
+const int = (k, d) => (env[k] ? parseInt(env[k], 10) : d);
+
+export function loadConfig() {
+  return Object.freeze({
+    port: int('HK_PORT', 3100),
+    host: env.HK_HOST || '127.0.0.1',
+    domain: need('HK_DOMAIN'),                         // healk.site
+    origin: env.HK_ORIGIN || `https://${need('HK_DOMAIN')}`,
+    rpId: env.HK_RP_ID || need('HK_DOMAIN'),            // домен для passkey
+    rpName: env.HK_RP_NAME || 'HealKap',
+    databaseUrl: need('HK_DATABASE_URL'),               // роль приложения
+    migrateDatabaseUrl: env.HK_MIGRATE_DATABASE_URL,    // роль-владелец, только для миграций
+    appDbRole: env.HK_APP_DB_ROLE || 'healkap_app',
+    // Гибридное шифрование: X25519, приватный ключ хранится вне репозитория.
+    encPublicKey: need('HK_ENC_PUBLIC_KEY'),            // base64 (PEM spki)
+    encPrivateKey: env.HK_ENC_PRIVATE_KEY || null,      // base64 (PEM pkcs8); можно держать отдельно
+    hmacKey: need('HK_HMAC_KEY'),                       // для поиска по телефону
+    panelSessionHours: int('HK_PANEL_SESSION_HOURS', 12),
+    appSessionDays: int('HK_APP_SESSION_DAYS', 30),
+    stepUpMinutes: int('HK_STEPUP_MINUTES', 5),
+    recoveryDelayHours: int('HK_RECOVERY_DELAY_HOURS', 24),
+    cooldownHours: int('HK_COOLDOWN_HOURS', 24),         // запрет глобальных изменений после смены ключей
+    enrollMinutes: int('HK_ENROLL_MINUTES', 30),
+    loginRateMax: int('HK_RATE_LOGIN_MAX', 10),
+    deletionDueDays: int('HK_DELETION_DUE_DAYS', 30),
+    // Тестовый SMS-код приложения. В production оставить пустым.
+    testSmsCode: env.HK_TEST_SMS_CODE || '',
+    secureCookies: env.HK_INSECURE_COOKIES !== '1',
+    trustProxy: env.HK_TRUST_PROXY !== '0',
+  });
+}

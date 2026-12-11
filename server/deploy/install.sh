@@ -1,0 +1,186 @@
+#!/usr/bin/env bash
+# Установка и обновление backend + панели HealKap на Ubuntu/Debian. Запускать от root.
+#   bash server/deploy/install.sh            # первая установка (идемпотентно, можно запускать повторно)
+# Все настройки — переменные окружения (значения по умолчанию в скобках):
+#   HK_DOMAIN (healk.site)  HK_APP_DIR (/opt/healkap)  HK_ENV_DIR (/etc/healkap)  HK_PORT (3100)
+#   HK_DB_NAME (healkap)    HK_SWAP_MB (1024)          HK_SKIP_NGINX (0)           HK_SKIP_SWAP (0)
+# Секреты создаются на сервере и в репозиторий не попадают.
+set -euo pipefail
+
+HK_DOMAIN="${HK_DOMAIN:-healk.site}"
+HK_APP_DIR="${HK_APP_DIR:-/opt/healkap}"
+HK_ENV_DIR="${HK_ENV_DIR:-/etc/healkap}"
+HK_PORT="${HK_PORT:-3100}"
+HK_DB_NAME="${HK_DB_NAME:-healkap}"
+HK_SWAP_MB="${HK_SWAP_MB:-1024}"
+HK_WEB_ADMIN_DIR="${HK_WEB_ADMIN_DIR:-/var/www/healkap-admin}"
+HK_USER=healkap
+ENV_FILE="$HK_ENV_DIR/healkap.env"
+SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"   # корень репозитория
+[ "$(id -u)" = 0 ] || { echo "Запустите от root: sudo bash $0"; exit 1; }
+export DEBIAN_FRONTEND=noninteractive
+log() { echo -e "\n==> $*"; }
+
+log "1/8 Пакеты"
+apt-get update -y
+apt-get install -y nginx postgresql curl ca-certificates rsync openssl
+node_ok() { command -v node >/dev/null && [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 22 ]; }
+if ! node_ok; then apt-get install -y nodejs npm || true; fi
+if ! node_ok; then curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && apt-get install -y nodejs; fi
+node_ok || { echo "Нужен Node.js 22+"; exit 1; }
+
+log "2/8 Swap (на машине 1,9 ГБ без swap)"
+if [ "${HK_SKIP_SWAP:-0}" != 1 ] && [ "$(swapon --show --noheadings | wc -l)" = 0 ]; then
+  fallocate -l "${HK_SWAP_MB}M" /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+  grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  echo 'vm.swappiness=10' > /etc/sysctl.d/99-healkap.conf && sysctl -q -p /etc/sysctl.d/99-healkap.conf || true
+fi
+
+log "3/8 Пользователь и код"
+id "$HK_USER" >/dev/null 2>&1 || useradd --system --home "$HK_APP_DIR" --shell /usr/sbin/nologin "$HK_USER"
+if [ "$SRC_DIR" != "$HK_APP_DIR" ]; then mkdir -p "$HK_APP_DIR"; rsync -a --delete --exclude node_modules --exclude .git "$SRC_DIR/" "$HK_APP_DIR/"; fi
+( cd "$HK_APP_DIR/server" && npm ci --omit=dev --no-audit --no-fund )
+chown -R root:root "$HK_APP_DIR/server"; chmod -R go-w "$HK_APP_DIR/server"
+
+log "4/8 Секреты и настройки ($ENV_FILE)"
+mkdir -p "$HK_ENV_DIR"; chmod 750 "$HK_ENV_DIR"
+if [ ! -f "$ENV_FILE" ]; then
+  KEYS="$(cd "$HK_APP_DIR/server" && node src/cli.js gen-keys)"
+  pub="$(echo "$KEYS" | sed -n 's/^HK_ENC_PUBLIC_KEY=//p')"
+  priv="$(echo "$KEYS" | sed -n 's/^HK_ENC_PRIVATE_KEY=//p')"
+  hmac="$(echo "$KEYS" | sed -n 's/^HK_HMAC_KEY=//p')"
+  OWNER_PW="$(openssl rand -hex 24)"; APP_PW="$(openssl rand -hex 24)"
+  umask 077
+  cat > "$ENV_FILE" <<ENVEOF
+HK_DOMAIN=$HK_DOMAIN
+HK_PORT=$HK_PORT
+HK_HOST=127.0.0.1
+HK_DATABASE_URL=postgres://healkap_app:$APP_PW@127.0.0.1:5432/$HK_DB_NAME
+HK_MIGRATE_DATABASE_URL=postgres://healkap_owner:$OWNER_PW@127.0.0.1:5432/$HK_DB_NAME
+HK_APP_DB_ROLE=healkap_app
+HK_ENC_PUBLIC_KEY=$pub
+HK_HMAC_KEY=$hmac
+HK_RECOVERY_DELAY_HOURS=24
+HK_COOLDOWN_HOURS=24
+HK_TEST_SMS_CODE=123456
+ENVEOF
+  # Приватный ключ шифрования серверу не нужен для работы. Хранится отдельно от основного файла настроек.
+  echo "$priv" > "$HK_ENV_DIR/enc-private.key"
+  umask 022
+  echo "ВАЖНО: скопируйте $HK_ENV_DIR/enc-private.key в надёжное место (менеджер паролей) и удалите с сервера. Без него зашифрованные данные не прочитать."
+fi
+chmod 600 "$ENV_FILE"
+set -a; . "$ENV_FILE"; set +a
+APP_PW="$(echo "$HK_DATABASE_URL" | sed -E 's#^[^:]+://[^:]+:([^@]+)@.*#\1#')"
+OWNER_PW="$(echo "$HK_MIGRATE_DATABASE_URL" | sed -E 's#^[^:]+://[^:]+:([^@]+)@.*#\1#')"
+
+log "5/8 PostgreSQL"
+cat > /etc/postgresql-healkap.conf.tmp <<'PGEOF'
+shared_buffers = 128MB
+max_connections = 30
+work_mem = 4MB
+PGEOF
+PGCONF_DIR="$(ls -d /etc/postgresql/*/main/conf.d 2>/dev/null | tail -1 || true)"
+[ -n "$PGCONF_DIR" ] && mv /etc/postgresql-healkap.conf.tmp "$PGCONF_DIR/healkap.conf" || rm -f /etc/postgresql-healkap.conf.tmp
+systemctl restart postgresql
+sudo -u postgres psql -v ON_ERROR_STOP=1 <<SQL
+DO \$\$ BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='healkap_owner') THEN CREATE ROLE healkap_owner LOGIN; END IF;
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='healkap_app') THEN CREATE ROLE healkap_app LOGIN; END IF;
+END \$\$;
+ALTER ROLE healkap_owner PASSWORD '$OWNER_PW';
+ALTER ROLE healkap_app PASSWORD '$APP_PW';
+SQL
+sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='$HK_DB_NAME'" | grep -q 1 || sudo -u postgres createdb -O healkap_owner "$HK_DB_NAME"
+sudo -u postgres psql -d "$HK_DB_NAME" -v ON_ERROR_STOP=1 -c "REVOKE ALL ON DATABASE $HK_DB_NAME FROM PUBLIC; GRANT CONNECT ON DATABASE $HK_DB_NAME TO healkap_app, healkap_owner; ALTER SCHEMA public OWNER TO healkap_owner;"
+( cd "$HK_APP_DIR/server" && node src/cli.js migrate )
+
+log "6/8 Служба"
+cat > /etc/systemd/system/healkap-api.service <<UNIT
+[Unit]
+Description=HealKap API
+After=network.target postgresql.service
+[Service]
+User=$HK_USER
+WorkingDirectory=$HK_APP_DIR/server
+EnvironmentFile=$ENV_FILE
+Environment=NODE_ENV=production NODE_OPTIONS=--max-old-space-size=256
+ExecStart=$(command -v node) src/index.js --migrate
+Restart=always
+RestartSec=3
+MemoryMax=400M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+[Install]
+WantedBy=multi-user.target
+UNIT
+# Команды сервера (создание владельца, восстановление доступа) — только root.
+cat > /usr/local/bin/healkap-ctl <<CTL
+#!/usr/bin/env bash
+set -a; . $ENV_FILE; set +a
+cd $HK_APP_DIR/server && exec node src/cli.js "\$@"
+CTL
+chmod 750 /usr/local/bin/healkap-ctl
+systemctl daemon-reload && systemctl enable healkap-api && systemctl restart healkap-api
+
+log "7/8 Панель и nginx"
+mkdir -p "$HK_WEB_ADMIN_DIR/admin"
+rsync -a --delete "$HK_APP_DIR/admin/" "$HK_WEB_ADMIN_DIR/admin/"
+if [ "${HK_SKIP_NGINX:-0}" != 1 ]; then
+  mkdir -p /etc/nginx/snippets
+  cat > /etc/nginx/snippets/healkap-api.conf <<NGX
+# Подключается внутри server { } сайта: /api — backend, /admin — панель.
+location ~ ^/api/public/background/ {
+  proxy_pass http://127.0.0.1:$HK_PORT;
+  proxy_set_header Host \$host;
+  proxy_set_header X-Forwarded-For \$remote_addr;
+  proxy_set_header X-Forwarded-Proto \$scheme;
+}
+location /api/ {
+  proxy_pass http://127.0.0.1:$HK_PORT;
+  proxy_set_header Host \$host;
+  proxy_set_header X-Real-IP \$remote_addr;
+  proxy_set_header X-Forwarded-For \$remote_addr;
+  proxy_set_header X-Forwarded-Proto \$scheme;
+  client_max_body_size 30m;
+  proxy_read_timeout 30s;
+  add_header Cache-Control "no-store" always;
+}
+location /admin/ {
+  root $HK_WEB_ADMIN_DIR;
+  index index.html;
+  add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+  add_header X-Content-Type-Options nosniff always;
+  add_header Referrer-Policy no-referrer always;
+  add_header Cache-Control "no-cache" always;
+}
+NGX
+  SITE=/etc/nginx/sites-available/healkap
+  if [ -f "$SITE" ]; then
+    grep -q 'snippets/healkap-api.conf' "$SITE" || sed -i '/^\s*server_name /a\  include snippets/healkap-api.conf;' "$SITE"
+  else
+    echo "Не найден $SITE: сначала выполните deploy.sh для сайта, либо добавьте 'include snippets/healkap-api.conf;' в server { } вручную."
+  fi
+  nginx -t && systemctl reload nginx
+fi
+
+log "8/8 Проверка"
+sleep 2
+curl -fsS "http://127.0.0.1:$HK_PORT/api/health" || { echo "API не отвечает. Смотрите: journalctl -u healkap-api -n 50"; exit 1; }
+echo
+cat <<DONE
+
+Готово. Дальше:
+  1) Создайте владельца:      healkap-ctl owner-init "Имя"
+     Откройте выданную ссылку на iPhone и добавьте ОСНОВНОЙ и РЕЗЕРВНЫЙ ключ.
+  2) Сохраните 10 кодов восстановления (показываются один раз).
+  3) Перенос на другой сервер: см. server/docs/DEPLOY_AND_MIGRATION.md
+  4) Перед боевым запуском: уберите HK_TEST_SMS_CODE из $ENV_FILE и подключите SMS-провайдера.
+DONE

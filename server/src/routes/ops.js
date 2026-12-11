@@ -1,0 +1,278 @@
+// Этап 2: аккаунты, роли админов, записи, тарифы услуг и акции, статистика, лицензии, экстренные действия.
+// Все права проверяются на сервере при каждом запросе (app.panel). Содержимого приёмов, чатов и файлов здесь нет.
+import { audit, tx, HttpError, ADMIN_PERMISSIONS, revokeUserSessions, validateReason } from '../lib.js';
+import { requireConfirm } from '../guards.js';
+import { hmac, encrypt } from '../crypto.js';
+
+const uuid = { type: 'string', format: 'uuid' };
+const idParams = { type: 'object', properties: { id: uuid } };
+const str = (max, min = 0) => ({ type: 'string', minLength: min, maxLength: max });
+const permsSchema = { type: 'array', maxItems: 20, items: { type: 'string', enum: ADMIN_PERMISSIONS }, uniqueItems: true };
+const like = (s) => `%${String(s || '').replace(/[\\%_]/g, '\\$&')}%`;
+
+/** Расчёт выплаты врачу. Комиссия — % от цены; НДС — % от остатка после комиссии (как в макете: 1500 → 300 → 1200 → 960). */
+export function payout(priceMinor, commissionPct, vatPct) {
+  const commission = Math.round((priceMinor * commissionPct) / 100);
+  const afterCommission = priceMinor - commission;
+  const vat = Math.round((afterCommission * vatPct) / 100);
+  return { price: priceMinor, commission, vat, doctor: afterCommission - vat };
+}
+
+export default async function (app) {
+  const { db, cfg } = app;
+  const owner = (extra = {}) => app.panel({ owner: true, ...extra });
+  const perm = (p, extra = {}) => app.panel({ perm: p, ...extra });
+
+  // ============ Аккаунты ============
+  app.get('/accounts', { preHandler: perm('accounts'), schema: { querystring: { type: 'object', properties: { kind: { enum: ['doctor', 'patient', 'clinic', 'admin'] }, q: str(80), limit: { type: 'integer', minimum: 1, maximum: 200 } } } } }, async (req) =>
+    (await db.query(
+      `SELECT u.id, u.display_name, u.role, u.status, u.created_at, p.verified, p.verify_status,
+              CASE WHEN u.role IN ('doctor','clinic') THEN coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = u.id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') END AS plan
+         FROM users u LEFT JOIN profiles p ON p.user_id = u.id
+        WHERE u.role <> 'superadmin' AND ($1::text IS NULL OR u.role = $1)
+          AND ($2::text IS NULL OR u.display_name ILIKE $2 ESCAPE '\\' OR u.id::text LIKE $3 ESCAPE '\\')
+        ORDER BY u.created_at DESC LIMIT $4`,
+      [req.query.kind ?? null, req.query.q ? like(req.query.q) : null, req.query.q ? like(req.query.q).replace(/^%/, '') : null, req.query.limit ?? 100])).rows);
+
+  app.post('/accounts', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['role', 'name', 'reason'], additionalProperties: false, properties: { role: { enum: ['patient', 'doctor', 'clinic'] }, name: str(80, 2), phone: { type: 'string', pattern: '^\\+374\\d{8}$' }, email: { type: 'string', format: 'email', maxLength: 120 }, city: str(80), specialty: str(80), reason: str(500) } } } }, async (req) => {
+    const reason = validateReason(req.body.reason);
+    return tx(db, async (q) => {
+      const ph = req.body.phone ? hmac(cfg.hmacKey, req.body.phone) : null;
+      if (ph && (await q.query('SELECT 1 FROM users WHERE phone_hash = $1', [ph])).rowCount) throw new HttpError(409, 'phone_exists');
+      const em = req.body.email ? req.body.email.trim().toLowerCase() : null;
+      const u = (await q.query('INSERT INTO users(role, display_name, phone_hash, phone_enc, email_hash, email_enc, city) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id', [req.body.role, req.body.name, ph, req.body.phone ? encrypt(req.body.phone, cfg.encPublicKey, 'users.phone') : null, em ? hmac(cfg.hmacKey, 'email:' + em) : null, em ? encrypt(em, cfg.encPublicKey, 'users.email') : null, (req.body.city || '').trim()])).rows[0];
+      if (req.body.role !== 'patient') await q.query('INSERT INTO profiles(user_id, kind, specialty) VALUES($1,$2,$3)', [u.id, req.body.role, req.body.specialty || '']);
+      await audit(q, { req, action: 'account.create', targetType: 'user', targetId: u.id, after: { role: req.body.role, name: req.body.name }, reason });
+      return { id: u.id };
+    });
+  });
+
+  async function setAccountStatus(req, from, to, action) {
+    const reason = validateReason(req.body?.reason);
+    return tx(db, async (q) => {
+      const r = await q.query(`UPDATE users SET status = $2 WHERE id = $1 AND role IN ('patient','doctor','clinic') AND status = $3 RETURNING id`, [req.params.id, to, from]);
+      if (!r.rows[0]) throw new HttpError(404, 'not_found');
+      if (to === 'suspended') await revokeUserSessions(q, req.params.id, 'app');
+      await audit(q, { req, action, targetType: 'user', targetId: req.params.id, before: { status: from }, after: { status: to }, reason });
+      return { ok: true };
+    });
+  }
+  const accSchema = { params: idParams, body: { type: 'object', required: ['reason'], properties: { reason: str(500) } } };
+  app.post('/accounts/:id/block', { preHandler: owner({ stepup: true }), schema: accSchema }, (req) => setAccountStatus(req, 'active', 'suspended', 'account.block'));
+  app.post('/accounts/:id/unblock', { preHandler: owner({ stepup: false }), schema: accSchema }, (req) => setAccountStatus(req, 'suspended', 'active', 'account.unblock'));
+
+  // ============ Роли админов (шаблоны прав) ============
+  app.get('/roles', { preHandler: owner() }, async () => ({
+    permissions: ADMIN_PERMISSIONS,
+    roles: (await db.query(`SELECT r.id, r.name, r.description, r.permissions, (SELECT count(*)::int FROM admin_profiles a JOIN users u ON u.id = a.user_id WHERE a.role_id = r.id AND u.status <> 'revoked') AS admins FROM admin_roles r ORDER BY r.created_at`)).rows,
+  }));
+  const roleBody = { type: 'object', required: ['name', 'permissions', 'reason'], additionalProperties: false, properties: { name: str(60, 2), description: str(300), permissions: permsSchema, reason: str(500) } };
+  app.post('/roles', { preHandler: owner({ noCooldown: true }), schema: { body: roleBody } }, async (req) => {
+    const reason = validateReason(req.body.reason);
+    return tx(db, async (q) => {
+      let r;
+      try { r = (await q.query('INSERT INTO admin_roles(name, description, permissions) VALUES($1,$2,$3) RETURNING id', [req.body.name, req.body.description || '', req.body.permissions])).rows[0]; }
+      catch (e) { if (e.code === '23505') throw new HttpError(409, 'name_exists'); throw e; }
+      await audit(q, { req, action: 'role.create', targetType: 'role', targetId: r.id, after: { name: req.body.name, permissions: req.body.permissions }, reason });
+      return { id: r.id };
+    });
+  });
+  // Изменение роли сразу меняет права всех админов с этой ролью.
+  app.put('/roles/:id', { preHandler: owner({ noCooldown: true }), schema: { params: idParams, body: roleBody } }, async (req) => {
+    const reason = validateReason(req.body.reason);
+    return tx(db, async (q) => {
+      const cur = (await q.query('SELECT name, permissions FROM admin_roles WHERE id = $1 FOR UPDATE', [req.params.id])).rows[0];
+      if (!cur) throw new HttpError(404, 'not_found');
+      try { await q.query('UPDATE admin_roles SET name=$2, description=$3, permissions=$4 WHERE id=$1', [req.params.id, req.body.name, req.body.description || '', req.body.permissions]); }
+      catch (e) { if (e.code === '23505') throw new HttpError(409, 'name_exists'); throw e; }
+      await q.query('UPDATE admin_profiles SET permissions = $2, updated_at = now() WHERE role_id = $1', [req.params.id, req.body.permissions]);
+      await audit(q, { req, action: 'role.update', targetType: 'role', targetId: req.params.id, before: cur, after: { name: req.body.name, permissions: req.body.permissions }, reason });
+      return { ok: true };
+    });
+  });
+  app.post('/roles/:id/delete', { preHandler: owner({ noCooldown: true }), schema: { params: idParams, body: { type: 'object', required: ['reason'], properties: { reason: str(500) } } } }, async (req) => {
+    const reason = validateReason(req.body.reason);
+    return tx(db, async (q) => {
+      if ((await q.query('SELECT 1 FROM admin_profiles WHERE role_id = $1 LIMIT 1', [req.params.id])).rowCount) throw new HttpError(409, 'role_in_use');
+      const r = await q.query('DELETE FROM admin_roles WHERE id = $1 RETURNING name', [req.params.id]);
+      if (!r.rows[0]) throw new HttpError(404, 'not_found');
+      await audit(q, { req, action: 'role.delete', targetType: 'role', targetId: req.params.id, before: { name: r.rows[0].name }, reason });
+      return { ok: true };
+    });
+  });
+
+  // ============ Записи на приём (только факт приёма) ============
+  const recSel = `SELECT a.id, a.starts_at, a.kind, a.status, a.service, a.price_minor,
+      d.id doctor_id, d.display_name doctor_name, coalesce(p.specialty,'') specialty, pt.id patient_id, pt.display_name patient_name
+    FROM appointments a JOIN users d ON d.id = a.doctor_id LEFT JOIN profiles p ON p.user_id = d.id JOIN users pt ON pt.id = a.patient_id`;
+  app.get('/records', { preHandler: perm('records'), schema: { querystring: { type: 'object', properties: { kind: { enum: ['online', 'offline'] }, status: { enum: ['pending', 'confirmed', 'done', 'cancelled'] }, q: str(80), limit: { type: 'integer', minimum: 1, maximum: 200 } } } } }, async (req) =>
+    (await db.query(`${recSel} WHERE ($1::text IS NULL OR a.kind = $1) AND ($2::text IS NULL OR a.status = $2) AND ($3::text IS NULL OR d.display_name ILIKE $3 ESCAPE '\\' OR pt.display_name ILIKE $3 ESCAPE '\\') ORDER BY a.starts_at DESC LIMIT $4`,
+      [req.query.kind ?? null, req.query.status ?? null, req.query.q ? like(req.query.q) : null, req.query.limit ?? 100])).rows);
+  // Выбор участников для новой записи: только имена и id активных врачей и пациентов.
+  app.get('/records/participants', { preHandler: perm('records'), schema: { querystring: { type: 'object', required: ['role'], properties: { role: { enum: ['doctor', 'patient'] }, q: str(80) } } } }, async (req) =>
+    (await db.query(`SELECT id, display_name FROM users WHERE role = $1 AND status = 'active' AND ($2::text IS NULL OR display_name ILIKE $2 ESCAPE '\\') ORDER BY display_name LIMIT 30`, [req.query.role, req.query.q ? like(req.query.q) : null])).rows);
+  app.post('/records', { preHandler: perm('records', { noCooldown: true }), schema: { body: { type: 'object', required: ['doctorId', 'patientId', 'startsAt', 'kind', 'reason'], additionalProperties: false, properties: { doctorId: uuid, patientId: uuid, startsAt: { type: 'string', format: 'date-time' }, kind: { enum: ['online', 'offline'] }, service: str(120), priceMinor: { type: 'integer', minimum: 0, maximum: 100000000 }, reason: str(500) } } } }, async (req) => {
+    const reason = validateReason(req.body.reason);
+    return tx(db, async (q) => {
+      const ok = (await q.query(`SELECT (SELECT count(*) FROM users WHERE id=$1 AND role='doctor' AND status='active') d, (SELECT count(*) FROM users WHERE id=$2 AND role='patient' AND status='active') p`, [req.body.doctorId, req.body.patientId])).rows[0];
+      if (!Number(ok.d) || !Number(ok.p)) throw new HttpError(400, 'bad_participants');
+      const r = (await q.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, kind, status, service, price_minor) VALUES($1,$2,$3,$4,'confirmed',$5,$6) RETURNING id`, [req.body.doctorId, req.body.patientId, req.body.startsAt, req.body.kind, req.body.service || '', req.body.priceMinor || 0])).rows[0];
+      await audit(q, { req, action: 'record.create', targetType: 'appointment', targetId: r.id, after: { startsAt: req.body.startsAt, kind: req.body.kind }, reason });
+      return { id: r.id };
+    });
+  });
+  const recAct = (path, action, apply) => app.post(`/records/:id/${path}`, { preHandler: perm('records', { noCooldown: true }), schema: { params: idParams, body: { type: 'object', required: ['reason'], properties: { reason: str(500), startsAt: { type: 'string', format: 'date-time' } } } } }, async (req) => {
+    const reason = validateReason(req.body.reason);
+    return tx(db, async (q) => {
+      const cur = (await q.query('SELECT status, starts_at FROM appointments WHERE id = $1 FOR UPDATE', [req.params.id])).rows[0];
+      if (!cur) throw new HttpError(404, 'not_found');
+      if (['done', 'cancelled'].includes(cur.status)) throw new HttpError(409, 'bad_transition');
+      const after = await apply(q, req);
+      await audit(q, { req, action, targetType: 'appointment', targetId: req.params.id, before: { status: cur.status, startsAt: cur.starts_at }, after, reason });
+      return { ok: true };
+    });
+  });
+  recAct('cancel', 'record.cancel', async (q, req) => { await q.query(`UPDATE appointments SET status='cancelled' WHERE id=$1`, [req.params.id]); return { status: 'cancelled' }; });
+  recAct('reschedule', 'record.reschedule', async (q, req) => {
+    if (!req.body.startsAt) throw new HttpError(400, 'bad_request');
+    await q.query('UPDATE appointments SET starts_at=$2 WHERE id=$1', [req.params.id, req.body.startsAt]); return { startsAt: req.body.startsAt };
+  });
+
+  // ============ Тарифы услуг и акции ============
+  const tariffRow = (t) => ({ ...t, commission_pct: Number(t.commission_pct), vat_pct: Number(t.vat_pct), payout: payout(Number(t.price_minor), Number(t.commission_pct), Number(t.vat_pct)) });
+  app.get('/tariffs', { preHandler: owner() }, async () => ({
+    tariffs: (await db.query('SELECT * FROM service_tariffs WHERE NOT archived ORDER BY created_at')).rows.map(tariffRow),
+    promos: (await db.query('SELECT id, title, code, discount_pct::float, valid_until, active FROM promos ORDER BY created_at DESC')).rows,
+  }));
+  app.get('/tariffs/calc', { preHandler: owner(), schema: { querystring: { type: 'object', required: ['price'], properties: { price: { type: 'integer', minimum: 0 }, commission: { type: 'number', minimum: 0, maximum: 100 }, vat: { type: 'number', minimum: 0, maximum: 100 } } } } }, async (req) => payout(req.query.price, req.query.commission ?? 0, req.query.vat ?? 0));
+  const tBody = { type: 'object', required: ['name', 'kind', 'priceMinor', 'reason'], additionalProperties: false, properties: { name: str(80, 2), kind: { enum: ['online', 'offline', 'other'] }, durationMin: { type: 'integer', minimum: 5, maximum: 600 }, priceMinor: { type: 'integer', minimum: 0, maximum: 100000000 }, currency: { enum: ['RUB', 'AMD', 'USD', 'EUR'] }, commissionPct: { type: 'number', minimum: 0, maximum: 100 }, vatPct: { type: 'number', minimum: 0, maximum: 100 }, description: str(500), restrictions: str(500), active: { type: 'boolean' }, reason: str(500) } };
+  const tVals = (b) => [b.name, b.kind, b.durationMin ?? 30, b.priceMinor, b.currency ?? 'RUB', b.commissionPct ?? 15, b.vatPct ?? 0, b.description || '', b.restrictions || '', b.active ?? true];
+  app.post('/tariffs', { preHandler: owner({ noCooldown: true }), schema: { body: tBody } }, async (req) => {
+    const reason = validateReason(req.body.reason);
+    return tx(db, async (q) => {
+      const r = (await q.query('INSERT INTO service_tariffs(name, kind, duration_min, price_minor, currency, commission_pct, vat_pct, description, restrictions, active) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id', tVals(req.body))).rows[0];
+      await audit(q, { req, action: 'tariff.create', targetType: 'tariff', targetId: r.id, after: req.body, reason });
+      return { id: r.id };
+    });
+  });
+  app.put('/tariffs/:id', { preHandler: owner({ noCooldown: true, stepup: true }), schema: { params: idParams, body: tBody } }, async (req) => {
+    const reason = validateReason(req.body.reason);
+    return tx(db, async (q) => {
+      const cur = (await q.query('SELECT * FROM service_tariffs WHERE id = $1 AND NOT archived FOR UPDATE', [req.params.id])).rows[0];
+      if (!cur) throw new HttpError(404, 'not_found');
+      await q.query('UPDATE service_tariffs SET name=$2, kind=$3, duration_min=$4, price_minor=$5, currency=$6, commission_pct=$7, vat_pct=$8, description=$9, restrictions=$10, active=$11, updated_at=now() WHERE id=$1', [req.params.id, ...tVals(req.body)]);
+      await audit(q, { req, action: 'tariff.update', targetType: 'tariff', targetId: req.params.id, before: { price: cur.price_minor, commission: cur.commission_pct, vat: cur.vat_pct, active: cur.active }, after: { price: req.body.priceMinor, commission: req.body.commissionPct ?? 15, vat: req.body.vatPct ?? 0, active: req.body.active ?? true }, reason });
+      return { ok: true };
+    });
+  });
+  // Удаления нет: тариф уходит в архив, история сохраняется.
+  app.post('/tariffs/:id/archive', { preHandler: owner({ noCooldown: true }), schema: { params: idParams, body: { type: 'object', required: ['reason'], properties: { reason: str(500) } } } }, async (req) => {
+    const reason = validateReason(req.body.reason);
+    return tx(db, async (q) => {
+      const r = await q.query('UPDATE service_tariffs SET archived = true, active = false, updated_at = now() WHERE id = $1 AND NOT archived RETURNING id', [req.params.id]);
+      if (!r.rows[0]) throw new HttpError(404, 'not_found');
+      await audit(q, { req, action: 'tariff.archive', targetType: 'tariff', targetId: req.params.id, reason });
+      return { ok: true };
+    });
+  });
+  const pBody = { type: 'object', required: ['title', 'discountPct', 'reason'], additionalProperties: false, properties: { title: str(120, 2), code: { type: 'string', pattern: '^[A-Za-z0-9_-]{3,30}$' }, discountPct: { type: 'number', exclusiveMinimum: 0, maximum: 100 }, validUntil: { type: 'string', format: 'date' }, active: { type: 'boolean' }, reason: str(500) } };
+  const pVals = (b) => [b.title, b.code ? b.code.toUpperCase() : null, b.discountPct, b.validUntil || null, b.active ?? true];
+  const dup = (e) => { if (e.code === '23505') throw new HttpError(409, 'code_exists'); throw e; };
+  app.post('/promos', { preHandler: owner({ noCooldown: true }), schema: { body: pBody } }, async (req) => {
+    const reason = validateReason(req.body.reason);
+    return tx(db, async (q) => {
+      const r = (await q.query('INSERT INTO promos(title, code, discount_pct, valid_until, active) VALUES($1,$2,$3,$4,$5) RETURNING id', pVals(req.body)).catch(dup)).rows[0];
+      await audit(q, { req, action: 'promo.save', targetType: 'promo', targetId: r.id, after: req.body, reason });
+      return { id: r.id };
+    });
+  });
+  app.put('/promos/:id', { preHandler: owner({ noCooldown: true }), schema: { params: idParams, body: pBody } }, async (req) => {
+    const reason = validateReason(req.body.reason);
+    return tx(db, async (q) => {
+      const r = await q.query('UPDATE promos SET title=$2, code=$3, discount_pct=$4, valid_until=$5, active=$6 WHERE id=$1 RETURNING id', [req.params.id, ...pVals(req.body)]).catch(dup);
+      if (!r.rows[0]) throw new HttpError(404, 'not_found');
+      await audit(q, { req, action: 'promo.save', targetType: 'promo', targetId: req.params.id, after: req.body, reason });
+      return { ok: true };
+    });
+  });
+
+  // ============ Статистика (сводная, без личных данных) ============
+  const PERIODS = { week: "interval '7 days'", month: "interval '30 days'", year: "interval '365 days'" };
+  app.get('/stats', { preHandler: perm('stats'), schema: { querystring: { type: 'object', properties: { period: { enum: ['week', 'month', 'year', 'all'] } } } } }, async (req) => {
+    const iv = PERIODS[req.query.period || 'month'] || null; // значения только из белого списка выше
+    const w = `a.status IN ('confirmed','done') ${iv ? `AND a.starts_at >= now() - ${iv}` : ''}`;
+    const tot = (await db.query(`SELECT count(*)::int n, coalesce(sum(price_minor) FILTER (WHERE status = 'done'),0)::bigint revenue,
+        count(*) FILTER (WHERE kind='online')::int online, count(*) FILTER (WHERE kind='offline')::int offline,
+        coalesce(avg(price_minor) FILTER (WHERE status = 'done'),0)::bigint avg_check FROM appointments a WHERE ${w}`)).rows[0];
+    const users = (await db.query(`SELECT role, count(*)::int n FROM users WHERE status = 'active' AND role IN ('patient','doctor','clinic') GROUP BY role`)).rows;
+    const popular = (await db.query(`SELECT coalesce(nullif(p.specialty,''),'Без специальности') name, count(*)::int n FROM appointments a JOIN profiles p ON p.user_id = a.doctor_id WHERE ${w} GROUP BY 1 ORDER BY n DESC LIMIT 5`)).rows;
+    const series = (await db.query(`SELECT to_char(date_trunc('day', starts_at), 'YYYY-MM-DD') AS day, count(*)::int n FROM appointments a WHERE a.status IN ('confirmed','done') AND starts_at >= now() - interval '30 days' GROUP BY 1 ORDER BY 1`)).rows;
+    return { revenueMinor: Number(tot.revenue), consultations: tot.n, online: tot.online, offline: tot.offline, avgCheckMinor: Number(tot.avg_check), users: Object.fromEntries(users.map((u) => [u.role, u.n])), popular, series };
+  });
+  app.get('/stats/report', { preHandler: perm('stats') }, async (req, reply) => {
+    const rows = (await db.query(`SELECT to_char(a.starts_at,'YYYY-MM-DD HH24:MI') starts, a.kind, a.status, a.price_minor, coalesce(p.specialty,'') specialty FROM appointments a JOIN profiles p ON p.user_id = a.doctor_id ORDER BY a.starts_at DESC LIMIT 5000`)).rows;
+    await audit(db, { req, action: 'stats.report', reason: 'export' });
+    reply.header('content-type', 'text/csv; charset=utf-8').header('content-disposition', 'attachment; filename="healkap-report.csv"');
+    return ['Дата;Тип;Статус;Цена (мин. ед.);Специальность', ...rows.map((r) => [r.starts, r.kind, r.status, r.price_minor, csvSafe(r.specialty)].join(';'))].join('\n');
+  });
+
+  // ============ Лицензии и юридические данные (без файлов: только реквизиты) ============
+  const licSel = `SELECT id, holder_id, holder_name, doc_type, number, valid_until, review_note, created_at,
+      CASE WHEN status = 'valid' AND valid_until < current_date THEN 'expired' ELSE status END AS status FROM license_docs`;
+  app.get('/licenses', { preHandler: perm('licenses'), schema: { querystring: { type: 'object', properties: { status: { enum: ['valid', 'expired', 'pending', 'rejected'] }, q: str(80) } } } }, async (req) =>
+    (await db.query(`SELECT * FROM (${licSel}) l WHERE ($1::text IS NULL OR status = $1) AND ($2::text IS NULL OR holder_name ILIKE $2 ESCAPE '\\' OR number ILIKE $2 ESCAPE '\\') ORDER BY created_at DESC LIMIT 200`, [req.query.status ?? null, req.query.q ? like(req.query.q) : null])).rows);
+  app.post('/licenses', { preHandler: perm('licenses', { noCooldown: true }), schema: { body: { type: 'object', required: ['holderName', 'docType', 'number'], additionalProperties: false, properties: { holderName: str(120, 2), docType: str(80, 2), number: str(60, 1), validUntil: { type: 'string', format: 'date' }, holderId: uuid } } } }, async (req) =>
+    tx(db, async (q) => {
+      const r = (await q.query('INSERT INTO license_docs(holder_id, holder_name, doc_type, number, valid_until) VALUES($1,$2,$3,$4,$5) RETURNING id', [req.body.holderId || null, req.body.holderName, req.body.docType, req.body.number, req.body.validUntil || null])).rows[0];
+      await audit(q, { req, action: 'license.add', targetType: 'license', targetId: r.id, after: { holder: req.body.holderName, type: req.body.docType } });
+      return { id: r.id };
+    }));
+  app.post('/licenses/:id/review', { preHandler: perm('licenses', { noCooldown: true }), schema: { params: idParams, body: { type: 'object', required: ['decision', 'reason'], properties: { decision: { enum: ['approve', 'reject'] }, reason: str(500) } } } }, async (req) => {
+    const reason = validateReason(req.body.reason);
+    return tx(db, async (q) => {
+      const to = req.body.decision === 'approve' ? 'valid' : 'rejected';
+      const cur = (await q.query('SELECT status FROM license_docs WHERE id = $1 FOR UPDATE', [req.params.id])).rows[0];
+      if (!cur) throw new HttpError(404, 'not_found');
+      await q.query('UPDATE license_docs SET status=$2, reviewed_by=$3, review_note=$4 WHERE id=$1', [req.params.id, to, req.auth.user.id, reason]);
+      await audit(q, { req, action: 'license.review', targetType: 'license', targetId: req.params.id, before: { status: cur.status }, after: { status: to }, reason });
+      return { ok: true };
+    });
+  });
+
+  // ============ Экстренные действия (только владелец) ============
+  // Откат касается только настроек платформы (фон, отключённые функции, режим обслуживания), а не данных пользователей.
+  async function stateAt(at) {
+    const { rows } = await db.query(`SELECT DISTINCT ON (key) key, value FROM settings_history WHERE changed_at <= $1 ORDER BY key, changed_at DESC, id DESC`, [at]);
+    return Object.fromEntries(rows.map((r) => [r.key, r.value]));
+  }
+  async function rollbackDiff(at) {
+    const then = await stateAt(at);
+    const now = Object.fromEntries((await db.query('SELECT key, value FROM platform_settings')).rows.map((r) => [r.key, r.value]));
+    return Object.keys(then).filter((k) => JSON.stringify(then[k]) !== JSON.stringify(now[k])).map((k) => ({ key: k, from: now[k], to: then[k] }));
+  }
+  const atSchema = { type: 'string', format: 'date-time' };
+  app.get('/emergency/rollback/preview', { preHandler: owner(), schema: { querystring: { type: 'object', required: ['at'], properties: { at: atSchema } } } }, async (req) => {
+    if (new Date(req.query.at) > new Date()) throw new HttpError(400, 'bad_request');
+    return { at: req.query.at, changes: await rollbackDiff(req.query.at) };
+  });
+  app.post('/emergency/rollback', { preHandler: owner({ stepup: true, noCooldown: true }), schema: { body: { type: 'object', required: ['at', 'confirm', 'reason'], properties: { at: atSchema, confirm: { type: 'boolean' }, reason: str(500) } } } }, async (req) => {
+    const reason = requireConfirm(req.body);
+    if (new Date(req.body.at) > new Date()) throw new HttpError(400, 'bad_request');
+    const changes = await rollbackDiff(req.body.at);
+    if (!changes.length) return { ok: true, changed: 0 };
+    return tx(db, async (q) => {
+      for (const c of changes) await q.query('UPDATE platform_settings SET value = $2, updated_by = $3, updated_at = now() WHERE key = $1', [c.key, JSON.stringify(c.to), req.auth.user.id]);
+      await audit(q, { req, action: 'emergency.rollback', targetType: 'settings', targetId: req.body.at, before: Object.fromEntries(changes.map((c) => [c.key, c.from])), after: Object.fromEntries(changes.map((c) => [c.key, c.to])), reason });
+      return { ok: true, changed: changes.length };
+    });
+  });
+  app.get('/emergency/log', { preHandler: owner() }, async () =>
+    (await db.query(`SELECT id, ts, actor_role, action, target_type, target_id, reason, result FROM audit_log
+       WHERE action ~ '^(maintenance|emergency|admin\\.(suspend|revoke|restore)|recovery|broadcast|account\\.block|key\\.)' OR result <> 'ok' ORDER BY id DESC LIMIT 100`)).rows);
+}
+
+/** Защита от инъекции формул в Excel при выгрузке CSV. */
+export function csvSafe(v) {
+  const s = String(v ?? '').replace(/[\r\n;]+/g, ' ');
+  return /^[=+\-@\t]/.test(s) ? `'${s}` : s;
+}

@@ -1,0 +1,232 @@
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { setup, Client, Authenticator, cli, tokenFrom } from './helpers.js';
+import { payout, csvSafe } from '../src/routes/ops.js';
+
+let app, db;
+const S = {};
+before(async () => {
+  ({ app, db } = await setup());
+  const token = tokenFrom(cli('owner-init', 'Gor'));
+  S.k1 = new Authenticator(); S.k2 = new Authenticator();
+  const c = new Client(app); await c.enroll(token, S.k1); await c.enroll(token, S.k2);
+  S.owner = new Client(app); await S.owner.login(S.k1); await S.owner.stepup(S.k1);
+  // Админ только с правом «записи»
+  const inv = await S.owner.post('/api/panel/admins/invite', { name: 'Admin Rec', permissions: ['records'] });
+  S.admin = new Client(app); S.ak = new Authenticator();
+  await S.admin.enroll(tokenFrom(inv.json.inviteLink), S.ak); await S.admin.enroll(tokenFrom(inv.json.inviteLink), new Authenticator()).catch(() => {});
+  await S.admin.login(S.ak);
+  // Участники
+  for (const [phone, role, name] of [['+37499000011', 'doctor', 'Dr Ivanov'], ['+37499000012', 'patient', 'Pat Petrov']]) {
+    const cl = new Client(app); await cl.post('/api/app/auth/sms/verify', { phone, code: '123456', role, name });
+    S[role] = (await db.query('SELECT id FROM users WHERE display_name = $1', [name])).rows[0].id;
+  }
+});
+after(async () => { await app.close(); await db.end(); });
+
+test('расчёт выплаты как в макете: 1500 − 20% − 20% = 960', () => {
+  assert.deepEqual(payout(1500, 20, 20), { price: 1500, commission: 300, vat: 240, doctor: 960 });
+  assert.equal(csvSafe('=HYPERLINK("x")'), `'=HYPERLINK("x")`);
+});
+
+test('обычный админ не может управлять тарифами, ролями, аккаунтами и экстренными действиями (403)', async () => {
+  assert.equal((await S.admin.get('/api/panel/me')).json.role, 'admin');
+  const denied = [
+    ['GET', '/api/panel/tariffs'], ['POST', '/api/panel/tariffs', {}], ['GET', '/api/panel/roles'], ['POST', '/api/panel/roles', {}],
+    ['POST', '/api/panel/accounts', {}], ['POST', `/api/panel/accounts/${S.doctor}/block`, { reason: 'тест' }],
+    ['GET', '/api/panel/emergency/log'], ['POST', '/api/panel/emergency/rollback', {}], ['GET', '/api/panel/audit/export'],
+    ['GET', '/api/panel/stats'], ['GET', '/api/panel/licenses'], ['GET', '/api/panel/accounts'],
+  ];
+  for (const [m, u, b] of denied) assert.equal((await S.admin.req(m, u, b)).status, 403, `${m} ${u}`);
+});
+
+test('фон-изображение: загрузка только владельцем, проверка содержимого, публичная выдача, применение', async () => {
+  // PNG 1x1 с добавкой, чтобы пройти минимальный размер
+  const png = Buffer.concat([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'), Buffer.alloc(80)]);
+  assert.equal((await S.admin.post('/api/panel/settings/background', { data: png.toString('base64') })).status, 403, 'обычный админ');
+  assert.equal((await S.owner.post('/api/panel/settings/background', { data: Buffer.from('<svg onload=alert(1)>'.repeat(10)).toString('base64') })).status, 400, 'SVG и не-картинки отклоняются');
+  const up = await S.owner.post('/api/panel/settings/background', { data: png.toString('base64') });
+  assert.equal(up.status, 200);
+  const pub = await app.inject({ method: 'GET', url: up.json.url });
+  assert.equal(pub.statusCode, 200); assert.equal(pub.headers['content-type'], 'image/png'); assert.equal(pub.headers['x-content-type-options'], 'nosniff');
+  const bad = { day: { type: 'image', value: 'https://evil.example/x.png' }, night: { type: 'color', value: '#000' }, reason: 'тест' };
+  assert.equal((await S.owner.put('/api/panel/settings/theme', bad)).status, 400, 'внешние ссылки не принимаются');
+  const ok = await S.owner.put('/api/panel/settings/theme', { day: { type: 'image', value: up.json.url }, night: { type: 'color', value: '#000000' }, reason: 'новый фон' });
+  assert.equal(ok.status, 200);
+  assert.equal((await app.inject({ method: 'GET', url: '/api/public/config' })).json().theme.day.value, up.json.url);
+  // Фон самой панели: только владелец, виден в /me всем админам
+  assert.equal((await S.admin.put('/api/panel/settings/panel-background', { url: up.json.url })).status, 403);
+  assert.equal((await S.owner.put('/api/panel/settings/panel-background', { url: 'https://evil.example/x.png' })).status, 400);
+  assert.equal((await S.owner.put('/api/panel/settings/panel-background', { url: up.json.url })).status, 200);
+  assert.equal((await S.admin.get('/api/panel/me')).json.panelBg, up.json.url);
+  assert.equal((await S.owner.put('/api/panel/settings/panel-background', { url: null })).status, 200);
+  assert.equal((await S.admin.get('/api/panel/me')).json.panelTitle, 'GOR ASATUROVICH');
+  assert.equal((await S.admin.put('/api/panel/settings/panel-title', { text: 'X' })).status, 403);
+  assert.equal((await S.owner.put('/api/panel/settings/panel-title', { text: 'x'.repeat(41) })).status, 400);
+  assert.equal((await S.owner.put('/api/panel/settings/panel-title', { text: '  <b>Gor</b> A  ' })).json.text, 'bGor/b A');
+  assert.equal((await S.owner.put('/api/panel/settings/panel-title', { text: 'GOR ASATUROVICH' })).status, 200);
+  assert.equal((await S.admin.get('/api/panel/me')).json.panelBg, null);
+});
+
+test('сообщения от HealKap: вложения, аудитория, чат и лента, доступ только адресатам', async () => {
+  const png = Buffer.concat([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'), Buffer.alloc(40)]);
+  const anon = new Client(app);
+  assert.equal((await anon.upload('/api/panel/hk/media?name=a.png', png)).status, 401);
+  assert.equal((await S.admin.upload('/api/panel/hk/media?name=a.png', png)).status, 403, 'обычный админ');
+  assert.equal((await S.owner.upload('/api/panel/hk/media?name=x.svg', Buffer.from('<svg onload=alert(1)></svg>'.repeat(5)))).status, 400, 'SVG/HTML не принимаются');
+  assert.equal((await S.owner.upload('/api/panel/hk/media?name=x.html', Buffer.from('<html><script>1</script></html>'))).status, 400);
+  const up = await S.owner.upload('/api/panel/hk/media?name=photo.png', png);
+  assert.equal(up.status, 200); assert.equal(up.json.kind, 'image');
+  const pdf = await S.owner.upload('/api/panel/hk/media?name=doc.pdf', Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(60)]));
+  assert.equal(pdf.json.kind, 'document');
+  const mp4 = await S.owner.upload('/api/panel/hk/media?name=v.mp4', Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(40)]));
+  assert.equal(mp4.json.kind, 'video');
+
+  const msg = { channels: ['chat'], body: 'Привет от HealKap', mediaIds: [up.json.id, pdf.json.id], location: { lat: 40.18, lng: 44.51, label: 'Ереван' }, audience: { type: 'users', ids: [S.patient] } };
+  assert.equal((await S.admin.post('/api/panel/hk/messages/preview', msg)).status, 403);
+  assert.equal((await S.owner.post('/api/panel/hk/messages/preview', { ...msg, body: '', mediaIds: [], location: null })).status, 400, 'пустое сообщение');
+  const pv = await S.owner.post('/api/panel/hk/messages/preview', msg);
+  assert.equal(pv.json.recipients, 1);
+  assert.equal((await S.owner.post('/api/panel/hk/messages', { ...msg, body: 'подмена', confirm: true, confirmToken: pv.json.confirmToken })).status, 409, 'токен привязан к содержимому');
+  assert.equal((await S.owner.post('/api/panel/hk/messages', { ...msg, confirm: false, confirmToken: pv.json.confirmToken })).status, 400);
+  const sent = await S.owner.post('/api/panel/hk/messages', { ...msg, confirm: true, confirmToken: pv.json.confirmToken });
+  assert.equal(sent.status, 200); assert.equal(sent.json.recipients, 1);
+  assert.equal((await S.owner.post('/api/panel/hk/messages', { ...msg, confirm: true, confirmToken: pv.json.confirmToken })).status, 400, 'вложения нельзя использовать повторно');
+
+  const pat = new Client(app), doc = new Client(app);
+  await pat.post('/api/app/auth/sms/verify', { phone: '+37499000012', code: '123456' });
+  await doc.post('/api/app/auth/sms/verify', { phone: '+37499000011', code: '123456' });
+  const inbox = await pat.get('/api/app/hk/inbox');
+  assert.equal(inbox.json.length, 1); assert.equal(inbox.json[0].sender.name, 'HealKap'); assert.equal(inbox.json[0].media.length, 2);
+  assert.equal((await pat.get('/api/app/hk/feed')).json.length, 0, 'в ленту не публиковали');
+  assert.equal((await doc.get('/api/app/hk/inbox')).json.length, 0, 'чужое сообщение не видно');
+  assert.equal((await pat.get(`/api/app/hk/media/${up.json.id}`)).status, 200);
+  assert.equal((await doc.get(`/api/app/hk/media/${up.json.id}`)).status, 404, 'файл чужого сообщения недоступен');
+  assert.equal((await anon.get(`/api/app/hk/media/${up.json.id}`)).status, 401);
+
+  // Лента для всех пациентов и врачей
+  const f = { channels: ['feed'], body: 'Новость платформы', mediaIds: [mp4.json.id], audience: { type: 'filter', roles: ['patient', 'doctor'] } };
+  assert.equal((await S.owner.post('/api/panel/hk/messages/preview', f)).status, 400, 'в ленту только всем');
+  f.audience = { type: 'all' };
+  const pv2 = await S.owner.post('/api/panel/hk/messages/preview', f);
+  assert.ok(pv2.json.recipients >= 2);
+  assert.equal((await S.owner.post('/api/panel/hk/messages', { ...f, confirm: true, confirmToken: pv2.json.confirmToken })).status, 200);
+  assert.equal((await pat.get('/api/app/hk/feed')).json.length, 1); assert.equal((await doc.get('/api/app/hk/feed')).json.length, 1);
+  assert.equal((await pat.get('/api/app/hk/inbox')).json.length, 1, 'лента не попадает в чат');
+  assert.equal((await S.owner.get('/api/panel/hk/messages')).json.length, 2);
+  // поиск по id и телефону; фильтры по городу и специальности
+  assert.equal((await S.owner.get(`/api/panel/hk/recipients?q=${S.patient.slice(0, 8)}`)).json[0].id, S.patient);
+  const byPhone = await S.owner.get('/api/panel/hk/recipients?q=%2B37499000012');
+  assert.equal(byPhone.json[0]?.id, S.patient, 'поиск по номеру');
+  assert.equal((await S.owner.get('/api/panel/hk/facets')).status, 200);
+  await db.query(`UPDATE users SET city = 'Ереван' WHERE id = $1`, [S.patient]);
+  const pc = await S.owner.post('/api/panel/hk/messages/preview', { channels: ['chat'], body: 'Ереван', audience: { type: 'filter', cities: ['Ереван'] } });
+  assert.equal(pc.json.recipients, 1);
+  assert.equal((await S.owner.post('/api/panel/hk/messages/preview', { channels: ['feed'], body: 'x', audience: { type: 'filter', cities: ['Ереван'] } })).status, 400);
+  assert.equal((await S.owner.post('/api/panel/hk/messages/preview', { channels: ['chat'], body: 'x', audience: { type: 'filter', specialties: ['нет такой'] } })).status, 400);
+  assert.equal((await S.admin.get('/api/panel/hk/recipients?q=a')).status, 403);
+  // сочетание условий: пациенты в Ереване, врачи в Ереване не должны попасть
+  const cnt = async (audience) => (await S.owner.post('/api/panel/hk/audience/count', { audience })).json.recipients;
+  assert.equal(await cnt({ type: 'filter', roles: ['patient'], cities: ['Ереван'] }), 1);
+  assert.equal(await cnt({ type: 'filter', roles: ['doctor'], cities: ['Ереван'] }), 0);
+  assert.equal(await cnt({ type: 'filter', cities: ['Гюмри'] }), 0);
+  assert.ok(await cnt({ type: 'filter', roles: ['admin'] }) >= 1, 'все администраторы');
+  assert.equal((await S.owner.post('/api/panel/hk/audience/count', { audience: { type: 'filter' } })).status, 400, 'пустой фильтр = «Всем»');
+  assert.equal((await S.admin.post('/api/panel/hk/audience/count', { audience: { type: 'all' } })).status, 403);
+  assert.equal((await S.owner.get('/api/panel/hk/recipients?q=Ivan')).json[0].name, 'Dr Ivanov');
+  assert.equal(JSON.stringify((await S.owner.get('/api/panel/hk/recipients')).json).includes('phone'), false);
+  assert.equal((await db.query(`SELECT count(*)::int n FROM audit_log WHERE action = 'hk.message.send'`)).rows[0].n, 2);
+});
+
+test('запись на приём: создание, перенос, отмена; все действия в журнале; чужие права не нужны', async () => {
+  const startsAt = new Date(Date.now() + 86400e3).toISOString();
+  const c = await S.admin.post('/api/panel/records', { doctorId: S.doctor, patientId: S.patient, startsAt, kind: 'online', service: 'Консультация', priceMinor: 150000, reason: 'по звонку' });
+  assert.equal(c.status, 200);
+  assert.equal((await S.admin.post(`/api/panel/records/${c.json.id}/reschedule`, { startsAt: new Date(Date.now() + 2 * 86400e3).toISOString(), reason: 'просьба пациента' })).status, 200);
+  assert.equal((await S.admin.post(`/api/panel/records/${c.json.id}/cancel`, {})).status, 400, 'причина обязательна');
+  assert.equal((await S.admin.post(`/api/panel/records/${c.json.id}/cancel`, { reason: 'врач заболел' })).status, 200);
+  assert.equal((await S.admin.post(`/api/panel/records/${c.json.id}/cancel`, { reason: 'ещё раз' })).status, 409);
+  assert.equal((await S.admin.post('/api/panel/records', { doctorId: S.patient, patientId: S.doctor, startsAt, kind: 'online', reason: 'тест' })).status, 400, 'роли перепутаны');
+  const list = await S.admin.get('/api/panel/records?status=cancelled');
+  assert.equal(list.json.length, 1);
+  assert.equal((await S.admin.get('/api/panel/records/participants?role=doctor&q=Ivanov')).json[0].id, S.doctor);
+  assert.equal(JSON.stringify(list.json).includes('phone'), false, 'телефоны в записях не отдаются');
+  const a = (await db.query(`SELECT action FROM audit_log WHERE action LIKE 'record.%' ORDER BY id`)).rows.map((r) => r.action);
+  assert.deepEqual(a, ['record.create', 'record.reschedule', 'record.cancel']);
+});
+
+test('роли админов: изменение роли меняет права админов; роль нельзя удалить, пока она назначена', async () => {
+  const roles = await S.owner.get('/api/panel/roles');
+  assert.equal(roles.json.roles.length, 3);
+  const r = await S.owner.post('/api/panel/roles', { name: 'Лицензии', description: 'Проверка документов', permissions: ['licenses'], reason: 'новая роль' });
+  assert.equal(r.status, 200);
+  const adm = (await S.owner.get('/api/panel/admins')).json[0].id;
+  assert.equal((await S.owner.patch(`/api/panel/admins/${adm}/role`, { roleId: r.json.id, reason: 'назначение' })).status, 200);
+  assert.equal((await S.admin.get('/api/panel/licenses')).status, 200);
+  assert.equal((await S.admin.get('/api/panel/records')).status, 403, 'старое право снято');
+  assert.equal((await S.owner.put(`/api/panel/roles/${r.json.id}`, { name: 'Лицензии', permissions: ['stats'], reason: 'правка' })).status, 200);
+  assert.equal((await S.admin.get('/api/panel/licenses')).status, 403);
+  assert.equal((await S.admin.get('/api/panel/stats')).status, 200);
+  assert.equal((await S.owner.post(`/api/panel/roles/${r.json.id}/delete`, { reason: 'тест' })).json.error, 'role_in_use');
+  assert.equal((await S.owner.post('/api/panel/roles', { name: 'X', permissions: ['superadmin'], reason: 'тест' })).status, 400);
+});
+
+test('тарифы услуг, акции и расчёт: архив вместо удаления, правка требует повторной проверки', async () => {
+  const body = { name: 'Первичный приём', kind: 'offline', priceMinor: 120000, commissionPct: 15, vatPct: 0, reason: 'старт' };
+  const t = await S.owner.post('/api/panel/tariffs', body);
+  assert.equal(t.status, 200);
+  const list = (await S.owner.get('/api/panel/tariffs')).json;
+  assert.equal(list.tariffs[0].payout.doctor, 102000);
+  assert.equal((await S.admin.get('/api/panel/tariffs')).status, 403);
+  assert.equal((await S.owner.post('/api/panel/tariffs', { ...body, commissionPct: 150 })).status, 400);
+  const { reason, ...noReason } = body;
+  assert.equal((await S.owner.put(`/api/panel/tariffs/${t.json.id}`, { ...noReason, priceMinor: 130000 })).status, 400, 'причина обязательна');
+  assert.equal((await S.owner.put(`/api/panel/tariffs/${t.json.id}`, { ...body, priceMinor: 130000, reason: 'индексация' })).status, 200);
+  assert.equal((await S.owner.post('/api/panel/promos', { title: '-10%', code: 'med2024', discountPct: 10, reason: 'акция' })).status, 200);
+  assert.equal((await S.owner.post('/api/panel/promos', { title: 'дубль', code: 'MED2024', discountPct: 5, reason: 'акция' })).json.error, 'code_exists');
+  assert.equal((await S.owner.post(`/api/panel/tariffs/${t.json.id}/archive`, { reason: 'устарел' })).status, 200);
+  assert.equal((await S.owner.get('/api/panel/tariffs')).json.tariffs.length, 0);
+  assert.equal((await db.query('SELECT count(*)::int n FROM service_tariffs')).rows[0].n, 1, 'строка сохранена');
+});
+
+test('статистика и лицензии', async () => {
+  await db.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, kind, status, price_minor) VALUES($1,$2,now() - interval '1 day','online','done',360000),($1,$2,now() - interval '2 day','offline','done',360000)`, [S.doctor, S.patient]);
+  const st = (await S.owner.get('/api/panel/stats?period=month')).json;
+  assert.equal(st.consultations, 2); assert.equal(st.online, 1); assert.equal(st.avgCheckMinor, 360000); assert.equal(st.revenueMinor, 720000);
+  const csv = await app.inject({ method: 'GET', url: '/api/panel/stats/report', headers: { cookie: `hk_panel=${S.owner.jar.hk_panel}`, 'x-hk-csrf': '1' } });
+  assert.equal(csv.statusCode, 200);
+  const l = await S.owner.post('/api/panel/licenses', { holderName: 'Клиника А', docType: 'Медицинская лицензия', number: '123', validUntil: '2020-01-01' });
+  assert.equal((await S.owner.post(`/api/panel/licenses/${l.json.id}/review`, { decision: 'approve', reason: 'проверено' })).status, 200);
+  assert.equal((await S.owner.get('/api/panel/licenses?status=expired')).json.length, 1, 'просроченная считается истёкшей');
+});
+
+test('блокировка аккаунта завершает его сеансы; админов и владельца так заблокировать нельзя', async () => {
+  const cl = new Client(app); await cl.post('/api/app/auth/sms/verify', { phone: '+37499000012', code: '123456' });
+  assert.equal((await cl.get('/api/app/me/entitlements')).status, 200);
+  assert.equal((await S.owner.post(`/api/panel/accounts/${S.patient}/block`, { reason: 'жалобы' })).status, 200);
+  assert.equal((await cl.get('/api/app/me/entitlements')).status, 401);
+  assert.equal((await new Client(app).post('/api/app/auth/sms/verify', { phone: '+37499000012', code: '123456' })).status, 403);
+  const adm = (await S.owner.get('/api/panel/admins')).json[0].id;
+  assert.equal((await S.owner.post(`/api/panel/accounts/${adm}/block`, { reason: 'тест' })).status, 404);
+  assert.equal((await S.owner.post(`/api/panel/accounts/${S.patient}/unblock`, { reason: 'разобрались' })).status, 200);
+});
+
+test('откат настроек на дату: возвращает настройки, не трогает данные; журнал фильтруется и выгружается', async () => {
+  const before = new Date().toISOString();
+  await new Promise((r) => setTimeout(r, 30));
+  await S.owner.stepup(S.k1);
+  assert.equal((await S.owner.put('/api/panel/settings/disabled-features', { features: ['booking'], reason: 'сбой' })).status, 200);
+  assert.equal((await S.owner.get(`/api/panel/emergency/rollback/preview?at=${before}`)).json.changes.length, 1);
+  assert.equal((await S.owner.post('/api/panel/emergency/rollback', { at: before, reason: 'откат' })).status, 400, 'нужно подтверждение');
+  assert.equal((await S.owner.post('/api/panel/emergency/rollback', { at: before, confirm: true, reason: 'откат' })).json.changed, 1);
+  assert.deepEqual((await db.query(`SELECT value FROM platform_settings WHERE key='disabled_features'`)).rows[0].value, []);
+  assert.equal((await db.query('SELECT count(*)::int n FROM users')).rows[0].n >= 3, true);
+  await assert.rejects(() => db.query('DELETE FROM settings_history'));
+  const ch = (await S.owner.get('/api/panel/audit?group=changes&limit=200')).json;
+  assert.ok(ch.length && ch.every((r) => /^(settings|plan|subscription|admin|role|tariff|promo|account|record|license|maintenance|broadcast|announcement|emergency)/.test(r.action)));
+  assert.ok((await S.owner.get('/api/panel/audit?q=emergency')).json.length >= 1);
+  const ex = await app.inject({ method: 'GET', url: '/api/panel/audit/export', headers: { cookie: `hk_panel=${S.owner.jar.hk_panel}` } });
+  assert.equal(ex.statusCode, 200); assert.match(ex.headers['content-type'], /csv/);
+  assert.equal((await S.owner.get('/api/panel/audit/verify')).json.intact, true);
+  assert.equal((await S.owner.get('/api/panel/emergency/log')).status, 200);
+});
