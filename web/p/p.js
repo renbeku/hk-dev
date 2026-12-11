@@ -134,10 +134,10 @@ async function applyPlatformBg() {
     const r = await fetch('/api/public/config', { credentials: 'omit' });
     if (!r.ok) return;
     const t = (await r.json()).theme?.night;
-    const bg = document.querySelector('.bg');
+    const bg = document.querySelector('.bg'), root = document.documentElement;
     if (!t || !bg || typeof t.value !== 'string' || (t.type === 'color' && t.value === '#0b1220')) return; // #0b1220 — значение по умолчанию, фон ещё не менялся
-    if (t.type === 'image' && BG_URL.test(t.value)) bg.style.setProperty('background', `linear-gradient(rgba(13,7,6,.58),rgba(13,7,6,.58)), url(${t.value}) center top/cover no-repeat`);
-    else if (t.type === 'color' || t.type === 'gradient') bg.style.setProperty('background', t.value);
+    if (t.type === 'image' && BG_URL.test(t.value)) { const v = `linear-gradient(rgba(13,7,6,.58),rgba(13,7,6,.58)), url(${t.value}) center top/cover no-repeat`; bg.style.setProperty('background', v); root.style.setProperty('background', v); root.style.setProperty('background-attachment', 'fixed'); }
+    else if (t.type === 'color' || t.type === 'gradient') { bg.style.setProperty('background', t.value); root.style.setProperty('background', t.value); }
   } catch { /* остаётся фон по умолчанию */ }
 }
 applyPlatformBg();
