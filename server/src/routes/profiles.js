@@ -20,6 +20,7 @@ const pageBody = {
     education: { type: 'array', maxItems: 20, items: { type: 'object', additionalProperties: false, required: ['title'], properties: { title: str(160, 1), place: str(160), year: { type: ['integer', 'null'], minimum: 1950, maximum: 2100 } } } },
     services: { type: 'array', maxItems: 30, items: { type: 'object', additionalProperties: false, required: ['title', 'items'], properties: { title: str(120, 1), items: { type: 'array', maxItems: 60, items: { type: 'object', additionalProperties: false, required: ['name'], properties: { name: str(160, 1), note: str(200), price: { type: ['integer', 'null'], minimum: 0, maximum: 100000000 } } } } } } },
     published: { type: 'boolean' },
+    celebrity: { type: 'boolean' },
   },
 };
 
@@ -40,7 +41,7 @@ export default async function (app) {
     const p = await loadProfile(db, req.params.id);
     const staff = (await db.query(`SELECT s.doctor_id AS id, u.display_name AS name FROM clinic_staff s JOIN users u ON u.id = s.doctor_id WHERE s.clinic_id = $1 ORDER BY u.display_name`, [p.user_id])).rows;
     return { id: p.user_id, kind: p.kind, name: p.display_name, nick: p.nick, bio: p.bio, experienceYears: p.experience_years, address: p.address, publicPhone: p.public_phone, hours: p.hours, city: p.city, specialty: p.specialty,
-      languages: p.languages, education: p.education, services: p.services, published: p.published, verified: p.verified, staff, media: await media(db, p.user_id) };
+      languages: p.languages, education: p.education, services: p.services, published: p.published, verified: p.verified, celebrity: p.celebrity, staff, media: await media(db, p.user_id) };
   });
 
   app.put('/panel/profiles/:id/page', { preHandler: owner(), schema: { params: params.schema.params, body: pageBody } }, async (req) => {
@@ -51,11 +52,11 @@ export default async function (app) {
       if (nick && !NICK.test(nick)) throw new HttpError(400, 'bad_nick');
       if (b.published && (!nick || p.status !== 'active')) throw new HttpError(400, 'cannot_publish');
       try {
-        await q.query(`UPDATE profiles SET nick=$2, bio=$3, experience_years=$4, address=$5, public_phone=$6, hours=$7, languages=$8, education=$9, services=$10, published=$11, specialty=$12, updated_at=now() WHERE user_id=$1`,
-          [p.user_id, nick, clean(b.bio), b.experienceYears ?? null, clean(b.address), clean(b.publicPhone), clean(b.hours), b.languages.map(clean), JSON.stringify(b.education), JSON.stringify(b.services), !!b.published, clean(b.specialty ?? p.specialty)]);
+        await q.query(`UPDATE profiles SET nick=$2, bio=$3, experience_years=$4, address=$5, public_phone=$6, hours=$7, languages=$8, education=$9, services=$10, published=$11, specialty=$12, celebrity=COALESCE($13, celebrity), updated_at=now() WHERE user_id=$1`,
+          [p.user_id, nick, clean(b.bio), b.experienceYears ?? null, clean(b.address), clean(b.publicPhone), clean(b.hours), b.languages.map(clean), JSON.stringify(b.education), JSON.stringify(b.services), !!b.published, clean(b.specialty ?? p.specialty), typeof b.celebrity === 'boolean' ? b.celebrity : null]);
       } catch (e) { if (e.code === '23505') throw new HttpError(409, 'nick_taken'); throw e; }
       if (b.city != null) await q.query('UPDATE users SET city = $2 WHERE id = $1', [p.user_id, clean(b.city)]);
-      await audit(q, { req, action: 'profile.page_update', targetType: 'profile', targetId: p.user_id, before: { nick: p.nick, published: p.published }, after: { nick, published: !!b.published }, reason });
+      await audit(q, { req, action: 'profile.page_update', targetType: 'profile', targetId: p.user_id, before: { nick: p.nick, published: p.published, celebrity: p.celebrity }, after: { nick, published: !!b.published, celebrity: typeof b.celebrity === 'boolean' ? b.celebrity : p.celebrity }, reason });
       return { ok: true };
     });
   });
@@ -114,7 +115,7 @@ export default async function (app) {
         WHERE s.clinic_id = $1 AND dp.published AND u.status = 'active' ORDER BY u.display_name`, [p.user_id])).rows : [];
     const reviews = (await db.query(`SELECT rating, left(body, 600) AS body, created_at FROM reviews WHERE profile_id = $1 AND status = 'published' ORDER BY created_at DESC LIMIT 20`, [p.user_id])).rows;
     reply.header('Cache-Control', 'public, max-age=60');
-    return { kind: p.kind, nick: p.nick, name: p.display_name, plan: p.plan, verified: p.verified, specialty: p.specialty, city: p.city, experienceYears: p.experience_years,
+    return { kind: p.kind, nick: p.nick, name: p.display_name, plan: p.plan, verified: p.verified, celebrity: p.celebrity, specialty: p.specialty, city: p.city, experienceYears: p.experience_years,
       bio: p.bio, address: p.address, phone: p.public_phone, hours: p.hours, languages: p.languages, education: p.education, services: p.services,
       rating: p.rating ? Number(p.rating) : null, reviewsCount: p.reviews, reviews,
       avatar: m.find((x) => x.kind === 'avatar')?.url ?? null, gallery: m.filter((x) => x.kind === 'gallery').map((x) => x.url), staff };

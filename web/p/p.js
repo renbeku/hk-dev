@@ -16,6 +16,9 @@ function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add(
 
 const initials = (n) => String(n).replace(/[«»"]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 const hueOf = (n) => { let h = 0; for (const c of String(n)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+// Галочка: синяя — медийная личность (назначает суперадмин); по тарифу — серебро, золото, бриллиант; Бронза без галочки.
+const TICKS = { light: ['silver', 'Серебро'], standard: ['silver', 'Серебро'], pro: ['gold', 'Золото'], premium: ['diamond', 'Платина'] };
+function tickOf(d) { return d.celebrity ? ['blue', 'Медийная личность'] : (d.verified && TICKS[d.plan]) || null; }
 function ava(name, url, org, plan) {
   const u = safeMedia(url), pl = plan ? ` data-plan="${esc(plan)}"` : '';
   if (u) return org ? `<span class="logo-ava"${pl}><img src="${u}" alt="${esc(name)}"></span>` : `<img${pl} src="${u}" alt="${esc(name)}">`;
@@ -85,8 +88,8 @@ function render(d) {
   $('pRoot').innerHTML = `
     <div class="profile-head">
       <div class="avatar-xl" id="pAvatar">${ava(d.name, d.avatar, org, plan)}</div>
-      <h2 class="profile-name"><span>${esc(d.name)}</span>${d.verified ? ` <svg class="badge"><use href="#i-verified-${plan}"/></svg>` : ''}</h2>
-      <p class="profile-nick">@${esc(d.nick)} <svg class="tick tick-${plan}" viewBox="0 0 24 24" aria-label="${planName}"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></p>
+      <h2 class="profile-name"><span>${esc(d.name)}</span>${tickOf(d) ? ` <svg class="tick" role="img" aria-label="${tickOf(d)[1]}"><use href="#b-${tickOf(d)[0]}"/></svg>` : ''}</h2>
+      <p class="profile-nick">@${esc(d.nick)}</p>
       <p class="profile-sub">${esc(sub)}, рейтинг <em class="rate${d.rating == null ? ' none' : ''}">${d.rating ?? '—'} ${icon('star')}</em></p>
     </div>
     <div class="actions">

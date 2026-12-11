@@ -301,6 +301,7 @@ async function profilePageEditor(a) {
   const edu = h('textarea', { rows: 3, placeholder: 'Название | место | год — по строке на запись' }, eduToLines(p.education));
   const svc = h('textarea', { rows: 6, placeholder: '# Категория\nНазвание | примечание | цена' }, servicesToText(p.services));
   const pub = h('input', { type: 'checkbox', checked: p.published });
+  const cel = h('input', { type: 'checkbox', checked: p.celebrity });
   const photos = h('div', { class: 'att-list' });
   const drawPhotos = () => photos.replaceChildren(...p.media.map((m) => h('div', { class: 'att' }, h('img', { src: m.url, alt: '', width: 40, height: 40 }), h('div', { class: 'att-t' }, h('b', {}, m.kind === 'avatar' ? 'Главное фото' : 'Галерея')),
     h('button', { class: 'btn sm', onclick: async () => { if (await act(() => api('POST', `/profiles/${a.id}/media/${m.id}/delete`, {}))) { p.media = p.media.filter((x) => x.id !== m.id); drawPhotos(); } } }, 'Убрать'))));
@@ -310,9 +311,9 @@ async function profilePageEditor(a) {
     field('Ник', nick), field('Специальность', spec), field('Город', city), field('Стаж', exp), field('Адрес', addr), field('Телефон', phone), field('График работы', hours), field('Языки', langs), field('Описание', bio),
     field('Образование и сертификаты', edu), field(p.kind === 'clinic' ? 'Услуги и цены' : 'Услуги и цены (необязательно)', svc),
     h('div', { class: 'row', style: 'margin:8px 0' }, pickPhoto('Главное фото', 'avatar'), pickPhoto('В галерею', 'gallery')), photos,
-    h('label', { class: 'chk' }, pub, 'Показывать страницу публично')], 'Сохранить', () => {
+    h('label', { class: 'chk' }, pub, 'Показывать страницу публично'), h('label', { class: 'chk' }, cel, 'Синяя галочка: медийная личность')], 'Сохранить', () => {
     if (pub.checked && !nick.value.trim()) throw new Error('Для публикации нужен ник');
-    return { nick: nick.value.trim() || null, specialty: spec.value.trim(), city: city.value.trim(), experienceYears: exp.value === '' ? null : Number(exp.value), address: addr.value.trim(), publicPhone: phone.value.trim(), hours: hours.value.trim(),
+    return { nick: nick.value.trim() || null, specialty: spec.value.trim(), city: city.value.trim(), celebrity: cel.checked, experienceYears: exp.value === '' ? null : Number(exp.value), address: addr.value.trim(), publicPhone: phone.value.trim(), hours: hours.value.trim(),
       languages: langs.value.split(',').map((x) => x.trim()).filter(Boolean), bio: bio.value.trim(), education: linesToEdu(edu.value).filter((x) => x.title), services: textToServices(svc.value).filter((c) => c.items.length), published: pub.checked };
   });
   if (!v) return;
