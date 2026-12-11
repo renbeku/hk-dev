@@ -1,0 +1,60 @@
+# Установка, обновление и перенос
+
+## Что делает `install.sh`
+Один скрипт на чистом сервере, повторный запуск безопасен:
+1. Ставит nginx, PostgreSQL, Node.js 22, certbot.
+2. Копирует приложение пациента в `/var/www/healkap`.
+3. Создаёт роли и базу, применяет миграции, создаёт секреты в `/etc/healkap/healkap.env`.
+4. Запускает службу `healkap-api` (порт 3100) и подключает `/api`, `/admin/`, `/p/ник` в nginx.
+5. Получает сертификат HTTPS (нужен для passkey).
+
+Переменные окружения: `HK_DOMAIN` (домен), `HK_EMAIL` (почта для сертификата), `HK_SKIP_HTTPS=1`, а также `HK_PORT`, `HK_DB_NAME`, `HK_APP_DIR`, `HK_ENV_DIR`, `HK_WEB_DIR`, `HK_SWAP_MB`. Все настройки платформы: `server/.env.example`.
+
+## Первая установка
+```bash
+git clone https://github.com/renbeku/HealKap.git /opt/healkap && cd /opt/healkap
+```
+```bash
+HK_DOMAIN=ваш-домен HK_EMAIL=ваша@почта bash install.sh
+```
+```bash
+healkap-ctl owner-init "Имя владельца"
+```
+Дальше: ссылка из последней команды, основной и резервный ключ, 10 кодов восстановления (показываются один раз).
+
+## Перед боевым запуском
+- Убрать `HK_TEST_SMS_CODE` из `/etc/healkap/healkap.env` и подключить SMS-провайдера.
+- Скопировать `/etc/healkap/enc-private.key` в менеджер паролей и удалить с сервера.
+
+## Обновление
+```bash
+cd /opt/healkap && git pull && bash install.sh
+```
+После обновления закройте и откройте вкладку Safari (кэш сервис-воркера).
+
+## Резервная копия
+```bash
+bash /opt/healkap/scripts/backup.sh
+```
+Файл `/root/healkap-backup-ДАТА.tar.gz` содержит базу и настройки (права 600). Скопируйте его с сервера. Приватный ключ шифрования в копию не входит.
+
+## Перенос на другой сервер
+1. На старом сервере выполните `backup.sh` и скачайте архив.
+2. На новом: `git clone https://github.com/renbeku/HealKap.git /opt/healkap && cd /opt/healkap`.
+3. Положите архив на новый сервер и выполните:
+```bash
+HK_DOMAIN=тот-же-домен bash scripts/restore.sh /root/healkap-backup-ДАТА.tar.gz
+```
+4. Направьте DNS домена на новый сервер, затем включите HTTPS: `bash install.sh`.
+5. Домен менять нельзя: passkey привязаны к нему (`HK_RP_ID`). При смене домена все ключи станут недействительными и потребуется восстановление доступа.
+6. Приватный ключ шифрования переносите отдельно и безопасно.
+
+## Где что лежит
+| Что | Где |
+|---|---|
+| Код | `/opt/healkap` |
+| Настройки и секреты | `/etc/healkap/healkap.env` |
+| Приложение пациента | `/var/www/healkap` |
+| Панель и публичные страницы | `/var/www/healkap-admin` |
+| База | PostgreSQL, `healkap` |
+| Служба | `systemctl status healkap-api`, логи `journalctl -u healkap-api -n 50` |
