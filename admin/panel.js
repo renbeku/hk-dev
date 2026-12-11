@@ -689,42 +689,50 @@ async function hkHistoryCard() {
     h('div', {}, r.body || (r.attachments ? 'Вложение' : 'Геолокация')), h('div', { class: 'muted' }, `${fmt(r.created_at)}${r.attachments ? ` · вложений ${r.attachments}` : ''}${r.has_location ? ' · геолокация' : ''}`)))) : h('p', { class: 'muted' }, 'Пока ничего не отправляли'));
 }
 
-function bgCard(title, _text, endpoint, getUrl, apply) {
+// Маленькое окно с текущим фоном
+const bgPreview = () => h('div', { class: 'preview', style: 'height:84px;margin-top:12px' });
+const showBg = (pv, b) => { pv.style.cssText = 'height:84px;margin-top:12px;' + bgStyle(b) + ';background-size:cover;background-position:center'; };
+const urlBg = (u) => ({ type: 'image', value: u || 'assets/bg.jpg' });
+function bgCard(title, endpoint, current, apply) {
   const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none' });
+  const pv = bgPreview(); showBg(pv, urlBg(current()));
   const pick = h('button', { class: 'btn primary', type: 'button', onclick: () => file.click() }, 'Выбрать изображение');
   file.addEventListener('change', async () => {
     const f = file.files[0]; if (!f) return; pick.disabled = true; pick.textContent = 'Загружаю…';
-    await act(async () => { const r = await api('POST', '/settings/background', { data: await prepareImage(f) }); await api('PUT', endpoint, { url: r.url }); apply(r.url); return true; }, 'Фон изменён');
+    await act(async () => { const r = await api('POST', '/settings/background', { data: await prepareImage(f) }); await api('PUT', endpoint, { url: r.url }); apply(r.url); showBg(pv, urlBg(current())); return true; }, 'Фон изменён');
     pick.disabled = false; pick.textContent = 'Выбрать изображение'; file.value = '';
   });
   return h('div', { class: 'card' }, h('h2', {}, title),
-    h('div', { class: 'row' }, pick, h('button', { class: 'btn', onclick: () => act(async () => { await api('PUT', endpoint, { url: null }); apply(null); }, 'Фон сброшен') }, 'Вернуть стандартный'), file));
+    h('div', { class: 'row' }, pick, h('button', { class: 'btn', onclick: () => act(async () => { await api('PUT', endpoint, { url: null }); apply(null); showBg(pv, urlBg(current())); }, 'Фон сброшен') }, 'Вернуть стандартный'), file), pv);
 }
-function panelBgCard(s) {
-  return bgCard('Фон панели', 'Картинка за карточками этой панели (ваша). Приложение пользователей не меняется: для него есть «Дневной фон» и «Ночной фон» ниже.', '/settings/panel-background', null, (u) => { applyPanelBg(u); state.me.panelBg = u; });
+function panelBgCard() {
+  return bgCard('Фон панели', '/settings/panel-background', () => state.me.panelBg, (u) => { applyPanelBg(u); state.me.panelBg = u; });
 }
 function adminBgCard() {
-  return bgCard('Фон панели для админов', 'Картинка за карточками в панели у всех админов. Если не задана, у админов тот же фон, что и у вас. Появится у них при следующем открытии панели.', '/settings/admin-background', null, () => {});
+  return bgCard('Фон панели для админов', '/settings/admin-background', () => state.me.adminPanelBg || state.me.panelBg, (u) => { state.me.adminPanelBg = u; });
 }
 async function pgSettings(el) {
   const s = await api('GET', '/settings');
-  el.append(panelTitleCard(), lockCard(), panelBgCard(s), adminBgCard());
+  el.append(panelTitleCard(), lockCard(), panelBgCard(), adminBgCard());
   // Фон платформы (дневной и ночной): те же карточки, что и у фона панели. Видят все пользователи, поэтому нужна причина.
   const theme = { day: s.theme.day, night: s.theme.night };
-  const themeCard = (key, title, dflt) => {
+  const DAY = { type: 'color', value: '#f2f6fb' }, NIGHT = { type: 'color', value: '#0b1220' };
+  const platformCard = () => {
     const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none' });
+    const pv = bgPreview(); const draw = () => showBg(pv, theme.day.type === 'image' ? theme.day : theme.night.type === 'image' ? theme.night : theme.day); draw();
     const pick = h('button', { class: 'btn primary', type: 'button', onclick: () => file.click() }, 'Выбрать изображение');
-    const save = async (next, ok) => {
-      const r = await askReason(title, 'Увидят все пользователи.'); if (!r) return false;
-      return act(() => api('PUT', '/settings/theme', { day: key === 'day' ? next : theme.day, night: key === 'night' ? next : theme.night, reason: r }), ok).then((v) => { if (v) theme[key] = next; return v; });
+    const save = async (day, night, ok) => {
+      const r = await askReason('Фон платформы', 'Увидят все пользователи.'); if (!r) return;
+      const v = await act(() => api('PUT', '/settings/theme', { day, night, reason: r }), ok);
+      if (v) { theme.day = day; theme.night = night; draw(); }
     };
     file.addEventListener('change', async () => {
       const f = file.files[0]; if (!f) return; pick.disabled = true; pick.textContent = 'Загружаю…';
-      try { const up = await act(async () => api('POST', '/settings/background', { data: await prepareImage(f) })); if (up) await save({ type: 'image', value: up.url }, 'Фон сохранён'); } finally { pick.disabled = false; pick.textContent = 'Выбрать изображение'; file.value = ''; }
+      try { const up = await act(async () => api('POST', '/settings/background', { data: await prepareImage(f) })); if (up) { const b = { type: 'image', value: up.url }; await save(b, b, 'Фон сохранён'); } } finally { pick.disabled = false; pick.textContent = 'Выбрать изображение'; file.value = ''; }
     });
-    return h('div', { class: 'card' }, h('h2', {}, title), h('div', { class: 'row' }, pick, h('button', { class: 'btn', onclick: () => save(dflt, 'Фон сброшен') }, 'Вернуть стандартный'), file));
+    return h('div', { class: 'card' }, h('h2', {}, 'Фон платформы'), h('div', { class: 'row' }, pick, h('button', { class: 'btn', onclick: () => save(DAY, NIGHT, 'Фон сброшен') }, 'Вернуть стандартный'), file), pv);
   };
-  el.append(themeCard('day', 'Дневной фон', { type: 'color', value: '#f2f6fb' }), themeCard('night', 'Ночной фон', { type: 'color', value: '#0b1220' }));
+  el.append(platformCard());
   // Режим обслуживания
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Режим обслуживания'), 
     s.maintenance.enabled ? h('button', { class: 'btn primary', onclick: () => act(() => api('POST', '/settings/maintenance/disable', {}), 'Платформа снова работает').then(reload) }, 'Вернуть платформу в рабочий режим')
