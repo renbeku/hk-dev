@@ -1,0 +1,127 @@
+// Публичные страницы врачей и медцентров: поля страницы, фото и галерея, врачи медцентра.
+// Сейчас страницу заполняет владелец платформы в панели; позже эти же методы вызовет кабинет самого врача или медцентра.
+import { audit, tx, HttpError, validateReason } from '../lib.js';
+import { sniff } from './hk-messages.js';
+
+const uuid = { type: 'string', format: 'uuid' };
+const str = (max, min = 0) => ({ type: 'string', minLength: min, maxLength: max });
+const NICK = /^[a-z0-9][a-z0-9_.]{2,29}$/;
+const MAX_IMG = 5 * 1024 * 1024, MAX_GALLERY = 24;
+const clean = (s) => String(s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim();
+
+const pageBody = {
+  type: 'object', additionalProperties: false, required: ['reason'],
+  properties: {
+    reason: str(500),
+    nick: { type: ['string', 'null'], maxLength: 30 },
+    bio: str(3000), experienceYears: { type: ['integer', 'null'], minimum: 0, maximum: 80 },
+    address: str(200), publicPhone: str(40), hours: str(120), city: str(80), specialty: str(80),
+    languages: { type: 'array', maxItems: 10, items: str(30, 1) },
+    education: { type: 'array', maxItems: 20, items: { type: 'object', additionalProperties: false, required: ['title'], properties: { title: str(160, 1), place: str(160), year: { type: ['integer', 'null'], minimum: 1950, maximum: 2100 } } } },
+    services: { type: 'array', maxItems: 30, items: { type: 'object', additionalProperties: false, required: ['title', 'items'], properties: { title: str(120, 1), items: { type: 'array', maxItems: 60, items: { type: 'object', additionalProperties: false, required: ['name'], properties: { name: str(160, 1), note: str(200), price: { type: ['integer', 'null'], minimum: 0, maximum: 100000000 } } } } } } },
+    published: { type: 'boolean' },
+  },
+};
+
+export default async function (app) {
+  const { db } = app;
+  app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: MAX_IMG + 1024 }, (req, body, done) => done(null, body));
+  const owner = (o = {}) => app.panel({ owner: true, noCooldown: true, ...o });
+  const params = { schema: { params: { type: 'object', properties: { id: uuid } } } };
+  const loadProfile = async (q, id) => {
+    const p = (await q.query(`SELECT p.*, u.display_name, u.city, u.status FROM profiles p JOIN users u ON u.id = p.user_id WHERE p.user_id = $1`, [id])).rows[0];
+    if (!p) throw new HttpError(404, 'not_found');
+    return p;
+  };
+  const media = async (q, id) => (await q.query(`SELECT id, kind, pos FROM profile_media WHERE profile_id = $1 ORDER BY kind, pos, created_at`, [id])).rows.map((m) => ({ ...m, url: `/api/public/profile-media/${m.id}` }));
+
+  // ---- Панель (владелец) ----
+  app.get('/panel/profiles/:id/page', { preHandler: owner(), ...params }, async (req) => {
+    const p = await loadProfile(db, req.params.id);
+    const staff = (await db.query(`SELECT s.doctor_id AS id, u.display_name AS name FROM clinic_staff s JOIN users u ON u.id = s.doctor_id WHERE s.clinic_id = $1 ORDER BY u.display_name`, [p.user_id])).rows;
+    return { id: p.user_id, kind: p.kind, name: p.display_name, nick: p.nick, bio: p.bio, experienceYears: p.experience_years, address: p.address, publicPhone: p.public_phone, hours: p.hours, city: p.city, specialty: p.specialty,
+      languages: p.languages, education: p.education, services: p.services, published: p.published, verified: p.verified, staff, media: await media(db, p.user_id) };
+  });
+
+  app.put('/panel/profiles/:id/page', { preHandler: owner(), schema: { params: params.schema.params, body: pageBody } }, async (req) => {
+    const b = req.body, reason = validateReason(b.reason);
+    return tx(db, async (q) => {
+      const p = await loadProfile(q, req.params.id);
+      const nick = b.nick == null || b.nick === '' ? null : b.nick.trim().toLowerCase();
+      if (nick && !NICK.test(nick)) throw new HttpError(400, 'bad_nick');
+      if (b.published && (!nick || p.status !== 'active')) throw new HttpError(400, 'cannot_publish');
+      try {
+        await q.query(`UPDATE profiles SET nick=$2, bio=$3, experience_years=$4, address=$5, public_phone=$6, hours=$7, languages=$8, education=$9, services=$10, published=$11, specialty=$12, updated_at=now() WHERE user_id=$1`,
+          [p.user_id, nick, clean(b.bio), b.experienceYears ?? null, clean(b.address), clean(b.publicPhone), clean(b.hours), b.languages.map(clean), JSON.stringify(b.education), JSON.stringify(b.services), !!b.published, clean(b.specialty ?? p.specialty)]);
+      } catch (e) { if (e.code === '23505') throw new HttpError(409, 'nick_taken'); throw e; }
+      if (b.city != null) await q.query('UPDATE users SET city = $2 WHERE id = $1', [p.user_id, clean(b.city)]);
+      await audit(q, { req, action: 'profile.page_update', targetType: 'profile', targetId: p.user_id, before: { nick: p.nick, published: p.published }, after: { nick, published: !!b.published }, reason });
+      return { ok: true };
+    });
+  });
+
+  // Фото: raw-тело, только изображения до 5 МБ. kind=avatar заменяет прежнее фото, kind=gallery добавляет.
+  app.post('/panel/profiles/:id/media', { onRequest: owner(), bodyLimit: MAX_IMG + 1024, config: { rateLimit: { max: 40, timeWindow: '1 minute' } },
+    schema: { params: params.schema.params, querystring: { type: 'object', required: ['kind'], properties: { kind: { enum: ['avatar', 'gallery'] } } } } }, async (req) => {
+    if (!Buffer.isBuffer(req.body)) throw new HttpError(400, 'bad_media');
+    const t = sniff(req.body, 'x.jpg');
+    if (!t || t.kind !== 'image' || t.mime === 'image/gif' || req.body.length > MAX_IMG) throw new HttpError(400, 'bad_media');
+    return tx(db, async (q) => {
+      const p = await loadProfile(q, req.params.id);
+      if (req.query.kind === 'avatar') await q.query(`DELETE FROM profile_media WHERE profile_id = $1 AND kind = 'avatar'`, [p.user_id]);
+      else if ((await q.query(`SELECT count(*)::int n FROM profile_media WHERE profile_id = $1 AND kind = 'gallery'`, [p.user_id])).rows[0].n >= MAX_GALLERY) throw new HttpError(400, 'gallery_full');
+      const r = (await q.query(`INSERT INTO profile_media(profile_id, kind, mime, size, data, pos, created_by) VALUES($1,$2,$3,$4,$5, coalesce((SELECT max(pos)+1 FROM profile_media WHERE profile_id=$1 AND kind=$2),0), $6) RETURNING id`,
+        [p.user_id, req.query.kind, t.mime, req.body.length, req.body, req.auth.user.id])).rows[0];
+      await audit(q, { req, action: 'profile.media_add', targetType: 'profile', targetId: p.user_id, after: { kind: req.query.kind, bytes: req.body.length } });
+      return { id: r.id, url: `/api/public/profile-media/${r.id}` };
+    });
+  });
+  app.post('/panel/profiles/:id/media/:mid/delete', { preHandler: owner(), schema: { params: { type: 'object', properties: { id: uuid, mid: uuid } } } }, async (req) =>
+    tx(db, async (q) => {
+      const r = await q.query('DELETE FROM profile_media WHERE id = $1 AND profile_id = $2 RETURNING kind', [req.params.mid, req.params.id]);
+      if (!r.rowCount) throw new HttpError(404, 'not_found');
+      await audit(q, { req, action: 'profile.media_delete', targetType: 'profile', targetId: req.params.id, after: { kind: r.rows[0].kind } });
+      return { ok: true };
+    }));
+
+  // Врачи медцентра.
+  app.put('/panel/profiles/:id/staff', { preHandler: owner(), schema: { params: params.schema.params, body: { type: 'object', additionalProperties: false, required: ['doctorIds', 'reason'], properties: { reason: str(500), doctorIds: { type: 'array', maxItems: 200, uniqueItems: true, items: uuid } } } } }, async (req) => {
+    const reason = validateReason(req.body.reason);
+    return tx(db, async (q) => {
+      const c = await loadProfile(q, req.params.id);
+      if (c.kind !== 'clinic') throw new HttpError(400, 'not_clinic');
+      const ok = (await q.query(`SELECT count(*)::int n FROM profiles WHERE kind = 'doctor' AND user_id = ANY($1::uuid[])`, [req.body.doctorIds])).rows[0].n;
+      if (ok !== req.body.doctorIds.length) throw new HttpError(400, 'bad_staff');
+      await q.query('DELETE FROM clinic_staff WHERE clinic_id = $1', [c.user_id]);
+      for (const d of req.body.doctorIds) await q.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2)', [c.user_id, d]);
+      await audit(q, { req, action: 'profile.staff_update', targetType: 'profile', targetId: c.user_id, after: { doctors: req.body.doctorIds.length }, reason });
+      return { ok: true };
+    });
+  });
+
+  // ---- Публичная часть (без входа) ----
+  app.get('/public/profile/:nick', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } }, schema: { params: { type: 'object', properties: { nick: { type: 'string', pattern: '^[A-Za-z0-9_.]{3,30}$' } } } } }, async (req, reply) => {
+    const p = (await db.query(
+      `SELECT p.*, u.display_name, u.city,
+              coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = p.user_id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') AS plan,
+              (SELECT round(avg(rating)::numeric, 1) FROM reviews r WHERE r.profile_id = p.user_id AND r.status = 'published') AS rating,
+              (SELECT count(*)::int FROM reviews r WHERE r.profile_id = p.user_id AND r.status = 'published') AS reviews
+         FROM profiles p JOIN users u ON u.id = p.user_id WHERE lower(p.nick) = lower($1) AND p.published AND u.status = 'active'`, [req.params.nick])).rows[0];
+    if (!p) throw new HttpError(404, 'not_found');
+    const m = await media(db, p.user_id);
+    const staff = p.kind === 'clinic' ? (await db.query(
+      `SELECT dp.nick, u.display_name AS name, dp.specialty, dp.experience_years, u.city, dp.verified FROM clinic_staff s JOIN profiles dp ON dp.user_id = s.doctor_id JOIN users u ON u.id = dp.user_id
+        WHERE s.clinic_id = $1 AND dp.published AND u.status = 'active' ORDER BY u.display_name`, [p.user_id])).rows : [];
+    const reviews = (await db.query(`SELECT rating, left(body, 600) AS body, created_at FROM reviews WHERE profile_id = $1 AND status = 'published' ORDER BY created_at DESC LIMIT 20`, [p.user_id])).rows;
+    reply.header('Cache-Control', 'public, max-age=60');
+    return { kind: p.kind, nick: p.nick, name: p.display_name, plan: p.plan, verified: p.verified, specialty: p.specialty, city: p.city, experienceYears: p.experience_years,
+      bio: p.bio, address: p.address, phone: p.public_phone, hours: p.hours, languages: p.languages, education: p.education, services: p.services,
+      rating: p.rating ? Number(p.rating) : null, reviewsCount: p.reviews, reviews,
+      avatar: m.find((x) => x.kind === 'avatar')?.url ?? null, gallery: m.filter((x) => x.kind === 'gallery').map((x) => x.url), staff };
+  });
+  app.get('/public/profile-media/:id', { config: { rateLimit: { max: 300, timeWindow: '1 minute' } }, ...params }, async (req, reply) => {
+    const m = (await db.query(`SELECT m.mime, m.data FROM profile_media m JOIN profiles p ON p.user_id = m.profile_id JOIN users u ON u.id = p.user_id WHERE m.id = $1 AND p.published AND u.status = 'active'`, [req.params.id])).rows[0];
+    if (!m) throw new HttpError(404, 'not_found');
+    return reply.header('Content-Type', m.mime).header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'public, max-age=3600').send(m.data);
+  });
+}

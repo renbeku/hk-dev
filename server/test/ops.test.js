@@ -138,6 +138,24 @@ test('сообщения от HealKap: вложения, аудитория, ч�
   assert.equal((await db.query(`SELECT count(*)::int n FROM audit_log WHERE action = 'hk.message.send'`)).rows[0].n, 2);
 });
 
+test('публичные страницы врача и медцентра', async () => {
+  const png = Buffer.concat([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'), Buffer.alloc(40)]);
+  const doc = S.doctor, page = { reason: 'тест страницы', nick: 'Dr.Test', bio: 'Опыт', experienceYears: 9, address: 'Ереван', publicPhone: '+37499000011', hours: '9-18', languages: ['ru'], education: [{ title: 'ЕГМУ', year: 2010 }], services: [{ title: 'Приём', items: [{ name: 'Консультация', price: 15000 }] }], published: true };
+  assert.equal((await new Client(app).get('/api/public/profile/dr.test')).status, 404, 'пока не опубликована');
+  assert.equal((await S.admin.put(`/api/panel/profiles/${doc}/page`, page)).status, 403);
+  assert.equal((await S.owner.put(`/api/panel/profiles/${doc}/page`, { ...page, nick: 'A b' })).status, 400, 'ник с пробелом');
+  assert.equal((await S.owner.put(`/api/panel/profiles/${doc}/page`, page)).status, 200);
+  const up = await S.owner.upload(`/api/panel/profiles/${doc}/media?kind=avatar`, png); assert.equal(up.status, 200);
+  assert.equal((await S.owner.upload(`/api/panel/profiles/${doc}/media?kind=gallery`, Buffer.from('<svg onload=1></svg>'.repeat(4)))).status, 400, 'SVG не принимаем');
+  const anon = new Client(app), pub = await anon.get('/api/public/profile/DR.TEST');
+  assert.equal(pub.status, 200); assert.equal(pub.json.name.length > 0, true); assert.equal(pub.json.avatar, up.json.url);
+  assert.equal(JSON.stringify(pub.json).includes('phone_hash'), false);
+  assert.equal((await anon.get(up.json.url)).status, 200);
+  await S.owner.put(`/api/panel/profiles/${doc}/page`, { ...page, published: false });
+  assert.equal((await anon.get('/api/public/profile/dr.test')).status, 404, 'снята с публикации');
+  assert.equal((await anon.get(up.json.url)).status, 404, 'фото тоже скрыто');
+});
+
 test('запись на приём: создание, перенос, отмена; все действия в журнале; чужие права не нужны', async () => {
   const startsAt = new Date(Date.now() + 86400e3).toISOString();
   const c = await S.admin.post('/api/panel/records', { doctorId: S.doctor, patientId: S.patient, startsAt, kind: 'online', service: 'Консультация', priceMinor: 150000, reason: 'по звонку' });

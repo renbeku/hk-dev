@@ -1,7 +1,7 @@
 // Панель суперадмина HealKap. Без внешних зависимостей, без innerHTML с данными (защита от XSS).
 const API = '/api/panel';
 const ERR = {
-  bad_media: 'Файл не подходит.', feed_all_only: 'В ленту можно отправить только всем.', empty_message: 'Добавьте текст, вложение или геолокацию.', bad_audience: 'Проверьте список получателей.', no_recipients: 'Нет получателей для этого сообщения.',
+  bad_media: 'Файл не подходит.', bad_nick: 'Ник: 3–30 символов, латиница, цифры, точка и подчёркивание.', nick_taken: 'Такой ник уже занят.', cannot_publish: 'Для публикации нужен ник и активный аккаунт.', gallery_full: 'В галерее не больше 24 фото.', not_clinic: 'Это не медцентр.', bad_staff: 'Список врачей неверный.', feed_all_only: 'В ленту можно отправить только всем.', empty_message: 'Добавьте текст, вложение или геолокацию.', bad_audience: 'Проверьте список получателей.', no_recipients: 'Нет получателей для этого сообщения.',
   unauthorized: 'Сеанс закончился. Войдите снова.', forbidden: 'Нет доступа.', owner_only: 'Только для владельца.', missing_permission: 'Нет нужного права.',
   cooldown: 'Глобальные изменения временно закрыты после смены ключей.', reason_required: 'Укажите причину (не короче 3 символов).', confirm_required: 'Нужно подтверждение.',
   feature_protected: 'Эта возможность защищена от изменений.', clinical_data_forbidden: 'Клинические данные панели недоступны.', preview_mismatch: 'Текст или аудитория изменились. Повторите предпросмотр.',
@@ -262,6 +262,7 @@ async function pgAccounts(el) {
         const r = await askReason(blocked ? 'Разблокировать аккаунт' : 'Заблокировать аккаунт', blocked ? a.display_name : 'Сеансы пользователя завершатся, войти он не сможет.', { danger: !blocked, okLabel: blocked ? 'Разблокировать' : 'Заблокировать' });
         if (r) { document.querySelector('.modal')?.remove(); act(() => api('POST', `/accounts/${a.id}/${blocked ? 'unblock' : 'block'}`, { reason: r }), blocked ? 'Разблокирован' : 'Заблокирован').then(load); }
       } }, blocked ? 'Разблокировать' : 'Заблокировать')));
+      if (a.role !== 'patient') rows.push(h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn primary', onclick: () => { document.querySelector('.modal')?.remove(); profilePageEditor(a); } }, 'Публичная страница')));
     }
     await modal((close) => [h('h2', {}, a.display_name || 'Аккаунт'), ...rows, h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => close(true) }, 'Закрыть'))]);
   };
@@ -275,6 +276,47 @@ async function pgAccounts(el) {
     if (!v) return; const reason = await askReason('Создание аккаунта', v.name); if (reason) act(() => api('POST', '/accounts', { ...v, reason }), 'Аккаунт создан').then(load);
   } }, '+ СОЗДАТЬ АККАУНТ'));
   load();
+}
+
+// ---- Публичная страница врача или медцентра (заполняет владелец; позже — сам врач или медцентр в своём кабинете) ----
+const linesToEdu = (t) => t.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const [title, place = '', year = ''] = l.split('|').map((x) => x.trim()); return { title, place, year: /^\d{4}$/.test(year) ? Number(year) : null }; });
+const eduToLines = (e) => e.map((x) => [x.title, x.place, x.year || ''].join(' | ').replace(/( \| )+$/, '')).join('\n');
+// Услуги: строка «# Категория» начинает раздел, остальные строки «Название | примечание | цена».
+const textToServices = (t) => { const out = []; for (const raw of t.split('\n')) { const l = raw.trim(); if (!l) continue; if (l.startsWith('#')) { out.push({ title: l.replace(/^#+\s*/, ''), items: [] }); continue; } if (!out.length) out.push({ title: 'Услуги', items: [] }); const [name, note = '', price = ''] = l.split('|').map((x) => x.trim()); const n = Number(price.replace(/\s/g, '')); out[out.length - 1].items.push({ name, note, price: price && Number.isFinite(n) ? Math.round(n) : null }); } return out; };
+const servicesToText = (sv) => sv.map((c) => `# ${c.title}\n` + c.items.map((i) => [i.name, i.note, i.price ?? ''].join(' | ').replace(/( \| )+$/, '')).join('\n')).join('\n');
+async function uploadProfileImage(id, kind, file) {
+  const blob = await toJpegBlob(file, 1800);
+  const res = await fetch(`${API}/profiles/${id}/media?kind=${kind}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/octet-stream', 'x-hk-csrf': '1' }, body: blob });
+  const d = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(ERR[d.error] || 'Не удалось загрузить фото');
+  return d;
+}
+async function profilePageEditor(a) {
+  const p = await act(() => api('GET', `/profiles/${a.id}/page`)); if (!p) return;
+  const inp = (v, ph, max = 200) => h('input', { type: 'text', value: v ?? '', placeholder: ph, maxlength: max });
+  const nick = inp(p.nick, 'ник латиницей, например dr.petrosyan', 30), spec = inp(p.specialty, 'Специальность', 80), city = inp(p.city, 'Город', 80), exp = h('input', { type: 'number', inputmode: 'numeric', min: 0, max: 80, value: p.experienceYears ?? '', placeholder: 'Стаж, лет' });
+  const addr = inp(p.address, 'Адрес'), phone = inp(p.publicPhone, 'Телефон для пациентов', 40), hours = inp(p.hours, 'График работы, например Пн–Сб 9:00–18:00', 120), langs = inp(p.languages.join(', '), 'Языки через запятую', 120);
+  const bio = h('textarea', { rows: 5, maxlength: 3000, placeholder: p.kind === 'clinic' ? 'О медцентре' : 'О враче' }, p.bio);
+  const edu = h('textarea', { rows: 3, placeholder: 'Название | место | год — по строке на запись' }, eduToLines(p.education));
+  const svc = h('textarea', { rows: 6, placeholder: '# Категория\nНазвание | примечание | цена' }, servicesToText(p.services));
+  const pub = h('input', { type: 'checkbox', checked: p.published });
+  const photos = h('div', { class: 'att-list' });
+  const drawPhotos = () => photos.replaceChildren(...p.media.map((m) => h('div', { class: 'att' }, h('img', { src: m.url, alt: '', width: 40, height: 40 }), h('div', { class: 'att-t' }, h('b', {}, m.kind === 'avatar' ? 'Главное фото' : 'Галерея')),
+    h('button', { class: 'btn sm', onclick: async () => { if (await act(() => api('POST', `/profiles/${a.id}/media/${m.id}/delete`, {}))) { p.media = p.media.filter((x) => x.id !== m.id); drawPhotos(); } } }, 'Убрать'))));
+  const pickPhoto = (label, kind) => { const f = h('input', { type: 'file', accept: 'image/*', style: 'display:none' }); f.addEventListener('change', async () => { const file = f.files[0]; f.value = ''; if (!file) return; const r = await act(() => uploadProfileImage(a.id, kind, file)); if (r) { if (kind === 'avatar') p.media = p.media.filter((x) => x.kind !== 'avatar'); p.media.push({ id: r.id, kind, url: r.url }); drawPhotos(); } }); return h('span', {}, h('button', { class: 'btn sm', type: 'button', onclick: () => f.click() }, label), f); };
+  drawPhotos();
+  const v = await formModal(`Страница: ${p.name || 'без имени'}`, [h('p', { class: 'muted' }, `${p.kind === 'clinic' ? 'Медцентр' : 'Врач'}${p.verified ? ' · документы проверены' : ' · документы не проверены'}. Страница видна всем по адресу /p/ник, когда включена публикация.`),
+    field('Ник', nick), field('Специальность', spec), field('Город', city), field('Стаж', exp), field('Адрес', addr), field('Телефон', phone), field('График работы', hours), field('Языки', langs), field('Описание', bio),
+    field('Образование и сертификаты', edu), field(p.kind === 'clinic' ? 'Услуги и цены' : 'Услуги и цены (необязательно)', svc),
+    h('div', { class: 'row', style: 'margin:8px 0' }, pickPhoto('Главное фото', 'avatar'), pickPhoto('В галерею', 'gallery')), photos,
+    h('label', { class: 'chk' }, pub, 'Показывать страницу публично')], 'Сохранить', () => {
+    if (pub.checked && !nick.value.trim()) throw new Error('Для публикации нужен ник');
+    return { nick: nick.value.trim() || null, specialty: spec.value.trim(), city: city.value.trim(), experienceYears: exp.value === '' ? null : Number(exp.value), address: addr.value.trim(), publicPhone: phone.value.trim(), hours: hours.value.trim(),
+      languages: langs.value.split(',').map((x) => x.trim()).filter(Boolean), bio: bio.value.trim(), education: linesToEdu(edu.value).filter((x) => x.title), services: textToServices(svc.value).filter((c) => c.items.length), published: pub.checked };
+  });
+  if (!v) return;
+  const reason = await askReason('Сохранение страницы', p.name || ''); if (!reason) return;
+  act(() => api('PUT', `/profiles/${a.id}/page`, { ...v, reason }), 'Страница сохранена');
 }
 
 const PERMS = { moderate: 'Модерация отзывов и контента', complaints: 'Жалобы', support: 'HK-поддержка', verify_review: 'Заявки на проверку (рекомендации)', accounts: 'Просмотр аккаунтов', records: 'Записи на приём', licenses: 'Лицензии и юр. данные', stats: 'Статистика' };

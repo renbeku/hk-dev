@@ -13,6 +13,7 @@ import misc from './routes/misc.js';
 import ops from './routes/ops.js';
 import hkMessages from './routes/hk-messages.js';
 import publicRoutes from './routes/public.js';
+import profilePages from './routes/profiles.js';
 
 export async function buildApp(cfg, db, { logger = true } = {}) {
   const app = Fastify({ logger, trustProxy: cfg.trustProxy, bodyLimit: 256 * 1024 });
@@ -50,6 +51,7 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   await app.register(billing, { prefix: '/api/panel/billing' });
   await app.register(platform, { prefix: '/api/panel/settings' });
   await app.register(hkMessages, { prefix: '/api' });
+  await app.register(profilePages, { prefix: '/api' });
   await app.register(publicRoutes, { prefix: '/api' });
   return app;
 }
