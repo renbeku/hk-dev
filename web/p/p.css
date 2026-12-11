@@ -15,3 +15,28 @@ a.svc-book{display:flex;align-items:center;justify-content:center;white-space:no
 .verified.pending span{background:none;-webkit-background-clip:border-box;background-clip:border-box;color:rgba(255,255,255,.72)}
 .rate.none{opacity:.6}
 .tick{width:1.375rem;height:1.375rem;vertical-align:-.25rem;margin-left:.3rem;display:inline-block}
+
+/* ---------- планшеты, телефоны в альбомной ориентации и компьютеры ----------
+   На странице нет нижнего меню, поэтому боковую панель приложения не резервируем. */
+@media (min-width:600px){:root{--rail:0PX}}
+.p-left,.p-right{min-width:0}
+@media (min-width:600px) and (max-width:899px) and (min-height:521px){:root{--col:600PX}}
+/* две колонки: слева визитка и кнопки, справа вкладки и содержимое */
+@media (min-width:760px) and (orientation:landscape),(min-width:1000px){
+  html{font-size:15px}
+  #screen-profile{inset:0;left:0;width:auto;border:0}
+  #screen-profile .topbar,#pRoot{max-width:1120PX;margin-left:auto;margin-right:auto;padding-left:24PX;padding-right:24PX;box-sizing:border-box;width:100%}
+  #pRoot{display:grid;grid-template-columns:minmax(280PX,380PX) minmax(0,1fr);gap:32PX;align-items:start}
+  .p-left{position:sticky;top:12PX}
+  .p-left .profile-head{padding-top:0}
+  .p-right .tabs{margin-top:0}
+  .p-state{grid-column:1/-1}
+}
+/* телефон боком: низкая высота, колонки прокручиваются вместе */
+@media (max-height:520px) and (orientation:landscape){
+  html{font-size:13px}
+  .p-left{position:static}
+  .avatar-xl{transform:scale(.8);transform-origin:top center;margin-bottom:-.9rem}
+  #screen-profile .topbar{padding-top:calc(env(safe-area-inset-top) + .5rem)}
+  #pRoot{padding-left:max(24PX,env(safe-area-inset-left));padding-right:max(24PX,env(safe-area-inset-right))}
+}

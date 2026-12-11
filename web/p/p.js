@@ -86,6 +86,7 @@ function render(d) {
     </article>`).join('') : '<div class="empty glass"><b>Отзывов пока нет</b><small>Первым оставьте отзыв в приложении</small></div>';
 
   $('pRoot').innerHTML = `
+    <div class="p-left">
     <div class="profile-head">
       <div class="avatar-xl" id="pAvatar">${ava(d.name, d.avatar, org, plan)}</div>
       <h2 class="profile-name"><span>${esc(d.name)}</span>${tickOf(d) ? ` <svg class="tick" role="img" aria-label="${tickOf(d)[1]}"><use href="#b-${tickOf(d)[0]}"/></svg>` : ''}</h2>
@@ -98,6 +99,8 @@ function render(d) {
       <a class="round glass" data-action="chat-profile" href="${APP}" aria-label="Написать в приложении">${icon('chat')}</a>
     </div>
     <div class="verified frost${d.verified ? '' : ' pending'}">${icon('shield')}<span>${d.verified ? (org ? 'Лицензия проверена!' : 'Документы проверены!') : (org ? 'Лицензия ещё не проверена' : 'Документы ещё не проверены')}</span></div>
+    </div>
+    <div class="p-right">
     <nav class="tabs glass" id="pTabs" role="tablist">${tabs.map(([k, l]) => `<button class="tab" data-tab="${k}" role="tab" type="button">${l}</button>`).join('')}</nav>
     <div class="tab-panel" data-panel="gallery"><div class="gallery">${d.gallery.map(safeMedia).filter(Boolean).map((u) => `<div class="g-item"><img src="${u}" alt="" loading="lazy"></div>`).join('')}</div></div>
     <div class="tab-panel" data-panel="about">${about.join('')}</div>
@@ -105,6 +108,7 @@ function render(d) {
     <div class="tab-panel" data-panel="reviews">
       <div class="rating frost"><span class="rating-ico">${icon('star')}</span><span class="row-text"><b>${d.reviewsCount} отзывов</b><small>Средний рейтинг: <em>${d.rating ?? '—'} ${icon('star')}</em></small></span></div>
       ${reviews}
+    </div>
     </div>`;
   document.querySelectorAll('.ini[data-h]').forEach((el) => el.style.setProperty('--h', el.dataset.h));
   $('pTabs').addEventListener('click', (e) => { const t = e.target.closest('.tab'); if (t) setTab(t.dataset.tab); });
