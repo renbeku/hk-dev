@@ -1,6 +1,6 @@
 # HealKap backend и панель суперадмина
 
-Backend (Node.js 22 + Fastify + PostgreSQL) работает за nginx по пути `/api`. Панель суперадмина — статическое приложение в `../admin`, отдаётся по `/admin/`.
+Backend (Node.js 22 + Fastify + PostgreSQL) работает за nginx по пути `/api`. Панель суперадмина — статическое приложение в `../admin`, отдаётся по `/garant/`.
 
 ## Быстрый старт для разработчика
 

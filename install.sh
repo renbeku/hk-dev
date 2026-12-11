@@ -47,4 +47,4 @@ if [ "${HK_SKIP_HTTPS:-0}" != 1 ] && [ "$HK_DOMAIN" != "_" ]; then
   echo "==> HTTPS (нужен для passkey): домен должен уже указывать на этот сервер"
   certbot --nginx -d "$HK_DOMAIN" --non-interactive --agree-tos -m "$HK_EMAIL" --redirect || echo "HTTPS не настроился. Проверьте DNS и повторите: bash install.sh"
 fi
-echo -e "\nГотово: https://$HK_DOMAIN (сайт), https://$HK_DOMAIN/admin/ (панель). Дальше: healkap-ctl owner-init \"Имя\""
+echo -e "\nГотово: https://$HK_DOMAIN (сайт), https://$HK_DOMAIN/${HK_PANEL_PATH:-garant}/ (панель). Дальше: healkap-ctl owner-init \"Имя\""

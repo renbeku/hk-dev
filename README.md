@@ -6,7 +6,7 @@
 |---|---|---|
 | Приложение пациента | корень: `index.html`, `*.js`, `*.css`, `assets/`, `src/` | чистый JS и CSS, без сборщика (кроме `build.py` для CSS) |
 | Публичные страницы `/p/ник` | `web/p/` | чистый JS, стили берёт у приложения |
-| Панель суперадмина `/admin/` | `admin/` | чистый JS, вход только по passkey |
+| Панель суперадмина `/garant/` | `admin/` | чистый JS, вход только по passkey |
 | Backend `/api` | `server/` | Node.js 22, Fastify, PostgreSQL |
 | Установка и перенос | `install.sh`, `scripts/`, `server/deploy/` | bash |
 

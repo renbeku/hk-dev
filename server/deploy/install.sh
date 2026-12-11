@@ -14,6 +14,7 @@ HK_PORT="${HK_PORT:-3100}"
 HK_DB_NAME="${HK_DB_NAME:-healkap}"
 HK_SWAP_MB="${HK_SWAP_MB:-1024}"
 HK_WEB_ADMIN_DIR="${HK_WEB_ADMIN_DIR:-/var/www/healkap-admin}"
+HK_PANEL_PATH="${HK_PANEL_PATH:-garant}"   # адрес панели: https://домен/garant/
 HK_USER=healkap
 ENV_FILE="$HK_ENV_DIR/healkap.env"
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"   # корень репозитория
@@ -70,6 +71,7 @@ ENVEOF
   echo "ВАЖНО: скопируйте $HK_ENV_DIR/enc-private.key в надёжное место (менеджер паролей) и удалите с сервера. Без него зашифрованные данные не прочитать."
 fi
 chmod 600 "$ENV_FILE"
+grep -q '^HK_PANEL_PATH=' "$ENV_FILE" || echo "HK_PANEL_PATH=$HK_PANEL_PATH" >> "$ENV_FILE"
 set -a; . "$ENV_FILE"; set +a
 APP_PW="$(echo "$HK_DATABASE_URL" | sed -E 's#^[^:]+://[^:]+:([^@]+)@.*#\1#')"
 OWNER_PW="$(echo "$HK_MIGRATE_DATABASE_URL" | sed -E 's#^[^:]+://[^:]+:([^@]+)@.*#\1#')"
@@ -131,8 +133,10 @@ chmod 750 /usr/local/bin/healkap-ctl
 systemctl daemon-reload && systemctl enable healkap-api && systemctl restart healkap-api
 
 log "7/8 Панель и nginx"
-mkdir -p "$HK_WEB_ADMIN_DIR/admin"
-rsync -a --delete "$HK_APP_DIR/admin/" "$HK_WEB_ADMIN_DIR/admin/"
+rm -rf "$HK_WEB_ADMIN_DIR/admin"   # прежний адрес /admin/ больше не отдаётся
+mkdir -p "$HK_WEB_ADMIN_DIR/$HK_PANEL_PATH"
+rsync -a --delete "$HK_APP_DIR/admin/" "$HK_WEB_ADMIN_DIR/$HK_PANEL_PATH/"
+sed -i "s#\"/admin/\"#\"/$HK_PANEL_PATH/\"#g" "$HK_WEB_ADMIN_DIR/$HK_PANEL_PATH/manifest.webmanifest"
 # Публичные страницы врачей и медцентров (/p/<ник>): своя оболочка + стили и картинки приложения пациента
 mkdir -p "$HK_WEB_ADMIN_DIR/p/app"
 cp "$HK_APP_DIR/web/p/index.html" "$HK_WEB_ADMIN_DIR/p/index.html"
@@ -142,7 +146,7 @@ rsync -a --delete "$HK_APP_DIR/assets/" "$HK_WEB_ADMIN_DIR/p/app/assets/"
 if [ "${HK_SKIP_NGINX:-0}" != 1 ]; then
   mkdir -p /etc/nginx/snippets
   cat > /etc/nginx/snippets/healkap-api.conf <<NGX
-# Подключается внутри server { } сайта: /api — backend, /admin — панель.
+# Подключается внутри server { } сайта: /api — backend, /$HK_PANEL_PATH — панель.
 location ~ ^/api/public/background/ {
   proxy_pass http://127.0.0.1:$HK_PORT;
   proxy_set_header Host \$host;
@@ -159,7 +163,8 @@ location /api/ {
   proxy_read_timeout 30s;
   add_header Cache-Control "no-store" always;
 }
-location /admin/ {
+location = /$HK_PANEL_PATH { return 301 /$HK_PANEL_PATH/; }
+location /$HK_PANEL_PATH/ {
   root $HK_WEB_ADMIN_DIR;
   index index.html;
   add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;

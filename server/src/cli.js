@@ -19,7 +19,7 @@ if (cmd === 'migrate') {
   process.exit(0);
 }
 const db = makePool(cfg.databaseUrl);
-const link = (t) => `${cfg.origin}/admin/#enroll=${t}`;
+const link = (t) => `${cfg.origin}/${cfg.panelPath}/#enroll=${t}`;
 const cli = { role: 'superadmin', id: null };
 
 try {

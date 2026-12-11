@@ -8,6 +8,7 @@ export function loadConfig() {
     port: int('HK_PORT', 3100),
     host: env.HK_HOST || '127.0.0.1',
     domain: need('HK_DOMAIN'),                         // healk.site
+    panelPath: (env.HK_PANEL_PATH || 'garant').replace(/^\/+|\/+$/g, ''),
     origin: env.HK_ORIGIN || `https://${need('HK_DOMAIN')}`,
     rpId: env.HK_RP_ID || need('HK_DOMAIN'),            // домен для passkey
     rpName: env.HK_RP_NAME || 'HealKap',

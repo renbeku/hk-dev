@@ -11,7 +11,7 @@ sudo HK_DOMAIN=healk.site bash server/deploy/install.sh
 sudo healkap-ctl owner-init "Имя"       # ссылка настройки владельца
 ```
 
-Скрипт идемпотентный: ставит пакеты, создаёт swap, роли и базу PostgreSQL, секреты, systemd-службу `healkap-api`, `healkap-ctl`, копирует панель в `/var/www/healkap-admin/admin` и подключает `/api` и `/admin` в nginx. Настройки скрипта: переменные `HK_*` в начале `install.sh`.
+Скрипт идемпотентный: ставит пакеты, создаёт swap, роли и базу PostgreSQL, секреты, systemd-службу `healkap-api`, `healkap-ctl`, копирует панель в `/var/www/healkap-admin/garant` и подключает `/api` и `/admin` в nginx. Настройки скрипта: переменные `HK_*` в начале `install.sh`.
 
 ## Что где лежит
 | Что | Где |
@@ -20,7 +20,7 @@ sudo healkap-ctl owner-init "Имя"       # ссылка настройки в�
 | Настройки и секреты | `/etc/healkap/healkap.env` (600) |
 | Приватный ключ шифрования | `/etc/healkap/enc-private.key`: скопируйте в надёжное место и удалите с сервера |
 | База | PostgreSQL, база `healkap` |
-| Панель | `/var/www/healkap-admin/admin` |
+| Панель | `/var/www/healkap-admin/garant` |
 
 ## Обновление
 ```bash

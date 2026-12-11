@@ -3,7 +3,7 @@
 ## Устройство
 ```
 Браузер ──► nginx ──┬─ /            приложение пациента (статика, /var/www/healkap)
-                    ├─ /admin/      панель суперадмина (статика, /var/www/healkap-admin/admin)
+                    ├─ /garant/      панель суперадмина (статика, /var/www/healkap-admin/garant)
                     ├─ /p/ник       публичная страница врача или медцентра (одна оболочка, данные из API)
                     └─ /api/        backend (Node.js, 127.0.0.1:3100) ──► PostgreSQL
 ```

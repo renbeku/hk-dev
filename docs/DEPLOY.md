@@ -5,7 +5,7 @@
 1. Ставит nginx, PostgreSQL, Node.js 22, certbot.
 2. Копирует приложение пациента в `/var/www/healkap`.
 3. Создаёт роли и базу, применяет миграции, создаёт секреты в `/etc/healkap/healkap.env`.
-4. Запускает службу `healkap-api` (порт 3100) и подключает `/api`, `/admin/`, `/p/ник` в nginx.
+4. Запускает службу `healkap-api` (порт 3100) и подключает `/api`, `/garant/`, `/p/ник` в nginx.
 5. Получает сертификат HTTPS (нужен для passkey).
 
 Переменные окружения: `HK_DOMAIN` (домен), `HK_EMAIL` (почта для сертификата), `HK_SKIP_HTTPS=1`, а также `HK_PORT`, `HK_DB_NAME`, `HK_APP_DIR`, `HK_ENV_DIR`, `HK_WEB_DIR`, `HK_SWAP_MB`. Все настройки платформы: `server/.env.example`.
