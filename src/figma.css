@@ -58,7 +58,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 #feed{margin-top:18px}
 
 .post{border-radius:35px;padding:13px 11px;margin-bottom:14px}
-.media{aspect-ratio:395/579;border-radius:30px}
+.media{aspect-ratio:395/579;border-radius:0;margin:-13px -11px 0;width:auto}
+.post{overflow:hidden}
 .media-head{padding:13px 14px 40px 13px;gap:8px;background:linear-gradient(180deg,rgba(0,0,0,.2),rgba(0,0,0,0))}
 .media-head .ava,.review-head .ava{width:55px;height:55px;flex-shrink:0;border:0;border-radius:50%;overflow:hidden;
   background:rgba(255,255,255,.05);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
