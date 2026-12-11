@@ -262,9 +262,13 @@ async function pgAdmins(el) {
   const [list, rl] = await Promise.all([api('GET', '/admins'), api('GET', '/roles')]);
   el.append(h('div', { class: 'row sp', style: 'margin-bottom:10px' }, h('h2', { style: 'margin:0' }, 'Роли'), h('button', { class: 'btn primary sm', onclick: () => roleForm() }, '+ Создать роль')));
   el.append(h('div', { class: 'cards' }, [
-    h('div', { class: 'card role' }, h('div', { class: 'row sp' }, h('b', {}, 'Супер админ'), pill('всегда', 'green')), h('div', { class: 'muted' }, '1 администратор'), h('div', {}, 'Полный доступ ко всем функциям. Создаётся только на сервере.')),
-    ...rl.roles.map((r) => h('div', { class: 'card role' }, h('div', { class: 'row sp' }, h('b', {}, r.name), h('button', { class: 'btn sm', onclick: () => roleForm(r) }, 'Редактировать')), h('div', { class: 'muted' }, `${r.admins} админ(ов)`), h('div', {}, r.description || r.permissions.map((p) => PERMS[p]).join(', ') || 'Без прав'))),
+    ...rl.roles.map((r) => h('div', { class: 'card role' }, h('div', { class: 'row sp' }, h('b', {}, r.name), h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => roleForm(r) }, 'Редактировать'), h('button', { class: 'btn sm danger', onclick: () => delRole(r) }, 'Удалить'))), h('div', { class: 'muted' }, `${r.admins} админ(ов)`), h('div', {}, r.description || r.permissions.map((p) => PERMS[p]).join(', ') || 'Без прав'))),
   ]));
+  async function delRole(r) {
+    if (r.admins) return toast(`Роль назначена админам (${r.admins}). Сначала смените им роль.`);
+    const reason = await askReason('Удалить роль', `Роль «${r.name}» будет удалена. Админов с этой ролью нет. Действие записывается в журнал.`, { danger: true, okLabel: 'Удалить' });
+    if (reason) { await act(() => api('POST', `/roles/${r.id}/delete`, { reason }), 'Роль удалена'); reload(); }
+  }
   async function roleForm(r) {
     const name = h('input', { type: 'text', maxlength: 60, value: r?.name || '', placeholder: 'Название роли' }), desc = h('input', { type: 'text', maxlength: 300, value: r?.description || '', placeholder: 'Описание' }), box = h('div', {}, permBoxes(r?.permissions || []));
     const v = await formModal(r ? 'Роль: ' + r.name : 'Новая роль', [field('Название', name), field('Описание', desc), box, h('p', { class: 'muted' }, 'Изменение роли сразу меняет права всех админов с этой ролью.')], 'Далее', () => { if (name.value.trim().length < 2) throw new Error('Укажите название'); return { name: name.value.trim(), description: desc.value.trim(), permissions: picked(box) }; });
