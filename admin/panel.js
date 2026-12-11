@@ -502,20 +502,33 @@ async function pgSubs(el) {
 function bgStyle(b) { return b.type === 'image' ? `background-image:url("${b.value.replace(/["()\\]/g, '')}")` : `background:${b.value.replace(/[;"<>]/g, '')}`; }
 const sessionCard = () => h('div', { class: 'card row sp' }, h('div', {}, h('b', {}, 'Сеанс'), h('div', { class: 'muted' }, own(state.me) ? 'Владелец платформы' : 'Администратор')),
   h('button', { class: 'btn', onclick: async () => { await act(() => api('POST', '/auth/logout', {})); state.me = null; renderLogin(); } }, 'Выйти'));
+const prepareImage = async (file) => {
+  // Читаем файл как data:-адрес: политика безопасности страницы разрешает data:, но не blob:.
+  const src = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => rej(new Error('Не удалось прочитать файл.')); fr.readAsDataURL(file); });
+  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Не удалось прочитать изображение. Выберите JPG, PNG или WebP.')); i.src = src; });
+  const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+  c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.85).split(',')[1];
+};
+
+function panelBgCard(s) {
+  const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none' });
+  const pick = h('button', { class: 'btn primary', type: 'button', onclick: () => file.click() }, 'Выбрать изображение');
+  file.addEventListener('change', async () => {
+    const f = file.files[0]; if (!f) return; pick.disabled = true; pick.textContent = 'Загружаю…';
+    const ok = await act(async () => { const r = await api('POST', '/settings/background', { data: await prepareImage(f) }); await api('PUT', '/settings/panel-background', { url: r.url }); applyPanelBg(r.url); return true; }, 'Фон панели изменён');
+    pick.disabled = false; pick.textContent = 'Выбрать изображение'; file.value = ''; if (ok) { state.me.panelBg = localStorage.getItem('hk_panel_bg'); }
+  });
+  return h('div', { class: 'card' }, h('h2', {}, 'Фон панели'), h('p', { class: 'muted' }, 'Картинка за карточками этой панели. Приложение пользователей не меняется: для него есть «Дневной фон» и «Ночной фон» ниже.'),
+    h('div', { class: 'row' }, pick, h('button', { class: 'btn', onclick: () => act(async () => { await api('PUT', '/settings/panel-background', { url: null }); applyPanelBg(null); }, 'Стандартный фон возвращён') }, 'Вернуть стандартный'), file));
+}
 async function pgSettings(el) {
   el.append(sessionCard());
   const s = await api('GET', '/settings');
+  el.append(panelBgCard(s));
   // Фон с предпросмотром
   // Уменьшаем фото до 1600 px по длинной стороне и сохраняем как JPEG: быстрее грузится и проходит лимит сервера.
-  const prepareImage = async (file) => {
-    // Читаем файл как data:-адрес: политика безопасности страницы разрешает data:, но не blob:.
-    const src = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => rej(new Error('Не удалось прочитать файл.')); fr.readAsDataURL(file); });
-    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Не удалось прочитать изображение. Выберите JPG, PNG или WebP.')); i.src = src; });
-    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
-    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
-    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-    return c.toDataURL('image/jpeg', 0.85).split(',')[1];
-  };
   const mk = (title, cur) => {
     const type = h('select', {}, [['color', 'Цвет'], ['gradient', 'Градиент'], ['image', 'Изображение']].map(([v, t]) => h('option', { value: v, selected: cur.type === v }, t)));
     const val = h('input', { type: 'text', value: cur.value, maxlength: 500 }), pv = h('div', { class: 'preview' }, title);
@@ -590,9 +603,15 @@ async function pgSecurity(el) {
   }
 }
 
+const applyPanelBg = (url) => {
+  if (url && /^\/api\/public\/background\/[0-9a-f-]{36}$/.test(url)) { document.documentElement.style.setProperty('--panel-bg', `url("${url}")`); localStorage.setItem('hk_panel_bg', url); }
+  else { document.documentElement.style.removeProperty('--panel-bg'); localStorage.removeItem('hk_panel_bg'); }
+};
+applyPanelBg(localStorage.getItem('hk_panel_bg'));
 async function boot() {
   if (location.hash.startsWith('#enroll=')) return renderEnroll(location.hash.slice(8));
   try { state.me = await api('GET', '/me'); } catch { state.me = null; return renderLogin(); }
+  applyPanelBg(state.me.panelBg);
   render();
 }
 window.addEventListener('hashchange', () => location.reload());

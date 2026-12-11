@@ -54,6 +54,13 @@ test('фон-изображение: загрузка только владел�
   const ok = await S.owner.put('/api/panel/settings/theme', { day: { type: 'image', value: up.json.url }, night: { type: 'color', value: '#000000' }, reason: 'новый фон' });
   assert.equal(ok.status, 200);
   assert.equal((await app.inject({ method: 'GET', url: '/api/public/config' })).json().theme.day.value, up.json.url);
+  // Фон самой панели: только владелец, виден в /me всем админам
+  assert.equal((await S.admin.put('/api/panel/settings/panel-background', { url: up.json.url })).status, 403);
+  assert.equal((await S.owner.put('/api/panel/settings/panel-background', { url: 'https://evil.example/x.png' })).status, 400);
+  assert.equal((await S.owner.put('/api/panel/settings/panel-background', { url: up.json.url })).status, 200);
+  assert.equal((await S.admin.get('/api/panel/me')).json.panelBg, up.json.url);
+  assert.equal((await S.owner.put('/api/panel/settings/panel-background', { url: null })).status, 200);
+  assert.equal((await S.admin.get('/api/panel/me')).json.panelBg, null);
 });
 
 test('запись на приём: создание, перенос, отмена; все действия в журнале; чужие права не нужны', async () => {

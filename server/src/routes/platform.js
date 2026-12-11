@@ -66,6 +66,17 @@ export default async function (app) {
     return { id: r.rows[0].id, url: `/api/public/background/${r.rows[0].id}` };
   });
 
+  // Фон самой панели. Косметическая настройка владельца: отдельная от фона приложения, пользователей не затрагивает.
+  app.put('/panel-background', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['url'], additionalProperties: false, properties: { url: { type: ['string', 'null'], maxLength: 200 } } } } }, async (req) => {
+    if (req.body.url !== null) await checkBg(db, { type: 'image', value: req.body.url });
+    return tx(db, async (q) => {
+      const before = await getSetting(q, 'panel_bg');
+      await putSetting(q, 'panel_bg', { url: req.body.url }, req.auth.user.id);
+      await audit(q, { req, action: 'settings.panel_background', targetType: 'setting', targetId: 'panel_bg', before, after: { url: req.body.url } });
+      return { ok: true };
+    });
+  });
+
   app.post('/announcements', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['title', 'body'], properties: { title: { type: 'string', minLength: 1, maxLength: 120 }, body: { type: 'string', minLength: 1, maxLength: 2000 } } } } }, async (req) => {
     const r = await db.query('INSERT INTO announcements(title, body, created_by) VALUES($1,$2,$3) RETURNING id', [req.body.title, req.body.body, req.auth.user.id]);
     await audit(db, { req, action: 'announcement.publish', targetType: 'announcement', targetId: r.rows[0].id, after: req.body });

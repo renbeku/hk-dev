@@ -178,7 +178,8 @@ export default async function (app) {
 
   app.get('/me', { preHandler: app.panel() }, async (req) => {
     const cd = await db.query('SELECT global_lock_until FROM owner_state WHERE global_lock_until > now() LIMIT 1');
-    return { id: req.auth.user.id, role: req.auth.user.role, name: req.auth.user.display_name, permissions: req.auth.perms, cooldownUntil: cd.rows[0]?.global_lock_until ?? null };
+    return { id: req.auth.user.id, role: req.auth.user.role, name: req.auth.user.display_name, permissions: req.auth.perms, cooldownUntil: cd.rows[0]?.global_lock_until ?? null,
+      panelBg: (await db.query(`SELECT value->>'url' AS url FROM platform_settings WHERE key = 'panel_bg'`)).rows[0]?.url ?? null };
   });
 
   // ---- Сеансы ----
