@@ -555,7 +555,7 @@ const prepareImage = async (file) => {
 
 function panelTitleCard() {
   const inp = h('input', { type: 'text', maxlength: 40, value: state.me.panelTitle || '', placeholder: 'Надпись в шапке' });
-  return h('div', { class: 'card' }, h('h2', {}, 'Надпись в шапке'), h('p', { class: 'muted' }, 'Показывается рядом с логотипом на Главной. До 40 символов.'), inp,
+  return h('div', { class: 'card' }, h('h2', {}, 'Надпись в шапке'), inp,
     h('button', { class: 'btn primary', onclick: async () => { const r = await act(() => api('PUT', '/settings/panel-title', { text: inp.value }), 'Надпись сохранена'); if (r) { state.me.panelTitle = r.text; inp.value = r.text; } } }, 'Сохранить'));
 }
 // ---- Сообщения от имени HealKap: текст, фото, видео, документ, аудио, геолокация; в чат и/или в ленту; всем или выбранным ----
@@ -689,7 +689,7 @@ async function hkHistoryCard() {
     h('div', {}, r.body || (r.attachments ? 'Вложение' : 'Геолокация')), h('div', { class: 'muted' }, `${fmt(r.created_at)}${r.attachments ? ` · вложений ${r.attachments}` : ''}${r.has_location ? ' · геолокация' : ''}`)))) : h('p', { class: 'muted' }, 'Пока ничего не отправляли'));
 }
 
-function bgCard(title, text, endpoint, getUrl, apply) {
+function bgCard(title, _text, endpoint, getUrl, apply) {
   const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none' });
   const pick = h('button', { class: 'btn primary', type: 'button', onclick: () => file.click() }, 'Выбрать изображение');
   file.addEventListener('change', async () => {
@@ -697,7 +697,7 @@ function bgCard(title, text, endpoint, getUrl, apply) {
     await act(async () => { const r = await api('POST', '/settings/background', { data: await prepareImage(f) }); await api('PUT', endpoint, { url: r.url }); apply(r.url); return true; }, 'Фон изменён');
     pick.disabled = false; pick.textContent = 'Выбрать изображение'; file.value = '';
   });
-  return h('div', { class: 'card' }, h('h2', {}, title), h('p', { class: 'muted' }, text),
+  return h('div', { class: 'card' }, h('h2', {}, title),
     h('div', { class: 'row' }, pick, h('button', { class: 'btn', onclick: () => act(async () => { await api('PUT', endpoint, { url: null }); apply(null); }, 'Фон сброшен') }, 'Вернуть стандартный'), file));
 }
 function panelBgCard(s) {
@@ -709,34 +709,24 @@ function adminBgCard() {
 async function pgSettings(el) {
   const s = await api('GET', '/settings');
   el.append(panelTitleCard(), lockCard(), panelBgCard(s), adminBgCard());
-  // Фон с предпросмотром
-  // Уменьшаем фото до 1600 px по длинной стороне и сохраняем как JPEG: быстрее грузится и проходит лимит сервера.
-  const mk = (title, cur) => {
-    const type = h('select', {}, [['color', 'Цвет'], ['gradient', 'Градиент'], ['image', 'Изображение']].map(([v, t]) => h('option', { value: v, selected: cur.type === v }, t)));
-    const val = h('input', { type: 'text', value: cur.value, maxlength: 500 }), pv = h('div', { class: 'preview' }, title);
+  // Фон платформы (дневной и ночной): те же карточки, что и у фона панели. Видят все пользователи, поэтому нужна причина.
+  const theme = { day: s.theme.day, night: s.theme.night };
+  const themeCard = (key, title, dflt) => {
     const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none' });
-    const pick = h('button', { class: 'btn', type: 'button', onclick: () => file.click() }, 'Выбрать изображение');
-    const imgBox = h('div', {}, pick, file, h('p', { class: 'muted', style: 'margin-top:8px' }, 'JPG, PNG или WebP. Фото уменьшится автоматически. Изображение заменит фон только после «Сохранить фон».'));
-    const upd = () => {
-      const isImg = type.value === 'image';
-      val.style.display = isImg ? 'none' : ''; imgBox.style.display = isImg ? '' : 'none';
-      pv.style.cssText = bgStyle({ type: type.value, value: val.value }) + (isImg ? ';background-size:cover;background-position:center' : '');
+    const pick = h('button', { class: 'btn primary', type: 'button', onclick: () => file.click() }, 'Выбрать изображение');
+    const save = async (next, ok) => {
+      const r = await askReason(title, 'Увидят все пользователи.'); if (!r) return false;
+      return act(() => api('PUT', '/settings/theme', { day: key === 'day' ? next : theme.day, night: key === 'night' ? next : theme.night, reason: r }), ok).then((v) => { if (v) theme[key] = next; return v; });
     };
     file.addEventListener('change', async () => {
-      const f = file.files[0]; if (!f) return;
-      pick.disabled = true; pick.textContent = 'Загружаю…';
-      const r = await act(async () => api('POST', '/settings/background', { data: await prepareImage(f) }), 'Изображение загружено');
-      pick.disabled = false; pick.textContent = 'Выбрать другое изображение'; file.value = '';
-      if (r) { val.value = r.url; upd(); }
+      const f = file.files[0]; if (!f) return; pick.disabled = true; pick.textContent = 'Загружаю…';
+      try { const up = await act(async () => api('POST', '/settings/background', { data: await prepareImage(f) })); if (up) await save({ type: 'image', value: up.url }, 'Фон сохранён'); } finally { pick.disabled = false; pick.textContent = 'Выбрать изображение'; file.value = ''; }
     });
-    type.addEventListener('change', () => { if (type.value === 'image' && !val.value.startsWith('/api/')) val.value = ''; else if (type.value !== 'image' && val.value.startsWith('/api/')) val.value = type.value === 'gradient' ? 'linear-gradient(135deg,#0b1220,#1b2a49)' : '#0b1220'; upd(); });
-    val.addEventListener('input', upd); upd();
-    return { node: h('div', {}, h('h2', {}, title), type, val, imgBox, h('div', { style: 'height:8px' }), pv), get: () => ({ type: type.value, value: val.value.trim() }) };
+    return h('div', { class: 'card' }, h('h2', {}, title), h('div', { class: 'row' }, pick, h('button', { class: 'btn', onclick: () => save(dflt, 'Фон сброшен') }, 'Вернуть стандартный'), file));
   };
-  const day = mk('Дневной фон', s.theme.day), night = mk('Ночной фон', s.theme.night);
-  el.append(h('div', { class: 'card' }, day.node, h('div', { style: 'height:12px' }), night.node, h('button', { class: 'btn primary', style: 'margin-top:12px', onclick: async () => { const r = await askReason('Сохранить фон', 'Увидят все пользователи.'); if (r) act(() => api('PUT', '/settings/theme', { day: day.get(), night: night.get(), reason: r }), 'Фон сохранён'); } }, 'Сохранить фон')));
+  el.append(themeCard('day', 'Дневной фон', { type: 'color', value: '#f2f6fb' }), themeCard('night', 'Ночной фон', { type: 'color', value: '#0b1220' }));
   // Режим обслуживания
-  el.append(h('div', { class: 'card' }, h('h2', {}, 'Режим обслуживания'), h('p', { class: 'muted' }, 'Приложение закрывается для пользователей. Вход в эту панель остаётся доступным.'),
+  el.append(h('div', { class: 'card' }, h('h2', {}, 'Режим обслуживания'), 
     s.maintenance.enabled ? h('button', { class: 'btn primary', onclick: () => act(() => api('POST', '/settings/maintenance/disable', {}), 'Платформа снова работает').then(reload) }, 'Вернуть платформу в рабочий режим')
       : h('button', { class: 'btn danger', onclick: async () => { const r = await askReason('Включить режим обслуживания', 'Приложение станет недоступно пользователям.', { danger: true, okLabel: 'Включить' }); if (r) act(() => api('POST', '/settings/maintenance/enable', { confirm: true, reason: r, message: 'Идут технические работы. Скоро вернёмся.' }), 'Режим обслуживания включён').then(reload); } }, 'Включить режим обслуживания')));
   // Отключение функций
@@ -837,7 +827,7 @@ function lockCard() {
   const box = h('div', { class: 'card' });
   const draw = () => {
     const on = lockOn(), face = localStorage.getItem(LK.faceid) === '1';
-    box.replaceChildren(h('h2', {}, 'Блокировка приложения'), h('p', { class: 'muted' }, 'Код и Face ID спрашиваются при каждом открытии панели и при возврате в неё. Код хранится только на этом устройстве.'),
+    box.replaceChildren(h('h2', {}, 'Блокировка приложения'), 
       h('div', { class: 'row sp' }, h('span', {}, 'Код-пароль'), on ? h('span', { class: 'row' }, h('button', { class: 'btn sm', onclick: async () => { if (await newCode()) { toast('Код изменён'); draw(); } } }, 'Изменить'),
         h('button', { class: 'btn sm danger', onclick: async () => { const c = await codePad('Введите текущий код', { cancel: true }); if (c && await checkLockCode(c)) { localStorage.removeItem(LK.code); localStorage.removeItem(LK.faceid); draw(); } else if (c) toast('Неверный код'); } }, 'Выключить'))
         : h('button', { class: 'btn primary sm', onclick: async () => { if (await newCode()) { localStorage.setItem(LK.faceid, window.PublicKeyCredential ? '1' : '0'); draw(); } } }, 'Включить')),
