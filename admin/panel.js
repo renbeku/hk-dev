@@ -83,7 +83,7 @@ const askReason = (title, text, { danger = false, okLabel = 'Подтверди�
 
 // ---- Вход и настройка ----
 function renderLogin(msg) {
-  $app.replaceChildren(h('div', { class: 'center' }, h('h1', {}, 'HealKap'), h('p', { class: 'muted' }, 'Панель управления платформой. Вход только по ключу доступа.'),
+  $app.replaceChildren(h('div', { class: 'center' }, h('img', { class: 'logo big', src: 'assets/shield.png', alt: 'HealKap', width: 96, height: 118 }), h('h1', {}, 'HealKap'), h('p', { class: 'muted' }, 'Панель управления платформой. Вход только по ключу доступа.'),
     msg ? h('p', { class: 'banner red' }, msg) : null,
     h('button', { class: 'btn primary', style: 'width:100%', onclick: async (e) => { e.target.disabled = true; try { await passkeyLogin(); await boot(); } catch (er) { renderLogin(er.name === 'NotAllowedError' ? 'Вход отменён.' : er.message); } } }, 'Войти с Face ID / ключом')));
 }
@@ -159,8 +159,7 @@ async function render() {
   const title = state.page === 'home' ? (own(state.me) ? 'Супер Админ' : 'Админ') : PAGE_DEFS[state.page].title;
   const seg = cur.pages.filter(visible);
   $app.replaceChildren(h('div', { class: 'shell' }, h('aside', { class: 'side' }, h('div', { class: 'brand' }, 'HealKap · панель'), tabs),
-    h('div', { class: 'col' }, h('header', { class: 'top' }, h('h1', {}, title), h('span', { class: 'pill' }, own(state.me) ? 'Владелец' : 'Админ'),
-      h('button', { class: 'btn sm', onclick: async () => { await act(() => api('POST', '/auth/logout', {})); state.me = null; renderLogin(); } }, 'Выйти')), main)));
+    h('div', { class: 'col' }, h('header', { class: 'top' }, h('img', { class: 'logo', src: 'assets/shield.png', alt: 'HealKap', width: 44, height: 54 }), state.page === 'home' ? null : h('h1', {}, title)), main)));
   if (seg.length > 1) main.append(h('div', { class: 'tabsub pages' }, seg.map((p) => h('button', { class: 'chip ' + (state.page === p ? 'on' : ''), onclick: () => go(p) }, PAGE_DEFS[p].title))));
   if (state.me.cooldownUntil) main.append(h('div', { class: 'banner' }, `После смены ключей глобальные изменения закрыты до ${fmt(state.me.cooldownUntil)}.`));
   try { await PAGES[state.page](main); } catch (e) { main.append(h('div', { class: 'banner red' }, e.message)); }
@@ -183,6 +182,17 @@ async function download(path, name) {
 // ---- Страницы ----
 async function pgHome(el) {
   const d = await api('GET', '/dashboard');
+  const spark = (rows, color) => {
+    const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), mx = Math.max(1, ...rows.map((x) => x.n));
+    svg.setAttribute('viewBox', '0 0 280 44'); svg.setAttribute('class', 'spark'); svg.setAttribute('preserveAspectRatio', 'none');
+    const pts = rows.map((x, i) => `${(i / (rows.length - 1)) * 280},${40 - (x.n / mx) * 34}`).join(' ');
+    const area = document.createElementNS(ns, 'polygon'); area.setAttribute('points', `0,44 ${pts} 280,44`); area.setAttribute('fill', color); area.setAttribute('opacity', '.18'); svg.append(area);
+    const pl = document.createElementNS(ns, 'polyline'); pl.setAttribute('points', pts); pl.setAttribute('fill', 'none'); pl.setAttribute('stroke', color); pl.setAttribute('stroke-width', '2'); pl.setAttribute('stroke-linejoin', 'round'); svg.append(pl);
+    return svg;
+  };
+  el.append(h('div', { class: 'card' }, h('h2', {}, 'Работа платформы'), h('p', { class: 'muted', style: 'margin:0 0 6px' }, 'За последние 14 дней'),
+    [['Новые профили', d.charts.profiles, '#4a9ae8'], ['Записи на приём', d.charts.appointments, '#7fe0c6'], ['Новые отзывы', d.charts.reviews, '#f0b46a']].map(([t, rows, c]) =>
+      h('div', { class: 'chart' }, h('div', { class: 'row sp' }, h('span', { class: 'muted' }, t), h('b', {}, rows.reduce((a, x) => a + x.n, 0))), spark(rows, c)))));
   el.append(h('div', { class: 'card row sp' }, h('div', {}, h('b', {}, 'Статус платформы'), h('div', { class: 'muted' }, d.maintenance.enabled ? 'Режим обслуживания включён' : 'Работает в штатном режиме')), pill(d.maintenance.enabled ? 'Обслуживание' : 'Онлайн', d.maintenance.enabled ? 'red' : 'green')));
   if (d.pendingRecovery) el.append(h('div', { class: 'banner red' }, 'Есть заявка на восстановление доступа. Если это не вы, отмените её в разделе «Безопасность».'));
   el.append(h('div', { class: 'menu' }, Object.entries(PAGE_DEFS).filter(([id]) => visible(id)).map(([id, p]) => {
@@ -490,7 +500,10 @@ async function pgSubs(el) {
 }
 
 function bgStyle(b) { return b.type === 'image' ? `background-image:url("${b.value.replace(/["()\\]/g, '')}")` : `background:${b.value.replace(/[;"<>]/g, '')}`; }
+const sessionCard = () => h('div', { class: 'card row sp' }, h('div', {}, h('b', {}, 'Сеанс'), h('div', { class: 'muted' }, own(state.me) ? 'Владелец платформы' : 'Администратор')),
+  h('button', { class: 'btn', onclick: async () => { await act(() => api('POST', '/auth/logout', {})); state.me = null; renderLogin(); } }, 'Выйти'));
 async function pgSettings(el) {
+  el.append(sessionCard());
   const s = await api('GET', '/settings');
   // Фон с предпросмотром
   // Уменьшаем фото до 1600 px по длинной стороне и сохраняем как JPEG: быстрее грузится и проходит лимит сервера.
@@ -567,6 +580,7 @@ async function pgAudit(el) {
 }
 
 async function pgSecurity(el) {
+  el.append(sessionCard());
   const ss = await api('GET', '/sessions');
   el.append(h('div', { class: 'card' }, h('div', { class: 'row sp' }, h('h2', {}, 'Активные сеансы'), h('button', { class: 'btn sm', onclick: () => act(() => api('POST', '/sessions/revoke-others', {}), 'Остальные сеансы завершены').then(reload) }, 'Завершить остальные')),
     h('div', { class: 'list' }, ss.map((s) => h('div', { class: 'row sp' }, h('div', {}, h('b', {}, s.display_name), s.current ? h('span', { class: 'badge green' }, 'Этот') : null, h('div', { class: 'muted' }, `${fmt(s.last_seen_at)} · ${s.ip || ''} · ${(s.user_agent || '').slice(0, 50)}`)), !s.current ? h('button', { class: 'btn sm danger', onclick: () => act(() => api('POST', `/sessions/${s.id}/revoke`, {}), 'Сеанс завершён').then(reload) }, 'Завершить') : null)))));

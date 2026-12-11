@@ -164,3 +164,35 @@ nav.tabs button.on { color:var(--blue); font-weight:600; }
 /* Поля даты и времени на iPhone не должны вылезать за карточку */
 input[type=date], input[type=datetime-local] { display:block; width:100%; max-width:100%; min-width:0; box-sizing:border-box; -webkit-appearance:none; appearance:none; min-height:46px; color:#fff; text-align:left; }
 input[type=date]::-webkit-date-and-time-value, input[type=datetime-local]::-webkit-date-and-time-value { text-align:left; }
+
+/* ===== Чёрное стекло на фото (как в приложении пациента) ===== */
+:root { --glass:rgba(8,10,14,.58); --glass-strong:rgba(10,12,17,.86); --stroke:rgba(255,255,255,.12); --bg:#05070a; }
+html { background:var(--bg); } body { background:transparent; }
+body::before { background:linear-gradient(180deg, rgba(0,0,0,.18), rgba(0,0,0,.4)), url('assets/bg.jpg') center/cover no-repeat; z-index:-1; }
+.card, nav.tabs, .banner, .shell > .side, .menu-item, .row-card, .modal > div {
+  background:var(--glass); border:1px solid var(--stroke);
+  -webkit-backdrop-filter:blur(22px) saturate(140%); backdrop-filter:blur(22px) saturate(140%);
+  box-shadow:0 8px 28px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.07);
+}
+.modal > div { background:var(--glass-strong); }
+nav.tabs { background:rgba(8,10,14,.66); }
+.menu-item:active, .row-card:active { background:rgba(255,255,255,.08); }
+.banner { background:rgba(8,10,14,.58); border-color:rgba(240,180,106,.4); }
+.banner.red { background:rgba(74,24,36,.62); border-color:rgba(255,122,127,.45); }
+.btn { background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.16); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); }
+.btn.primary { background:var(--blue-btn); border-color:rgba(255,255,255,.25); }
+.btn.danger { background:rgba(122,37,48,.85); }
+.chip { background:rgba(8,10,14,.5); border-color:var(--stroke); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); }
+.chip.on { background:rgba(255,255,255,.14); }
+input[type=text], input[type=search], input[type=number], input[type=date], input[type=datetime-local], select, textarea { background:rgba(0,0,0,.42); border-color:var(--stroke); }
+.status, .badge, .pill { background:rgba(255,255,255,.1); }
+.status.green, .badge.green { background:rgba(23,48,47,.85); } .status.red, .badge.red { background:rgba(74,24,36,.85); } .status.gold, .badge.gold { background:rgba(74,52,32,.85); }
+.spark { background:rgba(0,0,0,.28); }
+.top { background:transparent; display:flex; align-items:center; gap:12px; padding:6px 4px; }
+.top h1 { font-size:26px; flex:1; }
+.logo { width:44px; height:auto; display:block; filter:drop-shadow(0 4px 12px rgba(40,120,255,.45)); }
+.logo.big { width:96px; margin:0 auto 14px; }
+.chart { margin:10px 0 4px; } .chart .spark { height:44px; margin-top:4px; }
+.top { position:relative; }
+@media (max-width:859px) { .shell > .side { background:none; border:0; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; padding:0; margin:0; } }
+.tabsub.pages .chip { background:transparent; -webkit-backdrop-filter:none; backdrop-filter:none; }
