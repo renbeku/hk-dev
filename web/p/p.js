@@ -63,6 +63,7 @@ function render(d) {
   if (d.hours) about.push(row('clock', 'График работы', d.hours));
   if (d.address || d.city) about.push(row('pinf', 'Адрес', [d.city, d.address].filter(Boolean).join(', ')));
   if (d.languages.length) about.push(row('card', 'Языки', d.languages.join(', ')));
+  if ((d.clinics || []).length) about.push('<h3 class="desc-title">Место работы</h3>' + d.clinics.map((c) => row('pinf', c.name, [c.city, c.address].filter(Boolean).join(', ') || 'Медцентр', '/p/' + encodeURIComponent(c.nick))).join(''));
   if (d.bio) about.push(`<h3 class="desc-title">Описание</h3><p class="desc">${esc(d.bio).replace(/\n/g, '<br>')}</p>`);
   if (d.education.length) about.push(`<h3 class="desc-title">Образование и сертификаты</h3>` + d.education.map((e) => row('docs', e.title, [e.place, e.year].filter(Boolean).join(', ') || ' ')).join(''));
   const staff = org ? `<div class="org-docs frost"><b>Наши врачи</b><small>Врачей: <em>${d.staff.length}</em></small></div>` + (d.staff.length ? d.staff.map((s) => {

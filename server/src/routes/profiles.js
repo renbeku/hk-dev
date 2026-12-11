@@ -117,12 +117,17 @@ export default async function (app) {
               (SELECT id FROM profile_media m WHERE m.profile_id = dp.user_id AND m.kind = 'avatar' ORDER BY pos, created_at LIMIT 1) AS avatar_id
          FROM clinic_staff s JOIN profiles dp ON dp.user_id = s.doctor_id JOIN users u ON u.id = dp.user_id
         WHERE s.clinic_id = $1 AND dp.published AND u.status = 'active' ORDER BY u.display_name`, [p.user_id])).rows.map(({ id, avatar_id, rating, ...r }) => ({ ...r, rating: rating ? Number(rating) : null, avatar: avatar_id ? `/api/public/profile-media/${avatar_id}` : null })) : [];
+    // Врач видит медцентры, которые добавили его в свой список: они показываются как место работы.
+    const clinics = p.kind === 'doctor' ? (await db.query(
+      `SELECT cp.nick, u.display_name AS name, u.city, cp.address
+         FROM clinic_staff s JOIN profiles cp ON cp.user_id = s.clinic_id JOIN users u ON u.id = cp.user_id
+        WHERE s.doctor_id = $1 AND cp.published AND cp.nick IS NOT NULL AND u.status = 'active' ORDER BY u.display_name`, [p.user_id])).rows : [];
     const reviews = (await db.query(`SELECT rating, left(body, 600) AS body, created_at FROM reviews WHERE profile_id = $1 AND status = 'published' ORDER BY created_at DESC LIMIT 20`, [p.user_id])).rows;
     reply.header('Cache-Control', 'public, max-age=60');
     return { kind: p.kind, nick: p.nick, name: p.display_name, plan: p.plan, verified: p.verified, celebrity: p.celebrity, specialty: p.specialty, city: p.city, experienceYears: p.experience_years,
       bio: p.bio, address: p.address, phone: p.public_phone, hours: p.hours, languages: p.languages, education: p.education, services: p.services,
       rating: p.rating ? Number(p.rating) : null, reviewsCount: p.reviews, reviews,
-      avatar: m.find((x) => x.kind === 'avatar')?.url ?? null, gallery: m.filter((x) => x.kind === 'gallery').map((x) => x.url), staff };
+      avatar: m.find((x) => x.kind === 'avatar')?.url ?? null, gallery: m.filter((x) => x.kind === 'gallery').map((x) => x.url), staff, clinics };
   });
   app.get('/public/profile-media/:id', { config: { rateLimit: { max: 300, timeWindow: '1 minute' } }, ...params }, async (req, reply) => {
     const m = (await db.query(`SELECT m.mime, m.data FROM profile_media m JOIN profiles p ON p.user_id = m.profile_id JOIN users u ON u.id = p.user_id WHERE m.id = $1 AND p.published AND u.status = 'active'`, [req.params.id])).rows[0];
