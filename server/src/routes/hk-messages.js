@@ -80,6 +80,7 @@ export default async function (app) {
 
   // Списки для кнопок «Специальность» и «Город».
   app.get('/panel/hk/facets', { preHandler: owner() }, async () => ({
+    adminRoles: (await db.query(`SELECT r.id, r.name, count(u.id)::int n FROM admin_roles r LEFT JOIN admin_profiles ap ON ap.role_id = r.id LEFT JOIN users u ON u.id = ap.user_id AND u.status = 'active' GROUP BY r.id ORDER BY r.name`)).rows,
     specialties: (await db.query(`SELECT p.specialty AS name, count(*)::int n FROM profiles p JOIN users u ON u.id = p.user_id WHERE u.status = 'active' AND p.specialty <> '' GROUP BY 1 ORDER BY 1`)).rows,
     cities: (await db.query(`SELECT city AS name, count(*)::int n FROM users WHERE status = 'active' AND city <> '' GROUP BY 1 ORDER BY 1`)).rows,
   }));
@@ -94,7 +95,7 @@ export default async function (app) {
       location: { type: ['object', 'null'], additionalProperties: false, required: ['lat', 'lng'], properties: { lat: { type: 'number', minimum: -90, maximum: 90 }, lng: { type: 'number', minimum: -180, maximum: 180 }, label: { type: 'string', maxLength: 120 } } },
       audience: {
         type: 'object', required: ['type'], additionalProperties: false,
-        properties: { type: { enum: ['all', 'roles', 'users', 'specialty', 'city'] }, roles: { type: 'array', maxItems: 4, items: { enum: ROLES } }, specialties: { type: 'array', maxItems: 30, items: { type: 'string', maxLength: 80 } }, cities: { type: 'array', maxItems: 30, items: { type: 'string', maxLength: 80 } }, ids: { type: 'array', maxItems: MAX_PEOPLE, uniqueItems: true, items: uuid } },
+        properties: { type: { enum: ['all', 'filter', 'users'] }, adminRoleIds: { type: 'array', maxItems: 30, uniqueItems: true, items: uuid }, roles: { type: 'array', maxItems: 4, items: { enum: ROLES } }, specialties: { type: 'array', maxItems: 30, items: { type: 'string', maxLength: 80 } }, cities: { type: 'array', maxItems: 30, items: { type: 'string', maxLength: 80 } }, ids: { type: 'array', maxItems: MAX_PEOPLE, uniqueItems: true, items: uuid } },
       },
     },
   };
@@ -104,12 +105,18 @@ export default async function (app) {
     const location = b.location ? { lat: b.location.lat, lng: b.location.lng, label: (b.location.label || '').replace(/[\u0000-\u001f]/g, '').trim() } : null;
     if (!text && !mediaIds.length && !location) throw new HttpError(400, 'empty_message');
     const a = b.audience;
-    if (a.type === 'roles' && !a.roles?.length) throw new HttpError(400, 'bad_audience');
     if (a.type === 'users' && !a.ids?.length) throw new HttpError(400, 'bad_audience');
-    if ((a.type === 'specialty' && !a.specialties?.length) || (a.type === 'city' && !a.cities?.length)) throw new HttpError(400, 'bad_audience');
     if (a.type !== 'all' && b.channels.includes('feed')) throw new HttpError(400, 'feed_all_only'); // в ленту — только всем
-    const uniq = (x) => [...new Set(x.map((v) => v.trim()).filter(Boolean))].sort();
-    const audience = a.type === 'specialty' ? { type: 'specialty', specialties: uniq(a.specialties) } : a.type === 'city' ? { type: 'city', cities: uniq(a.cities) } : a.type === 'all' ? { type: 'all' } : a.type === 'roles' ? { type: 'roles', roles: [...new Set(a.roles)].sort() } : { type: 'users', ids: [...new Set(a.ids)].sort() };
+    const uniq = (x = []) => [...new Set(x.map((v) => v.trim()).filter(Boolean))].sort();
+    let audience;
+    if (a.type === 'all') audience = { type: 'all' };
+    else if (a.type === 'users') audience = { type: 'users', ids: [...new Set(a.ids)].sort() };
+    else {
+      // Фильтр: роли, админ-роли, специальности и города сочетаются через «и»; пустой список = без ограничения.
+      const roles = [...new Set(a.roles || [])].sort();
+      audience = { type: 'filter', roles, adminRoleIds: roles.includes('admin') ? [] : [...new Set(a.adminRoleIds || [])].sort(), specialties: uniq(a.specialties), cities: uniq(a.cities) };
+      if (!roles.length && !audience.adminRoleIds.length && !audience.specialties.length && !audience.cities.length) throw new HttpError(400, 'bad_audience');
+    }
     if (mediaIds.length) {
       const ok = (await db.query(`SELECT count(*)::int n FROM hk_media m WHERE id = ANY($1::uuid[]) AND NOT EXISTS (SELECT 1 FROM hk_post_media p WHERE p.media_id = m.id)`, [mediaIds])).rows[0].n;
       if (ok !== mediaIds.length) throw new HttpError(400, 'bad_media');
@@ -117,9 +124,23 @@ export default async function (app) {
     return { channels: [...b.channels].sort(), text, mediaIds, location, audience };
   }
   const WHERE = `u.status = 'active' AND u.role IN ('patient','doctor','clinic','admin')`;
-  const audSql = (a) => a.type === 'all' ? { sql: WHERE, args: [] } : a.type === 'specialty' ? { sql: `${WHERE} AND u.id IN (SELECT user_id FROM profiles WHERE specialty = ANY($1::text[]))`, args: [a.specialties] } : a.type === 'city' ? { sql: `${WHERE} AND u.city = ANY($1::text[])`, args: [a.cities] } : a.type === 'roles' ? { sql: `${WHERE} AND u.role = ANY($1::text[])`, args: [a.roles] } : { sql: `${WHERE} AND u.id = ANY($1::uuid[])`, args: [a.ids] };
+  const audSql = (a) => {
+    if (a.type === 'all') return { sql: WHERE, args: [] };
+    if (a.type === 'users') return { sql: `${WHERE} AND u.id = ANY($1::uuid[])`, args: [a.ids] };
+    return { sql: `${WHERE}
+      AND ((cardinality($1::text[]) = 0 AND NOT $2::boolean AND cardinality($3::uuid[]) = 0) OR u.role = ANY($1::text[])
+           OR (u.role = 'admin' AND ($2::boolean OR EXISTS (SELECT 1 FROM admin_profiles ap WHERE ap.user_id = u.id AND ap.role_id = ANY($3::uuid[])))))
+      AND (cardinality($4::text[]) = 0 OR u.city = ANY($4::text[]))
+      AND (cardinality($5::text[]) = 0 OR u.id IN (SELECT user_id FROM profiles WHERE specialty = ANY($5::text[])))`,
+      args: [a.roles.filter((r) => r !== 'admin'), a.roles.includes('admin'), a.adminRoleIds, a.cities, a.specialties] };
+  };
   async function count(q, a) { const { sql, args } = audSql(a); return (await q.query(`SELECT count(*)::int n FROM users u WHERE ${sql}`, args)).rows[0].n; }
   const digest = (n, count, exp) => hmac(cfg.hmacKey, `${JSON.stringify(n)}|${count}|${exp}`);
+  app.post('/panel/hk/audience/count', { preHandler: owner(), config: { rateLimit: { max: 120, timeWindow: '1 minute' } }, schema: { body: { type: 'object', required: ['audience'], properties: { audience: bodySchema.properties.audience } } } }, async (req) => {
+    const a = req.body.audience;
+    const n = await normalize({ channels: ['chat'], body: 'x', audience: a });
+    return { recipients: await count(db, n.audience) };
+  });
 
   app.post('/panel/hk/messages/preview', { preHandler: owner(), schema: { body: bodySchema } }, async (req) => {
     const n = await normalize(req.body), c = await count(db, n.audience);

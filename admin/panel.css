@@ -252,3 +252,8 @@ body::before { background:linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,.28)
 .lock .pad .ghost { background:transparent; border-color:transparent; font-size:15px; font-weight:500; }
 .lock .err { color:#ff8d8d; min-height:20px; margin:0; }
 body.veil #app { filter:blur(30px); }
+
+/* Ряды кнопок переносятся, а не прокручиваются вбок */
+.card .tabsub { flex-wrap:wrap; overflow:visible; }
+.fgroup { margin:10px 0; } .fgroup .muted { margin:2px 0 4px; font-size:14px; }
+main, .col { padding-bottom:calc(110px + env(safe-area-inset-bottom)); }

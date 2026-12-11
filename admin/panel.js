@@ -551,7 +551,7 @@ async function uploadMedia(file) {
   return data;
 }
 function hkComposerCard() {
-  const st = { channels: new Set(['chat']), audience: 'all', roles: new Set(), specs: new Set(), cities: new Set(), facets: null, people: new Map(), media: [], location: null };
+  const st = { channels: new Set(['chat']), audience: 'all', roles: new Set(), specs: new Set(), cities: new Set(), adminRoles: new Set(), facets: null, people: new Map(), media: [], location: null };
   const text = h('textarea', { rows: 4, maxlength: 4000, placeholder: 'Текст сообщения' });
   const attList = h('div', { class: 'att-list' }), chanBox = h('div', { class: 'tabsub' }), audBox = h('div', { class: 'tabsub' }), audExtra = h('div');
   const drawAtt = () => attList.replaceChildren(...st.media.map((m, i) => h('div', { class: 'att' },
@@ -592,21 +592,34 @@ function hkComposerCard() {
   }));
   const people = h('div', { class: 'att-list' }), found = h('div', { class: 'att-list' });
   const drawPeople = () => people.replaceChildren(...[...st.people].map(([id, p]) => h('button', { class: 'chip on', onclick: () => { st.people.delete(id); drawPeople(); } }, `${p.name} ×`)));
-  const facetChips = (key, set, empty) => {
-    const r = st.facets ? st.facets[key] : null;
-    if (!r) return [h('p', { class: 'muted' }, 'Загружаю…')];
-    if (!r.length) return [h('p', { class: 'muted' }, empty)];
-    return [h('div', { class: 'att-list' }, r.map((f) => h('button', { class: 'chip ' + (set.has(f.name) ? 'on' : ''), onclick: () => { set.has(f.name) ? set.delete(f.name) : set.add(f.name); drawAud(); } }, `${f.name} · ${f.n}`)))];
+  // Фильтр: роли, специальность и город сочетаются через «и». Пустой список = «любые». Число подходящих людей считает сервер.
+  const countEl = h('p', { class: 'muted' }); let ct;
+  const filterAud = () => ({ type: 'filter', roles: [...st.roles], adminRoleIds: st.roles.has('admin') ? [] : [...st.adminRoles], specialties: [...st.specs], cities: [...st.cities] });
+  const refreshCount = () => {
+    clearTimeout(ct);
+    const aud = st.audience === 'filter' ? filterAud() : null;
+    if (!aud) { countEl.textContent = ''; return; }
+    if (!aud.roles.length && !aud.adminRoleIds.length && !aud.specialties.length && !aud.cities.length) { countEl.textContent = 'Выберите хотя бы одно условие или используйте «Всем».'; return; }
+    countEl.textContent = 'Считаю…';
+    ct = setTimeout(async () => { try { const r = await api('POST', '/hk/audience/count', { audience: aud }); countEl.textContent = `Подходит человек: ${r.recipients}`; } catch (e) { countEl.textContent = ''; } }, 250);
   };
+  const group = (title, hint, nodes) => h('div', { class: 'fgroup' }, h('label', {}, title), hint ? h('p', { class: 'muted' }, hint) : null, h('div', { class: 'att-list' }, nodes));
+  const toggleChip = (label, set, key, extra) => h('button', { class: 'chip ' + (set.has(key) ? 'on' : ''), onclick: () => { set.has(key) ? set.delete(key) : set.add(key); if (extra) extra(); drawAud(); } }, label);
   const drawAud = () => {
-    audBox.replaceChildren(...[['all', 'Всем'], ['roles', 'По ролям'], ['specialty', 'Специальность'], ['city', 'Город'], ['users', 'Выбрать людей']].map(([k, t]) => h('button', { class: 'chip ' + (st.audience === k ? 'on' : ''), onclick: () => {
+    audBox.replaceChildren(...[['all', 'Всем'], ['filter', 'По условиям'], ['users', 'Выбрать людей']].map(([k, t]) => h('button', { class: 'chip ' + (st.audience === k ? 'on' : ''), onclick: () => {
       st.audience = k; if (k !== 'all') st.channels.delete('feed'); if (!st.channels.size) st.channels.add('chat');
-      if ((k === 'specialty' || k === 'city') && !st.facets) act(() => api('GET', '/hk/facets')).then((f) => { st.facets = f || { specialties: [], cities: [] }; drawAud(); });
       drawChan(); drawAud(); } }, t)));
-    if (st.audience === 'roles') audExtra.replaceChildren(...[['patient', 'Пациенты'], ['doctor', 'Врачи'], ['clinic', 'Медцентры'], ['admin', 'Администраторы']].map(([k, t]) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: st.roles.has(k), onchange: (e) => { e.target.checked ? st.roles.add(k) : st.roles.delete(k); } }), t)));
-    else if (st.audience === 'specialty') audExtra.replaceChildren(h('p', { class: 'muted' }, 'Врачи и медцентры с выбранной специальностью.'), ...facetChips('specialties', st.specs, 'Специальности пока не указаны ни у кого.'));
-    else if (st.audience === 'city') audExtra.replaceChildren(h('p', { class: 'muted' }, 'Все участники из выбранных городов.'), ...facetChips('cities', st.cities, 'Города пока не указаны ни у кого.'));
-    else if (st.audience === 'users') {
+    if (st.audience === 'filter') {
+      const f = st.facets;
+      const nodes = [group('Кто', 'Можно выбрать несколько. Если ничего не выбрано, подойдут все роли.', [['patient', 'Пациенты'], ['doctor', 'Врачи'], ['clinic', 'Медцентры'], ['admin', 'Все администраторы']].map(([k, t]) => toggleChip(t, st.roles, k)))];
+      if (!st.roles.has('admin') && f && f.adminRoles.length) nodes.push(group('Администраторы по ролям', 'Только выбранные роли администраторов.', f.adminRoles.map((r) => toggleChip(`${r.name} · ${r.n}`, st.adminRoles, r.id))));
+      if (!f) nodes.push(h('p', { class: 'muted' }, 'Загружаю списки…'));
+      else {
+        nodes.push(group('Специальность', f.specialties.length ? 'Только врачи и медцентры с этой специальностью. Не выбрано = любая.' : 'Специальности пока не указаны ни у кого.', f.specialties.map((x) => toggleChip(`${x.name} · ${x.n}`, st.specs, x.name))));
+        nodes.push(group('Город', f.cities.length ? 'Не выбрано = все города.' : 'Города пока не указаны ни у кого.', f.cities.map((x) => toggleChip(`${x.name} · ${x.n}`, st.cities, x.name))));
+      }
+      audExtra.replaceChildren(...nodes, countEl); refreshCount();
+    } else if (st.audience === 'users') {
       const box = searchBox('ФИО, ID, почта или телефон', async (q) => {
         if (!q) { found.replaceChildren(); return; }
         const r = await act(() => api('GET', '/hk/recipients?q=' + encodeURIComponent(q))) || [];
@@ -615,18 +628,21 @@ function hkComposerCard() {
       audExtra.replaceChildren(box, found, h('div', { class: 'muted' }, 'Выбрано:'), people); drawPeople();
     } else audExtra.replaceChildren(h('p', { class: 'muted' }, 'Все активные пациенты, врачи, медцентры и администраторы. Только здесь доступна лента.'));
   };
+  act(() => api('GET', '/hk/facets')).then((f) => { st.facets = f || { specialties: [], cities: [], adminRoles: [] }; if (st.audience === 'filter') drawAud(); });
   const payload = () => {
-    const audience = st.audience === 'all' ? { type: 'all' } : st.audience === 'specialty' ? { type: 'specialty', specialties: [...st.specs] } : st.audience === 'city' ? { type: 'city', cities: [...st.cities] } : st.audience === 'roles' ? { type: 'roles', roles: [...st.roles] } : { type: 'users', ids: [...st.people.keys()] };
-    if (audience.type === 'roles' && !audience.roles.length) throw new Error('Выберите хотя бы одну роль');
-    if (audience.type === 'specialty' && !audience.specialties.length) throw new Error('Выберите специальность');
-    if (audience.type === 'city' && !audience.cities.length) throw new Error('Выберите город');
+    const audience = st.audience === 'all' ? { type: 'all' } : st.audience === 'filter' ? filterAud() : { type: 'users', ids: [...st.people.keys()] };
+    if (audience.type === 'filter' && !audience.roles.length && !audience.adminRoleIds.length && !audience.specialties.length && !audience.cities.length) throw new Error('Выберите хотя бы одно условие или «Всем»');
     if (audience.type === 'users' && !audience.ids.length) throw new Error('Выберите получателей');
     return { channels: [...st.channels], body: text.value.trim(), mediaIds: st.media.map((m) => m.id), location: st.location, audience };
   };
   const sendBtn = h('button', { class: 'btn primary', style: 'margin-top:12px', onclick: async () => {
     let body; try { body = payload(); } catch (e) { return toast(e.message); }
     const p = await act(() => api('POST', '/hk/messages/preview', body)); if (!p) return;
-    const aud = st.audience === 'all' ? 'Все участники' : st.audience === 'specialty' ? 'Специальность: ' + [...st.specs].join(', ') : st.audience === 'city' ? 'Город: ' + [...st.cities].join(', ') : st.audience === 'roles' ? [...st.roles].map((r) => ROLE_RU[r] || r).join(', ') : `Выбранные люди (${st.people.size})`;
+    const nm = (set, list) => [...set].map((id) => (list || []).find((x) => x.id === id)?.name || id);
+    const aud = st.audience === 'all' ? 'Все участники' : st.audience === 'users' ? `Выбранные люди (${st.people.size})` : [
+      st.roles.size ? [...st.roles].map((r) => ROLE_RU[r] || r).join(', ') : 'Все роли',
+      !st.roles.has('admin') && st.adminRoles.size ? 'администраторы: ' + nm(st.adminRoles, st.facets?.adminRoles).join(', ') : '',
+      st.specs.size ? 'специальность: ' + [...st.specs].join(', ') : '', st.cities.size ? 'города: ' + [...st.cities].join(', ') : 'все города'].filter(Boolean).join('; ');
     const ok = await modal((close) => [h('h2', {}, 'Проверьте сообщение'), h('p', {}, h('b', {}, 'От имени: '), 'HealKap'),
       h('p', {}, h('b', {}, 'Куда: '), [...st.channels].map((c) => (c === 'chat' ? 'в чат' : 'в ленту')).join(' и ')), h('p', {}, h('b', {}, 'Кому: '), `${aud}. Получателей: ${p.recipients}`),
       body.body ? h('pre', { class: 'card' }, body.body) : null, st.media.length || st.location ? h('p', { class: 'muted' }, `Вложений: ${st.media.length}${st.location ? ', геолокация' : ''}`) : null,
@@ -643,7 +659,7 @@ function hkComposerCard() {
 async function hkHistoryCard() {
   const rows = await api('GET', '/hk/messages');
   return h('div', { class: 'card' }, h('h2', {}, 'Отправленные от HealKap'), rows.length ? h('div', { class: 'list' }, rows.map((r) => h('div', {},
-    h('div', { class: 'row' }, r.channels.map((c) => pill(c === 'chat' ? 'Чат' : 'Лента')), pill(({ all: 'Все', roles: 'Роли', specialty: 'Специальность', city: 'Город' }[r.audience] || 'Выбранные')), h('span', { class: 'muted' }, `получателей ${r.recipients}, прочитали ${r.read_count}`)),
+    h('div', { class: 'row' }, r.channels.map((c) => pill(c === 'chat' ? 'Чат' : 'Лента')), pill(({ all: 'Все', filter: 'По условиям' }[r.audience] || 'Выбранные')), h('span', { class: 'muted' }, `получателей ${r.recipients}, прочитали ${r.read_count}`)),
     h('div', {}, r.body || (r.attachments ? 'Вложение' : 'Геолокация')), h('div', { class: 'muted' }, `${fmt(r.created_at)}${r.attachments ? ` · вложений ${r.attachments}` : ''}${r.has_location ? ' · геолокация' : ''}`)))) : h('p', { class: 'muted' }, 'Пока ничего не отправляли'));
 }
 

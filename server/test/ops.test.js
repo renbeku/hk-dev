@@ -105,7 +105,7 @@ test('сообщения от HealKap: вложения, аудитория, ч�
   assert.equal((await anon.get(`/api/app/hk/media/${up.json.id}`)).status, 401);
 
   // Лента для всех пациентов и врачей
-  const f = { channels: ['feed'], body: 'Новость платформы', mediaIds: [mp4.json.id], audience: { type: 'roles', roles: ['patient', 'doctor'] } };
+  const f = { channels: ['feed'], body: 'Новость платформы', mediaIds: [mp4.json.id], audience: { type: 'filter', roles: ['patient', 'doctor'] } };
   assert.equal((await S.owner.post('/api/panel/hk/messages/preview', f)).status, 400, 'в ленту только всем');
   f.audience = { type: 'all' };
   const pv2 = await S.owner.post('/api/panel/hk/messages/preview', f);
@@ -120,11 +120,19 @@ test('сообщения от HealKap: вложения, аудитория, ч�
   assert.equal(byPhone.json[0]?.id, S.patient, 'поиск по номеру');
   assert.equal((await S.owner.get('/api/panel/hk/facets')).status, 200);
   await db.query(`UPDATE users SET city = 'Ереван' WHERE id = $1`, [S.patient]);
-  const pc = await S.owner.post('/api/panel/hk/messages/preview', { channels: ['chat'], body: 'Ереван', audience: { type: 'city', cities: ['Ереван'] } });
+  const pc = await S.owner.post('/api/panel/hk/messages/preview', { channels: ['chat'], body: 'Ереван', audience: { type: 'filter', cities: ['Ереван'] } });
   assert.equal(pc.json.recipients, 1);
-  assert.equal((await S.owner.post('/api/panel/hk/messages/preview', { channels: ['feed'], body: 'x', audience: { type: 'city', cities: ['Ереван'] } })).status, 400);
-  assert.equal((await S.owner.post('/api/panel/hk/messages/preview', { channels: ['chat'], body: 'x', audience: { type: 'specialty', specialties: ['нет такой'] } })).status, 400);
+  assert.equal((await S.owner.post('/api/panel/hk/messages/preview', { channels: ['feed'], body: 'x', audience: { type: 'filter', cities: ['Ереван'] } })).status, 400);
+  assert.equal((await S.owner.post('/api/panel/hk/messages/preview', { channels: ['chat'], body: 'x', audience: { type: 'filter', specialties: ['нет такой'] } })).status, 400);
   assert.equal((await S.admin.get('/api/panel/hk/recipients?q=a')).status, 403);
+  // сочетание условий: пациенты в Ереване, врачи в Ереване не должны попасть
+  const cnt = async (audience) => (await S.owner.post('/api/panel/hk/audience/count', { audience })).json.recipients;
+  assert.equal(await cnt({ type: 'filter', roles: ['patient'], cities: ['Ереван'] }), 1);
+  assert.equal(await cnt({ type: 'filter', roles: ['doctor'], cities: ['Ереван'] }), 0);
+  assert.equal(await cnt({ type: 'filter', cities: ['Гюмри'] }), 0);
+  assert.ok(await cnt({ type: 'filter', roles: ['admin'] }) >= 1, 'все администраторы');
+  assert.equal((await S.owner.post('/api/panel/hk/audience/count', { audience: { type: 'filter' } })).status, 400, 'пустой фильтр = «Всем»');
+  assert.equal((await S.admin.post('/api/panel/hk/audience/count', { audience: { type: 'all' } })).status, 403);
   assert.equal((await S.owner.get('/api/panel/hk/recipients?q=Ivan')).json[0].name, 'Dr Ivanov');
   assert.equal(JSON.stringify((await S.owner.get('/api/panel/hk/recipients')).json).includes('phone'), false);
   assert.equal((await db.query(`SELECT count(*)::int n FROM audit_log WHERE action = 'hk.message.send'`)).rows[0].n, 2);
