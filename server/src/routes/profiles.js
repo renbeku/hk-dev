@@ -7,7 +7,7 @@ const uuid = { type: 'string', format: 'uuid' };
 const str = (max, min = 0) => ({ type: 'string', minLength: min, maxLength: max });
 const NICK = /^[a-z0-9][a-z0-9_.]{2,29}$/;
 // Ник занимает адрес healk.site/ник, поэтому служебные слова и имена файлов запрещены.
-const RESERVED = new Set(['api', 'garant', 'admin', 'assets', 'p', 'index', 'sw', 'app', 'login', 'static', 'robots', 'favicon', 'manifest', 'healkap', 'support', 'help', 'www', 'root', 'null', 'undefined']);
+const RESERVED = new Set(['api', 'garant', 'master', 'admin', 'assets', 'p', 'index', 'sw', 'app', 'login', 'static', 'robots', 'favicon', 'manifest', 'healkap', 'support', 'help', 'www', 'root', 'null', 'undefined']);
 const FILE_LIKE = /\.(js|css|html?|json|png|jpe?g|gif|webp|svg|ico|txt|xml|map|webmanifest|woff2?)$/i;
 export const nickAllowed = (n) => NICK.test(n) && !RESERVED.has(n) && !FILE_LIKE.test(n);
 const MAX_IMG = 5 * 1024 * 1024, MAX_GALLERY = 24;

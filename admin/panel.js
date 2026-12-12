@@ -1,5 +1,9 @@
 // Панель суперадмина HealKap. Без внешних зависимостей, без innerHTML с данными (защита от XSS).
-const API = '/api/panel';
+// Панель открывается по /garant/ (владелец) или /master/ (админы). Запросы идут через тот же префикс: nginx по нему передаёт серверу, откуда пришёл вход.
+const BASE = '/' + (location.pathname.split('/')[1] || 'garant');
+const API = BASE + '/api/panel';
+const fixU = (v) => (typeof v === 'string' ? (v.startsWith('/api/panel/') ? BASE + v : v)
+  : Array.isArray(v) ? v.map(fixU) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fixU(x)])) : v);
 const ERR = {
   bad_media: 'Файл не подходит.', bad_nick: 'Ник: 3–30 символов, латиница, цифры, точка и подчёркивание.', nick_taken: 'Такой ник уже занят.', cannot_publish: 'Для публикации нужен ник и активный аккаунт.', gallery_full: 'В галерее не больше 24 фото.', not_clinic: 'Это не медцентр.', bad_staff: 'Список врачей неверный.', feed_all_only: 'В ленту можно отправить только всем.', empty_message: 'Добавьте текст, вложение или геолокацию.', bad_audience: 'Проверьте список получателей.', no_recipients: 'Нет получателей для этого сообщения.',
   unauthorized: 'Сеанс закончился. Войдите снова.', forbidden: 'Нет доступа.', owner_only: 'Только для владельца.', missing_permission: 'Нет нужного права.',
@@ -31,7 +35,7 @@ const b64 = {
 
 async function api(method, path, body, { retry = true } = {}) {
   const res = await fetch(API + path, { method, credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-hk-csrf': '1' }, body: body === undefined ? undefined : JSON.stringify(body) });
-  const data = await res.json().catch(() => ({}));
+  const data = fixU(await res.json().catch(() => ({})));
   if (res.ok) return data;
   if (data.error === 'stepup_required' && retry) { await stepUp(); return api(method, path, body, { retry: false }); }
   if (res.status === 401 && state.me) { state.me = null; renderLogin(); }
@@ -288,7 +292,7 @@ const servicesToText = (sv) => sv.map((c) => `# ${c.title}\n` + c.items.map((i) 
 async function uploadProfileImage(id, kind, file) {
   const blob = await toJpegBlob(file, 1800);
   const res = await fetch(`${API}/profiles/${id}/media?kind=${kind}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/octet-stream', 'x-hk-csrf': '1' }, body: blob });
-  const d = await res.json().catch(() => ({}));
+  const d = fixU(await res.json().catch(() => ({})));
   if (!res.ok) throw new Error(ERR[d.error] || 'Не удалось загрузить фото');
   return d;
 }
@@ -623,7 +627,7 @@ async function uploadMedia(file) {
   let blob = file, name = file.name || 'file';
   if (file.type.startsWith('image/') && file.type !== 'image/gif') { blob = await toJpegBlob(file); name = name.replace(/\.[^.]+$/, '') + '.jpg'; }
   const res = await fetch(API + '/hk/media?name=' + encodeURIComponent(name), { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/octet-stream', 'x-hk-csrf': '1' }, body: blob });
-  const data = await res.json().catch(() => ({}));
+  const data = fixU(await res.json().catch(() => ({})));
   if (!res.ok) throw new Error(data.error === 'bad_media' ? 'Файл не подходит. Допустимы фото, видео до 25 МБ, аудио и документы до 15 МБ (PDF, Word, Excel).' : res.status === 413 ? 'Файл слишком большой.' : 'Не удалось загрузить файл.');
   return data;
 }
@@ -830,7 +834,7 @@ async function pgSecurity(el) {
     const r = await act(async () => {
       const blob = await toJpegBlob(f, 640);
       const res = await fetch(`${API}/me/avatar`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/octet-stream', 'x-hk-csrf': '1' }, body: blob });
-      const d = await res.json().catch(() => ({}));
+      const d = fixU(await res.json().catch(() => ({})));
       if (!res.ok) throw new Error(ERR[d.error] || 'Не удалось сохранить фото');
       return d;
     }, 'Фото сохранено');

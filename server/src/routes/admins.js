@@ -31,7 +31,7 @@ export default async function (app) {
     const token = newToken();
     await q.query(`INSERT INTO enrollment_tokens(token_hash, user_id, purpose, expires_at) VALUES($1,$2,'admin_invite', now() + make_interval(mins => $3))`, [sha256(token), u.rows[0].id, cfg.enrollMinutes]);
     await audit(q, { req, action: 'admin.invite', targetType: 'user', targetId: u.rows[0].id, after: { permissions: perms, roleId: req.body.roleId || null } });
-    return { id: u.rows[0].id, inviteLink: `${cfg.origin}/${cfg.panelPath}/#enroll=${token}`, expiresInMinutes: cfg.enrollMinutes };
+    return { id: u.rows[0].id, inviteLink: `${cfg.origin}/${cfg.adminPath}/#enroll=${token}`, expiresInMinutes: cfg.enrollMinutes };
   }));
 
   app.patch('/:id/permissions', {
@@ -74,7 +74,7 @@ export default async function (app) {
       const token = newToken();
       await q.query(`INSERT INTO enrollment_tokens(token_hash, user_id, purpose, expires_at) VALUES($1,$2,'admin_invite', now() + make_interval(mins => $3))`, [sha256(token), u.id, cfg.enrollMinutes]);
       await audit(q, { req, action: 'admin.relink', targetType: 'user', targetId: u.id, reason });
-      return { inviteLink: `${cfg.origin}/${cfg.panelPath}/#enroll=${token}`, expiresInMinutes: cfg.enrollMinutes };
+      return { inviteLink: `${cfg.origin}/${cfg.adminPath}/#enroll=${token}`, expiresInMinutes: cfg.enrollMinutes };
     });
   });
 

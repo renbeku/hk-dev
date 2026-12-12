@@ -4,6 +4,14 @@ import { audit, HttpError } from './lib.js';
 export const PANEL_COOKIE = 'hk_panel';
 export const APP_COOKIE = 'hk_app';
 
+/** Адрес входа и роль должны совпадать: /garant — владелец, /master — админы. Заголовок X-HK-Entry ставит только nginx. */
+export function checkEntry(cfg, req, role = null) {
+  if (!cfg.entryEnforce) return true;
+  const e = req.headers['x-hk-entry'];
+  if (role == null) return e === 'owner' || e === 'admin';
+  return e === (role === 'superadmin' ? 'owner' : 'admin');
+}
+
 /** Загружает сеанс по cookie. Возвращает { user, session, perms } или null. */
 async function loadAuth(app, req, cookieName, kind) {
   const token = req.cookies?.[cookieName];
@@ -44,6 +52,7 @@ export function registerGuards(app) {
       throw new HttpError(status, code, extra);
     };
     if (!['admin', 'superadmin'].includes(user.role)) return deny('forbidden');
+    if (!checkEntry(cfg, req, user.role)) return deny('wrong_entry');
     if (opts.owner && user.role !== 'superadmin') return deny('owner_only');
     if (opts.perm && user.role !== 'superadmin' && !auth.perms.includes(opts.perm)) return deny('missing_permission');
     if (opts.stepup && !(auth.session.stepup_until && new Date(auth.session.stepup_until) > new Date())) {

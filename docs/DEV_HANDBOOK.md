@@ -53,7 +53,9 @@ healkap-ctl owner-init "Имя владельца"
 |---|---|
 | `HK_DOMAIN` | домен; из него origin и RP ID для passkey |
 | `HK_ORIGIN`, `HK_RP_ID` | переопределение origin и RP ID (менять нельзя без потери ключей) |
-| `HK_PANEL_PATH` | адрес панели, по умолчанию `garant` |
+| `HK_PANEL_PATH` | адрес панели владельца (суперадмина), по умолчанию `garant` |
+| `HK_ADMIN_PATH` | адрес панели обычных админов, по умолчанию `master` |
+| `HK_ENTRY_ENFORCE` | `1` — сервер сверяет адрес входа с ролью (заголовок `X-HK-Entry` ставит только nginx; в `install.sh` включается сам, при локальной разработке выключен) |
 | `HK_PORT`, `HK_HOST` | порт и адрес backend (3100, 127.0.0.1) |
 | `HK_DATABASE_URL` | подключение приложения (роль `healkap_app`) |
 | `HK_MIGRATE_DATABASE_URL` | подключение для миграций (роль `healkap_owner`) |

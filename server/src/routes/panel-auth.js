@@ -5,7 +5,7 @@ import {
 } from '@simplewebauthn/server';
 import { sha256, newToken } from '../crypto.js';
 import { audit, tx, HttpError, createSession, revokeUserSessions } from '../lib.js';
-import { PANEL_COOKIE } from '../guards.js';
+import { PANEL_COOKIE, checkEntry } from '../guards.js';
 
 const b64u = (b) => Buffer.from(b).toString('base64url');
 const fromB64u = (s) => new Uint8Array(Buffer.from(s, 'base64url'));
@@ -13,7 +13,7 @@ const fromB64u = (s) => new Uint8Array(Buffer.from(s, 'base64url'));
 export default async function (app) {
   const { db, cfg } = app;
   const tight = { config: { rateLimit: { max: cfg.loginRateMax, timeWindow: '1 minute' } } };
-  const cookieOpts = () => ({ httpOnly: true, secure: cfg.secureCookies, sameSite: 'strict', path: '/api/panel', maxAge: cfg.panelSessionHours * 3600 });
+  const cookieOpts = () => ({ httpOnly: true, secure: cfg.secureCookies, sameSite: 'strict', path: '/', maxAge: cfg.panelSessionHours * 3600 });
 
   async function saveChallenge(userId, purpose, challenge, sessionId = null) {
     const { rows } = await db.query(
@@ -42,6 +42,7 @@ export default async function (app) {
 
   app.post('/enroll/options', { ...tight, schema: { body: { type: 'object', required: ['token'], properties: { token: { type: 'string', maxLength: 200 } } } } }, async (req) => {
     const t = await enrollToken(req.body.token);
+    if (!checkEntry(cfg, req, t.role)) throw new HttpError(403, 'wrong_entry');
     const creds = await db.query('SELECT credential_id FROM webauthn_credentials WHERE user_id = $1 AND revoked_at IS NULL', [t.user_id]);
     const options = await generateRegistrationOptions({
       rpName: cfg.rpName, rpID: cfg.rpId, userName: t.display_name || t.user_id,
@@ -56,6 +57,7 @@ export default async function (app) {
 
   app.post('/enroll/verify', { ...tight, schema: { body: { type: 'object', required: ['token', 'challengeId', 'response'], properties: { token: { type: 'string' }, challengeId: { type: 'string' }, response: { type: 'object' }, label: { type: 'string', maxLength: 60 } } } } }, async (req) => {
     const t = await enrollToken(req.body.token);
+    if (!checkEntry(cfg, req, t.role)) throw new HttpError(403, 'wrong_entry');
     const ch = await takeChallenge(req.body.challengeId, 'register');
     if (ch.user_id !== t.user_id) throw new HttpError(400, 'invalid_token');
     let info;
@@ -102,7 +104,8 @@ export default async function (app) {
   });
 
   // ---- Вход ----
-  app.post('/auth/login/options', tight, async () => {
+  app.post('/auth/login/options', tight, async (req) => {
+    if (!checkEntry(cfg, req)) throw new HttpError(403, 'wrong_entry');
     const options = await generateAuthenticationOptions({ rpID: cfg.rpId, userVerification: 'required', allowCredentials: [] });
     return { options, challengeId: await saveChallenge(null, 'login', options.challenge) };
   });
@@ -121,6 +124,7 @@ export default async function (app) {
     if (!c) return fail('unknown_key');
     const actor = { id: c.user_id, role: c.role };
     if (!['admin', 'superadmin'].includes(c.role) || c.status !== 'active') return fail('not_allowed', actor, 403);
+    if (!checkEntry(cfg, req, c.role)) return fail('wrong_entry', actor, 403);
     let v;
     try {
       v = await verifyAuthenticationResponse({
@@ -139,7 +143,7 @@ export default async function (app) {
 
   app.post('/auth/logout', { preHandler: app.panel() }, async (req, reply) => {
     await db.query('UPDATE sessions SET revoked_at = now() WHERE id = $1', [req.auth.session.id]);
-    reply.clearCookie(PANEL_COOKIE, { path: '/api/panel' });
+    reply.clearCookie(PANEL_COOKIE, { path: '/' });
     return { ok: true };
   });
 

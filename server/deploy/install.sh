@@ -14,7 +14,8 @@ HK_PORT="${HK_PORT:-3100}"
 HK_DB_NAME="${HK_DB_NAME:-healkap}"
 HK_SWAP_MB="${HK_SWAP_MB:-1024}"
 HK_WEB_ADMIN_DIR="${HK_WEB_ADMIN_DIR:-/var/www/healkap-admin}"
-HK_PANEL_PATH="${HK_PANEL_PATH:-garant}"   # адрес панели: https://домен/garant/
+HK_PANEL_PATH="${HK_PANEL_PATH:-garant}"   # адрес панели владельца: https://домен/garant/
+HK_ADMIN_PATH="${HK_ADMIN_PATH:-master}"   # адрес панели обычных админов: https://домен/master/
 HK_USER=healkap
 ENV_FILE="$HK_ENV_DIR/healkap.env"
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"   # корень репозитория
@@ -72,6 +73,8 @@ ENVEOF
 fi
 chmod 600 "$ENV_FILE"
 grep -q '^HK_PANEL_PATH=' "$ENV_FILE" || echo "HK_PANEL_PATH=$HK_PANEL_PATH" >> "$ENV_FILE"
+grep -q '^HK_ADMIN_PATH=' "$ENV_FILE" || echo "HK_ADMIN_PATH=$HK_ADMIN_PATH" >> "$ENV_FILE"
+grep -q '^HK_ENTRY_ENFORCE=' "$ENV_FILE" || echo "HK_ENTRY_ENFORCE=1" >> "$ENV_FILE"   # сервер сверяет адрес входа с ролью
 set -a; . "$ENV_FILE"; set +a
 APP_PW="$(echo "$HK_DATABASE_URL" | sed -E 's#^[^:]+://[^:]+:([^@]+)@.*#\1#')"
 OWNER_PW="$(echo "$HK_MIGRATE_DATABASE_URL" | sed -E 's#^[^:]+://[^:]+:([^@]+)@.*#\1#')"
@@ -134,15 +137,43 @@ systemctl daemon-reload && systemctl enable healkap-api && systemctl restart hea
 
 log "7/8 Панель и nginx"
 rm -rf "$HK_WEB_ADMIN_DIR/admin"   # прежний адрес /admin/ больше не отдаётся
-mkdir -p "$HK_WEB_ADMIN_DIR/$HK_PANEL_PATH"
-rsync -a --delete "$HK_APP_DIR/admin/" "$HK_WEB_ADMIN_DIR/$HK_PANEL_PATH/"
-sed -i "s#\"/admin/\"#\"/$HK_PANEL_PATH/\"#g" "$HK_WEB_ADMIN_DIR/$HK_PANEL_PATH/manifest.webmanifest"
+for P in "$HK_PANEL_PATH" "$HK_ADMIN_PATH"; do
+  mkdir -p "$HK_WEB_ADMIN_DIR/$P"
+  rsync -a --delete "$HK_APP_DIR/admin/" "$HK_WEB_ADMIN_DIR/$P/"
+  sed -i "s#\"/admin/\"#\"/$P/\"#g" "$HK_WEB_ADMIN_DIR/$P/manifest.webmanifest"
+done
 # Публичные страницы врачей и медцентров (/p/<ник>): своя оболочка + стили и картинки приложения пациента
 mkdir -p "$HK_WEB_ADMIN_DIR/p/app"
 cp "$HK_APP_DIR/web/p/index.html" "$HK_WEB_ADMIN_DIR/p/index.html"
 cp "$HK_APP_DIR/web/p/p.js" "$HK_APP_DIR/web/p/p.css" "$HK_WEB_ADMIN_DIR/p/app/"
 cp "$HK_APP_DIR"/style.css "$HK_APP_DIR"/liquid.css "$HK_APP_DIR"/figma.css "$HK_APP_DIR"/responsive.css "$HK_WEB_ADMIN_DIR/p/app/"
 rsync -a --delete "$HK_APP_DIR/assets/" "$HK_WEB_ADMIN_DIR/p/app/assets/"
+# Блок nginx для одной панели: статика + свой префикс API. X-HK-Entry ставит только nginx (клиентский заголовок затирается).
+panel_block() {
+cat <<BLK
+location = /$1 { return 301 /$1/; }
+location /$1/api/ {
+  rewrite ^/$1/api/(.*)\$ /api/\$1 break;
+  proxy_pass http://127.0.0.1:$HK_PORT;
+  proxy_set_header X-HK-Entry "$2";
+  proxy_set_header Host \$host;
+  proxy_set_header X-Real-IP \$remote_addr;
+  proxy_set_header X-Forwarded-For \$remote_addr;
+  proxy_set_header X-Forwarded-Proto \$scheme;
+  client_max_body_size 30m;
+  proxy_read_timeout 30s;
+  add_header Cache-Control "no-store" always;
+}
+location /$1/ {
+  root $HK_WEB_ADMIN_DIR;
+  index index.html;
+  add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+  add_header X-Content-Type-Options nosniff always;
+  add_header Referrer-Policy no-referrer always;
+  add_header Cache-Control "no-cache" always;
+}
+BLK
+}
 if [ "${HK_SKIP_NGINX:-0}" != 1 ]; then
   mkdir -p /etc/nginx/snippets
   cat > /etc/nginx/snippets/healkap-api.conf <<NGX
@@ -155,6 +186,7 @@ location ~ ^/api/public/background/ {
 }
 location /api/ {
   proxy_pass http://127.0.0.1:$HK_PORT;
+  proxy_set_header X-HK-Entry "none";   # обычный /api не принадлежит ни одной панели
   proxy_set_header Host \$host;
   proxy_set_header X-Real-IP \$remote_addr;
   proxy_set_header X-Forwarded-For \$remote_addr;
@@ -163,15 +195,8 @@ location /api/ {
   proxy_read_timeout 30s;
   add_header Cache-Control "no-store" always;
 }
-location = /$HK_PANEL_PATH { return 301 /$HK_PANEL_PATH/; }
-location /$HK_PANEL_PATH/ {
-  root $HK_WEB_ADMIN_DIR;
-  index index.html;
-  add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
-  add_header X-Content-Type-Options nosniff always;
-  add_header Referrer-Policy no-referrer always;
-  add_header Cache-Control "no-cache" always;
-}
+$(panel_block "$HK_PANEL_PATH" owner)
+$(panel_block "$HK_ADMIN_PATH" admin)
 # Публичная страница врача или медцентра: /ник (и прежний /p/ник) отдаёт одну оболочку, данные она берёт из /api/public/profile/<ник>.
 location ^~ /p/app/ {
   root $HK_WEB_ADMIN_DIR;
@@ -187,7 +212,7 @@ location ~ ^/p/[A-Za-z0-9_.]+/?\$ {
   add_header Cache-Control "no-cache" always;
 }
 # healk.site/ник: страница профиля. Служебные адреса и имена файлов сюда не попадают.
-location ~ "^/(?!(?:api|garant|admin|assets|p|index|sw|app)(?:/|\$))(?![A-Za-z0-9_.]*\.(?:js|css|html?|json|png|jpe?g|gif|webp|svg|ico|txt|xml|map|webmanifest|woff2?)/?\$)[A-Za-z0-9][A-Za-z0-9_.]{2,29}/?\$" {
+location ~ "^/(?!(?:api|garant|master|admin|assets|p|index|sw|app)(?:/|\$))(?![A-Za-z0-9_.]*\.(?:js|css|html?|json|png|jpe?g|gif|webp|svg|ico|txt|xml|map|webmanifest|woff2?)/?\$)[A-Za-z0-9][A-Za-z0-9_.]{2,29}/?\$" {
   root $HK_WEB_ADMIN_DIR;
   try_files /p/index.html =404;
   add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
