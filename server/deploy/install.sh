@@ -187,7 +187,7 @@ location ~ ^/p/[A-Za-z0-9_.]+/?\$ {
   add_header Cache-Control "no-cache" always;
 }
 # healk.site/ник: страница профиля. Служебные адреса и имена файлов сюда не попадают.
-location ~ ^/(?!(?:api|garant|admin|assets|p|index|sw|app)(?:/|\$))(?![A-Za-z0-9_.]*\.(?:js|css|html?|json|png|jpe?g|gif|webp|svg|ico|txt|xml|map|webmanifest|woff2?)/?\$)[A-Za-z0-9][A-Za-z0-9_.]{2,29}/?\$ {
+location ~ "^/(?!(?:api|garant|admin|assets|p|index|sw|app)(?:/|\$))(?![A-Za-z0-9_.]*\.(?:js|css|html?|json|png|jpe?g|gif|webp|svg|ico|txt|xml|map|webmanifest|woff2?)/?\$)[A-Za-z0-9][A-Za-z0-9_.]{2,29}/?\$" {
   root $HK_WEB_ADMIN_DIR;
   try_files /p/index.html =404;
   add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
