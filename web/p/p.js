@@ -121,8 +121,6 @@ function render(d) {
 
 function state(title, text) { $('pRoot').innerHTML = `<div class="p-state"><b>${esc(title)}</b><small>${esc(text)}</small></div>`; }
 
-  else if (navigator.clipboard) navigator.clipboard.writeText(location.href).then(() => toast('Ссылка скопирована'), () => toast('Не удалось скопировать ссылку'));
-});
 
 // Фон платформы: его меняет суперадмин в панели («Настройки»). Страница берёт ночной вариант, потому что оформление тёмное.
 // Если сервер не ответил, остаётся фон из стилей приложения.
