@@ -5,7 +5,7 @@
 | Часть | Где в репозитории | Технологии |
 |---|---|---|
 | Приложение пациента | корень: `index.html`, `*.js`, `*.css`, `assets/`, `src/` | чистый JS и CSS, без сборщика (кроме `build.py` для CSS) |
-| Публичные страницы `/p/ник` | `web/p/` | чистый JS, стили берёт у приложения |
+| Публичные страницы `/ник` | `web/p/` | чистый JS, стили берёт у приложения |
 | Панель суперадмина `/garant/` | `admin/` | чистый JS, вход только по passkey |
 | Backend `/api` | `server/` | Node.js 22, Fastify, PostgreSQL |
 | Установка и перенос | `install.sh`, `scripts/`, `server/deploy/` | bash |
@@ -36,6 +36,7 @@ cd /opt/healkap && git pull && bash install.sh
 
 ## Документация для разработчиков
 
+- [docs/DEV_HANDBOOK.md](docs/DEV_HANDBOOK.md): полная инструкция для разработчиков по коду и переносу (начинать с неё).
 - [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md): устройство кода, как что менять.
 - [docs/DEPLOY.md](docs/DEPLOY.md): установка, обновление, перенос, резервные копии.
 - [docs/BUTTONS.md](docs/BUTTONS.md): эталон кнопок и правила интерфейса.
