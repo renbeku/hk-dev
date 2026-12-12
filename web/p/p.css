@@ -71,3 +71,7 @@ html,body{background-color:transparent!important}
 
 /* Телефон: шапка не должна заходить под часы и индикаторы, даже если Safari отдаёт нулевой отступ. */
 @media (hover:none) and (pointer:coarse) and (orientation:portrait){#screen-profile .topbar{padding-top:max(calc(env(safe-area-inset-top) + .5rem),3.4rem)!important}}
+
+/* Пружина: страница всегда чуть выше экрана, поэтому на iPhone её можно потянуть вниз, и она сама возвращается вверх. */
+.phone,#screen-profile{min-height:calc(100lvh + 2px)}
+html,body{overscroll-behavior-y:auto}

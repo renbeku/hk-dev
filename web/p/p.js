@@ -121,9 +121,6 @@ function render(d) {
 
 function state(title, text) { $('pRoot').innerHTML = `<div class="p-state"><b>${esc(title)}</b><small>${esc(text)}</small></div>`; }
 
-$('pShare').addEventListener('click', () => {
-  const data = { title: document.title, url: location.href };
-  if (navigator.share) navigator.share(data).catch(() => {});
   else if (navigator.clipboard) navigator.clipboard.writeText(location.href).then(() => toast('Ссылка скопирована'), () => toast('Не удалось скопировать ссылку'));
 });
 
