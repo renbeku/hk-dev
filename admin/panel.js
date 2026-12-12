@@ -88,7 +88,7 @@ const askReason = (title, text, { danger = false, okLabel = 'Подтверди�
 
 // ---- Вход и настройка ----
 function renderLogin(msg) {
-  $app.replaceChildren(h('div', { class: 'center' }, h('img', { class: 'logo big', src: 'assets/shield.png', alt: 'HealKap', width: 96, height: 118 }), h('h1', {}, 'HealKap'), h('p', { class: 'muted' }, 'Панель управления платформой. Вход только по ключу доступа.'),
+  $app.replaceChildren(h('div', { class: 'center' }, h('img', { class: 'logo big', src: 'assets/shield.png', alt: 'HealKap', width: 96, height: 96 }), h('h1', {}, 'HealKap'), h('p', { class: 'muted' }, 'Панель управления платформой. Вход только по ключу доступа.'),
     msg ? h('p', { class: 'banner red' }, msg) : null,
     h('button', { class: 'btn primary', style: 'width:100%', onclick: async (e) => { e.target.disabled = true; try { await passkeyLogin(); await boot(); } catch (er) { renderLogin(er.name === 'NotAllowedError' ? 'Вход отменён.' : er.message); } } }, 'Войти с Face ID / ключом')));
 }
@@ -183,7 +183,7 @@ async function render() {
   const title = state.page === 'home' ? (own(state.me) ? 'Супер Админ' : 'Админ') : PAGE_DEFS[state.page].title;
   const seg = cur.pages.filter(visible);
   $app.replaceChildren(h('div', { class: 'shell' }, h('aside', { class: 'side' }, h('div', { class: 'brand' }, 'HealKap · панель'), tabs),
-    h('div', { class: 'col' }, h('header', { class: 'top' }, h('img', { class: 'logo', src: 'assets/shield.png', alt: 'HealKap', width: 44, height: 54 }), state.page === 'home' ? h('div', { class: 'owner-name' }, state.me.panelTitle || '') : h('h1', {}, title)), main)));
+    h('div', { class: 'col' }, h('header', { class: 'top' }, h('img', { class: 'logo', src: 'assets/shield.png', alt: 'HealKap', width: 44, height: 44 }), state.page === 'home' ? h('div', { class: 'owner-name' }, state.me.panelTitle || '') : h('h1', {}, title)), main)));
   if (seg.length > 1) main.append(h('div', { class: 'tabsub pages' }, seg.map((p) => h('button', { class: 'chip ' + (state.page === p ? 'on' : ''), onclick: () => go(p) }, PAGE_DEFS[p].title))));
   if (state.me.cooldownUntil) main.append(h('div', { class: 'banner' }, `После смены ключей глобальные изменения закрыты до ${fmt(state.me.cooldownUntil)}.`));
   try { await PAGES[state.page](main); } catch (e) { main.append(h('div', { class: 'banner red' }, e.message)); }
