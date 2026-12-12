@@ -15,7 +15,7 @@
 Нужен чистый Ubuntu/Debian с доступом root и домен, который уже указывает на сервер (для HTTPS и passkey).
 
 ```bash
-git clone https://github.com/renbeku/HealKap.git /opt/healkap && cd /opt/healkap
+git clone https://github.com/renbeku/hk-dev.git /opt/healkap && cd /opt/healkap
 ```
 
 ```bash

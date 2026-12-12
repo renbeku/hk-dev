@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Полная установка HealKap на ЧИСТЫЙ сервер Ubuntu/Debian одним скриптом: сайт пациента + backend + панель суперадмина + HTTPS.
 # Запускать от root из папки репозитория:
-#   git clone https://github.com/renbeku/HealKap.git /opt/healkap && cd /opt/healkap
+#   git clone https://github.com/renbeku/hk-dev.git /opt/healkap && cd /opt/healkap
 #   HK_DOMAIN=example.com HK_EMAIL=you@example.com bash install.sh
 # Повторный запуск безопасен: им же обновляют платформу (git pull && bash install.sh).
 # Настройки (переменные окружения): HK_DOMAIN (healk.site), HK_EMAIL (admin@домен, для сертификата), HK_SKIP_HTTPS=1 (без сертификата),

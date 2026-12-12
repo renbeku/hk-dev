@@ -13,13 +13,13 @@
 ## Установка одной командой
 Подставьте токен GitHub (доступ на чтение к репозиторию), домен, почту и имя владельца. Домен уже должен указывать на IP сервера.
 ```bash
-apt-get update && apt-get install -y git && git clone https://ВАШ_ТОКЕН@github.com/renbeku/HealKap.git /opt/healkap && cd /opt/healkap && git remote set-url origin https://github.com/renbeku/HealKap.git && HK_DOMAIN=ваш-домен HK_EMAIL=ваша@почта bash install.sh && healkap-ctl owner-init "Ваше имя"
+apt-get update && apt-get install -y git && git clone https://ВАШ_ТОКЕН@github.com/renbeku/hk-dev.git /opt/healkap && cd /opt/healkap && git remote set-url origin https://github.com/renbeku/hk-dev.git && HK_DOMAIN=ваш-домен HK_EMAIL=ваша@почта bash install.sh && healkap-ctl owner-init "Ваше имя"
 ```
 После неё вручную: открыть выданную ссылку на iPhone (основной и резервный ключ), записать 10 кодов восстановления, сохранить `/etc/healkap/enc-private.key` в менеджер паролей и удалить файл с сервера.
 
 ## Первая установка по шагам
 ```bash
-git clone https://github.com/renbeku/HealKap.git /opt/healkap && cd /opt/healkap
+git clone https://github.com/renbeku/hk-dev.git /opt/healkap && cd /opt/healkap
 ```
 ```bash
 HK_DOMAIN=ваш-домен HK_EMAIL=ваша@почта bash install.sh
@@ -47,7 +47,7 @@ bash /opt/healkap/scripts/backup.sh
 
 ## Перенос на другой сервер
 1. На старом сервере выполните `backup.sh` и скачайте архив.
-2. На новом: `git clone https://github.com/renbeku/HealKap.git /opt/healkap && cd /opt/healkap`.
+2. На новом: `git clone https://github.com/renbeku/hk-dev.git /opt/healkap && cd /opt/healkap`.
 3. Положите архив на новый сервер и выполните:
 ```bash
 HK_DOMAIN=тот-же-домен bash scripts/restore.sh /root/healkap-backup-ДАТА.tar.gz

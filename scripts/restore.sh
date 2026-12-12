@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Перенос на НОВЫЙ сервер из резервной копии. Порядок:
-#   1) git clone https://github.com/renbeku/HealKap.git /opt/healkap && cd /opt/healkap
+#   1) git clone https://github.com/renbeku/hk-dev.git /opt/healkap && cd /opt/healkap
 #   2) положите копию на сервер и запустите: HK_DOMAIN=тот-же-домен bash scripts/restore.sh /root/healkap-backup-....tar.gz
 # Домен должен остаться прежним: от него зависят passkey (смена домена делает ключи недействительными).
 set -euo pipefail

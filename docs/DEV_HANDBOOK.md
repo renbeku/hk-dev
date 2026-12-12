@@ -26,7 +26,7 @@ Ubuntu 22.04+ или Debian 12+, root, 2 ГБ памяти (скрипт сам 
 
 ## 3. Установка с нуля
 ```bash
-git clone https://github.com/renbeku/HealKap.git /opt/healkap && cd /opt/healkap
+git clone https://github.com/renbeku/hk-dev.git /opt/healkap && cd /opt/healkap
 ```
 ```bash
 HK_DOMAIN=ваш-домен HK_EMAIL=ваша@почта bash install.sh
@@ -163,7 +163,7 @@ bash /opt/healkap/scripts/backup.sh
 Скачайте `/root/healkap-backup-ДАТА.tar.gz` (там база и env с паролями, права 600).
 2. Новый сервер: код.
 ```bash
-git clone https://github.com/renbeku/HealKap.git /opt/healkap && cd /opt/healkap
+git clone https://github.com/renbeku/hk-dev.git /opt/healkap && cd /opt/healkap
 ```
 3. Закачайте архив и восстановите (домен прежний):
 ```bash
