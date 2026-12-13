@@ -4,6 +4,7 @@ export const ADMIN_PERMISSIONS = ['moderate', 'complaints', 'support', 'verify_r
 export const DANGEROUS = new Set([
   'admin.revoke', 'broadcast.send', 'maintenance.enable', 'maintenance.disable', 'settings.theme',
   'settings.features', 'plan.features', 'emergency.rollback', 'account.block', 'tariff.update', 'role.update', 'verify.set', 'verify.unset', 'recovery.complete',
+  'platform.disable', 'hk.post.hide', 'hk.post.restore',
 ]);
 
 export class HttpError extends Error {

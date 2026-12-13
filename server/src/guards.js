@@ -53,6 +53,11 @@ export function registerGuards(app) {
     };
     if (!['admin', 'superadmin'].includes(user.role)) return deny('forbidden');
     if (!checkEntry(cfg, req, user.role)) return deny('wrong_entry');
+    // Платформа отключена владельцем: обычные админы не работают, владелец остаётся.
+    if (user.role === 'admin') {
+      const p = (await app.db.query(`SELECT value FROM platform_settings WHERE key = 'platform'`)).rows[0]?.value;
+      if (p?.enabled === false) throw new HttpError(503, 'platform_disabled', { message: p.message });
+    }
     if (opts.owner && user.role !== 'superadmin') return deny('owner_only');
     if (opts.perm && user.role !== 'superadmin' && !auth.perms.includes(opts.perm)) return deny('missing_permission');
     if (opts.stepup && !(auth.session.stepup_until && new Date(auth.session.stepup_until) > new Date())) {

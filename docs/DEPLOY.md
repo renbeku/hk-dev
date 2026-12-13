@@ -65,3 +65,9 @@ HK_DOMAIN=тот-же-домен bash scripts/restore.sh /root/healkap-backup-Д
 | Панель и публичные страницы | `/var/www/healkap-admin` |
 | База | PostgreSQL, `healkap` |
 | Служба | `systemctl status healkap-api`, логи `journalctl -u healkap-api -n 50` |
+
+## Обновление до раздела 18
+
+1. Скопировать папку admin/ на сервер.
+2. Задать HK_BACKUP_DIR и HK_DISK_PATH в server/.env, убрать HK_TEST_SMS_CODE.
+3. Перезапустить сервер: миграция 011 применится сама (или `install.sh --migrate`).

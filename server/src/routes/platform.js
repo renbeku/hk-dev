@@ -34,6 +34,7 @@ export default async function (app) {
 
   app.get('/', { preHandler: owner() }, async () => ({
     maintenance: await getSetting(db, 'maintenance'),
+    platform: (await getSetting(db, 'platform')) ?? { enabled: true, message: '' },
     disabledFeatures: await getSetting(db, 'disabled_features'),
     theme: await getSetting(db, 'theme'),
     announcements: (await db.query('SELECT id, title, body, active, created_at FROM announcements ORDER BY created_at DESC LIMIT 50')).rows,
@@ -147,6 +148,28 @@ export default async function (app) {
       const after = { enabled: false, message: '' };
       await putSetting(q, 'maintenance', after, req.auth.user.id);
       await audit(q, { req, action: 'maintenance.disable', targetType: 'setting', targetId: 'maintenance', before, after, reason: req.body?.reason || 'owner' });
+      return after;
+    });
+  });
+
+  // Отключение платформы целиком: пользователи и публичные страницы получают 503, обычные админы не работают в панели.
+  // Панель владельца и проверка состояния остаются доступны. Включить обратно владелец может всегда, даже в период «охлаждения».
+  app.post('/platform/disable', { preHandler: owner({ stepup: true, noCooldown: true }), schema: { body: { type: 'object', required: ['confirm', 'reason'], properties: { confirm: { type: 'boolean' }, reason: { type: 'string' }, message: { type: 'string', maxLength: 500 } } } } }, async (req) => {
+    const reason = requireConfirm(req.body);
+    return tx(db, async (q) => {
+      const before = await getSetting(q, 'platform');
+      const after = { enabled: false, message: req.body.message || '' };
+      await putSetting(q, 'platform', after, req.auth.user.id);
+      await audit(q, { req, action: 'platform.disable', targetType: 'setting', targetId: 'platform', before, after, reason });
+      return after;
+    });
+  });
+  app.post('/platform/enable', { preHandler: owner(), schema: { body: { type: 'object', properties: { reason: { type: 'string' } } } } }, async (req) => {
+    return tx(db, async (q) => {
+      const before = await getSetting(q, 'platform');
+      const after = { enabled: true, message: '' };
+      await putSetting(q, 'platform', after, req.auth.user.id);
+      await audit(q, { req, action: 'platform.enable', targetType: 'setting', targetId: 'platform', before, after, reason: req.body?.reason || 'owner' });
       return after;
     });
   });

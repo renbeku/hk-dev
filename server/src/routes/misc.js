@@ -19,6 +19,7 @@ export default async function (app) {
     const one = async (sql) => (await db.query(sql)).rows[0].n;
     const out = {
       maintenance: (await db.query(`SELECT value FROM platform_settings WHERE key='maintenance'`)).rows[0].value,
+      platform: (await db.query(`SELECT value FROM platform_settings WHERE key='platform'`)).rows[0]?.value ?? { enabled: true, message: '' },
       stats: {
         newProfiles7d: await one(`SELECT count(*)::int n FROM profiles WHERE created_at > now() - interval '7 days'`),
         publishedReviews: await one(`SELECT count(*)::int n FROM reviews WHERE status = 'published'`),

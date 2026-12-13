@@ -31,6 +31,9 @@ export function loadConfig() {
     deletionDueDays: int('HK_DELETION_DUE_DAYS', 30),
     // Тестовый SMS-код приложения. В production оставить пустым.
     testSmsCode: env.HK_TEST_SMS_CODE || '',
+    // Мониторинг: диск для проверки свободного места и папка с резервными копиями (healkap-backup-*.tar.gz), читаемая службой.
+    diskPath: env.HK_DISK_PATH || '/',
+    backupDir: env.HK_BACKUP_DIR || '',
     secureCookies: env.HK_INSECURE_COOKIES !== '1',
     trustProxy: env.HK_TRUST_PROXY !== '0',
   });

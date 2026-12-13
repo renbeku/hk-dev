@@ -15,6 +15,10 @@ import hkMessages from './routes/hk-messages.js';
 import publicRoutes from './routes/public.js';
 import profilePages from './routes/profiles.js';
 import panelAvatar from './routes/panel-avatar.js';
+import monitor from './routes/monitor.js';
+import securityLog from './routes/security-log.js';
+import catalog from './routes/catalog.js';
+import { registerMetrics } from './metrics.js';
 
 export async function buildApp(cfg, db, { logger = true } = {}) {
   const app = Fastify({ logger, trustProxy: cfg.trustProxy, bodyLimit: 256 * 1024 });
@@ -24,15 +28,20 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'none'"] } } });
   await app.register(cookie);
   await app.register(rateLimit, { max: 300, timeWindow: '1 minute' });
+  registerMetrics(app);
   registerGuards(app);
 
+  // Отключение платформы закрывает приложение и публичные страницы (кроме настроек и фонов, чтобы показать сообщение).
   // Режим обслуживания закрывает приложение, но не панель владельца и не проверку состояния.
+  const PUBLIC_OPEN = ['/api/public/config', '/api/public/background/'];
   app.addHook('onRequest', async (req) => {
     const u = req.url;
-    if (u.startsWith('/api/app/') || u.startsWith('/api/public/profiles') || u.startsWith('/api/public/capsules')) {
-      const m = (await db.query(`SELECT value FROM platform_settings WHERE key = 'maintenance'`)).rows[0]?.value;
-      if (m?.enabled) throw new HttpError(503, 'maintenance', { message: m.message });
-    }
+    const isApp = u.startsWith('/api/app/');
+    const isPublic = u.startsWith('/api/public/');
+    if (!isApp && !isPublic) return;
+    const st = Object.fromEntries((await db.query(`SELECT key, value FROM platform_settings WHERE key IN ('platform','maintenance')`)).rows.map((r) => [r.key, r.value]));
+    if (st.platform?.enabled === false && !PUBLIC_OPEN.some((p) => u.startsWith(p))) throw new HttpError(503, 'platform_disabled', { message: st.platform.message });
+    if ((isApp || u.startsWith('/api/public/profiles') || u.startsWith('/api/public/capsules')) && st.maintenance?.enabled) throw new HttpError(503, 'maintenance', { message: st.maintenance.message });
   });
 
   app.setErrorHandler((err, req, reply) => {
@@ -54,6 +63,9 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   await app.register(hkMessages, { prefix: '/api' });
   await app.register(profilePages, { prefix: '/api' });
   await app.register(panelAvatar, { prefix: '/api/panel' });
+  await app.register(monitor, { prefix: '/api' });
+  await app.register(securityLog, { prefix: '/api' });
+  await app.register(catalog, { prefix: '/api' });
   await app.register(publicRoutes, { prefix: '/api' });
   return app;
 }

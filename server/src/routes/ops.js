@@ -278,7 +278,7 @@ export default async function (app) {
   });
   app.get('/emergency/log', { preHandler: owner() }, async () =>
     (await db.query(`SELECT id, ts, actor_role, action, target_type, target_id, reason, result FROM audit_log
-       WHERE action ~ '^(maintenance|emergency|admin\\.(suspend|revoke|restore)|recovery|broadcast|account\\.block|key\\.)' OR result <> 'ok' ORDER BY id DESC LIMIT 100`)).rows);
+       WHERE action ~ '^(maintenance|platform|hk\\.post|emergency|admin\\.(suspend|revoke|restore)|recovery|broadcast|account\\.block|key\\.)' OR result <> 'ok' ORDER BY id DESC LIMIT 100`)).rows);
 }
 
 /** Защита от инъекции формул в Excel при выгрузке CSV. */
