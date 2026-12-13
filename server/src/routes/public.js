@@ -16,7 +16,7 @@ export default async function (app) {
   app.get('/public/config', async () => {
     const s = Object.fromEntries((await db.query('SELECT key, value FROM platform_settings')).rows.map((r) => [r.key, r.value]));
     const ann = (await db.query('SELECT id, title, body, created_at FROM announcements WHERE active ORDER BY created_at DESC LIMIT 5')).rows;
-    return { maintenance: s.maintenance, platform: s.platform ?? { enabled: true, message: '' }, disabledFeatures: s.disabled_features, theme: s.theme, announcements: ann };
+    return { maintenance: s.maintenance, platform: s.platform ?? { enabled: true, message: '' }, disabledFeatures: s.disabled_features, authMethods: s.auth_methods ?? { phoneRegistration: true }, theme: s.theme, announcements: ann };
   });
 
   // Фоновое изображение платформы (то, что загружено в панели). Адрес содержит случайный id, поэтому кэш безопасен.
@@ -63,6 +63,8 @@ export default async function (app) {
     const ph = hmac(cfg.hmacKey, req.body.phone);
     let u = (await db.query('SELECT id, status FROM users WHERE phone_hash = $1', [ph])).rows[0];
     if (!u) {
+      const am = (await db.query("SELECT value FROM platform_settings WHERE key = 'auth_methods'")).rows[0]?.value;
+      if (am && am.phoneRegistration === false) throw new HttpError(403, 'phone_registration_disabled');
       // Роль суперадмина/админа через регистрацию получить нельзя: схема допускает только три роли.
       const role = req.body.role || 'patient';
       const em = req.body.email ? req.body.email.trim().toLowerCase() : null;

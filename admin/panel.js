@@ -817,6 +817,14 @@ async function pgSettings(el) {
     return h('div', { class: 'card' }, h('h2', {}, 'Фон платформы'), h('div', { class: 'row' }, pick, h('button', { class: 'btn', onclick: () => save(DAY, NIGHT, 'Фон сброшен') }, 'Вернуть стандартный'), h('button', { class: 'btn', onclick: async () => { const u = await pickOldBg(); if (u) { const b = { type: 'image', value: u }; save(b, b, 'Фон сохранён'); } } }, 'Прежние фоны'), file), pv);
   };
   el.append(platformCard());
+  // Способ регистрации: телефон или только Apple. Вход существующих пользователей по телефону не меняется.
+  const phoneOn = (s.authMethods || { phoneRegistration: true }).phoneRegistration !== false;
+  el.append(h('div', { class: 'card' }, h('h2', {}, 'Регистрация'),
+    h('p', { class: 'muted' }, phoneOn ? 'Сейчас новые пользователи могут зарегистрироваться по номеру телефона или через Apple.' : 'Сейчас новые пользователи могут зарегистрироваться только через Apple. По телефону входят те, кто уже зарегистрирован.'),
+    h('button', { class: phoneOn ? 'btn danger' : 'btn primary', onclick: async () => {
+      const r = await askReason(phoneOn ? 'Выключить регистрацию по телефону' : 'Включить регистрацию по телефону', phoneOn ? 'Новые пользователи смогут регистрироваться только через Apple.' : 'Новые пользователи снова смогут регистрироваться по номеру телефона.', phoneOn ? { danger: true, okLabel: 'Выключить' } : { okLabel: 'Включить' });
+      if (r) act(() => api('PUT', '/settings/auth-methods', { phoneRegistration: !phoneOn, reason: r }), phoneOn ? 'Регистрация по телефону выключена' : 'Регистрация по телефону включена').then(reload);
+    } }, phoneOn ? 'Выключить регистрацию по телефону' : 'Включить регистрацию по телефону')));
   // Режим обслуживания
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Режим обслуживания'), 
     s.maintenance.enabled ? h('button', { class: 'btn primary', onclick: () => act(() => api('POST', '/settings/maintenance/disable', {}), 'Платформа снова работает').then(reload) }, 'Вернуть платформу в рабочий режим')

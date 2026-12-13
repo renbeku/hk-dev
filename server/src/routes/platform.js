@@ -36,6 +36,7 @@ export default async function (app) {
     maintenance: await getSetting(db, 'maintenance'),
     platform: (await getSetting(db, 'platform')) ?? { enabled: true, message: '' },
     disabledFeatures: await getSetting(db, 'disabled_features'),
+    authMethods: (await getSetting(db, 'auth_methods')) ?? { phoneRegistration: true },
     theme: await getSetting(db, 'theme'),
     announcements: (await db.query('SELECT id, title, body, active, created_at FROM announcements ORDER BY created_at DESC LIMIT 50')).rows,
   }));
@@ -170,6 +171,18 @@ export default async function (app) {
       const after = { enabled: true, message: '' };
       await putSetting(q, 'platform', after, req.auth.user.id);
       await audit(q, { req, action: 'platform.enable', targetType: 'setting', targetId: 'platform', before, after, reason: req.body?.reason || 'owner' });
+      return after;
+    });
+  });
+
+  // Способ регистрации: по номеру телефона или только через Apple. Вход существующих пользователей по телефону не затрагивается.
+  app.put('/auth-methods', { preHandler: owner({ stepup: true, noCooldown: true }), schema: { body: { type: 'object', required: ['phoneRegistration', 'reason'], additionalProperties: false, properties: { phoneRegistration: { type: 'boolean' }, reason: { type: 'string' } } } } }, async (req) => {
+    const reason = validateReason(req.body.reason);
+    return tx(db, async (q) => {
+      const before = (await getSetting(q, 'auth_methods')) ?? { phoneRegistration: true };
+      const after = { phoneRegistration: req.body.phoneRegistration };
+      await putSetting(q, 'auth_methods', after, req.auth.user.id);
+      await audit(q, { req, action: 'settings.auth_methods', targetType: 'setting', targetId: 'auth_methods', before, after, reason });
       return after;
     });
   });
