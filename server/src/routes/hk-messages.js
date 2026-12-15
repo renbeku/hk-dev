@@ -4,6 +4,7 @@ import { audit, tx, HttpError } from '../lib.js';
 import { hmac, safeEqual } from '../crypto.js';
 import { requireConfirm } from '../guards.js';
 import { endpointAllowed, pushToUsers } from '../push.js';
+import { VISIBLE, COUNTS } from './hk-social.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const ROLES = ['patient', 'doctor', 'clinic', 'admin'];
@@ -204,6 +205,9 @@ export default async function (app) {
       `SELECT p.id, p.channels, left(p.body, 200) AS body, p.audience->>'type' AS audience, p.recipients, p.created_at,
               (SELECT count(*)::int FROM hk_post_media m WHERE m.post_id = p.id) AS attachments, (p.location IS NOT NULL) AS has_location,
               (SELECT count(*)::int FROM hk_deliveries d WHERE d.post_id = p.id AND d.read_at IS NOT NULL) AS read_count,
+              (SELECT count(*)::int FROM hk_post_likes l WHERE l.post_id = p.id) AS likes,
+              (SELECT count(*)::int FROM hk_post_comments c WHERE c.post_id = p.id) AS comments,
+              (SELECT count(*)::int FROM hk_post_views v WHERE v.post_id = p.id) AS views,
               (h.post_id IS NOT NULL) AS hidden, h.reason AS hidden_reason, h.hidden_at
          FROM hk_posts p LEFT JOIN hk_post_hidden h ON h.post_id = p.id ORDER BY p.created_at DESC LIMIT 30`)).rows);
 
@@ -233,16 +237,21 @@ export default async function (app) {
     FROM hk_deliveries d JOIN hk_posts p ON p.id = d.post_id WHERE d.user_id = $1 AND '${channel}' = ANY(p.channels) AND NOT EXISTS (SELECT 1 FROM hk_post_hidden h WHERE h.post_id = p.id) ORDER BY p.created_at DESC LIMIT 50`;
   const shape = (rows) => rows.map((r) => ({ ...r, sender: SENDER }));
   app.get('/app/hk/inbox', { preHandler: auth() }, async (req) => shape((await db.query(postSql('chat'), [req.auth.user.id])).rows));
-  app.get('/app/hk/feed', { preHandler: auth() }, async (req) => shape((await db.query(postSql('feed'), [req.auth.user.id])).rows));
+  // Лента: публикации «всем» видны и тем, кто зарегистрировался позже. С лайками, комментариями и просмотрами.
+  app.get('/app/hk/feed', { preHandler: auth() }, async (req) => shape((await db.query(
+    `SELECT p.id, p.channels, p.body, p.location, p.created_at, ${COUNTS('p')},
+       coalesce((SELECT json_agg(json_build_object('id', m.id, 'kind', m.kind, 'mime', m.mime, 'name', m.name, 'size', m.size) ORDER BY pm.pos)
+                   FROM hk_post_media pm JOIN hk_media m ON m.id = pm.media_id WHERE pm.post_id = p.id), '[]') AS media
+       FROM hk_posts p WHERE ${VISIBLE('p', '$1')} AND $2::uuid = $1 ORDER BY p.created_at DESC LIMIT 50`, [req.auth.user.id, req.auth.user.id])).rows));
   app.post('/app/hk/inbox/:id/read', { preHandler: auth(), ...idParams }, async (req) => {
     await db.query('UPDATE hk_deliveries SET read_at = coalesce(read_at, now()) WHERE post_id = $1 AND user_id = $2', [req.params.id, req.auth.user.id]);
     return { ok: true };
   });
   app.get('/app/hk/media/:id', { preHandler: auth(), ...idParams }, async (req, reply) => {
     const m = (await db.query(
-      `SELECT m.kind, m.mime, m.name, m.data FROM hk_media m JOIN hk_post_media pm ON pm.media_id = m.id
-         JOIN hk_deliveries d ON d.post_id = pm.post_id AND d.user_id = $2 WHERE m.id = $1
-         AND NOT EXISTS (SELECT 1 FROM hk_post_hidden h WHERE h.post_id = pm.post_id)`, [req.params.id, req.auth.user.id])).rows[0];
+      `SELECT m.kind, m.mime, m.name, m.data FROM hk_media m JOIN hk_post_media pm ON pm.media_id = m.id JOIN hk_posts p ON p.id = pm.post_id
+        WHERE m.id = $1 AND NOT EXISTS (SELECT 1 FROM hk_post_hidden h WHERE h.post_id = p.id)
+          AND (EXISTS (SELECT 1 FROM hk_deliveries d WHERE d.post_id = p.id AND d.user_id = $2) OR ${VISIBLE('p', '$2')})`, [req.params.id, req.auth.user.id])).rows[0];
     if (!m) throw new HttpError(404, 'not_found');
     return send(reply, m);
   });

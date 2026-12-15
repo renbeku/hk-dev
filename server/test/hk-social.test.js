@@ -1,0 +1,90 @@
+// Посты HealKap в ленте: лайки, комментарии, просмотры; страница HealKap; модерация комментариев в панели.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { setup, Client, Authenticator, cli, tokenFrom } from './helpers.js';
+
+let app, db, owner;
+before(async () => {
+  ({ app, db } = await setup());
+  const token = tokenFrom(cli('owner-init', 'Gor')), k = new Authenticator(); const c0 = new Client(app); await c0.enroll(token, k); await c0.enroll(token, new Authenticator());
+  owner = new Client(app); await owner.login(k); await owner.stepup(k);
+});
+after(async () => { await app.close(); await db.end(); });
+
+let n = 0;
+async function user(name = 'Soc User') {
+  const c = new Client(app), login = 'soc.user' + ++n, [last, first] = name.split(' ');
+  assert.equal((await c.post('/api/app/auth/register', { login, password: 'secret1', last, first, mid: '', birth: '1990-01-01', sex: 'Женский', city: 'Ереван', email: `soc${n}@example.com`, phone: '' })).status, 200);
+  return c;
+}
+async function send(channels, audience, body) {
+  const msg = { channels, body, mediaIds: [], location: null, audience };
+  const pv = await owner.post('/api/panel/hk/messages/preview', msg);
+  return (await owner.post('/api/panel/hk/messages', { ...msg, confirm: true, confirmToken: pv.json.confirmToken })).json.id;
+}
+
+test('лайки, просмотры и комментарии к посту HealKap', async () => {
+  const a = await user('Ivanova Anna');
+  const postId = await send(['feed'], { type: 'all' }, 'Новости платформы');
+  const b = await user('Petrov Boris'); // зарегистрировался после публикации — пост всё равно виден
+  const feed = (await b.get('/api/app/hk/feed')).json;
+  assert.equal(feed.length, 1); assert.equal(feed[0].id, postId);
+  assert.deepEqual([feed[0].likes, feed[0].liked, feed[0].comments, feed[0].views], [0, false, 0, 0]);
+
+  assert.deepEqual((await a.post(`/api/app/hk/posts/${postId}/like`, { on: true })).json, { likes: 1, liked: true });
+  assert.deepEqual((await a.post(`/api/app/hk/posts/${postId}/like`, { on: true })).json, { likes: 1, liked: true }, 'повторный лайк не считается');
+  assert.deepEqual((await b.post(`/api/app/hk/posts/${postId}/like`, { on: true })).json, { likes: 2, liked: true });
+  assert.deepEqual((await b.post(`/api/app/hk/posts/${postId}/like`, { on: false })).json, { likes: 1, liked: false });
+
+  await a.post('/api/app/hk/posts/views', { ids: [postId] }); await a.post('/api/app/hk/posts/views', { ids: [postId] }); await b.post('/api/app/hk/posts/views', { ids: [postId] });
+  const f2 = (await a.get('/api/app/hk/feed')).json[0];
+  assert.deepEqual([f2.likes, f2.liked, f2.views], [1, true, 2]);
+
+  assert.equal((await a.post(`/api/app/hk/posts/${postId}/comments`, { body: '   ' })).status, 400);
+  const c1 = await a.post(`/api/app/hk/posts/${postId}/comments`, { body: 'Отличная новость!' });
+  assert.equal(c1.status, 200); assert.equal(c1.json.comments, 1);
+  await b.post(`/api/app/hk/posts/${postId}/comments`, { body: 'Спасибо' });
+  assert.equal((await owner.post(`/api/panel/hk/posts/${postId}/comments`, { body: 'Рады, что вам нравится!' })).status, 200);
+  const list = (await a.get(`/api/app/hk/posts/${postId}/comments`)).json;
+  assert.deepEqual(list.map((c) => [c.author.name, c.body, c.mine]), [['Ivanova Anna', 'Отличная новость!', true], ['Petrov Boris', 'Спасибо', false], ['HealKap', 'Рады, что вам нравится!', false]]);
+  assert.equal(list[2].author.hk, true);
+  assert.equal((await b.post(`/api/app/hk/comments/${list[0].id}/delete`)).status, 404, 'чужой комментарий удалить нельзя');
+
+  // владелец скрывает комментарий — участники его больше не видят
+  assert.equal((await owner.post(`/api/panel/hk/comments/${list[1].id}/hide`, { reason: 'Спам' })).status, 200);
+  assert.equal((await a.get(`/api/app/hk/posts/${postId}/comments`)).json.length, 2);
+  assert.equal((await owner.get(`/api/panel/hk/posts/${postId}/comments`)).json.find((c) => c.id === list[1].id).hidden, true);
+  assert.equal((await a.post(`/api/app/hk/comments/${list[0].id}/delete`)).json.comments, 1);
+  const hist = (await owner.get('/api/panel/hk/messages')).json.find((r) => r.id === postId);
+  assert.deepEqual([hist.likes, hist.views], [1, 2]);
+});
+
+test('пост только в чат или лично другому человеку недоступен для лайков и комментариев', async () => {
+  const a = await user(), b = await user();
+  const bid = (await db.query(`SELECT id FROM users WHERE login = $1`, ['soc.user' + n])).rows[0].id;
+  const chatOnly = await send(['chat'], { type: 'all' }, 'Только в чат');
+  assert.equal((await a.post(`/api/app/hk/posts/${chatOnly}/like`, { on: true })).status, 404);
+  const personal = await send(['chat'], { type: 'users', ids: [bid] }, 'Лично');
+  assert.equal((await a.post(`/api/app/hk/posts/${personal}/comments`, { body: 'x' })).status, 404);
+  assert.equal((await a.get(`/api/app/hk/posts/${personal}/comments`)).status, 404);
+  assert.equal((await new Client(app).post(`/api/app/hk/posts/${chatOnly}/like`, { on: true })).status, 401);
+  void b;
+});
+
+test('страница HealKap: видна всем, меняет только владелец', async () => {
+  const empty = (await new Client(app).get('/api/public/hk-page')).json;
+  assert.equal(empty.about, ''); assert.deepEqual(empty.photos, []);
+  assert.equal((await owner.put('/api/panel/hk/page', { about: 'О платформе', website: 'javascript:alert(1)', reason: 'Тест' })).json.error, 'bad_website');
+  const png = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000', 'hex');
+  const up = await owner.upload('/api/panel/hk/media?name=a.png', png);
+  assert.equal(up.status, 200);
+  assert.equal((await owner.put('/api/panel/hk/page', { about: 'HealKap — медицинская платформа', address: 'Ереван, Абовяна 1', phone: '+37410000000', email: 'info@healk.site', website: 'https://healk.site', hours: 'Круглосуточно', photos: [up.json.id], reason: 'Тест' })).status, 200);
+  const p = (await new Client(app).get('/api/public/hk-page')).json;
+  assert.equal(p.about, 'HealKap — медицинская платформа'); assert.equal(p.address, 'Ереван, Абовяна 1'); assert.equal(p.photos.length, 1);
+  assert.equal((await new Client(app).get(p.photos[0])).status, 200);
+  assert.equal((await new Client(app).put('/api/panel/hk/page', { about: 'x', reason: 'Тест' })).status, 401);
+  // убранное со страницы фото удаляется из базы
+  assert.equal((await owner.put('/api/panel/hk/page', { photos: [], reason: 'Тест' })).status, 200);
+  assert.equal((await db.query('SELECT 1 FROM hk_media WHERE id = $1', [up.json.id])).rowCount, 0);
+  assert.equal((await new Client(app).get(p.photos[0])).status, 404);
+});

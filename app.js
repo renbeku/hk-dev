@@ -375,10 +375,9 @@ document.addEventListener('click', e => {
   }
 
   const set = e.target.closest('[data-set]');
-  if (set && ['lang', 'security', 'devices'].includes(set.dataset.set)) return;
+  if (set && ['lang', 'security', 'devices', 'mfilter', 'region', 'logout'].includes(set.dataset.set)) return; // открываются в sheets.js
   if (set) {
     const k = set.dataset.set;
-    if (k === 'logout') { if (window.hkLogout && confirm('Выйти из аккаунта?')) window.hkLogout(); return; }
     toast(k === 'delete' ? 'Удаление аккаунта пока недоступно' : `«${k}» — раздел в разработке`);
     return;
   }
@@ -432,7 +431,8 @@ function renderPromo() {
     <span><b>${p.title.length > 26 ? p.title.slice(0, 25).trim() + '…' : p.title}</b><small>${s.short}<br><em>${rub(p.price)}</em>${p.old ? ` <s>${rub(p.old)}</s>` : ''}</small></span>
   </button>`).join('');
 }
-const cats = ['Все', ...new Set(PRODUCTS.map(p => p.cat))];
+// Категории маркетплейса: основной список всегда виден в фильтре, новые категории товаров добавляются к нему.
+const cats = [...new Set(['Все', 'Уход за зубами', 'Отбеливание', 'Приборы', 'Витамины', 'Ортопедия', ...PRODUCTS.map(p => p.cat)])];
 let activeCat = 'Все';
 const CART = new Map();   /* индекс товара -> количество */
 function cartSync() {
@@ -470,7 +470,8 @@ function renderMarket() {
         </div>
       </div>
     </article>`;
-  }).join('') || `<div class="empty glass"><b>Пока нет товаров</b><small>Товары врачей и медцентров появятся здесь</small></div>`;
+  }).join('') || (activeCat === 'Все' ? `<div class="empty glass"><b>Пока нет товаров</b><small>Товары врачей и медцентров появятся здесь</small></div>`
+    : `<div class="empty glass"><b>В категории «${activeCat}» пока нет товаров</b><small>Выберите другую категорию в фильтрах</small></div>`);
   cartSync();
 }
 renderPromo();

@@ -1,0 +1,141 @@
+// Публикации HealKap в ленте как обычные посты: лайки, комментарии, просмотры. И страница HealKap (о платформе, контакты, фото).
+// Пишут и лайкают участники приложения; владелец в панели видит комментарии, скрывает их и отвечает от имени HealKap.
+import { audit, tx, HttpError, validateReason } from '../lib.js';
+
+const uuid = { type: 'string', format: 'uuid' };
+const idParams = { schema: { params: { type: 'object', properties: { id: uuid } } } };
+const PAGE_KEYS = ['about', 'address', 'phone', 'email', 'website', 'hours'];
+const MAX_PHOTOS = 12;
+
+/** Пост виден человеку в ленте: он в ленте, не скрыт и адресован всем (или лично ему). */
+export const VISIBLE = (p, uid) => `'feed' = ANY(${p}.channels) AND NOT EXISTS (SELECT 1 FROM hk_post_hidden h WHERE h.post_id = ${p}.id)
+  AND (${p}.audience->>'type' = 'all' OR EXISTS (SELECT 1 FROM hk_deliveries d WHERE d.post_id = ${p}.id AND d.user_id = ${uid}))`;
+/** Счётчики поста; $2 — id человека (или NULL для панели). */
+export const COUNTS = (p) => `
+  (SELECT count(*)::int FROM hk_post_likes l WHERE l.post_id = ${p}.id) AS likes,
+  EXISTS (SELECT 1 FROM hk_post_likes l WHERE l.post_id = ${p}.id AND l.user_id = $2) AS liked,
+  (SELECT count(*)::int FROM hk_post_comments c WHERE c.post_id = ${p}.id AND NOT c.hidden) AS comments,
+  (SELECT count(*)::int FROM hk_post_views v WHERE v.post_id = ${p}.id) AS views`;
+
+export default async function (app) {
+  const { db } = app;
+  const auth = () => app.appAuth();
+  const owner = (o = {}) => app.panel({ owner: true, ...o });
+  const visible = async (q, postId, uid) => (await q.query(`SELECT 1 FROM hk_posts p WHERE p.id = $1 AND ${VISIBLE('p', '$2')}`, [postId, uid])).rowCount > 0;
+  const counts = async (q, postId, uid) => (await q.query(`SELECT ${COUNTS('p')} FROM hk_posts p WHERE p.id = $1`, [postId, uid])).rows[0];
+  const ini = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  const commentsOf = async (q, postId, uid, withHidden = false) => (await q.query(
+    `SELECT c.id, c.body, c.created_at, c.from_hk, c.hidden, c.user_id, u.display_name, u.role
+       FROM hk_post_comments c LEFT JOIN users u ON u.id = c.user_id
+      WHERE c.post_id = $1 AND ($2 OR NOT c.hidden) AND (c.from_hk OR u.status = 'active') ORDER BY c.created_at LIMIT 500`, [postId, withHidden])).rows
+    .map((c) => ({ id: c.id, body: c.body, createdAt: c.created_at, hidden: withHidden ? c.hidden : undefined, mine: !!uid && c.user_id === uid,
+      author: c.from_hk ? { hk: true, name: 'HealKap' } : { name: c.display_name || 'Участник', initials: ini(c.display_name), role: c.role, id: withHidden ? c.user_id : undefined } }));
+
+  // ---- Приложение ----
+  app.post('/app/hk/posts/:id/like', { preHandler: auth(), config: { rateLimit: { max: 60, timeWindow: '1 minute' } }, schema: { ...idParams.schema, body: { type: 'object', required: ['on'], properties: { on: { type: 'boolean' } } } } }, async (req) => {
+    const uid = req.auth.user.id;
+    if (!(await visible(db, req.params.id, uid))) throw new HttpError(404, 'not_found');
+    if (req.body.on) await db.query('INSERT INTO hk_post_likes(post_id, user_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [req.params.id, uid]);
+    else await db.query('DELETE FROM hk_post_likes WHERE post_id = $1 AND user_id = $2', [req.params.id, uid]);
+    const c = await counts(db, req.params.id, uid);
+    return { likes: c.likes, liked: c.liked };
+  });
+  // Просмотр засчитывается один раз от человека, когда пост показался на экране.
+  app.post('/app/hk/posts/views', { preHandler: auth(), config: { rateLimit: { max: 60, timeWindow: '1 minute' } }, schema: { body: { type: 'object', required: ['ids'], properties: { ids: { type: 'array', maxItems: 50, uniqueItems: true, items: uuid } } } } }, async (req) => {
+    const uid = req.auth.user.id;
+    await db.query(`INSERT INTO hk_post_views(post_id, user_id) SELECT p.id, $2 FROM hk_posts p WHERE p.id = ANY($1::uuid[]) AND ${VISIBLE('p', '$2')} ON CONFLICT DO NOTHING`, [req.body.ids, uid]);
+    return { ok: true };
+  });
+  app.get('/app/hk/posts/:id/comments', { preHandler: auth(), ...idParams }, async (req) => {
+    const uid = req.auth.user.id;
+    if (!(await visible(db, req.params.id, uid))) throw new HttpError(404, 'not_found');
+    return commentsOf(db, req.params.id, uid);
+  });
+  app.post('/app/hk/posts/:id/comments', { preHandler: auth(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } }, schema: { ...idParams.schema, body: { type: 'object', required: ['body'], properties: { body: { type: 'string', minLength: 1, maxLength: 1000 } } } } }, async (req) => {
+    const uid = req.auth.user.id, body = req.body.body.replace(/\u0000/g, '').trim();
+    if (!body) throw new HttpError(400, 'empty_comment');
+    if (!(await visible(db, req.params.id, uid))) throw new HttpError(404, 'not_found');
+    const r = (await db.query('INSERT INTO hk_post_comments(post_id, user_id, body) VALUES($1,$2,$3) RETURNING id', [req.params.id, uid, body])).rows[0];
+    return { id: r.id, comments: (await counts(db, req.params.id, uid)).comments };
+  });
+  // Свой комментарий человек удаляет сам — из базы полностью.
+  app.post('/app/hk/comments/:id/delete', { preHandler: auth(), ...idParams }, async (req) => {
+    const r = (await db.query('DELETE FROM hk_post_comments WHERE id = $1 AND user_id = $2 RETURNING post_id', [req.params.id, req.auth.user.id])).rows[0];
+    if (!r) throw new HttpError(404, 'not_found');
+    return { ok: true, comments: (await counts(db, r.post_id, req.auth.user.id)).comments };
+  });
+
+  // ---- Страница HealKap: видна всем, редактирует владелец ----
+  const page = async (q) => (await q.query(`SELECT value FROM platform_settings WHERE key = 'hk_page'`)).rows[0]?.value || {};
+  app.get('/public/hk-page', async (req, reply) => {
+    const p = await page(db);
+    const posts = (await db.query(`SELECT count(*)::int n FROM hk_posts p WHERE 'feed' = ANY(p.channels) AND p.audience->>'type' = 'all' AND NOT EXISTS (SELECT 1 FROM hk_post_hidden h WHERE h.post_id = p.id)`)).rows[0].n;
+    reply.header('Cache-Control', 'no-cache');
+    return { ...Object.fromEntries(PAGE_KEYS.map((k) => [k, p[k] || ''])), photos: (p.photos || []).map((id) => `/api/public/hk-page/photo/${id}`), posts };
+  });
+  app.get('/public/hk-page/photo/:id', { config: { rateLimit: { max: 300, timeWindow: '1 minute' } }, ...idParams }, async (req, reply) => {
+    if (!((await page(db)).photos || []).includes(req.params.id)) throw new HttpError(404, 'not_found');
+    const m = (await db.query(`SELECT mime, data FROM hk_media WHERE id = $1 AND kind = 'image'`, [req.params.id])).rows[0];
+    if (!m) throw new HttpError(404, 'not_found');
+    return reply.header('Content-Type', m.mime).header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'public, max-age=3600').send(m.data);
+  });
+  app.get('/panel/hk/page', { preHandler: owner() }, async () => {
+    const p = await page(db);
+    return { ...Object.fromEntries(PAGE_KEYS.map((k) => [k, p[k] || ''])), photos: p.photos || [] };
+  });
+  const s = (max) => ({ type: 'string', maxLength: max });
+  app.put('/panel/hk/page', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['reason'], additionalProperties: false, properties: {
+    about: s(3000), address: s(200), phone: s(40), email: s(120), website: s(200), hours: s(200), reason: s(500),
+    photos: { type: 'array', maxItems: MAX_PHOTOS, uniqueItems: true, items: uuid } } } } }, async (req) => {
+    const reason = validateReason(req.body.reason);
+    const site = (req.body.website || '').trim();
+    if (site && !/^https?:\/\/[^\s<>"]+$/i.test(site)) throw new HttpError(400, 'bad_website');
+    return tx(db, async (q) => {
+      const before = await page(q);
+      const photos = req.body.photos ?? before.photos ?? [];
+      if (photos.length) {
+        const ok = (await q.query(`SELECT count(*)::int n FROM hk_media WHERE id = ANY($1::uuid[]) AND kind = 'image'`, [photos])).rows[0].n;
+        if (ok !== photos.length) throw new HttpError(400, 'bad_media');
+      }
+      const value = { ...Object.fromEntries(PAGE_KEYS.map((k) => [k, (req.body[k] ?? before[k] ?? '').replace(/\u0000/g, '').trim()])), photos };
+      await q.query(`INSERT INTO platform_settings(key, value, updated_by, updated_at) VALUES('hk_page', $1, $2, now())
+        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`, [value, req.auth.user.id]);
+      // Убранные со страницы фото удаляем из базы (если они больше нигде не используются).
+      const gone = (before.photos || []).filter((id) => !photos.includes(id));
+      if (gone.length) await q.query(`DELETE FROM hk_media m WHERE id = ANY($1::uuid[]) AND NOT EXISTS (SELECT 1 FROM hk_post_media pm WHERE pm.media_id = m.id)`, [gone]);
+      await audit(q, { req, action: 'hk.page.update', targetType: 'setting', targetId: 'hk_page', after: { ...value, about: value.about.slice(0, 300) }, reason });
+      return { ok: true };
+    });
+  });
+
+  // ---- Комментарии в панели: все (и скрытые), скрыть/вернуть, ответить от имени HealKap ----
+  app.get('/panel/hk/posts/:id/comments', { preHandler: owner(), ...idParams }, async (req) => commentsOf(db, req.params.id, null, true));
+  app.post('/panel/hk/posts/:id/comments', { preHandler: owner(), schema: { ...idParams.schema, body: { type: 'object', required: ['body'], properties: { body: { type: 'string', minLength: 1, maxLength: 1000 } } } } }, async (req) => {
+    const body = req.body.body.replace(/\u0000/g, '').trim();
+    if (!body) throw new HttpError(400, 'empty_comment');
+    return tx(db, async (q) => {
+      if (!(await q.query(`SELECT 1 FROM hk_posts WHERE id = $1 AND 'feed' = ANY(channels)`, [req.params.id])).rowCount) throw new HttpError(404, 'not_found');
+      const r = (await q.query('INSERT INTO hk_post_comments(post_id, from_hk, body) VALUES($1,true,$2) RETURNING id', [req.params.id, body])).rows[0];
+      await audit(q, { req, action: 'hk.comment.reply', targetType: 'hk_post', targetId: req.params.id, after: { comment: r.id, text: body.slice(0, 300) }, reason: 'hk_comment' });
+      return { id: r.id };
+    });
+  });
+  for (const [name, hidden] of [['hide', true], ['restore', false]]) {
+    app.post(`/panel/hk/comments/:id/${name}`, { preHandler: owner(), schema: { ...idParams.schema, body: { type: 'object', required: ['reason'], properties: { reason: s(500) } } } }, async (req) => {
+      const reason = validateReason(req.body.reason);
+      return tx(db, async (q) => {
+        const r = (await q.query('UPDATE hk_post_comments SET hidden = $2 WHERE id = $1 RETURNING post_id', [req.params.id, hidden])).rows[0];
+        if (!r) throw new HttpError(404, 'not_found');
+        await audit(q, { req, action: `hk.comment.${name}`, targetType: 'hk_comment', targetId: req.params.id, reason });
+        return { ok: true };
+      });
+    });
+  }
+  // Свой ответ HealKap владелец удаляет полностью.
+  app.post('/panel/hk/comments/:id/delete', { preHandler: owner(), ...idParams }, async (req) => {
+    const r = (await db.query('DELETE FROM hk_post_comments WHERE id = $1 AND from_hk RETURNING post_id', [req.params.id])).rows[0];
+    if (!r) throw new HttpError(404, 'not_found');
+    await audit(db, { req, action: 'hk.comment.delete', targetType: 'hk_comment', targetId: req.params.id, reason: 'hk_comment' });
+    return { ok: true };
+  });
+}

@@ -71,17 +71,41 @@
         : `<video src="/api/app/hk/media/${m.id}" controls playsinline preload="metadata"></video>`;
       const head = `<span class="ava brand"><img src="assets/icons/healkap-ava.jpg" alt="HealKap"></span><span class="who"><b>HealKap ${badgeOf(null)}</b><small class="blue">Официальный аккаунт</small></span>`;
       const d = new Date(p.created_at);
-      return `<article class="post glass hk-post">
-        ${media.length ? `<div class="media"><div class="slides">${media.map(slide).join('')}</div><div class="media-head">${head}</div></div>
+      return `<article class="post glass hk-post" data-hk-post="${p.id}">
+        ${media.length ? `<div class="media"><div class="slides">${media.map(slide).join('')}</div><div class="media-head" data-action="hk-page">${head}</div></div>
         <div class="dots">${media.length > 1 ? media.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('') : ''}</div>`
-        : `<div class="media hk-text"><div class="hk-text-body">${esc(p.body || '')}</div><div class="media-head">${head}</div></div><div class="dots"></div>`}
+        : `<div class="media hk-text"><div class="hk-text-body">${esc(p.body || '')}</div><div class="media-head" data-action="hk-page">${head}</div></div><div class="dots"></div>`}
+        <div class="post-bar">
+          <button class="like hk-like${p.liked ? ' liked' : ''}" data-hk-like="${p.id}" data-likes="${p.likes - (p.liked ? 1 : 0)}" aria-label="Нравится">${icon('heart')}<span>${(p.likes || 0).toLocaleString('en-US')}</span></button>
+          <button data-hk-comments="${p.id}" aria-label="Комментарии">${icon('comment')}<span>${p.comments || 0}</span></button>
+          <button class="share" data-action="share" aria-label="Поделиться">${icon('share')}</button>
+        </div>
         ${p.body && media.length ? `<p class="caption hk-caption"><b>HealKap</b> ${esc(p.body)}</p>` : ''}
         ${files.map(m => `<a class="m-doc hk-file" href="/api/app/hk/media/${m.id}" download="${esc(m.name || 'Файл')}"><span class="d-ico">${icon('file')}</span><span><b>${esc(m.name || 'Файл')}</b><small>${fmtSize(m.size || 0)}</small></span></a>`).join('')}
         ${p.location ? `<a class="hk-geo" href="https://www.openstreetmap.org/?mlat=${+p.location.lat}&mlon=${+p.location.lng}#map=16/${+p.location.lat}/${+p.location.lng}" target="_blank" rel="noopener">${icon('pin')} ${esc(p.location.label || 'Геолокация')}</a>` : ''}
-        <div class="post-meta"><span></span><span>${agoLabel(Math.max(0, Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5)))}</span></div>
+        <div class="post-meta"><span>${icon('eye')} ${kfmt(p.views || 0)}</span><span>${agoLabel(Math.max(0, Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5)))}</span></div>
       </article>`;
     }).join('') || '<div class="empty glass"><b>Пока нет публикаций</b><small>Новости HealKap, врачей и медцентров появятся здесь</small></div>';
+    box.querySelectorAll('[data-hk-post]').forEach(el => hkViewObs && hkViewObs.observe(el));
   }
+  /* Просмотр поста засчитывается, когда он хотя бы наполовину показался на экране (один раз от человека). */
+  var hkSeen = new Set(), hkViewQ = [], hkViewT = null; // var: loadHKFeed может сработать раньше этих строк
+  var hkViewObs = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => {
+    const id = e.target.dataset.hkPost; if (!e.isIntersecting || hkSeen.has(id)) return;
+    hkSeen.add(id); hkViewQ.push(id); hkViewObs.unobserve(e.target);
+    clearTimeout(hkViewT); hkViewT = setTimeout(() => { const ids = hkViewQ.splice(0, 50); if (ids.length) hkJson('POST', '/app/hk/posts/views', { ids }).catch(() => {}); }, 800);
+  }), { threshold: 0.5 }) : null;
+  const hkJson = (method, url, body) => fetch('/api' + url, { method, credentials: 'same-origin', headers: { 'x-hk-csrf': '1', 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  window.hkJson = hkJson;
+  // Лайк поста HealKap: счётчик меняется сразу, сервер подтверждает итог.
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-hk-like]'); if (!b) return;
+    const on = b.classList.contains('liked'); // класс уже переключил общий обработчик лайков
+    try {
+      const r = await hkJson('POST', `/app/hk/posts/${b.dataset.hkLike}/like`, { on });
+      if (r.ok) { const d = await r.json(); b.classList.toggle('liked', d.liked); b.dataset.likes = d.likes - (d.liked ? 1 : 0); b.querySelector('span').textContent = d.likes.toLocaleString('en-US'); }
+    } catch {}
+  });
 
   /* ---------- list ---------- */
   function preview(m) {
@@ -139,7 +163,7 @@
         <span class="ci-ava">${avaOf(d)}${c.online ? '<i class="dot-online"></i>' : ''}</span>
         <span class="ci-main">
           <span class="ci-top"><b>${d.short} ${badgeOf(d)}</b><small>${dayLabel(last.t)}</small></span>
-          <span class="ci-bot"><span class="ci-prev">${esc(preview(last))}</span>${c.unread ? `<em>${c.unread}</em>` : (last.me ? icon('check2', 'ci-read') : '')}${isHK(c) ? icon('pinned', 'ci-pin') : ''}</span>
+          <span class="ci-bot"><span class="ci-prev">${esc(preview(last))}</span>${c.unread ? `<em>${c.unread}</em>` : (last.me ? icon('check2', 'ci-read') : '')}</span>
         </span>
       </button>`;
     }).join('') || `<div class="empty glass"><b>Чатов не найдено</b><small>Попробуйте другое имя</small></div>`;
@@ -539,6 +563,7 @@
       const a = act.dataset.action;
       if (a === 'chat-profile' && (curDoc || DOCS[0])) openChat((curDoc || DOCS[0]).id);
       if (a === 'call-profile' && (curDoc || DOCS[0])) startCall(curDoc || DOCS[0], false);
+      if (a === 'peer-profile' && isHK(active)) return window.openHKPage && window.openHKPage();
       if ((!active || isHK(active) || !DOCS[active.doc]) && ['call-audio', 'call-video', 'peer-profile'].includes(a)) return;
       if (a === 'call-audio') startCall(DOCS[active.doc], false);
       if (a === 'call-video') startCall(DOCS[active.doc], true);
@@ -640,6 +665,8 @@
   setInterval(() => { if (document.visibilityState === 'visible') hkCheckCall(); }, 4000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') hkCheckCall(); });
   window.hkCheckCall = hkCheckCall;
+  window.hkHasChat = () => !!chatOf('hk');
+  window.openHKChat = () => { if (chatOf('hk')) openChat('hk'); };
 
   renderList();
   window.loadHK();
