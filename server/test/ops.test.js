@@ -302,7 +302,7 @@ test('журнал владельца: фильтры по дате, кто и �
   assert.equal((await get('?from=' + encodeURIComponent(future))).json.length, 0, 'с будущей даты — пусто');
   assert.equal((await get('/count?to=' + encodeURIComponent(future))).json.total, total);
   assert.equal((await get('?from=not-a-date')).status, 400);
-  assert.ok((await get('?who=owner&limit=200')).json.every((r) => r.actor_role === 'superadmin'));
+  assert.ok((await get('?who=owner&limit=200')).json.every((r) => r.actor_role === 'superadmin' && r.actor_name === 'GARANT'), 'владелец подписан GARANT');
   assert.ok((await get('?who=system&limit=200')).json.every((r) => r.actor_role === null));
   assert.ok((await get('?result=denied&limit=200')).json.every((r) => r.result === 'denied'));
   assert.equal((await get('?q=' + encodeURIComponent("%' OR 1=1 --"))).status, 200);

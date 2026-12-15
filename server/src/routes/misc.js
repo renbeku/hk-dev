@@ -89,9 +89,10 @@ export default async function (app) {
     }
     return { where: where.length ? where.join(' AND ') : 'true', args };
   }
+  // Владелец в журнале и выгрузках подписан как GARANT, остальные — своими именами.
   const auditRows = (qs, limit) => {
     const f = auditFilter(qs);
-    return db.query(`SELECT a.id, a.ts, a.actor_id, u.display_name AS actor_name, a.actor_role, a.action, a.target_type, a.target_id, a.before, a.after, a.reason, a.result, a.ip
+    return db.query(`SELECT a.id, a.ts, a.actor_id, CASE WHEN a.actor_role = 'superadmin' THEN 'GARANT' ELSE u.display_name END AS actor_name, a.actor_role, a.action, a.target_type, a.target_id, a.before, a.after, a.reason, a.result, a.ip
         FROM audit_log a LEFT JOIN users u ON u.id = a.actor_id WHERE ${f.where} ORDER BY a.id DESC LIMIT ${Number(limit)}`, f.args);
   };
   const owner = () => app.panel({ owner: true });
