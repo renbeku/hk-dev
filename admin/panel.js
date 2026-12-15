@@ -118,6 +118,8 @@ const ICONS = {
   calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', tag: 'M3 12V4h8l10 10-8 8L3 12zM8 8h.01', bars: 'M5 20V12M12 20V4M19 20v-6', doc: 'M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3',
   alert: 'M12 3l10 18H2L12 3zM12 10v5M12 18h.01', list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3z',
   lock: 'M6 11h12v9H6zM8 11V8a4 4 0 118 0v3', chev: 'M9 6l6 6-6 6',
+  msg: 'M4 5h16v11H9l-5 4V5z', phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z',
+  video: 'M3 7h12v10H3zM15 11l6-4v10l-6-4', ext: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
 };
 function icon(name, size = 24) {
   const ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg');
@@ -334,12 +336,12 @@ async function profileView(a, reloadList) {
     p.bio ? h('p', { class: 'pv-bio' }, p.bio) : null,
     h('div', { class: 'pv-info' }, info('Тариф', p.plan ? PLAN_BADGE[p.plan] || p.plan : ''), info('Адрес', p.address), info('Телефон', p.public_phone), info('Часы работы', p.hours),
       info('Языки', (p.languages || []).join(', ')), info('Страница', p.nick && p.published ? `healk.site/${p.nick}` : ''), info('На платформе с', fmt(p.created_at))),
-    own(state.me) ? h('div', { class: 'acc-actions' },
-      h('button', { class: 'btn primary', disabled: !active, onclick: () => { close(true); writeAsHK(p); } }, 'Написать от HealKap'),
-      h('button', { class: 'btn primary', disabled: !active, onclick: () => { close(true); callAsHK(p, false); } }, 'Позвонить'),
-      h('button', { class: 'btn primary', disabled: !active, onclick: () => { close(true); callAsHK(p, true); } }, 'Видеозвонок')) : null,
-    p.nick && p.published ? h('a', { class: 'btn', href: `${BASE}/${p.nick}`, target: '_blank', rel: 'noopener' }, 'Открыть публичную страницу') : null,
-    h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => close(true) }, 'Закрыть')),
+    own(state.me) ? h('div', { class: 'pv-acts-wrap' }, h('small', { class: 'muted' }, active ? 'От имени HealKap' : 'Недоступно: аккаунт не активен'),
+      h('div', { class: 'pv-acts' }, [['msg', 'Написать', () => writeAsHK(p)], ['phone', 'Позвонить', () => callAsHK(p, false)], ['video', 'Видео', () => callAsHK(p, true)]].map(([ic, t, fn]) =>
+        h('button', { class: 'pv-act', disabled: !active, onclick: () => { close(true); fn(); } }, h('span', { class: 'pv-act-ico' }, icon(ic, 24)), h('span', {}, t))))) : null,
+    h('div', { class: 'pv-foot' },
+      p.nick && p.published ? h('a', { class: 'btn pv-link', href: `${BASE}/${p.nick}`, target: '_blank', rel: 'noopener' }, icon('ext', 18), 'Открыть публичную страницу') : null,
+      h('button', { class: 'btn', onclick: () => close(true) }, 'Закрыть')),
   ]);
 }
 async function writeAsHK(p) {
@@ -913,10 +915,12 @@ async function hkHistoryCard() {
   };
   return h('div', { class: 'card' }, h('h2', {}, 'Отправленные от HealKap'), rows.length ? foldList(rows.map((r) => h('div', {},
     h('div', { class: 'row' }, r.channels.map((c) => pill(c === 'chat' ? 'Чат' : 'Лента')), pill(({ all: 'Все', filter: 'По условиям' }[r.audience] || 'Выбранные')), r.hidden ? pill('Скрыто', 'red') : null, h('span', { class: 'muted' }, `получателей ${r.recipients}, прочитали ${r.read_count}`)),
-    h('div', {}, r.body || (r.attachments ? 'Вложение' : 'Геолокация')),
-    r.channels.includes('feed') ? h('div', { class: 'row' }, h('span', { class: 'muted' }, `♥ ${r.likes} · 💬 ${r.comments} · просмотров ${r.views}`), h('button', { class: 'btn sm', onclick: () => hkCommentsModal(r) }, 'Комментарии')) : null,
-    h('div', { class: 'row sp' }, h('div', { class: 'muted' }, `${fmt(r.created_at)}${r.attachments ? ` · вложений ${r.attachments}` : ''}${r.has_location ? ' · геолокация' : ''}${r.hidden ? ` · причина: ${r.hidden_reason}` : ''}`),
-      h('button', { class: 'btn sm' + (r.hidden ? '' : ' danger'), onclick: () => toggle(r) }, r.hidden ? 'Вернуть' : 'Скрыть'))))) : h('p', { class: 'muted' }, 'Пока ничего не отправляли'));
+    h('div', { class: 'hk-body' }, r.body || (r.attachments ? 'Вложение' : 'Геолокация')),
+    h('div', { class: 'muted hk-meta' }, `${fmt(r.created_at)}${r.attachments ? ` · вложений ${r.attachments}` : ''}${r.has_location ? ' · геолокация' : ''}${r.hidden ? ` · причина: ${r.hidden_reason}` : ''}`),
+    r.channels.includes('feed') ? h('div', { class: 'hk-stats' }, h('span', {}, '♥ ', h('b', {}, r.likes)), h('span', {}, '💬 ', h('b', {}, r.comments)), h('span', {}, '👁 ', h('b', {}, r.views))) : null,
+    h('div', { class: 'hk-acts' },
+      r.channels.includes('feed') ? h('button', { class: 'btn sm', onclick: () => hkCommentsModal(r) }, `Комментарии${r.comments ? ` (${r.comments})` : ''}`) : null,
+      h('button', { class: 'btn sm hk-hide' + (r.hidden ? '' : ' danger'), onclick: () => toggle(r) }, r.hidden ? 'Вернуть' : 'Скрыть'))))) : h('p', { class: 'muted' }, 'Пока ничего не отправляли'));
 }
 
 // Маленькое окно с текущим фоном
