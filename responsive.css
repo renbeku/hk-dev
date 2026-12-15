@@ -770,6 +770,8 @@ html:not([data-auth]) .bottom-nav{}
 html.platform-bg .bg{background:linear-gradient(rgba(0,0,0,.3),rgba(0,0,0,.3)),var(--platform-bg) !important;filter:none !important}
 html.platform-bg .au{background:linear-gradient(rgba(0,0,0,.45),rgba(0,0,0,.45)),var(--platform-bg) !important}
 html.platform-bg .pv{background:linear-gradient(rgba(0,0,0,.6),rgba(0,0,0,.6)),var(--platform-bg) !important}
+/* Подложка под фоном платформы: экран входа и просмотр фото никогда не становятся прозрачными. */
+html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:#0d0706 !important}
 
 /* ===== Единый материал блоков на всех экранах приложения =====
    Карточки записей и заказов, анкета, группы настроек, товары, строки чатов и врачей, капсулы ленты,

@@ -137,7 +137,7 @@ function state(title, text) { $('pRoot').innerHTML = `<div class="p-state"><b>${
   fetch('/api/public/config', { credentials: 'omit' }).then((r) => (r.ok ? r.json() : null)).then((c) => {
     if (!c) return; // сервер не ответил: остаётся то, что было
     const t = c.theme && c.theme.night; // оформление тёмное — берём ночной вариант
-    if (t && t.type === 'image' && BG_URL.test(t.value)) set(`url("${t.value}") center top/cover no-repeat`);
+    if (t && t.type === 'image' && BG_URL.test(t.value)) { const im = new Image(); im.onload = () => set(`url("${t.value}") center top/cover no-repeat`); im.onerror = () => set(null); im.src = t.value; }
     else if (t && t.type === 'color' && COLOR.test(t.value) && t.value.toLowerCase() !== '#0b1220') set(t.value); // #0b1220 — значение по умолчанию
     else set(null);
   }).catch(() => {});
