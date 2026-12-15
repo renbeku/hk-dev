@@ -21,6 +21,7 @@ import catalog from './routes/catalog.js';
 import { registerMetrics } from './metrics.js';
 import hkCalls from './routes/hk-calls.js';
 import hkSocial from './routes/hk-social.js';
+import chats from './routes/chats.js';
 import consoleRoutes from './routes/console.js';
 import { purgeExpired } from './purge.js';
 
@@ -78,6 +79,7 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   await app.register(hkCalls, { prefix: '/api' });
   await app.register(consoleRoutes, { prefix: '/api' });
   await app.register(hkSocial, { prefix: '/api' });
+  await app.register(chats, { prefix: '/api' });
 
   // Раз в час стираем аккаунты, у которых прошло 30 дней после удаления (и один раз вскоре после запуска).
   if (cfg.purgeJob !== false) {

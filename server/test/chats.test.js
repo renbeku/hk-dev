@@ -1,0 +1,120 @@
+// Переписка пациента с врачом: только участники видят сообщения, вложения и отметки «прочитано»; панель её не читает.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { setup, Client, ENV } from './helpers.js';
+import { hmac } from '../src/crypto.js';
+
+let app, db;
+const U = {};
+const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da6364f8ff3f0300050001ff0ad1a3b50000000049454e44ae426082', 'hex');
+before(async () => {
+  ({ app, db } = await setup());
+  const mk = async (name, phone, role) => {
+    const c = new Client(app);
+    assert.equal((await c.post('/api/app/auth/sms/verify', { phone, code: '123456', role })).status, 200);
+    const id = (await db.query(`SELECT id FROM users WHERE phone_hash = $1`, [hmac(ENV.HK_HMAC_KEY, phone)])).rows[0].id;
+    await db.query('UPDATE users SET display_name = $2 WHERE id = $1', [id, name]);
+    U[name] = { c, id };
+  };
+  await mk('Пациент', '+37499600001');
+  await mk('Чужой', '+37499600002');
+  await mk('Врач', '+37499600003', 'doctor');
+  await mk('Клиника', '+37499600004', 'clinic');
+});
+after(async () => { await app.close(); await db.end(); });
+
+test('переписка: пациент пишет врачу, врач отвечает, отметки прочитано, список чатов', async () => {
+  const P = U['Пациент'].c, D = U['Врач'].c;
+  const s = await P.post('/api/app/chats', { to: U['Врач'].id });
+  assert.equal(s.status, 200); const cid = s.json.id;
+  assert.equal((await P.post('/api/app/chats', { to: U['Врач'].id })).json.id, cid, 'одна переписка на пару');
+  assert.equal((await D.post('/api/app/chats', { to: U['Пациент'].id })).json.id, cid, 'врач находит ту же переписку');
+  assert.equal((await P.get('/api/app/chats')).json.length, 0, 'пустая переписка в списке не показывается');
+
+  const m1 = await P.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: '  Здравствуйте, болит голова  ' });
+  assert.equal(m1.status, 200); assert.equal(m1.json.body, 'Здравствуйте, болит голова'); assert.equal(m1.json.me, true);
+  assert.equal((await P.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: '   ' })).json.error, 'empty_message');
+
+  const dl = (await D.get('/api/app/chats')).json;
+  assert.equal(dl.length, 1); assert.equal(dl[0].unread, 1); assert.equal(dl[0].iAmPro, true);
+  assert.equal(dl[0].peer.name, 'Пациент'); assert.equal(dl[0].peer.role, 'patient'); assert.equal(dl[0].last.body, 'Здравствуйте, болит голова');
+  assert.equal(dl[0].peer.phone, undefined);
+
+  const dm = (await D.get(`/api/app/chats/${cid}/messages`)).json;
+  assert.equal(dm.messages.length, 1); assert.equal(dm.messages[0].me, false); assert.equal(dm.peerId, U['Пациент'].id);
+  assert.equal((await D.post(`/api/app/chats/${cid}/read`, {})).json.read, 1);
+  assert.equal((await D.get('/api/app/chats')).json[0].unread, 0);
+  const pm = (await P.get(`/api/app/chats/${cid}/messages`)).json;
+  assert.ok(pm.peerReadAt, 'пациент видит, что врач прочитал');
+
+  const r = await D.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'Опишите подробнее', reply: { who: 'Пациент', text: 'Здравствуйте' } });
+  assert.equal(r.status, 200); assert.deepEqual(r.json.reply, { who: 'Пациент', text: 'Здравствуйте' });
+  const after1 = (await P.get(`/api/app/chats/${cid}/messages?after=${encodeURIComponent(m1.json.created_at)}`)).json.messages;
+  assert.equal(after1.length, 1); assert.equal(after1[0].body, 'Опишите подробнее');
+  const pl = (await P.get('/api/app/chats')).json[0];
+  assert.equal(pl.peer.name, 'Врач'); assert.equal(pl.unread, 1); assert.equal(pl.iAmPro, false);
+
+  const g = await P.post(`/api/app/chats/${cid}/messages`, { type: 'geo', location: { lat: 40.1792, lng: 44.4991, label: 'Ереван' } });
+  assert.equal(g.status, 200); assert.equal(g.json.location.label, 'Ереван');
+  assert.equal((await P.post(`/api/app/chats/${cid}/messages`, { type: 'geo' })).json.error, 'location_required');
+});
+
+test('переписка: посторонний не видит чужую переписку и файлы; нельзя писать пациенту первым и самому себе', async () => {
+  const P = U['Пациент'].c, X = U['Чужой'].c, D = U['Врач'].c;
+  const cid = (await P.post('/api/app/chats', { to: U['Врач'].id })).json.id;
+  assert.equal((await X.get(`/api/app/chats/${cid}/messages`)).status, 404);
+  assert.equal((await X.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'привет' })).status, 404);
+  assert.equal((await X.post(`/api/app/chats/${cid}/read`, {})).status, 404);
+  assert.equal((await X.post('/api/app/chats', { to: U['Пациент'].id })).json.error, 'recipient_not_found', 'пациенту первым не написать');
+  assert.equal((await D.post('/api/app/chats', { to: U['Чужой'].id })).json.error, 'recipient_not_found', 'врач не пишет незнакомому пациенту первым');
+  assert.equal((await P.post('/api/app/chats', { to: U['Пациент'].id })).json.error, 'self_chat');
+  assert.equal((await new Client(app).get('/api/app/chats')).status, 401);
+  const noCsrf = await app.inject({ method: 'POST', url: '/api/app/chats', payload: { to: U['Врач'].id }, headers: { cookie: Object.entries(P.jar).map(([k, v]) => `${k}=${v}`).join('; ') } });
+  assert.equal(noCsrf.statusCode, 403, 'без заголовка CSRF нельзя');
+
+  // Вложение: загрузка, отправка, скачивание только участниками.
+  const up = await P.upload(`/api/app/chats/${cid}/media?name=snimok.png`, PNG);
+  assert.equal(up.status, 200); assert.equal(up.json.kind, 'image');
+  assert.equal((await X.upload(`/api/app/chats/${cid}/media?name=x.png`, PNG)).status, 404);
+  assert.equal((await P.upload(`/api/app/chats/${cid}/media?name=x.html`, Buffer.from('<html><script>alert(1)</script></html>'))).json.error, 'bad_media');
+  assert.equal((await P.post(`/api/app/chats/${cid}/messages`, { type: 'voice', mediaId: up.json.id, duration: 3 })).json.error, 'bad_media', 'картинка — не голосовое');
+  const ph = await P.post(`/api/app/chats/${cid}/messages`, { type: 'photo', mediaId: up.json.id });
+  assert.equal(ph.status, 200); assert.equal(ph.json.media.kind, 'image');
+  assert.equal((await P.post(`/api/app/chats/${cid}/messages`, { type: 'photo', mediaId: up.json.id })).json.error, 'bad_media', 'один файл — одно сообщение');
+  assert.equal((await P.post(`/api/app/chats/${cid}/messages`, { type: 'photo' })).json.error, 'media_required');
+  const get = (c) => app.inject({ method: 'GET', url: `/api/app/chats/media/${up.json.id}`, headers: { cookie: Object.entries(c.jar).map(([k, v]) => `${k}=${v}`).join('; ') } });
+  const own = await get(D);
+  assert.equal(own.statusCode, 200); assert.equal(own.headers['content-type'], 'image/png'); assert.match(own.headers['content-security-policy'], /sandbox/);
+  assert.equal((await get(X)).statusCode, 404);
+});
+
+test('переписка: врач без возможности «Переписка с пациентами» не отвечает; медцентру тоже можно написать', async () => {
+  const P = U['Пациент'].c, D = U['Врач'].c;
+  const cid = (await P.post('/api/app/chats', { to: U['Врач'].id })).json.id;
+  await db.query(`INSERT INTO account_feature_overrides(user_id, feature_key, value) VALUES($1, 'chat.reply', 'false')`, [U['Врач'].id]);
+  assert.equal((await D.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'ответ' })).json.error, 'reply_not_in_plan');
+  assert.equal((await P.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'ещё вопрос' })).status, 200, 'пациент пишет как прежде');
+  await db.query(`DELETE FROM account_feature_overrides WHERE user_id = $1`, [U['Врач'].id]);
+  assert.equal((await D.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'ответ' })).status, 200);
+
+  const k = await P.post('/api/app/chats', { to: U['Клиника'].id });
+  assert.equal(k.status, 200);
+  assert.equal((await U['Клиника'].c.post(`/api/app/chats/${k.json.id}/messages`, { type: 'text', body: 'Запишем на завтра' })).status, 200);
+  assert.equal((await P.get('/api/app/chats')).json.length, 2);
+
+  // Заблокированному врачу написать нельзя, и новую переписку с ним не начать.
+  await db.query(`UPDATE users SET status = 'suspended' WHERE id = $1`, [U['Врач'].id]);
+  assert.equal((await P.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'алло' })).json.error, 'peer_unavailable');
+  await db.query(`UPDATE users SET status = 'active' WHERE id = $1`, [U['Врач'].id]);
+});
+
+test('переписка: панель её не читает, а удаление аккаунта стирает переписку', async () => {
+  for (const u of ['/api/panel/chats/x', '/api/panel/messages/x']) assert.equal((await app.inject({ method: 'GET', url: u })).statusCode, 403);
+  const n0 = (await db.query('SELECT count(*)::int n FROM chats WHERE starter_id = $1', [U['Пациент'].id])).rows[0].n;
+  assert.ok(n0 >= 2);
+  const { purgeUser } = await import('../src/purge.js');
+  const c = await db.connect();
+  try { await c.query('BEGIN'); assert.equal(await purgeUser(c, U['Пациент'].id), true); await c.query('COMMIT'); } finally { c.release(); }
+  assert.equal((await db.query('SELECT count(*)::int n FROM chats WHERE starter_id = $1 OR pro_id = $1', [U['Пациент'].id])).rows[0].n, 0);
+  assert.equal((await db.query('SELECT count(*)::int n FROM chat_media')).rows[0].n, 0);
+});

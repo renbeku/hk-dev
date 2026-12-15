@@ -1,0 +1,182 @@
+// Переписка в приложении: человек пишет врачу или медцентру, тот отвечает.
+// Это клиническая переписка: читают её только два участника. У панели (включая владельца) маршрутов сюда нет.
+// Уведомление на телефон не содержит текста сообщения: только имя отправителя.
+import { tx, HttpError } from '../lib.js';
+import { pushToUsers } from '../push.js';
+import { entitlements } from './billing.js';
+import { sniff } from './hk-messages.js';
+
+const uuid = { type: 'string', format: 'uuid' };
+const MAX = { image: 10, video: 25, audio: 15, document: 15 }; // МБ
+const INLINE = new Set(['image', 'video', 'audio']);
+const cleanName = (n) => String(n || 'file').replace(/[\u0000-\u001f\u007f<>:"/\\|?*]/g, '').trim().slice(0, 120) || 'file';
+// Какие вложения подходят к какому типу сообщения. Голосовое записывается браузером в audio/* или в контейнер видео (webm/mp4).
+const MEDIA_FOR = { photo: ['image'], video: ['video'], voice: ['audio', 'video'], doc: ['document', 'image', 'video', 'audio'] };
+
+const PEER = (me) => `CASE WHEN c.starter_id = ${me} THEN c.pro_id ELSE c.starter_id END`;
+const MSG_COLS = `m.id, m.sender_id, m.type, m.body, m.reply, m.location, m.duration, m.created_at, m.read_at,
+  md.id AS media_id, md.kind AS media_kind, md.name AS media_name, md.size AS media_size`;
+
+export default async function (app) {
+  const { db } = app;
+  const auth = () => app.appAuth();
+
+  app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: 26 * 1024 * 1024 }, (req, body, done) => done(null, body));
+
+  /** Чат, в котором участвует текущий пользователь; иначе 404 (не выдаём, что чат существует). */
+  async function myChat(q, chatId, me) {
+    const c = (await q.query('SELECT * FROM chats WHERE id = $1 AND $2 IN (starter_id, pro_id)', [chatId, me])).rows[0];
+    if (!c) throw new HttpError(404, 'not_found');
+    return c;
+  }
+  const msgOut = (m, me) => ({
+    id: m.id, me: m.sender_id === me, type: m.type, body: m.body, reply: m.reply, location: m.location, duration: m.duration,
+    created_at: m.created_at, read_at: m.read_at,
+    media: m.media_id ? { id: m.media_id, kind: m.media_kind, name: m.media_name, size: m.media_size } : null,
+  });
+
+  // Список переписок: собеседник, последнее сообщение, сколько непрочитанных.
+  app.get('/app/chats', { preHandler: auth() }, async (req) => {
+    const me = req.auth.user.id;
+    const rows = (await db.query(
+      `SELECT c.id, c.last_at, c.pro_id = $1 AS i_am_pro, u.id AS peer_id, u.display_name AS peer_name, u.role AS peer_role, u.status AS peer_status,
+              p.nick AS peer_nick,
+              (SELECT pm.id FROM profile_media pm WHERE pm.profile_id = u.id AND pm.kind = 'avatar' ORDER BY pm.pos, pm.created_at LIMIT 1) AS peer_avatar,
+              (SELECT count(*)::int FROM chat_messages x WHERE x.chat_id = c.id AND x.sender_id <> $1 AND x.read_at IS NULL) AS unread,
+              lm.sender_id AS last_sender, lm.type AS last_type, lm.body AS last_body, lm.created_at AS last_created, lm.read_at AS last_read
+         FROM chats c
+         JOIN users u ON u.id = ${PEER('$1')}
+         LEFT JOIN profiles p ON p.user_id = u.id
+         LEFT JOIN LATERAL (SELECT * FROM chat_messages x WHERE x.chat_id = c.id ORDER BY x.created_at DESC LIMIT 1) lm ON true
+        WHERE $1 IN (c.starter_id, c.pro_id) AND lm.id IS NOT NULL
+        ORDER BY c.last_at DESC LIMIT 300`, [me])).rows;
+    return rows.map((r) => ({
+      id: r.id, last_at: r.last_at, unread: r.unread, iAmPro: r.i_am_pro,
+      peer: { id: r.peer_id, name: r.peer_name || 'Пользователь', role: r.peer_role, nick: r.peer_nick || null, active: r.peer_status === 'active',
+        avatar: r.peer_avatar ? `/api/app/profile-media/${r.peer_avatar}` : null },
+      last: { me: r.last_sender === me, type: r.last_type, body: r.last_body.slice(0, 200), created_at: r.last_created, read_at: r.last_read },
+    }));
+  });
+
+  // Начать переписку (или найти существующую) с врачом или медцентром.
+  app.post('/app/chats', {
+    preHandler: auth(), config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+    schema: { body: { type: 'object', required: ['to'], additionalProperties: false, properties: { to: uuid } } },
+  }, async (req) => {
+    const me = req.auth.user.id, to = req.body.to;
+    if (to === me) throw new HttpError(400, 'self_chat');
+    const ex = (await db.query('SELECT id FROM chats WHERE (starter_id = $1 AND pro_id = $2) OR (starter_id = $2 AND pro_id = $1) LIMIT 1', [me, to])).rows[0];
+    if (ex) return { id: ex.id };
+    const pro = (await db.query(`SELECT 1 FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = $1 AND u.status = 'active' AND u.role IN ('doctor','clinic')`, [to])).rows[0];
+    if (!pro) throw new HttpError(404, 'recipient_not_found');
+    const r = await db.query(`INSERT INTO chats(starter_id, pro_id) VALUES($1,$2) ON CONFLICT (starter_id, pro_id) DO UPDATE SET starter_id = EXCLUDED.starter_id RETURNING id`, [me, to]);
+    return { id: r.rows[0].id };
+  });
+
+  const idParams = { params: { type: 'object', properties: { id: uuid } } };
+
+  // Сообщения переписки: последние 300, или только новее after (для обновления открытого чата).
+  app.get('/app/chats/:id/messages', {
+    preHandler: auth(),
+    schema: { ...idParams, querystring: { type: 'object', properties: { after: { type: 'string', format: 'date-time' } } } },
+  }, async (req) => {
+    const me = req.auth.user.id;
+    const c = await myChat(db, req.params.id, me);
+    const peerId = c.starter_id === me ? c.pro_id : c.starter_id;
+    const after = req.query.after ? new Date(req.query.after) : null;
+    // Время в ответе — с точностью до миллисекунд, поэтому и с after сравниваем так же.
+    const rows = (await db.query(
+      `SELECT * FROM (SELECT ${MSG_COLS} FROM chat_messages m LEFT JOIN chat_media md ON md.id = m.media_id
+         WHERE m.chat_id = $1 AND ($2::timestamptz IS NULL OR date_trunc('milliseconds', m.created_at) > $2) ORDER BY m.created_at DESC LIMIT 300) t ORDER BY created_at`,
+      [c.id, after])).rows;
+    // Когда собеседник последний раз прочитал мои сообщения: для отметки «Прочитано».
+    const seen = (await db.query('SELECT max(read_at) AS t FROM chat_messages WHERE chat_id = $1 AND sender_id = $2', [c.id, me])).rows[0].t;
+    return { id: c.id, peerId, iAmPro: c.pro_id === me, peerReadAt: seen, messages: rows.map((m) => msgOut(m, me)) };
+  });
+
+  // Отправка сообщения. Врач или медцентр отвечает, если ему доступна возможность «Переписка с пациентами».
+  app.post('/app/chats/:id/messages', {
+    preHandler: auth(), config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+    schema: {
+      ...idParams,
+      body: {
+        type: 'object', required: ['type'], additionalProperties: false,
+        properties: {
+          type: { enum: ['text', 'photo', 'video', 'voice', 'doc', 'geo'] },
+          body: { type: 'string', maxLength: 4000 },
+          reply: { type: 'object', additionalProperties: false, properties: { who: { type: 'string', maxLength: 80 }, text: { type: 'string', maxLength: 200 } } },
+          location: { type: 'object', required: ['lat', 'lng'], additionalProperties: false, properties: { lat: { type: 'number', minimum: -90, maximum: 90 }, lng: { type: 'number', minimum: -180, maximum: 180 }, label: { type: 'string', maxLength: 200 }, live: { type: 'boolean' } } },
+          mediaId: uuid,
+          duration: { type: 'integer', minimum: 0, maximum: 3600 },
+        },
+      },
+    },
+  }, async (req) => {
+    const me = req.auth.user.id, b = req.body;
+    const body = (b.body || '').trim();
+    if (b.type === 'text' && !body) throw new HttpError(400, 'empty_message');
+    if (b.type === 'geo' && !b.location) throw new HttpError(400, 'location_required');
+    const needsMedia = !!MEDIA_FOR[b.type];
+    if (needsMedia !== !!b.mediaId) throw new HttpError(400, needsMedia ? 'media_required' : 'unexpected_media');
+    const out = await tx(db, async (q) => {
+      const c = await myChat(q, req.params.id, me);
+      const peerId = c.starter_id === me ? c.pro_id : c.starter_id;
+      const peer = (await q.query('SELECT status FROM users WHERE id = $1', [peerId])).rows[0];
+      if (peer?.status !== 'active') throw new HttpError(409, 'peer_unavailable');
+      if (c.pro_id === me) {
+        const e = await entitlements(q, me);
+        if (e.features['chat.reply'] === false || e.disabledByPlatform.includes('chat.reply')) throw new HttpError(403, 'reply_not_in_plan');
+      }
+      if (b.mediaId) {
+        const m = (await q.query(`SELECT kind FROM chat_media WHERE id = $1 AND chat_id = $2 AND owner_id = $3
+          AND NOT EXISTS (SELECT 1 FROM chat_messages x WHERE x.media_id = $1)`, [b.mediaId, c.id, me])).rows[0];
+        if (!m || !MEDIA_FOR[b.type].includes(m.kind)) throw new HttpError(400, 'bad_media');
+      }
+      const loc = b.location ? { lat: +b.location.lat.toFixed(6), lng: +b.location.lng.toFixed(6), label: (b.location.label || '').slice(0, 200), live: !!b.location.live } : null;
+      const r = (await q.query(
+        `INSERT INTO chat_messages(chat_id, sender_id, type, body, reply, location, duration, media_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+        [c.id, me, b.type, body, b.reply ? { who: b.reply.who || '', text: b.reply.text || '' } : null, loc, b.duration ?? null, b.mediaId || null])).rows[0];
+      await q.query('UPDATE chats SET last_at = now() WHERE id = $1', [c.id]);
+      const m = (await q.query(`SELECT ${MSG_COLS} FROM chat_messages m LEFT JOIN chat_media md ON md.id = m.media_id WHERE m.id = $1`, [r.id])).rows[0];
+      return { msg: msgOut(m, me), peerId };
+    });
+    // Уведомление собеседнику — без текста: переписка медицинская, на экране блокировки её видеть не должны.
+    pushToUsers(app, [out.peerId], { title: req.auth.user.display_name || 'HealKap', body: 'Новое сообщение', tag: 'chat-' + req.params.id, open: 'chat:' + req.params.id })
+      .catch((e) => app.log.warn({ err: e.message }, 'chat push'));
+    return out.msg;
+  });
+
+  // Вложение: «сырое» тело. Сначала загружается файл, затем отправляется сообщение с его id.
+  app.post('/app/chats/:id/media', {
+    onRequest: auth(), bodyLimit: 26 * 1024 * 1024, config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+    schema: { ...idParams, querystring: { type: 'object', properties: { name: { type: 'string', maxLength: 200 } } } },
+  }, async (req) => {
+    const me = req.auth.user.id;
+    const c = await myChat(db, req.params.id, me);
+    if (!Buffer.isBuffer(req.body)) throw new HttpError(400, 'bad_media');
+    const name = cleanName(req.query.name);
+    const t = sniff(req.body, name);
+    if (!t || req.body.length > MAX[t.kind] * 1024 * 1024) throw new HttpError(400, 'bad_media');
+    const r = await db.query('INSERT INTO chat_media(chat_id, owner_id, kind, mime, name, size, data) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id',
+      [c.id, me, t.kind, t.mime, name, req.body.length, req.body]);
+    return { id: r.rows[0].id, kind: t.kind, name, size: req.body.length };
+  });
+
+  // Файл из переписки: только участникам этой переписки.
+  app.get('/app/chats/media/:id', { preHandler: auth(), schema: idParams }, async (req, reply) => {
+    const m = (await db.query(`SELECT md.kind, md.mime, md.name, md.data FROM chat_media md JOIN chats c ON c.id = md.chat_id
+      WHERE md.id = $1 AND $2 IN (c.starter_id, c.pro_id)`, [req.params.id, req.auth.user.id])).rows[0];
+    if (!m) throw new HttpError(404, 'not_found');
+    return reply.header('Content-Type', m.mime).header('X-Content-Type-Options', 'nosniff')
+      .header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'private, max-age=3600')
+      .header('Content-Disposition', `${INLINE.has(m.kind) || m.mime === 'application/pdf' ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(m.name)}`).send(m.data);
+  });
+
+  // Прочитано: все сообщения собеседника в этой переписке.
+  app.post('/app/chats/:id/read', { preHandler: auth(), schema: idParams }, async (req) => {
+    const me = req.auth.user.id;
+    const c = await myChat(db, req.params.id, me);
+    const r = await db.query('UPDATE chat_messages SET read_at = now() WHERE chat_id = $1 AND sender_id <> $2 AND read_at IS NULL', [c.id, me]);
+    return { ok: true, read: r.rowCount };
+  });
+}

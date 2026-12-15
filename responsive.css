@@ -307,6 +307,7 @@ html.kbopen,body{overscroll-behavior:none}
 /* аватар в шапке чата как в капсулах ленты: градиентный ободок */
 .chat-ava{padding:1PX;background:linear-gradient(135deg,#379eff,#d400ff);overflow:visible}
 .chat-ava img,.chat-ava .ini{border-radius:50%;display:block}
+.chat-ava .ini{display:grid;place-items:center}
 .chat-head{padding-left:14PX}
 #pTabs .lens,#apptSeg .lens,#cabDocChips .lens,#docChips .lens,#specChips .lens{display:none!important}
 #pTabs .tab.active,#pTabs .tab.on{background:none!important;box-shadow:none!important}
@@ -817,6 +818,7 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 
 /* Официальный чат HealKap: только чтение — без поля ввода и звонков. Аватар — фирменная буква, как у постов HealKap в ленте. */
 #screen-chat.hk-chat .composer,#screen-chat.hk-chat .call-pill,#screen-chat.hk-chat .reply-bar{display:none!important}
+#screen-chat.srv-chat .call-pill{display:none!important}
 .ini.hk-ini{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;background:linear-gradient(135deg,#0a84ff,#5e5ce6);color:#fff;font-weight:700}
 /* Пост HealKap без фото: текст на фирменной сине-фиолетовой карточке вместо снимка. */
 .media.hk-text{display:flex;align-items:center;min-height:260PX;padding:76PX 22PX 30PX;background:linear-gradient(135deg,#0a84ff,#5e5ce6 70%,#7d4dff)}
@@ -876,3 +878,6 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 .cm-hk .cm-main b .badge{width:14PX;height:14PX}
 .cm .ava .hk-ini{background:#fff}
 .hk-post .media-head{cursor:pointer}
+
+/* Сообщение ещё отправляется на сервер */
+.msg.pending { opacity: .6; }
