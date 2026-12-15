@@ -228,6 +228,14 @@ async function pgAdminHome(el, d) {
   if (quick.length) el.append(h('div', { class: 'card' }, h('h2', {}, 'Быстрый переход'), h('div', { class: 'tabsub' }, quick.map(([id, t]) => h('button', { class: 'chip', onclick: () => go(id) }, t)))));
   if (d.seriousComplaints?.length && q.complaints !== undefined) el.append(h('div', { class: 'card' }, h('h2', {}, 'Серьёзные жалобы'), h('div', { class: 'list' }, d.seriousComplaints.map((c) => h('div', {}, pill(c.target_type, 'red'), ' ', c.text || 'Без текста', h('div', { class: 'muted' }, fmt(c.created_at)))))));
 }
+// Длинный список: в свёрнутом виде видны последние 5 строк, кнопка разворачивает остальное.
+const foldList = (items) => {
+  const list = h('div', { class: 'list' + (items.length > 5 ? ' folded' : '') }, items);
+  if (items.length <= 5) return list;
+  const more = `Показать все (${items.length})`;
+  const btn = h('button', { class: 'btn sm fold-btn', onclick: () => { btn.textContent = list.classList.toggle('folded') ? more : 'Свернуть'; } }, more);
+  return h('div', {}, list, btn);
+};
 async function pgHome(el) {
   const d = await api('GET', '/dashboard');
   if (!own(state.me)) return pgAdminHome(el, d);
@@ -248,7 +256,7 @@ async function pgHome(el) {
   el.append(h('div', { class: 'grid' }, [['Новые профили за 7 дней', d.stats.newProfiles7d], ['Опубликованные отзывы', d.stats.publishedReviews], ['Открытые жалобы', d.stats.openComplaints], ['Заявки на проверку', d.verificationRequests]].map(([t, n]) => h('div', { class: 'card stat' }, h('b', {}, n), h('span', { class: 'muted' }, t)))));
   if (own(state.me)) { el.append(hkComposerCard()); el.append(await hkHistoryCard()); }
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Серьёзные жалобы'), d.seriousComplaints.length ? h('div', { class: 'list' }, d.seriousComplaints.map((c) => h('div', {}, pill(c.target_type, 'red'), ' ', c.text || 'Без текста', h('div', { class: 'muted' }, fmt(c.created_at))))) : h('p', { class: 'muted' }, 'Нет')));
-  if (d.recent) el.append(h('div', { class: 'card' }, h('h2', {}, 'Последние важные изменения'), h('div', { class: 'list' }, d.recent.map((r) => h('div', {}, h('b', {}, r.action), ' ', r.result !== 'ok' ? pill(r.result, 'red') : null, h('div', { class: 'muted' }, `${fmt(r.ts)} · ${r.actor_role || 'система'}`))))));
+  if (d.recent) el.append(h('div', { class: 'card' }, h('h2', {}, 'Последние важные изменения'), foldList(d.recent.map((r) => h('div', {}, h('b', {}, actionRu(r.action)), ' ', r.result !== 'ok' ? pill(r.result, 'red') : null, h('div', { class: 'muted' }, `${fmt(r.ts)} · ${r.actor_role || 'система'}`))))));
 }
 
 const ROLE_RU = { doctor: 'Врач', patient: 'Пациент', clinic: 'Медцентр', admin: 'Администратор', superadmin: 'Владелец' };
@@ -599,7 +607,7 @@ async function pgStats(el) {
 }
 
 async function pgEmergency(el) {
-  const s = await api('GET', '/settings'), rec = await api('GET', '/recovery/pending');
+  const s = await api('GET', '/settings');
   el.append(h('div', { class: 'banner red' }, 'Эти действия видят все пользователи или закрывают доступ. Каждое требует причину и записывается в журнал.'));
   const item = (title, sub, body) => h('div', { class: 'card' }, h('b', {}, title), h('div', { class: 'muted' }, sub), body);
   el.append(item('Блокировка платформы', s.maintenance.enabled ? 'Сейчас включена. Приложение закрыто для пользователей.' : 'Закрывает приложение для всех. Эта панель остаётся доступной.', s.maintenance.enabled ? h('p', { class: 'muted' }, 'Для разблокировки используйте карточку ниже.')
@@ -615,12 +623,6 @@ async function pgEmergency(el) {
         const r = await askReason('Отключить платформу', 'Включить обратно можно в любой момент.', { danger: true, okLabel: 'Отключить' });
         if (r) act(() => api('POST', '/settings/platform/disable', { confirm: true, reason: r, message: m.message }), 'Платформа отключена').then(reload);
       } }, 'Отключить платформу')));
-  const admins = (await api('GET', '/admins')).filter((a) => a.status === 'active');
-  const sel = h('select', {}, admins.map((a) => h('option', { value: a.id }, a.display_name)));
-  el.append(item('Блокировка аккаунта администратора', 'Приостановка (сеансы завершатся) или полный отзыв доступа. История сохраняется.', admins.length ? h('div', {}, sel, h('div', { class: 'row', style: 'margin-top:8px' },
-    h('button', { class: 'btn', onclick: async () => { const r = await askReason('Приостановить админа', ''); if (r) act(() => api('POST', `/admins/${sel.value}/suspend`, { reason: r }), 'Приостановлено').then(reload); } }, 'Приостановить'),
-    h('button', { class: 'btn danger', onclick: async () => { const r = await askReason('Отозвать доступ', 'Сеансы и ключи будут отозваны.', { danger: true, okLabel: 'Отозвать' }); if (r) act(() => api('POST', `/admins/${sel.value}/revoke`, { confirm: true, reason: r }), 'Доступ отозван').then(reload); } }, 'Отозвать'))) : h('p', { class: 'muted' }, 'Активных админов нет')));
-  el.append(item('Восстановление доступа владельца', 'Паролей нет: вход по ключам доступа. Если оба ключа потеряны, на сервере запускается восстановление по кодам, с ожиданием 24 часа.', rec.length ? h('div', {}, h('p', { class: 'banner red' }, `Есть заявка от ${fmt(rec[0].created_at)}. Сработает после ${fmt(rec[0].eligible_at)}.`), h('button', { class: 'btn danger', onclick: () => act(() => api('POST', '/recovery/cancel', {}), 'Заявка отменена').then(reload) }, 'Отменить заявку')) : h('p', { class: 'muted' }, 'Активных заявок нет. Порядок действий описан в docs/RECOVERY.md.')));
   // Откат настроек
   const at = h('input', { type: 'datetime-local' }), prev = h('div');
   el.append(item('Откат настроек на дату', 'Возвращает фон, отключённые функции и режим обслуживания к состоянию на выбранный момент. Данные пользователей, записи и журнал не затрагиваются.', h('div', {}, at, h('div', { class: 'row', style: 'margin-top:8px' },
@@ -630,8 +632,6 @@ async function pgEmergency(el) {
       prev.replaceChildren(p.changes.length ? h('div', { class: 'card' }, p.changes.map((c) => h('div', {}, h('b', {}, c.key), h('div', { class: 'muted' }, h('code', {}, JSON.stringify(c.from)), ' → ', h('code', {}, JSON.stringify(c.to)))))) : h('p', { class: 'muted' }, 'С этого момента настройки не менялись'));
     }) }, 'Показать изменения'),
     h('button', { class: 'btn danger', onclick: async () => { if (!at.value) return toast('Выберите дату и время'); const r = await askReason('Откат настроек', 'Настройки вернутся к состоянию на ' + at.value.replace('T', ' ') + '. Нужна повторная проверка.', { danger: true, okLabel: 'Откатить' }); if (r) act(() => api('POST', '/emergency/rollback', { at: new Date(at.value).toISOString(), confirm: true, reason: r }), 'Настройки возвращены').then(reload); } }, 'Откатить')), prev)));
-  el.append(item('Уведомление всех пользователей', 'Массовая рассылка с предпросмотром и подтверждением.', h('button', { class: 'btn', onclick: () => go('home') }, 'Открыть рассылку')));
-  el.append(item('Права администраторов', 'Роли и права доступа.', h('button', { class: 'btn', onclick: () => go('admins') }, 'Настроить права')));
   const log = await api('GET', '/emergency/log');
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Журнал экстренных действий'), log.length ? h('div', { class: 'list' }, log.map((r) => h('div', {}, h('b', {}, r.action), ' ', r.result !== 'ok' ? pill(r.result, 'red') : null, h('div', { class: 'muted' }, `${fmt(r.ts)} · ${r.actor_role || 'система'}${r.reason ? ' · ' + r.reason : ''}`)))) : h('p', { class: 'muted' }, 'Записей нет')));
 }
@@ -911,7 +911,7 @@ async function hkHistoryCard() {
     const reason = await askReason(hide ? 'Скрыть публикацию' : 'Вернуть публикацию', hide ? 'Она исчезнет из ленты и чата у всех получателей. Запись остаётся в базе.' : 'Публикация снова появится у получателей.', { danger: hide, okLabel: hide ? 'Скрыть' : 'Вернуть' });
     if (reason && await act(() => api('POST', `/hk/messages/${r.id}/${hide ? 'hide' : 'restore'}`, { reason }), hide ? 'Публикация скрыта' : 'Публикация возвращена')) reload();
   };
-  return h('div', { class: 'card' }, h('h2', {}, 'Отправленные от HealKap'), rows.length ? h('div', { class: 'list' }, rows.map((r) => h('div', {},
+  return h('div', { class: 'card' }, h('h2', {}, 'Отправленные от HealKap'), rows.length ? foldList(rows.map((r) => h('div', {},
     h('div', { class: 'row' }, r.channels.map((c) => pill(c === 'chat' ? 'Чат' : 'Лента')), pill(({ all: 'Все', filter: 'По условиям' }[r.audience] || 'Выбранные')), r.hidden ? pill('Скрыто', 'red') : null, h('span', { class: 'muted' }, `получателей ${r.recipients}, прочитали ${r.read_count}`)),
     h('div', {}, r.body || (r.attachments ? 'Вложение' : 'Геолокация')),
     r.channels.includes('feed') ? h('div', { class: 'row' }, h('span', { class: 'muted' }, `♥ ${r.likes} · 💬 ${r.comments} · просмотров ${r.views}`), h('button', { class: 'btn sm', onclick: () => hkCommentsModal(r) }, 'Комментарии')) : null,

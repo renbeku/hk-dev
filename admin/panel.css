@@ -361,12 +361,14 @@ header.top h1, .owner-name, main > .row h2 { text-shadow:0 0 2px rgba(0,0,0,.8),
 
 /* Строки списков (аккаунты, админы, журналы): капсулы без углов, как в приложении.
    Аватар крупнее и прижат к левому закруглению — по центру его дуги, текст не заходит под скругление. */
-.row-card, .card.log { border-radius:999px !important; }
+.row-card { border-radius:999px !important; }
+/* Записи журналов — карточки с теми же углами, что и блоки выше. */
+.card.log { border-radius:34px !important; }
 .row-card { padding:10px 26px 10px 10px; gap:14px; min-height:76px; }
 .row-card .avatar { width:56px; height:56px; font-size:21px; }
 .row-card .rc-text { min-width:0; flex:1; }
 .row-card .rc-text b { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; word-break:break-word; }
-.card.log { padding:16px 30px; }
+.card.log { padding:16px 20px; }
 
 /* Карточка аккаунта: кнопки одна под другой, одинаковой ширины */
 .acc-actions { display:flex; flex-direction:column; gap:8px; margin-top:12px; }
@@ -398,3 +400,8 @@ header.top h1, .owner-name, main > .row h2 { text-shadow:0 0 2px rgba(0,0,0,.8),
 /* Аватарка HealKap в настройках */
 .hk-ava-row { display:flex; align-items:center; gap:16px; margin:4px 0 12px; }
 .hk-ava-img { width:84px; height:84px; border-radius:50%; object-fit:cover; background:#fff; flex:none; box-shadow:0 4px 16px rgba(0,0,0,.35); }
+
+/* Сворачиваемые списки на главной */
+.list.folded > div:nth-child(n+6) { display:none; }
+.list.folded > div:nth-child(5) { border:0; }
+.fold-btn { margin-top:10px; }
