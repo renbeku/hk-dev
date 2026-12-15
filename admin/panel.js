@@ -142,7 +142,7 @@ const PAGE_DEFS = {
   stats: { title: 'Статистика', sub: 'аналитика и отчёты', icon: 'bars', ok: (m) => can(m, 'stats') },
   licenses: { title: 'Лицензии и юр. данные', sub: 'контроль документов', icon: 'doc', ok: (m) => can(m, 'licenses') },
   emergency: { title: 'Аварийный доступ', sub: 'экстренные действия', icon: 'alert', ok: own },
-  audit: { title: 'Логи', sub: 'журнал всех действий', icon: 'list', ok: () => true },
+  audit: { title: 'Журнал действий', sub: 'все действия на платформе', icon: 'list', ok: own },
   settings: { title: 'Настройки', sub: 'фон, обслуживание, объявления, рассылка', icon: 'gear', ok: own },
   monitor: { title: 'Мониторинг', sub: 'сервер, база данных, запросы, копии', icon: 'bars', ok: own },
   seclog: { title: 'Журнал безопасности', sub: 'входы, отказы, ключи, сеансы', icon: 'shield', ok: own },
@@ -151,10 +151,11 @@ const PAGE_DEFS = {
 };
 const GROUPS = [
   { id: 'home', label: 'Главная', icon: 'home', pages: ['home'] },
-  { id: 'users', label: 'Пользователи', icon: 'users', pages: ['accounts', 'admins', 'records'] },
+  { id: 'users', label: 'Аккаунты', icon: 'users', pages: ['accounts', 'admins', 'records'] },
   { id: 'moderation', label: 'Модерация', icon: 'check', pages: ['moderation', 'licenses', 'catalog'] },
   { id: 'finance', label: 'Финансы', icon: 'finance', pages: ['tariffs', 'subs', 'stats'] },
-  { id: 'settings', label: 'Настройки', icon: 'gear', pages: ['settings', 'monitor', 'seclog', 'audit', 'security', 'emergency'] },
+  { id: 'logs', label: 'Журналы', icon: 'list', pages: ['audit', 'seclog'] },
+  { id: 'settings', label: 'Настройки', icon: 'gear', pages: ['settings', 'monitor', 'security', 'emergency'] },
 ];
 const PAGES = { home: pgHome, accounts: pgAccounts, admins: pgAdmins, records: pgRecords, moderation: pgModeration, licenses: pgLicenses, tariffs: pgTariffs, subs: pgSubs, stats: pgStats, settings: pgSettings, audit: pgAudit, security: pgSecurity, emergency: pgEmergency, monitor: pgMonitor, seclog: pgSecLog, catalog: pgCatalog };
 const visible = (id) => id === 'home' || PAGE_DEFS[id].ok(state.me);
@@ -183,7 +184,7 @@ async function render() {
   const main = h('main');
   const groups = GROUPS.filter((g) => g.pages.some(visible));
   const cur = groupOf(state.page);
-  const tabs = h('nav', { class: 'tabs' }, groups.map((g) => h('button', { class: cur.id === g.id ? 'on' : '', onclick: () => go(g.pages.find(visible)) }, icon(g.icon, 22), h('span', {}, g.label))));
+  const tabs = h('nav', { class: 'tabs' + (groups.length > 5 ? ' many' : '') }, groups.map((g) => h('button', { class: cur.id === g.id ? 'on' : '', onclick: () => go(g.pages.find(visible)) }, icon(g.icon, 22), h('span', {}, g.label))));
   const title = state.page === 'home' ? (own(state.me) ? 'Супер Админ' : 'Админ') : PAGE_DEFS[state.page].title;
   const seg = cur.pages.filter(visible);
   $app.replaceChildren(h('div', { class: 'shell' }, h('aside', { class: 'side' }, h('div', { class: 'brand' }, 'HealKap · панель'), tabs),
@@ -204,7 +205,8 @@ const formModal = (title, nodes, okLabel, getValue) => modal((close) => [h('h2',
 async function download(path, name) {
   const res = await fetch(API + path, { credentials: 'same-origin' });
   if (!res.ok) throw new Error('Не удалось выгрузить');
-  const url = URL.createObjectURL(await res.blob()); const a = h('a', { href: url, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+  const cd = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '');
+  const url = URL.createObjectURL(await res.blob()); const a = h('a', { href: url, download: cd ? cd[1] : name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
 // ---- Страницы ----
@@ -222,12 +224,9 @@ async function pgAdminHome(el, d) {
   el.append(tasks.length
     ? h('div', { class: 'grid' }, tasks.map(([, t, n, page]) => h('button', { class: 'card stat', style: 'text-align:left;cursor:pointer', onclick: () => go(visible(page) ? page : 'home') }, h('b', {}, n), h('span', { class: 'muted' }, t))))
     : m.permissions.length ? null : h('div', { class: 'card' }, h('p', { class: 'muted', style: 'margin:0' }, 'Пока вам не выданы права. Обратитесь к владельцу платформы.')));
-  const quick = [['moderation', 'Модерация'], ['records', 'Записи'], ['accounts', 'Аккаунты'], ['stats', 'Статистика'], ['audit', 'Мои действия']].filter(([id]) => visible(id));
+  const quick = [['moderation', 'Модерация'], ['records', 'Записи'], ['accounts', 'Аккаунты'], ['stats', 'Статистика']].filter(([id]) => visible(id));
   if (quick.length) el.append(h('div', { class: 'card' }, h('h2', {}, 'Быстрый переход'), h('div', { class: 'tabsub' }, quick.map(([id, t]) => h('button', { class: 'chip', onclick: () => go(id) }, t)))));
   if (d.seriousComplaints?.length && q.complaints !== undefined) el.append(h('div', { class: 'card' }, h('h2', {}, 'Серьёзные жалобы'), h('div', { class: 'list' }, d.seriousComplaints.map((c) => h('div', {}, pill(c.target_type, 'red'), ' ', c.text || 'Без текста', h('div', { class: 'muted' }, fmt(c.created_at)))))));
-  el.append(h('div', { class: 'card' }, h('h2', {}, 'Мои последние действия'), d.mine?.length
-    ? h('div', { class: 'list' }, d.mine.map((r) => h('div', {}, h('b', {}, r.action), ' ', r.result !== 'ok' ? pill(r.result, 'red') : null, h('div', { class: 'muted' }, fmt(r.ts)))))
-    : h('p', { class: 'muted' }, 'Пока нет действий')));
 }
 async function pgHome(el) {
   const d = await api('GET', '/dashboard');
@@ -836,22 +835,103 @@ async function pgSettings(el) {
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Отключение функций'), boxes, h('button', { class: 'btn', style: 'margin-top:8px', onclick: async () => { const r = await askReason('Отключение функций', 'Глобальное изменение.'); if (r) act(() => api('PUT', '/settings/disabled-features', { features: [...boxes.querySelectorAll('input:checked')].map((i) => i.value), reason: r }), 'Сохранено'); } }, 'Сохранить')));
 }
 
+// Названия действий журнала по-русски; неизвестные показываются кодом.
+const ACTION_RU = {
+  'panel.login': 'Вход в панель', 'panel.stepup': 'Подтверждение ключом', 'app.login': 'Вход в приложение', 'key.added': 'Добавлен ключ доступа',
+  'owner.init': 'Настройка владельца', 'recovery.start': 'Заявка на восстановление', 'recovery.complete': 'Восстановление: ключи заменены', 'recovery.cancel': 'Восстановление отменено', 'recovery.keys_replaced': 'Новые ключи после восстановления',
+  'session.revoke': 'Сеанс завершён', 'session.revoke_others': 'Завершены другие сеансы', 'access.denied': 'Отказ в доступе', 'clinical.access_denied': 'Отказ в доступе к записям',
+  'admin.invite': 'Приглашён админ', 'admin.permissions': 'Права админа изменены', 'admin.role': 'Роль админа изменена', 'admin.relink': 'Новая ссылка входа админа', 'admin.suspend': 'Админ приостановлен', 'admin.restore': 'Админ восстановлен', 'admin.revoke': 'Доступ админа отозван', 'admin.avatar_set': 'Фото админа', 'admin.avatar_delete': 'Фото админа удалено',
+  'role.create': 'Создана роль', 'role.update': 'Роль изменена', 'role.delete': 'Роль удалена',
+  'account.create': 'Создан аккаунт', 'account.block': 'Аккаунт заблокирован', 'account.unblock': 'Аккаунт разблокирован', 'account.override': 'Возможность аккаунта изменена', 'subscription.change': 'Тариф аккаунта изменён',
+  'plan.features': 'Возможности тарифа', 'tariff.create': 'Создан тариф', 'tariff.update': 'Тариф изменён', 'tariff.archive': 'Тариф в архиве', 'promo.save': 'Акция сохранена',
+  'review.hide': 'Отзыв скрыт', 'review.restore': 'Отзыв возвращён', 'complaint.decide': 'Решение по жалобе', 'complaint.resolve': 'Жалоба закрыта', 'complaint.escalate': 'Жалоба передана владельцу',
+  'profile.recommend': 'Профиль рекомендован к проверке', 'profile.page_update': 'Страница профиля изменена', 'profile.media_add': 'Фото профиля добавлено', 'profile.media_delete': 'Фото профиля удалено', 'profile.staff_update': 'Врачи медцентра изменены',
+  'verify.set': 'Отметка проверки выдана', 'verify.unset': 'Отметка проверки снята', 'license.add': 'Добавлена лицензия', 'license.review': 'Лицензия проверена', 'record.create': 'Создана запись на приём', 'record.cancel': 'Запись на приём отменена', 'record.reschedule': 'Запись на приём перенесена',
+  'settings.theme': 'Тема', 'settings.features': 'Отключение функций', 'settings.auth_methods': 'Способы регистрации', 'settings.panel_title': 'Заголовок панели', 'settings.panel_background': 'Фон панели', 'settings.admin_background': 'Фон панели админов', 'settings.background_upload': 'Загружен фон', 'settings.background_delete': 'Фон удалён',
+  'maintenance.enable': 'Обслуживание включено', 'maintenance.disable': 'Обслуживание выключено', 'platform.disable': 'Платформа отключена', 'platform.enable': 'Платформа включена', 'emergency.rollback': 'Откат настроек',
+  'announcement.publish': 'Объявление опубликовано', 'announcement.archive': 'Объявление снято', 'broadcast.send': 'Рассылка', 'hk.message.send': 'Сообщение от HealKap', 'hk.post.hide': 'Публикация HealKap скрыта', 'hk.post.restore': 'Публикация HealKap возвращена',
+  'deletion.received': 'Заявка на удаление данных', 'deletion.transition': 'Статус заявки на удаление', 'stats.report': 'Выгружен отчёт', 'audit.export': 'Выгружен журнал',
+};
+const actionRu = (a) => ACTION_RU[a] || ACTION_RU[a.replace(/\.[^.]+$/, '')] || a;
+const dayStart = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 async function pgAudit(el) {
-  const f = { g: '', q: '' }, out = h('div'); let last = null;
-  const CH = [['', 'Все'], ['logins', 'Входы'], ['changes', 'Изменения'], ['deletion', 'Удаление'], ['errors', 'Ошибки'], ['moderation', 'Модерация']];
-  const qs = (before) => { const p = new URLSearchParams({ limit: '50' }); if (f.g) p.set('group', f.g); if (f.q) p.set('q', f.q); if (before) p.set('before', before); return p; };
-  const row = (r) => h('div', { class: 'card log' }, h('div', { class: 'muted' }, fmt(r.ts)), h('div', { class: 'row sp' }, h('b', {}, `${r.action}${r.actor_role ? ' · ' + (ROLE_RU[r.actor_role] || r.actor_role) : ''}`), r.result !== 'ok' ? pill(r.result === 'denied' ? 'Отказ' : 'Ошибка', 'red') : null),
-    h('div', { class: 'muted' }, `${r.target_type || ''} ${r.target_id || ''}`.trim() || ' '), h('div', { class: 'row sp' }, h('span', { class: 'muted' }, r.ip ? 'IP ' + r.ip : ''), h('button', { class: 'link', onclick: () => modal((close) => [h('h2', {}, r.action), h('p', { class: 'muted' }, `${fmt(r.ts)} · ${r.actor_role || 'система'} · ${r.ip || ''}`), r.reason ? h('p', {}, 'Причина: ' + r.reason) : null, r.before ? h('pre', { class: 'card' }, 'Было: ' + JSON.stringify(r.before, null, 1)) : null, r.after ? h('pre', { class: 'card' }, 'Стало: ' + JSON.stringify(r.after, null, 1)) : null, h('button', { class: 'btn', onclick: () => close(true) }, 'Закрыть')]) }, 'Подробнее ›')));
-  const more = h('button', { class: 'btn block', onclick: async () => { const rows = await api('GET', '/audit?' + qs(last)); append(rows); } }, 'Показать ещё');
-  const append = (rows) => { out.append(...rows.map(row)); if (rows.length) last = rows[rows.length - 1].id; more.style.display = rows.length < 50 ? 'none' : ''; };
-  const load = async () => { out.replaceChildren(); last = null; append(await api('GET', '/audit?' + qs())); if (!out.children.length) out.append(h('p', { class: 'muted' }, 'Записей нет')); };
-  const own_ = own(state.me);
-  el.append(h('div', { class: 'card row sp' }, h('span', { class: 'muted' }, 'Записи нельзя изменить или удалить. Очистки журнала нет.'), own_ ? h('div', { class: 'row' },
-    h('button', { class: 'btn sm', onclick: () => act(async () => { const v = await api('GET', '/audit/verify'); toast(v.intact ? 'Цепочка записей цела' : 'Нарушена запись №' + v.firstBrokenId); }) }, 'Проверить'),
-    h('button', { class: 'btn sm', onclick: () => act(() => download('/audit/export?' + qs().toString().replace(/limit=\d+&?/, ''), 'healkap-audit.csv'), 'Журнал выгружен') }, 'Выгрузить')) : null));
-  el.append(searchBox('Действие, причина, ФИО, ID, телефон или почта', (v) => { f.q = v; load(); }));
-  const bar = chips(CH, f.g, (k) => { f.g = k; bar.querySelectorAll('.chip').forEach((c, i) => c.classList.toggle('on', CH[i][0] === k)); load(); });
-  el.append(bar, out, more); await load();
+  const f = { period: '7d', from: '', to: '', who: '', g: '', q: '' }, out = h('div'), info = h('span', { class: 'muted' }); let last = null, seq = 0;
+  const PERIODS = [['today', 'Сегодня'], ['7d', '7 дней'], ['30d', '30 дней'], ['all', 'Всё время'], ['custom', 'Период…']];
+  const WHO = [['', 'Все'], ['owner', 'Владелец'], ['admins', 'Админы'], ['users', 'Пользователи'], ['system', 'Система']];
+  const GR = [['', 'Все события'], ['logins', 'Входы'], ['changes', 'Изменения'], ['moderation', 'Модерация'], ['deletion', 'Удаление данных'], ['errors', 'Отказы и ошибки']];
+  // Границы периода по местному времени, на сервер уходят в ISO.
+  const range = () => {
+    const now = new Date();
+    if (f.period === 'today') return [dayStart(now), null];
+    if (f.period === '7d') return [new Date(dayStart(now).getTime() - 6 * 864e5), null];
+    if (f.period === '30d') return [new Date(dayStart(now).getTime() - 29 * 864e5), null];
+    if (f.period === 'custom') return [f.from ? dayStart(f.from + 'T00:00') : null, f.to ? new Date(dayStart(f.to + 'T00:00').getTime() + 864e5) : null];
+    return [null, null];
+  };
+  const params = (extra = {}) => {
+    const p = new URLSearchParams(), [from, to] = range();
+    if (from) p.set('from', from.toISOString()); if (to) p.set('to', to.toISOString());
+    if (f.who) p.set('who', f.who); if (f.g) p.set('group', f.g); if (f.q) p.set('q', f.q);
+    for (const [k, v] of Object.entries(extra)) if (v != null) p.set(k, v);
+    return p;
+  };
+  const who = (r) => r.actor_name || (r.actor_role ? ROLE_RU[r.actor_role] || r.actor_role : 'Система');
+  const details = (r) => modal((close) => [h('h2', {}, actionRu(r.action)),
+    h('p', { class: 'muted' }, `№${r.id} · ${new Date(r.ts).toLocaleString('ru-RU')} · код ${r.action}`),
+    h('div', { class: 'list' },
+      h('div', {}, h('b', {}, 'Кто: '), who(r), r.actor_role ? ` (${ROLE_RU[r.actor_role] || r.actor_role})` : ''),
+      r.target_type || r.target_id ? h('div', {}, h('b', {}, 'Объект: '), `${r.target_type || ''} ${r.target_id || ''}`.trim()) : null,
+      h('div', {}, h('b', {}, 'Результат: '), r.result === 'ok' ? 'выполнено' : r.result === 'denied' ? 'отказ' : 'ошибка'),
+      r.ip ? h('div', {}, h('b', {}, 'IP: '), r.ip) : null,
+      r.reason ? h('div', {}, h('b', {}, 'Причина: '), r.reason) : null),
+    r.before ? h('pre', { class: 'card' }, 'Было: ' + JSON.stringify(r.before, null, 1)) : null,
+    r.after ? h('pre', { class: 'card' }, 'Стало: ' + JSON.stringify(r.after, null, 1)) : null,
+    h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => act(() => navigator.clipboard.writeText(JSON.stringify(r, null, 1)), 'Скопировано') }, 'Скопировать'), h('button', { class: 'btn', onclick: () => close(true) }, 'Закрыть'))]);
+  let lastDay = '';
+  const row = (r) => {
+    const d = new Date(r.ts), day = d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }), nodes = [];
+    if (day !== lastDay) { lastDay = day; nodes.push(h('div', { class: 'muted', style: 'margin:14px 4px 6px;font-weight:600' }, day)); }
+    nodes.push(h('button', { class: 'card log', style: 'display:block;width:100%;text-align:left;cursor:pointer', onclick: () => details(r) },
+      h('div', { class: 'row sp' }, h('b', {}, actionRu(r.action)), r.result !== 'ok' ? pill(r.result === 'denied' ? 'Отказ' : 'Ошибка', 'red') : h('span', { class: 'muted' }, d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }))),
+      h('div', { class: 'muted' }, [who(r), r.reason, r.ip ? 'IP ' + r.ip : ''].filter(Boolean).join(' · '))));
+    return nodes;
+  };
+  const more = h('button', { class: 'btn block', onclick: () => act(async () => append(await api('GET', '/audit?' + params({ limit: 50, before: last })))) }, 'Показать ещё');
+  const append = (rows) => { out.append(...rows.flatMap(row)); if (rows.length) last = rows[rows.length - 1].id; more.style.display = rows.length < 50 ? 'none' : ''; };
+  const load = async () => {
+    const my = ++seq; lastDay = ''; last = null;
+    const [rows, c] = await Promise.all([api('GET', '/audit?' + params({ limit: 50 })), api('GET', '/audit/count?' + params())]);
+    if (my !== seq) return; // пришёл ответ на устаревший фильтр
+    out.replaceChildren(); append(rows);
+    info.textContent = `Найдено записей: ${c.total.toLocaleString('ru-RU')}`;
+    if (!rows.length) out.append(h('p', { class: 'muted' }, 'За выбранный период записей нет'));
+  };
+  const reloadList = () => act(load);
+  const dl = (format) => act(async () => {
+    await download('/audit/export?' + params({ format }), `healkap-audit.${format}`);
+  }, 'Файл скачан');
+
+  // Шапка: что это, проверка целостности, выгрузка.
+  el.append(h('div', { class: 'card' },
+    h('p', { class: 'muted', style: 'margin-top:0' }, 'Видит только владелец. Записи нельзя изменить или удалить. Скачивается то, что выбрано фильтрами ниже.'),
+    h('div', { class: 'row', style: 'gap:8px;white-space:nowrap' },
+      h('button', { class: 'btn sm primary', title: 'Таблица для Excel и Numbers', onclick: () => dl('csv') }, 'Скачать CSV'),
+      h('button', { class: 'btn sm', title: 'Полные данные, включая «было/стало»', onclick: () => dl('json') }, 'JSON'),
+      h('button', { class: 'btn sm', title: 'Проверить, что записи не изменялись', onclick: () => act(async () => { const v = await api('GET', '/audit/verify'); toast(v.intact ? 'Целостность подтверждена: записи не изменялись' : 'Нарушена запись №' + v.firstBrokenId); }) }, 'Проверить'))));
+
+  // Фильтры.
+  const fromI = h('input', { type: 'date', max: ymd(new Date()) }), toI = h('input', { type: 'date', max: ymd(new Date()) });
+  const custom = h('div', { class: 'row', style: 'display:none;margin-bottom:12px;gap:8px' }, h('label', { class: 'muted' }, 'с ', fromI), h('label', { class: 'muted' }, 'по ', toI));
+  const onDates = () => { f.from = fromI.value; f.to = toI.value; if (f.from && f.to && f.from > f.to) return toast('Начало периода позже конца'); reloadList(); };
+  fromI.addEventListener('change', onDates); toI.addEventListener('change', onDates);
+  const bar = (items, key, after) => { const b = chips(items, f[key], (k) => { f[key] = k; b.querySelectorAll('.chip').forEach((c, i) => c.classList.toggle('on', items[i][0] === k)); after?.(); reloadList(); }); return b; };
+  el.append(bar(PERIODS, 'period', () => { custom.style.display = f.period === 'custom' ? 'flex' : 'none'; if (f.period === 'custom' && !fromI.value) { fromI.value = ymd(new Date(Date.now() - 6 * 864e5)); toI.value = ymd(new Date()); f.from = fromI.value; f.to = toI.value; } }), custom);
+  el.append(bar(WHO, 'who'), bar(GR, 'g'));
+  el.append(searchBox('Поиск: действие, причина, IP, ФИО, ID, телефон или почта', (v) => { f.q = v; reloadList(); }));
+  el.append(h('div', { style: 'margin:4px 4px 0' }, info), out, more);
+  await load();
 }
 
 async function pgSecurity(el) {
@@ -958,7 +1038,7 @@ async function pgSecLog(el) {
   const CH = [['all', 'Все'], ...Object.entries(KIND)];
   const bar = chips(CH, f.kind, (k) => { f.kind = k; drawBar(); load(); });
   const drawBar = () => bar.querySelectorAll('.chip').forEach((c, i) => c.classList.toggle('on', CH[i][0] === f.kind));
-  el.append(h('div', { class: 'card row sp' }, h('span', { class: 'muted' }, 'Те же записи, что в «Логах»: их нельзя изменить или удалить.'),
+  el.append(h('div', { class: 'card row sp' }, h('span', { class: 'muted' }, 'Те же записи, что в «Журнале действий»: их нельзя изменить или удалить.'),
     h('button', { class: 'btn sm', onclick: () => act(() => download('/security/export?' + qs().toString().replace(/limit=\d+&?/, ''), 'healkap-security.csv'), 'Выгружено') }, 'Выгрузить')));
   el.append(bar, top, out, more); await load();
 }

@@ -56,7 +56,7 @@ test('журнал безопасности: только владелец, ви
   assert.equal((await S.owner.get(`/api/panel/security/events?ip=${encodeURIComponent("1' OR 1=1")}`)).status, 400, 'IP проверяется по шаблону');
   const csv = await app.inject({ method: 'GET', url: '/api/panel/security/export?kind=denied', headers: { cookie: Object.entries(S.owner.jar).map(([k, v]) => `${k}=${v}`).join('; ') } });
   assert.equal(csv.statusCode, 200); assert.match(csv.headers['content-type'], /text\/csv/);
-  assert.ok(csv.body.startsWith('id;время;вид'));
+  assert.ok(csv.body.startsWith('\uFEFF№;время (UTC);вид'));
   assert.equal((await db.query(`SELECT count(*)::int n FROM audit_log WHERE action = 'audit.export'`)).rows[0].n >= 1, true, 'выгрузка записана в журнал');
 });
 

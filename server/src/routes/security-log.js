@@ -52,7 +52,9 @@ export default async function (app) {
     const rows = (await db.query(rowsSql(req.query.kind), [null, req.query.ip ?? null, 5000])).rows;
     await audit(db, { req, action: 'audit.export', reason: 'security export', after: { rows: rows.length, kind: req.query.kind || 'all' } });
     const cell = (v) => { const t = String(v ?? '').replace(/[\r\n;]+/g, ' '); return /^[=+\-@\t]/.test(t) ? `'${t}` : t; };
-    reply.header('content-type', 'text/csv; charset=utf-8').header('content-disposition', 'attachment; filename="healkap-security.csv"');
-    return ['id;время;вид;роль;действие;объект;причина;результат;ip', ...rows.map((r) => [r.id, new Date(r.ts).toISOString(), r.kind, r.actor_role, r.action, `${r.target_type || ''} ${r.target_id || ''}`, r.reason, r.result, r.ip].map(cell).join(';'))].join('\n');
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+    reply.header('cache-control', 'no-store').header('content-type', 'text/csv; charset=utf-8').header('content-disposition', `attachment; filename="healkap-security-${stamp}.csv"`);
+    // BOM — чтобы Excel сразу открывал кириллицу правильно.
+    return '\uFEFF' + ['№;время (UTC);вид;роль;действие;объект;причина;результат;ip', ...rows.map((r) => [r.id, new Date(r.ts).toISOString(), r.kind, r.actor_role, r.action, `${r.target_type || ''} ${r.target_id || ''}`, r.reason, r.result, r.ip].map(cell).join(';'))].join('\r\n');
   });
 }
