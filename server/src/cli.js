@@ -3,7 +3,7 @@
 import { loadConfig } from './config.js';
 import { makePool, migrate } from './db.js';
 import { generateEncKeyPair, sha256, newToken } from './crypto.js';
-import { audit, revokeUserSessions } from './lib.js';
+import { audit, revokeUserSessions, tx } from './lib.js';
 
 const [cmd, ...args] = process.argv.slice(2);
 
@@ -51,14 +51,18 @@ try {
     const r = (await db.query(`SELECT * FROM recovery_requests WHERE status = 'pending' ORDER BY created_at LIMIT 1`)).rows[0];
     if (!r) { console.error('Нет активной заявки.'); process.exit(1); }
     if (new Date(r.eligible_at) > new Date()) { console.error(`Рано. Доступно после ${new Date(r.eligible_at).toISOString()}`); process.exit(1); }
-    await db.query('BEGIN');
-    await db.query('UPDATE webauthn_credentials SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [r.user_id]);
-    await revokeUserSessions(db, r.user_id);
-    await db.query(`UPDATE recovery_requests SET status = 'completed' WHERE id = $1`, [r.id]);
-    const t = newToken();
-    await db.query(`INSERT INTO enrollment_tokens(token_hash, user_id, purpose, expires_at) VALUES($1,$2,'recovery', now() + make_interval(mins => $3))`, [sha256(t), r.user_id, cfg.enrollMinutes]);
-    await audit(db, { actor: cli, action: 'recovery.complete', targetType: 'user', targetId: r.user_id, reason: 'old keys and sessions revoked' });
-    await db.query('COMMIT');
+    // Всё в одной транзакции на одном соединении: либо старые ключи отозваны и выдана ссылка, либо ничего не изменилось.
+    const t = await tx(db, async (q) => {
+      // Заявку закрываем первой: повторный одновременный запуск её уже не найдёт.
+      const done = await q.query(`UPDATE recovery_requests SET status = 'completed' WHERE id = $1 AND status = 'pending'`, [r.id]);
+      if (!done.rowCount) throw new Error('Заявка уже обработана или отменена.');
+      await q.query('UPDATE webauthn_credentials SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [r.user_id]);
+      await revokeUserSessions(q, r.user_id);
+      const t = newToken();
+      await q.query(`INSERT INTO enrollment_tokens(token_hash, user_id, purpose, expires_at) VALUES($1,$2,'recovery', now() + make_interval(mins => $3))`, [sha256(t), r.user_id, cfg.enrollMinutes]);
+      await audit(q, { actor: cli, action: 'recovery.complete', targetType: 'user', targetId: r.user_id, reason: 'old keys and sessions revoked' });
+      return t;
+    });
     console.log(`Старые ключи и сеансы отозваны. Ссылка для двух новых ключей (${cfg.enrollMinutes} мин):\n${link(t)}`);
   } else {
     console.log('Команды: gen-keys | migrate | owner-init [имя] | recovery-start <код> | recovery-complete');
