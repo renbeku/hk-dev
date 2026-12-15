@@ -91,6 +91,73 @@
   let active = null;
   const chatOf = id => chats.find(c => c.doc === id);
 
+  /* ---------- официальный чат «HealKap»: сообщения, которые владелец отправил из панели ---------- */
+  const HK = { id: 'hk', short: 'HealKap', full: 'HealKap' };
+  const isHK = c => !!c && c.doc === 'hk';
+  const who = id => id === 'hk' ? HK : DOCS[id];
+  const avaOf = d => d === HK ? '<span class="ini hk-ini">H</span>' : avaHTML(d);
+  const hkApi = (method, url) => fetch('/api' + url, { method, credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } });
+  // Пост с сервера -> сообщения чата: текст, затем вложения и геолокация отдельными пузырями, как у обычного собеседника.
+  const hkMsgs = p => {
+    const t = new Date(p.created_at), out = [];
+    if (p.body) out.push({ me: false, type: 'text', text: p.body, t });
+    (p.media || []).forEach(m => {
+      const url = '/api/app/hk/media/' + m.id;
+      if (m.kind === 'image') out.push({ me: false, type: 'photo', src: url, t });
+      else if (m.kind === 'video') out.push({ me: false, type: 'video', src: url, t });
+      else out.push({ me: false, type: 'doc', name: m.name || 'Файл', size: m.size || 0, url, t });
+    });
+    if (p.location) out.push({ me: false, type: 'geo', lat: p.location.lat, lng: p.location.lng, label: p.location.label || '', t });
+    return out;
+  };
+  let hkUnreadIds = [];
+  async function loadHK() {
+    let r; try { r = await hkApi('GET', '/app/hk/inbox'); } catch { return; }
+    if (!r.ok) return; // не вошли через сервер или нет сети: чат HealKap не показываем
+    const posts = await r.json().catch(() => []);
+    const i = chats.findIndex(isHK);
+    if (!posts.length) { if (i >= 0) chats.splice(i, 1); renderList(); return; }
+    hkUnreadIds = posts.filter(p => !p.read_at).map(p => p.id);
+    const c = { doc: 'hk', online: false, unread: hkUnreadIds.length, msgs: posts.slice().reverse().flatMap(hkMsgs) };
+    const open = i >= 0 && active === chats[i];
+    if (i >= 0) chats[i] = c; else chats.push(c);
+    if (open) { active = c; c.unread = 0; if (current === 'chat') { markHKRead(); renderChat(false); } }
+    renderList();
+  }
+  function markHKRead() {
+    const ids = hkUnreadIds; hkUnreadIds = [];
+    ids.forEach(id => hkApi('POST', `/app/hk/inbox/${id}/read`).catch(() => {}));
+  }
+  // Только для аккаунта на сервере (вход по логину): у демо-входа сообщений HealKap нет.
+  window.loadHK = () => { let s = ''; try { s = String(JSON.parse(localStorage.getItem('hk_session')) || ''); } catch {} if (!s.startsWith('@')) return; loadHK(); loadHKFeed(); };
+
+  /* Посты HealKap «В ленту»: идут первыми в ленте, в том же оформлении, что и официальные посты. */
+  async function loadHKFeed() {
+    const feed = $('feed'); if (!feed) return;
+    let r; try { r = await hkApi('GET', '/app/hk/feed'); } catch { return; }
+    if (!r.ok) return;
+    const posts = await r.json().catch(() => []);
+    let box = $('hkFeed');
+    if (!box) { box = document.createElement('div'); box.id = 'hkFeed'; feed.prepend(box); }
+    box.innerHTML = posts.map(p => {
+      const media = (p.media || []).filter(m => m.kind === 'image' || m.kind === 'video');
+      const files = (p.media || []).filter(m => m.kind !== 'image' && m.kind !== 'video');
+      const slide = m => m.kind === 'image' ? `<img src="/api/app/hk/media/${m.id}" alt="Фото HealKap" loading="lazy">`
+        : `<video src="/api/app/hk/media/${m.id}" controls playsinline preload="metadata"></video>`;
+      const head = `<span class="ava brand">H</span><span class="who"><b>HealKap ${badgeOf(null)}</b><small class="blue">Официальный аккаунт</small></span>`;
+      const d = new Date(p.created_at);
+      return `<article class="post glass hk-post">
+        ${media.length ? `<div class="media"><div class="slides">${media.map(slide).join('')}</div><div class="media-head">${head}</div></div>
+        <div class="dots">${media.length > 1 ? media.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('') : ''}</div>`
+        : `<div class="media hk-text"><div class="hk-text-body">${esc(p.body || '')}</div><div class="media-head">${head}</div></div><div class="dots"></div>`}
+        ${p.body && media.length ? `<p class="caption hk-caption"><b>HealKap</b> ${esc(p.body)}</p>` : ''}
+        ${files.map(m => `<a class="m-doc hk-file" href="/api/app/hk/media/${m.id}" download="${esc(m.name || 'Файл')}"><span class="d-ico">${icon('file')}</span><span><b>${esc(m.name || 'Файл')}</b><small>${fmtSize(m.size || 0)}</small></span></a>`).join('')}
+        ${p.location ? `<a class="hk-geo" href="https://www.openstreetmap.org/?mlat=${+p.location.lat}&mlon=${+p.location.lng}#map=16/${+p.location.lat}/${+p.location.lng}" target="_blank" rel="noopener">${icon('pin')} ${esc(p.location.label || 'Геолокация')}</a>` : ''}
+        <div class="post-meta"><span></span><span>${agoLabel(Math.max(0, Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5)))}</span></div>
+      </article>`;
+    }).join('');
+  }
+
   /* ---------- list ---------- */
   function preview(m) {
     const p = m.me ? 'Вы: ' : '';
@@ -104,13 +171,13 @@
   let listTab = 'chats';
   function renderCalls(q) {
     const rows = [];
-    chats.forEach(c => c.msgs.forEach(m => { if (m.type === 'call' && (!q || DOCS[c.doc].full.toLowerCase().includes(q))) rows.push({ c, m }); }));
+    chats.forEach(c => c.msgs.forEach(m => { if (m.type === 'call' && (!q || who(c.doc).full.toLowerCase().includes(q))) rows.push({ c, m }); }));
     rows.sort((a, b) => b.m.t - a.m.t);
     $('chatList').innerHTML = rows.map(({ c, m }) => {
-      const d = DOCS[c.doc], missed = !m.me && !m.dur;
+      const d = who(c.doc), missed = !m.me && !m.dur;
       const kind = missed ? 'Пропущенный' : m.me ? 'Исходящий' : 'Входящий';
       return `<div class="chat-item glass call-row${missed ? ' missed' : ''}" data-open-chat="${c.doc}">
-        <span class="ci-ava">${avaHTML(d)}${c.online ? '<i class="dot-online"></i>' : ''}</span>
+        <span class="ci-ava">${avaOf(d)}${c.online ? '<i class="dot-online"></i>' : ''}</span>
         <span class="ci-main">
           <span class="ci-top"><b>${d.short} ${badgeOf(d)}</b><small>${dayLabel(m.t)}</small></span>
           <span class="ci-bot"><span class="ci-prev">${icon(m.video ? 'video' : 'phone')} ${kind}${m.dur ? ' · ' + mmss(m.dur) : ''}</span></span>
@@ -129,11 +196,11 @@
     const q = $('chatSearch').value.trim().toLowerCase();
     if (listTab === 'calls') return renderCalls(q);
     const sorted = [...chats].sort((a, b) => b.msgs.at(-1).t - a.msgs.at(-1).t)
-      .filter(c => !q || DOCS[c.doc].full.toLowerCase().includes(q));
+      .filter(c => c.msgs.length && (!q || who(c.doc).full.toLowerCase().includes(q)));
     $('chatList').innerHTML = sorted.map(c => {
-      const d = DOCS[c.doc], last = c.msgs.at(-1);
+      const d = who(c.doc), last = c.msgs.at(-1);
       return `<button class="chat-item glass" data-open-chat="${c.doc}">
-        <span class="ci-ava">${avaHTML(d)}${c.online ? '<i class="dot-online"></i>' : ''}</span>
+        <span class="ci-ava">${avaOf(d)}${c.online ? '<i class="dot-online"></i>' : ''}</span>
         <span class="ci-main">
           <span class="ci-top"><b>${d.short} ${badgeOf(d)}</b><small>${dayLabel(last.t)}</small></span>
           <span class="ci-bot"><span class="ci-prev">${esc(preview(last))}</span>${c.unread ? `<em>${c.unread}</em>` : (last.me ? icon('check2', 'ci-read') : '')}</span>
@@ -197,12 +264,15 @@
   }
   function openChat(id) {
     let c = chatOf(id);
-    if (!c) { c = { doc: id, online: ONLINE_IDS.has(id), unread: 0, msgs: [] }; chats.push(c); }
+    if (!c) { if (id === 'hk') return; c = { doc: id, online: ONLINE_IDS.has(id), unread: 0, msgs: [] }; chats.push(c); }
     active = c; c.unread = 0;
-    const d = DOCS[id];
-    $('chatAva').innerHTML = avaHTML(d) + (c.online ? '<i class="dot-online"></i>' : '');
+    const d = who(id);
+    // В чате HealKap ответить нельзя: это официальные сообщения, поле ввода и звонки скрыты.
+    $('screen-chat').classList.toggle('hk-chat', isHK(c));
+    if (isHK(c)) markHKRead();
+    $('chatAva').innerHTML = avaOf(d) + (c.online ? '<i class="dot-online"></i>' : '');
     $('chatName').textContent = d.short;
-    $('chatStatus').textContent = c.online ? 'в сети' : 'был(а) недавно';
+    $('chatStatus').textContent = isHK(c) ? 'Официальный аккаунт' : c.online ? 'в сети' : 'был(а) недавно';
     $('chatStatus').classList.toggle('on', c.online);
     renderChat();
     closeSheet();
@@ -247,8 +317,8 @@
   /* ответ на сообщение (свайп влево) */
   let replyTo = null;
   function setReply(i) {
-    const x = active.msgs[i]; if (!x) return;
-    replyTo = { who: x.me ? 'Вы' : DOCS[active.doc].short, text: preview(x).replace(/^Вы: /, '') };
+    const x = active.msgs[i]; if (!x || isHK(active)) return;
+    replyTo = { who: x.me ? 'Вы' : who(active.doc).short, text: preview(x).replace(/^Вы: /, '') };
     $('rbName').textContent = replyTo.who; $('rbText').textContent = replyTo.text;
     $('replyBar').classList.add('show'); input.focus();
   }
@@ -552,12 +622,13 @@
   /* ---------- global clicks ---------- */
   document.addEventListener('click', e => {
     const open = e.target.closest('[data-open-chat]');
-    if (open) return openChat(+open.dataset.openChat);
+    if (open) return openChat(open.dataset.openChat === 'hk' ? 'hk' : +open.dataset.openChat);
     const act = e.target.closest('[data-action]');
     if (act) {
       const a = act.dataset.action;
       if (a === 'chat-profile') openChat((curDoc || DOCS[0]).id);
       if (a === 'call-profile') startCall(curDoc || DOCS[0], false);
+      if (isHK(active) && ['call-audio', 'call-video', 'peer-profile'].includes(a)) return;
       if (a === 'call-audio') startCall(DOCS[active.doc], false);
       if (a === 'call-video') startCall(DOCS[active.doc], true);
       if (a === 'peer-profile') { fillProfile(DOCS[active.doc]); prev = 'chat'; show('profile'); }
@@ -567,6 +638,9 @@
     const v = e.target.closest('.voice'); if (v) togglePlay(v);
   });
   window.addEventListener('screen', e => { if (e.detail !== 'chat') { closeSheet(); stopPlay(); if (isRecording()) stopRec(false); } });
+  // Сообщения HealKap: при запуске, после входа (открывается лента) и при каждом открытии списка чатов.
+  window.addEventListener('screen', e => { if (e.detail === 'chats' || e.detail === 'feed') window.loadHK(); });
 
   renderList();
+  window.loadHK();
 })();

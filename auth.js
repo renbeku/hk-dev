@@ -428,6 +428,7 @@
     LS.set('hk_session', a.phone); if (window.HK_AUTO_EN && !localStorage.getItem('hk_lang')) { location.reload(); return; } applyAcct(a); mailAt = 0;
     layer.classList.remove('open'); setTimeout(() => { layer.hidden = true; }, 350);
     if (window.show) show('feed');
+    if (window.loadHK) window.loadHK(); // сообщения и посты от HealKap для этого аккаунта
     if (!a.emailOk && EMAIL_CONFIRM_ON) setTimeout(() => toast('Подтвердите email: письмо со ссылкой отправлено'), 500);
     else if (!fresh) setTimeout(() => toast('С возвращением, ' + (a.first || '')), 500);
   }
