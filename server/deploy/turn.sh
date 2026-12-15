@@ -23,7 +23,11 @@ command -v turnserver >/dev/null || { apt-get update -y; apt-get install -y cotu
 id turnserver >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin turnserver
 
 # Внешний адрес: в облаке у машины часто внутренний IP, а снаружи — другой. coturn должен сообщать внешний.
-PUB="${HK_TURN_PUBLIC_IP:-$(curl -fsS4 --max-time 5 https://api.ipify.org 2>/dev/null || true)}"
+IPV4='^([0-9]{1,3}\.){3}[0-9]{1,3}$'
+PUB="${HK_TURN_PUBLIC_IP:-}"
+if [ -n "$PUB" ] && ! [[ "$PUB" =~ $IPV4 ]]; then echo "HK_TURN_PUBLIC_IP=$PUB — не IP-адрес, определяю автоматически."; PUB=""; fi
+[ -n "$PUB" ] || PUB="$(curl -fsS4 --max-time 5 https://api.ipify.org 2>/dev/null || true)"
+[[ "$PUB" =~ $IPV4 ]] || PUB=""
 PRIV="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' || true)"
 [ -n "$PRIV" ] || PRIV="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
 EXT=""
