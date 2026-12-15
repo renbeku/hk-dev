@@ -229,6 +229,13 @@ test('роли админов: изменение роли меняет прав
   assert.equal((await S.admin.get('/api/panel/licenses')).status, 403);
   assert.equal((await S.admin.get('/api/panel/stats')).status, 200);
   assert.equal((await S.owner.post(`/api/panel/roles/${r.json.id}/delete`, { reason: 'тест' })).json.error, 'role_in_use');
+  // Роль, которая осталась только у отозванного админа, удаляется: счётчик показывает 0, и удаление не должно мешать.
+  const r2 = await S.owner.post('/api/panel/roles', { name: 'Временная', permissions: ['stats'], reason: 'тест' });
+  const gone = (await db.query(`INSERT INTO users(role, status, display_name) VALUES('admin','revoked','Бывший') RETURNING id`)).rows[0].id;
+  await db.query('INSERT INTO admin_profiles(user_id, permissions, role_id) VALUES($1, $2, $3)', [gone, ['stats'], r2.json.id]);
+  assert.equal((await S.owner.get('/api/panel/roles')).json.roles.find((x) => x.id === r2.json.id).admins, 0);
+  assert.equal((await S.owner.post(`/api/panel/roles/${r2.json.id}/delete`, { reason: 'тест' })).status, 200);
+  assert.equal((await db.query('SELECT role_id FROM admin_profiles WHERE user_id = $1', [gone])).rows[0].role_id, null);
   assert.equal((await S.owner.post('/api/panel/roles', { name: 'X', permissions: ['superadmin'], reason: 'тест' })).status, 400);
 });
 
