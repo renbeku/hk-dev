@@ -105,7 +105,7 @@ export default async function (app) {
     return tx(db, async (q) => {
       const feat = (await q.query('SELECT * FROM features WHERE key = $1', [req.body.feature])).rows[0];
       if (!feat) throw new HttpError(400, 'unknown_feature');
-      validateFeatureValue(feat, req.body.value);
+      if (!req.body.clear) validateFeatureValue(feat, req.body.value); // при снятии значение не нужно
       const before = (await q.query('SELECT value, until FROM account_feature_overrides WHERE user_id=$1 AND feature_key=$2', [req.params.id, feat.key])).rows[0] || null;
       if (req.body.clear) await q.query('DELETE FROM account_feature_overrides WHERE user_id=$1 AND feature_key=$2', [req.params.id, feat.key]);
       else await q.query(`INSERT INTO account_feature_overrides(user_id, feature_key, value, until) VALUES($1,$2,$3,$4) ON CONFLICT (user_id, feature_key) DO UPDATE SET value=EXCLUDED.value, until=EXCLUDED.until`, [req.params.id, feat.key, JSON.stringify(req.body.value), req.body.until || null]);

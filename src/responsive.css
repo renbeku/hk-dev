@@ -770,3 +770,19 @@ html:not([data-auth]) .bottom-nav{}
 html.platform-bg .bg{background:linear-gradient(rgba(0,0,0,.3),rgba(0,0,0,.3)),var(--platform-bg) !important;filter:none !important}
 html.platform-bg .au{background:linear-gradient(rgba(0,0,0,.45),rgba(0,0,0,.45)),var(--platform-bg) !important}
 html.platform-bg .pv{background:linear-gradient(rgba(0,0,0,.6),rgba(0,0,0,.6)),var(--platform-bg) !important}
+
+/* ===== Единый материал блоков на всех экранах приложения =====
+   Карточки записей и заказов, анкета, группы настроек, товары, строки чатов и врачей, капсулы ленты,
+   сгруппированные списки (документы, избранное): одна прозрачность, одно размытие, одна тень
+   и одинаковый живой блик-ободок, как у остальных стеклянных элементов. */
+:root{--card-fill:radial-gradient(130% 100% at var(--lx) var(--ly),rgba(255,255,255,.08),rgba(255,255,255,0) 58%),rgba(255,255,255,.04);
+  --card-blur:blur(22PX) saturate(150%);--card-shadow:0 8PX 30PX rgba(0,0,0,.25)}
+.frost:not(.chat-head):not(.c-field):not(.toast),.set-group.glass,.product.glass,.chat-item.glass,.doc.glass,.story.glass,
+#attDocs,#recentFiles,#geoPlaces,#cabDocs,#favList,.st-list{
+  background:var(--card-fill)!important;-webkit-backdrop-filter:var(--card-blur)!important;backdrop-filter:var(--card-blur)!important;
+  box-shadow:var(--card-shadow)!important}
+.frost:not(.chat-head):not(.c-field):not(.toast){border:0!important}
+.frost:not(.chat-head):not(.c-field):not(.toast)::before{
+  content:'';position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;background:var(--rim);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}

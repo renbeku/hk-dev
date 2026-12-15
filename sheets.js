@@ -368,7 +368,6 @@
   const REG = { c: 'Армения', r: 'Ереван' };
   const tgRow = (attr, val, title, sub, on) => `
     <button class="tg-row" ${attr}="${val}"><div><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</div>${on ? '<svg class="tg-check" viewBox="0 0 24 24"><path d="M4.5 12.8l4.6 4.6L19.5 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}</button>`;
-  const CEN = { 'Армения': 'Armenia', 'Россия': 'Russia', 'Казахстан': 'Kazakhstan', 'Беларусь': 'Belarus', 'Грузия': 'Georgia', 'Эстония': 'Estonia', 'Азербайджан': 'Azerbaijan', 'Узбекистан': 'Uzbekistan', 'Украина': 'Ukraine', 'Германия': 'Germany', 'Нидерланды': 'Netherlands', 'Франция': 'France', 'США': 'United States', 'ОАЭ': 'United Arab Emirates', 'Турция': 'Türkiye', 'Другая страна': 'Other' };
   const regHTML = () => `<div class="tg-list">${COUNTRIES[REG.c].map(r => tgRow('data-region', r, r, '', REG.r === r)).join('')}</div>`;
   const CAT_ICO = { 'Все': 'grid', 'Уход за зубами': 'shield', 'Отбеливание': 'star', 'Приборы': 'devices', 'Витамины': 'heart', 'Ортопедия': 'user' };
   const nTov = n => n + (n % 10 === 1 && n % 100 !== 11 ? ' товар' : n % 10 > 1 && n % 10 < 5 && (n % 100 < 10 || n % 100 > 20) ? ' товара' : ' товаров');
@@ -525,7 +524,7 @@
   const tip = document.createElement('div');
   tip.className = 'badge-tip'; tip.setAttribute('role', 'tooltip');
   ph.appendChild(tip);
-  let t, shownAt = 0;
+  let t;
   const hide = () => { tip.classList.remove('show'); clearTimeout(t); };
   document.addEventListener('click', e => {
     const b = e.target.closest('svg.badge');
@@ -540,7 +539,7 @@
     const w = 250, left = Math.max(10, Math.min(ph.offsetWidth - w - 10, (br.left - pr.left) / sc + br.width / sc / 2 - w / 2));
     tip.style.width = w + 'px'; tip.style.left = left + 'px';
     tip.style.top = ((br.bottom - pr.top) / sc + 8) + 'px';
-    tip.classList.remove('show'); void tip.offsetWidth; tip.classList.add('show'); shownAt = Date.now();
+    tip.classList.remove('show'); void tip.offsetWidth; tip.classList.add('show');
     clearTimeout(t); t = setTimeout(hide, 4500);
   }, true);
 })();

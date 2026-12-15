@@ -101,7 +101,6 @@ function toggleFav(id) {
 const initials = d => d.short.split(' ').map(w => w[0]).join('');
 const hue = d => [24, 200, 280, 140, 340, 45, 260, 170, 10, 220][d.id % 10];
 const ONLINE_IDS = new Set([0, 1, 3, 4, 6, 9, 13, 16]);
-const isOnline = d => { const i = DOCS.indexOf(d); return i < 0 ? false : ONLINE_IDS.has(i); };
 const avaHTML = d => {
   const pl = (d.plan ? ` data-plan="${d.plan}"` : '');
   return d.logo ? `<span class="logo-ava"${pl}><img src="${A + d.logo}" alt="${d.full}"></span>`
@@ -111,7 +110,6 @@ const avaHTML = d => {
 const yrs = n => n % 10 === 1 && n % 100 !== 11 ? 'год' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'года' : 'лет');
 const subOf = d => d.org ? `${d.spec}, г.${d.city}` : `${d.spec}, стаж ${d.exp} ${yrs(d.exp)}`;
 const badgeOf = d => icon('verified-' + (d && d.plan ? d.plan : 'media'), 'badge');
-const badge = badgeOf(null);
 const stars = (n, label) => `<span class="stars"><span class="lbl">${label}</span>${icon('star').repeat(n)}${icon('star', 'off').repeat(5 - n)}</span>`;
 /* text clipped to n chars with the blue «... ещё» that expands it */
 const esc = t => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');

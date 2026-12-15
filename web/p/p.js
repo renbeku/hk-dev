@@ -47,7 +47,7 @@ window.addEventListener('resize', () => moveThumb(true));
 
 function render(d) {
   const org = d.kind === 'clinic';
-  const [plan, planName] = PLAN_UI[d.plan] || PLAN_UI.free;
+  const [plan] = PLAN_UI[d.plan] || PLAN_UI.free;
   document.title = `${d.name} — HealKap`;
   const sub = org ? [d.specialty, d.city && 'г.' + d.city].filter(Boolean).join(', ')
     : [d.specialty, d.experienceYears != null && `стаж ${d.experienceYears} ${yrs(d.experienceYears)}`].filter(Boolean).join(', ');

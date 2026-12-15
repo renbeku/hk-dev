@@ -293,6 +293,7 @@
         if (e === 'email_taken') return regErr('Этот email уже зарегистрирован', F.elements.email);
         if (e === 'phone_taken') return regErr('Этот номер телефона уже зарегистрирован', F.elements.tel);
         if (e === 'bad_birth') return regErr('Проверьте дату рождения');
+        if (e === 'registration_disabled') return regErr('Регистрация временно закрыта');
         if (r.status === 400) return regErr('Проверьте данные анкеты');
         return regErr(apiErr(r));
       }

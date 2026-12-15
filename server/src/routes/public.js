@@ -1,13 +1,12 @@
 // Публичные эндпоинты и эндпоинты приложения (сеанс приложения, не панели).
 import { scrypt as scryptCb, randomBytes, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { sha256, hmac, encrypt, safeEqual } from '../crypto.js';
+import { hmac, encrypt, safeEqual } from '../crypto.js';
 import { audit, tx, HttpError, createSession } from '../lib.js';
 import { APP_COOKIE } from '../guards.js';
 import { entitlements } from './billing.js';
 
 const uuid = { type: 'string', format: 'uuid' };
-const PHONE = /^\+374\d{8}$/; // вход по телефону для Армении
 
 // Пароли приложения: scrypt (N=2^15, r=8, p=1) с солью 16 байт. Формат: scrypt$N$r$p$соль$хеш (base64url).
 const scrypt = promisify(scryptCb);
@@ -119,6 +118,9 @@ export default async function (app) {
       email: { type: 'string', format: 'email', maxLength: 120 }, phone: { anyOf: [phoneSchema, { type: 'string', maxLength: 0 }] } } } },
   }, async (req, reply) => {
     const b = req.body;
+    // Тот же переключатель панели «Регистрация в приложении», что и для входа по телефону: выключен — новых аккаунтов нет.
+    const am = (await db.query("SELECT value FROM platform_settings WHERE key = 'auth_methods'")).rows[0]?.value;
+    if (am && am.phoneRegistration === false) throw new HttpError(403, 'registration_disabled');
     const bd = new Date(b.birth + 'T00:00:00Z'), lim = new Date(); lim.setUTCFullYear(lim.getUTCFullYear() - 14);
     if (isNaN(bd) || bd > lim || bd.getUTCFullYear() < 1900) throw new HttpError(400, 'bad_birth');
     const em = b.email.trim().toLowerCase(), eh = hmac(cfg.hmacKey, 'email:' + em);
