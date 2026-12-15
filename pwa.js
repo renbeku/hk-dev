@@ -38,3 +38,24 @@ if (window.navigator.standalone || matchMedia("(display-mode: standalone)").matc
       'install');
   });
 })();
+
+/* Фон платформы: его меняет GARANT в панели («Настройки» → «Фон платформы»). Новый фон заменяет прежнюю картинку
+   во всех слоях (переменная --platform-bg и класс platform-bg на <html>), а не ложится поверх неё.
+   Последний фон запоминается на устройстве, чтобы при следующем запуске сразу показать его, без мелькания прежнего. */
+(() => {
+  const root = document.documentElement, KEY = 'hk_platform_bg';
+  const BG_URL = /^\/api\/public\/background\/[0-9a-f-]{36}$/, COLOR = /^#[0-9a-f]{3,8}$/i;
+  const set = (v) => {
+    if (v) { root.style.setProperty('--platform-bg', v); root.classList.add('platform-bg'); }
+    else { root.style.removeProperty('--platform-bg'); root.classList.remove('platform-bg'); }
+    try { v ? localStorage.setItem(KEY, v) : localStorage.removeItem(KEY); } catch (_) {}
+  };
+  try { const v = localStorage.getItem(KEY); if (v) { root.style.setProperty('--platform-bg', v); root.classList.add('platform-bg'); } } catch (_) {}
+  fetch('/api/public/config', { credentials: 'omit' }).then((r) => (r.ok ? r.json() : null)).then((c) => {
+    if (!c) return; // сервер не ответил: остаётся то, что было
+    const t = c.theme && c.theme.night; // оформление тёмное — берём ночной вариант
+    if (t && t.type === 'image' && BG_URL.test(t.value)) set(`url("${t.value}") center top/cover no-repeat`);
+    else if (t && t.type === 'color' && COLOR.test(t.value) && t.value.toLowerCase() !== '#0b1220') set(t.value); // #0b1220 — значение по умолчанию
+    else set(null);
+  }).catch(() => {});
+})();

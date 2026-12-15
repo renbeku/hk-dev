@@ -602,7 +602,7 @@ async function pgSubs(el) {
       const inp = f.value_type === 'bool' ? h('input', { type: 'checkbox', checked: v === true, disabled: f.protected, 'data-plan': p.id, 'data-key': f.key, 'data-type': 'bool' }) : h('input', { type: 'number', value: v ?? 0, min: 0, style: 'width:80px;min-height:36px', disabled: f.protected, 'data-plan': p.id, 'data-key': f.key, 'data-type': 'int' });
       return h('td', {}, inp);
     })))));
-  el.append(h('div', { class: 'card' }, h('h2', {}, 'Возможности тарифов'), h('p', { class: 'muted' }, 'Переписка с пациентами не зависит от тарифа и отключению не подлежит.'), grid,
+  el.append(h('div', { class: 'card' }, h('h2', {}, 'Возможности тарифов'), h('p', { class: 'muted' }, 'Отметьте, что входит в каждый тариф, и нажмите «Сохранить возможности». Нужна причина и повторная проверка ключом.'), grid,
     h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: async () => {
       const r = await askReason('Изменить возможности тарифов', 'Глобальное изменение: нужна повторная проверка.'); if (!r) return;
       await act(async () => { for (const p of plans) { const f = {}; grid.querySelectorAll(`[data-plan="${p.id}"]:not([disabled])`).forEach((i) => { f[i.dataset.key] = i.dataset.type === 'bool' ? i.checked : parseInt(i.value, 10); }); await api('PUT', `/billing/plans/${p.id}/features`, { features: f, reason: r }); } }, 'Сохранено'); reload();
@@ -786,7 +786,7 @@ function bgCard(title, endpoint, current, apply) {
     pick.disabled = false; pick.textContent = 'Выбрать изображение'; file.value = '';
   });
   return h('div', { class: 'card' }, h('h2', {}, title),
-    h('div', { class: 'row' }, pick, h('button', { class: 'btn', onclick: () => act(async () => { await api('PUT', endpoint, { url: null }); apply(null); showBg(pv, urlBg(current())); }, 'Фон сброшен') }, 'Вернуть стандартный'), h('button', { class: 'btn', onclick: async () => { const u = await pickOldBg(); if (u) act(async () => { await api('PUT', endpoint, { url: u }); apply(u); showBg(pv, urlBg(current())); return true; }, 'Фон изменён'); } }, 'Прежние фоны'), file), pv);
+    h('div', { class: 'row' }, pick, h('button', { class: 'btn', onclick: async () => { const u = await pickOldBg(); if (u) act(async () => { await api('PUT', endpoint, { url: u }); apply(u); showBg(pv, urlBg(current())); return true; }, 'Фон изменён'); } }, 'Прежние фоны'), file), pv);
 }
 function panelBgCard() {
   return bgCard('Фон панели', '/settings/panel-background', () => state.me.panelBg, (u) => { applyPanelBg(u); state.me.panelBg = u; });
@@ -799,7 +799,6 @@ async function pgSettings(el) {
   el.append(panelTitleCard(), lockCard(), panelBgCard(), adminBgCard());
   // Фон платформы (дневной и ночной): те же карточки, что и у фона панели. Видят все пользователи, поэтому нужна причина.
   const theme = { day: s.theme.day, night: s.theme.night };
-  const DAY = { type: 'color', value: '#f2f6fb' }, NIGHT = { type: 'color', value: '#0b1220' };
   const platformCard = () => {
     const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none' });
     const pv = bgPreview(); const draw = () => showBg(pv, theme.day.type === 'image' ? theme.day : theme.night.type === 'image' ? theme.night : theme.day); draw();
@@ -813,7 +812,7 @@ async function pgSettings(el) {
       const f = file.files[0]; if (!f) return; pick.disabled = true; pick.textContent = 'Загружаю…';
       try { const up = await act(async () => api('POST', '/settings/background', { data: await prepareImage(f) })); if (up) { const b = { type: 'image', value: up.url }; await save(b, b, 'Фон сохранён'); } } finally { pick.disabled = false; pick.textContent = 'Выбрать изображение'; file.value = ''; }
     });
-    return h('div', { class: 'card' }, h('h2', {}, 'Фон платформы'), h('div', { class: 'row' }, pick, h('button', { class: 'btn', onclick: () => save(DAY, NIGHT, 'Фон сброшен') }, 'Вернуть стандартный'), h('button', { class: 'btn', onclick: async () => { const u = await pickOldBg(); if (u) { const b = { type: 'image', value: u }; save(b, b, 'Фон сохранён'); } } }, 'Прежние фоны'), file), pv);
+    return h('div', { class: 'card' }, h('h2', {}, 'Фон платформы'), h('div', { class: 'row' }, pick, h('button', { class: 'btn', onclick: async () => { const u = await pickOldBg(); if (u) { const b = { type: 'image', value: u }; save(b, b, 'Фон сохранён'); } } }, 'Прежние фоны'), file), pv);
   };
   el.append(platformCard());
   // Способ регистрации: телефон или только Apple. Вход существующих пользователей по телефону не меняется.
@@ -914,15 +913,12 @@ async function pgAudit(el) {
   }, 'Файл скачан');
 
   // Шапка: что это, проверка целостности, выгрузка.
-  // Результат проверки — красным текстом прямо под кнопками, без всплывающей плашки.
-  const checkMsg = h('p', { class: 'checkmsg' });
   el.append(h('div', { class: 'card' },
     h('p', { class: 'muted', style: 'margin-top:0' }, 'Видит только владелец. Записи нельзя изменить или удалить. Скачивается то, что выбрано фильтрами ниже.'),
     h('div', { class: 'row', style: 'gap:8px;white-space:nowrap' },
       h('button', { class: 'btn sm primary', title: 'Таблица для Excel и Numbers', onclick: () => dl('csv') }, 'Скачать CSV'),
       h('button', { class: 'btn sm', title: 'Полные данные, включая «было/стало»', onclick: () => dl('json') }, 'JSON'),
-      h('button', { class: 'btn sm', title: 'Проверить, что записи не изменялись', onclick: () => act(async () => { checkMsg.textContent = 'Проверяем…'; const v = await api('GET', '/audit/verify'); checkMsg.textContent = v.intact ? 'Целостность подтверждена: записи не изменялись' : 'Нарушена запись №' + v.firstBrokenId; }).then(() => { if (checkMsg.textContent === 'Проверяем…') checkMsg.textContent = ''; }) }, 'Проверить')),
-    checkMsg));
+      h('button', { class: 'btn sm', title: 'Проверить, что записи не изменялись', onclick: () => act(async () => { const v = await api('GET', '/audit/verify'); toast(v.intact ? 'Целостность подтверждена: записи не изменялись' : 'Нарушена запись №' + v.firstBrokenId); }) }, 'Проверить'))));
 
   // Фильтры.
   const fromI = h('input', { type: 'date', max: ymd(new Date()) }), toI = h('input', { type: 'date', max: ymd(new Date()) });
@@ -1146,11 +1142,11 @@ function lockCard() {
   const box = h('div', { class: 'card' });
   const draw = () => {
     const on = lockOn(), face = localStorage.getItem(LK.faceid) === '1';
-    box.replaceChildren(h('h2', {}, 'Блокировка приложения'), 
+    box.replaceChildren(...[h('h2', {}, 'Блокировка приложения'), 
       h('div', { class: 'row sp' }, h('span', {}, 'Код-пароль'), on ? h('span', { class: 'row' }, h('button', { class: 'btn sm', onclick: async () => { if (await newCode()) { toast('Код изменён'); draw(); } } }, 'Изменить'),
         h('button', { class: 'btn sm danger', onclick: async () => { const c = await codePad('Введите текущий код', { cancel: true }); if (c && await checkLockCode(c)) { localStorage.removeItem(LK.code); localStorage.removeItem(LK.faceid); draw(); } else if (c) toast('Неверный код'); } }, 'Выключить'))
         : h('button', { class: 'btn primary sm', onclick: async () => { if (await newCode()) { localStorage.setItem(LK.faceid, window.PublicKeyCredential ? '1' : '0'); draw(); } } }, 'Включить')),
-      on ? h('div', { class: 'row sp', style: 'margin-top:10px' }, h('span', {}, 'Face ID'), h('button', { class: 'btn sm ' + (face ? 'primary' : ''), onclick: () => { localStorage.setItem(LK.faceid, face ? '0' : '1'); draw(); } }, face ? 'Включён' : 'Выключен')) : null);
+      on ? h('div', { class: 'row sp', style: 'margin-top:10px' }, h('span', {}, 'Face ID'), h('button', { class: 'btn sm ' + (face ? 'primary' : ''), onclick: () => { localStorage.setItem(LK.faceid, face ? '0' : '1'); draw(); } }, face ? 'Включён' : 'Выключен')) : null].filter(Boolean));
   };
   async function newCode() {
     const a = await codePad('Придумайте код', { cancel: true }); if (!a) return false;

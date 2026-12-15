@@ -95,10 +95,13 @@ export default async function (app) {
   app.post('/roles/:id/delete', { preHandler: owner({ noCooldown: true }), schema: { params: idParams, body: { type: 'object', required: ['reason'], properties: { reason: str(500) } } } }, async (req) => {
     const reason = validateReason(req.body.reason);
     return tx(db, async (q) => {
-      if ((await q.query('SELECT 1 FROM admin_profiles WHERE role_id = $1 LIMIT 1', [req.params.id])).rowCount) throw new HttpError(409, 'role_in_use');
+      // Удалять мешают только действующие админы (как и в счётчике «N админ(ов)»). У отозванных роль просто снимается:
+      // их права уже не работают, а история остаётся в журнале.
+      if ((await q.query(`SELECT 1 FROM admin_profiles a JOIN users u ON u.id = a.user_id WHERE a.role_id = $1 AND u.status <> 'revoked' LIMIT 1`, [req.params.id])).rowCount) throw new HttpError(409, 'role_in_use');
+      const freed = await q.query('UPDATE admin_profiles SET role_id = NULL, updated_at = now() WHERE role_id = $1 RETURNING user_id', [req.params.id]);
       const r = await q.query('DELETE FROM admin_roles WHERE id = $1 RETURNING name', [req.params.id]);
       if (!r.rows[0]) throw new HttpError(404, 'not_found');
-      await audit(q, { req, action: 'role.delete', targetType: 'role', targetId: req.params.id, before: { name: r.rows[0].name }, reason });
+      await audit(q, { req, action: 'role.delete', targetType: 'role', targetId: req.params.id, before: { name: r.rows[0].name, revokedAdmins: freed.rowCount }, reason });
       return { ok: true };
     });
   });

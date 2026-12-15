@@ -755,3 +755,18 @@ html:not([data-auth]) .bottom-nav{}
 
 /* Телефон в Safari: шапка не заходит под часы, даже если Safari отдаёт нулевой отступ (как на публичной странице). */
 @media (hover:none) and (pointer:coarse) and (orientation:portrait){.topbar{padding-top:max(calc(env(safe-area-inset-top) + 1rem),3.4rem)}}
+
+/* Всплывающие уведомления (приложение и публичные страницы): стеклянный блок с золотистой рамкой, как в панели.
+   Поверх всех слоёв (в том числе экрана входа), чтобы было видно на любой странице.
+   Длинный текст переносится, блок всплывает снизу. Положение по высоте задают правила выше. */
+.toast,.toast.glass{background:rgba(8,10,14,.72);border:1px solid rgba(240,180,106,.45);border-radius:34px;
+  -webkit-backdrop-filter:blur(22px) saturate(140%);backdrop-filter:blur(22px) saturate(140%);
+  box-shadow:0 10px 30px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.07);
+  color:#e9eef5;font-size:15px;line-height:1.45;text-align:left;padding:14px 24px;
+  white-space:normal;width:max-content;max-width:min(520px,calc(100vw - 40px));z-index:1000}
+
+/* Фон платформы (меняет GARANT в панели): заменяет прежнюю картинку во всех слоях сразу — общий фон, экран входа,
+   экран просмотра. Без прежнего коричневого затемнения, только лёгкая тень для читаемости текста. */
+html.platform-bg .bg{background:linear-gradient(rgba(0,0,0,.3),rgba(0,0,0,.3)),var(--platform-bg) !important;filter:none !important}
+html.platform-bg .au{background:linear-gradient(rgba(0,0,0,.45),rgba(0,0,0,.45)),var(--platform-bg) !important}
+html.platform-bg .pv{background:linear-gradient(rgba(0,0,0,.6),rgba(0,0,0,.6)),var(--platform-bg) !important}

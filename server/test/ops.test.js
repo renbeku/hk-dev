@@ -64,13 +64,14 @@ test('фон-изображение: загрузка только владел�
   assert.equal((await S.owner.put('/api/panel/settings/panel-background', { url: 'https://evil.example/x.png' })).status, 400);
   assert.equal((await S.owner.put('/api/panel/settings/panel-background', { url: up.json.url })).status, 200);
   assert.equal((await S.admin.get('/api/panel/me')).json.panelBg, up.json.url);
-  assert.equal((await S.owner.put('/api/panel/settings/panel-background', { url: null })).status, 200);
+  assert.equal((await S.owner.put('/api/panel/settings/panel-background', { url: null })).status, 400, 'сброса фона нет');
+  assert.equal((await S.owner.put('/api/panel/settings/admin-background', { url: null })).status, 400, 'сброса фона нет');
   assert.equal((await S.admin.get('/api/panel/me')).json.panelTitle, 'GOR ASATUROVICH');
   assert.equal((await S.admin.put('/api/panel/settings/panel-title', { text: 'X' })).status, 403);
   assert.equal((await S.owner.put('/api/panel/settings/panel-title', { text: 'x'.repeat(41) })).status, 400);
   assert.equal((await S.owner.put('/api/panel/settings/panel-title', { text: '  <b>Gor</b> A  ' })).json.text, 'bGor/b A');
   assert.equal((await S.owner.put('/api/panel/settings/panel-title', { text: 'GOR ASATUROVICH' })).status, 200);
-  assert.equal((await S.admin.get('/api/panel/me')).json.panelBg, null);
+  assert.equal((await S.admin.get('/api/panel/me')).json.panelBg, up.json.url, 'фон остался прежним');
 });
 
 test('сообщения от HealKap: вложения, аудитория, чат и лента, доступ только адресатам', async () => {
@@ -229,6 +230,13 @@ test('роли админов: изменение роли меняет прав
   assert.equal((await S.admin.get('/api/panel/licenses')).status, 403);
   assert.equal((await S.admin.get('/api/panel/stats')).status, 200);
   assert.equal((await S.owner.post(`/api/panel/roles/${r.json.id}/delete`, { reason: 'тест' })).json.error, 'role_in_use');
+  // Роль, которая осталась только у отозванного админа, удаляется: счётчик показывает 0, и удаление не должно мешать.
+  const r2 = await S.owner.post('/api/panel/roles', { name: 'Временная', permissions: ['stats'], reason: 'тест' });
+  const gone = (await db.query(`INSERT INTO users(role, status, display_name) VALUES('admin','revoked','Бывший') RETURNING id`)).rows[0].id;
+  await db.query('INSERT INTO admin_profiles(user_id, permissions, role_id) VALUES($1, $2, $3)', [gone, ['stats'], r2.json.id]);
+  assert.equal((await S.owner.get('/api/panel/roles')).json.roles.find((x) => x.id === r2.json.id).admins, 0);
+  assert.equal((await S.owner.post(`/api/panel/roles/${r2.json.id}/delete`, { reason: 'тест' })).status, 200);
+  assert.equal((await db.query('SELECT role_id FROM admin_profiles WHERE user_id = $1', [gone])).rows[0].role_id, null);
   assert.equal((await S.owner.post('/api/panel/roles', { name: 'X', permissions: ['superadmin'], reason: 'тест' })).status, 400);
 });
 

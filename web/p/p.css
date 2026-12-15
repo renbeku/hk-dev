@@ -75,3 +75,6 @@ html,body{background-color:transparent!important}
 /* Пружина: страница всегда чуть выше экрана, поэтому на iPhone её можно потянуть вниз, и она сама возвращается вверх. */
 .phone,#screen-profile{min-height:calc(100lvh + 2px)}
 html,body{overscroll-behavior-y:auto}
+
+/* Фон платформы заменяет прежнюю картинку и под страницей (зоны Safari), а не ложится поверх неё. */
+html.platform-bg,html.platform-bg body{background:var(--platform-bg) !important;background-attachment:fixed !important}
