@@ -1,0 +1,119 @@
+// Удаление аккаунта владельцем (сразу неактивен, через 30 дней стирается; можно восстановить),
+// безвозвратное удаление (стирается всё, кроме записи в журнале), карточка профиля и звонок от HealKap.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { setup, Client, Authenticator, cli, tokenFrom } from './helpers.js';
+import { purgeExpired } from '../src/purge.js';
+
+let app, db, owner;
+before(async () => {
+  ({ app, db } = await setup());
+  const token = tokenFrom(cli('owner-init', 'Gor')), k = new Authenticator(); const c0 = new Client(app); await c0.enroll(token, k); await c0.enroll(token, new Authenticator());
+  owner = new Client(app); await owner.login(k); await owner.stepup(k);
+});
+after(async () => { await app.close(); await db.end(); });
+
+let n = 0;
+async function patient() {
+  const c = new Client(app), login = 'del.user' + ++n;
+  const r = await c.post('/api/app/auth/register', { login, password: 'secret1', last: 'Del', first: 'User', mid: '', birth: '1990-01-01', sex: 'Мужской', city: 'Ереван', email: `del${n}@example.com`, phone: '' });
+  assert.equal(r.status, 200);
+  const id = (await db.query('SELECT id FROM users WHERE login = $1', [login])).rows[0].id;
+  return { c, id, login };
+}
+const SDP = 'v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n';
+
+test('удалить: аккаунт сразу неактивен, восстановление возвращает его', async () => {
+  const p = await patient();
+  assert.equal((await p.c.get('/api/app/hk/inbox')).status, 200);
+  const r = await owner.post(`/api/panel/accounts/${p.id}/delete`, { reason: 'Просьба пользователя' });
+  assert.equal(r.status, 200);
+  const days = (new Date(r.json.purgeAt) - Date.now()) / 864e5;
+  assert.ok(days > 29.9 && days <= 30, 'стирание через 30 дней');
+  assert.equal((await p.c.get('/api/app/hk/inbox')).status, 401, 'сеансы завершены');
+  assert.equal((await new Client(app).post('/api/app/auth/login', { login: p.login, password: 'secret1' })).status, 403, 'войти нельзя');
+  const list = (await owner.get('/api/panel/accounts?kind=patient')).json.find((a) => a.id === p.id);
+  assert.equal(list.status, 'deleted'); assert.ok(list.purge_at);
+
+  assert.equal((await owner.post(`/api/panel/accounts/${p.id}/restore`, { reason: 'Передумал' })).status, 200);
+  const u = (await db.query('SELECT status, purge_at FROM users WHERE id = $1', [p.id])).rows[0];
+  assert.equal(u.status, 'active'); assert.equal(u.purge_at, null);
+  assert.equal((await new Client(app).post('/api/app/auth/login', { login: p.login, password: 'secret1' })).status, 200, 'после восстановления вход работает');
+});
+
+test('через 30 дней удалённый аккаунт стирается автоматически', async () => {
+  const p = await patient();
+  await owner.post(`/api/panel/accounts/${p.id}/delete`, { reason: 'Просьба пользователя' });
+  assert.equal(await purgeExpired(app), 0, 'раньше срока не стирается');
+  await db.query(`UPDATE users SET purge_at = now() - interval '1 minute' WHERE id = $1`, [p.id]);
+  assert.equal(await purgeExpired(app), 1);
+  assert.equal((await db.query('SELECT 1 FROM users WHERE id = $1', [p.id])).rowCount, 0);
+  assert.equal((await db.query(`SELECT 1 FROM audit_log WHERE action = 'account.purge_auto' AND target_id = $1`, [p.id])).rowCount, 1);
+});
+
+test('удалить безвозвратно: стираются аккаунт и все связанные данные, журнал остаётся', async () => {
+  const p = await patient();
+  const doc = (await owner.post('/api/panel/accounts', { role: 'doctor', name: 'Врач Удаляемый', specialty: 'Терапевт', reason: 'Тест' })).json.id;
+  await db.query(`INSERT INTO reviews(profile_id, author_id, rating, body) VALUES($1,$2,5,'Отлично')`, [doc, p.id]);
+  await db.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, kind) VALUES($1,$2,now(),'online')`, [doc, p.id]);
+  const msg = { channels: ['chat'], body: 'Лично вам', mediaIds: [], location: null, audience: { type: 'users', ids: [p.id, doc] } };
+  const pv = await owner.post('/api/panel/hk/messages/preview', msg);
+  assert.equal((await owner.post('/api/panel/hk/messages', { ...msg, confirm: true, confirmToken: pv.json.confirmToken })).status, 200);
+
+  assert.equal((await owner.post(`/api/panel/accounts/${doc}/purge`, { reason: 'Тест' })).status, 400, 'нужно подтверждение');
+  assert.equal((await owner.post(`/api/panel/accounts/${doc}/purge`, { reason: 'Тест', confirm: false })).json.error, 'confirm_required');
+  assert.equal((await owner.post(`/api/panel/accounts/${doc}/purge`, { reason: 'Тест', confirm: true })).status, 200);
+  for (const [t, c] of [['users', 'id'], ['profiles', 'user_id'], ['reviews', 'profile_id'], ['appointments', 'doctor_id'], ['hk_deliveries', 'user_id']]) {
+    assert.equal((await db.query(`SELECT 1 FROM ${t} WHERE ${c} = $1`, [doc])).rowCount, 0, t);
+  }
+  assert.equal((await db.query('SELECT 1 FROM users WHERE id = $1', [p.id])).rowCount, 1, 'пациент не пострадал');
+
+  assert.equal((await owner.post(`/api/panel/accounts/${p.id}/purge`, { reason: 'Тест', confirm: true })).status, 200);
+  assert.equal((await db.query('SELECT 1 FROM users WHERE id = $1', [p.id])).rowCount, 0);
+  assert.equal((await db.query('SELECT 1 FROM sessions WHERE user_id = $1', [p.id])).rowCount, 0);
+  assert.equal((await db.query(`SELECT 1 FROM audit_log WHERE action = 'account.purge' AND target_id = $1`, [p.id])).rowCount, 1, 'запись в журнале осталась');
+  assert.equal((await owner.post(`/api/panel/accounts/${p.id}/purge`, { reason: 'Тест', confirm: true })).status, 404);
+});
+
+test('владельца и админов удалить нельзя', async () => {
+  const me = (await db.query(`SELECT id FROM users WHERE role = 'superadmin' LIMIT 1`)).rows[0].id;
+  assert.equal((await owner.post(`/api/panel/accounts/${me}/delete`, { reason: 'Тест' })).status, 404);
+  assert.equal((await owner.post(`/api/panel/accounts/${me}/purge`, { reason: 'Тест', confirm: true })).status, 404);
+});
+
+test('карточка профиля и звонок от HealKap', async () => {
+  const p = await patient();
+  const card = await owner.get(`/api/panel/accounts/${p.id}/card`);
+  assert.equal(card.status, 200); assert.equal(card.json.name, 'Del User'); assert.equal(card.json.role, 'patient');
+
+  assert.deepEqual((await p.c.get('/api/app/hk/call')).json, {}, 'звонков нет');
+  assert.equal((await owner.post('/api/panel/hk/calls', { userId: p.id, offer: 'не sdp' })).status, 400);
+  const call = await owner.post('/api/panel/hk/calls', { userId: p.id, video: false, offer: SDP });
+  assert.equal(call.status, 200);
+  const inc = (await p.c.get('/api/app/hk/call')).json;
+  assert.equal(inc.id, call.json.id); assert.equal(inc.offer, SDP); assert.equal(inc.video, false); assert.ok(inc.iceServers.length);
+  assert.ok((await owner.get('/api/panel/hk/ice')).json.iceServers.length);
+  const other = await patient();
+  assert.deepEqual((await other.c.get('/api/app/hk/call')).json, {}, 'чужой звонок не виден');
+  assert.equal((await other.c.post(`/api/app/hk/call/${inc.id}/answer`, { answer: SDP })).status, 409, 'чужой не может ответить');
+
+  assert.equal((await owner.get(`/api/panel/hk/calls/${inc.id}`)).json.status, 'ringing');
+  assert.equal((await p.c.post(`/api/app/hk/call/${inc.id}/answer`, { answer: SDP })).status, 200);
+  const st = (await owner.get(`/api/panel/hk/calls/${inc.id}`)).json;
+  assert.equal(st.status, 'active'); assert.equal(st.answer, SDP);
+  assert.equal((await owner.post(`/api/panel/hk/calls/${inc.id}/end`)).status, 200);
+  assert.equal((await p.c.get(`/api/app/hk/call/${inc.id}`)).json.status, 'ended', 'приложение видит, что звонок завершён');
+
+  // Непринятый звонок через минуту становится пропущенным.
+  const c2 = (await owner.post('/api/panel/hk/calls', { userId: p.id, video: true, offer: SDP })).json.id;
+  await db.query(`UPDATE hk_calls SET created_at = now() - interval '2 minutes' WHERE id = $1`, [c2]);
+  assert.deepEqual((await p.c.get('/api/app/hk/call')).json, {});
+  assert.equal((await owner.get(`/api/panel/hk/calls/${c2}`)).json.endReason, 'missed');
+
+  // Отклонение звонка.
+  const c3 = (await owner.post('/api/panel/hk/calls', { userId: p.id, offer: SDP })).json.id;
+  assert.equal((await p.c.post(`/api/app/hk/call/${c3}/end`, { reason: 'declined' })).status, 200);
+  assert.equal((await owner.get(`/api/panel/hk/calls/${c3}`)).json.endReason, 'declined');
+
+  assert.equal((await new Client(app).get('/api/app/hk/call')).status, 401);
+});

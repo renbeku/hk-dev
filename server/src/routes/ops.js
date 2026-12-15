@@ -3,6 +3,7 @@
 import { audit, tx, HttpError, ADMIN_PERMISSIONS, revokeUserSessions, validateReason, personSearch } from '../lib.js';
 import { requireConfirm } from '../guards.js';
 import { hmac, encrypt } from '../crypto.js';
+import { purgeUser } from '../purge.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const idParams = { type: 'object', properties: { id: uuid } };
@@ -27,7 +28,7 @@ export default async function (app) {
   app.get('/accounts', { preHandler: perm('accounts'), schema: { querystring: { type: 'object', properties: { kind: { enum: ['doctor', 'patient', 'clinic'] }, q: str(80), limit: { type: 'integer', minimum: 1, maximum: 200 } } } } }, async (req) => {
     const ps = personSearch(cfg.hmacKey, req.query.q, 'u', 2);
     return (await db.query(
-      `SELECT u.id, u.display_name, u.role, u.status, u.created_at, p.verified, p.verify_status,
+      `SELECT u.id, u.display_name, u.role, u.status, u.created_at, u.deleted_at, u.purge_at, p.verified, p.verify_status,
               CASE WHEN u.role IN ('doctor','clinic') THEN coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = u.id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') END AS plan
          FROM users u LEFT JOIN profiles p ON p.user_id = u.id
         WHERE u.role NOT IN ('superadmin','admin') AND ($1::text IS NULL OR u.role = $1)
@@ -62,6 +63,65 @@ export default async function (app) {
   const accSchema = { params: idParams, body: { type: 'object', required: ['reason'], properties: { reason: str(500) } } };
   app.post('/accounts/:id/block', { preHandler: owner({ stepup: true }), schema: accSchema }, (req) => setAccountStatus(req, 'active', 'suspended', 'account.block'));
   app.post('/accounts/:id/unblock', { preHandler: owner({ stepup: false }), schema: accSchema }, (req) => setAccountStatus(req, 'suspended', 'active', 'account.unblock'));
+
+  // Удалить: аккаунт сразу перестаёт работать и пропадает из приложения; через 30 дней сервер стирает его полностью.
+  app.post('/accounts/:id/delete', { preHandler: owner({ stepup: true }), schema: accSchema }, async (req) => {
+    const reason = validateReason(req.body?.reason);
+    return tx(db, async (q) => {
+      const r = (await q.query(`UPDATE users u SET status_before_delete = u.status, status = 'deleted', deleted_at = now(), purge_at = now() + interval '30 days'
+        FROM (SELECT id, status AS old FROM users WHERE id = $1 FOR UPDATE) o
+        WHERE u.id = o.id AND u.role IN ('patient','doctor','clinic') AND u.status IN ('active','suspended','invited') RETURNING o.old, u.purge_at`, [req.params.id])).rows[0];
+      if (!r) throw new HttpError(404, 'not_found');
+      await revokeUserSessions(q, req.params.id);
+      await q.query('DELETE FROM push_subscriptions WHERE user_id = $1', [req.params.id]);
+      await q.query(`UPDATE hk_calls SET status = 'ended', end_reason = 'deleted', ended_at = now() WHERE user_id = $1 AND status <> 'ended'`, [req.params.id]);
+      await audit(q, { req, action: 'account.delete', targetType: 'user', targetId: req.params.id, before: { status: r.old }, after: { status: 'deleted', purgeAt: r.purge_at }, reason });
+      return { ok: true, purgeAt: r.purge_at };
+    });
+  });
+  // Восстановить удалённый аккаунт (пока не прошло 30 дней).
+  app.post('/accounts/:id/restore', { preHandler: owner(), schema: accSchema }, async (req) => {
+    const reason = validateReason(req.body?.reason);
+    return tx(db, async (q) => {
+      const r = (await q.query(`UPDATE users SET status = coalesce(status_before_delete, 'active'), status_before_delete = NULL, deleted_at = NULL, purge_at = NULL
+        WHERE id = $1 AND status = 'deleted' RETURNING status`, [req.params.id])).rows[0];
+      if (!r) throw new HttpError(404, 'not_found');
+      await audit(q, { req, action: 'account.restore', targetType: 'user', targetId: req.params.id, before: { status: 'deleted' }, after: { status: r.status }, reason });
+      return { ok: true, status: r.status };
+    });
+  });
+  // Удалить безвозвратно: аккаунт и все его данные стираются сразу. Остаётся только запись в журнале действий.
+  app.post('/accounts/:id/purge', { preHandler: owner({ stepup: true }), schema: { params: idParams, body: { type: 'object', required: ['reason', 'confirm'], properties: { reason: str(500), confirm: { type: 'boolean' } } } } }, async (req) => {
+    const reason = requireConfirm(req.body);
+    return tx(db, async (q) => {
+      const u = (await q.query(`SELECT role, status, display_name FROM users WHERE id = $1 AND role IN ('patient','doctor','clinic')`, [req.params.id])).rows[0];
+      if (!u) throw new HttpError(404, 'not_found');
+      await purgeUser(q, req.params.id);
+      await audit(q, { req, action: 'account.purge', targetType: 'user', targetId: req.params.id, before: { role: u.role, status: u.status }, after: { erased: true }, reason });
+      return { ok: true };
+    });
+  });
+
+  // Профиль так, как его видят участники (для владельца — даже если страница ещё не опубликована).
+  app.get('/accounts/:id/card', { preHandler: owner(), schema: { params: idParams } }, async (req) => {
+    const u = (await db.query(
+      `SELECT u.id, u.role, u.status, u.display_name AS name, u.city, u.created_at, p.kind, p.nick, p.published, p.verified, p.celebrity, coalesce(p.specialty, '') AS specialty,
+              p.bio, p.experience_years, p.address, p.public_phone, p.hours, p.languages,
+              CASE WHEN u.role IN ('doctor','clinic') THEN coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = u.id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') END AS plan,
+              (SELECT round(avg(rating)::numeric, 1) FROM reviews r WHERE r.profile_id = u.id AND r.status = 'published') AS rating,
+              (SELECT count(*)::int FROM reviews r WHERE r.profile_id = u.id AND r.status = 'published') AS reviews,
+              (SELECT id FROM profile_media m WHERE m.profile_id = u.id AND m.kind = 'avatar' ORDER BY pos, created_at LIMIT 1) AS avatar_id,
+              (SELECT count(*)::int FROM push_subscriptions ps WHERE ps.user_id = u.id) AS devices
+         FROM users u LEFT JOIN profiles p ON p.user_id = u.id WHERE u.id = $1 AND u.role IN ('patient','doctor','clinic')`, [req.params.id])).rows[0];
+    if (!u) throw new HttpError(404, 'not_found');
+    const { avatar_id, rating, ...rest } = u;
+    return { ...rest, rating: rating ? Number(rating) : null, avatar: avatar_id ? `/accounts/media/${avatar_id}` : null };
+  });
+  app.get('/accounts/media/:id', { preHandler: owner(), schema: { params: idParams } }, async (req, reply) => {
+    const m = (await db.query(`SELECT mime, data FROM profile_media WHERE id = $1 AND kind = 'avatar'`, [req.params.id])).rows[0];
+    if (!m) throw new HttpError(404, 'not_found');
+    return reply.header('Content-Type', m.mime).header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'private, max-age=300').send(m.data);
+  });
 
   // ============ Роли админов (шаблоны прав) ============
   app.get('/roles', { preHandler: owner() }, async () => ({

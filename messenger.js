@@ -508,7 +508,8 @@
   call.addEventListener('click', async e => {
     const b = e.target.closest('[data-call]'); if (!b) return;
     const k = b.dataset.call;
-    if (k === 'end') return endCall();
+    if (k === 'accept') return hkAccept();
+    if (k === 'end') return HKC.id ? hkEnd(HKC.pc ? 'hangup' : 'declined') : endCall();
     if (k === 'mute') { b.classList.toggle('active'); b.querySelector('use').setAttribute('href', b.classList.contains('active') ? '#i-c-mic-off' : '#i-c-mic'); callStream?.getAudioTracks().forEach(t => t.enabled = !b.classList.contains('active')); }
     if (k === 'speaker') b.classList.toggle('active');
     if (k === 'cam') {
@@ -556,11 +557,89 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') window.loadHK(); });
   // Нажатие на push-уведомление: открыть чат HealKap (или ленту).
   const openFromPush = async to => {
+    if (to === 'call') return hkCheckCall();
     if (to === 'feed') { if (window.show) show('feed'); return; }
     await loadHK(); if (chatOf('hk')) openChat('hk'); else if (window.show) show('chats');
   };
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'hk-open') openFromPush(e.data.open); });
   { const o = new URLSearchParams(location.search).get('open'); if (o) { history.replaceState(null, '', location.pathname); addEventListener('load', () => setTimeout(() => openFromPush(o), 300)); } }
+
+  /* ---------- Звонок от HealKap ----------
+     Владелец звонит из панели. Сервер передаёт только описание соединения; голос и видео идут напрямую (WebRTC). */
+  const HKC = { id: null, pc: null, poll: null };
+  const hkLogged = () => { try { return String(JSON.parse(localStorage.getItem('hk_session')) || '').startsWith('@'); } catch { return false; } };
+  const gathered = pc => pc.iceGatheringState === 'complete' ? Promise.resolve() : new Promise(res => {
+    const t = setTimeout(res, 4000);
+    pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); res(); } });
+  });
+  function hkCallUI(state) {
+    $('callAva').innerHTML = avaOf(HK); $('callBg').innerHTML = avaOf(HK);
+    $('callName').innerHTML = `HealKap ${badgeOf(null)}`; $('callState').textContent = state;
+    call.classList.remove('connected', 'has-self', 'video', 'remote-video');
+    call.classList.add('open', 'incoming', 'hk-call'); call.setAttribute('aria-hidden', 'false');
+    call.querySelectorAll('.ca').forEach(b => b.classList.remove('off', 'active'));
+    call.querySelector('[data-call=end] small').textContent = 'Отклонить';
+  }
+  async function hkCheckCall() {
+    if (!hkLogged() || HKC.id || call.classList.contains('open')) return;
+    let c; try { const r = await hkApi('GET', '/app/hk/call'); if (!r.ok) return; c = await r.json(); } catch { return; }
+    if (!c.id || HKC.id) return;
+    Object.assign(HKC, { id: c.id, offer: c.offer, video: c.video, ice: c.iceServers || [] });
+    hkCallUI(c.video ? 'Входящий видеозвонок' : 'Входящий звонок');
+    try { navigator.vibrate && navigator.vibrate([400, 200, 400]); } catch {}
+    HKC.poll = setInterval(async () => {
+      try { const r = await hkApi('GET', `/app/hk/call/${c.id}`); const s = r.ok ? await r.json() : { status: 'ended' }; if (s.status === 'ended') hkClose(HKC.pc ? 'Звонок завершён' : 'Пропущенный звонок'); } catch {}
+    }, 2500);
+  }
+  async function hkAccept() {
+    if (!HKC.id || HKC.pc) return;
+    call.classList.remove('incoming'); $('callState').textContent = 'Соединение…';
+    call.querySelector('[data-call=end] small').textContent = 'Завершить';
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: !!HKC.video }); }
+    catch { toast('Нет доступа к микрофону'); return hkEnd('failed'); }
+    callStream = stream;
+    if (HKC.video) { $('callSelf').srcObject = stream; call.classList.add('has-self', 'video'); call.querySelector('[data-call=cam]').classList.add('active'); }
+    const pc = HKC.pc = new RTCPeerConnection({ iceServers: HKC.ice });
+    stream.getTracks().forEach(t => pc.addTrack(t, stream));
+    pc.ontrack = e => {
+      const v = $('callRemote'); if (v.srcObject !== e.streams[0]) { v.srcObject = e.streams[0]; v.play().catch(() => {}); }
+      if (e.track.kind === 'video') call.classList.add('remote-video');
+    };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'connected' && !callStart) {
+        callStart = Date.now(); call.classList.add('connected');
+        callTimer = setInterval(() => $('callState').textContent = mmss((Date.now() - callStart) / 1000), 500);
+      }
+      if (pc.connectionState === 'failed') { toast('Не удалось соединиться'); hkEnd('failed'); }
+    };
+    try {
+      await pc.setRemoteDescription({ type: 'offer', sdp: HKC.offer });
+      await pc.setLocalDescription(await pc.createAnswer());
+      await gathered(pc);
+      const r = await hkApi2('POST', `/app/hk/call/${HKC.id}/answer`, { answer: pc.localDescription.sdp });
+      if (!r.ok) hkClose('Звонок завершён');
+    } catch { toast('Не удалось соединиться'); hkEnd('failed'); }
+  }
+  const hkApi2 = (method, url, body) => fetch('/api' + url, { method, credentials: 'same-origin', headers: { 'x-hk-csrf': '1', 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  function hkEnd(reason) {
+    if (HKC.id) hkApi2('POST', `/app/hk/call/${HKC.id}/end`, { reason }).catch(() => {});
+    hkClose();
+  }
+  function hkClose(msg) {
+    clearInterval(HKC.poll); clearInterval(callTimer);
+    try { HKC.pc && HKC.pc.close(); } catch {}
+    callStream?.getTracks().forEach(t => t.stop()); callStream = null;
+    $('callSelf').srcObject = null; $('callRemote').srcObject = null;
+    Object.assign(HKC, { id: null, pc: null, poll: null });
+    callStart = 0;
+    if (msg) { $('callState').textContent = msg; setTimeout(() => { if (!HKC.id) hkHide(); }, 1200); } else hkHide();
+  }
+  function hkHide() { call.querySelector('[data-call=end] small').textContent = 'Завершить'; call.classList.remove('open', 'connected', 'has-self', 'video', 'incoming', 'hk-call', 'remote-video'); call.setAttribute('aria-hidden', 'true'); }
+  // Входящий звонок замечаем сразу после push и раз в несколько секунд, пока приложение открыто.
+  setInterval(() => { if (document.visibilityState === 'visible') hkCheckCall(); }, 4000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') hkCheckCall(); });
+  window.hkCheckCall = hkCheckCall;
 
   renderList();
   window.loadHK();

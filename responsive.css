@@ -821,3 +821,17 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 #screen-chat.hk-chat .msg img,#screen-chat.hk-chat .msg video{-webkit-user-drag:none;-webkit-touch-callout:none}
 /* закреплённый чат HealKap */
 .ci-pin{width:14PX;height:14PX;margin-left:6PX;color:rgba(255,255,255,.45);flex-shrink:0}
+/* звонок от HealKap: входящий — «Отклонить» и «Ответить»; видео собеседника на весь экран */
+.call-actions .ca.accept{display:none}
+.call.incoming .call-actions .ca.accept{display:flex}
+.call.incoming .call-actions .ca:not(.end):not(.accept){display:none}
+.call.incoming .call-actions{justify-content:space-around}
+.call-actions .ca.accept svg{background:linear-gradient(160deg,#3ad16a,#22a84d)!important;border:1PX solid rgba(255,255,255,.22)!important;color:#fff!important;fill:#fff}
+.call.incoming .ca.accept svg{animation:hkRing 1.2s ease-in-out infinite}
+@keyframes hkRing{0%,100%{transform:rotate(0)}20%{transform:rotate(-14deg)}40%{transform:rotate(14deg)}60%{transform:rotate(-8deg)}80%{transform:rotate(0)}}
+.call-remote{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;opacity:0;pointer-events:none}
+.call.remote-video .call-remote{opacity:1}
+.call.hk-call:not(.video) .call-actions .ca[data-call=cam]{display:none}
+#callName{display:inline-flex;align-items:center;gap:6PX}
+#callName .badge{width:22PX;height:22PX}
+.call.remote-video .call-ava,.call.remote-video .call-bg{display:none}
