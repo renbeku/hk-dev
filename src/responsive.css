@@ -642,6 +642,16 @@ html[lang=ar] body *,html[lang=he] body *{unicode-bidi:plaintext}
 .au-seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
 .au-seg button{height:38px;border-radius:555px;font-size:15px;font-weight:510;color:#fff;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);transition:background .2s,box-shadow .2s}
 .au-seg button.on{background:rgba(5,127,249,.28);border-color:rgba(5,127,249,.8);box-shadow:0 0 16px rgba(5,127,249,.35)}
+.au-form [hidden],.au-note[hidden]{display:none!important}
+.au-role{grid-template-columns:repeat(3,minmax(0,1fr));margin:-8px 0 14px}
+.au-form textarea{width:100%;margin-top:2px;padding:0;font:inherit;font-size:15px;font-weight:510;color:#fff;background:none;border:0;outline:0;resize:none}
+.au-form textarea::placeholder{color:rgba(255,255,255,.4)}
+.au-note{margin:12px 4px 0;font-size:13px;line-height:18px;color:rgba(255,255,255,.7)}
+.au-cap{margin-top:14px}
+.au-cap-row{display:flex;align-items:center;gap:10px;padding:12px 14px 4px}
+.au-cap-row img{flex:1 1 auto;min-width:0;max-width:220px;height:auto;aspect-ratio:220/76;border-radius:14px;background:#f4f1ea}
+.au-cap-new{flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14)}
+.au-cap-new svg{width:20px;height:20px}
 .au-agree{display:flex;align-items:flex-start;gap:12px;margin:18px 4px 0;font-size:14px;line-height:20px;color:rgba(255,255,255,.85)}
 .au-agree input{position:absolute;opacity:0;pointer-events:none}
 .au-agree i{flex:none;width:24px;height:24px;border-radius:8px;border:1.5px solid rgba(255,255,255,.4);display:grid;place-items:center;transition:background .2s,border-color .2s}

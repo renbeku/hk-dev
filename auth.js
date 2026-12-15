@@ -115,28 +115,49 @@
   <div class="au-step au-scroll" data-step="reg">
     <div class="au-body">
       <h1>Регистрация</h1>
-      <p class="au-sub">${BYLOGIN ? 'Придумайте логин и пароль и расскажите немного о себе.' : `Расскажите немного о себе. Номер <b id="auRegPhone"></b>${SMS_CODE_ON ? ' подтверждён.' : ''}`}</p>
+      <p class="au-sub" id="auRegSub">${BYLOGIN ? 'Придумайте логин и пароль и расскажите немного о себе.' : `Расскажите немного о себе. Номер <b id="auRegPhone"></b>${SMS_CODE_ON ? ' подтверждён.' : ''}`}</p>
+      ${BYLOGIN ? `<div class="au-seg au-role" role="radiogroup" aria-label="Тип аккаунта"><button type="button" data-role="patient" class="on">Пациент</button><button type="button" data-role="doctor">Врач</button><button type="button" data-role="clinic">Медцентр</button></div>` : ''}
       <form class="pi frost au-form" id="auForm" novalidate>
         ${BYLOGIN ? `<label class="pi-row"><span>Логин</span><input name="login" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Латиница, цифры, . и _"></label>
         <label class="pi-row"><span>Пароль</span><input name="pw" type="password" autocomplete="new-password" placeholder="Не короче 6 символов"></label>
         <label class="pi-row"><span>Повторите пароль</span><input name="pw2" type="password" autocomplete="new-password" placeholder="Ещё раз"></label>
-        <label class="pi-row"><span>Номер телефона</span><input name="tel" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="Необязательно"></label>` : ''}
-        <label class="pi-row"><span>Фамилия</span><input name="last" autocomplete="family-name" placeholder="Только латинские буквы" required></label>
-        <label class="pi-row"><span>Имя</span><input name="first" autocomplete="given-name" placeholder="Только латинские буквы" required></label>
-        <label class="pi-row"><span>Отчество</span><input name="mid" autocomplete="additional-name" placeholder="Если есть, латиницей"></label>
-        <div class="pi-row"><span>Дата рождения</span>
+        <label class="pi-row"><span>Номер телефона</span><input name="tel" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="Необязательно"></label>
+        <label class="pi-row" data-for="clinic"><span>Название медцентра</span><input name="clinicName" autocomplete="organization" placeholder="Как на вывеске"></label>` : ''}
+        <label class="pi-row" data-for="patient doctor"><span>Фамилия</span><input name="last" autocomplete="family-name" placeholder="Только латинские буквы" required></label>
+        <label class="pi-row" data-for="patient doctor"><span>Имя</span><input name="first" autocomplete="given-name" placeholder="Только латинские буквы" required></label>
+        <label class="pi-row" data-for="patient doctor"><span>Отчество</span><input name="mid" autocomplete="additional-name" placeholder="Если есть, латиницей"></label>
+        <div class="pi-row" data-for="patient"><span>Дата рождения</span>
           <div class="au-dob"><select name="d" aria-label="День"><option value="">День</option></select><select name="m" aria-label="Месяц"><option value="">Месяц</option></select><select name="y" aria-label="Год"><option value="">Год</option></select></div></div>
-        <div class="pi-row"><span>Пол</span>
+        <div class="pi-row" data-for="patient"><span>Пол</span>
           <div class="au-seg"><button type="button" data-sex="Женский">Женский</button><button type="button" data-sex="Мужской">Мужской</button></div></div>
         <label class="pi-row"><span>Страна</span><select name="country"><option>Армения</option><option disabled>Другие страны — скоро</option></select></label>
         <label class="pi-row"><span>Город</span><select name="city"><option value="">Выберите город</option>${CITIES.map(c => `<option value="${c}">${c}</option>`).join('')}</select></label>
+        <label class="pi-row" data-for="clinic"><span>Адрес</span><input name="address" autocomplete="street-address" placeholder="Улица, дом"></label>
+        <label class="pi-row" data-for="doctor"><span>Специальность</span><select name="specialty"><option value="">Выберите специальность</option></select><input name="specialtyText" placeholder="Например, терапевт" hidden></label>
+        <label class="pi-row" data-for="doctor"><span>Стаж, лет</span><input name="experience" type="text" inputmode="numeric" maxlength="2" placeholder="Необязательно"></label>
+        <label class="pi-row" data-for="clinic"><span>Контактное лицо</span><input name="contact" autocomplete="name" placeholder="Кто ответит на звонок"></label>
+        <label class="pi-row" data-for="doctor clinic"><span>Номер лицензии</span><input name="license" autocapitalize="characters" placeholder="Если есть"></label>
+        <label class="pi-row" data-for="doctor clinic"><span id="auAboutL">О себе</span><textarea name="about" rows="3" maxlength="1000" placeholder="Образование, опыт, услуги"></textarea></label>
         <label class="pi-row"><span>Email</span><input name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" placeholder="name@example.com"></label>
       </form>
+      <p class="au-note" id="auProNote" hidden>Аккаунты врачей и медцентров проверяет модератор HealKap. Войти можно будет после одобрения заявки.</p>
+      <div class="pi frost au-cap">
+        <div class="au-cap-row"><img id="auCapImg" alt="Символы для проверки" width="220" height="76"><button type="button" class="au-cap-new" id="auCapNew" aria-label="Другая картинка"><svg viewBox="0 0 24 24"><path d="M20 11.5A8 8 0 1 0 17.6 17M20 5v6.5h-6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+        <label class="pi-row"><span>Символы с картинки</span><input id="auCap" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="12" placeholder="Проверка, что вы не робот"></label>
+      </div>
       <label class="au-agree"><input type="checkbox" id="auAgree"><i></i><span>Я согласен(на) на обработку персональных данных</span></label>
       <p class="au-err" id="auRegErr" role="alert"></p>
       <button class="au-cta" id="auReg">Зарегистрироваться</button>
       ${BYLOGIN ? '<button class="au-link" data-au="toLogin">Уже есть аккаунт? Войти</button>' : SMS_CODE_ON ? '' : '<button class="au-link" data-au="toPhone">Изменить номер</button>'}
     </div>
+  </div>
+  <div class="au-step" data-step="wait">
+    <div class="au-body au-center">
+      <span class="au-mail"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></g></svg></span>
+      <h1>Заявка отправлена</h1>
+      <p class="au-sub" id="auWaitSub"></p>
+    </div>
+    <div class="au-foot"><button class="au-cta" data-au="toLogin">Понятно</button></div>
   </div>
   <div class="au-step" data-step="mail">
     <div class="au-body au-center">
@@ -234,6 +255,8 @@
       const r = await api('POST', '/app/auth/login', { login: lg, password: pw });
       if (r.status === 200 && r.json.me) { const a = fromMe(r.json.me); saveAcct(a); LF.reset(); login(a); }
       else if (r.status === 401) { $('auLoginErr').textContent = 'Неверный логин или пароль'; LF.elements.pw.value = ''; LF.elements.pw.focus(); }
+      else if (r.json.error === 'pending_review') $('auLoginErr').textContent = 'Заявка ещё на проверке у модератора HealKap. Войти можно будет после одобрения.';
+      else if (r.json.error === 'registration_rejected') $('auLoginErr').textContent = 'Заявка на регистрацию отклонена' + (r.json.note ? ': ' + r.json.note : '.');
       else $('auLoginErr').textContent = apiErr(r);
     } finally { loginBusy = false; $('auLoginGo').disabled = false; }
   }
@@ -250,7 +273,38 @@
     for (let i = new Date().getFullYear() - 14; i >= 1920; i--) y.insertAdjacentHTML('beforeend', `<option>${i}</option>`);
   })();
   F.querySelectorAll('[data-sex]').forEach(b => b.addEventListener('click', () => { sex = b.dataset.sex; F.querySelectorAll('[data-sex]').forEach(x => x.classList.toggle('on', x === b)); }));
-  function openReg() { if ($('auRegPhone')) $('auRegPhone').textContent = full(phone); $('auRegErr').textContent = ''; steps.reg.scrollTop = 0; go('reg'); }
+  /* Тип аккаунта: пациент входит сразу, врач и медцентр — после проверки модератором. */
+  let role = 'patient', specsLoaded = false;
+  async function loadSpecs() {
+    if (specsLoaded) return; specsLoaded = true;
+    const r = await api('GET', '/public/catalog'), L = lang(), list = (r.json.specialties || []).map(x => (x.names && (x.names[L] || x.names.ru || Object.values(x.names)[0])) || x.slug).filter(Boolean);
+    const sel = F.elements.specialty, txt = F.elements.specialtyText;
+    if (!list.length) { sel.hidden = true; txt.hidden = false; return; }
+    list.forEach(n => { const o = document.createElement('option'); o.value = o.textContent = n; sel.append(o); });
+  }
+  function setRole(r) {
+    role = r;
+    layer.querySelectorAll('[data-role]').forEach(b => b.classList.toggle('on', b.dataset.role === r));
+    F.querySelectorAll('[data-for]').forEach(el => { el.hidden = !el.dataset.for.split(' ').includes(r); });
+    if (F.elements.tel) F.elements.tel.placeholder = r === 'patient' ? 'Необязательно' : 'Для связи с модератором';
+    $('auAboutL').textContent = r === 'clinic' ? 'О медцентре' : 'О себе';
+    $('auProNote').hidden = r === 'patient';
+    $('auReg').textContent = r === 'patient' ? 'Зарегистрироваться' : 'Отправить заявку';
+    $('auRegErr').textContent = '';
+    if (r === 'doctor') loadSpecs();
+  }
+  layer.querySelectorAll('[data-role]').forEach(b => b.addEventListener('click', () => setRole(b.dataset.role)));
+  setRole('patient');
+  // Капча: каждая картинка действует на одну попытку, поэтому после любой отправки берётся новая.
+  let capId = null;
+  async function newCaptcha() {
+    capId = null; $('auCap').value = ''; $('auCapImg').removeAttribute('src');
+    const r = await api('GET', '/app/auth/captcha');
+    if (r.status === 200 && r.json.id) { capId = r.json.id; $('auCapImg').src = r.json.image; }
+  }
+  $('auCapNew').addEventListener('click', newCaptcha);
+  $('auCap').addEventListener('input', e => { const c = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c !== e.target.value) e.target.value = c; });
+  function openReg() { if ($('auRegPhone')) $('auRegPhone').textContent = full(phone); $('auRegErr').textContent = ''; steps.reg.scrollTop = 0; newCaptcha(); go('reg'); }
   function regErr(t, el) { $('auRegErr').textContent = t; if (el) el.focus && el.focus(); }
   F.elements.login && F.elements.login.addEventListener('input', e => { const c = e.target.value.toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 20); if (c !== e.target.value) e.target.value = c; });
   let regBusy = false;
@@ -266,26 +320,51 @@
       if (tel && tel.length !== 8) return regErr('Проверьте номер телефона', F.elements.tel);
       phone = '@' + v('login');
     }
-    if (v('last').length < 2) return regErr('Укажите фамилию', F.elements.last);
-    if (v('first').length < 2) return regErr('Укажите имя', F.elements.first);
-    for (const k of ['last', 'first', 'mid']) if (v(k) && !NAME_RE.test(v(k))) return regErr('ФИО: только латинские буквы, без цифр и символов', F.elements[k]);
+    if (role === 'clinic') {
+      if (v('clinicName').length < 2) return regErr('Укажите название медцентра', F.elements.clinicName);
+      if (/[<>{}\[\]\\]/.test(v('clinicName'))) return regErr('Название: без символов < > { } [ ] \\', F.elements.clinicName);
+    } else {
+      if (v('last').length < 2) return regErr('Укажите фамилию', F.elements.last);
+      if (v('first').length < 2) return regErr('Укажите имя', F.elements.first);
+      for (const k of ['last', 'first', 'mid']) if (v(k) && !NAME_RE.test(v(k))) return regErr('ФИО: только латинские буквы, без цифр и символов', F.elements[k]);
+    }
     const d = +v('d'), m = +v('m'), y = +v('y');
     const dt = new Date(y, m - 1, d);
-    if (!d || !m || !y || dt.getDate() !== d || dt.getMonth() !== m - 1 || dt > new Date()) return regErr('Проверьте дату рождения');
-    if (!ageOk(dt)) return regErr('Регистрация доступна с 14 лет');
-    if (!sex) return regErr('Выберите пол');
+    if (role === 'patient') {
+      if (!d || !m || !y || dt.getDate() !== d || dt.getMonth() !== m - 1 || dt > new Date()) return regErr('Проверьте дату рождения');
+      if (!ageOk(dt)) return regErr('Регистрация доступна с 14 лет');
+      if (!sex) return regErr('Выберите пол');
+    } else if (BYLOGIN && !tel) return regErr('Укажите номер телефона: по нему модератор свяжется с вами', F.elements.tel);
+    const spec = F.elements.specialty.hidden ? v('specialtyText') : v('specialty'), exp = v('experience');
+    if (role === 'doctor') {
+      if (!spec) return regErr('Укажите специальность', F.elements.specialty.hidden ? F.elements.specialtyText : F.elements.specialty);
+      if (exp && !/^\d{1,2}$/.test(exp)) return regErr('Стаж: число лет', F.elements.experience);
+    }
+    if (role === 'clinic' && v('address').length < 3) return regErr('Укажите адрес медцентра', F.elements.address);
     if (!v('city')) return regErr('Выберите город', F.elements.city);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v('email'))) return regErr('Укажите корректный email', F.elements.email);
     if (!BYLOGIN && emailTaken(v('email'), phone)) return regErr('Этот email уже зарегистрирован. Войдите по номеру телефона, привязанному к нему.', F.elements.email);
     if (!BYLOGIN && accts()[phone]) return regErr('На этот номер уже зарегистрирован аккаунт');
     if (!$('auAgree').checked) return regErr('Нужно согласие на обработку персональных данных');
+    if (BYLOGIN && !$('auCap').value.trim()) return regErr('Введите символы с картинки', $('auCap'));
     const a = { phone, last: v('last'), first: v('first'), mid: v('mid'), birth: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, sex, country: 'Армения', city: v('city'), email: v('email'), emailOk: false, token: Math.random().toString(36).slice(2) + Date.now().toString(36), photo: null };
     if (BYLOGIN) {
       regBusy = true; $('auReg').disabled = true; let r;
-      try { r = await api('POST', '/app/auth/register', { login: v('login'), password: F.elements.pw.value, last: a.last, first: a.first, mid: a.mid, birth: a.birth, sex, city: a.city, email: a.email, phone: tel ? '+374' + tel : '' }); }
+      const body = { role, login: v('login'), password: F.elements.pw.value, city: a.city, email: a.email, phone: tel ? '+374' + tel : '', captchaId: capId || undefined, captchaAnswer: $('auCap').value.trim() || undefined };
+      if (role === 'patient') Object.assign(body, { last: a.last, first: a.first, mid: a.mid, birth: a.birth, sex });
+      else if (role === 'doctor') Object.assign(body, { last: a.last, first: a.first, mid: a.mid, specialty: spec, ...(exp ? { experience: +exp } : {}), license: v('license'), about: v('about') });
+      else Object.assign(body, { clinicName: v('clinicName'), address: v('address'), contact: v('contact'), license: v('license'), about: v('about') });
+      try { r = await api('POST', '/app/auth/register', body); }
       finally { regBusy = false; $('auReg').disabled = false; }
+      if (r.status === 200 && r.json.pending) {
+        F.elements.pw.value = F.elements.pw2.value = ''; newCaptcha();
+        $('auWaitSub').textContent = (role === 'clinic' ? 'Заявка медцентра' : 'Заявка врача') + ' передана модератору HealKap. После проверки вы сможете войти с логином «' + body.login + '» и своим паролем. Модератор может позвонить по указанному номеру.';
+        go('wait'); return;
+      }
       if (r.status !== 200 || !r.json.me) {
         const e = r.json.error;
+        newCaptcha();
+        if (e === 'captcha_failed' || e === 'captcha_required') return regErr('Неверные символы с картинки. Введите символы с новой картинки', $('auCap'));
         if (e === 'login_taken') return regErr('Этот логин уже занят', F.elements.login);
         if (e === 'email_taken') return regErr('Этот email уже зарегистрирован', F.elements.email);
         if (e === 'phone_taken') return regErr('Этот номер телефона уже зарегистрирован', F.elements.tel);

@@ -27,6 +27,7 @@ export default async function (app) {
       },
       seriousComplaints: (await db.query(`SELECT id, target_type, left(text, 200) AS text, created_at FROM complaints WHERE severity='serious' AND status IN ('open','appeal') ORDER BY created_at DESC LIMIT 10`)).rows,
       verificationRequests: await one(`SELECT count(*)::int n FROM profiles WHERE verify_status IN ('requested','recommended')`),
+      pendingRegistrations: await one(`SELECT count(*)::int n FROM registration_requests WHERE status = 'pending'`),
     };
     // Графики работы платформы за 14 дней: только счётчики по дням, без личных данных.
     const day = async (tbl, col, where = 'true') => (await db.query(
@@ -41,7 +42,7 @@ export default async function (app) {
     if (owner) {
       out.recent = (await db.query(
         `SELECT id, ts, actor_role, action, target_type, target_id, result FROM audit_log
-          WHERE action NOT IN ('panel.stepup') AND (result <> 'ok' OR action ~ '^(admin|maintenance|broadcast|settings|plan|verify|recovery|subscription|review|complaint|account|role|tariff|promo|license|emergency|record)') ORDER BY id DESC LIMIT 10`)).rows;
+          WHERE action NOT IN ('panel.stepup') AND (result <> 'ok' OR action ~ '^(admin|maintenance|broadcast|settings|plan|verify|recovery|subscription|review|complaint|account|role|tariff|promo|license|emergency|record|registration)') ORDER BY id DESC LIMIT 10`)).rows;
       out.pendingRecovery = await one(`SELECT count(*)::int n FROM recovery_requests WHERE status = 'pending'`);
     }
     if (!owner) {
@@ -49,6 +50,7 @@ export default async function (app) {
       const perms = req.auth.perms || [];
       out.queue = {};
       if (perms.includes('complaints')) out.queue.complaints = await one(`SELECT count(*)::int n FROM complaints WHERE status IN ('open','appeal')`);
+      if (perms.includes('verify_review')) out.queue.registrations = await one(`SELECT count(*)::int n FROM registration_requests WHERE status = 'pending'`);
       if (perms.includes('verify_review')) out.queue.verification = await one(`SELECT count(*)::int n FROM profiles WHERE verify_status = 'requested'`);
       if (perms.includes('moderate')) out.queue.hiddenReviews = await one(`SELECT count(*)::int n FROM reviews WHERE status = 'hidden'`);
       if (perms.includes('records')) out.queue.pendingRecords = await one(`SELECT count(*)::int n FROM appointments WHERE status = 'pending' AND starts_at >= now()`);
