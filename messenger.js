@@ -18,7 +18,15 @@
   /* ---------- официальный чат «HealKap»: сообщения, которые владелец отправил из панели ---------- */
   const HK = { id: 'hk', short: 'HealKap', full: 'HealKap' };
   const isHK = c => !!c && c.doc === 'hk';
-  const who = id => id === 'hk' ? HK : DOCS[id];
+  // Собеседник: HealKap, врач/медцентр из каталога (по индексу или по ключу 'u:<id на сервере>'), или пациент из переписки.
+  const PEERS = {};
+  const who = id => {
+    if (id === 'hk') return HK;
+    if (typeof id === 'string' && id.startsWith('u:')) { const u = id.slice(2); return DOCS.find(d => d.uid === u) || PEERS[u] || { id: 0, short: 'Пользователь', full: 'Пользователь' }; }
+    return DOCS[id];
+  };
+  // Карточка врача/медцентра из каталога (для звонка и профиля), если собеседник там есть.
+  const docOf = c => { const d = c && !isHK(c) ? who(c.doc) : null; return d && DOCS.includes(d) ? d : null; };
   const avaOf = d => d === HK ? '<span class="ini hk-ini"><img src="' + HK_AVA + '" alt="HealKap"></span>' : avaHTML(d);
   const hkApi = (method, url) => fetch('/api' + url, { method, credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } });
   // Пост с сервера -> сообщения чата: текст, затем вложения и геолокация отдельными пузырями, как у обычного собеседника.
@@ -53,7 +61,137 @@
     ids.forEach(id => hkApi('POST', `/app/hk/inbox/${id}/read`).catch(() => {}));
   }
   // Только для аккаунта на сервере (вход по логину): у демо-входа сообщений HealKap нет.
-  window.loadHK = () => { let s = ''; try { s = String(JSON.parse(localStorage.getItem('hk_session')) || ''); } catch {} if (!s.startsWith('@')) return; loadHK(); loadHKFeed(); };
+  window.loadHK = () => { let s = ''; try { s = String(JSON.parse(localStorage.getItem('hk_session')) || ''); } catch {} if (!s.startsWith('@')) return; loadHK(); loadHKFeed(); loadChats(); };
+
+  /* ---------- Настоящая переписка с врачами и медцентрами (через сервер) ----------
+     Чат с сервера: { doc: 'u:<id собеседника>', sid: <id переписки>, loaded, peerReadAt, msgs }.
+     Открытый чат обновляется раз в 4 секунды, список — раз в 20 секунд и при открытии «Сообщений». */
+  const H = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const hashId = u => [...u].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
+  const srvMsg = m => {
+    const t = new Date(m.created_at), base = { id: m.id, me: m.me, t, reply: m.reply || undefined };
+    const url = m.media ? '/api/app/chats/media/' + m.media.id : null;
+    switch (m.type) {
+      case 'text': return { ...base, type: 'text', text: m.body };
+      case 'photo': return { ...base, type: 'photo', src: url };
+      case 'video': return { ...base, type: 'video', src: url };
+      case 'voice': return { ...base, type: 'voice', src: url, dur: m.duration || 1, bars: wave(28) };
+      case 'doc': return { ...base, type: 'doc', name: m.media ? m.media.name : 'Файл', size: m.media ? m.media.size : 0, url };
+      case 'geo': return { ...base, type: 'geo', lat: +m.location.lat, lng: +m.location.lng, label: m.location.label || '', live: !!m.location.live };
+    }
+    return { ...base, type: 'text', text: m.body || '' };
+  };
+  // Подпись к медиа отправляется отдельным текстовым сообщением, как и раньше.
+  const withCaption = (list, m) => { list.push(srvMsg(m)); if (m.body && m.type !== 'text') list.push({ id: m.id + ':c', me: m.me, t: new Date(m.created_at), type: 'text', text: m.body }); return list; };
+  const srvApi = async (method, url, body) => {
+    const r = await fetch('/api' + url, { method, credentials: 'same-origin', headers: body === undefined ? { 'x-hk-csrf': '1' } : { 'x-hk-csrf': '1', 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(d.error || 'http_' + r.status), { status: r.status, code: d.error });
+    return d;
+  };
+  const ERR = { reply_not_in_plan: 'Ответы пациентам недоступны на вашем тарифе', peer_unavailable: 'Собеседник сейчас недоступен',
+    recipient_not_found: 'Этот врач сейчас недоступен для переписки', bad_media: 'Такой файл отправить нельзя', unauthorized: 'Войдите в аккаунт' };
+  const errText = e => ERR[e.code] || (e.status === 413 ? 'Файл слишком большой' : 'Не удалось отправить. Проверьте интернет');
+  const srvLogged = () => { try { return String(JSON.parse(localStorage.getItem('hk_session')) || '').startsWith('@'); } catch { return false; } };
+
+  let chatsBusy = false;
+  async function loadChats() {
+    if (!srvLogged() || chatsBusy) return;
+    chatsBusy = true;
+    let rows; try { rows = await srvApi('GET', '/app/chats'); } catch { chatsBusy = false; return; }
+    chatsBusy = false;
+    rows.forEach(r => {
+      const key = 'u:' + r.peer.id;
+      if (!DOCS.some(d => d.uid === r.peer.id)) {
+        const nm = H(r.peer.name);
+        PEERS[r.peer.id] = { id: hashId(r.peer.id), uid: r.peer.id, verified: false, celebrity: false, short: nm.split(/\s+/).slice(0, 2).join(' ') || nm, full: nm, photo: r.peer.avatar || undefined, patient: r.peer.role === 'patient' };
+      }
+      let c = chats.find(x => x.sid === r.id) || chatOf(key);
+      if (!c) { c = { doc: key, sid: r.id, online: false, unread: 0, msgs: [], loaded: false }; chats.push(c); }
+      c.sid = r.id; c.srv = true; c.iAmPro = r.iAmPro;
+      const lastT = new Date(r.last.created_at), have = c.msgs.at(-1);
+      if (!c.loaded) { c.msgs = [srvMsg({ ...r.last, id: 'last', media: null, location: { lat: 0, lng: 0 } })]; c.msgs[0].t = lastT; }
+      else if (!have || lastT > have.t) { if (active === c && current === 'chat') pollActive(); else c.loaded = false, c.msgs = [srvMsg({ ...r.last, id: 'last', media: null, location: { lat: 0, lng: 0 } })]; }
+      c.unread = active === c && current === 'chat' ? 0 : r.unread;
+    });
+    renderList();
+  }
+  // Полная история переписки (или только новые сообщения).
+  async function fetchMsgs(c, onlyNew) {
+    const last = onlyNew && c.msgs.filter(m => m.id && !m.pending && !String(m.id).includes(':')).at(-1);
+    const d = await srvApi('GET', `/app/chats/${c.sid}/messages` + (last ? '?after=' + encodeURIComponent(last.t.toISOString()) : ''));
+    c.peerReadAt = d.peerReadAt ? new Date(d.peerReadAt) : null; c.iAmPro = d.iAmPro;
+    const got = d.messages.reduce(withCaption, []);
+    if (!onlyNew || !c.loaded) { c.msgs = got.concat(c.msgs.filter(m => m.pending)); c.loaded = true; return true; }
+    const known = new Set(c.msgs.map(m => m.id)), fresh = got.filter(m => !known.has(m.id));
+    if (fresh.length) { const pend = c.msgs.filter(m => m.pending); c.msgs = c.msgs.filter(m => !m.pending).concat(fresh, pend); }
+    return true;
+  }
+  const markRead = c => { if (c.msgs.some(m => !m.me)) srvApi('POST', `/app/chats/${c.sid}/read`, {}).catch(() => {}); };
+  async function pollActive() {
+    const c = active; if (!c || !c.sid || current !== 'chat') return;
+    const n0 = c.msgs.length, r0 = +c.peerReadAt || 0;
+    try { await fetchMsgs(c, true); } catch { return; }
+    if (active !== c) return;
+    if (c.msgs.length !== n0) { markRead(c); renderChat(true); renderList(); }
+    else if ((+c.peerReadAt || 0) !== r0) renderChat(false);
+  }
+  // Открыть переписку с врачом/медцентром: найти или создать на сервере, загрузить историю.
+  async function openServerChat(d) {
+    const key = 'u:' + d.uid;
+    let c = chatOf(key);
+    if (!c) { c = { doc: key, sid: null, srv: true, online: false, unread: 0, msgs: [], loaded: false }; chats.push(c); }
+    showChat(c);
+    try {
+      if (!c.sid) { c.ready = c.ready || srvApi('POST', '/app/chats', { to: d.uid }).then(x => { c.sid = x.id; }).finally(() => { c.ready = null; }); await c.ready; }
+      await fetchMsgs(c, false);
+    } catch (e) { if (active === c) toast(errText(e)); return; }
+    if (active === c) { markRead(c); renderChat(); }
+    renderList();
+  }
+  async function openSidChat(sid) {
+    await loadChats();
+    const c = chats.find(x => x.sid === sid); if (!c) { if (window.show) show('chats'); return; }
+    showChat(c);
+    try { await fetchMsgs(c, false); } catch { return; }
+    if (active === c) { markRead(c); renderChat(); }
+  }
+  // Отправка в серверный чат: сообщение сразу показывается («Отправка…»), затем заменяется ответом сервера.
+  async function srvSend(c, local, payload, upload) {
+    local.pending = true; local.id = 'p' + Math.random().toString(36).slice(2); local.t = new Date();
+    c.msgs.push(local); if (active === c) renderChat();
+    try {
+      if (c.ready) await c.ready;
+      if (!c.sid) throw Object.assign(new Error('no_chat'), { code: 'recipient_not_found' });
+      if (upload) { const up = await uploadMedia(c, upload.file, upload.name); payload.mediaId = up.id; }
+      const m = await srvApi('POST', `/app/chats/${c.sid}/messages`, payload);
+      const i = c.msgs.indexOf(local), real = srvMsg(m);
+      if (local.src && local.src.startsWith('blob:')) real.localSrc = local.src;
+      if (i >= 0) c.msgs.splice(i, 1, ...c.msgs.some(x => x.id === real.id) ? [] : [real]);
+    } catch (e) {
+      const i = c.msgs.indexOf(local); if (i >= 0) c.msgs.splice(i, 1);
+      toast(errText(e));
+      if (local.type === 'text' && !input.value) { input.value = local.text; syncSend(); }
+    }
+    if (active === c && current === 'chat') renderChat(); renderList();
+  }
+  async function uploadMedia(c, file, name) {
+    const r = await fetch(`/api/app/chats/${c.sid}/media?name=` + encodeURIComponent(name || file.name || 'file'), {
+      method: 'POST', credentials: 'same-origin', headers: { 'x-hk-csrf': '1', 'content-type': 'application/octet-stream' }, body: file });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(d.error || 'upload'), { status: r.status, code: d.error });
+    return d;
+  }
+  // Файл (File/Blob) в серверный чат: фото, видео или документ.
+  function srvSendFile(c, file, as, name) {
+    const nm = name || file.name || 'file';
+    const local = as === 'doc' ? { me: true, type: 'doc', name: nm, size: file.size } : { me: true, type: as, src: URL.createObjectURL(file) };
+    srvSend(c, local, { type: as }, { file, name: nm });
+  }
+  const isSrv = () => !!(active && active.srv);
+  window.hkOpenChatWith = d => openServerChat(d);
+  window.hkLoadChats = loadChats;
+
 
   /* Посты HealKap «В ленту»: идут первыми в ленте, в том же оформлении, что и официальные посты. */
   async function loadHKFeed() {
@@ -139,7 +277,7 @@
     const t = e.target.closest('#msgTabs [data-tab]');
     if (t) { listTab = t.dataset.tab; document.querySelectorAll('#msgTabs [data-tab]').forEach(b => b.classList.toggle('on', b === t)); renderList(); return; }
     const cb = e.target.closest('[data-callback]');
-    if (cb) { e.stopPropagation(); e.preventDefault(); active = chats.find(c => String(c.doc) === cb.dataset.callback) || active; startCall(DOCS[cb.dataset.callback], cb.dataset.video === '1'); }
+    if (cb) { e.stopPropagation(); e.preventDefault(); active = chats.find(c => String(c.doc) === cb.dataset.callback) || active; const cd = docOf(active); if (cd) startCall(cd, cb.dataset.video === '1'); }
   }, true);
   // Счётчик непрочитанных на кнопке «Сообщения» в нижнем меню и на иконке приложения (экран «Домой»).
   function syncUnread() {
@@ -155,8 +293,8 @@
     syncUnread();
     const q = $('chatSearch').value.trim().toLowerCase();
     if (listTab === 'calls') return renderCalls(q);
-    const sorted = [...chats].sort((a, b) => (isHK(b) - isHK(a)) || (b.msgs.at(-1).t - a.msgs.at(-1).t))
-      .filter(c => c.msgs.length && (!q || who(c.doc).full.toLowerCase().includes(q)));
+    const sorted = chats.filter(c => c.msgs.length && (!q || who(c.doc).full.toLowerCase().includes(q)))
+      .sort((a, b) => (isHK(b) - isHK(a)) || (b.msgs.at(-1).t - a.msgs.at(-1).t));
     $('chatList').innerHTML = sorted.map(c => {
       const d = who(c.doc), last = c.msgs.at(-1);
       return `<button class="chat-item glass${isHK(c) ? ' pinned' : ''}" data-open-chat="${c.doc}">
@@ -195,7 +333,7 @@
       case 'call': body = `<div class="m-call">${icon(m.video ? 'video' : 'phone')}<span><b>${m.video ? 'Видеозвонок' : 'Аудиозвонок'}</b><small>${m.dur ? mmss(m.dur) : 'Отменён'}</small></span></div>`; break;
     }
     const media = ['photo', 'video', 'geo'].includes(m.type);
-    return `<div class="msg ${m.me ? 'me' : 'them'} ${media ? 'is-media' : ''} ${tail ? 'tail' : ''} t-${m.type}" data-mi="${i}">${body}${time}</div>`;
+    return `<div class="msg ${m.me ? 'me' : 'them'} ${media ? 'is-media' : ''} ${tail ? 'tail' : ''} t-${m.type}${m.pending ? ' pending' : ''}" data-mi="${i}">${body}${time}</div>`;
   }
   const dayStamp = t => {
     const diff = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5);
@@ -214,8 +352,9 @@
       const tail = !nx || nx.me !== m.me || new Date(nx.t).toDateString() !== day;
       html += bubble(m, i, tail);
       if (i === lastMe) {
-        const rd = msgs.slice(i + 1).find(x => !x.me);
-        html += `<div class="m-status">${rd ? 'Прочитано в ' + hm(rd.t) : 'Доставлено'}</div>`;
+        if (active.sid) html += `<div class="m-status">${m.pending ? 'Отправка…' : active.peerReadAt && active.peerReadAt >= m.t ? 'Прочитано в ' + hm(active.peerReadAt) : 'Доставлено'}</div>`;
+        else { const rd = msgs.slice(i + 1).find(x => !x.me);
+          html += `<div class="m-status">${rd ? 'Прочитано в ' + hm(rd.t) : 'Доставлено'}</div>`; }
       }
     });
     if (active.typing) html += `<div class="msg them typing"><i></i><i></i><i></i></div>`;
@@ -223,16 +362,24 @@
     if (scroll) { const end = () => box.scrollTop = box.scrollHeight; requestAnimationFrame(end); box.querySelectorAll('img,video').forEach(m => m.addEventListener(m.tagName === 'IMG' ? 'load' : 'loadedmetadata', end, { once: true })); }
   }
   function openChat(id) {
+    // Вошли через сервер: переписка с врачом или медцентром идёт по-настоящему.
+    if (id !== 'hk' && srvLogged()) { const d = who(id); if (d && d.uid) return openServerChat(d); const c0 = chatOf(id); if (c0 && c0.sid) return openSidChat(c0.sid); }
     let c = chatOf(id);
     if (!c) { if (id === 'hk') return; c = { doc: id, online: ONLINE_IDS.has(id), unread: 0, msgs: [] }; chats.push(c); }
+    showChat(c);
+  }
+  function showChat(c) {
+    const id = c.doc;
     active = c; c.unread = 0; syncUnread();
     const d = who(id);
     // В чате HealKap ответить нельзя: это официальные сообщения, поле ввода и звонки скрыты.
     $('screen-chat').classList.toggle('hk-chat', isHK(c));
+    // Звонки врачу пока не настоящие: в переписке через сервер кнопки звонка скрыты, чтобы не изображать соединение.
+    $('screen-chat').classList.toggle('srv-chat', !!c.srv);
     if (isHK(c)) markHKRead();
     $('chatAva').innerHTML = avaOf(d) + (c.online ? '<i class="dot-online"></i>' : '');
     $('chatName').innerHTML = `${esc(d.short)} ${badgeOf(isHK(c) ? null : d)}`;
-    $('chatStatus').textContent = isHK(c) ? 'Официальный аккаунт' : c.online ? 'в сети' : 'был(а) недавно';
+    $('chatStatus').innerHTML = isHK(c) ? 'Официальный аккаунт' : c.srv ? (d.patient ? 'Пациент' : d.spec || '') : c.online ? 'в сети' : 'был(а) недавно';
     $('chatStatus').classList.toggle('on', c.online);
     renderChat();
     closeSheet();
@@ -240,6 +387,11 @@
   }
 
   function push(m) {
+    if (isSrv()) {
+      if (m.type === 'text') return srvSend(active, m, { type: 'text', body: m.text, ...(m.reply ? { reply: { who: m.reply.who.slice(0, 80), text: m.reply.text.slice(0, 200) } } : {}) });
+      if (m.type === 'geo') return srvSend(active, m, { type: 'geo', location: { lat: m.lat, lng: m.lng, label: (m.label || '').slice(0, 200), live: !!m.live } });
+      return toast('Этот файл нельзя отправить: выберите его на устройстве');
+    }
     m.t = new Date(); active.msgs.push(m); renderChat();
   }
   /* ---------- composer ---------- */
@@ -314,7 +466,14 @@
     clearInterval(recTimer);
     $('phone').classList.remove('recording'); sendBtn.classList.remove('rec');
     const dur = Math.max(1, Math.round((Date.now() - recStart) / 1000));
-    const finish = src => { if (send) push({ me: true, type: 'voice', dur, bars: wave(28), src }); syncSend(); };
+    const finish = src => {
+      if (send && isSrv()) {
+        if (!chunks.length) toast('Нет доступа к микрофону');
+        else { const blob = new Blob(chunks, { type: rec.mimeType }), ext = /mp4|m4a/.test(rec.mimeType) ? 'm4a' : /ogg/.test(rec.mimeType) ? 'ogg' : 'webm';
+          srvSend(active, { me: true, type: 'voice', dur, bars: wave(28), src }, { type: 'voice', duration: dur }, { file: blob, name: 'voice.' + ext }); }
+      } else if (send) push({ me: true, type: 'voice', dur, bars: wave(28), src });
+      syncSend();
+    };
     if (rec && rec.state !== 'inactive') {
       rec.onstop = () => { stream?.getTracks().forEach(t => t.stop()); finish(chunks.length ? URL.createObjectURL(new Blob(chunks, { type: rec.mimeType })) : null); };
       rec.stop();
@@ -440,8 +599,20 @@
       const dot = el.querySelector('.sel-dot'); dot.classList.toggle('on', j >= 0); dot.textContent = j >= 0 ? j + 1 : '';
     });
   }
-  function sendSelected() {
+  async function sendSelected() {
     const cap = $('attCaption').value.trim();
+    if (isSrv()) {
+      const c = active, items = selected.slice(); closeSheet();
+      for (const { src, key } of items) {
+        const it = src === 'g' ? GALLERY[key] : src === 'd' ? MYDOCS[key] : key;
+        const url = it && (it.src || it.url), name = (it && it.name) || 'file';
+        if (!url) { toast('Файл «' + name + '» недоступен для отправки'); continue; }
+        try { const b = await (await fetch(url)).blob(); srvSendFile(c, b, b.type.startsWith('image') ? 'photo' : b.type.startsWith('video') ? 'video' : 'doc', name); }
+        catch { toast('Не удалось прочитать файл'); }
+      }
+      if (cap) srvSend(c, { me: true, type: 'text', text: cap }, { type: 'text', body: cap });
+      return;
+    }
     selected.forEach(({ src, key }) => {
       if (src === 'g') { const g = GALLERY[key]; push(g.kind === 'video' ? { me: true, type: 'video', poster: g.src, dur: g.dur } : { me: true, type: 'photo', src: g.src }); }
       if (src === 'd') { const d = MYDOCS[key];
@@ -470,7 +641,7 @@
       if (k === 'media-file') $('fileMediaDoc').click();
       if (k === 'upload') $('fileUpload').click();
       return; }
-    const r = e.target.closest('[data-recent]'); if (r) { const f2 = RECENT[+r.dataset.recent]; push({ me: true, type: 'doc', name: f2.name, size: f2.size }); return closeSheet(); }
+    const r = e.target.closest('[data-recent]'); if (r) { const f2 = RECENT[+r.dataset.recent]; if (isSrv()) return toast('Выберите файл заново: «Файл» → на устройстве'); push({ me: true, type: 'doc', name: f2.name, size: f2.size }); return closeSheet(); }
     const pl = e.target.closest('[data-place]'); if (pl) { const p2 = PLACES[+pl.dataset.place]; push({ me: true, type: 'geo', lat: p2.lat, lng: p2.lng, label: `${p2.name}, ${p2.addr}` }); return closeSheet(); }
     if (e.target.closest('#geoSend')) { const p3 = myPos || { lat: 40.1792, lng: 44.4991 };
       push({ me: true, type: 'geo', live: true, lat: p3.lat, lng: p3.lng, label: p3.real ? `${p3.lat.toFixed(4)}, ${p3.lng.toFixed(4)}` : 'Моя геопозиция' }); return closeSheet(); }
@@ -478,11 +649,12 @@
 
   /* device pickers */
   $('fileMedia').addEventListener('change', e => {
+    if (isSrv()) { [...e.target.files].forEach(f => srvSendFile(active, f, f.type.startsWith('video') ? 'video' : 'photo')); e.target.value = ''; return closeSheet(); }
     [...e.target.files].forEach(f => push({ me: true, type: f.type.startsWith('video') ? 'video' : 'photo', src: URL.createObjectURL(f) }));
     e.target.value = ''; closeSheet();
   });
-  $('fileMediaDoc').addEventListener('change', e => { const f = e.target.files[0]; if (f) push({ me: true, type: 'doc', name: f.name, size: f.size, url: URL.createObjectURL(f) }); e.target.value = ''; closeSheet(); });
-  $('fileDoc').addEventListener('change', e => { const f = e.target.files[0]; if (f) { push({ me: true, type: 'doc', name: f.name, size: f.size, url: URL.createObjectURL(f) }); RECENT.unshift({ name: f.name, size: f.size, date: 'сейчас' }); } e.target.value = ''; closeSheet(); });
+  $('fileMediaDoc').addEventListener('change', e => { const f = e.target.files[0]; if (f && isSrv()) { srvSendFile(active, f, 'doc'); e.target.value = ''; return closeSheet(); } if (f) push({ me: true, type: 'doc', name: f.name, size: f.size, url: URL.createObjectURL(f) }); e.target.value = ''; closeSheet(); });
+  $('fileDoc').addEventListener('change', e => { const f = e.target.files[0]; if (f && isSrv()) { srvSendFile(active, f, 'doc'); e.target.value = ''; return closeSheet(); } if (f) { push({ me: true, type: 'doc', name: f.name, size: f.size, url: URL.createObjectURL(f) }); RECENT.unshift({ name: f.name, size: f.size, date: 'сейчас' }); } e.target.value = ''; closeSheet(); });
   $('fileUpload').addEventListener('change', e => {
     const f = e.target.files[0]; if (!f) return;
     const img = f.type.startsWith('image');
@@ -524,8 +696,8 @@
     const dur = callStart ? Math.round((Date.now() - callStart) / 1000) : 0;
     callStream?.getTracks().forEach(t => t.stop()); callStream = null; $('callSelf').srcObject = null;
     call.classList.remove('open', 'connected', 'has-self', 'video'); call.setAttribute('aria-hidden', 'true');
-    let c = chatOf(callDoc.id);
-    if (!c) { c = { doc: callDoc.id, online: true, unread: 0, msgs: [] }; chats.push(c); }
+    let c = callDoc.uid ? chatOf('u:' + callDoc.uid) || chatOf(callDoc.id) : chatOf(callDoc.id);
+    if (!c) { c = { doc: callDoc.uid && srvLogged() ? 'u:' + callDoc.uid : callDoc.id, online: true, unread: 0, msgs: [] }; chats.push(c); }
     c.msgs.push({ me: true, type: 'call', video: callVideo, dur, t: new Date() });
     callStart = 0;
     if (active === c && current === 'chat') renderChat();
@@ -559,17 +731,18 @@
   /* ---------- global clicks ---------- */
   document.addEventListener('click', e => {
     const open = e.target.closest('[data-open-chat]');
-    if (open) return openChat(open.dataset.openChat === 'hk' ? 'hk' : +open.dataset.openChat);
+    if (open) { const k = open.dataset.openChat; return openChat(k === 'hk' || k.startsWith('u:') ? k : +k); }
     const act = e.target.closest('[data-action]');
     if (act) {
       const a = act.dataset.action;
       if (a === 'chat-profile' && (curDoc || DOCS[0])) openChat((curDoc || DOCS[0]).id);
       if (a === 'call-profile' && (curDoc || DOCS[0])) startCall(curDoc || DOCS[0], false);
       if (a === 'peer-profile' && isHK(active)) return window.openHKPage && window.openHKPage();
-      if ((!active || isHK(active) || !DOCS[active.doc]) && ['call-audio', 'call-video', 'peer-profile'].includes(a)) return;
-      if (a === 'call-audio') startCall(DOCS[active.doc], false);
-      if (a === 'call-video') startCall(DOCS[active.doc], true);
-      if (a === 'peer-profile') { fillProfile(DOCS[active.doc]); prev = 'chat'; show('profile'); }
+      const pd = docOf(active);
+      if (!pd && ['call-audio', 'call-video', 'peer-profile'].includes(a)) return;
+      if (a === 'call-audio') startCall(pd, false);
+      if (a === 'call-video') startCall(pd, true);
+      if (a === 'peer-profile') { fillProfile(pd); prev = 'chat'; show('profile'); }
       if (a === 'new-chat') show('search');
       if (a === 'chats') renderList();
     }
@@ -581,10 +754,14 @@
 
   // Новые сообщения HealKap приходят сами: раз в минуту, пока приложение открыто, и сразу при возврате в приложение.
   setInterval(() => { if (document.visibilityState === 'visible') window.loadHK(); }, 60000);
+  // Переписка с врачами: открытый чат — раз в 4 секунды, список — раз в 20 секунд.
+  setInterval(() => { if (document.visibilityState === 'visible' && current === 'chat' && isSrv()) pollActive(); }, 4000);
+  setInterval(() => { if (document.visibilityState === 'visible') loadChats(); }, 20000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') window.loadHK(); });
   // Нажатие на push-уведомление: открыть чат HealKap (или ленту).
   const openFromPush = async to => {
     if (to === 'call') return hkCheckCall();
+    if (/^chat:[0-9a-f-]{36}$/.test(to)) return openSidChat(to.slice(5));
     if (to === 'feed') { if (window.show) show('feed'); return; }
     await loadHK(); if (chatOf('hk')) openChat('hk'); else if (window.show) show('chats');
   };

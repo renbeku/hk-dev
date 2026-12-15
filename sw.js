@@ -1,5 +1,5 @@
 /* HealKap — сервис-воркер: работает офлайн, но код всегда берёт свежим из сети */
-const SHELL = 'hk-shell-v113', RUNTIME = 'hk-runtime-v3';
+const SHELL = 'hk-shell-v114', RUNTIME = 'hk-runtime-v3';
 const FILES = ['./', 'index.html', 'style.css', 'liquid.css', 'figma.css', 'i18n.js', 'app.js', 'messenger.js', 'cabinet.js', 'sheets.js', 'auth.js', 'liquid.js', 'pwa.js', 'haptics.js', 'callsound.js',
   'assets/manifest.webmanifest', 'assets/icons/icon-192.png', 'assets/icons/icon-512.png', 'assets/icons/login-logo.png', 'assets/bg2.jpg'];
 
@@ -42,7 +42,7 @@ self.addEventListener('fetch', e => {
 /* Push-уведомления от HealKap: приходят, даже когда приложение закрыто. Текст зашифрован для этого устройства. */
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (_) { d = { body: e.data ? e.data.text() : '' }; }
-  const open = d.open === 'feed' || d.open === 'call' ? d.open : 'hk';
+  const open = d.open === 'feed' || d.open === 'call' || /^chat:[0-9a-f-]{36}$/.test(d.open || '') ? d.open : 'hk';
   e.waitUntil(self.registration.showNotification(d.title || 'HealKap', {
     body: d.body || 'Новое сообщение', tag: d.tag || 'hk', renotify: true, requireInteraction: open === 'call',
     icon: 'assets/icons/icon-192.png', badge: 'assets/icons/icon-192.png', data: { open },
