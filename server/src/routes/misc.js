@@ -52,38 +52,73 @@ export default async function (app) {
       if (perms.includes('verify_review')) out.queue.verification = await one(`SELECT count(*)::int n FROM profiles WHERE verify_status = 'requested'`);
       if (perms.includes('moderate')) out.queue.hiddenReviews = await one(`SELECT count(*)::int n FROM reviews WHERE status = 'hidden'`);
       if (perms.includes('records')) out.queue.pendingRecords = await one(`SELECT count(*)::int n FROM appointments WHERE status = 'pending' AND starts_at >= now()`);
-      out.mine = (await db.query(
-        `SELECT id, ts, action, result FROM audit_log WHERE actor_id = $1 AND action NOT IN ('panel.stepup') ORDER BY id DESC LIMIT 8`, [req.auth.user.id])).rows;
     }
     return out;
   });
 
-  // Журнал: владелец видит всё, админ — только свои записи. Редактирования и удаления через панель нет.
+  // Журнал действий: только владелец. Админы журнал не видят (ни общий, ни свои записи). Изменения и удаления нет.
   const GROUPS = {
     logins: '^(panel\.login|app\.login|key\.|session\.|recovery\.)',
-    changes: '^(settings|plan|subscription|admin|role|tariff|promo|account|record|license|maintenance|broadcast|announcement|emergency)',
+    changes: '^(settings|plan|subscription|admin|role|tariff|promo|account|record|license|maintenance|broadcast|announcement|emergency|platform)',
     deletion: '^deletion',
-    moderation: '^(review|complaint|profile|verify)',
+    moderation: '^(review|complaint|profile|verify|hk\.)',
   };
-  const auditQuery = { type: 'object', properties: { before: { type: 'integer' }, limit: { type: 'integer', minimum: 1, maximum: 200 }, action: { type: 'string', maxLength: 60 }, result: { enum: ['ok', 'denied', 'failed'] }, group: { enum: [...Object.keys(GROUPS), 'errors'] }, q: { type: 'string', maxLength: 80 } } };
-  const PS = personSearch('-', '', 'u', 10);
-  const auditSql = `SELECT id, ts, actor_id, actor_role, action, target_type, target_id, before, after, reason, result, ip FROM audit_log
-        WHERE ($1 OR actor_id = $2) AND ($3::bigint IS NULL OR id < $3) AND ($4::text IS NULL OR action LIKE $4 || '%') AND ($5::text IS NULL OR result = $5)
-          AND ($7::text IS NULL OR action ~ $7) AND ($8::boolean IS NOT TRUE OR result <> 'ok')
-          AND ($9::text IS NULL OR action ILIKE $9 ESCAPE '\\' OR coalesce(target_id,'') ILIKE $9 ESCAPE '\\' OR coalesce(reason,'') ILIKE $9 ESCAPE '\\' OR coalesce(actor_role,'') ILIKE $9 ESCAPE '\\'
-               OR actor_id IN (SELECT u.id FROM users u WHERE ${PS.sql}) OR target_id IN (SELECT u.id::text FROM users u WHERE ${PS.sql}))
-        ORDER BY id DESC LIMIT $6`;
-  const auditArgs = (req, limit) => [req.auth.user.role === 'superadmin', req.auth.user.id, req.query.before ?? null, req.query.action ?? null, req.query.result ?? null, limit,
-    GROUPS[req.query.group] ?? null, req.query.group === 'errors' ? true : null, req.query.q ? `%${req.query.q.replace(/[\\%_]/g, '\\$&')}%` : null, ...personSearch(cfg.hmacKey, req.query.q, 'u', 10).args];
-  // Журнал: владелец видит всё, админ — только свои записи. Редактирования и удаления через панель нет.
-  app.get('/audit', { preHandler: app.panel(), schema: { querystring: auditQuery } }, async (req) => (await db.query(auditSql, auditArgs(req, req.query.limit ?? 50))).rows);
-  // Выгрузка журнала (для хранения копии вне сервера). Ячейки защищены от инъекции формул.
-  app.get('/audit/export', { preHandler: app.panel({ owner: true }), schema: { querystring: auditQuery } }, async (req, reply) => {
-    const rows = (await db.query(auditSql, auditArgs(req, 5000))).rows;
-    await audit(db, { req, action: 'audit.export', reason: 'export', after: { rows: rows.length } });
+  const WHO = { owner: `a.actor_role = 'superadmin'`, admins: `a.actor_role = 'admin'`, users: `a.actor_role IN ('patient','doctor','clinic')`, system: `a.actor_role IS NULL` };
+  const auditQuery = { type: 'object', additionalProperties: false, properties: {
+    before: { type: 'integer' }, limit: { type: 'integer', minimum: 1, maximum: 200 }, action: { type: 'string', maxLength: 60 },
+    result: { enum: ['ok', 'denied', 'failed'] }, group: { enum: [...Object.keys(GROUPS), 'errors'] }, who: { enum: Object.keys(WHO) },
+    from: { type: 'string', format: 'date-time' }, to: { type: 'string', format: 'date-time' }, q: { type: 'string', maxLength: 80 },
+    format: { enum: ['csv', 'json'] },
+  } };
+  /** Условие WHERE и параметры по фильтрам запроса. Все значения передаются параметрами. */
+  function auditFilter(qs) {
+    const args = [], where = [];
+    const arg = (v) => { args.push(v); return `$${args.length}`; };
+    if (qs.before != null) where.push(`a.id < ${arg(qs.before)}`);
+    if (qs.action) where.push(`a.action LIKE ${arg(qs.action.replace(/[\\%_]/g, '\\$&'))} || '%'`);
+    if (qs.result) where.push(`a.result = ${arg(qs.result)}`);
+    if (qs.group === 'errors') where.push(`a.result <> 'ok'`); else if (qs.group) where.push(`a.action ~ ${arg(GROUPS[qs.group])}`);
+    if (qs.who) where.push(WHO[qs.who]);
+    if (qs.from) where.push(`a.ts >= ${arg(qs.from)}::timestamptz`);
+    if (qs.to) where.push(`a.ts < ${arg(qs.to)}::timestamptz`);
+    if (qs.q) {
+      const like = arg(`%${qs.q.replace(/[\\%_]/g, '\\$&')}%`);
+      const ps = personSearch(cfg.hmacKey, qs.q, 'u', args.length + 1); args.push(...ps.args);
+      where.push(`(a.action ILIKE ${like} ESCAPE '\\' OR coalesce(a.target_id,'') ILIKE ${like} ESCAPE '\\' OR coalesce(a.reason,'') ILIKE ${like} ESCAPE '\\'
+        OR coalesce(a.ip,'') ILIKE ${like} ESCAPE '\\' OR a.actor_id IN (SELECT u.id FROM users u WHERE ${ps.sql}) OR a.target_id IN (SELECT u.id::text FROM users u WHERE ${ps.sql}))`);
+    }
+    return { where: where.length ? where.join(' AND ') : 'true', args };
+  }
+  const auditRows = (qs, limit) => {
+    const f = auditFilter(qs);
+    return db.query(`SELECT a.id, a.ts, a.actor_id, u.display_name AS actor_name, a.actor_role, a.action, a.target_type, a.target_id, a.before, a.after, a.reason, a.result, a.ip
+        FROM audit_log a LEFT JOIN users u ON u.id = a.actor_id WHERE ${f.where} ORDER BY a.id DESC LIMIT ${Number(limit)}`, f.args);
+  };
+  const owner = () => app.panel({ owner: true });
+
+  app.get('/audit', { preHandler: owner(), schema: { querystring: auditQuery } }, async (req) => (await auditRows(req.query, req.query.limit ?? 50)).rows);
+  // Сколько записей подходит под фильтр (без учёта постраничной подгрузки).
+  app.get('/audit/count', { preHandler: owner(), schema: { querystring: auditQuery } }, async (req) => {
+    const { before, ...rest } = req.query, f = auditFilter(rest);
+    return { total: (await db.query(`SELECT count(*)::int n FROM audit_log a WHERE ${f.where}`, f.args)).rows[0].n };
+  });
+  // Выгрузка по тем же фильтрам: CSV для Excel (UTF-8 с BOM, разделитель «;») или JSON. Ячейки CSV защищены от инъекции формул.
+  const EXPORT_MAX = 50000;
+  app.get('/audit/export', { preHandler: owner(), schema: { querystring: auditQuery } }, async (req, reply) => {
+    const { before, limit, format = 'csv', ...filters } = req.query;
+    const rows = (await auditRows(filters, EXPORT_MAX)).rows;
+    await audit(db, { req, action: 'audit.export', reason: 'export', after: { rows: rows.length, format, filters } });
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+    reply.header('cache-control', 'no-store').header('x-hk-rows', String(rows.length)).header('x-hk-truncated', rows.length >= EXPORT_MAX ? '1' : '0');
+    if (format === 'json') {
+      reply.header('content-type', 'application/json; charset=utf-8').header('content-disposition', `attachment; filename="healkap-audit-${stamp}.json"`);
+      return JSON.stringify({ exportedAt: new Date().toISOString(), filters, rows: rows.map((r) => ({ ...r, ts: new Date(r.ts).toISOString() })) }, null, 1);
+    }
     const cell = (v) => { const t = String(v ?? '').replace(/[\r\n;]+/g, ' '); return /^[=+\-@\t]/.test(t) ? `'${t}` : t; };
-    reply.header('content-type', 'text/csv; charset=utf-8').header('content-disposition', 'attachment; filename="healkap-audit.csv"');
-    return ['id;время;роль;действие;объект;причина;результат;ip', ...rows.map((r) => [r.id, new Date(r.ts).toISOString(), r.actor_role, r.action, `${r.target_type || ''} ${r.target_id || ''}`, r.reason, r.result, r.ip].map(cell).join(';'))].join('\n');
+    const js = (v) => (v == null ? '' : JSON.stringify(v));
+    reply.header('content-type', 'text/csv; charset=utf-8').header('content-disposition', `attachment; filename="healkap-audit-${stamp}.csv"`);
+    return '﻿' + ['№;время (UTC);кто;роль;действие;объект;id объекта;причина;результат;ip;было;стало',
+      ...rows.map((r) => [r.id, new Date(r.ts).toISOString(), r.actor_name, r.actor_role, r.action, r.target_type, r.target_id, r.reason, r.result, r.ip, js(r.before), js(r.after)].map(cell).join(';'))].join('\r\n');
   });
   app.get('/audit/verify', { preHandler: app.panel({ owner: true }) }, async () => {
     const bad = await db.query(VERIFY_SQL);

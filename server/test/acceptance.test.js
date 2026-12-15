@@ -89,9 +89,9 @@ test('приёмка 1: пациент и обычный админ не вхо�
   assert.ok((await audit('access.denied', 'denied')).length >= probes.length, 'отказы записаны в журнал');
   // Админ без права не видит чужого: у него нет verify_review/support.
   assert.equal((await S.admin.get('/api/panel/profiles')).status, 403);
-  // Админ видит в журнале только свои записи.
-  const own = await S.admin.get('/api/panel/audit?limit=200');
-  assert.ok(own.json.every((e) => e.actor_id === S.adminId));
+  // Журнал действий видит только владелец: у админа нет доступа даже к своим записям.
+  for (const u of ['/api/panel/audit?limit=200', '/api/panel/audit/count', '/api/panel/audit/export']) assert.equal((await S.admin.get(u)).status, 403, u);
+  assert.equal((await S.admin.get('/api/panel/dashboard')).json.mine, undefined, 'на главной админа нет списка его действий');
 });
 
 test('приёмка 4: скрытый отзыв пропадает из публичного профиля и возвращается решением', async () => {

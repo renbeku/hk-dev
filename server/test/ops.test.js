@@ -291,3 +291,28 @@ test('откат настроек на дату: возвращает настр
   assert.equal((await S.owner.get('/api/panel/audit/verify')).json.intact, true);
   assert.equal((await S.owner.get('/api/panel/emergency/log')).status, 200);
 });
+
+test('журнал владельца: фильтры по дате, кто и результат, счётчик, выгрузка CSV с BOM и JSON', async () => {
+  const get = (u) => S.owner.get('/api/panel/audit' + u);
+  const all = (await get('?limit=200')).json;
+  assert.ok(all.length > 0 && all.every((r) => 'actor_name' in r));
+  const total = (await get('/count')).json.total;
+  assert.ok(total >= all.length);
+  const future = new Date(Date.now() + 86400e3).toISOString();
+  assert.equal((await get('?from=' + encodeURIComponent(future))).json.length, 0, 'с будущей даты — пусто');
+  assert.equal((await get('/count?to=' + encodeURIComponent(future))).json.total, total);
+  assert.equal((await get('?from=not-a-date')).status, 400);
+  assert.ok((await get('?who=owner&limit=200')).json.every((r) => r.actor_role === 'superadmin'));
+  assert.ok((await get('?who=system&limit=200')).json.every((r) => r.actor_role === null));
+  assert.ok((await get('?result=denied&limit=200')).json.every((r) => r.result === 'denied'));
+  assert.equal((await get('?q=' + encodeURIComponent("%' OR 1=1 --"))).status, 200);
+  const cookie = `hk_panel=${S.owner.jar.hk_panel}`;
+  const csv = await app.inject({ method: 'GET', url: '/api/panel/audit/export?who=owner', headers: { cookie } });
+  assert.equal(csv.statusCode, 200);
+  assert.ok(csv.body.startsWith('﻿№;время (UTC);кто;роль'));
+  assert.match(csv.headers['content-disposition'], /healkap-audit-.*\.csv/);
+  const json = await app.inject({ method: 'GET', url: '/api/panel/audit/export?format=json&group=errors', headers: { cookie } });
+  const body = JSON.parse(json.body);
+  assert.equal(json.statusCode, 200); assert.ok(Array.isArray(body.rows)); assert.ok(body.rows.every((r) => r.result !== 'ok'));
+  assert.equal((await get('?q=audit.export&limit=5')).json[0].action, 'audit.export', 'выгрузка сама записывается в журнал');
+});
