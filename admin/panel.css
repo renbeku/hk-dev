@@ -346,3 +346,15 @@ nav.tabs.many button { font-size:10px; padding:6px 1px; letter-spacing:-.2px; }
 @keyframes toast-in { from { opacity:0; transform:translate(-50%, 14px) scale(.97); } to { opacity:1; transform:translate(-50%, 0) scale(1); } }
 @keyframes toast-out { to { opacity:0; transform:translate(-50%, 8px); } }
 @media (prefers-reduced-motion: reduce) { .toast { animation:none; } }
+
+/* Кликабельный текст как в iOS: системный синий (тёмная тема), полужирный, с тенью — читается на любом фоне.
+   Подвкладки раздела («Аккаунты · Управление · Записи»), текстовые ссылки и ссылки скачивания. */
+:root { --ios-blue:#0a84ff; --ios-blue-hi:#409cff; }
+.tabsub.pages .chip, .tabsub.pages .chip.on, .link, main a, .modal a {
+  color:var(--ios-blue-hi); font-weight:600; text-decoration:none; -webkit-tap-highlight-color:transparent;
+  text-shadow:0 0 2px rgba(0,0,0,.9), 0 1px 3px rgba(0,0,0,.9), 0 0 14px rgba(0,0,0,.7), 0 0 24px rgba(0,0,0,.5); }
+.tabsub.pages .chip { font-size:16px; padding:8px 2px; margin-right:18px; }
+.tabsub.pages .chip.on { opacity:1; font-weight:700; border-bottom-color:var(--ios-blue-hi); }
+.tabsub.pages .chip:active, .link:active, main a:active { opacity:.45; }
+/* Заголовки прямо на фоне (над карточками): лёгкая тень, чтобы не терялись на светлой или пёстрой картинке. */
+header.top h1, .owner-name, main > .row h2 { text-shadow:0 0 2px rgba(0,0,0,.8), 0 1px 3px rgba(0,0,0,.8), 0 0 16px rgba(0,0,0,.55); }
