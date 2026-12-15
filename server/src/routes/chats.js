@@ -14,7 +14,7 @@ const cleanName = (n) => String(n || 'file').replace(/[\u0000-\u001f\u007f<>:"/\
 const MEDIA_FOR = { photo: ['image'], video: ['video'], voice: ['audio', 'video'], doc: ['document', 'image', 'video', 'audio'] };
 
 const PEER = (me) => `CASE WHEN c.starter_id = ${me} THEN c.pro_id ELSE c.starter_id END`;
-const MSG_COLS = `m.id, m.sender_id, m.type, m.body, m.reply, m.location, m.duration, m.created_at, m.read_at,
+const MSG_COLS = `m.id, m.sender_id, m.type, m.body, m.reply, m.location, m.duration, m.call, m.created_at, m.read_at,
   md.id AS media_id, md.kind AS media_kind, md.name AS media_name, md.size AS media_size`;
 
 export default async function (app) {
@@ -30,7 +30,7 @@ export default async function (app) {
     return c;
   }
   const msgOut = (m, me) => ({
-    id: m.id, me: m.sender_id === me, type: m.type, body: m.body, reply: m.reply, location: m.location, duration: m.duration,
+    id: m.id, me: m.sender_id === me, type: m.type, body: m.body, reply: m.reply, location: m.location, duration: m.duration, call: m.call || null,
     created_at: m.created_at, read_at: m.read_at,
     media: m.media_id ? { id: m.media_id, kind: m.media_kind, name: m.media_name, size: m.media_size } : null,
   });

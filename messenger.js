@@ -27,6 +27,8 @@
   };
   // Карточка врача/медцентра из каталога (для звонка и профиля), если собеседник там есть.
   const docOf = c => { const d = c && !isHK(c) ? who(c.doc) : null; return d && DOCS.includes(d) ? d : null; };
+  // Кому звонить из чата: в переписке через сервер — собеседнику (врачу или пациенту), иначе — врачу из каталога.
+  const callTarget = c => { if (c && c.srv) { const d = who(c.doc); return d && d.uid ? d : null; } return docOf(c); };
   const avaOf = d => d === HK ? '<span class="ini hk-ini"><img src="' + HK_AVA + '" alt="HealKap"></span>' : avaHTML(d);
   const hkApi = (method, url) => fetch('/api' + url, { method, credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } });
   // Пост с сервера -> сообщения чата: текст, затем вложения и геолокация отдельными пузырями, как у обычного собеседника.
@@ -77,6 +79,7 @@
       case 'video': return { ...base, type: 'video', src: url };
       case 'voice': return { ...base, type: 'voice', src: url, dur: m.duration || 1, bars: wave(28) };
       case 'doc': return { ...base, type: 'doc', name: m.media ? m.media.name : 'Файл', size: m.media ? m.media.size : 0, url };
+      case 'call': return { ...base, type: 'call', video: !!(m.call && m.call.video), dur: m.duration || 0, result: m.call ? m.call.result : '' };
       case 'geo': return { ...base, type: 'geo', lat: +m.location.lat, lng: +m.location.lng, label: m.location.label || '', live: !!m.location.live };
     }
     return { ...base, type: 'text', text: m.body || '' };
@@ -277,7 +280,7 @@
     const t = e.target.closest('#msgTabs [data-tab]');
     if (t) { listTab = t.dataset.tab; document.querySelectorAll('#msgTabs [data-tab]').forEach(b => b.classList.toggle('on', b === t)); renderList(); return; }
     const cb = e.target.closest('[data-callback]');
-    if (cb) { e.stopPropagation(); e.preventDefault(); active = chats.find(c => String(c.doc) === cb.dataset.callback) || active; const cd = docOf(active); if (cd) startCall(cd, cb.dataset.video === '1'); }
+    if (cb) { e.stopPropagation(); e.preventDefault(); active = chats.find(c => String(c.doc) === cb.dataset.callback) || active; const cd = callTarget(active); if (cd) startCall(cd, cb.dataset.video === '1'); }
   }, true);
   // Счётчик непрочитанных на кнопке «Сообщения» в нижнем меню и на иконке приложения (экран «Домой»).
   function syncUnread() {
@@ -330,7 +333,10 @@
           <span class="g-map" style="background-image:url(https://tile.openstreetmap.org/${z}/${x}/${y}.png)"><span class="g-pin">${icon('pin')}</span></span>
           <span class="g-txt"><b>${m.live ? 'Моё местоположение' : 'Геолокация'}</b><small>${esc(m.label)}</small></span></a>`; break;
       }
-      case 'call': body = `<div class="m-call">${icon(m.video ? 'video' : 'phone')}<span><b>${m.video ? 'Видеозвонок' : 'Аудиозвонок'}</b><small>${m.dur ? mmss(m.dur) : 'Отменён'}</small></span></div>`; break;
+      case 'call': {
+        const res = m.result === 'answered' || (!m.result && m.dur) ? mmss(m.dur) : ({ missed: m.me ? 'Нет ответа' : 'Пропущенный', declined: 'Отклонён', busy: 'Занято', lost: 'Связь прервалась', failed: 'Не удалось соединиться' }[m.result] || 'Отменён');
+        body = `<div class="m-call">${icon(m.video ? 'video' : 'phone')}<span><b>${m.video ? 'Видеозвонок' : 'Аудиозвонок'}</b><small>${res}</small></span></div>`; break;
+      }
     }
     const media = ['photo', 'video', 'geo'].includes(m.type);
     return `<div class="msg ${m.me ? 'me' : 'them'} ${media ? 'is-media' : ''} ${tail ? 'tail' : ''} t-${m.type}${m.pending ? ' pending' : ''}" data-mi="${i}">${body}${time}</div>`;
@@ -374,8 +380,6 @@
     const d = who(id);
     // В чате HealKap ответить нельзя: это официальные сообщения, поле ввода и звонки скрыты.
     $('screen-chat').classList.toggle('hk-chat', isHK(c));
-    // Звонки врачу пока не настоящие: в переписке через сервер кнопки звонка скрыты, чтобы не изображать соединение.
-    $('screen-chat').classList.toggle('srv-chat', !!c.srv);
     if (isHK(c)) markHKRead();
     $('chatAva').innerHTML = avaOf(d) + (c.online ? '<i class="dot-online"></i>' : '');
     $('chatName').innerHTML = `${esc(d.short)} ${badgeOf(isHK(c) ? null : d)}`;
@@ -668,6 +672,7 @@
   const tone = (k) => { try { window.hkCallTone && window.hkCallTone[k](); } catch {} };   // гудки и мелодия звонка (callsound.js)
   let callTimer = null, callStart = 0, callStream = null, callVideo = false, callDoc = null, connectT = null;
   async function startCall(d, video) {
+    if (d && d.uid && srvLogged()) return ucStart(d, video);
     callDoc = d; callVideo = video;
     $('callAva').innerHTML = avaHTML(d);
     $('callBg').innerHTML = avaHTML(d);
@@ -706,8 +711,8 @@
   call.addEventListener('click', async e => {
     const b = e.target.closest('[data-call]'); if (!b) return;
     const k = b.dataset.call;
-    if (k === 'accept') return hkAccept();
-    if (k === 'end') return HKC.id ? hkEnd(HKC.pc ? 'hangup' : 'declined') : endCall();
+    if (k === 'accept') return HKC.id ? hkAccept() : ucAccept();
+    if (k === 'end') return HKC.id ? hkEnd(HKC.pc ? 'hangup' : 'declined') : UC.id || UC.starting ? ucHang() : endCall();
     if (k === 'mute') { b.classList.toggle('active'); b.querySelector('use').setAttribute('href', b.classList.contains('active') ? '#i-c-mic-off' : '#i-c-mic'); callStream?.getAudioTracks().forEach(t => t.enabled = !b.classList.contains('active')); }
     if (k === 'speaker') b.classList.toggle('active');
     if (k === 'cam') {
@@ -738,10 +743,11 @@
       if (a === 'chat-profile' && (curDoc || DOCS[0])) openChat((curDoc || DOCS[0]).id);
       if (a === 'call-profile' && (curDoc || DOCS[0])) startCall(curDoc || DOCS[0], false);
       if (a === 'peer-profile' && isHK(active)) return window.openHKPage && window.openHKPage();
-      const pd = docOf(active);
-      if (!pd && ['call-audio', 'call-video', 'peer-profile'].includes(a)) return;
-      if (a === 'call-audio') startCall(pd, false);
-      if (a === 'call-video') startCall(pd, true);
+      const pd = docOf(active), ct = callTarget(active);
+      if (!ct && ['call-audio', 'call-video'].includes(a)) return;
+      if (!pd && a === 'peer-profile') return;
+      if (a === 'call-audio') startCall(ct, false);
+      if (a === 'call-video') startCall(ct, true);
       if (a === 'peer-profile') { fillProfile(pd); prev = 'chat'; show('profile'); }
       if (a === 'new-chat') show('search');
       if (a === 'chats') renderList();
@@ -760,7 +766,7 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') window.loadHK(); });
   // Нажатие на push-уведомление: открыть чат HealKap (или ленту).
   const openFromPush = async to => {
-    if (to === 'call') return hkCheckCall();
+    if (to === 'call') { await hkCheckCall(); return ucCheck(); }
     if (/^chat:[0-9a-f-]{36}$/.test(to)) return openSidChat(to.slice(5));
     if (to === 'feed') { if (window.show) show('feed'); return; }
     await loadHK(); if (chatOf('hk')) openChat('hk'); else if (window.show) show('chats');
@@ -785,7 +791,7 @@
     call.querySelector('[data-call=end] small').textContent = 'Отклонить';
   }
   async function hkCheckCall() {
-    if (!hkLogged() || HKC.id || call.classList.contains('open')) return;
+    if (!hkLogged() || HKC.id || UC.id || UC.starting || call.classList.contains('open')) return;
     let c; try { const r = await hkApi('GET', '/app/hk/call'); if (!r.ok) return; c = await r.json(); } catch { return; }
     if (!c.id || HKC.id) return;
     Object.assign(HKC, { id: c.id, offer: c.offer, video: c.video, ice: c.iceServers || [] });
@@ -842,8 +848,123 @@
   }
   function hkHide() { call.querySelector('[data-call=end] small').textContent = 'Завершить'; call.classList.remove('open', 'connected', 'has-self', 'video', 'incoming', 'hk-call', 'remote-video'); call.setAttribute('aria-hidden', 'true'); }
   // Входящий звонок замечаем сразу после push и раз в несколько секунд, пока приложение открыто.
-  setInterval(() => { if (document.visibilityState === 'visible') hkCheckCall(); }, 4000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') hkCheckCall(); });
+  setInterval(() => { if (document.visibilityState === 'visible') { hkCheckCall(); ucCheck(); } }, 4000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { hkCheckCall(); ucCheck(); } });
+  /* ---------- Звонки между людьми (пациент ↔ врач/медцентр) ----------
+     Сервер передаёт только описание соединения и состояние звонка; голос и видео идут напрямую (WebRTC).
+     Звонящий и принимающий раз в 1,5 с спрашивают состояние: так замечается ответ, отказ и конец разговора. */
+  const UC = { id: null, pc: null, poll: null, dir: null, chat: null, peer: null, video: false, starting: false, remote: false };
+  const UC_END = { declined: 'Звонок отклонён', missed: 'Нет ответа', busy: 'Занято', lost: 'Связь прервалась', failed: 'Не удалось соединиться', hangup: 'Звонок завершён', cancelled: 'Звонок отменён' };
+  function ucUI(d, state, incoming) {
+    $('callAva').innerHTML = avaHTML(d); $('callBg').innerHTML = avaHTML(d);
+    $('callName').innerHTML = d.full;   // имя уже экранировано
+    $('callState').textContent = state;
+    call.classList.remove('connected', 'has-self', 'video', 'remote-video', 'incoming');
+    call.classList.add('open', 'hk-call'); call.classList.toggle('incoming', !!incoming); call.setAttribute('aria-hidden', 'false');
+    call.querySelectorAll('.ca').forEach(b => b.classList.remove('off', 'active'));
+    call.querySelector('[data-call=end] small').textContent = incoming ? 'Отклонить' : 'Завершить';
+    call.querySelector('[data-call=mute] use').setAttribute('href', '#i-c-mic');
+  }
+  // Соединение и медиапотоки — общие для звонящего и принимающего.
+  async function ucMedia(video, ice) {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: !!video });
+    callStream = stream;
+    if (video) { $('callSelf').srcObject = stream; call.classList.add('has-self', 'video'); call.querySelector('[data-call=cam]').classList.add('active'); }
+    const pc = UC.pc = new RTCPeerConnection({ iceServers: ice || [] });
+    stream.getTracks().forEach(t => pc.addTrack(t, stream));
+    pc.ontrack = e => {
+      const v = $('callRemote'); if (v.srcObject !== e.streams[0]) { v.srcObject = e.streams[0]; v.play().catch(() => {}); }
+      if (e.track.kind === 'video') call.classList.add('remote-video');
+    };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'connected' && !callStart) {
+        tone('stop'); callStart = Date.now(); call.classList.add('connected');
+        callTimer = setInterval(() => $('callState').textContent = mmss((Date.now() - callStart) / 1000), 500);
+      }
+      if (pc.connectionState === 'failed') ucHang('failed');
+    };
+    return pc;
+  }
+  async function ucStart(d, video) {
+    if (UC.id || UC.starting || HKC.id || call.classList.contains('open')) return;
+    UC.starting = true; UC.dir = 'out'; UC.peer = d; UC.video = !!video;
+    ucUI(d, video ? 'Видеовызов…' : 'Вызов…'); tone('ringback');
+    try {
+      let c = chatOf('u:' + d.uid);
+      if (!c) { c = { doc: 'u:' + d.uid, sid: null, srv: true, online: false, unread: 0, msgs: [], loaded: false }; chats.push(c); }
+      if (c.ready) await c.ready;
+      if (!c.sid) c.sid = (await srvApi('POST', '/app/chats', { to: d.uid })).id;
+      UC.chat = c;
+      if (!UC.starting) return;   // отменили, пока готовились
+      try { await ucMedia(video, (await srvApi('GET', '/app/ice')).iceServers); } catch (e) { if (e && e.status) throw e; toast('Нет доступа к микрофону'); return ucClose(); }
+      const pc = UC.pc;
+      await pc.setLocalDescription(await pc.createOffer());
+      await gathered(pc);
+      if (!UC.starting) return ucClose();
+      const r = await srvApi('POST', `/app/chats/${c.sid}/calls`, { video: !!video, offer: pc.localDescription.sdp });
+      UC.id = r.id; UC.starting = false;
+      UC.poll = setInterval(ucPoll, 1500);
+    } catch (e) {
+      UC.starting = false;
+      if (e && e.code === 'busy') return ucClose(UC_END.busy);
+      toast(errText(e)); ucClose();
+    }
+  }
+  async function ucPoll() {
+    const id = UC.id; if (!id) return;
+    let s; try { s = await srvApi('GET', `/app/calls/${id}`); } catch (e) { if (e.status === 404) ucClose(UC_END.hangup); return; }
+    if (UC.id !== id) return;
+    if (s.status === 'ended') return ucClose(UC_END[s.endReason] || UC_END.hangup);
+    if (s.status === 'active' && UC.dir === 'out' && s.answer && !UC.remote) {
+      UC.remote = true; tone('stop'); $('callState').textContent = 'Соединение…';
+      try { await UC.pc.setRemoteDescription({ type: 'answer', sdp: s.answer }); } catch { ucHang('failed'); }
+    }
+  }
+  // Входящий звонок: показываем экран с кнопками «Ответить» и «Отклонить».
+  async function ucCheck() {
+    if (!srvLogged() || UC.id || UC.starting || HKC.id || call.classList.contains('open')) return;
+    let c; try { c = await srvApi('GET', '/app/calls/incoming'); } catch { return; }
+    if (!c.id || UC.id || HKC.id || call.classList.contains('open')) return;
+    const d = DOCS.find(x => x.uid === c.from.id) || PEERS[c.from.id] || { id: hashId(c.from.id), uid: c.from.id, short: H(c.from.name), full: H(c.from.name), photo: c.from.avatar || undefined };
+    Object.assign(UC, { id: c.id, dir: 'in', peer: d, video: c.video, offer: c.offer, ice: c.iceServers || [], remote: false, chat: chats.find(x => x.sid === c.chatId) || null, chatId: c.chatId });
+    ucUI(d, c.video ? 'Входящий видеозвонок' : 'Входящий звонок', true);
+    try { navigator.vibrate && navigator.vibrate([400, 200, 400]); } catch {}
+    tone('ringtone');
+    UC.poll = setInterval(ucPoll, 1500);
+  }
+  async function ucAccept() {
+    if (!UC.id || UC.dir !== 'in' || UC.pc) return;
+    tone('stop'); call.classList.remove('incoming'); $('callState').textContent = 'Соединение…';
+    call.querySelector('[data-call=end] small').textContent = 'Завершить';
+    try { await ucMedia(UC.video, UC.ice); } catch { toast('Нет доступа к микрофону'); return ucHang('failed'); }
+    try {
+      const pc = UC.pc;
+      await pc.setRemoteDescription({ type: 'offer', sdp: UC.offer });
+      await pc.setLocalDescription(await pc.createAnswer());
+      await gathered(pc);
+      await srvApi('POST', `/app/calls/${UC.id}/answer`, { answer: pc.localDescription.sdp });
+    } catch { ucClose(UC_END.hangup); }
+  }
+  // Кнопка «Завершить»/«Отклонить»: сервер узнаёт сразу, собеседник — при следующем опросе.
+  function ucHang(reason) {
+    if (UC.starting && !UC.id) { UC.starting = false; return ucClose(); }
+    const r = reason || (UC.dir === 'in' && !UC.pc ? 'declined' : UC.pc && (callStart || UC.dir === 'in') ? 'hangup' : 'cancelled');
+    if (UC.id) srvApi('POST', `/app/calls/${UC.id}/end`, { reason: r }).catch(() => {});
+    ucClose(reason === 'failed' ? UC_END.failed : null);
+  }
+  function ucClose(msg) {
+    const c = UC.chat, chatId = UC.chatId, had = UC.id || UC.starting;
+    clearInterval(UC.poll); clearInterval(callTimer); tone(had || UC.pc ? 'end' : 'stop');
+    try { UC.pc && UC.pc.close(); } catch {}
+    callStream?.getTracks().forEach(t => t.stop()); callStream = null;
+    $('callSelf').srcObject = null; $('callRemote').srcObject = null;
+    Object.assign(UC, { id: null, pc: null, poll: null, dir: null, chat: null, peer: null, starting: false, remote: false, offer: null, chatId: null });
+    callStart = 0;
+    if (msg) { $('callState').textContent = msg; setTimeout(() => { if (!UC.id && !UC.starting && !HKC.id) hkHide(); }, 1500); } else hkHide();
+    // Итог звонка сервер записал в переписку: обновляем список и открытый чат.
+    setTimeout(() => { loadChats(); if (active && current === 'chat' && (active === c || (chatId && active.sid === chatId))) pollActive(); }, 600);
+  }
+  window.hkCheckUserCall = ucCheck;
   window.hkCheckCall = hkCheckCall;
   window.hkHasChat = () => !!chatOf('hk');
   window.openHKChat = () => { if (chatOf('hk')) openChat('hk'); };
