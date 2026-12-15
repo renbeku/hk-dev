@@ -6,6 +6,7 @@ import { audit, tx, HttpError, createSession } from '../lib.js';
 import { APP_COOKIE } from '../guards.js';
 import { entitlements } from './billing.js';
 import { makeCaptcha, captchaHash } from '../captcha.js';
+import { RESERVED, nickAllowed } from './profiles.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 
@@ -142,13 +143,17 @@ export default async function (app) {
   // Регистрация: пациент — сразу входит; врач и медцентр — заявка на проверку (status 'pending'), войти можно после одобрения.
   const anyName = { type: 'string', minLength: 2, maxLength: 120, pattern: '^[^<>{}\\[\\]\\\\]+$' };
   const text = (n) => ({ type: 'string', maxLength: n });
+  // Логин — он же ник (адрес страницы врача или медцентра /p/ник), поэтому занят, если есть такой логин или такой ник страницы.
+  const loginBusy = async (q, l) => !!(await q.query('SELECT 1 FROM users WHERE login = $1 UNION ALL SELECT 1 FROM profiles WHERE lower(nick) = $1 LIMIT 1', [l])).rows[0];
   // Проверка ника при вводе в форме регистрации: свободен или занят. Ответ тот же, что даёт и сама регистрация (login_taken).
   app.get('/app/auth/login-available', {
     config: { rateLimit: { max: Math.max(60, cfg.loginRateMax), timeWindow: '1 minute' } },
     schema: { querystring: { type: 'object', required: ['login'], properties: { login: loginSchema } } },
   }, async (req, reply) => {
     reply.header('Cache-Control', 'no-store');
-    return { available: !(await db.query('SELECT 1 FROM users WHERE login = $1', [req.query.login.toLowerCase()])).rows[0] };
+    const l = req.query.login.toLowerCase();
+    if (RESERVED.has(l)) return { available: false, reason: 'reserved' };
+    return { available: !(await loginBusy(db, l)) };
   });
 
   app.post('/app/auth/register', {
@@ -179,7 +184,8 @@ export default async function (app) {
     const pwHash = await hashPassword(b.password);
     const u = await tx(db, async (q) => {
       await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['app-register']);
-      if ((await q.query('SELECT 1 FROM users WHERE login = $1', [b.login])).rows[0]) throw new HttpError(409, 'login_taken');
+      if (RESERVED.has(b.login)) throw new HttpError(400, 'login_reserved');
+      if (await loginBusy(q, b.login)) throw new HttpError(409, 'login_taken');
       if ((await q.query('SELECT 1 FROM users WHERE email_hash = $1', [eh])).rows[0]) throw new HttpError(409, 'email_taken');
       if (ph && (await q.query('SELECT 1 FROM users WHERE phone_hash = $1', [ph])).rows[0]) throw new HttpError(409, 'phone_taken');
       const name = role === 'clinic' ? b.clinicName.trim() : [b.last, b.first, b.mid].filter(Boolean).join(' ');
@@ -189,8 +195,8 @@ export default async function (app) {
         [role, pro ? 'pending' : 'active', name, b.login, pwHash, role === 'patient' ? b.birth : null, role === 'patient' ? b.sex : null, b.city.trim(),
           eh, encrypt(em, cfg.encPublicKey, 'users.email'), ph, ph ? encrypt(b.phone, cfg.encPublicKey, 'users.phone') : null])).rows[0];
       if (pro) {
-        await q.query('INSERT INTO profiles(user_id, kind, specialty, experience_years, address) VALUES($1,$2,$3,$4,$5)',
-          [r.id, role, role === 'doctor' ? b.specialty.trim() : '', role === 'doctor' && Number.isInteger(b.experience) ? b.experience : null, role === 'clinic' ? b.address.trim() : '']);
+        await q.query('INSERT INTO profiles(user_id, kind, specialty, experience_years, address, nick) VALUES($1,$2,$3,$4,$5,$6)',
+          [r.id, role, role === 'doctor' ? b.specialty.trim() : '', role === 'doctor' && Number.isInteger(b.experience) ? b.experience : null, role === 'clinic' ? b.address.trim() : '', nickAllowed(b.login) ? b.login : null]);
         const data = { name, city: b.city.trim(), phone: b.phone, email: em, license: (b.license || '').trim(), about: (b.about || '').trim(),
           ...(role === 'doctor' ? { specialty: b.specialty.trim(), experience: b.experience ?? null } : { address: b.address.trim(), contact: (b.contact || '').trim() }) };
         await q.query('INSERT INTO registration_requests(user_id, role, data) VALUES($1,$2,$3)', [r.id, role, JSON.stringify(data)]);

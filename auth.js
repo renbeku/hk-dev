@@ -339,7 +339,7 @@
     nickT = setTimeout(async () => {
       const r = await api('GET', '/app/auth/login-available?login=' + encodeURIComponent(lg));
       if (seq !== nickSeq || r.status !== 200) return;   // пока ждали ответа, логин уже изменили
-      nickState(r.json.available ? 'free' : 'taken');
+      nickState(r.json.available ? 'free' : 'taken'); $('auNickMsg').textContent = r.json.reason === 'reserved' ? 'Это служебное слово, выберите другой логин' : 'Этот логин уже занят';
     }, 400);
   }
   // Пароль: лишние символы не вводятся, подсказки под полем загораются по мере выполнения правил.
@@ -407,6 +407,7 @@
         const e = r.json.error;
         newCaptcha();
         if (e === 'captcha_failed' || e === 'captcha_required') return regErr('Неверные символы с картинки. Введите символы с новой картинки', $('auCap'));
+        if (e === 'login_reserved') { nickState('taken'); return regErr('Это служебное слово, выберите другой логин', F.elements.login); }
         if (e === 'login_taken') { nickState('taken'); return regErr('Этот логин уже занят', F.elements.login); }
         if (e === 'email_taken') return regErr('Этот email уже зарегистрирован', F.elements.email);
         if (e === 'phone_taken') return regErr('Этот номер телефона уже зарегистрирован', F.elements.tel);

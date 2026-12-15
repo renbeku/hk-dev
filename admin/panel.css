@@ -539,3 +539,4 @@ html.term-open .modal { z-index:70; }
 .reg-lines { display:grid; gap:6px; }
 .reg-line { display:grid; grid-template-columns:minmax(110px, 34%) minmax(0, 1fr); gap:10px; font-size:15px; }
 .reg-line span:last-child { overflow-wrap:anywhere; white-space:pre-wrap; }
+input.ro { opacity:.75; cursor:default; }

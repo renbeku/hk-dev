@@ -733,9 +733,11 @@ async function uploadProfileImage(id, kind, file) {
 async function profilePageEditor(a) {
   const p = await act(() => api('GET', `/profiles/${a.id}/page`)); if (!p) return;
   const inp = (v, ph, max = 200) => h('input', { type: 'text', value: v ?? '', placeholder: ph, maxlength: max });
-  const nick = inp(p.nick, 'ник латиницей, например dr.petrosyan', 30), spec = inp(p.specialty, 'Специальность', 80), city = inp(p.city, 'Город', 80), exp = h('input', { type: 'number', inputmode: 'numeric', min: 0, max: 80, value: p.experienceYears ?? '', placeholder: 'Стаж, лет' });
+  // Ник — это логин аккаунта: у аккаунта с логином он показывается и не меняется здесь. Без логина (аккаунт создан в панели) — задаётся вручную.
+  const nick = inp(p.login || p.nick, 'ник латиницей, например dr_petrosyan', 30), spec = inp(p.specialty, 'Специальность', 80), city = inp(p.city, 'Город', 80), exp = h('input', { type: 'number', inputmode: 'numeric', min: 0, max: 80, value: p.experienceYears ?? '', placeholder: 'Стаж, лет' });
   const addr = inp(p.address, 'Адрес'), phone = inp(p.publicPhone, 'Телефон для пациентов', 40), hours = inp(p.hours, 'График работы, например Пн–Сб 9:00–18:00', 120), langs = inp(p.languages.join(', '), 'Языки через запятую', 120);
   const bio = h('textarea', { rows: 5, maxlength: 3000, placeholder: p.kind === 'clinic' ? 'О медцентре' : 'О враче' }, p.bio);
+  if (p.login) { nick.readOnly = true; nick.classList.add('ro'); }
   const edu = h('textarea', { rows: 3, placeholder: 'Название | место | год — по строке на запись' }, eduToLines(p.education));
   const svc = h('textarea', { rows: 6, placeholder: '# Категория\nНазвание | примечание | цена' }, servicesToText(p.services));
   const pub = h('input', { type: 'checkbox', checked: p.published });
@@ -752,7 +754,7 @@ async function profilePageEditor(a) {
   sq.addEventListener('input', fillStaff); fillStaff(); drawStaff();
   const staffField = p.kind === 'clinic' ? [h('b', {}, 'Врачи медцентра'), staffBox, sq, ss, h('button', { class: 'btn sm', type: 'button', onclick: () => { if (ss.value) { staff.push({ id: ss.value, name: ss.selectedOptions[0].textContent }); drawStaff(); fillStaff(); } } }, 'Добавить врача')] : [];
   const v = await formModal(`Страница: ${p.name || 'без имени'}`, [h('p', { class: 'muted' }, `${p.kind === 'clinic' ? 'Медцентр' : 'Врач'}${p.verified ? ' · документы проверены' : ' · документы не проверены'}. Страница видна всем по адресу /p/ник, когда включена публикация.`),
-    field('Ник', nick), field('Специальность', spec), field('Город', city), field('Стаж', exp), field('Адрес', addr), field('Телефон', phone), field('График работы', hours), field('Языки', langs), field('Описание', bio),
+    p.login ? field('Ник (это логин аккаунта, адрес страницы /p/' + p.login + ')', nick) : field('Ник (у аккаунта нет логина — адрес страницы задаётся здесь)', nick), field('Специальность', spec), field('Город', city), field('Стаж', exp), field('Адрес', addr), field('Телефон', phone), field('График работы', hours), field('Языки', langs), field('Описание', bio),
     field('Образование и сертификаты', edu), field(p.kind === 'clinic' ? 'Услуги и цены' : 'Услуги и цены (необязательно)', svc),
     h('div', { class: 'row', style: 'margin:8px 0' }, pickPhoto('Главное фото', 'avatar'), pickPhoto('В галерею', 'gallery')), photos, ...staffField,
     h('label', { class: 'chk' }, pub, 'Показывать страницу публично'), h('label', { class: 'chk' }, cel, 'Синяя галочка: медийная личность')], 'Сохранить', () => {
