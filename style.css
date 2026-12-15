@@ -13,13 +13,15 @@
 }
 html,body{height:100%}
 body{
-  font-family:'Inter',-apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;
+  font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display',system-ui,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
   color:var(--text);
   background:#120805;
   -webkit-font-smoothing:antialiased;
   overflow:hidden;
 }
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+/* Весь текст — системный шрифт iPhone (San Francisco), включая поля ввода и списки. */
+input,select,textarea,button{font-family:inherit}
 svg{width:1.4071rem;height:1.4071rem;flex-shrink:0}
 img{display:block}
 

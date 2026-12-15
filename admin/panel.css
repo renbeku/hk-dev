@@ -9,7 +9,7 @@
   --hl:none;
 }
 * { box-sizing:border-box; }
-html, body { margin:0; color:var(--text); background:var(--bg); font:16px/1.45 -apple-system, system-ui, "SF Pro Text", "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust:100%; color-scheme:dark; }
+html, body { margin:0; color:var(--text); background:var(--bg); font:16px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; -webkit-text-size-adjust:100%; color-scheme:dark; }
 body::before { content:''; position:fixed; inset:0; z-index:-1; background:radial-gradient(120% 60% at 50% 100%, rgba(30,90,110,.22), rgba(10,13,18,0) 60%), var(--bg); }
 button, input, select, textarea { font:inherit; color:inherit; }
 h1, h2 { letter-spacing:-.01em; }
@@ -247,7 +247,7 @@ body::before { background:linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,.28)
 .lock .dots i { width:14px; height:14px; border-radius:50%; border:1.5px solid rgba(255,255,255,.6); }
 .lock .dots i.on { background:#fff; }
 .lock .pad { display:grid; grid-template-columns:repeat(3,76px); gap:14px; }
-.lock .pad button { height:76px; border-radius:50%; border:1px solid var(--stroke); background:rgba(255,255,255,.08); color:#fff; font-size:28px; font:600 28px -apple-system, system-ui, sans-serif; }
+.lock .pad button { height:76px; border-radius:50%; border:1px solid var(--stroke); background:rgba(255,255,255,.08); color:#fff; font-size:28px; font:600 28px -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif; }
 .lock .pad button:active { background:rgba(255,255,255,.22); }
 .lock .pad .ghost { background:transparent; border-color:transparent; font-size:15px; font-weight:500; }
 .lock .err { color:#ff8d8d; min-height:20px; margin:0; }
