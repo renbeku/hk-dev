@@ -836,7 +836,7 @@ async function pgSettings(el) {
 
 // Названия действий журнала по-русски; неизвестные показываются кодом.
 const ACTION_RU = {
-  'panel.login': 'Вход в панель', 'panel.stepup': 'Подтверждение ключом', 'app.login': 'Вход в приложение', 'key.added': 'Добавлен ключ доступа',
+  'panel.login': 'Вход в панель', 'panel.stepup': 'Подтверждение ключом', 'app.login': 'Вход в приложение', 'app.register': 'Регистрация в приложении', 'key.added': 'Добавлен ключ доступа',
   'owner.init': 'Настройка владельца', 'recovery.start': 'Заявка на восстановление', 'recovery.complete': 'Восстановление: ключи заменены', 'recovery.cancel': 'Восстановление отменено', 'recovery.keys_replaced': 'Новые ключи после восстановления',
   'session.revoke': 'Сеанс завершён', 'session.revoke_others': 'Завершены другие сеансы', 'access.denied': 'Отказ в доступе', 'clinical.access_denied': 'Отказ в доступе к записям',
   'admin.invite': 'Приглашён админ', 'admin.permissions': 'Права админа изменены', 'admin.role': 'Роль админа изменена', 'admin.relink': 'Новая ссылка входа админа', 'admin.suspend': 'Админ приостановлен', 'admin.restore': 'Админ восстановлен', 'admin.revoke': 'Доступ админа отозван', 'admin.avatar_set': 'Фото админа', 'admin.avatar_delete': 'Фото админа удалено',

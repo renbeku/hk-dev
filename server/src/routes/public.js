@@ -1,4 +1,6 @@
 // Публичные эндпоинты и эндпоинты приложения (сеанс приложения, не панели).
+import { scrypt as scryptCb, randomBytes, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
 import { sha256, hmac, encrypt, safeEqual } from '../crypto.js';
 import { audit, tx, HttpError, createSession } from '../lib.js';
 import { APP_COOKIE } from '../guards.js';
@@ -6,6 +8,25 @@ import { entitlements } from './billing.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const PHONE = /^\+374\d{8}$/; // вход по телефону для Армении
+
+// Пароли приложения: scrypt (N=2^15, r=8, p=1) с солью 16 байт. Формат: scrypt$N$r$p$соль$хеш (base64url).
+const scrypt = promisify(scryptCb);
+const SC = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+export async function hashPassword(pw) {
+  const salt = randomBytes(16);
+  const h = await scrypt(pw, salt, 32, SC);
+  return `scrypt$${SC.N}$${SC.r}$${SC.p}$${salt.toString('base64url')}$${h.toString('base64url')}`;
+}
+async function verifyPassword(pw, stored) {
+  const [alg, N, r, p, salt, hash] = String(stored || '').split('$');
+  if (alg !== 'scrypt') return false;
+  const want = Buffer.from(hash, 'base64url');
+  const got = await scrypt(pw, Buffer.from(salt, 'base64url'), want.length, { N: +N, r: +r, p: +p, maxmem: SC.maxmem });
+  return got.length === want.length && timingSafeEqual(got, want);
+}
+// Для несуществующего логина считаем такой же хеш: время ответа не выдаёт, есть ли логин.
+const DUMMY_HASH = hashPassword('dummy-password-for-timing');
+const LOGIN_MAX_FAILS = 10, LOGIN_LOCK_MIN = 15;
 
 export default async function (app) {
   const { db, cfg } = app;
@@ -80,7 +101,87 @@ export default async function (app) {
     return { ok: true };
   });
 
+  // ---- Вход в приложение по логину и паролю (пока нет SMS). Аккаунт — пациент; врачей и клиники заводит панель. ----
+  const loginSchema = { type: 'string', pattern: '^[a-z0-9._]{3,20}$' };
+  const pwSchema = { type: 'string', minLength: 6, maxLength: 128 };
+  const nameSchema = { type: 'string', maxLength: 40, pattern: "^[A-Za-z]+(?:[ '\\-][A-Za-z]+)*$" };
+  // Простые запросы с другого сайта не пройдут: нужен нестандартный заголовок (браузер требует предварительную проверку CORS).
+  const csrf = async (req) => { if (req.headers['x-hk-csrf'] !== '1') throw new HttpError(403, 'csrf'); };
+  const meOf = (u) => ({ login: u.login, name: u.display_name, city: u.city, birth: u.birth ? new Date(u.birth).toISOString().slice(0, 10) : null, sex: u.sex, role: u.role });
+  const ME_COLS = 'id, login, display_name, city, birth, sex, role, status';
+
+  app.post('/app/auth/register', {
+    preHandler: csrf,
+    config: { rateLimit: { max: 5, timeWindow: '1 minute' } },
+    schema: { body: { type: 'object', required: ['login', 'password', 'last', 'first', 'birth', 'sex', 'city', 'email'], additionalProperties: false, properties: {
+      login: loginSchema, password: pwSchema, last: nameSchema, first: nameSchema, mid: { anyOf: [nameSchema, { type: 'string', maxLength: 0 }] },
+      birth: { type: 'string', format: 'date' }, sex: { enum: ['Женский', 'Мужской'] }, city: { type: 'string', minLength: 1, maxLength: 80 },
+      email: { type: 'string', format: 'email', maxLength: 120 }, phone: { anyOf: [phoneSchema, { type: 'string', maxLength: 0 }] } } } },
+  }, async (req, reply) => {
+    const b = req.body;
+    const bd = new Date(b.birth + 'T00:00:00Z'), lim = new Date(); lim.setUTCFullYear(lim.getUTCFullYear() - 14);
+    if (isNaN(bd) || bd > lim || bd.getUTCFullYear() < 1900) throw new HttpError(400, 'bad_birth');
+    const em = b.email.trim().toLowerCase(), eh = hmac(cfg.hmacKey, 'email:' + em);
+    const ph = b.phone ? hmac(cfg.hmacKey, b.phone) : null;
+    const pwHash = await hashPassword(b.password);
+    const u = await tx(db, async (q) => {
+      await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['app-register']);
+      if ((await q.query('SELECT 1 FROM users WHERE login = $1', [b.login])).rows[0]) throw new HttpError(409, 'login_taken');
+      if ((await q.query('SELECT 1 FROM users WHERE email_hash = $1', [eh])).rows[0]) throw new HttpError(409, 'email_taken');
+      if (ph && (await q.query('SELECT 1 FROM users WHERE phone_hash = $1', [ph])).rows[0]) throw new HttpError(409, 'phone_taken');
+      const name = [b.last, b.first, b.mid].filter(Boolean).join(' ');
+      const r = (await q.query(
+        `INSERT INTO users(role, display_name, login, pw_hash, birth, sex, city, email_hash, email_enc, phone_hash, phone_enc)
+         VALUES('patient',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING ${ME_COLS}`,
+        [name, b.login, pwHash, b.birth, b.sex, b.city.trim(), eh, encrypt(em, cfg.encPublicKey, 'users.email'), ph, ph ? encrypt(b.phone, cfg.encPublicKey, 'users.phone') : null])).rows[0];
+      await audit(q, { req, actor: r.id, action: 'app.register', targetType: 'user', targetId: r.id, after: { login: b.login, method: 'login' } });
+      return r;
+    });
+    const s = await createSession(db, cfg, req, u.id, 'app');
+    reply.setCookie(APP_COOKIE, s.token, appCookie());
+    return { ok: true, me: meOf(u) };
+  });
+
+  app.post('/app/auth/login', {
+    preHandler: csrf,
+    config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+    schema: { body: { type: 'object', required: ['login', 'password'], additionalProperties: false, properties: { login: { type: 'string', maxLength: 40 }, password: { type: 'string', maxLength: 128 } } } },
+  }, async (req, reply) => {
+    const login = req.body.login.trim().toLowerCase();
+    const u = (await db.query(`SELECT ${ME_COLS}, pw_hash, login_locked_until FROM users WHERE login = $1`, [login])).rows[0];
+    if (u && u.login_locked_until && new Date(u.login_locked_until) > new Date()) {
+      await audit(db, { req, actor: u, action: 'app.login', targetType: 'user', targetId: u.id, reason: 'locked', result: 'failed' });
+      throw new HttpError(429, 'login_locked', { until: u.login_locked_until });
+    }
+    const ok = u && u.pw_hash ? await verifyPassword(req.body.password, u.pw_hash) : (await verifyPassword(req.body.password, await DUMMY_HASH), false);
+    if (!ok) {
+      if (u) {
+        // После LOGIN_MAX_FAILS неудач подряд вход по этому логину закрыт на LOGIN_LOCK_MIN минут, счётчик сбрасывается.
+        await db.query(`UPDATE users SET
+          login_locked_until = CASE WHEN login_failures + 1 >= $2 THEN now() + make_interval(mins => $3) ELSE login_locked_until END,
+          login_failures = CASE WHEN login_failures + 1 >= $2 THEN 0 ELSE login_failures + 1 END WHERE id = $1`, [u.id, LOGIN_MAX_FAILS, LOGIN_LOCK_MIN]);
+        await audit(db, { req, actor: u, action: 'app.login', targetType: 'user', targetId: u.id, reason: 'bad_password', result: 'failed' });
+      } else await audit(db, { req, action: 'app.login', reason: 'unknown_login', result: 'failed' });
+      throw new HttpError(401, 'bad_credentials');
+    }
+    if (u.status !== 'active') throw new HttpError(403, 'account_blocked');
+    await db.query('UPDATE users SET login_failures = 0, login_locked_until = NULL WHERE id = $1', [u.id]);
+    await audit(db, { req, actor: u, action: 'app.login', targetType: 'user', targetId: u.id, after: { method: 'login' } });
+    const s = await createSession(db, cfg, req, u.id, 'app');
+    reply.setCookie(APP_COOKIE, s.token, appCookie());
+    return { ok: true, me: meOf(u) };
+  });
+
   const auth = () => ({ preHandler: app.appAuth() });
+  app.get('/app/me', auth(), async (req) => {
+    const u = (await db.query(`SELECT ${ME_COLS} FROM users WHERE id = $1`, [req.auth.user.id])).rows[0];
+    return meOf(u);
+  });
+  app.post('/app/auth/logout', auth(), async (req, reply) => {
+    await db.query('UPDATE sessions SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL', [req.auth.session.id]);
+    reply.clearCookie(APP_COOKIE, { path: '/api' });
+    return { ok: true };
+  });
   app.get('/app/me/entitlements', auth(), async (req) => entitlements(db, req.auth.user.id));
 
   app.post('/app/reviews', { ...auth(), schema: { body: { type: 'object', required: ['profileId', 'rating', 'body'], additionalProperties: false, properties: { profileId: uuid, rating: { type: 'integer', minimum: 1, maximum: 5 }, body: { type: 'string', minLength: 1, maxLength: 3000 } } } } }, async (req) => {
