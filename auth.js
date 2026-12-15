@@ -4,6 +4,9 @@
   const $ = id => document.getElementById(id);
   const LS = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (_) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} } };
   const DEMO_CODE = '123456', CODE_TTL = 300, RESEND = 60, MAX_TRIES = 5;
+  /* Упрощённая регистрация, пока не подключена отправка SMS и писем: шаги «код из SMS» и «подтверждение email»
+     пропускаются. Когда провайдеры будут подключены, поставьте true — шаги вернутся без других правок. */
+  const SMS_CODE_ON = false, EMAIL_CONFIRM_ON = false;
   const SEED = { phone: '77123456', last: 'Morozova', first: 'Elena', mid: 'Sergeevna', birth: '1994-03-14', sex: 'Женский', city: 'Ереван', email: 'elena.morozova@example.com', emailOk: true, photo: 'assets/avatar_woman.jpg' };
   const CITIES = ['Ереван', 'Гюмри', 'Ванадзор', 'Вагаршапат', 'Абовян', 'Капан', 'Раздан', 'Армавир', 'Гавар', 'Артик', 'Чаренцаван', 'Севан', 'Масис', 'Арташат', 'Иджеван', 'Горис', 'Ашдарак', 'Дилижан', 'Джермук'];
   const NAME_RE = /^[A-Za-z]+(?:[ '\-][A-Za-z]+)*$/;
@@ -43,13 +46,13 @@
     <div class="au-body">
       <img class="au-logo" src="assets/icons/login-logo.png" alt="HealKap">
       <h1>Вход в HealKap</h1>
-      <p class="au-sub">Введите номер телефона. Мы отправим код подтверждения в SMS.</p>
+      <p class="au-sub">${SMS_CODE_ON ? 'Введите номер телефона. Мы отправим код подтверждения в SMS.' : 'Введите номер телефона, чтобы войти или зарегистрироваться.'}</p>
       <label class="au-phone frost">
         <span class="au-cc">🇦🇲 +374</span>
         <input id="auPhone" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="77 123 456" aria-label="Номер телефона">
       </label>
       <p class="au-err" id="auPhoneErr" role="alert"></p>
-      <button class="au-cta" id="auSend" disabled>Получить код</button>
+      <button class="au-cta" id="auSend" disabled>${SMS_CODE_ON ? 'Получить код' : 'Продолжить'}</button>
     </div>
     <div class="au-foot">
       <p class="au-fine">Продолжая, вы соглашаетесь с условиями использования и политикой конфиденциальности.</p>
@@ -70,7 +73,7 @@
   <div class="au-step au-scroll" data-step="reg">
     <div class="au-body">
       <h1>Регистрация</h1>
-      <p class="au-sub">Расскажите немного о себе. Номер <b id="auRegPhone"></b> подтверждён.</p>
+      <p class="au-sub">Расскажите немного о себе. Номер <b id="auRegPhone"></b>${SMS_CODE_ON ? ' подтверждён.' : ''}</p>
       <form class="pi frost au-form" id="auForm" novalidate>
         <label class="pi-row"><span>Фамилия</span><input name="last" autocomplete="family-name" placeholder="Только латинские буквы" required></label>
         <label class="pi-row"><span>Имя</span><input name="first" autocomplete="given-name" placeholder="Только латинские буквы" required></label>
@@ -86,6 +89,7 @@
       <label class="au-agree"><input type="checkbox" id="auAgree"><i></i><span>Я согласен(на) на обработку персональных данных</span></label>
       <p class="au-err" id="auRegErr" role="alert"></p>
       <button class="au-cta" id="auReg">Зарегистрироваться</button>
+      ${SMS_CODE_ON ? '' : '<button class="au-link" data-au="toPhone">Изменить номер</button>'}
     </div>
   </div>
   <div class="au-step" data-step="mail">
@@ -133,6 +137,7 @@
   /* ---------- шаг 2: код ---------- */
   let sentAt = 0, tries = 0, tick = null, locked = false;
   function sendCode() {
+    if (!SMS_CODE_ON) { const a = accts()[phone]; if (a) login(a); else openReg(); return; } // без кода из SMS: сразу вход или регистрация
     sentAt = Date.now(); tries = 0; locked = false; $('auTo').textContent = full(phone);
     $('auCode').value = ''; paint(); $('auCodeErr').textContent = ''; go('code'); startTimer();
   }
@@ -193,6 +198,7 @@
     if (accts()[phone]) return regErr('На этот номер уже зарегистрирован аккаунт');
     if (!$('auAgree').checked) return regErr('Нужно согласие на обработку персональных данных');
     const a = { phone, last: v('last'), first: v('first'), mid: v('mid'), birth: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, sex, country: 'Армения', city: v('city'), email: v('email'), emailOk: false, token: Math.random().toString(36).slice(2) + Date.now().toString(36), photo: null };
+    if (!EMAIL_CONFIRM_ON) { a.emailOk = true; delete a.token; saveAcct(a); pending = a; login(a, true); toast('Добро пожаловать в HealKap'); return; } // без письма: email считается подтверждённым
     saveAcct(a); pending = a; showMail(a);
   });
 
@@ -320,7 +326,7 @@
     LS.set('hk_session', a.phone); if (window.HK_AUTO_EN && !localStorage.getItem('hk_lang')) { location.reload(); return; } applyAcct(a); mailAt = 0;
     layer.classList.remove('open'); setTimeout(() => { layer.hidden = true; }, 350);
     if (window.show) show('feed');
-    if (!a.emailOk) setTimeout(() => toast('Подтвердите email: письмо со ссылкой отправлено'), 500);
+    if (!a.emailOk && EMAIL_CONFIRM_ON) setTimeout(() => toast('Подтвердите email: письмо со ссылкой отправлено'), 500);
     else if (!fresh) setTimeout(() => toast('С возвращением, ' + (a.first || '')), 500);
   }
   function open() {
