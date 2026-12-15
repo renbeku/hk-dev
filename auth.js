@@ -47,6 +47,8 @@
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const toast = t => { const el = $('toast'); if (!el) return; el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2400); };
   const lang = () => window.HK_LANG || 'ru';
+  // Тактильный отклик (haptics.js): Taptic Engine на iPhone, вибрация на Android.
+  const hap = k => { try { window.hkHaptic && window.hkHaptic(k); } catch (_) {} };
   const months = () => { const f = new Intl.DateTimeFormat(lang(), { month: 'long' }); return Array.from({ length: 12 }, (_, i) => { const s = f.format(new Date(2024, i, 15)); return s.charAt(0).toUpperCase() + s.slice(1); }); };
 
   /* ---------- применить аккаунт к приложению ---------- */
@@ -235,7 +237,7 @@
     const v = $('auCode').value;
     if (Date.now() - sentAt > CODE_TTL * 1000) { $('auCodeErr').textContent = 'Код устарел. Запросите новый.'; return; }
     if (v === DEMO_CODE) { clearInterval(tick); const a = accts()[phone]; if (a) login(a); else openReg(); return; }
-    tries++; $('auCells').classList.remove('shake'); void $('auCells').offsetWidth; $('auCells').classList.add('shake');
+    tries++; hap('error'); $('auCells').classList.remove('shake'); void $('auCells').offsetWidth; $('auCells').classList.add('shake');
     $('auCode').value = ''; paint();
     if (tries >= MAX_TRIES) { locked = true; $('auCodeErr').textContent = 'Слишком много попыток. Запросите новый код.'; $('auResend').hidden = false; $('auTimer').hidden = true; clearInterval(tick); }
     else $('auCodeErr').textContent = 'Неверный код. Осталось попыток: ' + (MAX_TRIES - tries);
@@ -263,7 +265,8 @@
     loginBusy = true; $('auLoginGo').disabled = true;
     try {
       const r = await api('POST', '/app/auth/login', { login: lg, password: pw });
-      if (r.status === 200 && r.json.me) { const a = fromMe(r.json.me); saveAcct(a); LF.reset(); login(a); }
+      const ok = r.status === 200 && r.json.me; hap(ok ? 'success' : 'error');
+      if (ok) { const a = fromMe(r.json.me); saveAcct(a); LF.reset(); login(a); }
       else if (r.status === 401) { $('auLoginErr').textContent = 'Неверный логин или пароль'; LF.elements.pw.value = ''; LF.elements.pw.focus(); }
       else if (r.json.error === 'pending_review') $('auLoginErr').textContent = 'Заявка ещё на проверке у модератора HealKap. Войти можно будет после одобрения.';
       else if (r.json.error === 'registration_rejected') $('auLoginErr').textContent = 'Заявка на регистрацию отклонена' + (r.json.note ? ': ' + r.json.note : '.');
@@ -315,7 +318,7 @@
   $('auCapNew').addEventListener('click', newCaptcha);
   $('auCap').addEventListener('input', e => { const c = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c !== e.target.value) e.target.value = c; });
   function openReg() { if ($('auRegPhone')) $('auRegPhone').textContent = full(phone); $('auRegErr').textContent = ''; steps.reg.scrollTop = 0; newCaptcha(); go('reg'); }
-  function regErr(t, el) { $('auRegErr').textContent = t; if (el) el.focus && el.focus(); }
+  function regErr(t, el) { $('auRegErr').textContent = t; if (t) hap('error'); if (el) el.focus && el.focus(); }
   F.elements.login && F.elements.login.addEventListener('input', e => { const c = e.target.value.replace(/[^A-Za-z0-9_]/g, '').slice(0, 16); if (c !== e.target.value) e.target.value = c; checkNick(); });
   /* Свободен ли логин: зелёная галочка — свободен, красный знак — занят. Проверка через 0,4 с после последней буквы. */
   const NICK_OK = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M7.5 12.3l3 3 6-6.3" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -398,7 +401,7 @@
       if (r.status === 200 && r.json.pending) {
         F.elements.pw.value = F.elements.pw2.value = ''; newCaptcha();
         $('auWaitSub').textContent = (role === 'clinic' ? 'Заявка медцентра' : 'Заявка врача') + ' передана модератору HealKap. После проверки вы сможете войти с логином «' + body.login + '» и своим паролем. Модератор может позвонить по указанному номеру.';
-        go('wait'); return;
+        hap('success'); go('wait'); return;
       }
       if (r.status !== 200 || !r.json.me) {
         const e = r.json.error;
@@ -413,7 +416,7 @@
         return regErr(apiErr(r));
       }
       F.elements.pw.value = F.elements.pw2.value = '';
-      const s2 = fromMe(r.json.me, { email: a.email, tel }); saveAcct(s2); pending = s2; login(s2, true); toast('Добро пожаловать в HealKap'); return;
+      hap('success'); const s2 = fromMe(r.json.me, { email: a.email, tel }); saveAcct(s2); pending = s2; login(s2, true); toast('Добро пожаловать в HealKap'); return;
     }
     if (!EMAIL_CONFIRM_ON) { a.emailOk = true; delete a.token; saveAcct(a); pending = a; login(a, true); toast('Добро пожаловать в HealKap'); return; } // без письма: email считается подтверждённым
     saveAcct(a); pending = a; showMail(a);

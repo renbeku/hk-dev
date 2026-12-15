@@ -47,7 +47,9 @@ async function api(method, path, body, { retry = true } = {}) {
   const e = new Error(ERR[data.error] || (data.error === 'bad_request' ? 'Проверьте введённые данные.' : data.error === 'maintenance' ? 'Режим обслуживания.' : 'Ошибка: ' + (data.error || res.status)));
   e.code = data.error; e.data = data; throw e;
 }
-const act = async (fn, ok) => { try { const r = await fn(); if (ok) toast(ok); return r; } catch (e) { toast(e.message); return null; } };
+// Тактильный отклик (haptics.js): Taptic Engine на iPhone, вибрация на Android.
+const hap = (k) => { try { window.hkHaptic?.(k); } catch {} };
+const act = async (fn, ok) => { try { const r = await fn(); if (ok) { hap('success'); toast(ok); } return r; } catch (e) { if (e.message !== 'Отменено') hap('error'); toast(e.message); return null; } };
 
 // ---- WebAuthn ----
 function creationOpts(o) {
@@ -84,12 +86,12 @@ function modal(build) {
     m.__close = close; document.body.append(m);
   });
 }
-const confirmModal = (title, text, okLabel = 'Да', danger = false) => modal((close) => [h('h2', {}, title), h('p', {}, text), h('div', { class: 'row' }, h('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), onclick: () => close(true) }, okLabel), h('button', { class: 'btn', onclick: () => close(null) }, 'Отмена'))]).then((v) => { if (!v) throw new Error('Отменено'); return v; });
-const askReason = (title, text, { danger = false, okLabel = 'Подтвердить', needConfirm = false } = {}) => modal((close) => {
+const confirmModal = (title, text, okLabel = 'Да', danger = false) => (danger && hap('warning'), modal((close) => [h('h2', {}, title), h('p', {}, text), h('div', { class: 'row' }, h('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), onclick: () => close(true) }, okLabel), h('button', { class: 'btn', onclick: () => close(null) }, 'Отмена'))]).then((v) => { if (!v) throw new Error('Отменено'); return v; }));
+const askReason = (title, text, { danger = false, okLabel = 'Подтвердить', needConfirm = false } = {}) => (danger && hap('warning'), modal((close) => {
   const reason = h('textarea', { rows: 3, placeholder: 'Причина' });
   return [h('h2', {}, title), h('p', { class: 'muted' }, text), h('label', {}, 'Причина (попадёт в журнал)'), reason,
     h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), onclick: () => (reason.value.trim().length >= 3 ? close(reason.value.trim()) : toast('Укажите причину')) }, okLabel), h('button', { class: 'btn', onclick: () => close(null) }, 'Отмена'))];
-});
+}));
 
 // ---- Шапка владельца: мониторинг и консоль сервера ----
 // Точка на кнопке мониторинга: зелёная — всё в порядке, жёлтая — есть замечания, красная — нужно внимание. Проверка не чаще раза в минуту.

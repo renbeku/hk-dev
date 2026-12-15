@@ -13,3 +13,6 @@ def conv(css, factor):
 for name, f in (('style.css', 439 / 390), ('liquid.css', 439 / 390), ('figma.css', 1), ('responsive.css', 1)):
     (root / name).write_text(conv((root / 'src' / name).read_text(), f))
     print('built', name)
+# Тактильный отклик — один файл для приложения и панели (панель обслуживается из admin/).
+(root / 'admin' / 'haptics.js').write_text((root / 'haptics.js').read_text())
+print('copied haptics.js -> admin/')
