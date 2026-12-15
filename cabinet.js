@@ -265,7 +265,7 @@
     if (!/^[A-Za-z]+(?:[ '\-][A-Za-z]+)*$/.test(v('name'))) { toast('ФИО: только латинские буквы, без цифр и символов'); form.elements.name.focus(); return; }
     if (v('birth')) { const bd = new Date(v('birth')), lim = new Date(); lim.setFullYear(lim.getFullYear() - 14); if (isNaN(bd) || bd > lim) { toast('Регистрация доступна с 14 лет'); form.elements.birth.focus(); return; } }
     if (v('email') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v('email'))) { toast('Проверьте адрес почты'); form.elements.email.focus(); return; }
-    if (v('phone').replace(/\D/g, '').length < 10) { toast('Проверьте номер телефона'); form.elements.phone.focus(); return; }
+    if (v('phone') && v('phone').replace(/\D/g, '').length < 10) { toast('Проверьте номер телефона'); form.elements.phone.focus(); return; }
     ['name', 'birth', 'sex', 'phone', 'email', 'city'].forEach(k => { PATIENT[k] = v(k); });
     PATIENT.photo = draftPhoto;
     sync(); toast('Данные сохранены'); document.querySelector('#screen-personal [data-action="back"]')?.click();

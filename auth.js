@@ -7,6 +7,19 @@
   /* Упрощённая регистрация, пока не подключена отправка SMS и писем: шаги «код из SMS» и «подтверждение email»
      пропускаются. Когда провайдеры будут подключены, поставьте true — шаги вернутся без других правок. */
   const SMS_CODE_ON = false, EMAIL_CONFIRM_ON = false;
+  /* Способ входа: 'login' — логин и пароль (пока нет SMS), 'phone' — номер телефона (и код из SMS, если SMS_CODE_ON).
+     Аккаунты с логином хранятся под ключом '@логин', с телефоном — под номером. Пароль хранится только как хеш PBKDF2. */
+  const AUTH_MODE = 'login', BYLOGIN = AUTH_MODE === 'login', START = BYLOGIN ? 'login' : 'phone';
+  const LOGIN_RE = /^[a-z0-9._]{3,20}$/, PW_MIN = 6;
+  const hashPw = async (pw, salt) => {
+    const enc = new TextEncoder(), s0 = salt ? Uint8Array.from(atob(salt), c => c.charCodeAt(0)) : crypto.getRandomValues(new Uint8Array(16));
+    const k = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: s0, iterations: 150000 }, k, 256);
+    const b = x => btoa(String.fromCharCode(...new Uint8Array(x)));
+    return { s: b(s0), h: b(bits) };
+  };
+  const checkPw = async (a, pw) => { if (!a || !a.pw) return false; const r = await hashPw(pw, a.pw.s); let d = r.h.length ^ a.pw.h.length; for (let i = 0; i < r.h.length; i++) d |= r.h.charCodeAt(i) ^ (a.pw.h.charCodeAt(i) || 0); return d === 0; };
+  const telOf = a => String(a.phone).startsWith('@') ? (a.tel ? full(a.tel) : '') : full(a.phone);
   const SEED = { phone: '77123456', last: 'Morozova', first: 'Elena', mid: 'Sergeevna', birth: '1994-03-14', sex: 'Женский', city: 'Ереван', email: 'elena.morozova@example.com', emailOk: true, photo: 'assets/avatar_woman.jpg' };
   const CITIES = ['Ереван', 'Гюмри', 'Ванадзор', 'Вагаршапат', 'Абовян', 'Капан', 'Раздан', 'Армавир', 'Гавар', 'Артик', 'Чаренцаван', 'Севан', 'Масис', 'Арташат', 'Иджеван', 'Горис', 'Ашдарак', 'Дилижан', 'Джермук'];
   const NAME_RE = /^[A-Za-z]+(?:[ '\-][A-Za-z]+)*$/;
@@ -27,22 +40,42 @@
   function applyAcct(a) {
     const P = window.PATIENT; if (!P) return;
     P.name = [a.last, a.first, a.mid].filter(Boolean).join(' ');
-    P.birth = a.birth; P.sex = a.sex; P.phone = full(a.phone); P.email = a.email; P.city = a.city; P.photo = a.photo || null;
+    P.birth = a.birth; P.sex = a.sex; P.phone = telOf(a); P.email = a.email; P.city = a.city; P.photo = a.photo || null;
     window.cabSync && window.cabSync();
   }
   function saveFromPatient() {
     const ph = LS.get('hk_session'); if (!ph) return;
     const a = accts()[ph]; if (!a) return; const P = window.PATIENT, w = P.name.trim().split(/\s+/);
     Object.assign(a, { last: w[0] || '', first: w[1] || '', mid: w.slice(2).join(' '), birth: P.birth, sex: P.sex, email: P.email, city: P.city, photo: P.photo && P.photo.startsWith('blob:') ? null : P.photo });
+    if (String(a.phone).startsWith('@')) { const t = String(P.phone || '').replace(/\D/g, ''); a.tel = t.length >= 8 ? t.slice(-8) : ''; }
     saveAcct(a);
   }
 
   /* ---------- разметка ---------- */
   const layer = document.createElement('section');
   layer.className = 'au'; layer.id = 'auth'; layer.hidden = true;
+  const LANGBTN = '<button class="au-lang glass" id="auLang" type="button" aria-label="Language"><svg><use href="#i-globe"/></svg><span id="auLangName" data-no-i18n></span></button>';
   layer.innerHTML = `
+  <div class="au-step" data-step="login">
+    ${BYLOGIN ? LANGBTN : ''}
+    <div class="au-body">
+      <img class="au-logo" src="assets/icons/login-logo.png" alt="HealKap">
+      <h1>Вход в HealKap</h1>
+      <p class="au-sub">Введите логин и пароль.</p>
+      <form class="pi frost au-form" id="auLoginForm" novalidate>
+        <label class="pi-row"><span>Логин</span><input name="login" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Ваш логин"></label>
+        <label class="pi-row"><span>Пароль</span><input name="pw" type="password" autocomplete="current-password" placeholder="Пароль"></label>
+      </form>
+      <p class="au-err" id="auLoginErr" role="alert"></p>
+      <button class="au-cta" id="auLoginGo">Войти</button>
+      <button class="au-link" data-au="toReg">Нет аккаунта? Зарегистрироваться</button>
+    </div>
+    <div class="au-foot">
+      <p class="au-fine">Продолжая, вы соглашаетесь с условиями использования и политикой конфиденциальности.</p>
+    </div>
+  </div>
   <div class="au-step" data-step="phone">
-    <button class="au-lang glass" id="auLang" type="button" aria-label="Language"><svg><use href="#i-globe"/></svg><span id="auLangName" data-no-i18n></span></button>
+    ${BYLOGIN ? '' : LANGBTN}
     <div class="au-body">
       <img class="au-logo" src="assets/icons/login-logo.png" alt="HealKap">
       <h1>Вход в HealKap</h1>
@@ -73,8 +106,12 @@
   <div class="au-step au-scroll" data-step="reg">
     <div class="au-body">
       <h1>Регистрация</h1>
-      <p class="au-sub">Расскажите немного о себе. Номер <b id="auRegPhone"></b>${SMS_CODE_ON ? ' подтверждён.' : ''}</p>
+      <p class="au-sub">${BYLOGIN ? 'Придумайте логин и пароль и расскажите немного о себе.' : `Расскажите немного о себе. Номер <b id="auRegPhone"></b>${SMS_CODE_ON ? ' подтверждён.' : ''}`}</p>
       <form class="pi frost au-form" id="auForm" novalidate>
+        ${BYLOGIN ? `<label class="pi-row"><span>Логин</span><input name="login" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Латиница, цифры, . и _"></label>
+        <label class="pi-row"><span>Пароль</span><input name="pw" type="password" autocomplete="new-password" placeholder="Не короче 6 символов"></label>
+        <label class="pi-row"><span>Повторите пароль</span><input name="pw2" type="password" autocomplete="new-password" placeholder="Ещё раз"></label>
+        <label class="pi-row"><span>Номер телефона</span><input name="tel" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="Необязательно"></label>` : ''}
         <label class="pi-row"><span>Фамилия</span><input name="last" autocomplete="family-name" placeholder="Только латинские буквы" required></label>
         <label class="pi-row"><span>Имя</span><input name="first" autocomplete="given-name" placeholder="Только латинские буквы" required></label>
         <label class="pi-row"><span>Отчество</span><input name="mid" autocomplete="additional-name" placeholder="Если есть, латиницей"></label>
@@ -89,7 +126,7 @@
       <label class="au-agree"><input type="checkbox" id="auAgree"><i></i><span>Я согласен(на) на обработку персональных данных</span></label>
       <p class="au-err" id="auRegErr" role="alert"></p>
       <button class="au-cta" id="auReg">Зарегистрироваться</button>
-      ${SMS_CODE_ON ? '' : '<button class="au-link" data-au="toPhone">Изменить номер</button>'}
+      ${BYLOGIN ? '<button class="au-link" data-au="toLogin">Уже есть аккаунт? Войти</button>' : SMS_CODE_ON ? '' : '<button class="au-link" data-au="toPhone">Изменить номер</button>'}
     </div>
   </div>
   <div class="au-step" data-step="mail">
@@ -122,7 +159,7 @@
 
   const steps = {}; layer.querySelectorAll('.au-step').forEach(s => steps[s.dataset.step] = s);
   let cur = 'phone';
-  function go(n) { cur = n; Object.entries(steps).forEach(([k, el]) => el.classList.toggle('on', k === n)); const f = { phone: 'auPhone', code: 'auCode' }[n]; if (f) setTimeout(() => $(f).focus({ preventScroll: true }), 350); }
+  function go(n) { cur = n; Object.entries(steps).forEach(([k, el]) => el.classList.toggle('on', k === n)); const f = { phone: 'auPhone', code: 'auCode' }[n]; if (n === 'login') setTimeout(() => $('auLoginForm').elements.login.focus({ preventScroll: true }), 360); if (f) setTimeout(() => $(f).focus({ preventScroll: true }), 350); }
 
   /* ---------- шаг 1: телефон ---------- */
   let phone = '';
@@ -167,8 +204,32 @@
   $('auResend').addEventListener('click', () => { sendCode(); toast('Код отправлен повторно'); });
   let sw0 = null;
   layer.addEventListener('touchstart', e => { e.stopPropagation(); const t = e.touches[0]; sw0 = t.clientX - layer.getBoundingClientRect().left < 44 ? { x: t.clientX, y: t.clientY } : null; }, { passive: true });
-  layer.addEventListener('touchend', e => { if (!sw0) return; const t = e.changedTouches[0]; const dx = t.clientX - sw0.x, dy = Math.abs(t.clientY - sw0.y); sw0 = null; if (dx > 70 && dy < 60 && (cur === 'code' || cur === 'reg')) { clearInterval(tick); go('phone'); } }, { passive: true });
-  layer.addEventListener('click', e => { const b = e.target.closest('[data-au]'); if (b && b.dataset.au === 'toPhone') { clearInterval(tick); go('phone'); } });
+  layer.addEventListener('touchend', e => { if (!sw0) return; const t = e.changedTouches[0]; const dx = t.clientX - sw0.x, dy = Math.abs(t.clientY - sw0.y); sw0 = null; if (dx > 70 && dy < 60 && (cur === 'code' || cur === 'reg')) { clearInterval(tick); go(START); } }, { passive: true });
+  layer.addEventListener('click', e => {
+    const b = e.target.closest('[data-au]'); if (!b) return;
+    if (b.dataset.au === 'toPhone') { clearInterval(tick); go('phone'); }
+    else if (b.dataset.au === 'toReg') openReg();
+    else if (b.dataset.au === 'toLogin') go('login');
+  });
+
+  /* ---------- вход по логину и паролю ---------- */
+  const LF = $('auLoginForm');
+  LF.elements.login.addEventListener('input', e => { const c = e.target.value.toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 20); if (c !== e.target.value) e.target.value = c; $('auLoginErr').textContent = ''; });
+  LF.elements.pw.addEventListener('input', () => { $('auLoginErr').textContent = ''; });
+  let loginBusy = false;
+  async function doLogin() {
+    if (loginBusy) return;
+    const lg = LF.elements.login.value.trim(), pw = LF.elements.pw.value;
+    if (!lg || !pw) { $('auLoginErr').textContent = 'Введите логин и пароль'; return; }
+    loginBusy = true; $('auLoginGo').disabled = true;
+    try {
+      const a = accts()['@' + lg];
+      if (await checkPw(a, pw)) { LF.reset(); login(a); }
+      else { $('auLoginErr').textContent = 'Неверный логин или пароль'; LF.elements.pw.value = ''; LF.elements.pw.focus(); }
+    } finally { loginBusy = false; $('auLoginGo').disabled = false; }
+  }
+  $('auLoginGo').addEventListener('click', doLogin);
+  LF.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doLogin(); } });
 
   /* ---------- шаг 3: регистрация ---------- */
   const F = $('auForm'); let sex = '';
@@ -180,10 +241,23 @@
     for (let i = new Date().getFullYear() - 14; i >= 1920; i--) y.insertAdjacentHTML('beforeend', `<option>${i}</option>`);
   })();
   F.querySelectorAll('[data-sex]').forEach(b => b.addEventListener('click', () => { sex = b.dataset.sex; F.querySelectorAll('[data-sex]').forEach(x => x.classList.toggle('on', x === b)); }));
-  function openReg() { $('auRegPhone').textContent = full(phone); $('auRegErr').textContent = ''; steps.reg.scrollTop = 0; go('reg'); }
+  function openReg() { if ($('auRegPhone')) $('auRegPhone').textContent = full(phone); $('auRegErr').textContent = ''; steps.reg.scrollTop = 0; go('reg'); }
   function regErr(t, el) { $('auRegErr').textContent = t; if (el) el.focus && el.focus(); }
-  $('auReg').addEventListener('click', () => {
+  F.elements.login && F.elements.login.addEventListener('input', e => { const c = e.target.value.toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 20); if (c !== e.target.value) e.target.value = c; });
+  let regBusy = false;
+  $('auReg').addEventListener('click', async () => {
+    if (regBusy) return;
     const v = k => F.elements[k].value.trim();
+    let tel = '';
+    if (BYLOGIN) {
+      if (!LOGIN_RE.test(v('login'))) return regErr('Логин: от 3 до 20 символов — латинские буквы, цифры, точка или _', F.elements.login);
+      if (accts()['@' + v('login')]) return regErr('Этот логин уже занят', F.elements.login);
+      if (F.elements.pw.value.length < PW_MIN) return regErr('Пароль: не короче 6 символов', F.elements.pw);
+      if (F.elements.pw.value !== F.elements.pw2.value) return regErr('Пароли не совпадают', F.elements.pw2);
+      tel = v('tel').replace(/\D/g, ''); if (tel.startsWith('374') && tel.length > 8) tel = tel.slice(3); tel = tel.replace(/^0+/, '');
+      if (tel && tel.length !== 8) return regErr('Проверьте номер телефона', F.elements.tel);
+      phone = '@' + v('login');
+    }
     if (v('last').length < 2) return regErr('Укажите фамилию', F.elements.last);
     if (v('first').length < 2) return regErr('Укажите имя', F.elements.first);
     for (const k of ['last', 'first', 'mid']) if (v(k) && !NAME_RE.test(v(k))) return regErr('ФИО: только латинские буквы, без цифр и символов', F.elements[k]);
@@ -195,9 +269,10 @@
     if (!v('city')) return regErr('Выберите город', F.elements.city);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v('email'))) return regErr('Укажите корректный email', F.elements.email);
     if (emailTaken(v('email'), phone)) return regErr('Этот email уже зарегистрирован. Войдите по номеру телефона, привязанному к нему.', F.elements.email);
-    if (accts()[phone]) return regErr('На этот номер уже зарегистрирован аккаунт');
+    if (accts()[phone]) return regErr(BYLOGIN ? 'Этот логин уже занят' : 'На этот номер уже зарегистрирован аккаунт');
     if (!$('auAgree').checked) return regErr('Нужно согласие на обработку персональных данных');
     const a = { phone, last: v('last'), first: v('first'), mid: v('mid'), birth: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, sex, country: 'Армения', city: v('city'), email: v('email'), emailOk: false, token: Math.random().toString(36).slice(2) + Date.now().toString(36), photo: null };
+    if (BYLOGIN) { regBusy = true; try { a.tel = tel; a.pw = await hashPw(F.elements.pw.value); } finally { regBusy = false; } F.elements.pw.value = F.elements.pw2.value = ''; }
     if (!EMAIL_CONFIRM_ON) { a.emailOk = true; delete a.token; saveAcct(a); pending = a; login(a, true); toast('Добро пожаловать в HealKap'); return; } // без письма: email считается подтверждённым
     saveAcct(a); pending = a; showMail(a);
   });
@@ -240,7 +315,7 @@
     const ph = LS.get('hk_session'); if (!FID.supported || !ph) return false;
     try {
       const ok = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); if (!ok) { FID.supported = false; return false; }
-      const c = await navigator.credentials.create({ publicKey: { challenge: rnd(32), rp: { name: 'HealKap', id: location.hostname }, user: { id: new TextEncoder().encode(ph), name: '+374' + ph, displayName: 'HealKap' }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' }, timeout: 60000 } });
+      const c = await navigator.credentials.create({ publicKey: { challenge: rnd(32), rp: { name: 'HealKap', id: location.hostname }, user: { id: new TextEncoder().encode(ph), name: String(ph).startsWith('@') ? String(ph).slice(1) : '+374' + ph, displayName: 'HealKap' }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' }, timeout: 60000 } });
       LS.set('hk_fid', { phone: ph, id: b64(c.rawId) }); syncFace(); return true;
     } catch (_) { return false; }
   };
@@ -331,7 +406,8 @@
   }
   function open() {
     layer.hidden = false; $('auPhone').value = ''; phone = ''; $('auSend').disabled = true; pending = null; mailAt = 0;
-    go('phone'); requestAnimationFrame(() => layer.classList.add('open'));
+    LF.reset(); $('auLoginErr').textContent = '';
+    go(START); requestAnimationFrame(() => layer.classList.add('open'));
   }
   window.hkLogout = () => { saveFromPatient(); try { ['hk_session', 'hk_fid', 'hk_lock'].forEach(k => localStorage.removeItem(k)); } catch (_) {} LOCK.hide(); open(); };
   document.addEventListener('submit', e => { if (e.target.id === 'piForm') setTimeout(saveFromPatient, 0); });
