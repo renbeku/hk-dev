@@ -86,3 +86,20 @@ test('звонок: пропавший участник, посторонний 
   assert.equal((await P.post(`/api/app/chats/${U.chat}/calls`, { offer: OFFER })).json.error, 'peer_unavailable');
   await db.query(`UPDATE users SET status = 'active' WHERE id = $1`, [U['Врач'].id]);
 });
+
+test('TURN: с секретом выдаются временные логин и пароль (HMAC-SHA1), без секрета — только STUN', async () => {
+  const { createHmac } = await import('node:crypto');
+  const { iceFor } = await import('../src/ice.js');
+  const plain = (await U['Пациент'].c.get('/api/app/ice')).json.iceServers;
+  assert.ok(plain.length && plain.every((s) => !s.credential), 'без секрета паролей нет');
+  const cfg = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }], turnSecret: 'test-secret', turnHost: 'healk.site', turnPort: 3478, turnTlsPort: 5349 };
+  const ice = iceFor(cfg, U['Пациент'].id);
+  const t = ice.find((s) => s.credential);
+  assert.deepEqual(t.urls, ['turn:healk.site:3478?transport=udp', 'turn:healk.site:3478?transport=tcp', 'turns:healk.site:5349?transport=tcp']);
+  const [exp] = t.username.split(':');
+  assert.ok(+exp > Date.now() / 1000 + 3600, 'логин действует несколько часов');
+  assert.equal(t.credential, createHmac('sha1', 'test-secret').update(t.username).digest('base64'));
+  assert.ok(!JSON.stringify(ice).includes('test-secret'), 'секрет не отдаётся');
+  assert.equal(iceFor({ ...cfg, turnTlsPort: 0 }, 'x').find((s) => s.credential).urls.length, 2, 'без TLS — только 3478');
+  assert.deepEqual(iceFor({ ...cfg, turnSecret: '' }, 'x'), cfg.iceServers);
+});

@@ -4,6 +4,7 @@
 # Все настройки — переменные окружения (значения по умолчанию в скобках):
 #   HK_DOMAIN (healk.site)  HK_APP_DIR (/opt/healkap)  HK_ENV_DIR (/etc/healkap)  HK_PORT (3100)
 #   HK_DB_NAME (healkap)    HK_SWAP_MB (1024)          HK_SKIP_NGINX (0)           HK_SKIP_SWAP (0)
+#   HK_SKIP_TURN (0) — не ставить TURN-сервер для звонков;  HK_TURN_PUBLIC_IP — внешний IP, если не определился сам
 # Секреты создаются на сервере и в репозиторий не попадают.
 set -euo pipefail
 
@@ -300,6 +301,9 @@ NGX
   nginx -t && systemctl reload nginx
 fi
 
+log "TURN-сервер для звонков (coturn)"
+bash "$HK_APP_DIR/server/deploy/turn.sh" || echo "TURN не настроился (звонки в одной сети работают и без него). Повторить: bash $HK_APP_DIR/server/deploy/turn.sh"
+
 log "8/8 Проверка"
 sleep 2
 curl -fsS "http://127.0.0.1:$HK_PORT/api/health" || { echo "API не отвечает. Смотрите: journalctl -u healkap-api -n 50"; exit 1; }
@@ -314,4 +318,5 @@ cat <<DONE
   3) Перенос на другой сервер: см. server/docs/DEPLOY_AND_MIGRATION.md
   4) Перед боевым запуском: уберите HK_TEST_SMS_CODE из $ENV_FILE и подключите SMS-провайдера.
   5) Консоль сервера в панели (кнопка в шапке) по умолчанию выключена. Включить: healkap-console on
+  6) Звонки через TURN: откройте в файрволе провайдера 3478 UDP/TCP, 5349 TCP, 49160-49959 UDP.
 DONE
