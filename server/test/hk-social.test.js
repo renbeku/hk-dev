@@ -13,8 +13,8 @@ after(async () => { await app.close(); await db.end(); });
 
 let n = 0;
 async function user(name = 'Soc User') {
-  const c = new Client(app), login = 'soc.user' + ++n, [last, first] = name.split(' ');
-  assert.equal((await c.post('/api/app/auth/register', { login, password: 'secret1', last, first, mid: '', birth: '1990-01-01', sex: 'Женский', city: 'Ереван', email: `soc${n}@example.com`, phone: '' })).status, 200);
+  const c = new Client(app), login = 'soc_user' + ++n, [last, first] = name.split(' ');
+  assert.equal((await c.post('/api/app/auth/register', { login, password: 'Secret12', last, first, mid: '', birth: '1990-01-01', sex: 'Женский', city: 'Ереван', email: `soc${n}@example.com`, phone: '' })).status, 200);
   return c;
 }
 async function send(channels, audience, body) {
@@ -61,7 +61,7 @@ test('лайки, просмотры и комментарии к посту Hea
 
 test('пост только в чат или лично другому человеку недоступен для лайков и комментариев', async () => {
   const a = await user(), b = await user();
-  const bid = (await db.query(`SELECT id FROM users WHERE login = $1`, ['soc.user' + n])).rows[0].id;
+  const bid = (await db.query(`SELECT id FROM users WHERE login = $1`, ['soc_user' + n])).rows[0].id;
   const chatOnly = await send(['chat'], { type: 'all' }, 'Только в чат');
   assert.equal((await a.post(`/api/app/hk/posts/${chatOnly}/like`, { on: true })).status, 404);
   const personal = await send(['chat'], { type: 'users', ids: [bid] }, 'Лично');

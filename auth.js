@@ -10,7 +10,10 @@
   /* Способ входа: 'login' — логин и пароль (пока нет SMS), 'phone' — номер телефона (и код из SMS, если SMS_CODE_ON).
      Аккаунты с логином хранятся под ключом '@логин', с телефоном — под номером. Пароль хранится только как хеш PBKDF2. */
   const AUTH_MODE = 'login', BYLOGIN = AUTH_MODE === 'login', START = BYLOGIN ? 'login' : 'phone';
-  const LOGIN_RE = /^[a-z0-9._]{3,20}$/, PW_MIN = 6;
+  const LOGIN_RE = /^[A-Za-z0-9_]{3,16}$/, PW_MIN = 8;
+  // Пароль: от 8 символов, только латинские буквы и цифры, обязательно хотя бы одна цифра и одна заглавная буква.
+  const PW_RULES = [['len', v => v.length >= PW_MIN], ['up', v => /[A-Z]/.test(v)], ['dig', v => /[0-9]/.test(v)]];
+  const pwProblem = v => v.length < PW_MIN ? 'Пароль: не короче 8 символов' : /[^A-Za-z0-9]/.test(v) ? 'Пароль: только латинские буквы и цифры' : !/[A-Z]/.test(v) ? 'Пароль: нужна хотя бы одна заглавная латинская буква' : !/[0-9]/.test(v) ? 'Пароль: нужна хотя бы одна цифра' : '';
   /* Сервер: вход и регистрация по логину идут через API (аккаунты хранятся на сервере и видны в панели).
      На устройстве остаётся только копия профиля для показа. Пароль на устройстве не хранится. */
   const api = async (method, url, body) => {
@@ -118,9 +121,9 @@
       <p class="au-sub" id="auRegSub">${BYLOGIN ? 'Придумайте логин и пароль и расскажите немного о себе.' : `Расскажите немного о себе. Номер <b id="auRegPhone"></b>${SMS_CODE_ON ? ' подтверждён.' : ''}`}</p>
       ${BYLOGIN ? `<div class="au-seg au-role" role="radiogroup" aria-label="Тип аккаунта"><button type="button" data-role="patient" class="on">Пациент</button><button type="button" data-role="doctor">Врач</button><button type="button" data-role="clinic">Медцентр</button></div>` : ''}
       <form class="pi frost au-form" id="auForm" novalidate>
-        ${BYLOGIN ? `<label class="pi-row"><span>Логин</span><input name="login" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Латиница, цифры, . и _"></label>
-        <label class="pi-row"><span>Пароль</span><input name="pw" type="password" autocomplete="new-password" placeholder="Не короче 6 символов"></label>
-        <label class="pi-row"><span>Повторите пароль</span><input name="pw2" type="password" autocomplete="new-password" placeholder="Ещё раз"></label>
+        ${BYLOGIN ? `<label class="pi-row"><span>Логин</span><input name="login" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Латиница, цифры и _, 3–16 символов" maxlength="16"></label>
+        <label class="pi-row"><span>Пароль</span><input name="pw" type="password" autocomplete="new-password" placeholder="Латиница и цифры" maxlength="64"><span class="au-rules" id="auPwRules"><i data-r="len">8+ символов</i><i data-r="up">Заглавная буква</i><i data-r="dig">Цифра</i></span></label>
+        <label class="pi-row"><span>Повторите пароль</span><input name="pw2" type="password" autocomplete="new-password" placeholder="Ещё раз" maxlength="64"></label>
         <label class="pi-row"><span>Номер телефона</span><input name="tel" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="Необязательно"></label>
         <label class="pi-row" data-for="clinic"><span>Название медцентра</span><input name="clinicName" autocomplete="organization" placeholder="Как на вывеске"></label>` : ''}
         <label class="pi-row" data-for="patient doctor"><span>Фамилия</span><input name="last" autocomplete="family-name" placeholder="Только латинские буквы" required></label>
@@ -186,6 +189,13 @@
     if (b.dataset.lg !== curL[0]) { try { localStorage.setItem('hk_lang', b.dataset.lg); } catch (_) {} location.reload(); } else lgBox.hidden = true;
   });
 
+  /* Кнопка «показать пароль» у каждого поля пароля. */
+  const EYE = '<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/><path class="eye-off" d="M4 4l16 16"/></g></svg>';
+  layer.querySelectorAll('input[type=password]').forEach(inp => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'au-eye'; b.innerHTML = EYE; b.setAttribute('aria-label', 'Показать пароль');
+    b.addEventListener('click', e => { e.preventDefault(); const show = inp.type === 'password'; inp.type = show ? 'text' : 'password'; b.classList.toggle('on', show); b.setAttribute('aria-label', show ? 'Скрыть пароль' : 'Показать пароль'); inp.focus({ preventScroll: true }); });
+    inp.classList.add('has-eye'); inp.insertAdjacentElement('afterend', b); inp.parentElement.classList.add('pi-pw');
+  });
   const steps = {}; layer.querySelectorAll('.au-step').forEach(s => steps[s.dataset.step] = s);
   let cur = 'phone';
   function go(n) { cur = n; Object.entries(steps).forEach(([k, el]) => el.classList.toggle('on', k === n)); const f = { phone: 'auPhone', code: 'auCode' }[n]; if (n === 'login') setTimeout(() => $('auLoginForm').elements.login.focus({ preventScroll: true }), 360); if (f) setTimeout(() => $(f).focus({ preventScroll: true }), 350); }
@@ -306,15 +316,21 @@
   $('auCap').addEventListener('input', e => { const c = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c !== e.target.value) e.target.value = c; });
   function openReg() { if ($('auRegPhone')) $('auRegPhone').textContent = full(phone); $('auRegErr').textContent = ''; steps.reg.scrollTop = 0; newCaptcha(); go('reg'); }
   function regErr(t, el) { $('auRegErr').textContent = t; if (el) el.focus && el.focus(); }
-  F.elements.login && F.elements.login.addEventListener('input', e => { const c = e.target.value.toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 20); if (c !== e.target.value) e.target.value = c; });
+  F.elements.login && F.elements.login.addEventListener('input', e => { const c = e.target.value.replace(/[^A-Za-z0-9_]/g, '').slice(0, 16); if (c !== e.target.value) e.target.value = c; });
+  // Пароль: лишние символы не вводятся, подсказки под полем загораются по мере выполнения правил.
+  if (F.elements.pw) {
+    ['pw', 'pw2'].forEach(k => F.elements[k].addEventListener('input', e => { const c = e.target.value.replace(/[^A-Za-z0-9]/g, ''); if (c !== e.target.value) { e.target.value = c; regErr('В пароле можно только латинские буквы и цифры'); } }));
+    const paintRules = () => { const v = F.elements.pw.value; PW_RULES.forEach(([k, ok]) => $('auPwRules').querySelector(`[data-r=${k}]`).classList.toggle('ok', ok(v))); };
+    F.elements.pw.addEventListener('input', paintRules); paintRules();
+  }
   let regBusy = false;
   $('auReg').addEventListener('click', async () => {
     if (regBusy) return;
     const v = k => F.elements[k].value.trim();
     let tel = '';
     if (BYLOGIN) {
-      if (!LOGIN_RE.test(v('login'))) return regErr('Логин: от 3 до 20 символов — латинские буквы, цифры, точка или _', F.elements.login);
-      if (F.elements.pw.value.length < PW_MIN) return regErr('Пароль: не короче 6 символов', F.elements.pw);
+      if (!LOGIN_RE.test(v('login'))) return regErr('Логин: от 3 до 16 символов — латинские буквы, цифры и _', F.elements.login);
+      if (pwProblem(F.elements.pw.value)) return regErr(pwProblem(F.elements.pw.value), F.elements.pw);
       if (F.elements.pw.value !== F.elements.pw2.value) return regErr('Пароли не совпадают', F.elements.pw2);
       tel = v('tel').replace(/\D/g, ''); if (tel.startsWith('374') && tel.length > 8) tel = tel.slice(3); tel = tel.replace(/^0+/, '');
       if (tel && tel.length !== 8) return regErr('Проверьте номер телефона', F.elements.tel);

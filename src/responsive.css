@@ -642,6 +642,15 @@ html[lang=ar] body *,html[lang=he] body *{unicode-bidi:plaintext}
 .au-seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
 .au-seg button{height:38px;border-radius:555px;font-size:15px;font-weight:510;color:#fff;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);transition:background .2s,box-shadow .2s}
 .au-seg button.on{background:rgba(5,127,249,.28);border-color:rgba(5,127,249,.8);box-shadow:0 0 16px rgba(5,127,249,.35)}
+.pi-pw{position:relative}
+.pi-row input.has-eye{padding-right:44px}
+.au-eye{position:absolute;right:-6px;top:22px;width:40px;height:40px;display:grid;place-items:center;color:rgba(255,255,255,.55);background:none;border:0;border-radius:50%}
+.au-eye svg{width:21px;height:21px}
+.au-eye.on{color:#fff}.au-eye.on .eye-off{display:none}
+.pi-row .au-rules{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.au-rules i{font-style:normal;font-size:12px;line-height:16px;font-weight:510;padding:3px 9px;border-radius:555px;color:rgba(255,255,255,.55);background:rgba(255,255,255,.07);transition:background .2s,color .2s}
+.au-rules i.ok{color:#7fe0c6;background:rgba(127,224,198,.14)}
+.au-rules i.ok::before{content:"✓ "}
 .au-form [hidden],.au-note[hidden]{display:none!important}
 .au-role{grid-template-columns:repeat(3,minmax(0,1fr));margin:-8px 0 14px}
 .au-form textarea{width:100%;margin-top:2px;padding:0;font:inherit;font-size:15px;font-weight:510;color:#fff;background:none;border:0;outline:0;resize:none}

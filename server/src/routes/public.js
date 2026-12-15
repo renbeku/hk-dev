@@ -118,8 +118,11 @@ export default async function (app) {
   });
 
   // ---- Вход в приложение по логину и паролю (пока нет SMS). Аккаунт — пациент; врачей и клиники заводит панель. ----
-  const loginSchema = { type: 'string', pattern: '^[a-z0-9._]{3,20}$' };
-  const pwSchema = { type: 'string', minLength: 6, maxLength: 128 };
+  // Ник: латинские буквы, цифры и _, от 3 до 16 символов (без учёта регистра: хранится строчными).
+  // Пароль: от 8 символов, только латинские буквы и цифры, хотя бы одна цифра и одна заглавная буква.
+  // Старые аккаунты (с точкой в нике или коротким паролем) входят как раньше: правила действуют только при регистрации.
+  const loginSchema = { type: 'string', pattern: '^[A-Za-z0-9_]{3,16}$' };
+  const pwSchema = { type: 'string', minLength: 8, maxLength: 64, pattern: '^(?=.*[0-9])(?=.*[A-Z])[A-Za-z0-9]+$' };
   const nameSchema = { type: 'string', maxLength: 40, pattern: "^[A-Za-z]+(?:[ '\\-][A-Za-z]+)*$" };
   // Простые запросы с другого сайта не пройдут: нужен нестандартный заголовок (браузер требует предварительную проверку CORS).
   const csrf = async (req) => { if (req.headers['x-hk-csrf'] !== '1') throw new HttpError(403, 'csrf'); };
@@ -150,7 +153,7 @@ export default async function (app) {
       specialty: text(80), experience: { type: 'integer', minimum: 0, maximum: 70 }, license: text(80), about: text(1000),
       clinicName: anyName, address: text(200), contact: text(80), ...captchaFields } } },
   }, async (req, reply) => {
-    const b = req.body, role = b.role || 'patient', pro = role !== 'patient';
+    const b = { ...req.body, login: req.body.login.toLowerCase() }, role = b.role || 'patient', pro = role !== 'patient';
     // Тот же переключатель панели «Регистрация в приложении», что и для входа по телефону: выключен — новых аккаунтов нет.
     const am = (await db.query("SELECT value FROM platform_settings WHERE key = 'auth_methods'")).rows[0]?.value;
     if (am && am.phoneRegistration === false) throw new HttpError(403, 'registration_disabled');

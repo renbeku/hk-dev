@@ -35,7 +35,7 @@ function decrypt(body, ua, auth) {
 test('подписка на уведомления и push при сообщении от HealKap', async () => {
   assert.equal((await new Client(app).get('/api/public/push-key')).json.key, vapid.publicKey);
   const pat = new Client(app);
-  assert.equal((await pat.post('/api/app/auth/register', { login: 'push.user', password: 'secret1', last: 'Push', first: 'User', mid: '', birth: '1990-01-01', sex: 'Мужской', city: 'Ереван', email: 'push@example.com', phone: '' })).status, 200);
+  assert.equal((await pat.post('/api/app/auth/register', { login: 'push_user', password: 'Secret12', last: 'Push', first: 'User', mid: '', birth: '1990-01-01', sex: 'Мужской', city: 'Ереван', email: 'push@example.com', phone: '' })).status, 200);
 
   const ua = createECDH('prime256v1'); ua.generateKeys(); const auth = randomBytes(16);
   const sub = { endpoint: 'https://web.push.apple.com/QGx-test', keys: { p256dh: ua.getPublicKey('base64url'), auth: auth.toString('base64url') } };
