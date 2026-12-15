@@ -364,10 +364,17 @@ header.top h1, .owner-name, main > .row h2 { text-shadow:0 0 2px rgba(0,0,0,.8),
 .row-card { border-radius:999px !important; }
 /* Записи журналов — карточки с теми же углами, что и блоки выше. */
 .card.log { border-radius:34px !important; }
-.row-card { padding:10px 26px 10px 10px; gap:14px; min-height:76px; }
+.row-card { padding:10px 22px 10px 10px; gap:12px; height:76px; min-height:76px; }
 .row-card .avatar { width:56px; height:56px; font-size:21px; }
 .row-card .rc-text { min-width:0; flex:1; }
-.row-card .rc-text b { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; word-break:break-word; }
+.row-card .rc-text { gap:3px; }
+.row-card .rc-text b, .row-card .rc-text small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.2; }
+.row-card .rc-text b { font-size:17px; }
+.row-card .rc-text small { font-size:14px; }
+.row-card .rc-text.two { gap:2px; }
+.row-card .rc-text.two b { white-space:normal; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; font-size:15px; line-height:1.15; word-break:break-word; }
+.row-card .rc-text.two small { font-size:12.5px; }
+.row-card > .status { flex:none; font-size:11px; padding:6px 12px; letter-spacing:.04em; }
 .card.log { padding:16px 20px; }
 
 /* Карточка аккаунта: кнопки одна под другой, одинаковой ширины */

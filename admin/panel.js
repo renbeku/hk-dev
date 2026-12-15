@@ -262,6 +262,15 @@ async function pgHome(el) {
 }
 
 const ROLE_RU = { doctor: 'Врач', patient: 'Пациент', clinic: 'Медцентр', admin: 'Администратор', superadmin: 'Владелец' };
+// Строки-капсулы одной высоты: длинное имя сначала чуть уменьшается (до 15 px); если всё равно не влезает —
+// переносится на вторую строку, подпись под ним мельче. Высота строки при этом не меняется.
+function fitRowText(root) {
+  for (const t of root.querySelectorAll('.row-card .rc-text b')) {
+    let fs = 17;
+    while (t.scrollWidth > t.clientWidth && fs > 15) { fs -= 0.5; t.style.fontSize = fs + 'px'; }
+    if (t.scrollWidth > t.clientWidth) { t.style.fontSize = ''; t.closest('.rc-text').classList.add('two'); }
+  }
+}
 async function pgAccounts(el) {
   const f = { kind: '', q: '' };
   const out = h('div');
@@ -271,6 +280,7 @@ async function pgAccounts(el) {
       const st = a.status === 'deleted' ? ['Удалён', 'red'] : a.status === 'suspended' ? ['Заблокирован', 'red'] : a.status === 'invited' ? ['Приглашён', 'gold'] : ['requested', 'recommended'].includes(a.verify_status) ? ['На проверке', 'gold'] : a.status === 'revoked' ? ['Отозван', 'red'] : ['Активен', 'green'];
       return h('button', { class: 'row-card', onclick: () => accountModal(a) }, h('span', { class: 'avatar' }, initial(a.display_name)), h('span', { class: 'rc-text' }, h('b', {}, a.display_name || 'Без имени'), h('small', {}, ROLE_RU[a.role], a.plan ? ' · ' + a.plan : '', a.verified ? ' · проверен' : '')), pill(st[0], st[1]));
     })) : h('p', { class: 'muted' }, 'Ничего не найдено'));
+    requestAnimationFrame(() => fitRowText(out));
   };
   const accountModal = async (a) => {
     const deleted = a.status === 'deleted';
