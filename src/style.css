@@ -210,7 +210,7 @@ img{display:block}
 .media-head .ava .ini{font-size:12px}
 /* marketplace */
 .cart-btn{position:relative}
-.cart-count{position:absolute;top:-3px;right:-3px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#ff7a2f;font-size:10px;font-weight:700;display:grid;place-items:center;transform:scale(0);transition:transform .2s}
+.cart-count{position:absolute;top:-3px;right:-3px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#0a84ff;color:#fff;font-size:10px;font-weight:700;display:grid;place-items:center;transform:scale(0);transition:transform .2s}
 .cart-count.show{transform:scale(1)}
 #marketChips{margin-top:2px}
 .products{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}
@@ -256,7 +256,7 @@ img{display:block}
 .ci-top small{font-size:10.5px;color:var(--dim)}
 .ci-bot{margin-top:4px}
 .ci-prev{flex:1;min-width:0;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ci-bot em{font-style:normal;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:#ff7a2f;font-size:11px;font-weight:700;display:grid;place-items:center}
+.ci-bot em{font-style:normal;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:#0a84ff;color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center}
 .ci-read{width:16px;height:16px;color:#6fb0ff}
 
 /* chat screen */

@@ -9,84 +9,8 @@
   const fmtSize = b => b > 1048576 ? (b / 1048576).toFixed(1) + ' МБ' : Math.max(1, Math.round(b / 1024)) + ' КБ';
   const wave = n => Array.from({ length: n }, (_, i) => 25 + Math.round(Math.abs(Math.sin(i * 1.7 + n) * 60) + (i * 37 % 15)));
 
-  const YEREVAN = { lat: 40.1776, lng: 44.5126 };
 
-  const chats = [
-    { doc: 0, online: true, unread: 2, msgs: [
-      { me: true, type: 'text', text: 'Здравствуйте! Можно записаться на чистку на этой неделе?', t: ago(190) },
-      { me: false, type: 'text', text: 'Добрый день! Да, есть окно в четверг в 15:30. Подойдёт?', t: ago(185) },
-      { me: true, type: 'voice', dur: 7, bars: wave(28), t: ago(180) },
-      { me: false, type: 'geo', lat: YEREVAN.lat, lng: YEREVAN.lng, label: 'Клиника HealKap, ул. Абовяна 12', t: ago(42) },
-      { me: false, type: 'doc', name: 'Памятка_перед_приёмом.pdf', size: 248000, t: ago(41) },
-      { me: false, type: 'text', text: 'Отправил адрес и памятку. Жду вас в четверг 🙂', t: ago(40) },
-    ] },
-    { doc: 1, online: true, unread: 0, msgs: [
-      { me: false, type: 'photo', src: A + 'p3.jpg', t: ago(300) },
-      { me: false, type: 'text', text: 'Вот этот набор для отбеливания я рекомендую после чистки.', t: ago(299) },
-      { me: true, type: 'text', text: 'Спасибо! Закажу в маркетплейсе', t: ago(290) },
-    ] },
-    { doc: 2, online: false, unread: 1, msgs: [
-      { me: false, type: 'voice', dur: 14, bars: wave(28), t: ago(1440) },
-    ] },
-    { doc: 7, online: false, unread: 0, msgs: [
-      { me: true, type: 'text', text: 'Нарине Вагановна, анализы пришли, отправить вам?', t: ago(2900) },
-      { me: false, type: 'text', text: 'Да, пришлите, пожалуйста, посмотрю вечером.', t: ago(2880) },
-    ] },
-    { doc: 4, online: true, unread: 0, msgs: [
-      { me: false, type: 'call', video: true, dur: 312, t: ago(4400) },
-    ] },
-    { doc: 3, online: true, unread: 0, msgs: [
-      { me: false, type: 'text', text: 'Результаты анализов в норме, витамин D чуть ниже. Рекомендую курс.', t: ago(5200) },
-      { me: true, type: 'text', text: 'Спасибо, Мария! Начну с понедельника.', t: ago(5180) },
-    ] },
-    { doc: 5, online: false, unread: 0, msgs: [
-      { me: true, type: 'photo', src: A + 'x4.jpg', t: ago(7200) },
-      { me: false, type: 'text', text: 'Фото получила, это не опасно. Запишитесь на осмотр на следующей неделе.', t: ago(7150) },
-    ] },
-    { doc: 6, online: true, unread: 3, msgs: [
-      { me: false, type: 'text', text: 'Добрый вечер! Как самочувствие после назначенной терапии?', t: ago(8600) },
-      { me: false, type: 'text', text: 'Напишите, если головные боли возобновятся.', t: ago(8599) },
-      { me: false, type: 'text', text: 'И пришлите, пожалуйста, давление за последнюю неделю.', t: ago(8590) },
-    ] },
-    { doc: 8, online: false, unread: 0, msgs: [
-      { me: false, type: 'doc', name: 'Рекомендации_по_зрению.pdf', size: 412000, t: ago(10100) },
-      { me: true, type: 'text', text: 'Получил, благодарю!', t: ago(10080) },
-    ] },
-    { doc: 9, online: true, unread: 0, msgs: [
-      { me: true, type: 'text', text: 'Арам, подскажите, какую пасту выбрать для чувствительных зубов?', t: ago(12500) },
-      { me: false, type: 'text', text: 'Лучше с нитратом калия, без абразивов. Посмотрите в маркетплейсе.', t: ago(12480) },
-    ] },
-    { doc: 11, online: false, unread: 0, msgs: [
-      { me: false, type: 'voice', dur: 21, bars: wave(28), t: ago(15000) },
-      { me: true, type: 'text', text: 'Спасибо, всё понятно про элайнеры.', t: ago(14950) },
-    ] },
-    { doc: 12, online: false, unread: 0, msgs: [
-      { me: false, type: 'text', text: 'Напоминаю про плановый осмотр в январе.', t: ago(18000) },
-    ] },
-    { doc: 13, online: true, unread: 0, msgs: [
-      { me: false, type: 'geo', lat: YEREVAN.lat, lng: YEREVAN.lng, label: 'Клиника Дента Люкс, пр. Маштоца 30', t: ago(20500) },
-      { me: true, type: 'text', text: 'Буду вовремя, спасибо.', t: ago(20490) },
-    ] },
-    { doc: 14, online: false, unread: 0, msgs: [
-      { me: true, type: 'text', text: 'Ани, добрый день. Какие анализы сдавать натощак?', t: ago(26000) },
-      { me: false, type: 'text', text: 'Глюкоза и гормоны щитовидной железы. Не есть 8–10 часов.', t: ago(25900) },
-    ] },
-    { doc: 15, online: false, unread: 0, msgs: [
-      { me: false, type: 'call', video: false, dur: 184, t: ago(31000) },
-    ] },
-    { doc: 16, online: true, unread: 0, msgs: [
-      { me: false, type: 'text', text: 'Здравствуйте! Подтверждаю вашу запись на пятницу.', t: ago(40000) },
-    ] },
-    { doc: 10, online: false, unread: 0, msgs: [
-      { me: false, type: 'text', text: 'Клиника «Медпрайм»: ваш визит успешно завершён. Оставьте отзыв!', t: ago(52000) },
-    ] },
-  ];
-  [[0, false, true, 0, 3000], [1, true, false, 421, 5200], [3, false, false, 0, 2000], [2, true, true, 96, 9000], [5, false, true, 745, 12000]].forEach(([i, me, video, dur, t]) => { if (chats[i]) chats[i].msgs.unshift({ me, type: "call", video, dur, t: ago(t) }); });
-
-  const replies = [
-    'Понял вас, спасибо!', 'Хорошо, посмотрю и отвечу чуть позже.', 'Отлично, до встречи на приёме.',
-    'Получил. Всё выглядит нормально, но лучше показаться очно.', 'Да, конечно, пишите в любое время.',
-  ];
+  const chats = [];
 
   let active = null;
   const chatOf = id => chats.find(c => c.doc === id);
@@ -139,6 +63,7 @@
     const posts = await r.json().catch(() => []);
     let box = $('hkFeed');
     if (!box) { box = document.createElement('div'); box.id = 'hkFeed'; feed.prepend(box); }
+    const fe = $('feedEmpty'); if (fe) fe.remove();
     box.innerHTML = posts.map(p => {
       const media = (p.media || []).filter(m => m.kind === 'image' || m.kind === 'video');
       const files = (p.media || []).filter(m => m.kind !== 'image' && m.kind !== 'video');
@@ -155,7 +80,7 @@
         ${p.location ? `<a class="hk-geo" href="https://www.openstreetmap.org/?mlat=${+p.location.lat}&mlon=${+p.location.lng}#map=16/${+p.location.lat}/${+p.location.lng}" target="_blank" rel="noopener">${icon('pin')} ${esc(p.location.label || 'Геолокация')}</a>` : ''}
         <div class="post-meta"><span></span><span>${agoLabel(Math.max(0, Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5)))}</span></div>
       </article>`;
-    }).join('');
+    }).join('') || '<div class="empty glass"><b>Пока нет публикаций</b><small>Новости HealKap, врачей и медцентров появятся здесь</small></div>';
   }
 
   /* ---------- list ---------- */
@@ -206,15 +131,15 @@
     syncUnread();
     const q = $('chatSearch').value.trim().toLowerCase();
     if (listTab === 'calls') return renderCalls(q);
-    const sorted = [...chats].sort((a, b) => b.msgs.at(-1).t - a.msgs.at(-1).t)
+    const sorted = [...chats].sort((a, b) => (isHK(b) - isHK(a)) || (b.msgs.at(-1).t - a.msgs.at(-1).t))
       .filter(c => c.msgs.length && (!q || who(c.doc).full.toLowerCase().includes(q)));
     $('chatList').innerHTML = sorted.map(c => {
       const d = who(c.doc), last = c.msgs.at(-1);
-      return `<button class="chat-item glass" data-open-chat="${c.doc}">
+      return `<button class="chat-item glass${isHK(c) ? ' pinned' : ''}" data-open-chat="${c.doc}">
         <span class="ci-ava">${avaOf(d)}${c.online ? '<i class="dot-online"></i>' : ''}</span>
         <span class="ci-main">
           <span class="ci-top"><b>${d.short} ${badgeOf(d)}</b><small>${dayLabel(last.t)}</small></span>
-          <span class="ci-bot"><span class="ci-prev">${esc(preview(last))}</span>${c.unread ? `<em>${c.unread}</em>` : (last.me ? icon('check2', 'ci-read') : '')}</span>
+          <span class="ci-bot"><span class="ci-prev">${esc(preview(last))}</span>${c.unread ? `<em>${c.unread}</em>` : (last.me ? icon('check2', 'ci-read') : '')}${isHK(c) ? icon('pinned', 'ci-pin') : ''}</span>
         </span>
       </button>`;
     }).join('') || `<div class="empty glass"><b>Чатов не найдено</b><small>Попробуйте другое имя</small></div>`;
@@ -282,7 +207,7 @@
     $('screen-chat').classList.toggle('hk-chat', isHK(c));
     if (isHK(c)) markHKRead();
     $('chatAva').innerHTML = avaOf(d) + (c.online ? '<i class="dot-online"></i>' : '');
-    $('chatName').textContent = d.short;
+    $('chatName').innerHTML = `${esc(d.short)} ${badgeOf(isHK(c) ? null : d)}`;
     $('chatStatus').textContent = isHK(c) ? 'Официальный аккаунт' : c.online ? 'в сети' : 'был(а) недавно';
     $('chatStatus').classList.toggle('on', c.online);
     renderChat();
@@ -292,22 +217,7 @@
 
   function push(m) {
     m.t = new Date(); active.msgs.push(m); renderChat();
-    if (m.me) autoReply(active);
   }
-  function autoReply(c) {
-    if (c.replyTimer) return;
-    c.replyTimer = setTimeout(() => {
-      c.typing = true; if (active === c) { $('chatStatus').textContent = 'печатает…'; renderChat(); }
-      setTimeout(() => {
-        c.typing = false; c.replyTimer = null;
-        c.msgs.push({ me: false, type: 'text', text: replies[Math.floor(Math.random() * replies.length)], t: new Date() });
-        if (active === c && current === 'chat') { $('chatStatus').textContent = c.online ? 'в сети' : 'был(а) недавно'; renderChat(); }
-        else c.unread++;
-        renderList();
-      }, 1600);
-    }, 900);
-  }
-
   /* ---------- composer ---------- */
   const input = $('msgInput'), sendBtn = $('sendBtn');
   function syncSend() {
@@ -338,7 +248,7 @@
   (() => {
     const box = $('messages'); let el = null, x0 = 0, y0 = 0, dx = 0, lock = false;
     box.addEventListener('pointerdown', e => {
-      el = e.target.closest('.msg[data-mi]'); if (!el || e.target.closest('video,a,.voice')) { el = null; return; }
+      el = e.target.closest('.msg[data-mi]'); if (!el || isHK(active) || e.target.closest('video,a,.voice')) { el = null; return; }
       x0 = e.clientX; y0 = e.clientY; dx = 0; lock = false;
     });
     box.addEventListener('pointermove', e => {
@@ -357,6 +267,8 @@
       const e2 = el; setTimeout(() => e2.style.removeProperty('--p'), 250); el = null; dx = 0;
     };
     box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+    box.addEventListener('contextmenu', e => { if (isHK(active)) e.preventDefault(); });
+    box.addEventListener('dragstart', e => { if (isHK(active)) e.preventDefault(); });
   })();
 
   /* voice recording */
@@ -423,17 +335,8 @@
 
   /* ---------- attachments (Telegram-style sheet) ---------- */
   const sheet = $('attachSheet');
-  const GALLERY = [
-    { kind: 'photo', src: A + 'mountain.jpg' }, { kind: 'video', src: A + 'g9.jpg', dur: 42 }, { kind: 'photo', src: A + 'g5.jpg' },
-    { kind: 'photo', src: A + 'g7.jpg' }, { kind: 'photo', src: A + 'g10.jpg' }, { kind: 'video', src: A + 'g4.jpg', dur: 17 },
-    { kind: 'photo', src: A + 'g12.jpg' }, { kind: 'photo', src: A + 'g11.jpg' }, { kind: 'photo', src: A + 'g1.jpg' },
-    { kind: 'video', src: A + 'g6.jpg', dur: 95 }, { kind: 'photo', src: A + 'g8.jpg' }, { kind: 'photo', src: A + 'g2.jpg' },
-    { kind: 'photo', src: A + 'g3.jpg' }, { kind: 'photo', src: A + 'p3.jpg' },
-  ];
-  const RECENT = [
-    { name: 'Направление_на_КТ.pdf', size: 154000, date: 'вчера' },
-    { name: 'Договор_на_лечение.pdf', size: 402000, date: '2 дек.' },
-  ];
+  const GALLERY = [];
+  const RECENT = [];
   let attTab = 'gallery', docFilter = 'all', selected = [], myPos = null;
 
   function openSheet(tab = 'gallery') {
@@ -491,11 +394,7 @@
       h += `<img src="https://tile.openstreetmap.org/${z}/${tx + dx}/${ty + dy}.png" style="left:calc(50% + ${(dx * 256 - ox).toFixed(0)}px);top:calc(50% + ${(dy * 256 - oy).toFixed(0)}px)" alt="">`;
     return `<div class="tiles">${h}</div><span class="map-me"></span>`;
   }
-  const PLACES = [
-    { name: 'Клиника HealKap', addr: 'ул. Абовяна, 12', lat: 40.1838, lng: 44.5147 },
-    { name: 'Аптека «Натали Фарм»', addr: 'пр. Маштоца, 8', lat: 40.1812, lng: 44.5089 },
-    { name: 'Медцентр «Эребуни»', addr: 'ул. Титогради, 14', lat: 40.1579, lng: 44.5276 },
-  ];
+  const PLACES = [];
   function renderGeo() {
     const pos = myPos || { lat: 40.1792, lng: 44.4991 };
     $('attMap').innerHTML = mapTiles(pos.lat, pos.lng);
@@ -503,7 +402,7 @@
     $('geoPlaces').innerHTML = PLACES.map((p, i) => `<button class="att-row" data-place="${i}"><span class="ar-ico" style="--c:#e2574c">${icon('pin')}</span><span><b>${p.name}</b><small>${p.addr}</small></span></button>`).join('');
     if (!myPos && navigator.geolocation) navigator.geolocation.getCurrentPosition(
       p => { myPos = { lat: +p.coords.latitude.toFixed(5), lng: +p.coords.longitude.toFixed(5), acc: p.coords.accuracy, real: true }; if (attTab === 'geo') renderGeo(); },
-      () => { myPos = { lat: 40.1792, lng: 44.4991, acc: 30 }; if (attTab === 'geo') { renderGeo(); $('geoAcc').textContent = 'Доступ запрещён — демо-точка'; } },
+      () => { myPos = { lat: 40.1792, lng: 44.4991, acc: 30 }; if (attTab === 'geo') { renderGeo(); $('geoAcc').textContent = 'Доступ к геопозиции запрещён'; } },
       { timeout: 6000 });
   }
 
@@ -550,7 +449,7 @@
     const r = e.target.closest('[data-recent]'); if (r) { const f2 = RECENT[+r.dataset.recent]; push({ me: true, type: 'doc', name: f2.name, size: f2.size }); return closeSheet(); }
     const pl = e.target.closest('[data-place]'); if (pl) { const p2 = PLACES[+pl.dataset.place]; push({ me: true, type: 'geo', lat: p2.lat, lng: p2.lng, label: `${p2.name}, ${p2.addr}` }); return closeSheet(); }
     if (e.target.closest('#geoSend')) { const p3 = myPos || { lat: 40.1792, lng: 44.4991 };
-      push({ me: true, type: 'geo', live: true, lat: p3.lat, lng: p3.lng, label: p3.real ? `${p3.lat.toFixed(4)}, ${p3.lng.toFixed(4)}` : 'Ереван, площадь Республики' }); return closeSheet(); }
+      push({ me: true, type: 'geo', live: true, lat: p3.lat, lng: p3.lng, label: p3.real ? `${p3.lat.toFixed(4)}, ${p3.lng.toFixed(4)}` : 'Моя геопозиция' }); return closeSheet(); }
   });
 
   /* device pickers */
@@ -637,9 +536,9 @@
     const act = e.target.closest('[data-action]');
     if (act) {
       const a = act.dataset.action;
-      if (a === 'chat-profile') openChat((curDoc || DOCS[0]).id);
-      if (a === 'call-profile') startCall(curDoc || DOCS[0], false);
-      if (isHK(active) && ['call-audio', 'call-video', 'peer-profile'].includes(a)) return;
+      if (a === 'chat-profile' && (curDoc || DOCS[0])) openChat((curDoc || DOCS[0]).id);
+      if (a === 'call-profile' && (curDoc || DOCS[0])) startCall(curDoc || DOCS[0], false);
+      if ((!active || isHK(active) || !DOCS[active.doc]) && ['call-audio', 'call-video', 'peer-profile'].includes(a)) return;
       if (a === 'call-audio') startCall(DOCS[active.doc], false);
       if (a === 'call-video') startCall(DOCS[active.doc], true);
       if (a === 'peer-profile') { fillProfile(DOCS[active.doc]); prev = 'chat'; show('profile'); }

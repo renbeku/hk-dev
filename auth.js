@@ -1,4 +1,4 @@
-/* HealKap — вход по номеру телефона, регистрация, подтверждение email (демо-режим: код 123456, Армения) */
+/* HealKap — вход по номеру телефона, регистрация, подтверждение email (сейчас — вход по логину и паролю на сервере) */
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -31,12 +31,11 @@
     return { ...old, ...extra, phone: key, last: w[0] || '', first: w[1] || '', mid: w.slice(2).join(' '), birth: me.birth || old.birth || '', sex: me.sex || old.sex || '', country: 'Армения', city: me.city || old.city || '', emailOk: true, server: true };
   };
   const telOf = a => String(a.phone).startsWith('@') ? (a.tel ? full(a.tel) : '') : full(a.phone);
-  const SEED = { phone: '77123456', last: 'Morozova', first: 'Elena', mid: 'Sergeevna', birth: '1994-03-14', sex: 'Женский', city: 'Ереван', email: 'elena.morozova@example.com', emailOk: true, photo: 'assets/avatar_woman.jpg' };
   const CITIES = ['Ереван', 'Гюмри', 'Ванадзор', 'Вагаршапат', 'Абовян', 'Капан', 'Раздан', 'Армавир', 'Гавар', 'Артик', 'Чаренцаван', 'Севан', 'Масис', 'Арташат', 'Иджеван', 'Горис', 'Ашдарак', 'Дилижан', 'Джермук'];
   const NAME_RE = /^[A-Za-z]+(?:[ '\-][A-Za-z]+)*$/;
   const ageOk = dt => { const lim = new Date(); lim.setFullYear(lim.getFullYear() - 14); return dt <= lim; };
   window.hkName = { re: NAME_RE, ageOk };
-  const accts = () => Object.assign({ [SEED.phone]: SEED }, LS.get('hk_accts', {}));
+  const accts = () => LS.get('hk_accts', {}); // демо-аккаунта больше нет: только зарегистрированные
   const saveAcct = a => { const all = LS.get('hk_accts', {}); all[a.phone] = a; LS.set('hk_accts', all); };
   const fmt = d => d.slice(0, 2) + (d.length > 2 ? ' ' + d.slice(2, 5) : '') + (d.length > 5 ? ' ' + d.slice(5, 8) : '');
   const full = d => '+374 ' + fmt(d);
@@ -111,7 +110,6 @@
       <p class="au-timer" id="auTimer"></p>
       <button class="au-link" id="auResend" hidden>Отправить код ещё раз</button>
       <button class="au-link" data-au="toPhone">Изменить номер</button>
-      <p class="au-demo">Демо-режим: код 123456</p>
     </div>
   </div>
   <div class="au-step au-scroll" data-step="reg">
@@ -147,7 +145,6 @@
       <p class="au-sub" id="auMailSub"></p>
       <a class="au-link" id="auOpenMail" href="mailto:">Открыть почту</a>
       <button class="au-link" id="auMailResend">Отправить письмо ещё раз</button>
-      <button class="au-link" id="auDemoLink">Демо: перейти по ссылке из письма</button>
     </div>
     <div class="au-foot"><button class="au-cta" id="auGo">Продолжить</button></div>
   </div>`;
@@ -309,7 +306,7 @@
   function showMail(a) {
     $('auMailTitle').textContent = a.emailOk ? 'Email подтверждён' : 'Проверьте почту';
     $('auMailSub').innerHTML = a.emailOk ? 'Адрес <b>' + esc(a.email) + '</b> подтверждён. Можно пользоваться HealKap.' : 'Мы отправили ссылку для подтверждения на <b>' + esc(a.email) + '</b>. Перейдите по ней, и адрес подтвердится автоматически.';
-    $('auOpenMail').hidden = $('auMailResend').hidden = $('auDemoLink').hidden = a.emailOk;
+    $('auOpenMail').hidden = $('auMailResend').hidden = a.emailOk;
     $('auMailIco').classList.toggle('ok', !!a.emailOk);
     $('auMailIco').innerHTML = a.emailOk ? '<svg><use href="#i-check"/></svg>' : '<svg><use href="#i-mail"/></svg>';
     $('auGo').textContent = a.emailOk ? 'Начать' : 'Продолжить';
@@ -327,7 +324,6 @@
     const all = accts(); const a = Object.values(all).find(x => x.token && x.token === token); if (!a) return false;
     a.emailOk = true; delete a.token; saveAcct(a); if (pending && pending.phone === a.phone) pending = a; return a;
   }
-  $('auDemoLink').addEventListener('click', () => { const a = confirmEmail(pending && pending.token); if (a) { showMail(a); toast('Email подтверждён'); } });
   $('auGo').addEventListener('click', () => { if (pending) login(accts()[pending.phone] || pending, true); });
 
 

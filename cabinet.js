@@ -11,7 +11,7 @@
   const safe = t => esc(String(t)).replace(/>/g, '&gt;');
 
   /* ---------- пациент ---------- */
-  const PATIENT = { name: 'Морозова Елена Сергеевна', birth: '1994-03-14', sex: 'Женский', phone: '+374 77 123 456', email: 'elena.morozova@example.com', city: 'Ереван', photo: 'assets/avatar_woman.jpg' };
+  const PATIENT = { name: '', birth: '', sex: '', phone: '', email: '', city: '', photo: null }; // заполняется из аккаунта при входе
   const patIni = () => PATIENT.name.trim().split(/\s+/).slice(0, 2).map(w => w[0]).reverse().join('').toUpperCase();
   const patAva = () => PATIENT.photo ? `<img src="${PATIENT.photo}" alt="${safe(PATIENT.name)}">` : `<span class="ini" style="--h:330">${safe(patIni())}</span>`;
   window.PATIENT = PATIENT; window.patAva = patAva;
@@ -21,13 +21,7 @@
   const nb = t => t.replace(/(д\.|корп\.|ул\.) /g, '$1\u00a0');
   const placeOf = d => { const c = d.org ? d : clinicOf(d); return nb(c ? `${c.full}, ${c.address}` : d.address || `г. ${d.city}, онлайн-консультация`); };
   let apptId = 0;
-  const APPTS = [
-    { doc: 0, when: nextDow(4, 15, 30), service: 'Профессиональная чистка зубов', status: 'upcoming' },
-    { doc: 2, when: at(8, 11, 0), service: 'Первичная консультация кардиолога', status: 'upcoming' },
-    { doc: 1, when: at(-16, 10, 0), service: 'Лечение кариеса', status: 'done' },
-    { doc: 5, when: at(-38, 17, 30), service: 'Консультация дерматолога', status: 'done', rated: 5 },
-    { doc: 3, when: at(-56, 12, 0), service: 'Консультация терапевта', status: 'cancelled' },
-  ].map(a => ({ id: ++apptId, ...a }));
+  const APPTS = [];
   const upcoming = () => APPTS.filter(a => a.status === 'upcoming').sort((a, b) => a.when - b.when);
   const past = () => APPTS.filter(a => a.status !== 'upcoming').sort((a, b) => b.when - a.when);
   let seg = 'upcoming', confirmCancel = 0, rating = 0;
@@ -148,7 +142,7 @@
   function openDoc(d) {
     if (d.src) openViewer({ src: d.src, cap: `${d.name} · ${d.date}` });
     else if (d.url) { const a = document.createElement('a'); a.href = d.url; a.download = d.name; a.click(); }
-    else toast('Предпросмотр этого файла недоступен в демо-версии');
+    else toast('Предпросмотр этого файла недоступен');
   }
   const closeDoc = () => { view.classList.remove('open'); view.setAttribute('aria-hidden', 'true'); };
   view.addEventListener('click', e => { if (e.target !== $('dvImg') && !e.target.closest('#dvPaper')) closeDoc(); });
@@ -273,10 +267,7 @@
 
 
   /* ---------- заказы ---------- */
-  const ORDERS = window.ORDERS = [
-    { no: 'HK-48213', when: at(-12, 18, 40), items: [{ i: 3, q: 2 }, { i: 7, q: 1 }], ship: 'delivery', pay: 'card', addr: 'Москва, ул. Тверская, д. 1, кв. 5', status: 'done' },
-    { no: 'HK-36907', when: at(-34, 12, 5), items: [{ i: 5, q: 1 }], ship: 'pickup', pay: 'cash', status: 'done' },
-  ];
+  const ORDERS = window.ORDERS = [];
   const ORD_ST = { new: ['В обработке', 'ok'], done: ['Получен', 'done'], cancelled: ['Отменён', 'off'] };
   const ordTotal = o => {
     const sum = o.items.reduce((s, x) => s + PRODUCTS[x.i].price * x.q, 0);
@@ -294,7 +285,7 @@
           <em>${n} ${plural(n, 'товар', 'товара', 'товаров')}<b>${rub(ordTotal(o))}</b></em></div>
         ${open ? `<div class="ord-det">
           ${o.items.map(x => `<p><span>${safe(PRODUCTS[x.i].title)}${x.q > 1 ? ` × ${x.q}` : ''}</span><b>${rub(PRODUCTS[x.i].price * x.q)}</b></p>`).join('')}
-          <p class="ord-meta">${icon('pinf')}<span>${o.ship === 'pickup' ? 'Самовывоз: клиника «Медпрайм», ул. Шаболовка, д. 10' : safe(o.addr || 'Доставка')}</span></p>
+          <p class="ord-meta">${icon('pinf')}<span>${o.ship === 'pickup' ? 'Самовывоз у продавца' : safe(o.addr || 'Доставка')}</span></p>
           <p class="ord-meta">${icon('bag')}<span>${o.pay === 'card' ? 'Оплата картой онлайн' : 'Оплата при получении'}</span></p>
         </div>` : ''}
         <div class="appt-acts">
