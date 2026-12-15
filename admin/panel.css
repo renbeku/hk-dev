@@ -395,3 +395,6 @@ header.top h1, .owner-name, main > .row h2 { text-shadow:0 0 2px rgba(0,0,0,.8),
 .call-who { position:relative; z-index:1; display:flex; flex-direction:column; align-items:center; gap:4px; text-align:center; }
 .call-who h2 { margin:6px 0 0; }
 .call-state { font-variant-numeric:tabular-nums; }
+/* Аватарка HealKap в настройках */
+.hk-ava-row { display:flex; align-items:center; gap:16px; margin:4px 0 12px; }
+.hk-ava-img { width:84px; height:84px; border-radius:50%; object-fit:cover; background:#fff; flex:none; box-shadow:0 4px 16px rgba(0,0,0,.35); }

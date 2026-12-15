@@ -246,7 +246,7 @@ async function pgHome(el) {
       h('div', { class: 'chart' }, h('div', { class: 'row sp' }, h('span', { class: 'muted' }, t), h('b', {}, rows.reduce((a, x) => a + x.n, 0))), spark(rows, c)))));
   if (d.pendingRecovery) el.append(h('div', { class: 'banner red' }, 'Есть заявка на восстановление доступа. Если это не вы, отмените её в разделе «Безопасность».'));
   el.append(h('div', { class: 'grid' }, [['Новые профили за 7 дней', d.stats.newProfiles7d], ['Опубликованные отзывы', d.stats.publishedReviews], ['Открытые жалобы', d.stats.openComplaints], ['Заявки на проверку', d.verificationRequests]].map(([t, n]) => h('div', { class: 'card stat' }, h('b', {}, n), h('span', { class: 'muted' }, t)))));
-  if (own(state.me)) { el.append(hkComposerCard()); el.append(await hkHistoryCard()); el.append(await hkPageCard()); }
+  if (own(state.me)) { el.append(hkComposerCard()); el.append(await hkHistoryCard()); }
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Серьёзные жалобы'), d.seriousComplaints.length ? h('div', { class: 'list' }, d.seriousComplaints.map((c) => h('div', {}, pill(c.target_type, 'red'), ' ', c.text || 'Без текста', h('div', { class: 'muted' }, fmt(c.created_at))))) : h('p', { class: 'muted' }, 'Нет')));
   if (d.recent) el.append(h('div', { class: 'card' }, h('h2', {}, 'Последние важные изменения'), h('div', { class: 'list' }, d.recent.map((r) => h('div', {}, h('b', {}, r.action), ' ', r.result !== 'ok' ? pill(r.result, 'red') : null, h('div', { class: 'muted' }, `${fmt(r.ts)} · ${r.actor_role || 'система'}`))))));
 }
@@ -880,24 +880,29 @@ async function hkPageCard() {
   const about = h('textarea', { rows: 5, maxlength: 3000, placeholder: 'О платформе: кто мы, чем помогаем, как работаем' }); about.value = p.about || '';
   const address = inp(p.address, 'Город, улица, дом', 200), phone = inp(p.phone, '+374…', 40, 'tel'), email = inp(p.email, 'info@…', 120, 'email'),
     website = inp(p.website, 'https://…', 200, 'url'), hours = inp(p.hours, 'Например: ежедневно 9:00–21:00', 200);
-  const photos = [...(p.photos || [])], grid = h('div', { class: 'bg-grid' });
-  const drawPhotos = () => grid.replaceChildren(...photos.map((id, i) => h('div', { class: 'bg-cell' }, h('img', { class: 'bg-thumb', src: `${API}/hk/media/${id}`, alt: '' }),
-    h('button', { class: 'bg-del', type: 'button', 'aria-label': 'Убрать фото', onclick: () => { photos.splice(i, 1); drawPhotos(); } }, '×'))));
-  const file = h('input', { type: 'file', accept: 'image/*', multiple: true, style: 'display:none' });
-  const addBtn = h('button', { class: 'btn', type: 'button', onclick: () => file.click() }, 'Добавить фото');
+  // Аватарка HealKap: меняется сразу для всех (лента, чат, комментарии, звонки, страница HealKap).
+  let avatar = p.avatar || null;
+  const avaImg = h('img', { class: 'hk-ava-img', alt: 'Аватарка HealKap', src: avatar ? `${API}/hk/media/${avatar}` : `${BASE}/assets/healkap-ava.jpg` });
+  const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none' });
+  const avaBtn = h('button', { class: 'btn primary', type: 'button', onclick: () => file.click() }, 'Изменить аву платформы');
   file.addEventListener('change', async () => {
-    const files = [...file.files]; file.value = ''; addBtn.disabled = true;
-    for (const f of files) { if (photos.length >= 12) { toast('Не больше 12 фото'); break; } addBtn.textContent = 'Загружаю…'; const m = await act(() => uploadMedia(f)); if (m && m.kind === 'image') { photos.push(m.id); drawPhotos(); } }
-    addBtn.textContent = 'Добавить фото'; addBtn.disabled = false;
+    const f = file.files[0]; file.value = ''; if (!f) return;
+    avaBtn.disabled = true; avaBtn.textContent = 'Загружаю…';
+    const m = await act(() => uploadMedia(f));
+    if (m && m.kind === 'image') {
+      const reason = await askReason('Аватарка HealKap', 'Новую аватарку сразу увидят все участники. Прежняя удалится из базы.', { okLabel: 'Применить' });
+      if (reason && await act(() => api('PUT', '/hk/page', { avatar: m.id, reason }), 'Аватарка HealKap изменена')) { avatar = m.id; avaImg.src = `${API}/hk/media/${m.id}`; }
+    }
+    avaBtn.disabled = false; avaBtn.textContent = 'Изменить аву платформы';
   });
-  drawPhotos();
   const save = h('button', { class: 'btn primary', style: 'margin-top:12px', onclick: async () => {
     const reason = await askReason('Сохранить страницу HealKap', 'Изменения сразу увидят все участники. Убранные фото удалятся из базы.', { okLabel: 'Сохранить' }); if (!reason) return;
-    await act(() => api('PUT', '/hk/page', { about: about.value, address: address.value, phone: phone.value, email: email.value, website: website.value, hours: hours.value, photos, reason }), 'Страница HealKap сохранена');
+    await act(() => api('PUT', '/hk/page', { about: about.value, address: address.value, phone: phone.value, email: email.value, website: website.value, hours: hours.value, reason }), 'Страница HealKap сохранена');
   } }, 'Сохранить');
   return h('div', { class: 'card' }, h('h2', {}, 'Страница HealKap'), h('p', { class: 'muted' }, 'Открывается в приложении по нажатию на HealKap в ленте или в чате.'),
+    h('div', { class: 'hk-ava-row' }, avaImg, h('div', {}, avaBtn, file)),
     field('О платформе', about), field('Адрес', address), field('Телефон', phone), field('Почта', email), field('Сайт', website), field('Часы работы', hours),
-    h('label', {}, 'Фото'), grid, h('div', { class: 'row' }, addBtn, file), save);
+    save);
 }
 async function hkHistoryCard() {
   const rows = await api('GET', '/hk/messages');
@@ -947,6 +952,7 @@ function adminBgCard() {
 async function pgSettings(el) {
   const s = await api('GET', '/settings');
   el.append(panelTitleCard(), lockCard(), panelBgCard(), adminBgCard());
+  if (own(state.me)) el.append(await hkPageCard());
   // Фон платформы (дневной и ночной): те же карточки, что и у фона панели. Видят все пользователи, поэтому нужна причина.
   const theme = { day: s.theme.day, night: s.theme.night };
   const platformCard = () => {

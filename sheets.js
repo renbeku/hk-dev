@@ -55,7 +55,7 @@
   const hueOf = s => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 0);
   const hkCmHTML = c => `
     <div class="cm${c.author.hk ? ' cm-hk' : ''}">
-      <span class="ava">${c.author.hk ? '<span class="ini hk-ini"><img src="assets/icons/healkap-ava.jpg" alt="HealKap"></span>' : `<span class="ini" style="--h:${hueOf(c.author.name)}">${safe(c.author.initials || '?')}</span>`}</span>
+      <span class="ava">${c.author.hk ? '<span class="ini hk-ini"><img src="' + HK_AVA + '" alt="HealKap"></span>' : `<span class="ini" style="--h:${hueOf(c.author.name)}">${safe(c.author.initials || '?')}</span>`}</span>
       <div class="cm-main">
         <p><b>${safe(c.author.name)}${c.author.hk ? ' ' + badgeOf(null) : ''}</b><small>${relTime(c.createdAt)}</small></p>
         <p class="cm-text">${safe(c.body)}</p>
@@ -89,7 +89,7 @@
       + row('pinf', 'Адрес', p.address) + row('clock', 'Часы работы', p.hours);
     body.innerHTML = `
       <div class="hkp-head">
-        <span class="hkp-ava"><img src="assets/icons/healkap-ava.jpg" alt="HealKap"></span>
+        <span class="hkp-ava"><img src="${HK_AVA}" alt="HealKap"></span>
         <h3>HealKap ${badgeOf(null)}</h3>
         <small class="blue">Официальный аккаунт · Медицинская платформа</small>
         <div class="hkp-stats"><span><b>${p.posts || 0}</b> публикаций</span></div>
