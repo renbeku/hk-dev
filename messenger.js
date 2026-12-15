@@ -715,6 +715,7 @@
     if (k === 'end') return HKC.id ? hkEnd(HKC.pc ? 'hangup' : 'declined') : UC.id || UC.starting ? ucHang() : endCall();
     if (k === 'mute') { b.classList.toggle('active'); b.querySelector('use').setAttribute('href', b.classList.contains('active') ? '#i-c-mic-off' : '#i-c-mic'); callStream?.getAudioTracks().forEach(t => t.enabled = !b.classList.contains('active')); }
     if (k === 'speaker') b.classList.toggle('active');
+    if (k === 'cam' && UC.pc) return ucCam(b);
     if (k === 'cam') {
       const turnOn = !b.classList.contains('active');
       b.classList.toggle('active', turnOn);
@@ -846,7 +847,7 @@
     callStart = 0;
     if (msg) { $('callState').textContent = msg; setTimeout(() => { if (!HKC.id) hkHide(); }, 1200); } else hkHide();
   }
-  function hkHide() { call.querySelector('[data-call=end] small').textContent = 'Завершить'; call.classList.remove('open', 'connected', 'has-self', 'video', 'incoming', 'hk-call', 'remote-video'); call.setAttribute('aria-hidden', 'true'); }
+  function hkHide() { call.querySelector('[data-call=end] small').textContent = 'Завершить'; call.classList.remove('open', 'connected', 'has-self', 'video', 'incoming', 'hk-call', 'uc-call', 'remote-video'); call.setAttribute('aria-hidden', 'true'); }
   // Входящий звонок замечаем сразу после push и раз в несколько секунд, пока приложение открыто.
   setInterval(() => { if (document.visibilityState === 'visible') { hkCheckCall(); ucCheck(); } }, 4000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { hkCheckCall(); ucCheck(); } });
@@ -860,7 +861,7 @@
     $('callName').innerHTML = d.full;   // имя уже экранировано
     $('callState').textContent = state;
     call.classList.remove('connected', 'has-self', 'video', 'remote-video', 'incoming');
-    call.classList.add('open', 'hk-call'); call.classList.toggle('incoming', !!incoming); call.setAttribute('aria-hidden', 'false');
+    call.classList.add('open', 'uc-call'); call.classList.toggle('incoming', !!incoming); call.setAttribute('aria-hidden', 'false');
     call.querySelectorAll('.ca').forEach(b => b.classList.remove('off', 'active'));
     call.querySelector('[data-call=end] small').textContent = incoming ? 'Отклонить' : 'Завершить';
     call.querySelector('[data-call=mute] use').setAttribute('href', '#i-c-mic');
@@ -872,9 +873,22 @@
     if (video) { $('callSelf').srcObject = stream; call.classList.add('has-self', 'video'); call.querySelector('[data-call=cam]').classList.add('active'); }
     const pc = UC.pc = new RTCPeerConnection({ iceServers: ice || [] });
     stream.getTracks().forEach(t => pc.addTrack(t, stream));
+    // Канал для видео есть всегда (даже в аудиозвонке): камеру можно включить во время разговора без нового соединения.
+    if (!video && UC.dir === 'out') pc.addTransceiver('video', { direction: 'sendrecv' });
+    // Служебный канал между телефонами: сообщает, что собеседник включил или выключил камеру.
+    const dcSetup = ch => { UC.dc = ch; ch.onmessage = e => { try { const m = JSON.parse(e.data); if ('cam' in m) call.classList.toggle('remote-video', !!m.cam); } catch {} }; };
+    if (UC.dir === 'out') dcSetup(pc.createDataChannel('hk')); else pc.ondatachannel = e => dcSetup(e.channel);
     pc.ontrack = e => {
-      const v = $('callRemote'); if (v.srcObject !== e.streams[0]) { v.srcObject = e.streams[0]; v.play().catch(() => {}); }
-      if (e.track.kind === 'video') call.classList.add('remote-video');
+      const v = $('callRemote');
+      const ms = e.streams[0] || (v.srcObject instanceof MediaStream ? v.srcObject : new MediaStream());
+      if (!e.streams[0]) ms.addTrack(e.track);
+      if (v.srcObject !== ms) { v.srcObject = ms; v.play().catch(() => {}); }
+      // Видео собеседника показываем, только когда кадры действительно идут (камера у него включена).
+      if (e.track.kind === 'video') {
+        const on = () => call.classList.add('remote-video'), off = () => call.classList.remove('remote-video');
+        e.track.onunmute = on; e.track.onmute = off; e.track.onended = off;
+        if (!e.track.muted) on();
+      }
     };
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'connected' && !callStart) {
@@ -940,6 +954,7 @@
     try {
       const pc = UC.pc;
       await pc.setRemoteDescription({ type: 'offer', sdp: UC.offer });
+      pc.getTransceivers().forEach(t => { if (t.receiver.track && t.receiver.track.kind === 'video' && t.direction === 'recvonly') t.direction = 'sendrecv'; });
       await pc.setLocalDescription(await pc.createAnswer());
       await gathered(pc);
       await srvApi('POST', `/app/calls/${UC.id}/answer`, { answer: pc.localDescription.sdp });
@@ -958,11 +973,37 @@
     try { UC.pc && UC.pc.close(); } catch {}
     callStream?.getTracks().forEach(t => t.stop()); callStream = null;
     $('callSelf').srcObject = null; $('callRemote').srcObject = null;
-    Object.assign(UC, { id: null, pc: null, poll: null, dir: null, chat: null, peer: null, starting: false, remote: false, offer: null, chatId: null });
+    Object.assign(UC, { id: null, pc: null, dc: null, poll: null, dir: null, chat: null, peer: null, starting: false, remote: false, offer: null, chatId: null });
     callStart = 0;
     if (msg) { $('callState').textContent = msg; setTimeout(() => { if (!UC.id && !UC.starting && !HKC.id) hkHide(); }, 1500); } else hkHide();
     // Итог звонка сервер записал в переписку: обновляем список и открытый чат.
     setTimeout(() => { loadChats(); if (active && current === 'chat' && (active === c || (chatId && active.sid === chatId))) pollActive(); }, 600);
+  }
+  // Камера во время звонка: включить или выключить. Видео идёт в заранее открытый канал (без нового соединения).
+  const ucSay = m => { try { UC.dc && UC.dc.readyState === 'open' && UC.dc.send(JSON.stringify(m)); } catch {} };
+  async function ucCam(b) {
+    const pc = UC.pc; if (!pc) return;
+    const sender = pc.getTransceivers().find(t => (t.sender.track && t.sender.track.kind === 'video') || (t.receiver.track && t.receiver.track.kind === 'video'))?.sender;
+    if (!sender) return toast('Камера недоступна в этом звонке');
+    let track = callStream && callStream.getVideoTracks()[0];
+    const turnOn = !b.classList.contains('active');
+    if (turnOn) {
+      if (!track || track.readyState === 'ended') {
+        try { track = (await navigator.mediaDevices.getUserMedia({ video: true })).getVideoTracks()[0]; } catch { return toast('Нет доступа к камере'); }
+        if (UC.pc !== pc) { track.stop(); return; }
+        if (callStream) { callStream.getVideoTracks().forEach(t => callStream.removeTrack(t)); callStream.addTrack(track); }
+      }
+      track.enabled = true;
+      try { await sender.replaceTrack(track); } catch { return toast('Не удалось включить камеру'); }
+      $('callSelf').srcObject = callStream; call.classList.add('has-self', 'video');
+      ucSay({ cam: true });
+    } else {
+      ucSay({ cam: false });
+      try { await sender.replaceTrack(null); } catch {}
+      if (track) { track.stop(); callStream.removeTrack(track); }
+      call.classList.remove('has-self', 'video');
+    }
+    b.classList.toggle('active', turnOn);
   }
   window.hkCheckUserCall = ucCheck;
   window.hkCheckCall = hkCheckCall;

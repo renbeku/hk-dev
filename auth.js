@@ -31,8 +31,18 @@
   // Профиль с сервера → локальная копия аккаунта (email и телефон сервер не возвращает: они у него зашифрованы).
   const fromMe = (me, extra = {}) => {
     const key = '@' + me.login, old = accts()[key] || {}, w = String(me.name || '').trim().split(/\s+/);
-    return { ...old, ...extra, phone: key, last: w[0] || '', first: w[1] || '', mid: w.slice(2).join(' '), birth: me.birth || old.birth || '', sex: me.sex || old.sex || '', country: 'Армения', city: me.city || old.city || '', emailOk: true, server: true };
+    return { ...old, ...extra, phone: key, last: w[0] || '', first: w[1] || '', mid: w.slice(2).join(' '), birth: me.birth || old.birth || '', sex: me.sex || old.sex || '', country: 'Армения', city: me.city || old.city || '', emailOk: true, server: true, photo: me.photo || old.photo || null };
   };
+  // Своё фото — на сервер (только для входа через сервер). Возвращает адрес фото или null.
+  window.hkUploadAvatar = async dataUrl => {
+    const a = accts()[LS.get('hk_session')]; if (!a || !a.server) return null;
+    try {
+      const blob = await (await fetch(dataUrl)).blob();
+      const r = await fetch('/api/app/me/avatar', { method: 'POST', credentials: 'same-origin', headers: { 'x-hk-csrf': '1', 'content-type': 'application/octet-stream' }, body: blob });
+      return r.ok ? (await r.json()).url : null;
+    } catch (_) { return null; }
+  };
+  window.hkSaveProfile = () => saveFromPatient();
   const telOf = a => String(a.phone).startsWith('@') ? (a.tel ? full(a.tel) : '') : full(a.phone);
   const CITIES = ['Ереван', 'Гюмри', 'Ванадзор', 'Вагаршапат', 'Абовян', 'Капан', 'Раздан', 'Армавир', 'Гавар', 'Артик', 'Чаренцаван', 'Севан', 'Масис', 'Арташат', 'Иджеван', 'Горис', 'Ашдарак', 'Дилижан', 'Джермук'];
   const NAME_RE = /^[A-Za-z]+(?:[ '\-][A-Za-z]+)*$/;
@@ -571,7 +581,11 @@
   // нет связи — работаем с сохранённой копией. Заодно обновляем профиль данными сервера.
   if (a0 && a0.server) api('GET', '/app/me').then((r) => {
     if (r.status === 401 || r.status === 403) { try { ['hk_session', 'hk_fid', 'hk_lock'].forEach(k => localStorage.removeItem(k)); } catch (_) {} LOCK.hide(); open(); }
-    else if (r.status === 200 && r.json.login) { const a = fromMe(r.json); saveAcct(a); applyAcct(a); }
+    else if (r.status === 200 && r.json.login) {
+      const a = fromMe(r.json); saveAcct(a); applyAcct(a);
+      // Фото, поставленное раньше только на этом телефоне, — один раз отправляем на сервер.
+      if (!r.json.photo && a.photo && a.photo.startsWith('data:image/')) window.hkUploadAvatar(a.photo).then(url => { if (url) { a.photo = url; saveAcct(a); applyAcct(a); } });
+    }
   });
   // Прежний демо-аккаунт по логину без сервера (создан до подключения) — войти заново через сервер.
   else if (a0 && BYLOGIN && String(sess).startsWith('@')) { try { localStorage.removeItem('hk_session'); } catch (_) {} open(); }

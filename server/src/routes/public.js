@@ -7,6 +7,7 @@ import { APP_COOKIE } from '../guards.js';
 import { entitlements } from './billing.js';
 import { makeCaptcha, captchaHash } from '../captcha.js';
 import { RESERVED, nickAllowed } from './profiles.js';
+import { AVATAR_URL } from './app-avatar.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 
@@ -127,8 +128,8 @@ export default async function (app) {
   const nameSchema = { type: 'string', maxLength: 40, pattern: "^[A-Za-z]+(?:[ '\\-][A-Za-z]+)*$" };
   // Простые запросы с другого сайта не пройдут: нужен нестандартный заголовок (браузер требует предварительную проверку CORS).
   const csrf = async (req) => { if (req.headers['x-hk-csrf'] !== '1') throw new HttpError(403, 'csrf'); };
-  const meOf = (u) => ({ login: u.login, name: u.display_name, city: u.city, birth: u.birth ? new Date(u.birth).toISOString().slice(0, 10) : null, sex: u.sex, role: u.role });
-  const ME_COLS = 'id, login, display_name, city, birth, sex, role, status';
+  const meOf = (u) => ({ login: u.login, name: u.display_name, city: u.city, birth: u.birth ? new Date(u.birth).toISOString().slice(0, 10) : null, sex: u.sex, role: u.role, photo: u.photo || null });
+  const ME_COLS = `id, login, display_name, city, birth, sex, role, status, ${AVATAR_URL('users')} AS photo`;
   // Вход только для активных. Заявка врача или медцентра на проверке / отклонена — понятная причина вместо «заблокирован».
   async function statusGate(u) {
     if (u.status === 'active') return;

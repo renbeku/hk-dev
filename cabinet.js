@@ -232,7 +232,13 @@
         c.getContext('2d').drawImage(img, 256 + ox * k - w / 2, 256 + oy * k - h / 2, w, h);
         draftPhoto = c.toDataURL('image/jpeg', .88);
         PATIENT.photo = draftPhoto; sync(); fillPersonal();
-        toast('Фото обновлено'); hideOv(); if (window.show) show('personal');
+        hideOv(); if (window.show) show('personal');
+        // Аккаунт на сервере: фото уходит на сервер, чтобы его видели собеседники в чатах и звонках.
+        if (window.hkUploadAvatar) window.hkUploadAvatar(draftPhoto).then(url => {
+          if (url && PATIENT.photo === draftPhoto) { draftPhoto = PATIENT.photo = url; sync(); fillPersonal(); window.hkSaveProfile && window.hkSaveProfile(); }
+          toast(url ? 'Фото обновлено' : 'Фото сохранено только на этом устройстве: нет связи с сервером');
+        });
+        else toast('Фото обновлено');
       };
     };
     img.src = url;
