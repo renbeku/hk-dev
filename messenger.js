@@ -486,7 +486,6 @@
     selected = selected.map(x => x.src === 'd' ? { ...x, key: x.key + 1 } : x);
     e.target.value = ''; docFilter = 'all'; renderDocs(); syncSel(); window.cabSync && cabSync(); toast('Документ добавлен в «Мои документы»');
   });
-  function sendGeo() { openSheet('geo'); }
 
   /* ---------- calls ---------- */
   const call = $('call');

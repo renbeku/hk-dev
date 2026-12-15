@@ -29,10 +29,11 @@ export default async function (app) {
   }
 
   // ---- Регистрация ключа по одноразовой ссылке (владелец, приглашённый админ, восстановление) ----
+  // Ссылка действует только для приглашённого или активного аккаунта: приостановленный и отозванный ключ не добавят.
   async function enrollToken(token) {
     const { rows } = await db.query(
       `SELECT t.*, u.role, u.display_name FROM enrollment_tokens t JOIN users u ON u.id = t.user_id
-        WHERE t.token_hash = $1 AND t.used_at IS NULL AND t.expires_at > now()`, [sha256(String(token || ''))]);
+        WHERE t.token_hash = $1 AND t.used_at IS NULL AND t.expires_at > now() AND u.status IN ('invited','active')`, [sha256(String(token || ''))]);
     if (!rows[0]) throw new HttpError(400, 'invalid_token');
     return rows[0];
   }

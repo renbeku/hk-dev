@@ -85,6 +85,8 @@ export default async function (app) {
       if (!r.rows[0]) throw new HttpError(404, 'not_found');
       if (killSessions) await revokeUserSessions(q, req.params.id, 'panel');
       if (to === 'revoked') await q.query('UPDATE webauthn_credentials SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [req.params.id]);
+      // Неиспользованные ссылки входа гаснут при приостановке и отзыве: новую выдаст только владелец («новая ссылка»).
+      if (to !== 'active') await q.query(`UPDATE enrollment_tokens SET used_at = now() WHERE user_id = $1 AND used_at IS NULL`, [req.params.id]);
       await audit(q, { req, action, targetType: 'user', targetId: req.params.id, before: { status: from }, after: { status: to }, reason });
       return { ok: true };
     });

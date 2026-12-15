@@ -282,7 +282,7 @@ async function pgAccounts(el) {
     const name = h('input', { type: 'text', maxlength: 80, placeholder: 'Имя или название' }), phone = h('input', { type: 'text', placeholder: '+374XXXXXXXX (необязательно)', inputmode: 'tel' }), spec = h('input', { type: 'text', maxlength: 80, placeholder: 'Специальность (для врача)' });
     const v = await formModal('Создать аккаунт', [field('Роль', role), field('Имя', name), field('Телефон', phone), field('Специальность', spec)], 'Далее', () => { if (name.value.trim().length < 2) throw new Error('Укажите имя'); return { role: role.value, name: name.value.trim(), phone: phone.value.trim() || undefined, specialty: spec.value.trim() || undefined }; });
     if (!v) return; const reason = await askReason('Создание аккаунта', v.name); if (reason) act(() => api('POST', '/accounts', { ...v, reason }), 'Аккаунт создан').then(load);
-  } }, '+ СОЗДАТЬ АККАУНТ'));
+  } }, '+ Создать аккаунт'));
   load();
 }
 
@@ -358,11 +358,14 @@ async function pgAdmins(el) {
   const roleSel = h('select', {}, [h('option', { value: '' }, 'Права вручную'), ...rl.roles.map((r) => h('option', { value: r.id }, r.name))]);
   const pb = h('div', {}, permBoxes(['moderate', 'complaints']));
   roleSel.addEventListener('change', () => { pb.style.display = roleSel.value ? 'none' : ''; });
-  el.append(h('div', { class: 'card' }, h('h2', {}, 'Пригласить админа'), name, field('Роль', roleSel), pb, h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: () => act(async () => {
+  el.append(h('div', { class: 'card' }, h('h2', {}, 'Пригласить админа'), name, field('Роль', roleSel), pb, h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: () => {
+    if (name.value.trim().length < 2) { toast('Укажите имя админа'); name.focus(); return; }
+    if (!roleSel.value && !picked(pb).length) { toast('Выберите хотя бы одно право или роль'); return; }
+    return act(async () => {
     const r = await api('POST', '/admins/invite', { name: name.value.trim(), ...(roleSel.value ? { roleId: roleSel.value } : { permissions: picked(pb) }) });
     await modal((close) => [h('h2', {}, 'Ссылка приглашения'), h('p', { class: 'muted' }, `Передайте её админу лично. Действует ${r.expiresInMinutes} мин, одноразовая.`), h('code', {}, r.inviteLink), h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => navigator.clipboard?.writeText(r.inviteLink).then(() => toast('Скопировано')) }, 'Копировать'), h('button', { class: 'btn primary', onclick: () => close(true) }, 'Готово'))]);
     reload();
-  }) }, 'Создать приглашение')));
+  }); } }, 'Создать приглашение')));
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Админы'), list.length ? h('div', { class: 'list' }, list.map((a) => h('div', {}, h('div', { class: 'row sp' }, h('span', { class: 'row', style: 'flex-wrap:nowrap;gap:10px' }, avatarNode(a.avatar_v ? `${API}/avatar/${a.id}?v=${a.avatar_v}` : null, a.display_name), h('b', {}, a.display_name)), pill({ active: 'Активен', suspended: 'Приостановлен', revoked: 'Отозван', invited: 'Приглашён' }[a.status], a.status === 'active' ? 'green' : a.status === 'revoked' ? 'red' : 'gold')),
     h('div', { class: 'muted' }, `Роль: ${a.role_name || 'вручную'} · права: ${a.permissions.map((p) => PERMS[p]).join(', ') || 'нет'} · сеансов: ${a.open_sessions} · ключей: ${a.keys}`),
     a.status !== 'revoked' ? h('div', { class: 'row', style: 'margin-top:6px' },
@@ -801,7 +804,7 @@ async function pgSettings(el) {
   const theme = { day: s.theme.day, night: s.theme.night };
   const platformCard = () => {
     const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none' });
-    const pv = bgPreview(); const draw = () => showBg(pv, theme.day.type === 'image' ? theme.day : theme.night.type === 'image' ? theme.night : theme.day); draw();
+    const pv = bgPreview(); const draw = () => showBg(pv, theme.day.type === 'image' ? theme.day : theme.night.type === 'image' ? theme.night : { type: 'image', value: '/assets/bg2.jpg' }); draw(); // нет своего фона — показываем стандартный фон приложения
     const pick = h('button', { class: 'btn primary', type: 'button', onclick: () => file.click() }, 'Выбрать изображение');
     const save = async (day, night, ok) => {
       const r = await askReason('Фон платформы', 'Увидят все пользователи.'); if (!r) return;
@@ -815,14 +818,14 @@ async function pgSettings(el) {
     return h('div', { class: 'card' }, h('h2', {}, 'Фон платформы'), h('div', { class: 'row' }, pick, h('button', { class: 'btn', onclick: async () => { const u = await pickOldBg(); if (u) { const b = { type: 'image', value: u }; save(b, b, 'Фон сохранён'); } } }, 'Прежние фоны'), file), pv);
   };
   el.append(platformCard());
-  // Способ регистрации: телефон или только Apple. Вход существующих пользователей по телефону не меняется.
-  const phoneOn = (s.authMethods || { phoneRegistration: true }).phoneRegistration !== false;
+  // Регистрация новых пользователей в приложении (логин и пароль, позже — телефон). Вход уже зарегистрированных не меняется.
+  const regOn = (s.authMethods || { phoneRegistration: true }).phoneRegistration !== false;
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Регистрация'),
-    h('p', { class: 'muted' }, phoneOn ? 'Сейчас новые пользователи могут зарегистрироваться по номеру телефона или через Apple.' : 'Сейчас новые пользователи могут зарегистрироваться только через Apple. По телефону входят те, кто уже зарегистрирован.'),
-    h('button', { class: phoneOn ? 'btn danger' : 'btn primary', onclick: async () => {
-      const r = await askReason(phoneOn ? 'Выключить регистрацию по телефону' : 'Включить регистрацию по телефону', phoneOn ? 'Новые пользователи смогут регистрироваться только через Apple.' : 'Новые пользователи снова смогут регистрироваться по номеру телефона.', phoneOn ? { danger: true, okLabel: 'Выключить' } : { okLabel: 'Включить' });
-      if (r) act(() => api('PUT', '/settings/auth-methods', { phoneRegistration: !phoneOn, reason: r }), phoneOn ? 'Регистрация по телефону выключена' : 'Регистрация по телефону включена').then(reload);
-    } }, phoneOn ? 'Выключить регистрацию по телефону' : 'Включить регистрацию по телефону')));
+    h('p', { class: 'muted' }, regOn ? 'Сейчас новые пользователи могут зарегистрироваться в приложении.' : 'Регистрация новых пользователей закрыта. Те, кто уже зарегистрирован, входят как обычно.'),
+    h('button', { class: regOn ? 'btn danger' : 'btn primary', onclick: async () => {
+      const r = await askReason(regOn ? 'Закрыть регистрацию' : 'Открыть регистрацию', regOn ? 'Новые пользователи не смогут создать аккаунт.' : 'Новые пользователи снова смогут создать аккаунт.', regOn ? { danger: true, okLabel: 'Закрыть' } : { okLabel: 'Открыть' });
+      if (r) act(() => api('PUT', '/settings/auth-methods', { phoneRegistration: !regOn, reason: r }), regOn ? 'Регистрация закрыта' : 'Регистрация открыта').then(reload);
+    } }, regOn ? 'Закрыть регистрацию' : 'Открыть регистрацию')));
   // Режим обслуживания
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Режим обслуживания'), 
     s.maintenance.enabled ? h('button', { class: 'btn primary', onclick: () => act(() => api('POST', '/settings/maintenance/disable', {}), 'Платформа снова работает').then(reload) }, 'Вернуть платформу в рабочий режим')

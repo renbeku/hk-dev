@@ -81,7 +81,7 @@ label.chk { display:flex; gap:10px; align-items:center; color:var(--text); font-
 .preview { height:90px; border-radius:var(--r-sm); border:1px solid var(--stroke); display:flex; align-items:center; justify-content:center; font-weight:600; background-size:cover; }
 table { width:100%; border-collapse:collapse; font-size:14px; } td, th { text-align:left; padding:8px; border-bottom:1px solid var(--stroke); vertical-align:top; }
 .tablewrap { overflow-x:auto; }
-code, pre { font-family:ui-monospace, Menlo, monospace; font-size:13px; word-break:break-all; white-space:pre-wrap; }
+code, pre { font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace; font-size:13px; word-break:break-all; white-space:pre-wrap; }
 pre.card { border-radius:var(--r-sm); padding:12px; }
 .toast { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(96px + env(safe-area-inset-bottom)); background:var(--glass-strong); border:1px solid var(--stroke); -webkit-backdrop-filter:blur(22px); backdrop-filter:blur(22px); color:#fff; padding:11px 18px; border-radius:99px; z-index:30; max-width:90vw; }
 

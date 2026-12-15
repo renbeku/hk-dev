@@ -184,7 +184,7 @@
   let draftPhoto = null;
   function fillPersonal() {
     draftPhoto = PATIENT.photo;
-    ['name', 'birth', 'sex', 'phone', 'email', 'city'].forEach(k => { form.elements[k].value = PATIENT[k]; });
+    ['name', 'birth', 'sex', 'phone', 'email', 'city'].forEach(k => { form.elements[k].value = PATIENT[k] ?? ''; });
     $('piAva').innerHTML = patAva();
   }
   /* ---------- просмотр и кадрирование фото ---------- */
@@ -313,7 +313,7 @@
       if (ordCancel === o.no) { o.status = 'cancelled'; ordCancel = null; toast('Заказ отменён'); } else { ordCancel = o.no; }
     } else if (act === 'repeat') {
       o.items.forEach(x => CART.set(x.i, Math.min(9, (CART.get(x.i) || 0) + x.q)));
-      cartSync(); show('market'); document.querySelector('.cart-btn').click(); return;
+      cartSync(); show('market'); toast('Товары добавлены в корзину'); setTimeout(() => document.getElementById('cartFab')?.click(), 300); return;
     }
     renderOrders();
   });

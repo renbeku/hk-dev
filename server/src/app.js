@@ -47,6 +47,10 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof HttpError) return reply.code(err.status).send({ error: err.code, ...err.extra });
     if (err.validation) return reply.code(400).send({ error: 'bad_request', details: err.message });
+    // Неверный формат значения для базы (например, не UUID в адресе) — ошибка запроса, а не сервера.
+    if (err.code === '22P02' || err.code === '22007' || err.code === '22008') return reply.code(400).send({ error: 'bad_request' });
+    // Повтор уникального значения, не пойманный маршрутом (одновременные запросы) — конфликт, а не сбой сервера.
+    if (err.code === '23505') return reply.code(409).send({ error: 'conflict' });
     if (err.statusCode && err.statusCode < 500) return reply.code(err.statusCode).send({ error: err.code || 'error' });
     req.log.error(err);
     return reply.code(500).send({ error: 'internal' });
