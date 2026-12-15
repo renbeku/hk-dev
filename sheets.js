@@ -3,14 +3,14 @@
   const $ = $id;
   const sheet = $('sheet'), backdrop = $('shBackdrop'), body = $('shBody'), form = $('shForm'), input = $('shInput');
   const safe = t => esc(String(t)).replace(/>/g, '&gt;');
-  let mode = null, postId = null;
+  let mode = null, postId = null, hkPost = null;
 
   function open(title, html, kind) {
     mode = kind;
     $('shTitle').textContent = title;
     body.innerHTML = html;
     form.hidden = kind !== 'comments';
-    sheet.classList.toggle('tall', kind === 'comments' || kind === 'product');
+    sheet.classList.toggle('tall', kind === 'comments' || kind === 'product' || kind === 'hkpage');
     sheet.classList.add('open'); backdrop.classList.add('open'); sheet.setAttribute('aria-hidden', 'false');
     body.scrollTop = 0;
   }
@@ -44,16 +44,82 @@
     if (toEnd) body.scrollTop = body.scrollHeight;
   }
   function openComments(id) {
-    postId = id;
+    postId = id; hkPost = null;
     open('', '', 'comments');
     $('shAva').innerHTML = patAva();
     input.value = ''; $('shSend').disabled = true;
     renderComments();
   }
+  /* ---------- комментарии к постам HealKap (с сервера) ---------- */
+  const relTime = t => { const m = Math.round((Date.now() - new Date(t)) / 60000); return m < 1 ? 'только что' : m < 60 ? `${m} мин` : m < 1440 ? `${Math.round(m / 60)} ч` : new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }); };
+  const hueOf = s => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 0);
+  const hkCmHTML = c => `
+    <div class="cm${c.author.hk ? ' cm-hk' : ''}">
+      <span class="ava">${c.author.hk ? '<span class="ini hk-ini"><img src="assets/icons/healkap-ava.jpg" alt="HealKap"></span>' : `<span class="ini" style="--h:${hueOf(c.author.name)}">${safe(c.author.initials || '?')}</span>`}</span>
+      <div class="cm-main">
+        <p><b>${safe(c.author.name)}${c.author.hk ? ' ' + badgeOf(null) : ''}</b><small>${relTime(c.createdAt)}</small></p>
+        <p class="cm-text">${safe(c.body)}</p>
+        ${c.mine ? `<button class="cm-del" data-hk-cm-del="${c.id}">Удалить</button>` : ''}
+      </div>
+    </div>`;
+  const hkCount = (id, n) => document.querySelectorAll(`[data-hk-comments="${id}"] span`).forEach(x => { x.textContent = n; });
+  async function renderHKComments(toEnd) {
+    const id = hkPost;
+    let list = [];
+    try { const r = await fetch(`/api/app/hk/posts/${id}/comments`, { credentials: 'same-origin' }); if (r.ok) list = await r.json(); else if (r.status === 401) { body.innerHTML = '<div class="sh-empty"><b>Войдите, чтобы читать комментарии</b></div>'; return; } } catch { }
+    if (id !== hkPost) return;
+    $('shTitle').textContent = `Комментарии · ${list.length}`; hkCount(id, list.length);
+    body.innerHTML = list.length ? list.map(hkCmHTML).join('') : `<div class="sh-empty"><b>Комментариев пока нет</b><small>Напишите первым</small></div>`;
+    if (toEnd) body.scrollTop = body.scrollHeight;
+  }
+  /* ---------- страница HealKap: о платформе, контакты, адрес, фото (заполняет владелец в панели) ---------- */
+  let hkPhotos = [];
+  async function openHKPage() {
+    open('HealKap', '<div class="sh-empty"><small>Загрузка…</small></div>', 'hkpage');
+    let p = {};
+    try { const r = await fetch('/api/public/hk-page', { credentials: 'same-origin' }); if (r.ok) p = await r.json(); } catch { }
+    if (mode !== 'hkpage') return;
+    hkPhotos = p.photos || [];
+    const row = (ico, title, val, attrs) => val ? `<${attrs ? 'a' : 'button'} class="row frost" ${attrs || `data-copy="${safe(val)}"`}>
+        <span class="row-ico">${icon(ico)}</span><span class="row-text"><b>${title}</b><small${attrs ? ' class="blue"' : ''}>${safe(val)}</small></span>${icon('chev', 'row-chev')}</${attrs ? 'a' : 'button'}>` : '';
+    const site = /^https?:\/\//i.test(p.website || '') ? p.website : '';
+    const contacts = row('phone', 'Телефон', p.phone, p.phone ? `href="tel:${safe(p.phone.replace(/[^\d+]/g, ''))}"` : '')
+      + row('chat', 'Почта', p.email, p.email ? `href="mailto:${safe(p.email)}"` : '')
+      + row('globe', 'Сайт', site.replace(/^https?:\/\//i, ''), site ? `href="${safe(site)}" target="_blank" rel="noopener"` : '')
+      + row('pinf', 'Адрес', p.address) + row('clock', 'Часы работы', p.hours);
+    body.innerHTML = `
+      <div class="hkp-head">
+        <span class="hkp-ava"><img src="assets/icons/healkap-ava.jpg" alt="HealKap"></span>
+        <h3>HealKap ${badgeOf(null)}</h3>
+        <small class="blue">Официальный аккаунт · Медицинская платформа</small>
+        <div class="hkp-stats"><span><b>${p.posts || 0}</b> публикаций</span></div>
+      </div>
+      ${p.about ? `<p class="hkp-about">${safe(p.about)}</p>` : ''}
+      ${hkPhotos.length ? `<div class="hkp-photos">${hkPhotos.map((u, i) => `<button data-hkp-photo="${i}"><img src="${u}" alt="Фото HealKap" loading="lazy"></button>`).join('')}</div>` : ''}
+      ${contacts ? `<p class="bk-label">Контакты</p>${contacts}` : ''}
+      ${!p.about && !contacts && !hkPhotos.length ? '<p class="sh-note">Информация о платформе скоро появится.</p>' : ''}
+      ${window.hkHasChat && window.hkHasChat() ? '<button class="st-btn st-blue" data-hkp-chat="1">Открыть чат HealKap</button>' : ''}`;
+  }
+  window.openHKPage = openHKPage;
+  function openHKComments(id) {
+    hkPost = id; postId = null;
+    open('Комментарии', '<div class="sh-empty"><small>Загрузка…</small></div>', 'comments');
+    $('shAva').innerHTML = patAva();
+    input.value = ''; $('shSend').disabled = true;
+    renderHKComments();
+  }
   input.addEventListener('input', () => { $('shSend').disabled = !input.value.trim(); });
   form.addEventListener('submit', e => {
     e.preventDefault();
     const t = input.value.trim();
+    if (t && hkPost) {
+      $('shSend').disabled = true;
+      window.hkJson('POST', `/app/hk/posts/${hkPost}/comments`, { body: t }).then(r => {
+        if (!r.ok) { toast(r.status === 429 ? 'Слишком часто. Попробуйте через минуту' : 'Не удалось отправить комментарий'); $('shSend').disabled = false; return; }
+        input.value = ''; renderHKComments(true);
+      }).catch(() => { toast('Нет соединения'); $('shSend').disabled = false; });
+      return;
+    }
     if (!t || postId == null) return;
     POSTS[postId].comments.push({ me: true, text: t, ago: 'только что', likes: 0 });
     input.value = ''; $('shSend').disabled = true;
@@ -123,6 +189,14 @@
   }
 
   document.addEventListener('click', e => {
+    if (e.target.closest('[data-action="hk-page"]')) return openHKPage();
+    const hc = e.target.closest('[data-hk-comments]');
+    if (hc) return openHKComments(hc.dataset.hkComments);
+    const hp = e.target.closest('[data-hkp-photo]');
+    if (hp && mode === 'hkpage') return openViewer({ src: hkPhotos[+hp.dataset.hkpPhoto], cap: 'HealKap' });
+    if (e.target.closest('[data-hkp-chat]') && mode === 'hkpage') { close(); window.openHKChat && window.openHKChat(); return; }
+    const hd = e.target.closest('[data-hk-cm-del]');
+    if (hd && hkPost) { window.hkJson('POST', `/app/hk/comments/${hd.dataset.hkCmDel}/delete`, {}).then(() => renderHKComments()); return; }
     const cm = e.target.closest('[data-comments]');
     if (cm) return openComments(+cm.dataset.comments);
     const sh = e.target.closest('[data-sheet]');
@@ -404,7 +478,7 @@
       else if (k === 'region') open('Регион', regHTML(), 'region');
       else if (k === 'security') open('Пароль и безопасность', secHTML(), 'security');
       else if (k === 'devices') open('Связанные устройства', devHTML(), 'devices');
-      else if (k === 'logout') open('Выйти из аккаунта', '<p class="st-note">Вы сможете войти снова по номеру телефона или Face ID.</p><button class="st-btn st-blue" data-confirm="logout">Выйти</button><button class="st-btn" data-confirm="cancel">Отмена</button>', 'confirm');
+      else if (k === 'logout') open('Выйти из аккаунта', '<p class="st-note">Вы сможете войти снова по логину и паролю.</p><button class="st-btn st-blue" data-confirm="logout">Выйти</button><button class="st-btn" data-confirm="cancel">Отмена</button>', 'confirm');
       return;
     }
     if (!e.target.closest('#sheet')) return;

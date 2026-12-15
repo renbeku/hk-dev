@@ -791,7 +791,6 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 
 /* Официальный чат HealKap: только чтение — без поля ввода и звонков. Аватар — фирменная буква, как у постов HealKap в ленте. */
 #screen-chat.hk-chat .composer,#screen-chat.hk-chat .call-pill,#screen-chat.hk-chat .reply-bar{display:none!important}
-#screen-chat.hk-chat .chat-peer{pointer-events:none}
 .ini.hk-ini{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;background:linear-gradient(135deg,#0a84ff,#5e5ce6);color:#fff;font-weight:700}
 /* Пост HealKap без фото: текст на фирменной сине-фиолетовой карточке вместо снимка. */
 .media.hk-text{display:flex;align-items:center;min-height:260PX;padding:76PX 22PX 30PX;background:linear-gradient(135deg,#0a84ff,#5e5ce6 70%,#7d4dff)}
@@ -820,4 +819,34 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 #screen-chat.hk-chat .msg{transform:none!important;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #screen-chat.hk-chat .msg img,#screen-chat.hk-chat .msg video{-webkit-user-drag:none;-webkit-touch-callout:none}
 /* закреплённый чат HealKap */
-.ci-pin{width:14PX;height:14PX;margin-left:6PX;color:rgba(255,255,255,.45);flex-shrink:0}
+/* звонок от HealKap: входящий — «Отклонить» и «Ответить»; видео собеседника на весь экран */
+.call-actions .ca.accept{display:none}
+.call.incoming .call-actions .ca.accept{display:flex}
+.call.incoming .call-actions .ca:not(.end):not(.accept){display:none}
+.call.incoming .call-actions{justify-content:space-around}
+.call-actions .ca.accept svg{background:linear-gradient(160deg,#3ad16a,#22a84d)!important;border:1PX solid rgba(255,255,255,.22)!important;color:#fff!important;fill:#fff}
+.call.incoming .ca.accept svg{animation:hkRing 1.2s ease-in-out infinite}
+@keyframes hkRing{0%,100%{transform:rotate(0)}20%{transform:rotate(-14deg)}40%{transform:rotate(14deg)}60%{transform:rotate(-8deg)}80%{transform:rotate(0)}}
+.call-remote{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;opacity:0;pointer-events:none}
+.call.remote-video .call-remote{opacity:1}
+.call.hk-call:not(.video) .call-actions .ca[data-call=cam]{display:none}
+#callName{display:inline-flex;align-items:center;gap:6PX}
+#callName .badge{width:22PX;height:22PX}
+.call.remote-video .call-ava,.call.remote-video .call-bg{display:none}
+#products .empty,.products .empty{grid-column:1/-1}
+/* страница HealKap */
+.hkp-head{display:flex;flex-direction:column;align-items:center;gap:4PX;text-align:center;padding:4PX 0 12PX}
+.hkp-ava{width:96PX;height:96PX;border-radius:50%;overflow:hidden;background:#fff;display:grid;place-items:center;box-shadow:0 6PX 24PX rgba(0,0,0,.35)}
+.hkp-ava img{width:100%;height:100%;object-fit:cover}
+.hkp-head h3{display:inline-flex;align-items:center;gap:6PX;margin:8PX 0 0;font-size:22PX}
+.hkp-head h3 .badge{width:20PX;height:20PX}
+.hkp-stats{margin-top:8PX;color:rgba(255,255,255,.7);font-size:14PX}
+.hkp-stats b{color:#fff}
+.hkp-about{white-space:pre-line;line-height:1.45;margin:4PX 4PX 14PX}
+.hkp-photos{display:grid;grid-template-columns:repeat(3,1fr);gap:4PX;margin:0 0 14PX;border-radius:18PX;overflow:hidden}
+.hkp-photos button{padding:0;border:0;background:none;aspect-ratio:1}
+.hkp-photos img{width:100%;height:100%;object-fit:cover;display:block}
+.cm-hk .cm-main b{display:inline-flex;align-items:center;gap:4PX}
+.cm-hk .cm-main b .badge{width:14PX;height:14PX}
+.cm .ava .hk-ini{background:#fff}
+.hk-post .media-head{cursor:pointer}

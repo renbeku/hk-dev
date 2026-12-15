@@ -35,6 +35,9 @@ export function loadConfig() {
     diskPath: env.HK_DISK_PATH || '/',
     backupDir: env.HK_BACKUP_DIR || '',
     // Push-уведомления приложения (Web Push, VAPID). Без ключей уведомления выключены, остальное работает.
+    // Серверы для установки соединения при звонках (WebRTC). По умолчанию — публичный STUN.
+    // Для сетей, где прямое соединение невозможно, сюда добавляют свой TURN: [{"urls":"turn:...","username":"...","credential":"..."}].
+    iceServers: (() => { try { const v = JSON.parse(env.HK_ICE_SERVERS || 'null'); if (Array.isArray(v) && v.length) return v; } catch {} return [{ urls: 'stun:stun.l.google.com:19302' }]; })(),
     vapidPublicKey: env.HK_VAPID_PUBLIC_KEY || '',
     vapidPrivateKey: env.HK_VAPID_PRIVATE_KEY || '',
     secureCookies: env.HK_INSECURE_COOKIES !== '1',

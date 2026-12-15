@@ -246,7 +246,7 @@ async function pgHome(el) {
       h('div', { class: 'chart' }, h('div', { class: 'row sp' }, h('span', { class: 'muted' }, t), h('b', {}, rows.reduce((a, x) => a + x.n, 0))), spark(rows, c)))));
   if (d.pendingRecovery) el.append(h('div', { class: 'banner red' }, 'Есть заявка на восстановление доступа. Если это не вы, отмените её в разделе «Безопасность».'));
   el.append(h('div', { class: 'grid' }, [['Новые профили за 7 дней', d.stats.newProfiles7d], ['Опубликованные отзывы', d.stats.publishedReviews], ['Открытые жалобы', d.stats.openComplaints], ['Заявки на проверку', d.verificationRequests]].map(([t, n]) => h('div', { class: 'card stat' }, h('b', {}, n), h('span', { class: 'muted' }, t)))));
-  if (own(state.me)) { el.append(hkComposerCard()); el.append(await hkHistoryCard()); }
+  if (own(state.me)) { el.append(hkComposerCard()); el.append(await hkHistoryCard()); el.append(await hkPageCard()); }
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Серьёзные жалобы'), d.seriousComplaints.length ? h('div', { class: 'list' }, d.seriousComplaints.map((c) => h('div', {}, pill(c.target_type, 'red'), ' ', c.text || 'Без текста', h('div', { class: 'muted' }, fmt(c.created_at))))) : h('p', { class: 'muted' }, 'Нет')));
   if (d.recent) el.append(h('div', { class: 'card' }, h('h2', {}, 'Последние важные изменения'), h('div', { class: 'list' }, d.recent.map((r) => h('div', {}, h('b', {}, r.action), ' ', r.result !== 'ok' ? pill(r.result, 'red') : null, h('div', { class: 'muted' }, `${fmt(r.ts)} · ${r.actor_role || 'система'}`))))));
 }
@@ -258,21 +258,44 @@ async function pgAccounts(el) {
   const load = async () => {
     const rows = await api('GET', `/accounts?${f.kind ? 'kind=' + f.kind + '&' : ''}q=${encodeURIComponent(f.q)}`);
     out.replaceChildren(rows.length ? h('div', { class: 'cards' }, rows.map((a) => {
-      const st = a.status === 'suspended' ? ['Заблокирован', 'red'] : a.status === 'invited' ? ['Приглашён', 'gold'] : ['requested', 'recommended'].includes(a.verify_status) ? ['На проверке', 'gold'] : a.status === 'revoked' ? ['Отозван', 'red'] : ['Активен', 'green'];
+      const st = a.status === 'deleted' ? ['Удалён', 'red'] : a.status === 'suspended' ? ['Заблокирован', 'red'] : a.status === 'invited' ? ['Приглашён', 'gold'] : ['requested', 'recommended'].includes(a.verify_status) ? ['На проверке', 'gold'] : a.status === 'revoked' ? ['Отозван', 'red'] : ['Активен', 'green'];
       return h('button', { class: 'row-card', onclick: () => accountModal(a) }, h('span', { class: 'avatar' }, initial(a.display_name)), h('span', { class: 'rc-text' }, h('b', {}, a.display_name || 'Без имени'), h('small', {}, ROLE_RU[a.role], a.plan ? ' · ' + a.plan : '', a.verified ? ' · проверен' : '')), pill(st[0], st[1]));
     })) : h('p', { class: 'muted' }, 'Ничего не найдено'));
   };
   const accountModal = async (a) => {
+    const deleted = a.status === 'deleted';
     const rows = [h('p', { class: 'muted' }, `${ROLE_RU[a.role]} · создан ${fmt(a.created_at)}`), h('code', {}, a.id)];
+    if (deleted) rows.push(h('p', { class: 'banner red' }, `Аккаунт удалён ${fmt(a.deleted_at)}. Будет стёрт без возврата ${fmt(a.purge_at)}.`));
+    const btn = (label, cls, fn) => h('button', { class: 'btn ' + cls, onclick: fn }, label);
+    const closeAll = () => document.querySelector('.modal')?.remove();
+    const btns = [];
+    if (['patient', 'doctor', 'clinic'].includes(a.role)) btns.push(btn('Открыть профиль', 'primary', () => { closeAll(); profileView(a, load); }));
     if (own(state.me) && ['patient', 'doctor', 'clinic'].includes(a.role)) {
-      const blocked = a.status === 'suspended';
-      rows.push(h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn ' + (blocked ? 'primary' : 'danger'), onclick: async () => {
-        const r = await askReason(blocked ? 'Разблокировать аккаунт' : 'Заблокировать аккаунт', blocked ? a.display_name : 'Сеансы пользователя завершатся, войти он не сможет.', { danger: !blocked, okLabel: blocked ? 'Разблокировать' : 'Заблокировать' });
-        if (r) { document.querySelector('.modal')?.remove(); act(() => api('POST', `/accounts/${a.id}/${blocked ? 'unblock' : 'block'}`, { reason: r }), blocked ? 'Разблокирован' : 'Заблокирован').then(load); }
-      } }, blocked ? 'Разблокировать' : 'Заблокировать')));
-      if (a.role !== 'patient') rows.push(h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn primary', onclick: () => { document.querySelector('.modal')?.remove(); profilePageEditor(a); } }, 'Публичная страница')));
+      if (!deleted) {
+        const blocked = a.status === 'suspended';
+        btns.push(btn(blocked ? 'Разблокировать' : 'Заблокировать', blocked ? 'primary' : 'danger', async () => {
+          const r = await askReason(blocked ? 'Разблокировать аккаунт' : 'Заблокировать аккаунт', blocked ? a.display_name : 'Сеансы пользователя завершатся, войти он не сможет.', { danger: !blocked, okLabel: blocked ? 'Разблокировать' : 'Заблокировать' });
+          if (r) { closeAll(); act(() => api('POST', `/accounts/${a.id}/${blocked ? 'unblock' : 'block'}`, { reason: r }), blocked ? 'Разблокирован' : 'Заблокирован').then(load); }
+        }));
+        if (a.role !== 'patient') btns.push(btn('Публичная страница', '', () => { closeAll(); profilePageEditor(a); }));
+        btns.push(btn('Удалить аккаунт', 'danger', async () => {
+          const r = await askReason('Удалить аккаунт', 'Аккаунт сразу перестанет работать и пропадёт из приложения. Через 30 дней он будет стёрт вместе со всеми данными. До этого срока его можно восстановить.', { danger: true, okLabel: 'Удалить' });
+          if (r) { closeAll(); act(() => api('POST', `/accounts/${a.id}/delete`, { reason: r }), 'Аккаунт удалён. Стирание через 30 дней').then(load); }
+        }));
+      } else {
+        btns.push(btn('Восстановить', 'primary', async () => {
+          const r = await askReason('Восстановить аккаунт', a.display_name, { okLabel: 'Восстановить' });
+          if (r) { closeAll(); act(() => api('POST', `/accounts/${a.id}/restore`, { reason: r }), 'Аккаунт восстановлен').then(load); }
+        }));
+      }
+      btns.push(btn('Удалить безвозвратно', 'danger', async () => {
+        const r = await askReason('Удалить безвозвратно', 'Аккаунт и все его данные (профиль, фото, отзывы, записи, сообщения) будут стёрты сразу. Восстановить будет невозможно. В журнале останется только запись об удалении.', { danger: true, okLabel: 'Далее' });
+        if (!r) return;
+        const sure = await confirmModal('Стереть без возврата?', `«${a.display_name || 'Аккаунт'}» будет удалён навсегда. Это действие нельзя отменить.`, 'Стереть навсегда', true);
+        if (sure) { closeAll(); act(() => api('POST', `/accounts/${a.id}/purge`, { reason: r, confirm: true }), 'Аккаунт стёрт безвозвратно').then(load); }
+      }));
     }
-    await modal((close) => [h('h2', {}, a.display_name || 'Аккаунт'), ...rows, h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => close(true) }, 'Закрыть'))]);
+    await modal((close) => [h('h2', {}, a.display_name || 'Аккаунт'), ...rows, h('div', { class: 'acc-actions' }, ...btns, h('button', { class: 'btn', onclick: () => close(true) }, 'Закрыть'))]);
   };
   el.append(searchBox('ФИО, ID, телефон или почта', (v) => { f.q = v; load(); }));
   el.append(chips([['', 'Все'], ['doctor', 'Врачи'], ['patient', 'Пациенты'], ['clinic', 'Медцентры']], f.kind, (k) => { f.kind = k; el.querySelectorAll('.tabsub:not(.pages) .chip').forEach((c) => c.classList.toggle('on', c.textContent === ({ '': 'Все', doctor: 'Врачи', patient: 'Пациенты', clinic: 'Медцентры', admin: 'Админы' })[k])); load(); }));
@@ -284,6 +307,79 @@ async function pgAccounts(el) {
     if (!v) return; const reason = await askReason('Создание аккаунта', v.name); if (reason) act(() => api('POST', '/accounts', { ...v, reason }), 'Аккаунт создан').then(load);
   } }, '+ Создать аккаунт'));
   load();
+}
+
+// ---- Профиль глазами участников + написать или позвонить от имени HealKap (только владелец) ----
+async function profileView(a, reloadList) {
+  const p = await act(() => api('GET', `/accounts/${a.id}/card`)); if (!p) return;
+  const active = p.status === 'active';
+  const sub = p.role === 'patient' ? ['Пациент', p.city].filter(Boolean).join(' · ')
+    : [p.specialty || (p.role === 'clinic' ? 'Медцентр' : 'Врач'), p.experience_years ? `стаж ${p.experience_years} ${p.experience_years % 10 === 1 && p.experience_years % 100 !== 11 ? 'год' : p.experience_years % 10 >= 2 && p.experience_years % 10 <= 4 && (p.experience_years % 100 < 10 || p.experience_years % 100 >= 20) ? 'года' : 'лет'}` : '', p.city].filter(Boolean).join(' · ');
+  const info = (k, v) => (v ? h('div', { class: 'pv-row' }, h('small', {}, k), h('span', {}, v)) : null);
+  const badge = p.verified ? h('img', { class: 'pv-badge', src: `${BASE}/assets/badges/${{ light: 'standard', pro: 'pro', premium: 'premium' }[p.plan] || 'media'}.png`, alt: 'Проверен', width: 20, height: 20 }) : null;
+  await modal((close) => [
+    h('div', { class: 'pv-head' }, avatarNode(p.avatar ? API + p.avatar : null, p.name, 'avatar pv-ava'),
+      h('div', {}, h('h2', {}, p.name || 'Без имени', badge), h('p', { class: 'muted' }, sub))),
+    !active ? h('p', { class: 'banner red' }, p.status === 'deleted' ? 'Аккаунт удалён: участники его не видят.' : p.status === 'suspended' ? 'Аккаунт заблокирован: участники его не видят.' : 'Аккаунт неактивен.') : null,
+    p.role !== 'patient' && !p.published ? h('p', { class: 'muted' }, 'Публичная страница ещё не опубликована — участники видят только имя и специальность.') : null,
+    p.rating ? h('p', {}, `★ ${p.rating} · отзывов: ${p.reviews}`) : null,
+    p.bio ? h('p', { class: 'pv-bio' }, p.bio) : null,
+    h('div', { class: 'pv-info' }, info('Тариф', p.plan ? PLAN_BADGE[p.plan] || p.plan : ''), info('Адрес', p.address), info('Телефон', p.public_phone), info('Часы работы', p.hours),
+      info('Языки', (p.languages || []).join(', ')), info('Страница', p.nick && p.published ? `healk.site/${p.nick}` : ''), info('На платформе с', fmt(p.created_at))),
+    own(state.me) ? h('div', { class: 'acc-actions' },
+      h('button', { class: 'btn primary', disabled: !active, onclick: () => { close(true); writeAsHK(p); } }, 'Написать от HealKap'),
+      h('button', { class: 'btn primary', disabled: !active, onclick: () => { close(true); callAsHK(p, false); } }, 'Позвонить'),
+      h('button', { class: 'btn primary', disabled: !active, onclick: () => { close(true); callAsHK(p, true); } }, 'Видеозвонок')) : null,
+    p.nick && p.published ? h('a', { class: 'btn', href: `${BASE}/${p.nick}`, target: '_blank', rel: 'noopener' }, 'Открыть публичную страницу') : null,
+    h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => close(true) }, 'Закрыть')),
+  ]);
+}
+async function writeAsHK(p) {
+  await modal((close) => [hkComposerCard({ person: { id: p.id, name: p.name }, onSent: () => close(true) }), h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => close(null) }, 'Закрыть'))]);
+}
+// Звонок: описание соединения уходит через сервер, голос и видео — напрямую. Окно звонка закрывается только кнопкой «Завершить».
+async function callAsHK(p, video) {
+  if (!window.RTCPeerConnection || !navigator.mediaDevices) return toast('Этот браузер не поддерживает звонки.');
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true, video }); } catch { return toast(video ? 'Нет доступа к камере или микрофону.' : 'Нет доступа к микрофону.'); }
+  const ice = (await act(() => api('GET', '/hk/ice')))?.iceServers || [];
+  const pc = new RTCPeerConnection({ iceServers: ice });
+  stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+  const remote = h('video', { class: 'call-remote', autoplay: true, playsinline: true }), self = h('video', { class: 'call-self', autoplay: true, playsinline: true });
+  self.muted = true; if (video) self.srcObject = stream;
+  const stateEl = h('p', { class: 'muted call-state' }, 'Подготовка…');
+  let id = null, poll = null, timer = null, started = 0, done = false, answered = false;
+  const mute = h('button', { class: 'btn' }, 'Выключить микрофон');
+  mute.onclick = () => { const t = stream.getAudioTracks()[0]; if (!t) return; t.enabled = !t.enabled; mute.textContent = t.enabled ? 'Выключить микрофон' : 'Включить микрофон'; };
+  const finish = async (msg, sendEnd = true) => {
+    if (done) return; done = true; clearInterval(poll); clearInterval(timer);
+    if (sendEnd && id) api('POST', `/hk/calls/${id}/end`, {}).catch(() => {});
+    try { pc.close(); } catch {} stream.getTracks().forEach((t) => t.stop());
+    stateEl.textContent = msg; setTimeout(() => wrap.remove(), 1500);
+  };
+  const wrap = h('div', { class: 'modal hk-call-modal' }, h('div', {},
+    h('div', { class: 'call-stage' + (video ? ' video' : '') }, remote, video ? self : null,
+      h('div', { class: 'call-who' }, avatarNode(p.avatar ? API + p.avatar : null, p.name, 'avatar pv-ava'), h('h2', {}, p.name), h('p', { class: 'muted' }, 'Звонок от имени HealKap'), stateEl)),
+    h('div', { class: 'acc-actions' }, mute, h('button', { class: 'btn danger', onclick: () => finish(answered ? 'Звонок завершён' : 'Вызов отменён') }, 'Завершить'))));
+  document.body.append(wrap);
+  pc.ontrack = (e) => { if (remote.srcObject !== e.streams[0]) { remote.srcObject = e.streams[0]; remote.play().catch(() => {}); } if (e.track.kind === 'video') wrap.classList.add('remote-video'); };
+  pc.onconnectionstatechange = () => {
+    if (pc.connectionState === 'connected' && !started) { started = Date.now(); timer = setInterval(() => { const s = Math.round((Date.now() - started) / 1000); stateEl.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }, 500); }
+    if (pc.connectionState === 'failed') finish('Не удалось соединиться. Возможно, сеть собеседника не пропускает прямое соединение.');
+  };
+  try {
+    await pc.setLocalDescription(await pc.createOffer());
+    await new Promise((res) => { if (pc.iceGatheringState === 'complete') return res(); const t = setTimeout(res, 4000); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); res(); } }); });
+    if (done) return;
+    id = (await api('POST', '/hk/calls', { userId: p.id, video, offer: pc.localDescription.sdp })).id;
+  } catch (e) { return finish(e.message || 'Не удалось начать звонок', false); }
+  stateEl.textContent = 'Вызов…';
+  const END_RU = { declined: 'Отклонил вызов', missed: 'Не ответил', hangup: 'Собеседник завершил звонок', failed: 'Не удалось соединиться', deleted: 'Аккаунт удалён' };
+  poll = setInterval(async () => {
+    let s; try { s = await api('GET', `/hk/calls/${id}`); } catch { return; }
+    if (s.status === 'active' && !answered && s.answer) { answered = true; stateEl.textContent = 'Соединение…'; try { await pc.setRemoteDescription({ type: 'answer', sdp: s.answer }); } catch { finish('Не удалось соединиться'); } }
+    if (s.status === 'ended') finish(END_RU[s.endReason] || 'Звонок завершён', false);
+  }, 1500);
 }
 
 // ---- Публичная страница врача или медцентра (заполняет владелец; позже — сам врач или медцентр в своём кабинете) ----
@@ -647,8 +743,9 @@ async function uploadMedia(file) {
   if (!res.ok) throw new Error(data.error === 'bad_media' ? 'Файл не подходит. Допустимы фото, видео до 25 МБ, аудио и документы до 15 МБ (PDF, Word, Excel).' : res.status === 413 ? 'Файл слишком большой.' : 'Не удалось загрузить файл.');
   return data;
 }
-function hkComposerCard() {
-  const st = { channels: new Set(['chat']), audience: 'all', roles: new Set(), specs: new Set(), cities: new Set(), adminRoles: new Set(), facets: null, people: new Map(), media: [], location: null };
+function hkComposerCard(preset = null) {
+  const st = { channels: new Set(['chat']), audience: preset?.person ? 'users' : 'all', roles: new Set(), specs: new Set(), cities: new Set(), adminRoles: new Set(), facets: null, people: new Map(), media: [], location: null };
+  if (preset?.person) st.people.set(preset.person.id, preset.person);
   const text = h('textarea', { rows: 4, maxlength: 4000, placeholder: 'Текст сообщения' });
   const attList = h('div', { class: 'att-list' }), chanBox = h('div', { class: 'tabsub' }), audBox = h('div', { class: 'tabsub' }), audExtra = h('div');
   const drawAtt = () => attList.replaceChildren(...st.media.map((m, i) => h('div', { class: 'att' },
@@ -746,12 +843,61 @@ function hkComposerCard() {
       h('p', { class: 'muted' }, 'Отправленное нельзя отозвать из панели.'), h('div', { class: 'row' }, h('button', { class: 'btn danger', onclick: () => close(true) }, 'Отправить'), h('button', { class: 'btn', onclick: () => close(null) }, 'Отмена'))]);
     if (!ok) return;
     const r = await act(() => api('POST', '/hk/messages', { ...body, confirmToken: p.confirmToken, confirm: true }), 'Сообщение отправлено');
-    if (r) { text.value = ''; st.media = []; st.location = null; st.people.clear(); drawAtt(); reload(); }
+    if (r) { text.value = ''; st.media = []; st.location = null; st.people.clear(); drawAtt(); if (preset?.onSent) preset.onSent(); else reload(); }
   } }, 'Предпросмотр и отправка');
   drawChan(); drawAud(); drawAtt();
   return h('div', { class: 'card' }, h('h2', {}, 'Сообщение от HealKap'), h('p', { class: 'muted' }, 'Отправляется от имени аккаунта HealKap. Можно приложить фото, видео, документ, аудио и геолокацию.'),
     text, h('div', { class: 'row', style: 'margin:8px 0' }, pickFile('Фото', 'image/*'), pickFile('Видео', 'video/*'), pickFile('Документ', '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods'), pickFile('Аудио', 'audio/*'), locBtn), attList,
     h('label', {}, 'Куда отправить'), chanBox, h('label', {}, 'Кому'), audBox, audExtra, sendBtn);
+}
+// Комментарии к посту HealKap: все, включая скрытые; скрыть/вернуть; ответить от имени HealKap.
+async function hkCommentsModal(post) {
+  const box = h('div', { class: 'list' });
+  const draw = async () => {
+    const list = await act(() => api('GET', `/hk/posts/${post.id}/comments`)); if (!list) return;
+    box.replaceChildren(...(list.length ? list.map((c) => h('div', {},
+      h('div', { class: 'row sp' }, h('b', {}, c.author.hk ? 'HealKap · ответ платформы' : c.author.name), h('span', { class: 'muted' }, fmt(c.createdAt))),
+      h('div', { style: c.hidden ? 'opacity:.5' : '' }, c.body), c.hidden ? pill('Скрыт', 'red') : null,
+      h('div', { class: 'row', style: 'margin-top:6px' }, c.author.hk
+        ? h('button', { class: 'btn sm danger', onclick: async () => { if (await confirmModal('Удалить ответ HealKap?', c.body, 'Удалить', true) && await act(() => api('POST', `/hk/comments/${c.id}/delete`, {}), 'Удалено')) draw(); } }, 'Удалить')
+        : h('button', { class: 'btn sm' + (c.hidden ? '' : ' danger'), onclick: async () => {
+          const reason = await askReason(c.hidden ? 'Вернуть комментарий' : 'Скрыть комментарий', c.body, { danger: !c.hidden, okLabel: c.hidden ? 'Вернуть' : 'Скрыть' });
+          if (reason && await act(() => api('POST', `/hk/comments/${c.id}/${c.hidden ? 'restore' : 'hide'}`, { reason }), c.hidden ? 'Возвращён' : 'Скрыт')) draw();
+        } }, c.hidden ? 'Вернуть' : 'Скрыть')))) : [h('p', { class: 'muted' }, 'Комментариев пока нет')]));
+  };
+  const text = h('textarea', { rows: 2, maxlength: 1000, placeholder: 'Ответ от имени HealKap' });
+  const send = h('button', { class: 'btn primary', onclick: async () => {
+    const t = text.value.trim(); if (!t) return toast('Напишите текст');
+    if (await act(() => api('POST', `/hk/posts/${post.id}/comments`, { body: t }), 'Ответ опубликован')) { text.value = ''; draw(); }
+  } }, 'Ответить');
+  draw();
+  await modal((close) => [h('h2', {}, 'Комментарии'), h('p', { class: 'muted' }, (post.body || '').slice(0, 140)), box, text, h('div', { class: 'row', style: 'margin-top:8px' }, send, h('button', { class: 'btn', onclick: () => close(true) }, 'Закрыть'))]);
+}
+// Страница HealKap в приложении: о платформе, контакты, адрес, фото. Видна всем участникам.
+async function hkPageCard() {
+  const p = await api('GET', '/hk/page');
+  const inp = (v, ph, max, mode = null) => h('input', { type: 'text', inputmode: mode, value: v || '', placeholder: ph, maxlength: max, autocomplete: 'off' });
+  const about = h('textarea', { rows: 5, maxlength: 3000, placeholder: 'О платформе: кто мы, чем помогаем, как работаем' }); about.value = p.about || '';
+  const address = inp(p.address, 'Город, улица, дом', 200), phone = inp(p.phone, '+374…', 40, 'tel'), email = inp(p.email, 'info@…', 120, 'email'),
+    website = inp(p.website, 'https://…', 200, 'url'), hours = inp(p.hours, 'Например: ежедневно 9:00–21:00', 200);
+  const photos = [...(p.photos || [])], grid = h('div', { class: 'bg-grid' });
+  const drawPhotos = () => grid.replaceChildren(...photos.map((id, i) => h('div', { class: 'bg-cell' }, h('img', { class: 'bg-thumb', src: `${API}/hk/media/${id}`, alt: '' }),
+    h('button', { class: 'bg-del', type: 'button', 'aria-label': 'Убрать фото', onclick: () => { photos.splice(i, 1); drawPhotos(); } }, '×'))));
+  const file = h('input', { type: 'file', accept: 'image/*', multiple: true, style: 'display:none' });
+  const addBtn = h('button', { class: 'btn', type: 'button', onclick: () => file.click() }, 'Добавить фото');
+  file.addEventListener('change', async () => {
+    const files = [...file.files]; file.value = ''; addBtn.disabled = true;
+    for (const f of files) { if (photos.length >= 12) { toast('Не больше 12 фото'); break; } addBtn.textContent = 'Загружаю…'; const m = await act(() => uploadMedia(f)); if (m && m.kind === 'image') { photos.push(m.id); drawPhotos(); } }
+    addBtn.textContent = 'Добавить фото'; addBtn.disabled = false;
+  });
+  drawPhotos();
+  const save = h('button', { class: 'btn primary', style: 'margin-top:12px', onclick: async () => {
+    const reason = await askReason('Сохранить страницу HealKap', 'Изменения сразу увидят все участники. Убранные фото удалятся из базы.', { okLabel: 'Сохранить' }); if (!reason) return;
+    await act(() => api('PUT', '/hk/page', { about: about.value, address: address.value, phone: phone.value, email: email.value, website: website.value, hours: hours.value, photos, reason }), 'Страница HealKap сохранена');
+  } }, 'Сохранить');
+  return h('div', { class: 'card' }, h('h2', {}, 'Страница HealKap'), h('p', { class: 'muted' }, 'Открывается в приложении по нажатию на HealKap в ленте или в чате.'),
+    field('О платформе', about), field('Адрес', address), field('Телефон', phone), field('Почта', email), field('Сайт', website), field('Часы работы', hours),
+    h('label', {}, 'Фото'), grid, h('div', { class: 'row' }, addBtn, file), save);
 }
 async function hkHistoryCard() {
   const rows = await api('GET', '/hk/messages');
@@ -763,6 +909,7 @@ async function hkHistoryCard() {
   return h('div', { class: 'card' }, h('h2', {}, 'Отправленные от HealKap'), rows.length ? h('div', { class: 'list' }, rows.map((r) => h('div', {},
     h('div', { class: 'row' }, r.channels.map((c) => pill(c === 'chat' ? 'Чат' : 'Лента')), pill(({ all: 'Все', filter: 'По условиям' }[r.audience] || 'Выбранные')), r.hidden ? pill('Скрыто', 'red') : null, h('span', { class: 'muted' }, `получателей ${r.recipients}, прочитали ${r.read_count}`)),
     h('div', {}, r.body || (r.attachments ? 'Вложение' : 'Геолокация')),
+    r.channels.includes('feed') ? h('div', { class: 'row' }, h('span', { class: 'muted' }, `♥ ${r.likes} · 💬 ${r.comments} · просмотров ${r.views}`), h('button', { class: 'btn sm', onclick: () => hkCommentsModal(r) }, 'Комментарии')) : null,
     h('div', { class: 'row sp' }, h('div', { class: 'muted' }, `${fmt(r.created_at)}${r.attachments ? ` · вложений ${r.attachments}` : ''}${r.has_location ? ' · геолокация' : ''}${r.hidden ? ` · причина: ${r.hidden_reason}` : ''}`),
       h('button', { class: 'btn sm' + (r.hidden ? '' : ' danger'), onclick: () => toggle(r) }, r.hidden ? 'Вернуть' : 'Скрыть'))))) : h('p', { class: 'muted' }, 'Пока ничего не отправляли'));
 }
@@ -844,7 +991,7 @@ const ACTION_RU = {
   'session.revoke': 'Сеанс завершён', 'session.revoke_others': 'Завершены другие сеансы', 'access.denied': 'Отказ в доступе', 'clinical.access_denied': 'Отказ в доступе к записям',
   'admin.invite': 'Приглашён админ', 'admin.permissions': 'Права админа изменены', 'admin.role': 'Роль админа изменена', 'admin.relink': 'Новая ссылка входа админа', 'admin.suspend': 'Админ приостановлен', 'admin.restore': 'Админ восстановлен', 'admin.revoke': 'Доступ админа отозван', 'admin.avatar_set': 'Фото админа', 'admin.avatar_delete': 'Фото админа удалено',
   'role.create': 'Создана роль', 'role.update': 'Роль изменена', 'role.delete': 'Роль удалена',
-  'account.create': 'Создан аккаунт', 'account.block': 'Аккаунт заблокирован', 'account.unblock': 'Аккаунт разблокирован', 'account.override': 'Возможность аккаунта изменена', 'subscription.change': 'Тариф аккаунта изменён',
+  'account.create': 'Создан аккаунт', 'account.delete': 'Аккаунт удалён (стирание через 30 дней)', 'account.restore': 'Аккаунт восстановлен', 'account.purge': 'Аккаунт стёрт безвозвратно', 'account.purge_auto': 'Аккаунт стёрт по истечении 30 дней', 'hk.call.start': 'Звонок от HealKap', 'hk.page.update': 'Страница HealKap изменена', 'hk.comment.reply': 'Ответ HealKap в комментариях', 'hk.comment.hide': 'Комментарий скрыт', 'hk.comment.restore': 'Комментарий возвращён', 'hk.comment.delete': 'Ответ HealKap удалён', 'hk.call.end': 'Звонок от HealKap завершён', 'account.block': 'Аккаунт заблокирован', 'account.unblock': 'Аккаунт разблокирован', 'account.override': 'Возможность аккаунта изменена', 'subscription.change': 'Тариф аккаунта изменён',
   'plan.features': 'Возможности тарифа', 'tariff.create': 'Создан тариф', 'tariff.update': 'Тариф изменён', 'tariff.archive': 'Тариф в архиве', 'promo.save': 'Акция сохранена',
   'review.hide': 'Отзыв скрыт', 'review.restore': 'Отзыв возвращён', 'complaint.decide': 'Решение по жалобе', 'complaint.resolve': 'Жалоба закрыта', 'complaint.escalate': 'Жалоба передана владельцу',
   'profile.recommend': 'Профиль рекомендован к проверке', 'profile.page_update': 'Страница профиля изменена', 'profile.media_add': 'Фото профиля добавлено', 'profile.media_delete': 'Фото профиля удалено', 'profile.staff_update': 'Врачи медцентра изменены',

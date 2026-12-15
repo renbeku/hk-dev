@@ -71,17 +71,41 @@
         : `<video src="/api/app/hk/media/${m.id}" controls playsinline preload="metadata"></video>`;
       const head = `<span class="ava brand"><img src="assets/icons/healkap-ava.jpg" alt="HealKap"></span><span class="who"><b>HealKap ${badgeOf(null)}</b><small class="blue">Официальный аккаунт</small></span>`;
       const d = new Date(p.created_at);
-      return `<article class="post glass hk-post">
-        ${media.length ? `<div class="media"><div class="slides">${media.map(slide).join('')}</div><div class="media-head">${head}</div></div>
+      return `<article class="post glass hk-post" data-hk-post="${p.id}">
+        ${media.length ? `<div class="media"><div class="slides">${media.map(slide).join('')}</div><div class="media-head" data-action="hk-page">${head}</div></div>
         <div class="dots">${media.length > 1 ? media.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('') : ''}</div>`
-        : `<div class="media hk-text"><div class="hk-text-body">${esc(p.body || '')}</div><div class="media-head">${head}</div></div><div class="dots"></div>`}
+        : `<div class="media hk-text"><div class="hk-text-body">${esc(p.body || '')}</div><div class="media-head" data-action="hk-page">${head}</div></div><div class="dots"></div>`}
+        <div class="post-bar">
+          <button class="like hk-like${p.liked ? ' liked' : ''}" data-hk-like="${p.id}" data-likes="${p.likes - (p.liked ? 1 : 0)}" aria-label="Нравится">${icon('heart')}<span>${(p.likes || 0).toLocaleString('en-US')}</span></button>
+          <button data-hk-comments="${p.id}" aria-label="Комментарии">${icon('comment')}<span>${p.comments || 0}</span></button>
+          <button class="share" data-action="share" aria-label="Поделиться">${icon('share')}</button>
+        </div>
         ${p.body && media.length ? `<p class="caption hk-caption"><b>HealKap</b> ${esc(p.body)}</p>` : ''}
         ${files.map(m => `<a class="m-doc hk-file" href="/api/app/hk/media/${m.id}" download="${esc(m.name || 'Файл')}"><span class="d-ico">${icon('file')}</span><span><b>${esc(m.name || 'Файл')}</b><small>${fmtSize(m.size || 0)}</small></span></a>`).join('')}
         ${p.location ? `<a class="hk-geo" href="https://www.openstreetmap.org/?mlat=${+p.location.lat}&mlon=${+p.location.lng}#map=16/${+p.location.lat}/${+p.location.lng}" target="_blank" rel="noopener">${icon('pin')} ${esc(p.location.label || 'Геолокация')}</a>` : ''}
-        <div class="post-meta"><span></span><span>${agoLabel(Math.max(0, Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5)))}</span></div>
+        <div class="post-meta"><span>${icon('eye')} ${kfmt(p.views || 0)}</span><span>${agoLabel(Math.max(0, Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5)))}</span></div>
       </article>`;
     }).join('') || '<div class="empty glass"><b>Пока нет публикаций</b><small>Новости HealKap, врачей и медцентров появятся здесь</small></div>';
+    box.querySelectorAll('[data-hk-post]').forEach(el => hkViewObs && hkViewObs.observe(el));
   }
+  /* Просмотр поста засчитывается, когда он хотя бы наполовину показался на экране (один раз от человека). */
+  var hkSeen = new Set(), hkViewQ = [], hkViewT = null; // var: loadHKFeed может сработать раньше этих строк
+  var hkViewObs = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => {
+    const id = e.target.dataset.hkPost; if (!e.isIntersecting || hkSeen.has(id)) return;
+    hkSeen.add(id); hkViewQ.push(id); hkViewObs.unobserve(e.target);
+    clearTimeout(hkViewT); hkViewT = setTimeout(() => { const ids = hkViewQ.splice(0, 50); if (ids.length) hkJson('POST', '/app/hk/posts/views', { ids }).catch(() => {}); }, 800);
+  }), { threshold: 0.5 }) : null;
+  const hkJson = (method, url, body) => fetch('/api' + url, { method, credentials: 'same-origin', headers: { 'x-hk-csrf': '1', 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  window.hkJson = hkJson;
+  // Лайк поста HealKap: счётчик меняется сразу, сервер подтверждает итог.
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-hk-like]'); if (!b) return;
+    const on = b.classList.contains('liked'); // класс уже переключил общий обработчик лайков
+    try {
+      const r = await hkJson('POST', `/app/hk/posts/${b.dataset.hkLike}/like`, { on });
+      if (r.ok) { const d = await r.json(); b.classList.toggle('liked', d.liked); b.dataset.likes = d.likes - (d.liked ? 1 : 0); b.querySelector('span').textContent = d.likes.toLocaleString('en-US'); }
+    } catch {}
+  });
 
   /* ---------- list ---------- */
   function preview(m) {
@@ -139,7 +163,7 @@
         <span class="ci-ava">${avaOf(d)}${c.online ? '<i class="dot-online"></i>' : ''}</span>
         <span class="ci-main">
           <span class="ci-top"><b>${d.short} ${badgeOf(d)}</b><small>${dayLabel(last.t)}</small></span>
-          <span class="ci-bot"><span class="ci-prev">${esc(preview(last))}</span>${c.unread ? `<em>${c.unread}</em>` : (last.me ? icon('check2', 'ci-read') : '')}${isHK(c) ? icon('pinned', 'ci-pin') : ''}</span>
+          <span class="ci-bot"><span class="ci-prev">${esc(preview(last))}</span>${c.unread ? `<em>${c.unread}</em>` : (last.me ? icon('check2', 'ci-read') : '')}</span>
         </span>
       </button>`;
     }).join('') || `<div class="empty glass"><b>Чатов не найдено</b><small>Попробуйте другое имя</small></div>`;
@@ -508,7 +532,8 @@
   call.addEventListener('click', async e => {
     const b = e.target.closest('[data-call]'); if (!b) return;
     const k = b.dataset.call;
-    if (k === 'end') return endCall();
+    if (k === 'accept') return hkAccept();
+    if (k === 'end') return HKC.id ? hkEnd(HKC.pc ? 'hangup' : 'declined') : endCall();
     if (k === 'mute') { b.classList.toggle('active'); b.querySelector('use').setAttribute('href', b.classList.contains('active') ? '#i-c-mic-off' : '#i-c-mic'); callStream?.getAudioTracks().forEach(t => t.enabled = !b.classList.contains('active')); }
     if (k === 'speaker') b.classList.toggle('active');
     if (k === 'cam') {
@@ -538,6 +563,7 @@
       const a = act.dataset.action;
       if (a === 'chat-profile' && (curDoc || DOCS[0])) openChat((curDoc || DOCS[0]).id);
       if (a === 'call-profile' && (curDoc || DOCS[0])) startCall(curDoc || DOCS[0], false);
+      if (a === 'peer-profile' && isHK(active)) return window.openHKPage && window.openHKPage();
       if ((!active || isHK(active) || !DOCS[active.doc]) && ['call-audio', 'call-video', 'peer-profile'].includes(a)) return;
       if (a === 'call-audio') startCall(DOCS[active.doc], false);
       if (a === 'call-video') startCall(DOCS[active.doc], true);
@@ -556,11 +582,91 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') window.loadHK(); });
   // Нажатие на push-уведомление: открыть чат HealKap (или ленту).
   const openFromPush = async to => {
+    if (to === 'call') return hkCheckCall();
     if (to === 'feed') { if (window.show) show('feed'); return; }
     await loadHK(); if (chatOf('hk')) openChat('hk'); else if (window.show) show('chats');
   };
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'hk-open') openFromPush(e.data.open); });
   { const o = new URLSearchParams(location.search).get('open'); if (o) { history.replaceState(null, '', location.pathname); addEventListener('load', () => setTimeout(() => openFromPush(o), 300)); } }
+
+  /* ---------- Звонок от HealKap ----------
+     Владелец звонит из панели. Сервер передаёт только описание соединения; голос и видео идут напрямую (WebRTC). */
+  const HKC = { id: null, pc: null, poll: null };
+  const hkLogged = () => { try { return String(JSON.parse(localStorage.getItem('hk_session')) || '').startsWith('@'); } catch { return false; } };
+  const gathered = pc => pc.iceGatheringState === 'complete' ? Promise.resolve() : new Promise(res => {
+    const t = setTimeout(res, 4000);
+    pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); res(); } });
+  });
+  function hkCallUI(state) {
+    $('callAva').innerHTML = avaOf(HK); $('callBg').innerHTML = avaOf(HK);
+    $('callName').innerHTML = `HealKap ${badgeOf(null)}`; $('callState').textContent = state;
+    call.classList.remove('connected', 'has-self', 'video', 'remote-video');
+    call.classList.add('open', 'incoming', 'hk-call'); call.setAttribute('aria-hidden', 'false');
+    call.querySelectorAll('.ca').forEach(b => b.classList.remove('off', 'active'));
+    call.querySelector('[data-call=end] small').textContent = 'Отклонить';
+  }
+  async function hkCheckCall() {
+    if (!hkLogged() || HKC.id || call.classList.contains('open')) return;
+    let c; try { const r = await hkApi('GET', '/app/hk/call'); if (!r.ok) return; c = await r.json(); } catch { return; }
+    if (!c.id || HKC.id) return;
+    Object.assign(HKC, { id: c.id, offer: c.offer, video: c.video, ice: c.iceServers || [] });
+    hkCallUI(c.video ? 'Входящий видеозвонок' : 'Входящий звонок');
+    try { navigator.vibrate && navigator.vibrate([400, 200, 400]); } catch {}
+    HKC.poll = setInterval(async () => {
+      try { const r = await hkApi('GET', `/app/hk/call/${c.id}`); const s = r.ok ? await r.json() : { status: 'ended' }; if (s.status === 'ended') hkClose(HKC.pc ? 'Звонок завершён' : 'Пропущенный звонок'); } catch {}
+    }, 2500);
+  }
+  async function hkAccept() {
+    if (!HKC.id || HKC.pc) return;
+    call.classList.remove('incoming'); $('callState').textContent = 'Соединение…';
+    call.querySelector('[data-call=end] small').textContent = 'Завершить';
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: !!HKC.video }); }
+    catch { toast('Нет доступа к микрофону'); return hkEnd('failed'); }
+    callStream = stream;
+    if (HKC.video) { $('callSelf').srcObject = stream; call.classList.add('has-self', 'video'); call.querySelector('[data-call=cam]').classList.add('active'); }
+    const pc = HKC.pc = new RTCPeerConnection({ iceServers: HKC.ice });
+    stream.getTracks().forEach(t => pc.addTrack(t, stream));
+    pc.ontrack = e => {
+      const v = $('callRemote'); if (v.srcObject !== e.streams[0]) { v.srcObject = e.streams[0]; v.play().catch(() => {}); }
+      if (e.track.kind === 'video') call.classList.add('remote-video');
+    };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'connected' && !callStart) {
+        callStart = Date.now(); call.classList.add('connected');
+        callTimer = setInterval(() => $('callState').textContent = mmss((Date.now() - callStart) / 1000), 500);
+      }
+      if (pc.connectionState === 'failed') { toast('Не удалось соединиться'); hkEnd('failed'); }
+    };
+    try {
+      await pc.setRemoteDescription({ type: 'offer', sdp: HKC.offer });
+      await pc.setLocalDescription(await pc.createAnswer());
+      await gathered(pc);
+      const r = await hkApi2('POST', `/app/hk/call/${HKC.id}/answer`, { answer: pc.localDescription.sdp });
+      if (!r.ok) hkClose('Звонок завершён');
+    } catch { toast('Не удалось соединиться'); hkEnd('failed'); }
+  }
+  const hkApi2 = (method, url, body) => fetch('/api' + url, { method, credentials: 'same-origin', headers: { 'x-hk-csrf': '1', 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  function hkEnd(reason) {
+    if (HKC.id) hkApi2('POST', `/app/hk/call/${HKC.id}/end`, { reason }).catch(() => {});
+    hkClose();
+  }
+  function hkClose(msg) {
+    clearInterval(HKC.poll); clearInterval(callTimer);
+    try { HKC.pc && HKC.pc.close(); } catch {}
+    callStream?.getTracks().forEach(t => t.stop()); callStream = null;
+    $('callSelf').srcObject = null; $('callRemote').srcObject = null;
+    Object.assign(HKC, { id: null, pc: null, poll: null });
+    callStart = 0;
+    if (msg) { $('callState').textContent = msg; setTimeout(() => { if (!HKC.id) hkHide(); }, 1200); } else hkHide();
+  }
+  function hkHide() { call.querySelector('[data-call=end] small').textContent = 'Завершить'; call.classList.remove('open', 'connected', 'has-self', 'video', 'incoming', 'hk-call', 'remote-video'); call.setAttribute('aria-hidden', 'true'); }
+  // Входящий звонок замечаем сразу после push и раз в несколько секунд, пока приложение открыто.
+  setInterval(() => { if (document.visibilityState === 'visible') hkCheckCall(); }, 4000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') hkCheckCall(); });
+  window.hkCheckCall = hkCheckCall;
+  window.hkHasChat = () => !!chatOf('hk');
+  window.openHKChat = () => { if (chatOf('hk')) openChat('hk'); };
 
   renderList();
   window.loadHK();
