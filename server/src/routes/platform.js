@@ -88,8 +88,9 @@ export default async function (app) {
   });
 
   // Фон самой панели. Косметическая настройка владельца: отдельная от фона приложения, пользователей не затрагивает.
-  app.put('/panel-background', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['url'], additionalProperties: false, properties: { url: { type: ['string', 'null'], maxLength: 200 } } } } }, async (req) => {
-    if (req.body.url !== null) await checkBg(db, { type: 'image', value: req.body.url });
+  // Сброса к стандартному нет: фон можно только заменить другим изображением.
+  app.put('/panel-background', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['url'], additionalProperties: false, properties: { url: { type: 'string', maxLength: 200 } } } } }, async (req) => {
+    await checkBg(db, { type: 'image', value: req.body.url });
     return tx(db, async (q) => {
       const before = await getSetting(q, 'panel_bg');
       await putSetting(q, 'panel_bg', { url: req.body.url }, req.auth.user.id);
@@ -98,9 +99,9 @@ export default async function (app) {
     });
   });
 
-  // Фон панели для администраторов. Только владелец; null = как у владельца.
-  app.put('/admin-background', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['url'], additionalProperties: false, properties: { url: { type: ['string', 'null'], maxLength: 200 } } } } }, async (req) => {
-    if (req.body.url !== null) await checkBg(db, { type: 'image', value: req.body.url });
+  // Фон панели для администраторов. Только владелец. Сброса к стандартному нет: фон можно только заменить.
+  app.put('/admin-background', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['url'], additionalProperties: false, properties: { url: { type: 'string', maxLength: 200 } } } } }, async (req) => {
+    await checkBg(db, { type: 'image', value: req.body.url });
     return tx(db, async (q) => {
       const before = await getSetting(q, 'admin_panel_bg');
       await putSetting(q, 'admin_panel_bg', { url: req.body.url }, req.auth.user.id);
