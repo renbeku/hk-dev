@@ -764,3 +764,9 @@ html:not([data-auth]) .bottom-nav{}
   box-shadow:0 10px 30px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.07);
   color:#e9eef5;font-size:15px;line-height:1.45;text-align:left;padding:14px 24px;
   white-space:normal;width:max-content;max-width:min(520px,calc(100vw - 40px));z-index:1000}
+
+/* Фон платформы (меняет GARANT в панели): заменяет прежнюю картинку во всех слоях сразу — общий фон, экран входа,
+   экран просмотра. Без прежнего коричневого затемнения, только лёгкая тень для читаемости текста. */
+html.platform-bg .bg{background:linear-gradient(rgba(0,0,0,.3),rgba(0,0,0,.3)),var(--platform-bg) !important;filter:none !important}
+html.platform-bg .au{background:linear-gradient(rgba(0,0,0,.45),rgba(0,0,0,.45)),var(--platform-bg) !important}
+html.platform-bg .pv{background:linear-gradient(rgba(0,0,0,.6),rgba(0,0,0,.6)),var(--platform-bg) !important}

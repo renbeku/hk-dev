@@ -122,39 +122,26 @@ function render(d) {
 function state(title, text) { $('pRoot').innerHTML = `<div class="p-state"><b>${esc(title)}</b><small>${esc(text)}</small></div>`; }
 
 
-// Фон платформы: его меняет суперадмин в панели («Настройки»). Страница берёт ночной вариант, потому что оформление тёмное.
-// Если сервер не ответил, остаётся фон из стилей приложения.
-const BG_URL = /^\/api\/public\/background\/[0-9a-f-]{36}$/;
-async function applyPlatformBg() {
-  try {
-    const r = await fetch('/api/public/config', { credentials: 'omit' });
-    if (!r.ok) return;
-    const t = (await r.json()).theme?.night;
-    const bg = document.querySelector('.bg'), root = document.documentElement;
-    if (!t || !bg || typeof t.value !== 'string' || (t.type === 'color' && t.value === '#0b1220')) return; // #0b1220 — значение по умолчанию, фон ещё не менялся
-    if (t.type === 'image' && BG_URL.test(t.value)) { const v = `linear-gradient(rgba(13,7,6,.58),rgba(13,7,6,.58)), url(${t.value}) center top/cover no-repeat`; bg.style.setProperty('background', v); root.style.setProperty('background', v); root.style.setProperty('background-attachment', 'fixed'); }
-    else if (t.type === 'color' || t.type === 'gradient') { bg.style.setProperty('background', t.value); root.style.setProperty('background', t.value); }
-  } catch { /* остаётся фон по умолчанию */ }
-}
-// Safari красит верхнюю и нижнюю панели в цвет края страницы: берём средний цвет краёв картинки фона.
-function tintBars(src) {
-  const img = new Image();
-  img.onload = () => {
-    try {
-      const c = document.createElement('canvas'); c.width = 32; c.height = 64;
-      const x = c.getContext('2d'); x.drawImage(img, 0, 0, 32, 64);
-      const avg = (y0, y1) => { const d = x.getImageData(0, y0, 32, y1 - y0).data; let r = 0, g = 0, b = 0, n = d.length / 4; for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; } return `rgb(${r / n | 0},${g / n | 0},${b / n | 0})`; };
-      const top = avg(0, 4), bottom = avg(60, 64);
-      let m = document.querySelector('meta[name=theme-color]');
-      if (!m) { m = document.createElement('meta'); m.name = 'theme-color'; document.head.appendChild(m); }
-      m.content = top;
-      document.documentElement.style.setProperty('background-color', bottom);
-      document.body.style.setProperty('background-color', bottom);
-    } catch { /* остаётся цвет по умолчанию */ }
+/* Фон платформы: его меняет GARANT в панели («Настройки» → «Фон платформы»). Новый фон заменяет прежнюю картинку
+   во всех слоях (переменная --platform-bg и класс platform-bg на <html>), а не ложится поверх неё.
+   Последний фон запоминается на устройстве, чтобы при следующем запуске сразу показать его, без мелькания прежнего. */
+(() => {
+  const root = document.documentElement, KEY = 'hk_platform_bg';
+  const BG_URL = /^\/api\/public\/background\/[0-9a-f-]{36}$/, COLOR = /^#[0-9a-f]{3,8}$/i;
+  const set = (v) => {
+    if (v) { root.style.setProperty('--platform-bg', v); root.classList.add('platform-bg'); }
+    else { root.style.removeProperty('--platform-bg'); root.classList.remove('platform-bg'); }
+    try { v ? localStorage.setItem(KEY, v) : localStorage.removeItem(KEY); } catch (_) {}
   };
-  img.src = src;
-}
-applyPlatformBg();
+  try { const v = localStorage.getItem(KEY); if (v) { root.style.setProperty('--platform-bg', v); root.classList.add('platform-bg'); } } catch (_) {}
+  fetch('/api/public/config', { credentials: 'omit' }).then((r) => (r.ok ? r.json() : null)).then((c) => {
+    if (!c) return; // сервер не ответил: остаётся то, что было
+    const t = c.theme && c.theme.night; // оформление тёмное — берём ночной вариант
+    if (t && t.type === 'image' && BG_URL.test(t.value)) set(`url("${t.value}") center top/cover no-repeat`);
+    else if (t && t.type === 'color' && COLOR.test(t.value) && t.value.toLowerCase() !== '#0b1220') set(t.value); // #0b1220 — значение по умолчанию
+    else set(null);
+  }).catch(() => {});
+})();
 
 (async () => {
   const nick = decodeURIComponent((location.pathname.match(/^\/(?:p\/)?([^/]+)\/?$/) || [])[1] || '');
