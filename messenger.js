@@ -95,7 +95,7 @@
   const HK = { id: 'hk', short: 'HealKap', full: 'HealKap' };
   const isHK = c => !!c && c.doc === 'hk';
   const who = id => id === 'hk' ? HK : DOCS[id];
-  const avaOf = d => d === HK ? '<span class="ini hk-ini">H</span>' : avaHTML(d);
+  const avaOf = d => d === HK ? '<span class="ini hk-ini"><img src="assets/icons/healkap-ava.jpg" alt="HealKap"></span>' : avaHTML(d);
   const hkApi = (method, url) => fetch('/api' + url, { method, credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } });
   // Пост с сервера -> сообщения чата: текст, затем вложения и геолокация отдельными пузырями, как у обычного собеседника.
   const hkMsgs = p => {
@@ -144,7 +144,7 @@
       const files = (p.media || []).filter(m => m.kind !== 'image' && m.kind !== 'video');
       const slide = m => m.kind === 'image' ? `<img src="/api/app/hk/media/${m.id}" alt="Фото HealKap" loading="lazy">`
         : `<video src="/api/app/hk/media/${m.id}" controls playsinline preload="metadata"></video>`;
-      const head = `<span class="ava brand">H</span><span class="who"><b>HealKap ${badgeOf(null)}</b><small class="blue">Официальный аккаунт</small></span>`;
+      const head = `<span class="ava brand"><img src="assets/icons/healkap-ava.jpg" alt="HealKap"></span><span class="who"><b>HealKap ${badgeOf(null)}</b><small class="blue">Официальный аккаунт</small></span>`;
       const d = new Date(p.created_at);
       return `<article class="post glass hk-post">
         ${media.length ? `<div class="media"><div class="slides">${media.map(slide).join('')}</div><div class="media-head">${head}</div></div>

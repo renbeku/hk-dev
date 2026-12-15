@@ -217,7 +217,7 @@ function post(p) {
     <div class="media">
       <div class="slides">${p.imgs.map(f => `<img src="${A + f}.jpg" alt="${IMG_ALT[f] || 'Фото из поста'}" loading="lazy">`).join('')}</div>
       <div class="media-head" ${by ? `data-action="profile" data-doc="${by.id}"` : ''}>
-        <span class="ava${by ? '' : ' brand'}">${by ? avaHTML(by) : 'H'}</span>
+        <span class="ava${by ? '' : ' brand'}">${by ? avaHTML(by) : '<img src="assets/icons/healkap-ava.jpg" alt="HealKap">'}</span>
         <span class="who"><b>${by ? (by.org ? by.full : by.short) : 'HealKap'} ${badgeOf(by)}</b><small${by ? '' : ' class="blue"'}>${by ? subOf(by) : 'Официальный аккаунт'}</small></span>
         
       </div>

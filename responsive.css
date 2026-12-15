@@ -802,3 +802,7 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 .hk-geo svg{width:16PX;height:16PX}
 .media.hk-text{aspect-ratio:auto!important;height:auto!important}
 .media.hk-text .who small{color:rgba(255,255,255,.85)!important}
+
+/* Аватар аккаунта HealKap: фирменное сердце на белом круге (лента, посты HealKap, чат). */
+.ava.brand,.ini.hk-ini{background:#fff!important;overflow:hidden;padding:0}
+.ava.brand img,.ini.hk-ini img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
