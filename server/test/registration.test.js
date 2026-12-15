@@ -98,6 +98,23 @@ test('проверка ника при вводе: свободен / занят
   assert.equal((await q('dr_house')).json().available, false);
   assert.equal((await q('DR_House')).json().available, false, 'регистр не важен');
   assert.equal((await q('free_nick')).json().available, true);
+  assert.deepEqual((await q('admin')).json(), { available: false, reason: 'reserved' }, 'служебные слова заняты');
+  assert.equal((await new Client(app).post('/api/app/auth/register', { login: 'admin', password: 'Secret12', last: 'A', first: 'B', birth: '1990-01-01', sex: 'Мужской', city: 'Ереван', email: 'adm@example.com' })).json.error, 'login_reserved');
+});
+
+test('ник — это логин: адрес страницы врача совпадает с логином и не меняется в панели', async () => {
+  const q = async (l) => (await app.inject({ method: 'GET', url: '/api/app/auth/login-available?login=' + encodeURIComponent(l) }));
+  const id = (await db.query(`SELECT id FROM users WHERE login = 'dr_house'`)).rows[0].id;
+  assert.equal((await db.query('SELECT nick FROM profiles WHERE user_id = $1', [id])).rows[0].nick, 'dr_house', 'ник страницы = логин сразу при регистрации');
+  const page = (await S.owner.get(`/api/panel/profiles/${id}/page`)).json;
+  assert.equal(page.login, 'dr_house'); assert.equal(page.nick, 'dr_house');
+  const put = await S.owner.put(`/api/panel/profiles/${id}/page`, { reason: 'правка', nick: 'other_nick', bio: '', address: '', publicPhone: '', hours: '', languages: [], education: [], services: [], published: true });
+  assert.equal(put.status, 200);
+  assert.equal((await db.query('SELECT nick, published FROM profiles WHERE user_id = $1', [id])).rows[0].nick, 'dr_house', 'другой ник не ставится');
+  assert.equal((await app.inject({ method: 'GET', url: '/api/public/profile/dr_house' })).statusCode, 200, 'страница открывается по логину');
+  // ник, заданный вручную у аккаунта без логина, тоже нельзя взять логином
+  await db.query(`UPDATE profiles SET nick = 'manual_nick' WHERE user_id = (SELECT id FROM users WHERE login = 'med_city')`);
+  assert.equal((await app.inject({ method: 'GET', url: '/api/app/auth/login-available?login=manual_nick' })).json().available, false);
   assert.equal((await q('a.b')).statusCode, 400, 'неверный формат не проверяется');
   assert.equal((await q('ab')).statusCode, 400);
 });

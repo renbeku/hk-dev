@@ -8,7 +8,7 @@ const str = (max, min = 0) => ({ type: 'string', minLength: min, maxLength: max 
 const NICK = /^[a-z0-9][a-z0-9_.]{2,29}$/;
 // Ник занимает адрес healk.site/ник, поэтому служебные слова и имена файлов запрещены.
 // Те же правила продублированы в app.js (nickCheck) и в регулярном выражении nginx (server/deploy/install.sh): меняйте вместе.
-const RESERVED = new Set(['api', 'garant', 'master', 'admin', 'assets', 'p', 'index', 'sw', 'app', 'login', 'static', 'robots', 'favicon', 'manifest', 'healkap', 'support', 'help', 'www', 'root', 'null', 'undefined']);
+export const RESERVED = new Set(['api', 'garant', 'master', 'admin', 'assets', 'p', 'index', 'sw', 'app', 'login', 'static', 'robots', 'favicon', 'manifest', 'healkap', 'support', 'help', 'www', 'root', 'null', 'undefined']);
 const FILE_LIKE = /\.(js|css|html?|json|png|jpe?g|gif|webp|svg|ico|txt|xml|map|webmanifest|woff2?)$/i;
 export const nickAllowed = (n) => NICK.test(n) && !RESERVED.has(n) && !FILE_LIKE.test(n);
 const MAX_IMG = 5 * 1024 * 1024, MAX_GALLERY = 24;
@@ -35,7 +35,7 @@ export default async function (app) {
   const owner = (o = {}) => app.panel({ owner: true, noCooldown: true, ...o });
   const params = { schema: { params: { type: 'object', properties: { id: uuid } } } };
   const loadProfile = async (q, id) => {
-    const p = (await q.query(`SELECT p.*, u.display_name, u.city, u.status FROM profiles p JOIN users u ON u.id = p.user_id WHERE p.user_id = $1`, [id])).rows[0];
+    const p = (await q.query(`SELECT p.*, u.display_name, u.city, u.status, u.login FROM profiles p JOIN users u ON u.id = p.user_id WHERE p.user_id = $1`, [id])).rows[0];
     if (!p) throw new HttpError(404, 'not_found');
     return p;
   };
@@ -45,7 +45,7 @@ export default async function (app) {
   app.get('/panel/profiles/:id/page', { preHandler: owner(), ...params }, async (req) => {
     const p = await loadProfile(db, req.params.id);
     const staff = (await db.query(`SELECT s.doctor_id AS id, u.display_name AS name FROM clinic_staff s JOIN users u ON u.id = s.doctor_id WHERE s.clinic_id = $1 ORDER BY u.display_name`, [p.user_id])).rows;
-    return { id: p.user_id, kind: p.kind, name: p.display_name, nick: p.nick, bio: p.bio, experienceYears: p.experience_years, address: p.address, publicPhone: p.public_phone, hours: p.hours, city: p.city, specialty: p.specialty,
+    return { id: p.user_id, kind: p.kind, name: p.display_name, nick: p.nick, login: p.login, bio: p.bio, experienceYears: p.experience_years, address: p.address, publicPhone: p.public_phone, hours: p.hours, city: p.city, specialty: p.specialty,
       languages: p.languages, education: p.education, services: p.services, published: p.published, verified: p.verified, celebrity: p.celebrity, staff, media: await media(db, p.user_id) };
   });
 
@@ -53,7 +53,8 @@ export default async function (app) {
     const b = req.body, reason = validateReason(b.reason);
     return tx(db, async (q) => {
       const p = await loadProfile(q, req.params.id);
-      const nick = b.nick == null || b.nick === '' ? null : b.nick.trim().toLowerCase();
+      // Ник — это логин: у аккаунта с логином адрес страницы всегда совпадает с ним и отдельно не меняется.
+      const nick = p.login ? (nickAllowed(p.login) ? p.login : null) : b.nick == null || b.nick === '' ? null : b.nick.trim().toLowerCase();
       if (nick && !nickAllowed(nick)) throw new HttpError(400, 'bad_nick');
       if (b.published && (!nick || p.status !== 'active')) throw new HttpError(400, 'cannot_publish');
       try {
