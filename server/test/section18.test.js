@@ -136,12 +136,18 @@ test('отключение платформы: пользователи и пу�
 });
 
 test('отключение платформы попадает в откат настроек', async () => {
+  // Момент «до отключения» берём по часам БД до запроса: так результат не зависит от скорости ответа.
+  const at = (await db.query('SELECT clock_timestamp() AS t')).rows[0].t;
   await new Promise((r) => setTimeout(r, 20));
-  assert.equal((await S.owner.post('/api/panel/settings/platform/disable', { confirm: true, reason: 'для отката' })).status, 200);
-  const pv = await S.owner.get(`/api/panel/emergency/rollback/preview?at=${encodeURIComponent(new Date(Date.now() - 5).toISOString())}`);
-  assert.equal(pv.status, 200);
-  assert.ok(pv.json.changes.some((c) => c.key === 'platform' && c.to.enabled === true && c.from.enabled === false));
-  assert.equal((await S.owner.post('/api/panel/settings/platform/enable', {})).status, 200);
+  try {
+    assert.equal((await S.owner.post('/api/panel/settings/platform/disable', { confirm: true, reason: 'для отката' })).status, 200);
+    const pv = await S.owner.get(`/api/panel/emergency/rollback/preview?at=${encodeURIComponent(at.toISOString())}`);
+    assert.equal(pv.status, 200);
+    assert.ok(pv.json.changes.some((c) => c.key === 'platform' && c.to.enabled === true && c.from.enabled === false));
+  } finally {
+    // Включаем платформу при любом исходе, иначе следующие тесты получают 503.
+    assert.equal((await S.owner.post('/api/panel/settings/platform/enable', {})).status, 200);
+  }
 });
 
 test('тариф «Платина»: есть в списке, набор возможностей как у Pro, можно назначить', async () => {
