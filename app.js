@@ -91,6 +91,8 @@ $id('stories').innerHTML = DOCS.filter(d => planW(d) > 0).sort((x, y) => planW(y
 const SCENIC = [];
 const IMG_ALT = {};
 const AGO = ['сегодня'];
+// Аватарка HealKap: сервер отдаёт загруженную владельцем или стандартную.
+const HK_AVA = '/api/public/hk-avatar';
 const kfmt = n => n >= 1e6 ? (n / 1e6).toFixed(1).replace('.0', '') + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'K' : String(n);
 const POSTS = [];
 const agoLabel = n => n === 0 ? 'сегодня' : n === 1 ? 'вчера' : `${n} дн. назад`;
@@ -102,7 +104,7 @@ function post(p) {
     <div class="media">
       <div class="slides">${p.imgs.map(f => `<img src="${A + f}.jpg" alt="${IMG_ALT[f] || 'Фото из поста'}" loading="lazy">`).join('')}</div>
       <div class="media-head" ${by ? `data-action="profile" data-doc="${by.id}"` : ''}>
-        <span class="ava${by ? '' : ' brand'}">${by ? avaHTML(by) : '<img src="assets/icons/healkap-ava.jpg" alt="HealKap">'}</span>
+        <span class="ava${by ? '' : ' brand'}">${by ? avaHTML(by) : `<img src="${HK_AVA}" alt="HealKap">`}</span>
         <span class="who"><b>${by ? (by.org ? by.full : by.short) : 'HealKap'} ${badgeOf(by)}</b><small${by ? '' : ' class="blue"'}>${by ? subOf(by) : 'Официальный аккаунт'}</small></span>
         
       </div>

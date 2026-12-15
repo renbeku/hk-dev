@@ -38,6 +38,8 @@ export function loadConfig() {
     // Серверы для установки соединения при звонках (WebRTC). По умолчанию — публичный STUN.
     // Для сетей, где прямое соединение невозможно, сюда добавляют свой TURN: [{"urls":"turn:...","username":"...","credential":"..."}].
     iceServers: (() => { try { const v = JSON.parse(env.HK_ICE_SERVERS || 'null'); if (Array.isArray(v) && v.length) return v; } catch {} return [{ urls: 'stun:stun.l.google.com:19302' }]; })(),
+    // Консоль сервера в панели владельца: сокет службы healkap-console (она запускается от root и по умолчанию выключена).
+    consoleSocket: env.HK_CONSOLE_SOCKET || '/run/healkap-console/console.sock',
     vapidPublicKey: env.HK_VAPID_PUBLIC_KEY || '',
     vapidPrivateKey: env.HK_VAPID_PRIVATE_KEY || '',
     secureCookies: env.HK_INSECURE_COOKIES !== '1',

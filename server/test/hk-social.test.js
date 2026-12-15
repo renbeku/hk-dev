@@ -88,3 +88,20 @@ test('страница HealKap: видна всем, меняет только �
   assert.equal((await db.query('SELECT 1 FROM hk_media WHERE id = $1', [up.json.id])).rowCount, 0);
   assert.equal((await new Client(app).get(p.photos[0])).status, 404);
 });
+
+test('аватарка HealKap: стандартная, своя, смена удаляет прежнюю', async () => {
+  const anon = new Client(app);
+  const def = await app.inject({ method: 'GET', url: '/api/public/hk-avatar' });
+  assert.equal(def.statusCode, 302); assert.equal(def.headers.location, '/assets/icons/healkap-ava.jpg');
+  const jpg = Buffer.from('ffd8ffe000104a46494600010100000100010000ffd9', 'hex');
+  const a1 = (await owner.upload('/api/panel/hk/media?name=a.jpg', jpg)).json.id;
+  assert.equal((await owner.put('/api/panel/hk/page', { avatar: a1, reason: 'Тест' })).status, 200);
+  const r = await app.inject({ method: 'GET', url: '/api/public/hk-avatar' });
+  assert.equal(r.statusCode, 200); assert.equal(r.headers['content-type'], 'image/jpeg'); assert.equal(r.headers.etag, `"${a1}"`);
+  assert.equal((await app.inject({ method: 'GET', url: '/api/public/hk-avatar', headers: { 'if-none-match': `"${a1}"` } })).statusCode, 304);
+  assert.equal((await owner.get('/api/panel/hk/page')).json.avatar, a1);
+  const a2 = (await owner.upload('/api/panel/hk/media?name=b.jpg', jpg)).json.id;
+  assert.equal((await owner.put('/api/panel/hk/page', { avatar: a2, reason: 'Тест' })).status, 200);
+  assert.equal((await db.query('SELECT 1 FROM hk_media WHERE id = $1', [a1])).rowCount, 0, 'прежняя аватарка удалена из базы');
+  assert.equal((await anon.put('/api/panel/hk/page', { avatar: a1, reason: 'Тест' })).status, 401);
+});

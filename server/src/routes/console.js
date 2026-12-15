@@ -1,0 +1,168 @@
+// Консоль сервера в панели владельца. Сами команды выполняет отдельная служба healkap-console (root, Unix-сокет,
+// по умолчанию выключена: healkap-console on). API только пропускает к ней владельца и передаёт ввод и вывод.
+// Открыть консоль — только с подтверждением ключом; открытие и закрытие пишутся в журнал. Сами команды не журналируются:
+// в них бывают пароли и ключи.
+import net from 'node:net';
+import { audit, HttpError } from '../lib.js';
+
+const token = { type: 'string', pattern: '^[0-9a-f]{32}$' };
+const size = { cols: { type: 'integer', minimum: 10, maximum: 500 }, rows: { type: 'integer', minimum: 5, maximum: 300 } };
+
+const frame = (kind, data = Buffer.alloc(0)) => { const h = Buffer.alloc(5); h.write(kind, 0, 'ascii'); h.writeUInt32BE(data.length, 1); return Buffer.concat([h, data]); };
+const jframe = (kind, o) => frame(kind, Buffer.from(JSON.stringify(o)));
+
+// Разбор кадров службы: 1 байт типа + 4 байта длины + данные.
+function reader(sock, onFrame) {
+  let buf = Buffer.alloc(0);
+  sock.on('data', (chunk) => {
+    buf = Buffer.concat([buf, chunk]);
+    while (buf.length >= 5) {
+      const n = buf.readUInt32BE(1);
+      if (buf.length < 5 + n) break;
+      const kind = String.fromCharCode(buf[0]), body = buf.subarray(5, 5 + n);
+      buf = buf.subarray(5 + n);
+      onFrame(kind, body);
+    }
+  });
+}
+
+export default async function (app) {
+  const { cfg } = app;
+  const owner = (o = {}) => app.panel({ owner: true, ...o });
+
+  const connect = () => new Promise((resolve, reject) => {
+    const s = net.createConnection(cfg.consoleSocket);
+    s.once('connect', () => { s.off('error', reject); resolve(s); });
+    s.once('error', () => reject(new HttpError(503, 'console_off')));
+  });
+  // Короткая команда службе (ввод, размер, закрытие): подключиться, отправить, закрыть.
+  const command = async (data) => { const s = await connect(); await new Promise((r) => s.end(data, r)); };
+
+  // Запрос службе с одним ответным кадром (файловые операции, резервные копии).
+  const ask = async (data, ms = 30000) => {
+    const s = await connect();
+    try {
+      return await new Promise((resolve, reject) => {
+        const t = setTimeout(() => reject(new HttpError(504, 'console_timeout')), ms);
+        reader(s, (kind, body) => { clearTimeout(t); resolve({ kind, json: JSON.parse(body.toString() || '{}') }); });
+        s.on('close', () => reject(new HttpError(502, 'console_failed')));
+        s.write(data);
+      });
+    } finally { s.destroy(); }
+  };
+  const FS_ERR = { not_found: 404, denied: 403, exists: 409, changed: 409, no_session: 409, protected: 403 };
+  // Скачивание: служба присылает h {size,name}, затем куски G и конец g. Отдаём браузеру потоком.
+  const pipeDownload = async (reply, data, fallbackName) => {
+    const s = await connect();
+    const first = await new Promise((resolve, reject) => {
+      let started = false;
+      reader(s, (kind, body) => {
+        if (!started) {
+          started = true;
+          const o = JSON.parse(body.toString() || '{}');
+          if (kind !== 'h') { s.destroy(); return reject(new HttpError(FS_ERR[o.error] || 400, o.error || 'console_failed')); }
+          reply.hijack();
+          const name = String(o.name || fallbackName).replace(/[^\w.\-]+/g, '_');
+          reply.raw.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': o.size, 'content-disposition': `attachment; filename="${name}"`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+          return resolve();
+        }
+        if (kind === 'G') { if (!reply.raw.write(body)) { s.pause(); reply.raw.once('drain', () => s.resume()); } }
+        else if (kind === 'g') { reply.raw.end(); s.destroy(); }
+      });
+      s.on('error', () => reject(new HttpError(502, 'console_failed')));
+      reply.raw.on('close', () => s.destroy());
+      s.write(data);
+    });
+    return first;
+  };
+
+  // ---- Файлы (кнопка-папка в консоли). Нужен открытый сеанс консоли. Изменения пишутся в журнал (путь, без содержимого). ----
+  app.post('/panel/console/:token/fs', { preHandler: owner(), config: { rateLimit: { max: 300, timeWindow: '1 minute' } },
+    schema: { params: { type: 'object', properties: { token } }, body: { type: 'object', required: ['op', 'path'], additionalProperties: false, properties: {
+      op: { enum: ['list', 'read', 'write', 'rename', 'mkdir', 'newfile', 'delete'] }, path: { type: 'string', minLength: 1, maxLength: 4096 },
+      name: { type: 'string', minLength: 1, maxLength: 255 }, text: { type: 'string', maxLength: 2 * 1024 * 1024 }, mtime: { type: 'string', pattern: '^[0-9]{1,25}$' } } } } }, async (req) => {
+    const b = req.body;
+    const r = await ask(jframe('f', { token: req.params.token, ...b, mtime: b.mtime === undefined ? undefined : b.mtime }));
+    if (r.json.error) throw new HttpError(FS_ERR[r.json.error] || 400, 'fs_' + r.json.error);
+    if (!['list', 'read'].includes(b.op)) await audit(app.db, { req, action: 'console.file', targetType: 'server', after: { op: b.op, path: b.path, name: b.name }, reason: 'console' });
+    if (r.json.mtime !== undefined) r.json.mtime = String(r.json.mtime);   // наносекунды: строкой, чтобы не терять точность
+    return r.json;
+  });
+  app.get('/panel/console/:token/download', { preHandler: owner(), config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+    schema: { params: { type: 'object', properties: { token } }, querystring: { type: 'object', required: ['path'], properties: { path: { type: 'string', minLength: 1, maxLength: 4096 } } } } }, async (req, reply) => {
+    await audit(app.db, { req, action: 'console.download', targetType: 'server', after: { path: req.query.path }, reason: 'console' });
+    await pipeDownload(reply, jframe('g', { token: req.params.token, path: req.query.path }), 'file');
+  });
+
+  // ---- Резервные копии (кнопки в «Мониторинге»). Работают через ту же службу: она запускается от root. ----
+  app.get('/panel/backups', { preHandler: owner() }, async () => {
+    try { return { enabled: true, ...(await ask(jframe('b', { op: 'list' }))).json }; } catch { return { enabled: false, backups: [] }; }
+  });
+  app.post('/panel/backups/run', { preHandler: owner(), config: { rateLimit: { max: 5, timeWindow: '10 minutes' } } }, async (req) => {
+    const r = (await ask(jframe('b', { op: 'run' }), 960000)).json;
+    await audit(app.db, { req, action: 'backup.run', targetType: 'server', after: { ok: !!r.ok, name: r.backups?.[0]?.name }, result: r.ok ? 'ok' : 'failed', reason: 'backup' });
+    return r;
+  });
+  app.get('/panel/backups/download', { preHandler: owner({ stepup: true }), config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+    schema: { querystring: { type: 'object', required: ['name'], properties: { name: { type: 'string', pattern: '^healkap-backup-[0-9A-Za-z_.-]+\\.tar\\.gz$' } } } } }, async (req, reply) => {
+    await audit(app.db, { req, action: 'backup.download', targetType: 'server', after: { name: req.query.name }, reason: 'backup' });
+    await pipeDownload(reply, jframe('b', { op: 'get', name: req.query.name }), req.query.name);
+  });
+
+  app.get('/panel/console/status', { preHandler: owner() }, async () => {
+    try { (await connect()).destroy(); return { enabled: true }; } catch { return { enabled: false }; }
+  });
+
+  app.post('/panel/console/open', { preHandler: owner({ stepup: true }), config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+    schema: { body: { type: 'object', required: ['cols', 'rows'], additionalProperties: false, properties: size } } }, async (req) => {
+    const s = await connect();
+    const res = await new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new HttpError(504, 'console_timeout')), 5000);
+      reader(s, (kind, body) => {
+        clearTimeout(t);
+        const o = JSON.parse(body.toString());
+        if (kind === 's') resolve(o); else reject(new HttpError(409, o.error === 'too_many' ? 'console_busy' : 'console_failed'));
+      });
+      s.write(jframe('o', { cols: req.body.cols, rows: req.body.rows }));
+    }).finally(() => s.destroy());   // сеанс остаётся жить в службе, панель подключится к нему потоком
+    await audit(app.db, { req, action: 'console.open', targetType: 'server', reason: 'console' });
+    return { token: res.token };
+  });
+
+  // Поток вывода: строки JSON {"o":смещение,"d":base64} и {"x":{code}} в конце. Раз в 15 с — пустая строка-пульс.
+  // При обрыве (перезапуск API, смена сети) панель переподключается с offset и дочитывает пропущенное.
+  app.get('/panel/console/:token/stream', { preHandler: owner(), config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+    schema: { params: { type: 'object', properties: { token } }, querystring: { type: 'object', properties: { offset: { type: 'integer', minimum: 0 } } } } }, async (req, reply) => {
+    const s = await connect();
+    reply.hijack();
+    const out = reply.raw;
+    out.writeHead(200, { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no', 'x-content-type-options': 'nosniff' });
+    const beat = setInterval(() => out.write('\n'), 15000);
+    const stop = () => { clearInterval(beat); s.destroy(); if (!out.writableEnded) out.end(); };
+    reader(s, (kind, body) => {
+      if (kind === 'd') out.write(JSON.stringify({ o: Number(body.readBigUInt64BE(0)), d: body.subarray(8).toString('base64') }) + '\n');
+      else if (kind === 'x') { out.write(JSON.stringify({ x: JSON.parse(body.toString()) }) + '\n'); stop(); }
+    });
+    s.on('close', stop); s.on('error', stop);
+    req.raw.on('close', stop);
+    s.write(jframe('a', { token: req.params.token, offset: req.query.offset || 0 }));
+  });
+
+  app.post('/panel/console/:token/input', { preHandler: owner(), config: { rateLimit: { max: 1500, timeWindow: '1 minute' } },
+    schema: { params: { type: 'object', properties: { token } }, body: { type: 'object', required: ['data'], additionalProperties: false, properties: { data: { type: 'string', minLength: 1, maxLength: 200000 } } } } }, async (req) => {
+    await command(frame('i', Buffer.concat([Buffer.from(req.params.token, 'ascii'), Buffer.from(req.body.data, 'utf8')])));
+    return { ok: true };
+  });
+
+  app.post('/panel/console/:token/resize', { preHandler: owner(), config: { rateLimit: { max: 120, timeWindow: '1 minute' } },
+    schema: { params: { type: 'object', properties: { token } }, body: { type: 'object', required: ['cols', 'rows'], additionalProperties: false, properties: size } } }, async (req) => {
+    await command(jframe('r', { token: req.params.token, cols: req.body.cols, rows: req.body.rows }));
+    return { ok: true };
+  });
+
+  app.post('/panel/console/:token/close', { preHandler: owner(), schema: { params: { type: 'object', properties: { token } } } }, async (req) => {
+    await command(jframe('k', { token: req.params.token })).catch(() => {});
+    await audit(app.db, { req, action: 'console.close', targetType: 'server', reason: 'console' });
+    return { ok: true };
+  });
+}

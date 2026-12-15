@@ -6,6 +6,7 @@ const uuid = { type: 'string', format: 'uuid' };
 const idParams = { schema: { params: { type: 'object', properties: { id: uuid } } } };
 const PAGE_KEYS = ['about', 'address', 'phone', 'email', 'website', 'hours'];
 const MAX_PHOTOS = 12;
+export const HK_AVATAR = '/api/public/hk-avatar';
 
 /** Пост виден человеку в ленте: он в ленте, не скрыт и адресован всем (или лично ему). */
 export const VISIBLE = (p, uid) => `'feed' = ANY(${p}.channels) AND NOT EXISTS (SELECT 1 FROM hk_post_hidden h WHERE h.post_id = ${p}.id)
@@ -71,7 +72,18 @@ export default async function (app) {
     const p = await page(db);
     const posts = (await db.query(`SELECT count(*)::int n FROM hk_posts p WHERE 'feed' = ANY(p.channels) AND p.audience->>'type' = 'all' AND NOT EXISTS (SELECT 1 FROM hk_post_hidden h WHERE h.post_id = p.id)`)).rows[0].n;
     reply.header('Cache-Control', 'no-cache');
-    return { ...Object.fromEntries(PAGE_KEYS.map((k) => [k, p[k] || ''])), photos: (p.photos || []).map((id) => `/api/public/hk-page/photo/${id}`), posts };
+    return { ...Object.fromEntries(PAGE_KEYS.map((k) => [k, p[k] || ''])), avatar: HK_AVATAR, photos: (p.photos || []).map((id) => `/api/public/hk-page/photo/${id}`), posts };
+  });
+  // Аватарка HealKap: своя (загружена владельцем) или стандартная. Один адрес для всех мест приложения;
+  // ETag = id фото, поэтому после смены аватарки телефоны сразу получают новую.
+  app.get('/public/hk-avatar', { config: { rateLimit: { max: 600, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const id = (await page(db)).avatar;
+    const m = id ? (await db.query(`SELECT mime, data FROM hk_media WHERE id = $1 AND kind = 'image'`, [id])).rows[0] : null;
+    if (!m) return reply.header('Cache-Control', 'no-cache').redirect('/assets/icons/healkap-ava.jpg');
+    const etag = `"${id}"`;
+    reply.header('ETag', etag).header('Cache-Control', 'no-cache').header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox");
+    if (req.headers['if-none-match'] === etag) return reply.code(304).send();
+    return reply.header('Content-Type', m.mime).send(m.data);
   });
   app.get('/public/hk-page/photo/:id', { config: { rateLimit: { max: 300, timeWindow: '1 minute' } }, ...idParams }, async (req, reply) => {
     if (!((await page(db)).photos || []).includes(req.params.id)) throw new HttpError(404, 'not_found');
@@ -81,11 +93,12 @@ export default async function (app) {
   });
   app.get('/panel/hk/page', { preHandler: owner() }, async () => {
     const p = await page(db);
-    return { ...Object.fromEntries(PAGE_KEYS.map((k) => [k, p[k] || ''])), photos: p.photos || [] };
+    return { ...Object.fromEntries(PAGE_KEYS.map((k) => [k, p[k] || ''])), avatar: p.avatar || null, photos: p.photos || [] };
   });
   const s = (max) => ({ type: 'string', maxLength: max });
   app.put('/panel/hk/page', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['reason'], additionalProperties: false, properties: {
     about: s(3000), address: s(200), phone: s(40), email: s(120), website: s(200), hours: s(200), reason: s(500),
+    avatar: { anyOf: [uuid, { type: 'null' }] },
     photos: { type: 'array', maxItems: MAX_PHOTOS, uniqueItems: true, items: uuid } } } } }, async (req) => {
     const reason = validateReason(req.body.reason);
     const site = (req.body.website || '').trim();
@@ -93,15 +106,17 @@ export default async function (app) {
     return tx(db, async (q) => {
       const before = await page(q);
       const photos = req.body.photos ?? before.photos ?? [];
-      if (photos.length) {
-        const ok = (await q.query(`SELECT count(*)::int n FROM hk_media WHERE id = ANY($1::uuid[]) AND kind = 'image'`, [photos])).rows[0].n;
-        if (ok !== photos.length) throw new HttpError(400, 'bad_media');
+      const avatar = req.body.avatar !== undefined ? req.body.avatar : (before.avatar || null);
+      const media = [...photos, ...(avatar ? [avatar] : [])];
+      if (media.length) {
+        const ok = (await q.query(`SELECT count(*)::int n FROM hk_media WHERE id = ANY($1::uuid[]) AND kind = 'image'`, [media])).rows[0].n;
+        if (ok !== new Set(media).size) throw new HttpError(400, 'bad_media');
       }
-      const value = { ...Object.fromEntries(PAGE_KEYS.map((k) => [k, (req.body[k] ?? before[k] ?? '').replace(/\u0000/g, '').trim()])), photos };
+      const value = { ...Object.fromEntries(PAGE_KEYS.map((k) => [k, (req.body[k] ?? before[k] ?? '').replace(/\u0000/g, '').trim()])), avatar, photos };
       await q.query(`INSERT INTO platform_settings(key, value, updated_by, updated_at) VALUES('hk_page', $1, $2, now())
         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`, [value, req.auth.user.id]);
       // Убранные со страницы фото удаляем из базы (если они больше нигде не используются).
-      const gone = (before.photos || []).filter((id) => !photos.includes(id));
+      const gone = [...(before.photos || []), ...(before.avatar ? [before.avatar] : [])].filter((id) => !media.includes(id));
       if (gone.length) await q.query(`DELETE FROM hk_media m WHERE id = ANY($1::uuid[]) AND NOT EXISTS (SELECT 1 FROM hk_post_media pm WHERE pm.media_id = m.id)`, [gone]);
       await audit(q, { req, action: 'hk.page.update', targetType: 'setting', targetId: 'hk_page', after: { ...value, about: value.about.slice(0, 300) }, reason });
       return { ok: true };

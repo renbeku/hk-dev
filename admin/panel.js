@@ -5,6 +5,10 @@ const API = BASE + '/api/panel';
 const fixU = (v) => (typeof v === 'string' ? (v.startsWith('/api/panel/') ? BASE + v : v)
   : Array.isArray(v) ? v.map(fixU) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fixU(x)])) : v);
 const ERR = {
+  fs_not_found: 'Файл или папка не найдены.', fs_denied: 'Нет прав на это действие.', fs_exists: 'Файл или папка с таким именем уже есть.', fs_bad_name: 'Недопустимое имя.',
+  fs_changed: 'Файл изменили на сервере, пока он был открыт. Закройте его и откройте заново.', fs_no_session: 'Консоль закрыта. Откройте её снова.',
+  fs_protected: 'Эту системную папку удалять нельзя.', fs_not_file: 'Это не файл.', fs_not_dir: 'Это не папка.', fs_is_dir: 'Это папка.', fs_os: 'Ошибка файловой системы.', fs_bad_path: 'Неверный путь.',
+  console_off: 'Консоль выключена на сервере.', console_busy: 'Открыто слишком много консолей. Закройте лишние.', console_failed: 'Консоль не открылась.', console_timeout: 'Сервер консоли не отвечает.',
   bad_media: 'Файл не подходит.', bad_nick: 'Ник: 3–30 символов, латиница, цифры, точка и подчёркивание.', nick_taken: 'Такой ник уже занят.', cannot_publish: 'Для публикации нужен ник и активный аккаунт.', gallery_full: 'В галерее не больше 24 фото.', not_clinic: 'Это не медцентр.', bad_staff: 'Список врачей неверный.', feed_all_only: 'В ленту можно отправить только всем.', empty_message: 'Добавьте текст, вложение или геолокацию.', bad_audience: 'Проверьте список получателей.', no_recipients: 'Нет получателей для этого сообщения.',
   platform_disabled: 'Платформа отключена владельцем.', slug_exists: 'Такой адрес-идентификатор уже есть.', bad_slug: 'Идентификатор: 2–60 символов, латиница, цифры, дефис и подчёркивание.', bad_names: 'Нужно хотя бы одно название. Язык — двухбуквенный код.', slug_immutable: 'Идентификатор после создания не меняется.', already_hidden: 'Публикация уже скрыта.', not_hidden: 'Публикация не скрыта.',
   unauthorized: 'Сеанс закончился. Войдите снова.', forbidden: 'Нет доступа.', owner_only: 'Только для владельца.', missing_permission: 'Нет нужного права.',
@@ -87,6 +91,300 @@ const askReason = (title, text, { danger = false, okLabel = 'Подтверди�
     h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), onclick: () => (reason.value.trim().length >= 3 ? close(reason.value.trim()) : toast('Укажите причину')) }, okLabel), h('button', { class: 'btn', onclick: () => close(null) }, 'Отмена'))];
 });
 
+// ---- Шапка владельца: мониторинг и консоль сервера ----
+// Точка на кнопке мониторинга: зелёная — всё в порядке, жёлтая — есть замечания, красная — нужно внимание. Проверка не чаще раза в минуту.
+var monState = { at: 0, status: null };
+function topActions() {
+  const dot = h('span', { class: 'top-dot ' + (monState.status || '') });
+  if (Date.now() - monState.at > 60000) {
+    monState.at = Date.now();
+    api('GET', '/monitor').then((m) => { monState.status = m.status; document.querySelectorAll('.top-dot').forEach((d) => { d.className = 'top-dot ' + m.status; }); }).catch(() => {});
+  }
+  return h('div', { class: 'top-acts' },
+    h('button', { class: 'top-btn' + (state.page === 'monitor' ? ' on' : ''), title: 'Мониторинг', 'aria-label': 'Мониторинг', onclick: () => go('monitor') }, icon('pulse', 22), dot),
+    h('button', { class: 'top-btn', title: 'Консоль сервера', 'aria-label': 'Консоль сервера', onclick: () => openConsole() }, icon('term', 22)));
+}
+
+// Терминал xterm.js (admin/vendor). Политика безопасности панели запрещает встроенные <style>, а xterm создаёт их сам:
+// такие стили перекладываются в «сконструированные» таблицы стилей (CSSStyleSheet), которые политика не блокирует.
+var xtermReady = null;
+function loadXterm() {
+  if (xtermReady) return xtermReady;
+  const orig = Document.prototype.createElement;
+  Document.prototype.createElement = function (tag, o) {
+    if (String(tag).toLowerCase() !== 'style' || !('adoptedStyleSheets' in document)) return orig.call(this, tag, o);
+    const el = orig.call(this, 'template', o);   // пустой <style> в документе тоже считается нарушением политики
+    const sheet = new CSSStyleSheet(); let text = '';
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    const set = (v) => { text = String(v ?? ''); try { sheet.replaceSync(text); } catch {} };
+    Object.defineProperty(el, 'textContent', { get: () => text, set, configurable: true });
+    Object.defineProperty(el, 'innerText', { get: () => text, set, configurable: true });
+    Object.defineProperty(el, 'sheet', { get: () => sheet, configurable: true });
+    const rm = el.remove.bind(el);
+    el.remove = () => { document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== sheet); rm(); };
+    return el;
+  };
+  const js = (src) => new Promise((res, rej) => { const t = document.createElement('script'); t.src = src; t.onload = res; t.onerror = () => rej(new Error('Не удалось загрузить терминал.')); document.head.append(t); });
+  document.head.append(h('link', { rel: 'stylesheet', href: 'vendor/xterm.css' }));
+  xtermReady = js('vendor/xterm.js').then(() => js('vendor/addon-fit.js')).catch((e) => { xtermReady = null; throw e; });
+  return xtermReady;
+}
+
+// ---- Файлы сервера (кнопка-папка в окне консоли): папки, просмотр, правка, переименование, скачивание, удаление ----
+function fileManager(getTok) {
+  const fs = (body) => api('POST', `/console/${getTok()}/fs`, body);
+  const join = (d, n) => (d === '/' ? '' : d) + '/' + n;
+  const up = (d) => d.replace(/\/[^/]+\/?$/, '') || '/';
+  const size = (n) => (n < 1024 ? n + ' Б' : n < 1048576 ? (n / 1024).toFixed(1) + ' КБ' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' МБ' : (n / 1073741824).toFixed(2) + ' ГБ');
+  const when = (s) => new Date(s * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
+  let cwd = sessionStorage.getItem('hk_fm_path') || '/opt/healkap';
+  const crumbs = h('div', { class: 'fm-crumbs' }), list = h('div', { class: 'fm-list' });
+  const tool = (ic, label, fn) => h('button', { class: 'fm-tool', type: 'button', title: label, 'aria-label': label, onclick: fn }, icon(ic, 20));
+  const browse = h('div', { class: 'fm-browse' },
+    h('div', { class: 'fm-bar' }, tool('up', 'Наверх', () => open(up(cwd))), crumbs,
+      tool('folderPlus', 'Новая папка', () => create('mkdir')), tool('filePlus', 'Новый файл', () => create('newfile')), tool('refresh', 'Обновить', () => open(cwd))),
+    list);
+  const editor = h('div', { class: 'fm-edit', hidden: true });
+  const el = h('div', { class: 'fm', hidden: true }, browse, editor);
+
+  const askName = (title, value = '', okLabel = 'Готово') => modal((close) => {
+    const inp = h('input', { type: 'text', value, autocapitalize: 'off', autocorrect: 'off', spellcheck: false });
+    setTimeout(() => { inp.focus(); const dot = value.lastIndexOf('.'); inp.setSelectionRange(0, dot > 0 ? dot : value.length); }, 60);
+    const ok = () => { const v = inp.value.trim(); if (!v || v.includes('/') || v === '.' || v === '..') return toast('Недопустимое имя.'); close(v); };
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') ok(); });
+    return [h('h2', {}, title), inp, h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn primary', onclick: ok }, okLabel), h('button', { class: 'btn', onclick: () => close(null) }, 'Отмена'))];
+  });
+  const sure = (title, text, okLabel) => modal((close) => [h('h2', {}, title), h('p', { class: 'muted' }, text),
+    h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn danger', onclick: () => close(true) }, okLabel), h('button', { class: 'btn', onclick: () => close(null) }, 'Отмена'))]);
+
+  async function open(dir) {
+    list.replaceChildren(h('p', { class: 'muted fm-empty' }, 'Загрузка…'));
+    let r;
+    try { r = await fs({ op: 'list', path: dir }); } catch (e) {
+      if (dir !== '/' && (e.code === 'fs_not_found' || e.code === 'fs_not_dir')) return open('/');
+      list.replaceChildren(h('p', { class: 'muted fm-empty' }, e.message)); return;
+    }
+    cwd = r.path; sessionStorage.setItem('hk_fm_path', cwd);
+    const parts = cwd.split('/').filter(Boolean);
+    crumbs.replaceChildren(h('button', { type: 'button', onclick: () => open('/') }, '/'),
+      ...parts.map((p, i) => h('button', { type: 'button', class: i === parts.length - 1 ? 'on' : '', onclick: () => open('/' + parts.slice(0, i + 1).join('/')) }, p)));
+    requestAnimationFrame(() => { crumbs.scrollLeft = crumbs.scrollWidth; });
+    list.replaceChildren(...(r.items.length ? r.items.map(row) : [h('p', { class: 'muted fm-empty' }, 'Папка пуста')]));
+    list.scrollTop = 0;
+  }
+  const row = (it) => {
+    const p = join(cwd, it.name), dir = it.type === 'dir';
+    const meta = dir ? `папка · ${when(it.mtime)}` : `${size(it.size)} · ${when(it.mtime)}`;
+    return h('div', { class: 'fm-row' + (it.name.startsWith('.') ? ' hid' : '') },
+      h('button', { class: 'fm-main', type: 'button', onclick: () => (dir ? open(p) : edit(p, it)) },
+        h('span', { class: 'fm-ico ' + (dir ? 'dir' : 'file') }, icon(dir ? 'folder' : 'file', 20)),
+        h('span', { class: 'fm-text' }, h('b', {}, it.name, it.link ? ' →' : ''), h('small', {}, meta, ' · ', it.mode, ' · ', it.owner))),
+      h('button', { class: 'fm-more', type: 'button', 'aria-label': 'Действия', onclick: () => actions(p, it) }, icon('more', 20)));
+  };
+  async function actions(p, it) {
+    const dir = it.type === 'dir';
+    const pick = await modal((close) => {
+      const b = (ic, label, v, cls = '') => h('button', { class: 'fm-act ' + cls, type: 'button', onclick: () => close(v) }, icon(ic, 20), h('span', {}, label));
+      return [h('h2', { class: 'fm-act-title' }, it.name), h('p', { class: 'muted', style: 'margin:-6px 0 12px;word-break:break-all' }, p),
+        h('div', { class: 'fm-acts' }, b(dir ? 'folder' : 'edit', dir ? 'Открыть' : 'Открыть и править', 'open'), b('rename', 'Переименовать', 'rename'),
+          dir ? null : b('download', 'Скачать', 'download'), b('trash', 'Удалить', 'delete', 'red')),
+        h('button', { class: 'btn', style: 'width:100%;margin-top:12px', onclick: () => close(null) }, 'Отмена')];
+    });
+    if (pick === 'open') return dir ? open(p) : edit(p, it);
+    if (pick === 'rename') {
+      const name = await askName('Переименовать', it.name, 'Переименовать'); if (!name || name === it.name) return;
+      if (await act(() => fs({ op: 'rename', path: p, name }), 'Переименовано')) open(cwd);
+    }
+    if (pick === 'download') act(() => download(`/console/${getTok()}/download?path=${encodeURIComponent(p)}`, it.name), 'Файл скачан');
+    if (pick === 'delete') {
+      if (!(await sure(dir ? 'Удалить папку?' : 'Удалить файл?', dir ? `«${it.name}» и всё, что внутри, будет удалено с сервера без возможности восстановления.` : `«${it.name}» будет удалён с сервера без возможности восстановления.`, 'Удалить'))) return;
+      if (await act(() => fs({ op: 'delete', path: p }), 'Удалено')) open(cwd);
+    }
+  }
+  async function create(op) {
+    const name = await askName(op === 'mkdir' ? 'Новая папка' : 'Новый файл', '', 'Создать'); if (!name) return;
+    const r = await act(() => fs({ op, path: cwd, name }), op === 'mkdir' ? 'Папка создана' : 'Файл создан'); if (!r) return;
+    if (op === 'newfile') edit(r.path, { name, size: 0 }); else open(cwd);
+  }
+  async function edit(p, it) {
+    const r = await act(() => fs({ op: 'read', path: p })); if (!r) return;
+    if (r.binary || r.tooBig) {
+      const go = await modal((close) => [h('h2', {}, it.name), h('p', { class: 'muted' }, r.binary ? 'Это не текстовый файл, его нельзя открыть в редакторе.' : `Файл слишком большой для редактора (${size(r.size)}).`),
+        h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn primary', onclick: () => close(true) }, 'Скачать'), h('button', { class: 'btn', onclick: () => close(null) }, 'Закрыть'))]);
+      if (go) act(() => download(`/console/${getTok()}/download?path=${encodeURIComponent(p)}`, it.name), 'Файл скачан');
+      return;
+    }
+    let mtime = r.mtime, saved = r.text;
+    const ta = h('textarea', { class: 'fm-ta', spellcheck: false, autocapitalize: 'off', autocorrect: 'off', autocomplete: 'off', wrap: 'off' });
+    ta.value = r.text;
+    const save = h('button', { class: 'btn primary fm-save', type: 'button', disabled: true, onclick: async () => {
+      save.disabled = true;
+      const w = await act(() => fs({ op: 'write', path: p, text: ta.value, mtime }), 'Сохранено');
+      if (w) { mtime = w.mtime; saved = ta.value; } else save.disabled = false;
+    } }, icon('save', 18), 'Сохранить');
+    ta.addEventListener('input', () => { save.disabled = ta.value === saved; });
+    ta.addEventListener('keydown', (e) => {   // Tab вставляет отступ, а не уводит фокус
+      if (e.key === 'Tab') { e.preventDefault(); ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input')); }
+      if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); if (!save.disabled) save.click(); }
+    });
+    const back = async () => {
+      if (ta.value !== saved && !(await sure('Выйти без сохранения?', 'Изменения в файле будут потеряны.', 'Выйти'))) return;
+      editor.hidden = true; browse.hidden = false; editor.replaceChildren(); open(cwd);
+    };
+    editor.replaceChildren(h('div', { class: 'fm-bar' }, tool('left', 'Назад', back), h('div', { class: 'fm-file' }, h('b', {}, it.name), h('small', {}, p)), save), ta);
+    browse.hidden = true; editor.hidden = false;
+  }
+  return { el, show: () => { el.hidden = false; if (!editor.hidden) return; open(cwd); }, hide: () => { el.hidden = true; } };
+}
+
+async function openConsole() {
+  if (document.querySelector('.term')) return;
+  const st = await act(() => api('GET', '/console/status')); if (!st) return;
+  if (!st.enabled) {
+    return modal((close) => [h('h2', {}, 'Консоль выключена'),
+      h('p', { class: 'muted' }, 'Консоль сервера по умолчанию выключена: так её нельзя открыть, даже если кто-то получит доступ к панели. Включите её один раз в терминале сервера (Termius):'),
+      h('pre', { class: 'card' }, 'healkap-console on'),
+      h('p', { class: 'muted' }, 'Выключить: healkap-console off. Каждое открытие консоли записывается в журнал.'),
+      h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => close(null) }, 'Понятно'))]);
+  }
+  try { await loadXterm(); } catch (e) { return toast(e.message); }
+
+  const screen = h('div', { class: 'term-screen' });
+  const statusTxt = h('span', {}, 'подключение…'), statusDot = h('i', {});
+  let tok = sessionStorage.getItem('hk_console') || null, offset = 0, alive = true, ctrl = false, alt = false;
+  const term = new window.Terminal({ fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace', fontSize: 13, lineHeight: 1.15, cursorBlink: true, scrollback: 5000,
+    theme: { background: '#000000', foreground: '#d7dde5', cursor: '#d7dde5', selectionBackground: 'rgba(10,132,255,.45)' } });
+  const fit = new window.FitAddon.FitAddon(); term.loadAddon(fit);
+  const setStatus = (t, cls) => { statusTxt.textContent = t; statusDot.className = cls || ''; };
+
+  // Ввод уходит по порядку; пока один запрос в пути, следующие нажатия копятся и уходят одним пакетом.
+  let queue = '', sending = false;
+  const flush = async () => {
+    if (sending || !queue || !tok) return;
+    sending = true; const data = queue; queue = '';
+    try { await api('POST', `/console/${tok}/input`, { data }); } catch (e) { if (e.code === 'console_off') setStatus('консоль выключена', 'off'); }
+    sending = false; flush();
+  };
+  const send = (d) => { queue += d; flush(); };
+  const keyBtns = {};
+  const setMod = (k, v) => { if (k === 'ctrl') ctrl = v; else alt = v; keyBtns[k]?.classList.toggle('on', v); };
+  term.onData((d) => {
+    if ((ctrl || alt) && d.length === 1) {
+      let out = d;
+      if (ctrl) { const c = d.toUpperCase().charCodeAt(0); if (c >= 64 && c <= 95) out = String.fromCharCode(c - 64); else if (d === ' ') out = '\x00'; }
+      if (alt) out = '\x1b' + out;
+      setMod('ctrl', false); setMod('alt', false); return send(out);
+    }
+    send(d);
+  });
+  let rsT = 0;
+  term.onResize(({ cols, rows }) => { clearTimeout(rsT); rsT = setTimeout(() => tok && api('POST', `/console/${tok}/resize`, { cols, rows }).catch(() => {}), 250); });
+
+  const arrow = (c) => (term.modes.applicationCursorKeysMode ? '\x1bO' : '\x1b[') + c;
+  const pasteText = async () => {
+    let text = null;
+    try { text = await navigator.clipboard.readText(); } catch {}
+    if (text == null || text === '') {
+      text = await modal((close) => { const ta = h('textarea', { rows: 8, placeholder: 'Вставьте сюда текст или команды' }); setTimeout(() => ta.focus(), 50);
+        return [h('h2', {}, 'Вставить в консоль'), ta, h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn primary', onclick: () => close(ta.value) }, 'Вставить'), h('button', { class: 'btn', onclick: () => close(null) }, 'Отмена'))]; });
+    }
+    if (text) term.paste(text);
+    term.focus();
+  };
+  const K = (label, ic, fn, cls = '') => {
+    const b = h('button', { class: 'key ' + cls, type: 'button', onpointerdown: (e) => e.preventDefault(), onclick: () => { fn(); if (!cls.includes('mod')) term.focus(); } }, ic ? icon(ic, 18) : null, label ? h('span', {}, label) : null);
+    if (!label && ic) b.setAttribute('aria-label', ic);
+    return b;
+  };
+  const keys = h('div', { class: 'keys' },
+    K('Esc', null, () => send('\x1b')), K('Tab', 'tab', () => send('\t')),
+    keyBtns.ctrl = K('Ctrl', null, () => setMod('ctrl', !ctrl), 'mod'), keyBtns.alt = K('Alt', null, () => setMod('alt', !alt), 'mod'),
+    K(null, 'up', () => send(arrow('A'))), K('|', null, () => send('|')),
+    K('~', null, () => send('~')), K('/', null, () => send('/')), K('-', null, () => send('-')),
+    K(null, 'left', () => send(arrow('D'))), K(null, 'down', () => send(arrow('B'))), K(null, 'right', () => send(arrow('C'))),
+    K('Ctrl+C', null, () => send('\x03'), 'red'), K('Ctrl+D', null, () => send('\x04')), K('Ctrl+Z', null, () => send('\x1a')),
+    K('Ctrl+L', null, () => send('\x0c')), K('Ctrl+R', null, () => send('\x12')), K(null, 'hist', () => send('history | tail -n 30\r')),
+    K('Вставить', 'paste', pasteText, 'wide'), K('Очистить', 'trash', () => term.clear(), 'wide'), K('Enter', 'enter', () => send('\r'), 'enter'));
+
+  const finish = async (ask) => {
+    if (ask && tok && !(await modal((close) => [h('h2', {}, 'Закрыть консоль?'), h('p', { class: 'muted' }, 'Команды, которые ещё выполняются, будут остановлены.'),
+      h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn danger', onclick: () => close(true) }, 'Закрыть'), h('button', { class: 'btn', onclick: () => close(null) }, 'Отмена'))]))) return;
+    alive = false;
+    if (tok) { api('POST', `/console/${tok}/close`, {}).catch(() => {}); sessionStorage.removeItem('hk_console'); }
+    window.visualViewport?.removeEventListener('resize', vv); window.visualViewport?.removeEventListener('scroll', vv);
+    ro.disconnect(); term.dispose(); wrap.remove(); document.documentElement.classList.remove('term-open');
+  };
+  // Кнопка-папка: переключает окно между терминалом и файлами сервера (и обратно).
+  const fm = fileManager(() => tok);
+  const titleB = h('b', {}, 'Консоль сервера'), headIco = h('span', { class: 'ti' }, icon('term', 20));
+  const modeBtn = h('button', { class: 'term-close term-mode', 'aria-label': 'Файлы', title: 'Файлы', onclick: () => setMode(fm.el.hidden ? 'files' : 'term') }, icon('folder', 19));
+  const setMode = (m) => {
+    if (m === 'files' && !tok) return toast('Сеанс консоли закрыт. Нажмите Enter в терминале, чтобы открыть новый.');
+    const files = m === 'files';
+    screen.hidden = files; keys.hidden = files; files ? fm.show() : fm.hide();
+    titleB.textContent = files ? 'Файлы сервера' : 'Консоль сервера';
+    headIco.replaceChildren(icon(files ? 'folder' : 'term', 20));
+    modeBtn.replaceChildren(icon(files ? 'term' : 'folder', 19)); modeBtn.title = files ? 'Терминал' : 'Файлы'; modeBtn.setAttribute('aria-label', modeBtn.title);
+    modeBtn.classList.toggle('on', files);
+    if (files) term.blur(); else { try { fit.fit(); } catch {} term.focus(); }
+  };
+  const sheet = h('div', { class: 'term-sheet' },
+    h('div', { class: 'term-head' }, headIco, h('div', { class: 'term-title' }, titleB, h('small', {}, statusDot, statusTxt)),
+      modeBtn, h('button', { class: 'term-close', 'aria-label': 'Закрыть', onclick: () => finish(true) }, icon('x', 18))),
+    screen, keys, fm.el);
+  const wrap = h('div', { class: 'term' }, sheet);
+  document.body.append(wrap); document.documentElement.classList.add('term-open');
+  // Клавиатура телефона не закрывает клавиши: окно занимает только видимую часть экрана.
+  const vv = () => { const v = window.visualViewport; if (!v) return; wrap.style.height = v.height + 'px'; wrap.style.top = v.offsetTop + 'px'; };
+  window.visualViewport?.addEventListener('resize', vv); window.visualViewport?.addEventListener('scroll', vv); vv();
+  term.open(screen); fit.fit(); term.focus();
+  const ro = new ResizeObserver(() => { try { fit.fit(); } catch {} }); ro.observe(screen);
+
+  const newSession = async () => {
+    const r = await api('POST', '/console/open', { cols: term.cols, rows: term.rows });
+    tok = r.token; offset = 0; sessionStorage.setItem('hk_console', tok);
+  };
+  // Поток вывода. При обрыве (перезапуск сервера, смена сети) переподключается и дочитывает с того же места.
+  const stream = async () => {
+    let fails = 0;
+    while (alive) {
+      try {
+        const res = await fetch(`${API}/console/${tok}/stream?offset=${offset}`, { credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } });
+        if (!res.ok) throw Object.assign(new Error(), { status: res.status });
+        setStatus('подключено · root@сервер', 'ok'); fails = 0;
+        const rd = res.body.getReader(), dec = new TextDecoder(); let rest = '';
+        for (;;) {
+          const { value, done } = await rd.read(); if (done || !alive) break;
+          rest += dec.decode(value, { stream: true });
+          const lines = rest.split('\n'); rest = lines.pop();
+          for (const l of lines) {
+            if (!l) continue;
+            const m = JSON.parse(l);
+            if (m.x) {
+              if (m.x.error === 'gone' && offset === 0 && !m.x.code) { sessionStorage.removeItem('hk_console'); tok = null; await newSession(); break; }
+              sessionStorage.removeItem('hk_console'); tok = null;
+              term.write(`\r\n\x1b[90m— сеанс завершён${m.x.code != null ? ` (код ${m.x.code})` : ''}. Нажмите Enter, чтобы открыть новый —\x1b[0m\r\n`);
+              setStatus('сеанс завершён', 'off');
+              const dis = term.onData((d) => { if (d === '\r') { dis.dispose(); term.reset(); newSession().then(stream).catch((e) => toast(e.message)); } });
+              return;
+            }
+            const bytes = Uint8Array.from(atob(m.d), (c) => c.charCodeAt(0));
+            if (m.o + bytes.length > offset) { term.write(m.o < offset ? bytes.subarray(offset - m.o) : bytes); offset = m.o + bytes.length; }
+          }
+          if (!tok) break;
+        }
+      } catch (e) {
+        if (e.status === 401 || e.status === 403) { setStatus('нет доступа', 'off'); return; }
+      }
+      if (!alive) return;
+      setStatus('переподключение…', 'warn');
+      await new Promise((r) => setTimeout(r, Math.min(5000, 500 * ++fails)));
+    }
+  };
+  try { if (!tok) await newSession(); } catch (e) { toast(e.message); return finish(false); }
+  stream();
+}
+
 // ---- Вход и настройка ----
 function renderLogin(msg) {
   $app.replaceChildren(h('div', { class: 'center' }, h('img', { class: 'logo big', src: 'assets/shield.png', alt: 'HealKap', width: 96, height: 96 }), h('h1', {}, 'HealKap'), h('p', { class: 'muted' }, 'Панель управления платформой. Вход только по ключу доступа.'),
@@ -118,6 +416,14 @@ const ICONS = {
   calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', tag: 'M3 12V4h8l10 10-8 8L3 12zM8 8h.01', bars: 'M5 20V12M12 20V4M19 20v-6', doc: 'M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3',
   alert: 'M12 3l10 18H2L12 3zM12 10v5M12 18h.01', list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3z',
   lock: 'M6 11h12v9H6zM8 11V8a4 4 0 118 0v3', chev: 'M9 6l6 6-6 6',
+  pulse: 'M3 12h4l3-7 4 14 3-7h4', term: 'M4 5h16v14H4zM8 10l3 2-3 2M13 15h4',
+  up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', left: 'M19 12H5M11 6l-6 6 6 6', right: 'M5 12h14M13 6l6 6-6 6', tab: 'M4 12h14M13 7l5 5-5 5M20 6v12',
+  folder: 'M3 7h6l2 2h10v10H3z', file: 'M6 3h8l4 4v14H6zM14 3v4h4', folderPlus: 'M3 7h6l2 2h10v10H3zM12 11.5v5M9.5 14h5', filePlus: 'M6 3h8l4 4v14H6zM14 3v4h4M12 11v6M9 14h6',
+  refresh: 'M20 11a8 8 0 10-2.3 5.7M20 5v6h-6', more: 'M5 12h.01M12 12h.01M19 12h.01', save: 'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6', download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+  edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4', rename: 'M4 7h9M4 12h6M4 17h9M15 20l1-4 5-5 3 3-5 5z',
+  enter: 'M20 5v7H6M10 8l-4 4 4 4', paste: 'M9 4h6v3H9zM7 6H5v15h14V6h-2', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', hist: 'M12 7v5l3 2M4 12a8 8 0 108-8 8 8 0 00-7 4M4 4v4h4', x: 'M6 6l12 12M18 6L6 18',
+  msg: 'M4 5h16v11H9l-5 4V5z', phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z',
+  video: 'M3 7h12v10H3zM15 11l6-4v10l-6-4', ext: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
 };
 function icon(name, size = 24) {
   const ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg');
@@ -155,7 +461,7 @@ const GROUPS = [
   { id: 'moderation', label: 'Модерация', icon: 'check', pages: ['moderation', 'licenses', 'catalog'] },
   { id: 'finance', label: 'Финансы', icon: 'finance', pages: ['tariffs', 'subs', 'stats'] },
   { id: 'logs', label: 'Журналы', icon: 'list', pages: ['audit', 'seclog'] },
-  { id: 'settings', label: 'Настройки', icon: 'gear', pages: ['settings', 'monitor', 'security', 'emergency'] },
+  { id: 'settings', label: 'Настройки', icon: 'gear', pages: ['settings', 'security', 'emergency'] },
 ];
 const PAGES = { home: pgHome, accounts: pgAccounts, admins: pgAdmins, records: pgRecords, moderation: pgModeration, licenses: pgLicenses, tariffs: pgTariffs, subs: pgSubs, stats: pgStats, settings: pgSettings, audit: pgAudit, security: pgSecurity, emergency: pgEmergency, monitor: pgMonitor, seclog: pgSecLog, catalog: pgCatalog };
 const visible = (id) => id === 'home' || PAGE_DEFS[id].ok(state.me);
@@ -168,7 +474,7 @@ window.addEventListener('popstate', (e) => { if (!state.me) return; depth = Math
   let sx = 0, sy = 0, t0 = 0, ok = false;
   document.addEventListener('touchstart', (e) => {
     const t = e.touches[0]; sx = t.clientX; sy = t.clientY; t0 = Date.now();
-    ok = e.touches.length === 1 && !e.target.closest('.tabsub, .tablewrap, input, textarea, select, pre');
+    ok = e.touches.length === 1 && !e.target.closest('.tabsub, .tablewrap, input, textarea, select, pre, .term');
   }, { passive: true });
   document.addEventListener('touchend', (e) => {
     if (!ok) return; ok = false;
@@ -183,12 +489,12 @@ window.addEventListener('popstate', (e) => { if (!state.me) return; depth = Math
 async function render() {
   const main = h('main');
   const groups = GROUPS.filter((g) => g.pages.some(visible));
-  const cur = groupOf(state.page);
+  const cur = groupOf(state.page) || { id: null, pages: [state.page] };   // «Мониторинг» вне вкладок: открывается из шапки
   const tabs = h('nav', { class: 'tabs' + (groups.length > 5 ? ' many' : '') }, groups.map((g) => h('button', { class: cur.id === g.id ? 'on' : '', onclick: () => go(g.pages.find(visible)) }, icon(g.icon, 22), h('span', {}, g.label))));
   const title = state.page === 'home' ? (own(state.me) ? 'Супер Админ' : 'Админ') : PAGE_DEFS[state.page].title;
   const seg = cur.pages.filter(visible);
   $app.replaceChildren(h('div', { class: 'shell' }, h('aside', { class: 'side' }, h('div', { class: 'brand' }, 'HealKap · панель'), tabs),
-    h('div', { class: 'col' }, h('header', { class: 'top' }, h('img', { class: 'logo', src: 'assets/shield.png', alt: 'HealKap', width: 44, height: 44 }), state.page === 'home' ? h('div', { class: 'owner-name' }, state.me.panelTitle || '') : h('h1', {}, title)), main)));
+    h('div', { class: 'col' }, h('header', { class: 'top' }, h('img', { class: 'logo', src: 'assets/shield.png', alt: 'HealKap', width: 44, height: 44 }), state.page === 'home' ? h('div', { class: 'owner-name' }, state.me.panelTitle || '') : h('h1', {}, title), own(state.me) ? topActions() : null), main)));
   if (seg.length > 1) main.append(h('div', { class: 'tabsub pages' }, seg.map((p) => h('button', { class: 'chip ' + (state.page === p ? 'on' : ''), onclick: () => go(p) }, PAGE_DEFS[p].title))));
   if (state.me.cooldownUntil) main.append(h('div', { class: 'banner' }, `После смены ключей глобальные изменения закрыты до ${fmt(state.me.cooldownUntil)}.`));
   try { await PAGES[state.page](main); } catch (e) { main.append(h('div', { class: 'banner red' }, e.message)); }
@@ -202,9 +508,13 @@ const searchBox = (ph, onInput) => { const i = h('input', { type: 'search', plac
 const field = (label, input) => h('div', {}, h('label', {}, label), input);
 const formModal = (title, nodes, okLabel, getValue) => modal((close) => [h('h2', {}, title), ...nodes, h('div', { class: 'row', style: 'margin-top:14px' },
   h('button', { class: 'btn primary', onclick: () => { try { const v = getValue(); if (v) close(v); } catch (e) { toast(e.message); } } }, okLabel), h('button', { class: 'btn', onclick: () => close(null) }, 'Отмена'))]);
-async function download(path, name) {
-  const res = await fetch(API + path, { credentials: 'same-origin' });
-  if (!res.ok) throw new Error('Не удалось выгрузить');
+async function download(path, name, retry = true) {
+  const res = await fetch(API + path, { credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } });
+  if (!res.ok) {
+    const d = await res.json().catch(() => ({}));
+    if (d.error === 'stepup_required' && retry) { await stepUp(); return download(path, name, false); }
+    throw new Error(ERR[d.error] || 'Не удалось скачать');
+  }
   const cd = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '');
   const url = URL.createObjectURL(await res.blob()); const a = h('a', { href: url, download: cd ? cd[1] : name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
@@ -228,6 +538,14 @@ async function pgAdminHome(el, d) {
   if (quick.length) el.append(h('div', { class: 'card' }, h('h2', {}, 'Быстрый переход'), h('div', { class: 'tabsub' }, quick.map(([id, t]) => h('button', { class: 'chip', onclick: () => go(id) }, t)))));
   if (d.seriousComplaints?.length && q.complaints !== undefined) el.append(h('div', { class: 'card' }, h('h2', {}, 'Серьёзные жалобы'), h('div', { class: 'list' }, d.seriousComplaints.map((c) => h('div', {}, pill(c.target_type, 'red'), ' ', c.text || 'Без текста', h('div', { class: 'muted' }, fmt(c.created_at)))))));
 }
+// Длинный список: в свёрнутом виде видны последние 5 строк, кнопка разворачивает остальное.
+const foldList = (items) => {
+  const list = h('div', { class: 'list' + (items.length > 5 ? ' folded' : '') }, items);
+  if (items.length <= 5) return list;
+  const more = `Показать все (${items.length})`;
+  const btn = h('button', { class: 'btn sm fold-btn', onclick: () => { btn.textContent = list.classList.toggle('folded') ? more : 'Свернуть'; } }, more);
+  return h('div', {}, list, btn);
+};
 async function pgHome(el) {
   const d = await api('GET', '/dashboard');
   if (!own(state.me)) return pgAdminHome(el, d);
@@ -246,12 +564,21 @@ async function pgHome(el) {
       h('div', { class: 'chart' }, h('div', { class: 'row sp' }, h('span', { class: 'muted' }, t), h('b', {}, rows.reduce((a, x) => a + x.n, 0))), spark(rows, c)))));
   if (d.pendingRecovery) el.append(h('div', { class: 'banner red' }, 'Есть заявка на восстановление доступа. Если это не вы, отмените её в разделе «Безопасность».'));
   el.append(h('div', { class: 'grid' }, [['Новые профили за 7 дней', d.stats.newProfiles7d], ['Опубликованные отзывы', d.stats.publishedReviews], ['Открытые жалобы', d.stats.openComplaints], ['Заявки на проверку', d.verificationRequests]].map(([t, n]) => h('div', { class: 'card stat' }, h('b', {}, n), h('span', { class: 'muted' }, t)))));
-  if (own(state.me)) { el.append(hkComposerCard()); el.append(await hkHistoryCard()); el.append(await hkPageCard()); }
+  if (own(state.me)) { el.append(hkComposerCard()); el.append(await hkHistoryCard()); }
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Серьёзные жалобы'), d.seriousComplaints.length ? h('div', { class: 'list' }, d.seriousComplaints.map((c) => h('div', {}, pill(c.target_type, 'red'), ' ', c.text || 'Без текста', h('div', { class: 'muted' }, fmt(c.created_at))))) : h('p', { class: 'muted' }, 'Нет')));
-  if (d.recent) el.append(h('div', { class: 'card' }, h('h2', {}, 'Последние важные изменения'), h('div', { class: 'list' }, d.recent.map((r) => h('div', {}, h('b', {}, r.action), ' ', r.result !== 'ok' ? pill(r.result, 'red') : null, h('div', { class: 'muted' }, `${fmt(r.ts)} · ${r.actor_role || 'система'}`))))));
+  if (d.recent) el.append(h('div', { class: 'card' }, h('h2', {}, 'Последние важные изменения'), foldList(d.recent.map((r) => h('div', {}, h('b', {}, actionRu(r.action)), ' ', r.result !== 'ok' ? pill(r.result, 'red') : null, h('div', { class: 'muted' }, `${fmt(r.ts)} · ${r.actor_role || 'система'}`))))));
 }
 
 const ROLE_RU = { doctor: 'Врач', patient: 'Пациент', clinic: 'Медцентр', admin: 'Администратор', superadmin: 'Владелец' };
+// Строки-капсулы одной высоты: длинное имя сначала чуть уменьшается (до 15 px); если всё равно не влезает —
+// переносится на вторую строку, подпись под ним мельче. Высота строки при этом не меняется.
+function fitRowText(root) {
+  for (const t of root.querySelectorAll('.row-card .rc-text b')) {
+    let fs = 17;
+    while (t.scrollWidth > t.clientWidth && fs > 15) { fs -= 0.5; t.style.fontSize = fs + 'px'; }
+    if (t.scrollWidth > t.clientWidth) { t.style.fontSize = ''; t.closest('.rc-text').classList.add('two'); }
+  }
+}
 async function pgAccounts(el) {
   const f = { kind: '', q: '' };
   const out = h('div');
@@ -261,6 +588,7 @@ async function pgAccounts(el) {
       const st = a.status === 'deleted' ? ['Удалён', 'red'] : a.status === 'suspended' ? ['Заблокирован', 'red'] : a.status === 'invited' ? ['Приглашён', 'gold'] : ['requested', 'recommended'].includes(a.verify_status) ? ['На проверке', 'gold'] : a.status === 'revoked' ? ['Отозван', 'red'] : ['Активен', 'green'];
       return h('button', { class: 'row-card', onclick: () => accountModal(a) }, h('span', { class: 'avatar' }, initial(a.display_name)), h('span', { class: 'rc-text' }, h('b', {}, a.display_name || 'Без имени'), h('small', {}, ROLE_RU[a.role], a.plan ? ' · ' + a.plan : '', a.verified ? ' · проверен' : '')), pill(st[0], st[1]));
     })) : h('p', { class: 'muted' }, 'Ничего не найдено'));
+    requestAnimationFrame(() => fitRowText(out));
   };
   const accountModal = async (a) => {
     const deleted = a.status === 'deleted';
@@ -326,12 +654,12 @@ async function profileView(a, reloadList) {
     p.bio ? h('p', { class: 'pv-bio' }, p.bio) : null,
     h('div', { class: 'pv-info' }, info('Тариф', p.plan ? PLAN_BADGE[p.plan] || p.plan : ''), info('Адрес', p.address), info('Телефон', p.public_phone), info('Часы работы', p.hours),
       info('Языки', (p.languages || []).join(', ')), info('Страница', p.nick && p.published ? `healk.site/${p.nick}` : ''), info('На платформе с', fmt(p.created_at))),
-    own(state.me) ? h('div', { class: 'acc-actions' },
-      h('button', { class: 'btn primary', disabled: !active, onclick: () => { close(true); writeAsHK(p); } }, 'Написать от HealKap'),
-      h('button', { class: 'btn primary', disabled: !active, onclick: () => { close(true); callAsHK(p, false); } }, 'Позвонить'),
-      h('button', { class: 'btn primary', disabled: !active, onclick: () => { close(true); callAsHK(p, true); } }, 'Видеозвонок')) : null,
-    p.nick && p.published ? h('a', { class: 'btn', href: `${BASE}/${p.nick}`, target: '_blank', rel: 'noopener' }, 'Открыть публичную страницу') : null,
-    h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => close(true) }, 'Закрыть')),
+    own(state.me) ? h('div', { class: 'pv-acts-wrap' }, h('small', { class: 'muted' }, active ? 'От имени HealKap' : 'Недоступно: аккаунт не активен'),
+      h('div', { class: 'pv-acts' }, [['msg', 'Написать', () => writeAsHK(p)], ['phone', 'Позвонить', () => callAsHK(p, false)], ['video', 'Видео', () => callAsHK(p, true)]].map(([ic, t, fn]) =>
+        h('button', { class: 'pv-act', disabled: !active, onclick: () => { close(true); fn(); } }, h('span', { class: 'pv-act-ico' }, icon(ic, 24)), h('span', {}, t))))) : null,
+    h('div', { class: 'pv-foot' },
+      p.nick && p.published ? h('a', { class: 'btn pv-link', href: `${BASE}/${p.nick}`, target: '_blank', rel: 'noopener' }, icon('ext', 18), 'Открыть публичную страницу') : null,
+      h('button', { class: 'btn', onclick: () => close(true) }, 'Закрыть')),
   ]);
 }
 async function writeAsHK(p) {
@@ -599,7 +927,7 @@ async function pgStats(el) {
 }
 
 async function pgEmergency(el) {
-  const s = await api('GET', '/settings'), rec = await api('GET', '/recovery/pending');
+  const s = await api('GET', '/settings');
   el.append(h('div', { class: 'banner red' }, 'Эти действия видят все пользователи или закрывают доступ. Каждое требует причину и записывается в журнал.'));
   const item = (title, sub, body) => h('div', { class: 'card' }, h('b', {}, title), h('div', { class: 'muted' }, sub), body);
   el.append(item('Блокировка платформы', s.maintenance.enabled ? 'Сейчас включена. Приложение закрыто для пользователей.' : 'Закрывает приложение для всех. Эта панель остаётся доступной.', s.maintenance.enabled ? h('p', { class: 'muted' }, 'Для разблокировки используйте карточку ниже.')
@@ -615,12 +943,6 @@ async function pgEmergency(el) {
         const r = await askReason('Отключить платформу', 'Включить обратно можно в любой момент.', { danger: true, okLabel: 'Отключить' });
         if (r) act(() => api('POST', '/settings/platform/disable', { confirm: true, reason: r, message: m.message }), 'Платформа отключена').then(reload);
       } }, 'Отключить платформу')));
-  const admins = (await api('GET', '/admins')).filter((a) => a.status === 'active');
-  const sel = h('select', {}, admins.map((a) => h('option', { value: a.id }, a.display_name)));
-  el.append(item('Блокировка аккаунта администратора', 'Приостановка (сеансы завершатся) или полный отзыв доступа. История сохраняется.', admins.length ? h('div', {}, sel, h('div', { class: 'row', style: 'margin-top:8px' },
-    h('button', { class: 'btn', onclick: async () => { const r = await askReason('Приостановить админа', ''); if (r) act(() => api('POST', `/admins/${sel.value}/suspend`, { reason: r }), 'Приостановлено').then(reload); } }, 'Приостановить'),
-    h('button', { class: 'btn danger', onclick: async () => { const r = await askReason('Отозвать доступ', 'Сеансы и ключи будут отозваны.', { danger: true, okLabel: 'Отозвать' }); if (r) act(() => api('POST', `/admins/${sel.value}/revoke`, { confirm: true, reason: r }), 'Доступ отозван').then(reload); } }, 'Отозвать'))) : h('p', { class: 'muted' }, 'Активных админов нет')));
-  el.append(item('Восстановление доступа владельца', 'Паролей нет: вход по ключам доступа. Если оба ключа потеряны, на сервере запускается восстановление по кодам, с ожиданием 24 часа.', rec.length ? h('div', {}, h('p', { class: 'banner red' }, `Есть заявка от ${fmt(rec[0].created_at)}. Сработает после ${fmt(rec[0].eligible_at)}.`), h('button', { class: 'btn danger', onclick: () => act(() => api('POST', '/recovery/cancel', {}), 'Заявка отменена').then(reload) }, 'Отменить заявку')) : h('p', { class: 'muted' }, 'Активных заявок нет. Порядок действий описан в docs/RECOVERY.md.')));
   // Откат настроек
   const at = h('input', { type: 'datetime-local' }), prev = h('div');
   el.append(item('Откат настроек на дату', 'Возвращает фон, отключённые функции и режим обслуживания к состоянию на выбранный момент. Данные пользователей, записи и журнал не затрагиваются.', h('div', {}, at, h('div', { class: 'row', style: 'margin-top:8px' },
@@ -630,8 +952,6 @@ async function pgEmergency(el) {
       prev.replaceChildren(p.changes.length ? h('div', { class: 'card' }, p.changes.map((c) => h('div', {}, h('b', {}, c.key), h('div', { class: 'muted' }, h('code', {}, JSON.stringify(c.from)), ' → ', h('code', {}, JSON.stringify(c.to)))))) : h('p', { class: 'muted' }, 'С этого момента настройки не менялись'));
     }) }, 'Показать изменения'),
     h('button', { class: 'btn danger', onclick: async () => { if (!at.value) return toast('Выберите дату и время'); const r = await askReason('Откат настроек', 'Настройки вернутся к состоянию на ' + at.value.replace('T', ' ') + '. Нужна повторная проверка.', { danger: true, okLabel: 'Откатить' }); if (r) act(() => api('POST', '/emergency/rollback', { at: new Date(at.value).toISOString(), confirm: true, reason: r }), 'Настройки возвращены').then(reload); } }, 'Откатить')), prev)));
-  el.append(item('Уведомление всех пользователей', 'Массовая рассылка с предпросмотром и подтверждением.', h('button', { class: 'btn', onclick: () => go('home') }, 'Открыть рассылку')));
-  el.append(item('Права администраторов', 'Роли и права доступа.', h('button', { class: 'btn', onclick: () => go('admins') }, 'Настроить права')));
   const log = await api('GET', '/emergency/log');
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Журнал экстренных действий'), log.length ? h('div', { class: 'list' }, log.map((r) => h('div', {}, h('b', {}, r.action), ' ', r.result !== 'ok' ? pill(r.result, 'red') : null, h('div', { class: 'muted' }, `${fmt(r.ts)} · ${r.actor_role || 'система'}${r.reason ? ' · ' + r.reason : ''}`)))) : h('p', { class: 'muted' }, 'Записей нет')));
 }
@@ -880,24 +1200,29 @@ async function hkPageCard() {
   const about = h('textarea', { rows: 5, maxlength: 3000, placeholder: 'О платформе: кто мы, чем помогаем, как работаем' }); about.value = p.about || '';
   const address = inp(p.address, 'Город, улица, дом', 200), phone = inp(p.phone, '+374…', 40, 'tel'), email = inp(p.email, 'info@…', 120, 'email'),
     website = inp(p.website, 'https://…', 200, 'url'), hours = inp(p.hours, 'Например: ежедневно 9:00–21:00', 200);
-  const photos = [...(p.photos || [])], grid = h('div', { class: 'bg-grid' });
-  const drawPhotos = () => grid.replaceChildren(...photos.map((id, i) => h('div', { class: 'bg-cell' }, h('img', { class: 'bg-thumb', src: `${API}/hk/media/${id}`, alt: '' }),
-    h('button', { class: 'bg-del', type: 'button', 'aria-label': 'Убрать фото', onclick: () => { photos.splice(i, 1); drawPhotos(); } }, '×'))));
-  const file = h('input', { type: 'file', accept: 'image/*', multiple: true, style: 'display:none' });
-  const addBtn = h('button', { class: 'btn', type: 'button', onclick: () => file.click() }, 'Добавить фото');
+  // Аватарка HealKap: меняется сразу для всех (лента, чат, комментарии, звонки, страница HealKap).
+  let avatar = p.avatar || null;
+  const avaImg = h('img', { class: 'hk-ava-img', alt: 'Аватарка HealKap', src: avatar ? `${API}/hk/media/${avatar}` : `${BASE}/assets/healkap-ava.jpg` });
+  const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none' });
+  const avaBtn = h('button', { class: 'btn primary', type: 'button', onclick: () => file.click() }, 'Изменить аву платформы');
   file.addEventListener('change', async () => {
-    const files = [...file.files]; file.value = ''; addBtn.disabled = true;
-    for (const f of files) { if (photos.length >= 12) { toast('Не больше 12 фото'); break; } addBtn.textContent = 'Загружаю…'; const m = await act(() => uploadMedia(f)); if (m && m.kind === 'image') { photos.push(m.id); drawPhotos(); } }
-    addBtn.textContent = 'Добавить фото'; addBtn.disabled = false;
+    const f = file.files[0]; file.value = ''; if (!f) return;
+    avaBtn.disabled = true; avaBtn.textContent = 'Загружаю…';
+    const m = await act(() => uploadMedia(f));
+    if (m && m.kind === 'image') {
+      const reason = await askReason('Аватарка HealKap', 'Новую аватарку сразу увидят все участники. Прежняя удалится из базы.', { okLabel: 'Применить' });
+      if (reason && await act(() => api('PUT', '/hk/page', { avatar: m.id, reason }), 'Аватарка HealKap изменена')) { avatar = m.id; avaImg.src = `${API}/hk/media/${m.id}`; }
+    }
+    avaBtn.disabled = false; avaBtn.textContent = 'Изменить аву платформы';
   });
-  drawPhotos();
   const save = h('button', { class: 'btn primary', style: 'margin-top:12px', onclick: async () => {
     const reason = await askReason('Сохранить страницу HealKap', 'Изменения сразу увидят все участники. Убранные фото удалятся из базы.', { okLabel: 'Сохранить' }); if (!reason) return;
-    await act(() => api('PUT', '/hk/page', { about: about.value, address: address.value, phone: phone.value, email: email.value, website: website.value, hours: hours.value, photos, reason }), 'Страница HealKap сохранена');
+    await act(() => api('PUT', '/hk/page', { about: about.value, address: address.value, phone: phone.value, email: email.value, website: website.value, hours: hours.value, reason }), 'Страница HealKap сохранена');
   } }, 'Сохранить');
   return h('div', { class: 'card' }, h('h2', {}, 'Страница HealKap'), h('p', { class: 'muted' }, 'Открывается в приложении по нажатию на HealKap в ленте или в чате.'),
+    h('div', { class: 'hk-ava-row' }, avaImg, h('div', {}, avaBtn, file)),
     field('О платформе', about), field('Адрес', address), field('Телефон', phone), field('Почта', email), field('Сайт', website), field('Часы работы', hours),
-    h('label', {}, 'Фото'), grid, h('div', { class: 'row' }, addBtn, file), save);
+    save);
 }
 async function hkHistoryCard() {
   const rows = await api('GET', '/hk/messages');
@@ -906,12 +1231,14 @@ async function hkHistoryCard() {
     const reason = await askReason(hide ? 'Скрыть публикацию' : 'Вернуть публикацию', hide ? 'Она исчезнет из ленты и чата у всех получателей. Запись остаётся в базе.' : 'Публикация снова появится у получателей.', { danger: hide, okLabel: hide ? 'Скрыть' : 'Вернуть' });
     if (reason && await act(() => api('POST', `/hk/messages/${r.id}/${hide ? 'hide' : 'restore'}`, { reason }), hide ? 'Публикация скрыта' : 'Публикация возвращена')) reload();
   };
-  return h('div', { class: 'card' }, h('h2', {}, 'Отправленные от HealKap'), rows.length ? h('div', { class: 'list' }, rows.map((r) => h('div', {},
+  return h('div', { class: 'card' }, h('h2', {}, 'Отправленные от HealKap'), rows.length ? foldList(rows.map((r) => h('div', {},
     h('div', { class: 'row' }, r.channels.map((c) => pill(c === 'chat' ? 'Чат' : 'Лента')), pill(({ all: 'Все', filter: 'По условиям' }[r.audience] || 'Выбранные')), r.hidden ? pill('Скрыто', 'red') : null, h('span', { class: 'muted' }, `получателей ${r.recipients}, прочитали ${r.read_count}`)),
-    h('div', {}, r.body || (r.attachments ? 'Вложение' : 'Геолокация')),
-    r.channels.includes('feed') ? h('div', { class: 'row' }, h('span', { class: 'muted' }, `♥ ${r.likes} · 💬 ${r.comments} · просмотров ${r.views}`), h('button', { class: 'btn sm', onclick: () => hkCommentsModal(r) }, 'Комментарии')) : null,
-    h('div', { class: 'row sp' }, h('div', { class: 'muted' }, `${fmt(r.created_at)}${r.attachments ? ` · вложений ${r.attachments}` : ''}${r.has_location ? ' · геолокация' : ''}${r.hidden ? ` · причина: ${r.hidden_reason}` : ''}`),
-      h('button', { class: 'btn sm' + (r.hidden ? '' : ' danger'), onclick: () => toggle(r) }, r.hidden ? 'Вернуть' : 'Скрыть'))))) : h('p', { class: 'muted' }, 'Пока ничего не отправляли'));
+    h('div', { class: 'hk-body' }, r.body || (r.attachments ? 'Вложение' : 'Геолокация')),
+    h('div', { class: 'muted hk-meta' }, `${fmt(r.created_at)}${r.attachments ? ` · вложений ${r.attachments}` : ''}${r.has_location ? ' · геолокация' : ''}${r.hidden ? ` · причина: ${r.hidden_reason}` : ''}`),
+    r.channels.includes('feed') ? h('div', { class: 'hk-stats' }, h('span', {}, '♥ ', h('b', {}, r.likes)), h('span', {}, '💬 ', h('b', {}, r.comments)), h('span', {}, '👁 ', h('b', {}, r.views))) : null,
+    h('div', { class: 'hk-acts' },
+      r.channels.includes('feed') ? h('button', { class: 'btn sm', onclick: () => hkCommentsModal(r) }, `Комментарии${r.comments ? ` (${r.comments})` : ''}`) : null,
+      h('button', { class: 'btn sm hk-hide' + (r.hidden ? '' : ' danger'), onclick: () => toggle(r) }, r.hidden ? 'Вернуть' : 'Скрыть'))))) : h('p', { class: 'muted' }, 'Пока ничего не отправляли'));
 }
 
 // Маленькое окно с текущим фоном
@@ -947,6 +1274,7 @@ function adminBgCard() {
 async function pgSettings(el) {
   const s = await api('GET', '/settings');
   el.append(panelTitleCard(), lockCard(), panelBgCard(), adminBgCard());
+  if (own(state.me)) el.append(await hkPageCard());
   // Фон платформы (дневной и ночной): те же карточки, что и у фона панели. Видят все пользователи, поэтому нужна причина.
   const theme = { day: s.theme.day, night: s.theme.night };
   const platformCard = () => {
@@ -991,7 +1319,7 @@ const ACTION_RU = {
   'session.revoke': 'Сеанс завершён', 'session.revoke_others': 'Завершены другие сеансы', 'access.denied': 'Отказ в доступе', 'clinical.access_denied': 'Отказ в доступе к записям',
   'admin.invite': 'Приглашён админ', 'admin.permissions': 'Права админа изменены', 'admin.role': 'Роль админа изменена', 'admin.relink': 'Новая ссылка входа админа', 'admin.suspend': 'Админ приостановлен', 'admin.restore': 'Админ восстановлен', 'admin.revoke': 'Доступ админа отозван', 'admin.avatar_set': 'Фото админа', 'admin.avatar_delete': 'Фото админа удалено',
   'role.create': 'Создана роль', 'role.update': 'Роль изменена', 'role.delete': 'Роль удалена',
-  'account.create': 'Создан аккаунт', 'account.delete': 'Аккаунт удалён (стирание через 30 дней)', 'account.restore': 'Аккаунт восстановлен', 'account.purge': 'Аккаунт стёрт безвозвратно', 'account.purge_auto': 'Аккаунт стёрт по истечении 30 дней', 'hk.call.start': 'Звонок от HealKap', 'hk.page.update': 'Страница HealKap изменена', 'hk.comment.reply': 'Ответ HealKap в комментариях', 'hk.comment.hide': 'Комментарий скрыт', 'hk.comment.restore': 'Комментарий возвращён', 'hk.comment.delete': 'Ответ HealKap удалён', 'hk.call.end': 'Звонок от HealKap завершён', 'account.block': 'Аккаунт заблокирован', 'account.unblock': 'Аккаунт разблокирован', 'account.override': 'Возможность аккаунта изменена', 'subscription.change': 'Тариф аккаунта изменён',
+  'console.open': 'Открыта консоль сервера', 'console.close': 'Закрыта консоль сервера', 'console.file': 'Изменён файл на сервере', 'console.download': 'Скачан файл с сервера', 'backup.run': 'Создана резервная копия', 'backup.download': 'Скачана резервная копия', 'account.create': 'Создан аккаунт', 'account.delete': 'Аккаунт удалён (стирание через 30 дней)', 'account.restore': 'Аккаунт восстановлен', 'account.purge': 'Аккаунт стёрт безвозвратно', 'account.purge_auto': 'Аккаунт стёрт по истечении 30 дней', 'hk.call.start': 'Звонок от HealKap', 'hk.page.update': 'Страница HealKap изменена', 'hk.comment.reply': 'Ответ HealKap в комментариях', 'hk.comment.hide': 'Комментарий скрыт', 'hk.comment.restore': 'Комментарий возвращён', 'hk.comment.delete': 'Ответ HealKap удалён', 'hk.call.end': 'Звонок от HealKap завершён', 'account.block': 'Аккаунт заблокирован', 'account.unblock': 'Аккаунт разблокирован', 'account.override': 'Возможность аккаунта изменена', 'subscription.change': 'Тариф аккаунта изменён',
   'plan.features': 'Возможности тарифа', 'tariff.create': 'Создан тариф', 'tariff.update': 'Тариф изменён', 'tariff.archive': 'Тариф в архиве', 'promo.save': 'Акция сохранена',
   'review.hide': 'Отзыв скрыт', 'review.restore': 'Отзыв возвращён', 'complaint.decide': 'Решение по жалобе', 'complaint.resolve': 'Жалоба закрыта', 'complaint.escalate': 'Жалоба передана владельцу',
   'profile.recommend': 'Профиль рекомендован к проверке', 'profile.page_update': 'Страница профиля изменена', 'profile.media_add': 'Фото профиля добавлено', 'profile.media_delete': 'Фото профиля удалено', 'profile.staff_update': 'Врачи медцентра изменены',
@@ -1128,6 +1456,23 @@ function bars(rows, key, color) {
 let monTimer = null;
 async function pgMonitor(el) {
   clearInterval(monTimer);
+  // Резервные копии: «сделать сейчас» и скачать. Работают через службу консоли (она от root); ночные копии делаются и без неё.
+  const bkTools = h('div', { class: 'bk-tools' });
+  const loadBk = async () => {
+    const r = await api('GET', '/backups').catch(() => ({ enabled: false, backups: [] }));
+    if (!r.enabled) return bkTools.replaceChildren(h('p', { class: 'muted bk-note' }, 'Копии делаются автоматически каждую ночь. Кнопки «Сделать копию сейчас» и «Скачать» работают, когда включена консоль сервера (healkap-console on).'));
+    const run = h('button', { class: 'btn primary bk-run', onclick: async () => {
+      run.disabled = true; run.replaceChildren(icon('refresh', 18), 'Создаю копию…');
+      const x = await act(() => api('POST', '/backups/run', {}));
+      if (x) toast(x.ok ? 'Копия создана' : 'Копия не создалась: ' + (x.output || '').trim().split('\n').pop());
+      await loadBk(); draw().catch(() => {});
+    } }, icon('save', 18), 'Сделать копию сейчас');
+    bkTools.replaceChildren(run, r.backups.length ? h('div', { class: 'bk-list' }, r.backups.slice(0, 5).map((b) => h('div', { class: 'bk-row' },
+      h('span', { class: 'bk-text' }, h('b', {}, fmt(new Date(b.mtime * 1000).toISOString())), h('small', {}, fmtBytes(b.size))),
+      h('button', { class: 'btn sm bk-dl', onclick: () => act(() => download('/backups/download?name=' + encodeURIComponent(b.name), b.name), 'Копия скачана') }, icon('download', 16), 'Скачать')))) : null,
+      h('p', { class: 'muted bk-note' }, 'Храните одну копию и вне сервера: скачайте её на телефон или компьютер. В копии база и настройки, поэтому скачивание требует подтверждения ключом.'));
+  };
+  loadBk();
   const box = h('div');
   el.append(box);
   const LV = { crit: ['Срочно', 'red'], warn: ['Внимание', 'gold'], info: ['К сведению', ''] };
@@ -1156,7 +1501,7 @@ async function pgMonitor(el) {
         kv('Неудачных входов за час', String(ac.failedLogins1h ?? '—'), ac.failedLogins1h ? 'gold' : 'green'), kv('Отказов в доступе за час', String(ac.denied1h ?? '—'), ac.denied1h ? 'gold' : 'green')),
         h('button', { class: 'btn sm', style: 'margin-top:10px', onclick: () => go('seclog') }, 'Открыть журнал безопасности')),
       h('div', { class: 'card' }, h('h2', {}, 'Резервные копии'), bk && bk.name ? h('div', { class: 'list' }, kv('Последняя', fmt(bk.at)), kv('Возраст', Math.round(bk.ageHours) + ' ч', bk.ageHours > 36 ? 'gold' : 'green'), kv('Размер', fmtBytes(bk.size)), h('div', { class: 'muted' }, bk.name))
-        : h('p', { class: 'muted' }, bk?.error ? 'Папка копий недоступна для чтения.' : bk ? 'В папке копий пока нет файлов.' : 'Папка копий не задана (HK_BACKUP_DIR на сервере). Свежесть копий не проверяется.')),
+        : h('p', { class: 'muted' }, bk?.error ? 'Папка копий недоступна для чтения.' : bk ? 'В папке копий пока нет файлов.' : 'Папка копий не задана (HK_BACKUP_DIR на сервере). Свежесть копий не проверяется.'), bkTools),
     ];
     box.replaceChildren(...cards);
   };

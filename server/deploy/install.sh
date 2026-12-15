@@ -75,6 +75,7 @@ chmod 600 "$ENV_FILE"
 grep -q '^HK_PANEL_PATH=' "$ENV_FILE" || echo "HK_PANEL_PATH=$HK_PANEL_PATH" >> "$ENV_FILE"
 grep -q '^HK_ADMIN_PATH=' "$ENV_FILE" || echo "HK_ADMIN_PATH=$HK_ADMIN_PATH" >> "$ENV_FILE"
 grep -q '^HK_ENTRY_ENFORCE=' "$ENV_FILE" || echo "HK_ENTRY_ENFORCE=1" >> "$ENV_FILE"   # сервер сверяет адрес входа с ролью
+grep -q '^HK_BACKUP_DIR=' "$ENV_FILE" || echo "HK_BACKUP_DIR=/var/backups/healkap" >> "$ENV_FILE"   # ночные копии (healkap-backup.timer)
 # Ключи push-уведомлений создаются один раз: если их сменить, устройствам придётся заново включать уведомления.
 grep -q '^HK_VAPID_PRIVATE_KEY=' "$ENV_FILE" || (cd "$HK_APP_DIR/server" && node src/cli.js gen-vapid) >> "$ENV_FILE"
 set -a; . "$ENV_FILE"; set +a
@@ -135,7 +136,61 @@ set -a; . $ENV_FILE; set +a
 cd $HK_APP_DIR/server && exec node src/cli.js "\$@"
 CTL
 chmod 750 /usr/local/bin/healkap-ctl
+# Консоль сервера в панели владельца: отдельная служба от root, по умолчанию выключена.
+# Включение один раз в терминале: healkap-console on   (выключить: healkap-console off)
+cat > /etc/systemd/system/healkap-console.service <<UNIT
+[Unit]
+Description=HealKap server console (owner panel)
+After=network.target
+[Service]
+ExecStart=$(command -v python3) $HK_APP_DIR/server/deploy/console.py
+Environment=HK_CONSOLE_ALLOW_USER=$HK_USER HK_CONSOLE_CWD=$HK_APP_DIR HK_CONSOLE_SOCKET=/run/healkap-console/console.sock
+RuntimeDirectory=healkap-console
+RuntimeDirectoryMode=0750
+Restart=on-failure
+[Install]
+WantedBy=multi-user.target
+UNIT
+cat > /usr/local/bin/healkap-console <<'CTL'
+#!/usr/bin/env bash
+# Консоль сервера в панели владельца (кнопка в шапке панели).
+case "${1:-status}" in
+  on)  systemctl enable --now healkap-console && echo "Консоль включена: откройте её кнопкой в шапке панели." ;;
+  off) systemctl disable --now healkap-console && echo "Консоль выключена, открытые сеансы закрыты." ;;
+  status) systemctl is-active --quiet healkap-console && echo "Консоль включена." || echo "Консоль выключена. Включить: healkap-console on" ;;
+  *) echo "healkap-console on | off | status"; exit 1 ;;
+esac
+CTL
+chmod 750 /usr/local/bin/healkap-console
+# Резервные копии: каждую ночь база + настройки в $HK_BACKUP_DIR, хранятся последние 14. Мониторинг панели проверяет их свежесть.
+mkdir -p "$HK_BACKUP_DIR"; chown root:"$HK_USER" "$HK_BACKUP_DIR"; chmod 750 "$HK_BACKUP_DIR"
+cat > /etc/systemd/system/healkap-backup.service <<UNIT
+[Unit]
+Description=HealKap backup (database + settings)
+After=postgresql.service
+[Service]
+Type=oneshot
+EnvironmentFile=$ENV_FILE
+ExecStart=/bin/bash $HK_APP_DIR/scripts/backup.sh
+UNIT
+cat > /etc/systemd/system/healkap-backup.timer <<UNIT
+[Unit]
+Description=HealKap nightly backup
+[Timer]
+OnCalendar=*-*-* 03:30
+RandomizedDelaySec=20m
+Persistent=true
+[Install]
+WantedBy=timers.target
+UNIT
+cat > /usr/local/bin/healkap-backup <<CTL
+#!/usr/bin/env bash
+# Сделать резервную копию сейчас (то же, что ночная копия).
+systemctl start healkap-backup.service && ls -lt $HK_BACKUP_DIR | head -n 4
+CTL
+chmod 750 /usr/local/bin/healkap-backup
 systemctl daemon-reload && systemctl enable healkap-api && systemctl restart healkap-api
+systemctl enable --now healkap-backup.timer
 
 log "7/8 Панель и nginx"
 rm -rf "$HK_WEB_ADMIN_DIR/admin"   # прежний адрес /admin/ больше не отдаётся
@@ -154,6 +209,19 @@ rsync -a --delete "$HK_APP_DIR/assets/" "$HK_WEB_ADMIN_DIR/p/app/assets/"
 panel_block() {
 cat <<BLK
 location = /$1 { return 301 /$1/; }
+location /$1/api/panel/console/ {
+  rewrite ^/$1/api/(.*)\$ /api/\$1 break;
+  proxy_pass http://127.0.0.1:$HK_PORT;
+  proxy_set_header X-HK-Entry "$2";
+  proxy_set_header Host \$host;
+  proxy_set_header X-Real-IP \$remote_addr;
+  proxy_set_header X-Forwarded-For \$remote_addr;
+  proxy_set_header X-Forwarded-Proto \$scheme;
+  proxy_buffering off;
+  proxy_read_timeout 1h;
+  client_max_body_size 1m;
+  add_header Cache-Control "no-store" always;
+}
 location /$1/api/ {
   rewrite ^/$1/api/(.*)\$ /api/\$1 break;
   proxy_pass http://127.0.0.1:$HK_PORT;
@@ -235,6 +303,7 @@ fi
 log "8/8 Проверка"
 sleep 2
 curl -fsS "http://127.0.0.1:$HK_PORT/api/health" || { echo "API не отвечает. Смотрите: journalctl -u healkap-api -n 50"; exit 1; }
+ls "$HK_BACKUP_DIR"/healkap-backup-*.tar.gz >/dev/null 2>&1 || { echo "Первая резервная копия…"; systemctl start healkap-backup.service || echo "Копия не создалась: journalctl -u healkap-backup -n 30"; }
 echo
 cat <<DONE
 
@@ -244,4 +313,5 @@ cat <<DONE
   2) Сохраните 10 кодов восстановления (показываются один раз).
   3) Перенос на другой сервер: см. server/docs/DEPLOY_AND_MIGRATION.md
   4) Перед боевым запуском: уберите HK_TEST_SMS_CODE из $ENV_FILE и подключите SMS-провайдера.
+  5) Консоль сервера в панели (кнопка в шапке) по умолчанию выключена. Включить: healkap-console on
 DONE
