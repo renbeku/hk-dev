@@ -55,9 +55,9 @@
   const hueOf = s => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 0);
   const hkCmHTML = c => `
     <div class="cm${c.author.hk ? ' cm-hk' : ''}">
-      <span class="ava">${c.author.hk ? '<span class="ini hk-ini"><img src="' + HK_AVA + '" alt="HealKap"></span>' : `<span class="ini" style="--h:${hueOf(c.author.name)}">${safe(c.author.initials || '?')}</span>`}</span>
+      <span class="ava"${c.author.hk ? ' data-action="hk-page" role="button" aria-label="Страница HealKap"' : ''}>${c.author.hk ? '<span class="ini hk-ini"><img src="' + HK_AVA + '" alt="HealKap"></span>' : `<span class="ini" style="--h:${hueOf(c.author.name)}">${safe(c.author.initials || '?')}</span>`}</span>
       <div class="cm-main">
-        <p><b>${safe(c.author.name)}${c.author.hk ? ' ' + badgeOf(null) : ''}</b><small>${relTime(c.createdAt)}</small></p>
+        <p><b${c.author.hk ? ' data-action="hk-page" role="button"' : ''}>${safe(c.author.name)}${c.author.hk ? ' ' + badgeOf(null) : ''}</b><small>${relTime(c.createdAt)}</small></p>
         <p class="cm-text">${safe(c.body)}</p>
         ${c.mine ? `<button class="cm-del" data-hk-cm-del="${c.id}">Удалить</button>` : ''}
       </div>
@@ -128,15 +128,15 @@
 
   /* ---------- контакты врача ---------- */
   function openContacts(d) {
-    const c = clinicOf(d), phone = phoneOf(d);
+    const c = clinicOf(d), phone = phoneOf(d), addr = d.uid ? d.address : safe(d.address || '');   // у врачей с сервера поля уже экранированы
     open('Контакты',
-      `<a class="row frost" href="tel:${phone.replace(/[^\d+]/g, '')}">
+      (phone ? `<a class="row frost" href="tel:${phone.replace(/[^\d+]/g, '')}">
         <span class="row-ico">${icon('phone')}</span>
         <span class="row-text"><b>Телефон</b><small class="blue">${phone}</small></span>${icon('chev', 'row-chev')}
-      </a>` +
-      (d.address ? `<button class="row frost" data-copy="${safe(d.address)}">
+      </a>` : '') +
+      (d.address ? `<button class="row frost" data-copy="${addr}">
         <span class="row-ico">${icon('pinf')}</span>
-        <span class="row-text"><b>Адрес приёма</b><small>${safe(d.address)}</small></span>${icon('chev', 'row-chev')}
+        <span class="row-text"><b>Адрес приёма</b><small>${addr}</small></span>${icon('chev', 'row-chev')}
       </button>` : '') +
       (c ? `<p class="bk-label">Место работы</p>
       <button class="doc glass" data-action="profile" data-doc="${c.id}">
@@ -144,11 +144,11 @@
         <span class="doc-info">
           <b>${c.full} ${badgeOf(c)}</b>
           <small>${subOf(c)}</small>
-          <span class="doc-rate"><em>★ ${c.rating.toFixed(1)}</em> · ${c.reviews.toLocaleString('en-US')} отзывов</span>
+          <span class="doc-rate">${c.reviews ? `<em>★ ${c.rating.toFixed(1)}</em> · ${c.reviews.toLocaleString('en-US')} отзывов` : 'Отзывов пока нет'}</span>
         </span>
         ${icon('chev', 'row-chev')}
       </button>` : '') +
-      (!c && !d.address ? `<p class="sh-note">Адрес и место работы врач не указал.</p>` : ''), 'contacts');
+      (!c && !d.address ? `<p class="sh-note">Адрес и место работы врач не указал.</p>` : '') + (!phone ? '<p class="sh-note">Телефон не указан — напишите в чат.</p>' : ''), 'contacts');
   }
 
   /* ---------- образование и сертификаты ---------- */
@@ -178,6 +178,13 @@
     </div></div>`;
   let edu = [];
   function openEdu(d) {
+    if (d.uid) {   // настоящий врач: только то, что указано в профиле
+      edu = [];
+      return open('Образование и сертификаты', (d.education.length
+        ? d.education.map(x => `<div class="row frost"><span class="row-ico">${icon('docs')}</span><span class="row-text"><b>${x.title}</b><small>${[x.place, x.year].filter(Boolean).join(' · ')}</small></span></div>`).join('')
+        : '<p class="sh-note">Врач пока не добавил сведения об образовании.</p>') +
+        (d.verified ? `<p class="sh-note ok">${icon('shield')}Документы проверены HealKap</p>` : '<p class="sh-note">Документы ещё не проверены HealKap.</p>'), 'edu');
+    }
     edu = eduDocs(d);
     open('Образование и сертификаты',
       `<p class="sh-note ok">${icon('shield')}Документы загружены врачом и проверены HealKap</p>

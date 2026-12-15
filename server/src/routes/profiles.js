@@ -140,4 +140,29 @@ export default async function (app) {
     if (!m) throw new HttpError(404, 'not_found');
     return reply.header('Content-Type', m.mime).header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'public, max-age=3600').send(m.data);
   });
+
+  // ---- Приложение: справочник врачей и медцентров для поиска (только одобренные и активные аккаунты) ----
+  app.get('/app/directory', { preHandler: app.appAuth(), config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const rows = (await db.query(
+      `WITH cur AS (SELECT DISTINCT ON (user_id) user_id, plan_id FROM subscriptions WHERE effective_at <= now() ORDER BY user_id, effective_at DESC),
+            rv AS (SELECT profile_id, count(*)::int n, round(avg(rating)::numeric, 1)::float avg FROM reviews WHERE status = 'published' GROUP BY profile_id)
+       SELECT p.user_id AS id, p.kind, u.display_name AS name, u.city, p.nick, p.specialty, p.experience_years, p.address, p.public_phone, p.hours, p.bio, p.education,
+              p.verified, p.celebrity, coalesce(cur.plan_id, 'free') AS plan, coalesce(rv.n, 0) AS reviews, coalesce(rv.avg, 0) AS rating,
+              (SELECT m.id FROM profile_media m WHERE m.profile_id = p.user_id AND m.kind = 'avatar' ORDER BY m.pos, m.created_at LIMIT 1) AS avatar,
+              CASE WHEN p.kind = 'clinic' THEN (SELECT coalesce(array_agg(s.doctor_id), '{}') FROM clinic_staff s JOIN users du ON du.id = s.doctor_id AND du.status = 'active' WHERE s.clinic_id = p.user_id) END AS staff
+         FROM profiles p JOIN users u ON u.id = p.user_id
+         LEFT JOIN cur ON cur.user_id = p.user_id LEFT JOIN rv ON rv.profile_id = p.user_id
+        WHERE u.status = 'active' AND u.role IN ('doctor', 'clinic')
+        ORDER BY u.display_name LIMIT 2000`)).rows;
+    reply.header('Cache-Control', 'no-store');
+    return rows.map((r) => ({ id: r.id, kind: r.kind, name: r.name, city: r.city || '', nick: r.nick || '', specialty: r.specialty || '', experience: r.experience_years,
+      address: r.address || '', phone: r.public_phone || '', hours: r.hours || '', bio: r.bio || '', education: r.education || [], verified: r.verified, celebrity: r.celebrity, plan: r.plan,
+      reviews: r.reviews, rating: r.rating, avatar: r.avatar ? `/api/app/profile-media/${r.avatar}` : null, staff: r.staff || [] }));
+  });
+  // Фото профиля для приложения: любого активного врача или медцентра, даже если публичная веб-страница выключена.
+  app.get('/app/profile-media/:id', { preHandler: app.appAuth(), config: { rateLimit: { max: 600, timeWindow: '1 minute' } }, ...params }, async (req, reply) => {
+    const m = (await db.query(`SELECT m.mime, m.data FROM profile_media m JOIN users u ON u.id = m.profile_id WHERE m.id = $1 AND u.status = 'active'`, [req.params.id])).rows[0];
+    if (!m) throw new HttpError(404, 'not_found');
+    return reply.header('Content-Type', m.mime).header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'private, max-age=3600').send(m.data);
+  });
 }

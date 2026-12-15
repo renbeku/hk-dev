@@ -112,6 +112,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 .verified{height:60px;margin-top:12px;padding:0 23px;gap:13px;border-radius:555px;font-size:15px;font-weight:510;background:var(--frost)}
 .verified svg,.set-ver svg{width:22px;height:22px;color:#41cf4c}
 .verified span,.set-ver span{background:linear-gradient(90deg,#54f45f,#34b53d);-webkit-background-clip:text;background-clip:text;color:transparent}
+.verified:has(.unverified) svg{color:rgba(255,255,255,.5)}
+.verified span.unverified{background:none;color:rgba(255,255,255,.7)}
 .tabs{position:relative;top:auto;height:44px;margin-top:10px;padding:4px;border-radius:555px}
 .tab{flex:1 1 auto;height:36px;padding:0 6px;border-radius:555px;font-size:15px;font-weight:510;color:#fff;white-space:nowrap}
 .tab.active{font-weight:510}

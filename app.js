@@ -46,8 +46,8 @@ window.nickCheck = nickCheck; window.setNick = setNick;
 const ORGS = DOCS.filter(d => d.org);
 const clinicOf = d => ORGS.find(c => c.staff.includes(d.id));
 const pad2 = n => String(n % 100).padStart(2, '0');
-const phoneOf = d => d.phone || `+7 9${pad2(d.id + 16)} 555-${pad2(d.id * 7 + 11)}-${pad2(d.id * 13 + 20)}`;
-const rate = d => `<em class="rate">${d.rating} ${icon('star')}</em>`;
+const phoneOf = d => d.phone || '';
+const rate = d => d.reviews ? `<em class="rate">${d.rating} ${icon('star')}</em>` : 'пока нет';
 /* пациенты: авторы отзывов и комментариев */
 const PEOPLE = [];
 const personAva = p => p.img ? `<img src="${A + p.img}" alt="${p.n}" loading="lazy">` : `<span class="ini" style="--h:${p.h}">${p.n.split(' ').map(w => w[0]).join('')}</span>`;
@@ -64,29 +64,35 @@ function toggleFav(id) {
   window.cabSync && cabSync();
   return on;
 }
-const initials = d => d.short.split(' ').map(w => w[0]).join('');
+const initials = d => d.short.split(' ').slice(0, 2).map(w => w[0] || '').join('').toUpperCase();
 const hue = d => [24, 200, 280, 140, 340, 45, 260, 170, 10, 220][d.id % 10];
 const ONLINE_IDS = new Set();
 const avaHTML = d => {
   const pl = (d.plan ? ` data-plan="${d.plan}"` : '');
   return d.logo ? `<span class="logo-ava"${pl}><img src="${A + d.logo}" alt="${d.full}"></span>`
+    : d.photo ? `<img${pl} src="${d.photo}" alt="${d.short}" loading="lazy">`
     : d.img ? `<img${pl} src="${A + d.img}" alt="${d.short}">`
     : `<span class="ini"${pl} style="--h:${hue(d)}">${initials(d)}</span>`;
 };
 const yrs = n => n % 10 === 1 && n % 100 !== 11 ? 'год' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'года' : 'лет');
-const subOf = d => d.org ? `${d.spec}, г.${d.city}` : `${d.spec}, стаж ${d.exp} ${yrs(d.exp)}`;
-const badgeOf = d => icon('verified-' + (d && d.plan ? d.plan : 'media'), 'badge');
+const subOf = d => d.org ? `${d.spec}${d.city ? `, г. ${d.city}` : ''}` : `${d.spec}${d.exp ? `, стаж ${d.exp} ${yrs(d.exp)}` : ''}`;
+// Галочка у имени: у врачей и медцентров с сервера — только если документы проверены HealKap (цвет по тарифу) или это медийная личность.
+const badgeOf = d => d && d.uid && !d.verified ? (d.celebrity ? icon('verified-media', 'badge') : '') : icon('verified-' + (d && d.plan ? d.plan : 'media'), 'badge');
 const stars = (n, label) => `<span class="stars"><span class="lbl">${label}</span>${icon('star').repeat(n)}${icon('star', 'off').repeat(5 - n)}</span>`;
 /* text clipped to n chars with the blue «... ещё» that expands it */
 const esc = t => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 const clip = (t, n) => t.length <= n ? t : `<span data-full="${esc(t)}">${t.slice(0, n).trim()} <span class="more-link">... ещё</span></span>`;
 
 /* stories */
-$id('stories').innerHTML = DOCS.filter(d => planW(d) > 0).sort((x, y) => planW(y) - planW(x) || x.id - y.id).map(d => `
+function renderStories() {
+  $id('stories').innerHTML = DOCS.filter(d => planW(d) > 0).sort((x, y) => planW(y) - planW(x) || x.id - y.id).map(d => `
   <button class="story glass" data-action="profile" data-doc="${d.id}">
     <span class="s-ava">${avaHTML(d)}</span>
-    <span><b>${d.org ? d.full : d.short}</b><small>${d.org ? `${d.spec}<br>г. ${d.city}` : `${d.spec}, ${d.age} ${yrs(d.age)}<br>стаж ${d.exp} ${yrs(d.exp)}`}<br>рейтинг ${rate(d)}</small></span>
+    <span><b>${d.org ? d.full : d.short}</b><small>${d.org ? `${d.spec}${d.city ? `<br>г. ${d.city}` : ''}` : `${d.spec}${d.exp ? `<br>стаж ${d.exp} ${yrs(d.exp)}` : ''}`}<br>рейтинг ${rate(d)}</small></span>
   </button>`).join('');
+  const ch = $id('chips'); if (ch) ch.innerHTML = $id('stories').innerHTML;
+}
+renderStories();
 
 
 
@@ -145,8 +151,10 @@ const UNI = { 'Ереван': 'Ереванский государственны
 const FIELD = { 'Стоматолог': 'Стоматология общей практики', 'Ортодонт': 'Ортодонтия', 'Кардиолог': 'Кардиология', 'Терапевт': 'Терапия', 'Хирург': 'Хирургия', 'Дерматолог': 'Дерматовенерология',
   'Косметолог': 'Косметология', 'Невролог': 'Неврология', 'Педиатр': 'Педиатрия', 'Офтальмолог': 'Офтальмология', 'Гинеколог': 'Акушерство и гинекология', 'Эндокринолог': 'Эндокринология' };
 const gradYear = d => 2026 - d.exp - 2;
-const orgDesc = d => `${d.full}, ${d.city}: врачей в HealKap — ${d.staff.length}, ${d.reviews.toLocaleString('ru-RU')} отзывов о клинике и её врачах, запись на приём ${d.phone}, адрес — ${d.city}, ${d.address}.<br>${d.hours}!`;
+const orgDesc = d => d.bio ? esc(d.bio).replace(/\n/g, '<br>') : `${d.full}${d.city ? ', ' + d.city : ''}. Врачей в HealKap: ${d.staff.length}.${d.address ? ' Адрес: ' + d.address + '.' : ''}`;
 function bioOf(d) {
+  // Настоящий врач: только то, что он сам или HealKap указали в профиле — ничего не выдумываем.
+  if (d.uid) { const c = clinicOf(d); return d.bio ? esc(d.bio).replace(/\n/g, '<br>') : `${d.full} — ${d.spec.toLowerCase()}${d.exp ? `, стаж ${d.exp} ${yrs(d.exp)}` : ''}.${c ? ` Место работы — ${c.full}.` : ''} Врач пока не добавил описание.`; }
   const f = d.g === 'f', c = clinicOf(d);
   return `${d.full} — ${d.spec.toLowerCase()} с опытом работы ${d.exp} ${yrs(d.exp)}. ${f ? 'Окончила' : 'Окончил'} ${UNI[d.city]} в ${gradYear(d)} году, затем ${f ? 'прошла' : 'прошёл'} клиническую ординатуру по специальности «${FIELD[d.spec]}». ` +
     `${c ? `Место работы — ${c.full}, ${c.city}.` : d.address ? `Ведёт приём в частном кабинете: ${d.address}.` : 'Ведёт онлайн-консультации.'} ` +
@@ -155,18 +163,19 @@ function bioOf(d) {
 
 /* search */
 const specs = ['Все', 'Клиники', ...new Set(DOCS.filter(d => !d.org).map(d => d.spec))];
+const rebuildSpecs = () => { specs.length = 0; specs.push('Все', 'Клиники', ...[...new Set(DOCS.filter(d => !d.org).map(d => d.spec))].sort((a, b) => a.localeCompare(b, 'ru'))); if (!specs.includes(activeSpec)) activeSpec = 'Все'; };
 let activeSpec = 'Все';
 const chipsEl = $id('specChips');
 $id('chips').innerHTML = $id('stories').innerHTML;
 const input = $id('searchInput');
 function renderChips() {
-  chipsEl.innerHTML = specs.map(s => `<button class="chip glass${s === activeSpec ? ' on' : ''}" data-spec="${s}">${s}</button>`).join('');
+  chipsEl.innerHTML = specs.map((s, i) => `<button class="chip glass${s === activeSpec ? ' on' : ''}" data-spec="${i}">${s}</button>`).join('');   // по номеру: названия уже экранированы
 }
 function renderDoctors() {
   const q = input.value.trim().toLowerCase();
   const list = [...ORGS, ...DOCS.filter(d => !d.org)].filter(d =>
     (activeSpec === 'Все' || (activeSpec === 'Клиники' ? d.org : d.spec === activeSpec)) &&
-    (!q || `${d.full} ${d.spec} ${d.city} @${d.nick}`.toLowerCase().includes(q.replace(/^@/, q.length > 1 ? '@' : ''))));
+    (!q || `${d.full} ${d.spec} ${d.city} @${d.nick} ${d.address || ''}`.toLowerCase().includes(q.replace(/^@/, q.length > 1 ? '@' : ''))));
   $id('searchCount').textContent = list.length ? `Найдено: ${list.length}` : '';
   $id('searchClear').style.visibility = input.value ? 'visible' : 'hidden';
   $id('doctorList').innerHTML = list.length ? list.map(d => `
@@ -174,9 +183,9 @@ function renderDoctors() {
       <span class="doc-ava">${avaHTML(d)}</span>
       <span class="doc-info">
         <b>${d.full} ${badgeOf(d)}</b>
-        <small class="nick">@${d.nick}</small>
-        <small>${subOf(d)}${d.org ? '' : ' · ' + d.city}</small>
-        <span class="doc-rate"><em>★ ${d.rating.toFixed(1)}</em> · ${d.reviews.toLocaleString('en-US')} отзывов</span>
+        ${d.nick ? `<small class="nick">@${d.nick}</small>` : ''}
+        <small>${subOf(d)}${d.org || !d.city ? '' : ' · ' + d.city}</small>
+        <span class="doc-rate">${d.reviews ? `<em>★ ${d.rating.toFixed(1)}</em> · ${d.reviews.toLocaleString('en-US')} ${revWord(d.reviews)}` : 'Отзывов пока нет'}</span>
       </span>
       ${icon('chev', 'row-chev')}
     </button>`).join('')
@@ -185,6 +194,40 @@ function renderDoctors() {
 }
 renderChips(); renderDoctors();
 input.addEventListener('input', renderDoctors);
+const revWord = n => n % 10 === 1 && n % 100 !== 11 ? 'отзыв' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'отзыва' : 'отзывов';
+
+/* Справочник с сервера: одобренные врачи и медцентры. Индекс в DOCS — id в интерфейсе, uid — id на сервере. */
+const PLAN_MAP = { free: 'free', light: 'standard', pro: 'pro', premium: 'premium' };
+let dirAt = 0;
+async function loadDirectory(force) {
+  if (!force && Date.now() - dirAt < 30000) return;
+  let rows;
+  try { const r = await fetch('/api/app/directory', { credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } }); if (!r.ok) return; rows = await r.json(); } catch (_) { return; }
+  dirAt = Date.now();
+  const cur = curDoc && curDoc.uid, idx = new Map();
+  DOCS.length = 0;
+  // Имя, специальность, город и т. п. пишут сами врачи при регистрации: экранируем один раз здесь, в шаблонах — как есть.
+  const H = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  rows = rows.map(x => ({ ...x, name: H(x.name), specialty: H(x.specialty), city: H(x.city), address: H(x.address), phone: H(x.phone), hours: H(x.hours), nick: H(x.nick),
+    education: (x.education || []).map(e => ({ title: H(e.title), place: H(e.place), year: e.year })) }));
+  rows.forEach((x, i) => {
+    const w = String(x.name || '').trim().split(/\s+/), clinic = x.kind === 'clinic';
+    DOCS.push({ id: i, uid: x.id, org: clinic, kind: x.kind, full: x.name || 'Без имени', short: clinic ? x.name : w.slice(0, 2).join(' ') || 'Врач',
+      spec: clinic ? 'Медцентр' : (x.specialty || 'Врач'), city: x.city, exp: x.experience || 0, nick: x.nick, plan: PLAN_MAP[x.plan] || 'free',
+      rating: x.rating || 0, reviews: x.reviews || 0, address: x.address, phone: x.phone, hours: x.hours, bio: x.bio, education: x.education || [],
+      verified: x.verified, celebrity: x.celebrity, photo: x.avatar, staffU: x.staff || [], staff: [] });
+    idx.set(x.id, i);
+  });
+  DOCS.forEach(d => { if (d.org) d.staff = d.staffU.map(u => idx.get(u)).filter(v => v != null); });
+  ORGS.length = 0; ORGS.push(...DOCS.filter(d => d.org));
+  rebuildSpecs(); renderChips(); renderDoctors(); renderStories();
+  if (cur) { const d = DOCS.find(x => x.uid === cur); if (d) curDoc = d; }
+}
+window.loadDirectory = loadDirectory;
+// Обновляем при входе в приложение, при открытии поиска и ленты.
+window.addEventListener('screen', e => { if (e.detail === 'search' || e.detail === 'feed') loadDirectory(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadDirectory(); });
+try { if (String(JSON.parse(localStorage.getItem('hk_session')) || '').startsWith('@')) loadDirectory(true); } catch (_) {}
 $id('searchClear').addEventListener('click', e => { e.preventDefault(); input.value = ''; renderDoctors(); input.focus(); });
 
 /* profile: doctor or organisation */
@@ -234,12 +277,13 @@ function fillProfile(d) {
   $id('pFav').classList.toggle('liked', FAV.has(d.id));
   curDoc = d;
   $id('pAvatar').innerHTML = avaHTML(d);
-  $id('pName').textContent = d.full;
-  $id('pBadge').innerHTML = `<use href="#i-verified-${d.plan}"/>`;
-  $id('pNick').innerHTML = `@${d.nick} <em class="plan plan-${d.plan}">${PLANS[d.plan].name}</em>`;
+  $id('pName').innerHTML = d.full;   // уже экранировано при загрузке справочника
+  $id('pBadge').innerHTML = d.uid && !d.verified ? (d.celebrity ? '<use href="#i-verified-media"/>' : '') : `<use href="#i-verified-${d.plan}"/>`;
+  $id('pNick').innerHTML = `${d.nick ? '@' + d.nick + ' ' : ''}<em class="plan plan-${d.plan}">${PLANS[d.plan].name}</em>`;
   $id('pSub').innerHTML = `${subOf(d)}, рейтинг ${rate(d)}`;
-  $id('pVerified').textContent = d.org ? 'Лицензия проверена!' : 'Документы проверены!';
-  $id('pRating').innerHTML = `<b>${d.reviews.toLocaleString('en-US')} отзывов</b><small>Средний рейтинг: <em>${d.rating} ${icon('star')}</em></small>`;
+  $id('pVerified').textContent = d.uid && !d.verified ? 'Документы ещё не проверены HealKap' : d.org ? 'Лицензия проверена!' : 'Документы проверены!';
+  $id('pVerified').classList.toggle('unverified', !!(d.uid && !d.verified));
+  $id('pRating').innerHTML = d.reviews ? `<b>${d.reviews.toLocaleString('en-US')} ${revWord(d.reviews)}</b><small>Средний рейтинг: <em>${d.rating} ${icon('star')}</em></small>` : `<b>Отзывов пока нет</b><small>Станьте первым, кто оставит отзыв</small>`;
 
   const tabs = d.org ? [['posts', 'Посты'], ['gallery', 'Галерея'], ['about', 'О нас'], ['services', 'Услуги'], ['reviews', 'Отзывы']]
     : [['posts', 'Посты'], ['gallery', 'Галерея'], ['about', 'О враче'], ['reviews', 'Отзывы']];
@@ -266,9 +310,9 @@ function fillProfile(d) {
     staffQ = staffSpec = '';
     const sp = [...new Set(d.staff.map(i => DOCS[i].spec))];
     $id('aboutPanel').innerHTML =
-      row('phone', 'Номер телефона', d.phone, 'blue', `data-action="call-profile"`) +
-      row('clock', 'График работы', d.hours, 'green', `data-info="Пн–Вс: 9:00–21:00, без выходных"`) +
-      row('pinf', 'Адрес', d.address, 'blue', `data-info="${d.address}"`) +
+      (d.phone ? row('phone', 'Номер телефона', d.phone, 'blue', `data-action="call-profile"`) : '') +
+      (d.hours ? row('clock', 'График работы', d.hours, 'green', `data-info="${d.hours}"`) : '') +
+      (d.address ? row('pinf', 'Адрес', d.address, 'blue', `data-info="${d.address}"`) : '') +
       `<h3 class="desc-title">Описание</h3><p class="desc">${d.id === 10 ? ORG_DESC : orgDesc(d)}</p>
       <div class="org-docs frost">
         <b>Врачи клиники «${d.short}»</b><small>Врачей: <em id="staffCount"></em></small>
@@ -407,7 +451,7 @@ document.addEventListener('click', e => {
   }
 
   const chip = e.target.closest('.chip[data-spec]');
-  if (chip) { activeSpec = chip.dataset.spec; renderChips(); renderDoctors(); }
+  if (chip) { activeSpec = specs[+chip.dataset.spec] || 'Все'; renderChips(); renderDoctors(); }
 
   const tab = e.target.closest('.tab');
   if (tab) setTab(tab.dataset.tab);

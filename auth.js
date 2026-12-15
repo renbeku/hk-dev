@@ -547,6 +547,7 @@
     layer.classList.remove('open'); setTimeout(() => { layer.hidden = true; }, 350);
     if (window.show) show('feed');
     if (window.loadHK) window.loadHK(); // сообщения и посты от HealKap для этого аккаунта
+    if (window.loadDirectory) window.loadDirectory(true); // врачи и медцентры для поиска
     if (window.hkPushSync) window.hkPushSync(); // уведомления уже разрешены — привязать устройство к этому аккаунту
     if (!a.emailOk && EMAIL_CONFIRM_ON) setTimeout(() => toast('Подтвердите email: письмо со ссылкой отправлено'), 500);
     else if (!fresh) setTimeout(() => toast('С возвращением, ' + (a.first || '')), 500);
