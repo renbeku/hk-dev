@@ -192,7 +192,18 @@
     const cb = e.target.closest('[data-callback]');
     if (cb) { e.stopPropagation(); e.preventDefault(); active = chats.find(c => String(c.doc) === cb.dataset.callback) || active; startCall(DOCS[cb.dataset.callback], cb.dataset.video === '1'); }
   }, true);
+  // Счётчик непрочитанных на кнопке «Сообщения» в нижнем меню и на иконке приложения (экран «Домой»).
+  function syncUnread() {
+    const n = chats.reduce((s, c) => s + (c.unread || 0), 0);
+    const btn = document.querySelector('.bottom-nav [data-action="chats"]'); if (!btn) return;
+    let b = btn.querySelector('.nav-badge');
+    if (!b) { b = document.createElement('i'); b.className = 'nav-badge'; btn.appendChild(b); }
+    b.textContent = n > 99 ? '99+' : n; b.hidden = !n;
+    btn.setAttribute('aria-label', n ? `Сообщения, непрочитанных: ${n}` : 'Сообщения');
+    try { if (navigator.setAppBadge) n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } catch (_) {}
+  }
   function renderList() {
+    syncUnread();
     const q = $('chatSearch').value.trim().toLowerCase();
     if (listTab === 'calls') return renderCalls(q);
     const sorted = [...chats].sort((a, b) => b.msgs.at(-1).t - a.msgs.at(-1).t)
@@ -265,7 +276,7 @@
   function openChat(id) {
     let c = chatOf(id);
     if (!c) { if (id === 'hk') return; c = { doc: id, online: ONLINE_IDS.has(id), unread: 0, msgs: [] }; chats.push(c); }
-    active = c; c.unread = 0;
+    active = c; c.unread = 0; syncUnread();
     const d = who(id);
     // В чате HealKap ответить нельзя: это официальные сообщения, поле ввода и звонки скрыты.
     $('screen-chat').classList.toggle('hk-chat', isHK(c));
