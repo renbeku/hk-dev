@@ -880,3 +880,73 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 
 /* Сообщение ещё отправляется на сервер */
 .msg.pending { opacity: .6; }
+
+/* ===== Пузыри в стиле iMessage (все чаты) ===== */
+#screen-chat .messages{gap:2PX}
+#screen-chat .messages .msg{max-width:75%;padding:7PX 13PX;border-radius:19PX;font-size:17PX;line-height:22PX;letter-spacing:-.2PX;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;color:#fff;margin:0}
+#screen-chat .messages .msg p{padding:0}
+#screen-chat .messages .msg.me{background:#1d7ff6;margin-right:4PX}
+#screen-chat .messages .msg.them{background:#262629;margin-left:4PX}
+#screen-chat .messages .msg.me.tail{border-bottom-right-radius:4PX}
+#screen-chat .messages .msg.them.tail{border-bottom-left-radius:4PX}
+#screen-chat .messages .msg.tail::before{content:'';display:block;position:absolute;bottom:0;width:17PX;height:21PX;-webkit-mask:var(--tail) center/100% 100% no-repeat;mask:var(--tail) center/100% 100% no-repeat}
+#screen-chat .messages .msg.me.tail::before{--tail:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 17 21'%3E%3Cpath d='M0 0h10c0 9 2 16 7 20.6C14 21.3 11 21 8.5 20.2 6 21 3 21 0 21z'/%3E%3C/svg%3E");right:-7PX;left:auto;background:#1d7ff6}
+#screen-chat .messages .msg.them.tail::before{--tail:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 17 21'%3E%3Cpath d='M17 0H7c0 9-2 16-7 20.6C3 21.3 6 21 8.5 20.2 11 21 14 21 17 21z'/%3E%3C/svg%3E");left:-7PX;right:auto;background:#262629}
+#screen-chat .messages .msg.is-media.tail::before,#screen-chat .messages .msg.typing::before{display:none}
+#screen-chat .m-sep{height:8PX;flex-shrink:0}
+#screen-chat .m-day{margin:16PX 0 8PX;text-align:center;flex-shrink:0}
+#screen-chat .m-day:first-child{margin-top:4PX}
+#screen-chat .m-day span{padding:0;background:none;-webkit-backdrop-filter:none;backdrop-filter:none;font-size:12PX;font-weight:500;color:rgba(235,235,245,.62);text-shadow:0 1PX 8PX rgba(0,0,0,.7)}
+#screen-chat .m-day span b,#screen-chat .m-status b{font-weight:600;color:rgba(235,235,245,.78)}
+#screen-chat .m-status{align-self:flex-end;margin:3PX 6PX 2PX 0;font-size:12PX;font-weight:500;color:rgba(235,235,245,.62);text-shadow:0 1PX 8PX rgba(0,0,0,.7)}
+/* ответ (цитата) */
+#screen-chat .msg .m-quote{border-left-color:rgba(255,255,255,.5)}
+/* фото: без рамки пузыря, скруглённое */
+#screen-chat .messages .msg.t-photo{padding:0;background:none;border-radius:18PX;overflow:hidden;outline:1PX solid rgba(255,255,255,.14);outline-offset:-1PX}
+#screen-chat .messages .msg.t-photo:has(.m-cap){background:#262629}
+#screen-chat .msg .m-photo{display:block;width:250PX;max-width:100%;max-height:340PX;border-radius:0;object-fit:cover}
+#screen-chat .msg .m-cap{padding:8PX 13PX 9PX;max-width:250PX;font-size:15PX;line-height:20PX}
+/* видео: кнопка воспроизведения по центру и «сохранить» сбоку */
+#screen-chat .messages .msg.t-video{padding:0;background:none;border-radius:18PX;overflow:visible}
+#screen-chat .m-vbox,#screen-chat .m-vthumb{position:relative;display:block;width:230PX;max-width:100%;border-radius:18PX;overflow:hidden;outline:1PX solid rgba(255,255,255,.14);outline-offset:-1PX;background:#111}
+#screen-chat .m-vbox .m-video{display:block;width:100%;height:300PX;object-fit:cover;border-radius:0;cursor:pointer}
+#screen-chat .m-vbox.on .m-video{object-fit:contain}
+#screen-chat .m-vthumb img{height:300PX}
+#screen-chat .vt-play{position:absolute;left:50%;top:50%;width:56PX;height:56PX;margin:-28PX 0 0 -28PX;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(40,40,44,.55);-webkit-backdrop-filter:blur(14PX);backdrop-filter:blur(14PX);border:0;cursor:pointer}
+#screen-chat .vt-play svg{width:22PX;height:22PX;margin-left:3PX}
+#screen-chat .m-vbox.on .vt-play{display:none}
+#screen-chat .m-save{position:absolute;top:50%;width:34PX;height:34PX;margin-top:-17PX;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(58,58,62,.82);-webkit-backdrop-filter:blur(12PX);backdrop-filter:blur(12PX)}
+#screen-chat .m-save svg{width:17PX;height:17PX}
+#screen-chat .msg.them .m-save{left:calc(100% + 10PX)}
+#screen-chat .msg.me .m-save{right:calc(100% + 10PX)}
+/* файлы: серая карточка с иконкой и круглой кнопкой загрузки */
+#screen-chat .messages .msg.t-doc{background:#262629;padding:10PX 12PX 10PX 10PX;max-width:82%}
+#screen-chat .messages .msg.me.t-doc.tail::before,#screen-chat .messages .msg.them.t-doc.tail::before{background:#262629}
+#screen-chat .msg .m-doc{display:flex;align-items:center;gap:11PX;min-width:230PX;padding:0;color:#fff}
+#screen-chat .msg .d-ico{position:relative;width:38PX;height:48PX;border-radius:7PX;background:#f2f2f7;color:#8e8e93;display:grid;place-items:center;flex-shrink:0}
+#screen-chat .msg .d-ico svg{width:20PX;height:20PX;margin-top:-8PX}
+#screen-chat .msg .d-ico em{position:absolute;left:0;right:0;bottom:5PX;text-align:center;font-style:normal;font-size:8.5PX;font-weight:800;letter-spacing:.2PX;color:#5b5b60}
+#screen-chat .msg .d-txt{flex:1;min-width:0}
+#screen-chat .msg .m-doc b{font-size:15PX;line-height:19PX;font-weight:600}
+#screen-chat .msg .m-doc small{font-size:13PX;line-height:17PX;margin-top:1PX;color:rgba(235,235,245,.6)}
+#screen-chat .msg .d-dl{width:32PX;height:32PX;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.14);flex-shrink:0}
+#screen-chat .msg .d-dl svg{width:16PX;height:16PX}
+/* геолокация: серая карточка */
+#screen-chat .messages .msg.t-geo{padding:0;background:#262629;border-radius:18PX;overflow:hidden}
+#screen-chat .msg .m-geo{width:250PX;max-width:100%}
+#screen-chat .msg .g-map{height:140PX;border-radius:0}
+#screen-chat .msg .g-txt{padding:9PX 13PX 10PX}
+#screen-chat .msg .g-txt b{font-size:15PX;line-height:19PX}
+#screen-chat .msg .g-txt small{font-size:13PX;line-height:17PX;padding:0;color:rgba(235,235,245,.6)}
+/* звонки */
+#screen-chat .msg .m-call{gap:11PX;padding:3PX 4PX 3PX 0}
+#screen-chat .msg .c-ico{width:36PX;height:36PX;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.18);flex-shrink:0}
+#screen-chat .msg .c-ico svg{width:19PX;height:19PX}
+#screen-chat .msg .m-call b{font-size:16PX;line-height:20PX;font-weight:600}
+#screen-chat .msg .m-call small{font-size:13PX;line-height:17PX;color:rgba(255,255,255,.7)}
+/* голосовые */
+#screen-chat .msg .voice{min-width:210PX;padding:2PX 0}
+#screen-chat .msg .v-play{width:34PX;height:34PX;background:#fff;color:#1d7ff6}
+#screen-chat .msg.them .v-play{background:#fff;color:#262629}
+/* «печатает» */
+#screen-chat .messages .msg.typing{padding:12PX 15PX}

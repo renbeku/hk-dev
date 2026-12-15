@@ -312,9 +312,9 @@
   $('chatSearch').addEventListener('input', renderList);
 
   /* ---------- chat ---------- */
+  const DL = '<svg viewBox="0 0 24 24"><path d="M12 4v12M6.5 10.5 12 16l5.5-5.5M5 20h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   function bubble(m, i, tail) {
-    const time = `<span class="m-time">${hm(m.t)}${m.me ? icon('check2', 'm-read') : ''}</span>`;
-    let body = '';
+    let body = '', save = '';
     switch (m.type) {
       case 'text': body = `${m.reply ? `<div class="m-quote"><b>${esc(m.reply.who)}</b><span>${esc(m.reply.text)}</span></div>` : ''}<p>${esc(m.text)}</p>`; break;
       case 'voice': body = `<div class="voice" data-voice="${i}">
@@ -322,10 +322,12 @@
           <span class="v-wave">${m.bars.map(h => `<i style="height:${h}%"></i>`).join('')}</span>
           <span class="v-dur">${mmss(m.dur)}</span></div>`; break;
       case 'photo': body = `<img class="m-photo" src="${m.src}" alt="Фото" data-view="${i}">${m.label ? `<span class="m-cap"><em>${m.tag}</em>${esc(m.label)}</span>` : ''}`; break;
-      case 'video': body = m.src ? `<video class="m-video" src="${m.src}" controls playsinline preload="metadata"></video>`
-        : `<span class="m-vthumb"><img src="${m.poster}" alt="Видео"><span class="vt-play">${icon('playf')}</span><span class="ag-dur">${icon('video')} ${mmss(m.dur)}</span></span>`; break;
-      case 'doc': body = `<a class="m-doc" ${m.url ? `href="${m.url}" download="${esc(m.name)}"` : ''}>
-          <span class="d-ico">${icon('file')}</span><span><b>${esc(m.name)}</b><small>${m.tag ? m.tag + ' · ' : ''}${fmtSize(m.size)} · ${(m.name.split('.').pop() || '').toUpperCase()}</small></span></a>`; break;
+      case 'video': body = m.src ? `<span class="m-vbox"><video class="m-video" src="${m.src}#t=0.1" playsinline preload="metadata"></video><button class="vt-play" aria-label="Смотреть">${icon('playf')}</button></span>`
+        : `<span class="m-vthumb"><img src="${m.poster}" alt="Видео"><span class="vt-play">${icon('playf')}</span><span class="ag-dur">${icon('video')} ${mmss(m.dur)}</span></span>`;
+        if (m.src) save = `<a class="m-save" href="${m.src}" download aria-label="Сохранить">${DL}</a>`; break;
+      case 'doc': { const ext = (m.name.split('.').pop() || '').toUpperCase();
+        body = `<a class="m-doc" ${m.url ? `href="${m.url}" download="${esc(m.name)}"` : ''}>
+          <span class="d-ico">${icon('file')}<em>${esc(ext.slice(0, 4))}</em></span><span class="d-txt"><b>${esc(m.name)}</b><small>${m.tag ? esc(m.tag) + ' · ' : ''}Формат ${esc(ext)} · ${fmtSize(m.size).replace('.', ',')}</small></span><span class="d-dl">${DL}</span></a>`; break; }
       case 'geo': {
         const z = 15, x = Math.floor((m.lng + 180) / 360 * 2 ** z),
           y = Math.floor((1 - Math.log(Math.tan(m.lat * Math.PI / 180) + 1 / Math.cos(m.lat * Math.PI / 180)) / Math.PI) / 2 * 2 ** z);
@@ -335,32 +337,37 @@
       }
       case 'call': {
         const res = m.result === 'answered' || (!m.result && m.dur) ? mmss(m.dur) : ({ missed: m.me ? 'Нет ответа' : 'Пропущенный', declined: 'Отклонён', busy: 'Занято', lost: 'Связь прервалась', failed: 'Не удалось соединиться' }[m.result] || 'Отменён');
-        body = `<div class="m-call">${icon(m.video ? 'video' : 'phone')}<span><b>${m.video ? 'Видеозвонок' : 'Аудиозвонок'}</b><small>${res}</small></span></div>`; break;
+        body = `<div class="m-call"><span class="c-ico">${icon(m.video ? 'video' : 'phone')}</span><span><b>${m.video ? 'Видеозвонок' : 'Аудиозвонок'}</b><small>${res}</small></span></div>`; break;
       }
     }
     const media = ['photo', 'video', 'geo'].includes(m.type);
-    return `<div class="msg ${m.me ? 'me' : 'them'} ${media ? 'is-media' : ''} ${tail ? 'tail' : ''} t-${m.type}${m.pending ? ' pending' : ''}" data-mi="${i}">${body}${time}</div>`;
+    const card = ['doc', 'geo'].includes(m.type);
+    return `<div class="msg ${m.me ? 'me' : 'them'}${media ? ' is-media' : ''}${card ? ' is-card' : ''}${tail ? ' tail' : ''} t-${m.type}${m.pending ? ' pending' : ''}" data-mi="${i}">${body}${save}</div>`;
   }
+  // Время как в iMessage: по центру, только когда начинается новый день или прошёл час.
+  const WD = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
   const dayStamp = t => {
-    const diff = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5);
-    const d = diff <= 0 ? 'Сегодня' : diff === 1 ? 'Вчера' : new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
-    return `${d} ${hm(t)}`;
+    const d0 = new Date(t), diff = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5);
+    const d = diff <= 0 ? 'Сегодня' : diff === 1 ? 'Вчера' : diff < 7 ? WD[d0.getDay()]
+      : d0.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', ...(d0.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
+    return `<b>${d}</b> ${hm(t)}`;
   };
   function renderChat(scroll = true) {
     const box = $('messages');
-    let html = '', lastDay = '';
+    let html = '';
     const msgs = active.msgs;
     let lastMe = -1; msgs.forEach((m, i) => { if (m.me) lastMe = i; });
+    const gap = (a, b) => new Date(a.t).toDateString() !== new Date(b.t).toDateString() || new Date(b.t) - new Date(a.t) >= 36e5;
     msgs.forEach((m, i) => {
-      const day = new Date(m.t).toDateString();
-      if (day !== lastDay) { lastDay = day; html += `<div class="m-day"><span>${dayStamp(m.t)}</span></div>`; }
-      const nx = msgs[i + 1];
-      const tail = !nx || nx.me !== m.me || new Date(nx.t).toDateString() !== day;
+      const pv = msgs[i - 1], nx = msgs[i + 1];
+      if (!pv || gap(pv, m)) html += `<div class="m-day"><span>${dayStamp(m.t)}</span></div>`;
+      else if (pv.me !== m.me) html += '<div class="m-sep"></div>';
+      const tail = !nx || nx.me !== m.me || gap(m, nx);
       html += bubble(m, i, tail);
       if (i === lastMe) {
-        if (active.sid) html += `<div class="m-status">${m.pending ? 'Отправка…' : active.peerReadAt && active.peerReadAt >= m.t ? 'Прочитано в ' + hm(active.peerReadAt) : 'Доставлено'}</div>`;
+        if (active.sid) html += `<div class="m-status">${m.pending ? 'Отправка…' : active.peerReadAt && active.peerReadAt >= m.t ? '<b>Прочитано</b> ' + hm(active.peerReadAt) : 'Доставлено'}</div>`;
         else { const rd = msgs.slice(i + 1).find(x => !x.me);
-          html += `<div class="m-status">${rd ? 'Прочитано в ' + hm(rd.t) : 'Доставлено'}</div>`; }
+          html += `<div class="m-status">${rd ? '<b>Прочитано</b> ' + hm(rd.t) : 'Доставлено'}</div>`; }
       }
     });
     if (active.typing) html += `<div class="msg them typing"><i></i><i></i><i></i></div>`;
@@ -428,7 +435,7 @@
   (() => {
     const box = $('messages'); let el = null, x0 = 0, y0 = 0, dx = 0, lock = false;
     box.addEventListener('pointerdown', e => {
-      el = e.target.closest('.msg[data-mi]'); if (!el || isHK(active) || e.target.closest('video,a,.voice')) { el = null; return; }
+      el = e.target.closest('.msg[data-mi]'); if (!el || isHK(active) || e.target.closest('video,a,.voice,.m-vbox')) { el = null; return; }
       x0 = e.clientX; y0 = e.clientY; dx = 0; lock = false;
     });
     box.addEventListener('pointermove', e => {
@@ -754,6 +761,8 @@
       if (a === 'chats') renderList();
     }
     const v = e.target.closest('.voice'); if (v) togglePlay(v);
+    const vb = e.target.closest('.m-vbox');
+    if (vb && !vb.classList.contains('on')) { const vid = vb.querySelector('video'); vb.classList.add('on'); vid.controls = true; vid.play().catch(() => {}); }
   });
   window.addEventListener('screen', e => { if (e.detail !== 'chat') { closeSheet(); stopPlay(); if (isRecording()) stopRec(false); } });
   // Сообщения HealKap: при запуске, после входа (открывается лента) и при каждом открытии списка чатов.
