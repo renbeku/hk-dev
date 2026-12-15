@@ -14,5 +14,6 @@ for name, f in (('style.css', 439 / 390), ('liquid.css', 439 / 390), ('figma.css
     (root / name).write_text(conv((root / 'src' / name).read_text(), f))
     print('built', name)
 # Тактильный отклик — один файл для приложения и панели (панель обслуживается из admin/).
-(root / 'admin' / 'haptics.js').write_text((root / 'haptics.js').read_text())
-print('copied haptics.js -> admin/')
+for shared in ('haptics.js', 'callsound.js'):   # общие файлы приложения и панели
+    (root / 'admin' / shared).write_text((root / shared).read_text())
+    print('copied', shared, '-> admin/')

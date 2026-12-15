@@ -686,6 +686,7 @@ async function callAsHK(p, video) {
   mute.onclick = () => { const t = stream.getAudioTracks()[0]; if (!t) return; t.enabled = !t.enabled; mute.textContent = t.enabled ? 'Выключить микрофон' : 'Включить микрофон'; };
   const finish = async (msg, sendEnd = true) => {
     if (done) return; done = true; clearInterval(poll); clearInterval(timer);
+    try { const busy = /Отклонил|Не ответил/.test(msg); window.hkCallTone?.[busy ? 'busy' : 'end'](); } catch {}
     if (sendEnd && id) api('POST', `/hk/calls/${id}/end`, {}).catch(() => {});
     try { pc.close(); } catch {} stream.getTracks().forEach((t) => t.stop());
     stateEl.textContent = msg; setTimeout(() => wrap.remove(), 1500);
@@ -707,10 +708,11 @@ async function callAsHK(p, video) {
     id = (await api('POST', '/hk/calls', { userId: p.id, video, offer: pc.localDescription.sdp })).id;
   } catch (e) { return finish(e.message || 'Не удалось начать звонок', false); }
   stateEl.textContent = 'Вызов…';
+  try { window.hkCallTone?.ringback(); } catch {}   // гудки, пока собеседник не ответит (callsound.js)
   const END_RU = { declined: 'Отклонил вызов', missed: 'Не ответил', hangup: 'Собеседник завершил звонок', failed: 'Не удалось соединиться', deleted: 'Аккаунт удалён' };
   poll = setInterval(async () => {
     let s; try { s = await api('GET', `/hk/calls/${id}`); } catch { return; }
-    if (s.status === 'active' && !answered && s.answer) { answered = true; stateEl.textContent = 'Соединение…'; try { await pc.setRemoteDescription({ type: 'answer', sdp: s.answer }); } catch { finish('Не удалось соединиться'); } }
+    if (s.status === 'active' && !answered && s.answer) { answered = true; stateEl.textContent = 'Соединение…'; try { window.hkCallTone?.stop(); } catch {} try { await pc.setRemoteDescription({ type: 'answer', sdp: s.answer }); } catch { finish('Не удалось соединиться'); } }
     if (s.status === 'ended') finish(END_RU[s.endReason] || 'Звонок завершён', false);
   }, 1500);
 }

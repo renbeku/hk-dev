@@ -493,6 +493,7 @@
 
   /* ---------- calls ---------- */
   const call = $('call');
+  const tone = (k) => { try { window.hkCallTone && window.hkCallTone[k](); } catch {} };   // гудки и мелодия звонка (callsound.js)
   let callTimer = null, callStart = 0, callStream = null, callVideo = false, callDoc = null, connectT = null;
   async function startCall(d, video) {
     callDoc = d; callVideo = video;
@@ -505,6 +506,7 @@
     call.querySelector('[data-call=cam]').classList.toggle('active', !!video);
     call.querySelector('[data-call=mute] use').setAttribute('href', '#i-c-mic');
     call.classList.add('open'); call.setAttribute('aria-hidden', 'false');
+    tone('ringback');
     if (video) {
       try {
         callStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
@@ -512,13 +514,13 @@
       } catch { call.classList.remove('has-self'); }
     }
     connectT = setTimeout(() => {
-      callStart = Date.now(); call.classList.add('connected');
+      tone('stop'); callStart = Date.now(); call.classList.add('connected');
       callTimer = setInterval(() => $('callState').textContent = mmss((Date.now() - callStart) / 1000), 500);
       $('callState').textContent = '0:00';
-    }, 2200);
+    }, 7400);   // два гудка, затем соединение
   }
   function endCall() {
-    clearTimeout(connectT); clearInterval(callTimer);
+    clearTimeout(connectT); clearInterval(callTimer); tone('end');
     const dur = callStart ? Math.round((Date.now() - callStart) / 1000) : 0;
     callStream?.getTracks().forEach(t => t.stop()); callStream = null; $('callSelf').srcObject = null;
     call.classList.remove('open', 'connected', 'has-self', 'video'); call.setAttribute('aria-hidden', 'true');
@@ -612,13 +614,14 @@
     Object.assign(HKC, { id: c.id, offer: c.offer, video: c.video, ice: c.iceServers || [] });
     hkCallUI(c.video ? 'Входящий видеозвонок' : 'Входящий звонок');
     try { navigator.vibrate && navigator.vibrate([400, 200, 400]); } catch {}
+    tone('ringtone');
     HKC.poll = setInterval(async () => {
       try { const r = await hkApi('GET', `/app/hk/call/${c.id}`); const s = r.ok ? await r.json() : { status: 'ended' }; if (s.status === 'ended') hkClose(HKC.pc ? 'Звонок завершён' : 'Пропущенный звонок'); } catch {}
     }, 2500);
   }
   async function hkAccept() {
     if (!HKC.id || HKC.pc) return;
-    call.classList.remove('incoming'); $('callState').textContent = 'Соединение…';
+    tone('stop'); call.classList.remove('incoming'); $('callState').textContent = 'Соединение…';
     call.querySelector('[data-call=end] small').textContent = 'Завершить';
     let stream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: !!HKC.video }); }
@@ -652,7 +655,7 @@
     hkClose();
   }
   function hkClose(msg) {
-    clearInterval(HKC.poll); clearInterval(callTimer);
+    clearInterval(HKC.poll); clearInterval(callTimer); tone(HKC.id ? 'end' : 'stop');
     try { HKC.pc && HKC.pc.close(); } catch {}
     callStream?.getTracks().forEach(t => t.stop()); callStream = null;
     $('callSelf').srcObject = null; $('callRemote').srcObject = null;
