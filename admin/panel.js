@@ -602,7 +602,7 @@ async function pgSubs(el) {
       const inp = f.value_type === 'bool' ? h('input', { type: 'checkbox', checked: v === true, disabled: f.protected, 'data-plan': p.id, 'data-key': f.key, 'data-type': 'bool' }) : h('input', { type: 'number', value: v ?? 0, min: 0, style: 'width:80px;min-height:36px', disabled: f.protected, 'data-plan': p.id, 'data-key': f.key, 'data-type': 'int' });
       return h('td', {}, inp);
     })))));
-  el.append(h('div', { class: 'card' }, h('h2', {}, 'Возможности тарифов'), h('p', { class: 'muted' }, 'Переписка с пациентами не зависит от тарифа и отключению не подлежит.'), grid,
+  el.append(h('div', { class: 'card' }, h('h2', {}, 'Возможности тарифов'), h('p', { class: 'muted' }, 'Отметьте, что входит в каждый тариф, и нажмите «Сохранить возможности». Нужна причина и повторная проверка ключом.'), grid,
     h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: async () => {
       const r = await askReason('Изменить возможности тарифов', 'Глобальное изменение: нужна повторная проверка.'); if (!r) return;
       await act(async () => { for (const p of plans) { const f = {}; grid.querySelectorAll(`[data-plan="${p.id}"]:not([disabled])`).forEach((i) => { f[i.dataset.key] = i.dataset.type === 'bool' ? i.checked : parseInt(i.value, 10); }); await api('PUT', `/billing/plans/${p.id}/features`, { features: f, reason: r }); } }, 'Сохранено'); reload();
@@ -914,15 +914,12 @@ async function pgAudit(el) {
   }, 'Файл скачан');
 
   // Шапка: что это, проверка целостности, выгрузка.
-  // Результат проверки — красным текстом прямо под кнопками, без всплывающей плашки.
-  const checkMsg = h('p', { class: 'checkmsg' });
   el.append(h('div', { class: 'card' },
     h('p', { class: 'muted', style: 'margin-top:0' }, 'Видит только владелец. Записи нельзя изменить или удалить. Скачивается то, что выбрано фильтрами ниже.'),
     h('div', { class: 'row', style: 'gap:8px;white-space:nowrap' },
       h('button', { class: 'btn sm primary', title: 'Таблица для Excel и Numbers', onclick: () => dl('csv') }, 'Скачать CSV'),
       h('button', { class: 'btn sm', title: 'Полные данные, включая «было/стало»', onclick: () => dl('json') }, 'JSON'),
-      h('button', { class: 'btn sm', title: 'Проверить, что записи не изменялись', onclick: () => act(async () => { checkMsg.textContent = 'Проверяем…'; const v = await api('GET', '/audit/verify'); checkMsg.textContent = v.intact ? 'Целостность подтверждена: записи не изменялись' : 'Нарушена запись №' + v.firstBrokenId; }).then(() => { if (checkMsg.textContent === 'Проверяем…') checkMsg.textContent = ''; }) }, 'Проверить')),
-    checkMsg));
+      h('button', { class: 'btn sm', title: 'Проверить, что записи не изменялись', onclick: () => act(async () => { const v = await api('GET', '/audit/verify'); toast(v.intact ? 'Целостность подтверждена: записи не изменялись' : 'Нарушена запись №' + v.firstBrokenId); }) }, 'Проверить'))));
 
   // Фильтры.
   const fromI = h('input', { type: 'date', max: ymd(new Date()) }), toI = h('input', { type: 'date', max: ymd(new Date()) });

@@ -189,7 +189,6 @@ export default async function (app) {
 
   app.put('/disabled-features', { preHandler: owner({ stepup: true, noCooldown: true }), schema: { body: { type: 'object', required: ['features', 'reason'], properties: { features: { type: 'array', maxItems: 50, items: { type: 'string', pattern: '^[a-z0-9_.]{1,60}$' } }, reason: { type: 'string' } } } } }, async (req) => {
     const reason = validateReason(req.body.reason);
-    if (req.body.features.includes('chat.reply')) throw new HttpError(400, 'feature_protected');
     return tx(db, async (q) => {
       const before = await getSetting(q, 'disabled_features');
       await putSetting(q, 'disabled_features', req.body.features, req.auth.user.id);

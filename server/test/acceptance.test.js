@@ -134,12 +134,16 @@ test('приёмка 5: смена тарифа не меняет отметку
   await S.owner.post('/api/panel/billing/subscriptions', { userId: S.clinic, planId: 'pro', reason: 'тест' });
   const caps = (await new Client(app).get('/api/public/capsules')).json;
   assert.equal(caps[0].id, S.clinic); assert.equal(caps[0].priority, true); assert.equal(caps[0].verified, false);
-  // Переписка не зависит от тарифа и не отключается настройками.
+  // Переписку с пациентами владелец включает и выключает по тарифам, как другие возможности (с причиной и журналом).
   const ent = await S.owner.get(`/api/panel/billing/accounts/${S.doc}/entitlements`);
-  assert.equal(ent.json.features['chat.reply'], true);
+  assert.equal(ent.json.features['chat.reply'], true, 'по умолчанию включена');
   await S.owner.stepup(S.k1);
-  assert.equal((await S.owner.put('/api/panel/billing/plans/free/features', { features: { 'chat.reply': false }, reason: 'причина' })).json.error, 'feature_protected');
-  assert.equal((await S.owner.put('/api/panel/settings/disabled-features', { features: ['chat.reply'], reason: 'причина' })).json.error, 'feature_protected');
+  const docPlan = ent.json.plan;
+  assert.equal((await S.owner.put(`/api/panel/billing/plans/${docPlan}/features`, { features: { 'chat.reply': false }, reason: 'причина' })).status, 200);
+  assert.equal((await S.owner.get(`/api/panel/billing/accounts/${S.doc}/entitlements`)).json.features['chat.reply'], false);
+  assert.equal((await S.owner.put(`/api/panel/billing/plans/${docPlan}/features`, { features: { 'chat.reply': true }, reason: 'вернули' })).status, 200);
+  assert.equal((await S.owner.get(`/api/panel/billing/accounts/${S.doc}/entitlements`)).json.features['chat.reply'], true);
+  assert.equal((await S.owner.put('/api/panel/billing/plans/free/features', { features: { 'chat.reply': 'да' }, reason: 'причина' })).json.error, 'bad_value');
   // Возможности тарифа настраиваются в панели: Light получает приоритет капсул.
   assert.equal((await S.owner.put('/api/panel/billing/plans/light/features', { features: { 'capsule.priority': true, 'staff.seats': 5 }, reason: 'акция' })).status, 200);
   assert.equal((await S.owner.get(`/api/panel/billing/accounts/${S.doc}/entitlements`)).json.features['capsule.priority'], true);
