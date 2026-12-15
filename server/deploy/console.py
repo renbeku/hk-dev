@@ -19,8 +19,11 @@
   r — размер {"token","cols","rows"}
   k — закрыть сеанс {"token"}
   от службы: d — 8 байт смещения + вывод, x — сеанс завершён {"code"} или {"error"}
+  f — файлы {"token","op":list|read|write|rename|mkdir|newfile|delete,...} → f JSON (нужен открытый сеанс)
+  g — скачать файл {"token","path"}                → h {"size","name"}, куски G, конец g
+  b — резервные копии {"op":list|run|get,"name"}   → b JSON (get: как g, только из папки копий)
 """
-import asyncio, fcntl, json, os, pty, pwd, secrets, signal, socket, struct, sys, termios, time
+import asyncio, fcntl, json, os, pty, pwd, grp, secrets, shutil, signal, socket, stat, struct, sys, termios, time
 
 SOCK = os.environ.get('HK_CONSOLE_SOCKET', '/run/healkap-console/console.sock')
 ALLOW_USER = os.environ.get('HK_CONSOLE_ALLOW_USER', 'healkap')
@@ -29,6 +32,9 @@ CWD = os.environ.get('HK_CONSOLE_CWD', '/opt/healkap')
 IDLE = int(os.environ.get('HK_CONSOLE_IDLE', '900'))          # без ввода и вывода, секунд
 DETACHED = int(os.environ.get('HK_CONSOLE_DETACHED', '600'))  # без подключения, секунд
 MAX_SESSIONS = 3
+BACKUP_DIR = os.environ.get('HK_CONSOLE_BACKUP_DIR', '/var/backups/healkap')
+BACKUP_CMD = os.environ.get('HK_CONSOLE_BACKUP_CMD', 'systemctl start healkap-backup.service').split()
+READ_MAX = 2 * 1024 * 1024        # открыть в редакторе
 BUF = 512 * 1024   # сколько последнего вывода хранится для переподключения
 sessions = {}
 ended = {}   # завершённые сеансы ещё 2 минуты отдают остаток вывода и код выхода при переподключении
@@ -144,6 +150,149 @@ class Session:
                 pass
 
 
+# ---- Файлы (кнопка-папка в консоли). Только при открытом сеансе консоли: значит, владелец уже подтвердил вход ключом. ----
+class FsError(Exception):
+    pass
+
+
+def _path(p):
+    p = str(p or '')
+    if not p.startswith('/') or '\x00' in p:
+        raise FsError('bad_path')
+    return os.path.normpath(p)
+
+
+def _name(n):
+    n = str(n or '')
+    if not n or n in ('.', '..') or '/' in n or '\x00' in n or len(n) > 255:
+        raise FsError('bad_name')
+    return n
+
+
+def _owner(uid, gid):
+    try:
+        u = pwd.getpwuid(uid).pw_name
+    except KeyError:
+        u = str(uid)
+    try:
+        g = grp.getgrgid(gid).gr_name
+    except KeyError:
+        g = str(gid)
+    return f'{u}:{g}'
+
+
+def fs_op(o):
+    op = o.get('op')
+    if op == 'list':
+        d = _path(o.get('path'))
+        items = []
+        with os.scandir(d) as it:
+            for e in it:
+                try:
+                    st = e.stat(follow_symlinks=True)
+                    kind = 'dir' if stat.S_ISDIR(st.st_mode) else 'file' if stat.S_ISREG(st.st_mode) else 'other'
+                except OSError:
+                    st = e.stat(follow_symlinks=False); kind = 'broken'
+                items.append({'name': e.name, 'type': kind, 'link': e.is_symlink(), 'size': st.st_size, 'mtime': int(st.st_mtime),
+                              'mode': stat.filemode(st.st_mode), 'owner': _owner(st.st_uid, st.st_gid)})
+                if len(items) >= 5000:
+                    break
+        items.sort(key=lambda x: (x['type'] != 'dir', x['name'].lower()))
+        return {'path': d, 'items': items}
+    if op == 'read':
+        f = _path(o.get('path')); st = os.stat(f)
+        if not stat.S_ISREG(st.st_mode):
+            raise FsError('not_file')
+        if st.st_size > READ_MAX:
+            return {'path': f, 'size': st.st_size, 'tooBig': True, 'mtime': str(st.st_mtime_ns)}
+        with open(f, 'rb') as fh:
+            data = fh.read()
+        try:
+            if b'\x00' in data[:8192]:
+                raise UnicodeDecodeError('utf-8', b'', 0, 1, 'nul')
+            text = data.decode('utf-8')
+        except UnicodeDecodeError:
+            return {'path': f, 'size': st.st_size, 'binary': True, 'mtime': str(st.st_mtime_ns)}
+        return {'path': f, 'size': st.st_size, 'text': text, 'mtime': str(st.st_mtime_ns)}
+    if op == 'write':
+        f = _path(o.get('path')); text = str(o.get('text', ''))
+        st = os.stat(f)
+        if not stat.S_ISREG(st.st_mode):
+            raise FsError('not_file')
+        if o.get('mtime') is not None and int(o['mtime']) != st.st_mtime_ns:
+            raise FsError('changed')   # файл изменился, пока был открыт в редакторе
+        tmp = os.path.join(os.path.dirname(f), f'.{os.path.basename(f)}.hk-{secrets.token_hex(4)}')
+        with open(tmp, 'wb') as fh:
+            fh.write(text.encode('utf-8'))
+        os.chown(tmp, st.st_uid, st.st_gid); os.chmod(tmp, stat.S_IMODE(st.st_mode))
+        os.replace(tmp, f)   # атомарно: файл никогда не бывает записан наполовину
+        return {'ok': True, 'mtime': str(os.stat(f).st_mtime_ns)}
+    if op == 'rename':
+        f = _path(o.get('path')); to = os.path.join(os.path.dirname(f), _name(o.get('name')))
+        if os.path.lexists(to):
+            raise FsError('exists')
+        os.rename(f, to)
+        return {'ok': True, 'path': to}
+    if op in ('mkdir', 'newfile'):
+        to = os.path.join(_path(o.get('path')), _name(o.get('name')))
+        if os.path.lexists(to):
+            raise FsError('exists')
+        if op == 'mkdir':
+            os.mkdir(to, 0o755)
+        else:
+            os.close(os.open(to, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644))
+        return {'ok': True, 'path': to}
+    if op == 'delete':
+        f = _path(o.get('path'))
+        if f == '/' or f in ('/bin', '/boot', '/etc', '/lib', '/lib64', '/proc', '/root', '/sbin', '/sys', '/usr', '/var', '/dev', '/run', '/home', '/opt'):
+            raise FsError('protected')
+        if os.path.isdir(f) and not os.path.islink(f):
+            shutil.rmtree(f)
+        else:
+            os.unlink(f)
+        return {'ok': True}
+    raise FsError('bad_op')
+
+
+async def send_file(writer, f):
+    """Скачивание по частям: G — кусок файла (до 1 МБ), g — конец. Любой размер, память не растёт."""
+    st = os.stat(f)
+    if not stat.S_ISREG(st.st_mode):
+        raise FsError('not_file')
+    fh = open(f, 'rb')
+    writer.write(jframe('h', {'size': st.st_size, 'name': os.path.basename(f)}))
+    loop = asyncio.get_running_loop()
+    try:
+        while True:
+            chunk = await loop.run_in_executor(None, fh.read, 1024 * 1024)
+            if not chunk:
+                break
+            writer.write(frame('G', chunk)); await writer.drain()
+    finally:
+        fh.close()
+    writer.write(frame('g'))
+
+
+def backups():
+    out = []
+    try:
+        for e in os.scandir(BACKUP_DIR):
+            if e.name.startswith('healkap-backup-') and e.name.endswith('.tar.gz') and e.is_file():
+                st = e.stat(); out.append({'name': e.name, 'size': st.st_size, 'mtime': int(st.st_mtime)})
+    except FileNotFoundError:
+        pass
+    return sorted(out, key=lambda x: -x['mtime'])
+
+
+async def run_backup():
+    p = await asyncio.create_subprocess_exec(*BACKUP_CMD, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+    try:
+        out, _ = await asyncio.wait_for(p.communicate(), 900)
+    except asyncio.TimeoutError:
+        p.kill(); return {'error': 'timeout'}
+    return {'ok': p.returncode == 0, 'code': p.returncode, 'output': out.decode('utf-8', 'replace')[-2000:], 'backups': backups()[:5]}
+
+
 def peer_uid(writer):
     sock = writer.get_extra_info('socket')
     return struct.unpack('3i', sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize('3i')))[1]
@@ -161,7 +310,7 @@ async def handle(reader, writer):
         while True:
             head = await reader.readexactly(5)
             k, n = chr(head[0]), struct.unpack('>I', head[1:])[0]
-            if n > 1024 * 1024:
+            if n > 8 * 1024 * 1024:
                 return
             body = await reader.readexactly(n) if n else b''
             if k == 'o':
@@ -188,6 +337,39 @@ async def handle(reader, writer):
                 o = json.loads(body); s = sessions.get(str(o.get('token')))
                 if s:
                     s.resize(o.get('cols', 80), o.get('rows', 24))
+            elif k in ('f', 'g'):   # f — файловая операция (ответ f JSON), g — скачать файл (ответ h {size,name}, куски G, конец g; или f с ошибкой)
+                o = json.loads(body)
+                try:
+                    if str(o.get('token')) not in sessions:
+                        raise FsError('no_session')
+                    if k == 'f':
+                        writer.write(jframe('f', fs_op(o)))
+                    else:
+                        await send_file(writer, _path(o.get('path')))
+                except FsError as e:
+                    writer.write(jframe('f', {'error': str(e)}))
+                except FileNotFoundError:
+                    writer.write(jframe('f', {'error': 'not_found'}))
+                except PermissionError:
+                    writer.write(jframe('f', {'error': 'denied'}))
+                except IsADirectoryError:
+                    writer.write(jframe('f', {'error': 'is_dir'}))
+                except NotADirectoryError:
+                    writer.write(jframe('f', {'error': 'not_dir'}))
+                except OSError as e:
+                    writer.write(jframe('f', {'error': 'os', 'message': e.strerror or str(e)}))
+            elif k == 'b':   # резервные копии: {"op":"list"|"run"|"get","name"} — без сеанса консоли, только папка копий
+                o = json.loads(body); op = o.get('op')
+                if op == 'run':
+                    writer.write(jframe('b', await run_backup()))
+                elif op == 'get':
+                    n = str(o.get('name') or '')
+                    if not any(b['name'] == n for b in backups()):
+                        writer.write(jframe('b', {'error': 'not_found'}))
+                    else:
+                        await send_file(writer, os.path.join(BACKUP_DIR, n))
+                else:
+                    writer.write(jframe('b', {'backups': backups()}))
             elif k == 'k':
                 s = sessions.get(str(json.loads(body).get('token')))
                 if s:

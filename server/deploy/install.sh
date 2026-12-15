@@ -75,6 +75,7 @@ chmod 600 "$ENV_FILE"
 grep -q '^HK_PANEL_PATH=' "$ENV_FILE" || echo "HK_PANEL_PATH=$HK_PANEL_PATH" >> "$ENV_FILE"
 grep -q '^HK_ADMIN_PATH=' "$ENV_FILE" || echo "HK_ADMIN_PATH=$HK_ADMIN_PATH" >> "$ENV_FILE"
 grep -q '^HK_ENTRY_ENFORCE=' "$ENV_FILE" || echo "HK_ENTRY_ENFORCE=1" >> "$ENV_FILE"   # сервер сверяет адрес входа с ролью
+grep -q '^HK_BACKUP_DIR=' "$ENV_FILE" || echo "HK_BACKUP_DIR=/var/backups/healkap" >> "$ENV_FILE"   # ночные копии (healkap-backup.timer)
 # Ключи push-уведомлений создаются один раз: если их сменить, устройствам придётся заново включать уведомления.
 grep -q '^HK_VAPID_PRIVATE_KEY=' "$ENV_FILE" || (cd "$HK_APP_DIR/server" && node src/cli.js gen-vapid) >> "$ENV_FILE"
 set -a; . "$ENV_FILE"; set +a
@@ -161,7 +162,35 @@ case "${1:-status}" in
 esac
 CTL
 chmod 750 /usr/local/bin/healkap-console
+# Резервные копии: каждую ночь база + настройки в $HK_BACKUP_DIR, хранятся последние 14. Мониторинг панели проверяет их свежесть.
+mkdir -p "$HK_BACKUP_DIR"; chown root:"$HK_USER" "$HK_BACKUP_DIR"; chmod 750 "$HK_BACKUP_DIR"
+cat > /etc/systemd/system/healkap-backup.service <<UNIT
+[Unit]
+Description=HealKap backup (database + settings)
+After=postgresql.service
+[Service]
+Type=oneshot
+EnvironmentFile=$ENV_FILE
+ExecStart=/bin/bash $HK_APP_DIR/scripts/backup.sh
+UNIT
+cat > /etc/systemd/system/healkap-backup.timer <<UNIT
+[Unit]
+Description=HealKap nightly backup
+[Timer]
+OnCalendar=*-*-* 03:30
+RandomizedDelaySec=20m
+Persistent=true
+[Install]
+WantedBy=timers.target
+UNIT
+cat > /usr/local/bin/healkap-backup <<CTL
+#!/usr/bin/env bash
+# Сделать резервную копию сейчас (то же, что ночная копия).
+systemctl start healkap-backup.service && ls -lt $HK_BACKUP_DIR | head -n 4
+CTL
+chmod 750 /usr/local/bin/healkap-backup
 systemctl daemon-reload && systemctl enable healkap-api && systemctl restart healkap-api
+systemctl enable --now healkap-backup.timer
 
 log "7/8 Панель и nginx"
 rm -rf "$HK_WEB_ADMIN_DIR/admin"   # прежний адрес /admin/ больше не отдаётся
@@ -274,6 +303,7 @@ fi
 log "8/8 Проверка"
 sleep 2
 curl -fsS "http://127.0.0.1:$HK_PORT/api/health" || { echo "API не отвечает. Смотрите: journalctl -u healkap-api -n 50"; exit 1; }
+ls "$HK_BACKUP_DIR"/healkap-backup-*.tar.gz >/dev/null 2>&1 || { echo "Первая резервная копия…"; systemctl start healkap-backup.service || echo "Копия не создалась: journalctl -u healkap-backup -n 30"; }
 echo
 cat <<DONE
 

@@ -38,6 +38,77 @@ export default async function (app) {
   // Короткая команда службе (ввод, размер, закрытие): подключиться, отправить, закрыть.
   const command = async (data) => { const s = await connect(); await new Promise((r) => s.end(data, r)); };
 
+  // Запрос службе с одним ответным кадром (файловые операции, резервные копии).
+  const ask = async (data, ms = 30000) => {
+    const s = await connect();
+    try {
+      return await new Promise((resolve, reject) => {
+        const t = setTimeout(() => reject(new HttpError(504, 'console_timeout')), ms);
+        reader(s, (kind, body) => { clearTimeout(t); resolve({ kind, json: JSON.parse(body.toString() || '{}') }); });
+        s.on('close', () => reject(new HttpError(502, 'console_failed')));
+        s.write(data);
+      });
+    } finally { s.destroy(); }
+  };
+  const FS_ERR = { not_found: 404, denied: 403, exists: 409, changed: 409, no_session: 409, protected: 403 };
+  // Скачивание: служба присылает h {size,name}, затем куски G и конец g. Отдаём браузеру потоком.
+  const pipeDownload = async (reply, data, fallbackName) => {
+    const s = await connect();
+    const first = await new Promise((resolve, reject) => {
+      let started = false;
+      reader(s, (kind, body) => {
+        if (!started) {
+          started = true;
+          const o = JSON.parse(body.toString() || '{}');
+          if (kind !== 'h') { s.destroy(); return reject(new HttpError(FS_ERR[o.error] || 400, o.error || 'console_failed')); }
+          reply.hijack();
+          const name = String(o.name || fallbackName).replace(/[^\w.\-]+/g, '_');
+          reply.raw.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': o.size, 'content-disposition': `attachment; filename="${name}"`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+          return resolve();
+        }
+        if (kind === 'G') { if (!reply.raw.write(body)) { s.pause(); reply.raw.once('drain', () => s.resume()); } }
+        else if (kind === 'g') { reply.raw.end(); s.destroy(); }
+      });
+      s.on('error', () => reject(new HttpError(502, 'console_failed')));
+      reply.raw.on('close', () => s.destroy());
+      s.write(data);
+    });
+    return first;
+  };
+
+  // ---- Файлы (кнопка-папка в консоли). Нужен открытый сеанс консоли. Изменения пишутся в журнал (путь, без содержимого). ----
+  app.post('/panel/console/:token/fs', { preHandler: owner(), config: { rateLimit: { max: 300, timeWindow: '1 minute' } },
+    schema: { params: { type: 'object', properties: { token } }, body: { type: 'object', required: ['op', 'path'], additionalProperties: false, properties: {
+      op: { enum: ['list', 'read', 'write', 'rename', 'mkdir', 'newfile', 'delete'] }, path: { type: 'string', minLength: 1, maxLength: 4096 },
+      name: { type: 'string', minLength: 1, maxLength: 255 }, text: { type: 'string', maxLength: 2 * 1024 * 1024 }, mtime: { type: 'string', pattern: '^[0-9]{1,25}$' } } } } }, async (req) => {
+    const b = req.body;
+    const r = await ask(jframe('f', { token: req.params.token, ...b, mtime: b.mtime === undefined ? undefined : b.mtime }));
+    if (r.json.error) throw new HttpError(FS_ERR[r.json.error] || 400, 'fs_' + r.json.error);
+    if (!['list', 'read'].includes(b.op)) await audit(app.db, { req, action: 'console.file', targetType: 'server', after: { op: b.op, path: b.path, name: b.name }, reason: 'console' });
+    if (r.json.mtime !== undefined) r.json.mtime = String(r.json.mtime);   // наносекунды: строкой, чтобы не терять точность
+    return r.json;
+  });
+  app.get('/panel/console/:token/download', { preHandler: owner(), config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+    schema: { params: { type: 'object', properties: { token } }, querystring: { type: 'object', required: ['path'], properties: { path: { type: 'string', minLength: 1, maxLength: 4096 } } } } }, async (req, reply) => {
+    await audit(app.db, { req, action: 'console.download', targetType: 'server', after: { path: req.query.path }, reason: 'console' });
+    await pipeDownload(reply, jframe('g', { token: req.params.token, path: req.query.path }), 'file');
+  });
+
+  // ---- Резервные копии (кнопки в «Мониторинге»). Работают через ту же службу: она запускается от root. ----
+  app.get('/panel/backups', { preHandler: owner() }, async () => {
+    try { return { enabled: true, ...(await ask(jframe('b', { op: 'list' }))).json }; } catch { return { enabled: false, backups: [] }; }
+  });
+  app.post('/panel/backups/run', { preHandler: owner(), config: { rateLimit: { max: 5, timeWindow: '10 minutes' } } }, async (req) => {
+    const r = (await ask(jframe('b', { op: 'run' }), 960000)).json;
+    await audit(app.db, { req, action: 'backup.run', targetType: 'server', after: { ok: !!r.ok, name: r.backups?.[0]?.name }, result: r.ok ? 'ok' : 'failed', reason: 'backup' });
+    return r;
+  });
+  app.get('/panel/backups/download', { preHandler: owner({ stepup: true }), config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+    schema: { querystring: { type: 'object', required: ['name'], properties: { name: { type: 'string', pattern: '^healkap-backup-[0-9A-Za-z_.-]+\\.tar\\.gz$' } } } } }, async (req, reply) => {
+    await audit(app.db, { req, action: 'backup.download', targetType: 'server', after: { name: req.query.name }, reason: 'backup' });
+    await pipeDownload(reply, jframe('b', { op: 'get', name: req.query.name }), req.query.name);
+  });
+
   app.get('/panel/console/status', { preHandler: owner() }, async () => {
     try { (await connect()).destroy(); return { enabled: true }; } catch { return { enabled: false }; }
   });
