@@ -914,12 +914,15 @@ async function pgAudit(el) {
   }, 'Файл скачан');
 
   // Шапка: что это, проверка целостности, выгрузка.
+  // Результат проверки — красным текстом прямо под кнопками, без всплывающей плашки.
+  const checkMsg = h('p', { class: 'checkmsg' });
   el.append(h('div', { class: 'card' },
     h('p', { class: 'muted', style: 'margin-top:0' }, 'Видит только владелец. Записи нельзя изменить или удалить. Скачивается то, что выбрано фильтрами ниже.'),
     h('div', { class: 'row', style: 'gap:8px;white-space:nowrap' },
       h('button', { class: 'btn sm primary', title: 'Таблица для Excel и Numbers', onclick: () => dl('csv') }, 'Скачать CSV'),
       h('button', { class: 'btn sm', title: 'Полные данные, включая «было/стало»', onclick: () => dl('json') }, 'JSON'),
-      h('button', { class: 'btn sm', title: 'Проверить, что записи не изменялись', onclick: () => act(async () => { const v = await api('GET', '/audit/verify'); toast(v.intact ? 'Целостность подтверждена: записи не изменялись' : 'Нарушена запись №' + v.firstBrokenId); }) }, 'Проверить'))));
+      h('button', { class: 'btn sm', title: 'Проверить, что записи не изменялись', onclick: () => act(async () => { checkMsg.textContent = 'Проверяем…'; const v = await api('GET', '/audit/verify'); checkMsg.textContent = v.intact ? 'Целостность подтверждена: записи не изменялись' : 'Нарушена запись №' + v.firstBrokenId; }).then(() => { if (checkMsg.textContent === 'Проверяем…') checkMsg.textContent = ''; }) }, 'Проверить')),
+    checkMsg));
 
   // Фильтры.
   const fromI = h('input', { type: 'date', max: ymd(new Date()) }), toI = h('input', { type: 'date', max: ymd(new Date()) });
