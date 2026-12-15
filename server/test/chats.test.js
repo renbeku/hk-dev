@@ -118,3 +118,27 @@ test('переписка: панель её не читает, а удалени
   assert.equal((await db.query('SELECT count(*)::int n FROM chats WHERE starter_id = $1 OR pro_id = $1', [U['Пациент'].id])).rows[0].n, 0);
   assert.equal((await db.query('SELECT count(*)::int n FROM chat_media')).rows[0].n, 0);
 });
+
+test('фото профиля из приложения: видно собеседнику в списке чатов, в /app/me и в поиске врачей', async () => {
+  const P = new Client(app), D = new Client(app);
+  await P.post('/api/app/auth/sms/verify', { phone: '+37499600011', code: '123456' });
+  await D.post('/api/app/auth/sms/verify', { phone: '+37499600013', code: '123456', role: 'doctor' });
+  const did = (await db.query('SELECT id FROM users WHERE phone_hash = $1', [hmac(ENV.HK_HMAC_KEY, '+37499600013')])).rows[0].id;
+  assert.equal((await P.upload('/api/app/me/avatar', Buffer.from('<svg onload=alert(1)>xxxxxxxxxx</svg>'))).json.error, 'bad_media');
+  const up = await P.upload('/api/app/me/avatar', PNG);
+  assert.equal(up.status, 200); assert.match(up.json.url, /^\/api\/app\/user-avatar\/[0-9a-f-]{36}\?v=\d+$/);
+  assert.equal((await D.upload('/api/app/me/avatar', PNG)).status, 200);
+  const cid = (await P.post('/api/app/chats', { to: did })).json.id;
+  await P.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'Привет' });
+  assert.equal((await D.get('/api/app/chats')).json[0].peer.avatar, up.json.url, 'врач видит фото пациента');
+  assert.match((await P.get('/api/app/chats')).json[0].peer.avatar, /user-avatar/, 'пациент видит фото врача');
+  assert.match((await D.get('/api/app/directory')).json.find((d) => d.id === did).avatar, /user-avatar/);
+  const img = await app.inject({ method: 'GET', url: up.json.url, headers: { cookie: Object.entries(D.jar).map(([k, v]) => `${k}=${v}`).join('; ') } });
+  assert.equal(img.statusCode, 200); assert.equal(img.headers['content-type'], 'image/png');
+  assert.equal((await app.inject({ method: 'GET', url: up.json.url })).statusCode, 401, 'без входа не отдаётся');
+  // фото страницы профиля (из панели) у врача главнее
+  await db.query(`INSERT INTO profile_media(profile_id, kind, mime, size, data, pos) VALUES($1, 'avatar', 'image/png', $3, $2, 0)`, [did, PNG, PNG.length]);
+  assert.match((await P.get('/api/app/chats')).json[0].peer.avatar, /profile-media/);
+  await P.post('/api/app/me/avatar/delete', {});
+  assert.equal((await D.get('/api/app/chats')).json[0].peer.avatar, null);
+});

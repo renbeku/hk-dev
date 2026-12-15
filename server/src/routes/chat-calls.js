@@ -4,6 +4,7 @@
 import { tx, HttpError } from '../lib.js';
 import { pushToUsers } from '../push.js';
 import { entitlements } from './billing.js';
+import { AVATAR_URL } from './app-avatar.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const sdp = { type: 'string', minLength: 10, maxLength: 20000, pattern: '^v=0' };
@@ -78,11 +79,11 @@ export default async function (app) {
     await tx(db, (q) => expire(q, me));
     const c = (await db.query(
       `SELECT k.id, k.chat_id, k.video, k.offer, u.id AS from_id, u.display_name AS from_name,
-              (SELECT pm.id FROM profile_media pm WHERE pm.profile_id = u.id AND pm.kind = 'avatar' ORDER BY pm.pos, pm.created_at LIMIT 1) AS avatar
+              ${AVATAR_URL('u')} AS avatar
          FROM chat_calls k JOIN users u ON u.id = k.caller_id
         WHERE k.callee_id = $1 AND k.status = 'ringing' ORDER BY k.created_at DESC LIMIT 1`, [me])).rows[0];
     return c ? { id: c.id, chatId: c.chat_id, video: c.video, offer: c.offer, iceServers: cfg.iceServers,
-      from: { id: c.from_id, name: c.from_name || 'Пользователь', avatar: c.avatar ? `/api/app/profile-media/${c.avatar}` : null } } : {};
+      from: { id: c.from_id, name: c.from_name || 'Пользователь', avatar: c.avatar || null } } : {};
   });
 
   // Состояние звонка; заодно отмечает, что этот участник на связи.

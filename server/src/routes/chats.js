@@ -5,6 +5,7 @@ import { tx, HttpError } from '../lib.js';
 import { pushToUsers } from '../push.js';
 import { entitlements } from './billing.js';
 import { sniff } from './hk-messages.js';
+import { AVATAR_URL } from './app-avatar.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const MAX = { image: 10, video: 25, audio: 15, document: 15 }; // МБ
@@ -41,7 +42,7 @@ export default async function (app) {
     const rows = (await db.query(
       `SELECT c.id, c.last_at, c.pro_id = $1 AS i_am_pro, u.id AS peer_id, u.display_name AS peer_name, u.role AS peer_role, u.status AS peer_status,
               p.nick AS peer_nick,
-              (SELECT pm.id FROM profile_media pm WHERE pm.profile_id = u.id AND pm.kind = 'avatar' ORDER BY pm.pos, pm.created_at LIMIT 1) AS peer_avatar,
+              ${AVATAR_URL('u')} AS peer_avatar,
               (SELECT count(*)::int FROM chat_messages x WHERE x.chat_id = c.id AND x.sender_id <> $1 AND x.read_at IS NULL) AS unread,
               lm.sender_id AS last_sender, lm.type AS last_type, lm.body AS last_body, lm.created_at AS last_created, lm.read_at AS last_read
          FROM chats c
@@ -53,7 +54,7 @@ export default async function (app) {
     return rows.map((r) => ({
       id: r.id, last_at: r.last_at, unread: r.unread, iAmPro: r.i_am_pro,
       peer: { id: r.peer_id, name: r.peer_name || 'Пользователь', role: r.peer_role, nick: r.peer_nick || null, active: r.peer_status === 'active',
-        avatar: r.peer_avatar ? `/api/app/profile-media/${r.peer_avatar}` : null },
+        avatar: r.peer_avatar || null },
       last: { me: r.last_sender === me, type: r.last_type, body: r.last_body.slice(0, 200), created_at: r.last_created, read_at: r.last_read },
     }));
   });
