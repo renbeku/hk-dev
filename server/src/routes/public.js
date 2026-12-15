@@ -84,8 +84,17 @@ export default async function (app) {
   app.get('/app/me/entitlements', auth(), async (req) => entitlements(db, req.auth.user.id));
 
   app.post('/app/reviews', { ...auth(), schema: { body: { type: 'object', required: ['profileId', 'rating', 'body'], additionalProperties: false, properties: { profileId: uuid, rating: { type: 'integer', minimum: 1, maximum: 5 }, body: { type: 'string', minLength: 1, maxLength: 3000 } } } } }, async (req) => {
-    const r = await db.query('INSERT INTO reviews(profile_id, author_id, rating, body) VALUES($1,$2,$3,$4) RETURNING id', [req.body.profileId, req.auth.user.id, req.body.rating, req.body.body]);
-    return { id: r.rows[0].id };
+    // Один отзыв от человека на профиль (скрытый модератором тоже считается), себе отзыв оставить нельзя.
+    const { profileId } = req.body, me = req.auth.user.id;
+    if (profileId === me) throw new HttpError(400, 'own_profile');
+    return tx(db, async (q) => {
+      await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`review:${me}:${profileId}`]);
+      const p = (await q.query(`SELECT 1 FROM profiles p JOIN users u ON u.id = p.user_id WHERE p.user_id = $1 AND u.status = 'active'`, [profileId])).rows[0];
+      if (!p) throw new HttpError(404, 'not_found');
+      if ((await q.query('SELECT 1 FROM reviews WHERE profile_id = $1 AND author_id = $2 LIMIT 1', [profileId, me])).rows[0]) throw new HttpError(409, 'already_reviewed');
+      const r = await q.query('INSERT INTO reviews(profile_id, author_id, rating, body) VALUES($1,$2,$3,$4) RETURNING id', [profileId, me, req.body.rating, req.body.body]);
+      return { id: r.rows[0].id };
+    });
   });
   // Жалоба содержит только то, что пользователь сам передал.
   app.post('/app/complaints', { ...auth(), schema: { body: { type: 'object', required: ['targetType', 'targetId'], additionalProperties: false, properties: { targetType: { enum: ['review', 'profile', 'message', 'content'] }, targetId: { type: 'string', maxLength: 100 }, severity: { enum: ['normal', 'serious'] }, text: { type: 'string', maxLength: 3000 }, materials: { type: 'array', maxItems: 10, items: { type: 'object', additionalProperties: false, properties: { kind: { enum: ['text', 'screenshot'] }, content: { type: 'string', maxLength: 5000 } } } } } } } }, async (req) => {
@@ -97,9 +106,15 @@ export default async function (app) {
     return { ok: !!r.rows[0] };
   });
   app.post('/app/me/deletion-request', auth(), async (req) => {
-    const r = await db.query(`INSERT INTO deletion_requests(user_id, due_at) VALUES($1, now() + make_interval(days => $2)) RETURNING id, due_at`, [req.auth.user.id, cfg.deletionDueDays]);
-    await audit(db, { req, action: 'deletion.received', targetType: 'deletion_request', targetId: r.rows[0].id });
-    return r.rows[0];
+    // Пока прежняя заявка не закрыта (отклонена или исполнена), новая не создаётся: возвращается действующая.
+    return tx(db, async (q) => {
+      await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`deletion:${req.auth.user.id}`]);
+      const open = (await q.query(`SELECT id, due_at FROM deletion_requests WHERE user_id = $1 AND status IN ('received','verifying','approved') ORDER BY received_at DESC LIMIT 1`, [req.auth.user.id])).rows[0];
+      if (open) throw new HttpError(409, 'deletion_already_requested', open);
+      const r = await q.query(`INSERT INTO deletion_requests(user_id, due_at) VALUES($1, now() + make_interval(days => $2)) RETURNING id, due_at`, [req.auth.user.id, cfg.deletionDueDays]);
+      await audit(q, { req, action: 'deletion.received', targetType: 'deletion_request', targetId: r.rows[0].id });
+      return r.rows[0];
+    });
   });
   app.get('/app/broadcasts', auth(), async (req) =>
     (await db.query(

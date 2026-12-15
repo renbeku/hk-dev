@@ -14,6 +14,8 @@ npm start                     # API на 127.0.0.1:3100
 npm test                      # нужна БД hk_test, см. test/helpers.js
 ```
 
+Те же тесты запускаются в GitHub Actions при каждом пуше и пул-реквесте (`.github/workflows/ci.yml`, PostgreSQL 16).
+
 Установка на сервер одним скриптом: [docs/DEPLOY_AND_MIGRATION.md](docs/DEPLOY_AND_MIGRATION.md).
 
 ## Карта кода

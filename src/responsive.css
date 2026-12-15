@@ -598,8 +598,6 @@ svg.badge{cursor:pointer;pointer-events:auto}
 /* i18n: RTL-языки — только направление текста, раскладка не зеркалится */
 html[lang=ar] body *,html[lang=he] body *{unicode-bidi:plaintext}
 
-.msg .m-tr{display:block;margin-top:4px;padding:0;background:none;border:0;color:var(--blue,#0a84ff);font:inherit;font-size:12px;font-weight:600;text-align:left}
-.msg .m-tr[hidden]{display:none}
 
 /* ---------- вход и регистрация ---------- */
 .au{position:absolute;inset:0;z-index:120;background:linear-gradient(rgba(13,7,6,.58),rgba(13,7,6,.58)),url(assets/bg2.jpg) center top/cover no-repeat;opacity:0;transition:opacity .35s;overflow:hidden}

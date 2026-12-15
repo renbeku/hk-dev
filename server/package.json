@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node src/index.js --migrate",
     "migrate": "node src/cli.js migrate",
-    "test": "node --test --test-concurrency=1 test/"
+    "test": "node --test --test-concurrency=1 \"test/*.test.js\""
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",

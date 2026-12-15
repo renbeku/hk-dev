@@ -44,13 +44,18 @@ const NICKS = ['alexey_barkhanov', 'anna_ivanovna', 'david_sarkisyan', 'maria_pe
 DOCS.forEach(d => { d.plan = PLAN_OF[d.id] || 'free'; d.nick = NICKS[d.id]; });
 const planW = d => PLANS[d.plan].w;
 
-/* уникальные ники: a–z, 0–9, нижнее подчёркивание, 3–24 символа */
-const NICK_RE = /^[a-z0-9_]{3,24}$/;
+/* уникальные ники — те же правила, что на сервере (server/src/routes/profiles.js, nickAllowed):
+   3–30 символов, строчная латиница, цифры, «_» и «.», первый символ — буква или цифра;
+   служебные слова и имена файлов заняты адресами сайта */
+const NICK_RE = /^[a-z0-9][a-z0-9_.]{2,29}$/;
+const NICK_RESERVED = new Set(['api', 'garant', 'master', 'admin', 'assets', 'p', 'index', 'sw', 'app', 'login', 'static', 'robots', 'favicon', 'manifest', 'healkap', 'support', 'help', 'www', 'root', 'null', 'undefined']);
+const NICK_FILE_LIKE = /\.(js|css|html?|json|png|jpe?g|gif|webp|svg|ico|txt|xml|map|webmanifest|woff2?)$/i;
 function nickCheck(nick, selfId) {
-  const n = String(nick || '').trim();
+  const n = String(nick || '').trim().toLowerCase();
   if (n.length < 3) return { ok: false, error: 'Ник — не короче 3 символов' };
-  if (n.length > 24) return { ok: false, error: 'Ник — не длиннее 24 символов' };
-  if (!NICK_RE.test(n)) return { ok: false, error: 'Только строчные латинские буквы, цифры и _' };
+  if (n.length > 30) return { ok: false, error: 'Ник — не длиннее 30 символов' };
+  if (!NICK_RE.test(n)) return { ok: false, error: 'Только латинские буквы, цифры, «_» и «.»; начинается с буквы или цифры' };
+  if (NICK_RESERVED.has(n) || NICK_FILE_LIKE.test(n)) return { ok: false, error: 'Этот ник недоступен' };
   if (DOCS.some(d => d.id !== selfId && d.nick === n)) return { ok: false, error: 'Этот ник уже занят' };
   return { ok: true, nick: n };
 }
