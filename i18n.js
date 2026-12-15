@@ -9,7 +9,8 @@
   let hasSess = false; try { hasSess = !!JSON.parse(localStorage.getItem('hk_session')); } catch (_) {}
   const okSaved = saved === 'ru' || (saved && DATA[saved]);
   window.HK_AUTO_EN = false;
-  const pick = okSaved ? saved : (DATA.en ? 'en' : sys);
+  /* язык: выбор пользователя (кнопка на экране входа или в настройках), иначе язык системы телефона; неизвестный — English */
+  const pick = okSaved ? saved : sys;
   const LANG = pick === 'ru' ? 'ru' : (DATA[pick] ? pick : 'en');
   window.HK_LANG = LANG;
   document.documentElement.lang = LANG;

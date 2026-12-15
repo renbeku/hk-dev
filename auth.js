@@ -102,7 +102,7 @@
   document.getElementById('phone').appendChild(layer);
   if (!document.getElementById('i-mail')) document.querySelector('svg defs, svg').insertAdjacentHTML('beforeend', '<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.6 4.6L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-mail" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="3.2"/><path d="M4.5 8l7.5 5.5L19.5 8"/></g></symbol>');
 
-  /* ---------- язык на экране входа (по умолчанию English) ---------- */
+  /* ---------- язык на экране входа (по умолчанию — язык системы телефона) ---------- */
   const LG = window.HK_LANGS || [['en', 'English', 'English']];
   const curL = LG.find(x => x[0] === (window.HK_LANG || 'en')) || LG[0];
   $('auLangName').textContent = curL[1];
