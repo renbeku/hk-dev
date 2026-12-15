@@ -499,7 +499,7 @@
     callDoc = d; callVideo = video;
     $('callAva').innerHTML = avaHTML(d);
     $('callBg').innerHTML = avaHTML(d);
-    $('callName').textContent = d.full;
+    $('callName').innerHTML = d.full;   // имя уже экранировано (app.js, loadDirectory)
     $('callState').textContent = video ? 'Видеовызов…' : 'Вызов…';
     call.classList.toggle('video', video);
     call.querySelectorAll('.ca').forEach(b => b.classList.remove('off', 'active'));

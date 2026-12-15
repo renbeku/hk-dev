@@ -143,6 +143,7 @@ export default async function (app) {
   // Регистрация: пациент — сразу входит; врач и медцентр — заявка на проверку (status 'pending'), войти можно после одобрения.
   const anyName = { type: 'string', minLength: 2, maxLength: 120, pattern: '^[^<>{}\\[\\]\\\\]+$' };
   const text = (n) => ({ type: 'string', maxLength: n });
+  const plain = (n) => ({ type: 'string', maxLength: n, pattern: '^[^<>{}\\[\\]\\\\]*$' });   // без символов разметки
   // Логин — он же ник (адрес страницы врача или медцентра /p/ник), поэтому занят, если есть такой логин или такой ник страницы.
   const loginBusy = async (q, l) => !!(await q.query('SELECT 1 FROM users WHERE login = $1 UNION ALL SELECT 1 FROM profiles WHERE lower(nick) = $1 LIMIT 1', [l])).rows[0];
   // Проверка ника при вводе в форме регистрации: свободен или занят. Ответ тот же, что даёт и сама регистрация (login_taken).
@@ -164,8 +165,8 @@ export default async function (app) {
       login: loginSchema, password: pwSchema, last: nameSchema, first: nameSchema, mid: { anyOf: [nameSchema, { type: 'string', maxLength: 0 }] },
       birth: { type: 'string', format: 'date' }, sex: { enum: ['Женский', 'Мужской'] }, city: { type: 'string', minLength: 1, maxLength: 80 },
       email: { type: 'string', format: 'email', maxLength: 120 }, phone: { anyOf: [phoneSchema, { type: 'string', maxLength: 0 }] },
-      specialty: text(80), experience: { type: 'integer', minimum: 0, maximum: 70 }, license: text(80), about: text(1000),
-      clinicName: anyName, address: text(200), contact: text(80), ...captchaFields } } },
+      specialty: plain(80), experience: { type: 'integer', minimum: 0, maximum: 70 }, license: plain(80), about: text(1000),
+      clinicName: anyName, address: plain(200), contact: plain(80), ...captchaFields } } },
   }, async (req, reply) => {
     const b = { ...req.body, login: req.body.login.toLowerCase() }, role = b.role || 'patient', pro = role !== 'patient';
     // Тот же переключатель панели «Регистрация в приложении», что и для входа по телефону: выключен — новых аккаунтов нет.
@@ -195,8 +196,9 @@ export default async function (app) {
         [role, pro ? 'pending' : 'active', name, b.login, pwHash, role === 'patient' ? b.birth : null, role === 'patient' ? b.sex : null, b.city.trim(),
           eh, encrypt(em, cfg.encPublicKey, 'users.email'), ph, ph ? encrypt(b.phone, cfg.encPublicKey, 'users.phone') : null])).rows[0];
       if (pro) {
-        await q.query('INSERT INTO profiles(user_id, kind, specialty, experience_years, address, nick) VALUES($1,$2,$3,$4,$5,$6)',
-          [r.id, role, role === 'doctor' ? b.specialty.trim() : '', role === 'doctor' && Number.isInteger(b.experience) ? b.experience : null, role === 'clinic' ? b.address.trim() : '', nickAllowed(b.login) ? b.login : null]);
+        // «О себе» из анкеты сразу становится описанием в профиле; телефон и лицензия — только для модератора.
+        await q.query('INSERT INTO profiles(user_id, kind, specialty, experience_years, address, nick, bio) VALUES($1,$2,$3,$4,$5,$6,$7)',
+          [r.id, role, role === 'doctor' ? b.specialty.trim() : '', role === 'doctor' && Number.isInteger(b.experience) ? b.experience : null, role === 'clinic' ? b.address.trim() : '', nickAllowed(b.login) ? b.login : null, (b.about || '').trim()]);
         const data = { name, city: b.city.trim(), phone: b.phone, email: em, license: (b.license || '').trim(), about: (b.about || '').trim(),
           ...(role === 'doctor' ? { specialty: b.specialty.trim(), experience: b.experience ?? null } : { address: b.address.trim(), contact: (b.contact || '').trim() }) };
         await q.query('INSERT INTO registration_requests(user_id, role, data) VALUES($1,$2,$3)', [r.id, role, JSON.stringify(data)]);

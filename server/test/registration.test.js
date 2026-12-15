@@ -125,3 +125,20 @@ test('пациент по-прежнему входит сразу после р
   assert.equal(r.status, 200); assert.equal(r.json.me.role, 'patient');
   assert.equal((await c.get('/api/app/me')).status, 200);
 });
+
+test('поиск в приложении: одобренные врачи и медцентры видны, заявки на проверке — нет', async () => {
+  const pat = new Client(app);
+  await pat.post('/api/app/auth/login', { login: 'pat_one', password: 'Secret12' });
+  assert.equal((await new Client(app).get('/api/app/directory')).status, 401, 'только для вошедших');
+  // ещё одна заявка, пока не одобренная
+  assert.equal((await new Client(app).post('/api/app/auth/register', doctor({ login: 'dr_wait', email: 'wait@example.com', phone: '+37499555077' }))).json.pending, true);
+  const list = (await pat.get('/api/app/directory')).json;
+  const by = Object.fromEntries(list.map((x) => [x.nick === 'manual_nick' ? 'med_city' : x.nick, x]));   // у медцентра ник поменян в тесте выше
+  assert.ok(by.dr_house, 'одобренный врач в списке'); assert.ok(by.med_city, 'одобренный медцентр в списке');
+  assert.ok(!by.dr_wait, 'заявка на проверке не видна');
+  assert.equal(by.dr_house.kind, 'doctor'); assert.equal(by.dr_house.specialty, 'Терапевт'); assert.equal(by.dr_house.name, 'House Greg');
+  assert.equal(by.dr_house.reviews, 0); assert.equal(by.dr_house.verified, false); assert.equal(by.dr_house.plan, 'free');
+  assert.equal(by.med_city.kind, 'clinic'); assert.deepEqual(by.med_city.staff, []);
+  assert.ok(!('login' in by.dr_house) && !('email' in by.dr_house), 'логин и почта не отдаются');
+  assert.equal((await new Client(app).post('/api/app/auth/register', doctor({ login: 'dr_tag', email: 'tag@example.com', specialty: '<b>x</b>' }))).status, 400, 'разметка в специальности не принимается');
+});
