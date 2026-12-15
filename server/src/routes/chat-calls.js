@@ -3,6 +3,7 @@
 // (WebRTC, шифрование DTLS-SRTP) и нигде не записываются. Итог звонка остаётся сообщением в переписке.
 import { tx, HttpError } from '../lib.js';
 import { pushToUsers } from '../push.js';
+import { iceFor } from '../ice.js';
 import { entitlements } from './billing.js';
 import { AVATAR_URL } from './app-avatar.js';
 
@@ -37,7 +38,7 @@ export default async function (app) {
   const busy = async (q, uid) => (await q.query(`SELECT 1 FROM chat_calls WHERE status <> 'ended' AND $1 IN (caller_id, callee_id)
       UNION ALL SELECT 1 FROM hk_calls WHERE status <> 'ended' AND user_id = $1 LIMIT 1`, [uid])).rowCount > 0;
 
-  app.get('/app/ice', { preHandler: auth() }, async () => ({ iceServers: cfg.iceServers }));
+  app.get('/app/ice', { preHandler: auth() }, async (req) => ({ iceServers: iceFor(cfg, req.auth.user.id) }));
 
   // Позвонить собеседнику по переписке. Врач или медцентр — если ему доступна «Переписка с пациентами».
   app.post('/app/chats/:id/calls', {
@@ -70,7 +71,7 @@ export default async function (app) {
     if (out.busy) throw new HttpError(409, 'busy');
     pushToUsers(app, [out.peer], { title: req.auth.user.display_name || 'HealKap', body: req.body.video ? 'Входящий видеозвонок' : 'Входящий звонок', tag: 'call-' + out.id, open: 'call' })
       .catch((e) => app.log.warn({ err: e.message }, 'call push'));
-    return { id: out.id, ringSeconds: RING_SEC, iceServers: cfg.iceServers };
+    return { id: out.id, ringSeconds: RING_SEC, iceServers: iceFor(cfg, req.auth.user.id) };
   });
 
   // Есть ли входящий звонок: приложение спрашивает раз в несколько секунд и сразу после push.
@@ -82,7 +83,7 @@ export default async function (app) {
               ${AVATAR_URL('u')} AS avatar
          FROM chat_calls k JOIN users u ON u.id = k.caller_id
         WHERE k.callee_id = $1 AND k.status = 'ringing' ORDER BY k.created_at DESC LIMIT 1`, [me])).rows[0];
-    return c ? { id: c.id, chatId: c.chat_id, video: c.video, offer: c.offer, iceServers: cfg.iceServers,
+    return c ? { id: c.id, chatId: c.chat_id, video: c.video, offer: c.offer, iceServers: iceFor(cfg, req.auth.user.id),
       from: { id: c.from_id, name: c.from_name || 'Пользователь', avatar: c.avatar || null } } : {};
   });
 

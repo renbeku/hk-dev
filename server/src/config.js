@@ -37,6 +37,11 @@ export function loadConfig() {
     // Push-уведомления приложения (Web Push, VAPID). Без ключей уведомления выключены, остальное работает.
     // Серверы для установки соединения при звонках (WebRTC). По умолчанию — публичный STUN.
     // Для сетей, где прямое соединение невозможно, сюда добавляют свой TURN: [{"urls":"turn:...","username":"...","credential":"..."}].
+    // Свой TURN (coturn): общий секрет с ним, адрес и порты. Без секрета — только iceServers выше.
+    turnSecret: env.HK_TURN_SECRET || '',
+    turnHost: env.HK_TURN_HOST || env.HK_DOMAIN || '',
+    turnPort: int('HK_TURN_PORT', 3478),
+    turnTlsPort: env.HK_TURN_TLS === '1' ? int('HK_TURN_TLS_PORT', 5349) : 0,
     iceServers: (() => { try { const v = JSON.parse(env.HK_ICE_SERVERS || 'null'); if (Array.isArray(v) && v.length) return v; } catch {} return [{ urls: 'stun:stun.l.google.com:19302' }]; })(),
     // Консоль сервера в панели владельца: сокет службы healkap-console (она запускается от root и по умолчанию выключена).
     consoleSocket: env.HK_CONSOLE_SOCKET || '/run/healkap-console/console.sock',

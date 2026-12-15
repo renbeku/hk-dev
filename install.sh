@@ -5,7 +5,7 @@
 #   HK_DOMAIN=example.com HK_EMAIL=you@example.com bash install.sh
 # Повторный запуск безопасен: им же обновляют платформу (git pull && bash install.sh).
 # Настройки (переменные окружения): HK_DOMAIN (healk.site), HK_EMAIL (admin@домен, для сертификата), HK_SKIP_HTTPS=1 (без сертификата),
-#   остальные — см. server/deploy/install.sh. Секреты создаются на сервере и в репозиторий не попадают.
+#   HK_SKIP_TURN=1 (без TURN-сервера для звонков), остальные — см. server/deploy/install.sh. Секреты создаются на сервере и в репозиторий не попадают.
 set -euo pipefail
 HK_DOMAIN="${HK_DOMAIN:-healk.site}"
 HK_EMAIL="${HK_EMAIL:-admin@$HK_DOMAIN}"
@@ -47,4 +47,6 @@ if [ "${HK_SKIP_HTTPS:-0}" != 1 ] && [ "$HK_DOMAIN" != "_" ]; then
   echo "==> HTTPS (нужен для passkey): домен должен уже указывать на этот сервер"
   certbot --nginx -d "$HK_DOMAIN" --non-interactive --agree-tos -m "$HK_EMAIL" --redirect || echo "HTTPS не настроился. Проверьте DNS и повторите: bash install.sh"
 fi
+# Сертификат появился — TURN-сервер включает шифрованный вход (порт 5349). Без сертификата работает на 3478.
+[ "${HK_SKIP_TURN:-0}" = 1 ] || bash "$SRC/server/deploy/turn.sh" >/dev/null 2>&1 || true
 echo -e "\nГотово: https://$HK_DOMAIN (сайт), https://$HK_DOMAIN/${HK_PANEL_PATH:-garant}/ (панель). Дальше: healkap-ctl owner-init \"Имя\""

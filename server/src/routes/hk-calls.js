@@ -3,6 +3,7 @@
 // устройствами (WebRTC, шифрование DTLS-SRTP) и нигде не записываются. В журнал пишется только факт звонка.
 import { audit, tx, HttpError } from '../lib.js';
 import { pushToUsers } from '../push.js';
+import { iceFor } from '../ice.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const sdp = { type: 'string', minLength: 10, maxLength: 20000, pattern: '^v=0' };
@@ -19,7 +20,7 @@ export default async function (app) {
     WHERE status = 'ringing' AND created_at < now() - make_interval(secs => ${RING_SEC}) AND ${where}`, args);
 
   // ---- Панель (владелец) ----
-  app.get('/panel/hk/ice', { preHandler: owner() }, async () => ({ iceServers: cfg.iceServers }));
+  app.get('/panel/hk/ice', { preHandler: owner() }, async (req) => ({ iceServers: iceFor(cfg, req.auth.user.id) }));
   app.post('/panel/hk/calls', { preHandler: owner(), config: { rateLimit: { max: 20, timeWindow: '1 minute' } }, schema: { body: { type: 'object', required: ['userId', 'offer'], additionalProperties: false, properties: { userId: uuid, video: { type: 'boolean' }, offer: sdp } } } }, async (req) => {
     const call = await tx(db, async (q) => {
       const u = (await q.query(`SELECT id FROM users WHERE id = $1 AND status = 'active' AND role IN ('patient','doctor','clinic')`, [req.body.userId])).rows[0];
@@ -53,7 +54,7 @@ export default async function (app) {
     const uid = req.auth.user.id;
     await expire(db, 'user_id = $1', [uid]);
     const c = (await db.query(`SELECT id, video, offer FROM hk_calls WHERE user_id = $1 AND status = 'ringing' ORDER BY created_at DESC LIMIT 1`, [uid])).rows[0];
-    return c ? { id: c.id, video: c.video, offer: c.offer, iceServers: cfg.iceServers } : {};
+    return c ? { id: c.id, video: c.video, offer: c.offer, iceServers: iceFor(cfg, req.auth.user.id) } : {};
   });
   app.get('/app/hk/call/:id', { preHandler: auth(), config: { rateLimit: { max: 60, timeWindow: '1 minute' } }, schema: { params: idParams } }, async (req) => {
     const c = (await db.query('SELECT status, end_reason FROM hk_calls WHERE id = $1 AND user_id = $2', [req.params.id, req.auth.user.id])).rows[0];
