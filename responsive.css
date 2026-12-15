@@ -632,7 +632,7 @@ html[lang=ar] body *,html[lang=he] body *{unicode-bidi:plaintext}
 .au-timer{margin:1rem 0 0;text-align:center;font-size:0.875rem;color:var(--sub,rgba(255,255,255,.65))}
 .au-link{display:block;margin:0.625rem auto 0;padding:0.5rem 0.875rem;font-size:0.9375rem;font-weight:510;color:var(--blue);background:none;border:0;text-align:center}
 .au-link:disabled{color:var(--sub,rgba(255,255,255,.55))}
-.au-demo{margin:auto auto 0;font-size:0.75rem;color:rgba(255,255,255,.4)}
+
 .au-scroll .au-body{padding-top:2.75rem}
 .au-scroll .au-cta{margin:1rem 0 0.25rem;flex:none}
 .au-form{margin-top:0}
@@ -809,6 +809,7 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 
 /* Непрочитанные сообщения на кнопке «Сообщения» в нижнем меню: тот же оранжевый значок, что в списке чатов. */
 .bottom-nav [data-action="chats"]{position:relative}
-.nav-badge{position:absolute;top:6PX;left:calc(50% + 6PX);min-width:20PX;height:20PX;padding:0 6PX;border-radius:10PX;background:#ff7a2f;color:#fff;
+.nav-badge{position:absolute;top:6PX;left:calc(50% + 6PX);min-width:20PX;height:20PX;padding:0 6PX;border-radius:10PX;background:#0a84ff;color:#fff;
   font-style:normal;font-size:11PX;font-weight:700;line-height:20PX;text-align:center;box-shadow:0 0 0 2PX rgba(20,12,9,.85);pointer-events:none;z-index:2}
 .nav-badge[hidden]{display:none}
+.stories:empty{display:none}

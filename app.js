@@ -4,33 +4,8 @@ const $id = id => document.getElementById(id);
 let toastTimer;
 function toast(t) { const el = $id('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2200); }
 
-/* directory: doctors + organisations (ids are indexes) */
-const DOCS = [
-  { id: 0, g: 'm', full: 'Барханов Алексей Викторович', short: 'Алексей Барханов', spec: 'Стоматолог', city: 'Ереван', age: 32, exp: 9, rating: 5.5, reviews: 2512, img: 'avatar_man.jpg' },
-  { id: 1, g: 'f', full: 'Смирнова Анна Ивановна', short: 'Анна Ивановна', spec: 'Стоматолог', city: 'Ереван', age: 32, exp: 9, rating: 8.2, reviews: 1840, img: 'avatar_woman.jpg' },
-  { id: 2, g: 'm', full: 'Саркисян Давид Арменович', short: 'Давид Саркисян', spec: 'Кардиолог', city: 'Ереван', age: 41, exp: 14, rating: 5.8, reviews: 976, img: 'd2.jpg' },
-  { id: 3, g: 'f', full: 'Петрова Мария Олеговна', short: 'Мария Петрова', spec: 'Терапевт', city: 'Москва', age: 33, exp: 6, rating: 5.1, reviews: 431, img: 'd3.jpg' },
-  { id: 4, g: 'm', full: 'Ковалёв Игорь Андреевич', short: 'Игорь Ковалёв', spec: 'Хирург', city: 'Санкт-Петербург', age: 46, exp: 18, rating: 6.0, reviews: 2105, img: 'd4.jpg' },
-  { id: 5, g: 'f', full: 'Акопян Лилит Ашотовна', short: 'Лилит Акопян', spec: 'Дерматолог', city: 'Ереван', age: 34, exp: 7, rating: 5.6, reviews: 688, img: 'd5.jpg' },
-  { id: 6, g: 'm', full: 'Смирнов Павел Дмитриевич', short: 'Павел Смирнов', spec: 'Невролог', city: 'Москва', age: 38, exp: 11, rating: 5.3, reviews: 512, img: 'd6.jpg' },
-  { id: 7, g: 'f', full: 'Григорян Нарине Вагановна', short: 'Нарине Григорян', spec: 'Педиатр', city: 'Ереван', age: 39, exp: 12, rating: 5.9, reviews: 1327, img: 'd7.jpg' },
-  { id: 8, g: 'f', full: 'Орлова Екатерина Павловна', short: 'Екатерина Орлова', spec: 'Офтальмолог', city: 'Рига', age: 35, exp: 8, rating: 5.4, reviews: 390, img: 'd8.jpg', address: 'Рига, ул. Бривибас, д. 85, каб. 12' },
-  { id: 9, g: 'm', full: 'Мартиросян Арам Гагикович', short: 'Арам Мартиросян', spec: 'Стоматолог', city: 'Ереван', age: 29, exp: 5, rating: 5.0, reviews: 214, img: 'd9.jpg' },
-  { id: 10, org: true, kind: 'dental', full: 'Клиника «Медпрайм»', short: 'Медпрайм', spec: 'Стоматология', city: 'Ереван', rating: 9.7, reviews: 715, logo: 'medprime.png',
-    phone: '+7 495 023-28-53', hours: 'Открыто до 21:00', address: 'ул. Шаболовка, д. 10, корп. 1', staff: [1, 0, 2, 5, 7, 9] },
-  { id: 11, g: 'm', full: 'Овсепян Тигран Гарникович', short: 'Тигран Овсепян', spec: 'Ортодонт', city: 'Ереван', age: 44, exp: 19, rating: 9.1, reviews: 1204, img: 'd11.jpg' },
-  { id: 12, g: 'f', full: 'Белова Ольга Николаевна', short: 'Ольга Белова', spec: 'Гинеколог', city: 'Санкт-Петербург', age: 37, exp: 12, rating: 8.7, reviews: 864, img: 'd12.jpg' },
-  { id: 13, g: 'm', full: 'Соколов Артём Игоревич', short: 'Артём Соколов', spec: 'Стоматолог', city: 'Ереван', age: 36, exp: 10, rating: 7.9, reviews: 540, img: 'd13.jpg' },
-  { id: 14, g: 'f', full: 'Манукян Ани Суреновна', short: 'Ани Манукян', spec: 'Эндокринолог', city: 'Ереван', age: 31, exp: 6, rating: 8.4, reviews: 312, img: 'd14.jpg' },
-  { id: 15, g: 'm', full: 'Волков Сергей Петрович', short: 'Сергей Волков', spec: 'Кардиолог', city: 'Москва', age: 50, exp: 25, rating: 9.4, reviews: 3120, img: 'd15.jpg' },
-  { id: 16, g: 'f', full: 'Арутюнян Диана Левоновна', short: 'Диана Арутюнян', spec: 'Косметолог', city: 'Ереван', age: 28, exp: 4, rating: 8.9, reviews: 455, img: 'd16.jpg', address: 'Ереван, ул. Туманяна, д. 21, каб. 5' },
-  { id: 17, org: true, kind: 'dental', full: 'Стоматология «Дента Люкс»', short: 'Дента Люкс', spec: 'Стоматология', city: 'Ереван', rating: 9.2, reviews: 1380, logo: 'logo17.svg',
-    phone: '+374 10 555-017', hours: 'Открыто до 20:00', address: 'пр. Маштоца, д. 14', staff: [11, 13] },
-  { id: 18, org: true, kind: 'cardio', full: 'Кардиоцентр «КардиоМед»', short: 'КардиоМед', spec: 'Кардиология', city: 'Москва', rating: 9.5, reviews: 2240, logo: 'logo18.svg',
-    phone: '+7 495 555-01-18', hours: 'Открыто до 22:00', address: 'Ленинский пр-т, д. 32', staff: [15, 6, 3] },
-  { id: 19, org: true, kind: 'multi', full: 'Клиника «Здоровье»', short: 'Здоровье', spec: 'Многопрофильная клиника', city: 'Санкт-Петербург', rating: 8.8, reviews: 1675, logo: 'logo19.svg',
-    phone: '+7 812 555-01-19', hours: 'Круглосуточно', address: 'Невский пр-т, д. 88', staff: [4, 12] },
-];
+/* Справочник врачей и медцентров. Демо-данных нет: список заполнится реальными аккаунтами с сервера. */
+const DOCS = [];
 
 /* подписки врачей и центров: чем выше тариф, тем выше и чаще показ в лентах */
 const PLANS = {
@@ -39,8 +14,8 @@ const PLANS = {
   pro:      { name: 'Золото',   w: 2, promo: 3,  ring: null },
   premium:  { name: 'Платина',  w: 3, promo: 99, ring: null },
 };
-const PLAN_OF = { 0: 'pro', 1: 'premium', 10: 'premium', 2: 'standard', 17: 'pro', 7: 'standard', 15: 'premium', 18: 'pro', 5: 'standard', 11: 'pro', 19: 'standard', 16: 'standard' };
-const NICKS = ['alexey_barkhanov', 'anna_ivanovna', 'david_sarkisyan', 'maria_petrova', 'igor_kovalev', 'lilit_akopyan', 'pavel_smirnov', 'narine_grigoryan', 'ekaterina_orlova', 'aram_martirosyan', 'medprime', 'tigran_ovsepyan', 'olga_belova', 'artem_sokolov', 'ani_manukyan', 'sergey_volkov', 'diana_arutyunyan', 'denta_lux', 'cardiomed', 'zdorovie_spb'];
+const PLAN_OF = {};
+const NICKS = [];
 DOCS.forEach(d => { d.plan = PLAN_OF[d.id] || 'free'; d.nick = NICKS[d.id]; });
 const planW = d => PLANS[d.plan].w;
 
@@ -71,25 +46,13 @@ const pad2 = n => String(n % 100).padStart(2, '0');
 const phoneOf = d => d.phone || `+7 9${pad2(d.id + 16)} 555-${pad2(d.id * 7 + 11)}-${pad2(d.id * 13 + 20)}`;
 const rate = d => `<em class="rate">${d.rating} ${icon('star')}</em>`;
 /* пациенты: авторы отзывов и комментариев */
-const PEOPLE = [
-  { n: 'Анна Ивановна', img: 'u1.jpg', from: 'Ереван, 32 года' }, { n: 'Мария Олеговна', img: 'u2.jpg', from: 'Москва, 33 года' },
-  { n: 'Давид Арменович', img: 'u3.jpg', from: 'Ереван, 41 год' }, { n: 'Лилит Ашотовна', img: 'u4.jpg', from: 'Ереван, 34 года' },
-  { n: 'Карен Григорян', h: 200 }, { n: 'Светлана Миронова', h: 330 }, { n: 'Гор Петросян', h: 140 }, { n: 'Ирина Котова', h: 24 },
-];
+const PEOPLE = [];
 const personAva = p => p.img ? `<img src="${A + p.img}" alt="${p.n}" loading="lazy">` : `<span class="ini" style="--h:${p.h}">${p.n.split(' ').map(w => w[0]).join('')}</span>`;
-const CLINIC = DOCS[10];
+const CLINIC = null;
 /* данные пациента, общие для кабинета и мессенджера */
-const MYDOCS = [
-  { kind: 'xray', src: A + 'x1.jpg', name: 'Панорамный снимок зубов (ОПТГ)', date: '28 нояб. 2026', size: 1840000 },
-  { kind: 'xray', src: A + 'x3.jpg', name: 'Прицельный снимок, зуб 36', date: '28 нояб. 2026', size: 620000 },
-  { kind: 'xray', src: A + 'x2.jpg', name: 'Флюорография', date: '12 окт. 2026', size: 2310000 },
-  { kind: 'photo', src: A + 'x4.jpg', name: 'Фото анализа крови', date: '3 окт. 2026', size: 980000 },
-  { kind: 'file', name: 'Общий_анализ_крови.pdf', date: '3 окт. 2026', size: 312000 },
-  { kind: 'file', name: 'Выписка_из_медкарты.docx', date: '15 сент. 2026', size: 88000 },
-  { kind: 'file', name: 'КТ_челюсти_2026.dcm', date: '2 сент. 2026', size: 14600000 },
-];
+const MYDOCS = [];
 const kindLabel = { xray: 'Рентген', photo: 'Фото', file: 'Файл' };
-const FAV = new Set([1, 2]);
+const FAV = new Set();
 const CAB = ['appointments', 'mydocs', 'orders', 'favorites', 'personal'];
 function toggleFav(id) {
   const on = !FAV.has(id);
@@ -100,7 +63,7 @@ function toggleFav(id) {
 }
 const initials = d => d.short.split(' ').map(w => w[0]).join('');
 const hue = d => [24, 200, 280, 140, 340, 45, 260, 170, 10, 220][d.id % 10];
-const ONLINE_IDS = new Set([0, 1, 3, 4, 6, 9, 13, 16]);
+const ONLINE_IDS = new Set();
 const avaHTML = d => {
   const pl = (d.plan ? ` data-plan="${d.plan}"` : '');
   return d.logo ? `<span class="logo-ava"${pl}><img src="${A + d.logo}" alt="${d.full}"></span>`
@@ -125,89 +88,11 @@ $id('stories').innerHTML = DOCS.filter(d => planW(d) > 0).sort((x, y) => planW(y
 
 
 /* posts */
-const POST_TEXTS = {
-  'Стоматолог': [
-    'Чистить зубы сразу после кофе — плохая идея: кислота размягчает эмаль. Подождите 30 минут или просто прополощите рот водой.',
-    'Профессиональная гигиена раз в полгода обходится дешевле, чем лечение одного запущенного кариеса. Проверено сотнями пациентов.'],
-  'Ортодонт': [
-    'Брекеты или элайнеры? Зависит не от моды, а от клинической ситуации: сложные случаи по-прежнему лучше решают брекеты.',
-    'Ретейнер после брекетов — не «по желанию». Без него зубы за год могут вернуться туда, откуда мы их два года уводили.'],
-  'Кардиолог': [
-    'Давление 135/85 «на нервах» — тоже повод измерять его дома неделю подряд, утром и вечером. Дневник давления скажет врачу больше одного визита.',
-    'ЭКГ в покое — хороший старт, но не приговор и не гарантия. Если есть жалобы при нагрузке, обсуждаем нагрузочные пробы.'],
-  'Терапевт': [
-    'Антибиотик при ОРВИ не ускоряет выздоровление и не «страхует от осложнений». Зато побочные эффекты получает каждый десятый.',
-    'Чек-ап — это не «сдать всё». Набор анализов зависит от возраста, пола и семейной истории. Приходите — составим ваш список.'],
-  'Хирург': [
-    'Грыжа сама не проходит и бандажом не лечится. Плановая операция — это 40 минут и домой на следующий день.',
-    'После лапароскопии вставать можно уже вечером в день операции. Ранняя активность — лучшая профилактика осложнений.'],
-  'Дерматолог': [
-    'Солнцезащитный крем нужен и в ноябре: ультрафиолет спектра А проходит через облака и оконное стекло.',
-    'Родинку стоит показать врачу, если она изменила цвет, форму или размер. Дерматоскопия занимает десять минут и ничего не режет.'],
-  'Косметолог': [
-    'Уход из трёх шагов работает лучше, чем из десяти: очищение, увлажнение, защита от солнца. Остальное — по показаниям.',
-    'Кислотные пилинги делаем в сезон низкого солнца. Сейчас как раз подходящее время начать курс.'],
-  'Невролог': [
-    'Головная боль чаще 15 дней в месяц — повод не для очередной таблетки, а для визита к неврологу. Часто причина в самих обезболивающих.',
-    'При боли в спине постельный режим вреден. Двигайтесь в комфортном темпе — так восстановление идёт быстрее.'],
-  'Педиатр': [
-    'Температура 38,5 у активного ребёнка — не повод для паники. Сбивать нужно не цифру на градуснике, а плохое самочувствие.',
-    'Прикорм начинаем не «по календарю», а по признакам готовности: малыш сидит с поддержкой и тянется к еде взрослых.'],
-  'Офтальмолог': [
-    'Правило 20–20–20 для тех, кто весь день за экраном: каждые 20 минут смотрим 20 секунд на объект в шести метрах.',
-    'Проверка зрения раз в год нужна даже тем, кто «видит отлично»: глаукома долго не даёт никаких симптомов.'],
-  'Гинеколог': [
-    'Плановый осмотр раз в год — это спокойствие, а не поиск проблем. Цитологический мазок занимает пару минут.',
-    'Болезненные месячные — не «норма, которую надо терпеть». С этим можно и нужно работать.'],
-  'Эндокринолог': [
-    'Постоянная усталость — не всегда «щитовидка». Начинаем с простого: ТТГ, ферритин, витамин D и честный разговор о сне.',
-    'Сахар натощак 5,8 — ещё не диабет, но уже сигнал. На этом этапе всё можно развернуть питанием и движением.'],
-  dental: [
-    'Открыли запись на профессиональную гигиену — до конца месяца консультация бесплатно.',
-    'Новый кабинет детской стоматологии уже принимает маленьких пациентов.',
-    'Установили компьютерный томограф: снимок за 20 секунд, результат сразу у врача на экране.'],
-  cardio: [
-    'Запустили программу «Здоровое сердце»: ЭКГ, эхокардиография и приём кардиолога за один визит.',
-    'По субботам проводим бесплатную школу для пациентов с гипертонией. Запись — в профиле.',
-    'Суточный мониторинг давления и ЭКГ теперь можно пройти без очереди.'],
-  multi: [
-    'Работаем круглосуточно: дежурный терапевт и хирург принимают без записи.',
-    'Открыли семейное отделение — взрослые и дети могут пройти обследование в один день.',
-    'Чек-ап «Перед отпуском»: анализы, УЗИ и заключение терапевта за два часа.'],
-};
-const PERSONAL = [
-  'Выходные — лучшее время перезагрузиться. Возвращаюсь к пациентам с новыми силами.',
-  'Вернулся с профильной конференции: много нового, уже внедряем в практику.',
-  'Иногда нужно просто выдохнуть и посмотреть вокруг. Берегите себя и отдыхайте вовремя.'];
-const POST_IMGS = {
-  'Стоматолог': ['m1', 'm2'], 'Ортодонт': ['m2', 'm1'], 'Кардиолог': ['m3', 'm9'], 'Терапевт': ['m4', 'm9'], 'Хирург': ['m5', 'm9'], 'Дерматолог': ['m7', 'm4'],
-  'Косметолог': ['m7', 'm4'], 'Невролог': ['m9', 'm4'], 'Педиатр': ['m6', 'm4'], 'Офтальмолог': ['m8', 'm9'], 'Гинеколог': ['m5', 'm9'], 'Эндокринолог': ['m4', 'm9'],
-  dental: ['m5', 'm1', 'm2'], cardio: ['m5', 'm3', 'm9'], multi: ['m5', 'm6', 'm9'],
-};
-const SCENIC = ['mountain', 'g7', 'g11', 'g12', 'g10', 'g1', 'g5', 'g8', 'g9', 'g2', 'g4', 'g6'];
-const IMG_ALT = { m1: 'Стоматологический кабинет', m2: 'Модель зуба и инструменты', m3: 'Стетоскоп и лента ЭКГ', m4: 'Полезная еда', m5: 'Холл клиники', m6: 'Игрушки в детском кабинете',
-  m7: 'Средства для ухода за кожей', m8: 'Кабинет офтальмолога', m9: 'Рабочее место врача' };
-const COMMENT_TEXTS = [
-  'Спасибо, очень полезно!', 'А как записаться на приём? Есть окна на этой неделе?', 'Была у вас в прошлом месяце — всё прошло отлично 🙌',
-  'Подскажите, а детям это тоже подходит?', 'Сохранила себе, спасибо за понятное объяснение.', 'Давно искал такую информацию, благодарю.',
-  'А сколько стоит консультация?', 'Лучший врач, рекомендую всем знакомым!', 'Очень актуально, как раз собирался спросить.',
-  'Спасибо за вашу работу ❤️', 'Интересно, а есть противопоказания?', 'Подписалась, жду новых постов.'];
-const AGO = ['12 мин', '1 ч', '3 ч', '5 ч', 'вчера', '2 дн.', '3 дн.', '5 дн.'];
+const SCENIC = [];
+const IMG_ALT = {};
+const AGO = ['сегодня'];
 const kfmt = n => n >= 1e6 ? (n / 1e6).toFixed(1).replace('.0', '') + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'K' : String(n);
 const POSTS = [];
-function addPost(by, imgs, text, days) {
-  const id = POSTS.length, seed = id * 37 + (by ?? 3) * 11 + 5;
-  const comments = Array.from({ length: 3 + seed % 5 }, (_, k) => ({
-    who: PEOPLE[(seed + k * 3) % PEOPLE.length], text: COMMENT_TEXTS[(seed * 5 + k * 7) % COMMENT_TEXTS.length], ago: AGO[Math.min(AGO.length - 1, k + days)], likes: (seed + k * 13) % 24 }));
-  POSTS.push({ id, by, imgs, text, days, likes: 140 + seed * 53 % 4800, views: 9000 + seed * 7919 % 940000, liked: false, comments });
-}
-addPost(null, ['mountain', 'g7', 'g11', 'g12', 'g10'], '😂 может еще совсем немного и всё получится, главное не останавливаться', 0);
-DOCS.forEach(d => {
-  const key = d.org ? d.kind : d.spec, texts = POST_TEXTS[key], imgs = POST_IMGS[key];
-  texts.forEach((t, k) => addPost(d.id, imgs.slice(k % imgs.length).concat(imgs.slice(0, k % imgs.length)), t, (d.id * 3 + k * 4) % 9));
-  if (!d.org) addPost(d.id, [0, 1, 2].map(k => SCENIC[(d.id * 5 + k) % SCENIC.length]), PERSONAL[d.id % PERSONAL.length], 6 + d.id % 9);
-});
-addPost(null, ['m5', 'm9'], 'В HealKap появились новые клиники и врачи. Загляните в поиск — возможно, ваш доктор уже здесь.', 2);
 const agoLabel = n => n === 0 ? 'сегодня' : n === 1 ? 'вчера' : `${n} дн. назад`;
 function post(p) {
   const by = p.by == null ? null : DOCS[p.by];
@@ -232,67 +117,24 @@ function post(p) {
     <div class="post-meta"><span>${icon('eye')} ${kfmt(p.views)}</span><span>${agoLabel(p.days)}</span></div>
   </article>`;
 }
-/* лента: официальные посты + по одному свежему посту от каждого аккаунта */
-const feedPool = DOCS.map(d => { const own = POSTS.filter(p => p.by === d.id); return own[d.id % own.length]; }).sort((x, y) => x.days - y.days);
-const feedPosts = [POSTS[0]];
-/* не ставим подряд два поста с одинаковой первой фотографией */
-while (feedPool.length) {
-  const recent = feedPosts.slice(-3).map(p => p.imgs[0]), last = recent[recent.length - 1];
-  let i = feedPool.findIndex(p => !recent.includes(p.imgs[0]));
-  if (i < 0) i = Math.max(0, feedPool.findIndex(p => p.imgs[0] !== last));
-  feedPosts.push(...feedPool.splice(i, 1));
-  if (feedPosts.length === 4) feedPosts.push(POSTS[POSTS.length - 1]);
-}
-$id('feed').innerHTML = feedPosts.map(post).join('');
+/* Лента: публикации HealKap и аккаунтов приходят с сервера (messenger.js, loadHKFeed). */
+$id('feed').innerHTML = '<div class="empty glass" id="feedEmpty"><b>Пока нет публикаций</b><small>Новости HealKap, врачей и медцентров появятся здесь</small></div>';
 
-const GALLERY = [
-  { i: 'g1' }, { i: 'g2' }, { i: 'g3', v: '351K' },
-  { i: 'g4', v: '158K' }, { i: 'g5' }, { i: 'g6' },
-  { i: 'g7' }, { i: 'g8' }, { i: 'g9', v: '512M' },
-  { i: 'g10' }, { i: 'g11' }, { i: 'g12', v: '512M' },
-];
+const GALLERY = [];
 $id('gallery').innerHTML = GALLERY.map(g => `
   <div class="g-item${g.v ? ' vid' : ''}">
     <img src="${A + g.i}.jpg" alt="" loading="lazy">
     ${g.v ? `<span class="play">${icon('playf')}</span><span class="views">${icon('eye')} ${g.v}</span>` : ''}
   </div>`).join('');
 
-const REVIEWS = [
-  'Всё здорово, была на приёме — врач всё сделал действительно профессионально. Может, ещё совсем немного, и я перестану бояться стоматологов. Подробно объяснил план лечения и ответил на все вопросы.',
-  'Очень внимательный специалист. Приём начался вовремя, лечение прошло без боли, после процедуры дали понятные рекомендации. Обязательно вернусь на профилактический осмотр.',
-  'Обратился с острой болью, приняли в тот же день. Спокойно, аккуратно и по делу — без навязывания лишних услуг. Спасибо за работу!',
-  'Хожу всей семьёй уже второй год. Нравится, что всё объясняют простым языком и показывают снимки до и после лечения.',
-];
-const DESC = "Родился в семье потомственных врачей. Медицинская династия Мясниковых берёт начало в XIX веке (в городе Красный Холм Тверской области существует семейный музей)[4][5]. Является внуком А. Л. Мясникова (1899—1965), советского учёного, председателя Всероссийского общества терапевтов, и сыном кандидата медицинских наук Леонида Александровича Мясникова (1928—1973) и Ольги Халиловны Алиевой (17 апреля 1927— 27 января 2020) — геронтолога[6] (отчим — Иван Дорбат)[7]. В 1976 году окончил 2-й Московский медицинский институт имени Н. И. Пирогова, после чего по 1981 года проходил ординатуру и аспирантуру в Институте клинической кардиологии[4]. В 1981 году в Институте кардиологии им. А. Л. Мясникова защитил диссертацию на соискание учёной степени кандидата медицинских наук по теме «Радионуклидная вентрикулография в оценке общей и локальной сократимости миокарда у больных ИБС»[4]. Работал врачом группы геологов в Африке, в Народной Республике Мозамбик. В 1983 году трудился в провинции.";
-const ORG_DESC = 'Клиника «Медпрайм», Москва: 44 врача, 715 отзывов о клинике и ее врачах, цены от 284 до 50000 руб., запись на приём (495) 023-28-53, официальный сайт, адрес - Москва, ул. Шаболовка, д. 10, корп. 1.<br>Открыто сегодня!';
-const DOC_REVIEW = 'Отличный доктор. Хорошие знакомые порекомендовали мне доктора Горбунова Алексея Эдуардовича, так как я больше года с переменным успехом лечила гипертонию у других докторов, но не получала стабильного результата. Здесь подобрали терапию с первого приёма, давление пришло в норму уже через две недели.';
-const SERVICES = [
-  { title: 'Гигиена зубов и полости рта', items: [
-    ['Био-гигиена полости рта', 'С использованием натурального комплекса солей Мертвого моря', 9260],
-    ['Гигиена полости рта «Скоро мама»', 'Комплексная процедура для беременных женщин. На швейцарском оборудовании, без ультразвука и абразивов', 9260],
-    ['Комплексная гигиена полости рта', 'Ультразвук + Air Flow + полировка', 9260],
-    ['Профессиональная чистка зубов Анти-табак (удаление налета курильщика, полировка, фторирование)', '', 9260] ] },
-  { title: 'Детская стоматология', items: [
-    ['Био-гигиена полости рта', 'С использованием натурального комплекса солей Мертвого моря', 9260],
-    ['Лечение кариеса молочного зуба', 'Без боли, с цветной пломбой на выбор ребёнка', 6400],
-    ['Герметизация фиссур', 'Защита жевательных зубов от кариеса', 3900],
-    ['Адаптационный приём', 'Знакомство ребёнка с врачом и кабинетом в игровой форме', 1500] ] },
-];
+const REVIEWS = [];
+const DESC = '';
+const ORG_DESC = '';
+const DOC_REVIEW = '';
+const SERVICES = [];
 const rub = n => n.toLocaleString('ru-RU').replace(/\u00a0|\u202f/g, ' ') + ' ₽';
 
-const SERVICES_BY = {
-  cardio: [
-    { title: 'Диагностика сердца', items: [
-      ['ЭКГ с расшифровкой', 'Результат в день обращения', 1800], ['Эхокардиография', 'УЗИ сердца на аппарате экспертного класса', 5400],
-      ['Суточный мониторинг ЭКГ (Холтер)', 'Установка, снятие и заключение врача', 6900], ['Суточный мониторинг давления', '', 4200]] },
-    { title: 'Приём специалистов', items: [
-      ['Первичный приём кардиолога', 'Осмотр, план обследования и лечения', 4500], ['Приём невролога', '', 3900], ['Приём терапевта', 'С оформлением заключения', 3200]] }],
-  multi: [
-    { title: 'Приём врачей', items: [
-      ['Приём терапевта', 'Круглосуточно, без записи', 2900], ['Приём хирурга', 'Осмотр и перевязки', 3600], ['Приём гинеколога', 'С УЗИ в день обращения', 4100]] },
-    { title: 'Обследования', items: [
-      ['Чек-ап «Базовый»', 'Анализы, ЭКГ, УЗИ и заключение терапевта', 14900], ['УЗИ органов брюшной полости', '', 3300], ['Общий анализ крови', 'Результат за два часа', 890]] }],
-};
+const SERVICES_BY = {};
 const UNI = { 'Ереван': 'Ереванский государственный медицинский университет им. М. Гераци', 'Москва': 'Первый МГМУ им. И. М. Сеченова',
   'Санкт-Петербург': 'ПСПбГМУ им. акад. И. П. Павлова', 'Рига': 'Рижский университет им. П. Страдыня' };
 const FIELD = { 'Стоматолог': 'Стоматология общей практики', 'Ортодонт': 'Ортодонтия', 'Кардиолог': 'Кардиология', 'Терапевт': 'Терапия', 'Хирург': 'Хирургия', 'Дерматолог': 'Дерматовенерология',
@@ -333,7 +175,8 @@ function renderDoctors() {
       </span>
       ${icon('chev', 'row-chev')}
     </button>`).join('')
-    : `<div class="empty glass"><b>Никого не нашли</b><small>Попробуйте изменить запрос или специальность</small></div>`;
+    : DOCS.length ? `<div class="empty glass"><b>Никого не нашли</b><small>Попробуйте изменить запрос или специальность</small></div>`
+    : `<div class="empty glass"><b>Пока здесь пусто</b><small>Врачи и медцентры появятся, как только подключатся к HealKap</small></div>`;
 }
 renderChips(); renderDoctors();
 input.addEventListener('input', renderDoctors);
@@ -349,7 +192,7 @@ const row = (ico, title, sub, cls = '', attrs = '') => `
 let curDoc = null, staffQ = '', staffSpec = '';
 const pStack = [];
 function renderStaff() {
-  const list = (curDoc && curDoc.org ? curDoc : CLINIC).staff.map(i => DOCS[i]).filter(d => (!staffSpec || d.spec === staffSpec) && (!staffQ || `${d.full} ${d.spec}`.toLowerCase().includes(staffQ)));
+  const list = ((curDoc && curDoc.org ? curDoc : CLINIC)?.staff || []).map(i => DOCS[i]).filter(Boolean).filter(d => (!staffSpec || d.spec === staffSpec) && (!staffQ || `${d.full} ${d.spec}`.toLowerCase().includes(staffQ)));
   $id('staffCount').textContent = list.length;
   $id('staffList').innerHTML = list.length ? list.map((d, i) => `
     <article class="review cdoc glass">
@@ -511,7 +354,7 @@ document.addEventListener('click', e => {
   const act = e.target.closest('[data-action]');
   if (act && !e.target.closest('.more, [data-unfav]')) {
     const a = act.dataset.action;
-    if (a === 'profile') openProfile(DOCS[act.dataset.doc ?? 0] || DOCS[0]);
+    if (a === 'profile') { const d = DOCS.find(x => String(x.id) === act.dataset.doc); if (d) openProfile(d); }
     if (a === 'search') show('search');
     if (a === 'market') show('market');
     if (a === 'chats') show('chats');
@@ -523,7 +366,7 @@ document.addEventListener('click', e => {
       if (current === 'profile' && pStack.length) { fillProfile(pStack.pop()); $id('profileScroll').scrollTop = 0; }
       else show(CAB.includes(current) ? 'settings' : current === 'settings' ? 'feed' : prev);
     }
-    if (a === 'book') openBooking({ doc: curDoc || DOCS[0], service: act.closest('.svc')?.querySelector('h3')?.textContent });
+    if (a === 'book' && curDoc) openBooking({ doc: curDoc, service: act.closest('.svc')?.querySelector('h3')?.textContent });
     if (a === 'share') {
       const data = { title: 'HealKap', text: curDoc && current === 'profile' ? curDoc.full : 'HealKap', url: location.href };
       if (navigator.share) navigator.share(data).catch(() => {});
@@ -535,7 +378,8 @@ document.addEventListener('click', e => {
   if (set && ['lang', 'security', 'devices'].includes(set.dataset.set)) return;
   if (set) {
     const k = set.dataset.set;
-    toast(k === 'logout' ? 'Вы вышли бы из аккаунта — это демо-профиль' : k === 'delete' ? 'Удаление недоступно в демо-профиле' : `«${k}» — раздел в разработке`);
+    if (k === 'logout') { if (window.hkLogout && confirm('Выйти из аккаунта?')) window.hkLogout(); return; }
+    toast(k === 'delete' ? 'Удаление аккаунта пока недоступно' : `«${k}» — раздел в разработке`);
     return;
   }
   const sw = e.target.closest('#setNotify');
@@ -571,19 +415,10 @@ document.addEventListener('scroll', e => {
   s.closest('.post').querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i === idx));
 }, { capture: true, passive: true });
 
-fillProfile(DOCS[0]);
+if (DOCS[0]) fillProfile(DOCS[0]);
 
 /* marketplace */
-const PRODUCTS = [
-  { img: 'p1', title: 'Электрическая зубная щётка SonicPro', price: 12990, old: 15990, cat: 'Уход за зубами', seller: 0, likes: 842, views: '24K' },
-  { img: 'p2', title: 'Ирригатор полости рта AquaJet', price: 8490, cat: 'Уход за зубами', seller: 1, likes: 517, views: '12K' },
-  { img: 'p3', title: 'Набор для отбеливания с LED-капой', price: 4990, old: 6490, cat: 'Отбеливание', seller: 0, likes: 1204, views: '58K' },
-  { img: 'p4', title: 'Ополаскиватель Mint Fresh, 500 мл', price: 690, cat: 'Уход за зубами', seller: 9, likes: 211, views: '6K' },
-  { img: 'p5', title: 'Автоматический тонометр на плечо', price: 5790, cat: 'Приборы', seller: 2, likes: 389, views: '9K' },
-  { img: 'p6', title: 'Комплекс витаминов D3 + K2, 90 капсул', price: 1290, cat: 'Витамины', seller: 3, likes: 655, views: '17K' },
-  { img: 'p7', title: 'Ортопедическая подушка с памятью формы', price: 3490, old: 4290, cat: 'Ортопедия', seller: 4, likes: 298, views: '7K' },
-  { img: 'p8', title: 'Набор флоссов и ёршиков в футляре', price: 990, cat: 'Уход за зубами', seller: 1, likes: 176, views: '4K' },
-];
+const PRODUCTS = [];
 /* бегущая строка маркетплейса: товары продавцов с подпиской (лимит товаров зависит от тарифа) */
 function renderPromo() {
   const used = {};
@@ -635,7 +470,7 @@ function renderMarket() {
         </div>
       </div>
     </article>`;
-  }).join('');
+  }).join('') || `<div class="empty glass"><b>Пока нет товаров</b><small>Товары врачей и медцентров появятся здесь</small></div>`;
   cartSync();
 }
 renderPromo();

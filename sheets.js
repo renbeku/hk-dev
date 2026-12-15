@@ -208,7 +208,7 @@
       body.innerHTML = `<h4 class="tg-h">Получение</h4>${grp(opt('ship', ship, 'delivery', 'bag', 'Доставка') + opt('ship', ship, 'pickup', 'pin', 'Самовывоз') +
         (ship === 'delivery'
           ? `<label class="set-row co-field"><span class="set-ico">${icon('pinf')}</span><input id="ctAddr" type="text" placeholder="Город, улица, дом, квартира" value="${safe(addr)}" autocomplete="street-address"></label>`
-          : `<div class="set-row co-info"><span class="set-ico">${icon('pinf')}</span><b>Клиника «Медпрайм», ул. Шаболовка, д. 10, корп. 1</b></div>`))}
+          : `<div class="set-row co-info"><span class="set-ico">${icon('pinf')}</span><b>Адрес самовывоза сообщит продавец</b></div>`))}
         <h4 class="tg-h">Оплата</h4>${grp(opt('pay', pay, 'card', 'card', 'Картой онлайн') + opt('pay', pay, 'cash', 'docs', 'При получении'))}
         <h4 class="tg-h">Итого</h4>${grp(`
           <div class="set-row"><b>Товары (${qtyAll()})</b><small>${rub(t.sum + t.save)}</small></div>
@@ -255,17 +255,8 @@
   });
 
   /* ---------- карточка товара ---------- */
-  const PD = [
-    { r: 4.9, n: 312, d: 'Звуковая щётка с 5 режимами очистки, таймером на 2 минуты и индикатором давления. Мягко удаляет налёт и бережёт эмаль.', s: [['Режимы', '5'], ['Автономность', 'до 30 дней'], ['Зарядка', 'индукционная'], ['Защита', 'IPX7'], ['Насадки', '2 в комплекте']] },
-    { r: 4.8, n: 204, d: 'Портативный ирригатор для ежедневной гигиены: 3 режима струи, резервуар 230 мл, подходит для брекетов и имплантов.', s: [['Режимы', '3'], ['Объём бака', '230 мл'], ['Зарядка', 'USB-C'], ['Защита', 'IPX7'], ['Насадки', '4 шт.']] },
-    { r: 4.7, n: 468, d: 'Домашний набор для бережного отбеливания: LED-капа и два шприца с гелем. Курс 10 дней, без чувствительности.', s: [['Курс', '10 дней'], ['Гель', '2 шприца по 3 мл'], ['Капа', 'универсальная, LED'], ['Эффект', 'до 6 тонов'], ['Хранение', 'в футляре']] },
-    { r: 4.8, n: 129, d: 'Освежающий ополаскиватель без спирта. Снижает образование налёта и защищает дёсны, подходит для ежедневного применения.', s: [['Объём', '500 мл'], ['Вкус', 'мята'], ['Спирт', 'не содержит'], ['Применение', '2 раза в день'], ['Срок годности', '24 месяца']] },
-    { r: 4.9, n: 251, d: 'Автоматический тонометр с манжетой на плечо, памятью на 2×99 измерений и индикацией аритмии.', s: [['Манжета', '22–42 см'], ['Память', '2×99 измерений'], ['Питание', 'сеть + батарейки'], ['Дисплей', 'крупный, с подсветкой'], ['Гарантия', '5 лет']] },
-    { r: 4.6, n: 387, d: 'Витамины D3 и K2 в одной капсуле для поддержки костей, зубов и иммунитета. Курс на 3 месяца.', s: [['Количество', '90 капсул'], ['D3', '2000 МЕ'], ['K2', '100 мкг'], ['Приём', '1 капсула в день'], ['Форма', 'капсулы']] },
-    { r: 4.7, n: 176, d: 'Анатомическая подушка с эффектом памяти формы поддерживает шею и позвоночник во сне. Съёмный чехол можно стирать.', s: [['Материал', 'memory foam'], ['Размер', '50×30×11 см'], ['Чехол', 'съёмный, хлопок'], ['Жёсткость', 'средняя'], ['Гарантия', '1 год']] },
-    { r: 4.8, n: 98, d: 'Набор для чистки межзубных промежутков: флоссы и ёршики разных размеров в компактном футляре.', s: [['Флоссы', '50 шт.'], ['Ёршики', '10 шт.'], ['Размеры', 'S / M / L'], ['Футляр', 'пластик, на магните'], ['Подходит', 'для брекетов']] },
-  ];
-  const REV = [['Мария', 'Заказала по рекомендации врача — очень довольна, качество на высоте.', 5], ['Игорь', 'Доставили быстро, всё как в описании. Рекомендую.', 5], ['Елена', 'Хороший товар за свои деньги, пользуюсь уже месяц.', 4]];
+  const PD = [];
+  const REV = [];
   const stars = r => `<span class="pd-stars">${icon('star')}<b>${r.toFixed(1)}</b></span>`;
   function pdBar(i) {
     const q = CART.get(i);
@@ -278,7 +269,7 @@
   let pdI = null;
   function openProduct(i) {
     pdI = i;
-    const p = PRODUCTS[i], d = PD[i], sel = DOCS[p.seller];
+    const p = PRODUCTS[i], d = PD[i] || { r: 0, n: 0, d: p.desc || '', s: [] }, sel = DOCS[p.seller];
     const disc = p.old ? `<span class="pd-sale">−${Math.round((1 - p.price / p.old) * 100)}%</span>` : '';
     open(p.cat, `
       <div class="pd">
@@ -292,7 +283,7 @@
         <h4>Характеристики</h4>
         <dl class="pd-specs">${d.s.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
         <h4>Отзывы</h4>
-        ${REV.map(([n, t, r]) => `<div class="pd-rev"><div><b>${n}</b>${stars(r)}</div><p>${t}</p></div>`).join('')}
+        ${REV.length ? '' : '<p class="st-note">Отзывов пока нет.</p>'}${REV.map(([n, t, r]) => `<div class="pd-rev"><div><b>${n}</b>${stars(r)}</div><p>${t}</p></div>`).join('')}
       </div>
       <div class="pd-bar" id="pdBar">${pdBar(i)}</div>`, 'product');
     sheet.classList.add('tall');
@@ -376,11 +367,8 @@
     <button class="set-row${activeCat === c ? ' on' : ''}" data-fcat="${c}"><span class="set-ico">${icon(CAT_ICO[c] || 'grid')}</span><b>${c}</b><small>${nTov(c === 'Все' ? PRODUCTS.length : PRODUCTS.filter(p => p.cat === c).length)}</small></button>`).join('')}</div>
     <button class="st-btn st-blue" data-fshow="1">Показать товары</button>`;
   const SEC = { twofa: true, bio: true };
-  const DEVS = [
-    { id: 'this', icon: 'phone', name: 'iPhone (это устройство)', sub: 'Safari · Ереван · сейчас в сети', cur: true },
-    { id: 'mac', icon: 'devices', name: 'MacBook Pro', sub: 'Chrome · Ереван · вчера, 21:40' },
-    { id: 'ipad', icon: 'devices', name: 'iPad', sub: 'HealKap · Москва · 3 дек.' },
-  ];
+  const devName = (() => { const u = navigator.userAgent; return /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : /Mac/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows' : 'Устройство'; })();
+  const DEVS = [{ id: 'this', icon: 'phone', name: devName + ' (это устройство)', sub: 'Сейчас в сети', cur: true }];
   const swHTML = (k, on) => `<i class="switch${on ? ' on' : ''}" data-sw="${k}"></i>`;
   const langHTML = () => `<div class="tg-list">${LANGS.map(([c, n, e]) => tgRow('data-lang', c, n, e, lang === c)).join('')}</div>`;
   const secHTML = () => `
@@ -400,8 +388,7 @@
     </form>
     <h4 class="st-h">Последние входы</h4>
     <div class="st-list">
-      <div class="st-row"><div><b>iPhone · Ереван</b><small>Сегодня, 03:43</small></div></div>
-      <div class="st-row"><div><b>MacBook Pro · Ереван</b><small>Вчера, 21:40</small></div></div>
+      <div class="st-row"><div><b>${devName}</b><small>Сейчас</small></div></div>
     </div>`;
   const devHTML = () => `
     <div class="st-list">${DEVS.map(d => `
