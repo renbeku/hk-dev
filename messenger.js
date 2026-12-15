@@ -148,7 +148,7 @@
     const time = `<span class="m-time">${hm(m.t)}${m.me ? icon('check2', 'm-read') : ''}</span>`;
     let body = '';
     switch (m.type) {
-      case 'text': body = `${m.reply ? `<div class="m-quote"><b>${esc(m.reply.who)}</b><span>${esc(m.reply.text)}</span></div>` : ''}<p>${esc(m.text)}</p>${m.me ? '' : `<button class="m-tr" type="button" data-orig="${esc(m.text)}">Перевести</button>`}`; break;
+      case 'text': body = `${m.reply ? `<div class="m-quote"><b>${esc(m.reply.who)}</b><span>${esc(m.reply.text)}</span></div>` : ''}<p>${esc(m.text)}</p>`; break;
       case 'voice': body = `<div class="voice" data-voice="${i}">
           <button class="v-play" aria-label="Воспроизвести">${icon('playf')}</button>
           <span class="v-wave">${m.bars.map(h => `<i style="height:${h}%"></i>`).join('')}</span>
@@ -543,58 +543,8 @@
     }
   });
 
-  /* ---------- перевод сообщений собеседника ---------- */
-  const TRC = (() => { try { return JSON.parse(localStorage.getItem('hk_trc') || '{}'); } catch (_) { return {}; } })();
-  async function translateText(text, target) {
-    const key = target + '|' + text;
-    if (TRC[key]) return TRC[key];
-    if (target !== 'ru' && window.HK_T) { const r = HK_T(text); if (r && r !== text) return r; }
-    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 9000);
-    try {
-      const res = await fetch('https://api.mymemory.translated.net/get?q=' + encodeURIComponent(text.slice(0, 480)) + '&langpair=Autodetect|' + target, { signal: ctl.signal });
-      const j = await res.json(); const t = j && j.responseData && j.responseData.translatedText;
-      if (!t || +j.responseStatus !== 200 || /MYMEMORY WARNING|INVALID/i.test(t)) throw 0;
-      TRC[key] = t; try { localStorage.setItem('hk_trc', JSON.stringify(TRC)); } catch (_) {}
-      return t;
-    } finally { clearTimeout(to); }
-  }
-  const scriptOf = t => {
-    const c = { cyr: 0, lat: 0, ar: 0, he: 0, el: 0, hy: 0, ka: 0 };
-    for (const ch of t) {
-      if (/[\u0400-\u04FF]/.test(ch)) c.cyr++; else if (/[A-Za-z\u00C0-\u024F]/.test(ch)) c.lat++;
-      else if (/[\u0600-\u06FF]/.test(ch)) c.ar++; else if (/[\u0590-\u05FF]/.test(ch)) c.he++;
-      else if (/[\u0370-\u03FF]/.test(ch)) c.el++; else if (/[\u0530-\u058F]/.test(ch)) c.hy++; else if (/[\u10A0-\u10FF]/.test(ch)) c.ka++;
-    }
-    let best = '', n = 0; for (const k in c) if (c[k] > n) { n = c[k]; best = k; } return best;
-  };
-  const TSCRIPT = { ru: 'cyr', uk: 'cyr', be: 'cyr', bg: 'cyr', sr: 'cyr', kk: 'cyr', ar: 'ar', he: 'he', el: 'el', hy: 'hy', ka: 'ka' };
-  const looksEnglish = t => (t.match(/\b(the|and|you|is|are|to|of|hello|thanks|please|with|for|can|will)\b/gi) || []).length >= 2;
-  function foreign(text) {
-    const L = window.HK_LANG || 'ru', ts = TSCRIPT[L] || 'lat', sc = scriptOf(text);
-    if (!sc) return false;
-    if (sc !== ts) return true;
-    return ts === 'lat' && L !== 'en' && looksEnglish(text);
-  }
-  let trT = 0;
-  function syncTr() {
-    document.querySelectorAll('.m-tr:not([data-chk])').forEach(b => {
-      b.dataset.chk = '1';
-      const p = b.parentNode.querySelector('p');
-      if (!foreign(p ? p.textContent : '')) b.hidden = true;
-    });
-  }
-  new MutationObserver(() => { clearTimeout(trT); trT = setTimeout(syncTr, 60); }).observe(document.body, { childList: true, subtree: true });
-  document.addEventListener('click', async e => {
-    const b = e.target.closest && e.target.closest('.m-tr'); if (!b) return;
-    const p = b.parentNode.querySelector('p'); if (!p) return;
-    p.setAttribute('data-no-i18n', '');
-    if (b.dataset.on) { p.textContent = b.dataset.orig; delete b.dataset.on; b.textContent = 'Перевести'; return; }
-    b.textContent = 'Перевод…';
-    try {
-      const t = await translateText(b.dataset.orig, window.HK_LANG || 'ru');
-      p.textContent = t; b.dataset.on = '1'; b.textContent = 'Показать оригинал';
-    } catch (_) { b.textContent = 'Перевести'; toast('Перевод недоступен'); }
-  });
+  // Перевода сообщений нет: текст переписки не уходит во внешние сервисы. Удаляем кэш переводов прежних версий.
+  try { localStorage.removeItem('hk_trc'); } catch (_) {}
 
   /* ---------- toast ---------- */
   let toastT;
