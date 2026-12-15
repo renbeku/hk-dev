@@ -1,0 +1,61 @@
+// Вход в приложение по логину и паролю (пока нет SMS): регистрация, вход, перебор, выход, CSRF, видимость в панели.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { setup, Client, Authenticator, cli, tokenFrom } from './helpers.js';
+
+let app, db;
+before(async () => { ({ app, db } = await setup()); });
+after(async () => { await app.close(); await db.end(); });
+
+const form = (over = {}) => ({ login: 'aram.p', password: 'secret1', last: 'Petrosyan', first: 'Aram', mid: '', birth: '1990-06-05', sex: 'Мужской', city: 'Ереван', email: 'aram@example.com', phone: '', ...over });
+
+test('регистрация и вход по логину и паролю', async () => {
+  const c = new Client(app);
+  const r = await c.post('/api/app/auth/register', form());
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.json.me, { login: 'aram.p', name: 'Petrosyan Aram', city: 'Ереван', birth: '1990-06-05', sex: 'Мужской', role: 'patient' });
+  assert.equal((await c.get('/api/app/me')).json.login, 'aram.p', 'сеанс открыт сразу после регистрации');
+
+  const row = (await db.query(`SELECT pw_hash, email_enc, email_hash, phone_hash FROM users WHERE login = 'aram.p'`)).rows[0];
+  assert.match(row.pw_hash, /^scrypt\$/); assert.ok(!row.pw_hash.includes('secret1'), 'пароль не хранится открытым текстом');
+  assert.ok(row.email_enc && !row.email_enc.includes('aram@'), 'email зашифрован'); assert.equal(row.phone_hash, null);
+
+  assert.equal((await new Client(app).post('/api/app/auth/register', form({ email: 'other@example.com' }))).json.error, 'login_taken');
+  assert.equal((await new Client(app).post('/api/app/auth/register', form({ login: 'aram2', email: 'ARAM@example.com' }))).json.error, 'email_taken');
+  assert.equal((await new Client(app).post('/api/app/auth/register', form({ login: 'Bad Login', email: 'x@example.com' }))).status, 400, 'логин только из a-z, 0-9, . и _');
+  assert.equal((await new Client(app).post('/api/app/auth/register', form({ login: 'anna', email: 'anna@example.com', phone: '+37499111222', sex: 'Женский', first: 'Anna' }))).status, 200);
+
+  const bad = await new Client(app).post('/api/app/auth/login', { login: 'aram.p', password: 'wrong' });
+  assert.equal(bad.status, 401); assert.equal(bad.json.error, 'bad_credentials');
+  assert.equal((await new Client(app).post('/api/app/auth/login', { login: 'nobody', password: 'secret1' })).json.error, 'bad_credentials', 'тот же ответ, что и при неверном пароле');
+  const d = new Client(app);
+  const ok = await d.post('/api/app/auth/login', { login: ' ARAM.P ', password: 'secret1' });
+  assert.equal(ok.status, 200); assert.equal(ok.json.me.name, 'Petrosyan Aram');
+  assert.equal((await d.get('/api/app/me')).status, 200);
+  assert.equal((await d.post('/api/app/auth/logout')).status, 200);
+  assert.equal((await d.get('/api/app/me')).status, 401, 'после выхода сеанс закрыт');
+
+  const log = (await db.query(`SELECT action, result, reason FROM audit_log WHERE action IN ('app.register','app.login') ORDER BY id`)).rows;
+  assert.ok(log.some((x) => x.action === 'app.register' && x.result === 'ok'));
+  assert.ok(log.some((x) => x.action === 'app.login' && x.reason === 'bad_password'));
+  assert.ok(log.some((x) => x.action === 'app.login' && x.reason === 'unknown_login'));
+});
+
+test('перебор пароля: после 10 неудач вход по логину закрыт на 15 минут', async () => {
+  await db.query(`UPDATE users SET login_failures = 9 WHERE login = 'anna'`);
+  assert.equal((await new Client(app).post('/api/app/auth/login', { login: 'anna', password: 'wrong' })).status, 401);
+  const locked = await new Client(app).post('/api/app/auth/login', { login: 'anna', password: 'secret1' });
+  assert.equal(locked.status, 429); assert.equal(locked.json.error, 'login_locked', 'даже верный пароль не пускает, пока вход закрыт');
+  await db.query(`UPDATE users SET login_locked_until = now() - interval '1 second' WHERE login = 'anna'`);
+  assert.equal((await new Client(app).post('/api/app/auth/login', { login: 'anna', password: 'secret1' })).status, 200);
+});
+
+test('защита от подделки запросов и видимость в панели', async () => {
+  const res = await app.inject({ method: 'POST', url: '/api/app/auth/login', payload: { login: 'aram.p', password: 'secret1' } });
+  assert.equal(res.statusCode, 403, 'без заголовка X-HK-CSRF вход не принимается');
+  const k1 = new Authenticator(), k2 = new Authenticator(); const t = tokenFrom(cli('owner-init', 'Gor'));
+  const o = new Client(app); await o.enroll(t, k1); await o.enroll(t, k2);
+  const owner = new Client(app); await owner.login(k1);
+  const list = (await owner.get('/api/panel/accounts?kind=patient')).json;
+  assert.ok(list.some((a) => a.display_name === 'Petrosyan Aram'), 'новый аккаунт виден во вкладке «Аккаунты»');
+});

@@ -11,14 +11,25 @@
      Аккаунты с логином хранятся под ключом '@логин', с телефоном — под номером. Пароль хранится только как хеш PBKDF2. */
   const AUTH_MODE = 'login', BYLOGIN = AUTH_MODE === 'login', START = BYLOGIN ? 'login' : 'phone';
   const LOGIN_RE = /^[a-z0-9._]{3,20}$/, PW_MIN = 6;
-  const hashPw = async (pw, salt) => {
-    const enc = new TextEncoder(), s0 = salt ? Uint8Array.from(atob(salt), c => c.charCodeAt(0)) : crypto.getRandomValues(new Uint8Array(16));
-    const k = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']);
-    const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: s0, iterations: 150000 }, k, 256);
-    const b = x => btoa(String.fromCharCode(...new Uint8Array(x)));
-    return { s: b(s0), h: b(bits) };
+  /* Сервер: вход и регистрация по логину идут через API (аккаунты хранятся на сервере и видны в панели).
+     На устройстве остаётся только копия профиля для показа. Пароль на устройстве не хранится. */
+  const api = async (method, url, body) => {
+    try {
+      const r = await fetch('/api' + url, { method, credentials: 'same-origin', headers: { 'x-hk-csrf': '1', ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+      let j = null; try { j = await r.json(); } catch (_) {}
+      return { status: r.status, json: j || {} };
+    } catch (_) { return { status: 0, json: {} }; }
   };
-  const checkPw = async (a, pw) => { if (!a || !a.pw) return false; const r = await hashPw(pw, a.pw.s); let d = r.h.length ^ a.pw.h.length; for (let i = 0; i < r.h.length; i++) d |= r.h.charCodeAt(i) ^ (a.pw.h.charCodeAt(i) || 0); return d === 0; };
+  const apiErr = (r) => r.status === 0 ? 'Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.'
+    : r.json.error === 'login_locked' || r.status === 429 ? 'Слишком много попыток. Попробуйте через 15 минут.'
+    : r.status === 503 ? (r.json.message || 'Сервис временно недоступен. Попробуйте позже.')
+    : r.json.error === 'account_blocked' ? 'Аккаунт заблокирован. Обратитесь в поддержку.'
+    : 'Не получилось. Попробуйте ещё раз.';
+  // Профиль с сервера → локальная копия аккаунта (email и телефон сервер не возвращает: они у него зашифрованы).
+  const fromMe = (me, extra = {}) => {
+    const key = '@' + me.login, old = accts()[key] || {}, w = String(me.name || '').trim().split(/\s+/);
+    return { ...old, ...extra, phone: key, last: w[0] || '', first: w[1] || '', mid: w.slice(2).join(' '), birth: me.birth || old.birth || '', sex: me.sex || old.sex || '', country: 'Армения', city: me.city || old.city || '', emailOk: true, server: true };
+  };
   const telOf = a => String(a.phone).startsWith('@') ? (a.tel ? full(a.tel) : '') : full(a.phone);
   const SEED = { phone: '77123456', last: 'Morozova', first: 'Elena', mid: 'Sergeevna', birth: '1994-03-14', sex: 'Женский', city: 'Ереван', email: 'elena.morozova@example.com', emailOk: true, photo: 'assets/avatar_woman.jpg' };
   const CITIES = ['Ереван', 'Гюмри', 'Ванадзор', 'Вагаршапат', 'Абовян', 'Капан', 'Раздан', 'Армавир', 'Гавар', 'Артик', 'Чаренцаван', 'Севан', 'Масис', 'Арташат', 'Иджеван', 'Горис', 'Ашдарак', 'Дилижан', 'Джермук'];
@@ -223,9 +234,10 @@
     if (!lg || !pw) { $('auLoginErr').textContent = 'Введите логин и пароль'; return; }
     loginBusy = true; $('auLoginGo').disabled = true;
     try {
-      const a = accts()['@' + lg];
-      if (await checkPw(a, pw)) { LF.reset(); login(a); }
-      else { $('auLoginErr').textContent = 'Неверный логин или пароль'; LF.elements.pw.value = ''; LF.elements.pw.focus(); }
+      const r = await api('POST', '/app/auth/login', { login: lg, password: pw });
+      if (r.status === 200 && r.json.me) { const a = fromMe(r.json.me); saveAcct(a); LF.reset(); login(a); }
+      else if (r.status === 401) { $('auLoginErr').textContent = 'Неверный логин или пароль'; LF.elements.pw.value = ''; LF.elements.pw.focus(); }
+      else $('auLoginErr').textContent = apiErr(r);
     } finally { loginBusy = false; $('auLoginGo').disabled = false; }
   }
   $('auLoginGo').addEventListener('click', doLogin);
@@ -251,7 +263,6 @@
     let tel = '';
     if (BYLOGIN) {
       if (!LOGIN_RE.test(v('login'))) return regErr('Логин: от 3 до 20 символов — латинские буквы, цифры, точка или _', F.elements.login);
-      if (accts()['@' + v('login')]) return regErr('Этот логин уже занят', F.elements.login);
       if (F.elements.pw.value.length < PW_MIN) return regErr('Пароль: не короче 6 символов', F.elements.pw);
       if (F.elements.pw.value !== F.elements.pw2.value) return regErr('Пароли не совпадают', F.elements.pw2);
       tel = v('tel').replace(/\D/g, ''); if (tel.startsWith('374') && tel.length > 8) tel = tel.slice(3); tel = tel.replace(/^0+/, '');
@@ -268,11 +279,26 @@
     if (!sex) return regErr('Выберите пол');
     if (!v('city')) return regErr('Выберите город', F.elements.city);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v('email'))) return regErr('Укажите корректный email', F.elements.email);
-    if (emailTaken(v('email'), phone)) return regErr('Этот email уже зарегистрирован. Войдите по номеру телефона, привязанному к нему.', F.elements.email);
-    if (accts()[phone]) return regErr(BYLOGIN ? 'Этот логин уже занят' : 'На этот номер уже зарегистрирован аккаунт');
+    if (!BYLOGIN && emailTaken(v('email'), phone)) return regErr('Этот email уже зарегистрирован. Войдите по номеру телефона, привязанному к нему.', F.elements.email);
+    if (!BYLOGIN && accts()[phone]) return regErr('На этот номер уже зарегистрирован аккаунт');
     if (!$('auAgree').checked) return regErr('Нужно согласие на обработку персональных данных');
     const a = { phone, last: v('last'), first: v('first'), mid: v('mid'), birth: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, sex, country: 'Армения', city: v('city'), email: v('email'), emailOk: false, token: Math.random().toString(36).slice(2) + Date.now().toString(36), photo: null };
-    if (BYLOGIN) { regBusy = true; try { a.tel = tel; a.pw = await hashPw(F.elements.pw.value); } finally { regBusy = false; } F.elements.pw.value = F.elements.pw2.value = ''; }
+    if (BYLOGIN) {
+      regBusy = true; $('auReg').disabled = true; let r;
+      try { r = await api('POST', '/app/auth/register', { login: v('login'), password: F.elements.pw.value, last: a.last, first: a.first, mid: a.mid, birth: a.birth, sex, city: a.city, email: a.email, phone: tel ? '+374' + tel : '' }); }
+      finally { regBusy = false; $('auReg').disabled = false; }
+      if (r.status !== 200 || !r.json.me) {
+        const e = r.json.error;
+        if (e === 'login_taken') return regErr('Этот логин уже занят', F.elements.login);
+        if (e === 'email_taken') return regErr('Этот email уже зарегистрирован', F.elements.email);
+        if (e === 'phone_taken') return regErr('Этот номер телефона уже зарегистрирован', F.elements.tel);
+        if (e === 'bad_birth') return regErr('Проверьте дату рождения');
+        if (r.status === 400) return regErr('Проверьте данные анкеты');
+        return regErr(apiErr(r));
+      }
+      F.elements.pw.value = F.elements.pw2.value = '';
+      const s2 = fromMe(r.json.me, { email: a.email, tel }); saveAcct(s2); pending = s2; login(s2, true); toast('Добро пожаловать в HealKap'); return;
+    }
     if (!EMAIL_CONFIRM_ON) { a.emailOk = true; delete a.token; saveAcct(a); pending = a; login(a, true); toast('Добро пожаловать в HealKap'); return; } // без письма: email считается подтверждённым
     saveAcct(a); pending = a; showMail(a);
   });
@@ -409,7 +435,7 @@
     LF.reset(); $('auLoginErr').textContent = '';
     go(START); requestAnimationFrame(() => layer.classList.add('open'));
   }
-  window.hkLogout = () => { saveFromPatient(); try { ['hk_session', 'hk_fid', 'hk_lock'].forEach(k => localStorage.removeItem(k)); } catch (_) {} LOCK.hide(); open(); };
+  window.hkLogout = () => { const cur0 = accts()[LS.get('hk_session')]; if (cur0 && cur0.server) api('POST', '/app/auth/logout'); saveFromPatient(); try { ['hk_session', 'hk_fid', 'hk_lock'].forEach(k => localStorage.removeItem(k)); } catch (_) {} LOCK.hide(); open(); };
   document.addEventListener('submit', e => { if (e.target.id === 'piForm') setTimeout(saveFromPatient, 0); });
 
   /* ---------- ссылка подтверждения из письма ---------- */
@@ -419,4 +445,12 @@
   /* ---------- старт ---------- */
   const sess = LS.get('hk_session'), a0 = sess && accts()[sess];
   if (a0) { applyAcct(a0); if (LOCK.on()) LOCK.show('unlock'); } else { LS.set('hk_session', null); open(); }
+  // Аккаунт с сервера: проверяем сеанс. Сеанс закрыт (выход на другом устройстве, блокировка) — на экран входа;
+  // нет связи — работаем с сохранённой копией. Заодно обновляем профиль данными сервера.
+  if (a0 && a0.server) api('GET', '/app/me').then((r) => {
+    if (r.status === 401 || r.status === 403) { try { ['hk_session', 'hk_fid', 'hk_lock'].forEach(k => localStorage.removeItem(k)); } catch (_) {} LOCK.hide(); open(); }
+    else if (r.status === 200 && r.json.login) { const a = fromMe(r.json); saveAcct(a); applyAcct(a); }
+  });
+  // Прежний демо-аккаунт по логину без сервера (создан до подключения) — войти заново через сервер.
+  else if (a0 && BYLOGIN && String(sess).startsWith('@')) { try { localStorage.removeItem('hk_session'); } catch (_) {} open(); }
 })();
