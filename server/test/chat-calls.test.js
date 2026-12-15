@@ -1,0 +1,88 @@
+// Звонки между пациентом и врачом: вызов, ответ, отклонение, занято, пропущенный, итог в переписке.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { setup, Client, ENV } from './helpers.js';
+import { hmac } from '../src/crypto.js';
+
+let app, db;
+const U = {};
+const OFFER = 'v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\n', ANSWER = 'v=0\r\no=- 3 4 IN IP4 127.0.0.1\r\ns=-\r\n';
+before(async () => {
+  ({ app, db } = await setup());
+  const mk = async (name, phone, role) => {
+    const c = new Client(app);
+    assert.equal((await c.post('/api/app/auth/sms/verify', { phone, code: '123456', role })).status, 200);
+    const id = (await db.query('SELECT id FROM users WHERE phone_hash = $1', [hmac(ENV.HK_HMAC_KEY, phone)])).rows[0].id;
+    await db.query('UPDATE users SET display_name = $2 WHERE id = $1', [id, name]);
+    U[name] = { c, id };
+  };
+  await mk('Пациент', '+37499700001');
+  await mk('Чужой', '+37499700002');
+  await mk('Врач', '+37499700003', 'doctor');
+  U.chat = (await U['Пациент'].c.post('/api/app/chats', { to: U['Врач'].id })).json.id;
+});
+after(async () => { await app.close(); await db.end(); });
+const calls = async () => (await U['Пациент'].c.get(`/api/app/chats/${U.chat}/messages`)).json.messages.filter((m) => m.type === 'call');
+
+test('звонок: пациент звонит, врач видит входящий и отвечает, ответ доходит до звонящего, итог в переписке', async () => {
+  const P = U['Пациент'].c, D = U['Врач'].c;
+  assert.ok(Array.isArray((await P.get('/api/app/ice')).json.iceServers));
+  const r = await P.post(`/api/app/chats/${U.chat}/calls`, { video: true, offer: OFFER });
+  assert.equal(r.status, 200);
+  const inc = (await D.get('/api/app/calls/incoming')).json;
+  assert.equal(inc.id, r.json.id); assert.equal(inc.video, true); assert.equal(inc.offer, OFFER); assert.equal(inc.from.name, 'Пациент'); assert.equal(inc.chatId, U.chat);
+  assert.deepEqual((await P.get('/api/app/calls/incoming')).json, {}, 'у звонящего входящего нет');
+  assert.equal((await U['Чужой'].c.get(`/api/app/calls/${r.json.id}`)).status, 404);
+  assert.equal((await U['Чужой'].c.post(`/api/app/calls/${r.json.id}/answer`, { answer: ANSWER })).status, 409);
+  assert.equal((await P.get(`/api/app/calls/${r.json.id}`)).json.status, 'ringing');
+  assert.equal((await D.post(`/api/app/calls/${r.json.id}/answer`, { answer: ANSWER })).status, 200);
+  const s = (await P.get(`/api/app/calls/${r.json.id}`)).json;
+  assert.equal(s.status, 'active'); assert.equal(s.answer, ANSWER);
+  assert.equal((await D.get(`/api/app/calls/${r.json.id}`)).json.answer, null, 'ответ нужен только звонящему');
+  // занято: третий не дозвонится — здесь тот же пациент звонит повторно, его прежний вызов закрывается
+  await db.query(`UPDATE chat_calls SET answered_at = now() - interval '65 seconds' WHERE id = $1`, [r.json.id]);
+  assert.equal((await D.post(`/api/app/calls/${r.json.id}/end`, {})).status, 200);
+  assert.equal((await P.get(`/api/app/calls/${r.json.id}`)).json.status, 'ended');
+  const m = (await calls()).at(-1);
+  assert.equal(m.me, true); assert.deepEqual(m.call, { video: true, result: 'answered' }); assert.ok(m.duration >= 64);
+  assert.equal((await D.get('/api/app/chats')).json[0].last.type, 'call');
+  assert.equal((await D.post(`/api/app/calls/${r.json.id}/end`, {})).status, 200, 'повторное завершение не ошибка');
+  assert.equal((await calls()).length, 1, 'итог пишется один раз');
+});
+
+test('звонок: врач отклоняет, звонящий отменяет, пропущенный, занято', async () => {
+  const P = U['Пациент'].c, D = U['Врач'].c;
+  const a = (await P.post(`/api/app/chats/${U.chat}/calls`, { offer: OFFER })).json.id;
+  await D.post(`/api/app/calls/${a}/end`, { reason: 'declined' });
+  assert.equal((await P.get(`/api/app/calls/${a}`)).json.endReason, 'declined');
+  const b = (await D.post(`/api/app/chats/${U.chat}/calls`, { offer: OFFER })).json.id;
+  assert.ok(b, 'врач перезванивает пациенту по переписке');
+  await D.post(`/api/app/calls/${b}/end`, { reason: 'cancelled' });
+  assert.equal((await D.get(`/api/app/calls/${b}`)).json.endReason, 'cancelled');
+  const c = (await P.post(`/api/app/chats/${U.chat}/calls`, { offer: OFFER })).json.id;
+  await db.query(`UPDATE chat_calls SET created_at = now() - interval '2 minutes', caller_seen = now() WHERE id = $1`, [c]);
+  assert.deepEqual((await D.get('/api/app/calls/incoming')).json, {});
+  assert.equal((await P.get(`/api/app/calls/${c}`)).json.endReason, 'missed');
+  // врач занят звонком HealKap — пациенту «занято», и это видно в переписке
+  await db.query(`INSERT INTO hk_calls(user_id, offer) VALUES($1, $2)`, [U['Врач'].id, OFFER]);
+  const busy = await P.post(`/api/app/chats/${U.chat}/calls`, { offer: OFFER });
+  assert.equal(busy.status, 409); assert.equal(busy.json.error, 'busy');
+  await db.query(`UPDATE hk_calls SET status = 'ended' WHERE user_id = $1`, [U['Врач'].id]);
+  assert.deepEqual((await calls()).slice(-4).map((m) => [m.me, m.call.result]), [[true, 'declined'], [false, 'cancelled'], [true, 'missed'], [true, 'busy']]);
+});
+
+test('звонок: пропавший участник, посторонний не звонит, без возможности тарифа врач не звонит', async () => {
+  const P = U['Пациент'].c, D = U['Врач'].c;
+  const a = (await P.post(`/api/app/chats/${U.chat}/calls`, { offer: OFFER })).json.id;
+  await D.post(`/api/app/calls/${a}/answer`, { answer: ANSWER });
+  await db.query(`UPDATE chat_calls SET callee_seen = now() - interval '1 minute' WHERE id = $1`, [a]);
+  assert.equal((await P.get(`/api/app/calls/${a}`)).json.endReason, 'lost', 'врач пропал — звонок прерван');
+  assert.equal((await U['Чужой'].c.post(`/api/app/chats/${U.chat}/calls`, { offer: OFFER })).status, 404);
+  assert.equal((await P.post(`/api/app/chats/${U.chat}/calls`, { offer: 'not sdp' })).status, 400);
+  await db.query(`INSERT INTO account_feature_overrides(user_id, feature_key, value) VALUES($1, 'chat.reply', 'false')`, [U['Врач'].id]);
+  assert.equal((await D.post(`/api/app/chats/${U.chat}/calls`, { offer: OFFER })).json.error, 'reply_not_in_plan');
+  await db.query('DELETE FROM account_feature_overrides WHERE user_id = $1', [U['Врач'].id]);
+  await db.query(`UPDATE users SET status = 'suspended' WHERE id = $1`, [U['Врач'].id]);
+  assert.equal((await P.post(`/api/app/chats/${U.chat}/calls`, { offer: OFFER })).json.error, 'peer_unavailable');
+  await db.query(`UPDATE users SET status = 'active' WHERE id = $1`, [U['Врач'].id]);
+});
