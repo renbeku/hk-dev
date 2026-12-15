@@ -641,6 +641,17 @@
   // Сообщения HealKap: при запуске, после входа (открывается лента) и при каждом открытии списка чатов.
   window.addEventListener('screen', e => { if (e.detail === 'chats' || e.detail === 'feed') window.loadHK(); });
 
+  // Новые сообщения HealKap приходят сами: раз в минуту, пока приложение открыто, и сразу при возврате в приложение.
+  setInterval(() => { if (document.visibilityState === 'visible') window.loadHK(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') window.loadHK(); });
+  // Нажатие на push-уведомление: открыть чат HealKap (или ленту).
+  const openFromPush = async to => {
+    if (to === 'feed') { if (window.show) show('feed'); return; }
+    await loadHK(); if (chatOf('hk')) openChat('hk'); else if (window.show) show('chats');
+  };
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'hk-open') openFromPush(e.data.open); });
+  { const o = new URLSearchParams(location.search).get('open'); if (o) { history.replaceState(null, '', location.pathname); addEventListener('load', () => setTimeout(() => openFromPush(o), 300)); } }
+
   renderList();
   window.loadHK();
 })();

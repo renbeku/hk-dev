@@ -75,6 +75,8 @@ chmod 600 "$ENV_FILE"
 grep -q '^HK_PANEL_PATH=' "$ENV_FILE" || echo "HK_PANEL_PATH=$HK_PANEL_PATH" >> "$ENV_FILE"
 grep -q '^HK_ADMIN_PATH=' "$ENV_FILE" || echo "HK_ADMIN_PATH=$HK_ADMIN_PATH" >> "$ENV_FILE"
 grep -q '^HK_ENTRY_ENFORCE=' "$ENV_FILE" || echo "HK_ENTRY_ENFORCE=1" >> "$ENV_FILE"   # сервер сверяет адрес входа с ролью
+# Ключи push-уведомлений создаются один раз: если их сменить, устройствам придётся заново включать уведомления.
+grep -q '^HK_VAPID_PRIVATE_KEY=' "$ENV_FILE" || (cd "$HK_APP_DIR/server" && node src/cli.js gen-vapid) >> "$ENV_FILE"
 set -a; . "$ENV_FILE"; set +a
 APP_PW="$(echo "$HK_DATABASE_URL" | sed -E 's#^[^:]+://[^:]+:([^@]+)@.*#\1#')"
 OWNER_PW="$(echo "$HK_MIGRATE_DATABASE_URL" | sed -E 's#^[^:]+://[^:]+:([^@]+)@.*#\1#')"

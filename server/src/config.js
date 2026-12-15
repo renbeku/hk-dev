@@ -34,6 +34,9 @@ export function loadConfig() {
     // Мониторинг: диск для проверки свободного места и папка с резервными копиями (healkap-backup-*.tar.gz), читаемая службой.
     diskPath: env.HK_DISK_PATH || '/',
     backupDir: env.HK_BACKUP_DIR || '',
+    // Push-уведомления приложения (Web Push, VAPID). Без ключей уведомления выключены, остальное работает.
+    vapidPublicKey: env.HK_VAPID_PUBLIC_KEY || '',
+    vapidPrivateKey: env.HK_VAPID_PRIVATE_KEY || '',
     secureCookies: env.HK_INSECURE_COOKIES !== '1',
     trustProxy: env.HK_TRUST_PROXY !== '0',
   });

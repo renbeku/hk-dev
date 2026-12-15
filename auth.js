@@ -429,6 +429,7 @@
     layer.classList.remove('open'); setTimeout(() => { layer.hidden = true; }, 350);
     if (window.show) show('feed');
     if (window.loadHK) window.loadHK(); // сообщения и посты от HealKap для этого аккаунта
+    if (window.hkPushSync) window.hkPushSync(); // уведомления уже разрешены — привязать устройство к этому аккаунту
     if (!a.emailOk && EMAIL_CONFIRM_ON) setTimeout(() => toast('Подтвердите email: письмо со ссылкой отправлено'), 500);
     else if (!fresh) setTimeout(() => toast('С возвращением, ' + (a.first || '')), 500);
   }
@@ -437,7 +438,7 @@
     LF.reset(); $('auLoginErr').textContent = '';
     go(START); requestAnimationFrame(() => layer.classList.add('open'));
   }
-  window.hkLogout = () => { const cur0 = accts()[LS.get('hk_session')]; if (cur0 && cur0.server) api('POST', '/app/auth/logout'); saveFromPatient(); try { ['hk_session', 'hk_fid', 'hk_lock'].forEach(k => localStorage.removeItem(k)); } catch (_) {} LOCK.hide(); open(); };
+  window.hkLogout = () => { const cur0 = accts()[LS.get('hk_session')]; if (cur0 && cur0.server) (window.hkPushOff ? window.hkPushOff() : Promise.resolve()).finally(() => api('POST', '/app/auth/logout')); /* сначала отвязать уведомления этого устройства, пока вход ещё действует */ saveFromPatient(); try { ['hk_session', 'hk_fid', 'hk_lock'].forEach(k => localStorage.removeItem(k)); } catch (_) {} LOCK.hide(); open(); };
   document.addEventListener('submit', e => { if (e.target.id === 'piForm') setTimeout(saveFromPatient, 0); });
 
   /* ---------- ссылка подтверждения из письма ---------- */

@@ -60,3 +60,46 @@ if (window.navigator.standalone || matchMedia("(display-mode: standalone)").matc
     else set(null);
   }).catch(() => {});
 })();
+
+/* Push-уведомления: строка «Уведомления» в настройках. На iPhone работают в приложении, добавленном на экран «Домой» (iOS 16.4+).
+   Разрешение браузер спрашивает только после нажатия, поэтому включение — по кнопке; дальше подписка обновляется сама после входа. */
+(() => {
+  const row = document.getElementById('pushRow'), val = document.getElementById('pushVal');
+  const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const signedIn = () => { try { return String(JSON.parse(localStorage.getItem('hk_session')) || '').startsWith('@'); } catch (_) { return false; } };
+  const api = (url, body) => fetch('/api' + url, { method: body ? 'POST' : 'GET', credentials: 'same-origin', headers: { 'x-hk-csrf': '1', ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const keyBytes = k => { const s = atob(k.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((k.length + 3) % 4)); return Uint8Array.from(s, c => c.charCodeAt(0)); };
+  const show = t => { if (val) val.textContent = t; };
+  async function state() {
+    if (!row) return;
+    if (!supported()) return show(ios && !standalone() ? 'Нужна установка' : 'Недоступны');
+    if (Notification.permission === 'denied') return show('Запрещены');
+    const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && await reg.pushManager.getSubscription();
+    show(sub && Notification.permission === 'granted' ? 'Включены' : 'Выключены');
+  }
+  async function subscribe(ask) {
+    if (!supported() || !signedIn()) return false;
+    if (Notification.permission !== 'granted') { if (!ask) return false; if (await Notification.requestPermission() !== 'granted') return false; }
+    const r = await api('/public/push-key'); const key = r.ok ? (await r.json()).key : null; if (!key) return false;
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
+    const j = sub.toJSON(); return (await api('/app/push/subscribe', { endpoint: j.endpoint, keys: j.keys })).ok;
+  }
+  window.hkPushSync = () => subscribe(false).then(state).catch(() => {}); // после входа: тихо привязать устройство к аккаунту
+  window.hkPushOff = async () => { try { const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && await reg.pushManager.getSubscription(); if (sub) { await api('/app/push/unsubscribe', { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); } } catch (_) {} state(); };
+  if (row) row.addEventListener('click', async () => {
+    if (!supported()) {
+      if (ios && !standalone()) return openSheet('Уведомления', '<p class="sh-note">На iPhone уведомления приходят в приложение HealKap на экране «Домой». Добавьте его: «Поделиться» → «На экран «Домой»», откройте с иконки и включите уведомления здесь.</p>', 'push');
+      return toast('Этот браузер не поддерживает уведомления');
+    }
+    if (Notification.permission === 'denied') return toast(ios ? 'Разрешите уведомления: Настройки iPhone → HealKap → Уведомления' : 'Разрешите уведомления в настройках браузера для этого сайта');
+    const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && await reg.pushManager.getSubscription();
+    if (sub && Notification.permission === 'granted') { await window.hkPushOff(); return toast('Уведомления выключены'); }
+    try { toast(await subscribe(true) ? 'Уведомления включены' : 'Не удалось включить уведомления'); } catch (_) { toast('Не удалось включить уведомления'); }
+    state();
+  });
+  addEventListener('load', () => { state(); if (signedIn()) window.hkPushSync(); });
+})();

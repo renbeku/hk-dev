@@ -4,9 +4,16 @@ import { loadConfig } from './config.js';
 import { makePool, migrate } from './db.js';
 import { generateEncKeyPair, sha256, newToken } from './crypto.js';
 import { audit, revokeUserSessions, tx } from './lib.js';
+import { genVapidKeys } from './push.js';
 
 const [cmd, ...args] = process.argv.slice(2);
 
+// Ключи для push-уведомлений приложения (VAPID). Установщик добавляет их в файл настроек, если их там ещё нет.
+if (cmd === 'gen-vapid') {
+  const v = genVapidKeys();
+  console.log(`HK_VAPID_PUBLIC_KEY=${v.publicKey}\nHK_VAPID_PRIVATE_KEY=${v.privateKey}`);
+  process.exit(0);
+}
 if (cmd === 'gen-keys') {
   const k = generateEncKeyPair();
   console.log(`HK_ENC_PUBLIC_KEY=${k.publicKey}\nHK_ENC_PRIVATE_KEY=${k.privateKey}\nHK_HMAC_KEY=${newToken(32)}`);
@@ -65,6 +72,6 @@ try {
     });
     console.log(`Старые ключи и сеансы отозваны. Ссылка для двух новых ключей (${cfg.enrollMinutes} мин):\n${link(t)}`);
   } else {
-    console.log('Команды: gen-keys | migrate | owner-init [имя] | recovery-start <код> | recovery-complete');
+    console.log('Команды: gen-keys | gen-vapid | migrate | owner-init [имя] | recovery-start <код> | recovery-complete');
   }
 } finally { await db.end(); }
