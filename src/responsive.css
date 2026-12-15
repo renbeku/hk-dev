@@ -643,6 +643,13 @@ html[lang=ar] body *,html[lang=he] body *{unicode-bidi:plaintext}
 .au-seg button{height:38px;border-radius:555px;font-size:15px;font-weight:510;color:#fff;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);transition:background .2s,box-shadow .2s}
 .au-seg button.on{background:rgba(5,127,249,.28);border-color:rgba(5,127,249,.8);box-shadow:0 0 16px rgba(5,127,249,.35)}
 .pi-pw{position:relative}
+.pi-nick{position:relative}
+.au-nick{position:absolute;right:2px;top:31px;width:24px;height:24px;animation:nickIn .22s ease}
+.au-nick svg{width:24px;height:24px;display:block}
+.au-nick.free{color:#30c48d}.au-nick.taken{color:#ff4d4f}
+.pi-row .au-nick-msg{display:block;margin-top:4px;font-size:12px;line-height:16px;font-weight:510;color:#ff6b62}
+@keyframes nickIn{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
+
 .pi-row input.has-eye{padding-right:44px}
 .au-eye{position:absolute;right:-6px;top:22px;width:40px;height:40px;display:grid;place-items:center;color:rgba(255,255,255,.55);background:none;border:0;border-radius:50%}
 .au-eye svg{width:21px;height:21px}

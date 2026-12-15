@@ -93,6 +93,15 @@ test('медцентр: отказ с причиной, человек види�
   assert.equal((await new Client(app).post('/api/app/auth/login', { login: 'med_city', password: 'Secret12' })).status, 200);
 });
 
+test('проверка ника при вводе: свободен / занят, без учёта регистра', async () => {
+  const q = async (l) => (await app.inject({ method: 'GET', url: '/api/app/auth/login-available?login=' + encodeURIComponent(l) }));
+  assert.equal((await q('dr_house')).json().available, false);
+  assert.equal((await q('DR_House')).json().available, false, 'регистр не важен');
+  assert.equal((await q('free_nick')).json().available, true);
+  assert.equal((await q('a.b')).statusCode, 400, 'неверный формат не проверяется');
+  assert.equal((await q('ab')).statusCode, 400);
+});
+
 test('пациент по-прежнему входит сразу после регистрации', async () => {
   const c = new Client(app);
   const r = await c.post('/api/app/auth/register', { role: 'patient', login: 'pat_one', password: 'Secret12', last: 'Pat', first: 'One', birth: '1995-02-03', sex: 'Женский', city: 'Ереван', email: 'pat1@example.com' });

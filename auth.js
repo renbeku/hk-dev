@@ -121,7 +121,7 @@
       <p class="au-sub" id="auRegSub">${BYLOGIN ? 'Придумайте логин и пароль и расскажите немного о себе.' : `Расскажите немного о себе. Номер <b id="auRegPhone"></b>${SMS_CODE_ON ? ' подтверждён.' : ''}`}</p>
       ${BYLOGIN ? `<div class="au-seg au-role" role="radiogroup" aria-label="Тип аккаунта"><button type="button" data-role="patient" class="on">Пациент</button><button type="button" data-role="doctor">Врач</button><button type="button" data-role="clinic">Медцентр</button></div>` : ''}
       <form class="pi frost au-form" id="auForm" novalidate>
-        ${BYLOGIN ? `<label class="pi-row"><span>Логин</span><input name="login" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Латиница, цифры и _, 3–16 символов" maxlength="16"></label>
+        ${BYLOGIN ? `<label class="pi-row pi-nick"><span>Логин</span><input name="login" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Латиница, цифры и _, 3–16 символов" maxlength="16"><i class="au-nick" id="auNick" hidden></i><small class="au-nick-msg" id="auNickMsg" hidden>Этот логин уже занят</small></label>
         <label class="pi-row"><span>Пароль</span><input name="pw" type="password" autocomplete="new-password" placeholder="Латиница и цифры" maxlength="64"><span class="au-rules" id="auPwRules"><i data-r="len">8+ символов</i><i data-r="up">Заглавная буква</i><i data-r="dig">Цифра</i></span></label>
         <label class="pi-row"><span>Повторите пароль</span><input name="pw2" type="password" autocomplete="new-password" placeholder="Ещё раз" maxlength="64"></label>
         <label class="pi-row"><span>Номер телефона</span><input name="tel" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="Необязательно"></label>
@@ -316,7 +316,29 @@
   $('auCap').addEventListener('input', e => { const c = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c !== e.target.value) e.target.value = c; });
   function openReg() { if ($('auRegPhone')) $('auRegPhone').textContent = full(phone); $('auRegErr').textContent = ''; steps.reg.scrollTop = 0; newCaptcha(); go('reg'); }
   function regErr(t, el) { $('auRegErr').textContent = t; if (el) el.focus && el.focus(); }
-  F.elements.login && F.elements.login.addEventListener('input', e => { const c = e.target.value.replace(/[^A-Za-z0-9_]/g, '').slice(0, 16); if (c !== e.target.value) e.target.value = c; });
+  F.elements.login && F.elements.login.addEventListener('input', e => { const c = e.target.value.replace(/[^A-Za-z0-9_]/g, '').slice(0, 16); if (c !== e.target.value) e.target.value = c; checkNick(); });
+  /* Свободен ли логин: зелёная галочка — свободен, красный знак — занят. Проверка через 0,4 с после последней буквы. */
+  const NICK_OK = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M7.5 12.3l3 3 6-6.3" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const NICK_BAD = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M8.6 8.6l6.8 6.8M15.4 8.6l-6.8 6.8" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round"/></svg>';
+  let nickT = 0, nickSeq = 0, nickTaken = false;
+  function nickState(st) {
+    const i = $('auNick'); if (!i) return;
+    nickTaken = st === 'taken';
+    i.hidden = !st; i.className = 'au-nick ' + (st || ''); i.innerHTML = st === 'free' ? NICK_OK : st === 'taken' ? NICK_BAD : '';
+    i.setAttribute('aria-label', st === 'free' ? 'Логин свободен' : st === 'taken' ? 'Логин занят' : '');
+    $('auNickMsg').hidden = !nickTaken;
+    F.elements.login.classList.toggle('has-eye', !!st);
+  }
+  function checkNick() {
+    clearTimeout(nickT); const seq = ++nickSeq, lg = F.elements.login.value;
+    nickState(null);
+    if (!LOGIN_RE.test(lg)) return;
+    nickT = setTimeout(async () => {
+      const r = await api('GET', '/app/auth/login-available?login=' + encodeURIComponent(lg));
+      if (seq !== nickSeq || r.status !== 200) return;   // пока ждали ответа, логин уже изменили
+      nickState(r.json.available ? 'free' : 'taken');
+    }, 400);
+  }
   // Пароль: лишние символы не вводятся, подсказки под полем загораются по мере выполнения правил.
   if (F.elements.pw) {
     ['pw', 'pw2'].forEach(k => F.elements[k].addEventListener('input', e => { const c = e.target.value.replace(/[^A-Za-z0-9]/g, ''); if (c !== e.target.value) { e.target.value = c; regErr('В пароле можно только латинские буквы и цифры'); } }));
@@ -330,6 +352,7 @@
     let tel = '';
     if (BYLOGIN) {
       if (!LOGIN_RE.test(v('login'))) return regErr('Логин: от 3 до 16 символов — латинские буквы, цифры и _', F.elements.login);
+      if (nickTaken) return regErr('Этот логин уже занят', F.elements.login);
       if (pwProblem(F.elements.pw.value)) return regErr(pwProblem(F.elements.pw.value), F.elements.pw);
       if (F.elements.pw.value !== F.elements.pw2.value) return regErr('Пароли не совпадают', F.elements.pw2);
       tel = v('tel').replace(/\D/g, ''); if (tel.startsWith('374') && tel.length > 8) tel = tel.slice(3); tel = tel.replace(/^0+/, '');
@@ -381,7 +404,7 @@
         const e = r.json.error;
         newCaptcha();
         if (e === 'captcha_failed' || e === 'captcha_required') return regErr('Неверные символы с картинки. Введите символы с новой картинки', $('auCap'));
-        if (e === 'login_taken') return regErr('Этот логин уже занят', F.elements.login);
+        if (e === 'login_taken') { nickState('taken'); return regErr('Этот логин уже занят', F.elements.login); }
         if (e === 'email_taken') return regErr('Этот email уже зарегистрирован', F.elements.email);
         if (e === 'phone_taken') return regErr('Этот номер телефона уже зарегистрирован', F.elements.tel);
         if (e === 'bad_birth') return regErr('Проверьте дату рождения');

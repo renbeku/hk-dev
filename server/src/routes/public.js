@@ -142,6 +142,15 @@ export default async function (app) {
   // Регистрация: пациент — сразу входит; врач и медцентр — заявка на проверку (status 'pending'), войти можно после одобрения.
   const anyName = { type: 'string', minLength: 2, maxLength: 120, pattern: '^[^<>{}\\[\\]\\\\]+$' };
   const text = (n) => ({ type: 'string', maxLength: n });
+  // Проверка ника при вводе в форме регистрации: свободен или занят. Ответ тот же, что даёт и сама регистрация (login_taken).
+  app.get('/app/auth/login-available', {
+    config: { rateLimit: { max: Math.max(60, cfg.loginRateMax), timeWindow: '1 minute' } },
+    schema: { querystring: { type: 'object', required: ['login'], properties: { login: loginSchema } } },
+  }, async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return { available: !(await db.query('SELECT 1 FROM users WHERE login = $1', [req.query.login.toLowerCase()])).rows[0] };
+  });
+
   app.post('/app/auth/register', {
     preHandler: csrf,
     config: { rateLimit: { max: Math.max(5, Math.floor(cfg.loginRateMax / 2)), timeWindow: '1 minute' } },   // 5 в минуту при обычных настройках
