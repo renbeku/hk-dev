@@ -3,6 +3,7 @@
 import { audit, tx, HttpError } from '../lib.js';
 import { hmac, safeEqual } from '../crypto.js';
 import { requireConfirm } from '../guards.js';
+import { endpointAllowed, pushToUsers } from '../push.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const ROLES = ['patient', 'doctor', 'clinic', 'admin'];
@@ -157,7 +158,7 @@ export default async function (app) {
     const n = await normalize(req.body), c = await count(db, n.audience);
     const [exp, sig] = req.body.confirmToken.split('.');
     if (!c || !(Number(exp) > Date.now()) || !safeEqual(sig || '', digest(n, c, exp))) throw new HttpError(409, 'preview_mismatch');
-    return tx(db, async (q) => {
+    const sent = await tx(db, async (q) => {
       const p = (await q.query('INSERT INTO hk_posts(channels, body, location, audience, recipients, created_by) VALUES($1,$2,$3,$4,$5,$6) RETURNING id',
         [n.channels, n.text, n.location, n.audience, c, req.auth.user.id])).rows[0];
       for (const [i, id] of n.mediaIds.entries()) await q.query('INSERT INTO hk_post_media(post_id, media_id, pos) VALUES($1,$2,$3)', [p.id, id, i]);
@@ -166,6 +167,36 @@ export default async function (app) {
       await audit(q, { req, action: 'hk.message.send', targetType: 'hk_post', targetId: p.id, after: { channels: n.channels, audience: n.audience.type, recipients: c, attachments: n.mediaIds.length, location: !!n.location, text: n.text.slice(0, 500) }, reason: req.body.reason || 'hk_message' });
       return { id: p.id, recipients: c };
     });
+    // Push-уведомление получателям — после сохранения и в фоне: ответ панели не ждёт служб уведомлений.
+    notify(sent.id, n).catch((e) => app.log.warn({ err: e.message }, 'hk push'));
+    return sent;
+  });
+  const notify = async (postId, n) => {
+    const ids = (await db.query('SELECT user_id FROM hk_deliveries WHERE post_id = $1', [postId])).rows.map((r) => r.user_id);
+    const text = n.text ? (n.text.length > 140 ? n.text.slice(0, 139) + '…' : n.text) : n.mediaIds.length ? 'Новое вложение' : n.location ? 'Геолокация' : 'Новое сообщение';
+    // Открыть по нажатию: чат HealKap, а если сообщение только в ленту — ленту.
+    await pushToUsers(app, ids, { title: 'HealKap', body: text, tag: 'hk-' + postId, open: n.channels.includes('chat') ? 'hk' : 'feed' });
+  };
+
+  // ---- Push-уведомления: устройство сообщает адрес подписки; одна подписка — одно устройство. ----
+  app.get('/public/push-key', async () => ({ key: app.cfg.vapidPublicKey || null }));
+  const b64 = { type: 'string', minLength: 10, maxLength: 200, pattern: '^[A-Za-z0-9_-]+=*$' };
+  app.post('/app/push/subscribe', { preHandler: auth(), config: { rateLimit: { max: 20, timeWindow: '1 minute' } }, schema: { body: { type: 'object', required: ['endpoint', 'keys'], properties: {
+    endpoint: { type: 'string', maxLength: 1000 }, keys: { type: 'object', required: ['p256dh', 'auth'], properties: { p256dh: b64, auth: { ...b64, minLength: 16, maxLength: 64 } } } } } } }, async (req) => {
+    if (!endpointAllowed(req.body.endpoint)) throw new HttpError(400, 'bad_endpoint');
+    if (Buffer.from(req.body.keys.p256dh, 'base64url').length !== 65) throw new HttpError(400, 'bad_key');
+    const uid = req.auth.user.id;
+    await tx(db, async (q) => {
+      await q.query(`INSERT INTO push_subscriptions(user_id, endpoint, p256dh, auth) VALUES($1,$2,$3,$4)
+        ON CONFLICT (endpoint) DO UPDATE SET user_id = EXCLUDED.user_id, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth`, [uid, req.body.endpoint, req.body.keys.p256dh, req.body.keys.auth]);
+      // Не больше 10 устройств на аккаунт: самые старые подписки уходят.
+      await q.query(`DELETE FROM push_subscriptions WHERE user_id = $1 AND id NOT IN (SELECT id FROM push_subscriptions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 10)`, [uid]);
+    });
+    return { ok: true };
+  });
+  app.post('/app/push/unsubscribe', { preHandler: auth(), schema: { body: { type: 'object', required: ['endpoint'], properties: { endpoint: { type: 'string', maxLength: 1000 } } } } }, async (req) => {
+    await db.query('DELETE FROM push_subscriptions WHERE endpoint = $1 AND user_id = $2', [req.body.endpoint, req.auth.user.id]);
+    return { ok: true };
   });
 
   app.get('/panel/hk/messages', { preHandler: owner() }, async () =>

@@ -358,3 +358,12 @@ nav.tabs.many button { font-size:10px; padding:6px 1px; letter-spacing:-.2px; }
 .tabsub.pages .chip:active, .link:active, main a:active { opacity:.45; }
 /* Заголовки прямо на фоне (над карточками): лёгкая тень, чтобы не терялись на светлой или пёстрой картинке. */
 header.top h1, .owner-name, main > .row h2 { text-shadow:0 0 2px rgba(0,0,0,.8), 0 1px 3px rgba(0,0,0,.8), 0 0 16px rgba(0,0,0,.55); }
+
+/* Строки списков (аккаунты, админы, журналы): капсулы без углов, как в приложении.
+   Аватар крупнее и прижат к левому закруглению — по центру его дуги, текст не заходит под скругление. */
+.row-card, .card.log { border-radius:999px !important; }
+.row-card { padding:10px 26px 10px 10px; gap:14px; min-height:76px; }
+.row-card .avatar { width:56px; height:56px; font-size:21px; }
+.row-card .rc-text { min-width:0; flex:1; }
+.row-card .rc-text b { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; word-break:break-word; }
+.card.log { padding:16px 30px; }

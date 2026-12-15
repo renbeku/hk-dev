@@ -1,5 +1,5 @@
 /* HealKap — сервис-воркер: работает офлайн, но код всегда берёт свежим из сети */
-const SHELL = 'hk-shell-v101', RUNTIME = 'hk-runtime-v3';
+const SHELL = 'hk-shell-v102', RUNTIME = 'hk-runtime-v3';
 const FILES = ['./', 'index.html', 'style.css', 'liquid.css', 'figma.css', 'i18n.js', 'app.js', 'messenger.js', 'cabinet.js', 'sheets.js', 'auth.js', 'liquid.js', 'pwa.js',
   'assets/manifest.webmanifest', 'assets/icons/icon-192.png', 'assets/icons/icon-512.png', 'assets/icons/login-logo.png', 'assets/bg2.jpg'];
 
@@ -37,4 +37,25 @@ self.addEventListener('fetch', e => {
   } else if (/fonts\.(googleapis|gstatic)\.com$/.test(u.hostname)) {
     e.respondWith(staleWhileRevalidate(req, RUNTIME));
   }
+});
+
+/* Push-уведомления от HealKap: приходят, даже когда приложение закрыто. Текст зашифрован для этого устройства. */
+self.addEventListener('push', e => {
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch (_) { d = { body: e.data ? e.data.text() : '' }; }
+  const open = d.open === 'feed' ? 'feed' : 'hk';
+  e.waitUntil(self.registration.showNotification(d.title || 'HealKap', {
+    body: d.body || 'Новое сообщение', tag: d.tag || 'hk', renotify: true,
+    icon: 'assets/icons/icon-192.png', badge: 'assets/icons/icon-192.png', data: { open },
+  }));
+});
+/* Нажатие на уведомление: открываем приложение (или переходим в уже открытое) сразу в чат HealKap или ленту. */
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const open = (e.notification.data && e.notification.data.open) || 'hk';
+  e.waitUntil((async () => {
+    const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const c = list.find(w => new URL(w.url).origin === location.origin && /^\/(index\.html)?$/.test(new URL(w.url).pathname));
+    if (c) { await c.focus(); c.postMessage({ type: 'hk-open', open }); return; }
+    await self.clients.openWindow('./?open=' + open);
+  })());
 });
