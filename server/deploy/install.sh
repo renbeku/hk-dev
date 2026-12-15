@@ -135,6 +135,32 @@ set -a; . $ENV_FILE; set +a
 cd $HK_APP_DIR/server && exec node src/cli.js "\$@"
 CTL
 chmod 750 /usr/local/bin/healkap-ctl
+# Консоль сервера в панели владельца: отдельная служба от root, по умолчанию выключена.
+# Включение один раз в терминале: healkap-console on   (выключить: healkap-console off)
+cat > /etc/systemd/system/healkap-console.service <<UNIT
+[Unit]
+Description=HealKap server console (owner panel)
+After=network.target
+[Service]
+ExecStart=$(command -v python3) $HK_APP_DIR/server/deploy/console.py
+Environment=HK_CONSOLE_ALLOW_USER=$HK_USER HK_CONSOLE_CWD=$HK_APP_DIR HK_CONSOLE_SOCKET=/run/healkap-console/console.sock
+RuntimeDirectory=healkap-console
+RuntimeDirectoryMode=0750
+Restart=on-failure
+[Install]
+WantedBy=multi-user.target
+UNIT
+cat > /usr/local/bin/healkap-console <<'CTL'
+#!/usr/bin/env bash
+# Консоль сервера в панели владельца (кнопка в шапке панели).
+case "${1:-status}" in
+  on)  systemctl enable --now healkap-console && echo "Консоль включена: откройте её кнопкой в шапке панели." ;;
+  off) systemctl disable --now healkap-console && echo "Консоль выключена, открытые сеансы закрыты." ;;
+  status) systemctl is-active --quiet healkap-console && echo "Консоль включена." || echo "Консоль выключена. Включить: healkap-console on" ;;
+  *) echo "healkap-console on | off | status"; exit 1 ;;
+esac
+CTL
+chmod 750 /usr/local/bin/healkap-console
 systemctl daemon-reload && systemctl enable healkap-api && systemctl restart healkap-api
 
 log "7/8 Панель и nginx"
@@ -154,6 +180,19 @@ rsync -a --delete "$HK_APP_DIR/assets/" "$HK_WEB_ADMIN_DIR/p/app/assets/"
 panel_block() {
 cat <<BLK
 location = /$1 { return 301 /$1/; }
+location /$1/api/panel/console/ {
+  rewrite ^/$1/api/(.*)\$ /api/\$1 break;
+  proxy_pass http://127.0.0.1:$HK_PORT;
+  proxy_set_header X-HK-Entry "$2";
+  proxy_set_header Host \$host;
+  proxy_set_header X-Real-IP \$remote_addr;
+  proxy_set_header X-Forwarded-For \$remote_addr;
+  proxy_set_header X-Forwarded-Proto \$scheme;
+  proxy_buffering off;
+  proxy_read_timeout 1h;
+  client_max_body_size 1m;
+  add_header Cache-Control "no-store" always;
+}
 location /$1/api/ {
   rewrite ^/$1/api/(.*)\$ /api/\$1 break;
   proxy_pass http://127.0.0.1:$HK_PORT;
@@ -244,4 +283,5 @@ cat <<DONE
   2) Сохраните 10 кодов восстановления (показываются один раз).
   3) Перенос на другой сервер: см. server/docs/DEPLOY_AND_MIGRATION.md
   4) Перед боевым запуском: уберите HK_TEST_SMS_CODE из $ENV_FILE и подключите SMS-провайдера.
+  5) Консоль сервера в панели (кнопка в шапке) по умолчанию выключена. Включить: healkap-console on
 DONE

@@ -436,3 +436,47 @@ header.top h1, .owner-name, main > .row h2 { text-shadow:0 0 2px rgba(0,0,0,.8),
 .hk-acts { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
 .hk-acts .btn { width:100%; min-height:42px; }
 .hk-acts .hk-hide { grid-column:2; }
+
+/* Шапка владельца: круглые кнопки «Мониторинг» и «Консоль» справа */
+.top-acts { margin-left:auto; display:flex; gap:10px; flex:none; }
+.top h1, .top .owner-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.top-btn { position:relative; width:46px; height:46px; padding:0; border-radius:50%; border:1px solid rgba(255,255,255,.18); background:rgba(20,24,30,.55);
+  -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); display:flex; align-items:center; justify-content:center; color:#fff; cursor:pointer;
+  box-shadow:0 6px 18px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.15); -webkit-tap-highlight-color:transparent; transition:transform .15s, background .2s; }
+.top-btn:active { transform:scale(.92); }
+.top-btn.on { background:rgba(10,132,255,.35); border-color:rgba(64,156,255,.6); }
+.top-btn .ico { fill:none; stroke:#fff; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+.top-dot { position:absolute; top:8px; right:8px; width:9px; height:9px; border-radius:50%; background:#8e9aa8; border:1.5px solid #11161d; }
+.top-dot.ok { background:#30d158; box-shadow:0 0 6px #30d158; }
+.top-dot.warn { background:#ffd60a; box-shadow:0 0 6px #ffd60a; }
+.top-dot.crit { background:#ff453a; box-shadow:0 0 6px #ff453a; }
+
+/* Консоль сервера: окно снизу почти на весь экран, терминал и клавиши */
+html.term-open, html.term-open body { overflow:hidden; }
+.term { position:fixed; left:0; right:0; top:0; height:100dvh; z-index:60; background:rgba(0,0,0,.55); display:flex; align-items:flex-end; }
+.term-sheet { width:100%; max-width:760px; margin:0 auto; height:calc(100% - max(12px, env(safe-area-inset-top))); display:flex; flex-direction:column;
+  background:linear-gradient(180deg, #11161d, #0a0d12); border:1px solid rgba(255,255,255,.1); border-bottom:0; border-radius:32px 32px 0 0;
+  padding:14px 14px max(14px, env(safe-area-inset-bottom)); box-shadow:0 -20px 60px rgba(0,0,0,.6); }
+.term-head { display:flex; align-items:center; gap:10px; padding:2px 4px 12px; }
+.term-head .ti { width:38px; height:38px; border-radius:12px; background:#0a84ff; display:flex; align-items:center; justify-content:center; flex:none; }
+.term-head .ico { fill:none; stroke:#fff; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.term-title { min-width:0; }
+.term-title b { display:block; font-size:17px; }
+.term-title small { color:#8e9aa8; font-size:12.5px; display:flex; align-items:center; gap:6px; }
+.term-title small i { width:7px; height:7px; border-radius:50%; background:#8e9aa8; display:inline-block; }
+.term-title small i.ok { background:#30d158; } .term-title small i.warn { background:#ffd60a; } .term-title small i.off { background:#ff453a; }
+.term-close { margin-left:auto; width:40px; height:40px; border-radius:50%; border:1px solid rgba(255,255,255,.15); background:rgba(255,255,255,.07); display:flex; align-items:center; justify-content:center; cursor:pointer; padding:0; flex:none; }
+.term-screen { flex:1; min-height:120px; background:#000; border-radius:22px; border:1px solid rgba(255,255,255,.08); padding:10px 4px 10px 10px; overflow:hidden; }
+.term-screen .xterm { height:100%; }
+.keys { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:7px; margin-top:12px; }
+.key { min-width:0; height:46px; padding:0 4px; border-radius:14px; border:1px solid rgba(255,255,255,.14); background:rgba(255,255,255,.08); color:#fff;
+  font:600 13.5px -apple-system, BlinkMacSystemFont, system-ui, sans-serif; display:flex; align-items:center; justify-content:center; gap:5px; white-space:nowrap; overflow:hidden;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.1); cursor:pointer; -webkit-tap-highlight-color:transparent; touch-action:manipulation; transition:transform .1s, background .15s; }
+.key:active { transform:scale(.94); background:rgba(255,255,255,.16); }
+.key .ico { flex:none; fill:none; stroke:#fff; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.key.on { background:#0a84ff; border-color:#409cff; }
+.key.wide { grid-column:span 2; }
+.key.enter { grid-column:span 2; background:#0a84ff; border-color:#409cff; }
+.key.red { background:rgba(224,5,29,.55); border-color:rgba(255,90,90,.45); }
+@media (max-height:560px) { .key { height:38px; } .keys { gap:5px; margin-top:8px; } }
+html.term-open .modal { z-index:70; }
