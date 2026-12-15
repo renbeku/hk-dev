@@ -109,4 +109,24 @@ export default async function (app) {
     await audit(db, { req, action: 'clinical.access_denied', targetType: 'route', targetId: req.url.split('?')[0], reason: 'clinical data is not available to the panel', result: 'denied' });
     throw new HttpError(403, 'clinical_data_forbidden');
   }
+
+  // ---- Регистрации врачей и медцентров: заявка ждёт проверки, войти можно после одобрения ----
+  app.get('/registrations', { preHandler: app.panel({ perm: 'verify_review' }), schema: { querystring: { type: 'object', properties: { status: { enum: ['pending', 'approved', 'rejected'] } } } } }, async (req) =>
+    (await db.query(`SELECT r.user_id AS id, r.role, r.data, r.status, r.note, r.created_at, r.decided_at, u.login, u.status AS user_status
+      FROM registration_requests r JOIN users u ON u.id = r.user_id WHERE r.status = $1 ORDER BY r.created_at ${req.query.status === 'pending' || !req.query.status ? 'ASC' : 'DESC'} LIMIT 200`,
+      [req.query.status || 'pending'])).rows);
+  const decide = (approve) => async (req) => {
+    const note = approve ? (req.body?.reason || '').trim().slice(0, 1000) || null : validateReason(req.body?.reason);
+    return tx(db, async (q) => {
+      const r = (await q.query(`UPDATE registration_requests SET status = $2, note = $3, decided_by = $4, decided_at = now()
+        WHERE user_id = $1 AND status = ANY($5) RETURNING role`, [req.params.id, approve ? 'approved' : 'rejected', note, req.auth.user.id, approve ? ['pending', 'rejected'] : ['pending']])).rows[0];
+      if (!r) throw new HttpError(404, 'not_found');
+      await q.query(`UPDATE users SET status = $2 WHERE id = $1 AND status IN ('pending','rejected')`, [req.params.id, approve ? 'active' : 'rejected']);
+      await audit(q, { req, action: approve ? 'registration.approve' : 'registration.reject', targetType: 'user', targetId: req.params.id, after: { role: r.role }, reason: note || undefined });
+      return { ok: true };
+    });
+  };
+  const decSchema = { params: { type: 'object', properties: { id: uuid } }, body: { type: 'object', properties: { reason: { type: 'string', maxLength: 1000 } } } };
+  app.post('/registrations/:id/approve', { preHandler: app.panel({ perm: 'verify_review' }), schema: decSchema }, decide(true));
+  app.post('/registrations/:id/reject', { preHandler: app.panel({ perm: 'verify_review' }), schema: decSchema }, decide(false));
 }

@@ -1,0 +1,110 @@
+// Регистрация врачей и медцентров с проверкой модератором и капча при любой регистрации.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { setup, Client, Authenticator, cli, tokenFrom, solveCaptcha } from './helpers.js';
+import { makeCaptcha } from '../src/captcha.js';
+
+let app, db;
+const S = {};
+before(async () => {
+  ({ app, db } = await setup());
+  const token = tokenFrom(cli('owner-init', 'Gor'));
+  S.k1 = new Authenticator();
+  const c = new Client(app); await c.enroll(token, S.k1); await c.enroll(token, new Authenticator());
+  S.owner = new Client(app); await S.owner.login(S.k1); await S.owner.stepup(S.k1);
+  for (const [name, perms] of [['mod', ['verify_review']], ['rec', ['records']]]) {
+    const inv = await S.owner.post('/api/panel/admins/invite', { name: 'Admin ' + name, permissions: perms });
+    const k = new Authenticator(); S[name] = new Client(app);
+    await S[name].enroll(tokenFrom(inv.json.inviteLink), k); await S[name].login(k);
+  }
+});
+after(async () => { await app.close(); await db.end(); });
+
+const base = { password: 'Secret12', city: 'Ереван', phone: '+37499555000' };
+const doctor = (over = {}) => ({ ...base, role: 'doctor', login: 'dr_house', email: 'dr@example.com', last: 'House', first: 'Greg', mid: '', specialty: 'Терапевт', experience: 12, license: 'AM-123', about: 'Терапия', ...over });
+const clinic = (over = {}) => ({ ...base, role: 'clinic', login: 'med_city', email: 'clinic@example.com', phone: '+37499555001', clinicName: 'Мед Сити', address: 'Абовяна 1', contact: 'Анна', ...over });
+
+test('капча: картинка PNG, без неё и с неверным ответом регистрации нет, каждая картинка — одна попытка', async () => {
+  const { text, png } = makeCaptcha();
+  assert.match(text, /^[A-Z0-9]{5}$/); assert.equal(png.subarray(1, 4).toString(), 'PNG');
+  const r = await app.inject({ method: 'GET', url: '/api/app/auth/captcha' });
+  assert.equal(r.statusCode, 200); assert.match(r.json().image, /^data:image\/png;base64,/); assert.equal(r.headers['cache-control'], 'no-store');
+  assert.ok(!JSON.stringify(r.json()).includes((await db.query('SELECT answer_hash FROM captchas WHERE id = $1', [r.json().id])).rows[0].answer_hash), 'ответ не отдаётся');
+
+  const form = { login: 'cap_user', password: 'Secret12', last: 'Cap', first: 'User', birth: '1990-01-01', sex: 'Мужской', city: 'Ереван', email: 'cap@example.com' };
+  assert.equal((await new Client(app).post('/api/app/auth/register', { ...form, noCaptcha: true })).json.error, 'captcha_required');
+  const cap = await solveCaptcha(app);
+  assert.equal((await new Client(app).post('/api/app/auth/register', { ...form, captchaId: cap.captchaId, captchaAnswer: 'WRONG' })).json.error, 'captcha_failed');
+  assert.equal((await new Client(app).post('/api/app/auth/register', { ...form, ...cap })).json.error, 'captcha_failed', 'после неудачной попытки картинка уже не действует');
+  const ok = await solveCaptcha(app);
+  assert.equal((await new Client(app).post('/api/app/auth/register', { ...form, captchaId: ok.captchaId, captchaAnswer: ' test ' })).status, 200, 'регистр и пробелы не важны');
+  assert.equal((await db.query('SELECT count(*)::int n FROM captchas WHERE id = $1', [ok.captchaId])).rows[0].n, 0, 'решённая капча удалена');
+  // SMS-вход нового пользователя тоже с капчей; уже зарегистрированному капча не нужна
+  assert.equal((await new Client(app).post('/api/app/auth/sms/verify', { phone: '+37499555099', code: '123456', noCaptcha: true })).json.error, 'captcha_required');
+  assert.equal((await new Client(app).post('/api/app/auth/sms/verify', { phone: '+37499555099', code: '123456' })).status, 200);
+  assert.equal((await new Client(app).post('/api/app/auth/sms/verify', { phone: '+37499555099', code: '123456', noCaptcha: true })).status, 200);
+  assert.equal((await new Client(app).req('POST', '/api/app/auth/sms/verify', { phone: '+37499555098', code: '123456', role: 'doctor' })).status, 400, 'врачом через SMS не стать');
+});
+
+test('врач: заявка на проверке, войти нельзя; одобрение открывает вход', async () => {
+  const r = await new Client(app).post('/api/app/auth/register', doctor());
+  assert.equal(r.status, 200); assert.equal(r.json.pending, true); assert.equal(r.json.me, undefined, 'сеанса нет');
+  const u = (await db.query(`SELECT id, role, status, display_name, birth FROM users WHERE login = 'dr_house'`)).rows[0];
+  assert.deepEqual([u.role, u.status, u.display_name, u.birth], ['doctor', 'pending', 'House Greg', null]);
+  const p = (await db.query('SELECT kind, specialty, experience_years FROM profiles WHERE user_id = $1', [u.id])).rows[0];
+  assert.deepEqual(p, { kind: 'doctor', specialty: 'Терапевт', experience_years: 12 });
+
+  const l = await new Client(app).post('/api/app/auth/login', { login: 'dr_house', password: 'Secret12' });
+  assert.equal(l.status, 403); assert.equal(l.json.error, 'pending_review');
+  assert.equal((await new Client(app).post('/api/app/auth/register', doctor({ email: 'x@example.com' }))).json.error, 'login_taken');
+  assert.equal((await new Client(app).post('/api/app/auth/register', doctor({ login: 'dr_nospec', email: 'y@example.com', specialty: '' }))).status, 400, 'специальность обязательна');
+  assert.equal((await new Client(app).post('/api/app/auth/register', doctor({ login: 'dr_nophone', email: 'z@example.com', phone: '' }))).status, 400, 'телефон обязателен');
+
+  // Счётчики и список у модератора; админ без права проверки не видит
+  assert.equal((await S.owner.get('/api/panel/dashboard')).json.pendingRegistrations, 1);
+  assert.equal((await S.mod.get('/api/panel/dashboard')).json.queue.registrations, 1);
+  assert.equal((await S.rec.get('/api/panel/registrations')).status, 403);
+  const list = (await S.mod.get('/api/panel/registrations?status=pending')).json;
+  assert.equal(list.length, 1);
+  assert.equal(list[0].id, u.id); assert.equal(list[0].login, 'dr_house');
+  assert.deepEqual(list[0].data, { name: 'House Greg', city: 'Ереван', phone: '+37499555000', email: 'dr@example.com', license: 'AM-123', about: 'Терапия', specialty: 'Терапевт', experience: 12 });
+
+  assert.equal((await S.mod.post(`/api/panel/registrations/${u.id}/approve`, {})).status, 200);
+  assert.equal((await S.mod.post(`/api/panel/registrations/${u.id}/approve`, {})).status, 404, 'повторно не одобряется');
+  const ok = await new Client(app).post('/api/app/auth/login', { login: 'dr_house', password: 'Secret12' });
+  assert.equal(ok.status, 200); assert.equal(ok.json.me.role, 'doctor');
+  const a = (await db.query(`SELECT action, target_id FROM audit_log WHERE action = 'registration.approve'`)).rows;
+  assert.equal(a.length, 1); assert.equal(a[0].target_id, u.id);
+  assert.equal((await S.owner.get('/api/panel/dashboard')).json.pendingRegistrations, 0);
+});
+
+test('медцентр: отказ с причиной, человек видит причину при входе; владелец может одобрить позже', async () => {
+  const r = await new Client(app).post('/api/app/auth/register', clinic());
+  assert.equal(r.json.pending, true);
+  const u = (await db.query(`SELECT id, role, display_name FROM users WHERE login = 'med_city'`)).rows[0];
+  assert.deepEqual([u.role, u.display_name], ['clinic', 'Мед Сити']);
+  assert.equal((await db.query('SELECT address FROM profiles WHERE user_id = $1', [u.id])).rows[0].address, 'Абовяна 1');
+  assert.equal((await S.mod.post(`/api/panel/registrations/${u.id}/reject`, {})).status, 400, 'без причины нельзя');
+  assert.equal((await S.mod.post(`/api/panel/registrations/${u.id}/reject`, { reason: 'Нет лицензии' })).status, 200);
+  const l = await new Client(app).post('/api/app/auth/login', { login: 'med_city', password: 'Secret12' });
+  assert.equal(l.status, 403); assert.equal(l.json.error, 'registration_rejected'); assert.equal(l.json.note, 'Нет лицензии');
+  assert.equal((await S.mod.get('/api/panel/registrations?status=rejected')).json.length, 1);
+  assert.equal((await S.owner.post(`/api/panel/registrations/${u.id}/approve`, { reason: 'Лицензию прислали' })).status, 200);
+  assert.equal((await new Client(app).post('/api/app/auth/login', { login: 'med_city', password: 'Secret12' })).status, 200);
+});
+
+test('проверка ника при вводе: свободен / занят, без учёта регистра', async () => {
+  const q = async (l) => (await app.inject({ method: 'GET', url: '/api/app/auth/login-available?login=' + encodeURIComponent(l) }));
+  assert.equal((await q('dr_house')).json().available, false);
+  assert.equal((await q('DR_House')).json().available, false, 'регистр не важен');
+  assert.equal((await q('free_nick')).json().available, true);
+  assert.equal((await q('a.b')).statusCode, 400, 'неверный формат не проверяется');
+  assert.equal((await q('ab')).statusCode, 400);
+});
+
+test('пациент по-прежнему входит сразу после регистрации', async () => {
+  const c = new Client(app);
+  const r = await c.post('/api/app/auth/register', { role: 'patient', login: 'pat_one', password: 'Secret12', last: 'Pat', first: 'One', birth: '1995-02-03', sex: 'Женский', city: 'Ереван', email: 'pat1@example.com' });
+  assert.equal(r.status, 200); assert.equal(r.json.me.role, 'patient');
+  assert.equal((await c.get('/api/app/me')).status, 200);
+});

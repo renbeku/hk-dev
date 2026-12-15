@@ -533,3 +533,9 @@ html.term-open .modal { z-index:70; }
 .bk-text small { color:var(--muted); }
 .bk-dl { display:flex; align-items:center; gap:6px; }
 .bk-note { margin:0; font-size:13px; }
+/* Заявки на регистрацию врачей и медцентров */
+.reg-list { display:grid; gap:12px; }
+.reg-list > .reg-card { display:grid; gap:12px; padding:18px 22px; margin:0; border:1px solid var(--stroke); }
+.reg-lines { display:grid; gap:6px; }
+.reg-line { display:grid; grid-template-columns:minmax(110px, 34%) minmax(0, 1fr); gap:10px; font-size:15px; }
+.reg-line span:last-child { overflow-wrap:anywhere; white-space:pre-wrap; }

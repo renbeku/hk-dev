@@ -5,7 +5,8 @@ import path from 'node:path';
 import pg from 'pg';
 import { migrate, makePool } from '../src/db.js';
 import { buildApp } from '../src/app.js';
-import { generateEncKeyPair } from '../src/crypto.js';
+import { generateEncKeyPair, hmac } from '../src/crypto.js';
+import { captchaHash } from '../src/captcha.js';
 
 export const ORIGIN = 'https://healk.site';
 export const RP = 'healk.site';
@@ -74,6 +75,14 @@ export class Authenticator {
 }
 
 // ---- HTTP-клиент с хранилищем cookie ----
+// Капча для тестов: берём настоящую, но записываем в базу известный ответ.
+export async function solveCaptcha(app, answer = 'TEST') {
+  const r = await app.inject({ method: 'GET', url: '/api/app/auth/captcha' });
+  const id = r.json().id;
+  await app.db.query('UPDATE captchas SET answer_hash = $2 WHERE id = $1', [id, captchaHash(ENV.HK_HMAC_KEY, id, answer)]);
+  return { captchaId: id, captchaAnswer: answer };
+}
+
 export class Client {
   constructor(app) { this.app = app; this.jar = {}; }
   async req(method, url, body, ctype) {
@@ -87,7 +96,24 @@ export class Client {
   }
   get(u) { return this.req('GET', u); }
   upload(u, buf) { return this.req('POST', u, buf, 'application/octet-stream'); }
-  post(u, b = {}) { return this.req('POST', u, b); }
+  // Регистрация в тестах: капча решается сама (ответ подменяется в базе), если тест не передал свою или noCaptcha.
+  // Врач и медцентр через тестовый SMS-вход сразу не создаются (сервер разрешает только пациента), поэтому
+  // тестовый клиент заводит пациента и переводит его в нужную роль, как будто заявка уже одобрена.
+  async post(u, b = {}) {
+    if (/\/api\/app\/auth\/(register|sms\/verify)$/.test(u) && b && typeof b === 'object') {
+      if (b.noCaptcha) { const { noCaptcha, ...rest } = b; b = rest; } else if (!('captchaId' in b)) b = { ...b, ...(await solveCaptcha(this.app)) };
+      if (u.endsWith('/sms/verify') && ['doctor', 'clinic'].includes(b.role)) {
+        const { role, specialty, ...rest } = b;
+        const r = await this.req('POST', u, { ...rest, role: 'patient' });
+        if (r.status === 200) {
+          const id = (await this.app.db.query(`UPDATE users SET role = $2 WHERE phone_hash = $1 RETURNING id`, [hmac(ENV.HK_HMAC_KEY, b.phone), role])).rows[0].id;
+          await this.app.db.query('INSERT INTO profiles(user_id, kind, specialty) VALUES($1,$2,$3) ON CONFLICT DO NOTHING', [id, role, specialty || '']);
+        }
+        return r;
+      }
+    }
+    return this.req('POST', u, b);
+  }
   put(u, b) { return this.req('PUT', u, b); }
   patch(u, b) { return this.req('PATCH', u, b); }
 

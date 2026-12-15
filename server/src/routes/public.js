@@ -5,6 +5,7 @@ import { hmac, encrypt, safeEqual } from '../crypto.js';
 import { audit, tx, HttpError, createSession } from '../lib.js';
 import { APP_COOKIE } from '../guards.js';
 import { entitlements } from './billing.js';
+import { makeCaptcha, captchaHash } from '../captcha.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 
@@ -65,7 +66,24 @@ export default async function (app) {
         ORDER BY priority DESC, p.created_at DESC LIMIT 100`, [off])).rows;
   });
 
-  // ---- Вход в приложение по SMS (пациент/врач/клиника). К панели отношения не имеет. ----
+  // ---- Капча: нужна при любой регистрации. Картинка PNG, ответ проверяется один раз, живёт 10 минут. ----
+  app.get('/app/auth/captcha', { config: { rateLimit: { max: Math.max(30, cfg.loginRateMax), timeWindow: '1 minute' } } }, async (req, reply) => {
+    await db.query('DELETE FROM captchas WHERE expires_at < now()');
+    const c = makeCaptcha();
+    const id = (await db.query("INSERT INTO captchas(answer_hash, expires_at) VALUES('', now() + interval '10 minutes') RETURNING id")).rows[0].id;
+    await db.query('UPDATE captchas SET answer_hash = $2 WHERE id = $1', [id, captchaHash(cfg.hmacKey, id, c.text)]);
+    reply.header('Cache-Control', 'no-store');
+    return { id, image: 'data:image/png;base64,' + c.png.toString('base64') };
+  });
+  const captchaFields = { captchaId: uuid, captchaAnswer: { type: 'string', minLength: 1, maxLength: 12 } };
+  const checkCaptcha = async (b) => {
+    if (!b.captchaId || !b.captchaAnswer) throw new HttpError(400, 'captcha_required');
+    const c = (await db.query('DELETE FROM captchas WHERE id = $1 RETURNING answer_hash, expires_at', [b.captchaId])).rows[0];   // одна попытка
+    if (!c || new Date(c.expires_at) < new Date() || !safeEqual(c.answer_hash, captchaHash(cfg.hmacKey, b.captchaId, b.captchaAnswer))) throw new HttpError(400, 'captcha_failed');
+  };
+
+  // ---- Вход в приложение по SMS (пока не подключён). Новый аккаунт здесь — только пациент и только с капчей;
+  // врачи и медцентры регистрируются через анкету с проверкой модератором. ----
   const phoneSchema = { type: 'string', pattern: '^\\+374\\d{8}$' };
   app.post('/app/auth/sms/request', { config: { rateLimit: { max: 5, timeWindow: '1 minute' } }, schema: { body: { type: 'object', required: ['phone'], properties: { phone: phoneSchema } } } }, async () => {
     if (!cfg.testSmsCode) throw new HttpError(501, 'sms_provider_not_configured');
@@ -73,7 +91,7 @@ export default async function (app) {
   });
   app.post('/app/auth/sms/verify', {
     config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
-    schema: { body: { type: 'object', required: ['phone', 'code'], additionalProperties: false, properties: { phone: phoneSchema, code: { type: 'string', maxLength: 10 }, role: { enum: ['patient', 'doctor', 'clinic'] }, name: { type: 'string', maxLength: 80 }, email: { type: 'string', format: 'email', maxLength: 120 }, city: { type: 'string', maxLength: 80 }, specialty: { type: 'string', maxLength: 80 } } } },
+    schema: { body: { type: 'object', required: ['phone', 'code'], additionalProperties: false, properties: { phone: phoneSchema, code: { type: 'string', maxLength: 10 }, role: { enum: ['patient'] }, name: { type: 'string', maxLength: 80 }, email: { type: 'string', format: 'email', maxLength: 120 }, city: { type: 'string', maxLength: 80 }, ...captchaFields } } },
   }, async (req, reply) => {
     if (!cfg.testSmsCode) throw new HttpError(501, 'sms_provider_not_configured');
     if (!safeEqual(req.body.code, cfg.testSmsCode)) {
@@ -85,44 +103,77 @@ export default async function (app) {
     if (!u) {
       const am = (await db.query("SELECT value FROM platform_settings WHERE key = 'auth_methods'")).rows[0]?.value;
       if (am && am.phoneRegistration === false) throw new HttpError(403, 'phone_registration_disabled');
-      // Роль суперадмина/админа через регистрацию получить нельзя: схема допускает только три роли.
-      const role = req.body.role || 'patient';
+      await checkCaptcha(req.body);
+      const role = 'patient';
       const em = req.body.email ? req.body.email.trim().toLowerCase() : null;
       u = await tx(db, async (q) => {
         const r = (await q.query(`INSERT INTO users(role, display_name, phone_hash, phone_enc, email_hash, email_enc, city) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id, status`, [role, req.body.name || '', ph, encrypt(req.body.phone, cfg.encPublicKey, 'users.phone'), em ? hmac(cfg.hmacKey, 'email:' + em) : null, em ? encrypt(em, cfg.encPublicKey, 'users.email') : null, (req.body.city || '').trim()])).rows[0];
-        if (role !== 'patient') await q.query('INSERT INTO profiles(user_id, kind, specialty) VALUES($1,$2,$3)', [r.id, role, (req.body.specialty || '').trim()]);
         return r;
       });
     }
-    if (u.status !== 'active') throw new HttpError(403, 'account_blocked');
+    await statusGate(u);
     const s = await createSession(db, cfg, req, u.id, 'app');
     reply.setCookie(APP_COOKIE, s.token, appCookie());
     return { ok: true };
   });
 
   // ---- Вход в приложение по логину и паролю (пока нет SMS). Аккаунт — пациент; врачей и клиники заводит панель. ----
-  const loginSchema = { type: 'string', pattern: '^[a-z0-9._]{3,20}$' };
-  const pwSchema = { type: 'string', minLength: 6, maxLength: 128 };
+  // Ник: латинские буквы, цифры и _, от 3 до 16 символов (без учёта регистра: хранится строчными).
+  // Пароль: от 8 символов, только латинские буквы и цифры, хотя бы одна цифра и одна заглавная буква.
+  // Старые аккаунты (с точкой в нике или коротким паролем) входят как раньше: правила действуют только при регистрации.
+  const loginSchema = { type: 'string', pattern: '^[A-Za-z0-9_]{3,16}$' };
+  const pwSchema = { type: 'string', minLength: 8, maxLength: 64, pattern: '^(?=.*[0-9])(?=.*[A-Z])[A-Za-z0-9]+$' };
   const nameSchema = { type: 'string', maxLength: 40, pattern: "^[A-Za-z]+(?:[ '\\-][A-Za-z]+)*$" };
   // Простые запросы с другого сайта не пройдут: нужен нестандартный заголовок (браузер требует предварительную проверку CORS).
   const csrf = async (req) => { if (req.headers['x-hk-csrf'] !== '1') throw new HttpError(403, 'csrf'); };
   const meOf = (u) => ({ login: u.login, name: u.display_name, city: u.city, birth: u.birth ? new Date(u.birth).toISOString().slice(0, 10) : null, sex: u.sex, role: u.role });
   const ME_COLS = 'id, login, display_name, city, birth, sex, role, status';
+  // Вход только для активных. Заявка врача или медцентра на проверке / отклонена — понятная причина вместо «заблокирован».
+  async function statusGate(u) {
+    if (u.status === 'active') return;
+    if (u.status === 'pending') throw new HttpError(403, 'pending_review');
+    if (u.status === 'rejected') {
+      const note = (await db.query('SELECT note FROM registration_requests WHERE user_id = $1', [u.id])).rows[0]?.note || '';
+      throw new HttpError(403, 'registration_rejected', { note });
+    }
+    throw new HttpError(403, 'account_blocked');
+  }
+
+  // Регистрация: пациент — сразу входит; врач и медцентр — заявка на проверку (status 'pending'), войти можно после одобрения.
+  const anyName = { type: 'string', minLength: 2, maxLength: 120, pattern: '^[^<>{}\\[\\]\\\\]+$' };
+  const text = (n) => ({ type: 'string', maxLength: n });
+  // Проверка ника при вводе в форме регистрации: свободен или занят. Ответ тот же, что даёт и сама регистрация (login_taken).
+  app.get('/app/auth/login-available', {
+    config: { rateLimit: { max: Math.max(60, cfg.loginRateMax), timeWindow: '1 minute' } },
+    schema: { querystring: { type: 'object', required: ['login'], properties: { login: loginSchema } } },
+  }, async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return { available: !(await db.query('SELECT 1 FROM users WHERE login = $1', [req.query.login.toLowerCase()])).rows[0] };
+  });
 
   app.post('/app/auth/register', {
     preHandler: csrf,
-    config: { rateLimit: { max: 5, timeWindow: '1 minute' } },
-    schema: { body: { type: 'object', required: ['login', 'password', 'last', 'first', 'birth', 'sex', 'city', 'email'], additionalProperties: false, properties: {
+    config: { rateLimit: { max: Math.max(5, Math.floor(cfg.loginRateMax / 2)), timeWindow: '1 minute' } },   // 5 в минуту при обычных настройках
+    schema: { body: { type: 'object', required: ['login', 'password', 'city', 'email'], additionalProperties: false, properties: {
+      role: { enum: ['patient', 'doctor', 'clinic'] },
       login: loginSchema, password: pwSchema, last: nameSchema, first: nameSchema, mid: { anyOf: [nameSchema, { type: 'string', maxLength: 0 }] },
       birth: { type: 'string', format: 'date' }, sex: { enum: ['Женский', 'Мужской'] }, city: { type: 'string', minLength: 1, maxLength: 80 },
-      email: { type: 'string', format: 'email', maxLength: 120 }, phone: { anyOf: [phoneSchema, { type: 'string', maxLength: 0 }] } } } },
+      email: { type: 'string', format: 'email', maxLength: 120 }, phone: { anyOf: [phoneSchema, { type: 'string', maxLength: 0 }] },
+      specialty: text(80), experience: { type: 'integer', minimum: 0, maximum: 70 }, license: text(80), about: text(1000),
+      clinicName: anyName, address: text(200), contact: text(80), ...captchaFields } } },
   }, async (req, reply) => {
-    const b = req.body;
+    const b = { ...req.body, login: req.body.login.toLowerCase() }, role = b.role || 'patient', pro = role !== 'patient';
     // Тот же переключатель панели «Регистрация в приложении», что и для входа по телефону: выключен — новых аккаунтов нет.
     const am = (await db.query("SELECT value FROM platform_settings WHERE key = 'auth_methods'")).rows[0]?.value;
     if (am && am.phoneRegistration === false) throw new HttpError(403, 'registration_disabled');
-    const bd = new Date(b.birth + 'T00:00:00Z'), lim = new Date(); lim.setUTCFullYear(lim.getUTCFullYear() - 14);
-    if (isNaN(bd) || bd > lim || bd.getUTCFullYear() < 1900) throw new HttpError(400, 'bad_birth');
+    const need = (ok, code = 'bad_request') => { if (!ok) throw new HttpError(400, code); };
+    if (role === 'patient') {
+      need(b.last && b.first && b.birth && b.sex);
+      const bd = new Date(b.birth + 'T00:00:00Z'), lim = new Date(); lim.setUTCFullYear(lim.getUTCFullYear() - 14);
+      if (isNaN(bd) || bd > lim || bd.getUTCFullYear() < 1900) throw new HttpError(400, 'bad_birth');
+    } else if (role === 'doctor') need(b.last && b.first && b.specialty?.trim() && b.phone, 'bad_request');
+    else need(b.clinicName?.trim() && b.address?.trim() && b.phone, 'bad_request');
+    await checkCaptcha(b);
     const em = b.email.trim().toLowerCase(), eh = hmac(cfg.hmacKey, 'email:' + em);
     const ph = b.phone ? hmac(cfg.hmacKey, b.phone) : null;
     const pwHash = await hashPassword(b.password);
@@ -131,14 +182,23 @@ export default async function (app) {
       if ((await q.query('SELECT 1 FROM users WHERE login = $1', [b.login])).rows[0]) throw new HttpError(409, 'login_taken');
       if ((await q.query('SELECT 1 FROM users WHERE email_hash = $1', [eh])).rows[0]) throw new HttpError(409, 'email_taken');
       if (ph && (await q.query('SELECT 1 FROM users WHERE phone_hash = $1', [ph])).rows[0]) throw new HttpError(409, 'phone_taken');
-      const name = [b.last, b.first, b.mid].filter(Boolean).join(' ');
+      const name = role === 'clinic' ? b.clinicName.trim() : [b.last, b.first, b.mid].filter(Boolean).join(' ');
       const r = (await q.query(
-        `INSERT INTO users(role, display_name, login, pw_hash, birth, sex, city, email_hash, email_enc, phone_hash, phone_enc)
-         VALUES('patient',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING ${ME_COLS}`,
-        [name, b.login, pwHash, b.birth, b.sex, b.city.trim(), eh, encrypt(em, cfg.encPublicKey, 'users.email'), ph, ph ? encrypt(b.phone, cfg.encPublicKey, 'users.phone') : null])).rows[0];
-      await audit(q, { req, actor: r.id, action: 'app.register', targetType: 'user', targetId: r.id, after: { login: b.login, method: 'login' } });
+        `INSERT INTO users(role, status, display_name, login, pw_hash, birth, sex, city, email_hash, email_enc, phone_hash, phone_enc)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING ${ME_COLS}`,
+        [role, pro ? 'pending' : 'active', name, b.login, pwHash, role === 'patient' ? b.birth : null, role === 'patient' ? b.sex : null, b.city.trim(),
+          eh, encrypt(em, cfg.encPublicKey, 'users.email'), ph, ph ? encrypt(b.phone, cfg.encPublicKey, 'users.phone') : null])).rows[0];
+      if (pro) {
+        await q.query('INSERT INTO profiles(user_id, kind, specialty, experience_years, address) VALUES($1,$2,$3,$4,$5)',
+          [r.id, role, role === 'doctor' ? b.specialty.trim() : '', role === 'doctor' && Number.isInteger(b.experience) ? b.experience : null, role === 'clinic' ? b.address.trim() : '']);
+        const data = { name, city: b.city.trim(), phone: b.phone, email: em, license: (b.license || '').trim(), about: (b.about || '').trim(),
+          ...(role === 'doctor' ? { specialty: b.specialty.trim(), experience: b.experience ?? null } : { address: b.address.trim(), contact: (b.contact || '').trim() }) };
+        await q.query('INSERT INTO registration_requests(user_id, role, data) VALUES($1,$2,$3)', [r.id, role, JSON.stringify(data)]);
+      }
+      await audit(q, { req, actor: r.id, action: 'app.register', targetType: 'user', targetId: r.id, after: { login: b.login, method: 'login', role, pending: pro } });
       return r;
     });
+    if (pro) return { ok: true, pending: true };   // сеанса нет: войти можно после одобрения
     const s = await createSession(db, cfg, req, u.id, 'app');
     reply.setCookie(APP_COOKIE, s.token, appCookie());
     return { ok: true, me: meOf(u) };
@@ -166,7 +226,7 @@ export default async function (app) {
       } else await audit(db, { req, action: 'app.login', reason: 'unknown_login', result: 'failed' });
       throw new HttpError(401, 'bad_credentials');
     }
-    if (u.status !== 'active') throw new HttpError(403, 'account_blocked');
+    await statusGate(u);
     await db.query('UPDATE users SET login_failures = 0, login_locked_until = NULL WHERE id = $1', [u.id]);
     await audit(db, { req, actor: u, action: 'app.login', targetType: 'user', targetId: u.id, after: { method: 'login' } });
     const s = await createSession(db, cfg, req, u.id, 'app');

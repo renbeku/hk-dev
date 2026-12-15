@@ -15,8 +15,8 @@ after(async () => { await app.close(); await db.end(); });
 
 let n = 0;
 async function patient() {
-  const c = new Client(app), login = 'del.user' + ++n;
-  const r = await c.post('/api/app/auth/register', { login, password: 'secret1', last: 'Del', first: 'User', mid: '', birth: '1990-01-01', sex: 'Мужской', city: 'Ереван', email: `del${n}@example.com`, phone: '' });
+  const c = new Client(app), login = 'del_user' + ++n;
+  const r = await c.post('/api/app/auth/register', { login, password: 'Secret12', last: 'Del', first: 'User', mid: '', birth: '1990-01-01', sex: 'Мужской', city: 'Ереван', email: `del${n}@example.com`, phone: '' });
   assert.equal(r.status, 200);
   const id = (await db.query('SELECT id FROM users WHERE login = $1', [login])).rows[0].id;
   return { c, id, login };
@@ -31,14 +31,14 @@ test('удалить: аккаунт сразу неактивен, восста
   const days = (new Date(r.json.purgeAt) - Date.now()) / 864e5;
   assert.ok(days > 29.9 && days <= 30, 'стирание через 30 дней');
   assert.equal((await p.c.get('/api/app/hk/inbox')).status, 401, 'сеансы завершены');
-  assert.equal((await new Client(app).post('/api/app/auth/login', { login: p.login, password: 'secret1' })).status, 403, 'войти нельзя');
+  assert.equal((await new Client(app).post('/api/app/auth/login', { login: p.login, password: 'Secret12' })).status, 403, 'войти нельзя');
   const list = (await owner.get('/api/panel/accounts?kind=patient')).json.find((a) => a.id === p.id);
   assert.equal(list.status, 'deleted'); assert.ok(list.purge_at);
 
   assert.equal((await owner.post(`/api/panel/accounts/${p.id}/restore`, { reason: 'Передумал' })).status, 200);
   const u = (await db.query('SELECT status, purge_at FROM users WHERE id = $1', [p.id])).rows[0];
   assert.equal(u.status, 'active'); assert.equal(u.purge_at, null);
-  assert.equal((await new Client(app).post('/api/app/auth/login', { login: p.login, password: 'secret1' })).status, 200, 'после восстановления вход работает');
+  assert.equal((await new Client(app).post('/api/app/auth/login', { login: p.login, password: 'Secret12' })).status, 200, 'после восстановления вход работает');
 });
 
 test('через 30 дней удалённый аккаунт стирается автоматически', async () => {
