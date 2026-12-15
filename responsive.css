@@ -813,3 +813,11 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
   font-style:normal;font-size:11PX;font-weight:700;line-height:20PX;text-align:center;box-shadow:0 0 0 2PX rgba(20,12,9,.85);pointer-events:none;z-index:2}
 .nav-badge[hidden]{display:none}
 .stories:empty{display:none}
+/* шапка чата: имя с галочкой */
+#chatName{display:inline-flex;align-items:center;gap:4PX}
+#chatName .badge{width:17PX;height:17PX}
+/* чат HealKap — только для чтения: без ответа, выделения и меню «Поделиться/Сохранить» по долгому нажатию */
+#screen-chat.hk-chat .msg{transform:none!important;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#screen-chat.hk-chat .msg img,#screen-chat.hk-chat .msg video{-webkit-user-drag:none;-webkit-touch-callout:none}
+/* закреплённый чат HealKap */
+.ci-pin{width:14PX;height:14PX;margin-left:6PX;color:rgba(255,255,255,.45);flex-shrink:0}

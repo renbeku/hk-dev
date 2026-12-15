@@ -131,15 +131,15 @@
     syncUnread();
     const q = $('chatSearch').value.trim().toLowerCase();
     if (listTab === 'calls') return renderCalls(q);
-    const sorted = [...chats].sort((a, b) => b.msgs.at(-1).t - a.msgs.at(-1).t)
+    const sorted = [...chats].sort((a, b) => (isHK(b) - isHK(a)) || (b.msgs.at(-1).t - a.msgs.at(-1).t))
       .filter(c => c.msgs.length && (!q || who(c.doc).full.toLowerCase().includes(q)));
     $('chatList').innerHTML = sorted.map(c => {
       const d = who(c.doc), last = c.msgs.at(-1);
-      return `<button class="chat-item glass" data-open-chat="${c.doc}">
+      return `<button class="chat-item glass${isHK(c) ? ' pinned' : ''}" data-open-chat="${c.doc}">
         <span class="ci-ava">${avaOf(d)}${c.online ? '<i class="dot-online"></i>' : ''}</span>
         <span class="ci-main">
           <span class="ci-top"><b>${d.short} ${badgeOf(d)}</b><small>${dayLabel(last.t)}</small></span>
-          <span class="ci-bot"><span class="ci-prev">${esc(preview(last))}</span>${c.unread ? `<em>${c.unread}</em>` : (last.me ? icon('check2', 'ci-read') : '')}</span>
+          <span class="ci-bot"><span class="ci-prev">${esc(preview(last))}</span>${c.unread ? `<em>${c.unread}</em>` : (last.me ? icon('check2', 'ci-read') : '')}${isHK(c) ? icon('pinned', 'ci-pin') : ''}</span>
         </span>
       </button>`;
     }).join('') || `<div class="empty glass"><b>Чатов не найдено</b><small>Попробуйте другое имя</small></div>`;
@@ -207,7 +207,7 @@
     $('screen-chat').classList.toggle('hk-chat', isHK(c));
     if (isHK(c)) markHKRead();
     $('chatAva').innerHTML = avaOf(d) + (c.online ? '<i class="dot-online"></i>' : '');
-    $('chatName').textContent = d.short;
+    $('chatName').innerHTML = `${esc(d.short)} ${badgeOf(isHK(c) ? null : d)}`;
     $('chatStatus').textContent = isHK(c) ? 'Официальный аккаунт' : c.online ? 'в сети' : 'был(а) недавно';
     $('chatStatus').classList.toggle('on', c.online);
     renderChat();
@@ -248,7 +248,7 @@
   (() => {
     const box = $('messages'); let el = null, x0 = 0, y0 = 0, dx = 0, lock = false;
     box.addEventListener('pointerdown', e => {
-      el = e.target.closest('.msg[data-mi]'); if (!el || e.target.closest('video,a,.voice')) { el = null; return; }
+      el = e.target.closest('.msg[data-mi]'); if (!el || isHK(active) || e.target.closest('video,a,.voice')) { el = null; return; }
       x0 = e.clientX; y0 = e.clientY; dx = 0; lock = false;
     });
     box.addEventListener('pointermove', e => {
@@ -267,6 +267,8 @@
       const e2 = el; setTimeout(() => e2.style.removeProperty('--p'), 250); el = null; dx = 0;
     };
     box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+    box.addEventListener('contextmenu', e => { if (isHK(active)) e.preventDefault(); });
+    box.addEventListener('dragstart', e => { if (isHK(active)) e.preventDefault(); });
   })();
 
   /* voice recording */
