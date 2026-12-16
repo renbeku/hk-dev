@@ -1175,3 +1175,5 @@ html.hk-shield body::after{content:'';position:fixed;inset:0;z-index:2147483647;
 #dvClose{display:none!important}
 .dv{touch-action:none}
 .dv img,.dv #dvPaper{will-change:transform}
+/* Капсулы врачей в шапке ленты: без тени — между капсулами и под ними не появляется тёмная полоса. */
+.story.glass,.story.glass.pressing{box-shadow:none!important}
