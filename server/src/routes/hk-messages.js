@@ -230,6 +230,23 @@ export default async function (app) {
     });
   }
 
+  // Удалить публикацию насовсем: пост, вложения, лайки, комментарии, просмотры и доставки стираются из базы.
+  // Вернуть нельзя; в журнале остаётся запись: кто, когда, причина и начало текста.
+  app.post('/panel/hk/messages/:id/delete', {
+    preHandler: owner({ stepup: true, noCooldown: true }),
+    schema: { params: { type: 'object', properties: { id: { type: 'string', format: 'uuid' } } }, body: { type: 'object', required: ['reason'], properties: { reason: { type: 'string', maxLength: 500 }, confirm: { type: 'boolean' } } } },
+  }, async (req) => {
+    const reason = requireConfirm({ ...req.body, confirm: true });
+    return tx(db, async (q) => {
+      const p = (await q.query('SELECT id, channels, left(body, 300) AS body, created_at FROM hk_posts WHERE id = $1', [req.params.id])).rows[0];
+      if (!p) throw new HttpError(404, 'not_found');
+      const n = (await q.query('SELECT hk_delete_post($1) AS n', [p.id])).rows[0].n;
+      if (n < 0) throw new HttpError(404, 'not_found');
+      await audit(q, { req, action: 'hk.post.delete', targetType: 'hk_post', targetId: p.id, before: { channels: p.channels, text: p.body, createdAt: p.created_at, attachments: n }, reason });
+      return { ok: true };
+    });
+  });
+
   // ---- Для приложения: входящие в чат «HealKap» и лента. Показываем только то, что адресовано этому пользователю. ----
   const postSql = (channel) => `SELECT p.id, p.channels, p.body, p.location, p.created_at, d.read_at,
       coalesce((SELECT json_agg(json_build_object('id', m.id, 'kind', m.kind, 'mime', m.mime, 'name', m.name, 'size', m.size) ORDER BY pm.pos)
