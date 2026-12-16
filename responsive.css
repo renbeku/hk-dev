@@ -1147,3 +1147,10 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 #rbX svg{width:16PX!important;height:16PX!important}
 #screen-chat .reply-bar.show{margin-top:auto!important}
 #screen-chat .reply-bar.show+.composer{margin-top:0!important}
+
+/* Значок «в сети» бьётся, как сердце: два коротких удара и пауза, с расходящимся свечением */
+.dot-online{animation:hkBeat 1.4s ease-in-out infinite;transform-origin:center;will-change:transform}
+.dot-online::after{content:'';position:absolute;inset:-2.5PX;border-radius:50%;box-shadow:0 0 0 0 rgba(52,199,89,.6);animation:hkBeatRing 1.4s ease-out infinite;pointer-events:none}
+@keyframes hkBeat{0%,40%,100%{transform:scale(1)}10%{transform:scale(1.28)}20%{transform:scale(1.02)}30%{transform:scale(1.2)}}
+@keyframes hkBeatRing{0%{box-shadow:0 0 0 0 rgba(52,199,89,.6)}45%{box-shadow:0 0 0 7PX rgba(52,199,89,0)}100%{box-shadow:0 0 0 7PX rgba(52,199,89,0)}}
+@media (prefers-reduced-motion:reduce){.dot-online,.dot-online::after{animation:none}}
