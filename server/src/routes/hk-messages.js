@@ -205,7 +205,7 @@ export default async function (app) {
       `SELECT p.id, p.channels, left(p.body, 200) AS body, p.audience->>'type' AS audience, p.recipients, p.created_at,
               (SELECT count(*)::int FROM hk_post_media m WHERE m.post_id = p.id) AS attachments, (p.location IS NOT NULL) AS has_location,
               (SELECT count(*)::int FROM hk_deliveries d WHERE d.post_id = p.id AND d.read_at IS NOT NULL) AS read_count,
-              (SELECT count(*)::int FROM hk_post_likes l WHERE l.post_id = p.id) AS likes,
+              ((SELECT count(*)::int FROM hk_post_likes l WHERE l.post_id = p.id) + (SELECT count(*)::int FROM hk_post_admin_likes a WHERE a.post_id = p.id)) AS likes,
               (SELECT count(*)::int FROM hk_post_comments c WHERE c.post_id = p.id) AS comments,
               (SELECT count(*)::int FROM hk_post_views v WHERE v.post_id = p.id) AS views,
               (h.post_id IS NOT NULL) AS hidden, h.reason AS hidden_reason, h.hidden_at

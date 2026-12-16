@@ -671,3 +671,15 @@ window.addEventListener('resize', () => {
   segSync(document.getElementById('cabDocChips'), '.chip', true);
   segSync(document.getElementById('docChips'), '.chip', true);
 });
+
+/* Аватарка в строках-«таблетках» (врачи, чаты): её размер = высота строки минус одинаковые отступы,
+   поэтому слева, сверху и снизу промежуток всегда одинаковый, а аватарка остаётся круглой. */
+(() => {
+  if (!window.ResizeObserver) return;
+  const fit = el => { const h = el.offsetHeight; if (h) el.style.setProperty('--avs', Math.max(56, h - 20) + 'px'); };
+  const ro = new ResizeObserver(es => es.forEach(e => fit(e.target)));
+  const seen = new WeakSet();
+  const scan = root => root.querySelectorAll && root.querySelectorAll('.doc,.chat-item').forEach(el => { if (!seen.has(el)) { seen.add(el); ro.observe(el); } });
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) { if (n.matches('.doc,.chat-item')) scan(n.parentNode); else scan(n); } }))).observe(document.body, { childList: true, subtree: true });
+  scan(document);
+})();
