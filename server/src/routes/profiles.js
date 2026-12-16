@@ -153,12 +153,16 @@ export default async function (app) {
               CASE WHEN p.kind = 'clinic' THEN (SELECT coalesce(array_agg(s.doctor_id), '{}') FROM clinic_staff s JOIN users du ON du.id = s.doctor_id AND du.status = 'active' WHERE s.clinic_id = p.user_id) END AS staff
          FROM profiles p JOIN users u ON u.id = p.user_id
          LEFT JOIN cur ON cur.user_id = p.user_id LEFT JOIN rv ON rv.profile_id = p.user_id
+         LEFT JOIN plans pl ON pl.id = coalesce(cur.plan_id, 'free')
         WHERE u.status = 'active' AND u.role IN ('doctor', 'clinic')
-        ORDER BY u.display_name LIMIT 2000`)).rows;
+        -- Порядок в поиске: сам врач (медцентр) — всегда первым у себя; дальше — логика платформы:
+        -- выше тариф, отметка «Проверено», «Знаменитость», рейтинг, число отзывов; при равенстве — по имени.
+        ORDER BY (p.user_id = $1) DESC, coalesce(pl.rank, 0) DESC, p.verified DESC, p.celebrity DESC,
+                 coalesce(rv.avg, 0) DESC, coalesce(rv.n, 0) DESC, u.display_name LIMIT 2000`, [req.auth.user.id])).rows;
     reply.header('Cache-Control', 'no-store');
     return rows.map((r) => ({ id: r.id, kind: r.kind, name: r.name, city: r.city || '', nick: r.nick || '', specialty: r.specialty || '', experience: r.experience_years,
       address: r.address || '', phone: r.public_phone || '', hours: r.hours || '', bio: r.bio || '', education: r.education || [], verified: r.verified, celebrity: r.celebrity, plan: r.plan,
-      reviews: r.reviews, rating: r.rating, avatar: r.avatar || null, staff: r.staff || [] }));
+      reviews: r.reviews, rating: r.rating, avatar: r.avatar || null, staff: r.staff || [], me: r.id === req.auth.user.id }));
   });
   // Фото профиля для приложения: любого активного врача или медцентра, даже если публичная веб-страница выключена.
   app.get('/app/profile-media/:id', { preHandler: app.appAuth(), config: { rateLimit: { max: 600, timeWindow: '1 minute' } }, ...params }, async (req, reply) => {

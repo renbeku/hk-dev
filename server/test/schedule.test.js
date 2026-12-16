@@ -89,3 +89,14 @@ test('выходной день, другие часы и закрытое ок�
   const far = new Date(Date.parse(day + 'T00:00:00Z') + 5 * 864e5).toISOString().slice(0, 10);
   assert.ok((await P.get(`/api/app/doctors/${doc}/slots?from=${far}&days=1`)).json.days[0].slots.every((x) => !x.free), 'дальше горизонта запись закрыта');
 });
+
+test('в поиске врач всегда первым видит себя, дальше — по логике платформы', async () => {
+  for (const name of ['Врач', 'Врач2']) {
+    const dir = (await U[name].c.get('/api/app/directory')).json;
+    assert.equal(dir[0].id, U[name].id, name + ' — первым у себя');
+    assert.equal(dir[0].me, true);
+    assert.equal(dir.filter((d) => d.me).length, 1);
+  }
+  const pd = (await U['Пациент'].c.get('/api/app/directory')).json;
+  assert.ok(!pd.some((d) => d.me), 'у пациента «это вы» нет');
+});

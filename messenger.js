@@ -270,15 +270,8 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) document.querySelectorAll('.reel video').forEach(v => v.pause()); });
 
   /* Посты HealKap «В ленту»: идут первыми в ленте, в том же оформлении, что и официальные посты. */
-  async function loadHKFeed() {
-    const feed = $('feed'); if (!feed) return;
-    let r; try { r = await hkApi('GET', '/app/hk/feed'); } catch { return; }
-    if (!r.ok) return;
-    const posts = await r.json().catch(() => []);
-    let box = $('hkFeed');
-    if (!box) { box = document.createElement('div'); box.id = 'hkFeed'; feed.prepend(box); }
-    const fe = $('feedEmpty'); if (fe) fe.remove();
-    box.innerHTML = posts.map(p => {
+  // Лента за всё время: первые 20 постов сразу, дальше — порциями, когда человек долистал до конца.
+  function hkPostHTML(p) {
       const media = (p.media || []).filter(m => m.kind === 'image' || m.kind === 'video');
       const files = (p.media || []).filter(m => m.kind !== 'image' && m.kind !== 'video');
       const slide = m => m.kind === 'image' ? `<img src="/api/app/hk/media/${m.id}" alt="Фото HealKap" loading="lazy">`
@@ -299,9 +292,40 @@
         ${p.location ? `<a class="hk-geo" href="https://www.openstreetmap.org/?mlat=${+p.location.lat}&mlon=${+p.location.lng}#map=16/${+p.location.lat}/${+p.location.lng}" target="_blank" rel="noopener">${icon('pin')} ${esc(p.location.label || 'Геолокация')}</a>` : ''}
         <div class="post-meta"><span>${icon('eye')} ${kfmt(p.views || 0)}</span><span>${agoLabel(Math.max(0, Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5)))}</span></div>
       </article>`;
-    }).join('') || '<div class="empty glass"><b>Пока нет публикаций</b><small>Новости HealKap, врачей и медцентров появятся здесь</small></div>';
+  }
+  var hkFeedEnd = false, hkFeedLast = null, hkFeedBusy = false; // var: loadHKFeed может сработать раньше этих строк
+  var hkMoreObs = null;
+  function hkTail(box) {
+    let t = $('hkFeedMore'); if (t) t.remove();
+    if (hkFeedEnd) return;
+    t = document.createElement('div'); t.id = 'hkFeedMore'; t.className = 'feed-more'; t.innerHTML = '<i></i><i></i><i></i>';
+    if (!hkMoreObs && 'IntersectionObserver' in window) hkMoreObs = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) loadHKMore(); }, { rootMargin: '600px 0px' });
+    box.append(t); if (hkMoreObs) hkMoreObs.observe(t);
+  }
+  async function loadHKMore() {
+    const box = $('hkFeed'); if (!box || hkFeedEnd || hkFeedBusy || !hkFeedLast) return;
+    hkFeedBusy = true;
+    try {
+      const r = await hkApi('GET', '/app/hk/feed?before=' + encodeURIComponent(hkFeedLast)); if (!r.ok) return;
+      const posts = await r.json().catch(() => []);
+      hkFeedEnd = posts.length < 20; if (posts.length) hkFeedLast = posts[posts.length - 1].created_at;
+      const tmp = document.createElement('div'); tmp.innerHTML = posts.map(hkPostHTML).join('');
+      const tail = $('hkFeedMore'); [...tmp.children].forEach(el => { box.insertBefore(el, tail); if (hkViewObs) hkViewObs.observe(el); });
+      reelScan(box); hkTail(box);
+    } catch { } finally { hkFeedBusy = false; }
+  }
+  async function loadHKFeed() {
+    const feed = $('feed'); if (!feed) return;
+    let r; try { r = await hkApi('GET', '/app/hk/feed'); } catch { return; }
+    if (!r.ok) return;
+    const posts = await r.json().catch(() => []);
+    hkFeedEnd = posts.length < 20; hkFeedLast = posts.length ? posts[posts.length - 1].created_at : null;
+    let box = $('hkFeed');
+    if (!box) { box = document.createElement('div'); box.id = 'hkFeed'; feed.prepend(box); }
+    const fe = $('feedEmpty'); if (fe) fe.remove();
+    box.innerHTML = posts.map(hkPostHTML).join('') || '<div class="empty glass"><b>Пока нет публикаций</b><small>Новости HealKap, врачей и медцентров появятся здесь</small></div>';
     box.querySelectorAll('[data-hk-post]').forEach(el => hkViewObs && hkViewObs.observe(el));
-    reelScan(box);
+    reelScan(box); hkTail(box);
   }
   /* Просмотр поста засчитывается, когда он хотя бы наполовину показался на экране (один раз от человека). */
   var hkSeen = new Set(), hkViewQ = [], hkViewT = null; // var: loadHKFeed может сработать раньше этих строк

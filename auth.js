@@ -274,6 +274,7 @@
   let loginBusy = false;
   async function doLogin() {
     if (loginBusy) return;
+    if (window.hkPushAsk) window.hkPushAsk(); // уведомления включены по умолчанию: разрешение — прямо в момент нажатия
     const lg = LF.elements.login.value.trim(), pw = LF.elements.pw.value;
     if (!lg || !pw) { $('auLoginErr').textContent = 'Введите логин и пароль'; return; }
     loginBusy = true; $('auLoginGo').disabled = true;
@@ -411,6 +412,8 @@
     if (BYLOGIN && !$('auCap').value.trim()) return regErr('Введите символы с картинки', $('auCap'));
     const a = { phone, last: v('last'), first: v('first'), mid: v('mid'), birth: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, sex, country: 'Армения', city: v('city'), email: v('email'), emailOk: false, token: Math.random().toString(36).slice(2) + Date.now().toString(36), photo: null };
     if (BYLOGIN) {
+      if (window.hkPushAsk) window.hkPushAsk(); // новому аккаунту уведомления и виброотклик включены сразу
+      try { localStorage.setItem('hk_haptics', '1'); } catch (_) {}
       regBusy = true; $('auReg').disabled = true; let r;
       const body = { role, login: v('login'), password: F.elements.pw.value, city: a.city, email: a.email, phone: tel ? '+374' + tel : '', captchaId: capId || undefined, captchaAnswer: $('auCap').value.trim() || undefined };
       if (role === 'patient') Object.assign(body, { last: a.last, first: a.first, mid: a.mid, birth: a.birth, sex });

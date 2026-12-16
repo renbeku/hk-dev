@@ -187,3 +187,21 @@ test('комментарии: ответы и лайки (участники и 
   assert.equal((await owner.post(`/api/panel/hk/messages/${id}/delete`, { reason: 'Тест удаления' })).status, 200);
   assert.equal((await db.query('SELECT count(*)::int n FROM hk_comment_likes WHERE comment_id = $1', [c2])).rows[0].n, 0);
 });
+
+test('лента за всё время: новый пользователь видит все старые посты, порциями до самого первого', async () => {
+  const ids = [];
+  for (let i = 1; i <= 5; i++) ids.push(await send(['feed'], { type: 'all' }, 'Старый пост ' + i));
+  const late = await user('Late Comer'); // зарегистрировался после всех публикаций
+  const seen = [];
+  let before = null;
+  for (let guard = 0; guard < 20; guard++) {
+    const page = (await late.get('/api/app/hk/feed?limit=2' + (before ? '&before=' + encodeURIComponent(before) : ''))).json;
+    assert.ok(page.length <= 2);
+    seen.push(...page.map((p) => p.id));
+    if (page.length < 2) break;
+    before = page[page.length - 1].created_at;
+  }
+  assert.equal(new Set(seen).size, seen.length, 'без повторов');
+  for (const id of ids) assert.ok(seen.includes(id), 'старый пост виден новому пользователю');
+  assert.equal(seen.at(-1) !== undefined, true);
+});

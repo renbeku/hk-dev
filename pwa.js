@@ -91,6 +91,20 @@ if (window.navigator.standalone || matchMedia("(display-mode: standalone)").matc
     const j = sub.toJSON(); return (await api('/app/push/subscribe', { endpoint: j.endpoint, keys: j.keys })).ok;
   }
   window.hkPushSync = () => subscribe(false).then(state).catch(() => {}); // после входа: тихо привязать устройство к аккаунту
+  /* Уведомления включены по умолчанию у всех ролей. Разрешение браузер даёт только в ответ на нажатие, поэтому спрашиваем
+     в момент нажатия «Войти» / «Зарегистрироваться», а у уже вошедших — при первом касании после установки приложения.
+     Спрашиваем один раз; выключить можно в Настройках → «Уведомления». */
+  const ASKED = 'hk_push_asked';
+  window.hkPushAsk = () => {
+    try {
+      if (!supported() || Notification.permission !== 'default' || localStorage.getItem(ASKED)) return;
+      localStorage.setItem(ASKED, '1');
+      const pr = Notification.requestPermission(); // вызывается прямо в обработчике нажатия
+      if (pr && pr.then) pr.then(p => { if (p === 'granted' && window.hkPushSync) setTimeout(window.hkPushSync, 1500); }).catch(() => {});
+    } catch (_) {}
+  };
+  const firstTap = () => { document.removeEventListener('pointerup', firstTap, true); if (signedIn()) window.hkPushAsk(); };
+  document.addEventListener('pointerup', firstTap, true);
   window.hkPushOff = async () => { try { const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && await reg.pushManager.getSubscription(); if (sub) { await api('/app/push/unsubscribe', { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); } } catch (_) {} state(); };
   if (row) row.addEventListener('click', async () => {
     if (!supported()) {
