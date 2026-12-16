@@ -214,7 +214,9 @@
   // Кнопки поверх видео: «воспроизвести» по центру (видно, пока видео стоит), «на весь экран» внизу слева, звук внизу справа.
   const REEL_BTNS = `<button class="reel-play" aria-label="Воспроизвести">${PLAY_I}</button><button class="reel-fs" aria-label="На весь экран">${FS_I}</button><button class="reel-snd" aria-label="Включить звук"></button>`;
   window.HK_REEL_BTNS = REEL_BTNS;
-  let reelSound = false;
+  // Выбор звука запоминаем, как в Instagram: включили однажды — следующие видео тоже со звуком, и после перезапуска.
+  let reelSound = (() => { try { return localStorage.getItem('hk_reel_snd') === '1'; } catch (_) { return false; } })();
+  const reelSetSound = on => { reelSound = on; try { localStorage.setItem('hk_reel_snd', on ? '1' : '0'); } catch (_) { } };
   const reelPaint = box => { const v = box.querySelector('video'), b = box.querySelector('.reel-snd'); if (!v || !b) return;
     const on = !v.muted; b.innerHTML = on ? SND_ON : SND_OFF; b.setAttribute('aria-label', on ? 'Выключить звук' : 'Включить звук'); box.classList.toggle('snd', on); };
   const reelPlay = v => { const pr = v.play(); if (pr && pr.catch) pr.catch(() => { if (!v.muted) { v.muted = true; reelPaint(v.closest('.reel')); v.play().catch(() => {}); } }); };
@@ -253,7 +255,7 @@
     const req = box.requestFullscreen || box.webkitRequestFullscreen;
     if (req) { const pr = req.call(box); if (pr && pr.catch) pr.catch(() => native(v)); }
     else native(v);
-    function native(v) { if (v.webkitEnterFullscreen) { v.muted = false; reelSound = true; reelPaint(box); reelPlay(v); try { v.webkitEnterFullscreen(); } catch (_) {} } }
+    function native(v) { if (v.webkitEnterFullscreen) { v.muted = false; reelSetSound(true); reelPaint(box); reelPlay(v); try { v.webkitEnterFullscreen(); } catch (_) {} } }
   }
   document.addEventListener('click', e => {
     const box = e.target.closest('.reel'); if (!box || e.target.closest('.m-save')) return;
@@ -264,10 +266,28 @@
     if (v.paused) { v.muted = !reelSound; reelPaint(box); reelPlay(v); return; }
     const on = v.muted; // было без звука — включаем
     if (on) document.querySelectorAll('.reel video').forEach(o => { if (o !== v && !o.muted) { o.muted = true; reelPaint(o.closest('.reel')); } });
-    v.muted = !on; reelSound = on; reelPaint(box);
+    v.muted = !on; reelSetSound(on); reelPaint(box);
     if (v.paused) reelPlay(v);
   }, true);
   document.addEventListener('visibilitychange', () => { if (document.hidden) document.querySelectorAll('.reel video').forEach(v => v.pause()); });
+  // Видео, которое сейчас играет на экране.
+  const reelCur = () => [...document.querySelectorAll('.reel video')].find(v => !v.paused && reelOnScreen(v) && reelVisible(v));
+  const reelSoundOn = v => { document.querySelectorAll('.reel video').forEach(o => { if (o !== v && !o.muted) { o.muted = true; reelPaint(o.closest('.reel')); } }); v.muted = false; reelPaint(v.closest('.reel')); reelPlay(v); };
+  // Звук был включён раньше, но браузер не даёт звук до первого касания: включаем его при первом же касании экрана.
+  const reelWake = e => {
+    if (e.target.closest && e.target.closest('.reel')) return;   // касание по самому видео обрабатывает его кнопка
+    if (!reelSound) return; const v = reelCur(); if (v && v.muted) reelSoundOn(v);
+  };
+  ['touchend', 'click'].forEach(k => document.addEventListener(k, reelWake, { capture: true, passive: true }));
+  // Кнопки громкости: там, где браузер сообщает о них (Android, компьютер), «громче» включает звук, «без звука» — выключает.
+  document.addEventListener('keydown', e => {
+    const up = e.key === 'AudioVolumeUp' || e.key === 'VolumeUp' || e.keyCode === 175 || e.keyCode === 183;
+    const mute = e.key === 'AudioVolumeMute' || e.key === 'VolumeMute' || e.keyCode === 173 || e.keyCode === 181;
+    if (!up && !mute) return;
+    const v = reelCur(); if (!v) return;
+    if (up && v.muted) { reelSetSound(true); reelSoundOn(v); }
+    else if (mute && !v.muted) { reelSetSound(false); v.muted = true; reelPaint(v.closest('.reel')); }
+  });
 
   /* Посты HealKap «В ленту»: идут первыми в ленте, в том же оформлении, что и официальные посты. */
   // Лента за всё время: первые 20 постов сразу, дальше — порциями, когда человек долистал до конца.
