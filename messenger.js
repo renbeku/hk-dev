@@ -205,22 +205,50 @@
   window.hkLoadChats = loadChats;
 
 
-  /* Видео в постах HealKap: своя кнопка вместо стандартных кнопок плеера. Касание — пуск или пауза. */
+  /* Видео как рилсы (лента и сообщения): само играет без звука, когда видно на экране, по кругу; ушло с экрана — пауза.
+     Внизу справа кнопка звука; касание по видео тоже включает и выключает звук. Звук включён — у остальных видео он выключается. */
+  const SND_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 010 6M18 6.5a7.5 7.5 0 010 11"/></svg>';
+  const SND_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
+  let reelSound = false;
+  const reelPaint = box => { const v = box.querySelector('video'), b = box.querySelector('.reel-snd'); if (!v || !b) return;
+    const on = !v.muted; b.innerHTML = on ? SND_ON : SND_OFF; b.setAttribute('aria-label', on ? 'Выключить звук' : 'Включить звук'); box.classList.toggle('snd', on); };
+  const reelPlay = v => { const pr = v.play(); if (pr && pr.catch) pr.catch(() => { if (!v.muted) { v.muted = true; reelPaint(v.closest('.reel')); v.play().catch(() => {}); } }); };
+  const reelObs = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(x => {
+    const v = x.target;
+    if (x.isIntersecting && x.intersectionRatio >= 0.6 && reelOnScreen(v)) {
+      if (reelSound) { document.querySelectorAll('.reel video').forEach(o => { if (o !== v && !o.muted) { o.muted = true; reelPaint(o.closest('.reel')); } }); v.muted = false; }
+      else v.muted = true;
+      reelPaint(v.closest('.reel')); reelPlay(v);
+    } else if (!v.paused) v.pause();
+  }), { threshold: [0, 0.6] }) : null;
+  // Видео на неактивном экране (лента под открытым чатом и т. п.) не играет.
+  const reelOnScreen = v => { const sc = v.closest('.screen'); return !sc || sc.classList.contains('active'); };
+  const reelVisible = v => { const r = v.getBoundingClientRect(), h = r.bottom - r.top; if (h <= 0) return false;
+    const vis = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0); return vis / h >= 0.6; };
+  // Смена экрана: на ушедшем — пауза, на открывшемся — снова играет то, что видно.
+  window.addEventListener('screen', () => setTimeout(() => document.querySelectorAll('.reel video').forEach(v => {
+    if (reelOnScreen(v) && reelVisible(v)) { v.muted = !reelSound || v.muted; reelPaint(v.closest('.reel')); reelPlay(v); } else if (!v.paused) v.pause();
+  }), 60));
+  const reelSeen = new WeakSet();
+  function reelScan(root) {
+    (root || document).querySelectorAll('.reel video').forEach(v => {
+      if (reelSeen.has(v)) return; reelSeen.add(v);
+      v.muted = true; v.defaultMuted = true; v.setAttribute('muted', ''); v.loop = true; v.playsInline = true;
+      reelPaint(v.closest('.reel'));
+      if (reelObs) reelObs.observe(v); else reelPlay(v);
+    });
+  }
+  window.hkReelScan = reelScan;
   document.addEventListener('click', e => {
-    const box = e.target.closest('.hk-vbox'); if (!box) return;
+    const box = e.target.closest('.reel'); if (!box || e.target.closest('.m-save')) return;
     const v = box.querySelector('video'); if (!v) return;
-    e.preventDefault();
-    if (v.paused) {
-      document.querySelectorAll('.hk-vbox video').forEach(x => { if (x !== v && !x.paused) x.pause(); });
-      v.muted = false;
-      const pr = v.play(); if (pr && pr.catch) pr.catch(() => { v.muted = true; v.play().catch(() => toast('Не удалось воспроизвести видео')); });
-    } else v.pause();
-  });
-  ['play', 'pause', 'ended'].forEach(ev => document.addEventListener(ev, e => {
-    const v = e.target; if (v && v.closest && v.closest('.hk-vbox')) v.closest('.hk-vbox').classList.toggle('on', !v.paused);
-  }, true));
-  // Пост ушёл с экрана — видео на паузу.
-  const hkVidObs = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(x => { if (!x.isIntersecting && !x.target.paused) x.target.pause(); }), { threshold: 0.2 }) : null;
+    e.preventDefault(); e.stopPropagation();
+    const on = v.muted; // было без звука — включаем
+    if (on) document.querySelectorAll('.reel video').forEach(o => { if (o !== v && !o.muted) { o.muted = true; reelPaint(o.closest('.reel')); } });
+    v.muted = !on; reelSound = on; reelPaint(box);
+    if (v.paused) reelPlay(v);
+  }, true);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) document.querySelectorAll('.reel video').forEach(v => v.pause()); });
 
   /* Посты HealKap «В ленту»: идут первыми в ленте, в том же оформлении, что и официальные посты. */
   async function loadHKFeed() {
@@ -235,7 +263,7 @@
       const media = (p.media || []).filter(m => m.kind === 'image' || m.kind === 'video');
       const files = (p.media || []).filter(m => m.kind !== 'image' && m.kind !== 'video');
       const slide = m => m.kind === 'image' ? `<img src="/api/app/hk/media/${m.id}" alt="Фото HealKap" loading="lazy">`
-        : `<span class="hk-vbox"><video src="/api/app/hk/media/${m.id}#t=0.1" playsinline webkit-playsinline preload="metadata" loop></video><button class="vt-play" aria-label="Смотреть">${icon('playf')}</button></span>`;
+        : `<span class="hk-vbox reel"><video src="/api/app/hk/media/${m.id}#t=0.1" muted playsinline webkit-playsinline preload="metadata" loop></video><button class="reel-snd" aria-label="Включить звук"></button></span>`;
       const head = `<span class="ava brand"><img src="${HK_AVA}" alt="HealKap"></span><span class="who"><b>HealKap ${badgeOf(null)}</b><small class="blue">Официальный аккаунт</small></span>`;
       const d = new Date(p.created_at);
       return `<article class="post glass hk-post" data-hk-post="${p.id}">
@@ -254,7 +282,7 @@
       </article>`;
     }).join('') || '<div class="empty glass"><b>Пока нет публикаций</b><small>Новости HealKap, врачей и медцентров появятся здесь</small></div>';
     box.querySelectorAll('[data-hk-post]').forEach(el => hkViewObs && hkViewObs.observe(el));
-    if (hkVidObs) box.querySelectorAll('.hk-vbox video').forEach(v => hkVidObs.observe(v));
+    reelScan(box);
   }
   /* Просмотр поста засчитывается, когда он хотя бы наполовину показался на экране (один раз от человека). */
   var hkSeen = new Set(), hkViewQ = [], hkViewT = null; // var: loadHKFeed может сработать раньше этих строк
@@ -349,7 +377,7 @@
           <span class="v-wave">${m.bars.map(h => `<i style="height:${h}%"></i>`).join('')}</span>
           <span class="v-dur">${mmss(m.dur)}</span></div>`; break;
       case 'photo': body = `<img class="m-photo" src="${m.src}" alt="Фото" data-view="${i}">${m.label ? `<span class="m-cap"><em>${m.tag}</em>${esc(m.label)}</span>` : ''}`; break;
-      case 'video': body = m.src ? `<span class="m-vbox"><video class="m-video" src="${m.src}#t=0.1" playsinline preload="metadata"></video><button class="vt-play" aria-label="Смотреть">${icon('playf')}</button></span>`
+      case 'video': body = m.src ? `<span class="m-vbox reel"><video class="m-video" src="${m.src}#t=0.1" muted playsinline webkit-playsinline preload="metadata" loop></video><button class="reel-snd" aria-label="Включить звук"></button></span>`
         : `<span class="m-vthumb"><img src="${m.poster}" alt="Видео"><span class="vt-play">${icon('playf')}</span><span class="ag-dur">${icon('video')} ${mmss(m.dur)}</span></span>`;
         if (m.src) save = `<a class="m-save" href="${m.src}" download aria-label="Сохранить">${DL}</a>`; break;
       case 'doc': { const ext = (m.name.split('.').pop() || '').toUpperCase();
@@ -401,6 +429,7 @@
     });
     if (active.typing) html += `<div class="msg them typing"><i></i><i></i><i></i></div>`;
     box.innerHTML = html;
+    if (window.hkReelScan) window.hkReelScan(box);
     if (scroll) { const end = () => box.scrollTop = box.scrollHeight; requestAnimationFrame(end); box.querySelectorAll('img,video').forEach(m => m.addEventListener(m.tagName === 'IMG' ? 'load' : 'loadedmetadata', end, { once: true })); }
   }
   function openChat(id) {
@@ -827,8 +856,6 @@
       if (a === 'chats') renderList();
     }
     const v = e.target.closest('.voice'); if (v) togglePlay(v);
-    const vb = e.target.closest('.m-vbox');
-    if (vb && !vb.classList.contains('on')) { const vid = vb.querySelector('video'); vb.classList.add('on'); vid.controls = true; vid.play().catch(() => {}); }
   });
   window.addEventListener('screen', e => { if (e.detail !== 'chat') { closeSheet(); stopPlay(); if (isRecording()) stopRec(false); } });
   // Сообщения HealKap: при запуске, после входа (открывается лента) и при каждом открытии списка чатов.
