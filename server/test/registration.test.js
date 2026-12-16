@@ -177,5 +177,34 @@ test('данные врача меняются только через моде�
   const inbox = (await S.owner.get('/api/panel/inbox')).json;
   assert.ok(inbox.items.some((x) => x.page === 'moderation' && x.sub === 'registrations'), 'новые регистрации в колокольчике панели');
   const pat = new Client(app); await pat.post('/api/app/auth/login', { login: 'pat_one', password: 'Secret12' });
-  assert.equal((await pat.post('/api/app/me/profile-change', { city: 'X' })).status, 403);
+  // пациент тоже меняет данные только через модерацию; дату рождения — никогда
+  assert.equal((await pat.post('/api/app/me/profile-change', { birth: '1990-01-01' })).json.error, 'birth_locked');
+  const pr = await pat.post('/api/app/me/profile-change', { name: 'Petrosyan Aram New', sex: 'Мужской' });
+  assert.equal(pr.status, 200); assert.equal(pr.json.pending, true);
+  assert.notEqual((await pat.get('/api/app/me')).json.name, 'Petrosyan Aram New', 'до одобрения имя прежнее');
+  const preq = (await S.owner.get('/api/panel/profile-changes')).json.find((x) => x.role === 'patient');
+  assert.equal((await S.owner.post(`/api/panel/profile-changes/${preq.id}/approve`, {})).status, 200);
+  assert.equal((await pat.get('/api/app/me')).json.name, 'Petrosyan Aram New', 'после одобрения имя новое');
+  assert.equal((await D.post('/api/app/me/profile-change', { sex: 'Мужской' })).json.error, 'sex_patient_only');
+  assert.equal((await pat.get('/api/app/me/education')).status, 403);
+  assert.deepEqual((await D.get('/api/app/me/education')).json, { education: [], verified: false });
+});
+
+test('владелец и админ с правом «Аккаунты» меняют любые данные аккаунта сразу, без модерации', async () => {
+  const pat = new Client(app);
+  await pat.post('/api/app/auth/register', { login: 'pat_edit', password: 'Secret12', last: 'Sargsyan', first: 'Ani', mid: '', birth: '1995-03-04', sex: 'Женский', city: 'Ереван', email: 'ani@example.com', phone: '' });
+  const id = (await db.query(`SELECT id FROM users WHERE login = 'pat_edit'`)).rows[0].id;
+  assert.equal((await S.owner.post(`/api/panel/accounts/${id}/edit`, { name: 'X Y' })).status, 400, 'нужна причина');
+  const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da6364f8ff3f0300050001ff0ad1a3b50000000049454e44ae426082', 'hex');
+  const png = 'data:image/png;base64,' + PNG.toString('base64');
+  const r = await S.owner.post(`/api/panel/accounts/${id}/edit`, { name: 'Sargsyan Anna', birth: '1994-02-03', sex: 'Женский', city: 'Гюмри', email: 'anna@example.com', photo: png, reason: 'Исправление по документам' });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  const me = (await pat.get('/api/app/me')).json;
+  assert.equal(me.name, 'Sargsyan Anna'); assert.equal(me.birth, '1994-02-03'); assert.equal(me.city, 'Гюмри'); assert.match(me.photo, /user-avatar/);
+  const d = (await S.owner.get(`/api/panel/accounts/${id}/data`)).json;
+  assert.equal(d.birth, '1994-02-03'); assert.equal(d.has_email, true); assert.ok(d.photo);
+  assert.equal((await S.owner.post(`/api/panel/accounts/${id}/edit`, { birth: '2999-01-01', reason: 'Проверка даты' })).json.error, 'bad_birth');
+  assert.equal((await S.owner.post(`/api/panel/accounts/${id}/edit`, { removePhoto: true, reason: 'Фото не по правилам' })).status, 200);
+  assert.equal((await pat.get('/api/app/me')).json.photo, null);
+  assert.equal((await new Client(app).post(`/api/panel/accounts/${id}/edit`, { name: 'Hack Er', reason: 'нет доступа' })).status, 401);
 });

@@ -1,7 +1,7 @@
-// Изменение данных врача или медцентра — только через модерацию.
-// Врач (медцентр) отправляет заявку: новое имя, город, телефон, почту, фото (или убрать фото). Пока заявка на проверке,
+// Изменение данных любого аккаунта (пациент, врач, медцентр) — только через модерацию.
+// Человек отправляет заявку: новое имя, город, телефон, почту, пол (пациент), фото (или убрать фото). Пока заявка на проверке,
 // везде остаются прежние данные. Модератор с правом «verify_review» одобряет (данные меняются) или отклоняет с причиной.
-// Дату рождения не меняет никто: она задаётся при регистрации.
+// Дату рождения человек не меняет: она задаётся при регистрации. Исправить её может только владелец или админ с правом «accounts».
 import { hmac, encrypt } from '../crypto.js';
 import { audit, tx, HttpError, validateReason } from '../lib.js';
 import { notify } from '../notify.js';
@@ -36,18 +36,19 @@ export default async function (app) {
       FROM profile_change_requests WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`, [uid])).rows[0];
     return r ? { id: r.id, status: r.status, data: r.data, photo: r.has_photo, removePhoto: r.remove_photo, note: r.note, createdAt: r.created_at, decidedAt: r.decided_at } : null;
   };
-  app.get('/app/me/profile-change', { preHandler: auth() }, async (req) => ({ request: isPro(req.auth.user) ? await status(req.auth.user.id) : null }));
+  app.get('/app/me/profile-change', { preHandler: auth() }, async (req) => ({ request: await status(req.auth.user.id) }));
   app.post('/app/me/profile-change', {
     preHandler: auth(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
     schema: { body: { type: 'object', additionalProperties: false, properties: {
       name: { type: 'string', minLength: 2, maxLength: 120, pattern: nameRe }, city: { type: 'string', minLength: 1, maxLength: 80, pattern: nameRe },
       phone: { anyOf: [{ type: 'string', pattern: '^\\+374\\d{8}$' }, { type: 'string', maxLength: 0 }] },
       email: { anyOf: [{ type: 'string', format: 'email', maxLength: 120 }, { type: 'string', maxLength: 0 }] },
+      sex: { enum: ['Женский', 'Мужской'] },
       birth: {}, // дату рождения изменить нельзя
     } } },
   }, async (req) => {
-    if (!isPro(req.auth.user)) throw new HttpError(403, 'pro_only');
     if ('birth' in req.body) throw new HttpError(400, 'birth_locked');
+    if ('sex' in req.body && req.auth.user.role !== 'patient') throw new HttpError(400, 'sex_patient_only');
     const patch = Object.fromEntries(Object.entries(req.body).map(([k, v]) => [k, String(v).trim()]).filter(([, v]) => v));
     if (!Object.keys(patch).length) throw new HttpError(400, 'nothing_to_change');
     await tx(db, async (q) => {
@@ -55,6 +56,12 @@ export default async function (app) {
       await audit(q, { req, action: 'profile.change_request', targetType: 'user', targetId: req.auth.user.id, after: { fields: Object.keys(patch) } });
     });
     return { pending: true, request: await status(req.auth.user.id) };
+  });
+  // Дипломы и сертификаты врача или медцентра — как на его странице (добавляет и меняет модератор HealKap).
+  app.get('/app/me/education', { preHandler: auth() }, async (req) => {
+    if (!isPro(req.auth.user)) throw new HttpError(403, 'pro_only');
+    const p = (await db.query('SELECT education, verified FROM profiles WHERE user_id = $1', [req.auth.user.id])).rows[0];
+    return { education: p?.education || [], verified: !!p?.verified };
   });
   // Отозвать свою заявку.
   app.post('/app/me/profile-change/cancel', { preHandler: auth() }, async (req) => {
@@ -64,7 +71,7 @@ export default async function (app) {
 
   // ---- Панель ----
   app.get('/panel/profile-changes', { preHandler: panel() }, async () => (await db.query(
-    `SELECT r.id, r.user_id, r.data, r.photo IS NOT NULL AS has_photo, r.remove_photo, r.created_at, u.display_name, u.role, u.city, u.login
+    `SELECT r.id, r.user_id, r.data, r.photo IS NOT NULL AS has_photo, r.remove_photo, r.created_at, u.display_name, u.role, u.city, u.sex, u.login
        FROM profile_change_requests r JOIN users u ON u.id = r.user_id WHERE r.status = 'pending' ORDER BY r.created_at LIMIT 200`)).rows);
   app.get('/panel/profile-changes/:id/photo', { preHandler: panel(), schema: { params: { type: 'object', properties: { id: uuid } } } }, async (req, reply) => {
     const r = (await db.query('SELECT photo, photo_mime FROM profile_change_requests WHERE id = $1 AND photo IS NOT NULL', [req.params.id])).rows[0];
@@ -76,7 +83,8 @@ export default async function (app) {
     const r = (await q.query(`SELECT * FROM profile_change_requests WHERE id = $1 AND status = 'pending' FOR UPDATE`, [req.params.id])).rows[0];
     if (!r) throw new HttpError(404, 'not_found');
     const d = r.data || {}, uid = r.user_id;
-    const before = (await q.query('SELECT display_name, city FROM users WHERE id = $1', [uid])).rows[0];
+    const before = (await q.query('SELECT display_name, city, sex FROM users WHERE id = $1', [uid])).rows[0];
+    if (d.sex) await q.query(`UPDATE users SET sex = $2 WHERE id = $1 AND role = 'patient'`, [uid, d.sex]);
     if (d.name) await q.query('UPDATE users SET display_name = $2 WHERE id = $1', [uid, d.name]);
     if (d.city) await q.query('UPDATE users SET city = $2 WHERE id = $1', [uid, d.city]);
     if (d.phone) {
@@ -93,8 +101,8 @@ export default async function (app) {
     else if (r.remove_photo) await q.query('DELETE FROM user_avatars WHERE user_id = $1', [uid]);
     await q.query(`UPDATE profile_change_requests SET status = 'approved', decided_at = now(), decided_by = $2, photo = NULL WHERE id = $1`, [r.id, req.auth.user.id]);
     await notify(q, app, uid, { kind: 'profile_approved', title: 'Изменения одобрены', body: r.photo || r.remove_photo ? (Object.keys(d).length ? 'Модератор проверил и применил новые данные и фото.' : 'Модератор проверил и применил новое фото.') : 'Модератор проверил и применил новые данные.', open: 'personal' });
-    await audit(q, { req, action: 'profile.change_approve', targetType: 'user', targetId: uid, before: { name: before?.display_name, city: before?.city },
-      after: { name: d.name, city: d.city, phone: d.phone ? 'изменён' : undefined, email: d.email ? 'изменена' : undefined, photo: r.photo ? 'новое' : r.remove_photo ? 'убрано' : undefined } });
+    await audit(q, { req, action: 'profile.change_approve', targetType: 'user', targetId: uid, before: { name: before?.display_name, city: before?.city, sex: before?.sex },
+      after: { name: d.name, city: d.city, sex: d.sex, phone: d.phone ? 'изменён' : undefined, email: d.email ? 'изменена' : undefined, photo: r.photo ? 'новое' : r.remove_photo ? 'убрано' : undefined } });
     return { ok: true };
   }));
   app.post('/panel/profile-changes/:id/reject', { preHandler: panel(), schema: dec }, async (req) => {

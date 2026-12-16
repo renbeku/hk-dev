@@ -198,8 +198,13 @@ test('фото профиля из приложения: видно собесе
   await D.post('/api/app/auth/sms/verify', { phone: '+37499600013', code: '123456', role: 'doctor' });
   const did = (await db.query('SELECT id FROM users WHERE phone_hash = $1', [hmac(ENV.HK_HMAC_KEY, '+37499600013')])).rows[0].id;
   assert.equal((await P.upload('/api/app/me/avatar', Buffer.from('<svg onload=alert(1)>xxxxxxxxxx</svg>'))).json.error, 'bad_media');
-  const up = await P.upload('/api/app/me/avatar', PNG);
-  assert.equal(up.status, 200); assert.match(up.json.url, /^\/api\/app\/user-avatar\/[0-9a-f-]{36}\?v=\d+$/);
+  const pu = await P.upload('/api/app/me/avatar', PNG);
+  assert.equal(pu.status, 200); assert.equal(pu.json.pending, true, 'фото пациента — тоже через модерацию');
+  const pid = (await db.query('SELECT id FROM users WHERE phone_hash = $1', [hmac(ENV.HK_HMAC_KEY, '+37499600011')])).rows[0].id;
+  assert.equal((await P.get('/api/app/me')).json.photo, null, 'до одобрения фото пациента не меняется');
+  await db.query(`INSERT INTO user_avatars(user_id, mime, data) SELECT user_id, photo_mime, photo FROM profile_change_requests WHERE user_id = $1 AND status = 'pending'`, [pid]);
+  const up = { json: { url: (await P.get('/api/app/me')).json.photo } };
+  assert.match(up.json.url, /^\/api\/app\/user-avatar\/[0-9a-f-]{36}\?v=\d+$/);
   const dup = await D.upload('/api/app/me/avatar', PNG);
   assert.equal(dup.status, 200); assert.equal(dup.json.pending, true, 'фото врача — через модерацию');
   assert.equal((await db.query('SELECT count(*)::int n FROM user_avatars WHERE user_id = $1', [did])).rows[0].n, 0, 'до одобрения фото не меняется');
@@ -216,8 +221,8 @@ test('фото профиля из приложения: видно собесе
   // фото страницы профиля (из панели) у врача главнее
   await db.query(`INSERT INTO profile_media(profile_id, kind, mime, size, data, pos) VALUES($1, 'avatar', 'image/png', $3, $2, 0)`, [did, PNG, PNG.length]);
   assert.match((await P.get('/api/app/chats')).json[0].peer.avatar, /profile-media/);
-  await P.post('/api/app/me/avatar/delete', {});
-  assert.equal((await D.get('/api/app/chats')).json[0].peer.avatar, null);
+  assert.equal((await P.post('/api/app/me/avatar/delete', {})).json.pending, true, 'убрать фото — тоже через модерацию');
+  assert.equal((await D.get('/api/app/chats')).json[0].peer.avatar, up.json.url, 'до одобрения фото на месте');
 });
 
 test('реакция ❤️: ставят оба участника, видят оба, посторонний не может', async () => {

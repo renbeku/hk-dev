@@ -292,26 +292,29 @@
   /* ---------- личные данные ---------- */
   const form = $('piForm');
   let draftPhoto = null;
-  // Врач и медцентр: данные и фото меняются только через модерацию, дату рождения изменить нельзя.
+  // Данные и фото любого аккаунта меняются только через модерацию. Дату рождения человек не меняет совсем:
+  // поле не нажимается и без подсказок. Исправить её может только администрация HealKap в панели.
   const isPro = () => window.HK_ROLE === 'doctor' || window.HK_ROLE === 'clinic';
-  function fillPersonal() {
+  const fmtBirth = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4) : '';
+  function fillPersonal(fresh) {
     draftPhoto = PATIENT.photo;
-    ['name', 'birth', 'sex', 'phone', 'email', 'city'].forEach(k => { form.elements[k].value = PATIENT[k] ?? ''; });
+    ['name', 'sex', 'phone', 'email', 'city'].forEach(k => { form.elements[k].value = PATIENT[k] ?? ''; });
+    form.elements.birth.value = fmtBirth(PATIENT.birth);
     $('piAva').innerHTML = patAva();
     const pro = isPro();
-    form.elements.birth.readOnly = pro; form.elements.birth.closest('.pi-row').classList.toggle('locked', pro);
-    form.elements.birth.closest('.pi-row').hidden = pro && window.HK_ROLE === 'clinic';
+    form.elements.birth.closest('.pi-row').hidden = window.HK_ROLE === 'clinic' || !PATIENT.birth;
     form.elements.sex.closest('.pi-row').hidden = pro;
     form.elements.name.placeholder = window.HK_ROLE === 'clinic' ? 'Название медцентра' : 'Только латинские буквы';
-    document.querySelector('#screen-personal .pi-save').textContent = pro ? 'Отправить на проверку' : 'Сохранить';
-    if (pro) loadChange(); else $('piNote').hidden = true;
+    document.querySelector('#screen-personal .pi-save').textContent = 'Отправить на проверку';
+    loadChange();
+    if (fresh !== false && window.hkRefreshMe) window.hkRefreshMe().then(() => { if (document.querySelector('#screen-personal.active,#screen-personal.on')) fillPersonal(false); });
   }
   async function loadChange() {
     const note = $('piNote');
     let r = null; try { const res = await fetch('/api/app/me/profile-change', { credentials: 'same-origin' }); if (res.ok) r = (await res.json()).request; } catch { }
     note.hidden = false; note.className = 'pi-note' + (r && r.status === 'pending' ? ' wait' : r && r.status === 'rejected' ? ' bad' : '');
     // Плашка: значок и заголовок строкой, под ними — каждое изменение отдельной строкой «что → на что».
-    const LBL = { name: 'Имя', city: 'Город', phone: 'Телефон', email: 'Почта' };
+    const LBL = { name: 'Имя', city: 'Город', phone: 'Телефон', email: 'Почта', sex: 'Пол' };
     const rows = r ? Object.entries(r.data || {}).map(([k, v]) => [LBL[k] || k, v]).concat(r.photo ? [['Фото', 'новое']] : r.removePhoto ? [['Фото', 'убрать']] : []) : [];
     const ICO_WAIT = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
     const ICO_BAD = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 9l6 6M15 9l-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
@@ -322,7 +325,7 @@
         + (rows.length ? `<div class="pn-rows">${rows.map(([k, v]) => `<div class="pn-row"><span>${safe(k)}</span><b>${safe(v)}</b></div>`).join('')}</div>` : '')
       : r && r.status === 'rejected' && Date.now() - new Date(r.decidedAt) < 7 * 864e5
         ? head(ICO_BAD, 'Изменения отклонены', r.note ? 'Причина: ' + safe(r.note) : '')
-      : head(ICO_INFO, 'Изменения проверяет модератор', 'Новые данные и фото появятся после проверки. Дату рождения изменить нельзя.');
+      : head(ICO_INFO, 'Изменения проверяет модератор', 'Новые данные и фото появятся после проверки.');
   }
   /* ---------- просмотр и кадрирование фото ---------- */
   const phone = document.getElementById('phone') || document.body;
@@ -374,21 +377,11 @@
         const k = 512 / SZ, w = img.naturalWidth * base * sc * k, h = img.naturalHeight * base * sc * k;
         c.getContext('2d').drawImage(img, 256 + ox * k - w / 2, 256 + oy * k - h / 2, w, h);
         draftPhoto = c.toDataURL('image/jpeg', .88);
-        if (isPro()) {
-          // Новое фото врача видно всем только после проверки модератором.
-          const photo = draftPhoto; draftPhoto = PATIENT.photo;
-          hideOv(); if (window.show) show('personal');
-          if (window.hkUploadAvatar) window.hkUploadAvatar(photo).then(r => { toast(r === 'pending' ? 'Фото отправлено на проверку модератору' : 'Не удалось отправить фото. Проверьте интернет'); loadChange(); });
-          return;
-        }
-        PATIENT.photo = draftPhoto; sync(); fillPersonal();
+        // Новое фото видно всем только после проверки модератором (у всех аккаунтов).
+        const photo = draftPhoto; draftPhoto = PATIENT.photo;
         hideOv(); if (window.show) show('personal');
-        // Аккаунт на сервере: фото уходит на сервер, чтобы его видели собеседники в чатах и звонках.
-        if (window.hkUploadAvatar) window.hkUploadAvatar(draftPhoto).then(url => {
-          if (url && PATIENT.photo === draftPhoto) { draftPhoto = PATIENT.photo = url; sync(); fillPersonal(); window.hkSaveProfile && window.hkSaveProfile(); }
-          toast(url ? 'Фото обновлено' : 'Фото сохранено только на этом устройстве: нет связи с сервером');
-        });
-        else toast('Фото обновлено');
+        if (window.hkUploadAvatar) window.hkUploadAvatar(photo).then(r => { toast(r === 'pending' ? 'Фото отправлено на проверку модератору' : 'Не удалось отправить фото. Проверьте интернет'); loadChange(); });
+        else toast('Нет связи с сервером');
       };
     };
     img.src = url;
@@ -407,35 +400,25 @@
     showCrop(URL.createObjectURL(f));
   });
   form.elements.name.addEventListener('input', e => { const c = e.target.value.replace(/[^A-Za-z '\-]/g, ''); if (c !== e.target.value) e.target.value = c; });
-  { const lim = new Date(); lim.setFullYear(lim.getFullYear() - 14); form.elements.birth.max = lim.toISOString().slice(0, 10); }
   form.addEventListener('submit', async e => {
     e.preventDefault();
     const v = k => form.elements[k].value.trim();
-    if (isPro()) {
-      const body = {}, tel = v('phone').replace(/\D/g, '');
-      if (v('name') && v('name') !== PATIENT.name) {
-        if (window.HK_ROLE === 'doctor' && !/^[A-Za-z]+(?:[ '\-][A-Za-z]+)*$/.test(v('name'))) { toast('ФИО: только латинские буквы, без цифр и символов'); form.elements.name.focus(); return; }
-        body.name = v('name');
-      }
-      if (v('city') && v('city') !== PATIENT.city) body.city = v('city');
-      if (tel && v('phone') !== PATIENT.phone) { if (tel.length < 8) { toast('Проверьте номер телефона'); form.elements.phone.focus(); return; } body.phone = '+374' + tel.slice(-8); }
-      if (v('email') && v('email') !== PATIENT.email) { if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v('email'))) { toast('Проверьте адрес почты'); form.elements.email.focus(); return; } body.email = v('email'); }
-      if (!Object.keys(body).length) { toast('Вы ничего не изменили'); return; }
-      try {
-        const r = await window.hkJson('POST', '/app/me/profile-change', body);
-        if (!r.ok) { toast(r.status === 429 ? 'Слишком часто. Попробуйте позже' : 'Проверьте данные'); return; }
-        toast('Изменения отправлены на проверку модератору'); fillPersonal();
-      } catch { toast('Нет связи с сервером'); }
-      return;
+    const body = {}, tel = v('phone').replace(/\D/g, ''), role = window.HK_ROLE || 'patient';
+    if (v('name') && v('name') !== PATIENT.name) {
+      if (role === 'patient' && v('name').split(/\s+/).length < 2) { toast('Укажите фамилию и имя'); form.elements.name.focus(); return; }
+      if (role !== 'clinic' && !/^[A-Za-z]+(?:[ '\-][A-Za-z]+)*$/.test(v('name'))) { toast('ФИО: только латинские буквы, без цифр и символов'); form.elements.name.focus(); return; }
+      body.name = v('name');
     }
-    if (v('name').split(/\s+/).length < 2) { toast('Укажите фамилию и имя'); form.elements.name.focus(); return; }
-    if (!/^[A-Za-z]+(?:[ '\-][A-Za-z]+)*$/.test(v('name'))) { toast('ФИО: только латинские буквы, без цифр и символов'); form.elements.name.focus(); return; }
-    if (v('birth')) { const bd = new Date(v('birth')), lim = new Date(); lim.setFullYear(lim.getFullYear() - 14); if (isNaN(bd) || bd > lim) { toast('Регистрация доступна с 14 лет'); form.elements.birth.focus(); return; } }
-    if (v('email') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v('email'))) { toast('Проверьте адрес почты'); form.elements.email.focus(); return; }
-    if (v('phone') && v('phone').replace(/\D/g, '').length < 10) { toast('Проверьте номер телефона'); form.elements.phone.focus(); return; }
-    ['name', 'birth', 'sex', 'phone', 'email', 'city'].forEach(k => { PATIENT[k] = v(k); });
-    PATIENT.photo = draftPhoto;
-    sync(); toast('Данные сохранены'); document.querySelector('#screen-personal [data-action="back"]')?.click();
+    if (v('city') && v('city') !== PATIENT.city) body.city = v('city');
+    if (role === 'patient' && v('sex') && v('sex') !== PATIENT.sex) body.sex = v('sex');
+    if (tel && v('phone') !== PATIENT.phone) { if (tel.length < 8) { toast('Проверьте номер телефона'); form.elements.phone.focus(); return; } body.phone = '+374' + tel.slice(-8); }
+    if (v('email') && v('email') !== PATIENT.email) { if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v('email'))) { toast('Проверьте адрес почты'); form.elements.email.focus(); return; } body.email = v('email'); }
+    if (!Object.keys(body).length) { toast('Вы ничего не изменили'); return; }
+    try {
+      const r = await window.hkJson('POST', '/app/me/profile-change', body);
+      if (!r.ok) { toast(r.status === 429 ? 'Слишком часто. Попробуйте позже' : 'Проверьте данные'); return; }
+      toast('Изменения отправлены на проверку модератору'); fillPersonal(false);
+    } catch { toast('Нет связи с сервером'); }
   });
 
 
@@ -501,10 +484,22 @@
     if (current === 'orders') renderOrders();
     if (current === 'profile' && curDoc) $('pFav').classList.toggle('liked', FAV.has(curDoc.id));
   }
+  /* ---------- дипломы и сертификаты врача (то, что видят пациенты на странице) ---------- */
+  async function loadDiplomas() {
+    const box = $('diplList'); if (!box) return;
+    let d = null; try { const r = await fetch('/api/app/me/education', { credentials: 'same-origin' }); if (r.ok) d = await r.json(); } catch { }
+    if (!d) { box.innerHTML = '<div class="empty glass"><b>Нет связи с сервером</b><small>Проверьте интернет и откройте снова</small></div>'; return; }
+    const list = d.education || [];
+    box.innerHTML = (list.length ? list.map(x => `<div class="row frost"><span class="row-ico"><svg><use href="#i-folder"/></svg></span><span class="row-text"><b>${safe(x.title)}</b><small>${safe([x.place, x.year].filter(Boolean).join(' · '))}</small></span></div>`).join('')
+      : '<div class="empty glass"><b>Пока ничего нет</b><small>Дипломы и сертификаты добавляет HealKap после проверки документов</small></div>')
+      + `<p class="sh-note${d.verified ? ' ok' : ''}">${d.verified ? 'Документы проверены HealKap' : 'Документы ещё не проверены HealKap'}</p>`;
+    const c = $('cntDipl'); if (c) c.textContent = list.length || '';
+  }
   window.cabSync = sync;
   window.addEventListener('screen', e => {
     confirmCancel = rating = 0; ordCancel = null;
     if (e.detail === 'personal') fillPersonal();
+    if (e.detail === 'diplomas') loadDiplomas();
     closeBooking(); closeDoc(); sync();
   });
 
