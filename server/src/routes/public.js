@@ -178,7 +178,12 @@ export default async function (app) {
       need(b.last && b.first && b.birth && b.sex);
       const bd = new Date(b.birth + 'T00:00:00Z'), lim = new Date(); lim.setUTCFullYear(lim.getUTCFullYear() - 14);
       if (isNaN(bd) || bd > lim || bd.getUTCFullYear() < 1900) throw new HttpError(400, 'bad_birth');
-    } else if (role === 'doctor') need(b.last && b.first && b.specialty?.trim() && b.phone, 'bad_request');
+    } else if (role === 'doctor') {
+      need(b.last && b.first && b.specialty?.trim() && b.phone && b.birth, 'bad_request');
+      // Врач регистрируется только с 18 лет.
+      const bd = new Date(b.birth + 'T00:00:00Z'), lim = new Date(); lim.setUTCFullYear(lim.getUTCFullYear() - 18);
+      if (isNaN(bd) || bd > lim || bd.getUTCFullYear() < 1900) throw new HttpError(400, 'bad_birth_doctor');
+    }
     else need(b.clinicName?.trim() && b.address?.trim() && b.phone, 'bad_request');
     await checkCaptcha(b);
     const em = b.email.trim().toLowerCase(), eh = hmac(cfg.hmacKey, 'email:' + em);
@@ -194,13 +199,13 @@ export default async function (app) {
       const r = (await q.query(
         `INSERT INTO users(role, status, display_name, login, pw_hash, birth, sex, city, email_hash, email_enc, phone_hash, phone_enc)
          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING ${ME_COLS}`,
-        [role, pro ? 'pending' : 'active', name, b.login, pwHash, role === 'patient' ? b.birth : null, role === 'patient' ? b.sex : null, b.city.trim(),
+        [role, pro ? 'pending' : 'active', name, b.login, pwHash, role !== 'clinic' ? b.birth : null, role === 'patient' ? b.sex : null, b.city.trim(),
           eh, encrypt(em, cfg.encPublicKey, 'users.email'), ph, ph ? encrypt(b.phone, cfg.encPublicKey, 'users.phone') : null])).rows[0];
       if (pro) {
         // «О себе» из анкеты сразу становится описанием в профиле; телефон и лицензия — только для модератора.
         await q.query('INSERT INTO profiles(user_id, kind, specialty, experience_years, address, nick, bio) VALUES($1,$2,$3,$4,$5,$6,$7)',
           [r.id, role, role === 'doctor' ? b.specialty.trim() : '', role === 'doctor' && Number.isInteger(b.experience) ? b.experience : null, role === 'clinic' ? b.address.trim() : '', nickAllowed(b.login) ? b.login : null, (b.about || '').trim()]);
-        const data = { name, city: b.city.trim(), phone: b.phone, email: em, license: (b.license || '').trim(), about: (b.about || '').trim(),
+        const data = { name, city: b.city.trim(), phone: b.phone, email: em, ...(role === 'doctor' ? { birth: b.birth } : {}), license: (b.license || '').trim(), about: (b.about || '').trim(),
           ...(role === 'doctor' ? { specialty: b.specialty.trim(), experience: b.experience ?? null } : { address: b.address.trim(), contact: (b.contact || '').trim() }) };
         await q.query('INSERT INTO registration_requests(user_id, role, data) VALUES($1,$2,$3)', [r.id, role, JSON.stringify(data)]);
       }

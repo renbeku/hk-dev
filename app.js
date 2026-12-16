@@ -56,8 +56,10 @@ const CLINIC = null;
 const MYDOCS = [];
 const kindLabel = { xray: 'Рентген', photo: 'Фото', file: 'Файл' };
 const FAV = new Set();
-const CAB = ['appointments', 'mydocs', 'orders', 'favorites', 'personal'];
+const CAB = ['appointments', 'mydocs', 'orders', 'favorites', 'personal', 'schedule'];
 function toggleFav(id) {
+  // У врача и медцентра избранных врачей нет.
+  if (window.HK_ROLE === 'doctor' || window.HK_ROLE === 'clinic') { toast('Избранные врачи есть только у пациентов'); return false; }
   const on = !FAV.has(id);
   on ? FAV.add(id) : FAV.delete(id);
   toast(on ? 'Добавлено в избранное' : 'Удалено из избранного');
@@ -222,6 +224,7 @@ async function loadDirectory(force) {
   ORGS.length = 0; ORGS.push(...DOCS.filter(d => d.org));
   rebuildSpecs(); renderChips(); renderDoctors(); renderStories();
   if (cur) { const d = DOCS.find(x => x.uid === cur); if (d) curDoc = d; }
+  if (window.hkApptRemap) window.hkApptRemap();
 }
 window.loadDirectory = loadDirectory;
 // Обновляем при входе в приложение, при открытии поиска и ленты.

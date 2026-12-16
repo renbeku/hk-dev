@@ -21,7 +21,7 @@ before(async () => {
 after(async () => { await app.close(); await db.end(); });
 
 const base = { password: 'Secret12', city: 'Ереван', phone: '+37499555000' };
-const doctor = (over = {}) => ({ ...base, role: 'doctor', login: 'dr_house', email: 'dr@example.com', last: 'House', first: 'Greg', mid: '', specialty: 'Терапевт', experience: 12, license: 'AM-123', about: 'Терапия', ...over });
+const doctor = (over = {}) => ({ ...base, role: 'doctor', login: 'dr_house', email: 'dr@example.com', last: 'House', first: 'Greg', mid: '', specialty: 'Терапевт', experience: 12, license: 'AM-123', about: 'Терапия', birth: '1980-04-02', ...over });
 const clinic = (over = {}) => ({ ...base, role: 'clinic', login: 'med_city', email: 'clinic@example.com', phone: '+37499555001', clinicName: 'Мед Сити', address: 'Абовяна 1', contact: 'Анна', ...over });
 
 test('капча: картинка PNG, без неё и с неверным ответом регистрации нет, каждая картинка — одна попытка', async () => {
@@ -50,7 +50,7 @@ test('врач: заявка на проверке, войти нельзя; о�
   const r = await new Client(app).post('/api/app/auth/register', doctor());
   assert.equal(r.status, 200); assert.equal(r.json.pending, true); assert.equal(r.json.me, undefined, 'сеанса нет');
   const u = (await db.query(`SELECT id, role, status, display_name, birth FROM users WHERE login = 'dr_house'`)).rows[0];
-  assert.deepEqual([u.role, u.status, u.display_name, u.birth], ['doctor', 'pending', 'House Greg', null]);
+  assert.deepEqual([u.role, u.status, u.display_name, new Date(u.birth).getFullYear()], ['doctor', 'pending', 'House Greg', 1980]);
   const p = (await db.query('SELECT kind, specialty, experience_years FROM profiles WHERE user_id = $1', [u.id])).rows[0];
   assert.deepEqual(p, { kind: 'doctor', specialty: 'Терапевт', experience_years: 12 });
 
@@ -58,6 +58,9 @@ test('врач: заявка на проверке, войти нельзя; о�
   assert.equal(l.status, 403); assert.equal(l.json.error, 'pending_review');
   assert.equal((await new Client(app).post('/api/app/auth/register', doctor({ email: 'x@example.com' }))).json.error, 'login_taken');
   assert.equal((await new Client(app).post('/api/app/auth/register', doctor({ login: 'dr_nospec', email: 'y@example.com', specialty: '' }))).status, 400, 'специальность обязательна');
+  const young = new Date(); young.setFullYear(young.getFullYear() - 17);
+  assert.equal((await new Client(app).post('/api/app/auth/register', doctor({ login: 'dr_young', email: 'yo@example.com', phone: '+37499555066', birth: young.toISOString().slice(0, 10) }))).json.error, 'bad_birth_doctor', 'врач — только с 18 лет');
+  assert.equal((await new Client(app).post('/api/app/auth/register', doctor({ login: 'dr_nobirth', email: 'nb@example.com', phone: '+37499555065', birth: undefined }))).status, 400, 'дата рождения врача обязательна');
   assert.equal((await new Client(app).post('/api/app/auth/register', doctor({ login: 'dr_nophone', email: 'z@example.com', phone: '' }))).status, 400, 'телефон обязателен');
 
   // Счётчики и список у модератора; админ без права проверки не видит
@@ -67,7 +70,7 @@ test('врач: заявка на проверке, войти нельзя; о�
   const list = (await S.mod.get('/api/panel/registrations?status=pending')).json;
   assert.equal(list.length, 1);
   assert.equal(list[0].id, u.id); assert.equal(list[0].login, 'dr_house');
-  assert.deepEqual(list[0].data, { name: 'House Greg', city: 'Ереван', phone: '+37499555000', email: 'dr@example.com', license: 'AM-123', about: 'Терапия', specialty: 'Терапевт', experience: 12 });
+  assert.deepEqual(list[0].data, { name: 'House Greg', city: 'Ереван', phone: '+37499555000', email: 'dr@example.com', birth: '1980-04-02', license: 'AM-123', about: 'Терапия', specialty: 'Терапевт', experience: 12 });
 
   assert.equal((await S.mod.post(`/api/panel/registrations/${u.id}/approve`, {})).status, 200);
   assert.equal((await S.mod.post(`/api/panel/registrations/${u.id}/approve`, {})).status, 404, 'повторно не одобряется');
@@ -141,4 +144,32 @@ test('поиск в приложении: одобренные врачи и м�
   assert.equal(by.med_city.kind, 'clinic'); assert.deepEqual(by.med_city.staff, []);
   assert.ok(!('login' in by.dr_house) && !('email' in by.dr_house), 'логин и почта не отдаются');
   assert.equal((await new Client(app).post('/api/app/auth/register', doctor({ login: 'dr_tag', email: 'tag@example.com', specialty: '<b>x</b>' }))).status, 400, 'разметка в специальности не принимается');
+});
+
+test('данные врача меняются только через модерацию; дату рождения изменить нельзя', async () => {
+  const D = new Client(app); assert.equal((await D.post('/api/app/auth/login', { login: 'dr_house', password: 'Secret12' })).status, 200);
+  const id = (await db.query(`SELECT id FROM users WHERE login = 'dr_house'`)).rows[0].id;
+  assert.equal((await D.post('/api/app/me/profile-change', { birth: '1999-01-01' })).json.error, 'birth_locked');
+  const r = await D.post('/api/app/me/profile-change', { name: 'House Gregory', city: 'Гюмри' });
+  assert.equal(r.status, 200); assert.equal(r.json.request.status, 'pending');
+  assert.equal((await D.get('/api/app/me')).json.name, 'House Greg', 'до одобрения имя прежнее');
+  const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da6364f8ff3f0300050001ff0ad1a3b50000000049454e44ae426082', 'hex');
+  assert.equal((await D.upload('/api/app/me/avatar', PNG)).json.pending, true);
+  const list = (await S.owner.get('/api/panel/profile-changes')).json;
+  const req = list.find((x) => x.user_id === id);
+  assert.deepEqual([req.data.name, req.data.city, req.has_photo], ['House Gregory', 'Гюмри', true], 'фото и данные — в одной заявке');
+  assert.equal((await S.owner.post(`/api/panel/profile-changes/${req.id}/approve`, {})).status, 200);
+  const me = (await D.get('/api/app/me')).json;
+  assert.deepEqual([me.name, me.city, me.birth], ['House Gregory', 'Гюмри', '1980-04-02']);
+  assert.match(me.photo, /user-avatar/);
+  // отклонение с причиной
+  await D.post('/api/app/me/profile-change', { city: 'Ванадзор' });
+  const r2 = (await S.owner.get('/api/panel/profile-changes')).json.find((x) => x.user_id === id);
+  assert.equal((await S.owner.post(`/api/panel/profile-changes/${r2.id}/reject`, {})).status, 400, 'нужна причина');
+  assert.equal((await S.owner.post(`/api/panel/profile-changes/${r2.id}/reject`, { reason: 'Город не подтверждён' })).status, 200);
+  const st = (await D.get('/api/app/me/profile-change')).json.request;
+  assert.deepEqual([st.status, st.note], ['rejected', 'Город не подтверждён']);
+  assert.equal((await D.get('/api/app/me')).json.city, 'Гюмри');
+  const pat = new Client(app); await pat.post('/api/app/auth/login', { login: 'pat_one', password: 'Secret12' });
+  assert.equal((await pat.post('/api/app/me/profile-change', { city: 'X' })).status, 403);
 });

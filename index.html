@@ -190,6 +190,7 @@
         </div>
 
         <div class="set-group glass">
+          <button class="set-row pro-only" data-action="cab" data-cab="schedule"><span class="set-ico"><svg><use href="#i-calendar"/></svg></span><b>Мой график</b><small id="cntSched"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row" data-action="cab" data-cab="appointments"><span class="set-ico"><svg><use href="#i-calendar"/></svg></span><b>Мои записи</b><small id="cntAppt"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row" data-action="cab" data-cab="mydocs"><span class="set-ico"><svg><use href="#i-folder"/></svg></span><b>Мои документы</b><small id="cntDocs"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row" data-action="cab" data-cab="orders"><span class="set-ico"><svg><use href="#i-bag"/></svg></span><b>Мои заказы</b><small id="cntOrd"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
@@ -253,6 +254,20 @@
       </div>
     </section>
 
+    <section class="screen cab" id="screen-schedule" data-screen="schedule">
+      <div class="scroll">
+        <header class="topbar">
+          <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
+          <h1 class="set-title">Мой график</h1>
+        </header>
+        <nav class="seg glass" id="schSeg" aria-label="Раздел графика">
+          <button class="seg-btn on" data-sch-seg="cal">Календарь</button>
+          <button class="seg-btn" data-sch-seg="rules">Правила</button>
+        </nav>
+        <div id="schBody"></div>
+      </div>
+    </section>
+
     <section class="screen cab" id="screen-favorites" data-screen="favorites">
       <div class="scroll">
         <header class="topbar">
@@ -275,6 +290,7 @@
           <button class="pi-photo" id="piPhoto" type="button">Изменить фото</button>
           <input type="file" id="piFile" accept="image/*" hidden>
         </div>
+        <div class="pi-note" id="piNote" hidden></div>
         <form class="pi frost" id="piForm" novalidate>
           <label class="pi-row"><span>ФИО</span><input name="name" autocomplete="name" placeholder="Только латинские буквы" required></label>
           <label class="pi-row"><span>Дата рождения</span><input name="birth" type="date"></label>
@@ -483,6 +499,7 @@
 <script src="messenger.js"></script>
 <script src="cabinet.js"></script>
 <script src="sheets.js"></script>
+<script src="schedule.js"></script>
 <script src="auth.js"></script>
 <script src="liquid.js"></script>
 <script src="pwa.js"></script>

@@ -22,6 +22,30 @@
   const placeOf = d => { const c = d.org ? d : clinicOf(d); return nb(c ? `${c.full}, ${c.address}` : d.address || `г. ${d.city}, онлайн-консультация`); };
   let apptId = 0;
   const APPTS = [];
+  /* Записи с сервера (вход по логину): врач берётся из справочника по его id на сервере (uid). */
+  const srvOn = () => { try { return String(JSON.parse(localStorage.getItem('hk_session')) || '').startsWith('@'); } catch { return false; } };
+  const proRole = () => window.HK_ROLE === 'doctor' || window.HK_ROLE === 'clinic';
+  let srvAppts = [];
+  function apptRemap() {
+    if (!srvOn()) return;
+    const keep = APPTS.filter(a => !a.srv);
+    APPTS.length = 0; APPTS.push(...keep);
+    srvAppts.forEach(a => {
+      const i = DOCS.findIndex(d => d.uid === a.doctor.id); if (i < 0) return;
+      APPTS.push({ id: a.id, srv: true, doc: i, when: new Date(a.at), service: a.service || (DOCS[i].org ? 'Приём' : 'Консультация'), status: a.status === 'cancelled' ? 'cancelled' : a.status === 'done' || a.past ? 'done' : 'upcoming',
+        rated: (APPTS_RATED[a.id] || 0) });
+    });
+    if (window.cabSync) window.cabSync();
+  }
+  const APPTS_RATED = {};
+  async function loadAppts() {
+    if (!srvOn() || proRole()) return;
+    try { const r = await fetch('/api/app/appointments', { credentials: 'same-origin' }); if (!r.ok) return; srvAppts = await r.json(); } catch { return; }
+    apptRemap();
+  }
+  window.hkApptRemap = apptRemap; window.hkLoadAppts = loadAppts;
+  window.addEventListener('screen', e => { if (e.detail === 'appointments' || e.detail === 'settings') loadAppts(); });
+  window.addEventListener('hk-role', () => loadAppts());
   const upcoming = () => APPTS.filter(a => a.status === 'upcoming').sort((a, b) => a.when - b.when);
   const past = () => APPTS.filter(a => a.status !== 'upcoming').sort((a, b) => b.when - a.when);
   let seg = 'upcoming', confirmCancel = 0, rating = 0;
@@ -75,7 +99,40 @@
     const [h, m] = t.split(':');
     return (bk.doc.id * 7 + day.getDate() * 3 + +h * 5 + +m) % 4 === 0;
   }
+  // Запись к врачу с сервера: свободное время берётся из его графика.
+  const DAYF = s => new Date(s + 'T12:00:00');
+  function renderSrvBooking() {
+    const ok = $('bkOk');
+    if (bk.loading || !bk.days.length) {
+      $('bkDays').innerHTML = '';
+      $('bkTimes').innerHTML = `<p class="bk-empty">${bk.loading ? 'Загружаем свободное время…' : 'Свободного времени для записи пока нет'}</p>`;
+      ok.disabled = true; ok.textContent = 'Выберите время'; return;
+    }
+    $('bkDays').innerHTML = bk.days.map((d, i) => { const dt = DAYF(d.day), any = d.slots.some(x => x.free);
+      return `<button class="bk-day chip glass${i === bk.day ? ' on' : ''}${any ? '' : ' none'}" data-bk-day="${i}"><small>${WD[dt.getDay()]}</small><b>${dt.getDate()}</b></button>`; }).join('');
+    const d = bk.days[bk.day];
+    if (bk.at && !d.slots.some(x => x.at === bk.at && x.free)) bk.at = bk.time = null;
+    $('bkTimes').innerHTML = d.slots.length ? d.slots.map(x => `<button class="bk-time chip glass${x.at === bk.at ? ' on' : ''}" data-bk-at="${x.at}" data-t="${x.t}"${x.free ? '' : ' disabled'}>${x.t}</button>`).join('')
+      : '<p class="bk-empty">В этот день врач не принимает</p>';
+    ok.disabled = !bk.at;
+    ok.textContent = !bk.at ? 'Выберите время' : `${bk.id ? 'Перенести' : 'Записаться'} на ${fmtDay(DAYF(d.day)).toLowerCase()}, ${bk.time}`;
+  }
+  async function loadSrvSlots() {
+    let data = null;
+    try { const r = await fetch(`/api/app/doctors/${bk.doc.uid}/slots?days=21`, { credentials: 'same-origin' }); if (r.ok) data = await r.json(); } catch { }
+    if (!bk || !bk.srv) return;
+    bk.loading = false;
+    bk.days = data ? data.days.filter(d => d.slots.length) : [];
+    if (!data) toast('Нет связи с сервером');
+    const cur = bk.id && APPTS.find(a => a.id === bk.id);
+    let i = cur ? bk.days.findIndex(d => d.day === dayKeyISO(cur.when)) : -1;
+    if (i < 0) i = bk.days.findIndex(d => d.slots.some(x => x.free));
+    bk.day = Math.max(0, i);
+    renderSrvBooking();
+  }
+  const dayKeyISO = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   function renderBooking() {
+    if (bk.srv) return renderSrvBooking();
     $('bkDays').innerHTML = bk.days.map((d, i) => `<button class="bk-day chip glass${i === bk.day ? ' on' : ''}" data-bk-day="${i}"><small>${WD[d.getDay()]}</small><b>${d.getDate()}</b></button>`).join('');
     const day = bk.days[bk.day];
     if (bk.time && busy(day, bk.time)) bk.time = null;
@@ -85,6 +142,16 @@
     ok.textContent = !bk.time ? 'Выберите время' : `${bk.id ? 'Перенести' : 'Записаться'} на ${fmtDay(day).toLowerCase()}, ${bk.time}`;
   }
   function openBooking({ doc, service, id }) {
+    if (proRole()) { toast('Врач и медцентр не записываются на приём к другим врачам'); return; }
+    if (doc.uid && srvOn()) {
+      bk = { doc, id, srv: true, loading: true, service: service || (doc.org ? 'Первичный приём' : `Консультация: ${String(doc.spec || '').toLowerCase()}`), days: [], day: 0, time: null, at: null };
+      $('bkAva').innerHTML = avaHTML(doc);
+      $('bkName').innerHTML = `${doc.org ? doc.full : doc.short} ${badgeOf(doc)}`;
+      $('bkSub').textContent = bk.service;
+      renderSrvBooking();
+      sheet.classList.add('open'); backdrop.classList.add('open'); sheet.setAttribute('aria-hidden', 'false');
+      loadSrvSlots(); return;
+    }
     const days = [];
     for (let i = 0; days.length < 10; i++) { const d = at(i, 0); if (d.getDay() !== 0) days.push(d); }
     bk = { doc, id, service: service || (doc.org ? 'Первичный приём' : `Консультация: ${doc.spec.toLowerCase()}`), days, day: 0, time: null };
@@ -105,8 +172,24 @@
   sheet.addEventListener('click', e => {
     const d = e.target.closest('[data-bk-day]'); if (d) { bk.day = +d.dataset.bkDay; renderBooking(); return; }
     const t = e.target.closest('[data-bk-time]'); if (t && !t.disabled) { bk.time = t.dataset.bkTime; renderBooking(); }
+    const s2 = e.target.closest('[data-bk-at]'); if (s2 && !s2.disabled) { bk.at = s2.dataset.bkAt; bk.time = s2.dataset.t; renderBooking(); }
   });
-  $('bkOk').addEventListener('click', () => {
+  $('bkOk').addEventListener('click', async () => {
+    if (bk && bk.srv) {
+      if (!bk.at || bk.busy) return;
+      bk.busy = true; $('bkOk').disabled = true;
+      const day = bk.days[bk.day], label = `${fmtDay(DAYF(day.day)).toLowerCase()}, ${bk.time}`;
+      let r = null; try { r = bk.id ? await window.hkJson('POST', `/app/appointments/${bk.id}/move`, { at: bk.at }) : await window.hkJson('POST', '/app/appointments', { doctorId: bk.doc.uid, at: bk.at, service: bk.service }); } catch { }
+      bk.busy = false;
+      if (!r) { toast('Нет связи с сервером'); renderSrvBooking(); return; }
+      if (!r.ok) {
+        const e2 = (await r.json().catch(() => ({}))).error;
+        toast(e2 === 'slot_unavailable' ? 'Это время уже заняли. Выберите другое' : e2 === 'pro_cannot_book' ? 'Врач и медцентр не записываются на приём к другим врачам' : 'Не удалось записаться');
+        bk.at = bk.time = null; bk.loading = true; renderSrvBooking(); loadSrvSlots(); return;
+      }
+      toast(bk.id ? `Запись перенесена: ${label}` : `Вы записаны: ${label}`);
+      closeBooking(); seg = 'upcoming'; loadAppts(); return;
+    }
     if (!bk || !bk.time) return;
     const when = slotDate(bk.days[bk.day], bk.time);
     const cur = bk.id && APPTS.find(a => a.id === bk.id);
@@ -176,10 +259,28 @@
   /* ---------- личные данные ---------- */
   const form = $('piForm');
   let draftPhoto = null;
+  // Врач и медцентр: данные и фото меняются только через модерацию, дату рождения изменить нельзя.
+  const isPro = () => window.HK_ROLE === 'doctor' || window.HK_ROLE === 'clinic';
   function fillPersonal() {
     draftPhoto = PATIENT.photo;
     ['name', 'birth', 'sex', 'phone', 'email', 'city'].forEach(k => { form.elements[k].value = PATIENT[k] ?? ''; });
     $('piAva').innerHTML = patAva();
+    const pro = isPro();
+    form.elements.birth.readOnly = pro; form.elements.birth.closest('.pi-row').classList.toggle('locked', pro);
+    form.elements.birth.closest('.pi-row').hidden = pro && window.HK_ROLE === 'clinic';
+    form.elements.sex.closest('.pi-row').hidden = pro;
+    form.elements.name.placeholder = window.HK_ROLE === 'clinic' ? 'Название медцентра' : 'Только латинские буквы';
+    document.querySelector('#screen-personal .pi-save').textContent = pro ? 'Отправить на проверку' : 'Сохранить';
+    if (pro) loadChange(); else $('piNote').hidden = true;
+  }
+  async function loadChange() {
+    const note = $('piNote');
+    let r = null; try { const res = await fetch('/api/app/me/profile-change', { credentials: 'same-origin' }); if (res.ok) r = (await res.json()).request; } catch { }
+    const base = 'Изменения данных и фото проверяет модератор HealKap. Дату рождения изменить нельзя.';
+    note.hidden = false; note.className = 'pi-note' + (r && r.status === 'pending' ? ' wait' : r && r.status === 'rejected' ? ' bad' : '');
+    note.innerHTML = r && r.status === 'pending' ? `<b>Изменения на проверке</b><small>${safe(Object.entries(r.data || {}).map(([k, v]) => ({ name: 'Имя', city: 'Город', phone: 'Телефон', email: 'Почта' }[k] || k) + ': ' + v).concat(r.photo ? ['новое фото'] : r.removePhoto ? ['убрать фото'] : []).join(' · '))}</small>`
+      : r && r.status === 'rejected' && Date.now() - new Date(r.decidedAt) < 7 * 864e5 ? `<b>Изменения отклонены</b><small>${safe(r.note || '')}</small>`
+      : `<small>${base}</small>`;
   }
   /* ---------- просмотр и кадрирование фото ---------- */
   const phone = document.getElementById('phone') || document.body;
@@ -231,6 +332,13 @@
         const k = 512 / SZ, w = img.naturalWidth * base * sc * k, h = img.naturalHeight * base * sc * k;
         c.getContext('2d').drawImage(img, 256 + ox * k - w / 2, 256 + oy * k - h / 2, w, h);
         draftPhoto = c.toDataURL('image/jpeg', .88);
+        if (isPro()) {
+          // Новое фото врача видно всем только после проверки модератором.
+          const photo = draftPhoto; draftPhoto = PATIENT.photo;
+          hideOv(); if (window.show) show('personal');
+          if (window.hkUploadAvatar) window.hkUploadAvatar(photo).then(r => { toast(r === 'pending' ? 'Фото отправлено на проверку модератору' : 'Не удалось отправить фото. Проверьте интернет'); loadChange(); });
+          return;
+        }
         PATIENT.photo = draftPhoto; sync(); fillPersonal();
         hideOv(); if (window.show) show('personal');
         // Аккаунт на сервере: фото уходит на сервер, чтобы его видели собеседники в чатах и звонках.
@@ -258,9 +366,26 @@
   });
   form.elements.name.addEventListener('input', e => { const c = e.target.value.replace(/[^A-Za-z '\-]/g, ''); if (c !== e.target.value) e.target.value = c; });
   { const lim = new Date(); lim.setFullYear(lim.getFullYear() - 14); form.elements.birth.max = lim.toISOString().slice(0, 10); }
-  form.addEventListener('submit', e => {
+  form.addEventListener('submit', async e => {
     e.preventDefault();
     const v = k => form.elements[k].value.trim();
+    if (isPro()) {
+      const body = {}, tel = v('phone').replace(/\D/g, '');
+      if (v('name') && v('name') !== PATIENT.name) {
+        if (window.HK_ROLE === 'doctor' && !/^[A-Za-z]+(?:[ '\-][A-Za-z]+)*$/.test(v('name'))) { toast('ФИО: только латинские буквы, без цифр и символов'); form.elements.name.focus(); return; }
+        body.name = v('name');
+      }
+      if (v('city') && v('city') !== PATIENT.city) body.city = v('city');
+      if (tel && v('phone') !== PATIENT.phone) { if (tel.length < 8) { toast('Проверьте номер телефона'); form.elements.phone.focus(); return; } body.phone = '+374' + tel.slice(-8); }
+      if (v('email') && v('email') !== PATIENT.email) { if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v('email'))) { toast('Проверьте адрес почты'); form.elements.email.focus(); return; } body.email = v('email'); }
+      if (!Object.keys(body).length) { toast('Вы ничего не изменили'); return; }
+      try {
+        const r = await window.hkJson('POST', '/app/me/profile-change', body);
+        if (!r.ok) { toast(r.status === 429 ? 'Слишком часто. Попробуйте позже' : 'Проверьте данные'); return; }
+        toast('Изменения отправлены на проверку модератору'); fillPersonal();
+      } catch { toast('Нет связи с сервером'); }
+      return;
+    }
     if (v('name').split(/\s+/).length < 2) { toast('Укажите фамилию и имя'); form.elements.name.focus(); return; }
     if (!/^[A-Za-z]+(?:[ '\-][A-Za-z]+)*$/.test(v('name'))) { toast('ФИО: только латинские буквы, без цифр и символов'); form.elements.name.focus(); return; }
     if (v('birth')) { const bd = new Date(v('birth')), lim = new Date(); lim.setFullYear(lim.getFullYear() - 14); if (isNaN(bd) || bd > lim) { toast('Регистрация доступна с 14 лет'); form.elements.birth.focus(); return; } }
@@ -345,9 +470,9 @@
     const s = e.target.closest('[data-seg]');
     if (s) { seg = s.dataset.seg; confirmCancel = rating = 0; renderAppts(); return; }
     const card = e.target.closest('[data-appt]');
-    const a = card && APPTS.find(x => x.id === +card.dataset.appt);
+    const a = card && APPTS.find(x => String(x.id) === card.dataset.appt);
     const rate = e.target.closest('[data-rate]');
-    if (a && rate) { a.rated = +rate.dataset.rate; rating = 0; renderAppts(); toast('Спасибо за отзыв!'); return; }
+    if (a && rate) { a.rated = APPTS_RATED[a.id] = +rate.dataset.rate; rating = 0; renderAppts(); toast('Спасибо за отзыв!'); return; }
     const act = e.target.closest('[data-appt-act]');
     if (a && act) {
       const k = act.dataset.apptAct;
@@ -355,7 +480,11 @@
       if (k === 'again') openBooking({ doc: DOCS[a.doc], service: a.service });
       if (k === 'review') { rating = a.id; renderAppts(); }
       if (k === 'cancel') {
-        if (confirmCancel === a.id) { a.status = 'cancelled'; confirmCancel = 0; sync(); toast('Запись отменена'); }
+        if (confirmCancel === a.id && a.srv) {
+          confirmCancel = 0;
+          window.hkJson('POST', `/app/appointments/${a.id}/cancel`, {}).then(r => { if (r.ok) { toast('Запись отменена'); loadAppts(); } else toast('Не удалось отменить запись'); }).catch(() => toast('Нет связи с сервером'));
+        }
+        else if (confirmCancel === a.id) { a.status = 'cancelled'; confirmCancel = 0; sync(); toast('Запись отменена'); }
         else { confirmCancel = a.id; renderAppts(); }
       }
       return;
