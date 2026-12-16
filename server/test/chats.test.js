@@ -164,3 +164,18 @@ test('реакция ❤️: ставят оба участника, видят 
   const other = (await P.post('/api/app/chats', { to: k.id })).json.id;
   assert.equal((await P.post(`/api/app/chats/${other}/messages/${mid}/heart`, { on: true })).status, 404, 'сообщение из другой переписки');
 });
+
+test('видео отдаётся по частям (Range → 206), как требует Safari на iPhone', async () => {
+  const p = U['Чужой'], d = U['Клиника'];
+  const cid = (await p.c.post('/api/app/chats', { to: d.id })).json.id;
+  const mp4 = Buffer.concat([Buffer.from('000000186674797069736f6d0000020069736f6d69736f32', 'hex'), Buffer.alloc(1000, 7)]);
+  const mid = (await p.c.upload(`/api/app/chats/${cid}/media?name=v.mp4`, mp4)).json.id;
+  const get = (range) => app.inject({ method: 'GET', url: `/api/app/chats/media/${mid}`, headers: { cookie: Object.entries(p.c.jar).map(([k, v]) => `${k}=${v}`).join('; '), ...(range ? { range } : {}) } });
+  const full = await get();
+  assert.equal(full.statusCode, 200); assert.equal(full.headers['accept-ranges'], 'bytes'); assert.equal(full.rawPayload.length, mp4.length);
+  const part = await get('bytes=0-1');
+  assert.equal(part.statusCode, 206); assert.equal(part.headers['content-range'], `bytes 0-1/${mp4.length}`); assert.equal(part.rawPayload.length, 2);
+  const tail = await get('bytes=1000-');
+  assert.equal(tail.statusCode, 206); assert.equal(tail.rawPayload.length, mp4.length - 1000);
+  assert.equal((await get('bytes=99999-')).statusCode, 416);
+});

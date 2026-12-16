@@ -1030,3 +1030,11 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 #messages .msg.me .m-heart{left:-12PX}
 @keyframes hk-heart-in{from{transform:scale(.3);opacity:0}to{transform:scale(1);opacity:1}}
 @media (prefers-reduced-motion:reduce){#messages .m-heart{animation:none}}
+
+/* ---------- Видео в постах ленты: без стандартных кнопок плеера, своя кнопка по центру ---------- */
+.media .slides .hk-vbox{position:relative;display:block;flex:0 0 100%;width:100%;height:100%;scroll-snap-align:start;background:#000;cursor:pointer}
+.media .slides .hk-vbox video{display:block;width:100%;height:100%;object-fit:cover}
+.hk-vbox .vt-play{position:absolute;left:50%;top:50%;width:64PX;height:64PX;margin:-32PX 0 0 -32PX;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(40,40,44,.5);-webkit-backdrop-filter:blur(14PX);backdrop-filter:blur(14PX);border:0;transition:opacity .2s}
+.hk-vbox .vt-play svg{width:24PX;height:24PX;margin-left:3PX}
+.hk-vbox.on .vt-play{opacity:0;pointer-events:none}
+.hk-vbox video::-webkit-media-controls{display:none!important}

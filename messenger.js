@@ -205,6 +205,23 @@
   window.hkLoadChats = loadChats;
 
 
+  /* Видео в постах HealKap: своя кнопка вместо стандартных кнопок плеера. Касание — пуск или пауза. */
+  document.addEventListener('click', e => {
+    const box = e.target.closest('.hk-vbox'); if (!box) return;
+    const v = box.querySelector('video'); if (!v) return;
+    e.preventDefault();
+    if (v.paused) {
+      document.querySelectorAll('.hk-vbox video').forEach(x => { if (x !== v && !x.paused) x.pause(); });
+      v.muted = false;
+      const pr = v.play(); if (pr && pr.catch) pr.catch(() => { v.muted = true; v.play().catch(() => toast('Не удалось воспроизвести видео')); });
+    } else v.pause();
+  });
+  ['play', 'pause', 'ended'].forEach(ev => document.addEventListener(ev, e => {
+    const v = e.target; if (v && v.closest && v.closest('.hk-vbox')) v.closest('.hk-vbox').classList.toggle('on', !v.paused);
+  }, true));
+  // Пост ушёл с экрана — видео на паузу.
+  const hkVidObs = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(x => { if (!x.isIntersecting && !x.target.paused) x.target.pause(); }), { threshold: 0.2 }) : null;
+
   /* Посты HealKap «В ленту»: идут первыми в ленте, в том же оформлении, что и официальные посты. */
   async function loadHKFeed() {
     const feed = $('feed'); if (!feed) return;
@@ -218,7 +235,7 @@
       const media = (p.media || []).filter(m => m.kind === 'image' || m.kind === 'video');
       const files = (p.media || []).filter(m => m.kind !== 'image' && m.kind !== 'video');
       const slide = m => m.kind === 'image' ? `<img src="/api/app/hk/media/${m.id}" alt="Фото HealKap" loading="lazy">`
-        : `<video src="/api/app/hk/media/${m.id}" controls playsinline preload="metadata"></video>`;
+        : `<span class="hk-vbox"><video src="/api/app/hk/media/${m.id}#t=0.1" playsinline webkit-playsinline preload="metadata" loop></video><button class="vt-play" aria-label="Смотреть">${icon('playf')}</button></span>`;
       const head = `<span class="ava brand"><img src="${HK_AVA}" alt="HealKap"></span><span class="who"><b>HealKap ${badgeOf(null)}</b><small class="blue">Официальный аккаунт</small></span>`;
       const d = new Date(p.created_at);
       return `<article class="post glass hk-post" data-hk-post="${p.id}">
@@ -237,6 +254,7 @@
       </article>`;
     }).join('') || '<div class="empty glass"><b>Пока нет публикаций</b><small>Новости HealKap, врачей и медцентров появятся здесь</small></div>';
     box.querySelectorAll('[data-hk-post]').forEach(el => hkViewObs && hkViewObs.observe(el));
+    if (hkVidObs) box.querySelectorAll('.hk-vbox video').forEach(v => hkVidObs.observe(v));
   }
   /* Просмотр поста засчитывается, когда он хотя бы наполовину показался на экране (один раз от человека). */
   var hkSeen = new Set(), hkViewQ = [], hkViewT = null; // var: loadHKFeed может сработать раньше этих строк
