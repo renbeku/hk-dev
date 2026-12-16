@@ -1,6 +1,6 @@
 // Публичные страницы врачей и медцентров: поля страницы, фото и галерея, врачи медцентра.
 // Сейчас страницу заполняет владелец платформы в панели; позже эти же методы вызовет кабинет самого врача или медцентра.
-import { audit, tx, HttpError, validateReason } from '../lib.js';
+import { audit, tx, HttpError, validateReason, ONLINE } from '../lib.js';
 import { sniff } from './hk-messages.js';
 import { AVATAR_URL } from './app-avatar.js';
 
@@ -147,7 +147,7 @@ export default async function (app) {
     const rows = (await db.query(
       `WITH cur AS (SELECT DISTINCT ON (user_id) user_id, plan_id FROM subscriptions WHERE effective_at <= now() ORDER BY user_id, effective_at DESC),
             rv AS (SELECT profile_id, count(*)::int n, round(avg(rating)::numeric, 1)::float avg FROM reviews WHERE status = 'published' GROUP BY profile_id)
-       SELECT p.user_id AS id, p.kind, u.display_name AS name, u.city, p.nick, p.specialty, p.experience_years, p.address, p.public_phone, p.hours, p.bio, p.education,
+       SELECT p.user_id AS id, p.kind, u.display_name AS name, u.city, ${ONLINE('u')} AS online, p.nick, p.specialty, p.experience_years, p.address, p.public_phone, p.hours, p.bio, p.education,
               p.verified, p.celebrity, coalesce(cur.plan_id, 'free') AS plan, coalesce(rv.n, 0) AS reviews, coalesce(rv.avg, 0) AS rating,
               ${AVATAR_URL('u')} AS avatar,
               CASE WHEN p.kind = 'clinic' THEN (SELECT coalesce(array_agg(s.doctor_id), '{}') FROM clinic_staff s JOIN users du ON du.id = s.doctor_id AND du.status = 'active' WHERE s.clinic_id = p.user_id) END AS staff
@@ -162,7 +162,7 @@ export default async function (app) {
     reply.header('Cache-Control', 'no-store');
     return rows.map((r) => ({ id: r.id, kind: r.kind, name: r.name, city: r.city || '', nick: r.nick || '', specialty: r.specialty || '', experience: r.experience_years,
       address: r.address || '', phone: r.public_phone || '', hours: r.hours || '', bio: r.bio || '', education: r.education || [], verified: r.verified, celebrity: r.celebrity, plan: r.plan,
-      reviews: r.reviews, rating: r.rating, avatar: r.avatar || null, staff: r.staff || [], me: r.id === req.auth.user.id }));
+      reviews: r.reviews, rating: r.rating, avatar: r.avatar || null, staff: r.staff || [], me: r.id === req.auth.user.id, online: !!r.online }));
   });
   // Фото профиля для приложения: любого активного врача или медцентра, даже если публичная веб-страница выключена.
   app.get('/app/profile-media/:id', { preHandler: app.appAuth(), config: { rateLimit: { max: 600, timeWindow: '1 minute' } }, ...params }, async (req, reply) => {

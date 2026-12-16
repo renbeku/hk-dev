@@ -1117,3 +1117,12 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 .fwd-row.on .fwd-ck::after{content:'';width:10PX;height:6PX;border:solid #fff;border-width:0 0 2.4PX 2.4PX;transform:translateY(-1PX) rotate(-45deg)}
 .fwd-go{display:block;width:100%;margin-top:14PX;font-size:17PX;font-weight:600}
 .fwd-go:disabled{opacity:.45}
+
+/* Галочки в списке чатов: одна серая — отправлено, две серые — доставлено, две синие — прочитано */
+.ci-read{flex:none;width:18PX;height:18PX;color:#3a9bff}
+.ci-read.ci-dl,.ci-read.ci-sent{color:rgba(235,235,245,.45)}
+/* «В сети» в поиске врачей и в профиле */
+.doc-ava.has-dot{position:relative;overflow:visible!important}
+.doc-ava.has-dot>:not(.dot-online){border-radius:50%;overflow:hidden}
+.avatar-xl{position:relative}
+.avatar-xl>.dot-online{position:absolute;width:26PX!important;height:26PX!important;right:10PX!important;bottom:10PX!important;border-width:4PX!important}

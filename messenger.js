@@ -112,6 +112,9 @@
       let c = chats.find(x => x.sid === r.id) || chatOf(key);
       if (!c) { c = { doc: key, sid: r.id, online: false, unread: 0, msgs: [], loaded: false }; chats.push(c); }
       c.sid = r.id; c.srv = true; c.iAmPro = r.iAmPro;
+      const on0 = c.online; c.online = !!r.peer.online; c.lastSeen = r.peer.lastSeen ? new Date(r.peer.lastSeen) : null;
+      c.lastRead = r.last.read_at ? new Date(r.last.read_at) : null; c.lastDelivered = r.last.delivered_at ? new Date(r.last.delivered_at) : null;
+      if (on0 !== c.online && active === c && current === 'chat') headStatus(c);
       const lastT = new Date(r.last.created_at), have = c.msgs.at(-1);
       if (!c.loaded) { c.msgs = [srvMsg({ ...r.last, id: 'last', media: null, location: { lat: 0, lng: 0 } })]; c.msgs[0].t = lastT; }
       else if (!have || lastT > have.t) { if (active === c && current === 'chat') pollActive(); else c.loaded = false, c.msgs = [srvMsg({ ...r.last, id: 'last', media: null, location: { lat: 0, lng: 0 } })]; }
@@ -124,6 +127,11 @@
     const last = onlyNew && c.msgs.filter(m => m.id && !m.pending && !String(m.id).includes(':')).at(-1);
     const d = await srvApi('GET', `/app/chats/${c.sid}/messages` + (last ? '?after=' + encodeURIComponent(last.t.toISOString()) : ''));
     c.peerReadAt = d.peerReadAt ? new Date(d.peerReadAt) : null; c.iAmPro = d.iAmPro;
+    const dl0 = +c.peerDeliveredAt || 0, on0 = c.online;
+    c.peerDeliveredAt = d.peerDeliveredAt ? new Date(d.peerDeliveredAt) : null;
+    c.online = !!d.peerOnline; c.lastSeen = d.peerLastSeen ? new Date(d.peerLastSeen) : null;
+    if (on0 !== c.online && active === c) headStatus(c);
+    if (dl0 !== (+c.peerDeliveredAt || 0)) c.dlChanged = true;
     const got = d.messages.reduce(withCaption, []);
     if (!onlyNew || !c.loaded) { c.msgs = got.concat(c.msgs.filter(m => m.pending)); c.loaded = true; applyHearts(c, d.hearts); return true; }
     const known = new Set(c.msgs.map(m => m.id)), fresh = got.filter(m => !known.has(m.id));
@@ -146,7 +154,7 @@
     try { hearts = await fetchMsgs(c, true); } catch { return; }
     if (active !== c) return;
     if (c.msgs.length !== n0) { markRead(c); renderChat(true); renderList(); }
-    else if (hearts || (+c.peerReadAt || 0) !== r0) renderChat(false);
+    else if (hearts || (+c.peerReadAt || 0) !== r0 || c.dlChanged) { c.dlChanged = false; renderChat(false); }
   }
   // Открыть переписку с врачом/медцентром: найти или создать на сервере, загрузить историю.
   async function openServerChat(d) {
@@ -423,7 +431,7 @@
         <span class="ci-ava">${avaOf(d)}${c.online ? '<i class="dot-online"></i>' : ''}</span>
         <span class="ci-main">
           <span class="ci-top"><b>${d.short} ${badgeOf(d)}</b><small>${dayLabel(last.t)}</small></span>
-          <span class="ci-bot"><span class="ci-prev">${esc(preview(last))}</span>${c.unread ? `<em>${c.unread}</em>` : (last.me ? icon('check2', 'ci-read') : '')}</span>
+          <span class="ci-bot"><span class="ci-prev">${esc(preview(last))}</span>${c.unread ? `<em>${c.unread}</em>` : (last.me ? tickOf(c, last) : '')}</span>
         </span>
       </button>`;
     }).join('') || `<div class="empty glass"><b>Чатов не найдено</b><small>Попробуйте другое имя</small></div>`;
@@ -488,7 +496,8 @@
       const tail = true; // хвостик у каждого сообщения
       html += bubble(m, i, tail);
       if (i === lastMe) {
-        if (active.sid) html += `<div class="m-status">${m.pending ? 'Отправка…' : active.peerReadAt && active.peerReadAt >= m.t ? '<b>Прочитано</b> ' + hm(active.peerReadAt) : 'Доставлено'}</div>`;
+        if (active.sid) html += `<div class="m-status">${m.pending ? 'Отправка…' : active.peerReadAt && active.peerReadAt >= m.t ? '<b>Прочитано</b> ' + hm(active.peerReadAt)
+          : active.peerDeliveredAt && active.peerDeliveredAt >= m.t ? 'Доставлено' : 'Отправлено'}</div>`;
         else { const rd = msgs.slice(i + 1).find(x => !x.me);
           html += `<div class="m-status">${rd ? '<b>Прочитано</b> ' + hm(rd.t) : 'Доставлено'}</div>`; }
       }
@@ -505,6 +514,32 @@
     if (!c) { if (id === 'hk') return; c = { doc: id, online: ONLINE_IDS.has(id), unread: 0, msgs: [] }; chats.push(c); }
     showChat(c);
   }
+  // «в сети» или когда был: как в мессенджерах.
+  const seenText = t => {
+    if (!t) return '';
+    const m = Math.floor((Date.now() - t) / 6e4), hm2 = x => x.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+    if (m < 1) return 'был(а) только что';
+    if (m < 60) return `был(а) ${m} мин назад`;
+    const d0 = new Date().setHours(0, 0, 0, 0);
+    if (+t >= d0) return 'был(а) в ' + hm2(t);
+    if (+t >= d0 - 864e5) return 'был(а) вчера в ' + hm2(t);
+    return 'был(а) ' + t.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+  };
+  function headStatus(c) {
+    const d = who(c.doc);
+    $('chatAva').innerHTML = avaOf(d) + (c.online && !isHK(c) ? '<i class="dot-online"></i>' : '');
+    $('chatStatus').innerHTML = isHK(c) ? 'Официальный аккаунт' : c.online ? 'в сети'
+      : c.srv ? (seenText(c.lastSeen) || (d.patient ? 'Пациент' : d.spec || '')) : 'был(а) недавно';
+    $('chatStatus').classList.toggle('on', !!c.online && !isHK(c));
+  }
+  // Галочки в списке чатов: одна серая — отправлено, две серые — доставлено, две синие — прочитано.
+  const tickOf = (c, last) => {
+    if (!c.srv) return icon('check2', 'ci-read');
+    if (last.pending) return '';
+    if (c.lastRead && c.lastRead >= last.t || c.peerReadAt && c.peerReadAt >= last.t) return icon('check2', 'ci-read');
+    if (c.lastDelivered && c.lastDelivered >= last.t || c.peerDeliveredAt && c.peerDeliveredAt >= last.t) return icon('check2', 'ci-read ci-dl');
+    return icon('check1', 'ci-read ci-sent');
+  };
   function showChat(c) {
     const id = c.doc;
     active = c; c.unread = 0; syncUnread();
@@ -512,10 +547,10 @@
     // В чате HealKap ответить нельзя: это официальные сообщения, поле ввода и звонки скрыты.
     $('screen-chat').classList.toggle('hk-chat', isHK(c));
     if (isHK(c)) markHKRead();
-    $('chatAva').innerHTML = avaOf(d) + (c.online ? '<i class="dot-online"></i>' : '');
     $('chatName').innerHTML = `${esc(d.short)} ${badgeOf(isHK(c) ? null : d)}`;
-    $('chatStatus').innerHTML = isHK(c) ? 'Официальный аккаунт' : c.srv ? (d.patient ? 'Пациент' : d.spec || '') : c.online ? 'в сети' : 'был(а) недавно';
-    $('chatStatus').classList.toggle('on', c.online);
+    headStatus(c);
+    // Открыли переписку — убираем её уведомления с экрана телефона.
+    if (c.sid) try { navigator.serviceWorker && navigator.serviceWorker.controller && navigator.serviceWorker.controller.postMessage({ type: 'hk-clear', open: 'chat:' + c.sid }); } catch {}
     renderChat();
     closeSheet();
     show('chat');

@@ -1,5 +1,5 @@
 /* HealKap — сервис-воркер: работает офлайн, но код всегда берёт свежим из сети */
-const SHELL = 'hk-shell-v136', RUNTIME = 'hk-runtime-v3';
+const SHELL = 'hk-shell-v137', RUNTIME = 'hk-runtime-v3';
 const FILES = ['./', 'index.html', 'style.css', 'liquid.css', 'figma.css', 'i18n.js', 'app.js', 'messenger.js', 'cabinet.js', 'sheets.js', 'schedule.js', 'notifs.js', 'auth.js', 'liquid.js', 'pwa.js', 'haptics.js', 'callsound.js',
   'assets/manifest.webmanifest', 'assets/icons/icon-192.png', 'assets/icons/icon-512.png', 'assets/icons/login-logo.png', 'assets/bg2.jpg'];
 
@@ -43,10 +43,21 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (_) { d = { body: e.data ? e.data.text() : '' }; }
   const open = /^(feed|call|notifications|personal|schedule|appointments)$/.test(d.open || '') || /^chat:[0-9a-f-]{36}$/.test(d.open || '') ? d.open : 'hk';
-  e.waitUntil(self.registration.showNotification(d.title || 'HealKap', {
+  // Сообщение в чате — как в iMessage: имя, текст, фото отправителя (там, где система показывает картинку уведомления).
+  const icon = typeof d.icon === 'string' && /^\/api\/app\/(profile-media|user-avatar)\//.test(d.icon) ? d.icon : 'assets/icons/icon-192.png';
+  const jobs = [self.registration.showNotification(d.title || 'HealKap', {
     body: d.body || 'Новое сообщение', tag: d.tag || 'hk', renotify: true, requireInteraction: open === 'call',
-    icon: 'assets/icons/icon-192.png', badge: 'assets/icons/icon-192.png', data: { open },
-  }));
+    icon, badge: 'assets/icons/icon-192.png', data: { open }, timestamp: Date.now(),
+  })];
+  // Уведомление дошло до телефона — у отправителя две серые галочки «Доставлено».
+  if (d.kind === 'chat') jobs.push(fetch('/api/app/chats/delivered', { method: 'POST', credentials: 'include', headers: { 'x-hk-csrf': '1', 'content-type': 'application/json' }, body: '{}' }).catch(() => {}));
+  e.waitUntil(Promise.all(jobs));
+});
+/* Открыли переписку — её уведомления больше не нужны. */
+self.addEventListener('message', e => {
+  const m = e.data || {};
+  if (m.type === 'hk-clear' && /^chat:[0-9a-f-]{36}$/.test(m.open || ''))
+    e.waitUntil(self.registration.getNotifications().then(list => list.forEach(n => { if (n.data && n.data.open === m.open) n.close(); })));
 });
 /* Нажатие на уведомление: открываем приложение (или переходим в уже открытое) сразу в чат HealKap или ленту. */
 self.addEventListener('notificationclick', e => {
