@@ -276,11 +276,20 @@
   async function loadChange() {
     const note = $('piNote');
     let r = null; try { const res = await fetch('/api/app/me/profile-change', { credentials: 'same-origin' }); if (res.ok) r = (await res.json()).request; } catch { }
-    const base = 'Изменения данных и фото проверяет модератор HealKap. Дату рождения изменить нельзя.';
     note.hidden = false; note.className = 'pi-note' + (r && r.status === 'pending' ? ' wait' : r && r.status === 'rejected' ? ' bad' : '');
-    note.innerHTML = r && r.status === 'pending' ? `<b>Изменения на проверке</b><small>${safe(Object.entries(r.data || {}).map(([k, v]) => ({ name: 'Имя', city: 'Город', phone: 'Телефон', email: 'Почта' }[k] || k) + ': ' + v).concat(r.photo ? ['новое фото'] : r.removePhoto ? ['убрать фото'] : []).join(' · '))}</small>`
-      : r && r.status === 'rejected' && Date.now() - new Date(r.decidedAt) < 7 * 864e5 ? `<b>Изменения отклонены</b><small>${safe(r.note || '')}</small>`
-      : `<small>${base}</small>`;
+    // Плашка: значок и заголовок строкой, под ними — каждое изменение отдельной строкой «что → на что».
+    const LBL = { name: 'Имя', city: 'Город', phone: 'Телефон', email: 'Почта' };
+    const rows = r ? Object.entries(r.data || {}).map(([k, v]) => [LBL[k] || k, v]).concat(r.photo ? [['Фото', 'новое']] : r.removePhoto ? [['Фото', 'убрать']] : []) : [];
+    const ICO_WAIT = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+    const ICO_BAD = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 9l6 6M15 9l-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+    const ICO_INFO = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v5M12 8h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+    const head = (ico, t, sub) => `<div class="pn-head"><span class="pn-ico">${ico}</span><span class="pn-t"><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</span></div>`;
+    note.innerHTML = r && r.status === 'pending'
+      ? head(ICO_WAIT, 'Изменения на проверке', 'Пока модератор проверяет, везде видны прежние данные')
+        + (rows.length ? `<div class="pn-rows">${rows.map(([k, v]) => `<div class="pn-row"><span>${safe(k)}</span><b>${safe(v)}</b></div>`).join('')}</div>` : '')
+      : r && r.status === 'rejected' && Date.now() - new Date(r.decidedAt) < 7 * 864e5
+        ? head(ICO_BAD, 'Изменения отклонены', r.note ? 'Причина: ' + safe(r.note) : '')
+      : head(ICO_INFO, 'Изменения проверяет модератор', 'Новые данные и фото появятся после проверки. Дату рождения изменить нельзя.');
   }
   /* ---------- просмотр и кадрирование фото ---------- */
   const phone = document.getElementById('phone') || document.body;
