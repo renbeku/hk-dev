@@ -209,7 +209,7 @@
      Внизу справа кнопка звука; касание по видео тоже включает и выключает звук. Звук включён — у остальных видео он выключается. */
   const SND_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 010 6M18 6.5a7.5 7.5 0 010 11"/></svg>';
   const SND_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
-  const PLAY_I = '<svg viewBox="0 0 24 24"><path d="M8 5.2v13.6c0 .8.9 1.3 1.6.9l10.4-6.8c.6-.4.6-1.4 0-1.8L9.6 4.3C8.9 3.9 8 4.4 8 5.2z" fill="currentColor"/></svg>';
+  const PLAY_I = '<svg viewBox="0 0 24 24"><path d="M8.6 5.6v12.8L18.8 12z" fill="currentColor" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></svg>';
   const FS_I = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
   // Кнопки поверх видео: «воспроизвести» по центру (видно, пока видео стоит), «на весь экран» внизу слева, звук внизу справа.
   const REEL_BTNS = `<button class="reel-play" aria-label="Воспроизвести">${PLAY_I}</button><button class="reel-fs" aria-label="На весь экран">${FS_I}</button><button class="reel-snd" aria-label="Включить звук"></button>`;
