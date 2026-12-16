@@ -581,35 +581,45 @@
     push(r ? { me: true, type: 'text', text: t, reply: r } : { me: true, type: 'text', text: t });
   }
 
-  /* ответ на сообщение (свайп влево) */
+  /* Ответ на сообщение, как в WhatsApp: тянешь сообщение пальцем слева направо — оно прикрепляется над строкой ввода. */
   let replyTo = null;
   function setReply(i) {
     const x = active.msgs[i]; if (!x || isHK(active)) return;
-    replyTo = { who: x.me ? 'Вы' : who(active.doc).short, text: preview(x).replace(/^Вы: /, '') };
+    replyTo = { who: x.me ? 'Вы' : who(active.doc).short.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'"), text: preview(x).replace(/^Вы: /, '') };
     $('rbName').textContent = replyTo.who; $('rbText').textContent = replyTo.text;
-    $('replyBar').classList.add('show'); input.focus();
+    const bar = $('replyBar'); bar.classList.toggle('mine', !!x.me);
+    // Миниатюра фото или видео справа, как в WhatsApp.
+    const th = $('rbThumb'), src = x.type === 'photo' ? x.src : x.type === 'video' ? (x.poster || '') : '';
+    th.innerHTML = x.type === 'photo' && src ? `<img src="${src}" alt="">` : x.type === 'video' && x.src ? `<video src="${x.src}#t=0.1" muted playsinline preload="metadata"></video>` : '';
+    th.hidden = !th.innerHTML;
+    bar.classList.remove('show'); void bar.offsetWidth; bar.classList.add('show'); input.focus();
   }
   function clearReply() { replyTo = null; $('replyBar').classList.remove('show'); }
   $('rbX').addEventListener('click', clearReply);
   (() => {
-    const box = $('messages'); let el = null, x0 = 0, y0 = 0, dx = 0, lock = false;
+    const box = $('messages'); let el = null, x0 = 0, y0 = 0, dx = 0, lock = false, buzz = false;
     box.addEventListener('pointerdown', e => {
-      el = e.target.closest('.msg[data-mi]'); if (!el || isHK(active) || e.target.closest('video,a,.voice,.m-vbox')) { el = null; return; }
-      x0 = e.clientX; y0 = e.clientY; dx = 0; lock = false;
+      el = e.target.closest('.msg[data-mi]'); if (!el || isHK(active) || el.classList.contains('typing')) { el = null; return; }
+      x0 = e.clientX; y0 = e.clientY; dx = 0; lock = false; buzz = false;
     });
     box.addEventListener('pointermove', e => {
       if (!el) return;
       const mx = e.clientX - x0, my = e.clientY - y0;
       if (!lock && Math.abs(my) > 12 && Math.abs(my) > Math.abs(mx)) { el = null; return; }
-      if (!lock && mx < -8) { lock = true; try { box.setPointerCapture(e.pointerId); } catch {} }
+      if (!lock && mx > 8 && Math.abs(mx) > Math.abs(my)) { lock = true; try { box.setPointerCapture(e.pointerId); } catch {} }
       if (!lock) return;
-      dx = Math.max(-72, Math.min(0, mx));
-      el.style.transition = 'none'; el.style.transform = `translateX(${dx}px)`; el.style.setProperty('--p', Math.min(1, -dx / 56));
+      window.hkLpMute = Date.now() + 600;   // отпустили палец после свайпа — это не нажатие (не открываем фото, не включаем звук)
+      dx = Math.max(0, Math.min(80, mx));
+      // Лёгкое сопротивление в конце хода, как в WhatsApp, и отклик, когда ответ «зацепился».
+      const shown = dx < 56 ? dx : 56 + (dx - 56) * 0.35;
+      el.style.transition = 'none'; el.style.transform = `translateX(${shown}px)`; el.style.setProperty('--p', Math.min(1, dx / 56));
+      if (dx >= 56 && !buzz) { buzz = true; try { window.hkHaptic && window.hkHaptic('select'); } catch {} }
+      else if (dx < 56) buzz = false;
     });
     const end = () => {
       if (!el) return;
       el.style.transition = 'transform .25s cubic-bezier(.3,1.2,.5,1)'; el.style.transform = '';
-      if (dx < -52) setReply(+el.dataset.mi);
+      if (dx >= 56) setReply(+el.dataset.mi);
       const e2 = el; setTimeout(() => e2.style.removeProperty('--p'), 250); el = null; dx = 0;
     };
     box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
