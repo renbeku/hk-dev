@@ -1144,7 +1144,7 @@ async function uploadMedia(file) {
   return data;
 }
 function hkComposerCard(preset = null) {
-  const st = { channels: new Set(['chat']), audience: preset?.person ? 'users' : 'all', roles: new Set(), specs: new Set(), cities: new Set(), adminRoles: new Set(), facets: null, people: new Map(), media: [], location: null };
+  const st = { channels: new Set([preset?.person ? 'chat' : 'feed']), audience: preset?.person ? 'users' : 'all', roles: new Set(), specs: new Set(), cities: new Set(), adminRoles: new Set(), facets: null, people: new Map(), media: [], location: null };
   if (preset?.person) st.people.set(preset.person.id, preset.person);
   const text = h('textarea', { rows: 4, maxlength: 4000, placeholder: 'Текст сообщения' });
   const attList = h('div', { class: 'att-list' }), chanBox = h('div', { class: 'tabsub' }), audBox = h('div', { class: 'tabsub' }), audExtra = h('div');
@@ -1180,7 +1180,7 @@ function hkComposerCard(preset = null) {
     if (v) { st.location = v; drawAtt(); }
   } }, 'Геолокация');
 
-  const drawChan = () => chanBox.replaceChildren(...[['chat', 'В чат'], ['feed', 'В ленту']].map(([k, t]) => {
+  const drawChan = () => chanBox.replaceChildren(...[['feed', 'В ленту'], ['chat', 'В чат']].map(([k, t]) => {
     const off = k === 'feed' && st.audience !== 'all';
     return h('button', { class: 'chip ' + (st.channels.has(k) && !off ? 'on' : ''), disabled: off, style: off ? 'opacity:.4' : '', title: off ? 'В ленту можно отправить только всем' : '', onclick: () => { if (off) return toast('В ленту можно отправить только кнопкой «Всем»'); if (st.channels.has(k)) { if (st.channels.size > 1) st.channels.delete(k); } else st.channels.add(k); drawChan(); } }, t);
   }));
@@ -1238,7 +1238,7 @@ function hkComposerCard(preset = null) {
       !st.roles.has('admin') && st.adminRoles.size ? 'администраторы: ' + nm(st.adminRoles, st.facets?.adminRoles).join(', ') : '',
       st.specs.size ? 'специальность: ' + [...st.specs].join(', ') : '', st.cities.size ? 'города: ' + [...st.cities].join(', ') : 'все города'].filter(Boolean).join('; ');
     const ok = await modal((close) => [h('h2', {}, 'Проверьте сообщение'), h('p', {}, h('b', {}, 'От имени: '), 'HealKap'),
-      h('p', {}, h('b', {}, 'Куда: '), [...st.channels].map((c) => (c === 'chat' ? 'в чат' : 'в ленту')).join(' и ')), h('p', {}, h('b', {}, 'Кому: '), `${aud}. Получателей: ${p.recipients}`),
+      h('p', {}, h('b', {}, 'Куда: '), ['feed', 'chat'].filter((c) => st.channels.has(c)).map((c) => (c === 'chat' ? 'в чат' : 'в ленту')).join(' и ')), h('p', {}, h('b', {}, 'Кому: '), `${aud}. Получателей: ${p.recipients}`),
       body.body ? h('pre', { class: 'card' }, body.body) : null, st.media.length || st.location ? h('p', { class: 'muted' }, `Вложений: ${st.media.length}${st.location ? ', геолокация' : ''}`) : null,
       h('p', { class: 'muted' }, 'Отправленное нельзя отозвать из панели.'), h('div', { class: 'row' }, h('button', { class: 'btn danger', onclick: () => close(true) }, 'Отправить'), h('button', { class: 'btn', onclick: () => close(null) }, 'Отмена'))]);
     if (!ok) return;
