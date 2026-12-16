@@ -9,7 +9,8 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        # Официальный образ PostgreSQL из зеркала Amazon: Docker Hub ограничивает число скачиваний (ошибка 429).
+        image: public.ecr.aws/docker/library/postgres:16
         env:
           POSTGRES_USER: hk
           POSTGRES_PASSWORD: hk_test
