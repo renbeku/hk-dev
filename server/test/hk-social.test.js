@@ -127,3 +127,29 @@ test('лента в панели владельца: как у участник�
   assert.ok(!(await a.get('/api/app/hk/feed')).json.some((p) => p.id === p1));
   assert.deepEqual((await owner.post(`/api/panel/hk/posts/${p1}/like`, { on: false })).json.liked, false);
 });
+
+test('удаление поста насовсем: пост и всё связанное стирается из базы, в журнале остаётся запись', async () => {
+  const a = await user('Del Viewer');
+  const png = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000', 'hex');
+  const mid = (await owner.upload('/api/panel/hk/media?name=d.png', png)).json.id;
+  const msg = { channels: ['feed', 'chat'], body: 'Удалю насовсем', mediaIds: [mid], location: null, audience: { type: 'all' } };
+  const pv = await owner.post('/api/panel/hk/messages/preview', msg);
+  const id = (await owner.post('/api/panel/hk/messages', { ...msg, confirm: true, confirmToken: pv.json.confirmToken })).json.id;
+  await a.post(`/api/app/hk/posts/${id}/like`, { on: true }); await owner.post(`/api/panel/hk/posts/${id}/like`, { on: true });
+  await a.post(`/api/app/hk/posts/${id}/comments`, { body: 'Комментарий' }); await a.post('/api/app/hk/posts/views', { ids: [id] });
+  await owner.post(`/api/panel/hk/messages/${id}/hide`, { reason: 'Сначала скрыт' });
+
+  assert.equal((await owner.post(`/api/panel/hk/messages/${id}/delete`, { reason: '' })).status, 400, 'нужна причина');
+  assert.equal((await a.post(`/api/panel/hk/messages/${id}/delete`, { reason: 'Чужой' })).status, 401);
+  { const r = await owner.post(`/api/panel/hk/messages/${id}/delete`, { reason: 'Удалить насовсем' }); assert.equal(r.status, 200, JSON.stringify(r.json)); }
+  for (const t of ['hk_post_likes', 'hk_post_admin_likes', 'hk_post_views', 'hk_post_comments', 'hk_deliveries', 'hk_post_hidden', 'hk_post_media'])
+    assert.equal((await db.query(`SELECT 1 FROM ${t} WHERE post_id = $1`, [id])).rowCount, 0, t);
+  assert.equal((await db.query('SELECT 1 FROM hk_posts WHERE id = $1', [id])).rowCount, 0);
+  assert.equal((await db.query('SELECT 1 FROM hk_media WHERE id = $1', [mid])).rowCount, 0, 'вложение стёрто');
+  assert.ok(!(await a.get('/api/app/hk/feed')).json.some((p) => p.id === id));
+  assert.ok(!(await a.get('/api/app/hk/inbox')).json.some((p) => p.id === id));
+  assert.ok(!(await owner.get('/api/panel/hk/messages')).json.some((p) => p.id === id));
+  const log = (await db.query(`SELECT reason, before FROM audit_log WHERE action = 'hk.post.delete' AND target_id = $1`, [id])).rows[0];
+  assert.equal(log.reason, 'Удалить насовсем'); assert.equal(log.before.text, 'Удалю насовсем');
+  assert.equal((await owner.post(`/api/panel/hk/messages/${id}/delete`, { reason: 'Ещё раз' })).status, 404);
+});

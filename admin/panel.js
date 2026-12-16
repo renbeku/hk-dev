@@ -1267,7 +1267,8 @@ async function hkHistoryCard() {
     r.channels.includes('feed') ? h('div', { class: 'hk-stats' }, h('span', {}, '♥ ', h('b', {}, r.likes)), h('span', {}, '💬 ', h('b', {}, r.comments)), h('span', {}, '👁 ', h('b', {}, r.views))) : null,
     h('div', { class: 'hk-acts' },
       r.channels.includes('feed') ? h('button', { class: 'btn sm', onclick: () => hkCommentsModal(r) }, `Комментарии${r.comments ? ` (${r.comments})` : ''}`) : null,
-      h('button', { class: 'btn sm hk-hide' + (r.hidden ? '' : ' danger'), onclick: () => toggle(r) }, r.hidden ? 'Вернуть' : 'Скрыть'))))) : h('p', { class: 'muted' }, 'Пока ничего не отправляли'));
+      h('button', { class: 'btn sm hk-hide' + (r.hidden ? '' : ' danger'), onclick: () => toggle(r) }, r.hidden ? 'Вернуть' : 'Скрыть'),
+      h('button', { class: 'btn sm danger', onclick: async () => { if (await deleteHkPost(r)) reload(); } }, 'Удалить насовсем'))))) : h('p', { class: 'muted' }, 'Пока ничего не отправляли'));
 }
 
 // Маленькое окно с текущим фоном
@@ -1483,6 +1484,11 @@ function bars(rows, key, color) {
 }
 
 let monTimer = null;
+// Удалить публикацию HealKap насовсем: пост, вложения, лайки, комментарии и просмотры стираются из базы, вернуть нельзя.
+async function deleteHkPost(p) {
+  const reason = await askReason('Удалить пост насовсем', `Пост «${(p.body || 'без текста').slice(0, 80)}» исчезнет у всех участников из ленты и чата. Вместе с ним из базы сотрутся вложения, лайки, комментарии и просмотры. Вернуть его будет нельзя.`, { danger: true, okLabel: 'Удалить насовсем' });
+  return !!(reason && await act(() => api('POST', `/hk/messages/${p.id}/delete`, { reason }), 'Пост удалён насовсем'));
+}
 // Лента в том виде, как её видят участники: лайк от имени HealKap, комментарии, поделиться, удалить пост из ленты у всех.
 async function pgFeed(el) {
   const posts = await api('GET', '/hk/feed');
@@ -1518,8 +1524,7 @@ async function pgFeed(el) {
     } }, icon('share', 26));
     const art = h('article', { class: 'card fpost' });
     const del = h('button', { class: 'fp-btn fp-del', 'aria-label': 'Удалить пост', onclick: async () => {
-      const reason = await askReason('Удалить пост из ленты', 'Пост сразу исчезнет из ленты и чата у всех участников. Вернуть его можно в «Настройки» → «Отправленные от HealKap».', { danger: true, okLabel: 'Удалить' });
-      if (reason && await act(() => api('POST', `/hk/messages/${p.id}/hide`, { reason }), 'Пост удалён из ленты')) { art.remove(); if (!el.querySelector('.fpost')) el.append(empty()); }
+      if (await deleteHkPost(p)) { art.remove(); if (!el.querySelector('.fpost')) el.append(empty()); }
     } }, icon('trash', 24));
     const body = media.length ? (p.body ? h('p', { class: 'fp-cap' }, h('b', {}, 'HealKap '), p.body) : null) : h('div', { class: 'fp-text' }, p.body || '');
     art.append(...[
@@ -1532,7 +1537,7 @@ async function pgFeed(el) {
     return art;
   };
   const empty = () => h('div', { class: 'card' }, h('b', {}, 'Пока нет публикаций'), h('p', { class: 'muted' }, 'Новости HealKap появятся здесь так же, как в ленте приложения.'));
-  el.append(h('p', { class: 'muted fp-note' }, 'Так ленту видят участники. Лайк ставится от имени HealKap, ответы в комментариях — тоже от HealKap.'),
+  el.append(h('p', { class: 'muted fp-note' }, 'Так ленту видят участники. Лайк ставится от имени HealKap, ответы в комментариях — тоже от HealKap. Корзина удаляет пост насовсем.'),
     ...(posts.length ? posts.map(card) : [empty()]));
 }
 async function pgMonitor(el) {
