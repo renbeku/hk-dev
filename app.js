@@ -175,7 +175,8 @@ function renderChips() {
 }
 function renderDoctors() {
   const q = input.value.trim().toLowerCase();
-  const list = [...ORGS, ...DOCS.filter(d => !d.org)].filter(d =>
+  // Порядок — как отдал сервер: сам врач (медцентр) первым, дальше по тарифу, проверке, рейтингу и отзывам.
+  const list = DOCS.filter(d =>
     (activeSpec === 'Все' || (activeSpec === 'Клиники' ? d.org : d.spec === activeSpec)) &&
     (!q || `${d.full} ${d.spec} ${d.city} @${d.nick} ${d.address || ''}`.toLowerCase().includes(q.replace(/^@/, q.length > 1 ? '@' : ''))));
   $id('searchCount').textContent = list.length ? `Найдено: ${list.length}` : '';
@@ -184,7 +185,7 @@ function renderDoctors() {
     <button class="doc glass" data-action="profile" data-doc="${d.id}">
       <span class="doc-ava">${avaHTML(d)}</span>
       <span class="doc-info">
-        <b>${d.full} ${badgeOf(d)}</b>
+        <b>${d.full} ${badgeOf(d)}${d.me ? '<i class="me-tag">Это вы</i>' : ''}</b>
         ${d.nick ? `<small class="nick">@${d.nick}</small>` : ''}
         <small>${subOf(d)}${d.org || !d.city ? '' : ' · ' + d.city}</small>
         <span class="doc-rate">${d.reviews ? `<em>★ ${d.rating.toFixed(1)}</em> · ${d.reviews.toLocaleString('en-US')} ${revWord(d.reviews)}` : 'Отзывов пока нет'}</span>
@@ -217,7 +218,7 @@ async function loadDirectory(force) {
     DOCS.push({ id: i, uid: x.id, org: clinic, kind: x.kind, full: x.name || 'Без имени', short: clinic ? x.name : w.slice(0, 2).join(' ') || 'Врач',
       spec: clinic ? 'Медцентр' : (x.specialty || 'Врач'), city: x.city, exp: x.experience || 0, nick: x.nick, plan: PLAN_MAP[x.plan] || 'free',
       rating: x.rating || 0, reviews: x.reviews || 0, address: x.address, phone: x.phone, hours: x.hours, bio: x.bio, education: x.education || [],
-      verified: x.verified, celebrity: x.celebrity, photo: x.avatar, staffU: x.staff || [], staff: [] });
+      verified: x.verified, celebrity: x.celebrity, photo: x.avatar, staffU: x.staff || [], staff: [], me: !!x.me });
     idx.set(x.id, i);
   });
   DOCS.forEach(d => { if (d.org) d.staff = d.staffU.map(u => idx.get(u)).filter(v => v != null); });

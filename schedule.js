@@ -46,7 +46,7 @@
       <div class="sch-day frost">
         <div class="sch-day-head"><b>${dayTitle(d.day)}</b><small>${d.off ? 'Выходной' : hours ? 'Особые часы: ' + hours : 'По обычному графику'}</small></div>
         <div class="sch-acts">
-          <button class="sch-tg${d.off ? ' on' : ''}" data-sch-off role="switch" aria-checked="${d.off}"><span>Выходной</span><i></i></button>
+          <button class="sch-tg${d.off ? ' on' : ''}" data-sch-off role="switch" aria-checked="${d.off}"><span>Выходной</span><i class="switch${d.off ? ' on' : ''}"></i></button>
           <button class="sch-btn" data-sch-hours>${hours ? 'Изменить часы' : 'Другие часы'}</button>
           ${d.special ? '<button class="sch-btn" data-sch-reset>Как обычно</button>' : ''}
         </div>
@@ -66,7 +66,7 @@
   const timeSel = (name, v) => `<input type="time" step="900" name="${name}" value="${v}">`;
   function hoursEditor(d) {
     const r = d.special && !d.special.off && d.special.ranges[0] || (rules.week[d.dow] || [])[0] || ['09:00', '18:00'];
-    return `<form class="sch-hours" id="schHours"><span>С</span>${timeSel('from', r[0])}<span>до</span>${timeSel('to', r[1])}<button class="sch-btn blue" type="submit">Сохранить</button></form>`;
+    return `<form class="sch-hours" id="schHours"><span class="sch-wd-t">${timeSel('from', r[0])}<em>–</em>${timeSel('to', r[1])}</span><button class="sch-btn blue" type="submit">Сохранить часы</button></form>`;
   }
 
   /* ---------- Правила ---------- */
@@ -94,14 +94,14 @@
         <p class="bk-label">Рабочие дни и часы</p>
         <div class="pi frost">${order.map(d => { const r = (rules.week[d] || [])[0]; return `
           <div class="pi-row sch-wd${r ? '' : ' off'}" data-wd="${d}">
-            <button type="button" class="sch-tg${r ? ' on' : ''}" data-wd-tg="${d}" role="switch" aria-checked="${!!r}"><span>${WDF[d]}</span><i></i></button>
+            <button type="button" class="sch-tg${r ? ' on' : ''}" data-wd-tg="${d}" role="switch" aria-checked="${!!r}"><span>${WDF[d]}</span><i class="switch${r ? ' on' : ''}"></i></button>
             <span class="sch-wd-t">${timeSel('f' + d, r ? r[0] : '09:00')}<em>–</em>${timeSel('t' + d, r ? r[1] : '18:00')}</span>
           </div>`; }).join('')}
         </div>
         <p class="bk-label">Перерыв</p>
         <div class="pi frost">
           <div class="pi-row sch-wd${br ? '' : ' off'}" data-wd="br">
-            <button type="button" class="sch-tg${br ? ' on' : ''}" data-wd-tg="br" role="switch" aria-checked="${!!br}"><span>Перерыв каждый день</span><i></i></button>
+            <button type="button" class="sch-tg${br ? ' on' : ''}" data-wd-tg="br" role="switch" aria-checked="${!!br}"><span>Перерыв каждый день</span><i class="switch${br ? ' on' : ''}"></i></button>
             <span class="sch-wd-t">${timeSel('fbr', br ? br[0] : '13:00')}<em>–</em>${timeSel('tbr', br ? br[1] : '14:00')}</span>
           </div>
         </div>
@@ -164,7 +164,7 @@
       return run(async () => { await api('POST', `/app/appointments/${cn.dataset.schCancel}/cancel`, {}); openAppt = null; await loadCal(true); }, 'Запись отменена');
     }
     const tg = e.target.closest('[data-wd-tg]');
-    if (tg) { const row = tg.closest('.sch-wd'), on = row.classList.toggle('off') === false; tg.classList.toggle('on', on); tg.setAttribute('aria-checked', on); return; }
+    if (tg) { const row = tg.closest('.sch-wd'), on = row.classList.toggle('off') === false; tg.classList.toggle('on', on); tg.querySelector('.switch').classList.toggle('on', on); tg.setAttribute('aria-checked', on); return; }
   });
   document.addEventListener('submit', e => {
     if (e.target.id === 'schHours') {

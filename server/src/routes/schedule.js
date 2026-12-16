@@ -3,8 +3,11 @@
 // Записываться может только пациент: врач и медцентр к другим врачам не записываются.
 // Время графика — местное (по умолчанию Ереван, HK_TZ меняет пояс); в базе и в ответах — моменты времени в ISO.
 import { tx, HttpError } from '../lib.js';
+import { notify } from '../notify.js';
 
 const TZ = process.env.HK_TZ || 'Asia/Yerevan';
+// «17 дек., 10:00» — для уведомлений.
+const when = (d) => new Date(d).toLocaleString('ru-RU', { timeZone: TZ, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const uuid = { type: 'string', format: 'uuid' };
 const DAY = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' };
 const HM = /^(([01]\d|2[0-3]):[0-5]\d|24:00)$/;
@@ -178,6 +181,7 @@ export default async function (app) {
         const rules = await freeAt(q, doctorId, at);
         const r = await q.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, minutes, service, kind, status) VALUES($1,$2,$3,$4,$5,'offline','confirmed') RETURNING id`,
           [doctorId, req.auth.user.id, at, rules.slot, (req.body.service || '').trim()]);
+        await notify(q, app, doctorId, { kind: 'appt_new', title: 'Новая запись', body: `${req.auth.user.display_name || 'Пациент'} · ${when(at)}${req.body.service ? ' · ' + req.body.service.trim().slice(0, 80) : ''}`, open: 'schedule' });
         return { id: r.rows[0].id, at: at.toISOString(), minutes: rules.slot };
       });
   });
@@ -195,6 +199,10 @@ export default async function (app) {
     const a = await mine(q, req.params.id, req.auth.user);
     if (!['pending', 'confirmed'].includes(a.status)) return { ok: true };
     await q.query(`UPDATE appointments SET status = 'cancelled', cancelled_by = $2 WHERE id = $1`, [a.id, req.auth.user.id]);
+    const byDoc = a.doctor_id === req.auth.user.id;
+    await notify(q, app, byDoc ? a.patient_id : a.doctor_id, byDoc
+      ? { kind: 'appt_cancelled', title: 'Запись отменена врачом', body: `${req.auth.user.display_name || 'Врач'} · ${when(a.starts_at)}`, open: 'appointments' }
+      : { kind: 'appt_cancelled', title: 'Пациент отменил запись', body: `${req.auth.user.display_name || 'Пациент'} · ${when(a.starts_at)}`, open: 'schedule' });
     return { ok: true };
   }));
   // Перенос — только пациентом, на свободное окно того же врача.
@@ -207,6 +215,7 @@ export default async function (app) {
         await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['appt:' + a.doctor_id]);
         const rules = await freeAt(q, a.doctor_id, at);
         await q.query('UPDATE appointments SET starts_at = $2, minutes = $3 WHERE id = $1', [a.id, at, rules.slot]);
+        await notify(q, app, a.doctor_id, { kind: 'appt_moved', title: 'Запись перенесена', body: `${req.auth.user.display_name || 'Пациент'} · ${when(a.starts_at)} → ${when(at)}`, open: 'schedule' });
         return { id: a.id, at: at.toISOString(), minutes: rules.slot };
       });
   });

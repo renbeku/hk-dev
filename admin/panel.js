@@ -102,10 +102,28 @@ function topActions() {
     monState.at = Date.now();
     api('GET', '/monitor').then((m) => { monState.status = m.status; document.querySelectorAll('.top-dot').forEach((d) => { d.className = 'top-dot ' + m.status; }); }).catch(() => {});
   }
-  return h('div', { class: 'top-acts' },
+  return h('div', { class: 'top-acts' }, bellBtn(),
     h('button', { class: 'top-btn' + (state.page === 'feed' ? ' on' : ''), title: 'Лента', 'aria-label': 'Лента', onclick: () => go('feed') }, icon('feed', 22)),
     h('button', { class: 'top-btn' + (state.page === 'monitor' ? ' on' : ''), title: 'Мониторинг', 'aria-label': 'Мониторинг', onclick: () => go('monitor') }, icon('pulse', 22), dot),
     h('button', { class: 'top-btn', title: 'Консоль сервера', 'aria-label': 'Консоль сервера', onclick: () => openConsole() }, icon('term', 22)));
+}
+
+// Колокольчик: всё, что ждёт решения по правам этого админа (владелец видит всё). Число — сколько всего ждёт.
+var inboxState = { at: 0, total: 0, items: [] };
+function bellBtn() {
+  const badge = h('span', { class: 'top-badge' + (inboxState.total ? '' : ' off') }, inboxState.total > 99 ? '99+' : String(inboxState.total || ''));
+  const paint = () => document.querySelectorAll('.top-badge').forEach((b) => { b.textContent = inboxState.total > 99 ? '99+' : String(inboxState.total || ''); b.classList.toggle('off', !inboxState.total); });
+  const load = () => api('GET', '/inbox').then((r) => { inboxState = { at: Date.now(), total: r.total, items: r.items }; paint(); return r; });
+  if (Date.now() - inboxState.at > 30000) { inboxState.at = Date.now(); load().catch(() => {}); }
+  return h('button', { class: 'top-btn', title: 'Уведомления', 'aria-label': 'Уведомления', onclick: async () => {
+    let r = inboxState; try { r = await load(); } catch (_) {}
+    modal((close) => [h('h2', {}, 'Уведомления'),
+      r.items.length
+        ? h('div', { class: 'inbox' }, r.items.map((it) => h('button', { class: 'inbox-row', onclick: () => { close(null); go(it.page, it.sub); } },
+            h('b', { class: 'inbox-n' }, it.n > 99 ? '99+' : String(it.n)), h('span', {}, it.title), icon('chev', 18))))
+        : h('p', { class: 'muted' }, 'Всё проверено: сейчас ничего не ждёт вашего решения.'),
+      h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => close(null) }, 'Закрыть'))]);
+  } }, icon('bell', 22), badge);
 }
 
 // Терминал xterm.js (admin/vendor). Политика безопасности панели запрещает встроенные <style>, а xterm создаёт их сам:
@@ -419,7 +437,7 @@ const ICONS = {
   calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', tag: 'M3 12V4h8l10 10-8 8L3 12zM8 8h.01', bars: 'M5 20V12M12 20V4M19 20v-6', doc: 'M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3',
   alert: 'M12 3l10 18H2L12 3zM12 10v5M12 18h.01', list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3z',
   lock: 'M6 11h12v9H6zM8 11V8a4 4 0 118 0v3', chev: 'M9 6l6 6-6 6',
-  pulse: 'M3 12h4l3-7 4 14 3-7h4', term: 'M4 5h16v14H4zM8 10l3 2-3 2M13 15h4',
+  pulse: 'M3 12h4l3-7 4 14 3-7h4', bell: 'M6 16.5V11a6 6 0 0112 0v5.5l1.5 2h-15zM10 21h4', term: 'M4 5h16v14H4zM8 10l3 2-3 2M13 15h4',
   up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', left: 'M19 12H5M11 6l-6 6 6 6', right: 'M5 12h14M13 6l6 6-6 6', tab: 'M4 12h14M13 7l5 5-5 5M20 6v12',
   folder: 'M3 7h6l2 2h10v10H3z', file: 'M6 3h8l4 4v14H6zM14 3v4h4', folderPlus: 'M3 7h6l2 2h10v10H3zM12 11.5v5M9.5 14h5', filePlus: 'M6 3h8l4 4v14H6zM14 3v4h4M12 11v6M9 14h6',
   refresh: 'M20 11a8 8 0 10-2.3 5.7M20 5v6h-6', more: 'M5 12h.01M12 12h.01M19 12h.01', save: 'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6', download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
@@ -499,7 +517,7 @@ async function render() {
   const title = state.page === 'home' ? (own(state.me) ? 'Супер Админ' : 'Админ') : PAGE_DEFS[state.page].title;
   const seg = cur.pages.filter(visible);
   $app.replaceChildren(h('div', { class: 'shell' }, h('aside', { class: 'side' }, h('div', { class: 'brand' }, 'HealKap · панель'), tabs),
-    h('div', { class: 'col' }, h('header', { class: 'top' }, h('img', { class: 'logo', src: 'assets/shield.png', alt: 'HealKap', width: 44, height: 44 }), state.page === 'home' ? h('div', { class: 'owner-name' }, state.me.panelTitle || '') : h('h1', {}, title), own(state.me) ? topActions() : null), main)));
+    h('div', { class: 'col' }, h('header', { class: 'top' }, h('img', { class: 'logo', src: 'assets/shield.png', alt: 'HealKap', width: 44, height: 44 }), state.page === 'home' ? h('div', { class: 'owner-name' }, state.me.panelTitle || '') : h('h1', {}, title), own(state.me) ? topActions() : h('div', { class: 'top-acts' }, bellBtn())), main)));
   if (seg.length > 1) main.append(h('div', { class: 'tabsub pages' }, seg.map((p) => h('button', { class: 'chip ' + (state.page === p ? 'on' : ''), onclick: () => go(p) }, PAGE_DEFS[p].title))));
   if (state.me.cooldownUntil) main.append(h('div', { class: 'banner' }, `После смены ключей глобальные изменения закрыты до ${fmt(state.me.cooldownUntil)}.`));
   try { await PAGES[state.page](main); } catch (e) { main.append(h('div', { class: 'banner red' }, e.message)); }

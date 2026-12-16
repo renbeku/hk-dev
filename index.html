@@ -202,7 +202,7 @@
           <button class="set-row" data-set="region"><span class="set-ico"><svg><use href="#i-pin"/></svg></span><b>Регион</b><small id="regVal">Ереван</small><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row" data-action="cab" data-cab="personal"><span class="set-ico"><svg><use href="#i-idcard"/></svg></span><b>Изменить данные</b><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row" data-set="security"><span class="set-ico"><svg><use href="#i-lock"/></svg></span><b>Пароль и безопасность</b><svg class="row-chev"><use href="#i-chev"/></svg></button>
-          <button class="set-row" id="pushRow"><span class="set-ico"><svg><use href="#i-bell"/></svg></span><b>Уведомления</b><small id="pushVal"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
+          <button class="set-row" id="pushRow" role="switch" aria-checked="false"><span class="set-ico"><svg><use href="#i-bell"/></svg></span><b>Уведомления</b><small id="pushVal"></small><span class="switch" id="pushSw"></span></button>
           <button class="set-row" id="hapticRow" role="switch" aria-checked="true" data-haptic="off"><span class="set-ico"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="3.5" width="8" height="17" rx="2.2"/><path d="M4.5 8.5v7M2 10.5v3M19.5 8.5v7M22 10.5v3"/></g></svg></span><b>Виброотклик</b><span class="switch on" id="hapticSw"></span></button>
           <button class="set-row" id="installRow"><span class="set-ico"><svg><use href="#i-devices"/></svg></span><b>Установить приложение</b><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row" data-set="devices"><span class="set-ico"><svg><use href="#i-devices"/></svg></span><b>Связанные устройства</b><small id="devVal">1</small><svg class="row-chev"><use href="#i-chev"/></svg></button>
@@ -341,6 +341,7 @@
       <div class="scroll">
         <header class="topbar">
           <h1 class="logo">Сообщения</h1>
+          <button class="icon-btn glass notif-btn" id="notifBtn" aria-label="Уведомления"><svg><use href="#i-bell"/></svg><i class="notif-badge" id="notifBadge" hidden></i></button>
           <div class="call-pill glass" id="msgTabs">
             <button class="on" data-tab="chats" aria-label="Сообщения"><svg><use href="#i-chat"/></svg></button>
             <button data-tab="calls" aria-label="Звонки"><svg><use href="#i-phone"/></svg></button>
@@ -500,6 +501,7 @@
 <script src="cabinet.js"></script>
 <script src="sheets.js"></script>
 <script src="schedule.js"></script>
+<script src="notifs.js"></script>
 <script src="auth.js"></script>
 <script src="liquid.js"></script>
 <script src="pwa.js"></script>

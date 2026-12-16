@@ -4,6 +4,7 @@ import { audit, tx, HttpError, ADMIN_PERMISSIONS, revokeUserSessions, validateRe
 import { requireConfirm } from '../guards.js';
 import { hmac, encrypt } from '../crypto.js';
 import { purgeUser } from '../purge.js';
+import { notify } from '../notify.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const idParams = { type: 'object', properties: { id: uuid } };
@@ -57,6 +58,9 @@ export default async function (app) {
       if (!r.rows[0]) throw new HttpError(404, 'not_found');
       if (to === 'suspended') await revokeUserSessions(q, req.params.id, 'app');
       await audit(q, { req, action, targetType: 'user', targetId: req.params.id, before: { status: from }, after: { status: to }, reason });
+      await notify(q, app, req.params.id, to === 'suspended'
+        ? { kind: 'account_blocked', title: 'Аккаунт заблокирован', body: 'Причина: ' + reason }
+        : { kind: 'account_unblocked', title: 'Аккаунт разблокирован', body: 'Вы снова можете пользоваться HealKap.' });
       return { ok: true };
     });
   }

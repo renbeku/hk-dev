@@ -4,6 +4,7 @@
 // Дату рождения не меняет никто: она задаётся при регистрации.
 import { hmac, encrypt } from '../crypto.js';
 import { audit, tx, HttpError, validateReason } from '../lib.js';
+import { notify } from '../notify.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const nameRe = "^[^<>{}\\[\\]\\\\]+$";
@@ -91,6 +92,7 @@ export default async function (app) {
     if (r.photo) await q.query(`INSERT INTO user_avatars(user_id, mime, data) VALUES($1,$2,$3) ON CONFLICT (user_id) DO UPDATE SET mime = EXCLUDED.mime, data = EXCLUDED.data, updated_at = now()`, [uid, r.photo_mime, r.photo]);
     else if (r.remove_photo) await q.query('DELETE FROM user_avatars WHERE user_id = $1', [uid]);
     await q.query(`UPDATE profile_change_requests SET status = 'approved', decided_at = now(), decided_by = $2, photo = NULL WHERE id = $1`, [r.id, req.auth.user.id]);
+    await notify(q, app, uid, { kind: 'profile_approved', title: 'Изменения одобрены', body: r.photo || r.remove_photo ? (Object.keys(d).length ? 'Модератор проверил и применил новые данные и фото.' : 'Модератор проверил и применил новое фото.') : 'Модератор проверил и применил новые данные.', open: 'personal' });
     await audit(q, { req, action: 'profile.change_approve', targetType: 'user', targetId: uid, before: { name: before?.display_name, city: before?.city },
       after: { name: d.name, city: d.city, phone: d.phone ? 'изменён' : undefined, email: d.email ? 'изменена' : undefined, photo: r.photo ? 'новое' : r.remove_photo ? 'убрано' : undefined } });
     return { ok: true };
@@ -101,6 +103,7 @@ export default async function (app) {
       const r = (await q.query(`UPDATE profile_change_requests SET status = 'rejected', note = $2, decided_at = now(), decided_by = $3, photo = NULL WHERE id = $1 AND status = 'pending' RETURNING user_id`, [req.params.id, reason, req.auth.user.id])).rows[0];
       if (!r) throw new HttpError(404, 'not_found');
       await audit(q, { req, action: 'profile.change_reject', targetType: 'user', targetId: r.user_id, reason });
+      await notify(q, app, r.user_id, { kind: 'profile_rejected', title: 'Изменения отклонены', body: 'Причина: ' + reason, open: 'personal' });
       return { ok: true };
     });
   });

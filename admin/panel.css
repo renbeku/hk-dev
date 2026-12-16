@@ -62,7 +62,13 @@ input[type=text], input[type=search], input[type=number], input[type=datetime-lo
 input:focus, select:focus, textarea:focus { border-color:var(--blue); box-shadow:0 0 0 3px rgba(61,139,255,.25); }
 ::placeholder { color:var(--dim); }
 select option { color:#000; }
-input[type=checkbox] { width:20px; height:20px; accent-color:var(--blue); }
+/* Все вкл/выкл в панели — переключатель как в приложении (зелёный — включено). */
+input[type=checkbox] { -webkit-appearance:none; appearance:none; position:relative; flex-shrink:0; width:64px; height:28px; min-height:0; margin:0; padding:0; border:0; border-radius:14px; background:#5b5b5b; cursor:pointer; transition:background .25s; vertical-align:middle; }
+input[type=checkbox]::after { content:''; position:absolute; left:2px; top:2px; width:39px; height:24px; border-radius:12px; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.3); transition:transform .28s cubic-bezier(.34,1.4,.64,1); }
+input[type=checkbox]:checked { background:#34c759; }
+input[type=checkbox]:checked::after { transform:translateX(21px); }
+input[type=checkbox]:disabled { opacity:.45; cursor:default; }
+input[type=checkbox]:focus-visible { outline:none; box-shadow:0 0 0 3px rgba(61,139,255,.35); }
 label { display:block; font-size:14px; margin:10px 0 4px; color:var(--muted); }
 label.chk { display:flex; gap:10px; align-items:center; color:var(--text); font-size:16px; margin:8px 0; }
 
@@ -573,3 +579,29 @@ input.ro { opacity:.75; cursor:default; }
 /* шапка поста без подложки: только аватарка и подпись поверх фото */
 .fp-head { padding:0; background:none; -webkit-backdrop-filter:none; backdrop-filter:none; box-shadow:none; }
 .fp-head b, .fp-head small { text-shadow:0 1px 3px rgba(0,0,0,.8), 0 0 12px rgba(0,0,0,.5); }
+/* колокольчик в шапке панели */
+.top-badge { position:absolute; top:-3px; right:-3px; min-width:20px; height:20px; padding:0 6px; border-radius:10px; background:#ff3b30; color:#fff; font-size:12px; line-height:20px; font-weight:700; text-align:center; box-shadow:0 0 0 2px #11161d; pointer-events:none; }
+.top-badge.off { display:none; }
+.inbox { display:flex; flex-direction:column; gap:8px; }
+.inbox-row { display:flex; align-items:center; gap:12px; width:100%; padding:12px 14px; border-radius:16px; border:1px solid rgba(255,255,255,.12); background:rgba(255,255,255,.06); color:#fff; text-align:left; cursor:pointer; font-size:15px; }
+.inbox-row:hover { background:rgba(255,255,255,.1); }
+.inbox-row span { flex:1; min-width:0; }
+.inbox-row .ico { fill:none; stroke:rgba(255,255,255,.5); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.inbox-n { flex:none; min-width:34px; height:28px; padding:0 8px; border-radius:14px; background:rgba(255,59,48,.22); color:#ff8a80; font-size:14px; line-height:28px; text-align:center; }
+/* Шапка панели (логотип, заголовок, кнопки) — поверх слоя размытия: над обоями, под текстом; книзу сходит на нет. */
+header.top { isolation:isolate; }
+header.top::before { content:''; position:absolute; left:0; right:0; top:0; bottom:-12px; z-index:-1; pointer-events:none;
+  background:linear-gradient(180deg, rgba(6,8,12,.55) 0, rgba(6,8,12,.38) 70%, rgba(6,8,12,.12) 100%);
+  -webkit-backdrop-filter:blur(22px) saturate(1.6); backdrop-filter:blur(22px) saturate(1.6);
+  -webkit-mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 26px),transparent); mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 26px),transparent); }
+@media (min-width:860px) { header.top::before { left:-12px; right:-12px; } }
+@media (max-width:440px) {
+  .top-acts { gap:6px; }
+  .top-btn { width:40px; height:40px; }
+  .top-btn .ico { width:20px; height:20px; }
+  header.top .logo { width:36px; height:36px; }
+  header.top { gap:8px; }
+  /* узкий экран: логотип и кнопки — строкой сверху, крупный заголовок — под ними целиком, как в iOS */
+  header.top { flex-wrap:wrap; row-gap:6px; }
+  header.top h1, header.top .owner-name { order:3; flex:1 0 100%; font-size:28px !important; padding-left:2px; }
+}

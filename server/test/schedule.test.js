@@ -59,6 +59,16 @@ test('запись: только пациент; занятое окно вто�
   assert.equal((await P2.post(`/api/app/appointments/${a.json.id}/cancel`)).status, 404, 'чужую запись не отменить');
   assert.equal((await D.post(`/api/app/appointments/${a.json.id}/cancel`)).status, 200, 'врач отменяет запись');
   assert.equal((await P.get('/api/app/appointments')).json[0].status, 'cancelled');
+  // Уведомления: врачу — новая запись и перенос, пациенту — отмена врачом; прочитать — счётчик обнуляется.
+  const dn = (await D.get('/api/app/notifications')).json;
+  assert.deepEqual(dn.items.map((n) => n.kind).sort(), ['appt_moved', 'appt_new']);
+  assert.equal(dn.unread, 2);
+  const pn = (await P.get('/api/app/notifications')).json;
+  assert.equal(pn.items[0].kind, 'appt_cancelled');
+  assert.equal(pn.items[0].title, 'Запись отменена врачом');
+  assert.equal((await P2.get('/api/app/notifications')).json.items.length, 0, 'чужие уведомления не видны');
+  await D.post('/api/app/notifications/read', {});
+  assert.equal((await D.get('/api/app/notifications/count')).json.unread, 0);
 });
 
 test('выходной день, другие часы и закрытое окно', async () => {
@@ -78,4 +88,15 @@ test('выходной день, другие часы и закрытое ок�
   await D.put('/api/app/schedule/rules', { rules: { ...rules, maxPerDay: 1, horizon: 1 } });
   const far = new Date(Date.parse(day + 'T00:00:00Z') + 5 * 864e5).toISOString().slice(0, 10);
   assert.ok((await P.get(`/api/app/doctors/${doc}/slots?from=${far}&days=1`)).json.days[0].slots.every((x) => !x.free), 'дальше горизонта запись закрыта');
+});
+
+test('в поиске врач всегда первым видит себя, дальше — по логике платформы', async () => {
+  for (const name of ['Врач', 'Врач2']) {
+    const dir = (await U[name].c.get('/api/app/directory')).json;
+    assert.equal(dir[0].id, U[name].id, name + ' — первым у себя');
+    assert.equal(dir[0].me, true);
+    assert.equal(dir.filter((d) => d.me).length, 1);
+  }
+  const pd = (await U['Пациент'].c.get('/api/app/directory')).json;
+  assert.ok(!pd.some((d) => d.me), 'у пациента «это вы» нет');
 });

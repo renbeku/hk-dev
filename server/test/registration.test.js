@@ -170,6 +170,12 @@ test('данные врача меняются только через моде�
   const st = (await D.get('/api/app/me/profile-change')).json.request;
   assert.deepEqual([st.status, st.note], ['rejected', 'Город не подтверждён']);
   assert.equal((await D.get('/api/app/me')).json.city, 'Гюмри');
+  const nt = (await D.get('/api/app/notifications')).json.items;
+  assert.deepEqual(nt.map((n) => n.kind), ['profile_rejected', 'profile_approved', 'registration_approved'], 'решения модерации приходят в уведомления');
+  assert.equal(nt[0].body, 'Причина: Город не подтверждён');
+  // колокольчик панели: заявка на регистрацию ждёт решения
+  const inbox = (await S.owner.get('/api/panel/inbox')).json;
+  assert.ok(inbox.items.some((x) => x.page === 'moderation' && x.sub === 'registrations'), 'новые регистрации в колокольчике панели');
   const pat = new Client(app); await pat.post('/api/app/auth/login', { login: 'pat_one', password: 'Secret12' });
   assert.equal((await pat.post('/api/app/me/profile-change', { city: 'X' })).status, 403);
 });

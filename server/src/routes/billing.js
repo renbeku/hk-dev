@@ -1,5 +1,6 @@
 // Тарифы, возможности и подписки. Тариф никогда не меняет отметку «Проверено HealKap».
 import { audit, tx, HttpError, validateReason, personSearch } from '../lib.js';
+import { notify } from '../notify.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 
@@ -93,6 +94,8 @@ export default async function (app) {
     await tx(db, async (q) => {
       await q.query('INSERT INTO subscriptions(user_id, plan_id, effective_at, created_by) VALUES($1,$2,$3,$4)', [req.body.userId, req.body.planId, d.effectiveAt, req.auth.user.id]);
       await audit(q, { req, action: 'subscription.change', targetType: 'user', targetId: req.body.userId, before: { plan: d.currentPlan }, after: { plan: d.newPlan, effectiveAt: d.effectiveAt }, reason });
+      const pn = (await q.query('SELECT name FROM plans WHERE id = $1', [d.newPlan])).rows[0]?.name || d.newPlan, when = new Date(d.effectiveAt);
+      await notify(q, app, req.body.userId, { kind: 'plan_changed', title: 'Тариф изменён', body: `Ваш тариф: «${pn}»` + (when > new Date(Date.now() + 60e3) ? ` с ${when.toLocaleDateString('ru-RU', { timeZone: process.env.HK_TZ || 'Asia/Yerevan' })}.` : '.') });
     });
     return d;
   });
