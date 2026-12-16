@@ -1077,13 +1077,9 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 .nf-empty .nf-ico.big svg{width:30PX;height:30PX}
 .nf-empty b{font-size:16PX}
 .nf-empty small{font-size:13PX;line-height:18PX;color:var(--sub)}
-/* Закреплённые шапки (заголовок, кнопки, истории, поиск) лежат поверх слоя размытия: фон под ними размыт, содержимое,
-   уезжающее вверх, уходит под шапку и не мешает читать. Слой — над обоями, под текстом и кнопками; книзу плавно сходит на нет. */
+/* Закреплённые шапки (заголовок, кнопки, истории, поиск): без размытия и затемнения — обои видны как есть. */
 .fixhead{isolation:isolate}
-.fixhead::before{display:block!important;content:"";position:absolute;left:-30PX;right:-30PX;top:0;bottom:-10PX;z-index:-1;pointer-events:none;
-  background:linear-gradient(180deg,rgba(8,6,6,.5) 0,rgba(8,6,6,.34) 70%,rgba(8,6,6,.12) 100%);
-  -webkit-backdrop-filter:blur(22PX) saturate(1.6);backdrop-filter:blur(22PX) saturate(1.6);
-  -webkit-mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 26PX),transparent);mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 26PX),transparent)}
+.fixhead::before{display:none!important;content:none!important;background:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 /* подгрузка ленты: три точки внизу, пока грузится следующая порция */
 .feed-more{display:flex;justify-content:center;gap:6PX;padding:18PX 0 8PX}
 .feed-more i{width:7PX;height:7PX;border-radius:50%;background:rgba(255,255,255,.55);animation:fmDot 1s ease-in-out infinite}
