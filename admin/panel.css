@@ -570,3 +570,6 @@ input.ro { opacity:.75; cursor:default; }
 .fp-geo { display:block; margin:6px 16px; }
 .fp-meta { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 16px 14px; color:var(--muted); font-size:13px; }
 .fp-meta .ico { fill:none; stroke:currentColor; stroke-width:1.8; vertical-align:-3px; }
+/* шапка поста без подложки: только аватарка и подпись поверх фото */
+.fp-head { padding:0; background:none; -webkit-backdrop-filter:none; backdrop-filter:none; box-shadow:none; }
+.fp-head b, .fp-head small { text-shadow:0 1px 3px rgba(0,0,0,.8), 0 0 12px rgba(0,0,0,.5); }
