@@ -1097,3 +1097,53 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 .post .caption.clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;cursor:pointer}
 .cap-more{display:block;margin:2PX 18PX 0;padding:0;border:0;background:none;color:rgba(255,255,255,.5);font:inherit;font-size:15PX;line-height:20PX;font-weight:510;cursor:pointer}
 .cap-more[hidden]{display:none}
+
+/* Пересланное сообщение и пересылка */
+.m-fwd{display:flex;align-items:center;gap:5PX;margin:0 0 4PX;font-size:12PX;line-height:16PX;font-weight:600;font-style:normal;color:rgba(255,255,255,.72)}
+.m-fwd svg{width:13PX;height:13PX;flex:none}
+.msg.has-fwd{position:relative}
+.msg.has-fwd:is(.is-media,.t-voice,.t-doc){flex-wrap:wrap}
+.msg.has-fwd.is-media .m-fwd{position:absolute;top:8PX;left:8PX;z-index:3;margin:0;padding:4PX 10PX;border-radius:999PX;color:#fff;background:rgba(0,0,0,.45);-webkit-backdrop-filter:blur(12PX);backdrop-filter:blur(12PX)}
+.msg.has-fwd:is(.t-voice,.t-doc) .m-fwd{flex:1 0 100%;padding:8PX 12PX 0}
+.msg img,.msg video,.msg a{-webkit-touch-callout:none}
+.fwd-row{display:flex!important;align-items:center;gap:12PX;width:100%;text-align:left;padding:10PX 16PX 10PX 10PX!important}
+.fwd-ava{width:44PX;height:44PX;flex:none;border-radius:50%;overflow:hidden;display:grid;place-items:center}
+.fwd-ava>*{width:100%!important;height:100%!important;object-fit:cover;border-radius:50%}
+.fwd-name{flex:1;min-width:0;display:flex;flex-direction:column;gap:2PX}
+.fwd-name b{font-size:16PX;line-height:20PX;font-weight:600;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fwd-name small{font-size:12PX;line-height:15PX;color:var(--sub)}
+.fwd-ck{flex:none;width:24PX;height:24PX;border-radius:50%;box-shadow:inset 0 0 0 2PX rgba(255,255,255,.35);display:grid;place-items:center}
+.fwd-row.on .fwd-ck{background:var(--blue);box-shadow:none}
+.fwd-row.on .fwd-ck::after{content:'';width:10PX;height:6PX;border:solid #fff;border-width:0 0 2.4PX 2.4PX;transform:translateY(-1PX) rotate(-45deg)}
+.fwd-go{display:block;width:100%;margin-top:14PX;font-size:17PX;font-weight:600}
+.fwd-go:disabled{opacity:.45}
+
+/* Галочки в списке чатов: одна серая — отправлено, две серые — доставлено, две синие — прочитано */
+.ci-read{flex:none;width:18PX;height:18PX;color:#3a9bff}
+.ci-read.ci-dl,.ci-read.ci-sent{color:rgba(235,235,245,.45)}
+/* «В сети» в поиске врачей и в профиле */
+.doc-ava.has-dot{position:relative;overflow:visible!important}
+.doc-ava.has-dot>:not(.dot-online){border-radius:50%;overflow:hidden}
+.avatar-xl{position:relative}
+.avatar-xl>.dot-online{position:absolute;width:26PX!important;height:26PX!important;right:10PX!important;bottom:10PX!important;border-width:4PX!important}
+
+/* Ответ свайпом вправо, как в WhatsApp: стрелка появляется слева от сообщения, цитата прикрепляется над строкой ввода */
+#screen-chat .msg[data-mi]::after{left:auto!important;right:calc(100% + 12PX)!important;transform:scale(calc(.5 + var(--p)*.5)) scaleX(-1)!important;background:rgba(255,255,255,.9)!important}
+.reply-bar{margin:0 12PX 6PX!important;padding:8PX 8PX 8PX 12PX!important;border-radius:20PX!important;gap:10PX!important;background:rgba(36,34,38,.82)!important;
+  box-shadow:inset 0 0 0 1PX rgba(255,255,255,.12),0 6PX 20PX rgba(0,0,0,.3)!important}
+.reply-bar.show{animation:rbIn .22s cubic-bezier(.3,1.3,.5,1)}
+@keyframes rbIn{from{opacity:0;transform:translateY(14PX) scale(.97)}to{opacity:1;transform:none}}
+.reply-bar .rb-ic{display:none}
+.reply-bar .rb-t{border-left:0!important;padding:6PX 10PX 6PX 13PX!important;position:relative;border-radius:12PX;background:rgba(255,255,255,.07)}
+.reply-bar .rb-t::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4PX;border-radius:12PX 0 0 12PX;background:#4c9bf7}
+.reply-bar.mine .rb-t::before{background:#34c759}
+.reply-bar .rb-t b{color:#6fb0ff;font-size:14PX;line-height:18PX}
+.reply-bar.mine .rb-t b{color:#4cd964}
+.reply-bar .rb-t small{font-size:14PX;line-height:18PX;margin-top:1PX}
+.rb-thumb{flex:none;width:44PX;height:44PX;border-radius:10PX;overflow:hidden;background:rgba(255,255,255,.08)}
+.rb-thumb[hidden]{display:none}
+.rb-thumb>*{width:100%;height:100%;object-fit:cover;display:block}
+#rbX{width:30PX!important;height:30PX!important;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.1)}
+#rbX svg{width:16PX!important;height:16PX!important}
+#screen-chat .reply-bar.show{margin-top:auto!important}
+#screen-chat .reply-bar.show+.composer{margin-top:0!important}

@@ -7,6 +7,9 @@ export const DANGEROUS = new Set([
   'platform.disable', 'hk.post.hide', 'hk.post.restore',
 ]);
 
+/** «В сети»: приложение обращалось к серверу в последние 75 секунд (открытое приложение опрашивает сервер чаще). */
+export const ONLINE = (u) => `(${u}.last_seen_at IS NOT NULL AND ${u}.last_seen_at > now() - interval '75 seconds')`;
+
 export class HttpError extends Error {
   constructor(status, code, extra = {}) { super(code); this.status = status; this.code = code; this.extra = extra; }
 }

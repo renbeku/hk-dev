@@ -183,7 +183,7 @@ function renderDoctors() {
   $id('searchClear').style.visibility = input.value ? 'visible' : 'hidden';
   $id('doctorList').innerHTML = list.length ? list.map(d => `
     <button class="doc glass" data-action="profile" data-doc="${d.id}">
-      <span class="doc-ava">${avaHTML(d)}</span>
+      <span class="doc-ava${d.online ? ' has-dot' : ''}">${avaHTML(d)}${d.online ? '<i class="dot-online"></i>' : ''}</span>
       <span class="doc-info">
         <b>${d.full} ${badgeOf(d)}${d.me ? '<i class="me-tag">Это вы</i>' : ''}</b>
         ${d.nick ? `<small class="nick">@${d.nick}</small>` : ''}
@@ -218,9 +218,10 @@ async function loadDirectory(force) {
     DOCS.push({ id: i, uid: x.id, org: clinic, kind: x.kind, full: x.name || 'Без имени', short: clinic ? x.name : w.slice(0, 2).join(' ') || 'Врач',
       spec: clinic ? 'Медцентр' : (x.specialty || 'Врач'), city: x.city, exp: x.experience || 0, nick: x.nick, plan: PLAN_MAP[x.plan] || 'free',
       rating: x.rating || 0, reviews: x.reviews || 0, address: x.address, phone: x.phone, hours: x.hours, bio: x.bio, education: x.education || [],
-      verified: x.verified, celebrity: x.celebrity, photo: x.avatar, staffU: x.staff || [], staff: [], me: !!x.me });
+      verified: x.verified, celebrity: x.celebrity, photo: x.avatar, staffU: x.staff || [], staff: [], me: !!x.me, online: !!x.online });
     idx.set(x.id, i);
   });
+  ONLINE_IDS.clear(); DOCS.forEach(d => { if (d.online) ONLINE_IDS.add(d.id); });
   DOCS.forEach(d => { if (d.org) d.staff = d.staffU.map(u => idx.get(u)).filter(v => v != null); });
   ORGS.length = 0; ORGS.push(...DOCS.filter(d => d.org));
   rebuildSpecs(); renderChips(); renderDoctors(); renderStories();
@@ -280,7 +281,7 @@ window.addEventListener('resize', () => moveThumb(true));
 function fillProfile(d) {
   $id('pFav').classList.toggle('liked', FAV.has(d.id));
   curDoc = d;
-  $id('pAvatar').innerHTML = avaHTML(d);
+  $id('pAvatar').innerHTML = avaHTML(d) + (d.online ? '<i class="dot-online"></i>' : '');
   $id('pName').innerHTML = d.full;   // уже экранировано при загрузке справочника
   $id('pBadge').innerHTML = d.uid && !d.verified ? (d.celebrity ? '<use href="#i-verified-media"/>' : '') : `<use href="#i-verified-${d.plan}"/>`;
   $id('pNick').innerHTML = `${d.nick ? '@' + d.nick + ' ' : ''}<em class="plan plan-${d.plan}">${PLANS[d.plan].name}</em>`;
@@ -703,4 +704,21 @@ window.addEventListener('resize', () => {
   const scan = root => root.querySelectorAll && root.querySelectorAll('.doc,.chat-item').forEach(el => { if (!seen.has(el)) { seen.add(el); ro.observe(el); } });
   new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) { if (n.matches('.doc,.chat-item')) scan(n.parentNode); else scan(n); } }))).observe(document.body, { childList: true, subtree: true });
   scan(document);
+})();
+
+/* Касание по картинке открывает её на весь экран — везде: фото в чатах, постах, профилях, товарах.
+   Не трогаем картинки-кнопки (аватар в списке ведёт в профиль) и мелкие значки. Ждём 280 мс: второе касание — это ❤️, а не просмотр. */
+(() => {
+  let wait = null;
+  const SKIP = 'button,a,label,[data-action],[data-open-chat],[role="button"],.chat-item,.doc,.fav-row,.bottom-nav,#docView,.media-head,[data-noview],.pv,.att';
+  document.addEventListener('click', e => {
+    const img = e.target.closest('img'); if (!img || !img.src || img.closest('#docView')) return;
+    if (wait && wait.img === img) { clearTimeout(wait.t); wait = null; return; }   // двойное касание
+    const r = img.getBoundingClientRect();
+    if (r.width < 56 || r.height < 56) return;
+    if (!img.matches('.m-photo,.post .media img') && img.closest(SKIP)) return;
+    if (Date.now() < (window.hkLpMute || 0)) return;   // палец отпустили после долгого нажатия (меню сообщения)
+    clearTimeout(wait && wait.t);
+    wait = { img, t: setTimeout(() => { wait = null; if (window.openViewer && img.isConnected && !document.querySelector('.sheet.open')) window.openViewer({ src: img.currentSrc || img.src, cap: img.alt && !/^(Фото|Фото HealKap|)$/.test(img.alt) ? img.alt : '' }); }, 280) };
+  }, true);
 })();

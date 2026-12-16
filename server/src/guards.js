@@ -69,6 +69,7 @@ export function registerGuards(app) {
     }
   });
 
+  const seen = new Map();   // пользователь -> когда последний раз записали last_seen_at
   app.decorate('appAuth', () => async (req) => {
     if (!['GET', 'HEAD'].includes(req.method)) {
       if (req.headers['x-hk-csrf'] !== '1') throw new HttpError(403, 'csrf');
@@ -76,6 +77,12 @@ export function registerGuards(app) {
     const auth = await loadAuth(app, req, APP_COOKIE, 'app');
     if (!auth) throw new HttpError(401, 'unauthorized');
     req.auth = auth;
+    // «В сети»: отмечаем не чаще раза в 20 секунд на пользователя, не задерживая ответ.
+    const id = auth.user.id, now = Date.now();
+    if (now - (seen.get(id) || 0) > 20000) {
+      seen.set(id, now); if (seen.size > 50000) seen.clear();
+      app.db.query('UPDATE users SET last_seen_at = now() WHERE id = $1', [id]).catch(() => {});
+    }
   });
 }
 

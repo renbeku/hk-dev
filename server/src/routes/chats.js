@@ -1,7 +1,7 @@
 // Переписка в приложении: человек пишет врачу или медцентру, тот отвечает.
 // Это клиническая переписка: читают её только два участника. У панели (включая владельца) маршрутов сюда нет.
 // Уведомление на телефон не содержит текста сообщения: только имя отправителя.
-import { tx, HttpError } from '../lib.js';
+import { tx, HttpError, ONLINE } from '../lib.js';
 import { pushToUsers } from '../push.js';
 import { entitlements } from './billing.js';
 import { sniff } from './hk-messages.js';
@@ -15,7 +15,7 @@ const cleanName = (n) => String(n || 'file').replace(/[\u0000-\u001f\u007f<>:"/\
 const MEDIA_FOR = { photo: ['image'], video: ['video'], voice: ['audio', 'video'], doc: ['document', 'image', 'video', 'audio'] };
 
 const PEER = (me) => `CASE WHEN c.starter_id = ${me} THEN c.pro_id ELSE c.starter_id END`;
-const MSG_COLS = `m.id, m.sender_id, m.type, m.body, m.reply, m.location, m.duration, m.call, m.created_at, m.read_at,
+const MSG_COLS = `m.id, m.sender_id, m.type, m.body, m.reply, m.location, m.duration, m.call, m.forwarded, m.created_at, m.read_at,
   md.id AS media_id, md.kind AS media_kind, md.name AS media_name, md.size AS media_size`;
 
 /** Сообщения переписки с ❤️: кто поставил — я, собеседник или оба. */
@@ -37,20 +37,45 @@ export default async function (app) {
     return c;
   }
   const msgOut = (m, me) => ({
-    id: m.id, me: m.sender_id === me, type: m.type, body: m.body, reply: m.reply, location: m.location, duration: m.duration, call: m.call || null,
+    id: m.id, me: m.sender_id === me, type: m.type, body: m.body, reply: m.reply, location: m.location, duration: m.duration, call: m.call || null, fwd: !!m.forwarded,
     created_at: m.created_at, read_at: m.read_at,
     media: m.media_id ? { id: m.media_id, kind: m.media_kind, name: m.media_name, size: m.media_size } : null,
+  });
+
+  /** Уведомление о сообщении, как в iMessage: имя отправителя, его фото (где система его показывает) и сам текст.
+      Скрыть текст на заблокированном экране можно в настройках телефона («Показ миниатюр»). Каждое сообщение — отдельное уведомление. */
+  async function chatPush(req, peerId, chatId, m) {
+    try {
+      const txt = (m.body || '').replace(/\s+/g, ' ').trim();
+      const what = { photo: '📷 Фото', video: '🎥 Видео', voice: '🎤 Голосовое сообщение', geo: '📍 Геолокация',
+        doc: '📄 ' + (m.media ? m.media.name : 'Файл') }[m.type];
+      let body = m.type === 'text' ? txt : txt ? `${what} · ${txt}` : what;
+      if (m.fwd) body = 'Пересланное: ' + body;
+      if (body.length > 180) body = body.slice(0, 177) + '…';
+      const icon = (await db.query(`SELECT ${AVATAR_URL('u')} AS a FROM users u WHERE u.id = $1`, [req.auth.user.id])).rows[0]?.a || null;
+      await pushToUsers(app, [peerId], { title: req.auth.user.display_name || 'HealKap', body: body || 'Новое сообщение', tag: 'chat-' + chatId + '-' + m.id, open: 'chat:' + chatId, icon, kind: 'chat' });
+    } catch (e) { app.log.warn({ err: e.message }, 'chat push'); }
+  }
+
+  /** Входящие сообщения дошли до устройства получателя: «Доставлено» (две серые галочки у отправителя). */
+  const markDelivered = (me, chatId = null) => db.query(
+    `UPDATE chat_messages m SET delivered_at = now() FROM chats c
+      WHERE m.chat_id = c.id AND $1 IN (c.starter_id, c.pro_id) AND ($2::uuid IS NULL OR c.id = $2) AND m.sender_id <> $1 AND m.delivered_at IS NULL`, [me, chatId]);
+  // Уведомление о сообщении пришло на телефон (служебный скрипт приложения сообщает об этом сам).
+  app.post('/app/chats/delivered', { preHandler: auth(), config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req) => {
+    const r = await markDelivered(req.auth.user.id); return { delivered: r.rowCount };
   });
 
   // Список переписок: собеседник, последнее сообщение, сколько непрочитанных.
   app.get('/app/chats', { preHandler: auth() }, async (req) => {
     const me = req.auth.user.id;
+    await markDelivered(me);
     const rows = (await db.query(
       `SELECT c.id, c.last_at, c.pro_id = $1 AS i_am_pro, u.id AS peer_id, u.display_name AS peer_name, u.role AS peer_role, u.status AS peer_status,
-              p.nick AS peer_nick,
+              p.nick AS peer_nick, ${ONLINE('u')} AS peer_online, u.last_seen_at AS peer_seen,
               ${AVATAR_URL('u')} AS peer_avatar,
               (SELECT count(*)::int FROM chat_messages x WHERE x.chat_id = c.id AND x.sender_id <> $1 AND x.read_at IS NULL) AS unread,
-              lm.sender_id AS last_sender, lm.type AS last_type, lm.body AS last_body, lm.created_at AS last_created, lm.read_at AS last_read
+              lm.sender_id AS last_sender, lm.type AS last_type, lm.body AS last_body, lm.created_at AS last_created, lm.read_at AS last_read, lm.delivered_at AS last_delivered
          FROM chats c
          JOIN users u ON u.id = ${PEER('$1')}
          LEFT JOIN profiles p ON p.user_id = u.id
@@ -60,8 +85,8 @@ export default async function (app) {
     return rows.map((r) => ({
       id: r.id, last_at: r.last_at, unread: r.unread, iAmPro: r.i_am_pro,
       peer: { id: r.peer_id, name: r.peer_name || 'Пользователь', role: r.peer_role, nick: r.peer_nick || null, active: r.peer_status === 'active',
-        avatar: r.peer_avatar || null },
-      last: { me: r.last_sender === me, type: r.last_type, body: r.last_body.slice(0, 200), created_at: r.last_created, read_at: r.last_read },
+        avatar: r.peer_avatar || null, online: !!r.peer_online, lastSeen: r.peer_seen || null },
+      last: { me: r.last_sender === me, type: r.last_type, body: r.last_body.slice(0, 200), created_at: r.last_created, read_at: r.last_read, delivered_at: r.last_delivered || r.last_read || null },
     }));
   });
 
@@ -91,14 +116,16 @@ export default async function (app) {
     const c = await myChat(db, req.params.id, me);
     const peerId = c.starter_id === me ? c.pro_id : c.starter_id;
     const after = req.query.after ? new Date(req.query.after) : null;
+    await markDelivered(me, c.id);
     // Время в ответе — с точностью до миллисекунд, поэтому и с after сравниваем так же.
     const rows = (await db.query(
       `SELECT * FROM (SELECT ${MSG_COLS} FROM chat_messages m LEFT JOIN chat_media md ON md.id = m.media_id
          WHERE m.chat_id = $1 AND ($2::timestamptz IS NULL OR date_trunc('milliseconds', m.created_at) > $2) ORDER BY m.created_at DESC LIMIT 300) t ORDER BY created_at`,
       [c.id, after])).rows;
     // Когда собеседник последний раз прочитал мои сообщения: для отметки «Прочитано».
-    const seen = (await db.query('SELECT max(read_at) AS t FROM chat_messages WHERE chat_id = $1 AND sender_id = $2', [c.id, me])).rows[0].t;
-    return { id: c.id, peerId, iAmPro: c.pro_id === me, peerReadAt: seen, messages: rows.map((m) => msgOut(m, me)), hearts: await hearts(db, c.id, me) };
+    const st = (await db.query(`SELECT max(m.read_at) AS rd, max(m.delivered_at) AS dl, (SELECT ${ONLINE('u')} FROM users u WHERE u.id = $3) AS online,
+        (SELECT last_seen_at FROM users WHERE id = $3) AS last_seen FROM chat_messages m WHERE m.chat_id = $1 AND m.sender_id = $2`, [c.id, me, peerId])).rows[0];
+    return { id: c.id, peerId, iAmPro: c.pro_id === me, peerReadAt: st.rd, peerDeliveredAt: st.dl || st.rd, peerOnline: !!st.online, peerLastSeen: st.last_seen, messages: rows.map((m) => msgOut(m, me)), hearts: await hearts(db, c.id, me) };
   });
 
   // Отправка сообщения. Врач или медцентр отвечает, если ему доступна возможность «Переписка с пациентами».
@@ -147,10 +174,50 @@ export default async function (app) {
       const m = (await q.query(`SELECT ${MSG_COLS} FROM chat_messages m LEFT JOIN chat_media md ON md.id = m.media_id WHERE m.id = $1`, [r.id])).rows[0];
       return { msg: msgOut(m, me), peerId };
     });
-    // Уведомление собеседнику — без текста: переписка медицинская, на экране блокировки её видеть не должны.
-    pushToUsers(app, [out.peerId], { title: req.auth.user.display_name || 'HealKap', body: 'Новое сообщение', tag: 'chat-' + req.params.id, open: 'chat:' + req.params.id })
-      .catch((e) => app.log.warn({ err: e.message }, 'chat push'));
+    chatPush(req, out.peerId, req.params.id, out.msg);
     return out.msg;
+  });
+
+  // Переслать сообщение (текст, фото, видео, голосовое, документ, геолокацию) в другие свои переписки.
+  // В каждую копируется и вложение: у каждой переписки свои файлы, доступные только её участникам. Звонки не пересылаются.
+  app.post('/app/chats/:id/messages/:mid/forward', {
+    preHandler: auth(), config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+    schema: { params: { type: 'object', properties: { id: uuid, mid: uuid } },
+      body: { type: 'object', required: ['to'], additionalProperties: false, properties: { to: { type: 'array', minItems: 1, maxItems: 20, uniqueItems: true, items: uuid } } } },
+  }, async (req) => {
+    const me = req.auth.user.id;
+    const c = await myChat(db, req.params.id, me);
+    const src = (await db.query('SELECT * FROM chat_messages WHERE id = $1 AND chat_id = $2', [req.params.mid, c.id])).rows[0];
+    if (!src) throw new HttpError(404, 'not_found');
+    if (src.type === 'call') throw new HttpError(400, 'cannot_forward');
+    const results = [], pushTo = [];
+    for (const to of req.body.to) {
+      try {
+        const out = await tx(db, async (q) => {
+          const t = await myChat(q, to, me);
+          const peerId = t.starter_id === me ? t.pro_id : t.starter_id;
+          const peer = (await q.query('SELECT status FROM users WHERE id = $1', [peerId])).rows[0];
+          if (peer?.status !== 'active') throw new HttpError(409, 'peer_unavailable');
+          if (t.pro_id === me) {
+            const e = await entitlements(q, me);
+            if (e.features['chat.reply'] === false || e.disabledByPlatform.includes('chat.reply')) throw new HttpError(403, 'reply_not_in_plan');
+          }
+          const media = src.media_id ? (await q.query(`INSERT INTO chat_media(chat_id, owner_id, kind, mime, name, size, data)
+              SELECT $2, $3, kind, mime, name, size, data FROM chat_media WHERE id = $1 RETURNING id`, [src.media_id, t.id, me])).rows[0] : null;
+          if (src.media_id && !media) throw new HttpError(404, 'not_found');
+          // Живая геолокация пересылается как обычная точка: обновлять её будет только исходная переписка.
+          const loc = src.location ? { ...src.location, live: false } : null;
+          const r = (await q.query(`INSERT INTO chat_messages(chat_id, sender_id, type, body, location, duration, media_id, forwarded)
+              VALUES($1,$2,$3,$4,$5,$6,$7,true) RETURNING id`, [t.id, me, src.type, src.body, loc, src.duration, media ? media.id : null])).rows[0];
+          await q.query('UPDATE chats SET last_at = now() WHERE id = $1', [t.id]);
+          const m = (await q.query(`SELECT ${MSG_COLS} FROM chat_messages m LEFT JOIN chat_media md ON md.id = m.media_id WHERE m.id = $1`, [r.id])).rows[0];
+          return { msg: msgOut(m, me), peerId };
+        });
+        results.push({ chat: to, ok: true, message: out.msg }); pushTo.push([to, out.peerId, out.msg]);
+      } catch (e) { results.push({ chat: to, ok: false, error: e instanceof HttpError ? e.code : 'failed' }); if (!(e instanceof HttpError)) app.log.warn({ err: e.message }, 'chat forward'); }
+    }
+    for (const [chat, peer, msg] of pushTo) chatPush(req, peer, chat, msg);
+    return { sent: pushTo.length, results };
   });
 
   // Вложение: «сырое» тело. Сначала загружается файл, затем отправляется сообщение с его id.
@@ -197,7 +264,7 @@ export default async function (app) {
   app.post('/app/chats/:id/read', { preHandler: auth(), schema: idParams }, async (req) => {
     const me = req.auth.user.id;
     const c = await myChat(db, req.params.id, me);
-    const r = await db.query('UPDATE chat_messages SET read_at = now() WHERE chat_id = $1 AND sender_id <> $2 AND read_at IS NULL', [c.id, me]);
+    const r = await db.query('UPDATE chat_messages SET read_at = now(), delivered_at = coalesce(delivered_at, now()) WHERE chat_id = $1 AND sender_id <> $2 AND read_at IS NULL', [c.id, me]);
     return { ok: true, read: r.rowCount };
   });
 }

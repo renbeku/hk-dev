@@ -108,6 +108,71 @@ test('переписка: врач без возможности «Перепи�
   await db.query(`UPDATE users SET status = 'active' WHERE id = $1`, [U['Врач'].id]);
 });
 
+test('пересылка: текст, фото с подписью, голосовое и геолокация копируются в другие свои переписки; чужие и звонки — нет', async () => {
+  const P = U['Пациент'].c, K = U['Клиника'].c, X = U['Чужой'].c;
+  const cd = (await P.post('/api/app/chats', { to: U['Врач'].id })).json.id, ck = (await P.post('/api/app/chats', { to: U['Клиника'].id })).json.id;
+  const t = (await P.post(`/api/app/chats/${cd}/messages`, { type: 'text', body: 'Анализы готовы' })).json;
+  const up = (await P.upload(`/api/app/chats/${cd}/media?name=snimok.png`, PNG)).json;
+  const ph = (await P.post(`/api/app/chats/${cd}/messages`, { type: 'photo', body: 'Снимок', mediaId: up.id })).json;
+  const g = (await P.post(`/api/app/chats/${cd}/messages`, { type: 'geo', location: { lat: 40.1, lng: 44.5, label: 'Клиника', live: true } })).json;
+
+  const f1 = await P.post(`/api/app/chats/${cd}/messages/${t.id}/forward`, { to: [ck] });
+  assert.equal(f1.status, 200); assert.equal(f1.json.sent, 1);
+  assert.equal(f1.json.results[0].message.body, 'Анализы готовы'); assert.equal(f1.json.results[0].message.fwd, true);
+  const f2 = (await P.post(`/api/app/chats/${cd}/messages/${ph.id}/forward`, { to: [ck, cd] })).json;
+  assert.equal(f2.sent, 2, 'можно переслать и в ту же переписку');
+  const copy = f2.results[0].message;
+  assert.equal(copy.type, 'photo'); assert.equal(copy.body, 'Снимок'); assert.notEqual(copy.media.id, up.id, 'у копии своё вложение');
+  // Клиника видит пересланное фото и может его открыть; исходный файл ей недоступен.
+  const km = (await K.get(`/api/app/chats/${ck}/messages`)).json.messages;
+  assert.ok(km.some((m) => m.fwd && m.type === 'photo' && m.media.name === 'snimok.png'));
+  assert.equal((await K.get(`/api/app/chats/media/${copy.media.id}`)).status, 200);
+  assert.equal((await K.get(`/api/app/chats/media/${up.id}`)).status, 404);
+  const fg = (await P.post(`/api/app/chats/${cd}/messages/${g.id}/forward`, { to: [ck] })).json.results[0].message;
+  assert.equal(fg.location.live, false, 'живая геолокация пересылается как точка');
+
+  // Посторонний не может переслать чужое сообщение и не может переслать в чужую переписку.
+  assert.equal((await X.post(`/api/app/chats/${cd}/messages/${t.id}/forward`, { to: [ck] })).status, 404);
+  const xc = (await X.post('/api/app/chats', { to: U['Врач'].id })).json.id;
+  const r = (await P.post(`/api/app/chats/${cd}/messages/${t.id}/forward`, { to: [xc] })).json;
+  assert.equal(r.sent, 0); assert.equal(r.results[0].error, 'not_found');
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM chat_messages WHERE chat_id = $1', [xc])).rows[0].n, 0);
+  // Звонок не пересылается.
+  const call = (await db.query(`INSERT INTO chat_messages(chat_id, sender_id, type, call) VALUES($1,$2,'call','{"video":false}') RETURNING id`, [cd, U['Пациент'].id])).rows[0].id;
+  assert.equal((await P.post(`/api/app/chats/${cd}/messages/${call}/forward`, { to: [ck] })).json.error, 'cannot_forward');
+});
+
+test('галочки: отправлено → доставлено (получатель открыл приложение или пришло уведомление) → прочитано; «в сети»', async () => {
+  const P = U['Пациент'].c, K = U['Клиника'].c;
+  const ck = (await P.post('/api/app/chats', { to: U['Клиника'].id })).json.id;
+  assert.ok((await db.query('SELECT last_seen_at FROM users WHERE id = $1', [U['Клиника'].id])).rows[0].last_seen_at, 'обращения к приложению отмечают «был в сети»');
+  await db.query(`UPDATE users SET last_seen_at = now() - interval '10 minutes' WHERE id = $1`, [U['Клиника'].id]);
+  const m = (await P.post(`/api/app/chats/${ck}/messages`, { type: 'text', body: 'Проверка галочек' })).json;
+  let pl = (await P.get('/api/app/chats')).json.find((x) => x.id === ck);
+  assert.equal(pl.last.delivered_at, null, 'одна серая: получатель ещё не получил');
+  assert.equal(pl.peer.online, false);
+  let st = (await P.get(`/api/app/chats/${ck}/messages`)).json;
+  assert.ok(!st.peerDeliveredAt || new Date(st.peerDeliveredAt) < new Date(m.created_at), 'не доставлено позже отправки'); assert.equal(st.peerOnline, false);
+  // Уведомление дошло до телефона клиники.
+  assert.equal((await K.post('/api/app/chats/delivered', {})).json.delivered >= 1, true);
+  await db.query('UPDATE users SET last_seen_at = now() WHERE id = $1', [U['Клиника'].id]);   // приложение клиники открыто
+  pl = (await P.get('/api/app/chats')).json.find((x) => x.id === ck);
+  assert.ok(pl.last.delivered_at, 'две серые: доставлено'); assert.equal(pl.last.read_at, null);
+  assert.equal(pl.peer.online, true, 'клиника только что обращалась к приложению — в сети');
+  // Новое сообщение доставляется, когда получатель просто открывает список чатов.
+  await P.post(`/api/app/chats/${ck}/messages`, { type: 'text', body: 'Ещё одно' });
+  assert.equal((await db.query('SELECT count(*)::int n FROM chat_messages WHERE chat_id = $1 AND delivered_at IS NULL', [ck])).rows[0].n, 1);
+  await K.get('/api/app/chats');
+  assert.equal((await db.query('SELECT count(*)::int n FROM chat_messages WHERE chat_id = $1 AND delivered_at IS NULL', [ck])).rows[0].n, 0);
+  await K.post(`/api/app/chats/${ck}/read`, {});
+  st = (await P.get(`/api/app/chats/${ck}/messages`)).json;
+  assert.ok(st.peerReadAt && st.peerDeliveredAt, 'две синие: прочитано');
+  // Давно не заходил — не в сети.
+  await db.query(`UPDATE users SET last_seen_at = now() - interval '10 minutes' WHERE id = $1`, [U['Клиника'].id]);
+  assert.equal((await P.get(`/api/app/chats/${ck}/messages`)).json.peerOnline, false);
+  assert.ok(m.id);
+});
+
 test('переписка: панель её не читает, а удаление аккаунта стирает переписку', async () => {
   for (const u of ['/api/panel/chats/x', '/api/panel/messages/x']) assert.equal((await app.inject({ method: 'GET', url: u })).statusCode, 403);
   const n0 = (await db.query('SELECT count(*)::int n FROM chats WHERE starter_id = $1', [U['Пациент'].id])).rows[0].n;
