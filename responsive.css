@@ -1174,3 +1174,8 @@ html.hk-shield body::after{content:'';position:fixed;inset:0;z-index:2147483647;
 #notifBtn svg{width:21PX!important;height:21PX!important}
 #screen-chat .messages .msg.typing{display:flex!important;align-items:center;gap:5PX;min-height:40PX}
 #screen-chat .messages .msg.typing i{margin:0!important}
+
+/* Просмотр фото: без крестика — закрывается свайпом вверх/вниз или касанием вне фото */
+#dvClose{display:none!important}
+.dv{touch-action:none}
+.dv img,.dv #dvPaper{will-change:transform}
