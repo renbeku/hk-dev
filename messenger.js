@@ -209,6 +209,11 @@
      Внизу справа кнопка звука; касание по видео тоже включает и выключает звук. Звук включён — у остальных видео он выключается. */
   const SND_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 010 6M18 6.5a7.5 7.5 0 010 11"/></svg>';
   const SND_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
+  const PLAY_I = '<svg viewBox="0 0 24 24"><path d="M8 5.2v13.6c0 .8.9 1.3 1.6.9l10.4-6.8c.6-.4.6-1.4 0-1.8L9.6 4.3C8.9 3.9 8 4.4 8 5.2z" fill="currentColor"/></svg>';
+  const FS_I = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+  // Кнопки поверх видео: «воспроизвести» по центру (видно, пока видео стоит), «на весь экран» внизу слева, звук внизу справа.
+  const REEL_BTNS = `<button class="reel-play" aria-label="Воспроизвести">${PLAY_I}</button><button class="reel-fs" aria-label="На весь экран">${FS_I}</button><button class="reel-snd" aria-label="Включить звук"></button>`;
+  window.HK_REEL_BTNS = REEL_BTNS;
   let reelSound = false;
   const reelPaint = box => { const v = box.querySelector('video'), b = box.querySelector('.reel-snd'); if (!v || !b) return;
     const on = !v.muted; b.innerHTML = on ? SND_ON : SND_OFF; b.setAttribute('aria-label', on ? 'Выключить звук' : 'Включить звук'); box.classList.toggle('snd', on); };
@@ -234,15 +239,29 @@
     (root || document).querySelectorAll('.reel video').forEach(v => {
       if (reelSeen.has(v)) return; reelSeen.add(v);
       v.muted = true; v.defaultMuted = true; v.setAttribute('muted', ''); v.loop = true; v.playsInline = true;
-      reelPaint(v.closest('.reel'));
+      const box = v.closest('.reel'), st = () => box.classList.toggle('playing', !v.paused);
+      ['play', 'playing', 'pause', 'ended'].forEach(k => v.addEventListener(k, st)); st();
+      reelPaint(box);
       if (reelObs) reelObs.observe(v); else reelPlay(v);
     });
   }
   window.hkReelScan = reelScan;
+  // На весь экран: где можно — весь блок со своими кнопками; на iPhone — встроенный полноэкранный плеер.
+  function reelFull(box, v) {
+    const fs = document.fullscreenElement || document.webkitFullscreenElement;
+    if (fs) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+    const req = box.requestFullscreen || box.webkitRequestFullscreen;
+    if (req) { const pr = req.call(box); if (pr && pr.catch) pr.catch(() => native(v)); }
+    else native(v);
+    function native(v) { if (v.webkitEnterFullscreen) { v.muted = false; reelSound = true; reelPaint(box); reelPlay(v); try { v.webkitEnterFullscreen(); } catch (_) {} } }
+  }
   document.addEventListener('click', e => {
     const box = e.target.closest('.reel'); if (!box || e.target.closest('.m-save')) return;
     const v = box.querySelector('video'); if (!v) return;
     e.preventDefault(); e.stopPropagation();
+    if (e.target.closest('.reel-fs')) { reelFull(box, v); return; }
+    // Видео стоит (не запустилось само, например в режиме энергосбережения) — касание запускает его.
+    if (v.paused) { v.muted = !reelSound; reelPaint(box); reelPlay(v); return; }
     const on = v.muted; // было без звука — включаем
     if (on) document.querySelectorAll('.reel video').forEach(o => { if (o !== v && !o.muted) { o.muted = true; reelPaint(o.closest('.reel')); } });
     v.muted = !on; reelSound = on; reelPaint(box);
@@ -263,7 +282,7 @@
       const media = (p.media || []).filter(m => m.kind === 'image' || m.kind === 'video');
       const files = (p.media || []).filter(m => m.kind !== 'image' && m.kind !== 'video');
       const slide = m => m.kind === 'image' ? `<img src="/api/app/hk/media/${m.id}" alt="Фото HealKap" loading="lazy">`
-        : `<span class="hk-vbox reel"><video src="/api/app/hk/media/${m.id}#t=0.1" muted playsinline webkit-playsinline preload="metadata" loop></video><button class="reel-snd" aria-label="Включить звук"></button></span>`;
+        : `<span class="hk-vbox reel"><video src="/api/app/hk/media/${m.id}#t=0.1" muted playsinline webkit-playsinline preload="metadata" loop></video>${REEL_BTNS}</span>`;
       const head = `<span class="ava brand"><img src="${HK_AVA}" alt="HealKap"></span><span class="who"><b>HealKap ${badgeOf(null)}</b><small class="blue">Официальный аккаунт</small></span>`;
       const d = new Date(p.created_at);
       return `<article class="post glass hk-post" data-hk-post="${p.id}">
@@ -377,9 +396,9 @@
           <span class="v-wave">${m.bars.map(h => `<i style="height:${h}%"></i>`).join('')}</span>
           <span class="v-dur">${mmss(m.dur)}</span></div>`; break;
       case 'photo': body = `<img class="m-photo" src="${m.src}" alt="Фото" data-view="${i}">${m.label ? `<span class="m-cap"><em>${m.tag}</em>${esc(m.label)}</span>` : ''}`; break;
-      case 'video': body = m.src ? `<span class="m-vbox reel"><video class="m-video" src="${m.src}#t=0.1" muted playsinline webkit-playsinline preload="metadata" loop></video><button class="reel-snd" aria-label="Включить звук"></button></span>`
+      case 'video': body = m.src ? `<span class="m-vbox reel"><video class="m-video" src="${m.src}#t=0.1" muted playsinline webkit-playsinline preload="metadata" loop></video>${REEL_BTNS}</span>`
         : `<span class="m-vthumb"><img src="${m.poster}" alt="Видео"><span class="vt-play">${icon('playf')}</span><span class="ag-dur">${icon('video')} ${mmss(m.dur)}</span></span>`;
-        if (m.src) save = `<a class="m-save" href="${m.src}" download aria-label="Сохранить">${DL}</a>`; break;
+        break;
       case 'doc': { const ext = (m.name.split('.').pop() || '').toUpperCase();
         body = `<a class="m-doc" ${m.url ? `href="${m.url}" download="${esc(m.name)}"` : ''}>
           <span class="d-ico">${icon('file')}<em>${esc(ext.slice(0, 4))}</em></span><span class="d-txt"><b>${esc(m.name)}</b><small>${m.tag ? esc(m.tag) + ' · ' : ''}Формат ${esc(ext)} · ${fmtSize(m.size).replace('.', ',')}</small></span><span class="d-dl">${DL}</span></a>`; break; }
