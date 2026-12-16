@@ -1,0 +1,107 @@
+// Изменение данных врача или медцентра — только через модерацию.
+// Врач (медцентр) отправляет заявку: новое имя, город, телефон, почту, фото (или убрать фото). Пока заявка на проверке,
+// везде остаются прежние данные. Модератор с правом «verify_review» одобряет (данные меняются) или отклоняет с причиной.
+// Дату рождения не меняет никто: она задаётся при регистрации.
+import { hmac, encrypt } from '../crypto.js';
+import { audit, tx, HttpError, validateReason } from '../lib.js';
+
+const uuid = { type: 'string', format: 'uuid' };
+const nameRe = "^[^<>{}\\[\\]\\\\]+$";
+
+export const isPro = (u) => u.role === 'doctor' || u.role === 'clinic';
+
+/** Заявка на проверке для человека (создаётся при необходимости). patch — изменения данных, photo — {mime, data} или 'remove'. */
+export async function upsertChange(q, userId, patch = {}, photo = null) {
+  const cur = (await q.query(`SELECT id, data FROM profile_change_requests WHERE user_id = $1 AND status = 'pending' FOR UPDATE`, [userId])).rows[0];
+  const data = { ...(cur?.data || {}), ...patch };
+  const ph = photo === 'remove' ? { photo: null, mime: null, remove: true } : photo ? { photo: photo.data, mime: photo.mime, remove: false } : null;
+  if (cur) {
+    if (ph) await q.query('UPDATE profile_change_requests SET data = $2, photo = $3, photo_mime = $4, remove_photo = $5, created_at = now() WHERE id = $1', [cur.id, JSON.stringify(data), ph.photo, ph.mime, ph.remove]);
+    else await q.query('UPDATE profile_change_requests SET data = $2, created_at = now() WHERE id = $1', [cur.id, JSON.stringify(data)]);
+    return cur.id;
+  }
+  return (await q.query('INSERT INTO profile_change_requests(user_id, data, photo, photo_mime, remove_photo) VALUES($1,$2,$3,$4,$5) RETURNING id',
+    [userId, JSON.stringify(data), ph?.photo ?? null, ph?.mime ?? null, ph?.remove ?? false])).rows[0].id;
+}
+
+export default async function (app) {
+  const { db, cfg } = app;
+  const auth = () => app.appAuth();
+  const panel = () => app.panel({ perm: 'verify_review' });
+
+  // ---- Приложение ----
+  const status = async (uid) => {
+    const r = (await db.query(`SELECT id, data, photo IS NOT NULL AS has_photo, remove_photo, status, note, created_at, decided_at
+      FROM profile_change_requests WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`, [uid])).rows[0];
+    return r ? { id: r.id, status: r.status, data: r.data, photo: r.has_photo, removePhoto: r.remove_photo, note: r.note, createdAt: r.created_at, decidedAt: r.decided_at } : null;
+  };
+  app.get('/app/me/profile-change', { preHandler: auth() }, async (req) => ({ request: isPro(req.auth.user) ? await status(req.auth.user.id) : null }));
+  app.post('/app/me/profile-change', {
+    preHandler: auth(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+    schema: { body: { type: 'object', additionalProperties: false, properties: {
+      name: { type: 'string', minLength: 2, maxLength: 120, pattern: nameRe }, city: { type: 'string', minLength: 1, maxLength: 80, pattern: nameRe },
+      phone: { anyOf: [{ type: 'string', pattern: '^\\+374\\d{8}$' }, { type: 'string', maxLength: 0 }] },
+      email: { anyOf: [{ type: 'string', format: 'email', maxLength: 120 }, { type: 'string', maxLength: 0 }] },
+      birth: {}, // дату рождения изменить нельзя
+    } } },
+  }, async (req) => {
+    if (!isPro(req.auth.user)) throw new HttpError(403, 'pro_only');
+    if ('birth' in req.body) throw new HttpError(400, 'birth_locked');
+    const patch = Object.fromEntries(Object.entries(req.body).map(([k, v]) => [k, String(v).trim()]).filter(([, v]) => v));
+    if (!Object.keys(patch).length) throw new HttpError(400, 'nothing_to_change');
+    await tx(db, async (q) => {
+      await upsertChange(q, req.auth.user.id, patch);
+      await audit(q, { req, action: 'profile.change_request', targetType: 'user', targetId: req.auth.user.id, after: { fields: Object.keys(patch) } });
+    });
+    return { pending: true, request: await status(req.auth.user.id) };
+  });
+  // Отозвать свою заявку.
+  app.post('/app/me/profile-change/cancel', { preHandler: auth() }, async (req) => {
+    await db.query(`DELETE FROM profile_change_requests WHERE user_id = $1 AND status = 'pending'`, [req.auth.user.id]);
+    return { ok: true };
+  });
+
+  // ---- Панель ----
+  app.get('/panel/profile-changes', { preHandler: panel() }, async () => (await db.query(
+    `SELECT r.id, r.user_id, r.data, r.photo IS NOT NULL AS has_photo, r.remove_photo, r.created_at, u.display_name, u.role, u.city, u.login
+       FROM profile_change_requests r JOIN users u ON u.id = r.user_id WHERE r.status = 'pending' ORDER BY r.created_at LIMIT 200`)).rows);
+  app.get('/panel/profile-changes/:id/photo', { preHandler: panel(), schema: { params: { type: 'object', properties: { id: uuid } } } }, async (req, reply) => {
+    const r = (await db.query('SELECT photo, photo_mime FROM profile_change_requests WHERE id = $1 AND photo IS NOT NULL', [req.params.id])).rows[0];
+    if (!r) throw new HttpError(404, 'not_found');
+    return reply.header('Content-Type', r.photo_mime).header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'private, no-store').send(r.photo);
+  });
+  const dec = { params: { type: 'object', properties: { id: uuid } }, body: { type: 'object', properties: { reason: { type: 'string', maxLength: 1000 } } } };
+  app.post('/panel/profile-changes/:id/approve', { preHandler: panel(), schema: dec }, async (req) => tx(db, async (q) => {
+    const r = (await q.query(`SELECT * FROM profile_change_requests WHERE id = $1 AND status = 'pending' FOR UPDATE`, [req.params.id])).rows[0];
+    if (!r) throw new HttpError(404, 'not_found');
+    const d = r.data || {}, uid = r.user_id;
+    const before = (await q.query('SELECT display_name, city FROM users WHERE id = $1', [uid])).rows[0];
+    if (d.name) await q.query('UPDATE users SET display_name = $2 WHERE id = $1', [uid, d.name]);
+    if (d.city) await q.query('UPDATE users SET city = $2 WHERE id = $1', [uid, d.city]);
+    if (d.phone) {
+      const ph = hmac(cfg.hmacKey, d.phone);
+      if ((await q.query('SELECT 1 FROM users WHERE phone_hash = $1 AND id <> $2', [ph, uid])).rowCount) throw new HttpError(409, 'phone_taken');
+      await q.query('UPDATE users SET phone_hash = $2, phone_enc = $3 WHERE id = $1', [uid, ph, encrypt(d.phone, cfg.encPublicKey, 'users.phone')]);
+    }
+    if (d.email) {
+      const em = d.email.toLowerCase(), eh = hmac(cfg.hmacKey, 'email:' + em);
+      if ((await q.query('SELECT 1 FROM users WHERE email_hash = $1 AND id <> $2', [eh, uid])).rowCount) throw new HttpError(409, 'email_taken');
+      await q.query('UPDATE users SET email_hash = $2, email_enc = $3 WHERE id = $1', [uid, eh, encrypt(em, cfg.encPublicKey, 'users.email')]);
+    }
+    if (r.photo) await q.query(`INSERT INTO user_avatars(user_id, mime, data) VALUES($1,$2,$3) ON CONFLICT (user_id) DO UPDATE SET mime = EXCLUDED.mime, data = EXCLUDED.data, updated_at = now()`, [uid, r.photo_mime, r.photo]);
+    else if (r.remove_photo) await q.query('DELETE FROM user_avatars WHERE user_id = $1', [uid]);
+    await q.query(`UPDATE profile_change_requests SET status = 'approved', decided_at = now(), decided_by = $2, photo = NULL WHERE id = $1`, [r.id, req.auth.user.id]);
+    await audit(q, { req, action: 'profile.change_approve', targetType: 'user', targetId: uid, before: { name: before?.display_name, city: before?.city },
+      after: { name: d.name, city: d.city, phone: d.phone ? 'изменён' : undefined, email: d.email ? 'изменена' : undefined, photo: r.photo ? 'новое' : r.remove_photo ? 'убрано' : undefined } });
+    return { ok: true };
+  }));
+  app.post('/panel/profile-changes/:id/reject', { preHandler: panel(), schema: dec }, async (req) => {
+    const reason = validateReason(req.body?.reason);
+    return tx(db, async (q) => {
+      const r = (await q.query(`UPDATE profile_change_requests SET status = 'rejected', note = $2, decided_at = now(), decided_by = $3, photo = NULL WHERE id = $1 AND status = 'pending' RETURNING user_id`, [req.params.id, reason, req.auth.user.id])).rows[0];
+      if (!r) throw new HttpError(404, 'not_found');
+      await audit(q, { req, action: 'profile.change_reject', targetType: 'user', targetId: r.user_id, reason });
+      return { ok: true };
+    });
+  });
+}

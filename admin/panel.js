@@ -971,7 +971,7 @@ async function pgEmergency(el) {
 
 async function pgModeration(el) {
   const owner = state.me.role === 'superadmin', has = (p) => owner || state.me.permissions.includes(p);
-  const tabs = [['registrations', 'Регистрации', 'verify_review'], ['reviews', 'Отзывы', 'moderate'], ['complaints', 'Жалобы', 'complaints'], ['profiles', 'Профили', 'verify_review'], ['deletion', 'Удаление данных', null]].filter(([, , p]) => (p ? has(p) : owner));
+  const tabs = [['registrations', 'Регистрации', 'verify_review'], ['changes', 'Изменения данных', 'verify_review'], ['reviews', 'Отзывы', 'moderate'], ['complaints', 'Жалобы', 'complaints'], ['profiles', 'Профили', 'verify_review'], ['deletion', 'Удаление данных', null]].filter(([, , p]) => (p ? has(p) : owner));
   if (!tabs.length) { el.append(h('p', { class: 'muted' }, 'У вас нет прав модерации.')); return; }
   state.sub = tabs.find((t) => t[0] === state.sub) ? state.sub : tabs[0][0];
   el.append(h('div', { class: 'tabsub' }, tabs.map(([id, t]) => h('button', { class: 'btn sm ' + (state.sub === id ? 'primary' : ''), onclick: () => { state.sub = id; reload(); } }, t))));
@@ -992,6 +992,22 @@ async function pgModeration(el) {
           h('button', { class: 'btn primary', onclick: async () => { const ok = await confirmModal('Одобрить регистрацию?', `${d.name || ''} сможет войти в приложение.`, 'Одобрить').catch(() => null); if (ok) act(() => api('POST', `/registrations/${r.id}/approve`, {}), 'Регистрация одобрена').then(reload); } }, 'Одобрить'),
           h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Отклонить регистрацию', 'Причину увидит человек при попытке входа.', { danger: true, okLabel: 'Отклонить' }); if (reason) act(() => api('POST', `/registrations/${r.id}/reject`, { reason }), 'Регистрация отклонена').then(reload); } }, 'Отклонить')));
     })) : h('p', { class: 'muted' }, 'Новых заявок нет'));
+  } else if (state.sub === 'changes') {
+    // Врач или медцентр сменил имя, город, телефон, почту или фото: изменения вступят в силу только после одобрения.
+    const rows = await api('GET', '/profile-changes');
+    el.append(h('div', { class: 'banner' }, 'Врачи и медцентры меняют данные и фото только через проверку. Пока заявка не одобрена, везде остаются прежние данные. Дату рождения изменить нельзя.'));
+    const line = (k, from, to) => (to ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, k), h('span', {}, from ? h('s', { class: 'muted' }, from) : null, from ? ' → ' : '', h('b', {}, to))) : null);
+    el.append(rows.length ? h('div', { class: 'list reg-list' }, rows.map((r) => {
+      const d = r.data || {};
+      return h('div', { class: 'card reg-card' },
+        h('div', { class: 'row', style: 'gap:10px;flex-wrap:nowrap' }, h('span', { class: 'avatar' }, initial(r.display_name)), h('span', {}, h('b', {}, r.display_name || 'Без имени'), h('div', { class: 'muted' }, (r.role === 'clinic' ? 'Медцентр' : 'Врач') + ' · @' + (r.login || '') + ' · ' + fmt(r.created_at)))),
+        h('div', { class: 'reg-lines' }, line('Имя', r.display_name, d.name), line('Город', r.city, d.city), line('Телефон', '', d.phone), line('Почта', '', d.email),
+          r.remove_photo ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, 'Фото'), h('b', {}, 'убрать фото')) : null),
+        r.has_photo ? h('div', { style: 'margin:8px 0' }, h('span', { class: 'muted' }, 'Новое фото'), h('img', { src: `${BASE}/api/panel/profile-changes/${r.id}/photo`, alt: 'Новое фото', style: 'display:block;width:120px;height:120px;object-fit:cover;border-radius:50%;margin-top:6px' })) : null,
+        h('div', { class: 'row two' },
+          h('button', { class: 'btn primary', onclick: async () => { const ok = await confirmModal('Одобрить изменения?', `Данные «${r.display_name || ''}» изменятся в приложении и на странице.`, 'Одобрить').catch(() => null); if (ok) act(() => api('POST', `/profile-changes/${r.id}/approve`, {}), 'Изменения одобрены').then(reload); } }, 'Одобрить'),
+          h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Отклонить изменения', 'Причину увидит врач в приложении.', { danger: true, okLabel: 'Отклонить' }); if (reason) act(() => api('POST', `/profile-changes/${r.id}/reject`, { reason }), 'Изменения отклонены').then(reload); } }, 'Отклонить')));
+    })) : h('p', { class: 'muted' }, 'Заявок на изменение данных нет'));
   } else if (state.sub === 'reviews') {
     const rows = await api('GET', '/reviews');
     el.append(h('div', { class: 'card list' }, rows.map((r) => h('div', {}, h('div', { class: 'row sp' }, h('span', {}, '★'.repeat(r.rating)), h('span', { class: 'badge ' + (r.status === 'hidden' ? 'red' : 'green') }, r.status === 'hidden' ? 'Скрыт' : 'Опубликован')), h('p', {}, r.body), r.hidden_reason ? h('div', { class: 'muted' }, 'Причина: ' + r.hidden_reason) : null,

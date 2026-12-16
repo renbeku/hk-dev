@@ -127,7 +127,11 @@ test('фото профиля из приложения: видно собесе
   assert.equal((await P.upload('/api/app/me/avatar', Buffer.from('<svg onload=alert(1)>xxxxxxxxxx</svg>'))).json.error, 'bad_media');
   const up = await P.upload('/api/app/me/avatar', PNG);
   assert.equal(up.status, 200); assert.match(up.json.url, /^\/api\/app\/user-avatar\/[0-9a-f-]{36}\?v=\d+$/);
-  assert.equal((await D.upload('/api/app/me/avatar', PNG)).status, 200);
+  const dup = await D.upload('/api/app/me/avatar', PNG);
+  assert.equal(dup.status, 200); assert.equal(dup.json.pending, true, 'фото врача — через модерацию');
+  assert.equal((await db.query('SELECT count(*)::int n FROM user_avatars WHERE user_id = $1', [did])).rows[0].n, 0, 'до одобрения фото не меняется');
+  // одобрение модератором (как в панели)
+  await db.query(`INSERT INTO user_avatars(user_id, mime, data) SELECT user_id, photo_mime, photo FROM profile_change_requests WHERE user_id = $1 AND status = 'pending'`, [did]);
   const cid = (await P.post('/api/app/chats', { to: did })).json.id;
   await P.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'Привет' });
   assert.equal((await D.get('/api/app/chats')).json[0].peer.avatar, up.json.url, 'врач видит фото пациента');

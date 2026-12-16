@@ -31,7 +31,7 @@
   // Профиль с сервера → локальная копия аккаунта (email и телефон сервер не возвращает: они у него зашифрованы).
   const fromMe = (me, extra = {}) => {
     const key = '@' + me.login, old = accts()[key] || {}, w = String(me.name || '').trim().split(/\s+/);
-    return { ...old, ...extra, phone: key, last: w[0] || '', first: w[1] || '', mid: w.slice(2).join(' '), birth: me.birth || old.birth || '', sex: me.sex || old.sex || '', country: 'Армения', city: me.city || old.city || '', emailOk: true, server: true, photo: me.photo || old.photo || null };
+    return { ...old, ...extra, role: me.role || old.role || 'patient', phone: key, last: w[0] || '', first: w[1] || '', mid: w.slice(2).join(' '), birth: me.birth || old.birth || '', sex: me.sex || old.sex || '', country: 'Армения', city: me.city || old.city || '', emailOk: true, server: true, photo: me.photo || old.photo || null };
   };
   // Своё фото — на сервер (только для входа через сервер). Возвращает адрес фото или null.
   window.hkUploadAvatar = async dataUrl => {
@@ -39,7 +39,7 @@
     try {
       const blob = await (await fetch(dataUrl)).blob();
       const r = await fetch('/api/app/me/avatar', { method: 'POST', credentials: 'same-origin', headers: { 'x-hk-csrf': '1', 'content-type': 'application/octet-stream' }, body: blob });
-      return r.ok ? (await r.json()).url : null;
+      if (!r.ok) return null; const j = await r.json(); return j.pending ? 'pending' : j.url;
     } catch (_) { return null; }
   };
   window.hkSaveProfile = () => saveFromPatient();
@@ -63,6 +63,10 @@
 
   /* ---------- применить аккаунт к приложению ---------- */
   function applyAcct(a) {
+    // Роль аккаунта: врач и медцентр не записываются к врачам, у них нет избранных, есть свой график.
+    const role = a.role || 'patient', pro = role === 'doctor' || role === 'clinic';
+    window.HK_ROLE = role; document.documentElement.classList.toggle('is-pro', pro); document.documentElement.dataset.role = role;
+    window.dispatchEvent(new CustomEvent('hk-role', { detail: role }));
     const P = window.PATIENT; if (!P) return;
     P.name = [a.last, a.first, a.mid].filter(Boolean).join(' ');
     P.birth = a.birth; P.sex = a.sex; P.phone = telOf(a); P.email = a.email; P.city = a.city; P.photo = a.photo || null;
@@ -141,7 +145,7 @@
         <label class="pi-row" data-for="patient doctor"><span>Фамилия</span><input name="last" autocomplete="family-name" placeholder="Только латинские буквы" required></label>
         <label class="pi-row" data-for="patient doctor"><span>Имя</span><input name="first" autocomplete="given-name" placeholder="Только латинские буквы" required></label>
         <label class="pi-row" data-for="patient doctor"><span>Отчество</span><input name="mid" autocomplete="additional-name" placeholder="Если есть, латиницей"></label>
-        <div class="pi-row" data-for="patient"><span>Дата рождения</span>
+        <div class="pi-row" data-for="patient doctor"><span>Дата рождения</span>
           <div class="au-dob"><select name="d" aria-label="День"><option value="">День</option></select><select name="m" aria-label="Месяц"><option value="">Месяц</option></select><select name="y" aria-label="Год"><option value="">Год</option></select></div></div>
         <div class="pi-row" data-for="patient"><span>Пол</span>
           <div class="au-seg"><button type="button" data-sex="Женский">Женский</button><button type="button" data-sex="Мужской">Мужской</button></div></div>
@@ -387,6 +391,12 @@
       if (!ageOk(dt)) return regErr('Регистрация доступна с 14 лет');
       if (!sex) return regErr('Выберите пол');
     } else if (BYLOGIN && !tel) return regErr('Укажите номер телефона: по нему модератор свяжется с вами', F.elements.tel);
+    if (role === 'doctor') {
+      // Врач регистрируется только с 18 лет. Дату рождения потом изменить нельзя.
+      if (!d || !m || !y || dt.getDate() !== d || dt.getMonth() !== m - 1 || dt > new Date()) return regErr('Укажите дату рождения');
+      const lim = new Date(); lim.setFullYear(lim.getFullYear() - 18);
+      if (dt > lim) return regErr('Врач может зарегистрироваться только с 18 лет');
+    }
     const spec = F.elements.specialty.hidden ? v('specialtyText') : v('specialty'), exp = v('experience');
     if (role === 'doctor') {
       if (!spec) return regErr('Укажите специальность', F.elements.specialty.hidden ? F.elements.specialtyText : F.elements.specialty);
@@ -404,7 +414,7 @@
       regBusy = true; $('auReg').disabled = true; let r;
       const body = { role, login: v('login'), password: F.elements.pw.value, city: a.city, email: a.email, phone: tel ? '+374' + tel : '', captchaId: capId || undefined, captchaAnswer: $('auCap').value.trim() || undefined };
       if (role === 'patient') Object.assign(body, { last: a.last, first: a.first, mid: a.mid, birth: a.birth, sex });
-      else if (role === 'doctor') Object.assign(body, { last: a.last, first: a.first, mid: a.mid, specialty: spec, ...(exp ? { experience: +exp } : {}), license: v('license'), about: v('about') });
+      else if (role === 'doctor') Object.assign(body, { last: a.last, first: a.first, mid: a.mid, birth: a.birth, specialty: spec, ...(exp ? { experience: +exp } : {}), license: v('license'), about: v('about') });
       else Object.assign(body, { clinicName: v('clinicName'), address: v('address'), contact: v('contact'), license: v('license'), about: v('about') });
       try { r = await api('POST', '/app/auth/register', body); }
       finally { regBusy = false; $('auReg').disabled = false; }
@@ -422,6 +432,7 @@
         if (e === 'email_taken') return regErr('Этот email уже зарегистрирован', F.elements.email);
         if (e === 'phone_taken') return regErr('Этот номер телефона уже зарегистрирован', F.elements.tel);
         if (e === 'bad_birth') return regErr('Проверьте дату рождения');
+        if (e === 'bad_birth_doctor') return regErr('Врач может зарегистрироваться только с 18 лет');
         if (e === 'registration_disabled') return regErr('Регистрация временно закрыта');
         if (r.status === 400) return regErr('Проверьте данные анкеты');
         return regErr(apiErr(r));
