@@ -1537,8 +1537,7 @@ async function pgFeed(el) {
     return art;
   };
   const empty = () => h('div', { class: 'card' }, h('b', {}, 'Пока нет публикаций'), h('p', { class: 'muted' }, 'Новости HealKap появятся здесь так же, как в ленте приложения.'));
-  el.append(h('p', { class: 'muted fp-note' }, 'Так ленту видят участники. Лайк ставится от имени HealKap, ответы в комментариях — тоже от HealKap. Корзина удаляет пост насовсем.'),
-    ...(posts.length ? posts.map(card) : [empty()]));
+  el.append(...(posts.length ? posts.map(card) : [empty()]));
 }
 async function pgMonitor(el) {
   clearInterval(monTimer);
