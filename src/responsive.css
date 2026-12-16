@@ -989,10 +989,19 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 .media.hk-text{background:linear-gradient(160deg,#1d2b44,#0d121b);padding:78PX 20PX 26PX;min-height:0}
 .hk-text-body{font-size:17PX;line-height:1.45;font-weight:400;text-shadow:none}
 
-/* ===== Сплошные пузыри: яркий синий и тёмно-серый, без размытия и обводки, хвостик у каждого ===== */
-#screen-chat .messages .msg.them{--gb:#262628}
-#screen-chat .messages .msg.me{--gb:#0b7bff}
-#screen-chat .messages .msg.me.t-doc{--gb:#262628}
-#screen-chat .messages .msg:not(.t-photo):not(.t-video)::before{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important}
-#screen-chat .messages .msg:not(.t-photo):not(.t-video).tail:not(.is-media)::before{border-image-source:none!important}
+/* ===== Сплошные пузыри-«таблетки» и отдельный острый хвостик снизу у каждого сообщения ===== */
 #screen-chat .messages{gap:4PX}
+#screen-chat .messages .msg.them{--gb:#232227}
+#screen-chat .messages .msg.me{--gb:#006cf4}
+#screen-chat .messages .msg.me.t-doc{--gb:#232227}
+#screen-chat .messages .msg:not(.t-photo):not(.t-video){background:var(--gb)!important;border-radius:21PX!important}
+#screen-chat .messages .msg:not(.t-photo):not(.t-video)::before{display:none!important}
+#screen-chat .messages .msg:not(.t-photo):not(.t-video).tail:not(.is-media){margin-bottom:8PX!important}
+#screen-chat .messages .msg:not(.t-photo):not(.t-video).tail:not(.is-media)::before{display:block!important;content:''!important;position:absolute!important;inset:auto!important;bottom:-7.6PX!important;width:14PX!important;height:13.6PX!important;
+  border:0!important;border-radius:0!important;border-image:none!important;-webkit-mask-box-image:none!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+  background:var(--gb)!important;z-index:0!important;-webkit-mask:var(--spike) center/100% 100% no-repeat!important;mask:var(--spike) center/100% 100% no-repeat!important}
+#screen-chat .messages .msg:not(.t-photo):not(.t-video).tail:not(.is-media).them::before{--spike:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 13.6'%3E%3Cpath d='M4.6 0C4.6 5 4 9 2.2 12.2C1.8 13 2.6 13.6 3.4 13.1C6.5 11 9.5 7.5 14 6V0Z'/%3E%3C/svg%3E");left:4PX!important}
+#screen-chat .messages .msg:not(.t-photo):not(.t-video).tail:not(.is-media).me::before{--spike:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 13.6'%3E%3Cpath d='M9.4 0C9.4 5 10 9 11.8 12.2C12.2 13 11.4 13.6 10.6 13.1C7.5 11 4.5 7.5 0 6V0Z'/%3E%3C/svg%3E");right:4PX!important}
+#screen-chat .messages .msg.t-text.tail{padding-bottom:10PX}
+#screen-chat .messages .msg.t-doc.tail{padding-bottom:10PX}
+#screen-chat .messages .msg.t-call.tail,#screen-chat .messages .msg.t-voice.tail{padding-bottom:8PX}
