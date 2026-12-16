@@ -1097,3 +1097,23 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 .post .caption.clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;cursor:pointer}
 .cap-more{display:block;margin:2PX 18PX 0;padding:0;border:0;background:none;color:rgba(255,255,255,.5);font:inherit;font-size:15PX;line-height:20PX;font-weight:510;cursor:pointer}
 .cap-more[hidden]{display:none}
+
+/* Пересланное сообщение и пересылка */
+.m-fwd{display:flex;align-items:center;gap:5PX;margin:0 0 4PX;font-size:12PX;line-height:16PX;font-weight:600;font-style:normal;color:rgba(255,255,255,.72)}
+.m-fwd svg{width:13PX;height:13PX;flex:none}
+.msg.has-fwd{position:relative}
+.msg.has-fwd:is(.is-media,.t-voice,.t-doc){flex-wrap:wrap}
+.msg.has-fwd.is-media .m-fwd{position:absolute;top:8PX;left:8PX;z-index:3;margin:0;padding:4PX 10PX;border-radius:999PX;color:#fff;background:rgba(0,0,0,.45);-webkit-backdrop-filter:blur(12PX);backdrop-filter:blur(12PX)}
+.msg.has-fwd:is(.t-voice,.t-doc) .m-fwd{flex:1 0 100%;padding:8PX 12PX 0}
+.msg img,.msg video,.msg a{-webkit-touch-callout:none}
+.fwd-row{display:flex!important;align-items:center;gap:12PX;width:100%;text-align:left;padding:10PX 16PX 10PX 10PX!important}
+.fwd-ava{width:44PX;height:44PX;flex:none;border-radius:50%;overflow:hidden;display:grid;place-items:center}
+.fwd-ava>*{width:100%!important;height:100%!important;object-fit:cover;border-radius:50%}
+.fwd-name{flex:1;min-width:0;display:flex;flex-direction:column;gap:2PX}
+.fwd-name b{font-size:16PX;line-height:20PX;font-weight:600;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fwd-name small{font-size:12PX;line-height:15PX;color:var(--sub)}
+.fwd-ck{flex:none;width:24PX;height:24PX;border-radius:50%;box-shadow:inset 0 0 0 2PX rgba(255,255,255,.35);display:grid;place-items:center}
+.fwd-row.on .fwd-ck{background:var(--blue);box-shadow:none}
+.fwd-row.on .fwd-ck::after{content:'';width:10PX;height:6PX;border:solid #fff;border-width:0 0 2.4PX 2.4PX;transform:translateY(-1PX) rotate(-45deg)}
+.fwd-go{display:block;width:100%;margin-top:14PX;font-size:17PX;font-weight:600}
+.fwd-go:disabled{opacity:.45}

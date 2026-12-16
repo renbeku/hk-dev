@@ -71,7 +71,7 @@
   const H = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const hashId = u => [...u].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
   const srvMsg = m => {
-    const t = new Date(m.created_at), base = { id: m.id, me: m.me, t, reply: m.reply || undefined };
+    const t = new Date(m.created_at), base = { id: m.id, me: m.me, t, reply: m.reply || undefined, fwd: !!m.fwd };
     const url = m.media ? '/api/app/chats/media/' + m.media.id : null;
     switch (m.type) {
       case 'text': return { ...base, type: 'text', text: m.body };
@@ -259,6 +259,7 @@
   }
   document.addEventListener('click', e => {
     const box = e.target.closest('.reel'); if (!box || e.target.closest('.m-save')) return;
+    if (Date.now() < (window.hkLpMute || 0)) { e.preventDefault(); e.stopPropagation(); return; }   // отпустили палец после долгого нажатия (меню сообщения)
     const v = box.querySelector('video'); if (!v) return;
     e.preventDefault(); e.stopPropagation();
     if (e.target.closest('.reel-fs')) { reelFull(box, v); return; }
@@ -430,6 +431,7 @@
   $('chatSearch').addEventListener('input', renderList);
 
   /* ---------- chat ---------- */
+  const FWD_I = '<svg viewBox="0 0 24 24"><path d="M14 5l7 7-7 7M21 12H10a6 6 0 00-6 6v1" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const DL = '<svg viewBox="0 0 24 24"><path d="M12 4v12M6.5 10.5 12 16l5.5-5.5M5 20h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   function bubble(m, i, tail) {
     let body = '', save = '';
@@ -460,9 +462,10 @@
     }
     const media = ['photo', 'video', 'geo'].includes(m.type);
     const card = ['doc', 'geo'].includes(m.type);
+    if (m.fwd) body = `<span class="m-fwd">${FWD_I}Пересланное</span>` + body;
     // Реакция ❤️ — кружок над углом сообщения, как в iMessage: синий, если поставил я, серый — если только собеседник.
     const heart = m.hm || m.hp ? `<span class="m-heart${m.hm ? ' mine' : ''}" aria-label="Реакция: сердце${m.hm && m.hp ? ', от обоих' : ''}">❤️${m.hm && m.hp ? '<em>2</em>' : ''}</span>` : '';
-    return `<div class="msg ${m.me ? 'me' : 'them'}${media ? ' is-media' : ''}${card ? ' is-card' : ''}${tail ? ' tail' : ''}${heart ? ' has-heart' : ''} t-${m.type}${m.pending ? ' pending' : ''}" data-mi="${i}">${body}${save}${heart}</div>`;
+    return `<div class="msg ${m.me ? 'me' : 'them'}${m.fwd ? ' has-fwd' : ''}${media ? ' is-media' : ''}${card ? ' is-card' : ''}${tail ? ' tail' : ''}${heart ? ' has-heart' : ''} t-${m.type}${m.pending ? ' pending' : ''}" data-mi="${i}">${body}${save}${heart}</div>`;
   }
   // Время как в iMessage: по центру, только когда начинается новый день или прошёл час.
   const WD = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
@@ -605,16 +608,83 @@
     // Двойной щелчок мышью выделяет слово — убираем выделение.
     box.addEventListener('dblclick', e => { if (e.target.closest('.msg[data-mi]')) { try { getSelection().removeAllRanges(); } catch {} } });
     box.addEventListener('pointerdown', e => {
-      const el = e.target.closest('.msg[data-mi]'); if (!el || (e.pointerType === 'mouse' && e.button) || e.target.closest('video,.voice,.m-vbox,button')) return;
+      const el = e.target.closest('.msg[data-mi]'); if (!el || (e.pointerType === 'mouse' && e.button) || e.target.closest('button')) return;
       const x = e.clientX, y = e.clientY, mi = +el.dataset.mi;
       clearTimeout(press && press.tm);
-      press = { x, y, tm: setTimeout(() => { press = null; mute = Date.now() + 500; toggleHeart(mi); }, 480) };
+      press = { x, y, tm: setTimeout(() => { press = null; mute = Date.now() + 500; window.hkLpMute = mute; msgMenu(mi); }, 480) };
     });
     const cancel = () => { if (press) { clearTimeout(press.tm); press = null; } };
     box.addEventListener('pointermove', e => { if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) cancel(); });
     box.addEventListener('pointerup', cancel); box.addEventListener('pointercancel', cancel);
     box.addEventListener('scroll', cancel, { passive: true });
   })();
+
+  /* Долгое нажатие на сообщение — меню: ❤️, «Ответить», «Копировать», «Переслать».
+     Переслать можно любое сообщение переписки (текст, фото, видео, голосовое, файл, геолокацию) в одну или несколько своих переписок. */
+  let menuFor = null, fwdSel = null;
+  // Палец отпустили после долгого нажатия: этот «клик» не должен сразу закрыть открывшееся меню.
+  // Новое касание после открытия меню — это уже обычное нажатие, его не глушим.
+  document.addEventListener('pointerdown', () => { window.hkLpMute = 0; }, true);
+  document.addEventListener('click', e => { if (Date.now() < (window.hkLpMute || 0) && e.target.closest('#shBackdrop,#sheet,#messages')) { e.preventDefault(); e.stopPropagation(); } }, true);
+  const origOf = (c, m) => { const b = String(m.id || '').split(':')[0]; return c.msgs.find(x => String(x.id) === b) || m; };
+  function msgMenu(mi) {
+    const c = active, m = c && c.msgs[mi]; if (!m || m.pending || isHK(c) || !window.openSheet) return;
+    const o = origOf(c, m);
+    try { window.hkHaptic && window.hkHaptic('medium'); } catch {}
+    const acts = [['heart', o.hm ? 'Убрать ❤️' : 'Нравится ❤️'], ['reply', 'Ответить']];
+    if (m.type === 'text' && m.text) acts.push(['copy', 'Копировать']);
+    if (c.srv && realId(o) && o.type !== 'call') acts.push(['fwd', 'Переслать']);
+    menuFor = { c, mi, m, o };
+    window.openSheet('Сообщение', `<div class="st-list msg-acts">${acts.map(([k, t]) => `<button class="st-row" data-msg-act="${k}"><div><b>${t}</b></div></button>`).join('')}</div>`, 'msgmenu');
+  }
+  const closeSheet2 = () => { const x = $('shClose'); if (x) x.click(); };
+  function fwdPicker(c, o) {
+    const list = chats.filter(x => x.srv && x.sid && !isHK(x)).sort((a, b) => (b === c) - (a === c) || ((b.msgs.at(-1) || {}).t - (a.msgs.at(-1) || {}).t) || 0);
+    if (!list.length) { closeSheet2(); toast('Нет чатов для пересылки'); return; }
+    fwdSel = { c, o, to: new Set() };
+    window.openSheet('Переслать', `<div class="st-list fwd-list">${list.map(x => { const d = who(x.doc);
+      return `<button class="st-row fwd-row" data-fwd-to="${x.sid}"><span class="fwd-ava">${avaOf(d)}</span><span class="fwd-name"><b>${d.short}</b>${x === c ? '<small>Этот чат</small>' : ''}</span><i class="fwd-ck"></i></button>`; }).join('')}</div>
+      <button class="st-btn st-blue fwd-go" id="fwdGo" type="button" disabled>Отправить</button>`, 'forward');
+  }
+  async function fwdSend() {
+    const st = fwdSel; if (!st || !st.to.size) return;
+    const btn = $('fwdGo'); if (btn) { btn.disabled = true; btn.textContent = 'Отправка…'; }
+    let r; try { r = await srvApi('POST', `/app/chats/${st.c.sid}/messages/${st.o.id}/forward`, { to: [...st.to] }); }
+    catch (e) { if (btn) { btn.disabled = false; btn.textContent = 'Отправить'; } toast(errText(e)); return; }
+    fwdSel = null; closeSheet2();
+    r.results.forEach(x => { if (!x.ok) return; const tc = chats.find(k => k.sid === x.chat); if (!tc || !tc.loaded) return;
+      if (!tc.msgs.some(k => k.id === x.message.id)) tc.msgs.push(...withCaption([], x.message)); });
+    const bad = r.results.find(x => !x.ok);
+    try { window.hkHaptic && window.hkHaptic(r.sent ? 'success' : 'error'); } catch {}
+    toast(r.sent === r.results.length ? (r.sent > 1 ? `Переслано в ${r.sent} чата` + (r.sent > 4 ? 'ов' : '') : 'Переслано')
+      : r.sent ? `Переслано в ${r.sent} из ${r.results.length}. ${ERR[bad.error] || ''}`.trim() : (ERR[bad.error] || 'Не удалось переслать'));
+    if (active && r.results.some(x => x.ok && x.chat === active.sid) && current === 'chat') renderChat(true);
+    renderList(); loadChats();
+  }
+  document.addEventListener('click', e => {
+    const a = e.target.closest('[data-msg-act]');
+    if (a && menuFor) {
+      const { c, mi, m, o } = menuFor; menuFor = null;
+      const k = a.dataset.msgAct;
+      if (k === 'fwd') { fwdPicker(c, o); return; }
+      closeSheet2();
+      if (active !== c) return;
+      if (k === 'heart') toggleHeart(mi);
+      else if (k === 'reply') setTimeout(() => setReply(mi), 250);
+      else if (k === 'copy') { const done = () => toast('Скопировано');
+        try { navigator.clipboard.writeText(m.text).then(done, () => toast('Не удалось скопировать')); } catch { toast('Не удалось скопировать'); } }
+      return;
+    }
+    const row = e.target.closest('[data-fwd-to]');
+    if (row && fwdSel) {
+      const id = row.dataset.fwdTo, on = !fwdSel.to.has(id);
+      on ? fwdSel.to.add(id) : fwdSel.to.delete(id); row.classList.toggle('on', on);
+      try { window.hkHaptic && window.hkHaptic('select'); } catch {}
+      const b = $('fwdGo'); if (b) { b.disabled = !fwdSel.to.size; b.textContent = fwdSel.to.size > 1 ? `Отправить (${fwdSel.to.size})` : 'Отправить'; }
+      return;
+    }
+    if (e.target.closest('#fwdGo')) fwdSend();
+  });
 
   /* voice recording */
   let rec = null, recStart = 0, recTimer = null, chunks = [], stream = null;
