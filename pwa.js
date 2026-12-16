@@ -71,13 +71,15 @@ if (window.navigator.standalone || matchMedia("(display-mode: standalone)").matc
   const signedIn = () => { try { return String(JSON.parse(localStorage.getItem('hk_session')) || '').startsWith('@'); } catch (_) { return false; } };
   const api = (url, body) => fetch('/api' + url, { method: body ? 'POST' : 'GET', credentials: 'same-origin', headers: { 'x-hk-csrf': '1', ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const keyBytes = k => { const s = atob(k.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((k.length + 3) % 4)); return Uint8Array.from(s, c => c.charCodeAt(0)); };
-  const show = t => { if (val) val.textContent = t; };
+  // Строка — переключатель, как «Виброотклик»: включены — зелёный. Подпись слева видна только когда включить нельзя.
+  const sw = document.getElementById('pushSw');
+  const show = (t, on) => { if (val) val.textContent = t || ''; if (sw) sw.classList.toggle('on', !!on); if (row) row.setAttribute('aria-checked', !!on); };
   async function state() {
     if (!row) return;
     if (!supported()) return show(ios && !standalone() ? 'Нужна установка' : 'Недоступны');
     if (Notification.permission === 'denied') return show('Запрещены');
     const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && await reg.pushManager.getSubscription();
-    show(sub && Notification.permission === 'granted' ? 'Включены' : 'Выключены');
+    show('', !!(sub && Notification.permission === 'granted'));
   }
   async function subscribe(ask) {
     if (!supported() || !signedIn()) return false;
@@ -97,7 +99,8 @@ if (window.navigator.standalone || matchMedia("(display-mode: standalone)").matc
     }
     if (Notification.permission === 'denied') return toast(ios ? 'Разрешите уведомления: Настройки iPhone → HealKap → Уведомления' : 'Разрешите уведомления в настройках браузера для этого сайта');
     const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && await reg.pushManager.getSubscription();
-    if (sub && Notification.permission === 'granted') { await window.hkPushOff(); return toast('Уведомления выключены'); }
+    if (sub && Notification.permission === 'granted') { show('', false); await window.hkPushOff(); return toast('Уведомления выключены'); }
+    show('', true);
     try { toast(await subscribe(true) ? 'Уведомления включены' : 'Не удалось включить уведомления'); } catch (_) { toast('Не удалось включить уведомления'); }
     state();
   });

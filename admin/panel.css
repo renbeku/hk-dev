@@ -62,7 +62,13 @@ input[type=text], input[type=search], input[type=number], input[type=datetime-lo
 input:focus, select:focus, textarea:focus { border-color:var(--blue); box-shadow:0 0 0 3px rgba(61,139,255,.25); }
 ::placeholder { color:var(--dim); }
 select option { color:#000; }
-input[type=checkbox] { width:20px; height:20px; accent-color:var(--blue); }
+/* Все вкл/выкл в панели — переключатель как в приложении (зелёный — включено). */
+input[type=checkbox] { -webkit-appearance:none; appearance:none; position:relative; flex-shrink:0; width:64px; height:28px; min-height:0; margin:0; padding:0; border:0; border-radius:14px; background:#5b5b5b; cursor:pointer; transition:background .25s; vertical-align:middle; }
+input[type=checkbox]::after { content:''; position:absolute; left:2px; top:2px; width:39px; height:24px; border-radius:12px; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.3); transition:transform .28s cubic-bezier(.34,1.4,.64,1); }
+input[type=checkbox]:checked { background:#34c759; }
+input[type=checkbox]:checked::after { transform:translateX(21px); }
+input[type=checkbox]:disabled { opacity:.45; cursor:default; }
+input[type=checkbox]:focus-visible { outline:none; box-shadow:0 0 0 3px rgba(61,139,255,.35); }
 label { display:block; font-size:14px; margin:10px 0 4px; color:var(--muted); }
 label.chk { display:flex; gap:10px; align-items:center; color:var(--text); font-size:16px; margin:8px 0; }
 

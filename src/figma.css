@@ -514,11 +514,7 @@ html:not(.is-pro) .pro-only{display:none!important}
 .sch-btn{height:34px;padding:0 14px;border-radius:555px;font-size:14px;font-weight:510;color:#fff;background:rgba(255,255,255,.1)}
 .sch-btn.blue{background:var(--blue)}
 .sch-btn.danger{background:rgba(255,69,58,.2);color:#ff8a80}
-.sch-tg{display:flex;align-items:center;gap:10px;height:34px;padding:0 6px 0 14px;border-radius:555px;font-size:14px;font-weight:510;color:#fff;background:rgba(255,255,255,.1)}
-.sch-tg i{position:relative;width:40px;height:22px;border-radius:11px;background:#5b5b5b;transition:background .25s}
-.sch-tg i::after{content:'';position:absolute;left:2px;top:2px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .25s var(--spring)}
-.sch-tg.on i{background:#34c759}
-.sch-tg.on i::after{transform:translateX(18px)}
+.sch-tg{display:flex;align-items:center;gap:10px;height:38px;padding:0 5px 0 14px;border-radius:555px;font-size:14px;font-weight:510;color:#fff;background:rgba(255,255,255,.1)}
 .sch-hours{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:14px;font-weight:510;color:var(--sub)}
 .sch-hours input,.sch-wd-t input{height:34px;padding:0 8px;border:0;border-radius:12px;background:rgba(255,255,255,.1);color:#fff;font:inherit;font-size:15px;color-scheme:dark}
 .sch-hours .sch-btn{margin-left:auto}
@@ -551,3 +547,4 @@ html:not(.is-pro) .pro-only{display:none!important}
 .sch-wd.off .sch-wd-t{opacity:.3;pointer-events:none}
 .sch-wd.off .sch-tg span{color:var(--sub)}
 .pi-row[hidden]{display:none}
+#pushRow small:empty{display:none}
