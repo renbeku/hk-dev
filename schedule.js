@@ -66,7 +66,7 @@
   const timeSel = (name, v) => `<input type="time" step="900" name="${name}" value="${v}">`;
   function hoursEditor(d) {
     const r = d.special && !d.special.off && d.special.ranges[0] || (rules.week[d.dow] || [])[0] || ['09:00', '18:00'];
-    return `<form class="sch-hours" id="schHours"><span>С</span>${timeSel('from', r[0])}<span>до</span>${timeSel('to', r[1])}<button class="sch-btn blue" type="submit">Сохранить</button></form>`;
+    return `<form class="sch-hours" id="schHours"><span class="sch-wd-t">${timeSel('from', r[0])}<em>–</em>${timeSel('to', r[1])}</span><button class="sch-btn blue" type="submit">Сохранить часы</button></form>`;
   }
 
   /* ---------- Правила ---------- */
