@@ -130,6 +130,8 @@
     const dl0 = +c.peerDeliveredAt || 0, on0 = c.online;
     c.peerDeliveredAt = d.peerDeliveredAt ? new Date(d.peerDeliveredAt) : null;
     c.online = !!d.peerOnline; c.lastSeen = d.peerLastSeen ? new Date(d.peerLastSeen) : null;
+    const ty0 = !!c.typing; c.typing = !!d.peerTyping;
+    if (ty0 !== c.typing) { c.dlChanged = true; if (active === c) headStatus(c); }
     if (on0 !== c.online && active === c) headStatus(c);
     if (dl0 !== (+c.peerDeliveredAt || 0)) c.dlChanged = true;
     const got = d.messages.reduce(withCaption, []);
@@ -154,7 +156,10 @@
     try { hearts = await fetchMsgs(c, true); } catch { return; }
     if (active !== c) return;
     if (c.msgs.length !== n0) { markRead(c); renderChat(true); renderList(); }
-    else if (hearts || (+c.peerReadAt || 0) !== r0 || c.dlChanged) { c.dlChanged = false; renderChat(false); }
+    else if (hearts || (+c.peerReadAt || 0) !== r0 || c.dlChanged) {
+      const box = $('messages'), near = box.scrollHeight - box.scrollTop - box.clientHeight < 140;
+      c.dlChanged = false; renderChat(false); if (near) box.scrollTop = box.scrollHeight;   // «печатает…» видно, если читали последние сообщения
+    }
   }
   // Открыть переписку с врачом/медцентром: найти или создать на сервере, загрузить историю.
   async function openServerChat(d) {
@@ -525,10 +530,12 @@
     if (+t >= d0 - 864e5) return 'был(а) вчера в ' + hm2(t);
     return 'был(а) ' + t.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
   };
+  const swClear = m => { try { navigator.serviceWorker && navigator.serviceWorker.controller && navigator.serviceWorker.controller.postMessage({ type: 'hk-clear', ...m }); } catch {} };
+  window.hkSwClear = swClear;
   function headStatus(c) {
     const d = who(c.doc);
     $('chatAva').innerHTML = avaOf(d) + (c.online && !isHK(c) ? '<i class="dot-online"></i>' : '');
-    $('chatStatus').innerHTML = isHK(c) ? 'Официальный аккаунт' : c.online ? 'в сети'
+    $('chatStatus').innerHTML = isHK(c) ? 'Официальный аккаунт' : c.srv && c.typing ? '<span class="st-typing">печатает<i></i><i></i><i></i></span>' : c.online ? 'в сети'
       : c.srv ? (seenText(c.lastSeen) || (d.patient ? 'Пациент' : d.spec || '')) : 'был(а) недавно';
     $('chatStatus').classList.toggle('on', !!c.online && !isHK(c));
   }
@@ -546,7 +553,7 @@
     const d = who(id);
     // В чате HealKap ответить нельзя: это официальные сообщения, поле ввода и звонки скрыты.
     $('screen-chat').classList.toggle('hk-chat', isHK(c));
-    if (isHK(c)) markHKRead();
+    if (isHK(c)) { markHKRead(); swClear({ tag: 'chat-hk' }); }
     $('chatName').innerHTML = `${esc(d.short)} ${badgeOf(isHK(c) ? null : d)}`;
     headStatus(c);
     // Открыли переписку — убираем её уведомления с экрана телефона.
@@ -1042,7 +1049,14 @@
   // Новые сообщения HealKap приходят сами: раз в минуту, пока приложение открыто, и сразу при возврате в приложение.
   setInterval(() => { if (document.visibilityState === 'visible') window.loadHK(); }, 60000);
   // Переписка с врачами: открытый чат — раз в 4 секунды, список — раз в 20 секунд.
-  setInterval(() => { if (document.visibilityState === 'visible' && current === 'chat' && isSrv()) pollActive(); }, 4000);
+  // Открытый чат обновляется раз в 2,5 секунды: так «печатает…», новые сообщения и галочки видны почти сразу.
+  setInterval(() => { if (document.visibilityState === 'visible' && current === 'chat' && isSrv()) pollActive(); }, 2500);
+  // «Печатает…»: пока человек набирает текст, приложение раз в 2,5 секунды сообщает об этом собеседнику.
+  let typedAt = 0;
+  input.addEventListener('input', () => {
+    const c = active; if (!c || !c.srv || !c.sid || !input.value.trim() || Date.now() - typedAt < 2500) return;
+    typedAt = Date.now(); srvApi('POST', `/app/chats/${c.sid}/typing`, {}).catch(() => {});
+  });
   setInterval(() => { if (document.visibilityState === 'visible') loadChats(); }, 20000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') window.loadHK(); });
   // Нажатие на push-уведомление: открыть чат HealKap (или ленту).

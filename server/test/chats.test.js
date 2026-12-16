@@ -170,6 +170,14 @@ test('галочки: отправлено → доставлено (получ�
   // Давно не заходил — не в сети.
   await db.query(`UPDATE users SET last_seen_at = now() - interval '10 minutes' WHERE id = $1`, [U['Клиника'].id]);
   assert.equal((await P.get(`/api/app/chats/${ck}/messages`)).json.peerOnline, false);
+  // «Печатает…»: клиника набирает текст — пациент видит; после отправки — нет.
+  assert.equal((await P.get(`/api/app/chats/${ck}/messages`)).json.peerTyping, false);
+  assert.equal((await K.post(`/api/app/chats/${ck}/typing`, {})).status, 200);
+  assert.equal((await P.get(`/api/app/chats/${ck}/messages`)).json.peerTyping, true);
+  assert.equal((await K.get(`/api/app/chats/${ck}/messages`)).json.peerTyping, false, 'себя не видно');
+  await K.post(`/api/app/chats/${ck}/messages`, { type: 'text', body: 'Готово' });
+  assert.equal((await P.get(`/api/app/chats/${ck}/messages`)).json.peerTyping, false);
+  assert.equal((await U['Чужой'].c.post(`/api/app/chats/${ck}/typing`, {})).status, 404);
   assert.ok(m.id);
 });
 

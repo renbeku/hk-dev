@@ -1147,3 +1147,35 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 #rbX svg{width:16PX!important;height:16PX!important}
 #screen-chat .reply-bar.show{margin-top:auto!important}
 #screen-chat .reply-bar.show+.composer{margin-top:0!important}
+
+/* Значок «в сети» бьётся, как сердце: два коротких удара и пауза, с расходящимся свечением */
+.dot-online{animation:hkBeat 1.4s ease-in-out infinite;transform-origin:center;will-change:transform}
+.dot-online::after{content:'';position:absolute;inset:-2.5PX;border-radius:50%;box-shadow:0 0 0 0 rgba(52,199,89,.6);animation:hkBeatRing 1.4s ease-out infinite;pointer-events:none}
+@keyframes hkBeat{0%,40%,100%{transform:scale(1)}10%{transform:scale(1.28)}20%{transform:scale(1.02)}30%{transform:scale(1.2)}}
+@keyframes hkBeatRing{0%{box-shadow:0 0 0 0 rgba(52,199,89,.6)}45%{box-shadow:0 0 0 7PX rgba(52,199,89,0)}100%{box-shadow:0 0 0 7PX rgba(52,199,89,0)}}
+@media (prefers-reduced-motion:reduce){.dot-online,.dot-online::after{animation:none}}
+
+/* «печатает…» в шапке чата */
+.st-typing{display:inline-flex;align-items:baseline;gap:2PX;color:#4cd964}
+.st-typing i{width:4PX;height:4PX;border-radius:50%;background:currentColor;animation:stDot 1.2s infinite;align-self:flex-end;margin-bottom:3PX}
+.st-typing i:first-of-type{margin-left:2PX}
+.st-typing i:nth-of-type(2){animation-delay:.2s}.st-typing i:nth-of-type(3){animation-delay:.4s}
+@keyframes stDot{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:1;transform:translateY(-2PX)}}
+
+/* Приватность: фото переписки, звонков, документов и пациентов не сохраняются долгим нажатием и не выделяются */
+:is(#screen-chat,#screen-chats,.call,#docView.priv,.priv,[data-priv],#cabDocs,#screen-personal) :is(img,video){-webkit-touch-callout:none!important;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
+#docView.priv img{-webkit-touch-callout:none!important;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
+#screen-chat .messages,.call{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+/* Приложение ушло в фон — экран закрыт размытием (снимок в списке приложений без переписки) */
+html.hk-shield body::after{content:'';position:fixed;inset:0;z-index:2147483647;background:rgba(10,8,8,.55) url(assets/icons/icon-192.png) center/96PX no-repeat;-webkit-backdrop-filter:blur(40PX) saturate(120%);backdrop-filter:blur(40PX) saturate(120%)}
+@media print{body *{visibility:hidden!important}body::before{content:'HealKap: печать недоступна';visibility:visible;position:fixed;top:40%;left:0;right:0;text-align:center;font:600 20px system-ui}}
+/* Колокольчик той же высоты, что капсула «Сообщения / Звонки» */
+#notifBtn{width:45px!important;height:45px!important;align-self:center}
+#notifBtn svg{width:21PX!important;height:21PX!important}
+#screen-chat .messages .msg.typing{display:flex!important;align-items:center;gap:5PX;min-height:40PX}
+#screen-chat .messages .msg.typing i{margin:0!important}
+
+/* Просмотр фото: без крестика — закрывается свайпом вверх/вниз или касанием вне фото */
+#dvClose{display:none!important}
+.dv{touch-action:none}
+.dv img,.dv #dvPaper{will-change:transform}

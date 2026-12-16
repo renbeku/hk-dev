@@ -175,8 +175,10 @@ export default async function (app) {
   const notify = async (postId, n) => {
     const ids = (await db.query('SELECT user_id FROM hk_deliveries WHERE post_id = $1', [postId])).rows.map((r) => r.user_id);
     const text = n.text ? (n.text.length > 140 ? n.text.slice(0, 139) + '…' : n.text) : n.mediaIds.length ? 'Новое вложение' : n.location ? 'Геолокация' : 'Новое сообщение';
-    // Открыть по нажатию: чат HealKap, а если сообщение только в ленту — ленту.
-    await pushToUsers(app, ids, { title: 'HealKap', body: text, tag: 'hk-' + postId, open: n.channels.includes('chat') ? 'hk' : 'feed' });
+    // Посты только в ленту уведомлений не присылают: уведомления приходят только о сообщениях и событиях системы.
+    if (!n.channels.includes('chat')) return;
+    // Как в iMessage: «HealKap» и под ним «1 сообщение HealKap» (сколько — считает телефон). Текст в уведомлении не показываем.
+    await pushToUsers(app, ids, { title: 'HealKap', body: text, tag: 'hk-' + postId, open: 'hk', kind: 'chat', group: 'chat-hk' });
   };
 
   // ---- Push-уведомления: устройство сообщает адрес подписки; одна подписка — одно устройство. ----

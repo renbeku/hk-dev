@@ -214,7 +214,8 @@
       : `<div class="empty glass"><b>В этой категории пусто</b><small>Добавьте снимок, фото или файл кнопкой «+»</small></div>`;
   }
   const view = $('docView');
-  function openViewer({ src, html, cap }) {
+  function openViewer({ src, html, cap, priv = true }) {
+    view.classList.toggle('priv', priv !== false);   // приватное: без сохранения долгим нажатием
     $('dvImg').hidden = !src; $('dvPaper').hidden = !html;
     if (src) { $('dvImg').src = src; $('dvImg').alt = cap; }
     $('dvPaper').innerHTML = html || '';
@@ -228,7 +229,39 @@
     else toast('Предпросмотр этого файла недоступен');
   }
   const closeDoc = () => { view.classList.remove('open'); view.setAttribute('aria-hidden', 'true'); };
-  view.addEventListener('click', e => { if (e.target !== $('dvImg') && !e.target.closest('#dvPaper')) closeDoc(); });
+  view.addEventListener('click', e => { if (Date.now() < dragEnd) return; if (e.target !== $('dvImg') && !e.target.closest('#dvPaper')) closeDoc(); });
+  /* Закрыть просмотр, как в фото iPhone: потянуть фото вверх или вниз (фон светлеет по ходу) или коснуться выше/ниже фото. Крестика нет. */
+  let dvDrag = null, dragEnd = 0;
+  const target = () => $('dvImg').hidden ? $('dvPaper') : $('dvImg');
+  view.addEventListener('pointerdown', e => {
+    if (!view.classList.contains('open') || (e.pointerType === 'mouse' && e.button)) return;
+    dvDrag = { y: e.clientY, x: e.clientX, t: Date.now(), dy: 0, on: false, id: e.pointerId };
+  });
+  view.addEventListener('pointermove', e => {
+    if (!dvDrag) return;
+    const dy = e.clientY - dvDrag.y, dx = e.clientX - dvDrag.x;
+    if (!dvDrag.on) { if (Math.abs(dy) < 8 || Math.abs(dy) < Math.abs(dx)) return; dvDrag.on = true; try { view.setPointerCapture(dvDrag.id); } catch {} }
+    e.preventDefault(); dvDrag.dy = dy;
+    const k = Math.min(1, Math.abs(dy) / 320);
+    target().style.transition = 'none'; target().style.transform = `translateY(${dy}px) scale(${1 - k * 0.12})`;
+    view.style.transition = 'none'; view.style.backgroundColor = `rgba(8,5,4,${0.94 * (1 - k * 0.85)})`;
+  });
+  const dragStop = () => {
+    if (!dvDrag) return; const d = dvDrag; dvDrag = null;
+    if (!d.on) return;
+    dragEnd = Date.now() + 350;
+    const el = target(), fast = Math.abs(d.dy) / Math.max(1, Date.now() - d.t) > 0.6;
+    if (Math.abs(d.dy) > 110 || (fast && Math.abs(d.dy) > 40)) {
+      el.style.transition = 'transform .22s ease-in, opacity .22s'; el.style.transform = `translateY(${d.dy > 0 ? 1 : -1}00vh)`; el.style.opacity = '0';
+      view.style.transition = 'background-color .22s'; view.style.backgroundColor = 'rgba(8,5,4,0)';
+      setTimeout(() => { closeDoc(); setTimeout(() => { el.style.cssText = ''; view.style.cssText = ''; }, 260); }, 200);
+    } else {
+      el.style.transition = 'transform .25s cubic-bezier(.3,1.3,.5,1)'; el.style.transform = '';
+      view.style.transition = 'background-color .25s'; view.style.backgroundColor = '';
+      setTimeout(() => { el.style.cssText = ''; view.style.cssText = ''; }, 280);
+    }
+  };
+  view.addEventListener('pointerup', dragStop); view.addEventListener('pointercancel', dragStop);
   $('cabDocAdd').addEventListener('click', () => $('cabDocFile').click());
   $('cabDocFile').addEventListener('change', e => {
     const files = [...e.target.files]; if (!files.length) return;
