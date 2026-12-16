@@ -153,3 +153,37 @@ test('удаление поста насовсем: пост и всё связ�
   assert.equal(log.reason, 'Удалить насовсем'); assert.equal(log.before.text, 'Удалю насовсем');
   assert.equal((await owner.post(`/api/panel/hk/messages/${id}/delete`, { reason: 'Ещё раз' })).status, 404);
 });
+
+test('комментарии: ответы и лайки (участники и HealKap), удаление поста стирает и их', async () => {
+  const a = await user('Sargsyan Lilit'), b = await user('Hakobyan Aram');
+  const id = await send(['feed'], { type: 'all' }, 'Пост для ответов');
+  const c1 = (await a.post(`/api/app/hk/posts/${id}/comments`, { body: 'Вопрос' })).json.id;
+  const r1 = await b.post(`/api/app/hk/posts/${id}/comments`, { body: 'Ответ', replyTo: c1 });
+  assert.equal(r1.status, 200);
+  assert.equal((await owner.post(`/api/panel/hk/posts/${id}/comments`, { body: 'Ответ HealKap', replyTo: c1 })).status, 200);
+  const other = await send(['feed'], { type: 'all' }, 'Другой пост');
+  assert.equal((await a.post(`/api/app/hk/posts/${other}/comments`, { body: 'x', replyTo: c1 })).status, 400, 'ответ только в том же посте');
+
+  assert.deepEqual((await b.post(`/api/app/hk/comments/${c1}/like`, { on: true })).json, { likes: 1, liked: true });
+  assert.deepEqual((await b.post(`/api/app/hk/comments/${c1}/like`, { on: true })).json, { likes: 1, liked: true }, 'повторный лайк не считается');
+  assert.deepEqual((await owner.post(`/api/panel/hk/comments/${c1}/like`, { on: true })).json, { likes: 2, liked: true });
+  const list = (await a.get(`/api/app/hk/posts/${id}/comments`)).json;
+  const q = list.find((c) => c.id === c1), ans = list.find((c) => c.body === 'Ответ'), hk = list.find((c) => c.author.hk);
+  assert.deepEqual([q.likes, q.liked, q.likedHk], [2, false, true]);
+  assert.equal(ans.replyTo, c1); assert.ok(/Lilit/.test(ans.replyName));
+  assert.equal(hk.replyTo, c1);
+  assert.equal(q.author.id, undefined, 'id пациента в приложение не уходит');
+  assert.equal(q.author.page, false);
+  assert.deepEqual((await b.post(`/api/app/hk/comments/${c1}/like`, { on: false })).json, { likes: 1, liked: false });
+
+  // Свой комментарий удалён — ответы остаются, лайки стёрты.
+  await a.post(`/api/app/hk/comments/${c1}/delete`);
+  const after1 = (await b.get(`/api/app/hk/posts/${id}/comments`)).json;
+  assert.equal(after1.length, 2); assert.ok(after1.every((c) => c.replyTo === null));
+  assert.equal((await db.query('SELECT count(*)::int n FROM hk_comment_likes WHERE comment_id = $1', [c1])).rows[0].n, 0);
+
+  const c2 = (await a.post(`/api/app/hk/posts/${id}/comments`, { body: 'Ещё' })).json.id;
+  await b.post(`/api/app/hk/comments/${c2}/like`, { on: true });
+  assert.equal((await owner.post(`/api/panel/hk/messages/${id}/delete`, { reason: 'Тест удаления' })).status, 200);
+  assert.equal((await db.query('SELECT count(*)::int n FROM hk_comment_likes WHERE comment_id = $1', [c2])).rows[0].n, 0);
+});

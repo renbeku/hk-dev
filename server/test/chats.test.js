@@ -142,3 +142,25 @@ test('фото профиля из приложения: видно собесе
   await P.post('/api/app/me/avatar/delete', {});
   assert.equal((await D.get('/api/app/chats')).json[0].peer.avatar, null);
 });
+
+test('реакция ❤️: ставят оба участника, видят оба, посторонний не может', async () => {
+  const mk = async (phone, role) => {
+    const c = new Client(app);
+    assert.equal((await c.post('/api/app/auth/sms/verify', { phone, code: '123456', role })).status, 200);
+    return { c, id: (await db.query(`SELECT id FROM users WHERE phone_hash = $1`, [hmac(ENV.HK_HMAC_KEY, phone)])).rows[0].id };
+  };
+  const [p, d, x, k] = [await mk('+37499600071'), await mk('+37499600072', 'doctor'), await mk('+37499600073'), await mk('+37499600074', 'clinic')];
+  const P = p.c, D = d.c, X = x.c;
+  const cid = (await P.post('/api/app/chats', { to: d.id })).json.id;
+  const mid = (await P.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'Хорошо, жду' })).json.id;
+  assert.deepEqual((await D.post(`/api/app/chats/${cid}/messages/${mid}/heart`, { on: true })).json, { id: mid, me: true, peer: false });
+  assert.deepEqual((await P.get(`/api/app/chats/${cid}/messages`)).json.hearts.find((x) => x.id === mid), { id: mid, me: false, peer: true });
+  // Опрос только новых сообщений тоже приносит реакции на старые.
+  const after = new Date(Date.now() + 60000).toISOString();
+  assert.equal((await P.get(`/api/app/chats/${cid}/messages?after=${encodeURIComponent(after)}`)).json.hearts.length >= 1, true);
+  assert.deepEqual((await P.post(`/api/app/chats/${cid}/messages/${mid}/heart`, { on: true })).json, { id: mid, me: true, peer: true });
+  assert.deepEqual((await D.post(`/api/app/chats/${cid}/messages/${mid}/heart`, { on: false })).json, { id: mid, me: false, peer: true });
+  assert.equal((await X.post(`/api/app/chats/${cid}/messages/${mid}/heart`, { on: true })).status, 404);
+  const other = (await P.post('/api/app/chats', { to: k.id })).json.id;
+  assert.equal((await P.post(`/api/app/chats/${other}/messages/${mid}/heart`, { on: true })).status, 404, 'сообщение из другой переписки');
+});

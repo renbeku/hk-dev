@@ -18,6 +18,12 @@ const PEER = (me) => `CASE WHEN c.starter_id = ${me} THEN c.pro_id ELSE c.starte
 const MSG_COLS = `m.id, m.sender_id, m.type, m.body, m.reply, m.location, m.duration, m.call, m.created_at, m.read_at,
   md.id AS media_id, md.kind AS media_kind, md.name AS media_name, md.size AS media_size`;
 
+/** Сообщения переписки с ❤️: кто поставил — я, собеседник или оба. */
+const hearts = async (q, chatId, me) => (await q.query(
+  `SELECT r.message_id AS id, bool_or(r.user_id = $2) AS me, bool_or(r.user_id <> $2) AS peer
+     FROM chat_reactions r JOIN chat_messages m ON m.id = r.message_id
+    WHERE m.chat_id = $1 GROUP BY r.message_id ORDER BY max(r.created_at) DESC LIMIT 1000`, [chatId, me])).rows;
+
 export default async function (app) {
   const { db } = app;
   const auth = () => app.appAuth();
@@ -92,7 +98,7 @@ export default async function (app) {
       [c.id, after])).rows;
     // Когда собеседник последний раз прочитал мои сообщения: для отметки «Прочитано».
     const seen = (await db.query('SELECT max(read_at) AS t FROM chat_messages WHERE chat_id = $1 AND sender_id = $2', [c.id, me])).rows[0].t;
-    return { id: c.id, peerId, iAmPro: c.pro_id === me, peerReadAt: seen, messages: rows.map((m) => msgOut(m, me)) };
+    return { id: c.id, peerId, iAmPro: c.pro_id === me, peerReadAt: seen, messages: rows.map((m) => msgOut(m, me)), hearts: await hearts(db, c.id, me) };
   });
 
   // Отправка сообщения. Врач или медцентр отвечает, если ему доступна возможность «Переписка с пациентами».
@@ -171,6 +177,20 @@ export default async function (app) {
     return reply.header('Content-Type', m.mime).header('X-Content-Type-Options', 'nosniff')
       .header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'private, max-age=3600')
       .header('Content-Disposition', `${INLINE.has(m.kind) || m.mime === 'application/pdf' ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(m.name)}`).send(m.data);
+  });
+
+  // Реакция ❤️ на сообщение: ставит и снимает любой из двух участников. Обновлённый список уходит при каждом опросе чата.
+  app.post('/app/chats/:id/messages/:mid/heart', {
+    preHandler: auth(), config: { rateLimit: { max: 120, timeWindow: '1 minute' } },
+    schema: { params: { type: 'object', properties: { id: uuid, mid: uuid } }, body: { type: 'object', required: ['on'], additionalProperties: false, properties: { on: { type: 'boolean' } } } },
+  }, async (req) => {
+    const me = req.auth.user.id;
+    const c = await myChat(db, req.params.id, me);
+    if (!(await db.query('SELECT 1 FROM chat_messages WHERE id = $1 AND chat_id = $2', [req.params.mid, c.id])).rowCount) throw new HttpError(404, 'not_found');
+    if (req.body.on) await db.query('INSERT INTO chat_reactions(message_id, user_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [req.params.mid, me]);
+    else await db.query('DELETE FROM chat_reactions WHERE message_id = $1 AND user_id = $2', [req.params.mid, me]);
+    const r = (await db.query('SELECT bool_or(user_id = $2) AS me, bool_or(user_id <> $2) AS peer FROM chat_reactions WHERE message_id = $1', [req.params.mid, me])).rows[0];
+    return { id: req.params.mid, me: !!r.me, peer: !!r.peer };
   });
 
   // Прочитано: все сообщения собеседника в этой переписке.

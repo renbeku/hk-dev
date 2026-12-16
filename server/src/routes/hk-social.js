@@ -1,6 +1,7 @@
 // Публикации HealKap в ленте как обычные посты: лайки, комментарии, просмотры. И страница HealKap (о платформе, контакты, фото).
 // Пишут и лайкают участники приложения; владелец в панели видит комментарии, скрывает их и отвечает от имени HealKap.
 import { audit, tx, HttpError, validateReason } from '../lib.js';
+import { AVATAR_URL } from './app-avatar.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const idParams = { schema: { params: { type: 'object', properties: { id: uuid } } } };
@@ -25,12 +26,36 @@ export default async function (app) {
   const visible = async (q, postId, uid) => (await q.query(`SELECT 1 FROM hk_posts p WHERE p.id = $1 AND ${VISIBLE('p', '$2')}`, [postId, uid])).rowCount > 0;
   const counts = async (q, postId, uid) => (await q.query(`SELECT ${COUNTS('p')} FROM hk_posts p WHERE p.id = $1`, [postId, uid])).rows[0];
   const ini = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
-  const commentsOf = async (q, postId, uid, withHidden = false) => (await q.query(
-    `SELECT c.id, c.body, c.created_at, c.from_hk, c.hidden, c.user_id, u.display_name, u.role
+  // Комментарии поста. $3 — кто смотрит (для отметки «я лайкнул»): участник приложения или администратор панели.
+  // Автор-врач или медцентр — публичная страница: отдаём его id, чтобы по аве и имени открывалась страница.
+  // Пациенты и администраторы публичных страниц не имеют: их id в приложение не уходит.
+  const commentsOf = async (q, postId, uid, withHidden = false, viewer = uid) => (await q.query(
+    `SELECT c.id, c.body, c.created_at, c.from_hk, c.hidden, c.user_id, c.reply_to, u.display_name, u.role, ${AVATAR_URL('u')} AS avatar_url,
+            (SELECT count(*)::int FROM hk_comment_likes l WHERE l.comment_id = c.id) AS likes,
+            EXISTS (SELECT 1 FROM hk_comment_likes l WHERE l.comment_id = c.id AND l.user_id = $3) AS liked,
+            EXISTS (SELECT 1 FROM hk_comment_likes l WHERE l.comment_id = c.id AND l.from_hk) AS liked_hk,
+            r.from_hk AS r_hk, ru.display_name AS r_name
        FROM hk_post_comments c LEFT JOIN users u ON u.id = c.user_id
-      WHERE c.post_id = $1 AND ($2 OR NOT c.hidden) AND (c.from_hk OR u.status = 'active') ORDER BY c.created_at LIMIT 500`, [postId, withHidden])).rows
-    .map((c) => ({ id: c.id, body: c.body, createdAt: c.created_at, hidden: withHidden ? c.hidden : undefined, mine: !!uid && c.user_id === uid,
-      author: c.from_hk ? { hk: true, name: 'HealKap' } : { name: c.display_name || 'Участник', initials: ini(c.display_name), role: c.role, id: withHidden ? c.user_id : undefined } }));
+       LEFT JOIN hk_post_comments r ON r.id = c.reply_to LEFT JOIN users ru ON ru.id = r.user_id
+      WHERE c.post_id = $1 AND ($2 OR NOT c.hidden) AND (c.from_hk OR u.status = 'active') ORDER BY c.created_at LIMIT 500`, [postId, withHidden, viewer || null])).rows
+    .map((c) => {
+      const pub = c.role === 'doctor' || c.role === 'clinic';
+      return { id: c.id, body: c.body, createdAt: c.created_at, hidden: withHidden ? c.hidden : undefined, mine: !!uid && c.user_id === uid,
+        likes: c.likes, liked: c.liked, likedHk: c.liked_hk, replyTo: c.reply_to || null, replyName: c.reply_to ? (c.r_hk ? 'HealKap' : c.r_name || 'Участник') : null,
+        author: c.from_hk ? { hk: true, name: 'HealKap' } : { name: c.display_name || 'Участник', initials: ini(c.display_name), role: c.role, avatar: c.avatar_url || null, id: withHidden || pub ? c.user_id : undefined, page: pub } };
+    });
+  // Ответ возможен только на видимый комментарий того же поста.
+  const replyTarget = async (q, postId, replyTo) => {
+    if (!replyTo) return null;
+    if (!(await q.query('SELECT 1 FROM hk_post_comments WHERE id = $1 AND post_id = $2 AND NOT hidden', [replyTo, postId])).rowCount) throw new HttpError(400, 'bad_reply');
+    return replyTo;
+  };
+  const likeComment = async (q, cid, uid, on, fromHk) => {
+    if (on) await q.query('INSERT INTO hk_comment_likes(comment_id, user_id, from_hk) VALUES($1,$2,$3) ON CONFLICT DO NOTHING', [cid, uid, fromHk]);
+    else await q.query('DELETE FROM hk_comment_likes WHERE comment_id = $1 AND user_id = $2', [cid, uid]);
+    const r = (await q.query('SELECT count(*)::int AS likes, bool_or(user_id = $2) AS liked FROM hk_comment_likes WHERE comment_id = $1', [cid, uid])).rows[0];
+    return { likes: r.likes, liked: !!r.liked };
+  };
 
   // ---- Приложение ----
   app.post('/app/hk/posts/:id/like', { preHandler: auth(), config: { rateLimit: { max: 60, timeWindow: '1 minute' } }, schema: { ...idParams.schema, body: { type: 'object', required: ['on'], properties: { on: { type: 'boolean' } } } } }, async (req) => {
@@ -52,12 +77,19 @@ export default async function (app) {
     if (!(await visible(db, req.params.id, uid))) throw new HttpError(404, 'not_found');
     return commentsOf(db, req.params.id, uid);
   });
-  app.post('/app/hk/posts/:id/comments', { preHandler: auth(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } }, schema: { ...idParams.schema, body: { type: 'object', required: ['body'], properties: { body: { type: 'string', minLength: 1, maxLength: 1000 } } } } }, async (req) => {
+  app.post('/app/hk/posts/:id/comments', { preHandler: auth(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } }, schema: { ...idParams.schema, body: { type: 'object', required: ['body'], properties: { body: { type: 'string', minLength: 1, maxLength: 1000 }, replyTo: { ...uuid, nullable: true } } } } }, async (req) => {
     const uid = req.auth.user.id, body = req.body.body.replace(/\u0000/g, '').trim();
     if (!body) throw new HttpError(400, 'empty_comment');
     if (!(await visible(db, req.params.id, uid))) throw new HttpError(404, 'not_found');
-    const r = (await db.query('INSERT INTO hk_post_comments(post_id, user_id, body) VALUES($1,$2,$3) RETURNING id', [req.params.id, uid, body])).rows[0];
+    const replyTo = await replyTarget(db, req.params.id, req.body.replyTo);
+    const r = (await db.query('INSERT INTO hk_post_comments(post_id, user_id, body, reply_to) VALUES($1,$2,$3,$4) RETURNING id', [req.params.id, uid, body, replyTo])).rows[0];
     return { id: r.id, comments: (await counts(db, req.params.id, uid)).comments };
+  });
+  app.post('/app/hk/comments/:id/like', { preHandler: auth(), config: { rateLimit: { max: 60, timeWindow: '1 minute' } }, schema: { ...idParams.schema, body: { type: 'object', required: ['on'], properties: { on: { type: 'boolean' } } } } }, async (req) => {
+    const uid = req.auth.user.id;
+    const c = (await db.query('SELECT post_id FROM hk_post_comments WHERE id = $1 AND NOT hidden', [req.params.id])).rows[0];
+    if (!c || !(await visible(db, c.post_id, uid))) throw new HttpError(404, 'not_found');
+    return likeComment(db, req.params.id, uid, req.body.on, false);
   });
   // Свой комментарий человек удаляет сам — из базы полностью.
   app.post('/app/hk/comments/:id/delete', { preHandler: auth(), ...idParams }, async (req) => {
@@ -124,13 +156,14 @@ export default async function (app) {
   });
 
   // ---- Комментарии в панели: все (и скрытые), скрыть/вернуть, ответить от имени HealKap ----
-  app.get('/panel/hk/posts/:id/comments', { preHandler: owner(), ...idParams }, async (req) => commentsOf(db, req.params.id, null, true));
-  app.post('/panel/hk/posts/:id/comments', { preHandler: owner(), schema: { ...idParams.schema, body: { type: 'object', required: ['body'], properties: { body: { type: 'string', minLength: 1, maxLength: 1000 } } } } }, async (req) => {
+  app.get('/panel/hk/posts/:id/comments', { preHandler: owner(), ...idParams }, async (req) => commentsOf(db, req.params.id, null, true, req.auth.user.id));
+  app.post('/panel/hk/posts/:id/comments', { preHandler: owner(), schema: { ...idParams.schema, body: { type: 'object', required: ['body'], properties: { body: { type: 'string', minLength: 1, maxLength: 1000 }, replyTo: { ...uuid, nullable: true } } } } }, async (req) => {
     const body = req.body.body.replace(/\u0000/g, '').trim();
     if (!body) throw new HttpError(400, 'empty_comment');
     return tx(db, async (q) => {
       if (!(await q.query(`SELECT 1 FROM hk_posts WHERE id = $1 AND 'feed' = ANY(channels)`, [req.params.id])).rowCount) throw new HttpError(404, 'not_found');
-      const r = (await q.query('INSERT INTO hk_post_comments(post_id, from_hk, body) VALUES($1,true,$2) RETURNING id', [req.params.id, body])).rows[0];
+      const replyTo = await replyTarget(q, req.params.id, req.body.replyTo);
+      const r = (await q.query('INSERT INTO hk_post_comments(post_id, from_hk, body, reply_to) VALUES($1,true,$2,$3) RETURNING id', [req.params.id, body, replyTo])).rows[0];
       await audit(q, { req, action: 'hk.comment.reply', targetType: 'hk_post', targetId: req.params.id, after: { comment: r.id, text: body.slice(0, 300) }, reason: 'hk_comment' });
       return { id: r.id };
     });
@@ -164,6 +197,11 @@ export default async function (app) {
     else await db.query('DELETE FROM hk_post_admin_likes WHERE post_id = $1 AND admin_id = $2', [req.params.id, aid]);
     const c = await adminCounts(db, req.params.id, aid);
     return { likes: c.likes, liked: c.liked_hk };
+  });
+  // Лайк комментария от имени HealKap.
+  app.post('/panel/hk/comments/:id/like', { preHandler: owner(), schema: { ...idParams.schema, body: { type: 'object', required: ['on'], properties: { on: { type: 'boolean' } } } } }, async (req) => {
+    if (!(await db.query('SELECT 1 FROM hk_post_comments WHERE id = $1', [req.params.id])).rowCount) throw new HttpError(404, 'not_found');
+    return likeComment(db, req.params.id, req.auth.user.id, req.body.on, true);
   });
   // Свой ответ HealKap владелец удаляет полностью.
   app.post('/panel/hk/comments/:id/delete', { preHandler: owner(), ...idParams }, async (req) => {

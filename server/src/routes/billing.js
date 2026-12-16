@@ -64,7 +64,8 @@ export default async function (app) {
       `SELECT p.user_id, p.kind, u.display_name, p.verified,
               coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = p.user_id AND s.effective_at <= now() ORDER BY effective_at DESC LIMIT 1), 'free') AS plan
          FROM profiles p JOIN users u ON u.id = p.user_id
-        WHERE ${ps.sql} ORDER BY u.display_name LIMIT 100`, ps.args)).rows;
+        WHERE (${ps.sql} OR ($1::text IS NOT NULL AND p.nick ILIKE ltrim($1, '@') || '%' ESCAPE '\\'))
+          AND u.status <> 'deleted' ORDER BY u.display_name LIMIT 100`, ps.args)).rows;
   });
 
   app.get('/accounts/:id/entitlements', { preHandler: owner(), schema: { params: { type: 'object', properties: { id: uuid } } } }, async (req) => entitlements(db, req.params.id));

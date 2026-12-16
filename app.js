@@ -404,6 +404,8 @@ document.addEventListener('click', e => {
   if (act && !e.target.closest('.more, [data-unfav]')) {
     const a = act.dataset.action;
     if (a === 'profile') { const d = DOCS.find(x => String(x.id) === act.dataset.doc); if (d) openProfile(d); }
+    // Публичная страница врача или медцентра по id на сервере (комментарии, чаты, звонки).
+    if (a === 'page-uid') { const d = DOCS.find(x => x.uid && String(x.uid) === act.dataset.uid); if (d) openProfile(d); else toast('Страница пока недоступна'); }
     if (a === 'search') show('search');
     if (a === 'market') show('market');
     if (a === 'chats') show('chats');

@@ -125,19 +125,28 @@
     const d = await srvApi('GET', `/app/chats/${c.sid}/messages` + (last ? '?after=' + encodeURIComponent(last.t.toISOString()) : ''));
     c.peerReadAt = d.peerReadAt ? new Date(d.peerReadAt) : null; c.iAmPro = d.iAmPro;
     const got = d.messages.reduce(withCaption, []);
-    if (!onlyNew || !c.loaded) { c.msgs = got.concat(c.msgs.filter(m => m.pending)); c.loaded = true; return true; }
+    if (!onlyNew || !c.loaded) { c.msgs = got.concat(c.msgs.filter(m => m.pending)); c.loaded = true; applyHearts(c, d.hearts); return true; }
     const known = new Set(c.msgs.map(m => m.id)), fresh = got.filter(m => !known.has(m.id));
     if (fresh.length) { const pend = c.msgs.filter(m => m.pending); c.msgs = c.msgs.filter(m => !m.pending).concat(fresh, pend); }
-    return true;
+    return applyHearts(c, d.hearts);
+  }
+  // Реакции ❤️ с сервера: hm — поставил я, hp — собеседник. Возвращает true, если что-то поменялось.
+  const realId = m => m && m.id && !m.pending && m.id !== 'last' && !String(m.id).includes(':');
+  function applyHearts(c, list) {
+    const mp = new Map((list || []).map(x => [x.id, x])); let ch = false;
+    c.msgs.forEach(m => { if (!realId(m)) return; const x = mp.get(m.id), hm = !!(x && x.me), hp = !!(x && x.peer);
+      if (!!m.hm !== hm || !!m.hp !== hp) { m.hm = hm; m.hp = hp; ch = true; } });
+    return ch;
   }
   const markRead = c => { if (c.msgs.some(m => !m.me)) srvApi('POST', `/app/chats/${c.sid}/read`, {}).catch(() => {}); };
   async function pollActive() {
     const c = active; if (!c || !c.sid || current !== 'chat') return;
     const n0 = c.msgs.length, r0 = +c.peerReadAt || 0;
-    try { await fetchMsgs(c, true); } catch { return; }
+    let hearts = false;
+    try { hearts = await fetchMsgs(c, true); } catch { return; }
     if (active !== c) return;
     if (c.msgs.length !== n0) { markRead(c); renderChat(true); renderList(); }
-    else if ((+c.peerReadAt || 0) !== r0) renderChat(false);
+    else if (hearts || (+c.peerReadAt || 0) !== r0) renderChat(false);
   }
   // Открыть переписку с врачом/медцентром: найти или создать на сервере, загрузить историю.
   async function openServerChat(d) {
@@ -342,7 +351,9 @@
     }
     const media = ['photo', 'video', 'geo'].includes(m.type);
     const card = ['doc', 'geo'].includes(m.type);
-    return `<div class="msg ${m.me ? 'me' : 'them'}${media ? ' is-media' : ''}${card ? ' is-card' : ''}${tail ? ' tail' : ''} t-${m.type}${m.pending ? ' pending' : ''}" data-mi="${i}">${body}${save}</div>`;
+    // Реакция ❤️ — кружок над углом сообщения, как в iMessage: синий, если поставил я, серый — если только собеседник.
+    const heart = m.hm || m.hp ? `<span class="m-heart${m.hm ? ' mine' : ''}" aria-label="Реакция: сердце${m.hm && m.hp ? ', от обоих' : ''}">❤️${m.hm && m.hp ? '<em>2</em>' : ''}</span>` : '';
+    return `<div class="msg ${m.me ? 'me' : 'them'}${media ? ' is-media' : ''}${card ? ' is-card' : ''}${tail ? ' tail' : ''}${heart ? ' has-heart' : ''} t-${m.type}${m.pending ? ' pending' : ''}" data-mi="${i}">${body}${save}${heart}</div>`;
   }
   // Время как в iMessage: по центру, только когда начинается новый день или прошёл час.
   const WD = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
@@ -456,6 +467,43 @@
     box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
     box.addEventListener('contextmenu', e => { if (isHK(active)) e.preventDefault(); });
     box.addEventListener('dragstart', e => { if (isHK(active)) e.preventDefault(); });
+  })();
+
+  /* ❤️ на сообщение: двойное касание или долгое нажатие. Повтор снимает реакцию. В чате HealKap реакций нет. */
+  async function toggleHeart(mi) {
+    const c = active, m0 = c && c.msgs[mi]; if (!m0 || m0.pending || isHK(c)) return;
+    const base = String(m0.id || '').split(':')[0], m = c.msgs.find(x => String(x.id) === base) || m0;
+    const on = !m.hm; m.hm = on;
+    try { window.hkHaptic && window.hkHaptic(on ? 'medium' : 'light'); } catch {}
+    renderChat(false);
+    if (!c.sid || !realId(m)) return;
+    try { const r = await srvApi('POST', `/app/chats/${c.sid}/messages/${m.id}/heart`, { on }); m.hm = r.me; m.hp = r.peer; }
+    catch { m.hm = !on; toast('Не удалось поставить реакцию'); }
+    if (active === c) renderChat(false);
+  }
+  (() => {
+    const box = $('messages');
+    let lastTap = { mi: -1, t: 0 }, press = null, mute = 0;
+    const skip = t => t.closest('video,a,.voice,.m-vbox,.m-save,button,.m-heart');
+    box.addEventListener('click', e => {
+      if (Date.now() < mute) { e.stopPropagation(); e.preventDefault(); return; }
+      const el = e.target.closest('.msg[data-mi]'); if (!el || skip(e.target) || el.classList.contains('typing')) return;
+      const mi = +el.dataset.mi, now = Date.now();
+      if (lastTap.mi === mi && now - lastTap.t < 330) { lastTap = { mi: -1, t: 0 }; e.stopPropagation(); e.preventDefault(); toggleHeart(mi); return; }
+      lastTap = { mi, t: now };
+    }, true);
+    // Двойной щелчок мышью выделяет слово — убираем выделение.
+    box.addEventListener('dblclick', e => { if (e.target.closest('.msg[data-mi]')) { try { getSelection().removeAllRanges(); } catch {} } });
+    box.addEventListener('pointerdown', e => {
+      const el = e.target.closest('.msg[data-mi]'); if (!el || (e.pointerType === 'mouse' && e.button) || e.target.closest('video,.voice,.m-vbox,button')) return;
+      const x = e.clientX, y = e.clientY, mi = +el.dataset.mi;
+      clearTimeout(press && press.tm);
+      press = { x, y, tm: setTimeout(() => { press = null; mute = Date.now() + 500; toggleHeart(mi); }, 480) };
+    });
+    const cancel = () => { if (press) { clearTimeout(press.tm); press = null; } };
+    box.addEventListener('pointermove', e => { if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) cancel(); });
+    box.addEventListener('pointerup', cancel); box.addEventListener('pointercancel', cancel);
+    box.addEventListener('scroll', cancel, { passive: true });
   })();
 
   /* voice recording */
