@@ -988,3 +988,11 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 .post .hk-file,.post .hk-geo{margin-left:16PX;margin-right:16PX}
 .media.hk-text{background:linear-gradient(160deg,#1d2b44,#0d121b);padding:78PX 20PX 26PX;min-height:0}
 .hk-text-body{font-size:17PX;line-height:1.45;font-weight:400;text-shadow:none}
+
+/* ===== Сплошные пузыри: яркий синий и тёмно-серый, без размытия и обводки, хвостик у каждого ===== */
+#screen-chat .messages .msg.them{--gb:#262628}
+#screen-chat .messages .msg.me{--gb:#0b7bff}
+#screen-chat .messages .msg.me.t-doc{--gb:#262628}
+#screen-chat .messages .msg:not(.t-photo):not(.t-video)::before{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important}
+#screen-chat .messages .msg:not(.t-photo):not(.t-video).tail:not(.is-media)::before{border-image-source:none!important}
+#screen-chat .messages{gap:4PX}

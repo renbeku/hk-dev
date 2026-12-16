@@ -359,10 +359,10 @@
     let lastMe = -1; msgs.forEach((m, i) => { if (m.me) lastMe = i; });
     const gap = (a, b) => new Date(a.t).toDateString() !== new Date(b.t).toDateString() || new Date(b.t) - new Date(a.t) >= 36e5;
     msgs.forEach((m, i) => {
-      const pv = msgs[i - 1], nx = msgs[i + 1];
+      const pv = msgs[i - 1];
       if (!pv || gap(pv, m)) html += `<div class="m-day"><span>${dayStamp(m.t)}</span></div>`;
       else if (pv.me !== m.me) html += '<div class="m-sep"></div>';
-      const tail = !nx || nx.me !== m.me || gap(m, nx);
+      const tail = true; // хвостик у каждого сообщения
       html += bubble(m, i, tail);
       if (i === lastMe) {
         if (active.sid) html += `<div class="m-status">${m.pending ? 'Отправка…' : active.peerReadAt && active.peerReadAt >= m.t ? '<b>Прочитано</b> ' + hm(active.peerReadAt) : 'Доставлено'}</div>`;
