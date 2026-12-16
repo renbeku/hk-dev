@@ -16,6 +16,7 @@
   }
   function close() {
     if (!mode) return;
+    if (typeof setReply === 'function') setReply(null);
     mode = null; input.blur();
     sheet.classList.remove('open'); backdrop.classList.remove('open'); sheet.setAttribute('aria-hidden', 'true');
   }
@@ -53,15 +54,38 @@
   /* ---------- комментарии к постам HealKap (с сервера) ---------- */
   const relTime = t => { const m = Math.round((Date.now() - new Date(t)) / 60000); return m < 1 ? 'только что' : m < 60 ? `${m} мин` : m < 1440 ? `${Math.round(m / 60)} ч` : new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }); };
   const hueOf = s => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 0);
+  // Аватар и имя автора: HealKap открывает страницу HealKap, врач и медцентр — свою публичную страницу.
+  // Пациенты не публичны — их ава и имя не нажимаются.
+  const cmLink = c => c.author.hk ? ' data-action="hk-page" role="button" aria-label="Страница HealKap"'
+    : c.author.page && c.author.id ? ` data-action="page-uid" data-uid="${safe(c.author.id)}" role="button" aria-label="Страница: ${safe(c.author.name)}"` : '';
+  const cmAva = c => c.author.hk ? '<span class="ini hk-ini"><img src="' + HK_AVA + '" alt="HealKap"></span>'
+    : c.author.avatar ? `<img src="${safe(c.author.avatar)}" alt="" loading="lazy">` : `<span class="ini" style="--h:${hueOf(c.author.name)}">${safe(c.author.initials || '?')}</span>`;
   const hkCmHTML = c => `
-    <div class="cm${c.author.hk ? ' cm-hk' : ''}">
-      <span class="ava"${c.author.hk ? ' data-action="hk-page" role="button" aria-label="Страница HealKap"' : ''}>${c.author.hk ? '<span class="ini hk-ini"><img src="' + HK_AVA + '" alt="HealKap"></span>' : `<span class="ini" style="--h:${hueOf(c.author.name)}">${safe(c.author.initials || '?')}</span>`}</span>
+    <div class="cm${c.author.hk ? ' cm-hk' : ''}${c.replyTo ? ' cm-reply' : ''}" data-cm-id="${c.id}">
+      <span class="ava"${cmLink(c)}>${cmAva(c)}</span>
       <div class="cm-main">
-        <p><b${c.author.hk ? ' data-action="hk-page" role="button"' : ''}>${safe(c.author.name)}${c.author.hk ? ' ' + badgeOf(null) : ''}</b><small>${relTime(c.createdAt)}</small></p>
-        <p class="cm-text">${safe(c.body)}</p>
-        ${c.mine ? `<button class="cm-del" data-hk-cm-del="${c.id}">Удалить</button>` : ''}
+        <p><b${cmLink(c)}>${safe(c.author.name)}${c.author.hk ? ' ' + badgeOf(null) : ''}</b><small>${relTime(c.createdAt)}</small></p>
+        <p class="cm-text">${c.replyName ? `<span class="cm-to">@${safe(c.replyName)}</span> ` : ''}${safe(c.body)}</p>
+        <div class="cm-acts"><button class="cm-rep" data-hk-cm-reply="${c.id}" data-name="${safe(c.author.name)}">Ответить</button>${c.mine ? `<button class="cm-del" data-hk-cm-del="${c.id}">Удалить</button>` : ''}</div>
       </div>
+      <button class="like cm-like${c.liked ? ' liked' : ''}" data-hk-cm-like="${c.id}" data-likes="${(c.likes || 0) - (c.liked ? 1 : 0)}" aria-label="Нравится">${icon('heart')}<span>${c.likes || 0}</span></button>
     </div>`;
+  // Ответы показываем под комментарием, на который ответили (одна ступень, как в соцсетях).
+  const threaded = list => {
+    const byId = new Map(list.map(c => [c.id, c])), root = c => { let r = c, n = 0; while (r.replyTo && byId.has(r.replyTo) && n++ < 50) r = byId.get(r.replyTo); return r.id; };
+    const kids = new Map();
+    list.forEach(c => { if (c.replyTo && byId.has(c.replyTo)) { const k = root(c); kids.set(k, [...(kids.get(k) || []), c]); } });
+    return list.filter(c => !(c.replyTo && byId.has(c.replyTo))).flatMap(c => [c, ...(kids.get(c.id) || [])]);
+  };
+  let replyTo = null;
+  function setReply(id, name) {
+    replyTo = id ? { id, name } : null;
+    let chip = $('shReply');
+    if (!replyTo) { chip && chip.remove(); input.placeholder = 'Добавить комментарий…'; return; }
+    if (!chip) { chip = document.createElement('div'); chip.id = 'shReply'; chip.className = 'sh-reply'; form.before(chip); }
+    chip.innerHTML = `<span>Ответ для <b>${safe(name)}</b></span><button type="button" data-sh-reply-x aria-label="Отменить ответ">✕</button>`;
+    input.placeholder = 'Ваш ответ…'; input.focus();
+  }
   const hkCount = (id, n) => document.querySelectorAll(`[data-hk-comments="${id}"] span`).forEach(x => { x.textContent = n; });
   async function renderHKComments(toEnd) {
     const id = hkPost;
@@ -69,7 +93,7 @@
     try { const r = await fetch(`/api/app/hk/posts/${id}/comments`, { credentials: 'same-origin' }); if (r.ok) list = await r.json(); else if (r.status === 401) { body.innerHTML = '<div class="sh-empty"><b>Войдите, чтобы читать комментарии</b></div>'; return; } } catch { }
     if (id !== hkPost) return;
     $('shTitle').textContent = `Комментарии · ${list.length}`; hkCount(id, list.length);
-    body.innerHTML = list.length ? list.map(hkCmHTML).join('') : `<div class="sh-empty"><b>Комментариев пока нет</b><small>Напишите первым</small></div>`;
+    body.innerHTML = list.length ? threaded(list).map(hkCmHTML).join('') : `<div class="sh-empty"><b>Комментариев пока нет</b><small>Напишите первым</small></div>`;
     if (toEnd) body.scrollTop = body.scrollHeight;
   }
   /* ---------- страница HealKap: о платформе, контакты, адрес, фото (заполняет владелец в панели) ---------- */
@@ -102,7 +126,7 @@
   }
   window.openHKPage = openHKPage;
   function openHKComments(id) {
-    hkPost = id; postId = null;
+    hkPost = id; postId = null; setReply(null);
     open('Комментарии', '<div class="sh-empty"><small>Загрузка…</small></div>', 'comments');
     $('shAva').innerHTML = patAva();
     input.value = ''; $('shSend').disabled = true;
@@ -114,9 +138,9 @@
     const t = input.value.trim();
     if (t && hkPost) {
       $('shSend').disabled = true;
-      window.hkJson('POST', `/app/hk/posts/${hkPost}/comments`, { body: t }).then(r => {
+      window.hkJson('POST', `/app/hk/posts/${hkPost}/comments`, { body: t, replyTo: replyTo ? replyTo.id : null }).then(r => {
         if (!r.ok) { toast(r.status === 429 ? 'Слишком часто. Попробуйте через минуту' : 'Не удалось отправить комментарий'); $('shSend').disabled = false; return; }
-        input.value = ''; renderHKComments(true);
+        const toEnd = !replyTo; input.value = ''; setReply(null); renderHKComments(toEnd);
       }).catch(() => { toast('Нет соединения'); $('shSend').disabled = false; });
       return;
     }
@@ -202,6 +226,17 @@
     const hp = e.target.closest('[data-hkp-photo]');
     if (hp && mode === 'hkpage') return openViewer({ src: hkPhotos[+hp.dataset.hkpPhoto], cap: 'HealKap' });
     if (e.target.closest('[data-hkp-chat]') && mode === 'hkpage') { close(); window.openHKChat && window.openHKChat(); return; }
+    const hl = e.target.closest('[data-hk-cm-like]');
+    if (hl && hkPost) {
+      const on = hl.classList.contains('liked'); // класс уже переключил общий обработчик лайков
+      window.hkJson('POST', `/app/hk/comments/${hl.dataset.hkCmLike}/like`, { on }).then(r => r.ok && r.json()).then(d => {
+        if (!d) return; hl.classList.toggle('liked', d.liked); hl.dataset.likes = d.likes - (d.liked ? 1 : 0); hl.querySelector('span').textContent = d.likes;
+      }).catch(() => {});
+      return;
+    }
+    const hr = e.target.closest('[data-hk-cm-reply]');
+    if (hr && hkPost) return setReply(hr.dataset.hkCmReply, hr.dataset.name);
+    if (e.target.closest('[data-sh-reply-x]')) return setReply(null);
     const hd = e.target.closest('[data-hk-cm-del]');
     if (hd && hkPost) { window.hkJson('POST', `/app/hk/comments/${hd.dataset.hkCmDel}/delete`, {}).then(() => renderHKComments()); return; }
     const cm = e.target.closest('[data-comments]');
@@ -210,7 +245,7 @@
     if (sh && curDoc) return sh.dataset.sheet === 'contacts' ? openContacts(curDoc) : openEdu(curDoc);
     if (!mode || !e.target.closest('#sheet')) return;
     const like = e.target.closest('.cm-like');
-    if (like) { POSTS[postId].comments[+like.dataset.cm].liked = like.classList.contains('liked'); return; }
+    if (like && postId != null) { POSTS[postId].comments[+like.dataset.cm].liked = like.classList.contains('liked'); return; }
     const del = e.target.closest('[data-cm-del]');
     if (del) { POSTS[postId].comments.splice(+del.dataset.cmDel, 1); renderComments(); return; }
     const ed = e.target.closest('[data-edu]');
@@ -221,7 +256,7 @@
       else toast(cp.dataset.copy);
       return;
     }
-    if (e.target.closest('[data-action="profile"]')) close();
+    if (e.target.closest('[data-action="profile"], [data-action="page-uid"]')) close();
   });
 
   /* ---------- корзина ---------- */

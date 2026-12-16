@@ -23,22 +23,20 @@
     warning: { v: [18, 90, 18], t: 2, gap: 160 },
     error: { v: [22, 60, 22, 60, 30], t: 3, gap: 90 },
   };
-  let sw = null, last = 0;
+  let last = 0;
+  // Каждый раз — новый скрытый переключатель: «нажимаем» и сразу убираем. Так iOS 18+ надёжно отдаёт щелчок
+  // Taptic Engine (постоянный переключатель за краем экрана iOS иногда пропускает).
   function tick() {
-    if (!sw) {
-      const input = document.createElement('input');
-      input.type = 'checkbox'; input.setAttribute('switch', ''); input.id = 'hk-haptic-switch'; input.tabIndex = -1;
-      sw = document.createElement('label');
-      sw.htmlFor = input.id; sw.setAttribute('aria-hidden', 'true'); sw.dataset.haptic = 'off';
-      // Через CSSOM, а не атрибут style: так не нарушается политика CSP панели.
-      Object.assign(sw.style, { position: 'fixed', left: '-200px', top: '0', width: '1px', height: '1px', overflow: 'hidden', opacity: '0', pointerEvents: 'none' });
-      sw.append(input);
-      // Нажатия на невидимый переключатель не должны доходить до обработчиков страницы.
-      const stop = e => e.stopPropagation();
-      sw.addEventListener('click', stop); input.addEventListener('click', stop); input.addEventListener('change', stop);
-      (document.body || document.documentElement).append(sw);
-    }
-    sw.click();
+    const label = document.createElement('label');
+    label.setAttribute('aria-hidden', 'true');
+    label.style.display = 'none';           // через CSSOM — не нарушает политику CSP панели
+    const input = document.createElement('input');
+    input.type = 'checkbox'; input.setAttribute('switch', ''); input.tabIndex = -1;
+    label.append(input);
+    const stop = e => e.stopPropagation();
+    label.addEventListener('click', stop); input.addEventListener('click', stop); input.addEventListener('change', stop);
+    (document.head || document.documentElement).append(label);
+    try { label.click(); } finally { label.remove(); }
   }
   function haptic(kind) {
     if (!enabled()) return;
@@ -59,7 +57,7 @@
 
   // Лёгкий отклик на каждое нажатие кнопок, ссылок, вкладок и переключателей.
   // Элемент можно исключить атрибутом data-haptic="off" или задать свой вид: data-haptic="medium".
-  const TAP = 'button, a[href], [role=button], [role=tab], [role=switch], input[type=checkbox], input[type=radio], select, summary, .tg-row, .set-row, .tab, .chip, .mchip';
+  const TAP = 'button, a[href], [role=button], [data-action], .chat-item, .doc, label, [role=tab], [role=switch], input[type=checkbox], input[type=radio], select, summary, .tg-row, .set-row, .tab, .chip, .mchip';
   document.addEventListener('click', e => {
     if (!e.isTrusted) return;
     const t = e.target.closest && e.target.closest(TAP + ', [data-haptic]');

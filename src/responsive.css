@@ -1005,3 +1005,28 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 #screen-chat .messages .msg.t-text.tail{padding-bottom:10PX}
 #screen-chat .messages .msg.t-doc.tail{padding-bottom:10PX}
 #screen-chat .messages .msg.t-call.tail,#screen-chat .messages .msg.t-voice.tail{padding-bottom:8PX}
+
+/* ---------- Комментарии: ответы и лайки ---------- */
+.cm.cm-reply{padding-left:51PX}
+.cm.cm-reply .ava{width:30PX;height:30PX}
+.cm-to{color:#4ea1ff;font-weight:600}
+.cm-acts{display:flex;gap:16PX;margin-top:4PX}
+.cm-acts .cm-del{margin-top:0}
+.cm-rep{font-size:12PX;line-height:16PX;font-weight:600;color:var(--sub)}
+.cm-like span{min-height:13PX}
+.cm [data-action="page-uid"]{cursor:pointer}
+.sh-reply{display:flex;align-items:center;justify-content:space-between;gap:10PX;padding:8PX 16PX;font-size:13PX;color:var(--sub);border-top:1PX solid rgba(255,255,255,.08)}
+.sh-reply b{color:#fff;font-weight:600}
+.sh-reply button{width:28PX;height:28PX;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;font-size:13PX}
+
+/* ---------- Реакция ❤️ на сообщение (как tapback в iMessage) ---------- */
+#messages .msg{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+#messages .msg.has-heart{position:relative;overflow:visible!important;margin-top:20PX!important}
+#messages .m-heart{position:absolute;top:-20PX;z-index:3;display:flex;align-items:center;justify-content:center;gap:1PX;min-width:32PX;height:32PX;padding:0 6PX;border-radius:16PX;
+  font-size:16PX;line-height:1;background:#3a3a3e;box-shadow:0 0 0 2.5PX #000;pointer-events:none;animation:hk-heart-in .32s cubic-bezier(.3,1.5,.5,1)}
+#messages .m-heart.mine{background:#006cf4}
+#messages .m-heart em{font-style:normal;font-size:11PX;font-weight:700;color:#fff}
+#messages .msg.them .m-heart{right:-12PX}
+#messages .msg.me .m-heart{left:-12PX}
+@keyframes hk-heart-in{from{transform:scale(.3);opacity:0}to{transform:scale(1);opacity:1}}
+@media (prefers-reduced-motion:reduce){#messages .m-heart{animation:none}}

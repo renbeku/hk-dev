@@ -614,6 +614,7 @@ async function pgAccounts(el) {
           if (r) { closeAll(); act(() => api('POST', `/accounts/${a.id}/${blocked ? 'unblock' : 'block'}`, { reason: r }), blocked ? 'Разблокирован' : 'Заблокирован').then(load); }
         }));
         if (a.role !== 'patient') btns.push(btn('Публичная страница', '', () => { closeAll(); profilePageEditor(a); }));
+        if (a.role !== 'patient') btns.push(btn('Тариф' + (a.plan ? ' · ' + (PLAN_BADGE[a.plan] || a.plan) : ''), '', () => { closeAll(); planModal(a).then((ok) => ok && load()); }));
         btns.push(btn('Удалить аккаунт', 'danger', async () => {
           const r = await askReason('Удалить аккаунт', 'Аккаунт сразу перестанет работать и пропадёт из приложения. Через 30 дней он будет стёрт вместе со всеми данными. До этого срока его можно восстановить.', { danger: true, okLabel: 'Удалить' });
           if (r) { closeAll(); act(() => api('POST', `/accounts/${a.id}/delete`, { reason: r }), 'Аккаунт удалён. Стирание через 30 дней').then(load); }
@@ -1022,25 +1023,41 @@ async function pgModeration(el) {
   }
 }
 
+// ---- Смена тарифа врача или медцентра: всё в одном окне, причина вводится здесь же ----
+async function planModal(a, plans) {
+  plans = plans || (await act(() => api('GET', '/billing/plans')))?.plans; if (!plans) return false;
+  const uid = a.user_id || a.id, cur = a.plan || 'free';
+  const sel = h('select', {}, plans.map((p) => h('option', { value: p.id, selected: p.id === cur }, p.name + (PLAN_BADGE[p.id] ? ' · галочка ' + PLAN_BADGE[p.id] : '')))), when = h('input', { type: 'datetime-local' }), prev = h('div');
+  const reason = h('textarea', { rows: 2, placeholder: 'Например: оплата за месяц' });
+  const at = () => (when.value ? new Date(when.value).toISOString() : undefined);
+  const doPreview = async () => {
+    const p = await api('POST', '/billing/subscriptions/preview', { userId: uid, planId: sel.value, effectiveAt: at() });
+    prev.replaceChildren(h('div', { class: 'card' }, h('div', {}, 'Сейчас: ', h('b', {}, p.currentPlan), ' → Новый: ', h('b', {}, p.newPlan)), h('div', { class: 'muted' }, 'Вступит в силу: ' + fmt(p.effectiveAt)), p.changes.length ? h('ul', {}, p.changes.map((c) => h('li', {}, `${c.title}: ${JSON.stringify(c.from)} → ${JSON.stringify(c.to)}`))) : h('p', {}, 'Возможности не меняются')));
+  };
+  let busy = false;
+  return modal((close) => {
+    const save = async () => {
+      if (busy) return;
+      const r = reason.value.trim(); if (r.length < 3) { hap('error'); return toast('Укажите причину'); }
+      busy = true;
+      const ok = await act(() => api('POST', '/billing/subscriptions', { userId: uid, planId: sel.value, effectiveAt: at(), reason: r }), 'Тариф сохранён');
+      busy = false; if (ok) { a.plan = sel.value; close(true); }
+    };
+    return [h('h2', {}, 'Тариф: ' + (a.display_name || 'аккаунт')), h('label', {}, 'Новый тариф'), sel, h('label', {}, 'Дата вступления (пусто — сразу)'), when,
+      h('label', {}, 'Причина (попадёт в журнал)'), reason,
+      h('div', { class: 'row', style: 'margin:10px 0' }, h('button', { class: 'btn', onclick: () => act(doPreview) }, 'Показать изменения')), prev,
+      h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: save }, 'Сохранить'), h('button', { class: 'btn', onclick: () => close(false) }, 'Отмена'))];
+  });
+}
+
 async function pgSubs(el) {
   const { plans, features, values } = await api('GET', '/billing/plans');
   const search = h('input', { type: 'search', placeholder: 'Поиск врача или клиники' });
   const out = h('div');
   const loadAccounts = async () => {
     const rows = await api('GET', '/billing/accounts?q=' + encodeURIComponent(search.value));
-    out.replaceChildren(h('div', { class: 'card list' }, rows.map((a) => h('div', { class: 'row sp' }, h('span', {}, a.display_name, ' ', h('span', { class: 'badge' }, a.plan + (PLAN_BADGE[a.plan] ? ' · ' + PLAN_BADGE[a.plan] : '')), a.verified ? h('span', { class: 'badge green' }, 'Проверено') : null), h('button', { class: 'btn sm', onclick: () => changePlan(a) }, 'Тариф')))));
+    out.replaceChildren(h('div', { class: 'card list' }, rows.map((a) => h('div', { class: 'row sp' }, h('span', {}, a.display_name, ' ', h('span', { class: 'badge' }, a.plan + (PLAN_BADGE[a.plan] ? ' · ' + PLAN_BADGE[a.plan] : '')), a.verified ? h('span', { class: 'badge green' }, 'Проверено') : null), h('button', { class: 'btn sm', onclick: () => planModal(a, plans).then((ok) => ok && loadAccounts()) }, 'Тариф')))));
   };
-  async function changePlan(a) {
-    const sel = h('select', {}, plans.map((p) => h('option', { value: p.id, selected: p.id === a.plan }, p.name + (PLAN_BADGE[p.id] ? ' · галочка ' + PLAN_BADGE[p.id] : '')))), when = h('input', { type: 'datetime-local' }), prev = h('div');
-    const doPreview = async () => {
-      const p = await api('POST', '/billing/subscriptions/preview', { userId: a.user_id, planId: sel.value, effectiveAt: when.value ? new Date(when.value).toISOString() : undefined });
-      prev.replaceChildren(h('div', { class: 'card' }, h('div', {}, `Сейчас: `, h('b', {}, p.currentPlan), ' → Новый: ', h('b', {}, p.newPlan)), h('div', { class: 'muted' }, 'Вступит в силу: ' + fmt(p.effectiveAt)), p.changes.length ? h('ul', {}, p.changes.map((c) => h('li', {}, `${c.title}: ${JSON.stringify(c.from)} → ${JSON.stringify(c.to)}`))) : h('p', {}, 'Возможности не меняются'), h('div', { class: 'muted' }, 'Отметка «Проверено HealKap» не изменится.')));
-      return p;
-    };
-    const res = await modal((close) => [h('h2', {}, 'Тариф: ' + a.display_name), h('label', {}, 'Новый тариф'), sel, h('label', {}, 'Дата вступления (пусто — сразу)'), when, h('div', { class: 'row', style: 'margin:10px 0' }, h('button', { class: 'btn', onclick: () => act(doPreview) }, 'Показать изменения')), prev,
-      h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: async () => { const r = await askReason('Сохранить тариф', ''); if (r) close({ planId: sel.value, effectiveAt: when.value ? new Date(when.value).toISOString() : undefined, reason: r }); } }, 'Сохранить'), h('button', { class: 'btn', onclick: () => close(null) }, 'Отмена'))]);
-    if (res) act(() => api('POST', '/billing/subscriptions', { userId: a.user_id, ...res }), 'Тариф сохранён').then(loadAccounts);
-  }
   search.addEventListener('input', () => loadAccounts());
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Аккаунты'), search), out);
   // Возможности тарифов — настраиваются здесь.
@@ -1204,23 +1221,43 @@ async function hkCommentsModal(post) {
   const box = h('div', { class: 'list' });
   const draw = async () => {
     const list = await act(() => api('GET', `/hk/posts/${post.id}/comments`)); if (!list) return;
-    box.replaceChildren(...(list.length ? list.map((c) => h('div', {},
-      h('div', { class: 'row sp' }, h('b', {}, c.author.hk ? 'HealKap · ответ платформы' : c.author.name), h('span', { class: 'muted' }, fmt(c.createdAt))),
-      h('div', { style: c.hidden ? 'opacity:.5' : '' }, c.body), c.hidden ? pill('Скрыт', 'red') : null,
-      h('div', { class: 'row', style: 'margin-top:6px' }, c.author.hk
-        ? h('button', { class: 'btn sm danger', onclick: async () => { if (await confirmModal('Удалить ответ HealKap?', c.body, 'Удалить', true) && await act(() => api('POST', `/hk/comments/${c.id}/delete`, {}), 'Удалено')) draw(); } }, 'Удалить')
-        : h('button', { class: 'btn sm' + (c.hidden ? '' : ' danger'), onclick: async () => {
-          const reason = await askReason(c.hidden ? 'Вернуть комментарий' : 'Скрыть комментарий', c.body, { danger: !c.hidden, okLabel: c.hidden ? 'Вернуть' : 'Скрыть' });
-          if (reason && await act(() => api('POST', `/hk/comments/${c.id}/${c.hidden ? 'restore' : 'hide'}`, { reason }), c.hidden ? 'Возвращён' : 'Скрыт')) draw();
-        } }, c.hidden ? 'Вернуть' : 'Скрыть')))) : [h('p', { class: 'muted' }, 'Комментариев пока нет')]));
+    // Ответы — под своим комментарием, со сдвигом.
+    const byId = new Map(list.map((c) => [c.id, c])), rootOf = (c) => { let r = c, n = 0; while (r.replyTo && byId.has(r.replyTo) && n++ < 50) r = byId.get(r.replyTo); return r.id; };
+    const kids = new Map(); list.forEach((c) => { if (c.replyTo && byId.has(c.replyTo)) { const k = rootOf(c); kids.set(k, [...(kids.get(k) || []), c]); } });
+    const ordered = list.filter((c) => !(c.replyTo && byId.has(c.replyTo))).flatMap((c) => [c, ...(kids.get(c.id) || [])]);
+    box.replaceChildren(...(ordered.length ? ordered.map((c) => {
+      const like = h('button', { class: 'btn sm' + (c.likedHk ? ' primary' : ''), title: 'Лайк от HealKap', onclick: async () => {
+        const r = await act(() => api('POST', `/hk/comments/${c.id}/like`, { on: !c.likedHk })); if (r) { c.likedHk = r.liked; c.likes = r.likes; like.className = 'btn sm' + (r.liked ? ' primary' : ''); like.replaceChildren(icon('heart', 16), ' ' + r.likes); }
+      } }, icon('heart', 16), ' ' + (c.likes || 0));
+      return h('div', { style: c.replyTo ? 'margin-left:28px;padding-left:12px;border-left:2px solid rgba(255,255,255,.12)' : '' },
+        h('div', { class: 'row sp' }, h('b', {}, c.author.hk ? 'HealKap · ответ платформы' : c.author.name), h('span', { class: 'muted' }, fmt(c.createdAt))),
+        h('div', { style: c.hidden ? 'opacity:.5' : '' }, c.replyName ? h('span', { style: 'color:#4ea1ff;font-weight:600' }, '@' + c.replyName + ' ') : null, c.body), c.hidden ? pill('Скрыт', 'red') : null,
+        h('div', { class: 'row', style: 'margin-top:6px;flex-wrap:wrap;gap:6px' }, like,
+          c.hidden ? null : h('button', { class: 'btn sm', onclick: () => setReply(c) }, 'Ответить'),
+          c.author.hk
+            ? h('button', { class: 'btn sm danger', onclick: async () => { if (await confirmModal('Удалить ответ HealKap?', c.body, 'Удалить', true) && await act(() => api('POST', `/hk/comments/${c.id}/delete`, {}), 'Удалено')) draw(); } }, 'Удалить')
+            : h('button', { class: 'btn sm' + (c.hidden ? '' : ' danger'), onclick: async () => {
+              const reason = await askReason(c.hidden ? 'Вернуть комментарий' : 'Скрыть комментарий', c.body, { danger: !c.hidden, okLabel: c.hidden ? 'Вернуть' : 'Скрыть' });
+              if (reason && await act(() => api('POST', `/hk/comments/${c.id}/${c.hidden ? 'restore' : 'hide'}`, { reason }), c.hidden ? 'Возвращён' : 'Скрыт')) draw();
+            } }, c.hidden ? 'Вернуть' : 'Скрыть')));
+    }) : [h('p', { class: 'muted' }, 'Комментариев пока нет')]));
+  };
+  let replyTo = null;
+  const replyChip = h('div', { class: 'row sp', style: 'display:none;margin:8px 0 4px' });
+  const setReply = (c) => {
+    replyTo = c ? c.id : null;
+    replyChip.style.display = c ? '' : 'none';
+    replyChip.replaceChildren(...(c ? [h('span', { class: 'muted' }, 'Ответ для ', h('b', {}, c.author.name)), h('button', { class: 'btn sm', onclick: () => setReply(null) }, 'Отменить')] : []));
+    text.placeholder = c ? 'Ответ для ' + c.author.name : 'Ответ от имени HealKap';
+    if (c) text.focus();
   };
   const text = h('textarea', { rows: 2, maxlength: 1000, placeholder: 'Ответ от имени HealKap' });
   const send = h('button', { class: 'btn primary', onclick: async () => {
     const t = text.value.trim(); if (!t) return toast('Напишите текст');
-    if (await act(() => api('POST', `/hk/posts/${post.id}/comments`, { body: t }), 'Ответ опубликован')) { text.value = ''; draw(); }
+    if (await act(() => api('POST', `/hk/posts/${post.id}/comments`, { body: t, replyTo }), 'Ответ опубликован')) { text.value = ''; setReply(null); draw(); }
   } }, 'Ответить');
   draw();
-  await modal((close) => [h('h2', {}, 'Комментарии'), h('p', { class: 'muted' }, (post.body || '').slice(0, 140)), box, text, h('div', { class: 'row', style: 'margin-top:8px' }, send, h('button', { class: 'btn', onclick: () => close(true) }, 'Закрыть'))]);
+  await modal((close) => [h('h2', {}, 'Комментарии'), h('p', { class: 'muted' }, (post.body || '').slice(0, 140)), box, replyChip, text, h('div', { class: 'row', style: 'margin-top:8px' }, send, h('button', { class: 'btn', onclick: () => close(true) }, 'Закрыть'))]);
 }
 // Страница HealKap в приложении: о платформе, контакты, адрес, фото. Видна всем участникам.
 async function hkPageCard() {
