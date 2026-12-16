@@ -105,3 +105,25 @@ test('аватарка HealKap: стандартная, своя, смена у�
   assert.equal((await db.query('SELECT 1 FROM hk_media WHERE id = $1', [a1])).rowCount, 0, 'прежняя аватарка удалена из базы');
   assert.equal((await anon.put('/api/panel/hk/page', { avatar: a1, reason: 'Тест' })).status, 401);
 });
+
+test('лента в панели владельца: как у участников, лайк от HealKap, удаление поста из ленты', async () => {
+  const a = await user('Feed Viewer');
+  const p1 = await send(['feed'], { type: 'all' }, 'Пост для панели');
+  const p2 = await send(['chat'], { type: 'all' }, 'Только в чат');
+  let feed = (await owner.get('/api/panel/hk/feed')).json;
+  assert.ok(feed.some((p) => p.id === p1)); assert.ok(!feed.some((p) => p.id === p2), 'в ленте только публикации для ленты');
+  const before = feed.find((p) => p.id === p1);
+  assert.equal(before.liked_hk, false);
+
+  assert.deepEqual((await owner.post(`/api/panel/hk/posts/${p1}/like`, { on: true })).json, { likes: before.likes + 1, liked: true });
+  assert.deepEqual((await owner.post(`/api/panel/hk/posts/${p1}/like`, { on: true })).json, { likes: before.likes + 1, liked: true }, 'повторный лайк не считается');
+  assert.equal((await a.get('/api/app/hk/feed')).json.find((p) => p.id === p1).likes, before.likes + 1, 'участники видят лайк HealKap в счётчике');
+  assert.equal((await owner.post(`/api/panel/hk/posts/${p2}/like`, { on: true })).status, 404);
+  assert.equal((await a.post(`/api/panel/hk/posts/${p1}/like`, { on: true })).status, 401, 'участник приложения не может лайкать от HealKap');
+
+  // удаление из ленты — у всех
+  assert.equal((await owner.post(`/api/panel/hk/messages/${p1}/hide`, { reason: 'Удалено из ленты' })).status, 200);
+  assert.ok(!(await owner.get('/api/panel/hk/feed')).json.some((p) => p.id === p1));
+  assert.ok(!(await a.get('/api/app/hk/feed')).json.some((p) => p.id === p1));
+  assert.deepEqual((await owner.post(`/api/panel/hk/posts/${p1}/like`, { on: false })).json.liked, false);
+});

@@ -103,6 +103,7 @@ function topActions() {
     api('GET', '/monitor').then((m) => { monState.status = m.status; document.querySelectorAll('.top-dot').forEach((d) => { d.className = 'top-dot ' + m.status; }); }).catch(() => {});
   }
   return h('div', { class: 'top-acts' },
+    h('button', { class: 'top-btn' + (state.page === 'feed' ? ' on' : ''), title: 'Лента', 'aria-label': 'Лента', onclick: () => go('feed') }, icon('feed', 22)),
     h('button', { class: 'top-btn' + (state.page === 'monitor' ? ' on' : ''), title: 'Мониторинг', 'aria-label': 'Мониторинг', onclick: () => go('monitor') }, icon('pulse', 22), dot),
     h('button', { class: 'top-btn', title: 'Консоль сервера', 'aria-label': 'Консоль сервера', onclick: () => openConsole() }, icon('term', 22)));
 }
@@ -425,7 +426,8 @@ const ICONS = {
   edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4', rename: 'M4 7h9M4 12h6M4 17h9M15 20l1-4 5-5 3 3-5 5z',
   enter: 'M20 5v7H6M10 8l-4 4 4 4', paste: 'M9 4h6v3H9zM7 6H5v15h14V6h-2', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', hist: 'M12 7v5l3 2M4 12a8 8 0 108-8 8 8 0 00-7 4M4 4v4h4', x: 'M6 6l12 12M18 6L6 18',
   msg: 'M4 5h16v11H9l-5 4V5z', phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z',
-  video: 'M3 7h12v10H3zM15 11l6-4v10l-6-4', ext: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
+  video: 'M3 7h12v10H3zM15 11l6-4v10l-6-4', feed: 'M4 4h16v8H4zM4 16h16M4 20h10', heart: 'M12 20s-8-4.9-8-10.6A4.4 4.4 0 0112 6.6a4.4 4.4 0 018 2.8C20 15.1 12 20 12 20z',
+  share: 'M12 15V4M8 8l4-4 4 4M5 13v7h14v-7', eye: 'M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12zM12 15a3 3 0 100-6 3 3 0 000 6z', ext: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
 };
 function icon(name, size = 24) {
   const ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg');
@@ -455,6 +457,7 @@ const PAGE_DEFS = {
   monitor: { title: 'Мониторинг', sub: 'сервер, база данных, запросы, копии', icon: 'bars', ok: own },
   seclog: { title: 'Журнал безопасности', sub: 'входы, отказы, ключи, сеансы', icon: 'shield', ok: own },
   catalog: { title: 'Справочники', sub: 'специальности и категории услуг', icon: 'list', ok: own },
+  feed: { title: 'Лента', sub: 'как её видят участники приложения', icon: 'feed', ok: own },
   security: { title: 'Безопасность', sub: 'сеансы и восстановление доступа', icon: 'lock', ok: () => true },
 };
 const GROUPS = [
@@ -465,7 +468,7 @@ const GROUPS = [
   { id: 'logs', label: 'Журналы', icon: 'list', pages: ['audit', 'seclog'] },
   { id: 'settings', label: 'Настройки', icon: 'gear', pages: ['settings', 'security', 'emergency'] },
 ];
-const PAGES = { home: pgHome, accounts: pgAccounts, admins: pgAdmins, records: pgRecords, moderation: pgModeration, licenses: pgLicenses, tariffs: pgTariffs, subs: pgSubs, stats: pgStats, settings: pgSettings, audit: pgAudit, security: pgSecurity, emergency: pgEmergency, monitor: pgMonitor, seclog: pgSecLog, catalog: pgCatalog };
+const PAGES = { home: pgHome, accounts: pgAccounts, admins: pgAdmins, records: pgRecords, moderation: pgModeration, licenses: pgLicenses, tariffs: pgTariffs, subs: pgSubs, stats: pgStats, settings: pgSettings, audit: pgAudit, security: pgSecurity, emergency: pgEmergency, monitor: pgMonitor, seclog: pgSecLog, catalog: pgCatalog, feed: pgFeed };
 const visible = (id) => id === 'home' || PAGE_DEFS[id].ok(state.me);
 const groupOf = (page) => GROUPS.find((g) => g.pages.includes(page));
 let depth = 0; // сколько шагов вглубь сделано внутри панели (для «назад»)
@@ -1480,6 +1483,58 @@ function bars(rows, key, color) {
 }
 
 let monTimer = null;
+// Лента в том виде, как её видят участники: лайк от имени HealKap, комментарии, поделиться, удалить пост из ленты у всех.
+async function pgFeed(el) {
+  const posts = await api('GET', '/hk/feed');
+  const pageInfo = await api('GET', '/hk/page').catch(() => ({}));
+  const hkAva = pageInfo.avatar ? `${API}/hk/media/${pageInfo.avatar}` : `${BASE}/assets/healkap-ava.jpg`;
+  const ago = (d) => { const n = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5); return n <= 0 ? 'сегодня' : n === 1 ? 'вчера' : `${n} дн. назад`; };
+  const num = (n) => Number(n || 0).toLocaleString('ru-RU');
+  const card = (p) => {
+    const media = (p.media || []).filter((m) => m.kind === 'image' || m.kind === 'video');
+    const files = (p.media || []).filter((m) => m.kind !== 'image' && m.kind !== 'video');
+    const head = h('div', { class: 'fp-head' }, h('img', { class: 'fp-ava', src: hkAva, alt: 'HealKap' }),
+      h('div', {}, h('b', {}, 'HealKap ', h('span', { class: 'fp-tick', title: 'Официальный аккаунт' }, '✓')), h('small', {}, 'Официальный аккаунт')));
+    const dots = h('div', { class: 'fp-dots' }, media.length > 1 ? media.map((_, i) => h('i', { class: i ? '' : 'on' })) : []);
+    const slides = media.length ? h('div', { class: 'fp-slides' }, media.map((m) => m.kind === 'image'
+      ? h('img', { src: `${API}/hk/media/${m.id}`, alt: 'Фото', loading: 'lazy' })
+      : h('video', { src: `${API}/hk/media/${m.id}`, controls: true, playsinline: true, preload: 'metadata' }))) : null;
+    if (slides) slides.addEventListener('scroll', () => { const i = Math.round(slides.scrollLeft / slides.clientWidth); dots.querySelectorAll('i').forEach((d, k) => d.classList.toggle('on', k === i)); }, { passive: true });
+    const likeN = h('span', {}, num(p.likes)), comN = h('span', {}, num(p.comments));
+    const like = h('button', { class: 'fp-btn fp-like' + (p.liked_hk ? ' on' : ''), 'aria-label': 'Нравится', onclick: async () => {
+      const on = !like.classList.contains('on'); hap('light');
+      like.classList.toggle('on', on); likeN.textContent = num(p.likes + (on ? 1 : -1));
+      const r = await act(() => api('POST', `/hk/posts/${p.id}/like`, { on }));
+      if (r) { p.likes = r.likes; p.liked_hk = r.liked; } like.classList.toggle('on', p.liked_hk); likeN.textContent = num(p.likes);
+    } }, icon('heart', 26), likeN);
+    const com = h('button', { class: 'fp-btn', 'aria-label': 'Комментарии', onclick: async () => {
+      await hkCommentsModal(p);
+      const fresh = (await api('GET', '/hk/feed').catch(() => [])).find((x) => x.id === p.id); if (fresh) { p.comments = fresh.comments; comN.textContent = num(p.comments); }
+    } }, icon('msg', 26), comN);
+    const share = h('button', { class: 'fp-btn', 'aria-label': 'Поделиться', onclick: async () => {
+      const text = `HealKap: ${(p.body || '').slice(0, 300)}`;
+      if (navigator.share) { try { await navigator.share({ title: 'HealKap', text }); } catch {} return; }
+      try { await navigator.clipboard.writeText(text); toast('Текст поста скопирован'); } catch { toast('Не удалось скопировать'); }
+    } }, icon('share', 26));
+    const art = h('article', { class: 'card fpost' });
+    const del = h('button', { class: 'fp-btn fp-del', 'aria-label': 'Удалить пост', onclick: async () => {
+      const reason = await askReason('Удалить пост из ленты', 'Пост сразу исчезнет из ленты и чата у всех участников. Вернуть его можно в «Настройки» → «Отправленные от HealKap».', { danger: true, okLabel: 'Удалить' });
+      if (reason && await act(() => api('POST', `/hk/messages/${p.id}/hide`, { reason }), 'Пост удалён из ленты')) { art.remove(); if (!el.querySelector('.fpost')) el.append(empty()); }
+    } }, icon('trash', 24));
+    const body = media.length ? (p.body ? h('p', { class: 'fp-cap' }, h('b', {}, 'HealKap '), p.body) : null) : h('div', { class: 'fp-text' }, p.body || '');
+    art.append(...[
+      h('div', { class: 'fp-media' + (media.length ? '' : ' txt') }, slides || body, head), media.length ? dots : null,
+      h('div', { class: 'fp-bar' }, like, com, share, h('span', { class: 'fp-sp' }), del),
+      media.length ? body : null,
+      ...files.map((m) => h('button', { class: 'fp-file', onclick: () => act(() => download(`/hk/media/${m.id}`, m.name || 'Файл')) }, icon('file', 22), h('span', {}, m.name || 'Файл'))),
+      p.location ? h('a', { class: 'fp-geo', href: `https://www.openstreetmap.org/?mlat=${+p.location.lat}&mlon=${+p.location.lng}#map=16/${+p.location.lat}/${+p.location.lng}`, target: '_blank', rel: 'noopener' }, '📍 ', p.location.label || 'Геолокация') : null,
+      h('div', { class: 'fp-meta' }, h('span', {}, icon('eye', 16), ' ', num(p.views)), p.audience !== 'all' ? pill(p.audience === 'filter' ? 'По условиям' : 'Выбранным', '') : null, h('span', {}, ago(p.created_at)))].filter(Boolean));
+    return art;
+  };
+  const empty = () => h('div', { class: 'card' }, h('b', {}, 'Пока нет публикаций'), h('p', { class: 'muted' }, 'Новости HealKap появятся здесь так же, как в ленте приложения.'));
+  el.append(h('p', { class: 'muted fp-note' }, 'Так ленту видят участники. Лайк ставится от имени HealKap, ответы в комментариях — тоже от HealKap.'),
+    ...(posts.length ? posts.map(card) : [empty()]));
+}
 async function pgMonitor(el) {
   clearInterval(monTimer);
   // Резервные копии: «сделать сейчас» и скачать. Работают через службу консоли (она от root); ночные копии делаются и без неё.
