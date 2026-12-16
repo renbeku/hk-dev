@@ -126,7 +126,7 @@ function post(p) {
       <button data-comments="${p.id}" aria-label="Комментарии">${icon('comment')}<span>${p.comments.length}</span></button>
       <button class="share" data-action="share" aria-label="Поделиться">${icon('share')}</button>
     </div>
-    <p class="caption" data-full="${esc(p.text)}"><b>${author}</b><span class="cap-text">${p.text}</span><span class="more-link">... ещё</span></p>
+    <p class="caption clamp"><b>${author}</b><span class="cap-text">${p.text}</span></p><button class="cap-more" type="button" hidden>ещё</button>
     <div class="post-meta"><span>${icon('eye')} ${kfmt(p.views)}</span><span>${agoLabel(p.days)}</span></div>
   </article>`;
 }
@@ -378,6 +378,21 @@ function openProfile(d) {
   fillProfile(d); show('profile');
   $id('profileScroll').scrollTop = 0;
 }
+
+/* Подписи постов: показываем «ещё», только если текст не влез в 3 строки (меряем, когда пост стал видимым). */
+(() => {
+  const fit = c => { const m = c.nextElementSibling; if (m && m.classList.contains('cap-more') && c.clientHeight) m.hidden = !c.classList.contains('clamp') || c.scrollHeight <= c.clientHeight + 1; };
+  const ro = 'ResizeObserver' in window ? new ResizeObserver(es => es.forEach(e => fit(e.target))) : null;
+  const scan = n => { if (n.nodeType !== 1) return; const list = n.matches('.caption.clamp') ? [n] : n.querySelectorAll('.caption.clamp'); list.forEach(c => { if (c.hkCap) return; c.hkCap = 1; if (ro) ro.observe(c); else fit(c); }); };
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(scan))).observe(document.documentElement, { childList: true, subtree: true });
+  scan(document.documentElement);
+  document.addEventListener('click', e => {
+    const t = e.target.closest('.cap-more, .caption.clamp'); if (!t) return;
+    const c = t.classList.contains('cap-more') ? t.previousElementSibling : t, m = c && c.nextElementSibling;
+    if (!c || !m || !m.classList.contains('cap-more') || m.hidden) return;
+    c.classList.remove('clamp'); m.remove(); if (window.hkHaptic) hkHaptic('light');
+  });
+})();
 
 document.addEventListener('click', e => {
   const more = e.target.closest('.more-link');

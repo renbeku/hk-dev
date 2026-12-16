@@ -287,7 +287,7 @@
           <button data-hk-comments="${p.id}" aria-label="Комментарии">${icon('comment')}<span>${p.comments || 0}</span></button>
           <button class="share" data-action="share" aria-label="Поделиться">${icon('share')}</button>
         </div>
-        ${p.body && media.length ? `<p class="caption hk-caption"><b>HealKap</b> ${esc(p.body)}</p>` : ''}
+        ${p.body && media.length ? `<p class="caption hk-caption clamp"><b>HealKap</b>${esc(p.body)}</p><button class="cap-more" type="button" hidden>ещё</button>` : ''}
         ${files.map(m => `<a class="m-doc hk-file" href="/api/app/hk/media/${m.id}" download="${esc(m.name || 'Файл')}"><span class="d-ico">${icon('file')}</span><span><b>${esc(m.name || 'Файл')}</b><small>${fmtSize(m.size || 0)}</small></span></a>`).join('')}
         ${p.location ? `<a class="hk-geo" href="https://www.openstreetmap.org/?mlat=${+p.location.lat}&mlon=${+p.location.lng}#map=16/${+p.location.lat}/${+p.location.lng}" target="_blank" rel="noopener">${icon('pin')} ${esc(p.location.label || 'Геолокация')}</a>` : ''}
         <div class="post-meta"><span>${icon('eye')} ${kfmt(p.views || 0)}</span><span>${agoLabel(Math.max(0, Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5)))}</span></div>
