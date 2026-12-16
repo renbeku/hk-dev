@@ -37,6 +37,7 @@
   async function open() {
     if (!window.openSheet) return;
     window.openSheet('Уведомления', '<p class="sh-note">Загрузка…</p>', 'notifs');
+    if (window.hkSwClear) window.hkSwClear({ tag: 'system' });   // открыли — системные уведомления с экрана телефона убираем
     try { const r = await api('GET', '/app/notifications'); items = r.items; } catch (_) { document.getElementById('shBody').innerHTML = '<p class="sh-note">Не удалось загрузить. Проверьте интернет.</p>'; return; }
     document.getElementById('shBody').innerHTML = listHTML();
     if (items.some(n => !n.read)) { api('POST', '/app/notifications/read', {}).catch(() => {}); unread = 0; paint(); }

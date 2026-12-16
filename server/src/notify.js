@@ -7,5 +7,5 @@ export async function notify(q, app, userId, n) {
   if (!userId) return;
   await q.query('INSERT INTO notifications(user_id, kind, title, body, open) VALUES($1,$2,$3,$4,$5)',
     [userId, n.kind, String(n.title).slice(0, 200), String(n.body || '').slice(0, 1000), n.open || null]);
-  if (app && app.cfg) setImmediate(() => pushToUsers(app, [userId], { title: n.title, body: n.body || '', tag: 'n-' + n.kind, open: n.open || 'notifications' }).catch(() => {}));
+  if (app && app.cfg) setImmediate(() => pushToUsers(app, [userId], { title: n.title, body: n.body || '', tag: 'n-' + n.kind, open: n.open || 'notifications', kind: 'system', group: 'system' }).catch(() => {}));
 }

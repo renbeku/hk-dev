@@ -710,6 +710,8 @@ window.addEventListener('resize', () => {
    Не трогаем картинки-кнопки (аватар в списке ведёт в профиль) и мелкие значки. Ждём 280 мс: второе касание — это ❤️, а не просмотр. */
 (() => {
   let wait = null;
+  // Приватное (переписка, звонки, документы, фото пациентов) нельзя сохранить; фото врачей, медцентров и посты — можно.
+  const isPriv = img => !!img.closest('#screen-chat,#screen-chats,.call,.priv,[data-priv],#cabDocs,#screen-personal');
   const SKIP = 'button,a,label,[data-action],[data-open-chat],[role="button"],.chat-item,.doc,.fav-row,.bottom-nav,#docView,.media-head,[data-noview],.pv,.att';
   document.addEventListener('click', e => {
     const img = e.target.closest('img'); if (!img || !img.src || img.closest('#docView')) return;
@@ -719,6 +721,26 @@ window.addEventListener('resize', () => {
     if (!img.matches('.m-photo,.post .media img') && img.closest(SKIP)) return;
     if (Date.now() < (window.hkLpMute || 0)) return;   // палец отпустили после долгого нажатия (меню сообщения)
     clearTimeout(wait && wait.t);
-    wait = { img, t: setTimeout(() => { wait = null; if (window.openViewer && img.isConnected && !document.querySelector('.sheet.open')) window.openViewer({ src: img.currentSrc || img.src, cap: img.alt && !/^(Фото|Фото HealKap|)$/.test(img.alt) ? img.alt : '' }); }, 280) };
+    wait = { img, t: setTimeout(() => { wait = null; if (window.openViewer && img.isConnected && !document.querySelector('.sheet.open')) window.openViewer({ src: img.currentSrc || img.src, cap: img.alt && !/^(Фото|Фото HealKap|)$/.test(img.alt) ? img.alt : '', priv: isPriv(img) }); }, 280) };
   }, true);
+})();
+
+/* Приватность. Запретить снимок экрана или запись экрана сайт в браузере не может: на iPhone и Android это умеют только
+   отдельные приложения из App Store / Google Play. Поэтому делаем то, что возможно:
+   — фото, видео и документы переписки, звонков, медицинских документов и фото пациентов нельзя сохранить долгим нажатием,
+     перетащить или скопировать (фото врачей, медцентров и посты — можно);
+   — когда приложение уходит в фон, экран закрывается размытием: в списке открытых приложений переписки не видно;
+   — печать страницы выдаёт пустой лист. */
+(() => {
+  const PRIV = '#screen-chat,#screen-chats,.call,#docView.priv,.priv,[data-priv],#cabDocs,#screen-personal';
+  const guard = e => { const t = e.target; if (t && t.closest && (t.matches('img,video') || t.closest('.m-doc,.voice')) && t.closest(PRIV)) e.preventDefault(); };
+  document.addEventListener('contextmenu', guard, true);
+  document.addEventListener('dragstart', guard, true);
+  document.addEventListener('copy', e => { const s = getSelection(); const n = s && s.anchorNode; const el = n && (n.nodeType === 1 ? n : n.parentElement);
+    if (el && el.closest && el.closest('#screen-chat .messages,.call')) e.preventDefault(); }, true);
+  const shield = on => document.documentElement.classList.toggle('hk-shield', on);
+  document.addEventListener('visibilitychange', () => shield(document.visibilityState === 'hidden'));
+  addEventListener('pagehide', () => shield(true));
+  addEventListener('pageshow', () => shield(false));
+  addEventListener('focus', () => { if (document.visibilityState === 'visible') shield(false); });
 })();

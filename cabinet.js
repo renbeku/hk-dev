@@ -214,7 +214,8 @@
       : `<div class="empty glass"><b>В этой категории пусто</b><small>Добавьте снимок, фото или файл кнопкой «+»</small></div>`;
   }
   const view = $('docView');
-  function openViewer({ src, html, cap }) {
+  function openViewer({ src, html, cap, priv = true }) {
+    view.classList.toggle('priv', priv !== false);   // приватное: без сохранения долгим нажатием
     $('dvImg').hidden = !src; $('dvPaper').hidden = !html;
     if (src) { $('dvImg').src = src; $('dvImg').alt = cap; }
     $('dvPaper').innerHTML = html || '';

@@ -1,5 +1,5 @@
 /* HealKap — сервис-воркер: работает офлайн, но код всегда берёт свежим из сети */
-const SHELL = 'hk-shell-v139', RUNTIME = 'hk-runtime-v3';
+const SHELL = 'hk-shell-v140', RUNTIME = 'hk-runtime-v3';
 const FILES = ['./', 'index.html', 'style.css', 'liquid.css', 'figma.css', 'i18n.js', 'app.js', 'messenger.js', 'cabinet.js', 'sheets.js', 'schedule.js', 'notifs.js', 'auth.js', 'liquid.js', 'pwa.js', 'haptics.js', 'callsound.js',
   'assets/manifest.webmanifest', 'assets/icons/icon-192.png', 'assets/icons/icon-512.png', 'assets/icons/login-logo.png', 'assets/bg2.jpg'];
 
@@ -43,19 +43,30 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (_) { d = { body: e.data ? e.data.text() : '' }; }
   const open = /^(feed|call|notifications|personal|schedule|appointments)$/.test(d.open || '') || /^chat:[0-9a-f-]{36}$/.test(d.open || '') ? d.open : 'hk';
-  // Сообщение в чате — как в iMessage: имя, текст, фото отправителя (там, где система показывает картинку уведомления).
+  // Как в iMessage со скрытым текстом: имя (или «HealKap»), под ним «1 сообщение HealKap» / «1 уведомление HealKap».
+  // Уведомления одного чата (и все системные) собираются в одно, счётчик растёт: «3 сообщения HealKap».
   const icon = typeof d.icon === 'string' && /^\/api\/app\/(profile-media|user-avatar)\//.test(d.icon) ? d.icon : 'assets/icons/icon-192.png';
-  const jobs = [self.registration.showNotification(d.title || 'HealKap', {
-    body: d.body || 'Новое сообщение', tag: d.tag || 'hk', renotify: true, requireInteraction: open === 'call',
-    icon, badge: 'assets/icons/icon-192.png', data: { open }, timestamp: Date.now(),
+  const word = (n, a, b, c) => n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? b : c;
+  const grouped = d.kind === 'chat' || d.kind === 'system';
+  const tag = grouped ? (d.group || d.tag || 'hk') : (d.tag || 'hk');
+  const jobs = [self.registration.getNotifications({ tag }).catch(() => []).then(prev => {
+    const n = grouped ? ((prev[0] && prev[0].data && prev[0].data.count) || 0) + 1 : 1;
+    const body = d.kind === 'chat' ? `${n} ${word(n, 'сообщение', 'сообщения', 'сообщений')} HealKap`
+      : d.kind === 'system' ? `${n} ${word(n, 'уведомление', 'уведомления', 'уведомлений')} HealKap` : (d.body || 'Новое сообщение');
+    return self.registration.showNotification(d.title || 'HealKap', {
+      body, tag, renotify: true, requireInteraction: open === 'call',
+      icon, badge: 'assets/icons/icon-192.png', data: { open, count: n }, timestamp: Date.now(),
+    });
   })];
   // Уведомление дошло до телефона — у отправителя две серые галочки «Доставлено».
-  if (d.kind === 'chat') jobs.push(fetch('/api/app/chats/delivered', { method: 'POST', credentials: 'include', headers: { 'x-hk-csrf': '1', 'content-type': 'application/json' }, body: '{}' }).catch(() => {}));
+  if (d.kind === 'chat' && open !== 'hk') jobs.push(fetch('/api/app/chats/delivered', { method: 'POST', credentials: 'include', headers: { 'x-hk-csrf': '1', 'content-type': 'application/json' }, body: '{}' }).catch(() => {}));
   e.waitUntil(Promise.all(jobs));
 });
 /* Открыли переписку — её уведомления больше не нужны. */
 self.addEventListener('message', e => {
   const m = e.data || {};
+  if (m.type === 'hk-clear' && /^(chat-hk|system)$/.test(m.tag || ''))
+    e.waitUntil(self.registration.getNotifications({ tag: m.tag }).then(list => list.forEach(n => n.close())));
   if (m.type === 'hk-clear' && /^chat:[0-9a-f-]{36}$/.test(m.open || ''))
     e.waitUntil(self.registration.getNotifications().then(list => list.forEach(n => { if (n.data && n.data.open === m.open) n.close(); })));
 });

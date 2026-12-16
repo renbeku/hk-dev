@@ -57,8 +57,16 @@ test('подписка на уведомления и push при сообщен
   assert.match(init.headers.Authorization, new RegExp(`^vapid t=[\\w-]+\\.[\\w-]+\\.[\\w-]+, k=${vapid.publicKey}$`));
   assert.equal(init.headers['Content-Encoding'], 'aes128gcm');
   assert.ok(!init.body.toString().includes('Онлайн'), 'текст зашифрован');
-  assert.deepEqual(JSON.parse(decrypt(init.body, ua, auth)), { title: 'HealKap', body: 'Онлайн-запись уже работает', tag: 'hk-' + sent.json.id, open: 'hk' });
+  assert.deepEqual(JSON.parse(decrypt(init.body, ua, auth)), { title: 'HealKap', body: 'Онлайн-запись уже работает', tag: 'hk-' + sent.json.id, open: 'hk', kind: 'chat', group: 'chat-hk' });
   for (let i = 0; i < 50; i++) { if ((await db.query('SELECT last_ok_at FROM push_subscriptions')).rows[0].last_ok_at) break; await new Promise((r) => setTimeout(r, 20)); }
+
+  // Пост только в ленту уведомление не присылает.
+  sentTo.length = 0;
+  const fm = { ...msg, channels: ['feed'], body: 'Пост в ленту' };
+  const pvf = await owner.post('/api/panel/hk/messages/preview', fm);
+  assert.equal((await owner.post('/api/panel/hk/messages', { ...fm, confirm: true, confirmToken: pvf.json.confirmToken })).status, 200);
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(sentTo.length, 0, 'посты в ленту без уведомлений');
 
   // Служба уведомлений ответила 410 (устройство удалило приложение) — подписка удаляется.
   reply = 410; sentTo.length = 0;

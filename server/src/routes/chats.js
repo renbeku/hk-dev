@@ -42,18 +42,12 @@ export default async function (app) {
     media: m.media_id ? { id: m.media_id, kind: m.media_kind, name: m.media_name, size: m.media_size } : null,
   });
 
-  /** Уведомление о сообщении, как в iMessage: имя отправителя, его фото (где система его показывает) и сам текст.
-      Скрыть текст на заблокированном экране можно в настройках телефона («Показ миниатюр»). Каждое сообщение — отдельное уведомление. */
+  /** Уведомление о сообщении, как в iMessage со скрытым текстом: имя отправителя, под ним «1 сообщение HealKap»
+      (сколько — считает телефон, уведомления одного чата собираются в одно). Текст переписки на телефон не уходит: она медицинская. */
   async function chatPush(req, peerId, chatId, m) {
     try {
-      const txt = (m.body || '').replace(/\s+/g, ' ').trim();
-      const what = { photo: '📷 Фото', video: '🎥 Видео', voice: '🎤 Голосовое сообщение', geo: '📍 Геолокация',
-        doc: '📄 ' + (m.media ? m.media.name : 'Файл') }[m.type];
-      let body = m.type === 'text' ? txt : txt ? `${what} · ${txt}` : what;
-      if (m.fwd) body = 'Пересланное: ' + body;
-      if (body.length > 180) body = body.slice(0, 177) + '…';
       const icon = (await db.query(`SELECT ${AVATAR_URL('u')} AS a FROM users u WHERE u.id = $1`, [req.auth.user.id])).rows[0]?.a || null;
-      await pushToUsers(app, [peerId], { title: req.auth.user.display_name || 'HealKap', body: body || 'Новое сообщение', tag: 'chat-' + chatId + '-' + m.id, open: 'chat:' + chatId, icon, kind: 'chat' });
+      await pushToUsers(app, [peerId], { title: req.auth.user.display_name || 'HealKap', body: '', tag: 'chat-' + chatId + '-' + m.id, open: 'chat:' + chatId, icon, kind: 'chat', group: 'chat-' + chatId });
     } catch (e) { app.log.warn({ err: e.message }, 'chat push'); }
   }
 
@@ -125,7 +119,7 @@ export default async function (app) {
     // Когда собеседник последний раз прочитал мои сообщения: для отметки «Прочитано».
     const st = (await db.query(`SELECT max(m.read_at) AS rd, max(m.delivered_at) AS dl, (SELECT ${ONLINE('u')} FROM users u WHERE u.id = $3) AS online,
         (SELECT last_seen_at FROM users WHERE id = $3) AS last_seen FROM chat_messages m WHERE m.chat_id = $1 AND m.sender_id = $2`, [c.id, me, peerId])).rows[0];
-    return { id: c.id, peerId, iAmPro: c.pro_id === me, peerReadAt: st.rd, peerDeliveredAt: st.dl || st.rd, peerOnline: !!st.online, peerLastSeen: st.last_seen, messages: rows.map((m) => msgOut(m, me)), hearts: await hearts(db, c.id, me) };
+    return { id: c.id, peerId, iAmPro: c.pro_id === me, peerReadAt: st.rd, peerDeliveredAt: st.dl || st.rd, peerOnline: !!st.online, peerLastSeen: st.last_seen, peerTyping: isTyping(c.id, peerId), messages: rows.map((m) => msgOut(m, me)), hearts: await hearts(db, c.id, me) };
   });
 
   // Отправка сообщения. Врач или медцентр отвечает, если ему доступна возможность «Переписка с пациентами».
@@ -174,6 +168,7 @@ export default async function (app) {
       const m = (await q.query(`SELECT ${MSG_COLS} FROM chat_messages m LEFT JOIN chat_media md ON md.id = m.media_id WHERE m.id = $1`, [r.id])).rows[0];
       return { msg: msgOut(m, me), peerId };
     });
+    stopTyping(req.params.id, me);
     chatPush(req, out.peerId, req.params.id, out.msg);
     return out.msg;
   });
@@ -259,6 +254,17 @@ export default async function (app) {
     const r = (await db.query('SELECT bool_or(user_id = $2) AS me, bool_or(user_id <> $2) AS peer FROM chat_reactions WHERE message_id = $1', [req.params.mid, me])).rows[0];
     return { id: req.params.mid, me: !!r.me, peer: !!r.peer };
   });
+
+  // «Печатает…»: приложение сообщает раз в 2–3 секунды, пока человек набирает текст. Хранится в памяти несколько секунд.
+  const typing = new Map();   // chatId -> { user, until }
+  app.post('/app/chats/:id/typing', { preHandler: auth(), config: { rateLimit: { max: 60, timeWindow: '1 minute' } }, schema: idParams }, async (req) => {
+    const me = req.auth.user.id, c = await myChat(db, req.params.id, me);
+    typing.set(c.id + ':' + me, Date.now() + 6000);
+    if (typing.size > 20000) for (const [k, t] of typing) if (t < Date.now()) typing.delete(k);
+    return { ok: true };
+  });
+  const isTyping = (chatId, userId) => (typing.get(chatId + ':' + userId) || 0) > Date.now();
+  const stopTyping = (chatId, userId) => typing.delete(chatId + ':' + userId);
 
   // Прочитано: все сообщения собеседника в этой переписке.
   app.post('/app/chats/:id/read', { preHandler: auth(), schema: idParams }, async (req) => {
