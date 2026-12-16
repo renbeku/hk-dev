@@ -1,5 +1,6 @@
 import { audit, tx, HttpError, validateReason, personSearch } from '../lib.js';
 import { requireConfirm } from '../guards.js';
+import { notify } from '../notify.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 
@@ -90,6 +91,9 @@ export default async function (app) {
         `UPDATE profiles SET verified=$2, verified_at = CASE WHEN $2 THEN now() END, verified_by = CASE WHEN $2 THEN $3::uuid END, verify_status = CASE WHEN $2 THEN 'none' ELSE verify_status END WHERE user_id=$1`,
         [req.params.id, value, req.auth.user.id]);
       await audit(q, { req, action: value ? 'verify.set' : 'verify.unset', targetType: 'profile', targetId: req.params.id, before: { verified: cur.rows[0].verified }, after: { verified: value }, reason });
+      if (value !== cur.rows[0].verified) await notify(q, app, req.params.id, value
+        ? { kind: 'verified', title: 'Профиль проверен HealKap', body: 'Рядом с вашим именем теперь стоит отметка «Проверено».' }
+        : { kind: 'unverified', title: 'Отметка «Проверено» снята', body: 'Если есть вопросы, напишите в поддержку HealKap.' });
       return { ok: true };
     });
   }
@@ -123,6 +127,9 @@ export default async function (app) {
       if (!r) throw new HttpError(404, 'not_found');
       await q.query(`UPDATE users SET status = $2 WHERE id = $1 AND status IN ('pending','rejected')`, [req.params.id, approve ? 'active' : 'rejected']);
       await audit(q, { req, action: approve ? 'registration.approve' : 'registration.reject', targetType: 'user', targetId: req.params.id, after: { role: r.role }, reason: note || undefined });
+      await notify(q, app, req.params.id, approve
+        ? { kind: 'registration_approved', title: 'Регистрация одобрена', body: 'Добро пожаловать в HealKap! Ваш профиль проверен и виден пациентам.' }
+        : { kind: 'registration_rejected', title: 'Регистрация отклонена', body: 'Причина: ' + note });
       return { ok: true };
     });
   };

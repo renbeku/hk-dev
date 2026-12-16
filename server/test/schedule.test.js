@@ -59,6 +59,16 @@ test('запись: только пациент; занятое окно вто�
   assert.equal((await P2.post(`/api/app/appointments/${a.json.id}/cancel`)).status, 404, 'чужую запись не отменить');
   assert.equal((await D.post(`/api/app/appointments/${a.json.id}/cancel`)).status, 200, 'врач отменяет запись');
   assert.equal((await P.get('/api/app/appointments')).json[0].status, 'cancelled');
+  // Уведомления: врачу — новая запись и перенос, пациенту — отмена врачом; прочитать — счётчик обнуляется.
+  const dn = (await D.get('/api/app/notifications')).json;
+  assert.deepEqual(dn.items.map((n) => n.kind).sort(), ['appt_moved', 'appt_new']);
+  assert.equal(dn.unread, 2);
+  const pn = (await P.get('/api/app/notifications')).json;
+  assert.equal(pn.items[0].kind, 'appt_cancelled');
+  assert.equal(pn.items[0].title, 'Запись отменена врачом');
+  assert.equal((await P2.get('/api/app/notifications')).json.items.length, 0, 'чужие уведомления не видны');
+  await D.post('/api/app/notifications/read', {});
+  assert.equal((await D.get('/api/app/notifications/count')).json.unread, 0);
 });
 
 test('выходной день, другие часы и закрытое окно', async () => {

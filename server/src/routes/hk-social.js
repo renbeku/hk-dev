@@ -2,6 +2,7 @@
 // Пишут и лайкают участники приложения; владелец в панели видит комментарии, скрывает их и отвечает от имени HealKap.
 import { audit, tx, HttpError, validateReason } from '../lib.js';
 import { AVATAR_URL } from './app-avatar.js';
+import { notify } from '../notify.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const idParams = { schema: { params: { type: 'object', properties: { id: uuid } } } };
@@ -83,6 +84,10 @@ export default async function (app) {
     if (!(await visible(db, req.params.id, uid))) throw new HttpError(404, 'not_found');
     const replyTo = await replyTarget(db, req.params.id, req.body.replyTo);
     const r = (await db.query('INSERT INTO hk_post_comments(post_id, user_id, body, reply_to) VALUES($1,$2,$3,$4) RETURNING id', [req.params.id, uid, body, replyTo])).rows[0];
+    if (replyTo) {
+      const to = (await db.query('SELECT user_id FROM hk_post_comments WHERE id = $1 AND NOT from_hk', [replyTo])).rows[0]?.user_id;
+      if (to && to !== uid) await notify(db, app, to, { kind: 'comment_reply', title: 'Ответ на ваш комментарий', body: `${req.auth.user.display_name || 'Кто-то'}: ${body.slice(0, 140)}`, open: 'feed' });
+    }
     return { id: r.id, comments: (await counts(db, req.params.id, uid)).comments };
   });
   app.post('/app/hk/comments/:id/like', { preHandler: auth(), config: { rateLimit: { max: 60, timeWindow: '1 minute' } }, schema: { ...idParams.schema, body: { type: 'object', required: ['on'], properties: { on: { type: 'boolean' } } } } }, async (req) => {
@@ -172,8 +177,9 @@ export default async function (app) {
     app.post(`/panel/hk/comments/:id/${name}`, { preHandler: owner(), schema: { ...idParams.schema, body: { type: 'object', required: ['reason'], properties: { reason: s(500) } } } }, async (req) => {
       const reason = validateReason(req.body.reason);
       return tx(db, async (q) => {
-        const r = (await q.query('UPDATE hk_post_comments SET hidden = $2 WHERE id = $1 RETURNING post_id', [req.params.id, hidden])).rows[0];
+        const r = (await q.query('UPDATE hk_post_comments SET hidden = $2 WHERE id = $1 RETURNING post_id, user_id, from_hk', [req.params.id, hidden])).rows[0];
         if (!r) throw new HttpError(404, 'not_found');
+        if (hidden && r.user_id && !r.from_hk) await notify(q, app, r.user_id, { kind: 'comment_hidden', title: 'Комментарий скрыт модератором', body: 'Причина: ' + reason, open: 'feed' });
         await audit(q, { req, action: `hk.comment.${name}`, targetType: 'hk_comment', targetId: req.params.id, reason });
         return { ok: true };
       });

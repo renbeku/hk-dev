@@ -1052,3 +1052,35 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 .reel:fullscreen video{width:100%!important;height:100%!important;object-fit:contain!important}
 .reel:-webkit-full-screen{display:flex;align-items:center;justify-content:center;width:100%;height:100%;background:#000;border-radius:0}
 .reel:-webkit-full-screen video{width:100%!important;height:100%!important;object-fit:contain!important}
+/* колокольчик уведомлений вверху «Сообщений» */
+#notifBtn{position:relative;width:53PX!important;height:53PX!important;margin-left:auto;margin-right:10PX;overflow:visible}
+#notifBtn svg{width:24PX!important;height:24PX!important}
+#screen-chats .topbar .call-pill{margin-left:0}
+.notif-badge{position:absolute;top:-2PX;right:-2PX;min-width:20PX;height:20PX;padding:0 6PX;border-radius:10PX;background:#ff3b30;color:#fff;font-size:12PX;line-height:20PX;font-weight:700;font-style:normal;text-align:center;box-shadow:0 0 0 2PX rgba(0,0,0,.35);pointer-events:none}
+.notif-badge[hidden]{display:none}
+.nf-list{display:flex;flex-direction:column;gap:8PX;padding-bottom:8PX}
+.nf-row{position:relative;display:flex;align-items:flex-start;gap:12PX;width:100%;padding:12PX 14PX;border-radius:20PX;text-align:left;color:#fff;
+  background:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.04));box-shadow:inset 0 0 0 1PX rgba(255,255,255,.1)}
+.nf-row.new{background:linear-gradient(180deg,rgba(10,132,255,.2),rgba(10,132,255,.08));box-shadow:inset 0 0 0 1PX rgba(10,132,255,.35)}
+.nf-row.new::after{content:'';position:absolute;top:16PX;right:14PX;width:8PX;height:8PX;border-radius:50%;background:#0a84ff}
+.nf-ico{flex:none;width:38PX;height:38PX;border-radius:50%;display:grid;place-items:center;background:rgba(10,132,255,.22);color:#5eb0ff}
+.nf-ico svg{width:20PX;height:20PX}
+.nf-ico.ok{background:rgba(52,199,89,.2);color:#5ee08a}
+.nf-ico.bad{background:rgba(255,69,58,.18);color:#ff7b73}
+.nf-ico.gold{background:rgba(255,204,0,.18);color:#ffd60a}
+.nf-txt{flex:1;min-width:0;padding-right:12PX}
+.nf-txt b{display:block;font-size:15PX;line-height:20PX;font-weight:600}
+.nf-txt small{display:block;margin-top:2PX;font-size:13PX;line-height:18PX;color:rgba(255,255,255,.72);overflow-wrap:anywhere}
+.nf-txt em{display:block;margin-top:4PX;font-size:12PX;line-height:16PX;font-style:normal;color:var(--sub)}
+.nf-empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6PX;padding:30PX 20PX}
+.nf-empty .nf-ico.big{width:60PX;height:60PX;margin-bottom:6PX}
+.nf-empty .nf-ico.big svg{width:30PX;height:30PX}
+.nf-empty b{font-size:16PX}
+.nf-empty small{font-size:13PX;line-height:18PX;color:var(--sub)}
+/* Закреплённые шапки (заголовок, кнопки, истории, поиск) лежат поверх слоя размытия: фон под ними размыт, содержимое,
+   уезжающее вверх, уходит под шапку и не мешает читать. Слой — над обоями, под текстом и кнопками; книзу плавно сходит на нет. */
+.fixhead{isolation:isolate}
+.fixhead::before{display:block!important;content:"";position:absolute;left:-30PX;right:-30PX;top:0;bottom:-10PX;z-index:-1;pointer-events:none;
+  background:linear-gradient(180deg,rgba(8,6,6,.5) 0,rgba(8,6,6,.34) 70%,rgba(8,6,6,.12) 100%);
+  -webkit-backdrop-filter:blur(22PX) saturate(1.6);backdrop-filter:blur(22PX) saturate(1.6);
+  -webkit-mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 26PX),transparent);mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 26PX),transparent)}
