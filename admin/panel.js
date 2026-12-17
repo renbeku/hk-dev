@@ -931,8 +931,12 @@ async function pgPayroll(el) {
   const d = await api('GET', '/staff/pay?month=' + month);
   const mi = h('input', { type: 'month', value: month, max: new Date().toISOString().slice(0, 7) });
   mi.addEventListener('change', () => { if (mi.value) { state.payMonth = mi.value; reload(); } });
+  // Месяц — аккуратная «таблетка» в стиле панели; поверх лежит прозрачный системный выбор месяца.
+  const MON = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+  const [yy, mm] = month.split('-');
+  const pick = h('label', { class: 'month-pill', 'aria-label': 'Месяц' }, h('span', {}, `${MON[+mm - 1]} ${yy}`), mi);
   const t = d.totals;
-  el.append(h('div', { class: 'card' }, h('div', { class: 'row sp' }, h('h2', { style: 'margin:0' }, 'Бухгалтерия'), mi),
+  el.append(h('div', { class: 'card' }, h('div', { class: 'row sp', style: 'flex-wrap:nowrap' }, h('h2', { style: 'margin:0' }, 'Бухгалтерия'), pick),
     h('div', { class: 'grid', style: 'margin-top:10px' }, [['Фонд окладов', t.payroll], ['Оклады за месяц', t.salary], ['Премии', t.bonus], ['Штрафы', t.fine], ['Выплачено', t.payout], ['К выплате всего', t.balance]].map(([k, v]) => h('div', { class: 'card stat money' }, h('b', {}, rub(v)), h('span', { class: 'muted' }, k)))),
     h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: async () => { const r = await askReason('Начислить оклады', `Оклад за ${month.split('-').reverse().join('.')} начислится всем, кем вы руководите. Повторно за этот месяц не начисляется.`); if (!r) return; const x = await act(() => api('POST', '/staff/payroll', { month, reason: r })); if (x) { toast(x.people ? `Начислено ${x.people} сотрудникам: ${rub(x.total)}` : 'Всем уже начислено'); reload(); } } }, 'Начислить оклады за месяц')));
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Сотрудники'), d.staff.length ? h('div', { class: 'list' }, d.staff.map((s) => h('div', {},
