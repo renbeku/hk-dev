@@ -287,7 +287,7 @@ function fillProfile(d) {
   $id('pAvatar').innerHTML = avaHTML(d) + (d.online ? '<i class="dot-online"></i>' : '');
   $id('pName').innerHTML = d.full;   // уже экранировано при загрузке справочника
   $id('pBadge').innerHTML = d.uid && !d.verified ? (d.celebrity ? '<use href="#i-verified-media"/>' : '') : `<use href="#i-verified-${d.plan}"/>`;
-  $id('pNick').innerHTML = `${d.nick ? '@' + d.nick + ' ' : ''}<em class="plan plan-${d.plan}">${PLANS[d.plan].name}</em>`;
+  $id('pNick').textContent = d.nick ? '@' + d.nick : '';   // без значка тарифа
   $id('pSub').innerHTML = `${subOf(d)}, рейтинг ${rate(d)}`;
   $id('pVerified').textContent = d.uid && !d.verified ? 'Документы ещё не проверены HealKap' : d.org ? 'Лицензия проверена!' : 'Документы проверены!';
   $id('pVerified').classList.toggle('unverified', !!(d.uid && !d.verified));
