@@ -226,3 +226,26 @@ test('владелец и админ с правом «Аккаунты» мен
   const re = new Client(app); assert.equal((await re.post('/api/app/auth/login', { login: 'anna_s', password: 'Secret12' })).status, 200, 'вход по новому логину');
   assert.equal((await new Client(app).post(`/api/panel/accounts/${id}/edit`, { name: 'Hack Er', reason: 'нет доступа' })).status, 401);
 });
+
+test('врач меняет основную специальность и добавляет дополнительные — через модерацию', async () => {
+  const D = new Client(app); D.ip = '10.36.0.1'; assert.equal((await D.post('/api/app/auth/login', { login: 'dr_house_new', password: 'Secret12' })).status, 200);
+  const id = (await db.query(`SELECT id FROM users WHERE login = 'dr_house_new'`)).rows[0].id;
+  await D.post('/api/app/me/profile-change/cancel', {});
+  const cur = (await D.get('/api/app/me/specialties')).json;
+  assert.deepEqual(cur.specialties, ['Терапевт']); assert.ok(cur.catalog.includes('Кардиолог'));
+  assert.equal((await D.post('/api/app/me/profile-change', { specialties: ['Знахарь'] })).json.error, 'bad_specialty', 'только из справочника');
+  assert.equal((await D.post('/api/app/me/profile-change', { specialties: ['Терапевт'] })).json.error, 'nothing_to_change');
+  const r = await D.post('/api/app/me/profile-change', { specialties: ['Кардиолог', 'Терапевт'] });
+  assert.equal(r.status, 200); assert.deepEqual(r.json.request.data.specialties, ['Кардиолог', 'Терапевт']);
+  assert.deepEqual((await D.get('/api/app/me/specialties')).json.specialties, ['Терапевт'], 'до одобрения — прежние');
+  const req = (await S.owner.get('/api/panel/profile-changes')).json.find((x) => x.user_id === id);
+  assert.deepEqual(req.specialties, ['Терапевт'], 'модератор видит текущие специальности');
+  assert.equal((await S.owner.post(`/api/panel/profile-changes/${req.id}/approve`, {})).status, 200);
+  assert.deepEqual((await D.get('/api/app/me/specialties')).json.specialties, ['Кардиолог', 'Терапевт']);
+  const pat = new Client(app); await pat.post('/api/app/auth/login', { login: 'anna_s', password: 'Secret12' });
+  const doc = (await pat.get('/api/app/directory')).json.find((x) => x.id === id);
+  assert.deepEqual([doc.specialty, doc.specialtiesExtra], ['Кардиолог', ['Терапевт']]);
+  const P = new Client(app); P.ip = '10.36.0.2'; await P.post('/api/app/auth/login', { login: 'anna_s', password: 'Secret12' });
+  assert.equal((await P.get('/api/app/me/specialties')).status, 403, 'только для врачей');
+  assert.equal((await P.post('/api/app/me/profile-change', { specialties: ['Кардиолог'] })).json.error, 'doctor_only');
+});

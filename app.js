@@ -56,7 +56,7 @@ const CLINIC = null;
 const MYDOCS = [];
 const kindLabel = { xray: 'Рентген', photo: 'Фото', file: 'Файл' };
 const FAV = new Set();
-const CAB = ['appointments', 'mydocs', 'diplomas', 'orders', 'favorites', 'personal', 'schedule', 'myproducts', 'sales'];
+const CAB = ['appointments', 'mydocs', 'diplomas', 'orders', 'favorites', 'personal', 'schedule', 'myproducts', 'sales', 'mypage'];
 function toggleFav(id) {
   // У врача и медцентра избранных врачей нет.
   if (window.HK_ROLE === 'doctor' || window.HK_ROLE === 'clinic') { toast('Избранные врачи есть только у пациентов'); return false; }
@@ -77,7 +77,9 @@ const avaHTML = d => {
     : `<span class="ini"${pl} style="--h:${hue(d)}">${initials(d)}</span>`;
 };
 const yrs = n => n % 10 === 1 && n % 100 !== 11 ? 'год' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'года' : 'лет');
-const subOf = d => d.org ? `${d.spec}${d.city ? `, г. ${d.city}` : ''}` : `${d.spec}${d.exp ? `, стаж ${d.exp} ${yrs(d.exp)}` : ''}`;
+const specsOf = d => (d.specs && d.specs.length ? d.specs : [d.spec]);
+const hasSpec = (d, s) => specsOf(d).includes(s);
+const subOf = d => d.org ? `${d.spec}${d.city ? `, г. ${d.city}` : ''}` : `${specsOf(d).join(', ')}${d.exp ? `, стаж ${d.exp} ${yrs(d.exp)}` : ''}`;
 // Галочка у имени: у врачей и медцентров с сервера — только если документы проверены HealKap (цвет по тарифу) или это медийная личность.
 const badgeOf = d => d && d.uid && !d.verified ? (d.celebrity ? icon('verified-media', 'badge') : '') : icon('verified-' + (d && d.plan ? d.plan : 'media'), 'badge');
 const stars = (n, label) => `<span class="stars"><span class="lbl">${label}</span>${icon('star').repeat(n)}${icon('star', 'off').repeat(5 - n)}</span>`;
@@ -140,7 +142,6 @@ $id('gallery').innerHTML = GALLERY.map(g => `
     ${g.v ? `<span class="play">${icon('playf')}</span><span class="views">${icon('eye')} ${g.v}</span>` : ''}
   </div>`).join('');
 
-const REVIEWS = [];
 const DESC = '';
 const ORG_DESC = '';
 const DOC_REVIEW = '';
@@ -164,8 +165,8 @@ function bioOf(d) {
 }
 
 /* search */
-const specs = ['Все', 'Клиники', ...new Set(DOCS.filter(d => !d.org).map(d => d.spec))];
-const rebuildSpecs = () => { specs.length = 0; specs.push('Все', 'Клиники', ...[...new Set(DOCS.filter(d => !d.org).map(d => d.spec))].sort((a, b) => a.localeCompare(b, 'ru'))); if (!specs.includes(activeSpec)) activeSpec = 'Все'; };
+const specs = ['Все', 'Клиники', ...new Set(DOCS.filter(d => !d.org).flatMap(specsOf))];
+const rebuildSpecs = () => { specs.length = 0; specs.push('Все', 'Клиники', ...[...new Set(DOCS.filter(d => !d.org).flatMap(specsOf))].sort((a, b) => a.localeCompare(b, 'ru'))); if (!specs.includes(activeSpec)) activeSpec = 'Все'; };
 let activeSpec = 'Все';
 const chipsEl = $id('specChips');
 $id('chips').innerHTML = $id('stories').innerHTML;
@@ -177,8 +178,8 @@ function renderDoctors() {
   const q = input.value.trim().toLowerCase();
   // Порядок — как отдал сервер: сам врач (медцентр) первым, дальше по тарифу, проверке, рейтингу и отзывам.
   const list = DOCS.filter(d =>
-    (activeSpec === 'Все' || (activeSpec === 'Клиники' ? d.org : d.spec === activeSpec)) &&
-    (!q || `${d.full} ${d.spec} ${d.city} @${d.nick} ${d.address || ''}`.toLowerCase().includes(q.replace(/^@/, q.length > 1 ? '@' : ''))));
+    (activeSpec === 'Все' || (activeSpec === 'Клиники' ? d.org : hasSpec(d, activeSpec))) &&
+    (!q || `${d.full} ${specsOf(d).join(' ')} ${d.city} @${d.nick} ${d.address || ''}`.toLowerCase().includes(q.replace(/^@/, q.length > 1 ? '@' : ''))));
   $id('searchCount').textContent = list.length ? `Найдено: ${list.length}` : '';
   $id('searchClear').style.visibility = input.value ? 'visible' : 'hidden';
   $id('doctorList').innerHTML = list.length ? list.map(d => `
@@ -211,12 +212,12 @@ async function loadDirectory(force) {
   DOCS.length = 0;
   // Имя, специальность, город и т. п. пишут сами врачи при регистрации: экранируем один раз здесь, в шаблонах — как есть.
   const H = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  rows = rows.map(x => ({ ...x, name: H(x.name), specialty: H(x.specialty), city: H(x.city), address: H(x.address), phone: H(x.phone), hours: H(x.hours), nick: H(x.nick),
+  rows = rows.map(x => ({ ...x, name: H(x.name), specialty: H(x.specialty), extra: (x.specialtiesExtra || []).map(H), city: H(x.city), address: H(x.address), phone: H(x.phone), hours: H(x.hours), nick: H(x.nick),
     education: (x.education || []).map(e => ({ title: H(e.title), place: H(e.place), year: e.year })) }));
   rows.forEach((x, i) => {
     const w = String(x.name || '').trim().split(/\s+/), clinic = x.kind === 'clinic';
     DOCS.push({ id: i, uid: x.id, org: clinic, kind: x.kind, full: x.name || 'Без имени', short: clinic ? x.name : w.slice(0, 2).join(' ') || 'Врач',
-      spec: clinic ? 'Медцентр' : (x.specialty || 'Врач'), city: x.city, exp: x.experience || 0, nick: x.nick, plan: PLAN_MAP[x.plan] || 'free',
+      spec: clinic ? 'Медцентр' : (x.specialty || 'Врач'), specs: clinic ? [] : [x.specialty || 'Врач', ...(x.extra || [])], city: x.city, exp: x.experience || 0, nick: x.nick, plan: PLAN_MAP[x.plan] || 'free',
       rating: x.rating || 0, reviews: x.reviews || 0, address: x.address, phone: x.phone, hours: x.hours, bio: x.bio, education: x.education || [],
       verified: x.verified, celebrity: x.celebrity, photo: x.avatar, staffU: x.staff || [], staff: [], me: !!x.me, online: !!x.online });
     idx.set(x.id, i);
@@ -245,7 +246,7 @@ const row = (ico, title, sub, cls = '', attrs = '') => `
 let curDoc = null, staffQ = '', staffSpec = '';
 const pStack = [];
 function renderStaff() {
-  const list = ((curDoc && curDoc.org ? curDoc : CLINIC)?.staff || []).map(i => DOCS[i]).filter(Boolean).filter(d => (!staffSpec || d.spec === staffSpec) && (!staffQ || `${d.full} ${d.spec}`.toLowerCase().includes(staffQ)));
+  const list = ((curDoc && curDoc.org ? curDoc : CLINIC)?.staff || []).map(i => DOCS[i]).filter(Boolean).filter(d => (!staffSpec || hasSpec(d, staffSpec)) && (!staffQ || `${d.full} ${specsOf(d).join(" ")}`.toLowerCase().includes(staffQ)));
   $id('staffCount').textContent = list.length;
   $id('staffList').innerHTML = list.length ? list.map((d, i) => `
     <article class="review cdoc glass">
@@ -295,7 +296,7 @@ function fillProfile(d) {
   $id('pSub').innerHTML = `${subOf(d)}, рейтинг ${rate(d)}`;
   $id('pVerified').textContent = d.uid && !d.verified ? 'Документы ещё не проверены HealKap' : d.org ? 'Лицензия проверена!' : 'Документы проверены!';
   $id('pVerified').classList.toggle('unverified', !!(d.uid && !d.verified));
-  $id('pRating').innerHTML = d.reviews ? `<b>${d.reviews.toLocaleString('en-US')} ${revWord(d.reviews)}</b><small>Средний рейтинг: <em>${d.rating} ${icon('star')}</em></small>` : `<b>Отзывов пока нет</b><small>Станьте первым, кто оставит отзыв</small>`;
+  $id('pRating').innerHTML = d.reviews ? `<b>${d.reviews.toLocaleString('en-US')} ${revWord(d.reviews)}</b><small>Средний рейтинг: <em>${d.rating} ${icon('star')}</em></small>` : `<b>Отзывов пока нет</b><small>Отзыв можно оставить после приёма или заказа</small>`;
 
   const tabs = d.org ? [['posts', 'Посты'], ['gallery', 'Галерея'], ['about', 'О нас'], ['services', 'Услуги'], ['reviews', 'Отзывы']]
     : [['posts', 'Посты'], ['gallery', 'Галерея'], ['about', 'О враче'], ['reviews', 'Отзывы']];
@@ -307,20 +308,34 @@ function fillProfile(d) {
 
   $id('profilePosts').innerHTML = POSTS.filter(p => p.by === d.id).sort((x, y) => x.days - y.days).map(post).join('');
 
-  $id('reviews').innerHTML = REVIEWS.map((t, i) => `
-    <article class="review glass">
+  // Отзывы — настоящие, прошедшие модерацию: их оставляют пациенты и покупатели по окончании приёма или заказа.
+  const rvBox = $id('reviews');
+  rvBox.innerHTML = d.uid ? '<div class="empty glass"><small>Загружаем отзывы…</small></div>' : '';
+  if (d.uid) fetch(`/api/public/profiles/${d.uid}/reviews`).then(r => (r.ok ? r.json() : [])).catch(() => []).then(list => {
+    if (curDoc !== d) return;
+    if (list.length && list.length !== d.reviews) {
+      d.reviews = list.length; d.rating = Math.round(list.reduce((a, r) => a + r.rating, 0) / list.length * 10) / 10;
+      $id('pRating').innerHTML = `<b>${d.reviews.toLocaleString('en-US')} ${revWord(d.reviews)}</b><small>Средний рейтинг: <em>${d.rating} ${icon('star')}</em></small>`;
+    }
+    const ago = t => { const n = Math.max(0, Math.floor((Date.now() - new Date(t)) / 864e5)); return n === 0 ? 'сегодня' : n === 1 ? 'вчера' : n < 30 ? `${n} дн. назад` : new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }); };
+    const E = v => String(v || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const offBtn = window.hkOfflineReview && window.hkOfflineReview.can(d) ? `<button type="button" class="rvo-open glass" id="rvoOpen"><b>Были на приёме вне HealKap?</b><small>Оставьте отзыв и приложите консультативный лист — после проверки он появится здесь</small></button>` : '';
+    rvBox.innerHTML = offBtn + (list.length ? list.map(r => `
+    <article class="review glass" data-review="${r.id}">
       <div class="review-head">
-        <span class="ava">${personAva(PEOPLE[i])}</span>
-        <span class="who"><b>${PEOPLE[i].n}</b><small>${PEOPLE[i].from}</small></span>
+        <span class="ava"><i class="rv-ini">${E((r.author || '?')[0])}</i></span>
+        <span class="who"><b>${E(r.author)}</b><small>${r.kind === 'order' ? 'Покупка в маркетплейсе' : r.kind === 'visit' ? 'Приём подтверждён документом' : r.kind === 'appointment' ? (d.org ? 'Визит в медцентр' : 'Приём у врача') : 'Отзыв'}</small></span>
         <button class="more" aria-label="Ещё">${icon('more')}</button>
       </div>
-      <p>${clip(t, 104)}</p>
-      <div class="review-foot"><span>${[3, 5, 8, 12][i]} дн. назад</span>${stars(i === 2 ? 5 : 4, 'Оценка:')}</div>
-    </article>`).join('');
+      <p>${E(r.body).replace(/\n/g, '<br>')}</p>
+      <div class="review-foot"><span>${ago(r.created_at)}</span>${stars(r.rating, 'Оценка:')}</div>
+    </article>`).join('') : `<div class="empty glass"><b>Отзывов пока нет</b><small>Отзыв появится после приёма или заказа и проверки модератором</small></div>`);
+    const ob = $id('rvoOpen'); if (ob) ob.onclick = () => window.hkOfflineReview.open(d);
+  });
 
   if (d.org) {
     staffQ = staffSpec = '';
-    const sp = [...new Set(d.staff.map(i => DOCS[i].spec))];
+    const sp = [...new Set(d.staff.flatMap(i => specsOf(DOCS[i])))];
     $id('aboutPanel').innerHTML =
       (d.phone ? row('phone', 'Номер телефона', d.phone, 'blue', `data-action="call-profile"`) : '') +
       (d.hours ? row('clock', 'График работы', d.hours, 'green', `data-info="${d.hours}"`) : '') +

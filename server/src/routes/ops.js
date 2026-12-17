@@ -30,7 +30,7 @@ export default async function (app) {
   app.get('/accounts', { preHandler: perm('accounts'), schema: { querystring: { type: 'object', properties: { kind: { enum: ['doctor', 'patient', 'clinic'] }, q: str(80), limit: { type: 'integer', minimum: 1, maximum: 200 } } } } }, async (req) => {
     const ps = personSearch(cfg.hmacKey, req.query.q, 'u', 2);
     return (await db.query(
-      `SELECT u.id, u.display_name, u.role, u.status, u.created_at, u.deleted_at, u.purge_at, p.verified, p.verify_status,
+      `SELECT u.id, u.display_name, u.role, u.status, u.created_at, u.deleted_at, u.purge_at, p.verified, p.verify_status, u.totp_secret IS NOT NULL AS twofa,
               CASE WHEN u.role IN ('doctor','clinic') THEN coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = u.id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') END AS plan
          FROM users u LEFT JOIN profiles p ON p.user_id = u.id
         WHERE u.role NOT IN ('superadmin','admin') AND ($1::text IS NULL OR u.role = $1)
@@ -68,6 +68,20 @@ export default async function (app) {
   const accSchema = { params: idParams, body: { type: 'object', required: ['reason'], properties: { reason: str(500) } } };
   app.post('/accounts/:id/block', { preHandler: owner({ stepup: true }), schema: accSchema }, (req) => setAccountStatus(req, 'active', 'suspended', 'account.block'));
   app.post('/accounts/:id/unblock', { preHandler: owner({ stepup: false }), schema: accSchema }, (req) => setAccountStatus(req, 'suspended', 'active', 'account.unblock'));
+
+  // Сбросить двухфакторную защиту (человек потерял телефон и резервные коды) — только супер админ, с проверкой ключом и причиной.
+  app.post('/accounts/:id/2fa-reset', { preHandler: owner({ stepup: true }), schema: accSchema }, async (req) => {
+    const reason = validateReason(req.body?.reason);
+    return tx(db, async (q) => {
+      const r = await q.query(`UPDATE users SET totp_secret = NULL, totp_pending = NULL, totp_enabled_at = NULL, totp_last_step = NULL, totp_backup = '{}'
+        WHERE id = $1 AND role IN ('patient','doctor','clinic') AND totp_secret IS NOT NULL RETURNING id`, [req.params.id]);
+      if (!r.rows[0]) throw new HttpError(404, 'not_found');
+      await q.query('DELETE FROM mfa_tickets WHERE user_id = $1', [req.params.id]);
+      await audit(q, { req, action: 'account.2fa_reset', targetType: 'user', targetId: req.params.id, reason });
+      await notify(q, app, req.params.id, { kind: 'twofa_reset', title: 'Двухфакторная защита выключена', body: 'Администрация HealKap сбросила защиту по вашей просьбе. Включите её снова в разделе «Пароль и безопасность».' });
+      return { ok: true };
+    });
+  });
 
   // Удалить: аккаунт сразу перестаёт работать и пропадает из приложения; через 30 дней сервер стирает его полностью.
   app.post('/accounts/:id/delete', { preHandler: owner({ stepup: true }), schema: accSchema }, async (req) => {

@@ -87,7 +87,7 @@ export class Client {
   constructor(app) { this.app = app; this.jar = {}; }
   async req(method, url, body, ctype) {
     const res = await this.app.inject({
-      method, url, payload: body,
+      method, url, payload: body, ...(this.ip ? { remoteAddress: this.ip } : {}),
       headers: { ...(ctype ? { 'content-type': ctype } : {}), 'x-hk-csrf': '1', origin: ORIGIN, cookie: Object.entries(this.jar).map(([k, v]) => `${k}=${v}`).join('; ') },
     });
     for (const c of res.cookies) { if (c.value) this.jar[c.name] = c.value; else delete this.jar[c.name]; }

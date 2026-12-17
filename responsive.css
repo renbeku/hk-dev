@@ -1456,3 +1456,133 @@ select.mf-in option{color:#000}
 .profile-name .nm-last{white-space:nowrap}
 .profile-name .nm-last .badge{display:inline-block;width:22PX;height:22PX;margin-left:6PX;vertical-align:-3PX}
 .profile-name .nm-last .badge:empty{display:none}
+
+/* ===== специальности врача на экране «Изменить данные» ===== */
+.pi-row.pi-spec select{font-weight:600}
+.spec-chips{display:flex;flex-wrap:wrap;gap:8PX;margin-top:8PX}
+.spec-chip{display:inline-flex;align-items:center;gap:8PX;height:34PX;padding:0 8PX 0 14PX;border:0;border-radius:999PX;color:#fff;font:inherit;font-size:14PX;font-weight:600;
+  background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.06));box-shadow:inset 0 0 0 1PX rgba(255,255,255,.18);max-width:100%}
+.spec-chip i{display:grid;place-items:center;width:22PX;height:22PX;border-radius:50%;background:rgba(255,255,255,.14);font-style:normal;font-size:15PX;line-height:1;opacity:.85}
+.spec-chip:active{transform:scale(.96)}
+.spec-none{display:block;font-size:13PX;color:var(--sub)}
+.spec-add{position:relative;display:flex!important;align-items:center;gap:8PX;height:40PX;margin-top:10PX;color:#ff9a4d;font-size:15PX;cursor:pointer}
+.spec-add[hidden]{display:none!important}
+.spec-add svg{width:20PX;height:20PX}
+.spec-add b{font-weight:600}
+.pi-row .spec-add select{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+
+/* ===== обязательный отзыв: окно поверх приложения, без кнопки закрытия ===== */
+.rvg{position:absolute;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:calc(env(safe-area-inset-top) + 16PX) 16PX calc(env(safe-area-inset-bottom) + 16PX);
+  background:rgba(0,0,0,.72);animation:rvgIn .25s ease}
+.rvg[hidden]{display:none}
+@keyframes rvgIn{from{opacity:0}to{opacity:1}}
+.rvg-card{position:relative;width:100%;max-width:420PX;max-height:100%;overflow-y:auto;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6PX;
+  padding:26PX 22PX 20PX;border-radius:36PX;color:#fff;scrollbar-width:none;
+  background:radial-gradient(130% 70% at 50% 0%,rgba(255,150,80,.16),rgba(255,255,255,0) 60%),#1a110c;
+  box-shadow:0 0 0 1PX rgba(255,255,255,.14),0 24PX 60PX rgba(0,0,0,.55);animation:rvgUp .35s cubic-bezier(.2,.9,.3,1.15)}
+@keyframes rvgUp{from{transform:translateY(24PX) scale(.97);opacity:0}to{transform:none;opacity:1}}
+.rvg-ava{width:72PX;height:72PX;border-radius:50%;overflow:hidden;display:grid;place-items:center;flex:none;background:rgba(255,255,255,.1);box-shadow:0 0 0 2PX rgba(255,200,120,.55)}
+.rvg-ava img,.rvg-ava .ava,.rvg-ava>*{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.rvg-ava i{display:grid;place-items:center;font-style:normal;font-size:28PX;font-weight:700}
+.rvg-card h3{margin:8PX 0 0;font-size:22PX;font-weight:700;letter-spacing:-.2PX}
+.rvg-sub{margin:0;font-size:14PX;line-height:1.4;color:rgba(255,255,255,.7);max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.rvg-sub{width:100%}
+.rvg-sub b,.rvg-sub span{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rvg-sub b{color:#fff;font-weight:600;font-size:16PX;margin-bottom:2PX}
+.rvg-stars{display:flex;gap:6PX;margin-top:12PX}
+.rvg-stars button{width:50PX;height:50PX;padding:0;border:0;background:none;display:grid;place-items:center;color:rgba(255,255,255,.22);transition:transform .18s cubic-bezier(.3,1.6,.5,1),color .15s}
+.rvg-stars button svg{width:40PX;height:40PX;fill:currentColor}
+.rvg-stars button.on{color:#ffc53d;filter:drop-shadow(0 0 10PX rgba(255,190,60,.45))}
+.rvg-stars button:active{transform:scale(.86)}
+.rvg-word{min-height:22PX;font-size:16PX;font-weight:600;color:#ffd27a}
+.rvg-card textarea{width:100%;margin-top:8PX;padding:14PX 16PX;border:0;border-radius:22PX;resize:none;outline:0;font:inherit;font-size:16PX;line-height:1.4;color:#fff;
+  background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1PX rgba(255,255,255,.14)}
+.rvg-card textarea:focus{box-shadow:inset 0 0 0 1.5PX rgba(255,170,90,.7)}
+.rvg-count{align-self:flex-end;font-size:12.5PX;color:rgba(255,255,255,.5)}
+.rvg-count.ok{color:rgba(120,220,140,.85)}
+.rvg-send{margin-top:8PX}
+.rvg-send:disabled{opacity:.4}
+.rvg-note{margin:4PX 0 0;font-size:12.5PX;line-height:1.4;color:rgba(255,255,255,.5)}
+.review .ava .rv-ini{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;font-style:normal;font-weight:700;font-size:17PX;color:#fff;background:linear-gradient(135deg,#c2652a,#7a3414)}
+
+/* ===== «Моя страница» врача / медцентра ===== */
+#screen-mypage .tg-h{margin:18PX 6PX 8PX}
+#screen-mypage .pi-row textarea{display:block;width:100%;margin-top:4PX;padding:0;border:0;outline:0;background:none;resize:none;color:#fff;font:inherit;font-size:16PX;line-height:1.4}
+#screen-mypage .pi-row[hidden]{display:none}
+.mp-cat{margin-bottom:10PX;padding-top:8PX!important;padding-bottom:8PX!important}
+.mp-cat-h,.mp-item{display:flex;align-items:center;gap:8PX}
+.mp-cat-h{padding:6PX 0 8PX;border-bottom:1PX solid rgba(116,116,116,.24)}
+.mp-cat-t{flex:1;min-width:0;height:34PX;border:0;outline:0;background:none;color:#fff;font:inherit;font-size:16PX;font-weight:700}
+.mp-item{padding:6PX 0;border-bottom:1PX solid rgba(116,116,116,.16)}
+.mp-item input{height:40PX;min-width:0;border:0;outline:0;border-radius:14PX;padding:0 12PX;background:rgba(255,255,255,.06);color:#fff;font:inherit;font-size:15PX}
+.mp-item input[data-f=name]{flex:1}
+.mp-item input[data-f=price]{width:96PX;flex:none;text-align:right}
+.mp-x{flex:none;width:32PX;height:32PX;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:rgba(255,255,255,.8);font-size:18PX;line-height:1;display:grid;place-items:center}
+.mp-add{display:flex;align-items:center;gap:8PX;height:42PX;padding:0 4PX;border:0;background:none;color:#ff9a4d;font:inherit;font-size:15PX;font-weight:600}
+.mp-add svg{width:20PX;height:20PX}
+.mp-add-cat{margin:2PX 6PX 0}
+.mp-grp{margin-bottom:10PX;padding-top:6PX!important;padding-bottom:6PX!important}
+.mp-cap{margin:8PX 0 4PX;font-size:13PX;font-weight:600;color:#ffd27a}
+.mp-peer{display:flex;align-items:center;gap:12PX;padding:10PX 0}
+.mp-peer+.mp-peer{border-top:1PX solid rgba(116,116,116,.2)}
+.mp-ava{width:44PX;height:44PX;flex:none;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:linear-gradient(135deg,#c2652a,#7a3414)}
+.mp-ava img{width:100%;height:100%;object-fit:cover}
+.mp-ava i{font-style:normal;font-weight:700;font-size:18PX;color:#fff}
+.mp-pt{flex:1;min-width:0}
+.mp-pt b,.mp-pt small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mp-pt b{font-size:15.5PX;font-weight:600}
+.mp-pt small{font-size:13PX;color:var(--sub)}
+.mp-acts{display:flex;gap:6PX;flex:none}
+.mp-peer.inc{flex-wrap:wrap}
+.mp-peer.inc .mp-acts{width:100%;padding-left:56PX}
+.mp-peer.inc .mp-btn{flex:1}
+.mp-st{text-align:right;font-size:13.5PX}
+.mp-btn{flex:none;height:34PX;padding:0 14PX;border:0;border-radius:999PX;background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:14PX;font-weight:600}
+.mp-btn.ok{background:#0a84ff}
+.mp-btn.danger{background:rgba(255,69,58,.85)}
+.mp-btn:disabled{opacity:.5}
+.mp-st{font-style:normal;font-weight:600}
+.mp-st.wait{color:#ffd27a}.mp-st.off{color:#ff8a80}
+.mp-empty{margin:10PX 0;font-size:14PX;line-height:1.4;color:var(--sub)}
+.mp-find .pi-row{border:0}
+/* Отзыв о приёме вне HealKap */
+.rvo-x{position:absolute;top:14PX;right:14PX;width:34PX;height:34PX;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;font-size:22PX;line-height:1;display:grid;place-items:center}
+.rvo-date{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12PX;margin-top:10PX;padding:0 16PX;height:50PX;border-radius:18PX;background:rgba(255,255,255,.07);font-size:15PX}
+.rvo-date span{color:rgba(255,255,255,.7)}
+.rvo-date input{flex:1;min-width:0;border:0;background:none;color:#fff;font:inherit;font-size:16PX;text-align:right;color-scheme:dark;outline:0}
+.rvo-docs{width:100%;margin-top:8PX;padding:14PX 16PX;border-radius:22PX;background:rgba(255,255,255,.05);text-align:left;box-shadow:inset 0 0 0 1PX rgba(255,255,255,.08)}
+.rvo-docs>b{display:block;font-size:15PX;font-weight:600}
+.rvo-docs>small{display:block;margin:4PX 0 6PX;font-size:12.5PX;line-height:1.4;color:rgba(255,255,255,.55)}
+.rvo-file{display:flex;align-items:center;gap:10PX;padding:8PX 0;border-top:1PX solid rgba(255,255,255,.08)}
+.rvo-ic{flex:none;width:36PX;height:36PX;border-radius:10PX;display:grid;place-items:center;font-size:10.5PX;font-weight:700;letter-spacing:.3PX;background:rgba(255,150,80,.18);color:#ffb27a}
+.rvo-fn{flex:1;min-width:0;font-size:14PX;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rvo-file small{flex:none;font-size:12PX;color:rgba(255,255,255,.5)}
+.rvo-file button{flex:none;width:28PX;height:28PX;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;font-size:17PX;line-height:1;display:grid;place-items:center}
+.rvo-add{display:flex;align-items:center;gap:8PX;height:42PX;color:#ff9a4d;font-size:15PX;font-weight:600;cursor:pointer}
+.rvo-add[hidden]{display:none}
+.rvo-add svg{width:20PX;height:20PX}
+.rvo-open{display:block;width:100%;margin:0 0 12PX;padding:14PX 18PX;border:0;border-radius:24PX;text-align:left;color:#fff;font:inherit}
+.rvo-open b{display:block;font-size:15.5PX;font-weight:600}
+.rvo-open small{display:block;margin-top:3PX;font-size:13PX;line-height:1.35;color:var(--sub)}
+.rvo .rvg-card>*{flex:none}
+.rvo .rvg-card textarea{min-height:112PX}
+/* Вход: второй шаг (код из приложения-аутентификатора) */
+.au-code[hidden],.au-form[hidden],.au-cta[hidden]{display:none}
+/* Двухфакторная защита в «Пароль и безопасность» */
+.st-rowbtn{display:flex;width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;border-top:1PX solid rgba(255,255,255,.08)}
+.st-rowbtn[hidden]{display:none}
+.tfa-steps{margin:0 0 14PX;padding-left:22PX;font-size:14.5PX;line-height:1.45;color:rgba(255,255,255,.8)}
+.tfa-steps li+li{margin-top:4PX}
+.tfa-qr{width:224PX;height:224PX;margin:0 auto 12PX;padding:12PX;border-radius:24PX;background:#fff;box-shadow:0 10PX 30PX rgba(0,0,0,.35)}
+.tfa-qr img{display:block;width:200PX;height:200PX}
+.tfa-open{display:flex;align-items:center;justify-content:center;text-decoration:none;color:#fff;margin-bottom:12PX}
+.tfa-key{display:flex;align-items:center;gap:10PX;flex-wrap:wrap;margin-bottom:14PX;padding:12PX 16PX;border-radius:18PX;background:rgba(255,255,255,.06)}
+.tfa-key small{width:100%;font-size:12.5PX;color:rgba(255,255,255,.55)}
+.tfa-key code{flex:1;min-width:0;font:600 15PX/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.5PX;word-break:break-all;color:#fff}
+.tfa-key button{flex:none;height:32PX;padding:0 12PX;border:0;border-radius:999PX;background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:13.5PX;font-weight:600}
+.tfa-code{text-align:center;font-size:20PX!important;letter-spacing:4PX;font-variant-numeric:tabular-nums}
+.tfa-done{text-align:center;margin-bottom:10PX}
+.tfa-done b{display:block;font-size:19PX;margin-bottom:4PX;color:#5fd07f}
+.tfa-codes{display:grid;grid-template-columns:1fr 1fr;gap:8PX;margin:4PX 0 14PX}
+.tfa-codes code{display:block;padding:10PX 0;border-radius:14PX;background:rgba(255,255,255,.07);text-align:center;font:600 15.5PX/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:1PX;color:#fff}
+.tfa-codes+.st-btn{margin-bottom:8PX}

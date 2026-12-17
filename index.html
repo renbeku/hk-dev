@@ -198,6 +198,7 @@
           <button class="set-row pro-only" data-action="cab" data-cab="myproducts"><span class="set-ico"><svg><use href="#i-bag"/></svg></span><b>Мои товары</b><small id="cntMyProd"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row pro-only" data-action="cab" data-cab="sales"><span class="set-ico"><svg><use href="#i-docs"/></svg></span><b>Заказы покупателей</b><small id="cntSales"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row" data-action="cab" data-cab="appointments"><span class="set-ico"><svg><use href="#i-calendar"/></svg></span><b>Мои записи</b><small id="cntAppt"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
+          <button class="set-row pro-only" data-action="cab" data-cab="mypage"><span class="set-ico"><svg><use href="#i-user"/></svg></span><b>Моя страница</b><small id="cntPage"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row pro-only" data-action="cab" data-cab="diplomas"><span class="set-ico"><svg><use href="#i-folder"/></svg></span><b>Дипломы и сертификаты</b><small id="cntDipl"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row patient-only" data-action="cab" data-cab="mydocs"><span class="set-ico"><svg><use href="#i-folder"/></svg></span><b>Мои документы</b><small id="cntDocs"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row" data-action="cab" data-cab="orders"><span class="set-ico"><svg><use href="#i-bag"/></svg></span><b>Мои заказы</b><small id="cntOrd"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
@@ -339,8 +340,36 @@
           <label class="pi-row"><span>Телефон</span><input name="phone" type="tel" inputmode="tel" autocomplete="tel"></label>
           <label class="pi-row"><span>Email</span><input name="email" type="email" inputmode="email" autocomplete="email"></label>
           <label class="pi-row"><span>Город</span><input name="city" autocomplete="address-level2"></label>
+          <label class="pi-row pi-spec" hidden><span>Основная специальность</span><select id="piSpec0" aria-label="Основная специальность"></select></label>
+          <div class="pi-row pi-spec" hidden><span>Дополнительные специальности</span><div class="spec-chips" id="piSpecChips"></div>
+            <label class="spec-add" id="piSpecAddL"><svg><use href="#i-plus"/></svg><b>Добавить специальность</b><select id="piSpecAdd" aria-label="Добавить специальность"></select></label></div>
         </form>
         <button class="pill glass pi-save" type="submit" form="piForm">Сохранить</button>
+      </div>
+    </section>
+
+    <!-- МОЯ СТРАНИЦА (врач или медцентр): описание, контакты, услуги, место работы -->
+    <section class="screen cab" id="screen-mypage" data-screen="mypage">
+      <div class="scroll">
+        <header class="topbar">
+          <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
+          <h1 class="set-title">Моя страница</h1>
+        </header>
+        <div class="pi-note" id="mpNote" hidden></div>
+        <h4 class="tg-h">О странице</h4>
+        <form class="pi frost" id="mpForm" novalidate>
+          <label class="pi-row"><span id="mpBioL">О себе</span><textarea name="bio" rows="4" maxlength="3000" placeholder="Расскажите пациентам о себе: опыт, подход, чем помогаете"></textarea></label>
+          <label class="pi-row mp-doc"><span>Стаж, лет</span><input name="experienceYears" type="number" inputmode="numeric" min="0" max="80" placeholder="Например, 10"></label>
+          <label class="pi-row"><span>Адрес приёма</span><input name="address" maxlength="200" autocomplete="street-address" placeholder="Город, улица, дом"></label>
+          <label class="pi-row"><span>Телефон для пациентов</span><input name="publicPhone" type="tel" inputmode="tel" maxlength="40" placeholder="+374 XX XXX XXX"></label>
+          <label class="pi-row"><span>График работы</span><input name="hours" maxlength="120" placeholder="Пн–Пт 9:00–18:00"></label>
+          <label class="pi-row"><span>Языки</span><input name="languages" maxlength="200" placeholder="Русский, Армянский, Английский"></label>
+        </form>
+        <h4 class="tg-h">Услуги и цены</h4>
+        <div class="mp-svc" id="mpSvc"></div>
+        <button class="pill glass pi-save" id="mpSave" type="button">Отправить на проверку</button>
+        <h4 class="tg-h" id="mpWorkH">Место работы</h4>
+        <div class="mp-work" id="mpWork"></div>
       </div>
     </section>
 
@@ -542,6 +571,7 @@
 <script src="app.js"></script>
 <script src="messenger.js"></script>
 <script src="cabinet.js"></script>
+<script src="mypage.js"></script>
 <script src="sheets.js"></script>
 <script src="schedule.js"></script>
 <script src="notifs.js"></script>

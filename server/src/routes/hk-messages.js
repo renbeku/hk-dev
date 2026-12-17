@@ -83,7 +83,7 @@ export default async function (app) {
   // Списки для кнопок «Специальность» и «Город».
   app.get('/panel/hk/facets', { preHandler: owner() }, async () => ({
     adminRoles: (await db.query(`SELECT r.id, r.name, count(u.id)::int n FROM admin_roles r LEFT JOIN admin_profiles ap ON ap.role_id = r.id LEFT JOIN users u ON u.id = ap.user_id AND u.status = 'active' GROUP BY r.id ORDER BY r.name`)).rows,
-    specialties: (await db.query(`SELECT p.specialty AS name, count(*)::int n FROM profiles p JOIN users u ON u.id = p.user_id WHERE u.status = 'active' AND p.specialty <> '' GROUP BY 1 ORDER BY 1`)).rows,
+    specialties: (await db.query(`SELECT s AS name, count(DISTINCT p.user_id)::int n FROM profiles p JOIN users u ON u.id = p.user_id, unnest(array_prepend(p.specialty, p.specialties_extra)) s WHERE u.status = 'active' AND s <> '' GROUP BY 1 ORDER BY 1`)).rows,
     cities: (await db.query(`SELECT city AS name, count(*)::int n FROM users WHERE status = 'active' AND city <> '' GROUP BY 1 ORDER BY 1`)).rows,
   }));
 
@@ -133,7 +133,7 @@ export default async function (app) {
       AND ((cardinality($1::text[]) = 0 AND NOT $2::boolean AND cardinality($3::uuid[]) = 0) OR u.role = ANY($1::text[])
            OR (u.role = 'admin' AND ($2::boolean OR EXISTS (SELECT 1 FROM admin_profiles ap WHERE ap.user_id = u.id AND ap.role_id = ANY($3::uuid[])))))
       AND (cardinality($4::text[]) = 0 OR u.city = ANY($4::text[]))
-      AND (cardinality($5::text[]) = 0 OR u.id IN (SELECT user_id FROM profiles WHERE specialty = ANY($5::text[])))`,
+      AND (cardinality($5::text[]) = 0 OR u.id IN (SELECT user_id FROM profiles WHERE specialty = ANY($5::text[]) OR specialties_extra && $5::text[]))`,
       args: [a.roles.filter((r) => r !== 'admin'), a.roles.includes('admin'), a.adminRoleIds, a.cities, a.specialties] };
   };
   async function count(q, a) { const { sql, args } = audSql(a); return (await q.query(`SELECT count(*)::int n FROM users u WHERE ${sql}`, args)).rows[0].n; }

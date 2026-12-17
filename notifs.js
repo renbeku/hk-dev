@@ -225,7 +225,7 @@
     const row = e.target.closest('[data-nf]'); if (!row) return;
     const n = items[+row.dataset.nf]; if (!n || !n.open) return;
     document.getElementById('shClose')?.click();
-    const cab = { personal: 'personal', schedule: 'schedule', appointments: 'appointments', myproducts: 'myproducts', sales: 'sales', orders: 'orders' }[n.open];
+    const cab = { personal: 'personal', schedule: 'schedule', appointments: 'appointments', myproducts: 'myproducts', sales: 'sales', orders: 'orders', mypage: 'mypage' }[n.open];
     setTimeout(() => {
       if (cab) { const b = document.querySelector(`[data-action="cab"][data-cab="${cab}"]`); if (b) b.click(); }
       else if (n.open === 'feed' && window.show) window.show('feed');

@@ -30,6 +30,8 @@ import schedule from './routes/schedule.js';
 import profileChanges from './routes/profile-changes.js';
 import notifications from './routes/notifications.js';
 import market from './routes/market.js';
+import reviews from './routes/reviews.js';
+import workplaces from './routes/workplaces.js';
 import { purgeExpired } from './purge.js';
 
 export async function buildApp(cfg, db, { logger = true } = {}) {
@@ -110,6 +112,8 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   await app.register(profileChanges, { prefix: '/api' });
   await app.register(notifications, { prefix: '/api' });
   await app.register(market, { prefix: '/api' });
+  await app.register(reviews, { prefix: '/api' });
+  await app.register(workplaces, { prefix: '/api' });
 
   // Раз в час стираем аккаунты, у которых прошло 30 дней после удаления (и один раз вскоре после запуска).
   if (cfg.purgeJob !== false) {

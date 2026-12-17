@@ -4,7 +4,7 @@
 // Дату рождения человек не меняет: она задаётся при регистрации. Исправить её может только владелец или админ с правом «accounts».
 import { hmac, encrypt } from '../crypto.js';
 import { audit, tx, HttpError, validateReason, maskPhone, maskEmail } from '../lib.js';
-import { RESERVED, nickAllowed } from './profiles.js';
+import { RESERVED, nickAllowed, pageBody } from './profiles.js';
 import { notify } from '../notify.js';
 
 const uuid = { type: 'string', format: 'uuid' };
@@ -40,6 +40,35 @@ export async function upsertChange(q, userId, patch = {}, photo = null) {
     [userId, JSON.stringify(data), ph?.photo ?? null, ph?.mime ?? null, ph?.remove ?? false])).rows[0].id;
 }
 
+/** Названия специальностей из справочника (активные), на русском. */
+export const specCatalog = async (q) => (await q.query(`SELECT coalesce(names->>'ru', slug) AS n FROM specialties WHERE active ORDER BY sort, n`)).rows.map((r) => r.n);
+/** Специальности врача: основная + дополнительные. */
+export const mySpecs = async (q, uid) => {
+  const p = (await q.query('SELECT specialty, specialties_extra FROM profiles WHERE user_id = $1', [uid])).rows[0];
+  return p ? [p.specialty, ...(p.specialties_extra || [])].filter(Boolean) : [];
+};
+
+// Поля страницы врача или медцентра, которые человек заполняет сам (через модерацию).
+const PAGE_KEYS = ['bio', 'experienceYears', 'address', 'publicPhone', 'hours', 'languages', 'services'];
+const PAGE_COL = { bio: 'bio', experienceYears: 'experience_years', address: 'address', publicPhone: 'public_phone', hours: 'hours', languages: 'languages', services: 'services' };
+const pageSchema = { type: 'object', additionalProperties: false, properties: Object.fromEntries(PAGE_KEYS.map((k) => [k, pageBody.properties[k]])) };
+const cleanTxt = (v) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim();
+/** Текущее содержимое страницы в форме, как его присылает приложение. */
+export const pageOf = (p) => ({ bio: p.bio || '', experienceYears: p.experience_years ?? null, address: p.address || '', publicPhone: p.public_phone || '', hours: p.hours || '',
+  languages: p.languages || [], services: p.services || [] });
+/** Сравнение без учёта порядка ключей (jsonb хранит ключи в своём порядке). */
+const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((y) => [y, x[y]])) : x));
+const normPage = (b) => {
+  const o = {};
+  for (const k of PAGE_KEYS) if (b[k] !== undefined) {
+    if (k === 'experienceYears') o[k] = b[k] ?? null;
+    else if (k === 'languages') o[k] = [...new Set(b[k].map(cleanTxt).filter(Boolean))];
+    else if (k === 'services') o[k] = b[k].map((c) => ({ title: cleanTxt(c.title), items: c.items.map((i) => ({ name: cleanTxt(i.name), note: cleanTxt(i.note), price: i.price ?? null })).filter((i) => i.name) })).filter((c) => c.title && c.items.length);
+    else o[k] = cleanTxt(b[k]);
+  }
+  return o;
+};
+
 export default async function (app) {
   const { db, cfg } = app;
   const auth = () => app.appAuth();
@@ -60,12 +89,36 @@ export default async function (app) {
       email: { anyOf: [{ type: 'string', format: 'email', maxLength: 120 }, { type: 'string', maxLength: 0 }] },
       sex: { enum: ['Женский', 'Мужской'] },
       login: { type: 'string', pattern: '^[A-Za-z0-9_]{3,16}$' },
+      // Специальности врача: первая — основная, остальные (до 4) — дополнительные. Только из справочника HealKap.
+      specialties: { type: 'array', minItems: 1, maxItems: 5, uniqueItems: true, items: { type: 'string', minLength: 2, maxLength: 80, pattern: nameRe } },
+      page: pageSchema,
       birth: {}, // дату рождения изменить нельзя
     } } },
   }, async (req) => {
     if ('birth' in req.body) throw new HttpError(400, 'birth_locked');
     if ('sex' in req.body && req.auth.user.role !== 'patient') throw new HttpError(400, 'sex_patient_only');
-    const patch = Object.fromEntries(Object.entries(req.body).map(([k, v]) => [k, String(v).trim()]).filter(([, v]) => v));
+    const { specialties, page, ...rest } = req.body;
+    const patch = Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, String(v).trim()]).filter(([, v]) => v));
+    if (page) {
+      if (!isPro(req.auth.user)) throw new HttpError(400, 'pro_only');
+      const cur = (await db.query('SELECT * FROM profiles WHERE user_id = $1', [req.auth.user.id])).rows[0];
+      if (!cur) throw new HttpError(404, 'not_found');
+      const now = pageOf(cur), want = normPage(page);
+      if (req.auth.user.role === 'clinic') delete want.experienceYears;
+      const diff = Object.fromEntries(Object.entries(want).filter(([k, v]) => canon(v) !== canon(now[k])));
+      if (Object.keys(diff).length) {
+        const prev = (await db.query(`SELECT data->'page' AS page FROM profile_change_requests WHERE user_id = $1 AND status = 'pending'`, [req.auth.user.id])).rows[0]?.page || {};
+        patch.page = { ...prev, ...diff };
+      }
+    }
+    if (specialties) {
+      if (req.auth.user.role !== 'doctor') throw new HttpError(400, 'doctor_only');
+      const list = specialties.map((x) => x.trim());
+      const cat = await specCatalog(db);
+      if (cat.length && list.some((x) => !cat.includes(x))) throw new HttpError(400, 'bad_specialty');
+      const cur = await mySpecs(db, req.auth.user.id);
+      if (list.join('\n') !== cur.join('\n')) patch.specialties = list;
+    }
     if (!Object.keys(patch).length) throw new HttpError(400, 'nothing_to_change');
     if (patch.login) {
       patch.login = patch.login.toLowerCase();
@@ -87,6 +140,19 @@ export default async function (app) {
     const p = (await db.query('SELECT education, verified FROM profiles WHERE user_id = $1', [req.auth.user.id])).rows[0];
     return { education: p?.education || [], verified: !!p?.verified };
   });
+  // Моя страница (врач или медцентр): что видно пациентам сейчас и что ждёт проверки.
+  app.get('/app/me/page', { preHandler: auth() }, async (req) => {
+    if (!isPro(req.auth.user)) throw new HttpError(403, 'pro_only');
+    const p = (await db.query('SELECT * FROM profiles WHERE user_id = $1', [req.auth.user.id])).rows[0];
+    if (!p) throw new HttpError(404, 'not_found');
+    const pend = (await db.query(`SELECT data->'page' AS page FROM profile_change_requests WHERE user_id = $1 AND status = 'pending'`, [req.auth.user.id])).rows[0]?.page || null;
+    return { kind: p.kind, page: pageOf(p), pending: pend };
+  });
+  // Специальности врача и справочник для выбора.
+  app.get('/app/me/specialties', { preHandler: auth() }, async (req) => {
+    if (req.auth.user.role !== 'doctor') throw new HttpError(403, 'doctor_only');
+    return { specialties: await mySpecs(db, req.auth.user.id), catalog: await specCatalog(db) };
+  });
   // Отозвать свою заявку.
   app.post('/app/me/profile-change/cancel', { preHandler: auth() }, async (req) => {
     await db.query(`DELETE FROM profile_change_requests WHERE user_id = $1 AND status = 'pending'`, [req.auth.user.id]);
@@ -95,8 +161,10 @@ export default async function (app) {
 
   // ---- Панель ----
   app.get('/panel/profile-changes', { preHandler: panel() }, async () => (await db.query(
-    `SELECT r.id, r.user_id, r.data, r.photo IS NOT NULL AS has_photo, r.remove_photo, r.created_at, u.display_name, u.role, u.city, u.sex, u.login
-       FROM profile_change_requests r JOIN users u ON u.id = r.user_id WHERE r.status = 'pending' ORDER BY r.created_at LIMIT 200`)).rows);
+    `SELECT r.id, r.user_id, r.data, r.photo IS NOT NULL AS has_photo, r.remove_photo, r.created_at, u.display_name, u.role, u.city, u.sex, u.login,
+            CASE WHEN p.user_id IS NOT NULL THEN array_remove(array_prepend(nullif(p.specialty, ''), p.specialties_extra), NULL) END AS specialties,
+            CASE WHEN r.data ? 'page' THEN json_build_object('bio', p.bio, 'experienceYears', p.experience_years, 'address', p.address, 'publicPhone', p.public_phone, 'hours', p.hours, 'languages', p.languages, 'services', p.services) END AS page_now
+       FROM profile_change_requests r JOIN users u ON u.id = r.user_id LEFT JOIN profiles p ON p.user_id = r.user_id WHERE r.status = 'pending' ORDER BY r.created_at LIMIT 200`)).rows);
   app.get('/panel/profile-changes/:id/photo', { preHandler: panel(), schema: { params: { type: 'object', properties: { id: uuid } } } }, async (req, reply) => {
     const r = (await db.query('SELECT photo, photo_mime FROM profile_change_requests WHERE id = $1 AND photo IS NOT NULL', [req.params.id])).rows[0];
     if (!r) throw new HttpError(404, 'not_found');
@@ -112,6 +180,16 @@ export default async function (app) {
     if (d.sex) await q.query(`UPDATE users SET sex = $2 WHERE id = $1 AND role = 'patient'`, [uid, d.sex]);
     if (d.name) await q.query('UPDATE users SET display_name = $2 WHERE id = $1', [uid, d.name]);
     if (d.city) await q.query('UPDATE users SET city = $2 WHERE id = $1', [uid, d.city]);
+    const specsBefore = Array.isArray(d.specialties) ? await mySpecs(q, uid) : null;
+    if (Array.isArray(d.specialties) && d.specialties.length) await q.query('UPDATE profiles SET specialty = $2, specialties_extra = $3, updated_at = now() WHERE user_id = $1', [uid, d.specialties[0], d.specialties.slice(1, 5)]);
+    if (d.page && typeof d.page === 'object') {
+      const sets = [], vals = [uid];
+      for (const k of PAGE_KEYS) if (d.page[k] !== undefined) {
+        vals.push(k === 'services' ? JSON.stringify(d.page[k]) : d.page[k]);
+        sets.push(`${PAGE_COL[k]} = $${vals.length}${k === 'services' ? '::jsonb' : ''}`);
+      }
+      if (sets.length) await q.query(`UPDATE profiles SET ${sets.join(', ')}, updated_at = now() WHERE user_id = $1`, vals);
+    }
     if (d.phone) {
       const ph = hmac(cfg.hmacKey, d.phone);
       if ((await q.query('SELECT 1 FROM users WHERE phone_hash = $1 AND id <> $2', [ph, uid])).rowCount) throw new HttpError(409, 'phone_taken');
@@ -126,8 +204,8 @@ export default async function (app) {
     else if (r.remove_photo) await q.query('DELETE FROM user_avatars WHERE user_id = $1', [uid]);
     await q.query(`UPDATE profile_change_requests SET status = 'approved', decided_at = now(), decided_by = $2, photo = NULL WHERE id = $1`, [r.id, req.auth.user.id]);
     await notify(q, app, uid, { kind: 'profile_approved', title: 'Изменения одобрены', body: r.photo || r.remove_photo ? (Object.keys(d).length ? 'Модератор проверил и применил новые данные и фото.' : 'Модератор проверил и применил новое фото.') : 'Модератор проверил и применил новые данные.', open: 'personal' });
-    await audit(q, { req, action: 'profile.change_approve', targetType: 'user', targetId: uid, before: { login: before?.login, name: before?.display_name, city: before?.city, sex: before?.sex },
-      after: { login: d.login, name: d.name, city: d.city, sex: d.sex, phone: d.phone ? 'изменён' : undefined, email: d.email ? 'изменена' : undefined, photo: r.photo ? 'новое' : r.remove_photo ? 'убрано' : undefined } });
+    await audit(q, { req, action: 'profile.change_approve', targetType: 'user', targetId: uid, before: { login: before?.login, name: before?.display_name, city: before?.city, sex: before?.sex, specialties: specsBefore || undefined },
+      after: { login: d.login, name: d.name, city: d.city, sex: d.sex, specialties: d.specialties, page: d.page ? Object.keys(d.page) : undefined, phone: d.phone ? 'изменён' : undefined, email: d.email ? 'изменена' : undefined, photo: r.photo ? 'новое' : r.remove_photo ? 'убрано' : undefined } });
     return { ok: true };
   }));
   app.post('/panel/profile-changes/:id/reject', { preHandler: panel(), schema: dec }, async (req) => {

@@ -7,29 +7,6 @@ const uuid = { type: 'string', format: 'uuid' };
 export default async function (app) {
   const { db } = app;
 
-  // ---- Отзывы ----
-  app.get('/reviews', { preHandler: app.panel({ perm: 'moderate' }) }, async (req) =>
-    (await db.query(
-      `SELECT id, profile_id, rating, left(body, 500) AS body, status, hidden_reason, hidden_at, created_at
-         FROM reviews WHERE ($1::text IS NULL OR status = $1) ORDER BY created_at DESC LIMIT 100`, [req.query.status || null])).rows);
-
-  async function setReview(req, status) {
-    const reason = validateReason(req.body?.reason);
-    return tx(db, async (q) => {
-      const cur = await q.query('SELECT status FROM reviews WHERE id = $1 FOR UPDATE', [req.params.id]);
-      if (!cur.rows[0]) throw new HttpError(404, 'not_found');
-      await q.query(
-        `UPDATE reviews SET status = $2, hidden_reason = CASE WHEN $2 = 'hidden' THEN $3 ELSE NULL END,
-                hidden_by = CASE WHEN $2 = 'hidden' THEN $4::uuid ELSE NULL END, hidden_at = CASE WHEN $2 = 'hidden' THEN now() ELSE NULL END WHERE id = $1`,
-        [req.params.id, status, reason, req.auth.user.id]);
-      await audit(q, { req, action: status === 'hidden' ? 'review.hide' : 'review.restore', targetType: 'review', targetId: req.params.id, before: { status: cur.rows[0].status }, after: { status }, reason });
-      return { ok: true };
-    });
-  }
-  const modSchema = { params: { type: 'object', properties: { id: uuid } }, body: { type: 'object', required: ['reason'], properties: { reason: { type: 'string', maxLength: 1000 } } } };
-  app.post('/reviews/:id/hide', { preHandler: app.panel({ perm: 'moderate' }), schema: modSchema }, (req) => setReview(req, 'hidden'));
-  app.post('/reviews/:id/restore', { preHandler: app.panel({ perm: 'moderate' }), schema: modSchema }, (req) => setReview(req, 'published'));
-
   // ---- Жалобы: видны только материалы, которые пользователь сам передал ----
   const complaintCols = 'id, target_type, target_id, severity, text, submitted_materials, status, resolution, created_at';
   app.get('/complaints', { preHandler: app.panel({ perm: 'complaints' }) }, async (req) =>
