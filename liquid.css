@@ -16,9 +16,9 @@
   -webkit-backdrop-filter:blur(1.5478rem) saturate(150%);backdrop-filter:blur(1.5478rem) saturate(150%);
   border:0;box-shadow:0 0.5628rem 2.1106rem rgba(0,0,0,.25);
 }
-.bottom-nav.glass{background:radial-gradient(130% 120% at var(--lx) var(--ly),rgba(255,255,255,.1),rgba(255,255,255,0) 58%),rgba(30,17,12,.44)}
+.bottom-nav.glass{background:radial-gradient(130% 120% at var(--lx) var(--ly),rgba(255,255,255,.1),rgba(255,255,255,0) 58%),rgba(20,20,22,.44)}
 .att{border-radius:2.2513rem 2.2513rem 0 0;box-shadow:0 -1.4071rem 4.2212rem rgba(0,0,0,.5);
-  background:radial-gradient(130% 60% at var(--lx) 0%,rgba(255,255,255,.1),rgba(255,255,255,0) 58%),rgba(28,16,11,.86)}
+  background:radial-gradient(130% 60% at var(--lx) 0%,rgba(255,255,255,.1),rgba(255,255,255,0) 58%),rgba(18,18,20,.86)}
 .glass::before,.att::before,.lens::before{
   content:'';position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;background:var(--rim);
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
