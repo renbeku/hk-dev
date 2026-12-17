@@ -172,7 +172,7 @@ input[type=date], input[type=datetime-local] { display:block; width:100%; max-wi
 input[type=date]::-webkit-date-and-time-value, input[type=datetime-local]::-webkit-date-and-time-value { text-align:left; }
 
 /* ===== Чёрное стекло на фото (как в приложении пациента) ===== */
-:root { --glass:rgba(8,10,14,.58); --glass-strong:rgba(10,12,17,.86); --stroke:rgba(255,255,255,.12); --bg:#05070a; }
+:root { --pm-a:.58; --glass:rgba(8,10,14,var(--pm-a)); --glass-strong:rgba(10,12,17,min(1,calc(var(--pm-a) + .28))); --stroke:rgba(255,255,255,.12); --bg:#05070a; }
 html { background:var(--bg); } body { background:transparent; }
 body::before { background:linear-gradient(180deg, rgba(0,0,0,.18), rgba(0,0,0,.4)), var(--panel-bg, #0b0b0d) center/cover no-repeat; z-index:-1; }
 .card, nav.tabs, .banner, .shell > .side, .menu-item, .row-card, .modal > div {
@@ -181,14 +181,14 @@ body::before { background:linear-gradient(180deg, rgba(0,0,0,.18), rgba(0,0,0,.4
   box-shadow:0 8px 28px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.07);
 }
 .modal > div { background:var(--glass-strong); }
-nav.tabs { background:rgba(8,10,14,.66); }
+nav.tabs { background:rgba(8,10,14,min(1,calc(var(--pm-a) + .08))); }
 .menu-item:active, .row-card:active { background:rgba(255,255,255,.08); }
-.banner { background:rgba(8,10,14,.58); border-color:rgba(240,180,106,.4); }
+.banner { background:var(--glass); border-color:rgba(240,180,106,.4); }
 .banner.red { background:rgba(74,24,36,.62); border-color:rgba(255,122,127,.45); }
 .btn { background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.16); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); }
 .btn.primary { background:var(--blue-btn); border-color:rgba(255,255,255,.25); }
 .btn.danger { background:rgba(122,37,48,.85); }
-.chip { background:rgba(8,10,14,.5); border-color:var(--stroke); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); }
+.chip { background:rgba(8,10,14,max(0,calc(var(--pm-a) - .08))); border-color:var(--stroke); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); }
 .chip.on { background:rgba(255,255,255,.14); }
 input[type=text], input[type=search], input[type=number], input[type=date], input[type=datetime-local], select, textarea { background:rgba(0,0,0,.42); border-color:var(--stroke); }
 .status, .badge, .pill { background:rgba(255,255,255,.1); }
@@ -446,7 +446,7 @@ header.top h1, .owner-name, main > .row h2 { text-shadow:0 0 2px rgba(0,0,0,.8),
 /* Шапка владельца: круглые кнопки «Мониторинг» и «Консоль» справа */
 .top-acts { margin-left:auto; display:flex; gap:10px; flex:none; }
 .top h1, .top .owner-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.top-btn { position:relative; width:46px; height:46px; padding:0; border-radius:50%; border:1px solid rgba(255,255,255,.18); background:rgba(20,24,30,.55);
+.top-btn { position:relative; width:46px; height:46px; padding:0; border-radius:50%; border:1px solid rgba(255,255,255,.18); background:rgba(20,24,30,max(0,calc(var(--pm-a) - .03)));
   -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); display:flex; align-items:center; justify-content:center; color:#fff; cursor:pointer;
   box-shadow:0 6px 18px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.15); -webkit-tap-highlight-color:transparent; transition:transform .15s, background .2s; }
 .top-btn:active { transform:scale(.92); }
@@ -702,6 +702,7 @@ header.top *, header.top *::before, header.top *::after { -webkit-backdrop-filte
 html:not(#_a):not(#_b):not(#_c):not(.hk-blur) *, html:not(#_a):not(#_b):not(#_c):not(.hk-blur) *::before, html:not(#_a):not(#_b):not(#_c):not(.hk-blur) *::after { -webkit-backdrop-filter:none !important; backdrop-filter:none !important; }
 
 /* Ползунок «Размытие» в настройках суперадмина */
-.blur-row { display:flex; align-items:center; gap:14px; margin-top:10px; }
-.blur-row b { flex:none; min-width:120px; text-align:right; font-weight:600; }
+.blur-row { display:flex; align-items:center; gap:14px; margin:6px 0 4px; }
+.card h2.blur-h { margin-top:14px; } .card h2.blur-h:first-child { margin-top:0; }
 .blur-range { flex:1; accent-color:#0a84ff; height:28px; outline:none; border:0; background:none; padding:0; }
+.blur-range:focus, .blur-range:focus-visible { outline:none !important; box-shadow:none !important; }

@@ -189,6 +189,7 @@ export default async function (app) {
     return { head: !!req.auth.head, title: ap?.title || '', staffChat: sc?.enabled !== false, id: req.auth.user.id, role: req.auth.user.role, name: req.auth.user.display_name, avatarUrl: av ? `/api/panel/avatar/${req.auth.user.id}?v=${av.v}` : null, permissions: req.auth.perms, cooldownUntil: cd.rows[0]?.global_lock_until ?? null,
       panelTitle: (await db.query(`SELECT value->>'text' AS t FROM platform_settings WHERE key = 'panel_title'`)).rows[0]?.t ?? '',
       blur: Number((await db.query(`SELECT value->>'px' AS px FROM platform_settings WHERE key = 'blur'`)).rows[0]?.px) || 0,
+      dim: (await db.query(`SELECT (value->>'pct')::int AS pct FROM platform_settings WHERE key = 'dim'`)).rows[0]?.pct ?? 58,
       panelBg: await (async () => {
         const get = async (k) => (await db.query(`SELECT value->>'url' AS url FROM platform_settings WHERE key = $1`, [k])).rows[0]?.url ?? null;
         const own = await get('panel_bg');
