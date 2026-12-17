@@ -15,7 +15,7 @@ export const nickAllowed = (n) => NICK.test(n) && !RESERVED.has(n) && !FILE_LIKE
 const MAX_IMG = 5 * 1024 * 1024, MAX_GALLERY = 24;
 const clean = (s) => String(s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim();
 
-const pageBody = {
+export const pageBody = {
   type: 'object', additionalProperties: false, required: ['reason'],
   properties: {
     reason: str(500),
@@ -59,8 +59,15 @@ export default async function (app) {
       if (nick && !nickAllowed(nick)) throw new HttpError(400, 'bad_nick');
       if (b.published && (!nick || p.status !== 'active')) throw new HttpError(400, 'cannot_publish');
       try {
-        await q.query(`UPDATE profiles SET nick=$2, bio=$3, experience_years=$4, address=$5, public_phone=$6, hours=$7, languages=$8, education=$9, services=$10, published=$11, specialty=$12, celebrity=COALESCE($13, celebrity), updated_at=now() WHERE user_id=$1`,
-          [p.user_id, nick, clean(b.bio), b.experienceYears ?? null, clean(b.address), clean(b.publicPhone), clean(b.hours), b.languages.map(clean), JSON.stringify(b.education), JSON.stringify(b.services), !!b.published, clean(b.specialty ?? p.specialty), typeof b.celebrity === 'boolean' ? b.celebrity : null]);
+        // Содержимое страницы (описание, стаж, адрес, телефон, график, языки, услуги) заполняет сам врач или медцентр в приложении —
+        // через модерацию. Здесь меняются только переданные поля: ник, публикация, отметка, образование.
+        const has = (k) => b[k] !== undefined;
+        await q.query(`UPDATE profiles SET nick=$2, bio=CASE WHEN $14 THEN $3 ELSE bio END, experience_years=CASE WHEN $15 THEN $4 ELSE experience_years END,
+            address=CASE WHEN $16 THEN $5 ELSE address END, public_phone=CASE WHEN $17 THEN $6 ELSE public_phone END, hours=CASE WHEN $18 THEN $7 ELSE hours END,
+            languages=CASE WHEN $19 THEN $8 ELSE languages END, education=CASE WHEN $20 THEN $9::jsonb ELSE education END, services=CASE WHEN $21 THEN $10::jsonb ELSE services END,
+            published=$11, specialty=$12, celebrity=COALESCE($13, celebrity), updated_at=now() WHERE user_id=$1`,
+          [p.user_id, nick, clean(b.bio), b.experienceYears ?? null, clean(b.address), clean(b.publicPhone), clean(b.hours), (b.languages || []).map(clean), JSON.stringify(b.education || []), JSON.stringify(b.services || []), !!b.published, clean(b.specialty ?? p.specialty), typeof b.celebrity === 'boolean' ? b.celebrity : null,
+            has('bio'), has('experienceYears'), has('address'), has('publicPhone'), has('hours'), has('languages'), has('education'), has('services')]);
       } catch (e) { if (e.code === '23505') throw new HttpError(409, 'nick_taken'); throw e; }
       if (b.city != null) await q.query('UPDATE users SET city = $2 WHERE id = $1', [p.user_id, clean(b.city)]);
       await audit(q, { req, action: 'profile.page_update', targetType: 'profile', targetId: p.user_id, before: { nick: p.nick, published: p.published, celebrity: p.celebrity }, after: { nick, published: !!b.published, celebrity: typeof b.celebrity === 'boolean' ? b.celebrity : p.celebrity }, reason });

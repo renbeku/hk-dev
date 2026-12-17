@@ -829,24 +829,25 @@ async function profilePageEditor(a) {
     h('button', { class: 'btn sm', onclick: async () => { if (await act(() => api('POST', `/profiles/${a.id}/media/${m.id}/delete`, {}))) { p.media = p.media.filter((x) => x.id !== m.id); drawPhotos(); } } }, 'Убрать'))));
   const pickPhoto = (label, kind) => { const f = h('input', { type: 'file', accept: 'image/*', style: 'display:none' }); f.addEventListener('change', async () => { const file = f.files[0]; f.value = ''; if (!file) return; const r = await act(() => uploadProfileImage(a.id, kind, file)); if (r) { if (kind === 'avatar') p.media = p.media.filter((x) => x.kind !== 'avatar'); p.media.push({ id: r.id, kind, url: r.url }); drawPhotos(); } }); return h('span', {}, h('button', { class: 'btn sm', type: 'button', onclick: () => f.click() }, label), f); };
   drawPhotos();
-  // Врачи медцентра: список с крестиками и поиск врача по ФИО, айди, номеру или e-mail.
-  const staff = [...(p.staff || [])]; const staffBox = h('div', { class: 'att-list' }), sq = h('input', { type: 'search', placeholder: 'Найти врача: ФИО, айди, номер или e-mail' }), ss = h('select', {});
-  const drawStaff = () => staffBox.replaceChildren(...(staff.length ? staff.map((d) => h('div', { class: 'att' }, h('div', { class: 'att-t' }, h('b', {}, d.name)), h('button', { class: 'btn sm', type: 'button', onclick: () => { staff.splice(staff.indexOf(d), 1); drawStaff(); } }, 'Убрать'))) : [h('div', { class: 'muted' }, 'Врачи не добавлены')]));
-  const fillStaff = async () => { const r = await api('GET', `/records/participants?role=doctor&q=${encodeURIComponent(sq.value)}`).catch(() => []); ss.replaceChildren(...r.filter((x) => !staff.some((d) => d.id === x.id)).map((x) => h('option', { value: x.id }, x.display_name))); };
-  sq.addEventListener('input', fillStaff); fillStaff(); drawStaff();
-  const staffField = p.kind === 'clinic' ? [h('b', {}, 'Врачи медцентра'), staffBox, sq, ss, h('button', { class: 'btn sm', type: 'button', onclick: () => { if (ss.value) { staff.push({ id: ss.value, name: ss.selectedOptions[0].textContent }); drawStaff(); fillStaff(); } } }, 'Добавить врача')] : [];
+  // Содержимое страницы заполняет сам врач или медцентр в приложении (через модерацию «Изменения данных»),
+  // врачи медцентра — по согласию сторон через модерацию «Место работы». Здесь — только просмотр.
+  const ro = (label, val) => (val ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, label), h('span', { style: 'white-space:pre-wrap' }, val)) : null);
+  const svcText = (p.services || []).map((c) => c.title + ': ' + c.items.map((i) => i.name + (i.price != null ? ' — ' + i.price : '')).join(', ')).join('\n');
+  const content = h('div', { class: 'card', style: 'margin:8px 0' }, h('b', {}, p.kind === 'clinic' ? 'Заполняет медцентр в приложении' : 'Заполняет врач в приложении'),
+    h('p', { class: 'muted', style: 'margin:4px 0 8px' }, 'Изменения приходят в «Модерация → Изменения данных». Место работы — в «Модерация → Место работы».'),
+    h('div', { class: 'reg-lines' }, ro('Специальность', p.specialty), ro('Город', p.city), ro('Стаж', p.experienceYears != null ? p.experienceYears + ' лет' : ''), ro('Адрес', p.address), ro('Телефон', p.publicPhone),
+      ro('График', p.hours), ro('Языки', (p.languages || []).join(', ')), ro('Описание', p.bio), ro('Услуги', svcText), ro(p.kind === 'clinic' ? 'Врачи' : 'Место работы', (p.staff || []).map((d) => d.name).join(', '))));
   const v = await formModal(`Страница: ${p.name || 'без имени'}`, [h('p', { class: 'muted' }, `${p.kind === 'clinic' ? 'Медцентр' : 'Врач'}${p.verified ? ' · документы проверены' : ' · документы не проверены'}. Страница видна всем по адресу /p/ник, когда включена публикация.`),
-    p.login ? field('Ник (это логин аккаунта, адрес страницы /p/' + p.login + ')', nick) : field('Ник (у аккаунта нет логина — адрес страницы задаётся здесь)', nick), field('Специальность', spec), field('Город', city), field('Стаж', exp), field('Адрес', addr), field('Телефон', phone), field('График работы', hours), field('Языки', langs), field('Описание', bio),
-    field('Образование и сертификаты', edu), field(p.kind === 'clinic' ? 'Услуги и цены' : 'Услуги и цены (необязательно)', svc),
-    h('div', { class: 'row', style: 'margin:8px 0' }, pickPhoto('Главное фото', 'avatar'), pickPhoto('В галерею', 'gallery')), photos, ...staffField,
+    p.login ? field('Ник (это логин аккаунта, адрес страницы /p/' + p.login + ')', nick) : field('Ник (у аккаунта нет логина — адрес страницы задаётся здесь)', nick), content,
+    field('Образование и сертификаты (проверяет модератор)', edu),
+    h('div', { class: 'row', style: 'margin:8px 0' }, pickPhoto('Главное фото', 'avatar'), pickPhoto('В галерею', 'gallery')), photos,
     h('label', { class: 'chk' }, pub, 'Показывать страницу публично'), h('label', { class: 'chk' }, cel, 'Синяя галочка: медийная личность')], 'Сохранить', () => {
     if (pub.checked && !nick.value.trim()) throw new Error('Для публикации нужен ник');
-    return { nick: nick.value.trim() || null, specialty: spec.value.trim(), city: city.value.trim(), celebrity: cel.checked, experienceYears: exp.value === '' ? null : Number(exp.value), address: addr.value.trim(), publicPhone: phone.value.trim(), hours: hours.value.trim(),
-      languages: langs.value.split(',').map((x) => x.trim()).filter(Boolean), bio: bio.value.trim(), education: linesToEdu(edu.value).filter((x) => x.title), services: textToServices(svc.value).filter((c) => c.items.length), published: pub.checked };
+    return { nick: nick.value.trim() || null, celebrity: cel.checked, education: linesToEdu(edu.value).filter((x) => x.title), published: pub.checked };
   });
   if (!v) return;
   const reason = await askReason('Сохранение страницы', p.name || ''); if (!reason) return;
-  act(async () => { await api('PUT', `/profiles/${a.id}/page`, { ...v, reason }); if (p.kind === 'clinic') await api('PUT', `/profiles/${a.id}/staff`, { doctorIds: staff.map((d) => d.id), reason }); }, 'Страница сохранена');
+  act(() => api('PUT', `/profiles/${a.id}/page`, { ...v, reason }), 'Страница сохранена');
 }
 
 const PERMS = { moderate: 'Модерация отзывов и контента', complaints: 'Жалобы', support: 'HK-поддержка', verify_review: 'Заявки на проверку (рекомендации)', accounts: 'Просмотр аккаунтов', records: 'Записи на приём', licenses: 'Лицензии и юр. данные', stats: 'Статистика' };
@@ -1196,7 +1197,7 @@ async function pgEmergency(el) {
 
 async function pgModeration(el) {
   const owner = state.me.role === 'superadmin', has = (p) => owner || state.me.permissions.includes(p);
-  const tabs = [['registrations', 'Регистрации', 'verify_review'], ['changes', 'Изменения данных', 'verify_review'], ['market', 'Маркетплейс', 'moderate'], ['reviews', 'Отзывы', 'moderate'], ['complaints', 'Жалобы', 'complaints'], ['profiles', 'Профили', 'verify_review'], ['deletion', 'Удаление данных', null]].filter(([, , p]) => (p ? has(p) : owner));
+  const tabs = [['registrations', 'Регистрации', 'verify_review'], ['changes', 'Изменения данных', 'verify_review'], ['workplaces', 'Место работы', 'verify_review'], ['market', 'Маркетплейс', 'moderate'], ['reviews', 'Отзывы', 'moderate'], ['complaints', 'Жалобы', 'complaints'], ['profiles', 'Профили', 'verify_review'], ['deletion', 'Удаление данных', null]].filter(([, , p]) => (p ? has(p) : owner));
   if (!tabs.length) { el.append(h('p', { class: 'muted' }, 'У вас нет прав модерации.')); return; }
   state.sub = tabs.find((t) => t[0] === state.sub) ? state.sub : tabs[0][0];
   el.append(h('div', { class: 'tabsub' }, tabs.map(([id, t]) => h('button', { class: 'btn sm ' + (state.sub === id ? 'primary' : ''), onclick: () => { state.sub = id; reload(); } }, t))));
@@ -1228,6 +1229,11 @@ async function pgModeration(el) {
         h('div', { class: 'row', style: 'gap:10px;flex-wrap:nowrap' }, h('span', { class: 'avatar' }, initial(r.display_name)), h('span', {}, h('b', {}, r.display_name || 'Без имени'), h('div', { class: 'muted' }, (ROLE_RU[r.role] || 'Аккаунт') + ' · @' + (r.login || '') + ' · ' + fmt(r.created_at)))),
         h('div', { class: 'reg-lines' }, line('Логин', r.login, d.login), line('Имя', r.display_name, d.name), line('Город', r.city, d.city), line('Пол', r.sex, d.sex), line('Телефон', '', d.phone), line('Почта', '', d.email),
           Array.isArray(d.specialties) ? line('Специальности', (r.specialties || []).join(', '), d.specialties.map((x, i) => i ? x : x + ' (основная)').join(', ')) : null,
+          ...(d.page ? (() => {
+            const now = r.page_now || {}, L = { bio: 'Описание', experienceYears: 'Стаж, лет', address: 'Адрес', publicPhone: 'Телефон для пациентов', hours: 'График', languages: 'Языки', services: 'Услуги' };
+            const txt = (k, v) => (v == null ? '' : k === 'languages' ? v.join(', ') : k === 'services' ? v.map((c) => c.title + ': ' + c.items.map((i) => i.name + (i.price != null ? ' — ' + i.price : '')).join(', ')).join('; ') : String(v));
+            return Object.entries(d.page).map(([k, v]) => line(L[k] || k, txt(k, now[k]), txt(k, v) || '(пусто)'));
+          })() : []),
           r.remove_photo ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, 'Фото'), h('b', {}, 'убрать фото')) : null),
         r.has_photo ? h('div', { style: 'margin:8px 0' }, h('span', { class: 'muted' }, 'Новое фото'), h('img', { src: `${BASE}/api/panel/profile-changes/${r.id}/photo`, alt: 'Новое фото', style: 'display:block;width:120px;height:120px;object-fit:cover;border-radius:50%;margin-top:6px' })) : null,
         h('div', { class: 'row two' },
@@ -1270,6 +1276,19 @@ async function pgModeration(el) {
           : p.status === 'published' ? h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Заблокировать товар', 'Товар пропадёт из витрины. Продавец увидит причину и сможет исправить товар — он снова уйдёт на проверку.', { danger: true, okLabel: 'Заблокировать' }); if (reason) act(() => api('POST', `/market/${p.id}/block`, { reason }), 'Товар заблокирован').then(reload); } }, 'Заблокировать')
           : p.status === 'blocked' ? h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Снять блокировку', 'Товар вернётся в витрину в прежнем виде.', { okLabel: 'Снять блокировку' }); if (reason) act(() => api('POST', `/market/${p.id}/unblock`, { reason }), 'Блокировка снята').then(reload); } }, 'Снять блокировку') : null));
     })) : h('p', { class: 'muted' }, state.mk === 'queue' ? 'Товаров на проверке нет' : 'Пусто'));
+  } else if (state.sub === 'workplaces') {
+    // Врач и медцентр уже согласились друг с другом; модератор проверяет достоверность (например, звонком в медцентр).
+    const rows = await api('GET', '/workplaces');
+    el.append(h('div', { class: 'banner' }, 'Врач указал медцентр местом работы (или медцентр пригласил врача), и вторая сторона уже подтвердила. Проверьте, что врач действительно работает там, — после одобрения он появится на странице медцентра.'));
+    el.append(rows.length ? h('div', { class: 'list reg-list' }, rows.map((r) => h('div', { class: 'card reg-card' },
+      h('div', { class: 'reg-lines' },
+        h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, 'Врач'), h('b', {}, r.doctor_name, r.doctor_specialty ? ' · ' + r.doctor_specialty : '', r.doctor_verified ? ' ✓' : '')),
+        h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, 'Медцентр'), h('b', {}, r.clinic_name, r.clinic_city ? ', ' + r.clinic_city : '', r.clinic_verified ? ' ✓' : '')),
+        r.clinic_address ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, 'Адрес'), h('span', {}, r.clinic_address)) : null,
+        h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, 'Как было'), h('span', {}, r.initiated_by === 'doctor' ? 'Врач указал медцентр, медцентр подтвердил' : 'Медцентр пригласил, врач подтвердил', ' · ', fmt(r.responded_at || r.created_at)))),
+      h('div', { class: 'row two' },
+        h('button', { class: 'btn primary', onclick: () => act(() => api('POST', `/workplaces/${r.id}/approve`, {}), 'Место работы подтверждено').then(reload) }, 'Одобрить'),
+        h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Отклонить', 'Причину увидят врач и медцентр.', { danger: true, okLabel: 'Отклонить' }); if (reason) act(() => api('POST', `/workplaces/${r.id}/reject`, { reason }), 'Отклонено').then(reload); } }, 'Отклонить'))))) : h('p', { class: 'muted' }, 'Заявок нет'));
   } else if (state.sub === 'reviews') {
     // Отзывы пишут только по окончании приёма или заказа. Модератор публикует или отклоняет; удалить может только супер админ.
     const st = state.revSt || 'pending';
