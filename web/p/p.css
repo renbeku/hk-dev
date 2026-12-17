@@ -78,3 +78,6 @@ html,body{overscroll-behavior-y:auto}
 
 /* Фон платформы заменяет прежнюю картинку и под страницей (зоны Safari), а не ложится поверх неё. */
 html.platform-bg,html.platform-bg body{background:var(--platform-bg) !important;background-attachment:fixed !important}
+
+/* Глянец — вид всей платформы: без размытия, фон виден чётко, как сквозь чистое стекло. */
+html:not(#_a):not(#_b):not(#_c) *,html:not(#_a):not(#_b):not(#_c) *::before,html:not(#_a):not(#_b):not(#_c) *::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}

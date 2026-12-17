@@ -697,3 +697,6 @@ header.top .top-btn, header.top .top-btn::before, header.top .top-btn::after { -
 /* ПРАВИЛО: в шапке всех страниц панели и на экране входа логотип и кнопки без размытия и свечения. */
 .logo { filter:none !important; }
 header.top *, header.top *::before, header.top *::after { -webkit-backdrop-filter:none !important; backdrop-filter:none !important; }
+
+/* Глянец — вид всей платформы: у блоков, кнопок, меню и окон панели нет размытия, фон виден чётко. */
+html:not(#_a):not(#_b):not(#_c) *, html:not(#_a):not(#_b):not(#_c) *::before, html:not(#_a):not(#_b):not(#_c) *::after { -webkit-backdrop-filter:none !important; backdrop-filter:none !important; }
