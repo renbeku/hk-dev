@@ -69,6 +69,15 @@ test('запись: только пациент; занятое окно вто�
   assert.equal((await P2.get('/api/app/notifications')).json.items.length, 0, 'чужие уведомления не видны');
   await D.post('/api/app/notifications/read', {});
   assert.equal((await D.get('/api/app/notifications/count')).json.unread, 0);
+  // Очистка: свайпом одно, кнопкой «Очистить» — все; чужие не удаляются.
+  const [n1] = dn.items;
+  assert.equal((await P.post('/api/app/notifications/delete', { ids: [n1.id] })).json.removed, 0, 'чужое уведомление не удалить');
+  assert.equal((await D.post('/api/app/notifications/delete', { ids: [n1.id] })).json.removed, 1);
+  assert.equal((await D.get('/api/app/notifications')).json.items.length, 1);
+  assert.equal((await D.post('/api/app/notifications/delete', { ids: [] })).status, 400);
+  assert.equal((await D.post('/api/app/notifications/delete', {})).json.removed, 1);
+  assert.equal((await D.get('/api/app/notifications')).json.items.length, 0);
+  assert.equal((await P.get('/api/app/notifications')).json.items.length, 1, 'у пациента остались');
 });
 
 test('выходной день, другие часы и закрытое окно', async () => {

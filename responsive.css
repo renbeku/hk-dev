@@ -1257,3 +1257,18 @@ html:not(.is-pro) .set-group>.pro-only:first-child+.set-row::after{display:none}
 .call.incoming .call-actions{bottom:calc(env(safe-area-inset-bottom) + 18vh)!important;left:8%!important;right:8%!important;justify-content:space-around!important}
 .call.incoming .call-actions .ca.end,.call.incoming .call-actions .ca.accept{width:72PX!important;height:72PX}
 .call.incoming .call-actions .ca.end svg,.call.incoming .call-actions .ca.accept svg{width:72PX!important;height:72PX!important;padding:22PX!important}
+/* Уведомления: «Очистить» в шапке и свайп влево для удаления (как на iOS) */
+.sh-clear{margin-left:auto;margin-right:-4PX;padding:7PX 14PX;border-radius:99PX;font-size:14PX;font-weight:600;color:#fff;background:rgba(255,255,255,.1);
+  box-shadow:inset 0 0 0 1PX rgba(255,255,255,.16);-webkit-backdrop-filter:blur(0.875rem);backdrop-filter:blur(0.875rem)}
+.sh-clear:active{transform:scale(.95);background:rgba(255,255,255,.18)}
+.nf-item{position:relative;border-radius:20PX;overflow:hidden;touch-action:pan-y;
+  transition:max-height .28s ease,opacity .28s ease,margin .28s ease;max-height:400PX}
+.nf-item .nf-row{touch-action:pan-y;-webkit-user-select:none;user-select:none;will-change:transform}
+.nf-del{position:absolute;top:0;bottom:0;right:0;width:var(--nf-w,0);min-width:0;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3PX;
+  padding:0;border:0;border-radius:20PX;color:#fff;font-size:12PX;font-weight:600;white-space:nowrap;background:#ff3b30;
+  opacity:var(--nf-x,0)}
+.nf-item.anim .nf-del{transition:width .28s cubic-bezier(.2,.8,.2,1),opacity .2s}
+.nf-item:not(.swiping) .nf-del{opacity:0;pointer-events:none}
+.nf-del svg{flex:none;width:22PX;height:22PX}
+.nf-item.gone{max-height:0;opacity:0;margin-top:-8PX}
+.nf-item.gone .nf-row{transform:translateX(-110%)!important;transition:transform .28s ease!important}
