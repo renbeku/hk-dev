@@ -204,7 +204,7 @@ done
 mkdir -p "$HK_WEB_ADMIN_DIR/p/app"
 cp "$HK_APP_DIR/web/p/index.html" "$HK_WEB_ADMIN_DIR/p/index.html"
 cp "$HK_APP_DIR/web/p/p.js" "$HK_APP_DIR/web/p/p.css" "$HK_WEB_ADMIN_DIR/p/app/"
-cp "$HK_APP_DIR"/style.css "$HK_APP_DIR"/liquid.css "$HK_APP_DIR"/figma.css "$HK_APP_DIR"/responsive.css "$HK_WEB_ADMIN_DIR/p/app/"
+cp "$HK_APP_DIR"/style.css "$HK_APP_DIR"/liquid.css "$HK_APP_DIR"/figma.css "$HK_APP_DIR"/responsive.css "$HK_APP_DIR"/blur.js "$HK_WEB_ADMIN_DIR/p/app/"
 rsync -a --delete "$HK_APP_DIR/assets/" "$HK_WEB_ADMIN_DIR/p/app/assets/"
 # Блок nginx для одной панели: статика + свой префикс API. X-HK-Entry ставит только nginx (клиентский заголовок затирается).
 panel_block() {

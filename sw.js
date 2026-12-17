@@ -1,6 +1,6 @@
 /* HealKap — сервис-воркер: работает офлайн, но код всегда берёт свежим из сети */
-const SHELL = 'hk-shell-v180', RUNTIME = 'hk-runtime-v3';
-const FILES = ['./', 'index.html', 'style.css', 'liquid.css', 'figma.css', 'responsive.css', 'i18n.js', 'app.js', 'messenger.js', 'cabinet.js', 'mypage.js', 'sheets.js', 'schedule.js', 'notifs.js', 'seller.js', 'auth.js', 'liquid.js', 'pwa.js', 'haptics.js', 'callsound.js',
+const SHELL = 'hk-shell-v181', RUNTIME = 'hk-runtime-v3';
+const FILES = ['./', 'index.html', 'style.css', 'liquid.css', 'figma.css', 'responsive.css', 'i18n.js', 'app.js', 'messenger.js', 'cabinet.js', 'mypage.js', 'sheets.js', 'schedule.js', 'notifs.js', 'seller.js', 'auth.js', 'liquid.js', 'pwa.js', 'blur.js', 'haptics.js', 'callsound.js',
   'assets/manifest.webmanifest', 'assets/icons/icon-192.png', 'assets/icons/icon-512.png', 'assets/icons/login-logo.png'];
 
 self.addEventListener('install', e => {

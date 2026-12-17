@@ -72,6 +72,15 @@ test('фон-изображение: загрузка только владел�
   assert.equal((await app.inject({ method: 'GET', url: up.json.url })).statusCode, 404, 'прежний фон удалён с сервера');
   assert.equal((await db.query('SELECT count(*)::int n FROM background_images WHERE id = $1', [up.json.id])).rows[0].n, 0);
   assert.equal((await S.owner.put('/api/panel/settings/panel-background', { url: null })).status, 400, 'сброса фона нет');
+  // Размытие всей платформы: только владелец, 0–40, видно всем в публичной конфигурации.
+  assert.equal((await S.admin.put('/api/panel/settings/blur', { px: 10 })).status, 403);
+  assert.equal((await S.owner.put('/api/panel/settings/blur', { px: 41 })).status, 400);
+  assert.equal((await S.owner.put('/api/panel/settings/blur', { px: 'x' })).status, 400);
+  assert.equal((await app.inject({ method: 'GET', url: '/api/public/config' })).json().blur, 0, 'по умолчанию глянец');
+  assert.equal((await S.owner.put('/api/panel/settings/blur', { px: 18 })).status, 200);
+  assert.equal((await app.inject({ method: 'GET', url: '/api/public/config' })).json().blur, 18);
+  assert.equal((await S.owner.get('/api/panel/settings')).json.blur, 18);
+  assert.equal((await S.owner.put('/api/panel/settings/blur', { px: 0 })).status, 200);
   assert.equal((await S.owner.put('/api/panel/settings/admin-background', { url: null })).status, 400, 'сброса фона нет');
   assert.equal((await S.admin.get('/api/panel/me')).json.panelTitle, 'GOR ASATUROVICH');
   assert.equal((await S.admin.put('/api/panel/settings/panel-title', { text: 'X' })).status, 403);

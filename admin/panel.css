@@ -698,5 +698,10 @@ header.top .top-btn, header.top .top-btn::before, header.top .top-btn::after { -
 .logo { filter:none !important; }
 header.top *, header.top *::before, header.top *::after { -webkit-backdrop-filter:none !important; backdrop-filter:none !important; }
 
-/* Глянец — вид всей платформы: у блоков, кнопок, меню и окон панели нет размытия, фон виден чётко. */
-html:not(#_a):not(#_b):not(#_c) *, html:not(#_a):not(#_b):not(#_c) *::before, html:not(#_a):not(#_b):not(#_c) *::after { -webkit-backdrop-filter:none !important; backdrop-filter:none !important; }
+/* Глянец (ползунок «Размытие» в панели на нуле) — вид всей платформы: у блоков, кнопок, меню и окон панели нет размытия, фон виден чётко. */
+html:not(#_a):not(#_b):not(#_c):not(.hk-blur) *, html:not(#_a):not(#_b):not(#_c):not(.hk-blur) *::before, html:not(#_a):not(#_b):not(#_c):not(.hk-blur) *::after { -webkit-backdrop-filter:none !important; backdrop-filter:none !important; }
+
+/* Ползунок «Размытие» в настройках суперадмина */
+.blur-row { display:flex; align-items:center; gap:14px; margin-top:10px; }
+.blur-row b { flex:none; min-width:120px; text-align:right; font-weight:600; }
+.blur-range { flex:1; accent-color:#0a84ff; height:28px; outline:none; border:0; background:none; padding:0; }

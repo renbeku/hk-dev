@@ -1596,9 +1596,9 @@ html.is-pro .set-group>.set-row:not(.patient-only):not([hidden]):not(:not(.patie
 #screen-settings .set-group.glass{background:radial-gradient(130% 100% at var(--lx) var(--ly),rgba(255,255,255,.07),rgba(255,255,255,0) 58%),rgba(255,255,255,.04)!important;
   -webkit-backdrop-filter:blur(24PX) saturate(120%)!important;backdrop-filter:blur(24PX) saturate(120%)!important}
 
-/* Глянец — вид всей платформы: у блоков, кнопок, меню и окон нет размытия, фон виден чётко, как сквозь чистое стекло;
+/* Глянец (ползунок «Размытие» в панели на нуле) — вид всей платформы: у блоков, кнопок, меню и окон нет размытия, фон виден чётко, как сквозь чистое стекло;
    блики и кромки остаются. */
-html:not(#_a):not(#_b):not(#_c) *,html:not(#_a):not(#_b):not(#_c) *::before,html:not(#_a):not(#_b):not(#_c) *::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html:not(#_a):not(#_b):not(#_c):not(.hk-blur) *,html:not(#_a):not(#_b):not(#_c):not(.hk-blur) *::before,html:not(#_a):not(#_b):not(#_c):not(.hk-blur) *::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 
 /* ПРАВИЛО: в шапках всех страниц (кнопки, логотипы, аватарки, капсула звонка) размытия нет —
    прозрачный фон, обои за ними видны чётко. Сама полоса шапки при этом остаётся как есть.
