@@ -630,3 +630,4 @@ details.banner ol { margin:8px 0 0; padding-left:20px; display:grid; gap:4px; }
 .sc-empty { text-align:center; margin:auto 0; }
 /* Суммы в бухгалтерии: крупно, но целиком в карточке */
 .card.stat.money b { font-size:clamp(17px,5.2vw,26px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; }
+.sc-msg.owner .sc-b { box-shadow:inset 0 0 0 1px rgba(255,90,95,.45); }

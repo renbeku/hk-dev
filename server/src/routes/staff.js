@@ -1,6 +1,7 @@
 // Персонал: зарплаты и бухгалтерия, штрафы и премии, общий чат админов.
 // Ведут супер админ (всем) и главный админ (обычным админам и модераторам; себе и другим главным — нет).
 // Каждый админ видит свою зарплату, начисления и штрафы («Моя зарплата»).
+// Чаты: общий чат команды и чат супер админа с главными админами.
 import { audit, tx, HttpError, validateReason } from '../lib.js';
 import { manageable } from './admins.js';
 
@@ -118,26 +119,34 @@ export default async function (app) {
   const chatOn = async () => (await db.query(`SELECT value FROM platform_settings WHERE key = 'staff_chat'`)).rows[0]?.value?.enabled !== false;
   const banOf = async (uid) => (await db.query('SELECT until, reason FROM staff_chat_bans WHERE user_id = $1 AND (until IS NULL OR until > now())', [uid])).rows[0] || null;
 
-  app.get('/chat', { preHandler: panel(), schema: { querystring: { type: 'object', properties: { after: { type: 'integer', minimum: 0 } } } } }, async (req) => {
-    adminOnly(req);
-    if (!(await chatOn())) return { enabled: false, messages: [] };
+  // Каналы: team — общий чат команды (все админы и супер админ), heads — супер админ и главные админы.
+  // Супер админ видит и пишет во все чаты. Выключатель (только супер админ) закрывает общий чат для админов.
+  const chanSchema = { type: 'string', enum: ['team', 'heads'] };
+  const canChannel = (req, ch) => req.auth.user.role === 'superadmin' || (ch === 'team' ? req.auth.user.role === 'admin' : !!req.auth.head);
+  app.get('/chat', { preHandler: panel(), schema: { querystring: { type: 'object', properties: { after: { type: 'integer', minimum: 0 }, channel: chanSchema } } } }, async (req) => {
+    const ch = req.query.channel || 'team';
+    if (!canChannel(req, ch)) throw new HttpError(403, 'chat_forbidden');
+    const on = ch === 'heads' || await chatOn();
+    if (!on && !isOwner(req)) return { enabled: false, messages: [] };
     const after = req.query.after || 0;
     const rows = (await db.query(
-      `SELECT * FROM (SELECT m.id, m.user_id, m.body, m.created_at, u.display_name AS name, a.title, coalesce(a.head, false) AS head,
+      `SELECT * FROM (SELECT m.id, m.user_id, m.body, m.created_at, CASE WHEN u.role = 'superadmin' THEN 'Супер админ' ELSE u.display_name END AS name,
+              a.title, coalesce(a.head, false) AS head, (u.role = 'superadmin') AS owner,
               (SELECT extract(epoch FROM updated_at)::bigint FROM admin_avatars av WHERE av.user_id = m.user_id) AS avatar_v
          FROM staff_chat m LEFT JOIN users u ON u.id = m.user_id LEFT JOIN admin_profiles a ON a.user_id = m.user_id
-        WHERE m.id > $1 ORDER BY m.id DESC LIMIT 300) t ORDER BY id`, [after])).rows;
-    return { enabled: true, me: req.auth.user.id, canModerate: !!req.auth.head, ban: await banOf(req.auth.user.id), messages: rows.map((m) => ({ ...m, id: +m.id, mine: m.user_id === req.auth.user.id })) };
+        WHERE m.channel = $2 AND m.id > $1 ORDER BY m.id DESC LIMIT 300) t ORDER BY id`, [after, ch])).rows;
+    return { enabled: on, channel: ch, me: req.auth.user.id, canModerate: isOwner(req) || !!req.auth.head, ban: isOwner(req) ? null : await banOf(req.auth.user.id),
+      messages: rows.map((m) => ({ ...m, id: +m.id, mine: m.user_id === req.auth.user.id })) };
   });
 
-  app.post('/chat', { preHandler: panel(), config: { rateLimit: { max: 30, timeWindow: '1 minute' } }, schema: { body: { type: 'object', required: ['body'], additionalProperties: false, properties: { body: { type: 'string', minLength: 1, maxLength: 2000 } } } } }, async (req) => {
-    adminOnly(req);
-    if (!(await chatOn())) throw new HttpError(403, 'chat_disabled');
-    const ban = await banOf(req.auth.user.id);
-    if (ban) throw new HttpError(403, 'chat_banned', { until: ban.until });
+  app.post('/chat', { preHandler: panel(), config: { rateLimit: { max: 30, timeWindow: '1 minute' } }, schema: { body: { type: 'object', required: ['body'], additionalProperties: false, properties: { body: { type: 'string', minLength: 1, maxLength: 2000 }, channel: chanSchema } } } }, async (req) => {
+    const ch = req.body.channel || 'team';
+    if (!canChannel(req, ch)) throw new HttpError(403, 'chat_forbidden');
+    if (ch === 'team' && !isOwner(req) && !(await chatOn())) throw new HttpError(403, 'chat_disabled');
+    if (!isOwner(req)) { const ban = await banOf(req.auth.user.id); if (ban) throw new HttpError(403, 'chat_banned', { until: ban.until }); }
     const body = req.body.body.trim();
     if (!body) throw new HttpError(400, 'empty');
-    const m = (await db.query('INSERT INTO staff_chat(user_id, body) VALUES($1,$2) RETURNING id, created_at', [req.auth.user.id, body])).rows[0];
+    const m = (await db.query('INSERT INTO staff_chat(user_id, body, channel) VALUES($1,$2,$3) RETURNING id, created_at', [req.auth.user.id, body, ch])).rows[0];
     return { id: +m.id, created_at: m.created_at };
   });
 

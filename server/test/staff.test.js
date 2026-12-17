@@ -96,15 +96,25 @@ test('зарплаты и бухгалтерия: оклад, начислени
   assert.equal((await S.owner.get('/api/panel/staff/me')).status, 403, 'у супер админа нет зарплаты');
 });
 
-test('чат команды: пишут админы, супер админ не участвует, блокировки на время и навсегда, выключение', async () => {
+test('чат команды: пишут админы, супер админ читает и пишет, чат главных, блокировки на время и навсегда, выключение', async () => {
   assert.equal((await S.Mod.post('/api/panel/staff/chat', { body: 'Всем привет' })).status, 200);
   assert.equal((await S.Head.post('/api/panel/staff/chat', { body: 'Привет!' })).status, 200);
   const ch = (await S.Mod.get('/api/panel/staff/chat')).json;
   assert.deepEqual(ch.messages.map((m) => m.body), ['Всем привет', 'Привет!']);
   assert.equal(ch.messages[0].mine, true); assert.equal(ch.canModerate, false);
   assert.equal((await S.Head.get('/api/panel/staff/chat')).json.canModerate, true);
-  assert.equal((await S.owner.get('/api/panel/staff/chat')).status, 403, 'супер админ чат не читает');
-  assert.equal((await S.owner.post('/api/panel/staff/chat', { body: 'x' })).status, 403);
+  // Супер админ читает общий чат и пишет в него.
+  assert.deepEqual((await S.owner.get('/api/panel/staff/chat')).json.messages.map((m) => m.body), ['Всем привет', 'Привет!']);
+  assert.equal((await S.owner.post('/api/panel/staff/chat', { body: 'Всем хорошего дня' })).status, 200);
+  const om = (await S.Mod.get('/api/panel/staff/chat')).json.messages.at(-1);
+  assert.equal(om.name, 'Супер админ'); assert.equal(om.owner, true);
+  // Чат главных: супер админ и главные админы; обычному админу закрыт.
+  assert.equal((await S.owner.post('/api/panel/staff/chat', { channel: 'heads', body: 'Планёрка в 10' })).status, 200);
+  assert.equal((await S.Head.post('/api/panel/staff/chat', { channel: 'heads', body: 'Буду' })).status, 200);
+  assert.deepEqual((await S.Head.get('/api/panel/staff/chat?channel=heads')).json.messages.map((m) => m.body), ['Планёрка в 10', 'Буду']);
+  assert.equal((await S.Mod.get('/api/panel/staff/chat?channel=heads')).status, 403);
+  assert.equal((await S.Mod.post('/api/panel/staff/chat', { channel: 'heads', body: 'x' })).status, 403);
+  assert.ok(!(await S.Mod.get('/api/panel/staff/chat')).json.messages.some((m) => m.body === 'Буду'), 'каналы не смешиваются');
   // Главный запрещает писать на 60 минут.
   assert.equal((await S.Head.post(`/api/panel/staff/chat/${ID.Mod}/ban`, { minutes: 60, reason: 'Флуд' })).status, 200);
   const b = await S.Mod.post('/api/panel/staff/chat', { body: 'Можно?' });
@@ -129,5 +139,10 @@ test('чат команды: пишут админы, супер админ не
   assert.equal((await S.Mod.get('/api/panel/staff/chat')).json.enabled, false);
   assert.equal((await S.Mod.post('/api/panel/staff/chat', { body: 'x' })).json.error, 'chat_disabled');
   assert.equal((await S.Mod.get('/api/panel/me')).json.staffChat, false);
+  assert.equal((await S.owner.get('/api/panel/staff/chat')).json.enabled, false, 'супер админ видит, что выключен');
+  assert.ok((await S.owner.get('/api/panel/staff/chat')).json.messages.length, 'и читает историю');
+  assert.equal((await S.Head.post('/api/panel/staff/chat', { channel: 'heads', body: 'x' })).json.error, 'chat_banned', 'запрет действует во всех чатах');
+  await S.owner.post(`/api/panel/staff/chat/${ID.Head}/unban`, {});
+  assert.equal((await S.Head.post('/api/panel/staff/chat', { channel: 'heads', body: 'Чат главных работает' })).status, 200);
   await S.owner.put('/api/panel/staff/chat/settings', { enabled: true });
 });
