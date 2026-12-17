@@ -1450,3 +1450,9 @@ select.mf-in option{color:#000}
 .fav-list>.fav-row p{flex-basis:100%;margin:0;font-size:14PX;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:rgba(255,255,255,.78)}
 .fav-list>.fav-row .p-fav{position:static!important;width:44PX;height:44PX;justify-self:end}
 .fav-list>*+*::after{left:84PX!important}
+
+/* ===== имя на странице врача: по центру, галочка сразу после последнего слова ===== */
+.profile-head .profile-name{display:block;max-width:100%;padding:0 24PX;text-align:center;text-wrap:balance}
+.profile-name .nm-last{white-space:nowrap}
+.profile-name .nm-last .badge{display:inline-block;width:22PX;height:22PX;margin-left:6PX;vertical-align:-3PX}
+.profile-name .nm-last .badge:empty{display:none}
