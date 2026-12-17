@@ -1215,3 +1215,41 @@ html.is-pro #screen-profile .act-l{display:inline;font-size:1rem;font-weight:600
 /* Пациент: первая строка группы скрыта (только для врача) — у следующей нет линии-разделителя и отступа сверху. */
 html:not(.is-pro) .set-group>.pro-only:first-child+.set-row{margin-top:0}
 html:not(.is-pro) .set-group>.pro-only:first-child+.set-row::after{display:none}
+/* Чат: капсула «видео / звонок» в шапке — прозрачное стекло с бликом-ободком, как остальные стеклянные капсулы. */
+.chat-head .call-pill{position:relative;isolation:isolate;--r1:.5;--r2:.22;border:0!important;
+  background:radial-gradient(120% 110% at var(--lx) var(--ly),rgba(255,255,255,.09),rgba(255,255,255,0) 60%),rgba(255,255,255,.025)!important;
+  -webkit-backdrop-filter:blur(8PX) saturate(150%)!important;backdrop-filter:blur(8PX) saturate(150%)!important;box-shadow:0 4PX 14PX rgba(0,0,0,.14)!important}
+.chat-head .call-pill::before{content:'';position:absolute;inset:0;border-radius:inherit;padding:1PX;pointer-events:none;background:var(--rim);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+
+/* Окно звонка: блок кнопок прежней толщины (кнопки 66), внизу на месте нижнего меню и той же ширины.
+   Подписей нет, кнопки — ровно по центру, на равных расстояниях. */
+.call .call-actions{position:absolute;left:2.125rem;right:2.125rem;bottom:calc(env(safe-area-inset-bottom) + 0.125rem);height:auto;
+  display:flex;align-items:center;justify-content:space-evenly;padding:14PX 10PX!important;margin:0;z-index:2;box-sizing:border-box}
+@media (max-width:599px){.call .call-actions{bottom:12PX}}
+@media (max-width:599px) and (display-mode:standalone),(max-width:599px) and (display-mode:fullscreen){.call .call-actions{bottom:max(4PX,calc(env(safe-area-inset-bottom) - 22PX))}}
+@media (max-width:599px){html.standalone .call .call-actions{bottom:max(4PX,calc(env(safe-area-inset-bottom) - 22PX))}}
+.call .call-actions .ca{flex:none;width:66PX!important;height:66PX;gap:0!important;display:grid;place-items:center;padding:0;margin:0}
+.call .call-actions .ca small{display:none!important}
+.call .call-actions .ca svg{width:66PX!important;height:66PX!important;padding:20PX!important;box-sizing:border-box}
+.call .call-actions .ca.accept{display:none!important}
+
+/* Входящий звонок: без блока — две большие кнопки «Отклонить» и «Ответить», как на iPhone.
+   «Ответить» дышит: вокруг расходятся мягкие зелёные волны, трубка покачивается. */
+.call.incoming .call-actions{background:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important;
+  justify-content:space-around;padding:0 10PX!important;bottom:calc(max(4PX,calc(env(safe-area-inset-bottom) - 22PX)) + 30PX)}
+.call.incoming .call-actions::before{display:none!important}
+.call.incoming .call-actions .ca:not(.end):not(.accept){display:none!important}
+.call.incoming .call-actions .ca.accept{display:grid!important}
+.call.incoming .call-actions .ca.end,.call.incoming .call-actions .ca.accept{position:relative;width:80PX!important;height:80PX}
+.call.incoming .call-actions .ca.end svg,.call.incoming .call-actions .ca.accept svg{width:80PX!important;height:80PX!important;padding:24PX!important;position:relative;z-index:1}
+.call.incoming .call-actions .ca.accept svg{animation:hkAnsShake 1.6s ease-in-out infinite!important}
+.call.incoming .call-actions .ca.accept::before,.call.incoming .call-actions .ca.accept::after{content:''!important;display:block!important;position:absolute;inset:0;border-radius:50%;
+  background:rgba(52,199,89,.45)!important;animation:hkAnsWave 1.8s ease-out infinite;pointer-events:none}
+.call.incoming .call-actions .ca.accept::after{animation-delay:.9s}
+.call.incoming .call-actions .ca.end svg{animation:hkDecBreath 1.8s ease-in-out infinite}
+@keyframes hkAnsWave{0%{transform:scale(1);opacity:.55}100%{transform:scale(1.75);opacity:0}}
+@keyframes hkAnsShake{0%,55%,100%{transform:rotate(0) scale(1)}60%{transform:rotate(-14deg) scale(1.05)}66%{transform:rotate(12deg) scale(1.05)}72%{transform:rotate(-10deg) scale(1.05)}78%{transform:rotate(8deg) scale(1.03)}84%{transform:rotate(0) scale(1)}}
+@keyframes hkDecBreath{0%,100%{transform:scale(1)}50%{transform:scale(.96)}}
+@media (prefers-reduced-motion:reduce){.call.incoming .call-actions .ca.accept svg,.call.incoming .call-actions .ca.end svg,.call.incoming .call-actions .ca.accept::before,.call.incoming .call-actions .ca.accept::after{animation:none!important}}
