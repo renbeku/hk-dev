@@ -542,7 +542,7 @@ function renderMarket() {
       <div class="p-media">
         <img src="${pImg(p)}" alt="${pEsc(p.title)}" loading="lazy">
         <div class="p-head" ${sellerAttrs(s)}>
-          <span class="ava">${avaHTML(s)}</span><b>${s.short.split(' ')[0]}</b>${badgeOf(s)}
+          <span class="ava">${avaHTML(s)}</span><b>${s.short}</b>${badgeOf(s)}
         </div>
         ${p.oldPrice ? `<span class="p-sale">−${Math.round((1 - p.price / p.oldPrice) * 100)}%</span>` : p.kind === 'checkup' ? '<span class="p-sale p-kind">Чекап</span>' : ''}
       </div>

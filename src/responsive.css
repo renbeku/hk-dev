@@ -385,8 +385,7 @@ html.kbopen,body{overscroll-behavior:none}
 .chat-head .call-pill .icon-btn svg{width:26px!important;height:26px!important}
 
 /* звонок: до ответа моя камера на весь экран, после ответа — маленькое окно справа внизу, собеседник на весь экран */
-.call-self{top:auto!important;left:auto!important;right:16PX;bottom:calc(env(safe-area-inset-bottom) + 170PX);width:104PX;height:150PX;border-radius:18PX;z-index:2;
-  transition:right .45s ease,bottom .45s ease,width .45s ease,height .45s ease,border-radius .45s ease}
+.call-self{top:auto!important;left:auto!important;right:16PX;bottom:calc(env(safe-area-inset-bottom) + 170PX);width:104PX;height:150PX;border-radius:18PX;z-index:2}
 .call.has-self:not(.connected) .call-self{right:0;bottom:0;width:100%;height:100%;border-radius:0;border:0;z-index:0}
 /* «Завершить»: та же структура стекла, что у остальных кнопок звонка, цвет красный */
 .call-actions .ca.end svg{background:linear-gradient(160deg,#e0493c,#c32e22)!important;border:1PX solid rgba(255,255,255,.22)!important;box-shadow:inset 0 1PX 1PX rgba(255,255,255,.25)!important;padding:20PX!important;filter:none!important}
@@ -1398,3 +1397,29 @@ select.mf-in option{color:#000}
 /* Нижняя панель карточки товара: текст под ней плавно уходит, а не накладывается */
 #sheet .pd-img.pd-gal{aspect-ratio:4/3}
 #sheet .pd-bar{background:linear-gradient(180deg,rgba(18,11,8,0),rgba(18,11,8,.94) 42%)!important;margin-left:-20PX;margin-right:-20PX;padding-left:20PX;padding-right:20PX}
+
+/* Видеозвонок как в мессенджерах. Размер видео не анимируется: на iPhone видео при такой анимации «застревало» на полпути
+   до касания экрана. Касание маленького окна меняет окна местами, касание экрана прячет кнопки вниз. */
+.call-self,.call-remote{transition:none!important}
+.call.connected .call-self{cursor:pointer}
+.call.rear .call-self{transform:none}
+.call.connected.swap.remote-video.has-self .call-self{right:0;bottom:0;width:100%;height:100%;border-radius:0;border:0;z-index:0}
+.call.connected.swap.remote-video.has-self .call-remote{top:auto;left:auto;right:16PX;bottom:calc(env(safe-area-inset-bottom) + 170PX);width:104PX;height:150PX;
+  border-radius:18PX;border:1px solid rgba(255,255,255,.3);z-index:2;pointer-events:auto;cursor:pointer;background:#000}
+.call.ui-hidden .call-self,.call.connected.swap.remote-video.has-self.ui-hidden .call-remote{bottom:calc(env(safe-area-inset-bottom) + 28PX)}
+.call .call-actions{transition:transform .38s cubic-bezier(.2,.8,.2,1),opacity .3s ease}
+.call.ui-hidden .call-actions{transform:translateY(calc(100% + 60PX));opacity:0;pointer-events:none}
+.call .call-top{transition:opacity .3s ease}
+.call.ui-hidden .call-top,.call.ui-hidden .call-flip{opacity:0;pointer-events:none}
+#callAudio{display:none}
+/* Смена камеры (передняя ↔ задняя): круглая кнопка вверху справа, видна, когда моя камера включена */
+.call-flip{position:absolute;top:calc(env(safe-area-inset-top) + 18PX);right:16PX;z-index:3;width:44PX;height:44PX;border-radius:50%;display:none;place-items:center;color:#fff;
+  background:rgba(16,9,7,.42);-webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%);box-shadow:inset 0 0 0 1PX rgba(255,255,255,.14);transition:opacity .3s ease}
+.call-flip svg{width:23PX;height:23PX}
+.call.has-self .call-flip{display:grid}
+.call.incoming .call-flip{display:none}
+.call-flip:active{transform:scale(.92)}
+/* Имя продавца на карточке товара — полностью; длинное сокращается многоточием, значок проверки не уезжает */
+.product .p-head{min-width:0}
+.product .p-head .ava,.product .p-head .badge{flex:none}
+.product .p-head b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
