@@ -1604,3 +1604,25 @@ html:not(#_a):not(#_b):not(#_c):not(.hk-blur) *,html:not(#_a):not(#_b):not(#_c):
    прозрачный фон, обои за ними видны чётко. Сама полоса шапки при этом остаётся как есть.
    Новые шапки добавлять в этот список. */
 html:not(#_a):not(#_b):not(#_c) :is(.topbar,.chat-head,.fixhead,.media-head,.set-ava) :is(*,*::before,*::after),html:not(#_a):not(#_b):not(#_c) .set-ava{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+
+/* ===== МАТЕРИАЛ ПАНЕЛИ — единый для всей платформы (см. docs/BUTTONS.md) =====
+   Блоки, кнопки, меню и окна приложения и публичных страниц сделаны из того же материала, что и в панели:
+   тёмное затемнение rgba(8,10,14,.58), тонкая ровная светлая рамка rgba(255,255,255,.12),
+   мягкая тень и светлая линия по верхнему краю. Размытие задаёт ползунок «Размытие» в панели. */
+:root{--pm-fill:rgba(8,10,14,.58);--pm-strong:rgba(10,12,17,.86);--pm-nav:rgba(8,10,14,.66);--pm-chip:rgba(8,10,14,.5);
+  --pm-round:rgba(20,24,30,.55);--pm-stroke:rgba(255,255,255,.12);
+  --pm-shadow:0 8PX 28PX rgba(0,0,0,.35),inset 0 1PX 0 rgba(255,255,255,.07)}
+/* рамка у всех стеклянных элементов — ровная тонкая, как в панели (без переливающегося ободка) */
+:root:not(#_m1):not(#_m2),:root:not(#_m1):not(#_m2) *{--rim:var(--pm-stroke)}
+/* блоки: карточки, группы настроек, посты, товары, отзывы, записи, заказы, строки чатов и врачей, анкеты */
+html:not(#_m1):not(#_m2) :is(.frost,.set-group,.product,.post,.review,.chat-item,.doc,.story,.empty,.verified,.rating,.row.frost,.svc,.org-docs,.pi,
+  .sch-day,.sch-appt,.ct-item,.ct-sum,.chat-head,#attDocs,#recentFiles,#geoPlaces,#cabDocs,#favList,.st-list,.search-field){
+  background:var(--pm-fill)!important;box-shadow:var(--pm-shadow)!important}
+/* нижнее меню — как вкладки панели; всплывающие окна и листы — как окна панели */
+html:not(#_m1):not(#_m2) .bottom-nav{background:var(--pm-nav)!important;box-shadow:var(--pm-shadow)!important}
+html:not(#_m1):not(#_m2) :is(.sheet,.bk,.att){background:var(--pm-strong)!important;box-shadow:0 10PX 30PX rgba(0,0,0,.45),inset 0 1PX 0 rgba(255,255,255,.07)!important}
+/* круглые кнопки — как кнопки в шапке панели */
+html:not(#_m1):not(#_m2) :is(.icon-btn.glass,.round.glass,.call-pill.glass){background:var(--pm-round)!important;border-color:rgba(255,255,255,.18)!important;
+  box-shadow:0 6PX 18PX rgba(0,0,0,.45),inset 0 1PX 0 rgba(255,255,255,.15)!important}
+/* капсулы-переключатели и чипы — как чипы панели; выбранный остаётся выделенным */
+html:not(#_m1):not(#_m2) :is(.chip,.pill,.c-btn).glass:not(.on):not(.active):not(.is-send):not(.rec):not(.pressing){background:var(--pm-chip)!important;box-shadow:none!important}
