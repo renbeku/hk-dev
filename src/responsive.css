@@ -1423,3 +1423,15 @@ select.mf-in option{color:#000}
 .product .p-head{min-width:0}
 .product .p-head .ava,.product .p-head .badge{flex:none}
 .product .p-head b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Картинка в картинке: свёрнутый звонок — маленькое окно поверх приложения. Размер видео не анимируется (iPhone). */
+.call{touch-action:none}
+.call.open{transition:opacity .3s ease,transform .3s ease}
+.call.open.mini{inset:auto;top:calc(env(safe-area-inset-top) + 104PX);right:12PX;width:112PX;height:160PX;padding:0;border-radius:22PX;justify-content:center;
+  transform:translate3d(var(--mx,0px),var(--my,0px),0);transition:transform .28s cubic-bezier(.2,.8,.2,1);z-index:70;cursor:pointer;
+  box-shadow:0 12PX 34PX rgba(0,0,0,.55),0 0 0 1PX rgba(255,255,255,.16)}
+.call.open.mini .call-actions,.call.open.mini .call-flip,.call.open.mini.remote-video .call-top,.call.open.mini .call-top h2{display:none!important}
+.call.open.mini .call-remote{inset:0;width:100%;height:100%;border-radius:0;border:0}
+.call.open.mini .call-self{right:6PX!important;bottom:6PX!important;width:36PX!important;height:52PX!important;border-radius:10PX!important;border:1px solid rgba(255,255,255,.35)!important;z-index:2}
+.call.open.mini .call-top{margin:0}
+.call.open.mini .call-ava{width:56PX!important;height:56PX!important;box-shadow:0 0 0 4PX rgba(255,255,255,.06)}
+.call.open.mini .call-top p{font-size:12PX;margin-top:8PX}
