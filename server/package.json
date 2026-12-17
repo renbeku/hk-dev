@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "node src/index.js --migrate",
     "migrate": "node src/cli.js migrate",
@@ -15,6 +17,7 @@
     "@fastify/rate-limit": "^11.3.0",
     "@simplewebauthn/server": "^14.0.3",
     "fastify": "^5.12.8",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "qrcode": "^1.5.4"
   }
 }

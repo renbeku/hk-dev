@@ -649,6 +649,10 @@ async function pgAccounts(el) {
           const r = await askReason(blocked ? 'Разблокировать аккаунт' : 'Заблокировать аккаунт', blocked ? a.display_name : 'Сеансы пользователя завершатся, войти он не сможет.', { danger: !blocked, okLabel: blocked ? 'Разблокировать' : 'Заблокировать' });
           if (r) { closeAll(); act(() => api('POST', `/accounts/${a.id}/${blocked ? 'unblock' : 'block'}`, { reason: r }), blocked ? 'Разблокирован' : 'Заблокирован').then(load); }
         }));
+        if (a.twofa) btns.push(btn('Сбросить 2FA', '', async () => {
+          const r = await askReason('Сбросить двухфакторную защиту', 'Только если человек потерял телефон и резервные коды и вы убедились, что это он. Войти можно будет по одному паролю.', { danger: true, okLabel: 'Сбросить' });
+          if (r) { closeAll(); act(() => api('POST', `/accounts/${a.id}/2fa-reset`, { reason: r }), 'Двухфакторная защита сброшена').then(load); }
+        }));
         if (a.role !== 'patient') btns.push(btn('Публичная страница', '', () => { closeAll(); profilePageEditor(a); }));
         if (a.role !== 'patient') btns.push(btn('Тариф' + (a.plan ? ' · ' + (PLAN_BADGE[a.plan] || a.plan) : ''), '', () => { closeAll(); planModal(a).then((ok) => ok && load()); }));
         btns.push(btn('Удалить аккаунт', 'danger', async () => {
@@ -1298,18 +1302,21 @@ async function pgModeration(el) {
     const rows = await api('GET', '/reviews?status=' + st);
     // Отзыв о приёме вне платформы: документы о приёме видят модераторы и супер админ при проверке (каждый просмотр — в журнале).
     const rvDocs = (r) => {
-      const box = h('div', { class: 'rv-docs' }, h('div', { class: 'muted' }, `Дата приёма: ${r.visit_date ? new Date(r.visit_date).toLocaleDateString('ru-RU') : '—'} · документов: ${r.doc_count}`));
+      const box = h('div', { class: 'rv-docs' }, h('div', { class: 'muted' }, `Дата приёма: ${r.visit_date ? new Date(r.visit_date).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/\s*г\.$/, '') : '—'} · документов: ${r.doc_count}`));
       api('GET', `/reviews/${r.id}/docs`).then((docs) => box.append(h('div', { class: 'row', style: 'flex-wrap:wrap;gap:6px;margin-top:6px' }, docs.map((d) =>
         h('button', { class: 'btn sm', onclick: () => act(() => viewDoc(d)) }, (d.mime === 'application/pdf' ? 'PDF · ' : 'Фото · ') + d.name))))).catch((e) => box.append(h('div', { class: 'muted' }, e.message)));
       return box;
     };
+    const rvWhen = (t) => { const d = new Date(t); return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' }).replace(/\s*г\.$/, '') + ' · ' + d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }); };
     const viewDoc = async (d) => {
       if (d.mime === 'application/pdf') return download(`/reviews/docs/${d.id}`, d.name);
       const res = await fetch(API + `/reviews/docs/${d.id}`, { credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } });
       if (!res.ok) throw new Error('Не удалось открыть документ');
       const url = URL.createObjectURL(await res.blob());
-      await modal((close) => [h('h2', {}, d.name), h('img', { src: url, class: 'rv-doc-view', alt: d.name }),
-        h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => close(null) }, 'Закрыть'))]);
+      const shown = modal((close) => [h('div', { class: 'row sp doc-head' }, h('b', {}, d.name), h('button', { class: 'btn sm', onclick: () => close(null) }, 'Закрыть')),
+        h('img', { src: url, class: 'rv-doc-view', alt: d.name })]);
+      document.querySelector('body > .modal:last-of-type')?.classList.add('doc-modal');
+      await shown;
       URL.revokeObjectURL(url);
     };
     const del = (r) => async () => {
@@ -1318,7 +1325,7 @@ async function pgModeration(el) {
     };
     el.append(rows.length ? h('div', { class: 'list reg-list' }, rows.map((r) => h('div', { class: 'card rv-card' },
       h('div', { class: 'row sp', style: 'flex-wrap:nowrap' }, h('span', { class: 'rv-stars', 'aria-label': `${r.rating} из 5` }, '★'.repeat(r.rating), h('i', {}, '★'.repeat(5 - r.rating))),
-        h('span', { class: 'muted', style: 'white-space:nowrap' }, fmt(r.created_at))),
+        h('time', { class: 'rv-when', datetime: r.created_at, title: 'Когда отправлен отзыв' }, rvWhen(r.created_at))),
       h('div', { class: 'rv-who' }, h('b', {}, r.author_name || 'Пациент'), ' → ', h('b', {}, r.profile_name || '—'),
         h('span', { class: 'badge' + (r.offline ? ' gold' : '') }, r.offline ? 'Вне платформы' : r.order_id ? `Заказ HK-${r.order_no || ''}` : r.appointment_id ? 'Приём' : 'Отзыв')),
       h('p', { class: 'rv-body' }, r.body),

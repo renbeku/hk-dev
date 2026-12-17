@@ -1,7 +1,9 @@
 // Публичные эндпоинты и эндпоинты приложения (сеанс приложения, не панели).
 import { scrypt as scryptCb, randomBytes, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { hmac, encrypt, safeEqual } from '../crypto.js';
+import { hmac, encrypt, safeEqual, sha256, newToken } from '../crypto.js';
+import QRCode from 'qrcode';
+import { newSecret, checkTotp, otpauthUri, sealSecret, openSecret, newBackupCodes, backupHash, normBackup } from '../totp.js';
 import { audit, tx, HttpError, createSession , maskPhone, maskEmail } from '../lib.js';
 import { APP_COOKIE } from '../guards.js';
 import { entitlements } from './billing.js';
@@ -112,6 +114,7 @@ export default async function (app) {
       });
     }
     await statusGate(u);
+    const t2 = await secondStep(u.id, 'sms'); if (t2) return t2;
     const s = await createSession(db, cfg, req, u.id, 'app');
     reply.setCookie(APP_COOKIE, s.token, appCookie());
     return { ok: true };
@@ -239,6 +242,8 @@ export default async function (app) {
       throw new HttpError(401, 'bad_credentials');
     }
     await statusGate(u);
+    // Включена двухфакторная защита — сеанса пока нет: нужен код из приложения-аутентификатора (счётчик неудач не сбрасываем).
+    const t2 = await secondStep(u.id, 'login'); if (t2) return t2;
     await db.query('UPDATE users SET login_failures = 0, login_locked_until = NULL WHERE id = $1', [u.id]);
     await audit(db, { req, actor: u, action: 'app.login', targetType: 'user', targetId: u.id, after: { method: 'login' } });
     const s = await createSession(db, cfg, req, u.id, 'app');
@@ -246,7 +251,121 @@ export default async function (app) {
     return { ok: true, me: meOf(u) };
   });
 
+  // ---- Двухфакторная защита (приложение-аутентификатор) ----
+  // Второй шаг входа: одноразовый билет на 5 минут и 5 попыток. Неверный код считается неудачей входа (та же блокировка, что и для пароля).
+  async function secondStep(userId, method) {
+    const on = (await db.query('SELECT totp_secret IS NOT NULL AS on FROM users WHERE id = $1', [userId])).rows[0]?.on;
+    if (!on) return null;
+    const token = newToken();
+    await db.query(`DELETE FROM mfa_tickets WHERE user_id = $1 OR expires_at < now()`, [userId]);
+    await db.query(`INSERT INTO mfa_tickets(token_hash, user_id, method, expires_at) VALUES($1,$2,$3, now() + interval '5 minutes')`, [sha256(token), userId, method]);
+    return { ok: true, twofa: true, ticket: token };
+  }
+  /** Проверка кода: 6 цифр из приложения или резервный код. Возвращает 'totp' | 'backup' | null. Использованный код второй раз не пройдёт. */
+  async function useCode(q, userId, code) {
+    const u = (await q.query('SELECT totp_secret, totp_last_step, totp_backup FROM users WHERE id = $1 FOR UPDATE', [userId])).rows[0];
+    if (!u?.totp_secret) return null;
+    const c = String(code || '').replace(/\s+/g, '');
+    if (/^\d{6}$/.test(c)) {
+      const st = checkTotp(openSecret(u.totp_secret, cfg.hmacKey), c, u.totp_last_step == null ? null : Number(u.totp_last_step));
+      if (st == null) return null;
+      await q.query('UPDATE users SET totp_last_step = $2 WHERE id = $1', [userId, st]);
+      return 'totp';
+    }
+    if (normBackup(c).length !== 8) return null;
+    const h = backupHash(cfg.hmacKey, c);
+    if (!u.totp_backup.includes(h)) return null;
+    await q.query('UPDATE users SET totp_backup = array_remove(totp_backup, $2) WHERE id = $1', [userId, h]);
+    return 'backup';
+  }
+  const codeSchema = { type: 'string', minLength: 6, maxLength: 20 };
+  app.post('/app/auth/login/2fa', {
+    preHandler: csrf, config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+    schema: { body: { type: 'object', required: ['ticket', 'code'], additionalProperties: false, properties: { ticket: { type: 'string', maxLength: 100 }, code: codeSchema } } },
+  }, async (req, reply) => {
+    const th = sha256(req.body.ticket);
+    const t = (await db.query(`UPDATE mfa_tickets SET attempts = attempts + 1 WHERE token_hash = $1 AND expires_at > now() RETURNING user_id, method, attempts`, [th])).rows[0];
+    if (!t || t.attempts > 5) { if (t) await db.query('DELETE FROM mfa_tickets WHERE token_hash = $1', [th]); throw new HttpError(401, 'ticket_expired'); }
+    const u = (await db.query(`SELECT ${ME_COLS}, login_locked_until FROM users WHERE id = $1`, [t.user_id])).rows[0];
+    if (u.login_locked_until && new Date(u.login_locked_until) > new Date()) throw new HttpError(429, 'login_locked', { until: u.login_locked_until });
+    await statusGate(u);
+    const how = await tx(db, (q) => useCode(q, u.id, req.body.code));
+    if (!how) {
+      await db.query(`UPDATE users SET
+        login_locked_until = CASE WHEN login_failures + 1 >= $2 THEN now() + make_interval(mins => $3) ELSE login_locked_until END,
+        login_failures = CASE WHEN login_failures + 1 >= $2 THEN 0 ELSE login_failures + 1 END WHERE id = $1`, [u.id, LOGIN_MAX_FAILS, LOGIN_LOCK_MIN]);
+      await audit(db, { req, actor: u, action: 'app.login', targetType: 'user', targetId: u.id, reason: 'bad_2fa_code', result: 'failed' });
+      throw new HttpError(401, 'bad_code', { left: Math.max(0, 5 - t.attempts) });
+    }
+    await db.query('DELETE FROM mfa_tickets WHERE token_hash = $1', [th]);
+    await db.query('UPDATE users SET login_failures = 0, login_locked_until = NULL WHERE id = $1', [u.id]);
+    await audit(db, { req, actor: u, action: 'app.login', targetType: 'user', targetId: u.id, after: { method: t.method, second: how } });
+    const s = await createSession(db, cfg, req, u.id, 'app');
+    reply.setCookie(APP_COOKIE, s.token, appCookie());
+    const left = how === 'backup' ? (await db.query('SELECT cardinality(totp_backup) n FROM users WHERE id = $1', [u.id])).rows[0].n : undefined;
+    return { ok: true, me: meOf(u), backupLeft: left };
+  });
+
   const auth = () => ({ preHandler: app.appAuth() });
+  // Пароль подтверждает включение и выключение защиты (у кого он есть: аккаунт по SMS пароля не имеет).
+  const checkPw = async (userId, pw) => {
+    const h = (await db.query('SELECT pw_hash FROM users WHERE id = $1', [userId])).rows[0]?.pw_hash;
+    if (h && !(pw && await verifyPassword(pw, h))) throw new HttpError(401, 'bad_password');
+  };
+  app.get('/app/me/2fa', auth(), async (req) => {
+    const u = (await db.query('SELECT totp_secret IS NOT NULL AS on, totp_enabled_at, cardinality(totp_backup) AS left, pw_hash IS NOT NULL AS has_pw FROM users WHERE id = $1', [req.auth.user.id])).rows[0];
+    return { enabled: u.on, since: u.totp_enabled_at, backupLeft: u.on ? u.left : 0, needPassword: u.has_pw };
+  });
+  // Шаг 1: новый секрет и QR-код для приложения-аутентификатора. Защита включится только после верного кода.
+  app.post('/app/me/2fa/setup', { ...auth(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } }, schema: { body: { type: 'object', additionalProperties: false, properties: { password: { type: 'string', maxLength: 128 } } } } }, async (req) => {
+    const me = req.auth.user.id;
+    await checkPw(me, req.body?.password);
+    const u = (await db.query('SELECT login, totp_secret FROM users WHERE id = $1', [me])).rows[0];
+    if (u.totp_secret) throw new HttpError(409, 'already_enabled');
+    const secret = newSecret(), uri = otpauthUri(secret, u.login || 'account');
+    await db.query('UPDATE users SET totp_pending = $2, totp_pending_at = now() WHERE id = $1', [me, sealSecret(secret, cfg.hmacKey)]);
+    const qr = await QRCode.toString(uri, { type: 'svg', errorCorrectionLevel: 'M', margin: 1, color: { dark: '#000000', light: '#ffffff' } });
+    return { secret: secret.replace(/(.{4})/g, '$1 ').trim(), uri, qr: 'data:image/svg+xml;base64,' + Buffer.from(qr).toString('base64') };
+  });
+  // Шаг 2: код из приложения подтверждает, что секрет сохранён. Выдаём резервные коды — показываются один раз.
+  app.post('/app/me/2fa/enable', { ...auth(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } }, schema: { body: { type: 'object', required: ['code'], additionalProperties: false, properties: { code: codeSchema } } } }, async (req) => {
+    const me = req.auth.user.id;
+    return tx(db, async (q) => {
+      const u = (await q.query(`SELECT totp_secret, totp_pending, totp_pending_at > now() - interval '30 minutes' AS fresh FROM users WHERE id = $1 FOR UPDATE`, [me])).rows[0];
+      if (u.totp_secret) throw new HttpError(409, 'already_enabled');
+      if (!u.totp_pending || !u.fresh) throw new HttpError(400, 'setup_expired');
+      const st = checkTotp(openSecret(u.totp_pending, cfg.hmacKey), String(req.body.code).replace(/\s+/g, ''));
+      if (st == null) throw new HttpError(400, 'bad_code');
+      const codes = newBackupCodes();
+      await q.query(`UPDATE users SET totp_secret = totp_pending, totp_pending = NULL, totp_pending_at = NULL, totp_enabled_at = now(), totp_last_step = $2, totp_backup = $3 WHERE id = $1`,
+        [me, st, codes.map((c) => backupHash(cfg.hmacKey, c))]);
+      await audit(q, { req, action: 'app.2fa_enable', targetType: 'user', targetId: me });
+      return { ok: true, backupCodes: codes };
+    });
+  });
+  // Новые резервные коды (старые перестают действовать) — по коду из приложения.
+  app.post('/app/me/2fa/backup', { ...auth(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } }, schema: { body: { type: 'object', required: ['code'], additionalProperties: false, properties: { code: codeSchema } } } }, async (req) => {
+    const me = req.auth.user.id;
+    return tx(db, async (q) => {
+      if ((await useCode(q, me, req.body.code)) !== 'totp') throw new HttpError(400, 'bad_code');
+      const codes = newBackupCodes();
+      await q.query('UPDATE users SET totp_backup = $2 WHERE id = $1', [me, codes.map((c) => backupHash(cfg.hmacKey, c))]);
+      await audit(q, { req, action: 'app.2fa_backup_regen', targetType: 'user', targetId: me });
+      return { ok: true, backupCodes: codes };
+    });
+  });
+  // Выключить: пароль и код (из приложения или резервный).
+  app.post('/app/me/2fa/disable', { ...auth(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } }, schema: { body: { type: 'object', required: ['code'], additionalProperties: false, properties: { code: codeSchema, password: { type: 'string', maxLength: 128 } } } } }, async (req) => {
+    const me = req.auth.user.id;
+    await checkPw(me, req.body.password);
+    return tx(db, async (q) => {
+      if (!(await useCode(q, me, req.body.code))) throw new HttpError(400, 'bad_code');
+      await q.query(`UPDATE users SET totp_secret = NULL, totp_pending = NULL, totp_enabled_at = NULL, totp_last_step = NULL, totp_backup = '{}' WHERE id = $1`, [me]);
+      await audit(q, { req, action: 'app.2fa_disable', targetType: 'user', targetId: me });
+      return { ok: true };
+    });
+  });
+
   app.get('/app/me', auth(), async (req) => {
     const u = (await db.query(`SELECT ${ME_COLS} FROM users WHERE id = $1`, [req.auth.user.id])).rows[0];
     return meOf(u);
