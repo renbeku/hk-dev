@@ -693,3 +693,7 @@ header.top, .top { -webkit-backdrop-filter:none !important; backdrop-filter:none
 /* Шапка панели: логотип и круглые кнопки (уведомления, лента, мониторинг, консоль) — без размытия и без расплывчатого свечения */
 header.top .logo { filter:none !important; -webkit-backdrop-filter:none !important; backdrop-filter:none !important; }
 header.top .top-btn, header.top .top-btn::before, header.top .top-btn::after { -webkit-backdrop-filter:none !important; backdrop-filter:none !important; }
+
+/* ПРАВИЛО: в шапке всех страниц панели и на экране входа логотип и кнопки без размытия и свечения. */
+.logo { filter:none !important; }
+header.top *, header.top *::before, header.top *::after { -webkit-backdrop-filter:none !important; backdrop-filter:none !important; }
