@@ -260,33 +260,49 @@
     if (e.target.closest('[data-action="profile"], [data-action="page-uid"]')) close();
   });
 
-  /* ---------- корзина ---------- */
-  let step = 'cart', ship = 'delivery', pay = 'card', addr = '', done = null;
-  const items = () => [...CART].map(([i, q]) => ({ p: PRODUCTS[i], i, q }));
-  const qtyAll = () => [...CART.values()].reduce((a, b) => a + b, 0);
+  /* ---------- корзина и оформление заказа ----------
+     Заказ уходит продавцу (один продавец — один заказ). Оплата — при получении: онлайн-оплаты на платформе нет.
+     Стоимость и сроки доставки продавец согласует с покупателем в чате HealKap. */
+  let step = 'cart', ship = 'delivery', addr = '', comment = '', done = null, sending = false;
+  const items = () => [...CART].map(([i, q]) => ({ p: pById(i), i, q })).filter(x => x.p);
+  const qtyAll = () => items().reduce((a, x) => a + x.q, 0);
   const plural = (n, a, b, c) => { const m = n % 100, k = n % 10; return m > 10 && m < 20 ? c : k === 1 ? a : k > 1 && k < 5 ? b : c; };
+  const signed = () => { try { return String(JSON.parse(localStorage.getItem('hk_session')) || '').startsWith('@'); } catch (_) { return false; } };
+  const mApi = async (method, url, data) => {
+    const r = await fetch('/api' + url, { method, credentials: 'same-origin', headers: { 'x-hk-csrf': '1', ...(data ? { 'content-type': 'application/json' } : {}) }, body: data ? JSON.stringify(data) : undefined });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(j.error || 'http_' + r.status), { code: j.error, status: r.status, data: j });
+    return j;
+  };
+  const ORDER_ERR = {
+    addr_required: 'Укажите адрес доставки', product_unavailable: 'Часть товаров уже не продаётся — корзина обновлена',
+    own_product: 'Свой товар заказать нельзя', out_of_stock: 'Товара нет в наличии', no_delivery: 'Этот товар нельзя доставить — выберите самовывоз',
+    no_pickup: 'Этот товар только с доставкой — выберите доставку', unauthorized: 'Войдите в аккаунт, чтобы оформить заказ',
+  };
+  const orderErr = e => (ORDER_ERR[e.code] || 'Не удалось оформить заказ. Проверьте интернет') + (e.data && e.data.title ? `: «${e.data.title}»` : '');
   function totals() {
     let sum = 0, old = 0;
-    items().forEach(({ p, q }) => { sum += p.price * q; old += (p.old || p.price) * q; });
-    const del = !sum || ship === 'pickup' || sum >= 3000 ? 0 : 300;
-    return { sum, save: old - sum, del, total: sum + del };
+    items().forEach(({ p, q }) => { sum += p.price * q; old += (p.oldPrice || p.price) * q; });
+    return { sum, save: old - sum, total: sum };
   }
+  // Какие способы получения подходят всем товарам корзины.
+  const shipOk = k => items().every(({ p }) => p[k]);
+  const sellersN = () => new Set(items().map(x => x.p.seller.uid)).size;
   const sumRows = t => `
     <div class="ct-sum frost">
       <p><span>Товары (${qtyAll()})</span><b>${rub(t.sum + t.save)}</b></p>
       ${t.save ? `<p><span>Скидка</span><b class="green">−${rub(t.save)}</b></p>` : ''}
-      <p><span>${ship === 'pickup' ? 'Самовывоз' : 'Доставка'}</span><b>${t.del ? rub(t.del) : 'Бесплатно'}</b></p>
       <p class="ct-total"><span>Итого</span><b>${rub(t.total)}</b></p>
     </div>`;
   function renderCart() {
     const list = items();
     if (done) {
-      $('shTitle').textContent = 'Заказ оформлен';
+      $('shTitle').textContent = done.length > 1 ? 'Заказы оформлены' : 'Заказ оформлен';
       body.innerHTML = `<div class="ct-done">
         <span class="ct-ok">${icon('shield')}</span>
         <b>Спасибо за заказ!</b>
-        <small>Номер заказа ${done.no}. ${done.ship === 'pickup' ? 'Заказ можно забрать в течение 2 дней.' : 'Курьер свяжется с вами перед доставкой.'}</small>
-        <p>${done.count} ${plural(done.count, 'товар', 'товара', 'товаров')} · ${rub(done.total)}</p>
+        <small>${done.map(o => `HK-${o.no} — ${safe(o.seller)}`).join('<br>')}<br>Продавец подтвердит заказ и напишет вам в чат HealKap. Оплата — при получении.</small>
+        <p>${rub(done.reduce((s, o) => s + o.total, 0))}</p>
         <button class="appt-btn glass blue" data-cart-act="orders">Мои заказы</button>
         <button class="appt-btn glass ct-back" data-cart-act="close">Готово</button></div>`;
       return;
@@ -298,14 +314,15 @@
       return;
     }
     const t = totals();
+    if (!shipOk(ship)) ship = shipOk('delivery') ? 'delivery' : 'pickup';
     if (step === 'cart') {
       $('shTitle').textContent = `Корзина · ${qtyAll()}`;
       body.innerHTML = list.map(({ p, i, q }) => `
         <div class="ct-item frost">
-          <img src="${A + p.img}.jpg" alt="${p.title}">
+          <img src="${pImg(p)}" alt="${safe(p.title)}">
           <div class="ct-info">
-            <p class="ct-title">${p.title}</p>
-            <small>${DOCS[p.seller].short.split(' ')[0]}</small>
+            <p class="ct-title">${safe(p.title)}</p>
+            <small>${sellerOf(p).short}</small>
             <div class="ct-row">
               <b>${rub(p.price * q)}</b>
               <span class="ct-step">
@@ -316,102 +333,122 @@
             </div>
           </div>
         </div>`).join('') + sumRows(t) +
-        (!t.del && ship === 'delivery' ? '' : (t.sum < 3000 ? `<p class="sh-note">Бесплатная доставка от ${rub(3000)}</p>` : '')) +
+        (sellersN() > 1 ? `<p class="sh-note">Товары от ${sellersN()} продавцов — будет ${sellersN()} отдельных заказа.</p>` : '') +
         `<button class="appt-btn glass blue ct-main" data-cart-act="next">Оформить заказ · ${rub(t.total)}</button>`;
     } else {
       $('shTitle').textContent = 'Оформление';
       const grp = (rows) => `<div class="set-group glass co-group">${rows}</div>`;
-      const opt = (name, val, k, ico, l) => `<button class="set-row${val === k ? ' on' : ''}" data-seg-set="${name}:${k}"><span class="set-ico">${icon(ico)}</span><b>${l}</b></button>`;
-      body.innerHTML = `<h4 class="tg-h">Получение</h4>${grp(opt('ship', ship, 'delivery', 'bag', 'Доставка') + opt('ship', ship, 'pickup', 'pin', 'Самовывоз') +
+      const opt = (k, ico, l, ok) => `<button class="set-row${ship === k ? ' on' : ''}${ok ? '' : ' off'}" data-seg-set="ship:${k}"${ok ? '' : ' disabled'}><span class="set-ico">${icon(ico)}</span><b>${l}</b>${ok ? '' : '<small>недоступно для товаров в корзине</small>'}</button>`;
+      const need = ship === 'delivery' && addr.trim().length < 5;
+      body.innerHTML = `<h4 class="tg-h">Получение</h4>${grp(opt('delivery', 'bag', 'Доставка', shipOk('delivery')) + opt('pickup', 'pin', 'Самовывоз у продавца', shipOk('pickup')) +
         (ship === 'delivery'
-          ? `<label class="set-row co-field"><span class="set-ico">${icon('pinf')}</span><input id="ctAddr" type="text" placeholder="Город, улица, дом, квартира" value="${safe(addr)}" autocomplete="street-address"></label>`
-          : `<div class="set-row co-info"><span class="set-ico">${icon('pinf')}</span><b>Адрес самовывоза сообщит продавец</b></div>`))}
-        <h4 class="tg-h">Оплата</h4>${grp(opt('pay', pay, 'card', 'card', 'Картой онлайн') + opt('pay', pay, 'cash', 'docs', 'При получении'))}
+          ? `<label class="set-row co-field"><span class="set-ico">${icon('pinf')}</span><input id="ctAddr" type="text" maxlength="300" placeholder="Город, улица, дом, квартира" value="${safe(addr)}" autocomplete="street-address"></label>
+             <div class="set-row co-info"><span class="set-ico">${icon('chat')}</span><b>Стоимость и срок доставки продавец сообщит в чате</b></div>`
+          : `<div class="set-row co-info"><span class="set-ico">${icon('pinf')}</span><b>Адрес и время получения продавец сообщит в чате</b></div>`))}
+        <h4 class="tg-h">Комментарий продавцу</h4>${grp(`<label class="set-row co-field"><span class="set-ico">${icon('chat')}</span><input id="ctComment" type="text" maxlength="500" placeholder="Например, удобное время" value="${safe(comment)}"></label>`)}
+        <h4 class="tg-h">Оплата</h4>${grp(`<div class="set-row co-info"><span class="set-ico">${icon('docs')}</span><b>При получении — наличными или картой продавцу</b></div>`)}
         <h4 class="tg-h">Итого</h4>${grp(`
           <div class="set-row"><b>Товары (${qtyAll()})</b><small>${rub(t.sum + t.save)}</small></div>
           ${t.save ? `<div class="set-row"><b>Скидка</b><small class="green">−${rub(t.save)}</small></div>` : ''}
-          <div class="set-row"><b>${ship === 'pickup' ? 'Самовывоз' : 'Доставка'}</b><small>${t.del ? rub(t.del) : 'Бесплатно'}</small></div>
-          <div class="set-row co-total"><b>Итого</b><small>${rub(t.total)}</small></div>`)}
+          <div class="set-row co-total"><b>Итого</b><small>${rub(t.total)}${ship === 'delivery' ? ' + доставка' : ''}</small></div>`)}
         <div class="co-btns">
-          <button class="appt-btn glass blue ct-main" id="ctConfirm" data-cart-act="confirm"${ship === 'delivery' && !addr.trim() ? ' disabled' : ''}>Подтвердить · ${rub(t.total)}</button>
+          <button class="appt-btn glass blue ct-main" id="ctConfirm" data-cart-act="confirm"${need || sending ? ' disabled' : ''}>${sending ? 'Отправляем…' : 'Подтвердить заказ'}</button>
           <button class="appt-btn glass ct-back" data-cart-act="back">Назад в корзину</button>
         </div>`;
     }
   }
   function openCart() { step = 'cart'; done = null; open('Корзина', '', 'cart'); renderCart(); }
+  window.hkOpenCart = openCart;
   $('cartFab').addEventListener('click', openCart);
   document.addEventListener('input', e => {
+    if (e.target.id === 'ctComment') { comment = e.target.value; return; }
     if (e.target.id !== 'ctAddr') return;
     addr = e.target.value;
-    const b = $('ctConfirm'); if (b) b.disabled = !addr.trim();
+    const b = $('ctConfirm'); if (b) b.disabled = addr.trim().length < 5;
   });
-  document.addEventListener('click', e => {
+  document.addEventListener('click', async e => {
     if (mode !== 'cart' || !e.target.closest('#sheet')) return;
     const q = e.target.closest('[data-cart-q]');
     if (q) {
-      const i = +q.dataset.cartQ, n = (CART.get(i) || 0) + +q.dataset.d;
+      const i = q.dataset.cartQ, n = (CART.get(i) || 0) + +q.dataset.d;
       if (n <= 0) CART.delete(i); else CART.set(i, Math.min(n, 9));
       cartSync(); renderCart(); return;
     }
     const sg = e.target.closest('[data-seg-set]');
-    if (sg) { const [k, v] = sg.dataset.segSet.split(':'); if (k === 'ship') ship = v; else pay = v; renderCart(); return; }
+    if (sg && !sg.disabled) { ship = sg.dataset.segSet.split(':')[1]; renderCart(); return; }
     const a = e.target.closest('[data-cart-act]');
     if (!a) return;
     const act = a.dataset.cartAct;
     if (act === 'close') { close(); if (!done && typeof show === 'function') show('market'); return; }
     if (act === 'orders') { close(); show('orders'); return; }
-    if (act === 'next') { step = 'checkout'; renderCart(); return; }
+    if (act === 'next') {
+      if (!signed()) { toast('Войдите в аккаунт, чтобы оформить заказ'); return; }
+      step = 'checkout'; renderCart(); return;
+    }
     if (act === 'back') { step = 'cart'; renderCart(); return; }
-    if (act === 'confirm') {
-      const t = totals();
-      const no = 'HK-' + String(10000 + Math.floor(Math.random() * 89999));
-      orderAdd({ no, items: [...CART].map(([i, q]) => ({ i, q })), ship, pay, addr: addr.trim() });
-      done = { no, total: t.total, count: qtyAll(), ship };
-      CART.clear(); step = 'cart'; cartSync(); renderCart();
+    if (act === 'confirm' && !sending) {
+      sending = true; renderCart();
+      try {
+        const r = await mApi('POST', '/app/orders', { items: items().map(({ i, q }) => ({ id: i, qty: q })), ship, addr: ship === 'delivery' ? addr.trim() : undefined, comment: comment.trim() || undefined });
+        done = r.orders; CART.clear(); comment = ''; step = 'cart'; cartSync();
+        try { window.hkHaptic && hkHaptic('success'); } catch (_) {}
+        window.dispatchEvent(new Event('hk-orders'));
+      } catch (err) {
+        toast(orderErr(err));
+        if (err.code === 'product_unavailable' && window.hkLoadMarket) await hkLoadMarket(true);
+      }
+      sending = false; renderCart();
     }
   });
 
   /* ---------- карточка товара ---------- */
-  const PD = [];
-  const REV = [];
-  const stars = r => `<span class="pd-stars">${icon('star')}<b>${r.toFixed(1)}</b></span>`;
   function pdBar(i) {
-    const q = CART.get(i);
-    return q ? `<button class="pd-fav${FAVP.has(i) ? ' on' : ''}" data-pd-fav="${i}" aria-label="В избранное">${icon('heart')}</button>
-      <div class="pd-step"><button data-pd-q="${i}" data-d="-1">−</button><b>${q}</b><button data-pd-q="${i}" data-d="1">+</button></div>
+    const p = pById(i), q = CART.get(i);
+    const fav = `<button class="pd-fav${FAVP.has(i) ? ' on' : ''}" data-pd-fav="${i}" aria-label="В избранное">${icon('heart')}</button>`;
+    if (!p || !p.inStock) return fav + '<button class="pd-buy" disabled>Нет в наличии</button>';
+    return q ? `${fav}<div class="pd-step"><button data-pd-q="${i}" data-d="-1">−</button><b>${q}</b><button data-pd-q="${i}" data-d="1">+</button></div>
       <button class="pd-buy go" data-pd-cart="1">Перейти в корзину</button>`
-    : `<button class="pd-fav${FAVP.has(i) ? ' on' : ''}" data-pd-fav="${i}" aria-label="В избранное">${icon('heart')}</button>
-      <button class="pd-buy" data-pd-add="${i}">В корзину · ${rub(PRODUCTS[i].price)}</button>`;
+    : `${fav}<button class="pd-buy" data-pd-add="${i}">В корзину · ${rub(p.price)}</button>`;
   }
   let pdI = null;
   function openProduct(i) {
+    const p = pById(i); if (!p) { toast('Товар больше не продаётся'); return; }
     pdI = i;
-    const p = PRODUCTS[i], d = PD[i] || { r: 0, n: 0, d: p.desc || '', s: [] }, sel = DOCS[p.seller];
-    const disc = p.old ? `<span class="pd-sale">−${Math.round((1 - p.price / p.old) * 100)}%</span>` : '';
-    open(p.cat, `
+    const sel = sellerOf(p), checkup = p.kind === 'checkup';
+    const disc = p.oldPrice ? `<span class="pd-sale">−${Math.round((1 - p.price / p.oldPrice) * 100)}%</span>` : '';
+    const ships = checkup ? `<div>${icon('pin')}<span>Проходится у продавца</span><small>время согласуете в чате</small></div>`
+      : (p.delivery ? `<div>${icon('bag')}<span>Доставка</span><small>стоимость — в чате с продавцом</small></div>` : '') +
+        (p.pickup ? `<div>${icon('pin')}<span>Самовывоз у продавца</span><small>бесплатно</small></div>` : '');
+    open(p.category, `
       <div class="pd">
-        <div class="pd-img"><img src="${A + p.img}.jpg" alt="${safe(p.title)}">${disc}</div>
-        <div class="pd-price"><b>${rub(p.price)}</b>${p.old ? `<s>${rub(p.old)}</s>` : ''}</div>
+        <div class="pd-img pd-gal">${p.photos.map((ph, k) => `<img src="${pImg(p, k)}" alt="${safe(p.title)}"${k ? ' loading="lazy"' : ''}>`).join('')}${disc}</div>
+        ${p.photos.length > 1 ? `<div class="pd-dots">${p.photos.map((_, k) => `<i${k ? '' : ' class="on"'}></i>`).join('')}</div>` : ''}
+        <div class="pd-price"><b>${rub(p.price)}</b>${p.oldPrice ? `<s>${rub(p.oldPrice)}</s>` : ''}</div>
         <h3 class="pd-title">${safe(p.title)}</h3>
-        <div class="pd-meta">${stars(d.r)}<span>${d.n} отзывов</span><span class="pd-stock">В наличии</span></div>
-        <div class="pd-seller" data-action="profile" data-doc="${sel.id}"><span class="ava">${avaHTML(sel)}</span><div><small>Рекомендует врач</small><b>${safe(sel.full)}</b></div>${icon('chev')}</div>
-        <div class="pd-ship"><div>${icon('bag')}<span>Доставка 1–2 дня</span><small>300 ₽, бесплатно от 3 000 ₽</small></div><div>${icon('pin')}<span>Самовывоз из клиники</span><small>сегодня, бесплатно</small></div></div>
-        <h4>Описание</h4><p class="pd-desc">${safe(d.d)}</p>
-        <h4>Характеристики</h4>
-        <dl class="pd-specs">${d.s.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
-        <h4>Отзывы</h4>
-        ${REV.length ? '' : '<p class="st-note">Отзывов пока нет.</p>'}${REV.map(([n, t, r]) => `<div class="pd-rev"><div><b>${n}</b>${stars(r)}</div><p>${t}</p></div>`).join('')}
+        <div class="pd-meta"><span>${checkup ? 'Чекап' : 'Товар'}</span><span class="pd-stock${p.inStock ? '' : ' off'}">${p.inStock ? 'В наличии' : 'Нет в наличии'}</span><span>${icon('shield')} Проверено модератором</span></div>
+        <div class="pd-seller" ${sellerAttrs(sel)}><span class="ava">${avaHTML(sel)}</span><div><small>${checkup ? 'Проводит' : 'Продавец'}</small><b>${sel.full}</b></div>${icon('chev')}</div>
+        <button class="appt-btn glass pd-chat" data-pd-chat="${p.seller.uid}">${icon('chat')} Написать продавцу</button>
+        <div class="pd-ship">${ships}</div>
+        ${p.descr ? `<h4>Описание</h4><p class="pd-desc">${safe(p.descr)}</p>` : ''}
+        ${p.specs && p.specs.length ? `<h4>Характеристики</h4><dl class="pd-specs">${p.specs.map(([k, v]) => `<div><dt>${safe(k)}</dt><dd>${safe(v)}</dd></div>`).join('')}</dl>` : ''}
+        <p class="pd-pay">Оплата при получении. Вопросы по товару, доставке и времени — в чате с продавцом.</p>
+        <button class="pd-report" data-pd-report="${p.id}">Пожаловаться на товар</button>
       </div>
       <div class="pd-bar" id="pdBar">${pdBar(i)}</div>`, 'product');
     sheet.classList.add('tall');
   }
-  document.addEventListener('click', e => {
+  window.hkOpenProduct = openProduct;
+  // Листание фото товара: точки под галереей.
+  document.addEventListener('scroll', e => {
+    const g = e.target.closest && e.target.closest('.pd-gal'); if (!g) return;
+    const k = Math.round(g.scrollLeft / g.clientWidth);
+    g.parentElement.querySelectorAll('.pd-dots i').forEach((d, j) => d.classList.toggle('on', j === k));
+  }, true);
+  document.addEventListener('click', async e => {
     const pr = e.target.closest('[data-promo]');
-    if (pr) { openProduct(+pr.dataset.promo); return; }
-    const card = e.target.closest('.product');
-    if (card && !e.target.closest('button, [data-action]')) {
-      const pid = +card.querySelector('.add-cart').dataset.pid; openProduct(pid); return;
-    }
+    if (pr) { openProduct(pr.dataset.promo); return; }
+    const card = e.target.closest('.product[data-product]');
+    if (card && !e.target.closest('button, [data-action]')) { openProduct(card.dataset.product); return; }
     if (mode !== 'product' || !e.target.closest('#sheet')) return;
     const bar = () => { $('pdBar').innerHTML = pdBar(pdI); };
     const add = e.target.closest('[data-pd-add]');
@@ -420,30 +457,45 @@
     if (q) { const n = (CART.get(pdI) || 0) + +q.dataset.d; if (n <= 0) CART.delete(pdI); else CART.set(pdI, Math.min(n, 9)); cartSync(); bar(); return; }
     const f = e.target.closest('[data-pd-fav]');
     if (f) { FAVP.has(pdI) ? FAVP.delete(pdI) : FAVP.add(pdI); favSync(); bar(); document.querySelectorAll(`[data-pfav="${pdI}"]`).forEach(b => b.classList.toggle('on', FAVP.has(pdI))); return; }
-    if (e.target.closest('[data-pd-cart]')) { close(); setTimeout(openCart, 250); }
+    if (e.target.closest('[data-pd-cart]')) { close(); setTimeout(openCart, 250); return; }
+    const ch = e.target.closest('[data-pd-chat]');
+    if (ch) {
+      if (!signed()) { toast('Войдите в аккаунт, чтобы написать продавцу'); return; }
+      const p = pById(pdI);
+      if (window.HK_UID && p.seller.uid === window.HK_UID) { toast('Это ваш товар'); return; }
+      close(); setTimeout(() => window.hkChatWithUser && hkChatWithUser(p.seller.uid, p.seller.name, p.seller.avatar), 250); return;
+    }
+    const rp = e.target.closest('[data-pd-report]');
+    if (rp) {
+      if (!signed()) { toast('Войдите в аккаунт, чтобы пожаловаться'); return; }
+      if (rp.dataset.armed !== '1') { rp.dataset.armed = '1'; rp.textContent = 'Отправить жалобу модератору?'; return; }
+      try { await mApi('POST', '/app/complaints', { targetType: 'product', targetId: rp.dataset.pdReport, text: 'Жалоба на товар из маркетплейса' }); rp.textContent = 'Жалоба отправлена модератору'; rp.disabled = true; }
+      catch (_) { toast('Не удалось отправить жалобу'); }
+    }
   });
 
   /* ---------- избранные товары ---------- */
   function favHTML() {
-    if (!FAVP.size) return `<div class="empty-fav">${icon('heart')}<b>Пока пусто</b><p>Нажимайте на закладку у товара, чтобы сохранить его здесь</p></div>`;
-    return [...FAVP].map(i => { const p = PRODUCTS[i]; return `
-      <div class="fav-row" data-fav-open="${i}">
-        <img src="${A + p.img}.jpg" alt="">
-        <div><b>${rub(p.price)}</b>${p.old ? `<s>${rub(p.old)}</s>` : ''}<p>${safe(p.title)}</p></div>
-        <button class="p-fav on" data-fav-rm="${i}" aria-label="Убрать">${icon('heart')}</button>
-      </div>`; }).join('');
+    const list = [...FAVP].map(pById).filter(Boolean);
+    if (!list.length) return `<div class="empty-fav">${icon('heart')}<b>Пока пусто</b><p>Нажимайте на сердечко у товара, чтобы сохранить его здесь</p></div>`;
+    return list.map(p => `
+      <div class="fav-row" data-fav-open="${p.id}">
+        <img src="${pImg(p)}" alt="">
+        <div><b>${rub(p.price)}</b>${p.oldPrice ? `<s>${rub(p.oldPrice)}</s>` : ''}<p>${safe(p.title)}</p></div>
+        <button class="p-fav on" data-fav-rm="${p.id}" aria-label="Убрать">${icon('heart')}</button>
+      </div>`).join('');
   }
   document.querySelector('.favs-btn').addEventListener('click', () => open('Избранное', favHTML(), 'favs'));
   document.addEventListener('click', e => {
     if (mode !== 'favs' || !e.target.closest('#sheet')) return;
     const rm = e.target.closest('[data-fav-rm]');
     if (rm) {
-      const i = +rm.dataset.favRm; FAVP.delete(i); favSync();
+      const i = rm.dataset.favRm; FAVP.delete(i); favSync();
       document.querySelectorAll(`[data-pfav="${i}"]`).forEach(b => b.classList.remove('on'));
       body.innerHTML = favHTML(); return;
     }
     const o = e.target.closest('[data-fav-open]');
-    if (o) openProduct(+o.dataset.favOpen);
+    if (o) openProduct(o.dataset.favOpen);
   });
 
   /* ---------- настройки: язык, безопасность, устройства ---------- */
@@ -477,11 +529,11 @@
   const tgRow = (attr, val, title, sub, on) => `
     <button class="tg-row" ${attr}="${val}"><div><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</div>${on ? '<svg class="tg-check" viewBox="0 0 24 24"><path d="M4.5 12.8l4.6 4.6L19.5 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}</button>`;
   const regHTML = () => `<div class="tg-list">${COUNTRIES[REG.c].map(r => tgRow('data-region', r, r, '', REG.r === r)).join('')}</div>`;
-  const CAT_ICO = { 'Все': 'grid', 'Уход за зубами': 'shield', 'Отбеливание': 'star', 'Приборы': 'devices', 'Витамины': 'heart', 'Ортопедия': 'user' };
+  const CAT_ICO = { 'Все': 'grid', 'Уход за зубами': 'shield', 'Отбеливание': 'star', 'Гигиена': 'shield', 'Уход за кожей': 'heart', 'Приборы': 'devices', 'Медтехника': 'devices', 'Витамины': 'heart', 'Ортопедия': 'user', 'Чекапы': 'calendar', 'Другое': 'grid' };
   const nTov = n => n + (n % 10 === 1 && n % 100 !== 11 ? ' товар' : n % 10 > 1 && n % 10 < 5 && (n % 100 < 10 || n % 100 > 20) ? ' товара' : ' товаров');
   const filtHTML = () => `<h4 class="st-h">Категория товара</h4>
     <div class="set-group glass filt-group">${cats.map(c => `
-    <button class="set-row${activeCat === c ? ' on' : ''}" data-fcat="${c}"><span class="set-ico">${icon(CAT_ICO[c] || 'grid')}</span><b>${c}</b><small>${nTov(c === 'Все' ? PRODUCTS.length : PRODUCTS.filter(p => p.cat === c).length)}</small></button>`).join('')}</div>
+    <button class="set-row${activeCat === c ? ' on' : ''}" data-fcat="${c}"><span class="set-ico">${icon(CAT_ICO[c] || 'grid')}</span><b>${c}</b><small>${nTov(c === 'Все' ? PRODUCTS.length : PRODUCTS.filter(p => p.category === c).length)}</small></button>`).join('')}</div>
     <button class="st-btn st-blue" data-fshow="1">Показать товары</button>`;
   const SEC = { twofa: true, bio: true };
   const devName = (() => { const u = navigator.userAgent; return /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : /Mac/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows' : 'Устройство'; })();

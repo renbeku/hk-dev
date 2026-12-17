@@ -63,7 +63,7 @@ export default async function (app) {
     logins: '^(panel\.login|app\.login|key\.|session\.|recovery\.)',
     changes: '^(settings|plan|subscription|admin|role|tariff|promo|account|record|license|maintenance|broadcast|announcement|emergency|platform)',
     deletion: '^deletion',
-    moderation: '^(review|complaint|profile|verify|hk\.)',
+    moderation: '^(review|complaint|profile|verify|market|hk\.)',
   };
   const WHO = { owner: `a.actor_role = 'superadmin'`, admins: `a.actor_role = 'admin'`, users: `a.actor_role IN ('patient','doctor','clinic')`, system: `a.actor_role IS NULL` };
   const auditQuery = { type: 'object', additionalProperties: false, properties: {

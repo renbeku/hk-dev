@@ -5,6 +5,7 @@ const API = BASE + '/api/panel';
 const fixU = (v) => (typeof v === 'string' ? (v.startsWith('/api/panel/') ? BASE + v : v)
   : Array.isArray(v) ? v.map(fixU) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fixU(x)])) : v);
 const ERR = {
+  nothing_to_approve: 'Товар уже проверен.', nothing_to_reject: 'Товар уже проверен.', not_published: 'Товар не в продаже.', not_blocked: 'Товар не заблокирован.',
   login_taken: 'Этот логин уже занят.', login_reserved: 'Этот логин служебный, его занять нельзя.', bad_login: 'Логин: 3–16 символов, латиница, цифры и _.',
   phone_taken: 'Этот телефон уже у другого аккаунта.', email_taken: 'Эта почта уже у другого аккаунта.', bad_birth: 'Проверьте дату рождения.', nothing_to_change: 'Вы ничего не изменили.', sex_patient_only: 'Пол указывается только у пациента.',
   fs_not_found: 'Файл или папка не найдены.', fs_denied: 'Нет прав на это действие.', fs_exists: 'Файл или папка с таким именем уже есть.', fs_bad_name: 'Недопустимое имя.',
@@ -1034,7 +1035,7 @@ async function pgEmergency(el) {
 
 async function pgModeration(el) {
   const owner = state.me.role === 'superadmin', has = (p) => owner || state.me.permissions.includes(p);
-  const tabs = [['registrations', 'Регистрации', 'verify_review'], ['changes', 'Изменения данных', 'verify_review'], ['reviews', 'Отзывы', 'moderate'], ['complaints', 'Жалобы', 'complaints'], ['profiles', 'Профили', 'verify_review'], ['deletion', 'Удаление данных', null]].filter(([, , p]) => (p ? has(p) : owner));
+  const tabs = [['registrations', 'Регистрации', 'verify_review'], ['changes', 'Изменения данных', 'verify_review'], ['market', 'Маркетплейс', 'moderate'], ['reviews', 'Отзывы', 'moderate'], ['complaints', 'Жалобы', 'complaints'], ['profiles', 'Профили', 'verify_review'], ['deletion', 'Удаление данных', null]].filter(([, , p]) => (p ? has(p) : owner));
   if (!tabs.length) { el.append(h('p', { class: 'muted' }, 'У вас нет прав модерации.')); return; }
   state.sub = tabs.find((t) => t[0] === state.sub) ? state.sub : tabs[0][0];
   el.append(h('div', { class: 'tabsub' }, tabs.map(([id, t]) => h('button', { class: 'btn sm ' + (state.sub === id ? 'primary' : ''), onclick: () => { state.sub = id; reload(); } }, t))));
@@ -1071,6 +1072,42 @@ async function pgModeration(el) {
           h('button', { class: 'btn primary', onclick: async () => { const ok = await confirmModal('Одобрить изменения?', `Данные «${r.display_name || ''}» изменятся в приложении и на странице.`, 'Одобрить').catch(() => null); if (ok) act(() => api('POST', `/profile-changes/${r.id}/approve`, {}), 'Изменения одобрены').then(reload); } }, 'Одобрить'),
           h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Отклонить изменения', 'Причину человек увидит в приложении.', { danger: true, okLabel: 'Отклонить' }); if (reason) act(() => api('POST', `/profile-changes/${r.id}/reject`, { reason }), 'Изменения отклонены').then(reload); } }, 'Отклонить')));
     })) : h('p', { class: 'muted' }, 'Заявок на изменение данных нет'));
+  } else if (state.sub === 'market') {
+    // Товары и чекапы врачей и медцентров: новые и изменённые ждут проверки; опубликованные можно снять с причиной.
+    const F = [['queue', 'На проверке'], ['published', 'В продаже'], ['rejected', 'Отклонённые'], ['blocked', 'Заблокированные']];
+    state.mk = F.find((f) => f[0] === state.mk) ? state.mk : 'queue';
+    const d = await api('GET', '/market?status=' + state.mk);
+    el.append(h('div', { class: 'tabsub' }, F.map(([id, t]) => h('button', { class: 'btn sm ' + (state.mk === id ? 'primary' : ''), onclick: () => { state.mk = id; reload(); } }, t))));
+    el.append(h('details', { class: 'banner' }, h('summary', {}, 'Правила публикации — по ним проверяйте товар'), h('ol', {}, d.rules.map((r) => h('li', {}, r)))));
+    const rub = (n) => (n == null ? '' : Number(n).toLocaleString('ru-RU') + ' ₽');
+    const photo = (id) => h('img', { src: `${BASE}/api/panel/market/photo/${id}`, alt: 'Фото товара', class: 'mk-ph' });
+    const line = (k, v) => (v || v === 0 ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, k), h('span', {}, String(v))) : null);
+    const diff = (k, a, b) => (String(a ?? '') !== String(b ?? '') ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, k), h('span', {}, a ? h('s', { class: 'muted' }, String(a)) : null, a ? ' → ' : '', h('b', {}, String(b ?? '—')))) : null);
+    const ship = (x) => (x.kind === 'checkup' ? 'проходится у продавца' : [x.delivery ? 'доставка' : '', x.pickup ? 'самовывоз' : ''].filter(Boolean).join(', '));
+    const ST = { pending: ['Новый — на проверке', 'gold'], published: ['В продаже', 'green'], rejected: ['Не прошёл проверку', 'red'], blocked: ['Заблокирован', 'red'] };
+    el.append(d.items.length ? h('div', { class: 'list reg-list' }, d.items.map((p) => {
+      const dr = p.draft, [st, cl] = dr ? ['Изменения на проверке', 'gold'] : ST[p.status];
+      return h('div', { class: 'card reg-card' },
+        h('div', { class: 'row sp', style: 'flex-wrap:nowrap;gap:10px' },
+          h('span', { style: 'min-width:0' }, h('b', { style: 'display:block;overflow-wrap:anywhere' }, p.title), h('small', { class: 'muted' }, (p.sellerRole === 'clinic' ? 'Медцентр' : 'Врач') + ' · ' + (p.seller.name || '') + (p.seller.login ? ' · @' + p.seller.login : '') + ' · ' + fmt(p.submittedAt))),
+          pill(st, cl)),
+        !p.sellerCan || p.sellerStatus !== 'active' ? h('div', { class: 'banner' }, 'У продавца сейчас нет права публикации (тариф или блокировка) — товар не виден покупателям, пока право не вернётся.') : null,
+        p.complaints ? h('div', { class: 'banner' }, `Открытых жалоб на товар: ${p.complaints} — см. «Жалобы».`) : null,
+        h('div', { class: 'mk-phs' }, p.photos.map(photo)),
+        h('div', { class: 'reg-lines' }, line('Тип', p.kind === 'checkup' ? 'Чекап' : 'Товар'), line('Категория', p.category), line('Цена', rub(p.price) + (p.oldPrice ? ` (было ${rub(p.oldPrice)})` : '')),
+          line('Получение', ship(p)), line('Наличие', p.inStock ? 'есть' : 'нет'), line('Описание', p.descr), p.specs.length ? line('Характеристики', p.specs.map(([a, b]) => `${a}: ${b}`).join('; ')) : null,
+          p.note ? line(p.status === 'published' ? 'Прошлый отказ' : 'Причина', p.note) : null),
+        dr ? h('div', { class: 'card', style: 'margin-top:8px' }, h('b', {}, 'Изменения продавца'),
+          h('div', { class: 'reg-lines' }, diff('Название', p.title, dr.title), diff('Категория', p.category, dr.category), diff('Цена', rub(p.price), rub(dr.price)), diff('Старая цена', rub(p.oldPrice), rub(dr.old_price)),
+            diff('Описание', p.descr, dr.descr), diff('Характеристики', p.specs.map(([a, b]) => `${a}: ${b}`).join('; '), (dr.specs || []).map(([a, b]) => `${a}: ${b}`).join('; ')), diff('Наличие', p.inStock ? 'есть' : 'нет', dr.in_stock ? 'есть' : 'нет'), diff('Получение', ship(p), ship({ ...dr, kind: dr.kind }))),
+          JSON.stringify(dr.photos) !== JSON.stringify(p.photos) ? h('div', {}, h('div', { class: 'muted' }, 'Фото после изменений'), h('div', { class: 'mk-phs' }, dr.photos.map(photo))) : null) : null,
+        h('div', { class: 'row two' },
+          state.mk === 'queue' ? [
+            h('button', { class: 'btn primary', onclick: async () => { const ok = await confirmModal(dr ? 'Одобрить изменения?' : 'Опубликовать товар?', dr ? 'Покупатели увидят новую версию.' : `«${p.title}» появится в маркетплейсе.`, 'Одобрить').catch(() => null); if (ok) act(() => api('POST', `/market/${p.id}/approve`, {}), dr ? 'Изменения одобрены' : 'Товар опубликован').then(reload); } }, 'Одобрить'),
+            h('button', { class: 'btn', onclick: async () => { const reason = await askReason(dr ? 'Отклонить изменения' : 'Отклонить товар', 'Причину продавец увидит в приложении. ' + (dr ? 'Останется прежняя версия.' : 'Он сможет исправить и отправить снова.'), { danger: true, okLabel: 'Отклонить' }); if (reason) act(() => api('POST', `/market/${p.id}/reject`, { reason }), 'Отклонено').then(reload); } }, 'Отклонить')]
+          : p.status === 'published' ? h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Заблокировать товар', 'Товар пропадёт из витрины. Продавец увидит причину и сможет исправить товар — он снова уйдёт на проверку.', { danger: true, okLabel: 'Заблокировать' }); if (reason) act(() => api('POST', `/market/${p.id}/block`, { reason }), 'Товар заблокирован').then(reload); } }, 'Заблокировать')
+          : p.status === 'blocked' ? h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Снять блокировку', 'Товар вернётся в витрину в прежнем виде.', { okLabel: 'Снять блокировку' }); if (reason) act(() => api('POST', `/market/${p.id}/unblock`, { reason }), 'Блокировка снята').then(reload); } }, 'Снять блокировку') : null));
+    })) : h('p', { class: 'muted' }, state.mk === 'queue' ? 'Товаров на проверке нет' : 'Пусто'));
   } else if (state.sub === 'reviews') {
     const rows = await api('GET', '/reviews');
     el.append(h('div', { class: 'card list' }, rows.map((r) => h('div', {}, h('div', { class: 'row sp' }, h('span', {}, '★'.repeat(r.rating)), h('span', { class: 'badge ' + (r.status === 'hidden' ? 'red' : 'green') }, r.status === 'hidden' ? 'Скрыт' : 'Опубликован')), h('p', {}, r.body), r.hidden_reason ? h('div', { class: 'muted' }, 'Причина: ' + r.hidden_reason) : null,
@@ -1079,7 +1116,7 @@ async function pgModeration(el) {
   } else if (state.sub === 'complaints') {
     const rows = await api('GET', '/complaints?status=open');
     el.append(h('div', { class: 'banner' }, 'Показаны только материалы, которые пользователь сам передал на проверку.'));
-    el.append(h('div', { class: 'card list' }, rows.map((c) => h('div', {}, h('div', { class: 'row sp' }, h('b', {}, c.target_type), h('span', { class: 'badge ' + (c.severity === 'serious' ? 'red' : '') }, c.severity === 'serious' ? 'Серьёзная' : 'Обычная')), h('p', {}, c.text), c.submitted_materials.map((m) => h('pre', { class: 'card' }, m.content)),
+    el.append(h('div', { class: 'card list' }, rows.map((c) => h('div', {}, h('div', { class: 'row sp' }, h('b', {}, { review: 'Отзыв', profile: 'Профиль', message: 'Сообщение', content: 'Публикация', product: 'Товар маркетплейса' }[c.target_type] || c.target_type), h('span', { class: 'badge ' + (c.severity === 'serious' ? 'red' : '') }, c.severity === 'serious' ? 'Серьёзная' : 'Обычная')), h('p', {}, c.text), c.submitted_materials.map((m) => h('pre', { class: 'card' }, m.content)),
       h('div', { class: 'row' }, h('button', { class: 'btn sm primary', onclick: async () => { const r = await askReason('Решение по жалобе', ''); if (r) act(() => api('POST', `/complaints/${c.id}/${owner ? 'decide' : 'resolve'}`, { resolution: r })).then(reload); } }, 'Решить'), !owner ? h('button', { class: 'btn sm', onclick: () => act(() => api('POST', `/complaints/${c.id}/escalate`, {}), 'Передано владельцу').then(reload) }, 'Передать владельцу') : null)))));
     if (!rows.length) el.append(h('p', { class: 'muted' }, 'Открытых жалоб нет'));
   } else if (state.sub === 'profiles') {
@@ -1460,6 +1497,7 @@ async function pgSettings(el) {
 
 // Названия действий журнала по-русски; неизвестные показываются кодом.
 const ACTION_RU = {
+  'market.approve': 'Товар одобрен', 'market.reject': 'Товар отклонён', 'market.block': 'Товар заблокирован', 'market.unblock': 'Блокировка товара снята',
   'panel.login': 'Вход в панель', 'panel.stepup': 'Подтверждение ключом', 'app.login': 'Вход в приложение', 'app.register': 'Регистрация в приложении', 'key.added': 'Добавлен ключ доступа',
   'owner.init': 'Настройка владельца', 'recovery.start': 'Заявка на восстановление', 'recovery.complete': 'Восстановление: ключи заменены', 'recovery.cancel': 'Восстановление отменено', 'recovery.keys_replaced': 'Новые ключи после восстановления',
   'session.revoke': 'Сеанс завершён', 'session.revoke_others': 'Завершены другие сеансы', 'access.denied': 'Отказ в доступе', 'clinical.access_denied': 'Отказ в доступе к записям',

@@ -215,6 +215,11 @@
   }
   const isSrv = () => !!(active && active.srv);
   window.hkOpenChatWith = d => openServerChat(d);
+  // Чат с человеком по его id (например, с продавцом или покупателем из маркетплейса).
+  window.hkChatWithUser = (uid, name, avatar) => {
+    if (!DOCS.find(d => d.uid === uid) && !PEERS[uid]) { const nm = H(name || 'Пользователь'); PEERS[uid] = { id: hashId(uid), uid, verified: false, celebrity: false, short: nm.split(/\s+/).slice(0, 2).join(' ') || nm, full: nm, photo: avatar || undefined }; }
+    return openServerChat({ uid });
+  };
   window.hkLoadChats = loadChats;
 
 

@@ -56,7 +56,7 @@ const CLINIC = null;
 const MYDOCS = [];
 const kindLabel = { xray: 'Рентген', photo: 'Фото', file: 'Файл' };
 const FAV = new Set();
-const CAB = ['appointments', 'mydocs', 'diplomas', 'orders', 'favorites', 'personal', 'schedule'];
+const CAB = ['appointments', 'mydocs', 'diplomas', 'orders', 'favorites', 'personal', 'schedule', 'myproducts', 'sales'];
 function toggleFav(id) {
   // У врача и медцентра избранных врачей нет.
   if (window.HK_ROLE === 'doctor' || window.HK_ROLE === 'clinic') { toast('Избранные врачи есть только у пациентов'); return false; }
@@ -407,7 +407,7 @@ document.addEventListener('click', e => {
     return;
   }
   const pf = e.target.closest('[data-pfav]');
-  if (pf) { const k = +pf.dataset.pfav; FAVP.has(k) ? FAVP.delete(k) : FAVP.add(k); pf.classList.toggle('on', FAVP.has(k)); favSync(); return; }
+  if (pf) { const k = pf.dataset.pfav; FAVP.has(k) ? FAVP.delete(k) : FAVP.add(k); document.querySelectorAll(`[data-pfav="${k}"]`).forEach(b => b.classList.toggle('on', FAVP.has(k))); favSync(); return; }
   const like = e.target.closest('.like');
   if (like) {
     if (like.dataset.fav) { like.classList.toggle('liked', toggleFav(+like.dataset.fav)); return; }
@@ -469,7 +469,7 @@ document.addEventListener('click', e => {
   if (mchip) { activeCat = mchip.dataset.cat; renderMarket(); return; }
   const add = e.target.closest('.add-cart');
   if (add) {
-    const pid = +add.dataset.pid;
+    const pid = add.dataset.pid;
     if (CART.has(pid)) CART.delete(pid); else CART.set(pid, 1);
     cartSync();
     return;
@@ -492,66 +492,93 @@ document.addEventListener('scroll', e => {
 
 if (DOCS[0]) fillProfile(DOCS[0]);
 
-/* marketplace */
-const PRODUCTS = [];
-/* бегущая строка маркетплейса: товары продавцов с подпиской (лимит товаров зависит от тарифа) */
+/* marketplace: товары с сервера (/api/public/market). Публикуют врачи и медцентры, каждый товар проверен модератором. */
+let PRODUCTS = [];
+const pById = id => PRODUCTS.find(p => p.id === id);
+const pImg = (p, i = 0) => p && p.photos && p.photos[i] ? '/api/public/market/photo/' + p.photos[i] : '';
+const pEsc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/* Продавец товара: карточка врача/медцентра из каталога, если есть, иначе — по данным товара. */
+const sellerOf = p => (typeof DOCS !== 'undefined' && DOCS.find(d => d.uid === p.seller.uid))
+  || { id: [...p.seller.uid].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7), uid: p.seller.uid, short: pEsc(p.seller.name), full: pEsc(p.seller.name), photo: p.seller.avatar || undefined, verified: p.seller.verified, notInCatalog: true };
+const sellerAttrs = s => s.notInCatalog ? `data-action="page-uid" data-uid="${s.uid}"` : `data-action="profile" data-doc="${s.id}"`;
+/* бегущая строка маркетплейса: товары продавцов на тарифе Pro (не больше трёх от одного продавца) */
 function renderPromo() {
   const used = {};
-  const list = PRODUCTS.map((p, pid) => ({ p, pid, s: DOCS[p.seller] }))
-    .filter(x => planW(x.s) > 0)
-    .sort((x, y) => planW(y.s) - planW(x.s) || x.pid - y.pid)
-    .filter(x => { used[x.s.id] = (used[x.s.id] || 0) + 1; return used[x.s.id] <= PLANS[x.s.plan].promo; });
-  $id('marketStories').innerHTML = list.map(({ p, pid, s }) => `
-  <button class="story glass promo" data-promo="${pid}">
-    <span class="s-ava"><img src="${A + p.img}.jpg" alt=""></span>
-    <span><b>${p.title.length > 26 ? p.title.slice(0, 25).trim() + '…' : p.title}</b><small>${s.short}<br><em>${rub(p.price)}</em>${p.old ? ` <s>${rub(p.old)}</s>` : ''}</small></span>
+  const list = PRODUCTS.filter(p => p.promo).filter(p => { used[p.seller.uid] = (used[p.seller.uid] || 0) + 1; return used[p.seller.uid] <= 3; });
+  $id('marketStories').innerHTML = list.map(p => `
+  <button class="story glass promo" data-promo="${p.id}">
+    <span class="s-ava"><img src="${pImg(p)}" alt=""></span>
+    <span><b>${pEsc(p.title.length > 26 ? p.title.slice(0, 25).trim() + '…' : p.title)}</b><small>${sellerOf(p).short}<br><em>${rub(p.price)}</em>${p.oldPrice ? ` <s>${rub(p.oldPrice)}</s>` : ''}</small></span>
   </button>`).join('');
 }
-// Категории маркетплейса: основной список всегда виден в фильтре, новые категории товаров добавляются к нему.
-const cats = [...new Set(['Все', 'Уход за зубами', 'Отбеливание', 'Приборы', 'Витамины', 'Ортопедия', ...PRODUCTS.map(p => p.cat)])];
+// Категории маркетплейса приходят с сервера (те же, что в форме товара).
+let cats = ['Все', 'Уход за зубами', 'Отбеливание', 'Гигиена', 'Уход за кожей', 'Витамины', 'Ортопедия', 'Приборы', 'Медтехника', 'Чекапы', 'Другое'];
 let activeCat = 'Все';
-const CART = new Map();   /* индекс товара -> количество */
+const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (_) { return d; } };
+const CART = new Map(lsGet('hk_cart', []));   /* id товара -> количество (сохраняется на устройстве) */
+const FAVP = new Set(lsGet('hk_favp', []));   /* избранные товары */
+const marketSave = () => { try { localStorage.setItem('hk_cart', JSON.stringify([...CART])); localStorage.setItem('hk_favp', JSON.stringify([...FAVP])); } catch (_) {} };
 function cartSync() {
+  // В корзине остаются только товары, которые сейчас в продаже.
+  if (PRODUCTS.length || window.HK_MARKET_LOADED) for (const id of [...CART.keys()]) { const p = pById(id); if (!p || !p.inStock) CART.delete(id); }
+  marketSave();
   const n = [...CART.values()].reduce((a, b) => a + b, 0);
   const c = $id('cartCount');
   c.textContent = n; $id('cartFab').classList.toggle('show', n > 0);
   document.querySelectorAll('.add-cart').forEach(b => {
-    const on = CART.has(+b.dataset.pid);
+    const on = CART.has(b.dataset.pid);
     b.classList.toggle('added', on);
     b.innerHTML = on ? '✓' : icon('bag');
     b.setAttribute('aria-label', on ? 'Убрать из корзины' : 'В корзину');
   });
 }
-const FAVP = new Set();
-function favSync() { const c = $id('favCount'); c.textContent = FAVP.size; c.classList.toggle('show', FAVP.size > 0); }
+function favSync() { marketSave(); const n = [...FAVP].filter(pById).length, c = $id('favCount'); c.textContent = n; c.classList.toggle('show', n > 0); }
 function renderMarket() {
   { const d = $id('mFilterDot'); if (d) d.classList.toggle('show', activeCat !== 'Все'); }
-  document.getElementById('products').innerHTML = PRODUCTS.map((p, pid) => ({ p, pid })).filter(({ p }) => activeCat === 'Все' || p.cat === activeCat).map(({ p, pid }) => {
-    const s = DOCS[p.seller];
+  document.getElementById('products').innerHTML = PRODUCTS.filter(p => activeCat === 'Все' || p.category === activeCat).map(p => {
+    const s = sellerOf(p);
     return `
-    <article class="product glass">
+    <article class="product glass" data-product="${p.id}">
       <div class="p-media">
-        <img src="${A + p.img}.jpg" alt="${p.title}" loading="lazy">
-        <div class="p-head" data-action="profile" data-doc="${s.id}">
+        <img src="${pImg(p)}" alt="${pEsc(p.title)}" loading="lazy">
+        <div class="p-head" ${sellerAttrs(s)}>
           <span class="ava">${avaHTML(s)}</span><b>${s.short.split(' ')[0]}</b>${badgeOf(s)}
         </div>
-        ${p.old ? `<span class="p-sale">−${Math.round((1 - p.price / p.old) * 100)}%</span>` : ''}
+        ${p.oldPrice ? `<span class="p-sale">−${Math.round((1 - p.price / p.oldPrice) * 100)}%</span>` : p.kind === 'checkup' ? '<span class="p-sale p-kind">Чекап</span>' : ''}
       </div>
       <div class="p-body">
-        <div class="p-price"><b>${rub(p.price)}</b>${p.old ? `<s>${rub(p.old)}</s>` : ''}</div>
-        <p class="p-title">${p.title}</p>
+        <div class="p-price"><b>${rub(p.price)}</b>${p.oldPrice ? `<s>${rub(p.oldPrice)}</s>` : ''}</div>
+        <p class="p-title">${pEsc(p.title)}</p>
         <div class="p-foot">
-          <button class="p-fav${FAVP.has(pid) ? ' on' : ''}" data-pfav="${pid}" aria-label="В избранное">${icon('heart')}</button>
-          <button class="add-cart" data-pid="${pid}" aria-label="В корзину">${icon('bag')}</button>
+          <button class="p-fav${FAVP.has(p.id) ? ' on' : ''}" data-pfav="${p.id}" aria-label="В избранное">${icon('heart')}</button>
+          ${p.inStock ? `<button class="add-cart" data-pid="${p.id}" aria-label="В корзину">${icon('bag')}</button>` : '<span class="p-out">Нет в наличии</span>'}
         </div>
       </div>
     </article>`;
-  }).join('') || (activeCat === 'Все' ? `<div class="empty glass"><b>Пока нет товаров</b><small>Товары врачей и медцентров появятся здесь</small></div>`
+  }).join('') || (activeCat === 'Все' ? `<div class="empty glass"><b>Пока нет товаров</b><small>Здесь появятся товары и чекапы врачей и медцентров — каждый проверен модератором HealKap</small></div>`
     : `<div class="empty glass"><b>В категории «${activeCat}» пока нет товаров</b><small>Выберите другую категорию в фильтрах</small></div>`);
-  cartSync();
+  cartSync(); favSync();
 }
+/* Загрузка витрины: при запуске, при открытии маркетплейса и раз в несколько минут. */
+let marketAt = 0;
+async function loadMarket(force) {
+  if (!force && Date.now() - marketAt < 60000) return;
+  marketAt = Date.now();
+  try {
+    const r = await fetch('/api/public/market', { credentials: 'same-origin' });
+    if (!r.ok) return;
+    const j = await r.json();
+    PRODUCTS = j.products || []; window.HK_MARKET_LOADED = true;
+    if (j.categories) cats = ['Все', ...j.categories];
+    renderPromo(); renderMarket();
+    window.dispatchEvent(new Event('hk-market'));
+  } catch (_) {}
+}
+window.hkLoadMarket = loadMarket;
+addEventListener('screen', e => { if (e.detail === 'market') loadMarket(); });
 renderPromo();
 renderMarket();
+loadMarket(true);
 document.querySelector('.bottom-nav [data-action=home]').classList.add('on');
 
 /* закреплённые шапки: заголовок + истории/чипсы не прокручиваются */

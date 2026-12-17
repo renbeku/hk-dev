@@ -1,0 +1,200 @@
+// Маркетплейс: кто публикует, модерация новых товаров и изменений, видимость по тарифу, заказы и их статусы.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { setup, Client, ENV, Authenticator, cli, tokenFrom } from './helpers.js';
+import { hmac } from '../src/crypto.js';
+
+let app, db;
+const U = {}, S = {};
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 1)]);
+before(async () => {
+  ({ app, db } = await setup());
+  const mk = async (name, phone, role) => {
+    const c = new Client(app);
+    assert.equal((await c.post('/api/app/auth/sms/verify', { phone, code: '123456', role })).status, 200);
+    const id = (await db.query('SELECT id FROM users WHERE phone_hash = $1', [hmac(ENV.HK_HMAC_KEY, phone)])).rows[0].id;
+    await db.query('UPDATE users SET display_name = $2 WHERE id = $1', [id, name]);
+    U[name] = { c, id };
+  };
+  await mk('Пациент', '+37499800001');
+  await mk('Врач', '+37499800002', 'doctor');
+  await mk('Медцентр', '+37499800003', 'clinic');
+  await mk('ВрачFree', '+37499800004', 'doctor');
+  const token = tokenFrom(cli('owner-init', 'Gor'));
+  const k1 = new Authenticator();
+  const c = new Client(app); await c.enroll(token, k1); await c.enroll(token, new Authenticator());
+  S.owner = new Client(app); await S.owner.login(k1); await S.owner.stepup(k1);
+  for (const [name, perms] of [['mod', ['moderate']], ['other', ['records']]]) {
+    const inv = await S.owner.post('/api/panel/admins/invite', { name: 'Admin ' + name, permissions: perms });
+    const k = new Authenticator(); S[name] = new Client(app);
+    await S[name].enroll(tokenFrom(inv.json.inviteLink), k); await S[name].login(k);
+  }
+  const plan = (id, p) => db.query(`INSERT INTO subscriptions(user_id, plan_id, effective_at) VALUES($1,$2, now() - interval '1 minute')`, [id, p]);
+  await plan(U['Врач'].id, 'light'); await plan(U['Медцентр'].id, 'pro');
+});
+after(async () => { await app.close(); await db.end(); });
+
+const photo = async (c) => (await c.upload('/api/app/market/photos', PNG)).json.id;
+const item = (photos, over = {}) => ({ title: 'Ирригатор для зубов', category: 'Приборы', price: 15000, oldPrice: 18000, descr: 'Хороший прибор', specs: [['Режимы', '3']], photos, ...over });
+
+test('публикуют только врач и медцентр с возможностью тарифа; лимит товаров по тарифу', async () => {
+  const P = U['Пациент'].c, F = U['ВрачFree'].c, D = U['Врач'].c;
+  assert.equal((await P.upload('/api/app/market/photos', PNG)).json.error, 'not_pro');
+  assert.equal((await F.upload('/api/app/market/photos', PNG)).json.error, 'not_in_plan', 'на бесплатном тарифе публикации нет');
+  const my = (await D.get('/api/app/market/my')).json;
+  assert.equal(my.can, true); assert.equal(my.limit, 10); assert.equal(my.used, 0); assert.ok(my.rules.length > 3);
+  assert.equal((await D.upload('/api/app/market/photos', Buffer.from('GIF89a-not-allowed'))).status, 400);
+  // контакты, неверная старая цена, чужое фото — не принимаются
+  const ph = await photo(D);
+  assert.equal((await D.post('/api/app/market/products', item([ph], { descr: 'Пишите в telegram' }))).json.error, 'contacts_not_allowed');
+  assert.equal((await D.post('/api/app/market/products', item([ph], { descr: 'Звоните +374 99 123456' }))).json.error, 'contacts_not_allowed');
+  assert.equal((await D.post('/api/app/market/products', item([ph], { oldPrice: 100 }))).json.error, 'bad_old_price');
+  const alien = await photo(U['Медцентр'].c);
+  assert.equal((await D.post('/api/app/market/products', item([alien]))).json.error, 'bad_photos');
+  assert.equal((await D.post('/api/app/market/products', item([]))).status, 400, 'без фото нельзя');
+  const r = await D.post('/api/app/market/products', item([ph]));
+  assert.equal(r.status, 200); assert.equal(r.json.status, 'pending');
+  U.p1 = r.json.id;
+  assert.deepEqual((await new Client(app).get('/api/public/market')).json.products, [], 'на проверке — в витрине не видно');
+  // лимит: Light — 10 товаров
+  await db.query(`INSERT INTO account_feature_overrides(user_id, feature_key, value) VALUES($1,'marketplace.items','1')`, [U['Врач'].id]);
+  assert.equal((await D.post('/api/app/market/products', item([await photo(D)]))).json.error, 'items_limit');
+  await db.query(`DELETE FROM account_feature_overrides WHERE user_id = $1`, [U['Врач'].id]);
+});
+
+test('модерация: только право «moderate»; одобрение публикует, отказ — с причиной и уведомлением', async () => {
+  const D = U['Врач'].c, M = S.mod;
+  assert.equal((await S.other.get('/api/panel/market')).status, 403, 'без права moderate — нельзя');
+  const q = (await M.get('/api/panel/market')).json.items;
+  assert.equal(q.length, 1); assert.equal(q[0].title, 'Ирригатор для зубов'); assert.equal(q[0].photos.length, 1);
+  assert.equal((await M.get(`/api/panel/market/photo/${q[0].photos[0]}`)).status, 200);
+  const inbox = (await M.get('/api/panel/inbox')).json.items;
+  assert.ok(inbox.some((x) => x.sub === 'market' && x.n === 1));
+  assert.equal((await M.post(`/api/panel/market/${U.p1}/reject`, {})).status, 400, 'отказ без причины нельзя');
+  assert.equal((await M.post(`/api/panel/market/${U.p1}/reject`, { reason: 'Нет фото товара' })).status, 200);
+  const my = (await D.get('/api/app/market/my')).json.products[0];
+  assert.equal(my.status, 'rejected'); assert.equal(my.note, 'Нет фото товара');
+  const n = (await D.get('/api/app/notifications')).json.items[0];
+  assert.equal(n.kind, 'product_rejected'); assert.equal(n.open, 'myproducts');
+  // исправил — снова на проверку, одобрили — в витрине
+  const ph = await photo(D);
+  assert.equal((await D.put(`/api/app/market/products/${U.p1}`, item([ph]))).json.status, 'pending');
+  assert.equal((await M.post(`/api/panel/market/${U.p1}/approve`)).status, 200);
+  const pub = (await new Client(app).get('/api/public/market')).json.products;
+  assert.equal(pub.length, 1); assert.equal(pub[0].seller.uid, U['Врач'].id); assert.equal(pub[0].promo, false, 'Light — не в бегущей строке');
+  assert.equal((await app.inject({ method: 'GET', url: `/api/public/market/photo/${pub[0].photos[0]}` })).statusCode, 200);
+  const audit = (await db.query(`SELECT action FROM audit_log WHERE action LIKE 'market.%' ORDER BY id`)).rows.map((r) => r.action);
+  assert.deepEqual(audit, ['market.reject', 'market.approve']);
+});
+
+test('изменения опубликованного товара: в витрине прежняя версия, пока модератор не одобрит', async () => {
+  const D = U['Врач'].c, M = S.mod, G = new Client(app);
+  const ph2 = await photo(D);
+  const old = (await G.get('/api/public/market')).json.products[0];
+  const r = await D.put(`/api/app/market/products/${U.p1}`, item([old.photos[0], ph2], { title: 'Ирригатор Pro', price: 14000 }));
+  assert.equal(r.json.draft, true);
+  let pub = (await G.get('/api/public/market')).json.products[0];
+  assert.equal(pub.title, 'Ирригатор для зубов'); assert.equal(pub.price, 15000); assert.equal(pub.photos.length, 1);
+  assert.equal((await app.inject({ method: 'GET', url: `/api/public/market/photo/${ph2}` })).statusCode, 404, 'новое фото до проверки не видно');
+  const my = (await D.get('/api/app/market/my')).json.products[0];
+  assert.equal(my.draft.title, 'Ирригатор Pro');
+  // отказ изменений — остаётся прежняя версия
+  await M.post(`/api/panel/market/${U.p1}/reject`, { reason: 'Цена без обоснования' });
+  pub = (await G.get('/api/public/market')).json.products[0];
+  assert.equal(pub.title, 'Ирригатор для зубов');
+  assert.equal((await D.get('/api/app/market/my')).json.products[0].draft, null);
+  // снова изменения — одобрение применяет
+  const ph3 = await photo(D);
+  await D.put(`/api/app/market/products/${U.p1}`, item([ph3, old.photos[0]], { title: 'Ирригатор Pro', price: 14000 }));
+  assert.equal((await M.post(`/api/panel/market/${U.p1}/approve`)).status, 200);
+  pub = (await G.get('/api/public/market')).json.products[0];
+  assert.equal(pub.title, 'Ирригатор Pro'); assert.equal(pub.price, 14000); assert.deepEqual(pub.photos, [ph3, old.photos[0]]);
+});
+
+test('видимость следует за правами продавца: тариф, блокировка аккаунта, снятие с продажи, блокировка модератором', async () => {
+  const D = U['Врач'].c, M = S.mod, G = new Client(app);
+  const count = async () => (await G.get('/api/public/market')).json.products.length;
+  assert.equal(await count(), 1);
+  await D.post(`/api/app/market/products/${U.p1}/hide`, { hidden: true });
+  assert.equal(await count(), 0, 'снят продавцом');
+  await D.post(`/api/app/market/products/${U.p1}/hide`, { hidden: false });
+  await db.query(`INSERT INTO subscriptions(user_id, plan_id, effective_at) VALUES($1,'free', now())`, [U['Врач'].id]);
+  assert.equal(await count(), 0, 'тариф без публикации — товары скрыты, но не удалены');
+  assert.equal((await D.get('/api/app/market/my')).json.products.length, 1);
+  await db.query(`INSERT INTO subscriptions(user_id, plan_id, effective_at) VALUES($1,'light', now())`, [U['Врач'].id]);
+  assert.equal(await count(), 1, 'вернул тариф — товар снова виден');
+  await db.query(`UPDATE platform_settings SET value = '["marketplace.publish"]' WHERE key = 'disabled_features'`);
+  assert.equal(await count(), 0, 'возможность выключена на платформе');
+  await db.query(`UPDATE platform_settings SET value = '[]' WHERE key = 'disabled_features'`);
+  await db.query(`UPDATE users SET status = 'suspended' WHERE id = $1`, [U['Врач'].id]);
+  assert.equal(await count(), 0, 'аккаунт заблокирован');
+  await db.query(`UPDATE users SET status = 'active' WHERE id = $1`, [U['Врач'].id]);
+  // жалоба → блокировка модератором с причиной → продавец исправляет → снова проверка
+  assert.equal((await U['Пациент'].c.post('/api/app/complaints', { targetType: 'product', targetId: U.p1, text: 'Подделка' })).status, 200);
+  assert.equal((await M.get('/api/panel/market?status=published')).json.items[0].complaints, 1);
+  assert.equal((await M.post(`/api/panel/market/${U.p1}/block`, { reason: 'Жалоба: подделка' })).status, 200);
+  assert.equal(await count(), 0);
+  assert.equal((await D.get('/api/app/notifications')).json.items[0].kind, 'product_blocked');
+  assert.equal((await M.post(`/api/panel/market/${U.p1}/unblock`, { reason: 'Проверили документы' })).status, 200);
+  assert.equal(await count(), 1);
+});
+
+test('лимит после смены тарифа: видны только первые товары в пределах лимита', async () => {
+  const C = U['Медцентр'].c, M = S.mod, G = new Client(app);
+  const ids = [];
+  for (const t of ['Чекап «Сердце»', 'Витамин D', 'Зубная паста']) {
+    const kind = t.startsWith('Чекап') ? 'checkup' : 'product';
+    ids.push((await C.post('/api/app/market/products', item([await photo(C)], { title: t, kind, category: 'Витамины', oldPrice: null }))).json.id);
+  }
+  for (const id of ids) await M.post(`/api/panel/market/${id}/approve`);
+  const mine = () => G.get('/api/public/market').then((r) => r.json.products.filter((p) => p.seller.uid === U['Медцентр'].id));
+  const all = await mine();
+  assert.equal(all.length, 3); assert.ok(all.every((p) => p.promo), 'Pro — в бегущей строке');
+  const ch = all.find((p) => p.kind === 'checkup');
+  assert.equal(ch.category, 'Чекапы'); assert.equal(ch.delivery, false); assert.equal(ch.pickup, true);
+  await db.query(`INSERT INTO account_feature_overrides(user_id, feature_key, value) VALUES($1,'marketplace.items','2')`, [U['Медцентр'].id]);
+  assert.equal((await mine()).length, 2);
+  const my = (await C.get('/api/app/market/my')).json.products;
+  assert.equal(my.filter((p) => p.overLimit).length, 1, 'продавец видит, какой товар сверх лимита');
+  await db.query(`DELETE FROM account_feature_overrides WHERE user_id = $1`, [U['Медцентр'].id]);
+  U.clinicItems = ids;
+});
+
+test('заказ: по продавцам, снимок цены, способ получения, статусы и уведомления', async () => {
+  const P = U['Пациент'].c, D = U['Врач'].c, C = U['Медцентр'].c;
+  const [checkup, vit] = U.clinicItems;
+  assert.equal((await new Client(app).post('/api/app/orders', { items: [{ id: U.p1, qty: 1 }], ship: 'pickup' })).status, 401, 'без входа заказать нельзя');
+  assert.equal((await P.post('/api/app/orders', { items: [{ id: U.p1, qty: 1 }], ship: 'delivery' })).json.error, 'addr_required');
+  assert.equal((await P.post('/api/app/orders', { items: [{ id: checkup, qty: 1 }], ship: 'delivery', addr: 'Ереван, Абовяна 10' })).json.error, 'no_delivery', 'чекап не доставляется');
+  assert.equal((await D.post('/api/app/orders', { items: [{ id: U.p1, qty: 1 }], ship: 'pickup' })).json.error, 'own_product');
+  const r = await P.post('/api/app/orders', { items: [{ id: U.p1, qty: 2 }, { id: vit, qty: 1 }], ship: 'pickup', comment: 'Заберу вечером' });
+  assert.equal(r.status, 200); assert.equal(r.json.orders.length, 2, 'два продавца — два заказа');
+  const mineD = r.json.orders.find((o) => o.total === 28000);
+  assert.ok(mineD);
+  // цена изменилась позже — в заказе снимок
+  await db.query('UPDATE products SET price = 99999, old_price = NULL WHERE id = $1', [U.p1]);
+  const sales = (await D.get('/api/app/sales')).json.orders;
+  assert.equal(sales.length, 1); assert.equal(sales[0].items[0].price, 14000); assert.equal(sales[0].comment, 'Заберу вечером');
+  assert.equal(sales[0].peer.uid, U['Пациент'].id);
+  assert.equal((await D.get('/api/app/notifications')).json.items[0].kind, 'order_new');
+  // переходы статусов
+  const id = sales[0].id;
+  assert.equal((await D.post(`/api/app/sales/${id}/status`, { status: 'sent' })).json.error, 'bad_transition');
+  assert.equal((await D.post(`/api/app/sales/${id}/status`, { status: 'accepted' })).status, 200);
+  assert.equal((await P.post(`/api/app/orders/${id}/cancel`)).json.error, 'cannot_cancel', 'принятый заказ покупатель не отменяет');
+  assert.equal((await D.post(`/api/app/sales/${id}/status`, { status: 'sent' })).json.error, 'bad_transition', 'самовывоз не «отправляют»');
+  assert.equal((await D.post(`/api/app/sales/${id}/status`, { status: 'ready' })).status, 200);
+  assert.equal((await D.post(`/api/app/sales/${id}/status`, { status: 'done' })).status, 200);
+  const mine = (await P.get('/api/app/orders')).json.orders;
+  assert.equal(mine.find((o) => o.id === id).status, 'done');
+  assert.equal((await P.get('/api/app/notifications')).json.items[0].title, `Заказ HK-${mine.find((o) => o.id === id).no} выполнен`);
+  // второй заказ: покупатель отменяет, пока не принят; продавец — только с причиной
+  const other = mine.find((o) => o.id !== id);
+  assert.equal((await C.post(`/api/app/sales/${other.id}/status`, { status: 'cancelled' })).status, 400, 'отмена продавцом — с причиной');
+  assert.equal((await P.post(`/api/app/orders/${other.id}/cancel`)).status, 200);
+  assert.equal((await C.get('/api/app/notifications')).json.items[0].kind, 'order_cancelled');
+  // товар удалён — заказ остаётся
+  assert.equal((await D.post(`/api/app/market/products/${U.p1}/delete`)).status, 200);
+  assert.equal((await D.get('/api/app/sales')).json.orders[0].items[0].title, 'Ирригатор Pro');
+  assert.equal((await P.post('/api/app/orders', { items: [{ id: U.p1, qty: 1 }], ship: 'pickup' })).json.error, 'product_unavailable');
+});

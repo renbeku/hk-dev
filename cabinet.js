@@ -432,45 +432,71 @@
   });
 
 
-  /* ---------- заказы ---------- */
-  const ORDERS = window.ORDERS = [];
-  const ORD_ST = { new: ['В обработке', 'ok'], done: ['Получен', 'done'], cancelled: ['Отменён', 'off'] };
-  const ordTotal = o => {
-    const sum = o.items.reduce((s, x) => s + PRODUCTS[x.i].price * x.q, 0);
-    return sum + (o.ship === 'delivery' && sum < 3000 ? 300 : 0);
+  /* ---------- мои заказы (покупатель): с сервера ----------
+     Заказ получает продавец; статусы ведёт он, о каждом изменении приходит уведомление. Отменить можно, пока продавец не принял заказ. */
+  let ORDERS = window.ORDERS = [];
+  const ORD_ST = { new: ['Ждёт продавца', 'ok'], accepted: ['Принят', 'ok'], sent: ['Отправлен', 'ok'], ready: ['Готов к получению', 'ok'], done: ['Выполнен', 'done'], cancelled: ['Отменён', 'off'] };
+  const ordApi = async (method, url) => {
+    const r = await fetch('/api' + url, { method, credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(j.error || 'http'), { code: j.error, status: r.status });
+    return j;
   };
-  window.orderAdd = o => { ORDERS.unshift({ ...o, when: new Date(), status: 'new' }); sync(); };
+  const signedIn = () => { try { return String(JSON.parse(localStorage.getItem('hk_session')) || '').startsWith('@'); } catch { return false; } };
+  async function loadOrders() {
+    if (!signedIn()) { ORDERS = window.ORDERS = []; sync(); return; }
+    try { ORDERS = window.ORDERS = (await ordApi('GET', '/app/orders')).orders; } catch { if (current === 'orders') $('ordList').innerHTML = '<div class="empty glass"><b>Не удалось загрузить заказы</b><small>Проверьте интернет</small></div>'; return; }
+    sync();
+  }
+  window.addEventListener('hk-orders', loadOrders);
+  window.addEventListener('screen', e => { if (e.detail === 'orders' || e.detail === 'settings') loadOrders(); });
+  window.addEventListener('hk-role', loadOrders);
   let ordOpen = null, ordCancel = null;
+  const thumb = it => { const p = typeof pById === 'function' ? pById(it.id) : null; return p ? `<img src="${pImg(p)}" alt="${safe(it.title)}">` : `<span class="ord-ph">${icon(it.kind === 'checkup' ? 'calendar' : 'bag')}</span>`; };
   function renderOrders() {
     $('ordList').innerHTML = ORDERS.length ? ORDERS.map(o => {
-      const [st, cls] = ORD_ST[o.status], n = o.items.reduce((s, x) => s + x.q, 0), open = ordOpen === o.no;
+      const [st, cls] = ORD_ST[o.status] || ['', ''], n = o.items.reduce((s, x) => s + x.qty, 0), open = ordOpen === o.id, when = new Date(o.createdAt);
       return `
-      <article class="review ord frost" data-ord="${o.no}">
-        <div class="ord-head"><span><b>Заказ ${o.no}</b><small>${fmtDay(o.when)} · ${hm(o.when)}</small></span><span class="appt-st ${cls}">${st}</span></div>
-        <div class="ord-thumbs">${o.items.map(x => `<span><img src="${A + PRODUCTS[x.i].img}.jpg" alt="${safe(PRODUCTS[x.i].title)}">${x.q > 1 ? `<i>${x.q}</i>` : ''}</span>`).join('')}
-          <em>${n} ${plural(n, 'товар', 'товара', 'товаров')}<b>${rub(ordTotal(o))}</b></em></div>
+      <article class="review ord frost" data-ord="${o.id}">
+        <div class="ord-head"><span><b>Заказ HK-${o.no}</b><small>${fmtDay(when)} · ${hm(when)}${o.peer ? ' · ' + safe(o.peer.name) : ''}</small></span><span class="appt-st ${cls}">${st}</span></div>
+        <div class="ord-thumbs">${o.items.map(x => `<span>${thumb(x)}${x.qty > 1 ? `<i>${x.qty}</i>` : ''}</span>`).join('')}
+          <em>${n} ${plural(n, 'товар', 'товара', 'товаров')}<b>${rub(o.total)}</b></em></div>
         ${open ? `<div class="ord-det">
-          ${o.items.map(x => `<p><span>${safe(PRODUCTS[x.i].title)}${x.q > 1 ? ` × ${x.q}` : ''}</span><b>${rub(PRODUCTS[x.i].price * x.q)}</b></p>`).join('')}
-          <p class="ord-meta">${icon('pinf')}<span>${o.ship === 'pickup' ? 'Самовывоз у продавца' : safe(o.addr || 'Доставка')}</span></p>
-          <p class="ord-meta">${icon('bag')}<span>${o.pay === 'card' ? 'Оплата картой онлайн' : 'Оплата при получении'}</span></p>
+          ${o.items.map(x => `<p><span>${safe(x.title)}${x.qty > 1 ? ` × ${x.qty}` : ''}</span><b>${rub(x.price * x.qty)}</b></p>`).join('')}
+          <p class="ord-meta">${icon('pinf')}<span>${o.ship === 'pickup' ? 'Самовывоз у продавца' : 'Доставка: ' + safe(o.addr || '')}</span></p>
+          <p class="ord-meta">${icon('docs')}<span>Оплата при получении</span></p>
+          ${o.comment ? `<p class="ord-meta">${icon('chat')}<span>${safe(o.comment)}</span></p>` : ''}
+          ${o.status === 'cancelled' ? `<p class="ord-meta">${icon('end')}<span>${o.cancelledBy === 'buyer' ? 'Вы отменили заказ' : 'Отменён продавцом' + (o.cancelReason ? ': ' + safe(o.cancelReason) : '')}</span></p>` : ''}
         </div>` : ''}
         <div class="appt-acts">
           <button class="appt-btn glass" data-ord-act="toggle">${open ? 'Свернуть' : 'Подробнее'}</button>
-          <button class="appt-btn glass blue" data-ord-act="repeat">Повторить</button>
-          ${o.status === 'new' ? `<button class="appt-btn glass danger" data-ord-act="cancel">${ordCancel === o.no ? 'Точно отменить?' : 'Отменить'}</button>` : ''}
+          ${o.peer ? `<button class="appt-btn glass blue" data-ord-act="chat">Написать продавцу</button>` : ''}
+          ${o.status === 'new' ? `<button class="appt-btn glass danger" data-ord-act="cancel">${ordCancel === o.id ? 'Точно отменить?' : 'Отменить'}</button>`
+            : ['done', 'cancelled'].includes(o.status) ? `<button class="appt-btn glass" data-ord-act="repeat">Повторить</button>` : ''}
         </div>
       </article>`;
-    }).join('') : `<div class="empty glass"><b>Заказов пока нет</b><small>Оформите первый заказ в маркетплейсе</small></div>`;
+    }).join('') : `<div class="empty glass"><b>Заказов пока нет</b><small>${signedIn() ? 'Оформите первый заказ в маркетплейсе' : 'Войдите в аккаунт, чтобы видеть заказы'}</small></div>`;
   }
-  document.addEventListener('click', e => {
+  document.addEventListener('click', async e => {
     const b = e.target.closest('[data-ord-act]'); if (!b) return;
-    const o = ORDERS.find(x => x.no === b.closest('[data-ord]').dataset.ord), act = b.dataset.ordAct;
-    if (act === 'toggle') { ordOpen = ordOpen === o.no ? null : o.no; ordCancel = null; }
+    const o = ORDERS.find(x => x.id === b.closest('[data-ord]').dataset.ord), act = b.dataset.ordAct; if (!o) return;
+    if (act === 'toggle') { ordOpen = ordOpen === o.id ? null : o.id; ordCancel = null; }
+    else if (act === 'chat') { if (window.hkChatWithUser) hkChatWithUser(o.peer.uid, o.peer.name, o.peer.avatar); return; }
     else if (act === 'cancel') {
-      if (ordCancel === o.no) { o.status = 'cancelled'; ordCancel = null; toast('Заказ отменён'); } else { ordCancel = o.no; }
+      if (ordCancel !== o.id) ordCancel = o.id;
+      else {
+        ordCancel = null;
+        try { await ordApi('POST', `/app/orders/${o.id}/cancel`); toast('Заказ отменён'); }
+        catch (err) { toast(err.code === 'cannot_cancel' ? 'Продавец уже принял заказ — напишите ему в чат' : 'Не удалось отменить'); }
+        return loadOrders();
+      }
     } else if (act === 'repeat') {
-      o.items.forEach(x => CART.set(x.i, Math.min(9, (CART.get(x.i) || 0) + x.q)));
-      cartSync(); show('market'); toast('Товары добавлены в корзину'); setTimeout(() => document.getElementById('cartFab')?.click(), 300); return;
+      let added = 0;
+      o.items.forEach(x => { const p = pById(x.id); if (p && p.inStock) { CART.set(x.id, Math.min(9, (CART.get(x.id) || 0) + x.qty)); added++; } });
+      cartSync();
+      if (!added) { toast('Этих товаров сейчас нет в продаже'); return; }
+      show('market'); toast(added < o.items.length ? 'Часть товаров больше не продаётся — остальные в корзине' : 'Товары добавлены в корзину');
+      setTimeout(() => window.hkOpenCart && hkOpenCart(), 300); return;
     }
     renderOrders();
   });
