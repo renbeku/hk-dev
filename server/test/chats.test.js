@@ -178,6 +178,24 @@ test('галочки: отправлено → доставлено (получ�
   await K.post(`/api/app/chats/${ck}/messages`, { type: 'text', body: 'Готово' });
   assert.equal((await P.get(`/api/app/chats/${ck}/messages`)).json.peerTyping, false);
   assert.equal((await U['Чужой'].c.post(`/api/app/chats/${ck}/typing`, {})).status, 404);
+  // «Записывает аудио…»: тот же сигнал с kind voice; stop — запись удалена.
+  await K.post(`/api/app/chats/${ck}/typing`, { kind: 'voice' });
+  let ty = (await P.get(`/api/app/chats/${ck}/messages`)).json;
+  assert.equal(ty.peerTyping, true); assert.equal(ty.peerTypingKind, 'voice');
+  await K.post(`/api/app/chats/${ck}/typing`, { kind: 'stop' });
+  ty = (await P.get(`/api/app/chats/${ck}/messages`)).json;
+  assert.equal(ty.peerTyping, false); assert.equal(ty.peerTypingKind, null);
+  assert.equal((await K.post(`/api/app/chats/${ck}/typing`, { kind: 'x' })).status, 400);
+  // «Прослушано»: отмечает только получатель голосового.
+  const vm = (await db.query(`INSERT INTO chat_messages(chat_id, sender_id, type, body, duration) VALUES($1, $2, 'voice', '', 3) RETURNING id`, [ck, U['Пациент'].id])).rows[0].id;
+  const tm = (await db.query(`SELECT id FROM chat_messages WHERE chat_id = $1 AND type = 'text' AND sender_id = $2 LIMIT 1`, [ck, U['Пациент'].id])).rows[0].id;
+  assert.deepEqual((await P.get(`/api/app/chats/${ck}/messages`)).json.listened, []);
+  assert.equal((await P.post(`/api/app/chats/${ck}/messages/${vm}/listened`, {})).status, 404, 'своё не отмечают');
+  assert.equal((await K.post(`/api/app/chats/${ck}/messages/${tm}/listened`, {})).status, 404, 'текст не слушают');
+  assert.equal((await U['Чужой'].c.post(`/api/app/chats/${ck}/messages/${vm}/listened`, {})).status, 404);
+  assert.equal((await K.post(`/api/app/chats/${ck}/messages/${vm}/listened`, {})).status, 200);
+  const ls = (await P.get(`/api/app/chats/${ck}/messages`)).json;
+  assert.deepEqual(ls.listened, [vm]); assert.ok(ls.messages.find((x) => x.id === vm).listened_at);
   assert.ok(m.id);
 });
 
