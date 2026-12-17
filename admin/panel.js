@@ -527,7 +527,14 @@ async function render() {
   const seg = cur.pages.filter(visible);
   $app.replaceChildren(h('div', { class: 'shell' }, h('aside', { class: 'side' }, h('div', { class: 'brand' }, 'HealKap · панель'), tabs),
     h('div', { class: 'col' }, h('header', { class: 'top' }, h('img', { class: 'logo', src: 'assets/shield.png', alt: 'HealKap', width: 44, height: 44 }), state.page === 'home' ? h('div', { class: 'owner-name' }, state.me.panelTitle || '') : h('h1', {}, title), own(state.me) ? topActions() : h('div', { class: 'top-acts' }, bellBtn())), main)));
-  if (seg.length > 1) main.append(h('div', { class: 'tabsub pages' }, seg.map((p) => h('button', { class: 'chip ' + (state.page === p ? 'on' : ''), onclick: () => go(p) }, PAGE_DEFS[p].title))));
+  if (seg.length > 1) {
+    // Вкладки раздела листаются вбок; активная всегда видна, у краёв — мягкое затухание.
+    const bar = h('div', { class: 'tabsub pages' }, seg.map((p) => h('button', { class: 'chip ' + (state.page === p ? 'on' : ''), onclick: () => go(p) }, PAGE_DEFS[p].title)));
+    const edges = () => { const m = bar.scrollWidth - bar.clientWidth; bar.classList.toggle('fl', bar.scrollLeft > 2); bar.classList.toggle('fr', m - bar.scrollLeft > 2); };
+    bar.addEventListener('scroll', edges, { passive: true });
+    main.append(bar);
+    requestAnimationFrame(() => { const on = bar.querySelector('.on'); if (on) bar.scrollLeft = Math.max(0, on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2); edges(); });
+  }
   if (state.me.cooldownUntil) main.append(h('div', { class: 'banner' }, `После смены ключей глобальные изменения закрыты до ${fmt(state.me.cooldownUntil)}.`));
   try { await PAGES[state.page](main); } catch (e) { main.append(h('div', { class: 'banner red' }, e.message)); }
 }
@@ -1321,17 +1328,22 @@ async function pgSubs(el) {
   const out = h('div');
   const loadAccounts = async () => {
     const rows = await api('GET', '/billing/accounts?q=' + encodeURIComponent(search.value));
-    out.replaceChildren(h('div', { class: 'card list' }, rows.map((a) => h('div', { class: 'row sp' }, h('span', {}, a.display_name, ' ', h('span', { class: 'badge' }, a.plan + (PLAN_BADGE[a.plan] ? ' · ' + PLAN_BADGE[a.plan] : '')), a.verified ? h('span', { class: 'badge green' }, 'Проверено') : null), h('button', { class: 'btn sm', onclick: () => planModal(a, plans).then((ok) => ok && loadAccounts()) }, 'Тариф')))));
+    out.replaceChildren(rows.length ? h('div', { class: 'card list acc-list' }, rows.map((a) => h('div', { class: 'acc-row' },
+      h('div', { class: 'acc-t' }, h('b', { title: a.display_name }, a.display_name),
+        h('div', { class: 'acc-tags' }, h('span', { class: 'badge plan-' + a.plan }, (PLAN_BADGE[a.plan] || a.plan) + ' · ' + a.plan), a.verified ? h('span', { class: 'badge green' }, 'Проверено') : null)),
+      h('button', { class: 'btn sm', onclick: () => planModal(a, plans).then((ok) => ok && loadAccounts()) }, 'Тариф')))) : h('div', { class: 'card muted' }, 'Никого не нашли'));
   };
   search.addEventListener('input', () => loadAccounts());
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Аккаунты'), search), out);
   // Возможности тарифов — настраиваются здесь.
-  const grid = h('div', { class: 'tablewrap' }, h('table', {}, h('tr', {}, h('th', {}, 'Возможность'), plans.map((p) => h('th', {}, p.name))),
-    features.map((f) => h('tr', {}, h('td', {}, f.title, f.protected ? h('div', { class: 'muted' }, 'защищена') : null), plans.map((p) => {
+  // Сетка возможностей: на широком экране — таблица, на телефоне — карточка на каждую возможность с колонками всех тарифов.
+  const grid = h('div', { class: 'fgrid', style: '--n:' + plans.length },
+    h('div', { class: 'frow fhead' }, h('div', { class: 'ft' }, 'Возможность'), plans.map((p) => h('div', { class: 'fc' }, p.name))),
+    features.map((f) => h('div', { class: 'frow' }, h('div', { class: 'ft' }, f.title, f.protected ? h('small', {}, 'защищена') : null), plans.map((p) => {
       const v = values.find((x) => x.plan_id === p.id && x.feature_key === f.key)?.value;
-      const inp = f.value_type === 'bool' ? h('input', { type: 'checkbox', checked: v === true, disabled: f.protected, 'data-plan': p.id, 'data-key': f.key, 'data-type': 'bool' }) : h('input', { type: 'number', value: v ?? 0, min: 0, style: 'width:80px;min-height:36px', disabled: f.protected, 'data-plan': p.id, 'data-key': f.key, 'data-type': 'int' });
-      return h('td', {}, inp);
-    })))));
+      const inp = f.value_type === 'bool' ? h('input', { type: 'checkbox', checked: v === true, disabled: f.protected, 'data-plan': p.id, 'data-key': f.key, 'data-type': 'bool', 'aria-label': f.title + ' — ' + p.name }) : h('input', { type: 'number', inputmode: 'numeric', value: v ?? 0, min: 0, disabled: f.protected, 'data-plan': p.id, 'data-key': f.key, 'data-type': 'int', 'aria-label': f.title + ' — ' + p.name });
+      return h('label', { class: 'fc' }, h('span', { class: 'fp' }, p.name), inp);
+    }))));
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Возможности тарифов'), h('p', { class: 'muted' }, 'Отметьте, что входит в каждый тариф, и нажмите «Сохранить возможности». Нужна причина и повторная проверка ключом.'), grid,
     h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: async () => {
       const r = await askReason('Изменить возможности тарифов', 'Глобальное изменение: нужна повторная проверка.'); if (!r) return;

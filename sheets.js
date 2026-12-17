@@ -340,13 +340,13 @@
       const grp = (rows) => `<div class="set-group glass co-group">${rows}</div>`;
       const opt = (k, ico, l, ok) => `<button class="set-row${ship === k ? ' on' : ''}${ok ? '' : ' off'}" data-seg-set="ship:${k}"${ok ? '' : ' disabled'}><span class="set-ico">${icon(ico)}</span><b>${l}</b>${ok ? '' : '<small>недоступно для товаров в корзине</small>'}</button>`;
       const need = ship === 'delivery' && addr.trim().length < 5;
-      body.innerHTML = `<h4 class="tg-h">Получение</h4>${grp(opt('delivery', 'bag', 'Доставка', shipOk('delivery')) + opt('pickup', 'pin', 'Самовывоз у продавца', shipOk('pickup')) +
+      body.innerHTML = `<h4 class="tg-h">Получение</h4>${grp(opt('delivery', 'truck', 'Доставка', shipOk('delivery')) + opt('pickup', 'pin', 'Самовывоз у продавца', shipOk('pickup')) +
         (ship === 'delivery'
           ? `<label class="set-row co-field"><span class="set-ico">${icon('pinf')}</span><input id="ctAddr" type="text" maxlength="300" placeholder="Город, улица, дом, квартира" value="${safe(addr)}" autocomplete="street-address"></label>
              <div class="set-row co-info"><span class="set-ico">${icon('chat')}</span><b>Стоимость и срок доставки продавец сообщит в чате</b></div>`
           : `<div class="set-row co-info"><span class="set-ico">${icon('pinf')}</span><b>Адрес и время получения продавец сообщит в чате</b></div>`))}
-        <h4 class="tg-h">Комментарий продавцу</h4>${grp(`<label class="set-row co-field"><span class="set-ico">${icon('chat')}</span><input id="ctComment" type="text" maxlength="500" placeholder="Например, удобное время" value="${safe(comment)}"></label>`)}
-        <h4 class="tg-h">Оплата</h4>${grp(`<div class="set-row co-info"><span class="set-ico">${icon('docs')}</span><b>При получении — наличными или картой продавцу</b></div>`)}
+        <h4 class="tg-h">Комментарий продавцу</h4>${grp(`<label class="set-row co-field"><span class="set-ico">${icon('edit')}</span><input id="ctComment" type="text" maxlength="500" placeholder="Например, удобное время" value="${safe(comment)}"></label>`)}
+        <h4 class="tg-h">Оплата</h4>${grp(`<div class="set-row co-info"><span class="set-ico">${icon('wallet')}</span><b>При получении — наличными или картой продавцу</b></div>`)}
         <h4 class="tg-h">Итого</h4>${grp(`
           <div class="set-row"><b>Товары (${qtyAll()})</b><small>${rub(t.sum + t.save)}</small></div>
           ${t.save ? `<div class="set-row"><b>Скидка</b><small class="green">−${rub(t.save)}</small></div>` : ''}
@@ -478,12 +478,12 @@
   function favHTML() {
     const list = [...FAVP].map(pById).filter(Boolean);
     if (!list.length) return `<div class="empty-fav">${icon('heart')}<b>Пока пусто</b><p>Нажимайте на сердечко у товара, чтобы сохранить его здесь</p></div>`;
-    return list.map(p => `
+    return '<div class="fav-list">' + list.map(p => `
       <div class="fav-row" data-fav-open="${p.id}">
         <img src="${pImg(p)}" alt="">
         <div><b>${rub(p.price)}</b>${p.oldPrice ? `<s>${rub(p.oldPrice)}</s>` : ''}<p>${safe(p.title)}</p></div>
         <button class="p-fav on" data-fav-rm="${p.id}" aria-label="Убрать">${icon('heart')}</button>
-      </div>`).join('');
+      </div>`).join('') + '</div>';
   }
   document.querySelector('.favs-btn').addEventListener('click', () => open('Избранное', favHTML(), 'favs'));
   document.addEventListener('click', e => {
