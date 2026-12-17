@@ -77,6 +77,21 @@ test('звонок: пропавший участник, посторонний 
   await D.post(`/api/app/calls/${a}/answer`, { answer: ANSWER });
   await db.query(`UPDATE chat_calls SET callee_seen = now() - interval '1 minute' WHERE id = $1`, [a]);
   assert.equal((await P.get(`/api/app/calls/${a}`)).json.endReason, 'lost', 'врач пропал — звонок прерван');
+  // разговор длится не больше часа — потом звонок завершается, нужно перезвонить
+  const h = (await P.post(`/api/app/chats/${U.chat}/calls`, { offer: OFFER })).json;
+  assert.equal(h.ringSeconds, 60); assert.equal(h.maxSeconds, 3600);
+  await D.post(`/api/app/calls/${h.id}/answer`, { answer: ANSWER });
+  await db.query(`UPDATE chat_calls SET answered_at = now() - interval '61 minutes' WHERE id = $1`, [h.id]);
+  const hs = (await P.get(`/api/app/calls/${h.id}`)).json;
+  assert.equal(hs.status, 'ended'); assert.equal(hs.endReason, 'limit');
+  const m = (await db.query(`SELECT duration, call FROM chat_messages WHERE chat_id = $1 AND type = 'call' ORDER BY created_at DESC, id DESC LIMIT 1`, [U.chat])).rows[0];
+  assert.equal(m.call.result, 'answered'); assert.ok(m.duration >= 3600);
+  // клиент сам кладёт трубку через час — итог тоже «час прошёл»
+  const h2 = (await P.post(`/api/app/chats/${U.chat}/calls`, { offer: OFFER })).json.id;
+  await D.post(`/api/app/calls/${h2}/answer`, { answer: ANSWER });
+  await db.query(`UPDATE chat_calls SET answered_at = now() - interval '3599 seconds' WHERE id = $1`, [h2]);
+  assert.equal((await D.post(`/api/app/calls/${h2}/end`, { reason: 'limit' })).status, 200);
+  assert.equal((await P.get(`/api/app/calls/${h2}`)).json.endReason, 'limit');
   assert.equal((await U['Чужой'].c.post(`/api/app/chats/${U.chat}/calls`, { offer: OFFER })).status, 404);
   assert.equal((await P.post(`/api/app/chats/${U.chat}/calls`, { offer: 'not sdp' })).status, 400);
   await db.query(`INSERT INTO account_feature_overrides(user_id, feature_key, value) VALUES($1, 'chat.reply', 'false')`, [U['Врач'].id]);

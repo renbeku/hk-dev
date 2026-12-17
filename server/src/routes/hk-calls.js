@@ -8,6 +8,7 @@ import { iceFor } from '../ice.js';
 const uuid = { type: 'string', format: 'uuid' };
 const sdp = { type: 'string', minLength: 10, maxLength: 20000, pattern: '^v=0' };
 const RING_SEC = 60; // сколько звонит вызов, пока не станет пропущенным
+const MAX_SEC = 3600; // самый долгий разговор: через час звонок завершается
 
 export default async function (app) {
   const { db, cfg } = app;
@@ -15,9 +16,11 @@ export default async function (app) {
   const auth = () => app.appAuth();
   const idParams = { type: 'object', properties: { id: uuid } };
 
-  // Звонок, который никто не взял, становится пропущенным.
-  const expire = (q, where, args) => q.query(`UPDATE hk_calls SET status = 'ended', end_reason = 'missed', ended_at = now()
-    WHERE status = 'ringing' AND created_at < now() - make_interval(secs => ${RING_SEC}) AND ${where}`, args);
+  // Звонок, который никто не взял за минуту, становится пропущенным; разговор дольше часа завершается.
+  const expire = (q, where, args) => q.query(`UPDATE hk_calls SET status = 'ended',
+      end_reason = CASE WHEN status = 'ringing' THEN 'missed' ELSE 'limit' END, ended_at = now()
+    WHERE ((status = 'ringing' AND created_at < now() - make_interval(secs => ${RING_SEC}))
+        OR (status = 'active' AND answered_at < now() - make_interval(secs => ${MAX_SEC}))) AND ${where}`, args);
 
   // ---- Панель (владелец) ----
   app.get('/panel/hk/ice', { preHandler: owner() }, async (req) => ({ iceServers: iceFor(cfg, req.auth.user.id) }));
@@ -32,7 +35,7 @@ export default async function (app) {
     });
     pushToUsers(app, [req.body.userId], { title: 'HealKap', body: req.body.video ? 'Входящий видеозвонок' : 'Входящий звонок', tag: 'hk-call-' + call.id, open: 'call' })
       .catch((e) => app.log.warn({ err: e.message }, 'call push'));
-    return { id: call.id, ringSeconds: RING_SEC };
+    return { id: call.id, ringSeconds: RING_SEC, maxSeconds: MAX_SEC };
   });
   app.get('/panel/hk/calls/:id', { preHandler: owner(), config: { rateLimit: { max: 120, timeWindow: '1 minute' } }, schema: { params: idParams } }, async (req) => {
     await expire(db, 'id = $1', [req.params.id]);
@@ -57,6 +60,7 @@ export default async function (app) {
     return c ? { id: c.id, video: c.video, offer: c.offer, iceServers: iceFor(cfg, req.auth.user.id) } : {};
   });
   app.get('/app/hk/call/:id', { preHandler: auth(), config: { rateLimit: { max: 60, timeWindow: '1 minute' } }, schema: { params: idParams } }, async (req) => {
+    await expire(db, 'id = $1 AND user_id = $2', [req.params.id, req.auth.user.id]);
     const c = (await db.query('SELECT status, end_reason FROM hk_calls WHERE id = $1 AND user_id = $2', [req.params.id, req.auth.user.id])).rows[0];
     if (!c) throw new HttpError(404, 'not_found');
     return { status: c.status, endReason: c.end_reason };
@@ -66,7 +70,7 @@ export default async function (app) {
     if (!r.rowCount) throw new HttpError(409, 'call_ended');
     return { ok: true };
   });
-  app.post('/app/hk/call/:id/end', { preHandler: auth(), schema: { params: idParams, body: { type: 'object', additionalProperties: false, properties: { reason: { enum: ['declined', 'hangup', 'failed'] } } } } }, async (req) => {
+  app.post('/app/hk/call/:id/end', { preHandler: auth(), schema: { params: idParams, body: { type: 'object', additionalProperties: false, properties: { reason: { enum: ['declined', 'hangup', 'failed', 'limit'] } } } } }, async (req) => {
     await db.query(`UPDATE hk_calls SET status = 'ended', end_reason = $3, ended_at = now() WHERE id = $1 AND user_id = $2 AND status <> 'ended'`, [req.params.id, req.auth.user.id, req.body?.reason || 'hangup']);
     return { ok: true };
   });

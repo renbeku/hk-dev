@@ -110,6 +110,14 @@ test('карточка профиля и звонок от HealKap', async () =>
   assert.deepEqual((await p.c.get('/api/app/hk/call')).json, {});
   assert.equal((await owner.get(`/api/panel/hk/calls/${c2}`)).json.endReason, 'missed');
 
+  // Разговор дольше часа завершается сам.
+  const c4 = (await owner.post('/api/panel/hk/calls', { userId: p.id, offer: SDP })).json;
+  assert.equal(c4.maxSeconds, 3600);
+  await p.c.post(`/api/app/hk/call/${c4.id}/answer`, { answer: SDP });
+  await db.query(`UPDATE hk_calls SET answered_at = now() - interval '61 minutes' WHERE id = $1`, [c4.id]);
+  assert.equal((await p.c.get(`/api/app/hk/call/${c4.id}`)).json.endReason, 'limit');
+  assert.equal((await owner.get(`/api/panel/hk/calls/${c4.id}`)).json.endReason, 'limit');
+
   // Отклонение звонка.
   const c3 = (await owner.post('/api/panel/hk/calls', { userId: p.id, offer: SDP })).json.id;
   assert.equal((await p.c.post(`/api/app/hk/call/${c3}/end`, { reason: 'declined' })).status, 200);
