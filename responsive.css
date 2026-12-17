@@ -1203,3 +1203,15 @@ html.is-pro #screen-profile .act-l{display:inline;font-size:1rem;font-weight:600
 /* Своя страница: звонить и писать себе нельзя; вверху — «Настройки». */
 #screen-profile.own .actions{display:none!important}
 #screen-profile:not(.own) .p-own-only{display:none!important}
+/* Шапка «Настроек» — точно как верх своей страницы врача: фото 150 в рамке, точка «в сети», имя со значком, ник, строка. */
+.set-ava.avatar-xl{display:block;margin:0 auto;padding:0!important;overflow:visible}
+.set-ava.avatar-xl::before{display:none!important}
+.set-ava.avatar-xl>.ini{display:grid;place-items:center;font-size:44PX}
+.set-head .set-name{margin-top:10PX;font-size:21PX;line-height:25PX;gap:8PX;letter-spacing:-.2PX;justify-content:center}
+.set-head .set-name .badge{width:23PX;height:23PX}
+.set-nick{display:block;margin-top:4PX;font-size:13PX;color:rgba(255,255,255,.6);text-align:center}
+.set-nick:empty{display:none}
+.set-head .set-sub{margin-top:7PX;font-size:15PX;line-height:18PX;color:var(--muted);font-weight:400}
+/* Пациент: первая строка группы скрыта (только для врача) — у следующей нет линии-разделителя и отступа сверху. */
+html:not(.is-pro) .set-group>.pro-only:first-child+.set-row{margin-top:0}
+html:not(.is-pro) .set-group>.pro-only:first-child+.set-row::after{display:none}

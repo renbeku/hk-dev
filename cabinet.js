@@ -477,9 +477,24 @@
 
   /* ---------- шапка аккаунта и счётчики ---------- */
   function renderHead() {
-    $('setAva').innerHTML = patAva();
-    $('setName').textContent = PATIENT.name;
-    $('setSub').textContent = [PATIENT.phone, PATIENT.city].filter(Boolean).join(' · ');
+    // Шапка «Настроек» — как верх своей страницы: большое фото в золотой рамке, точка «в сети»,
+    // имя со значком проверки, ник и строка «специальность, рейтинг» (у пациента — город).
+    let me = null;
+    try { me = window.HK_UID && typeof DOCS !== 'undefined' ? DOCS.find(d => d.uid === window.HK_UID) : null; } catch { }
+    if (!me && PATIENT.login) try { me = DOCS.find(d => d.uid && d.nick === PATIENT.login); } catch { }
+    const ava = $('setAva'); ava.classList.add('avatar-xl');
+    if (me && typeof avaHTML === 'function') {
+      ava.innerHTML = avaHTML(me) + '<i class="dot-online"></i>';
+      const badge = me.uid && !me.verified ? (me.celebrity ? '<use href="#i-verified-media"/>' : '') : `<use href="#i-verified-${me.plan}"/>`;
+      $('setName').innerHTML = `<span>${me.full}</span>${badge ? `<svg class="badge">${badge}</svg>` : ''}`;
+      $('setNick').textContent = me.nick ? '@' + me.nick : '';
+      $('setSub').innerHTML = `${subOf(me)}, рейтинг ${rate(me)}`;
+    } else {
+      ava.innerHTML = patAva() + '<i class="dot-online"></i>';
+      $('setName').textContent = PATIENT.name;
+      $('setNick').textContent = PATIENT.login ? '@' + PATIENT.login : '';
+      $('setSub').textContent = PATIENT.city || '';
+    }
     const n = upcoming().length;
     $('cntAppt').textContent = n ? `${n} ${plural(n, 'предстоящая', 'предстоящие', 'предстоящих')}` : 'Нет предстоящих';
     $('cntDocs').textContent = MYDOCS.length;
