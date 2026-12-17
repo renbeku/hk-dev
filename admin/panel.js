@@ -5,6 +5,7 @@ const API = BASE + '/api/panel';
 const fixU = (v) => (typeof v === 'string' ? (v.startsWith('/api/panel/') ? BASE + v : v)
   : Array.isArray(v) ? v.map(fixU) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fixU(x)])) : v);
 const ERR = {
+  staff_only: 'Это может только руководитель персонала.', head_only_owner: 'Главными админами управляет только супер админ.', not_self: 'Себе это изменить нельзя.', head_has_all: 'У главного админа и так все права.', already_head: 'Уже главный админ.', admins_only: 'Только для админов.', chat_disabled: 'Чат команды выключен.', chat_banned: 'Вам запрещено писать в чат.',
   nothing_to_approve: 'Товар уже проверен.', nothing_to_reject: 'Товар уже проверен.', not_published: 'Товар не в продаже.', not_blocked: 'Товар не заблокирован.',
   login_taken: 'Этот логин уже занят.', login_reserved: 'Этот логин служебный, его занять нельзя.', bad_login: 'Логин: 3–16 символов, латиница, цифры и _.',
   phone_taken: 'Этот телефон уже у другого аккаунта.', email_taken: 'Эта почта уже у другого аккаунта.', bad_birth: 'Проверьте дату рождения.', nothing_to_change: 'Вы ничего не изменили.', sex_patient_only: 'Пол указывается только у пациента.',
@@ -463,9 +464,14 @@ const initial = (n) => (String(n || '?').trim()[0] || '?').toUpperCase();
 // ---- Каркас: разделы, нижнее меню из 5 пунктов ----
 const own = (m) => m.role === 'superadmin';
 const can = (m, p) => own(m) || m.permissions.includes(p);
+// Руководство персоналом: супер админ и главный админ.
+const staffOk = (m) => own(m) || !!m.head;
 const PAGE_DEFS = {
   accounts: { title: 'Аккаунты', sub: 'управление всеми профилями', icon: 'users', ok: (m) => can(m, 'accounts') },
-  admins: { title: 'Управление', sub: 'админы, роли и ссылки входа', icon: 'shield', ok: own },
+  admins: { title: 'Управление', sub: 'главные админы, админы, модераторы и роли', icon: 'shield', ok: staffOk },
+  payroll: { title: 'Зарплаты', sub: 'оклады, премии, штрафы и выплаты', icon: 'finance', ok: staffOk },
+  mypay: { title: 'Моя зарплата', sub: 'оклад, начисления и штрафы', icon: 'finance', ok: (m) => !own(m) },
+  staffchat: { title: 'Чат команды', sub: 'общий чат админов', icon: 'list', ok: (m) => own(m) || !!m.head || m.staffChat },
   moderation: { title: 'Модерация', sub: 'проверка контента и документов', icon: 'check', ok: (m) => own(m) || ['moderate', 'complaints', 'verify_review'].some((p) => m.permissions.includes(p)) },
   records: { title: 'Записи', sub: 'приёмы: время, статус, участники', icon: 'calendar', ok: (m) => can(m, 'records') },
   tariffs: { title: 'Тарифы и акции', sub: 'настройка цен, комиссий и промо', icon: 'tag', ok: own },
@@ -483,13 +489,13 @@ const PAGE_DEFS = {
 };
 const GROUPS = [
   { id: 'home', label: 'Главная', icon: 'home', pages: ['home'] },
-  { id: 'users', label: 'Аккаунты', icon: 'users', pages: ['accounts', 'admins', 'records'] },
+  { id: 'users', label: 'Аккаунты', icon: 'users', pages: ['accounts', 'admins', 'staffchat', 'records'] },
   { id: 'moderation', label: 'Модерация', icon: 'check', pages: ['moderation', 'licenses', 'catalog'] },
-  { id: 'finance', label: 'Финансы', icon: 'finance', pages: ['tariffs', 'subs', 'stats'] },
+  { id: 'finance', label: 'Финансы', icon: 'finance', pages: ['tariffs', 'subs', 'stats', 'payroll', 'mypay'] },
   { id: 'logs', label: 'Журналы', icon: 'list', pages: ['audit', 'seclog'] },
   { id: 'settings', label: 'Настройки', icon: 'gear', pages: ['settings', 'security', 'emergency'] },
 ];
-const PAGES = { home: pgHome, accounts: pgAccounts, admins: pgAdmins, records: pgRecords, moderation: pgModeration, licenses: pgLicenses, tariffs: pgTariffs, subs: pgSubs, stats: pgStats, settings: pgSettings, audit: pgAudit, security: pgSecurity, emergency: pgEmergency, monitor: pgMonitor, seclog: pgSecLog, catalog: pgCatalog, feed: pgFeed };
+const PAGES = { home: pgHome, accounts: pgAccounts, admins: pgAdmins, records: pgRecords, moderation: pgModeration, licenses: pgLicenses, tariffs: pgTariffs, subs: pgSubs, stats: pgStats, settings: pgSettings, audit: pgAudit, security: pgSecurity, emergency: pgEmergency, monitor: pgMonitor, seclog: pgSecLog, catalog: pgCatalog, feed: pgFeed, payroll: pgPayroll, mypay: pgMyPay, staffchat: pgStaffChat };
 const visible = (id) => id === 'home' || PAGE_DEFS[id].ok(state.me);
 const groupOf = (page) => GROUPS.find((g) => g.pages.includes(page));
 let depth = 0; // сколько шагов вглубь сделано внутри панели (для «назад»)
@@ -517,7 +523,7 @@ async function render() {
   const groups = GROUPS.filter((g) => g.pages.some(visible));
   const cur = groupOf(state.page) || { id: null, pages: [state.page] };   // «Мониторинг» вне вкладок: открывается из шапки
   const tabs = h('nav', { class: 'tabs' + (groups.length > 5 ? ' many' : '') }, groups.map((g) => h('button', { class: cur.id === g.id ? 'on' : '', onclick: () => go(g.pages.find(visible)) }, icon(g.icon, 22), h('span', {}, g.label))));
-  const title = state.page === 'home' ? (own(state.me) ? 'Супер Админ' : 'Админ') : PAGE_DEFS[state.page].title;
+  const title = state.page === 'home' ? (own(state.me) ? 'Супер Админ' : state.me.head ? 'Главный админ' : 'Админ') : PAGE_DEFS[state.page].title;
   const seg = cur.pages.filter(visible);
   $app.replaceChildren(h('div', { class: 'shell' }, h('aside', { class: 'side' }, h('div', { class: 'brand' }, 'HealKap · панель'), tabs),
     h('div', { class: 'col' }, h('header', { class: 'top' }, h('img', { class: 'logo', src: 'assets/shield.png', alt: 'HealKap', width: 44, height: 44 }), state.page === 'home' ? h('div', { class: 'owner-name' }, state.me.panelTitle || '') : h('h1', {}, title), own(state.me) ? topActions() : h('div', { class: 'top-acts' }, bellBtn())), main)));
@@ -561,7 +567,7 @@ async function pgAdminHome(el, d) {
   el.append(tasks.length
     ? h('div', { class: 'grid' }, tasks.map(([, t, n, page, sub]) => h('button', { class: 'card stat', style: 'text-align:left;cursor:pointer', onclick: () => (visible(page) ? go(page, sub) : go('home')) }, h('b', {}, n), h('span', { class: 'muted' }, t))))
     : m.permissions.length ? null : h('div', { class: 'card' }, h('p', { class: 'muted', style: 'margin:0' }, 'Пока вам не выданы права. Обратитесь к владельцу платформы.')));
-  const quick = [['moderation', 'Модерация'], ['records', 'Записи'], ['accounts', 'Аккаунты'], ['stats', 'Статистика']].filter(([id]) => visible(id));
+  const quick = [['admins', 'Управление'], ['payroll', 'Зарплаты'], ['staffchat', 'Чат команды'], ['moderation', 'Модерация'], ['records', 'Записи'], ['accounts', 'Аккаунты'], ['stats', 'Статистика'], ['mypay', 'Моя зарплата']].filter(([id]) => visible(id));
   if (quick.length) el.append(h('div', { class: 'card' }, h('h2', {}, 'Быстрый переход'), h('div', { class: 'tabsub' }, quick.map(([id, t]) => h('button', { class: 'chip', onclick: () => go(id) }, t)))));
   if (d.seriousComplaints?.length && q.complaints !== undefined) el.append(h('div', { class: 'card' }, h('h2', {}, 'Серьёзные жалобы'), h('div', { class: 'list' }, d.seriousComplaints.map((c) => h('div', {}, pill(c.target_type, 'red'), ' ', c.text || 'Без текста', h('div', { class: 'muted' }, fmt(c.created_at)))))));
 }
@@ -838,15 +844,20 @@ async function profilePageEditor(a) {
 const PERMS = { moderate: 'Модерация отзывов и контента', complaints: 'Жалобы', support: 'HK-поддержка', verify_review: 'Заявки на проверку (рекомендации)', accounts: 'Просмотр аккаунтов', records: 'Записи на приём', licenses: 'Лицензии и юр. данные', stats: 'Статистика' };
 const permBoxes = (sel = []) => Object.entries(PERMS).map(([k, t]) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', value: k, checked: sel.includes(k) }), t));
 const picked = (box) => [...box.querySelectorAll('input:checked')].map((i) => i.value);
+// Управление персоналом. Супер админ — всеми, главный админ — обычными админами и модераторами (себя и других главных — нет).
+const linkModal = (title, x) => modal((close) => [h('h2', {}, title), h('p', { class: 'muted' }, `Передайте её лично. Действует ${x.expiresInMinutes} мин, одноразовая.`), h('code', {}, x.inviteLink), h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => navigator.clipboard?.writeText(x.inviteLink).then(() => toast('Скопировано')) }, 'Копировать'), h('button', { class: 'btn primary', onclick: () => close(true) }, 'Готово'))]);
+const ADM_ST = { active: ['Активен', 'green'], suspended: ['Заблокирован', 'red'], revoked: ['Отозван', 'red'], invited: ['Приглашён', 'gold'] };
 async function pgAdmins(el) {
   const [list, rl] = await Promise.all([api('GET', '/admins'), api('GET', '/roles')]);
-  el.append(h('div', { class: 'row sp', style: 'margin-bottom:10px' }, h('h2', { style: 'margin:0' }, 'Роли'), h('button', { class: 'btn primary sm', onclick: () => roleForm() }, '+ Создать роль')));
-  el.append(h('div', { class: 'cards' }, [
-    ...rl.roles.map((r) => h('div', { class: 'card role' }, h('div', { class: 'row sp' }, h('b', {}, r.name), h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => roleForm(r) }, 'Редактировать'), h('button', { class: 'btn sm danger', onclick: () => delRole(r) }, 'Удалить'))), h('div', { class: 'muted' }, `${r.admins} админ(ов)`), h('div', {}, r.description || r.permissions.map((p) => PERMS[p]).join(', ') || 'Без прав'))),
-  ]));
+  const me = state.me, owner = own(me);
+  el.append(h('div', { class: 'card' }, h('p', { class: 'muted', style: 'margin:0' }, owner
+    ? 'Главный админ руководит всем персоналом, кроме супер админа: приглашает и блокирует админов и модераторов, меняет им роли, даёт названия, ведёт зарплаты и штрафы. Главных админов назначает, блокирует и удаляет только супер админ.'
+    : 'Вы главный админ: руководите админами и модераторами. Главными админами управляет только супер админ.')));
+  el.append(h('div', { class: 'row sp', style: 'margin:4px 0 10px' }, h('h2', { style: 'margin:0' }, 'Роли'), h('button', { class: 'btn primary sm', onclick: () => roleForm() }, '+ Создать роль')));
+  el.append(h('div', { class: 'cards' }, rl.roles.map((r) => h('div', { class: 'card role' }, h('div', { class: 'row sp' }, h('b', {}, r.name), h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => roleForm(r) }, 'Изменить'), h('button', { class: 'btn sm danger', onclick: () => delRole(r) }, 'Удалить'))), h('div', { class: 'muted' }, `${r.admins} админ(ов)`), h('div', {}, r.description || r.permissions.map((p) => PERMS[p]).join(', ') || 'Без прав')))));
   async function delRole(r) {
     if (r.admins) return toast(`Роль назначена админам (${r.admins}). Сначала смените им роль.`);
-    const reason = await askReason('Удалить роль', `Роль «${r.name}» будет удалена. Админов с этой ролью нет. Действие записывается в журнал.`, { danger: true, okLabel: 'Удалить' });
+    const reason = await askReason('Удалить роль', `Роль «${r.name}» будет удалена. Действие записывается в журнал.`, { danger: true, okLabel: 'Удалить' });
     if (reason) { await act(() => api('POST', `/roles/${r.id}/delete`, { reason }), 'Роль удалена'); reload(); }
   }
   async function roleForm(r) {
@@ -855,27 +866,161 @@ async function pgAdmins(el) {
     if (!v) return; const reason = await askReason(r ? 'Изменение роли' : 'Создание роли', v.name); if (!reason) return;
     await act(() => (r ? api('PUT', `/roles/${r.id}`, { ...v, reason }) : api('POST', '/roles', { ...v, reason })), 'Роль сохранена'); reload();
   }
-  const name = h('input', { type: 'text', placeholder: 'Имя админа', maxlength: 80 });
+  // Приглашение: супер админ может пригласить сразу главного админа.
+  const name = h('input', { type: 'text', placeholder: 'Имя', maxlength: 80 }), title = h('input', { type: 'text', placeholder: 'Название должности (необязательно)', maxlength: 60 });
   const roleSel = h('select', {}, [h('option', { value: '' }, 'Права вручную'), ...rl.roles.map((r) => h('option', { value: r.id }, r.name))]);
   const pb = h('div', {}, permBoxes(['moderate', 'complaints']));
-  roleSel.addEventListener('change', () => { pb.style.display = roleSel.value ? 'none' : ''; });
-  el.append(h('div', { class: 'card' }, h('h2', {}, 'Пригласить админа'), name, field('Роль', roleSel), pb, h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: () => {
-    if (name.value.trim().length < 2) { toast('Укажите имя админа'); name.focus(); return; }
-    if (!roleSel.value && !picked(pb).length) { toast('Выберите хотя бы одно право или роль'); return; }
-    return act(async () => {
-    const r = await api('POST', '/admins/invite', { name: name.value.trim(), ...(roleSel.value ? { roleId: roleSel.value } : { permissions: picked(pb) }) });
-    await modal((close) => [h('h2', {}, 'Ссылка приглашения'), h('p', { class: 'muted' }, `Передайте её админу лично. Действует ${r.expiresInMinutes} мин, одноразовая.`), h('code', {}, r.inviteLink), h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => navigator.clipboard?.writeText(r.inviteLink).then(() => toast('Скопировано')) }, 'Копировать'), h('button', { class: 'btn primary', onclick: () => close(true) }, 'Готово'))]);
+  const headChk = owner ? h('input', { type: 'checkbox' }) : null;
+  const sync = () => { const hd = headChk?.checked; roleBox.style.display = hd ? 'none' : ''; pb.style.display = hd || roleSel.value ? 'none' : ''; };
+  const roleBox = field('Роль', roleSel);
+  roleSel.addEventListener('change', sync); headChk?.addEventListener('change', sync);
+  el.append(h('div', { class: 'card' }, h('h2', {}, owner ? 'Пригласить админа или главного админа' : 'Пригласить админа или модератора'), name, title,
+    owner ? h('label', { class: 'chk' }, headChk, 'Главный админ — руководит персоналом, все права админа') : null, roleBox, pb,
+    h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: () => {
+      if (name.value.trim().length < 2) { toast('Укажите имя'); name.focus(); return; }
+      const hd = !!headChk?.checked;
+      if (!hd && !roleSel.value && !picked(pb).length) { toast('Выберите роль или хотя бы одно право'); return; }
+      return act(async () => {
+        const r = await api('POST', '/admins/invite', { name: name.value.trim(), title: title.value.trim(), ...(hd ? { head: true } : roleSel.value ? { roleId: roleSel.value } : { permissions: picked(pb) }) });
+        await linkModal('Ссылка приглашения', r); reload();
+      });
+    } }, 'Создать приглашение')));
+  const heads = list.filter((a) => a.head), rest = list.filter((a) => !a.head);
+  const card = (a) => {
+    const [st, sk] = ADM_ST[a.status] || [a.status, ''];
+    const live = a.status !== 'revoked';
+    const btn = (t, fn, cls = '') => h('button', { class: 'btn sm ' + cls, onclick: fn }, t);
+    const acts = a.can_manage ? [
+      live ? btn('Название', async () => { const i = h('input', { type: 'text', maxlength: 60, value: a.title || '', placeholder: 'Например: Старший модератор' }); const v = await formModal('Название: ' + a.display_name, [i], 'Далее', () => ({ t: i.value.trim() })); if (!v) return; const reason = await askReason('Название должности', v.t || 'без названия'); if (reason) act(() => api('PATCH', `/admins/${a.id}/title`, { title: v.t, reason }), 'Название сохранено').then(reload); }) : null,
+      live && !a.head ? btn('Роль', async () => { const sel = h('select', {}, rl.roles.map((r) => h('option', { value: r.id, selected: r.id === a.role_id }, r.name))); const ok = await formModal('Роль: ' + a.display_name, [sel], 'Далее', () => sel.value || null); if (!ok) return; const reason = await askReason('Назначение роли', a.display_name); if (reason) act(() => api('PATCH', `/admins/${a.id}/role`, { roleId: ok, reason }), 'Роль назначена').then(reload); }) : null,
+      live && !a.head ? btn('Права', async () => { const box = h('div', {}, permBoxes(a.permissions)); const ok = await formModal('Права: ' + a.display_name, [box], 'Далее', () => ({ p: picked(box) })); if (!ok) return; const reason = await askReason('Изменение прав', a.display_name); if (reason) act(() => api('PATCH', `/admins/${a.id}/permissions`, { permissions: ok.p, reason }), 'Права обновлены').then(reload); }) : null,
+      live && owner && !a.head ? btn('Сделать главным', async () => { const r = await askReason('Назначить главным админом', `${a.display_name} получит все права админа и будет руководить персоналом.`); if (r) act(() => api('POST', `/admins/${a.id}/promote`, { reason: r }), 'Назначен главным админом').then(reload); }) : null,
+      live && (a.head || a.permissions.length) ? btn('Разжаловать', async () => { const r = await askReason('Разжаловать', a.head ? `${a.display_name} станет обычным админом.` : `С ${a.display_name} будут сняты роль и все права.`, { danger: true, okLabel: 'Разжаловать' }); if (r) act(() => api('POST', `/admins/${a.id}/demote`, { reason: r }), 'Разжалован').then(reload); }) : null,
+      ['active', 'invited'].includes(a.status) ? btn('Заблокировать', async () => { const r = await askReason('Заблокировать', 'Доступ в панель закроется, сеансы завершатся.', { danger: true, okLabel: 'Заблокировать' }); if (r) act(() => api('POST', `/admins/${a.id}/suspend`, { reason: r }), 'Заблокирован').then(reload); }) : null,
+      a.status === 'suspended' ? btn('Разморозить', async () => { const r = await askReason('Разморозить', a.display_name); if (r) act(() => api('POST', `/admins/${a.id}/restore`, { reason: r }), 'Доступ возвращён').then(reload); }) : null,
+      ['active', 'invited'].includes(a.status) ? btn('Новая ссылка', async () => { const r = await askReason('Новая ссылка входа', `Прежняя ссылка для «${a.display_name}» перестанет работать.`); if (!r) return; const x = await act(() => api('POST', `/admins/${a.id}/relink`, { reason: r })); if (x) await linkModal('Новая ссылка входа', x); }) : null,
+      live ? btn('Отозвать', async () => { const r = await askReason('Отозвать доступ', 'Сеансы и ключи будут отозваны. История действий сохранится.', { danger: true, okLabel: 'Отозвать' }); if (r) act(() => api('POST', `/admins/${a.id}/revoke`, { confirm: true, reason: r }), 'Доступ отозван').then(reload); }, 'danger') : null,
+      btn('Удалить', async () => { const r = await askReason('Удалить', `${a.display_name} пропадёт из списков и не сможет войти. Журнал и бухгалтерия сохранятся.`, { danger: true, okLabel: 'Удалить' }); if (r) act(() => api('POST', `/admins/${a.id}/delete`, { confirm: true, reason: r }), 'Удалён').then(reload); }, 'danger'),
+    ] : [];
+    return h('div', {}, h('div', { class: 'row sp' }, h('span', { class: 'row', style: 'flex-wrap:nowrap;gap:10px;min-width:0' }, avatarNode(a.avatar_v ? `${API}/avatar/${a.id}?v=${a.avatar_v}` : null, a.display_name),
+      h('span', { style: 'min-width:0' }, h('b', {}, a.display_name), a.head ? h('span', { class: 'status gold', style: 'margin-left:6px' }, 'Главный админ') : null, h('div', { class: 'muted' }, a.title || (a.head ? 'Главный админ' : 'Без названия')))), pill(st, sk)),
+      h('div', { class: 'muted' }, a.head ? `Все права админа · сеансов: ${a.open_sessions} · ключей: ${a.keys}` : `Роль: ${a.role_name || 'вручную'} · права: ${a.permissions.map((p) => PERMS[p]).join(', ') || 'нет'} · сеансов: ${a.open_sessions} · ключей: ${a.keys}`),
+      acts.some(Boolean) ? h('div', { class: 'row', style: 'margin-top:6px' }, acts) : null);
+  };
+  el.append(h('div', { class: 'card' }, h('h2', {}, 'Главные админы'), heads.length ? h('div', { class: 'list' }, heads.map(card)) : h('p', { class: 'muted' }, 'Пока нет главных админов')));
+  el.append(h('div', { class: 'card' }, h('h2', {}, 'Админы и модераторы'), rest.length ? h('div', { class: 'list' }, rest.map(card)) : h('p', { class: 'muted' }, 'Пока нет админов')));
+}
+
+// ---- Зарплаты и бухгалтерия персонала ----
+const rub = (minor) => new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', minimumFractionDigits: minor % 100 ? 2 : 0, maximumFractionDigits: 2 }).format(minor / 100);
+const toMinor = (s) => { const n = Number(String(s).replace(/\s/g, '').replace(',', '.')); if (!Number.isFinite(n) || n < 0) throw new Error('Укажите сумму'); return Math.round(n * 100); };
+const LEDGER = { salary: 'Оклад', bonus: 'Премия', fine: 'Штраф', payout: 'Выплата' };
+const ledgerRow = (e, onCancel) => h('div', { class: 'row sp', style: e.cancelled_at ? 'opacity:.5;text-decoration:line-through' : '' },
+  h('span', {}, h('b', {}, LEDGER[e.kind] + (e.period ? ' ' + e.period.split('-').reverse().join('.') : '')), h('div', { class: 'muted' }, `${fmt(e.created_at)} · ${e.note || ''}${e.by_name ? ' · ' + e.by_name : ''}`)),
+  h('span', { class: 'row', style: 'flex-wrap:nowrap' }, h('b', { style: 'color:' + (e.amount > 0 ? '#4cd964' : '#ff6b5e') }, (e.amount > 0 ? '+' : '−') + rub(Math.abs(e.amount))),
+    onCancel && !e.cancelled_at ? h('button', { class: 'btn sm', onclick: () => onCancel(e) }, 'Отменить') : null));
+async function pgPayroll(el) {
+  const month = state.payMonth || new Date().toISOString().slice(0, 7);
+  const d = await api('GET', '/staff/pay?month=' + month);
+  const mi = h('input', { type: 'month', value: month, max: new Date().toISOString().slice(0, 7) });
+  mi.addEventListener('change', () => { if (mi.value) { state.payMonth = mi.value; reload(); } });
+  const t = d.totals;
+  el.append(h('div', { class: 'card' }, h('div', { class: 'row sp' }, h('h2', { style: 'margin:0' }, 'Бухгалтерия'), mi),
+    h('div', { class: 'grid', style: 'margin-top:10px' }, [['Фонд окладов', t.payroll], ['Оклады за месяц', t.salary], ['Премии', t.bonus], ['Штрафы', t.fine], ['Выплачено', t.payout], ['К выплате всего', t.balance]].map(([k, v]) => h('div', { class: 'card stat money' }, h('b', {}, rub(v)), h('span', { class: 'muted' }, k)))),
+    h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: async () => { const r = await askReason('Начислить оклады', `Оклад за ${month.split('-').reverse().join('.')} начислится всем, кем вы руководите. Повторно за этот месяц не начисляется.`); if (!r) return; const x = await act(() => api('POST', '/staff/payroll', { month, reason: r })); if (x) { toast(x.people ? `Начислено ${x.people} сотрудникам: ${rub(x.total)}` : 'Всем уже начислено'); reload(); } } }, 'Начислить оклады за месяц')));
+  el.append(h('div', { class: 'card' }, h('h2', {}, 'Сотрудники'), d.staff.length ? h('div', { class: 'list' }, d.staff.map((s) => h('div', {},
+    h('div', { class: 'row sp' }, h('span', { class: 'row', style: 'flex-wrap:nowrap;gap:10px;min-width:0' }, avatarNode(s.avatar_v ? `${API}/avatar/${s.id}?v=${s.avatar_v}` : null, s.name), h('span', {}, h('b', {}, s.name), h('div', { class: 'muted' }, (s.head ? 'Главный админ' : s.title || 'Админ') + (s.head && s.title ? ' · ' + s.title : '')))),
+      h('span', { style: 'text-align:right' }, h('b', {}, rub(s.balance)), h('div', { class: 'muted' }, 'к выплате'))),
+    h('div', { class: 'muted' }, `Оклад ${rub(s.salary_minor)} · за месяц: оклад ${rub(s.m_salary)}, премии ${rub(s.m_bonus)}, штрафы ${rub(s.m_fine)}, выплачено ${rub(s.m_payout)}`),
+    s.can_manage ? h('div', { class: 'row', style: 'margin-top:6px' },
+      h('button', { class: 'btn sm', onclick: () => money1(s, 'salary') }, 'Оклад'),
+      h('button', { class: 'btn sm', onclick: () => money1(s, 'bonus') }, 'Премия'),
+      h('button', { class: 'btn sm danger', onclick: () => money1(s, 'fine') }, 'Штраф'),
+      h('button', { class: 'btn sm', onclick: () => money1(s, 'payout') }, 'Выплата'),
+      h('button', { class: 'btn sm', onclick: () => history1(s) }, 'История')) : h('div', { class: 'muted', style: 'margin-top:4px' }, 'Зарплату главных админов ведёт супер админ')))) : h('p', { class: 'muted' }, 'Пока нет сотрудников')));
+  async function money1(s, kind) {
+    const amt = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Сумма, ₽', value: kind === 'salary' && s.salary_minor ? String(s.salary_minor / 100) : '' });
+    const why = h('textarea', { rows: 2, placeholder: kind === 'fine' ? 'За что штраф (увидит сотрудник)' : kind === 'salary' ? 'Причина изменения оклада' : 'Комментарий (увидит сотрудник)' });
+    const T = { salary: 'Оклад в месяц', bonus: 'Премия', fine: 'Штраф', payout: 'Выплата' }[kind];
+    const v = await formModal(`${T}: ${s.name}`, [field('Сумма, ₽', amt), field(kind === 'fine' ? 'Причина' : 'Комментарий', why)], 'Сохранить', () => {
+      const m = toMinor(amt.value); if (!m && kind !== 'salary') throw new Error('Укажите сумму');
+      if (why.value.trim().length < 3) throw new Error('Напишите причину'); return { m, r: why.value.trim() };
+    });
+    if (!v) return;
+    await act(() => (kind === 'salary' ? api('PUT', `/staff/${s.id}/salary`, { salaryMinor: v.m, reason: v.r }) : api('POST', `/staff/${s.id}/entry`, { kind, amountMinor: v.m, reason: v.r })), 'Сохранено');
     reload();
-  }); } }, 'Создать приглашение')));
-  el.append(h('div', { class: 'card' }, h('h2', {}, 'Админы'), list.length ? h('div', { class: 'list' }, list.map((a) => h('div', {}, h('div', { class: 'row sp' }, h('span', { class: 'row', style: 'flex-wrap:nowrap;gap:10px' }, avatarNode(a.avatar_v ? `${API}/avatar/${a.id}?v=${a.avatar_v}` : null, a.display_name), h('b', {}, a.display_name)), pill({ active: 'Активен', suspended: 'Приостановлен', revoked: 'Отозван', invited: 'Приглашён' }[a.status], a.status === 'active' ? 'green' : a.status === 'revoked' ? 'red' : 'gold')),
-    h('div', { class: 'muted' }, `Роль: ${a.role_name || 'вручную'} · права: ${a.permissions.map((p) => PERMS[p]).join(', ') || 'нет'} · сеансов: ${a.open_sessions} · ключей: ${a.keys}`),
-    a.status !== 'revoked' ? h('div', { class: 'row', style: 'margin-top:6px' },
-      h('button', { class: 'btn sm', onclick: async () => { const sel = h('select', {}, rl.roles.map((r) => h('option', { value: r.id, selected: r.id === a.role_id }, r.name))); const ok = await formModal('Роль: ' + a.display_name, [sel], 'Далее', () => sel.value || null); if (!ok) return; const reason = await askReason('Назначение роли', a.display_name); if (reason) act(() => api('PATCH', `/admins/${a.id}/role`, { roleId: ok, reason }), 'Роль назначена').then(reload); } }, 'Роль'),
-      h('button', { class: 'btn sm', onclick: async () => { const box = h('div', {}, permBoxes(a.permissions)); const ok = await formModal('Права: ' + a.display_name, [box], 'Далее', () => ({ p: picked(box) })); if (!ok) return; const reason = await askReason('Изменение прав', a.display_name); if (reason) act(() => api('PATCH', `/admins/${a.id}/permissions`, { permissions: ok.p, reason }), 'Права обновлены').then(reload); } }, 'Права'),
-      a.status === 'active' ? h('button', { class: 'btn sm', onclick: async () => { const r = await askReason('Приостановить доступ', 'Сеансы админа завершатся.'); if (r) act(() => api('POST', `/admins/${a.id}/suspend`, { reason: r }), 'Приостановлено').then(reload); } }, 'Приостановить') : null,
-      a.status === 'suspended' ? h('button', { class: 'btn sm', onclick: async () => { const r = await askReason('Вернуть доступ', a.display_name); if (r) act(() => api('POST', `/admins/${a.id}/restore`, { reason: r }), 'Доступ возвращён').then(reload); } }, 'Вернуть') : null,
-      h('button', { class: 'btn sm', onclick: async () => { const r = await askReason('Новая ссылка входа', `Прежняя ссылка для «${a.display_name}» перестанет работать.`); if (!r) return; const x = await act(() => api('POST', `/admins/${a.id}/relink`, { reason: r })); if (x) await modal((close) => [h('h2', {}, 'Новая ссылка входа'), h('p', { class: 'muted' }, `Передайте её админу лично. Действует ${x.expiresInMinutes} мин, одноразовая.`), h('code', {}, x.inviteLink), h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => navigator.clipboard?.writeText(x.inviteLink).then(() => toast('Скопировано')) }, 'Копировать'), h('button', { class: 'btn primary', onclick: () => close(true) }, 'Готово'))]); } }, 'Новая ссылка'),
-      h('button', { class: 'btn sm danger', onclick: async () => { const r = await askReason('Отозвать доступ', 'Сеансы и ключи будут отозваны. История действий сохранится.', { danger: true, okLabel: 'Отозвать' }); if (r) act(() => api('POST', `/admins/${a.id}/revoke`, { confirm: true, reason: r }), 'Доступ отозван').then(reload); } }, 'Отозвать')) : null))) : h('p', { class: 'muted' }, 'Пока нет админов')));
+  }
+  async function history1(s) {
+    const x = await act(() => api('GET', `/staff/${s.id}/entries`)); if (!x) return;
+    await modal((close) => [h('h2', {}, 'История: ' + s.name), x.entries.length ? h('div', { class: 'list' }, x.entries.map((e) => ledgerRow(e, async (en) => {
+      const r = await askReason('Отменить запись', `${LEDGER[en.kind]} ${rub(Math.abs(en.amount))} будет отменена и останется в истории зачёркнутой.`, { danger: true, okLabel: 'Отменить' });
+      if (r && await act(() => api('POST', `/staff/entries/${en.id}/cancel`, { reason: r }), 'Отменено')) { close(true); reload(); }
+    }))) : h('p', { class: 'muted' }, 'Записей пока нет'), h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => close(null) }, 'Закрыть'))]);
+  }
+}
+async function pgMyPay(el) {
+  const d = await api('GET', '/staff/me');
+  el.append(h('div', { class: 'grid' }, [['Оклад в месяц', d.salary_minor], ['К выплате', d.balance]].map(([k, v]) => h('div', { class: 'card stat money' }, h('b', {}, rub(v)), h('span', { class: 'muted' }, k)))));
+  if (d.title || d.head) el.append(h('div', { class: 'card' }, h('b', {}, d.head ? 'Главный админ' : 'Должность'), h('div', { class: 'muted' }, d.title || 'Руководитель персонала')));
+  el.append(h('div', { class: 'card' }, h('h2', {}, 'Начисления, штрафы и выплаты'), d.entries.length ? h('div', { class: 'list' }, d.entries.map((e) => ledgerRow(e))) : h('p', { class: 'muted' }, 'Записей пока нет')));
+}
+
+// ---- Чат команды: пишут админы; супер админ не участвует, но включает и выключает чат и может запретить писать ----
+const BAN_FOR = [[60, '1 час'], [1440, '1 день'], [10080, '7 дней'], [43200, '30 дней'], [0, 'Навсегда']];
+async function banMember(m) {
+  const sel = h('select', {}, BAN_FOR.map(([v, t]) => h('option', { value: v }, t)));
+  const why = h('textarea', { rows: 2, placeholder: 'Причина (увидит в журнале)' });
+  const v = await formModal('Запретить писать: ' + m.name, [field('Срок', sel), field('Причина', why)], 'Запретить', () => { if (why.value.trim().length < 3) throw new Error('Напишите причину'); return { min: +sel.value, r: why.value.trim() }; });
+  if (!v) return false;
+  return !!(await act(() => api('POST', `/staff/chat/${m.id}/ban`, { ...(v.min ? { minutes: v.min } : {}), reason: v.r }), 'Запрет установлен'));
+}
+const unbanMember = async (m) => !!(await act(() => api('POST', `/staff/chat/${m.id}/unban`, {}), 'Можно снова писать'));
+async function membersCard(el, d) {
+  el.append(h('div', { class: 'card' }, h('h2', {}, 'Участники'), d.members.length ? h('div', { class: 'list' }, d.members.map((m) => h('div', { class: 'row sp' },
+    h('span', {}, h('b', {}, m.name), h('div', { class: 'muted' }, (m.head ? 'Главный админ' : m.title || 'Админ') + (m.banned ? ' · ' + (m.until ? 'не пишет до ' + fmt(m.until) : 'не пишет навсегда') : ''))),
+    m.can_manage ? (m.banned ? h('button', { class: 'btn sm', onclick: async () => { if (await unbanMember(m)) reload(); } }, 'Разрешить') : h('button', { class: 'btn sm danger', onclick: async () => { if (await banMember(m)) reload(); } }, 'Запретить писать')) : null))) : h('p', { class: 'muted' }, 'Пока нет админов')));
+}
+let chatTimer = null;
+async function pgStaffChat(el) {
+  clearInterval(chatTimer);
+  if (own(state.me)) {
+    const d = await api('GET', '/staff/chat/members');
+    el.append(h('div', { class: 'card' }, h('div', { class: 'row sp' }, h('span', {}, h('b', {}, 'Чат команды'), h('div', { class: 'muted' }, 'Общий чат админов. Вы в нём не участвуете и не читаете его, но можете выключить чат и запретить писать участникам.')),
+      h('button', { class: 'btn ' + (d.enabled ? 'danger' : 'primary'), onclick: async () => { if (await act(() => api('PUT', '/staff/chat/settings', { enabled: !d.enabled }), d.enabled ? 'Чат выключен' : 'Чат включён')) reload(); } }, d.enabled ? 'Выключить' : 'Включить'))));
+    return membersCard(el, d);
+  }
+  const box = h('div', { class: 'sc-list' }), input = h('textarea', { rows: 1, maxlength: 2000, placeholder: 'Сообщение команде' }), send = h('button', { class: 'btn primary' }, 'Отправить');
+  const banBar = h('div', { class: 'banner red', style: 'display:none' });
+  const wrap = h('div', { class: 'card sc' }, banBar, box, h('div', { class: 'sc-form' }, input, send));
+  el.append(wrap);
+  let last = 0, me = null, canMod = false;
+  const msg = (m) => h('div', { class: 'sc-msg' + (m.mine ? ' mine' : '') }, m.mine ? null : avatarNode(m.avatar_v ? `${API}/avatar/${m.user_id}?v=${m.avatar_v}` : null, m.name),
+    h('div', { class: 'sc-b' }, m.mine ? null : h('div', { class: 'sc-who' }, h('b', {}, m.name || 'Удалён'), m.head ? h('span', { class: 'status gold' }, 'Главный') : m.title ? h('span', { class: 'muted' }, m.title) : null),
+      h('div', { class: 'sc-t' }, m.body), h('div', { class: 'sc-time' }, new Date(m.created_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }))));
+  async function poll() {
+    if (!wrap.isConnected) return clearInterval(chatTimer);
+    let d; try { d = await api('GET', '/staff/chat?after=' + last); } catch { return; }
+    if (!d.enabled) { clearInterval(chatTimer); wrap.replaceChildren(h('p', { class: 'muted', style: 'margin:0' }, 'Чат команды выключен супер админом.')); return; }
+    me = d.me; canMod = d.canModerate;
+    banBar.style.display = d.ban ? '' : 'none'; if (d.ban) banBar.textContent = d.ban.until ? `Вам запрещено писать до ${fmt(d.ban.until)}` : 'Вам запрещено писать в чат';
+    input.disabled = send.disabled = !!d.ban;
+    if (d.messages.length) {
+      const near = box.scrollHeight - box.scrollTop - box.clientHeight < 80 || !last;
+      box.append(...d.messages.map(msg)); last = d.messages.at(-1).id;
+      if (near) box.scrollTop = box.scrollHeight;
+    } else if (!last && !box.children.length) box.append(h('p', { class: 'muted sc-empty' }, 'Сообщений пока нет — напишите первым.'));
+  }
+  const doSend = async () => {
+    const t = input.value.trim(); if (!t) return;
+    send.disabled = true;
+    try { await api('POST', '/staff/chat', { body: t }); input.value = ''; box.querySelector('.sc-empty')?.remove(); hap('light'); await poll(); } catch (e) { toast(e.message); }
+    send.disabled = false; input.focus();
+  };
+  send.onclick = doSend;
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doSend(); } });
+  await poll();
+  chatTimer = setInterval(() => { if (document.visibilityState === 'visible') poll(); }, 3000);
+  if (canMod) membersCard(el, await api('GET', '/staff/chat/members'));
 }
 
 const REC_ST = { pending: ['Ожидает', 'gold'], confirmed: ['Подтверждена', 'green'], done: ['Завершена', ''], cancelled: ['Отменена', 'red'] };
@@ -1502,6 +1647,9 @@ const ACTION_RU = {
   'owner.init': 'Настройка владельца', 'recovery.start': 'Заявка на восстановление', 'recovery.complete': 'Восстановление: ключи заменены', 'recovery.cancel': 'Восстановление отменено', 'recovery.keys_replaced': 'Новые ключи после восстановления',
   'session.revoke': 'Сеанс завершён', 'session.revoke_others': 'Завершены другие сеансы', 'access.denied': 'Отказ в доступе', 'clinical.access_denied': 'Отказ в доступе к записям',
   'admin.invite': 'Приглашён админ', 'admin.permissions': 'Права админа изменены', 'admin.role': 'Роль админа изменена', 'admin.relink': 'Новая ссылка входа админа', 'admin.suspend': 'Админ приостановлен', 'admin.restore': 'Админ восстановлен', 'admin.revoke': 'Доступ админа отозван', 'admin.avatar_set': 'Фото админа', 'admin.avatar_delete': 'Фото админа удалено',
+  'admin.invite_head': 'Приглашён главный админ', 'admin.title': 'Название должности', 'admin.promote_head': 'Назначен главный админ', 'admin.demote_head': 'Главный админ разжалован', 'admin.demote': 'Админ разжалован', 'admin.delete': 'Админ удалён',
+  'staff.salary': 'Оклад изменён', 'staff.bonus': 'Премия', 'staff.fine': 'Штраф', 'staff.payout': 'Выплата', 'staff.payroll': 'Начислены оклады', 'staff.entry_cancel': 'Запись бухгалтерии отменена',
+  'staff.chat_ban': 'Запрет писать в чат команды', 'staff.chat_unban': 'Снят запрет писать в чат', 'staff.chat_on': 'Чат команды включён', 'staff.chat_off': 'Чат команды выключен',
   'role.create': 'Создана роль', 'role.update': 'Роль изменена', 'role.delete': 'Роль удалена',
   'console.open': 'Открыта консоль сервера', 'console.close': 'Закрыта консоль сервера', 'console.file': 'Изменён файл на сервере', 'console.download': 'Скачан файл с сервера', 'backup.run': 'Создана резервная копия', 'backup.download': 'Скачана резервная копия', 'account.create': 'Создан аккаунт', 'account.edit': 'Данные аккаунта изменены администрацией', 'registration.approve': 'Регистрация одобрена', 'registration.reject': 'Регистрация отклонена', 'account.delete': 'Аккаунт удалён (стирание через 30 дней)', 'account.restore': 'Аккаунт восстановлен', 'account.purge': 'Аккаунт стёрт безвозвратно', 'account.purge_auto': 'Аккаунт стёрт по истечении 30 дней', 'hk.call.start': 'Звонок от HealKap', 'hk.page.update': 'Страница HealKap изменена', 'hk.comment.reply': 'Ответ HealKap в комментариях', 'hk.comment.hide': 'Комментарий скрыт', 'hk.comment.restore': 'Комментарий возвращён', 'hk.comment.delete': 'Ответ HealKap удалён', 'hk.call.end': 'Звонок от HealKap завершён', 'account.block': 'Аккаунт заблокирован', 'account.unblock': 'Аккаунт разблокирован', 'account.override': 'Возможность аккаунта изменена', 'subscription.change': 'Тариф аккаунта изменён',
   'plan.features': 'Возможности тарифа', 'tariff.create': 'Создан тариф', 'tariff.update': 'Тариф изменён', 'tariff.archive': 'Тариф в архиве', 'promo.save': 'Акция сохранена',

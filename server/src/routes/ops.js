@@ -202,12 +202,12 @@ export default async function (app) {
   });
 
   // ============ Роли админов (шаблоны прав) ============
-  app.get('/roles', { preHandler: owner() }, async () => ({
+  app.get('/roles', { preHandler: app.panel({ staff: true }) }, async () => ({
     permissions: ADMIN_PERMISSIONS,
     roles: (await db.query(`SELECT r.id, r.name, r.description, r.permissions, (SELECT count(*)::int FROM admin_profiles a JOIN users u ON u.id = a.user_id WHERE a.role_id = r.id AND u.status <> 'revoked') AS admins FROM admin_roles r ORDER BY r.created_at`)).rows,
   }));
   const roleBody = { type: 'object', required: ['name', 'permissions', 'reason'], additionalProperties: false, properties: { name: str(60, 2), description: str(300), permissions: permsSchema, reason: str(500) } };
-  app.post('/roles', { preHandler: owner({ noCooldown: true }), schema: { body: roleBody } }, async (req) => {
+  app.post('/roles', { preHandler: app.panel({ staff: true, noCooldown: true }), schema: { body: roleBody } }, async (req) => {
     const reason = validateReason(req.body.reason);
     return tx(db, async (q) => {
       let r;
@@ -218,7 +218,7 @@ export default async function (app) {
     });
   });
   // Изменение роли сразу меняет права всех админов с этой ролью.
-  app.put('/roles/:id', { preHandler: owner({ noCooldown: true }), schema: { params: idParams, body: roleBody } }, async (req) => {
+  app.put('/roles/:id', { preHandler: app.panel({ staff: true, noCooldown: true }), schema: { params: idParams, body: roleBody } }, async (req) => {
     const reason = validateReason(req.body.reason);
     return tx(db, async (q) => {
       const cur = (await q.query('SELECT name, permissions FROM admin_roles WHERE id = $1 FOR UPDATE', [req.params.id])).rows[0];
@@ -230,7 +230,7 @@ export default async function (app) {
       return { ok: true };
     });
   });
-  app.post('/roles/:id/delete', { preHandler: owner({ noCooldown: true }), schema: { params: idParams, body: { type: 'object', required: ['reason'], properties: { reason: str(500) } } } }, async (req) => {
+  app.post('/roles/:id/delete', { preHandler: app.panel({ staff: true, noCooldown: true }), schema: { params: idParams, body: { type: 'object', required: ['reason'], properties: { reason: str(500) } } } }, async (req) => {
     const reason = validateReason(req.body.reason);
     return tx(db, async (q) => {
       // Удалять мешают только действующие админы (как и в счётчике «N админ(ов)»). У отозванных роль просто снимается:

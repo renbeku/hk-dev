@@ -8,7 +8,7 @@ const KINDS = {
   stepup_failed: `(action = 'panel.stepup' AND result <> 'ok')`,
   denied: `(action IN ('access.denied','clinical.access_denied') OR result = 'denied')`,
   keys: `(action ~ '^(key\\.|recovery\\.|owner\\.init)')`,
-  admins: `(action ~ '^(admin\\.|role\\.)')`,
+  admins: `(action ~ '^(admin\\.|role\\.|staff\\.)')`,
   sessions: `(action ~ '^session\\.')`,
   platform: `(action ~ '^(maintenance\\.|emergency\\.|platform\\.|settings\\.features|settings\\.theme)')`,
 };
