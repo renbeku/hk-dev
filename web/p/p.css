@@ -52,9 +52,9 @@ a.svc-book{display:flex;align-items:center;justify-content:center;white-space:no
 .cdoc .who small.rate svg{width:.9rem;height:.9rem;color:#f2c14e;fill:currentColor}
 
 /* Фон на весь экран, включая зоны под строкой состояния и панелью Safari: без тёмных рамок сверху и снизу. */
-html,body{background:#120a08 url(/p/app/assets/bg2.jpg) center/cover no-repeat fixed;min-height:100%}
+html,body{background:#0b0b0d;min-height:100%}
 .phone{background:transparent}
-.phone .bg{position:fixed;inset:0;left:0;top:0;width:100%;height:100%;background:url(/p/app/assets/bg2.jpg) center/cover no-repeat}
+.phone .bg{position:fixed;inset:0;left:0;top:0;width:100%;height:100%;background:#0b0b0d}
 
 /* Прокручивается вся страница, а не внутренний блок: Safari тогда делает свои панели прозрачными, и фон виден под ними. */
 html,body{height:auto!important;min-height:100%;overflow:auto!important;overflow-x:hidden!important;overscroll-behavior-x:none}

@@ -735,7 +735,7 @@ async function profileView(a, reloadList) {
   const sub = p.role === 'patient' ? ['Пациент', p.city].filter(Boolean).join(' · ')
     : [p.specialty || (p.role === 'clinic' ? 'Медцентр' : 'Врач'), p.experience_years ? `стаж ${p.experience_years} ${p.experience_years % 10 === 1 && p.experience_years % 100 !== 11 ? 'год' : p.experience_years % 10 >= 2 && p.experience_years % 10 <= 4 && (p.experience_years % 100 < 10 || p.experience_years % 100 >= 20) ? 'года' : 'лет'}` : '', p.city].filter(Boolean).join(' · ');
   const info = (k, v) => (v ? h('div', { class: 'pv-row' }, h('small', {}, k), h('span', {}, v)) : null);
-  const badge = p.verified ? h('img', { class: 'pv-badge', src: `${BASE}/assets/badges/${{ light: 'standard', pro: 'pro', premium: 'premium' }[p.plan] || 'media'}.png`, alt: 'Проверен', width: 20, height: 20 }) : null;
+  const badge = p.verified ? h('img', { class: 'pv-badge', src: `${BASE}/assets/badges/${{ light: 'standard', pro: 'pro', premium: 'premium' }[p.plan] || 'media'}.png?v=2`, alt: 'Проверен', width: 20, height: 20 }) : null;
   await modal((close) => [
     h('div', { class: 'pv-head' }, avatarNode(p.avatar ? API + p.avatar : null, p.name, 'avatar pv-ava'),
       h('div', {}, h('h2', {}, p.name || 'Без имени', badge), h('p', { class: 'muted' }, sub))),
@@ -1654,11 +1654,11 @@ async function hkHistoryCard() {
 // Маленькое окно с текущим фоном
 const bgPreview = () => h('div', { class: 'preview', style: 'height:84px;margin-top:12px' });
 const showBg = (pv, b) => { pv.style.cssText = 'height:84px;margin-top:12px;' + bgStyle(b) + ';background-size:cover;background-position:center'; };
-const urlBg = (u) => ({ type: 'image', value: u || 'assets/bg.jpg' });
-// Прежние фоны: все загруженные изображения хранятся на сервере, отсюда любой можно применить снова.
+const urlBg = (u) => (u ? { type: 'image', value: u } : { type: 'color', value: '#0b0b0d' }); // своего фона нет — тёмный
+// Фоны на сервере: только те, что сейчас стоят (платформа, панель, панель для админов). Прежние удаляются при замене.
 async function pickOldBg() {
   const list = await act(() => api('GET', '/settings/backgrounds')); if (!list) return null;
-  return modal((close) => [h('h2', {}, 'Прежние фоны'),
+  return modal((close) => [h('h2', {}, 'Фоны на сервере'),
     list.length ? h('div', { class: 'bg-grid' }, list.map((b) => { const cell = h('div', { class: 'bg-cell' }, h('button', { class: 'bg-thumb', type: 'button', title: new Date(b.createdAt).toLocaleString('ru-RU'), style: bgStyle({ type: 'image', value: b.url }) + ';background-size:cover;background-position:center', onclick: () => close(b.url) }),
       h('button', { class: 'bg-del', type: 'button', 'aria-label': 'Удалить фон', onclick: async () => { if (!await modal((close) => [h('h2', {}, 'Удалить этот фон?'), h('div', { class: 'bg-thumb', style: bgStyle({ type: 'image', value: b.url }) + ';background-size:cover;background-position:center;width:120px;margin:8px auto' }), h('p', { class: 'muted' }, 'Это действие нельзя отменить.'), h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn danger', onclick: () => close(true) }, 'Удалить'), h('button', { class: 'btn', onclick: () => close(false) }, 'Отмена'))])) return; const r = await askReason('Удалить фон', 'Картинка будет удалена с сервера без возможности восстановления. Используемый сейчас фон удалить нельзя.', { danger: true, okLabel: 'Удалить' }); if (r && await act(() => api('POST', `/settings/backgrounds/${b.id}/delete`, { reason: r }), 'Фон удалён')) cell.remove(); } })); return cell; })) : h('p', { class: 'muted' }, 'Загруженных фонов пока нет'),
     h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => close(null) }, 'Закрыть'))]);
@@ -1673,7 +1673,7 @@ function bgCard(title, endpoint, current, apply) {
     pick.disabled = false; pick.textContent = 'Выбрать изображение'; file.value = '';
   });
   return h('div', { class: 'card' }, h('h2', {}, title),
-    h('div', { class: 'row' }, pick, h('button', { class: 'btn', onclick: async () => { const u = await pickOldBg(); if (u) act(async () => { await api('PUT', endpoint, { url: u }); apply(u); showBg(pv, urlBg(current())); return true; }, 'Фон изменён'); } }, 'Прежние фоны'), file), pv);
+    h('div', { class: 'row' }, pick, h('button', { class: 'btn', onclick: async () => { const u = await pickOldBg(); if (u) act(async () => { await api('PUT', endpoint, { url: u }); apply(u); showBg(pv, urlBg(current())); return true; }, 'Фон изменён'); } }, 'Фоны на сервере'), file), pv);
 }
 function panelBgCard() {
   return bgCard('Фон панели', '/settings/panel-background', () => state.me.panelBg, (u) => { applyPanelBg(u); state.me.panelBg = u; });
@@ -1689,7 +1689,7 @@ async function pgSettings(el) {
   const theme = { day: s.theme.day, night: s.theme.night };
   const platformCard = () => {
     const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none' });
-    const pv = bgPreview(); const draw = () => showBg(pv, theme.day.type === 'image' ? theme.day : theme.night.type === 'image' ? theme.night : { type: 'image', value: '/assets/bg2.jpg' }); draw(); // нет своего фона — показываем стандартный фон приложения
+    const pv = bgPreview(); const draw = () => showBg(pv, theme.day.type === 'image' ? theme.day : theme.night.type === 'image' ? theme.night : { type: 'color', value: '#0b0b0d' }); draw(); // нет своего фона — показываем стандартный фон приложения
     const pick = h('button', { class: 'btn primary', type: 'button', onclick: () => file.click() }, 'Выбрать изображение');
     const save = async (day, night, ok) => {
       const r = await askReason('Фон платформы', 'Увидят все пользователи.'); if (!r) return;
@@ -1700,7 +1700,7 @@ async function pgSettings(el) {
       const f = file.files[0]; if (!f) return; pick.disabled = true; pick.textContent = 'Загружаю…';
       try { const up = await act(async () => api('POST', '/settings/background', { data: await prepareImage(f) })); if (up) { const b = { type: 'image', value: up.url }; await save(b, b, 'Фон сохранён'); } } finally { pick.disabled = false; pick.textContent = 'Выбрать изображение'; file.value = ''; }
     });
-    return h('div', { class: 'card' }, h('h2', {}, 'Фон платформы'), h('div', { class: 'row' }, pick, h('button', { class: 'btn', onclick: async () => { const u = await pickOldBg(); if (u) { const b = { type: 'image', value: u }; save(b, b, 'Фон сохранён'); } } }, 'Прежние фоны'), file), pv);
+    return h('div', { class: 'card' }, h('h2', {}, 'Фон платформы'), h('div', { class: 'row' }, pick, h('button', { class: 'btn', onclick: async () => { const u = await pickOldBg(); if (u) { const b = { type: 'image', value: u }; save(b, b, 'Фон сохранён'); } } }, 'Фоны на сервере'), file), pv);
   };
   el.append(platformCard());
   // Регистрация новых пользователей в приложении (логин и пароль, позже — телефон). Вход уже зарегистрированных не меняется.

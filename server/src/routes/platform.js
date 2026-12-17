@@ -25,6 +25,12 @@ function sniff(buf) {
 }
 const MAX_IMG = 3 * 1024 * 1024;
 
+// ПРАВИЛО: при замене фона прежнее изображение удаляется с сервера. Хранятся только фоны, которые сейчас где-то стоят
+// (платформа днём/ночью, панель, панель для админов), чтобы старая картинка нигде не появлялась под новой.
+export async function pruneBackgrounds(q) {
+  await q.query(`DELETE FROM background_images b WHERE NOT EXISTS (SELECT 1 FROM platform_settings s WHERE s.value::text LIKE '%' || b.id::text || '%')`);
+}
+
 export default async function (app) {
   const { db, cfg } = app;
   const owner = (o = {}) => app.panel({ owner: true, ...o });
@@ -50,11 +56,12 @@ export default async function (app) {
       const after = { day: req.body.day, night: req.body.night };
       await putSetting(q, 'theme', after, req.auth.user.id);
       await audit(q, { req, action: 'settings.theme', targetType: 'setting', targetId: 'theme', before, after, reason });
+      await pruneBackgrounds(q);
       return { ok: true };
     });
   });
 
-  // История загруженных фонов: старые изображения не удаляются, их можно снова применить.
+  // Фоны на сервере: только те, что сейчас стоят где-либо (прежние удаляются при замене).
   app.get('/backgrounds', { preHandler: owner() }, async () =>
     (await db.query('SELECT id, created_at FROM background_images ORDER BY created_at DESC LIMIT 40')).rows
       .map((r) => ({ id: r.id, url: `/api/public/background/${r.id}`, createdAt: r.created_at })));
@@ -95,6 +102,7 @@ export default async function (app) {
       const before = await getSetting(q, 'panel_bg');
       await putSetting(q, 'panel_bg', { url: req.body.url }, req.auth.user.id);
       await audit(q, { req, action: 'settings.panel_background', targetType: 'setting', targetId: 'panel_bg', before, after: { url: req.body.url } });
+      await pruneBackgrounds(q);
       return { ok: true };
     });
   });
@@ -106,6 +114,7 @@ export default async function (app) {
       const before = await getSetting(q, 'admin_panel_bg');
       await putSetting(q, 'admin_panel_bg', { url: req.body.url }, req.auth.user.id);
       await audit(q, { req, action: 'settings.admin_background', targetType: 'setting', targetId: 'admin_panel_bg', before, after: { url: req.body.url } });
+      await pruneBackgrounds(q);
       return { ok: true };
     });
   });

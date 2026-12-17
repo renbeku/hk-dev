@@ -200,6 +200,8 @@ export default async function (app) {
       if ((await q.query('SELECT 1 FROM users WHERE email_hash = $1 AND id <> $2', [eh, uid])).rowCount) throw new HttpError(409, 'email_taken');
       await q.query('UPDATE users SET email_hash = $2, email_enc = $3, email_mask = $4 WHERE id = $1', [uid, eh, encrypt(em, cfg.encPublicKey, 'users.email'), maskEmail(em)]);
     }
+    // Новое фото заменяет прежнее везде: старое фото страницы профиля удаляется, иначе оно показывалось бы вместо нового.
+    if (r.photo) await q.query(`DELETE FROM profile_media WHERE profile_id = $1 AND kind = 'avatar'`, [uid]);
     if (r.photo) await q.query(`INSERT INTO user_avatars(user_id, mime, data) VALUES($1,$2,$3) ON CONFLICT (user_id) DO UPDATE SET mime = EXCLUDED.mime, data = EXCLUDED.data, updated_at = now()`, [uid, r.photo_mime, r.photo]);
     else if (r.remove_photo) await q.query('DELETE FROM user_avatars WHERE user_id = $1', [uid]);
     await q.query(`UPDATE profile_change_requests SET status = 'approved', decided_at = now(), decided_by = $2, photo = NULL WHERE id = $1`, [r.id, req.auth.user.id]);

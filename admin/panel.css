@@ -174,7 +174,7 @@ input[type=date]::-webkit-date-and-time-value, input[type=datetime-local]::-webk
 /* ===== Чёрное стекло на фото (как в приложении пациента) ===== */
 :root { --glass:rgba(8,10,14,.58); --glass-strong:rgba(10,12,17,.86); --stroke:rgba(255,255,255,.12); --bg:#05070a; }
 html { background:var(--bg); } body { background:transparent; }
-body::before { background:linear-gradient(180deg, rgba(0,0,0,.18), rgba(0,0,0,.4)), var(--panel-bg, url('assets/bg.jpg')) center/cover no-repeat; z-index:-1; }
+body::before { background:linear-gradient(180deg, rgba(0,0,0,.18), rgba(0,0,0,.4)), var(--panel-bg, #0b0b0d) center/cover no-repeat; z-index:-1; }
 .card, nav.tabs, .banner, .shell > .side, .menu-item, .row-card, .modal > div {
   background:var(--glass); border:1px solid var(--stroke);
   -webkit-backdrop-filter:blur(22px) saturate(140%); backdrop-filter:blur(22px) saturate(140%);
@@ -243,7 +243,7 @@ textarea { width:100%; resize:vertical; }
 
 /* Без затемнения сверху: шапка прозрачная */
 .top { background:transparent !important; -webkit-backdrop-filter:none !important; backdrop-filter:none !important; -webkit-mask-image:none !important; mask-image:none !important; }
-body::before { background:linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,.28)), var(--panel-bg, url('assets/bg.jpg')) center/cover no-repeat !important; }
+body::before { background:linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,.28)), var(--panel-bg, #0b0b0d) center/cover no-repeat !important; }
 
 /* Экран блокировки */
 .lock { position:fixed; inset:0; z-index:100; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; padding:calc(env(safe-area-inset-top) + 20px) 24px calc(env(safe-area-inset-bottom) + 20px); background:rgba(5,7,10,.78); -webkit-backdrop-filter:blur(28px); backdrop-filter:blur(28px); touch-action:none; }
@@ -689,3 +689,11 @@ header.top, .top { -webkit-backdrop-filter:none !important; backdrop-filter:none
 .modal.doc-modal .doc-head { padding:0 4px; flex-wrap:nowrap; gap:12px; }
 .modal.doc-modal .doc-head b { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .rv-doc-view { display:block; width:auto; max-width:100%; height:auto; max-height:calc(90dvh - 90px); min-width:min(320px,80vw); border-radius:14px; object-fit:contain; }
+
+/* Шапка панели: логотип и круглые кнопки (уведомления, лента, мониторинг, консоль) — без размытия и без расплывчатого свечения */
+header.top .logo { filter:none !important; -webkit-backdrop-filter:none !important; backdrop-filter:none !important; }
+header.top .top-btn, header.top .top-btn::before, header.top .top-btn::after { -webkit-backdrop-filter:none !important; backdrop-filter:none !important; }
+
+/* ПРАВИЛО: в шапке всех страниц панели и на экране входа логотип и кнопки без размытия и свечения. */
+.logo { filter:none !important; }
+header.top *, header.top *::before, header.top *::after { -webkit-backdrop-filter:none !important; backdrop-filter:none !important; }

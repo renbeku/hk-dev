@@ -20,7 +20,7 @@ input,textarea{-webkit-user-select:text;user-select:text}
   html{font-size:calc(var(--col) / 439 * 16)}
   .stage{display:block;height:100dvh}
   .phone{width:100%;max-width:none;height:100dvh;border-radius:0;box-shadow:none}
-  .bg{inset:0;left:0;top:0;width:100%;height:100%;background:linear-gradient(rgba(13,7,6,.58),rgba(13,7,6,.58)),url(assets/bg2.jpg) center top/cover no-repeat}
+  .bg{inset:0;left:0;top:0;width:100%;height:100%;background:linear-gradient(rgba(13,7,6,.58),rgba(13,7,6,.58)),#0b0b0d center top/cover no-repeat}
   .screen{inset:0 auto 0 var(--colx);width:var(--col);border-left:1PX solid rgba(255,255,255,.06);border-right:1PX solid rgba(255,255,255,.06)}
   .topbar{padding-top:calc(env(safe-area-inset-top) + 1rem)}
   .bottom-nav{left:calc(var(--colx) + 34PX);right:auto;width:calc(var(--col) - 68PX)}
@@ -600,7 +600,7 @@ html[lang=ar] body *,html[lang=he] body *{unicode-bidi:plaintext}
 
 
 /* ---------- вход и регистрация ---------- */
-.au{position:absolute;inset:0;z-index:120;background:linear-gradient(rgba(13,7,6,.58),rgba(13,7,6,.58)),url(assets/bg2.jpg) center top/cover no-repeat;opacity:0;transition:opacity .35s;overflow:hidden}
+.au{position:absolute;inset:0;z-index:120;background:linear-gradient(rgba(13,7,6,.58),rgba(13,7,6,.58)),#0b0b0d center top/cover no-repeat;opacity:0;transition:opacity .35s;overflow:hidden}
 .au.open{opacity:1}
 .au-step{position:absolute;inset:0;display:flex;flex-direction:column;opacity:0;pointer-events:none;transform:translateX(1.5rem);transition:opacity .3s,transform .35s var(--smooth,ease);padding:calc(env(safe-area-inset-top) + 1.5rem) 1.25rem calc(env(safe-area-inset-bottom) + 1.375rem)}
 .au-step.on{opacity:1;pointer-events:auto;transform:none}
@@ -684,7 +684,7 @@ html:not([data-auth]) .bottom-nav{}
 .au-body>.au-cta{margin-top:0.875rem;flex:none}
 .au-code{grid-template-columns:repeat(6,minmax(0,1fr))}
 .set-ava{border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.pv{position:absolute;inset:0;z-index:110;display:flex;flex-direction:column;align-items:center;background:linear-gradient(rgba(13,7,6,.72),rgba(13,7,6,.72)),url(assets/bg2.jpg) center top/cover no-repeat;padding:calc(env(safe-area-inset-top) + 0.875rem) 1.25rem calc(env(safe-area-inset-bottom) + 1.375rem)}
+.pv{position:absolute;inset:0;z-index:110;display:flex;flex-direction:column;align-items:center;background:linear-gradient(rgba(13,7,6,.72),rgba(13,7,6,.72)),#0b0b0d center top/cover no-repeat;padding:calc(env(safe-area-inset-top) + 0.875rem) 1.25rem calc(env(safe-area-inset-bottom) + 1.375rem)}
 .pv[hidden]{display:none}
 .pv-top{align-self:stretch;display:flex;align-items:center;gap:0.875rem;color:#fff;font-size:1.25rem}
 .pv-stage{flex:1;width:100%;display:flex;align-items:center;justify-content:center;touch-action:none;min-height:0}
@@ -1595,3 +1595,12 @@ html.is-pro .set-group>.set-row:not(.patient-only):not([hidden]):not(:not(.patie
 /* Группы настроек — нейтральное прозрачное стекло без оттенка; сильное размытие, чтобы обои не просвечивали пятнами. */
 #screen-settings .set-group.glass{background:radial-gradient(130% 100% at var(--lx) var(--ly),rgba(255,255,255,.07),rgba(255,255,255,0) 58%),rgba(255,255,255,.04)!important;
   -webkit-backdrop-filter:blur(24PX) saturate(120%)!important;backdrop-filter:blur(24PX) saturate(120%)!important}
+
+/* Глянец: выключатель «Матовое стекло» в настройках убирает размытие со всех блоков, кнопок и меню —
+   фон виден чётко, как сквозь чистое стекло; блики и кромки остаются. */
+html.gloss:not(#_a):not(#_b):not(#_c) *,html.gloss:not(#_a):not(#_b):not(#_c) *::before,html.gloss:not(#_a):not(#_b):not(#_c) *::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+
+/* ПРАВИЛО: в шапках всех страниц (кнопки, логотипы, аватарки, капсула звонка) размытия нет —
+   прозрачный фон, обои за ними видны чётко. Сама полоса шапки при этом остаётся как есть.
+   Новые шапки добавлять в этот список. */
+html:not(#_a):not(#_b):not(#_c) :is(.topbar,.chat-head,.fixhead,.media-head,.set-ava) :is(*,*::before,*::after),html:not(#_a):not(#_b):not(#_c) .set-ava{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
