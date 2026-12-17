@@ -1586,3 +1586,12 @@ select.mf-in option{color:#000}
 .tfa-codes{display:grid;grid-template-columns:1fr 1fr;gap:8PX;margin:4PX 0 14PX}
 .tfa-codes code{display:block;padding:10PX 0;border-radius:14PX;background:rgba(255,255,255,.07);text-align:center;font:600 15.5PX/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:1PX;color:#fff}
 .tfa-codes+.st-btn{margin-bottom:8PX}
+/* Настройки: первая ВИДИМАЯ строка группы — без линии-разделителя и отступа сверху, сколько бы строк перед ней ни было скрыто
+   (у пациента скрыты строки врача, у врача — строки пациента). */
+html:not(.is-pro) .set-group>.set-row:not(.pro-only):not([hidden]):not(:not(.pro-only):not([hidden])~.set-row){margin-top:0}
+html:not(.is-pro) .set-group>.set-row:not(.pro-only):not([hidden]):not(:not(.pro-only):not([hidden])~.set-row)::after{display:none}
+html.is-pro .set-group>.set-row:not(.patient-only):not([hidden]):not(:not(.patient-only):not([hidden])~.set-row){margin-top:0}
+html.is-pro .set-group>.set-row:not(.patient-only):not([hidden]):not(:not(.patient-only):not([hidden])~.set-row)::after{display:none}
+/* Группы настроек — тёмное стекло на любом фоне: яркие обои не просвечивают рыжими пятнами. */
+#screen-settings .set-group.glass{background:radial-gradient(130% 100% at var(--lx) var(--ly),rgba(255,255,255,.06),rgba(255,255,255,0) 58%),rgba(22,17,15,.86)!important;
+  box-shadow:0 0 0 1PX rgba(255,255,255,.08),0 10PX 34PX rgba(0,0,0,.4)!important}
