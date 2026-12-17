@@ -1419,3 +1419,7 @@ select.mf-in option{color:#000}
 .call.has-self .call-flip{display:grid}
 .call.incoming .call-flip{display:none}
 .call-flip:active{transform:scale(.92)}
+/* Имя продавца на карточке товара — полностью; длинное сокращается многоточием, значок проверки не уезжает */
+.product .p-head{min-width:0}
+.product .p-head .ava,.product .p-head .badge{flex:none}
+.product .p-head b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
