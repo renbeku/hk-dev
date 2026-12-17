@@ -1,5 +1,5 @@
 import { sha256 } from './crypto.js';
-import { audit, HttpError } from './lib.js';
+import { audit, HttpError, ADMIN_PERMISSIONS } from './lib.js';
 
 export const PANEL_COOKIE = 'hk_panel';
 export const APP_COOKIE = 'hk_app';
@@ -18,14 +18,16 @@ async function loadAuth(app, req, cookieName, kind) {
   if (!token) return null;
   const { rows } = await app.db.query(
     `SELECT s.id sid, s.stepup_until, s.expires_at, u.id, u.role, u.status, u.display_name,
-            coalesce(a.permissions, '{}') perms
+            coalesce(a.permissions, '{}') perms, coalesce(a.head, false) AS head, a.deleted_at
        FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN admin_profiles a ON a.user_id = u.id
       WHERE s.token_hash = $1 AND s.kind = $2 AND s.revoked_at IS NULL AND s.expires_at > now()`,
     [sha256(token), kind]);
   const r = rows[0];
-  if (!r || r.status !== 'active') return null;
+  if (!r || r.status !== 'active' || r.deleted_at) return null;
   app.db.query('UPDATE sessions SET last_seen_at = now() WHERE id = $1', [r.sid]).catch(() => {});
-  return { user: { id: r.id, role: r.role, display_name: r.display_name }, session: { id: r.sid, stepup_until: r.stepup_until }, perms: r.perms };
+  // Главный админ — руководитель персонала: у него все права обычного админа.
+  const head = r.role === 'admin' && r.head;
+  return { user: { id: r.id, role: r.role, display_name: r.display_name }, session: { id: r.sid, stepup_until: r.stepup_until }, perms: head ? [...ADMIN_PERMISSIONS] : r.perms, head };
 }
 
 export function registerGuards(app) {
@@ -59,6 +61,8 @@ export function registerGuards(app) {
       if (p?.enabled === false) throw new HttpError(503, 'platform_disabled', { message: p.message });
     }
     if (opts.owner && user.role !== 'superadmin') return deny('owner_only');
+    // staff — управление персоналом: супер админ или главный админ.
+    if (opts.staff && user.role !== 'superadmin' && !auth.head) return deny('staff_only');
     if (opts.perm && user.role !== 'superadmin' && !auth.perms.includes(opts.perm)) return deny('missing_permission');
     if (opts.stepup && !(auth.session.stepup_until && new Date(auth.session.stepup_until) > new Date())) {
       throw new HttpError(403, 'stepup_required');

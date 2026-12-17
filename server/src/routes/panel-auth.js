@@ -184,7 +184,9 @@ export default async function (app) {
   app.get('/me', { preHandler: app.panel() }, async (req) => {
     const cd = await db.query('SELECT global_lock_until FROM owner_state WHERE global_lock_until > now() LIMIT 1');
     const av = (await db.query('SELECT extract(epoch FROM updated_at)::bigint AS v FROM admin_avatars WHERE user_id = $1', [req.auth.user.id])).rows[0];
-    return { id: req.auth.user.id, role: req.auth.user.role, name: req.auth.user.display_name, avatarUrl: av ? `/api/panel/avatar/${req.auth.user.id}?v=${av.v}` : null, permissions: req.auth.perms, cooldownUntil: cd.rows[0]?.global_lock_until ?? null,
+    const ap = (await db.query('SELECT title FROM admin_profiles WHERE user_id = $1', [req.auth.user.id])).rows[0];
+    const sc = (await db.query(`SELECT value FROM platform_settings WHERE key = 'staff_chat'`)).rows[0]?.value;
+    return { head: !!req.auth.head, title: ap?.title || '', staffChat: sc?.enabled !== false, id: req.auth.user.id, role: req.auth.user.role, name: req.auth.user.display_name, avatarUrl: av ? `/api/panel/avatar/${req.auth.user.id}?v=${av.v}` : null, permissions: req.auth.perms, cooldownUntil: cd.rows[0]?.global_lock_until ?? null,
       panelTitle: (await db.query(`SELECT value->>'text' AS t FROM platform_settings WHERE key = 'panel_title'`)).rows[0]?.t ?? '',
       panelBg: await (async () => {
         const get = async (k) => (await db.query(`SELECT value->>'url' AS url FROM platform_settings WHERE key = $1`, [k])).rows[0]?.url ?? null;

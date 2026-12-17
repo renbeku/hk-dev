@@ -6,6 +6,7 @@ import { registerGuards } from './guards.js';
 import { HttpError } from './lib.js';
 import panelAuth from './routes/panel-auth.js';
 import admins from './routes/admins.js';
+import staff from './routes/staff.js';
 import moderation from './routes/moderation.js';
 import billing from './routes/billing.js';
 import platform from './routes/platform.js';
@@ -89,6 +90,7 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   await app.register(misc, { prefix: '/api/panel' });
   await app.register(ops, { prefix: '/api/panel' });
   await app.register(admins, { prefix: '/api/panel/admins' });
+  await app.register(staff, { prefix: '/api/panel/staff' });
   await app.register(billing, { prefix: '/api/panel/billing' });
   await app.register(platform, { prefix: '/api/panel/settings' });
   await app.register(hkMessages, { prefix: '/api' });

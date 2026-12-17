@@ -611,3 +611,22 @@ header.top::before { content:''; position:absolute; left:0; right:0; top:0; bott
 .mk-ph { width:96px; height:96px; object-fit:cover; border-radius:14px; border:1px solid var(--stroke); }
 details.banner summary { cursor:pointer; font-weight:600; }
 details.banner ol { margin:8px 0 0; padding-left:20px; display:grid; gap:4px; }
+
+/* Чат команды: сообщения как в мессенджере, мои — справа синие */
+.sc { display:flex; flex-direction:column; gap:10px; }
+.sc-list { display:flex; flex-direction:column; gap:8px; height:min(56vh,520px); overflow-y:auto; padding:4px 2px; overscroll-behavior:contain; }
+.sc-msg { display:flex; align-items:flex-end; gap:8px; max-width:86%; }
+.sc-msg .avatar { width:30px; height:30px; flex:none; font-size:13px; }
+.sc-msg.mine { align-self:flex-end; flex-direction:row-reverse; }
+.sc-b { padding:8px 12px; border-radius:18px; background:rgba(255,255,255,.09); min-width:0; }
+.sc-msg.mine .sc-b { background:var(--ios-blue); }
+.sc-who { display:flex; align-items:center; gap:6px; font-size:12px; margin-bottom:2px; }
+.sc-who .status { font-size:10px; padding:1px 6px; }
+.sc-t { white-space:pre-wrap; word-break:break-word; line-height:1.35; }
+.sc-time { font-size:10px; opacity:.6; text-align:right; margin-top:2px; }
+.sc-form { display:flex; gap:8px; align-items:flex-end; }
+.sc-form textarea { flex:1; min-height:42px; max-height:140px; resize:none; margin:0; }
+.sc-form .btn { flex:none; }
+.sc-empty { text-align:center; margin:auto 0; }
+/* Суммы в бухгалтерии: крупно, но целиком в карточке */
+.card.stat.money b { font-size:clamp(17px,5.2vw,26px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; }
