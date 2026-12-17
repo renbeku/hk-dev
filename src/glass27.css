@@ -1,0 +1,107 @@
+/* ===== Liquid Glass (проба) =====
+   Включается переключателем «Liquid Glass» в настройках (класс html.lg27). Без него приложение выглядит как раньше.
+   Все блоки и кнопки — прозрачное стекло без коричневого оттенка, подходит под любой фон:
+   сильное размытие и насыщенность того, что под стеклом; живой блик (следует за наклоном телефона, пальцем и прокруткой);
+   светлая кромка-«линза» по краю, которая преломляет свет с той стороны, куда падает блик; пружина при нажатии
+   и мягкое свечение в точке касания. */
+html.lg27{
+  --glass:rgba(255,255,255,.055);
+  --glass-strong:rgba(255,255,255,.08);
+  --r1:.78;--r2:.34;
+  --rim:conic-gradient(from var(--la),rgba(255,255,255,var(--r1)) 0deg,rgba(255,255,255,.12) 50deg,rgba(255,255,255,.03) 125deg,
+    rgba(255,255,255,var(--r2)) 180deg,rgba(255,255,255,.03) 235deg,rgba(255,255,255,.12) 310deg,rgba(255,255,255,var(--r1)) 360deg);
+  /* слои стекла: блик там, куда падает свет; противоположный слабый отсвет (свет проходит насквозь и выходит с другой стороны); прозрачная основа */
+  --lg-fill:
+    radial-gradient(90% 70% at var(--lx) var(--ly),rgba(255,255,255,.16),rgba(255,255,255,0) 62%),
+    radial-gradient(70% 60% at calc(100% - var(--lx)) calc(100% - var(--ly)),rgba(255,255,255,.06),rgba(255,255,255,0) 70%),
+    linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.02) 45%,rgba(255,255,255,.035));
+  --lg-blur:blur(16PX) saturate(165%) brightness(1.04);
+  --lg-edge:
+    inset 0 1PX 0 rgba(255,255,255,.34),
+    inset 0 -1PX 0 rgba(255,255,255,.1),
+    inset 0 0 0 .5PX rgba(255,255,255,.16),
+    inset 0 10PX 18PX -14PX rgba(255,255,255,.35),
+    inset 0 -14PX 22PX -18PX rgba(0,0,0,.28),
+    0 10PX 30PX -8PX rgba(0,0,0,.32);
+  --card-fill:var(--lg-fill);--card-blur:var(--lg-blur);--card-shadow:var(--lg-edge);
+  --drop-tint:rgba(255,255,255,.12);
+}
+
+/* --- все поверхности: карточки, группы, списки, панели --- */
+html.lg27 :is(.glass,.frost:not(.toast),.att,.st-list,.pi,.review,.appt,.ord,.ct-item,.ct-sum,.product,.post,.doc,.chat-item,.empty,.story,
+  .market-head,.mp-grp,.rvo-docs,.tfa-key,.call-actions,.badge-tip,.attach-sheet,.order,.cart-row,.ct-seg,
+  #attDocs,#recentFiles,#geoPlaces,#cabDocs,#favList,.set-row-card,.fav-row,.att-row,.pd-seller,.pd-rev,.bk-day,.bk-time){
+  background:var(--lg-fill)!important;
+  -webkit-backdrop-filter:var(--lg-blur)!important;backdrop-filter:var(--lg-blur)!important;
+  box-shadow:var(--lg-edge)!important;border-color:transparent!important;
+}
+html.lg27 #screen-settings .set-group.glass{background:var(--lg-fill)!important;box-shadow:var(--lg-edge)!important}
+/* кромка-линза: яркая там, куда падает свет, и слабый отсвет напротив */
+html.lg27 :is(.glass,.frost:not(.toast))::before{background:var(--rim)!important;opacity:1}
+
+/* --- кнопки и капсулы: совсем прозрачные, тоньше стекло, ярче кромка --- */
+html.lg27 :is(.icon-btn,.pill,.round,.chip,.c-btn,.att-x,.search-clear,.more,.mp-btn:not(.ok):not(.danger),.mp-x,.tfa-key button,.rvo-x,.rvo-file button,.st-out){
+  background:
+    radial-gradient(120% 110% at var(--lx) var(--ly),rgba(255,255,255,.2),rgba(255,255,255,0) 60%),
+    linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,.02))!important;
+  -webkit-backdrop-filter:blur(10PX) saturate(160%) brightness(1.04)!important;backdrop-filter:blur(10PX) saturate(160%) brightness(1.04)!important;
+  box-shadow:inset 0 1PX 0 rgba(255,255,255,.4),inset 0 -1PX 0 rgba(255,255,255,.1),inset 0 0 0 .5PX rgba(255,255,255,.2),0 6PX 16PX -6PX rgba(0,0,0,.35)!important;
+  border-color:transparent!important;
+}
+html.lg27 .st-btn:not(.st-blue):not(.st-red),html.lg27 .set-ico{
+  background:radial-gradient(120% 110% at var(--lx) var(--ly),rgba(255,255,255,.18),rgba(255,255,255,0) 60%),rgba(255,255,255,.05)!important;
+  box-shadow:inset 0 1PX 0 rgba(255,255,255,.36),inset 0 0 0 .5PX rgba(255,255,255,.16)!important;border-color:transparent!important;
+}
+/* цветные главные кнопки остаются цветными, но тоже стеклянные: блик и кромка */
+html.lg27 :is(.au-cta,.st-btn.st-blue,.mp-btn.ok,.chip.on){
+  background-image:radial-gradient(120% 110% at var(--lx) var(--ly),rgba(255,255,255,.28),rgba(255,255,255,0) 60%)!important;
+  box-shadow:inset 0 1PX 0 rgba(255,255,255,.45),inset 0 -1PX 0 rgba(0,0,0,.15),0 8PX 22PX -8PX rgba(10,132,255,.55)!important;
+}
+
+/* --- нижнее меню и капля под активной вкладкой --- */
+html.lg27 .bottom-nav.glass{
+  background:
+    radial-gradient(130% 120% at var(--lx) var(--ly),rgba(255,255,255,.18),rgba(255,255,255,0) 58%),
+    linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,.03))!important;
+  -webkit-backdrop-filter:blur(14PX) saturate(160%) brightness(1.04)!important;backdrop-filter:blur(14PX) saturate(160%) brightness(1.04)!important;
+}
+html.lg27 .lens{background:radial-gradient(100% 100% at var(--lx) var(--ly),rgba(255,255,255,.26),rgba(255,255,255,.06) 70%)!important;
+  box-shadow:inset 0 1PX 0 rgba(255,255,255,.5),inset 0 0 0 .5PX rgba(255,255,255,.25),0 6PX 18PX -6PX rgba(0,0,0,.35)!important}
+
+/* --- окна поверх экрана: то же стекло, но плотнее размытие, чтобы текст читался на любом фоне --- */
+html.lg27 :is(.sheet,.bk,#sheet){
+  background:
+    radial-gradient(130% 50% at var(--lx) 0%,rgba(255,255,255,.14),rgba(255,255,255,0) 60%),
+    linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.03)),rgba(0,0,0,.28)!important;
+  -webkit-backdrop-filter:blur(34PX) saturate(190%)!important;backdrop-filter:blur(34PX) saturate(190%)!important;
+  box-shadow:inset 0 1PX 0 rgba(255,255,255,.3),inset 0 0 0 .5PX rgba(255,255,255,.14),0 -20PX 60PX rgba(0,0,0,.45)!important;
+}
+html.lg27 #sheet .pd-bar{background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.35) 42%)!important}
+html.lg27 .rvg-card{
+  background:radial-gradient(130% 60% at var(--lx) 0%,rgba(255,255,255,.16),rgba(255,255,255,0) 60%),rgba(255,255,255,.06)!important;
+  -webkit-backdrop-filter:blur(30PX) saturate(190%)!important;backdrop-filter:blur(30PX) saturate(190%)!important;
+  box-shadow:inset 0 1PX 0 rgba(255,255,255,.34),inset 0 0 0 .5PX rgba(255,255,255,.16),0 24PX 60PX rgba(0,0,0,.5)!important;
+}
+html.lg27 .rvg{background:rgba(0,0,0,.5)}
+html.lg27 :is(.toast,.rec-bar){background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,.05)),rgba(0,0,0,.3)!important;
+  -webkit-backdrop-filter:blur(24PX) saturate(190%)!important;backdrop-filter:blur(24PX) saturate(190%)!important;
+  box-shadow:inset 0 1PX 0 rgba(255,255,255,.32),inset 0 0 0 .5PX rgba(255,255,255,.16),0 12PX 30PX rgba(0,0,0,.35)!important}
+/* пузыри сообщений собеседника — прозрачное стекло вместо коричневого */
+html.lg27 .msg.them{background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,.05))!important;
+  -webkit-backdrop-filter:blur(14PX) saturate(180%);backdrop-filter:blur(14PX) saturate(180%);
+  box-shadow:inset 0 1PX 0 rgba(255,255,255,.26),inset 0 0 0 .5PX rgba(255,255,255,.12)}
+
+/* --- физика нажатия: пружина и свечение в точке касания (координаты задаёт liquid.js) --- */
+html.lg27 .lg-hit{transition:transform .5s cubic-bezier(.34,1.56,.64,1),filter .3s}
+html.lg27 .lg-hit.lg-down{transform:scale(var(--lg-press,.965));transition:transform .14s cubic-bezier(.2,.8,.3,1);filter:brightness(1.12)}
+html.lg27 .lg-hit.lg-down::after,html.lg27 .lg-hit.lg-glow::after{
+  content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
+  background:radial-gradient(160PX 160PX at var(--tx,50%) var(--ty,50%),rgba(255,255,255,.22),rgba(255,255,255,0) 70%);
+  opacity:1;transition:opacity .45s}
+html.lg27 .lg-hit.lg-glow:not(.lg-down)::after{opacity:0}
+
+/* настоящее преломление фона (размытие с искажением у краёв) — где браузер это умеет (Chrome, Android) */
+html.lg27.lg-refract :is(.bottom-nav.glass,.icon-btn,.pill,.chip){
+  -webkit-backdrop-filter:url(#lgRefract) blur(10PX) saturate(160%) brightness(1.04)!important;backdrop-filter:url(#lgRefract) blur(10PX) saturate(160%) brightness(1.04)!important}
+
+@media (prefers-reduced-motion:reduce){html.lg27 .lg-hit,html.lg27 .lg-hit.lg-down{transition:none;transform:none}}
