@@ -77,7 +77,9 @@ const avaHTML = d => {
     : `<span class="ini"${pl} style="--h:${hue(d)}">${initials(d)}</span>`;
 };
 const yrs = n => n % 10 === 1 && n % 100 !== 11 ? 'год' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'года' : 'лет');
-const subOf = d => d.org ? `${d.spec}${d.city ? `, г. ${d.city}` : ''}` : `${d.spec}${d.exp ? `, стаж ${d.exp} ${yrs(d.exp)}` : ''}`;
+const specsOf = d => (d.specs && d.specs.length ? d.specs : [d.spec]);
+const hasSpec = (d, s) => specsOf(d).includes(s);
+const subOf = d => d.org ? `${d.spec}${d.city ? `, г. ${d.city}` : ''}` : `${specsOf(d).join(', ')}${d.exp ? `, стаж ${d.exp} ${yrs(d.exp)}` : ''}`;
 // Галочка у имени: у врачей и медцентров с сервера — только если документы проверены HealKap (цвет по тарифу) или это медийная личность.
 const badgeOf = d => d && d.uid && !d.verified ? (d.celebrity ? icon('verified-media', 'badge') : '') : icon('verified-' + (d && d.plan ? d.plan : 'media'), 'badge');
 const stars = (n, label) => `<span class="stars"><span class="lbl">${label}</span>${icon('star').repeat(n)}${icon('star', 'off').repeat(5 - n)}</span>`;
@@ -164,8 +166,8 @@ function bioOf(d) {
 }
 
 /* search */
-const specs = ['Все', 'Клиники', ...new Set(DOCS.filter(d => !d.org).map(d => d.spec))];
-const rebuildSpecs = () => { specs.length = 0; specs.push('Все', 'Клиники', ...[...new Set(DOCS.filter(d => !d.org).map(d => d.spec))].sort((a, b) => a.localeCompare(b, 'ru'))); if (!specs.includes(activeSpec)) activeSpec = 'Все'; };
+const specs = ['Все', 'Клиники', ...new Set(DOCS.filter(d => !d.org).flatMap(specsOf))];
+const rebuildSpecs = () => { specs.length = 0; specs.push('Все', 'Клиники', ...[...new Set(DOCS.filter(d => !d.org).flatMap(specsOf))].sort((a, b) => a.localeCompare(b, 'ru'))); if (!specs.includes(activeSpec)) activeSpec = 'Все'; };
 let activeSpec = 'Все';
 const chipsEl = $id('specChips');
 $id('chips').innerHTML = $id('stories').innerHTML;
@@ -177,8 +179,8 @@ function renderDoctors() {
   const q = input.value.trim().toLowerCase();
   // Порядок — как отдал сервер: сам врач (медцентр) первым, дальше по тарифу, проверке, рейтингу и отзывам.
   const list = DOCS.filter(d =>
-    (activeSpec === 'Все' || (activeSpec === 'Клиники' ? d.org : d.spec === activeSpec)) &&
-    (!q || `${d.full} ${d.spec} ${d.city} @${d.nick} ${d.address || ''}`.toLowerCase().includes(q.replace(/^@/, q.length > 1 ? '@' : ''))));
+    (activeSpec === 'Все' || (activeSpec === 'Клиники' ? d.org : hasSpec(d, activeSpec))) &&
+    (!q || `${d.full} ${specsOf(d).join(' ')} ${d.city} @${d.nick} ${d.address || ''}`.toLowerCase().includes(q.replace(/^@/, q.length > 1 ? '@' : ''))));
   $id('searchCount').textContent = list.length ? `Найдено: ${list.length}` : '';
   $id('searchClear').style.visibility = input.value ? 'visible' : 'hidden';
   $id('doctorList').innerHTML = list.length ? list.map(d => `
@@ -211,12 +213,12 @@ async function loadDirectory(force) {
   DOCS.length = 0;
   // Имя, специальность, город и т. п. пишут сами врачи при регистрации: экранируем один раз здесь, в шаблонах — как есть.
   const H = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  rows = rows.map(x => ({ ...x, name: H(x.name), specialty: H(x.specialty), city: H(x.city), address: H(x.address), phone: H(x.phone), hours: H(x.hours), nick: H(x.nick),
+  rows = rows.map(x => ({ ...x, name: H(x.name), specialty: H(x.specialty), extra: (x.specialtiesExtra || []).map(H), city: H(x.city), address: H(x.address), phone: H(x.phone), hours: H(x.hours), nick: H(x.nick),
     education: (x.education || []).map(e => ({ title: H(e.title), place: H(e.place), year: e.year })) }));
   rows.forEach((x, i) => {
     const w = String(x.name || '').trim().split(/\s+/), clinic = x.kind === 'clinic';
     DOCS.push({ id: i, uid: x.id, org: clinic, kind: x.kind, full: x.name || 'Без имени', short: clinic ? x.name : w.slice(0, 2).join(' ') || 'Врач',
-      spec: clinic ? 'Медцентр' : (x.specialty || 'Врач'), city: x.city, exp: x.experience || 0, nick: x.nick, plan: PLAN_MAP[x.plan] || 'free',
+      spec: clinic ? 'Медцентр' : (x.specialty || 'Врач'), specs: clinic ? [] : [x.specialty || 'Врач', ...(x.extra || [])], city: x.city, exp: x.experience || 0, nick: x.nick, plan: PLAN_MAP[x.plan] || 'free',
       rating: x.rating || 0, reviews: x.reviews || 0, address: x.address, phone: x.phone, hours: x.hours, bio: x.bio, education: x.education || [],
       verified: x.verified, celebrity: x.celebrity, photo: x.avatar, staffU: x.staff || [], staff: [], me: !!x.me, online: !!x.online });
     idx.set(x.id, i);
@@ -245,7 +247,7 @@ const row = (ico, title, sub, cls = '', attrs = '') => `
 let curDoc = null, staffQ = '', staffSpec = '';
 const pStack = [];
 function renderStaff() {
-  const list = ((curDoc && curDoc.org ? curDoc : CLINIC)?.staff || []).map(i => DOCS[i]).filter(Boolean).filter(d => (!staffSpec || d.spec === staffSpec) && (!staffQ || `${d.full} ${d.spec}`.toLowerCase().includes(staffQ)));
+  const list = ((curDoc && curDoc.org ? curDoc : CLINIC)?.staff || []).map(i => DOCS[i]).filter(Boolean).filter(d => (!staffSpec || hasSpec(d, staffSpec)) && (!staffQ || `${d.full} ${specsOf(d).join(" ")}`.toLowerCase().includes(staffQ)));
   $id('staffCount').textContent = list.length;
   $id('staffList').innerHTML = list.length ? list.map((d, i) => `
     <article class="review cdoc glass">
@@ -320,7 +322,7 @@ function fillProfile(d) {
 
   if (d.org) {
     staffQ = staffSpec = '';
-    const sp = [...new Set(d.staff.map(i => DOCS[i].spec))];
+    const sp = [...new Set(d.staff.flatMap(i => specsOf(DOCS[i])))];
     $id('aboutPanel').innerHTML =
       (d.phone ? row('phone', 'Номер телефона', d.phone, 'blue', `data-action="call-profile"`) : '') +
       (d.hours ? row('clock', 'График работы', d.hours, 'green', `data-info="${d.hours}"`) : '') +

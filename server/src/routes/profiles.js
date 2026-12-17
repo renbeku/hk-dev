@@ -131,7 +131,7 @@ export default async function (app) {
         WHERE s.doctor_id = $1 AND cp.published AND cp.nick IS NOT NULL AND u.status = 'active' ORDER BY u.display_name`, [p.user_id])).rows : [];
     const reviews = (await db.query(`SELECT rating, left(body, 600) AS body, created_at FROM reviews WHERE profile_id = $1 AND status = 'published' ORDER BY created_at DESC LIMIT 20`, [p.user_id])).rows;
     reply.header('Cache-Control', 'public, max-age=60');
-    return { kind: p.kind, nick: p.nick, name: p.display_name, plan: p.plan, verified: p.verified, celebrity: p.celebrity, specialty: p.specialty, city: p.city, experienceYears: p.experience_years,
+    return { kind: p.kind, nick: p.nick, name: p.display_name, plan: p.plan, verified: p.verified, celebrity: p.celebrity, specialty: p.specialty, specialtiesExtra: p.specialties_extra || [], city: p.city, experienceYears: p.experience_years,
       bio: p.bio, address: p.address, phone: p.public_phone, hours: p.hours, languages: p.languages, education: p.education, services: p.services,
       rating: p.rating ? Number(p.rating) : null, reviewsCount: p.reviews, reviews,
       avatar: m.find((x) => x.kind === 'avatar')?.url ?? null, gallery: m.filter((x) => x.kind === 'gallery').map((x) => x.url), staff, clinics };
@@ -147,7 +147,7 @@ export default async function (app) {
     const rows = (await db.query(
       `WITH cur AS (SELECT DISTINCT ON (user_id) user_id, plan_id FROM subscriptions WHERE effective_at <= now() ORDER BY user_id, effective_at DESC),
             rv AS (SELECT profile_id, count(*)::int n, round(avg(rating)::numeric, 1)::float avg FROM reviews WHERE status = 'published' GROUP BY profile_id)
-       SELECT p.user_id AS id, p.kind, u.display_name AS name, u.city, ${ONLINE('u')} AS online, p.nick, p.specialty, p.experience_years, p.address, p.public_phone, p.hours, p.bio, p.education,
+       SELECT p.user_id AS id, p.kind, u.display_name AS name, u.city, ${ONLINE('u')} AS online, p.nick, p.specialty, p.specialties_extra, p.experience_years, p.address, p.public_phone, p.hours, p.bio, p.education,
               p.verified, p.celebrity, coalesce(cur.plan_id, 'free') AS plan, coalesce(rv.n, 0) AS reviews, coalesce(rv.avg, 0) AS rating,
               ${AVATAR_URL('u')} AS avatar,
               CASE WHEN p.kind = 'clinic' THEN (SELECT coalesce(array_agg(s.doctor_id), '{}') FROM clinic_staff s JOIN users du ON du.id = s.doctor_id AND du.status = 'active' WHERE s.clinic_id = p.user_id) END AS staff
@@ -160,7 +160,7 @@ export default async function (app) {
         ORDER BY (p.user_id = $1) DESC, coalesce(pl.rank, 0) DESC, p.verified DESC, p.celebrity DESC,
                  coalesce(rv.avg, 0) DESC, coalesce(rv.n, 0) DESC, u.display_name LIMIT 2000`, [req.auth.user.id])).rows;
     reply.header('Cache-Control', 'no-store');
-    return rows.map((r) => ({ id: r.id, kind: r.kind, name: r.name, city: r.city || '', nick: r.nick || '', specialty: r.specialty || '', experience: r.experience_years,
+    return rows.map((r) => ({ id: r.id, kind: r.kind, name: r.name, city: r.city || '', nick: r.nick || '', specialty: r.specialty || '', specialtiesExtra: r.specialties_extra || [], experience: r.experience_years,
       address: r.address || '', phone: r.public_phone || '', hours: r.hours || '', bio: r.bio || '', education: r.education || [], verified: r.verified, celebrity: r.celebrity, plan: r.plan,
       reviews: r.reviews, rating: r.rating, avatar: r.avatar || null, staff: r.staff || [], me: r.id === req.auth.user.id, online: !!r.online }));
   });

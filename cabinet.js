@@ -309,16 +309,51 @@
     form.elements.sex.closest('.pi-row').hidden = pro;
     form.elements.name.placeholder = window.HK_ROLE === 'clinic' ? 'Название медцентра' : 'Только латинские буквы';
     document.querySelector('#screen-personal .pi-save').textContent = 'Отправить на проверку';
+    loadSpecs();
     loadChange();
     if (fresh !== false && window.hkRefreshMe) window.hkRefreshMe().then(() => { if (document.querySelector('#screen-personal.active,#screen-personal.on')) fillPersonal(false); });
   }
+  /* ---------- специальности врача: основная + до 4 дополнительных, меняются через модерацию ---------- */
+  let SPEC = { cur: [], draft: [], catalog: [] };
+  const specRows = () => document.querySelectorAll('#screen-personal .pi-spec');
+  function drawSpecs() {
+    const [main, ...extra] = SPEC.draft, opts = (list, sel) => list.map(n => `<option${n === sel ? ' selected' : ''}>${safe(n)}</option>`).join('');
+    const mainList = SPEC.catalog.includes(main) || !main ? SPEC.catalog : [main, ...SPEC.catalog];
+    $('piSpec0').innerHTML = (main ? '' : '<option value="" selected>Выберите специальность</option>') + opts(mainList, main);
+    $('piSpecChips').innerHTML = extra.length ? extra.map((n, i) => `<button type="button" class="spec-chip" data-spec-rm="${i + 1}" aria-label="Убрать ${safe(n)}">${safe(n)}<i>×</i></button>`).join('') : '<small class="spec-none">Нет — можно добавить до 4</small>';
+    const free = SPEC.catalog.filter(n => !SPEC.draft.includes(n));
+    $('piSpecAdd').innerHTML = '<option value="" selected>Выберите</option>' + opts(free);
+    $('piSpecAddL').hidden = extra.length >= 4 || !free.length || !main;
+  }
+  async function loadSpecs() {
+    const doc = window.HK_ROLE === 'doctor';
+    specRows().forEach(r => { r.hidden = !doc; });
+    if (!doc) return;
+    try {
+      const r = await fetch('/api/app/me/specialties', { credentials: 'same-origin' }); if (!r.ok) throw 0;
+      const j = await r.json(); SPEC = { cur: j.specialties || [], draft: [...(j.specialties || [])], catalog: j.catalog || [] };
+    } catch { specRows().forEach(r => { r.hidden = true; }); return; }
+    drawSpecs();
+  }
+  $('piSpec0').addEventListener('change', e => {
+    const v = e.target.value; if (!v) return;
+    SPEC.draft = [v, ...SPEC.draft.slice(1).filter(x => x !== v)]; drawSpecs(); window.hkHaptic && window.hkHaptic('select');
+  });
+  $('piSpecAdd').addEventListener('change', e => {
+    const v = e.target.value; if (!v || SPEC.draft.includes(v) || SPEC.draft.length >= 5) return;
+    SPEC.draft.push(v); drawSpecs(); window.hkHaptic && window.hkHaptic('select');
+  });
+  $('piSpecChips').addEventListener('click', e => {
+    const b = e.target.closest('[data-spec-rm]'); if (!b) return;
+    SPEC.draft.splice(+b.dataset.specRm, 1); drawSpecs(); window.hkHaptic && window.hkHaptic('light');
+  });
   async function loadChange() {
     const note = $('piNote');
     let r = null; try { const res = await fetch('/api/app/me/profile-change', { credentials: 'same-origin' }); if (res.ok) r = (await res.json()).request; } catch { }
     note.hidden = false; note.className = 'pi-note' + (r && r.status === 'pending' ? ' wait' : r && r.status === 'rejected' ? ' bad' : '');
     // Плашка: значок и заголовок строкой, под ними — каждое изменение отдельной строкой «что → на что».
-    const LBL = { login: 'Логин', name: 'Имя', city: 'Город', phone: 'Телефон', email: 'Почта', sex: 'Пол' };
-    const rows = r ? Object.entries(r.data || {}).map(([k, v]) => [LBL[k] || k, v]).concat(r.photo ? [['Фото', 'новое']] : r.removePhoto ? [['Фото', 'убрать']] : []) : [];
+    const LBL = { login: 'Логин', name: 'Имя', city: 'Город', phone: 'Телефон', email: 'Почта', sex: 'Пол', specialties: 'Специальности' };
+    const rows = r ? Object.entries(r.data || {}).map(([k, v]) => [LBL[k] || k, Array.isArray(v) ? v.join(', ') : v]).concat(r.photo ? [['Фото', 'новое']] : r.removePhoto ? [['Фото', 'убрать']] : []) : [];
     const ICO_WAIT = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
     const ICO_BAD = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 9l6 6M15 9l-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
     const ICO_INFO = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v5M12 8h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
@@ -423,10 +458,11 @@
     if (role === 'patient' && v('sex') && v('sex') !== PATIENT.sex) body.sex = v('sex');
     if (tel && v('phone') !== PATIENT.phone) { if (tel.length < 8) { toast('Проверьте номер телефона'); form.elements.phone.focus(); return; } body.phone = '+374' + tel.slice(-8); }
     if (v('email') && v('email') !== PATIENT.email) { if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v('email'))) { toast('Проверьте адрес почты'); form.elements.email.focus(); return; } body.email = v('email'); }
+    if (window.HK_ROLE === 'doctor' && SPEC.draft.length && SPEC.draft.join('\n') !== SPEC.cur.join('\n')) body.specialties = [...SPEC.draft];
     if (!Object.keys(body).length) { toast('Вы ничего не изменили'); return; }
     try {
       const r = await window.hkJson('POST', '/app/me/profile-change', body);
-      if (!r.ok) { const j = await r.json().catch(() => ({})); toast(r.status === 429 ? 'Слишком часто. Попробуйте позже' : j.error === 'login_taken' ? 'Этот логин уже занят' : j.error === 'login_reserved' ? 'Этот логин нельзя занять' : 'Проверьте данные'); return; }
+      if (!r.ok) { const j = await r.json().catch(() => ({})); toast(r.status === 429 ? 'Слишком часто. Попробуйте позже' : j.error === 'login_taken' ? 'Этот логин уже занят' : j.error === 'login_reserved' ? 'Этот логин нельзя занять' : j.error === 'bad_specialty' ? 'Выберите специальность из списка' : 'Проверьте данные'); return; }
       toast('Изменения отправлены на проверку модератору'); fillPersonal(false);
     } catch { toast('Нет связи с сервером'); }
   });

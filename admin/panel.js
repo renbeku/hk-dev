@@ -1217,7 +1217,7 @@ async function pgModeration(el) {
           h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Отклонить регистрацию', 'Причину увидит человек при попытке входа.', { danger: true, okLabel: 'Отклонить' }); if (reason) act(() => api('POST', `/registrations/${r.id}/reject`, { reason }), 'Регистрация отклонена').then(reload); } }, 'Отклонить')));
     })) : h('p', { class: 'muted' }, 'Новых заявок нет'));
   } else if (state.sub === 'changes') {
-    // Врач или медцентр сменил имя, город, телефон, почту или фото: изменения вступят в силу только после одобрения.
+    // Врач или медцентр сменил имя, город, телефон, почту, специальности или фото: изменения вступят в силу только после одобрения.
     const rows = await api('GET', '/profile-changes');
     el.append(h('div', { class: 'banner' }, 'Пациенты, врачи и медцентры меняют данные и фото только через проверку. Пока заявка не одобрена, везде остаются прежние данные. Дату рождения сами люди изменить не могут.'));
     const line = (k, from, to) => (to ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, k), h('span', {}, from ? h('s', { class: 'muted' }, from) : null, from ? ' → ' : '', h('b', {}, to))) : null);
@@ -1226,6 +1226,7 @@ async function pgModeration(el) {
       return h('div', { class: 'card reg-card' },
         h('div', { class: 'row', style: 'gap:10px;flex-wrap:nowrap' }, h('span', { class: 'avatar' }, initial(r.display_name)), h('span', {}, h('b', {}, r.display_name || 'Без имени'), h('div', { class: 'muted' }, (ROLE_RU[r.role] || 'Аккаунт') + ' · @' + (r.login || '') + ' · ' + fmt(r.created_at)))),
         h('div', { class: 'reg-lines' }, line('Логин', r.login, d.login), line('Имя', r.display_name, d.name), line('Город', r.city, d.city), line('Пол', r.sex, d.sex), line('Телефон', '', d.phone), line('Почта', '', d.email),
+          Array.isArray(d.specialties) ? line('Специальности', (r.specialties || []).join(', '), d.specialties.map((x, i) => i ? x : x + ' (основная)').join(', ')) : null,
           r.remove_photo ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, 'Фото'), h('b', {}, 'убрать фото')) : null),
         r.has_photo ? h('div', { style: 'margin:8px 0' }, h('span', { class: 'muted' }, 'Новое фото'), h('img', { src: `${BASE}/api/panel/profile-changes/${r.id}/photo`, alt: 'Новое фото', style: 'display:block;width:120px;height:120px;object-fit:cover;border-radius:50%;margin-top:6px' })) : null,
         h('div', { class: 'row two' },

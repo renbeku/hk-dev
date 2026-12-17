@@ -339,6 +339,9 @@
           <label class="pi-row"><span>Телефон</span><input name="phone" type="tel" inputmode="tel" autocomplete="tel"></label>
           <label class="pi-row"><span>Email</span><input name="email" type="email" inputmode="email" autocomplete="email"></label>
           <label class="pi-row"><span>Город</span><input name="city" autocomplete="address-level2"></label>
+          <label class="pi-row pi-spec" hidden><span>Основная специальность</span><select id="piSpec0" aria-label="Основная специальность"></select></label>
+          <div class="pi-row pi-spec" hidden><span>Дополнительные специальности</span><div class="spec-chips" id="piSpecChips"></div>
+            <label class="spec-add" id="piSpecAddL"><svg><use href="#i-plus"/></svg><b>Добавить специальность</b><select id="piSpecAdd" aria-label="Добавить специальность"></select></label></div>
         </form>
         <button class="pill glass pi-save" type="submit" form="piForm">Сохранить</button>
       </div>

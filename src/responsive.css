@@ -1456,3 +1456,17 @@ select.mf-in option{color:#000}
 .profile-name .nm-last{white-space:nowrap}
 .profile-name .nm-last .badge{display:inline-block;width:22PX;height:22PX;margin-left:6PX;vertical-align:-3PX}
 .profile-name .nm-last .badge:empty{display:none}
+
+/* ===== специальности врача на экране «Изменить данные» ===== */
+.pi-row.pi-spec select{font-weight:600}
+.spec-chips{display:flex;flex-wrap:wrap;gap:8PX;margin-top:8PX}
+.spec-chip{display:inline-flex;align-items:center;gap:8PX;height:34PX;padding:0 8PX 0 14PX;border:0;border-radius:999PX;color:#fff;font:inherit;font-size:14PX;font-weight:600;
+  background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.06));box-shadow:inset 0 0 0 1PX rgba(255,255,255,.18);max-width:100%}
+.spec-chip i{display:grid;place-items:center;width:22PX;height:22PX;border-radius:50%;background:rgba(255,255,255,.14);font-style:normal;font-size:15PX;line-height:1;opacity:.85}
+.spec-chip:active{transform:scale(.96)}
+.spec-none{display:block;font-size:13PX;color:var(--sub)}
+.spec-add{position:relative;display:flex!important;align-items:center;gap:8PX;height:40PX;margin-top:10PX;color:#ff9a4d;font-size:15PX;cursor:pointer}
+.spec-add[hidden]{display:none!important}
+.spec-add svg{width:20PX;height:20PX}
+.spec-add b{font-weight:600}
+.pi-row .spec-add select{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
