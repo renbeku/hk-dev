@@ -5,7 +5,7 @@ const API = BASE + '/api/panel';
 const fixU = (v) => (typeof v === 'string' ? (v.startsWith('/api/panel/') ? BASE + v : v)
   : Array.isArray(v) ? v.map(fixU) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fixU(x)])) : v);
 const ERR = {
-  staff_only: 'Это может только руководитель персонала.', head_only_owner: 'Главными админами управляет только супер админ.', not_self: 'Себе это изменить нельзя.', head_has_all: 'У главного админа и так все права.', already_head: 'Уже главный админ.', admins_only: 'Только для админов.', chat_disabled: 'Чат команды выключен.', chat_banned: 'Вам запрещено писать в чат.',
+  staff_only: 'Это может только руководитель персонала.', head_only_owner: 'Главными админами управляет только супер админ.', not_self: 'Себе это изменить нельзя.', head_has_all: 'У главного админа и так все права.', already_head: 'Уже главный админ.', admins_only: 'Только для админов.', chat_disabled: 'Чат команды выключен.', chat_banned: 'Вам запрещено писать в чат.', chat_forbidden: 'Этот чат вам недоступен.',
   nothing_to_approve: 'Товар уже проверен.', nothing_to_reject: 'Товар уже проверен.', not_published: 'Товар не в продаже.', not_blocked: 'Товар не заблокирован.',
   login_taken: 'Этот логин уже занят.', login_reserved: 'Этот логин служебный, его занять нельзя.', bad_login: 'Логин: 3–16 символов, латиница, цифры и _.',
   phone_taken: 'Этот телефон уже у другого аккаунта.', email_taken: 'Эта почта уже у другого аккаунта.', bad_birth: 'Проверьте дату рождения.', nothing_to_change: 'Вы ничего не изменили.', sex_patient_only: 'Пол указывается только у пациента.',
@@ -471,7 +471,7 @@ const PAGE_DEFS = {
   admins: { title: 'Управление', sub: 'главные админы, админы, модераторы и роли', icon: 'shield', ok: staffOk },
   payroll: { title: 'Зарплаты', sub: 'оклады, премии, штрафы и выплаты', icon: 'finance', ok: staffOk },
   mypay: { title: 'Моя зарплата', sub: 'оклад, начисления и штрафы', icon: 'finance', ok: (m) => !own(m) },
-  staffchat: { title: 'Чат команды', sub: 'общий чат админов', icon: 'list', ok: (m) => own(m) || !!m.head || m.staffChat },
+  staffchat: { title: 'Чат команды', sub: 'общий чат и чат главных админов', icon: 'list', ok: (m) => own(m) || !!m.head || m.staffChat },
   moderation: { title: 'Модерация', sub: 'проверка контента и документов', icon: 'check', ok: (m) => own(m) || ['moderate', 'complaints', 'verify_review'].some((p) => m.permissions.includes(p)) },
   records: { title: 'Записи', sub: 'приёмы: время, статус, участники', icon: 'calendar', ok: (m) => can(m, 'records') },
   tariffs: { title: 'Тарифы и акции', sub: 'настройка цен, комиссий и промо', icon: 'tag', ok: own },
@@ -527,7 +527,14 @@ async function render() {
   const seg = cur.pages.filter(visible);
   $app.replaceChildren(h('div', { class: 'shell' }, h('aside', { class: 'side' }, h('div', { class: 'brand' }, 'HealKap · панель'), tabs),
     h('div', { class: 'col' }, h('header', { class: 'top' }, h('img', { class: 'logo', src: 'assets/shield.png', alt: 'HealKap', width: 44, height: 44 }), state.page === 'home' ? h('div', { class: 'owner-name' }, state.me.panelTitle || '') : h('h1', {}, title), own(state.me) ? topActions() : h('div', { class: 'top-acts' }, bellBtn())), main)));
-  if (seg.length > 1) main.append(h('div', { class: 'tabsub pages' }, seg.map((p) => h('button', { class: 'chip ' + (state.page === p ? 'on' : ''), onclick: () => go(p) }, PAGE_DEFS[p].title))));
+  if (seg.length > 1) {
+    // Вкладки раздела листаются вбок; активная всегда видна, у краёв — мягкое затухание.
+    const bar = h('div', { class: 'tabsub pages' }, seg.map((p) => h('button', { class: 'chip ' + (state.page === p ? 'on' : ''), onclick: () => go(p) }, PAGE_DEFS[p].title)));
+    const edges = () => { const m = bar.scrollWidth - bar.clientWidth; bar.classList.toggle('fl', bar.scrollLeft > 2); bar.classList.toggle('fr', m - bar.scrollLeft > 2); };
+    bar.addEventListener('scroll', edges, { passive: true });
+    main.append(bar);
+    requestAnimationFrame(() => { const on = bar.querySelector('.on'); if (on) bar.scrollLeft = Math.max(0, on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2); edges(); });
+  }
   if (state.me.cooldownUntil) main.append(h('div', { class: 'banner' }, `После смены ключей глобальные изменения закрыты до ${fmt(state.me.cooldownUntil)}.`));
   try { await PAGES[state.page](main); } catch (e) { main.append(h('div', { class: 'banner red' }, e.message)); }
 }
@@ -924,8 +931,12 @@ async function pgPayroll(el) {
   const d = await api('GET', '/staff/pay?month=' + month);
   const mi = h('input', { type: 'month', value: month, max: new Date().toISOString().slice(0, 7) });
   mi.addEventListener('change', () => { if (mi.value) { state.payMonth = mi.value; reload(); } });
+  // Месяц — аккуратная «таблетка» в стиле панели; поверх лежит прозрачный системный выбор месяца.
+  const MON = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+  const [yy, mm] = month.split('-');
+  const pick = h('label', { class: 'month-pill', 'aria-label': 'Месяц' }, h('span', {}, `${MON[+mm - 1]} ${yy}`), mi);
   const t = d.totals;
-  el.append(h('div', { class: 'card' }, h('div', { class: 'row sp' }, h('h2', { style: 'margin:0' }, 'Бухгалтерия'), mi),
+  el.append(h('div', { class: 'card' }, h('div', { class: 'row sp', style: 'flex-wrap:nowrap' }, h('h2', { style: 'margin:0' }, 'Бухгалтерия'), pick),
     h('div', { class: 'grid', style: 'margin-top:10px' }, [['Фонд окладов', t.payroll], ['Оклады за месяц', t.salary], ['Премии', t.bonus], ['Штрафы', t.fine], ['Выплачено', t.payout], ['К выплате всего', t.balance]].map(([k, v]) => h('div', { class: 'card stat money' }, h('b', {}, rub(v)), h('span', { class: 'muted' }, k)))),
     h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: async () => { const r = await askReason('Начислить оклады', `Оклад за ${month.split('-').reverse().join('.')} начислится всем, кем вы руководите. Повторно за этот месяц не начисляется.`); if (!r) return; const x = await act(() => api('POST', '/staff/payroll', { month, reason: r })); if (x) { toast(x.people ? `Начислено ${x.people} сотрудникам: ${rub(x.total)}` : 'Всем уже начислено'); reload(); } } }, 'Начислить оклады за месяц')));
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Сотрудники'), d.staff.length ? h('div', { class: 'list' }, d.staff.map((s) => h('div', {},
@@ -981,31 +992,35 @@ async function membersCard(el, d) {
     m.can_manage ? (m.banned ? h('button', { class: 'btn sm', onclick: async () => { if (await unbanMember(m)) reload(); } }, 'Разрешить') : h('button', { class: 'btn sm danger', onclick: async () => { if (await banMember(m)) reload(); } }, 'Запретить писать')) : null))) : h('p', { class: 'muted' }, 'Пока нет админов')));
 }
 let chatTimer = null;
+// Чаты: «Команда» — все админы и супер админ; «Главные админы» — супер админ и главные. Супер админ видит и пишет во все.
 async function pgStaffChat(el) {
   clearInterval(chatTimer);
-  if (own(state.me)) {
-    const d = await api('GET', '/staff/chat/members');
-    el.append(h('div', { class: 'card' }, h('div', { class: 'row sp' }, h('span', {}, h('b', {}, 'Чат команды'), h('div', { class: 'muted' }, 'Общий чат админов. Вы в нём не участвуете и не читаете его, но можете выключить чат и запретить писать участникам.')),
-      h('button', { class: 'btn ' + (d.enabled ? 'danger' : 'primary'), onclick: async () => { if (await act(() => api('PUT', '/staff/chat/settings', { enabled: !d.enabled }), d.enabled ? 'Чат выключен' : 'Чат включён')) reload(); } }, d.enabled ? 'Выключить' : 'Включить'))));
-    return membersCard(el, d);
+  const owner = own(state.me), boss = owner || !!state.me.head;
+  const ch = boss && state.chatCh === 'heads' ? 'heads' : 'team';
+  if (boss) el.append(chips([['team', 'Команда'], ['heads', 'Главные админы']], ch, (id) => { state.chatCh = id; reload(); }));
+  if (owner && ch === 'team') {
+    const on = state.me.staffChat;
+    el.append(h('div', { class: 'card' }, h('div', { class: 'row sp' }, h('span', {}, h('b', {}, on ? 'Чат команды включён' : 'Чат команды выключен'), h('div', { class: 'muted' }, on ? 'Пишут все админы. Вы видите все сообщения и можете писать.' : 'Админы его не видят. Вы видите историю и можете писать.')),
+      h('button', { class: 'btn ' + (on ? 'danger' : 'primary'), onclick: async () => { if (await act(() => api('PUT', '/staff/chat/settings', { enabled: !on }), on ? 'Чат выключен' : 'Чат включён')) { state.me.staffChat = !on; reload(); } } }, on ? 'Выключить' : 'Включить'))));
   }
-  const box = h('div', { class: 'sc-list' }), input = h('textarea', { rows: 1, maxlength: 2000, placeholder: 'Сообщение команде' }), send = h('button', { class: 'btn primary' }, 'Отправить');
+  if (ch === 'heads') el.append(h('p', { class: 'muted', style: 'margin:0 0 8px' }, 'Чат супер админа и главных админов. Обычные админы его не видят.'));
+  const box = h('div', { class: 'sc-list' }), input = h('textarea', { rows: 1, maxlength: 2000, placeholder: ch === 'heads' ? 'Сообщение главным админам' : 'Сообщение команде' }), send = h('button', { class: 'btn primary' }, 'Отправить');
   const banBar = h('div', { class: 'banner red', style: 'display:none' });
   const wrap = h('div', { class: 'card sc' }, banBar, box, h('div', { class: 'sc-form' }, input, send));
   el.append(wrap);
-  let last = 0, me = null, canMod = false;
-  const msg = (m) => h('div', { class: 'sc-msg' + (m.mine ? ' mine' : '') }, m.mine ? null : avatarNode(m.avatar_v ? `${API}/avatar/${m.user_id}?v=${m.avatar_v}` : null, m.name),
-    h('div', { class: 'sc-b' }, m.mine ? null : h('div', { class: 'sc-who' }, h('b', {}, m.name || 'Удалён'), m.head ? h('span', { class: 'status gold' }, 'Главный') : m.title ? h('span', { class: 'muted' }, m.title) : null),
+  let last = 0;
+  const msg = (m) => h('div', { class: 'sc-msg' + (m.mine ? ' mine' : '') + (m.owner ? ' owner' : '') }, m.mine ? null : avatarNode(m.avatar_v ? `${API}/avatar/${m.user_id}?v=${m.avatar_v}` : null, m.name),
+    h('div', { class: 'sc-b' }, m.mine ? null : h('div', { class: 'sc-who' }, h('b', {}, m.name || 'Удалён'), m.owner ? null : m.head ? h('span', { class: 'status gold' }, 'Главный') : m.title ? h('span', { class: 'muted' }, m.title) : null),
       h('div', { class: 'sc-t' }, m.body), h('div', { class: 'sc-time' }, new Date(m.created_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }))));
   async function poll() {
     if (!wrap.isConnected) return clearInterval(chatTimer);
-    let d; try { d = await api('GET', '/staff/chat?after=' + last); } catch { return; }
-    if (!d.enabled) { clearInterval(chatTimer); wrap.replaceChildren(h('p', { class: 'muted', style: 'margin:0' }, 'Чат команды выключен супер админом.')); return; }
-    me = d.me; canMod = d.canModerate;
+    let d; try { d = await api('GET', `/staff/chat?channel=${ch}&after=${last}`); } catch { return; }
+    if (!d.enabled && !owner) { clearInterval(chatTimer); wrap.replaceChildren(h('p', { class: 'muted', style: 'margin:0' }, 'Чат команды выключен супер админом.')); return; }
     banBar.style.display = d.ban ? '' : 'none'; if (d.ban) banBar.textContent = d.ban.until ? `Вам запрещено писать до ${fmt(d.ban.until)}` : 'Вам запрещено писать в чат';
     input.disabled = send.disabled = !!d.ban;
     if (d.messages.length) {
       const near = box.scrollHeight - box.scrollTop - box.clientHeight < 80 || !last;
+      box.querySelector('.sc-empty')?.remove();
       box.append(...d.messages.map(msg)); last = d.messages.at(-1).id;
       if (near) box.scrollTop = box.scrollHeight;
     } else if (!last && !box.children.length) box.append(h('p', { class: 'muted sc-empty' }, 'Сообщений пока нет — напишите первым.'));
@@ -1013,14 +1028,14 @@ async function pgStaffChat(el) {
   const doSend = async () => {
     const t = input.value.trim(); if (!t) return;
     send.disabled = true;
-    try { await api('POST', '/staff/chat', { body: t }); input.value = ''; box.querySelector('.sc-empty')?.remove(); hap('light'); await poll(); } catch (e) { toast(e.message); }
+    try { await api('POST', '/staff/chat', { body: t, channel: ch }); input.value = ''; hap('light'); await poll(); } catch (e) { toast(e.message); }
     send.disabled = false; input.focus();
   };
   send.onclick = doSend;
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doSend(); } });
   await poll();
   chatTimer = setInterval(() => { if (document.visibilityState === 'visible') poll(); }, 3000);
-  if (canMod) membersCard(el, await api('GET', '/staff/chat/members'));
+  if (boss) membersCard(el, await api('GET', '/staff/chat/members'));
 }
 
 const REC_ST = { pending: ['Ожидает', 'gold'], confirmed: ['Подтверждена', 'green'], done: ['Завершена', ''], cancelled: ['Отменена', 'red'] };
@@ -1317,17 +1332,22 @@ async function pgSubs(el) {
   const out = h('div');
   const loadAccounts = async () => {
     const rows = await api('GET', '/billing/accounts?q=' + encodeURIComponent(search.value));
-    out.replaceChildren(h('div', { class: 'card list' }, rows.map((a) => h('div', { class: 'row sp' }, h('span', {}, a.display_name, ' ', h('span', { class: 'badge' }, a.plan + (PLAN_BADGE[a.plan] ? ' · ' + PLAN_BADGE[a.plan] : '')), a.verified ? h('span', { class: 'badge green' }, 'Проверено') : null), h('button', { class: 'btn sm', onclick: () => planModal(a, plans).then((ok) => ok && loadAccounts()) }, 'Тариф')))));
+    out.replaceChildren(rows.length ? h('div', { class: 'card list acc-list' }, rows.map((a) => h('div', { class: 'acc-row' },
+      h('div', { class: 'acc-t' }, h('b', { title: a.display_name }, a.display_name),
+        h('div', { class: 'acc-tags' }, h('span', { class: 'badge plan-' + a.plan }, (PLAN_BADGE[a.plan] || a.plan) + ' · ' + a.plan), a.verified ? h('span', { class: 'badge green' }, 'Проверено') : null)),
+      h('button', { class: 'btn sm', onclick: () => planModal(a, plans).then((ok) => ok && loadAccounts()) }, 'Тариф')))) : h('div', { class: 'card muted' }, 'Никого не нашли'));
   };
   search.addEventListener('input', () => loadAccounts());
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Аккаунты'), search), out);
   // Возможности тарифов — настраиваются здесь.
-  const grid = h('div', { class: 'tablewrap' }, h('table', {}, h('tr', {}, h('th', {}, 'Возможность'), plans.map((p) => h('th', {}, p.name))),
-    features.map((f) => h('tr', {}, h('td', {}, f.title, f.protected ? h('div', { class: 'muted' }, 'защищена') : null), plans.map((p) => {
+  // Сетка возможностей: на широком экране — таблица, на телефоне — карточка на каждую возможность с колонками всех тарифов.
+  const grid = h('div', { class: 'fgrid', style: '--n:' + plans.length },
+    h('div', { class: 'frow fhead' }, h('div', { class: 'ft' }, 'Возможность'), plans.map((p) => h('div', { class: 'fc' }, p.name))),
+    features.map((f) => h('div', { class: 'frow' }, h('div', { class: 'ft' }, f.title, f.protected ? h('small', {}, 'защищена') : null), plans.map((p) => {
       const v = values.find((x) => x.plan_id === p.id && x.feature_key === f.key)?.value;
-      const inp = f.value_type === 'bool' ? h('input', { type: 'checkbox', checked: v === true, disabled: f.protected, 'data-plan': p.id, 'data-key': f.key, 'data-type': 'bool' }) : h('input', { type: 'number', value: v ?? 0, min: 0, style: 'width:80px;min-height:36px', disabled: f.protected, 'data-plan': p.id, 'data-key': f.key, 'data-type': 'int' });
-      return h('td', {}, inp);
-    })))));
+      const inp = f.value_type === 'bool' ? h('input', { type: 'checkbox', checked: v === true, disabled: f.protected, 'data-plan': p.id, 'data-key': f.key, 'data-type': 'bool', 'aria-label': f.title + ' — ' + p.name }) : h('input', { type: 'number', inputmode: 'numeric', value: v ?? 0, min: 0, disabled: f.protected, 'data-plan': p.id, 'data-key': f.key, 'data-type': 'int', 'aria-label': f.title + ' — ' + p.name });
+      return h('label', { class: 'fc' }, h('span', { class: 'fp' }, p.name), inp);
+    }))));
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Возможности тарифов'), h('p', { class: 'muted' }, 'Отметьте, что входит в каждый тариф, и нажмите «Сохранить возможности». Нужна причина и повторная проверка ключом.'), grid,
     h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: async () => {
       const r = await askReason('Изменить возможности тарифов', 'Глобальное изменение: нужна повторная проверка.'); if (!r) return;

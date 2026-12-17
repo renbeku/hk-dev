@@ -285,7 +285,11 @@ function fillProfile(d) {
   $id('pFav').classList.toggle('liked', FAV.has(d.id));
   curDoc = d;
   $id('pAvatar').innerHTML = avaHTML(d) + (d.online ? '<i class="dot-online"></i>' : '');
-  $id('pName').innerHTML = d.full;   // уже экранировано при загрузке справочника
+  // Имя переносится по словам, а галочка «приклеена» к последнему слову — не уезжает к краю экрана.
+  const pb = $id('pBadge'), nm = $id('pName'); nm.parentNode.appendChild(pb);
+  const words = String(d.full).trim().split(/\s+/), last = words.pop();   // уже экранировано при загрузке справочника
+  nm.innerHTML = (words.length ? words.join(' ') + ' ' : '') + `<span class="nm-last">${last}</span>`;
+  nm.querySelector('.nm-last').appendChild(pb);
   $id('pBadge').innerHTML = d.uid && !d.verified ? (d.celebrity ? '<use href="#i-verified-media"/>' : '') : `<use href="#i-verified-${d.plan}"/>`;
   $id('pNick').textContent = d.nick ? '@' + d.nick : '';   // без значка тарифа
   $id('pSub').innerHTML = `${subOf(d)}, рейтинг ${rate(d)}`;
