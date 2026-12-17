@@ -195,6 +195,8 @@
 
         <div class="set-group glass">
           <button class="set-row pro-only" data-action="cab" data-cab="schedule"><span class="set-ico"><svg><use href="#i-calendar"/></svg></span><b>Мой график</b><small id="cntSched"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
+          <button class="set-row pro-only" data-action="cab" data-cab="myproducts"><span class="set-ico"><svg><use href="#i-bag"/></svg></span><b>Мои товары</b><small id="cntMyProd"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
+          <button class="set-row pro-only" data-action="cab" data-cab="sales"><span class="set-ico"><svg><use href="#i-docs"/></svg></span><b>Заказы покупателей</b><small id="cntSales"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row" data-action="cab" data-cab="appointments"><span class="set-ico"><svg><use href="#i-calendar"/></svg></span><b>Мои записи</b><small id="cntAppt"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row pro-only" data-action="cab" data-cab="diplomas"><span class="set-ico"><svg><use href="#i-folder"/></svg></span><b>Дипломы и сертификаты</b><small id="cntDipl"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row patient-only" data-action="cab" data-cab="mydocs"><span class="set-ico"><svg><use href="#i-folder"/></svg></span><b>Мои документы</b><small id="cntDocs"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
@@ -266,6 +268,29 @@
           <button class="icon-btn glass" data-action="market" aria-label="Маркетплейс"><svg><use href="#i-bag"/></svg></button>
         </header>
         <div id="ordList"></div>
+      </div>
+    </section>
+
+    <section class="screen cab" id="screen-myproducts" data-screen="myproducts">
+      <div class="scroll">
+        <header class="topbar">
+          <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
+          <h1 class="set-title">Мои товары</h1>
+          <button class="icon-btn glass" id="mpAdd" aria-label="Добавить товар"><svg><use href="#i-plus"/></svg></button>
+        </header>
+        <div id="mpBody"></div>
+      </div>
+    </section>
+
+    <section class="screen cab" id="screen-sales" data-screen="sales">
+      <div class="scroll">
+        <header class="topbar">
+          <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
+          <h1 class="set-title">Заказы покупателей</h1>
+          <button class="icon-btn glass" data-action="cab" data-cab="myproducts" aria-label="Мои товары"><svg><use href="#i-bag"/></svg></button>
+        </header>
+        <div class="seg glass sl-seg" id="slSeg"><button class="seg-btn on" data-sl="active">Активные</button><button class="seg-btn" data-sl="closed">Завершённые</button></div>
+        <div id="slBody"></div>
       </div>
     </section>
 
@@ -518,6 +543,7 @@
 <script src="sheets.js"></script>
 <script src="schedule.js"></script>
 <script src="notifs.js"></script>
+<script src="seller.js"></script>
 <script src="auth.js"></script>
 <script src="liquid.js"></script>
 <script src="pwa.js"></script>

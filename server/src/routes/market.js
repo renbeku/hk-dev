@@ -1,0 +1,389 @@
+// Маркетплейс HealKap: товары и чекапы врачей и медцентров, их модерация и заказы.
+//
+// Кто публикует: только врач или медцентр с действующим аккаунтом, если тариф (или личная настройка владельца) даёт
+// возможность «marketplace.publish», и в пределах «marketplace.items» (Бесплатный — 0, Light — 10, Pro — 100).
+// Пациенты, админы и владелец товары не публикуют.
+// Модерация: каждый новый товар и каждое изменение проверяет модератор (право «moderate»). Пока изменения
+// опубликованного товара на проверке, покупатели видят прежнюю версию. Отказ и блокировка — всегда с причиной.
+// Видимость: товар в витрине, только если он одобрен, не снят продавцом, продавец активен, право публикации у него
+// есть сейчас и товар входит в лимит тарифа. Потерял право (сменился тариф, блокировка) — товары скрываются, не удаляются.
+// Связь продавца и покупателя — только через HealKap: телефоны, ссылки и мессенджеры в товаре не принимаются.
+// Заказ: один продавец — один заказ, позиции хранятся снимком, оплата при получении (онлайн-оплаты на платформе нет).
+import { audit, tx, HttpError, validateReason } from '../lib.js';
+import { notify } from '../notify.js';
+import { sniff } from './hk-messages.js';
+import { AVATAR_URL } from './app-avatar.js';
+
+const uuid = { type: 'string', format: 'uuid' };
+const idParams = { type: 'object', properties: { id: uuid } };
+const PHOTO_MAX = 2 * 1024 * 1024, PHOTOS = 6;
+export const CATEGORIES = ['Уход за зубами', 'Отбеливание', 'Гигиена', 'Уход за кожей', 'Витамины', 'Ортопедия', 'Приборы', 'Медтехника', 'Чекапы', 'Другое'];
+export const MARKET_RULES = [
+  'Публикуют только врачи и медцентры на тарифе Light (до 10 товаров) или Pro (до 100 товаров).',
+  'Только товары и услуги для здоровья и ухода, связанные с вашей практикой. Чекапы — комплексные обследования, которые проходят у вас.',
+  'Нельзя: рецептурные и сильнодействующие препараты, товары без обязательной регистрации или сертификата, подделки, услуги без лицензии.',
+  'Фото — настоящие фото товара, без чужих логотипов, водяных знаков и контактов.',
+  'В названии и описании нет телефонов, ссылок и мессенджеров: покупатель пишет вам в чат HealKap.',
+  'Цена — настоящая. «Старая цена» — только если товар действительно продавался дороже.',
+  'Каждый новый товар и каждое изменение проверяет модератор. Пока изменения на проверке, покупатели видят прежнюю версию.',
+];
+
+// Контакты в тексте товара: ссылки, почта, телефоны, мессенджеры.
+const CONTACT_RE = [
+  /https?:\/\/|www\.|\b[a-z0-9-]{2,}\.(?:ru|am|com|net|org|info|me|io|рф)\b/i,
+  /[^\s@]+@[^\s@]+\.[a-z]{2,}/i,
+  /(?:\+|\b0|\b8)[\s\-()]*\d(?:[\s\-()]*\d){7,}/,
+  /t\.me|telegram|телеграм|whats\s?app|вотсап|ватсап|viber|вайбер|instagram|инстаграм/i,
+];
+const hasContacts = (...t) => t.some((s) => s && CONTACT_RE.some((re) => re.test(s)));
+
+/** SQL-условие: товар p (продавец u) виден в витрине. */
+export const LIVE = (p = 'p', u = 'u') => `${p}.status = 'published' AND NOT ${p}.hidden AND ${u}.status = 'active' AND ${u}.role IN ('doctor','clinic')
+  AND hk_feature(${p}.seller_id, 'marketplace.publish') = 'true'::jsonb
+  AND (SELECT count(*) FROM products p2 WHERE p2.seller_id = ${p}.seller_id AND p2.status = 'published' AND NOT p2.hidden
+        AND (p2.published_at, p2.id) < (${p}.published_at, ${p}.id))
+      < coalesce((hk_feature(${p}.seller_id, 'marketplace.items') #>> '{}')::int, 0)`;
+
+const productBody = {
+  type: 'object', additionalProperties: false, required: ['title', 'category', 'price', 'photos'],
+  properties: {
+    kind: { enum: ['product', 'checkup'] },
+    title: { type: 'string', minLength: 3, maxLength: 120 },
+    category: { enum: CATEGORIES },
+    price: { type: 'integer', minimum: 1, maximum: 100000000 },
+    oldPrice: { type: ['integer', 'null'], minimum: 2, maximum: 100000000 },
+    descr: { type: 'string', maxLength: 3000 },
+    specs: { type: 'array', maxItems: 12, items: { type: 'array', minItems: 2, maxItems: 2, items: { type: 'string', minLength: 1, maxLength: 80 } } },
+    inStock: { type: 'boolean' }, delivery: { type: 'boolean' }, pickup: { type: 'boolean' },
+    photos: { type: 'array', minItems: 1, maxItems: PHOTOS, uniqueItems: true, items: uuid },
+  },
+};
+
+export default async function (app) {
+  const { db } = app;
+  const auth = () => app.appAuth();
+  const mod = () => app.panel({ perm: 'moderate' });
+
+  /** Может ли аккаунт публиковать и сколько: { can, limit, used, reason }. */
+  async function sellerState(q, uid) {
+    const u = (await q.query(`SELECT role, status, hk_feature(id, 'marketplace.publish') AS pub, coalesce((hk_feature(id, 'marketplace.items') #>> '{}')::int, 0) AS lim
+      FROM users WHERE id = $1`, [uid])).rows[0];
+    const used = (await q.query('SELECT count(*)::int n FROM products WHERE seller_id = $1', [uid])).rows[0].n;
+    let reason = null;
+    if (!u || (u.role !== 'doctor' && u.role !== 'clinic')) reason = 'not_pro';
+    else if (u.status !== 'active') reason = 'account_inactive';
+    else if (u.pub !== true) reason = 'not_in_plan';
+    else if (u.lim < 1) reason = 'not_in_plan';
+    return { can: !reason, limit: u ? u.lim : 0, used, reason };
+  }
+
+  /** Проверка данных товара; возвращает нормализованный объект. */
+  async function clean(q, uid, b) {
+    const kind = b.kind || 'product';
+    const d = {
+      kind, title: b.title.trim().replace(/\s+/g, ' '), category: kind === 'checkup' ? 'Чекапы' : b.category,
+      price: b.price, old_price: b.oldPrice || null, descr: (b.descr || '').trim(),
+      specs: (b.specs || []).map(([k, v]) => [k.trim(), v.trim()]).filter(([k, v]) => k && v),
+      in_stock: b.inStock !== false,
+      // Чекап проходят у продавца: только «на месте» (самовывоз), без доставки.
+      delivery: kind === 'checkup' ? false : b.delivery !== false, pickup: kind === 'checkup' ? true : b.pickup !== false,
+      photos: b.photos,
+    };
+    if (d.title.length < 3) throw new HttpError(400, 'bad_title');
+    if (d.old_price !== null && d.old_price <= d.price) throw new HttpError(400, 'bad_old_price');
+    if (!d.delivery && !d.pickup) throw new HttpError(400, 'no_ship_option');
+    if (hasContacts(d.title, d.descr, ...d.specs.flat())) throw new HttpError(400, 'contacts_not_allowed');
+    const own = (await q.query('SELECT id FROM product_photos WHERE id = ANY($1) AND owner_id = $2', [d.photos, uid])).rows.length;
+    if (own !== d.photos.length) throw new HttpError(400, 'bad_photos');
+    return d;
+  }
+  const FIELDS = ['kind', 'title', 'category', 'price', 'old_price', 'descr', 'specs', 'in_stock', 'delivery', 'pickup'];
+  const setFields = (q, id, d) => q.query(`UPDATE products SET kind=$2, title=$3, category=$4, price=$5, old_price=$6, descr=$7, specs=$8, in_stock=$9, delivery=$10, pickup=$11, updated_at=now() WHERE id=$1`,
+    [id, ...FIELDS.map((k) => (k === 'specs' ? JSON.stringify(d[k]) : d[k]))]);
+  /** Привязать фото к товару как текущую версию: лишние стираются, порядок — как в списке. */
+  async function setLivePhotos(q, pid, ids) {
+    await q.query('DELETE FROM product_photos WHERE product_id = $1 AND NOT (id = ANY($2))', [pid, ids]);
+    for (const [i, id] of ids.entries()) await q.query('UPDATE product_photos SET product_id = $1, pos = $2, live = true WHERE id = $3', [pid, i, id]);
+  }
+
+  // Карточка товара для витрины и списков.
+  const SELLER = `u.id AS seller_uid, u.display_name AS seller_name, u.login AS seller_login, ${AVATAR_URL('u')} AS seller_avatar,
+    coalesce(pr.verified, false) AS seller_verified, hk_feature(p.seller_id, 'capsule.priority') = 'true'::jsonb AS promo`;
+  const photosOf = (p, live = true) => `coalesce((SELECT json_agg(ph.id ORDER BY ph.pos) FROM product_photos ph WHERE ph.product_id = ${p}.id AND ph.live = ${live}), '[]')`;
+  const card = (r) => ({
+    id: r.id, kind: r.kind, title: r.title, category: r.category, price: r.price, oldPrice: r.old_price, descr: r.descr, specs: r.specs,
+    inStock: r.in_stock, delivery: r.delivery, pickup: r.pickup, photos: r.photos, publishedAt: r.published_at,
+    seller: { uid: r.seller_uid, name: r.seller_name, login: r.seller_login, avatar: r.seller_avatar, verified: r.seller_verified }, promo: r.promo,
+  });
+
+  // ---- Витрина: видна всем, и без входа ----
+  app.get('/public/market', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async () => {
+    const rows = (await db.query(`SELECT p.*, ${SELLER}, ${photosOf('p')} AS photos
+      FROM products p JOIN users u ON u.id = p.seller_id LEFT JOIN profiles pr ON pr.user_id = u.id
+      WHERE ${LIVE()} ORDER BY p.published_at DESC LIMIT 500`)).rows;
+    return { categories: CATEGORIES, products: rows.map(card) };
+  });
+  app.get('/public/market/rules', async () => ({ rules: MARKET_RULES, categories: CATEGORIES }));
+  const sendPhoto = (reply, r) => reply.header('Content-Type', r.mime).header('X-Content-Type-Options', 'nosniff')
+    .header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'public, max-age=86400, immutable').send(r.data);
+  app.get('/public/market/photo/:id', { config: { rateLimit: { max: 600, timeWindow: '1 minute' } }, schema: { params: idParams } }, async (req, reply) => {
+    const r = (await db.query(`SELECT ph.mime, ph.data FROM product_photos ph JOIN products p ON p.id = ph.product_id JOIN users u ON u.id = p.seller_id
+      WHERE ph.id = $1 AND ph.live AND ${LIVE()}`, [req.params.id])).rows[0];
+    if (!r) throw new HttpError(404, 'not_found');
+    return sendPhoto(reply, r);
+  });
+
+  // ---- Продавец ----
+  app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: PHOTO_MAX + 1024 }, (req, body, done) => done(null, body));
+  // Фото товара: сначала загружается, потом указывается в товаре. Своё фото продавец видит всегда (и на проверке).
+  app.post('/app/market/photos', { onRequest: auth(), bodyLimit: PHOTO_MAX + 1024, config: { rateLimit: { max: 40, timeWindow: '1 minute' } } }, async (req) => {
+    const s = await sellerState(db, req.auth.user.id);
+    if (!s.can) throw new HttpError(403, s.reason);
+    if (!Buffer.isBuffer(req.body) || req.body.length > PHOTO_MAX) throw new HttpError(400, 'bad_media');
+    const t = sniff(req.body, 'x.jpg');
+    if (!t || t.kind !== 'image' || t.mime === 'image/gif') throw new HttpError(400, 'bad_media');
+    await db.query(`DELETE FROM product_photos WHERE product_id IS NULL AND created_at < now() - interval '1 day'`);
+    const n = (await db.query('SELECT count(*)::int n FROM product_photos WHERE owner_id = $1 AND product_id IS NULL', [req.auth.user.id])).rows[0].n;
+    if (n >= 30) throw new HttpError(429, 'too_many_photos');
+    return { id: (await db.query('INSERT INTO product_photos(owner_id, mime, data) VALUES($1,$2,$3) RETURNING id', [req.auth.user.id, t.mime, req.body])).rows[0].id };
+  });
+  app.get('/app/market/photo/:id', { preHandler: auth(), config: { rateLimit: { max: 600, timeWindow: '1 minute' } }, schema: { params: idParams } }, async (req, reply) => {
+    const r = (await db.query('SELECT mime, data FROM product_photos WHERE id = $1 AND owner_id = $2', [req.params.id, req.auth.user.id])).rows[0];
+    if (!r) throw new HttpError(404, 'not_found');
+    return reply.header('Content-Type', r.mime).header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'private, max-age=3600').send(r.data);
+  });
+
+  // Мои товары: все статусы, изменения на проверке, сверх лимита тарифа.
+  app.get('/app/market/my', { preHandler: auth() }, async (req) => {
+    const uid = req.auth.user.id;
+    const state = await sellerState(db, uid);
+    const rows = (await db.query(`SELECT p.*, ${photosOf('p')} AS photos, ${photosOf('p', false)} AS draft_photos,
+        (SELECT count(*)::int FROM orders o WHERE o.seller_id = p.seller_id AND o.status NOT IN ('done','cancelled') AND o.items @> jsonb_build_array(jsonb_build_object('id', p.id::text))) AS open_orders,
+        (p.status = 'published' AND NOT p.hidden AND (SELECT count(*) FROM products p2 WHERE p2.seller_id = p.seller_id AND p2.status = 'published' AND NOT p2.hidden
+          AND (p2.published_at, p2.id) < (p.published_at, p.id)) >= $2) AS over_limit
+      FROM products p WHERE p.seller_id = $1 ORDER BY p.created_at DESC`, [uid, state.limit])).rows;
+    return {
+      ...state, rules: MARKET_RULES, categories: CATEGORIES,
+      products: rows.map((r) => ({
+        ...card({ ...r, seller_uid: uid }), status: r.status, hidden: r.hidden, note: r.note, overLimit: r.over_limit, openOrders: r.open_orders,
+        draft: r.draft ? { ...r.draft, photos: r.draft.photos || r.draft_photos } : null, submittedAt: r.submitted_at, createdAt: r.created_at,
+      })),
+    };
+  });
+
+  app.post('/app/market/products', { preHandler: auth(), config: { rateLimit: { max: 20, timeWindow: '1 minute' } }, schema: { body: productBody } }, async (req) => {
+    const uid = req.auth.user.id;
+    return tx(db, async (q) => {
+      await q.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [uid]);   // счётчик лимита без гонок
+      const s = await sellerState(q, uid);
+      if (!s.can) throw new HttpError(403, s.reason);
+      if (s.used >= s.limit) throw new HttpError(403, 'items_limit', { limit: s.limit });
+      const d = await clean(q, uid, req.body);
+      if ((await q.query('SELECT 1 FROM product_photos WHERE id = ANY($1) AND product_id IS NOT NULL', [d.photos])).rowCount) throw new HttpError(400, 'bad_photos');
+      const id = (await q.query('INSERT INTO products(seller_id, title, category, price) VALUES($1,$2,$3,$4) RETURNING id', [uid, d.title, d.category, d.price])).rows[0].id;
+      await setFields(q, id, d);
+      await setLivePhotos(q, id, d.photos);
+      return { id, status: 'pending' };
+    });
+  });
+
+  // Изменение. Опубликованный товар: изменения ждут проверки отдельно, в витрине прежняя версия.
+  // Отклонённый, заблокированный или ещё не проверенный: исправления сразу уходят на (повторную) проверку.
+  app.put('/app/market/products/:id', { preHandler: auth(), config: { rateLimit: { max: 30, timeWindow: '1 minute' } }, schema: { params: idParams, body: productBody } }, async (req) => {
+    const uid = req.auth.user.id;
+    return tx(db, async (q) => {
+      const p = (await q.query('SELECT * FROM products WHERE id = $1 AND seller_id = $2 FOR UPDATE', [req.params.id, uid])).rows[0];
+      if (!p) throw new HttpError(404, 'not_found');
+      const s = await sellerState(q, uid);
+      if (!s.can) throw new HttpError(403, s.reason);
+      const d = await clean(q, uid, req.body);
+      if ((await q.query('SELECT 1 FROM product_photos WHERE id = ANY($1) AND product_id IS NOT NULL AND product_id <> $2', [d.photos, p.id])).rowCount) throw new HttpError(400, 'bad_photos');
+      if (p.status === 'published') {
+        // Фото новой версии: уже текущие остаются, новые привязываются как «на проверке».
+        await q.query(`DELETE FROM product_photos WHERE product_id = $1 AND NOT live AND NOT (id = ANY($2))`, [p.id, d.photos]);
+        await q.query(`UPDATE product_photos SET product_id = $1 WHERE id = ANY($2) AND product_id IS NULL`, [p.id, d.photos]);
+        const { photos, ...fields } = d;
+        await q.query(`UPDATE products SET draft = $2, note = NULL, submitted_at = now(), updated_at = now() WHERE id = $1`, [p.id, JSON.stringify({ ...fields, photos })]);
+        return { id: p.id, status: 'published', draft: true };
+      }
+      await setFields(q, p.id, d);
+      await setLivePhotos(q, p.id, d.photos);
+      await q.query(`UPDATE products SET status = 'pending', note = NULL, draft = NULL, submitted_at = now() WHERE id = $1`, [p.id]);
+      return { id: p.id, status: 'pending' };
+    });
+  });
+  // Снять с продажи / вернуть в продажу (без новой проверки: товар не менялся).
+  app.post('/app/market/products/:id/hide', { preHandler: auth(), schema: { params: idParams, body: { type: 'object', required: ['hidden'], additionalProperties: false, properties: { hidden: { type: 'boolean' } } } } }, async (req) => {
+    const r = await db.query('UPDATE products SET hidden = $3, updated_at = now() WHERE id = $1 AND seller_id = $2 RETURNING id', [req.params.id, req.auth.user.id, req.body.hidden]);
+    if (!r.rowCount) throw new HttpError(404, 'not_found');
+    return { ok: true };
+  });
+  // Отменить изменения на проверке — остаётся опубликованная версия.
+  app.post('/app/market/products/:id/draft/cancel', { preHandler: auth(), schema: { params: idParams } }, async (req) => tx(db, async (q) => {
+    const r = await q.query('UPDATE products SET draft = NULL WHERE id = $1 AND seller_id = $2 AND draft IS NOT NULL RETURNING id', [req.params.id, req.auth.user.id]);
+    if (!r.rowCount) throw new HttpError(404, 'not_found');
+    await q.query('DELETE FROM product_photos WHERE product_id = $1 AND NOT live', [req.params.id]);
+    return { ok: true };
+  }));
+  // Удалить товар. Заказы остаются: в них снимок названия и цены.
+  app.post('/app/market/products/:id/delete', { preHandler: auth(), schema: { params: idParams } }, async (req) => {
+    const r = await db.query('DELETE FROM products WHERE id = $1 AND seller_id = $2 RETURNING id', [req.params.id, req.auth.user.id]);
+    if (!r.rowCount) throw new HttpError(404, 'not_found');
+    return { ok: true };
+  });
+
+  // ---- Заказы ----
+  const orderBody = {
+    type: 'object', additionalProperties: false, required: ['items', 'ship'],
+    properties: {
+      items: { type: 'array', minItems: 1, maxItems: 50, items: { type: 'object', additionalProperties: false, required: ['id', 'qty'], properties: { id: uuid, qty: { type: 'integer', minimum: 1, maximum: 9 } } } },
+      ship: { enum: ['delivery', 'pickup'] }, addr: { type: 'string', maxLength: 300 }, comment: { type: 'string', maxLength: 500 },
+    },
+  };
+  app.post('/app/orders', { preHandler: auth(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } }, schema: { body: orderBody } }, async (req) => {
+    const uid = req.auth.user.id, b = req.body;
+    const addr = (b.addr || '').trim(), comment = (b.comment || '').trim() || null;
+    if (b.ship === 'delivery' && addr.length < 5) throw new HttpError(400, 'addr_required');
+    const qty = new Map();
+    for (const it of b.items) qty.set(it.id, Math.min(9, (qty.get(it.id) || 0) + it.qty));
+    return tx(db, async (q) => {
+      const rows = (await q.query(`SELECT p.id, p.title, p.price, p.kind, p.seller_id, p.in_stock, p.delivery, p.pickup, u.display_name AS seller_name
+        FROM products p JOIN users u ON u.id = p.seller_id WHERE p.id = ANY($1) AND ${LIVE()}`, [[...qty.keys()]])).rows;
+      if (rows.length !== qty.size) throw new HttpError(409, 'product_unavailable');
+      for (const p of rows) {
+        if (p.seller_id === uid) throw new HttpError(400, 'own_product', { title: p.title });
+        if (!p.in_stock) throw new HttpError(409, 'out_of_stock', { title: p.title });
+        if (!p[b.ship]) throw new HttpError(409, b.ship === 'delivery' ? 'no_delivery' : 'no_pickup', { title: p.title });
+      }
+      const bySeller = new Map();
+      for (const p of rows) { if (!bySeller.has(p.seller_id)) bySeller.set(p.seller_id, []); bySeller.get(p.seller_id).push(p); }
+      const buyer = (await q.query('SELECT display_name FROM users WHERE id = $1', [uid])).rows[0]?.display_name || 'Покупатель';
+      const out = [];
+      for (const [sid, ps] of bySeller) {
+        const items = ps.map((p) => ({ id: p.id, title: p.title, kind: p.kind, price: p.price, qty: qty.get(p.id) }));
+        const total = items.reduce((s, x) => s + x.price * x.qty, 0);
+        const o = (await q.query('INSERT INTO orders(buyer_id, seller_id, items, total, ship, addr, comment) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id, no',
+          [uid, sid, JSON.stringify(items), total, b.ship, b.ship === 'delivery' ? addr : null, comment])).rows[0];
+        await notify(q, app, sid, { kind: 'order_new', title: `Новый заказ HK-${o.no}`, body: `${buyer}: ${items.map((x) => x.title + (x.qty > 1 ? ' × ' + x.qty : '')).join(', ')}`.slice(0, 300), open: 'sales' });
+        out.push({ id: o.id, no: o.no, total, seller: ps[0].seller_name });
+      }
+      return { orders: out };
+    });
+  });
+  const ORDER_COLS = (who) => `o.id, o.no, o.items, o.total, o.ship, o.status, o.cancel_reason, o.cancelled_by, o.comment, o.created_at, o.updated_at,
+    ${who === 'seller' ? 'o.addr,' : ''} x.id AS peer_id, x.display_name AS peer_name, ${AVATAR_URL('x')} AS peer_avatar`;
+  const orderOut = (r) => ({ id: r.id, no: r.no, items: r.items, total: r.total, ship: r.ship, addr: r.addr, comment: r.comment, status: r.status,
+    cancelReason: r.cancel_reason, cancelledBy: r.cancelled_by, createdAt: r.created_at, updatedAt: r.updated_at,
+    peer: r.peer_id ? { uid: r.peer_id, name: r.peer_name, avatar: r.peer_avatar } : null });
+  app.get('/app/orders', { preHandler: auth() }, async (req) => ({ orders: (await db.query(`SELECT ${ORDER_COLS('buyer')}, o.addr
+    FROM orders o LEFT JOIN users x ON x.id = o.seller_id WHERE o.buyer_id = $1 ORDER BY o.created_at DESC LIMIT 200`, [req.auth.user.id])).rows.map(orderOut) }));
+  app.get('/app/sales', { preHandler: auth() }, async (req) => ({ orders: (await db.query(`SELECT ${ORDER_COLS('seller')}
+    FROM orders o LEFT JOIN users x ON x.id = o.buyer_id WHERE o.seller_id = $1 ORDER BY o.created_at DESC LIMIT 300`, [req.auth.user.id])).rows.map(orderOut) }));
+
+  const ST_RU = { accepted: 'принят продавцом', sent: 'отправлен', ready: 'готов к получению', done: 'выполнен', cancelled: 'отменён продавцом' };
+  // Покупатель отменяет заказ, пока продавец его не принял.
+  app.post('/app/orders/:id/cancel', { preHandler: auth(), schema: { params: idParams } }, async (req) => tx(db, async (q) => {
+    const o = (await q.query(`UPDATE orders SET status = 'cancelled', cancelled_by = 'buyer', updated_at = now() WHERE id = $1 AND buyer_id = $2 AND status = 'new' RETURNING no, seller_id`, [req.params.id, req.auth.user.id])).rows[0];
+    if (!o) throw new HttpError(409, 'cannot_cancel');
+    await notify(q, app, o.seller_id, { kind: 'order_cancelled', title: `Заказ HK-${o.no} отменён покупателем`, open: 'sales' });
+    return { ok: true };
+  }));
+  // Продавец ведёт заказ: новый → принят → отправлен (доставка) или готов к получению (самовывоз) → выполнен; отменить — с причиной, до выполнения.
+  const NEXT = { new: ['accepted', 'cancelled'], accepted: ['sent', 'ready', 'cancelled'], sent: ['done', 'cancelled'], ready: ['done', 'cancelled'] };
+  app.post('/app/sales/:id/status', { preHandler: auth(), schema: { params: idParams, body: { type: 'object', required: ['status'], additionalProperties: false, properties: { status: { enum: ['accepted', 'sent', 'ready', 'done', 'cancelled'] }, reason: { type: 'string', maxLength: 500 } } } } }, async (req) => tx(db, async (q) => {
+    const o = (await q.query('SELECT * FROM orders WHERE id = $1 AND seller_id = $2 FOR UPDATE', [req.params.id, req.auth.user.id])).rows[0];
+    if (!o) throw new HttpError(404, 'not_found');
+    const to = req.body.status;
+    if (!(NEXT[o.status] || []).includes(to)) throw new HttpError(409, 'bad_transition');
+    if ((to === 'sent' && o.ship !== 'delivery') || (to === 'ready' && o.ship !== 'pickup')) throw new HttpError(409, 'bad_transition');
+    const reason = to === 'cancelled' ? validateReason(req.body.reason) : null;
+    await q.query(`UPDATE orders SET status = $2, cancel_reason = coalesce($3, cancel_reason), cancelled_by = CASE WHEN $2 = 'cancelled' THEN 'seller' ELSE cancelled_by END, updated_at = now() WHERE id = $1`, [o.id, to, reason]);
+    await notify(q, app, o.buyer_id, { kind: to === 'cancelled' ? 'order_cancelled' : 'order_status', title: `Заказ HK-${o.no} ${ST_RU[to]}`, body: reason ? 'Причина: ' + reason : '', open: 'orders' });
+    return { ok: true };
+  }));
+
+  // ---- Панель: модерация товаров (право «moderate») ----
+  app.get('/panel/market', { preHandler: mod(), schema: { querystring: { type: 'object', properties: { status: { enum: ['queue', 'published', 'rejected', 'blocked'] } } } } }, async (req) => {
+    const st = req.query.status || 'queue';
+    const where = st === 'queue' ? `(p.status = 'pending' OR p.draft IS NOT NULL)` : `p.status = $1`;
+    const rows = (await db.query(`SELECT p.*, ${SELLER}, u.role AS seller_role, u.status AS seller_status, ${photosOf('p')} AS photos, ${photosOf('p', false)} AS draft_photos,
+        hk_feature(p.seller_id, 'marketplace.publish') = 'true'::jsonb AS seller_can,
+        (SELECT count(*)::int FROM complaints c WHERE c.target_type = 'product' AND c.target_id = p.id::text AND c.status <> 'resolved') AS complaints
+      FROM products p JOIN users u ON u.id = p.seller_id LEFT JOIN profiles pr ON pr.user_id = u.id
+      WHERE ${where} ORDER BY ${st === 'queue' ? 'p.submitted_at' : 'p.updated_at DESC'} LIMIT 200`, st === 'queue' ? [] : [st])).rows;
+    return {
+      rules: MARKET_RULES,
+      items: rows.map((r) => ({ ...card(r), status: r.status, hidden: r.hidden, note: r.note, submittedAt: r.submitted_at, complaints: r.complaints,
+        sellerRole: r.seller_role, sellerStatus: r.seller_status, sellerCan: r.seller_can,
+        draft: r.draft ? { ...r.draft, photos: r.draft.photos } : null })),
+    };
+  });
+  app.get('/panel/market/photo/:id', { preHandler: mod(), schema: { params: idParams } }, async (req, reply) => {
+    const r = (await db.query('SELECT mime, data FROM product_photos WHERE id = $1 AND product_id IS NOT NULL', [req.params.id])).rows[0];
+    if (!r) throw new HttpError(404, 'not_found');
+    return reply.header('Content-Type', r.mime).header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'private, no-store').send(r.data);
+  });
+  const dec = { params: idParams, body: { type: 'object', additionalProperties: false, properties: { reason: { type: 'string', maxLength: 1000 } } } };
+  const lock = async (q, id) => {
+    const p = (await q.query('SELECT * FROM products WHERE id = $1 FOR UPDATE', [id])).rows[0];
+    if (!p) throw new HttpError(404, 'not_found');
+    return p;
+  };
+  // Одобрить: новый товар публикуется, изменения опубликованного — применяются.
+  app.post('/panel/market/:id/approve', { preHandler: mod(), schema: dec }, async (req) => tx(db, async (q) => {
+    const p = await lock(q, req.params.id);
+    if (p.draft) {
+      const { photos, ...d } = p.draft;
+      await setFields(q, p.id, d);
+      await setLivePhotos(q, p.id, photos);
+      await q.query('UPDATE products SET draft = NULL, note = NULL, decided_at = now(), decided_by = $2 WHERE id = $1', [p.id, req.auth.user.id]);
+      await notify(q, app, p.seller_id, { kind: 'product_approved', title: 'Изменения товара одобрены', body: `«${d.title}» — в витрине новая версия.`, open: 'myproducts' });
+    } else if (p.status === 'pending') {
+      await q.query(`UPDATE products SET status = 'published', note = NULL, published_at = coalesce(published_at, now()), decided_at = now(), decided_by = $2 WHERE id = $1`, [p.id, req.auth.user.id]);
+      await notify(q, app, p.seller_id, { kind: 'product_approved', title: 'Товар опубликован', body: `«${p.title}» прошёл проверку и виден покупателям.`, open: 'myproducts' });
+    } else throw new HttpError(409, 'nothing_to_approve');
+    await audit(q, { req, action: 'market.approve', targetType: 'product', targetId: p.id, after: { title: p.draft?.title || p.title, change: !!p.draft } });
+    return { ok: true };
+  }));
+  // Отклонить (с причиной): новый товар — «Не прошёл проверку», изменения — отбрасываются, остаётся прежняя версия.
+  app.post('/panel/market/:id/reject', { preHandler: mod(), schema: dec }, async (req) => {
+    const reason = validateReason(req.body?.reason);
+    return tx(db, async (q) => {
+      const p = await lock(q, req.params.id);
+      if (p.draft) {
+        await q.query('UPDATE products SET draft = NULL, note = $2, decided_at = now(), decided_by = $3 WHERE id = $1', [p.id, reason, req.auth.user.id]);
+        await q.query('DELETE FROM product_photos WHERE product_id = $1 AND NOT live', [p.id]);
+        await notify(q, app, p.seller_id, { kind: 'product_rejected', title: 'Изменения товара отклонены', body: `«${p.title}». Причина: ${reason}`, open: 'myproducts' });
+      } else if (p.status === 'pending') {
+        await q.query(`UPDATE products SET status = 'rejected', note = $2, decided_at = now(), decided_by = $3 WHERE id = $1`, [p.id, reason, req.auth.user.id]);
+        await notify(q, app, p.seller_id, { kind: 'product_rejected', title: 'Товар не прошёл проверку', body: `«${p.title}». Причина: ${reason}`, open: 'myproducts' });
+      } else throw new HttpError(409, 'nothing_to_reject');
+      await audit(q, { req, action: 'market.reject', targetType: 'product', targetId: p.id, reason });
+      return { ok: true };
+    });
+  });
+  // Заблокировать опубликованный товар (например, по жалобе). Продавец может исправить — товар снова уйдёт на проверку.
+  app.post('/panel/market/:id/block', { preHandler: mod(), schema: dec }, async (req) => {
+    const reason = validateReason(req.body?.reason);
+    return tx(db, async (q) => {
+      const p = await lock(q, req.params.id);
+      if (p.status !== 'published') throw new HttpError(409, 'not_published');
+      await q.query(`UPDATE products SET status = 'blocked', draft = NULL, note = $2, decided_at = now(), decided_by = $3 WHERE id = $1`, [p.id, reason, req.auth.user.id]);
+      await q.query('DELETE FROM product_photos WHERE product_id = $1 AND NOT live', [p.id]);
+      await notify(q, app, p.seller_id, { kind: 'product_blocked', title: 'Товар снят модератором', body: `«${p.title}». Причина: ${reason}. Исправьте товар — он снова уйдёт на проверку.`, open: 'myproducts' });
+      await audit(q, { req, action: 'market.block', targetType: 'product', targetId: p.id, reason });
+      return { ok: true };
+    });
+  });
+  app.post('/panel/market/:id/unblock', { preHandler: mod(), schema: dec }, async (req) => {
+    const reason = validateReason(req.body?.reason);
+    return tx(db, async (q) => {
+      const p = await lock(q, req.params.id);
+      if (p.status !== 'blocked') throw new HttpError(409, 'not_blocked');
+      await q.query(`UPDATE products SET status = 'published', note = NULL, published_at = coalesce(published_at, now()), decided_at = now(), decided_by = $2 WHERE id = $1`, [p.id, req.auth.user.id]);
+      await notify(q, app, p.seller_id, { kind: 'product_approved', title: 'Товар снова в продаже', body: `«${p.title}» — блокировка снята.`, open: 'myproducts' });
+      await audit(q, { req, action: 'market.unblock', targetType: 'product', targetId: p.id, reason });
+      return { ok: true };
+    });
+  });
+}

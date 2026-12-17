@@ -1317,3 +1317,72 @@ html:not(.is-pro) .set-group>.pro-only:first-child+.set-row::after{display:none}
 .isl-dot{flex:none;width:0.5rem;height:0.5rem;border-radius:50%;background:#0a84ff;box-shadow:0 0 0.625rem #0a84ff;animation:islDot 1.4s ease-in-out infinite}
 @keyframes islDot{50%{opacity:.35}}
 @media (prefers-reduced-motion:reduce){.hk-island,.isl-in,.nf-enter .nf-item,.nf-peek-card,.nf-menu,.sh-clear{transition:none!important;animation:none!important}}
+/* Маркетплейс: карточка товара, галерея фото, кнопки связи */
+.pd-gal{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.pd-gal::-webkit-scrollbar{display:none}
+.pd-gal img{flex:0 0 100%;scroll-snap-align:center}
+.pd-dots{display:flex;justify-content:center;gap:6PX;margin-top:8PX}
+.pd-dots i{width:6PX;height:6PX;border-radius:50%;background:rgba(255,255,255,.3);transition:background .2s,width .2s}
+.pd-dots i.on{width:16PX;border-radius:3PX;background:#fff}
+.pd-meta svg{width:14PX;height:14PX;vertical-align:-2PX}
+.pd-stock.off{color:#ff8a80}
+.pd-chat{display:flex;align-items:center;justify-content:center;gap:8PX;width:100%;margin-top:10PX}
+.pd-chat svg{width:18PX;height:18PX}
+.pd-pay{margin-top:14PX;font-size:13PX;line-height:18PX;color:var(--sub)}
+.pd-report{display:block;margin:12PX auto 4PX;padding:6PX 10PX;font-size:13PX;color:#ff8a80;background:none;border:0}
+.pd-buy[disabled]{opacity:.5}
+.p-out{font-size:12PX;color:var(--sub)}
+.p-sale.p-kind{background:rgba(10,132,255,.85)}
+.ord-ph{display:grid;place-items:center;width:52PX;height:52PX;border-radius:14PX;background:rgba(255,255,255,.08);color:var(--sub)}
+.ord-ph svg{width:22PX;height:22PX}
+.ord-total{border-top:.5PX solid rgba(255,255,255,.12);padding-top:6PX;font-weight:700}
+.set-row.off{opacity:.45}
+/* Мои товары */
+.mp-head{display:flex;align-items:center;gap:12PX;padding:14PX 16PX;border-radius:24PX;margin-bottom:10PX}
+.mp-head>div{flex:1;min-width:0}
+.mp-head b{display:block;font-size:17PX}
+.mp-head small{display:block;margin-top:2PX;font-size:13PX;line-height:18PX;color:var(--sub)}
+.mp-head .appt-btn{flex:none;width:auto;padding:0 16PX}
+.mp-rules{margin-bottom:12PX;padding:12PX 16PX;border-radius:20PX;font-size:14PX}
+.mp-rules summary{display:flex;align-items:center;gap:8PX;font-weight:600;cursor:pointer;list-style:none}
+.mp-rules summary::-webkit-details-marker{display:none}
+.mp-rules summary svg{width:18PX;height:18PX;color:#5ee08a}
+.mp-rules ol{margin:10PX 0 0;padding-left:20PX;display:flex;flex-direction:column;gap:6PX;color:rgba(255,255,255,.8);font-size:13PX;line-height:18PX}
+.mp-row{display:flex;gap:12PX;align-items:flex-start}
+.mp-row img,.mp-row .ord-ph{flex:none;width:64PX;height:64PX;border-radius:16PX;object-fit:cover}
+.mp-row>div{flex:1;min-width:0}
+.mp-row b{display:block;font-size:15PX;line-height:20PX}
+.mp-row small{display:block;margin:2PX 0 6PX;font-size:13PX;color:var(--sub)}
+.mp-sub{margin-top:8PX;font-size:13PX;line-height:18PX;color:rgba(255,255,255,.72)}
+/* Форма товара */
+.mf{display:flex;flex-direction:column;gap:6PX;padding-bottom:20PX}
+.mf .st-h{margin:12PX 2PX 4PX}
+.mf .st-h small{font-weight:400;color:var(--sub);margin-left:6PX}
+.mf-note{font-size:13PX;line-height:18PX;color:var(--sub);padding:0 2PX}
+.mf-kind{margin-top:8PX}
+.mf-in{width:100%;min-height:48PX;border-radius:16PX;border:1PX solid rgba(255,255,255,.14);background:rgba(255,255,255,.07);padding:0 16PX;color:#fff;font:inherit;font-size:15PX;outline:0}
+textarea.mf-in{padding:12PX 16PX;resize:vertical;line-height:20PX}
+select.mf-in{-webkit-appearance:none;appearance:none}
+select.mf-in option{color:#000}
+.mf-in:focus{border-color:rgba(255,170,100,.55)}
+.mf-2{display:grid;grid-template-columns:1fr 1fr;gap:10PX}
+.mf-photos{display:flex;gap:8PX;flex-wrap:wrap}
+.mf-ph{position:relative;width:84PX;height:84PX;border-radius:18PX;overflow:hidden;background:rgba(255,255,255,.07);display:grid;place-items:center;cursor:pointer}
+.mf-ph img{width:100%;height:100%;object-fit:cover}
+.mf-ph.cover{box-shadow:0 0 0 2PX #0a84ff}
+.mf-ph em{position:absolute;left:0;right:0;bottom:0;padding:2PX 0;font-size:10PX;font-style:normal;text-align:center;background:rgba(10,132,255,.85);color:#fff}
+.mf-ph.add{border:1.5PX dashed rgba(255,255,255,.3);color:var(--sub)}
+.mf-ph.add svg{width:26PX;height:26PX}
+.mf-x{position:absolute;top:4PX;right:4PX;width:22PX;height:22PX;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:15PX;line-height:20PX;border:0}
+.mf-spec{position:relative;display:grid;grid-template-columns:1fr 1fr 30PX;gap:8PX;align-items:center;margin-bottom:8PX}
+.mf-spec .mf-x{position:static;background:rgba(255,255,255,.1)}
+.mf-tg{width:100%;text-align:left}
+.mf-spin{width:22PX;height:22PX;border-radius:50%;border:2.5PX solid rgba(255,255,255,.25);border-top-color:#fff;animation:mfSpin .8s linear infinite}
+@keyframes mfSpin{to{transform:rotate(360deg)}}
+/* Заказы покупателей */
+.sl-seg{margin:0 0 12PX}
+.sl-cancel{display:flex;flex-direction:column;gap:8PX;margin-top:10PX}
+
+/* Нижняя панель карточки товара: текст под ней плавно уходит, а не накладывается */
+#sheet .pd-img.pd-gal{aspect-ratio:4/3}
+#sheet .pd-bar{background:linear-gradient(180deg,rgba(18,11,8,0),rgba(18,11,8,.94) 42%)!important;margin-left:-20PX;margin-right:-20PX;padding-left:20PX;padding-right:20PX}
