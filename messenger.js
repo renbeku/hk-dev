@@ -987,6 +987,80 @@
       $('callState').textContent = mmss(t / 1000);
     }, 500);
   }
+  /* Звук собеседника. Отдельный <audio> (видео собеседника без звука, чтобы окна можно было менять местами).
+     Поток создаётся в момент нажатия «Позвонить»/«Ответить»: iPhone разрешает звук только элементу, включённому касанием. */
+  let remoteMS = null, camFacing = 'user';
+  const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function remotePlay() { const a = $('callAudio'), v = $('callRemote'); if (a.srcObject && a.paused) a.play().catch(() => {}); if (v.srcObject && v.paused) v.play().catch(() => {}); }
+  function remoteReset() {
+    remoteMS = new MediaStream();
+    const a = $('callAudio'), v = $('callRemote'); v.muted = true;
+    a.srcObject = remoteMS; v.srcObject = remoteMS; a.play().catch(() => {}); v.play().catch(() => {});
+  }
+  function remoteTrack(t) {
+    if (!remoteMS) remoteReset();
+    if (!remoteMS.getTracks().includes(t)) remoteMS.addTrack(t);
+    // Пересоздаём источник у элемента, к которому пришла дорожка: так Safari точно начинает её играть.
+    const el = $(t.kind === 'audio' ? 'callAudio' : 'callRemote'); el.srcObject = null; el.srcObject = remoteMS; el.play().catch(() => {});
+    if (t.kind === 'audio') t.addEventListener('unmute', remotePlay);
+  }
+  function remoteStop() { remoteMS = null; $('callAudio').srcObject = null; $('callRemote').srcObject = null; }
+  // Перед звонком: передняя камера, видеозвонок — на громкой связи, аудиозвонок — как у телефона, без неё.
+  function callPrep(video) {
+    camFacing = 'user'; call.classList.remove('rear', 'swap', 'ui-hidden');
+    call.querySelector('[data-call=speaker]').classList.toggle('active', !!video);
+    if (video && !IOS) setSpeaker(true, true);
+  }
+  const curPc = () => UC.pc || HKC.pc;
+  const videoSender = pc => pc.getTransceivers().find(t => (t.sender.track && t.sender.track.kind === 'video') || (t.receiver.track && t.receiver.track.kind === 'video'))?.sender;
+  // Громкая связь. Где браузер умеет выбирать вывод звука (Android, компьютер) — выбираем динамик или разговорный динамик.
+  // На iPhone выбор вывода браузерам закрыт; помогает только заново включить микрофон: iOS при этом выводит звук на громкий динамик.
+  async function setSpeaker(on, quiet) {
+    const b = call.querySelector('[data-call=speaker]'); b.classList.toggle('active', on);
+    if (!quiet) window.hkHaptic && window.hkHaptic('select');
+    const a = $('callAudio');
+    try {
+      if (a.setSinkId && navigator.mediaDevices.enumerateDevices) {
+        const outs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audiooutput');
+        const spk = outs.find(d => /speaker|динамик|громк/i.test(d.label)), ear = outs.find(d => /receiver|earpiece|handset|разговор|телефон/i.test(d.label));
+        const dev = on ? spk : ear || outs.find(d => d.deviceId === 'default');
+        if (dev && outs.length > 1) { await a.setSinkId(dev.deviceId); remotePlay(); return; }
+      }
+    } catch {}
+    if (IOS && on) { await recaptureMic(); return; }
+    if (!quiet && !IOS) toast('На этом устройстве звук выводится туда, куда выбрано в системе');
+  }
+  async function recaptureMic() {
+    const pc = curPc(); if (!pc || !callStream) return;
+    const old = callStream.getAudioTracks()[0], sender = pc.getSenders().find(s => s.track && s.track.kind === 'audio');
+    if (!sender) return;
+    let t; try { t = (await navigator.mediaDevices.getUserMedia({ audio: true })).getAudioTracks()[0]; } catch { return; }
+    if (curPc() !== pc) { t.stop(); return; }
+    t.enabled = !call.querySelector('[data-call=mute]').classList.contains('active');
+    try { await sender.replaceTrack(t); } catch { t.stop(); return; }
+    if (old) { callStream.removeTrack(old); old.stop(); }
+    callStream.addTrack(t);
+    const a = $('callAudio'); a.srcObject = null; a.srcObject = remoteMS; remotePlay();
+  }
+  // Передняя ↔ задняя камера во время видеозвонка.
+  let flipping = false;
+  async function flipCam() {
+    const old = callStream && callStream.getVideoTracks()[0]; if (!old || flipping) return;
+    flipping = true; window.hkHaptic && window.hkHaptic('light');
+    const next = camFacing === 'user' ? 'environment' : 'user', pc = curPc();
+    const get = () => navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: next } } }).catch(() => navigator.mediaDevices.getUserMedia({ video: { facingMode: next } }));
+    let t;
+    try { t = (await get()).getVideoTracks()[0]; }
+    catch { old.stop(); try { t = (await get()).getVideoTracks()[0]; } catch { flipping = false; return toast('Не удалось сменить камеру'); } }   // iPhone: две камеры сразу не открыть
+    try {
+      if (pc) { const s = videoSender(pc); if (s) await s.replaceTrack(t); }
+      callStream.removeTrack(old); old.stop(); callStream.addTrack(t);
+      t.enabled = true; camFacing = next;
+      const sv = $('callSelf'); sv.srcObject = null; sv.srcObject = callStream; sv.play().catch(() => {});
+      call.classList.toggle('rear', next === 'environment');
+    } catch { t.stop(); toast('Не удалось сменить камеру'); }
+    flipping = false;
+  }
   async function startCall(d, video) {
     if (d && d.uid && srvLogged()) return ucStart(d, video);
     callDoc = d; callVideo = video;
@@ -1025,12 +1099,23 @@
     renderList();
   }
   call.addEventListener('click', async e => {
-    const b = e.target.closest('[data-call]'); if (!b) return;
+    remotePlay();   // любое касание экрана звонка — ещё одна попытка включить звук собеседника (iPhone)
+    if (e.target.closest('#callFlip')) return flipCam();
+    const b = e.target.closest('[data-call]');
+    if (!b) {
+      if (!call.classList.contains('connected')) return;
+      const vid = call.classList.contains('remote-video') || call.classList.contains('has-self');
+      const pip = e.target.closest(call.classList.contains('swap') ? '#callRemote' : '#callSelf');
+      // Маленькое окно — поменять местами со своим видео; остальной экран — спрятать или показать кнопки.
+      if (pip && call.classList.contains('remote-video') && call.classList.contains('has-self')) { call.classList.toggle('swap'); window.hkHaptic && window.hkHaptic('light'); return; }
+      if (vid || call.classList.contains('ui-hidden')) call.classList.toggle('ui-hidden');
+      return;
+    }
     const k = b.dataset.call;
     if (k === 'accept') return HKC.id ? hkAccept() : ucAccept();
     if (k === 'end') return HKC.id ? hkEnd(HKC.pc ? 'hangup' : 'declined') : UC.id || UC.starting ? ucHang() : endCall();
     if (k === 'mute') { b.classList.toggle('active'); b.querySelector('use').setAttribute('href', b.classList.contains('active') ? '#i-c-mic-off' : '#i-c-mic'); callStream?.getAudioTracks().forEach(t => t.enabled = !b.classList.contains('active')); }
-    if (k === 'speaker') b.classList.toggle('active');
+    if (k === 'speaker') return setSpeaker(!b.classList.contains('active'));
     if (k === 'cam' && UC.pc) return ucCam(b);
     if (k === 'cam') {
       const turnOn = !b.classList.contains('active');
@@ -1110,7 +1195,7 @@
   function hkCallUI(state) {
     $('callAva').innerHTML = avaOf(HK); $('callBg').innerHTML = avaOf(HK);
     $('callName').innerHTML = `HealKap ${badgeOf(null)}`; $('callState').textContent = state;
-    call.classList.remove('connected', 'has-self', 'video', 'remote-video');
+    call.classList.remove('connected', 'has-self', 'video', 'remote-video', 'swap', 'ui-hidden', 'rear');
     call.classList.add('open', 'incoming', 'hk-call'); call.setAttribute('aria-hidden', 'false');
     call.querySelectorAll('.ca').forEach(b => b.classList.remove('off', 'active'));
     call.querySelector('[data-call=end] small').textContent = 'Отклонить';
@@ -1129,6 +1214,7 @@
   }
   async function hkAccept() {
     if (!HKC.id || HKC.pc) return;
+    remoteReset(); callPrep(!!HKC.video);
     tone('stop'); call.classList.remove('incoming'); $('callState').textContent = 'Соединение…';
     call.querySelector('[data-call=end] small').textContent = 'Завершить';
     let stream;
@@ -1139,13 +1225,13 @@
     const pc = HKC.pc = new RTCPeerConnection({ iceServers: HKC.ice });
     stream.getTracks().forEach(t => pc.addTrack(t, stream));
     pc.ontrack = e => {
-      const v = $('callRemote'); if (v.srcObject !== e.streams[0]) { v.srcObject = e.streams[0]; v.play().catch(() => {}); }
+      remoteTrack(e.track);
       if (e.track.kind === 'video') call.classList.add('remote-video');
     };
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'connected' && !callStart) {
         callStart = Date.now(); call.classList.add('connected');
-        callTimer = callTick(() => hkEnd('limit'));
+        callTimer = callTick(() => hkEnd('limit')); remotePlay();
       }
       if (pc.connectionState === 'failed') { toast('Не удалось соединиться'); hkEnd('failed'); }
     };
@@ -1166,12 +1252,12 @@
     clearInterval(HKC.poll); clearInterval(callTimer); tone(HKC.id ? 'end' : 'stop');
     try { HKC.pc && HKC.pc.close(); } catch {}
     callStream?.getTracks().forEach(t => t.stop()); callStream = null;
-    $('callSelf').srcObject = null; $('callRemote').srcObject = null;
+    $('callSelf').srcObject = null; remoteStop();
     Object.assign(HKC, { id: null, pc: null, poll: null });
     callStart = 0;
     if (msg) { $('callState').textContent = msg; setTimeout(() => { if (!HKC.id) hkHide(); }, 1200); } else hkHide();
   }
-  function hkHide() { call.querySelector('[data-call=end] small').textContent = 'Завершить'; call.classList.remove('open', 'connected', 'has-self', 'video', 'incoming', 'hk-call', 'uc-call', 'remote-video'); call.setAttribute('aria-hidden', 'true'); }
+  function hkHide() { call.querySelector('[data-call=end] small').textContent = 'Завершить'; call.classList.remove('open', 'connected', 'has-self', 'video', 'incoming', 'hk-call', 'uc-call', 'remote-video', 'swap', 'ui-hidden', 'rear'); call.setAttribute('aria-hidden', 'true'); }
   // Входящий звонок замечаем сразу после push и раз в несколько секунд, пока приложение открыто.
   setInterval(() => { if (document.visibilityState === 'visible') { hkCheckCall(); ucCheck(); } }, 4000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { hkCheckCall(); ucCheck(); } });
@@ -1184,7 +1270,7 @@
     $('callAva').innerHTML = avaHTML(d); $('callBg').innerHTML = avaHTML(d);
     $('callName').innerHTML = d.full;   // имя уже экранировано
     $('callState').textContent = state;
-    call.classList.remove('connected', 'has-self', 'video', 'remote-video', 'incoming');
+    call.classList.remove('connected', 'has-self', 'video', 'remote-video', 'incoming', 'swap', 'ui-hidden', 'rear');
     call.classList.add('open', 'uc-call'); call.classList.toggle('incoming', !!incoming); call.setAttribute('aria-hidden', 'false');
     call.querySelectorAll('.ca').forEach(b => b.classList.remove('off', 'active'));
     call.querySelector('[data-call=end] small').textContent = incoming ? 'Отклонить' : 'Завершить';
@@ -1192,7 +1278,7 @@
   }
   // Соединение и медиапотоки — общие для звонящего и принимающего.
   async function ucMedia(video, ice) {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: !!video });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: video ? { facingMode: camFacing } : false });
     callStream = stream;
     if (video) { $('callSelf').srcObject = stream; call.classList.add('has-self', 'video'); call.querySelector('[data-call=cam]').classList.add('active'); }
     const pc = UC.pc = new RTCPeerConnection({ iceServers: ice || [] });
@@ -1203,10 +1289,7 @@
     const dcSetup = ch => { UC.dc = ch; ch.onmessage = e => { try { const m = JSON.parse(e.data); if ('cam' in m) call.classList.toggle('remote-video', !!m.cam); } catch {} }; };
     if (UC.dir === 'out') dcSetup(pc.createDataChannel('hk')); else pc.ondatachannel = e => dcSetup(e.channel);
     pc.ontrack = e => {
-      const v = $('callRemote');
-      const ms = e.streams[0] || (v.srcObject instanceof MediaStream ? v.srcObject : new MediaStream());
-      if (!e.streams[0]) ms.addTrack(e.track);
-      if (v.srcObject !== ms) { v.srcObject = ms; v.play().catch(() => {}); }
+      remoteTrack(e.track);
       // Видео собеседника показываем, только когда кадры действительно идут (камера у него включена).
       if (e.track.kind === 'video') {
         const on = () => call.classList.add('remote-video'), off = () => call.classList.remove('remote-video');
@@ -1217,7 +1300,7 @@
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'connected' && !callStart) {
         tone('stop'); callStart = Date.now(); call.classList.add('connected');
-        callTimer = callTick(() => ucHang('limit'));
+        callTimer = callTick(() => ucHang('limit')); remotePlay();
       }
       if (pc.connectionState === 'failed') ucHang('failed');
     };
@@ -1227,6 +1310,7 @@
     if (UC.id || UC.starting || HKC.id || call.classList.contains('open')) return;
     UC.starting = true; UC.dir = 'out'; UC.peer = d; UC.video = !!video;
     ucUI(d, video ? 'Видеовызов…' : 'Вызов…'); tone('ringback');
+    remoteReset(); callPrep(!!video);   // в момент нажатия: iPhone разрешает звук собеседника только после касания
     try {
       let c = chatOf('u:' + d.uid);
       if (!c) { c = { doc: 'u:' + d.uid, sid: null, srv: true, online: false, unread: 0, msgs: [], loaded: false }; chats.push(c); }
@@ -1283,6 +1367,7 @@
   }
   async function ucAccept() {
     if (!UC.id || UC.dir !== 'in' || UC.pc) return;
+    remoteReset(); callPrep(!!UC.video);
     tone('stop'); call.classList.remove('incoming'); $('callState').textContent = 'Соединение…';
     call.querySelector('[data-call=end] small').textContent = 'Завершить';
     try { await ucMedia(UC.video, UC.ice); } catch { toast('Нет доступа к микрофону'); return ucHang('failed'); }
@@ -1307,7 +1392,7 @@
     clearInterval(UC.poll); clearTimeout(UC.ringT); clearInterval(callTimer); tone(had || UC.pc ? 'end' : 'stop');
     try { UC.pc && UC.pc.close(); } catch {}
     callStream?.getTracks().forEach(t => t.stop()); callStream = null;
-    $('callSelf').srcObject = null; $('callRemote').srcObject = null;
+    $('callSelf').srcObject = null; remoteStop();
     Object.assign(UC, { id: null, pc: null, dc: null, poll: null, dir: null, chat: null, peer: null, starting: false, remote: false, offer: null, chatId: null });
     callStart = 0;
     if (msg) { $('callState').textContent = msg; setTimeout(() => { if (!UC.id && !UC.starting && !HKC.id) hkHide(); }, 1500); } else hkHide();
@@ -1318,13 +1403,13 @@
   const ucSay = m => { try { UC.dc && UC.dc.readyState === 'open' && UC.dc.send(JSON.stringify(m)); } catch {} };
   async function ucCam(b) {
     const pc = UC.pc; if (!pc) return;
-    const sender = pc.getTransceivers().find(t => (t.sender.track && t.sender.track.kind === 'video') || (t.receiver.track && t.receiver.track.kind === 'video'))?.sender;
+    const sender = videoSender(pc);
     if (!sender) return toast('Камера недоступна в этом звонке');
     let track = callStream && callStream.getVideoTracks()[0];
     const turnOn = !b.classList.contains('active');
     if (turnOn) {
       if (!track || track.readyState === 'ended') {
-        try { track = (await navigator.mediaDevices.getUserMedia({ video: true })).getVideoTracks()[0]; } catch { return toast('Нет доступа к камере'); }
+        try { track = (await navigator.mediaDevices.getUserMedia({ video: { facingMode: camFacing } })).getVideoTracks()[0]; } catch { return toast('Нет доступа к камере'); }
         if (UC.pc !== pc) { track.stop(); return; }
         if (callStream) { callStream.getVideoTracks().forEach(t => callStream.removeTrack(t)); callStream.addTrack(track); }
       }
@@ -1336,7 +1421,7 @@
       ucSay({ cam: false });
       try { await sender.replaceTrack(null); } catch {}
       if (track) { track.stop(); callStream.removeTrack(track); }
-      call.classList.remove('has-self', 'video');
+      call.classList.remove('has-self', 'video', 'swap', 'rear'); camFacing = 'user';
     }
     b.classList.toggle('active', turnOn);
   }
