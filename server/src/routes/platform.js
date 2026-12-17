@@ -45,6 +45,7 @@ export default async function (app) {
     authMethods: (await getSetting(db, 'auth_methods')) ?? { phoneRegistration: true },
     theme: await getSetting(db, 'theme'),
     blur: Number((await getSetting(db, 'blur'))?.px) || 0,
+    dim: (await getSetting(db, 'dim'))?.pct ?? 58,
     announcements: (await db.query('SELECT id, title, body, active, created_at FROM announcements ORDER BY created_at DESC LIMIT 50')).rows,
   }));
 
@@ -103,6 +104,15 @@ export default async function (app) {
       await putSetting(q, 'blur', { px: req.body.px }, req.auth.user.id);
       await audit(q, { req, action: 'settings.blur', targetType: 'setting', targetId: 'blur', before, after: { px: req.body.px } });
       return { ok: true, px: req.body.px };
+    }));
+
+  // Затемнение блоков, кнопок, меню и окон на всех страницах платформы. Только владелец. 0–100 %, по умолчанию 58 %.
+  app.put('/dim', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['pct'], additionalProperties: false, properties: { pct: { type: 'integer', minimum: 0, maximum: 100 } } } } }, async (req) =>
+    tx(db, async (q) => {
+      const before = await getSetting(q, 'dim');
+      await putSetting(q, 'dim', { pct: req.body.pct }, req.auth.user.id);
+      await audit(q, { req, action: 'settings.dim', targetType: 'setting', targetId: 'dim', before, after: { pct: req.body.pct } });
+      return { ok: true, pct: req.body.pct };
     }));
 
   // Фон самой панели. Косметическая настройка владельца: отдельная от фона приложения, пользователей не затрагивает.

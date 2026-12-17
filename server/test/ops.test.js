@@ -81,6 +81,14 @@ test('фон-изображение: загрузка только владел�
   assert.equal((await app.inject({ method: 'GET', url: '/api/public/config' })).json().blur, 18);
   assert.equal((await S.owner.get('/api/panel/settings')).json.blur, 18);
   assert.equal((await S.owner.put('/api/panel/settings/blur', { px: 0 })).status, 200);
+  // Затемнение всей платформы: только владелец, 0–100, по умолчанию 58.
+  assert.equal((await app.inject({ method: 'GET', url: '/api/public/config' })).json().dim, 58);
+  assert.equal((await S.admin.put('/api/panel/settings/dim', { pct: 30 })).status, 403);
+  assert.equal((await S.owner.put('/api/panel/settings/dim', { pct: 101 })).status, 400);
+  assert.equal((await S.owner.put('/api/panel/settings/dim', { pct: 0 })).status, 200);
+  assert.equal((await app.inject({ method: 'GET', url: '/api/public/config' })).json().dim, 0);
+  assert.equal((await S.owner.get('/api/panel/me')).json.dim, 0);
+  assert.equal((await S.owner.put('/api/panel/settings/dim', { pct: 58 })).status, 200);
   assert.equal((await S.owner.put('/api/panel/settings/admin-background', { url: null })).status, 400, 'сброса фона нет');
   assert.equal((await S.admin.get('/api/panel/me')).json.panelTitle, 'GOR ASATUROVICH');
   assert.equal((await S.admin.put('/api/panel/settings/panel-title', { text: 'X' })).status, 403);

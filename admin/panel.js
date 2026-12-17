@@ -1429,22 +1429,26 @@ const prepareImage = async (file) => {
   return c.toDataURL('image/jpeg', 0.85).split(',')[1];
 };
 
-// Размытие блоков, кнопок и окон на всех страницах платформы: приложение, публичные страницы, панель. Только суперадмин.
-// 0 — глянец (без размытия). Видно сразу при движении ползунка; сохраняется, когда ползунок отпущен.
-function blurCard() {
-  let cur = Number(state.me.blur) || 0, saved = cur;
-  const val = h('b', {}, cur ? cur + ' px' : 'Выкл. — глянец');
-  const range = h('input', { type: 'range', min: '0', max: '40', step: '1', value: String(cur), class: 'blur-range', 'aria-label': 'Размытие' });
-  const show = () => { cur = Number(range.value); val.textContent = cur ? cur + ' px' : 'Выкл. — глянец'; if (window.hkBlur) window.hkBlur(cur); };
-  range.addEventListener('input', show);
+// Размытие и затемнение блоков, кнопок, меню и окон на всех страницах платформы: приложение, публичные страницы, панель.
+// Только суперадмин. Видно сразу при движении ползунка; сохраняется для всех, когда ползунок отпущен.
+function lookSlider(o) {
+  let saved = Number(o.cur);
+  const range = h('input', { type: 'range', min: '0', max: String(o.max), step: '1', value: String(saved), class: 'blur-range', 'aria-label': o.title });
+  range.addEventListener('input', () => o.apply(Number(range.value)));
   range.addEventListener('change', async () => {
-    show(); if (cur === saved) return;
-    const r = await act(() => api('PUT', '/settings/blur', { px: cur }), cur ? `Размытие ${cur} px — у всех` : 'Размытие выключено — у всех глянец');
-    if (r) { saved = cur; state.me.blur = cur; } else { range.value = String(saved); show(); }
+    const v = Number(range.value); o.apply(v); if (v === saved) return;
+    const r = await act(() => api('PUT', o.url, o.body(v)), o.done(v));
+    if (r) { saved = v; o.store(v); } else { range.value = String(saved); o.apply(saved); }
   });
-  return h('div', { class: 'card' }, h('h2', {}, 'Размытие'),
-    h('p', { class: 'muted' }, 'Сила размытия всех блоков, кнопок, меню и окон на всех страницах платформы: в приложении, на публичных страницах и в панели. Влево до конца — глянец без размытия.'),
-    h('div', { class: 'blur-row' }, range, val));
+  return [h('h2', { class: 'blur-h' }, o.title), h('div', { class: 'blur-row' }, range)];
+}
+function blurCard() {
+  const hk = (f, v) => { if (window[f]) window[f](v); };
+  return h('div', { class: 'card' },
+    ...lookSlider({ title: 'Размытие', max: 40, cur: Number(state.me.blur) || 0, url: '/settings/blur', body: (v) => ({ px: v }),
+      apply: (v) => hk('hkBlur', v), store: (v) => { state.me.blur = v; }, done: (v) => (v ? `Размытие ${v} px — у всех` : 'Размытие выключено — у всех глянец') }),
+    ...lookSlider({ title: 'Затемнение', max: 100, cur: state.me.dim ?? 58, url: '/settings/dim', body: (v) => ({ pct: v }),
+      apply: (v) => hk('hkDim', v), store: (v) => { state.me.dim = v; }, done: (v) => `Затемнение блоков ${v}% — у всех` }));
 }
 function panelTitleCard() {
   const inp = h('input', { type: 'text', maxlength: 40, value: state.me.panelTitle || '', placeholder: 'Надпись в шапке' });
@@ -2142,7 +2146,7 @@ function lockCard() {
 async function boot() {
   if (location.hash.startsWith('#enroll=')) return renderEnroll(location.hash.slice(8));
   try { state.me = await api('GET', '/me'); } catch { state.me = null; return renderLogin(); }
-  applyPanelBg(state.me.panelBg); if (window.hkBlur) window.hkBlur(state.me.blur);
+  applyPanelBg(state.me.panelBg); if (window.hkBlur) window.hkBlur(state.me.blur); if (window.hkDim) window.hkDim(state.me.dim);
   render();
   showLock();
 }
