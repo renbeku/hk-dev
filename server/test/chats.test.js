@@ -221,8 +221,8 @@ test('фото профиля из приложения: видно собесе
   // фото страницы профиля (из панели) у врача главнее
   await db.query(`INSERT INTO profile_media(profile_id, kind, mime, size, data, pos) VALUES($1, 'avatar', 'image/png', $3, $2, 0)`, [did, PNG, PNG.length]);
   assert.match((await P.get('/api/app/chats')).json[0].peer.avatar, /profile-media/);
-  assert.equal((await P.post('/api/app/me/avatar/delete', {})).json.pending, true, 'убрать фото — тоже через модерацию');
-  assert.equal((await D.get('/api/app/chats')).json[0].peer.avatar, up.json.url, 'до одобрения фото на месте');
+  assert.equal((await P.post('/api/app/me/avatar/delete', {})).json.error, 'photo_cannot_remove', 'удалить фото нельзя, только заменить');
+  assert.equal((await D.get('/api/app/chats')).json[0].peer.avatar, up.json.url, 'фото на месте');
 });
 
 test('реакция ❤️: ставят оба участника, видят оба, посторонний не может', async () => {

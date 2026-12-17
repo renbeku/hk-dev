@@ -31,7 +31,7 @@
   // Профиль с сервера → локальная копия аккаунта (email и телефон сервер не возвращает: они у него зашифрованы).
   const fromMe = (me, extra = {}) => {
     const key = '@' + me.login, old = accts()[key] || {}, w = String(me.name || '').trim().split(/\s+/);
-    return { ...old, ...extra, role: me.role || old.role || 'patient', phone: key, last: w[0] || '', first: w[1] || '', mid: w.slice(2).join(' '), birth: me.birth || old.birth || '', sex: me.sex || old.sex || '', country: 'Армения', city: me.city || old.city || '', emailOk: true, server: true, photo: me.photo || null };
+    return { ...old, ...extra, role: me.role || old.role || 'patient', phone: key, last: w[0] || '', first: w[1] || '', mid: w.slice(2).join(' '), birth: me.birth || old.birth || '', sex: me.sex || old.sex || '', country: 'Армения', city: me.city || old.city || '', emailOk: true, server: true, photo: me.photo || null, phoneMask: me.phoneMask || null, emailMask: me.emailMask || null };
   };
   // Своё фото — на сервер (только для входа через сервер). Возвращает адрес фото или null.
   window.hkUploadAvatar = async dataUrl => {
@@ -43,6 +43,11 @@
     } catch (_) { return null; }
   };
   window.hkSaveProfile = () => saveFromPatient();
+  // Логин сменили (одобрена заявка или правка администрацией): копия профиля и сеанс переезжают под новый логин.
+  const moveSession = a => {
+    const cur = LS.get('hk_session'); if (!cur || cur === a.phone) return;
+    const all = LS.get('hk_accts', {}); if (all[cur] && String(cur).startsWith('@')) { delete all[cur]; LS.set('hk_accts', all); LS.set('hk_session', a.phone); }
+  };
   const telOf = a => String(a.phone).startsWith('@') ? (a.tel ? full(a.tel) : '') : full(a.phone);
   const CITIES = ['Ереван', 'Гюмри', 'Ванадзор', 'Вагаршапат', 'Абовян', 'Капан', 'Раздан', 'Армавир', 'Гавар', 'Артик', 'Чаренцаван', 'Севан', 'Масис', 'Арташат', 'Иджеван', 'Горис', 'Ашдарак', 'Дилижан', 'Джермук'];
   const NAME_RE = /^[A-Za-z]+(?:[ '\-][A-Za-z]+)*$/;
@@ -70,6 +75,7 @@
     const P = window.PATIENT; if (!P) return;
     P.name = [a.last, a.first, a.mid].filter(Boolean).join(' ');
     P.birth = a.birth; P.sex = a.sex; P.phone = telOf(a); P.email = a.email; P.city = a.city; P.photo = a.photo || null;
+    P.login = String(a.phone || '').startsWith('@') ? String(a.phone).slice(1) : ''; P.phoneMask = a.phoneMask || ''; P.emailMask = a.emailMask || '';
     window.cabSync && window.cabSync();
   }
   function saveFromPatient() {
@@ -596,7 +602,7 @@
   if (a0 && a0.server) api('GET', '/app/me').then((r) => {
     if (r.status === 401 || r.status === 403) { try { ['hk_session', 'hk_fid', 'hk_lock'].forEach(k => localStorage.removeItem(k)); } catch (_) {} LOCK.hide(); open(); }
     else if (r.status === 200 && r.json.login) {
-      const a = fromMe(r.json); saveAcct(a); applyAcct(a);
+      const a = fromMe(r.json); moveSession(a); saveAcct(a); applyAcct(a);
     }
   });
   // Прежний демо-аккаунт по логину без сервера (создан до подключения) — войти заново через сервер.
@@ -605,6 +611,6 @@
   window.hkRefreshMe = async () => {
     const s = LS.get('hk_session'), a1 = s && accts()[s]; if (!a1 || !a1.server) return;
     const r = await api('GET', '/app/me');
-    if (r.status === 200 && r.json.login) { const a = fromMe(r.json); a.photo = r.json.photo || null; saveAcct(a); applyAcct(a); }
+    if (r.status === 200 && r.json.login) { const a = fromMe(r.json); moveSession(a); saveAcct(a); applyAcct(a); }
   };
 })();

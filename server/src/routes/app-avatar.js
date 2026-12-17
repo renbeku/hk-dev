@@ -23,10 +23,8 @@ export default async function (app) {
     await tx(db, (q) => upsertChange(q, req.auth.user.id, {}, { mime: t.mime, data: req.body }));
     return { pending: true };
   });
-  app.post('/app/me/avatar/delete', { preHandler: app.appAuth() }, async (req) => {
-    await tx(db, (q) => upsertChange(q, req.auth.user.id, {}, 'remove'));
-    return { pending: true };
-  });
+  // Удалить фото нельзя: его можно только заменить новым (через модерацию).
+  app.post('/app/me/avatar/delete', { preHandler: app.appAuth() }, async () => { throw new HttpError(400, 'photo_cannot_remove'); });
   // Смотреть фото может любой вошедший в приложение; фото заблокированных и удалённых не отдаются.
   app.get('/app/user-avatar/:id', { preHandler: app.appAuth(), config: { rateLimit: { max: 600, timeWindow: '1 minute' } }, schema: { params: { type: 'object', properties: { id: { type: 'string', format: 'uuid' } } } } }, async (req, reply) => {
     const r = (await db.query(`SELECT a.mime, a.data FROM user_avatars a JOIN users u ON u.id = a.user_id WHERE a.user_id = $1 AND (u.status = 'active' OR u.id = $2)`, [req.params.id, req.auth.user.id])).rows[0];

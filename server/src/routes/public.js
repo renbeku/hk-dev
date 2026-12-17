@@ -2,7 +2,7 @@
 import { scrypt as scryptCb, randomBytes, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { hmac, encrypt, safeEqual } from '../crypto.js';
-import { audit, tx, HttpError, createSession } from '../lib.js';
+import { audit, tx, HttpError, createSession , maskPhone, maskEmail } from '../lib.js';
 import { APP_COOKIE } from '../guards.js';
 import { entitlements } from './billing.js';
 import { makeCaptcha, captchaHash } from '../captcha.js';
@@ -109,7 +109,7 @@ export default async function (app) {
       const role = 'patient';
       const em = req.body.email ? req.body.email.trim().toLowerCase() : null;
       u = await tx(db, async (q) => {
-        const r = (await q.query(`INSERT INTO users(role, display_name, phone_hash, phone_enc, email_hash, email_enc, city) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id, status`, [role, req.body.name || '', ph, encrypt(req.body.phone, cfg.encPublicKey, 'users.phone'), em ? hmac(cfg.hmacKey, 'email:' + em) : null, em ? encrypt(em, cfg.encPublicKey, 'users.email') : null, (req.body.city || '').trim()])).rows[0];
+        const r = (await q.query(`INSERT INTO users(role, display_name, phone_hash, phone_enc, email_hash, email_enc, city, phone_mask, email_mask) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id, status`, [role, req.body.name || '', ph, encrypt(req.body.phone, cfg.encPublicKey, 'users.phone'), em ? hmac(cfg.hmacKey, 'email:' + em) : null, em ? encrypt(em, cfg.encPublicKey, 'users.email') : null, (req.body.city || '').trim(), maskPhone(req.body.phone), maskEmail(em)])).rows[0];
         return r;
       });
     }
@@ -128,8 +128,8 @@ export default async function (app) {
   const nameSchema = { type: 'string', maxLength: 40, pattern: "^[A-Za-z]+(?:[ '\\-][A-Za-z]+)*$" };
   // Простые запросы с другого сайта не пройдут: нужен нестандартный заголовок (браузер требует предварительную проверку CORS).
   const csrf = async (req) => { if (req.headers['x-hk-csrf'] !== '1') throw new HttpError(403, 'csrf'); };
-  const meOf = (u) => ({ login: u.login, name: u.display_name, city: u.city, birth: u.birth ? new Date(u.birth).toISOString().slice(0, 10) : null, sex: u.sex, role: u.role, photo: u.photo || null });
-  const ME_COLS = `id, login, display_name, city, birth, sex, role, status, ${AVATAR_URL('users')} AS photo`;
+  const meOf = (u) => ({ login: u.login, name: u.display_name, city: u.city, birth: u.birth ? new Date(u.birth).toISOString().slice(0, 10) : null, sex: u.sex, role: u.role, photo: u.photo || null, phoneMask: u.phone_mask || (u.has_phone ? '•••' : null), emailMask: u.email_mask || (u.has_email ? '•••' : null) });
+  const ME_COLS = `id, login, display_name, city, birth, sex, role, status, phone_mask, email_mask, phone_hash IS NOT NULL AS has_phone, email_hash IS NOT NULL AS has_email, ${AVATAR_URL('users')} AS photo`;
   // Вход только для активных. Заявка врача или медцентра на проверке / отклонена — понятная причина вместо «заблокирован».
   async function statusGate(u) {
     if (u.status === 'active') return;
@@ -197,10 +197,10 @@ export default async function (app) {
       if (ph && (await q.query('SELECT 1 FROM users WHERE phone_hash = $1', [ph])).rows[0]) throw new HttpError(409, 'phone_taken');
       const name = role === 'clinic' ? b.clinicName.trim() : [b.last, b.first, b.mid].filter(Boolean).join(' ');
       const r = (await q.query(
-        `INSERT INTO users(role, status, display_name, login, pw_hash, birth, sex, city, email_hash, email_enc, phone_hash, phone_enc)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING ${ME_COLS}`,
+        `INSERT INTO users(role, status, display_name, login, pw_hash, birth, sex, city, email_hash, email_enc, phone_hash, phone_enc, email_mask, phone_mask)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING ${ME_COLS}`,
         [role, pro ? 'pending' : 'active', name, b.login, pwHash, role !== 'clinic' ? b.birth : null, role === 'patient' ? b.sex : null, b.city.trim(),
-          eh, encrypt(em, cfg.encPublicKey, 'users.email'), ph, ph ? encrypt(b.phone, cfg.encPublicKey, 'users.phone') : null])).rows[0];
+          eh, encrypt(em, cfg.encPublicKey, 'users.email'), ph, ph ? encrypt(b.phone, cfg.encPublicKey, 'users.phone') : null, maskEmail(em), ph ? maskPhone(b.phone) : null])).rows[0];
       if (pro) {
         // «О себе» из анкеты сразу становится описанием в профиле; телефон и лицензия — только для модератора.
         await q.query('INSERT INTO profiles(user_id, kind, specialty, experience_years, address, nick, bio) VALUES($1,$2,$3,$4,$5,$6,$7)',

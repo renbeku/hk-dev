@@ -298,7 +298,10 @@
   const fmtBirth = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4) : '';
   function fillPersonal(fresh) {
     draftPhoto = PATIENT.photo;
-    ['name', 'sex', 'phone', 'email', 'city'].forEach(k => { form.elements[k].value = PATIENT[k] ?? ''; });
+    ['login', 'name', 'sex', 'phone', 'email', 'city'].forEach(k => { form.elements[k].value = PATIENT[k] ?? ''; });
+    // Телефон и почта на сервере зашифрованы: показываем маску как у Apple (+374 99 *** *09). Ввести новое — заменить.
+    form.elements.phone.placeholder = PATIENT.phoneMask || '+374 XX XXX XXX'; form.elements.email.placeholder = PATIENT.emailMask || 'name@example.com';
+    form.elements.login.closest('.pi-row').hidden = !PATIENT.login;
     form.elements.birth.value = fmtBirth(PATIENT.birth);
     $('piAva').innerHTML = patAva();
     const pro = isPro();
@@ -314,7 +317,7 @@
     let r = null; try { const res = await fetch('/api/app/me/profile-change', { credentials: 'same-origin' }); if (res.ok) r = (await res.json()).request; } catch { }
     note.hidden = false; note.className = 'pi-note' + (r && r.status === 'pending' ? ' wait' : r && r.status === 'rejected' ? ' bad' : '');
     // Плашка: значок и заголовок строкой, под ними — каждое изменение отдельной строкой «что → на что».
-    const LBL = { name: 'Имя', city: 'Город', phone: 'Телефон', email: 'Почта', sex: 'Пол' };
+    const LBL = { login: 'Логин', name: 'Имя', city: 'Город', phone: 'Телефон', email: 'Почта', sex: 'Пол' };
     const rows = r ? Object.entries(r.data || {}).map(([k, v]) => [LBL[k] || k, v]).concat(r.photo ? [['Фото', 'новое']] : r.removePhoto ? [['Фото', 'убрать']] : []) : [];
     const ICO_WAIT = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
     const ICO_BAD = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 9l6 6M15 9l-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
@@ -399,11 +402,18 @@
     if (!f || !f.type.startsWith('image')) return;
     showCrop(URL.createObjectURL(f));
   });
+  form.elements.login.addEventListener('input', e => { const c = e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''); if (c !== e.target.value) e.target.value = c; });
   form.elements.name.addEventListener('input', e => { const c = e.target.value.replace(/[^A-Za-z '\-]/g, ''); if (c !== e.target.value) e.target.value = c; });
   form.addEventListener('submit', async e => {
     e.preventDefault();
     const v = k => form.elements[k].value.trim();
     const body = {}, tel = v('phone').replace(/\D/g, ''), role = window.HK_ROLE || 'patient';
+    if (PATIENT.login && v('login') && v('login').toLowerCase() !== PATIENT.login) {
+      const l = v('login').toLowerCase();
+      if (!/^[a-z0-9_]{3,16}$/.test(l)) { toast('Логин: 3–16 символов, латиница, цифры и _'); form.elements.login.focus(); return; }
+      try { const a = await (await fetch('/api/app/auth/login-available?login=' + encodeURIComponent(l), { credentials: 'same-origin' })).json(); if (a && a.available === false) { toast('Этот логин уже занят'); form.elements.login.focus(); return; } } catch { }
+      body.login = l;
+    }
     if (v('name') && v('name') !== PATIENT.name) {
       if (role === 'patient' && v('name').split(/\s+/).length < 2) { toast('Укажите фамилию и имя'); form.elements.name.focus(); return; }
       if (role !== 'clinic' && !/^[A-Za-z]+(?:[ '\-][A-Za-z]+)*$/.test(v('name'))) { toast('ФИО: только латинские буквы, без цифр и символов'); form.elements.name.focus(); return; }
@@ -416,7 +426,7 @@
     if (!Object.keys(body).length) { toast('Вы ничего не изменили'); return; }
     try {
       const r = await window.hkJson('POST', '/app/me/profile-change', body);
-      if (!r.ok) { toast(r.status === 429 ? 'Слишком часто. Попробуйте позже' : 'Проверьте данные'); return; }
+      if (!r.ok) { const j = await r.json().catch(() => ({})); toast(r.status === 429 ? 'Слишком часто. Попробуйте позже' : j.error === 'login_taken' ? 'Этот логин уже занят' : j.error === 'login_reserved' ? 'Этот логин нельзя занять' : 'Проверьте данные'); return; }
       toast('Изменения отправлены на проверку модератору'); fillPersonal(false);
     } catch { toast('Нет связи с сервером'); }
   });

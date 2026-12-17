@@ -1,6 +1,7 @@
 // Этап 2: аккаунты, роли админов, записи, тарифы услуг и акции, статистика, лицензии, экстренные действия.
 // Все права проверяются на сервере при каждом запросе (app.panel). Содержимого приёмов, чатов и файлов здесь нет.
-import { audit, tx, HttpError, ADMIN_PERMISSIONS, revokeUserSessions, validateReason, personSearch } from '../lib.js';
+import { audit, tx, HttpError, ADMIN_PERMISSIONS, revokeUserSessions, validateReason, personSearch, maskPhone, maskEmail } from '../lib.js';
+import { applyLogin } from './profile-changes.js';
 import { requireConfirm } from '../guards.js';
 import { hmac, encrypt } from '../crypto.js';
 import { purgeUser } from '../purge.js';
@@ -44,7 +45,7 @@ export default async function (app) {
       const ph = req.body.phone ? hmac(cfg.hmacKey, req.body.phone) : null;
       if (ph && (await q.query('SELECT 1 FROM users WHERE phone_hash = $1', [ph])).rowCount) throw new HttpError(409, 'phone_exists');
       const em = req.body.email ? req.body.email.trim().toLowerCase() : null;
-      const u = (await q.query('INSERT INTO users(role, display_name, phone_hash, phone_enc, email_hash, email_enc, city) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id', [req.body.role, req.body.name, ph, req.body.phone ? encrypt(req.body.phone, cfg.encPublicKey, 'users.phone') : null, em ? hmac(cfg.hmacKey, 'email:' + em) : null, em ? encrypt(em, cfg.encPublicKey, 'users.email') : null, (req.body.city || '').trim()])).rows[0];
+      const u = (await q.query('INSERT INTO users(role, display_name, phone_hash, phone_enc, email_hash, email_enc, city, phone_mask, email_mask) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id', [req.body.role, req.body.name, ph, req.body.phone ? encrypt(req.body.phone, cfg.encPublicKey, 'users.phone') : null, em ? hmac(cfg.hmacKey, 'email:' + em) : null, em ? encrypt(em, cfg.encPublicKey, 'users.email') : null, (req.body.city || '').trim(), maskPhone(req.body.phone), maskEmail(em)])).rows[0];
       if (req.body.role !== 'patient') await q.query('INSERT INTO profiles(user_id, kind, specialty) VALUES($1,$2,$3)', [u.id, req.body.role, req.body.specialty || '']);
       await audit(q, { req, action: 'account.create', targetType: 'user', targetId: u.id, after: { role: req.body.role, name: req.body.name }, reason });
       return { id: u.id };
@@ -129,10 +130,10 @@ export default async function (app) {
 
   // ============ Данные аккаунта: исправляет только владелец или админ с правом «accounts» ============
   // Сами люди вписывают данные при регистрации, а потом меняют их только через модерацию (дату рождения — никогда).
-  // Здесь владелец и админы с правом «accounts» меняют любые данные сразу: ФИО, дату рождения, пол, город, телефон, почту, фото.
-  // Телефон и почта хранятся зашифрованными, поэтому в форме они не показываются: пустое поле — «не менять».
+  // Здесь владелец и админы с правом «accounts» меняют любые данные сразу: логин (ник), ФИО, дату рождения, пол, город, телефон, почту, фото (заменить, но не удалить).
+  // Телефон и почта хранятся зашифрованными: в форме видна только маска (+374 99 *** *09). Пустое поле — «не менять».
   app.get('/accounts/:id/data', { preHandler: perm('accounts'), schema: { params: idParams } }, async (req) => {
-    const u = (await db.query(`SELECT u.id, u.role, u.login, u.display_name AS name, u.city, u.birth, u.sex, u.phone_hash IS NOT NULL AS has_phone, u.email_hash IS NOT NULL AS has_email,
+    const u = (await db.query(`SELECT u.id, u.role, u.login, u.display_name AS name, u.city, u.birth, u.sex, u.phone_hash IS NOT NULL AS has_phone, u.email_hash IS NOT NULL AS has_email, u.phone_mask, u.email_mask,
         coalesce((SELECT 'm' FROM profile_media pm WHERE pm.profile_id = u.id AND pm.kind = 'avatar' LIMIT 1), (SELECT 'a' FROM user_avatars a WHERE a.user_id = u.id)) AS photo
       FROM users u WHERE u.id = $1 AND u.role IN ('patient','doctor','clinic')`, [req.params.id])).rows[0];
     if (!u) throw new HttpError(404, 'not_found');
@@ -151,7 +152,7 @@ export default async function (app) {
       name: { type: 'string', minLength: 2, maxLength: 120, pattern: nameRe }, city: { type: 'string', minLength: 1, maxLength: 80, pattern: nameRe },
       birth: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }, sex: { enum: ['Женский', 'Мужской'] },
       phone: { type: 'string', pattern: '^\\+374\\d{8}$' }, email: { type: 'string', format: 'email', maxLength: 120 },
-      photo: { type: 'string', maxLength: 2800000 }, removePhoto: { type: 'boolean' }, reason: str(500),
+      login: { type: 'string', pattern: '^[A-Za-z0-9_]{3,16}$' }, photo: { type: 'string', maxLength: 2800000 }, reason: str(500),
     } } },
   }, async (req) => {
     const reason = validateReason(req.body.reason), b = req.body, uid = req.params.id;
@@ -164,11 +165,12 @@ export default async function (app) {
     }
     if (b.birth) { const d = new Date(b.birth + 'T00:00:00Z'); if (isNaN(d) || d > new Date() || d.getUTCFullYear() < 1900) throw new HttpError(400, 'bad_birth'); }
     return tx(db, async (q) => {
-      const u = (await q.query(`SELECT role, display_name, city, birth, sex FROM users WHERE id = $1 AND role IN ('patient','doctor','clinic') FOR UPDATE`, [uid])).rows[0];
+      const u = (await q.query(`SELECT role, login, display_name, city, birth, sex FROM users WHERE id = $1 AND role IN ('patient','doctor','clinic') FOR UPDATE`, [uid])).rows[0];
       if (!u) throw new HttpError(404, 'not_found');
       if (b.sex && u.role !== 'patient') throw new HttpError(400, 'sex_patient_only');
       if (b.birth && u.role === 'clinic') throw new HttpError(400, 'clinic_no_birth');
       const changed = [];
+      if (b.login && b.login.toLowerCase() !== u.login) { await applyLogin(q, uid, b.login); changed.push('login'); }
       if (b.name && b.name.trim() !== u.display_name) { await q.query('UPDATE users SET display_name = $2 WHERE id = $1', [uid, b.name.trim()]); changed.push('name'); }
       if (b.city && b.city.trim() !== u.city) { await q.query('UPDATE users SET city = $2 WHERE id = $1', [uid, b.city.trim()]); changed.push('city'); }
       if (b.birth) { await q.query('UPDATE users SET birth = $2 WHERE id = $1', [uid, b.birth]); changed.push('birth'); }
@@ -176,24 +178,24 @@ export default async function (app) {
       if (b.phone) {
         const ph = hmac(cfg.hmacKey, b.phone);
         if ((await q.query('SELECT 1 FROM users WHERE phone_hash = $1 AND id <> $2', [ph, uid])).rowCount) throw new HttpError(409, 'phone_taken');
-        await q.query('UPDATE users SET phone_hash = $2, phone_enc = $3 WHERE id = $1', [uid, ph, encrypt(b.phone, cfg.encPublicKey, 'users.phone')]); changed.push('phone');
+        await q.query('UPDATE users SET phone_hash = $2, phone_enc = $3, phone_mask = $4 WHERE id = $1', [uid, ph, encrypt(b.phone, cfg.encPublicKey, 'users.phone'), maskPhone(b.phone)]); changed.push('phone');
       }
       if (b.email) {
         const em = b.email.trim().toLowerCase(), eh = hmac(cfg.hmacKey, 'email:' + em);
         if ((await q.query('SELECT 1 FROM users WHERE email_hash = $1 AND id <> $2', [eh, uid])).rowCount) throw new HttpError(409, 'email_taken');
-        await q.query('UPDATE users SET email_hash = $2, email_enc = $3 WHERE id = $1', [uid, eh, encrypt(em, cfg.encPublicKey, 'users.email')]); changed.push('email');
+        await q.query('UPDATE users SET email_hash = $2, email_enc = $3, email_mask = $4 WHERE id = $1', [uid, eh, encrypt(em, cfg.encPublicKey, 'users.email'), maskEmail(em)]); changed.push('email');
       }
-      if (img || b.removePhoto) {
-        // Главное фото страницы профиля важнее фото из приложения: убираем его, чтобы везде было видно новое фото.
+      if (img) {
+        // Фото можно только заменить, удалить нельзя. Главное фото страницы профиля важнее фото из приложения:
+        // заменяем и его, чтобы везде было видно новое фото.
         await q.query(`DELETE FROM profile_media WHERE profile_id = $1 AND kind = 'avatar'`, [uid]);
-        if (img) await q.query(`INSERT INTO user_avatars(user_id, mime, data) VALUES($1,$2,$3) ON CONFLICT (user_id) DO UPDATE SET mime = EXCLUDED.mime, data = EXCLUDED.data, updated_at = now()`, [uid, img.mime, img.data]);
-        else await q.query('DELETE FROM user_avatars WHERE user_id = $1', [uid]);
-        changed.push(img ? 'photo' : 'photo_removed');
+        await q.query(`INSERT INTO user_avatars(user_id, mime, data) VALUES($1,$2,$3) ON CONFLICT (user_id) DO UPDATE SET mime = EXCLUDED.mime, data = EXCLUDED.data, updated_at = now()`, [uid, img.mime, img.data]);
+        changed.push('photo');
       }
       if (!changed.length) throw new HttpError(400, 'nothing_to_change');
       await audit(q, { req, action: 'account.edit', targetType: 'user', targetId: uid, reason,
-        before: { name: u.display_name, city: u.city, birth: u.birth ? new Date(u.birth).toISOString().slice(0, 10) : null, sex: u.sex },
-        after: { fields: changed, name: b.name, city: b.city, birth: b.birth, sex: b.sex } });
+        before: { login: u.login, name: u.display_name, city: u.city, birth: u.birth ? new Date(u.birth).toISOString().slice(0, 10) : null, sex: u.sex },
+        after: { fields: changed, login: b.login, name: b.name, city: b.city, birth: b.birth, sex: b.sex } });
       await notify(q, app, uid, { kind: 'profile_approved', title: 'Данные обновлены', body: 'Администрация HealKap обновила данные вашего профиля.', open: 'personal' });
       return { ok: true, changed };
     });

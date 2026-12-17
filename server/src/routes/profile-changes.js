@@ -1,15 +1,30 @@
 // Изменение данных любого аккаунта (пациент, врач, медцентр) — только через модерацию.
-// Человек отправляет заявку: новое имя, город, телефон, почту, пол (пациент), фото (или убрать фото). Пока заявка на проверке,
+// Человек отправляет заявку: новый логин (ник), имя, город, телефон, почту, пол (пациент), фото (или убрать фото). Пока заявка на проверке,
 // везде остаются прежние данные. Модератор с правом «verify_review» одобряет (данные меняются) или отклоняет с причиной.
 // Дату рождения человек не меняет: она задаётся при регистрации. Исправить её может только владелец или админ с правом «accounts».
 import { hmac, encrypt } from '../crypto.js';
-import { audit, tx, HttpError, validateReason } from '../lib.js';
+import { audit, tx, HttpError, validateReason, maskPhone, maskEmail } from '../lib.js';
+import { RESERVED, nickAllowed } from './profiles.js';
 import { notify } from '../notify.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const nameRe = "^[^<>{}\\[\\]\\\\]+$";
 
 export const isPro = (u) => u.role === 'doctor' || u.role === 'clinic';
+
+/** Логин занят другим аккаунтом или чужой страницей (ник). */
+export const loginBusyFor = async (q, login, uid) => !!(await q.query(
+  'SELECT 1 FROM users WHERE login = $1 AND id <> $2 UNION ALL SELECT 1 FROM profiles WHERE lower(nick) = $1 AND user_id <> $2 LIMIT 1', [login, uid])).rows[0];
+/** Сменить логин (он же ник): по правилам регистрации, свободный, не служебный. Страница врача переезжает на новый адрес. */
+export async function applyLogin(q, uid, raw) {
+  const l = String(raw || '').toLowerCase();
+  if (!/^[a-z0-9_]{3,16}$/.test(l)) throw new HttpError(400, 'bad_login');
+  if (RESERVED.has(l)) throw new HttpError(400, 'login_reserved');
+  if (await loginBusyFor(q, l, uid)) throw new HttpError(409, 'login_taken');
+  await q.query('UPDATE users SET login = $2 WHERE id = $1', [uid, l]);
+  if (nickAllowed(l)) await q.query('UPDATE profiles SET nick = $2, updated_at = now() WHERE user_id = $1', [uid, l]);
+  return l;
+}
 
 /** Заявка на проверке для человека (создаётся при необходимости). patch — изменения данных, photo — {mime, data} или 'remove'. */
 export async function upsertChange(q, userId, patch = {}, photo = null) {
@@ -44,6 +59,7 @@ export default async function (app) {
       phone: { anyOf: [{ type: 'string', pattern: '^\\+374\\d{8}$' }, { type: 'string', maxLength: 0 }] },
       email: { anyOf: [{ type: 'string', format: 'email', maxLength: 120 }, { type: 'string', maxLength: 0 }] },
       sex: { enum: ['Женский', 'Мужской'] },
+      login: { type: 'string', pattern: '^[A-Za-z0-9_]{3,16}$' },
       birth: {}, // дату рождения изменить нельзя
     } } },
   }, async (req) => {
@@ -51,6 +67,14 @@ export default async function (app) {
     if ('sex' in req.body && req.auth.user.role !== 'patient') throw new HttpError(400, 'sex_patient_only');
     const patch = Object.fromEntries(Object.entries(req.body).map(([k, v]) => [k, String(v).trim()]).filter(([, v]) => v));
     if (!Object.keys(patch).length) throw new HttpError(400, 'nothing_to_change');
+    if (patch.login) {
+      patch.login = patch.login.toLowerCase();
+      const own = (await db.query('SELECT login FROM users WHERE id = $1', [req.auth.user.id])).rows[0]?.login;
+      if (patch.login === own) delete patch.login;
+      else if (RESERVED.has(patch.login)) throw new HttpError(400, 'login_reserved');
+      else if (await loginBusyFor(db, patch.login, req.auth.user.id)) throw new HttpError(409, 'login_taken');
+      if (!Object.keys(patch).length) throw new HttpError(400, 'nothing_to_change');
+    }
     await tx(db, async (q) => {
       await upsertChange(q, req.auth.user.id, patch);
       await audit(q, { req, action: 'profile.change_request', targetType: 'user', targetId: req.auth.user.id, after: { fields: Object.keys(patch) } });
@@ -83,26 +107,27 @@ export default async function (app) {
     const r = (await q.query(`SELECT * FROM profile_change_requests WHERE id = $1 AND status = 'pending' FOR UPDATE`, [req.params.id])).rows[0];
     if (!r) throw new HttpError(404, 'not_found');
     const d = r.data || {}, uid = r.user_id;
-    const before = (await q.query('SELECT display_name, city, sex FROM users WHERE id = $1', [uid])).rows[0];
+    const before = (await q.query('SELECT login, display_name, city, sex FROM users WHERE id = $1', [uid])).rows[0];
+    if (d.login && d.login !== before.login) await applyLogin(q, uid, d.login);
     if (d.sex) await q.query(`UPDATE users SET sex = $2 WHERE id = $1 AND role = 'patient'`, [uid, d.sex]);
     if (d.name) await q.query('UPDATE users SET display_name = $2 WHERE id = $1', [uid, d.name]);
     if (d.city) await q.query('UPDATE users SET city = $2 WHERE id = $1', [uid, d.city]);
     if (d.phone) {
       const ph = hmac(cfg.hmacKey, d.phone);
       if ((await q.query('SELECT 1 FROM users WHERE phone_hash = $1 AND id <> $2', [ph, uid])).rowCount) throw new HttpError(409, 'phone_taken');
-      await q.query('UPDATE users SET phone_hash = $2, phone_enc = $3 WHERE id = $1', [uid, ph, encrypt(d.phone, cfg.encPublicKey, 'users.phone')]);
+      await q.query('UPDATE users SET phone_hash = $2, phone_enc = $3, phone_mask = $4 WHERE id = $1', [uid, ph, encrypt(d.phone, cfg.encPublicKey, 'users.phone'), maskPhone(d.phone)]);
     }
     if (d.email) {
       const em = d.email.toLowerCase(), eh = hmac(cfg.hmacKey, 'email:' + em);
       if ((await q.query('SELECT 1 FROM users WHERE email_hash = $1 AND id <> $2', [eh, uid])).rowCount) throw new HttpError(409, 'email_taken');
-      await q.query('UPDATE users SET email_hash = $2, email_enc = $3 WHERE id = $1', [uid, eh, encrypt(em, cfg.encPublicKey, 'users.email')]);
+      await q.query('UPDATE users SET email_hash = $2, email_enc = $3, email_mask = $4 WHERE id = $1', [uid, eh, encrypt(em, cfg.encPublicKey, 'users.email'), maskEmail(em)]);
     }
     if (r.photo) await q.query(`INSERT INTO user_avatars(user_id, mime, data) VALUES($1,$2,$3) ON CONFLICT (user_id) DO UPDATE SET mime = EXCLUDED.mime, data = EXCLUDED.data, updated_at = now()`, [uid, r.photo_mime, r.photo]);
     else if (r.remove_photo) await q.query('DELETE FROM user_avatars WHERE user_id = $1', [uid]);
     await q.query(`UPDATE profile_change_requests SET status = 'approved', decided_at = now(), decided_by = $2, photo = NULL WHERE id = $1`, [r.id, req.auth.user.id]);
     await notify(q, app, uid, { kind: 'profile_approved', title: 'Изменения одобрены', body: r.photo || r.remove_photo ? (Object.keys(d).length ? 'Модератор проверил и применил новые данные и фото.' : 'Модератор проверил и применил новое фото.') : 'Модератор проверил и применил новые данные.', open: 'personal' });
-    await audit(q, { req, action: 'profile.change_approve', targetType: 'user', targetId: uid, before: { name: before?.display_name, city: before?.city, sex: before?.sex },
-      after: { name: d.name, city: d.city, sex: d.sex, phone: d.phone ? 'изменён' : undefined, email: d.email ? 'изменена' : undefined, photo: r.photo ? 'новое' : r.remove_photo ? 'убрано' : undefined } });
+    await audit(q, { req, action: 'profile.change_approve', targetType: 'user', targetId: uid, before: { login: before?.login, name: before?.display_name, city: before?.city, sex: before?.sex },
+      after: { login: d.login, name: d.name, city: d.city, sex: d.sex, phone: d.phone ? 'изменён' : undefined, email: d.email ? 'изменена' : undefined, photo: r.photo ? 'новое' : r.remove_photo ? 'убрано' : undefined } });
     return { ok: true };
   }));
   app.post('/panel/profile-changes/:id/reject', { preHandler: panel(), schema: dec }, async (req) => {

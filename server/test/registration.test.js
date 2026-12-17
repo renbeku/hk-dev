@@ -187,6 +187,13 @@ test('данные врача меняются только через моде�
   assert.equal((await pat.get('/api/app/me')).json.name, 'Petrosyan Aram New', 'после одобрения имя новое');
   assert.equal((await D.post('/api/app/me/profile-change', { sex: 'Мужской' })).json.error, 'sex_patient_only');
   assert.equal((await pat.get('/api/app/me/education')).status, 403);
+  // логин через модерацию: занятый не принимается, свободный — после одобрения; страница врача по новому адресу
+  assert.equal((await D.post('/api/app/me/profile-change', { login: 'pat_one' })).json.error, 'login_taken');
+  assert.equal((await D.post('/api/app/me/profile-change', { login: 'dr_house_new' })).status, 200);
+  const lreq = (await S.owner.get('/api/panel/profile-changes')).json.find((x) => x.user_id === id);
+  assert.equal((await S.owner.post(`/api/panel/profile-changes/${lreq.id}/approve`, {})).status, 200);
+  assert.equal((await D.get('/api/app/me')).json.login, 'dr_house_new');
+  assert.equal((await db.query('SELECT nick FROM profiles WHERE user_id = $1', [id])).rows[0].nick, 'dr_house_new', 'страница переехала на новый ник');
   assert.deepEqual((await D.get('/api/app/me/education')).json, { education: [], verified: false });
 });
 
@@ -204,7 +211,18 @@ test('владелец и админ с правом «Аккаунты» мен
   const d = (await S.owner.get(`/api/panel/accounts/${id}/data`)).json;
   assert.equal(d.birth, '1994-02-03'); assert.equal(d.has_email, true); assert.ok(d.photo);
   assert.equal((await S.owner.post(`/api/panel/accounts/${id}/edit`, { birth: '2999-01-01', reason: 'Проверка даты' })).json.error, 'bad_birth');
-  assert.equal((await S.owner.post(`/api/panel/accounts/${id}/edit`, { removePhoto: true, reason: 'Фото не по правилам' })).status, 200);
-  assert.equal((await pat.get('/api/app/me')).json.photo, null);
+  assert.equal((await S.owner.post(`/api/panel/accounts/${id}/edit`, { removePhoto: true, reason: 'Фото не по правилам' })).status, 400, 'удалить фото нельзя');
+  // маски телефона и почты как у Apple
+  assert.equal(d.email_mask, 'a***a@example.com');
+  assert.equal((await S.owner.post(`/api/panel/accounts/${id}/edit`, { phone: '+37499123409', reason: 'Новый номер' })).status, 200);
+  const me2 = (await pat.get('/api/app/me')).json;
+  assert.equal(me2.phoneMask, '+374 99 *** *09'); assert.equal(me2.emailMask, 'a***a@example.com');
+  // логин (ник): свободный — меняется; занятый, служебный и неверный — нет
+  assert.equal((await S.owner.post(`/api/panel/accounts/${id}/edit`, { login: 'pat_one', reason: 'Смена логина' })).json.error, 'login_taken');
+  assert.equal((await S.owner.post(`/api/panel/accounts/${id}/edit`, { login: 'garant', reason: 'Смена логина' })).json.error, 'login_reserved');
+  assert.equal((await S.owner.post(`/api/panel/accounts/${id}/edit`, { login: 'ab', reason: 'Смена логина' })).status, 400);
+  assert.equal((await S.owner.post(`/api/panel/accounts/${id}/edit`, { login: 'Anna_S', reason: 'Смена логина' })).status, 200);
+  assert.equal((await pat.get('/api/app/me')).json.login, 'anna_s');
+  const re = new Client(app); assert.equal((await re.post('/api/app/auth/login', { login: 'anna_s', password: 'Secret12' })).status, 200, 'вход по новому логину');
   assert.equal((await new Client(app).post(`/api/panel/accounts/${id}/edit`, { name: 'Hack Er', reason: 'нет доступа' })).status, 401);
 });
