@@ -705,6 +705,102 @@
     } catch { toast('Нет связи с сервером'); }
     rvBusy = false; rvSync();
   });
+  /* ---------- отзыв о приёме вне HealKap ----------
+     Был у врача или в медцентре не через приложение — можно оставить отзыв, приложив консультативный лист или другой
+     документ о приёме. Отзыв проверяется; документы видят только модераторы HealKap при проверке, публично они не показываются. */
+  const off = document.createElement('div');
+  off.className = 'rvg rvo'; off.id = 'rvOff'; off.hidden = true;
+  off.setAttribute('role', 'dialog'); off.setAttribute('aria-modal', 'true'); off.setAttribute('aria-labelledby', 'rvoT');
+  const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+  off.innerHTML = `<div class="rvg-card">
+      <button type="button" class="rvo-x" id="rvoX" aria-label="Закрыть">×</button>
+      <span class="rvg-ava" id="rvoAva"></span>
+      <h3 id="rvoT">Отзыв о приёме</h3>
+      <p class="rvg-sub" id="rvoSub"></p>
+      <div class="rvg-stars" id="rvoStars" role="radiogroup" aria-label="Оценка">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="false" data-rvo="${n}" aria-label="${n} из 5 — ${RV_WORD[n]}">${icon('star')}</button>`).join('')}</div>
+      <b class="rvg-word" id="rvoWord">Нажмите на звезду</b>
+      <label class="rvo-date"><span>Дата приёма</span><input type="date" id="rvoDate"></label>
+      <textarea id="rvoText" maxlength="3000" rows="4" placeholder="Расскажите, как прошёл приём"></textarea>
+      <small class="rvg-count" id="rvoCount">Минимум 10 символов</small>
+      <div class="rvo-docs">
+        <b>Подтверждение приёма</b>
+        <small>Консультативный лист, заключение, чек или направление — фото или PDF, до 5 файлов. Документы увидят только модераторы HealKap при проверке, публично они не показываются.</small>
+        <div id="rvoFiles"></div>
+        <label class="rvo-add"><input type="file" id="rvoFile" accept="image/jpeg,image/png,image/webp,application/pdf" multiple hidden>${icon('plus')}<span>Прикрепить документ</span></label>
+      </div>
+      <button class="au-cta rvg-send" id="rvoSend" type="button" disabled>Отправить на проверку</button>
+      <p class="rvg-note">Отзыв появится после проверки документов. Удалить отправленный отзыв нельзя.</p>
+    </div>`;
+  (document.getElementById('phone') || document.body).appendChild(off);
+  let offTo = null, offStars = 0, offFiles = [], offBusy = false;
+  const offValid = () => offStars > 0 && $('rvoText').value.trim().length >= 10 && offFiles.length > 0 && !!$('rvoDate').value && $('rvoDate').value <= today();
+  const offSync = () => {
+    off.querySelectorAll('[data-rvo]').forEach(b => { const on = +b.dataset.rvo <= offStars; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(+b.dataset.rvo === offStars)); });
+    $('rvoWord').textContent = offStars ? RV_WORD[offStars] : 'Нажмите на звезду';
+    const n = $('rvoText').value.trim().length;
+    $('rvoCount').textContent = n >= 10 ? `${n} / 3000` : `Минимум 10 символов · ещё ${10 - n}`;
+    $('rvoCount').classList.toggle('ok', n >= 10);
+    $('rvoFiles').innerHTML = offFiles.map((f, i) => `<div class="rvo-file"><span class="rvo-ic">${/pdf$/i.test(f.type) ? 'PDF' : 'IMG'}</span><span class="rvo-fn">${safe(f.name)}</span><small>${f.size < 1048576 ? Math.max(1, Math.round(f.size / 1024)) + " КБ" : (f.size / 1048576).toFixed(1) + " МБ"}</small><button type="button" data-rvo-rm="${i}" aria-label="Убрать">×</button></div>`).join('');
+    $('rvoFile').closest('label').hidden = offFiles.length >= 5;
+    $('rvoSend').disabled = !offValid() || offBusy;
+    $('rvoSend').textContent = offBusy ? 'Отправляем…' : 'Отправить на проверку';
+  };
+  const offClose = () => { off.hidden = true; offTo = null; document.documentElement.classList.remove('rvg-on'); };
+  window.hkOfflineReview = {
+    // Можно ли оставить отзыв: вошёл, это врач или медцентр и это не своя страница.
+    can(d) {
+      if (!d || !d.uid || !signedIn()) return false;
+      try { const a = JSON.parse(localStorage.getItem('hk_accts') || '{}')[JSON.parse(localStorage.getItem('hk_session'))]; return !a || a.uid !== d.uid; } catch { return true; }
+    },
+    open(d) {
+      if (!this.can(d)) { toast('Войдите в аккаунт, чтобы оставить отзыв'); return; }
+      offTo = d; offStars = 0; offFiles = []; offBusy = false; $('rvoText').value = '';
+      $('rvoDate').max = today(); $('rvoDate').min = new Date(Date.now() - 3 * 365 * 864e5).toISOString().slice(0, 10); $('rvoDate').value = '';
+      $('rvoAva').innerHTML = typeof avaHTML === 'function' ? avaHTML(d) : `<i>${safe((d.full || d.name || '?')[0])}</i>`;
+      $('rvoT').textContent = d.org ? 'Отзыв о визите в медцентр' : 'Отзыв о приёме у врача';
+      $("rvoSub").innerHTML = `<b>${safe(d.full || d.name || "")}</b><span>Приём был вне HealKap</span>`;
+      offSync(); off.hidden = false; document.documentElement.classList.add('rvg-on');
+    },
+  };
+  off.addEventListener('click', e => {
+    if (e.target === off || e.target.closest('#rvoX')) { if (!offBusy) offClose(); return; }
+    const s = e.target.closest('[data-rvo]'); if (s) { offStars = +s.dataset.rvo; offSync(); window.hkHaptic && window.hkHaptic('select'); return; }
+    const rm = e.target.closest('[data-rvo-rm]'); if (rm && !offBusy) { offFiles.splice(+rm.dataset.rvoRm, 1); offSync(); }
+  });
+  $('rvoText').addEventListener('input', offSync);
+  $('rvoDate').addEventListener('input', offSync);
+  $('rvoFile').addEventListener('change', e => {
+    for (const f of e.target.files) {
+      if (offFiles.length >= 5) break;
+      if (!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(f.type)) { toast('Подходят фото (JPG, PNG) или PDF'); continue; }
+      if (f.size > 10 * 1048576) { toast('Файл больше 10 МБ'); continue; }
+      offFiles.push(f);
+    }
+    e.target.value = ''; offSync();
+  });
+  $('rvoSend').addEventListener('click', async () => {
+    if (!offTo || !offValid() || offBusy) return;
+    offBusy = true; offSync();
+    try {
+      const docIds = [];
+      for (const f of offFiles) {
+        const r = await fetch('/api/app/reviews/docs?name=' + encodeURIComponent(f.name), { method: 'POST', credentials: 'same-origin', headers: { 'x-hk-csrf': '1', 'content-type': 'application/octet-stream' }, body: f });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw Object.assign(new Error(), { code: j.error || r.status, file: f.name });
+        docIds.push(j.id);
+      }
+      const r = await window.hkJson('POST', '/app/reviews', { profileId: offTo.uid, visitDate: $('rvoDate').value, rating: offStars, body: $('rvoText').value.trim(), docIds });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw Object.assign(new Error(), { code: j.error || r.status });
+      window.hkHaptic && window.hkHaptic('success'); toast('Спасибо! Отзыв и документы отправлены на проверку');
+      offBusy = false; offClose(); return;
+    } catch (err) {
+      window.hkHaptic && window.hkHaptic('error');
+      toast({ bad_doc: `Файл «${err.file || ''}» не подходит: нужен JPG, PNG или PDF`, already_reviewed: 'Вы уже оставили отзыв об этом приёме — он на проверке или опубликован', bad_visit_date: 'Проверьте дату приёма', too_many_docs: 'Слишком много файлов. Попробуйте завтра', 429: 'Слишком часто. Попробуйте через минуту' }[err.code] || 'Не удалось отправить. Попробуйте ещё раз');
+    }
+    offBusy = false; offSync();
+  });
+
   // Проверяем при входе, при возвращении в приложение и время от времени при переходах между экранами.
   window.addEventListener('hk-role', () => rvCheck());
   document.addEventListener('visibilitychange', () => { if (!document.hidden) rvCheck(); });

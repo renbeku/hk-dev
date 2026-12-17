@@ -1294,8 +1294,24 @@ async function pgModeration(el) {
     const st = state.revSt || 'pending';
     el.append(h('div', { class: 'tabsub' }, [['pending', 'На проверке'], ['published', 'Опубликованные'], ['rejected', 'Отклонённые']].map(([k, l]) =>
       h('button', { class: 'chip ' + (st === k ? 'on' : ''), onclick: () => { state.revSt = k; reload(); } }, l))));
-    el.append(h('div', { class: 'banner' }, 'Отзыв оставляют после приёма или выполненного заказа: звёзды и текст обязательны. Отклонённый отзыв человек напишет заново. Удалить отзыв может только супер админ.'));
+    el.append(h('div', { class: 'banner' }, 'Отзыв оставляют после приёма или выполненного заказа: звёзды и текст обязательны. Отзывы о приёме вне платформы приходят с документами о приёме: проверьте их перед публикацией. Документы видны только в панели, публично их нет. Отклонённый отзыв человек напишет заново. Удалить отзыв может только супер админ.'));
     const rows = await api('GET', '/reviews?status=' + st);
+    // Отзыв о приёме вне платформы: документы о приёме видят модераторы и супер админ при проверке (каждый просмотр — в журнале).
+    const rvDocs = (r) => {
+      const box = h('div', { class: 'rv-docs' }, h('div', { class: 'muted' }, `Дата приёма: ${r.visit_date ? new Date(r.visit_date).toLocaleDateString('ru-RU') : '—'} · документов: ${r.doc_count}`));
+      api('GET', `/reviews/${r.id}/docs`).then((docs) => box.append(h('div', { class: 'row', style: 'flex-wrap:wrap;gap:6px;margin-top:6px' }, docs.map((d) =>
+        h('button', { class: 'btn sm', onclick: () => act(() => viewDoc(d)) }, (d.mime === 'application/pdf' ? 'PDF · ' : 'Фото · ') + d.name))))).catch((e) => box.append(h('div', { class: 'muted' }, e.message)));
+      return box;
+    };
+    const viewDoc = async (d) => {
+      if (d.mime === 'application/pdf') return download(`/reviews/docs/${d.id}`, d.name);
+      const res = await fetch(API + `/reviews/docs/${d.id}`, { credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } });
+      if (!res.ok) throw new Error('Не удалось открыть документ');
+      const url = URL.createObjectURL(await res.blob());
+      await modal((close) => [h('h2', {}, d.name), h('img', { src: url, class: 'rv-doc-view', alt: d.name }),
+        h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => close(null) }, 'Закрыть'))]);
+      URL.revokeObjectURL(url);
+    };
     const del = (r) => async () => {
       const reason = await askReason('Удалить отзыв навсегда', 'Отзыв исчезнет у всех и не восстановится. Действие попадёт в журнал.', { danger: true, okLabel: 'Удалить' });
       if (reason) act(() => api('POST', `/reviews/${r.id}/delete`, { reason, confirm: true }), 'Отзыв удалён').then(reload);
@@ -1304,8 +1320,9 @@ async function pgModeration(el) {
       h('div', { class: 'row sp', style: 'flex-wrap:nowrap' }, h('span', { class: 'rv-stars', 'aria-label': `${r.rating} из 5` }, '★'.repeat(r.rating), h('i', {}, '★'.repeat(5 - r.rating))),
         h('span', { class: 'muted', style: 'white-space:nowrap' }, fmt(r.created_at))),
       h('div', { class: 'rv-who' }, h('b', {}, r.author_name || 'Пациент'), ' → ', h('b', {}, r.profile_name || '—'),
-        h('span', { class: 'badge' }, r.order_id ? `Заказ HK-${r.order_no || ''}` : r.appointment_id ? 'Приём' : 'Отзыв')),
+        h('span', { class: 'badge' + (r.offline ? ' gold' : '') }, r.offline ? 'Вне платформы' : r.order_id ? `Заказ HK-${r.order_no || ''}` : r.appointment_id ? 'Приём' : 'Отзыв')),
       h('p', { class: 'rv-body' }, r.body),
+      r.offline ? rvDocs(r) : null,
       r.hidden_reason ? h('div', { class: 'muted' }, 'Причина отказа: ' + r.hidden_reason) : null,
       h('div', { class: 'row', style: 'margin-top:8px' },
         st === 'pending' ? h('button', { class: 'btn primary sm', onclick: () => act(() => api('POST', `/reviews/${r.id}/publish`, {}), 'Отзыв опубликован').then(reload) }, 'Опубликовать') : null,

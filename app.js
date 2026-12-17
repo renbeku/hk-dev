@@ -319,16 +319,18 @@ function fillProfile(d) {
     }
     const ago = t => { const n = Math.max(0, Math.floor((Date.now() - new Date(t)) / 864e5)); return n === 0 ? 'сегодня' : n === 1 ? 'вчера' : n < 30 ? `${n} дн. назад` : new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }); };
     const E = v => String(v || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    rvBox.innerHTML = list.length ? list.map(r => `
+    const offBtn = window.hkOfflineReview && window.hkOfflineReview.can(d) ? `<button type="button" class="rvo-open glass" id="rvoOpen"><b>Были на приёме вне HealKap?</b><small>Оставьте отзыв и приложите консультативный лист — после проверки он появится здесь</small></button>` : '';
+    rvBox.innerHTML = offBtn + (list.length ? list.map(r => `
     <article class="review glass" data-review="${r.id}">
       <div class="review-head">
         <span class="ava"><i class="rv-ini">${E((r.author || '?')[0])}</i></span>
-        <span class="who"><b>${E(r.author)}</b><small>${r.kind === 'order' ? 'Покупка в маркетплейсе' : r.kind === 'appointment' ? (d.org ? 'Визит в медцентр' : 'Приём у врача') : 'Отзыв'}</small></span>
+        <span class="who"><b>${E(r.author)}</b><small>${r.kind === 'order' ? 'Покупка в маркетплейсе' : r.kind === 'visit' ? 'Приём подтверждён документом' : r.kind === 'appointment' ? (d.org ? 'Визит в медцентр' : 'Приём у врача') : 'Отзыв'}</small></span>
         <button class="more" aria-label="Ещё">${icon('more')}</button>
       </div>
       <p>${E(r.body).replace(/\n/g, '<br>')}</p>
       <div class="review-foot"><span>${ago(r.created_at)}</span>${stars(r.rating, 'Оценка:')}</div>
-    </article>`).join('') : `<div class="empty glass"><b>Отзывов пока нет</b><small>Отзыв появится после приёма или заказа и проверки модератором</small></div>`;
+    </article>`).join('') : `<div class="empty glass"><b>Отзывов пока нет</b><small>Отзыв появится после приёма или заказа и проверки модератором</small></div>`);
+    const ob = $id('rvoOpen'); if (ob) ob.onclick = () => window.hkOfflineReview.open(d);
   });
 
   if (d.org) {

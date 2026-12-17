@@ -681,3 +681,5 @@ header.top, .top { -webkit-backdrop-filter:none !important; backdrop-filter:none
 .rv-card .rv-who { margin-top:6px; display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:14px; color:var(--muted); }
 .rv-card .rv-who b { color:var(--text); }
 .rv-card .rv-body { margin:8px 0 0; white-space:pre-wrap; word-break:break-word; }
+.rv-docs{margin-top:8px;padding:10px 12px;border-radius:12px;background:rgba(255,200,120,.06);box-shadow:inset 0 0 0 1px rgba(255,200,120,.18)}
+.rv-doc-view{display:block;max-width:min(80vw,760px);max-height:70vh;border-radius:12px;object-fit:contain}
