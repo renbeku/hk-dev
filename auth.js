@@ -31,7 +31,7 @@
   // Профиль с сервера → локальная копия аккаунта (email и телефон сервер не возвращает: они у него зашифрованы).
   const fromMe = (me, extra = {}) => {
     const key = '@' + me.login, old = accts()[key] || {}, w = String(me.name || '').trim().split(/\s+/);
-    return { ...old, ...extra, role: me.role || old.role || 'patient', phone: key, last: w[0] || '', first: w[1] || '', mid: w.slice(2).join(' '), birth: me.birth || old.birth || '', sex: me.sex || old.sex || '', country: 'Армения', city: me.city || old.city || '', emailOk: true, server: true, photo: me.photo || null, phoneMask: me.phoneMask || null, emailMask: me.emailMask || null };
+    return { ...old, ...extra, role: me.role || old.role || 'patient', phone: key, last: w[0] || '', first: w[1] || '', mid: w.slice(2).join(' '), birth: me.birth || old.birth || '', sex: me.sex || old.sex || '', country: 'Армения', city: me.city || old.city || '', emailOk: true, server: true, uid: me.id || old.uid || null, photo: me.photo || null, phoneMask: me.phoneMask || null, emailMask: me.emailMask || null };
   };
   // Своё фото — на сервер (только для входа через сервер). Возвращает адрес фото или null.
   window.hkUploadAvatar = async dataUrl => {
@@ -70,7 +70,7 @@
   function applyAcct(a) {
     // Роль аккаунта: врач и медцентр не записываются к врачам, у них нет избранных, есть свой график.
     const role = a.role || 'patient', pro = role === 'doctor' || role === 'clinic';
-    window.HK_ROLE = role; document.documentElement.classList.toggle('is-pro', pro); document.documentElement.dataset.role = role;
+    window.HK_ROLE = role; window.HK_UID = a.uid || null; document.documentElement.classList.toggle('is-pro', pro); document.documentElement.dataset.role = role;
     window.dispatchEvent(new CustomEvent('hk-role', { detail: role }));
     const P = window.PATIENT; if (!P) return;
     P.name = [a.last, a.first, a.mid].filter(Boolean).join(' ');

@@ -36,6 +36,7 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
     <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></g></symbol>
     <symbol id="i-share" viewBox="0 0 24 24"><path d="M13.6 4.6l7 6.6-7 6.6v-3.9c-5.2-.1-8.3 1.4-10.4 4.9.5-5.6 3.6-9.6 10.4-10.3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
     <symbol id="i-filter" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 8.2h8.6M18.4 8.2H20M4 15.8h1.6M11.4 15.8H20"/><circle cx="15.5" cy="8.2" r="2.6"/><circle cx="8.5" cy="15.8" r="2.6"/></g></symbol>
     <symbol id="i-verified" viewBox="0 0 24 24"><image href="assets/badges/pro.png" width="24" height="24"/></symbol>
@@ -138,6 +139,7 @@
           <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
           <span class="top-actions">
             <button class="icon-btn glass fav" id="pFav" data-action="fav" aria-label="В избранное"><svg><use href="#i-heart"/></svg></button>
+            <button class="icon-btn glass p-own-only" data-action="settings" aria-label="Настройки"><svg><use href="#i-gear"/></svg></button>
             <button class="icon-btn glass" data-action="share" aria-label="Поделиться"><svg><use href="#i-share"/></svg></button>
           </span>
         </header>
@@ -151,8 +153,8 @@
 
         <div class="actions">
           <button class="pill glass primary" data-action="book">Запись на прием</button>
-          <button class="round glass" aria-label="Позвонить" data-action="call-profile"><svg><use href="#i-phone"/></svg></button>
-          <button class="round glass" aria-label="Написать" data-action="chat-profile"><svg><use href="#i-chat"/></svg></button>
+          <button class="round glass" aria-label="Позвонить" data-action="call-profile"><svg><use href="#i-phone"/></svg><span class="act-l">Позвонить</span></button>
+          <button class="round glass" aria-label="Написать" data-action="chat-profile"><svg><use href="#i-chat"/></svg><span class="act-l">Написать</span></button>
         </div>
 
         <div class="verified frost">

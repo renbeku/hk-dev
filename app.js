@@ -279,6 +279,9 @@ function moveThumb(instant) {
 }
 window.addEventListener('resize', () => moveThumb(true));
 function fillProfile(d) {
+  // Своя страница (врач открыл себя): без звонка и сообщения самому себе, вверху — кнопка «Настройки».
+  const own = !!(d.uid && (d.uid === window.HK_UID || (d.nick && window.PATIENT && d.nick === window.PATIENT.login)));
+  $id('screen-profile').classList.toggle('own', own);
   $id('pFav').classList.toggle('liked', FAV.has(d.id));
   curDoc = d;
   $id('pAvatar').innerHTML = avaHTML(d) + (d.online ? '<i class="dot-online"></i>' : '');
