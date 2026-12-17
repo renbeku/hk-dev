@@ -1183,3 +1183,11 @@ html.is-pro .patient-only{display:none!important}
 .pi-row.pi-fixed{pointer-events:none;cursor:default}
 .pi-row.pi-fixed input{pointer-events:none;opacity:1;color:#fff;-webkit-text-fill-color:#fff;background:none;-webkit-appearance:none;appearance:none}
 .pi-row.pi-fixed span::after{content:none!important}
+/* Кнопки звонка (микрофон, камера, динамик, завершить) — в таком же блоке, как нижнее меню:
+   то же прозрачное стекло, то же размытие и тот же живой блик-ободок, форма капсулы. */
+.call-actions{position:relative;border:0!important;border-radius:999PX!important;padding:14PX 18PX 12PX!important;
+  background:radial-gradient(130% 120% at var(--lx) var(--ly),rgba(255,255,255,.07),rgba(255,255,255,0) 58%),rgba(16,9,7,.34)!important;
+  -webkit-backdrop-filter:blur(14px) saturate(140%)!important;backdrop-filter:blur(14px) saturate(140%)!important;box-shadow:none!important}
+.call-actions::before{content:'';position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;background:var(--rim);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
