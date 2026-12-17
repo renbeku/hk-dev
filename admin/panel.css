@@ -675,3 +675,9 @@ label.month-pill input[type=month] { position:absolute; inset:0; width:100%; hei
 /* ---- Шапка панели без размытия и затемнения на всех страницах и у всех ролей: обои видны как есть ---- */
 header.top::before { display:none !important; }
 header.top, .top { -webkit-backdrop-filter:none !important; backdrop-filter:none !important; background:transparent !important; -webkit-mask-image:none !important; mask-image:none !important; }
+
+/* ---- отзывы на модерации ---- */
+.rv-card .rv-stars { color:#ffc94a; font-size:18px; letter-spacing:2px; } .rv-card .rv-stars i { font-style:normal; color:rgba(255,255,255,.22); }
+.rv-card .rv-who { margin-top:6px; display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:14px; color:var(--muted); }
+.rv-card .rv-who b { color:var(--text); }
+.rv-card .rv-body { margin:8px 0 0; white-space:pre-wrap; word-break:break-word; }

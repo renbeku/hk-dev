@@ -38,6 +38,7 @@ export default async function (app) {
       add(await one(`SELECT count(*)::int n FROM profile_change_requests WHERE status = 'pending'`), 'Изменения данных и фото на проверку', 'moderation', 'changes');
       add(await one(`SELECT count(*)::int n FROM profiles WHERE verify_status = 'requested'`), 'Заявки на верификацию', 'moderation', 'profiles');
     }
+    if (can('moderate')) add(await one(`SELECT count(*)::int n FROM reviews WHERE status = 'pending'`), 'Отзывы на проверку', 'moderation', 'reviews');
     if (can('moderate')) add(await one(`SELECT count(*)::int n FROM products WHERE status = 'pending' OR draft IS NOT NULL`), 'Товары маркетплейса на проверку', 'moderation', 'market');
     if (can('complaints')) add(await one(`SELECT count(*)::int n FROM complaints WHERE status IN ('open','appeal')`), 'Открытые жалобы', 'moderation', 'complaints');
     if (can('licenses')) add(await one(`SELECT count(*)::int n FROM license_docs WHERE status = 'pending'`), 'Лицензии и документы на проверку', 'licenses');

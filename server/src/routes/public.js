@@ -51,8 +51,6 @@ export default async function (app) {
   });
 
   // Скрытые отзывы в публичный профиль не попадают.
-  app.get('/public/profiles/:id/reviews', { schema: { params: { type: 'object', properties: { id: uuid } } } }, async (req) =>
-    (await db.query(`SELECT id, rating, body, created_at FROM reviews WHERE profile_id = $1 AND status = 'published' ORDER BY created_at DESC LIMIT 100`, [req.params.id])).rows);
 
   // Бегущая строка капсул: аккаунты с возможностью capsule.priority идут первыми. Тариф на отметку проверки не влияет.
   app.get('/public/capsules', async () => {
@@ -260,19 +258,6 @@ export default async function (app) {
   });
   app.get('/app/me/entitlements', auth(), async (req) => entitlements(db, req.auth.user.id));
 
-  app.post('/app/reviews', { ...auth(), schema: { body: { type: 'object', required: ['profileId', 'rating', 'body'], additionalProperties: false, properties: { profileId: uuid, rating: { type: 'integer', minimum: 1, maximum: 5 }, body: { type: 'string', minLength: 1, maxLength: 3000 } } } } }, async (req) => {
-    // Один отзыв от человека на профиль (скрытый модератором тоже считается), себе отзыв оставить нельзя.
-    const { profileId } = req.body, me = req.auth.user.id;
-    if (profileId === me) throw new HttpError(400, 'own_profile');
-    return tx(db, async (q) => {
-      await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`review:${me}:${profileId}`]);
-      const p = (await q.query(`SELECT 1 FROM profiles p JOIN users u ON u.id = p.user_id WHERE p.user_id = $1 AND u.status = 'active'`, [profileId])).rows[0];
-      if (!p) throw new HttpError(404, 'not_found');
-      if ((await q.query('SELECT 1 FROM reviews WHERE profile_id = $1 AND author_id = $2 LIMIT 1', [profileId, me])).rows[0]) throw new HttpError(409, 'already_reviewed');
-      const r = await q.query('INSERT INTO reviews(profile_id, author_id, rating, body) VALUES($1,$2,$3,$4) RETURNING id', [profileId, me, req.body.rating, req.body.body]);
-      return { id: r.rows[0].id };
-    });
-  });
   // Жалоба содержит только то, что пользователь сам передал.
   app.post('/app/complaints', { ...auth(), schema: { body: { type: 'object', required: ['targetType', 'targetId'], additionalProperties: false, properties: { targetType: { enum: ['review', 'profile', 'message', 'content', 'product'] }, targetId: { type: 'string', maxLength: 100 }, severity: { enum: ['normal', 'serious'] }, text: { type: 'string', maxLength: 3000 }, materials: { type: 'array', maxItems: 10, items: { type: 'object', additionalProperties: false, properties: { kind: { enum: ['text', 'screenshot'] }, content: { type: 'string', maxLength: 5000 } } } } } } } }, async (req) => {
     const r = await db.query('INSERT INTO complaints(reporter_id, target_type, target_id, severity, text, submitted_materials) VALUES($1,$2,$3,$4,$5,$6) RETURNING id', [req.auth.user.id, req.body.targetType, req.body.targetId, req.body.severity || 'normal', req.body.text || '', JSON.stringify(req.body.materials || [])]);

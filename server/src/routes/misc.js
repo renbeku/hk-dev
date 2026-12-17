@@ -52,7 +52,7 @@ export default async function (app) {
       if (perms.includes('complaints')) out.queue.complaints = await one(`SELECT count(*)::int n FROM complaints WHERE status IN ('open','appeal')`);
       if (perms.includes('verify_review')) out.queue.registrations = await one(`SELECT count(*)::int n FROM registration_requests WHERE status = 'pending'`);
       if (perms.includes('verify_review')) out.queue.verification = await one(`SELECT count(*)::int n FROM profiles WHERE verify_status = 'requested'`);
-      if (perms.includes('moderate')) out.queue.hiddenReviews = await one(`SELECT count(*)::int n FROM reviews WHERE status = 'hidden'`);
+      if (perms.includes('moderate')) out.queue.hiddenReviews = await one(`SELECT count(*)::int n FROM reviews WHERE status = 'pending'`);
       if (perms.includes('records')) out.queue.pendingRecords = await one(`SELECT count(*)::int n FROM appointments WHERE status = 'pending' AND starts_at >= now()`);
     }
     return out;

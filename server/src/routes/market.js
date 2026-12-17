@@ -274,8 +274,9 @@ export default async function (app) {
     ${who === 'seller' ? 'o.addr,' : ''} x.id AS peer_id, x.display_name AS peer_name, ${AVATAR_URL('x')} AS peer_avatar`;
   const orderOut = (r) => ({ id: r.id, no: r.no, items: r.items, total: r.total, ship: r.ship, addr: r.addr, comment: r.comment, status: r.status,
     cancelReason: r.cancel_reason, cancelledBy: r.cancelled_by, createdAt: r.created_at, updatedAt: r.updated_at,
-    peer: r.peer_id ? { uid: r.peer_id, name: r.peer_name, avatar: r.peer_avatar } : null });
-  app.get('/app/orders', { preHandler: auth() }, async (req) => ({ orders: (await db.query(`SELECT ${ORDER_COLS('buyer')}, o.addr
+    peer: r.peer_id ? { uid: r.peer_id, name: r.peer_name, avatar: r.peer_avatar } : null, ...(r.review !== undefined ? { review: r.review } : {}) });
+  app.get('/app/orders', { preHandler: auth() }, async (req) => ({ orders: (await db.query(`SELECT ${ORDER_COLS('buyer')}, o.addr,
+      (SELECT json_build_object('rating', r.rating, 'status', r.status) FROM reviews r WHERE r.order_id = o.id AND r.status <> 'rejected' LIMIT 1) AS review
     FROM orders o LEFT JOIN users x ON x.id = o.seller_id WHERE o.buyer_id = $1 ORDER BY o.created_at DESC LIMIT 200`, [req.auth.user.id])).rows.map(orderOut) }));
   app.get('/app/sales', { preHandler: auth() }, async (req) => ({ orders: (await db.query(`SELECT ${ORDER_COLS('seller')}
     FROM orders o LEFT JOIN users x ON x.id = o.buyer_id WHERE o.seller_id = $1 ORDER BY o.created_at DESC LIMIT 300`, [req.auth.user.id])).rows.map(orderOut) }));

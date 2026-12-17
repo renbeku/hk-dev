@@ -142,7 +142,6 @@ $id('gallery').innerHTML = GALLERY.map(g => `
     ${g.v ? `<span class="play">${icon('playf')}</span><span class="views">${icon('eye')} ${g.v}</span>` : ''}
   </div>`).join('');
 
-const REVIEWS = [];
 const DESC = '';
 const ORG_DESC = '';
 const DOC_REVIEW = '';
@@ -297,7 +296,7 @@ function fillProfile(d) {
   $id('pSub').innerHTML = `${subOf(d)}, рейтинг ${rate(d)}`;
   $id('pVerified').textContent = d.uid && !d.verified ? 'Документы ещё не проверены HealKap' : d.org ? 'Лицензия проверена!' : 'Документы проверены!';
   $id('pVerified').classList.toggle('unverified', !!(d.uid && !d.verified));
-  $id('pRating').innerHTML = d.reviews ? `<b>${d.reviews.toLocaleString('en-US')} ${revWord(d.reviews)}</b><small>Средний рейтинг: <em>${d.rating} ${icon('star')}</em></small>` : `<b>Отзывов пока нет</b><small>Станьте первым, кто оставит отзыв</small>`;
+  $id('pRating').innerHTML = d.reviews ? `<b>${d.reviews.toLocaleString('en-US')} ${revWord(d.reviews)}</b><small>Средний рейтинг: <em>${d.rating} ${icon('star')}</em></small>` : `<b>Отзывов пока нет</b><small>Отзыв можно оставить после приёма или заказа</small>`;
 
   const tabs = d.org ? [['posts', 'Посты'], ['gallery', 'Галерея'], ['about', 'О нас'], ['services', 'Услуги'], ['reviews', 'Отзывы']]
     : [['posts', 'Посты'], ['gallery', 'Галерея'], ['about', 'О враче'], ['reviews', 'Отзывы']];
@@ -309,16 +308,28 @@ function fillProfile(d) {
 
   $id('profilePosts').innerHTML = POSTS.filter(p => p.by === d.id).sort((x, y) => x.days - y.days).map(post).join('');
 
-  $id('reviews').innerHTML = REVIEWS.map((t, i) => `
-    <article class="review glass">
+  // Отзывы — настоящие, прошедшие модерацию: их оставляют пациенты и покупатели по окончании приёма или заказа.
+  const rvBox = $id('reviews');
+  rvBox.innerHTML = d.uid ? '<div class="empty glass"><small>Загружаем отзывы…</small></div>' : '';
+  if (d.uid) fetch(`/api/public/profiles/${d.uid}/reviews`).then(r => (r.ok ? r.json() : [])).catch(() => []).then(list => {
+    if (curDoc !== d) return;
+    if (list.length && list.length !== d.reviews) {
+      d.reviews = list.length; d.rating = Math.round(list.reduce((a, r) => a + r.rating, 0) / list.length * 10) / 10;
+      $id('pRating').innerHTML = `<b>${d.reviews.toLocaleString('en-US')} ${revWord(d.reviews)}</b><small>Средний рейтинг: <em>${d.rating} ${icon('star')}</em></small>`;
+    }
+    const ago = t => { const n = Math.max(0, Math.floor((Date.now() - new Date(t)) / 864e5)); return n === 0 ? 'сегодня' : n === 1 ? 'вчера' : n < 30 ? `${n} дн. назад` : new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }); };
+    const E = v => String(v || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    rvBox.innerHTML = list.length ? list.map(r => `
+    <article class="review glass" data-review="${r.id}">
       <div class="review-head">
-        <span class="ava">${personAva(PEOPLE[i])}</span>
-        <span class="who"><b>${PEOPLE[i].n}</b><small>${PEOPLE[i].from}</small></span>
+        <span class="ava"><i class="rv-ini">${E((r.author || '?')[0])}</i></span>
+        <span class="who"><b>${E(r.author)}</b><small>${r.kind === 'order' ? 'Покупка в маркетплейсе' : r.kind === 'appointment' ? (d.org ? 'Визит в медцентр' : 'Приём у врача') : 'Отзыв'}</small></span>
         <button class="more" aria-label="Ещё">${icon('more')}</button>
       </div>
-      <p>${clip(t, 104)}</p>
-      <div class="review-foot"><span>${[3, 5, 8, 12][i]} дн. назад</span>${stars(i === 2 ? 5 : 4, 'Оценка:')}</div>
-    </article>`).join('');
+      <p>${E(r.body).replace(/\n/g, '<br>')}</p>
+      <div class="review-foot"><span>${ago(r.created_at)}</span>${stars(r.rating, 'Оценка:')}</div>
+    </article>`).join('') : `<div class="empty glass"><b>Отзывов пока нет</b><small>Отзыв появится после приёма или заказа и проверки модератором</small></div>`;
+  });
 
   if (d.org) {
     staffQ = staffSpec = '';

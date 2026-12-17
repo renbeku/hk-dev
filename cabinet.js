@@ -33,11 +33,10 @@
     srvAppts.forEach(a => {
       const i = DOCS.findIndex(d => d.uid === a.doctor.id); if (i < 0) return;
       APPTS.push({ id: a.id, srv: true, doc: i, when: new Date(a.at), service: a.service || (DOCS[i].org ? 'Приём' : 'Консультация'), status: a.status === 'cancelled' ? 'cancelled' : a.status === 'done' || a.past ? 'done' : 'upcoming',
-        rated: (APPTS_RATED[a.id] || 0) });
+        rated: a.review ? a.review.rating : 0, rvWait: !!(a.review && a.review.status === 'pending'), finished: !!a.finished });
     });
     if (window.cabSync) window.cabSync();
   }
-  const APPTS_RATED = {};
   async function loadAppts() {
     if (!srvOn() || proRole()) return;
     try { const r = await fetch('/api/app/appointments', { credentials: 'same-origin' }); if (!r.ok) return; srvAppts = await r.json(); } catch { return; }
@@ -58,9 +57,8 @@
       <button class="appt-ico glass" data-open-chat="${a.doc}" aria-label="Написать врачу">${icon('chat')}</button>`;
     const again = `<button class="appt-btn glass" data-appt-act="again">Записаться снова</button>`;
     if (a.status === 'cancelled') return again;
-    if (a.rated) return again + `<span class="appt-rated">Ваша оценка: ${icon('star').repeat(a.rated)}${icon('star', 'off').repeat(5 - a.rated)}</span>`;
-    if (rating === a.id) return `<span class="appt-rate" role="group" aria-label="Оцените приём">${[1, 2, 3, 4, 5].map(n => `<button data-rate="${n}" aria-label="${n} из 5">${icon('star')}</button>`).join('')}</span>`;
-    return again + `<button class="appt-btn glass blue" data-appt-act="review">Оставить отзыв</button>`;
+    if (a.rated) return again + `<span class="appt-rated">${a.rvWait ? 'На проверке' : 'Ваша оценка'}: ${icon('star').repeat(a.rated)}${icon('star', 'off').repeat(5 - a.rated)}</span>`;
+    return again + (a.srv && a.finished ? `<button class="appt-btn glass blue" data-appt-act="review">Оставить отзыв</button>` : '');
   }
   function renderAppts() {
     document.querySelectorAll('#apptSeg .seg-btn').forEach(b => b.classList.toggle('on', b.dataset.seg === seg));
@@ -500,7 +498,7 @@
         ${open ? `<div class="ord-det">
           ${o.items.map(x => `<p><span>${safe(x.title)}${x.qty > 1 ? ` × ${x.qty}` : ''}</span><b>${rub(x.price * x.qty)}</b></p>`).join('')}
           <p class="ord-meta">${icon('pinf')}<span>${o.ship === 'pickup' ? 'Самовывоз у продавца' : 'Доставка: ' + safe(o.addr || '')}</span></p>
-          <p class="ord-meta">${icon('docs')}<span>Оплата при получении</span></p>
+          <p class="ord-meta">${icon('wallet')}<span>Оплата при получении</span></p>
           ${o.comment ? `<p class="ord-meta">${icon('chat')}<span>${safe(o.comment)}</span></p>` : ''}
           ${o.status === 'cancelled' ? `<p class="ord-meta">${icon('end')}<span>${o.cancelledBy === 'buyer' ? 'Вы отменили заказ' : 'Отменён продавцом' + (o.cancelReason ? ': ' + safe(o.cancelReason) : '')}</span></p>` : ''}
         </div>` : ''}
@@ -509,6 +507,8 @@
           ${o.peer ? `<button class="appt-btn glass blue" data-ord-act="chat">Написать продавцу</button>` : ''}
           ${o.status === 'new' ? `<button class="appt-btn glass danger" data-ord-act="cancel">${ordCancel === o.id ? 'Точно отменить?' : 'Отменить'}</button>`
             : ['done', 'cancelled'].includes(o.status) ? `<button class="appt-btn glass" data-ord-act="repeat">Повторить</button>` : ''}
+          ${o.status === 'done' && o.review ? `<span class="appt-rated">${o.review.status === 'pending' ? 'На проверке' : 'Ваша оценка'}: ${icon('star').repeat(o.review.rating)}${icon('star', 'off').repeat(5 - o.review.rating)}</span>`
+            : o.status === 'done' && o.peer ? `<button class="appt-btn glass blue" data-ord-act="review">Оставить отзыв</button>` : ''}
         </div>
       </article>`;
     }).join('') : `<div class="empty glass"><b>Заказов пока нет</b><small>${signedIn() ? 'Оформите первый заказ в маркетплейсе' : 'Войдите в аккаунт, чтобы видеть заказы'}</small></div>`;
@@ -518,6 +518,7 @@
     const o = ORDERS.find(x => x.id === b.closest('[data-ord]').dataset.ord), act = b.dataset.ordAct; if (!o) return;
     if (act === 'toggle') { ordOpen = ordOpen === o.id ? null : o.id; ordCancel = null; }
     else if (act === 'chat') { if (window.hkChatWithUser) hkChatWithUser(o.peer.uid, o.peer.name, o.peer.avatar); return; }
+    else if (act === 'review') { if (window.hkReviewGate) window.hkReviewGate.check(o.id); return; }
     else if (act === 'cancel') {
       if (ordCancel !== o.id) ordCancel = o.id;
       else {
@@ -596,13 +597,13 @@
     const card = e.target.closest('[data-appt]');
     const a = card && APPTS.find(x => String(x.id) === card.dataset.appt);
     const rate = e.target.closest('[data-rate]');
-    if (a && rate) { a.rated = APPTS_RATED[a.id] = +rate.dataset.rate; rating = 0; renderAppts(); toast('Спасибо за отзыв!'); return; }
+
     const act = e.target.closest('[data-appt-act]');
     if (a && act) {
       const k = act.dataset.apptAct;
       if (k === 'move') openBooking({ doc: DOCS[a.doc], service: a.service, id: a.id });
       if (k === 'again') openBooking({ doc: DOCS[a.doc], service: a.service });
-      if (k === 'review') { rating = a.id; renderAppts(); }
+      if (k === 'review') { if (window.hkReviewGate) window.hkReviewGate.check(a.id); }
       if (k === 'cancel') {
         if (confirmCancel === a.id && a.srv) {
           confirmCancel = 0;
@@ -624,6 +625,91 @@
     if (e.key === 'Escape') { closeBooking(); closeDoc(); }
     if (e.key === 'Enter' && e.target.matches && e.target.matches('.fav-row')) e.target.click();
   });
+
+  /* ---------- обязательный отзыв по окончании приёма или заказа ----------
+     Пока у человека есть завершённый приём или выполненный заказ без отзыва, поверх приложения открывается окно:
+     звёзды и текст обязательны, закрыть окно нельзя. Отзыв уходит на модерацию; удалить его автор не может. */
+  const RV_WORD = ['', 'Ужасно', 'Плохо', 'Нормально', 'Хорошо', 'Отлично'];
+  const gate = document.createElement('div');
+  gate.className = 'rvg'; gate.id = 'rvGate'; gate.hidden = true;
+  gate.setAttribute('role', 'dialog'); gate.setAttribute('aria-modal', 'true'); gate.setAttribute('aria-labelledby', 'rvgT');
+  gate.innerHTML = `<div class="rvg-card">
+      <span class="rvg-ava" id="rvgAva"></span>
+      <h3 id="rvgT"></h3>
+      <p class="rvg-sub" id="rvgSub"></p>
+      <div class="rvg-stars" id="rvgStars" role="radiogroup" aria-label="Оценка">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="false" data-rvs="${n}" aria-label="${n} из 5 — ${RV_WORD[n]}">${icon('star')}</button>`).join('')}</div>
+      <b class="rvg-word" id="rvgWord">Нажмите на звезду</b>
+      <textarea id="rvgText" maxlength="3000" rows="4" placeholder="Расскажите, что понравилось и что можно улучшить"></textarea>
+      <small class="rvg-count" id="rvgCount">Минимум 10 символов</small>
+      <button class="au-cta rvg-send" id="rvgSend" type="button" disabled>Отправить отзыв</button>
+      <p class="rvg-note">Оценка и отзыв обязательны. Перед публикацией отзыв проверит модератор.</p>
+    </div>`;
+  (document.getElementById('phone') || document.body).appendChild(gate);
+  let rvQ = [], rvCur = null, rvStars = 0, rvBusy = false, rvLast = 0;
+  const rvValid = () => rvStars > 0 && $('rvgText').value.trim().length >= 10;
+  const rvSync = () => {
+    gate.querySelectorAll('[data-rvs]').forEach(b => { const on = +b.dataset.rvs <= rvStars; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(+b.dataset.rvs === rvStars)); });
+    $('rvgWord').textContent = rvStars ? RV_WORD[rvStars] : 'Нажмите на звезду';
+    const n = $('rvgText').value.trim().length;
+    $('rvgCount').textContent = n >= 10 ? `${n} / 3000` : `Минимум 10 символов · ещё ${10 - n}`;
+    $('rvgCount').classList.toggle('ok', n >= 10);
+    $('rvgSend').disabled = !rvValid() || rvBusy;
+  };
+  const busyElsewhere = () => !!document.querySelector('.call.open, section.au:not([hidden])');
+  function rvShow() {
+    rvCur = rvQ[0] || null;
+    if (!rvCur) { gate.hidden = true; document.documentElement.classList.remove('rvg-on'); return; }
+    if (busyElsewhere()) { setTimeout(rvShow, 4000); return; }
+    const d = typeof DOCS !== 'undefined' ? DOCS.find(x => x.uid === rvCur.profileId) : null;
+    $('rvgAva').innerHTML = d && typeof avaHTML === 'function' ? avaHTML(d) : rvCur.avatar ? `<img src="${safe(rvCur.avatar)}" alt="">` : `<i>${safe((rvCur.name || '?').trim()[0] || '?')}</i>`;
+    const when = new Date(rvCur.at);
+    if (rvCur.type === 'order') {
+      $('rvgT').textContent = 'Оцените заказ';
+      $('rvgSub').innerHTML = `<b>${safe(rvCur.name)}</b><span>Заказ HK-${rvCur.no}${rvCur.what ? ' · ' + safe(rvCur.what) : ''}</span>`;
+    } else {
+      $('rvgT').textContent = rvCur.clinic ? 'Как прошёл визит?' : 'Как прошёл приём?';
+      $('rvgSub').innerHTML = `<b>${safe(rvCur.name)}</b><span>${fmtDay(when)} · ${hm(when)}${rvCur.what ? ' · ' + safe(rvCur.what) : ''}</span>`;
+    }
+    rvStars = 0; $('rvgText').value = ''; rvBusy = false; rvSync();
+    gate.hidden = false; document.documentElement.classList.add('rvg-on');
+  }
+  async function rvCheck(focusId) {
+    if (!signedIn()) { rvQ = []; rvShow(); return; }
+    try {
+      const r = await fetch('/api/app/reviews/due', { credentials: 'same-origin' }); if (!r.ok) return;
+      rvQ = (await r.json()).items || []; rvLast = Date.now();
+    } catch { return; }
+    if (focusId) { const i = rvQ.findIndex(x => x.id === focusId); if (i > 0) rvQ.unshift(...rvQ.splice(i, 1)); }
+    if (!rvCur || !rvQ.some(x => x.id === rvCur.id) || focusId) rvShow();
+  }
+  window.hkReviewGate = { check: rvCheck };
+  gate.addEventListener('click', e => {
+    const s = e.target.closest('[data-rvs]'); if (!s) return;
+    rvStars = +s.dataset.rvs; rvSync(); window.hkHaptic && window.hkHaptic('select');
+  });
+  $('rvgText').addEventListener('input', rvSync);
+  $('rvgSend').addEventListener('click', async () => {
+    if (!rvCur || !rvValid() || rvBusy) return;
+    rvBusy = true; rvSync();
+    const it = rvCur, body = { rating: rvStars, body: $('rvgText').value.trim(), [it.type === 'order' ? 'orderId' : 'appointmentId']: it.id };
+    try {
+      const r = await window.hkJson('POST', '/app/reviews', body);
+      const j = await r.json().catch(() => ({}));
+      if (r.ok || j.error === 'already_reviewed' || j.error === 'not_finished') {
+        if (r.ok) { toast('Спасибо! Отзыв отправлен на проверку'); window.hkHaptic && window.hkHaptic('success'); }
+        rvQ = rvQ.filter(x => x.id !== it.id); rvCur = null; rvShow();
+        loadAppts(); loadOrders();
+        return;
+      }
+      toast(r.status === 429 ? 'Слишком часто. Попробуйте через минуту' : j.error === 'review_too_short' ? 'Напишите хотя бы пару слов — от 10 символов' : 'Не удалось отправить. Попробуйте ещё раз');
+    } catch { toast('Нет связи с сервером'); }
+    rvBusy = false; rvSync();
+  });
+  // Проверяем при входе, при возвращении в приложение и время от времени при переходах между экранами.
+  window.addEventListener('hk-role', () => rvCheck());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) rvCheck(); });
+  window.addEventListener('screen', () => { if (Date.now() - rvLast > 60000) rvCheck(); });
+  setTimeout(() => rvCheck(), 1500);
 
   renderHead();
 })();

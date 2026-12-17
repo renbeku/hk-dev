@@ -5,6 +5,7 @@ const API = BASE + '/api/panel';
 const fixU = (v) => (typeof v === 'string' ? (v.startsWith('/api/panel/') ? BASE + v : v)
   : Array.isArray(v) ? v.map(fixU) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fixU(x)])) : v);
 const ERR = {
+  not_pending: 'Отзыв уже проверен.',
   staff_only: 'Это может только руководитель персонала.', head_only_owner: 'Главными админами управляет только супер админ.', not_self: 'Себе это изменить нельзя.', head_has_all: 'У главного админа и так все права.', already_head: 'Уже главный админ.', admins_only: 'Только для админов.', chat_disabled: 'Чат команды выключен.', chat_banned: 'Вам запрещено писать в чат.', chat_forbidden: 'Этот чат вам недоступен.',
   nothing_to_approve: 'Товар уже проверен.', nothing_to_reject: 'Товар уже проверен.', not_published: 'Товар не в продаже.', not_blocked: 'Товар не заблокирован.',
   login_taken: 'Этот логин уже занят.', login_reserved: 'Этот логин служебный, его занять нельзя.', bad_login: 'Логин: 3–16 символов, латиница, цифры и _.',
@@ -565,7 +566,7 @@ async function pgAdminHome(el, d) {
     ['verify_review', 'Новые регистрации врачей и медцентров', q.registrations, 'moderation', 'registrations'],
     ['complaints', 'Открытые жалобы', q.complaints, 'moderation'],
     ['verify_review', 'Заявки на проверку', q.verification, 'moderation'],
-    ['moderate', 'Скрытые отзывы', q.hiddenReviews, 'moderation'],
+    ['moderate', 'Отзывы на проверку', q.hiddenReviews, 'moderation'],
     ['records', 'Ближайшие приёмы в ожидании', q.pendingRecords, 'records'],
   ].filter(([, , n]) => n !== undefined);
   el.append(h('div', { class: 'card' }, h('div', { class: 'row sp', style: 'align-items:flex-start;flex-wrap:nowrap;gap:12px' },
@@ -1270,10 +1271,27 @@ async function pgModeration(el) {
           : p.status === 'blocked' ? h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Снять блокировку', 'Товар вернётся в витрину в прежнем виде.', { okLabel: 'Снять блокировку' }); if (reason) act(() => api('POST', `/market/${p.id}/unblock`, { reason }), 'Блокировка снята').then(reload); } }, 'Снять блокировку') : null));
     })) : h('p', { class: 'muted' }, state.mk === 'queue' ? 'Товаров на проверке нет' : 'Пусто'));
   } else if (state.sub === 'reviews') {
-    const rows = await api('GET', '/reviews');
-    el.append(h('div', { class: 'card list' }, rows.map((r) => h('div', {}, h('div', { class: 'row sp' }, h('span', {}, '★'.repeat(r.rating)), h('span', { class: 'badge ' + (r.status === 'hidden' ? 'red' : 'green') }, r.status === 'hidden' ? 'Скрыт' : 'Опубликован')), h('p', {}, r.body), r.hidden_reason ? h('div', { class: 'muted' }, 'Причина: ' + r.hidden_reason) : null,
-      h('button', { class: 'btn sm', onclick: async () => { const reason = await askReason(r.status === 'hidden' ? 'Восстановить отзыв' : 'Скрыть отзыв', 'Отзыв можно будет восстановить.'); if (reason) act(() => api('POST', `/reviews/${r.id}/${r.status === 'hidden' ? 'restore' : 'hide'}`, { reason })).then(reload); } }, r.status === 'hidden' ? 'Восстановить' : 'Скрыть')))));
-    if (!rows.length) el.append(h('p', { class: 'muted' }, 'Отзывов нет'));
+    // Отзывы пишут только по окончании приёма или заказа. Модератор публикует или отклоняет; удалить может только супер админ.
+    const st = state.revSt || 'pending';
+    el.append(h('div', { class: 'tabsub' }, [['pending', 'На проверке'], ['published', 'Опубликованные'], ['rejected', 'Отклонённые']].map(([k, l]) =>
+      h('button', { class: 'chip ' + (st === k ? 'on' : ''), onclick: () => { state.revSt = k; reload(); } }, l))));
+    el.append(h('div', { class: 'banner' }, 'Отзыв оставляют после приёма или выполненного заказа: звёзды и текст обязательны. Отклонённый отзыв человек напишет заново. Удалить отзыв может только супер админ.'));
+    const rows = await api('GET', '/reviews?status=' + st);
+    const del = (r) => async () => {
+      const reason = await askReason('Удалить отзыв навсегда', 'Отзыв исчезнет у всех и не восстановится. Действие попадёт в журнал.', { danger: true, okLabel: 'Удалить' });
+      if (reason) act(() => api('POST', `/reviews/${r.id}/delete`, { reason, confirm: true }), 'Отзыв удалён').then(reload);
+    };
+    el.append(rows.length ? h('div', { class: 'list reg-list' }, rows.map((r) => h('div', { class: 'card rv-card' },
+      h('div', { class: 'row sp', style: 'flex-wrap:nowrap' }, h('span', { class: 'rv-stars', 'aria-label': `${r.rating} из 5` }, '★'.repeat(r.rating), h('i', {}, '★'.repeat(5 - r.rating))),
+        h('span', { class: 'muted', style: 'white-space:nowrap' }, fmt(r.created_at))),
+      h('div', { class: 'rv-who' }, h('b', {}, r.author_name || 'Пациент'), ' → ', h('b', {}, r.profile_name || '—'),
+        h('span', { class: 'badge' }, r.order_id ? `Заказ HK-${r.order_no || ''}` : r.appointment_id ? 'Приём' : 'Отзыв')),
+      h('p', { class: 'rv-body' }, r.body),
+      r.hidden_reason ? h('div', { class: 'muted' }, 'Причина отказа: ' + r.hidden_reason) : null,
+      h('div', { class: 'row', style: 'margin-top:8px' },
+        st === 'pending' ? h('button', { class: 'btn primary sm', onclick: () => act(() => api('POST', `/reviews/${r.id}/publish`, {}), 'Отзыв опубликован').then(reload) }, 'Опубликовать') : null,
+        st === 'pending' ? h('button', { class: 'btn sm', onclick: async () => { const reason = await askReason('Отклонить отзыв', 'Причину человек увидит и напишет отзыв заново.', { danger: true, okLabel: 'Отклонить' }); if (reason) act(() => api('POST', `/reviews/${r.id}/reject`, { reason }), 'Отзыв отклонён').then(reload); } }, 'Отклонить') : null,
+        own(state.me) ? h('button', { class: 'btn sm danger', onclick: del(r) }, 'Удалить') : null)))) : h('p', { class: 'muted' }, st === 'pending' ? 'Отзывов на проверку нет' : 'Отзывов нет'));
   } else if (state.sub === 'complaints') {
     const rows = await api('GET', '/complaints?status=open');
     el.append(h('div', { class: 'banner' }, 'Показаны только материалы, которые пользователь сам передал на проверку.'));

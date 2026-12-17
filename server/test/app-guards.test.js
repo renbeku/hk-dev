@@ -17,18 +17,21 @@ before(async () => {
 });
 after(async () => { await app.close(); await db.end(); });
 
-test('отзыв: один от человека на профиль, себе нельзя, несуществующий профиль — 404', async () => {
-  const body = (profileId) => ({ profileId, rating: 5, body: 'Хорошо' });
-  assert.equal((await patient.post('/api/app/reviews', body(doctorId))).status, 200);
-  const again = await patient.post('/api/app/reviews', body(doctorId));
+test('отзыв: только за свой завершённый приём или заказ, один на приём, параллельные запросы не дублируют', async () => {
+  const pid = (await patient.get('/api/app/me')).json.id;
+  const appt = async (p) => (await db.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, kind, status) VALUES($1,$2, now() - interval '3 hours','offline','confirmed') RETURNING id`, [doctorId, p])).rows[0].id;
+  const body = (appointmentId) => ({ appointmentId, rating: 4, body: 'Хороший приём, спасибо' });
+  const a1 = await appt(pid);
+  assert.equal((await patient.post('/api/app/reviews', { rating: 5, body: 'Без приёма и заказа' })).json.error, 'target_required');
+  assert.equal((await doctor.post('/api/app/reviews', body(a1))).json.error, 'not_finished', 'чужой приём');
+  assert.equal((await patient.post('/api/app/reviews', body('00000000-0000-4000-8000-000000000000'))).json.error, 'not_finished');
+  assert.equal((await patient.post('/api/app/reviews', body(a1))).status, 200);
+  const again = await patient.post('/api/app/reviews', body(a1));
   assert.equal(again.status, 409); assert.equal(again.json.error, 'already_reviewed');
-  assert.equal((await doctor.post('/api/app/reviews', body(doctorId))).json.error, 'own_profile');
-  assert.equal((await patient.post('/api/app/reviews', body('00000000-0000-4000-8000-000000000000'))).status, 404);
-  const parallel = await Promise.all([1, 2, 3].map(async (i) => (await login(`+3749900020${i}`)).post('/api/app/reviews', body(doctorId))));
-  assert.ok(parallel.every((r) => r.status === 200));
-  const p4 = await login('+37499000204');
-  const race = await Promise.all([p4.post('/api/app/reviews', body(doctorId)), p4.post('/api/app/reviews', body(doctorId))]);
+  const a2 = await appt(pid);
+  const race = await Promise.all([patient.post('/api/app/reviews', body(a2)), patient.post('/api/app/reviews', body(a2))]);
   assert.deepEqual(race.map((r) => r.status).sort(), [200, 409], 'одновременные запросы не создают второй отзыв');
+  assert.equal((await db.query(`SELECT count(*)::int n FROM reviews WHERE author_id = $1 AND status = 'pending'`, [pid])).rows[0].n, 2, 'все отзывы ждут модерации');
 });
 
 test('заявка на удаление: пока открыта прежняя, новая не создаётся', async () => {

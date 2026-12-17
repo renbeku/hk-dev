@@ -1470,3 +1470,37 @@ select.mf-in option{color:#000}
 .spec-add svg{width:20PX;height:20PX}
 .spec-add b{font-weight:600}
 .pi-row .spec-add select{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+
+/* ===== обязательный отзыв: окно поверх приложения, без кнопки закрытия ===== */
+.rvg{position:absolute;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:calc(env(safe-area-inset-top) + 16PX) 16PX calc(env(safe-area-inset-bottom) + 16PX);
+  background:rgba(0,0,0,.72);animation:rvgIn .25s ease}
+.rvg[hidden]{display:none}
+@keyframes rvgIn{from{opacity:0}to{opacity:1}}
+.rvg-card{position:relative;width:100%;max-width:420PX;max-height:100%;overflow-y:auto;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6PX;
+  padding:26PX 22PX 20PX;border-radius:36PX;color:#fff;scrollbar-width:none;
+  background:radial-gradient(130% 70% at 50% 0%,rgba(255,150,80,.16),rgba(255,255,255,0) 60%),#1a110c;
+  box-shadow:0 0 0 1PX rgba(255,255,255,.14),0 24PX 60PX rgba(0,0,0,.55);animation:rvgUp .35s cubic-bezier(.2,.9,.3,1.15)}
+@keyframes rvgUp{from{transform:translateY(24PX) scale(.97);opacity:0}to{transform:none;opacity:1}}
+.rvg-ava{width:72PX;height:72PX;border-radius:50%;overflow:hidden;display:grid;place-items:center;flex:none;background:rgba(255,255,255,.1);box-shadow:0 0 0 2PX rgba(255,200,120,.55)}
+.rvg-ava img,.rvg-ava .ava,.rvg-ava>*{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.rvg-ava i{display:grid;place-items:center;font-style:normal;font-size:28PX;font-weight:700}
+.rvg-card h3{margin:8PX 0 0;font-size:22PX;font-weight:700;letter-spacing:-.2PX}
+.rvg-sub{margin:0;font-size:14PX;line-height:1.4;color:rgba(255,255,255,.7);max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.rvg-sub{width:100%}
+.rvg-sub b,.rvg-sub span{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rvg-sub b{color:#fff;font-weight:600;font-size:16PX;margin-bottom:2PX}
+.rvg-stars{display:flex;gap:6PX;margin-top:12PX}
+.rvg-stars button{width:50PX;height:50PX;padding:0;border:0;background:none;display:grid;place-items:center;color:rgba(255,255,255,.22);transition:transform .18s cubic-bezier(.3,1.6,.5,1),color .15s}
+.rvg-stars button svg{width:40PX;height:40PX;fill:currentColor}
+.rvg-stars button.on{color:#ffc53d;filter:drop-shadow(0 0 10PX rgba(255,190,60,.45))}
+.rvg-stars button:active{transform:scale(.86)}
+.rvg-word{min-height:22PX;font-size:16PX;font-weight:600;color:#ffd27a}
+.rvg-card textarea{width:100%;margin-top:8PX;padding:14PX 16PX;border:0;border-radius:22PX;resize:none;outline:0;font:inherit;font-size:16PX;line-height:1.4;color:#fff;
+  background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1PX rgba(255,255,255,.14)}
+.rvg-card textarea:focus{box-shadow:inset 0 0 0 1.5PX rgba(255,170,90,.7)}
+.rvg-count{align-self:flex-end;font-size:12.5PX;color:rgba(255,255,255,.5)}
+.rvg-count.ok{color:rgba(120,220,140,.85)}
+.rvg-send{margin-top:8PX}
+.rvg-send:disabled{opacity:.4}
+.rvg-note{margin:4PX 0 0;font-size:12.5PX;line-height:1.4;color:rgba(255,255,255,.5)}
+.review .ava .rv-ini{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;font-style:normal;font-weight:700;font-size:17PX;color:#fff;background:linear-gradient(135deg,#c2652a,#7a3414)}

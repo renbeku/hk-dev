@@ -186,9 +186,10 @@ export default async function (app) {
       });
   });
   app.get('/app/appointments', { preHandler: auth() }, async (req) => (await db.query(
-    `SELECT a.id, a.starts_at, a.minutes, a.service, a.status, a.doctor_id, u.display_name AS doctor_name, u.role AS doctor_role
+    `SELECT a.id, a.starts_at, a.minutes, a.service, a.status, a.doctor_id, u.display_name AS doctor_name, u.role AS doctor_role,
+            (SELECT json_build_object('rating', r.rating, 'status', r.status) FROM reviews r WHERE r.appointment_id = a.id AND r.status <> 'rejected' LIMIT 1) AS review
        FROM appointments a JOIN users u ON u.id = a.doctor_id WHERE a.patient_id = $1 ORDER BY a.starts_at DESC LIMIT 200`, [req.auth.user.id])).rows
-    .map((a) => ({ id: a.id, at: a.starts_at, minutes: a.minutes, service: a.service, status: a.status === 'cancelled' ? 'cancelled' : a.status === 'done' ? 'done' : 'booked', past: +a.starts_at < Date.now(), doctor: { id: a.doctor_id, name: a.doctor_name, role: a.doctor_role } })));
+    .map((a) => ({ id: a.id, at: a.starts_at, minutes: a.minutes, service: a.service, status: a.status === 'cancelled' ? 'cancelled' : a.status === 'done' ? 'done' : 'booked', past: +a.starts_at < Date.now(), finished: a.status === 'done' || (a.status === 'confirmed' && +a.starts_at + a.minutes * 60000 < Date.now()), review: a.review || null, doctor: { id: a.doctor_id, name: a.doctor_name, role: a.doctor_role } })));
   const mine = async (q, id, u) => {
     const a = (await q.query('SELECT * FROM appointments WHERE id = $1 AND $2 IN (doctor_id, patient_id) FOR UPDATE', [id, u.id])).rows[0];
     if (!a) throw new HttpError(404, 'not_found');

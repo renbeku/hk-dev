@@ -94,21 +94,37 @@ test('приёмка 1: пациент и обычный админ не вхо�
   assert.equal((await S.admin.get('/api/panel/dashboard')).json.mine, undefined, 'на главной админа нет списка его действий');
 });
 
-test('приёмка 4: скрытый отзыв пропадает из публичного профиля и возвращается решением', async () => {
+test('приёмка 4: отзыв — только после приёма, через модерацию; удалить может только супер админ', async () => {
   const doc = await db.query(`INSERT INTO users(role, display_name) VALUES('doctor','Dr. Test') RETURNING id`);
   S.doc = doc.rows[0].id;
   await db.query(`INSERT INTO profiles(user_id, kind) VALUES($1,'doctor')`, [S.doc]);
-  const rev = await S.patient.post('/api/app/reviews', { profileId: S.doc, rating: 5, body: 'Отлично' });
-  assert.equal(rev.status, 200);
+  const me = (await S.patient.get('/api/app/me')).json.id;
+  const ap = (await db.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, kind, status) VALUES($1,$2, now() + interval '1 day','offline','confirmed') RETURNING id`, [S.doc, me])).rows[0].id;
+  const send = (body) => S.patient.post('/api/app/reviews', { appointmentId: ap, rating: 5, body });
+  assert.equal((await send('Отличный врач, всё объяснил')).json.error, 'not_finished', 'до окончания приёма отзыв не оставить');
+  await db.query(`UPDATE appointments SET starts_at = now() - interval '2 hours' WHERE id = $1`, [ap]);
+  assert.deepEqual((await S.patient.get('/api/app/reviews/due')).json.items.map((x) => x.id), [ap], 'приём закончился — просим отзыв');
+  assert.equal((await send('Ок')).json.error, 'review_too_short', 'текст обязателен');
+  const rev = await send('Отличный врач, всё объяснил');
+  assert.equal(rev.status, 200); assert.equal(rev.json.status, 'pending');
+  assert.equal((await send('Ещё один отзыв на тот же приём')).json.error, 'already_reviewed');
+  assert.deepEqual((await S.patient.get('/api/app/reviews/due')).json.items, []);
   const pub = async () => (await new Client(app).get(`/api/public/profiles/${S.doc}/reviews`)).json;
-  assert.equal((await pub()).length, 1);
-  assert.equal((await S.admin.post(`/api/panel/reviews/${rev.json.id}/hide`, {})).status, 400, 'причина обязательна');
-  assert.equal((await S.admin.post(`/api/panel/reviews/${rev.json.id}/hide`, { reason: 'оскорбление' })).status, 200);
+  assert.equal((await pub()).length, 0, 'до проверки отзыв не виден');
+  assert.equal((await S.admin.post(`/api/panel/reviews/${rev.json.id}/publish`, {})).status, 200);
+  assert.equal((await S.admin.post(`/api/panel/reviews/${rev.json.id}/publish`, {})).json.error, 'not_pending');
+  const list = await pub();
+  assert.equal(list.length, 1); assert.equal(list[0].kind, 'appointment');
+  // Удалить: модератор — нет, автор — нет (такого действия нет), супер админ — с ключом, подтверждением и причиной.
+  assert.equal((await S.admin.post(`/api/panel/reviews/${rev.json.id}/delete`, { confirm: true, reason: 'удаление' })).status, 403);
+  assert.equal((await S.owner.post(`/api/panel/reviews/${rev.json.id}/delete`, { confirm: true, reason: 'удаление' })).json.error, 'stepup_required');
+  assert.equal((await S.owner.stepup(S.k1)).status, 200);
+  assert.equal((await S.owner.post(`/api/panel/reviews/${rev.json.id}/delete`, { reason: 'удаление' })).json.error, 'confirm_required');
+  assert.equal((await S.owner.post(`/api/panel/reviews/${rev.json.id}/delete`, { confirm: true, reason: 'по решению владельца' })).status, 200);
   assert.equal((await pub()).length, 0);
-  assert.equal((await S.owner.post(`/api/panel/reviews/${rev.json.id}/restore`, { reason: 'решение владельца' })).status, 200);
-  assert.equal((await pub()).length, 1);
-  const log = await audit('review.hide');
-  assert.deepEqual(log[0].before, { status: 'published' }); assert.deepEqual(log[0].after, { status: 'hidden' });
+  const log = await audit('review.delete');
+  assert.equal(log[0].before.rating, 5);
+  await db.query(`UPDATE sessions SET stepup_until = NULL`);
 });
 
 test('приёмка 5: смена тарифа не меняет отметку «Проверено»; тариф влияет на капсулы', async () => {
