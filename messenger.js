@@ -1098,8 +1098,52 @@
     if (active === c && current === 'chat') renderChat();
     renderList();
   }
+  /* Картинка в картинке: потянуть звонок вниз — он сворачивается в маленькое окно поверх приложения
+     (собеседник, в углу — я), и приложением можно пользоваться. Касание окна разворачивает звонок, окно можно перетаскивать. */
+  let drag = null, dragMoved = false;
+  const cssPx = k => parseFloat(call.style.getPropertyValue(k)) || 0;
+  function callMini(on) {
+    call.classList.remove('swap', 'ui-hidden');
+    if (on) { call.style.setProperty('--mx', '0px'); call.style.setProperty('--my', '0px'); }
+    call.classList.toggle('mini', on);
+    window.hkHaptic && window.hkHaptic(on ? 'light' : 'select');
+    remotePlay();
+  }
+  // Окно прилипает к ближайшему краю, по высоте — в пределах экрана.
+  function miniSnap() {
+    const P = call.offsetParent ? call.offsetParent.getBoundingClientRect() : { left: 0, top: 0, width: innerWidth, height: innerHeight, bottom: innerHeight };
+    const r = call.getBoundingClientRect(), my = cssPx('--my'), top0 = r.top - my;
+    const left = r.left + r.width / 2 < P.left + P.width / 2;
+    call.style.setProperty('--mx', (left ? -(P.width - r.width - 24) : 0) + 'px');
+    call.style.setProperty('--my', Math.min(Math.max(my, P.top + 40 - top0), P.bottom - 120 - r.height - top0) + 'px');
+  }
+  call.addEventListener('pointerdown', e => {
+    dragMoved = false;
+    if (!call.classList.contains('open') || call.classList.contains('incoming')) return;
+    const mini = call.classList.contains('mini');
+    if (!mini && e.target.closest('[data-call],#callFlip')) return;
+    drag = { x: e.clientX, y: e.clientY, mini, mx: cssPx('--mx'), my: cssPx('--my') };
+  });
+  addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!dragMoved && Math.hypot(dx, dy) < 8) return;
+    dragMoved = true; call.style.transition = 'none';
+    if (drag.mini) { call.style.setProperty('--mx', drag.mx + dx + 'px'); call.style.setProperty('--my', drag.my + dy + 'px'); }
+    else if (dy > 0) { call.style.transform = `translateY(${dy * .6}px) scale(${Math.max(.8, 1 - dy / 1400)})`; call.style.borderRadius = Math.min(40, dy / 4) + 'px'; }
+  });
+  const dragEnd = e => {
+    if (!drag) return;
+    const d = drag; drag = null; call.style.transition = '';
+    if (d.mini) { if (dragMoved) miniSnap(); return; }
+    call.style.transform = ''; call.style.borderRadius = '';
+    if (dragMoved && e.type === 'pointerup' && e.clientY - d.y > 110) callMini(true);
+  };
+  addEventListener('pointerup', dragEnd); addEventListener('pointercancel', dragEnd);
   call.addEventListener('click', async e => {
     remotePlay();   // любое касание экрана звонка — ещё одна попытка включить звук собеседника (iPhone)
+    if (dragMoved) { dragMoved = false; return; }   // это было перетаскивание, а не касание
+    if (call.classList.contains('mini')) return callMini(false);
     if (e.target.closest('#callFlip')) return flipCam();
     const b = e.target.closest('[data-call]');
     if (!b) {
@@ -1195,7 +1239,7 @@
   function hkCallUI(state) {
     $('callAva').innerHTML = avaOf(HK); $('callBg').innerHTML = avaOf(HK);
     $('callName').innerHTML = `HealKap ${badgeOf(null)}`; $('callState').textContent = state;
-    call.classList.remove('connected', 'has-self', 'video', 'remote-video', 'swap', 'ui-hidden', 'rear');
+    call.classList.remove('connected', 'has-self', 'video', 'remote-video', 'swap', 'ui-hidden', 'rear', 'mini');
     call.classList.add('open', 'incoming', 'hk-call'); call.setAttribute('aria-hidden', 'false');
     call.querySelectorAll('.ca').forEach(b => b.classList.remove('off', 'active'));
     call.querySelector('[data-call=end] small').textContent = 'Отклонить';
@@ -1257,7 +1301,7 @@
     callStart = 0;
     if (msg) { $('callState').textContent = msg; setTimeout(() => { if (!HKC.id) hkHide(); }, 1200); } else hkHide();
   }
-  function hkHide() { call.querySelector('[data-call=end] small').textContent = 'Завершить'; call.classList.remove('open', 'connected', 'has-self', 'video', 'incoming', 'hk-call', 'uc-call', 'remote-video', 'swap', 'ui-hidden', 'rear'); call.setAttribute('aria-hidden', 'true'); }
+  function hkHide() { call.style.removeProperty('--mx'); call.style.removeProperty('--my'); call.querySelector('[data-call=end] small').textContent = 'Завершить'; call.classList.remove('open', 'connected', 'has-self', 'video', 'incoming', 'hk-call', 'uc-call', 'remote-video', 'swap', 'ui-hidden', 'rear', 'mini'); call.setAttribute('aria-hidden', 'true'); }
   // Входящий звонок замечаем сразу после push и раз в несколько секунд, пока приложение открыто.
   setInterval(() => { if (document.visibilityState === 'visible') { hkCheckCall(); ucCheck(); } }, 4000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { hkCheckCall(); ucCheck(); } });
@@ -1270,7 +1314,7 @@
     $('callAva').innerHTML = avaHTML(d); $('callBg').innerHTML = avaHTML(d);
     $('callName').innerHTML = d.full;   // имя уже экранировано
     $('callState').textContent = state;
-    call.classList.remove('connected', 'has-self', 'video', 'remote-video', 'incoming', 'swap', 'ui-hidden', 'rear');
+    call.classList.remove('connected', 'has-self', 'video', 'remote-video', 'incoming', 'swap', 'ui-hidden', 'rear', 'mini');
     call.classList.add('open', 'uc-call'); call.classList.toggle('incoming', !!incoming); call.setAttribute('aria-hidden', 'false');
     call.querySelectorAll('.ca').forEach(b => b.classList.remove('off', 'active'));
     call.querySelector('[data-call=end] small').textContent = incoming ? 'Отклонить' : 'Завершить';
