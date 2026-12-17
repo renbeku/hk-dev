@@ -10,6 +10,7 @@ import { requireConfirm } from '../guards.js';
 import { notify } from '../notify.js';
 import { AVATAR_URL } from './app-avatar.js';
 import { sniff } from './hk-messages.js';
+import { firstName } from '../names.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const idParams = { type: 'object', properties: { id: uuid } };
@@ -18,8 +19,8 @@ const DOC_MAX = 10 * 1024 * 1024, DOCS_MAX = 5;   // документ до 10 М
 const DOC_MIME = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
 const cleanName = (n) => String(n || 'document').replace(/[\u0000-\u001f\u007f<>:"/\\|?*]/g, '').trim().slice(0, 120) || 'document';   // просим отзыв за приёмы и заказы, завершённые за последние 60 дней
 
-/** Короткое имя автора для публичного списка: «Aram P.». */
-const shortName = (n) => { const w = String(n || '').trim().split(/\s+/).filter(Boolean); if (!w.length) return 'Пациент'; return w.length > 1 ? `${w[1]} ${w[0][0]}.` : w[0]; };
+// Публично автор отзыва — только по имени.
+const shortName = (n) => firstName(n) || 'Пациент';
 
 export default async function (app) {
   const { db } = app;
@@ -28,7 +29,7 @@ export default async function (app) {
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: DOC_MAX + 1024 }, (req, body, done) => done(null, body));
 
   const dueSql = `
-    SELECT 'appointment' AS type, a.id, a.doctor_id AS profile_id, u.display_name AS name, ${AVATAR_URL('u')} AS avatar, u.role,
+    SELECT 'appointment' AS type, a.id, a.doctor_id AS profile_id, hk_pub_name(u.display_name, u.role) AS name, ${AVATAR_URL('u')} AS avatar, u.role,
            a.starts_at AS at, a.service AS what, NULL::int AS no
       FROM appointments a JOIN users u ON u.id = a.doctor_id JOIN profiles p ON p.user_id = a.doctor_id
      WHERE a.patient_id = $1 AND u.status = 'active'
@@ -36,7 +37,7 @@ export default async function (app) {
        AND a.starts_at > now() - interval '${DAYS} days'
        AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.appointment_id = a.id AND r.status <> 'rejected')
     UNION ALL
-    SELECT 'order', o.id, o.seller_id, u.display_name, ${AVATAR_URL('u')}, u.role,
+    SELECT 'order', o.id, o.seller_id, hk_pub_name(u.display_name, u.role), ${AVATAR_URL('u')}, u.role,
            o.updated_at, (SELECT string_agg(i->>'title', ', ') FROM jsonb_array_elements(o.items) i), o.no
       FROM orders o JOIN users u ON u.id = o.seller_id JOIN profiles p ON p.user_id = o.seller_id
      WHERE o.buyer_id = $1 AND o.status = 'done' AND u.status = 'active' AND o.updated_at > now() - interval '${DAYS} days'

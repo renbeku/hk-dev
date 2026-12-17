@@ -59,7 +59,7 @@ export default async function (app) {
     const off = (await db.query(`SELECT value FROM platform_settings WHERE key='disabled_features'`)).rows[0].value.includes('capsule.priority');
     return (await db.query(
       `WITH cur AS (SELECT DISTINCT ON (user_id) user_id, plan_id FROM subscriptions WHERE effective_at <= now() ORDER BY user_id, effective_at DESC)
-       SELECT p.user_id AS id, u.display_name, p.kind, p.verified,
+       SELECT p.user_id AS id, hk_pub_name(u.display_name, u.role) AS display_name, p.kind, p.verified,
               (NOT $1 AND coalesce(o.value, pf.value) = 'true'::jsonb) AS priority
          FROM profiles p JOIN users u ON u.id = p.user_id AND u.status = 'active'
          LEFT JOIN cur ON cur.user_id = p.user_id

@@ -4,6 +4,7 @@
 // Время графика — местное (по умолчанию Ереван, HK_TZ меняет пояс); в базе и в ответах — моменты времени в ISO.
 import { tx, HttpError } from '../lib.js';
 import { notify } from '../notify.js';
+import { careName } from '../names.js';
 
 const TZ = process.env.HK_TZ || 'Asia/Yerevan';
 // «17 дек., 10:00» — для уведомлений.
@@ -186,7 +187,7 @@ export default async function (app) {
       });
   });
   app.get('/app/appointments', { preHandler: auth() }, async (req) => (await db.query(
-    `SELECT a.id, a.starts_at, a.minutes, a.service, a.status, a.doctor_id, u.display_name AS doctor_name, u.role AS doctor_role,
+    `SELECT a.id, a.starts_at, a.minutes, a.service, a.status, a.doctor_id, hk_pub_name(u.display_name, u.role) AS doctor_name, u.role AS doctor_role,
             (SELECT json_build_object('rating', r.rating, 'status', r.status) FROM reviews r WHERE r.appointment_id = a.id AND r.status <> 'rejected' LIMIT 1) AS review
        FROM appointments a JOIN users u ON u.id = a.doctor_id WHERE a.patient_id = $1 ORDER BY a.starts_at DESC LIMIT 200`, [req.auth.user.id])).rows
     .map((a) => ({ id: a.id, at: a.starts_at, minutes: a.minutes, service: a.service, status: a.status === 'cancelled' ? 'cancelled' : a.status === 'done' ? 'done' : 'booked', past: +a.starts_at < Date.now(), finished: a.status === 'done' || (a.status === 'confirmed' && +a.starts_at + a.minutes * 60000 < Date.now()), review: a.review || null, doctor: { id: a.doctor_id, name: a.doctor_name, role: a.doctor_role } })));
@@ -202,7 +203,7 @@ export default async function (app) {
     await q.query(`UPDATE appointments SET status = 'cancelled', cancelled_by = $2 WHERE id = $1`, [a.id, req.auth.user.id]);
     const byDoc = a.doctor_id === req.auth.user.id;
     await notify(q, app, byDoc ? a.patient_id : a.doctor_id, byDoc
-      ? { kind: 'appt_cancelled', title: 'Запись отменена врачом', body: `${req.auth.user.display_name || 'Врач'} · ${when(a.starts_at)}`, open: 'appointments' }
+      ? { kind: 'appt_cancelled', title: 'Запись отменена врачом', body: `${careName(req.auth.user.display_name, req.auth.user.role) || 'Врач'} · ${when(a.starts_at)}`, open: 'appointments' }
       : { kind: 'appt_cancelled', title: 'Пациент отменил запись', body: `${req.auth.user.display_name || 'Пациент'} · ${when(a.starts_at)}`, open: 'schedule' });
     return { ok: true };
   }));

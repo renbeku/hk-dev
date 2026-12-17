@@ -55,7 +55,7 @@ test('запись: только пациент; занятое окно вто�
   const mv = await P.post(`/api/app/appointments/${a.json.id}/move`, { at: slots[1].at });
   assert.equal(mv.status, 200);
   const list = (await P.get('/api/app/appointments')).json;
-  assert.equal(list.length, 1); assert.equal(new Date(list[0].at).toISOString(), slots[1].at); assert.equal(list[0].doctor.name, 'Врач');
+  assert.equal(list.length, 1); assert.equal(new Date(list[0].at).toISOString(), slots[1].at); assert.equal(list[0].doctor.name, 'Dr Врач');
   assert.equal((await P2.post(`/api/app/appointments/${a.json.id}/cancel`)).status, 404, 'чужую запись не отменить');
   assert.equal((await D.post(`/api/app/appointments/${a.json.id}/cancel`)).status, 200, 'врач отменяет запись');
   assert.equal((await P.get('/api/app/appointments')).json[0].status, 'cancelled');

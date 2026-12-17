@@ -52,7 +52,7 @@ test('переписка: пациент пишет врачу, врач отв�
   const after1 = (await P.get(`/api/app/chats/${cid}/messages?after=${encodeURIComponent(m1.json.created_at)}`)).json.messages;
   assert.equal(after1.length, 1); assert.equal(after1[0].body, 'Опишите подробнее');
   const pl = (await P.get('/api/app/chats')).json[0];
-  assert.equal(pl.peer.name, 'Врач'); assert.equal(pl.unread, 1); assert.equal(pl.iAmPro, false);
+  assert.equal(pl.peer.name, 'Dr Врач', 'врач в переписке — «Dr Имя Фамилия»'); assert.equal(pl.unread, 1); assert.equal(pl.iAmPro, false);
 
   const g = await P.post(`/api/app/chats/${cid}/messages`, { type: 'geo', location: { lat: 40.1792, lng: 44.4991, label: 'Ереван' } });
   assert.equal(g.status, 200); assert.equal(g.json.location.label, 'Ереван');

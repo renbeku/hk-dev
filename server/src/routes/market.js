@@ -107,7 +107,7 @@ export default async function (app) {
   }
 
   // Карточка товара для витрины и списков.
-  const SELLER = `u.id AS seller_uid, u.display_name AS seller_name, u.login AS seller_login, ${AVATAR_URL('u')} AS seller_avatar,
+  const SELLER = `u.id AS seller_uid, hk_pub_name(u.display_name, u.role) AS seller_name, u.login AS seller_login, ${AVATAR_URL('u')} AS seller_avatar,
     coalesce(pr.verified, false) AS seller_verified, hk_feature(p.seller_id, 'capsule.priority') = 'true'::jsonb AS promo`;
   const photosOf = (p, live = true) => `coalesce((SELECT json_agg(ph.id ORDER BY ph.pos) FROM product_photos ph WHERE ph.product_id = ${p}.id AND ph.live = ${live}), '[]')`;
   const card = (r) => ({
@@ -247,7 +247,7 @@ export default async function (app) {
     const qty = new Map();
     for (const it of b.items) qty.set(it.id, Math.min(9, (qty.get(it.id) || 0) + it.qty));
     return tx(db, async (q) => {
-      const rows = (await q.query(`SELECT p.id, p.title, p.price, p.kind, p.seller_id, p.in_stock, p.delivery, p.pickup, u.display_name AS seller_name
+      const rows = (await q.query(`SELECT p.id, p.title, p.price, p.kind, p.seller_id, p.in_stock, p.delivery, p.pickup, hk_pub_name(u.display_name, u.role) AS seller_name
         FROM products p JOIN users u ON u.id = p.seller_id WHERE p.id = ANY($1) AND ${LIVE()}`, [[...qty.keys()]])).rows;
       if (rows.length !== qty.size) throw new HttpError(409, 'product_unavailable');
       for (const p of rows) {
@@ -271,7 +271,7 @@ export default async function (app) {
     });
   });
   const ORDER_COLS = (who) => `o.id, o.no, o.items, o.total, o.ship, o.status, o.cancel_reason, o.cancelled_by, o.comment, o.created_at, o.updated_at,
-    ${who === 'seller' ? 'o.addr,' : ''} x.id AS peer_id, x.display_name AS peer_name, ${AVATAR_URL('x')} AS peer_avatar`;
+    ${who === 'seller' ? 'o.addr,' : ''} x.id AS peer_id, ${who === 'seller' ? 'hk_care_name' : 'hk_pub_name'}(x.display_name, x.role) AS peer_name, ${AVATAR_URL('x')} AS peer_avatar`;
   const orderOut = (r) => ({ id: r.id, no: r.no, items: r.items, total: r.total, ship: r.ship, addr: r.addr, comment: r.comment, status: r.status,
     cancelReason: r.cancel_reason, cancelledBy: r.cancelled_by, createdAt: r.created_at, updatedAt: r.updated_at,
     peer: r.peer_id ? { uid: r.peer_id, name: r.peer_name, avatar: r.peer_avatar } : null, ...(r.review !== undefined ? { review: r.review } : {}) });

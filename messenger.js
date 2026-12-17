@@ -1066,7 +1066,7 @@
     callDoc = d; callVideo = video;
     $('callAva').innerHTML = avaHTML(d);
     $('callBg').innerHTML = avaHTML(d);
-    $('callName').innerHTML = d.full;   // имя уже экранировано (app.js, loadDirectory)
+    $('callName').innerHTML = d.org ? d.full : (d.short || d.full);   // имя уже экранировано (app.js, loadDirectory)
     $('callState').textContent = video ? 'Видеовызов…' : 'Вызов…';
     call.classList.toggle('video', video);
     call.querySelectorAll('.ca').forEach(b => b.classList.remove('off', 'active'));
@@ -1312,7 +1312,7 @@
   const UC_END = { declined: 'Звонок отклонён', missed: 'Нет ответа', busy: 'Занято', lost: 'Связь прервалась', failed: 'Не удалось соединиться', hangup: 'Звонок завершён', cancelled: 'Звонок отменён', limit: 'Прошёл 1 час — перезвоните' };
   function ucUI(d, state, incoming) {
     $('callAva').innerHTML = avaHTML(d); $('callBg').innerHTML = avaHTML(d);
-    $('callName').innerHTML = d.full;   // имя уже экранировано
+    $('callName').innerHTML = d.org ? d.full : (d.short || d.full);   // имя уже экранировано
     $('callState').textContent = state;
     call.classList.remove('connected', 'has-self', 'video', 'remote-video', 'incoming', 'swap', 'ui-hidden', 'rear', 'mini');
     call.classList.add('open', 'uc-call'); call.classList.toggle('incoming', !!incoming); call.setAttribute('aria-hidden', 'false');

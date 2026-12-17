@@ -125,7 +125,7 @@ export default async function (app) {
     if (!p) throw new HttpError(404, 'not_found');
     const m = await media(db, p.user_id);
     const staff = p.kind === 'clinic' ? (await db.query(
-      `SELECT dp.user_id AS id, dp.nick, u.display_name AS name, dp.specialty, dp.experience_years, u.city, dp.verified, dp.celebrity,
+      `SELECT dp.user_id AS id, dp.nick, hk_dr_name(u.display_name) AS name, dp.specialty, dp.experience_years, u.city, dp.verified, dp.celebrity,
               coalesce((SELECT plan_id FROM subscriptions x WHERE x.user_id = dp.user_id AND x.effective_at <= now() ORDER BY x.effective_at DESC LIMIT 1), 'free') AS plan,
               (SELECT round(avg(rating)::numeric, 1) FROM reviews r WHERE r.profile_id = dp.user_id AND r.status = 'published') AS rating,
               (SELECT id FROM profile_media m WHERE m.profile_id = dp.user_id AND m.kind = 'avatar' ORDER BY pos, created_at LIMIT 1) AS avatar_id

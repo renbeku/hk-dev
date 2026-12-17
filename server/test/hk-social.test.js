@@ -46,7 +46,7 @@ test('лайки, просмотры и комментарии к посту Hea
   await b.post(`/api/app/hk/posts/${postId}/comments`, { body: 'Спасибо' });
   assert.equal((await owner.post(`/api/panel/hk/posts/${postId}/comments`, { body: 'Рады, что вам нравится!' })).status, 200);
   const list = (await a.get(`/api/app/hk/posts/${postId}/comments`)).json;
-  assert.deepEqual(list.map((c) => [c.author.name, c.body, c.mine]), [['Ivanova Anna', 'Отличная новость!', true], ['Petrov Boris', 'Спасибо', false], ['HealKap', 'Рады, что вам нравится!', false]]);
+  assert.deepEqual(list.map((c) => [c.author.name, c.body, c.mine]), [['Anna', 'Отличная новость!', true], ['Boris', 'Спасибо', false], ['HealKap', 'Рады, что вам нравится!', false]]);
   assert.equal(list[2].author.hk, true);
   assert.equal((await b.post(`/api/app/hk/comments/${list[0].id}/delete`)).status, 404, 'чужой комментарий удалить нельзя');
 
