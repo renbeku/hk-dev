@@ -44,6 +44,7 @@ export default async function (app) {
     disabledFeatures: await getSetting(db, 'disabled_features'),
     authMethods: (await getSetting(db, 'auth_methods')) ?? { phoneRegistration: true },
     theme: await getSetting(db, 'theme'),
+    blur: Number((await getSetting(db, 'blur'))?.px) || 0,
     announcements: (await db.query('SELECT id, title, body, active, created_at FROM announcements ORDER BY created_at DESC LIMIT 50')).rows,
   }));
 
@@ -93,6 +94,16 @@ export default async function (app) {
     await audit(db, { req, action: 'settings.background_upload', targetType: 'background', targetId: r.rows[0].id, after: { mime, bytes: buf.length } });
     return { id: r.rows[0].id, url: `/api/public/background/${r.rows[0].id}` };
   });
+
+  // Размытие блоков, кнопок и окон на всех страницах платформы (приложение, публичные страницы, панель). Только владелец.
+  // 0 — глянец без размытия; 1–40 — сила размытия в пикселях, одинаковая для всех элементов.
+  app.put('/blur', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['px'], additionalProperties: false, properties: { px: { type: 'integer', minimum: 0, maximum: 40 } } } } }, async (req) =>
+    tx(db, async (q) => {
+      const before = await getSetting(q, 'blur');
+      await putSetting(q, 'blur', { px: req.body.px }, req.auth.user.id);
+      await audit(q, { req, action: 'settings.blur', targetType: 'setting', targetId: 'blur', before, after: { px: req.body.px } });
+      return { ok: true, px: req.body.px };
+    }));
 
   // Фон самой панели. Косметическая настройка владельца: отдельная от фона приложения, пользователей не затрагивает.
   // Сброса к стандартному нет: фон можно только заменить другим изображением.

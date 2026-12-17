@@ -136,6 +136,7 @@ function state(title, text) { $('pRoot').innerHTML = `<div class="p-state"><b>${
   try { const v = localStorage.getItem(KEY); if (v) { root.style.setProperty('--platform-bg', v); root.classList.add('platform-bg'); } } catch (_) {}
   fetch('/api/public/config', { credentials: 'omit' }).then((r) => (r.ok ? r.json() : null)).then((c) => {
     if (!c) return; // сервер не ответил: остаётся то, что было
+    if (window.hkBlur) window.hkBlur(c.blur); // размытие всей платформы (ползунок в панели)
     const t = c.theme && c.theme.night; // оформление тёмное — берём ночной вариант
     if (t && t.type === 'image' && BG_URL.test(t.value)) { const im = new Image(); im.onload = () => set(`url("${t.value}") center top/cover no-repeat`); im.onerror = () => set(null); im.src = t.value; }
     else if (t && t.type === 'color' && COLOR.test(t.value) && t.value.toLowerCase() !== '#0b1220') set(t.value); // #0b1220 — значение по умолчанию

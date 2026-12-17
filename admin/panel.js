@@ -1429,6 +1429,23 @@ const prepareImage = async (file) => {
   return c.toDataURL('image/jpeg', 0.85).split(',')[1];
 };
 
+// Размытие блоков, кнопок и окон на всех страницах платформы: приложение, публичные страницы, панель. Только суперадмин.
+// 0 — глянец (без размытия). Видно сразу при движении ползунка; сохраняется, когда ползунок отпущен.
+function blurCard() {
+  let cur = Number(state.me.blur) || 0, saved = cur;
+  const val = h('b', {}, cur ? cur + ' px' : 'Выкл. — глянец');
+  const range = h('input', { type: 'range', min: '0', max: '40', step: '1', value: String(cur), class: 'blur-range', 'aria-label': 'Размытие' });
+  const show = () => { cur = Number(range.value); val.textContent = cur ? cur + ' px' : 'Выкл. — глянец'; if (window.hkBlur) window.hkBlur(cur); };
+  range.addEventListener('input', show);
+  range.addEventListener('change', async () => {
+    show(); if (cur === saved) return;
+    const r = await act(() => api('PUT', '/settings/blur', { px: cur }), cur ? `Размытие ${cur} px — у всех` : 'Размытие выключено — у всех глянец');
+    if (r) { saved = cur; state.me.blur = cur; } else { range.value = String(saved); show(); }
+  });
+  return h('div', { class: 'card' }, h('h2', {}, 'Размытие'),
+    h('p', { class: 'muted' }, 'Сила размытия всех блоков, кнопок, меню и окон на всех страницах платформы: в приложении, на публичных страницах и в панели. Влево до конца — глянец без размытия.'),
+    h('div', { class: 'blur-row' }, range, val));
+}
 function panelTitleCard() {
   const inp = h('input', { type: 'text', maxlength: 40, value: state.me.panelTitle || '', placeholder: 'Надпись в шапке' });
   return h('div', { class: 'card' }, h('h2', {}, 'Надпись в шапке'), inp,
@@ -1684,6 +1701,7 @@ function adminBgCard() {
 async function pgSettings(el) {
   const s = await api('GET', '/settings');
   el.append(panelTitleCard(), lockCard(), panelBgCard(), adminBgCard());
+  if (own(state.me)) el.append(blurCard());
   if (own(state.me)) el.append(await hkPageCard());
   // Фон платформы (дневной и ночной): те же карточки, что и у фона панели. Видят все пользователи, поэтому нужна причина.
   const theme = { day: s.theme.day, night: s.theme.night };
@@ -2124,7 +2142,7 @@ function lockCard() {
 async function boot() {
   if (location.hash.startsWith('#enroll=')) return renderEnroll(location.hash.slice(8));
   try { state.me = await api('GET', '/me'); } catch { state.me = null; return renderLogin(); }
-  applyPanelBg(state.me.panelBg);
+  applyPanelBg(state.me.panelBg); if (window.hkBlur) window.hkBlur(state.me.blur);
   render();
   showLock();
 }
