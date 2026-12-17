@@ -13,6 +13,7 @@ test('регистрация и вход по логину и паролю', asy
   const c = new Client(app);
   const r = await c.post('/api/app/auth/register', form());
   assert.equal(r.status, 200);
+  { const { id, ...me } = r.json.me; assert.match(id, /^[0-9a-f-]{36}$/); r.json.me = me; }
   assert.deepEqual(r.json.me, { login: 'aram_p', name: 'Petrosyan Aram', city: 'Ереван', birth: '1990-06-05', sex: 'Мужской', role: 'patient', photo: null, phoneMask: null, emailMask: 'a***m@example.com' });
   assert.equal((await c.get('/api/app/me')).json.login, 'aram_p', 'сеанс открыт сразу после регистрации');
 

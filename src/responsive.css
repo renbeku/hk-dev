@@ -1183,3 +1183,23 @@ html.is-pro .patient-only{display:none!important}
 .pi-row.pi-fixed{pointer-events:none;cursor:default}
 .pi-row.pi-fixed input{pointer-events:none;opacity:1;color:#fff;-webkit-text-fill-color:#fff;background:none;-webkit-appearance:none;appearance:none}
 .pi-row.pi-fixed span::after{content:none!important}
+/* Кнопки звонка (микрофон, камера, динамик, завершить) — в таком же блоке, как нижнее меню:
+   то же прозрачное стекло, то же размытие и тот же живой блик-ободок, форма капсулы. */
+.call-actions{position:relative;border:0!important;border-radius:999PX!important;padding:14PX 18PX 12PX!important;
+  background:radial-gradient(130% 120% at var(--lx) var(--ly),rgba(255,255,255,.07),rgba(255,255,255,0) 58%),rgba(16,9,7,.34)!important;
+  -webkit-backdrop-filter:blur(14px) saturate(140%)!important;backdrop-filter:blur(14px) saturate(140%)!important;box-shadow:none!important}
+.call-actions::before{content:'';position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;background:var(--rim);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+/* Страница врача глазами другого врача или медцентра (записи нет): «Позвонить» и «Написать» —
+   две равные стеклянные капсулы с иконкой и подписью, по всей ширине. У пациента — круглые кнопки рядом с записью. */
+.act-l{display:none}
+html.is-pro #screen-profile .actions{display:grid;grid-template-columns:1fr 1fr;gap:10PX}
+html.is-pro #screen-profile .actions [data-action="call-profile"],html.is-pro #screen-profile .actions [data-action="chat-profile"]{
+  width:auto!important;min-width:0;flex:none;height:50px!important;min-height:50px;border-radius:999px!important;padding:0 18px!important;
+  display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:center!important;gap:9px;color:#fff}
+html.is-pro #screen-profile .actions [data-action="call-profile"] svg,html.is-pro #screen-profile .actions [data-action="chat-profile"] svg{width:21px;height:21px;flex:none}
+html.is-pro #screen-profile .act-l{display:inline;font-size:16px;font-weight:600;letter-spacing:-.2px}
+/* Своя страница: звонить и писать себе нельзя; вверху — «Настройки». */
+#screen-profile.own .actions{display:none!important}
+#screen-profile:not(.own) .p-own-only{display:none!important}

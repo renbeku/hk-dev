@@ -11,8 +11,11 @@
   addEventListener('deviceorientation',e=>{if(e.gamma==null||e.beta==null)return;
     tilt={x:clamp(.28+e.gamma/90,0,1),y:clamp(.12+(e.beta-45)/140,0,.6)}},{passive:true});
   const DOE=window.DeviceOrientationEvent;
-  if(DOE&&typeof DOE.requestPermission==='function')
-    addEventListener('click',()=>{try{DOE.requestPermission().catch(()=>{})}catch(_){}} ,{once:true});
+  /* Доступ к наклону телефона (блик на стекле) спрашиваем один раз за всё время: ответ запоминается,
+     больше окно не показывается. Без доступа блик двигается сам и от касаний. */
+  let asked=false;try{asked=localStorage.getItem('hk_motion_asked')==='1'}catch(_){}
+  if(DOE&&typeof DOE.requestPermission==='function'&&!asked)
+    addEventListener('click',()=>{try{localStorage.setItem('hk_motion_asked','1')}catch(_){}try{DOE.requestPermission().catch(()=>{})}catch(_){}} ,{once:true});
   function light(now){
     const dt=Math.min(.05,(now-(light.t||now))/1000);light.t=now;
     let tx=.28,ty=.12;
