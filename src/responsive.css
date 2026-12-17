@@ -1435,3 +1435,5 @@ select.mf-in option{color:#000}
 .call.open.mini .call-top{margin:0}
 .call.open.mini .call-ava{width:56PX!important;height:56PX!important;box-shadow:0 0 0 4PX rgba(255,255,255,.06)}
 .call.open.mini .call-top p{font-size:12PX;margin-top:8PX}
+/* Аватар на экране звонка — не кнопка: касание не открывает фото */
+.call-ava,.call-ava *,.call-bg,.call-bg *{pointer-events:none;-webkit-touch-callout:none}

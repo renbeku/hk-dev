@@ -742,7 +742,7 @@ window.addEventListener('resize', () => {
   let wait = null;
   // Приватное (переписка, звонки, документы, фото пациентов) нельзя сохранить; фото врачей, медцентров и посты — можно.
   const isPriv = img => !!img.closest('#screen-chat,#screen-chats,.call,.priv,[data-priv],#cabDocs,#screen-personal');
-  const SKIP = 'button,a,label,[data-action],[data-open-chat],[role="button"],.chat-item,.doc,.fav-row,.bottom-nav,#docView,.media-head,[data-noview],.pv,.att';
+  const SKIP = 'button,a,label,[data-action],[data-open-chat],[role="button"],.chat-item,.doc,.fav-row,.bottom-nav,#docView,.media-head,[data-noview],.pv,.att,.call';
   document.addEventListener('click', e => {
     const img = e.target.closest('img'); if (!img || !img.src || img.closest('#docView')) return;
     if (wait && wait.img === img) { clearTimeout(wait.t); wait = null; return; }   // двойное касание
