@@ -671,3 +671,7 @@ label.month-pill::after { content:''; position:absolute; right:15px; top:50%; wi
 label.month-pill:active { opacity:.6; }
 label.month-pill:focus-within { border-color:var(--blue); box-shadow:0 0 0 3px rgba(61,139,255,.25); }
 label.month-pill input[type=month] { position:absolute; inset:0; width:100%; height:100%; margin:0; padding:0; border:0; opacity:0; -webkit-appearance:none; appearance:none; cursor:pointer; font-size:16px; }
+
+/* ---- Шапка панели без размытия и затемнения на всех страницах и у всех ролей: обои видны как есть ---- */
+header.top::before { display:none !important; }
+header.top, .top { -webkit-backdrop-filter:none !important; backdrop-filter:none !important; background:transparent !important; -webkit-mask-image:none !important; mask-image:none !important; }
