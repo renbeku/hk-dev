@@ -278,7 +278,7 @@
       <div class="doc glass fav-row" role="button" tabindex="0" data-action="profile" data-doc="${d.id}">
         <span class="doc-ava">${avaHTML(d)}</span>
         <span class="doc-info">
-          <b>${d.full} ${badgeOf(d)}</b>
+          <b>${d.org ? d.full : d.short} ${badgeOf(d)}</b>
           <small>${subOf(d)}${d.org ? '' : ' · ' + d.city}</small>
           <span class="doc-rate"><em>★ ${d.rating.toFixed(1)}</em> · ${d.reviews.toLocaleString('en-US')} отзывов</span>
         </span>
@@ -758,7 +758,7 @@
       $('rvoDate').max = today(); $('rvoDate').min = new Date(Date.now() - 3 * 365 * 864e5).toISOString().slice(0, 10); $('rvoDate').value = '';
       $('rvoAva').innerHTML = typeof avaHTML === 'function' ? avaHTML(d) : `<i>${safe((d.full || d.name || '?')[0])}</i>`;
       $('rvoT').textContent = d.org ? 'Отзыв о визите в медцентр' : 'Отзыв о приёме у врача';
-      $("rvoSub").innerHTML = `<b>${safe(d.full || d.name || "")}</b><span>Приём был вне HealKap</span>`;
+      $("rvoSub").innerHTML = `<b>${d.org ? d.full : d.short}</b><span>Приём был вне HealKap</span>`;
       offSync(); off.hidden = false; document.documentElement.classList.add('rvg-on');
     },
   };

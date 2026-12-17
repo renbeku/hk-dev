@@ -6,6 +6,7 @@ import { pushToUsers } from '../push.js';
 import { iceFor } from '../ice.js';
 import { entitlements } from './billing.js';
 import { AVATAR_URL } from './app-avatar.js';
+import { careName, pubName } from '../names.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const sdp = { type: 'string', minLength: 10, maxLength: 20000, pattern: '^v=0' };
@@ -73,7 +74,7 @@ export default async function (app) {
       return { id: r.id, peer };
     });
     if (out.busy) throw new HttpError(409, 'busy');
-    pushToUsers(app, [out.peer], { title: req.auth.user.display_name || 'HealKap', body: req.body.video ? 'Входящий видеозвонок' : 'Входящий звонок', tag: 'call-' + out.id, open: 'call' })
+    pushToUsers(app, [out.peer], { title: careName(req.auth.user.display_name, req.auth.user.role) || 'HealKap', body: req.body.video ? 'Входящий видеозвонок' : 'Входящий звонок', tag: 'call-' + out.id, open: 'call' })
       .catch((e) => app.log.warn({ err: e.message }, 'call push'));
     return { id: out.id, ringSeconds: RING_SEC, maxSeconds: MAX_SEC, iceServers: iceFor(cfg, req.auth.user.id) };
   });
@@ -83,7 +84,7 @@ export default async function (app) {
     const me = req.auth.user.id;
     await tx(db, (q) => expire(q, me));
     const c = (await db.query(
-      `SELECT k.id, k.chat_id, k.video, k.offer, u.id AS from_id, u.display_name AS from_name,
+      `SELECT k.id, k.chat_id, k.video, k.offer, u.id AS from_id, hk_care_name(u.display_name, u.role) AS from_name,
               ${AVATAR_URL('u')} AS avatar
          FROM chat_calls k JOIN users u ON u.id = k.caller_id
         WHERE k.callee_id = $1 AND k.status = 'ringing' ORDER BY k.created_at DESC LIMIT 1`, [me])).rows[0];

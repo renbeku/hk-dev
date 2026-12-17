@@ -3,6 +3,7 @@
 import { audit, tx, HttpError, validateReason } from '../lib.js';
 import { AVATAR_URL } from './app-avatar.js';
 import { notify } from '../notify.js';
+import { pubName } from '../names.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const idParams = { schema: { params: { type: 'object', properties: { id: uuid } } } };
@@ -35,15 +36,17 @@ export default async function (app) {
             (SELECT count(*)::int FROM hk_comment_likes l WHERE l.comment_id = c.id) AS likes,
             EXISTS (SELECT 1 FROM hk_comment_likes l WHERE l.comment_id = c.id AND l.user_id = $3) AS liked,
             EXISTS (SELECT 1 FROM hk_comment_likes l WHERE l.comment_id = c.id AND l.from_hk) AS liked_hk,
-            r.from_hk AS r_hk, ru.display_name AS r_name
+            r.from_hk AS r_hk, ru.display_name AS r_name, ru.role AS r_role
        FROM hk_post_comments c LEFT JOIN users u ON u.id = c.user_id
        LEFT JOIN hk_post_comments r ON r.id = c.reply_to LEFT JOIN users ru ON ru.id = r.user_id
       WHERE c.post_id = $1 AND ($2 OR NOT c.hidden) AND (c.from_hk OR u.status = 'active') ORDER BY c.created_at LIMIT 500`, [postId, withHidden, viewer || null])).rows
     .map((c) => {
       const pub = c.role === 'doctor' || c.role === 'clinic';
+      // В приложении: врач — «Dr Имя Фамилия», пациент — только имя. Панель видит полное имя.
+      const nm = withHidden ? c.display_name : pubName(c.display_name, c.role), rn = withHidden ? c.r_name : pubName(c.r_name, c.r_role);
       return { id: c.id, body: c.body, createdAt: c.created_at, hidden: withHidden ? c.hidden : undefined, mine: !!uid && c.user_id === uid,
-        likes: c.likes, liked: c.liked, likedHk: c.liked_hk, replyTo: c.reply_to || null, replyName: c.reply_to ? (c.r_hk ? 'HealKap' : c.r_name || 'Участник') : null,
-        author: c.from_hk ? { hk: true, name: 'HealKap' } : { name: c.display_name || 'Участник', initials: ini(c.display_name), role: c.role, avatar: c.avatar_url || null, id: withHidden || pub ? c.user_id : undefined, page: pub } };
+        likes: c.likes, liked: c.liked, likedHk: c.liked_hk, replyTo: c.reply_to || null, replyName: c.reply_to ? (c.r_hk ? 'HealKap' : rn || 'Участник') : null,
+        author: c.from_hk ? { hk: true, name: 'HealKap' } : { name: nm || 'Участник', initials: ini(nm), role: c.role, avatar: c.avatar_url || null, id: withHidden || pub ? c.user_id : undefined, page: pub } };
     });
   // Ответ возможен только на видимый комментарий того же поста.
   const replyTarget = async (q, postId, replyTo) => {
@@ -86,7 +89,7 @@ export default async function (app) {
     const r = (await db.query('INSERT INTO hk_post_comments(post_id, user_id, body, reply_to) VALUES($1,$2,$3,$4) RETURNING id', [req.params.id, uid, body, replyTo])).rows[0];
     if (replyTo) {
       const to = (await db.query('SELECT user_id FROM hk_post_comments WHERE id = $1 AND NOT from_hk', [replyTo])).rows[0]?.user_id;
-      if (to && to !== uid) await notify(db, app, to, { kind: 'comment_reply', title: 'Ответ на ваш комментарий', body: `${req.auth.user.display_name || 'Кто-то'}: ${body.slice(0, 140)}`, open: 'feed' });
+      if (to && to !== uid) await notify(db, app, to, { kind: 'comment_reply', title: 'Ответ на ваш комментарий', body: `${pubName(req.auth.user.display_name, req.auth.user.role) || 'Кто-то'}: ${body.slice(0, 140)}`, open: 'feed' });
     }
     return { id: r.id, comments: (await counts(db, req.params.id, uid)).comments };
   });

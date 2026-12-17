@@ -66,7 +66,7 @@ function toggleFav(id) {
   window.cabSync && cabSync();
   return on;
 }
-const initials = d => d.short.split(' ').slice(0, 2).map(w => w[0] || '').join('').toUpperCase();
+const initials = d => String(d.short || '').replace(/^Dr /, '').split(' ').slice(0, 2).map(w => w[0] || '').join('').toUpperCase();   // «Dr Zarema Magomedova» → ZM
 const hue = d => [24, 200, 280, 140, 340, 45, 260, 170, 10, 220][d.id % 10];
 const ONLINE_IDS = new Set();
 const avaHTML = d => {
@@ -186,7 +186,7 @@ function renderDoctors() {
     <button class="doc glass" data-action="profile" data-doc="${d.id}">
       <span class="doc-ava${d.online ? ' has-dot' : ''}">${avaHTML(d)}${d.online ? '<i class="dot-online"></i>' : ''}</span>
       <span class="doc-info">
-        <b>${d.full} ${badgeOf(d)}${d.me ? '<i class="me-tag">Это вы</i>' : ''}</b>
+        <b>${d.org ? d.full : d.short} ${badgeOf(d)}${d.me ? '<i class="me-tag">Это вы</i>' : ''}</b>
         ${d.nick ? `<small class="nick">@${d.nick}</small>` : ''}
         <small>${subOf(d)}${d.org || !d.city ? '' : ' · ' + d.city}</small>
         <span class="doc-rate">${d.reviews ? `<em>★ ${d.rating.toFixed(1)}</em> · ${d.reviews.toLocaleString('en-US')} ${revWord(d.reviews)}` : 'Отзывов пока нет'}</span>
@@ -216,7 +216,7 @@ async function loadDirectory(force) {
     education: (x.education || []).map(e => ({ title: H(e.title), place: H(e.place), year: e.year })) }));
   rows.forEach((x, i) => {
     const w = String(x.name || '').trim().split(/\s+/), clinic = x.kind === 'clinic';
-    DOCS.push({ id: i, uid: x.id, org: clinic, kind: x.kind, full: x.name || 'Без имени', short: clinic ? x.name : w.slice(0, 2).join(' ') || 'Врач',
+    DOCS.push({ id: i, uid: x.id, org: clinic, kind: x.kind, full: x.name || 'Без имени', short: clinic ? x.name : (w.length > 1 ? `Dr ${w[1]} ${w[0]}` : w[0] ? `Dr ${w[0]}` : 'Врач'),   // врач везде — «Dr Имя Фамилия», полное ФИО только на его странице
       spec: clinic ? 'Медцентр' : (x.specialty || 'Врач'), specs: clinic ? [] : [x.specialty || 'Врач', ...(x.extra || [])], city: x.city, exp: x.experience || 0, nick: x.nick, plan: PLAN_MAP[x.plan] || 'free',
       rating: x.rating || 0, reviews: x.reviews || 0, address: x.address, phone: x.phone, hours: x.hours, bio: x.bio, education: x.education || [],
       verified: x.verified, celebrity: x.celebrity, photo: x.avatar, staffU: x.staff || [], staff: [], me: !!x.me, online: !!x.online });

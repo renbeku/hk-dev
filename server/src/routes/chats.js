@@ -6,6 +6,7 @@ import { pushToUsers } from '../push.js';
 import { entitlements } from './billing.js';
 import { sniff } from './hk-messages.js';
 import { AVATAR_URL } from './app-avatar.js';
+import { careName, pubName } from '../names.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const MAX = { image: 10, video: 25, audio: 15, document: 15 }; // МБ
@@ -47,7 +48,7 @@ export default async function (app) {
   async function chatPush(req, peerId, chatId, m) {
     try {
       const icon = (await db.query(`SELECT ${AVATAR_URL('u')} AS a FROM users u WHERE u.id = $1`, [req.auth.user.id])).rows[0]?.a || null;
-      await pushToUsers(app, [peerId], { title: req.auth.user.display_name || 'HealKap', body: '', tag: 'chat-' + chatId + '-' + m.id, open: 'chat:' + chatId, icon, kind: 'chat', group: 'chat-' + chatId });
+      await pushToUsers(app, [peerId], { title: careName(req.auth.user.display_name, req.auth.user.role) || 'HealKap', body: '', tag: 'chat-' + chatId + '-' + m.id, open: 'chat:' + chatId, icon, kind: 'chat', group: 'chat-' + chatId });
     } catch (e) { app.log.warn({ err: e.message }, 'chat push'); }
   }
 
@@ -65,7 +66,7 @@ export default async function (app) {
     const me = req.auth.user.id;
     await markDelivered(me);
     const rows = (await db.query(
-      `SELECT c.id, c.last_at, c.pro_id = $1 AS i_am_pro, u.id AS peer_id, u.display_name AS peer_name, u.role AS peer_role, u.status AS peer_status,
+      `SELECT c.id, c.last_at, c.pro_id = $1 AS i_am_pro, u.id AS peer_id, hk_care_name(u.display_name, u.role) AS peer_name, u.role AS peer_role, u.status AS peer_status,
               p.nick AS peer_nick, ${ONLINE('u')} AS peer_online, u.last_seen_at AS peer_seen,
               ${AVATAR_URL('u')} AS peer_avatar,
               (SELECT count(*)::int FROM chat_messages x WHERE x.chat_id = c.id AND x.sender_id <> $1 AND x.read_at IS NULL) AS unread,

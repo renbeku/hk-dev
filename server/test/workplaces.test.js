@@ -38,7 +38,7 @@ test('врач указывает медцентр → медцентр прин
   assert.ok((await notes(S.clinic)).includes('workplace_request'), 'медцентру уведомление');
   assert.equal((await S.doc.post(`/api/app/workplaces/${r.json.id}/accept`)).json.error, 'bad_state', 'сам себе подтвердить нельзя');
   const inc = (await S.clinic.get('/api/app/workplaces')).json.links;
-  assert.equal(inc[0].mine, false); assert.equal(inc[0].peer.name, 'Doc One');
+  assert.equal(inc[0].mine, false); assert.equal(inc[0].peer.name, 'Dr One Doc');
   assert.equal((await S.clinic.post(`/api/app/workplaces/${r.json.id}/accept`)).json.status, 'moderation');
   assert.equal(await linked(), false, 'до проверки модератором связи нет');
   const list = (await S.owner.get('/api/panel/workplaces')).json;

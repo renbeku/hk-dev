@@ -10,6 +10,10 @@
     ptr={x:clamp((e.clientX-r.left)/r.width,0,1),y:clamp((e.clientY-r.top)/r.height,0,1)};ptrT=performance.now()},{passive:true});
   addEventListener('deviceorientation',e=>{if(e.gamma==null||e.beta==null)return;
     tilt={x:clamp(.28+e.gamma/90,0,1),y:clamp(.12+(e.beta-45)/140,0,.6)}},{passive:true});
+  // прокрутка «толкает» свет: блики на стекле слегка уплывают и пружинят обратно
+  let sy=new WeakMap();
+  addEventListener('scroll',e=>{const t=e.target===document?document.scrollingElement:e.target;if(!t||!root.classList.contains('lg27'))return;
+    const p=sy.get(t);const y=t.scrollTop||0;sy.set(t,y);if(p==null)return;L.vy+=clamp((y-p)*.004,-.6,.6)},{passive:true,capture:true});
   const DOE=window.DeviceOrientationEvent;
   /* Доступ к наклону телефона (блик на стекле) спрашиваем один раз за всё время: ответ запоминается,
      больше окно не показывается. Без доступа блик двигается сам и от касаний. */
@@ -25,7 +29,7 @@
     const x=clamp(L.x,-.2,1.2),y=clamp(L.y,-.2,1.2);
     if(now-wrote>50&&(Math.abs(x-px)>.0015||Math.abs(y-py)>.0015)){
       wrote=now;px=x;py=y;
-      const s=nav.style;
+      const s=(root.classList.contains('lg27')?root:nav).style;   // Liquid Glass: живой блик на всех блоках, а не только в меню
       s.setProperty('--lx',(x*100).toFixed(2)+'%');s.setProperty('--ly',(y*100).toFixed(2)+'%');
       s.setProperty('--la',(Math.atan2((x-.5)*2.2,1.15-y)*180/Math.PI).toFixed(1)+'deg');
     }
@@ -115,4 +119,41 @@
       last=0;
     }else{last=t;lastEl=m}
   });
+
+  /* ---------- Liquid Glass: пружина при нажатии и свечение в точке касания; настоящее преломление там, где браузер умеет ---------- */
+  const ua=navigator.userAgent;
+  if(/Chrome\//.test(ua)&&!/CriOS|EdgiOS|FxiOS/.test(ua)&&!/iPhone|iPad/.test(ua)){
+    root.classList.add('lg-refract');
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('width','0');svg.setAttribute('height','0');svg.setAttribute('aria-hidden','true');
+    svg.style.position='absolute';
+    svg.innerHTML='<filter id="lgRefract" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.008 0.012" numOctaves="2" seed="7" result="n"/><feGaussianBlur in="n" stdDeviation="2" result="nb"/><feDisplacementMap in="SourceGraphic" in2="nb" scale="18" xChannelSelector="R" yChannelSelector="G"/></filter>';
+    document.body.appendChild(svg);
+  }
+  const HIT='.icon-btn,.pill,.chip,.round,.c-btn,.st-btn,.au-cta,.mp-btn,.set-row,.doc,.chat-item,.review,.appt,.ord,.fav-row,.ct-item,.rvo-open,.mp-add,.tab';
+  const NOGLOW='.set-row,.post,.cart-fab,.tab';   // у них ::after уже занят (разделители, оформление)
+  let down=null;
+  const up=()=>{if(!down)return;const el=down;down=null;el.classList.remove('lg-down');setTimeout(()=>el.classList.remove('lg-glow'),480)};
+  addEventListener('pointerdown',e=>{
+    if(!root.classList.contains('lg27')||calm)return;
+    const el=e.target.closest(HIT);if(!el||el.disabled)return;
+    const r=el.getBoundingClientRect();
+    el.style.setProperty('--tx',((e.clientX-r.left)/r.width*100).toFixed(1)+'%');el.style.setProperty('--ty',((e.clientY-r.top)/r.height*100).toFixed(1)+'%');
+    // чем больше блок, тем меньше он «проседает»
+    el.style.setProperty('--lg-press',r.width>260?'.985':r.width>120?'.97':'.93');
+    el.classList.add('lg-hit','lg-down');
+    if(!el.matches(NOGLOW)){if(getComputedStyle(el).position==='static')el.style.position='relative';el.classList.add('lg-glow')}
+    down=el;
+  },{passive:true});
+  addEventListener('pointerup',up,{passive:true});addEventListener('pointercancel',up,{passive:true});
+  addEventListener('pointermove',e=>{if(!down)return;const r=down.getBoundingClientRect();
+    down.style.setProperty('--tx',((e.clientX-r.left)/r.width*100).toFixed(1)+'%');down.style.setProperty('--ty',((e.clientY-r.top)/r.height*100).toFixed(1)+'%');
+    if(e.clientX<r.left-30||e.clientX>r.right+30||e.clientY<r.top-30||e.clientY>r.bottom+30)up()},{passive:true});
+  const gPaint=()=>{const r=document.getElementById('glassRow');if(!r)return;const on=root.classList.contains('lg27');
+    document.getElementById('glassSw').classList.toggle('on',on);r.setAttribute('aria-checked',on)};
+  gPaint();
+  document.addEventListener('click',e=>{if(!e.target.closest('#glassRow'))return;
+    const on=!root.classList.contains('lg27');root.classList.toggle('lg27',on);try{localStorage.setItem('hk_lg27',on?'1':'0')}catch(_){}
+    gPaint();try{window.hkHaptic&&window.hkHaptic('select')}catch(_){}
+    if(typeof toast==='function')toast(on?'Liquid Glass включён — это проба, видно только на этом устройстве':'Вернули прежний вид')});
+  window.hkGlass={on:()=>root.classList.contains('lg27'),set(v){root.classList.toggle('lg27',!!v);try{localStorage.setItem('hk_lg27',v?'1':'0')}catch(_){}}};
 })();

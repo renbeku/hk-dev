@@ -13,15 +13,15 @@ export default async function (app) {
   const { db } = app;
   const auth = () => app.appAuth();
   const pro = (req) => { const r = req.auth.user.role; if (r !== 'doctor' && r !== 'clinic') throw new HttpError(403, 'pro_only'); return r; };
-  const nameOf = async (q, id) => (await q.query('SELECT display_name FROM users WHERE id = $1', [id])).rows[0]?.display_name || '';
+  const nameOf = async (q, id) => (await q.query('SELECT hk_pub_name(display_name, role) AS n FROM users WHERE id = $1', [id])).rows[0]?.n || '';
   const OPEN = 'mypage';
 
   // Мои связи: текущие места работы (или врачи медцентра), входящие предложения и мои ожидающие.
   app.get('/app/workplaces', { preHandler: auth() }, async (req) => {
     const role = pro(req), me = req.auth.user.id, other = role === 'doctor' ? 'clinic_id' : 'doctor_id', mine = role === 'doctor' ? 'doctor_id' : 'clinic_id';
-    const current = (await db.query(`SELECT u.id, u.display_name AS name, u.city, ${AVATAR_URL('u')} AS avatar FROM clinic_staff s JOIN users u ON u.id = s.${other}
+    const current = (await db.query(`SELECT u.id, hk_pub_name(u.display_name, u.role) AS name, u.city, ${AVATAR_URL('u')} AS avatar FROM clinic_staff s JOIN users u ON u.id = s.${other}
       WHERE s.${mine} = $1 ORDER BY u.display_name`, [me])).rows;
-    const links = (await db.query(`SELECT l.id, l.status, l.initiated_by, l.note, l.created_at, u.id AS peer_id, u.display_name AS peer_name, u.city AS peer_city, ${AVATAR_URL('u')} AS peer_avatar
+    const links = (await db.query(`SELECT l.id, l.status, l.initiated_by, l.note, l.created_at, u.id AS peer_id, hk_pub_name(u.display_name, u.role) AS peer_name, u.city AS peer_city, ${AVATAR_URL('u')} AS peer_avatar
       FROM clinic_links l JOIN users u ON u.id = l.${other} WHERE l.${mine} = $1 AND (l.status IN ('awaiting', 'moderation') OR (l.status IN ('declined', 'rejected') AND l.decided_at > now() - interval '7 days'))
       ORDER BY l.created_at DESC`, [me])).rows.map((l) => ({ id: l.id, status: l.status, mine: l.initiated_by === role, note: l.note, createdAt: l.created_at, peer: { id: l.peer_id, name: l.peer_name, city: l.peer_city, avatar: l.peer_avatar } }));
     return { role, current, links };
@@ -31,7 +31,7 @@ export default async function (app) {
   app.get('/app/workplaces/search', { preHandler: auth(), schema: { querystring: { type: 'object', properties: { q: { type: 'string', maxLength: 80 } } } } }, async (req) => {
     const role = pro(req), want = role === 'doctor' ? 'clinic' : 'doctor', q = String(req.query.q || '').trim();
     if (q.length < 2) return { items: [] };
-    return { items: (await db.query(`SELECT u.id, u.display_name AS name, u.city, p.specialty, ${AVATAR_URL('u')} AS avatar FROM users u JOIN profiles p ON p.user_id = u.id
+    return { items: (await db.query(`SELECT u.id, hk_pub_name(u.display_name, u.role) AS name, u.city, p.specialty, ${AVATAR_URL('u')} AS avatar FROM users u JOIN profiles p ON p.user_id = u.id
       WHERE u.role = $1 AND u.status = 'active' AND u.id <> $2 AND (u.display_name ILIKE '%' || $3 || '%' OR p.nick ILIKE $3 || '%' OR u.login ILIKE $3 || '%')
       ORDER BY u.display_name LIMIT 20`, [want, req.auth.user.id, q.replace(/[%_\\]/g, '')])).rows };
   });
