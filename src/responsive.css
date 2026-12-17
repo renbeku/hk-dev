@@ -1253,3 +1253,7 @@ html:not(.is-pro) .set-group>.pro-only:first-child+.set-row::after{display:none}
 @keyframes hkAnsShake{0%,55%,100%{transform:rotate(0) scale(1)}60%{transform:rotate(-14deg) scale(1.05)}66%{transform:rotate(12deg) scale(1.05)}72%{transform:rotate(-10deg) scale(1.05)}78%{transform:rotate(8deg) scale(1.03)}84%{transform:rotate(0) scale(1)}}
 @keyframes hkDecBreath{0%,100%{transform:scale(1)}50%{transform:scale(.96)}}
 @media (prefers-reduced-motion:reduce){.call.incoming .call-actions .ca.accept svg,.call.incoming .call-actions .ca.end svg,.call.incoming .call-actions .ca.accept::before,.call.incoming .call-actions .ca.accept::after{animation:none!important}}
+/* Входящий звонок: кнопки выше, как на iPhone (примерно на трёх четвертях высоты экрана), по четвертям ширины. */
+.call.incoming .call-actions{bottom:calc(env(safe-area-inset-bottom) + 18vh)!important;left:8%!important;right:8%!important;justify-content:space-around!important}
+.call.incoming .call-actions .ca.end,.call.incoming .call-actions .ca.accept{width:72PX!important;height:72PX}
+.call.incoming .call-actions .ca.end svg,.call.incoming .call-actions .ca.accept svg{width:72PX!important;height:72PX!important;padding:22PX!important}
