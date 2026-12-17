@@ -958,6 +958,16 @@
   const call = $('call');
   const tone = (k) => { try { window.hkCallTone && window.hkCallTone[k](); } catch {} };   // гудки и мелодия звонка (callsound.js)
   let callTimer = null, callStart = 0, callStream = null, callVideo = false, callDoc = null, connectT = null;
+  // Ограничения звонка: вызов звонит не дольше минуты, разговор длится не больше часа — потом нужно перезвонить.
+  const RING_MS = 60000, MAX_MS = 3600000, LIMIT_MSG = 'Звонок длился 1 час — перезвоните, чтобы продолжить';
+  // Секундомер разговора; через час звонок завершается сам.
+  function callTick(onLimit) {
+    return setInterval(() => {
+      const t = Date.now() - callStart;
+      if (callStart && t >= MAX_MS) { clearInterval(callTimer); toast(LIMIT_MSG); return onLimit(); }
+      $('callState').textContent = mmss(t / 1000);
+    }, 500);
+  }
   async function startCall(d, video) {
     if (d && d.uid && srvLogged()) return ucStart(d, video);
     callDoc = d; callVideo = video;
@@ -979,7 +989,7 @@
     }
     connectT = setTimeout(() => {
       tone('stop'); callStart = Date.now(); call.classList.add('connected');
-      callTimer = setInterval(() => $('callState').textContent = mmss((Date.now() - callStart) / 1000), 500);
+      callTimer = callTick(() => endCall());
       $('callState').textContent = '0:00';
     }, 7400);   // два гудка, затем соединение
   }
@@ -1095,7 +1105,7 @@
     try { navigator.vibrate && navigator.vibrate([400, 200, 400]); } catch {}
     tone('ringtone');
     HKC.poll = setInterval(async () => {
-      try { const r = await hkApi('GET', `/app/hk/call/${c.id}`); const s = r.ok ? await r.json() : { status: 'ended' }; if (s.status === 'ended') hkClose(HKC.pc ? 'Звонок завершён' : 'Пропущенный звонок'); } catch {}
+      try { const r = await hkApi('GET', `/app/hk/call/${c.id}`); const s = r.ok ? await r.json() : { status: 'ended' }; if (s.status === 'ended') hkClose(s.endReason === 'limit' ? UC_END.limit : HKC.pc ? 'Звонок завершён' : 'Пропущенный звонок'); } catch {}
     }, 2500);
   }
   async function hkAccept() {
@@ -1116,7 +1126,7 @@
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'connected' && !callStart) {
         callStart = Date.now(); call.classList.add('connected');
-        callTimer = setInterval(() => $('callState').textContent = mmss((Date.now() - callStart) / 1000), 500);
+        callTimer = callTick(() => hkEnd('limit'));
       }
       if (pc.connectionState === 'failed') { toast('Не удалось соединиться'); hkEnd('failed'); }
     };
@@ -1131,7 +1141,7 @@
   const hkApi2 = (method, url, body) => fetch('/api' + url, { method, credentials: 'same-origin', headers: { 'x-hk-csrf': '1', 'content-type': 'application/json' }, body: JSON.stringify(body) });
   function hkEnd(reason) {
     if (HKC.id) hkApi2('POST', `/app/hk/call/${HKC.id}/end`, { reason }).catch(() => {});
-    hkClose();
+    hkClose(reason === 'limit' ? UC_END.limit : undefined);
   }
   function hkClose(msg) {
     clearInterval(HKC.poll); clearInterval(callTimer); tone(HKC.id ? 'end' : 'stop');
@@ -1150,7 +1160,7 @@
      Сервер передаёт только описание соединения и состояние звонка; голос и видео идут напрямую (WebRTC).
      Звонящий и принимающий раз в 1,5 с спрашивают состояние: так замечается ответ, отказ и конец разговора. */
   const UC = { id: null, pc: null, poll: null, dir: null, chat: null, peer: null, video: false, starting: false, remote: false };
-  const UC_END = { declined: 'Звонок отклонён', missed: 'Нет ответа', busy: 'Занято', lost: 'Связь прервалась', failed: 'Не удалось соединиться', hangup: 'Звонок завершён', cancelled: 'Звонок отменён' };
+  const UC_END = { declined: 'Звонок отклонён', missed: 'Нет ответа', busy: 'Занято', lost: 'Связь прервалась', failed: 'Не удалось соединиться', hangup: 'Звонок завершён', cancelled: 'Звонок отменён', limit: 'Прошёл 1 час — перезвоните' };
   function ucUI(d, state, incoming) {
     $('callAva').innerHTML = avaHTML(d); $('callBg').innerHTML = avaHTML(d);
     $('callName').innerHTML = d.full;   // имя уже экранировано
@@ -1188,7 +1198,7 @@
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'connected' && !callStart) {
         tone('stop'); callStart = Date.now(); call.classList.add('connected');
-        callTimer = setInterval(() => $('callState').textContent = mmss((Date.now() - callStart) / 1000), 500);
+        callTimer = callTick(() => ucHang('limit'));
       }
       if (pc.connectionState === 'failed') ucHang('failed');
     };
@@ -1213,6 +1223,7 @@
       const r = await srvApi('POST', `/app/chats/${c.sid}/calls`, { video: !!video, offer: pc.localDescription.sdp });
       UC.id = r.id; UC.starting = false;
       UC.poll = setInterval(ucPoll, 1500);
+      ucRingLimit(r.id);
     } catch (e) {
       UC.starting = false;
       if (e && e.code === 'busy') return ucClose(UC_END.busy);
@@ -1223,7 +1234,7 @@
     const id = UC.id; if (!id) return;
     let s; try { s = await srvApi('GET', `/app/calls/${id}`); } catch (e) { if (e.status === 404) ucClose(UC_END.hangup); return; }
     if (UC.id !== id) return;
-    if (s.status === 'ended') return ucClose(UC_END[s.endReason] || UC_END.hangup);
+    if (s.status === 'ended') return ucClose(s.endReason === 'missed' && UC.dir === 'in' ? 'Пропущенный звонок' : UC_END[s.endReason] || UC_END.hangup);
     if (s.status === 'active' && UC.dir === 'out' && s.answer && !UC.remote) {
       UC.remote = true; tone('stop'); $('callState').textContent = 'Соединение…';
       try { await UC.pc.setRemoteDescription({ type: 'answer', sdp: s.answer }); } catch { ucHang('failed'); }
@@ -1240,6 +1251,16 @@
     try { navigator.vibrate && navigator.vibrate([400, 200, 400]); } catch {}
     tone('ringtone');
     UC.poll = setInterval(ucPoll, 1500);
+    ucRingLimit(c.id);
+  }
+  // Никто не ответил за минуту — вызов сбрасывается (сервер тоже отмечает его пропущенным).
+  function ucRingLimit(id) {
+    clearTimeout(UC.ringT);
+    UC.ringT = setTimeout(() => {
+      if (UC.id !== id || callStart || (UC.dir === 'out' ? UC.remote : UC.pc)) return;
+      if (UC.dir === 'out') srvApi('POST', `/app/calls/${id}/end`, { reason: 'cancelled' }).catch(() => {});
+      ucClose(UC.dir === 'in' ? 'Пропущенный звонок' : UC_END.missed);
+    }, RING_MS + 1500);
   }
   async function ucAccept() {
     if (!UC.id || UC.dir !== 'in' || UC.pc) return;
@@ -1260,11 +1281,11 @@
     if (UC.starting && !UC.id) { UC.starting = false; return ucClose(); }
     const r = reason || (UC.dir === 'in' && !UC.pc ? 'declined' : UC.pc && (callStart || UC.dir === 'in') ? 'hangup' : 'cancelled');
     if (UC.id) srvApi('POST', `/app/calls/${UC.id}/end`, { reason: r }).catch(() => {});
-    ucClose(reason === 'failed' ? UC_END.failed : null);
+    ucClose(reason === 'failed' ? UC_END.failed : reason === 'limit' ? UC_END.limit : null);
   }
   function ucClose(msg) {
     const c = UC.chat, chatId = UC.chatId, had = UC.id || UC.starting;
-    clearInterval(UC.poll); clearInterval(callTimer); tone(had || UC.pc ? 'end' : 'stop');
+    clearInterval(UC.poll); clearTimeout(UC.ringT); clearInterval(callTimer); tone(had || UC.pc ? 'end' : 'stop');
     try { UC.pc && UC.pc.close(); } catch {}
     callStream?.getTracks().forEach(t => t.stop()); callStream = null;
     $('callSelf').srcObject = null; $('callRemote').srcObject = null;

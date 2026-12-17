@@ -1253,3 +1253,67 @@ html:not(.is-pro) .set-group>.pro-only:first-child+.set-row::after{display:none}
 @keyframes hkAnsShake{0%,55%,100%{transform:rotate(0) scale(1)}60%{transform:rotate(-14deg) scale(1.05)}66%{transform:rotate(12deg) scale(1.05)}72%{transform:rotate(-10deg) scale(1.05)}78%{transform:rotate(8deg) scale(1.03)}84%{transform:rotate(0) scale(1)}}
 @keyframes hkDecBreath{0%,100%{transform:scale(1)}50%{transform:scale(.96)}}
 @media (prefers-reduced-motion:reduce){.call.incoming .call-actions .ca.accept svg,.call.incoming .call-actions .ca.end svg,.call.incoming .call-actions .ca.accept::before,.call.incoming .call-actions .ca.accept::after{animation:none!important}}
+/* Входящий звонок: кнопки выше, как на iPhone (примерно на трёх четвертях высоты экрана), по четвертям ширины. */
+.call.incoming .call-actions{bottom:calc(env(safe-area-inset-bottom) + 18vh)!important;left:8%!important;right:8%!important;justify-content:space-around!important}
+.call.incoming .call-actions .ca.end,.call.incoming .call-actions .ca.accept{width:72PX!important;height:72PX}
+.call.incoming .call-actions .ca.end svg,.call.incoming .call-actions .ca.accept svg{width:72PX!important;height:72PX!important;padding:22PX!important}
+/* Уведомления: «Очистить» в шапке и свайп влево для удаления (как на iOS) */
+.sh-clear{margin-left:auto;margin-right:-4PX;padding:7PX 14PX;border-radius:99PX;font-size:14PX;font-weight:600;color:#fff;background:rgba(255,255,255,.1);
+  box-shadow:inset 0 0 0 1PX rgba(255,255,255,.16);-webkit-backdrop-filter:blur(0.875rem);backdrop-filter:blur(0.875rem)}
+.sh-clear:active{transform:scale(.95);background:rgba(255,255,255,.18)}
+.nf-item{position:relative;border-radius:20PX;overflow:hidden;touch-action:pan-y;
+  transition:max-height .28s ease,opacity .28s ease,margin .28s ease;max-height:400PX}
+.nf-item .nf-row{touch-action:pan-y;-webkit-user-select:none;user-select:none;will-change:transform}
+.nf-del{position:absolute;top:0;bottom:0;right:0;width:var(--nf-w,0);min-width:0;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3PX;
+  padding:0;border:0;border-radius:20PX;color:#fff;font-size:12PX;font-weight:600;white-space:nowrap;background:#ff3b30;
+  opacity:var(--nf-x,0)}
+.nf-item.anim .nf-del{transition:width .28s cubic-bezier(.2,.8,.2,1),opacity .2s}
+.nf-item:not(.swiping) .nf-del{opacity:0;pointer-events:none}
+.nf-del svg{flex:none;width:22PX;height:22PX}
+.nf-item.gone{max-height:0;opacity:0;margin-top:-8PX}
+.nf-item.gone .nf-row{transform:translateX(-110%)!important;transition:transform .28s ease!important}
+/* Уведомления — фишки iOS: группы, «Очистить» из кружка, полный свайп, Haptic Touch, появление по одному */
+.nf-group{margin:6PX 4PX -2PX;font-size:13PX;font-weight:600;letter-spacing:.2PX;color:var(--sub);text-transform:none}
+.nf-group:first-child{margin-top:0}
+.sh-clear{white-space:nowrap;transition:background .25s,color .25s,box-shadow .25s,transform .15s}
+.sh-clear.armed{background:rgba(255,59,48,.9);box-shadow:inset 0 0 0 1PX rgba(255,255,255,.2);animation:clrPop .35s cubic-bezier(.2,.9,.25,1.3)}
+@keyframes clrPop{from{transform:scale(.88)}}
+.nf-row{transition:transform .18s ease,filter .18s}
+.nf-row:active{filter:brightness(1.15)}
+.nf-item.armed .nf-del{align-items:flex-start;padding-left:24PX}
+.nf-item .nf-del svg,.nf-item .nf-del span{transition:transform .25s cubic-bezier(.2,.9,.25,1.2)}
+.nf-item.armed .nf-del svg{transform:scale(1.15)}
+.nf-enter .nf-item{animation:nfIn .5s cubic-bezier(.2,.9,.25,1.1) both;animation-delay:calc(var(--i,0) * 40ms)}
+.nf-enter .nf-group{animation:nfIn .5s ease both}
+@keyframes nfIn{from{opacity:0;transform:translateY(18PX) scale(.97)}to{opacity:1;transform:none}}
+.nf-peek{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,0);-webkit-backdrop-filter:blur(0);backdrop-filter:blur(0);transition:background .22s,backdrop-filter .22s,-webkit-backdrop-filter .22s}
+.nf-peek.on{background:rgba(0,0,0,.35);-webkit-backdrop-filter:blur(1.125rem) saturate(1.2);backdrop-filter:blur(1.125rem) saturate(1.2)}
+.nf-peek-card{position:absolute;transform:scale(.96);opacity:.6;transition:transform .32s cubic-bezier(.2,.9,.25,1.25),opacity .2s}
+.nf-peek.on .nf-peek-card{transform:scale(1.03);opacity:1}
+.nf-peek-card .nf-row{background:rgba(40,40,44,.92);box-shadow:0 18PX 50PX rgba(0,0,0,.5),inset 0 0 0 1PX rgba(255,255,255,.14)}
+.nf-menu{margin-top:10PX;width:62%;min-width:210PX;border-radius:16PX;overflow:hidden;background:rgba(44,44,48,.88)!important;
+  transform-origin:top left;transform:scale(.6);opacity:0;transition:transform .32s cubic-bezier(.2,.9,.25,1.2),opacity .2s}
+.nf-peek.on .nf-menu{transform:none;opacity:1}
+.nf-menu button{display:flex;align-items:center;justify-content:space-between;width:100%;padding:13PX 16PX;font-size:16PX;color:#fff;background:none;border:0}
+.nf-menu button+button{border-top:.5PX solid rgba(255,255,255,.14)}
+.nf-menu button svg{width:20PX;height:20PX}
+.nf-menu button.red{color:#ff453a}
+.nf-menu button:active{background:rgba(255,255,255,.1)}
+/* «Остров» в стиле Dynamic Island: вырастает из выреза iPhone и снова сжимается */
+.hk-island{position:fixed;left:50%;top:max(0.5rem,calc(env(safe-area-inset-top) - 3rem));z-index:400;width:7.875rem;height:2.3125rem;border-radius:1.25rem;background:#000;
+  transform:translateX(-50%) scale(.9);opacity:0;pointer-events:none;overflow:hidden;
+  box-shadow:0 0 0 .5px rgba(255,255,255,.06);
+  transition:width .55s cubic-bezier(.2,1.1,.3,1),height .55s cubic-bezier(.2,1.1,.3,1),border-radius .55s,transform .4s cubic-bezier(.2,1.1,.3,1),opacity .25s,box-shadow .4s}
+.hk-island.show{opacity:1;transform:translateX(-50%)}
+.hk-island.open{width:min(calc(100vw - 1.25rem),24.375rem);height:4.75rem;border-radius:2.375rem;pointer-events:auto;cursor:pointer;
+  box-shadow:0 0.625rem 2.5rem rgba(0,0,0,.55),0 0 0 .5px rgba(255,255,255,.08)}
+.isl-in{display:flex;align-items:center;gap:0.75rem;height:100%;padding:0 1.375rem 0 0.875rem;opacity:0;filter:blur(0.375rem);transform:scale(.92);transition:opacity .25s,filter .3s,transform .4s}
+.hk-island.open .isl-in{opacity:1;filter:none;transform:none;transition-delay:.12s}
+.isl-in .nf-ico{width:2.875rem;height:2.875rem}
+.isl-in .nf-ico svg{width:1.5rem;height:1.5rem}
+.isl-txt{flex:1;min-width:0;color:#fff}
+.isl-txt b{display:block;font-size:0.9375rem;line-height:1.1875rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.isl-txt small{display:block;font-size:0.8125rem;line-height:1.0625rem;color:rgba(255,255,255,.65);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.isl-dot{flex:none;width:0.5rem;height:0.5rem;border-radius:50%;background:#0a84ff;box-shadow:0 0 0.625rem #0a84ff;animation:islDot 1.4s ease-in-out infinite}
+@keyframes islDot{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.hk-island,.isl-in,.nf-enter .nf-item,.nf-peek-card,.nf-menu,.sh-clear{transition:none!important;animation:none!important}}

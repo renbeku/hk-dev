@@ -25,23 +25,197 @@
     if (d >= today - 864e5) return 'вчера, ' + hm;
     return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) + ', ' + hm;
   };
-  let unread = 0, items = [];
+  let unread = 0, items = [], known = null;
+  const tap = k => { try { window.hkHaptic && window.hkHaptic(k); } catch (_) {} };   // Taptic Engine (haptics.js)
+  const sheetOpen = () => document.getElementById('sheet')?.classList.contains('open') && document.getElementById('shTitle')?.textContent === 'Уведомления';
+  // Группы, как в Центре уведомлений iOS: «Сегодня», «Вчера», «Ранее».
+  const groupOf = t => { const d = new Date(t), today = new Date(); today.setHours(0, 0, 0, 0); return d >= today ? 'Сегодня' : d >= today - 864e5 ? 'Вчера' : 'Ранее'; };
   const paint = () => { badge.hidden = !unread; badge.textContent = unread > 99 ? '99+' : unread || ''; btn.setAttribute('aria-label', unread ? `Уведомления: ${unread} новых` : 'Уведомления'); };
-  async function count() { if (!signedIn()) { unread = 0; return paint(); } try { unread = (await api('GET', '/app/notifications/count')).unread; paint(); } catch (_) {} }
+  async function count() {
+    if (!signedIn()) { unread = 0; known = null; return paint(); }
+    try {
+      const n = (await api('GET', '/app/notifications/count')).unread;
+      const grew = known !== null && n > known;
+      unread = n; known = n; paint();
+      if (grew && !sheetOpen()) islandLatest();   // пришло новое — показываем «остров» сверху
+    } catch (_) {}
+  }
+  // Каждое уведомление можно смахнуть влево (как на iOS): за ним кнопка «Удалить», длинный свайп удаляет сразу.
   const listHTML = () => items.length
-    ? `<div class="nf-list">${items.map((n, i) => `
-        <button class="nf-row${n.read ? '' : ' new'}" data-nf="${i}">${icon(n.kind)}
-          <span class="nf-txt"><b>${H(n.title)}</b>${n.body ? `<small>${H(n.body)}</small>` : ''}<em>${ago(n.at)}</em></span>
-        </button>`).join('')}</div>`
+    ? `<div class="nf-list">${items.map((n, i) => `${i === 0 || groupOf(items[i - 1].at) !== groupOf(n.at) ? `<h4 class="nf-group">${groupOf(n.at)}</h4>` : ''}
+        <div class="nf-item" style="--i:${Math.min(i, 12)}" data-nf-item="${H(n.id)}">
+          <button class="nf-del" data-nf-del="${H(n.id)}" tabindex="-1" aria-label="Удалить уведомление"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Удалить</span></button>
+          <button class="nf-row${n.read ? '' : ' new'}" data-nf="${i}">${icon(n.kind)}
+            <span class="nf-txt"><b>${H(n.title)}</b>${n.body ? `<small>${H(n.body)}</small>` : ''}<em>${ago(n.at)}</em></span>
+          </button>
+        </div>`).join('')}</div>`
     : `<div class="nf-empty"><span class="nf-ico big"><svg><use href="#i-bell"/></svg></span><b>Уведомлений пока нет</b><small>Здесь появятся решения модерации, записи на приём и другие новости от HealKap</small></div>`;
   async function open() {
     if (!window.openSheet) return;
     window.openSheet('Уведомления', '<p class="sh-note">Загрузка…</p>', 'notifs');
     if (window.hkSwClear) window.hkSwClear({ tag: 'system' });   // открыли — системные уведомления с экрана телефона убираем
     try { const r = await api('GET', '/app/notifications'); items = r.items; } catch (_) { document.getElementById('shBody').innerHTML = '<p class="sh-note">Не удалось загрузить. Проверьте интернет.</p>'; return; }
-    document.getElementById('shBody').innerHTML = listHTML();
-    if (items.some(n => !n.read)) { api('POST', '/app/notifications/read', {}).catch(() => {}); unread = 0; paint(); }
+    render(true);
+    if (items.some(n => !n.read)) { api('POST', '/app/notifications/read', {}).catch(() => {}); unread = 0; known = 0; paint(); }
   }
+  const clearBtn = document.getElementById('shClear');
+  function render(first) {
+    const body = document.getElementById('shBody');
+    if (!body || !sheetOpen()) return;
+    body.innerHTML = listHTML();
+    body.classList.toggle('nf-enter', !!first);   // при открытии — плавное появление по одному, как в iOS
+    if (clearBtn) { clearBtn.hidden = !items.length; armClear(false); }
+  }
+  // «Очистить», как в iOS: первое нажатие — «Очистить все» (красная), второе удаляет; через 3,5 с кнопка возвращается.
+  let clearT = null;
+  function armClear(on) {
+    if (!clearBtn) return;
+    clearTimeout(clearT);
+    clearBtn.classList.toggle('armed', on);
+    clearBtn.textContent = on ? 'Очистить все' : 'Очистить';
+    clearBtn.setAttribute('aria-label', on ? 'Очистить все уведомления' : 'Очистить');
+    if (on) clearT = setTimeout(() => armClear(false), 3500);
+  }
+  // Удалить уведомления: ids — выбранные, без ids — все. Список обновляется сразу, сервер — следом.
+  async function remove(ids) {
+    const all = !ids;
+    const gone = new Set(all ? items.map(n => n.id) : ids);
+    const rows = [...document.querySelectorAll('[data-nf-item]')].filter(el => gone.has(el.dataset.nfItem));
+    tap(all ? 'success' : 'medium');
+    rows.forEach((el, k) => { el.style.transitionDelay = all ? Math.min(k * 35, 300) + 'ms' : ''; el.classList.add('gone'); });
+    const keep = items;
+    items = items.filter(n => !gone.has(n.id));
+    setTimeout(render, rows.length ? 280 + (all ? Math.min(rows.length * 35, 300) : 0) : 0);
+    try { await api('POST', '/app/notifications/delete', all ? {} : { ids: [...gone] }); }
+    catch (_) { items = keep; render(); window.toast && window.toast('Не удалось очистить. Проверьте интернет.'); }
+    count();
+  }
+  if (clearBtn) clearBtn.addEventListener('click', () => {
+    if (!items.length) return;
+    if (!clearBtn.classList.contains('armed')) return armClear(true);
+    armClear(false); remove();
+  });
+
+  // Свайп справа налево по уведомлению.
+  const OPEN_X = 92;            // ширина кнопки «Удалить»
+  let drag = null, opened = null, swiped = false;
+  const rowOf = el => el && el.closest('[data-nf-item]');
+  const setX = (item, x, anim) => {
+    const row = item.querySelector('.nf-row');
+    row.style.transition = anim ? 'transform .28s cubic-bezier(.2,.8,.2,1)' : 'none';
+    row.style.transform = x ? `translateX(${x}px)` : '';
+    if (x > 0) { item.style.setProperty('--nf-w', '0px'); return; }
+    item.classList.toggle('swiping', x < 0);
+    item.style.setProperty('--nf-x', Math.min(1, -x / OPEN_X));
+    item.style.setProperty('--nf-w', Math.max(0, -x - 8) + 'px');   // красная кнопка — только в открывшейся полосе
+    item.classList.toggle('anim', !!anim);
+  };
+  const closeOpened = () => { if (opened) { setX(opened, 0, true); opened = null; } };
+  document.addEventListener('pointerdown', e => {
+    const item = rowOf(e.target);
+    if (opened && opened !== item) closeOpened();
+    if (!item || e.target.closest('[data-nf-del]')) return;
+    drag = { item, x0: e.clientX, y0: e.clientY, base: opened === item ? -OPEN_X : 0, dx: 0, on: false, id: e.pointerId };
+  });
+  document.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+    if (!drag.on) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { drag = null; return; }   // это прокрутка списка
+      if (Math.abs(dx) < 8) return;
+      drag.on = true;
+    }
+    const w = drag.item.offsetWidth;
+    let x = drag.base + dx;
+    if (x > 0) x = x * 0.15;                                  // вправо — тугая «резинка», как в iOS
+    if (x < -w * 0.9) x = -w * 0.9 - (-x - w * 0.9) * 0.15;
+    const armed = x < -w * 0.5;
+    if (armed !== drag.item.classList.contains('armed')) { drag.item.classList.toggle('armed', armed); tap('select'); }
+    drag.dx = x; setX(drag.item, x, false);
+  });
+  const endDrag = e => {
+    if (!drag || (e && e.pointerId !== drag.id)) return;
+    const { item, on, dx } = drag; drag = null;
+    if (!on) return;
+    swiped = true; setTimeout(() => { swiped = false; }, 50);
+    const w = item.offsetWidth;
+    item.classList.remove('armed');
+    if (dx < -w * 0.5) { setX(item, -w, true); opened = null; remove([item.dataset.nfItem]); }
+    else if (dx < -OPEN_X / 2) { setX(item, -OPEN_X, true); opened = item; tap('light'); }
+    else { setX(item, 0, true); if (opened === item) opened = null; }
+  };
+  document.addEventListener('pointerup', endDrag);
+  document.addEventListener('pointercancel', endDrag);
+  document.addEventListener('click', e => {
+    const del = e.target.closest('[data-nf-del]');
+    if (del) { e.stopPropagation(); opened = null; remove([del.dataset.nfDel]); return; }
+    if (swiped && rowOf(e.target)) { e.stopPropagation(); e.preventDefault(); return; }
+    if (opened && rowOf(e.target) === opened) { e.stopPropagation(); e.preventDefault(); closeOpened(); }
+  }, true);
+
+  // Долгое нажатие (Haptic Touch): уведомление приподнимается, фон размывается, снизу — меню действий.
+  let lpT = null, lpXY = null;
+  document.addEventListener('pointerdown', e => {
+    const item = rowOf(e.target); if (!item || e.target.closest('[data-nf-del]')) return;
+    lpXY = [e.clientX, e.clientY]; clearTimeout(lpT);
+    lpT = setTimeout(() => { if (!drag || !drag.on) { drag = null; peek(item); } }, 480);
+  });
+  document.addEventListener('pointermove', e => { if (lpXY && Math.hypot(e.clientX - lpXY[0], e.clientY - lpXY[1]) > 8) clearTimeout(lpT); });
+  ['pointerup', 'pointercancel', 'scroll'].forEach(t => document.addEventListener(t, () => clearTimeout(lpT), true));
+  document.addEventListener('contextmenu', e => { if (rowOf(e.target)) e.preventDefault(); });
+  function peek(item) {
+    const id = item.dataset.nfItem, i = items.findIndex(n => n.id === id); if (i < 0) return;
+    tap('medium'); swiped = true; setTimeout(() => { swiped = false; }, 400);
+    const r = item.getBoundingClientRect(), n = items[i];
+    const ov = document.createElement('div');
+    ov.className = 'nf-peek';
+    ov.innerHTML = `<div class="nf-peek-card" style="top:${Math.max(70, Math.min(r.top, innerHeight - r.height - 190))}px;left:${r.left}px;width:${r.width}px">
+        ${item.querySelector('.nf-row').outerHTML.replace('data-nf=', 'data-nf-peek=')}
+        <div class="nf-menu glass">
+          ${n.open ? `<button data-peek="open"><span>Открыть</span><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : ''}
+          <button data-peek="del" class="red"><span>Удалить</span><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </div></div>`;
+    document.body.append(ov);
+    requestAnimationFrame(() => ov.classList.add('on'));
+    const close = () => { ov.classList.remove('on'); setTimeout(() => ov.remove(), 220); };
+    ov.addEventListener('click', e => {
+      const b = e.target.closest('[data-peek]'); e.stopPropagation();
+      close();
+      if (!b) return;
+      if (b.dataset.peek === 'del') remove([id]);
+      else { const row = document.querySelector(`[data-nf="${i}"]`); setTimeout(() => row && row.click(), 230); }
+    });
+  }
+
+  /* ---------- «Остров» (как Dynamic Island) ----------
+     Сайт не может управлять настоящим Dynamic Island, поэтому вверху экрана, прямо из «острова» iPhone,
+     вырастает чёрная капсула с новостью и снова сжимается. На телефонах без «острова» — такая же капсула у верхнего края. */
+  let isl = null, islT = null;
+  function island({ ico = '', title = '', sub = '', onTap = null, ms = 4200 } = {}) {
+    if (!isl) {
+      isl = document.createElement('div');
+      isl.className = 'hk-island'; isl.setAttribute('role', 'status'); isl.setAttribute('aria-live', 'polite');
+      document.body.append(isl);
+      isl.addEventListener('click', () => { const f = isl._tap; hide(); if (f) f(); });
+    }
+    const hide = () => { isl.classList.remove('open'); clearTimeout(islT); islT = setTimeout(() => isl.classList.remove('show'), 420); };
+    clearTimeout(islT);
+    isl._tap = onTap;
+    isl.innerHTML = `<div class="isl-in">${ico}<span class="isl-txt"><b>${H(title)}</b>${sub ? `<small>${H(sub)}</small>` : ''}</span><span class="isl-dot"></span></div>`;
+    isl.classList.add('show');
+    requestAnimationFrame(() => requestAnimationFrame(() => isl.classList.add('open')));
+    tap('success');
+    islT = setTimeout(hide, ms);
+  }
+  window.hkIsland = island;
+  async function islandLatest() {
+    try {
+      const r = await api('GET', '/app/notifications');
+      const n = r.items.find(x => !x.read); if (!n) return;
+      island({ ico: icon(n.kind), title: n.title, sub: n.body, onTap: open });
+    } catch (_) {}
+  }
+
   window.hkNotifOpen = open;
   btn.addEventListener('click', open);
   // Нажатие на уведомление ведёт туда, к чему оно относится.

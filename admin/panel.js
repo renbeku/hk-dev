@@ -776,7 +776,7 @@ async function callAsHK(p, video) {
   } catch (e) { return finish(e.message || 'Не удалось начать звонок', false); }
   stateEl.textContent = 'Вызов…';
   try { window.hkCallTone?.ringback(); } catch {}   // гудки, пока собеседник не ответит (callsound.js)
-  const END_RU = { declined: 'Отклонил вызов', missed: 'Не ответил', hangup: 'Собеседник завершил звонок', failed: 'Не удалось соединиться', deleted: 'Аккаунт удалён' };
+  const END_RU = { declined: 'Отклонил вызов', missed: 'Не ответил', hangup: 'Собеседник завершил звонок', failed: 'Не удалось соединиться', deleted: 'Аккаунт удалён', limit: 'Прошёл 1 час — звонок завершён' };
   poll = setInterval(async () => {
     let s; try { s = await api('GET', `/hk/calls/${id}`); } catch { return; }
     if (s.status === 'active' && !answered && s.answer) { answered = true; stateEl.textContent = 'Соединение…'; try { window.hkCallTone?.stop(); } catch {} try { await pc.setRemoteDescription({ type: 'answer', sdp: s.answer }); } catch { finish('Не удалось соединиться'); } }

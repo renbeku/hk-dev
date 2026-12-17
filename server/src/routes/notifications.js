@@ -19,6 +19,12 @@ export default async function (app) {
     await db.query(`UPDATE notifications SET read_at = now() WHERE user_id = $1 AND read_at IS NULL AND ($2::uuid[] IS NULL OR id = ANY($2::uuid[]))`, [req.auth.user.id, ids && ids.length ? ids : null]);
     return { ok: true };
   });
+  // Очистить: одно или несколько уведомлений (свайп влево), без списка — все сразу (кнопка «Очистить»).
+  app.post('/app/notifications/delete', { preHandler: auth(), schema: { body: { type: 'object', additionalProperties: false, properties: { ids: { type: 'array', minItems: 1, maxItems: 100, items: uuid } } } } }, async (req) => {
+    const ids = req.body?.ids || null;
+    const r = await db.query(`DELETE FROM notifications WHERE user_id = $1 AND ($2::uuid[] IS NULL OR id = ANY($2::uuid[]))`, [req.auth.user.id, ids]);
+    return { ok: true, removed: r.rowCount };
+  });
 
   // Панель: что ждёт решения. Владелец видит всё, админ — только по своим правам.
   app.get('/panel/inbox', { preHandler: app.panel() }, async (req) => {
