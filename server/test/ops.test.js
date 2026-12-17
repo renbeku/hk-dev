@@ -64,6 +64,13 @@ test('фон-изображение: загрузка только владел�
   assert.equal((await S.owner.put('/api/panel/settings/panel-background', { url: 'https://evil.example/x.png' })).status, 400);
   assert.equal((await S.owner.put('/api/panel/settings/panel-background', { url: up.json.url })).status, 200);
   assert.equal((await S.admin.get('/api/panel/me')).json.panelBg, up.json.url);
+  // Правило: при замене фона прежний удаляется с сервера, а тот, что ещё где-то стоит, остаётся.
+  const up2 = await S.owner.post('/api/panel/settings/background', { data: Buffer.concat([png, Buffer.alloc(7)]).toString('base64') });
+  assert.equal((await S.owner.put('/api/panel/settings/theme', { day: { type: 'image', value: up2.json.url }, night: { type: 'color', value: '#000000' }, reason: 'замена фона' })).status, 200);
+  assert.equal((await app.inject({ method: 'GET', url: up.json.url })).statusCode, 200, 'старый фон ещё стоит на панели — не удаляется');
+  assert.equal((await S.owner.put('/api/panel/settings/panel-background', { url: up2.json.url })).status, 200);
+  assert.equal((await app.inject({ method: 'GET', url: up.json.url })).statusCode, 404, 'прежний фон удалён с сервера');
+  assert.equal((await db.query('SELECT count(*)::int n FROM background_images WHERE id = $1', [up.json.id])).rows[0].n, 0);
   assert.equal((await S.owner.put('/api/panel/settings/panel-background', { url: null })).status, 400, 'сброса фона нет');
   assert.equal((await S.owner.put('/api/panel/settings/admin-background', { url: null })).status, 400, 'сброса фона нет');
   assert.equal((await S.admin.get('/api/panel/me')).json.panelTitle, 'GOR ASATUROVICH');
@@ -71,7 +78,7 @@ test('фон-изображение: загрузка только владел�
   assert.equal((await S.owner.put('/api/panel/settings/panel-title', { text: 'x'.repeat(41) })).status, 400);
   assert.equal((await S.owner.put('/api/panel/settings/panel-title', { text: '  <b>Gor</b> A  ' })).json.text, 'bGor/b A');
   assert.equal((await S.owner.put('/api/panel/settings/panel-title', { text: 'GOR ASATUROVICH' })).status, 200);
-  assert.equal((await S.admin.get('/api/panel/me')).json.panelBg, up.json.url, 'фон остался прежним');
+  assert.equal((await S.admin.get('/api/panel/me')).json.panelBg, up2.json.url, 'фон остался прежним');
 });
 
 test('сообщения от HealKap: вложения, аудитория, чат и лента, доступ только адресатам', async () => {

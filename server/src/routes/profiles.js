@@ -83,7 +83,8 @@ export default async function (app) {
     if (!t || t.kind !== 'image' || t.mime === 'image/gif' || req.body.length > MAX_IMG) throw new HttpError(400, 'bad_media');
     return tx(db, async (q) => {
       const p = await loadProfile(q, req.params.id);
-      if (req.query.kind === 'avatar') await q.query(`DELETE FROM profile_media WHERE profile_id = $1 AND kind = 'avatar'`, [p.user_id]);
+      // Новое фото заменяет прежнее: удаляются и старое фото страницы, и старое фото из приложения.
+      if (req.query.kind === 'avatar') { await q.query(`DELETE FROM profile_media WHERE profile_id = $1 AND kind = 'avatar'`, [p.user_id]); await q.query('DELETE FROM user_avatars WHERE user_id = $1', [p.user_id]); }
       else if ((await q.query(`SELECT count(*)::int n FROM profile_media WHERE profile_id = $1 AND kind = 'gallery'`, [p.user_id])).rows[0].n >= MAX_GALLERY) throw new HttpError(400, 'gallery_full');
       const r = (await q.query(`INSERT INTO profile_media(profile_id, kind, mime, size, data, pos, created_by) VALUES($1,$2,$3,$4,$5, coalesce((SELECT max(pos)+1 FROM profile_media WHERE profile_id=$1 AND kind=$2),0), $6) RETURNING id`,
         [p.user_id, req.query.kind, t.mime, req.body.length, req.body, req.auth.user.id])).rows[0];
