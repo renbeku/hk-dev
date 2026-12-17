@@ -56,7 +56,7 @@ const CLINIC = null;
 const MYDOCS = [];
 const kindLabel = { xray: 'Рентген', photo: 'Фото', file: 'Файл' };
 const FAV = new Set();
-const CAB = ['appointments', 'mydocs', 'orders', 'favorites', 'personal', 'schedule'];
+const CAB = ['appointments', 'mydocs', 'diplomas', 'orders', 'favorites', 'personal', 'schedule'];
 function toggleFav(id) {
   // У врача и медцентра избранных врачей нет.
   if (window.HK_ROLE === 'doctor' || window.HK_ROLE === 'clinic') { toast('Избранные врачи есть только у пациентов'); return false; }

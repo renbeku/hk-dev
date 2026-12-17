@@ -72,3 +72,16 @@ export function personSearch(hmacKey, rawQ, alias = 'u', from = 1) {
     args: [q ? esc : null, q ? esc : null, phone, email],
   };
 }
+
+/** Маска телефона как у Apple: +374 99 *** *09 (видны код страны, две первые и две последние цифры). */
+export function maskPhone(phone) {
+  const d = String(phone || '').replace(/\D/g, ''); if (d.length < 8) return null;
+  const n = d.slice(-8);
+  return `+374 ${n.slice(0, 2)} *** *${n.slice(-2)}`;
+}
+/** Маска почты как у Apple: a***m@example.com (первая и последняя буква имени, домен целиком). */
+export function maskEmail(email) {
+  const e = String(email || '').trim().toLowerCase(), at = e.lastIndexOf('@'); if (at < 1) return null;
+  const u = e.slice(0, at), dom = e.slice(at + 1);
+  return (u.length <= 2 ? u[0] + '*' : u[0] + '***' + u[u.length - 1]) + '@' + dom;
+}

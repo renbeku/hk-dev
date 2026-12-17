@@ -5,6 +5,8 @@ const API = BASE + '/api/panel';
 const fixU = (v) => (typeof v === 'string' ? (v.startsWith('/api/panel/') ? BASE + v : v)
   : Array.isArray(v) ? v.map(fixU) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fixU(x)])) : v);
 const ERR = {
+  login_taken: 'Этот логин уже занят.', login_reserved: 'Этот логин служебный, его занять нельзя.', bad_login: 'Логин: 3–16 символов, латиница, цифры и _.',
+  phone_taken: 'Этот телефон уже у другого аккаунта.', email_taken: 'Эта почта уже у другого аккаунта.', bad_birth: 'Проверьте дату рождения.', nothing_to_change: 'Вы ничего не изменили.', sex_patient_only: 'Пол указывается только у пациента.',
   fs_not_found: 'Файл или папка не найдены.', fs_denied: 'Нет прав на это действие.', fs_exists: 'Файл или папка с таким именем уже есть.', fs_bad_name: 'Недопустимое имя.',
   fs_changed: 'Файл изменили на сервере, пока он был открыт. Закройте его и откройте заново.', fs_no_session: 'Консоль закрыта. Откройте её снова.',
   fs_protected: 'Эту системную папку удалять нельзя.', fs_not_file: 'Это не файл.', fs_not_dir: 'Это не папка.', fs_is_dir: 'Это папка.', fs_os: 'Ошибка файловой системы.', fs_bad_path: 'Неверный путь.',
@@ -624,6 +626,7 @@ async function pgAccounts(el) {
     const closeAll = () => document.querySelector('.modal')?.remove();
     const btns = [];
     if (['patient', 'doctor', 'clinic'].includes(a.role)) btns.push(btn('Открыть профиль', 'primary', () => { closeAll(); profileView(a, load); }));
+    if (can(state.me, 'accounts') && ['patient', 'doctor', 'clinic'].includes(a.role) && !deleted) btns.push(btn('Изменить данные', '', () => { closeAll(); editAccountData(a).then((ok) => ok && load()); }));
     if (own(state.me) && ['patient', 'doctor', 'clinic'].includes(a.role)) {
       if (!deleted) {
         const blocked = a.status === 'suspended';
@@ -662,6 +665,48 @@ async function pgAccounts(el) {
     if (!v) return; const reason = await askReason('Создание аккаунта', v.name); if (reason) act(() => api('POST', '/accounts', { ...v, reason }), 'Аккаунт создан').then(load);
   } }, '+ Создать аккаунт'));
   load();
+}
+
+// ---- Изменить данные аккаунта (владелец и админ с правом «Аккаунты»): логин, ФИО, дата рождения, пол, город, телефон, почта, фото ----
+// Сами люди меняют эти данные только через модерацию, а дату рождения — никогда; здесь изменения применяются сразу.
+async function editAccountData(a) {
+  const d = await act(() => api('GET', `/accounts/${a.id}/data`)); if (!d) return false;
+  const inp = (attrs) => h('input', { type: 'text', ...attrs });
+  const name = inp({ maxlength: 120, value: d.name || '' }), city = inp({ maxlength: 80, value: d.city || '' });
+  const login = inp({ maxlength: 16, value: d.login || '', autocapitalize: 'none', spellcheck: 'false', placeholder: 'латиница, цифры и _' });
+  const birth = h('input', { type: 'date', value: d.birth || '' });
+  const sex = h('select', {}, h('option', { value: '' }, '—'), ...['Женский', 'Мужской'].map((v) => h('option', { value: v, selected: d.sex === v }, v)));
+  // Телефон и почта зашифрованы: видна только маска, как у Apple (+374 99 *** *09, a***m@example.com).
+  const phone = inp({ inputmode: 'tel', placeholder: d.phone_mask || (d.has_phone ? 'указан' : '+374XXXXXXXX') });
+  const email = inp({ type: 'email', inputmode: 'email', placeholder: d.email_mask || (d.has_email ? 'указана' : 'name@example.com') });
+  let photo = null;
+  const ava = avatarNode(d.photo ? API + d.photo : null, d.name, 'avatar pv-ava');
+  const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', hidden: true, onchange: () => {
+    const f = file.files[0]; if (!f) return; if (f.size > 2 * 1024 * 1024) return toast('Фото больше 2 МБ');
+    const rd = new FileReader(); rd.onload = () => { photo = rd.result; ava.replaceChildren(h('img', { src: photo, alt: '', class: 'avimg' })); }; rd.readAsDataURL(f);
+  } });
+  const photoRow = h('div', { class: 'row', style: 'gap:10px;align-items:center;margin:6px 0 10px' }, ava, file,
+    h('button', { class: 'btn sm', type: 'button', onclick: () => file.click() }, 'Заменить фото'));
+  const nodes = [h('p', { class: 'muted' }, `${ROLE_RU[d.role]}. Изменения применяются сразу, без модерации. Фото можно заменить, удалить нельзя. Пустые телефон и почта — не менять.`), photoRow,
+    field('Логин (ник)', login), field(d.role === 'clinic' ? 'Название' : 'ФИО', name), d.role !== 'clinic' ? field('Дата рождения', birth) : null, d.role === 'patient' ? field('Пол', sex) : null,
+    field('Город', city), field('Телефон', phone), field('Почта', email)].filter(Boolean);
+  const v = await formModal('Изменить данные', nodes, 'Далее', () => {
+    const b = {};
+    const lg = login.value.trim().toLowerCase();
+    if (lg && lg !== d.login) { if (!/^[a-z0-9_]{3,16}$/.test(lg)) throw new Error('Логин: 3–16 символов, латиница, цифры и _'); b.login = lg; }
+    if (name.value.trim() && name.value.trim() !== d.name) { if (name.value.trim().length < 2) throw new Error('Имя слишком короткое'); b.name = name.value.trim(); }
+    if (city.value.trim() && city.value.trim() !== d.city) b.city = city.value.trim();
+    if (d.role !== 'clinic' && birth.value && birth.value !== d.birth) b.birth = birth.value;
+    if (d.role === 'patient' && sex.value && sex.value !== d.sex) b.sex = sex.value;
+    const t = phone.value.replace(/\D/g, ''); if (t) { if (t.length < 8) throw new Error('Проверьте телефон'); b.phone = '+374' + t.slice(-8); }
+    if (email.value.trim()) { if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim())) throw new Error('Проверьте почту'); b.email = email.value.trim(); }
+    if (photo) b.photo = photo;
+    if (!Object.keys(b).length) throw new Error('Вы ничего не изменили');
+    return b;
+  });
+  if (!v) return false;
+  const reason = await askReason('Изменить данные', d.name || 'Аккаунт'); if (!reason) return false;
+  return !!(await act(() => api('POST', `/accounts/${a.id}/edit`, { ...v, reason }), 'Данные изменены'));
 }
 
 // ---- Профиль глазами участников + написать или позвонить от имени HealKap (только владелец) ----
@@ -1013,18 +1058,18 @@ async function pgModeration(el) {
   } else if (state.sub === 'changes') {
     // Врач или медцентр сменил имя, город, телефон, почту или фото: изменения вступят в силу только после одобрения.
     const rows = await api('GET', '/profile-changes');
-    el.append(h('div', { class: 'banner' }, 'Врачи и медцентры меняют данные и фото только через проверку. Пока заявка не одобрена, везде остаются прежние данные. Дату рождения изменить нельзя.'));
+    el.append(h('div', { class: 'banner' }, 'Пациенты, врачи и медцентры меняют данные и фото только через проверку. Пока заявка не одобрена, везде остаются прежние данные. Дату рождения сами люди изменить не могут.'));
     const line = (k, from, to) => (to ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, k), h('span', {}, from ? h('s', { class: 'muted' }, from) : null, from ? ' → ' : '', h('b', {}, to))) : null);
     el.append(rows.length ? h('div', { class: 'list reg-list' }, rows.map((r) => {
       const d = r.data || {};
       return h('div', { class: 'card reg-card' },
-        h('div', { class: 'row', style: 'gap:10px;flex-wrap:nowrap' }, h('span', { class: 'avatar' }, initial(r.display_name)), h('span', {}, h('b', {}, r.display_name || 'Без имени'), h('div', { class: 'muted' }, (r.role === 'clinic' ? 'Медцентр' : 'Врач') + ' · @' + (r.login || '') + ' · ' + fmt(r.created_at)))),
-        h('div', { class: 'reg-lines' }, line('Имя', r.display_name, d.name), line('Город', r.city, d.city), line('Телефон', '', d.phone), line('Почта', '', d.email),
+        h('div', { class: 'row', style: 'gap:10px;flex-wrap:nowrap' }, h('span', { class: 'avatar' }, initial(r.display_name)), h('span', {}, h('b', {}, r.display_name || 'Без имени'), h('div', { class: 'muted' }, (ROLE_RU[r.role] || 'Аккаунт') + ' · @' + (r.login || '') + ' · ' + fmt(r.created_at)))),
+        h('div', { class: 'reg-lines' }, line('Логин', r.login, d.login), line('Имя', r.display_name, d.name), line('Город', r.city, d.city), line('Пол', r.sex, d.sex), line('Телефон', '', d.phone), line('Почта', '', d.email),
           r.remove_photo ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, 'Фото'), h('b', {}, 'убрать фото')) : null),
         r.has_photo ? h('div', { style: 'margin:8px 0' }, h('span', { class: 'muted' }, 'Новое фото'), h('img', { src: `${BASE}/api/panel/profile-changes/${r.id}/photo`, alt: 'Новое фото', style: 'display:block;width:120px;height:120px;object-fit:cover;border-radius:50%;margin-top:6px' })) : null,
         h('div', { class: 'row two' },
           h('button', { class: 'btn primary', onclick: async () => { const ok = await confirmModal('Одобрить изменения?', `Данные «${r.display_name || ''}» изменятся в приложении и на странице.`, 'Одобрить').catch(() => null); if (ok) act(() => api('POST', `/profile-changes/${r.id}/approve`, {}), 'Изменения одобрены').then(reload); } }, 'Одобрить'),
-          h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Отклонить изменения', 'Причину увидит врач в приложении.', { danger: true, okLabel: 'Отклонить' }); if (reason) act(() => api('POST', `/profile-changes/${r.id}/reject`, { reason }), 'Изменения отклонены').then(reload); } }, 'Отклонить')));
+          h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Отклонить изменения', 'Причину человек увидит в приложении.', { danger: true, okLabel: 'Отклонить' }); if (reason) act(() => api('POST', `/profile-changes/${r.id}/reject`, { reason }), 'Изменения отклонены').then(reload); } }, 'Отклонить')));
     })) : h('p', { class: 'muted' }, 'Заявок на изменение данных нет'));
   } else if (state.sub === 'reviews') {
     const rows = await api('GET', '/reviews');
@@ -1420,7 +1465,7 @@ const ACTION_RU = {
   'session.revoke': 'Сеанс завершён', 'session.revoke_others': 'Завершены другие сеансы', 'access.denied': 'Отказ в доступе', 'clinical.access_denied': 'Отказ в доступе к записям',
   'admin.invite': 'Приглашён админ', 'admin.permissions': 'Права админа изменены', 'admin.role': 'Роль админа изменена', 'admin.relink': 'Новая ссылка входа админа', 'admin.suspend': 'Админ приостановлен', 'admin.restore': 'Админ восстановлен', 'admin.revoke': 'Доступ админа отозван', 'admin.avatar_set': 'Фото админа', 'admin.avatar_delete': 'Фото админа удалено',
   'role.create': 'Создана роль', 'role.update': 'Роль изменена', 'role.delete': 'Роль удалена',
-  'console.open': 'Открыта консоль сервера', 'console.close': 'Закрыта консоль сервера', 'console.file': 'Изменён файл на сервере', 'console.download': 'Скачан файл с сервера', 'backup.run': 'Создана резервная копия', 'backup.download': 'Скачана резервная копия', 'account.create': 'Создан аккаунт', 'registration.approve': 'Регистрация одобрена', 'registration.reject': 'Регистрация отклонена', 'account.delete': 'Аккаунт удалён (стирание через 30 дней)', 'account.restore': 'Аккаунт восстановлен', 'account.purge': 'Аккаунт стёрт безвозвратно', 'account.purge_auto': 'Аккаунт стёрт по истечении 30 дней', 'hk.call.start': 'Звонок от HealKap', 'hk.page.update': 'Страница HealKap изменена', 'hk.comment.reply': 'Ответ HealKap в комментариях', 'hk.comment.hide': 'Комментарий скрыт', 'hk.comment.restore': 'Комментарий возвращён', 'hk.comment.delete': 'Ответ HealKap удалён', 'hk.call.end': 'Звонок от HealKap завершён', 'account.block': 'Аккаунт заблокирован', 'account.unblock': 'Аккаунт разблокирован', 'account.override': 'Возможность аккаунта изменена', 'subscription.change': 'Тариф аккаунта изменён',
+  'console.open': 'Открыта консоль сервера', 'console.close': 'Закрыта консоль сервера', 'console.file': 'Изменён файл на сервере', 'console.download': 'Скачан файл с сервера', 'backup.run': 'Создана резервная копия', 'backup.download': 'Скачана резервная копия', 'account.create': 'Создан аккаунт', 'account.edit': 'Данные аккаунта изменены администрацией', 'registration.approve': 'Регистрация одобрена', 'registration.reject': 'Регистрация отклонена', 'account.delete': 'Аккаунт удалён (стирание через 30 дней)', 'account.restore': 'Аккаунт восстановлен', 'account.purge': 'Аккаунт стёрт безвозвратно', 'account.purge_auto': 'Аккаунт стёрт по истечении 30 дней', 'hk.call.start': 'Звонок от HealKap', 'hk.page.update': 'Страница HealKap изменена', 'hk.comment.reply': 'Ответ HealKap в комментариях', 'hk.comment.hide': 'Комментарий скрыт', 'hk.comment.restore': 'Комментарий возвращён', 'hk.comment.delete': 'Ответ HealKap удалён', 'hk.call.end': 'Звонок от HealKap завершён', 'account.block': 'Аккаунт заблокирован', 'account.unblock': 'Аккаунт разблокирован', 'account.override': 'Возможность аккаунта изменена', 'subscription.change': 'Тариф аккаунта изменён',
   'plan.features': 'Возможности тарифа', 'tariff.create': 'Создан тариф', 'tariff.update': 'Тариф изменён', 'tariff.archive': 'Тариф в архиве', 'promo.save': 'Акция сохранена',
   'review.hide': 'Отзыв скрыт', 'review.restore': 'Отзыв возвращён', 'complaint.decide': 'Решение по жалобе', 'complaint.resolve': 'Жалоба закрыта', 'complaint.escalate': 'Жалоба передана владельцу',
   'profile.recommend': 'Профиль рекомендован к проверке', 'profile.page_update': 'Страница профиля изменена', 'profile.media_add': 'Фото профиля добавлено', 'profile.media_delete': 'Фото профиля удалено', 'profile.staff_update': 'Врачи медцентра изменены',
