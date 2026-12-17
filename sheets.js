@@ -535,14 +535,80 @@
     <div class="set-group glass filt-group">${cats.map(c => `
     <button class="set-row${activeCat === c ? ' on' : ''}" data-fcat="${c}"><span class="set-ico">${icon(CAT_ICO[c] || 'grid')}</span><b>${c}</b><small>${nTov(c === 'Все' ? PRODUCTS.length : PRODUCTS.filter(p => p.category === c).length)}</small></button>`).join('')}</div>
     <button class="st-btn st-blue" data-fshow="1">Показать товары</button>`;
-  const SEC = { twofa: true, bio: true };
+  const SEC = { bio: true };
+  // Двухфакторная защита — настоящая, на сервере: код из приложения-аутентификатора при каждом входе.
+  let TFA = null;   // { enabled, backupLeft, needPassword } с сервера
+  const tfaSmall = () => !TFA ? 'Проверяем…' : TFA.enabled ? `Включена · резервных кодов: ${TFA.backupLeft}` : 'Код из приложения-аутентификатора при входе';
+  async function tfaLoad() {
+    try { const r = await fetch('/api/app/me/2fa', { credentials: 'same-origin' }); TFA = r.ok ? await r.json() : null; } catch { TFA = null; }
+    const row = $('tfaRow'); if (!row || mode !== 'security') return;
+    row.querySelector('small').textContent = TFA ? tfaSmall() : 'Доступно после входа в аккаунт';
+    const sw = row.querySelector('[data-sw]'); if (sw) sw.classList.toggle('on', !!(TFA && TFA.enabled));
+    const extra = $('tfaMore'); if (extra) extra.hidden = !(TFA && TFA.enabled);
+  }
+  const E2 = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const tfaPost = async (url, b) => { const r = await window.hkJson('POST', url, b); const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(), { code: j.error || r.status }); return j; };
+  const TFA_ERR = { bad_password: 'Неверный пароль', bad_code: 'Код не подходит. Проверьте время на телефоне и попробуйте следующий код', setup_expired: 'Время вышло — начните заново', already_enabled: 'Защита уже включена', 429: 'Слишком часто. Попробуйте через минуту' };
+  const pwField = () => TFA && TFA.needPassword ? '<input type="password" id="tfaPw" placeholder="Пароль от аккаунта" autocomplete="current-password">' : '';
+  const codesHTML = (codes, title) => `
+    <div class="tfa-done"><b>${title}</b><p class="st-note">Сохраните резервные коды в надёжном месте. Каждый код срабатывает один раз — пригодится, если телефона с приложением не будет под рукой. Больше мы их не покажем.</p></div>
+    <div class="tfa-codes">${codes.map(c => `<code>${E2(c)}</code>`).join('')}</div>
+    <button class="st-btn" type="button" data-tfa="copy">Скопировать коды</button>
+    <button class="st-btn st-blue" type="button" data-tfa="back">Я сохранил коды</button>`;
+  let tfaCodes = [];
+  function tfaStart() {
+    open('Двухфакторная защита', `
+      <p class="st-note">При входе, кроме пароля, понадобится 6-значный код из приложения-аутентификатора на телефоне: Google Authenticator, Microsoft Authenticator, 1Password, «Пароли» на iPhone и другие.</p>
+      <form class="st-form" id="tfaF1" autocomplete="off">${pwField()}<p class="st-err" id="tfaErr"></p>
+      <button class="st-btn st-blue" type="submit">Продолжить</button></form>`, 'tfa');
+    $('tfaF1').addEventListener('submit', async e => {
+      e.preventDefault(); const b = e.target.querySelector('button[type=submit]'); b.disabled = true;
+      try { tfaSetup(await tfaPost('/app/me/2fa/setup', TFA && TFA.needPassword ? { password: $('tfaPw').value } : {})); }
+      catch (err) { $('tfaErr').textContent = TFA_ERR[err.code] || 'Не получилось. Попробуйте ещё раз'; b.disabled = false; }
+    });
+    setTimeout(() => { const p = $('tfaPw'); if (p) p.focus({ preventScroll: true }); }, 350);
+  }
+  function tfaSetup(st) {
+    body.innerHTML = `
+      <ol class="tfa-steps"><li>Отсканируйте QR-код в приложении-аутентификаторе или добавьте ключ вручную.</li><li>Введите 6-значный код, который покажет приложение.</li></ol>
+      <div class="tfa-qr"><img src="${E2(st.qr)}" alt="QR-код для приложения-аутентификатора" width="200" height="200"></div>
+      <a class="st-btn tfa-open" href="${E2(st.uri)}">Открыть в приложении на этом телефоне</a>
+      <div class="tfa-key"><small>Ключ для ручного ввода</small><code id="tfaKey">${E2(st.secret)}</code><button type="button" data-tfa="key">Скопировать</button></div>
+      <form class="st-form" id="tfaF2" autocomplete="off">
+        <input id="tfaCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Код из приложения" class="tfa-code">
+        <p class="st-err" id="tfaErr"></p>
+        <button class="st-btn st-blue" type="submit" disabled>Включить защиту</button>
+      </form>`;
+    body.scrollTop = 0;
+    const inp = $('tfaCode'), btn = $('tfaF2').querySelector('button');
+    inp.addEventListener('input', () => { inp.value = inp.value.replace(/\D/g, '').slice(0, 6); btn.disabled = inp.value.length !== 6; $('tfaErr').textContent = ''; });
+    $('tfaF2').addEventListener('submit', async e => {
+      e.preventDefault(); btn.disabled = true;
+      try { const r = await tfaPost('/app/me/2fa/enable', { code: inp.value }); window.hkHaptic && hkHaptic('success'); tfaCodes = r.backupCodes; body.innerHTML = codesHTML(r.backupCodes, 'Защита включена'); body.scrollTop = 0; }
+      catch (err) { window.hkHaptic && hkHaptic('error'); $('tfaErr').textContent = TFA_ERR[err.code] || 'Не получилось. Попробуйте ещё раз'; inp.value = ''; }
+    });
+  }
+  function tfaCodeForm(title, note, label, url, withPw, after) {
+    open(title, `<p class="st-note">${note}</p>
+      <form class="st-form" id="tfaF3" autocomplete="off">${withPw ? pwField() : ''}
+        <input id="tfaCode" autocomplete="one-time-code" maxlength="12" placeholder="Код из приложения или резервный код" class="tfa-code">
+        <p class="st-err" id="tfaErr"></p>
+        <button class="st-btn ${url.endsWith('disable') ? 'st-red' : 'st-blue'}" type="submit">${label}</button></form>`, 'tfa');
+    $('tfaF3').addEventListener('submit', async e => {
+      e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true;
+      const payload = { code: $('tfaCode').value.trim() }; if (withPw && $('tfaPw')) payload.password = $('tfaPw').value;
+      try { after(await tfaPost(url, payload)); }
+      catch (err) { window.hkHaptic && hkHaptic('error'); $('tfaErr').textContent = TFA_ERR[err.code] || 'Не получилось. Попробуйте ещё раз'; b.disabled = false; }
+    });
+  }
   const devName = (() => { const u = navigator.userAgent; return /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : /Mac/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows' : 'Устройство'; })();
   const DEVS = [{ id: 'this', icon: 'phone', name: devName + ' (это устройство)', sub: 'Сейчас в сети', cur: true }];
   const swHTML = (k, on) => `<i class="switch${on ? ' on' : ''}" data-sw="${k}"></i>`;
   const langHTML = () => `<div class="tg-list">${LANGS.map(([c, n, e]) => tgRow('data-lang', c, n, e, lang === c)).join('')}</div>`;
   const secHTML = () => `
     <div class="st-list">
-      <div class="st-row"><div><b>Двухфакторная защита</b><small>Код из СМС при входе</small></div>${swHTML('twofa', SEC.twofa)}</div>
+      <div class="st-row" id="tfaRow"><div><b>Двухфакторная защита</b><small>${tfaSmall()}</small></div>${swHTML('twofa', !!(TFA && TFA.enabled))}</div>
+      <button class="st-row st-rowbtn" id="tfaMore" data-tfa="regen" ${TFA && TFA.enabled ? '' : 'hidden'}><div><b>Новые резервные коды</b><small>Старые коды перестанут действовать</small></div></button>
       <div class="st-row"><div><b>Код-пароль</b><small>6 цифр при запуске приложения</small></div>${swHTML('pass', !!(window.hkLock && hkLock.has()))}</div>
       <div class="st-row"><div><b>Вход по Face ID</b><small>Разблокировка при запуске</small></div>${swHTML('bio', !!(window.hkFace && hkFace.enabled()))}</div>
     </div>
@@ -571,7 +637,7 @@
       if (k === 'lang') open('Язык', langHTML(), 'lang');
       else if (k === 'mfilter') open('Фильтры', filtHTML(), 'filter');
       else if (k === 'region') open('Регион', regHTML(), 'region');
-      else if (k === 'security') open('Пароль и безопасность', secHTML(), 'security');
+      else if (k === 'security') { open('Пароль и безопасность', secHTML(), 'security'); tfaLoad(); }
       else if (k === 'devices') open('Связанные устройства', devHTML(), 'devices');
       else if (k === 'logout') open('Выйти из аккаунта', '<p class="st-note">Вы сможете войти снова по логину и паролю.</p><button class="st-btn st-blue" data-confirm="logout">Выйти</button><button class="st-btn" data-confirm="cancel">Отмена</button>', 'confirm');
       return;
@@ -603,6 +669,23 @@
       if (!F.enabled() && !(window.hkLock && hkLock.has())) { toast('Сначала включите код-пароль'); return; }
       if (F.enabled()) { F.disable(); sw.classList.remove('on'); toast('Вход по Face ID выключен'); return; }
       F.enable().then(ok => { sw.classList.toggle('on', ok); toast(ok ? 'Вход по Face ID включён' : F.supported ? 'Не удалось подтвердить Face ID' : 'Face ID недоступен на этом устройстве'); });
+      return;
+    }
+    if (sw && mode === 'security' && sw.dataset.sw === 'twofa') {
+      if (!TFA) { toast('Войдите в аккаунт, чтобы включить двухфакторную защиту'); return; }
+      if (!TFA.enabled) tfaStart();
+      else tfaCodeForm('Выключить защиту', 'Без защиты для входа будет достаточно пароля. Подтвердите паролем и кодом из приложения (или резервным кодом).', 'Выключить защиту', '/app/me/2fa/disable', true,
+        () => { window.hkHaptic && hkHaptic('success'); toast('Двухфакторная защита выключена'); open('Пароль и безопасность', secHTML(), 'security'); tfaLoad(); });
+      return;
+    }
+    const tb = e.target.closest('[data-tfa]');
+    if (tb && (mode === 'tfa' || mode === 'security')) {
+      const a = tb.dataset.tfa;
+      if (a === 'regen') tfaCodeForm('Новые резервные коды', 'Введите код из приложения-аутентификатора. Старые резервные коды перестанут действовать.', 'Создать коды', '/app/me/2fa/backup', false,
+        r => { tfaCodes = r.backupCodes; body.innerHTML = codesHTML(r.backupCodes, 'Новые резервные коды'); body.scrollTop = 0; });
+      else if (a === 'copy') navigator.clipboard?.writeText(tfaCodes.join('\n')).then(() => toast('Коды скопированы'), () => toast('Не удалось скопировать'));
+      else if (a === 'key') navigator.clipboard?.writeText(($('tfaKey')?.textContent || '').replace(/\s/g, '')).then(() => toast('Ключ скопирован'), () => toast('Не удалось скопировать'));
+      else if (a === 'back') { tfaCodes = []; open('Пароль и безопасность', secHTML(), 'security'); tfaLoad(); }
       return;
     }
     if (sw && mode === 'security') { const k = sw.dataset.sw; SEC[k] = !SEC[k]; sw.classList.toggle('on', SEC[k]); toast((k === 'twofa' ? 'Двухфакторная защита' : 'Вход по Face ID') + (SEC[k] ? ' включён' : ' выключен')); return; }

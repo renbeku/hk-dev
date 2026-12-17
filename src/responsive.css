@@ -1566,3 +1566,23 @@ select.mf-in option{color:#000}
 .rvo-open small{display:block;margin-top:3PX;font-size:13PX;line-height:1.35;color:var(--sub)}
 .rvo .rvg-card>*{flex:none}
 .rvo .rvg-card textarea{min-height:112PX}
+/* Вход: второй шаг (код из приложения-аутентификатора) */
+.au-code[hidden],.au-form[hidden],.au-cta[hidden]{display:none}
+/* Двухфакторная защита в «Пароль и безопасность» */
+.st-rowbtn{display:flex;width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;border-top:1PX solid rgba(255,255,255,.08)}
+.st-rowbtn[hidden]{display:none}
+.tfa-steps{margin:0 0 14PX;padding-left:22PX;font-size:14.5PX;line-height:1.45;color:rgba(255,255,255,.8)}
+.tfa-steps li+li{margin-top:4PX}
+.tfa-qr{width:224PX;height:224PX;margin:0 auto 12PX;padding:12PX;border-radius:24PX;background:#fff;box-shadow:0 10PX 30PX rgba(0,0,0,.35)}
+.tfa-qr img{display:block;width:200PX;height:200PX}
+.tfa-open{display:flex;align-items:center;justify-content:center;text-decoration:none;color:#fff;margin-bottom:12PX}
+.tfa-key{display:flex;align-items:center;gap:10PX;flex-wrap:wrap;margin-bottom:14PX;padding:12PX 16PX;border-radius:18PX;background:rgba(255,255,255,.06)}
+.tfa-key small{width:100%;font-size:12.5PX;color:rgba(255,255,255,.55)}
+.tfa-key code{flex:1;min-width:0;font:600 15PX/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.5PX;word-break:break-all;color:#fff}
+.tfa-key button{flex:none;height:32PX;padding:0 12PX;border:0;border-radius:999PX;background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:13.5PX;font-weight:600}
+.tfa-code{text-align:center;font-size:20PX!important;letter-spacing:4PX;font-variant-numeric:tabular-nums}
+.tfa-done{text-align:center;margin-bottom:10PX}
+.tfa-done b{display:block;font-size:19PX;margin-bottom:4PX;color:#5fd07f}
+.tfa-codes{display:grid;grid-template-columns:1fr 1fr;gap:8PX;margin:4PX 0 14PX}
+.tfa-codes code{display:block;padding:10PX 0;border-radius:14PX;background:rgba(255,255,255,.07);text-align:center;font:600 15.5PX/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:1PX;color:#fff}
+.tfa-codes+.st-btn{margin-bottom:8PX}

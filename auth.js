@@ -109,6 +109,18 @@
       <p class="au-fine">Продолжая, вы соглашаетесь с условиями использования и политикой конфиденциальности.</p>
     </div>
   </div>
+  <div class="au-step" data-step="tfa">
+    <div class="au-body">
+      <h1>Подтвердите вход</h1>
+      <p class="au-sub" id="auTfSub">Введите 6-значный код из приложения-аутентификатора</p>
+      <div class="au-code" id="auTfCells">${'<i class="glass"></i>'.repeat(6)}<input id="auTf" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Код из приложения-аутентификатора"></div>
+      <form class="pi frost au-form" id="auTfBkForm" hidden novalidate><label class="pi-row"><span>Резервный код</span><input id="auTfBk" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="12" placeholder="xxxx-xxxx"></label></form>
+      <p class="au-err" id="auTfErr" role="alert"></p>
+      <button class="au-cta" id="auTfGo" hidden>Войти</button>
+      <button class="au-link" id="auTfMode">Нет доступа к приложению? Резервный код</button>
+      <button class="au-link" data-au="toLogin">Отмена</button>
+    </div>
+  </div>
   <div class="au-step" data-step="phone">
     ${BYLOGIN ? '' : LANGBTN}
     <div class="au-body">
@@ -286,6 +298,7 @@
     loginBusy = true; $('auLoginGo').disabled = true;
     try {
       const r = await api('POST', '/app/auth/login', { login: lg, password: pw });
+      if (r.status === 200 && r.json.twofa) { hap('select'); LF.elements.pw.value = ''; openTfa(r.json.ticket); return; }
       const ok = r.status === 200 && r.json.me; hap(ok ? 'success' : 'error');
       if (ok) { const a = fromMe(r.json.me); saveAcct(a); LF.reset(); login(a); }
       else if (r.status === 401) { $('auLoginErr').textContent = 'Неверный логин или пароль'; LF.elements.pw.value = ''; LF.elements.pw.focus(); }
@@ -295,6 +308,43 @@
     } finally { loginBusy = false; $('auLoginGo').disabled = false; }
   }
   $('auLoginGo').addEventListener('click', doLogin);
+
+  /* ---------- второй шаг: код из приложения-аутентификатора или резервный код ---------- */
+  let tfTicket = null, tfBk = false, tfBusy = false;
+  function tfPaint() {
+    const v = $('auTf').value, cs = $('auTfCells').children;
+    for (let i = 0; i < 6; i++) { cs[i].textContent = v[i] || ''; cs[i].classList.toggle('act', i === Math.min(v.length, 5)); cs[i].classList.toggle('full', !!v[i]); }
+  }
+  function tfMode(bk) {
+    tfBk = bk; $('auTfCells').hidden = bk; $('auTfBkForm').hidden = !bk; $('auTfGo').hidden = !bk; $('auTfErr').textContent = '';
+    $('auTfSub').textContent = bk ? 'Введите один из резервных кодов, которые вы сохранили при включении защиты. Каждый код срабатывает один раз.' : 'Введите 6-значный код из приложения-аутентификатора';
+    $('auTfMode').textContent = bk ? 'Ввести код из приложения' : 'Нет доступа к приложению? Резервный код';
+    setTimeout(() => (bk ? $('auTfBk') : $('auTf')).focus({ preventScroll: true }), 300);
+  }
+  function openTfa(ticket) { tfTicket = ticket; $('auTf').value = ''; $('auTfBk').value = ''; tfPaint(); tfMode(false); go('tfa'); }
+  async function tfSend(code) {
+    if (tfBusy || !tfTicket) return; tfBusy = true; $('auTfGo').disabled = true;
+    try {
+      const r = await api('POST', '/app/auth/login/2fa', { ticket: tfTicket, code });
+      if (r.status === 200 && r.json.me) {
+        hap('success'); tfTicket = null; const a = fromMe(r.json.me); saveAcct(a); LF.reset(); login(a);
+        if (r.json.backupLeft != null && typeof toast === 'function') setTimeout(() => toast(r.json.backupLeft ? `Резервных кодов осталось: ${r.json.backupLeft}` : 'Резервные коды закончились — создайте новые в «Пароль и безопасность»'), 600);
+        return;
+      }
+      hap('error'); $('auTfCells').classList.remove('shake'); void $('auTfCells').offsetWidth; $('auTfCells').classList.add('shake');
+      if (r.json.error === 'ticket_expired') { $('auTfErr').textContent = 'Время или попытки вышли. Войдите заново.'; setTimeout(() => go('login'), 1600); }
+      else if (r.json.error === 'bad_code') $('auTfErr').textContent = 'Код не подходит' + (r.json.left ? ` · попыток осталось: ${r.json.left}` : '');
+      else $('auTfErr').textContent = apiErr(r);
+      $('auTf').value = ''; tfPaint();
+    } finally { tfBusy = false; $('auTfGo').disabled = false; }
+  }
+  $('auTf').addEventListener('input', e => {
+    e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); tfPaint(); $('auTfErr').textContent = '';
+    if (e.target.value.length === 6) setTimeout(() => tfSend(e.target.value), 120);
+  });
+  $('auTfMode').addEventListener('click', () => tfMode(!tfBk));
+  $('auTfGo').addEventListener('click', () => { const v = $('auTfBk').value.trim(); if (v.replace(/[^a-z0-9]/gi, '').length !== 8) { $('auTfErr').textContent = 'Резервный код — 8 символов, например k7m2-x9pq'; return; } tfSend(v); });
+  $('auTfBkForm').addEventListener('submit', e => { e.preventDefault(); $('auTfGo').click(); });
   LF.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doLogin(); } });
 
   /* ---------- шаг 3: регистрация ---------- */
