@@ -77,7 +77,7 @@
       case 'text': return { ...base, type: 'text', text: m.body };
       case 'photo': return { ...base, type: 'photo', src: url };
       case 'video': return { ...base, type: 'video', src: url };
-      case 'voice': return { ...base, type: 'voice', src: url, dur: m.duration || 1, bars: wave(28) };
+      case 'voice': return { ...base, type: 'voice', src: url, dur: m.duration || 1, bars: wave(28), heard: !!m.listened_at };
       case 'doc': return { ...base, type: 'doc', name: m.media ? m.media.name : 'Файл', size: m.media ? m.media.size : 0, url };
       case 'call': return { ...base, type: 'call', video: !!(m.call && m.call.video), dur: m.duration || 0, result: m.call ? m.call.result : '' };
       case 'geo': return { ...base, type: 'geo', lat: +m.location.lat, lng: +m.location.lng, label: m.location.label || '', live: !!m.location.live };
@@ -130,15 +130,15 @@
     const dl0 = +c.peerDeliveredAt || 0, on0 = c.online;
     c.peerDeliveredAt = d.peerDeliveredAt ? new Date(d.peerDeliveredAt) : null;
     c.online = !!d.peerOnline; c.lastSeen = d.peerLastSeen ? new Date(d.peerLastSeen) : null;
-    const ty0 = !!c.typing; c.typing = !!d.peerTyping;
-    if (ty0 !== c.typing) { c.dlChanged = true; if (active === c) headStatus(c); }
+    const ty0 = (c.typing ? 1 : 0) + (c.typingKind || ''); c.typing = !!d.peerTyping; c.typingKind = d.peerTyping ? d.peerTypingKind || 'text' : null;
+    if (ty0 !== (c.typing ? 1 : 0) + (c.typingKind || '')) { c.dlChanged = true; if (active === c) headStatus(c); }
     if (on0 !== c.online && active === c) headStatus(c);
     if (dl0 !== (+c.peerDeliveredAt || 0)) c.dlChanged = true;
     const got = d.messages.reduce(withCaption, []);
-    if (!onlyNew || !c.loaded) { c.msgs = got.concat(c.msgs.filter(m => m.pending)); c.loaded = true; applyHearts(c, d.hearts); return true; }
+    if (!onlyNew || !c.loaded) { c.msgs = got.concat(c.msgs.filter(m => m.pending)); c.loaded = true; applyHearts(c, d.hearts); applyHeard(c, d.listened); return true; }
     const known = new Set(c.msgs.map(m => m.id)), fresh = got.filter(m => !known.has(m.id));
     if (fresh.length) { const pend = c.msgs.filter(m => m.pending); c.msgs = c.msgs.filter(m => !m.pending).concat(fresh, pend); }
-    return applyHearts(c, d.hearts);
+    return applyHeard(c, d.listened) | applyHearts(c, d.hearts);
   }
   // Реакции ❤️ с сервера: hm — поставил я, hp — собеседник. Возвращает true, если что-то поменялось.
   const realId = m => m && m.id && !m.pending && m.id !== 'last' && !String(m.id).includes(':');
@@ -146,6 +146,12 @@
     const mp = new Map((list || []).map(x => [x.id, x])); let ch = false;
     c.msgs.forEach(m => { if (!realId(m)) return; const x = mp.get(m.id), hm = !!(x && x.me), hp = !!(x && x.peer);
       if (!!m.hm !== hm || !!m.hp !== hp) { m.hm = hm; m.hp = hp; ch = true; } });
+    return ch;
+  }
+  // «Прослушано» на моих голосовых: собеседник включил их. Возвращает true, если что-то поменялось.
+  function applyHeard(c, ids) {
+    const set = new Set(ids || []); let ch = false;
+    c.msgs.forEach(m => { if (m.me && m.type === 'voice' && realId(m) && set.has(m.id) && !m.heard) { m.heard = true; ch = true; } });
     return ch;
   }
   const markRead = c => { if (c.msgs.some(m => !m.me)) srvApi('POST', `/app/chats/${c.sid}/read`, {}).catch(() => {}); };
@@ -458,7 +464,7 @@
       case 'voice': body = `<div class="voice" data-voice="${i}">
           <button class="v-play" aria-label="Воспроизвести">${icon('playf')}</button>
           <span class="v-wave">${m.bars.map(h => `<i style="height:${h}%"></i>`).join('')}</span>
-          <span class="v-dur">${mmss(m.dur)}</span></div>`; break;
+          <span class="v-dur">${mmss(m.dur)}${!m.me && realId(m) && !m.heard && active.sid ? '<i class="v-new" aria-label="Не прослушано"></i>' : ''}</span></div>${m.me && m.heard ? `<span class="v-heard">${icon('mic')}Прослушано</span>` : ''}`; break;
       case 'photo': body = `<img class="m-photo" src="${m.src}" alt="Фото" data-view="${i}">${m.label ? `<span class="m-cap"><em>${m.tag}</em>${esc(m.label)}</span>` : ''}`; break;
       case 'video': body = m.src ? `<span class="m-vbox reel"><video class="m-video" src="${m.src}#t=0.1" muted playsinline webkit-playsinline preload="metadata" loop></video>${REEL_BTNS}</span>`
         : `<span class="m-vthumb"><img src="${m.poster}" alt="Видео"><span class="vt-play">${icon('playf')}</span><span class="ag-dur">${icon('video')} ${mmss(m.dur)}</span></span>`;
@@ -506,13 +512,13 @@
       const tail = true; // хвостик у каждого сообщения
       html += bubble(m, i, tail);
       if (i === lastMe) {
-        if (active.sid) html += `<div class="m-status">${m.pending ? 'Отправка…' : active.peerReadAt && active.peerReadAt >= m.t ? '<b>Прочитано</b> ' + hm(active.peerReadAt)
+        if (active.sid) html += `<div class="m-status">${m.pending ? 'Отправка…' : m.type === 'voice' && m.heard ? '<b>Прослушано</b>' : active.peerReadAt && active.peerReadAt >= m.t ? '<b>Прочитано</b> ' + hm(active.peerReadAt)
           : active.peerDeliveredAt && active.peerDeliveredAt >= m.t ? 'Доставлено' : 'Отправлено'}</div>`;
         else { const rd = msgs.slice(i + 1).find(x => !x.me);
           html += `<div class="m-status">${rd ? '<b>Прочитано</b> ' + hm(rd.t) : 'Доставлено'}</div>`; }
       }
     });
-    if (active.typing) html += `<div class="msg them typing"><i></i><i></i><i></i></div>`;
+    if (active.typing) html += active.typingKind === 'voice' ? `<div class="msg them typing rec" aria-label="Записывает аудио">${icon('mic')}<i></i><i></i><i></i></div>` : `<div class="msg them typing"><i></i><i></i><i></i></div>`;
     box.innerHTML = html;
     if (window.hkReelScan) window.hkReelScan(box);
     if (scroll) { const end = () => box.scrollTop = box.scrollHeight; requestAnimationFrame(end); box.querySelectorAll('img,video').forEach(m => m.addEventListener(m.tagName === 'IMG' ? 'load' : 'loadedmetadata', end, { once: true })); }
@@ -540,7 +546,7 @@
   function headStatus(c) {
     const d = who(c.doc);
     $('chatAva').innerHTML = avaOf(d) + (c.online && !isHK(c) ? '<i class="dot-online"></i>' : '');
-    $('chatStatus').innerHTML = isHK(c) ? 'Официальный аккаунт' : c.srv && c.typing ? '<span class="st-typing">печатает<i></i><i></i><i></i></span>' : c.online ? 'в сети'
+    $('chatStatus').innerHTML = isHK(c) ? 'Официальный аккаунт' : c.srv && c.typing ? (c.typingKind === 'voice' ? `<span class="st-typing rec">${icon('mic')}записывает аудио<i></i><i></i><i></i></span>` : '<span class="st-typing">печатает<i></i><i></i><i></i></span>') : c.online ? 'в сети'
       : c.srv ? (seenText(c.lastSeen) || (d.patient ? 'Пациент' : d.spec || '')) : 'был(а) недавно';
     $('chatStatus').classList.toggle('on', !!c.online && !isHK(c));
   }
@@ -745,10 +751,15 @@
 
   /* voice recording */
   let rec = null, recStart = 0, recTimer = null, chunks = [], stream = null;
+  // «Записывает аудио…»: пока идёт запись, раз в 2,5 секунды сообщаем собеседнику; при удалении записи — сразу снимаем.
+  let recChat = null;
+  const recSignal = kind => { const c = kind === 'stop' ? recChat : active; if (!c || !c.srv || !c.sid) return; recChat = kind === 'stop' ? null : c;
+    srvApi('POST', `/app/chats/${c.sid}/typing`, { kind }).catch(() => {}); };
   async function startRec() {
     $('phone').classList.add('recording');
     recStart = Date.now(); $('recTime').textContent = '0:00';
-    recTimer = setInterval(() => $('recTime').textContent = mmss((Date.now() - recStart) / 1000), 250);
+    recSignal('voice'); let sig = Date.now();
+    recTimer = setInterval(() => { $('recTime').textContent = mmss((Date.now() - recStart) / 1000); if (Date.now() - sig > 2500) { sig = Date.now(); recSignal('voice'); } }, 250);
     sendBtn.innerHTML = icon('send'); sendBtn.classList.add('is-send', 'rec');
     chunks = []; rec = null;
     try {
@@ -760,6 +771,7 @@
   }
   function stopRec(send) {
     clearInterval(recTimer);
+    if (!send) recSignal('stop'); else recChat = null;   // после отправки сервер снимет «записывает» сам
     $('phone').classList.remove('recording'); sendBtn.classList.remove('rec');
     const dur = Math.max(1, Math.round((Date.now() - recStart) / 1000));
     const finish = src => {
@@ -792,6 +804,8 @@
     const bars = el.querySelectorAll('.v-wave i'), dur = el.querySelector('.v-dur');
     const audio = m.src ? new Audio(m.src) : null;
     audio?.play().catch(() => {});
+    // Включил чужое голосовое впервые — собеседник увидит «Прослушано».
+    if (!m.me && !m.heard && realId(m) && active.sid) { m.heard = true; el.querySelector('.v-new')?.remove(); srvApi('POST', `/app/chats/${active.sid}/messages/${m.id}/listened`, {}).catch(() => {}); }
     const t0 = Date.now();
     el.querySelector('.v-play').innerHTML = icon('pause'); el.classList.add('playing');
     const tick = setInterval(() => {

@@ -1170,6 +1170,18 @@ html.hk-shield body::after{content:'';position:fixed;inset:0;z-index:2147483647;
 #notifBtn svg{width:21PX!important;height:21PX!important}
 #screen-chat .messages .msg.typing{display:flex!important;align-items:center;gap:5PX;min-height:40PX}
 #screen-chat .messages .msg.typing i{margin:0!important}
+/* «записывает аудио…»: красный микрофон пульсирует, как идёт запись */
+.st-typing.rec{color:#ff6b6b;align-items:center}
+.st-typing.rec svg{width:13PX;height:13PX;margin-right:3PX;fill:currentColor;animation:recPulse 1.2s ease-in-out infinite}
+.st-typing.rec i{align-self:center;margin-bottom:0}
+#screen-chat .messages .msg.typing.rec svg{width:17PX;height:17PX;color:#ff6b6b;fill:currentColor;margin-right:2PX;animation:recPulse 1.2s ease-in-out infinite}
+@keyframes recPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.86)}}
+/* Голосовое: синяя точка — ещё не прослушано; «Прослушано» под моим голосовым */
+#screen-chat .msg .v-dur{position:relative}
+#screen-chat .msg .v-new{position:absolute;top:50%;margin:-3PX 0 0 6PX;width:7PX;height:7PX;border-radius:50%;background:#0a84ff;box-shadow:0 0 0 2PX rgba(10,132,255,.25)}
+#screen-chat .msg .v-heard{display:flex;align-items:center;gap:4PX;margin:2PX 0 0 2PX;font-size:11PX;font-weight:600;color:rgba(255,255,255,.85)}
+#screen-chat .msg .v-heard svg{width:12PX;height:12PX;fill:currentColor}
+@media (prefers-reduced-motion:reduce){.st-typing.rec svg,#screen-chat .messages .msg.typing.rec svg{animation:none}}
 
 /* Просмотр фото: без крестика — закрывается свайпом вверх/вниз или касанием вне фото */
 #dvClose{display:none!important}

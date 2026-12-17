@@ -15,7 +15,7 @@ const cleanName = (n) => String(n || 'file').replace(/[\u0000-\u001f\u007f<>:"/\
 const MEDIA_FOR = { photo: ['image'], video: ['video'], voice: ['audio', 'video'], doc: ['document', 'image', 'video', 'audio'] };
 
 const PEER = (me) => `CASE WHEN c.starter_id = ${me} THEN c.pro_id ELSE c.starter_id END`;
-const MSG_COLS = `m.id, m.sender_id, m.type, m.body, m.reply, m.location, m.duration, m.call, m.forwarded, m.created_at, m.read_at,
+const MSG_COLS = `m.id, m.sender_id, m.type, m.body, m.reply, m.location, m.duration, m.call, m.forwarded, m.created_at, m.read_at, m.listened_at,
   md.id AS media_id, md.kind AS media_kind, md.name AS media_name, md.size AS media_size`;
 
 /** Сообщения переписки с ❤️: кто поставил — я, собеседник или оба. */
@@ -38,7 +38,7 @@ export default async function (app) {
   }
   const msgOut = (m, me) => ({
     id: m.id, me: m.sender_id === me, type: m.type, body: m.body, reply: m.reply, location: m.location, duration: m.duration, call: m.call || null, fwd: !!m.forwarded,
-    created_at: m.created_at, read_at: m.read_at,
+    created_at: m.created_at, read_at: m.read_at, listened_at: m.listened_at || null,
     media: m.media_id ? { id: m.media_id, kind: m.media_kind, name: m.media_name, size: m.media_size } : null,
   });
 
@@ -119,7 +119,7 @@ export default async function (app) {
     // Когда собеседник последний раз прочитал мои сообщения: для отметки «Прочитано».
     const st = (await db.query(`SELECT max(m.read_at) AS rd, max(m.delivered_at) AS dl, (SELECT ${ONLINE('u')} FROM users u WHERE u.id = $3) AS online,
         (SELECT last_seen_at FROM users WHERE id = $3) AS last_seen FROM chat_messages m WHERE m.chat_id = $1 AND m.sender_id = $2`, [c.id, me, peerId])).rows[0];
-    return { id: c.id, peerId, iAmPro: c.pro_id === me, peerReadAt: st.rd, peerDeliveredAt: st.dl || st.rd, peerOnline: !!st.online, peerLastSeen: st.last_seen, peerTyping: isTyping(c.id, peerId), messages: rows.map((m) => msgOut(m, me)), hearts: await hearts(db, c.id, me) };
+    return { id: c.id, peerId, iAmPro: c.pro_id === me, peerReadAt: st.rd, peerDeliveredAt: st.dl || st.rd, peerOnline: !!st.online, peerLastSeen: st.last_seen, peerTyping: isTyping(c.id, peerId), peerTypingKind: typingKind(c.id, peerId), listened: await listened(c.id, me), messages: rows.map((m) => msgOut(m, me)), hearts: await hearts(db, c.id, me) };
   });
 
   // Отправка сообщения. Врач или медцентр отвечает, если ему доступна возможность «Переписка с пациентами».
@@ -256,14 +256,36 @@ export default async function (app) {
   });
 
   // «Печатает…»: приложение сообщает раз в 2–3 секунды, пока человек набирает текст. Хранится в памяти несколько секунд.
-  const typing = new Map();   // chatId -> { user, until }
-  app.post('/app/chats/:id/typing', { preHandler: auth(), config: { rateLimit: { max: 60, timeWindow: '1 minute' } }, schema: idParams }, async (req) => {
-    const me = req.auth.user.id, c = await myChat(db, req.params.id, me);
-    typing.set(c.id + ':' + me, Date.now() + 6000);
-    if (typing.size > 20000) for (const [k, t] of typing) if (t < Date.now()) typing.delete(k);
+  // kind: text — печатает, voice — записывает голосовое, stop — перестал (например, удалил запись).
+  const typing = new Map();   // 'chatId:userId' -> { until, kind }
+  app.post('/app/chats/:id/typing', {
+    preHandler: auth(), config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+    schema: { ...idParams, body: { type: ['object', 'null'], properties: { kind: { type: 'string', enum: ['text', 'voice', 'stop'] } } } },
+  }, async (req) => {
+    const me = req.auth.user.id, c = await myChat(db, req.params.id, me), kind = req.body?.kind || 'text';
+    if (kind === 'stop') typing.delete(c.id + ':' + me);
+    else typing.set(c.id + ':' + me, { until: Date.now() + 6000, kind });
+    if (typing.size > 20000) for (const [k, t] of typing) if (t.until < Date.now()) typing.delete(k);
     return { ok: true };
   });
-  const isTyping = (chatId, userId) => (typing.get(chatId + ':' + userId) || 0) > Date.now();
+  const typingOf = (chatId, userId) => { const t = typing.get(chatId + ':' + userId); return t && t.until > Date.now() ? t : null; };
+  const isTyping = (chatId, userId) => !!typingOf(chatId, userId);
+  const typingKind = (chatId, userId) => typingOf(chatId, userId)?.kind || null;
+  // Мои голосовые, которые собеседник уже прослушал (последние 300): для отметки «Прослушано».
+  const listened = async (chatId, me) => (await db.query(
+    `SELECT id FROM chat_messages WHERE chat_id = $1 AND sender_id = $2 AND type = 'voice' AND listened_at IS NOT NULL ORDER BY created_at DESC LIMIT 300`, [chatId, me])).rows.map((r) => r.id);
+
+  // Прослушано: получатель включил голосовое. Отметить может только получатель, и только голосовое.
+  app.post('/app/chats/:id/messages/:mid/listened', {
+    preHandler: auth(), schema: { params: { type: 'object', properties: { id: uuid, mid: uuid } } },
+  }, async (req) => {
+    const me = req.auth.user.id, c = await myChat(db, req.params.id, me);
+    const r = await db.query(
+      `UPDATE chat_messages SET listened_at = coalesce(listened_at, now()), read_at = coalesce(read_at, now()), delivered_at = coalesce(delivered_at, now())
+        WHERE id = $1 AND chat_id = $2 AND sender_id <> $3 AND type = 'voice' RETURNING listened_at`, [req.params.mid, c.id, me]);
+    if (!r.rowCount) throw new HttpError(404, 'not_found');
+    return { ok: true, listened_at: r.rows[0].listened_at };
+  });
   const stopTyping = (chatId, userId) => typing.delete(chatId + ':' + userId);
 
   // Прочитано: все сообщения собеседника в этой переписке.
