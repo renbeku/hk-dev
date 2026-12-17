@@ -36,7 +36,7 @@ input,textarea{-webkit-user-select:text;user-select:text}
 @media (min-width:900px) and (min-height:521px){
   :root{--col:520PX;--rail:96PX}
   .bottom-nav{left:0;top:0;bottom:0;right:auto;width:var(--rail);height:auto;padding:24PX 0;flex-direction:column;justify-content:center;gap:10PX;border-radius:0}
-  .bottom-nav.glass{border-radius:0;background:rgba(16,9,7,.72);border-right:1PX solid rgba(255,255,255,.08)}
+  .bottom-nav.glass{border-radius:0;background:rgba(11,11,13,.72);border-right:1PX solid rgba(255,255,255,.08)}
   .bottom-nav button{flex:none;width:64PX;height:64PX;margin:0 auto;border-radius:50%}
   .bottom-nav svg{width:30PX;height:30PX}
   .bottom-nav .lens{display:none}
@@ -101,7 +101,7 @@ html.kbopen,body{overscroll-behavior:none}
 .call-pill .icon-btn{width:40PX;height:40PX}
 .call-pill .icon-btn svg{width:22PX;height:22PX}
 /* кнопки звонка как в iOS */
-.call-actions{padding:18PX 16PX 16PX;border-radius:38PX;background:rgba(30,22,18,.38);-webkit-backdrop-filter:blur(1.5rem) saturate(140%);backdrop-filter:blur(1.5rem) saturate(140%);border:1PX solid rgba(255,255,255,.08)}
+.call-actions{padding:18PX 16PX 16PX;border-radius:38PX;background:rgba(23,23,25,.38);-webkit-backdrop-filter:blur(1.5rem) saturate(140%);backdrop-filter:blur(1.5rem) saturate(140%);border:1PX solid rgba(255,255,255,.08)}
 .call-actions .ca,.call-actions .ca::before,.call-actions .ca::after{background:none!important;box-shadow:none!important;border:0!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;outline:0}
 .call-actions .ca::before,.call-actions .ca::after{display:none!important}
 .call-actions .ca{width:70PX;gap:8PX;isolation:auto;-webkit-tap-highlight-color:transparent}
@@ -131,7 +131,7 @@ html.kbopen,body{overscroll-behavior:none}
 
 /* ===== единый материал как в ленте: стеклянные панели, ряды и кнопки с тонким ободком ===== */
 .sheet,.bk,.att{
-  background:radial-gradient(130% 60% at var(--lx) 0%,rgba(255,255,255,.09),rgba(255,255,255,0) 58%),rgba(18,10,8,.66)!important;
+  background:radial-gradient(130% 60% at var(--lx) 0%,rgba(255,255,255,.09),rgba(255,255,255,0) 58%),rgba(12,12,14,.66)!important;
   -webkit-backdrop-filter:blur(30PX) saturate(150%)!important;backdrop-filter:blur(30PX) saturate(150%)!important;
   border:0!important;border-radius:40PX 40PX 0 0!important;
   box-shadow:0 -14PX 50PX rgba(0,0,0,.4)!important}
@@ -297,7 +297,7 @@ html.kbopen,body{overscroll-behavior:none}
 .bottom-nav button.on svg{stroke-width:2.2}
 
 /* ===== ПРЕДПРОСМОТР: единый материал блоков, как в «Настройках» (прозрачное стекло + тонкий ободок) ===== */
-.sheet,.bk,.att{background:radial-gradient(130% 60% at var(--lx) 0%,rgba(255,255,255,.07),rgba(255,255,255,0) 58%),rgba(18,10,8,.38)!important;
+.sheet,.bk,.att{background:radial-gradient(130% 60% at var(--lx) 0%,rgba(255,255,255,.07),rgba(255,255,255,0) 58%),rgba(12,12,14,.38)!important;
   -webkit-backdrop-filter:blur(26PX) saturate(150%)!important;backdrop-filter:blur(26PX) saturate(150%)!important}
 .st-row,.pd-seller,.pd-ship>div,.pd-rev,.att-row,.fav-row,.bk-time,.bk-day,.att-docs>*,.set-row-card,.frost,.row,.empty,.appt,.review,.ct-seg,.ct-item,.cart-row,.order{
   background:radial-gradient(130% 100% at var(--lx) var(--ly),rgba(255,255,255,.1),rgba(255,255,255,0) 58%),rgba(255,255,255,.012)!important;
@@ -433,7 +433,7 @@ html.kbopen,body{overscroll-behavior:none}
 
 /* подсказка по галочке */
 svg.badge{cursor:pointer;pointer-events:auto}
-.badge-tip{position:absolute;z-index:80;padding:12PX 14PX;border-radius:20PX;background:rgba(24,14,10,.62);-webkit-backdrop-filter:blur(1.5rem) saturate(150%);backdrop-filter:blur(1.5rem) saturate(150%);border:1PX solid rgba(255,255,255,.18);box-shadow:0 10PX 30PX rgba(0,0,0,.4),inset 0 1PX 1PX rgba(255,255,255,.18);color:#fff;opacity:0;transform:translateY(-4PX) scale(.97);pointer-events:none;transition:opacity .22s,transform .22s}
+.badge-tip{position:absolute;z-index:80;padding:12PX 14PX;border-radius:20PX;background:rgba(16,16,18,.62);-webkit-backdrop-filter:blur(1.5rem) saturate(150%);backdrop-filter:blur(1.5rem) saturate(150%);border:1PX solid rgba(255,255,255,.18);box-shadow:0 10PX 30PX rgba(0,0,0,.4),inset 0 1PX 1PX rgba(255,255,255,.18);color:#fff;opacity:0;transform:translateY(-4PX) scale(.97);pointer-events:none;transition:opacity .22s,transform .22s}
 .badge-tip.show{opacity:1;transform:none}
 .badge-tip b{display:flex;align-items:center;gap:7PX;font-size:15PX;font-weight:700}
 .badge-tip b svg{width:18PX;height:18PX}
@@ -574,7 +574,7 @@ svg.badge{cursor:pointer;pointer-events:auto}
 .phone:has(.call.open) .chat-head .call-pill .icon-btn svg{color:rgba(255,255,255,.35)!important;opacity:1!important;stroke-width:2}
 
 /* зелёный значок онлайн — поверх аватара и ободка; аватары и ободки всегда круглые */
-.dot-online{z-index:8!important;right:1PX!important;bottom:1PX!important;width:15PX!important;height:15PX!important;border-radius:50%!important;background:#34c759!important;border:2.5PX solid #1b0f0a!important;box-shadow:0 0 8PX rgba(52,199,89,.55)!important}
+.dot-online{z-index:8!important;right:1PX!important;bottom:1PX!important;width:15PX!important;height:15PX!important;border-radius:50%!important;background:#34c759!important;border:2.5PX solid #131315!important;box-shadow:0 0 8PX rgba(52,199,89,.55)!important}
 .chat-ava .dot-online{right:-1PX!important;bottom:-1PX!important}
 :is(.s-ava,.chat-ava,.ava,.doc-ava,.ci-ava,.avatar-xl){border-radius:50%!important;aspect-ratio:1/1}
 :is(.s-ava,.chat-ava,.ava,.doc-ava,.ci-ava,.avatar-xl)>:is(img,.ini,.logo-ava,svg){border-radius:50%!important;aspect-ratio:1/1;object-fit:cover}
@@ -745,7 +745,7 @@ html:not([data-auth]) .bottom-nav{}
   html{font-size:calc(var(--ui) / 439 * 16)}
   .screen{border-left:0;border-right:0}
   .bottom-nav,.bottom-nav.glass{left:12PX;top:12PX;bottom:12PX;right:auto;width:calc(var(--rail) - 24PX);height:auto;padding:14PX 10PX;flex-direction:column;justify-content:flex-start;align-items:stretch;gap:4PX;border-radius:34PX;
-    background:rgba(16,9,7,.62);border:1PX solid rgba(255,255,255,.12);-webkit-backdrop-filter:blur(22PX) saturate(140%);backdrop-filter:blur(22PX) saturate(140%);box-shadow:0 8PX 28PX rgba(0,0,0,.35),inset 0 1PX 0 rgba(255,255,255,.07);overflow-y:auto}
+    background:rgba(11,11,13,.62);border:1PX solid rgba(255,255,255,.12);-webkit-backdrop-filter:blur(22PX) saturate(140%);backdrop-filter:blur(22PX) saturate(140%);box-shadow:0 8PX 28PX rgba(0,0,0,.35),inset 0 1PX 0 rgba(255,255,255,.07);overflow-y:auto}
   .bottom-nav button{flex:none;display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:12PX;width:100%;height:auto;min-height:48PX;margin:0;padding:10PX 16PX;border-radius:999PX;font:500 15PX/1.2 -apple-system,system-ui,sans-serif;text-align:left;color:rgba(255,255,255,.82)}
   .bottom-nav button::after{content:attr(aria-label)}
   .bottom-nav svg{width:24PX;height:24PX;flex:none}
@@ -835,7 +835,7 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 /* Непрочитанные сообщения на кнопке «Сообщения» в нижнем меню: тот же оранжевый значок, что в списке чатов. */
 .bottom-nav [data-action="chats"]{position:relative}
 .nav-badge{position:absolute;top:6PX;left:calc(50% + 6PX);min-width:20PX;height:20PX;padding:0 6PX;border-radius:10PX;background:#0a84ff;color:#fff;
-  font-style:normal;font-size:11PX;font-weight:700;line-height:20PX;text-align:center;box-shadow:0 0 0 2PX rgba(20,12,9,.85);pointer-events:none;z-index:2}
+  font-style:normal;font-size:11PX;font-weight:700;line-height:20PX;text-align:center;box-shadow:0 0 0 2PX rgba(14,14,16,.85);pointer-events:none;z-index:2}
 .nav-badge[hidden]{display:none}
 .stories:empty{display:none}
 /* шапка чата: имя с галочкой */
@@ -1197,7 +1197,7 @@ html.is-pro .patient-only{display:none!important}
 /* Кнопки звонка (микрофон, камера, динамик, завершить) — в таком же блоке, как нижнее меню:
    то же прозрачное стекло, то же размытие и тот же живой блик-ободок, форма капсулы. */
 .call-actions{position:relative;border:0!important;border-radius:999PX!important;padding:14PX 18PX 12PX!important;
-  background:radial-gradient(130% 120% at var(--lx) var(--ly),rgba(255,255,255,.07),rgba(255,255,255,0) 58%),rgba(16,9,7,.34)!important;
+  background:radial-gradient(130% 120% at var(--lx) var(--ly),rgba(255,255,255,.07),rgba(255,255,255,0) 58%),rgba(11,11,13,.34)!important;
   -webkit-backdrop-filter:blur(0.875rem) saturate(140%)!important;backdrop-filter:blur(0.875rem) saturate(140%)!important;box-shadow:none!important}
 .call-actions::before{content:'';position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;background:var(--rim);
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
@@ -1396,7 +1396,7 @@ select.mf-in option{color:#000}
 
 /* Нижняя панель карточки товара: текст под ней плавно уходит, а не накладывается */
 #sheet .pd-img.pd-gal{aspect-ratio:4/3}
-#sheet .pd-bar{background:linear-gradient(180deg,rgba(18,11,8,0),rgba(18,11,8,.94) 42%)!important;margin-left:-20PX;margin-right:-20PX;padding-left:20PX;padding-right:20PX}
+#sheet .pd-bar{background:linear-gradient(180deg,rgba(12,12,14,0),rgba(12,12,14,.94) 42%)!important;margin-left:-20PX;margin-right:-20PX;padding-left:20PX;padding-right:20PX}
 
 /* Видеозвонок как в мессенджерах. Размер видео не анимируется: на iPhone видео при такой анимации «застревало» на полпути
    до касания экрана. Касание маленького окна меняет окна местами, касание экрана прячет кнопки вниз. */
@@ -1414,7 +1414,7 @@ select.mf-in option{color:#000}
 #callAudio{display:none}
 /* Смена камеры (передняя ↔ задняя): круглая кнопка вверху справа, видна, когда моя камера включена */
 .call-flip{position:absolute;top:calc(env(safe-area-inset-top) + 18PX);right:16PX;z-index:3;width:44PX;height:44PX;border-radius:50%;display:none;place-items:center;color:#fff;
-  background:rgba(16,9,7,.42);-webkit-backdrop-filter:blur(0.875rem) saturate(140%);backdrop-filter:blur(0.875rem) saturate(140%);box-shadow:inset 0 0 0 1PX rgba(255,255,255,.14);transition:opacity .3s ease}
+  background:rgba(11,11,13,.42);-webkit-backdrop-filter:blur(0.875rem) saturate(140%);backdrop-filter:blur(0.875rem) saturate(140%);box-shadow:inset 0 0 0 1PX rgba(255,255,255,.14);transition:opacity .3s ease}
 .call-flip svg{width:23PX;height:23PX}
 .call.has-self .call-flip{display:grid}
 .call.incoming .call-flip{display:none}
@@ -1478,7 +1478,7 @@ select.mf-in option{color:#000}
 @keyframes rvgIn{from{opacity:0}to{opacity:1}}
 .rvg-card{position:relative;width:100%;max-width:420PX;max-height:100%;overflow-y:auto;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6PX;
   padding:26PX 22PX 20PX;border-radius:36PX;color:#fff;scrollbar-width:none;
-  background:radial-gradient(130% 70% at 50% 0%,rgba(255,150,80,.16),rgba(255,255,255,0) 60%),#1a110c;
+  background:radial-gradient(130% 70% at 50% 0%,rgba(255,150,80,.16),rgba(255,255,255,0) 60%),#141416;
   box-shadow:0 0 0 1PX rgba(255,255,255,.14),0 24PX 60PX rgba(0,0,0,.55);animation:rvgUp .35s cubic-bezier(.2,.9,.3,1.15)}
 @keyframes rvgUp{from{transform:translateY(24PX) scale(.97);opacity:0}to{transform:none;opacity:1}}
 .rvg-ava{width:72PX;height:72PX;border-radius:50%;overflow:hidden;display:grid;place-items:center;flex:none;background:rgba(255,255,255,.1);box-shadow:0 0 0 2PX rgba(255,200,120,.55)}
@@ -1592,6 +1592,6 @@ html:not(.is-pro) .set-group>.set-row:not(.pro-only):not([hidden]):not(:not(.pro
 html:not(.is-pro) .set-group>.set-row:not(.pro-only):not([hidden]):not(:not(.pro-only):not([hidden])~.set-row)::after{display:none}
 html.is-pro .set-group>.set-row:not(.patient-only):not([hidden]):not(:not(.patient-only):not([hidden])~.set-row){margin-top:0}
 html.is-pro .set-group>.set-row:not(.patient-only):not([hidden]):not(:not(.patient-only):not([hidden])~.set-row)::after{display:none}
-/* Группы настроек — тёмное стекло на любом фоне: яркие обои не просвечивают рыжими пятнами. */
-#screen-settings .set-group.glass{background:radial-gradient(130% 100% at var(--lx) var(--ly),rgba(255,255,255,.06),rgba(255,255,255,0) 58%),rgba(22,17,15,.86)!important;
-  box-shadow:0 0 0 1PX rgba(255,255,255,.08),0 10PX 34PX rgba(0,0,0,.4)!important}
+/* Группы настроек — нейтральное прозрачное стекло без оттенка; сильное размытие, чтобы обои не просвечивали пятнами. */
+#screen-settings .set-group.glass{background:radial-gradient(130% 100% at var(--lx) var(--ly),rgba(255,255,255,.07),rgba(255,255,255,0) 58%),rgba(255,255,255,.04)!important;
+  -webkit-backdrop-filter:blur(24PX) saturate(120%)!important;backdrop-filter:blur(24PX) saturate(120%)!important}
