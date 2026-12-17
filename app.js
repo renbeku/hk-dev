@@ -5,6 +5,8 @@ let toastTimer;
 // Переключатель «Виброотклик» в настройках (Taptic Engine на iPhone, вибрация на Android).
 function hapticPaint() { const r = $id('hapticRow'); if (!r || !window.hkHaptic) return; const on = window.hkHaptic.enabled(); $id('hapticSw').classList.toggle('on', on); r.setAttribute('aria-checked', on); r.hidden = !window.hkHaptic.supported; }
 document.addEventListener('DOMContentLoaded', hapticPaint);
+document.addEventListener('DOMContentLoaded', frostPaint);
+function frostPaint() { const r = $id('frostRow'); if (!r) return; const on = !document.documentElement.classList.contains('gloss'); $id('frostSw').classList.toggle('on', on); r.setAttribute('aria-checked', on); }
 function toast(t) { const el = $id('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2200); }
 
 /* Справочник врачей и медцентров. Демо-данных нет: список заполнится реальными аккаунтами с сервера. */
@@ -475,6 +477,12 @@ document.addEventListener('click', e => {
   }
   const hr = e.target.closest('#hapticRow');
   if (hr) { const on = !window.hkHaptic.enabled(); window.hkHaptic.set(on); hapticPaint(); toast(on ? 'Виброотклик включён' : 'Виброотклик выключен'); return; }
+  const fr = e.target.closest('#frostRow');
+  if (fr) {
+    const on = document.documentElement.classList.toggle('gloss'); try { localStorage.setItem('hk_frost', on ? '0' : '1'); } catch (_) {}
+    frostPaint(); try { window.hkHaptic && window.hkHaptic('select'); } catch (_) {}
+    toast(on ? 'Глянец: размытие выключено' : 'Матовое стекло включено'); return;
+  }
   const sw = e.target.closest('#setNotify');
   if (sw) {
     const on = sw.querySelector('.switch').classList.toggle('on');

@@ -1595,3 +1595,7 @@ html.is-pro .set-group>.set-row:not(.patient-only):not([hidden]):not(:not(.patie
 /* Группы настроек — нейтральное прозрачное стекло без оттенка; сильное размытие, чтобы обои не просвечивали пятнами. */
 #screen-settings .set-group.glass{background:radial-gradient(130% 100% at var(--lx) var(--ly),rgba(255,255,255,.07),rgba(255,255,255,0) 58%),rgba(255,255,255,.04)!important;
   -webkit-backdrop-filter:blur(24PX) saturate(120%)!important;backdrop-filter:blur(24PX) saturate(120%)!important}
+
+/* Глянец: выключатель «Матовое стекло» в настройках убирает размытие со всех блоков, кнопок и меню —
+   фон виден чётко, как сквозь чистое стекло; блики и кромки остаются. */
+html.gloss:not(#_a):not(#_b):not(#_c) *,html.gloss:not(#_a):not(#_b):not(#_c) *::before,html.gloss:not(#_a):not(#_b):not(#_c) *::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
