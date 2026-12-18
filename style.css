@@ -390,6 +390,8 @@ img{display:block}
   transform:translateY(105%);transition:transform .34s cubic-bezier(.2,.8,.2,1)}
 .att.open{transform:none}
 .att-grip{width:2.6734rem;height:0.3518rem;border-radius:0.2111rem;background:rgba(255,255,255,.28);margin:0.5628rem auto 0.1407rem}
+.att-grip,.att-head,.bk-head,.sh-head{touch-action:none}
+.att-grip{position:relative}.att-grip::after{content:"";position:absolute;inset:-0.8442rem -4.2212rem}
 .att-head{display:flex;align-items:center;gap:0.5628rem;padding:0.2814rem 0.8442rem 0.7035rem}
 .att-x{width:2.5327rem;height:2.5327rem;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.1);font-size:0.9849rem}
 .att-x svg{width:1.2663rem;height:1.2663rem}

@@ -782,3 +782,41 @@
     clearTimeout(t); t = setTimeout(hide, 4500);
   }, true);
 })();
+/* Шторки (комментарии, запись, вложения, настройки): потянуть вниз за полоску или заголовок — шторка уезжает и закрывается,
+   как в iOS. Отпустили рано — возвращается на место. */
+(() => {
+  const SHEETS = ['sheet', 'bkSheet', 'attachSheet'];
+  const ZONE = '.att-grip,.att-head,.bk-head,.sh-head';
+  const SKIP = 'button,input,textarea,select,a,label,[contenteditable]';
+  SHEETS.forEach(id => {
+    const sheet = document.getElementById(id); if (!sheet) return;
+    const close = sheet.querySelector('.att-x');
+    const backdrop = sheet.previousElementSibling && /backdrop/.test(sheet.previousElementSibling.className) ? sheet.previousElementSibling : null;
+    let d = null;
+    sheet.addEventListener('pointerdown', e => {
+      if (!sheet.classList.contains('open') || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      if (!e.target.closest(ZONE) || e.target.closest(SKIP)) return;
+      d = { id: e.pointerId, y0: e.clientY, dy: 0, t: performance.now(), v: 0, on: false, h: sheet.offsetHeight || 400 };
+      try { sheet.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+    sheet.addEventListener('pointermove', e => {
+      if (!d || e.pointerId !== d.id) return;
+      const dy = Math.max(0, e.clientY - d.y0), now = performance.now();
+      if (!d.on) { if (dy < 4) return; d.on = true; sheet.style.transition = 'none'; if (backdrop) backdrop.style.transition = 'none'; }
+      d.v = (dy - d.dy) / Math.max(1, now - d.t); d.dy = dy; d.t = now;
+      sheet.style.transform = `translateY(${dy}px)`;
+      if (backdrop) backdrop.style.opacity = String(Math.max(0, 1 - dy / d.h));
+      e.preventDefault();
+    });
+    const end = e => {
+      if (!d || e.pointerId !== d.id) return;
+      const g = d; d = null;
+      if (!g.on) return;
+      const shut = e.type === 'pointerup' && (g.dy > Math.min(140, g.h * .3) || (g.v > .5 && g.dy > 30));
+      sheet.style.transition = ''; if (backdrop) { backdrop.style.transition = ''; backdrop.style.opacity = ''; }
+      sheet.style.transform = '';
+      if (shut && close) close.click();
+    };
+    sheet.addEventListener('pointerup', end); sheet.addEventListener('pointercancel', end);
+  });
+})();
