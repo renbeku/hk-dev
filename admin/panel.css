@@ -776,7 +776,6 @@ html.hk-light.panel-photo:not(#_i1):not(#_i2):not(#_i3) body::before { filter:in
 .lk-mock { position:relative; width:100%; display:grid; grid-template-columns:1fr auto; align-items:center; gap:2px 12px; padding:12px 14px; border-radius:18px; color:#fff; }
 .lk-mock b { font-size:16px; } .lk-mock small { grid-column:1; color:rgba(235,235,245,.6); font-size:13px; }
 .lk-pill { grid-column:2; grid-row:1 / span 2; padding:8px 14px; border-radius:16px; background:var(--hk-accent); color:#fff; font-weight:600; font-size:14px; }
-.lk-btns { margin-top:12px; flex-wrap:wrap; }
 .lk-note { margin:12px 0 4px; font-size:13px; }
 .lk-sl { margin-top:14px; }
 .lk-sl-h { display:flex; justify-content:space-between; align-items:baseline; font-weight:600; }
@@ -800,3 +799,22 @@ html.hk-light.panel-photo:not(#_i1):not(#_i2):not(#_i3) body::before { filter:in
 html.hk-light .lk-track .blur-range::-webkit-slider-thumb { background:#000; box-shadow:inset 0 0 0 .5px #555; }
 html.hk-light .lk-track .blur-range::-moz-range-thumb { background:#000; }
 html.hk-light .lk-bub { color:#000; }
+/* «Фон и блоки»: выбор темы и галерея фонов */
+.lk .lk-modes { margin:0 0 6px; }
+.lk-gal-h { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:16px; }
+.lk-gal-h b { font-size:17px; }
+.lk-gal { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); align-items:start; gap:10px; margin-top:8px; }
+.lk-cell { position:relative; display:flex; flex-direction:column; gap:4px; }
+.lk-thumb, .lk-add { width:100%; aspect-ratio:3/4; border-radius:16px; border:0; padding:0; cursor:pointer; background:#000 center/cover no-repeat; position:relative; }
+.lk-cell.on .lk-thumb { outline:3px solid var(--hk-accent); outline-offset:2px; }
+.lk-check { position:absolute; right:6px; bottom:6px; width:26px; height:26px; border-radius:50%; background:var(--hk-accent); color:#fff; font-size:15px; font-weight:700; line-height:26px; text-align:center; }
+.lk-where { font-size:11px; line-height:1.25; color:var(--muted); }
+.lk-add { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; background:var(--card2); color:var(--hk-accent); }
+.lk-add span { font-size:34px; line-height:1; font-weight:300; }
+.lk-add small { font-size:12px; font-weight:600; }
+.lk-add:disabled { opacity:.6; }
+.lk-cell .bg-del { top:6px; right:6px; }
+.lk-mock.day { color:#000; } .lk-mock.day small { color:rgba(60,60,67,.6); }
+/* образец показывает цвета как есть (дневная тема панели его не переворачивает) */
+html.hk-light .lk-pv { filter:invert(1) hue-rotate(180deg) !important; }
+.lk-pv.day { background-color:#f2f2f7; } .lk-pv.day .lk-empty { color:rgba(60,60,67,.6); }
