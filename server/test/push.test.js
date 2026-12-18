@@ -81,3 +81,31 @@ test('подписка на уведомления и push при сообщен
   assert.equal((await pat.post('/api/app/push/unsubscribe', { endpoint: sub.endpoint })).status, 200);
   assert.equal((await db.query('SELECT count(*)::int n FROM push_subscriptions')).rows[0].n, 0);
 });
+
+test('push-уведомление от суперадмина: предпросмотр, запись в «Уведомления», доставка на устройство', async () => {
+  reply = 201; sentTo.length = 0;
+  const pat = new Client(app);
+  assert.equal((await pat.post('/api/app/auth/register', { login: 'push_user2', password: 'Secret12', last: 'Push', first: 'Two', mid: '', birth: '1991-01-01', sex: 'Женский', city: 'Гюмри', email: 'push2@example.com', phone: '' })).status, 200);
+  const uid = (await db.query("SELECT id FROM users WHERE login = 'push_user2'")).rows[0].id;
+  const ua = createECDH('prime256v1'); ua.generateKeys(); const auth = randomBytes(16);
+  const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/push-two', keys: { p256dh: ua.getPublicKey('base64url'), auth: auth.toString('base64url') } };
+  assert.equal((await pat.post('/api/app/push/subscribe', sub)).status, 200);
+
+  const msg = { title: 'Обновление HealKap', body: 'Новые врачи уже в приложении', open: 'feed', audience: { type: 'users', ids: [uid] } };
+  assert.equal((await pat.post('/api/panel/hk/push/preview', msg)).status, 401, 'только панель');
+  assert.equal((await owner.post('/api/panel/hk/push/preview', { ...msg, title: '  ' })).json.error, 'empty_message');
+  assert.equal((await owner.post('/api/panel/hk/push/preview', { ...msg, open: 'evil' })).status, 400);
+  const pv = await owner.post('/api/panel/hk/push/preview', msg);
+  assert.equal(pv.json.recipients, 1);
+  assert.equal((await owner.post('/api/panel/hk/push', { ...msg, body: 'Другой текст', confirm: true, confirmToken: pv.json.confirmToken })).json.error, 'preview_mismatch', 'отправляется только то, что было в предпросмотре');
+  const sent = await owner.post('/api/panel/hk/push', { ...msg, confirm: true, confirmToken: pv.json.confirmToken });
+  assert.equal(sent.status, 200); assert.equal(sent.json.recipients, 1);
+  for (let i = 0; i < 50 && !sentTo.length; i++) await new Promise((r) => setTimeout(r, 20));
+  assert.equal(sentTo.length, 1);
+  assert.equal(sentTo[0].url, sub.endpoint);
+  const p = JSON.parse(decrypt(sentTo[0].init.body, ua, auth));
+  assert.equal(p.title, 'Обновление HealKap'); assert.equal(p.body, 'Новые врачи уже в приложении'); assert.equal(p.open, 'feed'); assert.equal(p.kind, 'admin', 'текст виден на экране телефона');
+  const n = (await db.query('SELECT kind, title, body, open FROM notifications WHERE user_id = $1', [uid])).rows;
+  assert.deepEqual(n, [{ kind: 'system', title: 'Обновление HealKap', body: 'Новые врачи уже в приложении', open: 'feed' }]);
+  assert.equal((await db.query("SELECT count(*)::int n FROM audit_log WHERE action = 'hk.push.send'")).rows[0].n, 1);
+});

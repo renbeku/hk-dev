@@ -607,7 +607,7 @@ async function pgHome(el) {
   el.append(h('div', { class: 'grid' }, [['Новые профили за 7 дней', d.stats.newProfiles7d], ['Опубликованные отзывы', d.stats.publishedReviews], ['Открытые жалобы', d.stats.openComplaints], ['Заявки на проверку', d.verificationRequests], ['Новые регистрации', d.pendingRegistrations, 'registrations']].map(([t, n, sub]) => sub
     ? h('button', { class: 'card stat', style: 'text-align:left;cursor:pointer', onclick: () => go('moderation', sub) }, h('b', {}, n), h('span', { class: 'muted' }, t))
     : h('div', { class: 'card stat' }, h('b', {}, n), h('span', { class: 'muted' }, t)))));
-  if (own(state.me)) { el.append(hkComposerCard()); el.append(await hkHistoryCard()); }
+  if (own(state.me)) { el.append(hkComposerCard()); el.append(hkPushCard()); el.append(await hkHistoryCard()); }
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Серьёзные жалобы'), d.seriousComplaints.length ? h('div', { class: 'list' }, d.seriousComplaints.map((c) => h('div', {}, pill(c.target_type, 'red'), ' ', c.text || 'Без текста', h('div', { class: 'muted' }, fmt(c.created_at))))) : h('p', { class: 'muted' }, 'Нет')));
   if (d.recent) el.append(h('div', { class: 'card' }, h('h2', {}, 'Последние важные изменения'), foldList(d.recent.map((r) => h('div', {}, h('b', {}, actionRu(r.action)), ' ', r.result !== 'ok' ? pill(r.result, 'red') : null, h('div', { class: 'muted' }, `${fmt(r.ts)} · ${r.actor_role || 'система'}`))))));
 }
@@ -1473,11 +1473,71 @@ async function uploadMedia(file) {
   if (!res.ok) throw new Error(data.error === 'bad_media' ? 'Файл не подходит. Допустимы фото, видео до 25 МБ, аудио и документы до 15 МБ (PDF, Word, Excel).' : res.status === 413 ? 'Файл слишком большой.' : 'Не удалось загрузить файл.');
   return data;
 }
+// Выбор получателей от имени HealKap: всем / по условиям / выбранным людям. Общий для сообщений и push-уведомлений.
+function hkAudience({ person = null, onSwitch = null, allHint = 'Все активные пациенты, врачи, медцентры и администраторы.' } = {}) {
+  const st = { audience: person ? 'users' : 'all', roles: new Set(), specs: new Set(), cities: new Set(), adminRoles: new Set(), facets: null, people: new Map() };
+  if (person) st.people.set(person.id, person);
+  const audBox = h('div', { class: 'tabsub' }), audExtra = h('div');
+  const people = h('div', { class: 'att-list' }), found = h('div', { class: 'att-list' });
+  const drawPeople = () => people.replaceChildren(...[...st.people].map(([id, p]) => h('button', { class: 'chip on', onclick: () => { st.people.delete(id); drawPeople(); } }, `${p.name} ×`)));
+  // Фильтр: роли, специальность и город сочетаются через «и». Пустой список = «любые». Число подходящих людей считает сервер.
+  const countEl = h('p', { class: 'muted' }); let ct;
+  const filterAud = () => ({ type: 'filter', roles: [...st.roles], adminRoleIds: st.roles.has('admin') ? [] : [...st.adminRoles], specialties: [...st.specs], cities: [...st.cities] });
+  const refreshCount = () => {
+    clearTimeout(ct);
+    const aud = st.audience === 'filter' ? filterAud() : null;
+    if (!aud) { countEl.textContent = ''; return; }
+    if (!aud.roles.length && !aud.adminRoleIds.length && !aud.specialties.length && !aud.cities.length) { countEl.textContent = 'Выберите хотя бы одно условие или используйте «Всем».'; return; }
+    countEl.textContent = 'Считаю…';
+    ct = setTimeout(async () => { try { const r = await api('POST', '/hk/audience/count', { audience: aud }); countEl.textContent = `Подходит человек: ${r.recipients}`; } catch (e) { countEl.textContent = ''; } }, 250);
+  };
+  const group = (title, hint, nodes) => h('div', { class: 'fgroup' }, h('label', {}, title), hint ? h('p', { class: 'muted' }, hint) : null, h('div', { class: 'att-list' }, nodes));
+  const toggleChip = (label, set, key, extra) => h('button', { class: 'chip ' + (set.has(key) ? 'on' : ''), onclick: () => { set.has(key) ? set.delete(key) : set.add(key); if (extra) extra(); drawAud(); } }, label);
+  const drawAud = () => {
+    audBox.replaceChildren(...[['all', 'Всем'], ['filter', 'По условиям'], ['users', 'Выбрать людей']].map(([k, t]) => h('button', { class: 'chip ' + (st.audience === k ? 'on' : ''), onclick: () => {
+      st.audience = k; if (onSwitch) onSwitch(k); drawAud(); } }, t)));
+    if (st.audience === 'filter') {
+      const f = st.facets;
+      const nodes = [group('Кто', 'Можно выбрать несколько. Если ничего не выбрано, подойдут все роли.', [['patient', 'Пациенты'], ['doctor', 'Врачи'], ['clinic', 'Медцентры'], ['admin', 'Все администраторы']].map(([k, t]) => toggleChip(t, st.roles, k)))];
+      if (!st.roles.has('admin') && f && f.adminRoles.length) nodes.push(group('Администраторы по ролям', 'Только выбранные роли администраторов.', f.adminRoles.map((r) => toggleChip(`${r.name} · ${r.n}`, st.adminRoles, r.id))));
+      if (!f) nodes.push(h('p', { class: 'muted' }, 'Загружаю списки…'));
+      else {
+        nodes.push(group('Специальность', f.specialties.length ? 'Только врачи и медцентры с этой специальностью. Не выбрано = любая.' : 'Специальности пока не указаны ни у кого.', f.specialties.map((x) => toggleChip(`${x.name} · ${x.n}`, st.specs, x.name))));
+        nodes.push(group('Город', f.cities.length ? 'Не выбрано = все города.' : 'Города пока не указаны ни у кого.', f.cities.map((x) => toggleChip(`${x.name} · ${x.n}`, st.cities, x.name))));
+      }
+      audExtra.replaceChildren(...nodes, countEl); refreshCount();
+    } else if (st.audience === 'users') {
+      const box = searchBox('ФИО, ID, телефон или почта', async (q) => {
+        if (!q) { found.replaceChildren(); return; }
+        const r = await act(() => api('GET', '/hk/recipients?q=' + encodeURIComponent(q))) || [];
+        found.replaceChildren(...(r.length ? r.map((p) => h('button', { class: 'chip', onclick: () => { if (st.people.size >= 500) return toast('Не больше 500 получателей'); st.people.set(p.id, p); drawPeople(); } }, `${p.name || 'Без имени'} · ${ROLE_RU[p.role] || p.role}${p.city ? ' · ' + p.city : ''}`)) : [h('p', { class: 'muted' }, 'Никого не найдено. Телефон вводите полностью, с «+».')]));
+      });
+      audExtra.replaceChildren(box, found, h('div', { class: 'muted' }, 'Выбрано:'), people); drawPeople();
+    } else audExtra.replaceChildren(h('p', { class: 'muted' }, allHint));
+  };
+  act(() => api('GET', '/hk/facets')).then((f) => { st.facets = f || { specialties: [], cities: [], adminRoles: [] }; if (st.audience === 'filter') drawAud(); });
+  const get = () => {
+    const audience = st.audience === 'all' ? { type: 'all' } : st.audience === 'filter' ? filterAud() : { type: 'users', ids: [...st.people.keys()] };
+    if (audience.type === 'filter' && !audience.roles.length && !audience.adminRoleIds.length && !audience.specialties.length && !audience.cities.length) throw new Error('Выберите хотя бы одно условие или «Всем»');
+    if (audience.type === 'users' && !audience.ids.length) throw new Error('Выберите получателей');
+    return audience;
+  };
+  const nm = (set, list) => [...set].map((id) => (list || []).find((x) => x.id === id)?.name || id);
+  const summary = () => st.audience === 'all' ? 'Все участники' : st.audience === 'users' ? `Выбранные люди (${st.people.size})` : [
+    st.roles.size ? [...st.roles].map((r) => ROLE_RU[r] || r).join(', ') : 'Все роли',
+    !st.roles.has('admin') && st.adminRoles.size ? 'администраторы: ' + nm(st.adminRoles, st.facets?.adminRoles).join(', ') : '',
+    st.specs.size ? 'специальность: ' + [...st.specs].join(', ') : '', st.cities.size ? 'города: ' + [...st.cities].join(', ') : 'все города'].filter(Boolean).join('; ');
+  const clear = () => { st.people.clear(); drawPeople(); };
+  drawAud();
+  return { st, audBox, audExtra, get, summary, clear };
+}
 function hkComposerCard(preset = null) {
-  const st = { channels: new Set([preset?.person ? 'chat' : 'feed']), audience: preset?.person ? 'users' : 'all', roles: new Set(), specs: new Set(), cities: new Set(), adminRoles: new Set(), facets: null, people: new Map(), media: [], location: null };
-  if (preset?.person) st.people.set(preset.person.id, preset.person);
+  const st = { channels: new Set([preset?.person ? 'chat' : 'feed']), media: [], location: null };
+  const A = hkAudience({ person: preset?.person, allHint: 'Все активные пациенты, врачи, медцентры и администраторы. Только здесь доступна лента.',
+    onSwitch: (k) => { if (k !== 'all') st.channels.delete('feed'); if (!st.channels.size) st.channels.add('chat'); drawChan(); } });
+  const { audBox, audExtra } = A;
   const text = h('textarea', { rows: 4, maxlength: 4000, placeholder: 'Текст сообщения' });
-  const attList = h('div', { class: 'att-list' }), chanBox = h('div', { class: 'tabsub' }), audBox = h('div', { class: 'tabsub' }), audExtra = h('div');
+  const attList = h('div', { class: 'att-list' }), chanBox = h('div', { class: 'tabsub' });
   const drawAtt = () => attList.replaceChildren(...st.media.map((m, i) => h('div', { class: 'att' },
     m.kind === 'image' ? h('img', { src: `${API}/hk/media/${m.id}`, alt: '', width: 40, height: 40 }) : h('span', { class: 'att-ico' }, KIND_RU[m.kind][0]),
     h('div', { class: 'att-t' }, h('b', {}, m.name), h('small', {}, `${KIND_RU[m.kind]} · ${fmtSize(m.size)}`)),
@@ -1511,74 +1571,62 @@ function hkComposerCard(preset = null) {
   } }, 'Геолокация');
 
   const drawChan = () => chanBox.replaceChildren(...[['feed', 'В ленту'], ['chat', 'В чат']].map(([k, t]) => {
-    const off = k === 'feed' && st.audience !== 'all';
+    const off = k === 'feed' && A.st.audience !== 'all';
     return h('button', { class: 'chip ' + (st.channels.has(k) && !off ? 'on' : ''), disabled: off, style: off ? 'opacity:.4' : '', title: off ? 'В ленту можно отправить только всем' : '', onclick: () => { if (off) return toast('В ленту можно отправить только кнопкой «Всем»'); if (st.channels.has(k)) { if (st.channels.size > 1) st.channels.delete(k); } else st.channels.add(k); drawChan(); } }, t);
   }));
-  const people = h('div', { class: 'att-list' }), found = h('div', { class: 'att-list' });
-  const drawPeople = () => people.replaceChildren(...[...st.people].map(([id, p]) => h('button', { class: 'chip on', onclick: () => { st.people.delete(id); drawPeople(); } }, `${p.name} ×`)));
-  // Фильтр: роли, специальность и город сочетаются через «и». Пустой список = «любые». Число подходящих людей считает сервер.
-  const countEl = h('p', { class: 'muted' }); let ct;
-  const filterAud = () => ({ type: 'filter', roles: [...st.roles], adminRoleIds: st.roles.has('admin') ? [] : [...st.adminRoles], specialties: [...st.specs], cities: [...st.cities] });
-  const refreshCount = () => {
-    clearTimeout(ct);
-    const aud = st.audience === 'filter' ? filterAud() : null;
-    if (!aud) { countEl.textContent = ''; return; }
-    if (!aud.roles.length && !aud.adminRoleIds.length && !aud.specialties.length && !aud.cities.length) { countEl.textContent = 'Выберите хотя бы одно условие или используйте «Всем».'; return; }
-    countEl.textContent = 'Считаю…';
-    ct = setTimeout(async () => { try { const r = await api('POST', '/hk/audience/count', { audience: aud }); countEl.textContent = `Подходит человек: ${r.recipients}`; } catch (e) { countEl.textContent = ''; } }, 250);
-  };
-  const group = (title, hint, nodes) => h('div', { class: 'fgroup' }, h('label', {}, title), hint ? h('p', { class: 'muted' }, hint) : null, h('div', { class: 'att-list' }, nodes));
-  const toggleChip = (label, set, key, extra) => h('button', { class: 'chip ' + (set.has(key) ? 'on' : ''), onclick: () => { set.has(key) ? set.delete(key) : set.add(key); if (extra) extra(); drawAud(); } }, label);
-  const drawAud = () => {
-    audBox.replaceChildren(...[['all', 'Всем'], ['filter', 'По условиям'], ['users', 'Выбрать людей']].map(([k, t]) => h('button', { class: 'chip ' + (st.audience === k ? 'on' : ''), onclick: () => {
-      st.audience = k; if (k !== 'all') st.channels.delete('feed'); if (!st.channels.size) st.channels.add('chat');
-      drawChan(); drawAud(); } }, t)));
-    if (st.audience === 'filter') {
-      const f = st.facets;
-      const nodes = [group('Кто', 'Можно выбрать несколько. Если ничего не выбрано, подойдут все роли.', [['patient', 'Пациенты'], ['doctor', 'Врачи'], ['clinic', 'Медцентры'], ['admin', 'Все администраторы']].map(([k, t]) => toggleChip(t, st.roles, k)))];
-      if (!st.roles.has('admin') && f && f.adminRoles.length) nodes.push(group('Администраторы по ролям', 'Только выбранные роли администраторов.', f.adminRoles.map((r) => toggleChip(`${r.name} · ${r.n}`, st.adminRoles, r.id))));
-      if (!f) nodes.push(h('p', { class: 'muted' }, 'Загружаю списки…'));
-      else {
-        nodes.push(group('Специальность', f.specialties.length ? 'Только врачи и медцентры с этой специальностью. Не выбрано = любая.' : 'Специальности пока не указаны ни у кого.', f.specialties.map((x) => toggleChip(`${x.name} · ${x.n}`, st.specs, x.name))));
-        nodes.push(group('Город', f.cities.length ? 'Не выбрано = все города.' : 'Города пока не указаны ни у кого.', f.cities.map((x) => toggleChip(`${x.name} · ${x.n}`, st.cities, x.name))));
-      }
-      audExtra.replaceChildren(...nodes, countEl); refreshCount();
-    } else if (st.audience === 'users') {
-      const box = searchBox('ФИО, ID, телефон или почта', async (q) => {
-        if (!q) { found.replaceChildren(); return; }
-        const r = await act(() => api('GET', '/hk/recipients?q=' + encodeURIComponent(q))) || [];
-        found.replaceChildren(...(r.length ? r.map((p) => h('button', { class: 'chip', onclick: () => { if (st.people.size >= 500) return toast('Не больше 500 получателей'); st.people.set(p.id, p); drawPeople(); } }, `${p.name || 'Без имени'} · ${ROLE_RU[p.role] || p.role}${p.city ? ' · ' + p.city : ''}`)) : [h('p', { class: 'muted' }, 'Никого не найдено. Телефон вводите полностью, с «+».')]));
-      });
-      audExtra.replaceChildren(box, found, h('div', { class: 'muted' }, 'Выбрано:'), people); drawPeople();
-    } else audExtra.replaceChildren(h('p', { class: 'muted' }, 'Все активные пациенты, врачи, медцентры и администраторы. Только здесь доступна лента.'));
-  };
-  act(() => api('GET', '/hk/facets')).then((f) => { st.facets = f || { specialties: [], cities: [], adminRoles: [] }; if (st.audience === 'filter') drawAud(); });
   const payload = () => {
-    const audience = st.audience === 'all' ? { type: 'all' } : st.audience === 'filter' ? filterAud() : { type: 'users', ids: [...st.people.keys()] };
-    if (audience.type === 'filter' && !audience.roles.length && !audience.adminRoleIds.length && !audience.specialties.length && !audience.cities.length) throw new Error('Выберите хотя бы одно условие или «Всем»');
-    if (audience.type === 'users' && !audience.ids.length) throw new Error('Выберите получателей');
+    const audience = A.get();
     return { channels: [...st.channels], body: text.value.trim(), mediaIds: st.media.map((m) => m.id), location: st.location, audience };
   };
   const sendBtn = h('button', { class: 'btn primary', style: 'margin-top:12px', onclick: async () => {
     let body; try { body = payload(); } catch (e) { return toast(e.message); }
     const p = await act(() => api('POST', '/hk/messages/preview', body)); if (!p) return;
-    const nm = (set, list) => [...set].map((id) => (list || []).find((x) => x.id === id)?.name || id);
-    const aud = st.audience === 'all' ? 'Все участники' : st.audience === 'users' ? `Выбранные люди (${st.people.size})` : [
-      st.roles.size ? [...st.roles].map((r) => ROLE_RU[r] || r).join(', ') : 'Все роли',
-      !st.roles.has('admin') && st.adminRoles.size ? 'администраторы: ' + nm(st.adminRoles, st.facets?.adminRoles).join(', ') : '',
-      st.specs.size ? 'специальность: ' + [...st.specs].join(', ') : '', st.cities.size ? 'города: ' + [...st.cities].join(', ') : 'все города'].filter(Boolean).join('; ');
+    const aud = A.summary();
     const ok = await modal((close) => [h('h2', {}, 'Проверьте сообщение'), h('p', {}, h('b', {}, 'От имени: '), 'HealKap'),
       h('p', {}, h('b', {}, 'Куда: '), ['feed', 'chat'].filter((c) => st.channels.has(c)).map((c) => (c === 'chat' ? 'в чат' : 'в ленту')).join(' и ')), h('p', {}, h('b', {}, 'Кому: '), `${aud}. Получателей: ${p.recipients}`),
       body.body ? h('pre', { class: 'card' }, body.body) : null, st.media.length || st.location ? h('p', { class: 'muted' }, `Вложений: ${st.media.length}${st.location ? ', геолокация' : ''}`) : null,
       h('p', { class: 'muted' }, 'Отправленное нельзя отозвать из панели.'), h('div', { class: 'row' }, h('button', { class: 'btn danger', onclick: () => close(true) }, 'Отправить'), h('button', { class: 'btn', onclick: () => close(null) }, 'Отмена'))]);
     if (!ok) return;
     const r = await act(() => api('POST', '/hk/messages', { ...body, confirmToken: p.confirmToken, confirm: true }), 'Сообщение отправлено');
-    if (r) { text.value = ''; st.media = []; st.location = null; st.people.clear(); drawAtt(); if (preset?.onSent) preset.onSent(); else reload(); }
+    if (r) { text.value = ''; st.media = []; st.location = null; A.clear(); drawAtt(); if (preset?.onSent) preset.onSent(); else reload(); }
   } }, 'Предпросмотр и отправка');
-  drawChan(); drawAud(); drawAtt();
+  drawChan(); drawAtt();
   return h('div', { class: 'card' }, h('h2', {}, 'Сообщение от HealKap'), h('p', { class: 'muted' }, 'Отправляется от имени аккаунта HealKap. Можно приложить фото, видео, документ, аудио и геолокацию.'),
     text, h('div', { class: 'row', style: 'margin:8px 0' }, pickFile('Фото', 'image/*'), pickFile('Видео', 'video/*'), pickFile('Документ', '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods'), pickFile('Аудио', 'audio/*'), locBtn), attList,
     h('label', {}, 'Куда отправить'), chanBox, h('label', {}, 'Кому'), audBox, audExtra, sendBtn);
+}
+// Push-уведомление от суперадмина: приходит на телефон даже при закрытом приложении и сохраняется в «Уведомлениях».
+const PUSH_OPEN = [['notifications', 'Уведомления'], ['hk', 'Чат HealKap'], ['feed', 'Лента'], ['appointments', 'Записи'], ['schedule', 'График'], ['personal', 'Профиль']];
+function hkPushCard() {
+  const A = hkAudience();
+  const title = h('input', { type: 'text', maxlength: 80, placeholder: 'Заголовок, например «HealKap»' });
+  const text = h('textarea', { rows: 3, maxlength: 300, placeholder: 'Текст уведомления (до 300 символов)' });
+  const left = h('small', { class: 'muted' }, '300');
+  text.addEventListener('input', () => { left.textContent = String(300 - text.value.length); });
+  let open = 'notifications';
+  const openBox = h('div', { class: 'tabsub' });
+  const drawOpen = () => openBox.replaceChildren(...PUSH_OPEN.map(([k, t]) => h('button', { class: 'chip ' + (open === k ? 'on' : ''), onclick: () => { open = k; drawOpen(); } }, t)));
+  drawOpen();
+  const sendBtn = h('button', { class: 'btn primary', style: 'margin-top:12px', onclick: async () => {
+    let body; try {
+      if (!title.value.trim()) throw new Error('Введите заголовок');
+      if (!text.value.trim()) throw new Error('Введите текст');
+      body = { title: title.value.trim(), body: text.value.trim(), open, audience: A.get() };
+    } catch (e) { return toast(e.message); }
+    const p = await act(() => api('POST', '/hk/push/preview', body)); if (!p) return;
+    const ok = await modal((close) => [h('h2', {}, 'Проверьте уведомление'),
+      h('div', { class: 'push-pv' }, h('img', { src: 'assets/healkap-ava.jpg', alt: '', width: 38, height: 38 }), h('div', {}, h('b', {}, body.title), h('span', {}, body.body))),
+      h('p', {}, h('b', {}, 'Кому: '), `${A.summary()}. Получателей: ${p.recipients}`),
+      h('p', {}, h('b', {}, 'Откроет: '), PUSH_OPEN.find(([k]) => k === open)[1]),
+      h('p', { class: 'muted' }, 'Придёт на телефон даже при закрытом приложении — тем, кто разрешил уведомления. У остальных появится в «Уведомлениях». Отозвать нельзя.'),
+      h('div', { class: 'row' }, h('button', { class: 'btn danger', onclick: () => close(true) }, 'Отправить'), h('button', { class: 'btn', onclick: () => close(null) }, 'Отмена'))]);
+    if (!ok) return;
+    const r = await act(() => api('POST', '/hk/push', { ...body, confirmToken: p.confirmToken, confirm: true }), 'Уведомление отправлено');
+    if (r) { title.value = ''; text.value = ''; left.textContent = '300'; A.clear(); }
+  } }, 'Предпросмотр и отправка');
+  return h('div', { class: 'card' }, h('h2', {}, 'Push-уведомление'),
+    h('p', { class: 'muted' }, 'Всплывает на экране телефона, даже когда приложение закрыто. Нажатие откроет выбранный раздел.'),
+    field('Заголовок', title), field('Текст', text), left, h('label', {}, 'Что откроется при нажатии'), openBox, h('label', {}, 'Кому'), A.audBox, A.audExtra, sendBtn);
 }
 // Комментарии к посту HealKap: все, включая скрытые; скрыть/вернуть; ответить от имени HealKap.
 async function hkCommentsModal(post) {
@@ -1807,7 +1855,7 @@ const ACTION_RU = {
   'verify.set': 'Отметка проверки выдана', 'verify.unset': 'Отметка проверки снята', 'license.add': 'Добавлена лицензия', 'license.review': 'Лицензия проверена', 'record.create': 'Создана запись на приём', 'record.cancel': 'Запись на приём отменена', 'record.reschedule': 'Запись на приём перенесена',
   'settings.theme': 'Тема', 'settings.features': 'Отключение функций', 'settings.auth_methods': 'Способы регистрации', 'settings.panel_title': 'Заголовок панели', 'settings.panel_background': 'Фон панели', 'settings.admin_background': 'Фон панели админов', 'settings.background_upload': 'Загружен фон', 'settings.background_delete': 'Фон удалён',
   'maintenance.enable': 'Обслуживание включено', 'maintenance.disable': 'Обслуживание выключено', 'maintenance.allow': 'Доступ во время обслуживания изменён', 'platform.disable': 'Платформа отключена', 'platform.enable': 'Платформа включена', 'emergency.rollback': 'Откат настроек',
-  'announcement.publish': 'Объявление опубликовано', 'announcement.archive': 'Объявление снято', 'broadcast.send': 'Рассылка', 'hk.message.send': 'Сообщение от HealKap', 'hk.post.hide': 'Публикация HealKap скрыта', 'hk.post.restore': 'Публикация HealKap возвращена',
+  'announcement.publish': 'Объявление опубликовано', 'announcement.archive': 'Объявление снято', 'broadcast.send': 'Рассылка', 'hk.message.send': 'Сообщение от HealKap', 'hk.push.send': 'Push-уведомление', 'hk.post.hide': 'Публикация HealKap скрыта', 'hk.post.restore': 'Публикация HealKap возвращена',
   'deletion.received': 'Заявка на удаление данных', 'deletion.transition': 'Статус заявки на удаление', 'stats.report': 'Выгружен отчёт', 'audit.export': 'Выгружен журнал',
 };
 const actionRu = (a) => ACTION_RU[a] || ACTION_RU[a.replace(/\.[^.]+$/, '')] || a;

@@ -181,6 +181,46 @@ export default async function (app) {
     await pushToUsers(app, ids, { title: 'HealKap', body: text, tag: 'hk-' + postId, open: 'hk', kind: 'chat', group: 'chat-hk' });
   };
 
+  // ---- Push-уведомление от суперадмина: приходит на телефон даже при закрытом приложении и остаётся в «Уведомлениях». ----
+  const PUSH_OPEN = ['notifications', 'feed', 'hk', 'appointments', 'schedule', 'personal'];
+  const pushSchema = {
+    type: 'object', required: ['title', 'body', 'audience'], additionalProperties: false,
+    properties: { title: { type: 'string', minLength: 1, maxLength: 80 }, body: { type: 'string', minLength: 1, maxLength: 300 }, open: { enum: PUSH_OPEN }, audience: bodySchema.properties.audience },
+  };
+  const clean = (s) => String(s || '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim();
+  async function normPush(b) {
+    const title = clean(b.title), text = clean(b.body);
+    if (!title || !text) throw new HttpError(400, 'empty_message');
+    const n = await normalize({ channels: ['chat'], body: 'x', audience: b.audience });
+    return { title, text, open: b.open || 'notifications', audience: n.audience };
+  }
+  app.post('/panel/hk/push/preview', { preHandler: owner(), schema: { body: pushSchema } }, async (req) => {
+    const n = await normPush(req.body), c = await count(db, n.audience);
+    if (!c) throw new HttpError(400, 'no_recipients');
+    const exp = Date.now() + 10 * 60e3;
+    return { recipients: c, confirmToken: `${exp}.${digest(n, c, exp)}` };
+  });
+  app.post('/panel/hk/push', {
+    preHandler: owner({ stepup: true, noCooldown: true }),
+    schema: { body: { ...pushSchema, required: ['title', 'body', 'audience', 'confirmToken', 'confirm'], properties: { ...pushSchema.properties, confirmToken: { type: 'string', maxLength: 200 }, confirm: { type: 'boolean' }, reason: { type: 'string', maxLength: 500 } } } },
+  }, async (req) => {
+    requireConfirm(req.body, false);
+    const n = await normPush(req.body), c = await count(db, n.audience);
+    const [exp, sig] = req.body.confirmToken.split('.');
+    if (!c || !(Number(exp) > Date.now()) || !safeEqual(sig || '', digest(n, c, exp))) throw new HttpError(409, 'preview_mismatch');
+    const ids = await tx(db, async (q) => {
+      const { sql, args } = audSql(n.audience), k = args.length;
+      const rows = (await q.query(`INSERT INTO notifications(user_id, kind, title, body, open)
+        SELECT u.id, 'system', $${k + 1}, $${k + 2}, $${k + 3} FROM users u WHERE ${sql} RETURNING user_id`, [...args, n.title, n.text, n.open])).rows;
+      await audit(q, { req, action: 'hk.push.send', targetType: 'push', targetId: null, after: { audience: n.audience.type, recipients: rows.length, open: n.open, title: n.title, text: n.text } });
+      return rows.map((r) => r.user_id);
+    });
+    // Отправка на устройства — в фоне: служба уведомлений телефона сама покажет его и при закрытом приложении.
+    pushToUsers(app, ids, { title: n.title, body: n.text, tag: 'push-' + Date.now(), open: n.open, kind: 'admin' })
+      .catch((e) => app.log.warn({ err: e.message }, 'hk push'));
+    return { recipients: ids.length };
+  });
+
   // ---- Push-уведомления: устройство сообщает адрес подписки; одна подписка — одно устройство. ----
   app.get('/public/push-key', async () => ({ key: app.cfg.vapidPublicKey || null }));
   const b64 = { type: 'string', minLength: 10, maxLength: 200, pattern: '^[A-Za-z0-9_-]+=*$' };

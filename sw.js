@@ -1,5 +1,5 @@
 /* HealKap — сервис-воркер: работает офлайн, но код всегда берёт свежим из сети */
-const SHELL = 'hk-shell-v185', RUNTIME = 'hk-runtime-v3';
+const SHELL = 'hk-shell-v186', RUNTIME = 'hk-runtime-v3';
 const FILES = ['./', 'index.html', 'style.css', 'liquid.css', 'figma.css', 'responsive.css', 'i18n.js', 'app.js', 'messenger.js', 'cabinet.js', 'mypage.js', 'sheets.js', 'schedule.js', 'notifs.js', 'seller.js', 'auth.js', 'liquid.js', 'pwa.js', 'blur.js', 'maint.js', 'haptics.js', 'callsound.js',
   'assets/manifest.webmanifest', 'assets/icons/icon-192.png', 'assets/icons/icon-512.png', 'assets/icons/login-logo.png'];
 
@@ -44,6 +44,7 @@ self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (_) { d = { body: e.data ? e.data.text() : '' }; }
   const open = /^(feed|call|notifications|personal|schedule|appointments)$/.test(d.open || '') || /^chat:[0-9a-f-]{36}$/.test(d.open || '') ? d.open : 'hk';
   // Как в iMessage со скрытым текстом: имя (или «HealKap»), под ним «1 сообщение HealKap» / «1 уведомление HealKap».
+  // Push от суперадмина (kind admin) показывает свой заголовок и текст целиком.
   // Уведомления одного чата (и все системные) собираются в одно, счётчик растёт: «3 сообщения HealKap».
   const icon = typeof d.icon === 'string' && /^\/api\/app\/(profile-media|user-avatar)\//.test(d.icon) ? d.icon : 'assets/icons/icon-192.png';
   const word = (n, a, b, c) => n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? b : c;
