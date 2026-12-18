@@ -1431,14 +1431,18 @@ const prepareImage = async (file) => {
 };
 
 // «Фон и блоки» — всё оформление фона в одной карточке (только суперадмин).
-// Сверху выбирается, чей фон меняем: приложение (все экраны и профили всех ролей, публичные страницы), панель (своя)
-// или панель администраторов. Фон один для дневной и ночной темы: поверх фото кладётся подложка по его яркости, чтобы
+// Сверху выбирается, чей фон меняем: панель (своя), панель администраторов или приложение (все экраны и профили
+// всех ролей, публичные страницы). Фон один для дневной и ночной темы: поверх фото кладётся подложка по его яркости, чтобы
 // текст читался (днём светлая, ночью тёмная). Галерея: сюда загружаются фото (можно несколько сразу), нажатие на фото
 // ставит его фоном; фото хранятся, пока их не удалят. Живой образец показывает фон с блоком поверх него.
 // Ползунки общие для всей платформы: видно сразу при движении, сохраняется для всех, когда ползунок отпущен.
 function lookCard(s) {
   const IMG = /^\/api\/public\/background\/[0-9a-f-]{36}$/;
   const T = {
+    panel: { name: 'Панель', hint: 'Фон вашей панели.', get: () => state.me.panelBg || '',
+      put: async (u) => { if (!await act(() => api('PUT', '/settings/panel-background', { url: u }))) return false; state.me.panelBg = u; applyPanelBg(u); return true; } },
+    admins: { name: 'Панель админов', hint: 'Фон панели у администраторов.', get: () => (state.me.adminPanelBg ?? state.me.panelBg) || '',
+      put: async (u) => { if (!await act(() => api('PUT', '/settings/admin-background', { url: u }))) return false; state.me.adminPanelBg = u; return true; } },
     app: { name: 'Приложение', hint: 'Все экраны и профили всех ролей в приложении и публичные страницы. Увидят все пользователи.',
       get: () => (s.theme.night && s.theme.night.type === 'image' ? s.theme.night.value : ''),
       put: async (u) => {
@@ -1447,12 +1451,8 @@ function lookCard(s) {
         if (!await act(() => api('PUT', '/settings/theme', { day: b, night: b, reason: r }))) return false;
         s.theme.day = b; s.theme.night = b; return true;
       } },
-    panel: { name: 'Панель', hint: 'Фон вашей панели.', get: () => state.me.panelBg || '',
-      put: async (u) => { if (!await act(() => api('PUT', '/settings/panel-background', { url: u }))) return false; state.me.panelBg = u; applyPanelBg(u); return true; } },
-    admins: { name: 'Панель админов', hint: 'Фон панели у администраторов.', get: () => (state.me.adminPanelBg ?? state.me.panelBg) || '',
-      put: async (u) => { if (!await act(() => api('PUT', '/settings/admin-background', { url: u }))) return false; state.me.adminPanelBg = u; return true; } },
   };
-  let cur = 'app', items = [];
+  let cur = 'panel', items = [];
   const tabs = h('div', { class: 'tabsub lk-tabs' }), hint = h('p', { class: 'muted lk-hint' });
   const mock = h('div', { class: 'lk-mock' }, h('b', {}, 'Блок'), h('small', {}, 'Так выглядят блоки, меню и окна'), h('span', { class: 'lk-pill' }, 'Кнопка'));
   const empty = h('span', { class: 'lk-empty' }, 'Без фото — сплошной фон');
@@ -1464,7 +1464,7 @@ function lookCard(s) {
   const L = () => looks[cur];
   const paintMock = () => { const l = L(); mock.style.background = `rgba(28,28,30,${l.dim / 100})`; mock.style.webkitBackdropFilter = mock.style.backdropFilter = l.blur ? `blur(${l.blur}px)` : 'none'; paintPv(); };
   // где стоит фото: «Приложение · ночь», «Панель · день» …
-  const SHORT = { app: 'Приложение', panel: 'Панель', admins: 'Админы' };
+  const SHORT = { panel: 'Панель', admins: 'Админы', app: 'Приложение' };
   const usedIn = (u) => Object.keys(T).filter((k) => T[k].get() === u).map((k) => SHORT[k]);
   const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true, style: 'display:none' });
   const addTile = h('button', { class: 'lk-add', type: 'button', 'aria-label': 'Загрузить фото в галерею', onclick: () => file.click() }, h('span', {}, '+'), h('small', {}, 'Загрузить'));
