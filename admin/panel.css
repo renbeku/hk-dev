@@ -828,3 +828,52 @@ html:not(#_i1):not(#_i2) .chip:not(.pages > .chip) { background:rgba(118,118,128
 html:not(#_i1):not(#_i2) .chip.on:not(.pages > .chip) { background:rgba(255,255,255,.26) !important; border-color:rgba(255,255,255,.3) !important; color:#fff !important; }
 /* Окна поверх страницы всегда плотные — не просвечивают при любом «Затемнении блоков». */
 html:not(#_i1):not(#_i2):not(#_i3) .modal > div { background:rgba(28,28,30,.97) !important; }
+
+/* ===== HealKap Glass — дизайн всей платформы (как в приложении, см. docs/BUTTONS.md) =====
+   «Контурное стекло»: чёрный фон, блоки почти без заливки — тонкая светлая обводка и блики на углах (сверху слева и снизу справа).
+   Без теней. Синий — главные кнопки и выбранное (синяя обводка), зелёный — включённое, красный — удаление.
+   С фото-фоном блоки затемняются ползунком «Затемнение блоков» (--pm-a). */
+:root {
+  --g-line:rgba(255,255,255,.2); --g-glint:rgba(255,255,255,.95);
+  --g-rim:radial-gradient(110px 56px at 0 0, var(--g-glint), rgba(255,255,255,0) 75%),
+          radial-gradient(110px 56px at 100% 100%, rgba(255,255,255,.8), rgba(255,255,255,0) 75%),
+          linear-gradient(var(--g-line), var(--g-line));
+  --g-rim-s:radial-gradient(30px 26px at 18% 12%, var(--g-glint), rgba(255,255,255,0) 80%),
+          radial-gradient(30px 26px at 82% 88%, rgba(255,255,255,.75), rgba(255,255,255,0) 80%),
+          linear-gradient(var(--g-line), var(--g-line));
+  --g-fill:rgba(255,255,255,.025); --g-fill2:rgba(255,255,255,.05); --g-sheet:rgba(12,12,14,.97); --g-sep:rgba(255,255,255,.14);
+}
+:root.panel-photo { --g-fill:rgba(6,6,8,var(--pm-a)); --g-fill2:rgba(255,255,255,.07); }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) { --glass:var(--g-fill); --glass-strong:var(--g-fill); --card2:var(--g-fill2); --sep:var(--g-sep); --stroke:transparent; }
+:where(.card, .banner, .menu-item, .row-card, .btn, header.top .top-btn, .chip, .modal > div) { position:relative; }
+/* обводка с бликами: 1 px по краю */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.card, nav.tabs, .modal > div, .banner, .menu-item, .row-card, .btn, header.top .top-btn, .chip:not(.pages > .chip))::after {
+  content:''; position:absolute; inset:0; border-radius:inherit; padding:1px; pointer-events:none; background:var(--rim, var(--g-rim));
+  -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.btn, header.top .top-btn, .chip) { --rim:var(--g-rim-s); }
+/* блоки: прозрачные, без рамок и теней */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.card, .banner, .menu-item, .row-card) { background:var(--g-fill) !important; border-color:transparent !important; box-shadow:none !important; }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) nav.tabs { background:rgba(0,0,0,.88) !important; border-color:transparent !important; box-shadow:none !important; }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .modal > div { background:var(--g-sheet) !important; border-color:transparent !important; box-shadow:none !important; }
+/* кнопки: серая — прозрачная капсула с обводкой; синяя и красная — сплошной цвет */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .btn { background:transparent !important; border-color:transparent !important; box-shadow:none !important; color:#fff; }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .btn.primary { background:var(--hk-accent) !important; --g-line:rgba(255,255,255,.28); }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .btn.danger { background:var(--hk-danger) !important; --g-line:rgba(255,255,255,.28); }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) header.top .top-btn { background:transparent !important; border-color:transparent !important; box-shadow:none !important; }
+/* чипы и варианты: капсула с обводкой, выбранный — синяя обводка */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .chip:not(.pages > .chip) { background:transparent !important; border-color:transparent !important; box-shadow:none !important; color:rgba(255,255,255,.85); }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .chip.on:not(.pages > .chip) { background:transparent !important; color:#fff !important; --rim:linear-gradient(var(--hk-accent), var(--hk-accent)); }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .chip.on:not(.pages > .chip)::after { padding:1.5px; }
+/* поля ввода: прозрачные с тонкой обводкой, курсор синий */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select) { background:transparent !important; border:1px solid rgba(255,255,255,.22) !important; caret-color:var(--hk-accent); }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select):focus { border-color:var(--hk-accent) !important; outline:none; }
+/* переключатели — как в iOS */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) input[type=checkbox]:not(:checked) { background:rgba(120,120,128,.32) !important; }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) input[type=checkbox]:checked { background:var(--hk-green) !important; }
+/* ползунки «Фон и блоки»: дорожка тонкая, синяя заливка */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .lk-track .blur-range::-webkit-slider-runnable-track { background:linear-gradient(90deg, var(--hk-accent) 0 var(--p, 0%), rgba(120,120,128,.32) var(--p, 0%)); }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .lk-add { background:transparent !important; box-shadow:inset 0 0 0 1px var(--g-line); }
+/* вкладки-кнопки внутри страницы (Регистрации / Изменения данных …): выбранная — синяя обводка, как у чипов */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .tabsub:not(.pages) > .btn.primary { background:transparent !important; --rim:linear-gradient(var(--hk-accent), var(--hk-accent)); }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .tabsub:not(.pages) > .btn.primary::after { padding:1.5px; }
