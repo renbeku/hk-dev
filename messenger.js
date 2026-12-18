@@ -830,11 +830,12 @@
   const sheet = $('attachSheet');
   const GALLERY = [];
   const RECENT = [];
-  let attTab = 'gallery', docFilter = 'all', selected = [], myPos = null;
+  let attTab = 'mydocs', docFilter = 'all', selected = [], myPos = null;
 
-  function openSheet(tab = 'gallery') {
+  function openSheet(tab = 'mydocs') {
     sheet.classList.add('open'); $('attBackdrop').classList.add('open');
     selected = []; $('attCaption').value = ''; setAttTab(tab);
+    if (window.loadMyDocs) window.loadMyDocs();
   }
   function closeSheet() { sheet.classList.remove('open'); $('attBackdrop').classList.remove('open'); selected = []; syncSel(); }
 
@@ -842,7 +843,7 @@
     attTab = tab;
     sheet.querySelectorAll('[data-tab-att]').forEach(b => b.classList.toggle('on', b.dataset.tabAtt === tab));
     sheet.querySelectorAll('.att-pane').forEach(p => p.classList.toggle('active', p.dataset.pane === tab));
-    const t = { gallery: ['Галерея', 'Фото и видео'], mydocs: ['Мои документы', 'Снимки, фото и файлы из медкарты'], file: ['Файл', 'Отправка документов'], geo: ['Локация', 'Поделиться местоположением'] }[tab];
+    const t = { gallery: ['Галерея', 'Фото и видео'], mydocs: ['Мои документы', 'Снимки, фото и файлы'], file: ['Файл', 'Отправка документов'], geo: ['Локация', 'Поделиться местоположением'] }[tab];
     $('attTitle').textContent = t[0]; $('attSub').textContent = t[1];
     $('attDevice').style.visibility = tab === 'gallery' ? 'visible' : 'hidden';
     if (tab !== 'gallery' && tab !== 'mydocs') { selected = []; }
@@ -965,13 +966,15 @@
   });
   $('fileMediaDoc').addEventListener('change', e => { const f = e.target.files[0]; if (f && isSrv()) { srvSendFile(active, f, 'doc'); e.target.value = ''; return closeSheet(); } if (f) push({ me: true, type: 'doc', name: f.name, size: f.size, url: URL.createObjectURL(f) }); e.target.value = ''; closeSheet(); });
   $('fileDoc').addEventListener('change', e => { const f = e.target.files[0]; if (f && isSrv()) { srvSendFile(active, f, 'doc'); e.target.value = ''; return closeSheet(); } if (f) { push({ me: true, type: 'doc', name: f.name, size: f.size, url: URL.createObjectURL(f) }); RECENT.unshift({ name: f.name, size: f.size, date: 'сейчас' }); } e.target.value = ''; closeSheet(); });
-  $('fileUpload').addEventListener('change', e => {
-    const f = e.target.files[0]; if (!f) return;
-    const img = f.type.startsWith('image');
-    MYDOCS.unshift({ kind: img ? 'photo' : 'file', src: img ? URL.createObjectURL(f) : null, name: f.name, size: f.size, date: 'сегодня' });
-    selected = selected.map(x => x.src === 'd' ? { ...x, key: x.key + 1 } : x);
-    e.target.value = ''; docFilter = 'all'; renderDocs(); syncSel(); window.cabSync && cabSync(); toast('Документ добавлен в «Мои документы»');
+  $('fileUpload').addEventListener('change', async e => {
+    const files = [...e.target.files]; if (!files.length) return;
+    e.target.value = ''; docFilter = 'all';
+    selected = selected.filter(x => x.src !== 'd'); syncSel();   // список обновится с сервера — номера документов сдвинутся
+    toast('Загружаем в «Мои документы»…');
+    const ok = await window.uploadMyDocs(files);
+    toast(ok ? 'Документ добавлен в «Мои документы»' : 'Не удалось добавить: подходят фото, PDF и документы до 15 МБ');
   });
+  window.attDocsSync = () => { if (sheet.classList.contains('open') && attTab === 'mydocs') { renderDocs(); syncSel(); } };
 
   /* ---------- calls ---------- */
   const call = $('call');
