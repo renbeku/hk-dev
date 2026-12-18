@@ -31,6 +31,7 @@
 <link rel="stylesheet" href="liquid.css">
 <link rel="stylesheet" href="figma.css">
 <link rel="stylesheet" href="responsive.css">
+<script src="blur.js"></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -208,6 +209,7 @@
 
         <div class="set-group glass">
           <button class="set-row" data-set="lang"><span class="set-ico"><svg><use href="#i-globe"/></svg></span><b>Язык</b><small id="langVal">Русский</small><svg class="row-chev"><use href="#i-chev"/></svg></button>
+          <button class="set-row" id="themeRow"><span class="set-ico"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17" /><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/></g></svg></span><b>Оформление</b><small id="themeVal">Как на iPhone</small><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row" data-set="region"><span class="set-ico"><svg><use href="#i-pin"/></svg></span><b>Регион</b><small id="regVal">Ереван</small><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row" data-action="cab" data-cab="personal"><span class="set-ico"><svg><use href="#i-idcard"/></svg></span><b>Изменить данные</b><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row" data-set="security"><span class="set-ico"><svg><use href="#i-lock"/></svg></span><b>Пароль и безопасность</b><svg class="row-chev"><use href="#i-chev"/></svg></button>
@@ -580,7 +582,6 @@
 <script src="seller.js"></script>
 <script src="auth.js"></script>
 <script src="liquid.js"></script>
-<script src="blur.js"></script>
 <script src="pwa.js"></script>
 </body>
 </html>

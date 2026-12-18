@@ -1797,10 +1797,18 @@ function maintCard(s, reload) {
     h('p', { class: 'muted' }, 'Эти аккаунты входят в приложение и пользуются им, пока у остальных идут работы.'),
     list, q, found);
 }
+// Оформление на этом устройстве: «Как на iPhone» (по теме телефона), «Дневная», «Ночная» — как в приложении.
+function themeCard() {
+  const box = h('div', { class: 'tabsub' });
+  const draw = () => box.replaceChildren(...[['auto', 'Как на iPhone'], ['light', 'Дневная'], ['dark', 'Ночная']].map(([k, t]) =>
+    h('button', { class: 'chip ' + (window.hkThemeMode && window.hkThemeMode() === k ? 'on' : ''), onclick: () => { if (window.hkThemeMode) window.hkThemeMode(k); draw(); } }, t)));
+  draw();
+  return h('div', { class: 'card' }, h('h2', {}, 'Оформление'), h('p', { class: 'muted' }, 'Как в настройках iPhone: дневная — светлая, ночная — тёмная. «Как на iPhone» переключается вместе с оформлением телефона.'), box);
+}
 async function pgSettings(el) {
   const s = await api('GET', '/settings');
-  el.append(panelTitleCard(), lockCard(), panelBgCard(), adminBgCard());
-  if (own(state.me)) el.append(blurCard());
+  // Фоны-картинки, размытие и затемнение больше не показываются: оформление как в настройках iPhone, фон сплошной.
+  el.append(themeCard(), panelTitleCard(), lockCard());
   if (own(state.me)) el.append(await hkPageCard());
   // Фон платформы (дневной и ночной): те же карточки, что и у фона панели. Видят все пользователи, поэтому нужна причина.
   const theme = { day: s.theme.day, night: s.theme.night };
@@ -1819,7 +1827,6 @@ async function pgSettings(el) {
     });
     return h('div', { class: 'card' }, h('h2', {}, 'Фон платформы'), h('div', { class: 'row' }, pick, h('button', { class: 'btn', onclick: async () => { const u = await pickOldBg(); if (u) { const b = { type: 'image', value: u }; save(b, b, 'Фон сохранён'); } } }, 'Фоны на сервере'), file), pv);
   };
-  el.append(platformCard());
   // Регистрация новых пользователей в приложении (логин и пароль, позже — телефон). Вход уже зарегистрированных не меняется.
   const regOn = (s.authMethods || { phoneRegistration: true }).phoneRegistration !== false;
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Регистрация'),
