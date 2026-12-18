@@ -1707,3 +1707,114 @@ html.platform-photo:not(#_i1):not(#_i2):not(#_i3) .fixhead{background:none;borde
 /* Шторки и окна поверх экрана всегда плотные (как в iOS) — не просвечивают при любом «Затемнении блоков», иначе под ними
    виден экран и текст не читается. */
 html:not(#_i1):not(#_i2):not(#_i3):not(#_i4) :is(.bk,.att,.sheet){background:rgba(28,28,30,.97)!important}
+
+/* ===== HealKap Glass — дизайн всей платформы (см. docs/BUTTONS.md) =====
+   «Контурное стекло»: чёрный фон, блоки почти без заливки — тонкая светлая обводка и блики на скруглённых углах
+   (сверху слева и снизу справа). Без теней. Цвет только по делу: синий var(--hk-accent) — главные кнопки, свои сообщения,
+   выбранный вариант (синяя обводка); зелёный — включённые переключатели; красный — удаление.
+   С фото-фоном блоки затемняются ползунком «Затемнение блоков» (--pm-a), обводка и блики остаются. */
+:root{
+  --g-line:rgba(255,255,255,.2);                       /* ровная часть обводки */
+  --g-glint:rgba(255,255,255,.95);                     /* блик на углах */
+  --g-rim:radial-gradient(110PX 56PX at 0 0,var(--g-glint),rgba(255,255,255,0) 75%),
+          radial-gradient(110PX 56PX at 100% 100%,rgba(255,255,255,.8),rgba(255,255,255,0) 75%),
+          linear-gradient(var(--g-line),var(--g-line));
+  --g-rim-s:radial-gradient(30PX 26PX at 18% 12%,var(--g-glint),rgba(255,255,255,0) 80%),
+          radial-gradient(30PX 26PX at 82% 88%,rgba(255,255,255,.75),rgba(255,255,255,0) 80%),
+          linear-gradient(var(--g-line),var(--g-line));
+  --g-fill:rgba(255,255,255,.025);                     /* блоки на чёрном */
+  --g-fill2:rgba(255,255,255,.05);                     /* поля и кнопки внутри блоков */
+  --g-sheet:rgba(12,12,14,.97);                        /* шторки и окна — плотные, чтобы читалось */
+  --g-sep:rgba(255,255,255,.14);                       /* разделители строк */
+}
+:root.platform-photo{--g-fill:rgba(6,6,8,var(--pm-a));--g-fill2:rgba(255,255,255,.07)}
+/* все стеклянные элементы получают обводку с бликами */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5),html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) *{--rim:var(--g-rim)}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5){--ios-card:var(--g-fill);--ios-card2:var(--g-fill2);--ios-nav:rgba(0,0,0,.88);--ios-sep:var(--g-sep);--hair:var(--g-sep);
+  --pm-fill:var(--g-fill);--pm-strong:var(--g-sheet);--pm-nav:rgba(0,0,0,.88);--pm-chip:transparent;--pm-round:transparent;
+  --card-fill:var(--g-fill);--frost:var(--g-fill);--glass:var(--g-fill);--glass-strong:var(--g-fill)}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5).platform-photo{--ios-nav:rgba(0,0,0,max(.55,var(--pm-a)))}
+/* обводка-маска: 1 px по краю элемента */
+:where(.chip,.sh-x,.att-x,.au-cta,.st-btn,.appt-btn,.pd-buy,.empty){position:relative}
+/* у круглых кнопок и чипов блики меньше */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.icon-btn,.round,.c-btn,.call-pill,.chip,.att-x,.sh-x,.more,.pd-fav,.add-cart,.p-fav,.seg-btn,.att-head>button,.story img){--rim:var(--g-rim-s)}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.glass,.frost:not(.chat-head):not(.c-field):not(.toast),.att,.lens)::before,
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.chip:not(.glass),.att-x,.sh-x,.au-cta,.st-btn,.appt-btn,.pd-buy,.bk,.sheet,.empty:not(.glass):not(.frost))::after{
+  content:'';position:absolute;inset:0;border-radius:inherit;padding:1PX;pointer-events:none;background:var(--rim);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);opacity:1;transform:none;display:block}
+/* блоки: прозрачные, без рамок и теней — только обводка с бликами */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.glass,.frost,.set-group,.pi,.product,.post,.review,.chat-item,.doc,.story,.empty,.verified,.rating,.svc,.org-docs,
+  .sch-day,.sch-appt,.ct-item,.ct-sum,#attDocs,#recentFiles,#geoPlaces,#cabDocs,#favList,.st-list,.search-field,.c-field,.seg,.tabs){
+  background:var(--g-fill)!important;border-color:transparent!important;box-shadow:none!important}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.empty:not(.glass):not(.frost)){border:0!important}
+/* шапка чата и нижнее меню — тёмное стекло, чтобы под ними не мешал текст ленты */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.bottom-nav,.chat-head.glass){background:var(--ios-nav)!important}
+/* разделители строк в группах */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.set-row+.set-row::after,.tg-row+.tg-row::before){background:var(--g-sep)!important}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .pi-row+.pi-row,html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .pi>.pi-row~.pi-row{border-color:var(--g-sep)!important}
+
+/* круглые кнопки (назад, ещё, фильтры, сердце, закрыть): прозрачные, обводка с бликами, белая иконка */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.icon-btn.glass,.round.glass,.call-pill.glass,.c-btn.glass:not(.is-send),.att-x,.sh-x,.more,.pd-fav,.p-fav:not(.on):not(.liked),.add-cart:not(.added),.att-head>button){
+  background:transparent!important;border-color:transparent!important;box-shadow:none!important}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .set-ico{background:transparent!important;box-shadow:inset 0 0 0 1PX var(--g-line)!important}
+
+/* главная (синяя) кнопка: сплошной синий, белый текст, блики по краю */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.au-cta,.st-btn.st-blue,.pd-buy,.appt-btn.blue.ct-main:not(:disabled),.appt-btn.blue.ct-go,.ct-done .appt-btn.blue,.pill.primary,.bk-ok,.c-btn.is-send,.sh-form button:not(:disabled)){
+  background:var(--hk-accent)!important;color:#fff!important;border:0!important;box-shadow:none!important;--g-line:rgba(255,255,255,.28)}
+/* красная кнопка (удаление, отказ, завершить звонок) */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.appt-btn.danger.filled,.call-actions .ca.end svg){background:var(--hk-danger)!important;border:0!important;box-shadow:none!important}
+/* серая кнопка: прозрачная капсула с обводкой */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.st-btn:not(.st-blue),.appt-btn:not(.blue):not(.danger),.pill.glass:not(.primary):not(.bk-ok)){background:transparent!important;border-color:transparent!important;box-shadow:none!important}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.appt-btn,.st-btn):disabled{opacity:.4}
+
+/* чипы и варианты выбора: капсула с обводкой; выбранный — синяя обводка */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.chip,.seg-btn,.att-tabs span){background:transparent!important;box-shadow:none!important;text-shadow:none!important}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.chip.on,.chip.active,.att-tabs button.on span){--rim:linear-gradient(var(--hk-accent),var(--hk-accent));color:#fff!important}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.chip.on,.chip.active,.att-tabs button.on span)::before,html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .chip.on:not(.glass)::after{padding:1.5PX!important}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) #screen-search .chips .chip:not(.on){color:rgba(255,255,255,.85)!important}
+/* сегменты (Предстоящие / Прошедшие и т. п.): капсула, выбранный сегмент — синяя обводка */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .seg-btn{border-radius:999PX;color:rgba(255,255,255,.62)!important;font-weight:500}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .seg-btn.on{color:#fff!important;font-weight:600;box-shadow:inset 0 0 0 1.5PX var(--hk-accent)!important}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) #apptSeg .seg-btn.on{box-shadow:inset 0 0 0 1.5PX var(--hk-accent)!important}
+
+/* переключатели — как в iOS: выключен — тёмно-серый, включён — зелёный, белый ползунок */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .switch{background:rgba(120,120,128,.32)!important}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .switch.on{background:var(--hk-green)!important}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .switch::after{background:#fff!important}
+
+/* поля ввода: в группе — прозрачные, у отдельных полей — капсула с обводкой; курсор синий */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(input,textarea){caret-color:var(--hk-accent)}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .pi-row :is(input,textarea,select){background:transparent!important}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .sh-form input{background:transparent!important;border:0!important;box-shadow:inset 0 0 0 1PX var(--g-line)!important;border-radius:999PX}
+
+/* чат: чужие сообщения — контурные пузыри с хвостиком, свои — синие */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) #screen-chat .messages .msg.them:not(.is-media):not(.t-photo):not(.t-video){background:#000!important;box-shadow:inset 0 0 0 1PX rgba(255,255,255,.34)!important}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) #screen-chat .messages .msg.them:is(.t-doc,.t-geo){background:#000!important}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5).platform-photo #screen-chat .messages .msg.them:not(.is-media):not(.t-photo):not(.t-video){background:#060608!important}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) #screen-chat .messages .msg.me:not(.is-media):not(.t-photo):not(.t-video){background:var(--hk-accent)!important}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) #screen-chat .messages .msg:not(.t-photo):not(.t-video).tail:not(.is-media).them::before{-webkit-mask:none!important;mask:none!important;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 13.6'%3E%3Cpath d='M4.6 0C4.6 5 4 9 2.2 12.2C1.8 13 2.6 13.6 3.4 13.1C6.5 11 9.5 7.5 14 6V0Z' fill='black'/%3E%3Cpath d='M4.6 0C4.6 5 4 9 2.2 12.2C1.8 13 2.6 13.6 3.4 13.1C6.5 11 9.5 7.5 14 6' fill='none' stroke='white' stroke-opacity='.34' stroke-width='.9'/%3E%3C/svg%3E") center/100% 100% no-repeat!important;bottom:-7PX!important}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5).platform-photo #screen-chat .messages .msg:not(.t-photo):not(.t-video).tail:not(.is-media).them::before{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 13.6'%3E%3Cpath d='M4.6 0C4.6 5 4 9 2.2 12.2C1.8 13 2.6 13.6 3.4 13.1C6.5 11 9.5 7.5 14 6V0Z' fill='%23060608'/%3E%3Cpath d='M4.6 0C4.6 5 4 9 2.2 12.2C1.8 13 2.6 13.6 3.4 13.1C6.5 11 9.5 7.5 14 6' fill='none' stroke='white' stroke-opacity='.34' stroke-width='.9'/%3E%3C/svg%3E") center/100% 100% no-repeat!important;opacity:1}
+/* поле сообщения — капсула с обводкой, круглая синяя кнопка «Отправить» */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) #screen-chat .composer .c-field{background:transparent!important}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) #screen-chat .composer .c-btn.is-send{background:var(--hk-accent)!important}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.m-day span,.m-status){text-shadow:none!important}
+
+/* шторки: ручка сверху, круглый ✕ слева, заголовок по центру, действие справа */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.bk,.att,.sheet){background:var(--g-sheet)!important;box-shadow:none!important}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.bk,.sheet)::after{border-bottom-left-radius:0;border-bottom-right-radius:0}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .att-grip{background:rgba(255,255,255,.35)!important}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .sh-head{display:grid!important;grid-template-columns:44PX 1fr 44PX;align-items:center;gap:8PX;padding:8PX 14PX 12PX!important}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .sh-head>b{grid-column:2;grid-row:1;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .sh-head>#shClose{grid-column:1;grid-row:1}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .sh-head>.sh-clear{grid-column:3;grid-row:1;justify-self:end;white-space:nowrap}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .sh-head>.sh-clear:not([hidden]){grid-column:2/4;justify-self:end}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .sh-head:has(.sh-clear:not([hidden]))>b{grid-column:2;text-align:center}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .bk-head>#bkClose{order:-1}
+
+/* закреплённая шапка экрана: сплошной чёрный (без фото), под ней уходит список */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5):not(.platform-photo) .fixhead{background:#000;border-image:linear-gradient(#000 0 0) fill 0/0/0 60PX}
+/* всплывающие подсказки и меню */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.toast){background:rgba(0,0,0,.8)!important;box-shadow:none!important}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(#cabDocChips,#docChips) .chip.on{box-shadow:inset 0 0 0 1.5PX var(--hk-accent)!important;border-radius:999PX}
