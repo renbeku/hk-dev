@@ -817,3 +817,6 @@ html.hk-light .lk-bub { color:#000; }
 /* образец показывает цвета как есть (дневная тема панели его не переворачивает) */
 html.hk-light .lk-pv { filter:invert(1) hue-rotate(180deg) !important; }
 .lk-pv.day { background-color:#f2f2f7; } .lk-pv.day .lk-empty { color:rgba(60,60,67,.6); }
+.lk-sl-r { display:flex; align-items:center; gap:10px; }
+.lk-auto { padding:4px 12px; font-size:13px; min-height:0; }
+.lk-sl-note { margin:2px 0 0; font-size:12px; }

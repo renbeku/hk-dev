@@ -188,8 +188,15 @@ export default async function (app) {
     const sc = (await db.query(`SELECT value FROM platform_settings WHERE key = 'staff_chat'`)).rows[0]?.value;
     return { head: !!req.auth.head, title: ap?.title || '', staffChat: sc?.enabled !== false, id: req.auth.user.id, role: req.auth.user.role, name: req.auth.user.display_name, avatarUrl: av ? `/api/panel/avatar/${req.auth.user.id}?v=${av.v}` : null, permissions: req.auth.perms, cooldownUntil: cd.rows[0]?.global_lock_until ?? null,
       panelTitle: (await db.query(`SELECT value->>'text' AS t FROM platform_settings WHERE key = 'panel_title'`)).rows[0]?.t ?? '',
-      blur: Number((await db.query(`SELECT value->>'px' AS px FROM platform_settings WHERE key = 'blur'`)).rows[0]?.px) || 0,
-      dim: (await db.query(`SELECT (value->>'pct')::int AS pct FROM platform_settings WHERE key = 'dim'`)).rows[0]?.pct ?? 58,
+      ...(await (async () => {
+        // вид блоков и фона: у приложения, панели суперадмина и панели админов — свой; не задан — как у предыдущего
+        const get = async (k) => (await db.query(`SELECT value FROM platform_settings WHERE key = $1`, [k])).rows[0]?.value ?? null;
+        const appL = { blur: Number((await get('blur'))?.px) || 0, dim: (await get('dim'))?.pct ?? 58, scrim: (await get('scrim'))?.pct ?? null };
+        const pl = (await get('panel_look')) || {};
+        const panel = { ...appL, ...(pl.panel || {}) }, admins = { ...panel, ...(pl.admins || {}) };
+        const mine = req.auth.user.role === 'superadmin' ? panel : admins;
+        return { blur: mine.blur, dim: mine.dim, scrim: mine.scrim ?? null, ...(req.auth.user.role === 'superadmin' ? { looks: { app: appL, panel, admins } } : {}) };
+      })()),
       ...(await (async () => {
         // фоны панели: ночной и дневной (дневной не задан — как ночной); у админов — свои, если суперадмин их поставил
         const get = async (k) => (await db.query(`SELECT value FROM platform_settings WHERE key = $1`, [k])).rows[0]?.value ?? null;
