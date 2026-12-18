@@ -79,32 +79,26 @@
   window.addEventListener('load', run);
 })();
 
-/* Дневная и ночная тема — по фону, который поставил суперадмин: светлый фон → дневная (светлые блоки, тёмный текст),
-   тёмный фон → ночная. Яркость фона считается по уменьшенной копии картинки. Тема запоминается на устройстве,
-   чтобы при запуске сразу показать нужную. */
+/* Дневная и ночная тема — как в настройках iPhone. Выбор на устройстве («Настройки» → «Оформление»):
+   auto — как на iPhone (светлое оформление телефона → дневная, тёмное → ночная), light — дневная, dark — ночная.
+   Ночная: чёрный фон, тёмно-серые блоки #1c1c1e, белый текст. Дневная: светло-серый фон #f2f2f7, белые блоки, чёрный текст.
+   На <html> ставится класс hk-light (дневная); фон — сплошной, без картинки. */
 (function () {
-  var root = document.documentElement, KEY = 'hk_theme';
-  function set(light) { root.classList.toggle('hk-light', !!light); try { light ? localStorage.setItem(KEY, 'light') : localStorage.removeItem(KEY); } catch (_) {} }
-  function hexLum(c) {
-    var m = /^#([0-9a-f]{3}|[0-9a-f]{6})\b/i.exec(c); if (!m) return null; var h = m[1]; if (h.length === 3) h = h.replace(/./g, '$&$&');
-    var n = parseInt(h, 16); return (0.2126 * (n >> 16 & 255) + 0.7152 * (n >> 8 & 255) + 0.0722 * (n & 255)) / 255;
+  var root = document.documentElement, KEY = 'hk_theme_mode', mq = window.matchMedia ? matchMedia('(prefers-color-scheme: light)') : null;
+  function mode() { try { var m = localStorage.getItem(KEY); return m === 'light' || m === 'dark' ? m : 'auto'; } catch (_) { return 'auto'; } }
+  function apply() {
+    var m = mode(), light = m === 'light' || (m === 'auto' && !!(mq && mq.matches));
+    root.classList.add('hk-ios'); root.classList.toggle('hk-light', light);
+    var tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.setAttribute('content', light ? '#f2f2f7' : '#000000');
+    try { document.dispatchEvent(new CustomEvent('hk-theme', { detail: { mode: m, light: light } })); } catch (_) {}
   }
-  function theme(v) {
-    v = String(v || '').trim();
-    if (!v) return set(false);
-    var l = hexLum(v); if (l !== null) return set(l > 0.6);
-    var u = /url\(["']?([^"')]+)["']?\)/.exec(v), src = u ? u[1] : (/^\/api\/public\/background\//.test(v) ? v : null);
-    if (!src) return set(false);
-    var im = new Image();
-    im.onload = function () {
-      try {
-        var c = document.createElement('canvas'); c.width = c.height = 24; var x = c.getContext('2d'); x.drawImage(im, 0, 0, 24, 24);
-        var d = x.getImageData(0, 0, 24, 24).data, s = 0; for (var i = 0; i < d.length; i += 4) s += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
-        set(s / (d.length / 4) / 255 > 0.6);
-      } catch (_) {}
-    };
-    im.src = src;
-  }
-  window.hkTheme = theme;
-  try { if (localStorage.getItem(KEY) === 'light') root.classList.add('hk-light'); } catch (_) {}
+  window.hkThemeMode = function (m) {
+    if (m === undefined) return mode();
+    try { m === 'light' || m === 'dark' ? localStorage.setItem(KEY, m) : localStorage.removeItem(KEY); } catch (_) {}
+    apply(); return mode();
+  };
+  window.hkTheme = function () {}; // тема больше не зависит от картинки фона
+  if (mq) { if (mq.addEventListener) mq.addEventListener('change', apply); else if (mq.addListener) mq.addListener(apply); }
+  try { localStorage.removeItem('hk_theme'); } catch (_) {}
+  apply();
 })();

@@ -1664,11 +1664,33 @@ html:not(#_m1):not(#_m2) :is(.chip,.pill,.c-btn).glass:not(.on):not(.active):not
 .rate-n{color:rgba(255,255,255,.6);font-weight:400}
 .rate-none{color:rgba(255,255,255,.5);font-style:italic;font-weight:400}
 #pSub .sub-spec{display:block;font-size:15PX;line-height:20PX;font-weight:500;color:rgba(255,255,255,.9)}
-/* Дневная тема (светлый фон платформы, класс hk-light ставит blur.js по яркости фона): светлые блоки и кнопки,
-   тёмный текст; фон, фото, видео, аватарки и карты остаются как есть. Тёмный фон — ночная тема (как раньше). */
+/* ===== ОФОРМЛЕНИЕ КАК В НАСТРОЙКАХ iPhone (см. docs/BUTTONS.md) =====
+   Ночная: чёрный фон, сплошные тёмно-серые блоки #1c1c1e, белый текст, серый второстепенный, синий #0a84ff.
+   Дневная (класс hk-light): светло-серый фон #f2f2f7, белые блоки, чёрный текст, синий #007aff. Фон сплошной, без картинки.
+   Дневная получается из ночной «переворотом» цветов, поэтому для неё ниже заданы подобранные исходные значения
+   (#0c0c11 → #f2f2f7, #000 → белый). Фото, видео, аватарки и карты не переворачиваются. */
+:root:not(#_i1):not(#_i2):not(#_i3){--ios-bg:#000;--ios-card:#1c1c1e;--ios-card2:#2c2c2e;--ios-nav:rgba(28,28,30,.94);--ios-sep:#38383a;
+  --text:#fff;--muted:rgba(235,235,245,.6);--sub:rgba(235,235,245,.6);--dim:rgba(235,235,245,.3);--blue:#0a84ff;--hair:var(--ios-sep);
+  --pm-fill:var(--ios-card);--pm-strong:var(--ios-card);--pm-nav:var(--ios-nav);--pm-chip:var(--ios-card2);--pm-round:var(--ios-card);
+  --pm-stroke:transparent;--pm-shadow:0 0 0 0 transparent;--card-fill:var(--ios-card);--frost:var(--ios-card);--glass:var(--ios-card);--glass-strong:var(--ios-card)}
+:root.hk-light:not(#_i1):not(#_i2):not(#_i3){--ios-bg:#0c0c11;--ios-card:#000;--ios-card2:#19191e;--ios-nav:rgba(6,6,6,.94);--ios-sep:#39393b;--blue:#2ca6ff}
+html:not(#_i1):not(#_i2),html:not(#_i1):not(#_i2) body{background:var(--ios-bg)!important}
+html:not(#_i1):not(#_i2):not(#_i3) .bg{background:var(--ios-bg)!important;filter:none!important}
+html:not(#_i1):not(#_i2) :is(.icon-btn.glass,.round.glass,.call-pill.glass,.chip,.set-group,.frost,.post,.product,.story){border-color:transparent!important}
+html:not(#_i1):not(#_i2) :is(.set-row+.set-row::after,.tg-row+.tg-row::before){background:var(--ios-sep)!important}
+/* круглые кнопки — на тон светлее блока (как кнопки внутри карточек в iOS) */
+html:not(#_i1):not(#_i2) :is(.icon-btn.glass,.round.glass,.call-pill.glass,.add-cart:not(.added),.p-fav:not(.on):not(.liked),.pd-fav,.more,.sh-x){background:var(--ios-card2)!important}
+/* закреплённая шапка экрана — сплошная, как фон: список при прокрутке уходит под неё, а не просвечивает сквозь заголовок */
+html:not(#_i1):not(#_i2) .fixhead{background:var(--ios-bg);border-image:linear-gradient(var(--ios-bg) 0 0) fill 0/0/0 60PX}
+/* переключатели — как в iOS */
+html:not(#_i1):not(#_i2) .switch{background:#39393d}
+html:not(#_i1):not(#_i2) .switch.on{background:#30d158}
+html.hk-light:not(#_i1):not(#_i2) .switch{background:#19191e}
+html.hk-light:not(#_i1):not(#_i2) .switch.on{background:#008618}
+html.hk-light:not(#_i1):not(#_i2) .switch::after{background:#000}
+/* дневная: всё, кроме фото, видео, аватарок и карт, выводится в светлых тонах */
 html.hk-light:not(#_t){filter:invert(1) hue-rotate(180deg);color-scheme:light}
-html.hk-light:not(#_t) :is(.bg,img,video,canvas,iframe,[style*="url("]){filter:invert(1) hue-rotate(180deg)!important}
-html.hk-light.platform-bg:not(#_t) .bg{background:var(--platform-bg)!important}
-/* синие кнопки и свои сообщения в чате — как в ночной теме: насыщенный синий и белый текст */
-html.hk-light:not(#_t) :is(.appt-btn.blue,.pd-buy,.st-btn.st-blue,.au-cta,.pill.primary,.sh-form button:not(:disabled)){background:#569bf7!important;color:#000!important}
+html.hk-light:not(#_t) :is(img,video,canvas,iframe,[style*="url("]){filter:invert(1) hue-rotate(180deg)!important}
+/* синие кнопки — насыщенный синий с белым текстом; свои сообщения в чате — синие */
+html.hk-light:not(#_t) :is(.appt-btn.blue,.pd-buy,.st-btn.st-blue,.au-cta,.pill.primary,.sh-form button:not(:disabled)){background:#2ca6ff!important;color:#000!important}
 html.hk-light:not(#_t) #screen-chat .msg.me:not(.is-media){filter:invert(1) hue-rotate(180deg)}

@@ -123,3 +123,13 @@ if (window.navigator.standalone || matchMedia("(display-mode: standalone)").matc
   });
   addEventListener('load', () => { state(); if (signedIn()) window.hkPushSync(); });
 })();
+
+/* Оформление: «Как на iPhone» (по теме телефона), «Дневная», «Ночная». Нажатие переключает по кругу; выбор хранится на устройстве. */
+(() => {
+  const row = document.getElementById('themeRow'), val = document.getElementById('themeVal');
+  if (!row || !window.hkThemeMode) return;
+  const NAMES = { auto: 'Как на iPhone', light: 'Дневная', dark: 'Ночная' }, NEXT = { auto: 'light', light: 'dark', dark: 'auto' };
+  const paint = () => { val.textContent = NAMES[window.hkThemeMode()]; };
+  row.addEventListener('click', () => { window.hkThemeMode(NEXT[window.hkThemeMode()]); paint(); if (window.hkHaptic) try { window.hkHaptic('select'); } catch (_) {} });
+  paint();
+})();

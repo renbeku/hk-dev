@@ -726,11 +726,20 @@ header.top .top-btn { box-shadow:inset 0 1px 0 rgba(255,255,255,.12) !important;
 header.top .top-btn:active { transform:none !important; opacity:.75; }
 header.top .logo { filter:none !important; transform:none !important; will-change:auto !important; image-rendering:auto; }
 header.top .top-btn .ico { filter:none !important; shape-rendering:geometricPrecision; }
-/* Дневная тема (светлый фон панели, класс hk-light ставит blur.js по яркости фона): вся панель отображается
-   в светлых тонах — светлые блоки и кнопки, тёмный текст; фон, фото, видео и картинки остаются как есть. */
+/* ===== Оформление как в настройках iPhone (как в приложении, см. docs/BUTTONS.md) =====
+   Ночная: чёрный фон, сплошные блоки #1c1c1e, белый текст. Дневная (hk-light): #f2f2f7, белые блоки, чёрный текст.
+   Дневная получается «переворотом» ночной с подобранными исходными цветами. Фон сплошной, без картинки. */
+:root:not(#_i1):not(#_i2) { --bg:#000; --glass:#1c1c1e; --glass-strong:#1c1c1e; --card2:#2c2c2e; --stroke:transparent; --text:#fff; --muted:rgba(235,235,245,.6); --dim:rgba(235,235,245,.3); --blue:#0a84ff; --blue-btn:#0a84ff; --sep:#38383a; }
+:root.hk-light:not(#_i1):not(#_i2) { --bg:#0c0c11; --glass:#000; --glass-strong:#000; --card2:#19191e; --blue:#2ca6ff; --sep:#39393b; }
+html:not(#_i1), html:not(#_i1) body { background:var(--bg) !important; }
+html:not(#_i1) body::before { background:var(--bg) !important; filter:none !important; }
+html:not(#_i1) nav.tabs { background:var(--glass) !important; border-color:transparent !important; }
+html:not(#_i1) .chip:not(.pages > .chip) { background:var(--card2) !important; border-color:transparent !important; }
+html:not(#_i1) .pages > .chip { background:transparent !important; border-color:transparent !important; }
+html:not(#_i1) :is(input:not([type=range]):not([type=checkbox]):not([type=radio]), textarea, select) { background:var(--card2) !important; border-color:transparent !important; }
+html:not(#_i1) header.top .top-btn { background:var(--glass) !important; border-color:transparent !important; }
+html:not(#_i1) :is(.card, .modal > div, .banner) { border-color:transparent !important; }
 html.hk-light { filter:invert(1) hue-rotate(180deg); color-scheme:light; }
-html.hk-light body::before, html.hk-light :is(img, video, canvas, iframe, .xterm, [style*="url("]) { filter:invert(1) hue-rotate(180deg) !important; }
-html.hk-light body::before { background:var(--panel-bg, #f2f2f5) center/cover no-repeat !important; }
-/* синие и красные кнопки в дневной теме — насыщенные, с белым текстом (цвета подобраны с учётом светлой темы) */
-html.hk-light .btn.primary { background:#569bf7 !important; border-color:#569bf7 !important; color:#000 !important; }
-html.hk-light .btn.danger { background:#ff7d75 !important; border-color:#ff7d75 !important; color:#000 !important; }
+html.hk-light :is(img, video, canvas, iframe, .xterm, [style*="url("]) { filter:invert(1) hue-rotate(180deg) !important; }
+html.hk-light .btn.primary { background:#2ca6ff !important; border-color:#2ca6ff !important; color:#000 !important; }
+html.hk-light .btn.danger { background:#ff7267 !important; border-color:#ff7267 !important; color:#000 !important; }
