@@ -1,7 +1,7 @@
 /* ===== Figma «Рабочий» — tokens, structure and sizes. Authored in Figma px for the 439px frame;
    build.py turns px into rem so the whole layout scales with the viewport width. ===== */
 :root{
-  --blue:#057ff9;--green:#34b53d;--gold:#ffc403;
+  --blue:var(--hk-accent);--green:#34b53d;--gold:#ffc403;
   --muted:rgba(255,255,255,.8);--sub:rgba(255,255,255,.5);--dim:rgba(255,255,255,.45);
   --glass:rgba(255,255,255,.012);
   --frost:rgba(29,29,29,.5);
@@ -50,7 +50,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 #screen-feed .topbar{margin-bottom:27px}
 .stories{gap:9px;margin:0 -12px;padding:0 14px}
 .story{height:84px;padding:0 29px 0 13px;gap:8px;border-radius:555px}
-.s-ava{width:62px;height:62px;flex-shrink:0;border-radius:50%;padding:1px;background:linear-gradient(135deg,#379eff,#d400ff)}
+.s-ava{width:62px;height:62px;flex-shrink:0;border-radius:50%;padding:1px;background:linear-gradient(135deg,var(--hk-accent),#d400ff)}
 .story .s-ava>*{width:100%;height:100%;border-radius:50%;object-fit:cover}
 .story b{font-size:15px;line-height:18px;font-weight:700}
 .story small{font-size:10px;line-height:13px;font-weight:400;color:var(--muted)}
@@ -475,7 +475,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 .ord-thumbs{display:flex;align-items:center;gap:8px;margin-top:14px}
 .ord-thumbs span{position:relative;width:52px;height:52px;flex-shrink:0}
 .ord-thumbs img{width:100%;height:100%;border-radius:14px;object-fit:cover}
-.ord-thumbs i{position:absolute;right:-4px;top:-4px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#0a84ff;color:#fff;font-size:11px;font-style:normal;font-weight:700;display:grid;place-items:center}
+.ord-thumbs i{position:absolute;right:-4px;top:-4px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--hk-accent);color:#fff;font-size:11px;font-style:normal;font-weight:700;display:grid;place-items:center}
 .ord-thumbs em{margin-left:auto;text-align:right;font-style:normal;font-size:13px;color:var(--sub)}
 .ord-thumbs em b{display:block;margin-top:2px;font-size:16px;font-weight:700;color:#fff}
 .ord-det{margin-top:14px;padding-top:10px;border-top:1px solid rgba(255,255,255,.12);display:grid;gap:8px}
@@ -545,7 +545,7 @@ html:not(.is-pro) .pro-only{display:none!important}
 .sch-slot b{font-size:15px;line-height:19px;font-weight:700}
 .sch-slot small{max-width:100%;font-size:11px;line-height:14px;font-weight:510;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sch-slot.s-free small{color:#7ee2a0}
-.sch-slot.s-booked{background:rgba(10,132,255,.28);box-shadow:inset 0 0 0 1px rgba(10,132,255,.6)}
+.sch-slot.s-booked{background:rgba(var(--hk-accent-rgb),.28);box-shadow:inset 0 0 0 1px rgba(var(--hk-accent-rgb),.6)}
 .sch-slot.s-booked small{color:#fff}
 .sch-slot.s-closed{background:rgba(255,255,255,.03);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
 .sch-slot.s-closed b{color:var(--sub);text-decoration:line-through}

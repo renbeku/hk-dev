@@ -1,9 +1,14 @@
 *{box-sizing:border-box;margin:0;padding:0}
+/* Синий платформы — один для всех экранов, ролей и страниц: #0D8AF7 (кнопки, текст, иконки — всё, что синее).
+   Новые синие элементы — только через var(--hk-accent) / rgba(var(--hk-accent-rgb),…). В дневной теме значение подобрано так,
+   чтобы после «переворота» цветов на экране тоже был #0D8AF7. */
+:root{--hk-accent:#0D8AF7;--hk-accent-rgb:13,138,247}
+html.hk-light{--hk-accent:#1e9bff;--hk-accent-rgb:30,155,255}
 :root{
   --text:#fff;
   --muted:rgba(255,255,255,.55);
   --dim:rgba(255,255,255,.4);
-  --blue:#3d8bff;
+  --blue:var(--hk-accent);
   --green:#5fd36a;
   --gold:#f2c230;
   --glass:rgba(25,25,27,.42);
@@ -81,7 +86,7 @@ img{display:block}
 .media-head .who{flex:1;min-width:0}
 .media-head b{display:flex;align-items:center;gap:0.2814rem;font-size:0.9146rem;font-weight:600;text-shadow:0 1px 0.4221rem rgba(0,0,0,.35)}
 .media-head small{display:block;font-size:0.7387rem;color:#cfe2ff;text-shadow:0 1px 0.4221rem rgba(0,0,0,.4)}
-.media-head small.blue{color:#6fb0ff;font-weight:500;text-shadow:0 1px 0.2111rem rgba(0,0,0,.7),0 0 0.7035rem rgba(0,0,0,.5)}
+.media-head small.blue{color:var(--hk-accent);font-weight:500;text-shadow:0 1px 0.2111rem rgba(0,0,0,.7),0 0 0.7035rem rgba(0,0,0,.5)}
 .media-head .badge{width:0.9849rem;height:0.9849rem}
 .media-head .more{width:1.6885rem;height:1.6885rem;display:grid;place-items:center}
 .dots{position:absolute;left:0;right:0;bottom:0.7035rem;display:flex;justify-content:center;gap:0.3518rem}
@@ -210,7 +215,7 @@ img{display:block}
 .media-head .ava .ini{font-size:0.8442rem}
 /* marketplace */
 .cart-btn{position:relative}
-.cart-count{position:absolute;top:-0.2111rem;right:-0.2111rem;min-width:1.196rem;height:1.196rem;padding:0 0.2814rem;border-radius:0.6332rem;background:#0a84ff;color:#fff;font-size:0.7035rem;font-weight:700;display:grid;place-items:center;transform:scale(0);transition:transform .2s}
+.cart-count{position:absolute;top:-0.2111rem;right:-0.2111rem;min-width:1.196rem;height:1.196rem;padding:0 0.2814rem;border-radius:0.6332rem;background:var(--hk-accent);color:#fff;font-size:0.7035rem;font-weight:700;display:grid;place-items:center;transform:scale(0);transition:transform .2s}
 .cart-count.show{transform:scale(1)}
 #marketChips{margin-top:0.1407rem}
 .products{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.5628rem;margin-top:0.9849rem}
@@ -256,8 +261,8 @@ img{display:block}
 .ci-top small{font-size:0.7387rem;color:var(--dim)}
 .ci-bot{margin-top:0.2814rem}
 .ci-prev{flex:1;min-width:0;font-size:0.8442rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ci-bot em{font-style:normal;min-width:1.4071rem;height:1.4071rem;padding:0 0.4221rem;border-radius:0.7035rem;background:#0a84ff;color:#fff;font-size:0.7739rem;font-weight:700;display:grid;place-items:center}
-.ci-read{width:1.1256rem;height:1.1256rem;color:#6fb0ff}
+.ci-bot em{font-style:normal;min-width:1.4071rem;height:1.4071rem;padding:0 0.4221rem;border-radius:0.7035rem;background:var(--hk-accent);color:#fff;font-size:0.7739rem;font-weight:700;display:grid;place-items:center}
+.ci-read{width:1.1256rem;height:1.1256rem;color:var(--hk-accent)}
 
 /* chat screen */
 #screen-chat{display:flex;flex-direction:column}
@@ -405,7 +410,7 @@ img{display:block}
 .doc-item.picked{background:rgba(255,122,47,.16)}
 .doc-item .sel-dot{top:50%;right:0.8442rem;transform:translateY(-50%)}
 .doc-item .sel-dot.on{transform:translateY(-50%) scale(1.08)}
-.di-thumb{width:3.9397rem;height:3.9397rem;border-radius:0.8442rem;overflow:hidden;flex-shrink:0;display:grid;place-items:center;background:rgba(79,182,255,.18);color:#7cc4ff}
+.di-thumb{width:3.9397rem;height:3.9397rem;border-radius:0.8442rem;overflow:hidden;flex-shrink:0;display:grid;place-items:center;background:rgba(var(--hk-accent-rgb),.18);color:var(--hk-accent)}
 .di-thumb img{width:100%;height:100%;object-fit:cover}
 .di-thumb.xray{background:#000}
 .di-thumb svg{width:1.6885rem;height:1.6885rem}
@@ -420,13 +425,13 @@ img{display:block}
 .att-row small{display:block;font-size:0.7739rem;color:var(--muted);margin-top:0.1407rem}
 .att-row.upload{border:1px dashed rgba(255,170,100,.4);margin-bottom:0.5628rem}
 .ar-ico{width:2.9548rem;height:2.9548rem;border-radius:50%;display:grid;place-items:center;background:var(--c);flex-shrink:0}
-.ar-ico.file{background:rgba(79,182,255,.18);color:#7cc4ff;border-radius:0.8442rem}
+.ar-ico.file{background:rgba(var(--hk-accent-rgb),.18);color:var(--hk-accent);border-radius:0.8442rem}
 .ar-ico svg{width:1.4071rem;height:1.4071rem}
 .att-label{font-size:0.8091rem;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);margin:0.9849rem 0.7035rem 0.4221rem}
 .att-pane[data-pane=file],.att-pane[data-pane=geo]{padding:0 0.7035rem 0.8442rem}
 .att-map{position:relative;height:14.0705rem;border-radius:1.4071rem;overflow:hidden;background:#d8d0c4;margin-bottom:0.7035rem}
 .att-map .tiles img{position:absolute;width:18.0103rem;height:18.0103rem;max-width:none}
-.map-me{position:absolute;left:50%;top:50%;width:1.2663rem;height:1.2663rem;margin:-0.6332rem 0 0 -0.6332rem;border-radius:50%;background:#3d8bff;border:0.2111rem solid #fff;box-shadow:0 0 0 0.7035rem rgba(61,139,255,.25)}
+.map-me{position:absolute;left:50%;top:50%;width:1.2663rem;height:1.2663rem;margin:-0.6332rem 0 0 -0.6332rem;border-radius:50%;background:var(--hk-accent);border:0.2111rem solid #fff;box-shadow:0 0 0 0.7035rem rgba(var(--hk-accent-rgb),.25)}
 .geo-send b{color:#7fe0a3}
 .att-send{display:none;align-items:center;gap:0.5628rem;padding:0.7035rem 0.8442rem calc(env(safe-area-inset-bottom) + 0.9849rem);border-top:1px solid rgba(255,255,255,.08)}
 .att.has-sel .att-send{display:flex}

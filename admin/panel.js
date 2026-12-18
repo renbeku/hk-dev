@@ -279,7 +279,7 @@ async function openConsole() {
   const statusTxt = h('span', {}, 'подключение…'), statusDot = h('i', {});
   let tok = sessionStorage.getItem('hk_console') || null, offset = 0, alive = true, ctrl = false, alt = false;
   const term = new window.Terminal({ fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace', fontSize: 13, lineHeight: 1.15, cursorBlink: true, scrollback: 5000,
-    theme: { background: '#000000', foreground: '#d7dde5', cursor: '#d7dde5', selectionBackground: 'rgba(10,132,255,.45)' } });
+    theme: { background: '#000000', foreground: '#d7dde5', cursor: '#d7dde5', selectionBackground: 'rgba(13,138,247,.45)' } });
   const fit = new window.FitAddon.FitAddon(); term.loadAddon(fit);
   const setStatus = (t, cls) => { statusTxt.textContent = t; statusDot.className = cls || ''; };
 
@@ -601,7 +601,7 @@ async function pgHome(el) {
   el.append(h('div', { class: 'card' }, h('div', { class: 'row sp', style: 'align-items:flex-start;flex-wrap:nowrap;gap:12px' },
       h('div', {}, h('h2', {}, 'Работа платформы'), h('p', { class: 'muted', style: 'margin:0 0 6px' }, 'За последние 14 дней')),
       h('div', { class: 'statusbox' }, pill(platformOff(d) ? 'Отключена' : d.maintenance.enabled ? 'Обслуживание' : 'Онлайн', platformOff(d) || d.maintenance.enabled ? 'red' : 'green'), h('div', { class: 'muted' }, platformOff(d) ? 'Платформа отключена для пользователей' : d.maintenance.enabled ? 'Режим обслуживания включён' : 'Работает в штатном режиме'))),
-    [['Новые профили', d.charts.profiles, '#4a9ae8'], ['Записи на приём', d.charts.appointments, '#7fe0c6'], ['Новые отзывы', d.charts.reviews, '#f0b46a']].map(([t, rows, c]) =>
+    [['Новые профили', d.charts.profiles, '#0D8AF7'], ['Записи на приём', d.charts.appointments, '#7fe0c6'], ['Новые отзывы', d.charts.reviews, '#f0b46a']].map(([t, rows, c]) =>
       h('div', { class: 'chart' }, h('div', { class: 'row sp' }, h('span', { class: 'muted' }, t), h('b', {}, rows.reduce((a, x) => a + x.n, 0))), spark(rows, c)))));
   if (d.pendingRecovery) el.append(h('div', { class: 'banner red' }, 'Есть заявка на восстановление доступа. Если это не вы, отмените её в разделе «Безопасность».'));
   el.append(h('div', { class: 'grid' }, [['Новые профили за 7 дней', d.stats.newProfiles7d], ['Опубликованные отзывы', d.stats.publishedReviews], ['Открытые жалобы', d.stats.openComplaints], ['Заявки на проверку', d.verificationRequests], ['Новые регистрации', d.pendingRegistrations, 'registrations']].map(([t, n, sub]) => sub
@@ -1643,7 +1643,7 @@ async function hkCommentsModal(post) {
       } }, icon('heart', 16), ' ' + (c.likes || 0));
       return h('div', { style: c.replyTo ? 'margin-left:28px;padding-left:12px;border-left:2px solid rgba(255,255,255,.12)' : '' },
         h('div', { class: 'row sp' }, h('b', {}, c.author.hk ? 'HealKap · ответ платформы' : c.author.name), h('span', { class: 'muted' }, fmt(c.createdAt))),
-        h('div', { style: c.hidden ? 'opacity:.5' : '' }, c.replyName ? h('span', { style: 'color:#4ea1ff;font-weight:600' }, '@' + c.replyName + ' ') : null, c.body), c.hidden ? pill('Скрыт', 'red') : null,
+        h('div', { style: c.hidden ? 'opacity:.5' : '' }, c.replyName ? h('span', { style: 'color:var(--hk-accent);font-weight:600' }, '@' + c.replyName + ' ') : null, c.body), c.hidden ? pill('Скрыт', 'red') : null,
         h('div', { class: 'row', style: 'margin-top:6px;flex-wrap:wrap;gap:6px' }, like,
           c.hidden ? null : h('button', { class: 'btn sm', onclick: () => setReply(c) }, 'Ответить'),
           c.author.hk
@@ -2085,7 +2085,7 @@ async function pgMonitor(el) {
       h('div', { class: 'card' }, h('h2', {}, 'Запросы за последний час'), h('div', { class: 'list' },
         kv('Всего', String(t.requests)), kv('Ошибки сервера (5xx)', String(t.serverErrors), t.serverErrors ? 'red' : 'green'), kv('Ошибки запросов (4xx)', String(t.clientErrors)),
         kv('Отклонено по частоте', String(t.rateLimited)), kv('Среднее время ответа', t.avgMs + ' мс')),
-        h('div', { class: 'chart' }, h('div', { class: 'muted' }, 'Запросов по минутам'), bars(t.series, 'n', '#4a9ae8')),
+        h('div', { class: 'chart' }, h('div', { class: 'muted' }, 'Запросов по минутам'), bars(t.series, 'n', '#0D8AF7')),
         h('div', { class: 'chart' }, h('div', { class: 'muted' }, 'Ошибок сервера по минутам'), bars(t.series, 'e5', '#ff7a7f')),
         h('p', { class: 'muted' }, 'Счётчики считаются в памяти службы и обнуляются при перезапуске.')),
       h('div', { class: 'card' }, h('h2', {}, 'Активность и безопасность'), h('div', { class: 'list' },
