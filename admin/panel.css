@@ -820,3 +820,11 @@ html.hk-light .lk-pv { filter:invert(1) hue-rotate(180deg) !important; }
 .lk-sl-r { display:flex; align-items:center; gap:10px; }
 .lk-auto { padding:4px 12px; font-size:13px; min-height:0; }
 .lk-sl-note { margin:2px 0 0; font-size:12px; }
+/* Поля ввода и переключатели-«чипы» всегда видны — и на фото при любом «Затемнении блоков»: своя заливка как в iOS
+   (не зависит от ползунков) и тонкая рамка; выбранный чип — светлее. */
+html:not(#_i1):not(#_i2) :is(input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select) { background:rgba(118,118,128,.24) !important; border:1px solid rgba(255,255,255,.14) !important; color:#fff; }
+html:not(#_i1):not(#_i2) :is(input, textarea)::placeholder { color:rgba(235,235,245,.45); }
+html:not(#_i1):not(#_i2) .chip:not(.pages > .chip) { background:rgba(118,118,128,.24) !important; border:1px solid rgba(255,255,255,.12) !important; }
+html:not(#_i1):not(#_i2) .chip.on:not(.pages > .chip) { background:rgba(255,255,255,.26) !important; border-color:rgba(255,255,255,.3) !important; color:#fff !important; }
+/* Окна поверх страницы всегда плотные — не просвечивают при любом «Затемнении блоков». */
+html:not(#_i1):not(#_i2):not(#_i3) .modal > div { background:rgba(28,28,30,.97) !important; }
