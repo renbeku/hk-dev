@@ -1619,6 +1619,8 @@ html:not(#_a):not(#_b):not(#_c) :is(.topbar,.chat-head,.fixhead,.media-head,.set
 html:not(#_m1):not(#_m2) :is(.frost,.set-group,.product,.post,.review,.chat-item,.doc,.story,.empty,.verified,.rating,.row.frost,.svc,.org-docs,.pi,
   .sch-day,.sch-appt,.ct-item,.ct-sum,.chat-head,#attDocs,#recentFiles,#geoPlaces,#cabDocs,#favList,.st-list,.search-field){
   background:var(--pm-fill)!important;box-shadow:var(--pm-shadow)!important}
+/* «пилюли» врачей и товаров в шапке — без внешней тени: лента прокрутки обрезала её ровной тёмной линией */
+html:not(#_m1):not(#_m2):not(#_m3) .story{box-shadow:inset 0 1PX 0 rgba(255,255,255,.07)!important}
 /* нижнее меню — как вкладки панели; всплывающие окна и листы — как окна панели */
 html:not(#_m1):not(#_m2) .bottom-nav{background:var(--pm-nav)!important;box-shadow:var(--pm-shadow)!important}
 html:not(#_m1):not(#_m2) :is(.sheet,.bk,.att){background:var(--pm-strong)!important;box-shadow:0 10PX 30PX rgba(0,0,0,.45),inset 0 1PX 0 rgba(255,255,255,.07)!important}
