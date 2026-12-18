@@ -13,7 +13,10 @@
       var o = orig.get(r);
       if (!o) {
         o = {};
-        ['backdrop-filter', '-webkit-backdrop-filter'].forEach(function (p) {
+        var names = ['backdrop-filter', '-webkit-backdrop-filter'];
+        // переменные с размытием (например --card-blur у карточек) — тоже, иначе такие блоки всегда размыты сильнее выбранного
+        for (var k = 0; k < r.style.length; k++) if (r.style[k].indexOf('--') === 0 && /blur/.test(r.style[k])) names.push(r.style[k]);
+        names.forEach(function (p) {
           var v = r.style.getPropertyValue(p);
           if (v && /blur\(/.test(v)) o[p] = [v, r.style.getPropertyPriority(p)];
         });
