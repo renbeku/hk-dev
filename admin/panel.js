@@ -1702,6 +1702,53 @@ function panelBgCard() {
 function adminBgCard() {
   return bgCard('Фон панели для админов', '/settings/admin-background', () => state.me.adminPanelBg || state.me.panelBg, (u) => { state.me.adminPanelBg = u; });
 }
+// Режим обслуживания. Пока он включён, приложение и публичные страницы показывают экран обслуживания с этим текстом
+// и сами открываются, когда работы закончатся. Аккаунты из списка доступа пользуются платформой как обычно.
+const MAINT_DEFAULT = 'Мы обновляем HealKap. Скоро всё снова заработает — приложение откроется само.';
+function maintCard(s, reload) {
+  const m = s.maintenance || { enabled: false };
+  let allow = (s.maintenanceAllow || []).slice();
+  const msg = h('textarea', { rows: 3, maxlength: 500, placeholder: MAINT_DEFAULT }); msg.value = m.message || '';
+  const toggle = m.enabled
+    ? h('button', { class: 'btn primary', onclick: () => act(() => api('POST', '/settings/maintenance/disable', {}), 'Платформа снова работает').then(reload) }, 'Вернуть платформу в рабочий режим')
+    : h('button', { class: 'btn danger', onclick: async () => {
+        const r = await askReason('Включить режим обслуживания', 'Приложение и публичные страницы закроются для всех, кроме аккаунтов из списка доступа.', { danger: true, okLabel: 'Включить' });
+        if (r) act(() => api('POST', '/settings/maintenance/enable', { confirm: true, reason: r, message: msg.value.trim() || MAINT_DEFAULT }), 'Режим обслуживания включён').then(reload);
+      } }, 'Включить режим обслуживания');
+  // Список доступа
+  const list = h('div', { class: 'mt-list' });
+  const save = (ids, ok) => act(() => api('PUT', '/settings/maintenance/allow', { ids }), ok);
+  const draw = () => {
+    list.replaceChildren(...(allow.length ? allow.map((a) => h('div', { class: 'mt-row' },
+      h('div', { class: 'mt-who' }, h('b', {}, a.name), h('small', { class: 'muted' }, `${ROLE_RU[a.role] || a.role}${a.login ? ' · @' + a.login : ''}`)),
+      h('button', { class: 'btn sm', onclick: async () => { const next = allow.filter((x) => x.id !== a.id); if (await save(next.map((x) => x.id), 'Доступ убран')) { allow = next; draw(); } } }, 'Убрать')))
+      : [h('p', { class: 'muted', style: 'margin:0' }, 'Пока никого. Во время обслуживания платформа закрыта для всех.')]));
+  };
+  draw();
+  const q = h('input', { type: 'search', placeholder: 'Найти аккаунт: имя, логин, телефон', autocomplete: 'off' });
+  const found = h('div', { class: 'mt-list' });
+  let tm = 0;
+  q.addEventListener('input', () => {
+    clearTimeout(tm);
+    const v = q.value.trim(); if (v.length < 2) { found.replaceChildren(); return; }
+    tm = setTimeout(async () => {
+      let rows = []; try { rows = await api('GET', `/accounts?limit=8&q=${encodeURIComponent(v)}`); } catch (_) {}
+      found.replaceChildren(...rows.filter((r) => !allow.some((a) => a.id === r.id)).map((r) => h('div', { class: 'mt-row' },
+        h('div', { class: 'mt-who' }, h('b', {}, r.display_name), h('small', { class: 'muted' }, ROLE_RU[r.role] || r.role)),
+        h('button', { class: 'btn sm primary', onclick: async () => {
+          const next = allow.concat({ id: r.id, name: r.display_name, role: r.role });
+          if (await save(next.map((x) => x.id), 'Доступ открыт')) { allow = next; draw(); found.replaceChildren(); q.value = ''; }
+        } }, 'Добавить'))));
+    }, 300);
+  });
+  return h('div', { class: 'card' }, h('h2', {}, 'Режим обслуживания'),
+    h('p', { class: 'muted' }, m.enabled ? 'Сейчас включён: пользователи видят экран обслуживания.' : 'Сейчас платформа работает как обычно.'),
+    m.enabled ? (m.message ? h('p', {}, m.message) : null) : h('label', { class: 'mt-lbl' }, 'Текст на экране обслуживания', msg),
+    toggle,
+    h('h2', { class: 'blur-h' }, 'Доступ во время обслуживания'),
+    h('p', { class: 'muted' }, 'Эти аккаунты входят в приложение и пользуются им, пока у остальных идут работы.'),
+    list, q, found);
+}
 async function pgSettings(el) {
   const s = await api('GET', '/settings');
   el.append(panelTitleCard(), lockCard(), panelBgCard(), adminBgCard());
@@ -1733,10 +1780,8 @@ async function pgSettings(el) {
       const r = await askReason(regOn ? 'Закрыть регистрацию' : 'Открыть регистрацию', regOn ? 'Новые пользователи не смогут создать аккаунт.' : 'Новые пользователи снова смогут создать аккаунт.', regOn ? { danger: true, okLabel: 'Закрыть' } : { okLabel: 'Открыть' });
       if (r) act(() => api('PUT', '/settings/auth-methods', { phoneRegistration: !regOn, reason: r }), regOn ? 'Регистрация закрыта' : 'Регистрация открыта').then(reload);
     } }, regOn ? 'Закрыть регистрацию' : 'Открыть регистрацию')));
-  // Режим обслуживания
-  el.append(h('div', { class: 'card' }, h('h2', {}, 'Режим обслуживания'), 
-    s.maintenance.enabled ? h('button', { class: 'btn primary', onclick: () => act(() => api('POST', '/settings/maintenance/disable', {}), 'Платформа снова работает').then(reload) }, 'Вернуть платформу в рабочий режим')
-      : h('button', { class: 'btn danger', onclick: async () => { const r = await askReason('Включить режим обслуживания', 'Приложение станет недоступно пользователям.', { danger: true, okLabel: 'Включить' }); if (r) act(() => api('POST', '/settings/maintenance/enable', { confirm: true, reason: r, message: 'Идут технические работы. Скоро вернёмся.' }), 'Режим обслуживания включён').then(reload); } }, 'Включить режим обслуживания')));
+  // Режим обслуживания: текст для экрана, включение/выключение и доступ для своих (тестировщиков).
+  el.append(maintCard(s, reload));
   // Отключение функций
   const FEATURE_RU = { 'marketplace.publish': 'публикация в маркетплейсе', 'capsule.priority': 'приоритет в бегущей строке капсул', booking: 'запись на приём', stats: 'статистика', 'profile.extended': 'расширенный профиль' };
   const feats = ['marketplace.publish', 'capsule.priority', 'booking', 'stats', 'profile.extended'];
@@ -1761,7 +1806,7 @@ const ACTION_RU = {
   'profile.recommend': 'Профиль рекомендован к проверке', 'profile.page_update': 'Страница профиля изменена', 'profile.media_add': 'Фото профиля добавлено', 'profile.media_delete': 'Фото профиля удалено', 'profile.staff_update': 'Врачи медцентра изменены',
   'verify.set': 'Отметка проверки выдана', 'verify.unset': 'Отметка проверки снята', 'license.add': 'Добавлена лицензия', 'license.review': 'Лицензия проверена', 'record.create': 'Создана запись на приём', 'record.cancel': 'Запись на приём отменена', 'record.reschedule': 'Запись на приём перенесена',
   'settings.theme': 'Тема', 'settings.features': 'Отключение функций', 'settings.auth_methods': 'Способы регистрации', 'settings.panel_title': 'Заголовок панели', 'settings.panel_background': 'Фон панели', 'settings.admin_background': 'Фон панели админов', 'settings.background_upload': 'Загружен фон', 'settings.background_delete': 'Фон удалён',
-  'maintenance.enable': 'Обслуживание включено', 'maintenance.disable': 'Обслуживание выключено', 'platform.disable': 'Платформа отключена', 'platform.enable': 'Платформа включена', 'emergency.rollback': 'Откат настроек',
+  'maintenance.enable': 'Обслуживание включено', 'maintenance.disable': 'Обслуживание выключено', 'maintenance.allow': 'Доступ во время обслуживания изменён', 'platform.disable': 'Платформа отключена', 'platform.enable': 'Платформа включена', 'emergency.rollback': 'Откат настроек',
   'announcement.publish': 'Объявление опубликовано', 'announcement.archive': 'Объявление снято', 'broadcast.send': 'Рассылка', 'hk.message.send': 'Сообщение от HealKap', 'hk.post.hide': 'Публикация HealKap скрыта', 'hk.post.restore': 'Публикация HealKap возвращена',
   'deletion.received': 'Заявка на удаление данных', 'deletion.transition': 'Статус заявки на удаление', 'stats.report': 'Выгружен отчёт', 'audit.export': 'Выгружен журнал',
 };

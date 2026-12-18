@@ -2,7 +2,8 @@ import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
-import { registerGuards } from './guards.js';
+import { registerGuards, APP_COOKIE } from './guards.js';
+import { sha256 } from './crypto.js';
 import { HttpError } from './lib.js';
 import panelAuth from './routes/panel-auth.js';
 import admins from './routes/admins.js';
@@ -55,7 +56,17 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
     if (!isApp && !isPublic) return;
     const st = Object.fromEntries((await db.query(`SELECT key, value FROM platform_settings WHERE key IN ('platform','maintenance')`)).rows.map((r) => [r.key, r.value]));
     if (st.platform?.enabled === false && !PUBLIC_OPEN.some((p) => u.startsWith(p))) throw new HttpError(503, 'platform_disabled', { message: st.platform.message });
-    if ((isApp || u.startsWith('/api/public/profiles') || u.startsWith('/api/public/capsules')) && st.maintenance?.enabled) throw new HttpError(503, 'maintenance', { message: st.maintenance.message });
+    if ((isApp || u.startsWith('/api/public/profiles') || u.startsWith('/api/public/capsules')) && st.maintenance?.enabled) {
+      // Вход по логину (и выход) открыт: сам вход пропускает только аккаунты из списка доступа (createSession).
+      if (/^\/api\/app\/auth\/(login(\/2fa)?|logout|captcha|sms\/verify)(\?|$)/.test(u)) return;
+      // Аккаунты из списка «Доступ во время обслуживания» пользуются платформой как обычно.
+      const allow = st.maintenance.allow || [], tok = req.cookies?.[APP_COOKIE];
+      if (allow.length && tok) {
+        const s = (await db.query(`SELECT user_id FROM sessions WHERE token_hash = $1 AND kind = 'app' AND revoked_at IS NULL AND expires_at > now()`, [sha256(tok)])).rows[0];
+        if (s && allow.includes(s.user_id)) return;
+      }
+      throw new HttpError(503, 'maintenance', { message: st.maintenance.message });
+    }
   });
 
   // Видео и звук отдаются по частям (заголовок Range, ответ 206): без этого Safari на iPhone не воспроизводит видео.

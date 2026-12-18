@@ -2,7 +2,7 @@ import { sha256, newToken, hmac } from './crypto.js';
 
 export const ADMIN_PERMISSIONS = ['moderate', 'complaints', 'support', 'verify_review', 'accounts', 'records', 'licenses', 'stats'];
 export const DANGEROUS = new Set([
-  'admin.revoke', 'broadcast.send', 'maintenance.enable', 'maintenance.disable', 'settings.theme',
+  'admin.revoke', 'broadcast.send', 'maintenance.enable', 'maintenance.disable', 'maintenance.allow', 'settings.theme',
   'settings.features', 'plan.features', 'emergency.rollback', 'account.block', 'tariff.update', 'role.update', 'verify.set', 'verify.unset', 'recovery.complete',
   'platform.disable', 'hk.post.hide', 'hk.post.restore',
 ]);
@@ -36,6 +36,11 @@ export async function tx(pool, fn) {
 }
 
 export async function createSession(pool, cfg, req, userId, kind) {
+  // Режим обслуживания: войти в приложение могут только аккаунты из списка «Доступ во время обслуживания».
+  if (kind === 'app') {
+    const m = (await pool.query(`SELECT value FROM platform_settings WHERE key = 'maintenance'`)).rows[0]?.value;
+    if (m?.enabled && !(m.allow || []).includes(userId)) throw new HttpError(503, 'maintenance', { message: m.message || '' });
+  }
   const token = newToken();
   const ttl = kind === 'panel' ? cfg.panelSessionHours * 3600e3 : cfg.appSessionDays * 86400e3;
   const { rows } = await pool.query(
