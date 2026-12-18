@@ -877,3 +877,8 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .lk-add { background:tran
 /* вкладки-кнопки внутри страницы (Регистрации / Изменения данных …): выбранная — синяя обводка, как у чипов */
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .tabsub:not(.pages) > .btn.primary { background:transparent !important; --rim:linear-gradient(var(--hk-accent), var(--hk-accent)); }
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .tabsub:not(.pages) > .btn.primary::after { padding:1.5px; }
+/* «−» и «+» у ползунков «Фон и блоки» — ровно по центру круглой кнопки (рисуются линиями, а не буквами шрифта) */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .lk-step { position:relative; width:44px; height:44px; min-height:0; padding:0; font-size:0; color:transparent; }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .lk-step::before { content:''; position:absolute; left:50%; top:50%; width:16px; height:16px; transform:translate(-50%, -50%); pointer-events:none;
+  background:linear-gradient(#fff, #fff) center / 16px 2px no-repeat, linear-gradient(#fff, #fff) center / 2px 16px no-repeat; border-radius:1px; }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .lk-step[aria-label="Меньше"]::before { background:linear-gradient(#fff, #fff) center / 16px 2px no-repeat; }

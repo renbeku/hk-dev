@@ -1818,3 +1818,9 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5):not(.platform-photo) .fix
 /* всплывающие подсказки и меню */
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.toast){background:rgba(0,0,0,.8)!important;box-shadow:none!important}
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(#cabDocChips,#docChips) .chip.on{box-shadow:inset 0 0 0 1.5PX var(--hk-accent)!important;border-radius:999PX}
+/* плашка «Изменения проверяет модератор» и другие подсказки анкеты — такой же контурный блок с бликами */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .pi-note{position:relative}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .pi-note:not(.wait):not(.bad){background:var(--g-fill)!important;border:0!important;box-shadow:none!important}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .pi-note::after{content:'';position:absolute;inset:0;border-radius:inherit;padding:1PX;pointer-events:none;background:var(--g-rim);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .pi-note:not(.wait):not(.bad) .pn-ico{background:transparent!important;box-shadow:inset 0 0 0 1PX var(--g-line)!important}
