@@ -110,6 +110,25 @@ test('фон-изображение: загрузка только владел�
   assert.equal((await app.inject({ method: 'GET', url: '/api/public/config' })).json().dim, 0);
   assert.equal((await S.owner.get('/api/panel/me')).json.dim, 0);
   assert.equal((await S.owner.put('/api/panel/settings/dim', { pct: 58 })).status, 200);
+  // Вид у каждого места свой: приложение, панель суперадмина, панель админов. Затемнение фона: число или null (авто).
+  assert.equal((await S.admin.put('/api/panel/settings/look', { target: 'app', scrim: 30 })).status, 403);
+  assert.equal((await S.owner.put('/api/panel/settings/look', { target: 'x', dim: 1 })).status, 400);
+  assert.equal((await S.owner.put('/api/panel/settings/look', { target: 'app', scrim: 101 })).status, 400);
+  assert.equal((await app.inject({ method: 'GET', url: '/api/public/config' })).json().scrim, null, 'по умолчанию авто');
+  assert.equal((await S.owner.put('/api/panel/settings/look', { target: 'app', scrim: 30, dim: 40 })).status, 200);
+  assert.equal((await app.inject({ method: 'GET', url: '/api/public/config' })).json().scrim, 30);
+  assert.equal((await app.inject({ method: 'GET', url: '/api/public/config' })).json().dim, 40);
+  assert.equal((await S.owner.put('/api/panel/settings/look', { target: 'panel', dim: 70, blur: 6 })).status, 200);
+  assert.equal((await S.owner.put('/api/panel/settings/look', { target: 'admins', scrim: 10 })).status, 200);
+  const lo = (await S.owner.get('/api/panel/me')).json;
+  assert.equal(lo.dim, 70, 'у суперадмина — вид панели'); assert.equal(lo.blur, 6); assert.equal(lo.scrim, 30, 'затемнение фона панели не задано — как у приложения');
+  assert.deepEqual(lo.looks.app, { blur: 0, dim: 40, scrim: 30 });
+  assert.deepEqual(lo.looks.admins, { blur: 6, dim: 70, scrim: 10 }, 'не заданное у админов — как у панели');
+  const la = (await S.admin.get('/api/panel/me')).json;
+  assert.equal(la.scrim, 10); assert.equal(la.dim, 70); assert.equal(la.looks, undefined);
+  assert.equal((await app.inject({ method: 'GET', url: '/api/public/config' })).json().dim, 40, 'панель не меняет приложение');
+  assert.equal((await S.owner.put('/api/panel/settings/look', { target: 'app', scrim: null, dim: 58 })).status, 200);
+  assert.equal((await app.inject({ method: 'GET', url: '/api/public/config' })).json().scrim, null);
   assert.equal((await S.admin.get('/api/panel/me')).json.panelTitle, 'GOR ASATUROVICH');
   assert.equal((await S.admin.put('/api/panel/settings/panel-title', { text: 'X' })).status, 403);
   assert.equal((await S.owner.put('/api/panel/settings/panel-title', { text: 'x'.repeat(41) })).status, 400);

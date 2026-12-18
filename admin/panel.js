@@ -1458,8 +1458,11 @@ function lookCard(s) {
   const empty = h('span', { class: 'lk-empty' }, 'Без фото — сплошной фон');
   const pv = h('div', { class: 'lk-pv' }, empty, mock);
   const gal = h('div', { class: 'lk-gal' });
-  let dim = state.me.dim ?? 58, blur = Number(state.me.blur) || 0;
-  const paintMock = () => { const day = document.documentElement.classList.contains('hk-light'); mock.classList.toggle('day', day); mock.style.background = day ? `rgba(255,255,255,${dim / 100})` : `rgba(28,28,30,${dim / 100})`; mock.style.webkitBackdropFilter = mock.style.backdropFilter = blur ? `blur(${blur}px)` : 'none'; };
+  // вид блоков и фона — свой у каждого места; ползунки меняют только то место, что выбрано вверху
+  const base = { blur: Number(state.me.blur) || 0, dim: state.me.dim ?? 58, scrim: state.me.scrim ?? null };
+  const looks = JSON.parse(JSON.stringify(state.me.looks || { app: base, panel: base, admins: base }));
+  const L = () => looks[cur];
+  const paintMock = () => { const l = L(); mock.style.background = `rgba(28,28,30,${l.dim / 100})`; mock.style.webkitBackdropFilter = mock.style.backdropFilter = l.blur ? `blur(${l.blur}px)` : 'none'; paintPv(); };
   // где стоит фото: «Приложение · ночь», «Панель · день» …
   const SHORT = { app: 'Приложение', panel: 'Панель', admins: 'Админы' };
   const usedIn = (u) => Object.keys(T).filter((k) => T[k].get() === u).map((k) => SHORT[k]);
@@ -1478,10 +1481,12 @@ function lookCard(s) {
     tabs.replaceChildren(...Object.entries(T).map(([k, o]) => h('button', { class: 'chip ' + (k === cur ? 'on' : ''), type: 'button', onclick: () => { cur = k; draw(); } }, o.name)));
     hint.textContent = T[cur].hint;
     const u = T[cur].get();
-    const sc = document.documentElement.classList.contains('hk-light') ? 'rgba(255,255,255,var(--scrim-d,.45))' : 'rgba(0,0,0,var(--scrim-n,.45))';
-    pv.style.backgroundImage = IMG.test(u) ? `linear-gradient(${sc}, ${sc}), url("${u}")` : 'none'; pv.classList.toggle('day', document.documentElement.classList.contains('hk-light')); empty.hidden = IMG.test(u); none.disabled = !IMG.test(u);
-    paintMock(); drawGal();
+    empty.hidden = IMG.test(u); none.disabled = !IMG.test(u);
+    sliders.forEach((s) => s.refresh()); paintMock(); drawGal();
   };
+  // образец: фото с затемнением фона выбранного места (авто — примерно как на странице)
+  const paintPv = () => { const u = T[cur].get(), l = L(); const sc = `rgba(0,0,0,${l.scrim === null ? 'var(--scrim-n,.45)' : l.scrim / 100})`;
+    pv.style.backgroundImage = IMG.test(u) ? `linear-gradient(${sc}, ${sc}), url("${u}")` : 'none'; };
   const loadGal = async () => { const l = await act(() => api('GET', '/settings/backgrounds')); if (l) { items = l; drawGal(); } };
   const setBg = async (u, ok) => { if (await T[cur].put(u)) { toast(ok); draw(); } };
   const delBg = async (b) => {
@@ -1500,42 +1505,54 @@ function lookCard(s) {
     if (n) toast(n === 1 ? 'Фото в галерее — нажмите на него, чтобы поставить фоном' : `В галерею добавлено фото: ${n}. Нажмите на фото, чтобы поставить фоном`);
   });
   const none = h('button', { class: 'btn', type: 'button', onclick: () => setBg('', 'Фон без фото') }, 'Без фото');
-  // ползунок с подписью значения и кнопками «−» / «+» для точной настройки
+  // ползунок с подписью значения, цифрой над бегунком, шкалой и кнопками «−» / «+». Значение — у выбранного места;
+  // сразу видно в образце, а на самой странице — только если редактируется эта же панель («Панель»).
+  const sliders = [];
+  const applyHere = (key, v) => { if (cur !== 'panel') return; if (key === 'dim') hk('hkDim', v); else if (key === 'blur') hk('hkBlur', v); else hk('hkScrimPct', v); };
+  const hk = (f, v) => { if (window[f]) window[f](v); };
   const slider = (o) => {
-    let saved = o.get();
     const val = h('b', { class: 'lk-val' });
-    const range = h('input', { type: 'range', min: '0', max: String(o.max), step: '1', value: String(saved), class: 'blur-range', 'aria-label': o.title });
-    // цифра над бегунком (едет вместе с ним) и шкала с цифрами под ползунком
+    const range = h('input', { type: 'range', min: '0', max: String(o.max), step: '1', class: 'blur-range', 'aria-label': o.title });
     const pos = (v) => `calc(14px + (100% - 28px) * ${v / o.max})`;
     const bub = h('span', { class: 'lk-bub' });
-    const scale = h('div', { class: 'lk-scale' }, o.marks.map((m) => h('button', { type: 'button', class: 'lk-mark', style: `left:${pos(m)}`, onclick: () => { range.value = String(m); commit(); } }, String(m))));
-    const show = (v) => { val.textContent = o.fmt(v); bub.textContent = String(v); bub.style.left = pos(v); range.style.setProperty('--p', `calc(14px + (100% - 28px) * ${v / o.max})`); o.live(v); paintMock(); };
-    const commit = async () => {
-      const v = Number(range.value); show(v); if (v === saved) return;
-      if (await act(() => api('PUT', o.url, o.body(v)), o.done(v))) { saved = v; o.store(v); } else { range.value = String(saved); show(saved); }
+    const auto = o.auto ? h('button', { class: 'chip lk-auto', type: 'button', onclick: () => save(null) }, 'Авто') : null;
+    const scale = h('div', { class: 'lk-scale' }, o.marks.map((m) => h('button', { type: 'button', class: 'lk-mark', style: `left:${pos(m)}`, onclick: () => { range.value = String(m); save(m); } }, String(m))));
+    const paint = (v) => {
+      const isAuto = v === null, x = isAuto ? o.autoAt : v;
+      val.textContent = isAuto ? 'Авто' : o.fmt(v); bub.textContent = isAuto ? 'Авто' : String(v); bub.style.left = pos(x); range.value = String(x);
+      range.style.setProperty('--p', pos(x)); if (auto) auto.classList.toggle('on', isAuto);
+    };
+    const show = (v) => { L()[o.key] = v; paint(v); applyHere(o.key, v); paintMock(); };
+    let saved = {};   // сохранённое значение по местам — для отката при ошибке
+    const save = async (v) => {
+      const target = cur, before = saved[target] !== undefined ? saved[target] : L()[o.key];
+      show(v); if (v === before) return;
+      if (await act(() => api('PUT', '/settings/look', { target, [o.key]: v }), `${o.title}: ${v === null ? 'авто' : o.fmt(v)} — ${T[target].name.toLowerCase()}`)) {
+        saved[target] = v; if (target === 'panel') state.me[o.key] = v;
+      } else { looks[target][o.key] = before; if (target === cur) show(before); }
     };
     let tmr = 0;
-    const step = (d) => { range.value = String(Math.max(0, Math.min(o.max, Number(range.value) + d))); show(Number(range.value)); clearTimeout(tmr); tmr = setTimeout(commit, 600); };
+    const step = (d) => { const v = Math.max(0, Math.min(o.max, (L()[o.key] ?? o.autoAt) + d)); show(v); clearTimeout(tmr); tmr = setTimeout(() => save(v), 600); };
     range.addEventListener('input', () => show(Number(range.value)));
-    range.addEventListener('change', commit);
-    show(saved);
-    return h('div', { class: 'lk-sl' },
-      h('div', { class: 'lk-sl-h' }, h('span', {}, o.title), val),
+    range.addEventListener('change', () => save(Number(range.value)));
+    const el = h('div', { class: 'lk-sl' },
+      h('div', { class: 'lk-sl-h' }, h('span', {}, o.title), auto ? h('span', { class: 'lk-sl-r' }, auto, val) : val),
       h('div', { class: 'lk-sl-row' }, h('button', { class: 'btn sm lk-step', type: 'button', 'aria-label': 'Меньше', onclick: () => step(-o.step) }, '−'), h('div', { class: 'lk-track' }, bub, range, scale),
         h('button', { class: 'btn sm lk-step', type: 'button', 'aria-label': 'Больше', onclick: () => step(o.step) }, '+')),
-    );
+      o.note ? h('p', { class: 'muted lk-sl-note' }, o.note) : null);
+    sliders.push({ refresh: () => { saved = {}; paint(L()[o.key]); } });
+    return el;
   };
-  const hk = (f, v) => { if (window[f]) window[f](v); };
-  const dimS = slider({ title: 'Затемнение блоков', max: 100, step: 5, get: () => dim, fmt: (v) => v + ' %', marks: [0, 25, 50, 75, 100],
-    live: (v) => { dim = v; hk('hkDim', v); }, url: '/settings/dim', body: (v) => ({ pct: v }), store: (v) => { state.me.dim = v; }, done: (v) => `Затемнение ${v} % — у всех` });
-  const blurS = slider({ title: 'Размытие под блоками', max: 40, step: 2, get: () => blur, fmt: (v) => (v ? v + ' px' : 'Выкл.'), marks: [0, 10, 20, 30, 40],
-    live: (v) => { blur = v; hk('hkBlur', v); }, url: '/settings/blur', body: (v) => ({ px: v }), store: (v) => { state.me.blur = v; }, done: (v) => (v ? `Размытие ${v} px — у всех` : 'Размытие выключено — у всех') });
+  const scrimS = slider({ key: 'scrim', title: 'Затемнение фона', max: 100, step: 5, auto: true, autoAt: 45, fmt: (v) => v + ' %', marks: [0, 25, 50, 75, 100],
+    note: 'Тёмный слой поверх фото, чтобы текст читался. «Авто» — по яркости фото.' });
+  const dimS = slider({ key: 'dim', title: 'Затемнение блоков', max: 100, step: 5, fmt: (v) => v + ' %', marks: [0, 25, 50, 75, 100] });
+  const blurS = slider({ key: 'blur', title: 'Размытие под блоками', max: 40, step: 2, fmt: (v) => (v ? v + ' px' : 'Выкл.'), marks: [0, 10, 20, 30, 40] });
   draw();
   loadGal();
   return h('div', { class: 'card lk' }, h('h2', {}, 'Фон и блоки'), tabs, hint, pv,
     h('div', { class: 'lk-gal-h' }, h('b', {}, 'Галерея фонов'), none), h('p', { class: 'muted lk-note' }, 'Нажмите на фото — оно станет фоном для выбранного места (днём и ночью один фон, текст читается всегда). Удалить можно фото, которое сейчас нигде не стоит.'), gal, file,
-    h('p', { class: 'muted lk-note' }, 'Ползунки действуют на всей платформе, когда стоит фото. Без фото блоки сплошные, как в настройках iPhone.'),
-    dimS, blurS);
+    h('p', { class: 'muted lk-note' }, 'Ползунки меняют вид только у места, выбранного вверху, и действуют, когда стоит фото. Без фото фон и блоки сплошные.'),
+    scrimS, dimS, blurS);
 }
 function panelTitleCard() {
   const inp = h('input', { type: 'text', maxlength: 40, value: state.me.panelTitle || '', placeholder: 'Надпись в шапке' });
@@ -1892,7 +1909,7 @@ const ACTION_RU = {
   'review.hide': 'Отзыв скрыт', 'review.restore': 'Отзыв возвращён', 'complaint.decide': 'Решение по жалобе', 'complaint.resolve': 'Жалоба закрыта', 'complaint.escalate': 'Жалоба передана владельцу',
   'profile.recommend': 'Профиль рекомендован к проверке', 'profile.page_update': 'Страница профиля изменена', 'profile.media_add': 'Фото профиля добавлено', 'profile.media_delete': 'Фото профиля удалено', 'profile.staff_update': 'Врачи медцентра изменены',
   'verify.set': 'Отметка проверки выдана', 'verify.unset': 'Отметка проверки снята', 'license.add': 'Добавлена лицензия', 'license.review': 'Лицензия проверена', 'record.create': 'Создана запись на приём', 'record.cancel': 'Запись на приём отменена', 'record.reschedule': 'Запись на приём перенесена',
-  'settings.theme': 'Тема', 'settings.features': 'Отключение функций', 'settings.auth_methods': 'Способы регистрации', 'settings.panel_title': 'Заголовок панели', 'settings.panel_background': 'Фон панели', 'settings.admin_background': 'Фон панели админов', 'settings.background_upload': 'Загружен фон', 'settings.background_delete': 'Фон удалён',
+  'settings.theme': 'Тема', 'settings.features': 'Отключение функций', 'settings.auth_methods': 'Способы регистрации', 'settings.panel_title': 'Заголовок панели', 'settings.panel_background': 'Фон панели', 'settings.scrim': 'Затемнение фона', 'settings.panel_look': 'Вид панели', 'settings.admin_background': 'Фон панели админов', 'settings.background_upload': 'Загружен фон', 'settings.background_delete': 'Фон удалён',
   'maintenance.enable': 'Обслуживание включено', 'maintenance.disable': 'Обслуживание выключено', 'maintenance.allow': 'Доступ во время обслуживания изменён', 'platform.disable': 'Платформа отключена', 'platform.enable': 'Платформа включена', 'emergency.rollback': 'Откат настроек',
   'announcement.publish': 'Объявление опубликовано', 'announcement.archive': 'Объявление снято', 'broadcast.send': 'Рассылка', 'hk.message.send': 'Сообщение от HealKap', 'hk.push.send': 'Push-уведомление', 'hk.post.hide': 'Публикация HealKap скрыта', 'hk.post.restore': 'Публикация HealKap возвращена',
   'deletion.received': 'Заявка на удаление данных', 'deletion.transition': 'Статус заявки на удаление', 'stats.report': 'Выгружен отчёт', 'audit.export': 'Выгружен журнал',
@@ -2326,7 +2343,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('mess
 async function boot() {
   if (location.hash.startsWith('#enroll=')) return renderEnroll(location.hash.slice(8));
   try { state.me = await api('GET', '/me'); } catch { state.me = null; return renderLogin(); }
-  applyPanelBg(state.me.panelBg); if (window.hkBlur) window.hkBlur(state.me.blur); if (window.hkDim) window.hkDim(state.me.dim);
+  applyPanelBg(state.me.panelBg); if (window.hkBlur) window.hkBlur(state.me.blur); if (window.hkDim) window.hkDim(state.me.dim); if (window.hkScrimPct) window.hkScrimPct(state.me.scrim);
   render();
   showLock();
   const q = new URLSearchParams(location.search).get('open');

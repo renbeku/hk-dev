@@ -123,6 +123,27 @@ export default async function (app) {
       return { ok: true, pct: req.body.pct };
     }));
 
+  // Вид блоков и фона — отдельно для каждого места: app — приложение и публичные страницы (ключи blur, dim, scrim),
+  // panel — панель суперадмина и admins — панель администраторов (ключ panel_look). Только владелец.
+  // blur — размытие под блоками 0–40 px, dim — затемнение блоков 0–100 %, scrim — затемнение фона 0–100 % или null (авто).
+  app.put('/look', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['target'], additionalProperties: false, properties: {
+    target: { type: 'string', enum: ['app', 'panel', 'admins'] },
+    blur: { type: 'integer', minimum: 0, maximum: 40 }, dim: { type: 'integer', minimum: 0, maximum: 100 }, scrim: { type: ['integer', 'null'], minimum: 0, maximum: 100 } } } } }, async (req) =>
+    tx(db, async (q) => {
+      const { target, ...v } = req.body;
+      if (target === 'app') {
+        if (v.blur !== undefined) { const before = await getSetting(q, 'blur'); await putSetting(q, 'blur', { px: v.blur }, req.auth.user.id); await audit(q, { req, action: 'settings.blur', targetType: 'setting', targetId: 'blur', before, after: { px: v.blur } }); }
+        if (v.dim !== undefined) { const before = await getSetting(q, 'dim'); await putSetting(q, 'dim', { pct: v.dim }, req.auth.user.id); await audit(q, { req, action: 'settings.dim', targetType: 'setting', targetId: 'dim', before, after: { pct: v.dim } }); }
+        if (v.scrim !== undefined) { const before = await getSetting(q, 'scrim'); await putSetting(q, 'scrim', { pct: v.scrim }, req.auth.user.id); await audit(q, { req, action: 'settings.scrim', targetType: 'setting', targetId: 'scrim', before, after: { pct: v.scrim } }); }
+      } else {
+        const before = (await getSetting(q, 'panel_look')) || {};
+        const after = { ...before, [target]: { ...(before[target] || {}), ...v } };
+        await putSetting(q, 'panel_look', after, req.auth.user.id);
+        await audit(q, { req, action: 'settings.panel_look', targetType: 'setting', targetId: 'panel_look', before, after });
+      }
+      return { ok: true };
+    }));
+
   // Фон панели (panel_bg) и фон панели для администраторов (admin_panel_bg). Только владелец.
   // Два фона: ночной (url) и дневной (day) — для ночной и дневной темы. url '' — без фото (сплошной фон как в iOS).
   // Дневной не задан — днём стоит ночной.

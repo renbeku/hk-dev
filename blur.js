@@ -111,10 +111,20 @@
     // день: самые тёмные места — не темнее 0.55 (чёрный текст читается)
     return { n: clamp(1 - 0.18 / Math.max(hi, 0.001), 0.25, 0.75), d: clamp((0.55 - lo) / (1 - lo), 0.25, 0.85) };
   }
+  // Ручная сила (ползунок «Затемнение фона» в панели, 0–100 %) — тогда авто не считается; null — снова авто.
+  var manual = null, lastUrl = null;
+  try { var m0 = localStorage.getItem(KEY + ':m'); if (m0 !== null && m0 !== '') { manual = Number(m0) / 100; set(manual, manual); } } catch (_) {}
+  window.hkScrimPct = function (pct) {
+    manual = pct === null || pct === undefined || pct === '' ? null : Math.max(0, Math.min(100, Number(pct))) / 100;
+    try { manual === null ? localStorage.removeItem(KEY + ':m') : localStorage.setItem(KEY + ':m', String(Math.round(manual * 100))); } catch (_) {}
+    if (manual !== null) set(manual, manual); else if (lastUrl) window.hkScrim(lastUrl);
+  };
   window.hkScrim = function (url, img) {
-    function done(im) { try { var r = calc(im); set(r.n, r.d); localStorage.setItem(KEY, JSON.stringify({ url: url, n: r.n, d: r.d })); } catch (_) {} }
+    lastUrl = url;
+    if (manual !== null) return set(manual, manual);
+    function done(im) { if (manual !== null) return; try { var r = calc(im); set(r.n, r.d); localStorage.setItem(KEY, JSON.stringify({ url: url, n: r.n, d: r.d })); } catch (_) {} }
     if (img && img.complete && img.naturalWidth) return done(img);
     var im = new Image(); im.onload = function () { done(im); }; im.src = url;
   };
-  try { var s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) set(s.n, s.d); } catch (_) {}
+  try { var s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && manual === null) set(s.n, s.d); } catch (_) {}
 })();

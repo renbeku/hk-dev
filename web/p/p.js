@@ -155,6 +155,7 @@ function state(title, text) { $('pRoot').innerHTML = `<div class="p-state"><b>${
     if (!c) return; // сервер не ответил: остаётся то, что было
     if (window.hkBlur) window.hkBlur(c.blur); // размытие всей платформы (ползунок в панели)
     if (window.hkDim) window.hkDim(c.dim); // затемнение блоков всей платформы (ползунок в панели)
+    if (window.hkScrimPct) window.hkScrimPct(c.scrim); // затемнение фона: число — вручную, null — авто по яркости фото
     theme = c.theme || {}; show();
   }).catch(() => {});
 })();
