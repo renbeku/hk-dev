@@ -1,0 +1,49 @@
+// «Мои документы»: хранятся на сервере, видны и доступны только владельцу; фото со страницы аккаунта — в общем списке.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { setup, Client, ENV } from './helpers.js';
+import { hmac } from '../src/crypto.js';
+
+let app, db;
+const U = {};
+const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da6364f8ff3f0300050001ff0ad1a3b50000000049454e44ae426082', 'hex');
+const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+before(async () => {
+  ({ app, db } = await setup());
+  for (const [name, phone] of [['A', '+37499610001'], ['B', '+37499610002']]) {
+    const c = new Client(app);
+    assert.equal((await c.post('/api/app/auth/sms/verify', { phone, code: '123456' })).status, 200);
+    U[name] = { c, id: (await db.query('SELECT id FROM users WHERE phone_hash = $1', [hmac(ENV.HK_HMAC_KEY, phone)])).rows[0].id };
+  }
+});
+after(async () => { await app.close(); await db.end(); });
+
+test('мои документы: загрузка, список, файл, удаление; чужой не видит', async () => {
+  const { c } = U.A;
+  assert.equal((await c.get('/api/app/me/documents')).json.items.length, 0);
+  const p = await c.upload('/api/app/me/documents?name=' + encodeURIComponent('Снимок.png') + '&kind=xray', PNG);
+  assert.equal(p.status, 200); assert.equal(p.json.kind, 'xray'); assert.equal(p.json.name, 'Снимок.png');
+  const f = await c.upload('/api/app/me/documents?name=analiz.pdf', PDF);
+  assert.equal(f.status, 200); assert.equal(f.json.kind, 'file');
+  assert.equal((await c.upload('/api/app/me/documents?name=x.txt', Buffer.from('просто текст, не документ'))).status, 400);
+  const list = (await c.get('/api/app/me/documents')).json.items;
+  assert.deepEqual(list.map((d) => d.name), ['analiz.pdf', 'Снимок.png']);
+  assert.equal((await c.get(p.json.url)).status, 200);
+  // чужой: ни списка, ни файла, ни удаления
+  assert.equal((await U.B.c.get('/api/app/me/documents')).json.items.length, 0);
+  assert.equal((await U.B.c.get(p.json.url)).status, 404);
+  assert.equal((await U.B.c.req('DELETE', p.json.url)).status, 404);
+  assert.equal((await new Client(app).get('/api/app/me/documents')).status, 401);
+  // удаление
+  assert.equal((await c.req('DELETE', f.json.url)).status, 200);
+  assert.deepEqual((await c.get('/api/app/me/documents')).json.items.map((d) => d.name), ['Снимок.png']);
+});
+
+test('мои документы: фото со страницы аккаунта (галерея) в списке, фото профиля — нет', async () => {
+  const { c, id } = U.B;
+  await db.query(`INSERT INTO profiles(user_id, kind) VALUES($1, 'doctor') ON CONFLICT DO NOTHING`, [id]);
+  await db.query(`INSERT INTO profile_media(profile_id, kind, mime, size, data) VALUES($1,'gallery','image/png',$2,$3),($1,'avatar','image/png',$2,$3)`, [id, PNG.length, PNG]);
+  const items = (await c.get('/api/app/me/documents')).json.items;
+  assert.equal(items.length, 1); assert.equal(items[0].source, 'page'); assert.equal(items[0].own, false);
+  assert.match(items[0].url, /^\/api\/app\/profile-media\//);
+});

@@ -57,6 +57,34 @@ const CLINIC = null;
 /* данные пациента, общие для кабинета и мессенджера */
 const MYDOCS = [];
 const kindLabel = { xray: 'Рентген', photo: 'Фото', file: 'Файл' };
+/* «Мои документы» хранятся на сервере: те, что человек загружал раньше, и фото со страницы аккаунта (кроме фото профиля;
+   фото из переписок сюда не попадают). Один список для экрана «Мои документы» и для вложений в чате. */
+const docDate = (s) => { const d = new Date(s), t = new Date(); if (isNaN(d)) return '';
+  return d.toDateString() === t.toDateString() ? 'сегодня' : d.toLocaleDateString('ru-RU', d.getFullYear() === t.getFullYear() ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' }); };
+const docOf = (d) => ({ id: d.id, kind: d.kind, name: d.name, size: d.size, date: docDate(d.createdAt), url: d.url, src: String(d.mime || '').startsWith('image/') ? d.url : null, own: d.own });
+window.loadMyDocs = async () => {
+  try {
+    const r = await fetch('/api/app/me/documents', { credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } });
+    if (!r.ok) return;
+    const j = await r.json();
+    MYDOCS.splice(0, MYDOCS.length, ...(j.items || []).map(docOf));
+    if (window.cabSync) window.cabSync();
+    if (window.attDocsSync) window.attDocsSync();
+  } catch (_) {}
+};
+/* Загрузить файлы в «Мои документы»; возвращает, сколько сохранено. */
+window.uploadMyDocs = async (files) => {
+  let ok = 0;
+  for (const f of files) {
+    try {
+      const r = await fetch('/api/app/me/documents?name=' + encodeURIComponent(f.name), { method: 'POST', credentials: 'same-origin', headers: { 'x-hk-csrf': '1', 'content-type': 'application/octet-stream' }, body: f });
+      if (r.ok) ok++;
+    } catch (_) {}
+  }
+  await window.loadMyDocs();
+  return ok;
+};
+window.addEventListener('screen', (e) => { if (e.detail === 'mydocs' || e.detail === 'settings') window.loadMyDocs(); });
 const FAV = new Set();
 const CAB = ['appointments', 'mydocs', 'diplomas', 'orders', 'favorites', 'personal', 'schedule', 'myproducts', 'sales', 'mypage'];
 function toggleFav(id) {

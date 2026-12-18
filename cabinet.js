@@ -261,14 +261,13 @@
   };
   view.addEventListener('pointerup', dragStop); view.addEventListener('pointercancel', dragStop);
   $('cabDocAdd').addEventListener('click', () => $('cabDocFile').click());
-  $('cabDocFile').addEventListener('change', e => {
+  $('cabDocFile').addEventListener('change', async e => {
     const files = [...e.target.files]; if (!files.length) return;
-    files.reverse().forEach(f => {
-      const img = f.type.startsWith('image'), url = URL.createObjectURL(f);
-      MYDOCS.unshift({ kind: img ? 'photo' : 'file', src: img ? url : null, url, name: f.name, size: f.size, date: 'сегодня' });
-    });
-    e.target.value = ''; docF = 'all'; sync();
-    toast(files.length > 1 ? `Добавлено документов: ${files.length}` : 'Документ добавлен');
+    e.target.value = ''; docF = 'all';
+    toast(files.length > 1 ? 'Загружаем документы…' : 'Загружаем документ…');
+    const ok = await window.uploadMyDocs(files);
+    if (ok === files.length) toast(ok > 1 ? `Добавлено документов: ${ok}` : 'Документ добавлен');
+    else toast(ok ? `Добавлено ${ok} из ${files.length}. Остальные — неподходящий файл или больше 15 МБ` : 'Не удалось добавить: подходят фото, PDF и документы до 15 МБ');
   });
 
   /* ---------- избранные врачи ---------- */

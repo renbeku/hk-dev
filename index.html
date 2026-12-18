@@ -246,7 +246,7 @@
           <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
           <h1 class="set-title">Мои документы</h1>
           <button class="icon-btn glass" id="cabDocAdd" aria-label="Добавить документ"><svg><use href="#i-plus"/></svg></button>
-          <input type="file" id="cabDocFile" accept="image/*,.pdf,.doc,.docx,.dcm,.zip" multiple hidden>
+          <input type="file" id="cabDocFile" accept="image/*,.pdf,.doc,.docx" multiple hidden>
         </header>
         <div class="chips" id="cabDocChips"></div>
         <div id="cabDocs"></div>
@@ -446,7 +446,7 @@
         <div class="att-grip"></div>
         <div class="att-head">
           <button class="att-x" id="attClose" aria-label="Закрыть"><svg class="x-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M7.5 7.5l9 9M16.5 7.5l-9 9"/></svg></button>
-          <span class="att-title"><b id="attTitle">Галерея</b><small id="attSub">Фото и видео</small></span>
+          <span class="att-title"><b id="attTitle">Мои документы</b><small id="attSub">Снимки, фото и файлы</small></span>
           <button class="att-x" id="attDevice" aria-label="Открыть с устройства"><svg><use href="#i-image"/></svg></button>
         </div>
         <div class="att-body">
@@ -473,9 +473,7 @@
           <button id="attSendBtn" aria-label="Отправить"><svg><use href="#i-send"/></svg><em id="attCount">1</em></button>
         </div>
         <nav class="att-tabs" id="attTabs">
-          <button class="on" data-tab-att="gallery"><span style="--c:var(--hk-accent)"><svg><use href="#i-image"/></svg></span>Галерея</button>
-          <button data-tab-att="mydocs"><span style="--c:#ff8a3d"><svg><use href="#i-folder"/></svg></span>Мои документы</button>
-          <button data-tab-att="file"><span style="--c:var(--hk-accent)"><svg><use href="#i-file"/></svg></span>Файл</button>
+          <button class="on" data-tab-att="mydocs"><span style="--c:#ff8a3d"><svg><use href="#i-folder"/></svg></span>Мои документы</button>
         </nav>
       </div>
 
@@ -492,7 +490,7 @@
       <input type="file" id="fileVideo" accept="video/*" hidden>
       <input type="file" id="fileMedia" accept="image/*,video/*" multiple hidden>
       <input type="file" id="fileMediaDoc" accept="image/*,video/*" hidden>
-      <input type="file" id="fileUpload" accept="image/*,.pdf,.doc,.docx,.dcm" hidden>
+      <input type="file" id="fileUpload" accept="image/*,.pdf,.doc,.docx" multiple hidden>
       <input type="file" id="fileDoc" hidden>
     </section>
 
