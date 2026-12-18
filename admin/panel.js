@@ -601,7 +601,7 @@ async function pgHome(el) {
   el.append(h('div', { class: 'card' }, h('div', { class: 'row sp', style: 'align-items:flex-start;flex-wrap:nowrap;gap:12px' },
       h('div', {}, h('h2', {}, 'Работа платформы'), h('p', { class: 'muted', style: 'margin:0 0 6px' }, 'За последние 14 дней')),
       h('div', { class: 'statusbox' }, pill(platformOff(d) ? 'Отключена' : d.maintenance.enabled ? 'Обслуживание' : 'Онлайн', platformOff(d) || d.maintenance.enabled ? 'red' : 'green'), h('div', { class: 'muted' }, platformOff(d) ? 'Платформа отключена для пользователей' : d.maintenance.enabled ? 'Режим обслуживания включён' : 'Работает в штатном режиме'))),
-    [['Новые профили', d.charts.profiles, '#0D8AF7'], ['Записи на приём', d.charts.appointments, '#7fe0c6'], ['Новые отзывы', d.charts.reviews, '#f0b46a']].map(([t, rows, c]) =>
+    [['Новые профили', d.charts.profiles, '#0D8AF7'], ['Записи на приём', d.charts.appointments, '#27EC43'], ['Новые отзывы', d.charts.reviews, '#f0b46a']].map(([t, rows, c]) =>
       h('div', { class: 'chart' }, h('div', { class: 'row sp' }, h('span', { class: 'muted' }, t), h('b', {}, rows.reduce((a, x) => a + x.n, 0))), spark(rows, c)))));
   if (d.pendingRecovery) el.append(h('div', { class: 'banner red' }, 'Есть заявка на восстановление доступа. Если это не вы, отмените её в разделе «Безопасность».'));
   el.append(h('div', { class: 'grid' }, [['Новые профили за 7 дней', d.stats.newProfiles7d], ['Опубликованные отзывы', d.stats.publishedReviews], ['Открытые жалобы', d.stats.openComplaints], ['Заявки на проверку', d.verificationRequests], ['Новые регистрации', d.pendingRegistrations, 'registrations']].map(([t, n, sub]) => sub
@@ -930,7 +930,7 @@ const toMinor = (s) => { const n = Number(String(s).replace(/\s/g, '').replace('
 const LEDGER = { salary: 'Оклад', bonus: 'Премия', fine: 'Штраф', payout: 'Выплата' };
 const ledgerRow = (e, onCancel) => h('div', { class: 'row sp', style: e.cancelled_at ? 'opacity:.5;text-decoration:line-through' : '' },
   h('span', {}, h('b', {}, LEDGER[e.kind] + (e.period ? ' ' + e.period.split('-').reverse().join('.') : '')), h('div', { class: 'muted' }, `${fmt(e.created_at)} · ${e.note || ''}${e.by_name ? ' · ' + e.by_name : ''}`)),
-  h('span', { class: 'row', style: 'flex-wrap:nowrap' }, h('b', { style: 'color:' + (e.amount > 0 ? '#4cd964' : '#ff6b5e') }, (e.amount > 0 ? '+' : '−') + rub(Math.abs(e.amount))),
+  h('span', { class: 'row', style: 'flex-wrap:nowrap' }, h('b', { style: 'color:' + (e.amount > 0 ? 'var(--hk-green)' : '#ff6b5e') }, (e.amount > 0 ? '+' : '−') + rub(Math.abs(e.amount))),
     onCancel && !e.cancelled_at ? h('button', { class: 'btn sm', onclick: () => onCancel(e) }, 'Отменить') : null));
 async function pgPayroll(el) {
   const month = state.payMonth || new Date().toISOString().slice(0, 7);

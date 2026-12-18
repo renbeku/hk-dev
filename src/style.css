@@ -4,12 +4,17 @@
    чтобы после «переворота» цветов на экране тоже был #0D8AF7. */
 :root{--hk-accent:#0D8AF7;--hk-accent-rgb:13,138,247}
 html.hk-light{--hk-accent:#1e9bff;--hk-accent-rgb:30,155,255}
+/* Зелёный платформы — один для всех экранов, ролей и страниц: #27EC43 (кнопки, текст, иконки, переключатели — всё, что зелёное).
+   Новые зелёные элементы — только через var(--hk-green) / rgba(var(--hk-green-rgb),…). Дневная тема получается «переворотом»
+   цветов, и такой яркий зелёный в ней недостижим: там показывается ближайший возможный оттенок (#29bc44). */
+:root{--hk-green:#27EC43;--hk-green-rgb:39,236,67}
+html.hk-light{--hk-green:#00931b;--hk-green-rgb:0,147,27}
 :root{
   --text:#fff;
   --muted:rgba(255,255,255,.55);
   --dim:rgba(255,255,255,.4);
   --blue:var(--hk-accent);
-  --green:#5fd36a;
+  --green:var(--hk-green);
   --gold:#f2c230;
   --glass:rgba(25,25,27,.42);
   --glass-strong:rgba(20,20,22,.58);
@@ -252,7 +257,7 @@ img{display:block}
 .on-item small{font-size:10.5px;color:rgba(255,255,255,.75);max-width:58px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ci-ava{position:relative;width:54px;height:54px;border-radius:50%;flex-shrink:0;display:block}
 .ci-ava>img,.ci-ava>.ini{width:100%;height:100%;border-radius:50%;object-fit:cover;border:1px solid rgba(255,255,255,.18)}
-.dot-online{position:absolute;right:1px;bottom:1px;width:13px;height:13px;border-radius:50%;background:#34c06a;border:2.5px solid #2a160d}
+.dot-online{position:absolute;right:1px;bottom:1px;width:13px;height:13px;border-radius:50%;background:var(--hk-green);border:2.5px solid #2a160d}
 .chat-item{display:flex;align-items:center;gap:12px;width:100%;padding:9px 14px 9px 9px;border-radius:26px;margin-bottom:8px;text-align:left}
 .ci-main{flex:1;min-width:0}
 .ci-top,.ci-bot{display:flex;align-items:center;gap:8px}
@@ -274,7 +279,7 @@ img{display:block}
 .chat-ava img,.chat-ava .ini{width:100%;height:100%;object-fit:cover;font-size:14px}
 .chat-peer b{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chat-peer small{display:block;font-size:11px;color:var(--muted)}
-.chat-peer small.on{color:#5fd36a}
+.chat-peer small.on{color:var(--hk-green)}
 .messages{flex:1;overflow-y:auto;padding:14px 12px 10px;display:flex;flex-direction:column;gap:6px;scrollbar-width:none}
 .messages::-webkit-scrollbar{display:none}
 .m-day{text-align:center;margin:6px 0}
@@ -418,7 +423,7 @@ img{display:block}
 .di-main b{display:block;font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .di-main small{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--muted);margin-top:4px}
 .di-main em{font-style:normal;font-size:9.5px;font-weight:600;padding:1px 6px;border-radius:6px}
-.k-xray{background:rgba(160,200,255,.18);color:#a9cfff}.k-photo{background:rgba(52,192,106,.18);color:#7fe0a3}.k-file{background:rgba(255,138,61,.2);color:#ffb27f}
+.k-xray{background:rgba(160,200,255,.18);color:#a9cfff}.k-photo{background:rgba(var(--hk-green-rgb),.18);color:var(--hk-green)}.k-file{background:rgba(255,138,61,.2);color:#ffb27f}
 .att-row{display:flex;align-items:center;gap:12px;width:100%;padding:9px 10px;border-radius:18px;text-align:left;margin-bottom:4px}
 .att-row:hover{background:rgba(255,255,255,.05)}
 .att-row b{display:block;font-size:13.5px;font-weight:500}
@@ -432,7 +437,7 @@ img{display:block}
 .att-map{position:relative;height:200px;border-radius:20px;overflow:hidden;background:#d8d0c4;margin-bottom:10px}
 .att-map .tiles img{position:absolute;width:256px;height:256px;max-width:none}
 .map-me{position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:var(--hk-accent);border:3px solid #fff;box-shadow:0 0 0 10px rgba(var(--hk-accent-rgb),.25)}
-.geo-send b{color:#7fe0a3}
+.geo-send b{color:var(--hk-green)}
 .att-send{display:none;align-items:center;gap:8px;padding:10px 12px calc(env(safe-area-inset-bottom) + 14px);border-top:1px solid rgba(255,255,255,.08)}
 .att.has-sel .att-send{display:flex}
 .att.has-sel .att-tabs{display:none}
@@ -472,7 +477,7 @@ img{display:block}
 .pd-stars{display:inline-flex;align-items:center;gap:4px;color:#f5c04a}
 .pd-stars svg{width:14px;height:14px}
 .pd-stars b{font-weight:700}
-.pd-stock{margin-left:auto;color:#7fd99a}
+.pd-stock{margin-left:auto;color:var(--hk-green)}
 .pd-seller{display:flex;align-items:center;gap:10px;margin-top:14px;padding:10px 12px;border-radius:18px;background:rgba(255,255,255,.08);cursor:pointer}
 .pd-seller .ava{width:40px;height:40px;border-radius:50%;overflow:hidden;flex:none}
 .pd-seller .ava img{width:100%;height:100%;object-fit:cover}
@@ -541,7 +546,7 @@ img{display:block}
 .st-row b{display:block;font-size:15px;font-weight:600}
 .st-row small{display:block;font-size:12px;color:var(--dim);margin-top:2px}
 .st-row .set-ico{flex:none}
-.st-check{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;opacity:0;background:#34c759;transition:opacity .2s}
+.st-check{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;opacity:0;background:var(--hk-green);transition:opacity .2s}
 .st-check.on{opacity:1}.st-check svg{width:14px;height:14px}
 .st-note{font-size:12.5px;color:var(--dim);margin-top:12px;text-align:center}
 .st-h{font-size:14px;font-weight:600;margin:20px 0 8px;color:rgba(255,255,255,.85)}

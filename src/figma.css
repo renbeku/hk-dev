@@ -1,7 +1,7 @@
 /* ===== Figma «Рабочий» — tokens, structure and sizes. Authored in Figma px for the 439px frame;
    build.py turns px into rem so the whole layout scales with the viewport width. ===== */
 :root{
-  --blue:var(--hk-accent);--green:#34b53d;--gold:#ffc403;
+  --blue:var(--hk-accent);--green:var(--hk-green);--gold:#ffc403;
   --muted:rgba(255,255,255,.8);--sub:rgba(255,255,255,.5);--dim:rgba(255,255,255,.45);
   --glass:rgba(255,255,255,.012);
   --frost:rgba(29,29,29,.5);
@@ -110,8 +110,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 .round{width:65px;height:65px}
 .round svg{width:27px;height:27px}
 .verified{height:60px;margin-top:12px;padding:0 23px;gap:13px;border-radius:555px;font-size:15px;font-weight:510;background:var(--frost)}
-.verified svg,.set-ver svg{width:22px;height:22px;color:#41cf4c}
-.verified span,.set-ver span{background:linear-gradient(90deg,#54f45f,#34b53d);-webkit-background-clip:text;background-clip:text;color:transparent}
+.verified svg,.set-ver svg{width:22px;height:22px;color:var(--hk-green)}
+.verified span,.set-ver span{background:linear-gradient(90deg,var(--hk-green),var(--hk-green));-webkit-background-clip:text;background-clip:text;color:transparent}
 .verified:has(.unverified) svg{color:rgba(255,255,255,.5)}
 .verified span.unverified{background:none;color:rgba(255,255,255,.7)}
 .tabs{position:relative;top:auto;height:44px;margin-top:10px;padding:4px;border-radius:555px}
@@ -152,7 +152,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 .review-head b{display:flex;align-items:center;gap:5px;font-size:15px;line-height:18px;font-weight:510}
 .review-head b .badge{width:16px;height:16px}
 .review-head small{display:flex;align-items:center;gap:4px;font-size:13px;line-height:18px;font-weight:510;color:var(--sub);margin-top:2px;white-space:nowrap}
-.review-head small svg{width:13px;height:13px;color:#3cc247}
+.review-head small svg{width:13px;height:13px;color:var(--hk-green)}
 .review-head .more{margin-left:auto;align-self:flex-start;margin-top:5px;color:#d2d2d2}
 .review p{font-size:15px;line-height:18px;font-weight:510;margin-top:15px;color:rgba(255,255,255,.66)}
 .review-foot{margin-top:12px;padding:0 11px 0 3px;font-size:13px;line-height:18px;font-weight:510;color:var(--sub)}
@@ -219,7 +219,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 .set-row .row-chev{width:16px;height:16px;color:#8a8a8a;margin:0 -3px 0 -4px}
 .switch{position:relative;width:64px;height:28px;flex-shrink:0;border-radius:14px;background:#5b5b5b;transition:background .25s}
 .switch::after{content:'';position:absolute;left:2px;top:2px;width:39px;height:24px;border-radius:12px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3);transition:transform .28s var(--spring)}
-.switch.on{background:#34c759}
+.switch.on{background:var(--hk-green)}
 .switch.on::after{transform:translateX(21px)}
 .set-links{margin-top:56px;text-align:center}
 .set-links button{display:block;margin:0 auto;padding:4px 12px;font-size:13px;line-height:18px;font-weight:400;color:var(--blue)}
@@ -276,7 +276,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 
 .appt .review-head{cursor:pointer}
 .appt-st{margin-left:auto;align-self:flex-start;flex-shrink:0;padding:3px 10px;border-radius:555px;font-size:12px;line-height:16px;font-weight:510;white-space:nowrap}
-.appt-st.ok{color:#5fdc69;background:rgba(52,181,61,.16)}
+.appt-st.ok{color:var(--hk-green);background:rgba(var(--hk-green-rgb),.16)}
 .appt-st.done{color:#c9c9c9;background:rgba(255,255,255,.1)}
 .appt-st.off{color:#ff8d8d;background:rgba(217,12,22,.18)}
 .appt-info{display:grid;gap:8px;margin-top:15px;padding:0 3px;font-size:13px;line-height:18px;font-weight:510;color:rgba(255,255,255,.66)}
@@ -384,7 +384,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 .sh-body .bk-label{margin-top:10px}
 .sh-body .doc{margin-bottom:6px}
 .sh-note{display:flex;align-items:center;gap:8px;margin:2px 2px 14px;font-size:13px;line-height:18px;font-weight:510;color:var(--sub)}
-.sh-note.ok{color:#5fdc69}
+.sh-note.ok{color:var(--hk-green)}
 .sh-note svg{width:18px;height:18px;flex-shrink:0}
 .sh-empty{padding:46px 0;text-align:center}
 .sh-empty b{display:block;font-size:15px;font-weight:510}
@@ -446,7 +446,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 .ct-sum{margin:6px 0 12px;padding:12px 16px;border-radius:24px}
 .ct-sum p{display:flex;justify-content:space-between;gap:12px;padding:4px 0;font-size:14px;line-height:20px;color:var(--sub)}
 .ct-sum p b{color:#fff;font-weight:510}
-.ct-sum p b.green{color:#5fdc69}
+.ct-sum p b.green{color:var(--hk-green)}
 .ct-sum .ct-total{margin-top:6px;padding-top:10px;border-top:1px solid rgba(255,255,255,.12);font-size:16px;color:#fff}
 .ct-sum .ct-total b{font-size:18px;font-weight:700}
 .ct-main{display:block;width:100%;height:48px;margin-top:4px;font-size:16px}
@@ -461,7 +461,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 .ct-field input{flex:1;min-width:0;height:100%;padding:0;border:0;outline:0;border-radius:0;background:transparent;-webkit-appearance:none;appearance:none;font:inherit;font-size:15px;color:#fff;caret-color:#fff}
 .ct-field input::placeholder{color:var(--sub)}
 .ct-done{display:flex;flex-direction:column;align-items:center;padding:24px 8px 8px;text-align:center}
-.ct-ok{width:64px;height:64px;display:grid;place-items:center;border-radius:50%;background:rgba(95,220,105,.16);color:#5fdc69}
+.ct-ok{width:64px;height:64px;display:grid;place-items:center;border-radius:50%;background:rgba(var(--hk-green-rgb),.16);color:var(--hk-green)}
 .ct-ok svg{width:32px;height:32px}
 .ct-done b{margin-top:14px;font-size:20px;font-weight:700}
 .ct-done small{margin-top:8px;font-size:14px;line-height:20px;color:var(--sub)}
@@ -544,7 +544,7 @@ html:not(.is-pro) .pro-only{display:none!important}
 .sch-slot{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;height:52px;padding:0 4px;border-radius:16px;background:rgba(255,255,255,.1);color:#fff;min-width:0}
 .sch-slot b{font-size:15px;line-height:19px;font-weight:700}
 .sch-slot small{max-width:100%;font-size:11px;line-height:14px;font-weight:510;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sch-slot.s-free small{color:#7ee2a0}
+.sch-slot.s-free small{color:var(--hk-green)}
 .sch-slot.s-booked{background:rgba(var(--hk-accent-rgb),.28);box-shadow:inset 0 0 0 1px rgba(var(--hk-accent-rgb),.6)}
 .sch-slot.s-booked small{color:#fff}
 .sch-slot.s-closed{background:rgba(255,255,255,.03);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
