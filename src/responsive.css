@@ -1704,3 +1704,6 @@ html.hk-light.platform-photo:not(#_i1):not(#_i2):not(#_i3):not(#_i4) .bg{filter:
 /* читаемость: поверх фото подложка по его яркости (blur.js → hkScrim): ночью тёмная, днём светлая */
 html.hk-light.platform-photo:not(#_i1):not(#_i2):not(#_i3):not(#_i4):not(#_i5) .bg{background:linear-gradient(rgba(255,255,255,var(--scrim-d,.45)),rgba(255,255,255,var(--scrim-d,.45))),var(--platform-bg)!important;background-color:#fff!important}
 html.platform-photo:not(#_i1):not(#_i2):not(#_i3) .fixhead{background:none;border-image:none}
+/* Шторки и окна поверх экрана всегда плотные (как в iOS) — не просвечивают при любом «Затемнении блоков», иначе под ними
+   виден экран и текст не читается. */
+html:not(#_i1):not(#_i2):not(#_i3):not(#_i4) :is(.bk,.att,.sheet){background:rgba(28,28,30,.97)!important}
