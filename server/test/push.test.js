@@ -109,3 +109,38 @@ test('push-уведомление от суперадмина: предпрос�
   assert.deepEqual(n, [{ kind: 'system', title: 'Обновление HealKap', body: 'Новые врачи уже в приложении', open: 'feed' }]);
   assert.equal((await db.query("SELECT count(*)::int n FROM audit_log WHERE action = 'hk.push.send'")).rows[0].n, 1);
 });
+
+test('push панели: суперадмин получает уведомление о новой заявке, даже когда панель закрыта', async () => {
+  const { panelPushTick } = await import('../src/routes/notifications.js');
+  reply = 201; sentTo.length = 0;
+  const ua = createECDH('prime256v1'); ua.generateKeys(); const auth = randomBytes(16);
+  const sub = { endpoint: 'https://web.push.apple.com/panel-owner', keys: { p256dh: ua.getPublicKey('base64url'), auth: auth.toString('base64url') } };
+  assert.equal((await new Client(app).post('/api/panel/push/subscribe', sub)).status, 401, 'только после входа в панель');
+  assert.equal((await owner.get('/api/panel/push/key')).json.key, vapid.publicKey);
+  assert.equal((await owner.post('/api/panel/push/subscribe', { ...sub, endpoint: 'https://evil.example.com/x' })).json.error, 'bad_endpoint');
+  assert.equal((await owner.post('/api/panel/push/subscribe', sub)).status, 200);
+  assert.equal((await db.query('SELECT count(*)::int n FROM panel_push_subscriptions')).rows[0].n, 1);
+  assert.equal((await db.query("SELECT count(*)::int n FROM push_subscriptions WHERE endpoint = $1", [sub.endpoint])).rows[0].n, 0, 'не в подписках приложения');
+
+  await panelPushTick(app);
+  assert.equal(sentTo.length, 0, 'то, что уже ждало решения, не присылается');
+
+  // Новая заявка на изменение данных → push «Новая заявка на изменение данных».
+  const uid = (await db.query("SELECT id FROM users WHERE login = 'push_user2'")).rows[0].id;
+  await db.query(`INSERT INTO profile_change_requests(user_id, data) VALUES($1, '{}')`, [uid]);
+  await panelPushTick(app);
+  assert.equal(sentTo.length, 1);
+  assert.equal(sentTo[0].url, sub.endpoint);
+  const p = JSON.parse(decrypt(sentTo[0].init.body, ua, auth));
+  assert.equal(p.title, 'Новая заявка на изменение данных');
+  assert.equal(p.open, 'moderation:changes');
+  assert.match(p.body, /Изменения данных и фото на проверку: \d+/);
+
+  sentTo.length = 0;
+  await panelPushTick(app);
+  assert.equal(sentTo.length, 0, 'без новых заявок — без уведомлений');
+
+  // Отключение на телефоне.
+  assert.equal((await owner.post('/api/panel/push/unsubscribe', { endpoint: sub.endpoint })).status, 200);
+  assert.equal((await db.query('SELECT count(*)::int n FROM panel_push_subscriptions')).rows[0].n, 0);
+});

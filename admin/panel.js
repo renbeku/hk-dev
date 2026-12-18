@@ -1955,6 +1955,7 @@ async function pgSecurity(el) {
     }, 'Фото сохранено');
     if (r) { me.avatarUrl = r.url; reload(); }
   });
+  el.append(pushCard());
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Моё фото'), h('div', { class: 'row', style: 'flex-wrap:nowrap;gap:14px' }, big, h('div', { class: 'row' },
     h('button', { class: 'btn primary sm', onclick: () => file.click() }, me.avatarUrl ? 'Заменить' : 'Загрузить'), file,
     me.avatarUrl ? h('button', { class: 'btn sm', onclick: async () => { if (await act(() => api('POST', '/me/avatar/delete', {}), 'Фото удалено')) { me.avatarUrl = null; reload(); } } }, 'Убрать') : null))));
@@ -1964,7 +1965,7 @@ async function pgSecurity(el) {
     const rec = await api('GET', '/recovery/pending');
     if (rec.length) el.append(h('div', { class: 'banner red' }, h('b', {}, 'Заявка на восстановление доступа. '), `Создана ${fmt(rec[0].created_at)}, сработает после ${fmt(rec[0].eligible_at)}. `, h('button', { class: 'btn sm danger', onclick: () => act(() => api('POST', '/recovery/cancel', {}), 'Заявка отменена').then(reload) }, 'Отменить заявку')));
   }
-  el.append(h('button', { class: 'btn danger', style: 'width:100%;margin:6px 0 18px', onclick: async () => { await act(() => api('POST', '/auth/logout', {})); state.me = null; renderLogin(); } }, 'Выйти'));
+  el.append(h('button', { class: 'btn danger', style: 'width:100%;margin:6px 0 18px', onclick: async () => { await pushOff().catch(() => {}); await act(() => api('POST', '/auth/logout', {})); state.me = null; renderLogin(); } }, 'Выйти'));
 }
 
 
@@ -2160,6 +2161,7 @@ async function pgCatalog(el) {
 }
 
 const applyPanelBg = (url) => {
+  if (window.hkTheme) window.hkTheme(url && /^\/api\/public\/background\/[0-9a-f-]{36}$/.test(url) ? url : null); // светлый фон — дневная тема
   if (url && /^\/api\/public\/background\/[0-9a-f-]{36}$/.test(url)) { document.documentElement.style.setProperty('--panel-bg', `url("${url}")`); localStorage.setItem('hk_panel_bg', url); }
   else { document.documentElement.style.removeProperty('--panel-bg'); localStorage.removeItem('hk_panel_bg'); }
 };
@@ -2236,12 +2238,55 @@ function lockCard() {
   draw(); return box;
 }
 
+// ---- Push-уведомления панели на этот телефон: новые заявки, жалобы и т. п. приходят даже при закрытой панели. ----
+const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const swReg = () => pushOk() ? navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready) : Promise.reject(new Error('no_push'));
+const b64u = (s) => { const b = atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, (c) => c.charCodeAt(0)); };
+async function pushSub() { if (!pushOk()) return null; const r = await navigator.serviceWorker.getRegistration(); return r ? r.pushManager.getSubscription() : null; }
+async function pushOn() {
+  if (Notification.permission !== 'granted' && await Notification.requestPermission() !== 'granted') throw new Error('Уведомления запрещены. Разрешите их в настройках телефона: Настройки → Уведомления → HealKap.');
+  const { key } = await api('GET', '/push/key'); if (!key) throw new Error('На сервере не настроены push-уведомления');
+  const reg = await swReg();
+  const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(key) });
+  const j = sub.toJSON();
+  await api('POST', '/push/subscribe', { endpoint: j.endpoint, keys: { p256dh: j.keys.p256dh, auth: j.keys.auth } });
+}
+async function pushOff() {
+  const sub = await pushSub(); if (!sub) return;
+  await api('POST', '/push/unsubscribe', { endpoint: sub.endpoint }).catch(() => {});
+  await sub.unsubscribe().catch(() => {});
+}
+function pushCard() {
+  const st = h('p', { class: 'muted' }, 'Проверяю…'), btn = h('button', { class: 'btn primary sm' }, '…');
+  const draw = async () => {
+    const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+    if (!pushOk()) { st.textContent = standalone ? 'Этот браузер не поддерживает push-уведомления.' : 'На iPhone уведомления работают, когда панель добавлена на экран «Домой»: «Поделиться» → «На экран Домой», затем откройте панель с иконки.'; btn.hidden = true; return; }
+    const on = !!(await pushSub()) && Notification.permission === 'granted';
+    st.textContent = on ? 'Включены: новые заявки, жалобы, документы на проверку и запросы доступа придут на этот телефон, даже когда панель закрыта.'
+      : Notification.permission === 'denied' ? 'Запрещены в настройках телефона. Разрешите: Настройки → Уведомления → HealKap.' : 'Выключены на этом телефоне.';
+    btn.hidden = false; btn.className = 'btn sm ' + (on ? '' : 'primary'); btn.textContent = on ? 'Выключить' : 'Включить уведомления';
+    btn.onclick = async () => { btn.disabled = true; try { on ? await pushOff() : await pushOn(); toast(on ? 'Уведомления выключены' : 'Уведомления включены'); } catch (e) { toast(e.message || 'Не удалось'); } btn.disabled = false; draw(); };
+  };
+  draw();
+  return h('div', { class: 'card' }, h('h2', {}, 'Уведомления на этот телефон'), st, btn);
+}
+// Нажали на уведомление: открыть нужную страницу («moderation:changes»).
+function openFromPush(open) {
+  const [page, sub] = String(open || '').split(':');
+  if (page && PAGES[page]) go(page, sub || null);
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'hk-open' && state.me) openFromPush(e.data.open); });
+
 async function boot() {
   if (location.hash.startsWith('#enroll=')) return renderEnroll(location.hash.slice(8));
   try { state.me = await api('GET', '/me'); } catch { state.me = null; return renderLogin(); }
   applyPanelBg(state.me.panelBg); if (window.hkBlur) window.hkBlur(state.me.blur); if (window.hkDim) window.hkDim(state.me.dim);
   render();
   showLock();
+  const q = new URLSearchParams(location.search).get('open');
+  if (q) { history.replaceState(null, '', location.pathname); openFromPush(q); }
+  // Подписка уже есть — обновляем службу панели (на случай новой версии).
+  pushSub().then((sub) => { if (sub) swReg().catch(() => {}); }).catch(() => {});
 }
 window.addEventListener('hashchange', () => location.reload());
 boot();

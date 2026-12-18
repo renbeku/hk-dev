@@ -81,3 +81,6 @@ html.platform-bg,html.platform-bg body{background:var(--platform-bg) !important;
 
 /* Глянец (ползунок «Размытие» в панели на нуле) — вид всей платформы: без размытия, фон виден чётко, как сквозь чистое стекло. */
 html:not(#_a):not(#_b):not(#_c):not(.hk-blur) *,html:not(#_a):not(#_b):not(#_c):not(.hk-blur) *::before,html:not(#_a):not(#_b):not(#_c):not(.hk-blur) *::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+/* Дневная тема (светлый фон): фон страницы — отдельным слоем, чтобы он не перевернулся вместе со страницей */
+html.hk-light.platform-bg,html.hk-light.platform-bg body{background:transparent !important}
+html.hk-light.platform-bg body::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;background:var(--platform-bg);filter:invert(1) hue-rotate(180deg)}

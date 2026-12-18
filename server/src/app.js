@@ -29,7 +29,7 @@ import appAvatar from './routes/app-avatar.js';
 import consoleRoutes from './routes/console.js';
 import schedule from './routes/schedule.js';
 import profileChanges from './routes/profile-changes.js';
-import notifications from './routes/notifications.js';
+import notifications, { panelPushTick } from './routes/notifications.js';
 import market from './routes/market.js';
 import reviews from './routes/reviews.js';
 import workplaces from './routes/workplaces.js';
@@ -132,6 +132,13 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
     let first, timer;
     app.addHook('onReady', async () => { first = setTimeout(run, 60e3); timer = setInterval(run, 3600e3); first.unref(); timer.unref(); });
     app.addHook('onClose', async () => { clearTimeout(first); clearInterval(timer); });
+  }
+  // Push панели: раз в 20 секунд проверяем, не появилось ли нового в «Уведомлениях» у админов с подпиской.
+  if (cfg.panelPushJob !== false) {
+    let busy = false, timer;
+    const run = async () => { if (busy) return; busy = true; try { await panelPushTick(app); } catch (e) { app.log.warn({ err: e.message }, 'panel push'); } finally { busy = false; } };
+    app.addHook('onReady', async () => { timer = setInterval(run, 20e3); timer.unref(); });
+    app.addHook('onClose', async () => { clearInterval(timer); });
   }
   return app;
 }
