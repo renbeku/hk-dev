@@ -1,5 +1,8 @@
 // Уведомления. Приложение (все роли): список «Уведомлений» у колокольчика — решения модерации, записи, тариф и т. п.
 // Панель (админы и владелец): колокольчик со всем, что ждёт решения по их правам.
+import { audit, tx, HttpError, ADMIN_PERMISSIONS } from '../lib.js';
+import { endpointAllowed, pushToUsers } from '../push.js';
+
 const uuid = { type: 'string', format: 'uuid' };
 
 export default async function (app) {
@@ -28,22 +31,78 @@ export default async function (app) {
 
   // Панель: что ждёт решения. Владелец видит всё, админ — только по своим правам.
   app.get('/panel/inbox', { preHandler: app.panel() }, async (req) => {
-    const owner = req.auth.user.role === 'superadmin', perms = req.auth.perms || [];
-    const can = (p) => owner || perms.includes(p);
-    const one = async (sql) => (await db.query(sql)).rows[0].n;
-    const items = [];
-    const add = (n, title, page, sub) => { if (n) items.push({ n, title, page, sub: sub || null }); };
-    if (can('verify_review')) {
-      add(await one(`SELECT count(*)::int n FROM registration_requests WHERE status = 'pending'`), 'Новые регистрации врачей и медцентров', 'moderation', 'registrations');
-      add(await one(`SELECT count(*)::int n FROM profile_change_requests WHERE status = 'pending'`), 'Изменения данных и фото на проверку', 'moderation', 'changes');
-      add(await one(`SELECT count(*)::int n FROM profiles WHERE verify_status = 'requested'`), 'Заявки на верификацию', 'moderation', 'profiles');
-      add(await one(`SELECT count(*)::int n FROM clinic_links WHERE status = 'moderation'`), 'Место работы врачей на проверку', 'moderation', 'workplaces');
-    }
-    if (can('moderate')) add(await one(`SELECT count(*)::int n FROM reviews WHERE status = 'pending'`), 'Отзывы на проверку', 'moderation', 'reviews');
-    if (can('moderate')) add(await one(`SELECT count(*)::int n FROM products WHERE status = 'pending' OR draft IS NOT NULL`), 'Товары маркетплейса на проверку', 'moderation', 'market');
-    if (can('complaints')) add(await one(`SELECT count(*)::int n FROM complaints WHERE status IN ('open','appeal')`), 'Открытые жалобы', 'moderation', 'complaints');
-    if (can('licenses')) add(await one(`SELECT count(*)::int n FROM license_docs WHERE status = 'pending'`), 'Лицензии и документы на проверку', 'licenses');
-    if (owner) add(await one(`SELECT count(*)::int n FROM recovery_requests WHERE status = 'pending'`), 'Запросы на восстановление доступа', 'security');
-    return { items, total: items.reduce((s, x) => s + x.n, 0) };
+    const items = await inboxItems(db, req.auth.user.role === 'superadmin', req.auth.perms || []);
+    return { items: items.map(({ key, ...it }) => it), total: items.reduce((s, x) => s + x.n, 0) };
   });
+
+  // ---- Push-уведомления панели: телефон админа сообщает адрес подписки. ----
+  app.get('/panel/push/key', { preHandler: app.panel() }, async () => ({ key: app.cfg.vapidPublicKey || null }));
+  const b64 = { type: 'string', minLength: 10, maxLength: 200, pattern: '^[A-Za-z0-9_-]+=*$' };
+  app.post('/panel/push/subscribe', { preHandler: app.panel(), config: { rateLimit: { max: 20, timeWindow: '1 minute' } }, schema: { body: { type: 'object', required: ['endpoint', 'keys'], properties: {
+    endpoint: { type: 'string', maxLength: 1000 }, keys: { type: 'object', required: ['p256dh', 'auth'], properties: { p256dh: b64, auth: { ...b64, minLength: 16, maxLength: 64 } } } } } } }, async (req) => {
+    if (!endpointAllowed(req.body.endpoint)) throw new HttpError(400, 'bad_endpoint');
+    if (Buffer.from(req.body.keys.p256dh, 'base64url').length !== 65) throw new HttpError(400, 'bad_key');
+    const uid = req.auth.user.id;
+    await tx(db, async (q) => {
+      await q.query(`INSERT INTO panel_push_subscriptions(user_id, endpoint, p256dh, auth) VALUES($1,$2,$3,$4)
+        ON CONFLICT (endpoint) DO UPDATE SET user_id = EXCLUDED.user_id, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth`, [uid, req.body.endpoint, req.body.keys.p256dh, req.body.keys.auth]);
+      await q.query(`DELETE FROM panel_push_subscriptions WHERE user_id = $1 AND id NOT IN (SELECT id FROM panel_push_subscriptions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 5)`, [uid]);
+      await audit(q, { req, action: 'panel.push.on', targetType: 'user', targetId: uid, after: { host: new URL(req.body.endpoint).hostname } });
+    });
+    // Запоминаем, что уже ждёт решения: уведомления придут только о новом.
+    await panelPushTick(app, uid).catch(() => {});
+    return { ok: true };
+  });
+  app.post('/panel/push/unsubscribe', { preHandler: app.panel(), schema: { body: { type: 'object', required: ['endpoint'], properties: { endpoint: { type: 'string', maxLength: 1000 } } } } }, async (req) => {
+    await db.query('DELETE FROM panel_push_subscriptions WHERE endpoint = $1 AND user_id = $2', [req.body.endpoint, req.auth.user.id]);
+    return { ok: true };
+  });
+}
+
+/** Что ждёт решения: [{ key, n, title, page, sub }]. Владелец видит всё, админ — только по своим правам. */
+export async function inboxItems(db, owner, perms) {
+  const can = (p) => owner || perms.includes(p);
+  const one = async (sql) => (await db.query(sql)).rows[0].n;
+  const items = [];
+  const add = (n, title, page, sub) => { if (n) items.push({ key: sub || page, n, title, page, sub: sub || null }); };
+  if (can('verify_review')) {
+    add(await one(`SELECT count(*)::int n FROM registration_requests WHERE status = 'pending'`), 'Новые регистрации врачей и медцентров', 'moderation', 'registrations');
+    add(await one(`SELECT count(*)::int n FROM profile_change_requests WHERE status = 'pending'`), 'Изменения данных и фото на проверку', 'moderation', 'changes');
+    add(await one(`SELECT count(*)::int n FROM profiles WHERE verify_status = 'requested'`), 'Заявки на верификацию', 'moderation', 'profiles');
+    add(await one(`SELECT count(*)::int n FROM clinic_links WHERE status = 'moderation'`), 'Место работы врачей на проверку', 'moderation', 'workplaces');
+  }
+  if (can('moderate')) add(await one(`SELECT count(*)::int n FROM reviews WHERE status = 'pending'`), 'Отзывы на проверку', 'moderation', 'reviews');
+  if (can('moderate')) add(await one(`SELECT count(*)::int n FROM products WHERE status = 'pending' OR draft IS NOT NULL`), 'Товары маркетплейса на проверку', 'moderation', 'market');
+  if (can('complaints')) add(await one(`SELECT count(*)::int n FROM complaints WHERE status IN ('open','appeal')`), 'Открытые жалобы', 'moderation', 'complaints');
+  if (can('licenses')) add(await one(`SELECT count(*)::int n FROM license_docs WHERE status = 'pending'`), 'Лицензии и документы на проверку', 'licenses');
+  if (owner) add(await one(`SELECT count(*)::int n FROM recovery_requests WHERE status = 'pending'`), 'Запросы на восстановление доступа', 'security');
+  return items;
+}
+
+// Последнее известное число заявок у каждого админа с подпиской: { userId: { key: n } }.
+const seen = new Map();
+const NEW_RU = { registrations: 'Новая регистрация', changes: 'Новая заявка на изменение данных', profiles: 'Новая заявка на верификацию', workplaces: 'Новое место работы на проверку',
+  reviews: 'Новый отзыв на проверку', market: 'Новый товар на проверку', complaints: 'Новая жалоба', licenses: 'Новые документы на проверку', security: 'Запрос на восстановление доступа' };
+
+/**
+ * Проверяет, появилось ли новое в «Уведомлениях» панели, и шлёт push на телефоны админов (и при закрытой панели).
+ * Первый проход для админа только запоминает текущие числа. onlyUser — проверить одного (сразу после подписки).
+ */
+export async function panelPushTick(app, onlyUser = null) {
+  const { db } = app;
+  const admins = (await db.query(`SELECT DISTINCT u.id, u.role, coalesce(a.permissions, '{}') perms, coalesce(a.head, false) head
+      FROM panel_push_subscriptions s JOIN users u ON u.id = s.user_id LEFT JOIN admin_profiles a ON a.user_id = u.id
+     WHERE u.status = 'active' AND u.role IN ('admin','superadmin') AND a.deleted_at IS NULL AND ($1::uuid IS NULL OR u.id = $1)`, [onlyUser])).rows;
+  for (const k of seen.keys()) if (!onlyUser && !admins.some((a) => a.id === k)) seen.delete(k);
+  for (const a of admins) {
+    const owner = a.role === 'superadmin', perms = a.role === 'admin' && a.head ? [...ADMIN_PERMISSIONS] : a.perms;
+    const items = await inboxItems(db, owner, perms);
+    const prev = seen.get(a.id), now = Object.fromEntries(items.map((it) => [it.key, it.n]));
+    seen.set(a.id, now);
+    if (!prev || onlyUser) continue;
+    const fresh = items.filter((it) => it.n > (prev[it.key] || 0));
+    for (const it of fresh) {
+      await pushToUsers(app, [a.id], { title: NEW_RU[it.key] || it.title, body: `${it.title}: ${it.n}`, tag: 'panel-' + it.key, open: it.page + (it.sub ? ':' + it.sub : ''), kind: 'panel' }, { table: 'panel_push_subscriptions' });
+    }
+  }
 }

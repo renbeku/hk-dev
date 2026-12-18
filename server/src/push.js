@@ -49,10 +49,11 @@ export function vapidAuth(endpoint, publicKey, privateKey, subject) {
  * Рассылка уведомления пользователям. Не задерживает ответ панели: вызывается без await.
  * Подписки, которые служба уведомлений считает недействительными (404/410), удаляются.
  */
-export async function pushToUsers(app, userIds, message) {
+export async function pushToUsers(app, userIds, message, { table = 'push_subscriptions' } = {}) {
+  if (!['push_subscriptions', 'panel_push_subscriptions'].includes(table)) throw new Error('bad push table');
   const { cfg, db, log } = app;
   if (!cfg.vapidPublicKey || !cfg.vapidPrivateKey || !userIds.length) return { sent: 0 };
-  const subs = (await db.query('SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ANY($1::uuid[])', [userIds])).rows;
+  const subs = (await db.query(`SELECT id, endpoint, p256dh, auth FROM ${table} WHERE user_id = ANY($1::uuid[])`, [userIds])).rows;
   const payload = JSON.stringify(message);
   let sent = 0;
   const one = async (s) => {
@@ -63,8 +64,8 @@ export async function pushToUsers(app, userIds, message) {
         headers: { Authorization: vapidAuth(s.endpoint, cfg.vapidPublicKey, cfg.vapidPrivateKey, cfg.origin), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '86400', Urgency: 'high' },
         body: encryptPayload(payload, s.p256dh, s.auth),
       });
-      if (r.status === 404 || r.status === 410) await db.query('DELETE FROM push_subscriptions WHERE id = $1', [s.id]);
-      else if (r.ok) { sent++; await db.query('UPDATE push_subscriptions SET last_ok_at = now() WHERE id = $1', [s.id]); }
+      if (r.status === 404 || r.status === 410) await db.query(`DELETE FROM ${table} WHERE id = $1`, [s.id]);
+      else if (r.ok) { sent++; await db.query(`UPDATE ${table} SET last_ok_at = now() WHERE id = $1`, [s.id]); }
       else log.warn({ status: r.status, host: new URL(s.endpoint).hostname }, 'push rejected');
     } catch (e) { log.warn({ err: e.message }, 'push failed'); }
   };
