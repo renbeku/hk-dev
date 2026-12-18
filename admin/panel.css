@@ -784,4 +784,19 @@ html.hk-light.panel-photo:not(#_i1):not(#_i2):not(#_i3) body::before { filter:in
 .lk-sl-row { display:flex; align-items:center; gap:10px; margin:8px 0 2px; }
 .lk-sl-row .blur-range { flex:1; }
 .lk-step { width:40px; height:40px; padding:0; border-radius:50%; font-size:22px; line-height:1; flex:none; }
-.lk-sl-ends { display:flex; justify-content:space-between; font-size:12px; }
+/* Ползунок карточки «Фон и блоки»: бегунок 28 px как в iOS, цифра над ним, шкала с цифрами под ним (нажатие — перейти) */
+.lk-track { position:relative; flex:1; padding:26px 0 22px; }
+.lk-track .blur-range { display:block; width:100%; height:28px; margin:0; -webkit-appearance:none; appearance:none; background:transparent; }
+.lk-track .blur-range::-webkit-slider-runnable-track { height:6px; border-radius:3px; background:linear-gradient(90deg, var(--hk-accent) 0 var(--p, 0%), var(--card2) var(--p, 0%)); }
+.lk-track .blur-range::-moz-range-track { height:6px; border-radius:3px; background:var(--card2); }
+.lk-track .blur-range::-moz-range-progress { height:6px; border-radius:3px; background:var(--hk-accent); }
+.lk-track .blur-range::-webkit-slider-thumb { -webkit-appearance:none; width:28px; height:28px; margin-top:-11px; border-radius:50%; background:#fff; border:0; }
+.lk-track .blur-range::-moz-range-thumb { width:28px; height:28px; border-radius:50%; background:#fff; border:0; }
+.lk-bub { position:absolute; top:0; transform:translateX(-50%); min-width:30px; padding:2px 7px; border-radius:10px; background:var(--hk-accent); color:#fff; font-size:13px; font-weight:700; text-align:center; font-variant-numeric:tabular-nums; pointer-events:none; }
+.lk-scale { position:absolute; left:0; right:0; bottom:0; height:20px; }
+.lk-mark { position:absolute; top:0; transform:translateX(-50%); padding:2px 4px; border:0; background:none; color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; cursor:pointer; }
+.lk-mark::before { content:''; position:absolute; left:50%; top:-5px; width:1px; height:4px; background:var(--muted); }
+/* дневная тема («переворот» цветов): бегунок белый с тонкой серой рамкой, цифра над ним — белая */
+html.hk-light .lk-track .blur-range::-webkit-slider-thumb { background:#000; box-shadow:inset 0 0 0 .5px #555; }
+html.hk-light .lk-track .blur-range::-moz-range-thumb { background:#000; }
+html.hk-light .lk-bub { color:#000; }

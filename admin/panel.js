@@ -1479,7 +1479,11 @@ function lookCard(s) {
     let saved = o.get();
     const val = h('b', { class: 'lk-val' });
     const range = h('input', { type: 'range', min: '0', max: String(o.max), step: '1', value: String(saved), class: 'blur-range', 'aria-label': o.title });
-    const show = (v) => { val.textContent = o.fmt(v); o.live(v); paintMock(); };
+    // цифра над бегунком (едет вместе с ним) и шкала с цифрами под ползунком
+    const pos = (v) => `calc(14px + (100% - 28px) * ${v / o.max})`;
+    const bub = h('span', { class: 'lk-bub' });
+    const scale = h('div', { class: 'lk-scale' }, o.marks.map((m) => h('button', { type: 'button', class: 'lk-mark', style: `left:${pos(m)}`, onclick: () => { range.value = String(m); commit(); } }, String(m))));
+    const show = (v) => { val.textContent = o.fmt(v); bub.textContent = String(v); bub.style.left = pos(v); range.style.setProperty('--p', `calc(14px + (100% - 28px) * ${v / o.max})`); o.live(v); paintMock(); };
     const commit = async () => {
       const v = Number(range.value); show(v); if (v === saved) return;
       if (await act(() => api('PUT', o.url, o.body(v)), o.done(v))) { saved = v; o.store(v); } else { range.value = String(saved); show(saved); }
@@ -1491,14 +1495,14 @@ function lookCard(s) {
     show(saved);
     return h('div', { class: 'lk-sl' },
       h('div', { class: 'lk-sl-h' }, h('span', {}, o.title), val),
-      h('div', { class: 'lk-sl-row' }, h('button', { class: 'btn sm lk-step', type: 'button', 'aria-label': 'Меньше', onclick: () => step(-o.step) }, '−'), range,
+      h('div', { class: 'lk-sl-row' }, h('button', { class: 'btn sm lk-step', type: 'button', 'aria-label': 'Меньше', onclick: () => step(-o.step) }, '−'), h('div', { class: 'lk-track' }, bub, range, scale),
         h('button', { class: 'btn sm lk-step', type: 'button', 'aria-label': 'Больше', onclick: () => step(o.step) }, '+')),
-      h('div', { class: 'lk-sl-ends muted' }, h('span', {}, o.lo), h('span', {}, o.hi)));
+    );
   };
   const hk = (f, v) => { if (window[f]) window[f](v); };
-  const dimS = slider({ title: 'Затемнение блоков', max: 100, step: 5, get: () => dim, fmt: (v) => v + ' %', lo: 'Прозрачные', hi: 'Плотные',
+  const dimS = slider({ title: 'Затемнение блоков', max: 100, step: 5, get: () => dim, fmt: (v) => v + ' %', marks: [0, 25, 50, 75, 100],
     live: (v) => { dim = v; hk('hkDim', v); }, url: '/settings/dim', body: (v) => ({ pct: v }), store: (v) => { state.me.dim = v; }, done: (v) => `Затемнение ${v} % — у всех` });
-  const blurS = slider({ title: 'Размытие под блоками', max: 40, step: 2, get: () => blur, fmt: (v) => (v ? v + ' px' : 'Выкл.'), lo: 'Чёткий фон', hi: 'Сильное',
+  const blurS = slider({ title: 'Размытие под блоками', max: 40, step: 2, get: () => blur, fmt: (v) => (v ? v + ' px' : 'Выкл.'), marks: [0, 10, 20, 30, 40],
     live: (v) => { blur = v; hk('hkBlur', v); }, url: '/settings/blur', body: (v) => ({ px: v }), store: (v) => { state.me.blur = v; }, done: (v) => (v ? `Размытие ${v} px — у всех` : 'Размытие выключено — у всех') });
   draw();
   return h('div', { class: 'card lk' }, h('h2', {}, 'Фон и блоки'), tabs, hint, pv,
