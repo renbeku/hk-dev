@@ -892,7 +892,7 @@
     const pos = myPos || { lat: 40.1792, lng: 44.4991 };
     $('attMap').innerHTML = mapTiles(pos.lat, pos.lng);
     $('geoAcc').textContent = myPos ? `Точность ${Math.round(myPos.acc || 20)} м` : 'Определяем…';
-    $('geoPlaces').innerHTML = PLACES.map((p, i) => `<button class="att-row" data-place="${i}"><span class="ar-ico" style="--c:#e2574c">${icon('pin')}</span><span><b>${p.name}</b><small>${p.addr}</small></span></button>`).join('');
+    $('geoPlaces').innerHTML = PLACES.map((p, i) => `<button class="att-row" data-place="${i}"><span class="ar-ico" style="--c:#E70D0D">${icon('pin')}</span><span><b>${p.name}</b><small>${p.addr}</small></span></button>`).join('');
     if (!myPos && navigator.geolocation) navigator.geolocation.getCurrentPosition(
       p => { myPos = { lat: +p.coords.latitude.toFixed(5), lng: +p.coords.longitude.toFixed(5), acc: p.coords.accuracy, real: true }; if (attTab === 'geo') renderGeo(); },
       () => { myPos = { lat: 40.1792, lng: 44.4991, acc: 30 }; if (attTab === 'geo') { renderGeo(); $('geoAcc').textContent = 'Доступ к геопозиции запрещён'; } },

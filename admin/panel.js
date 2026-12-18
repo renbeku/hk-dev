@@ -930,7 +930,7 @@ const toMinor = (s) => { const n = Number(String(s).replace(/\s/g, '').replace('
 const LEDGER = { salary: 'Оклад', bonus: 'Премия', fine: 'Штраф', payout: 'Выплата' };
 const ledgerRow = (e, onCancel) => h('div', { class: 'row sp', style: e.cancelled_at ? 'opacity:.5;text-decoration:line-through' : '' },
   h('span', {}, h('b', {}, LEDGER[e.kind] + (e.period ? ' ' + e.period.split('-').reverse().join('.') : '')), h('div', { class: 'muted' }, `${fmt(e.created_at)} · ${e.note || ''}${e.by_name ? ' · ' + e.by_name : ''}`)),
-  h('span', { class: 'row', style: 'flex-wrap:nowrap' }, h('b', { style: 'color:' + (e.amount > 0 ? 'var(--hk-green)' : '#ff6b5e') }, (e.amount > 0 ? '+' : '−') + rub(Math.abs(e.amount))),
+  h('span', { class: 'row', style: 'flex-wrap:nowrap' }, h('b', { style: 'color:' + (e.amount > 0 ? 'var(--hk-green)' : '#E70D0D') }, (e.amount > 0 ? '+' : '−') + rub(Math.abs(e.amount))),
     onCancel && !e.cancelled_at ? h('button', { class: 'btn sm', onclick: () => onCancel(e) }, 'Отменить') : null));
 async function pgPayroll(el) {
   const month = state.payMonth || new Date().toISOString().slice(0, 7);
@@ -2086,7 +2086,7 @@ async function pgMonitor(el) {
         kv('Всего', String(t.requests)), kv('Ошибки сервера (5xx)', String(t.serverErrors), t.serverErrors ? 'red' : 'green'), kv('Ошибки запросов (4xx)', String(t.clientErrors)),
         kv('Отклонено по частоте', String(t.rateLimited)), kv('Среднее время ответа', t.avgMs + ' мс')),
         h('div', { class: 'chart' }, h('div', { class: 'muted' }, 'Запросов по минутам'), bars(t.series, 'n', '#0D8AF7')),
-        h('div', { class: 'chart' }, h('div', { class: 'muted' }, 'Ошибок сервера по минутам'), bars(t.series, 'e5', '#ff7a7f')),
+        h('div', { class: 'chart' }, h('div', { class: 'muted' }, 'Ошибок сервера по минутам'), bars(t.series, 'e5', '#E70D0D')),
         h('p', { class: 'muted' }, 'Счётчики считаются в памяти службы и обнуляются при перезапуске.')),
       h('div', { class: 'card' }, h('h2', {}, 'Активность и безопасность'), h('div', { class: 'list' },
         kv('Сеансов панели', String(ac.panelSessions ?? '—')), kv('Сеансов приложения', String(ac.appSessions ?? '—')),
@@ -2117,7 +2117,7 @@ async function pgSecLog(el) {
   if (sum.pendingRecovery) el.append(h('div', { class: 'banner red' }, 'Есть заявка на восстановление доступа владельца. Если это не вы, отмените её в разделе «Безопасность».'));
   el.append(h('div', { class: 'card' }, h('h2', {}, 'За последние 24 часа'),
     h('div', { class: 'grid', style: 'margin-top:8px' }, Object.entries(KIND).map(([k, t]) => h('button', { class: 'card stat', style: 'text-align:left;cursor:pointer', onclick: () => { f.kind = k; drawBar(); load(); } }, h('b', {}, sum.byKind[k]), h('span', { class: 'muted' }, t)))),
-    h('div', { class: 'chart' }, h('div', { class: 'muted' }, 'Отказы и неудачные входы по часам'), bars(sum.hourly, 'n', '#ff7a7f')),
+    h('div', { class: 'chart' }, h('div', { class: 'muted' }, 'Отказы и неудачные входы по часам'), bars(sum.hourly, 'n', '#E70D0D')),
     h('div', { class: 'muted' }, `Открытых сеансов: панель ${sum.sessions.panel}, приложение ${sum.sessions.app}`)));
   const drawTop = () => top.replaceChildren(f.ip ? h('div', { class: 'row' }, pill('Адрес ' + f.ip, 'gold'), h('button', { class: 'btn sm', onclick: () => { f.ip = ''; load(); } }, 'Сбросить'))
     : sum.topIps.length ? h('div', { class: 'card' }, h('b', {}, 'Адреса с наибольшим числом отказов'), h('div', { class: 'tabsub' }, sum.topIps.map((i) => h('button', { class: 'chip', onclick: () => { f.ip = i.ip; load(); } }, `${i.ip} · ${i.n}`)))) : h('span'));

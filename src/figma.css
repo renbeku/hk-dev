@@ -223,7 +223,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 .switch.on::after{transform:translateX(21px)}
 .set-links{margin-top:56px;text-align:center}
 .set-links button{display:block;margin:0 auto;padding:4px 12px;font-size:13px;line-height:18px;font-weight:400;color:var(--blue)}
-.set-links .danger{color:#d90c16}
+.set-links .danger{color:var(--hk-danger)}
 
 /* --- Нижняя навигация --- */
 .bottom-nav{left:34px;right:34px;bottom:calc(env(safe-area-inset-bottom) + 2px);height:66px;border-radius:100px;padding:0 7px;justify-content:space-between}
@@ -260,8 +260,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 /* --- Личный кабинет пациента --- */
 .top-actions{display:flex;gap:10px}
 .fav{--hf:none}
-.fav.liked{--hf:#ff2d4a}
-.fav.liked svg{color:#ff2d4a}
+.fav.liked{--hf:var(--hk-danger)}
+.fav.liked svg{color:var(--hk-danger)}
 .set-ava .ini{border-radius:50%;font-size:34px;font-weight:700}
 .set-sub{display:block;margin-top:8px;font-size:15px;line-height:22px;font-weight:510;color:var(--sub)}
 .set-group+.set-group{margin-top:14px}
@@ -278,14 +278,14 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 .appt-st{margin-left:auto;align-self:flex-start;flex-shrink:0;padding:3px 10px;border-radius:555px;font-size:12px;line-height:16px;font-weight:510;white-space:nowrap}
 .appt-st.ok{color:var(--hk-green);background:rgba(var(--hk-green-rgb),.16)}
 .appt-st.done{color:#c9c9c9;background:rgba(255,255,255,.1)}
-.appt-st.off{color:#ff8d8d;background:rgba(217,12,22,.18)}
+.appt-st.off{color:var(--hk-danger);background:rgba(var(--hk-danger-rgb),.18)}
 .appt-info{display:grid;gap:8px;margin-top:15px;padding:0 3px;font-size:13px;line-height:18px;font-weight:510;color:rgba(255,255,255,.66)}
 .appt-info span{display:flex;align-items:flex-start;gap:10px}
 .appt-info svg{width:18px;height:18px;flex-shrink:0;color:#a9a9a9}
 .appt-info b{font-size:15px;font-weight:510;color:#fff}
 .appt-acts{display:flex;align-items:center;gap:8px;margin-top:16px;flex-wrap:wrap}
 .appt-btn{height:40px;padding:0 18px;border-radius:555px;font-size:14px;font-weight:510;color:#fff;white-space:nowrap}
-.appt-btn.danger{color:#ff6b6b}
+.appt-btn.danger{color:var(--hk-danger)}
 .appt-btn.blue{color:var(--blue)}
 .appt-ico{width:40px;height:40px;margin-left:auto;border-radius:50%;display:grid;place-items:center}
 .appt-ico svg{width:20px;height:20px}
@@ -497,7 +497,7 @@ html:not(.is-pro) .pro-only{display:none!important}
 .pn-head{display:flex;align-items:center;gap:12px}
 .pn-ico{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.08);color:inherit}
 .pi-note.wait .pn-ico{background:rgba(255,209,102,.16)}
-.pi-note.bad .pn-ico{background:rgba(255,69,58,.18)}
+.pi-note.bad .pn-ico{background:rgba(var(--hk-danger-rgb),.18)}
 .pn-ico svg{display:block;width:20px;height:20px}
 .pn-t{flex:1;min-width:0}
 .pn-t b{display:block;font-size:15px;line-height:20px;font-weight:600;color:inherit}
@@ -508,7 +508,7 @@ html:not(.is-pro) .pro-only{display:none!important}
 .pn-row span{flex:none;color:var(--sub);font-weight:400}
 .pn-row b{min-width:0;color:#fff;font-weight:600;text-align:right;overflow-wrap:anywhere}
 .pi-note.wait{color:#ffd166;background:rgba(255,209,102,.1)}
-.pi-note.bad{color:#ff8a80;background:rgba(255,69,58,.12)}
+.pi-note.bad{color:var(--hk-danger);background:rgba(var(--hk-danger-rgb),.12)}
 .pi-row.locked input{color:var(--sub)}
 .pi-row.locked span::after{content:' · менять нельзя'}
 .bk-empty{grid-column:1/-1;padding:14px 2px;font-size:14px;line-height:19px;font-weight:510;color:var(--sub);text-align:center}
@@ -526,7 +526,7 @@ html:not(.is-pro) .pro-only{display:none!important}
 .sch-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .sch-btn{height:34px;padding:0 14px;border-radius:555px;font-size:14px;font-weight:510;color:#fff;background:rgba(255,255,255,.1)}
 .sch-btn.blue{background:var(--blue)}
-.sch-btn.danger{background:rgba(255,69,58,.2);color:#ff8a80}
+.sch-btn.danger{background:rgba(var(--hk-danger-rgb),.2);color:var(--hk-danger)}
 .sch-tg{display:flex;align-items:center;gap:10px;height:38px;padding:0 5px 0 14px;border-radius:555px;font-size:14px;font-weight:510;color:#fff;background:rgba(255,255,255,.1)}
 .sch-hours{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px;font-size:14px;font-weight:510;color:var(--sub)}
 .sch-hours input,.sch-wd-t input{position:relative;-webkit-appearance:none;appearance:none;box-sizing:border-box;height:40px!important;min-height:40px;padding:0 14px!important;border:0;border-radius:555px!important;
