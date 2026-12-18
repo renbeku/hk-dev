@@ -1619,6 +1619,8 @@ html:not(#_a):not(#_b):not(#_c) :is(.topbar,.chat-head,.fixhead,.media-head,.set
 html:not(#_m1):not(#_m2) :is(.frost,.set-group,.product,.post,.review,.chat-item,.doc,.story,.empty,.verified,.rating,.row.frost,.svc,.org-docs,.pi,
   .sch-day,.sch-appt,.ct-item,.ct-sum,.chat-head,#attDocs,#recentFiles,#geoPlaces,#cabDocs,#favList,.st-list,.search-field){
   background:var(--pm-fill)!important;box-shadow:var(--pm-shadow)!important}
+/* «пилюли» врачей и товаров в шапке — без внешней тени: лента прокрутки обрезала её ровной тёмной линией */
+html:not(#_m1):not(#_m2):not(#_m3) .story{box-shadow:inset 0 1PX 0 rgba(255,255,255,.07)!important}
 /* нижнее меню — как вкладки панели; всплывающие окна и листы — как окна панели */
 html:not(#_m1):not(#_m2) .bottom-nav{background:var(--pm-nav)!important;box-shadow:var(--pm-shadow)!important}
 html:not(#_m1):not(#_m2) :is(.sheet,.bk,.att){background:var(--pm-strong)!important;box-shadow:0 10PX 30PX rgba(0,0,0,.45),inset 0 1PX 0 rgba(255,255,255,.07)!important}
@@ -1627,3 +1629,36 @@ html:not(#_m1):not(#_m2) :is(.icon-btn.glass,.round.glass,.call-pill.glass){back
   box-shadow:0 6PX 18PX rgba(0,0,0,.45),inset 0 1PX 0 rgba(255,255,255,.15)!important}
 /* капсулы-переключатели и чипы — как чипы панели; выбранный остаётся выделенным */
 html:not(#_m1):not(#_m2) :is(.chip,.pill,.c-btn).glass:not(.on):not(.active):not(.is-send):not(.rec):not(.pressing){background:var(--pm-chip)!important;box-shadow:none!important}
+
+/* Экран обслуживания (maint.js): поверх всего, на фоне платформы, блок из материала панели. */
+.maint{position:fixed;inset:0;z-index:2000;display:none;align-items:center;justify-content:center;padding:24PX;
+  background:linear-gradient(rgba(0,0,0,.55),rgba(0,0,0,.55)),var(--platform-bg,#0b0b0d) center/cover no-repeat;background-color:#0b0b0d}
+.maint.on{display:flex}
+.maint-card{position:relative;width:100%;max-width:420PX;padding:34PX 26PX 28PX;border-radius:34PX;text-align:center;color:#fff;
+  background:var(--pm-fill,rgba(8,10,14,.58));border:1PX solid var(--pm-stroke,rgba(255,255,255,.12));box-shadow:var(--pm-shadow)}
+.maint-ico{width:76PX;height:76PX;margin:0 auto 18PX;border-radius:50%;display:grid;place-items:center;
+  background:linear-gradient(rgba(0,0,0,.18),rgba(0,0,0,.18)),rgba(0,122,255,.62);border:1PX solid rgba(255,255,255,.22);
+  box-shadow:0 6PX 18PX rgba(0,0,0,.35),inset 0 1PX 0 rgba(255,255,255,.22)}
+.maint-ico svg{width:38PX;height:38PX;color:#fff}
+.maint h1{margin:0 0 10PX;font-size:24PX;line-height:1.2;font-weight:700}
+.maint-msg{margin:0 0 20PX;font-size:16PX;line-height:1.45;color:rgba(255,255,255,.82);white-space:pre-line}
+.maint-wait{display:inline-flex;align-items:center;gap:8PX;margin:0;font-size:13PX;color:rgba(255,255,255,.55)}
+.maint-dot{width:8PX;height:8PX;border-radius:50%;background:#ffb340;animation:maintPulse 1.6s ease-in-out infinite}
+@keyframes maintPulse{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}}
+.maint-login{display:block;margin:22PX auto 0;padding:10PX 20PX;min-height:42PX;border-radius:999PX;font:inherit;font-size:14PX;color:#fff;cursor:pointer;
+  background:rgba(255,255,255,.08);border:1PX solid rgba(255,255,255,.16);box-shadow:0 4PX 14PX rgba(0,0,0,.18)}
+.maint-login[hidden]{display:none}
+.maint-badge{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 6PX);z-index:1500;pointer-events:none;
+  padding:5PX 12PX;border-radius:999PX;font-size:12PX;font-weight:600;color:#ffd18a;white-space:nowrap;
+  background:rgba(8,10,14,.82);border:1PX solid rgba(240,180,106,.45)}
+.maint-badge[hidden]{display:none}
+
+/* Шапка настроек и страница врача: ник, специальности и рейтинг — отдельными строками и разным шрифтом. */
+.set-head .set-nick{margin-top:5PX;font-size:14PX;line-height:18PX;font-weight:500;letter-spacing:.2PX;color:#64a8ff}
+.set-head .set-sub{margin-top:10PX;font-size:15PX;line-height:20PX;font-weight:500;color:rgba(255,255,255,.9);text-align:center;padding:0 12PX}
+.set-rate,.sub-rate{display:block;margin-top:6PX;font-size:14PX;line-height:18PX;text-align:center}
+.set-rate:empty{display:none}
+.set-rate .rate,.sub-rate .rate{font-weight:700;color:var(--gold,#ffc403)}
+.rate-n{color:rgba(255,255,255,.6);font-weight:400}
+.rate-none{color:rgba(255,255,255,.5);font-style:italic;font-weight:400}
+#pSub .sub-spec{display:block;font-size:15PX;line-height:20PX;font-weight:500;color:rgba(255,255,255,.9)}

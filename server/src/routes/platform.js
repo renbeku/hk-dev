@@ -40,6 +40,8 @@ export default async function (app) {
 
   app.get('/', { preHandler: owner() }, async () => ({
     maintenance: await getSetting(db, 'maintenance'),
+    maintenanceAllow: (await db.query(`SELECT u.id, u.display_name AS name, u.login, u.role FROM users u
+      WHERE u.id = ANY(coalesce((SELECT array(SELECT jsonb_array_elements_text(value->'allow'))::uuid[] FROM platform_settings WHERE key = 'maintenance'), '{}')) ORDER BY u.display_name`)).rows,
     platform: (await getSetting(db, 'platform')) ?? { enabled: true, message: '' },
     disabledFeatures: await getSetting(db, 'disabled_features'),
     authMethods: (await getSetting(db, 'auth_methods')) ?? { phoneRegistration: true },
@@ -168,16 +170,27 @@ export default async function (app) {
     const reason = requireConfirm(req.body);
     return tx(db, async (q) => {
       const before = await getSetting(q, 'maintenance');
-      const after = { enabled: true, message: req.body.message || '' };
+      const after = { enabled: true, message: req.body.message || '', allow: before?.allow || [] };
       await putSetting(q, 'maintenance', after, req.auth.user.id);
       await audit(q, { req, action: 'maintenance.enable', targetType: 'setting', targetId: 'maintenance', before, after, reason });
       return after;
     });
   });
+  // Доступ во время обслуживания: эти аккаунты входят в приложение и пользуются им, пока у остальных идут работы.
+  app.put('/maintenance/allow', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['ids'], additionalProperties: false, properties: { ids: { type: 'array', maxItems: 50, uniqueItems: true, items: { type: 'string', format: 'uuid' } } } } } }, async (req) =>
+    tx(db, async (q) => {
+      const ids = (await q.query(`SELECT id FROM users WHERE id = ANY($1::uuid[]) AND role IN ('patient','doctor','clinic')`, [req.body.ids])).rows.map((r) => r.id);
+      if (ids.length !== req.body.ids.length) throw new HttpError(400, 'bad_account');
+      const before = (await getSetting(q, 'maintenance')) || { enabled: false, message: '' };
+      const after = { ...before, allow: ids };
+      await putSetting(q, 'maintenance', after, req.auth.user.id);
+      await audit(q, { req, action: 'maintenance.allow', targetType: 'setting', targetId: 'maintenance', before: { allow: before.allow || [] }, after: { allow: ids } });
+      return { ok: true, allow: ids };
+    }));
   app.post('/maintenance/disable', { preHandler: owner(), schema: { body: { type: 'object', properties: { reason: { type: 'string' } } } } }, async (req) => {
     return tx(db, async (q) => {
       const before = await getSetting(q, 'maintenance');
-      const after = { enabled: false, message: '' };
+      const after = { enabled: false, message: '', allow: before?.allow || [] };
       await putSetting(q, 'maintenance', after, req.auth.user.id);
       await audit(q, { req, action: 'maintenance.disable', targetType: 'setting', targetId: 'maintenance', before, after, reason: req.body?.reason || 'owner' });
       return after;

@@ -706,3 +706,15 @@ html:not(#_a):not(#_b):not(#_c):not(.hk-blur) *, html:not(#_a):not(#_b):not(#_c)
 .card h2.blur-h { margin-top:14px; } .card h2.blur-h:first-child { margin-top:0; }
 .blur-range { flex:1; accent-color:#0a84ff; height:28px; outline:none; border:0; background:none; padding:0; }
 .blur-range:focus, .blur-range:focus-visible { outline:none !important; box-shadow:none !important; }
+
+/* Режим обслуживания: список доступа */
+.mt-list { display:grid; gap:8px; margin:8px 0; }
+.mt-row { display:flex; align-items:center; gap:12px; padding:10px 14px; border:1px solid var(--stroke); border-radius:22px; background:rgba(0,0,0,.25); }
+.mt-who { flex:1; min-width:0; display:grid; } .mt-who b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.mt-row .btn { flex:none; }
+.mt-lbl { display:grid; gap:6px; margin:10px 0 12px; color:var(--muted); font-size:14px; }
+/* Предпросмотр push-уведомления — как баннер на экране телефона */
+.push-pv{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:16px;background:rgba(255,255,255,.12);margin:8px 0 12px}
+.push-pv img{border-radius:9px;flex:none}
+.push-pv b{display:block;font-size:14px}
+.push-pv span{display:block;font-size:13px;opacity:.85;white-space:pre-wrap;word-break:break-word}

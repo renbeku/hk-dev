@@ -551,12 +551,14 @@
       const badge = me.uid && !me.verified ? (me.celebrity ? '<use href="#i-verified-media"/>' : '') : `<use href="#i-verified-${me.plan}"/>`;
       $('setName').innerHTML = `<span>${me.full}</span>${badge ? `<svg class="badge">${badge}</svg>` : ''}`;
       $('setNick').textContent = me.nick ? '@' + me.nick : '';
-      $('setSub').innerHTML = `${subOf(me)}, рейтинг ${rate(me)}`;
+      $('setSub').textContent = subOf(me);
+      $('setRate').innerHTML = rateLine(me);
     } else {
       ava.innerHTML = patAva() + '<i class="dot-online"></i>';
       $('setName').textContent = PATIENT.name;
       $('setNick').textContent = PATIENT.login ? '@' + PATIENT.login : '';
       $('setSub').textContent = PATIENT.city || '';
+      $('setRate').innerHTML = '';
     }
     const n = upcoming().length;
     $('cntAppt').textContent = n ? `${n} ${plural(n, 'предстоящая', 'предстоящие', 'предстоящих')}` : 'Нет предстоящих';

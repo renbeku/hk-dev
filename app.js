@@ -47,6 +47,8 @@ const ORGS = DOCS.filter(d => d.org);
 const clinicOf = d => ORGS.find(c => c.staff.includes(d.id));
 const pad2 = n => String(n % 100).padStart(2, '0');
 const phoneOf = d => d.phone || '';
+// Строка рейтинга отдельно от специальности: звезда и оценка золотом, число отзывов — серым.
+const rateLine = d => d.reviews ? `<em class="rate">${icon('star')} ${Number(d.rating).toFixed(1)}</em> <span class="rate-n">· ${d.reviews.toLocaleString('en-US')} ${revWord(d.reviews)}</span>` : '<span class="rate-none">Рейтинга пока нет</span>';
 const rate = d => d.reviews ? `<em class="rate">${d.rating} ${icon('star')}</em>` : 'пока нет';
 /* пациенты: авторы отзывов и комментариев */
 const PEOPLE = [];
@@ -293,7 +295,7 @@ function fillProfile(d) {
   nm.querySelector('.nm-last').appendChild(pb);
   $id('pBadge').innerHTML = d.uid && !d.verified ? (d.celebrity ? '<use href="#i-verified-media"/>' : '') : `<use href="#i-verified-${d.plan}"/>`;
   $id('pNick').textContent = d.nick ? '@' + d.nick : '';   // без значка тарифа
-  $id('pSub').innerHTML = `${subOf(d)}, рейтинг ${rate(d)}`;
+  $id('pSub').innerHTML = `<span class="sub-spec">${subOf(d)}</span><span class="sub-rate">${rateLine(d)}</span>`;
   $id('pVerified').textContent = d.uid && !d.verified ? 'Документы ещё не проверены HealKap' : d.org ? 'Лицензия проверена!' : 'Документы проверены!';
   $id('pVerified').classList.toggle('unverified', !!(d.uid && !d.verified));
   $id('pRating').innerHTML = d.reviews ? `<b>${d.reviews.toLocaleString('en-US')} ${revWord(d.reviews)}</b><small>Средний рейтинг: <em>${d.rating} ${icon('star')}</em></small>` : `<b>Отзывов пока нет</b><small>Отзыв можно оставить после приёма или заказа</small>`;

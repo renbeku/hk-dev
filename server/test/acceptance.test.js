@@ -194,6 +194,23 @@ test('приёмка 7: режим обслуживания — с подтве�
   assert.equal(closed.status, 503);
   assert.equal((await S.patient.get('/api/app/me/entitlements')).status, 503);
   assert.equal((await anon.get('/api/public/config')).json.maintenance.enabled, true);
+  // Доступ во время обслуживания: аккаунт из списка работает как обычно и может войти заново; список в конфигурацию не попадает.
+  const pid = (await db.query(`SELECT user_id FROM sessions WHERE token_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex')`, [S.patient.jar.hk_app])).rows[0].user_id;
+  assert.equal((await S.admin.put('/api/panel/settings/maintenance/allow', { ids: [pid] })).status, 403, 'список ведёт только владелец');
+  assert.equal((await S.owner.put('/api/panel/settings/maintenance/allow', { ids: [S.doc, '00000000-0000-4000-8000-000000000000'] })).status, 400, 'только существующие аккаунты');
+  assert.equal((await S.owner.put('/api/panel/settings/maintenance/allow', { ids: [pid] })).status, 200);
+  assert.equal((await anon.get('/api/public/config')).json.maintenance.allow, undefined);
+  assert.deepEqual((await S.owner.get('/api/panel/settings')).json.maintenanceAllow.map((x) => x.id), [pid]);
+  assert.equal((await S.patient.get('/api/app/me/entitlements')).status, 200, 'аккаунт из списка пользуется приложением');
+  const relog = new Client(app);
+  assert.equal((await relog.post('/api/app/auth/sms/verify', { phone: '+37499000002', code: '123456' })).status, 200, 'и входит заново');
+  const stranger = new Client(app);
+  const reg = await stranger.post('/api/app/auth/sms/verify', { phone: '+37499000777', code: '123456' });
+  assert.equal(reg.status, 503, 'новые аккаунты не создаются'); assert.equal(reg.json.error, 'maintenance');
+  assert.equal((await stranger.post('/api/app/auth/register', { login: 'newbie_x', password: 'Passw0rd1' })).status, 503);
+  assert.equal((await S.owner.put('/api/panel/settings/maintenance/allow', { ids: [] })).status, 200);
+  assert.equal((await S.patient.get('/api/app/me/entitlements')).status, 503, 'убран из списка — снова экран обслуживания');
+  assert.equal((await relog.post('/api/app/auth/sms/verify', { phone: '+37499000002', code: '123456' })).json.error, 'maintenance', 'войти тоже нельзя');
   // Вход и работа в панели не блокируются.
   const again = new Client(app);
   assert.equal((await again.login(S.k2)).status, 200);
