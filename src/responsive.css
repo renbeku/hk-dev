@@ -1826,3 +1826,10 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .pi-note .pn-ico{display:
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) #attDocs{background:none!important;border:0!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;border-radius:0!important;overflow:visible!important;padding:0!important;margin:0 4PX!important}
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) #attDocs::before,html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) #attDocs::after{display:none!important}
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) #attDocs>*{border-radius:18PX!important}
+/* облачка сообщений в стиле HealKap Glass: тонкая обводка с бликами на углах (как у блоков) */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) #screen-chat .messages .msg.them:not(.is-media):not(.t-photo):not(.t-video){--bf:#000;border:1PX solid transparent!important;box-shadow:none!important;
+  background:linear-gradient(var(--bf),var(--bf)) padding-box,var(--g-rim) border-box!important}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5).platform-photo #screen-chat .messages .msg.them:not(.is-media):not(.t-photo):not(.t-video){--bf:#060608}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) #screen-chat .messages .msg.me:not(.is-media):not(.t-photo):not(.t-video){border:1PX solid transparent!important;box-shadow:none!important;
+  background:linear-gradient(var(--hk-accent),var(--hk-accent)) padding-box,var(--g-rim) border-box,linear-gradient(var(--hk-accent),var(--hk-accent)) border-box!important}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) #screen-chat .messages .msg.me:not(.is-media):not(.t-photo):not(.t-video){--gb:var(--hk-accent)}
