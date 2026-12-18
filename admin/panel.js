@@ -1429,26 +1429,82 @@ const prepareImage = async (file) => {
   return c.toDataURL('image/jpeg', 0.85).split(',')[1];
 };
 
-// Размытие и затемнение блоков, кнопок, меню и окон на всех страницах платформы: приложение, публичные страницы, панель.
-// Только суперадмин. Видно сразу при движении ползунка; сохраняется для всех, когда ползунок отпущен.
-function lookSlider(o) {
-  let saved = Number(o.cur);
-  const range = h('input', { type: 'range', min: '0', max: String(o.max), step: '1', value: String(saved), class: 'blur-range', 'aria-label': o.title });
-  range.addEventListener('input', () => o.apply(Number(range.value)));
-  range.addEventListener('change', async () => {
-    const v = Number(range.value); o.apply(v); if (v === saved) return;
-    const r = await act(() => api('PUT', o.url, o.body(v)), o.done(v));
-    if (r) { saved = v; o.store(v); } else { range.value = String(saved); o.apply(saved); }
+// «Фон и блоки» — всё оформление фона в одной карточке (только суперадмин).
+// Сверху выбирается, чей фон меняем: приложение (видят все пользователи), панель (своя) или панель администраторов.
+// Живой образец показывает фон с блоком поверх него — с текущими затемнением и размытием. Ползунки общие для всей платформы:
+// видно сразу при движении, сохраняется для всех, когда ползунок отпущен. Без фото — сплошной фон как в настройках iPhone.
+function lookCard(s) {
+  const IMG = /^\/api\/public\/background\/[0-9a-f-]{36}$/;
+  const T = {
+    app: { name: 'Приложение', hint: 'Фон приложения и публичных страниц. Увидят все пользователи.',
+      get: () => (s.theme.night && s.theme.night.type === 'image' ? s.theme.night.value : ''),
+      put: async (u) => {
+        const r = await askReason('Фон приложения', u ? 'Новый фон сразу увидят все пользователи.' : 'У всех пользователей будет сплошной фон без фото.'); if (!r) return false;
+        const b = u ? { type: 'image', value: u } : { type: 'color', value: '#0b1220' };
+        if (!await act(() => api('PUT', '/settings/theme', { day: b, night: b, reason: r }))) return false;
+        s.theme.day = b; s.theme.night = b; return true;
+      } },
+    panel: { name: 'Панель', hint: 'Фон вашей панели.', get: () => state.me.panelBg || '',
+      put: async (u) => { if (!await act(() => api('PUT', '/settings/panel-background', { url: u }))) return false; state.me.panelBg = u; applyPanelBg(u); return true; } },
+    admins: { name: 'Панель админов', hint: 'Фон панели у администраторов.', get: () => (state.me.adminPanelBg ?? state.me.panelBg) || '',
+      put: async (u) => { if (!await act(() => api('PUT', '/settings/admin-background', { url: u }))) return false; state.me.adminPanelBg = u; return true; } },
+  };
+  let cur = 'app';
+  const tabs = h('div', { class: 'tabsub lk-tabs' }), hint = h('p', { class: 'muted lk-hint' });
+  const mock = h('div', { class: 'lk-mock' }, h('b', {}, 'Блок'), h('small', {}, 'Так выглядят блоки, меню и окна'), h('span', { class: 'lk-pill' }, 'Кнопка'));
+  const empty = h('span', { class: 'lk-empty' }, 'Без фото — сплошной фон');
+  const pv = h('div', { class: 'lk-pv' }, empty, mock);
+  let dim = state.me.dim ?? 58, blur = Number(state.me.blur) || 0;
+  const paintMock = () => { mock.style.background = `rgba(28,28,30,${dim / 100})`; mock.style.webkitBackdropFilter = mock.style.backdropFilter = blur ? `blur(${blur}px)` : 'none'; };
+  const draw = () => {
+    tabs.replaceChildren(...Object.entries(T).map(([k, o]) => h('button', { class: 'chip ' + (k === cur ? 'on' : ''), type: 'button', onclick: () => { cur = k; draw(); } }, o.name)));
+    hint.textContent = T[cur].hint;
+    const u = T[cur].get();
+    pv.style.backgroundImage = IMG.test(u) ? `url("${u}")` : 'none'; empty.hidden = IMG.test(u); none.disabled = !IMG.test(u);
+    paintMock();
+  };
+  const busy = (b, label) => { pick.disabled = b; pick.textContent = label || 'Загрузить фото'; };
+  const setBg = async (u, ok) => { if (await T[cur].put(u)) { toast(ok); draw(); } };
+  const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none' });
+  const pick = h('button', { class: 'btn primary', type: 'button', onclick: () => file.click() }, 'Загрузить фото');
+  file.addEventListener('change', async () => {
+    const f = file.files[0]; file.value = ''; if (!f) return; busy(true, 'Загружаю…');
+    const up = await act(async () => api('POST', '/settings/background', { data: await prepareImage(f) }));
+    busy(false); if (up) await setBg(up.url, 'Фон изменён');
   });
-  return [h('h2', { class: 'blur-h' }, o.title), h('div', { class: 'blur-row' }, range)];
-}
-function blurCard() {
+  const old = h('button', { class: 'btn', type: 'button', onclick: async () => { const u = await pickOldBg(); if (u) await setBg(u, 'Фон изменён'); } }, 'Из загруженных');
+  const none = h('button', { class: 'btn', type: 'button', onclick: () => setBg('', 'Фон без фото') }, 'Без фото');
+  // ползунок с подписью значения и кнопками «−» / «+» для точной настройки
+  const slider = (o) => {
+    let saved = o.get();
+    const val = h('b', { class: 'lk-val' });
+    const range = h('input', { type: 'range', min: '0', max: String(o.max), step: '1', value: String(saved), class: 'blur-range', 'aria-label': o.title });
+    const show = (v) => { val.textContent = o.fmt(v); o.live(v); paintMock(); };
+    const commit = async () => {
+      const v = Number(range.value); show(v); if (v === saved) return;
+      if (await act(() => api('PUT', o.url, o.body(v)), o.done(v))) { saved = v; o.store(v); } else { range.value = String(saved); show(saved); }
+    };
+    let tmr = 0;
+    const step = (d) => { range.value = String(Math.max(0, Math.min(o.max, Number(range.value) + d))); show(Number(range.value)); clearTimeout(tmr); tmr = setTimeout(commit, 600); };
+    range.addEventListener('input', () => show(Number(range.value)));
+    range.addEventListener('change', commit);
+    show(saved);
+    return h('div', { class: 'lk-sl' },
+      h('div', { class: 'lk-sl-h' }, h('span', {}, o.title), val),
+      h('div', { class: 'lk-sl-row' }, h('button', { class: 'btn sm lk-step', type: 'button', 'aria-label': 'Меньше', onclick: () => step(-o.step) }, '−'), range,
+        h('button', { class: 'btn sm lk-step', type: 'button', 'aria-label': 'Больше', onclick: () => step(o.step) }, '+')),
+      h('div', { class: 'lk-sl-ends muted' }, h('span', {}, o.lo), h('span', {}, o.hi)));
+  };
   const hk = (f, v) => { if (window[f]) window[f](v); };
-  return h('div', { class: 'card' },
-    ...lookSlider({ title: 'Размытие', max: 40, cur: Number(state.me.blur) || 0, url: '/settings/blur', body: (v) => ({ px: v }),
-      apply: (v) => hk('hkBlur', v), store: (v) => { state.me.blur = v; }, done: (v) => (v ? `Размытие ${v} px — у всех` : 'Размытие выключено — у всех глянец') }),
-    ...lookSlider({ title: 'Затемнение', max: 100, cur: state.me.dim ?? 58, url: '/settings/dim', body: (v) => ({ pct: v }),
-      apply: (v) => hk('hkDim', v), store: (v) => { state.me.dim = v; }, done: (v) => `Затемнение блоков ${v}% — у всех` }));
+  const dimS = slider({ title: 'Затемнение блоков', max: 100, step: 5, get: () => dim, fmt: (v) => v + ' %', lo: 'Прозрачные', hi: 'Плотные',
+    live: (v) => { dim = v; hk('hkDim', v); }, url: '/settings/dim', body: (v) => ({ pct: v }), store: (v) => { state.me.dim = v; }, done: (v) => `Затемнение ${v} % — у всех` });
+  const blurS = slider({ title: 'Размытие под блоками', max: 40, step: 2, get: () => blur, fmt: (v) => (v ? v + ' px' : 'Выкл.'), lo: 'Чёткий фон', hi: 'Сильное',
+    live: (v) => { blur = v; hk('hkBlur', v); }, url: '/settings/blur', body: (v) => ({ px: v }), store: (v) => { state.me.blur = v; }, done: (v) => (v ? `Размытие ${v} px — у всех` : 'Размытие выключено — у всех') });
+  draw();
+  return h('div', { class: 'card lk' }, h('h2', {}, 'Фон и блоки'), tabs, hint, pv,
+    h('div', { class: 'row lk-btns' }, pick, old, none, file),
+    h('p', { class: 'muted lk-note' }, 'Ползунки действуют на всей платформе, когда стоит фото. Без фото блоки сплошные, как в настройках iPhone.'),
+    dimS, blurS);
 }
 function panelTitleCard() {
   const inp = h('input', { type: 'text', maxlength: 40, value: state.me.panelTitle || '', placeholder: 'Надпись в шапке' });
@@ -1720,10 +1776,6 @@ async function hkHistoryCard() {
       h('button', { class: 'btn sm danger', onclick: async () => { if (await deleteHkPost(r)) reload(); } }, 'Удалить насовсем'))))) : h('p', { class: 'muted' }, 'Пока ничего не отправляли'));
 }
 
-// Маленькое окно с текущим фоном
-const bgPreview = () => h('div', { class: 'preview', style: 'height:84px;margin-top:12px' });
-const showBg = (pv, b) => { pv.style.cssText = 'height:84px;margin-top:12px;' + bgStyle(b) + ';background-size:cover;background-position:center'; };
-const urlBg = (u) => (u ? { type: 'image', value: u } : { type: 'color', value: '#0b0b0d' }); // своего фона нет — тёмный
 // Фоны на сервере: только те, что сейчас стоят (платформа, панель, панель для админов). Прежние удаляются при замене.
 async function pickOldBg() {
   const list = await act(() => api('GET', '/settings/backgrounds')); if (!list) return null;
@@ -1731,24 +1783,6 @@ async function pickOldBg() {
     list.length ? h('div', { class: 'bg-grid' }, list.map((b) => { const cell = h('div', { class: 'bg-cell' }, h('button', { class: 'bg-thumb', type: 'button', title: new Date(b.createdAt).toLocaleString('ru-RU'), style: bgStyle({ type: 'image', value: b.url }) + ';background-size:cover;background-position:center', onclick: () => close(b.url) }),
       h('button', { class: 'bg-del', type: 'button', 'aria-label': 'Удалить фон', onclick: async () => { if (!await modal((close) => [h('h2', {}, 'Удалить этот фон?'), h('div', { class: 'bg-thumb', style: bgStyle({ type: 'image', value: b.url }) + ';background-size:cover;background-position:center;width:120px;margin:8px auto' }), h('p', { class: 'muted' }, 'Это действие нельзя отменить.'), h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn danger', onclick: () => close(true) }, 'Удалить'), h('button', { class: 'btn', onclick: () => close(false) }, 'Отмена'))])) return; const r = await askReason('Удалить фон', 'Картинка будет удалена с сервера без возможности восстановления. Используемый сейчас фон удалить нельзя.', { danger: true, okLabel: 'Удалить' }); if (r && await act(() => api('POST', `/settings/backgrounds/${b.id}/delete`, { reason: r }), 'Фон удалён')) cell.remove(); } })); return cell; })) : h('p', { class: 'muted' }, 'Загруженных фонов пока нет'),
     h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => close(null) }, 'Закрыть'))]);
-}
-function bgCard(title, endpoint, current, apply) {
-  const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none' });
-  const pv = bgPreview(); showBg(pv, urlBg(current()));
-  const pick = h('button', { class: 'btn primary', type: 'button', onclick: () => file.click() }, 'Выбрать изображение');
-  file.addEventListener('change', async () => {
-    const f = file.files[0]; if (!f) return; pick.disabled = true; pick.textContent = 'Загружаю…';
-    await act(async () => { const r = await api('POST', '/settings/background', { data: await prepareImage(f) }); await api('PUT', endpoint, { url: r.url }); apply(r.url); showBg(pv, urlBg(current())); return true; }, 'Фон изменён');
-    pick.disabled = false; pick.textContent = 'Выбрать изображение'; file.value = '';
-  });
-  return h('div', { class: 'card' }, h('h2', {}, title),
-    h('div', { class: 'row' }, pick, h('button', { class: 'btn', onclick: async () => { const u = await pickOldBg(); if (u) act(async () => { await api('PUT', endpoint, { url: u }); apply(u); showBg(pv, urlBg(current())); return true; }, 'Фон изменён'); } }, 'Фоны на сервере'), file), pv);
-}
-function panelBgCard() {
-  return bgCard('Фон панели', '/settings/panel-background', () => state.me.panelBg, (u) => { applyPanelBg(u); state.me.panelBg = u; });
-}
-function adminBgCard() {
-  return bgCard('Фон панели для админов', '/settings/admin-background', () => state.me.adminPanelBg || state.me.panelBg, (u) => { state.me.adminPanelBg = u; });
 }
 // Режим обслуживания. Пока он включён, приложение и публичные страницы показывают экран обслуживания с этим текстом
 // и сами открываются, когда работы закончатся. Аккаунты из списка доступа пользуются платформой как обычно.
@@ -1807,26 +1841,10 @@ function themeCard() {
 }
 async function pgSettings(el) {
   const s = await api('GET', '/settings');
-  // Фоны-картинки, размытие и затемнение больше не показываются: оформление как в настройках iPhone, фон сплошной.
-  el.append(themeCard(), panelTitleCard(), lockCard());
+  el.append(themeCard());
+  if (own(state.me)) el.append(lookCard(s));
+  el.append(panelTitleCard(), lockCard());
   if (own(state.me)) el.append(await hkPageCard());
-  // Фон платформы (дневной и ночной): те же карточки, что и у фона панели. Видят все пользователи, поэтому нужна причина.
-  const theme = { day: s.theme.day, night: s.theme.night };
-  const platformCard = () => {
-    const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none' });
-    const pv = bgPreview(); const draw = () => showBg(pv, theme.day.type === 'image' ? theme.day : theme.night.type === 'image' ? theme.night : { type: 'color', value: '#0b0b0d' }); draw(); // нет своего фона — показываем стандартный фон приложения
-    const pick = h('button', { class: 'btn primary', type: 'button', onclick: () => file.click() }, 'Выбрать изображение');
-    const save = async (day, night, ok) => {
-      const r = await askReason('Фон платформы', 'Увидят все пользователи.'); if (!r) return;
-      const v = await act(() => api('PUT', '/settings/theme', { day, night, reason: r }), ok);
-      if (v) { theme.day = day; theme.night = night; draw(); }
-    };
-    file.addEventListener('change', async () => {
-      const f = file.files[0]; if (!f) return; pick.disabled = true; pick.textContent = 'Загружаю…';
-      try { const up = await act(async () => api('POST', '/settings/background', { data: await prepareImage(f) })); if (up) { const b = { type: 'image', value: up.url }; await save(b, b, 'Фон сохранён'); } } finally { pick.disabled = false; pick.textContent = 'Выбрать изображение'; file.value = ''; }
-    });
-    return h('div', { class: 'card' }, h('h2', {}, 'Фон платформы'), h('div', { class: 'row' }, pick, h('button', { class: 'btn', onclick: async () => { const u = await pickOldBg(); if (u) { const b = { type: 'image', value: u }; save(b, b, 'Фон сохранён'); } } }, 'Фоны на сервере'), file), pv);
-  };
   // Регистрация новых пользователей в приложении (логин и пароль, позже — телефон). Вход уже зарегистрированных не меняется.
   const regOn = (s.authMethods || { phoneRegistration: true }).phoneRegistration !== false;
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Регистрация'),
@@ -2171,6 +2189,8 @@ const applyPanelBg = (url) => {
   if (window.hkTheme) window.hkTheme(url && /^\/api\/public\/background\/[0-9a-f-]{36}$/.test(url) ? url : null); // светлый фон — дневная тема
   if (url && /^\/api\/public\/background\/[0-9a-f-]{36}$/.test(url)) { document.documentElement.style.setProperty('--panel-bg', `url("${url}")`); localStorage.setItem('hk_panel_bg', url); }
   else { document.documentElement.style.removeProperty('--panel-bg'); localStorage.removeItem('hk_panel_bg'); }
+  // фото — блоки полупрозрачные поверх него (ползунки «Затемнение» и «Размытие»); без фото — сплошной фон как в iOS
+  document.documentElement.classList.toggle('panel-photo', !!(url && /^\/api\/public\/background\/[0-9a-f-]{36}$/.test(url)));
 };
 applyPanelBg(localStorage.getItem('hk_panel_bg'));
 // ---- Блокировка приложения: код-пароль и Face ID при каждом входе ----

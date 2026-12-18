@@ -118,9 +118,9 @@ export default async function (app) {
     }));
 
   // Фон самой панели. Косметическая настройка владельца: отдельная от фона приложения, пользователей не затрагивает.
-  // Сброса к стандартному нет: фон можно только заменить другим изображением.
+  // url '' — без фото: сплошной фон как в настройках iPhone.
   app.put('/panel-background', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['url'], additionalProperties: false, properties: { url: { type: 'string', maxLength: 200 } } } } }, async (req) => {
-    await checkBg(db, { type: 'image', value: req.body.url });
+    if (req.body.url !== '') await checkBg(db, { type: 'image', value: req.body.url }); // '' — без фото, сплошной фон
     return tx(db, async (q) => {
       const before = await getSetting(q, 'panel_bg');
       await putSetting(q, 'panel_bg', { url: req.body.url }, req.auth.user.id);
@@ -130,9 +130,9 @@ export default async function (app) {
     });
   });
 
-  // Фон панели для администраторов. Только владелец. Сброса к стандартному нет: фон можно только заменить.
+  // Фон панели для администраторов. Только владелец. url '' — без фото (сплошной фон).
   app.put('/admin-background', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['url'], additionalProperties: false, properties: { url: { type: 'string', maxLength: 200 } } } } }, async (req) => {
-    await checkBg(db, { type: 'image', value: req.body.url });
+    if (req.body.url !== '') await checkBg(db, { type: 'image', value: req.body.url }); // '' — без фото, сплошной фон
     return tx(db, async (q) => {
       const before = await getSetting(q, 'admin_panel_bg');
       await putSetting(q, 'admin_panel_bg', { url: req.body.url }, req.auth.user.id);

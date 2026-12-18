@@ -71,7 +71,12 @@ test('фон-изображение: загрузка только владел�
   assert.equal((await S.owner.put('/api/panel/settings/panel-background', { url: up2.json.url })).status, 200);
   assert.equal((await app.inject({ method: 'GET', url: up.json.url })).statusCode, 404, 'прежний фон удалён с сервера');
   assert.equal((await db.query('SELECT count(*)::int n FROM background_images WHERE id = $1', [up.json.id])).rows[0].n, 0);
-  assert.equal((await S.owner.put('/api/panel/settings/panel-background', { url: null })).status, 400, 'сброса фона нет');
+  // «Без фото»: пустой url — сплошной фон как в iOS; у админов тоже можно убрать фото.
+  assert.equal((await S.owner.put('/api/panel/settings/panel-background', { url: '' })).status, 200);
+  assert.equal((await S.owner.get('/api/panel/me')).json.panelBg, '');
+  assert.equal((await S.owner.put('/api/panel/settings/admin-background', { url: '' })).status, 200);
+  assert.equal((await S.admin.get('/api/panel/me')).json.panelBg, '', 'у админов тоже без фото');
+  assert.equal((await S.admin.put('/api/panel/settings/admin-background', { url: '' })).status, 403);
   // Размытие всей платформы: только владелец, 0–40, видно всем в публичной конфигурации.
   assert.equal((await S.admin.put('/api/panel/settings/blur', { px: 10 })).status, 403);
   assert.equal((await S.owner.put('/api/panel/settings/blur', { px: 41 })).status, 400);
@@ -89,13 +94,12 @@ test('фон-изображение: загрузка только владел�
   assert.equal((await app.inject({ method: 'GET', url: '/api/public/config' })).json().dim, 0);
   assert.equal((await S.owner.get('/api/panel/me')).json.dim, 0);
   assert.equal((await S.owner.put('/api/panel/settings/dim', { pct: 58 })).status, 200);
-  assert.equal((await S.owner.put('/api/panel/settings/admin-background', { url: null })).status, 400, 'сброса фона нет');
   assert.equal((await S.admin.get('/api/panel/me')).json.panelTitle, 'GOR ASATUROVICH');
   assert.equal((await S.admin.put('/api/panel/settings/panel-title', { text: 'X' })).status, 403);
   assert.equal((await S.owner.put('/api/panel/settings/panel-title', { text: 'x'.repeat(41) })).status, 400);
   assert.equal((await S.owner.put('/api/panel/settings/panel-title', { text: '  <b>Gor</b> A  ' })).json.text, 'bGor/b A');
   assert.equal((await S.owner.put('/api/panel/settings/panel-title', { text: 'GOR ASATUROVICH' })).status, 200);
-  assert.equal((await S.admin.get('/api/panel/me')).json.panelBg, up2.json.url, 'фон остался прежним');
+  assert.equal((await S.admin.get('/api/panel/me')).json.panelBg, '', 'фон остался прежним (без фото)');
 });
 
 test('сообщения от HealKap: вложения, аудитория, чат и лента, доступ только адресатам', async () => {

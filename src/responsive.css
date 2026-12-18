@@ -1694,3 +1694,11 @@ html.hk-light:not(#_t) :is(img,video,canvas,iframe,[style*="url("]){filter:inver
 /* синие кнопки — насыщенный синий с белым текстом; свои сообщения в чате — синие */
 html.hk-light:not(#_t) :is(.appt-btn.blue,.pd-buy,.st-btn.st-blue,.au-cta,.pill.primary,.sh-form button:not(:disabled)){background:var(--hk-accent)!important;color:#000!important}
 html.hk-light:not(#_t) #screen-chat .msg.me:not(.is-media){filter:invert(1) hue-rotate(180deg);--hk-accent:#0D8AF7;--hk-accent-rgb:13,138,247}
+/* ===== Фон-фото (суперадмин поставил картинку в «Настройки» → «Фон и блоки») =====
+   Фото видно за блоками; блоки, меню и кнопки — полупрозрачные: насколько, задаёт ползунок «Затемнение» (--pm-a),
+   размытие под ними — ползунок «Размытие». Без фото — сплошной фон как в настройках iPhone (правила выше). */
+:root.platform-photo:not(#_i1):not(#_i2):not(#_i3){--ios-card:rgba(28,28,30,var(--pm-a));--ios-card2:rgba(44,44,46,var(--pm-a));--ios-nav:rgba(28,28,30,min(1,calc(var(--pm-a) + .2)))}
+:root.hk-light.platform-photo:not(#_i1):not(#_i2):not(#_i3){--ios-card:rgba(0,0,0,var(--pm-a));--ios-card2:rgba(25,25,30,var(--pm-a));--ios-nav:rgba(6,6,6,min(1,calc(var(--pm-a) + .2)))}
+html.platform-photo:not(#_i1):not(#_i2):not(#_i3):not(#_i4) .bg{background:var(--platform-bg)!important;background-color:#000!important;filter:none!important}
+html.hk-light.platform-photo:not(#_i1):not(#_i2):not(#_i3):not(#_i4) .bg{filter:invert(1) hue-rotate(180deg)!important}
+html.platform-photo:not(#_i1):not(#_i2):not(#_i3) .fixhead{background:none;border-image:none}
