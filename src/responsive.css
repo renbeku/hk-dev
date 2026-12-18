@@ -1664,3 +1664,11 @@ html:not(#_m1):not(#_m2) :is(.chip,.pill,.c-btn).glass:not(.on):not(.active):not
 .rate-n{color:rgba(255,255,255,.6);font-weight:400}
 .rate-none{color:rgba(255,255,255,.5);font-style:italic;font-weight:400}
 #pSub .sub-spec{display:block;font-size:15PX;line-height:20PX;font-weight:500;color:rgba(255,255,255,.9)}
+/* Дневная тема (светлый фон платформы, класс hk-light ставит blur.js по яркости фона): светлые блоки и кнопки,
+   тёмный текст; фон, фото, видео, аватарки и карты остаются как есть. Тёмный фон — ночная тема (как раньше). */
+html.hk-light:not(#_t){filter:invert(1) hue-rotate(180deg);color-scheme:light}
+html.hk-light:not(#_t) :is(.bg,img,video,canvas,iframe,[style*="url("]){filter:invert(1) hue-rotate(180deg)!important}
+html.hk-light.platform-bg:not(#_t) .bg{background:var(--platform-bg)!important}
+/* синие кнопки и свои сообщения в чате — как в ночной теме: насыщенный синий и белый текст */
+html.hk-light:not(#_t) :is(.appt-btn.blue,.pd-buy,.st-btn.st-blue,.au-cta,.pill.primary,.sh-form button:not(:disabled)){background:#569bf7!important;color:#000!important}
+html.hk-light:not(#_t) #screen-chat .msg.me:not(.is-media){filter:invert(1) hue-rotate(180deg)}

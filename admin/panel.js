@@ -2161,6 +2161,7 @@ async function pgCatalog(el) {
 }
 
 const applyPanelBg = (url) => {
+  if (window.hkTheme) window.hkTheme(url && /^\/api\/public\/background\/[0-9a-f-]{36}$/.test(url) ? url : null); // светлый фон — дневная тема
   if (url && /^\/api\/public\/background\/[0-9a-f-]{36}$/.test(url)) { document.documentElement.style.setProperty('--panel-bg', `url("${url}")`); localStorage.setItem('hk_panel_bg', url); }
   else { document.documentElement.style.removeProperty('--panel-bg'); localStorage.removeItem('hk_panel_bg'); }
 };

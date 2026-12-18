@@ -129,6 +129,7 @@ function state(title, text) { $('pRoot').innerHTML = `<div class="p-state"><b>${
   const root = document.documentElement, KEY = 'hk_platform_bg';
   const BG_URL = /^\/api\/public\/background\/[0-9a-f-]{36}$/, COLOR = /^#[0-9a-f]{3,8}$/i;
   const set = (v) => {
+    if (window.hkTheme) window.hkTheme(v); // светлый фон — дневная тема, тёмный — ночная
     if (v) { root.style.setProperty('--platform-bg', v); root.classList.add('platform-bg'); }
     else { root.style.removeProperty('--platform-bg'); root.classList.remove('platform-bg'); }
     try { v ? localStorage.setItem(KEY, v) : localStorage.removeItem(KEY); } catch (_) {}
