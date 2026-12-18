@@ -64,8 +64,8 @@
 .add-cart.added{--drop-tint:rgba(255,118,40,.8);border-color:transparent}
 .ca.off svg{--drop-tint:rgba(255,255,255,.75);color:#2a160d}
 .ca.active svg{--drop-tint:rgba(255,255,255,.22)}
-.ca.end svg{background:radial-gradient(70% 55% at var(--lx) calc(var(--ly)*.7),rgba(255,255,255,.5),transparent 70%),#ff3b30;
-  box-shadow:inset 0 -0.7035rem 0.8442rem -0.5628rem rgba(0,0,0,.3),0 0.5628rem 1.4071rem rgba(255,59,48,.4)}
+.ca.end svg{background:radial-gradient(70% 55% at var(--lx) calc(var(--ly)*.7),rgba(255,255,255,.5),transparent 70%),var(--hk-danger);
+  box-shadow:inset 0 -0.7035rem 0.8442rem -0.5628rem rgba(0,0,0,.3),0 0.5628rem 1.4071rem rgba(var(--hk-danger-rgb),.4)}
 
 /* drop that wells up under the finger on plain (transparent) buttons */
 .post-bar button,.p-like,.more,.chat-head .icon-btn,.att-x,.rec-bar button{position:relative;isolation:isolate;background:none;box-shadow:none}
@@ -94,14 +94,14 @@ button.pressing{transform:scale(.96);transition:transform .12s ease-out}
 /* ===== heart ===== */
 .like{--hf:none}
 .like svg{overflow:visible;transition:color .2s,filter .3s}
-.like.liked{--hf:#ff2d4a}
-.like.liked svg{color:#ff2d4a}
+.like.liked{--hf:var(--hk-danger)}
+.like.liked svg{color:var(--hk-danger)}
 .like.pop svg{animation:heartPop .32s ease-out}
 @keyframes heartPop{0%{transform:scale(.8)}55%{transform:scale(1.18)}100%{transform:scale(1)}}
 .bigheart{position:absolute;left:50%;top:50%;width:7.3167rem;height:7.3167rem;margin:-3.6583rem 0 0 -3.6583rem;z-index:6;pointer-events:none;
-  color:#ff2d4a;filter:drop-shadow(0 0.5628rem 1.6885rem rgba(255,45,74,.6));animation:bigHeart .7s ease forwards}
+  color:var(--hk-danger);filter:drop-shadow(0 0.5628rem 1.6885rem rgba(var(--hk-danger-rgb),.6));animation:bigHeart .7s ease forwards}
 .bigheart svg{width:100%;height:100%}
-.bigheart svg path{fill:#ff2d4a;stroke:#ff6b80;stroke-width:1.2}
+.bigheart svg path{fill:var(--hk-danger);stroke:var(--hk-danger);stroke-width:1.2}
 @keyframes bigHeart{0%{transform:scale(.6);opacity:0}25%{transform:scale(1);opacity:1}70%{transform:scale(1);opacity:1}100%{transform:scale(1);opacity:0}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}}
 
