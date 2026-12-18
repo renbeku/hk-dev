@@ -24,11 +24,12 @@ function sniff(buf) {
   return null;
 }
 const MAX_IMG = 3 * 1024 * 1024;
+const GALLERY_MAX = 60; // фото в галерее фонов, не больше
 
-// ПРАВИЛО: при замене фона прежнее изображение удаляется с сервера. Хранятся только фоны, которые сейчас где-то стоят
-// (платформа днём/ночью, панель, панель для админов), чтобы старая картинка нигде не появлялась под новой.
+// ПРАВИЛО: фото из галереи фонов хранятся, пока суперадмин сам их не удалит; остальные фоны удаляются с сервера,
+// когда перестают где-либо стоять.
 export async function pruneBackgrounds(q) {
-  await q.query(`DELETE FROM background_images b WHERE NOT EXISTS (SELECT 1 FROM platform_settings s WHERE s.value::text LIKE '%' || b.id::text || '%')`);
+  await q.query(`DELETE FROM background_images b WHERE NOT b.in_gallery AND NOT EXISTS (SELECT 1 FROM platform_settings s WHERE s.value::text LIKE '%' || b.id::text || '%')`);
 }
 
 export default async function (app) {
@@ -66,9 +67,13 @@ export default async function (app) {
   });
 
   // Фоны на сервере: только те, что сейчас стоят где-либо (прежние удаляются при замене).
-  app.get('/backgrounds', { preHandler: owner() }, async () =>
-    (await db.query('SELECT id, created_at FROM background_images ORDER BY created_at DESC LIMIT 40')).rows
-      .map((r) => ({ id: r.id, url: `/api/public/background/${r.id}`, createdAt: r.created_at })));
+  // Галерея фонов: все загруженные фото; у каждого — где оно сейчас стоит (app — приложение, panel — панель, admins — панель админов).
+  app.get('/backgrounds', { preHandler: owner() }, async () => {
+    const used = Object.fromEntries((await db.query(`SELECT key, value::text AS v FROM platform_settings WHERE key IN ('theme','panel_bg','admin_panel_bg')`)).rows.map((r) => [r.key, r.v]));
+    const where = (id) => [['app', 'theme'], ['panel', 'panel_bg'], ['admins', 'admin_panel_bg']].filter(([, k]) => (used[k] || '').includes(id)).map(([n]) => n);
+    return (await db.query(`SELECT id, created_at FROM background_images ORDER BY created_at DESC LIMIT ${GALLERY_MAX}`)).rows
+      .map((r) => ({ id: r.id, url: `/api/public/background/${r.id}`, createdAt: r.created_at, usedIn: where(r.id) }));
+  });
 
   // Удаление прежнего фона из истории. Только владелец, с подтверждением ключом и причиной.
   // Фон, который сейчас где-либо используется, удалить нельзя.
@@ -84,7 +89,7 @@ export default async function (app) {
     });
   });
 
-  // Загрузка изображения (base64 в JSON). Применяется только после «Сохранить фон».
+  // Загрузка фото в галерею фонов (base64 в JSON). Фоном оно становится, когда его выберут.
   app.post('/background', {
     preHandler: owner(), bodyLimit: 5 * 1024 * 1024, config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
     schema: { body: { type: 'object', required: ['data'], additionalProperties: false, properties: { data: { type: 'string', maxLength: 4300000 } } } },
@@ -93,7 +98,8 @@ export default async function (app) {
     const buf = Buffer.from(req.body.data, 'base64');
     const mime = sniff(buf);
     if (!mime || buf.length > MAX_IMG) throw new HttpError(400, 'bad_image');
-    const r = await db.query('INSERT INTO background_images(mime, data, created_by) VALUES($1,$2,$3) RETURNING id', [mime, buf, req.auth.user.id]);
+    if ((await db.query('SELECT count(*)::int n FROM background_images WHERE in_gallery')).rows[0].n >= GALLERY_MAX) throw new HttpError(409, 'gallery_full');
+    const r = await db.query('INSERT INTO background_images(mime, data, created_by, in_gallery) VALUES($1,$2,$3,true) RETURNING id', [mime, buf, req.auth.user.id]);
     await audit(db, { req, action: 'settings.background_upload', targetType: 'background', targetId: r.rows[0].id, after: { mime, bytes: buf.length } });
     return { id: r.rows[0].id, url: `/api/public/background/${r.rows[0].id}` };
   });
@@ -117,30 +123,25 @@ export default async function (app) {
       return { ok: true, pct: req.body.pct };
     }));
 
-  // Фон самой панели. Косметическая настройка владельца: отдельная от фона приложения, пользователей не затрагивает.
-  // url '' — без фото: сплошной фон как в настройках iPhone.
-  app.put('/panel-background', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['url'], additionalProperties: false, properties: { url: { type: 'string', maxLength: 200 } } } } }, async (req) => {
-    if (req.body.url !== '') await checkBg(db, { type: 'image', value: req.body.url }); // '' — без фото, сплошной фон
+  // Фон панели (panel_bg) и фон панели для администраторов (admin_panel_bg). Только владелец.
+  // Два фона: ночной (url) и дневной (day) — для ночной и дневной темы. url '' — без фото (сплошной фон как в iOS).
+  // Дневной не задан — днём стоит ночной.
+  const panelBgRoute = (path, key, action) => app.put(path, { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['url'], additionalProperties: false,
+    properties: { url: { type: 'string', maxLength: 200 }, mode: { type: 'string', enum: ['night', 'day'] } } } } }, async (req) => {
+    if (req.body.url !== '') await checkBg(db, { type: 'image', value: req.body.url });
     return tx(db, async (q) => {
-      const before = await getSetting(q, 'panel_bg');
-      await putSetting(q, 'panel_bg', { url: req.body.url }, req.auth.user.id);
-      await audit(q, { req, action: 'settings.panel_background', targetType: 'setting', targetId: 'panel_bg', before, after: { url: req.body.url } });
+      const before = await getSetting(q, key);
+      const after = { ...(before || {}) };
+      if (req.body.mode === 'day') after.day = req.body.url; else { after.url = req.body.url; if (!req.body.mode && 'day' in after) after.day = req.body.url; }
+      if (after.url === undefined) after.url = '';
+      await putSetting(q, key, after, req.auth.user.id);
+      await audit(q, { req, action, targetType: 'setting', targetId: key, before, after });
       await pruneBackgrounds(q);
       return { ok: true };
     });
   });
-
-  // Фон панели для администраторов. Только владелец. url '' — без фото (сплошной фон).
-  app.put('/admin-background', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['url'], additionalProperties: false, properties: { url: { type: 'string', maxLength: 200 } } } } }, async (req) => {
-    if (req.body.url !== '') await checkBg(db, { type: 'image', value: req.body.url }); // '' — без фото, сплошной фон
-    return tx(db, async (q) => {
-      const before = await getSetting(q, 'admin_panel_bg');
-      await putSetting(q, 'admin_panel_bg', { url: req.body.url }, req.auth.user.id);
-      await audit(q, { req, action: 'settings.admin_background', targetType: 'setting', targetId: 'admin_panel_bg', before, after: { url: req.body.url } });
-      await pruneBackgrounds(q);
-      return { ok: true };
-    });
-  });
+  panelBgRoute('/panel-background', 'panel_bg', 'settings.panel_background');
+  panelBgRoute('/admin-background', 'admin_panel_bg', 'settings.admin_background');
 
   // Надпись в шапке Главной. Только текст: клиент выводит её как текст, без разметки.
   app.put('/panel-title', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['text'], additionalProperties: false, properties: { text: { type: 'string', maxLength: 40 } } } } }, async (req) => {

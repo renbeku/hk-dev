@@ -69,14 +69,30 @@ test('фон-изображение: загрузка только владел�
   assert.equal((await S.owner.put('/api/panel/settings/theme', { day: { type: 'image', value: up2.json.url }, night: { type: 'color', value: '#000000' }, reason: 'замена фона' })).status, 200);
   assert.equal((await app.inject({ method: 'GET', url: up.json.url })).statusCode, 200, 'старый фон ещё стоит на панели — не удаляется');
   assert.equal((await S.owner.put('/api/panel/settings/panel-background', { url: up2.json.url })).status, 200);
-  assert.equal((await app.inject({ method: 'GET', url: up.json.url })).statusCode, 404, 'прежний фон удалён с сервера');
-  assert.equal((await db.query('SELECT count(*)::int n FROM background_images WHERE id = $1', [up.json.id])).rows[0].n, 0);
+  assert.equal((await app.inject({ method: 'GET', url: up.json.url })).statusCode, 200, 'фото из галереи остаётся на сервере');
+  // Галерея: видно, где стоит каждое фото; фото не из галереи удаляется, когда перестаёт где-либо стоять.
+  const gal = (await S.owner.get('/api/panel/settings/backgrounds')).json;
+  assert.deepEqual(gal.find((b) => b.id === up2.json.id).usedIn, ['app', 'panel']);
+  assert.deepEqual(gal.find((b) => b.id === up.json.id).usedIn, []);
+  assert.equal((await S.admin.get('/api/panel/settings/backgrounds')).status, 403);
+  await db.query('UPDATE background_images SET in_gallery = false WHERE id = $1', [up.json.id]);
+  assert.equal((await S.owner.put('/api/panel/settings/panel-background', { url: up2.json.url })).status, 200);
+  assert.equal((await app.inject({ method: 'GET', url: up.json.url })).statusCode, 404, 'фон не из галереи удалён с сервера');
   // «Без фото»: пустой url — сплошной фон как в iOS; у админов тоже можно убрать фото.
   assert.equal((await S.owner.put('/api/panel/settings/panel-background', { url: '' })).status, 200);
   assert.equal((await S.owner.get('/api/panel/me')).json.panelBg, '');
   assert.equal((await S.owner.put('/api/panel/settings/admin-background', { url: '' })).status, 200);
   assert.equal((await S.admin.get('/api/panel/me')).json.panelBg, '', 'у админов тоже без фото');
   assert.equal((await S.admin.put('/api/panel/settings/admin-background', { url: '' })).status, 403);
+  // Два фона: ночной и дневной. Дневной не задан — днём стоит ночной.
+  assert.equal((await S.owner.put('/api/panel/settings/panel-background', { url: up2.json.url, mode: 'night' })).status, 200);
+  let me = (await S.owner.get('/api/panel/me')).json;
+  assert.equal(me.panelBg, up2.json.url); assert.equal(me.panelBgDay, up2.json.url, 'дневной не задан — как ночной');
+  assert.equal((await S.owner.put('/api/panel/settings/panel-background', { url: '', mode: 'day' })).status, 200);
+  me = (await S.owner.get('/api/panel/me')).json;
+  assert.equal(me.panelBg, up2.json.url); assert.equal(me.panelBgDay, '', 'днём — без фото');
+  assert.equal((await S.owner.put('/api/panel/settings/panel-background', { url: '', mode: 'evening' })).status, 400);
+  assert.equal((await S.owner.put('/api/panel/settings/panel-background', { url: '' })).status, 200);
   // Размытие всей платформы: только владелец, 0–40, видно всем в публичной конфигурации.
   assert.equal((await S.admin.put('/api/panel/settings/blur', { px: 10 })).status, 403);
   assert.equal((await S.owner.put('/api/panel/settings/blur', { px: 41 })).status, 400);

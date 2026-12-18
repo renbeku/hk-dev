@@ -122,28 +122,42 @@ function render(d) {
 function state(title, text) { $('pRoot').innerHTML = `<div class="p-state"><b>${esc(title)}</b><small>${esc(text)}</small></div>`; }
 
 
-/* Фон платформы: его меняет GARANT в панели («Настройки» → «Фон платформы»). Новый фон заменяет прежнюю картинку
+/* Фон платформы: его меняет GARANT в панели («Настройки» → «Фон и блоки»: дневной и ночной). Новый фон заменяет прежнюю картинку
    во всех слоях (переменная --platform-bg и класс platform-bg на <html>), а не ложится поверх неё.
    Последний фон запоминается на устройстве, чтобы при следующем запуске сразу показать его, без мелькания прежнего. */
 (() => {
   const root = document.documentElement, KEY = 'hk_platform_bg';
   const BG_URL = /^\/api\/public\/background\/[0-9a-f-]{36}$/, COLOR = /^#[0-9a-f]{3,8}$/i;
-  const set = (v) => {
-    if (window.hkTheme) window.hkTheme(v); // светлый фон — дневная тема, тёмный — ночная
+  // Два фона: дневной и ночной. Какой показать — по теме устройства (класс hk-light ставит blur.js).
+  const light = () => root.classList.contains('hk-light');
+  const key = () => KEY + (light() ? '_day' : '');
+  const paint = (v) => {
     if (v) { root.style.setProperty('--platform-bg', v); root.classList.add('platform-bg'); }
     else { root.style.removeProperty('--platform-bg'); root.classList.remove('platform-bg'); }
     root.classList.toggle('platform-photo', !!v && v.indexOf('url(') === 0); // фото — блоки полупрозрачные поверх него
-    try { v ? localStorage.setItem(KEY, v) : localStorage.removeItem(KEY); } catch (_) {}
   };
-  try { const v = localStorage.getItem(KEY); if (v) { root.style.setProperty('--platform-bg', v); root.classList.add('platform-bg'); root.classList.toggle('platform-photo', v.indexOf('url(') === 0); } } catch (_) {}
+  const remember = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (_) {} };
+  const cached = () => { try { return localStorage.getItem(key()); } catch (_) { return null; } };
+  paint(cached());
+  let theme = null;
+  // Картинку сначала загружаем: если она не открылась (удалена, нет сети), остаётся стандартный фон, а не прозрачный экран.
+  const show = () => {
+    if (!theme) { paint(cached()); return; }
+    const want = key(), t = light() ? (theme.day || theme.night) : theme.night;
+    if (t && t.type === 'image' && BG_URL.test(t.value)) {
+      const v = `url("${t.value}") center top/cover no-repeat`, im = new Image();
+      im.onload = () => { remember(want, v); if (key() === want) paint(v); }; im.onerror = () => { remember(want, null); if (key() === want) paint(null); }; im.src = t.value;
+    } else {
+      const v = t && t.type === 'color' && COLOR.test(t.value) && t.value.toLowerCase() !== '#0b1220' ? t.value : null; // #0b1220 — без фото
+      remember(want, v); paint(v);
+    }
+  };
+  document.addEventListener('hk-theme', show); // сменилась тема — сменился и фон
   fetch('/api/public/config', { credentials: 'omit' }).then((r) => (r.ok ? r.json() : null)).then((c) => {
     if (!c) return; // сервер не ответил: остаётся то, что было
     if (window.hkBlur) window.hkBlur(c.blur); // размытие всей платформы (ползунок в панели)
     if (window.hkDim) window.hkDim(c.dim); // затемнение блоков всей платформы (ползунок в панели)
-    const t = c.theme && c.theme.night; // оформление тёмное — берём ночной вариант
-    if (t && t.type === 'image' && BG_URL.test(t.value)) { const im = new Image(); im.onload = () => set(`url("${t.value}") center top/cover no-repeat`); im.onerror = () => set(null); im.src = t.value; }
-    else if (t && t.type === 'color' && COLOR.test(t.value) && t.value.toLowerCase() !== '#0b1220') set(t.value); // #0b1220 — значение по умолчанию
-    else set(null);
+    theme = c.theme || {}; show();
   }).catch(() => {});
 })();
 

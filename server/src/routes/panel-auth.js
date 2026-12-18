@@ -190,12 +190,15 @@ export default async function (app) {
       panelTitle: (await db.query(`SELECT value->>'text' AS t FROM platform_settings WHERE key = 'panel_title'`)).rows[0]?.t ?? '',
       blur: Number((await db.query(`SELECT value->>'px' AS px FROM platform_settings WHERE key = 'blur'`)).rows[0]?.px) || 0,
       dim: (await db.query(`SELECT (value->>'pct')::int AS pct FROM platform_settings WHERE key = 'dim'`)).rows[0]?.pct ?? 58,
-      panelBg: await (async () => {
-        const get = async (k) => (await db.query(`SELECT value->>'url' AS url FROM platform_settings WHERE key = $1`, [k])).rows[0]?.url ?? null;
-        const own = await get('panel_bg');
-        return req.auth.user.role === 'superadmin' ? own : ((await get('admin_panel_bg')) ?? own);
-      })(),
-      adminPanelBg: req.auth.user.role === 'superadmin' ? ((await db.query(`SELECT value->>'url' AS url FROM platform_settings WHERE key = 'admin_panel_bg'`)).rows[0]?.url ?? null) : undefined };
+      ...(await (async () => {
+        // фоны панели: ночной и дневной (дневной не задан — как ночной); у админов — свои, если суперадмин их поставил
+        const get = async (k) => (await db.query(`SELECT value FROM platform_settings WHERE key = $1`, [k])).rows[0]?.value ?? null;
+        const pair = (v) => (v && (v.url != null || v.day != null) ? { night: v.url ?? '', day: v.day ?? v.url ?? '' } : null); // url null — «как у суперадмина»
+        const own = pair(await get('panel_bg')), adm = pair(await get('admin_panel_bg'));
+        const mine = req.auth.user.role === 'superadmin' ? own : (adm ?? own);
+        return { panelBg: mine?.night ?? null, panelBgDay: mine?.day ?? null,
+          ...(req.auth.user.role === 'superadmin' ? { adminPanelBg: adm?.night ?? null, adminPanelBgDay: adm?.day ?? null } : {}) };
+      })()) };
   });
 
   // ---- Сеансы ----

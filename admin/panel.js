@@ -19,6 +19,7 @@ const ERR = {
   unauthorized: 'Сеанс закончился. Войдите снова.', forbidden: 'Нет доступа.', owner_only: 'Только для владельца.', missing_permission: 'Нет нужного права.',
   cooldown: 'Глобальные изменения временно закрыты после смены ключей.', reason_required: 'Укажите причину (не короче 3 символов).', confirm_required: 'Нужно подтверждение.',
   feature_protected: 'Эта возможность защищена от изменений.', clinical_data_forbidden: 'Клинические данные панели недоступны.', preview_mismatch: 'Текст или аудитория изменились. Повторите предпросмотр.',
+  gallery_full: 'В галерее уже 60 фото — удалите ненужные, чтобы загрузить новые.', background_in_use: 'Это фото сейчас стоит фоном — сначала поставьте другое.', bad_background: 'Фото не найдено. Обновите страницу.',
   login_failed: 'Не удалось войти по ключу.', invalid_token: 'Ссылка недействительна или устарела.', stepup_failed: 'Проверка личности не пройдена.', bad_background: 'Недопустимое значение фона.', bad_image: 'Подходят только JPG, PNG или WebP до 3 МБ.',
   bad_transition: 'Этот переход статуса недопустим.', phone_exists: 'Этот номер уже зарегистрирован.', name_exists: 'Роль с таким названием уже есть.', role_in_use: 'Роль назначена админам: сначала смените им роль.',
   code_exists: 'Такой промокод уже есть.', bad_participants: 'Выберите активного врача и активного пациента.', role_not_found: 'Роль не найдена.', not_found: 'Не найдено или уже изменено.',
@@ -1430,56 +1431,97 @@ const prepareImage = async (file) => {
 };
 
 // «Фон и блоки» — всё оформление фона в одной карточке (только суперадмин).
-// Сверху выбирается, чей фон меняем: приложение (видят все пользователи), панель (своя) или панель администраторов.
+// Сверху выбирается, чей фон меняем: приложение (все экраны и профили всех ролей, публичные страницы), панель (своя)
+// или панель администраторов, и для какой темы — ночной или дневной: у каждой свой фон.
+// Галерея: сюда загружаются фото (можно несколько сразу), нажатие на фото ставит его фоном; фото хранятся, пока их не удалят.
 // Живой образец показывает фон с блоком поверх него — с текущими затемнением и размытием. Ползунки общие для всей платформы:
 // видно сразу при движении, сохраняется для всех, когда ползунок отпущен. Без фото — сплошной фон как в настройках iPhone.
 function lookCard(s) {
   const IMG = /^\/api\/public\/background\/[0-9a-f-]{36}$/;
+  const appGet = (m) => { const v = m === 'day' ? (s.theme.day || s.theme.night) : s.theme.night; return v && v.type === 'image' ? v.value : ''; };
   const T = {
-    app: { name: 'Приложение', hint: 'Фон приложения и публичных страниц. Увидят все пользователи.',
-      get: () => (s.theme.night && s.theme.night.type === 'image' ? s.theme.night.value : ''),
-      put: async (u) => {
-        const r = await askReason('Фон приложения', u ? 'Новый фон сразу увидят все пользователи.' : 'У всех пользователей будет сплошной фон без фото.'); if (!r) return false;
+    app: { name: 'Приложение', hint: 'Все экраны и профили всех ролей в приложении и публичные страницы. Увидят все пользователи.',
+      get: appGet,
+      put: async (u, m) => {
+        const r = await askReason(`Фон приложения — ${m === 'day' ? 'дневная' : 'ночная'} тема`, u ? 'Новый фон сразу увидят все пользователи.' : 'У всех пользователей в этой теме будет сплошной фон без фото.'); if (!r) return false;
         const b = u ? { type: 'image', value: u } : { type: 'color', value: '#0b1220' };
-        if (!await act(() => api('PUT', '/settings/theme', { day: b, night: b, reason: r }))) return false;
-        s.theme.day = b; s.theme.night = b; return true;
+        const cur = { day: s.theme.day || s.theme.night || b, night: s.theme.night || b }; cur[m] = b;
+        if (!await act(() => api('PUT', '/settings/theme', { day: cur.day, night: cur.night, reason: r }))) return false;
+        s.theme.day = cur.day; s.theme.night = cur.night; return true;
       } },
-    panel: { name: 'Панель', hint: 'Фон вашей панели.', get: () => state.me.panelBg || '',
-      put: async (u) => { if (!await act(() => api('PUT', '/settings/panel-background', { url: u }))) return false; state.me.panelBg = u; applyPanelBg(u); return true; } },
-    admins: { name: 'Панель админов', hint: 'Фон панели у администраторов.', get: () => (state.me.adminPanelBg ?? state.me.panelBg) || '',
-      put: async (u) => { if (!await act(() => api('PUT', '/settings/admin-background', { url: u }))) return false; state.me.adminPanelBg = u; return true; } },
+    panel: { name: 'Панель', hint: 'Фон вашей панели.', get: (m) => (m === 'day' ? (state.me.panelBgDay ?? state.me.panelBg) : state.me.panelBg) || '',
+      put: async (u, m) => {
+        if (!await act(() => api('PUT', '/settings/panel-background', { url: u, mode: m }))) return false;
+        if (m === 'day') state.me.panelBgDay = u; else { state.me.panelBgDay = state.me.panelBgDay ?? state.me.panelBg; state.me.panelBg = u; }
+        applyPanelBg(state.me.panelBg || '', state.me.panelBgDay || ''); return true;
+      } },
+    admins: { name: 'Панель админов', hint: 'Фон панели у администраторов.',
+      get: (m) => { const n = state.me.adminPanelBg ?? state.me.panelBg; return (m === 'day' ? (state.me.adminPanelBgDay ?? n) : n) || ''; },
+      put: async (u, m) => {
+        if (!await act(() => api('PUT', '/settings/admin-background', { url: u, mode: m }))) return false;
+        if (m === 'day') state.me.adminPanelBgDay = u; else { state.me.adminPanelBgDay = state.me.adminPanelBgDay ?? state.me.adminPanelBg ?? state.me.panelBgDay ?? state.me.panelBg; state.me.adminPanelBg = u; }
+        return true;
+      } },
   };
-  let cur = 'app';
-  const tabs = h('div', { class: 'tabsub lk-tabs' }), hint = h('p', { class: 'muted lk-hint' });
+  const MODES = { night: 'Ночная тема', day: 'Дневная тема' };
+  let cur = 'app', mode = document.documentElement.classList.contains('hk-light') ? 'day' : 'night', items = [];
+  const tabs = h('div', { class: 'tabsub lk-tabs' }), modes = h('div', { class: 'tabsub lk-modes' }), hint = h('p', { class: 'muted lk-hint' });
   const mock = h('div', { class: 'lk-mock' }, h('b', {}, 'Блок'), h('small', {}, 'Так выглядят блоки, меню и окна'), h('span', { class: 'lk-pill' }, 'Кнопка'));
   const empty = h('span', { class: 'lk-empty' }, 'Без фото — сплошной фон');
   const pv = h('div', { class: 'lk-pv' }, empty, mock);
+  const gal = h('div', { class: 'lk-gal' });
   let dim = state.me.dim ?? 58, blur = Number(state.me.blur) || 0;
-  const paintMock = () => { mock.style.background = `rgba(28,28,30,${dim / 100})`; mock.style.webkitBackdropFilter = mock.style.backdropFilter = blur ? `blur(${blur}px)` : 'none'; };
+  const paintMock = () => { mock.classList.toggle('day', mode === 'day'); mock.style.background = mode === 'day' ? `rgba(255,255,255,${dim / 100})` : `rgba(28,28,30,${dim / 100})`; mock.style.webkitBackdropFilter = mock.style.backdropFilter = blur ? `blur(${blur}px)` : 'none'; };
+  // где стоит фото: «Приложение · ночь», «Панель · день» …
+  const SHORT = { app: 'Прил.', panel: 'Панель', admins: 'Админы' };
+  const usedIn = (u) => Object.keys(T).map((k) => { const ic = (T[k].get('night') === u ? '☾' : '') + (T[k].get('day') === u ? '☀︎' : ''); return ic ? `${SHORT[k]} ${ic}` : ''; }).filter(Boolean);
+  const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true, style: 'display:none' });
+  const addTile = h('button', { class: 'lk-add', type: 'button', 'aria-label': 'Загрузить фото в галерею', onclick: () => file.click() }, h('span', {}, '+'), h('small', {}, 'Загрузить'));
+  const drawGal = () => {
+    const sel = T[cur].get(mode);
+    gal.replaceChildren(addTile, ...items.map((b) => {
+      const where = usedIn(b.url), on = b.url === sel;
+      return h('div', { class: 'lk-cell' + (on ? ' on' : '') },
+        h('button', { class: 'lk-thumb', type: 'button', title: 'Поставить фоном', style: `background-image:url("${b.url}")`, onclick: () => { if (!on) setBg(b.url, 'Фон изменён'); } }, on ? h('span', { class: 'lk-check' }, '✓') : null),
+        where.length ? h('small', { class: 'lk-where', title: 'Где стоит: ☾ — ночная тема, ☀︎ — дневная' }, where.join(' · ')) : h('button', { class: 'bg-del', type: 'button', 'aria-label': 'Удалить фото из галереи', onclick: () => delBg(b) }));
+    }));
+  };
   const draw = () => {
     tabs.replaceChildren(...Object.entries(T).map(([k, o]) => h('button', { class: 'chip ' + (k === cur ? 'on' : ''), type: 'button', onclick: () => { cur = k; draw(); } }, o.name)));
+    modes.replaceChildren(...Object.entries(MODES).map(([k, n]) => h('button', { class: 'chip ' + (k === mode ? 'on' : ''), type: 'button', onclick: () => { mode = k; draw(); } }, k === 'day' ? '☀︎ ' + n : '☾ ' + n)));
     hint.textContent = T[cur].hint;
-    const u = T[cur].get();
-    pv.style.backgroundImage = IMG.test(u) ? `url("${u}")` : 'none'; empty.hidden = IMG.test(u); none.disabled = !IMG.test(u);
-    paintMock();
+    const u = T[cur].get(mode);
+    pv.style.backgroundImage = IMG.test(u) ? `url("${u}")` : 'none'; pv.classList.toggle('day', mode === 'day'); empty.hidden = IMG.test(u); none.disabled = !IMG.test(u);
+    paintMock(); drawGal();
   };
-  const busy = (b, label) => { pick.disabled = b; pick.textContent = label || 'Загрузить фото'; };
-  const setBg = async (u, ok) => { if (await T[cur].put(u)) { toast(ok); draw(); } };
-  const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none' });
-  const pick = h('button', { class: 'btn primary', type: 'button', onclick: () => file.click() }, 'Загрузить фото');
+  const loadGal = async () => { const l = await act(() => api('GET', '/settings/backgrounds')); if (l) { items = l; drawGal(); } };
+  const setBg = async (u, ok) => { if (await T[cur].put(u, mode)) { toast(ok); draw(); } };
+  const delBg = async (b) => {
+    const r = await askReason('Удалить фото из галереи', 'Фото будет удалено с сервера без возможности восстановления.', { danger: true, okLabel: 'Удалить' });
+    if (r && await act(() => api('POST', `/settings/backgrounds/${b.id}/delete`, { reason: r }), 'Фото удалено')) { items = items.filter((x) => x.id !== b.id); drawGal(); }
+  };
   file.addEventListener('change', async () => {
-    const f = file.files[0]; file.value = ''; if (!f) return; busy(true, 'Загружаю…');
-    const up = await act(async () => api('POST', '/settings/background', { data: await prepareImage(f) }));
-    busy(false); if (up) await setBg(up.url, 'Фон изменён');
+    const fs = [...file.files]; file.value = ''; if (!fs.length) return;
+    addTile.disabled = true; let n = 0;
+    for (const f of fs) {
+      addTile.lastChild.textContent = `${n + 1} из ${fs.length}…`;
+      const up = await act(async () => api('POST', '/settings/background', { data: await prepareImage(f) }));
+      if (!up) break; n++; items.unshift({ id: up.id, url: up.url });
+    }
+    addTile.disabled = false; addTile.lastChild.textContent = 'Загрузить'; drawGal();
+    if (n) toast(n === 1 ? 'Фото в галерее — нажмите на него, чтобы поставить фоном' : `В галерею добавлено фото: ${n}. Нажмите на фото, чтобы поставить фоном`);
   });
-  const old = h('button', { class: 'btn', type: 'button', onclick: async () => { const u = await pickOldBg(); if (u) await setBg(u, 'Фон изменён'); } }, 'Из загруженных');
   const none = h('button', { class: 'btn', type: 'button', onclick: () => setBg('', 'Фон без фото') }, 'Без фото');
   // ползунок с подписью значения и кнопками «−» / «+» для точной настройки
   const slider = (o) => {
     let saved = o.get();
     const val = h('b', { class: 'lk-val' });
     const range = h('input', { type: 'range', min: '0', max: String(o.max), step: '1', value: String(saved), class: 'blur-range', 'aria-label': o.title });
-    const show = (v) => { val.textContent = o.fmt(v); o.live(v); paintMock(); };
+    // цифра над бегунком (едет вместе с ним) и шкала с цифрами под ползунком
+    const pos = (v) => `calc(14px + (100% - 28px) * ${v / o.max})`;
+    const bub = h('span', { class: 'lk-bub' });
+    const scale = h('div', { class: 'lk-scale' }, o.marks.map((m) => h('button', { type: 'button', class: 'lk-mark', style: `left:${pos(m)}`, onclick: () => { range.value = String(m); commit(); } }, String(m))));
+    const show = (v) => { val.textContent = o.fmt(v); bub.textContent = String(v); bub.style.left = pos(v); range.style.setProperty('--p', `calc(14px + (100% - 28px) * ${v / o.max})`); o.live(v); paintMock(); };
     const commit = async () => {
       const v = Number(range.value); show(v); if (v === saved) return;
       if (await act(() => api('PUT', o.url, o.body(v)), o.done(v))) { saved = v; o.store(v); } else { range.value = String(saved); show(saved); }
@@ -1491,18 +1533,19 @@ function lookCard(s) {
     show(saved);
     return h('div', { class: 'lk-sl' },
       h('div', { class: 'lk-sl-h' }, h('span', {}, o.title), val),
-      h('div', { class: 'lk-sl-row' }, h('button', { class: 'btn sm lk-step', type: 'button', 'aria-label': 'Меньше', onclick: () => step(-o.step) }, '−'), range,
+      h('div', { class: 'lk-sl-row' }, h('button', { class: 'btn sm lk-step', type: 'button', 'aria-label': 'Меньше', onclick: () => step(-o.step) }, '−'), h('div', { class: 'lk-track' }, bub, range, scale),
         h('button', { class: 'btn sm lk-step', type: 'button', 'aria-label': 'Больше', onclick: () => step(o.step) }, '+')),
-      h('div', { class: 'lk-sl-ends muted' }, h('span', {}, o.lo), h('span', {}, o.hi)));
+    );
   };
   const hk = (f, v) => { if (window[f]) window[f](v); };
-  const dimS = slider({ title: 'Затемнение блоков', max: 100, step: 5, get: () => dim, fmt: (v) => v + ' %', lo: 'Прозрачные', hi: 'Плотные',
+  const dimS = slider({ title: 'Затемнение блоков', max: 100, step: 5, get: () => dim, fmt: (v) => v + ' %', marks: [0, 25, 50, 75, 100],
     live: (v) => { dim = v; hk('hkDim', v); }, url: '/settings/dim', body: (v) => ({ pct: v }), store: (v) => { state.me.dim = v; }, done: (v) => `Затемнение ${v} % — у всех` });
-  const blurS = slider({ title: 'Размытие под блоками', max: 40, step: 2, get: () => blur, fmt: (v) => (v ? v + ' px' : 'Выкл.'), lo: 'Чёткий фон', hi: 'Сильное',
+  const blurS = slider({ title: 'Размытие под блоками', max: 40, step: 2, get: () => blur, fmt: (v) => (v ? v + ' px' : 'Выкл.'), marks: [0, 10, 20, 30, 40],
     live: (v) => { blur = v; hk('hkBlur', v); }, url: '/settings/blur', body: (v) => ({ px: v }), store: (v) => { state.me.blur = v; }, done: (v) => (v ? `Размытие ${v} px — у всех` : 'Размытие выключено — у всех') });
   draw();
-  return h('div', { class: 'card lk' }, h('h2', {}, 'Фон и блоки'), tabs, hint, pv,
-    h('div', { class: 'row lk-btns' }, pick, old, none, file),
+  loadGal();
+  return h('div', { class: 'card lk' }, h('h2', {}, 'Фон и блоки'), tabs, modes, hint, pv,
+    h('div', { class: 'lk-gal-h' }, h('b', {}, 'Галерея фонов'), none), h('p', { class: 'muted lk-note' }, 'Нажмите на фото — оно станет фоном для выбранного места и темы. Удалить можно фото, которое сейчас нигде не стоит.'), gal, file,
     h('p', { class: 'muted lk-note' }, 'Ползунки действуют на всей платформе, когда стоит фото. Без фото блоки сплошные, как в настройках iPhone.'),
     dimS, blurS);
 }
@@ -1776,14 +1819,6 @@ async function hkHistoryCard() {
       h('button', { class: 'btn sm danger', onclick: async () => { if (await deleteHkPost(r)) reload(); } }, 'Удалить насовсем'))))) : h('p', { class: 'muted' }, 'Пока ничего не отправляли'));
 }
 
-// Фоны на сервере: только те, что сейчас стоят (платформа, панель, панель для админов). Прежние удаляются при замене.
-async function pickOldBg() {
-  const list = await act(() => api('GET', '/settings/backgrounds')); if (!list) return null;
-  return modal((close) => [h('h2', {}, 'Фоны на сервере'),
-    list.length ? h('div', { class: 'bg-grid' }, list.map((b) => { const cell = h('div', { class: 'bg-cell' }, h('button', { class: 'bg-thumb', type: 'button', title: new Date(b.createdAt).toLocaleString('ru-RU'), style: bgStyle({ type: 'image', value: b.url }) + ';background-size:cover;background-position:center', onclick: () => close(b.url) }),
-      h('button', { class: 'bg-del', type: 'button', 'aria-label': 'Удалить фон', onclick: async () => { if (!await modal((close) => [h('h2', {}, 'Удалить этот фон?'), h('div', { class: 'bg-thumb', style: bgStyle({ type: 'image', value: b.url }) + ';background-size:cover;background-position:center;width:120px;margin:8px auto' }), h('p', { class: 'muted' }, 'Это действие нельзя отменить.'), h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn danger', onclick: () => close(true) }, 'Удалить'), h('button', { class: 'btn', onclick: () => close(false) }, 'Отмена'))])) return; const r = await askReason('Удалить фон', 'Картинка будет удалена с сервера без возможности восстановления. Используемый сейчас фон удалить нельзя.', { danger: true, okLabel: 'Удалить' }); if (r && await act(() => api('POST', `/settings/backgrounds/${b.id}/delete`, { reason: r }), 'Фон удалён')) cell.remove(); } })); return cell; })) : h('p', { class: 'muted' }, 'Загруженных фонов пока нет'),
-    h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => close(null) }, 'Закрыть'))]);
-}
 // Режим обслуживания. Пока он включён, приложение и публичные страницы показывают экран обслуживания с этим текстом
 // и сами открываются, когда работы закончатся. Аккаунты из списка доступа пользуются платформой как обычно.
 const MAINT_DEFAULT = 'Мы обновляем HealKap. Скоро всё снова заработает — приложение откроется само.';
@@ -2185,14 +2220,21 @@ async function pgCatalog(el) {
   el.append(await section('Медицинские специальности', 'специальность', 'specialties'), await section('Категории услуг', 'категория', 'categories'));
 }
 
-const applyPanelBg = (url) => {
-  if (window.hkTheme) window.hkTheme(url && /^\/api\/public\/background\/[0-9a-f-]{36}$/.test(url) ? url : null); // светлый фон — дневная тема
-  if (url && /^\/api\/public\/background\/[0-9a-f-]{36}$/.test(url)) { document.documentElement.style.setProperty('--panel-bg', `url("${url}")`); localStorage.setItem('hk_panel_bg', url); }
-  else { document.documentElement.style.removeProperty('--panel-bg'); localStorage.removeItem('hk_panel_bg'); }
-  // фото — блоки полупрозрачные поверх него (ползунки «Затемнение» и «Размытие»); без фото — сплошной фон как в iOS
-  document.documentElement.classList.toggle('panel-photo', !!(url && /^\/api\/public\/background\/[0-9a-f-]{36}$/.test(url)));
+// Фон панели: ночной и дневной — какой показать, решает тема устройства (класс hk-light ставит blur.js).
+// Оба запоминаются на устройстве, чтобы при запуске сразу показать нужный. Фото — блоки полупрозрачные поверх него
+// (ползунки «Затемнение» и «Размытие»); без фото — сплошной фон как в iOS.
+const PANEL_BG_URL = /^\/api\/public\/background\/[0-9a-f-]{36}$/;
+const applyPanelBg = (night, day) => {
+  const keep = (k, v) => { if (v === undefined) return; if (v && PANEL_BG_URL.test(v)) localStorage.setItem(k, v); else localStorage.removeItem(k); };
+  keep('hk_panel_bg', night); keep('hk_panel_bg_day', day === undefined && night !== undefined ? night : day);
+  const light = document.documentElement.classList.contains('hk-light');
+  const url = localStorage.getItem(light ? 'hk_panel_bg_day' : 'hk_panel_bg');
+  if (url && PANEL_BG_URL.test(url)) document.documentElement.style.setProperty('--panel-bg', `url("${url}")`);
+  else document.documentElement.style.removeProperty('--panel-bg');
+  document.documentElement.classList.toggle('panel-photo', !!(url && PANEL_BG_URL.test(url)));
 };
-applyPanelBg(localStorage.getItem('hk_panel_bg'));
+applyPanelBg();
+document.addEventListener('hk-theme', () => applyPanelBg());
 // ---- Блокировка приложения: код-пароль и Face ID при каждом входе ----
 // Код хранится только на этом устройстве (PBKDF2, соль), сеанс сервера не заменяет. Face ID = повторная проверка ключом доступа.
 const LK = { code: 'hk_lock_code', faceid: 'hk_lock_face', tries: 'hk_lock_tries' };
@@ -2307,7 +2349,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('mess
 async function boot() {
   if (location.hash.startsWith('#enroll=')) return renderEnroll(location.hash.slice(8));
   try { state.me = await api('GET', '/me'); } catch { state.me = null; return renderLogin(); }
-  applyPanelBg(state.me.panelBg); if (window.hkBlur) window.hkBlur(state.me.blur); if (window.hkDim) window.hkDim(state.me.dim);
+  applyPanelBg(state.me.panelBg, state.me.panelBgDay); if (window.hkBlur) window.hkBlur(state.me.blur); if (window.hkDim) window.hkDim(state.me.dim);
   render();
   showLock();
   const q = new URLSearchParams(location.search).get('open');
