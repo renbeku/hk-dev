@@ -1650,3 +1650,13 @@ html:not(#_m1):not(#_m2) :is(.chip,.pill,.c-btn).glass:not(.on):not(.active):not
   padding:5PX 12PX;border-radius:999PX;font-size:12PX;font-weight:600;color:#ffd18a;white-space:nowrap;
   background:rgba(8,10,14,.82);border:1PX solid rgba(240,180,106,.45)}
 .maint-badge[hidden]{display:none}
+
+/* Шапка настроек и страница врача: ник, специальности и рейтинг — отдельными строками и разным шрифтом. */
+.set-head .set-nick{margin-top:5PX;font-size:14PX;line-height:18PX;font-weight:500;letter-spacing:.2PX;color:#64a8ff}
+.set-head .set-sub{margin-top:10PX;font-size:15PX;line-height:20PX;font-weight:500;color:rgba(255,255,255,.9);text-align:center;padding:0 12PX}
+.set-rate,.sub-rate{display:block;margin-top:6PX;font-size:14PX;line-height:18PX;text-align:center}
+.set-rate:empty{display:none}
+.set-rate .rate,.sub-rate .rate{font-weight:700;color:var(--gold,#ffc403)}
+.rate-n{color:rgba(255,255,255,.6);font-weight:400}
+.rate-none{color:rgba(255,255,255,.5);font-style:italic;font-weight:400}
+#pSub .sub-spec{display:block;font-size:15PX;line-height:20PX;font-weight:500;color:rgba(255,255,255,.9)}
