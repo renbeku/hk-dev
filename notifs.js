@@ -72,7 +72,7 @@
     let r; try { r = await api('GET', '/app/push/prefs'); } catch (_) { body.innerHTML = '<p class="sh-note">Не удалось загрузить. Проверьте интернет.</p>'; return; }
     body.innerHTML = `<div class="ns">
       <div class="set-group glass"><button class="set-row ns-row" id="nsPush" role="switch" aria-checked="false"><span class="ns-txt"><b>Уведомления на этот телефон</b><small class="ns-val"></small></span><span class="switch"></span></button></div>
-      ${r.groups.filter(g => !g.locked).map(g => `<div class="set-group glass">${g.items.map(nsRow).join('')}</div>`).join('')}</div>`;   // обязательные (записи, заказы, аккаунт, важное) не показываем: они приходят всегда
+      <div class="ns-kinds"><div>${r.groups.filter(g => !g.locked).map(g => `<div class="set-group glass">${g.items.map(nsRow).join('')}</div>`).join('')}</div></div></div>`;   // обязательные (записи, заказы, аккаунт, важное) не показываем: они приходят всегда
     if (window.hkPushState) window.hkPushState();
     document.getElementById('nsPush').addEventListener('click', () => { tap('selection'); window.hkPushToggle && window.hkPushToggle(); });
     body.querySelectorAll('[data-ns]').forEach(b => b.addEventListener('click', async () => {

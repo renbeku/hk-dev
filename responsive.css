@@ -1916,3 +1916,10 @@ html:not(#_c1):not(#_c2) .maint-dot{background:var(--hk-accent)!important}
 html:not(#_c1):not(#_c2) :is(.msg.them .v-play,.sel-dot.on){background:var(--hk-accent)!important;border-color:var(--hk-accent)!important}
 html:not(#_c1):not(#_c2) .att-send em{color:var(--hk-accent)!important}
 html:not(#_c1):not(#_c2) .me-tag{color:#fff!important;background:rgba(var(--hk-accent-rgb),.35)!important}
+
+/* Шапка шторки: скрытые кнопки (шестерёнка, «Очистить») не показываются, несмотря на display у .att-x */
+.sh-head .sh-gear[hidden],.sh-head .sh-clear[hidden]{display:none!important}
+/* Настройки уведомлений: при выключенных уведомлениях на телефон список видов плавно сворачивается (как в iOS) */
+.ns-kinds{display:grid;grid-template-rows:1fr;opacity:1;transition:grid-template-rows .35s cubic-bezier(.32,.72,0,1),opacity .25s}
+.ns-kinds>div{min-height:0;overflow:hidden}
+.ns.push-off .ns-kinds{grid-template-rows:0fr;opacity:0;pointer-events:none}
