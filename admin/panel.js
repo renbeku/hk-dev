@@ -37,7 +37,8 @@ function h(tag, attrs, ...kids) {
   for (const k of kids.flat()) if (k != null && k !== false) el.append(k.nodeType ? k : document.createTextNode(String(k)));
   return el;
 }
-const fmt = (d) => (d ? new Date(d).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' }) : '—');
+const LOC = window.HK_PANEL_LOC || 'ru-RU'; // язык панели (i18n-panel.js): формат дат и чисел
+const fmt = (d) => (d ? new Date(d).toLocaleString(LOC, { dateStyle: 'short', timeStyle: 'short' }) : '—');
 function toast(msg) { const t = h('div', { class: 'toast' }, msg); document.body.append(t); setTimeout(() => t.remove(), 3500); }
 const b64 = {
   dec: (s) => { s = s.replace(/-/g, '+').replace(/_/g, '/'); const bin = atob(s + '='.repeat((4 - (s.length % 4)) % 4)); return Uint8Array.from(bin, (c) => c.charCodeAt(0)).buffer; },
@@ -164,7 +165,7 @@ function fileManager(getTok) {
   const join = (d, n) => (d === '/' ? '' : d) + '/' + n;
   const up = (d) => d.replace(/\/[^/]+\/?$/, '') || '/';
   const size = (n) => (n < 1024 ? n + ' Б' : n < 1048576 ? (n / 1024).toFixed(1) + ' КБ' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' МБ' : (n / 1073741824).toFixed(2) + ' ГБ');
-  const when = (s) => new Date(s * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const when = (s) => new Date(s * 1000).toLocaleString(LOC, { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
   let cwd = sessionStorage.getItem('hk_fm_path') || '/opt/healkap';
   const crumbs = h('div', { class: 'fm-crumbs' }), list = h('div', { class: 'fm-list' });
   const tool = (ic, label, fn) => h('button', { class: 'fm-tool', type: 'button', title: label, 'aria-label': label, onclick: fn }, icon(ic, 20));
@@ -461,7 +462,7 @@ function icon(name, size = 24) {
   for (const d of ICONS[name].split('M').filter(Boolean)) { const p = document.createElementNS(ns, 'path'); p.setAttribute('d', 'M' + d); s.append(p); }
   return s;
 }
-const money = (minor, cur = 'RUB') => new Intl.NumberFormat('ru-RU', { style: 'currency', currency: cur, maximumFractionDigits: 2 }).format(minor / 100);
+const money = (minor, cur = 'RUB') => new Intl.NumberFormat(LOC, { style: 'currency', currency: cur, maximumFractionDigits: 2 }).format(minor / 100);
 const avatarNode = (url, name, cls = 'avatar') => h('span', { class: cls }, url ? h('img', { src: url, alt: '', class: 'avimg' }) : initial(name));
 const initial = (n) => (String(n || '?').trim()[0] || '?').toUpperCase();
 
@@ -499,6 +500,24 @@ const GROUPS = [
   { id: 'logs', label: 'Журналы', icon: 'list', pages: ['audit', 'seclog'] },
   { id: 'settings', label: 'Настройки', icon: 'gear', pages: ['settings', 'security', 'emergency'] },
 ];
+/* Нижнее меню на другом языке: короткие подписи и уменьшение шрифта, чтобы слово влезало в свою кнопку. */
+const TAB_SHORT = { hy: { 'Настройки': 'Պարամետր' } };
+function fitTabs(nav) {
+  const spans = [...nav.querySelectorAll('button > span')];
+  let min = Infinity;
+  spans.forEach((sp) => {
+    sp.style.removeProperty('font-size');
+    let fs = parseFloat(getComputedStyle(sp).fontSize);
+    while (sp.scrollWidth > sp.clientWidth + 0.5 && fs > 7) { fs -= 0.5; sp.style.setProperty('font-size', fs + 'px', 'important'); }
+    min = Math.min(min, fs);
+  });
+  spans.forEach((sp) => { sp.style.setProperty('font-size', min + 'px', 'important'); });   // один размер у всех подписей
+}
+function fitTitle() {   // длинный заголовок страницы уменьшается, а не обрезается
+  const t = document.querySelector('header.top h1'); if (!t) return;
+  t.style.removeProperty('font-size'); let fs = parseFloat(getComputedStyle(t).fontSize);
+  while (t.scrollWidth > t.clientWidth + 0.5 && fs > 16) { fs -= 1; t.style.setProperty('font-size', fs + 'px', 'important'); }
+}
 const PAGES = { home: pgHome, accounts: pgAccounts, admins: pgAdmins, records: pgRecords, moderation: pgModeration, licenses: pgLicenses, tariffs: pgTariffs, subs: pgSubs, stats: pgStats, settings: pgSettings, audit: pgAudit, security: pgSecurity, emergency: pgEmergency, monitor: pgMonitor, seclog: pgSecLog, catalog: pgCatalog, feed: pgFeed, payroll: pgPayroll, mypay: pgMyPay, staffchat: pgStaffChat };
 const visible = (id) => id === 'home' || PAGE_DEFS[id].ok(state.me);
 const groupOf = (page) => GROUPS.find((g) => g.pages.includes(page));
@@ -526,7 +545,8 @@ async function render() {
   const main = h('main');
   const groups = GROUPS.filter((g) => g.pages.some(visible));
   const cur = groupOf(state.page) || { id: null, pages: [state.page] };   // «Мониторинг» вне вкладок: открывается из шапки
-  const tabs = h('nav', { class: 'tabs' + (groups.length > 5 ? ' many' : '') }, groups.map((g) => h('button', { class: cur.id === g.id ? 'on' : '', onclick: () => go(g.pages.find(visible)) }, icon(g.icon, 22), h('span', {}, g.label))));
+  const tabs = h('nav', { class: 'tabs' + (groups.length > 5 ? ' many' : '') }, groups.map((g) => h('button', { class: cur.id === g.id ? 'on' : '', onclick: () => go(g.pages.find(visible)) }, icon(g.icon, 22), h('span', {}, (TAB_SHORT[window.HK_PANEL_LANG] || {})[g.label] || g.label))));
+  if ((window.HK_PANEL_LANG || 'ru') !== 'ru') requestAnimationFrame(() => { fitTabs(tabs); fitTitle(); });
   const title = state.page === 'home' ? (own(state.me) ? 'Супер Админ' : state.me.head ? 'Главный админ' : 'Админ') : PAGE_DEFS[state.page].title;
   const seg = cur.pages.filter(visible);
   $app.replaceChildren(h('div', { class: 'shell' }, h('aside', { class: 'side' }, h('div', { class: 'brand' }, 'HealKap · панель'), tabs),
@@ -678,7 +698,7 @@ async function pgAccounts(el) {
     await modal((close) => [h('h2', {}, a.display_name || 'Аккаунт'), ...rows, h('div', { class: 'acc-actions' }, ...btns, h('button', { class: 'btn', onclick: () => close(true) }, 'Закрыть'))]);
   };
   el.append(searchBox('ФИО, ID, телефон или почта', (v) => { f.q = v; load(); }));
-  el.append(chips([['', 'Все'], ['doctor', 'Врачи'], ['patient', 'Пациенты'], ['clinic', 'Медцентры']], f.kind, (k) => { f.kind = k; el.querySelectorAll('.tabsub:not(.pages) .chip').forEach((c) => c.classList.toggle('on', c.textContent === ({ '': 'Все', doctor: 'Врачи', patient: 'Пациенты', clinic: 'Медцентры', admin: 'Админы' })[k])); load(); }));
+  el.append(chips([['', 'Все'], ['doctor', 'Врачи'], ['patient', 'Пациенты'], ['clinic', 'Медцентры']], f.kind, (k) => { f.kind = k; el.querySelectorAll('.tabsub:not(.pages) .chip').forEach((c, i) => c.classList.toggle('on', ['', 'doctor', 'patient', 'clinic'][i] === k)); load(); }));
   el.append(out);
   if (own(state.me)) el.append(h('button', { class: 'btn block', onclick: async () => {
     const role = h('select', {}, [['patient', 'Пациент'], ['doctor', 'Врач'], ['clinic', 'Медцентр']].map(([v, t]) => h('option', { value: v }, t)));
@@ -928,7 +948,7 @@ async function pgAdmins(el) {
 }
 
 // ---- Зарплаты и бухгалтерия персонала ----
-const rub = (minor) => new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', minimumFractionDigits: minor % 100 ? 2 : 0, maximumFractionDigits: 2 }).format(minor / 100);
+const rub = (minor) => new Intl.NumberFormat(LOC, { style: 'currency', currency: 'RUB', minimumFractionDigits: minor % 100 ? 2 : 0, maximumFractionDigits: 2 }).format(minor / 100);
 const toMinor = (s) => { const n = Number(String(s).replace(/\s/g, '').replace(',', '.')); if (!Number.isFinite(n) || n < 0) throw new Error('Укажите сумму'); return Math.round(n * 100); };
 const LEDGER = { salary: 'Оклад', bonus: 'Премия', fine: 'Штраф', payout: 'Выплата' };
 const ledgerRow = (e, onCancel) => h('div', { class: 'row sp', style: e.cancelled_at ? 'opacity:.5;text-decoration:line-through' : '' },
@@ -1020,7 +1040,7 @@ async function pgStaffChat(el) {
   let last = 0;
   const msg = (m) => h('div', { class: 'sc-msg' + (m.mine ? ' mine' : '') + (m.owner ? ' owner' : '') }, m.mine ? null : avatarNode(m.avatar_v ? `${API}/avatar/${m.user_id}?v=${m.avatar_v}` : null, m.name),
     h('div', { class: 'sc-b' }, m.mine ? null : h('div', { class: 'sc-who' }, h('b', {}, m.name || 'Удалён'), m.owner ? null : m.head ? h('span', { class: 'status gold' }, 'Главный') : m.title ? h('span', { class: 'muted' }, m.title) : null),
-      h('div', { class: 'sc-t' }, m.body), h('div', { class: 'sc-time' }, new Date(m.created_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }))));
+      h('div', { class: 'sc-t' }, m.body), h('div', { class: 'sc-time' }, new Date(m.created_at).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }))));
   async function poll() {
     if (!wrap.isConnected) return clearInterval(chatTimer);
     let d; try { d = await api('GET', `/staff/chat?channel=${ch}&after=${last}`); } catch { return; }
@@ -1079,7 +1099,7 @@ async function pgLicenses(el) {
   const ST = { valid: ['Действует', 'green'], expired: ['Истёк', 'red'], pending: ['На модерации', 'gold'], rejected: ['Отклонён', 'red'] };
   const load = async () => {
     const rows = await api('GET', `/licenses?q=${encodeURIComponent(f.q)}${f.s ? '&status=' + f.s : ''}`);
-    out.replaceChildren(rows.length ? h('div', { class: 'cards' }, rows.map((l) => h('div', { class: 'card' }, h('div', { class: 'row sp' }, h('b', {}, l.holder_name), pill(ST[l.status][0], ST[l.status][1])), h('div', { class: 'muted' }, l.doc_type), h('div', { class: 'row sp' }, h('span', {}, '№ ' + l.number), h('span', { class: 'muted' }, l.valid_until ? 'До ' + new Date(l.valid_until).toLocaleDateString('ru-RU') : 'Бессрочно')),
+    out.replaceChildren(rows.length ? h('div', { class: 'cards' }, rows.map((l) => h('div', { class: 'card' }, h('div', { class: 'row sp' }, h('b', {}, l.holder_name), pill(ST[l.status][0], ST[l.status][1])), h('div', { class: 'muted' }, l.doc_type), h('div', { class: 'row sp' }, h('span', {}, '№ ' + l.number), h('span', { class: 'muted' }, l.valid_until ? 'До ' + new Date(l.valid_until).toLocaleDateString(LOC) : 'Бессрочно')),
       l.status === 'pending' ? h('div', { class: 'row two' }, h('button', { class: 'btn primary', onclick: async () => { const r = await askReason('Одобрить документ', l.holder_name); if (r) act(() => api('POST', `/licenses/${l.id}/review`, { decision: 'approve', reason: r }), 'Одобрено').then(load); } }, 'Одобрить'), h('button', { class: 'btn', onclick: async () => { const r = await askReason('Отклонить документ', l.holder_name, { danger: true, okLabel: 'Отклонить' }); if (r) act(() => api('POST', `/licenses/${l.id}/review`, { decision: 'reject', reason: r }), 'Отклонено').then(load); } }, 'Отклонить')) : null))) : h('p', { class: 'muted' }, 'Документов нет'));
   };
   el.append(h('div', { class: 'banner' }, 'Хранятся только реквизиты документа: владелец, тип, номер и срок. Сканы и файлы не хранятся.'));
@@ -1107,7 +1127,7 @@ async function pgTariffs(el) {
         h('div', { class: 'row two' }, h('button', { class: 'btn', onclick: () => tariffForm(t) }, 'Редактировать'), h('button', { class: 'btn', onclick: async () => { const r = await askReason('В архив', 'Тариф исчезнет из списка. История сохранится.', { danger: true, okLabel: 'В архив' }); if (r) act(() => api('POST', `/tariffs/${t.id}/archive`, { reason: r }), 'В архиве').then(reload); } }, 'В архив'))))) : h('p', { class: 'muted' }, 'Тарифов нет'));
     }
     if (chip !== 'tariff') {
-      out.append(h('h3', { class: 'sect' }, 'Акции'), ps.length ? h('div', { class: 'cards' }, ps.map((p) => h('div', { class: 'card' }, h('div', { class: 'row sp' }, h('b', {}, p.title), pill(p.active ? 'Активна' : 'Выключена', p.active ? 'green' : '')), h('div', { class: 'muted' }, `${p.code ? 'Промокод: ' + p.code + ' · ' : ''}−${p.discount_pct}%${p.valid_until ? ' · до ' + new Date(p.valid_until).toLocaleDateString('ru-RU') : ''}`), h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => promoForm(p) }, 'Редактировать'))))) : h('p', { class: 'muted' }, 'Акций нет'));
+      out.append(h('h3', { class: 'sect' }, 'Акции'), ps.length ? h('div', { class: 'cards' }, ps.map((p) => h('div', { class: 'card' }, h('div', { class: 'row sp' }, h('b', {}, p.title), pill(p.active ? 'Активна' : 'Выключена', p.active ? 'green' : '')), h('div', { class: 'muted' }, `${p.code ? 'Промокод: ' + p.code + ' · ' : ''}−${p.discount_pct}%${p.valid_until ? ' · до ' + new Date(p.valid_until).toLocaleDateString(LOC) : ''}`), h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => promoForm(p) }, 'Редактировать'))))) : h('p', { class: 'muted' }, 'Акций нет'));
     }
   };
   el.append(h('div', { class: 'row sp', style: 'margin-bottom:8px' }, h('span', { class: 'muted' }, 'Цены услуг и комиссия платформы'), h('button', { class: 'btn primary sm', onclick: () => tariffForm() }, '+ Создать')));
@@ -1273,7 +1293,7 @@ async function pgModeration(el) {
     const d = await api('GET', '/market?status=' + state.mk);
     el.append(h('div', { class: 'tabsub' }, F.map(([id, t]) => h('button', { class: 'btn sm ' + (state.mk === id ? 'primary' : ''), onclick: () => { state.mk = id; reload(); } }, t))));
     el.append(h('details', { class: 'banner' }, h('summary', {}, 'Правила публикации — по ним проверяйте товар'), h('ol', {}, d.rules.map((r) => h('li', {}, r)))));
-    const rub = (n) => (n == null ? '' : Number(n).toLocaleString('ru-RU') + ' ₽');
+    const rub = (n) => (n == null ? '' : Number(n).toLocaleString(LOC) + ' ₽');
     const photo = (id) => h('img', { src: `${BASE}/api/panel/market/photo/${id}`, alt: 'Фото товара', class: 'mk-ph' });
     const line = (k, v) => (v || v === 0 ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, k), h('span', {}, String(v))) : null);
     const diff = (k, a, b) => (String(a ?? '') !== String(b ?? '') ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, k), h('span', {}, a ? h('s', { class: 'muted' }, String(a)) : null, a ? ' → ' : '', h('b', {}, String(b ?? '—')))) : null);
@@ -1324,12 +1344,12 @@ async function pgModeration(el) {
     const rows = await api('GET', '/reviews?status=' + st);
     // Отзыв о приёме вне платформы: документы о приёме видят модераторы и супер админ при проверке (каждый просмотр — в журнале).
     const rvDocs = (r) => {
-      const box = h('div', { class: 'rv-docs' }, h('div', { class: 'muted' }, `Дата приёма: ${r.visit_date ? new Date(r.visit_date).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/\s*г\.$/, '') : '—'} · документов: ${r.doc_count}`));
+      const box = h('div', { class: 'rv-docs' }, h('div', { class: 'muted' }, `Дата приёма: ${r.visit_date ? new Date(r.visit_date).toLocaleDateString(LOC, { day: 'numeric', month: 'long', year: 'numeric' }).replace(/\s*г\.$/, '') : '—'} · документов: ${r.doc_count}`));
       api('GET', `/reviews/${r.id}/docs`).then((docs) => box.append(h('div', { class: 'row', style: 'flex-wrap:wrap;gap:6px;margin-top:6px' }, docs.map((d) =>
         h('button', { class: 'btn sm', onclick: () => act(() => viewDoc(d)) }, (d.mime === 'application/pdf' ? 'PDF · ' : 'Фото · ') + d.name))))).catch((e) => box.append(h('div', { class: 'muted' }, e.message)));
       return box;
     };
-    const rvWhen = (t) => { const d = new Date(t); return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' }).replace(/\s*г\.$/, '') + ' · ' + d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }); };
+    const rvWhen = (t) => { const d = new Date(t); return d.toLocaleDateString(LOC, { day: 'numeric', month: 'short', year: 'numeric' }).replace(/\s*г\.$/, '') + ' · ' + d.toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }); };
     const viewDoc = async (d) => {
       if (d.mime === 'application/pdf') return download(`/reviews/docs/${d.id}`, d.name);
       const res = await fetch(API + `/reviews/docs/${d.id}`, { credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } });
@@ -1927,7 +1947,7 @@ function maintCard(s, reload) {
 async function pgSettings(el) {
   const s = await api('GET', '/settings');
   if (own(state.me)) el.append(lookCard(s));
-  el.append(panelTitleCard(), lockCard());
+  el.append(langCard(), panelTitleCard(), lockCard());
   if (own(state.me)) el.append(await hkPageCard());
   // Регистрация новых пользователей в приложении (логин и пароль, позже — телефон). Вход уже зарегистрированных не меняется.
   const regOn = (s.authMethods || { phoneRegistration: true }).phoneRegistration !== false;
@@ -1996,7 +2016,7 @@ async function pgAudit(el) {
   };
   const who = (r) => r.actor_name || (r.actor_role ? ROLE_RU[r.actor_role] || r.actor_role : 'Система');
   const details = (r) => modal((close) => [h('h2', {}, actionRu(r.action)),
-    h('p', { class: 'muted' }, `№${r.id} · ${new Date(r.ts).toLocaleString('ru-RU')} · код ${r.action}`),
+    h('p', { class: 'muted' }, `№${r.id} · ${new Date(r.ts).toLocaleString(LOC)} · код ${r.action}`),
     h('div', { class: 'list' },
       h('div', {}, h('b', {}, 'Кто: '), who(r), r.actor_role ? ` (${ROLE_RU[r.actor_role] || r.actor_role})` : ''),
       r.target_type || r.target_id ? h('div', {}, h('b', {}, 'Объект: '), `${r.target_type || ''} ${r.target_id || ''}`.trim()) : null,
@@ -2008,10 +2028,10 @@ async function pgAudit(el) {
     h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => act(() => navigator.clipboard.writeText(JSON.stringify(r, null, 1)), 'Скопировано') }, 'Скопировать'), h('button', { class: 'btn', onclick: () => close(true) }, 'Закрыть'))]);
   let lastDay = '';
   const row = (r) => {
-    const d = new Date(r.ts), day = d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }), nodes = [];
+    const d = new Date(r.ts), day = d.toLocaleDateString(LOC, { day: 'numeric', month: 'long', year: 'numeric' }), nodes = [];
     if (day !== lastDay) { lastDay = day; nodes.push(h('div', { class: 'muted', style: 'margin:14px 4px 6px;font-weight:600' }, day)); }
     nodes.push(h('button', { class: 'card log', style: 'display:block;width:100%;text-align:left;cursor:pointer', onclick: () => details(r) },
-      h('div', { class: 'row sp' }, h('b', {}, actionRu(r.action)), r.result !== 'ok' ? pill(r.result === 'denied' ? 'Отказ' : 'Ошибка', 'red') : h('span', { class: 'muted' }, d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }))),
+      h('div', { class: 'row sp' }, h('b', {}, actionRu(r.action)), r.result !== 'ok' ? pill(r.result === 'denied' ? 'Отказ' : 'Ошибка', 'red') : h('span', { class: 'muted' }, d.toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }))),
       h('div', { class: 'muted' }, [who(r), r.reason, r.ip ? 'IP ' + r.ip : ''].filter(Boolean).join(' · '))));
     return nodes;
   };
@@ -2022,7 +2042,7 @@ async function pgAudit(el) {
     const [rows, c] = await Promise.all([api('GET', '/audit?' + params({ limit: 50 })), api('GET', '/audit/count?' + params())]);
     if (my !== seq) return; // пришёл ответ на устаревший фильтр
     out.replaceChildren(); append(rows);
-    info.textContent = `Найдено записей: ${c.total.toLocaleString('ru-RU')}`;
+    info.textContent = `Найдено записей: ${c.total.toLocaleString(LOC)}`;
     if (!rows.length) out.append(h('p', { class: 'muted' }, 'За выбранный период записей нет'));
   };
   const reloadList = () => act(load);
@@ -2067,6 +2087,7 @@ async function pgSecurity(el) {
     if (r) { me.avatarUrl = r.url; reload(); }
   });
   el.append(pushCard());
+  if (!own(state.me)) el.append(langCard());   // у владельца — в «Настройках»
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Моё фото'), h('div', { class: 'row', style: 'flex-wrap:nowrap;gap:14px' }, big, h('div', { class: 'row' },
     h('button', { class: 'btn primary sm', onclick: () => file.click() }, me.avatarUrl ? 'Заменить' : 'Загрузить'), file,
     me.avatarUrl ? h('button', { class: 'btn sm', onclick: async () => { if (await act(() => api('POST', '/me/avatar/delete', {}), 'Фото удалено')) { me.avatarUrl = null; reload(); } } }, 'Убрать') : null))));
@@ -2106,7 +2127,7 @@ async function pgFeed(el) {
   const pageInfo = await api('GET', '/hk/page').catch(() => ({}));
   const hkAva = pageInfo.avatar ? `${API}/hk/media/${pageInfo.avatar}` : `${BASE}/assets/healkap-ava.jpg`;
   const ago = (d) => { const n = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5); return n <= 0 ? 'сегодня' : n === 1 ? 'вчера' : `${n} дн. назад`; };
-  const num = (n) => Number(n || 0).toLocaleString('ru-RU');
+  const num = (n) => Number(n || 0).toLocaleString(LOC);
   const card = (p) => {
     const media = (p.media || []).filter((m) => m.kind === 'image' || m.kind === 'video');
     const files = (p.media || []).filter((m) => m.kind !== 'image' && m.kind !== 'video');
@@ -2373,6 +2394,13 @@ async function pushOff() {
   const sub = await pushSub(); if (!sub) return;
   await api('POST', '/push/unsubscribe', { endpoint: sub.endpoint }).catch(() => {});
   await sub.unsubscribe().catch(() => {});
+}
+/** Язык панели на этом устройстве (i18n-panel.js). Названия языков всегда на своём языке. */
+function langCard() {
+  const cur = window.HK_PANEL_LANG || 'ru';
+  const row = chips([['ru', 'Русский'], ['en', 'English'], ['hy', 'Հայերեն']], cur, (k) => window.hkPanelSetLang && window.hkPanelSetLang(k));
+  row.setAttribute('data-no-i18n', '');
+  return h('div', { class: 'card' }, h('h2', {}, 'Язык панели'), h('p', { class: 'muted' }, 'Язык интерфейса панели на этом устройстве. Данные, имена и сообщения пользователей не переводятся.'), row);
 }
 function pushCard() {
   const st = h('p', { class: 'muted' }, 'Проверяю…'), btn = h('button', { class: 'btn primary sm' }, '…');
