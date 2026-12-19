@@ -2038,16 +2038,35 @@ html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) .phon
 }
 @media (max-width:599px){html.standalone:not(#_n1):not(#_n2):not(#_n3) .bottom-nav{bottom:max(16PX,calc(env(safe-area-inset-bottom) - 10PX))}}
 
-/* ===== Галерея во вложениях — плитка 3×3 (HealKap Glass) =====
-   Плитки «Камера» и «Все фото» — прозрачное стекло с ободком, иконка и подпись белые. Отмеченное фото — синяя обводка
-   и синий кружок с номером (раньше были оранжевые — оранжевого в палитре нет). */
-html:not(#_c1):not(#_c2):not(#_c3) #attGrid{grid-template-columns:repeat(3,1fr)}
-html:not(#_c1):not(#_c2):not(#_c3) #attGrid .ag-cam{background:rgba(255,255,255,.05)!important;box-shadow:inset 0 0 0 1PX rgba(255,255,255,.18),inset 0 1PX 0 rgba(255,255,255,.2)!important;border-radius:18PX;color:#fff}
-html:not(#_c1):not(#_c2):not(#_c3) #attGrid .ag-cam small{font-size:13PX;color:#fff}
-html:not(#_c1):not(#_c2):not(#_c3) #attGrid .ag-cam:active{transform:scale(.96)}
-html:not(#_c1):not(#_c2):not(#_c3) #attGrid .ag-item video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
-html:not(#_c1):not(#_c2):not(#_c3) #attGrid .ag-item{border-radius:18PX}
-html:not(#_c1):not(#_c2):not(#_c3) #attGrid .ag-item.picked{box-shadow:none!important;filter:none!important}
-html:not(#_c1):not(#_c2):not(#_c3) #attGrid .ag-item.picked::after{content:'';position:absolute;inset:0;border-radius:inherit;border:3PX solid var(--hk-accent);pointer-events:none}
-html:not(#_c1):not(#_c2):not(#_c3) #attGrid .sel-dot{display:grid!important;place-items:center;right:8PX;top:8PX;width:24PX;height:24PX;font-size:13PX;font-weight:700;color:#fff;z-index:1}
-html:not(#_c1):not(#_c2):not(#_c3) .att-sheet .sel-dot.on,html:not(#_c1):not(#_c2):not(#_c3) #attGrid .sel-dot.on{background:var(--hk-accent)!important;border-color:#fff!important}
+/* ===== Галерея во вложениях — как в Telegram (HealKap Glass) =====
+   Плитка 3 в ряд встык (2 px), без скруглений. Первая клетка на две строки — живая камера (если доступ уже разрешён),
+   вторая — «Все фото», дальше «Недавние». На каждом фото пустой кружок, отмеченное — синий кружок с номером.
+   Заголовок «Недавние ⌄» без подзаголовка. Вкладки внизу — стеклянная капсула: значок над подписью, выбранная —
+   светлая плашка, синий значок и подпись. */
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) .att-pane{padding-bottom:110PX}
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) .att.on-gallery .att-pane[data-pane=gallery]{padding:0 0 110PX}
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) #attGrid{grid-template-columns:repeat(3,1fr);gap:2PX;padding:0}
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) #attGrid>*{border-radius:0!important}
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) #attGrid .ag-cam{background:#1c1c1f!important;box-shadow:none!important;color:#fff;gap:6PX}
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) #attGrid .ag-cam svg{width:30PX;height:30PX}
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) #attGrid .ag-cam small{font-size:13PX;color:#fff}
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) #attGrid .ag-live{grid-row:span 2;aspect-ratio:auto;min-height:100%;background:#000!important}
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) #attGrid .ag-live video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .3s}
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) #attGrid .ag-live.on video{opacity:1}
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) #attGrid .ag-live svg{position:relative;z-index:1}
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) #attGrid .ag-item video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) #attGrid .ag-item,html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) #attGrid .ag-item.picked{box-shadow:none!important;filter:none!important}
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) #attGrid .ag-item.picked :is(img,video){transform:none!important}
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) #attGrid .sel-dot{display:grid!important;place-items:center;right:7PX;top:7PX;width:26PX;height:26PX;border:1.5PX solid #fff;background:rgba(0,0,0,.12);font-size:13PX;font-weight:700;color:#fff;z-index:1;transform:none}
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) #attGrid .sel-dot.on{background:var(--hk-accent)!important;border-color:#fff!important}
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) .att.on-gallery .att-title b{display:inline-flex;align-items:center;gap:6PX;font-size:19PX;cursor:pointer}
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) .att.on-gallery .att-title b svg{width:18PX;height:18PX;opacity:.7}
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) .att.on-gallery .att-title small{display:none}
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) .att-tabs{position:absolute;left:14PX;right:14PX;bottom:calc(env(safe-area-inset-bottom) + 10PX);z-index:3;display:flex;justify-content:space-evenly;gap:4PX;padding:6PX;border:0;border-radius:40PX;
+  background:rgba(28,28,32,.55);-webkit-backdrop-filter:blur(24PX) saturate(160%);backdrop-filter:blur(24PX) saturate(160%);box-shadow:inset 0 0 0 1PX rgba(255,255,255,.14),inset 0 1PX 0 rgba(255,255,255,.22)!important}
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) .att-tabs button{flex:1 1 0;max-width:none;width:auto!important;height:58PX;border-radius:30PX;gap:3PX;justify-content:center;font-size:12PX;font-weight:500;color:#fff}
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) .att-tabs button.on{background:rgba(255,255,255,.12);color:var(--hk-accent);font-weight:600}
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) .att-tabs span,html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) .att-tabs button.on span{width:auto!important;height:auto!important;background:none!important;box-shadow:none!important;color:inherit!important;border-radius:0}
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) .att-tabs span::before,html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) .att-tabs span::after{display:none!important}
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) .att-tabs span svg{width:26PX;height:26PX}
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) .att.has-sel .att-tabs{display:none}
