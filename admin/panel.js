@@ -1196,9 +1196,7 @@ async function pgEmergency(el) {
   const s = await api('GET', '/settings');
   el.append(h('div', { class: 'banner red' }, 'Эти действия видят все пользователи или закрывают доступ. Каждое требует причину и записывается в журнал.'));
   const item = (title, sub, body) => h('div', { class: 'card' }, h('b', {}, title), h('div', { class: 'muted' }, sub), body);
-  el.append(item('Блокировка платформы', s.maintenance.enabled ? 'Сейчас включена. Приложение закрыто для пользователей.' : 'Закрывает приложение для всех. Эта панель остаётся доступной.', s.maintenance.enabled ? h('p', { class: 'muted' }, 'Для разблокировки используйте карточку ниже.')
-    : h('button', { class: 'btn danger', onclick: async () => { const r = await askReason('Блокировка платформы', 'Приложение станет недоступно всем.', { danger: true, okLabel: 'Заблокировать' }); if (r) act(() => api('POST', '/settings/maintenance/enable', { confirm: true, reason: r, message: 'Идут технические работы. Скоро вернёмся.' }), 'Платформа заблокирована').then(reload); } }, 'Заблокировать платформу')));
-  el.append(item('Разблокировка платформы', 'Восстановление доступа для всех. Доступно всегда, даже после смены ключей.', h('button', { class: 'btn primary', disabled: !s.maintenance.enabled, onclick: () => act(() => api('POST', '/settings/maintenance/disable', {}), 'Платформа работает').then(reload) }, 'Разблокировать')));
+  // Блокировка (режим обслуживания) — в «Настройках» → «Режим обслуживания»; здесь только аварийное отключение и откат.
   const off = s.platform?.enabled === false;
   el.append(item('Отключение платформы', off ? 'Сейчас отключена: приложение и публичные страницы закрыты, обычные админы не работают. Эта панель остаётся доступной.' : 'Закрывает приложение и публичные страницы врачей и клиник, останавливает работу админов. Строже, чем режим обслуживания. Эта панель остаётся доступной.',
     off ? h('button', { class: 'btn primary', onclick: () => act(() => api('POST', '/settings/platform/enable', {}), 'Платформа снова работает').then(reload) }, 'Включить платформу')
