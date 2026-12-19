@@ -16,8 +16,10 @@ const cleanName = (n) => String(n || 'file').replace(/[\u0000-\u001f\u007f<>:"/\
 const MEDIA_FOR = { photo: ['image'], video: ['video'], voice: ['audio', 'video'], doc: ['document', 'image', 'video', 'audio'] };
 
 const PEER = (me) => `CASE WHEN c.starter_id = ${me} THEN c.pro_id ELSE c.starter_id END`;
-const MSG_COLS = `m.id, m.sender_id, m.type, m.body, m.reply, m.location, m.duration, m.call, m.forwarded, m.created_at, m.read_at, m.listened_at,
-  md.id AS media_id, md.kind AS media_kind, md.name AS media_name, md.size AS media_size`;
+const MSG_COLS = `m.id, m.sender_id, m.type, m.body, m.reply, m.location, m.duration, m.call, m.forwarded, m.created_at, m.read_at, m.listened_at, m.enc,
+  md.id AS media_id, md.kind AS media_kind, md.name AS media_name, md.size AS media_size, md.enc AS media_enc`;
+// Сквозное шифрование (E2EE): у зашифрованного сообщения текст, ответ, геолокация и ключ вложения лежат в enc — сервер их не видит.
+const ENC = { type: 'string', minLength: 40, maxLength: 32000 };
 
 /** Сообщения переписки с ❤️: кто поставил — я, собеседник или оба. */
 const hearts = async (q, chatId, me) => (await q.query(
@@ -39,8 +41,8 @@ export default async function (app) {
   }
   const msgOut = (m, me) => ({
     id: m.id, me: m.sender_id === me, type: m.type, body: m.body, reply: m.reply, location: m.location, duration: m.duration, call: m.call || null, fwd: !!m.forwarded,
-    created_at: m.created_at, read_at: m.read_at, listened_at: m.listened_at || null,
-    media: m.media_id ? { id: m.media_id, kind: m.media_kind, name: m.media_name, size: m.media_size } : null,
+    created_at: m.created_at, read_at: m.read_at, listened_at: m.listened_at || null, enc: m.enc || null,
+    media: m.media_id ? { id: m.media_id, kind: m.media_kind, name: m.media_name, size: m.media_size, enc: !!m.media_enc } : null,
   });
 
   /** Уведомление о сообщении, как в iMessage со скрытым текстом: имя отправителя, под ним «1 сообщение HealKap»
@@ -70,7 +72,7 @@ export default async function (app) {
               p.nick AS peer_nick, ${ONLINE('u')} AS peer_online, u.last_seen_at AS peer_seen,
               ${AVATAR_URL('u')} AS peer_avatar,
               (SELECT count(*)::int FROM chat_messages x WHERE x.chat_id = c.id AND x.sender_id <> $1 AND x.read_at IS NULL) AS unread,
-              lm.sender_id AS last_sender, lm.type AS last_type, lm.body AS last_body, lm.created_at AS last_created, lm.read_at AS last_read, lm.delivered_at AS last_delivered
+              lm.sender_id AS last_sender, lm.type AS last_type, lm.body AS last_body, lm.enc AS last_enc, lm.created_at AS last_created, lm.read_at AS last_read, lm.delivered_at AS last_delivered
          FROM chats c
          JOIN users u ON u.id = ${PEER('$1')}
          LEFT JOIN profiles p ON p.user_id = u.id
@@ -81,7 +83,7 @@ export default async function (app) {
       id: r.id, last_at: r.last_at, unread: r.unread, iAmPro: r.i_am_pro,
       peer: { id: r.peer_id, name: r.peer_name || 'Пользователь', role: r.peer_role, nick: r.peer_nick || null, active: r.peer_status === 'active',
         avatar: r.peer_avatar || null, online: !!r.peer_online, lastSeen: r.peer_seen || null },
-      last: { me: r.last_sender === me, type: r.last_type, body: r.last_body.slice(0, 200), created_at: r.last_created, read_at: r.last_read, delivered_at: r.last_delivered || r.last_read || null },
+      last: { me: r.last_sender === me, type: r.last_type, body: r.last_body.slice(0, 200), enc: r.last_enc || null, created_at: r.last_created, read_at: r.last_read, delivered_at: r.last_delivered || r.last_read || null },
     }));
   });
 
@@ -137,14 +139,17 @@ export default async function (app) {
           location: { type: 'object', required: ['lat', 'lng'], additionalProperties: false, properties: { lat: { type: 'number', minimum: -90, maximum: 90 }, lng: { type: 'number', minimum: -180, maximum: 180 }, label: { type: 'string', maxLength: 200 }, live: { type: 'boolean' } } },
           mediaId: uuid,
           duration: { type: 'integer', minimum: 0, maximum: 3600 },
+          enc: ENC,
         },
       },
     },
   }, async (req) => {
     const me = req.auth.user.id, b = req.body;
     const body = (b.body || '').trim();
-    if (b.type === 'text' && !body) throw new HttpError(400, 'empty_message');
-    if (b.type === 'geo' && !b.location) throw new HttpError(400, 'location_required');
+    // Зашифрованное сообщение: всё содержимое внутри enc, открытых полей быть не должно.
+    if (b.enc && (body || b.reply || b.location)) throw new HttpError(400, 'plain_with_enc');
+    if (b.type === 'text' && !body && !b.enc) throw new HttpError(400, 'empty_message');
+    if (b.type === 'geo' && !b.location && !b.enc) throw new HttpError(400, 'location_required');
     const needsMedia = !!MEDIA_FOR[b.type];
     if (needsMedia !== !!b.mediaId) throw new HttpError(400, needsMedia ? 'media_required' : 'unexpected_media');
     const out = await tx(db, async (q) => {
@@ -157,14 +162,14 @@ export default async function (app) {
         if (e.features['chat.reply'] === false || e.disabledByPlatform.includes('chat.reply')) throw new HttpError(403, 'reply_not_in_plan');
       }
       if (b.mediaId) {
-        const m = (await q.query(`SELECT kind FROM chat_media WHERE id = $1 AND chat_id = $2 AND owner_id = $3
+        const m = (await q.query(`SELECT kind, enc FROM chat_media WHERE id = $1 AND chat_id = $2 AND owner_id = $3
           AND NOT EXISTS (SELECT 1 FROM chat_messages x WHERE x.media_id = $1)`, [b.mediaId, c.id, me])).rows[0];
-        if (!m || !MEDIA_FOR[b.type].includes(m.kind)) throw new HttpError(400, 'bad_media');
+        if (!m || !MEDIA_FOR[b.type].includes(m.kind) || m.enc !== !!b.enc) throw new HttpError(400, 'bad_media');
       }
       const loc = b.location ? { lat: +b.location.lat.toFixed(6), lng: +b.location.lng.toFixed(6), label: (b.location.label || '').slice(0, 200), live: !!b.location.live } : null;
       const r = (await q.query(
-        `INSERT INTO chat_messages(chat_id, sender_id, type, body, reply, location, duration, media_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-        [c.id, me, b.type, body, b.reply ? { who: b.reply.who || '', text: b.reply.text || '' } : null, loc, b.duration ?? null, b.mediaId || null])).rows[0];
+        `INSERT INTO chat_messages(chat_id, sender_id, type, body, reply, location, duration, media_id, enc) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+        [c.id, me, b.type, body, b.reply ? { who: b.reply.who || '', text: b.reply.text || '' } : null, loc, b.duration ?? null, b.mediaId || null, b.enc || null])).rows[0];
       await q.query('UPDATE chats SET last_at = now() WHERE id = $1', [c.id]);
       const m = (await q.query(`SELECT ${MSG_COLS} FROM chat_messages m LEFT JOIN chat_media md ON md.id = m.media_id WHERE m.id = $1`, [r.id])).rows[0];
       return { msg: msgOut(m, me), peerId };
@@ -176,10 +181,13 @@ export default async function (app) {
 
   // Переслать сообщение (текст, фото, видео, голосовое, документ, геолокацию) в другие свои переписки.
   // В каждую копируется и вложение: у каждой переписки свои файлы, доступные только её участникам. Звонки не пересылаются.
+  // Зашифрованное сообщение сервер прочитать не может: телефон присылает для каждой переписки своё enc (для её собеседника),
+  // зашифрованное вложение копируется как есть (его ключ — внутри нового enc).
   app.post('/app/chats/:id/messages/:mid/forward', {
     preHandler: auth(), config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
     schema: { params: { type: 'object', properties: { id: uuid, mid: uuid } },
-      body: { type: 'object', required: ['to'], additionalProperties: false, properties: { to: { type: 'array', minItems: 1, maxItems: 20, uniqueItems: true, items: uuid } } } },
+      body: { type: 'object', required: ['to'], additionalProperties: false, properties: { to: { type: 'array', minItems: 1, maxItems: 20, uniqueItems: true, items: uuid },
+        enc: { type: 'object', maxProperties: 20, propertyNames: uuid, additionalProperties: ENC } } } },
   }, async (req) => {
     const me = req.auth.user.id;
     const c = await myChat(db, req.params.id, me);
@@ -198,13 +206,15 @@ export default async function (app) {
             const e = await entitlements(q, me);
             if (e.features['chat.reply'] === false || e.disabledByPlatform.includes('chat.reply')) throw new HttpError(403, 'reply_not_in_plan');
           }
-          const media = src.media_id ? (await q.query(`INSERT INTO chat_media(chat_id, owner_id, kind, mime, name, size, data)
-              SELECT $2, $3, kind, mime, name, size, data FROM chat_media WHERE id = $1 RETURNING id`, [src.media_id, t.id, me])).rows[0] : null;
+          const enc = src.enc ? (req.body.enc || {})[to] : null;
+          if (src.enc && !enc) throw new HttpError(400, 'enc_required');
+          const media = src.media_id ? (await q.query(`INSERT INTO chat_media(chat_id, owner_id, kind, mime, name, size, data, enc)
+              SELECT $2, $3, kind, mime, name, size, data, enc FROM chat_media WHERE id = $1 RETURNING id`, [src.media_id, t.id, me])).rows[0] : null;
           if (src.media_id && !media) throw new HttpError(404, 'not_found');
           // Живая геолокация пересылается как обычная точка: обновлять её будет только исходная переписка.
           const loc = src.location ? { ...src.location, live: false } : null;
-          const r = (await q.query(`INSERT INTO chat_messages(chat_id, sender_id, type, body, location, duration, media_id, forwarded)
-              VALUES($1,$2,$3,$4,$5,$6,$7,true) RETURNING id`, [t.id, me, src.type, src.body, loc, src.duration, media ? media.id : null])).rows[0];
+          const r = (await q.query(`INSERT INTO chat_messages(chat_id, sender_id, type, body, location, duration, media_id, forwarded, enc)
+              VALUES($1,$2,$3,$4,$5,$6,$7,true,$8) RETURNING id`, [t.id, me, src.type, enc ? '' : src.body, enc ? null : loc, src.duration, media ? media.id : null, enc])).rows[0];
           await q.query('UPDATE chats SET last_at = now() WHERE id = $1', [t.id]);
           const m = (await q.query(`SELECT ${MSG_COLS} FROM chat_messages m LEFT JOIN chat_media md ON md.id = m.media_id WHERE m.id = $1`, [r.id])).rows[0];
           return { msg: msgOut(m, me), peerId };
@@ -217,13 +227,22 @@ export default async function (app) {
   });
 
   // Вложение: «сырое» тело. Сначала загружается файл, затем отправляется сообщение с его id.
+  // enc=1 — файл зашифрован на телефоне: сервер не может узнать его тип, поэтому вид (kind) называет телефон, имя и тип — внутри сообщения.
   app.post('/app/chats/:id/media', {
     onRequest: auth(), bodyLimit: 26 * 1024 * 1024, config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
-    schema: { ...idParams, querystring: { type: 'object', properties: { name: { type: 'string', maxLength: 200 } } } },
+    schema: { ...idParams, querystring: { type: 'object', properties: { name: { type: 'string', maxLength: 200 }, enc: { type: 'string', enum: ['1'] }, kind: { enum: ['image', 'video', 'audio', 'document'] } } } },
   }, async (req) => {
     const me = req.auth.user.id;
     const c = await myChat(db, req.params.id, me);
     if (!Buffer.isBuffer(req.body)) throw new HttpError(400, 'bad_media');
+    if (req.query.enc) {
+      const kind = req.query.kind;
+      // AES-GCM добавляет к файлу 16 байт метки, допуск — 1 КБ.
+      if (!kind || !req.body.length || req.body.length > MAX[kind] * 1024 * 1024 + 1024) throw new HttpError(400, 'bad_media');
+      const r = await db.query(`INSERT INTO chat_media(chat_id, owner_id, kind, mime, name, size, data, enc) VALUES($1,$2,$3,'application/octet-stream','file',$4,$5,true) RETURNING id`,
+        [c.id, me, kind, req.body.length, req.body]);
+      return { id: r.rows[0].id, kind, name: 'file', size: req.body.length, enc: true };
+    }
     const name = cleanName(req.query.name);
     const t = sniff(req.body, name);
     if (!t || req.body.length > MAX[t.kind] * 1024 * 1024) throw new HttpError(400, 'bad_media');
@@ -234,12 +253,47 @@ export default async function (app) {
 
   // Файл из переписки: только участникам этой переписки.
   app.get('/app/chats/media/:id', { preHandler: auth(), schema: idParams }, async (req, reply) => {
-    const m = (await db.query(`SELECT md.kind, md.mime, md.name, md.data FROM chat_media md JOIN chats c ON c.id = md.chat_id
+    const m = (await db.query(`SELECT md.kind, md.mime, md.name, md.data, md.enc FROM chat_media md JOIN chats c ON c.id = md.chat_id
       WHERE md.id = $1 AND $2 IN (c.starter_id, c.pro_id)`, [req.params.id, req.auth.user.id])).rows[0];
     if (!m) throw new HttpError(404, 'not_found');
+    if (m.enc) return reply.header('Content-Type', 'application/octet-stream').header('X-Content-Type-Options', 'nosniff')
+      .header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'private, max-age=3600').send(m.data);
     return reply.header('Content-Type', m.mime).header('X-Content-Type-Options', 'nosniff')
       .header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'private, max-age=3600')
       .header('Content-Disposition', `${INLINE.has(m.kind) || m.mime === 'application/pdf' ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(m.name)}`).send(m.data);
+  });
+
+  // Зашифровать старое сообщение (отправленное до включения E2EE). Это делает телефон любого из двух участников:
+  // присылает enc и, если есть вложение, уже загруженную зашифрованную копию (mediaId, enc=1). Открытый текст и открытый
+  // файл сервер сразу стирает. Звонки не шифруются: в них нет содержимого, только длительность.
+  app.post('/app/chats/:id/messages/:mid/seal', {
+    preHandler: auth(), config: { rateLimit: { max: 600, timeWindow: '1 minute' } },
+    schema: { params: { type: 'object', properties: { id: uuid, mid: uuid } },
+      body: { type: 'object', required: ['enc'], additionalProperties: false, properties: { enc: ENC, mediaId: uuid } } },
+  }, async (req) => {
+    const me = req.auth.user.id;
+    try {
+      return await tx(db, async (q) => {
+        const c = await myChat(q, req.params.id, me);
+        const m = (await q.query(`SELECT m.id, m.type, m.media_id, md.kind FROM chat_messages m LEFT JOIN chat_media md ON md.id = m.media_id
+          WHERE m.id = $1 AND m.chat_id = $2 AND m.enc IS NULL AND m.type <> 'call' FOR UPDATE OF m`, [req.params.mid, c.id])).rows[0];
+        if (!m) throw new HttpError(409, 'already_sealed');
+        if (!!m.media_id !== !!req.body.mediaId) throw new HttpError(400, m.media_id ? 'media_required' : 'unexpected_media');
+        if (m.media_id) {
+          const nm = (await q.query(`SELECT kind FROM chat_media WHERE id = $1 AND chat_id = $2 AND owner_id = $3 AND enc
+            AND NOT EXISTS (SELECT 1 FROM chat_messages x WHERE x.media_id = $1)`, [req.body.mediaId, c.id, me])).rows[0];
+          if (!nm || nm.kind !== m.kind) throw new HttpError(400, 'bad_media');
+        }
+        await q.query(`UPDATE chat_messages SET enc = $2, body = '', reply = NULL, location = NULL, media_id = coalesce($3, media_id) WHERE id = $1`,
+          [m.id, req.body.enc, req.body.mediaId || null]);
+        if (m.media_id) await q.query('DELETE FROM chat_media WHERE id = $1', [m.media_id]);
+        return { ok: true };
+      });
+    } catch (e) {
+      // Не получилось (например, собеседник уже зашифровал это сообщение) — загруженная копия больше не нужна.
+      if (req.body.mediaId) await db.query(`DELETE FROM chat_media md WHERE md.id = $1 AND md.owner_id = $2 AND NOT EXISTS (SELECT 1 FROM chat_messages x WHERE x.media_id = md.id)`, [req.body.mediaId, me]).catch(() => {});
+      throw e;
+    }
   });
 
   // Реакция ❤️ на сообщение: ставит и снимает любой из двух участников. Обновлённый список уходит при каждом опросе чата.

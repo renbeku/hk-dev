@@ -2070,3 +2070,23 @@ html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) .att-tabs span,
 html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) .att-tabs span::before,html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) .att-tabs span::after{display:none!important}
 html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) .att-tabs span svg{width:26PX;height:26PX}
 html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) .att.has-sel .att-tabs{display:none}
+
+/* ===== Сквозное шифрование переписки (HealKap Glass) =====
+   Плашка над перепиской (как в WhatsApp): серый текст с замком; «warn» — синяя (нужно действие).
+   Зашифрованное фото или видео, пока скачивается и расшифровывается, — тёмная клетка с замком.
+   Сообщение, которое на этом устройстве не открыть, — приглушённое, курсивом. */
+html:not(#_e1):not(#_e2):not(#_e3) #messages .m-e2ee{display:flex;align-items:flex-start;gap:8PX;max-width:300PX;margin:6PX auto 14PX;padding:8PX 14PX;border-radius:16PX;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1PX rgba(255,255,255,.12);color:rgba(255,255,255,.62);font-size:12PX;line-height:1.35;text-align:left}
+html:not(#_e1):not(#_e2):not(#_e3) #messages .m-e2ee svg{flex:none;width:14PX;height:14PX;margin-top:1PX}
+html:not(#_e1):not(#_e2):not(#_e3) #messages .m-e2ee.warn{color:#fff;background:rgba(13,138,247,.22);box-shadow:inset 0 0 0 1PX rgba(13,138,247,.6)}
+html:not(#_e1):not(#_e2):not(#_e3) #messages .m-encload{display:grid;place-items:center;width:220PX;height:220PX;max-width:62vw;max-height:62vw;border-radius:18PX;background:rgba(255,255,255,.06);color:rgba(255,255,255,.5)}
+html:not(#_e1):not(#_e2):not(#_e3) #messages .m-encload svg{width:26PX;height:26PX}
+html:not(#_e1):not(#_e2):not(#_e3) #messages .msg.locked p{font-style:italic;opacity:.6}
+.e2-hero{display:flex;flex-direction:column;align-items:center;gap:6PX;text-align:center;padding:6PX 10PX 14PX}
+.e2-hero>svg{width:34PX;height:34PX;color:#0D8AF7}
+.e2-hero b{font-size:17PX}
+.e2-hero small{font-size:13PX;color:rgba(255,255,255,.62);line-height:1.4}
+.e2-note{font-size:13PX;color:rgba(255,255,255,.62);line-height:1.4;margin:4PX 4PX 12PX}
+.e2-code{display:grid;grid-template-columns:repeat(4,1fr);gap:8PX 6PX;padding:14PX;border-radius:18PX;background:rgba(255,255,255,.06);font:600 15PX/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;text-align:center;letter-spacing:.04em}
+.e2-recovery{padding:14PX;margin:0 0 10PX;border-radius:18PX;background:rgba(255,255,255,.06);font:600 17PX/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;text-align:center;letter-spacing:.06em;word-break:break-all;user-select:all;-webkit-user-select:all}
+#sheet .st-btn+.st-btn{margin-top:10PX}
+#e2Code{text-transform:uppercase;letter-spacing:.04em}
