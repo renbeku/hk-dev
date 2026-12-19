@@ -1495,10 +1495,12 @@ function lookCard(s) {
   };
   let cur = 'panel', items = [];
   const tabs = h('div', { class: 'tabsub lk-tabs' }), hint = h('p', { class: 'muted lk-hint' });
-  const mock = h('div', { class: 'lk-mock' }, h('b', {}, 'Блок'), h('small', {}, 'Так выглядят блоки, меню и окна'), h('span', { class: 'lk-pill' }, 'Кнопка'));
+  const mock = h('div', { class: 'lk-mock' }, h('b', {}, 'Блок'), h('small', {}, 'Так выглядят блоки, меню и окна'), h('span', { class: 'btn lk-pill' }, 'Кнопка'));
   const empty = h('span', { class: 'lk-empty' }, 'Без фото — сплошной фон');
   const pv = h('div', { class: 'lk-pv' }, empty, mock);
   const gal = h('div', { class: 'lk-gal' });
+  let galOpen = false;
+  const more = h('button', { class: 'btn lk-more', type: 'button', hidden: true, onclick: () => { galOpen = !galOpen; drawGal(); } });
   // вид блоков и фона — свой у каждого места; ползунки меняют только то место, что выбрано вверху
   const base = { blur: Number(state.me.blur) || 0, dim: state.me.dim ?? 58, scrim: state.me.scrim ?? null };
   const looks = JSON.parse(JSON.stringify(state.me.looks || { app: base, panel: base, admins: base }));
@@ -1511,7 +1513,10 @@ function lookCard(s) {
   const addTile = h('button', { class: 'lk-add', type: 'button', 'aria-label': 'Загрузить фото в галерею', onclick: () => file.click() }, h('span', {}, '+'), h('small', {}, 'Загрузить'));
   const drawGal = () => {
     const sel = T[cur].get();
-    gal.replaceChildren(addTile, ...items.map((b) => {
+    const shown = galOpen ? items : items.slice(0, 8);   // свернуто: 3×3 — «Загрузить» и 8 фото
+    more.hidden = items.length <= 8;
+    more.textContent = galOpen ? 'Свернуть' : `Показать все (${items.length})`;
+    gal.replaceChildren(addTile, ...shown.map((b) => {
       const where = usedIn(b.url), on = b.url === sel;
       return h('div', { class: 'lk-cell' + (on ? ' on' : '') },
         h('button', { class: 'lk-thumb', type: 'button', title: 'Поставить фоном', style: `background-image:url("${b.url}")`, onclick: () => { if (!on) setBg(b.url, 'Фон изменён'); } }, on ? h('span', { class: 'lk-check' }, '✓') : null),
@@ -1603,7 +1608,7 @@ function lookCard(s) {
   draw(); paintSave();
   loadGal();
   return h('div', { class: 'card lk' }, h('h2', {}, 'Фон и блоки'), tabs, hint, pv,
-    h('div', { class: 'lk-gal-h' }, h('b', {}, 'Галерея фонов'), none), h('p', { class: 'muted lk-note' }, 'Нажмите на фото — оно станет фоном для выбранного места (днём и ночью один фон, текст читается всегда). Удалить можно фото, которое сейчас нигде не стоит.'), gal, file,
+    h('div', { class: 'lk-gal-h' }, h('b', {}, 'Галерея фонов'), none), gal, more, file,
     h('p', { class: 'muted lk-note' }, 'Ползунки меняют вид только у места, выбранного вверху, и действуют, когда стоит фото. Без фото фон и блоки сплошные.'),
     scrimS, dimS, blurS, saveRow);
 }

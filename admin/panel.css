@@ -965,3 +965,9 @@ html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.btn.primar
 }
 html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .btn.danger:not(.tabsub:not(.pages) > .btn) { --c:var(--hk-danger-rgb); }
 html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.btn.primary, .btn.danger):not(:disabled):active { transform:scale(.96); filter:brightness(1.15) saturate(1.1); }
+
+/* «Фон и блоки»: кнопка в образце — той же формы, что «Без фото» (стеклянная капсула с бликами), цвет прежний синий */
+html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .lk-mock .lk-pill { padding:0 18px; border-radius:999px; background:var(--hk-accent) !important; color:#fff !important; font-weight:600; display:inline-flex; align-items:center; justify-content:center; pointer-events:none; }
+/* галерея: «Показать все» / «Свернуть» под сеткой 3×3 */
+.lk-more { display:block; width:100%; margin-top:10px; }
+.lk-more[hidden] { display:none; }
