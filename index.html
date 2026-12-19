@@ -446,8 +446,8 @@
         <div class="att-grip"></div>
         <div class="att-head">
           <button class="att-x" id="attClose" aria-label="Закрыть"><svg class="x-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M7.5 7.5l9 9M16.5 7.5l-9 9"/></svg></button>
-          <span class="att-title"><b id="attTitle">Мои документы</b><small id="attSub">Снимки, фото и файлы</small></span>
-          <button class="att-x" id="attDevice" aria-label="Открыть с устройства"><svg><use href="#i-image"/></svg></button>
+          <span class="att-title"><b id="attTitle">Галерея</b><small id="attSub">Фото и видео</small></span>
+          <button class="att-x" id="attDevice" aria-label="Добавить с устройства"><svg><use href="#i-plus"/></svg></button>
         </div>
         <div class="att-body">
           <div class="att-pane active" data-pane="gallery"><div class="att-grid" id="attGrid"></div></div>
@@ -473,7 +473,9 @@
           <button id="attSendBtn" aria-label="Отправить"><svg><use href="#i-send"/></svg><em id="attCount">1</em></button>
         </div>
         <nav class="att-tabs" id="attTabs">
-          <button class="on" data-tab-att="mydocs"><span style="--c:#ff8a3d"><svg><use href="#i-folder"/></svg></span>Мои документы</button>
+          <button class="on" data-tab-att="gallery"><span style="--c:var(--hk-accent)"><svg><use href="#i-image"/></svg></span>Галерея</button>
+          <button data-tab-att="mydocs"><span style="--c:#ff8a3d"><svg><use href="#i-folder"/></svg></span>Мои документы</button>
+          <button data-tab-att="file"><span style="--c:var(--hk-accent)"><svg><use href="#i-file"/></svg></span>Файл</button>
         </nav>
       </div>
 

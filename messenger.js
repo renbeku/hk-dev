@@ -830,9 +830,9 @@
   const sheet = $('attachSheet');
   const GALLERY = [];
   const RECENT = [];
-  let attTab = 'mydocs', docFilter = 'all', selected = [], myPos = null;
+  let attTab = 'gallery', docFilter = 'all', selected = [], myPos = null;
 
-  function openSheet(tab = 'mydocs') {
+  function openSheet(tab = 'gallery') {
     sheet.classList.add('open'); $('attBackdrop').classList.add('open');
     selected = []; $('attCaption').value = ''; setAttTab(tab);
     if (window.loadMyDocs) window.loadMyDocs();
@@ -845,7 +845,7 @@
     sheet.querySelectorAll('.att-pane').forEach(p => p.classList.toggle('active', p.dataset.pane === tab));
     const t = { gallery: ['Галерея', 'Фото и видео'], mydocs: ['Мои документы', 'Снимки, фото и файлы'], file: ['Файл', 'Отправка документов'], geo: ['Локация', 'Поделиться местоположением'] }[tab];
     $('attTitle').textContent = t[0]; $('attSub').textContent = t[1];
-    $('attDevice').style.visibility = tab === 'gallery' ? 'visible' : 'hidden';
+    $('attDevice').style.visibility = tab === 'geo' ? 'hidden' : 'visible';
     if (tab !== 'gallery' && tab !== 'mydocs') { selected = []; }
     if (tab === 'gallery') renderGallery();
     if (tab === 'mydocs') renderDocs();
@@ -939,7 +939,7 @@
   $('attBackdrop').addEventListener('click', closeSheet);
   $('attSendBtn').addEventListener('click', sendSelected);
   $('attCaption').addEventListener('keydown', e => { if (e.key === 'Enter') sendSelected(); });
-  $('attDevice').addEventListener('click', () => $('fileMedia').click());
+  $('attDevice').addEventListener('click', () => $({ gallery: 'fileMedia', mydocs: 'fileUpload', file: 'fileDoc' }[attTab] || 'fileMedia').click());   // «+»: добавить с устройства — в текущую вкладку
   sheet.addEventListener('click', e => {
     const t = e.target.closest('[data-tab-att]'); if (t) return setAttTab(t.dataset.tabAtt);
     const s = e.target.closest('[data-sel]');
