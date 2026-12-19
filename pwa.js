@@ -93,7 +93,8 @@ if (window.navigator.standalone || matchMedia("(display-mode: standalone)").matc
   const show = (t, on) => {
     if (val) val.textContent = t || ''; if (sw) sw.classList.toggle('on', !!on); if (row) row.setAttribute('aria-checked', !!on);
     const r2 = document.getElementById('nsPush');
-    if (r2) { r2.setAttribute('aria-checked', !!on); r2.querySelector('.switch')?.classList.toggle('on', !!on); const v = r2.querySelector('.ns-val'); if (v) v.textContent = t || ''; }
+    // Как в iOS: уведомления на телефон выключены — список видов уведомлений сворачивается.
+    if (r2) { r2.closest('.ns')?.classList.toggle('push-off', !on); r2.setAttribute('aria-checked', !!on); r2.querySelector('.switch')?.classList.toggle('on', !!on); const v = r2.querySelector('.ns-val'); if (v) v.textContent = t || ''; }
   };
   async function state() {
     if (!row && !document.getElementById('nsPush')) return;
