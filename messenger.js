@@ -1330,11 +1330,33 @@
     call.querySelector('[data-call=end] small').textContent = incoming ? 'Отклонить' : 'Завершить';
     call.querySelector('[data-call=mute] use').setAttribute('href', '#i-c-mic');
   }
+  // Своё видео на весь экран сразу, как в FaceTime: исходящий — в момент нажатия (камера и микрофон),
+  // входящий видеозвонок — как только появился экран (только камера; микрофон включается при ответе).
+  // Собеседнику ничего не уходит, пока нет соединения. Закрыли звонок раньше, чем камера включилась, — камера выключается.
+  function showSelf(stream) {
+    const sv = $('callSelf'); sv.srcObject = null; sv.srcObject = stream; sv.play().catch(() => {});
+    call.classList.add('has-self', 'video'); call.querySelector('[data-call=cam]').classList.add('active');
+  }
+  function ucPreview(withAudio) {
+    const tok = UC.preTok = (UC.preTok || 0) + 1;
+    let p;
+    try { p = navigator.mediaDevices.getUserMedia({ audio: !!withAudio, video: { facingMode: camFacing } }); } catch { return Promise.resolve(null); }
+    return UC.pre = p.then(st => {
+      if (UC.preTok !== tok || !call.classList.contains('open')) { st.getTracks().forEach(t => t.stop()); return null; }
+      callStream = st; showSelf(st); return st;
+    }, () => null);
+  }
   // Соединение и медиапотоки — общие для звонящего и принимающего.
   async function ucMedia(video, ice) {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: video ? { facingMode: camFacing } : false });
+    let stream = video && UC.pre ? await UC.pre : null;
+    UC.pre = null;
+    if (stream && !stream.getAudioTracks().length) {
+      const a = (await navigator.mediaDevices.getUserMedia({ audio: true })).getAudioTracks()[0];
+      stream.addTrack(a);
+    }
+    if (!stream) stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: video ? { facingMode: camFacing } : false });
     callStream = stream;
-    if (video) { $('callSelf').srcObject = stream; call.classList.add('has-self', 'video'); call.querySelector('[data-call=cam]').classList.add('active'); }
+    if (video) showSelf(stream);
     const pc = UC.pc = new RTCPeerConnection({ iceServers: ice || [] });
     stream.getTracks().forEach(t => pc.addTrack(t, stream));
     // Канал для видео есть всегда (даже в аудиозвонке): камеру можно включить во время разговора без нового соединения.
@@ -1365,6 +1387,7 @@
     UC.starting = true; UC.dir = 'out'; UC.peer = d; UC.video = !!video;
     ucUI(d, video ? 'Видеовызов…' : 'Вызов…'); tone('ringback');
     remoteReset(); callPrep(!!video);   // в момент нажатия: iPhone разрешает звук собеседника только после касания
+    UC.pre = null; if (video) ucPreview(true);   // своё видео — сразу, ещё до ответа
     try {
       let c = chatOf('u:' + d.uid);
       if (!c) { c = { doc: 'u:' + d.uid, sid: null, srv: true, online: false, unread: 0, msgs: [], loaded: false }; chats.push(c); }
@@ -1405,6 +1428,7 @@
     const d = DOCS.find(x => x.uid === c.from.id) || PEERS[c.from.id] || { id: hashId(c.from.id), uid: c.from.id, short: H(c.from.name), full: H(c.from.name), photo: c.from.avatar || undefined };
     Object.assign(UC, { id: c.id, dir: 'in', peer: d, video: c.video, offer: c.offer, ice: c.iceServers || [], remote: false, chat: chats.find(x => x.sid === c.chatId) || null, chatId: c.chatId });
     ucUI(d, c.video ? 'Входящий видеозвонок' : 'Входящий звонок', true);
+    UC.pre = null; if (c.video) { camFacing = 'user'; ucPreview(false); }   // входящий видеозвонок: своё видео сразу на экране
     try { navigator.vibrate && navigator.vibrate([400, 200, 400]); } catch {}
     tone('ringtone');
     UC.poll = setInterval(ucPoll, 1500);
@@ -1447,7 +1471,8 @@
     try { UC.pc && UC.pc.close(); } catch {}
     callStream?.getTracks().forEach(t => t.stop()); callStream = null;
     $('callSelf').srcObject = null; remoteStop();
-    Object.assign(UC, { id: null, pc: null, dc: null, poll: null, dir: null, chat: null, peer: null, starting: false, remote: false, offer: null, chatId: null });
+    UC.preTok = (UC.preTok || 0) + 1;
+    Object.assign(UC, { id: null, pc: null, dc: null, poll: null, dir: null, chat: null, peer: null, starting: false, remote: false, offer: null, chatId: null, pre: null });
     callStart = 0;
     if (msg) { $('callState').textContent = msg; setTimeout(() => { if (!UC.id && !UC.starting && !HKC.id) hkHide(); }, 1500); } else hkHide();
     // Итог звонка сервер записал в переписку: обновляем список и открытый чат.
