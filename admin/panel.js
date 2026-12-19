@@ -1202,7 +1202,7 @@ async function pgEmergency(el) {
 
 async function pgModeration(el) {
   const owner = state.me.role === 'superadmin', has = (p) => owner || state.me.permissions.includes(p);
-  const tabs = [['registrations', 'Регистрации', 'verify_review'], ['changes', 'Изменения данных', 'verify_review'], ['workplaces', 'Место работы', 'verify_review'], ['market', 'Маркетплейс', 'moderate'], ['reviews', 'Отзывы', 'moderate'], ['complaints', 'Жалобы', 'complaints'], ['profiles', 'Профили', 'verify_review'], ['deletion', 'Удаление данных', null]].filter(([, , p]) => (p ? has(p) : owner));
+  const tabs = [['registrations', 'Регистрации', 'verify_review'], ['changes', 'Изменения данных', 'verify_review'], ['diplomas', 'Дипломы', 'verify_review'], ['workplaces', 'Место работы', 'verify_review'], ['market', 'Маркетплейс', 'moderate'], ['reviews', 'Отзывы', 'moderate'], ['complaints', 'Жалобы', 'complaints'], ['profiles', 'Профили', 'verify_review'], ['deletion', 'Удаление данных', null]].filter(([, , p]) => (p ? has(p) : owner));
   if (!tabs.length) { el.append(h('p', { class: 'muted' }, 'У вас нет прав модерации.')); return; }
   state.sub = tabs.find((t) => t[0] === state.sub) ? state.sub : tabs[0][0];
   el.append(h('div', { class: 'tabsub' }, tabs.map(([id, t]) => h('button', { class: 'btn sm ' + (state.sub === id ? 'primary' : ''), onclick: () => { state.sub = id; reload(); } }, t))));
@@ -1245,6 +1245,25 @@ async function pgModeration(el) {
           h('button', { class: 'btn primary', onclick: async () => { const ok = await confirmModal('Одобрить изменения?', `Данные «${r.display_name || ''}» изменятся в приложении и на странице.`, 'Одобрить').catch(() => null); if (ok) act(() => api('POST', `/profile-changes/${r.id}/approve`, {}), 'Изменения одобрены').then(reload); } }, 'Одобрить'),
           h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Отклонить изменения', 'Причину человек увидит в приложении.', { danger: true, okLabel: 'Отклонить' }); if (reason) act(() => api('POST', `/profile-changes/${r.id}/reject`, { reason }), 'Изменения отклонены').then(reload); } }, 'Отклонить')));
     })) : h('p', { class: 'muted' }, 'Заявок на изменение данных нет'));
+  } else if (state.sub === 'diplomas') {
+    // Дипломы и сертификаты, которые врачи и медцентры загрузили сами: одобренный появляется на их странице вместе с фото.
+    const rows = await api('GET', '/diplomas');
+    el.append(h('div', { class: 'banner' }, 'Врачи и медцентры сами загружают фото дипломов и сертификатов. Сверьте фото с названием, местом и годом: одобренный диплом пациенты увидят на странице врача.'));
+    el.append(rows.length ? h('div', { class: 'list reg-list' }, rows.map((r) => {
+      const file = `${BASE}/api/panel/diplomas/${r.id}/file`, pdf = r.mime === 'application/pdf';
+      return h('div', { class: 'card reg-card' },
+        h('div', { class: 'row', style: 'gap:10px;flex-wrap:nowrap' }, h('span', { class: 'avatar' }, initial(r.display_name)),
+          h('span', {}, h('b', {}, r.display_name || 'Без имени'), h('div', { class: 'muted' }, [r.role === 'clinic' ? 'Медцентр' : (r.specialty || 'Врач'), r.login ? '@' + r.login : '', fmt(r.created_at)].filter(Boolean).join(' · ')))),
+        h('div', { class: 'reg-lines' },
+          h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, 'Название'), h('b', {}, r.title)),
+          r.place ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, 'Где выдан'), h('b', {}, r.place)) : null,
+          r.year ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, 'Год'), h('b', {}, String(r.year))) : null),
+        pdf ? h('a', { class: 'btn', href: file, target: '_blank', rel: 'noopener', style: 'margin:8px 0' }, 'Открыть PDF')
+          : h('a', { href: file, target: '_blank', rel: 'noopener' }, h('img', { src: file, alt: r.title, style: 'display:block;max-width:100%;max-height:420px;object-fit:contain;border-radius:12px;margin:8px 0' })),
+        h('div', { class: 'row two' },
+          h('button', { class: 'btn primary', onclick: async () => { const ok = await confirmModal('Одобрить диплом?', `«${r.title}» появится на странице «${r.display_name || ''}».`, 'Одобрить').catch(() => null); if (ok) act(() => api('POST', `/diplomas/${r.id}/approve`, {}), 'Диплом одобрен').then(reload); } }, 'Одобрить'),
+          h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Отклонить диплом', 'Причину врач увидит в приложении.', { danger: true, okLabel: 'Отклонить' }); if (reason) act(() => api('POST', `/diplomas/${r.id}/reject`, { reason }), 'Диплом отклонён').then(reload); } }, 'Отклонить')));
+    })) : h('p', { class: 'muted' }, 'Новых дипломов на проверку нет'));
   } else if (state.sub === 'market') {
     // Товары и чекапы врачей и медцентров: новые и изменённые ждут проверки; опубликованные можно снять с причиной.
     const F = [['queue', 'На проверке'], ['published', 'В продаже'], ['rejected', 'Отклонённые'], ['blocked', 'Заблокированные']];

@@ -258,7 +258,10 @@
         <header class="topbar">
           <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
           <h1 class="set-title">Дипломы и сертификаты</h1>
+          <button class="icon-btn glass" id="diplAdd" aria-label="Добавить диплом или сертификат"><svg><use href="#i-plus"/></svg></button>
+          <input type="file" id="diplFile" accept="image/*,.pdf" hidden>
         </header>
+        <div id="diplNew" hidden></div>
         <div id="diplList"></div>
       </div>
     </section>

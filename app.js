@@ -243,7 +243,7 @@ async function loadDirectory(force) {
   // Имя, специальность, город и т. п. пишут сами врачи при регистрации: экранируем один раз здесь, в шаблонах — как есть.
   const H = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   rows = rows.map(x => ({ ...x, name: H(x.name), specialty: H(x.specialty), extra: (x.specialtiesExtra || []).map(H), city: H(x.city), address: H(x.address), phone: H(x.phone), hours: H(x.hours), nick: H(x.nick),
-    education: (x.education || []).map(e => ({ title: H(e.title), place: H(e.place), year: e.year })) }));
+    education: (x.education || []).map(e => ({ title: H(e.title), place: H(e.place), year: e.year, photo: /^\/api\/app\/diplomas\/[0-9a-f-]{36}$/.test(e.photo || '') ? e.photo : '', pdf: !!e.pdf })) }));
   rows.forEach((x, i) => {
     const w = String(x.name || '').trim().split(/\s+/), clinic = x.kind === 'clinic';
     DOCS.push({ id: i, uid: x.id, org: clinic, kind: x.kind, full: x.name || 'Без имени', short: clinic ? x.name : (w.length > 1 ? `Dr ${w[1]} ${w[0]}` : w[0] ? `Dr ${w[0]}` : 'Врач'),   // врач везде — «Dr Имя Фамилия», полное ФИО только на его странице

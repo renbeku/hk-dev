@@ -201,12 +201,13 @@
       <div class="pp-foot"><span>№ ${x.no}</span><span>${x.year} г.</span></div>
       <i class="pp-seal"></i>
     </div></div>`;
-  let edu = [];
+  let edu = [], eduPh = [];
   function openEdu(d) {
     if (d.uid) {   // настоящий врач: только то, что указано в профиле
       edu = [];
+      eduPh = d.education;
       return open('Образование и сертификаты', (d.education.length
-        ? d.education.map(x => `<div class="row frost"><span class="row-ico">${icon('docs')}</span><span class="row-text"><b>${x.title}</b><small>${[x.place, x.year].filter(Boolean).join(' · ')}</small></span></div>`).join('')
+        ? d.education.map((x, i) => `<div class="row frost${x.photo ? ' edu-ph' : ''}"${x.photo ? ` data-edu-ph="${i}"` : ''}><span class="row-ico${x.photo && !x.pdf ? ' dipl-ph' : ''}">${x.photo && !x.pdf ? `<img src="${x.photo}" alt="" loading="lazy">` : icon('docs')}</span><span class="row-text"><b>${x.title}</b><small>${[x.place, x.year].filter(Boolean).join(' · ')}</small>${x.photo ? '<em class="dipl-st ok">Фото документа проверено HealKap</em>' : ''}</span></div>`).join('')
         : '<p class="sh-note">Врач пока не добавил сведения об образовании.</p>') +
         (d.verified ? `<p class="sh-note ok">${icon('shield')}Документы проверены HealKap</p>` : '<p class="sh-note">Документы ещё не проверены HealKap.</p>'), 'edu');
     }
@@ -249,6 +250,8 @@
     if (like && postId != null) { POSTS[postId].comments[+like.dataset.cm].liked = like.classList.contains('liked'); return; }
     const del = e.target.closest('[data-cm-del]');
     if (del) { POSTS[postId].comments.splice(+del.dataset.cmDel, 1); renderComments(); return; }
+    const ep = e.target.closest('[data-edu-ph]');
+    if (ep) { const x = eduPh[+ep.dataset.eduPh]; if (x && x.photo) { if (x.pdf) window.open(x.photo, '_blank'); else openViewer({ src: x.photo, cap: x.title, priv: false }); } return; }
     const ed = e.target.closest('[data-edu]');
     if (ed) { const x = edu[+ed.dataset.edu]; openViewer({ html: paper(x, curDoc), cap: `${x.title} · ${x.year}` }); return; }
     const cp = e.target.closest('[data-copy]');

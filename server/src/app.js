@@ -25,6 +25,7 @@ import hkCalls from './routes/hk-calls.js';
 import hkSocial from './routes/hk-social.js';
 import chats from './routes/chats.js';
 import myDocs from './routes/my-docs.js';
+import diplomas from './routes/diplomas.js';
 import chatCalls from './routes/chat-calls.js';
 import appAvatar from './routes/app-avatar.js';
 import consoleRoutes from './routes/console.js';
@@ -119,6 +120,7 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   await app.register(hkSocial, { prefix: '/api' });
   await app.register(chats, { prefix: '/api' });
   await app.register(myDocs, { prefix: '/api' });
+  await app.register(diplomas, { prefix: '/api' });
   await app.register(chatCalls, { prefix: '/api' });
   await app.register(appAvatar, { prefix: '/api' });
   await app.register(schedule, { prefix: '/api' });
