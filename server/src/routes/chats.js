@@ -72,7 +72,7 @@ export default async function (app) {
               p.nick AS peer_nick, ${ONLINE('u')} AS peer_online, u.last_seen_at AS peer_seen,
               ${AVATAR_URL('u')} AS peer_avatar,
               (SELECT count(*)::int FROM chat_messages x WHERE x.chat_id = c.id AND x.sender_id <> $1 AND x.read_at IS NULL) AS unread,
-              lm.sender_id AS last_sender, lm.type AS last_type, lm.body AS last_body, lm.enc AS last_enc, lm.created_at AS last_created, lm.read_at AS last_read, lm.delivered_at AS last_delivered
+              lm.id AS last_id, lm.sender_id AS last_sender, lm.type AS last_type, lm.body AS last_body, lm.enc AS last_enc, lm.created_at AS last_created, lm.read_at AS last_read, lm.delivered_at AS last_delivered
          FROM chats c
          JOIN users u ON u.id = ${PEER('$1')}
          LEFT JOIN profiles p ON p.user_id = u.id
@@ -83,7 +83,7 @@ export default async function (app) {
       id: r.id, last_at: r.last_at, unread: r.unread, iAmPro: r.i_am_pro,
       peer: { id: r.peer_id, name: r.peer_name || 'Пользователь', role: r.peer_role, nick: r.peer_nick || null, active: r.peer_status === 'active',
         avatar: r.peer_avatar || null, online: !!r.peer_online, lastSeen: r.peer_seen || null },
-      last: { me: r.last_sender === me, type: r.last_type, body: r.last_body.slice(0, 200), enc: r.last_enc || null, created_at: r.last_created, read_at: r.last_read, delivered_at: r.last_delivered || r.last_read || null },
+      last: { id: r.last_id, me: r.last_sender === me, type: r.last_type, body: r.last_body.slice(0, 200), enc: r.last_enc || null, created_at: r.last_created, read_at: r.last_read, delivered_at: r.last_delivered || r.last_read || null },
     }));
   });
 

@@ -58,8 +58,23 @@ test('подключение нового устройства: запрос, о
   assert.equal((await P.get(`/api/app/e2ee/link/${l.json.id}`)).json.box, null);
   assert.equal((await X.post(`/api/app/e2ee/link/${l.json.id}`, { box: 'Q'.repeat(60) })).status, 404);
   assert.equal((await P.post(`/api/app/e2ee/link/${l.json.id}`, { box: 'Q'.repeat(60) })).status, 200);
-  assert.equal((await P.get(`/api/app/e2ee/link/${l.json.id}`)).json.box, 'Q'.repeat(60));
-  assert.equal((await P.get(`/api/app/e2ee/link/${l.json.id}`)).status, 404, 'второй раз не выдаётся');
+  const g = (await P.get(`/api/app/e2ee/link/${l.json.id}`)).json;
+  assert.equal(g.box, 'Q'.repeat(60)); assert.equal(g.parts, 0);
+  assert.equal((await P.req('DELETE', `/api/app/e2ee/link/${l.json.id}`)).status, 200);
+  assert.equal((await P.get(`/api/app/e2ee/link/${l.json.id}`)).status, 404, 'после удаления не выдаётся');
+
+  // перенос истории частями: части загружаются до ответа, после ответа — нельзя
+  const l2 = (await P.post('/api/app/e2ee/link', { pub: K('u') })).json.id;
+  assert.equal((await P.put(`/api/app/e2ee/link/${l2}/part/0`, { blob: 'part-zero' })).status, 200);
+  assert.equal((await P.put(`/api/app/e2ee/link/${l2}/part/1`, { blob: 'part-one' })).status, 200);
+  assert.equal((await X.put(`/api/app/e2ee/link/${l2}/part/2`, { blob: 'x' })).status, 404, 'чужой не может');
+  assert.equal((await P.post(`/api/app/e2ee/link/${l2}`, { box: 'Q'.repeat(60), parts: 2 })).status, 200);
+  assert.equal((await P.put(`/api/app/e2ee/link/${l2}/part/3`, { blob: 'late' })).status, 404);
+  assert.equal((await P.get(`/api/app/e2ee/link/${l2}`)).json.parts, 2);
+  assert.equal((await P.get(`/api/app/e2ee/link/${l2}/part/1`)).json.blob, 'part-one');
+  assert.equal((await X.get(`/api/app/e2ee/link/${l2}/part/1`)).status, 404);
+  await P.req('DELETE', `/api/app/e2ee/link/${l2}`);
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM e2ee_transfer WHERE link_id = $1', [l2])).rows[0].n, 0, 'части стёрты вместе с запросом');
 });
 
 test('зашифрованные сообщения, вложения, пересылка и шифрование старых сообщений', async () => {
@@ -109,4 +124,49 @@ test('зашифрованные сообщения, вложения, пере�
   assert.equal((await db.query('SELECT 1 FROM chat_media WHERE id = $1', [eu2.json.id])).rowCount, 0);
   // чужой не может
   assert.equal((await U.X.c.post(`/api/app/chats/${cid}/messages/${oldT.json.id}/seal`, { enc: ENC })).status, 404);
+});
+
+test('устройства и предварительные ключи: регистрация, комплект, одноразовый ключ выдаётся один раз, отключение', async () => {
+  const P = U.P.c, D = U.D.c, X = U.X.c;
+  const dev = '11111111-2222-4333-8444-555555555555', dev2 = '11111111-2222-4333-8444-666666666666';
+  assert.equal((await D.post('/api/app/e2ee/devices', { id: dev, ik: K('i'), cert: K('s') })).json.error, 'no_account_key', 'сначала ключ аккаунта');
+  assert.equal((await P.post('/api/app/e2ee/devices', { id: dev, ik: K('i'), cert: K('s') })).status, 200);
+  assert.equal((await P.post('/api/app/e2ee/devices', { id: dev, ik: K('i'), cert: K('s') })).json.same, true);
+  assert.equal((await X.post('/api/app/e2ee/devices', { id: dev, ik: K('i'), cert: K('s') })).status, 409);
+  assert.equal((await D.put(`/api/app/e2ee/devices/${dev}/prekeys`, { opks: [{ id: 1, pub: K('o') }] })).status, 404, 'чужое устройство');
+  assert.equal((await P.put(`/api/app/e2ee/devices/${dev}/prekeys`, { spk: { id: 1, pub: K('p'), sig: K('g') }, opks: [{ id: 1, pub: K('1') }, { id: 2, pub: K('2') }] })).status, 200);
+  const mine = (await P.get(`/api/app/e2ee/devices/${U.P.id}`)).json;
+  assert.equal(mine.length, 1); assert.equal(mine[0].opks, 2); assert.equal(mine[0].spk.pub, K('p'));
+  const seen = (await D.get(`/api/app/e2ee/devices/${U.P.id}`)).json;
+  assert.equal(seen.length, 1); assert.equal(seen[0].opks, undefined, 'собеседнику не показываем служебное');
+  assert.equal((await X.get(`/api/app/e2ee/devices/${U.P.id}`)).status, 404, 'без переписки не видно');
+  // два запроса одновременно — разные одноразовые ключи, третий — без одноразового
+  const [c1, c2] = await Promise.all([D.post(`/api/app/e2ee/devices/${dev}/claim`, {}), D.post(`/api/app/e2ee/devices/${dev}/claim`, {})]);
+  assert.ok(c1.json.opk && c2.json.opk); assert.notEqual(c1.json.opk.id, c2.json.opk.id);
+  assert.equal((await D.post(`/api/app/e2ee/devices/${dev}/claim`, {})).json.opk, null);
+  assert.equal((await X.post(`/api/app/e2ee/devices/${dev}/claim`, {})).status, 404);
+  // второе устройство, затем новый ключ аккаунта — все устройства отключаются
+  await P.post('/api/app/e2ee/devices', { id: dev2, ik: K('j'), cert: K('t') });
+  await P.put(`/api/app/e2ee/devices/${dev2}/prekeys`, { spk: { id: 1, pub: K('q'), sig: K('h') } });
+  assert.equal((await P.req('DELETE', `/api/app/e2ee/devices/${dev2}`)).status, 200);
+  assert.equal((await P.get(`/api/app/e2ee/devices/${U.P.id}`)).json.length, 1);
+  const k = (await P.get('/api/app/e2ee/me')).json.key;
+  assert.equal((await P.put('/api/app/e2ee/key', { encPub: K('e'), sigPub: K('f'), replace: true })).status, 200);
+  assert.equal((await P.get(`/api/app/e2ee/devices/${U.P.id}`)).json.length, 0, 'новый ключ аккаунта — прежние устройства отключены');
+  assert.ok(k);
+});
+
+test('резервная копия истории: только при созданном коде, только свои переписки', async () => {
+  const P = U.P.c, X = U.X.c;
+  const cid = (await P.post('/api/app/chats', { to: U.D.id })).json.id;
+  const m = (await P.post(`/api/app/chats/${cid}/messages`, { type: 'text', enc: ENC })).json;
+  assert.equal((await P.put('/api/app/e2ee/history', { items: [{ m: m.id, b: 'H'.repeat(40) }] })).json.error, 'no_backup');
+  const k = (await P.get('/api/app/e2ee/me')).json.key;
+  await P.put('/api/app/e2ee/backup', { encPub: k.encPub, backup: 'B'.repeat(100) });
+  assert.equal((await P.put('/api/app/e2ee/history', { items: [{ m: m.id, b: 'H'.repeat(40) }] })).json.saved, 1);
+  assert.deepEqual((await P.get(`/api/app/e2ee/history?chat=${cid}`)).json, [{ m: m.id, b: 'H'.repeat(40) }]);
+  await X.put('/api/app/e2ee/key', { encPub: K('x'), sigPub: K('y') });
+  await X.put('/api/app/e2ee/backup', { encPub: K('x'), backup: 'B'.repeat(100) });
+  assert.equal((await X.put('/api/app/e2ee/history', { items: [{ m: m.id, b: 'H'.repeat(40) }] })).json.saved, 0, 'чужое сообщение не сохраняется');
+  assert.deepEqual((await X.get(`/api/app/e2ee/history?chat=${cid}`)).json, []);
 });

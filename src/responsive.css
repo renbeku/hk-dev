@@ -2090,3 +2090,11 @@ html:not(#_e1):not(#_e2):not(#_e3) #messages .msg.locked p{font-style:italic;opa
 .e2-recovery{padding:14PX;margin:0 0 10PX;border-radius:18PX;background:rgba(255,255,255,.06);font:600 17PX/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;text-align:center;letter-spacing:.06em;word-break:break-all;user-select:all;-webkit-user-select:all}
 #sheet .st-btn+.st-btn{margin-top:10PX}
 #e2Code{text-transform:uppercase;letter-spacing:.04em}
+.e2-devs{display:flex;flex-direction:column;gap:8PX;margin:0 0 6PX}
+.e2-dev{display:flex;align-items:center;gap:12PX;padding:12PX 14PX;border-radius:18PX;background:rgba(255,255,255,.06)}
+.e2-dev>svg{width:22PX;height:22PX;flex:none;color:#0D8AF7}
+.e2-dev>span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2PX}
+.e2-dev b{font-size:15PX;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.e2-dev small{font-size:12PX;color:rgba(255,255,255,.55)}
+.e2-dev>button{flex:none;height:32PX;padding:0 14PX;border-radius:16PX;border:0;background:#C51515;color:#fff;font:600 13PX/1 inherit}
+.e2-dev>button:disabled{opacity:.5}

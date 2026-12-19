@@ -26,8 +26,14 @@
   /* ---------- хранилище на устройстве ---------- */
   let dbP = null;
   const idb = () => dbP || (dbP = new Promise((ok, no) => {
-    const r = indexedDB.open('hk-e2ee', 1);
-    r.onupgradeneeded = () => { r.result.createObjectStore('keys'); r.result.createObjectStore('outbox', { keyPath: 'id' }); };
+    const r = indexedDB.open('hk-e2ee', 2);
+    r.onupgradeneeded = () => {
+      const d = r.result, has = n => d.objectStoreNames.contains(n);
+      if (!has('keys')) d.createObjectStore('keys');
+      if (!has('outbox')) d.createObjectStore('outbox', { keyPath: 'id' });
+      if (!has('sessions')) d.createObjectStore('sessions');
+      if (!has('msgs')) d.createObjectStore('msgs');
+    };
     r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
   }));
   const tx = (store, mode, fn) => idb().then(db => new Promise((ok, no) => {
@@ -74,7 +80,7 @@
     if (!a.startsWith('@')) { state = 'off'; K = null; return Promise.resolve(state); }
     if (!S || !window.indexedDB) { state = 'unsupported'; return Promise.resolve(state); }
     if (initP && initAcct === a && !force) return initP.then(() => state);   // состояние могло смениться (восстановление, новый ключ)
-    if (initAcct !== a) { K = null; me = null; srv = null; peers.clear(); dec.clear(); }
+    if (initAcct !== a) { K = null; me = null; srv = null; DEV = null; peers.clear(); dec.clear(); devs.clear(); mcache.clear(); histTried.clear(); }
     initAcct = a; state = 'loading';
     return initP = (async () => {
       const st = await keyGet(a);
@@ -86,6 +92,7 @@
         catch (e) { if (e.code === 'key_exists') { initP = null; return init(true); } throw e; }
         await adopt(rec); srv = { encPub: rec.encPub, sigPub: rec.sigPub, hasBackup: false }; state = 'ready';
       } else { if (st && st.cur) await use(st); state = 'restore'; }   // ключ аккаунта есть, но на этом устройстве его нет (или он устарел)
+      if (state === 'ready') await ensureDevice().catch(() => {});   // без устройства — прежняя схема, сообщения всё равно шифруются
       emit(); return state;
     })().catch(() => { initP = null; state = 'error'; emit(); return state; });
   }
@@ -137,7 +144,9 @@
   async function open(chatId, encStr, peerUid, cacheId) {
     if (cacheId && dec.has(cacheId)) return dec.get(cacheId);
     if (!K) throw new Error('no_key');
-    const env = JSON.parse(encStr), mine = env.w && env.w[me];
+    const env = JSON.parse(encStr);
+    if (env.v === 2) return open2(chatId, env, peerUid, cacheId);
+    const mine = env.w && env.w[me];
     if (!mine) throw new Error('not_for_me');
     const raw = unb64(mine), eB = unb64(env.e);
     let k = null;
@@ -205,11 +214,14 @@
   }
   async function makeBackup() {
     if (state !== 'ready') throw new Error('not_ready');
+    const firstHk = !K.rec.hk;
+    if (firstHk) await adopt({ ...K.rec, hk: b64(rnd(32)) });   // ключ резервной копии истории едет вместе с ключом аккаунта
     const bytes = rnd(24), code = [...bytes].map(b => ALPH[b & 31]).join('');
     const salt = rnd(16), iv = rnd(12), iter = 210000;
     const ct = await S.encrypt({ name: 'AES-GCM', iv }, await codeKey(code, salt, iter, 'encrypt'), te.encode(JSON.stringify(K.rec)));
     await api('PUT', '/app/e2ee/backup', { encPub: K.rec.encPub, backup: JSON.stringify({ v: 1, s: b64(salt), i: iter, iv: b64(iv), ct: b64(ct) }) });
     srv = { ...srv, hasBackup: true }; emit();
+    msgAll().then(all => all.forEach(x => histQueue(x.i, x.s, x.p))).catch(() => {});   // то, что уже есть на устройстве
     return code.match(/.{4}/g).join('-');
   }
   async function restoreWithCode(code) {
@@ -224,13 +236,17 @@
   async function finishRestore(rec) {
     const r = await api('GET', '/app/e2ee/me'); srv = r.key;
     if (!srv || srv.encPub !== rec.encPub) throw Object.assign(new Error('key_changed'), { code: 'key_changed' });
-    await adopt(rec); dec.clear(); state = 'ready'; emit(); return true;
+    await adopt(rec); dec.clear(); devs.clear(); histTried.clear(); state = 'ready';
+    await ensureDevice().catch(() => {});
+    emit(); return true;
   }
   // Новый ключ вместо потерянного: прежние сообщения на этом устройстве не откроются, у собеседников появится отметка о смене ключа.
   async function resetKey() {
     const rec = await genRec();
     await api('PUT', '/app/e2ee/key', { encPub: rec.encPub, sigPub: rec.sigPub, replace: true });
-    await adopt(rec); srv = { encPub: rec.encPub, sigPub: rec.sigPub, hasBackup: false }; dec.clear(); state = 'ready'; emit();
+    await adopt(rec); srv = { encPub: rec.encPub, sigPub: rec.sigPub, hasBackup: false }; dec.clear(); devs.clear(); state = 'ready';
+    await ensureDevice().catch(() => {});
+    emit();
   }
 
   /* ---------- подключение нового устройства ---------- */
@@ -255,9 +271,19 @@
         await new Promise(r => setTimeout(r, 3000));
         let r; try { r = await api('GET', '/app/e2ee/link/' + id); } catch (e) { if (e.status === 404) throw Object.assign(new Error('declined'), { code: 'declined' }); continue; }
         if (!r.box) continue;
-        const box = JSON.parse(r.box);
-        const rec = JSON.parse(td.decode(await S.decrypt({ name: 'AES-GCM', iv: unb64(box.iv) }, await linkKey(tmp.privateKey, box.e, 'decrypt'), unb64(box.ct))));
-        return finishRestore(rec);
+        const box = JSON.parse(r.box), lk = await linkKey(tmp.privateKey, box.e, 'decrypt');
+        const rec = JSON.parse(td.decode(await S.decrypt({ name: 'AES-GCM', iv: unb64(box.iv) }, lk, unb64(box.ct))));
+        await finishRestore(rec);
+        // переписка со старого устройства (её уже не расшифровать с сервера: ключи сообщений одноразовые)
+        for (let i = 0; i < (r.parts || 0); i++) {
+          try {
+            const { blob } = await api('GET', `/app/e2ee/link/${id}/part/${i}`), raw = unb64(blob);
+            const list = JSON.parse(td.decode(await S.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12), additionalData: te.encode('hk-part|' + i) }, lk, raw.slice(12))));
+            for (const x of list) await keep(x.i, x.s, x.p, true);
+          } catch {}
+        }
+        mcache.clear(); api('DELETE', '/app/e2ee/link/' + id).catch(() => {});
+        return true;
       }
       throw Object.assign(new Error('timeout'), { code: stop ? 'cancelled' : 'timeout' });
     })();
@@ -270,9 +296,23 @@
     return Promise.all(list.filter(l => !myLinks.has(l.id)).map(async l => ({ ...l, code: await linkCode(l.pub) })));
   }
   async function approveLink(l) {
-    const eph = await S.generateKey(EC, true, ['deriveBits']), iv = rnd(12);
-    const ct = await S.encrypt({ name: 'AES-GCM', iv }, await linkKey(eph.privateKey, l.pub, 'encrypt'), te.encode(JSON.stringify(K.rec)));
-    await api('POST', '/app/e2ee/link/' + l.id, { box: JSON.stringify({ e: b64(await S.exportKey('raw', eph.publicKey)), iv: b64(iv), ct: b64(ct) }) });
+    const eph = await S.generateKey(EC, true, ['deriveBits']), iv = rnd(12), lk = await linkKey(eph.privateKey, l.pub, 'encrypt');
+    // сначала переписка этого устройства частями (каждая зашифрована тем же ключом подключения), потом ключ аккаунта
+    let parts = 0, cur = [], size = 0;
+    const flush = async () => {
+      if (!cur.length || parts >= 2000) return;
+      const piv = rnd(12), ct = new Uint8Array(await S.encrypt({ name: 'AES-GCM', iv: piv, additionalData: te.encode('hk-part|' + parts) }, lk, te.encode(JSON.stringify(cur))));
+      await api('PUT', `/app/e2ee/link/${l.id}/part/${parts}`, { blob: b64(cat(piv, ct)) });
+      parts++; cur = []; size = 0;
+    };
+    for (const x of await msgAll().catch(() => [])) {
+      const n = JSON.stringify(x).length; if (n > 600000) continue;
+      if (size + n > 600000) await flush();
+      cur.push(x); size += n;
+    }
+    await flush();
+    const ct = await S.encrypt({ name: 'AES-GCM', iv }, lk, te.encode(JSON.stringify(K.rec)));
+    await api('POST', '/app/e2ee/link/' + l.id, { box: JSON.stringify({ e: b64(await S.exportKey('raw', eph.publicKey)), iv: b64(iv), ct: b64(ct) }), parts });
   }
   const declineLink = l => api('DELETE', '/app/e2ee/link/' + l.id).catch(() => {});
 
@@ -283,9 +323,301 @@
     remove: id => tx('outbox', 'readwrite', st => { st.delete(id); }),
   };
 
+  /* ================= Прямая секретность (как в Signal) =================
+     У каждого устройства свой ключ (ik), подписанный ключом аккаунта, и предварительные ключи (spk — подписанный, opk — одноразовые).
+     Сессия между двумя устройствами начинается по схеме X3DH, дальше — «двойной храповик» (Double Ratchet): ключ сообщения
+     используется один раз и удаляется, поэтому украденные сегодня ключи не открывают вчерашние сообщения с сервера.
+     Сообщение: содержимое шифруется случайным ключом K (AES-256-GCM) один раз, а K — отдельно для каждого устройства
+     собеседника и других моих устройств, через их сессии. Расшифрованное хранится на устройстве (IndexedDB, зашифровано
+     неизвлекаемым ключом устройства): с сервера то же сообщение второй раз уже не расшифровать.
+     История на новом устройстве: перенос со старого при подключении или (по желанию) резервная копия по коду восстановления. */
+  const MAX_SKIP = 500;
+  const txm = (stores, mode, fn) => idb().then(db => new Promise((ok, no) => {
+    const t = db.transaction(stores, mode); fn(Object.fromEntries(stores.map(n => [n, t.objectStore(n)])));
+    t.oncomplete = () => ok(); t.onerror = () => no(t.error); t.onabort = () => no(t.error);
+  }));
+  // Ключ этого устройства для локальных данных: неизвлекаемый, живёт только в IndexedDB.
+  let LK = null;
+  async function lkey() {
+    const a = acct(); if (LK && LK.a === a) return LK.k;
+    let k = await keyGet(a + '|lk');
+    if (!k) { k = await S.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']); await keyPut(a + '|lk', k); }
+    LK = { a, k }; return k;
+  }
+  const lseal = async obj => { const iv = rnd(12); return cat(iv, new Uint8Array(await S.encrypt({ name: 'AES-GCM', iv }, await lkey(), te.encode(JSON.stringify(obj))))); };
+  const lopen = async u8 => JSON.parse(td.decode(await S.decrypt({ name: 'AES-GCM', iv: u8.slice(0, 12) }, await lkey(), u8.slice(12))));
+
+  // Расшифрованные сообщения на устройстве.
+  const mcache = new Map();
+  async function msgGet(id) {
+    if (mcache.has(id)) return mcache.get(id);
+    const r = await tx('msgs', 'readonly', st => st.get(acct() + '|' + id));
+    if (!r) return null;
+    try { const p = (await lopen(r.v)).p; mcache.set(id, p); return p; } catch { return null; }
+  }
+  const msgRec = async (id, sid, p) => ({ v: await lseal({ p }), sid, a: acct() });
+  async function keep(id, sid, p, noBackup) {
+    if (!id || !p) return;
+    mcache.set(id, p);
+    const r = await msgRec(id, sid, p);
+    await tx('msgs', 'readwrite', st => { st.put(r, acct() + '|' + id); });
+    if (!noBackup) histQueue(id, sid, p);
+  }
+  async function msgAll() {
+    const a = acct(), out = [];
+    const all = await idb().then(db => new Promise((ok, no) => {
+      const res = [], t = db.transaction('msgs', 'readonly'), c = t.objectStore('msgs').openCursor();
+      c.onsuccess = () => { const cur = c.result; if (!cur) return; if (String(cur.key).startsWith(a + '|')) res.push([String(cur.key).slice(a.length + 1), cur.value]); cur.continue(); };
+      t.oncomplete = () => ok(res); t.onerror = () => no(t.error);
+    }));
+    for (const [id, r] of all) { try { out.push({ i: id, s: r.sid, p: (await lopen(r.v)).p }); } catch {} }
+    return out;
+  }
+
+  // Сессии с устройствами: список (последняя — активная), как в Signal при одновременном начале с двух сторон.
+  const sessGet = async dev => { const r = await tx('sessions', 'readonly', st => st.get(acct() + '|' + dev)); return r ? lopen(r) : []; };
+
+  /* ---------- примитивы ---------- */
+  const Z32 = new Uint8Array(32);
+  const hkdf = async (ikm, salt, info, len) => new Uint8Array(await S.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info: te.encode(info) }, await S.importKey('raw', ikm, 'HKDF', false, ['deriveBits']), len * 8));
+  const hmac = async (key, byte) => new Uint8Array(await S.sign('HMAC', await S.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']), new Uint8Array([byte])));
+  const genDH = async () => { const k = await S.generateKey(EC, true, ['deriveBits']); return { priv: await S.exportKey('jwk', k.privateKey), pub: b64(await S.exportKey('raw', k.publicKey)) }; };
+  const dh = async (privJwk, pubB64) => new Uint8Array(await S.deriveBits({ name: 'ECDH', public: await S.importKey('raw', unb64(pubB64), EC, false, []) }, await S.importKey('jwk', privJwk, EC, false, ['deriveBits']), 256));
+  const signStr = async str => b64(await S.sign(SH, K.sigPriv, te.encode(str)));
+  const verifyStr = async (pubB64, str, sigB64) => { try { return await S.verify(SH, await S.importKey('raw', unb64(pubB64), SG, false, ['verify']), unb64(sigB64), te.encode(str)); } catch { return false; } };
+  const kdfRK = async (rk, out) => { const x = await hkdf(out, unb64(rk), 'hk-dr-rk', 64); return [b64(x.slice(0, 32)), b64(x.slice(32))]; };
+  const kdfCK = async ck => { const k = unb64(ck); return [b64(await hmac(k, 2)), await hmac(k, 1)]; };
+  async function mkCrypt(mk, data, ad, enc) {
+    const x = await hkdf(mk, Z32, 'hk-dr-mk', 44);
+    const key = await S.importKey('raw', x.slice(0, 32), 'AES-GCM', false, [enc ? 'encrypt' : 'decrypt']);
+    const p = { name: 'AES-GCM', iv: x.slice(32), additionalData: te.encode(ad) };
+    return new Uint8Array(enc ? await S.encrypt(p, key, data) : await S.decrypt(p, key, data));
+  }
+
+  /* ---------- Double Ratchet ---------- */
+  async function rEncrypt(st, pt) {
+    const [ck, mk] = await kdfCK(st.cks); st.cks = ck;
+    const h = `${st.dhs.pub}.${st.pn}.${st.ns}`; st.ns++;
+    return { h, c: b64(await mkCrypt(mk, pt, st.ad + '|' + h, true)), ...(st.x ? { x: st.x } : {}) };
+  }
+  async function rDecrypt(st, m) {
+    const [dhp, pnS, nS] = m.h.split('.'), pn = +pnS, n = +nS;
+    const sk = st.mk[dhp + '.' + n];
+    if (sk) { delete st.mk[dhp + '.' + n]; return mkCrypt(unb64(sk), unb64(m.c), st.ad + '|' + m.h, false); }
+    if (dhp !== st.dhr) {
+      await skip(st, pn);
+      st.pn = st.ns; st.ns = 0; st.nr = 0; st.dhr = dhp;
+      [st.rk, st.ckr] = await kdfRK(st.rk, await dh(st.dhs.priv, st.dhr));
+      st.dhs = await genDH();
+      [st.rk, st.cks] = await kdfRK(st.rk, await dh(st.dhs.priv, st.dhr));
+    }
+    await skip(st, n);
+    const [ck, mk] = await kdfCK(st.ckr); st.ckr = ck; st.nr++;
+    const pt = await mkCrypt(mk, unb64(m.c), st.ad + '|' + m.h, false);
+    st.x = null;   // собеседник ответил — сессия подтверждена, служебный заголовок X3DH больше не нужен
+    return pt;
+  }
+  async function skip(st, until) {
+    if (!st.ckr) return;
+    if (until - st.nr > MAX_SKIP) throw new Error('too_many_skipped');
+    while (st.nr < until) { const [ck, mk] = await kdfCK(st.ckr); st.ckr = ck; st.mk[st.dhr + '.' + st.nr] = b64(mk); st.nr++; }
+    const ks = Object.keys(st.mk); if (ks.length > 2000) ks.slice(0, ks.length - 2000).forEach(k => delete st.mk[k]);
+  }
+
+  /* ---------- устройство ---------- */
+  let DEV = null;
+  const devKey = () => acct() + '|dev';
+  const devSave = async () => { const v = await lseal(DEV); await keyPut(devKey(), v); };
+  async function devLoad() { const v = await keyGet(devKey()); if (!v) return null; try { return await lopen(v); } catch { return null; } }
+  async function newSpk(id) { const k = await genDH(); return { id, ...k, at: Date.now(), sig: await signStr(`hk-spk|${DEV.id}|${id}|${k.pub}`) }; }
+  async function moreOpks(n) {
+    const out = [];
+    for (let i = 0; i < n; i++) { const id = DEV.nextOpk++, k = await genDH(); DEV.opks[id] = k; out.push({ id, pub: k.pub }); }
+    return out;
+  }
+  // Устройство зарегистрировано и с запасом ключей. Отключили с другого устройства — ключи здесь стираются.
+  async function ensureDevice() {
+    DEV = await devLoad();
+    if (DEV && DEV.acctPub !== K.rec.sigPub) DEV = null;   // устройство от прежнего ключа аккаунта
+    const list = await api('GET', '/app/e2ee/devices/' + me);
+    let mine = DEV && list.find(d => d.id === DEV.id);
+    if (!DEV || !mine) {
+      if (!DEV) {
+        const ik = await genDH(), id = crypto.randomUUID ? crypto.randomUUID() : [8, 4, 4, 4, 12].map(n => [...rnd(n / 2)].map(b => b.toString(16).padStart(2, '0')).join('')).join('-');
+        DEV = { id, ik, acctPub: K.rec.sigPub, opks: {}, nextOpk: 1, spkOld: [] };
+        DEV.cert = await signStr(`hk-dev|${me}|${id}|${ik.pub}`);
+        DEV.spk = await newSpk(1);
+        await devSave();
+      }
+      try { await api('POST', '/app/e2ee/devices', { id: DEV.id, ik: DEV.ik.pub, cert: DEV.cert }); }
+      catch (e) { if (e.code === 'device_conflict') return revokedHere(); throw e; }
+      const opks = await moreOpks(60); await devSave();
+      await api('PUT', `/app/e2ee/devices/${DEV.id}/prekeys`, { spk: { id: DEV.spk.id, pub: DEV.spk.pub, sig: DEV.spk.sig }, opks });
+      return;
+    }
+    const body = {};
+    if (Date.now() - DEV.spk.at > 7 * 864e5) { DEV.spkOld = [DEV.spk, ...DEV.spkOld].filter(s => Date.now() - s.at < 40 * 864e5).slice(0, 6); DEV.spk = await newSpk(DEV.spk.id + 1); body.spk = { id: DEV.spk.id, pub: DEV.spk.pub, sig: DEV.spk.sig }; }
+    if (mine.opks < 30) body.opks = await moreOpks(60);
+    if (body.spk || body.opks) { await devSave(); await api('PUT', `/app/e2ee/devices/${DEV.id}/prekeys`, body); }
+  }
+  async function revokedHere() {
+    // устройство отключили с другого: ключи и сохранённая здесь переписка больше не открываются
+    await keyPut(acct(), null); await keyPut(devKey(), null); await keyPut(acct() + '|lk', null);
+    LK = null; DEV = null; K = null; mcache.clear(); dec.clear(); state = 'restore'; emit();
+  }
+
+  // Устройства пользователя, чья подпись ключом аккаунта проверена здесь (серверу на слово не верим).
+  // Список запрашивается перед каждой отправкой: только что подключённое устройство получает и следующее же сообщение.
+  const devs = new Map(), verified = new Set();
+  async function devicesOf(uid) {
+    const list = await api('GET', '/app/e2ee/devices/' + uid);
+    const sigPub = uid === me ? K.rec.sigPub : ((await peerKey(uid)).key || {}).sigPub;
+    const ok = [];
+    if (sigPub) for (const d of list) {
+      const vk = [sigPub, uid, d.id, d.ik, d.cert, d.spk.id, d.spk.pub, d.spk.sig].join('|');
+      if (verified.has(vk) || (await verifyStr(sigPub, `hk-dev|${uid}|${d.id}|${d.ik}`, d.cert) && await verifyStr(sigPub, `hk-spk|${d.id}|${d.spk.id}|${d.spk.pub}`, d.spk.sig) && verified.add(vk))) ok.push(d);
+    }
+    devs.set(uid, { list: ok, at: Date.now() });
+    return ok;
+  }
+
+  // Последовательный доступ к сессиям: в этой вкладке и между вкладками (Web Locks).
+  let chain = Promise.resolve();
+  const lock = fn => {
+    const run = () => navigator.locks ? navigator.locks.request('hk-e2ee|' + acct(), () => fn()) : fn();
+    const p = chain.then(run, run); chain = p.catch(() => {}); return p;
+  };
+
+  /* ---------- X3DH: начало сессии ---------- */
+  const adOf = (au, ad, aik, bu, bd, bik) => `hk-ad|${au}|${ad}|${aik}|${bu}|${bd}|${bik}`;
+  async function initSession(b, uid) {
+    const sigPub = uid === me ? K.rec.sigPub : ((await peerKey(uid)).key || {}).sigPub;
+    if (!sigPub || !(await verifyStr(sigPub, `hk-dev|${uid}|${b.id}|${b.ik}`, b.cert)) || !(await verifyStr(sigPub, `hk-spk|${b.id}|${b.spk.id}|${b.spk.pub}`, b.spk.sig))) return null;
+    const ek = await genDH();
+    const parts = [new Uint8Array(32).fill(255), await dh(DEV.ik.priv, b.spk.pub), await dh(ek.priv, b.ik), await dh(ek.priv, b.spk.pub)];
+    if (b.opk) parts.push(await dh(ek.priv, b.opk.pub));
+    const sk = b64(await hkdf(cat(...parts), Z32, 'hk-x3dh', 32));
+    const dhs = await genDH();
+    const [rk, cks] = await kdfRK(sk, await dh(dhs.priv, b.spk.pub));
+    return { ad: adOf(me, DEV.id, DEV.ik.pub, uid, b.id, b.ik), rk, dhs, dhr: b.spk.pub, cks, ckr: null, ns: 0, nr: 0, pn: 0, mk: {}, ek: ek.pub,
+      x: { ik: DEV.ik.pub, ek: ek.pub, spk: b.spk.id, opk: b.opk ? b.opk.id : null, cert: DEV.cert } };
+  }
+  async function respSession(x, su, sd) {
+    const sigPub = su === me ? K.rec.sigPub : ((await peerKey(su, true)).key || {}).sigPub;
+    if (!sigPub || !(await verifyStr(sigPub, `hk-dev|${su}|${sd}|${x.ik}`, x.cert))) throw new Error('bad_cert');
+    const spk = DEV.spk.id === x.spk ? DEV.spk : DEV.spkOld.find(s => s.id === x.spk);
+    const opk = x.opk != null ? DEV.opks[x.opk] : null;
+    if (!spk || (x.opk != null && !opk)) throw new Error('no_prekey');
+    const parts = [new Uint8Array(32).fill(255), await dh(spk.priv, x.ik), await dh(DEV.ik.priv, x.ek), await dh(spk.priv, x.ek)];
+    if (opk) parts.push(await dh(opk.priv, x.ek));
+    const sk = b64(await hkdf(cat(...parts), Z32, 'hk-x3dh', 32));
+    return { st: { ad: adOf(su, sd, x.ik, me, DEV.id, DEV.ik.pub), rk: sk, dhs: { priv: spk.priv, pub: spk.pub }, dhr: null, cks: null, ckr: null, ns: 0, nr: 0, pn: 0, mk: {}, ek: x.ek, x: null }, opkId: opk ? x.opk : null };
+  }
+
+  /* ---------- сообщение v2 ---------- */
+  const AD2 = (chatId, s) => te.encode(`hk2|${chatId}|${s}`);
+  async function seal2(chatId, payload, peerUid, peerDevs) {
+    const mineOther = (await devicesOf(me)).filter(d => d.id !== DEV.id);
+    const targets = [...peerDevs.map(d => [d, peerUid]), ...mineOther.map(d => [d, me])];
+    const k = rnd(32), iv = rnd(12);
+    const ct = await S.encrypt({ name: 'AES-GCM', iv, additionalData: AD2(chatId, me) }, await S.importKey('raw', k, 'AES-GCM', false, ['encrypt']), te.encode(JSON.stringify(payload)));
+    const d = {};
+    await lock(async () => {
+      const writes = [];
+      for (const [dev, uid] of targets) {
+        let list = await sessGet(dev.id);
+        if (!list.length || list[0].peerIk !== dev.ik) {
+          const b = await api('POST', `/app/e2ee/devices/${dev.id}/claim`, {}).catch(() => null);
+          if (!b || b.ik !== dev.ik) continue;
+          const st = await initSession(b, uid); if (!st) continue;
+          st.peerIk = dev.ik; list = [st, ...list.filter(s => s.peerIk === dev.ik)].slice(0, 5);
+        }
+        d[dev.id] = await rEncrypt(list[0], te.encode(JSON.stringify({ k: b64(k), c: chatId, m: me })));
+        writes.push([dev.id, await lseal(list)]);
+      }
+      if (writes.length) await txm(['sessions'], 'readwrite', s => writes.forEach(([id, v]) => s.sessions.put(v, acct() + '|' + id)));
+    });
+    if (!peerDevs.some(x => d[x.id])) throw Object.assign(new Error('no_session'), { code: 'e2ee_error' });
+    return JSON.stringify({ v: 2, s: me, sd: DEV.id, iv: b64(iv), ct: b64(ct), d });
+  }
+  async function open2(chatId, env, peerUid, msgId) {
+    if (msgId) { const p = await msgGet(msgId); if (p) return { p, ok: true }; }
+    if (env.s !== me && env.s !== peerUid) throw new Error('bad_sender');
+    const rm = DEV && env.d && env.d[DEV.id];
+    if (!rm) throw new Error('no_key');
+    return lock(async () => {
+      if (msgId) { const p = await msgGet(msgId); if (p) return { p, ok: true }; }
+      const list = await sessGet(env.sd);
+      let cands, fresh = null;
+      if (rm.x) {
+        const i = list.findIndex(s => s.ek === rm.x.ek);
+        if (i >= 0) cands = [list[i]];
+        else { fresh = await respSession(rm.x, env.s, env.sd); fresh.st.peerIk = rm.x.ik; cands = [fresh.st]; }
+      } else cands = list;
+      let pt = null, used = null, work = null;
+      for (const c of cands) { const w = structuredClone(c); try { pt = await rDecrypt(w, rm); used = c; work = w; break; } catch {} }
+      if (!pt) throw new Error('no_key');
+      const km = JSON.parse(td.decode(pt));
+      if (km.c !== chatId || km.m !== env.s) throw new Error('wrong_context');
+      const p = JSON.parse(td.decode(await S.decrypt({ name: 'AES-GCM', iv: unb64(env.iv), additionalData: AD2(chatId, env.s) }, await S.importKey('raw', unb64(km.k), 'AES-GCM', false, ['decrypt']), unb64(env.ct))));
+      const next = [work, ...list.filter(s => s !== used)].slice(0, 5);
+      if (fresh && fresh.opkId != null) { delete DEV.opks[fresh.opkId]; await devSave(); }
+      const sv = await lseal(next), mr = msgId ? await msgRec(msgId, chatId, p) : null;
+      await txm(['sessions', 'msgs'], 'readwrite', s => { s.sessions.put(sv, acct() + '|' + env.sd); if (mr) s.msgs.put(mr, acct() + '|' + msgId); });
+      if (msgId) { mcache.set(msgId, p); histQueue(msgId, chatId, p); }
+      return { p, ok: true };
+    });
+  }
+
+  /* ---------- резервная копия истории (если создан код восстановления) ---------- */
+  const backupOn = () => !!(srv && srv.hasBackup && K && K.rec.hk);
+  const hkKey = async usage => S.importKey('raw', unb64(K.rec.hk), 'AES-GCM', false, [usage]);
+  let hq = [], hT = 0;
+  function histQueue(id, sid, p) {
+    if (!backupOn()) return;
+    hq.push([id, sid, p]); clearTimeout(hT); hT = setTimeout(histFlush, 2500);
+  }
+  async function histFlush() {
+    const items = hq.splice(0, 100); if (!items.length) return;
+    try {
+      const key = await hkKey('encrypt'), out = [];
+      for (const [m, s, p] of items) { const iv = rnd(12); out.push({ m, b: b64(cat(iv, new Uint8Array(await S.encrypt({ name: 'AES-GCM', iv, additionalData: te.encode(m) }, key, te.encode(JSON.stringify({ s, p })))))) }); }
+      await api('PUT', '/app/e2ee/history', { items: out });
+    } catch { hq.unshift(...items); hT = setTimeout(histFlush, 30e3); return; }
+    if (hq.length) hT = setTimeout(histFlush, 300);
+  }
+  const histTried = new Map();   // переписка -> когда спрашивали (не чаще раза в 20 секунд)
+  async function histFetch(sid) {
+    if (!K || !K.rec.hk || Date.now() - (histTried.get(sid) || 0) < 20e3) return 0;
+    histTried.set(sid, Date.now());
+    let rows; try { rows = await api('GET', '/app/e2ee/history?chat=' + encodeURIComponent(sid)); } catch { histTried.delete(sid); return 0; }
+    const key = await hkKey('decrypt'); let n = 0;
+    for (const r of rows) {
+      try { const raw = unb64(r.b); const o = JSON.parse(td.decode(await S.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12), additionalData: te.encode(r.m) }, key, raw.slice(12)))); await keep(r.m, o.s, o.p, true); n++; } catch {}
+    }
+    return n;
+  }
+
+  // Отправка: с прямой секретностью, если у собеседника есть устройства; иначе — прежняя схема по ключу аккаунта.
+  // null — у собеседника ещё нет ключа (сообщение подождёт).
+  async function encrypt(chatId, payload, peerUid, fresh) {
+    if (state !== 'ready') throw Object.assign(new Error('e2ee_not_ready'), { code: 'e2ee_restore' });
+    const pk = await peerKey(peerUid, fresh);
+    if (!pk.key) return null;
+    const pd = await devicesOf(peerUid);
+    return pd.length && DEV ? seal2(chatId, payload, peerUid, pd) : seal(chatId, payload, peerUid, pk.key.encPub);
+  }
+  async function myDevices() {
+    const list = await api('GET', '/app/e2ee/devices/' + me);
+    return list.map(d => ({ id: d.id, name: d.name, created_at: d.created_at, last_seen_at: d.last_seen_at, current: !!DEV && d.id === DEV.id }));
+  }
+  async function revokeDevice(id) { await api('DELETE', '/app/e2ee/devices/' + id); devs.delete(me); }
+
+
   window.HKE2EE = {
     init, state: () => state, me: () => me, server: () => srv, on: f => { listeners.add(f); return () => listeners.delete(f); },
     peerKey, seal, open, encFile, fileURL, fileReady, fileSet, safetyCode,
     makeBackup, restoreWithCode, resetKey, requestLink, pendingLinks, approveLink, declineLink, outbox,
+    encrypt, keep, cached: msgGet, histFetch, myDevices, revokeDevice, deviceId: () => DEV && DEV.id,
   };
 })();

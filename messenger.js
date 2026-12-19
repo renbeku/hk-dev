@@ -77,8 +77,16 @@
   async function decOne(sid, peer, m) {
     if (!m || !m.enc || m.plain) return m;
     try {
-      const r = await E2.open(sid, m.enc, peer, m.id === 'last' ? null : m.id), p = r.p || {};
-      Object.assign(m, { body: p.body || '', reply: p.reply || null, location: p.location || null, encMedia: p.media || null, unverified: !r.ok, plain: p });
+      let r;
+      try { r = await E2.open(sid, m.enc, peer, m.id === 'last' ? null : m.id); }
+      catch (e) {
+        // ключ сообщения одноразовый: на новом устройстве переписка берётся из резервной копии истории (если она есть)
+        const id = m.id === 'last' ? null : m.id; if (!id) throw e;
+        let p = await E2.cached(id); if (!p && await E2.histFetch(sid).catch(() => 0)) p = await E2.cached(id);
+        if (!p) throw e; r = { p, ok: true };
+      }
+      const p = r.p || {};
+      Object.assign(m, { body: p.body || '', reply: p.reply || null, location: p.location || null, encMedia: p.media || null, unverified: !r.ok, plain: p, undec: false });
     } catch { m.undec = true; }
     return m;
   }
@@ -242,10 +250,12 @@
         body = { type: payload.type };
         if (payload.duration != null) body.duration = payload.duration;
         if (upload) { const ef = await E2.encFile(upload.file); const up = await uploadMedia(c, ef.blob, '', kindOf(payload.type, upload.file)); body.mediaId = up.id; plain.media = { ...ef.info, name: upload.name || 'file' }; }
-        body.enc = await E2.seal(c.sid, plain, peer, pk.key.encPub);
+        body.enc = await E2.encrypt(c.sid, plain, peer);
+        if (!body.enc) throw Object.assign(new Error('e2ee'), { code: 'e2ee_error' });
       } else if (upload) { const up = await uploadMedia(c, upload.file, upload.name); body.mediaId = up.id; }   // браузер без WebCrypto
       const m = await srvApi('POST', `/app/chats/${c.sid}/messages`, body);
       if (plain) {
+        E2.keep(m.id, c.sid, plain).catch(() => {});   // своё сообщение с сервера на этом устройстве уже не расшифровать
         Object.assign(m, { body: plain.body, reply: plain.reply, location: plain.location, encMedia: plain.media || null, plain });
         if (m.media && upload) E2.fileSet(m.media.id, local.src && local.src.startsWith('blob:') ? local.src : URL.createObjectURL(upload.file));
       }
@@ -323,8 +333,9 @@
           const ef = await E2.encFile(blob), up = await uploadMedia(c, ef.blob, '', m.media.kind);
           body.mediaId = up.id; plain.media = { ...ef.info, name: m.media.name || 'file' };
         }
-        body.enc = await E2.seal(c.sid, plain, peer, pk.key.encPub);
+        body.enc = await E2.encrypt(c.sid, plain, peer); if (!body.enc) break;
         await srvApi('POST', `/app/chats/${c.sid}/messages/${m.id}/seal`, body);
+        await E2.keep(m.id, c.sid, plain).catch(() => {});
         // в открытом чате файл теперь по новому адресу (старый стёрт) — показываем уже расшифрованную копию
         if (body.mediaId) { const u = URL.createObjectURL(blob); E2.fileSet(body.mediaId, u);
           c.msgs.forEach(x => { if (x.id === m.id) { x.mid = body.mediaId; x.em = plain.media; x.enc = true; x.plain = plain; if (x.type === 'doc') x.url = u; else x.src = u; } }); }
@@ -349,7 +360,17 @@
     }
     window.openSheet('Шифрование', `<div class="e2-hero">${icon('lock')}<b>Сквозное шифрование</b><small>Сообщения, фото, видео, голосовые и документы шифруются на телефоне. Сервер HealKap хранит их только в зашифрованном виде и прочитать не может.</small></div>${code}
       <h4 class="st-h">Код восстановления</h4><p class="e2-note">${k.hasBackup ? 'Создан. С ним переписка откроется на новом телефоне.' : 'Не создан. Без него на новом телефоне (если старого уже нет) прежняя переписка не откроется.'}</p>
-      <button class="st-btn st-blue" type="button" data-e2ee-act="backup">${k.hasBackup ? 'Создать новый код' : 'Создать код восстановления'}</button>`, 'e2ee');
+      <button class="st-btn st-blue" type="button" data-e2ee-act="backup">${k.hasBackup ? 'Создать новый код' : 'Создать код восстановления'}</button>
+      <h4 class="st-h">Устройства с перепиской</h4><div class="e2-devs" id="e2Devs"><p class="e2-note">Загрузка…</p></div>
+      <p class="e2-note">У каждого устройства свои ключи, ключ каждого сообщения одноразовый (прямая секретность): даже если ключи украдут, прежние сообщения с сервера не прочитать.</p>`, 'e2ee');
+    e2Devs();
+  }
+  async function e2Devs() {
+    const el = $('e2Devs'); if (!el) return;
+    let list; try { list = await E2.myDevices(); } catch { el.innerHTML = '<p class="e2-note">Не удалось загрузить список</p>'; return; }
+    const when = d => { const t = new Date(d.last_seen_at || d.created_at); return isNaN(t) ? '' : t.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }); };
+    el.innerHTML = list.length ? list.map(d => `<div class="e2-dev">${icon('devices')}<span><b>${esc(d.name || 'Устройство')}</b><small>${d.current ? 'Это устройство' : 'Был в сети ' + when(d)}</small></span>${d.current ? '' : `<button type="button" data-e2ee-act="revoke" data-dev="${esc(d.id)}">Отключить</button>`}</div>`).join('')
+      : '<p class="e2-note">Нет устройств</p>';
   }
   function e2Restore() {
     const k = E2.server() || {}; resetArm = false;
@@ -382,6 +403,10 @@
         window.openSheet('Код восстановления', `<div class="e2-hero">${icon('lock')}<b>Сохраните этот код</b><small>Он показывается один раз. HealKap его не хранит и восстановить не сможет.</small></div>
           <div class="e2-recovery" id="e2Rec">${code}</div><p class="e2-note">Запишите код или сохраните в менеджере паролей. С ним переписка откроется на новом телефоне. Прежний код больше не действует.</p>
           <button class="st-btn st-blue" type="button" data-e2ee-act="copy">Скопировать</button>`, 'e2ee');
+      }
+      if (k === 'revoke') {
+        if (a.dataset.arm !== '1') { a.dataset.arm = '1'; a.textContent = 'Точно?'; return; }
+        a.disabled = true; await E2.revokeDevice(a.dataset.dev); toast('Устройство отключено'); e2Devs();
       }
       if (k === 'copy') { await navigator.clipboard.writeText($('e2Rec').textContent); toast('Код скопирован'); }
       if (k === 'link') {
@@ -926,10 +951,13 @@
           const tc = chats.find(k => k.sid === sid), pu = peerOf(tc); if (!pu) continue;
           const pk = await E2.peerKey(pu); if (!pk.key) continue;
           const p = { ...st.o.plain, reply: null, location: st.o.plain.location ? { ...st.o.plain.location, live: false } : null };
-          req.enc[sid] = await E2.seal(sid, p, pu, pk.key.encPub);
+          const env = await E2.encrypt(sid, p, pu); if (!env) continue;
+          req.enc[sid] = env; (req.plains = req.plains || {})[sid] = p;
         }
       }
+      const plains = req.plains || {}; delete req.plains;
       r = await srvApi('POST', `/app/chats/${st.c.sid}/messages/${st.o.id}/forward`, req);
+      await Promise.all(r.results.filter(x => x.ok && plains[x.chat]).map(x => E2.keep(x.message.id, x.chat, plains[x.chat]).catch(() => {})));
       await Promise.all(r.results.filter(x => x.ok).map(x => decOne(x.chat, peerOf(chats.find(k => k.sid === x.chat)), x.message)));
     }
     catch (e) { if (btn) { btn.disabled = false; btn.textContent = 'Отправить'; } toast(errText(e)); return; }
