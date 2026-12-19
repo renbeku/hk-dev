@@ -267,7 +267,7 @@
     toast(files.length > 1 ? 'Загружаем документы…' : 'Загружаем документ…');
     const ok = await window.uploadMyDocs(files);
     if (ok === files.length) toast(ok > 1 ? `Добавлено документов: ${ok}` : 'Документ добавлен');
-    else toast(ok ? `Добавлено ${ok} из ${files.length}. Остальные — неподходящий файл или больше 15 МБ` : 'Не удалось добавить: подходят фото, PDF и документы до 15 МБ');
+    else toast(ok ? `Добавлено ${ok} из ${files.length}. Остальные не подошли: неподходящий файл или больше 15 МБ` : 'Не удалось добавить: подходят фото, PDF и документы до 15 МБ');
   });
 
   /* ---------- избранные врачи ---------- */
@@ -523,7 +523,7 @@
       else {
         ordCancel = null;
         try { await ordApi('POST', `/app/orders/${o.id}/cancel`); toast('Заказ отменён'); }
-        catch (err) { toast(err.code === 'cannot_cancel' ? 'Продавец уже принял заказ — напишите ему в чат' : 'Не удалось отменить'); }
+        catch (err) { toast(err.code === 'cannot_cancel' ? 'Продавец уже принял заказ. Напишите ему в чат' : 'Не удалось отменить'); }
         return loadOrders();
       }
     } else if (act === 'repeat') {
@@ -531,7 +531,7 @@
       o.items.forEach(x => { const p = pById(x.id); if (p && p.inStock) { CART.set(x.id, Math.min(9, (CART.get(x.id) || 0) + x.qty)); added++; } });
       cartSync();
       if (!added) { toast('Этих товаров сейчас нет в продаже'); return; }
-      show('market'); toast(added < o.items.length ? 'Часть товаров больше не продаётся — остальные в корзине' : 'Товары добавлены в корзину');
+      show('market'); toast(added < o.items.length ? 'Часть товаров больше не продаётся. Остальные в корзине' : 'Товары добавлены в корзину');
       setTimeout(() => window.hkOpenCart && hkOpenCart(), 300); return;
     }
     renderOrders();
@@ -632,7 +632,7 @@
     e.preventDefault();
     const fd = new FormData(e.target), title = String(fd.get('title') || '').trim(), place = String(fd.get('place') || '').trim(), year = String(fd.get('year') || '').trim();
     if (!title) return toast('Напишите название диплома');
-    if (year && !/^\d{4}$/.test(year)) return toast('Год — четыре цифры, например 2015');
+    if (year && !/^\d{4}$/.test(year)) return toast('Укажите год четырьмя цифрами, например 2015');
     if (!diplPick) return;
     const btn = document.querySelector('[form=diplForm]'); btn.disabled = true;
     const q = new URLSearchParams({ title, place, year });
@@ -760,7 +760,7 @@
         loadAppts(); loadOrders();
         return;
       }
-      toast(r.status === 429 ? 'Слишком часто. Попробуйте через минуту' : j.error === 'review_too_short' ? 'Напишите хотя бы пару слов — от 10 символов' : 'Не удалось отправить. Попробуйте ещё раз');
+      toast(r.status === 429 ? 'Слишком часто. Попробуйте через минуту' : j.error === 'review_too_short' ? 'Напишите хотя бы пару слов, от 10 символов' : 'Не удалось отправить. Попробуйте ещё раз');
     } catch { toast('Нет связи с сервером'); }
     rvBusy = false; rvSync();
   });
@@ -855,7 +855,7 @@
       offBusy = false; offClose(); return;
     } catch (err) {
       window.hkHaptic && window.hkHaptic('error');
-      toast({ bad_doc: `Файл «${err.file || ''}» не подходит: нужен JPG, PNG или PDF`, already_reviewed: 'Вы уже оставили отзыв об этом приёме — он на проверке или опубликован', bad_visit_date: 'Проверьте дату приёма', too_many_docs: 'Слишком много файлов. Попробуйте завтра', 429: 'Слишком часто. Попробуйте через минуту' }[err.code] || 'Не удалось отправить. Попробуйте ещё раз');
+      toast({ bad_doc: `Файл «${err.file || ''}» не подходит: нужен JPG, PNG или PDF`, already_reviewed: 'Вы уже оставили отзыв об этом приёме. Он на проверке или опубликован', bad_visit_date: 'Проверьте дату приёма', too_many_docs: 'Слишком много файлов. Попробуйте завтра', 429: 'Слишком часто. Попробуйте через минуту' }[err.code] || 'Не удалось отправить. Попробуйте ещё раз');
     }
     offBusy = false; offSync();
   });
