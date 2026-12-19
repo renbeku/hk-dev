@@ -950,11 +950,15 @@ html:not([lang=ru]) nav.tabs button > span { display:block; max-width:100%; over
 
 /* Синие и красные кнопки — как в iOS 26 (Liquid Glass, «цветное стекло»): полупрозрачная цветная заливка,
    светлый блик сверху, светящаяся кромка и лёгкое внутреннее свечение. Без внешней тени. */
+/* Цвет синих кнопок — #0074B7. Прозрачность — как у блоков: без фото кнопка плотная,
+   с фото-фоном заливка следует ползунку «Затемнение блоков» (--pm-a): от 40 % при 0 до 100 % при 100. */
+:root { --hk-btn:#0074B7; --hk-btn-rgb:0,116,183; --btn-a:.94; }
+:root.panel-photo { --btn-a:calc(.4 + var(--pm-a)*.6); }
 html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.btn.primary, .btn.danger):not(.tabsub:not(.pages) > .btn) {
-  --c:var(--hk-accent-rgb);
+  --c:var(--hk-btn-rgb); --ba:var(--btn-a);
   background:
     radial-gradient(140% 90% at 50% -40%, rgba(255,255,255,.26) 0%, rgba(255,255,255,0) 60%),
-    linear-gradient(180deg, rgba(var(--c),.94) 0%, rgba(var(--c),.8) 100%) !important;
+    linear-gradient(180deg, rgba(var(--c),var(--ba)) 0%, rgba(var(--c),calc(var(--ba)*.85)) 100%) !important;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.5), inset 0 -1px 0 rgba(255,255,255,.14), inset 0 0 14px rgba(255,255,255,.12) !important;
   -webkit-backdrop-filter:blur(14px) saturate(1.8); backdrop-filter:blur(14px) saturate(1.8);
   color:#fff !important; font-weight:600; text-shadow:0 .5px 1px rgba(0,0,0,.18);
@@ -963,11 +967,11 @@ html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.btn.primar
         linear-gradient(rgba(255,255,255,.22), rgba(255,255,255,.22));
   transition:transform .18s cubic-bezier(.32,.72,0,1), filter .18s;
 }
-html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .btn.danger:not(.tabsub:not(.pages) > .btn) { --c:var(--hk-danger-rgb); }
+html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .btn.danger:not(.tabsub:not(.pages) > .btn) { --c:var(--hk-danger-rgb); --ba:.94; }
 html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.btn.primary, .btn.danger):not(:disabled):active { transform:scale(.96); filter:brightness(1.15) saturate(1.1); }
 
-/* «Фон и блоки»: кнопка в образце — той же формы, что «Без фото» (стеклянная капсула с бликами), цвет прежний синий */
-html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .lk-mock .lk-pill { padding:0 18px; border-radius:999px; background:var(--hk-accent) !important; color:#fff !important; font-weight:600; display:inline-flex; align-items:center; justify-content:center; pointer-events:none; }
+/* «Фон и блоки»: кнопка в образце — той же формы, что «Без фото»; цвет и прозрачность — как у синих кнопок (--btn-a образца задаёт ползунок) */
+html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .lk-mock .lk-pill { padding:0 18px; border-radius:999px; background:radial-gradient(140% 90% at 50% -40%, rgba(255,255,255,.26) 0%, rgba(255,255,255,0) 60%), linear-gradient(180deg, rgba(var(--hk-btn-rgb),var(--btn-a)) 0%, rgba(var(--hk-btn-rgb),calc(var(--btn-a)*.85)) 100%) !important; box-shadow:inset 0 1px 0 rgba(255,255,255,.5), inset 0 -1px 0 rgba(255,255,255,.14) !important; color:#fff !important; font-weight:600; display:inline-flex; align-items:center; justify-content:center; pointer-events:none; }
 /* галерея: «Показать все» / «Свернуть» под сеткой 3×3 */
 .lk-more { display:block; width:100%; margin-top:10px; }
 .lk-more[hidden] { display:none; }

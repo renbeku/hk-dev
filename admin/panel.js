@@ -1505,7 +1505,7 @@ function lookCard(s) {
   const base = { blur: Number(state.me.blur) || 0, dim: state.me.dim ?? 58, scrim: state.me.scrim ?? null };
   const looks = JSON.parse(JSON.stringify(state.me.looks || { app: base, panel: base, admins: base }));
   const L = () => looks[cur];
-  const paintMock = () => { const l = L(); mock.style.background = `rgba(28,28,30,${l.dim / 100})`; mock.style.webkitBackdropFilter = mock.style.backdropFilter = l.blur ? `blur(${l.blur}px)` : 'none'; paintPv(); };
+  const paintMock = () => { const l = L(); mock.style.background = `rgba(28,28,30,${l.dim / 100})`; mock.style.setProperty('--btn-a', String(.4 + l.dim / 100 * .6)); mock.style.webkitBackdropFilter = mock.style.backdropFilter = l.blur ? `blur(${l.blur}px)` : 'none'; paintPv(); };
   // где стоит фото: «Приложение · ночь», «Панель · день» …
   const SHORT = { panel: 'Панель', admins: 'Админы', app: 'Приложение' };
   const usedIn = (u) => Object.keys(T).filter((k) => T[k].get() === u).map((k) => SHORT[k]);
