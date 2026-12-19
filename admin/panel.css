@@ -954,7 +954,7 @@ html:not([lang=ru]) nav.tabs button > span { display:block; max-width:100%; over
    с фото-фоном заливка следует ползунку «Затемнение блоков» (--pm-a): от 40 % при 0 до 100 % при 100. */
 /* Дымчатые кнопки: цвет — полупрозрачная дымка (55 % без фото; с фото по ползунку «Затемнение блоков»: 30 % при 0 → 70 % при 100),
    под ней сильное размытие фона, сверху лёгкая белая вуаль, по краю — кромка цвета кнопки. Синие и красные одинаково. */
-:root { --hk-btn:#0372E1; --hk-btn-rgb:3,114,225; --hk-btn-red:#C51515; --hk-btn-red-rgb:197,21,21; --btn-a:.55; }
+:root { --hk-btn:var(--hk-accent); --hk-btn-rgb:var(--hk-accent-rgb); --hk-btn-red:#C51515; --hk-btn-red-rgb:197,21,21; --btn-a:.55; }
 :root.panel-photo { --btn-a:calc(.3 + var(--pm-a)*.4); }
 html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.btn.primary, .btn.danger):not(.tabsub:not(.pages) > .btn) {
   --c:var(--hk-btn-rgb); --ba:var(--btn-a);
@@ -973,8 +973,14 @@ html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.btn.primar
 html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .btn.danger:not(.tabsub:not(.pages) > .btn) { --c:var(--hk-btn-red-rgb); }
 html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.btn.primary, .btn.danger):not(:disabled):active { transform:scale(.96); filter:brightness(1.15) saturate(1.1); }
 
-/* «Фон и блоки»: кнопка в образце — той же формы, что «Без фото»; цвет и прозрачность — как у синих кнопок (--btn-a образца задаёт ползунок) */
-html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .lk-mock .lk-pill { padding:0 18px; border-radius:999px; background:radial-gradient(140% 90% at 50% -40%, rgba(255,255,255,.18) 0%, rgba(255,255,255,0) 60%), linear-gradient(180deg, rgba(255,255,255,.1) 0%, rgba(255,255,255,.02) 100%), linear-gradient(180deg, rgba(var(--hk-btn-rgb),var(--btn-a)) 0%, rgba(var(--hk-btn-rgb),calc(var(--btn-a)*.75)) 100%) !important; box-shadow:inset 0 1px 0 rgba(255,255,255,.4), inset 0 0 0 1px rgba(var(--hk-btn-rgb),.7) !important; color:#fff !important; font-weight:600; display:inline-flex; align-items:center; justify-content:center; pointer-events:none; }
+/* Синие кнопки — как на iPhone (iOS): плотная ровная заливка цветом синего текста платформы (#0D8AF7, --hk-accent),
+   без прозрачности, дымки, размытия и бликов (кромка ::after тоже убрана). Красные остаются дымчатыми. */
+html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .btn.primary:not(.danger):not(.tabsub:not(.pages) > .btn):not(#_b) {
+  background:var(--hk-accent) !important; box-shadow:none !important; -webkit-backdrop-filter:none !important; backdrop-filter:none !important;
+  text-shadow:none; --rim:linear-gradient(transparent, transparent); border-color:transparent !important;
+}
+/* «Фон и блоки»: кнопка в образце — той же формы, что «Без фото»; плотная синяя, как все синие кнопки */
+html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .lk-mock .lk-pill { padding:0 18px; border-radius:999px; background:var(--hk-accent) !important; box-shadow:none !important; color:#fff !important; font-weight:600; display:inline-flex; align-items:center; justify-content:center; pointer-events:none; }
 /* галерея: «Показать все» / «Свернуть» под сеткой 3×3 */
 .lk-more { display:block; width:100%; margin-top:10px; }
 .lk-more[hidden] { display:none; }
