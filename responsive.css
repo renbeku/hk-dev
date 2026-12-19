@@ -1956,3 +1956,41 @@ html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(#screen-cha
 html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .call-actions .ca.end svg{
   background:var(--hk-btn-red)!important;
   box-shadow:none!important}
+
+/* ===== Экран звонка — как в iOS 27 и в стиле HealKap Glass (входящий, исходящий, разговор) =====
+   Фон — размытое фото собеседника, сильно затемнённое (почти чёрное). Фото — круг с тонким светлым ободком, без колец и свечения
+   (прежнее оранжевое кольцо «звонит» убрано). Кнопки — стеклянные круги с ободком; включённая (микрофон выкл., динамик) —
+   белая с тёмной иконкой, как в iOS; «Завершить»/«Отклонить» — плотный красный #C51515, «Ответить» — плотный зелёный #27EC43.
+   Входящий: две большие кнопки с подписями. Исходящий и разговор: стеклянная капсула кнопок внизу. Без теней. */
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) .call{background:#000}
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) .call .call-bg{inset:-80PX;filter:blur(70PX) brightness(.34) saturate(1.15)!important;transform:translateZ(0)}
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) .call::after{content:'';position:absolute;inset:0;pointer-events:none;z-index:0;
+  background:linear-gradient(180deg,rgba(0,0,0,.25) 0%,rgba(0,0,0,0) 30%,rgba(0,0,0,0) 62%,rgba(0,0,0,.55) 100%)}
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) .call.remote-video::after{display:none}
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) .call .call-top{z-index:1}
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) .call:not(.mini) .call-ava{width:112PX;height:112PX;animation:none!important;box-shadow:none!important;
+  outline:1PX solid rgba(255,255,255,.26);outline-offset:-1PX}
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) .call.mini .call-ava{animation:none!important;box-shadow:none!important;outline:1PX solid rgba(255,255,255,.26);outline-offset:-1PX}
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) .call:not(.mini) .call-top h2{margin-top:20PX;font-size:30PX;line-height:36PX;font-weight:700;letter-spacing:-.4PX;color:#fff}
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) .call:not(.mini) .call-top p{margin-top:6PX;font-size:17PX;line-height:22PX;color:rgba(235,235,245,.62)}
+/* Кнопки в капсуле (исходящий и разговор) */
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) .call .call-actions .ca{background:none!important;border-radius:50%;box-shadow:none!important}
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) .call .call-actions{background:rgba(255,255,255,.06)!important;
+  -webkit-backdrop-filter:blur(30PX) saturate(160%)!important;backdrop-filter:blur(30PX) saturate(160%)!important;box-shadow:none!important}
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) .call .call-actions .ca svg{background:rgba(255,255,255,.12)!important;color:#fff!important;fill:none;
+  border:0!important;box-shadow:inset 0 0 0 1PX rgba(255,255,255,.2),inset 0 1PX 0 rgba(255,255,255,.18)!important;filter:none!important;animation:none!important}
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) .call .call-actions .ca:is(.off,.active) svg{background:#fff!important;color:#000!important;box-shadow:none!important}
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) .call .call-actions .ca.end svg{background:var(--hk-btn-red)!important;color:#fff!important;fill:#fff;box-shadow:none!important}
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) .call .call-actions .ca.accept svg{background:var(--hk-green)!important;color:#fff!important;fill:#fff;box-shadow:none!important}
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) .call .call-actions .ca:active svg{transform:scale(.92);filter:brightness(1.15)!important;transition:transform .12s}
+/* Входящий: без капсулы, две большие кнопки с подписями «Отклонить» и «Ответить» */
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) .call.incoming .call-actions{background:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+  justify-content:space-between;padding:0 8PX!important;bottom:calc(max(4PX,calc(env(safe-area-inset-bottom) - 22PX)) + 34PX)}
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) .call.incoming .call-actions .ca:is(.end,.accept){width:78PX!important;height:auto;gap:9PX!important;display:flex!important;flex-direction:column;align-items:center}
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) .call.incoming .call-actions .ca:is(.end,.accept) svg{width:78PX!important;height:78PX!important;padding:23PX!important;animation:none!important}
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) .call.incoming .call-actions .ca:is(.end,.accept) small{display:block!important;font-size:14PX;line-height:17PX;font-weight:500;color:#fff;white-space:nowrap}
+/* «Ответить» — тонкая зелёная волна вокруг кнопки, как при входящем в iOS (без размытой тени) */
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) .call.incoming .call-actions .ca.accept::before,
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) .call.incoming .call-actions .ca.accept::after{inset:0 0 auto 0;height:78PX;background:none!important;
+  box-shadow:inset 0 0 0 1.5PX rgba(var(--hk-green-rgb),.7)!important;animation:hkAnsWave 2s ease-out infinite}
+#screen-chat .msg.t-call{cursor:pointer}
