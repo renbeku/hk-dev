@@ -119,7 +119,7 @@ html.kbopen,body{overscroll-behavior:none}
 #screen-chat .composer{position:relative;margin-top:auto}
 .top-actions{display:flex;align-items:center;gap:10PX}
 #mFilterDot{background:#f5c04a;color:#2a1a0e;min-width:10PX;width:10PX;height:10PX;padding:0;font-size:0}
-#screen-market .favs-btn svg{color:var(--hk-danger)}
+#screen-market .favs-btn svg{color:#fff}   /* сердце «Избранное» в шапке маркетплейса — белое, как остальные круглые кнопки */
 #screen-market .stories{margin-top:0}
 .profile-nick{margin-top:4PX;font-size:13PX;color:rgba(255,255,255,.6);text-align:center}
 .profile-nick .plan{font-style:normal;font-size:10PX;font-weight:600;padding:2PX 8PX;border-radius:99PX;margin-left:6PX;background:rgba(255,255,255,.14);color:#fff}
