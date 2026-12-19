@@ -897,16 +897,19 @@
     sheet.classList.add('open'); $('attBackdrop').classList.add('open');
     selected = []; $('attCaption').value = ''; setAttTab(tab);
     if (window.loadMyDocs) window.loadMyDocs();
+    galleryLoad().then(() => { if (attTab === 'gallery' && sheet.classList.contains('open')) { renderGallery(); syncSel(); } });
   }
-  function closeSheet() { sheet.classList.remove('open'); $('attBackdrop').classList.remove('open'); selected = []; syncSel(); }
+  function closeSheet() { camTileOff(); sheet.classList.remove('open'); $('attBackdrop').classList.remove('open'); selected = []; syncSel(); }
 
   function setAttTab(tab) {
     attTab = tab;
     sheet.querySelectorAll('[data-tab-att]').forEach(b => b.classList.toggle('on', b.dataset.tabAtt === tab));
     sheet.querySelectorAll('.att-pane').forEach(p => p.classList.toggle('active', p.dataset.pane === tab));
-    const t = { gallery: ['Галерея', 'Фото и видео'], mydocs: ['Мои документы', 'Снимки, фото и файлы'], file: ['Файл', 'Отправка документов'], geo: ['Локация', 'Поделиться местоположением'] }[tab];
-    $('attTitle').textContent = t[0]; $('attSub').textContent = t[1];
-    $('attDevice').style.visibility = tab === 'geo' ? 'hidden' : 'visible';
+    const t = { gallery: ['Недавние', ''], mydocs: ['Мои документы', 'Снимки, фото и файлы'], file: ['Файл', 'Отправка документов'], geo: ['Локация', 'Поделиться местоположением'] }[tab];
+    $('attTitle').innerHTML = esc(t[0]) + (tab === 'gallery' ? icon('chevd') : ''); $('attSub').textContent = t[1];
+    sheet.classList.toggle('on-gallery', tab === 'gallery');
+    $('attDevice').style.visibility = tab === 'geo' || tab === 'gallery' ? 'hidden' : 'visible';
+    if (tab === 'gallery') camTileOn(); else camTileOff();
     if (tab !== 'gallery' && tab !== 'mydocs') { selected = []; }
     if (tab === 'gallery') renderGallery();
     if (tab === 'mydocs') renderDocs();
@@ -919,27 +922,75 @@
     const i = selIdx(...key);
     return `<span class="sel-dot${i >= 0 ? ' on' : ''}">${i >= 0 ? i + 1 : ''}</span>`;
   }
-  /* Галерея — плитка 3×3, как в iMessage. Веб-приложению iPhone не открывает медиатеку целиком, поэтому первые плитки —
-     «Камера» и «Все фото» (системный выбор фото и видео); выбранные фото и видео появляются в плитке уже отмеченными,
-     к ним можно добавить подпись и отправить разом. Выбранное хранится, пока открыто приложение (до 60 последних). */
+  /* Галерея — как в Telegram: плитка 3 в ряд встык, слева живая камера на две клетки, дальше «Недавние».
+     Веб-приложению iPhone не открывает медиатеку целиком, поэтому «Недавние» — фото и видео, которые выбирали или
+     снимали в HealKap: они хранятся на этом телефоне (IndexedDB, отдельно для каждого аккаунта, до 60 последних).
+     «Все фото» и заголовок «Недавние ⌄» открывают системный выбор; выбранное встаёт в начало плитки уже отмеченным. */
   function renderGallery() {
     $('attGrid').innerHTML =
-      `<button class="ag-cam" data-pick="camera-shot">${icon('camera')}<small>Камера</small></button>` +
+      `<button class="ag-cam ag-live${camLive && camLive.s ? ' on' : ''}" data-pick="camera-shot" aria-label="Камера"><video muted playsinline autoplay></video>${icon('camera')}</button>` +
       `<button class="ag-cam" data-pick="library">${icon('image')}<small>Все фото</small></button>` +
       GALLERY.map((g, i) => `<button class="ag-item${selIdx('g', i) >= 0 ? ' picked' : ''}" data-sel="g:${i}">
         ${g.kind === 'video' ? `<video src="${g.src}#t=0.1" muted playsinline preload="metadata"></video><span class="ag-dur">${icon('playf')}${g.dur ? ' ' + mmss(g.dur) : ''}</span>` : `<img src="${g.src}" alt="" loading="lazy">`}${check(['g', i])}</button>`).join('');
+    camTileAttach();
+  }
+  const gAcct = () => { try { return String(JSON.parse(localStorage.getItem('hk_session')) || ''); } catch { return ''; } };
+  let gDB = null, gLoad = null, gLoadAcct = null;
+  const gdb = () => gDB || (gDB = new Promise((ok, no) => {
+    const r = indexedDB.open('hk-gallery', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('items', { keyPath: 'id', autoIncrement: true });
+    r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+  }));
+  const gStore = mode => gdb().then(db => db.transaction('items', mode).objectStore('items'));
+  function galleryDurs() {
+    GALLERY.forEach(g => { if (g.kind === 'video' && g.dur == null) { g.dur = 0; const v = document.createElement('video'); v.preload = 'metadata'; v.onloadedmetadata = () => { g.dur = Math.round(v.duration) || 0; if (attTab === 'gallery' && sheet.classList.contains('open')) { renderGallery(); syncSel(); } }; v.src = g.src; } });
+  }
+  function galleryLoad() {
+    const acct = gAcct();
+    if (gLoad && gLoadAcct === acct) return gLoad;
+    if (gLoadAcct !== null && gLoadAcct !== acct) { GALLERY.splice(0).forEach(g => URL.revokeObjectURL(g.src)); selected = selected.filter(x => x.src !== 'g'); }
+    gLoadAcct = acct;
+    return gLoad = gStore('readonly').then(st => new Promise(ok => { const r = st.getAll(); r.onsuccess = () => ok(r.result || []); r.onerror = () => ok([]); }))
+      .then(rows => {
+        rows.filter(x => x.acct === acct && x.file).sort((x, y) => y.ts - x.ts).slice(0, 60).forEach(x =>
+          GALLERY.push({ id: x.id, src: URL.createObjectURL(x.file), kind: x.kind, file: x.file, name: x.name || x.file.name || 'photo' }));
+        galleryDurs();
+      }).catch(() => {});
   }
   function galleryAdd(files) {
     const add = [...files].filter(f => /^(image|video)\//.test(f.type)); if (!add.length) return;
-    // новые — в начало плитки и сразу отмечены; номера прежних отметок сдвигаются на число новых
-    selected = selected.map(x => x.src === 'g' ? { ...x, key: x.key + add.length } : x);
-    GALLERY.unshift(...add.map(f => ({ src: URL.createObjectURL(f), kind: f.type.startsWith('video') ? 'video' : 'photo', file: f, name: f.name })));
-    add.forEach((_, i) => selected.push({ src: 'g', key: i }));
-    while (GALLERY.length > 60) { const g = GALLERY.pop(); URL.revokeObjectURL(g.src); }
-    selected = selected.filter(x => x.src !== 'g' || x.key < GALLERY.length);
-    GALLERY.forEach((g, i) => { if (g.kind === 'video' && !g.dur) { const v = document.createElement('video'); v.preload = 'metadata'; v.onloadedmetadata = () => { g.dur = Math.round(v.duration) || 0; if (attTab === 'gallery') { renderGallery(); syncSel(); } }; v.src = g.src; } });
-    renderGallery(); syncSel();
+    galleryLoad().then(() => {
+      // новые — в начало плитки и сразу отмечены; номера прежних отметок сдвигаются на число новых
+      selected = selected.map(x => x.src === 'g' ? { ...x, key: x.key + add.length } : x);
+      const items = add.map(f => ({ src: URL.createObjectURL(f), kind: f.type.startsWith('video') ? 'video' : 'photo', file: f, name: f.name }));
+      GALLERY.unshift(...items);
+      add.forEach((_, i) => selected.push({ src: 'g', key: i }));
+      const acct = gAcct(), ts = Date.now();
+      gStore('readwrite').then(st => items.forEach((g, i) => { const r = st.add({ acct, ts: ts - i, kind: g.kind, name: g.name, file: g.file }); r.onsuccess = () => { g.id = r.result; }; })).catch(() => {});
+      while (GALLERY.length > 60) { const g = GALLERY.pop(); URL.revokeObjectURL(g.src); if (g.id != null) gStore('readwrite').then(st => st.delete(g.id)).catch(() => {}); }
+      selected = selected.filter(x => x.src !== 'g' || x.key < GALLERY.length);
+      galleryDurs(); renderGallery(); syncSel();
+    });
   }
+  /* живая камера в первой клетке — только если доступ к камере уже разрешён (иначе без запроса, просто значок) */
+  let camLive = null;
+  async function camTileOn() {
+    if (camLive || !navigator.mediaDevices || $('call').classList.contains('open')) return;
+    const tok = camLive = {};
+    try { const st = await navigator.permissions.query({ name: 'camera' }); if (st.state !== 'granted') throw 0;
+      const s2 = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 640 } }, audio: false });
+      if (camLive !== tok || attTab !== 'gallery' || !sheet.classList.contains('open')) { s2.getTracks().forEach(t => t.stop()); if (camLive === tok) camLive = null; return; }
+      tok.s = s2; camTileAttach();
+    } catch { if (camLive === tok) camLive = null; }
+  }
+  function camTileAttach() {
+    const el = $('attGrid').querySelector('.ag-live'); if (!el) return;
+    const v = el.querySelector('video'), s2 = camLive && camLive.s;
+    el.classList.toggle('on', !!s2);
+    if (s2 && v.srcObject !== s2) { v.srcObject = s2; v.play().catch(() => {}); }
+  }
+  function camTileOff() { if (camLive && camLive.s) camLive.s.getTracks().forEach(t => t.stop()); camLive = null; const v = $('attGrid').querySelector('.ag-live video'); if (v) v.srcObject = null; camTileAttach(); }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) camTileOff(); else if (sheet.classList.contains('open') && attTab === 'gallery') camTileOn(); });
   function renderDocs() {
     const f = [['all', 'Все'], ['xray', 'Рентген'], ['photo', 'Фото'], ['file', 'Файлы']];
     $('docChips').innerHTML = f.map(([k, l]) => `<button class="chip glass${docFilter === k ? ' on' : ''}" data-docf="${k}">${l}<small>${k === 'all' ? MYDOCS.length : MYDOCS.filter(d => d.kind === k).length}</small></button>`).join('');
@@ -1020,13 +1071,14 @@
   $('attDevice').addEventListener('click', () => $({ gallery: 'fileMedia', mydocs: 'fileUpload', file: 'fileDoc' }[attTab] || 'fileMedia').click());   // «+»: добавить с устройства — в текущую вкладку
   sheet.addEventListener('click', e => {
     const t = e.target.closest('[data-tab-att]'); if (t) return setAttTab(t.dataset.tabAtt);
+    if (attTab === 'gallery' && e.target.closest('.att-title')) return $('fileMedia').click();   // «Недавние ⌄» — системный выбор фото
     const s = e.target.closest('[data-sel]');
     if (s) { const [k, i] = s.dataset.sel.split(':'), j = selIdx(k, +i); j >= 0 ? selected.splice(j, 1) : selected.push({ src: k, key: +i }); return syncSel(); }
     const f = e.target.closest('[data-docf]'); if (f) { docFilter = f.dataset.docf; return renderDocs(), syncSel(); }
     const pk = e.target.closest('[data-pick]');
     if (pk) { const k = pk.dataset.pick;
       if (k === 'camera' || k === 'library') $('fileMedia').click();
-      if (k === 'camera-shot') $('fileCamera').click();
+      if (k === 'camera-shot') { camTileOff(); $('fileCamera').click(); }
       if (k === 'doc') $('fileDoc').click();
       if (k === 'media-file') $('fileMediaDoc').click();
       if (k === 'upload') $('fileUpload').click();
