@@ -974,9 +974,14 @@ html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .btn.danger:not
 html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.btn.primary, .btn.danger):not(:disabled):active { transform:scale(.96); filter:brightness(1.15) saturate(1.1); }
 
 /* Синие кнопки — как на iPhone (iOS): плотная ровная заливка цветом синего текста платформы (#0D8AF7, --hk-accent),
-   без прозрачности, дымки, размытия и бликов (кромка ::after тоже убрана). Красные остаются дымчатыми. */
+   без прозрачности, дымки, размытия и бликов (кромка ::after тоже убрана). Красные — так же, цветом #C51515. */
 html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .btn.primary:not(.danger):not(.tabsub:not(.pages) > .btn):not(#_b) {
   background:var(--hk-accent) !important; box-shadow:none !important; -webkit-backdrop-filter:none !important; backdrop-filter:none !important;
+  text-shadow:none; --rim:linear-gradient(transparent, transparent); border-color:transparent !important;
+}
+/* Красные кнопки — так же, как синие (как на iPhone): плотная ровная заливка #C51515, без прозрачности, дымки, размытия и бликов */
+html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .btn.danger:not(.tabsub:not(.pages) > .btn):not(#_b) {
+  background:var(--hk-btn-red) !important; box-shadow:none !important; -webkit-backdrop-filter:none !important; backdrop-filter:none !important;
   text-shadow:none; --rim:linear-gradient(transparent, transparent); border-color:transparent !important;
 }
 /* «Фон и блоки»: кнопка в образце — той же формы, что «Без фото»; плотная синяя, как все синие кнопки */

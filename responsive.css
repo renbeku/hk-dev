@@ -1539,7 +1539,7 @@ select.mf-in option{color:#000}
 .mp-st{text-align:right;font-size:13.5PX}
 .mp-btn{flex:none;height:34PX;padding:0 14PX;border:0;border-radius:999PX;background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:14PX;font-weight:600}
 .mp-btn.ok{background:var(--hk-btn)}
-.mp-btn.danger{background:rgba(var(--hk-btn-red-rgb),.85)}
+.mp-btn.danger{background:var(--hk-btn-red)}
 .mp-btn:disabled{opacity:.5}
 .mp-st{font-style:normal;font-weight:600}
 .mp-st.wait{color:#ffd27a}.mp-st.off{color:var(--hk-danger)}
@@ -1943,13 +1943,16 @@ html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.au-cta,.st
 html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.appt-btn.danger.filled,.st-btn.st-red):not(#_r){--c:var(--hk-btn-red-rgb)}
 html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.au-cta,.st-btn.st-blue,.pd-buy,.appt-btn.blue,.pill.primary,.bk-ok,.sh-form button,.appt-btn.danger.filled,.st-btn.st-red):not(:disabled):active{transform:scale(.96);filter:brightness(1.15) saturate(1.1)}
 /* Синие кнопки — как на iPhone (iOS): плотная ровная заливка цветом синего текста платформы (#0D8AF7, --hk-accent),
-   без прозрачности, дымки, размытия и бликов; при нажатии — сжатие и подсветка. Красные остаются дымчатыми (правила выше). */
+   без прозрачности, дымки, размытия и бликов; при нажатии — сжатие и подсветка. Красные — так же, цветом #C51515 (ниже). */
 html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.au-cta,.st-btn.st-blue,.pd-buy,.appt-btn.blue.ct-main:not(:disabled),.appt-btn.blue.ct-go,.ct-done .appt-btn.blue,.pill.primary,.bk-ok,.sh-form button:not(:disabled)):not(.danger):not(.st-red):not(#_b){
   background:var(--hk-accent)!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;text-shadow:none}
+/* Красные кнопки — так же, как синие (как на iPhone): плотная ровная заливка #C51515, без прозрачности, дымки, размытия и бликов */
+html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.appt-btn.danger.filled,.st-btn.st-red):not(#_b){
+  background:var(--hk-btn-red)!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;text-shadow:none}
 /* круглые: отправить в чате, завершить звонок */
 html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(#screen-chat .composer .c-btn.is-send,.c-btn.is-send){
   background:var(--hk-accent)!important;
   box-shadow:none!important}
 html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .call-actions .ca.end svg{
-  background:radial-gradient(120% 110% at 50% -30%,rgba(255,255,255,.45) 0%,rgba(255,255,255,0) 60%),linear-gradient(180deg,rgba(var(--hk-btn-red-rgb),.85),rgba(var(--hk-btn-red-rgb),.65))!important;
-  box-shadow:inset 0 1PX 0 rgba(255,255,255,.5),inset 0 0 0 1PX rgba(255,255,255,.18)!important}
+  background:var(--hk-btn-red)!important;
+  box-shadow:none!important}
