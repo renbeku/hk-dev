@@ -1994,3 +1994,15 @@ html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) .call
 html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) .call.incoming .call-actions .ca.accept::after{inset:0 0 auto 0;height:78PX;background:none!important;
   box-shadow:inset 0 0 0 1.5PX rgba(var(--hk-green-rgb),.7)!important;animation:hkAnsWave 2s ease-out infinite}
 #screen-chat .msg.t-call{cursor:pointer}
+
+/* ===== Видеозвонок: маленькое окно видео двигается пальцем и прилипает к углу; «картинка в картинке» =====
+   Угол — data-pip у окна звонка: tl, tr, bl (нет — снизу справа). Кнопка «картинка в картинке» — слева вверху, только когда
+   собеседник включил камеру и браузер это умеет (класс can-pip). */
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) :is(.call.connected:not(.swap):not(.mini) .call-self,.call.connected.swap.remote-video.has-self:not(.mini) .call-remote){
+  pointer-events:auto;touch-action:none;cursor:grab}
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) :is(.call.connected[data-pip^="t"]:not(.swap):not(.mini) .call-self,.call.connected[data-pip^="t"].swap.remote-video.has-self:not(.mini) .call-remote){
+  top:calc(env(safe-area-inset-top) + 72PX)!important;bottom:auto!important}
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) :is(.call.connected[data-pip$="l"]:not(.swap):not(.mini) .call-self,.call.connected[data-pip$="l"].swap.remote-video.has-self:not(.mini) .call-remote){
+  left:16PX!important;right:auto!important}
+.call-pip{right:auto!important;left:16PX;display:none!important}
+html.can-pip .call.connected.remote-video:not(.mini):not(.ui-hidden) .call-pip{display:grid!important}
