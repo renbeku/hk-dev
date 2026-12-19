@@ -919,10 +919,26 @@
     const i = selIdx(...key);
     return `<span class="sel-dot${i >= 0 ? ' on' : ''}">${i >= 0 ? i + 1 : ''}</span>`;
   }
+  /* Галерея — плитка 3×3, как в iMessage. Веб-приложению iPhone не открывает медиатеку целиком, поэтому первые плитки —
+     «Камера» и «Все фото» (системный выбор фото и видео); выбранные фото и видео появляются в плитке уже отмеченными,
+     к ним можно добавить подпись и отправить разом. Выбранное хранится, пока открыто приложение (до 60 последних). */
   function renderGallery() {
-    $('attGrid').innerHTML = 
+    $('attGrid').innerHTML =
+      `<button class="ag-cam" data-pick="camera-shot">${icon('camera')}<small>Камера</small></button>` +
+      `<button class="ag-cam" data-pick="library">${icon('image')}<small>Все фото</small></button>` +
       GALLERY.map((g, i) => `<button class="ag-item${selIdx('g', i) >= 0 ? ' picked' : ''}" data-sel="g:${i}">
-        <img src="${g.src}" alt="" loading="lazy">${g.kind === 'video' ? `<span class="ag-dur">${icon('playf')} ${mmss(g.dur)}</span>` : ''}${check(['g', i])}</button>`).join('');
+        ${g.kind === 'video' ? `<video src="${g.src}#t=0.1" muted playsinline preload="metadata"></video><span class="ag-dur">${icon('playf')}${g.dur ? ' ' + mmss(g.dur) : ''}</span>` : `<img src="${g.src}" alt="" loading="lazy">`}${check(['g', i])}</button>`).join('');
+  }
+  function galleryAdd(files) {
+    const add = [...files].filter(f => /^(image|video)\//.test(f.type)); if (!add.length) return;
+    // новые — в начало плитки и сразу отмечены; номера прежних отметок сдвигаются на число новых
+    selected = selected.map(x => x.src === 'g' ? { ...x, key: x.key + add.length } : x);
+    GALLERY.unshift(...add.map(f => ({ src: URL.createObjectURL(f), kind: f.type.startsWith('video') ? 'video' : 'photo', file: f, name: f.name })));
+    add.forEach((_, i) => selected.push({ src: 'g', key: i }));
+    while (GALLERY.length > 60) { const g = GALLERY.pop(); URL.revokeObjectURL(g.src); }
+    selected = selected.filter(x => x.src !== 'g' || x.key < GALLERY.length);
+    GALLERY.forEach((g, i) => { if (g.kind === 'video' && !g.dur) { const v = document.createElement('video'); v.preload = 'metadata'; v.onloadedmetadata = () => { g.dur = Math.round(v.duration) || 0; if (attTab === 'gallery') { renderGallery(); syncSel(); } }; v.src = g.src; } });
+    renderGallery(); syncSel();
   }
   function renderDocs() {
     const f = [['all', 'Все'], ['xray', 'Рентген'], ['photo', 'Фото'], ['file', 'Файлы']];
@@ -978,6 +994,7 @@
       for (const { src, key } of items) {
         const it = src === 'g' ? GALLERY[key] : src === 'd' ? MYDOCS[key] : key;
         const url = it && (it.src || it.url), name = (it && it.name) || 'file';
+        if (it && it.file) { srvSendFile(c, it.file, it.kind === 'video' ? 'video' : 'photo', name); continue; }
         if (!url) { toast('Файл «' + name + '» недоступен для отправки'); continue; }
         try { const b = await (await fetch(url)).blob(); srvSendFile(c, b, b.type.startsWith('image') ? 'photo' : b.type.startsWith('video') ? 'video' : 'doc', name); }
         catch { toast('Не удалось прочитать файл'); }
@@ -986,7 +1003,7 @@
       return;
     }
     selected.forEach(({ src, key }) => {
-      if (src === 'g') { const g = GALLERY[key]; push(g.kind === 'video' ? { me: true, type: 'video', poster: g.src, dur: g.dur } : { me: true, type: 'photo', src: g.src }); }
+      if (src === 'g') { const g = GALLERY[key]; push(g.kind === 'video' ? (g.file ? { me: true, type: 'video', src: g.src } : { me: true, type: 'video', poster: g.src, dur: g.dur }) : { me: true, type: 'photo', src: g.src }); }
       if (src === 'd') { const d = MYDOCS[key];
         push(d.src ? { me: true, type: 'photo', src: d.src, label: d.name, tag: kindLabel[d.kind] } : { me: true, type: 'doc', name: d.name, size: d.size, tag: 'Мои документы' }); }
       if (src === 'u') { const d = key; push(d.src ? { me: true, type: d.isVideo ? 'video' : 'photo', src: d.src } : { me: true, type: 'doc', name: d.name, size: d.size, url: d.url }); }
@@ -1008,7 +1025,8 @@
     const f = e.target.closest('[data-docf]'); if (f) { docFilter = f.dataset.docf; return renderDocs(), syncSel(); }
     const pk = e.target.closest('[data-pick]');
     if (pk) { const k = pk.dataset.pick;
-      if (k === 'camera') $('fileMedia').click();
+      if (k === 'camera' || k === 'library') $('fileMedia').click();
+      if (k === 'camera-shot') $('fileCamera').click();
       if (k === 'doc') $('fileDoc').click();
       if (k === 'media-file') $('fileMediaDoc').click();
       if (k === 'upload') $('fileUpload').click();
@@ -1020,7 +1038,9 @@
   });
 
   /* device pickers */
+  $('fileCamera').addEventListener('change', e => { galleryAdd(e.target.files); e.target.value = ''; });
   $('fileMedia').addEventListener('change', e => {
+    if (sheet.classList.contains('open') && attTab === 'gallery') { galleryAdd(e.target.files); e.target.value = ''; return; }   // из галереи — в плитку, отправка кнопкой
     if (isSrv()) { [...e.target.files].forEach(f => srvSendFile(active, f, f.type.startsWith('video') ? 'video' : 'photo')); e.target.value = ''; return closeSheet(); }
     [...e.target.files].forEach(f => push({ me: true, type: f.type.startsWith('video') ? 'video' : 'photo', src: URL.createObjectURL(f) }));
     e.target.value = ''; closeSheet();

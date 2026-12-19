@@ -2037,3 +2037,17 @@ html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) .phon
   html:not(#_n1):not(#_n2):not(#_n3) .bottom-nav{bottom:max(16PX,calc(env(safe-area-inset-bottom) - 10PX))}
 }
 @media (max-width:599px){html.standalone:not(#_n1):not(#_n2):not(#_n3) .bottom-nav{bottom:max(16PX,calc(env(safe-area-inset-bottom) - 10PX))}}
+
+/* ===== Галерея во вложениях — плитка 3×3 (HealKap Glass) =====
+   Плитки «Камера» и «Все фото» — прозрачное стекло с ободком, иконка и подпись белые. Отмеченное фото — синяя обводка
+   и синий кружок с номером (раньше были оранжевые — оранжевого в палитре нет). */
+html:not(#_c1):not(#_c2):not(#_c3) #attGrid{grid-template-columns:repeat(3,1fr)}
+html:not(#_c1):not(#_c2):not(#_c3) #attGrid .ag-cam{background:rgba(255,255,255,.05)!important;box-shadow:inset 0 0 0 1PX rgba(255,255,255,.18),inset 0 1PX 0 rgba(255,255,255,.2)!important;border-radius:18PX;color:#fff}
+html:not(#_c1):not(#_c2):not(#_c3) #attGrid .ag-cam small{font-size:13PX;color:#fff}
+html:not(#_c1):not(#_c2):not(#_c3) #attGrid .ag-cam:active{transform:scale(.96)}
+html:not(#_c1):not(#_c2):not(#_c3) #attGrid .ag-item video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+html:not(#_c1):not(#_c2):not(#_c3) #attGrid .ag-item{border-radius:18PX}
+html:not(#_c1):not(#_c2):not(#_c3) #attGrid .ag-item.picked{box-shadow:none!important;filter:none!important}
+html:not(#_c1):not(#_c2):not(#_c3) #attGrid .ag-item.picked::after{content:'';position:absolute;inset:0;border-radius:inherit;border:3PX solid var(--hk-accent);pointer-events:none}
+html:not(#_c1):not(#_c2):not(#_c3) #attGrid .sel-dot{display:grid!important;place-items:center;right:8PX;top:8PX;width:24PX;height:24PX;font-size:13PX;font-weight:700;color:#fff;z-index:1}
+html:not(#_c1):not(#_c2):not(#_c3) .att-sheet .sel-dot.on,html:not(#_c1):not(#_c2):not(#_c3) #attGrid .sel-dot.on{background:var(--hk-accent)!important;border-color:#fff!important}
