@@ -665,6 +665,13 @@
       if (Date.now() < mute) { e.stopPropagation(); e.preventDefault(); return; }
       const el = e.target.closest('.msg[data-mi]'); if (!el || skip(e.target) || el.classList.contains('typing')) return;
       const mi = +el.dataset.mi, now = Date.now();
+      // Нажатие на «облачко» звонка (исходящего, входящего, пропущенного) — сразу звонок того же вида: видео — видеозвонок, обычный — аудио.
+      const cm = active && active.msgs[mi];
+      if (cm && cm.type === 'call' && !isHK(active) && !call.classList.contains('open')) {
+        e.stopPropagation(); e.preventDefault(); lastTap = { mi: -1, t: 0 };
+        const cd = callTarget(active); if (cd) startCall(cd, !!cm.video);
+        return;
+      }
       if (lastTap.mi === mi && now - lastTap.t < 330) { lastTap = { mi: -1, t: 0 }; e.stopPropagation(); e.preventDefault(); toggleHeart(mi); return; }
       lastTap = { mi, t: now };
     }, true);
