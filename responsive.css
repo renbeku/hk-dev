@@ -2024,3 +2024,16 @@ html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) .phon
 /* Своё видео до ответа — появляется плавно, как только пошли кадры камеры (без чёрного экрана) */
 .call.uc-call.has-self:not(.connected) .call-self{opacity:0;transition:opacity .25s ease!important}
 .call.uc-call.has-self.self-live:not(.connected) .call-self{opacity:1}
+
+/* ===== Нижнее меню на телефоне — чуть больше и выше (по скриншоту пользователя, PR #111) =====
+   Было: высота 66, отступы по бокам 34, иконки 32, в приложении с экрана «Домой» почти у края. Стало: высота 74, по бокам 26,
+   иконки 34, на 12 выше. Одинаково во всех аккаунтах. */
+@media (max-width:599px){
+  html:not(#_n1):not(#_n2):not(#_n3) .bottom-nav{left:1.625rem;right:1.625rem;height:4.625rem;padding:0 0.5625rem;bottom:24PX}
+  html:not(#_n1):not(#_n2):not(#_n3) .bottom-nav button{height:3.625rem}
+  html:not(#_n1):not(#_n2):not(#_n3) .bottom-nav svg{width:2.125rem;height:2.125rem}
+}
+@media (max-width:599px) and (display-mode:standalone),(max-width:599px) and (display-mode:fullscreen){
+  html:not(#_n1):not(#_n2):not(#_n3) .bottom-nav{bottom:max(16PX,calc(env(safe-area-inset-bottom) - 10PX))}
+}
+@media (max-width:599px){html.standalone:not(#_n1):not(#_n2):not(#_n3) .bottom-nav{bottom:max(16PX,calc(env(safe-area-inset-bottom) - 10PX))}}
