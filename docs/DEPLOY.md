@@ -3,10 +3,11 @@
 ## Что делает `install.sh`
 Один скрипт на чистом сервере, повторный запуск безопасен:
 1. Ставит nginx, PostgreSQL, Node.js 22, certbot.
-2. Копирует приложение пациента в `/var/www/healkap`.
+2. Копирует приложение в `/var/www/healkap`, панель в `/var/www/healkap-admin/garant` и `/master`, публичные страницы в `/p`.
 3. Создаёт роли и базу, применяет миграции, создаёт секреты в `/etc/healkap/healkap.env`.
-4. Запускает службу `healkap-api` (порт 3100) и подключает `/api`, `/garant/`, `/p/ник` в nginx.
+4. Запускает службу `healkap-api` (порт 3100) и подключает `/api`, `/garant/`, `/master/`, `/ник` в nginx.
 5. Получает сертификат HTTPS (нужен для passkey).
+6. Ставит coturn (звонки), службу консоли сервера (выключена, `healkap-console on|off|status`) и таймер ночных резервных копий.
 
 Переменные окружения: `HK_DOMAIN` (домен), `HK_EMAIL` (почта для сертификата), `HK_SKIP_HTTPS=1`, а также `HK_PORT`, `HK_DB_NAME`, `HK_APP_DIR`, `HK_ENV_DIR`, `HK_WEB_DIR`, `HK_SWAP_MB`. Все настройки платформы: `server/.env.example`.
 
@@ -37,13 +38,13 @@ healkap-ctl owner-init "Имя владельца"
 ```bash
 cd /opt/healkap && git pull && bash install.sh
 ```
-После обновления закройте и откройте вкладку Safari (кэш сервис-воркера).
+Миграции базы применяются сами. После обновления полностью закройте и заново откройте приложение и панель (кэш сервис-воркера).
 
 ## Резервная копия
 ```bash
 bash /opt/healkap/scripts/backup.sh
 ```
-Файл `/root/healkap-backup-ДАТА.tar.gz` содержит базу и настройки (права 600). Скопируйте его с сервера. Приватный ключ шифрования в копию не входит.
+Архив `healkap-backup-ДАТА.tar.gz` содержит базу и настройки (права 600). Он ложится в `HK_BACKUP_DIR` (`/var/backups/healkap`, хранится 14 последних), а без неё — в `/root`. Ночью копия делается сама (`healkap-backup.timer`, ~03:30). Скопируйте архив с сервера (можно скачать в панели, «Мониторинг»). Приватный ключ шифрования в копию не входит.
 
 ## Перенос на другой сервер
 1. На старом сервере выполните `backup.sh` и скачайте архив.
@@ -61,13 +62,7 @@ HK_DOMAIN=тот-же-домен bash scripts/restore.sh /root/healkap-backup-Д
 |---|---|
 | Код | `/opt/healkap` |
 | Настройки и секреты | `/etc/healkap/healkap.env` |
-| Приложение пациента | `/var/www/healkap` |
+| Приложение | `/var/www/healkap` |
 | Панель и публичные страницы | `/var/www/healkap-admin` |
 | База | PostgreSQL, `healkap` |
 | Служба | `systemctl status healkap-api`, логи `journalctl -u healkap-api -n 50` |
-
-## Обновление до раздела 18
-
-1. Скопировать папку admin/ на сервер.
-2. Задать HK_BACKUP_DIR и HK_DISK_PATH в server/.env, убрать HK_TEST_SMS_CODE.
-3. Перезапустить сервер: миграция 011 применится сама (или `install.sh --migrate`).

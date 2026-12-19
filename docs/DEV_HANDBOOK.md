@@ -6,20 +6,24 @@
 
 | Часть | Адрес | Где код | Как отдаётся |
 |---|---|---|---|
-| Приложение пациента | `https://домен/` | корень репозитория | статика nginx, `/var/www/healkap` |
+| Приложение (пациент, врач, медцентр) | `https://домен/` | корень репозитория | статика nginx, `/var/www/healkap` |
 | Страница врача или медцентра | `https://домен/ник` (и `/p/ник`) | `web/p/` | одна оболочка, данные из API |
-| Панель суперадмина | `https://домен/garant/` | `admin/` | статика nginx, `/var/www/healkap-admin/garant` |
+| Панель суперадмина | `https://домен/garant/` (`HK_PANEL_PATH`) | `admin/` | статика nginx, `/var/www/healkap-admin/garant` |
+| Панель админов | `https://домен/master/` (`HK_ADMIN_PATH`) | тот же `admin/` | статика nginx, `/var/www/healkap-admin/master` |
 | Backend | `https://домен/api/` | `server/` | Node.js на `127.0.0.1:3100` за nginx |
 | База | локально | `server/migrations/` | PostgreSQL |
 
 Схема:
 ```
-Браузер ──► nginx ──┬─ /               приложение пациента
+Браузер ──► nginx ──┬─ /               приложение (PWA)
                     ├─ /ник, /p/ник    публичная страница (web/p/index.html)
                     ├─ /garant/        панель суперадмина
+                    ├─ /master/        панель админов
                     └─ /api/ ──► Node.js (Fastify) ──► PostgreSQL
+                                   ├─► healkap-console (Unix-сокет, консоль сервера, по умолчанию выключена)
+                                   └─► coturn (TURN для звонков)
 ```
-Фронтенд без сборщика: чистый JS и CSS. Единственный шаг сборки: `python3 build.py` для CSS приложения. Backend: Node.js 22+, Fastify 5, `pg`, `@simplewebauthn/server`.
+Фронтенд без сборщика: чистый JS и CSS. Единственный шаг сборки: `python3 build.py` для CSS приложения. Backend: Node.js 22+, Fastify 5, `pg`, `@simplewebauthn/server`, `qrcode`. Полный контекст проекта: [PROJECT_CONTEXT.md](../PROJECT_CONTEXT.md).
 
 ## 2. Требования к серверу
 Ubuntu 22.04+ или Debian 12+, root, 2 ГБ памяти (скрипт сам добавит swap), домен с записью A на IP сервера. Домен нужен и для HTTPS, и для passkey: смена домена делает все ключи входа недействительными.
@@ -35,16 +39,21 @@ HK_DOMAIN=ваш-домен HK_EMAIL=ваша@почта bash install.sh
 healkap-ctl owner-init "Имя владельца"
 ```
 Что делает `install.sh` (идемпотентен, им же обновляют):
-1. nginx, certbot, rsync; копирует приложение пациента в `/var/www/healkap`, создаёт сайт nginx.
+1. nginx, certbot, rsync; копирует приложение в `/var/www/healkap`, создаёт сайт nginx.
 2. `server/deploy/install.sh`: PostgreSQL (роли `healkap_owner` для миграций и `healkap_app` ограниченная для работы), Node 22, swap, пользователь `healkap`.
 3. Создаёт ключи и `/etc/healkap/healkap.env` (права 600), только если файла ещё нет.
 4. Применяет миграции, ставит службу systemd `healkap-api` и команду `healkap-ctl`.
-5. Копирует панель в `/var/www/healkap-admin/garant`, публичные страницы в `/var/www/healkap-admin/p`, пишет `/etc/nginx/snippets/healkap-api.conf` (маршруты `/api/`, `/garant/`, `/ник`).
+5. Копирует панель в `/var/www/healkap-admin/garant` и `/var/www/healkap-admin/master`, публичные страницы в `/var/www/healkap-admin/p`, пишет `/etc/nginx/snippets/healkap-api.conf` (маршруты `/api/`, `/garant/`, `/master/`, `/ник`) со строгой CSP.
 6. Включает HTTPS сертификатом Let's Encrypt.
+7. Ставит coturn для звонков (`server/deploy/turn.sh`), службу консоли сервера (`healkap-console on|off|status`, по умолчанию выключена) и таймер ночных резервных копий `healkap-backup.timer` (~03:30, 14 копий в `/var/backups/healkap`).
 
 После установки владелец: ссылка из `owner-init` на iPhone, основной и резервный ключ, 10 кодов восстановления. Приватный ключ шифрования `/etc/healkap/enc-private.key` скопировать в менеджер паролей и удалить с сервера.
 
-Обновление: `cd /opt/healkap && git pull && bash install.sh`.
+Обновление (миграции применяются сами):
+```bash
+cd /opt/healkap && git pull && bash install.sh
+```
+Затем полностью закрыть и открыть приложение и панель. `deploy.sh` устарел: это обёртка над `install.sh`, оставлена для совместимости.
 
 ## 4. Настройки (переменные окружения)
 Все в `/etc/healkap/healkap.env`, шаблон `server/.env.example`. В коде секретов и адресов нет, читаются в `server/src/config.js`.
@@ -67,34 +76,42 @@ healkap-ctl owner-init "Имя владельца"
 | `HK_RATE_LOGIN_MAX`, `HK_DELETION_DUE_DAYS` | лимит попыток входа; срок исполнения запроса на удаление |
 | `HK_TEST_SMS_CODE` | тестовый SMS-код (`123456`); в бою удалить |
 | `HK_TRUST_PROXY`, `HK_INSECURE_COOKIES` | за прокси; cookie без HTTPS (только для локальной отладки) |
+| `HK_BACKUP_DIR`, `HK_DISK_PATH` | папка резервных копий; диск для мониторинга |
+| `HK_CONSOLE_SOCKET` | сокет службы консоли сервера |
+| `HK_ICE_SERVERS`, `HK_TURN_HOST`, `HK_TURN_PORT`, `HK_TURN_SECRET`, `HK_TURN_TLS`, `HK_TURN_TLS_PORT` | звонки (STUN/TURN); секрет TURN клиенту не отдаётся, выдаются временные логины на 6 часов |
+| `HK_VAPID_PUBLIC_KEY`, `HK_VAPID_PRIVATE_KEY` | push-уведомления |
+| `HK_OPS_PUSH_JOB`, `HK_PANEL_PUSH_JOB` | фоновые push владельцу (сбои, нагрузка, изменения админов) и push о новых заявках; включены, `0` — выключить |
+| `HK_TZ` | часовой пояс графика врача (по умолчанию `Asia/Yerevan`) |
 
 Переменные установщика: `HK_EMAIL`, `HK_SKIP_HTTPS`, `HK_WEB_DIR`, `HK_APP_DIR`, `HK_ENV_DIR`, `HK_DB_NAME`, `HK_SWAP_MB`, `HK_SKIP_NGINX`, `HK_SKIP_SWAP`.
 
 ## 5. Структура репозитория
 ```
-index.html, app.js, auth.js, cabinet.js,     приложение пациента
-messenger.js, sheets.js, i18n.js,
-liquid.js, pwa.js, sw.js, *.css, assets/
+index.html, app.js, auth.js, cabinet.js,     приложение (все роли)
+messenger.js, sheets.js, notifs.js, pwa.js,
+mypage.js, schedule.js, seller.js, i18n.js,
+liquid.js, blur.js, haptics.js, callsound.js,
+maint.js, sw.js, *.css, assets/
 src/*.css + build.py                        исходники CSS приложения (не править корневые *.css)
 web/p/                                      публичная страница профиля
-admin/                                      панель суперадмина
+admin/                                      панель суперадмина и админов (i18n-panel.js, vendor/ — xterm)
 server/src/, migrations/, test/, deploy/    backend
 install.sh, scripts/backup.sh, restore.sh   установка, копии, перенос
 docs/, server/docs/                         документация
 ```
 
-### Приложение пациента
-- `app.js` общие функции и переключение экранов; `auth.js` вход, регистрация, Face ID и код-пароль; `cabinet.js` кабинет; `messenger.js` сообщения; `sheets.js` шторки; `i18n.js` переводы (25 языков, по умолчанию английский).
+### Приложение
+- `app.js` общие функции, лента, поиск, маркетплейс, переключение экранов; `auth.js` вход, регистрация, Face ID и код-пароль, 2FA; `cabinet.js` кабинет, записи, отзывы, дипломы; `messenger.js` чаты и звонки; `sheets.js` шторки; `notifs.js` уведомления и их настройки; `pwa.js` сервис-воркер и push; `mypage.js`, `schedule.js`, `seller.js` — моя страница, график врача, продажи; `i18n.js` переводы (25 языков; язык — выбор пользователя или язык системы).
 - Правка стилей: меняйте `src/*.css`, затем `python3 build.py` (переводит px в rem для макета шириной 439 px).
 - Правка любого файла приложения: увеличьте `SHELL` в `sw.js` (`hk-shell-vNN`), иначе у пользователей останется старый кэш.
-- Правила интерфейса: нет горизонтальной прокрутки; работает свайп назад слева направо; нижнее меню одного размера во всех аккаунтах; кнопки по [эталону](BUTTONS.md); поиск везде по ФИО, айди, номеру или e-mail.
-- Состояние сейчас в браузере (`localStorage`, демо-аккаунты в `auth.js`). Подключение к `/api/app/*` не завершено.
+- Правила интерфейса: дизайн [HealKap Glass](BUTTONS.md); нет горизонтальной прокрутки; работает свайп назад слева направо; нижнее меню одного размера во всех аккаунтах; поиск везде по ФИО, айди, номеру или e-mail.
+- Данные идут через API (`/api/app/*`, `/api/public/*`): вход, профиль, чаты и звонки, записи, отзывы, маркетплейс, уведомления, документы, дипломы. Демо-аккаунтов нет. На устройстве (`localStorage`) хранятся только сеанс и кэш аккаунтов (`hk_session`, `hk_accts`), Face ID и код-пароль (`hk_fid`, `hk_lock`), язык (`hk_lang`), корзина и избранные товары (`hk_cart`, `hk_favp`) и мелкие настройки (виброотклик, звук).
 
 ### Публичная страница
 `web/p/index.html` + `p.js` + `p.css`. Ник берётся из адреса, данные из `GET /api/public/profile/:nick`. Стили приложения копируются установщиком в `/p/app/`. Фон из `GET /api/public/config`. Ник не может совпадать со служебными словами и именами файлов (`nickAllowed` в `server/src/routes/profiles.js`; те же правила в регулярном выражении nginx в `server/deploy/install.sh`).
 
 ### Панель
-`admin/index.html`, `panel.css`, `panel.js` (ES-модуль без сборки). Вызовы API идут через `api(method, path, body)`; коды ошибок переводит таблица `ERR`. Опасное действие: окно причины `askReason` и повторная проверка ключом (step-up). Скрыть кнопку недостаточно: права проверяет сервер. Разделы: [server/docs/PANEL_SECTIONS.md](../server/docs/PANEL_SECTIONS.md).
+`admin/index.html`, `panel.css`, `panel.js` (ES-модуль без сборки), `i18n-panel.js` (перевод панели на English и Հայերեն: новые русские строки добавлять в словарь). Одна сборка отдаётся по двум адресам: `/garant/` (владелец) и `/master/` (админы). Вызовы API идут через `api(method, path, body)`; коды ошибок переводит таблица `ERR`. Опасное действие: окно причины `askReason` и повторная проверка ключом (step-up). Скрыть кнопку недостаточно: права проверяет сервер. Разделы: [server/docs/PANEL_SECTIONS.md](../server/docs/PANEL_SECTIONS.md).
 
 ### Backend
 | Файл | Назначение |
@@ -107,7 +124,7 @@ docs/, server/docs/                         документация
 | `src/cli.js` | `gen-keys`, `migrate`, `owner-init`, `recovery-start`, `recovery-complete` |
 | `src/routes/*.js` | маршруты; префиксы заданы в `src/app.js` |
 
-Группы маршрутов: `panel-auth` (passkey, сеансы), `admins`, `moderation`, `billing`, `platform`, `profiles` (страницы профилей и врачи медцентра), `hk-messages` (рассылки), `ops` (аккаунты, роли, записи, тарифы, лицензии, статистика), `misc` (журнал, удаление), `public` (публичное и приложение), `panel-avatar`.
+Группы маршрутов (`server/src/routes/`): `panel-auth` (passkey, сеансы), `admins`, `staff` (чат команды, зарплаты), `moderation`, `billing`, `platform` (настройки платформы), `profiles` (страницы профилей и врачи медцентра), `hk-messages`, `hk-social`, `hk-calls` (сообщения, лента и звонки от HealKap), `ops` (аккаунты, роли, записи, тарифы, лицензии, статистика, аварийный доступ), `misc` (главная, журнал, удаление), `monitor`, `security-log`, `console` (консоль и резервные копии), `catalog`, `public` (публичное, вход и регистрация в приложении), `chats`, `chat-calls`, `schedule`, `reviews`, `workplaces`, `market`, `notifications`, `profile-changes`, `my-docs`, `diplomas`, `app-avatar`, `panel-avatar`.
 
 ## 6. Как менять backend
 Новый защищённый маршрут панели:
@@ -130,7 +147,8 @@ app.post('/something', {
 4. Клинические данные (переписка, медфайлы) в панель не подключаются: маршруты `/api/panel/chats|messages|files|medical/*` всегда 403.
 5. Схема БД меняется только новым файлом `server/migrations/NNN_имя.sql`. Старые не править. Журнал `audit_log` только на добавление, запрещено и на уровне БД, записи связаны цепочкой хешей (проверка: раздел «Журнал» в панели).
 6. Новые возможности тарифов: строка в `features` через миграцию, затем настройка в панели «Подписки».
-7. Необратимое удаление данных в версию 1 не входит: запросы на удаление принимаются и ведутся по статусам.
+7. Удаление аккаунта: мягкое (30 дней) и безвозвратное из панели (только владелец). Запросы на удаление данных по закону пока только учитываются по статусам, сама процедура не написана.
+8. Замена файла удаляет прежний (правило в конце документа).
 
 ## 7. Безопасность (кратко)
 - Вход в панель только по passkey (WebAuthn), резервный ключ обязателен, SMS-вход в панель отсутствует.
@@ -151,7 +169,7 @@ sudo -u postgres psql -c "CREATE ROLE hk LOGIN SUPERUSER PASSWORD 'hk_test'; CRE
 ```bash
 npm test
 ```
-Ожидается 28 пройденных тестов (7 пунктов приёмки и дополнительные проверки). Для ручного запуска: `cp .env.example .env`, `node src/cli.js gen-keys`, подставьте значения в `.env`, затем `set -a; . ./.env; set +a; npm run migrate; npm start`.
+Ожидается 113 пройденных тестов (`server/test/*.test.js`). Если PostgreSQL остановлен (`ECONNREFUSED`): `service postgresql start`. Для ручного запуска: `cp .env.example .env`, `node src/cli.js gen-keys`, подставьте значения в `.env`, затем `set -a; . ./.env; set +a; npm run migrate; npm start`.
 
 ## 9. Перенос на другой сервер
 Что нужно перенести: база, `/etc/healkap/healkap.env`, приватный ключ шифрования (отдельно и безопасно). Код берётся из GitHub.
@@ -160,7 +178,7 @@ npm test
 ```bash
 bash /opt/healkap/scripts/backup.sh
 ```
-Скачайте `/root/healkap-backup-ДАТА.tar.gz` (там база и env с паролями, права 600).
+Скачайте архив (там база и env с паролями, права 600): если задана `HK_BACKUP_DIR` (её ставит `install.sh`), он в `/var/backups/healkap/`, иначе `/root/healkap-backup-ДАТА.tar.gz`. Скачать можно и в панели («Мониторинг» → резервные копии).
 2. Новый сервер: код.
 ```bash
 git clone https://github.com/renbeku/hk-dev.git /opt/healkap && cd /opt/healkap
@@ -185,17 +203,18 @@ HK_DOMAIN=тот-же-домен HK_EMAIL=ваша@почта bash install.sh
 | Журнал backend | `journalctl -u healkap-api -n 100` |
 | Перезапуск | `systemctl restart healkap-api` |
 | Проверка nginx | `nginx -t && systemctl reload nginx` |
-| Резервная копия | `bash /opt/healkap/scripts/backup.sh` (ежедневно по cron, копию уносить с сервера) |
+| Резервная копия | `bash /opt/healkap/scripts/backup.sh` (ночью сама по таймеру `healkap-backup.timer`; копию уносить с сервера) |
+| Консоль сервера в панели | `healkap-console on` / `off` / `status` |
 | Проверка API | `curl https://домен/api/health` |
 
 ## 11. Что ещё не сделано
-- SMS-провайдер (сейчас тестовый код), перед боем удалить `HK_TEST_SMS_CODE`.
-- Подключение приложения пациента к `/api/app/*`: сейчас данные в браузере.
-- На публичной странице нет постов, избранного, записи и чата (кнопки ведут в приложение), нет превью ссылок.
-- Загрузка документов врачей для проверки.
+- SMS-провайдер (сейчас тестовый код), перед боем удалить `HK_TEST_SMS_CODE` (монитор показывает тревогу, пока он задан). Основной вход — логин и пароль.
 - Хранение клинической переписки с отдельными ключами, недоступными панели.
 - Исполнение удаления данных по закону ([DELETION](../server/docs/DELETION.md)).
-- Перевод контента на языки кроме русского и английского.
+- Выгрузка журнала на внешнее хранилище.
+- Автоочистка неиспользованных вложений сообщений HealKap (`hk_media`).
+- Push и тексты от сервера только на русском.
+- На публичной странице действия (запись, чат) ведут в приложение.
 
 ## Правило: замена файла удаляет прежний
 
