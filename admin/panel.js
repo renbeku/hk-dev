@@ -123,7 +123,8 @@ function bellBtn() {
   if (Date.now() - inboxState.at > 30000) { inboxState.at = Date.now(); load().catch(() => {}); }
   return h('button', { class: 'top-btn', title: 'Уведомления', 'aria-label': 'Уведомления', onclick: async () => {
     let r = inboxState; try { r = await load(); } catch (_) {}
-    modal((close) => [h('h2', {}, 'Уведомления'),
+    modal((close) => [h('div', { class: 'modal-head' }, h('h2', {}, 'Уведомления'),
+        h('button', { class: 'top-btn', title: 'Настройки уведомлений', 'aria-label': 'Настройки уведомлений', onclick: () => { close(null); pushSettings(); } }, icon('cog', 22))),
       r.items.length
         ? h('div', { class: 'inbox' }, r.items.map((it) => h('button', { class: 'inbox-row', onclick: () => { close(null); go(it.page, it.sub); } },
             h('b', { class: 'inbox-n' }, it.n > 99 ? '99+' : String(it.n)), h('span', {}, it.title), icon('chev', 18))))
@@ -442,6 +443,7 @@ const ICONS = {
   finance: 'M3 17l6-6 4 4 8-8M15 7h6v6', gear: 'M12 15a3 3 0 100-6 3 3 0 000 6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1',
   calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', tag: 'M3 12V4h8l10 10-8 8L3 12zM8 8h.01', bars: 'M5 20V12M12 20V4M19 20v-6', doc: 'M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3',
   alert: 'M12 3l10 18H2L12 3zM12 10v5M12 18h.01', list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3z',
+  cog: 'M12 15a3 3 0 100-6 3 3 0 000 6zM10.3 3h3.4l.5 2.4 1.6.9 2.3-.8 1.7 2.9-1.8 1.6v1.9l1.8 1.6-1.7 2.9-2.3-.8-1.6.9-.5 2.4h-3.4l-.5-2.4-1.6-.9-2.3.8-1.7-2.9 1.8-1.6v-1.9L3.9 8.4l1.7-2.9 2.3.8 1.6-.9z',
   lock: 'M6 11h12v9H6zM8 11V8a4 4 0 118 0v3', chev: 'M9 6l6 6-6 6',
   pulse: 'M3 12h4l3-7 4 14 3-7h4', bell: 'M6 16.5V11a6 6 0 0112 0v5.5l1.5 2h-15zM10 21h4', term: 'M4 5h16v14H4zM8 10l3 2-3 2M13 15h4',
   up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', left: 'M19 12H5M11 6l-6 6 6 6', right: 'M5 12h14M13 6l6 6-6 6', tab: 'M4 12h14M13 7l5 5-5 5M20 6v12',
@@ -1931,6 +1933,8 @@ const ACTION_RU = {
   'settings.theme': 'Тема', 'settings.features': 'Отключение функций', 'settings.auth_methods': 'Способы регистрации', 'settings.panel_title': 'Заголовок панели', 'settings.panel_background': 'Фон панели', 'settings.scrim': 'Затемнение фона', 'settings.panel_look': 'Вид панели', 'settings.admin_background': 'Фон панели админов', 'settings.background_upload': 'Загружен фон', 'settings.background_delete': 'Фон удалён',
   'maintenance.enable': 'Обслуживание включено', 'maintenance.disable': 'Обслуживание выключено', 'maintenance.allow': 'Доступ во время обслуживания изменён', 'platform.disable': 'Платформа отключена', 'platform.enable': 'Платформа включена', 'emergency.rollback': 'Откат настроек',
   'announcement.publish': 'Объявление опубликовано', 'announcement.archive': 'Объявление снято', 'broadcast.send': 'Рассылка', 'hk.message.send': 'Сообщение от HealKap', 'hk.push.send': 'Push-уведомление', 'hk.post.hide': 'Публикация HealKap скрыта', 'hk.post.restore': 'Публикация HealKap возвращена',
+  'diploma.submit': 'Диплом отправлен на проверку', 'diploma.approve': 'Диплом одобрен', 'diploma.reject': 'Диплом отклонён', 'diploma.delete': 'Диплом удалён',
+  'profile.change_request': 'Заявка на изменение данных', 'profile.change_approve': 'Изменение данных одобрено', 'profile.change_reject': 'Изменение данных отклонено', 'review.delete': 'Отзыв удалён', 'hk.post.delete': 'Публикация HealKap удалена', 'workplace.request': 'Заявка на место работы', 'workplace.remove': 'Место работы убрано',
   'deletion.received': 'Заявка на удаление данных', 'deletion.transition': 'Статус заявки на удаление', 'stats.report': 'Выгружен отчёт', 'audit.export': 'Выгружен журнал',
 };
 const actionRu = (a) => ACTION_RU[a] || ACTION_RU[a.replace(/\.[^.]+$/, '')] || a;
@@ -2340,17 +2344,51 @@ async function pushOff() {
 }
 function pushCard() {
   const st = h('p', { class: 'muted' }, 'Проверяю…'), btn = h('button', { class: 'btn primary sm' }, '…');
+  const test = h('button', { class: 'btn sm', hidden: true, style: 'margin-left:8px' }, 'Проверить');
+  const owner = state.me && state.me.role === 'superadmin';
   const draw = async () => {
     const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-    if (!pushOk()) { st.textContent = standalone ? 'Этот браузер не поддерживает push-уведомления.' : 'На iPhone уведомления работают, когда панель добавлена на экран «Домой»: «Поделиться» → «На экран Домой», затем откройте панель с иконки.'; btn.hidden = true; return; }
+    if (!pushOk()) { st.textContent = standalone ? 'Этот браузер не поддерживает push-уведомления.' : 'На iPhone уведомления работают, когда панель добавлена на экран «Домой»: «Поделиться» → «На экран Домой», затем откройте панель с иконки и включите уведомления там.'; btn.hidden = true; test.hidden = true; return; }
     const on = !!(await pushSub()) && Notification.permission === 'granted';
-    st.textContent = on ? 'Включены: новые заявки, жалобы, документы на проверку и запросы доступа придут на этот телефон, даже когда панель закрыта.'
+    st.textContent = on ? (owner
+        ? 'Включены. Приходят, даже когда панель закрыта: сбои и нагрузка сервера, его перезапуск и падение, изменения других админов, неудачные входы, новые заявки, жалобы и документы на проверку.'
+        : 'Включены: новые заявки, жалобы, документы на проверку и запросы доступа придут на этот телефон, даже когда панель закрыта.')
       : Notification.permission === 'denied' ? 'Запрещены в настройках телефона. Разрешите: Настройки → Уведомления → HealKap.' : 'Выключены на этом телефоне.';
     btn.hidden = false; btn.className = 'btn sm ' + (on ? '' : 'primary'); btn.textContent = on ? 'Выключить' : 'Включить уведомления';
+    test.hidden = !on;
     btn.onclick = async () => { btn.disabled = true; try { on ? await pushOff() : await pushOn(); toast(on ? 'Уведомления выключены' : 'Уведомления включены'); } catch (e) { toast(e.message || 'Не удалось'); } btn.disabled = false; draw(); };
   };
+  test.onclick = async () => {
+    test.disabled = true;
+    try { await pushOn(); await api('POST', '/push/test', {}); toast('Через 10 секунд придёт пробное уведомление. Закройте панель, чтобы проверить.'); } catch (e) { toast(e.message || 'Не удалось'); }
+    setTimeout(() => { test.disabled = false; }, 10000);
+  };
   draw();
-  return h('div', { class: 'card' }, h('h2', {}, 'Уведомления на этот телефон'), st, btn);
+  return h('div', { class: 'card' }, h('h2', {}, 'Уведомления на этот телефон'), st, h('div', {}, btn, test));
+}
+// Шестерёнка в «Уведомлениях»: push на этот телефон (вкл/выкл, проверка) и какие уведомления приходят.
+async function pushSettings() {
+  let prefs = null; try { prefs = await api('GET', '/push/prefs'); } catch (_) {}
+  modal((close) => {
+    const groups = h('div', {});
+    const save = async () => {
+      const off = [...groups.querySelectorAll('input[data-k]')].filter((i) => !i.checked).map((i) => i.dataset.k);
+      try { await api('PUT', '/push/prefs', { off }); hap('selection'); } catch (e) { toast(e.message || 'Не удалось сохранить'); }
+    };
+    if (prefs) for (const g of prefs.groups) {
+      groups.append(h('h3', { class: 'ps-title' }, g.title), h('div', { class: 'ps-list' }, g.items.map((it) => {
+        const inp = h('input', { type: 'checkbox', checked: it.on, 'data-k': it.key, onchange: save });
+        return h('label', { class: 'ps-row' }, h('span', {}, h('b', {}, it.label), it.hint ? h('small', {}, it.hint) : null), h('span', { class: 'sw' }, inp, h('i', {})));
+      })));
+    }
+    else groups.append(h('p', { class: 'muted' }, 'Не удалось загрузить настройки.'));
+    const all = (v) => { groups.querySelectorAll('input[data-k]').forEach((i) => { i.checked = v; }); save(); };
+    return [h('div', { class: 'modal-head' }, h('h2', {}, 'Настройки уведомлений')),
+      pushCard(),
+      prefs ? h('div', { class: 'row', style: 'margin:4px 0 2px;gap:8px' }, h('button', { class: 'btn sm', onclick: () => all(true) }, 'Включить все'), h('button', { class: 'btn sm', onclick: () => all(false) }, 'Выключить все')) : null,
+      groups,
+      h('div', { class: 'row', style: 'margin-top:14px' }, h('button', { class: 'btn', onclick: () => close(null) }, 'Готово'))];
+  });
 }
 // Нажали на уведомление: открыть нужную страницу («moderation:changes»).
 function openFromPush(open) {
@@ -2368,7 +2406,8 @@ async function boot() {
   const q = new URLSearchParams(location.search).get('open');
   if (q) { history.replaceState(null, '', location.pathname); openFromPush(q); }
   // Подписка уже есть — обновляем службу панели (на случай новой версии).
-  pushSub().then((sub) => { if (sub) swReg().catch(() => {}); }).catch(() => {});
+  // и заново сообщаем серверу адрес подписки: если служба уведомлений сменила его или сервер его удалил, push снова будут приходить.
+  pushSub().then((sub) => { if (sub && Notification.permission === 'granted') pushOn().catch(() => {}); }).catch(() => {});
 }
 window.addEventListener('hashchange', () => location.reload());
 boot();

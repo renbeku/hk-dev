@@ -32,6 +32,7 @@ import consoleRoutes from './routes/console.js';
 import schedule from './routes/schedule.js';
 import profileChanges from './routes/profile-changes.js';
 import notifications, { panelPushTick } from './routes/notifications.js';
+import { opsAlertsTick, opsAuditTick, heartbeat, bootReport } from './ops-push.js';
 import market from './routes/market.js';
 import reviews from './routes/reviews.js';
 import workplaces from './routes/workplaces.js';
@@ -143,6 +144,21 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
     const run = async () => { if (busy) return; busy = true; try { await panelPushTick(app); } catch (e) { app.log.warn({ err: e.message }, 'panel push'); } finally { busy = false; } };
     app.addHook('onReady', async () => { timer = setInterval(run, 20e3); timer.unref(); });
     app.addHook('onClose', async () => { clearInterval(timer); });
+  }
+  // Push владельцу о сервере (даже при закрытой панели): раз в минуту — сбои и нагрузка, раз в 20 секунд — изменения
+  // других админов и тревоги безопасности; при запуске — сообщение о перезапуске или простое после падения.
+  if (cfg.opsPushJob !== false) {
+    let busy = false, aBusy = false, t1, t2, t3, t0;
+    const alerts = async () => { if (busy) return; busy = true; try { await opsAlertsTick(app); } catch (e) { app.log.warn({ err: e.message }, 'ops push'); } finally { busy = false; } };
+    const changes = async () => { if (aBusy) return; aBusy = true; try { await opsAuditTick(app); } catch (e) { app.log.warn({ err: e.message }, 'audit push'); } finally { aBusy = false; } };
+    const beat = () => heartbeat(app.db).catch(() => {});
+    app.addHook('onReady', async () => {
+      t0 = setTimeout(() => { bootReport(app).catch((e) => app.log.warn({ err: e.message }, 'boot push')); alerts(); }, 15e3);
+      t1 = setInterval(alerts, 60e3); t2 = setInterval(changes, 20e3); t3 = setInterval(beat, 60e3);
+      changes(); for (const t of [t0, t1, t2, t3]) t.unref();
+    });
+    // Штатная остановка: отмечаем, чтобы после запуска не писать «сервер падал».
+    app.addHook('onClose', async () => { for (const t of [t0, t1, t2, t3]) { clearTimeout(t); clearInterval(t); } await heartbeat(app.db, true).catch(() => {}); });
   }
   return app;
 }

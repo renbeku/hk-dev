@@ -37,10 +37,10 @@ async function lastBackup(dir) {
   } catch { return { error: true }; }
 }
 
-export default async function (app) {
+/** Снимок состояния сервера с предупреждениями. Нужен и странице «Мониторинг», и фоновой проверке для push. */
+export async function monitorSnapshot(app) {
   const { db, cfg } = app;
-
-  app.get('/panel/monitor', { preHandler: app.panel({ owner: true }) }, async () => {
+  {
     const t0 = process.hrtime.bigint();
     let dbInfo;
     try {
@@ -104,5 +104,9 @@ export default async function (app) {
       backup,
       limits: { gb: GB },
     };
-  });
+  }
+}
+
+export default async function (app) {
+  app.get('/panel/monitor', { preHandler: app.panel({ owner: true }) }, async () => monitorSnapshot(app));
 }

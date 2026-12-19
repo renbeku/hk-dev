@@ -144,3 +144,80 @@ test('push панели: суперадмин получает уведомле�
   assert.equal((await owner.post('/api/panel/push/unsubscribe', { endpoint: sub.endpoint })).status, 200);
   assert.equal((await db.query('SELECT count(*)::int n FROM panel_push_subscriptions')).rows[0].n, 0);
 });
+
+test('push владельцу: сбои и нагрузка, изменения админов, перезапуск сервера — без открытой панели', async () => {
+  const { opsAlertsTick, opsAuditTick, bootReport, heartbeat, opsState } = await import('../src/ops-push.js');
+  const { audit } = await import('../src/lib.js');
+  reply = 201; sentTo.length = 0;
+  const ua = createECDH('prime256v1'); ua.generateKeys(); const auth = randomBytes(16);
+  const sub = { endpoint: 'https://web.push.apple.com/panel-ops', keys: { p256dh: ua.getPublicKey('base64url'), auth: auth.toString('base64url') } };
+  assert.equal((await owner.post('/api/panel/push/subscribe', sub)).status, 200);
+  sentTo.length = 0;
+  const got = () => sentTo.map((s) => JSON.parse(decrypt(s.init.body, ua, auth)));
+
+  // Сбои: первая проверка после запуска сообщает только о срочном.
+  let alerts = [{ level: 'warn', code: 'load_high', text: 'Высокая нагрузка процессора: 9.00 при ядрах: 2.' }];
+  const snap = async () => ({ alerts });
+  await opsAlertsTick(app, snap);
+  assert.equal(sentTo.length, 0, 'старое «внимание» после запуска не присылаем');
+  alerts = [...alerts, { level: 'crit', code: 'db_down', text: 'База данных не отвечает.' }];
+  await opsAlertsTick(app, snap);
+  assert.deepEqual(got().map((p) => [p.title, p.body, p.open]), [['Сбой на сервере', 'База данных не отвечает.', 'monitor']]);
+  sentTo.length = 0;
+  await opsAlertsTick(app, snap);
+  assert.equal(sentTo.length, 0, 'то же самое не повторяем каждую минуту');
+  alerts = [{ level: 'warn', code: 'disk_high', text: 'Диск заполнен на 88%.' }];
+  await opsAlertsTick(app, snap);
+  assert.deepEqual(got().map((p) => p.title), ['Внимание: сервер'], 'новое предупреждение приходит сразу');
+  sentTo.length = 0;
+  await opsAlertsTick(app, snap); await opsAlertsTick(app, snap);
+  assert.deepEqual(got().map((p) => p.body).sort(), ['База данных снова отвечает.', 'Нагрузка процессора снова в норме.'], 'о восстановлении — когда сбоя нет 3 проверки подряд');
+
+  // Изменения: действие другого админа и неудачный вход приходят, свои — нет.
+  sentTo.length = 0; opsState.auditId = null;
+  await opsAuditTick(app);
+  const adminId = (await db.query("SELECT id FROM users WHERE login = 'push_user2'")).rows[0].id;
+  const ownerId = (await db.query("SELECT id FROM users WHERE role = 'superadmin' LIMIT 1")).rows[0].id;
+  await audit(db, { actor: { id: adminId, role: 'admin' }, action: 'account.block', targetType: 'user', targetId: adminId });
+  await audit(db, { actor: { id: adminId, role: 'admin' }, action: 'settings.blur', targetType: 'user', targetId: adminId });
+  await audit(db, { actor: { id: ownerId, role: 'superadmin' }, action: 'tariff.update', targetType: 'tariff', targetId: 'x' });
+  await audit(db, { action: 'panel.login', result: 'failed' });
+  await opsAuditTick(app);
+  const p = got();
+  assert.equal(p.length, 2, JSON.stringify(p));
+  assert.equal(p[0].title, 'Изменение в панели'); assert.match(p[0].body, /: Аккаунт заблокирован$/); assert.equal(p[0].open, 'audit');
+  assert.equal(p[1].title, 'Безопасность: неудачный вход'); assert.equal(p[1].open, 'seclog');
+  sentTo.length = 0;
+  for (let i = 0; i < 5; i++) await audit(db, { actor: { id: adminId, role: 'admin' }, action: 'review.hide', targetType: 'review', targetId: String(i) });
+  await opsAuditTick(app);
+  assert.deepEqual(got().map((x) => x.title), ['Изменений в панели: 5'], 'много изменений — одним уведомлением');
+
+  // Перезапуск: штатный и после падения.
+  sentTo.length = 0;
+  await heartbeat(db, true);
+  assert.equal((await bootReport(app)).title, 'Сервер перезапущен');
+  await db.query("UPDATE ops_state SET updated_at = now() - interval '7 minutes' WHERE key = 'heartbeat'");
+  const crash = await bootReport(app);
+  assert.equal(crash.title, 'Сбой: сервер падал'); assert.match(crash.body, /около 7 мин/);
+  assert.deepEqual(got().map((x) => x.title), ['Сервер перезапущен', 'Сбой: сервер падал']);
+
+  // Шестерёнка: отключённые виды не приходят.
+  const pr = (await owner.get('/api/panel/push/prefs')).json;
+  assert.deepEqual(pr.groups.map((g) => g.title), ['Заявки на проверку', 'Сервер и панель']);
+  assert.ok(pr.groups.flatMap((g) => g.items).every((i) => i.on), 'по умолчанию включено всё');
+  assert.equal((await owner.put('/api/panel/push/prefs', { off: ['evil'] })).json.error, 'bad_kind');
+  assert.equal((await owner.put('/api/panel/push/prefs', { off: ['ops_restart', 'ops_changes'] })).status, 200);
+  assert.equal((await owner.get('/api/panel/push/prefs')).json.groups[1].items.find((i) => i.key === 'ops_restart').on, false);
+  sentTo.length = 0;
+  await bootReport(app);
+  await audit(db, { actor: { id: adminId, role: 'admin' }, action: 'account.block', targetType: 'user', targetId: adminId });
+  await audit(db, { action: 'panel.login', result: 'failed' });
+  await opsAuditTick(app);
+  assert.deepEqual(got().map((x) => x.title), ['Безопасность: неудачный вход'], 'перезапуск и изменения выключены, безопасность — нет');
+  await owner.put('/api/panel/push/prefs', { off: [] });
+
+  // Пробное уведомление: только при подписке.
+  assert.equal((await owner.post('/api/panel/push/test', {})).status, 200);
+  assert.equal((await owner.post('/api/panel/push/unsubscribe', { endpoint: sub.endpoint })).status, 200);
+  assert.equal((await owner.post('/api/panel/push/test', {})).json.error, 'no_subscription');
+});
