@@ -129,11 +129,20 @@ test('фон-изображение: загрузка только владел�
   assert.equal((await app.inject({ method: 'GET', url: '/api/public/config' })).json().dim, 40, 'панель не меняет приложение');
   assert.equal((await S.owner.put('/api/panel/settings/look', { target: 'app', scrim: null, dim: 58 })).status, 200);
   assert.equal((await app.inject({ method: 'GET', url: '/api/public/config' })).json().scrim, null);
-  assert.equal((await S.admin.get('/api/panel/me')).json.panelTitle, 'GOR ASATUROVICH');
+  assert.equal((await S.admin.get('/api/panel/me')).json.panelTitle, '', 'старой надписи по умолчанию нет');
   assert.equal((await S.admin.put('/api/panel/settings/panel-title', { text: 'X' })).status, 403);
   assert.equal((await S.owner.put('/api/panel/settings/panel-title', { text: 'x'.repeat(41) })).status, 400);
   assert.equal((await S.owner.put('/api/panel/settings/panel-title', { text: '  <b>Gor</b> A  ' })).json.text, 'bGor/b A');
-  assert.equal((await S.owner.put('/api/panel/settings/panel-title', { text: 'GOR ASATUROVICH' })).status, 200);
+  // новая надпись полностью заменяет старую: старый текст не остаётся ни в настройках, ни в журнале действий
+  assert.equal((await S.owner.put('/api/panel/settings/panel-title', { text: 'Старая надпись' })).status, 200);
+  assert.equal((await S.owner.put('/api/panel/settings/panel-title', { text: 'Новая надпись' })).status, 200);
+  assert.equal((await S.admin.get('/api/panel/me')).json.panelTitle, 'Новая надпись');
+  const leak = (await db.query(`SELECT count(*)::int n FROM audit_log WHERE action = 'settings.panel_title' AND (coalesce(before::text, '') || coalesce(after::text, '')) LIKE '%надпись%'`)).rows[0].n;
+  assert.equal(leak, 0, 'текст надписи не попадает в журнал');
+  assert.equal((await db.query(`SELECT count(*)::int n FROM platform_settings WHERE value::text LIKE '%Старая надпись%'`)).rows[0].n, 0);
+  assert.equal((await db.query(`SELECT count(*)::int n FROM settings_history WHERE key = 'panel_title'`)).rows[0].n, 0, 'надпись не хранится в истории настроек');
+  assert.equal((await S.owner.put('/api/panel/settings/panel-title', { text: '' })).status, 200);
+  assert.equal((await db.query(`SELECT count(*)::int n FROM platform_settings WHERE key = 'panel_title'`)).rows[0].n, 0, 'пустая надпись — записи нет');
   assert.equal((await S.admin.get('/api/panel/me')).json.panelBg, '', 'фон остался прежним (без фото)');
 });
 

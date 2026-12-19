@@ -167,12 +167,16 @@ export default async function (app) {
   // Надпись в шапке Главной. Только текст: клиент выводит её как текст, без разметки.
   app.put('/panel-title', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['text'], additionalProperties: false, properties: { text: { type: 'string', maxLength: 40 } } } } }, async (req) => {
     const text = req.body.text.replace(/[\u0000-\u001f\u007f<>]/g, '').trim();
-    return tx(db, async (q) => {
-      const before = await getSetting(q, 'panel_title');
-      await putSetting(q, 'panel_title', { text }, req.auth.user.id);
-      await audit(q, { req, action: 'settings.panel_title', targetType: 'setting', targetId: 'panel_title', before, after: { text } });
-      return { ok: true, text };
+    // Новая надпись полностью заменяет старую: прежний текст нигде не остаётся — ни в настройках, ни в журнале действий
+    // (в журнал пишется только сам факт замены, без текста). Пустая надпись — запись удаляется целиком.
+    await tx(db, async (q) => {
+      if (text) await putSetting(q, 'panel_title', { text }, req.auth.user.id);
+      else await q.query(`DELETE FROM platform_settings WHERE key = 'panel_title'`);
+      await audit(q, { req, action: 'settings.panel_title', targetType: 'setting', targetId: 'panel_title', after: { changed: true, empty: !text } });
     });
+    // Старые версии строки физически стираются из файлов базы сразу, а не когда-нибудь потом.
+    try { await db.query('VACUUM platform_settings'); await db.query('VACUUM settings_history'); } catch (_) { /* нет прав — база сама уберёт их позже */ }
+    return { ok: true, text };
   });
 
   app.post('/announcements', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['title', 'body'], properties: { title: { type: 'string', minLength: 1, maxLength: 120 }, body: { type: 'string', minLength: 1, maxLength: 2000 } } } } }, async (req) => {

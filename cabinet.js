@@ -573,17 +573,75 @@
     if (current === 'orders') renderOrders();
     if (current === 'profile' && curDoc) $('pFav').classList.toggle('liked', FAV.has(curDoc.id));
   }
-  /* ---------- дипломы и сертификаты врача (то, что видят пациенты на странице) ---------- */
+  /* ---------- дипломы и сертификаты врача (то, что видят пациенты на странице) ----------
+     Врач сам добавляет диплом: «+» → фото или PDF → название, где выдан, год → «Отправить на проверку».
+     Модератор HealKap проверяет; одобренный диплом появляется на странице врача. Записи, которые внёс HealKap, — тоже здесь. */
+  const DST = { pending: ['На проверке', 'wait'], approved: ['Одобрен — виден пациентам', 'ok'], rejected: ['Отклонён', 'bad'] };
+  let MYDIPL = [];
   async function loadDiplomas() {
     const box = $('diplList'); if (!box) return;
-    let d = null; try { const r = await fetch('/api/app/me/education', { credentials: 'same-origin' }); if (r.ok) d = await r.json(); } catch { }
-    if (!d) { box.innerHTML = '<div class="empty glass"><b>Нет связи с сервером</b><small>Проверьте интернет и откройте снова</small></div>'; return; }
-    const list = d.education || [];
-    box.innerHTML = (list.length ? list.map(x => `<div class="row frost"><span class="row-ico"><svg><use href="#i-folder"/></svg></span><span class="row-text"><b>${safe(x.title)}</b><small>${safe([x.place, x.year].filter(Boolean).join(' · '))}</small></span></div>`).join('')
-      : '<div class="empty glass"><b>Пока ничего нет</b><small>Дипломы и сертификаты добавляет HealKap после проверки документов</small></div>')
+    const get = u => fetch(u, { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).catch(() => null);
+    const [d, m] = await Promise.all([get('/api/app/me/education'), get('/api/app/me/diplomas')]);
+    if (!d || !m) { box.innerHTML = '<div class="empty glass"><b>Нет связи с сервером</b><small>Проверьте интернет и откройте снова</small></div>'; return; }
+    MYDIPL = m.items || [];
+    const hk = d.education || [];
+    const mine = MYDIPL.map((x, i) => `<div class="row frost dipl-row" data-dipl="${i}">
+        <span class="row-ico dipl-ph">${x.mime === 'application/pdf' ? '<svg><use href="#i-file"/></svg>' : `<img src="${x.url}" alt="" loading="lazy">`}</span>
+        <span class="row-text"><b>${safe(x.title)}</b><small>${safe([x.place, x.year].filter(Boolean).join(' · '))}</small>
+          <em class="dipl-st ${DST[x.status][1]}">${DST[x.status][0]}</em>${x.status === 'rejected' && x.note ? `<small class="dipl-note">Причина: ${safe(x.note)}</small>` : ''}</span>
+        <button class="dipl-del" data-dipl-del="${i}" aria-label="Удалить"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg></button></div>`).join('');
+    const fromHk = hk.map(x => `<div class="row frost"><span class="row-ico"><svg><use href="#i-folder"/></svg></span><span class="row-text"><b>${safe(x.title)}</b><small>${safe([x.place, x.year].filter(Boolean).join(' · '))}</small><em class="dipl-st ok">Добавлено HealKap</em></span></div>`).join('');
+    box.innerHTML = (mine || fromHk ? mine + fromHk
+      : '<div class="empty glass"><b>Пока ничего нет</b><small>Нажмите «+» вверху, чтобы добавить фото диплома или сертификата. После проверки HealKap он появится на вашей странице</small></div>')
       + `<p class="sh-note${d.verified ? ' ok' : ''}">${d.verified ? 'Документы проверены HealKap' : 'Документы ещё не проверены HealKap'}</p>`;
-    const c = $('cntDipl'); if (c) c.textContent = list.length || '';
+    const c = $('cntDipl'); if (c) c.textContent = (hk.length + MYDIPL.filter(x => x.status === 'approved').length) || '';
   }
+  // Новый диплом: файл выбран — показываем карточку с полями.
+  let diplPick = null;
+  function diplForm(f) {
+    diplPick = f;
+    const img = f.type.startsWith('image/'), url = img ? URL.createObjectURL(f) : '';
+    const box = $('diplNew'); box.hidden = false;
+    box.innerHTML = `<form class="pi frost dipl-form" id="diplForm" novalidate>
+        <div class="dipl-prev">${img ? `<img src="${url}" alt="">` : `<span class="row-ico"><svg><use href="#i-file"/></svg></span><b>${safe(f.name)}</b>`}</div>
+        <label class="pi-row"><span>Название</span><input name="title" maxlength="160" placeholder="Например, диплом врача-терапевта" required></label>
+        <label class="pi-row"><span>Где выдан</span><input name="place" maxlength="160" placeholder="Университет, центр, курс"></label>
+        <label class="pi-row"><span>Год</span><input name="year" inputmode="numeric" maxlength="4" placeholder="Например, 2015"></label>
+      </form>
+      <div class="dipl-btns"><button class="pill glass" type="button" id="diplCancel">Отмена</button><button class="pill glass primary" type="submit" form="diplForm">Отправить</button></div>
+      <p class="sh-note">Диплом проверит модератор HealKap. После одобрения он появится на вашей странице вместе с фото.</p>`;
+    box.scrollIntoView({ block: 'start' });
+  }
+  const diplClose = () => { const b = $('diplNew'); b.hidden = true; b.innerHTML = ''; diplPick = null; };
+  $('diplAdd')?.addEventListener('click', () => $('diplFile').click());
+  $('diplFile')?.addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) diplForm(f); });
+  document.addEventListener('click', async e => {
+    if (e.target.closest('#diplCancel')) return diplClose();
+    const del = e.target.closest('[data-dipl-del]');
+    if (del) {
+      const x = MYDIPL[+del.dataset.diplDel]; if (!x) return;
+      if (!confirm(`Удалить «${x.title}»?${x.status === 'approved' ? ' Он пропадёт с вашей страницы.' : ''}`)) return;
+      const r = await fetch(x.url, { method: 'DELETE', credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } }).catch(() => null);
+      toast(r && r.ok ? 'Удалено' : 'Не удалось удалить'); return loadDiplomas();
+    }
+    const row = e.target.closest('[data-dipl]');
+    if (row) { const x = MYDIPL[+row.dataset.dipl]; if (!x) return; if (x.mime === 'application/pdf') window.open(x.url, '_blank'); else openViewer({ src: x.url, cap: x.title }); }
+  });
+  document.addEventListener('submit', async e => {
+    if (e.target.id !== 'diplForm') return;
+    e.preventDefault();
+    const fd = new FormData(e.target), title = String(fd.get('title') || '').trim(), place = String(fd.get('place') || '').trim(), year = String(fd.get('year') || '').trim();
+    if (!title) return toast('Напишите название диплома');
+    if (year && !/^\d{4}$/.test(year)) return toast('Год — четыре цифры, например 2015');
+    if (!diplPick) return;
+    const btn = document.querySelector('[form=diplForm]'); btn.disabled = true;
+    const q = new URLSearchParams({ title, place, year });
+    const r = await fetch('/api/app/me/diplomas?' + q, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/octet-stream', 'x-hk-csrf': '1' }, body: diplPick }).catch(() => null);
+    btn.disabled = false;
+    if (r && r.ok) { diplClose(); toast('Отправлено на проверку HealKap'); return loadDiplomas(); }
+    const err = r ? (await r.json().catch(() => ({}))).error : '';
+    toast({ bad_media: 'Подходит фото или PDF до 10 МБ', too_many_diplomas: 'Слишком много дипломов: не больше 30', bad_year: 'Проверьте год' }[err] || 'Не удалось отправить. Попробуйте ещё раз');
+  });
   window.cabSync = sync;
   window.addEventListener('screen', e => {
     confirmCancel = rating = 0; ordCancel = null;

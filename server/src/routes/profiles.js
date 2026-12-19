@@ -1,5 +1,6 @@
 // Публичные страницы врачей и медцентров: поля страницы, фото и галерея, врачи медцентра.
 // Сейчас страницу заполняет владелец платформы в панели; позже эти же методы вызовет кабинет самого врача или медцентра.
+import { diplomaEdu } from './diplomas.js';
 import { audit, tx, HttpError, validateReason, ONLINE } from '../lib.js';
 import { sniff } from './hk-messages.js';
 import { AVATAR_URL } from './app-avatar.js';
@@ -121,7 +122,8 @@ export default async function (app) {
       `SELECT p.*, u.display_name, u.city,
               coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = p.user_id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') AS plan,
               (SELECT round(avg(rating)::numeric, 1) FROM reviews r WHERE r.profile_id = p.user_id AND r.status = 'published') AS rating,
-              (SELECT count(*)::int FROM reviews r WHERE r.profile_id = p.user_id AND r.status = 'published') AS reviews
+              (SELECT count(*)::int FROM reviews r WHERE r.profile_id = p.user_id AND r.status = 'published') AS reviews,
+              p.education || ${diplomaEdu('p', '/api/public/diplomas/')} AS edu_all
          FROM profiles p JOIN users u ON u.id = p.user_id WHERE lower(p.nick) = lower($1) AND p.published AND u.status = 'active'`, [req.params.nick])).rows[0];
     if (!p) throw new HttpError(404, 'not_found');
     const m = await media(db, p.user_id);
@@ -140,7 +142,7 @@ export default async function (app) {
     const reviews = (await db.query(`SELECT rating, left(body, 600) AS body, created_at FROM reviews WHERE profile_id = $1 AND status = 'published' ORDER BY created_at DESC LIMIT 20`, [p.user_id])).rows;
     reply.header('Cache-Control', 'public, max-age=60');
     return { kind: p.kind, nick: p.nick, name: p.display_name, plan: p.plan, verified: p.verified, celebrity: p.celebrity, specialty: p.specialty, specialtiesExtra: p.specialties_extra || [], city: p.city, experienceYears: p.experience_years,
-      bio: p.bio, address: p.address, phone: p.public_phone, hours: p.hours, languages: p.languages, education: p.education, services: p.services,
+      bio: p.bio, address: p.address, phone: p.public_phone, hours: p.hours, languages: p.languages, education: p.edu_all, services: p.services,
       rating: p.rating ? Number(p.rating) : null, reviewsCount: p.reviews, reviews,
       avatar: m.find((x) => x.kind === 'avatar')?.url ?? null, gallery: m.filter((x) => x.kind === 'gallery').map((x) => x.url), staff, clinics };
   });
@@ -155,7 +157,7 @@ export default async function (app) {
     const rows = (await db.query(
       `WITH cur AS (SELECT DISTINCT ON (user_id) user_id, plan_id FROM subscriptions WHERE effective_at <= now() ORDER BY user_id, effective_at DESC),
             rv AS (SELECT profile_id, count(*)::int n, round(avg(rating)::numeric, 1)::float avg FROM reviews WHERE status = 'published' GROUP BY profile_id)
-       SELECT p.user_id AS id, p.kind, u.display_name AS name, u.city, ${ONLINE('u')} AS online, p.nick, p.specialty, p.specialties_extra, p.experience_years, p.address, p.public_phone, p.hours, p.bio, p.education,
+       SELECT p.user_id AS id, p.kind, u.display_name AS name, u.city, ${ONLINE('u')} AS online, p.nick, p.specialty, p.specialties_extra, p.experience_years, p.address, p.public_phone, p.hours, p.bio, p.education || ${diplomaEdu('p', '/api/app/diplomas/')} AS education,
               p.verified, p.celebrity, coalesce(cur.plan_id, 'free') AS plan, coalesce(rv.n, 0) AS reviews, coalesce(rv.avg, 0) AS rating,
               ${AVATAR_URL('u')} AS avatar,
               CASE WHEN p.kind = 'clinic' THEN (SELECT coalesce(array_agg(s.doctor_id), '{}') FROM clinic_staff s JOIN users du ON du.id = s.doctor_id AND du.status = 'active' WHERE s.clinic_id = p.user_id) END AS staff

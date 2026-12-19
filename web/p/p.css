@@ -83,3 +83,6 @@ html.platform-bg,html.platform-bg body{background:var(--platform-bg) !important;
 html:not(#_a):not(#_b):not(#_c):not(.hk-blur) *,html:not(#_a):not(#_b):not(#_c):not(.hk-blur) *::before,html:not(#_a):not(#_b):not(#_c):not(.hk-blur) *::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 /* Оформление как в настройках iPhone: сплошной фон (картинка фона не показывается) */
 html:not(#_i1):not(#_i2),html:not(#_i1):not(#_i2) body{background:var(--ios-bg)!important}
+/* дипломы с фото документа */
+.dipl-ph{overflow:hidden;padding:0}
+.dipl-ph img{width:100%;height:100%;object-fit:cover;display:block}

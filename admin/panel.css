@@ -882,3 +882,14 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .lk-step { position:relat
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .lk-step::before { content:''; position:absolute; left:50%; top:50%; width:16px; height:16px; transform:translate(-50%, -50%); pointer-events:none;
   background:linear-gradient(#fff, #fff) center / 16px 2px no-repeat, linear-gradient(#fff, #fff) center / 2px 16px no-repeat; border-radius:1px; }
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .lk-step[aria-label="Меньше"]::before { background:linear-gradient(#fff, #fff) center / 16px 2px no-repeat; }
+/* iPhone (iOS 26): Safari сам слегка размывает полосу под строкой состояния у страниц, которые прокручиваются целиком.
+   Круглые кнопки шапки попадали в эту полосу и выглядели мутными. В шапке нет логотипа: заголовок и кнопки — одной строкой,
+   и на телефоне эта строка опущена ниже полосы размытия. */
+@media (max-width:440px) {
+  header.top h1, header.top .owner-name { order:0 !important; flex:1 1 auto !important; min-width:0; font-size:24px !important; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  header.top .top-acts { order:1; align-self:center; }
+  header.top { flex-wrap:nowrap !important; }
+}
+@media (hover:none) and (pointer:coarse) and (orientation:portrait) {
+  header.top, .top { padding-top:calc(env(safe-area-inset-top) + 48px) !important; }
+}
