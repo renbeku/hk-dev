@@ -927,6 +927,13 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .modal-head .top-btn::aft
   -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite:xor;
   mask:linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
 
-/* Статусы (Онлайн / Отключена, Одобрено / Отклонено …): цвета платформы — зелёный #27EC43 и красный #E70D0D, сплошной заливкой. */
-html:not(#_s1):not(#_s2) .status.green, html:not(#_s1):not(#_s2) .badge.green { background:var(--hk-green) !important; color:#03210a !important; font-weight:700; }
-html:not(#_s1):not(#_s2) .status.red, html:not(#_s1):not(#_s2) .badge.red { background:var(--hk-danger) !important; color:#fff !important; font-weight:700; }
+/* Статусы (Онлайн / Отключена, Одобрено / Отклонено …) — в стиле HealKap Glass: прозрачная капсула, обводка 1.5 px
+   и текст цветом платформы (зелёный #27EC43, красный #E70D0D, синий #0D8AF7); обычный статус — белая обводка с бликами. */
+html:not(#_s1):not(#_s2) :is(.status, .badge) { position:relative; background:transparent !important; color:#fff !important; font-weight:600; --rim:var(--g-rim-s); }
+html:not(#_s1):not(#_s2) :is(.status, .badge)::after { content:''; position:absolute; inset:0; border-radius:inherit; padding:1px; pointer-events:none; background:var(--rim);
+  -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+html:not(#_s1):not(#_s2) :is(.status, .badge).green { color:var(--hk-green) !important; --rim:linear-gradient(var(--hk-green), var(--hk-green)); }
+html:not(#_s1):not(#_s2) :is(.status, .badge).red { color:var(--hk-danger) !important; --rim:linear-gradient(var(--hk-danger), var(--hk-danger)); }
+html:not(#_s1):not(#_s2) :is(.status, .badge).gold { color:var(--hk-accent) !important; --rim:linear-gradient(var(--hk-accent), var(--hk-accent)); }
+html:not(#_s1):not(#_s2) :is(.status, .badge):is(.green, .red, .gold)::after { padding:1.5px; }
