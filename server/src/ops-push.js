@@ -7,11 +7,21 @@ import { pushToUsers } from './push.js';
 import { monitorSnapshot } from './routes/monitor.js';
 import { actionRu } from './action-ru.js';
 
-/** Суперадмины, у которых на телефоне включены уведомления панели. */
-async function owners(db) {
+/** Суперадмины, у которых на телефоне включены уведомления панели и не отключён этот вид (шестерёнка в «Уведомлениях»). */
+async function owners(db, kind) {
   return (await db.query(`SELECT DISTINCT u.id FROM panel_push_subscriptions s JOIN users u ON u.id = s.user_id
-     WHERE u.status = 'active' AND u.role = 'superadmin'`)).rows.map((r) => r.id);
+     WHERE u.status = 'active' AND u.role = 'superadmin'
+       AND NOT EXISTS (SELECT 1 FROM panel_push_prefs p WHERE p.user_id = u.id AND $1 = ANY(p.off))`, [kind])).rows.map((r) => r.id);
 }
+
+/** Виды push только для владельца: ключ → подпись в настройках. */
+export const OWNER_KINDS = [
+  ['ops_alerts', 'Сбои и нагрузка сервера', 'База, диск, память, процессор, ошибки, резервные копии.'],
+  ['ops_restart', 'Перезапуск и падение сервера', 'Сколько сервер не работал.'],
+  ['ops_changes', 'Изменения других админов', 'Блокировки, тарифы, модерация, настройки.'],
+  ['ops_security', 'Безопасность', 'Неудачный вход, восстановление доступа, консоль, скачивание копий.'],
+];
+const SECURITY = ['recovery.start', 'recovery.complete', 'key.added', 'owner.init', 'console.open', 'console.file', 'console.download', 'backup.download', 'audit.export'];
 const send = (app, ids, msg) => pushToUsers(app, ids, { ...msg, kind: 'panel' }, { table: 'panel_push_subscriptions' });
 
 // ---- Сбои и нагрузка ----
@@ -27,7 +37,7 @@ const CRIT_REPEAT = 3600e3;    // срочное, если не уходит, н
 export const opsState = { alerts: new Map(), first: true, auditId: null };
 
 export async function opsAlertsTick(app, snapshot = monitorSnapshot) {
-  const ids = await owners(app.db);
+  const ids = await owners(app.db, 'ops_alerts');
   if (!ids.length) { opsState.alerts.clear(); opsState.first = true; return; }
   const m = await snapshot(app);
   const cur = new Map(m.alerts.filter((a) => a.level !== 'info').map((a) => [a.code, a]));
@@ -62,7 +72,6 @@ const ALWAYS = ['recovery.start', 'recovery.complete', 'key.added', 'owner.init'
 
 export async function opsAuditTick(app) {
   const { db } = app;
-  const ids = await owners(db);
   if (opsState.auditId === null) { // первый проход: только запоминаем, докуда журнал уже прочитан
     opsState.auditId = (await db.query('SELECT coalesce(max(id), 0)::bigint AS id FROM audit_log')).rows[0].id;
     return;
@@ -76,10 +85,12 @@ export async function opsAuditTick(app) {
      ORDER BY l.id LIMIT 200`, [opsState.auditId, QUIET, ALWAYS])).rows;
   const last = (await db.query('SELECT coalesce(max(id), 0)::bigint AS id FROM audit_log')).rows[0].id;
   opsState.auditId = rows.length === 200 ? rows[rows.length - 1].id : last;
-  if (!ids.length || !rows.length) return;
-  for (const uid of ids) {
+  if (!rows.length) return;
+  const sec = new Set(await owners(db, 'ops_security')), chg = new Set(await owners(db, 'ops_changes'));
+  const isSec = (r) => r.result !== 'ok' || SECURITY.includes(r.action);
+  for (const uid of new Set([...sec, ...chg])) {
     // Свои действия владельцу не присылаем; неудачный вход присылаем всегда — кто-то мог пытаться войти под его именем.
-    const mine = rows.filter((r) => r.actor_id !== uid || r.result !== 'ok');
+    const mine = rows.filter((r) => (r.actor_id !== uid || r.result !== 'ok') && (isSec(r) ? sec.has(uid) : chg.has(uid)));
     if (!mine.length) continue;
     const line = (r) => r.result !== 'ok' ? `Неудачная попытка: ${actionRu(r.action).toLowerCase()}${r.who ? ' — ' + r.who : ''}` : `${r.who || 'Система'}: ${actionRu(r.action)}`;
     if (mine.length <= 3) {
@@ -109,7 +120,7 @@ export async function bootReport(app) {
   const msg = r.value?.clean
     ? { title: 'Сервер перезапущен', body: `Штатный перезапуск (обновление или команда). Сервер не работал около ${min} мин. Сейчас всё работает.`, tag: 'ops-boot', open: 'monitor' }
     : { title: 'Сбой: сервер падал', body: `Сервер остановился аварийно и не отвечал около ${min} мин. Сейчас он снова работает. Проверьте «Мониторинг».`, tag: 'ops-boot', open: 'monitor' };
-  const ids = await owners(db);
+  const ids = await owners(db, 'ops_restart');
   if (ids.length) await send(app, ids, msg);
   return msg;
 }

@@ -201,6 +201,21 @@ test('push владельцу: сбои и нагрузка, изменения 
   assert.equal(crash.title, 'Сбой: сервер падал'); assert.match(crash.body, /около 7 мин/);
   assert.deepEqual(got().map((x) => x.title), ['Сервер перезапущен', 'Сбой: сервер падал']);
 
+  // Шестерёнка: отключённые виды не приходят.
+  const pr = (await owner.get('/api/panel/push/prefs')).json;
+  assert.deepEqual(pr.groups.map((g) => g.title), ['Заявки на проверку', 'Сервер и панель']);
+  assert.ok(pr.groups.flatMap((g) => g.items).every((i) => i.on), 'по умолчанию включено всё');
+  assert.equal((await owner.put('/api/panel/push/prefs', { off: ['evil'] })).json.error, 'bad_kind');
+  assert.equal((await owner.put('/api/panel/push/prefs', { off: ['ops_restart', 'ops_changes'] })).status, 200);
+  assert.equal((await owner.get('/api/panel/push/prefs')).json.groups[1].items.find((i) => i.key === 'ops_restart').on, false);
+  sentTo.length = 0;
+  await bootReport(app);
+  await audit(db, { actor: { id: adminId, role: 'admin' }, action: 'account.block', targetType: 'user', targetId: adminId });
+  await audit(db, { action: 'panel.login', result: 'failed' });
+  await opsAuditTick(app);
+  assert.deepEqual(got().map((x) => x.title), ['Безопасность: неудачный вход'], 'перезапуск и изменения выключены, безопасность — нет');
+  await owner.put('/api/panel/push/prefs', { off: [] });
+
   // Пробное уведомление: только при подписке.
   assert.equal((await owner.post('/api/panel/push/test', {})).status, 200);
   assert.equal((await owner.post('/api/panel/push/unsubscribe', { endpoint: sub.endpoint })).status, 200);

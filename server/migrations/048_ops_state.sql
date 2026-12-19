@@ -5,3 +5,10 @@ CREATE TABLE ops_state (
   value jsonb NOT NULL,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Какие push панели человек отключил у себя (шестерёнка в «Уведомлениях» панели). По умолчанию включено всё.
+CREATE TABLE panel_push_prefs (
+  user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  off text[] NOT NULL DEFAULT '{}' CHECK (cardinality(off) <= 40),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);

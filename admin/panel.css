@@ -893,3 +893,20 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .lk-step[aria-label="Ме
 @media (hover:none) and (pointer:coarse) and (orientation:portrait) {
   header.top, .top { padding-top:calc(env(safe-area-inset-top) + 48px) !important; }
 }
+
+/* Шестерёнка в «Уведомлениях» и настройки уведомлений: переключатели видов push. */
+.modal-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.modal-head h2 { margin:0; }
+.ps-title { font-size:13px; font-weight:600; text-transform:uppercase; letter-spacing:.4px; color:var(--muted); margin:18px 4px 6px; }
+.ps-list { border:1px solid rgba(255,255,255,.2); border-radius:20px; overflow:hidden; }
+.ps-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px; cursor:pointer; }
+.ps-row + .ps-row { border-top:1px solid rgba(255,255,255,.12); }
+.ps-row b { display:block; font-weight:500; font-size:16px; color:var(--text); }
+.ps-row small { display:block; color:var(--muted); font-size:13px; margin-top:2px; line-height:1.3; }
+.sw { position:relative; flex:0 0 auto; width:51px; height:31px; }
+.sw input { position:absolute; inset:0; opacity:0; margin:0; cursor:pointer; }
+.sw i { position:absolute; inset:0; border-radius:16px; background:rgba(255,255,255,.16); transition:background .2s; pointer-events:none; }
+.sw i::after { content:''; position:absolute; top:2px; left:2px; width:27px; height:27px; border-radius:50%; background:#fff; transition:transform .2s; }
+.sw input:checked + i { background:var(--hk-green); }
+.sw input:checked + i::after { transform:translateX(20px); }
+.sw input:focus-visible + i { outline:2px solid var(--hk-accent); outline-offset:2px; }
