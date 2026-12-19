@@ -1885,3 +1885,5 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5):not(#_b1) #screen-chat .m
 .dipl-btns{display:flex;gap:10PX;margin:12PX 0 6PX}
 .dipl-btns>*{flex:1;justify-content:center}
 #screen-diplomas .scroll{padding-bottom:120PX}
+/* Надпись «HealKap» вверху ленты — крупнее */
+#screen-feed .topbar .logo{font-size:34PX!important;line-height:40PX!important;letter-spacing:-.4PX}
