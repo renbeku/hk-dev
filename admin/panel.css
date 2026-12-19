@@ -882,3 +882,9 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .lk-step { position:relat
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .lk-step::before { content:''; position:absolute; left:50%; top:50%; width:16px; height:16px; transform:translate(-50%, -50%); pointer-events:none;
   background:linear-gradient(#fff, #fff) center / 16px 2px no-repeat, linear-gradient(#fff, #fff) center / 2px 16px no-repeat; border-radius:1px; }
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .lk-step[aria-label="Меньше"]::before { background:linear-gradient(#fff, #fff) center / 16px 2px no-repeat; }
+/* iPhone (iOS 26): Safari сам слегка размывает полосу под строкой состояния у страниц, которые прокручиваются целиком.
+   Логотип и круглые кнопки шапки попадали в эту полосу и выглядели мутными (при оттягивании вниз — чёткими).
+   Шапка опущена ниже этой полосы. */
+@media (hover:none) and (pointer:coarse) and (orientation:portrait) {
+  header.top, .top { padding-top:calc(env(safe-area-inset-top) + 50px) !important; }
+}
