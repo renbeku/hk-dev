@@ -763,7 +763,7 @@
   const recSignal = kind => { const c = kind === 'stop' ? recChat : active; if (!c || !c.srv || !c.sid) return; recChat = kind === 'stop' ? null : c;
     srvApi('POST', `/app/chats/${c.sid}/typing`, { kind }).catch(() => {}); };
   async function startRec() {
-    $('phone').classList.add('recording');
+    $('phone').classList.add('recording'); $('phone').classList.remove('rec-locked');
     recStart = Date.now(); $('recTime').textContent = '0:00';
     recSignal('voice'); let sig = Date.now();
     recTimer = setInterval(() => { $('recTime').textContent = mmss((Date.now() - recStart) / 1000); if (Date.now() - sig > 2500) { sig = Date.now(); recSignal('voice'); } }, 250);
@@ -771,6 +771,7 @@
     chunks = []; rec = null;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!isRecording()) { stream.getTracks().forEach(t => t.stop()); stream = null; return; }   // отпустили, пока спрашивали микрофон
       rec = new MediaRecorder(stream);
       rec.ondataavailable = e => chunks.push(e.data);
       rec.start();
@@ -779,7 +780,7 @@
   function stopRec(send) {
     clearInterval(recTimer);
     if (!send) recSignal('stop'); else recChat = null;   // после отправки сервер снимет «записывает» сам
-    $('phone').classList.remove('recording'); sendBtn.classList.remove('rec');
+    $('phone').classList.remove('recording', 'rec-locked', 'rec-pull'); sendBtn.classList.remove('rec'); holdRec = null;
     const dur = Math.max(1, Math.round((Date.now() - recStart) / 1000));
     const finish = src => {
       if (send && isSrv()) {
@@ -795,10 +796,41 @@
     } else finish(null);
   }
   const isRecording = () => $('phone').classList.contains('recording');
-  sendBtn.addEventListener('click', () => {
-    if (isRecording()) return stopRec(true);
-    if (input.value.trim()) return sendText();
+  /* Голосовое как в iMessage: нажал и держишь микрофон — идёт запись, отпустил — отправилось.
+     Чтобы не держать: не отпуская, потянуть палец вверх к замку — запись закрепляется, дальше отправка кнопкой ➤ или удаление корзиной.
+     Совсем короткое касание (меньше 0,4 с) записью не считается. */
+  let holdRec = null, lockedNow = false;   // lockedNow: «клик» сразу после закрепления записи — не отправка
+  sendBtn.addEventListener('pointerdown', e => {
+    lockedNow = false;
+    if (input.value.trim() || isRecording() || (e.pointerType === 'mouse' && e.button)) return;
+    e.preventDefault();
+    try { sendBtn.setPointerCapture(e.pointerId); } catch {}
+    holdRec = { id: e.pointerId, y: e.clientY, t: Date.now() };
+    window.hkHaptic && window.hkHaptic('medium');
     startRec();
+  });
+  sendBtn.addEventListener('pointermove', e => {
+    if (!holdRec || e.pointerId !== holdRec.id) return;
+    const up = Math.max(0, holdRec.y - e.clientY);
+    $('recLock').style.setProperty('--pull', Math.min(1, up / 70).toFixed(2));
+    $('phone').classList.toggle('rec-pull', up > 6);
+    if (up >= 70) {   // дотянул до замка — запись без рук
+      holdRec = null; lockedNow = true; $('phone').classList.add('rec-locked'); $('phone').classList.remove('rec-pull');
+      window.hkHaptic && window.hkHaptic('success');
+    }
+  });
+  const holdEnd = e => {
+    if (!holdRec || e.pointerId !== holdRec.id) return;
+    const short = Date.now() - holdRec.t < 400; holdRec = null;
+    if (!isRecording()) return;
+    if (short) { stopRec(false); toast('Удерживайте микрофон, чтобы записать'); return; }
+    stopRec(true);
+  };
+  sendBtn.addEventListener('pointerup', holdEnd); sendBtn.addEventListener('pointercancel', holdEnd);
+  sendBtn.addEventListener('click', () => {
+    if (lockedNow) { lockedNow = false; return; }
+    if (isRecording()) { if ($('phone').classList.contains('rec-locked')) stopRec(true); return; }
+    if (input.value.trim()) return sendText();
   });
   $('recCancel').addEventListener('click', () => { stopRec(false); toast('Запись удалена'); });
 

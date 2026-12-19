@@ -2006,3 +2006,18 @@ html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) :is(.
   left:16PX!important;right:auto!important}
 .call-pip{right:auto!important;left:16PX;display:none!important}
 html.can-pip .call.connected.remote-video:not(.mini):not(.ui-hidden) .call-pip{display:grid!important}
+
+/* ===== Голосовое: держишь микрофон — запись, отпустил — отправлено; потянул вверх к замку — запись без рук =====
+   Над микрофоном — стеклянная капсула с замком и стрелкой вверх (HealKap Glass), видна только пока держишь палец. */
+#screen-chat .composer #sendBtn{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.rec-lock{position:absolute;right:var(--rl-r,10PX);bottom:calc(100% + 12PX);width:46PX;height:92PX;border-radius:999PX;z-index:7;
+  display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:14PX 0 12PX;box-sizing:border-box;color:#fff;
+  background:rgba(28,28,30,.72);-webkit-backdrop-filter:blur(20PX) saturate(150%);backdrop-filter:blur(20PX) saturate(150%);
+  box-shadow:inset 0 0 0 1PX rgba(255,255,255,.18),inset 0 1PX 0 rgba(255,255,255,.22);
+  opacity:0;transform:translateY(12PX) scale(.9);pointer-events:none;transition:opacity .2s ease,transform .2s ease}
+.rec-lock svg{width:20PX;height:20PX}
+.rec-lock .rl-up{transform:rotate(180deg);opacity:.75;animation:hkLockUp 1.2s ease-in-out infinite}
+.phone.recording:not(.rec-locked) .rec-lock{opacity:1;transform:translateY(calc(var(--pull,0) * -16PX)) scale(1)}
+.phone.rec-pull .rec-lock .rl-lock{color:var(--hk-accent)}
+@keyframes hkLockUp{0%,100%{transform:rotate(180deg) translateY(0)}50%{transform:rotate(180deg) translateY(4PX)}}
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) .phone.recording:not(.rec-locked) #screen-chat .composer #sendBtn{transform:scale(1.22);transition:transform .18s ease}
