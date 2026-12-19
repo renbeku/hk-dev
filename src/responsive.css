@@ -1538,8 +1538,8 @@ select.mf-in option{color:#000}
 .mp-peer.inc .mp-btn{flex:1}
 .mp-st{text-align:right;font-size:13.5PX}
 .mp-btn{flex:none;height:34PX;padding:0 14PX;border:0;border-radius:999PX;background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:14PX;font-weight:600}
-.mp-btn.ok{background:var(--hk-accent)}
-.mp-btn.danger{background:rgba(var(--hk-danger-rgb),.85)}
+.mp-btn.ok{background:var(--hk-btn)}
+.mp-btn.danger{background:rgba(var(--hk-btn-red-rgb),.85)}
 .mp-btn:disabled{opacity:.5}
 .mp-st{font-style:normal;font-weight:600}
 .mp-st.wait{color:#ffd27a}.mp-st.off{color:var(--hk-danger)}
@@ -1926,9 +1926,9 @@ html:not(#_c1):not(#_c2) .me-tag{color:#fff!important;background:rgba(var(--hk-a
 
 /* Синие и красные кнопки — как в iOS 26 (Liquid Glass, «цветное стекло»): полупрозрачная цветная заливка, светлый блик сверху,
    светящаяся кромка и лёгкое внутреннее свечение. Без внешней тени. Кромка — через ::after с маской, если у кнопки он свободен. */
-/* Цвет синих кнопок — #0074B7. Прозрачность — как у блоков и «облачков» чата: без фото кнопка плотная,
+/* Цвет синих кнопок — #0372E1, красных — #C51515 (только кнопки; остальной синий и красный платформы прежние). Прозрачность синих — как у блоков и «облачков» чата: без фото кнопка плотная,
    с фото-фоном заливка следует ползунку «Затемнение блоков» (--pm-a): от 40 % при 0 до 100 % при 100. */
-:root{--hk-btn:#0074B7;--hk-btn-rgb:0,116,183;--btn-a:.94}
+:root{--hk-btn:#0372E1;--hk-btn-rgb:3,114,225;--hk-btn-red:#C51515;--hk-btn-red-rgb:197,21,21;--btn-a:.94}
 :root.platform-photo{--btn-a:calc(.4 + var(--pm-a)*.6)}
 html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.au-cta,.st-btn.st-blue,.pd-buy,.appt-btn.blue.ct-main:not(:disabled),.appt-btn.blue.ct-go,.ct-done .appt-btn.blue,.pill.primary,.bk-ok,.sh-form button:not(:disabled),.appt-btn.danger.filled,.st-btn.st-red){
   --c:var(--hk-btn-rgb);--ba:var(--btn-a);
@@ -1937,12 +1937,13 @@ html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.au-cta,.st
   -webkit-backdrop-filter:blur(14PX) saturate(1.8)!important;backdrop-filter:blur(14PX) saturate(1.8)!important;
   color:#fff!important;font-weight:600;text-shadow:0 .5PX 1PX rgba(0,0,0,.18);
   transition:transform .18s cubic-bezier(.32,.72,0,1),filter .18s}
-html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.appt-btn.danger.filled,.st-btn.st-red){--c:var(--hk-danger-rgb);--ba:.94}
+/* :not(#_r) — сильнее общего правила выше (там :is с более длинными селекторами), иначе красные кнопки красились синим */
+html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.appt-btn.danger.filled,.st-btn.st-red):not(#_r){--c:var(--hk-btn-red-rgb);--ba:.94}
 html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.au-cta,.st-btn.st-blue,.pd-buy,.appt-btn.blue,.pill.primary,.bk-ok,.sh-form button,.appt-btn.danger.filled,.st-btn.st-red):not(:disabled):active{transform:scale(.96);filter:brightness(1.15) saturate(1.1)}
 /* круглые: отправить в чате, завершить звонок */
 html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(#screen-chat .composer .c-btn.is-send,.c-btn.is-send){
   background:radial-gradient(120% 110% at 50% -30%,rgba(255,255,255,.45) 0%,rgba(255,255,255,0) 60%),linear-gradient(180deg,rgba(var(--hk-btn-rgb),calc(var(--btn-a)*.9)),rgba(var(--hk-btn-rgb),calc(var(--btn-a)*.7)))!important;
   box-shadow:inset 0 1PX 0 rgba(255,255,255,.5),inset 0 0 0 1PX rgba(255,255,255,.18)!important}
 html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .call-actions .ca.end svg{
-  background:radial-gradient(120% 110% at 50% -30%,rgba(255,255,255,.45) 0%,rgba(255,255,255,0) 60%),linear-gradient(180deg,rgba(var(--hk-danger-rgb),.85),rgba(var(--hk-danger-rgb),.65))!important;
+  background:radial-gradient(120% 110% at 50% -30%,rgba(255,255,255,.45) 0%,rgba(255,255,255,0) 60%),linear-gradient(180deg,rgba(var(--hk-btn-red-rgb),.85),rgba(var(--hk-btn-red-rgb),.65))!important;
   box-shadow:inset 0 1PX 0 rgba(255,255,255,.5),inset 0 0 0 1PX rgba(255,255,255,.18)!important}
