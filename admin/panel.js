@@ -604,7 +604,7 @@ async function pgHome(el) {
   el.append(h('div', { class: 'card' }, h('div', { class: 'row sp', style: 'align-items:flex-start;flex-wrap:nowrap;gap:12px' },
       h('div', {}, h('h2', {}, 'Работа платформы'), h('p', { class: 'muted', style: 'margin:0 0 6px' }, 'За последние 14 дней')),
       h('div', { class: 'statusbox' }, pill(platformOff(d) ? 'Отключена' : d.maintenance.enabled ? 'Обслуживание' : 'Онлайн', platformOff(d) || d.maintenance.enabled ? 'red' : 'green'), h('div', { class: 'muted' }, platformOff(d) ? 'Платформа отключена для пользователей' : d.maintenance.enabled ? 'Режим обслуживания включён' : 'Работает в штатном режиме'))),
-    [['Новые профили', d.charts.profiles, '#0D8AF7'], ['Записи на приём', d.charts.appointments, '#27EC43'], ['Новые отзывы', d.charts.reviews, '#f0b46a']].map(([t, rows, c]) =>
+    [['Новые профили', d.charts.profiles, '#0D8AF7'], ['Записи на приём', d.charts.appointments, '#27EC43'], ['Новые отзывы', d.charts.reviews, '#FFFFFF']].map(([t, rows, c]) =>
       h('div', { class: 'chart' }, h('div', { class: 'row sp' }, h('span', { class: 'muted' }, t), h('b', {}, rows.reduce((a, x) => a + x.n, 0))), spark(rows, c)))));
   if (d.pendingRecovery) el.append(h('div', { class: 'banner red' }, 'Есть заявка на восстановление доступа. Если это не вы, отмените её в разделе «Безопасность».'));
   el.append(h('div', { class: 'grid' }, [['Новые профили за 7 дней', d.stats.newProfiles7d], ['Опубликованные отзывы', d.stats.publishedReviews], ['Открытые жалобы', d.stats.openComplaints], ['Заявки на проверку', d.verificationRequests], ['Новые регистрации', d.pendingRegistrations, 'registrations']].map(([t, n, sub]) => sub
