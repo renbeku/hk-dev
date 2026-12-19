@@ -48,7 +48,7 @@ export default async function (app) {
   async function chatPush(req, peerId, chatId, m) {
     try {
       const icon = (await db.query(`SELECT ${AVATAR_URL('u')} AS a FROM users u WHERE u.id = $1`, [req.auth.user.id])).rows[0]?.a || null;
-      await pushToUsers(app, [peerId], { title: careName(req.auth.user.display_name, req.auth.user.role) || 'HealKap', body: '', tag: 'chat-' + chatId + '-' + m.id, open: 'chat:' + chatId, icon, kind: 'chat', group: 'chat-' + chatId });
+      await pushToUsers(app, [peerId], { title: careName(req.auth.user.display_name, req.auth.user.role) || 'HealKap', body: '', tag: 'chat-' + chatId + '-' + m.id, open: 'chat:' + chatId, icon, kind: 'chat', group: 'chat-' + chatId }, { pref: 'chat' });
     } catch (e) { app.log.warn({ err: e.message }, 'chat push'); }
   }
 

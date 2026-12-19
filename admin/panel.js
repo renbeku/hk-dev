@@ -1499,7 +1499,7 @@ function lookCard(s) {
     }));
   };
   const draw = () => {
-    tabs.replaceChildren(...Object.entries(T).map(([k, o]) => h('button', { class: 'chip ' + (k === cur ? 'on' : ''), type: 'button', onclick: () => { cur = k; draw(); } }, o.name)));
+    tabs.replaceChildren(...Object.entries(T).map(([k, o]) => h('button', { class: 'chip ' + (k === cur ? 'on' : ''), type: 'button', onclick: () => { if (k !== cur && dirty()) { revert(); toast('Несохранённые изменения ползунков отменены'); } cur = k; draw(); } }, o.name)));
     hint.textContent = T[cur].hint;
     const u = T[cur].get();
     empty.hidden = IMG.test(u); none.disabled = !IMG.test(u);
@@ -1544,36 +1544,48 @@ function lookCard(s) {
       range.style.setProperty('--p', pos(x)); if (auto) auto.classList.toggle('on', isAuto);
     };
     const show = (v) => { L()[o.key] = v; paint(v); applyHere(o.key, v); paintMock(); };
-    let saved = {};   // сохранённое значение по местам — для отката при ошибке
-    const save = async (v) => {
-      const target = cur, before = saved[target] !== undefined ? saved[target] : L()[o.key];
-      show(v); if (v === before) return;
-      if (await act(() => api('PUT', '/settings/look', { target, [o.key]: v }), `${o.title}: ${v === null ? 'авто' : o.fmt(v)} — ${T[target].name.toLowerCase()}`)) {
-        saved[target] = v; if (target === 'panel') state.me[o.key] = v;
-      } else { looks[target][o.key] = before; if (target === cur) show(before); }
-    };
-    let tmr = 0;
-    const step = (d) => { const v = Math.max(0, Math.min(o.max, (L()[o.key] ?? o.autoAt) + d)); show(v); clearTimeout(tmr); tmr = setTimeout(() => save(v), 600); };
-    range.addEventListener('input', () => show(Number(range.value)));
-    range.addEventListener('change', () => save(Number(range.value)));
+    // Ползунок только меняет образец: на сервер уходит по кнопке «Сохранить» под ползунками —
+    // чтобы случайное касание при прокрутке ничего не меняло.
+    const save = (v) => { const p = pend(); if (!(o.key in p.orig)) p.orig[o.key] = L()[o.key]; show(v); p.vals[o.key] = v; if (p.vals[o.key] === p.orig[o.key]) { delete p.vals[o.key]; delete p.orig[o.key]; } paintSave(); };
+    const step = (d) => save(Math.max(0, Math.min(o.max, (L()[o.key] ?? o.autoAt) + d)));
+    range.addEventListener('input', () => save(Number(range.value)));
     const el = h('div', { class: 'lk-sl' },
       h('div', { class: 'lk-sl-h' }, h('span', {}, o.title), auto ? h('span', { class: 'lk-sl-r' }, auto, val) : val),
       h('div', { class: 'lk-sl-row' }, h('button', { class: 'btn sm lk-step', type: 'button', 'aria-label': 'Меньше', onclick: () => step(-o.step) }, '−'), h('div', { class: 'lk-track' }, bub, range, scale),
         h('button', { class: 'btn sm lk-step', type: 'button', 'aria-label': 'Больше', onclick: () => step(o.step) }, '+')),
       o.note ? h('p', { class: 'muted lk-sl-note' }, o.note) : null);
-    sliders.push({ refresh: () => { saved = {}; paint(L()[o.key]); } });
+    sliders.push({ key: o.key, show, refresh: () => paint(L()[o.key]) });
     return el;
+  };
+  // Несохранённые изменения ползунков выбранного места: vals — новые значения, orig — какими были.
+  const pending = {};
+  const pend = () => (pending[cur] = pending[cur] || { vals: {}, orig: {} });
+  const dirty = () => Object.keys(pend().vals).length > 0;
+  const saveBtn = h('button', { class: 'btn primary', type: 'button' }, 'Сохранить');
+  const undoBtn = h('button', { class: 'btn', type: 'button' }, 'Отменить');
+  const saveRow = h('div', { class: 'row lk-save' }, saveBtn, undoBtn);
+  const paintSave = () => { const d = dirty(); saveBtn.disabled = !d; undoBtn.disabled = !d; saveRow.classList.toggle('off', !d); };
+  const revert = () => { const p = pend(); for (const [k, v] of Object.entries(p.orig)) { const sl = sliders.find((x) => x.key === k); L()[k] = v; if (sl) sl.show(v); } pending[cur] = { vals: {}, orig: {} }; paintSave(); };
+  undoBtn.onclick = revert;
+  saveBtn.onclick = async () => {
+    const target = cur, p = pend(), body = { target, ...p.vals };
+    saveBtn.disabled = true;
+    if (await act(() => api('PUT', '/settings/look', body), 'Сохранено — ' + T[target].name.toLowerCase())) {
+      if (target === 'panel') Object.assign(state.me, p.vals);
+      pending[target] = { vals: {}, orig: {} };
+    }
+    paintSave();
   };
   const scrimS = slider({ key: 'scrim', title: 'Затемнение фона', max: 100, step: 5, auto: true, autoAt: 45, fmt: (v) => v + ' %', marks: [0, 25, 50, 75, 100],
     note: 'Тёмный слой поверх фото, чтобы текст читался. «Авто» — по яркости фото.' });
   const dimS = slider({ key: 'dim', title: 'Затемнение блоков', max: 100, step: 5, fmt: (v) => v + ' %', marks: [0, 25, 50, 75, 100] });
   const blurS = slider({ key: 'blur', title: 'Размытие под блоками', max: 40, step: 2, fmt: (v) => (v ? v + ' px' : 'Выкл.'), marks: [0, 10, 20, 30, 40] });
-  draw();
+  draw(); paintSave();
   loadGal();
   return h('div', { class: 'card lk' }, h('h2', {}, 'Фон и блоки'), tabs, hint, pv,
     h('div', { class: 'lk-gal-h' }, h('b', {}, 'Галерея фонов'), none), h('p', { class: 'muted lk-note' }, 'Нажмите на фото — оно станет фоном для выбранного места (днём и ночью один фон, текст читается всегда). Удалить можно фото, которое сейчас нигде не стоит.'), gal, file,
     h('p', { class: 'muted lk-note' }, 'Ползунки меняют вид только у места, выбранного вверху, и действуют, когда стоит фото. Без фото фон и блоки сплошные.'),
-    scrimS, dimS, blurS);
+    scrimS, dimS, blurS, saveRow);
 }
 function panelTitleCard() {
   const inp = h('input', { type: 'text', maxlength: 40, value: state.me.panelTitle || '', placeholder: 'Надпись в шапке' });
@@ -1656,6 +1668,18 @@ function hkAudience({ person = null, onSwitch = null, allHint = 'Все акти
   drawAud();
   return { st, audBox, audExtra, get, summary, clear };
 }
+// «Обычное / Важное» перед отправкой от HealKap: важное приходит всем, обычное — тем, кто не выключил новости HealKap.
+function importanceBox() {
+  let imp = false;
+  const hint = h('p', { class: 'muted', style: 'margin:6px 0 0' });
+  const box = h('div', { class: 'tabsub' });
+  const draw = () => {
+    box.replaceChildren(...[[false, 'Обычное'], [true, 'Важное']].map(([v, t]) => h('button', { class: 'chip ' + (imp === v ? 'on' : ''), type: 'button', onclick: () => { imp = v; draw(); } }, t)));
+    hint.textContent = imp ? 'Push придёт всем получателям, даже тем, кто выключил новости HealKap. Используйте для действительно важного.' : 'Push придёт только тем, кто не выключил «Новости и сообщения HealKap» в настройках уведомлений.';
+  };
+  draw();
+  return { el: h('div', { style: 'margin:10px 0' }, h('label', {}, 'Тип сообщения'), box, hint), get: () => imp };
+}
 function hkComposerCard(preset = null) {
   const st = { channels: new Set([preset?.person ? 'chat' : 'feed']), media: [], location: null };
   const A = hkAudience({ person: preset?.person, allHint: 'Все активные пациенты, врачи, медцентры и администраторы. Только здесь доступна лента.',
@@ -1706,13 +1730,17 @@ function hkComposerCard(preset = null) {
   const sendBtn = h('button', { class: 'btn primary', style: 'margin-top:12px', onclick: async () => {
     let body; try { body = payload(); } catch (e) { return toast(e.message); }
     const p = await act(() => api('POST', '/hk/messages/preview', body)); if (!p) return;
-    const aud = A.summary();
+    const aud = A.summary(), imp = importanceBox();
     const ok = await modal((close) => [h('h2', {}, 'Проверьте сообщение'), h('p', {}, h('b', {}, 'От имени: '), 'HealKap'),
       h('p', {}, h('b', {}, 'Куда: '), ['feed', 'chat'].filter((c) => st.channels.has(c)).map((c) => (c === 'chat' ? 'в чат' : 'в ленту')).join(' и ')), h('p', {}, h('b', {}, 'Кому: '), `${aud}. Получателей: ${p.recipients}`),
       body.body ? h('pre', { class: 'card' }, body.body) : null, st.media.length || st.location ? h('p', { class: 'muted' }, `Вложений: ${st.media.length}${st.location ? ', геолокация' : ''}`) : null,
+      st.channels.has('chat') ? imp.el : null,
       h('p', { class: 'muted' }, 'Отправленное нельзя отозвать из панели.'), h('div', { class: 'row' }, h('button', { class: 'btn danger', onclick: () => close(true) }, 'Отправить'), h('button', { class: 'btn', onclick: () => close(null) }, 'Отмена'))]);
     if (!ok) return;
-    const r = await act(() => api('POST', '/hk/messages', { ...body, confirmToken: p.confirmToken, confirm: true }), 'Сообщение отправлено');
+    // Выбранный тип входит в подтверждение: заново получаем его у сервера уже с ним.
+    body.important = imp.get();
+    const p2 = body.important ? await act(() => api('POST', '/hk/messages/preview', body)) : p; if (!p2) return;
+    const r = await act(() => api('POST', '/hk/messages', { ...body, confirmToken: p2.confirmToken, confirm: true }), 'Сообщение отправлено');
     if (r) { text.value = ''; st.media = []; st.location = null; A.clear(); drawAtt(); if (preset?.onSent) preset.onSent(); else reload(); }
   } }, 'Предпросмотр и отправка');
   drawChan(); drawAtt();
@@ -1739,14 +1767,18 @@ function hkPushCard() {
       body = { title: title.value.trim(), body: text.value.trim(), open, audience: A.get() };
     } catch (e) { return toast(e.message); }
     const p = await act(() => api('POST', '/hk/push/preview', body)); if (!p) return;
+    const imp = importanceBox();
     const ok = await modal((close) => [h('h2', {}, 'Проверьте уведомление'),
       h('div', { class: 'push-pv' }, h('img', { src: 'assets/healkap-ava.jpg', alt: '', width: 38, height: 38 }), h('div', {}, h('b', {}, body.title), h('span', {}, body.body))),
       h('p', {}, h('b', {}, 'Кому: '), `${A.summary()}. Получателей: ${p.recipients}`),
       h('p', {}, h('b', {}, 'Откроет: '), PUSH_OPEN.find(([k]) => k === open)[1]),
-      h('p', { class: 'muted' }, 'Придёт на телефон даже при закрытом приложении — тем, кто разрешил уведомления. У остальных появится в «Уведомлениях». Отозвать нельзя.'),
+      imp.el,
+      h('p', { class: 'muted' }, 'Придёт на телефон даже при закрытом приложении — тем, кто разрешил уведомления. У всех появится в «Уведомлениях». Отозвать нельзя.'),
       h('div', { class: 'row' }, h('button', { class: 'btn danger', onclick: () => close(true) }, 'Отправить'), h('button', { class: 'btn', onclick: () => close(null) }, 'Отмена'))]);
     if (!ok) return;
-    const r = await act(() => api('POST', '/hk/push', { ...body, confirmToken: p.confirmToken, confirm: true }), 'Уведомление отправлено');
+    body.important = imp.get();
+    const p2 = body.important ? await act(() => api('POST', '/hk/push/preview', body)) : p; if (!p2) return;
+    const r = await act(() => api('POST', '/hk/push', { ...body, confirmToken: p2.confirmToken, confirm: true }), 'Уведомление отправлено');
     if (r) { title.value = ''; text.value = ''; left.textContent = '300'; A.clear(); }
   } }, 'Предпросмотр и отправка');
   return h('div', { class: 'card' }, h('h2', {}, 'Push-уведомление'),

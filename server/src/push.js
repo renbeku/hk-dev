@@ -49,11 +49,13 @@ export function vapidAuth(endpoint, publicKey, privateKey, subject) {
  * Рассылка уведомления пользователям. Не задерживает ответ панели: вызывается без await.
  * Подписки, которые служба уведомлений считает недействительными (404/410), удаляются.
  */
-export async function pushToUsers(app, userIds, message, { table = 'push_subscriptions' } = {}) {
+export async function pushToUsers(app, userIds, message, { table = 'push_subscriptions', pref = null } = {}) {
   if (!['push_subscriptions', 'panel_push_subscriptions'].includes(table)) throw new Error('bad push table');
   const { cfg, db, log } = app;
   if (!cfg.vapidPublicKey || !cfg.vapidPrivateKey || !userIds.length) return { sent: 0 };
-  const subs = (await db.query(`SELECT id, endpoint, p256dh, auth FROM ${table} WHERE user_id = ANY($1::uuid[])`, [userIds])).rows;
+  // pref — вид уведомления, который человек может выключить у себя (user_push_prefs). null — обязательное, приходит всегда.
+  const subs = (await db.query(`SELECT s.id, s.endpoint, s.p256dh, s.auth FROM ${table} s WHERE s.user_id = ANY($1::uuid[])
+      AND ($2::text IS NULL OR NOT EXISTS (SELECT 1 FROM user_push_prefs p WHERE p.user_id = s.user_id AND $2 = ANY(p.off)))`, [userIds, table === 'push_subscriptions' ? pref : null])).rows;
   const payload = JSON.stringify(message);
   let sent = 0;
   const one = async (s) => {

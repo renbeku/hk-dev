@@ -89,9 +89,14 @@ if (window.navigator.standalone || matchMedia("(display-mode: standalone)").matc
   const keyBytes = k => { const s = atob(k.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((k.length + 3) % 4)); return Uint8Array.from(s, c => c.charCodeAt(0)); };
   // Строка — переключатель, как «Виброотклик»: включены — зелёный. Подпись слева видна только когда включить нельзя.
   const sw = document.getElementById('pushSw');
-  const show = (t, on) => { if (val) val.textContent = t || ''; if (sw) sw.classList.toggle('on', !!on); if (row) row.setAttribute('aria-checked', !!on); };
+  // Тот же переключатель есть в «Настройках уведомлений» (шестерёнка в «Уведомлениях») — обновляем оба.
+  const show = (t, on) => {
+    if (val) val.textContent = t || ''; if (sw) sw.classList.toggle('on', !!on); if (row) row.setAttribute('aria-checked', !!on);
+    const r2 = document.getElementById('nsPush');
+    if (r2) { r2.setAttribute('aria-checked', !!on); r2.querySelector('.switch')?.classList.toggle('on', !!on); const v = r2.querySelector('.ns-val'); if (v) v.textContent = t || ''; }
+  };
   async function state() {
-    if (!row) return;
+    if (!row && !document.getElementById('nsPush')) return;
     if (!supported()) return show(ios && !standalone() ? 'Нужна установка' : 'Недоступны');
     if (Notification.permission === 'denied') return show('Запрещены');
     const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && await reg.pushManager.getSubscription();
@@ -122,7 +127,8 @@ if (window.navigator.standalone || matchMedia("(display-mode: standalone)").matc
   const firstTap = () => { document.removeEventListener('pointerup', firstTap, true); if (signedIn()) window.hkPushAsk(); };
   document.addEventListener('pointerup', firstTap, true);
   window.hkPushOff = async () => { try { const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && await reg.pushManager.getSubscription(); if (sub) { await api('/app/push/unsubscribe', { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); } } catch (_) {} state(); };
-  if (row) row.addEventListener('click', async () => {
+  window.hkPushState = () => state().catch(() => {});
+  window.hkPushToggle = async () => {
     if (!supported()) {
       if (ios && !standalone()) return openSheet('Уведомления', '<p class="sh-note">На iPhone уведомления приходят в приложение HealKap на экране «Домой». Добавьте его: «Поделиться» → «На экран «Домой»», откройте с иконки и включите уведомления здесь.</p>', 'push');
       return toast('Этот браузер не поддерживает уведомления');
@@ -133,7 +139,8 @@ if (window.navigator.standalone || matchMedia("(display-mode: standalone)").matc
     show('', true);
     try { toast(await subscribe(true) ? 'Уведомления включены' : 'Не удалось включить уведомления'); } catch (_) { toast('Не удалось включить уведомления'); }
     state();
-  });
+  };
+  if (row) row.addEventListener('click', () => window.hkPushToggle());
   addEventListener('load', () => { state(); if (signedIn()) window.hkPushSync(); });
 })();
 

@@ -221,3 +221,43 @@ test('push владельцу: сбои и нагрузка, изменения 
   assert.equal((await owner.post('/api/panel/push/unsubscribe', { endpoint: sub.endpoint })).status, 200);
   assert.equal((await owner.post('/api/panel/push/test', {})).json.error, 'no_subscription');
 });
+
+test('настройки уведомлений в приложении: выключенное не приходит, обязательное и важное — всегда', async () => {
+  const { notify } = await import('../src/notify.js');
+  reply = 201; sentTo.length = 0;
+  const pat = new Client(app);
+  assert.equal((await pat.post('/api/app/auth/register', { login: 'push_pref', password: 'Secret12', last: 'Pref', first: 'User', mid: '', birth: '1992-01-01', sex: 'Мужской', city: 'Ереван', email: 'pref@example.com', phone: '' })).status, 200);
+  const uid = (await db.query("SELECT id FROM users WHERE login = 'push_pref'")).rows[0].id;
+  const ua = createECDH('prime256v1'); ua.generateKeys(); const auth = randomBytes(16);
+  const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/pref', keys: { p256dh: ua.getPublicKey('base64url'), auth: auth.toString('base64url') } };
+  assert.equal((await pat.post('/api/app/push/subscribe', sub)).status, 200);
+  const titles = () => sentTo.filter((x) => x.url === sub.endpoint).map((x) => JSON.parse(decrypt(x.init.body, ua, auth)).title);
+  const wait = () => new Promise((r) => setTimeout(r, 250));
+
+  const pr = (await pat.get('/api/app/push/prefs')).json;
+  assert.deepEqual(pr.groups.map((g) => g.locked), [false, true]);
+  assert.ok(pr.groups[1].items.some((i) => i.key === 'appt' && i.on && i.locked), 'записи на приём — всегда');
+  assert.equal((await pat.put('/api/app/push/prefs', { off: ['appt'] })).json.error, 'bad_kind', 'обязательное выключить нельзя');
+  assert.equal((await pat.put('/api/app/push/prefs', { off: ['hk', 'moderation'] })).status, 200);
+
+  await notify(db, app, uid, { kind: 'profile_approved', title: 'Изменения одобрены' });
+  await notify(db, app, uid, { kind: 'appt_new', title: 'Новая запись' });
+  await notify(db, app, uid, { kind: 'order_status', title: 'Заказ HK-1 отправлен' });
+  await wait();
+  assert.deepEqual(titles().sort(), ['Заказ HK-1 отправлен', 'Новая запись'], 'модерация выключена, запись и заказ пришли');
+  assert.equal((await db.query("SELECT count(*)::int n FROM notifications WHERE user_id = $1 AND kind = 'profile_approved'", [uid])).rows[0].n, 1, 'в списке «Уведомления» остаётся');
+
+  // Push от HealKap: обычное не приходит тому, кто выключил новости; важное — приходит.
+  sentTo.length = 0;
+  const msg = { title: 'Новости', body: 'Обычная новость', open: 'feed', audience: { type: 'users', ids: [uid] } };
+  let pv = await owner.post('/api/panel/hk/push/preview', msg);
+  assert.equal((await owner.post('/api/panel/hk/push', { ...msg, important: true, confirm: true, confirmToken: pv.json.confirmToken })).json.error, 'preview_mismatch', 'тип входит в подтверждение');
+  assert.equal((await owner.post('/api/panel/hk/push', { ...msg, confirm: true, confirmToken: pv.json.confirmToken })).status, 200);
+  await wait();
+  assert.deepEqual(titles(), [], 'обычное — не пришло');
+  const imp = { ...msg, title: 'Важно', body: 'Важное сообщение', important: true };
+  pv = await owner.post('/api/panel/hk/push/preview', imp);
+  assert.equal((await owner.post('/api/panel/hk/push', { ...imp, confirm: true, confirmToken: pv.json.confirmToken })).status, 200);
+  await wait();
+  assert.deepEqual(titles(), ['Важно'], 'важное — пришло');
+});
