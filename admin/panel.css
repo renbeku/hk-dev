@@ -926,3 +926,7 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .modal-head .top-btn::aft
   content:''; position:absolute; inset:0; border-radius:inherit; padding:1px; pointer-events:none; background:var(--g-rim-s);
   -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite:xor;
   mask:linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+
+/* Статусы (Онлайн / Отключена, Одобрено / Отклонено …): цвета платформы — зелёный #27EC43 и красный #E70D0D, сплошной заливкой. */
+html:not(#_s1):not(#_s2) .status.green, html:not(#_s1):not(#_s2) .badge.green { background:var(--hk-green) !important; color:#03210a !important; font-weight:700; }
+html:not(#_s1):not(#_s2) .status.red, html:not(#_s1):not(#_s2) .badge.red { background:var(--hk-danger) !important; color:#fff !important; font-weight:700; }
