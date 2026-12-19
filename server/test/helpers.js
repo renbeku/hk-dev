@@ -94,7 +94,7 @@ export class Client {
     });
     for (const c of res.cookies) { if (c.value) this.jar[c.name] = c.value; else delete this.jar[c.name]; }
     let json = null; try { json = res.json(); } catch {}
-    return { status: res.statusCode, json };
+    return { status: res.statusCode, json, headers: res.headers };
   }
   get(u) { return this.req('GET', u); }
   upload(u, buf) { return this.req('POST', u, buf, 'application/octet-stream'); }

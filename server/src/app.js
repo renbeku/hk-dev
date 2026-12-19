@@ -24,6 +24,7 @@ import { registerMetrics } from './metrics.js';
 import hkCalls from './routes/hk-calls.js';
 import hkSocial from './routes/hk-social.js';
 import chats from './routes/chats.js';
+import e2ee from './routes/e2ee.js';
 import myDocs from './routes/my-docs.js';
 import diplomas from './routes/diplomas.js';
 import chatCalls from './routes/chat-calls.js';
@@ -120,6 +121,7 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   await app.register(consoleRoutes, { prefix: '/api' });
   await app.register(hkSocial, { prefix: '/api' });
   await app.register(chats, { prefix: '/api' });
+  await app.register(e2ee, { prefix: '/api' });
   await app.register(myDocs, { prefix: '/api' });
   await app.register(diplomas, { prefix: '/api' });
   await app.register(chatCalls, { prefix: '/api' });

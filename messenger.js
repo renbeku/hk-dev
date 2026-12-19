@@ -70,17 +70,41 @@
      Открытый чат обновляется раз в 4 секунды, список — раз в 20 секунд и при открытии «Сообщений». */
   const H = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const hashId = u => [...u].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
+  /* Сквозное шифрование (e2ee.js): зашифрованное сообщение (m.enc) расшифровывается до srvMsg — decOne кладёт текст, ответ,
+     геолокацию и ключ вложения (encMedia) на свои места. Зашифрованный файл скачивается и расшифровывается отдельно (encLoad). */
+  const E2 = window.HKE2EE;
+  const peerOf = c => c && String(c.doc || '').startsWith('u:') ? c.doc.slice(2) : null;
+  async function decOne(sid, peer, m) {
+    if (!m || !m.enc || m.plain) return m;
+    try {
+      const r = await E2.open(sid, m.enc, peer, m.id === 'last' ? null : m.id), p = r.p || {};
+      Object.assign(m, { body: p.body || '', reply: p.reply || null, location: p.location || null, encMedia: p.media || null, unverified: !r.ok, plain: p });
+    } catch { m.undec = true; }
+    return m;
+  }
+  let encT = 0;
+  function encLoad(mid, info) {
+    E2.fileURL(mid, info).then(u => {
+      let hit = false;
+      chats.forEach(c => c.msgs.forEach(x => { if (x.mid === mid && x.em) { if (x.type === 'doc') x.url = u; else x.src = u; if (c === active) hit = true; } }));
+      if (hit && current === 'chat') { clearTimeout(encT); encT = setTimeout(() => { const box = $('messages'), near = box.scrollHeight - box.scrollTop - box.clientHeight < 140; renderChat(false); if (near) box.scrollTop = box.scrollHeight; }, 120); }
+    }).catch(() => {});
+  }
   const srvMsg = m => {
-    const t = new Date(m.created_at), base = { id: m.id, me: m.me, t, reply: m.reply || undefined, fwd: !!m.fwd };
-    const url = m.media ? '/api/app/chats/media/' + m.media.id : null;
+    const t = new Date(m.created_at), em = m.encMedia || null, mid = m.media ? m.media.id : null;
+    const base = { id: m.id, me: m.me, t, reply: m.reply || undefined, fwd: !!m.fwd, enc: !!m.enc, plain: m.plain || null, unverified: !!m.unverified, mid, em };
+    if (m.undec) return { ...base, type: 'text', text: 'Зашифрованное сообщение. На этом устройстве нет ключа переписки', locked: true };
+    const url = mid ? (em ? E2.fileReady(mid) : '/api/app/chats/media/' + mid) : null;
+    if (em && mid && !url) encLoad(mid, em);
     switch (m.type) {
       case 'text': return { ...base, type: 'text', text: m.body };
       case 'photo': return { ...base, type: 'photo', src: url };
       case 'video': return { ...base, type: 'video', src: url };
       case 'voice': return { ...base, type: 'voice', src: url, dur: m.duration || 1, bars: wave(28), heard: !!m.listened_at };
-      case 'doc': return { ...base, type: 'doc', name: m.media ? m.media.name : 'Файл', size: m.media ? m.media.size : 0, url };
+      case 'doc': return { ...base, type: 'doc', name: em ? em.name || 'Файл' : m.media ? m.media.name : 'Файл', size: em ? em.size : m.media ? m.media.size : 0, url };
       case 'call': return { ...base, type: 'call', video: !!(m.call && m.call.video), dur: m.duration || 0, result: m.call ? m.call.result : '' };
-      case 'geo': return { ...base, type: 'geo', lat: +m.location.lat, lng: +m.location.lng, label: m.location.label || '', live: !!m.location.live };
+      case 'geo': if (!m.location) return { ...base, type: 'text', text: '' };
+        return { ...base, type: 'geo', lat: +m.location.lat, lng: +m.location.lng, label: m.location.label || '', live: !!m.location.live };
     }
     return { ...base, type: 'text', text: m.body || '' };
   };
@@ -92,7 +116,7 @@
     if (!r.ok) throw Object.assign(new Error(d.error || 'http_' + r.status), { status: r.status, code: d.error });
     return d;
   };
-  const ERR = { reply_not_in_plan: 'Ответы пациентам недоступны на вашем тарифе', peer_unavailable: 'Собеседник сейчас недоступен',
+  const ERR = { e2ee_restore: 'Сначала откройте ключ переписки на этом устройстве', enc_required: 'Собеседник ещё не включил шифрование', e2ee_error: 'Не удалось зашифровать. Проверьте интернет', reply_not_in_plan: 'Ответы пациентам недоступны на вашем тарифе', peer_unavailable: 'Собеседник сейчас недоступен',
     recipient_not_found: 'Этот врач сейчас недоступен для переписки', bad_media: 'Такой файл отправить нельзя', unauthorized: 'Войдите в аккаунт' };
   const errText = e => ERR[e.code] || (e.status === 413 ? 'Файл слишком большой' : 'Не удалось отправить. Проверьте интернет');
   const srvLogged = () => { try { return String(JSON.parse(localStorage.getItem('hk_session')) || '').startsWith('@'); } catch { return false; } };
@@ -101,7 +125,7 @@
   async function loadChats() {
     if (!srvLogged() || chatsBusy) return;
     chatsBusy = true;
-    let rows; try { rows = await srvApi('GET', '/app/chats'); } catch { chatsBusy = false; return; }
+    let rows; try { rows = await srvApi('GET', '/app/chats'); await E2.init(); await Promise.all(rows.map(r => decOne(r.id, r.peer.id, r.last))); } catch { chatsBusy = false; return; }
     chatsBusy = false;
     rows.forEach(r => {
       const key = 'u:' + r.peer.id;
@@ -121,11 +145,16 @@
       c.unread = active === c && current === 'chat' ? 0 : r.unread;
     });
     renderList();
+    boxAll(); linkCheck();
   }
   // Полная история переписки (или только новые сообщения).
   async function fetchMsgs(c, onlyNew) {
     const last = onlyNew && c.msgs.filter(m => m.id && !m.pending && !String(m.id).includes(':')).at(-1);
     const d = await srvApi('GET', `/app/chats/${c.sid}/messages` + (last ? '?after=' + encodeURIComponent(last.t.toISOString()) : ''));
+    await E2.init();
+    for (const m of d.messages) await decOne(c.sid, d.peerId, m);
+    sealOld(c, d.messages);
+    if (E2.state() === 'ready') E2.peerKey(d.peerId).then(pk => { if (pk.changed && !c.keyChanged) { c.keyChanged = true; if (active === c && current === 'chat') renderChat(false); } }).catch(() => {});
     c.peerReadAt = d.peerReadAt ? new Date(d.peerReadAt) : null; c.iAmPro = d.iAmPro;
     const dl0 = +c.peerDeliveredAt || 0, on0 = c.online;
     c.peerDeliveredAt = d.peerDeliveredAt ? new Date(d.peerDeliveredAt) : null;
@@ -135,7 +164,7 @@
     if (on0 !== c.online && active === c) headStatus(c);
     if (dl0 !== (+c.peerDeliveredAt || 0)) c.dlChanged = true;
     const got = d.messages.reduce(withCaption, []);
-    if (!onlyNew || !c.loaded) { c.msgs = got.concat(c.msgs.filter(m => m.pending)); c.loaded = true; applyHearts(c, d.hearts); applyHeard(c, d.listened); return true; }
+    if (!onlyNew || !c.loaded) { c.msgs = got.concat(c.msgs.filter(m => m.pending)); c.loaded = true; applyHearts(c, d.hearts); applyHeard(c, d.listened); await boxRestore(c); return true; }
     const known = new Set(c.msgs.map(m => m.id)), fresh = got.filter(m => !known.has(m.id));
     if (fresh.length) { const pend = c.msgs.filter(m => m.pending); c.msgs = c.msgs.filter(m => !m.pending).concat(fresh, pend); }
     return applyHeard(c, d.listened) | applyHearts(c, d.hearts);
@@ -160,6 +189,7 @@
     const n0 = c.msgs.length, r0 = +c.peerReadAt || 0;
     let hearts = false;
     try { hearts = await fetchMsgs(c, true); } catch { return; }
+    boxFlush(c);
     if (active !== c) return;
     if (c.msgs.length !== n0) { markRead(c); renderChat(true); renderList(); }
     else if (hearts || (+c.peerReadAt || 0) !== r0 || c.dlChanged) {
@@ -188,26 +218,52 @@
     if (active === c) { markRead(c); renderChat(); }
   }
   // Отправка в серверный чат: сообщение сразу показывается («Отправка…»), затем заменяется ответом сервера.
-  async function srvSend(c, local, payload, upload) {
-    local.pending = true; local.id = 'p' + Math.random().toString(36).slice(2); local.t = new Date();
-    c.msgs.push(local); if (active === c) renderChat();
+  // Сквозное шифрование: содержимое шифруется на телефоне; у собеседника ещё нет ключа — сообщение ждёт на этом телефоне
+  // («Ожидает собеседника») и уходит само, как только ключ появится (boxFlush). fromBox — повторная отправка из ожидающих.
+  const KIND = { photo: 'image', video: 'video', voice: 'audio' };
+  const kindOf = (type, f) => KIND[type] || (/^image\//.test(f.type) ? 'image' : /^video\//.test(f.type) ? 'video' : /^audio\//.test(f.type) ? 'audio' : 'document');
+  const localMeta = l => { const o = {}; ['type', 'text', 'dur', 'bars', 'name', 'size', 'lat', 'lng', 'label', 'live', 'reply'].forEach(k => { if (l[k] !== undefined) o[k] = l[k]; }); return o; };
+  async function srvSend(c, local, payload, upload, fromBox) {
+    if (!fromBox) { local.pending = true; local.id = 'p' + Math.random().toString(36).slice(2); local.t = new Date(); c.msgs.push(local); if (active === c) renderChat(); }
     try {
       if (c.ready) await c.ready;
       if (!c.sid) throw Object.assign(new Error('no_chat'), { code: 'recipient_not_found' });
-      if (upload) { const up = await uploadMedia(c, upload.file, upload.name); payload.mediaId = up.id; }
-      const m = await srvApi('POST', `/app/chats/${c.sid}/messages`, payload);
+      const st = await E2.init();
+      let plain = null, body = payload;
+      if (st === 'restore') throw Object.assign(new Error('e2ee'), { code: 'e2ee_restore' });
+      if (st === 'error' || st === 'loading') throw Object.assign(new Error('e2ee'), { code: 'e2ee_error' });
+      if (st === 'ready') {
+        const peer = peerOf(c), pk = await E2.peerKey(peer, !!fromBox);
+        if (!pk.key) {
+          if (!fromBox) { await E2.outbox.add({ id: local.id, sid: c.sid, payload, upload: upload ? { file: upload.file, name: upload.name } : null, local: localMeta(local), at: Date.now() }); local.waiting = true; }
+          if (active === c && current === 'chat') renderChat(); renderList(); return;
+        }
+        plain = { body: payload.body || '', reply: payload.reply || null, location: payload.location || null };
+        body = { type: payload.type };
+        if (payload.duration != null) body.duration = payload.duration;
+        if (upload) { const ef = await E2.encFile(upload.file); const up = await uploadMedia(c, ef.blob, '', kindOf(payload.type, upload.file)); body.mediaId = up.id; plain.media = { ...ef.info, name: upload.name || 'file' }; }
+        body.enc = await E2.seal(c.sid, plain, peer, pk.key.encPub);
+      } else if (upload) { const up = await uploadMedia(c, upload.file, upload.name); body.mediaId = up.id; }   // браузер без WebCrypto
+      const m = await srvApi('POST', `/app/chats/${c.sid}/messages`, body);
+      if (plain) {
+        Object.assign(m, { body: plain.body, reply: plain.reply, location: plain.location, encMedia: plain.media || null, plain });
+        if (m.media && upload) E2.fileSet(m.media.id, local.src && local.src.startsWith('blob:') ? local.src : URL.createObjectURL(upload.file));
+      }
+      if (fromBox) E2.outbox.remove(local.id).catch(() => {});
       const i = c.msgs.indexOf(local), real = srvMsg(m);
       if (local.src && local.src.startsWith('blob:')) real.localSrc = local.src;
       if (i >= 0) c.msgs.splice(i, 1, ...c.msgs.some(x => x.id === real.id) ? [] : [real]);
     } catch (e) {
+      if (fromBox) return;
       const i = c.msgs.indexOf(local); if (i >= 0) c.msgs.splice(i, 1);
       toast(errText(e));
+      if (e.code === 'e2ee_restore') setTimeout(e2Restore, 400);
       if (local.type === 'text' && !input.value) { input.value = local.text; syncSend(); }
     }
     if (active === c && current === 'chat') renderChat(); renderList();
   }
-  async function uploadMedia(c, file, name) {
-    const r = await fetch(`/api/app/chats/${c.sid}/media?name=` + encodeURIComponent(name || file.name || 'file'), {
+  async function uploadMedia(c, file, name, encKind) {
+    const r = await fetch(`/api/app/chats/${c.sid}/media?` + (encKind ? 'enc=1&kind=' + encKind : 'name=' + encodeURIComponent(name || file.name || 'file')), {
       method: 'POST', credentials: 'same-origin', headers: { 'x-hk-csrf': '1', 'content-type': 'application/octet-stream' }, body: file });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(d.error || 'upload'), { status: r.status, code: d.error });
@@ -219,6 +275,141 @@
     const local = as === 'doc' ? { me: true, type: 'doc', name: nm, size: file.size } : { me: true, type: as, src: URL.createObjectURL(file) };
     srvSend(c, local, { type: as }, { file, name: nm });
   }
+  // Ожидающие отправки: после перезапуска показываются снова и уходят, как только у собеседника появится ключ.
+  async function boxRestore(c) {
+    let items; try { items = await E2.outbox.list(c.sid); } catch { return; }
+    items.forEach(it => {
+      if (c.msgs.some(m => m.id === it.id)) return;
+      const l = { ...it.local, id: it.id, me: true, pending: true, waiting: true, t: new Date(it.at) };
+      if (it.upload && it.upload.file && ['photo', 'video', 'voice'].includes(l.type)) l.src = URL.createObjectURL(it.upload.file);
+      c.msgs.push(l);
+    });
+    if (items.length) boxFlush(c);
+  }
+  async function boxFlush(c) {
+    if (!c || !c.sid || c.boxBusy || Date.now() - (c.boxAt || 0) < 15e3) return;
+    c.boxBusy = true; c.boxAt = Date.now();
+    try {
+      const items = await E2.outbox.list(c.sid); if (!items.length) return;
+      if (E2.state() !== 'ready' || !(await E2.peerKey(peerOf(c), true)).key) return;
+      for (const it of items) {
+        let l = c.msgs.find(m => m.id === it.id);
+        if (!l) { l = { ...it.local, id: it.id, me: true, pending: true, waiting: true, t: new Date(it.at) }; c.msgs.push(l); }
+        l.waiting = false;
+        await srvSend(c, l, it.payload, it.upload, true);
+      }
+    } catch {} finally { c.boxBusy = false; if (active === c && current === 'chat') renderChat(false); renderList(); }
+  }
+  async function boxAll() {
+    let items; try { items = await E2.outbox.list(); } catch { return; }
+    new Set(items.map(x => x.sid)).forEach(sid => { const c = chats.find(x => x.sid === sid); if (c && !c.loaded) boxFlush(c); });
+  }
+  // Сообщения до включения шифрования: телефон участника шифрует их сам (по одному, в фоне), сервер стирает открытые копии.
+  const sealing = new Set();
+  async function sealOld(c, raw) {
+    if (E2.state() !== 'ready') return;
+    const todo = raw.filter(m => !m.enc && m.type !== 'call' && !sealing.has(m.id)); if (!todo.length) return;
+    const peer = peerOf(c); let pk; try { pk = await E2.peerKey(peer); } catch { return; }
+    if (!pk.key) return;
+    todo.forEach(m => sealing.add(m.id));
+    for (const m of todo) {
+      try {
+        const plain = { body: m.body || '', reply: m.reply || null, location: m.location || null }, body = {};
+        let blob = null;
+        if (m.media) {
+          const r = await fetch('/api/app/chats/media/' + m.media.id, { credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } });
+          if (!r.ok) continue;
+          blob = await r.blob();
+          const ef = await E2.encFile(blob), up = await uploadMedia(c, ef.blob, '', m.media.kind);
+          body.mediaId = up.id; plain.media = { ...ef.info, name: m.media.name || 'file' };
+        }
+        body.enc = await E2.seal(c.sid, plain, peer, pk.key.encPub);
+        await srvApi('POST', `/app/chats/${c.sid}/messages/${m.id}/seal`, body);
+        // в открытом чате файл теперь по новому адресу (старый стёрт) — показываем уже расшифрованную копию
+        if (body.mediaId) { const u = URL.createObjectURL(blob); E2.fileSet(body.mediaId, u);
+          c.msgs.forEach(x => { if (x.id === m.id) { x.mid = body.mediaId; x.em = plain.media; x.enc = true; x.plain = plain; if (x.type === 'doc') x.url = u; else x.src = u; } }); }
+        else c.msgs.forEach(x => { if (x.id === m.id) { x.enc = true; x.plain = plain; } });
+      } catch (e) { if (e.status !== 409) break; }
+    }
+  }
+  /* ---------- Шифрование: окна ---------- */
+  const afterKey = () => { chats.forEach(c => { if (c.srv) c.loaded = false; }); loadChats(); if (active && active.srv && current === 'chat') fetchMsgs(active, false).then(() => renderChat(false)).catch(() => {}); };
+  let linkReq = null, linkAsk = null, linkSeen = new Set(), resetArm = false;
+  async function e2Info(c) {
+    const st = await E2.init();
+    if (st === 'restore') return e2Restore();
+    if (st !== 'ready') return toast(st === 'unsupported' ? 'Этот браузер не поддерживает шифрование' : st === 'off' ? 'Войдите в аккаунт' : 'Не удалось загрузить ключ. Проверьте интернет');
+    const k = E2.server() || {}, peer = c && peerOf(c);
+    let code = '';
+    if (peer) {
+      const sc = await E2.safetyCode(peer).catch(() => null);
+      code = sc ? `<h4 class="st-h">Код безопасности</h4><div class="e2-code">${sc.map(x => `<span>${x}</span>`).join('')}</div>
+        <p class="e2-note">Сравните с кодом на телефоне собеседника (в его чате с вами). Совпадает — переписку никто не подменяет.</p>`
+        : '<p class="e2-note">Собеседник ещё не открыл обновлённое приложение. Сообщения подождут его ключ и уйдут сами.</p>';
+    }
+    window.openSheet('Шифрование', `<div class="e2-hero">${icon('lock')}<b>Сквозное шифрование</b><small>Сообщения, фото, видео, голосовые и документы шифруются на телефоне. Сервер HealKap хранит их только в зашифрованном виде и прочитать не может.</small></div>${code}
+      <h4 class="st-h">Код восстановления</h4><p class="e2-note">${k.hasBackup ? 'Создан. С ним переписка откроется на новом телефоне.' : 'Не создан. Без него на новом телефоне (если старого уже нет) прежняя переписка не откроется.'}</p>
+      <button class="st-btn st-blue" type="button" data-e2ee-act="backup">${k.hasBackup ? 'Создать новый код' : 'Создать код восстановления'}</button>`, 'e2ee');
+  }
+  function e2Restore() {
+    const k = E2.server() || {}; resetArm = false;
+    window.openSheet('Шифрование', `<div class="e2-hero">${icon('lock')}<b>Откройте переписку на этом устройстве</b><small>Переписка зашифрована ключом, который хранится только на ваших устройствах.</small></div>
+      ${k.hasBackup ? `<h4 class="st-h">Код восстановления</h4><form class="st-form" id="e2Form" autocomplete="off"><input id="e2Code" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false"><p class="st-err" id="e2Err"></p><button class="st-btn st-blue" type="submit">Открыть переписку</button></form>` : ''}
+      <h4 class="st-h">С другого устройства</h4><p class="e2-note">Откройте HealKap на телефоне, где переписка уже открыта, и подтвердите вход.</p>
+      <div id="e2Link"><button class="st-btn${k.hasBackup ? '' : ' st-blue'}" type="button" data-e2ee-act="link">Запросить с другого устройства</button></div>
+      <h4 class="st-h">Нет доступа к прежним устройствам</h4><p class="e2-note">Создайте новый ключ: прежние сообщения на этом устройстве не откроются, новые будут работать. Собеседники увидят, что ключ сменился.</p>
+      <button class="st-btn st-red" type="button" data-e2ee-act="reset">Создать новый ключ</button>`, 'e2ee');
+  }
+  async function linkCheck() {
+    if (E2.state() !== 'ready' || linkAsk) return;
+    let list; try { list = await E2.pendingLinks(); } catch { return; }
+    const l = list.find(x => !linkSeen.has(x.id)); if (!l) return;
+    if ($('sheet') && $('sheet').classList.contains('open')) return;   // спросим при следующей проверке
+    linkSeen.add(l.id); linkAsk = l;
+    window.openSheet('Новое устройство', `<div class="e2-hero">${icon('devices')}<b>${esc(l.device || 'Устройство')}</b><small>просит открыть вашу переписку</small></div>
+      <p class="e2-note">На новом устройстве должен быть этот код:</p><div class="e2-recovery">${l.code}</div>
+      <p class="e2-note">Если вы сейчас не входили на другом устройстве или код другой, нажмите «Отклонить».</p>
+      <button class="st-btn st-blue" type="button" data-e2ee-act="approve">Открыть переписку</button>
+      <button class="st-btn" type="button" data-e2ee-act="decline">Отклонить</button>`, 'e2link');
+  }
+  document.addEventListener('click', async e => {
+    if (e.target.closest('[data-e2ee-info]')) { e.preventDefault(); return e2Info(current === 'chat' && active && active.srv ? active : null); }
+    const a = e.target.closest('[data-e2ee-act]'); if (!a) return;
+    const k = a.dataset.e2eeAct;
+    try {
+      if (k === 'backup') {
+        a.disabled = true; const code = await E2.makeBackup();
+        window.openSheet('Код восстановления', `<div class="e2-hero">${icon('lock')}<b>Сохраните этот код</b><small>Он показывается один раз. HealKap его не хранит и восстановить не сможет.</small></div>
+          <div class="e2-recovery" id="e2Rec">${code}</div><p class="e2-note">Запишите код или сохраните в менеджере паролей. С ним переписка откроется на новом телефоне. Прежний код больше не действует.</p>
+          <button class="st-btn st-blue" type="button" data-e2ee-act="copy">Скопировать</button>`, 'e2ee');
+      }
+      if (k === 'copy') { await navigator.clipboard.writeText($('e2Rec').textContent); toast('Код скопирован'); }
+      if (k === 'link') {
+        if (linkReq) linkReq.cancel();
+        a.disabled = true; const L = linkReq = await E2.requestLink();
+        $('e2Link').innerHTML = `<p class="e2-note">На другом устройстве появится вопрос. Проверьте, что там такой же код:</p><div class="e2-recovery">${L.code}</div><p class="e2-note">Ждём подтверждения…</p>`;
+        L.done.then(() => { linkReq = null; $('shClose').click(); toast('Переписка открыта'); afterKey(); })
+          .catch(er => { if (linkReq !== L) return; linkReq = null; const el = $('e2Link'); if (el) el.innerHTML = `<p class="st-err">${er.code === 'declined' ? 'Запрос отклонён на другом устройстве' : 'Время ожидания истекло'}</p><button class="st-btn" type="button" data-e2ee-act="link">Запросить ещё раз</button>`; });
+      }
+      if (k === 'reset') {
+        if (!resetArm) { resetArm = true; a.textContent = 'Точно создать новый ключ?'; return; }
+        a.disabled = true; await E2.resetKey(); $('shClose').click(); toast('Новый ключ создан'); afterKey();
+      }
+      if (k === 'approve' && linkAsk) { a.disabled = true; await E2.approveLink(linkAsk); linkAsk = null; $('shClose').click(); toast('Переписка открыта на новом устройстве'); }
+      if (k === 'decline' && linkAsk) { E2.declineLink(linkAsk); linkAsk = null; $('shClose').click(); }
+    } catch (er) { a.disabled = false; toast(er.code === 'key_changed' ? 'Ключ переписки сменился. Попробуйте ещё раз' : 'Не получилось. Проверьте интернет'); }
+  });
+  document.addEventListener('submit', async e => {
+    if (e.target.id !== 'e2Form') return;
+    e.preventDefault();
+    const btn = e.target.querySelector('button[type=submit]'), err = $('e2Err'); btn.disabled = true; err.textContent = '';
+    try { await E2.restoreWithCode($('e2Code').value); $('shClose').click(); toast('Переписка открыта'); afterKey(); }
+    catch (er) { err.textContent = er.code === 'bad_code' ? 'Код не подходит. Проверьте его' : er.code === 'key_changed' ? 'Этот код от прежнего ключа' : 'Не получилось. Проверьте интернет'; btn.disabled = false; }
+  });
+  // закрыли окно «Новое устройство», не ответив — спросим снова при следующей проверке
+  window.addEventListener('screen', () => { if (linkAsk) { linkSeen.delete(linkAsk.id); linkAsk = null; } });
+  $('shClose') && $('shClose').addEventListener('click', () => { if (linkAsk) { linkSeen.delete(linkAsk.id); linkAsk = null; } }, true);
+  E2.on(() => { if (active && active.srv && current === 'chat') renderChat(false); });
   const isSrv = () => !!(active && active.srv);
   window.hkOpenChatWith = d => openServerChat(d);
   // Чат с человеком по его id (например, с продавцом или покупателем из маркетплейса).
@@ -465,8 +656,8 @@
           <button class="v-play" aria-label="Воспроизвести">${icon('playf')}</button>
           <span class="v-wave">${m.bars.map(h => `<i style="height:${h}%"></i>`).join('')}</span>
           <span class="v-dur">${mmss(m.dur)}${!m.me && realId(m) && !m.heard && active.sid ? '<i class="v-new" aria-label="Не прослушано"></i>' : ''}</span></div>${m.me && m.heard ? `<span class="v-heard">${icon('mic')}Прослушано</span>` : ''}`; break;
-      case 'photo': body = `<img class="m-photo" src="${m.src}" alt="Фото" data-view="${i}">${m.label ? `<span class="m-cap"><em>${m.tag}</em>${esc(m.label)}</span>` : ''}`; break;
-      case 'video': body = m.src ? `<span class="m-vbox reel"><video class="m-video" src="${m.src}#t=0.1" muted playsinline webkit-playsinline preload="metadata" loop></video>${REEL_BTNS}</span>`
+      case 'photo': body = !m.src && m.em ? `<span class="m-encload">${icon('lock')}</span>` : `<img class="m-photo" src="${m.src}" alt="Фото" data-view="${i}">${m.label ? `<span class="m-cap"><em>${m.tag}</em>${esc(m.label)}</span>` : ''}`; break;
+      case 'video': body = !m.src && m.em ? `<span class="m-encload">${icon('lock')}</span>` : m.src ? `<span class="m-vbox reel"><video class="m-video" src="${m.src}#t=0.1" muted playsinline webkit-playsinline preload="metadata" loop></video>${REEL_BTNS}</span>`
         : `<span class="m-vthumb"><img src="${m.poster}" alt="Видео"><span class="vt-play">${icon('playf')}</span><span class="ag-dur">${icon('video')} ${mmss(m.dur)}</span></span>`;
         break;
       case 'doc': { const ext = (m.name.split('.').pop() || '').toUpperCase();
@@ -489,7 +680,7 @@
     if (m.fwd) body = `<span class="m-fwd">${FWD_I}Пересланное</span>` + body;
     // Реакция ❤️ — кружок над углом сообщения, как в iMessage: синий, если поставил я, серый — если только собеседник.
     const heart = m.hm || m.hp ? `<span class="m-heart${m.hm ? ' mine' : ''}" aria-label="Реакция: сердце${m.hm && m.hp ? ', от обоих' : ''}">❤️${m.hm && m.hp ? '<em>2</em>' : ''}</span>` : '';
-    return `<div class="msg ${m.me ? 'me' : 'them'}${m.fwd ? ' has-fwd' : ''}${media ? ' is-media' : ''}${card ? ' is-card' : ''}${tail ? ' tail' : ''}${heart ? ' has-heart' : ''} t-${m.type}${m.pending ? ' pending' : ''}" data-mi="${i}"><i class="m-bg" aria-hidden="true"></i><i class="m-rim" aria-hidden="true"></i>${body}${save}${heart}</div>`;
+    return `<div class="msg ${m.me ? 'me' : 'them'}${m.fwd ? ' has-fwd' : ''}${media ? ' is-media' : ''}${card ? ' is-card' : ''}${tail ? ' tail' : ''}${heart ? ' has-heart' : ''} t-${m.type}${m.pending ? ' pending' : ''}${m.locked ? ' locked' : ''}" data-mi="${i}"><i class="m-bg" aria-hidden="true"></i><i class="m-rim" aria-hidden="true"></i>${body}${save}${heart}</div>`;
   }
   // Время как в iMessage: по центру, только когда начинается новый день или прошёл час.
   const WD = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
@@ -502,6 +693,12 @@
   function renderChat(scroll = true) {
     const box = $('messages');
     let html = '';
+    // Плашка шифрования над перепиской, как в WhatsApp; нажатие — код безопасности или открытие ключа.
+    if (active.srv) {
+      const st = E2.state();
+      html += `<button class="m-e2ee${st === 'restore' ? ' warn' : ''}" type="button" data-e2ee-info>${icon('lock')}<span>${st === 'restore' ? 'Переписка зашифрована. Нажмите, чтобы открыть её на этом устройстве' : 'Сообщения защищены сквозным шифрованием. Их видите только вы и собеседник'}</span></button>`;
+      if (active.keyChanged) html += `<button class="m-e2ee warn" type="button" data-e2ee-info>${icon('lock')}<span>Ключ шифрования собеседника сменился. Нажмите, чтобы сверить код безопасности</span></button>`;
+    }
     const msgs = active.msgs;
     let lastMe = -1; msgs.forEach((m, i) => { if (m.me) lastMe = i; });
     const gap = (a, b) => new Date(a.t).toDateString() !== new Date(b.t).toDateString() || new Date(b.t) - new Date(a.t) >= 36e5;
@@ -512,7 +709,7 @@
       const tail = true; // хвостик у каждого сообщения
       html += bubble(m, i, tail);
       if (i === lastMe) {
-        if (active.sid) html += `<div class="m-status">${m.pending ? 'Отправка…' : m.type === 'voice' && m.heard ? '<b>Прослушано</b>' : active.peerReadAt && active.peerReadAt >= m.t ? '<b>Прочитано</b> ' + hm(active.peerReadAt)
+        if (active.sid) html += `<div class="m-status">${m.waiting ? 'Ожидает собеседника' : m.pending ? 'Отправка…' : m.type === 'voice' && m.heard ? '<b>Прослушано</b>' : active.peerReadAt && active.peerReadAt >= m.t ? '<b>Прочитано</b> ' + hm(active.peerReadAt)
           : active.peerDeliveredAt && active.peerDeliveredAt >= m.t ? 'Доставлено' : 'Отправлено'}</div>`;
         else { const rd = msgs.slice(i + 1).find(x => !x.me);
           html += `<div class="m-status">${rd ? '<b>Прочитано</b> ' + hm(rd.t) : 'Доставлено'}</div>`; }
@@ -719,7 +916,22 @@
   async function fwdSend() {
     const st = fwdSel; if (!st || !st.to.size) return;
     const btn = $('fwdGo'); if (btn) { btn.disabled = true; btn.textContent = 'Отправка…'; }
-    let r; try { r = await srvApi('POST', `/app/chats/${st.c.sid}/messages/${st.o.id}/forward`, { to: [...st.to] }); }
+    let r; try {
+      const req = { to: [...st.to] };
+      // Зашифрованное сообщение пересылается так: телефон шифрует его заново для каждого получателя (вложение — тем же ключом файла).
+      if (st.o.enc) {
+        if (E2.state() !== 'ready' || !st.o.plain) throw Object.assign(new Error('e2ee'), { code: 'e2ee_restore' });
+        req.enc = {};
+        for (const sid of st.to) {
+          const tc = chats.find(k => k.sid === sid), pu = peerOf(tc); if (!pu) continue;
+          const pk = await E2.peerKey(pu); if (!pk.key) continue;
+          const p = { ...st.o.plain, reply: null, location: st.o.plain.location ? { ...st.o.plain.location, live: false } : null };
+          req.enc[sid] = await E2.seal(sid, p, pu, pk.key.encPub);
+        }
+      }
+      r = await srvApi('POST', `/app/chats/${st.c.sid}/messages/${st.o.id}/forward`, req);
+      await Promise.all(r.results.filter(x => x.ok).map(x => decOne(x.chat, peerOf(chats.find(k => k.sid === x.chat)), x.message)));
+    }
     catch (e) { if (btn) { btn.disabled = false; btn.textContent = 'Отправить'; } toast(errText(e)); return; }
     fwdSel = null; closeSheet2();
     r.results.forEach(x => { if (!x.ok) return; const tc = chats.find(k => k.sid === x.chat); if (!tc || !tc.loaded) return;
