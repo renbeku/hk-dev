@@ -50,12 +50,13 @@ test('вход в два шага: без кода сеанса нет; код �
   assert.equal((await c.get('/api/app/me')).status, 401, 'после пароля сеанса ещё нет');
   assert.equal((await c.post('/api/app/auth/login/2fa', { ticket: r.json.ticket, code: '12345x' })).json.error, 'bad_code');
   // Код, уже использованный при включении, второй раз не проходит (его шаг уже принят) — берём следующий шаг.
-  const ok = await c.post('/api/app/auth/login/2fa', { ticket: r.json.ticket, code: code(1) });
+  const c1 = code(1);   // один и тот же код: если между вызовами начнутся новые 30 секунд, code(1) дал бы уже другой код
+  const ok = await c.post('/api/app/auth/login/2fa', { ticket: r.json.ticket, code: c1 });
   assert.equal(ok.status, 200, JSON.stringify(ok.json)); assert.equal(ok.json.me.login, 'two_fa');
   assert.equal((await c.get('/api/app/me')).status, 200);
-  assert.equal((await c.post('/api/app/auth/login/2fa', { ticket: r.json.ticket, code: code(1) })).json.error, 'ticket_expired', 'билет одноразовый');
+  assert.equal((await c.post('/api/app/auth/login/2fa', { ticket: r.json.ticket, code: c1 })).json.error, 'ticket_expired', 'билет одноразовый');
   const s2 = await loginStep1('10.9.0.3');
-  assert.equal((await s2.c.post('/api/app/auth/login/2fa', { ticket: s2.r.json.ticket, code: code(1) })).json.error, 'bad_code', 'тот же код дважды не проходит');
+  assert.equal((await s2.c.post('/api/app/auth/login/2fa', { ticket: s2.r.json.ticket, code: c1 })).json.error, 'bad_code', 'тот же код дважды не проходит');
   const b = await s2.c.post('/api/app/auth/login/2fa', { ticket: s2.r.json.ticket, code: S.backup[0].toUpperCase() });
   assert.equal(b.status, 200); assert.equal(b.json.backupLeft, 9);
   const s3 = await loginStep1('10.9.0.4');
