@@ -937,3 +937,13 @@ html:not(#_s1):not(#_s2) :is(.status, .badge).green { color:var(--hk-green) !imp
 html:not(#_s1):not(#_s2) :is(.status, .badge).red { color:var(--hk-danger) !important; --rim:linear-gradient(var(--hk-danger), var(--hk-danger)); }
 html:not(#_s1):not(#_s2) :is(.status, .badge).gold { color:var(--hk-accent) !important; --rim:linear-gradient(var(--hk-accent), var(--hk-accent)); }
 html:not(#_s1):not(#_s2) :is(.status, .badge):is(.green, .red, .gold)::after { padding:1.5px; }
+
+/* Только цвета платформы HealKap Glass: «внимание» — синий, акцентный текст — синий (жёлтый и бирюзовый убраны). */
+html:not(#_c1):not(#_c2) { --gold:var(--hk-accent); }
+html:not(#_c1):not(#_c2) .accent { color:var(--hk-accent) !important; }
+html:not(#_c1):not(#_c2) .top-dot.warn, html:not(#_c1):not(#_c2) .term-title small i.warn { background:var(--hk-accent) !important; box-shadow:none !important; }
+
+/* Язык панели не русский: подпись в нижнем меню не выходит за свою кнопку (шрифт подгоняет panel.js). */
+html:not([lang=ru]) nav.tabs button { min-width:0; }
+html:not([lang=ru]) nav.tabs button > span { display:block; max-width:100%; overflow:hidden; text-overflow:clip; }
+@media (min-width:860px) { html:not([lang=ru]) nav.tabs button > span { overflow:visible; } }

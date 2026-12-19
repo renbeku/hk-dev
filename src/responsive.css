@@ -1735,11 +1735,11 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5){--ios-card:var(--g-fill);
   --card-fill:var(--g-fill);--frost:var(--g-fill);--glass:var(--g-fill);--glass-strong:var(--g-fill)}
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5).platform-photo{--ios-nav:rgba(0,0,0,max(.55,var(--pm-a)))}
 /* обводка-маска: 1 px по краю элемента */
-:where(.chip,.sh-x,.att-x,.au-cta,.st-btn,.appt-btn,.pd-buy,.empty){position:relative}
+:where(.chip,.sh-x,.att-x,.search-clear,.au-cta,.st-btn,.appt-btn,.pd-buy,.empty){position:relative}
 /* у круглых кнопок и чипов блики меньше */
-html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.icon-btn,.round,.c-btn,.call-pill,.chip,.att-x,.sh-x,.more,.pd-fav,.add-cart,.p-fav,.seg-btn,.att-head>button,.story img){--rim:var(--g-rim-s)}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.icon-btn,.round,.c-btn,.call-pill,.chip,.att-x,.search-clear,.sh-x,.more,.pd-fav,.add-cart,.p-fav,.seg-btn,.att-head>button,.story img){--rim:var(--g-rim-s)}
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.glass,.frost:not(.chat-head):not(.c-field):not(.toast),.att,.lens)::before,
-html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.chip:not(.glass),.att-x,.sh-x,.au-cta,.st-btn,.appt-btn,.pd-buy,.bk,.sheet,.empty:not(.glass):not(.frost))::after{
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.chip:not(.glass),.att-x,.search-clear,.sh-x,.au-cta,.st-btn,.appt-btn,.pd-buy,.bk,.sheet,.empty:not(.glass):not(.frost))::after{
   content:'';position:absolute;inset:0;border-radius:inherit;padding:1PX;pointer-events:none;background:var(--rim);
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
   mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);opacity:1;transform:none;display:block}
@@ -1755,7 +1755,7 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.set-row+.set-row::af
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .pi-row+.pi-row,html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .pi>.pi-row~.pi-row{border-color:var(--g-sep)!important}
 
 /* круглые кнопки (назад, ещё, фильтры, сердце, закрыть): прозрачные, обводка с бликами, белая иконка */
-html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.icon-btn.glass,.round.glass,.call-pill.glass,.c-btn.glass:not(.is-send),.att-x,.sh-x,.more,.pd-fav,.p-fav:not(.on):not(.liked),.add-cart:not(.added),.att-head>button){
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.icon-btn.glass,.round.glass,.call-pill.glass,.c-btn.glass:not(.is-send),.att-x,.search-clear,.sh-x,.more,.pd-fav,.p-fav:not(.on):not(.liked),.add-cart:not(.added),.att-head>button){
   background:transparent!important;border-color:transparent!important;box-shadow:none!important}
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .set-ico{background:transparent!important;box-shadow:inset 0 0 0 1PX var(--g-line)!important}
 
@@ -1901,3 +1901,18 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5):not(#_b1) #screen-chat .m
 .ns-txt small:empty{display:none}
 .ns-row.locked .switch{opacity:.45}
 .ns .nf-group{margin:14PX 4PX 8PX}
+
+/* ===== HealKap Glass — только цвета платформы (синий #0D8AF7, зелёный #27EC43, красный #E70D0D, белый и серые) =====
+   Оранжевые, жёлтые и золотые цвета прежнего дизайна заменены: действия и «ожидает» — синим, рейтинг — белым. */
+html:not(#_c1):not(#_c2){--gold:#fff}
+html:not(#_c1):not(#_c2) .ini:not(.hk-ini){background:linear-gradient(180deg,#5a5a5e,#3a3a3c)!important;color:#fff!important}
+html:not(#_c1):not(#_c2) :is(.spec-add,.mp-add,.rvo-add){color:var(--hk-accent)!important}
+html:not(#_c1):not(#_c2) :is(.rvg-word,.mp-cap,.mp-st.wait,.dipl-st.wait,.pi-note.wait,.sch-slot.s-full small){color:var(--hk-accent)!important}
+html:not(#_c1):not(#_c2) .pi-note.wait{background:rgba(var(--hk-accent-rgb),.12)!important}
+html:not(#_c1):not(#_c2) :is(.pd-stars,.set-rate .rate,.sub-rate .rate){color:#fff!important}
+html:not(#_c1):not(#_c2) #mFilterDot{background:var(--hk-accent)!important}
+html:not(#_c1):not(#_c2) .nf-ico.gold{background:rgba(var(--hk-accent-rgb),.18)!important;color:var(--hk-accent)!important}
+html:not(#_c1):not(#_c2) .maint-dot{background:var(--hk-accent)!important}
+html:not(#_c1):not(#_c2) :is(.msg.them .v-play,.sel-dot.on){background:var(--hk-accent)!important;border-color:var(--hk-accent)!important}
+html:not(#_c1):not(#_c2) .att-send em{color:var(--hk-accent)!important}
+html:not(#_c1):not(#_c2) .me-tag{color:#fff!important;background:rgba(var(--hk-accent-rgb),.35)!important}

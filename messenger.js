@@ -868,7 +868,7 @@
     $('docChips').innerHTML = f.map(([k, l]) => `<button class="chip glass${docFilter === k ? ' on' : ''}" data-docf="${k}">${l}<small>${k === 'all' ? MYDOCS.length : MYDOCS.filter(d => d.kind === k).length}</small></button>`).join('');
     segSync($('docChips'), '.chip');
     const list = MYDOCS.map((d, i) => ({ d, i })).filter(({ d }) => docFilter === 'all' || d.kind === docFilter);
-    $('attDocs').innerHTML = `<button class="att-row upload" data-pick="upload"><span class="ar-ico" style="--c:#ff8a3d">${icon('upload')}</span><span><b>Загрузить в мои документы</b><small>Снимок, фото или файл</small></span></button>` +
+    $('attDocs').innerHTML = `<button class="att-row upload" data-pick="upload"><span class="ar-ico" style="--c:#0D8AF7">${icon('upload')}</span><span><b>Загрузить в мои документы</b><small>Снимок, фото или файл</small></span></button>` +
       list.map(({ d, i }) => `<button class="doc-item${selIdx('d', i) >= 0 ? ' picked' : ''}" data-sel="d:${i}">
         <span class="di-thumb ${d.kind}">${d.src ? `<img src="${d.src}" alt="">` : icon('file')}</span>
         <span class="di-main"><b>${esc(d.name)}</b><small><em class="k-${d.kind}">${kindLabel[d.kind]}</em> ${d.date} · ${fmtSize(d.size)}</small></span>
