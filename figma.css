@@ -568,4 +568,3 @@ html:not(.is-pro) .pro-only{display:none!important}
 .sch-wd.off .sch-wd-t{opacity:.3;pointer-events:none}
 .sch-wd.off .sch-tg span{color:var(--sub)}
 .pi-row[hidden]{display:none}
-#pushRow small:empty{display:none}
