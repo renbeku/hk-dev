@@ -1964,11 +1964,24 @@ async function pgSettings(el) {
     } }, regOn ? 'Закрыть регистрацию' : 'Открыть регистрацию')));
   // Режим обслуживания: текст для экрана, включение/выключение и доступ для своих (тестировщиков).
   el.append(maintCard(s, reload));
-  // Отключение функций
-  const FEATURE_RU = { 'marketplace.publish': 'публикация в маркетплейсе', 'capsule.priority': 'приоритет в бегущей строке капсул', booking: 'запись на приём', stats: 'статистика', 'profile.extended': 'расширенный профиль' };
+  // Функции платформы: переключатель включён — функция работает, выключен — функция временно отключена для всех.
+  // Сохраняется сразу при переключении (без кнопки «Сохранить»); при ошибке переключатель возвращается назад.
+  const FEATURE_RU = { 'marketplace.publish': 'Публикация в маркетплейсе', 'capsule.priority': 'Приоритет в бегущей строке капсул', booking: 'Запись на приём', stats: 'Статистика', 'profile.extended': 'Расширенный профиль' };
   const feats = ['marketplace.publish', 'capsule.priority', 'booking', 'stats', 'profile.extended'];
-  const boxes = h('div', {}, feats.map((k) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', value: k, checked: s.disabledFeatures.includes(k) }), 'Временно отключить: ' + (FEATURE_RU[k] || k))));
-  el.append(h('div', { class: 'card' }, h('h2', {}, 'Отключение функций'), boxes, h('button', { class: 'btn', style: 'margin-top:8px', onclick: async () => { const r = await askReason('Отключение функций', 'Глобальное изменение.'); if (r) act(() => api('PUT', '/settings/disabled-features', { features: [...boxes.querySelectorAll('input:checked')].map((i) => i.value), reason: r }), 'Сохранено'); } }, 'Сохранить')));
+  let offNow = [...s.disabledFeatures];
+  const inputs = feats.map((k) => {
+    const inp = h('input', { type: 'checkbox', value: k, checked: !offNow.includes(k) });
+    inp.onchange = async () => {
+      const on = inp.checked;
+      const off = [...offNow.filter((f) => !feats.includes(f)), ...inputs.filter((i) => !i.checked).map((i) => i.value)];
+      inputs.forEach((i) => { i.disabled = true; });
+      const ok = await act(() => api('PUT', '/settings/disabled-features', { features: off, reason: (on ? 'Включено: ' : 'Выключено: ') + FEATURE_RU[k] }), on ? 'Включено' : 'Выключено');
+      if (ok) offNow = off; else inp.checked = !on;
+      inputs.forEach((i) => { i.disabled = false; });
+    };
+    return inp;
+  });
+  el.append(h('div', { class: 'card' }, h('h2', {}, 'Отключение функций'), h('div', {}, inputs.map((inp) => h('label', { class: 'chk' }, inp, FEATURE_RU[inp.value])))));
 }
 
 // Названия действий журнала по-русски; неизвестные показываются кодом.
