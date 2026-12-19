@@ -1110,6 +1110,33 @@
   }
   /* Картинка в картинке: потянуть звонок вниз — он сворачивается в маленькое окно поверх приложения
      (собеседник, в углу — я), и приложением можно пользоваться. Касание окна разворачивает звонок, окно можно перетаскивать. */
+  /* Картинка в картинке: свернули приложение во время видеозвонка — видео собеседника остаётся окном поверх рабочего стола.
+     iPhone сам переводит видео в такое окно при сворачивании (autopictureinpicture), где браузер это умеет; кнопка в углу
+     экрана звонка делает это вручную. Звонок закончился — окно закрывается. */
+  const pipVid = () => $('callRemote');
+  const pipCan = () => { const v = pipVid(); return !!(v && ((document.pictureInPictureEnabled && v.requestPictureInPicture) || (v.webkitSupportsPresentationMode && v.webkitSupportsPresentationMode('picture-in-picture')))); };
+  async function pipOn() {
+    const v = pipVid(); if (!v || !v.srcObject || !call.classList.contains('remote-video')) return;
+    try { v.autoPictureInPicture = true; } catch {}
+    try {
+      if (document.pictureInPictureEnabled && v.requestPictureInPicture) { if (document.pictureInPictureElement !== v) await v.requestPictureInPicture(); }
+      else if (v.webkitSetPresentationMode) v.webkitSetPresentationMode('picture-in-picture');
+    } catch {}
+  }
+  function pipOff() {
+    const v = pipVid();
+    try { if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {}); } catch {}
+    try { if (v && v.webkitPresentationMode === 'picture-in-picture') v.webkitSetPresentationMode('inline'); } catch {}
+  }
+  if (pipCan()) document.documentElement.classList.add('can-pip');
+  // Сворачивание приложения во время видеозвонка — попытка перейти в «картинку в картинке» (если система разрешит без касания).
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && call.classList.contains('connected') && call.classList.contains('remote-video')) pipOn();
+  });
+  // Закрытие звонка: окно «картинка в картинке» убираем, маленькое окно возвращаем в угол по умолчанию.
+  new MutationObserver(() => {
+    if (!call.classList.contains('open')) { pipOff(); delete call.dataset.pip; }
+  }).observe(call, { attributes: true, attributeFilter: ['class'] });
   let drag = null, dragMoved = false;
   const cssPx = k => parseFloat(call.style.getPropertyValue(k)) || 0;
   function callMini(on) {
@@ -1127,14 +1154,40 @@
     call.style.setProperty('--mx', (left ? -(P.width - r.width - 24) : 0) + 'px');
     call.style.setProperty('--my', Math.min(Math.max(my, P.top + 40 - top0), P.bottom - 120 - r.height - top0) + 'px');
   }
+  // Маленькое окно видео во время разговора (своё или, после смены местами, собеседника) двигается пальцем
+  // и прилипает к ближайшему углу экрана, как в FaceTime. Угол запоминается до конца звонка (data-pip у окна звонка).
+  const smallVid = () => !call.classList.contains('connected') || call.classList.contains('mini') ? null
+    : call.classList.contains('swap') && call.classList.contains('remote-video') && call.classList.contains('has-self') ? $('callRemote')
+    : call.classList.contains('has-self') ? $('callSelf') : null;
+  let pipDrag = null;
+  function pipSnap(el, e) {
+    const C = call.getBoundingClientRect(), r = el.getBoundingClientRect();
+    const corner = (r.top + r.height / 2 < C.top + C.height / 2 ? 't' : 'b') + (r.left + r.width / 2 < C.left + C.width / 2 ? 'l' : 'r');
+    el.style.transition = 'none'; el.style.translate = '';
+    if (corner === 'br') delete call.dataset.pip; else call.dataset.pip = corner;
+    const n = el.getBoundingClientRect();   // плавно «доезжает» из места, где отпустили, в угол
+    el.style.translate = `${r.left - n.left}px ${r.top - n.top}px`;
+    void el.offsetWidth;
+    el.style.transition = 'translate .32s cubic-bezier(.2,.9,.3,1.15)'; el.style.translate = '0px 0px';
+    setTimeout(() => { el.style.transition = ''; el.style.translate = ''; }, 360);
+    window.hkHaptic && window.hkHaptic('light');
+  }
   call.addEventListener('pointerdown', e => {
     dragMoved = false;
     if (!call.classList.contains('open') || call.classList.contains('incoming')) return;
+    const sv = smallVid();
+    if (sv && e.target === sv) { pipDrag = { el: sv, x: e.clientX, y: e.clientY }; return; }
     const mini = call.classList.contains('mini');
-    if (!mini && e.target.closest('[data-call],#callFlip')) return;
+    if (!mini && e.target.closest('[data-call],#callFlip,#callPip')) return;
     drag = { x: e.clientX, y: e.clientY, mini, mx: cssPx('--mx'), my: cssPx('--my') };
   });
   addEventListener('pointermove', e => {
+    if (pipDrag) {
+      const dx = e.clientX - pipDrag.x, dy = e.clientY - pipDrag.y;
+      if (!dragMoved && Math.hypot(dx, dy) < 8) return;
+      dragMoved = true; pipDrag.el.style.transition = 'none'; pipDrag.el.style.translate = `${dx}px ${dy}px`;
+      return;
+    }
     if (!drag) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!dragMoved && Math.hypot(dx, dy) < 8) return;
@@ -1143,6 +1196,7 @@
     else if (dy > 0) { call.style.transform = `translateY(${dy * .6}px) scale(${Math.max(.8, 1 - dy / 1400)})`; call.style.borderRadius = Math.min(40, dy / 4) + 'px'; }
   });
   const dragEnd = e => {
+    if (pipDrag) { const p = pipDrag; pipDrag = null; if (dragMoved) pipSnap(p.el, e); return; }
     if (!drag) return;
     const d = drag; drag = null; call.style.transition = '';
     if (d.mini) { if (dragMoved) miniSnap(); return; }
@@ -1155,6 +1209,7 @@
     if (dragMoved) { dragMoved = false; return; }   // это было перетаскивание, а не касание
     if (call.classList.contains('mini')) return callMini(false);
     if (e.target.closest('#callFlip')) return flipCam();
+    if (e.target.closest('#callPip')) return pipOn();
     const b = e.target.closest('[data-call]');
     if (!b) {
       if (!call.classList.contains('connected')) return;
