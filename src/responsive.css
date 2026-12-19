@@ -2021,3 +2021,6 @@ html.can-pip .call.connected.remote-video:not(.mini):not(.ui-hidden) .call-pip{d
 .phone.rec-pull .rec-lock .rl-lock{color:var(--hk-accent)}
 @keyframes hkLockUp{0%,100%{transform:rotate(180deg) translateY(0)}50%{transform:rotate(180deg) translateY(4PX)}}
 html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) .phone.recording:not(.rec-locked) #screen-chat .composer #sendBtn{transform:scale(1.22);transition:transform .18s ease}
+/* Своё видео до ответа — появляется плавно, как только пошли кадры камеры (без чёрного экрана) */
+.call.uc-call.has-self:not(.connected) .call-self{opacity:0;transition:opacity .25s ease!important}
+.call.uc-call.has-self.self-live:not(.connected) .call-self{opacity:1}

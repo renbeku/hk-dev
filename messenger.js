@@ -762,6 +762,26 @@
   let recChat = null;
   const recSignal = kind => { const c = kind === 'stop' ? recChat : active; if (!c || !c.srv || !c.sid) return; recChat = kind === 'stop' ? null : c;
     srvApi('POST', `/app/chats/${c.sid}/typing`, { kind }).catch(() => {}); };
+  /* Микрофон для голосовых держим «тёплым», пока открыт чат: запись начинается мгновенно, без задержки на включение микрофона.
+     Включается при входе в чат (если доступ к микрофону уже разрешён) и после первой записи; выключается при уходе из чата,
+     при звонке и через 2 минуты без записей. Пока он включён, iPhone показывает оранжевую точку — так устроена iOS. */
+  let warm = null, warmT = null, warmP = null;
+  const warmLive = () => warm && warm.getAudioTracks().some(t => t.readyState === 'live');
+  function micRelease() { clearTimeout(warmT); if (warm) warm.getTracks().forEach(t => t.stop()); warm = null; }
+  function micIdle() { clearTimeout(warmT); warmT = setTimeout(() => { if (!isRecording()) micRelease(); }, 120000); }
+  function micWarm() {
+    if (warmLive()) return Promise.resolve(warm);
+    if ($('call').classList.contains('open')) return Promise.resolve(null);
+    return warmP = warmP || navigator.mediaDevices.getUserMedia({ audio: true }).then(st => {
+      warmP = null;
+      if (current !== 'chat' || $('call').classList.contains('open')) { st.getTracks().forEach(t => t.stop()); return null; }
+      warm = st; if (!isRecording()) micIdle(); return st;
+    }, () => { warmP = null; return null; });
+  }
+  window.addEventListener('screen', e => {
+    if (e.detail !== 'chat') return micRelease();
+    try { navigator.permissions && navigator.permissions.query({ name: 'microphone' }).then(p => { if (p.state === 'granted') micWarm(); }, () => {}); } catch {}
+  });
   async function startRec() {
     $('phone').classList.add('recording'); $('phone').classList.remove('rec-locked');
     recStart = Date.now(); $('recTime').textContent = '0:00';
@@ -770,11 +790,13 @@
     sendBtn.innerHTML = icon('send'); sendBtn.classList.add('is-send', 'rec');
     chunks = []; rec = null;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (!isRecording()) { stream.getTracks().forEach(t => t.stop()); stream = null; return; }   // отпустили, пока спрашивали микрофон
+      stream = warmLive() ? warm : await micWarm();
+      if (!stream) throw new Error('mic');
+      if (!isRecording()) return;   // отпустили, пока включался микрофон
+      clearTimeout(warmT);
       rec = new MediaRecorder(stream);
       rec.ondataavailable = e => chunks.push(e.data);
-      rec.start();
+      rec.start(); recStart = Date.now();   // время — с настоящего начала записи
     } catch { rec = null; }
   }
   function stopRec(send) {
@@ -791,7 +813,7 @@
       syncSend();
     };
     if (rec && rec.state !== 'inactive') {
-      rec.onstop = () => { stream?.getTracks().forEach(t => t.stop()); finish(chunks.length ? URL.createObjectURL(new Blob(chunks, { type: rec.mimeType })) : null); };
+      rec.onstop = () => { micIdle(); finish(chunks.length ? URL.createObjectURL(new Blob(chunks, { type: rec.mimeType })) : null); };
       rec.stop();
     } else finish(null);
   }
@@ -1167,7 +1189,7 @@
   });
   // Закрытие звонка: окно «картинка в картинке» убираем, маленькое окно возвращаем в угол по умолчанию.
   new MutationObserver(() => {
-    if (!call.classList.contains('open')) { pipOff(); delete call.dataset.pip; }
+    if (!call.classList.contains('open')) { pipOff(); delete call.dataset.pip; if (call.classList.contains('self-live')) call.classList.remove('self-live'); }   // снимать только если есть: иначе наблюдатель зациклится else micRelease();   // звонок забирает микрофон себе
   }).observe(call, { attributes: true, attributeFilter: ['class'] });
   let drag = null, dragMoved = false;
   const cssPx = k => parseFloat(call.style.getPropertyValue(k)) || 0;
@@ -1189,7 +1211,6 @@
   // Маленькое окно видео во время разговора (своё или, после смены местами, собеседника) двигается пальцем
   // и прилипает к ближайшему углу экрана, как в FaceTime. Угол запоминается до конца звонка (data-pip у окна звонка).
   const smallVid = () => !call.classList.contains('connected') || call.classList.contains('mini') ? null
-    : call.classList.contains('swap') && call.classList.contains('remote-video') && call.classList.contains('has-self') ? $('callRemote')
     : call.classList.contains('has-self') ? $('callSelf') : null;
   let pipDrag = null;
   function pipSnap(el, e) {
@@ -1248,7 +1269,7 @@
       const vid = call.classList.contains('remote-video') || call.classList.contains('has-self');
       const pip = e.target.closest(call.classList.contains('swap') ? '#callRemote' : '#callSelf');
       // Маленькое окно — поменять местами со своим видео; остальной экран — спрятать или показать кнопки.
-      if (pip && call.classList.contains('remote-video') && call.classList.contains('has-self')) { call.classList.toggle('swap'); window.hkHaptic && window.hkHaptic('light'); return; }
+      if (pip) return;   // видео собеседника всегда на весь экран: своё окошко местами не меняется, его только двигают
       if (vid || call.classList.contains('ui-hidden')) call.classList.toggle('ui-hidden');
       return;
     }
@@ -1406,12 +1427,12 @@
      Сервер передаёт только описание соединения и состояние звонка; голос и видео идут напрямую (WebRTC).
      Звонящий и принимающий раз в 1,5 с спрашивают состояние: так замечается ответ, отказ и конец разговора. */
   const UC = { id: null, pc: null, poll: null, dir: null, chat: null, peer: null, video: false, starting: false, remote: false };
-  const UC_END = { declined: 'Звонок отклонён', missed: 'Нет ответа', busy: 'Занято', lost: 'Связь прервалась', failed: 'Не удалось соединиться', hangup: 'Звонок завершён', cancelled: 'Звонок отменён', limit: 'Прошёл 1 час — перезвоните' };
+  const UC_END = { declined: 'Собеседник отклонил ваш вызов', missed: 'Нет ответа', busy: 'Занято', lost: 'Связь прервалась', failed: 'Не удалось соединиться', hangup: 'Звонок завершён', cancelled: 'Звонок отменён', limit: 'Прошёл 1 час — перезвоните' };
   function ucUI(d, state, incoming) {
     $('callAva').innerHTML = avaHTML(d); $('callBg').innerHTML = avaHTML(d);
     $('callName').innerHTML = d.org ? d.full : (d.short || d.full);   // имя уже экранировано
     $('callState').textContent = state;
-    call.classList.remove('connected', 'has-self', 'video', 'remote-video', 'incoming', 'swap', 'ui-hidden', 'rear', 'mini');
+    call.classList.remove('connected', 'has-self', 'self-live', 'video', 'remote-video', 'incoming', 'swap', 'ui-hidden', 'rear', 'mini');
     call.classList.add('open', 'uc-call'); call.classList.toggle('incoming', !!incoming); call.setAttribute('aria-hidden', 'false');
     call.querySelectorAll('.ca').forEach(b => b.classList.remove('off', 'active'));
     call.querySelector('[data-call=end] small').textContent = incoming ? 'Отклонить' : 'Завершить';
@@ -1421,7 +1442,8 @@
   // входящий видеозвонок — как только появился экран (только камера; микрофон включается при ответе).
   // Собеседнику ничего не уходит, пока нет соединения. Закрыли звонок раньше, чем камера включилась, — камера выключается.
   function showSelf(stream) {
-    const sv = $('callSelf'); sv.srcObject = null; sv.srcObject = stream; sv.play().catch(() => {});
+    const sv = $('callSelf'); sv.onplaying = () => call.classList.add('self-live');
+    sv.srcObject = null; sv.srcObject = stream; sv.play().catch(() => {});
     call.classList.add('has-self', 'video'); call.querySelector('[data-call=cam]').classList.add('active');
   }
   function ucPreview(withAudio) {
@@ -1474,7 +1496,7 @@
     UC.starting = true; UC.dir = 'out'; UC.peer = d; UC.video = !!video;
     ucUI(d, video ? 'Видеовызов…' : 'Вызов…'); tone('ringback');
     remoteReset(); callPrep(!!video);   // в момент нажатия: iPhone разрешает звук собеседника только после касания
-    UC.pre = null; if (video) ucPreview(true);   // своё видео — сразу, ещё до ответа
+    UC.pre = null; if (video) ucPreview(false);   // своё видео — сразу, ещё до ответа (сначала только камера: так быстрее; микрофон — следом)
     try {
       let c = chatOf('u:' + d.uid);
       if (!c) { c = { doc: 'u:' + d.uid, sid: null, srv: true, online: false, unread: 0, msgs: [], loaded: false }; chats.push(c); }
