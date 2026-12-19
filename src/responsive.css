@@ -1928,17 +1928,19 @@ html:not(#_c1):not(#_c2) .me-tag{color:#fff!important;background:rgba(var(--hk-a
    светящаяся кромка и лёгкое внутреннее свечение. Без внешней тени. Кромка — через ::after с маской, если у кнопки он свободен. */
 /* Цвет синих кнопок — #0372E1, красных — #C51515 (только кнопки; остальной синий и красный платформы прежние). Прозрачность синих — как у блоков и «облачков» чата: без фото кнопка плотная,
    с фото-фоном заливка следует ползунку «Затемнение блоков» (--pm-a): от 40 % при 0 до 100 % при 100. */
-:root{--hk-btn:#0372E1;--hk-btn-rgb:3,114,225;--hk-btn-red:#C51515;--hk-btn-red-rgb:197,21,21;--btn-a:.94}
-:root.platform-photo{--btn-a:calc(.4 + var(--pm-a)*.6)}
+/* Дымчатые кнопки: цвет — полупрозрачная дымка (55 % без фото; с фото по ползунку «Затемнение блоков»: 30 % при 0 → 70 % при 100),
+   под ней сильное размытие фона, сверху лёгкая белая вуаль, по краю — кромка цвета кнопки. Синие и красные одинаково. */
+:root{--hk-btn:#0372E1;--hk-btn-rgb:3,114,225;--hk-btn-red:#C51515;--hk-btn-red-rgb:197,21,21;--btn-a:.55}
+:root.platform-photo{--btn-a:calc(.3 + var(--pm-a)*.4)}
 html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.au-cta,.st-btn.st-blue,.pd-buy,.appt-btn.blue.ct-main:not(:disabled),.appt-btn.blue.ct-go,.ct-done .appt-btn.blue,.pill.primary,.bk-ok,.sh-form button:not(:disabled),.appt-btn.danger.filled,.st-btn.st-red){
   --c:var(--hk-btn-rgb);--ba:var(--btn-a);
-  background:radial-gradient(140% 90% at 50% -40%,rgba(255,255,255,.26) 0%,rgba(255,255,255,0) 60%),linear-gradient(180deg,rgba(var(--c),var(--ba)) 0%,rgba(var(--c),calc(var(--ba)*.85)) 100%)!important;
-  box-shadow:inset 0 1PX 0 rgba(255,255,255,.5),inset 0 -1PX 0 rgba(255,255,255,.14),inset 0 0 16PX rgba(255,255,255,.1),inset 0 0 0 1PX rgba(255,255,255,.16)!important;
-  -webkit-backdrop-filter:blur(14PX) saturate(1.8)!important;backdrop-filter:blur(14PX) saturate(1.8)!important;
+  background:radial-gradient(140% 90% at 50% -40%,rgba(255,255,255,.18) 0%,rgba(255,255,255,0) 60%),linear-gradient(180deg,rgba(255,255,255,.1) 0%,rgba(255,255,255,.02) 100%),linear-gradient(180deg,rgba(var(--c),var(--ba)) 0%,rgba(var(--c),calc(var(--ba)*.75)) 100%)!important;
+  box-shadow:inset 0 1PX 0 rgba(255,255,255,.4),inset 0 -1PX 0 rgba(255,255,255,.1),inset 0 0 18PX rgba(255,255,255,.08),inset 0 0 0 1PX rgba(var(--c),.7)!important;
+  -webkit-backdrop-filter:blur(22PX) saturate(1.4)!important;backdrop-filter:blur(22PX) saturate(1.4)!important;
   color:#fff!important;font-weight:600;text-shadow:0 .5PX 1PX rgba(0,0,0,.18);
   transition:transform .18s cubic-bezier(.32,.72,0,1),filter .18s}
 /* :not(#_r) — сильнее общего правила выше (там :is с более длинными селекторами), иначе красные кнопки красились синим */
-html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.appt-btn.danger.filled,.st-btn.st-red):not(#_r){--c:var(--hk-btn-red-rgb);--ba:.94}
+html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.appt-btn.danger.filled,.st-btn.st-red):not(#_r){--c:var(--hk-btn-red-rgb)}
 html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.au-cta,.st-btn.st-blue,.pd-buy,.appt-btn.blue,.pill.primary,.bk-ok,.sh-form button,.appt-btn.danger.filled,.st-btn.st-red):not(:disabled):active{transform:scale(.96);filter:brightness(1.15) saturate(1.1)}
 /* круглые: отправить в чате, завершить звонок */
 html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(#screen-chat .composer .c-btn.is-send,.c-btn.is-send){

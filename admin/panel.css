@@ -952,26 +952,29 @@ html:not([lang=ru]) nav.tabs button > span { display:block; max-width:100%; over
    светлый блик сверху, светящаяся кромка и лёгкое внутреннее свечение. Без внешней тени. */
 /* Цвет синих кнопок — #0372E1, красных — #C51515 (только кнопки). Прозрачность синих — как у блоков: без фото кнопка плотная,
    с фото-фоном заливка следует ползунку «Затемнение блоков» (--pm-a): от 40 % при 0 до 100 % при 100. */
-:root { --hk-btn:#0372E1; --hk-btn-rgb:3,114,225; --hk-btn-red:#C51515; --hk-btn-red-rgb:197,21,21; --btn-a:.94; }
-:root.panel-photo { --btn-a:calc(.4 + var(--pm-a)*.6); }
+/* Дымчатые кнопки: цвет — полупрозрачная дымка (55 % без фото; с фото по ползунку «Затемнение блоков»: 30 % при 0 → 70 % при 100),
+   под ней сильное размытие фона, сверху лёгкая белая вуаль, по краю — кромка цвета кнопки. Синие и красные одинаково. */
+:root { --hk-btn:#0372E1; --hk-btn-rgb:3,114,225; --hk-btn-red:#C51515; --hk-btn-red-rgb:197,21,21; --btn-a:.55; }
+:root.panel-photo { --btn-a:calc(.3 + var(--pm-a)*.4); }
 html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.btn.primary, .btn.danger):not(.tabsub:not(.pages) > .btn) {
   --c:var(--hk-btn-rgb); --ba:var(--btn-a);
   background:
-    radial-gradient(140% 90% at 50% -40%, rgba(255,255,255,.26) 0%, rgba(255,255,255,0) 60%),
-    linear-gradient(180deg, rgba(var(--c),var(--ba)) 0%, rgba(var(--c),calc(var(--ba)*.85)) 100%) !important;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.5), inset 0 -1px 0 rgba(255,255,255,.14), inset 0 0 14px rgba(255,255,255,.12) !important;
-  -webkit-backdrop-filter:blur(14px) saturate(1.8); backdrop-filter:blur(14px) saturate(1.8);
+    radial-gradient(140% 90% at 50% -40%, rgba(255,255,255,.18) 0%, rgba(255,255,255,0) 60%),
+    linear-gradient(180deg, rgba(255,255,255,.1) 0%, rgba(255,255,255,.02) 100%),
+    linear-gradient(180deg, rgba(var(--c),var(--ba)) 0%, rgba(var(--c),calc(var(--ba)*.75)) 100%) !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.4), inset 0 -1px 0 rgba(255,255,255,.1), inset 0 0 18px rgba(255,255,255,.08), inset 0 0 0 1px rgba(var(--c),.7) !important;
+  -webkit-backdrop-filter:blur(22px) saturate(1.4) !important; backdrop-filter:blur(22px) saturate(1.4) !important; /* дымка — своё размытие, даже при ползунке «Размытие» на нуле */
   color:#fff !important; font-weight:600; text-shadow:0 .5px 1px rgba(0,0,0,.18);
   --rim:radial-gradient(60% 120% at 18% 0%, rgba(255,255,255,.95), rgba(255,255,255,0) 70%),
         radial-gradient(50% 120% at 85% 100%, rgba(255,255,255,.55), rgba(255,255,255,0) 70%),
         linear-gradient(rgba(255,255,255,.22), rgba(255,255,255,.22));
   transition:transform .18s cubic-bezier(.32,.72,0,1), filter .18s;
 }
-html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .btn.danger:not(.tabsub:not(.pages) > .btn) { --c:var(--hk-btn-red-rgb); --ba:.94; }
+html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .btn.danger:not(.tabsub:not(.pages) > .btn) { --c:var(--hk-btn-red-rgb); }
 html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.btn.primary, .btn.danger):not(:disabled):active { transform:scale(.96); filter:brightness(1.15) saturate(1.1); }
 
 /* «Фон и блоки»: кнопка в образце — той же формы, что «Без фото»; цвет и прозрачность — как у синих кнопок (--btn-a образца задаёт ползунок) */
-html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .lk-mock .lk-pill { padding:0 18px; border-radius:999px; background:radial-gradient(140% 90% at 50% -40%, rgba(255,255,255,.26) 0%, rgba(255,255,255,0) 60%), linear-gradient(180deg, rgba(var(--hk-btn-rgb),var(--btn-a)) 0%, rgba(var(--hk-btn-rgb),calc(var(--btn-a)*.85)) 100%) !important; box-shadow:inset 0 1px 0 rgba(255,255,255,.5), inset 0 -1px 0 rgba(255,255,255,.14) !important; color:#fff !important; font-weight:600; display:inline-flex; align-items:center; justify-content:center; pointer-events:none; }
+html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .lk-mock .lk-pill { padding:0 18px; border-radius:999px; background:radial-gradient(140% 90% at 50% -40%, rgba(255,255,255,.18) 0%, rgba(255,255,255,0) 60%), linear-gradient(180deg, rgba(255,255,255,.1) 0%, rgba(255,255,255,.02) 100%), linear-gradient(180deg, rgba(var(--hk-btn-rgb),var(--btn-a)) 0%, rgba(var(--hk-btn-rgb),calc(var(--btn-a)*.75)) 100%) !important; box-shadow:inset 0 1px 0 rgba(255,255,255,.4), inset 0 0 0 1px rgba(var(--hk-btn-rgb),.7) !important; color:#fff !important; font-weight:600; display:inline-flex; align-items:center; justify-content:center; pointer-events:none; }
 /* галерея: «Показать все» / «Свернуть» под сеткой 3×3 */
 .lk-more { display:block; width:100%; margin-top:10px; }
 .lk-more[hidden] { display:none; }
