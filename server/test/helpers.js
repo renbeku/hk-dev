@@ -35,6 +35,7 @@ export async function setup() {
   const { loadConfig } = await import('../src/config.js');
   Object.assign(process.env, ENV);
   process.env.HK_PANEL_PUSH_JOB = '0'; // в тестах проверку заявок для push панели вызывают явно
+  process.env.HK_OPS_PUSH_JOB = '0'; // и push владельцу о сервере тоже
   const cfg = loadConfig();
   const db = makePool(cfg.databaseUrl);
   const app = await buildApp(cfg, db, { logger: false });

@@ -44,14 +44,24 @@ export default async function (app) {
     if (Buffer.from(req.body.keys.p256dh, 'base64url').length !== 65) throw new HttpError(400, 'bad_key');
     const uid = req.auth.user.id;
     await tx(db, async (q) => {
-      await q.query(`INSERT INTO panel_push_subscriptions(user_id, endpoint, p256dh, auth) VALUES($1,$2,$3,$4)
-        ON CONFLICT (endpoint) DO UPDATE SET user_id = EXCLUDED.user_id, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth`, [uid, req.body.endpoint, req.body.keys.p256dh, req.body.keys.auth]);
+      const fresh = (await q.query(`INSERT INTO panel_push_subscriptions(user_id, endpoint, p256dh, auth) VALUES($1,$2,$3,$4)
+        ON CONFLICT (endpoint) DO UPDATE SET user_id = EXCLUDED.user_id, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth
+        RETURNING (xmax = 0) AS inserted`, [uid, req.body.endpoint, req.body.keys.p256dh, req.body.keys.auth])).rows[0].inserted;
       await q.query(`DELETE FROM panel_push_subscriptions WHERE user_id = $1 AND id NOT IN (SELECT id FROM panel_push_subscriptions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 5)`, [uid]);
-      await audit(q, { req, action: 'panel.push.on', targetType: 'user', targetId: uid, after: { host: new URL(req.body.endpoint).hostname } });
+      // Панель обновляет подписку при каждом открытии: в журнал пишем только новое устройство.
+      if (fresh) await audit(q, { req, action: 'panel.push.on', targetType: 'user', targetId: uid, after: { host: new URL(req.body.endpoint).hostname } });
     });
     // Запоминаем, что уже ждёт решения: уведомления придут только о новом.
     await panelPushTick(app, uid).catch(() => {});
     return { ok: true };
+  });
+  // Проверка: через 10 секунд придёт пробное уведомление — можно успеть закрыть панель и убедиться, что push приходит.
+  app.post('/panel/push/test', { preHandler: app.panel(), config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async (req) => {
+    const uid = req.auth.user.id;
+    const n = (await db.query('SELECT count(*)::int n FROM panel_push_subscriptions WHERE user_id = $1', [uid])).rows[0].n;
+    if (!n) throw new HttpError(409, 'no_subscription');
+    setTimeout(() => pushToUsers(app, [uid], { title: 'Проверка уведомлений', body: 'Push работает: уведомления панели приходят на этот телефон.', tag: 'panel-test', open: 'home', kind: 'panel' }, { table: 'panel_push_subscriptions' }).catch(() => {}), 10e3).unref();
+    return { ok: true, devices: n };
   });
   app.post('/panel/push/unsubscribe', { preHandler: app.panel(), schema: { body: { type: 'object', required: ['endpoint'], properties: { endpoint: { type: 'string', maxLength: 1000 } } } } }, async (req) => {
     await db.query('DELETE FROM panel_push_subscriptions WHERE endpoint = $1 AND user_id = $2', [req.body.endpoint, req.auth.user.id]);
@@ -70,6 +80,7 @@ export async function inboxItems(db, owner, perms) {
     add(await one(`SELECT count(*)::int n FROM profile_change_requests WHERE status = 'pending'`), 'Изменения данных и фото на проверку', 'moderation', 'changes');
     add(await one(`SELECT count(*)::int n FROM profiles WHERE verify_status = 'requested'`), 'Заявки на верификацию', 'moderation', 'profiles');
     add(await one(`SELECT count(*)::int n FROM clinic_links WHERE status = 'moderation'`), 'Место работы врачей на проверку', 'moderation', 'workplaces');
+    add(await one(`SELECT count(*)::int n FROM diplomas WHERE status = 'pending'`), 'Дипломы на проверку', 'moderation', 'diplomas');
   }
   if (can('moderate')) add(await one(`SELECT count(*)::int n FROM reviews WHERE status = 'pending'`), 'Отзывы на проверку', 'moderation', 'reviews');
   if (can('moderate')) add(await one(`SELECT count(*)::int n FROM products WHERE status = 'pending' OR draft IS NOT NULL`), 'Товары маркетплейса на проверку', 'moderation', 'market');
@@ -82,7 +93,7 @@ export async function inboxItems(db, owner, perms) {
 // Последнее известное число заявок у каждого админа с подпиской: { userId: { key: n } }.
 const seen = new Map();
 const NEW_RU = { registrations: 'Новая регистрация', changes: 'Новая заявка на изменение данных', profiles: 'Новая заявка на верификацию', workplaces: 'Новое место работы на проверку',
-  reviews: 'Новый отзыв на проверку', market: 'Новый товар на проверку', complaints: 'Новая жалоба', licenses: 'Новые документы на проверку', security: 'Запрос на восстановление доступа' };
+  diplomas: 'Новый диплом на проверку', reviews: 'Новый отзыв на проверку', market: 'Новый товар на проверку', complaints: 'Новая жалоба', licenses: 'Новые документы на проверку', security: 'Запрос на восстановление доступа' };
 
 /**
  * Проверяет, появилось ли новое в «Уведомлениях» панели, и шлёт push на телефоны админов (и при закрытой панели).

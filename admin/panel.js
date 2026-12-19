@@ -1931,6 +1931,8 @@ const ACTION_RU = {
   'settings.theme': 'Тема', 'settings.features': 'Отключение функций', 'settings.auth_methods': 'Способы регистрации', 'settings.panel_title': 'Заголовок панели', 'settings.panel_background': 'Фон панели', 'settings.scrim': 'Затемнение фона', 'settings.panel_look': 'Вид панели', 'settings.admin_background': 'Фон панели админов', 'settings.background_upload': 'Загружен фон', 'settings.background_delete': 'Фон удалён',
   'maintenance.enable': 'Обслуживание включено', 'maintenance.disable': 'Обслуживание выключено', 'maintenance.allow': 'Доступ во время обслуживания изменён', 'platform.disable': 'Платформа отключена', 'platform.enable': 'Платформа включена', 'emergency.rollback': 'Откат настроек',
   'announcement.publish': 'Объявление опубликовано', 'announcement.archive': 'Объявление снято', 'broadcast.send': 'Рассылка', 'hk.message.send': 'Сообщение от HealKap', 'hk.push.send': 'Push-уведомление', 'hk.post.hide': 'Публикация HealKap скрыта', 'hk.post.restore': 'Публикация HealKap возвращена',
+  'diploma.submit': 'Диплом отправлен на проверку', 'diploma.approve': 'Диплом одобрен', 'diploma.reject': 'Диплом отклонён', 'diploma.delete': 'Диплом удалён',
+  'profile.change_request': 'Заявка на изменение данных', 'profile.change_approve': 'Изменение данных одобрено', 'profile.change_reject': 'Изменение данных отклонено', 'review.delete': 'Отзыв удалён', 'hk.post.delete': 'Публикация HealKap удалена', 'workplace.request': 'Заявка на место работы', 'workplace.remove': 'Место работы убрано',
   'deletion.received': 'Заявка на удаление данных', 'deletion.transition': 'Статус заявки на удаление', 'stats.report': 'Выгружен отчёт', 'audit.export': 'Выгружен журнал',
 };
 const actionRu = (a) => ACTION_RU[a] || ACTION_RU[a.replace(/\.[^.]+$/, '')] || a;
@@ -2340,17 +2342,27 @@ async function pushOff() {
 }
 function pushCard() {
   const st = h('p', { class: 'muted' }, 'Проверяю…'), btn = h('button', { class: 'btn primary sm' }, '…');
+  const test = h('button', { class: 'btn sm', hidden: true, style: 'margin-left:8px' }, 'Проверить');
+  const owner = state.me && state.me.role === 'superadmin';
   const draw = async () => {
     const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-    if (!pushOk()) { st.textContent = standalone ? 'Этот браузер не поддерживает push-уведомления.' : 'На iPhone уведомления работают, когда панель добавлена на экран «Домой»: «Поделиться» → «На экран Домой», затем откройте панель с иконки.'; btn.hidden = true; return; }
+    if (!pushOk()) { st.textContent = standalone ? 'Этот браузер не поддерживает push-уведомления.' : 'На iPhone уведомления работают, когда панель добавлена на экран «Домой»: «Поделиться» → «На экран Домой», затем откройте панель с иконки и включите уведомления там.'; btn.hidden = true; test.hidden = true; return; }
     const on = !!(await pushSub()) && Notification.permission === 'granted';
-    st.textContent = on ? 'Включены: новые заявки, жалобы, документы на проверку и запросы доступа придут на этот телефон, даже когда панель закрыта.'
+    st.textContent = on ? (owner
+        ? 'Включены. Приходят, даже когда панель закрыта: сбои и нагрузка сервера, его перезапуск и падение, изменения других админов, неудачные входы, новые заявки, жалобы и документы на проверку.'
+        : 'Включены: новые заявки, жалобы, документы на проверку и запросы доступа придут на этот телефон, даже когда панель закрыта.')
       : Notification.permission === 'denied' ? 'Запрещены в настройках телефона. Разрешите: Настройки → Уведомления → HealKap.' : 'Выключены на этом телефоне.';
     btn.hidden = false; btn.className = 'btn sm ' + (on ? '' : 'primary'); btn.textContent = on ? 'Выключить' : 'Включить уведомления';
+    test.hidden = !on;
     btn.onclick = async () => { btn.disabled = true; try { on ? await pushOff() : await pushOn(); toast(on ? 'Уведомления выключены' : 'Уведомления включены'); } catch (e) { toast(e.message || 'Не удалось'); } btn.disabled = false; draw(); };
   };
+  test.onclick = async () => {
+    test.disabled = true;
+    try { await pushOn(); await api('POST', '/push/test', {}); toast('Через 10 секунд придёт пробное уведомление. Закройте панель, чтобы проверить.'); } catch (e) { toast(e.message || 'Не удалось'); }
+    setTimeout(() => { test.disabled = false; }, 10000);
+  };
   draw();
-  return h('div', { class: 'card' }, h('h2', {}, 'Уведомления на этот телефон'), st, btn);
+  return h('div', { class: 'card' }, h('h2', {}, 'Уведомления на этот телефон'), st, h('div', {}, btn, test));
 }
 // Нажали на уведомление: открыть нужную страницу («moderation:changes»).
 function openFromPush(open) {
@@ -2368,7 +2380,8 @@ async function boot() {
   const q = new URLSearchParams(location.search).get('open');
   if (q) { history.replaceState(null, '', location.pathname); openFromPush(q); }
   // Подписка уже есть — обновляем службу панели (на случай новой версии).
-  pushSub().then((sub) => { if (sub) swReg().catch(() => {}); }).catch(() => {});
+  // и заново сообщаем серверу адрес подписки: если служба уведомлений сменила его или сервер его удалил, push снова будут приходить.
+  pushSub().then((sub) => { if (sub && Notification.permission === 'granted') pushOn().catch(() => {}); }).catch(() => {});
 }
 window.addEventListener('hashchange', () => location.reload());
 boot();

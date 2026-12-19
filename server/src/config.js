@@ -9,6 +9,7 @@ export function loadConfig() {
     host: env.HK_HOST || '127.0.0.1',
     domain: need('HK_DOMAIN'),                         // healk.site
     panelPushJob: env.HK_PANEL_PUSH_JOB !== '0', // раз в 20 с проверять новые заявки для push панели
+    opsPushJob: env.HK_OPS_PUSH_JOB !== '0', // push владельцу: сбои, нагрузка, изменения админов, перезапуск сервера
     panelPath: (env.HK_PANEL_PATH || 'garant').replace(/^\/+|\/+$/g, ''),
     adminPath: (env.HK_ADMIN_PATH || 'master').replace(/^\/+|\/+$/g, ''),   // вход для обычных админов
     entryEnforce: env.HK_ENTRY_ENFORCE === '1',        // сервер сверяет адрес входа с ролью (nginx ставит X-HK-Entry)
