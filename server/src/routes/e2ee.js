@@ -1,7 +1,7 @@
 // Сквозное шифрование переписки (E2EE): открытые ключи, резервная копия ключа и подключение нового устройства.
 // Ключ переписки создаёт и хранит телефон. Сервер видит только открытые ключи и зашифрованные данные:
 // резервная копия зашифрована кодом восстановления, ключ для нового устройства — временным ключом этого устройства.
-import { HttpError } from '../lib.js';
+import { HttpError, tx } from '../lib.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const B64 = '^[A-Za-z0-9+/=_-]+$';
@@ -37,8 +37,16 @@ export default async function (app) {
     const ex = (await db.query('SELECT enc_pub, sig_pub FROM e2ee_keys WHERE user_id = $1', [me])).rows[0];
     if (ex && ex.enc_pub === b.encPub && ex.sig_pub === b.sigPub) return { ok: true, same: true };
     if (ex && !b.replace) throw new HttpError(409, 'key_exists');
-    await db.query(`INSERT INTO e2ee_keys(user_id, enc_pub, sig_pub) VALUES($1,$2,$3)
-      ON CONFLICT (user_id) DO UPDATE SET enc_pub = EXCLUDED.enc_pub, sig_pub = EXCLUDED.sig_pub, backup = NULL, updated_at = now()`, [me, b.encPub, b.sigPub]);
+    await tx(db, async (q) => {
+      await q.query(`INSERT INTO e2ee_keys(user_id, enc_pub, sig_pub) VALUES($1,$2,$3)
+        ON CONFLICT (user_id) DO UPDATE SET enc_pub = EXCLUDED.enc_pub, sig_pub = EXCLUDED.sig_pub, backup = NULL, updated_at = now()`, [me, b.encPub, b.sigPub]);
+      // Новый ключ аккаунта: устройства, подписанные прежним, отключаются, резервная копия истории (прежним ключом истории) стирается.
+      if (ex) {
+        await q.query('UPDATE e2ee_devices SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [me]);
+        await q.query('DELETE FROM e2ee_prekeys p USING e2ee_devices d WHERE d.id = p.device_id AND d.user_id = $1', [me]);
+        await q.query('DELETE FROM e2ee_history WHERE user_id = $1', [me]);
+      }
+    });
     return { ok: true };
   });
 
@@ -87,9 +95,9 @@ export default async function (app) {
   // Подключённое устройство отвечает: ключ, зашифрованный временным ключом нового устройства.
   app.post('/app/e2ee/link/:id', {
     preHandler: auth(), schema: { params: { type: 'object', properties: { id: uuid } },
-      body: { type: 'object', required: ['box'], additionalProperties: false, properties: { box: { type: 'string', minLength: 40, maxLength: 8000 } } } },
+      body: { type: 'object', required: ['box'], additionalProperties: false, properties: { box: { type: 'string', minLength: 40, maxLength: 8000 }, parts: { type: 'integer', minimum: 0, maximum: 2000 } } } },
   }, async (req) => {
-    const r = await db.query(`UPDATE e2ee_links SET box = $3 WHERE id = $1 AND user_id = $2 AND box IS NULL AND created_at > now() - ${LINK_TTL}`, [req.params.id, req.auth.user.id, req.body.box]);
+    const r = await db.query(`UPDATE e2ee_links SET box = $3, parts = $4 WHERE id = $1 AND user_id = $2 AND box IS NULL AND created_at > now() - ${LINK_TTL}`, [req.params.id, req.auth.user.id, req.body.box, req.body.parts ?? 0]);
     if (!r.rowCount) throw new HttpError(404, 'not_found');
     return { ok: true };
   });
@@ -98,12 +106,144 @@ export default async function (app) {
     await db.query('DELETE FROM e2ee_links WHERE id = $1 AND user_id = $2', [req.params.id, req.auth.user.id]);
     return { ok: true };
   });
-  // Новое устройство забирает ответ (один раз: после выдачи запрос удаляется).
+  // Новое устройство забирает ответ, затем части истории, и удаляет запрос (DELETE) — вместе с ним стираются и части.
   app.get('/app/e2ee/link/:id', { preHandler: auth(), schema: { params: { type: 'object', properties: { id: uuid } } } }, async (req) => {
-    const r = (await db.query(`SELECT box FROM e2ee_links WHERE id = $1 AND user_id = $2 AND created_at > now() - ${LINK_TTL}`, [req.params.id, req.auth.user.id])).rows[0];
+    const r = (await db.query(`SELECT box, parts FROM e2ee_links WHERE id = $1 AND user_id = $2 AND created_at > now() - ${LINK_TTL}`, [req.params.id, req.auth.user.id])).rows[0];
     if (!r) throw new HttpError(404, 'not_found');
-    if (!r.box) return { box: null };
-    await db.query('DELETE FROM e2ee_links WHERE id = $1', [req.params.id]);
-    return { box: r.box };
+    return { box: r.box || null, parts: r.parts || 0 };
+  });
+  // Части переписки для нового устройства: подключённое устройство загружает их до ответа (box), новое — скачивает.
+  const linkMine = async (id, me) => (await db.query(`SELECT box FROM e2ee_links WHERE id = $1 AND user_id = $2 AND created_at > now() - ${LINK_TTL}`, [id, me])).rows[0];
+  app.put('/app/e2ee/link/:id/part/:seq', {
+    preHandler: auth(), bodyLimit: 1100 * 1024, config: { rateLimit: { max: 600, timeWindow: '10 minutes' } },
+    schema: { params: { type: 'object', properties: { id: uuid, seq: { type: 'integer', minimum: 0, maximum: 1999 } } },
+      body: { type: 'object', required: ['blob'], additionalProperties: false, properties: { blob: { type: 'string', minLength: 1, maxLength: 1000000 } } } },
+  }, async (req) => {
+    const l = await linkMine(req.params.id, req.auth.user.id);
+    if (!l || l.box) throw new HttpError(404, 'not_found');
+    await db.query('INSERT INTO e2ee_transfer(link_id, seq, blob) VALUES($1,$2,$3) ON CONFLICT (link_id, seq) DO UPDATE SET blob = EXCLUDED.blob', [req.params.id, req.params.seq, req.body.blob]);
+    return { ok: true };
+  });
+  app.get('/app/e2ee/link/:id/part/:seq', {
+    preHandler: auth(), schema: { params: { type: 'object', properties: { id: uuid, seq: { type: 'integer', minimum: 0, maximum: 1999 } } } },
+  }, async (req) => {
+    if (!(await linkMine(req.params.id, req.auth.user.id))) throw new HttpError(404, 'not_found');
+    const r = (await db.query('SELECT blob FROM e2ee_transfer WHERE link_id = $1 AND seq = $2', [req.params.id, req.params.seq])).rows[0];
+    if (!r) throw new HttpError(404, 'not_found');
+    return { blob: r.blob };
+  });
+
+  /* ---------- Устройства и предварительные ключи (прямая секретность, как в Signal) ----------
+     У каждого устройства свой ключ (ik), подписанный ключом аккаунта (cert): собеседник проверяет подпись сам, серверу не верит.
+     Сессия с устройством начинается по его предварительным ключам: подписанному (spk) и одноразовому (opk, выдаётся один раз). */
+  const sig = { type: 'string', minLength: 40, maxLength: 200, pattern: B64 };
+  const MAX_DEVICES = 10, MAX_OPK = 200;
+  // Чьи устройства можно видеть: свои и собеседника по переписке.
+  const canSee = async (me, uid) => uid === me || (await db.query(`SELECT 1 FROM chats WHERE (starter_id = $1 AND pro_id = $2) OR (starter_id = $2 AND pro_id = $1)`, [me, uid])).rowCount > 0;
+
+  app.post('/app/e2ee/devices', {
+    preHandler: auth(), config: { rateLimit: { max: 10, timeWindow: '10 minutes' } },
+    schema: { body: { type: 'object', required: ['id', 'ik', 'cert'], additionalProperties: false, properties: { id: uuid, ik: pubKey, cert: sig } } },
+  }, async (req) => {
+    const me = req.auth.user.id, b = req.body;
+    if (!(await db.query('SELECT 1 FROM e2ee_keys WHERE user_id = $1', [me])).rowCount) throw new HttpError(409, 'no_account_key');
+    return tx(db, async (q) => {
+      const ex = (await q.query('SELECT user_id, ik, revoked_at FROM e2ee_devices WHERE id = $1', [b.id])).rows[0];
+      if (ex) { if (ex.user_id !== me || ex.ik !== b.ik || ex.revoked_at) throw new HttpError(409, 'device_conflict'); return { ok: true, same: true }; }
+      const n = (await q.query('SELECT count(*)::int AS n FROM e2ee_devices WHERE user_id = $1 AND revoked_at IS NULL', [me])).rows[0].n;
+      if (n >= MAX_DEVICES) throw new HttpError(409, 'too_many_devices');
+      await q.query('INSERT INTO e2ee_devices(id, user_id, ik, cert, name) VALUES($1,$2,$3,$4,$5)', [b.id, me, b.ik, b.cert, device(req.headers['user-agent'])]);
+      return { ok: true };
+    });
+  });
+
+  // Устройства пользователя (свои или собеседника) с подписанным предварительным ключом. Для своих — сколько осталось одноразовых.
+  app.get('/app/e2ee/devices/:uid', { preHandler: auth(), schema: { params: { type: 'object', properties: { uid: uuid } } } }, async (req) => {
+    const me = req.auth.user.id, uid = req.params.uid;
+    if (!(await canSee(me, uid))) throw new HttpError(404, 'not_found');
+    const rows = (await db.query(`SELECT d.id, d.ik, d.cert, d.name, d.created_at, d.last_seen_at,
+        (SELECT json_build_object('id', p.key_id, 'pub', p.pub, 'sig', p.sig) FROM e2ee_prekeys p WHERE p.device_id = d.id AND p.kind = 'spk' ORDER BY p.created_at DESC, p.key_id DESC LIMIT 1) AS spk,
+        (SELECT count(*)::int FROM e2ee_prekeys p WHERE p.device_id = d.id AND p.kind = 'opk') AS opks
+      FROM e2ee_devices d WHERE d.user_id = $1 AND d.revoked_at IS NULL ORDER BY d.created_at`, [uid])).rows;
+    return rows.filter((r) => r.spk).map((r) => ({ id: r.id, ik: r.ik, cert: r.cert, spk: r.spk,
+      ...(uid === me ? { name: r.name, created_at: r.created_at, last_seen_at: r.last_seen_at, opks: r.opks } : {}) }));
+  });
+
+  // Пополнить предварительные ключи своего устройства (и отметить, что оно на связи).
+  app.put('/app/e2ee/devices/:id/prekeys', {
+    preHandler: auth(), config: { rateLimit: { max: 30, timeWindow: '10 minutes' } },
+    schema: { params: { type: 'object', properties: { id: uuid } },
+      body: { type: 'object', additionalProperties: false, properties: {
+        spk: { type: 'object', required: ['id', 'pub', 'sig'], additionalProperties: false, properties: { id: { type: 'integer', minimum: 0 }, pub: pubKey, sig } },
+        opks: { type: 'array', maxItems: 100, items: { type: 'object', required: ['id', 'pub'], additionalProperties: false, properties: { id: { type: 'integer', minimum: 0 }, pub: pubKey } } } } } },
+  }, async (req) => {
+    const me = req.auth.user.id, b = req.body;
+    return tx(db, async (q) => {
+      const d = (await q.query('SELECT 1 FROM e2ee_devices WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL FOR UPDATE', [req.params.id, me])).rows[0];
+      if (!d) throw new HttpError(404, 'not_found');
+      await q.query('UPDATE e2ee_devices SET last_seen_at = now() WHERE id = $1', [req.params.id]);
+      if (b.spk) {
+        await q.query(`INSERT INTO e2ee_prekeys(device_id, kind, key_id, pub, sig) VALUES($1,'spk',$2,$3,$4) ON CONFLICT DO NOTHING`, [req.params.id, b.spk.id, b.spk.pub, b.spk.sig]);
+        // старые подписанные ключи хранятся 30 дней: на них ещё могут прийти первые сообщения
+        await q.query(`DELETE FROM e2ee_prekeys WHERE device_id = $1 AND kind = 'spk' AND key_id <> $2 AND created_at < now() - interval '30 days'`, [req.params.id, b.spk.id]);
+      }
+      if (b.opks && b.opks.length) {
+        const n = (await q.query(`SELECT count(*)::int AS n FROM e2ee_prekeys WHERE device_id = $1 AND kind = 'opk'`, [req.params.id])).rows[0].n;
+        if (n + b.opks.length > MAX_OPK) throw new HttpError(409, 'too_many_prekeys');
+        await q.query(`INSERT INTO e2ee_prekeys(device_id, kind, key_id, pub) SELECT $1, 'opk', x.id, x.pub FROM jsonb_to_recordset($2::jsonb) AS x(id int, pub text) ON CONFLICT DO NOTHING`,
+          [req.params.id, JSON.stringify(b.opks)]);
+      }
+      return { ok: true };
+    });
+  });
+
+  // Взять комплект для начала сессии с устройством: одноразовый ключ выдаётся ровно одному запросу (SKIP LOCKED).
+  app.post('/app/e2ee/devices/:id/claim', {
+    preHandler: auth(), config: { rateLimit: { max: 120, timeWindow: '10 minutes' } },
+    schema: { params: { type: 'object', properties: { id: uuid } } },
+  }, async (req) => {
+    const me = req.auth.user.id;
+    const d = (await db.query('SELECT id, user_id, ik, cert FROM e2ee_devices WHERE id = $1 AND revoked_at IS NULL', [req.params.id])).rows[0];
+    if (!d || !(await canSee(me, d.user_id))) throw new HttpError(404, 'not_found');
+    return tx(db, async (q) => {
+      const spk = (await q.query(`SELECT key_id AS id, pub, sig FROM e2ee_prekeys WHERE device_id = $1 AND kind = 'spk' ORDER BY created_at DESC, key_id DESC LIMIT 1`, [d.id])).rows[0];
+      if (!spk) throw new HttpError(404, 'not_found');
+      const opk = (await q.query(`DELETE FROM e2ee_prekeys WHERE (device_id, kind, key_id) IN (
+          SELECT device_id, kind, key_id FROM e2ee_prekeys WHERE device_id = $1 AND kind = 'opk' ORDER BY key_id LIMIT 1 FOR UPDATE SKIP LOCKED)
+        RETURNING key_id AS id, pub`, [d.id])).rows[0] || null;
+      return { id: d.id, user: d.user_id, ik: d.ik, cert: d.cert, spk, opk };
+    });
+  });
+
+  // Отключить своё устройство: ему больше не шифруют новые сообщения.
+  app.delete('/app/e2ee/devices/:id', { preHandler: auth(), schema: { params: { type: 'object', properties: { id: uuid } } } }, async (req) => {
+    const r = await db.query('UPDATE e2ee_devices SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL', [req.params.id, req.auth.user.id]);
+    if (!r.rowCount) throw new HttpError(404, 'not_found');
+    await db.query('DELETE FROM e2ee_prekeys WHERE device_id = $1', [req.params.id]);
+    return { ok: true };
+  });
+
+  /* ---------- Резервная копия истории (по желанию) ---------- */
+  app.put('/app/e2ee/history', {
+    preHandler: auth(), bodyLimit: 4 * 1024 * 1024, config: { rateLimit: { max: 120, timeWindow: '10 minutes' } },
+    schema: { body: { type: 'object', required: ['items'], additionalProperties: false, properties: {
+      items: { type: 'array', minItems: 1, maxItems: 100, items: { type: 'object', required: ['m', 'b'], additionalProperties: false, properties: { m: uuid, b: { type: 'string', minLength: 20, maxLength: 40000 } } } } } } },
+  }, async (req) => {
+    const me = req.auth.user.id;
+    if (!(await db.query('SELECT 1 FROM e2ee_keys WHERE user_id = $1 AND backup IS NOT NULL', [me])).rowCount) throw new HttpError(409, 'no_backup');
+    const r = await db.query(`INSERT INTO e2ee_history(user_id, message_id, blob)
+        SELECT $1, m.id, x.b FROM jsonb_to_recordset($2::jsonb) AS x(m uuid, b text)
+          JOIN chat_messages m ON m.id = x.m JOIN chats c ON c.id = m.chat_id AND $1 IN (c.starter_id, c.pro_id)
+      ON CONFLICT (user_id, message_id) DO UPDATE SET blob = EXCLUDED.blob`, [me, JSON.stringify(req.body.items)]);
+    return { saved: r.rowCount };
+  });
+  app.get('/app/e2ee/history', {
+    preHandler: auth(), config: { rateLimit: { max: 120, timeWindow: '10 minutes' } },
+    schema: { querystring: { type: 'object', required: ['chat'], properties: { chat: uuid } } },
+  }, async (req) => {
+    const me = req.auth.user.id;
+    const rows = (await db.query(`SELECT h.message_id AS m, h.blob AS b FROM e2ee_history h JOIN chat_messages m ON m.id = h.message_id
+      JOIN chats c ON c.id = m.chat_id WHERE h.user_id = $1 AND m.chat_id = $2 AND $1 IN (c.starter_id, c.pro_id) ORDER BY m.created_at DESC LIMIT 2000`, [me, req.query.chat])).rows;
+    return rows;
   });
 }
