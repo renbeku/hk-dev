@@ -500,7 +500,7 @@ document.addEventListener('click', e => {
   if (set && ['lang', 'security', 'devices', 'mfilter', 'region', 'logout'].includes(set.dataset.set)) return; // открываются в sheets.js
   if (set) {
     const k = set.dataset.set;
-    toast(k === 'delete' ? 'Удаление аккаунта пока недоступно' : `«${k}» — раздел в разработке`);
+    toast(k === 'delete' ? 'Удаление аккаунта пока недоступно' : `Раздел «${k}» в разработке`);
     return;
   }
   const hr = e.target.closest('#hapticRow');

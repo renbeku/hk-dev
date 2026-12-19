@@ -328,7 +328,7 @@
       const r = await api('POST', '/app/auth/login/2fa', { ticket: tfTicket, code });
       if (r.status === 200 && r.json.me) {
         hap('success'); tfTicket = null; const a = fromMe(r.json.me); saveAcct(a); LF.reset(); login(a);
-        if (r.json.backupLeft != null && typeof toast === 'function') setTimeout(() => toast(r.json.backupLeft ? `Резервных кодов осталось: ${r.json.backupLeft}` : 'Резервные коды закончились — создайте новые в «Пароль и безопасность»'), 600);
+        if (r.json.backupLeft != null && typeof toast === 'function') setTimeout(() => toast(r.json.backupLeft ? `Резервных кодов осталось: ${r.json.backupLeft}` : 'Резервные коды закончились. Создайте новые в «Пароль и безопасность»'), 600);
         return;
       }
       hap('error'); $('auTfCells').classList.remove('shake'); void $('auTfCells').offsetWidth; $('auTfCells').classList.add('shake');
