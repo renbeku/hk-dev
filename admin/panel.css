@@ -910,3 +910,19 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .lk-step[aria-label="Ме
 .sw input:checked + i { background:var(--hk-green); }
 .sw input:checked + i::after { transform:translateX(20px); }
 .sw input:focus-visible + i { outline:2px solid var(--hk-accent); outline-offset:2px; }
+
+/* Кнопки «Сохранить / Отменить» под ползунками «Фон и блоки»: пока ничего не меняли — приглушены. */
+.lk-save { margin-top:16px; gap:10px; }
+.lk-save.off { opacity:.45; }
+
+/* Подвкладки раздела (Настройки · Безопасность · Аварийный доступ): обычные — белые, активная — синяя и подсвечена. */
+.tabsub.pages .chip { color:rgba(255,255,255,.7) !important; font-weight:600; }
+.tabsub.pages .chip.on { color:var(--hk-accent) !important; font-weight:700;
+  text-shadow:0 0 10px rgba(var(--hk-accent-rgb),.85), 0 0 22px rgba(var(--hk-accent-rgb),.55), 0 1px 3px rgba(0,0,0,.9) !important; }
+
+/* Шестерёнка в окне «Уведомления» — в стиле HealKap Glass, как кнопки в шапке: прозрачная, обводка с бликами. */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .modal-head .top-btn { background:transparent !important; border-color:transparent !important; box-shadow:none !important; }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .modal-head .top-btn::after {
+  content:''; position:absolute; inset:0; border-radius:inherit; padding:1px; pointer-events:none; background:var(--g-rim-s);
+  -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }

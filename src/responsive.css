@@ -1887,3 +1887,17 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5):not(#_b1) #screen-chat .m
 #screen-diplomas .scroll{padding-bottom:120PX}
 /* Надпись «HealKap» вверху ленты — крупнее */
 #screen-feed .topbar .logo{font-size:34PX!important;line-height:40PX!important;letter-spacing:-.4PX}
+
+/* Шестерёнка в «Уведомлениях» и «Настройки уведомлений»: переключатели видов; обязательные — приглушены и не выключаются. */
+.sh-head .sh-gear{margin-left:auto;flex:none}
+.sh-head .sh-clear:not([hidden])+.sh-gear{margin-left:0}
+.ns{padding-bottom:24PX}
+.ns .set-group{padding:2PX 0;margin-bottom:12PX}
+.ns .set-row{height:auto;min-height:48PX;padding:10PX 16PX}
+.ns .set-row+.set-row{margin-top:0;border-top:1PX solid rgba(255,255,255,.1)}
+.ns-txt{flex:1;display:flex;flex-direction:column;gap:2PX;min-width:0}
+.ns-txt b{font-size:16PX;line-height:20PX;font-weight:500}
+.ns-txt small{font-size:13PX;line-height:17PX;color:var(--sub)}
+.ns-txt small:empty{display:none}
+.ns-row.locked .switch{opacity:.45}
+.ns .nf-group{margin:14PX 4PX 8PX}

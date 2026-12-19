@@ -93,6 +93,7 @@ export default async function (app) {
     properties: {
       channels: { type: 'array', minItems: 1, maxItems: 2, uniqueItems: true, items: { enum: ['chat', 'feed'] } },
       body: { type: 'string', maxLength: 4000 },
+      important: { type: 'boolean' }, // важное — push приходит всем, даже тем, кто выключил новости HealKap
       mediaIds: { type: 'array', maxItems: MAX_ATTACH, uniqueItems: true, items: uuid },
       location: { type: ['object', 'null'], additionalProperties: false, required: ['lat', 'lng'], properties: { lat: { type: 'number', minimum: -90, maximum: 90 }, lng: { type: 'number', minimum: -180, maximum: 180 }, label: { type: 'string', maxLength: 120 } } },
       audience: {
@@ -123,7 +124,7 @@ export default async function (app) {
       const ok = (await db.query(`SELECT count(*)::int n FROM hk_media m WHERE id = ANY($1::uuid[]) AND NOT EXISTS (SELECT 1 FROM hk_post_media p WHERE p.media_id = m.id)`, [mediaIds])).rows[0].n;
       if (ok !== mediaIds.length) throw new HttpError(400, 'bad_media');
     }
-    return { channels: [...b.channels].sort(), text, mediaIds, location, audience };
+    return { channels: [...b.channels].sort(), text, mediaIds, location, audience, important: !!b.important };
   }
   const WHERE = `u.status = 'active' AND u.role IN ('patient','doctor','clinic','admin')`;
   const audSql = (a) => {
@@ -165,7 +166,7 @@ export default async function (app) {
       for (const [i, id] of n.mediaIds.entries()) await q.query('INSERT INTO hk_post_media(post_id, media_id, pos) VALUES($1,$2,$3)', [p.id, id, i]);
       const { sql, args } = audSql(n.audience);
       await q.query(`INSERT INTO hk_deliveries(post_id, user_id) SELECT $${args.length + 1}::uuid, u.id FROM users u WHERE ${sql}`, [...args, p.id]);
-      await audit(q, { req, action: 'hk.message.send', targetType: 'hk_post', targetId: p.id, after: { channels: n.channels, audience: n.audience.type, recipients: c, attachments: n.mediaIds.length, location: !!n.location, text: n.text.slice(0, 500) }, reason: req.body.reason || 'hk_message' });
+      await audit(q, { req, action: 'hk.message.send', targetType: 'hk_post', targetId: p.id, after: { channels: n.channels, important: n.important, audience: n.audience.type, recipients: c, attachments: n.mediaIds.length, location: !!n.location, text: n.text.slice(0, 500) }, reason: req.body.reason || 'hk_message' });
       return { id: p.id, recipients: c };
     });
     // Push-уведомление получателям — после сохранения и в фоне: ответ панели не ждёт служб уведомлений.
@@ -178,21 +179,22 @@ export default async function (app) {
     // Посты только в ленту уведомлений не присылают: уведомления приходят только о сообщениях и событиях системы.
     if (!n.channels.includes('chat')) return;
     // Как в iMessage: «HealKap» и под ним «1 сообщение HealKap» (сколько — считает телефон). Текст в уведомлении не показываем.
-    await pushToUsers(app, ids, { title: 'HealKap', body: text, tag: 'hk-' + postId, open: 'hk', kind: 'chat', group: 'chat-hk' });
+    // Важное приходит всем; обычное — только тем, кто не выключил «Новости и сообщения HealKap».
+    await pushToUsers(app, ids, { title: 'HealKap', body: text, tag: 'hk-' + postId, open: 'hk', kind: 'chat', group: 'chat-hk' }, { pref: n.important ? null : 'hk' });
   };
 
   // ---- Push-уведомление от суперадмина: приходит на телефон даже при закрытом приложении и остаётся в «Уведомлениях». ----
   const PUSH_OPEN = ['notifications', 'feed', 'hk', 'appointments', 'schedule', 'personal'];
   const pushSchema = {
     type: 'object', required: ['title', 'body', 'audience'], additionalProperties: false,
-    properties: { title: { type: 'string', minLength: 1, maxLength: 80 }, body: { type: 'string', minLength: 1, maxLength: 300 }, open: { enum: PUSH_OPEN }, audience: bodySchema.properties.audience },
+    properties: { title: { type: 'string', minLength: 1, maxLength: 80 }, body: { type: 'string', minLength: 1, maxLength: 300 }, open: { enum: PUSH_OPEN }, important: { type: 'boolean' }, audience: bodySchema.properties.audience },
   };
   const clean = (s) => String(s || '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim();
   async function normPush(b) {
     const title = clean(b.title), text = clean(b.body);
     if (!title || !text) throw new HttpError(400, 'empty_message');
     const n = await normalize({ channels: ['chat'], body: 'x', audience: b.audience });
-    return { title, text, open: b.open || 'notifications', audience: n.audience };
+    return { title, text, open: b.open || 'notifications', audience: n.audience, important: !!b.important };
   }
   app.post('/panel/hk/push/preview', { preHandler: owner(), schema: { body: pushSchema } }, async (req) => {
     const n = await normPush(req.body), c = await count(db, n.audience);
@@ -212,11 +214,11 @@ export default async function (app) {
       const { sql, args } = audSql(n.audience), k = args.length;
       const rows = (await q.query(`INSERT INTO notifications(user_id, kind, title, body, open)
         SELECT u.id, 'system', $${k + 1}, $${k + 2}, $${k + 3} FROM users u WHERE ${sql} RETURNING user_id`, [...args, n.title, n.text, n.open])).rows;
-      await audit(q, { req, action: 'hk.push.send', targetType: 'push', targetId: null, after: { audience: n.audience.type, recipients: rows.length, open: n.open, title: n.title, text: n.text } });
+      await audit(q, { req, action: 'hk.push.send', targetType: 'push', targetId: null, after: { audience: n.audience.type, recipients: rows.length, open: n.open, important: n.important, title: n.title, text: n.text } });
       return rows.map((r) => r.user_id);
     });
     // Отправка на устройства — в фоне: служба уведомлений телефона сама покажет его и при закрытом приложении.
-    pushToUsers(app, ids, { title: n.title, body: n.text, tag: 'push-' + Date.now(), open: n.open, kind: 'admin' })
+    pushToUsers(app, ids, { title: n.title, body: n.text, tag: 'push-' + Date.now(), open: n.open, kind: 'admin' }, { pref: n.important ? null : 'hk' })
       .catch((e) => app.log.warn({ err: e.message }, 'hk push'));
     return { recipients: ids.length };
   });

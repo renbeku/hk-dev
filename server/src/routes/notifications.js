@@ -30,6 +30,19 @@ export default async function (app) {
     return { ok: true, removed: r.rowCount };
   });
 
+  // Настройки уведомлений в приложении (шестерёнка в «Уведомлениях»): что можно выключить и что приходит всегда.
+  app.get('/app/push/prefs', { preHandler: auth() }, async (req) => {
+    const off = (await db.query('SELECT off FROM user_push_prefs WHERE user_id = $1', [req.auth.user.id])).rows[0]?.off || [];
+    return { groups: appPushKinds(req.auth.user.role).map((g) => ({ title: g.title, locked: g.locked, items: g.items.map(([key, label, hint]) => ({ key, label, hint, locked: g.locked, on: g.locked || !off.includes(key) })) })) };
+  });
+  app.put('/app/push/prefs', { preHandler: auth(), schema: { body: { type: 'object', required: ['off'], additionalProperties: false, properties: {
+    off: { type: 'array', maxItems: 20, uniqueItems: true, items: { type: 'string', maxLength: 40 } } } } } }, async (req) => {
+    const can = new Set(appPushKinds(req.auth.user.role).filter((g) => !g.locked).flatMap((g) => g.items.map((i) => i[0])));
+    if (req.body.off.some((k) => !can.has(k))) throw new HttpError(400, 'bad_kind');
+    await db.query(`INSERT INTO user_push_prefs(user_id, off) VALUES($1, $2) ON CONFLICT (user_id) DO UPDATE SET off = EXCLUDED.off, updated_at = now()`, [req.auth.user.id, req.body.off]);
+    return { ok: true };
+  });
+
   // Панель: что ждёт решения. Владелец видит всё, админ — только по своим правам.
   app.get('/panel/inbox', { preHandler: app.panel() }, async (req) => {
     const items = await inboxItems(db, req.auth.user.role === 'superadmin', req.auth.perms || []);
@@ -103,6 +116,26 @@ export async function inboxItems(db, owner, perms) {
   if (can('licenses')) add(await one(`SELECT count(*)::int n FROM license_docs WHERE status = 'pending'`), 'Лицензии и документы на проверку', 'licenses');
   if (owner) add(await one(`SELECT count(*)::int n FROM recovery_requests WHERE status = 'pending'`), 'Запросы на восстановление доступа', 'security');
   return items;
+}
+
+/** Виды push в приложении по роли. locked — приходят всегда (записи, заказы, аккаунт, важное от HealKap). */
+export function appPushKinds(role) {
+  const pro = role === 'doctor' || role === 'clinic';
+  return [
+    { title: 'Можно выключить', locked: false, items: [
+      ['chat', 'Сообщения в чатах', pro ? 'Новые сообщения от пациентов и коллег.' : 'Новые сообщения от врачей и медцентров.'],
+      ['hk', 'Новости и сообщения HealKap', 'Обычные сообщения и новости от HealKap.'],
+      ['comments', 'Ответы на комментарии', ''],
+      ['reviews', 'Отзывы', pro ? 'Новые отзывы о вас и решения по вашим отзывам.' : 'Решения модерации по вашим отзывам.'],
+      ['moderation', 'Решения модерации', pro ? 'Данные, фото, дипломы, товары, место работы, отметка проверки.' : 'Изменения данных и фото, скрытые комментарии.'],
+    ] },
+    { title: 'Приходят всегда', locked: true, items: [
+      ['appt', 'Записи на приём и звонки', 'Новые, перенесённые и отменённые записи, звонки врача.'],
+      ['orders', 'Заказы', pro ? 'Новые заказы ваших товаров и их статус.' : 'Статус ваших заказов.'],
+      ['account', 'Аккаунт и безопасность', 'Блокировка, сброс защиты, тариф.'],
+      ['hk_important', 'Важные сообщения HealKap', ''],
+    ] },
+  ];
 }
 
 // Виды push о заявках: ключ, подпись, право (null — только владелец).

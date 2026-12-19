@@ -61,6 +61,32 @@
     if (items.some(n => !n.read)) { api('POST', '/app/notifications/read', {}).catch(() => {}); unread = 0; known = 0; paint(); }
   }
   const clearBtn = document.getElementById('shClear');
+  // ---- Настройки уведомлений (шестерёнка): push на этот телефон и какие уведомления приходят. ----
+  const gearBtn = document.getElementById('shGear');
+  const nsRow = (it) => `<button class="set-row ns-row${it.locked ? ' locked' : ''}" role="switch" aria-checked="${it.on}" ${it.locked ? 'aria-disabled="true"' : `data-ns="${H(it.key)}"`}>
+      <span class="ns-txt"><b>${H(it.label)}</b>${it.hint ? `<small>${H(it.hint)}</small>` : ''}</span><span class="switch${it.on ? ' on' : ''}"></span></button>`;
+  async function openSettings() {
+    if (!window.openSheet) return;
+    window.openSheet('Настройки уведомлений', '<p class="sh-note">Загрузка…</p>', 'nfset');
+    const body = document.getElementById('shBody');
+    let r; try { r = await api('GET', '/app/push/prefs'); } catch (_) { body.innerHTML = '<p class="sh-note">Не удалось загрузить. Проверьте интернет.</p>'; return; }
+    body.innerHTML = `<div class="ns">
+      <div class="set-group glass"><button class="set-row ns-row" id="nsPush" role="switch" aria-checked="false"><span class="ns-txt"><b>Уведомления на этот телефон</b><small class="ns-val"></small></span><span class="switch"></span></button></div>
+      ${r.groups.map(g => `<h4 class="nf-group">${H(g.title)}</h4><div class="set-group glass">${g.items.map(nsRow).join('')}</div>`).join('')}
+      <p class="sh-note">Выключенные уведомления не приходят на телефон, но остаются в списке «Уведомления».</p></div>`;
+    if (window.hkPushState) window.hkPushState();
+    document.getElementById('nsPush').addEventListener('click', () => { tap('selection'); window.hkPushToggle && window.hkPushToggle(); });
+    body.querySelectorAll('.ns-row.locked').forEach(b => b.addEventListener('click', () => { tap('warning'); window.toast && toast('Это уведомление приходит всегда'); }));
+    body.querySelectorAll('[data-ns]').forEach(b => b.addEventListener('click', async () => {
+      const on = b.getAttribute('aria-checked') !== 'true';
+      b.setAttribute('aria-checked', on); b.querySelector('.switch').classList.toggle('on', on); tap('selection');
+      const off = [...body.querySelectorAll('[data-ns]')].filter(x => x.getAttribute('aria-checked') !== 'true').map(x => x.dataset.ns);
+      try { await api('PUT', '/app/push/prefs', { off }); } catch (_) {
+        b.setAttribute('aria-checked', !on); b.querySelector('.switch').classList.toggle('on', !on); window.toast && toast('Не удалось сохранить');
+      }
+    }));
+  }
+  if (gearBtn) gearBtn.addEventListener('click', () => { tap('selection'); openSettings(); });
   function render(first) {
     const body = document.getElementById('shBody');
     if (!body || !sheetOpen()) return;
