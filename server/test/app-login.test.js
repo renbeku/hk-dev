@@ -89,3 +89,30 @@ test('смена пароля: нужен текущий, другие сеан�
   const log = (await db.query(`SELECT result, reason FROM audit_log WHERE action = 'app.password_change' ORDER BY id`)).rows;
   assert.deepEqual(log.map((x) => x.result), ['failed', 'ok']);
 });
+
+test('связанные устройства: список своих сеансов, выход на другом устройстве и на всех', async () => {
+  const a = new Client(app), b = new Client(app), c = new Client(app);
+  a.ip = '10.9.0.1'; b.ip = '10.9.0.2'; c.ip = '10.9.0.3';
+  assert.equal((await a.post('/api/app/auth/register', form({ login: 'dev_user', email: 'dev@example.com' }))).status, 200);
+  for (const x of [b, c]) assert.equal((await x.post('/api/app/auth/login', { login: 'dev_user', password: 'Secret12' })).status, 200);
+  const stranger = new Client(app); stranger.ip = '10.9.0.4';
+  assert.equal((await stranger.post('/api/app/auth/register', form({ login: 'dev_other', email: 'devo@example.com' }))).status, 200);
+
+  const list = (await a.get('/api/app/me/sessions')).json;
+  assert.equal(list.length, 3); assert.equal(list.filter((s) => s.current).length, 1); assert.ok(list[0].current, 'текущий первым');
+  assert.ok(list.every((s) => !('ip' in s) && 'userAgent' in s && s.lastSeenAt), 'IP не отдаётся');
+  const cur = list.find((s) => s.current), bId = list.find((s) => !s.current).id;
+  assert.equal((await a.post(`/api/app/me/sessions/${cur.id}/revoke`)).json.error, 'current_session');
+  assert.equal((await stranger.post(`/api/app/me/sessions/${bId}/revoke`)).status, 404, 'чужой сеанс завершить нельзя');
+  assert.equal((await a.post('/api/app/me/sessions/not-a-uuid/revoke')).status, 400);
+
+  assert.equal((await a.post(`/api/app/me/sessions/${bId}/revoke`)).status, 200);
+  const left = [(await b.get('/api/app/me')).status, (await c.get('/api/app/me')).status].sort();
+  assert.deepEqual(left, [200, 401], 'вышло ровно одно устройство');
+  const all = await a.post('/api/app/me/sessions/revoke-others');
+  assert.equal(all.json.revoked, 1);
+  assert.equal((await b.get('/api/app/me')).status, 401); assert.equal((await c.get('/api/app/me')).status, 401);
+  assert.equal((await a.get('/api/app/me')).status, 200, 'текущее устройство осталось');
+  assert.equal((await a.get('/api/app/me/sessions')).json.length, 1);
+  assert.equal((await stranger.get('/api/app/me')).status, 200, 'другие пользователи не затронуты');
+});
