@@ -665,12 +665,22 @@
       else if (k === 'region') open('Регион', regHTML(), 'region');
       else if (k === 'security') { open('Пароль и безопасность', secHTML(), 'security'); tfaLoad(); devLoad(); }
       else if (k === 'devices') { open('Связанные устройства', devHTML(), 'devices'); devLoad(); }
+      else if (k === 'delete') open('Удалить аккаунт', '<p class="st-note">Заявку рассмотрит администрация HealKap и исполнит её в течение 30 дней. После удаления аккаунт ещё 30 дней можно восстановить по обращению, затем данные стираются.</p><button class="st-btn warn" data-confirm="delete">Отправить заявку на удаление</button><button class="st-btn" data-confirm="cancel">Отмена</button>', 'confirm');
       else if (k === 'logout') open('Выйти из аккаунта', '<p class="st-note">Вы сможете войти снова по логину и паролю.</p><button class="st-btn st-blue" data-confirm="logout">Выйти</button><button class="st-btn" data-confirm="cancel">Отмена</button>', 'confirm');
       return;
     }
     if (!e.target.closest('#sheet')) return;
     const cf = e.target.closest('[data-confirm]');
-    if (cf && mode === 'confirm') { const a = cf.dataset.confirm; close(); if (a === 'logout') { window.hkLogout && hkLogout(); toast('Вы вышли из аккаунта'); } return; }
+    if (cf && mode === 'confirm') {
+      const a = cf.dataset.confirm; close();
+      if (a === 'logout') { window.hkLogout && hkLogout(); toast('Вы вышли из аккаунта'); }
+      if (a === 'delete') window.hkJson('POST', '/app/me/deletion-request', {}).then(async r => {
+        const j = await r.json().catch(() => ({}));
+        const due = j.due_at ? new Date(j.due_at).toLocaleDateString(document.documentElement.lang || 'ru', { day: 'numeric', month: 'long' }) : '';
+        toast(r.ok ? 'Заявка на удаление принята' + (due ? ' · ' + due : '') : j.error === 'deletion_already_requested' ? 'Заявка на удаление уже принята' + (due ? ' · ' + due : '') : 'Не удалось отправить заявку');
+      }).catch(() => toast('Нет связи с сервером'));
+      return;
+    }
     const l = e.target.closest('[data-lang]');
     if (l && mode === 'lang') {
       const nl = l.dataset.lang;

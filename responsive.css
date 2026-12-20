@@ -2130,6 +2130,8 @@ html:not(#_s1):not(#_s2) #screen-settings .set-danger{justify-content:center}
 html:not(#_s1):not(#_s2) #screen-settings .set-danger b{flex:none;color:#E70D0D;font-weight:600;text-align:center}
 html:not(#_s1):not(#_s2) #screen-settings .set-danger::after{display:none}
 html:not(#_s1):not(#_s2) #screen-settings .set-danger{min-height:3.25rem}
+html:not(#_s1):not(#_s2) #screen-settings .set-out:has(+.set-del){margin-bottom:0.75rem}
+html:not(#_s1):not(#_s2) #screen-settings .set-del{margin-top:0}
 
 /* ---- Разделы профиля врача и медцентра (PR #141): одинаково в приложении и на публичной странице ---- */
 html:not(#_p1):not(#_p2) .p-sec{margin:1.375rem 0 0.5rem 1.125rem;font-size:0.8125rem;line-height:1.125rem;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:rgba(255,255,255,.55)}
@@ -2263,3 +2265,8 @@ html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#
 .sh-foot{flex:none;padding:10PX 20PX 4PX}
 .sh-foot[hidden]{display:none}
 .sh-foot .st-btn{width:100%;margin:0}
+
+/* Документы: ссылки на экране входа, при регистрации и строки в настройках (legal/) */
+a.set-row{color:inherit;text-decoration:none}
+html:not(#_s1):not(#_s2) #screen-settings a.set-row .row-chev{color:#fff}
+.au-fine a,.au-agree a{color:var(--blue,#0a84ff);text-decoration:none;font-weight:500}

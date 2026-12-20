@@ -17,7 +17,7 @@ export DEBIAN_FRONTEND=noninteractive HK_DOMAIN
 echo "==> Сайт пациента (статические файлы) в $HK_WEB_DIR"
 apt-get update -y && apt-get install -y nginx rsync certbot python3-certbot-nginx
 mkdir -p "$HK_WEB_DIR"
-rsync -a --delete "$SRC/index.html" "$SRC"/*.css "$SRC"/*.js "$SRC/assets" "$HK_WEB_DIR/"
+rsync -a --delete "$SRC/index.html" "$SRC"/*.css "$SRC"/*.js "$SRC/assets" "$SRC/legal" "$HK_WEB_DIR/"
 # Ссылки для превью (og:url, og:image) в index.html написаны для healk.site — подставляем свой домен.
 sed -i "s#https://healk\.site/#https://$HK_DOMAIN/#g" "$HK_WEB_DIR/index.html"
 
@@ -43,6 +43,7 @@ server {
   location = /sw.js { add_header Cache-Control "no-cache"; }
   location = /index.html { add_header Cache-Control "no-cache"; include snippets/healkap-site-headers.conf; }
   location /assets/ { expires 7d; add_header Cache-Control "public"; }
+  location /legal/ { add_header Cache-Control "no-cache"; include snippets/healkap-site-headers.conf; }
   gzip on;
   gzip_types text/css application/javascript application/manifest+json image/svg+xml;
 }

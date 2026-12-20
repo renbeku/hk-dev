@@ -470,7 +470,7 @@ document.addEventListener('click', e => {
   }
 
   const set = e.target.closest('[data-set]');
-  if (set && ['lang', 'security', 'devices', 'mfilter', 'region', 'logout'].includes(set.dataset.set)) return; // открываются в sheets.js
+  if (set && ['lang', 'security', 'devices', 'mfilter', 'region', 'logout', 'delete'].includes(set.dataset.set)) return; // открываются в sheets.js
   if (set) {
     const k = set.dataset.set;
     toast(k === 'delete' ? 'Удаление аккаунта пока недоступно' : `Раздел «${k}» в разработке`);
