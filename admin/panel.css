@@ -1139,3 +1139,12 @@ html:not(#_f1):not(#_f2):not(#_f3):not(#_f4):not(#_f5):not(#_f6) .modal > div > 
 .pt-col { flex:1; min-width:0; display:flex; flex-direction:column; gap:6px; }
 html:not(#_f1):not(#_f2):not(#_f3):not(#_f4):not(#_f5):not(#_f6):not(#_f7) input.pt-inp { height:42px; min-height:42px; line-height:40px; margin:0; padding-left:16px; padding-right:16px; font-size:16px; }
 html:not(#_f1):not(#_f2):not(#_f3):not(#_f4):not(#_f5):not(#_f6):not(#_f7) input.pt-inp { font-weight:700; }
+/* кнопка «Сохранить имя»: синяя галочка внутри поля, видна только когда имя изменено */
+.pt-wrap { position:relative; }
+html:not(#_f1):not(#_f2):not(#_f3):not(#_f4):not(#_f5):not(#_f6):not(#_f7) .pt-wrap input.pt-inp { padding-right:52px; }
+.pt-ok { position:absolute; right:4px; top:50%; width:34px; height:34px; margin-top:-17px; padding:0; border:0; border-radius:50%; background:#0D8AF7; color:#fff;
+  display:flex; align-items:center; justify-content:center; cursor:pointer; opacity:0; transform:scale(.6); pointer-events:none;
+  transition:opacity .25s ease, transform .35s cubic-bezier(.22,.7,.3,1); }
+.pt-wrap.dirty .pt-ok { opacity:1; transform:scale(1); pointer-events:auto; }
+.pt-ok:active { transform:scale(.9); }
+.pt-ok::after, .pt-ok::before { content:none !important; }

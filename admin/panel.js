@@ -2134,15 +2134,26 @@ async function pgProfile(el) {
     if (r) { me.avatarUrl = r.url; reload(); }
   });
   // Один блок: фото и имя. У супер админа имя и есть надпись в шапке: на месте имени строка редактирования, под ней «Супер админ».
-  // Надпись сохраняется сама: по Enter или когда поле теряет фокус.
+  // Когда имя изменено, в поле появляется синяя кнопка с галочкой: нажали, имя сохранено. Сохраняет и Enter, и уход с поля.
   let titleLine;
   if (own(me)) {
-    titleLine = h('input', { type: 'text', class: 'pt-inp', maxlength: 40, value: me.panelTitle || '', placeholder: 'Имя в шапке', 'aria-label': 'Имя в шапке',
-      onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); titleLine.blur(); } } });
-    titleLine.addEventListener('change', async () => {
-      const r = await act(() => api('PUT', '/settings/panel-title', { text: titleLine.value }), 'Имя сохранено');
-      if (r) { me.panelTitle = r.text; titleLine.value = r.text; }
-    });
+    const inp = h('input', { type: 'text', class: 'pt-inp', maxlength: 40, value: me.panelTitle || '', placeholder: 'Имя в шапке', 'aria-label': 'Имя в шапке', enterkeyhint: 'done' });
+    const ok = h('button', { type: 'button', class: 'pt-ok', 'aria-label': 'Сохранить имя', title: 'Сохранить имя' });
+    ok.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
+    const dirty = () => inp.value.trim() !== (me.panelTitle || '');
+    const sync = () => titleLine.classList.toggle('dirty', dirty());
+    let busy = false;
+    const save = async () => {
+      if (busy || !dirty()) return; busy = true;
+      const r = await act(() => api('PUT', '/settings/panel-title', { text: inp.value }), 'Имя сохранено');
+      busy = false; if (r) { me.panelTitle = r.text; inp.value = r.text; } sync();
+    };
+    inp.addEventListener('input', sync);
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
+    inp.addEventListener('change', save);
+    ok.addEventListener('pointerdown', (e) => e.preventDefault());   // поле не теряет фокус раньше нажатия
+    ok.addEventListener('click', () => { save(); inp.blur(); });
+    titleLine = h('div', { class: 'pt-wrap' }, inp, ok);
   } else titleLine = h('div', { class: 'muted' }, me.head ? 'Главный админ' : 'Админ');
   el.append(block(own(me) ? 'Профиль' : 'Моё фото', {
     desc: own(me) ? 'Фото видят сотрудники в списке команды и в чате команды. Имя стоит вверху главной страницы панели.' : 'Фото видят сотрудники в списке команды и в чате команды.',
