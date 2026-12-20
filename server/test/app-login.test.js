@@ -1,7 +1,7 @@
 // Вход в приложение по логину и паролю (пока нет SMS): регистрация, вход, перебор, выход, CSRF, видимость в панели.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { setup, Client, Authenticator, cli, tokenFrom } from './helpers.js';
+import { setup, Client, Authenticator, cli, tokenFrom, solveCaptcha } from './helpers.js';
 
 let app, db;
 before(async () => { ({ app, db } = await setup()); });
@@ -49,13 +49,22 @@ test('регистрация и вход по логину и паролю', asy
   assert.ok(log.some((x) => x.action === 'app.login' && x.reason === 'unknown_login'));
 });
 
-test('перебор пароля: после 10 неудач вход по логину закрыт на 15 минут', async () => {
-  await db.query(`UPDATE users SET login_failures = 9 WHERE login = 'anna'`);
-  assert.equal((await new Client(app).post('/api/app/auth/login', { login: 'anna', password: 'wrong' })).status, 401);
-  const locked = await new Client(app).post('/api/app/auth/login', { login: 'anna', password: 'Secret12' });
-  assert.equal(locked.status, 429); assert.equal(locked.json.error, 'login_locked', 'даже верный пароль не пускает, пока вход закрыт');
-  await db.query(`UPDATE users SET login_locked_until = now() - interval '1 second' WHERE login = 'anna'`);
-  assert.equal((await new Client(app).post('/api/app/auth/login', { login: 'anna', password: 'Secret12' })).status, 200);
+test('перебор пароля: после 5 неудач вход по логину только с капчей, без блокировки владельца', async () => {
+  const c = new Client(app); c.ip = '10.8.0.1';
+  for (let i = 0; i < 4; i++) { const r = await c.post('/api/app/auth/login', { login: 'anna', password: 'wrong' + i }); assert.equal(r.status, 401); assert.equal(r.json.captcha, undefined); }
+  const fifth = await c.post('/api/app/auth/login', { login: 'anna', password: 'wrong5' });
+  assert.equal(fifth.status, 401); assert.equal(fifth.json.captcha, true, 'ответ подсказывает, что дальше нужна капча');
+  const owner = new Client(app); owner.ip = '10.8.0.2';
+  const noCap = await owner.post('/api/app/auth/login', { login: 'anna', password: 'Secret12' });
+  assert.equal(noCap.status, 400); assert.equal(noCap.json.error, 'captcha_required', 'без капчи пароль не проверяется даже верный');
+  const badCap = await owner.post('/api/app/auth/login', { login: 'anna', password: 'Secret12', ...(await solveCaptcha(app)), captchaAnswer: 'WRONG' });
+  assert.equal(badCap.json.error, 'captcha_failed');
+  const withWrongPw = await owner.post('/api/app/auth/login', { login: 'anna', password: 'wrong', ...(await solveCaptcha(app)) });
+  assert.equal(withWrongPw.status, 401);
+  const ok = await owner.post('/api/app/auth/login', { login: 'anna', password: 'Secret12', ...(await solveCaptcha(app)) });
+  assert.equal(ok.status, 200, 'владелец входит сразу, блокировки нет');
+  assert.equal((await db.query(`SELECT login_failures FROM users WHERE login = 'anna'`)).rows[0].login_failures, 0, 'после входа счётчик сброшен');
+  assert.equal((await new Client(app).post('/api/app/auth/login', { login: 'anna', password: 'Secret12' })).status, 200, 'дальше снова без капчи');
 });
 
 test('защита от подделки запросов и видимость в панели', async () => {

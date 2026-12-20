@@ -18,7 +18,8 @@
     } catch (_) { return { status: 0, json: {} }; }
   };
   const apiErr = (r) => r.status === 0 ? 'Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.'
-    : r.json.error === 'login_locked' || r.status === 429 ? 'Слишком много попыток. Попробуйте через 15 минут.'
+    : r.json.error === 'login_locked' ? 'Слишком много неверных кодов. Попробуйте через 15 минут.'
+    : r.status === 429 ? 'Слишком много попыток. Подождите минуту и попробуйте снова.'
     : r.status === 503 ? (r.json.message || 'Сервис временно недоступен. Попробуйте позже.')
     : r.json.error === 'account_blocked' ? 'Аккаунт заблокирован. Обратитесь в поддержку.'
     : 'Не получилось. Попробуйте ещё раз.';
@@ -90,6 +91,10 @@
         <label class="pi-row"><span>Логин</span><input name="login" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Ваш логин"></label>
         <label class="pi-row"><span>Пароль</span><input name="pw" type="password" autocomplete="current-password" placeholder="Пароль"></label>
       </form>
+      <div class="pi frost au-cap" id="auLCapBox" hidden>
+        <div class="au-cap-row"><img id="auLCapImg" alt="Символы для проверки" width="220" height="76"><button type="button" class="au-cap-new" id="auLCapNew" aria-label="Другая картинка"><svg viewBox="0 0 24 24"><path d="M20 11.5A8 8 0 1 0 17.6 17M20 5v6.5h-6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+        <label class="pi-row"><span>Символы с картинки</span><input id="auLCap" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="12" placeholder="Проверка, что вы не робот"></label>
+      </div>
       <p class="au-err" id="auLoginErr" role="alert"></p>
       <button class="au-cta" id="auLoginGo">Войти</button>
       <button class="au-link" data-au="toReg">Нет аккаунта? Зарегистрироваться</button>
@@ -198,18 +203,36 @@
   const LF = $('auLoginForm');
   LF.elements.login.addEventListener('input', e => { const c = e.target.value.toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 20); if (c !== e.target.value) e.target.value = c; $('auLoginErr').textContent = ''; });
   LF.elements.pw.addEventListener('input', () => { $('auLoginErr').textContent = ''; });
+  // После нескольких неверных паролей сервер просит капчу (вход по логину не блокируется). Картинка — на одну попытку.
+  let lcapId = null;
+  async function newLoginCaptcha() {
+    lcapId = null; $('auLCap').value = ''; $('auLCapImg').removeAttribute('src'); $('auLCapBox').hidden = false;
+    const r = await api('GET', '/app/auth/captcha');
+    if (r.status === 200 && r.json.id) { lcapId = r.json.id; $('auLCapImg').src = r.json.image; }
+  }
+  $('auLCapNew').addEventListener('click', newLoginCaptcha);
+  $('auLCap').addEventListener('input', e => { const c = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c !== e.target.value) e.target.value = c; $('auLoginErr').textContent = ''; });
   let loginBusy = false;
   async function doLogin() {
     if (loginBusy) return;
     if (window.hkPushAsk) window.hkPushAsk(); // уведомления включены по умолчанию: разрешение — прямо в момент нажатия
     const lg = LF.elements.login.value.trim(), pw = LF.elements.pw.value;
     if (!lg || !pw) { $('auLoginErr').textContent = 'Введите логин и пароль'; return; }
+    const capOn = !$('auLCapBox').hidden, cap = $('auLCap').value.trim();
+    if (capOn && !cap) { $('auLoginErr').textContent = 'Введите символы с картинки'; $('auLCap').focus(); return; }
     loginBusy = true; $('auLoginGo').disabled = true;
     try {
-      const r = await api('POST', '/app/auth/login', { login: lg, password: pw });
-      if (r.status === 200 && r.json.twofa) { hap('select'); LF.elements.pw.value = ''; openTfa(r.json.ticket); return; }
+      const r = await api('POST', '/app/auth/login', { login: lg, password: pw, ...(capOn && lcapId ? { captchaId: lcapId, captchaAnswer: cap } : {}) });
+      if (capOn) newLoginCaptcha();   // картинка одноразовая — для следующей попытки нужна новая
+      if (r.json.error === 'captcha_required' || r.json.error === 'captcha_failed') {
+        hap('error'); if (!capOn) newLoginCaptcha();
+        $('auLoginErr').textContent = r.json.error === 'captcha_failed' ? 'Неверные символы с картинки. Введите символы с новой картинки' : 'Было много неудачных попыток входа. Введите символы с картинки';
+        $('auLCap').focus(); return;
+      }
+      if (r.status === 401 && r.json.captcha && !capOn) newLoginCaptcha();
+      if (r.status === 200 && r.json.twofa) { hap('select'); LF.elements.pw.value = ''; $('auLCapBox').hidden = true; openTfa(r.json.ticket); return; }
       const ok = r.status === 200 && r.json.me; hap(ok ? 'success' : 'error');
-      if (ok) { const a = fromMe(r.json.me); saveAcct(a); LF.reset(); login(a); }
+      if (ok) { const a = fromMe(r.json.me); saveAcct(a); LF.reset(); $('auLCapBox').hidden = true; login(a); }
       else if (r.status === 401) { $('auLoginErr').textContent = 'Неверный логин или пароль'; LF.elements.pw.value = ''; LF.elements.pw.focus(); }
       else if (r.json.error === 'pending_review') $('auLoginErr').textContent = 'Заявка ещё на проверке у модератора HealKap. Войти можно будет после одобрения.';
       else if (r.json.error === 'registration_rejected') $('auLoginErr').textContent = 'Заявка на регистрацию отклонена' + (r.json.note ? ': ' + r.json.note : '.');
@@ -509,7 +532,7 @@
   }
   function open() {
     layer.hidden = false;
-    LF.reset(); $('auLoginErr').textContent = '';
+    LF.reset(); $('auLoginErr').textContent = ''; $('auLCapBox').hidden = true;
     go('login'); requestAnimationFrame(() => layer.classList.add('open'));
   }
   window.hkLogout = () => { const cur0 = accts()[LS.get('hk_session')]; if (cur0 && cur0.server) (window.hkPushOff ? window.hkPushOff() : Promise.resolve()).finally(() => api('POST', '/app/auth/logout')); /* сначала отвязать уведомления этого устройства, пока вход ещё действует */ saveFromPatient(); try { ['hk_session', 'hk_fid', 'hk_lock'].forEach(k => localStorage.removeItem(k)); } catch (_) {} LOCK.hide(); open(); };

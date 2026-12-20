@@ -30,7 +30,9 @@ async function verifyPassword(pw, stored) {
 }
 // Для несуществующего логина считаем такой же хеш: время ответа не выдаёт, есть ли логин.
 const DUMMY_HASH = hashPassword('dummy-password-for-timing');
-const LOGIN_MAX_FAILS = 10, LOGIN_LOCK_MIN = 15;
+// LOGIN_CAPTCHA_AFTER неудач паролем подряд — дальше вход по этому логину только с капчей (владельца не блокируем).
+// LOGIN_MAX_FAILS/LOGIN_LOCK_MIN — блокировка на шаге кода 2FA (туда попадает только тот, кто знает пароль).
+const LOGIN_CAPTCHA_AFTER = 5, LOGIN_MAX_FAILS = 10, LOGIN_LOCK_MIN = 15;
 
 export default async function (app) {
   const { db, cfg } = app;
@@ -225,23 +227,25 @@ export default async function (app) {
   app.post('/app/auth/login', {
     preHandler: csrf,
     config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
-    schema: { body: { type: 'object', required: ['login', 'password'], additionalProperties: false, properties: { login: { type: 'string', maxLength: 40 }, password: { type: 'string', maxLength: 128 } } } },
+    schema: { body: { type: 'object', required: ['login', 'password'], additionalProperties: false, properties: { login: { type: 'string', maxLength: 40 }, password: { type: 'string', maxLength: 128 }, ...captchaFields } } },
   }, async (req, reply) => {
     const login = req.body.login.trim().toLowerCase();
-    const u = (await db.query(`SELECT ${ME_COLS}, pw_hash, login_locked_until FROM users WHERE login = $1`, [login])).rows[0];
-    if (u && u.login_locked_until && new Date(u.login_locked_until) > new Date()) {
-      await audit(db, { req, actor: u, action: 'app.login', targetType: 'user', targetId: u.id, reason: 'locked', result: 'failed' });
-      throw new HttpError(429, 'login_locked', { until: u.login_locked_until });
+    const u = (await db.query(`SELECT ${ME_COLS}, pw_hash, login_failures FROM users WHERE login = $1`, [login])).rows[0];
+    // Много неудач по логину: сначала капча, пароль без неё не проверяем. Блокировки нет — владелец входит сразу с капчей.
+    if (u && u.login_failures >= LOGIN_CAPTCHA_AFTER) {
+      try { await checkCaptcha(req.body); } catch (e) {
+        await audit(db, { req, actor: u, action: 'app.login', targetType: 'user', targetId: u.id, reason: e.code || 'captcha', result: 'failed' });
+        throw e;
+      }
     }
     const ok = u && u.pw_hash ? await verifyPassword(req.body.password, u.pw_hash) : (await verifyPassword(req.body.password, await DUMMY_HASH), false);
     if (!ok) {
       if (u) {
-        // После LOGIN_MAX_FAILS неудач подряд вход по этому логину закрыт на LOGIN_LOCK_MIN минут, счётчик сбрасывается.
-        await db.query(`UPDATE users SET
-          login_locked_until = CASE WHEN login_failures + 1 >= $2 THEN now() + make_interval(mins => $3) ELSE login_locked_until END,
-          login_failures = CASE WHEN login_failures + 1 >= $2 THEN 0 ELSE login_failures + 1 END WHERE id = $1`, [u.id, LOGIN_MAX_FAILS, LOGIN_LOCK_MIN]);
+        const f = (await db.query('UPDATE users SET login_failures = LEAST(login_failures + 1, 1000) WHERE id = $1 RETURNING login_failures', [u.id])).rows[0].login_failures;
         await audit(db, { req, actor: u, action: 'app.login', targetType: 'user', targetId: u.id, reason: 'bad_password', result: 'failed' });
-      } else await audit(db, { req, action: 'app.login', reason: 'unknown_login', result: 'failed' });
+        throw new HttpError(401, 'bad_credentials', f >= LOGIN_CAPTCHA_AFTER ? { captcha: true } : undefined);
+      }
+      await audit(db, { req, action: 'app.login', reason: 'unknown_login', result: 'failed' });
       throw new HttpError(401, 'bad_credentials');
     }
     await statusGate(u);
