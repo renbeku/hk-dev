@@ -65,7 +65,6 @@ HK_ENC_PUBLIC_KEY=$pub
 HK_HMAC_KEY=$hmac
 HK_RECOVERY_DELAY_HOURS=24
 HK_COOLDOWN_HOURS=24
-HK_TEST_SMS_CODE=123456
 ENVEOF
   # Приватный ключ шифрования серверу не нужен для работы. Хранится отдельно от основного файла настроек.
   echo "$priv" > "$HK_ENV_DIR/enc-private.key"
@@ -73,6 +72,8 @@ ENVEOF
   echo "ВАЖНО: скопируйте $HK_ENV_DIR/enc-private.key в надёжное место (менеджер паролей) и удалите с сервера. Без него зашифрованные данные не прочитать."
 fi
 chmod 600 "$ENV_FILE"
+# Тестовый SMS-код в боевом режиме выключен (вход — по логину и паролю; SMS-провайдер не подключён).
+sed -i '/^HK_TEST_SMS_CODE=/d' "$ENV_FILE"
 grep -q '^HK_PANEL_PATH=' "$ENV_FILE" || echo "HK_PANEL_PATH=$HK_PANEL_PATH" >> "$ENV_FILE"
 grep -q '^HK_ADMIN_PATH=' "$ENV_FILE" || echo "HK_ADMIN_PATH=$HK_ADMIN_PATH" >> "$ENV_FILE"
 grep -q '^HK_ENTRY_ENFORCE=' "$ENV_FILE" || echo "HK_ENTRY_ENFORCE=1" >> "$ENV_FILE"   # сервер сверяет адрес входа с ролью
@@ -316,7 +317,7 @@ cat <<DONE
      Откройте выданную ссылку на iPhone и добавьте ОСНОВНОЙ и РЕЗЕРВНЫЙ ключ.
   2) Сохраните 10 кодов восстановления (показываются один раз).
   3) Перенос на другой сервер: см. server/docs/DEPLOY_AND_MIGRATION.md
-  4) Перед боевым запуском: уберите HK_TEST_SMS_CODE из $ENV_FILE и подключите SMS-провайдера.
+  4) Вход по SMS выключен (тестовый код убран). Для SMS-входа подключите SMS-провайдера.
   5) Консоль сервера в панели (кнопка в шапке) по умолчанию выключена. Включить: healkap-console on
   6) Звонки через TURN: откройте в файрволе провайдера 3478 UDP/TCP, 5349 TCP, 49160-49959 UDP.
 DONE

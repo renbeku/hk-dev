@@ -998,3 +998,19 @@ html:not(#_p1):not(#_p2):not(#_p3):not(#_p4):not(#_p5):not(#_p6) .ps-main { marg
 .ps-note { margin:8px 4px 0; font-size:13px; line-height:1.35; }
 html:not(#_p1):not(#_p2):not(#_p3):not(#_p4):not(#_p5):not(#_p6) .modal-head .ps-gear { width:44px; height:44px; flex:none; display:grid; place-items:center; }
 html:not(#_p1):not(#_p2):not(#_p3):not(#_p4):not(#_p5):not(#_p6) .modal-head .ps-gear .ico { width:24px; height:24px; stroke-width:1.6; }
+
+/* Нижнее меню на телефоне — как в приложении: капсула 74 px (по бокам 26 px, на 24 px от низа), только значки без подписей,
+   обычные — белые на 50 %, выбранный — белый с мягким свечением. Боковое меню на широком экране не меняется (с подписями). */
+@media (max-width:859px) and (not ((orientation:landscape) and (max-height:520px))) {
+  html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) nav.tabs { left:26px; right:26px; height:74px; min-height:0; padding:0 9px; bottom:24px; gap:0; border-radius:999px; justify-content:space-between; align-items:center; }
+  html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) nav.tabs button { flex:1 1 0; height:58px; min-height:0; padding:0; display:grid; place-items:center; border-radius:999px; color:rgba(255,255,255,.5) !important; background:none !important; box-shadow:none !important; }
+  html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) nav.tabs button > span { display:none !important; }
+  html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) nav.tabs button svg { width:32px; height:32px; }
+  html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) nav.tabs button.on { color:#fff !important; filter:drop-shadow(0 0 6px rgba(255,255,255,.45)); }
+  html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) nav.tabs button.on .ico { stroke:#fff; stroke-width:2.2; }
+  html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) nav.tabs button .ico { stroke:currentColor; }
+  main, .col { padding-bottom:calc(74px + 24px + 28px); }
+}
+@media (max-width:859px) and (display-mode:standalone) {
+  html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) nav.tabs { bottom:max(16px, calc(env(safe-area-inset-bottom) - 10px)); }
+}
