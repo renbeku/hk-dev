@@ -2217,3 +2217,6 @@ button.pressing,.pill.pressing,.round.pressing,.icon-btn.pressing,.chip.pressing
 /* строки настроек и списков в группах: при нажатии плавно сжимаются и чуть подсвечиваются */
 html:not(#_s1):not(#_s2) :is(.set-row,.tg-row,.st-row){transform-origin:center;transition:transform .38s var(--press-out),background-color .3s ease}
 html:not(#_s1):not(#_s2) :is(.set-row,.tg-row,.st-row).pressing{transform:scale(.97);background-color:rgba(255,255,255,.06);border-radius:14PX;transition:transform .22s var(--press-in),background-color .2s ease}
+/* чаты в списке (и звонки): при нажатии плавно сжимаются, как строки настроек */
+html:not(#_s1):not(#_s2) .chat-item{transform-origin:center;transition:transform .38s var(--press-out),background-color .3s ease,filter .3s ease}
+html:not(#_s1):not(#_s2) .chat-item.pressing{transform:scale(.97);filter:brightness(1.12);transition:transform .22s var(--press-in),background-color .2s ease,filter .2s ease}

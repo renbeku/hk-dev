@@ -57,7 +57,7 @@
   makeLens(document.querySelector('.tabs'),'.tab','active','tab-lens');
 
   /* ---------- press: drop under the finger ---------- */
-  const SEL='button,.row,.icon-btn,.chip,.tab,.pill,.round,.set-row,.tg-row,.st-row';
+  const SEL='button,.row,.icon-btn,.chip,.tab,.pill,.round,.set-row,.tg-row,.st-row,.chat-item';
   document.addEventListener('pointerdown',e=>{
     const el=e.target.closest(SEL);if(!el)return;
     const r=el.getBoundingClientRect();
