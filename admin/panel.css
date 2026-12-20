@@ -1050,3 +1050,24 @@ html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7) nav.t
 @keyframes topDotPulse { 0%, 100% { opacity:1; transform:scale(1); } 50% { opacity:.45; transform:scale(1.28); } }
 html:not(#_d1):not(#_d2):not(#_d3) .top-dot.ok { background:#27EC43 !important; box-shadow:none !important; animation:topDotPulse 2s ease-in-out infinite; transform-origin:center; will-change:transform, opacity; }
 @media (prefers-reduced-motion:reduce) { html:not(#_d1):not(#_d2):not(#_d3) .top-dot.ok { animation:none; } }
+
+/* ---- Единая структура блоков (PR #139): заголовок, пояснение, содержимое, кнопки внизу ---- */
+.card.blk > * + * { margin-top:10px; }
+.card.blk > .blk-head + .blk-desc { margin-top:2px; }
+.blk-head { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:28px; }
+.blk-head h2 { margin:0; min-width:0; }
+.blk-head > :last-child:not(h2) { flex:none; }
+.blk-desc { margin:0; font-size:14px; line-height:1.4; }
+.card.blk > .acts { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+.card.blk > .acts .btn { flex:1 1 auto; min-width:120px; }
+.card.blk > .btn { width:100%; }
+.card.blk .cards { display:flex; flex-direction:column; gap:8px; margin:0; }
+.card.blk .grid { margin:0; }
+.page-note { margin:0 4px 12px; font-size:14px; line-height:1.4; }
+.sheet { display:flex; flex-direction:column; gap:8px; margin-top:12px; }
+.sheet .btn { width:100%; }
+.grid.g3 { grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.grid.g3 .card.stat { padding:12px; }
+.grid.g3 .card.stat .muted { font-size:13px; line-height:1.3; }
+/* Главная кнопка внизу любого блока — во всю ширину, как в единых блоках */
+main .card > button.btn:last-child { width:100%; margin-top:14px; min-height:46px; font-size:15px; }
