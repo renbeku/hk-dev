@@ -1716,12 +1716,12 @@ html:not(#_i1):not(#_i2):not(#_i3):not(#_i4) :is(.bk,.att,.sheet){background:rgb
    С фото-фоном блоки затемняются ползунком «Затемнение блоков» (--pm-a), обводка и блики остаются. */
 :root{
   --g-line:rgba(255,255,255,.2);                       /* ровная часть обводки */
-  --g-glint:rgba(255,255,255,.95);                     /* блик на углах */
-  --g-rim:radial-gradient(110PX 56PX at 0 0,var(--g-glint),rgba(255,255,255,0) 75%),
-          radial-gradient(110PX 56PX at 100% 100%,rgba(255,255,255,.8),rgba(255,255,255,0) 75%),
+  --g-glint:rgba(255,255,255,calc(.95*var(--gk,1)));--g-glint2:rgba(255,255,255,calc(.8*var(--gk,1)));--g-glint3:rgba(255,255,255,calc(.75*var(--gk,1)));                     /* блик на углах */
+  --g-rim:radial-gradient(110PX 56PX at var(--gx1,0%) var(--gy1,0%),var(--g-glint),rgba(255,255,255,0) 75%),
+          radial-gradient(110PX 56PX at var(--gx2,100%) var(--gy2,100%),var(--g-glint2),rgba(255,255,255,0) 75%),
           linear-gradient(var(--g-line),var(--g-line));
-  --g-rim-s:radial-gradient(30PX 26PX at 18% 12%,var(--g-glint),rgba(255,255,255,0) 80%),
-          radial-gradient(30PX 26PX at 82% 88%,rgba(255,255,255,.75),rgba(255,255,255,0) 80%),
+  --g-rim-s:radial-gradient(30PX 26PX at var(--sx1,18%) var(--sy1,12%),var(--g-glint),rgba(255,255,255,0) 80%),
+          radial-gradient(30PX 26PX at var(--sx2,82%) var(--sy2,88%),var(--g-glint3),rgba(255,255,255,0) 80%),
           linear-gradient(var(--g-line),var(--g-line));
   --g-fill:rgba(255,255,255,.025);                     /* блоки на чёрном */
   --g-fill2:rgba(255,255,255,.05);                     /* поля и кнопки внутри блоков */
@@ -1840,7 +1840,7 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) #screen-chat .messages .m
 
 /* облачка как в iOS: хвостик и нижний угол облачка — одна фигура с общей тонкой обводкой (без ступеньки на стыке);
    блики обводки — только сверху, чтобы угол с хвостиком совпадал по яркости */
-:root{--b-rim:radial-gradient(110PX 26PX at 0 0,var(--g-glint),rgba(255,255,255,0) 75%),radial-gradient(110PX 26PX at 100% 0,rgba(255,255,255,.8),rgba(255,255,255,0) 75%),linear-gradient(var(--g-line),var(--g-line))}
+:root{--b-rim:radial-gradient(110PX 26PX at 0 0,var(--g-glint),rgba(255,255,255,0) 75%),radial-gradient(110PX 26PX at 100% 0,var(--g-glint2),rgba(255,255,255,0) 75%),linear-gradient(var(--g-line),var(--g-line))}
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) #screen-chat .messages .msg.them:not(.is-media):not(.t-photo):not(.t-video){background:linear-gradient(var(--bf),var(--bf)) padding-box,var(--b-rim) border-box!important}
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) #screen-chat .messages .msg.me:not(.is-media):not(.t-photo):not(.t-video){background:linear-gradient(var(--hk-accent),var(--hk-accent)) padding-box,var(--b-rim) border-box,linear-gradient(var(--hk-accent),var(--hk-accent)) border-box!important}
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) #screen-chat .messages .msg:not(.t-photo):not(.t-video).tail:not(.is-media){isolation:isolate}
@@ -1867,7 +1867,7 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5):not(#_b1) #screen-chat .m
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5):not(#_b1) #screen-chat .messages .msg:not(.is-media):not(.t-photo):not(.t-video)>.m-bg{z-index:-1;background:var(--bub);-webkit-backdrop-filter:var(--card-blur);backdrop-filter:var(--card-blur)}
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5):not(#_b1) #screen-chat .messages .msg:not(.is-media):not(.t-photo):not(.t-video)>.m-rim{z-index:2;padding:1PX;background:var(--b-rim);background-origin:border-box;background-repeat:no-repeat;
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
-html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5):not(#_b1) #screen-chat .messages .msg:not(.is-media):not(.t-photo):not(.t-video).tail>.m-rim{background:radial-gradient(110PX 26PX at 0 0,var(--g-glint),rgba(255,255,255,0) 75%),radial-gradient(110PX 26PX at 100% 0,rgba(255,255,255,.8),rgba(255,255,255,0) 75%),radial-gradient(circle at var(--hole),transparent 20.5PX,var(--g-line) 21PX)}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5):not(#_b1) #screen-chat .messages .msg:not(.is-media):not(.t-photo):not(.t-video).tail>.m-rim{background:radial-gradient(110PX 26PX at 0 0,var(--g-glint),rgba(255,255,255,0) 75%),radial-gradient(110PX 26PX at 100% 0,var(--g-glint2),rgba(255,255,255,0) 75%),radial-gradient(circle at var(--hole),transparent 20.5PX,var(--g-line) 21PX)}
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5):not(#_b1) #screen-chat .messages .msg:not(.is-media):not(.t-photo):not(.t-video).tail::before{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 24'%3E%3Cpath d='M6 3V12C6 18 4 22 0 24C5 24.4 9.5 23.6 12.5 21.6C15 23.2 18 24 23 24H27' fill='none' stroke='white' stroke-opacity='.2' stroke-width='2'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat,linear-gradient(var(--bub),var(--bub))!important;
   -webkit-clip-path:path('M6 3V12C6 18 4 22 0 24C5 24.4 9.5 23.6 12.5 21.6C15 23.2 18 24 23 24L27 24A21 21 0 0 1 6 3Z');clip-path:path('M6 3V12C6 18 4 22 0 24C5 24.4 9.5 23.6 12.5 21.6C15 23.2 18 24 23 24L27 24A21 21 0 0 1 6 3Z');-webkit-backdrop-filter:var(--card-blur)!important;backdrop-filter:var(--card-blur)!important}
 /* ===== Дипломы и сертификаты: миниатюра фото, статус проверки, форма добавления ===== */
@@ -2107,35 +2107,3 @@ html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6) #sheet[data-kin
 html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6) #sheet[data-kind="notifs"] .sh-head>.sh-gear{grid-column:3;grid-row:1;justify-self:end;margin:0}
 html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6) #sheet[data-kind="notifs"] .sh-head>b{grid-column:1/3;grid-row:2;justify-self:start;text-align:left;font-size:30PX;line-height:36PX;font-weight:600;padding-left:4PX}
 html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6) #sheet[data-kind="notifs"] .sh-head>.sh-clear:not([hidden]){grid-column:3;grid-row:2;justify-self:end;align-self:center;margin:0}
-
-/* ===== Преломление, как у папок iOS (lens.js) =====
-   Внутри стекла — размытые обои: неподвижный слой на весь экран (position:fixed), блок вырезает свою часть (clip-path) —
-   при прокрутке фон не пересчитывается и не дёргается. У края (маска-кольцо) — те же обои чуть сжатые: фон «загибается».
-   Слой под содержимым блока; обводка с бликами остаётся сверху. */
-.lens-l { display:none; }
-html.lens-on .lens-rel { position:relative; }
-html.lens-on .lens-host { isolation:isolate; }
-html.lens-on .lens-l { display:block; position:absolute; inset:0; z-index:-1; pointer-events:none; overflow:visible;
-  -webkit-clip-path:inset(0 round var(--lens-r, 0PX)); clip-path:inset(0 round var(--lens-r, 0PX)); }
-.lens-c, .lens-e { position:fixed; inset:0; }
-.lens-ew { position:absolute; inset:0; -webkit-mask:linear-gradient(to right, #000, rgba(0,0,0,0) var(--lens-w, 16PX), rgba(0,0,0,0) calc(100% - var(--lens-w, 16PX)), #000), linear-gradient(to bottom, #000, rgba(0,0,0,0) var(--lens-w, 16PX), rgba(0,0,0,0) calc(100% - var(--lens-w, 16PX)), #000); mask:linear-gradient(to right, #000, rgba(0,0,0,0) var(--lens-w, 16PX), rgba(0,0,0,0) calc(100% - var(--lens-w, 16PX)), #000), linear-gradient(to bottom, #000, rgba(0,0,0,0) var(--lens-w, 16PX), rgba(0,0,0,0) calc(100% - var(--lens-w, 16PX)), #000); }
-.lens-c { background:linear-gradient(rgba(6,6,8,var(--lens-t, calc(var(--pm-a, .5) * .45))), rgba(6,6,8,var(--lens-t, calc(var(--pm-a, .5) * .45)))), linear-gradient(rgba(0,0,0,var(--scrim-n, .45)), rgba(0,0,0,var(--scrim-n, .45))), var(--lens-img) var(--wx, 0) var(--wy, 0) / var(--ww, 100%) var(--wh, 100%) no-repeat; }
-.lens-e { background:linear-gradient(rgba(6,6,8,calc(var(--lens-t, calc(var(--pm-a, .5) * .45)) * .4)), rgba(6,6,8,calc(var(--lens-t, calc(var(--pm-a, .5) * .45)) * .4))), linear-gradient(rgba(0,0,0,var(--scrim-n, .45)), rgba(0,0,0,var(--scrim-n, .45))), var(--lens-img) var(--ex, 0) var(--ey, 0) / var(--ew, 100%) var(--eh, 100%) no-repeat; }
-
-/* ===== Нижнее меню — прозрачное стекло (как таб-бар в iOS): под ним видно ленту =====
-   Слабое затемнение и лёгкое размытие — слой ::before (у самого меню нет backdrop-filter, чтобы кайма ниже видела страницу).
-   По краю — кайма ::after: фон под ней размыт сильнее и светлее, как в толще стекла у края. Обводка с бликами — фоном рамки. */
-html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) .bottom-nav{
-  background:linear-gradient(transparent,transparent) padding-box,var(--g-rim) border-box!important;border:1PX solid transparent!important;
-  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;isolation:auto}
-html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) .bottom-nav::before,
-html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) .bottom-nav::after{
-  content:'';position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;opacity:1;transform:none;display:block}
-html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) .bottom-nav::before{
-  padding:0;background:rgba(8,8,10,.36);-webkit-mask:none;mask:none;
-  -webkit-backdrop-filter:blur(7PX) saturate(160%);backdrop-filter:blur(7PX) saturate(160%)}
-html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) .bottom-nav::after{
-  padding:9PX;background:rgba(255,255,255,.05);
-  -webkit-backdrop-filter:blur(12PX) brightness(1.3) saturate(180%);backdrop-filter:blur(12PX) brightness(1.3) saturate(180%);
-  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
-  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}

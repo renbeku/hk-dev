@@ -1501,7 +1501,7 @@ function lookCard(s) {
   let galOpen = false;
   const more = h('button', { class: 'btn lk-more', type: 'button', hidden: true, onclick: () => { galOpen = !galOpen; drawGal(); } });
   // вид блоков и фона — свой у каждого места; ползунки меняют только то место, что выбрано вверху
-  const base = { blur: Number(state.me.blur) || 0, dim: state.me.dim ?? 58, scrim: state.me.scrim ?? null };
+  const base = { blur: Number(state.me.blur) || 0, dim: state.me.dim ?? 58, scrim: state.me.scrim ?? null, glint: state.me.glint ?? 100 };
   const looks = JSON.parse(JSON.stringify(state.me.looks || { app: base, panel: base, admins: base }));
   const L = () => looks[cur];
   const paintMock = () => { const l = L(); mock.style.background = `rgba(28,28,30,${l.dim / 100})`; mock.style.setProperty('--btn-a', String(.3 + l.dim / 100 * .4)); mock.style.webkitBackdropFilter = mock.style.backdropFilter = l.blur ? `blur(${l.blur}px)` : 'none'; paintPv(); };
@@ -1553,7 +1553,7 @@ function lookCard(s) {
   // ползунок с подписью значения, цифрой над бегунком, шкалой и кнопками «−» / «+». Значение — у выбранного места;
   // сразу видно в образце, а на самой странице — только если редактируется эта же панель («Панель»).
   const sliders = [];
-  const applyHere = (key, v) => { if (cur !== 'panel') return; if (key === 'dim') hk('hkDim', v); else if (key === 'blur') hk('hkBlur', v); else hk('hkScrimPct', v); };
+  const applyHere = (key, v) => { if (cur !== 'panel') return; if (key === 'dim') hk('hkDim', v); else if (key === 'blur') hk('hkBlur', v); else if (key === 'glint') hk('hkGlint', v); else hk('hkScrimPct', v); };
   const hk = (f, v) => { if (window[f]) window[f](v); };
   const slider = (o) => {
     const val = h('b', { class: 'lk-val' });
@@ -1604,12 +1604,14 @@ function lookCard(s) {
     note: 'Тёмный слой поверх фото, чтобы текст читался. «Авто» — по яркости фото.' });
   const dimS = slider({ key: 'dim', title: 'Затемнение блоков', max: 100, step: 5, fmt: (v) => v + ' %', marks: [0, 25, 50, 75, 100] });
   const blurS = slider({ key: 'blur', title: 'Размытие под блоками', max: 40, step: 2, fmt: (v) => (v ? v + ' px' : 'Выкл.'), marks: [0, 10, 20, 30, 40] });
+  const glintS = slider({ key: 'glint', title: 'Блики', max: 100, step: 5, fmt: (v) => (v ? v + ' %' : 'Выкл.'), marks: [0, 25, 50, 75, 100],
+    note: 'Яркость бликов на обводке блоков и кнопок. При прокрутке блики плавно скользят по краю стекла и возвращаются.' });
   draw(); paintSave();
   loadGal();
   return h('div', { class: 'card lk' }, h('h2', {}, 'Фон и блоки'), tabs, hint, pv,
     h('div', { class: 'lk-gal-h' }, h('b', {}, 'Галерея фонов'), none), gal, more, file,
     h('p', { class: 'muted lk-note' }, 'Ползунки меняют вид только у места, выбранного вверху, и действуют, когда стоит фото. Без фото фон и блоки сплошные.'),
-    scrimS, dimS, blurS, saveRow);
+    scrimS, dimS, blurS, glintS, saveRow);
 }
 function panelTitleCard() {
   const inp = h('input', { type: 'text', maxlength: 40, value: state.me.panelTitle || '', placeholder: 'Надпись в шапке' });
@@ -2492,7 +2494,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('mess
 async function boot() {
   if (location.hash.startsWith('#enroll=')) return renderEnroll(location.hash.slice(8));
   try { state.me = await api('GET', '/me'); } catch { state.me = null; return renderLogin(); }
-  applyPanelBg(state.me.panelBg); if (window.hkBlur) window.hkBlur(state.me.blur); if (window.hkDim) window.hkDim(state.me.dim); if (window.hkScrimPct) window.hkScrimPct(state.me.scrim);
+  applyPanelBg(state.me.panelBg); if (window.hkBlur) window.hkBlur(state.me.blur); if (window.hkDim) window.hkDim(state.me.dim); if (window.hkScrimPct) window.hkScrimPct(state.me.scrim); if (window.hkGlint) window.hkGlint(state.me.glint);
   render();
   showLock();
   const q = new URLSearchParams(location.search).get('open');

@@ -118,12 +118,18 @@ test('фон-изображение: загрузка только владел�
   assert.equal((await S.owner.put('/api/panel/settings/look', { target: 'app', scrim: 30, dim: 40 })).status, 200);
   assert.equal((await app.inject({ method: 'GET', url: '/api/public/config' })).json().scrim, 30);
   assert.equal((await app.inject({ method: 'GET', url: '/api/public/config' })).json().dim, 40);
+  // Блики: 0–100 %, по умолчанию 100
+  assert.equal((await app.inject({ method: 'GET', url: '/api/public/config' })).json().glint, 100);
+  assert.equal((await S.owner.put('/api/panel/settings/look', { target: 'app', glint: 101 })).status, 400);
+  assert.equal((await S.owner.put('/api/panel/settings/look', { target: 'app', glint: 40 })).status, 200);
+  assert.equal((await app.inject({ method: 'GET', url: '/api/public/config' })).json().glint, 40);
+  assert.equal((await S.owner.get('/api/panel/me')).json.looks.app.glint, 40);
   assert.equal((await S.owner.put('/api/panel/settings/look', { target: 'panel', dim: 70, blur: 6 })).status, 200);
   assert.equal((await S.owner.put('/api/panel/settings/look', { target: 'admins', scrim: 10 })).status, 200);
   const lo = (await S.owner.get('/api/panel/me')).json;
   assert.equal(lo.dim, 70, 'у суперадмина — вид панели'); assert.equal(lo.blur, 6); assert.equal(lo.scrim, 30, 'затемнение фона панели не задано — как у приложения');
-  assert.deepEqual(lo.looks.app, { blur: 0, dim: 40, scrim: 30 });
-  assert.deepEqual(lo.looks.admins, { blur: 6, dim: 70, scrim: 10 }, 'не заданное у админов — как у панели');
+  assert.deepEqual(lo.looks.app, { blur: 0, dim: 40, scrim: 30, glint: 40 });
+  assert.deepEqual(lo.looks.admins, { blur: 6, dim: 70, scrim: 10, glint: 40 }, 'не заданное у админов — как у панели');
   const la = (await S.admin.get('/api/panel/me')).json;
   assert.equal(la.scrim, 10); assert.equal(la.dim, 70); assert.equal(la.looks, undefined);
   assert.equal((await app.inject({ method: 'GET', url: '/api/public/config' })).json().dim, 40, 'панель не меняет приложение');
