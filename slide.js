@@ -1,8 +1,8 @@
 /* HealKap — плавные переключатели во всей платформе (приложение и панель).
    В группах «выбери один» (Предстоящие / Прошедшие, Все / Рентген / Фото / Файлы, вкладки разделов панели и т. п.)
-   выбранный пункт отмечает одна синяя обводка-ползунок. При переключении она плавно переезжает к новому пункту
-   и меняет ширину, а не перескакивает. Если группа перерисована целиком (панель рисует страницу заново),
-   ползунок стартует с прежнего места и доезжает до нового.
+   выбранный пункт отмечает синяя обводка. Она не бегает: при переключении на старом пункте плавно гаснет,
+   на новом плавно загорается. Если группа перерисована целиком (панель рисует страницу заново),
+   на прежнем месте гаснет копия старой обводки.
    Группа подключается строкой в GROUPS: [селектор группы, селектор пункта, класс выбранного].
    Тот же файл копируется в admin/ (build.py). */
 (function () {
@@ -25,12 +25,26 @@
   ];
   var last = {};                 // прежнее место ползунка по ключу группы — для перерисованных групп
   var keyOf = function (g, i) { return g.id ? '#' + g.id : 'g' + i + ':' + (g.classList[0] || '') + (g.classList.contains('pages') ? '.pages' : ''); };
+  // Кольцо на месте: размер и положение без анимации.
+  function place(ind, p) { ind.style.width = p.w + 'px'; ind.style.height = p.h + 'px'; ind.style.transform = 'translate(' + p.x + 'px,' + p.y + 'px)'; }
+  function ring(g, p, on) {
+    var ind = document.createElement('i'); ind.className = 'hk-ind'; ind.setAttribute('aria-hidden', 'true');
+    place(ind, p); ind.style.opacity = on ? '1' : '0'; g.insertBefore(ind, g.firstChild); return ind;
+  }
+  // Старое кольцо плавно гаснет и убирается.
+  function fadeOut(ind) {
+    ind.classList.add('out'); ind.style.opacity = '0';
+    setTimeout(function () { if (ind.parentNode) ind.parentNode.removeChild(ind); }, 400);
+  }
+  // Новое кольцо плавно загорается.
+  function fadeIn(ind) { void ind.offsetWidth; ind.style.opacity = '1'; }
+  var same = function (a, b) { return Math.abs(a.x - b.x) < 2 && Math.abs(a.y - b.y) < 2; };
   function sync(g, def, i, instant) {
     var items = g.querySelectorAll(':scope > ' + def[1] + ', :scope > * > ' + def[1]);
     var on = null;
     for (var k = 0; k < items.length; k++) if (items[k].classList.contains(def[2])) { on = items[k]; break; }
-    var ind = g.querySelector(':scope > .hk-ind');
-    if (!on || !on.offsetWidth) { if (ind) ind.style.opacity = '0'; return; }
+    var ind = g.querySelector(':scope > .hk-ind:not(.out)');
+    if (!on || !on.offsetWidth) { if (ind) fadeOut(ind); return; }
     if (getComputedStyle(g).position === 'static') g.style.position = 'relative';
     g.classList.add('hk-slide');
     var x = on.offsetLeft, y = on.offsetTop, w = on.offsetWidth, h = on.offsetHeight;
@@ -38,22 +52,16 @@
       var gr = g.getBoundingClientRect(), r = on.getBoundingClientRect();
       x = r.left - gr.left + g.scrollLeft; y = r.top - gr.top + g.scrollTop; w = r.width; h = r.height;
     }
-    var key = keyOf(g, i), fresh = !ind;
-    if (fresh) {
-      ind = document.createElement('i'); ind.className = 'hk-ind'; ind.setAttribute('aria-hidden', 'true');
-      g.insertBefore(ind, g.firstChild);
-    }
-    var pos = 'translate(' + x + 'px,' + y + 'px)';
-    if (fresh || instant || ind.style.opacity === '0') {
+    var p = { x: x, y: y, w: w, h: h }, key = keyOf(g, i);
+    if (ind) {
+      if (instant || same(ind._p, p)) { place(ind, p); ind._p = p; }          // тот же пункт: только размер
+      else { fadeOut(ind); var n = ring(g, p, false); n._p = p; fadeIn(n); }  // другой пункт: старое гаснет, новое загорается
+    } else {
       var from = !instant && last[key];
-      ind.style.transition = 'none';
-      ind.style.width = (from ? from.w : w) + 'px'; ind.style.height = (from ? from.h : h) + 'px';
-      ind.style.transform = from ? 'translate(' + from.x + 'px,' + from.y + 'px)' : pos;
-      ind.style.opacity = '1';
-      void ind.offsetWidth; ind.style.transition = '';
+      if (from && !same(from, p)) { var ghost = ring(g, from, true); ghost._p = from; fadeOut(ghost); var m = ring(g, p, false); m._p = p; fadeIn(m); }
+      else { var f = ring(g, p, true); f._p = p; }
     }
-    ind.style.width = w + 'px'; ind.style.height = h + 'px'; ind.style.transform = pos;
-    last[key] = { x: x, y: y, w: w, h: h };
+    last[key] = p;
   }
   function all(instant) {
     GROUPS.forEach(function (def, i) {
