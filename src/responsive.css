@@ -2128,7 +2128,7 @@ html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) .bottom-nav::af
 
 /* ===== Обводка меню и отклик нажатия (без «капли»): обводка с бликами — отдельный слой .nav-rim по краю 1 px,
    иначе блики просвечивают сквозь прозрачное меню. Нажатие — значок пружинисто сжимается. */
-.nav-rim{position:absolute;inset:0;z-index:2;pointer-events:none;border-radius:inherit;padding:1PX;background:var(--g-rim);
+.nav-rim{position:absolute;inset:0;z-index:2;pointer-events:none;border-radius:inherit;padding:1PX;background:radial-gradient(110PX 56PX at var(--gx1,0%) var(--gy1,0%),var(--g-glint),rgba(255,255,255,0) 75%),radial-gradient(110PX 56PX at var(--gx2,100%) var(--gy2,100%),var(--g-glint2),rgba(255,255,255,0) 75%);   /* только блики на углах, без сплошной линии */
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
   mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
 .bottom-nav button{position:relative;z-index:1}
