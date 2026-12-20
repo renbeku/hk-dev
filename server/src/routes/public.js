@@ -165,11 +165,11 @@ export default async function (app) {
   app.post('/app/auth/register', {
     preHandler: csrf,
     config: { rateLimit: { max: Math.max(5, Math.floor(cfg.loginRateMax / 2)), timeWindow: '1 minute' } },   // 5 в минуту при обычных настройках
-    schema: { body: { type: 'object', required: ['login', 'password', 'city', 'email'], additionalProperties: false, properties: {
+    schema: { body: { type: 'object', required: ['login', 'password', 'city', 'email', 'phone'], additionalProperties: false, properties: {
       role: { enum: ['patient', 'doctor', 'clinic'] },
       login: loginSchema, password: pwSchema, last: nameSchema, first: nameSchema, mid: { anyOf: [nameSchema, { type: 'string', maxLength: 0 }] },
       birth: { type: 'string', format: 'date' }, sex: { enum: ['Женский', 'Мужской'] }, city: { type: 'string', minLength: 1, maxLength: 80 },
-      email: { type: 'string', format: 'email', maxLength: 120 }, phone: { anyOf: [phoneSchema, { type: 'string', maxLength: 0 }] },
+      email: { type: 'string', format: 'email', maxLength: 120 }, phone: phoneSchema,   // телефон и почта обязательны для всех ролей
       specialty: plain(80), experience: { type: 'integer', minimum: 0, maximum: 70 }, license: plain(80), about: text(1000),
       clinicName: anyName, address: plain(200), contact: plain(80), ...captchaFields } } },
   }, async (req, reply) => {

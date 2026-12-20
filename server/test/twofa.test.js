@@ -11,7 +11,7 @@ let secret;
 const code = (d = 0) => hotp(secret, stepNow() + d);
 before(async () => {
   ({ app, db } = await setup());
-  const r = await new Client(app).post('/api/app/auth/register', { login: 'two_fa', password: PW, last: 'Petrosyan', first: 'Aram', mid: '', birth: '1990-06-05', sex: 'Мужской', city: 'Ереван', email: 'twofa@example.com', phone: '' });
+  const r = await new Client(app).post('/api/app/auth/register', { login: 'two_fa', password: PW, last: 'Petrosyan', first: 'Aram', mid: '', birth: '1990-06-05', sex: 'Мужской', city: 'Ереван', email: 'twofa@example.com', phone: '+37477100105' });
   assert.equal(r.status, 200, JSON.stringify(r.json));
   S.u = new Client(app); S.u.ip = '10.9.0.1';
   assert.equal((await S.u.post('/api/app/auth/login', { login: 'two_fa', password: PW })).status, 200);

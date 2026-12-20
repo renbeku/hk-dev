@@ -31,7 +31,7 @@ test('капча: картинка PNG, без неё и с неверным о�
   assert.equal(r.statusCode, 200); assert.match(r.json().image, /^data:image\/png;base64,/); assert.equal(r.headers['cache-control'], 'no-store');
   assert.ok(!JSON.stringify(r.json()).includes((await db.query('SELECT answer_hash FROM captchas WHERE id = $1', [r.json().id])).rows[0].answer_hash), 'ответ не отдаётся');
 
-  const form = { login: 'cap_user', password: 'Secret12', last: 'Cap', first: 'User', birth: '1990-01-01', sex: 'Мужской', city: 'Ереван', email: 'cap@example.com' };
+  const form = { login: 'cap_user', password: 'Secret12', last: 'Cap', first: 'User', birth: '1990-01-01', sex: 'Мужской', city: 'Ереван', email: 'cap@example.com', phone: '+37477500001' };
   assert.equal((await new Client(app).post('/api/app/auth/register', { ...form, noCaptcha: true })).json.error, 'captcha_required');
   const cap = await solveCaptcha(app);
   assert.equal((await new Client(app).post('/api/app/auth/register', { ...form, captchaId: cap.captchaId, captchaAnswer: 'WRONG' })).json.error, 'captcha_failed');
@@ -102,7 +102,7 @@ test('проверка ника при вводе: свободен / занят
   assert.equal((await q('DR_House')).json().available, false, 'регистр не важен');
   assert.equal((await q('free_nick')).json().available, true);
   assert.deepEqual((await q('admin')).json(), { available: false, reason: 'reserved' }, 'служебные слова заняты');
-  assert.equal((await new Client(app).post('/api/app/auth/register', { login: 'admin', password: 'Secret12', last: 'A', first: 'B', birth: '1990-01-01', sex: 'Мужской', city: 'Ереван', email: 'adm@example.com' })).json.error, 'login_reserved');
+  assert.equal((await new Client(app).post('/api/app/auth/register', { login: 'admin', password: 'Secret12', last: 'A', first: 'B', birth: '1990-01-01', sex: 'Мужской', city: 'Ереван', email: 'adm@example.com', phone: '+37477500002' })).json.error, 'login_reserved');
 });
 
 test('ник — это логин: адрес страницы врача совпадает с логином и не меняется в панели', async () => {
@@ -124,7 +124,7 @@ test('ник — это логин: адрес страницы врача со�
 
 test('пациент по-прежнему входит сразу после регистрации', async () => {
   const c = new Client(app);
-  const r = await c.post('/api/app/auth/register', { role: 'patient', login: 'pat_one', password: 'Secret12', last: 'Pat', first: 'One', birth: '1995-02-03', sex: 'Женский', city: 'Ереван', email: 'pat1@example.com' });
+  const r = await c.post('/api/app/auth/register', { role: 'patient', login: 'pat_one', password: 'Secret12', last: 'Pat', first: 'One', birth: '1995-02-03', sex: 'Женский', city: 'Ереван', email: 'pat1@example.com', phone: '+37477500003' });
   assert.equal(r.status, 200); assert.equal(r.json.me.role, 'patient');
   assert.equal((await c.get('/api/app/me')).status, 200);
 });
@@ -199,7 +199,7 @@ test('данные врача меняются только через моде�
 
 test('владелец и админ с правом «Аккаунты» меняют данные аккаунта сразу, без модерации, кроме ника', async () => {
   const pat = new Client(app);
-  await pat.post('/api/app/auth/register', { login: 'pat_edit', password: 'Secret12', last: 'Sargsyan', first: 'Ani', mid: '', birth: '1995-03-04', sex: 'Женский', city: 'Ереван', email: 'ani@example.com', phone: '' });
+  await pat.post('/api/app/auth/register', { login: 'pat_edit', password: 'Secret12', last: 'Sargsyan', first: 'Ani', mid: '', birth: '1995-03-04', sex: 'Женский', city: 'Ереван', email: 'ani@example.com', phone: '+37477100101' });
   const id = (await db.query(`SELECT id FROM users WHERE login = 'pat_edit'`)).rows[0].id;
   assert.equal((await S.owner.post(`/api/panel/accounts/${id}/edit`, { name: 'X Y' })).status, 400, 'нужна причина');
   const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da6364f8ff3f0300050001ff0ad1a3b50000000049454e44ae426082', 'hex');
@@ -244,4 +244,18 @@ test('врач меняет основную специальность и до�
   const P = new Client(app); P.ip = '10.36.0.2'; await P.post('/api/app/auth/login', { login: 'pat_edit', password: 'Secret12' });
   assert.equal((await P.get('/api/app/me/specialties')).status, 403, 'только для врачей');
   assert.equal((await P.post('/api/app/me/profile-change', { specialties: ['Кардиолог'] })).json.error, 'doctor_only');
+});
+
+test('телефон и почта обязательны для пациента, врача и медцентра: в приложении и при создании аккаунта в панели', async () => {
+  const pat = (over) => ({ login: 'need_both', password: 'Secret12', last: 'Need', first: 'Both', mid: '', birth: '1990-01-01', sex: 'Мужской', city: 'Ереван', email: 'need@example.com', phone: '+37477700001', ...over });
+  assert.equal((await new Client(app).post('/api/app/auth/register', pat({ phone: '' }))).status, 400, 'пациент без телефона');
+  assert.equal((await new Client(app).post('/api/app/auth/register', pat({ phone: undefined }))).status, 400, 'пациент без телефона');
+  assert.equal((await new Client(app).post('/api/app/auth/register', pat({ email: undefined }))).status, 400, 'пациент без почты');
+  assert.equal((await new Client(app).post('/api/app/auth/register', clinic({ login: 'med_noemail', email: undefined, phone: '+37477700002' }))).status, 400, 'медцентр без почты');
+  for (const role of ['patient', 'doctor', 'clinic']) {
+    assert.equal((await S.owner.post('/api/panel/accounts', { role, name: 'Без Телефона', email: `np_${role}@example.com`, reason: 'Проверка' })).status, 400, role + ' без телефона');
+    assert.equal((await S.owner.post('/api/panel/accounts', { role, name: 'Без Почты', phone: '+37477700010', reason: 'Проверка' })).status, 400, role + ' без почты');
+  }
+  assert.equal((await S.owner.post('/api/panel/accounts', { role: 'patient', name: 'С Данными', phone: '+37477700011', email: 'both@example.com', reason: 'Проверка' })).status, 200);
+  assert.equal((await S.owner.post('/api/panel/accounts', { role: 'patient', name: 'Та Же Почта', phone: '+37477700012', email: 'BOTH@example.com', reason: 'Проверка' })).json.error, 'email_taken');
 });
