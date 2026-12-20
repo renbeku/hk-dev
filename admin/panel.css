@@ -1020,3 +1020,22 @@ html:not(#_p1):not(#_p2):not(#_p3):not(#_p4):not(#_p5):not(#_p6) .modal-head .ps
 html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6) .modal > div::after { display:none !important; }
 html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6) .modal > div { border:1px solid transparent !important;
   background:linear-gradient(var(--g-sheet), var(--g-sheet)) padding-box, var(--g-rim) border-box !important; }
+
+/* ===== Liquid Glass: живой свет и нажатие (glass.js) =====
+   Блики обводки стоят там, куда указывает свет (--gx1/--gy1 — главный блик, --gx2/--gy2 — слабый напротив);
+   glass.js двигает их от наклона телефона, пальца и прокрутки. В покое — сверху слева и снизу справа, как раньше. */
+:root { --gx1:0%; --gy1:0%; --gx2:100%; --gy2:100%;
+  --g-rim:radial-gradient(110px 56px at var(--gx1) var(--gy1), var(--g-glint), rgba(255,255,255,0) 75%),
+          radial-gradient(110px 56px at var(--gx2) var(--gy2), rgba(255,255,255,.8), rgba(255,255,255,0) 75%),
+          linear-gradient(var(--g-line), var(--g-line));
+  --g-rim-s:radial-gradient(30px 26px at calc(15% + var(--gx1) * .7) calc(12% + var(--gy1) * .76), var(--g-glint), rgba(255,255,255,0) 80%),
+          radial-gradient(30px 26px at calc(15% + var(--gx2) * .7) calc(12% + var(--gy2) * .76), rgba(255,255,255,.75), rgba(255,255,255,0) 80%),
+          linear-gradient(var(--g-line), var(--g-line)); }
+/* подсветка стекла в точке касания */
+.lg-glow { position:absolute; inset:0; border-radius:inherit; pointer-events:none; opacity:0; transition:opacity .3s ease;
+  background:radial-gradient(circle at var(--px, 50%) var(--py, 50%), rgba(255,255,255,.24), rgba(255,255,255,.07) 42%, rgba(255,255,255,0) 72%); }
+.lg-glow.on { opacity:1; transition-duration:.12s; }
+/* при нажатии стекло не вдавливается (прежнее :active scale), им управляет пружина glass.js */
+html.lg:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6):not(#_l7) .lg-p,
+html.lg:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6):not(#_l7) .lg-p:active { transform:none !important; }
+@media (prefers-reduced-transparency: reduce) { .lg-glow { display:none; } }
