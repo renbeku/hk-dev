@@ -2179,10 +2179,22 @@ html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#
 html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8) #sheet.tall{max-height:min(92%,calc(100dvh - env(safe-area-inset-top) - 24PX))}
 html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8) #shBody{padding-top:10PX;
   -webkit-mask-image:linear-gradient(180deg,transparent 0,#000 12PX);mask-image:linear-gradient(180deg,transparent 0,#000 12PX)}
-/* главная кнопка шторки (например «Показать товары» в фильтрах): под списком, вне прокрутки, всегда видна */
-.sh-foot{flex:none;padding:10PX 20PX 4PX}
-.sh-foot[hidden]{display:none}
-.sh-foot .st-btn{width:100%;margin:0}
+/* главные кнопки шторки (sheets.js переносит их из конца списка): под списком, вне прокрутки, всегда видны целиком */
+html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8) .sh-foot{flex:none;display:flex;flex-direction:column;gap:10PX;padding:12PX 20PX 4PX}
+.sh-foot[hidden]{display:none!important}
+html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8) .sh-foot>*{width:100%;margin:0!important}
+html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8) .sh-foot>.co-btns{display:flex;flex-direction:column;gap:10PX}
+/* запись к врачу и вложения: тоже не выше видимой части экрана; у записи время листается, «Записаться» всегда видна */
+html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8) #bkSheet{display:flex;flex-direction:column;max-height:calc(100dvh - env(safe-area-inset-top) - 64PX)}
+html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8) #bkSheet>:not(.bk-times){flex:none}
+html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8) #bkSheet>.bk-times{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:4PX 0;align-content:start;
+  -webkit-mask-image:linear-gradient(180deg,transparent 0,#000 8PX,#000 calc(100% - 8PX),transparent);mask-image:linear-gradient(180deg,transparent 0,#000 8PX,#000 calc(100% - 8PX),transparent)}
+html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8) #attachSheet{max-height:calc(100dvh - env(safe-area-inset-top) - 24PX)}
+/* оформление заказа: у недоступного способа получения пояснение под названием, а не поверх него */
+html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8) .co-group .set-row.off{display:grid!important;grid-template-columns:auto 1fr;column-gap:14PX;row-gap:2PX;align-items:center;text-align:left}
+html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8) .co-group .set-row.off>.set-ico{grid-row:1/3}
+html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8) .co-group .set-row.off>b{grid-column:2;align-self:end}
+html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8) .co-group .set-row.off>small{grid-column:2;position:static!important;margin:0!important;transform:none!important;align-self:start;white-space:normal;text-align:left;font-size:13PX}
 
 /* Документы: ссылки на экране входа, при регистрации и строки в настройках (legal/) */
 a.set-row{color:inherit;text-decoration:none}

@@ -10,16 +10,23 @@
     $('shTitle').textContent = title;
     body.innerHTML = html;
     form.hidden = kind !== 'comments';
-    // Главная кнопка шторки стоит под списком, вне прокрутки: всегда видна и не налезает на строки.
-    const foot = $('shFoot');
-    foot.innerHTML = kind === 'filter' ? '<button class="st-btn st-blue" data-fshow="1">Показать товары</button>' : '';
-    foot.hidden = !foot.innerHTML;
     $('shClear').hidden = true;   // «Очистить» есть только у уведомлений (notifs.js)
     $('shGear').hidden = kind !== 'notifs';   // шестерёнка — настройки уведомлений
     sheet.classList.toggle('tall', kind === 'comments' || kind === 'product' || kind === 'hkpage');
     sheet.classList.add('open'); backdrop.classList.add('open'); sheet.setAttribute('aria-hidden', 'false');
     body.scrollTop = 0;
   }
+  // Во всех шторках главные кнопки в самом низу (Показать товары, Оформить заказ, Подтвердить, Сохранить…)
+  // переносятся под список, вне прокрутки (#shFoot): всегда видны целиком и не налезают на строки.
+  const FOOT_SEL = ':is(button.st-btn, button.appt-btn, .co-btns, .sh-acts)';
+  const foot = $('shFoot');
+  function pinFoot() {
+    const run = [];
+    for (let el = body.lastElementChild; el && el.matches(FOOT_SEL); el = el.previousElementSibling) run.unshift(el);
+    foot.replaceChildren(...run);
+    foot.hidden = !run.length;
+  }
+  new MutationObserver((list) => { if (list.some(m => m.addedNodes.length)) pinFoot(); }).observe(body, { childList: true });
   function close() {
     if (!mode) return;
     if (typeof setReply === 'function') setReply(null);
@@ -540,7 +547,8 @@
   const nTov = n => n + (n % 10 === 1 && n % 100 !== 11 ? ' товар' : n % 10 > 1 && n % 10 < 5 && (n % 100 < 10 || n % 100 > 20) ? ' товара' : ' товаров');
   const filtHTML = () => `<h4 class="st-h">Категория товара</h4>
     <div class="set-group glass filt-group">${cats.map(c => `
-    <button class="set-row${activeCat === c ? ' on' : ''}" data-fcat="${c}"><span class="set-ico">${icon(CAT_ICO[c] || 'grid')}</span><b>${c}</b><small>${nTov(c === 'Все' ? PRODUCTS.length : PRODUCTS.filter(p => p.category === c).length)}</small></button>`).join('')}</div>`;
+    <button class="set-row${activeCat === c ? ' on' : ''}" data-fcat="${c}"><span class="set-ico">${icon(CAT_ICO[c] || 'grid')}</span><b>${c}</b><small>${nTov(c === 'Все' ? PRODUCTS.length : PRODUCTS.filter(p => p.category === c).length)}</small></button>`).join('')}</div>
+    <button class="st-btn st-blue" data-fshow="1">Показать товары</button>`;
   const SEC = { bio: true };
   // Двухфакторная защита — настоящая, на сервере: код из приложения-аутентификатора при каждом входе.
   let TFA = null;   // { enabled, backupLeft, needPassword } с сервера

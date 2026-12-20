@@ -1131,8 +1131,8 @@ html:not(#_f1):not(#_f2):not(#_f3):not(#_f4):not(#_f5):not(#_f6) :is(input[type=
 html:not(#_f1):not(#_f2):not(#_f3):not(#_f4):not(#_f5):not(#_f6) :is(input[type=date], input[type=datetime-local])::-webkit-date-and-time-value { text-align:left; margin:0; line-height:46px; }
 html:not(#_f1):not(#_f2):not(#_f3):not(#_f4):not(#_f5):not(#_f6) :is(input[type=date], input[type=datetime-local])::-webkit-datetime-edit { padding:0; line-height:46px; }
 /* кнопки внизу окна: одинаковой ширины, во всю строку */
-html:not(#_f1):not(#_f2):not(#_f3):not(#_f4):not(#_f5):not(#_f6) .modal > div > .row:last-child { display:flex; gap:10px; flex-wrap:nowrap; }
-html:not(#_f1):not(#_f2):not(#_f3):not(#_f4):not(#_f5):not(#_f6) .modal > div > .row:last-child > .btn { flex:1 1 0; min-width:0; justify-content:center; }
+html:not(#_f1):not(#_f2):not(#_f3):not(#_f4):not(#_f5):not(#_f6) .m-foot > .row { display:flex; gap:10px; flex-wrap:nowrap; }
+html:not(#_f1):not(#_f2):not(#_f3):not(#_f4):not(#_f5):not(#_f6) .m-foot > .row > .btn { flex:1 1 0; min-width:0; justify-content:center; }
 
 /* ---------- «Профиль» супер админа: фото, имя и строка надписи в шапке в одном блоке ---------- */
 .pt-row { align-items:center; }
@@ -1155,3 +1155,13 @@ html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#
 
 /* обводка выбранного пункта не бегает: на старом плавно гаснет, на новом плавно загорается */
 html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8):not(#_z9) .hk-ind { transition:opacity .32s ease !important; }
+
+/* ---------- Окна панели как шторки приложения: высота по видимой части экрана, список листается и мягко гаснет сверху,
+   ряд кнопок внизу вне прокрутки и всегда виден ---------- */
+html:not(#_m1):not(#_m2):not(#_m3):not(#_m4):not(#_m5):not(#_m6):not(#_m7):not(#_m8) .modal > div { display:flex; flex-direction:column; overflow:hidden; max-height:calc(100dvh - env(safe-area-inset-top) - 24px); }
+.m-scroll { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; margin:0 -24px; padding:6px 24px 4px; scrollbar-width:none;
+  -webkit-mask-image:linear-gradient(180deg, transparent 0, #000 10px, #000 calc(100% - 10px), transparent); mask-image:linear-gradient(180deg, transparent 0, #000 10px, #000 calc(100% - 10px), transparent); }
+.m-scroll::-webkit-scrollbar { display:none; }
+.m-foot { flex:none; padding-top:12px; }
+html:not(#_m1):not(#_m2):not(#_m3):not(#_m4):not(#_m5):not(#_m6):not(#_m7):not(#_m8) .m-foot > :is(.row, .acts) { margin:0 !important; }
+@media (min-width:860px) { html:not(#_m1):not(#_m2):not(#_m3):not(#_m4):not(#_m5):not(#_m6):not(#_m7):not(#_m8) .modal > div { max-height:92dvh; } }

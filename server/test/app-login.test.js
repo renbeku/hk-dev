@@ -7,19 +7,20 @@ let app, db;
 before(async () => { ({ app, db } = await setup()); });
 after(async () => { await app.close(); await db.end(); });
 
-const form = (over = {}) => ({ login: 'aram_p', password: 'Secret12', last: 'Petrosyan', first: 'Aram', mid: '', birth: '1990-06-05', sex: 'Мужской', city: 'Ереван', email: 'aram@example.com', phone: '', ...over });
+let formN = 0;
+const form = (over = {}) => ({ login: 'aram_p', password: 'Secret12', last: 'Petrosyan', first: 'Aram', mid: '', birth: '1990-06-05', sex: 'Мужской', city: 'Ереван', email: 'aram@example.com', phone: '+37477400' + String(++formN).padStart(3, '0'), ...over });
 
 test('регистрация и вход по логину и паролю', async () => {
   const c = new Client(app);
   const r = await c.post('/api/app/auth/register', form());
   assert.equal(r.status, 200);
   { const { id, ...me } = r.json.me; assert.match(id, /^[0-9a-f-]{36}$/); r.json.me = me; }
-  assert.deepEqual(r.json.me, { login: 'aram_p', name: 'Petrosyan Aram', city: 'Ереван', birth: '1990-06-05', sex: 'Мужской', role: 'patient', photo: null, phoneMask: null, emailMask: 'a***m@example.com' });
+  assert.deepEqual(r.json.me, { login: 'aram_p', name: 'Petrosyan Aram', city: 'Ереван', birth: '1990-06-05', sex: 'Мужской', role: 'patient', photo: null, phoneMask: '+374 77 *** *01', emailMask: 'a***m@example.com' });
   assert.equal((await c.get('/api/app/me')).json.login, 'aram_p', 'сеанс открыт сразу после регистрации');
 
   const row = (await db.query(`SELECT pw_hash, email_enc, email_hash, phone_hash FROM users WHERE login = 'aram_p'`)).rows[0];
   assert.match(row.pw_hash, /^scrypt\$/); assert.ok(!row.pw_hash.includes('Secret12'), 'пароль не хранится открытым текстом');
-  assert.ok(row.email_enc && !row.email_enc.includes('aram@'), 'email зашифрован'); assert.equal(row.phone_hash, null);
+  assert.ok(row.email_enc && !row.email_enc.includes('aram@'), 'email зашифрован'); assert.ok(row.phone_hash, 'телефон обязателен и сохранён');
 
   assert.equal((await new Client(app).post('/api/app/auth/register', form({ email: 'other@example.com' }))).json.error, 'login_taken');
   assert.equal((await new Client(app).post('/api/app/auth/register', form({ login: 'aram2', email: 'ARAM@example.com' }))).json.error, 'email_taken');

@@ -35,7 +35,7 @@ function decrypt(body, ua, auth) {
 test('подписка на уведомления и push при сообщении от HealKap', async () => {
   assert.equal((await new Client(app).get('/api/public/push-key')).json.key, vapid.publicKey);
   const pat = new Client(app);
-  assert.equal((await pat.post('/api/app/auth/register', { login: 'push_user', password: 'Secret12', last: 'Push', first: 'User', mid: '', birth: '1990-01-01', sex: 'Мужской', city: 'Ереван', email: 'push@example.com', phone: '' })).status, 200);
+  assert.equal((await pat.post('/api/app/auth/register', { login: 'push_user', password: 'Secret12', last: 'Push', first: 'User', mid: '', birth: '1990-01-01', sex: 'Мужской', city: 'Ереван', email: 'push@example.com', phone: '+37477100102' })).status, 200);
 
   const ua = createECDH('prime256v1'); ua.generateKeys(); const auth = randomBytes(16);
   const sub = { endpoint: 'https://web.push.apple.com/QGx-test', keys: { p256dh: ua.getPublicKey('base64url'), auth: auth.toString('base64url') } };
@@ -85,7 +85,7 @@ test('подписка на уведомления и push при сообщен
 test('push-уведомление от суперадмина: предпросмотр, запись в «Уведомления», доставка на устройство', async () => {
   reply = 201; sentTo.length = 0;
   const pat = new Client(app);
-  assert.equal((await pat.post('/api/app/auth/register', { login: 'push_user2', password: 'Secret12', last: 'Push', first: 'Two', mid: '', birth: '1991-01-01', sex: 'Женский', city: 'Гюмри', email: 'push2@example.com', phone: '' })).status, 200);
+  assert.equal((await pat.post('/api/app/auth/register', { login: 'push_user2', password: 'Secret12', last: 'Push', first: 'Two', mid: '', birth: '1991-01-01', sex: 'Женский', city: 'Гюмри', email: 'push2@example.com', phone: '+37477100103' })).status, 200);
   const uid = (await db.query("SELECT id FROM users WHERE login = 'push_user2'")).rows[0].id;
   const ua = createECDH('prime256v1'); ua.generateKeys(); const auth = randomBytes(16);
   const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/push-two', keys: { p256dh: ua.getPublicKey('base64url'), auth: auth.toString('base64url') } };
@@ -226,7 +226,7 @@ test('настройки уведомлений в приложении: вык�
   const { notify } = await import('../src/notify.js');
   reply = 201; sentTo.length = 0;
   const pat = new Client(app);
-  assert.equal((await pat.post('/api/app/auth/register', { login: 'push_pref', password: 'Secret12', last: 'Pref', first: 'User', mid: '', birth: '1992-01-01', sex: 'Мужской', city: 'Ереван', email: 'pref@example.com', phone: '' })).status, 200);
+  assert.equal((await pat.post('/api/app/auth/register', { login: 'push_pref', password: 'Secret12', last: 'Pref', first: 'User', mid: '', birth: '1992-01-01', sex: 'Мужской', city: 'Ереван', email: 'pref@example.com', phone: '+37477100104' })).status, 200);
   const uid = (await db.query("SELECT id FROM users WHERE login = 'push_pref'")).rows[0].id;
   const ua = createECDH('prime256v1'); ua.generateKeys(); const auth = randomBytes(16);
   const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/pref', keys: { p256dh: ua.getPublicKey('base64url'), auth: auth.toString('base64url') } };
