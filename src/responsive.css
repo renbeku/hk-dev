@@ -2109,20 +2109,15 @@ html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6) #sheet[data-kin
 html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6) #sheet[data-kind="notifs"] .sh-head>.sh-clear:not([hidden]){grid-column:3;grid-row:2;justify-self:end;align-self:center;margin:0}
 
 /* ===== Преломление, как у папок iOS (lens.js) =====
-   Внутри стекла — размытые обои под ним (привязаны к экрану) с затемнением блоков; у края — те же обои, сжатые к центру:
-   фон «загибается» по краю. Слой лежит под содержимым блока; обводка с бликами остаётся сверху. */
+   Внутри стекла — размытые обои: неподвижный слой на весь экран (position:fixed), блок вырезает свою часть (clip-path) —
+   при прокрутке фон не пересчитывается и не дёргается. У края (маска-кольцо) — те же обои чуть сжатые: фон «загибается».
+   Слой под содержимым блока; обводка с бликами остаётся сверху. */
 .lens-l { display:none; }
 html.lens-on .lens-rel { position:relative; }
 html.lens-on .lens-host { isolation:isolate; }
-html.lens-on .lens-l { display:block; position:absolute; inset:0; border-radius:inherit; overflow:hidden; z-index:-1; pointer-events:none; }
-.lens-l > i { position:absolute; inset:0; border-radius:inherit; }
-.lens-c { background:linear-gradient(rgba(6,6,8,var(--lens-t, calc(var(--pm-a, .5) * .45))), rgba(6,6,8,var(--lens-t, calc(var(--pm-a, .5) * .45)))),
-    linear-gradient(rgba(0,0,0,var(--scrim-n, .45)), rgba(0,0,0,var(--scrim-n, .45))),
-    var(--lens-img) var(--lx, 0) var(--ly, 0) / var(--lw, 100%) var(--lh, 100%) no-repeat; }
-.lens-e { background:linear-gradient(rgba(6,6,8,calc(var(--lens-t, calc(var(--pm-a, .5) * .45)) * .4)), rgba(6,6,8,calc(var(--lens-t, calc(var(--pm-a, .5) * .45)) * .4))),
-    linear-gradient(rgba(0,0,0,var(--scrim-n, .45)), rgba(0,0,0,var(--scrim-n, .45))),
-    var(--lens-img) var(--ex, 0) var(--ey, 0) / var(--ew, 100%) var(--eh, 100%) no-repeat;
-  -webkit-mask:linear-gradient(to right, #000, rgba(0,0,0,0) var(--lens-w, 16PX), rgba(0,0,0,0) calc(100% - var(--lens-w, 16PX)), #000),
-               linear-gradient(to bottom, #000, rgba(0,0,0,0) var(--lens-w, 16PX), rgba(0,0,0,0) calc(100% - var(--lens-w, 16PX)), #000);
-  mask:linear-gradient(to right, #000, rgba(0,0,0,0) var(--lens-w, 16PX), rgba(0,0,0,0) calc(100% - var(--lens-w, 16PX)), #000),
-       linear-gradient(to bottom, #000, rgba(0,0,0,0) var(--lens-w, 16PX), rgba(0,0,0,0) calc(100% - var(--lens-w, 16PX)), #000); }
+html.lens-on .lens-l { display:block; position:absolute; inset:0; z-index:-1; pointer-events:none; overflow:visible;
+  -webkit-clip-path:inset(0 round var(--lens-r, 0PX)); clip-path:inset(0 round var(--lens-r, 0PX)); }
+.lens-c, .lens-e { position:fixed; inset:0; }
+.lens-ew { position:absolute; inset:0; -webkit-mask:linear-gradient(to right, #000, rgba(0,0,0,0) var(--lens-w, 16PX), rgba(0,0,0,0) calc(100% - var(--lens-w, 16PX)), #000), linear-gradient(to bottom, #000, rgba(0,0,0,0) var(--lens-w, 16PX), rgba(0,0,0,0) calc(100% - var(--lens-w, 16PX)), #000); mask:linear-gradient(to right, #000, rgba(0,0,0,0) var(--lens-w, 16PX), rgba(0,0,0,0) calc(100% - var(--lens-w, 16PX)), #000), linear-gradient(to bottom, #000, rgba(0,0,0,0) var(--lens-w, 16PX), rgba(0,0,0,0) calc(100% - var(--lens-w, 16PX)), #000); }
+.lens-c { background:linear-gradient(rgba(6,6,8,var(--lens-t, calc(var(--pm-a, .5) * .45))), rgba(6,6,8,var(--lens-t, calc(var(--pm-a, .5) * .45)))), linear-gradient(rgba(0,0,0,var(--scrim-n, .45)), rgba(0,0,0,var(--scrim-n, .45))), var(--lens-img) var(--wx, 0) var(--wy, 0) / var(--ww, 100%) var(--wh, 100%) no-repeat; }
+.lens-e { background:linear-gradient(rgba(6,6,8,calc(var(--lens-t, calc(var(--pm-a, .5) * .45)) * .4)), rgba(6,6,8,calc(var(--lens-t, calc(var(--pm-a, .5) * .45)) * .4))), linear-gradient(rgba(0,0,0,var(--scrim-n, .45)), rgba(0,0,0,var(--scrim-n, .45))), var(--lens-img) var(--ex, 0) var(--ey, 0) / var(--ew, 100%) var(--eh, 100%) no-repeat; }

@@ -1,8 +1,9 @@
 /* HealKap Glass — преломление, как у папок на экране «Домой» в iOS (Liquid Glass). Один файл для приложения и панели.
    Работает, когда фон — фото (обои платформы или панели). Каждый стеклянный блок и кнопка показывают обои под собой:
    размытыми (стекло матовое) и с тем же затемнением, а у краёв — сжатыми к краю, как в толстом стекле: фон «загибается»
-   по скруглению. Картинка внутри стекла привязана к экрану, поэтому при прокрутке и движении блока она сдвигается,
-   как настоящий фон под стеклом. Размытие считается один раз (уменьшенная копия обоев) — прокрутка не тормозит.
+   по скруглению. Картинка внутри стекла закреплена на экране (position:fixed), блок вырезает её часть (clip-path):
+   при прокрутке она сдвигается, как настоящий фон под стеклом, без пересчётов в скрипте — не отстаёт и не дёргается.
+   Размытие считается один раз (уменьшенная копия обоев).
    Без движения света и без теней; на светлой теме и без фото не включается. «Понижение прозрачности» в iOS — выключено.
    Safari не умеет преломлять сам интерфейс под стеклом (ленту, текст) — только обои. */
 (() => {
@@ -88,10 +89,10 @@
   // Слой — последним ребёнком (не первым): правила вида «:first-child» в стилях блоков не меняются.
   function make(el) {
     const l = document.createElement('span'); l.className = 'lens-l'; l.setAttribute('aria-hidden', 'true');
-    l.innerHTML = '<i class="lens-c"></i><i class="lens-e"></i>';
+    l.innerHTML = '<i class="lens-c"></i><b class="lens-ew"><i class="lens-e"></i></b>';
     return l;
   }
-  const io = new IntersectionObserver(es => { es.forEach(e => { e.isIntersecting ? visible.add(e.target) : visible.delete(e.target); }); update(); }, { rootMargin: '80px' });
+  const io = new IntersectionObserver(es => { es.forEach(e => { if (e.isIntersecting) { visible.add(e.target); size(e.target); } else visible.delete(e.target); }); }, { rootMargin: '80px' });
 
   let scanT = 0;
   function scan() {
@@ -101,31 +102,35 @@
   }
   new MutationObserver(() => { clearTimeout(scanT); scanT = setTimeout(scan, 250); }).observe(document.documentElement, { childList: true, subtree: true });
 
-  // Положение обоев внутри каждого видимого стекла (сначала все замеры, потом все записи — без лишних пересчётов).
+  // Обои внутри стекла — неподвижный слой, закреплённый на экране (position:fixed), а блок вырезает из него свою часть
+  // (clip-path). При прокрутке ничего не пересчитывается: двигает только сам браузер, поэтому фон не отстаёт и не дёргается.
+  // Скрипт задаёт лишь где лежат обои на экране (при повороте и смене размера) и размеры каждого блока (когда он появился).
   let pend = false;
   function update() {
     if (pend) return; pend = true;
     requestAnimationFrame(() => {
       pend = false; if (!on()) return;
-      const W = wallRect(), list = [];
-      for (const el of visible) { const l = layer(el); if (l) list.push([l, el.getBoundingClientRect()]); }
-      for (const [l, r] of list) {
-        const s = l.style, m = Math.min(r.width, r.height);
-        // небольшие кнопки — тонкий край и светлее (они прозрачные), большие блоки — край шире и привычное затемнение блоков
-        s.setProperty('--lens-w', Math.round(Math.max(7, Math.min(24, m * .2))) + 'px');
-        if (m < 70) s.setProperty('--lens-t', '.12'); else s.removeProperty('--lens-t');
-        s.setProperty('--lx', (W.x - r.left).toFixed(1) + 'px'); s.setProperty('--ly', (W.y - r.top).toFixed(1) + 'px');
-        s.setProperty('--lw', W.w.toFixed(1) + 'px'); s.setProperty('--lh', W.h.toFixed(1) + 'px');
-        // край: обои сжаты к центру блока (×0.72) — у края видно то, что лежит дальше за ним, как в толстом стекле
-        const cx = r.width / 2, cy = r.height / 2, k = .72;
-        s.setProperty('--ex', (cx + (W.x - r.left - cx) * k).toFixed(1) + 'px'); s.setProperty('--ey', (cy + (W.y - r.top - cy) * k).toFixed(1) + 'px');
-        s.setProperty('--ew', (W.w * k).toFixed(1) + 'px'); s.setProperty('--eh', (W.h * k).toFixed(1) + 'px');
-      }
+      const W = wallRect(), rs = root.style, cx = innerWidth / 2, cy = innerHeight / 2, k = .86;
+      rs.setProperty('--wx', W.x.toFixed(1) + 'px'); rs.setProperty('--wy', W.y.toFixed(1) + 'px');
+      rs.setProperty('--ww', W.w.toFixed(1) + 'px'); rs.setProperty('--wh', W.h.toFixed(1) + 'px');
+      // край стекла: обои чуть сжаты (×0.86) — у края видно соседнее место фона, фон «загибается»
+      rs.setProperty('--ex', (cx + (W.x - cx) * k).toFixed(1) + 'px'); rs.setProperty('--ey', (cy + (W.y - cy) * k).toFixed(1) + 'px');
+      rs.setProperty('--ew', (W.w * k).toFixed(1) + 'px'); rs.setProperty('--eh', (W.h * k).toFixed(1) + 'px');
+      sizeAll();
     });
   }
-  addEventListener('scroll', update, { passive: true, capture: true });
+  // Размеры блока: скругление для вырезки, ширина края, затемнение (круглые прозрачные кнопки — светлее).
+  function size(el) {
+    const l = layer(el); if (!l) return;
+    const r = el.getBoundingClientRect(); if (!r.width) return;
+    const m = Math.min(r.width, r.height), s = l.style, rad = getComputedStyle(el).borderTopLeftRadius || '0px';
+    s.setProperty('--lens-r', rad);
+    s.setProperty('--lens-w', Math.round(Math.max(7, Math.min(24, m * .2))) + 'px');
+    if (m < 70) s.setProperty('--lens-t', '.12'); else s.removeProperty('--lens-t');
+  }
+  const sizeAll = () => visible.forEach(size);
   addEventListener('resize', update, { passive: true });
-  setInterval(() => { if (visible.size) update(); }, 400);   // блоки, которые сдвинулись без прокрутки (анимации шторок, экранов)
+  addEventListener('orientationchange', update, { passive: true });
 
   // Обои меняются (настройки, вход, тема) — пересчитываем копию.
   new MutationObserver(() => { root.classList.toggle('lens-on', on()); refresh(); }).observe(root, { attributes: true, attributeFilter: ['class', 'style'] });
