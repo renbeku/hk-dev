@@ -2183,3 +2183,12 @@ html.hk-blur:not(#_a):not(#_b):not(#_c):not(#_d) .fixhead .story{-webkit-backdro
 #attachBtn.on svg{color:var(--hk-accent)}
 /* «Мои документы» из меню скрепки — без нижних вкладок */
 html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6):not(#_t7) .att.docs-only .att-tabs{display:none!important}
+
+/* Голосовое: пока держишь микрофон — подсказка «‹ Влево, чтобы отменить», она едет за пальцем и бледнеет;
+   после закрепления замком — «Запись голосового…» и корзина. */
+.rec-hint{overflow:hidden;white-space:nowrap;margin-left:8PX}
+.rec-hint .rh-lock{display:none}
+.phone.rec-locked .rec-hint .rh-hold{display:none}
+.phone.rec-locked .rec-hint .rh-lock{display:inline}
+.rec-hint .rh-hold{display:inline-block;transform:translateX(calc(var(--slide,0px) * -1));opacity:calc(1 - var(--slk,0) * .8);color:rgba(255,255,255,.7)}
+.phone.recording:not(.rec-locked) #recCancel{display:none}
