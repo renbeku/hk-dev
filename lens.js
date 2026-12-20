@@ -74,10 +74,19 @@
     return { x: r.left + (r.width - w) / 2, y: isPanel ? r.top + (r.height - h) / 2 : r.top, w, h };
   }
 
+  // Закреплённое (шапка с капсулами врачей, вкладки, нижние панели) висит над лентой, а не над обоями: там нужно
+  // обычное прозрачное стекло, сквозь которое видно посты, — подложка из обоев закрыла бы их.
+  function floats(el) {
+    for (let p = el; p && p !== document.body && !p.classList.contains('phone'); p = p.parentElement) {
+      if (p.classList.contains('fixhead')) return true;
+      const ps = getComputedStyle(p).position; if (ps === 'sticky' || ps === 'fixed') return true;
+    }
+    return false;
+  }
   const layer = el => { for (const c of el.children) if (c.classList.contains('lens-l')) return c; return null; };
   function attach(el) {
     if (lensed.has(el)) { if (!layer(el)) el.append(make(el)); return; }   // содержимое блока перерисовали — слой возвращаем
-    if (el.closest(SKIP)) return;
+    if (el.closest(SKIP) || floats(el)) return;
     // стекло на стекле не делаем (правило Liquid Glass): внутри уже «линзованного» блока — без линзы
     for (let p = el.parentElement; p; p = p.parentElement) if (lensed.has(p)) return;
     const cs = getComputedStyle(el);
