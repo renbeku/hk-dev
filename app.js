@@ -273,6 +273,9 @@ const row = (ico, title, sub, cls = '', attrs = '') => `
     <span class="row-text"><b>${title}</b><small class="${cls}">${sub}</small></span>
     ${icon('chev', 'row-chev')}
   </button>`;
+// Разделы профиля (как на публичной странице): заголовок + один блок; строки внутри — общей группой с разделителями.
+const psec = (title, body) => `<h3 class="desc-title p-sec">${title}</h3>${body}`;
+const pgrp = (rows) => rows.length ? `<div class="p-grp frost">${rows.join('').replace(/class="row frost"/g, 'class="row"')}</div>` : '';
 let curDoc = null, staffQ = '', staffSpec = '';
 const pStack = [];
 function renderStaff() {
@@ -365,12 +368,11 @@ function fillProfile(d) {
   if (d.org) {
     staffQ = staffSpec = '';
     const sp = [...new Set(d.staff.flatMap(i => specsOf(DOCS[i])))];
+    const cRows = [d.phone ? row('phone', 'Номер телефона', d.phone, 'blue', `data-action="call-profile"`) : '', d.hours ? row('clock', 'График работы', d.hours, 'green', `data-info="${d.hours}"`) : '', d.address ? row('pinf', 'Адрес', d.address, 'blue', `data-info="${d.address}"`) : ''].filter(Boolean);
     $id('aboutPanel').innerHTML =
-      (d.phone ? row('phone', 'Номер телефона', d.phone, 'blue', `data-action="call-profile"`) : '') +
-      (d.hours ? row('clock', 'График работы', d.hours, 'green', `data-info="${d.hours}"`) : '') +
-      (d.address ? row('pinf', 'Адрес', d.address, 'blue', `data-info="${d.address}"`) : '') +
-      `<h3 class="desc-title">Описание</h3><p class="desc">${d.id === 10 ? ORG_DESC : orgDesc(d)}</p>
-      <div class="org-docs frost">
+      psec('О нас', `<p class="desc p-desc frost">${d.id === 10 ? ORG_DESC : orgDesc(d)}</p>`) +
+      (cRows.length ? psec('Контакты', pgrp(cRows)) : '') +
+      `<div class="org-docs frost">
         <b>Врачи клиники «${d.short}»</b><small>Врачей: <em id="staffCount"></em></small>
         <label class="field glass"><input id="staffSearch" type="search" placeholder="Поиск" autocomplete="off" aria-label="Поиск врача">${icon('search')}</label>
         <label class="field glass"><select id="staffSpec" class="empty-val" aria-label="Специальность"><option value="">Специальность</option>${sp.map(s => `<option>${s}</option>`).join('')}</select>${icon('chevd')}</label>
@@ -385,9 +387,8 @@ function fillProfile(d) {
       </section>`).join('');
   } else {
     $id('aboutPanel').innerHTML =
-      row('card', 'Контакты', 'Телефон, адрес, место работы', '', `data-sheet="contacts"`) +
-      row('docs', 'Образование и сертификаты', 'Подробнее', '', `data-sheet="edu"`) +
-      `<h3 class="desc-title">Описание</h3><p class="desc">${d.id === 0 ? DESC : bioOf(d)}</p>`;
+      psec('О себе', `<p class="desc p-desc frost">${d.id === 0 ? DESC : bioOf(d)}</p>`) +
+      psec('Подробнее', pgrp([row('pinf', 'Контакты', 'Телефон, адрес, место работы', '', `data-sheet="contacts"`), row('docs', 'Образование и сертификаты', 'Дипломы и сертификаты', '', `data-sheet="edu"`)]));
     $id('servicesPanel').innerHTML = '';
   }
 }

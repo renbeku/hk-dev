@@ -2142,3 +2142,12 @@ html:not(#_s1):not(#_s2) #screen-settings .set-danger{justify-content:center}
 html:not(#_s1):not(#_s2) #screen-settings .set-danger b{flex:none;color:#E70D0D;font-weight:600;text-align:center}
 html:not(#_s1):not(#_s2) #screen-settings .set-danger::after{display:none}
 html:not(#_s1):not(#_s2) #screen-settings .set-danger{min-height:52px}
+
+/* ---- Разделы профиля врача и медцентра (PR #141): одинаково в приложении и на публичной странице ---- */
+html:not(#_p1):not(#_p2) .p-sec{margin:22px 0 8px 18px;font-size:13px;line-height:18px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:rgba(255,255,255,.55)}
+html:not(#_p1):not(#_p2) .tab-panel>.p-sec:first-child{margin-top:6px}
+html:not(#_p1):not(#_p2) .p-desc{margin:0;padding:14px 18px;border-radius:25px;font-family:inherit;font-size:15px;line-height:22px;font-weight:400;text-align:left;color:rgba(255,255,255,.86)}
+html:not(#_p1):not(#_p2) .p-grp{border-radius:25px;padding:4px 0;margin:0;overflow:hidden}
+html:not(#_p1):not(#_p2) .p-grp>.row{background:none!important;border:0!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;margin:0!important;border-radius:0!important;position:relative;width:100%}
+html:not(#_p1):not(#_p2) .p-grp>.row::before{content:none!important}
+html:not(#_p1):not(#_p2) .p-grp>.row+.row::after{content:'';position:absolute;left:66px;right:16px;top:0;height:1px;background:rgba(255,255,255,.1)}
