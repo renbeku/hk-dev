@@ -1,37 +1,9 @@
 (function(){
-  const root=document.documentElement, nav=document.querySelector('.bottom-nav')||root, phone=document.getElementById('phone')||document.body;
+  const root=document.documentElement;
   const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
   const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 
-  /* ---------- living light: tilt, finger, scroll and a slow idle drift move every highlight ---------- */
-  const L={x:.28,y:.12,vx:0,vy:0};
-  let ptr=null,ptrT=-1e9,tilt=null,wrote=0,px=-1,py=-1;
-  addEventListener('pointermove',e=>{if(e.pointerType!=='mouse')return;const r=phone.getBoundingClientRect();
-    ptr={x:clamp((e.clientX-r.left)/r.width,0,1),y:clamp((e.clientY-r.top)/r.height,0,1)};ptrT=performance.now()},{passive:true});
-  addEventListener('deviceorientation',e=>{if(e.gamma==null||e.beta==null)return;
-    tilt={x:clamp(.28+e.gamma/90,0,1),y:clamp(.12+(e.beta-45)/140,0,.6)}},{passive:true});
-  const DOE=window.DeviceOrientationEvent;
-  /* Доступ к наклону телефона (блик на стекле) спрашиваем один раз за всё время: ответ запоминается,
-     больше окно не показывается. Без доступа блик двигается сам и от касаний. */
-  let asked=false;try{asked=localStorage.getItem('hk_motion_asked')==='1'}catch(_){}
-  if(DOE&&typeof DOE.requestPermission==='function'&&!asked)
-    addEventListener('click',()=>{try{localStorage.setItem('hk_motion_asked','1')}catch(_){}try{DOE.requestPermission().catch(()=>{})}catch(_){}} ,{once:true});
-  function light(now){
-    const dt=Math.min(.05,(now-(light.t||now))/1000);light.t=now;
-    let tx=.28,ty=.12;
-    if(tilt){tx=tilt.x;ty=tilt.y}
-    if(ptr&&now-ptrT<4000){tx=.28+(ptr.x-.5)*.3;ty=.12+(ptr.y-.5)*.2}
-    L.vx+=((tx-L.x)*30-L.vx*11)*dt;L.vy+=((ty-L.y)*30-L.vy*11)*dt;L.x+=L.vx*dt;L.y+=L.vy*dt;
-    const x=clamp(L.x,-.2,1.2),y=clamp(L.y,-.2,1.2);
-    if(now-wrote>50&&(Math.abs(x-px)>.0015||Math.abs(y-py)>.0015)){
-      wrote=now;px=x;py=y;
-      const s=nav.style;
-      s.setProperty('--lx',(x*100).toFixed(2)+'%');s.setProperty('--ly',(y*100).toFixed(2)+'%');
-      s.setProperty('--la',(Math.atan2((x-.5)*2.2,1.15-y)*180/Math.PI).toFixed(1)+'deg');
-    }
-    requestAnimationFrame(light);
-  }
-  requestAnimationFrame(light);
+  /* Свет на стекле стоит на месте (сверху слева): без гироскопа, пальца и «живого» движения бликов по экрану. */
 
   /* ---------- spring-driven sliding drop (tab bar + profile tabs), draggable ---------- */
   class Spring{constructor(k,c){this.v=0;this.t=0;this.vel=0;this.k=k;this.c=c}
@@ -81,7 +53,7 @@
       run()}
     box.addEventListener('pointerup',end);box.addEventListener('pointercancel',end);
   }
-  makeLens(document.querySelector('.bottom-nav'),'button','on','nav-lens',{w:74,h:62});
+  // нижнее меню — своя «капля» (navdrop.js)
   makeLens(document.querySelector('.tabs'),'.tab','active','tab-lens');
 
   /* ---------- press: drop under the finger ---------- */
