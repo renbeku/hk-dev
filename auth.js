@@ -3,7 +3,7 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const LS = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (_) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} } };
-  /* Копия профиля на устройстве хранится под ключом '@логин' (hk_accts, hk_session). Пароль на устройстве не хранится. */
+  /* Копия профиля на устройстве хранится под ключом '@логин' (hk_accts, hk_session): без пароля, почты, телефона и даты рождения. */
   const LOGIN_RE = /^[A-Za-z0-9][A-Za-z0-9_]{2,15}$/, PW_MIN = 8;
   // Пароль: от 8 символов, латинские буквы, цифры и знаки (без пробела), обязательно хотя бы одна цифра и одна заглавная буква.
   const PW_RULES = [['len', v => v.length >= PW_MIN], ['up', v => /[A-Z]/.test(v)], ['dig', v => /[0-9]/.test(v)]];
@@ -46,8 +46,19 @@
   const CITIES = ['Ереван', 'Гюмри', 'Ванадзор', 'Вагаршапат', 'Абовян', 'Капан', 'Раздан', 'Армавир', 'Гавар', 'Артик', 'Чаренцаван', 'Севан', 'Масис', 'Арташат', 'Иджеван', 'Горис', 'Ашдарак', 'Дилижан', 'Джермук'];
   const NAME_RE = /^[A-Za-z]+(?:[ '\-][A-Za-z]+)*$/;
   const ageOk = dt => { const lim = new Date(); lim.setFullYear(lim.getFullYear() - 14); return dt <= lim; };
-  const accts = () => LS.get('hk_accts', {}); // демо-аккаунта больше нет: только зарегистрированные
-  const saveAcct = a => { const all = LS.get('hk_accts', {}); all[a.phone] = a; LS.set('hk_accts', all); };
+  // Личные данные (почта, телефон, дата рождения) на устройство не пишем: они только в памяти до перезапуска,
+  // дату рождения сервер отдаёт в /app/me, почту и телефон показываем маской. В hk_accts — имя, город, роль, фото.
+  const PRIV = ['email', 'tel', 'birth'], MEM = {};
+  const accts = () => { const all = LS.get('hk_accts', {}); for (const k in MEM) if (all[k]) Object.assign(all[k], MEM[k]); return all; };
+  const saveAcct = a => {
+    const all = LS.get('hk_accts', {}), pub = { ...a }, m = MEM[a.phone] = { ...(MEM[a.phone] || {}) };
+    PRIV.forEach(k => { if (k in pub) { m[k] = pub[k]; delete pub[k]; } });
+    all[a.phone] = pub; LS.set('hk_accts', all);
+  };
+  // Копии, сохранённые прежними версиями: без личных данных; аккаунты, созданные на устройстве без сервера, — удаляем.
+  { const all = LS.get('hk_accts', {}); let dirty = false;
+    for (const k in all) { if (!all[k] || !all[k].server) { delete all[k]; dirty = true; continue; } PRIV.forEach(f => { if (f in all[k]) { delete all[k][f]; dirty = true; } }); }
+    if (dirty) LS.set('hk_accts', all); }
   const fmt = d => d.slice(0, 2) + (d.length > 2 ? ' ' + d.slice(2, 5) : '') + (d.length > 5 ? ' ' + d.slice(5, 8) : '');
   const full = d => '+374 ' + fmt(d);
   const toast = t => { const el = $('toast'); if (!el) return; el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2400); };
@@ -535,7 +546,7 @@
     LF.reset(); $('auLoginErr').textContent = ''; $('auLCapBox').hidden = true;
     go('login'); requestAnimationFrame(() => layer.classList.add('open'));
   }
-  window.hkLogout = () => { const cur0 = accts()[LS.get('hk_session')]; if (cur0 && cur0.server) (window.hkPushOff ? window.hkPushOff() : Promise.resolve()).finally(() => api('POST', '/app/auth/logout')); /* сначала отвязать уведомления этого устройства, пока вход ещё действует */ saveFromPatient(); try { ['hk_session', 'hk_fid', 'hk_lock'].forEach(k => localStorage.removeItem(k)); } catch (_) {} LOCK.hide(); open(); };
+  window.hkLogout = () => { const cur0 = accts()[LS.get('hk_session')]; if (cur0 && cur0.server) (window.hkPushOff ? window.hkPushOff() : Promise.resolve()).finally(() => api('POST', '/app/auth/logout')); /* сначала отвязать уведомления этого устройства, пока вход ещё действует */ const s0 = LS.get('hk_session'); if (s0) { const all = LS.get('hk_accts', {}); delete all[s0]; LS.set('hk_accts', all); } for (const k in MEM) delete MEM[k]; /* после выхода копия профиля на устройстве не остаётся */ try { ['hk_session', 'hk_fid', 'hk_lock'].forEach(k => localStorage.removeItem(k)); } catch (_) {} LOCK.hide(); open(); };
   document.addEventListener('submit', e => { if (e.target.id === 'piForm') setTimeout(saveFromPatient, 0); });
 
   /* ---------- старт ---------- */
