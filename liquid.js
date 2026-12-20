@@ -54,6 +54,8 @@
     box.addEventListener('pointerup',end);box.addEventListener('pointercancel',end);
   }
   // нижнее меню — без «капли»: выбранная вкладка отмечена синим значком
+  /* обводка нижнего меню с бликами — отдельный слой по краю 1 px (иначе блики просвечивают сквозь прозрачное меню) */
+  (()=>{const n=document.querySelector('.bottom-nav');if(n&&!n.querySelector('.nav-rim')){const r=document.createElement('span');r.className='nav-rim';r.setAttribute('aria-hidden','true');n.append(r)}})();
   makeLens(document.querySelector('.tabs'),'.tab','active','tab-lens');
 
   /* ---------- press: drop under the finger ---------- */

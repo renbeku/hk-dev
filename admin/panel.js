@@ -546,7 +546,7 @@ async function render() {
   const main = h('main');
   const groups = GROUPS.filter((g) => g.pages.some(visible));
   const cur = groupOf(state.page) || { id: null, pages: [state.page] };   // «Мониторинг» вне вкладок: открывается из шапки
-  const tabs = h('nav', { class: 'tabs' + (groups.length > 5 ? ' many' : '') }, groups.map((g) => h('button', { class: cur.id === g.id ? 'on' : '', 'aria-label': g.label, title: g.label, onclick: () => go(g.pages.find(visible)) }, icon(g.icon, 22), h('span', {}, (TAB_SHORT[window.HK_PANEL_LANG] || {})[g.label] || g.label))));
+  const tabs = h('nav', { class: 'tabs' + (groups.length > 5 ? ' many' : '') }, groups.map((g) => h('button', { class: cur.id === g.id ? 'on' : '', 'aria-label': g.label, title: g.label, onclick: () => go(g.pages.find(visible)) }, icon(g.icon, 22), h('span', {}, (TAB_SHORT[window.HK_PANEL_LANG] || {})[g.label] || g.label))), h('span', { class: 'nav-rim', 'aria-hidden': 'true' }));
   if ((window.HK_PANEL_LANG || 'ru') !== 'ru') requestAnimationFrame(() => { fitTabs(tabs); fitTitle(); });
   const title = state.page === 'home' ? (own(state.me) ? 'Супер Админ' : state.me.head ? 'Главный админ' : 'Админ') : PAGE_DEFS[state.page].title;
   const seg = cur.pages.filter(visible);
