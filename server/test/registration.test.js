@@ -197,7 +197,7 @@ test('данные врача меняются только через моде�
   assert.deepEqual((await D.get('/api/app/me/education')).json, { education: [], verified: false });
 });
 
-test('владелец и админ с правом «Аккаунты» меняют любые данные аккаунта сразу, без модерации', async () => {
+test('владелец и админ с правом «Аккаунты» меняют данные аккаунта сразу, без модерации, кроме ника', async () => {
   const pat = new Client(app);
   await pat.post('/api/app/auth/register', { login: 'pat_edit', password: 'Secret12', last: 'Sargsyan', first: 'Ani', mid: '', birth: '1995-03-04', sex: 'Женский', city: 'Ереван', email: 'ani@example.com', phone: '' });
   const id = (await db.query(`SELECT id FROM users WHERE login = 'pat_edit'`)).rows[0].id;
@@ -217,13 +217,9 @@ test('владелец и админ с правом «Аккаунты» мен
   assert.equal((await S.owner.post(`/api/panel/accounts/${id}/edit`, { phone: '+37499123409', reason: 'Новый номер' })).status, 200);
   const me2 = (await pat.get('/api/app/me')).json;
   assert.equal(me2.phoneMask, '+374 99 *** *09'); assert.equal(me2.emailMask, 'a***a@example.com');
-  // логин (ник): свободный — меняется; занятый, служебный и неверный — нет
-  assert.equal((await S.owner.post(`/api/panel/accounts/${id}/edit`, { login: 'pat_one', reason: 'Смена логина' })).json.error, 'login_taken');
-  assert.equal((await S.owner.post(`/api/panel/accounts/${id}/edit`, { login: 'garant', reason: 'Смена логина' })).json.error, 'login_reserved');
-  assert.equal((await S.owner.post(`/api/panel/accounts/${id}/edit`, { login: 'ab', reason: 'Смена логина' })).status, 400);
-  assert.equal((await S.owner.post(`/api/panel/accounts/${id}/edit`, { login: 'Anna_S', reason: 'Смена логина' })).status, 200);
-  assert.equal((await pat.get('/api/app/me')).json.login, 'anna_s');
-  const re = new Client(app); assert.equal((await re.post('/api/app/auth/login', { login: 'anna_s', password: 'Secret12' })).status, 200, 'вход по новому логину');
+  // логин (ник) администрация не меняет: поле отклоняется, ник прежний
+  assert.equal((await S.owner.post(`/api/panel/accounts/${id}/edit`, { login: 'anna_s', reason: 'Смена логина' })).status, 400);
+  assert.equal((await pat.get('/api/app/me')).json.login, 'pat_edit');
   assert.equal((await new Client(app).post(`/api/panel/accounts/${id}/edit`, { name: 'Hack Er', reason: 'нет доступа' })).status, 401);
 });
 
@@ -242,10 +238,10 @@ test('врач меняет основную специальность и до�
   assert.deepEqual(req.specialties, ['Терапевт'], 'модератор видит текущие специальности');
   assert.equal((await S.owner.post(`/api/panel/profile-changes/${req.id}/approve`, {})).status, 200);
   assert.deepEqual((await D.get('/api/app/me/specialties')).json.specialties, ['Кардиолог', 'Терапевт']);
-  const pat = new Client(app); await pat.post('/api/app/auth/login', { login: 'anna_s', password: 'Secret12' });
+  const pat = new Client(app); await pat.post('/api/app/auth/login', { login: 'pat_edit', password: 'Secret12' });
   const doc = (await pat.get('/api/app/directory')).json.find((x) => x.id === id);
   assert.deepEqual([doc.specialty, doc.specialtiesExtra], ['Кардиолог', ['Терапевт']]);
-  const P = new Client(app); P.ip = '10.36.0.2'; await P.post('/api/app/auth/login', { login: 'anna_s', password: 'Secret12' });
+  const P = new Client(app); P.ip = '10.36.0.2'; await P.post('/api/app/auth/login', { login: 'pat_edit', password: 'Secret12' });
   assert.equal((await P.get('/api/app/me/specialties')).status, 403, 'только для врачей');
   assert.equal((await P.post('/api/app/me/profile-change', { specialties: ['Кардиолог'] })).json.error, 'doctor_only');
 });
