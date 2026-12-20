@@ -111,7 +111,8 @@
       <button class="au-link" data-au="toReg">Нет аккаунта? Зарегистрироваться</button>
     </div>
     <div class="au-foot">
-      <p class="au-fine">Продолжая, вы принимаете документы HealKap:<br><a data-legal="terms" href="/legal/terms.html" target="_blank" rel="noopener">Условия использования</a> · <a data-legal="privacy" href="/legal/privacy.html" target="_blank" rel="noopener">Политика конфиденциальности</a></p>
+      <p class="au-fine">Продолжая, вы соглашаетесь с условиями использования и политикой конфиденциальности.</p>
+      <p class="au-legal"><button type="button" data-legal="terms">Условия использования</button><button type="button" data-legal="privacy">Политика конфиденциальности</button></p>
     </div>
   </div>
   <div class="au-step" data-step="tfa">
@@ -159,7 +160,7 @@
         <div class="au-cap-row"><img id="auCapImg" alt="Символы для проверки" width="220" height="76"><button type="button" class="au-cap-new" id="auCapNew" aria-label="Другая картинка"><svg viewBox="0 0 24 24"><path d="M20 11.5A8 8 0 1 0 17.6 17M20 5v6.5h-6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
         <label class="pi-row"><span>Символы с картинки</span><input id="auCap" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="12" placeholder="Проверка, что вы не робот"></label>
       </div>
-      <label class="au-agree"><input type="checkbox" id="auAgree"><i></i><span>Я согласен(на) на обработку персональных данных<br><a data-legal="privacy" href="/legal/privacy.html" target="_blank" rel="noopener">Политика конфиденциальности</a></span></label>
+      <label class="au-agree"><input type="checkbox" id="auAgree"><i></i><span>Я согласен(на) на обработку персональных данных<br><button type="button" data-legal="privacy">Политика конфиденциальности</button></span></label>
       <p class="au-err" id="auRegErr" role="alert"></p>
       <button class="au-cta" id="auReg">Зарегистрироваться</button>
       <button class="au-link" data-au="toLogin">Уже есть аккаунт? Войти</button>
@@ -209,13 +210,6 @@
     if (b.dataset.au === 'toReg') openReg();
     else if (b.dataset.au === 'toLogin') go('login');
   });
-
-  // Документы (legal/): русская версия для русскоязычных и соседних языков, для остальных — английская.
-  const LEGAL_RU = new Set(['ru', 'be', 'uk', 'kk', 'hy', 'az', 'ka', 'uz']);
-  document.addEventListener('click', e => {
-    const a = e.target.closest('a[data-legal]'); if (!a) return;
-    a.href = `/legal/${a.dataset.legal}${LEGAL_RU.has(lang()) ? '' : '-en'}.html`;
-  }, true);
 
   /* ---------- вход по логину и паролю ---------- */
   const LF = $('auLoginForm');
