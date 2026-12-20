@@ -16,7 +16,7 @@ after(async () => { await app.close(); await db.end(); });
 let n = 0;
 async function patient() {
   const c = new Client(app), login = 'del_user' + ++n;
-  const r = await c.post('/api/app/auth/register', { login, password: 'Secret12', last: 'Del', first: 'User', mid: '', birth: '1990-01-01', sex: 'Мужской', city: 'Ереван', email: `del${n}@example.com`, phone: '' });
+  const r = await c.post('/api/app/auth/register', { login, password: 'Secret12', last: 'Del', first: 'User', mid: '', birth: '1990-01-01', sex: 'Мужской', city: 'Ереван', email: `del${n}@example.com`, phone: '+37477200' + String(n).padStart(3, '0') });
   assert.equal(r.status, 200);
   const id = (await db.query('SELECT id FROM users WHERE login = $1', [login])).rows[0].id;
   return { c, id, login };
@@ -53,7 +53,7 @@ test('через 30 дней удалённый аккаунт стираетс�
 
 test('удалить безвозвратно: стираются аккаунт и все связанные данные, журнал остаётся', async () => {
   const p = await patient();
-  const doc = (await owner.post('/api/panel/accounts', { role: 'doctor', name: 'Врач Удаляемый', specialty: 'Терапевт', reason: 'Тест' })).json.id;
+  const doc = (await owner.post('/api/panel/accounts', { role: 'doctor', name: 'Врач Удаляемый', specialty: 'Терапевт', phone: '+37477600001', email: 'del.doc@example.com', reason: 'Тест' })).json.id;
   await db.query(`INSERT INTO reviews(profile_id, author_id, rating, body) VALUES($1,$2,5,'Отлично')`, [doc, p.id]);
   await db.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, kind) VALUES($1,$2,now(),'online')`, [doc, p.id]);
   const msg = { channels: ['chat'], body: 'Лично вам', mediaIds: [], location: null, audience: { type: 'users', ids: [p.id, doc] } };

@@ -737,8 +737,13 @@ async function pgAccounts(el) {
   el.append(out);
   if (own(state.me)) el.append(h('button', { class: 'btn block', onclick: async () => {
     const role = h('select', {}, [['patient', 'Пациент'], ['doctor', 'Врач'], ['clinic', 'Медцентр']].map(([v, t]) => h('option', { value: v }, t)));
-    const name = h('input', { type: 'text', maxlength: 80, placeholder: 'Имя или название' }), phone = h('input', { type: 'text', placeholder: '+374XXXXXXXX (необязательно)', inputmode: 'tel' }), spec = h('input', { type: 'text', maxlength: 80, placeholder: 'Специальность (для врача)' });
-    const v = await formModal('Создать аккаунт', [field('Роль', role), field('Имя', name), field('Телефон', phone), field('Специальность', spec)], 'Далее', () => { if (name.value.trim().length < 2) throw new Error('Укажите имя'); return { role: role.value, name: name.value.trim(), phone: phone.value.trim() || undefined, specialty: spec.value.trim() || undefined }; });
+    const name = h('input', { type: 'text', maxlength: 80, placeholder: 'Имя или название' }), phone = h('input', { type: 'tel', placeholder: '+374XXXXXXXX', inputmode: 'tel' }), email = h('input', { type: 'email', inputmode: 'email', autocapitalize: 'none', spellcheck: 'false', placeholder: 'name@example.com' }), spec = h('input', { type: 'text', maxlength: 80, placeholder: 'Специальность (для врача)' });
+    const v = await formModal('Создать аккаунт', [field('Роль', role), field('Имя', name), field('Телефон', phone), field('Почта', email), field('Специальность', spec)], 'Далее', () => {
+      if (name.value.trim().length < 2) throw new Error('Укажите имя');
+      // Телефон и почта обязательны у всех аккаунтов.
+      const t = phone.value.replace(/\D/g, ''); if (!t) throw new Error('Укажите телефон'); if (t.length < 8) throw new Error('Проверьте телефон');
+      const em = email.value.trim(); if (!em) throw new Error('Укажите почту'); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) throw new Error('Проверьте почту');
+      return { role: role.value, name: name.value.trim(), phone: '+374' + t.slice(-8), email: em, specialty: spec.value.trim() || undefined }; });
     if (!v) return; const reason = await askReason('Создание аккаунта', v.name); if (reason) act(() => api('POST', '/accounts', { ...v, reason }), 'Аккаунт создан').then(load);
   } }, '+ Создать аккаунт'));
   load();

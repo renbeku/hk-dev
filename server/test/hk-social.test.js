@@ -14,7 +14,7 @@ after(async () => { await app.close(); await db.end(); });
 let n = 0;
 async function user(name = 'Soc User') {
   const c = new Client(app), login = 'soc_user' + ++n, [last, first] = name.split(' ');
-  assert.equal((await c.post('/api/app/auth/register', { login, password: 'Secret12', last, first, mid: '', birth: '1990-01-01', sex: 'Женский', city: 'Ереван', email: `soc${n}@example.com`, phone: '' })).status, 200);
+  assert.equal((await c.post('/api/app/auth/register', { login, password: 'Secret12', last, first, mid: '', birth: '1990-01-01', sex: 'Женский', city: 'Ереван', email: `soc${n}@example.com`, phone: '+37477300' + String(n).padStart(3, '0') })).status, 200);
   return c;
 }
 async function send(channels, audience, body) {
