@@ -746,12 +746,11 @@ async function editAccountData(a) {
   const d = await act(() => api('GET', `/accounts/${a.id}/data`)); if (!d) return false;
   const inp = (attrs) => h('input', { type: 'text', ...attrs });
   const name = inp({ maxlength: 120, value: d.name || '' }), city = inp({ maxlength: 80, value: d.city || '' });
-  const login = inp({ maxlength: 16, value: d.login || '', autocapitalize: 'none', spellcheck: 'false', placeholder: 'латиница, цифры и _' });
   const birth = h('input', { type: 'date', value: d.birth || '' });
   const sex = h('select', {}, h('option', { value: '' }, 'Не указан'), ...['Женский', 'Мужской'].map((v) => h('option', { value: v, selected: d.sex === v }, v)));
   // Телефон и почта зашифрованы: видна только маска, как у Apple (+374 99 *** *09, a***m@example.com).
   const phone = inp({ inputmode: 'tel', placeholder: d.phone_mask || (d.has_phone ? 'указан' : '+374XXXXXXXX') });
-  const email = inp({ type: 'email', inputmode: 'email', placeholder: d.email_mask || (d.has_email ? 'указана' : 'name@example.com') });
+  const email = inp({ type: 'email', inputmode: 'email', autocapitalize: 'none', spellcheck: 'false', placeholder: d.email_mask || (d.has_email ? 'указана' : 'name@example.com') });
   let photo = null;
   const ava = avatarNode(d.photo ? API + d.photo : null, d.name, 'avatar pv-ava');
   const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', hidden: true, onchange: () => {
@@ -760,13 +759,11 @@ async function editAccountData(a) {
   } });
   const photoRow = h('div', { class: 'row', style: 'gap:10px;align-items:center;margin:6px 0 10px' }, ava, file,
     h('button', { class: 'btn sm', type: 'button', onclick: () => file.click() }, 'Заменить фото'));
-  const nodes = [h('p', { class: 'muted' }, `${ROLE_RU[d.role]}. Изменения применяются сразу, без модерации. Фото можно заменить, удалить нельзя. Если оставить телефон и почту пустыми, они не изменятся.`), photoRow,
-    field('Логин (ник)', login), field(d.role === 'clinic' ? 'Название' : 'ФИО', name), d.role !== 'clinic' ? field('Дата рождения', birth) : null, d.role === 'patient' ? field('Пол', sex) : null,
+  const nodes = [h('p', { class: 'muted' }, `${ROLE_RU[d.role]}. Изменения применяются сразу, без модерации. Фото можно заменить, удалить нельзя. Если оставить телефон и почту пустыми, они не изменятся. Ник меняет только сам владелец аккаунта.`), photoRow,
+    field(d.role === 'clinic' ? 'Название' : 'ФИО', name), d.role !== 'clinic' ? field('Дата рождения', birth) : null, d.role === 'patient' ? field('Пол', sex) : null,
     field('Город', city), field('Телефон', phone), field('Почта', email)].filter(Boolean);
   const v = await formModal('Изменить данные', nodes, 'Далее', () => {
     const b = {};
-    const lg = login.value.trim().toLowerCase();
-    if (lg && lg !== d.login) { if (!/^[a-z0-9_]{3,16}$/.test(lg)) throw new Error('Логин: от 3 до 16 символов, латиница, цифры и _'); b.login = lg; }
     if (name.value.trim() && name.value.trim() !== d.name) { if (name.value.trim().length < 2) throw new Error('Имя слишком короткое'); b.name = name.value.trim(); }
     if (city.value.trim() && city.value.trim() !== d.city) b.city = city.value.trim();
     if (d.role !== 'clinic' && birth.value && birth.value !== d.birth) b.birth = birth.value;
