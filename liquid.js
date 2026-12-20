@@ -53,7 +53,7 @@
       run()}
     box.addEventListener('pointerup',end);box.addEventListener('pointercancel',end);
   }
-  // нижнее меню — своя «капля» (navdrop.js)
+  // нижнее меню — без «капли»: выбранная вкладка отмечена синим значком
   makeLens(document.querySelector('.tabs'),'.tab','active','tab-lens');
 
   /* ---------- press: drop under the finger ---------- */

@@ -1021,41 +1021,19 @@ html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6) .modal > div::a
 html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6) .modal > div { border:1px solid transparent !important;
   background:linear-gradient(var(--g-sheet), var(--g-sheet)) padding-box, var(--g-rim) border-box !important; }
 
-/* ===== Нижнее меню (телефон) — прозрачное стекло, как в приложении: под ним видно содержимое =====
-   Затемнение и лёгкое размытие — слой ::before, по краю — кайма ::after (фон под ней размыт сильнее и светлее),
-   обводка с бликами — фоном рамки. */
+/* ===== Нижнее меню (телефон) — ровное прозрачное стекло, как в приложении: одинаковое затемнение и лёгкое размытие,
+   без обводки, без каймы у края и без «капли» (выбранная вкладка — синим значком). Нажатие — значок пружинисто сжимается. */
 @media (max-width:859px) and (not ((orientation:landscape) and (max-height:520px))) {
   html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs {
-    background:none !important; border:0 !important;
-    -webkit-backdrop-filter:none !important; backdrop-filter:none !important; }
+    background:rgba(8,8,10,.36) !important; border:0 !important; box-shadow:none !important;
+    -webkit-backdrop-filter:blur(7px) saturate(160%) !important; backdrop-filter:blur(7px) saturate(160%) !important; }
   html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs::before,
-  html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs::after {
-    content:''; position:absolute; inset:0; z-index:-1; border-radius:inherit; pointer-events:none; display:block; }
-  html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs::before {
-    background:rgba(8,8,10,.36); -webkit-backdrop-filter:blur(7px) saturate(160%); backdrop-filter:blur(7px) saturate(160%); }
-  html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs::after {
-    padding:9px; background:rgba(255,255,255,.05);
-    -webkit-backdrop-filter:blur(12px) brightness(1.3) saturate(180%); backdrop-filter:blur(12px) brightness(1.3) saturate(180%);
-    -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite:xor;
-    mask:linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
-}
-
-/* ===== Капля под выбранной вкладкой нижнего меню (navdrop.js), как таб-бар в iOS 26 — как в приложении =====
-   На телефоне выделение вкладки — капля, которая перетекает между кнопками; нажатие — пружинистый отклик значка. */
-.nav-drop { position:absolute; left:0; top:0; z-index:0; pointer-events:none; border-radius:999px; opacity:0; transition:opacity .25s; will-change:transform, width;
-  background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.2); }
-/* обводка меню с бликами — отдельный слой по краю 1 px (иначе блики просвечивают сквозь прозрачное меню) */
-.nav-rim { position:absolute; inset:0; z-index:2; pointer-events:none; border-radius:inherit; padding:1px; background:var(--g-rim);
-  -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite:xor;
-  mask:linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
-@media (min-width:860px), (orientation:landscape) and (max-height:520px) { .nav-rim { display:none; } }
-@media (max-width:859px) and (not ((orientation:landscape) and (max-height:520px))) {
-  html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs.has-drop button,
-  html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs.has-drop button.on { position:relative; z-index:1; background:none !important; box-shadow:none !important; }
+  html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs::after { content:none !important; display:none !important; }
+  html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs button,
+  html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs button.on { background:none !important; box-shadow:none !important; }
   nav.tabs button svg { transition:transform .5s cubic-bezier(.3,1.6,.5,1); }
   nav.tabs button:active svg { transform:scale(.84); transition:transform .12s ease-out; }
 }
-@media (min-width:860px), (orientation:landscape) and (max-height:520px) { .nav-drop { display:none; } }
 @media (prefers-reduced-motion:reduce) { nav.tabs button svg { transition:none; } nav.tabs button:active svg { transform:none; } }
 
 /* ===== Иконки на кнопках: белые, у активной кнопки — синие (#0D8AF7), как в приложении =====
