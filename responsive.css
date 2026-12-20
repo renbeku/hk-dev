@@ -2118,7 +2118,7 @@ html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) .bottom-nav::be
 html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) .bottom-nav::after{
   content:'';position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;opacity:1;transform:none;display:block}
 html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) .bottom-nav::before{
-  padding:0;background:rgba(8,8,10,.36);-webkit-mask:none;mask:none;
+  padding:0;background:transparent;   /* без затемнения: только лёгкое размытие */-webkit-mask:none;mask:none;
   -webkit-backdrop-filter:blur(7PX) saturate(160%);backdrop-filter:blur(7PX) saturate(160%)}
 html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) .bottom-nav::after{
   padding:9PX;background:rgba(255,255,255,.05);
