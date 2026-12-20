@@ -1134,7 +1134,7 @@
   let attTab = 'gallery', docFilter = 'all', selected = [], myPos = null;
 
   function openSheet(tab = 'gallery') {
-    sheet.classList.add('open'); $('attBackdrop').classList.add('open');
+    sheet.classList.add('open'); $('attBackdrop').classList.add('open'); sheet.classList.toggle('docs-only', tab === 'mydocs');
     selected = []; $('attCaption').value = ''; setAttTab(tab);
     if (window.loadMyDocs) window.loadMyDocs();
     galleryLoad().then(() => { if (attTab === 'gallery' && sheet.classList.contains('open')) { renderGallery(); syncSel(); } });
@@ -1303,7 +1303,34 @@
     closeSheet();
   }
 
-  $('attachBtn').addEventListener('click', () => sheet.classList.contains('open') ? closeSheet() : openSheet());
+  /* Скрепка: всплывающее меню из двух кнопок. «Фото» сразу открывает системную галерею (выбранное уходит в чат),
+     «Документы» открывает «Мои документы». Плитки галереи нет: веб-приложению iPhone медиатека недоступна. */
+  const attPop = document.createElement('div');
+  attPop.className = 'att-pop'; attPop.id = 'attPop'; attPop.hidden = true; attPop.setAttribute('role', 'menu');
+  attPop.innerHTML = `<button type="button" role="menuitem" data-att-pop="photo">${icon('image')}<span>Фото</span></button>` +
+    `<button type="button" role="menuitem" data-att-pop="docs">${icon('folder')}<span>Документы</span></button>`;
+  document.body.append(attPop);
+  const popClose = () => { attPop.hidden = true; $('attachBtn').classList.remove('on'); };
+  const popOpen = () => {
+    const r = $('attachBtn').getBoundingClientRect();
+    attPop.style.left = Math.max(8, r.left) + 'px';
+    attPop.style.bottom = (window.innerHeight - r.top + 10) + 'px';
+    attPop.hidden = false; $('attachBtn').classList.add('on');
+  };
+  $('attachBtn').addEventListener('click', e => {
+    e.stopPropagation();
+    if (sheet.classList.contains('open')) return closeSheet();
+    attPop.hidden ? popOpen() : popClose();
+  });
+  attPop.addEventListener('click', e => {
+    const b = e.target.closest('[data-att-pop]'); if (!b) return;
+    e.stopPropagation(); popClose();
+    if (b.dataset.attPop === 'photo') $('fileMedia').click();
+    else openSheet('mydocs');
+  });
+  document.addEventListener('click', e => { if (!attPop.hidden && !attPop.contains(e.target)) popClose(); });
+  document.addEventListener('scroll', () => { if (!attPop.hidden) popClose(); }, true);
+  addEventListener('resize', () => { if (!attPop.hidden) popClose(); });
   $('attClose').addEventListener('click', closeSheet);
   $('attBackdrop').addEventListener('click', closeSheet);
   $('attSendBtn').addEventListener('click', sendSelected);
