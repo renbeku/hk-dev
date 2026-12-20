@@ -26,6 +26,11 @@ function ava(name, url, org, plan) {
 }
 const stars = (n, label) => { const k = Math.max(0, Math.min(5, Math.round(n))); return `<span class="stars"><span class="lbl">${esc(label)}</span>${icon('star').repeat(k)}${icon('star', 'off').repeat(5 - k)}</span>`; };
 const row = (ico, title, sub, href) => `<${href ? 'a href="' + esc(href) + '"' : 'div'} class="row frost"><span class="row-ico">${icon(ico)}</span><span class="row-text"><b>${esc(title)}</b><small>${esc(sub)}</small></span>${href ? icon('chev', 'row-chev') : ''}</${href ? 'a' : 'div'}>`;
+// Разделы профиля (как в приложении): заголовок + один блок; строки внутри блока — общей группой с разделителями.
+const grow = (ico, title, sub, href) => row(ico, title, sub, href).replace('class="row frost"', 'class="row"');
+const sec = (title, body) => `<h3 class="desc-title p-sec">${esc(title)}</h3>${body}`;
+const grp = (rows) => `<div class="p-grp frost">${rows.join('')}</div>`;
+const revWord = (n) => (n % 10 === 1 && n % 100 !== 11 ? 'отзыв' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'отзыва' : 'отзывов');
 const fmtDate = (d) => new Date(d).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
 
 function setTab(name) {
@@ -49,7 +54,7 @@ function render(d) {
   const org = d.kind === 'clinic';
   const [plan] = PLAN_UI[d.plan] || PLAN_UI.free;
   document.title = `${d.name} — HealKap`;
-  const sub = org ? [d.specialty, d.city && 'г.' + d.city].filter(Boolean).join(', ')
+  const sub = org ? [d.specialty, d.city && 'г. ' + d.city].filter(Boolean).join(', ')
     : [d.specialty, d.experienceYears != null && `стаж ${d.experienceYears} ${yrs(d.experienceYears)}`].filter(Boolean).join(', ');
   const tabs = [];
   if (d.gallery.length) tabs.push(['gallery', 'Галерея']);
@@ -58,15 +63,20 @@ function render(d) {
   if (d.services.length || org) tabs.push(['services', 'Услуги']);
   tabs.push(['reviews', 'Отзывы']);
 
+  // «О враче» / «О нас»: о себе → контакты → место работы → образование. Город не повторяется, если он уже есть в адресе.
+  const addr = d.address && d.city && String(d.address).toLowerCase().includes(String(d.city).toLowerCase()) ? d.address : [d.city, d.address].filter(Boolean).join(', ');
   const about = [];
-  if (d.phone) about.push(row('phone', 'Номер телефона', d.phone, 'tel:' + d.phone.replace(/[^\d+]/g, '')));
-  if (d.hours) about.push(row('clock', 'График работы', d.hours));
-  if (d.address || d.city) about.push(row('pinf', 'Адрес', [d.city, d.address].filter(Boolean).join(', ')));
-  if (d.languages.length) about.push(row('card', 'Языки', d.languages.join(', ')));
-  if ((d.clinics || []).length) about.push('<h3 class="desc-title">Место работы</h3>' + d.clinics.map((c) => row('pinf', c.name, [c.city, c.address].filter(Boolean).join(', ') || 'Медцентр', '/' + encodeURIComponent(c.nick))).join(''));
-  if (d.bio) about.push(`<h3 class="desc-title">Описание</h3><p class="desc">${esc(d.bio).replace(/\n/g, '<br>')}</p>`);
-  if (d.education.length) about.push(`<h3 class="desc-title">Образование и сертификаты</h3>` + d.education.map((e) => /^\/api\/public\/diplomas\/[0-9a-f-]{36}$/.test(e.photo || '') ? `<a class="row frost dipl-row" href="${esc(e.photo)}" target="_blank" rel="noopener"><span class="row-ico dipl-ph">${e.pdf ? icon('docs') : `<img src="${esc(e.photo)}" alt="" loading="lazy">`}</span><span class="row-text"><b>${esc(e.title)}</b><small>${esc([e.place, e.year].filter(Boolean).join(', ') || 'Фото документа проверено HealKap')}</small></span>${icon('chev', 'row-chev')}</a>` : row('docs', e.title, [e.place, e.year].filter(Boolean).join(', ') || ' ')).join(''));
-  const staff = org ? `<div class="org-docs frost"><b>Наши врачи</b><small>Врачей: <em>${d.staff.length}</em></small></div>` + (d.staff.length ? d.staff.map((s) => {
+  if (d.bio) about.push(sec(org ? 'О нас' : 'О себе', `<p class="desc p-desc frost">${esc(d.bio).replace(/\n/g, '<br>')}</p>`));
+  const contacts = [];
+  if (d.phone) contacts.push(grow('phone', 'Номер телефона', d.phone, 'tel:' + d.phone.replace(/[^\d+]/g, '')));
+  if (d.hours) contacts.push(grow('clock', 'График работы', d.hours));
+  if (addr) contacts.push(grow('pinf', 'Адрес', addr));
+  if (d.languages.length) contacts.push(grow('globe', 'Языки', d.languages.join(', ')));
+  if (contacts.length) about.push(sec('Контакты', grp(contacts)));
+  if ((d.clinics || []).length) about.push(sec('Место работы', grp(d.clinics.map((c) => grow('pinf', c.name, [c.city, c.address].filter(Boolean).join(', ') || 'Медцентр', '/' + encodeURIComponent(c.nick))))));
+  if (d.education.length) about.push(sec('Образование и сертификаты', grp(d.education.map((e) => /^\/api\/public\/diplomas\/[0-9a-f-]{36}$/.test(e.photo || '') ? `<a class="row dipl-row" href="${esc(e.photo)}" target="_blank" rel="noopener"><span class="row-ico dipl-ph">${e.pdf ? icon('docs') : `<img src="${esc(e.photo)}" alt="" loading="lazy">`}</span><span class="row-text"><b>${esc(e.title)}</b><small>${esc([e.place, e.year].filter(Boolean).join(', ') || 'Фото документа проверено HealKap')}</small></span>${icon('chev', 'row-chev')}</a>` : grow('docs', e.title, [e.place, e.year].filter(Boolean).join(', ') || ' ')))));
+  if (!about.length) about.push('<div class="empty glass"><b>Информация пока не добавлена</b></div>');
+  const staff = org ? sec(`Врачи медцентра · ${d.staff.length}`, '') + (d.staff.length ? d.staff.map((s) => {
     const [sp] = PLAN_UI[s.plan] || PLAN_UI.free, tk = tickOf(s), sub2 = [s.specialty, s.experience_years != null && `стаж ${s.experience_years} ${yrs(s.experience_years)}`, s.city].filter(Boolean).join(', ');
     return `<article class="review cdoc glass"><a class="review-head" href="/${encodeURIComponent(s.nick)}">
         <span class="ava">${ava(s.name, s.avatar, false, sp)}</span>
@@ -109,7 +119,7 @@ function render(d) {
     <div class="tab-panel" data-panel="about">${about.join('')}</div>
     <div class="tab-panel" data-panel="services">${services}</div>
     <div class="tab-panel" data-panel="reviews">
-      <div class="rating frost"><span class="rating-ico">${icon('star')}</span><span class="row-text"><b>${d.reviewsCount} отзывов</b><small>Средний рейтинг: <em>${d.rating ?? '—'} ${icon('star')}</em></small></span></div>
+      <div class="rating frost"><span class="rating-ico">${icon('star')}</span><span class="row-text"><b>${d.reviewsCount} ${revWord(d.reviewsCount)}</b><small>Средний рейтинг: <em>${d.rating ?? '—'} ${icon('star')}</em></small></span></div>
       ${reviews}
     </div>
     </div>`;
