@@ -254,7 +254,7 @@
       view.style.transition = 'background-color .22s'; view.style.backgroundColor = 'rgba(8,5,4,0)';
       setTimeout(() => { closeDoc(); setTimeout(() => { el.style.cssText = ''; view.style.cssText = ''; }, 260); }, 200);
     } else {
-      el.style.transition = 'transform .25s cubic-bezier(.3,1.3,.5,1)'; el.style.transform = '';
+      el.style.transition = 'transform .25s cubic-bezier(.22,.7,.3,1)'; el.style.transform = '';
       view.style.transition = 'background-color .25s'; view.style.backgroundColor = '';
       setTimeout(() => { el.style.cssText = ''; view.style.cssText = ''; }, 280);
     }

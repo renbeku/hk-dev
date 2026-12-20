@@ -858,7 +858,7 @@
     });
     const end = () => {
       if (!el) return;
-      el.style.transition = 'transform .25s cubic-bezier(.3,1.2,.5,1)'; el.style.transform = '';
+      el.style.transition = 'transform .32s cubic-bezier(.22,.7,.3,1)'; el.style.transform = '';
       if (dx >= 56) setReply(+el.dataset.mi);
       const e2 = el; setTimeout(() => e2.style.removeProperty('--p'), 250); el = null; dx = 0;
     };
@@ -1568,7 +1568,7 @@
     const n = el.getBoundingClientRect();   // плавно «доезжает» из места, где отпустили, в угол
     el.style.translate = `${r.left - n.left}px ${r.top - n.top}px`;
     void el.offsetWidth;
-    el.style.transition = 'translate .32s cubic-bezier(.2,.9,.3,1.15)'; el.style.translate = '0px 0px';
+    el.style.transition = 'translate .36s cubic-bezier(.22,.7,.3,1)'; el.style.translate = '0px 0px';
     setTimeout(() => { el.style.transition = ''; el.style.translate = ''; }, 360);
     window.hkHaptic && window.hkHaptic('light');
   }

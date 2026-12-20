@@ -80,7 +80,7 @@ input:focus, select:focus, textarea:focus { border-color:var(--blue); box-shadow
 select option { color:#000; }
 /* Все вкл/выкл в панели — переключатель как в приложении (зелёный — включено). */
 input[type=checkbox] { -webkit-appearance:none; appearance:none; position:relative; flex-shrink:0; width:64px; height:28px; min-height:0; margin:0; padding:0; border:0; border-radius:14px; background:#5b5b5b; cursor:pointer; transition:background .25s; vertical-align:middle; }
-input[type=checkbox]::after { content:''; position:absolute; left:2px; top:2px; width:39px; height:24px; border-radius:12px; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.3); transition:transform .28s cubic-bezier(.34,1.4,.64,1); }
+input[type=checkbox]::after { content:''; position:absolute; left:2px; top:2px; width:39px; height:24px; border-radius:12px; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.3); transition:transform .28s cubic-bezier(.22,.7,.3,1); }
 input[type=checkbox]:checked { background:var(--hk-green); }
 input[type=checkbox]:checked::after { transform:translateX(21px); }
 input[type=checkbox]:disabled { opacity:.45; cursor:default; }
@@ -968,7 +968,7 @@ html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.btn.primar
   --rim:radial-gradient(60% 120% at 18% 0%, rgba(255,255,255,.95), rgba(255,255,255,0) 70%),
         radial-gradient(50% 120% at 85% 100%, rgba(255,255,255,.55), rgba(255,255,255,0) 70%),
         linear-gradient(rgba(255,255,255,.22), rgba(255,255,255,.22));
-  transition:transform .18s cubic-bezier(.32,.72,0,1), filter .18s;
+  transition:transform .34s cubic-bezier(.22,.7,.3,1), filter .3s ease;
 }
 html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .btn.danger:not(.tabsub:not(.pages) > .btn) { --c:var(--hk-btn-red-rgb); }
 html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.btn.primary, .btn.danger):not(:disabled):active { transform:scale(.96); filter:brightness(1.15) saturate(1.1); }
@@ -1033,7 +1033,7 @@ html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6) .modal > div { 
 @media (max-width:859px) and (not ((orientation:landscape) and (max-height:520px))) {
   html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs button,
   html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs button.on { position:relative; z-index:1; background:none !important; box-shadow:none !important; }
-  nav.tabs button svg { transition:transform .5s cubic-bezier(.3,1.6,.5,1); }
+  nav.tabs button svg { transition:transform .5s cubic-bezier(.22,.7,.3,1); }
   nav.tabs button:active svg { transform:scale(.84); transition:transform .12s ease-out; }
 }
 @media (prefers-reduced-motion:reduce) { nav.tabs button svg { transition:none; } nav.tabs button:active svg { transform:none; } }
@@ -1071,3 +1071,18 @@ html:not(#_d1):not(#_d2):not(#_d3) .top-dot.ok { background:#27EC43 !important; 
 .grid.g3 .card.stat .muted { font-size:13px; line-height:1.3; }
 /* Главная кнопка внизу любого блока — во всю ширину, как в единых блоках */
 main .card > button.btn:last-child { width:100%; margin-top:14px; min-height:46px; font-size:15px; }
+
+/* ---------- Плавные нажатия, как в приложении: мягкая кривая без пружины и рывков ---------- */
+:root { --press-in:cubic-bezier(.25,.6,.35,1); --press-out:cubic-bezier(.22,.7,.3,1); }
+button, .btn, .chip, .menu-item, .row-card, .link, main a, .pv-act, .top-btn, .key, .fm-tool, .fm-main, .fm-more, .fm-act, .fp-btn, label.month-pill {
+  transition:transform .38s var(--press-out), background-color .28s ease, color .28s ease, opacity .28s ease, filter .28s ease, border-color .28s ease;
+  -webkit-tap-highlight-color:transparent; }
+:is(button, .btn, .chip, .pv-act, .key, .fm-tool, .fm-main, .fm-more, .fm-act):active { transition:transform .22s var(--press-in), background-color .2s ease, opacity .2s ease, filter .2s ease; }
+.btn:active, .pv-act:active, .fm-tool:active, .fm-main:active, .fm-more:active, .fm-act:active, .key:active { transform:scale(.97); }
+.top-btn:active { transform:scale(.96); }
+.tabsub.pages .chip:active, .link:active, main a:active { opacity:.6; }
+label.month-pill:active { opacity:.7; }
+html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6):not(#_l7) :is(.btn.primary, .btn.danger):not(:disabled):active { transform:scale(.97); filter:brightness(1.08); }
+nav.tabs button svg { transition:transform .38s var(--press-out); }
+nav.tabs button:active svg { transform:scale(.9); transition:transform .22s var(--press-in); }
+@media (prefers-reduced-motion:reduce) { button, .btn, .chip { transition-duration:.01s !important; } }

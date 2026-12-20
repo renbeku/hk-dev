@@ -515,7 +515,7 @@ img{display:block}
 .pd-step button{width:2.8141rem;height:3.3769rem;font-size:1.4071rem}
 .pd-step b{min-width:1.2663rem;text-align:center}
 .product{cursor:pointer}
-.cart-fab{position:absolute;right:1.1256rem;bottom:26%;width:4.0804rem;height:4.0804rem;border-radius:50%;display:grid;place-items:center;z-index:5;transform:scale(0);opacity:0;pointer-events:none;transition:transform .3s cubic-bezier(.3,1.4,.5,1),opacity .2s}
+.cart-fab{position:absolute;right:1.1256rem;bottom:26%;width:4.0804rem;height:4.0804rem;border-radius:50%;display:grid;place-items:center;z-index:5;transform:scale(0);opacity:0;pointer-events:none;transition:transform .3s cubic-bezier(.22,.7,.3,1),opacity .2s}
 .cart-fab.show{transform:scale(1);opacity:1;pointer-events:auto}
 .cart-fab svg{width:1.8292rem;height:1.8292rem}
 .cart-fab .cart-count{transform:scale(1);top:0.1407rem;right:0.1407rem}
