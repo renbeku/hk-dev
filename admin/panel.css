@@ -1065,3 +1065,8 @@ html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7):not(#
 html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7) nav.tabs button.on { filter:none; }
 html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7) nav.tabs button.on .ico { stroke:#0D8AF7; }
 html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7) nav.tabs button:not(.on) .ico { stroke:#fff; }
+
+/* ===== Индикатор мониторинга в шапке: когда всё в норме — зелёный, плавно мигает, чуть увеличиваясь и уменьшаясь ===== */
+@keyframes topDotPulse { 0%, 100% { opacity:1; transform:scale(1); } 50% { opacity:.45; transform:scale(1.28); } }
+html:not(#_d1):not(#_d2):not(#_d3) .top-dot.ok { background:#27EC43 !important; box-shadow:none !important; animation:topDotPulse 2s ease-in-out infinite; transform-origin:center; will-change:transform, opacity; }
+@media (prefers-reduced-motion:reduce) { html:not(#_d1):not(#_d2):not(#_d3) .top-dot.ok { animation:none; } }
