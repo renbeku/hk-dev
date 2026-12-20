@@ -2133,21 +2133,22 @@ async function pgProfile(el) {
     }, 'Фото сохранено');
     if (r) { me.avatarUrl = r.url; reload(); }
   });
-  // Один блок: фото, имя и (у супер админа) строка надписи в шапке. Надпись сохраняется сама: по Enter или когда поле теряет фокус.
+  // Один блок: фото и имя. У супер админа имя и есть надпись в шапке: на месте имени строка редактирования, под ней «Супер админ».
+  // Надпись сохраняется сама: по Enter или когда поле теряет фокус.
   let titleLine;
   if (own(me)) {
-    titleLine = h('input', { type: 'text', class: 'pt-inp', maxlength: 40, value: me.panelTitle || '', placeholder: 'Надпись в шапке', 'aria-label': 'Надпись в шапке',
+    titleLine = h('input', { type: 'text', class: 'pt-inp', maxlength: 40, value: me.panelTitle || '', placeholder: 'Имя в шапке', 'aria-label': 'Имя в шапке',
       onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); titleLine.blur(); } } });
     titleLine.addEventListener('change', async () => {
-      const r = await act(() => api('PUT', '/settings/panel-title', { text: titleLine.value }), 'Надпись сохранена');
+      const r = await act(() => api('PUT', '/settings/panel-title', { text: titleLine.value }), 'Имя сохранено');
       if (r) { me.panelTitle = r.text; titleLine.value = r.text; }
     });
   } else titleLine = h('div', { class: 'muted' }, me.head ? 'Главный админ' : 'Админ');
   el.append(block(own(me) ? 'Профиль' : 'Моё фото', {
-    desc: own(me) ? 'Фото видят сотрудники в списке команды и в чате команды. Надпись стоит вверху главной страницы панели.' : 'Фото видят сотрудники в списке команды и в чате команды.',
+    desc: own(me) ? 'Фото видят сотрудники в списке команды и в чате команды. Имя стоит вверху главной страницы панели.' : 'Фото видят сотрудники в списке команды и в чате команды.',
     actions: [btnP(me.avatarUrl ? 'Заменить фото' : 'Загрузить фото', () => file.click()),
       me.avatarUrl ? btnS('Убрать', async () => { if (await act(() => api('POST', '/me/avatar/delete', {}), 'Фото удалено')) { me.avatarUrl = null; reload(); } }) : null] },
-    h('div', { class: 'row pt-row', style: 'flex-wrap:nowrap;gap:14px' }, big, h('div', { class: 'pt-col' }, h('b', {}, me.name || 'Владелец'), titleLine)), file));
+    h('div', { class: 'row pt-row', style: 'flex-wrap:nowrap;gap:14px' }, big, h('div', { class: 'pt-col' }, own(me) ? [titleLine, h('div', { class: 'muted' }, 'Супер админ')] : [h('b', {}, me.name || 'Админ'), titleLine])), file));
   el.append(langCard(), pushCard(), lockCard());
   el.append(block('Активные сеансы', { desc: 'Где сейчас открыта панель с вашим входом.', actions: ss.length > 1 ? [btnS('Завершить остальные', () => act(() => api('POST', '/sessions/revoke-others', {}), 'Остальные сеансы завершены').then(reload))] : null },
     h('div', { class: 'list' }, ss.map((s) => h('div', { class: 'row sp' }, h('div', {}, h('b', {}, s.role === 'superadmin' ? 'GARANT' : s.display_name), s.current ? h('span', { class: 'badge green', style: 'margin-left:8px' }, 'Этот') : null, h('div', { class: 'muted' }, `${fmt(s.last_seen_at)} · ${s.ip || ''} · ${(s.user_agent || '').slice(0, 50)}`)), !s.current ? h('button', { class: 'btn sm danger', onclick: () => act(() => api('POST', `/sessions/${s.id}/revoke`, {}), 'Сеанс завершён').then(reload) }, 'Завершить') : null)))));
