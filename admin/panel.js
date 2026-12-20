@@ -619,19 +619,19 @@ async function download(path, name, retry = true) {
 async function pgAdminHome(el, d) {
   const m = state.me, q = d.queue || {};
   const tasks = [
-    ['verify_review', 'Новые регистрации врачей и медцентров', q.registrations, 'moderation', 'registrations'],
-    ['complaints', 'Открытые жалобы', q.complaints, 'moderation'],
-    ['verify_review', 'Заявки на проверку', q.verification, 'moderation'],
-    ['moderate', 'Отзывы на проверку', q.hiddenReviews, 'moderation'],
+    ['verify_review', 'Новые регистрации', q.registrations, 'moderation', 'registrations'],
+    ['complaints', 'Открытые жалобы', q.complaints, 'moderation', 'complaints'],
+    ['verify_review', 'Заявки на проверку', q.verification, 'moderation', 'profiles'],
+    ['moderate', 'Отзывы на проверку', q.hiddenReviews, 'moderation', 'reviews'],
     ['records', 'Ближайшие приёмы в ожидании', q.pendingRecords, 'records'],
   ].filter(([, , n]) => n !== undefined);
   el.append(h('div', { class: 'card' }, h('div', { class: 'row sp', style: 'align-items:flex-start;flex-wrap:nowrap;gap:12px' },
-    h('div', { class: 'row', style: 'flex-wrap:nowrap;gap:12px' }, avatarNode(m.avatarUrl, m.name), h('div', {}, h('h2', {}, m.name || 'Админ'), h('p', { class: 'muted', style: 'margin:0' }, 'Ваши задачи по выданным правам'))),
+    h('div', { class: 'row', style: 'flex-wrap:nowrap;gap:12px' }, avatarNode(m.avatarUrl, m.name), h('div', {}, h('h2', {}, m.name || 'Админ'), h('p', { class: 'muted', style: 'margin:0' }, m.head ? 'Главный админ' : m.title || 'Админ'))),
     h('div', { class: 'statusbox' }, pill(platformOff(d) ? 'Отключена' : d.maintenance.enabled ? 'Обслуживание' : 'Онлайн', platformOff(d) || d.maintenance.enabled ? 'red' : 'green')))));
   el.append(tasks.length
-    ? h('div', { class: 'grid' }, tasks.map(([, t, n, page, sub]) => h('button', { class: 'card stat', style: 'text-align:left;cursor:pointer', onclick: () => (visible(page) ? go(page, sub) : go('home')) }, h('b', {}, n), h('span', { class: 'muted' }, t))))
-    : m.permissions.length ? null : h('div', { class: 'card' }, h('p', { class: 'muted', style: 'margin:0' }, 'Пока вам не выданы права. Обратитесь к владельцу платформы.')));
-  if (d.seriousComplaints?.length && q.complaints !== undefined) el.append(h('div', { class: 'card' }, h('h2', {}, 'Серьёзные жалобы'), h('div', { class: 'list' }, d.seriousComplaints.map((c) => h('div', {}, pill(c.target_type, 'red'), ' ', c.text || 'Без текста', h('div', { class: 'muted' }, fmt(c.created_at)))))));
+    ? block('Ваши задачи', { desc: 'По выданным вам правам. Нажмите, чтобы открыть.' }, h('div', { class: 'grid' }, tasks.map(([, t, n, page, sub]) => h('button', { class: 'card stat', style: 'text-align:left;cursor:pointer', onclick: () => (visible(page) ? go(page, sub) : go('home')) }, h('b', {}, n), h('span', { class: 'muted' }, t)))))
+    : block('Ваши задачи', { desc: m.permissions.length ? 'Сейчас ничего не ждёт вашего решения.' : 'Пока вам не выданы права. Обратитесь к владельцу платформы.' }));
+  if (d.seriousComplaints?.length && q.complaints !== undefined) el.append(block('Серьёзные жалобы', { actions: [btnS('Открыть жалобы', () => go('moderation', 'complaints'))] }, h('div', { class: 'list' }, d.seriousComplaints.map((c) => h('div', {}, pill(c.target_type, 'red'), ' ', c.text || 'Без текста', h('div', { class: 'muted' }, fmt(c.created_at)))))));
 }
 // Длинный список: в свёрнутом виде видны последние 5 строк, кнопка разворачивает остальное.
 const foldList = (items) => {
