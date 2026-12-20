@@ -2121,3 +2121,21 @@ html.lens-on .lens-l { display:block; position:absolute; inset:0; z-index:-1; po
 .lens-ew { position:absolute; inset:0; -webkit-mask:linear-gradient(to right, #000, rgba(0,0,0,0) var(--lens-w, 16PX), rgba(0,0,0,0) calc(100% - var(--lens-w, 16PX)), #000), linear-gradient(to bottom, #000, rgba(0,0,0,0) var(--lens-w, 16PX), rgba(0,0,0,0) calc(100% - var(--lens-w, 16PX)), #000); mask:linear-gradient(to right, #000, rgba(0,0,0,0) var(--lens-w, 16PX), rgba(0,0,0,0) calc(100% - var(--lens-w, 16PX)), #000), linear-gradient(to bottom, #000, rgba(0,0,0,0) var(--lens-w, 16PX), rgba(0,0,0,0) calc(100% - var(--lens-w, 16PX)), #000); }
 .lens-c { background:linear-gradient(rgba(6,6,8,var(--lens-t, calc(var(--pm-a, .5) * .45))), rgba(6,6,8,var(--lens-t, calc(var(--pm-a, .5) * .45)))), linear-gradient(rgba(0,0,0,var(--scrim-n, .45)), rgba(0,0,0,var(--scrim-n, .45))), var(--lens-img) var(--wx, 0) var(--wy, 0) / var(--ww, 100%) var(--wh, 100%) no-repeat; }
 .lens-e { background:linear-gradient(rgba(6,6,8,calc(var(--lens-t, calc(var(--pm-a, .5) * .45)) * .4)), rgba(6,6,8,calc(var(--lens-t, calc(var(--pm-a, .5) * .45)) * .4))), linear-gradient(rgba(0,0,0,var(--scrim-n, .45)), rgba(0,0,0,var(--scrim-n, .45))), var(--lens-img) var(--ex, 0) var(--ey, 0) / var(--ew, 100%) var(--eh, 100%) no-repeat; }
+
+/* ===== Нижнее меню — прозрачное стекло (как таб-бар в iOS): под ним видно ленту =====
+   Слабое затемнение и лёгкое размытие — слой ::before (у самого меню нет backdrop-filter, чтобы кайма ниже видела страницу).
+   По краю — кайма ::after: фон под ней размыт сильнее и светлее, как в толще стекла у края. Обводка с бликами — фоном рамки. */
+html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) .bottom-nav{
+  background:linear-gradient(transparent,transparent) padding-box,var(--g-rim) border-box!important;border:1PX solid transparent!important;
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;isolation:auto}
+html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) .bottom-nav::before,
+html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) .bottom-nav::after{
+  content:'';position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;opacity:1;transform:none;display:block}
+html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) .bottom-nav::before{
+  padding:0;background:rgba(8,8,10,.36);-webkit-mask:none;mask:none;
+  -webkit-backdrop-filter:blur(7PX) saturate(160%);backdrop-filter:blur(7PX) saturate(160%)}
+html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) .bottom-nav::after{
+  padding:9PX;background:rgba(255,255,255,.05);
+  -webkit-backdrop-filter:blur(12PX) brightness(1.3) saturate(180%);backdrop-filter:blur(12PX) brightness(1.3) saturate(180%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
