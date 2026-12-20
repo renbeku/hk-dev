@@ -2166,3 +2166,20 @@ html.hk-blur:not(#_a):not(#_b):not(#_c):not(#_d) .fixhead .story{-webkit-backdro
   html:not(#_r1):not(#_r2) #screen-feed .fixhead .stories{margin-left:calc(-12px - var(--rail));padding-left:calc(var(--rail) + 14px)}
   html:not(#_r1):not(#_r2) :is(#screen-search,#screen-market) .fixhead :is(.stories,.chips){margin-left:calc(-14px - var(--rail));padding-left:calc(var(--rail) + 14px)}
 }
+
+/* Меню скрепки в чате: «Фото» и «Документы». Материал как у всплывающих окон: заливка от ползунка «Затемнение»,
+   размытие от ползунка «Размытие», тонкая светлая рамка, без тени. */
+.att-pop{position:fixed;z-index:400;display:flex;flex-direction:column;min-width:200PX;padding:6PX;border-radius:22PX;
+  background:var(--pm-strong);border:1PX solid rgba(255,255,255,.12);box-shadow:none;
+  -webkit-backdrop-filter:var(--card-blur);backdrop-filter:var(--card-blur);animation:attPop .16s ease-out;transform-origin:left bottom}
+.att-pop[hidden]{display:none}
+.att-pop button{display:flex;align-items:center;gap:12PX;min-height:48PX;padding:0 16PX;border:0;border-radius:16PX;background:none;color:#fff;
+  font:500 16PX/1.2 -apple-system,system-ui,sans-serif;text-align:left;cursor:pointer}
+.att-pop button+button{position:relative}
+.att-pop button+button::before{content:'';position:absolute;left:16PX;right:16PX;top:0;height:1PX;background:rgba(255,255,255,.1)}
+.att-pop button:active{background:rgba(255,255,255,.1)}
+.att-pop svg{width:22PX;height:22PX;flex:none;color:#fff}
+@keyframes attPop{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}
+#attachBtn.on svg{color:var(--hk-accent)}
+/* «Мои документы» из меню скрепки — без нижних вкладок */
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6):not(#_t7) .att.docs-only .att-tabs{display:none!important}
