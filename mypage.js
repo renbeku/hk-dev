@@ -108,12 +108,12 @@
     $('mpWork').innerHTML =
       (incoming.length ? `<div class="pi frost mp-grp"><p class="mp-cap">${clinic ? 'Врачи указали ваш медцентр местом работы' : 'Вас приглашают в медцентр'}</p>${incoming.map(l => row(l.peer,
         `<span class="mp-acts"><button type="button" class="mp-btn ok" data-wk-acc="${l.id}">Принять</button><button type="button" class="mp-btn" data-wk-dec="${l.id}">Отклонить</button></span>`, E(l.peer.city || ''), ' inc')).join('')}</div>` : '') +
-      `<div class="pi frost mp-grp">${w.current.length ? w.current.map(p => row(p, `<button type="button" class="mp-btn" data-wk-rm="${p.id}" data-name="${E(p.name)}">Убрать</button>`, E(p.city || ''))).join('')
-        : other.length ? '' : `<p class="mp-empty">${clinic ? 'Пока нет врачей. Пригласите врача — он подтвердит, затем проверит модератор.' : 'Место работы не указано. Выберите медцентр — он подтвердит, затем проверит модератор.'}</p>`}
+      (w.current.length || other.length ? `<div class="pi frost mp-grp">${w.current.length ? w.current.map(p => row(p, `<button type="button" class="mp-btn" data-wk-rm="${p.id}" data-name="${E(p.name)}">Убрать</button>`, E(p.city || ''))).join('')
+        : ''}
         ${other.map(l => row(l.peer, l.mine && ['awaiting', 'moderation'].includes(l.status) ? `<button type="button" class="mp-btn" data-wk-cancel="${l.id}">Отозвать</button>` : '',
           `<em class="mp-st ${ST[l.status][1]}">${ST[l.status][0]}</em>${l.note ? ' · ' + E(l.note) : ''}`)).join('')}
-      </div>
-      <div class="pi frost mp-grp mp-find">
+      </div>` : '') +
+      `<div class="pi frost mp-grp mp-find">
         <label class="pi-row"><span>${clinic ? 'Пригласить врача' : 'Указать медцентр'}</span><input id="mpFind" type="search" maxlength="80" placeholder="Название, имя или ник ${peerWord === 'врача' ? 'врача' : 'медцентра'}" autocomplete="off"></label>
         <div id="mpFound"></div>
       </div>`;

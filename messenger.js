@@ -355,7 +355,7 @@
     if (peer) {
       const sc = await E2.safetyCode(peer).catch(() => null);
       code = sc ? `<h4 class="st-h">Код безопасности</h4><div class="e2-code">${sc.map(x => `<span>${x}</span>`).join('')}</div>
-        <p class="e2-note">Сравните с кодом на телефоне собеседника (в его чате с вами). Совпадает — переписку никто не подменяет.</p>`
+        <p class="e2-note">Сравните с кодом на телефоне собеседника (в его чате с вами). Если совпадает, переписку никто не подменяет.</p>`
         : '<p class="e2-note">Собеседник ещё не открыл обновлённое приложение. Сообщения подождут его ключ и уйдут сами.</p>';
     }
     window.openSheet('Шифрование', `<div class="e2-hero">${icon('lock')}<b>Сквозное шифрование</b><small>Сообщения, фото, видео, голосовые и документы шифруются на телефоне. Сервер HealKap хранит их только в зашифрованном виде и прочитать не может.</small></div>${code}
@@ -1354,7 +1354,7 @@
   const tone = (k) => { try { window.hkCallTone && window.hkCallTone[k](); } catch {} };   // гудки и мелодия звонка (callsound.js)
   let callTimer = null, callStart = 0, callStream = null, callVideo = false, callDoc = null, connectT = null;
   // Ограничения звонка: вызов звонит не дольше минуты, разговор длится не больше часа — потом нужно перезвонить.
-  const RING_MS = 60000, MAX_MS = 3600000, LIMIT_MSG = 'Звонок длился 1 час — перезвоните, чтобы продолжить';
+  const RING_MS = 60000, MAX_MS = 3600000, LIMIT_MSG = 'Звонок длился 1 час. Перезвоните, чтобы продолжить';
   // Секундомер разговора; через час звонок завершается сам.
   function callTick(onLimit) {
     return setInterval(() => {
@@ -1739,7 +1739,7 @@
      Сервер передаёт только описание соединения и состояние звонка; голос и видео идут напрямую (WebRTC).
      Звонящий и принимающий раз в 1,5 с спрашивают состояние: так замечается ответ, отказ и конец разговора. */
   const UC = { id: null, pc: null, poll: null, dir: null, chat: null, peer: null, video: false, starting: false, remote: false };
-  const UC_END = { declined: 'Собеседник отклонил ваш вызов', missed: 'Нет ответа', busy: 'Занято', lost: 'Связь прервалась', failed: 'Не удалось соединиться', hangup: 'Звонок завершён', cancelled: 'Звонок отменён', limit: 'Прошёл 1 час — перезвоните' };
+  const UC_END = { declined: 'Собеседник отклонил ваш вызов', missed: 'Нет ответа', busy: 'Занято', lost: 'Связь прервалась', failed: 'Не удалось соединиться', hangup: 'Звонок завершён', cancelled: 'Звонок отменён', limit: 'Прошёл 1 час, перезвоните' };
   function ucUI(d, state, incoming) {
     $('callAva').innerHTML = avaHTML(d); $('callBg').innerHTML = avaHTML(d);
     $('callName').innerHTML = d.org ? d.full : (d.short || d.full);   // имя уже экранировано

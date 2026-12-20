@@ -30,8 +30,8 @@ const NICK_RESERVED = new Set(['api', 'garant', 'master', 'admin', 'assets', 'p'
 const NICK_FILE_LIKE = /\.(js|css|html?|json|png|jpe?g|gif|webp|svg|ico|txt|xml|map|webmanifest|woff2?)$/i;
 function nickCheck(nick, selfId) {
   const n = String(nick || '').trim().toLowerCase();
-  if (n.length < 3) return { ok: false, error: 'Ник — не короче 3 символов' };
-  if (n.length > 30) return { ok: false, error: 'Ник — не длиннее 30 символов' };
+  if (n.length < 3) return { ok: false, error: 'Ник не короче 3 символов' };
+  if (n.length > 30) return { ok: false, error: 'Ник не длиннее 30 символов' };
   if (!NICK_RE.test(n)) return { ok: false, error: 'Только латинские буквы, цифры, «_» и «.»; начинается с буквы или цифры' };
   if (NICK_RESERVED.has(n) || NICK_FILE_LIKE.test(n)) return { ok: false, error: 'Этот ник недоступен' };
   if (DOCS.some(d => d.id !== selfId && d.nick === n)) return { ok: false, error: 'Этот ник уже занят' };
@@ -187,10 +187,10 @@ const gradYear = d => 2026 - d.exp - 2;
 const orgDesc = d => d.bio ? esc(d.bio).replace(/\n/g, '<br>') : `${d.full}${d.city ? ', ' + d.city : ''}. Врачей в HealKap: ${d.staff.length}.${d.address ? ' Адрес: ' + d.address + '.' : ''}`;
 function bioOf(d) {
   // Настоящий врач: только то, что он сам или HealKap указали в профиле — ничего не выдумываем.
-  if (d.uid) { const c = clinicOf(d); return d.bio ? esc(d.bio).replace(/\n/g, '<br>') : `${d.full} — ${d.spec.toLowerCase()}${d.exp ? `, стаж ${d.exp} ${yrs(d.exp)}` : ''}.${c ? ` Место работы — ${c.full}.` : ''} Врач пока не добавил описание.`; }
+  if (d.uid) { const c = clinicOf(d); return d.bio ? esc(d.bio).replace(/\n/g, '<br>') : `${d.full}, ${d.spec.toLowerCase()}${d.exp ? `, стаж ${d.exp} ${yrs(d.exp)}` : ''}.${c ? ` Место работы: ${c.full}.` : ''} Врач пока не добавил описание.`; }
   const f = d.g === 'f', c = clinicOf(d);
-  return `${d.full} — ${d.spec.toLowerCase()} с опытом работы ${d.exp} ${yrs(d.exp)}. ${f ? 'Окончила' : 'Окончил'} ${UNI[d.city]} в ${gradYear(d)} году, затем ${f ? 'прошла' : 'прошёл'} клиническую ординатуру по специальности «${FIELD[d.spec]}». ` +
-    `${c ? `Место работы — ${c.full}, ${c.city}.` : d.address ? `Ведёт приём в частном кабинете: ${d.address}.` : 'Ведёт онлайн-консультации.'} ` +
+  return `${d.full}, ${d.spec.toLowerCase()} с опытом работы ${d.exp} ${yrs(d.exp)}. ${f ? 'Окончила' : 'Окончил'} ${UNI[d.city]} в ${gradYear(d)} году, затем ${f ? 'прошла' : 'прошёл'} клиническую ординатуру по специальности «${FIELD[d.spec]}». ` +
+    `${c ? `Место работы: ${c.full}, ${c.city}.` : d.address ? `Ведёт приём в частном кабинете: ${d.address}.` : 'Ведёт онлайн-консультации.'} ` +
     `Регулярно ${f ? 'проходит' : 'проходит'} курсы повышения квалификации и участвует в профильных конференциях. На приёме подробно объясняет диагноз и план лечения, придерживается принципов доказательной медицины.`;
 }
 
@@ -352,7 +352,7 @@ function fillProfile(d) {
     }
     const ago = t => { const n = Math.max(0, Math.floor((Date.now() - new Date(t)) / 864e5)); return n === 0 ? 'сегодня' : n === 1 ? 'вчера' : n < 30 ? `${n} дн. назад` : new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }); };
     const E = v => String(v || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const offBtn = window.hkOfflineReview && window.hkOfflineReview.can(d) ? `<button type="button" class="rvo-open glass" id="rvoOpen"><b>Были на приёме вне HealKap?</b><small>Оставьте отзыв и приложите консультативный лист — после проверки он появится здесь</small></button>` : '';
+    const offBtn = window.hkOfflineReview && window.hkOfflineReview.can(d) ? `<button type="button" class="rvo-open glass" id="rvoOpen"><b>Были на приёме вне HealKap?</b><small>Оставьте отзыв и приложите консультативный лист. После проверки он появится здесь</small></button>` : '';
     rvBox.innerHTML = offBtn + (list.length ? list.map(r => `
     <article class="review glass" data-review="${r.id}">
       <div class="review-head">
@@ -604,7 +604,7 @@ function renderMarket() {
         </div>
       </div>
     </article>`;
-  }).join('') || (activeCat === 'Все' ? `<div class="empty glass"><b>Пока нет товаров</b><small>Здесь появятся товары и чекапы врачей и медцентров — каждый проверен модератором HealKap</small></div>`
+  }).join('') || (activeCat === 'Все' ? `<div class="empty glass"><b>Пока нет товаров</b><small>Здесь появятся товары и чекапы врачей и медцентров. Каждый проверен модератором HealKap</small></div>`
     : `<div class="empty glass"><b>В категории «${activeCat}» пока нет товаров</b><small>Выберите другую категорию в фильтрах</small></div>`);
   cartSync(); favSync();
 }

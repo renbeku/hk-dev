@@ -8,14 +8,14 @@ const ERR = {
   not_pending: 'Отзыв уже проверен.',
   staff_only: 'Это может только руководитель персонала.', head_only_owner: 'Главными админами управляет только супер админ.', not_self: 'Себе это изменить нельзя.', head_has_all: 'У главного админа и так все права.', already_head: 'Уже главный админ.', admins_only: 'Только для админов.', chat_disabled: 'Чат команды выключен.', chat_banned: 'Вам запрещено писать в чат.', chat_forbidden: 'Этот чат вам недоступен.',
   nothing_to_approve: 'Товар уже проверен.', nothing_to_reject: 'Товар уже проверен.', not_published: 'Товар не в продаже.', not_blocked: 'Товар не заблокирован.',
-  login_taken: 'Этот логин уже занят.', login_reserved: 'Этот логин служебный, его занять нельзя.', bad_login: 'Логин: 3–16 символов, латиница, цифры и _.',
+  login_taken: 'Этот логин уже занят.', login_reserved: 'Этот логин служебный, его занять нельзя.', bad_login: 'Логин: от 3 до 16 символов, латиница, цифры и _.',
   phone_taken: 'Этот телефон уже у другого аккаунта.', email_taken: 'Эта почта уже у другого аккаунта.', bad_birth: 'Проверьте дату рождения.', nothing_to_change: 'Вы ничего не изменили.', sex_patient_only: 'Пол указывается только у пациента.',
   fs_not_found: 'Файл или папка не найдены.', fs_denied: 'Нет прав на это действие.', fs_exists: 'Файл или папка с таким именем уже есть.', fs_bad_name: 'Недопустимое имя.',
   fs_changed: 'Файл изменили на сервере, пока он был открыт. Закройте его и откройте заново.', fs_no_session: 'Консоль закрыта. Откройте её снова.',
   fs_protected: 'Эту системную папку удалять нельзя.', fs_not_file: 'Это не файл.', fs_not_dir: 'Это не папка.', fs_is_dir: 'Это папка.', fs_os: 'Ошибка файловой системы.', fs_bad_path: 'Неверный путь.',
   console_off: 'Консоль выключена на сервере.', console_busy: 'Открыто слишком много консолей. Закройте лишние.', console_failed: 'Консоль не открылась.', console_timeout: 'Сервер консоли не отвечает.',
-  bad_media: 'Файл не подходит.', bad_nick: 'Ник: 3–30 символов, латиница, цифры, точка и подчёркивание.', nick_taken: 'Такой ник уже занят.', cannot_publish: 'Для публикации нужен ник и активный аккаунт.', gallery_full: 'В галерее не больше 24 фото.', not_clinic: 'Это не медцентр.', bad_staff: 'Список врачей неверный.', feed_all_only: 'В ленту можно отправить только всем.', empty_message: 'Добавьте текст, вложение или геолокацию.', bad_audience: 'Проверьте список получателей.', no_recipients: 'Нет получателей для этого сообщения.',
-  platform_disabled: 'Платформа отключена владельцем.', slug_exists: 'Такой адрес-идентификатор уже есть.', bad_slug: 'Идентификатор: 2–60 символов, латиница, цифры, дефис и подчёркивание.', bad_names: 'Нужно хотя бы одно название. Язык указывается двухбуквенным кодом.', slug_immutable: 'Идентификатор после создания не меняется.', already_hidden: 'Публикация уже скрыта.', not_hidden: 'Публикация не скрыта.',
+  bad_media: 'Файл не подходит.', bad_nick: 'Ник: от 3 до 30 символов, латиница, цифры, точка и подчёркивание.', nick_taken: 'Такой ник уже занят.', cannot_publish: 'Для публикации нужен ник и активный аккаунт.', gallery_full: 'В галерее не больше 24 фото.', not_clinic: 'Это не медцентр.', bad_staff: 'Список врачей неверный.', feed_all_only: 'В ленту можно отправить только всем.', empty_message: 'Добавьте текст, вложение или геолокацию.', bad_audience: 'Проверьте список получателей.', no_recipients: 'Нет получателей для этого сообщения.',
+  platform_disabled: 'Платформа отключена владельцем.', slug_exists: 'Такой адрес-идентификатор уже есть.', bad_slug: 'Идентификатор: от 2 до 60 символов, латиница, цифры, дефис и подчёркивание.', bad_names: 'Нужно хотя бы одно название. Язык указывается двухбуквенным кодом.', slug_immutable: 'Идентификатор после создания не меняется.', already_hidden: 'Публикация уже скрыта.', not_hidden: 'Публикация не скрыта.',
   unauthorized: 'Сеанс закончился. Войдите снова.', forbidden: 'Нет доступа.', owner_only: 'Только для владельца.', missing_permission: 'Нет нужного права.',
   cooldown: 'Глобальные изменения временно закрыты после смены ключей.', reason_required: 'Укажите причину (не короче 3 символов).', confirm_required: 'Нужно подтверждение.',
   feature_protected: 'Эта возможность защищена от изменений.', clinical_data_forbidden: 'Клинические данные панели недоступны.', preview_mismatch: 'Текст или аудитория изменились. Повторите предпросмотр.',
@@ -38,7 +38,7 @@ function h(tag, attrs, ...kids) {
   return el;
 }
 const LOC = window.HK_PANEL_LOC || 'ru-RU'; // язык панели (i18n-panel.js): формат дат и чисел
-const fmt = (d) => (d ? new Date(d).toLocaleString(LOC, { dateStyle: 'short', timeStyle: 'short' }) : '—');
+const fmt = (d) => (d ? new Date(d).toLocaleString(LOC, { dateStyle: 'short', timeStyle: 'short' }) : '');
 function toast(msg) { const t = h('div', { class: 'toast' }, msg); document.body.append(t); setTimeout(() => t.remove(), 3500); }
 const b64 = {
   dec: (s) => { s = s.replace(/-/g, '+').replace(/_/g, '/'); const bin = atob(s + '='.repeat((4 - (s.length % 4)) % 4)); return Uint8Array.from(bin, (c) => c.charCodeAt(0)).buffer; },
@@ -392,7 +392,7 @@ async function openConsole() {
             if (m.x) {
               if (m.x.error === 'gone' && offset === 0 && !m.x.code) { sessionStorage.removeItem('hk_console'); tok = null; await newSession(); break; }
               sessionStorage.removeItem('hk_console'); tok = null;
-              term.write(`\r\n\x1b[90m— сеанс завершён${m.x.code != null ? ` (код ${m.x.code})` : ''}. Нажмите Enter, чтобы открыть новый —\x1b[0m\r\n`);
+              term.write(`\r\n\x1b[90mСеанс завершён${m.x.code != null ? ` (код ${m.x.code})` : ''}. Нажмите Enter, чтобы открыть новый\x1b[0m\r\n`);
               setStatus('сеанс завершён', 'off');
               const dis = term.onData((d) => { if (d === '\r') { dis.dispose(); term.reset(); newSession().then(stream).catch((e) => toast(e.message)); } });
               return;
@@ -747,7 +747,7 @@ async function editAccountData(a) {
   const name = inp({ maxlength: 120, value: d.name || '' }), city = inp({ maxlength: 80, value: d.city || '' });
   const login = inp({ maxlength: 16, value: d.login || '', autocapitalize: 'none', spellcheck: 'false', placeholder: 'латиница, цифры и _' });
   const birth = h('input', { type: 'date', value: d.birth || '' });
-  const sex = h('select', {}, h('option', { value: '' }, '—'), ...['Женский', 'Мужской'].map((v) => h('option', { value: v, selected: d.sex === v }, v)));
+  const sex = h('select', {}, h('option', { value: '' }, 'Не указан'), ...['Женский', 'Мужской'].map((v) => h('option', { value: v, selected: d.sex === v }, v)));
   // Телефон и почта зашифрованы: видна только маска, как у Apple (+374 99 *** *09, a***m@example.com).
   const phone = inp({ inputmode: 'tel', placeholder: d.phone_mask || (d.has_phone ? 'указан' : '+374XXXXXXXX') });
   const email = inp({ type: 'email', inputmode: 'email', placeholder: d.email_mask || (d.has_email ? 'указана' : 'name@example.com') });
@@ -759,13 +759,13 @@ async function editAccountData(a) {
   } });
   const photoRow = h('div', { class: 'row', style: 'gap:10px;align-items:center;margin:6px 0 10px' }, ava, file,
     h('button', { class: 'btn sm', type: 'button', onclick: () => file.click() }, 'Заменить фото'));
-  const nodes = [h('p', { class: 'muted' }, `${ROLE_RU[d.role]}. Изменения применяются сразу, без модерации. Фото можно заменить, удалить нельзя. Пустые телефон и почта — не менять.`), photoRow,
+  const nodes = [h('p', { class: 'muted' }, `${ROLE_RU[d.role]}. Изменения применяются сразу, без модерации. Фото можно заменить, удалить нельзя. Если оставить телефон и почту пустыми, они не изменятся.`), photoRow,
     field('Логин (ник)', login), field(d.role === 'clinic' ? 'Название' : 'ФИО', name), d.role !== 'clinic' ? field('Дата рождения', birth) : null, d.role === 'patient' ? field('Пол', sex) : null,
     field('Город', city), field('Телефон', phone), field('Почта', email)].filter(Boolean);
   const v = await formModal('Изменить данные', nodes, 'Далее', () => {
     const b = {};
     const lg = login.value.trim().toLowerCase();
-    if (lg && lg !== d.login) { if (!/^[a-z0-9_]{3,16}$/.test(lg)) throw new Error('Логин: 3–16 символов, латиница, цифры и _'); b.login = lg; }
+    if (lg && lg !== d.login) { if (!/^[a-z0-9_]{3,16}$/.test(lg)) throw new Error('Логин: от 3 до 16 символов, латиница, цифры и _'); b.login = lg; }
     if (name.value.trim() && name.value.trim() !== d.name) { if (name.value.trim().length < 2) throw new Error('Имя слишком короткое'); b.name = name.value.trim(); }
     if (city.value.trim() && city.value.trim() !== d.city) b.city = city.value.trim();
     if (d.role !== 'clinic' && birth.value && birth.value !== d.birth) b.birth = birth.value;
@@ -793,7 +793,7 @@ async function profileView(a, reloadList) {
     h('div', { class: 'pv-head' }, avatarNode(p.avatar ? API + p.avatar : null, p.name, 'avatar pv-ava'),
       h('div', {}, h('h2', {}, p.name || 'Без имени', badge), h('p', { class: 'muted' }, sub))),
     !active ? h('p', { class: 'banner red' }, p.status === 'deleted' ? 'Аккаунт удалён: участники его не видят.' : p.status === 'suspended' ? 'Аккаунт заблокирован: участники его не видят.' : 'Аккаунт неактивен.') : null,
-    p.role !== 'patient' && !p.published ? h('p', { class: 'muted' }, 'Публичная страница ещё не опубликована — участники видят только имя и специальность.') : null,
+    p.role !== 'patient' && !p.published ? h('p', { class: 'muted' }, 'Публичная страница ещё не опубликована. Участники видят только имя и специальность.') : null,
     p.rating ? h('p', {}, `★ ${p.rating} · отзывов: ${p.reviews}`) : null,
     p.bio ? h('p', { class: 'pv-bio' }, p.bio) : null,
     h('div', { class: 'pv-info' }, info('Тариф', p.plan ? PLAN_BADGE[p.plan] || p.plan : ''), info('Адрес', p.address), info('Телефон', p.public_phone), info('Часы работы', p.hours),
@@ -848,7 +848,7 @@ async function callAsHK(p, video) {
   } catch (e) { return finish(e.message || 'Не удалось начать звонок', false); }
   stateEl.textContent = 'Вызов…';
   try { window.hkCallTone?.ringback(); } catch {}   // гудки, пока собеседник не ответит (callsound.js)
-  const END_RU = { declined: 'Отклонил вызов', missed: 'Не ответил', hangup: 'Собеседник завершил звонок', failed: 'Не удалось соединиться', deleted: 'Аккаунт удалён', limit: 'Прошёл 1 час — звонок завершён' };
+  const END_RU = { declined: 'Отклонил вызов', missed: 'Не ответил', hangup: 'Собеседник завершил звонок', failed: 'Не удалось соединиться', deleted: 'Аккаунт удалён', limit: 'Прошёл 1 час, звонок завершён' };
   poll = setInterval(async () => {
     let s; try { s = await api('GET', `/hk/calls/${id}`); } catch { return; }
     if (s.status === 'active' && !answered && s.answer) { answered = true; stateEl.textContent = 'Соединение…'; try { window.hkCallTone?.stop(); } catch {} try { await pc.setRemoteDescription({ type: 'answer', sdp: s.answer }); } catch { finish('Не удалось соединиться'); } }
@@ -874,10 +874,10 @@ async function profilePageEditor(a) {
   const inp = (v, ph, max = 200) => h('input', { type: 'text', value: v ?? '', placeholder: ph, maxlength: max });
   // Ник — это логин аккаунта: у аккаунта с логином он показывается и не меняется здесь. Без логина (аккаунт создан в панели) — задаётся вручную.
   const nick = inp(p.login || p.nick, 'ник латиницей, например dr_petrosyan', 30), spec = inp(p.specialty, 'Специальность', 80), city = inp(p.city, 'Город', 80), exp = h('input', { type: 'number', inputmode: 'numeric', min: 0, max: 80, value: p.experienceYears ?? '', placeholder: 'Стаж, лет' });
-  const addr = inp(p.address, 'Адрес'), phone = inp(p.publicPhone, 'Телефон для пациентов', 40), hours = inp(p.hours, 'График работы, например Пн–Сб 9:00–18:00', 120), langs = inp(p.languages.join(', '), 'Языки через запятую', 120);
+  const addr = inp(p.address, 'Адрес'), phone = inp(p.publicPhone, 'Телефон для пациентов', 40), hours = inp(p.hours, 'График работы, например Пн по Сб с 9:00 до 18:00', 120), langs = inp(p.languages.join(', '), 'Языки через запятую', 120);
   const bio = h('textarea', { rows: 5, maxlength: 3000, placeholder: p.kind === 'clinic' ? 'О медцентре' : 'О враче' }, p.bio);
   if (p.login) { nick.readOnly = true; nick.classList.add('ro'); }
-  const edu = h('textarea', { rows: 3, placeholder: 'Название | место | год — по строке на запись' }, eduToLines(p.education));
+  const edu = h('textarea', { rows: 3, placeholder: 'Название | место | год, по строке на запись' }, eduToLines(p.education));
   const svc = h('textarea', { rows: 6, placeholder: '# Категория\nНазвание | примечание | цена' }, servicesToText(p.services));
   const pub = h('input', { type: 'checkbox', checked: p.published });
   const cel = h('input', { type: 'checkbox', checked: p.celebrity });
@@ -889,13 +889,13 @@ async function profilePageEditor(a) {
   // Содержимое страницы заполняет сам врач или медцентр в приложении (через модерацию «Изменения данных»),
   // врачи медцентра — по согласию сторон через модерацию «Место работы». Здесь — только просмотр.
   const ro = (label, val) => (val ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, label), h('span', { style: 'white-space:pre-wrap' }, val)) : null);
-  const svcText = (p.services || []).map((c) => c.title + ': ' + c.items.map((i) => i.name + (i.price != null ? ' — ' + i.price : '')).join(', ')).join('\n');
+  const svcText = (p.services || []).map((c) => c.title + ': ' + c.items.map((i) => i.name + (i.price != null ? ' · ' + i.price : '')).join(', ')).join('\n');
   const content = h('div', { class: 'card', style: 'margin:8px 0' }, h('b', {}, p.kind === 'clinic' ? 'Заполняет медцентр в приложении' : 'Заполняет врач в приложении'),
-    h('p', { class: 'muted', style: 'margin:4px 0 8px' }, 'Изменения приходят в «Модерация → Изменения данных». Место работы — в «Модерация → Место работы».'),
+    h('p', { class: 'muted', style: 'margin:4px 0 8px' }, 'Изменения приходят в «Модерация → Изменения данных». Изменения места работы приходят в «Модерация → Место работы».'),
     h('div', { class: 'reg-lines' }, ro('Специальность', p.specialty), ro('Город', p.city), ro('Стаж', p.experienceYears != null ? p.experienceYears + ' лет' : ''), ro('Адрес', p.address), ro('Телефон', p.publicPhone),
       ro('График', p.hours), ro('Языки', (p.languages || []).join(', ')), ro('Описание', p.bio), ro('Услуги', svcText), ro(p.kind === 'clinic' ? 'Врачи' : 'Место работы', (p.staff || []).map((d) => d.name).join(', '))));
   const v = await formModal(`Страница: ${p.name || 'без имени'}`, [h('p', { class: 'muted' }, `${p.kind === 'clinic' ? 'Медцентр' : 'Врач'}${p.verified ? ' · документы проверены' : ' · документы не проверены'}. Страница видна всем по адресу /p/ник, когда включена публикация.`),
-    p.login ? field('Ник (это логин аккаунта, адрес страницы /p/' + p.login + ')', nick) : field('Ник (у аккаунта нет логина — адрес страницы задаётся здесь)', nick), content,
+    p.login ? field('Ник (это логин аккаунта, адрес страницы /p/' + p.login + ')', nick) : field('Ник (у аккаунта нет логина, адрес страницы задаётся здесь)', nick), content,
     field('Образование и сертификаты (проверяет модератор)', edu),
     h('div', { class: 'row', style: 'margin:8px 0' }, pickPhoto('Главное фото', 'avatar'), pickPhoto('В галерею', 'gallery')), photos,
     h('label', { class: 'chk' }, pub, 'Показывать страницу публично'), h('label', { class: 'chk' }, cel, 'Синяя галочка: медийная личность')], 'Сохранить', () => {
@@ -915,7 +915,7 @@ const linkModal = (title, x) => modal((close) => [h('h2', {}, title), h('p', { c
 const ADM_ST = { active: ['Активен', 'green'], suspended: ['Заблокирован', 'red'], revoked: ['Отозван', 'red'], invited: ['Приглашён', 'gold'] };
 async function pgRoles(el) {
   const rl = await api('GET', '/roles');
-  el.append(note('Роль — набор прав. Изменение роли сразу меняет права всех сотрудников с этой ролью.'));
+  el.append(note('Роль задаёт набор прав. Изменение роли сразу меняет права всех сотрудников с этой ролью.'));
   el.append(...rl.roles.map((r) => block(r.name, { aside: pill(`${r.admins} сотр.`), desc: r.description || null, actions: [btnS('Изменить', () => roleForm(r)), btnD('Удалить', () => delRole(r))] },
     h('p', { class: 'muted', style: 'margin:0' }, 'Права: ' + (r.permissions.map((p) => PERMS[p]).join(', ') || 'нет')))));
   el.append(h('button', { class: 'btn block', onclick: () => roleForm() }, '+ Создать роль'));
@@ -955,7 +955,7 @@ async function pgAdmins(el) {
         await linkModal('Ссылка приглашения', r); reload();
       });
     } }, 'Создать приглашение')] }, name, title,
-    owner ? h('label', { class: 'chk' }, headChk, 'Главный админ — руководит персоналом, все права админа') : null, roleBox, pb));
+    owner ? h('label', { class: 'chk' }, headChk, 'Главный админ: руководит персоналом, все права админа') : null, roleBox, pb));
   const heads = list.filter((a) => a.head), rest = list.filter((a) => !a.head);
   const card = (a) => {
     const [st, sk] = ADM_ST[a.status] || [a.status, ''];
@@ -1085,7 +1085,7 @@ async function pgStaffChat(el) {
       box.querySelector('.sc-empty')?.remove();
       box.append(...d.messages.map(msg)); last = d.messages.at(-1).id;
       if (near) box.scrollTop = box.scrollHeight;
-    } else if (!last && !box.children.length) box.append(h('p', { class: 'muted sc-empty' }, 'Сообщений пока нет — напишите первым.'));
+    } else if (!last && !box.children.length) box.append(h('p', { class: 'muted sc-empty' }, 'Сообщений пока нет. Напишите первым.'));
   }
   const doSend = async () => {
     const t = input.value.trim(); if (!t) return;
@@ -1193,7 +1193,7 @@ async function pgTariffs(el) {
     const title = h('input', { type: 'text', maxlength: 120, value: p?.title || '', placeholder: '−10% на первичный приём' }), code = h('input', { type: 'text', maxlength: 30, value: p?.code || '', placeholder: 'MED2024 (необязательно)' });
     const pct = h('input', { type: 'number', min: 1, max: 100, step: '0.1', value: p?.discount_pct ?? 10 }), till = h('input', { type: 'date', value: p?.valid_until ? String(p.valid_until).slice(0, 10) : '' }), active = h('input', { type: 'checkbox', checked: p ? p.active : true });
     const v = await formModal(p ? 'Редактировать акцию' : 'Новая акция', [field('Название', title), field('Промокод', code), field('Скидка, %', pct), field('Действует до', till), h('label', { class: 'chk' }, active, 'Активна')], 'Далее', () => {
-      if (title.value.trim().length < 2) throw new Error('Укажите название'); if (code.value && !/^[A-Za-z0-9_-]{3,30}$/.test(code.value)) throw new Error('Промокод: латиница и цифры, 3–30 знаков');
+      if (title.value.trim().length < 2) throw new Error('Укажите название'); if (code.value && !/^[A-Za-z0-9_-]{3,30}$/.test(code.value)) throw new Error('Промокод: латиница и цифры, от 3 до 30 знаков');
       return { title: title.value.trim(), code: code.value.trim() || undefined, discountPct: Number(pct.value), validUntil: till.value || undefined, active: active.checked };
     });
     if (!v) return; const reason = await askReason('Сохранение акции', ''); if (!reason) return;
@@ -1288,7 +1288,7 @@ async function pgModeration(el) {
           Array.isArray(d.specialties) ? line('Специальности', (r.specialties || []).join(', '), d.specialties.map((x, i) => i ? x : x + ' (основная)').join(', ')) : null,
           ...(d.page ? (() => {
             const now = r.page_now || {}, L = { bio: 'Описание', experienceYears: 'Стаж, лет', address: 'Адрес', publicPhone: 'Телефон для пациентов', hours: 'График', languages: 'Языки', services: 'Услуги' };
-            const txt = (k, v) => (v == null ? '' : k === 'languages' ? v.join(', ') : k === 'services' ? v.map((c) => c.title + ': ' + c.items.map((i) => i.name + (i.price != null ? ' — ' + i.price : '')).join(', ')).join('; ') : String(v));
+            const txt = (k, v) => (v == null ? '' : k === 'languages' ? v.join(', ') : k === 'services' ? v.map((c) => c.title + ': ' + c.items.map((i) => i.name + (i.price != null ? ' · ' + i.price : '')).join(', ')).join('; ') : String(v));
             return Object.entries(d.page).map(([k, v]) => line(L[k] || k, txt(k, now[k]), txt(k, v) || '(пусто)'));
           })() : []),
           r.remove_photo ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, 'Фото'), h('b', {}, 'убрать фото')) : null),
@@ -1322,21 +1322,21 @@ async function pgModeration(el) {
     state.mk = F.find((f) => f[0] === state.mk) ? state.mk : 'queue';
     const d = await api('GET', '/market?status=' + state.mk);
     el.append(h('div', { class: 'tabsub' }, F.map(([id, t]) => h('button', { class: 'chip ' + (state.mk === id ? 'on' : ''), onclick: () => { state.mk = id; reload(); } }, t))));
-    el.append(h('details', { class: 'banner' }, h('summary', {}, 'Правила публикации — по ним проверяйте товар'), h('ol', {}, d.rules.map((r) => h('li', {}, r)))));
+    el.append(h('details', { class: 'banner' }, h('summary', {}, 'Правила публикации: по ним проверяйте товар'), h('ol', {}, d.rules.map((r) => h('li', {}, r)))));
     const rub = (n) => (n == null ? '' : Number(n).toLocaleString(LOC) + ' ₽');
     const photo = (id) => h('img', { src: `${BASE}/api/panel/market/photo/${id}`, alt: 'Фото товара', class: 'mk-ph' });
     const line = (k, v) => (v || v === 0 ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, k), h('span', {}, String(v))) : null);
-    const diff = (k, a, b) => (String(a ?? '') !== String(b ?? '') ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, k), h('span', {}, a ? h('s', { class: 'muted' }, String(a)) : null, a ? ' → ' : '', h('b', {}, String(b ?? '—')))) : null);
+    const diff = (k, a, b) => (String(a ?? '') !== String(b ?? '') ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, k), h('span', {}, a ? h('s', { class: 'muted' }, String(a)) : null, a ? ' → ' : '', h('b', {}, String(b ?? 'пусто')))) : null);
     const ship = (x) => (x.kind === 'checkup' ? 'проходится у продавца' : [x.delivery ? 'доставка' : '', x.pickup ? 'самовывоз' : ''].filter(Boolean).join(', '));
-    const ST = { pending: ['Новый — на проверке', 'gold'], published: ['В продаже', 'green'], rejected: ['Не прошёл проверку', 'red'], blocked: ['Заблокирован', 'red'] };
+    const ST = { pending: ['Новый, на проверке', 'gold'], published: ['В продаже', 'green'], rejected: ['Не прошёл проверку', 'red'], blocked: ['Заблокирован', 'red'] };
     el.append(d.items.length ? h('div', { class: 'list reg-list' }, d.items.map((p) => {
       const dr = p.draft, [st, cl] = dr ? ['Изменения на проверке', 'gold'] : ST[p.status];
       return h('div', { class: 'card reg-card' },
         h('div', { class: 'row sp', style: 'flex-wrap:nowrap;gap:10px' },
           h('span', { style: 'min-width:0' }, h('b', { style: 'display:block;overflow-wrap:anywhere' }, p.title), h('small', { class: 'muted' }, (p.sellerRole === 'clinic' ? 'Медцентр' : 'Врач') + ' · ' + (p.seller.name || '') + (p.seller.login ? ' · @' + p.seller.login : '') + ' · ' + fmt(p.submittedAt))),
           pill(st, cl)),
-        !p.sellerCan || p.sellerStatus !== 'active' ? h('div', { class: 'banner' }, 'У продавца сейчас нет права публикации (тариф или блокировка) — товар не виден покупателям, пока право не вернётся.') : null,
-        p.complaints ? h('div', { class: 'banner' }, `Открытых жалоб на товар: ${p.complaints} — см. «Жалобы».`) : null,
+        !p.sellerCan || p.sellerStatus !== 'active' ? h('div', { class: 'banner' }, 'У продавца сейчас нет права публикации (тариф или блокировка), поэтому товар не виден покупателям, пока право не вернётся.') : null,
+        p.complaints ? h('div', { class: 'banner' }, `Открытых жалоб на товар: ${p.complaints}, см. «Жалобы».`) : null,
         h('div', { class: 'mk-phs' }, p.photos.map(photo)),
         h('div', { class: 'reg-lines' }, line('Тип', p.kind === 'checkup' ? 'Чекап' : 'Товар'), line('Категория', p.category), line('Цена', rub(p.price) + (p.oldPrice ? ` (было ${rub(p.oldPrice)})` : '')),
           line('Получение', ship(p)), line('Наличие', p.inStock ? 'есть' : 'нет'), line('Описание', p.descr), p.specs.length ? line('Характеристики', p.specs.map(([a, b]) => `${a}: ${b}`).join('; ')) : null,
@@ -1349,13 +1349,13 @@ async function pgModeration(el) {
           state.mk === 'queue' ? [
             h('button', { class: 'btn primary', onclick: async () => { const ok = await confirmModal(dr ? 'Одобрить изменения?' : 'Опубликовать товар?', dr ? 'Покупатели увидят новую версию.' : `«${p.title}» появится в маркетплейсе.`, 'Одобрить').catch(() => null); if (ok) act(() => api('POST', `/market/${p.id}/approve`, {}), dr ? 'Изменения одобрены' : 'Товар опубликован').then(reload); } }, 'Одобрить'),
             h('button', { class: 'btn', onclick: async () => { const reason = await askReason(dr ? 'Отклонить изменения' : 'Отклонить товар', 'Причину продавец увидит в приложении. ' + (dr ? 'Останется прежняя версия.' : 'Он сможет исправить и отправить снова.'), { danger: true, okLabel: 'Отклонить' }); if (reason) act(() => api('POST', `/market/${p.id}/reject`, { reason }), 'Отклонено').then(reload); } }, 'Отклонить')]
-          : p.status === 'published' ? h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Заблокировать товар', 'Товар пропадёт из витрины. Продавец увидит причину и сможет исправить товар — он снова уйдёт на проверку.', { danger: true, okLabel: 'Заблокировать' }); if (reason) act(() => api('POST', `/market/${p.id}/block`, { reason }), 'Товар заблокирован').then(reload); } }, 'Заблокировать')
+          : p.status === 'published' ? h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Заблокировать товар', 'Товар пропадёт из витрины. Продавец увидит причину и сможет исправить товар, и он снова уйдёт на проверку.', { danger: true, okLabel: 'Заблокировать' }); if (reason) act(() => api('POST', `/market/${p.id}/block`, { reason }), 'Товар заблокирован').then(reload); } }, 'Заблокировать')
           : p.status === 'blocked' ? h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Снять блокировку', 'Товар вернётся в витрину в прежнем виде.', { okLabel: 'Снять блокировку' }); if (reason) act(() => api('POST', `/market/${p.id}/unblock`, { reason }), 'Блокировка снята').then(reload); } }, 'Снять блокировку') : null));
     })) : h('p', { class: 'muted' }, state.mk === 'queue' ? 'Товаров на проверке нет' : 'Пусто'));
   } else if (state.sub === 'workplaces') {
     // Врач и медцентр уже согласились друг с другом; модератор проверяет достоверность (например, звонком в медцентр).
     const rows = await api('GET', '/workplaces');
-    el.append(note('Врач указал медцентр местом работы (или медцентр пригласил врача), и вторая сторона уже подтвердила. Проверьте, что врач действительно работает там, — после одобрения он появится на странице медцентра.'));
+    el.append(note('Врач указал медцентр местом работы (или медцентр пригласил врача), и вторая сторона уже подтвердила. Проверьте, что врач действительно работает там. После одобрения он появится на странице медцентра.'));
     el.append(rows.length ? h('div', { class: 'list reg-list' }, rows.map((r) => h('div', { class: 'card reg-card' },
       h('div', { class: 'reg-lines' },
         h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, 'Врач'), h('b', {}, r.doctor_name, r.doctor_specialty ? ' · ' + r.doctor_specialty : '', r.doctor_verified ? ' ✓' : '')),
@@ -1374,7 +1374,7 @@ async function pgModeration(el) {
     const rows = await api('GET', '/reviews?status=' + st);
     // Отзыв о приёме вне платформы: документы о приёме видят модераторы и супер админ при проверке (каждый просмотр — в журнале).
     const rvDocs = (r) => {
-      const box = h('div', { class: 'rv-docs' }, h('div', { class: 'muted' }, `Дата приёма: ${r.visit_date ? new Date(r.visit_date).toLocaleDateString(LOC, { day: 'numeric', month: 'long', year: 'numeric' }).replace(/\s*г\.$/, '') : '—'} · документов: ${r.doc_count}`));
+      const box = h('div', { class: 'rv-docs' }, h('div', { class: 'muted' }, `Дата приёма: ${r.visit_date ? new Date(r.visit_date).toLocaleDateString(LOC, { day: 'numeric', month: 'long', year: 'numeric' }).replace(/\s*г\.$/, '') : 'не указана'} · документов: ${r.doc_count}`));
       api('GET', `/reviews/${r.id}/docs`).then((docs) => box.append(h('div', { class: 'row', style: 'flex-wrap:wrap;gap:6px;margin-top:6px' }, docs.map((d) =>
         h('button', { class: 'btn sm', onclick: () => act(() => viewDoc(d)) }, (d.mime === 'application/pdf' ? 'PDF · ' : 'Фото · ') + d.name))))).catch((e) => box.append(h('div', { class: 'muted' }, e.message)));
       return box;
@@ -1398,7 +1398,7 @@ async function pgModeration(el) {
     el.append(rows.length ? h('div', { class: 'list reg-list' }, rows.map((r) => h('div', { class: 'card rv-card' },
       h('div', { class: 'row sp', style: 'flex-wrap:nowrap' }, h('span', { class: 'rv-stars', 'aria-label': `${r.rating} из 5` }, '★'.repeat(r.rating), h('i', {}, '★'.repeat(5 - r.rating))),
         h('time', { class: 'rv-when', datetime: r.created_at, title: 'Когда отправлен отзыв' }, rvWhen(r.created_at))),
-      h('div', { class: 'rv-who' }, h('b', {}, r.author_name || 'Пациент'), ' → ', h('b', {}, r.profile_name || '—'),
+      h('div', { class: 'rv-who' }, h('b', {}, r.author_name || 'Пациент'), ' → ', h('b', {}, r.profile_name || 'Без имени'),
         h('span', { class: 'badge' + (r.offline ? ' gold' : '') }, r.offline ? 'Вне платформы' : r.order_id ? `Заказ HK-${r.order_no || ''}` : r.appointment_id ? 'Приём' : 'Отзыв')),
       h('p', { class: 'rv-body' }, r.body),
       r.offline ? rvDocs(r) : null,
@@ -1453,7 +1453,7 @@ async function planModal(a, plans) {
       const ok = await act(() => api('POST', '/billing/subscriptions', { userId: uid, planId: sel.value, effectiveAt: at(), reason: r }), 'Тариф сохранён');
       busy = false; if (ok) { a.plan = sel.value; close(true); }
     };
-    return [h('h2', {}, 'Тариф: ' + (a.display_name || 'аккаунт')), h('label', {}, 'Новый тариф'), sel, h('label', {}, 'Дата вступления (пусто — сразу)'), when,
+    return [h('h2', {}, 'Тариф: ' + (a.display_name || 'аккаунт')), h('label', {}, 'Новый тариф'), sel, h('label', {}, 'Дата вступления (если пусто, сразу)'), when,
       h('label', {}, 'Причина (попадёт в журнал)'), reason,
       h('div', { class: 'row', style: 'margin:10px 0' }, h('button', { class: 'btn', onclick: () => act(doPreview) }, 'Показать изменения')), prev,
       h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: save }, 'Сохранить'), h('button', { class: 'btn', onclick: () => close(false) }, 'Отмена'))];
@@ -1479,7 +1479,7 @@ async function pgSubs(el) {
     h('div', { class: 'frow fhead' }, h('div', { class: 'ft' }, 'Возможность'), plans.map((p) => h('div', { class: 'fc' }, p.name))),
     features.map((f) => h('div', { class: 'frow' }, h('div', { class: 'ft' }, f.title, f.protected ? h('small', {}, 'защищена') : null), plans.map((p) => {
       const v = values.find((x) => x.plan_id === p.id && x.feature_key === f.key)?.value;
-      const inp = f.value_type === 'bool' ? h('input', { type: 'checkbox', checked: v === true, disabled: f.protected, 'data-plan': p.id, 'data-key': f.key, 'data-type': 'bool', 'aria-label': f.title + ' — ' + p.name }) : h('input', { type: 'number', inputmode: 'numeric', value: v ?? 0, min: 0, disabled: f.protected, 'data-plan': p.id, 'data-key': f.key, 'data-type': 'int', 'aria-label': f.title + ' — ' + p.name });
+      const inp = f.value_type === 'bool' ? h('input', { type: 'checkbox', checked: v === true, disabled: f.protected, 'data-plan': p.id, 'data-key': f.key, 'data-type': 'bool', 'aria-label': f.title + ', ' + p.name }) : h('input', { type: 'number', inputmode: 'numeric', value: v ?? 0, min: 0, disabled: f.protected, 'data-plan': p.id, 'data-key': f.key, 'data-type': 'int', 'aria-label': f.title + ', ' + p.name });
       return h('label', { class: 'fc' }, h('span', { class: 'fp' }, p.name), inp);
     }))));
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Возможности тарифов'), h('p', { class: 'muted' }, 'Отметьте, что входит в каждый тариф, и нажмите «Сохранить возможности». Нужна причина и повторная проверка ключом.'), grid,
@@ -1526,7 +1526,7 @@ function lookCard(s) {
   let cur = 'panel', items = [];
   const tabs = h('div', { class: 'tabsub lk-tabs' }), hint = h('p', { class: 'muted lk-hint' });
   const mock = h('div', { class: 'lk-mock' }, h('b', {}, 'Блок'), h('small', {}, 'Так выглядят блоки, меню и окна'), h('span', { class: 'btn lk-pill' }, 'Кнопка'));
-  const empty = h('span', { class: 'lk-empty' }, 'Без фото — сплошной фон');
+  const empty = h('span', { class: 'lk-empty' }, 'Без фото: сплошной фон');
   const pv = h('div', { class: 'lk-pv' }, empty, mock);
   const gal = h('div', { class: 'lk-gal' });
   let galOpen = false;
@@ -1637,7 +1637,7 @@ function lookCard(s) {
     paintSave();
   };
   const scrimS = slider({ key: 'scrim', title: 'Затемнение фона', max: 100, step: 5, auto: true, autoAt: 45, fmt: (v) => v + ' %', marks: [0, 25, 50, 75, 100],
-    note: 'Тёмный слой поверх фото, чтобы текст читался. «Авто» — по яркости фото.' });
+    note: 'Тёмный слой поверх фото, чтобы текст читался. «Авто» подбирает его по яркости фото.' });
   const dimS = slider({ key: 'dim', title: 'Затемнение блоков', max: 100, step: 5, fmt: (v) => v + ' %', marks: [0, 25, 50, 75, 100] });
   const blurS = slider({ key: 'blur', title: 'Размытие под блоками', max: 40, step: 2, fmt: (v) => (v ? v + ' px' : 'Выкл.'), marks: [0, 10, 20, 30, 40] });
   const glintS = slider({ key: 'glint', title: 'Блики', max: 100, step: 5, fmt: (v) => (v ? v + ' %' : 'Выкл.'), marks: [0, 25, 50, 75, 100],
@@ -1835,7 +1835,7 @@ function hkPushCard() {
       h('p', {}, h('b', {}, 'Кому: '), `${A.summary()}. Получателей: ${p.recipients}`),
       h('p', {}, h('b', {}, 'Откроет: '), PUSH_OPEN.find(([k]) => k === open)[1]),
       imp.el,
-      h('p', { class: 'muted' }, 'Придёт на телефон даже при закрытом приложении — тем, кто разрешил уведомления. У всех появится в «Уведомлениях». Отозвать нельзя.'),
+      h('p', { class: 'muted' }, 'Придёт на телефон даже при закрытом приложении всем, кто разрешил уведомления. У всех появится в «Уведомлениях». Отозвать нельзя.'),
       h('div', { class: 'row' }, h('button', { class: 'btn danger', onclick: () => close(true) }, 'Отправить'), h('button', { class: 'btn', onclick: () => close(null) }, 'Отмена'))]);
     if (!ok) return;
     body.important = imp.get();
@@ -1896,7 +1896,7 @@ async function hkPageCard() {
   const inp = (v, ph, max, mode = null) => h('input', { type: 'text', inputmode: mode, value: v || '', placeholder: ph, maxlength: max, autocomplete: 'off' });
   const about = h('textarea', { rows: 5, maxlength: 3000, placeholder: 'О платформе: кто мы, чем помогаем, как работаем' }); about.value = p.about || '';
   const address = inp(p.address, 'Город, улица, дом', 200), phone = inp(p.phone, '+374…', 40, 'tel'), email = inp(p.email, 'info@…', 120, 'email'),
-    website = inp(p.website, 'https://…', 200, 'url'), hours = inp(p.hours, 'Например: ежедневно 9:00–21:00', 200);
+    website = inp(p.website, 'https://…', 200, 'url'), hours = inp(p.hours, 'Например: ежедневно с 9:00 до 21:00', 200);
   // Аватарка HealKap: меняется сразу для всех (лента, чат, комментарии, звонки, страница HealKap).
   let avatar = p.avatar || null;
   const avaImg = h('img', { class: 'hk-ava-img', alt: 'Аватарка HealKap', src: avatar ? `${API}/hk/media/${avatar}` : `${BASE}/assets/healkap-ava.jpg` });
@@ -1941,7 +1941,7 @@ async function hkHistoryCard() {
 
 // Режим обслуживания. Пока он включён, приложение и публичные страницы показывают экран обслуживания с этим текстом
 // и сами открываются, когда работы закончатся. Аккаунты из списка доступа пользуются платформой как обычно.
-const MAINT_DEFAULT = 'Мы обновляем HealKap. Скоро всё снова заработает — приложение откроется само.';
+const MAINT_DEFAULT = 'Мы обновляем HealKap. Скоро всё снова заработает, приложение откроется само.';
 function maintCard(s, reload) {
   const m = s.maintenance || { enabled: false };
   let allow = (s.maintenanceAllow || []).slice();
@@ -2268,8 +2268,8 @@ async function pgMonitor(el) {
         h('div', { class: 'chart' }, h('div', { class: 'muted' }, 'Ошибок сервера по минутам'), bars(t.series, 'e5', '#E70D0D')),
         h('p', { class: 'muted' }, 'Счётчики считаются в памяти службы и обнуляются при перезапуске.')),
       h('div', { class: 'card' }, h('h2', {}, 'Активность и безопасность'), h('div', { class: 'list' },
-        kv('Сеансов панели', String(ac.panelSessions ?? '—')), kv('Сеансов приложения', String(ac.appSessions ?? '—')),
-        kv('Неудачных входов за час', String(ac.failedLogins1h ?? '—'), ac.failedLogins1h ? 'gold' : 'green'), kv('Отказов в доступе за час', String(ac.denied1h ?? '—'), ac.denied1h ? 'gold' : 'green')),
+        kv('Сеансов панели', String(ac.panelSessions ?? '0')), kv('Сеансов приложения', String(ac.appSessions ?? '0')),
+        kv('Неудачных входов за час', String(ac.failedLogins1h ?? '0'), ac.failedLogins1h ? 'gold' : 'green'), kv('Отказов в доступе за час', String(ac.denied1h ?? '0'), ac.denied1h ? 'gold' : 'green')),
         h('button', { class: 'btn sm', style: 'margin-top:10px', onclick: () => go('seclog') }, 'Открыть журнал безопасности')),
       h('div', { class: 'card' }, h('h2', {}, 'Резервные копии'), bk && bk.name ? h('div', { class: 'list' }, kv('Последняя', fmt(bk.at)), kv('Возраст', Math.round(bk.ageHours) + ' ч', bk.ageHours > 36 ? 'gold' : 'green'), kv('Размер', fmtBytes(bk.size)), h('div', { class: 'muted' }, bk.name))
         : h('p', { class: 'muted' }, bk?.error ? 'Папка копий недоступна для чтения.' : bk ? 'В папке копий пока нет файлов.' : 'Папка копий не задана (HK_BACKUP_DIR на сервере). Свежесть копий не проверяется.'), bkTools),
@@ -2311,7 +2311,7 @@ async function pgSecLog(el) {
 async function pgCatalog(el) {
   const LANGS = [['ru', 'Русский'], ['en', 'English'], ['hy', 'Հայերեն']];
   const toSlug = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
-  const nameOf = (n) => n.ru || n.en || Object.values(n)[0] || '—';
+  const nameOf = (n) => n.ru || n.en || Object.values(n)[0] || 'Без названия';
   const section = async (title, sub, path) => {
     const rows = await api('GET', '/catalog/' + path);
     const form = async (cur) => {
@@ -2347,7 +2347,7 @@ async function pgCatalog(el) {
 
 // Фон панели: один для дневной и ночной темы; запоминается на устройстве, чтобы при запуске сразу показать его.
 // Фото — блоки полупрозрачные поверх него (ползунки «Затемнение» и «Размытие»), а поверх фото — подложка по его яркости
-// (hkScrim в blur.js), чтобы текст читался днём и ночью. Без фото — сплошной фон как в iOS.
+// (hkScrim в blur.js), чтобы текст читался днём и ночью. Без фото: сплошной фон как в iOS.
 const PANEL_BG_URL = /^\/api\/public\/background\/[0-9a-f-]{36}$/;
 const applyPanelBg = (url) => {
   if (url !== undefined) { if (url && PANEL_BG_URL.test(url)) localStorage.setItem('hk_panel_bg', url); else localStorage.removeItem('hk_panel_bg'); }

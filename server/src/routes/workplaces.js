@@ -112,10 +112,10 @@ export default async function (app) {
       if (ok) await q.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [l.clinic_id, l.doctor_id]);
       const [cn, dn] = [await nameOf(q, l.clinic_id), await nameOf(q, l.doctor_id)];
       if (ok) {
-        await notify(q, app, l.doctor_id, { kind: 'workplace_approved', title: 'Место работы подтверждено', body: `${cn} — теперь на вашей странице, а вы — на странице медцентра.`, open: OPEN });
-        await notify(q, app, l.clinic_id, { kind: 'workplace_approved', title: 'Врач добавлен в медцентр', body: `${dn} — теперь на странице медцентра.`, open: OPEN });
+        await notify(q, app, l.doctor_id, { kind: 'workplace_approved', title: 'Место работы подтверждено', body: `${cn} теперь на вашей странице, а вы на странице медцентра.`, open: OPEN });
+        await notify(q, app, l.clinic_id, { kind: 'workplace_approved', title: 'Врач добавлен в медцентр', body: `${dn} теперь на странице медцентра.`, open: OPEN });
       } else {
-        for (const u of [l.doctor_id, l.clinic_id]) await notify(q, app, u, { kind: 'workplace_rejected', title: 'Место работы не подтверждено модератором', body: `${dn} — ${cn}. Причина: ${reason}`, open: OPEN });
+        for (const u of [l.doctor_id, l.clinic_id]) await notify(q, app, u, { kind: 'workplace_rejected', title: 'Место работы не подтверждено модератором', body: `${dn} и ${cn}. Причина: ${reason}`, open: OPEN });
       }
       await audit(q, { req, action: ok ? 'workplace.approve' : 'workplace.reject', targetType: 'user', targetId: l.doctor_id, after: { clinic: l.clinic_id, doctor: l.doctor_id }, reason });
       return { ok: true };

@@ -40,7 +40,7 @@
     const days = cal.days.map((x, i) => { const dt = DAYF(x.day), n = x.slots.filter(s => s.status === 'booked').length;
       return `<button class="bk-day chip glass${i === dayI ? ' on' : ''}${x.off ? ' off' : ''}" data-sch-day="${i}"><small>${WD[dt.getDay()]}</small><b>${dt.getDate()}</b>${n ? `<i>${n}</i>` : ''}</button>`; }).join('');
     const booked = d.slots.filter(s => s.status === 'booked');
-    const hours = d.special && !d.special.off ? d.special.ranges.map(r => r.join('–')).join(', ') : '';
+    const hours = d.special && !d.special.off ? d.special.ranges.map(r => 'с ' + r[0] + ' до ' + r[1]).join(', ') : '';
     body.innerHTML = `
       <div class="sch-days">${days}</div>
       <div class="sch-day frost">
@@ -51,7 +51,7 @@
           ${d.special ? '<button class="sch-btn" data-sch-reset>Как обычно</button>' : ''}
         </div>
         ${editHours ? hoursEditor(d) : ''}
-        ${d.slots.length ? `<p class="sch-hint">Нажмите на свободное окно, чтобы закрыть его для записи. Нажмите ещё раз — откроется.</p>
+        ${d.slots.length ? `<p class="sch-hint">Нажмите на свободное окно, чтобы закрыть его для записи. Нажмите ещё раз, и оно откроется.</p>
           <div class="sch-grid">${d.slots.map(s => `<button class="sch-slot s-${s.status}" data-sch-at="${s.at}" data-st="${s.status}"${s.status === 'past' || s.status === 'later' ? ' disabled' : ''}><b>${s.t}</b><small>${s.status === 'booked' ? H(s.appt.patient.split(/\s+/).slice(0, 2).join(' ')) : ST[s.status]}</small></button>`).join('')}</div>`
           : `<p class="sch-hint">${d.off ? 'В этот день приёма нет.' : 'Нет окон приёма в этот день.'}</p>`}
       </div>
@@ -66,7 +66,7 @@
   const timeSel = (name, v) => `<input type="time" step="900" name="${name}" value="${v}">`;
   function hoursEditor(d) {
     const r = d.special && !d.special.off && d.special.ranges[0] || (rules.week[d.dow] || [])[0] || ['09:00', '18:00'];
-    return `<form class="sch-hours" id="schHours"><span class="sch-wd-t">${timeSel('from', r[0])}<em>–</em>${timeSel('to', r[1])}</span><button class="sch-btn blue" type="submit">Сохранить часы</button></form>`;
+    return `<form class="sch-hours" id="schHours"><span class="sch-wd-t">${timeSel('from', r[0])}<em>до</em>${timeSel('to', r[1])}</span><button class="sch-btn blue" type="submit">Сохранить часы</button></form>`;
   }
 
   /* ---------- Правила ---------- */
@@ -95,14 +95,14 @@
         <div class="pi frost">${order.map(d => { const r = (rules.week[d] || [])[0]; return `
           <div class="pi-row sch-wd${r ? '' : ' off'}" data-wd="${d}">
             <button type="button" class="sch-tg${r ? ' on' : ''}" data-wd-tg="${d}" role="switch" aria-checked="${!!r}"><span>${WDF[d]}</span><i class="switch${r ? ' on' : ''}"></i></button>
-            <span class="sch-wd-t">${timeSel('f' + d, r ? r[0] : '09:00')}<em>–</em>${timeSel('t' + d, r ? r[1] : '18:00')}</span>
+            <span class="sch-wd-t">${timeSel('f' + d, r ? r[0] : '09:00')}<em>до</em>${timeSel('t' + d, r ? r[1] : '18:00')}</span>
           </div>`; }).join('')}
         </div>
         <p class="bk-label">Перерыв</p>
         <div class="pi frost">
           <div class="pi-row sch-wd${br ? '' : ' off'}" data-wd="br">
             <button type="button" class="sch-tg${br ? ' on' : ''}" data-wd-tg="br" role="switch" aria-checked="${!!br}"><span>Перерыв каждый день</span><i class="switch${br ? ' on' : ''}"></i></button>
-            <span class="sch-wd-t">${timeSel('fbr', br ? br[0] : '13:00')}<em>–</em>${timeSel('tbr', br ? br[1] : '14:00')}</span>
+            <span class="sch-wd-t">${timeSel('fbr', br ? br[0] : '13:00')}<em>до</em>${timeSel('tbr', br ? br[1] : '14:00')}</span>
           </div>
         </div>
         <button class="pill glass pi-save" type="submit">Сохранить правила</button>

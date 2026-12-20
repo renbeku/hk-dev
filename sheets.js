@@ -174,7 +174,7 @@
         </span>
         ${icon('chev', 'row-chev')}
       </button>` : '') +
-      (!c && !d.address ? `<p class="sh-note">Адрес и место работы врач не указал.</p>` : '') + (!phone ? '<p class="sh-note">Телефон не указан — напишите в чат.</p>' : ''), 'contacts');
+      (!c && !d.address ? `<p class="sh-note">Адрес и место работы врач не указал.</p>` : '') + (!phone ? '<p class="sh-note">Телефон не указан. Напишите в чат.</p>' : ''), 'contacts');
   }
 
   /* ---------- образование и сертификаты ---------- */
@@ -279,9 +279,9 @@
     return j;
   };
   const ORDER_ERR = {
-    addr_required: 'Укажите адрес доставки', product_unavailable: 'Часть товаров уже не продаётся — корзина обновлена',
-    own_product: 'Свой товар заказать нельзя', out_of_stock: 'Товара нет в наличии', no_delivery: 'Этот товар нельзя доставить — выберите самовывоз',
-    no_pickup: 'Этот товар только с доставкой — выберите доставку', unauthorized: 'Войдите в аккаунт, чтобы оформить заказ',
+    addr_required: 'Укажите адрес доставки', product_unavailable: 'Часть товаров уже не продаётся, корзина обновлена',
+    own_product: 'Свой товар заказать нельзя', out_of_stock: 'Товара нет в наличии', no_delivery: 'Этот товар нельзя доставить, выберите самовывоз',
+    no_pickup: 'Этот товар только с доставкой, выберите доставку', unauthorized: 'Войдите в аккаунт, чтобы оформить заказ',
   };
   const orderErr = e => (ORDER_ERR[e.code] || 'Не удалось оформить заказ. Проверьте интернет') + (e.data && e.data.title ? `: «${e.data.title}»` : '');
   function totals() {
@@ -305,7 +305,7 @@
       body.innerHTML = `<div class="ct-done">
         <span class="ct-ok">${icon('shield')}</span>
         <b>Спасибо за заказ!</b>
-        <small>${done.map(o => `HK-${o.no} — ${safe(o.seller)}`).join('<br>')}<br>Продавец подтвердит заказ и напишет вам в чат HealKap. Оплата — при получении.</small>
+        <small>${done.map(o => `HK-${o.no}, ${safe(o.seller)}`).join('<br>')}<br>Продавец подтвердит заказ и напишет вам в чат HealKap. Оплата при получении.</small>
         <p>${rub(done.reduce((s, o) => s + o.total, 0))}</p>
         <button class="appt-btn glass blue" data-cart-act="orders">Мои заказы</button>
         <button class="appt-btn glass ct-back" data-cart-act="close">Готово</button></div>`;
@@ -337,7 +337,7 @@
             </div>
           </div>
         </div>`).join('') + sumRows(t) +
-        (sellersN() > 1 ? `<p class="sh-note">Товары от ${sellersN()} продавцов — будет ${sellersN()} отдельных заказа.</p>` : '') +
+        (sellersN() > 1 ? `<p class="sh-note">Товары от ${sellersN()} продавцов, будет ${sellersN()} отдельных заказа.</p>` : '') +
         `<button class="appt-btn glass blue ct-main" data-cart-act="next">Оформить заказ · ${rub(t.total)}</button>`;
     } else {
       $('shTitle').textContent = 'Оформление';
@@ -350,7 +350,7 @@
              <div class="set-row co-info"><span class="set-ico">${icon('chat')}</span><b>Стоимость и срок доставки продавец сообщит в чате</b></div>`
           : `<div class="set-row co-info"><span class="set-ico">${icon('pinf')}</span><b>Адрес и время получения продавец сообщит в чате</b></div>`))}
         <h4 class="tg-h">Комментарий продавцу</h4>${grp(`<label class="set-row co-field"><span class="set-ico">${icon('edit')}</span><input id="ctComment" type="text" maxlength="500" placeholder="Например, удобное время" value="${safe(comment)}"></label>`)}
-        <h4 class="tg-h">Оплата</h4>${grp(`<div class="set-row co-info"><span class="set-ico">${icon('wallet')}</span><b>При получении — наличными или картой продавцу</b></div>`)}
+        <h4 class="tg-h">Оплата</h4>${grp(`<div class="set-row co-info"><span class="set-ico">${icon('wallet')}</span><b>При получении наличными или картой продавцу</b></div>`)}
         <h4 class="tg-h">Итого</h4>${grp(`
           <div class="set-row"><b>Товары (${qtyAll()})</b><small>${rub(t.sum + t.save)}</small></div>
           ${t.save ? `<div class="set-row"><b>Скидка</b><small class="green">−${rub(t.save)}</small></div>` : ''}
@@ -421,7 +421,7 @@
     const sel = sellerOf(p), checkup = p.kind === 'checkup';
     const disc = p.oldPrice ? `<span class="pd-sale">−${Math.round((1 - p.price / p.oldPrice) * 100)}%</span>` : '';
     const ships = checkup ? `<div>${icon('pin')}<span>Проходится у продавца</span><small>время согласуете в чате</small></div>`
-      : (p.delivery ? `<div>${icon('bag')}<span>Доставка</span><small>стоимость — в чате с продавцом</small></div>` : '') +
+      : (p.delivery ? `<div>${icon('bag')}<span>Доставка</span><small>стоимость уточните в чате с продавцом</small></div>` : '') +
         (p.pickup ? `<div>${icon('pin')}<span>Самовывоз у продавца</span><small>бесплатно</small></div>` : '');
     open(p.category, `
       <div class="pd">
@@ -435,7 +435,7 @@
         <div class="pd-ship">${ships}</div>
         ${p.descr ? `<h4>Описание</h4><p class="pd-desc">${safe(p.descr)}</p>` : ''}
         ${p.specs && p.specs.length ? `<h4>Характеристики</h4><dl class="pd-specs">${p.specs.map(([k, v]) => `<div><dt>${safe(k)}</dt><dd>${safe(v)}</dd></div>`).join('')}</dl>` : ''}
-        <p class="pd-pay">Оплата при получении. Вопросы по товару, доставке и времени — в чате с продавцом.</p>
+        <p class="pd-pay">Оплата при получении. Вопросы по товару, доставке и времени пишите в чат с продавцом.</p>
         <button class="pd-report" data-pd-report="${p.id}">Пожаловаться на товар</button>
       </div>
       <div class="pd-bar" id="pdBar">${pdBar(i)}</div>`, 'product');
@@ -552,10 +552,10 @@
   }
   const E2 = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const tfaPost = async (url, b) => { const r = await window.hkJson('POST', url, b); const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(), { code: j.error || r.status }); return j; };
-  const TFA_ERR = { bad_password: 'Неверный пароль', bad_code: 'Код не подходит. Проверьте время на телефоне и попробуйте следующий код', setup_expired: 'Время вышло — начните заново', already_enabled: 'Защита уже включена', 429: 'Слишком часто. Попробуйте через минуту' };
+  const TFA_ERR = { bad_password: 'Неверный пароль', bad_code: 'Код не подходит. Проверьте время на телефоне и попробуйте следующий код', setup_expired: 'Время вышло, начните заново', already_enabled: 'Защита уже включена', 429: 'Слишком часто. Попробуйте через минуту' };
   const pwField = () => TFA && TFA.needPassword ? '<input type="password" id="tfaPw" placeholder="Пароль от аккаунта" autocomplete="current-password">' : '';
   const codesHTML = (codes, title) => `
-    <div class="tfa-done"><b>${title}</b><p class="st-note">Сохраните резервные коды в надёжном месте. Каждый код срабатывает один раз — пригодится, если телефона с приложением не будет под рукой. Больше мы их не покажем.</p></div>
+    <div class="tfa-done"><b>${title}</b><p class="st-note">Сохраните резервные коды в надёжном месте. Каждый код срабатывает один раз и пригодится, если телефона с приложением не будет под рукой. Больше мы их не покажем.</p></div>
     <div class="tfa-codes">${codes.map(c => `<code>${E2(c)}</code>`).join('')}</div>
     <button class="st-btn" type="button" data-tfa="copy">Скопировать коды</button>
     <button class="st-btn st-blue" type="button" data-tfa="back">Я сохранил коды</button>`;
@@ -699,7 +699,7 @@
   });
   const pwCheck = (touched) => {
     const o = $('pwOld').value, n = $('pwNew').value, n2 = $('pwNew2').value;
-    const msg = !o ? 'Введите текущий пароль' : n.length < 8 ? 'Новый пароль — не менее 8 символов' : n !== n2 ? 'Пароли не совпадают' : n === o ? 'Новый пароль должен отличаться' : '';
+    const msg = !o ? 'Введите текущий пароль' : n.length < 8 ? 'Новый пароль: не менее 8 символов' : n !== n2 ? 'Пароли не совпадают' : n === o ? 'Новый пароль должен отличаться' : '';
     const err = $('pwErr');
     err.textContent = (touched && (n || n2) && msg) ? msg : '';
     err.classList.toggle('ok', !msg);

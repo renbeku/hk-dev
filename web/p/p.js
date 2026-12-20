@@ -53,7 +53,7 @@ window.addEventListener('resize', () => moveThumb(true));
 function render(d) {
   const org = d.kind === 'clinic';
   const [plan] = PLAN_UI[d.plan] || PLAN_UI.free;
-  document.title = `${d.name} — HealKap`;
+  document.title = `${d.name} · HealKap`;
   const sub = org ? [d.specialty, d.city && 'г. ' + d.city].filter(Boolean).join(', ')
     : [d.specialty, d.experienceYears != null && `стаж ${d.experienceYears} ${yrs(d.experienceYears)}`].filter(Boolean).join(', ');
   const tabs = [];
@@ -80,7 +80,7 @@ function render(d) {
     const [sp] = PLAN_UI[s.plan] || PLAN_UI.free, tk = tickOf(s), sub2 = [s.specialty, s.experience_years != null && `стаж ${s.experience_years} ${yrs(s.experience_years)}`, s.city].filter(Boolean).join(', ');
     return `<article class="review cdoc glass"><a class="review-head" href="/${encodeURIComponent(s.nick)}">
         <span class="ava">${ava(s.name, s.avatar, false, sp)}</span>
-        <span class="who"><b>${esc(s.name)}${tk ? ` <svg class="tick" role="img" aria-label="${tk[1]}"><use href="#b-${tk[0]}"/></svg>` : ''}</b><small>${esc(sub2)}</small><small class="rate">${s.rating ?? '—'} ${icon('star')}</small></span>
+        <span class="who"><b>${esc(s.name)}${tk ? ` <svg class="tick" role="img" aria-label="${tk[1]}"><use href="#b-${tk[0]}"/></svg>` : ''}</b><small>${esc(sub2)}</small><small class="rate">${s.rating != null ? `${s.rating} ${icon('star')}` : 'Оценок пока нет'}</small></span>
       </a><a class="svc-book glass" href="/${encodeURIComponent(s.nick)}">Записаться</a></article>`;
   }).join('') : '<div class="empty glass"><b>Врачи пока не добавлены</b></div>') : '';
 
@@ -103,7 +103,7 @@ function render(d) {
       <div class="avatar-xl" id="pAvatar">${ava(d.name, d.avatar, org, plan)}</div>
       <h2 class="profile-name"><span>${esc(d.name)}</span>${tickOf(d) ? ` <svg class="tick" role="img" aria-label="${tickOf(d)[1]}"><use href="#b-${tickOf(d)[0]}"/></svg>` : ''}</h2>
       <p class="profile-nick">@${esc(d.nick)}</p>
-      <p class="profile-sub">${esc(sub)}, рейтинг <em class="rate${d.rating == null ? ' none' : ''}">${d.rating ?? '—'} ${icon('star')}</em></p>
+      <p class="profile-sub">${esc(sub)}, рейтинг ${d.rating != null ? `<em class="rate">${d.rating} ${icon('star')}</em>` : '<em class="rate none">пока нет</em>'}</p>
     </div>
     <div class="actions">
       <a class="pill glass primary" data-action="book" href="${APP}">Запись на приём</a>
@@ -119,7 +119,7 @@ function render(d) {
     <div class="tab-panel" data-panel="about">${about.join('')}</div>
     <div class="tab-panel" data-panel="services">${services}</div>
     <div class="tab-panel" data-panel="reviews">
-      <div class="rating frost"><span class="rating-ico">${icon('star')}</span><span class="row-text"><b>${d.reviewsCount} ${revWord(d.reviewsCount)}</b><small>Средний рейтинг: <em>${d.rating ?? '—'} ${icon('star')}</em></small></span></div>
+      <div class="rating frost"><span class="rating-ico">${icon('star')}</span><span class="row-text"><b>${d.reviewsCount} ${revWord(d.reviewsCount)}</b><small>Средний рейтинг: ${d.rating != null ? `<em>${d.rating} ${icon('star')}</em>` : 'пока нет'}</small></span></div>
       ${reviews}
     </div>
     </div>`;

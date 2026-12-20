@@ -92,7 +92,7 @@ export async function opsAuditTick(app) {
     // Свои действия владельцу не присылаем; неудачный вход присылаем всегда — кто-то мог пытаться войти под его именем.
     const mine = rows.filter((r) => (r.actor_id !== uid || r.result !== 'ok') && (isSec(r) ? sec.has(uid) : chg.has(uid)));
     if (!mine.length) continue;
-    const line = (r) => r.result !== 'ok' ? `Неудачная попытка: ${actionRu(r.action).toLowerCase()}${r.who ? ' — ' + r.who : ''}` : `${r.who || 'Система'}: ${actionRu(r.action)}`;
+    const line = (r) => r.result !== 'ok' ? `Неудачная попытка: ${actionRu(r.action).toLowerCase()}${r.who ? ', ' + r.who : ''}` : `${r.who || 'Система'}: ${actionRu(r.action)}`;
     if (mine.length <= 3) {
       for (const r of mine) {
         const bad = r.result !== 'ok';
