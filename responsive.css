@@ -2240,3 +2240,6 @@ html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#
 .pv,.au-langs,#dvPaper,.sh-form,.au-form,.au-code,.au-note,.spec-add,.rvo-add,.cap-more,.pi-row{animation:hkFadeIn .32s var(--press-out) both}
 .att-pop{animation:hkPopIn .26s var(--press-out) both;transform-origin:bottom left}
 @media (prefers-reduced-motion:reduce){.pv,.au-langs,#dvPaper,.sh-form,.au-form,.au-code,.au-note,.spec-add,.rvo-add,.cap-more,.pi-row,.att-pop{animation:none}}
+
+/* ползунок поверх пунктов: у отдельных капсул (фильтры) он не прячется за их фоном, пока едет */
+html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8):not(#_z9) .hk-slide>.hk-ind{z-index:3}

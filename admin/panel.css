@@ -1148,3 +1148,7 @@ html:not(#_f1):not(#_f2):not(#_f3):not(#_f4):not(#_f5):not(#_f6):not(#_f7) .pt-w
 .pt-wrap.dirty .pt-ok { opacity:1; transform:scale(1); pointer-events:auto; }
 .pt-ok:active { transform:scale(.9); }
 .pt-ok::after, .pt-ok::before { content:none !important; }
+
+/* ползунок поверх пунктов: у отдельных капсул (фильтры) он не прячется за их фоном, пока едет; у бокового меню под пунктами (это заливка) */
+html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8):not(#_z9) .hk-slide > .hk-ind { z-index:3; }
+html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8):not(#_z9) .shell > .side nav.tabs > .hk-ind { z-index:0; }
