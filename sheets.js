@@ -698,7 +698,10 @@
   });
   const pwCheck = (touched) => {
     const o = $('pwOld').value, n = $('pwNew').value, n2 = $('pwNew2').value;
-    const msg = !o ? 'Введите текущий пароль' : n.length < 8 ? 'Новый пароль: не менее 8 символов' : n !== n2 ? 'Пароли не совпадают' : n === o ? 'Новый пароль должен отличаться' : '';
+    // Правила те же, что при регистрации (auth.js) и на сервере (POST /app/me/password).
+    const msg = !o ? 'Введите текущий пароль' : n.length < 8 ? 'Новый пароль: не менее 8 символов' : n.length > 64 ? 'Новый пароль: не длиннее 64 символов'
+      : /[^!-~]/.test(n) ? 'Только латинские буквы, цифры и знаки, без пробелов' : !/[A-Z]/.test(n) ? 'Нужна хотя бы одна заглавная латинская буква'
+      : !/[0-9]/.test(n) ? 'Нужна хотя бы одна цифра' : n !== n2 ? 'Пароли не совпадают' : n === o ? 'Новый пароль должен отличаться' : '';
     const err = $('pwErr');
     err.textContent = (touched && (n || n2) && msg) ? msg : '';
     err.classList.toggle('ok', !msg);
@@ -715,13 +718,29 @@
     eye.textContent = show ? 'Скрыть пароли' : 'Показать пароли';
     ['pwOld', 'pwNew', 'pwNew2'].forEach(id => $(id).type = show ? 'text' : 'password');
   });
-  document.addEventListener('submit', e => {
+  const PW_ERR = { bad_password: 'Текущий пароль неверный', same_password: 'Новый пароль должен отличаться', no_password: 'У аккаунта нет пароля', unauthorized: 'Войдите в аккаунт заново', bad_request: 'Пароль не подходит по правилам' };
+  document.addEventListener('submit', async e => {
     if (e.target.id !== 'pwForm') return;
     e.preventDefault();
     if (pwCheck(true)) return;
-    e.target.reset(); $('pwErr').textContent = ''; $('pwErr').classList.remove('ok'); $('pwSave').disabled = true;
-    const eye = $('pwEye'); eye.dataset.on = ''; eye.textContent = 'Показать пароли';
-    toast('Пароль изменён');
+    const form = e.target, btn = $('pwSave'), err = $('pwErr');
+    btn.disabled = true;
+    try {
+      const r = await window.hkJson('POST', '/app/me/password', { old: $('pwOld').value, password: $('pwNew').value });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        err.classList.remove('ok');
+        err.textContent = r.status === 429 ? 'Слишком много попыток, подождите минуту' : PW_ERR[j.error] || 'Не удалось сменить пароль';
+        btn.disabled = false; return;
+      }
+      if (!form.isConnected) return;
+      form.reset(); err.textContent = ''; err.classList.remove('ok');
+      const eye = $('pwEye'); eye.dataset.on = ''; eye.textContent = 'Показать пароли';
+      ['pwOld', 'pwNew', 'pwNew2'].forEach(id => $(id).type = 'password');
+      toast(j.revokedSessions ? 'Пароль изменён, другие устройства вышли из аккаунта' : 'Пароль изменён');
+    } catch {
+      err.classList.remove('ok'); err.textContent = 'Нет связи с сервером'; btn.disabled = false;
+    }
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
 })();

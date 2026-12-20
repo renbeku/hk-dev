@@ -369,6 +369,25 @@ export default async function (app) {
     });
   });
 
+  // Смена пароля: нужен текущий. Новый — по тем же правилам, что при регистрации. Остальные сеансы завершаются, текущий остаётся.
+  app.post('/app/me/password', { ...auth(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } }, schema: { body: { type: 'object', required: ['old', 'password'], additionalProperties: false, properties: { old: { type: 'string', maxLength: 128 }, password: pwSchema } } } }, async (req) => {
+    const me = req.auth.user.id;
+    const h = (await db.query('SELECT pw_hash FROM users WHERE id = $1', [me])).rows[0]?.pw_hash;
+    if (!h) throw new HttpError(409, 'no_password');
+    if (!(await verifyPassword(req.body.old, h))) {
+      await audit(db, { req, action: 'app.password_change', targetType: 'user', targetId: me, reason: 'bad_password', result: 'failed' });
+      throw new HttpError(401, 'bad_password');
+    }
+    if (req.body.old === req.body.password) throw new HttpError(400, 'same_password');
+    const pwHash = await hashPassword(req.body.password);
+    return tx(db, async (q) => {
+      await q.query('UPDATE users SET pw_hash = $2, login_failures = 0, login_locked_until = NULL WHERE id = $1', [me, pwHash]);
+      const r = await q.query('UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL', [me, req.auth.session.id]);
+      await audit(q, { req, action: 'app.password_change', targetType: 'user', targetId: me, after: { revokedSessions: r.rowCount } });
+      return { ok: true, revokedSessions: r.rowCount };
+    });
+  });
+
   app.get('/app/me', auth(), async (req) => {
     const u = (await db.query(`SELECT ${ME_COLS} FROM users WHERE id = $1`, [req.auth.user.id])).rows[0];
     return meOf(u);

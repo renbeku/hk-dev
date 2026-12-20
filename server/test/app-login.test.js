@@ -67,3 +67,25 @@ test('защита от подделки запросов и видимость 
   const list = (await owner.get('/api/panel/accounts?kind=patient')).json;
   assert.ok(list.some((a) => a.display_name === 'Petrosyan Aram'), 'новый аккаунт виден во вкладке «Аккаунты»');
 });
+
+test('смена пароля: нужен текущий, другие сеансы завершаются', async () => {
+  const reg = new Client(app);
+  assert.equal((await reg.post('/api/app/auth/register', form({ login: 'pw_user', email: 'pw@example.com' }))).status, 200);
+  const other = new Client(app);
+  assert.equal((await other.post('/api/app/auth/login', { login: 'pw_user', password: 'Secret12' })).status, 200);
+
+  assert.equal((await new Client(app).post('/api/app/me/password', { old: 'Secret12', password: 'Newpass12' })).status, 401, 'без входа нельзя');
+  const wrong = await reg.post('/api/app/me/password', { old: 'Wrong123', password: 'Newpass12' });
+  assert.equal(wrong.status, 401); assert.equal(wrong.json.error, 'bad_password');
+  assert.equal((await reg.post('/api/app/me/password', { old: 'Secret12', password: 'Secret12' })).json.error, 'same_password');
+  for (const password of ['short1A', 'newpass12', 'Newpass 12']) assert.equal((await reg.post('/api/app/me/password', { old: 'Secret12', password })).status, 400, 'правила пароля: ' + password);
+
+  const ok = await reg.post('/api/app/me/password', { old: 'Secret12', password: 'Newpass12' });
+  assert.equal(ok.status, 200); assert.equal(ok.json.revokedSessions, 1);
+  assert.equal((await reg.get('/api/app/me')).status, 200, 'текущий сеанс остаётся');
+  assert.equal((await other.get('/api/app/me')).status, 401, 'другое устройство вышло');
+  assert.equal((await new Client(app).post('/api/app/auth/login', { login: 'pw_user', password: 'Secret12' })).status, 401, 'старый пароль не подходит');
+  assert.equal((await new Client(app).post('/api/app/auth/login', { login: 'pw_user', password: 'Newpass12' })).status, 200, 'новый подходит');
+  const log = (await db.query(`SELECT result, reason FROM audit_log WHERE action = 'app.password_change' ORDER BY id`)).rows;
+  assert.deepEqual(log.map((x) => x.result), ['failed', 'ok']);
+});
