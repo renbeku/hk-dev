@@ -2156,3 +2156,13 @@ html:not(#_p1):not(#_p2) .p-grp>.row+.row::after{content:'';position:absolute;le
    затемнение (ползунок «Затемнение») и размытие (ползунок «Размытие»), чтобы под ними не читался текст ленты.
    Правило шапки выше снимает размытие у всего внутри шапки, поэтому капсулам оно возвращается отдельно. */
 html.hk-blur:not(#_a):not(#_b):not(#_c):not(#_d) .fixhead .story{-webkit-backdrop-filter:var(--card-blur)!important;backdrop-filter:var(--card-blur)!important}
+
+/* Альбомный режим и компьютер: бегущие капсулы в шапке ленты, поиска и маркетплейса уходят под боковое меню, а не обрезаются
+   у его края. Эти экраны занимают всю ширину, а содержимое сдвинуто отступом на ширину меню — колонка остаётся на месте. */
+@media (min-width:600px) and (orientation:landscape), (min-width:900px) and (min-height:521px){
+  html:not(#_r1):not(#_r2) :is(#screen-feed,#screen-search,#screen-market){left:0;width:100%}
+  html:not(#_r1):not(#_r2) #screen-feed>.scroll{padding-left:calc(var(--rail) + 12px)}
+  html:not(#_r1):not(#_r2) :is(#screen-search,#screen-market)>.scroll{padding-left:calc(var(--rail) + 14px)}
+  html:not(#_r1):not(#_r2) #screen-feed .fixhead .stories{margin-left:calc(-12px - var(--rail));padding-left:calc(var(--rail) + 14px)}
+  html:not(#_r1):not(#_r2) :is(#screen-search,#screen-market) .fixhead :is(.stories,.chips){margin-left:calc(-14px - var(--rail));padding-left:calc(var(--rail) + 14px)}
+}
