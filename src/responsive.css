@@ -2100,7 +2100,10 @@ html:not(#_e1):not(#_e2):not(#_e3) #messages .msg.locked p{font-style:italic;opa
 .e2-dev>button{flex:none;height:32PX;padding:0 14PX;border-radius:16PX;border:0;background:#C51515;color:#fff;font:600 13PX/1 inherit}
 .e2-dev>button:disabled{opacity:.5}
 
-/* Шапка «Уведомлений» (по скриншоту): шестерёнка — в правом верхнем углу, «Очистить» — строкой ниже, справа */
-html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6) .sh-head>.sh-gear{grid-column:3;grid-row:1;justify-self:end;margin:0}
-html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6) .sh-head>.sh-clear:not([hidden]){grid-column:1/4;grid-row:2;justify-self:end;margin:0}
-html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6) .sh-head>b{grid-column:2;grid-row:1}
+/* Шапка «Уведомлений» — как «Центр уведомлений» в iOS: сверху ✕ слева и шестерёнка справа,
+   ниже крупный заголовок слева и «Очистить» справа на одной строке */
+html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6) #sheet[data-kind="notifs"] .sh-head{grid-template-columns:44PX 1fr auto;row-gap:14PX}
+html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6) #sheet[data-kind="notifs"] .sh-head>#shClose{grid-column:1;grid-row:1}
+html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6) #sheet[data-kind="notifs"] .sh-head>.sh-gear{grid-column:3;grid-row:1;justify-self:end;margin:0}
+html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6) #sheet[data-kind="notifs"] .sh-head>b{grid-column:1/3;grid-row:2;justify-self:start;text-align:left;font-size:30PX;line-height:36PX;font-weight:600;padding-left:4PX}
+html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6) #sheet[data-kind="notifs"] .sh-head>.sh-clear:not([hidden]){grid-column:3;grid-row:2;justify-self:end;align-self:center;margin:0}
