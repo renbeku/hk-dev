@@ -83,7 +83,6 @@ button,.icon-btn,.chip,.tab,.pill,.round,.c-btn,.row,[data-action]{
   transition:transform .28s var(--spring),box-shadow .3s,color .25s;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 button.pressing{transform:scale(.96);transition:transform .12s ease-out}
 .row.pressing,.doc.pressing,.chat-item.pressing,.story.pressing,.doc-item.pressing,.att-row.pressing,.pill.pressing,.ag-item.pressing,.g-item.pressing{transform:scale(.985)}
-.glass.pressing{background:radial-gradient(circle at var(--x,50%) var(--y,50%),rgba(255,255,255,.16),rgba(255,255,255,0) 62%),var(--glass)}
 .bottom-nav{touch-action:none}
 .tabs{touch-action:pan-y}
 
