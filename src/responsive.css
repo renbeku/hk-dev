@@ -2108,29 +2108,18 @@ html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6) #sheet[data-kin
 html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6) #sheet[data-kind="notifs"] .sh-head>b{grid-column:1/3;grid-row:2;justify-self:start;text-align:left;font-size:30PX;line-height:36PX;font-weight:600;padding-left:4PX}
 html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6) #sheet[data-kind="notifs"] .sh-head>.sh-clear:not([hidden]){grid-column:3;grid-row:2;justify-self:end;align-self:center;margin:0}
 
-/* ===== Нижнее меню — прозрачное стекло (как таб-бар в iOS): под ним видно ленту =====
-   Слабое затемнение и лёгкое размытие — слой ::before (у самого меню нет backdrop-filter, чтобы кайма ниже видела страницу).
-   По краю — кайма ::after: фон под ней размыт сильнее и светлее, как в толще стекла у края. Обводка с бликами — фоном рамки. */
+/* ===== Нижнее меню — как обычные блоки HealKap Glass: та же заливка (--g-fill, зависит от ползунка «Затемнение блоков»),
+   то же размытие (ползунок «Размытие под блоками»), та же обводка 1 px с бликами на углах (::before). Без каймы и без «капли».
+   Выбранная вкладка — синий значок; нажатие — значок пружинисто сжимается. */
 html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) .bottom-nav{
-  background:none!important;border:0!important;
-  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;isolation:auto}
-html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) .bottom-nav::before,
-html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) .bottom-nav::after{
-  content:'';position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;opacity:1;transform:none;display:block}
+  background:var(--g-fill)!important;border:0!important;box-shadow:none!important;
+  -webkit-backdrop-filter:blur(24PX) saturate(140%)!important;backdrop-filter:blur(24PX) saturate(140%)!important}
 html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) .bottom-nav::before{
-  padding:0;background:transparent;   /* без затемнения: только лёгкое размытие */-webkit-mask:none;mask:none;
-  -webkit-backdrop-filter:blur(7PX) saturate(160%);backdrop-filter:blur(7PX) saturate(160%)}
-html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) .bottom-nav::after{
-  padding:9PX;background:rgba(255,255,255,.05);
-  -webkit-backdrop-filter:blur(12PX) brightness(1.3) saturate(180%);backdrop-filter:blur(12PX) brightness(1.3) saturate(180%);
+  content:'';position:absolute;inset:0;z-index:2;border-radius:inherit;padding:1PX;pointer-events:none;background:var(--g-rim);opacity:1;transform:none;display:block;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
   mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
-
-/* ===== Обводка меню и отклик нажатия (без «капли»): обводка с бликами — отдельный слой .nav-rim по краю 1 px,
-   иначе блики просвечивают сквозь прозрачное меню. Нажатие — значок пружинисто сжимается. */
-.nav-rim{position:absolute;inset:0;z-index:2;pointer-events:none;border-radius:inherit;padding:1PX;background:radial-gradient(110PX 56PX at var(--gx1,0%) var(--gy1,0%),var(--g-glint),rgba(255,255,255,0) 75%),radial-gradient(110PX 56PX at var(--gx2,100%) var(--gy2,100%),var(--g-glint2),rgba(255,255,255,0) 75%);   /* только блики на углах, без сплошной линии */
-  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
-  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) .bottom-nav::after{content:none!important;display:none!important}
 .bottom-nav button{position:relative;z-index:1}
 .bottom-nav button svg{transition:transform .5s cubic-bezier(.3,1.6,.5,1)}
 .bottom-nav button.pressing,.bottom-nav button:active{transform:none!important}
