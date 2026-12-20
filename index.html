@@ -416,12 +416,12 @@
           <div class="top-actions">
             <button class="icon-btn glass" id="mFilterBtn" data-set="mfilter" aria-label="Фильтры"><svg><use href="#i-filter"/></svg><span class="cart-count" id="mFilterDot">1</span></button>
             <button class="icon-btn glass favs-btn" aria-label="Избранное"><svg><use href="#i-heart"/></svg><span class="cart-count" id="favCount">0</span></button>
+            <button class="icon-btn glass cart-btn" id="cartFab" aria-label="Корзина"><svg><use href="#i-bag"/></svg><span class="cart-count" id="cartCount">0</span></button>
           </div>
         </header>
         <div class="stories" id="marketStories"></div>
         <div class="products" id="products"></div>
       </div>
-      <button class="cart-fab glass" id="cartFab" aria-label="Корзина"><svg><use href="#i-bag"/></svg><span class="cart-count show" id="cartCount">0</span></button>
     </section>
 
     <!-- CHATS -->
@@ -557,6 +557,7 @@
       <div class="att-grip"></div>
       <div class="sh-head"><b id="shTitle"></b><button class="sh-clear" id="shClear" type="button" hidden>Очистить</button><button class="att-x sh-gear" id="shGear" type="button" hidden aria-label="Настройки уведомлений"><svg><use href="#i-gear"/></svg></button><button class="att-x" id="shClose" aria-label="Закрыть"><svg class="x-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M7.5 7.5l9 9M16.5 7.5l-9 9"/></svg></button></div>
       <div class="sh-body" id="shBody"></div>
+      <div class="sh-foot" id="shFoot" hidden></div>
       <form class="sh-form" id="shForm" hidden>
         <span class="ava" id="shAva"></span>
         <input id="shInput" placeholder="Добавить комментарий…" autocomplete="off" maxlength="500" aria-label="Комментарий">

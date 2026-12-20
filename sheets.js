@@ -10,6 +10,10 @@
     $('shTitle').textContent = title;
     body.innerHTML = html;
     form.hidden = kind !== 'comments';
+    // Главная кнопка шторки стоит под списком, вне прокрутки: всегда видна и не налезает на строки.
+    const foot = $('shFoot');
+    foot.innerHTML = kind === 'filter' ? '<button class="st-btn st-blue" data-fshow="1">Показать товары</button>' : '';
+    foot.hidden = !foot.innerHTML;
     $('shClear').hidden = true;   // «Очистить» есть только у уведомлений (notifs.js)
     $('shGear').hidden = kind !== 'notifs';   // шестерёнка — настройки уведомлений
     sheet.classList.toggle('tall', kind === 'comments' || kind === 'product' || kind === 'hkpage');
@@ -536,8 +540,7 @@
   const nTov = n => n + (n % 10 === 1 && n % 100 !== 11 ? ' товар' : n % 10 > 1 && n % 10 < 5 && (n % 100 < 10 || n % 100 > 20) ? ' товара' : ' товаров');
   const filtHTML = () => `<h4 class="st-h">Категория товара</h4>
     <div class="set-group glass filt-group">${cats.map(c => `
-    <button class="set-row${activeCat === c ? ' on' : ''}" data-fcat="${c}"><span class="set-ico">${icon(CAT_ICO[c] || 'grid')}</span><b>${c}</b><small>${nTov(c === 'Все' ? PRODUCTS.length : PRODUCTS.filter(p => p.category === c).length)}</small></button>`).join('')}</div>
-    <button class="st-btn st-blue" data-fshow="1">Показать товары</button>`;
+    <button class="set-row${activeCat === c ? ' on' : ''}" data-fcat="${c}"><span class="set-ico">${icon(CAT_ICO[c] || 'grid')}</span><b>${c}</b><small>${nTov(c === 'Все' ? PRODUCTS.length : PRODUCTS.filter(p => p.category === c).length)}</small></button>`).join('')}</div>`;
   const SEC = { bio: true };
   // Двухфакторная защита — настоящая, на сервере: код из приложения-аутентификатора при каждом входе.
   let TFA = null;   // { enabled, backupLeft, needPassword } с сервера

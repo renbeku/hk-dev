@@ -2253,3 +2253,13 @@ html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7):not(#
 html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7):not(#_c8):not(#_c9) .ct-step{background:transparent!important;box-shadow:inset 0 0 0 1PX rgba(255,255,255,.22)!important;padding:3PX}
 html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7):not(#_c8):not(#_c9) .ct-step button{background:transparent!important;box-shadow:none!important;transition:transform .38s var(--press-out),opacity .2s ease}
 html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7):not(#_c8):not(#_c9) .ct-step button:active{transform:scale(.88);opacity:.7;transition-timing-function:var(--press-in)}
+
+/* ---------- Шторки: высота по видимой части экрана (на iPhone не уходят под край), список мягко гаснет у шапки ---------- */
+html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8) #sheet{max-height:min(82%,calc(100dvh - env(safe-area-inset-top) - 64PX))}
+html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8) #sheet.tall{max-height:min(92%,calc(100dvh - env(safe-area-inset-top) - 24PX))}
+html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8) #shBody{padding-top:10PX;
+  -webkit-mask-image:linear-gradient(180deg,transparent 0,#000 12PX);mask-image:linear-gradient(180deg,transparent 0,#000 12PX)}
+/* главная кнопка шторки (например «Показать товары» в фильтрах): под списком, вне прокрутки, всегда видна */
+.sh-foot{flex:none;padding:10PX 20PX 4PX}
+.sh-foot[hidden]{display:none}
+.sh-foot .st-btn{width:100%;margin:0}
