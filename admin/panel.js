@@ -1594,7 +1594,12 @@ function lookCard(s) {
   saveBtn.onclick = async () => {
     const target = cur, p = pend(), body = { target, ...p.vals };
     saveBtn.disabled = true;
-    if (await act(() => api('PUT', '/settings/look', body), 'Сохранено')) {
+    if (await act(() => api('PUT', '/settings/look', body))) {
+      // Проверка: сервер вернул то, что сохраняли? Старый сервер молча отбрасывает незнакомые поля (например, «Блики»).
+      let lost = [];
+      try { const me = await api('GET', '/me'), got = (me.looks || {})[target] || {}; lost = Object.keys(p.vals).filter((k) => got[k] !== p.vals[k]); } catch { lost = []; }
+      if (lost.length) toast('Сервер не сохранил: ' + lost.map((k) => ({ glint: 'Блики', dim: 'Затемнение блоков', blur: 'Размытие', scrim: 'Затемнение фона' })[k] || k).join(', ') + '. Обновите сервер и попробуйте снова');
+      else toast('Сохранено');
       if (target === 'panel') Object.assign(state.me, p.vals);
       pending[target] = { vals: {}, orig: {} };
     }
