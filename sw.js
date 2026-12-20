@@ -1,5 +1,5 @@
 /* HealKap — сервис-воркер: работает офлайн, но код всегда берёт свежим из сети */
-const SHELL = 'hk-shell-v273', RUNTIME = 'hk-runtime-v3';
+const SHELL = 'hk-shell-v274', RUNTIME = 'hk-runtime-v3';
 const FILES = ['./', 'index.html', 'style.css', 'liquid.css', 'figma.css', 'responsive.css', 'i18n.js', 'app.js', 'e2ee.js', 'messenger.js', 'cabinet.js', 'mypage.js', 'sheets.js', 'schedule.js', 'notifs.js', 'seller.js', 'auth.js', 'liquid.js', 'pwa.js', 'blur.js', 'maint.js', 'haptics.js', 'callsound.js', 'tapguard.js', 'slide.js',
   'assets/manifest.webmanifest', 'assets/icons/icon-192.png', 'assets/icons/icon-512.png', 'assets/icons/login-logo.png'];
 
@@ -33,9 +33,10 @@ self.addEventListener('fetch', e => {
   if (u.origin === location.origin) {
     if (u.pathname.includes('/api/')) return; // ответы API (приложения и панели) не кэшируем: личные данные и всегда свежие
     if (req.mode === 'navigate' && !/^\/(index\.html)?$/.test(u.pathname)) return; // публичные страницы /ник и панель — мимо приложения
+    // Только файлы самого приложения (корень сайта и /assets/). Панель (/garant/, /master/) и публичные страницы (/p/app/)
+    // этот сервис-воркер не трогает: файлы панели не кэшируются, у публичных страниц свои стили.
+    if (!/^\/([^/]*|assets\/.*)$/.test(u.pathname)) return;
     e.respondWith(req.mode === 'navigate' || isCode(u) ? networkFirst(req, SHELL) : staleWhileRevalidate(req, RUNTIME));
-  } else if (/fonts\.(googleapis|gstatic)\.com$/.test(u.hostname)) {
-    e.respondWith(staleWhileRevalidate(req, RUNTIME));
   }
 });
 

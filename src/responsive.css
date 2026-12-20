@@ -141,7 +141,7 @@ html.kbopen,body{overscroll-behavior:none}
 .sheet,.bk{--r1:.5;--r2:.18}
 .bk-backdrop,.att-backdrop{background:rgba(0,0,0,.28)}
 
-.st-row,.pd-seller,.pd-ship>div,.pd-rev,.att-row,.fav-row,.bk-time,.bk-day,.att-docs>*,.set-row-card{
+.st-row,.pd-seller,.pd-ship>div,.pd-rev,.att-row,.fav-row,.bk-time,.bk-day,.att-docs>*{
   position:relative;isolation:isolate;
   background:radial-gradient(130% 100% at var(--lx) var(--ly),rgba(255,255,255,.07),rgba(255,255,255,0) 58%),rgba(255,255,255,.06)!important;
   -webkit-backdrop-filter:blur(4PX) saturate(130%);backdrop-filter:blur(4PX) saturate(130%);
@@ -246,11 +246,6 @@ html.kbopen,body{overscroll-behavior:none}
   -webkit-backdrop-filter:none!important;backdrop-filter:none!important;border:0!important;height:36PX;border-radius:999px;padding:0 14PX;color:rgba(255,255,255,.82);transition:color .3s}
 #cabDocChips .chip::before,#docChips .chip::before,#apptSeg .seg-btn::before{display:none!important}
 #apptSeg .seg-btn.on,#cabDocChips .chip.on,#docChips .chip.on{color:#fff}
-#apptSeg .seg-thumb,#cabDocChips .seg-thumb,#docChips .seg-thumb{position:absolute;z-index:1;left:0;top:4PX;bottom:4PX;border-radius:999px;pointer-events:none;
-  transition:transform .45s cubic-bezier(.3,.9,.3,1),width .45s cubic-bezier(.3,.9,.3,1);
-  background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,.07) 55%,rgba(255,255,255,.12));
-  -webkit-backdrop-filter:blur(8PX) saturate(150%);backdrop-filter:blur(8PX) saturate(150%);
-  box-shadow:0 0 0 1PX rgba(255,255,255,.2),0 6PX 16PX rgba(0,0,0,.35),inset 0 0 0 3PX rgba(255,255,255,.06),inset 0 0 0 4PX rgba(255,255,255,.22),inset 0 6PX 10PX -4PX rgba(255,150,70,.35)}
 
 /* ===== списки строк = одна сгруппированная стеклянная карточка с разделителями (как «Настройки») ===== */
 #attDocs,#recentFiles,#geoPlaces,#cabDocs,#favList,.st-list,.fav-list{
@@ -276,21 +271,21 @@ html.kbopen,body{overscroll-behavior:none}
 #attDocs>.doc-item .sel-dot{right:16PX}
 
 /* без ползунка-кружка: активный пункт просто ярче */
-.tab-thumb,.seg-thumb{display:none!important}
+.tab-thumb{display:none!important}
 #pTabs .tab,#apptSeg .seg-btn,#cabDocChips .chip,#docChips .chip{color:rgba(255,255,255,.5)!important;font-weight:500}
 #pTabs .tab.active,#apptSeg .seg-btn.on,#cabDocChips .chip.on,#docChips .chip.on{color:#fff!important;font-weight:700;text-shadow:0 0 12PX rgba(255,255,255,.35)}
 #pTabs .tab+.tab::after{opacity:.4!important}
 
 /* поиск: бегущие капсулы платных врачей/центров как в ленте; специальности — простой ряд под поиском */
 #screen-search .fixhead .stories{margin-top:0}
-#specChips{margin:10PX -14PX 0;padding:0 14PX 2PX;gap:18PX!important}
+#specChips{margin:10PX -14PX 0;padding:0 14PX 2PX;gap:6PX!important}   /* у каждого пункта свои поля: синяя обводка-ползунок (slide.js) — капсула, а не круг */
 #specChips .chip{background:none!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;border:0!important;
-  padding:6PX 2PX!important;height:auto;color:rgba(255,255,255,.5);font-weight:500;flex:none}
+  padding:6PX 12PX!important;height:auto;color:rgba(255,255,255,.5);font-weight:500;flex:none}
 #specChips .chip::before{display:none!important}
 #specChips .chip.on{color:#fff;font-weight:700;text-shadow:0 0 12PX rgba(255,255,255,.35)}
 
 /* нижнее меню: без капсулы под активным пунктом — активная иконка просто ярче */
-.bottom-nav .lens,.bottom-nav .nav-lens{display:none!important}
+.bottom-nav .lens{display:none!important}
 .bottom-nav button,.bottom-nav button.on{background:none!important;box-shadow:none!important}
 .bottom-nav button{color:rgba(255,255,255,.5)!important}
 .bottom-nav button.on{color:#fff!important;filter:drop-shadow(0 0 6PX rgba(255,255,255,.45))}
@@ -299,7 +294,7 @@ html.kbopen,body{overscroll-behavior:none}
 /* ===== ПРЕДПРОСМОТР: единый материал блоков, как в «Настройках» (прозрачное стекло + тонкий ободок) ===== */
 .sheet,.bk,.att{background:radial-gradient(130% 60% at var(--lx) 0%,rgba(255,255,255,.07),rgba(255,255,255,0) 58%),rgba(12,12,14,.38)!important;
   -webkit-backdrop-filter:blur(26PX) saturate(150%)!important;backdrop-filter:blur(26PX) saturate(150%)!important}
-.st-row,.pd-seller,.pd-ship>div,.pd-rev,.att-row,.fav-row,.bk-time,.bk-day,.att-docs>*,.set-row-card,.frost,.row,.empty,.appt,.review,.ct-seg,.ct-item,.cart-row,.order{
+.st-row,.pd-seller,.pd-ship>div,.pd-rev,.att-row,.fav-row,.bk-time,.bk-day,.att-docs>*,.frost,.row,.empty,.appt,.review,.ct-seg,.ct-item,.cart-row,.order{
   background:radial-gradient(130% 100% at var(--lx) var(--ly),rgba(255,255,255,.1),rgba(255,255,255,0) 58%),rgba(255,255,255,.012)!important;
   -webkit-backdrop-filter:blur(22PX) saturate(150%)!important;backdrop-filter:blur(22PX) saturate(150%)!important;
   box-shadow:0 8PX 30PX rgba(0,0,0,.25)!important}
@@ -611,11 +606,6 @@ html[lang=ar] body *,html[lang=he] body *{unicode-bidi:plaintext}
 .au-sub{margin:10px 0 24px;font-size:15px;line-height:21px;color:var(--sub,rgba(255,255,255,.7))}
 .au-sub b{color:#fff;font-weight:600}
 .au-logo{width:104px;height:104px;margin:0 0 14px -8px;filter:drop-shadow(0 6px 18px rgba(0,0,0,.5))}
-.au-phone{display:flex;align-items:center;gap:12px;height:60px;padding:0 18px;border-radius:25px}
-.au-phone:focus-within{box-shadow:0 0 0 1.5px var(--blue),0 0 22px rgba(var(--hk-accent-rgb),.35)}
-.au-cc{font-size:18px;font-weight:600;white-space:nowrap;padding-right:12px;border-right:1px solid rgba(255,255,255,.2)}
-.au-phone input{flex:1;min-width:0;height:100%;background:none;border:0;outline:0;color:#fff;font:inherit;font-size:20px;font-weight:600;letter-spacing:.5px}
-.au-phone input::placeholder{color:rgba(255,255,255,.35);font-weight:500}
 .au-err{min-height:20px;margin:10px 4px 0;font-size:13px;line-height:18px;color:var(--hk-danger)}
 .au-foot{padding-top:12px}
 .au-cta{display:block;width:100%;height:56px;border-radius:555px;background:var(--blue);color:#fff;font-size:17px;font-weight:600;border:0;box-shadow:none;transition:opacity .2s,transform .15s}
@@ -629,7 +619,6 @@ html[lang=ar] body *,html[lang=he] body *{unicode-bidi:plaintext}
 .au-code input{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;border:0;background:none;color:transparent;caret-color:transparent}
 .au-code.shake{animation:auShake .4s}
 @keyframes auShake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
-.au-timer{margin:16px 0 0;text-align:center;font-size:14px;color:var(--sub,rgba(255,255,255,.65))}
 .au-link{display:block;margin:10px auto 0;padding:8px 14px;font-size:15px;font-weight:510;color:var(--blue);background:none;border:0;text-align:center}
 .au-link:disabled{color:var(--sub,rgba(255,255,255,.55))}
 
@@ -675,7 +664,6 @@ html[lang=ar] body *,html[lang=he] body *{unicode-bidi:plaintext}
 .au-agree input:checked+i::after{content:"";width:6px;height:11px;border:solid #fff;border-width:0 2.2px 2.2px 0;transform:rotate(45deg) translate(-1px,-1px)}
 .au-mail{width:96px;height:96px;border-radius:50%;display:grid;place-items:center;margin-bottom:22px;background:rgba(var(--hk-accent-rgb),.18);color:var(--blue);box-shadow:0 0 30px rgba(var(--hk-accent-rgb),.3)}
 .au-mail svg{width:44px;height:44px}
-.au-mail.ok{background:rgba(var(--hk-green-rgb),.18);color:var(--hk-green);box-shadow:0 0 30px rgba(var(--hk-green-rgb),.3)}
 .au-center .au-sub{max-width:300px}
 .au-center .au-sub b{overflow-wrap:anywhere}
 html:not([data-auth]) .bottom-nav{}
@@ -701,7 +689,6 @@ html:not([data-auth]) .bottom-nav{}
 .au-step[data-step=code] .au-body{padding-top:56px}
 #auFace{margin-top:12px;display:flex;align-items:center;justify-content:center;gap:10px}
 #auFace[hidden]{display:none}
-.au-fid{width:24px;height:24px}
 .screen:not(.active) svg.badge,[aria-hidden="true"] svg.badge,.bk:not(.open) svg.badge,.sheet:not(.open) svg.badge{pointer-events:none}
 .lk{z-index:140}
 .lk-body{height:100%;display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top) + 40px) 24px calc(env(safe-area-inset-bottom) + 20px);text-align:center;color:#fff}
@@ -1817,7 +1804,8 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .bk-head>#bkClose{order:-
 /* закреплённая шапка экрана: сплошной чёрный (без фото), под ней уходит список */
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5):not(.platform-photo) .fixhead{background:#000;border-image:linear-gradient(#000 0 0) fill 0/0/0 60PX}
 /* всплывающие подсказки и меню */
-html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.toast){background:rgba(0,0,0,.8)!important;box-shadow:none!important}
+/* #toast в списке: правило выше со списком блоков содержит ID (#attDocs и т. п.) и иначе перебивает заливку — уведомление становилось прозрачным */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(#toast,.toast){background:rgba(0,0,0,.8)!important;box-shadow:none!important}
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(#cabDocChips,#docChips) .chip.on{box-shadow:inset 0 0 0 1.5PX var(--hk-accent)!important;border-radius:999PX}
 /* подсказка «Изменения проверяет модератор» (и другие подсказки анкеты) — только текст, без блока и значка */
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .pi-note{background:none!important;border:0!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;padding:0 4PX!important;text-align:center!important;justify-content:center}

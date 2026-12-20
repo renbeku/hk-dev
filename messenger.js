@@ -436,13 +436,11 @@
   $('shClose') && $('shClose').addEventListener('click', () => { if (linkAsk) { linkSeen.delete(linkAsk.id); linkAsk = null; } }, true);
   E2.on(() => { if (active && active.srv && current === 'chat') renderChat(false); });
   const isSrv = () => !!(active && active.srv);
-  window.hkOpenChatWith = d => openServerChat(d);
   // Чат с человеком по его id (например, с продавцом или покупателем из маркетплейса).
   window.hkChatWithUser = (uid, name, avatar) => {
     if (!DOCS.find(d => d.uid === uid) && !PEERS[uid]) { const nm = H(name || 'Пользователь'); PEERS[uid] = { id: hashId(uid), uid, verified: false, celebrity: false, short: nm.split(/\s+/).slice(0, 2).join(' ') || nm, full: nm, photo: avatar || undefined }; }
     return openServerChat({ uid });
   };
-  window.hkLoadChats = loadChats;
 
 
   /* Видео как рилсы (лента и сообщения): само играет без звука, когда видно на экране, по кругу; ушло с экрана — пауза.
@@ -453,7 +451,6 @@
   const FS_I = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
   // Кнопки поверх видео: «воспроизвести» по центру (видно, пока видео стоит), «на весь экран» внизу слева, звук внизу справа.
   const REEL_BTNS = `<button class="reel-play" aria-label="Воспроизвести">${PLAY_I}</button><button class="reel-fs" aria-label="На весь экран">${FS_I}</button><button class="reel-snd" aria-label="Включить звук"></button>`;
-  window.HK_REEL_BTNS = REEL_BTNS;
   // Выбор звука запоминаем, как в Instagram: включили однажды — следующие видео тоже со звуком, и после перезапуска.
   let reelSound = (() => { try { return localStorage.getItem('hk_reel_snd') === '1'; } catch (_) { return false; } })();
   const reelSetSound = on => { reelSound = on; try { localStorage.setItem('hk_reel_snd', on ? '1' : '0'); } catch (_) { } };
@@ -1960,7 +1957,6 @@
     }
     b.classList.toggle('active', turnOn);
   }
-  window.hkCheckUserCall = ucCheck;
   window.hkCheckCall = hkCheckCall;
   window.hkHasChat = () => !!chatOf('hk');
   window.openHKChat = () => { if (chatOf('hk')) openChat('hk'); };

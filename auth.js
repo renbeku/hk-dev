@@ -1,19 +1,13 @@
-/* HealKap — вход по номеру телефона, регистрация, подтверждение email (сейчас — вход по логину и паролю на сервере) */
+/* HealKap — вход по логину и паролю, второй шаг (2FA), регистрация, Face ID и код-пароль. Аккаунты — на сервере. */
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
   const LS = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (_) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} } };
-  const DEMO_CODE = '123456', CODE_TTL = 300, RESEND = 60, MAX_TRIES = 5;
-  /* Упрощённая регистрация, пока не подключена отправка SMS и писем: шаги «код из SMS» и «подтверждение email»
-     пропускаются. Когда провайдеры будут подключены, поставьте true — шаги вернутся без других правок. */
-  const SMS_CODE_ON = false, EMAIL_CONFIRM_ON = false;
-  /* Способ входа: 'login' — логин и пароль (пока нет SMS), 'phone' — номер телефона (и код из SMS, если SMS_CODE_ON).
-     Аккаунты с логином хранятся под ключом '@логин', с телефоном — под номером. Пароль хранится только как хеш PBKDF2. */
-  const AUTH_MODE = 'login', BYLOGIN = AUTH_MODE === 'login', START = BYLOGIN ? 'login' : 'phone';
-  const LOGIN_RE = /^[A-Za-z0-9_]{3,16}$/, PW_MIN = 8;
-  // Пароль: от 8 символов, только латинские буквы и цифры, обязательно хотя бы одна цифра и одна заглавная буква.
+  /* Копия профиля на устройстве хранится под ключом '@логин' (hk_accts, hk_session). Пароль на устройстве не хранится. */
+  const LOGIN_RE = /^[A-Za-z0-9][A-Za-z0-9_]{2,15}$/, PW_MIN = 8;
+  // Пароль: от 8 символов, латинские буквы, цифры и знаки (без пробела), обязательно хотя бы одна цифра и одна заглавная буква.
   const PW_RULES = [['len', v => v.length >= PW_MIN], ['up', v => /[A-Z]/.test(v)], ['dig', v => /[0-9]/.test(v)]];
-  const pwProblem = v => v.length < PW_MIN ? 'Пароль: не короче 8 символов' : /[^A-Za-z0-9]/.test(v) ? 'Пароль: только латинские буквы и цифры' : !/[A-Z]/.test(v) ? 'Пароль: нужна хотя бы одна заглавная латинская буква' : !/[0-9]/.test(v) ? 'Пароль: нужна хотя бы одна цифра' : '';
+  const pwProblem = v => v.length < PW_MIN ? 'Пароль: не короче 8 символов' : /[^!-~]/.test(v) ? 'Пароль: только латинские буквы, цифры и знаки, без пробелов' : !/[A-Z]/.test(v) ? 'Пароль: нужна хотя бы одна заглавная латинская буква' : !/[0-9]/.test(v) ? 'Пароль: нужна хотя бы одна цифра' : '';
   /* Сервер: вход и регистрация по логину идут через API (аккаунты хранятся на сервере и видны в панели).
      На устройстве остаётся только копия профиля для показа. Пароль на устройстве не хранится. */
   const api = async (method, url, body) => {
@@ -42,7 +36,6 @@
       if (!r.ok) return null; const j = await r.json(); return j.pending ? 'pending' : j.url;
     } catch (_) { return null; }
   };
-  window.hkSaveProfile = () => saveFromPatient();
   // Логин сменили (одобрена заявка или правка администрацией): копия профиля и сеанс переезжают под новый логин.
   const moveSession = a => {
     const cur = LS.get('hk_session'); if (!cur || cur === a.phone) return;
@@ -52,14 +45,10 @@
   const CITIES = ['Ереван', 'Гюмри', 'Ванадзор', 'Вагаршапат', 'Абовян', 'Капан', 'Раздан', 'Армавир', 'Гавар', 'Артик', 'Чаренцаван', 'Севан', 'Масис', 'Арташат', 'Иджеван', 'Горис', 'Ашдарак', 'Дилижан', 'Джермук'];
   const NAME_RE = /^[A-Za-z]+(?:[ '\-][A-Za-z]+)*$/;
   const ageOk = dt => { const lim = new Date(); lim.setFullYear(lim.getFullYear() - 14); return dt <= lim; };
-  window.hkName = { re: NAME_RE, ageOk };
   const accts = () => LS.get('hk_accts', {}); // демо-аккаунта больше нет: только зарегистрированные
   const saveAcct = a => { const all = LS.get('hk_accts', {}); all[a.phone] = a; LS.set('hk_accts', all); };
   const fmt = d => d.slice(0, 2) + (d.length > 2 ? ' ' + d.slice(2, 5) : '') + (d.length > 5 ? ' ' + d.slice(5, 8) : '');
   const full = d => '+374 ' + fmt(d);
-  const emailKey = e => { e = e.trim().toLowerCase(); const [u, h] = e.split('@'); if (h === 'gmail.com' || h === 'googlemail.com') return u.split('+')[0].replace(/\./g, '') + '@gmail.com'; return u.split('+')[0] + '@' + h; };
-  const emailTaken = (e, except) => Object.values(accts()).some(a => a.phone !== except && emailKey(a.email) === emailKey(e));
-  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const toast = t => { const el = $('toast'); if (!el) return; el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2400); };
   const lang = () => window.HK_LANG || 'ru';
   // Тактильный отклик (haptics.js): Taptic Engine на iPhone, вибрация на Android.
@@ -92,7 +81,7 @@
   const LANGBTN = '<button class="au-lang glass" id="auLang" type="button" aria-label="Language"><svg><use href="#i-globe"/></svg><span id="auLangName" data-no-i18n></span></button>';
   layer.innerHTML = `
   <div class="au-step" data-step="login">
-    ${BYLOGIN ? LANGBTN : ''}
+    ${LANGBTN}
     <div class="au-body">
       <img class="au-logo" src="assets/icons/login-logo.png" alt="HealKap">
       <h1>Вход в HealKap</h1>
@@ -121,45 +110,17 @@
       <button class="au-link" data-au="toLogin">Отмена</button>
     </div>
   </div>
-  <div class="au-step" data-step="phone">
-    ${BYLOGIN ? '' : LANGBTN}
-    <div class="au-body">
-      <img class="au-logo" src="assets/icons/login-logo.png" alt="HealKap">
-      <h1>Вход в HealKap</h1>
-      <p class="au-sub">${SMS_CODE_ON ? 'Введите номер телефона. Мы отправим код подтверждения в SMS.' : 'Введите номер телефона, чтобы войти или зарегистрироваться.'}</p>
-      <label class="au-phone frost">
-        <span class="au-cc">🇦🇲 +374</span>
-        <input id="auPhone" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="77 123 456" aria-label="Номер телефона">
-      </label>
-      <p class="au-err" id="auPhoneErr" role="alert"></p>
-      <button class="au-cta" id="auSend" disabled>${SMS_CODE_ON ? 'Получить код' : 'Продолжить'}</button>
-    </div>
-    <div class="au-foot">
-      <p class="au-fine">Продолжая, вы соглашаетесь с условиями использования и политикой конфиденциальности.</p>
-    </div>
-  </div>
-  <div class="au-step" data-step="code">
-    <div class="au-body">
-      <h1>Введите код</h1>
-      <p class="au-sub">Код из 6 цифр отправлен на <b id="auTo"></b></p>
-      <div class="au-code" id="auCells">${'<i class="glass"></i>'.repeat(6)}<input id="auCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Код из SMS"></div>
-      <p class="au-err" id="auCodeErr" role="alert"></p>
-      <p class="au-timer" id="auTimer"></p>
-      <button class="au-link" id="auResend" hidden>Отправить код ещё раз</button>
-      <button class="au-link" data-au="toPhone">Изменить номер</button>
-    </div>
-  </div>
   <div class="au-step au-scroll" data-step="reg">
     <div class="au-body">
       <h1>Регистрация</h1>
-      <p class="au-sub" id="auRegSub">${BYLOGIN ? 'Придумайте логин и пароль и расскажите немного о себе.' : `Расскажите немного о себе. Номер <b id="auRegPhone"></b>${SMS_CODE_ON ? ' подтверждён.' : ''}`}</p>
-      ${BYLOGIN ? `<div class="au-seg au-role" role="radiogroup" aria-label="Тип аккаунта"><button type="button" data-role="patient" class="on">Пациент</button><button type="button" data-role="doctor">Врач</button><button type="button" data-role="clinic">Медцентр</button></div>` : ''}
+      <p class="au-sub" id="auRegSub">Придумайте логин и пароль и расскажите немного о себе.</p>
+      <div class="au-seg au-role" role="radiogroup" aria-label="Тип аккаунта"><button type="button" data-role="patient" class="on">Пациент</button><button type="button" data-role="doctor">Врач</button><button type="button" data-role="clinic">Медцентр</button></div>
       <form class="pi frost au-form" id="auForm" novalidate>
-        ${BYLOGIN ? `<label class="pi-row pi-nick"><span>Логин</span><input name="login" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Латиница, цифры и _, от 3 до 16 символов" maxlength="16"><i class="au-nick" id="auNick" hidden></i><small class="au-nick-msg" id="auNickMsg" hidden>Этот логин уже занят</small></label>
-        <label class="pi-row"><span>Пароль</span><input name="pw" type="password" autocomplete="new-password" placeholder="Латиница и цифры" maxlength="64"><span class="au-rules" id="auPwRules"><i data-r="len">8+ символов</i><i data-r="up">Заглавная буква</i><i data-r="dig">Цифра</i></span></label>
+        <label class="pi-row pi-nick"><span>Логин</span><input name="login" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Латиница, цифры и _, от 3 до 16 символов" maxlength="16"><i class="au-nick" id="auNick" hidden></i><small class="au-nick-msg" id="auNickMsg" hidden>Этот логин уже занят</small></label>
+        <label class="pi-row"><span>Пароль</span><input name="pw" type="password" autocomplete="new-password" placeholder="Латиница, цифры и знаки" maxlength="64"><span class="au-rules" id="auPwRules"><i data-r="len">8+ символов</i><i data-r="up">Заглавная буква</i><i data-r="dig">Цифра</i></span></label>
         <label class="pi-row"><span>Повторите пароль</span><input name="pw2" type="password" autocomplete="new-password" placeholder="Ещё раз" maxlength="64"></label>
         <label class="pi-row"><span>Номер телефона</span><input name="tel" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="Необязательно"></label>
-        <label class="pi-row" data-for="clinic"><span>Название медцентра</span><input name="clinicName" autocomplete="organization" placeholder="Как на вывеске"></label>` : ''}
+        <label class="pi-row" data-for="clinic"><span>Название медцентра</span><input name="clinicName" autocomplete="organization" placeholder="Как на вывеске"></label>
         <label class="pi-row" data-for="patient doctor"><span>Фамилия</span><input name="last" autocomplete="family-name" placeholder="Только латинские буквы" required></label>
         <label class="pi-row" data-for="patient doctor"><span>Имя</span><input name="first" autocomplete="given-name" placeholder="Только латинские буквы" required></label>
         <label class="pi-row" data-for="patient doctor"><span>Отчество</span><input name="mid" autocomplete="additional-name" placeholder="Если есть, латиницей"></label>
@@ -185,7 +146,7 @@
       <label class="au-agree"><input type="checkbox" id="auAgree"><i></i><span>Я согласен(на) на обработку персональных данных</span></label>
       <p class="au-err" id="auRegErr" role="alert"></p>
       <button class="au-cta" id="auReg">Зарегистрироваться</button>
-      ${BYLOGIN ? '<button class="au-link" data-au="toLogin">Уже есть аккаунт? Войти</button>' : SMS_CODE_ON ? '' : '<button class="au-link" data-au="toPhone">Изменить номер</button>'}
+      <button class="au-link" data-au="toLogin">Уже есть аккаунт? Войти</button>
     </div>
   </div>
   <div class="au-step" data-step="wait">
@@ -196,18 +157,8 @@
     </div>
     <div class="au-foot"><button class="au-cta" data-au="toLogin">Понятно</button></div>
   </div>
-  <div class="au-step" data-step="mail">
-    <div class="au-body au-center">
-      <span class="au-mail" id="auMailIco"><svg><use href="#i-mail"/></svg></span>
-      <h1 id="auMailTitle">Проверьте почту</h1>
-      <p class="au-sub" id="auMailSub"></p>
-      <a class="au-link" id="auOpenMail" href="mailto:">Открыть почту</a>
-      <button class="au-link" id="auMailResend">Отправить письмо ещё раз</button>
-    </div>
-    <div class="au-foot"><button class="au-cta" id="auGo">Продолжить</button></div>
-  </div>`;
+`;
   document.getElementById('phone').appendChild(layer);
-  if (!document.getElementById('i-mail')) document.querySelector('svg defs, svg').insertAdjacentHTML('beforeend', '<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.6 4.6L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-mail" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="3.2"/><path d="M4.5 8l7.5 5.5L19.5 8"/></g></symbol>');
 
   /* ---------- язык на экране входа (по умолчанию — язык системы телефона) ---------- */
   const LG = window.HK_LANGS || [['en', 'English', 'English']];
@@ -231,57 +182,15 @@
     inp.classList.add('has-eye'); inp.insertAdjacentElement('afterend', b); inp.parentElement.classList.add('pi-pw');
   });
   const steps = {}; layer.querySelectorAll('.au-step').forEach(s => steps[s.dataset.step] = s);
-  let cur = 'phone';
-  function go(n) { cur = n; Object.entries(steps).forEach(([k, el]) => el.classList.toggle('on', k === n)); const f = { phone: 'auPhone', code: 'auCode' }[n]; if (n === 'login') setTimeout(() => $('auLoginForm').elements.login.focus({ preventScroll: true }), 360); if (f) setTimeout(() => $(f).focus({ preventScroll: true }), 350); }
+  let cur = 'login';
+  function go(n) { cur = n; Object.entries(steps).forEach(([k, el]) => el.classList.toggle('on', k === n)); if (n === 'login') setTimeout(() => $('auLoginForm').elements.login.focus({ preventScroll: true }), 360); }
 
-  /* ---------- шаг 1: телефон ---------- */
-  let phone = '';
-  const ph = $('auPhone');
-  ph.addEventListener('input', () => {
-    let d = ph.value.replace(/\D/g, ''); if (d.startsWith('374') && d.length > 8) d = d.slice(3); d = d.replace(/^0+/, '').slice(0, 8);
-    ph.value = fmt(d); phone = d; $('auSend').disabled = d.length !== 8; $('auPhoneErr').textContent = '';
-  });
-  $('auSend').addEventListener('click', () => { if (phone.length === 8) sendCode(); });
-  ph.addEventListener('keydown', e => { if (e.key === 'Enter' && phone.length === 8) sendCode(); });
-
-  /* ---------- шаг 2: код ---------- */
-  let sentAt = 0, tries = 0, tick = null, locked = false;
-  function sendCode() {
-    if (!SMS_CODE_ON) { const a = accts()[phone]; if (a) login(a); else openReg(); return; } // без кода из SMS: сразу вход или регистрация
-    sentAt = Date.now(); tries = 0; locked = false; $('auTo').textContent = full(phone);
-    $('auCode').value = ''; paint(); $('auCodeErr').textContent = ''; go('code'); startTimer();
-  }
-  function startTimer() {
-    clearInterval(tick); $('auResend').hidden = true; $('auTimer').hidden = false;
-    const upd = () => { const left = RESEND - Math.floor((Date.now() - sentAt) / 1000); if (left <= 0) { clearInterval(tick); $('auTimer').hidden = true; $('auResend').hidden = false; } else $('auTimer').textContent = 'Отправить ещё раз можно через 0:' + String(left).padStart(2, '0'); };
-    upd(); tick = setInterval(upd, 500);
-  }
-  function paint() {
-    const v = $('auCode').value, cs = $('auCells').children;
-    for (let i = 0; i < 6; i++) { cs[i].textContent = v[i] || ''; cs[i].classList.toggle('act', i === Math.min(v.length, 5) && !locked); cs[i].classList.toggle('full', !!v[i]); }
-  }
-  $('auCode').addEventListener('input', e => {
-    e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); paint(); $('auCodeErr').textContent = '';
-    if (e.target.value.length === 6) setTimeout(check, 120);
-  });
-  function check() {
-    if (locked) return;
-    const v = $('auCode').value;
-    if (Date.now() - sentAt > CODE_TTL * 1000) { $('auCodeErr').textContent = 'Код устарел. Запросите новый.'; return; }
-    if (v === DEMO_CODE) { clearInterval(tick); const a = accts()[phone]; if (a) login(a); else openReg(); return; }
-    tries++; hap('error'); $('auCells').classList.remove('shake'); void $('auCells').offsetWidth; $('auCells').classList.add('shake');
-    $('auCode').value = ''; paint();
-    if (tries >= MAX_TRIES) { locked = true; $('auCodeErr').textContent = 'Слишком много попыток. Запросите новый код.'; $('auResend').hidden = false; $('auTimer').hidden = true; clearInterval(tick); }
-    else $('auCodeErr').textContent = 'Неверный код. Осталось попыток: ' + (MAX_TRIES - tries);
-  }
-  $('auResend').addEventListener('click', () => { sendCode(); toast('Код отправлен повторно'); });
   let sw0 = null;
   layer.addEventListener('touchstart', e => { e.stopPropagation(); const t = e.touches[0]; sw0 = t.clientX - layer.getBoundingClientRect().left < 44 ? { x: t.clientX, y: t.clientY } : null; }, { passive: true });
-  layer.addEventListener('touchend', e => { if (!sw0) return; const t = e.changedTouches[0]; const dx = t.clientX - sw0.x, dy = Math.abs(t.clientY - sw0.y); sw0 = null; if (dx > 70 && dy < 60 && (cur === 'code' || cur === 'reg')) { clearInterval(tick); go(START); } }, { passive: true });
+  layer.addEventListener('touchend', e => { if (!sw0) return; const t = e.changedTouches[0]; const dx = t.clientX - sw0.x, dy = Math.abs(t.clientY - sw0.y); sw0 = null; if (dx > 70 && dy < 60 && cur === 'reg') go('login'); }, { passive: true });
   layer.addEventListener('click', e => {
     const b = e.target.closest('[data-au]'); if (!b) return;
-    if (b.dataset.au === 'toPhone') { clearInterval(tick); go('phone'); }
-    else if (b.dataset.au === 'toReg') openReg();
+    if (b.dataset.au === 'toReg') openReg();
     else if (b.dataset.au === 'toLogin') go('login');
   });
 
@@ -388,7 +297,7 @@
   }
   $('auCapNew').addEventListener('click', newCaptcha);
   $('auCap').addEventListener('input', e => { const c = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c !== e.target.value) e.target.value = c; });
-  function openReg() { if ($('auRegPhone')) $('auRegPhone').textContent = full(phone); $('auRegErr').textContent = ''; steps.reg.scrollTop = 0; newCaptcha(); go('reg'); }
+  function openReg() { $('auRegErr').textContent = ''; steps.reg.scrollTop = 0; newCaptcha(); go('reg'); }
   function regErr(t, el) { $('auRegErr').textContent = t; if (t) hap('error'); if (el) el.focus && el.focus(); }
   F.elements.login && F.elements.login.addEventListener('input', e => { const c = e.target.value.replace(/[^A-Za-z0-9_]/g, '').slice(0, 16); if (c !== e.target.value) e.target.value = c; checkNick(); });
   /* Свободен ли логин: зелёная галочка — свободен, красный знак — занят. Проверка через 0,4 с после последней буквы. */
@@ -415,7 +324,7 @@
   }
   // Пароль: лишние символы не вводятся, подсказки под полем загораются по мере выполнения правил.
   if (F.elements.pw) {
-    ['pw', 'pw2'].forEach(k => F.elements[k].addEventListener('input', e => { const c = e.target.value.replace(/[^A-Za-z0-9]/g, ''); if (c !== e.target.value) { e.target.value = c; regErr('В пароле можно только латинские буквы и цифры'); } }));
+    ['pw', 'pw2'].forEach(k => F.elements[k].addEventListener('input', e => { const c = e.target.value.replace(/[^!-~]/g, ''); if (c !== e.target.value) { e.target.value = c; regErr('В пароле можно латинские буквы, цифры и знаки, без пробелов'); } }));
     const paintRules = () => { const v = F.elements.pw.value; PW_RULES.forEach(([k, ok]) => $('auPwRules').querySelector(`[data-r=${k}]`).classList.toggle('ok', ok(v))); };
     F.elements.pw.addEventListener('input', paintRules); paintRules();
   }
@@ -424,15 +333,12 @@
     if (regBusy) return;
     const v = k => F.elements[k].value.trim();
     let tel = '';
-    if (BYLOGIN) {
-      if (!LOGIN_RE.test(v('login'))) return regErr('Логин: от 3 до 16 символов: латинские буквы, цифры и _', F.elements.login);
-      if (nickTaken) return regErr('Этот логин уже занят', F.elements.login);
-      if (pwProblem(F.elements.pw.value)) return regErr(pwProblem(F.elements.pw.value), F.elements.pw);
-      if (F.elements.pw.value !== F.elements.pw2.value) return regErr('Пароли не совпадают', F.elements.pw2);
-      tel = v('tel').replace(/\D/g, ''); if (tel.startsWith('374') && tel.length > 8) tel = tel.slice(3); tel = tel.replace(/^0+/, '');
-      if (tel && tel.length !== 8) return regErr('Проверьте номер телефона', F.elements.tel);
-      phone = '@' + v('login');
-    }
+    if (!LOGIN_RE.test(v('login'))) return regErr('Логин: от 3 до 16 символов: латинские буквы, цифры и _, начинается с буквы или цифры', F.elements.login);
+    if (nickTaken) return regErr('Этот логин уже занят', F.elements.login);
+    if (pwProblem(F.elements.pw.value)) return regErr(pwProblem(F.elements.pw.value), F.elements.pw);
+    if (F.elements.pw.value !== F.elements.pw2.value) return regErr('Пароли не совпадают', F.elements.pw2);
+    tel = v('tel').replace(/\D/g, ''); if (tel.startsWith('374') && tel.length > 8) tel = tel.slice(3); tel = tel.replace(/^0+/, '');
+    if (tel && tel.length !== 8) return regErr('Проверьте номер телефона', F.elements.tel);
     if (role === 'clinic') {
       if (v('clinicName').length < 2) return regErr('Укажите название медцентра', F.elements.clinicName);
       if (/[<>{}\[\]\\]/.test(v('clinicName'))) return regErr('Название: без символов < > { } [ ] \\', F.elements.clinicName);
@@ -447,7 +353,7 @@
       if (!d || !m || !y || dt.getDate() !== d || dt.getMonth() !== m - 1 || dt > new Date()) return regErr('Проверьте дату рождения');
       if (!ageOk(dt)) return regErr('Регистрация доступна с 14 лет');
       if (!sex) return regErr('Выберите пол');
-    } else if (BYLOGIN && !tel) return regErr('Укажите номер телефона: по нему модератор свяжется с вами', F.elements.tel);
+    } else if (!tel) return regErr('Укажите номер телефона: по нему модератор свяжется с вами', F.elements.tel);
     if (role === 'doctor') {
       // Врач регистрируется только с 18 лет. Дату рождения потом изменить нельзя.
       if (!d || !m || !y || dt.getDate() !== d || dt.getMonth() !== m - 1 || dt > new Date()) return regErr('Укажите дату рождения');
@@ -462,71 +368,41 @@
     if (role === 'clinic' && v('address').length < 3) return regErr('Укажите адрес медцентра', F.elements.address);
     if (!v('city')) return regErr('Выберите город', F.elements.city);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v('email'))) return regErr('Укажите корректный email', F.elements.email);
-    if (!BYLOGIN && emailTaken(v('email'), phone)) return regErr('Этот email уже зарегистрирован. Войдите по номеру телефона, привязанному к нему.', F.elements.email);
-    if (!BYLOGIN && accts()[phone]) return regErr('На этот номер уже зарегистрирован аккаунт');
     if (!$('auAgree').checked) return regErr('Нужно согласие на обработку персональных данных');
-    if (BYLOGIN && !$('auCap').value.trim()) return regErr('Введите символы с картинки', $('auCap'));
-    const a = { phone, last: v('last'), first: v('first'), mid: v('mid'), birth: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, sex, country: 'Армения', city: v('city'), email: v('email'), emailOk: false, token: Math.random().toString(36).slice(2) + Date.now().toString(36), photo: null };
-    if (BYLOGIN) {
-      if (window.hkPushAsk) window.hkPushAsk(); // новому аккаунту уведомления и виброотклик включены сразу
-      try { localStorage.setItem('hk_haptics', '1'); } catch (_) {}
-      regBusy = true; $('auReg').disabled = true; let r;
-      const body = { role, login: v('login'), password: F.elements.pw.value, city: a.city, email: a.email, phone: tel ? '+374' + tel : '', captchaId: capId || undefined, captchaAnswer: $('auCap').value.trim() || undefined };
-      if (role === 'patient') Object.assign(body, { last: a.last, first: a.first, mid: a.mid, birth: a.birth, sex });
-      else if (role === 'doctor') Object.assign(body, { last: a.last, first: a.first, mid: a.mid, birth: a.birth, specialty: spec, ...(exp ? { experience: +exp } : {}), license: v('license'), about: v('about') });
-      else Object.assign(body, { clinicName: v('clinicName'), address: v('address'), contact: v('contact'), license: v('license'), about: v('about') });
-      try { r = await api('POST', '/app/auth/register', body); }
-      finally { regBusy = false; $('auReg').disabled = false; }
-      if (r.status === 200 && r.json.pending) {
-        F.elements.pw.value = F.elements.pw2.value = ''; newCaptcha();
-        $('auWaitSub').textContent = (role === 'clinic' ? 'Заявка медцентра' : 'Заявка врача') + ' передана модератору HealKap. После проверки вы сможете войти с логином «' + body.login + '» и своим паролем. Модератор может позвонить по указанному номеру.';
-        hap('success'); go('wait'); return;
-      }
-      if (r.status !== 200 || !r.json.me) {
-        const e = r.json.error;
-        newCaptcha();
-        if (e === 'captcha_failed' || e === 'captcha_required') return regErr('Неверные символы с картинки. Введите символы с новой картинки', $('auCap'));
-        if (e === 'login_reserved') { nickState('taken'); return regErr('Это служебное слово, выберите другой логин', F.elements.login); }
-        if (e === 'login_taken') { nickState('taken'); return regErr('Этот логин уже занят', F.elements.login); }
-        if (e === 'email_taken') return regErr('Этот email уже зарегистрирован', F.elements.email);
-        if (e === 'phone_taken') return regErr('Этот номер телефона уже зарегистрирован', F.elements.tel);
-        if (e === 'bad_birth') return regErr('Проверьте дату рождения');
-        if (e === 'bad_birth_doctor') return regErr('Врач может зарегистрироваться только с 18 лет');
-        if (e === 'registration_disabled') return regErr('Регистрация временно закрыта');
-        if (r.status === 400) return regErr('Проверьте данные анкеты');
-        return regErr(apiErr(r));
-      }
-      F.elements.pw.value = F.elements.pw2.value = '';
-      hap('success'); const s2 = fromMe(r.json.me, { email: a.email, tel }); saveAcct(s2); pending = s2; login(s2, true); toast('Добро пожаловать в HealKap'); return;
+    if (!$('auCap').value.trim()) return regErr('Введите символы с картинки', $('auCap'));
+    const a = { last: v('last'), first: v('first'), mid: v('mid'), birth: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, sex, country: 'Армения', city: v('city'), email: v('email') };
+    if (window.hkPushAsk) window.hkPushAsk(); // новому аккаунту уведомления и виброотклик включены сразу
+    try { localStorage.setItem('hk_haptics', '1'); } catch (_) {}
+    regBusy = true; $('auReg').disabled = true; let r;
+    const body = { role, login: v('login'), password: F.elements.pw.value, city: a.city, email: a.email, phone: tel ? '+374' + tel : '', captchaId: capId || undefined, captchaAnswer: $('auCap').value.trim() || undefined };
+    if (role === 'patient') Object.assign(body, { last: a.last, first: a.first, mid: a.mid, birth: a.birth, sex });
+    else if (role === 'doctor') Object.assign(body, { last: a.last, first: a.first, mid: a.mid, birth: a.birth, specialty: spec, ...(exp ? { experience: +exp } : {}), license: v('license'), about: v('about') });
+    else Object.assign(body, { clinicName: v('clinicName'), address: v('address'), contact: v('contact'), license: v('license'), about: v('about') });
+    try { r = await api('POST', '/app/auth/register', body); }
+    finally { regBusy = false; $('auReg').disabled = false; }
+    if (r.status === 200 && r.json.pending) {
+      F.elements.pw.value = F.elements.pw2.value = ''; newCaptcha();
+      $('auWaitSub').textContent = (role === 'clinic' ? 'Заявка медцентра' : 'Заявка врача') + ' передана модератору HealKap. После проверки вы сможете войти с логином «' + body.login + '» и своим паролем. Модератор может позвонить по указанному номеру.';
+      hap('success'); go('wait'); return;
     }
-    if (!EMAIL_CONFIRM_ON) { a.emailOk = true; delete a.token; saveAcct(a); pending = a; login(a, true); toast('Добро пожаловать в HealKap'); return; } // без письма: email считается подтверждённым
-    saveAcct(a); pending = a; showMail(a);
+    if (r.status !== 200 || !r.json.me) {
+      const e = r.json.error;
+      newCaptcha();
+      if (e === 'captcha_failed' || e === 'captcha_required') return regErr('Неверные символы с картинки. Введите символы с новой картинки', $('auCap'));
+      if (e === 'login_reserved') { nickState('taken'); return regErr('Это служебное слово, выберите другой логин', F.elements.login); }
+      if (e === 'login_taken') { nickState('taken'); return regErr('Этот логин уже занят', F.elements.login); }
+      if (e === 'email_taken') return regErr('Этот email уже зарегистрирован', F.elements.email);
+      if (e === 'phone_taken') return regErr('Этот номер телефона уже зарегистрирован', F.elements.tel);
+      if (e === 'bad_birth') return regErr('Проверьте дату рождения');
+      if (e === 'bad_birth_doctor') return regErr('Врач может зарегистрироваться только с 18 лет');
+      if (e === 'registration_disabled') return regErr('Регистрация временно закрыта');
+      if (r.status === 400) return regErr('Проверьте данные анкеты');
+      return regErr(apiErr(r));
+    }
+    F.elements.pw.value = F.elements.pw2.value = '';
+    hap('success'); const s2 = fromMe(r.json.me, { email: a.email, tel }); saveAcct(s2); login(s2, true); toast('Добро пожаловать в HealKap'); return;
   });
 
-  /* ---------- шаг 4: подтверждение email ---------- */
-  let pending = null, mailAt = 0, mailTick = null;
-  function showMail(a) {
-    $('auMailTitle').textContent = a.emailOk ? 'Email подтверждён' : 'Проверьте почту';
-    $('auMailSub').innerHTML = a.emailOk ? 'Адрес <b>' + esc(a.email) + '</b> подтверждён. Можно пользоваться HealKap.' : 'Мы отправили ссылку для подтверждения на <b>' + esc(a.email) + '</b>. Перейдите по ней, и адрес подтвердится автоматически.';
-    $('auOpenMail').hidden = $('auMailResend').hidden = a.emailOk;
-    $('auMailIco').classList.toggle('ok', !!a.emailOk);
-    $('auMailIco').innerHTML = a.emailOk ? '<svg><use href="#i-check"/></svg>' : '<svg><use href="#i-mail"/></svg>';
-    $('auGo').textContent = a.emailOk ? 'Начать' : 'Продолжить';
-    $('auOpenMail').href = 'mailto:' + a.email;
-    if (!a.emailOk && !mailAt) mailAt = Date.now(), resendTimer();
-    go('mail');
-  }
-  function resendTimer() {
-    clearInterval(mailTick); const b = $('auMailResend'); b.disabled = true;
-    const upd = () => { const left = RESEND - Math.floor((Date.now() - mailAt) / 1000); if (left <= 0) { clearInterval(mailTick); b.disabled = false; b.textContent = 'Отправить письмо ещё раз'; } else b.textContent = 'Отправить ещё раз через 0:' + String(left).padStart(2, '0'); };
-    upd(); mailTick = setInterval(upd, 500);
-  }
-  $('auMailResend').addEventListener('click', () => { mailAt = Date.now(); resendTimer(); toast('Письмо отправлено повторно'); });
-  function confirmEmail(token) {
-    const all = accts(); const a = Object.values(all).find(x => x.token && x.token === token); if (!a) return false;
-    a.emailOk = true; delete a.token; saveAcct(a); if (pending && pending.phone === a.phone) pending = a; return a;
-  }
-  $('auGo').addEventListener('click', () => { if (pending) login(accts()[pending.phone] || pending, true); });
 
 
   /* ---------- Face ID (WebAuthn, платформенный аутентификатор) ---------- */
@@ -623,26 +499,21 @@
 
   /* ---------- вход / выход ---------- */
   function login(a, fresh) {
-    LS.set('hk_session', a.phone); if (window.HK_AUTO_EN && !localStorage.getItem('hk_lang')) { location.reload(); return; } applyAcct(a); mailAt = 0;
+    LS.set('hk_session', a.phone); if (window.HK_AUTO_EN && !localStorage.getItem('hk_lang')) { location.reload(); return; } applyAcct(a);
     layer.classList.remove('open'); setTimeout(() => { layer.hidden = true; }, 350);
     if (window.show) show('feed');
     if (window.loadHK) window.loadHK(); // сообщения и посты от HealKap для этого аккаунта
     if (window.loadDirectory) window.loadDirectory(true); // врачи и медцентры для поиска
     if (window.hkPushSync) window.hkPushSync(); // уведомления уже разрешены — привязать устройство к этому аккаунту
-    if (!a.emailOk && EMAIL_CONFIRM_ON) setTimeout(() => toast('Подтвердите email: письмо со ссылкой отправлено'), 500);
-    else if (!fresh) setTimeout(() => toast('С возвращением, ' + (a.first || '')), 500);
+    if (!fresh) setTimeout(() => toast('С возвращением, ' + (a.first || '')), 500);
   }
   function open() {
-    layer.hidden = false; $('auPhone').value = ''; phone = ''; $('auSend').disabled = true; pending = null; mailAt = 0;
+    layer.hidden = false;
     LF.reset(); $('auLoginErr').textContent = '';
-    go(START); requestAnimationFrame(() => layer.classList.add('open'));
+    go('login'); requestAnimationFrame(() => layer.classList.add('open'));
   }
   window.hkLogout = () => { const cur0 = accts()[LS.get('hk_session')]; if (cur0 && cur0.server) (window.hkPushOff ? window.hkPushOff() : Promise.resolve()).finally(() => api('POST', '/app/auth/logout')); /* сначала отвязать уведомления этого устройства, пока вход ещё действует */ saveFromPatient(); try { ['hk_session', 'hk_fid', 'hk_lock'].forEach(k => localStorage.removeItem(k)); } catch (_) {} LOCK.hide(); open(); };
   document.addEventListener('submit', e => { if (e.target.id === 'piForm') setTimeout(saveFromPatient, 0); });
-
-  /* ---------- ссылка подтверждения из письма ---------- */
-  const q = new URLSearchParams(location.search), tok = q.get('verify');
-  if (tok) { const a = confirmEmail(tok); history.replaceState(null, '', location.pathname); if (a) { LS.set('hk_session', a.phone); setTimeout(() => toast('Email подтверждён'), 600); } }
 
   /* ---------- старт ---------- */
   const sess = LS.get('hk_session'), a0 = sess && accts()[sess];
@@ -655,8 +526,8 @@
       const a = fromMe(r.json); moveSession(a); saveAcct(a); applyAcct(a);
     }
   });
-  // Прежний демо-аккаунт по логину без сервера (создан до подключения) — войти заново через сервер.
-  else if (a0 && BYLOGIN && String(sess).startsWith('@')) { try { localStorage.removeItem('hk_session'); } catch (_) {} open(); }
+  // Копия аккаунта без сервера (прежние демо-аккаунты, созданные на устройстве) — войти заново через сервер.
+  else if (a0) { try { localStorage.removeItem('hk_session'); } catch (_) {} open(); }
   // Данные с сервера заново (после одобрения изменений модератором или правки администрацией): имя, город, фото.
   window.hkRefreshMe = async () => {
     const s = LS.get('hk_session'), a1 = s && accts()[s]; if (!a1 || !a1.server) return;

@@ -441,7 +441,6 @@
       <div class="pd-bar" id="pdBar">${pdBar(i)}</div>`, 'product');
     sheet.classList.add('tall');
   }
-  window.hkOpenProduct = openProduct;
   // Листание фото товара: точки под галереей.
   document.addEventListener('scroll', e => {
     const g = e.target.closest && e.target.closest('.pd-gal'); if (!g) return;

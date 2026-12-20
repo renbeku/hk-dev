@@ -235,7 +235,6 @@
     tap('success');
     islT = setTimeout(hide, ms);
   }
-  window.hkIsland = island;
   async function islandLatest() {
     try {
       const r = await api('GET', '/app/notifications');

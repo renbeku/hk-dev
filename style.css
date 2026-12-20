@@ -82,7 +82,6 @@ img{display:block}
 .story b{display:block;font-size:0.8794rem;font-weight:600;white-space:nowrap}
 .story small{display:block;font-size:0.7035rem;color:var(--muted);line-height:1.35;white-space:nowrap}
 .story small .star{color:var(--gold)}
-.section-label{font-size:1.0553rem;font-weight:500;margin:0.9849rem 0.1407rem 0.8442rem}
 
 /* post */
 .post{border-radius:var(--r-card);padding:0.5628rem;margin-bottom:0.9849rem}
@@ -225,7 +224,6 @@ img{display:block}
 .bottom-nav button.on{background:rgba(255,255,255,.12)}
 .media-head .ava .ini{font-size:0.8442rem}
 /* marketplace */
-.cart-btn{position:relative}
 .cart-count{position:absolute;top:-0.2111rem;right:-0.2111rem;min-width:1.196rem;height:1.196rem;padding:0 0.2814rem;border-radius:0.6332rem;background:var(--hk-accent);color:#fff;font-size:0.7035rem;font-weight:700;display:grid;place-items:center;transform:scale(0);transition:transform .2s}
 .cart-count.show{transform:scale(1)}
 #marketChips{margin-top:0.1407rem}
@@ -344,12 +342,6 @@ img{display:block}
 .rec-hint{flex:1;font-size:0.8091rem;color:var(--muted)}
 .rec-bar button{width:2.392rem;height:2.392rem;border-radius:50%;display:grid;place-items:center;color:var(--hk-danger)}
 .rec-bar button svg{width:1.2663rem;height:1.2663rem}
-.attach-sheet{position:absolute;left:0.7035rem;bottom:calc(env(safe-area-inset-bottom) + 5.2061rem);z-index:8;display:grid;grid-template-columns:repeat(4,1fr);gap:0.2814rem;padding:0.8442rem 0.5628rem;border-radius:1.6885rem;width:calc(100% - 1.4071rem);background:rgba(20,20,22,.82);
-  opacity:0;transform:translateY(0.9849rem) scale(.97);pointer-events:none;transition:.22s ease}
-.attach-sheet.open{opacity:1;transform:none;pointer-events:auto}
-.attach-sheet button{display:flex;flex-direction:column;align-items:center;gap:0.4221rem;font-size:0.7739rem;color:rgba(255,255,255,.85)}
-.attach-sheet span{width:3.3769rem;height:3.3769rem;border-radius:50%;display:grid;place-items:center;background:var(--c);box-shadow:0 0.4221rem 1.2663rem rgba(0,0,0,.3)}
-.attach-sheet span svg{width:1.5478rem;height:1.5478rem}
 
 /* call */
 .call{position:absolute;inset:0;z-index:40;display:flex;flex-direction:column;justify-content:space-between;padding:calc(env(safe-area-inset-top) + 4.9247rem) 1.4071rem calc(env(safe-area-inset-bottom) + 2.8141rem);

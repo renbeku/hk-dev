@@ -28,9 +28,9 @@ test('регистрация и вход по логину и паролю', asy
 
   // Правила ника и пароля при регистрации
   const reg = (over) => new Client(app).post('/api/app/auth/register', form({ email: 'rules@example.com', ...over }));
-  for (const login of ['ab', 'a'.repeat(17), 'aram.p2', 'арам', 'aram-p']) assert.equal((await reg({ login })).status, 400, 'ник: ' + login);
-  for (const password of ['Secret1', 'secret12', 'SECRETAB', 'Secret12!', 'Секрет12']) assert.equal((await reg({ login: 'rules_user', password })).status, 400, 'пароль: ' + password);
-  const mixed = await reg({ login: 'Rules_User16', password: 'Abcdefg1' });
+  for (const login of ['ab', 'a'.repeat(17), 'aram.p2', 'арам', 'aram-p', '_aram']) assert.equal((await reg({ login })).status, 400, 'ник: ' + login);
+  for (const password of ['Secret1', 'secret12', 'SECRETAB', 'Secret 12', 'Секрет12']) assert.equal((await reg({ login: 'rules_user', password })).status, 400, 'пароль: ' + password);
+  const mixed = await reg({ login: 'Rules_User16', password: 'Abc!@#$1' });   // знаки в пароле разрешены
   assert.equal(mixed.status, 200); assert.equal(mixed.json.me.login, 'rules_user16', 'ник хранится строчными');
   assert.equal((await new Client(app).post('/api/app/auth/register', form({ login: 'RULES_user16', email: 'r2@example.com' }))).json.error, 'login_taken', 'регистр не важен');
   const bad = await new Client(app).post('/api/app/auth/login', { login: 'aram_p', password: 'wrong' });
