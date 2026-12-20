@@ -6,7 +6,7 @@
   let mode = null, postId = null, hkPost = null;
 
   function open(title, html, kind) {
-    mode = kind;
+    mode = kind; sheet.dataset.kind = kind || '';
     $('shTitle').textContent = title;
     body.innerHTML = html;
     form.hidden = kind !== 'comments';
