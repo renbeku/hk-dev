@@ -191,11 +191,11 @@ export default async function (app) {
       ...(await (async () => {
         // вид блоков и фона: у приложения, панели суперадмина и панели админов — свой; не задан — как у предыдущего
         const get = async (k) => (await db.query(`SELECT value FROM platform_settings WHERE key = $1`, [k])).rows[0]?.value ?? null;
-        const appL = { blur: Number((await get('blur'))?.px) || 0, dim: (await get('dim'))?.pct ?? 58, scrim: (await get('scrim'))?.pct ?? null };
+        const appL = { blur: Number((await get('blur'))?.px) || 0, dim: (await get('dim'))?.pct ?? 58, scrim: (await get('scrim'))?.pct ?? null, glint: (await get('glint'))?.pct ?? 100 };
         const pl = (await get('panel_look')) || {};
         const panel = { ...appL, ...(pl.panel || {}) }, admins = { ...panel, ...(pl.admins || {}) };
         const mine = req.auth.user.role === 'superadmin' ? panel : admins;
-        return { blur: mine.blur, dim: mine.dim, scrim: mine.scrim ?? null, ...(req.auth.user.role === 'superadmin' ? { looks: { app: appL, panel, admins } } : {}) };
+        return { blur: mine.blur, dim: mine.dim, scrim: mine.scrim ?? null, glint: mine.glint ?? 100, ...(req.auth.user.role === 'superadmin' ? { looks: { app: appL, panel, admins } } : {}) };
       })()),
       ...(await (async () => {
         // фоны панели: ночной и дневной (дневной не задан — как ночной); у админов — свои, если суперадмин их поставил
