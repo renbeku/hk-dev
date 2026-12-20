@@ -573,7 +573,7 @@ function cartSync() {
   marketSave();
   const n = [...CART.values()].reduce((a, b) => a + b, 0);
   const c = $id('cartCount');
-  c.textContent = n; $id('cartFab').classList.toggle('show', n > 0);
+  c.textContent = n; c.classList.toggle('show', n > 0);   // корзина в шапке рядом с избранным, счётчик виден, когда в ней что-то есть
   document.querySelectorAll('.add-cart').forEach(b => {
     const on = CART.has(b.dataset.pid);
     b.classList.toggle('added', on);
