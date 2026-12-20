@@ -2099,3 +2099,8 @@ html:not(#_e1):not(#_e2):not(#_e3) #messages .msg.locked p{font-style:italic;opa
 .e2-dev small{font-size:12PX;color:rgba(255,255,255,.55)}
 .e2-dev>button{flex:none;height:32PX;padding:0 14PX;border-radius:16PX;border:0;background:#C51515;color:#fff;font:600 13PX/1 inherit}
 .e2-dev>button:disabled{opacity:.5}
+
+/* Шапка «Уведомлений» (по скриншоту): шестерёнка — в правом верхнем углу, «Очистить» — строкой ниже, справа */
+html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6) .sh-head>.sh-gear{grid-column:3;grid-row:1;justify-self:end;margin:0}
+html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6) .sh-head>.sh-clear:not([hidden]){grid-column:1/4;grid-row:2;justify-self:end;margin:0}
+html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6) .sh-head>b{grid-column:2;grid-row:1}
