@@ -107,6 +107,7 @@
     </div>
     <div class="au-foot">
       <p class="au-fine">Продолжая, вы соглашаетесь с условиями использования и политикой конфиденциальности.</p>
+      <p class="au-legal"><button type="button" data-legal="terms">Условия использования</button><button type="button" data-legal="privacy">Политика конфиденциальности</button></p>
     </div>
   </div>
   <div class="au-step" data-step="tfa">
@@ -136,6 +137,7 @@
     </div>
     <div class="au-foot">
       <p class="au-fine">Продолжая, вы соглашаетесь с условиями использования и политикой конфиденциальности.</p>
+      <p class="au-legal"><button type="button" data-legal="terms">Условия использования</button><button type="button" data-legal="privacy">Политика конфиденциальности</button></p>
     </div>
   </div>
   <div class="au-step" data-step="code">
