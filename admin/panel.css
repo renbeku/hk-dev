@@ -1057,3 +1057,11 @@ html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6) .modal > div { 
 }
 @media (min-width:860px), (orientation:landscape) and (max-height:520px) { .nav-drop { display:none; } }
 @media (prefers-reduced-motion:reduce) { nav.tabs button svg { transition:none; } nav.tabs button:active svg { transform:none; } }
+
+/* ===== Иконки на кнопках: белые, у активной кнопки — синие (#0D8AF7), как в приложении =====
+   Не трогаем сплошные синие и красные кнопки (иконка на них белая). */
+html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7) :is(button, .btn, [role=button], .chip, .top-btn):not(.primary):not(.danger) svg { color:#fff !important; opacity:1; }
+html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7):not(#_w8) :is(button, .btn, [role=button], .chip, .top-btn):is(.on, .active, [aria-pressed=true], [aria-selected=true], [aria-current=page]):not(.primary):not(.danger) svg { color:#0D8AF7 !important; }
+html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7) nav.tabs button.on { filter:none; }
+html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7) nav.tabs button.on .ico { stroke:#0D8AF7; }
+html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7) nav.tabs button:not(.on) .ico { stroke:#fff; }

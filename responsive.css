@@ -2140,3 +2140,11 @@ html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) .bottom-nav::af
 .bottom-nav button.pressing,.bottom-nav button:active{transform:none!important}
 .bottom-nav button.pressing svg,.bottom-nav button:active svg{transform:scale(.84);transition:transform .12s ease-out}
 @media (prefers-reduced-motion:reduce){.bottom-nav button svg,.bottom-nav button.pressing svg{transition:none;transform:none}}
+
+/* ===== Иконки на кнопках: белые, у активной кнопки — синие (#0D8AF7) =====
+   Активная — выбранная вкладка меню, выбранный чип/сегмент, включённая кнопка (.on, .active, aria-pressed/selected/current).
+   Не трогаем: сплошные синие и красные кнопки (иконка на них белая), лайк и избранное (свой цвет), экран звонка. */
+html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7) :is(button,.btn,[role=button],.chip,.icon-btn,.round,.seg-btn,.tab,.pill):not(.primary):not(.danger):not(.is-send):not(.blue):not(.liked):not(.like):not(.p-fav):not(.pd-fav):not(.ca):not(.v-play):not(.sel-dot):not(.rec):not(.add-cart.added):not(.au-cta):not(.pd-buy):not(.call *) svg:not(.ico-keep){color:#fff!important;opacity:1}
+html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7):not(#_w8) :is(button,.btn,[role=button],.chip,.icon-btn,.round,.seg-btn,.tab,.pill):is(.on,.active,[aria-pressed=true],[aria-selected=true],[aria-current=page]):not(.primary):not(.danger):not(.is-send):not(.blue):not(.liked):not(.like):not(.p-fav):not(.pd-fav):not(.ca):not(.v-play):not(.sel-dot):not(.rec):not(.sw):not(.call *) svg:not(.ico-keep){color:#0D8AF7!important}
+html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7) .bottom-nav button{color:#fff!important}
+html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7) .bottom-nav button.on{filter:none}
