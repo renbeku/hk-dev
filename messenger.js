@@ -1023,7 +1023,7 @@
     try { navigator.permissions && navigator.permissions.query({ name: 'microphone' }).then(p => { if (p.state === 'granted') micWarm(); }, () => {}); } catch {}
   });
   async function startRec() {
-    $('phone').classList.add('recording'); $('phone').classList.remove('rec-locked');
+    $('phone').classList.add('recording'); $('phone').classList.remove('rec-locked'); $('recBar').style.removeProperty('--slide'); $('recBar').style.removeProperty('--slk');
     recStart = Date.now(); $('recTime').textContent = '0:00';
     recSignal('voice'); let sig = Date.now();
     recTimer = setInterval(() => { $('recTime').textContent = mmss((Date.now() - recStart) / 1000); if (Date.now() - sig > 2500) { sig = Date.now(); recSignal('voice'); } }, 250);
@@ -1067,13 +1067,21 @@
     if (input.value.trim() || isRecording() || (e.pointerType === 'mouse' && e.button)) return;
     e.preventDefault();
     try { sendBtn.setPointerCapture(e.pointerId); } catch {}
-    holdRec = { id: e.pointerId, y: e.clientY, t: Date.now() };
+    holdRec = { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now() };
     window.hkHaptic && window.hkHaptic('medium');
     startRec();
   });
   sendBtn.addEventListener('pointermove', e => {
     if (!holdRec || e.pointerId !== holdRec.id) return;
-    const up = Math.max(0, holdRec.y - e.clientY);
+    const up = Math.max(0, holdRec.y - e.clientY), left = Math.max(0, holdRec.x - e.clientX);
+    /* потянул влево — отмена: подсказка едет за пальцем, дальше 110 px запись удаляется */
+    $('recBar').style.setProperty('--slide', Math.min(left, 110) + 'px'); $('recBar').style.setProperty('--slk', (Math.min(left, 110) / 110).toFixed(2));
+    if (left > up && left >= 110) {
+      holdRec = null; stopRec(false); $('recBar').style.removeProperty('--slide'); $('recBar').style.removeProperty('--slk');
+      window.hkHaptic && window.hkHaptic('warning'); toast('Запись удалена');
+      return;
+    }
+    if (left > up) { $('phone').classList.remove('rec-pull'); $('recLock').style.setProperty('--pull', '0'); return; }
     $('recLock').style.setProperty('--pull', Math.min(1, up / 70).toFixed(2));
     $('phone').classList.toggle('rec-pull', up > 6);
     if (up >= 70) {   // дотянул до замка — запись без рук
@@ -1329,7 +1337,7 @@
     else openSheet('mydocs');
   });
   document.addEventListener('click', e => { if (!attPop.hidden && !attPop.contains(e.target)) popClose(); });
-  document.addEventListener('scroll', () => { if (!attPop.hidden) popClose(); }, true);
+  $('messages').addEventListener('scroll', () => { if (!attPop.hidden) popClose(); }, { passive: true });   // только прокрутка переписки: бегущие капсулы ленты крутятся сами
   addEventListener('resize', () => { if (!attPop.hidden) popClose(); });
   $('attClose').addEventListener('click', closeSheet);
   $('attBackdrop').addEventListener('click', closeSheet);
