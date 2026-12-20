@@ -17,11 +17,11 @@
     return j;
   };
   const ERR = {
-    not_pro: 'Публиковать товары могут только врачи и медцентры', account_inactive: 'Аккаунт заблокирован — публикация недоступна',
+    not_pro: 'Публиковать товары могут только врачи и медцентры', account_inactive: 'Аккаунт заблокирован, публикация недоступна',
     not_in_plan: 'Публикация товаров доступна на тарифах Light и Pro', items_limit: 'Достигнут лимит товаров вашего тарифа',
     contacts_not_allowed: 'Уберите телефоны, ссылки и мессенджеры: покупатели пишут вам в чат HealKap', bad_old_price: '«Старая цена» должна быть больше цены',
-    bad_photos: 'Фото не загрузились — добавьте их заново', bad_media: 'Это не фото (подойдут JPG, PNG, WebP до 2 МБ)', no_ship_option: 'Выберите доставку или самовывоз',
-    too_many_photos: 'Слишком много фото без товара — попробуйте позже', bad_transition: 'Статус заказа уже изменился', reason_required: 'Укажите причину',
+    bad_photos: 'Фото не загрузились, добавьте их заново', bad_media: 'Это не фото (подойдут JPG, PNG, WebP до 2 МБ)', no_ship_option: 'Выберите доставку или самовывоз',
+    too_many_photos: 'Слишком много фото без товара, попробуйте позже', bad_transition: 'Статус заказа уже изменился', reason_required: 'Укажите причину',
   };
   const errText = e => ERR[e.code] || (e.status === 413 ? 'Фото слишком большое' : e.status === 400 ? 'Проверьте поля формы' : 'Нет связи с сервером');
   const rubF = n => (typeof rub === 'function' ? rub(n) : n + ' ₽');
@@ -36,10 +36,10 @@
     renderMy(); count();
   }
   const ST = p => {
-    if (!MY.can) return ['Не виден покупателям', 'off', 'Публикация недоступна на вашем тарифе — товар сохранён и вернётся в витрину, когда она снова станет доступна.'];
+    if (!MY.can) return ['Не виден покупателям', 'off', 'Публикация недоступна на вашем тарифе. Товар сохранён и вернётся в витрину, когда она снова станет доступна.'];
     if (p.status === 'pending') return ['На проверке', 'ok', 'Модератор проверит товар; о решении придёт уведомление.'];
-    if (p.status === 'rejected') return ['Не прошёл проверку', 'off', p.note ? 'Причина: ' + p.note + '. Исправьте товар — он снова уйдёт на проверку.' : ''];
-    if (p.status === 'blocked') return ['Снят модератором', 'off', p.note ? 'Причина: ' + p.note + '. Исправьте товар — он снова уйдёт на проверку.' : ''];
+    if (p.status === 'rejected') return ['Не прошёл проверку', 'off', p.note ? 'Причина: ' + p.note + '. Исправьте товар, и он снова уйдёт на проверку.' : ''];
+    if (p.status === 'blocked') return ['Снят модератором', 'off', p.note ? 'Причина: ' + p.note + '. Исправьте товар, и он снова уйдёт на проверку.' : ''];
     if (p.hidden) return ['Снят с продажи', 'off', 'Покупатели его не видят. Верните в продажу, когда будете готовы.'];
     if (p.overLimit) return ['Сверх лимита тарифа', 'off', `На тарифе можно держать в витрине ${MY.limit} ${MY.limit === 1 ? 'товар' : 'товаров'}: этот не виден.`];
     if (p.draft) return ['В продаже · изменения на проверке', 'ok', 'Покупатели видят прежнюю версию, пока модератор не одобрит изменения.'];
@@ -68,7 +68,7 @@
           <button class="appt-btn glass danger" data-mp="del">${delArm === p.id ? (p.openOrders ? 'Удалить? Заказы сохранятся' : 'Точно удалить?') : 'Удалить'}</button>
         </div></article>`;
     }).join('');
-    $('mpBody').innerHTML = head + rules + (list || `<div class="empty glass"><b>Товаров пока нет</b><small>${m.can ? 'Добавьте первый товар или чекап — после проверки он появится в маркетплейсе' : 'Здесь будут ваши товары'}</small></div>`);
+    $('mpBody').innerHTML = head + rules + (list || `<div class="empty glass"><b>Товаров пока нет</b><small>${m.can ? 'Добавьте первый товар или чекап. После проверки он появится в маркетплейсе' : 'Здесь будут ваши товары'}</small></div>`);
     $('mpAdd').hidden = !m.can || left <= 0;
   }
   document.addEventListener('click', async e => {
@@ -107,7 +107,7 @@
     return `<form class="mf" id="mfForm" autocomplete="off" novalidate>
       ${F.published ? '<p class="mf-note">Изменения увидят покупатели после проверки модератором. До этого в витрине остаётся текущая версия.</p>' : '<p class="mf-note">После отправки товар проверит модератор. О решении придёт уведомление.</p>'}
       <div class="ct-seg mf-kind"><button type="button" class="${ch ? '' : 'on'}" data-mf-kind="product">Товар</button><button type="button" class="${ch ? 'on' : ''}" data-mf-kind="checkup">Чекап</button></div>
-      <h4 class="st-h">Фото <small>до 6, первое — обложка</small></h4>
+      <h4 class="st-h">Фото <small>до 6, первое станет обложкой</small></h4>
       <div class="mf-photos" id="mfPhotos">${photosHTML()}</div>
       <h4 class="st-h">Название</h4>
       <input class="mf-in" id="mfTitle" maxlength="120" placeholder="${ch ? 'Например, Чекап «Здоровое сердце»' : 'Например, Ирригатор для полости рта'}" value="${H(F.title)}">
@@ -188,7 +188,7 @@
     const ch = F.kind === 'checkup';
     if (!F.photos.length) return err('Добавьте хотя бы одно фото');
     if (F.uploading) return err('Дождитесь загрузки фото');
-    if (F.title.trim().length < 3) return err('Название — от 3 символов');
+    if (F.title.trim().length < 3) return err('Название: от 3 символов');
     if (!ch && !F.category) return err('Выберите категорию');
     if (!/^\d{1,9}$/.test(num(F.price)) || +num(F.price) < 1) return err('Укажите цену числом');
     if (num(F.oldPrice) && (!/^\d{1,9}$/.test(num(F.oldPrice)) || +num(F.oldPrice) <= +num(F.price))) return err('«Старая цена» должна быть больше цены');
@@ -234,7 +234,7 @@
           ${o.comment ? `<p class="ord-meta">${ico('chat')}<span>${H(o.comment)}</span></p>` : ''}
           ${o.status === 'cancelled' ? `<p class="ord-meta">${ico('end')}<span>${o.cancelledBy === 'buyer' ? 'Покупатель отменил заказ' : 'Вы отменили' + (o.cancelReason ? ': ' + H(o.cancelReason) : '')}</span></p>` : ''}
         </div>
-        ${slCancel === o.id ? `<div class="sl-cancel"><input class="mf-in" id="slReason" maxlength="500" placeholder="Причина отмены — её увидит покупатель"><button class="appt-btn glass danger" data-sl-act="cancel-go">Отменить заказ</button></div>` : ''}
+        ${slCancel === o.id ? `<div class="sl-cancel"><input class="mf-in" id="slReason" maxlength="500" placeholder="Причина отмены, её увидит покупатель"><button class="appt-btn glass danger" data-sl-act="cancel-go">Отменить заказ</button></div>` : ''}
         <div class="appt-acts">
           ${next.map(([s, l, c]) => `<button class="appt-btn glass ${c}" data-sl-act="${s}">${l}</button>`).join('')}
           ${o.peer ? '<button class="appt-btn glass" data-sl-act="chat">Написать покупателю</button>' : ''}

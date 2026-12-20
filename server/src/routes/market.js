@@ -20,11 +20,11 @@ const PHOTO_MAX = 2 * 1024 * 1024, PHOTOS = 6;
 export const CATEGORIES = ['Уход за зубами', 'Отбеливание', 'Гигиена', 'Уход за кожей', 'Витамины', 'Ортопедия', 'Приборы', 'Медтехника', 'Чекапы', 'Другое'];
 export const MARKET_RULES = [
   'Публикуют только врачи и медцентры на тарифе Light (до 10 товаров) или Pro (до 100 товаров).',
-  'Только товары и услуги для здоровья и ухода, связанные с вашей практикой. Чекапы — комплексные обследования, которые проходят у вас.',
+  'Только товары и услуги для здоровья и ухода, связанные с вашей практикой. Чекапы: комплексные обследования, которые проходят у вас.',
   'Нельзя: рецептурные и сильнодействующие препараты, товары без обязательной регистрации или сертификата, подделки, услуги без лицензии.',
-  'Фото — настоящие фото товара, без чужих логотипов, водяных знаков и контактов.',
+  'Фото: только настоящие фото товара, без чужих логотипов, водяных знаков и контактов.',
   'В названии и описании нет телефонов, ссылок и мессенджеров: покупатель пишет вам в чат HealKap.',
-  'Цена — настоящая. «Старая цена» — только если товар действительно продавался дороже.',
+  'Цена: настоящая. «Старая цена» указывается, только если товар действительно продавался дороже.',
   'Каждый новый товар и каждое изменение проверяет модератор. Пока изменения на проверке, покупатели видят прежнюю версию.',
 ];
 
@@ -338,7 +338,7 @@ export default async function (app) {
       await setFields(q, p.id, d);
       await setLivePhotos(q, p.id, photos);
       await q.query('UPDATE products SET draft = NULL, note = NULL, decided_at = now(), decided_by = $2 WHERE id = $1', [p.id, req.auth.user.id]);
-      await notify(q, app, p.seller_id, { kind: 'product_approved', title: 'Изменения товара одобрены', body: `«${d.title}» — в витрине новая версия.`, open: 'myproducts' });
+      await notify(q, app, p.seller_id, { kind: 'product_approved', title: 'Изменения товара одобрены', body: `«${d.title}». В витрине новая версия.`, open: 'myproducts' });
     } else if (p.status === 'pending') {
       await q.query(`UPDATE products SET status = 'published', note = NULL, published_at = coalesce(published_at, now()), decided_at = now(), decided_by = $2 WHERE id = $1`, [p.id, req.auth.user.id]);
       await notify(q, app, p.seller_id, { kind: 'product_approved', title: 'Товар опубликован', body: `«${p.title}» прошёл проверку и виден покупателям.`, open: 'myproducts' });
@@ -371,7 +371,7 @@ export default async function (app) {
       if (p.status !== 'published') throw new HttpError(409, 'not_published');
       await q.query(`UPDATE products SET status = 'blocked', draft = NULL, note = $2, decided_at = now(), decided_by = $3 WHERE id = $1`, [p.id, reason, req.auth.user.id]);
       await q.query('DELETE FROM product_photos WHERE product_id = $1 AND NOT live', [p.id]);
-      await notify(q, app, p.seller_id, { kind: 'product_blocked', title: 'Товар снят модератором', body: `«${p.title}». Причина: ${reason}. Исправьте товар — он снова уйдёт на проверку.`, open: 'myproducts' });
+      await notify(q, app, p.seller_id, { kind: 'product_blocked', title: 'Товар снят модератором', body: `«${p.title}». Причина: ${reason}. Исправьте товар, и он снова уйдёт на проверку.`, open: 'myproducts' });
       await audit(q, { req, action: 'market.block', targetType: 'product', targetId: p.id, reason });
       return { ok: true };
     });
@@ -382,7 +382,7 @@ export default async function (app) {
       const p = await lock(q, req.params.id);
       if (p.status !== 'blocked') throw new HttpError(409, 'not_blocked');
       await q.query(`UPDATE products SET status = 'published', note = NULL, published_at = coalesce(published_at, now()), decided_at = now(), decided_by = $2 WHERE id = $1`, [p.id, req.auth.user.id]);
-      await notify(q, app, p.seller_id, { kind: 'product_approved', title: 'Товар снова в продаже', body: `«${p.title}» — блокировка снята.`, open: 'myproducts' });
+      await notify(q, app, p.seller_id, { kind: 'product_approved', title: 'Товар снова в продаже', body: `«${p.title}». Блокировка снята.`, open: 'myproducts' });
       await audit(q, { req, action: 'market.unblock', targetType: 'product', targetId: p.id, reason });
       return { ok: true };
     });

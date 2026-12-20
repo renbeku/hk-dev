@@ -317,7 +317,7 @@
     const [main, ...extra] = SPEC.draft, opts = (list, sel) => list.map(n => `<option${n === sel ? ' selected' : ''}>${safe(n)}</option>`).join('');
     const mainList = SPEC.catalog.includes(main) || !main ? SPEC.catalog : [main, ...SPEC.catalog];
     $('piSpec0').innerHTML = (main ? '' : '<option value="" selected>Выберите специальность</option>') + opts(mainList, main);
-    $('piSpecChips').innerHTML = extra.length ? extra.map((n, i) => `<button type="button" class="spec-chip" data-spec-rm="${i + 1}" aria-label="Убрать ${safe(n)}">${safe(n)}<i>×</i></button>`).join('') : '<small class="spec-none">Нет — можно добавить до 4</small>';
+    $('piSpecChips').innerHTML = extra.length ? extra.map((n, i) => `<button type="button" class="spec-chip" data-spec-rm="${i + 1}" aria-label="Убрать ${safe(n)}">${safe(n)}<i>×</i></button>`).join('') : '<small class="spec-none">Нет, можно добавить до 4</small>';
     const free = SPEC.catalog.filter(n => !SPEC.draft.includes(n));
     $('piSpecAdd').innerHTML = '<option value="" selected>Выберите</option>' + opts(free);
     $('piSpecAddL').hidden = extra.length >= 4 || !free.length || !main;
@@ -442,7 +442,7 @@
     const body = {}, tel = v('phone').replace(/\D/g, ''), role = window.HK_ROLE || 'patient';
     if (PATIENT.login && v('login') && v('login').toLowerCase() !== PATIENT.login) {
       const l = v('login').toLowerCase();
-      if (!/^[a-z0-9_]{3,16}$/.test(l)) { toast('Логин: 3–16 символов, латиница, цифры и _'); form.elements.login.focus(); return; }
+      if (!/^[a-z0-9_]{3,16}$/.test(l)) { toast('Логин: от 3 до 16 символов, латиница, цифры и _'); form.elements.login.focus(); return; }
       try { const a = await (await fetch('/api/app/auth/login-available?login=' + encodeURIComponent(l), { credentials: 'same-origin' })).json(); if (a && a.available === false) { toast('Этот логин уже занят'); form.elements.login.focus(); return; } } catch { }
       body.login = l;
     }
@@ -576,7 +576,7 @@
   /* ---------- дипломы и сертификаты врача (то, что видят пациенты на странице) ----------
      Врач сам добавляет диплом: «+» → фото или PDF → название, где выдан, год → «Отправить на проверку».
      Модератор HealKap проверяет; одобренный диплом появляется на странице врача. Записи, которые внёс HealKap, — тоже здесь. */
-  const DST = { pending: ['На проверке', 'wait'], approved: ['Одобрен — виден пациентам', 'ok'], rejected: ['Отклонён', 'bad'] };
+  const DST = { pending: ['На проверке', 'wait'], approved: ['Одобрен, виден пациентам', 'ok'], rejected: ['Отклонён', 'bad'] };
   let MYDIPL = [];
   async function loadDiplomas() {
     const box = $('diplList'); if (!box) return;
@@ -696,7 +696,7 @@
       <span class="rvg-ava" id="rvgAva"></span>
       <h3 id="rvgT"></h3>
       <p class="rvg-sub" id="rvgSub"></p>
-      <div class="rvg-stars" id="rvgStars" role="radiogroup" aria-label="Оценка">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="false" data-rvs="${n}" aria-label="${n} из 5 — ${RV_WORD[n]}">${icon('star')}</button>`).join('')}</div>
+      <div class="rvg-stars" id="rvgStars" role="radiogroup" aria-label="Оценка">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="false" data-rvs="${n}" aria-label="${n} из 5, ${RV_WORD[n]}">${icon('star')}</button>`).join('')}</div>
       <b class="rvg-word" id="rvgWord">Нажмите на звезду</b>
       <textarea id="rvgText" maxlength="3000" rows="4" placeholder="Расскажите, что понравилось и что можно улучшить"></textarea>
       <small class="rvg-count" id="rvgCount">Минимум 10 символов</small>
@@ -776,14 +776,14 @@
       <span class="rvg-ava" id="rvoAva"></span>
       <h3 id="rvoT">Отзыв о приёме</h3>
       <p class="rvg-sub" id="rvoSub"></p>
-      <div class="rvg-stars" id="rvoStars" role="radiogroup" aria-label="Оценка">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="false" data-rvo="${n}" aria-label="${n} из 5 — ${RV_WORD[n]}">${icon('star')}</button>`).join('')}</div>
+      <div class="rvg-stars" id="rvoStars" role="radiogroup" aria-label="Оценка">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="false" data-rvo="${n}" aria-label="${n} из 5, ${RV_WORD[n]}">${icon('star')}</button>`).join('')}</div>
       <b class="rvg-word" id="rvoWord">Нажмите на звезду</b>
       <label class="rvo-date"><span>Дата приёма</span><input type="date" id="rvoDate"></label>
       <textarea id="rvoText" maxlength="3000" rows="4" placeholder="Расскажите, как прошёл приём"></textarea>
       <small class="rvg-count" id="rvoCount">Минимум 10 символов</small>
       <div class="rvo-docs">
         <b>Подтверждение приёма</b>
-        <small>Консультативный лист, заключение, чек или направление — фото или PDF, до 5 файлов. Документы увидят только модераторы HealKap при проверке, публично они не показываются.</small>
+        <small>Консультативный лист, заключение, чек или направление: фото или PDF, до 5 файлов. Документы увидят только модераторы HealKap при проверке, публично они не показываются.</small>
         <div id="rvoFiles"></div>
         <label class="rvo-add"><input type="file" id="rvoFile" accept="image/jpeg,image/png,image/webp,application/pdf" multiple hidden>${icon('plus')}<span>Прикрепить документ</span></label>
       </div>

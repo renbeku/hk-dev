@@ -5,7 +5,7 @@
    Экран появляется и тогда, когда режим включили, пока приложение уже открыто (сервер отвечает 503 maintenance). */
 (function () {
   var shown = false, timer = 0, loginMode = false, el = null, badge = null;
-  var DEF = 'Мы обновляем HealKap. Скоро всё снова заработает — приложение откроется само.';
+  var DEF = 'Мы обновляем HealKap. Скоро всё снова заработает, приложение откроется само.';
   function signedIn() { try { return String(JSON.parse(localStorage.getItem('hk_session')) || '').charAt(0) === '@'; } catch (_) { return false; } }
   function build() {
     if (el) return el;
