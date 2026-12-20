@@ -666,7 +666,7 @@
           <span class="ci-bot"><span class="ci-prev">${esc(preview(last))}</span>${c.unread ? `<em>${c.unread}</em>` : (last.me ? tickOf(c, last) : '')}</span>
         </span>
       </button>`;
-    }).join('') || (q ? `<div class="empty glass"><b>Чатов не найдено</b><small>Попробуйте другое имя</small></div>` : `<div class="empty glass"><b>Чатов пока нет</b><small>Напишите врачу или медцентру из их профиля</small></div>`);
+    }).join('') || (q ? `<div class="chat-empty"><b>Чатов не найдено</b><small>Попробуйте другое имя</small></div>` : `<div class="chat-empty"><b>Чатов пока нет</b><small>Напишите врачу или медцентру из их профиля</small></div>`);
   }
   $('chatSearch').addEventListener('input', renderList);
 

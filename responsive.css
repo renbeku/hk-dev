@@ -2220,3 +2220,7 @@ html:not(#_s1):not(#_s2) :is(.set-row,.tg-row,.st-row).pressing{transform:scale(
 /* чаты в списке (и звонки): при нажатии плавно сжимаются, как строки настроек */
 html:not(#_s1):not(#_s2) .chat-item{transform-origin:center;transition:transform .38s var(--press-out),background-color .3s ease,filter .3s ease}
 html:not(#_s1):not(#_s2) .chat-item.pressing{transform:scale(.97);filter:brightness(1.12);transition:transform .22s var(--press-in),background-color .2s ease,filter .2s ease}
+/* пустой список чатов — только текст, без блока */
+.chat-empty{display:flex;flex-direction:column;align-items:center;gap:6PX;padding:40PX 24PX;text-align:center;background:none;border:0}
+.chat-empty b{font-size:17PX;font-weight:600;color:#fff}
+.chat-empty small{font-size:14PX;line-height:1.4;color:rgba(255,255,255,.55)}
