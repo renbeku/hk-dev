@@ -1021,33 +1021,15 @@ html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6) .modal > div::a
 html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6) .modal > div { border:1px solid transparent !important;
   background:linear-gradient(var(--g-sheet), var(--g-sheet)) padding-box, var(--g-rim) border-box !important; }
 
-/* ===== Нижнее меню (телефон) — прозрачное стекло, как в приложении: под ним видно содержимое =====
-   Затемнение и лёгкое размытие — слой ::before, по краю — кайма ::after (фон под ней размыт сильнее и светлее),
-   обводка с бликами — фоном рамки. */
+/* ===== Нижнее меню (телефон) — как обычные блоки: заливка --g-fill (ползунок «Затемнение блоков»), размытие как у блоков
+   (ползунок «Размытие под блоками»), обводка 1 px с бликами (::after, общее правило блоков). Без каймы и без «капли». */
 @media (max-width:859px) and (not ((orientation:landscape) and (max-height:520px))) {
   html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs {
-    background:none !important; border:0 !important;
-    -webkit-backdrop-filter:none !important; backdrop-filter:none !important; }
-  html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs::before,
-  html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs::after {
-    content:''; position:absolute; inset:0; z-index:-1; border-radius:inherit; pointer-events:none; display:block; }
-  html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs::before {
-    background:transparent; /* без затемнения: только лёгкое размытие */ -webkit-backdrop-filter:blur(7px) saturate(160%); backdrop-filter:blur(7px) saturate(160%); }
-  html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs::after {
-    padding:9px; background:rgba(255,255,255,.05);
-    -webkit-backdrop-filter:blur(12px) brightness(1.3) saturate(180%); backdrop-filter:blur(12px) brightness(1.3) saturate(180%);
-    -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite:xor;
-    mask:linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+    background:var(--g-fill) !important; border:0 !important; box-shadow:none !important;
+    -webkit-backdrop-filter:blur(22px) saturate(140%) !important; backdrop-filter:blur(22px) saturate(140%) !important; }
+  html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs::before { content:none !important; display:none !important; }
 }
 
-/* ===== Обводка меню и отклик нажатия (без «капли»): обводка с бликами — отдельный слой .nav-rim по краю 1 px,
-   иначе блики просвечивают сквозь прозрачное меню. Нажатие — значок пружинисто сжимается. */
-.nav-rim { position:absolute; inset:0; z-index:2; pointer-events:none; border-radius:inherit; padding:1px;
-  background:radial-gradient(110px 56px at var(--gx1,0%) var(--gy1,0%), var(--g-glint), rgba(255,255,255,0) 75%),
-    radial-gradient(110px 56px at var(--gx2,100%) var(--gy2,100%), var(--g-glint2), rgba(255,255,255,0) 75%);   /* только блики на углах, без сплошной линии */
-  -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite:xor;
-  mask:linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
-@media (min-width:860px), (orientation:landscape) and (max-height:520px) { .nav-rim { display:none; } }
 @media (max-width:859px) and (not ((orientation:landscape) and (max-height:520px))) {
   html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs button,
   html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs button.on { position:relative; z-index:1; background:none !important; box-shadow:none !important; }
