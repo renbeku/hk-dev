@@ -10,9 +10,9 @@
 }
 html{font-size:calc(100vw / 439 * 16)}
 @media (min-width:600px){html{font-size:min(16PX,calc((100dvh - 40PX) / 956 * 16))}}
-body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display',system-ui,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;font-size:0.9375rem;background:#0d0706}
-.stage{background:#0d0706}
-.phone{max-width:none;background:#120a08}
+body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display',system-ui,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;font-size:0.9375rem;background:#000000}
+.stage{background:#000000}
+.phone{max-width:none;background:#000000}
 @media (min-width:600px){.phone{width:27.4375rem;height:59.75rem;border-radius:3.625rem}}
 .bg{inset:auto;left:-7.1875rem;top:-0.8125rem;width:37.5rem;height:83.0625rem;background:#0b0b0d center/cover no-repeat;filter:none}
 
