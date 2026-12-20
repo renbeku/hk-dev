@@ -989,3 +989,12 @@ html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .lk-mock .lk-pi
 /* галерея: «Показать все» / «Свернуть» под сеткой 3×3 */
 .lk-more { display:block; width:100%; margin-top:10px; }
 .lk-more[hidden] { display:none; }
+
+/* «Настройки уведомлений» (по скриншоту): сверху один переключатель, списки — без блока-подложки, только строки и разделители.
+   Шестерёнка в «Уведомлениях» — такая же, как в приложении: круглая прозрачная кнопка с обводкой, значок по центру. */
+html:not(#_p1):not(#_p2):not(#_p3):not(#_p4):not(#_p5):not(#_p6) .ps-list { border:0 !important; border-radius:0 !important; background:none !important; overflow:visible; }
+html:not(#_p1):not(#_p2):not(#_p3):not(#_p4):not(#_p5):not(#_p6) .ps-row { padding:12px 4px; }
+html:not(#_p1):not(#_p2):not(#_p3):not(#_p4):not(#_p5):not(#_p6) .ps-main { margin-top:6px; border-bottom:1px solid rgba(255,255,255,.12) !important; }
+.ps-note { margin:8px 4px 0; font-size:13px; line-height:1.35; }
+html:not(#_p1):not(#_p2):not(#_p3):not(#_p4):not(#_p5):not(#_p6) .modal-head .ps-gear { width:44px; height:44px; flex:none; display:grid; place-items:center; }
+html:not(#_p1):not(#_p2):not(#_p3):not(#_p4):not(#_p5):not(#_p6) .modal-head .ps-gear .ico { width:24px; height:24px; stroke-width:1.6; }
