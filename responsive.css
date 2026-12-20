@@ -2133,3 +2133,12 @@ html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7) :is(b
 html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7):not(#_w8) :is(button,.btn,[role=button],.chip,.icon-btn,.round,.seg-btn,.tab,.pill):is(.on,.active,[aria-pressed=true],[aria-selected=true],[aria-current=page]):not(.primary):not(.danger):not(.is-send):not(.blue):not(.liked):not(.like):not(.p-fav):not(.pd-fav):not(.ca):not(.v-play):not(.sel-dot):not(.rec):not(.sw):not(.call *) svg:not(.ico-keep){color:#0D8AF7!important}
 html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7) .bottom-nav button{color:#fff!important}
 html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7) .bottom-nav button.on{filter:none}
+
+/* ---- Настройки по группам (PR #140): Работа · Моё · Аккаунт · Приложение · Выход ---- */
+html:not(#_s1):not(#_s2) #screen-settings .set-h{margin:1.5rem 0 0.5rem 1.25rem}
+html:not(#_s1):not(#_s2) #screen-settings .set-h+.set-group{margin-top:0}
+html:not(#_s1):not(#_s2) #screen-settings .set-out{margin:1.75rem 0 1.5rem;padding:0.25rem 0}
+html:not(#_s1):not(#_s2) #screen-settings .set-danger{justify-content:center}
+html:not(#_s1):not(#_s2) #screen-settings .set-danger b{flex:none;color:#E70D0D;font-weight:600;text-align:center}
+html:not(#_s1):not(#_s2) #screen-settings .set-danger::after{display:none}
+html:not(#_s1):not(#_s2) #screen-settings .set-danger{min-height:3.25rem}

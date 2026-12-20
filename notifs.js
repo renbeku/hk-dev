@@ -85,6 +85,8 @@
     }));
   }
   if (gearBtn) gearBtn.addEventListener('click', () => { tap('selection'); openSettings(); });
+  // «Настройки» → «Уведомления»: те же настройки, что и шестерёнка в колокольчике.
+  document.getElementById('notifRow')?.addEventListener('click', () => { tap('selection'); openSettings(); });
   function render(first) {
     const body = document.getElementById('shBody');
     if (!body || !sheetOpen()) return;
