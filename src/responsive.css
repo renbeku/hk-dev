@@ -473,7 +473,7 @@ svg.badge{cursor:pointer;pointer-events:auto}
 .tg-row>div{flex:1;min-width:0}
 .tg-row b{display:block;font-size:17PX;font-weight:400;line-height:22PX}
 .tg-row small{display:block;font-size:14PX;line-height:18PX;color:rgba(255,255,255,.62)}
-.tg-row:active{background:rgba(255,255,255,.07)}
+.tg-row:active{background:none}
 .tg-check{flex:none;width:22PX;height:22PX;color:var(--blue)}
 
 /* синие стеклянные кнопки корзины (цвет как у «Сохранить пароль») */
@@ -2216,7 +2216,7 @@ button.pressing,.pill.pressing,.round.pressing,.icon-btn.pressing,.chip.pressing
 #pTabs .tab{transition:color .3s ease,transform .38s var(--press-out)}
 /* строки настроек и списков в группах: при нажатии плавно сжимаются и чуть подсвечиваются */
 html:not(#_s1):not(#_s2) :is(.set-row,.tg-row,.st-row){transform-origin:center;transition:transform .38s var(--press-out),background-color .3s ease}
-html:not(#_s1):not(#_s2) :is(.set-row,.tg-row,.st-row).pressing{transform:scale(.97);background-color:rgba(255,255,255,.06);border-radius:14PX;transition:transform .22s var(--press-in),background-color .2s ease}
+html:not(#_s1):not(#_s2) :is(.set-row,.tg-row,.st-row).pressing{transform:scale(.97);background:none!important;transition:transform .22s var(--press-in)}
 /* чаты в списке (и звонки): при нажатии плавно сжимаются, как строки настроек */
 html:not(#_s1):not(#_s2) .chat-item{transform-origin:center;transition:transform .38s var(--press-out),background-color .3s ease,filter .3s ease}
 html:not(#_s1):not(#_s2) .chat-item.pressing{transform:scale(.97);filter:brightness(1.12);transition:transform .22s var(--press-in),background-color .2s ease,filter .2s ease}
