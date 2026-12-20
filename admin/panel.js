@@ -90,7 +90,11 @@ function modal(build) {
   return new Promise((resolve) => {
     // закрытие плавное: окно уезжает вниз и гаснет, ответ приходит сразу
     const close = (v) => { if (m.classList.contains('closing')) return; m.classList.add('closing'); setTimeout(() => m.remove(), 280); resolve(v); };
-    const m = h('div', { class: 'modal', onclick: (e) => { if (e.target === m) close(null); } }, h('div', {}, build(close)));
+    // Как шторки приложения: содержимое листается, а ряд кнопок внизу (Далее / Отмена и т. п.) стоит отдельно, вне прокрутки, всегда виден.
+    const scroll = h('div', { class: 'm-scroll' }, build(close)), foot = h('div', { class: 'm-foot' });
+    const last = scroll.lastElementChild;
+    if (last && last.matches('.row, .acts') && last.querySelector('button')) foot.append(last);
+    const m = h('div', { class: 'modal', onclick: (e) => { if (e.target === m) close(null); } }, h('div', {}, scroll, foot.children.length ? foot : null));
     m.__close = close; document.body.append(m);
   });
 }
