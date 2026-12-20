@@ -2214,3 +2214,6 @@ button.pressing,.pill.pressing,.round.pressing,.icon-btn.pressing,.chip.pressing
 @media (prefers-reduced-motion:reduce){button,.row,[data-action]{transition-duration:.01s!important}}
 .rvg-stars button{transition:transform .32s var(--press-out),color .25s ease}
 #pTabs .tab{transition:color .3s ease,transform .38s var(--press-out)}
+/* строки настроек и списков в группах: при нажатии плавно сжимаются и чуть подсвечиваются */
+html:not(#_s1):not(#_s2) :is(.set-row,.tg-row,.st-row){transform-origin:center;transition:transform .38s var(--press-out),background-color .3s ease}
+html:not(#_s1):not(#_s2) :is(.set-row,.tg-row,.st-row).pressing{transform:scale(.97);background-color:rgba(255,255,255,.06);border-radius:14PX;transition:transform .22s var(--press-in),background-color .2s ease}

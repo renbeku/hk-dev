@@ -57,15 +57,16 @@
   makeLens(document.querySelector('.tabs'),'.tab','active','tab-lens');
 
   /* ---------- press: drop under the finger ---------- */
-  const SEL='button,.row,.icon-btn,.chip,.tab,.pill,.round';
+  const SEL='button,.row,.icon-btn,.chip,.tab,.pill,.round,.set-row,.tg-row,.st-row';
   document.addEventListener('pointerdown',e=>{
     const el=e.target.closest(SEL);if(!el)return;
     const r=el.getBoundingClientRect();
     el.style.setProperty('--x',((e.clientX-r.left)/r.width*100).toFixed(1)+'%');
     el.style.setProperty('--y',((e.clientY-r.top)/r.height*100).toFixed(1)+'%');
-    el.classList.add('pressing');
+    el.classList.add('pressing');const t0=performance.now();
+    // короткое касание тоже видно: «вдавленное» состояние держится не меньше 170 мс, потом плавно отпускается
     const off=()=>{removeEventListener('pointerup',off);removeEventListener('pointercancel',off);
-      el.classList.remove('pressing')};
+      setTimeout(()=>el.classList.remove('pressing'),Math.max(0,170-(performance.now()-t0)))};
     addEventListener('pointerup',off);addEventListener('pointercancel',off);
   },{passive:true});
 
