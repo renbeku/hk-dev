@@ -2243,3 +2243,6 @@ html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#
 
 /* ползунок поверх пунктов: у отдельных капсул (фильтры) он не прячется за их фоном, пока едет */
 html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8):not(#_z9) .hk-slide>.hk-ind{z-index:3}
+
+/* обводка выбранного пункта не бегает: на старом плавно гаснет, на новом плавно загорается */
+html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8):not(#_z9) .hk-ind{transition:opacity .32s ease!important}
