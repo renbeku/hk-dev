@@ -2228,3 +2228,28 @@ html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#
 .pv,.au-langs,#dvPaper,.sh-form,.au-form,.au-code,.au-note,.spec-add,.rvo-add,.cap-more,.pi-row{animation:hkFadeIn .32s var(--press-out) both}
 .att-pop{animation:hkPopIn .26s var(--press-out) both;transform-origin:bottom left}
 @media (prefers-reduced-motion:reduce){.pv,.au-langs,#dvPaper,.sh-form,.au-form,.au-code,.au-note,.spec-add,.rvo-add,.cap-more,.pi-row,.att-pop{animation:none}}
+
+/* ползунок поверх пунктов: у отдельных капсул (фильтры) он не прячется за их фоном, пока едет */
+html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8):not(#_z9) .hk-slide>.hk-ind{z-index:3}
+
+/* обводка выбранного пункта не бегает: на старом плавно гаснет, на новом плавно загорается */
+html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8):not(#_z9) .hk-ind{transition:opacity .32s ease!important}
+
+/* ---------- Корзина по дизайну HealKap: без глянца и теней ----------
+   «В корзине» на карточке: такой же стеклянный круг, как соседняя кнопка «В избранное», выбор отмечен синей обводкой и синей галочкой.
+   Плавающая кнопка корзины: стеклянный круг с тонкой обводкой, белая сумка, синий счётчик с белой цифрой. */
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7):not(#_c8):not(#_c9) .add-cart.added{
+  background:transparent!important;border:0!important;color:var(--hk-accent)!important;
+  box-shadow:inset 0 0 0 1.5PX var(--hk-accent)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7):not(#_c8):not(#_c9) .add-cart.added svg{color:var(--hk-accent)!important;stroke:var(--hk-accent)!important;width:20PX;height:20PX}
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7):not(#_c8):not(#_c9) .add-cart{transition:box-shadow .3s ease,color .3s ease,transform .38s var(--press-out)!important}
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7):not(#_c8):not(#_c9) :is(.cart-fab,.cart-fab.glass){
+  background:rgba(12,12,14,.55)!important;border:0!important;color:#fff!important;
+  box-shadow:inset 0 0 0 1PX rgba(255,255,255,.22)!important;
+  -webkit-backdrop-filter:blur(18PX) saturate(140%)!important;backdrop-filter:blur(18PX) saturate(140%)!important}
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7):not(#_c8):not(#_c9) .cart-fab svg{color:#fff!important;stroke:#fff!important}
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7):not(#_c8):not(#_c9) .cart-fab .cart-count{background:var(--hk-accent)!important;color:#fff!important;box-shadow:none!important}
+/* счётчик количества в корзине: прозрачная капсула с тонкой обводкой, как остальные кнопки, без серой заливки */
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7):not(#_c8):not(#_c9) .ct-step{background:transparent!important;box-shadow:inset 0 0 0 1PX rgba(255,255,255,.22)!important;padding:3PX}
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7):not(#_c8):not(#_c9) .ct-step button{background:transparent!important;box-shadow:none!important;transition:transform .38s var(--press-out),opacity .2s ease}
+html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7):not(#_c8):not(#_c9) .ct-step button:active{transform:scale(.88);opacity:.7;transition-timing-function:var(--press-in)}

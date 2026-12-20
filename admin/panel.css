@@ -1133,3 +1133,25 @@ html:not(#_f1):not(#_f2):not(#_f3):not(#_f4):not(#_f5):not(#_f6) :is(input[type=
 /* кнопки внизу окна: одинаковой ширины, во всю строку */
 html:not(#_f1):not(#_f2):not(#_f3):not(#_f4):not(#_f5):not(#_f6) .modal > div > .row:last-child { display:flex; gap:10px; flex-wrap:nowrap; }
 html:not(#_f1):not(#_f2):not(#_f3):not(#_f4):not(#_f5):not(#_f6) .modal > div > .row:last-child > .btn { flex:1 1 0; min-width:0; justify-content:center; }
+
+/* ---------- «Профиль» супер админа: фото, имя и строка надписи в шапке в одном блоке ---------- */
+.pt-row { align-items:center; }
+.pt-col { flex:1; min-width:0; display:flex; flex-direction:column; gap:6px; }
+html:not(#_f1):not(#_f2):not(#_f3):not(#_f4):not(#_f5):not(#_f6):not(#_f7) input.pt-inp { height:42px; min-height:42px; line-height:40px; margin:0; padding-left:16px; padding-right:16px; font-size:16px; }
+html:not(#_f1):not(#_f2):not(#_f3):not(#_f4):not(#_f5):not(#_f6):not(#_f7) input.pt-inp { font-weight:700; }
+/* кнопка «Сохранить имя»: синяя галочка внутри поля, видна только когда имя изменено */
+.pt-wrap { position:relative; }
+html:not(#_f1):not(#_f2):not(#_f3):not(#_f4):not(#_f5):not(#_f6):not(#_f7) .pt-wrap input.pt-inp { padding-right:52px; }
+.pt-ok { position:absolute; right:4px; top:50%; width:34px; height:34px; margin-top:-17px; padding:0; border:0; border-radius:50%; background:#0D8AF7; color:#fff;
+  display:flex; align-items:center; justify-content:center; cursor:pointer; opacity:0; transform:scale(.6); pointer-events:none;
+  transition:opacity .25s ease, transform .35s cubic-bezier(.22,.7,.3,1); }
+.pt-wrap.dirty .pt-ok { opacity:1; transform:scale(1); pointer-events:auto; }
+.pt-ok:active { transform:scale(.9); }
+.pt-ok::after, .pt-ok::before { content:none !important; }
+
+/* ползунок поверх пунктов: у отдельных капсул (фильтры) он не прячется за их фоном, пока едет; у бокового меню под пунктами (это заливка) */
+html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8):not(#_z9) .hk-slide > .hk-ind { z-index:3; }
+html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8):not(#_z9) .shell > .side nav.tabs > .hk-ind { z-index:0; }
+
+/* обводка выбранного пункта не бегает: на старом плавно гаснет, на новом плавно загорается */
+html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8):not(#_z9) .hk-ind { transition:opacity .32s ease !important; }

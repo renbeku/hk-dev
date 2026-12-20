@@ -549,7 +549,7 @@ function cartSync() {
   document.querySelectorAll('.add-cart').forEach(b => {
     const on = CART.has(b.dataset.pid);
     b.classList.toggle('added', on);
-    b.innerHTML = on ? '✓' : icon('bag');
+    b.innerHTML = on ? icon('check1') : icon('bag');
     b.setAttribute('aria-label', on ? 'Убрать из корзины' : 'В корзину');
   });
 }

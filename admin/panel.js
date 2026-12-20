@@ -1645,11 +1645,6 @@ function lookCard(s) {
     h('p', { class: 'muted lk-note' }, 'Ползунки меняют вид только у места, выбранного вверху, и действуют, когда стоит фото. Без фото фон и блоки сплошные.'),
     scrimS, dimS, blurS, glintS, saveRow);
 }
-function panelTitleCard() {
-  const inp = h('input', { type: 'text', maxlength: 40, value: state.me.panelTitle || '', placeholder: 'Надпись в шапке' });
-  return block('Надпись в шапке', { desc: 'Видна на главной странице панели вместо заголовка.', actions: [
-    h('button', { class: 'btn primary', onclick: async () => { const r = await act(() => api('PUT', '/settings/panel-title', { text: inp.value }), 'Надпись сохранена'); if (r) { state.me.panelTitle = r.text; inp.value = r.text; } } }, 'Сохранить')] }, inp);
-}
 // ---- Сообщения от имени HealKap: текст, фото, видео, документ, аудио, геолокация; в чат и/или в ленту; всем или выбранным ----
 const fmtSize = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' МБ' : Math.max(1, Math.round(n / 1024)) + ' КБ');
 const KIND_RU = { image: 'Фото', video: 'Видео', audio: 'Аудио', document: 'Документ' };
@@ -2136,10 +2131,33 @@ async function pgProfile(el) {
     }, 'Фото сохранено');
     if (r) { me.avatarUrl = r.url; reload(); }
   });
-  el.append(block('Моё фото', { actions: [btnP(me.avatarUrl ? 'Заменить' : 'Загрузить', () => file.click()),
-    me.avatarUrl ? btnS('Убрать', async () => { if (await act(() => api('POST', '/me/avatar/delete', {}), 'Фото удалено')) { me.avatarUrl = null; reload(); } }) : null] },
-    h('div', { class: 'row', style: 'flex-wrap:nowrap;gap:14px' }, big, h('div', {}, h('b', {}, me.name || 'Владелец'), h('div', { class: 'muted' }, own(me) ? 'Супер админ' : me.head ? 'Главный админ' : 'Админ'))), file));
-  if (own(me)) el.append(panelTitleCard());
+  // Один блок: фото и имя. У супер админа имя и есть надпись в шапке: на месте имени строка редактирования, под ней «Супер админ».
+  // Когда имя изменено, в поле появляется синяя кнопка с галочкой: нажали, имя сохранено. Сохраняет и Enter, и уход с поля.
+  let titleLine;
+  if (own(me)) {
+    const inp = h('input', { type: 'text', class: 'pt-inp', maxlength: 40, value: me.panelTitle || '', placeholder: 'Имя в шапке', 'aria-label': 'Имя в шапке', enterkeyhint: 'done' });
+    const ok = h('button', { type: 'button', class: 'pt-ok', 'aria-label': 'Сохранить имя', title: 'Сохранить имя' });
+    ok.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
+    const dirty = () => inp.value.trim() !== (me.panelTitle || '');
+    const sync = () => titleLine.classList.toggle('dirty', dirty());
+    let busy = false;
+    const save = async () => {
+      if (busy || !dirty()) return; busy = true;
+      const r = await act(() => api('PUT', '/settings/panel-title', { text: inp.value }), 'Имя сохранено');
+      busy = false; if (r) { me.panelTitle = r.text; inp.value = r.text; } sync();
+    };
+    inp.addEventListener('input', sync);
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
+    inp.addEventListener('change', save);
+    ok.addEventListener('pointerdown', (e) => e.preventDefault());   // поле не теряет фокус раньше нажатия
+    ok.addEventListener('click', () => { save(); inp.blur(); });
+    titleLine = h('div', { class: 'pt-wrap' }, inp, ok);
+  } else titleLine = h('div', { class: 'muted' }, me.head ? 'Главный админ' : 'Админ');
+  el.append(block(own(me) ? 'Профиль' : 'Моё фото', {
+    desc: own(me) ? 'Фото видят сотрудники в списке команды и в чате команды. Имя стоит вверху главной страницы панели.' : 'Фото видят сотрудники в списке команды и в чате команды.',
+    actions: [btnP(me.avatarUrl ? 'Заменить фото' : 'Загрузить фото', () => file.click()),
+      me.avatarUrl ? btnS('Убрать', async () => { if (await act(() => api('POST', '/me/avatar/delete', {}), 'Фото удалено')) { me.avatarUrl = null; reload(); } }) : null] },
+    h('div', { class: 'row pt-row', style: 'flex-wrap:nowrap;gap:14px' }, big, h('div', { class: 'pt-col' }, own(me) ? [titleLine, h('div', { class: 'muted' }, 'Супер админ')] : [h('b', {}, me.name || 'Админ'), titleLine])), file));
   el.append(langCard(), pushCard(), lockCard());
   el.append(block('Активные сеансы', { desc: 'Где сейчас открыта панель с вашим входом.', actions: ss.length > 1 ? [btnS('Завершить остальные', () => act(() => api('POST', '/sessions/revoke-others', {}), 'Остальные сеансы завершены').then(reload))] : null },
     h('div', { class: 'list' }, ss.map((s) => h('div', { class: 'row sp' }, h('div', {}, h('b', {}, s.role === 'superadmin' ? 'GARANT' : s.display_name), s.current ? h('span', { class: 'badge green', style: 'margin-left:8px' }, 'Этот') : null, h('div', { class: 'muted' }, `${fmt(s.last_seen_at)} · ${s.ip || ''} · ${(s.user_agent || '').slice(0, 50)}`)), !s.current ? h('button', { class: 'btn sm danger', onclick: () => act(() => api('POST', `/sessions/${s.id}/revoke`, {}), 'Сеанс завершён').then(reload) }, 'Завершить') : null)))));
