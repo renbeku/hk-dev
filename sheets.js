@@ -794,7 +794,8 @@
   const SKIP = 'button,input,textarea,select,a,label,[contenteditable]';
   SHEETS.forEach(id => {
     const sheet = document.getElementById(id); if (!sheet) return;
-    const close = sheet.querySelector('.att-x');
+    // именно крестик «Закрыть»: в шапке бывают и другие круглые кнопки (шестерёнка, «+»), их нажимать нельзя
+    const close = document.getElementById({ sheet: 'shClose', bkSheet: 'bkClose', attachSheet: 'attClose' }[id]);
     const backdrop = sheet.previousElementSibling && /backdrop/.test(sheet.previousElementSibling.className) ? sheet.previousElementSibling : null;
     let d = null;
     sheet.addEventListener('pointerdown', e => {
