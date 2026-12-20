@@ -81,24 +81,20 @@ if (window.navigator.standalone || matchMedia("(display-mode: standalone)").matc
 /* Push-уведомления: переключатель «Уведомления на этот телефон» в «Настройках уведомлений» (строки в «Настройках» больше нет). На iPhone работают в приложении, добавленном на экран «Домой» (iOS 16.4+).
    Разрешение браузер спрашивает только после нажатия, поэтому включение — по кнопке; дальше подписка обновляется сама после входа. */
 (() => {
-  const row = document.getElementById('pushRow'), val = document.getElementById('pushVal');
   const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   const signedIn = () => { try { return String(JSON.parse(localStorage.getItem('hk_session')) || '').startsWith('@'); } catch (_) { return false; } };
   const api = (url, body) => fetch('/api' + url, { method: body ? 'POST' : 'GET', credentials: 'same-origin', headers: { 'x-hk-csrf': '1', ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const keyBytes = k => { const s = atob(k.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((k.length + 3) % 4)); return Uint8Array.from(s, c => c.charCodeAt(0)); };
-  // Строка — переключатель, как «Виброотклик»: включены — зелёный. Подпись слева видна только когда включить нельзя.
-  const sw = document.getElementById('pushSw');
-  // Тот же переключатель есть в «Настройках уведомлений» (шестерёнка в «Уведомлениях») — обновляем оба.
+  // Переключатель «Уведомления на этот телефон» в «Настройках уведомлений» (шестерёнка в «Уведомлениях»).
   const show = (t, on) => {
-    if (val) val.textContent = t || ''; if (sw) sw.classList.toggle('on', !!on); if (row) row.setAttribute('aria-checked', !!on);
     const r2 = document.getElementById('nsPush');
     // Как в iOS: уведомления на телефон выключены — список видов уведомлений сворачивается.
     if (r2) { r2.closest('.ns')?.classList.toggle('push-off', !on); r2.setAttribute('aria-checked', !!on); r2.querySelector('.switch')?.classList.toggle('on', !!on); const v = r2.querySelector('.ns-val'); if (v) v.textContent = t || ''; }
   };
   async function state() {
-    if (!row && !document.getElementById('nsPush')) return;
+    if (!document.getElementById('nsPush')) return;
     if (!supported()) return show(ios && !standalone() ? 'Нужна установка' : 'Недоступны');
     if (Notification.permission === 'denied') return show('Запрещены');
     const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && await reg.pushManager.getSubscription();
@@ -142,7 +138,6 @@ if (window.navigator.standalone || matchMedia("(display-mode: standalone)").matc
     try { toast(await subscribe(true) ? 'Уведомления включены' : 'Не удалось включить уведомления'); } catch (_) { toast('Не удалось включить уведомления'); }
     state();
   };
-  if (row) row.addEventListener('click', () => window.hkPushToggle());
   addEventListener('load', () => { state(); if (signedIn()) window.hkPushSync(); });
 })();
 

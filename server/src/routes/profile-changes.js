@@ -18,7 +18,7 @@ export const loginBusyFor = async (q, login, uid) => !!(await q.query(
 /** Сменить логин (он же ник): по правилам регистрации, свободный, не служебный. Страница врача переезжает на новый адрес. */
 export async function applyLogin(q, uid, raw) {
   const l = String(raw || '').toLowerCase();
-  if (!/^[a-z0-9_]{3,16}$/.test(l)) throw new HttpError(400, 'bad_login');
+  if (!/^[a-z0-9][a-z0-9_]{2,15}$/.test(l)) throw new HttpError(400, 'bad_login');
   if (RESERVED.has(l)) throw new HttpError(400, 'login_reserved');
   if (await loginBusyFor(q, l, uid)) throw new HttpError(409, 'login_taken');
   await q.query('UPDATE users SET login = $2 WHERE id = $1', [uid, l]);
@@ -88,7 +88,7 @@ export default async function (app) {
       phone: { anyOf: [{ type: 'string', pattern: '^\\+374\\d{8}$' }, { type: 'string', maxLength: 0 }] },
       email: { anyOf: [{ type: 'string', format: 'email', maxLength: 120 }, { type: 'string', maxLength: 0 }] },
       sex: { enum: ['Женский', 'Мужской'] },
-      login: { type: 'string', pattern: '^[A-Za-z0-9_]{3,16}$' },
+      login: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_]{2,15}$' },
       // Специальности врача: первая — основная, остальные (до 4) — дополнительные. Только из справочника HealKap.
       specialties: { type: 'array', minItems: 1, maxItems: 5, uniqueItems: true, items: { type: 'string', minLength: 2, maxLength: 80, pattern: nameRe } },
       page: pageSchema,

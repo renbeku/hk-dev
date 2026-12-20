@@ -69,6 +69,5 @@
       return res;
     });
   };
-  window.hkMaint = { check: check };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', check); else check();
 })();

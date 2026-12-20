@@ -17,41 +17,13 @@ const PLANS = {
   pro:      { name: 'Золото',   w: 2, promo: 3,  ring: null },
   premium:  { name: 'Платина',  w: 3, promo: 99, ring: null },
 };
-const PLAN_OF = {};
-const NICKS = [];
-DOCS.forEach(d => { d.plan = PLAN_OF[d.id] || 'free'; d.nick = NICKS[d.id]; });
 const planW = d => PLANS[d.plan].w;
-
-/* уникальные ники — те же правила, что на сервере (server/src/routes/profiles.js, nickAllowed):
-   3–30 символов, строчная латиница, цифры, «_» и «.», первый символ — буква или цифра;
-   служебные слова и имена файлов заняты адресами сайта */
-const NICK_RE = /^[a-z0-9][a-z0-9_.]{2,29}$/;
-const NICK_RESERVED = new Set(['api', 'garant', 'master', 'admin', 'assets', 'p', 'index', 'sw', 'app', 'login', 'static', 'robots', 'favicon', 'manifest', 'healkap', 'support', 'help', 'www', 'root', 'null', 'undefined']);
-const NICK_FILE_LIKE = /\.(js|css|html?|json|png|jpe?g|gif|webp|svg|ico|txt|xml|map|webmanifest|woff2?)$/i;
-function nickCheck(nick, selfId) {
-  const n = String(nick || '').trim().toLowerCase();
-  if (n.length < 3) return { ok: false, error: 'Ник не короче 3 символов' };
-  if (n.length > 30) return { ok: false, error: 'Ник не длиннее 30 символов' };
-  if (!NICK_RE.test(n)) return { ok: false, error: 'Только латинские буквы, цифры, «_» и «.»; начинается с буквы или цифры' };
-  if (NICK_RESERVED.has(n) || NICK_FILE_LIKE.test(n)) return { ok: false, error: 'Этот ник недоступен' };
-  if (DOCS.some(d => d.id !== selfId && d.nick === n)) return { ok: false, error: 'Этот ник уже занят' };
-  return { ok: true, nick: n };
-}
-function setNick(id, nick) {
-  const r = nickCheck(nick, id);
-  if (r.ok) DOCS.find(d => d.id === id).nick = r.nick;
-  return r;
-}
-window.nickCheck = nickCheck; window.setNick = setNick;
 const ORGS = DOCS.filter(d => d.org);
 const clinicOf = d => ORGS.find(c => c.staff.includes(d.id));
-const pad2 = n => String(n % 100).padStart(2, '0');
 const phoneOf = d => d.phone || '';
 // Строка рейтинга отдельно от специальности: звезда и оценка золотом, число отзывов — серым.
 const rateLine = d => d.reviews ? `<em class="rate">${icon('star')} ${Number(d.rating).toFixed(1)}</em> <span class="rate-n">· ${d.reviews.toLocaleString('en-US')} ${revWord(d.reviews)}</span>` : '<span class="rate-none">Рейтинга пока нет</span>';
 const rate = d => d.reviews ? `<em class="rate">${d.rating} ${icon('star')}</em>` : 'пока нет';
-/* пациенты: авторы отзывов и комментариев */
-const PEOPLE = [];
 const personAva = p => p.img ? `<img src="${A + p.img}" alt="${p.n}" loading="lazy">` : `<span class="ini" style="--h:${p.h}">${p.n.split(' ').map(w => w[0]).join('')}</span>`;
 const CLINIC = null;
 /* данные пациента, общие для кабинета и мессенджера */
@@ -498,7 +470,7 @@ document.addEventListener('click', e => {
   }
 
   const set = e.target.closest('[data-set]');
-  if (set && ['lang', 'security', 'devices', 'mfilter', 'region', 'logout'].includes(set.dataset.set)) return; // открываются в sheets.js
+  if (set && ['lang', 'security', 'devices', 'mfilter', 'region', 'logout', 'delete'].includes(set.dataset.set)) return; // открываются в sheets.js
   if (set) {
     const k = set.dataset.set;
     toast(k === 'delete' ? 'Удаление аккаунта пока недоступно' : `Раздел «${k}» в разработке`);

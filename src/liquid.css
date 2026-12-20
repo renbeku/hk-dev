@@ -6,19 +6,14 @@
   --r1:.62;--r2:.3;                         /* rim highlight strength: lit side / opposite side */
   --rim:conic-gradient(from var(--la),rgba(255,255,255,var(--r1)) 0deg,rgba(255,255,255,.07) 55deg,rgba(255,255,255,.02) 130deg,
     rgba(255,214,184,var(--r2)) 180deg,rgba(255,255,255,.02) 230deg,rgba(255,255,255,.07) 305deg,rgba(255,255,255,var(--r1)) 360deg);
-  --drop-tint:rgba(255,255,255,.07);
 }
 :where(.glass){position:relative}
 
 /* --- surfaces: cards, bars, panels (as in the mockup: dark see-through glass, bright thin rim) --- */
 .glass,.att{
-  background:radial-gradient(130% 100% at var(--lx) var(--ly),rgba(255,255,255,.1),rgba(255,255,255,0) 58%),var(--glass);
   -webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%);
-  border:0;box-shadow:0 8px 30px rgba(0,0,0,.25);
+  border:0;
 }
-.bottom-nav.glass{background:radial-gradient(130% 120% at var(--lx) var(--ly),rgba(255,255,255,.1),rgba(255,255,255,0) 58%),rgba(20,20,22,.44)}
-.att{border-radius:32px 32px 0 0;box-shadow:0 -20px 60px rgba(0,0,0,.5);
-  background:radial-gradient(130% 60% at var(--lx) 0%,rgba(255,255,255,.1),rgba(255,255,255,0) 58%),rgba(18,18,20,.86)}
 .glass::before,.att::before,.lens::before{
   content:'';position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;background:var(--rim);
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
@@ -29,21 +24,16 @@
 /* --- idle buttons: clear, transparent glass (thin live rim only) --- */
 .icon-btn.glass,.pill.glass,.round.glass,.chip.glass,.c-btn.glass{
   --r1:.5;--r2:.22;
-  background:radial-gradient(120% 110% at var(--lx) var(--ly),rgba(255,255,255,.09),rgba(255,255,255,0) 60%),rgba(255,255,255,.025);
   -webkit-backdrop-filter:blur(8px) saturate(150%);backdrop-filter:blur(8px) saturate(150%);
   box-shadow:0 4px 14px rgba(0,0,0,.14);
 }
 .chip.glass{color:rgba(255,255,255,.8)}
 .ca svg{background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
-.att-x,.att-tabs span{background:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
 .add-cart{background:none;border-color:rgba(255,255,255,.22)}
 .tab,.tab.active{background:none}
 .tab{position:relative;z-index:1}
 .bottom-nav button,.bottom-nav button.on,.bottom-nav button:hover{position:relative;z-index:1;background:none}
-.bottom-nav button{color:rgba(255,255,255,.78);transition:transform .28s var(--spring),color .25s}
-.bottom-nav button.on{color:#fff}
-.bottom-nav{touch-action:none}
-.tabs{touch-action:pan-y}
+.bottom-nav button{transition:transform .28s var(--spring),color .25s}
 
 /* --- active / pressed controls: flat, slightly glossy glass --- */
 .lens,.chip.on,.att-tabs button.on span,.c-btn.is-send,.add-cart.added,.ca.off svg,.ca.active svg,
@@ -57,8 +47,7 @@
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.12),0 4px 14px rgba(0,0,0,.14);
 }
 .lens{position:absolute;left:0;top:0;z-index:0;pointer-events:none;border-radius:999px;will-change:transform,width;transition:opacity .3s}
-.nav-lens{border-radius:28px}
-.chip.on{--drop-tint:rgba(255,150,80,.2);color:#fff;font-weight:600}
+.chip.on{--drop-tint:rgba(255,150,80,.2);color:#fff}
 .att-tabs button.on span{--drop-tint:color-mix(in srgb,var(--c) 78%,transparent);color:#fff}
 .c-btn.is-send{--drop-tint:rgba(255,118,40,.72)}
 .add-cart.added{--drop-tint:rgba(255,118,40,.8);border-color:transparent}
@@ -74,14 +63,10 @@
   opacity:0;transform:scale(.9);transition:opacity .3s ease,transform .3s ease}
 .more::before,.chat-head .icon-btn::before,.att-x::before,.rec-bar button::before,.post-bar .share::before{inset:-5px}
 .chat-head .icon-btn::before{inset:1px}
-.att-x::before{inset:0}
-.pressing::before{opacity:1!important;transform:none!important;transition:opacity .1s,transform .18s ease-out!important}
-.post-bar{gap:16px}
+.pressing::before{opacity:1!important;transform:none!important}
 
 /* --- press physics --- */
-button,.icon-btn,.chip,.tab,.pill,.round,.c-btn,.row,[data-action]{
-  transition:transform .28s var(--spring),box-shadow .3s,color .25s;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-button.pressing{transform:scale(.96);transition:transform .12s ease-out}
+button,.icon-btn,.chip,.tab,.pill,.round,.c-btn,.row,[data-action]{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .row.pressing,.doc.pressing,.chat-item.pressing,.story.pressing,.doc-item.pressing,.att-row.pressing,.pill.pressing,.ag-item.pressing,.g-item.pressing{transform:scale(.985)}
 .bottom-nav{touch-action:none}
 .tabs{touch-action:pan-y}
@@ -105,12 +90,7 @@ button.pressing{transform:scale(.96);transition:transform .12s ease-out}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}}
 
 /* larger story avatars */
-.story{padding:6px 20px 6px 6px;gap:11px}
 .story img{width:58px;height:58px}
 /* attach header buttons a bit larger */
-.att-x{width:44px;height:44px;font-size:17px}
-.att-x svg{width:22px;height:22px}
+.att-x{font-size:17px}
 /* account capsules match the feed stories */
-.doc,.chat-item{padding:6px 16px 6px 6px;border-radius:40px;gap:12px}
-.doc-ava,.ci-ava{width:58px;height:58px}
-.doc-info b,.ci-top b{font-size:12.5px}

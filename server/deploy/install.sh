@@ -297,7 +297,7 @@ NGX
   if [ -f "$SITE" ]; then
     grep -q 'snippets/healkap-api.conf' "$SITE" || sed -i '/^\s*server_name /a\  include snippets/healkap-api.conf;' "$SITE"
   else
-    echo "Не найден $SITE: сначала выполните deploy.sh для сайта, либо добавьте 'include snippets/healkap-api.conf;' в server { } вручную."
+    echo "Не найден $SITE: сначала выполните корневой install.sh (он ставит сайт), либо добавьте 'include snippets/healkap-api.conf;' в server { } вручную."
   fi
   nginx -t && systemctl reload nginx
 fi

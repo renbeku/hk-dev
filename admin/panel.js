@@ -804,7 +804,7 @@ async function profileView(a, reloadList) {
     p.rating ? h('p', {}, `★ ${p.rating} · отзывов: ${p.reviews}`) : null,
     p.bio ? h('p', { class: 'pv-bio' }, p.bio) : null,
     h('div', { class: 'pv-info' }, info('Тариф', p.plan ? PLAN_BADGE[p.plan] || p.plan : ''), info('Адрес', p.address), info('Телефон', p.public_phone), info('Часы работы', p.hours),
-      info('Языки', (p.languages || []).join(', ')), info('Страница', p.nick && p.published ? `healk.site/${p.nick}` : ''), info('На платформе с', fmt(p.created_at))),
+      info('Языки', (p.languages || []).join(', ')), info('Страница', p.nick && p.published ? `${location.host}/${p.nick}` : ''), info('На платформе с', fmt(p.created_at))),
     own(state.me) ? h('div', { class: 'pv-acts-wrap' }, h('small', { class: 'muted' }, active ? 'От имени HealKap' : 'Недоступно: аккаунт не активен'),
       h('div', { class: 'pv-acts' }, [['msg', 'Написать', () => writeAsHK(p)], ['phone', 'Позвонить', () => callAsHK(p, false)], ['video', 'Видео', () => callAsHK(p, true)]].map(([ic, t, fn]) =>
         h('button', { class: 'pv-act', disabled: !active, onclick: () => { close(true); fn(); } }, h('span', { class: 'pv-act-ico' }, icon(ic, 24)), h('span', {}, t))))) : null,
@@ -867,7 +867,6 @@ async function callAsHK(p, video) {
 const linesToEdu = (t) => t.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const [title, place = '', year = ''] = l.split('|').map((x) => x.trim()); return { title, place, year: /^\d{4}$/.test(year) ? Number(year) : null }; });
 const eduToLines = (e) => e.map((x) => [x.title, x.place, x.year || ''].join(' | ').replace(/( \| )+$/, '')).join('\n');
 // Услуги: строка «# Категория» начинает раздел, остальные строки «Название | примечание | цена».
-const textToServices = (t) => { const out = []; for (const raw of t.split('\n')) { const l = raw.trim(); if (!l) continue; if (l.startsWith('#')) { out.push({ title: l.replace(/^#+\s*/, ''), items: [] }); continue; } if (!out.length) out.push({ title: 'Услуги', items: [] }); const [name, note = '', price = ''] = l.split('|').map((x) => x.trim()); const n = Number(price.replace(/\s/g, '')); out[out.length - 1].items.push({ name, note, price: price && Number.isFinite(n) ? Math.round(n) : null }); } return out; };
 const servicesToText = (sv) => sv.map((c) => `# ${c.title}\n` + c.items.map((i) => [i.name, i.note, i.price ?? ''].join(' | ').replace(/( \| )+$/, '')).join('\n')).join('\n');
 async function uploadProfileImage(id, kind, file) {
   const blob = await toJpegBlob(file, 1800);
@@ -1497,7 +1496,6 @@ async function pgSubs(el) {
   loadAccounts();
 }
 
-function bgStyle(b) { return b.type === 'image' ? `background-image:url("${b.value.replace(/["()\\]/g, '')}")` : `background:${b.value.replace(/[;"<>]/g, '')}`; }
 const prepareImage = async (file) => {
   // Читаем файл как data:-адрес: политика безопасности страницы разрешает data:, но не blob:.
   const src = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => rej(new Error('Не удалось прочитать файл.')); fr.readAsDataURL(file); });

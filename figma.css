@@ -1,11 +1,7 @@
 /* ===== Figma «Рабочий» — tokens, structure and sizes. Authored in Figma px for the 27.4375rem frame;
    build.py turns px into rem so the whole layout scales with the viewport width. ===== */
+/* Цветовые токены задаются в responsive.css (см. комментарий в style.css); здесь только собственные токены макета. */
 :root{
-  --blue:var(--hk-accent);--green:var(--hk-green);--gold:#ffc403;
-  --muted:rgba(255,255,255,.8);--sub:rgba(255,255,255,.5);--dim:rgba(255,255,255,.45);
-  --glass:rgba(255,255,255,.012);
-  --frost:rgba(29,29,29,.5);
-  --hair:rgba(169,169,169,.24);
   --drop-tint:rgba(255,255,255,.06);
 }
 html{font-size:calc(100vw / 439 * 16)}
@@ -13,7 +9,7 @@ html{font-size:calc(100vw / 439 * 16)}
 body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display',system-ui,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;font-size:0.9375rem;background:#000000}
 .stage{background:#000000}
 .phone{max-width:none;background:#000000}
-@media (min-width:600px){.phone{width:27.4375rem;height:59.75rem;border-radius:3.625rem}}
+@media (min-width:600px){.phone{height:59.75rem}}
 .bg{inset:auto;left:-7.1875rem;top:-0.8125rem;width:37.5rem;height:83.0625rem;background:#0b0b0d center/cover no-repeat;filter:none}
 
 /* --- Glass Effect (clear glass, thin live rim) and dark frosted plates --- */
@@ -38,8 +34,6 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 .topbar{padding:calc(env(safe-area-inset-top) + 1rem) 0 0;margin-bottom:1rem}
 @media (min-width:600px){.topbar{padding-top:3.1875rem}}
 .logo{font-size:1.5625rem;line-height:1.875rem;font-weight:700;letter-spacing:-.2px}
-.icon-btn{width:2.8125rem;height:2.8125rem}
-.icon-btn svg{width:1.4375rem;height:1.4375rem}
 .badge{flex-shrink:0}
 .more-link{color:var(--blue);cursor:pointer;white-space:nowrap}
 .logo-ava{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;background:#fff;overflow:hidden}
@@ -47,7 +41,6 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 
 /* --- Лента --- */
 #screen-feed .scroll{padding-left:0.75rem;padding-right:0.75rem}
-#screen-feed .topbar{margin-bottom:1.6875rem}
 .stories{gap:0.5625rem;margin:0 -0.75rem;padding:0 0.875rem}
 .story{height:5.25rem;padding:0 1.8125rem 0 0.8125rem;gap:0.5rem;border-radius:34.6875rem}
 .s-ava{width:3.875rem;height:3.875rem;flex-shrink:0;border-radius:50%;padding:1px;background:linear-gradient(135deg,var(--hk-accent),#d400ff)}
@@ -74,7 +67,6 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 .media-head small.blue{color:#86c4ff}
 .media-head .badge{width:1rem;height:1rem}
 .media-head .more{width:1.875rem;height:1.875rem;color:#d2d2d2;align-self:flex-start;margin-top:0.25rem}
-.more svg{width:1.375rem;height:1.375rem}
 .dots{position:static;gap:0.9375rem;margin-top:0.9375rem}
 .dots i{width:0.375rem;height:0.375rem;background:rgba(255,255,255,.22);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.35)}
 .dots i.on{background:var(--blue);box-shadow:none}
@@ -96,22 +88,17 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 #screen-profile .scroll,#screen-settings .scroll,.cab .scroll{padding-left:1.4375rem;padding-right:1.4375rem}
 #screen-profile .topbar{margin:0 -0.125rem 0.6875rem}
 .profile-head{margin-top:0}
-.avatar-xl{position:relative;width:10.5625rem;height:10.5625rem;padding:0.8125rem;
-  background:conic-gradient(from var(--la),rgba(255,255,255,.96) 0deg,rgba(226,226,226,.82) 55deg,rgba(150,150,150,.5) 125deg,
-    rgba(238,238,238,.86) 185deg,rgba(120,120,120,.42) 250deg,rgba(214,214,214,.72) 310deg,rgba(255,255,255,.96) 360deg);
-  -webkit-backdrop-filter:blur(0.5rem) brightness(1.15);backdrop-filter:blur(0.5rem) brightness(1.15);
-  box-shadow:inset 0 0 0 1px rgba(255,255,255,.65),inset 0 0 0 0.75rem rgba(255,255,255,.04),inset 0 0 0.75rem 0.625rem rgba(0,0,0,.16),0 0.75rem 2.5rem rgba(0,0,0,.35)}
+.avatar-xl{
+  -webkit-backdrop-filter:blur(0.5rem) brightness(1.15);backdrop-filter:blur(0.5rem) brightness(1.15)}
 .avatar-xl img,.avatar-xl .ini,.avatar-xl .logo-ava{box-shadow:0 0 0 1px rgba(0,0,0,.25)}
 .profile-name{font-size:1.3125rem;line-height:1.5625rem;margin-top:0.625rem;gap:0.5rem;letter-spacing:-.2px}
 .profile-name .badge{width:1.4375rem;height:1.4375rem}
 .profile-sub{font-size:0.9375rem;line-height:1.125rem;color:var(--muted);margin-top:0.4375rem}
 .actions{gap:0.625rem;margin-top:1.375rem;align-items:center}
 .pill{height:4.1875rem;border-radius:34.6875rem;font-size:1.0625rem;font-weight:510}
-.round{width:4.0625rem;height:4.0625rem}
-.round svg{width:1.6875rem;height:1.6875rem}
 .verified{height:3.75rem;margin-top:0.75rem;padding:0 1.4375rem;gap:0.8125rem;border-radius:34.6875rem;font-size:0.9375rem;font-weight:510;background:var(--frost)}
-.verified svg,.set-ver svg{width:1.375rem;height:1.375rem;color:var(--hk-green)}
-.verified span,.set-ver span{background:linear-gradient(90deg,var(--hk-green),var(--hk-green));-webkit-background-clip:text;background-clip:text;color:transparent}
+.verified svg{width:1.375rem;height:1.375rem;color:var(--hk-green)}
+.verified span{background:linear-gradient(90deg,var(--hk-green),var(--hk-green));-webkit-background-clip:text;background-clip:text;color:transparent}
 .verified:has(.unverified) svg{color:rgba(255,255,255,.5)}
 .verified span.unverified{background:none;color:rgba(255,255,255,.7)}
 .tabs{position:relative;top:auto;height:2.75rem;margin-top:0.625rem;padding:0.25rem;border-radius:34.6875rem}
@@ -195,7 +182,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 .svc-book{display:block;width:8.75rem;height:2.75rem;margin:0.875rem auto 0;border-radius:34.6875rem;font-size:0.9375rem;font-weight:510;color:var(--blue)}
 
 /* --- Настройки --- */
-#screen-settings .topbar{position:relative;justify-content:flex-start;margin:0 -1px 2rem}
+#screen-settings .topbar{position:relative;margin:0 -1px 2rem}
 .set-title{position:absolute;left:0;right:0;bottom:0.4375rem;text-align:center;font-size:1.5625rem;line-height:1.875rem;font-weight:700;pointer-events:none}
 .set-head{display:block;width:100%;text-align:center}
 .set-ava{position:relative;display:block;width:6.5rem;height:6.5rem;margin:0 auto;padding:0.25rem;border-radius:50%}
@@ -205,9 +192,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 .set-ava img{width:100%;height:100%;border-radius:50%;object-fit:cover}
 .set-name{display:inline-flex;align-items:center;gap:0.4375rem;margin-top:1.125rem;font-size:1.25rem;line-height:1.5rem;font-weight:700}
 .set-name .badge{width:1.375rem;height:1.375rem}
-.set-ver{display:flex;align-items:center;justify-content:center;gap:0.75rem;margin-top:0.75rem;font-size:0.9375rem;line-height:1.375rem;font-weight:510}
 .set-group{border-radius:1.5625rem;padding:0.9375rem 0;margin-top:1.375rem}
-.set-head+.set-group{margin-top:2rem}
 .set-row{position:relative;display:flex;align-items:center;gap:0.75rem;width:100%;height:2.5rem;padding:0 1.5rem 0 0.9375rem;text-align:left;font-size:0.9375rem;line-height:1.125rem}
 .set-row+.set-row{margin-top:1.0625rem}
 .set-row+.set-row::after{content:'';position:absolute;left:4.1875rem;right:1.5rem;top:-0.5625rem;height:1px;background:rgba(116,116,116,.24)}
@@ -221,17 +206,12 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 .switch::after{content:'';position:absolute;left:0.125rem;top:0.125rem;width:2.4375rem;height:1.5rem;border-radius:0.75rem;background:#fff;box-shadow:0 1px 0.25rem rgba(0,0,0,.3);transition:transform .28s var(--spring)}
 .switch.on{background:var(--hk-green)}
 .switch.on::after{transform:translateX(1.3125rem)}
-.set-links{margin-top:3.5rem;text-align:center}
-.set-links button{display:block;margin:0 auto;padding:0.25rem 0.75rem;font-size:0.8125rem;line-height:1.125rem;font-weight:400;color:var(--blue)}
-.set-links .danger{color:var(--hk-danger)}
 
 /* --- Нижняя навигация --- */
 .bottom-nav{left:2.125rem;right:2.125rem;bottom:calc(env(safe-area-inset-bottom) + 0.125rem);height:4.125rem;border-radius:6.25rem;padding:0 0.4375rem;justify-content:space-between}
-.bottom-nav button{flex:1;width:auto;height:3.25rem;border-radius:2.5rem;color:#e9e9e9}
-.bottom-nav button.on{color:#fff}
+.bottom-nav button{flex:1;width:auto;height:3.25rem;border-radius:2.5rem}
 .bottom-nav svg{width:2rem;height:2rem}
-.nav-lens{border-radius:2.5rem}
-.toast{bottom:calc(env(safe-area-inset-bottom) + 6.75rem);font-size:0.875rem;border-radius:34.6875rem;padding:0.6875rem 1.125rem}
+.toast{bottom:calc(env(safe-area-inset-bottom) + 6.75rem)}
 
 /* --- экраны вне макета: те же капсулы, шрифты и поля --- */
 .search-field{height:3rem;border-radius:34.6875rem;padding:0 1rem 0 1.25rem;margin-top:0}
@@ -241,7 +221,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 .chip{height:2.375rem;padding:0 1.0625rem;border-radius:34.6875rem;font-size:0.875rem;font-weight:510}
 .chip.on{font-weight:510}
 .search-count{font-size:0.8125rem;font-weight:510;color:var(--sub);margin:1rem 0.375rem 0.625rem}
-.doc,.chat-item{min-height:5.25rem;padding:0 1.375rem 0 0.8125rem;border-radius:34.6875rem;gap:0.625rem;margin-bottom:0.5625rem}
+.doc,.chat-item{padding:0 1.375rem 0 0.8125rem;border-radius:34.6875rem;gap:0.625rem;margin-bottom:0.5625rem}
 .doc-ava,.ci-ava{width:3.875rem;height:3.875rem;border:0}
 .doc-info b,.ci-top b{font-size:0.9375rem;line-height:1.125rem;font-weight:700}
 .doc-info small,.doc-rate{font-size:0.75rem;line-height:0.9375rem;margin-top:0.125rem}
@@ -258,7 +238,6 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 .msg:has(.m-doc){max-width:86%}
 
 /* --- Личный кабинет пациента --- */
-.top-actions{display:flex;gap:0.625rem}
 .fav{--hf:none}
 .fav.liked{--hf:var(--hk-danger)}
 .fav.liked svg{color:var(--hk-danger)}
@@ -287,25 +266,16 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 .appt-btn{height:2.5rem;padding:0 1.125rem;border-radius:34.6875rem;font-size:0.875rem;font-weight:510;color:#fff;white-space:nowrap}
 .appt-btn.danger{color:var(--hk-danger)}
 .appt-btn.blue{color:var(--blue)}
-.appt-ico{width:2.5rem;height:2.5rem;margin-left:auto;border-radius:50%;display:grid;place-items:center}
-.appt-ico svg{width:1.25rem;height:1.25rem}
+.appt-ico{margin-left:auto}
 .appt-rated{display:flex;align-items:center;gap:0.1875rem;margin-left:auto;font-size:0.8125rem;font-weight:510;color:var(--sub)}
-.appt-rated svg,.appt-rate svg{color:var(--gold)}
+.appt-rated svg{color:var(--gold)}
 .appt-rated svg{width:0.75rem;height:0.75rem}
 .appt-rated svg:first-of-type{margin-left:0.25rem}
 .appt-rated svg.off{color:#7c7779}
-.appt-rate{display:flex;gap:0.25rem;margin:0 auto}
-.appt-rate button{width:2.75rem;height:2.75rem;display:grid;place-items:center;color:#7c7779}
-.appt-rate svg{width:1.75rem;height:1.75rem;color:inherit}
-.appt-rate button:hover,.appt-rate button:hover~button{color:#7c7779}
-.appt-rate:hover button{color:var(--gold)}
-.appt-rate button:hover~button{color:#7c7779}
 .empty{border-radius:1.5625rem;padding:1.625rem 1.375rem}
 .empty b{font-size:0.9375rem;font-weight:510}
 .empty small{font-size:0.8125rem;line-height:1.125rem;font-weight:510;color:var(--sub);margin-top:0.375rem}
 .empty .appt-btn{margin-top:1rem}
-
-#cabDocChips{margin:0 0 0.875rem}
 #cabDocChips .chip{display:flex;align-items:center;gap:0.4375rem;flex-shrink:0}
 #cabDocChips .chip small{font-size:0.6875rem;line-height:1rem;padding:0 0.4375rem;border-radius:0.5rem;background:rgba(255,255,255,.14)}
 .doc-row{width:100%;text-align:left;padding-left:0.875rem;gap:0.8125rem}
@@ -315,8 +285,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 .doc-row .row-text small em{font-style:normal;font-size:0.6875rem;padding:1px 0.4375rem;border-radius:0.4375rem;margin-right:0.4375rem}
 
 .fav-row{cursor:pointer;padding-right:0.875rem}
-.fav-row .fav{width:2.75rem;height:2.75rem;flex-shrink:0;border-radius:50%;display:grid;place-items:center}
-.fav-row .fav svg{width:1.5625rem;height:1.5625rem}
+.fav-row .fav{flex-shrink:0}
 
 .pi-photo{display:block;margin:0.75rem auto 0;padding:0.25rem 0.75rem;font-size:0.8125rem;line-height:1.125rem;color:var(--blue)}
 .pi{border-radius:1.5625rem;padding:0.375rem 1.25rem;margin-top:1.25rem}
@@ -331,11 +300,9 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 .pi-save{display:block;width:100%;height:3.5rem;margin-top:1rem;font-size:1rem}
 
 /* окно записи */
-.bk-backdrop{position:absolute;inset:0;z-index:40;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .25s}
+.bk-backdrop{position:absolute;inset:0;z-index:40;opacity:0;pointer-events:none;transition:opacity .25s}
 .bk-backdrop.open{opacity:1;pointer-events:auto}
-.bk{position:absolute;left:0;right:0;bottom:0;z-index:41;padding:0 1.25rem calc(env(safe-area-inset-bottom) + 1.375rem);border-radius:2rem 2rem 0 0;
-  background:rgba(22,22,24,.86);-webkit-backdrop-filter:blur(2rem);backdrop-filter:blur(2rem);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 -1.25rem 3.75rem rgba(0,0,0,.5);
+.bk{position:absolute;left:0;right:0;bottom:0;z-index:41;padding:0 1.25rem calc(env(safe-area-inset-bottom) + 1.375rem);-webkit-backdrop-filter:blur(2rem);backdrop-filter:blur(2rem);
   transform:translateY(105%);visibility:hidden;transition:transform .38s var(--smooth),visibility 0s .38s}
 .bk.open{transform:none;visibility:visible;transition:transform .38s var(--smooth)}
 .bk-head{display:flex;align-items:center;gap:0.625rem;margin-top:0.75rem}
@@ -346,11 +313,11 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 .bk-head b .badge{width:1.0625rem;height:1.0625rem}
 .bk-head small{display:block;font-size:0.8125rem;line-height:1.125rem;font-weight:510;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bk-label{margin:1.25rem 0.125rem 0.625rem;font-size:0.8125rem;line-height:1.125rem;font-weight:510;color:var(--sub)}
-.bk-days{display:flex;gap:0.5rem;overflow-x:auto;margin:0 -1.25rem;padding:0 1.25rem 0.125rem;scrollbar-width:none}
+.bk-days{display:flex;overflow-x:auto;margin:0 -1.25rem;padding:0 1.25rem 0.125rem;scrollbar-width:none}
 .bk-days::-webkit-scrollbar{display:none}
-.bk-day{flex:0 0 3.375rem;height:4.125rem;padding:0;border-radius:1.25rem;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.1875rem}
-.bk-day small{font-size:0.75rem;line-height:0.875rem;font-weight:510;color:var(--sub)}
-.bk-day b{font-size:1.1875rem;line-height:1.375rem;font-weight:700}
+.bk-day{padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.bk-day small{font-weight:510;color:var(--sub)}
+.bk-day b{font-weight:700}
 .bk-day.on small{color:#fff}
 .bk-times{display:grid;grid-template-columns:repeat(4,1fr);gap:0.5rem}
 .bk-time{height:2.625rem;padding:0;font-size:0.9375rem}
@@ -453,13 +420,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 .ct-main:disabled{opacity:.4}
 .ct-back{display:block;width:100%;margin-top:0.5rem}
 .ct-go{margin-top:1rem}
-.ct-seg{display:flex;gap:0.25rem;padding:0.1875rem;border-radius:6.25rem;background:rgba(255,255,255,.08)}
-.ct-seg button{flex:1;height:2.375rem;border-radius:6.25rem;font-size:0.875rem;font-weight:510;color:var(--sub)}
-.ct-seg button.on{background:rgba(255,255,255,.16);color:#fff}
-.ct-field{display:flex;align-items:center;gap:0.625rem;margin:0.625rem 0 0.125rem;padding:0 1rem;height:3rem;border-radius:6.25rem}
-.ct-field svg{width:1.25rem;height:1.25rem;flex-shrink:0;color:var(--sub)}
-.ct-field input{flex:1;min-width:0;height:100%;padding:0;border:0;outline:0;border-radius:0;background:transparent;-webkit-appearance:none;appearance:none;font:inherit;font-size:0.9375rem;color:#fff;caret-color:#fff}
-.ct-field input::placeholder{color:var(--sub)}
+.ct-seg{display:flex;gap:0.25rem;padding:0.1875rem;border-radius:6.25rem}
+.ct-seg button{flex:1;height:2.375rem;border-radius:6.25rem;font-size:0.875rem}
 .ct-done{display:flex;flex-direction:column;align-items:center;padding:1.5rem 0.5rem 0.5rem;text-align:center}
 .ct-ok{width:4rem;height:4rem;display:grid;place-items:center;border-radius:50%;background:rgba(var(--hk-green-rgb),.16);color:var(--hk-green)}
 .ct-ok svg{width:2rem;height:2rem}
@@ -485,7 +447,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 .ord-det .ord-meta svg{width:1.125rem;height:1.125rem;flex-shrink:0;color:#a9a9a9}
 
 /* производительность на iPhone: большие карточки без размытия фона, невидимые не рисуем */
-.post.glass,.product.glass,.review.frost,.ord.frost,.ct-item.frost,.ct-sum.frost,.empty.glass,.set-group.glass,.market-head.glass{
+.post.glass,.product.glass,.review.frost,.ord.frost,.ct-item.frost,.ct-sum.frost,.empty.glass,.set-group.glass{
   -webkit-backdrop-filter:none;backdrop-filter:none}
 .post,.product{content-visibility:auto;contain-intrinsic-size:auto 40rem}
 .product{contain-intrinsic-size:auto 20rem}

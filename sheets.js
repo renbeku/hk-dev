@@ -452,7 +452,6 @@
       <div class="pd-bar" id="pdBar">${pdBar(i)}</div>`, 'product');
     sheet.classList.add('tall');
   }
-  window.hkOpenProduct = openProduct;
   // Листание фото товара: точки под галереей.
   document.addEventListener('scroll', e => {
     const g = e.target.closest && e.target.closest('.pd-gal'); if (!g) return;
@@ -617,7 +616,27 @@
     });
   }
   const devName = (() => { const u = navigator.userAgent; return /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : /Mac/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows' : 'Устройство'; })();
-  const DEVS = [{ id: 'this', icon: 'phone', name: devName + ' (это устройство)', sub: 'Сейчас в сети', cur: true }];
+  // Сеансы приложения с сервера (GET /app/me/sessions); null — ещё не загружены или нет входа.
+  let DEVS = null, devFail = false;
+  const uaName = (u) => {
+    const os = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : /Mac OS X|Macintosh/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows' : /Linux/.test(u) ? 'Linux' : 'Устройство';
+    const br = /Edg\//.test(u) ? 'Edge' : /OPR\//.test(u) ? 'Opera' : /Firefox\//.test(u) ? 'Firefox' : /Chrome\//.test(u) ? 'Chrome' : /Safari\//.test(u) ? 'Safari' : '';
+    return br ? `${os} · ${br}` : os;
+  };
+  const devWhen = (d) => {
+    if (d.current) return 'Это устройство';
+    const t = new Date(d.lastSeenAt), lang = document.documentElement.lang || 'ru';
+    const today = new Date().toDateString() === t.toDateString();
+    return today ? t.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' }) : t.toLocaleDateString(lang, { day: 'numeric', month: 'short', year: t.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+  };
+  const devRow = (d, btn) => `<div class="st-row"><span class="set-ico">${icon('devices')}</span><div><b>${E2(uaName(d.userAgent))}</b><small>${E2(devWhen(d))}</small></div>${btn && !d.current ? `<button class="st-out" data-dev-out="${E2(d.id)}">Выйти</button>` : ''}</div>`;
+  async function devLoad() {
+    try { const r = await fetch('/api/app/me/sessions', { credentials: 'same-origin' }); DEVS = r.ok ? await r.json() : null; } catch { DEVS = null; }
+    devFail = !DEVS;
+    devSync();
+    if (mode === 'devices') body.innerHTML = devHTML();
+    const last = $('secDevs'); if (last && mode === 'security') last.innerHTML = lastHTML();
+  }
   const swHTML = (k, on) => `<i class="switch${on ? ' on' : ''}" data-sw="${k}"></i>`;
   const langHTML = () => `<div class="tg-list">${LANGS.map(([c, n, e]) => tgRow('data-lang', c, n, e, lang === c)).join('')}</div>`;
   const secHTML = () => `
@@ -637,14 +656,14 @@
       <button class="st-btn st-blue" type="submit" id="pwSave" disabled>Сохранить пароль</button>
     </form>
     <h4 class="st-h">Последние входы</h4>
-    <div class="st-list">
-      <div class="st-row"><div><b>${devName}</b><small>Сейчас</small></div></div>
-    </div>`;
-  const devHTML = () => `
-    <div class="st-list">${DEVS.map(d => `
-      <div class="st-row"><span class="set-ico">${icon(d.icon)}</span><div><b>${d.name}</b><small>${d.sub}</small></div>${d.cur ? '' : `<button class="st-out" data-dev-out="${d.id}">Выйти</button>`}</div>`).join('')}</div>
+    <div class="st-list" id="secDevs">${lastHTML()}</div>`;
+  const lastHTML = () => DEVS ? DEVS.slice(0, 3).map(d => devRow(d, false)).join('') : `<div class="st-row"><div><b>${devName}</b><small>Это устройство</small></div></div>`;
+  const devHTML = () => !DEVS ? `<p class="st-note">${devFail ? 'Не удалось загрузить список устройств' : 'Загрузка…'}</p>` : `
+    <div class="st-list">${DEVS.map(d => devRow(d, true)).join('')}</div>
     ${DEVS.length > 1 ? '<button class="st-btn warn" data-dev-all="1">Завершить все другие сеансы</button>' : '<p class="st-note">Других устройств нет.</p>'}`;
-  const devSync = () => { const v = $('devVal'); if (v) v.textContent = DEVS.length; };
+  const devSync = () => { const v = $('devVal'); if (v) v.textContent = DEVS ? DEVS.length : 1; };
+  // Число устройств в строке настроек — сразу после запуска, если есть вход.
+  if (localStorage.getItem('hk_session')) setTimeout(devLoad, 1500);
   document.addEventListener('click', e => {
     const set = e.target.closest('[data-set]');
     if (set && !e.target.closest('#sheet')) {
@@ -652,14 +671,24 @@
       if (k === 'lang') open('Язык', langHTML(), 'lang');
       else if (k === 'mfilter') open('Фильтры', filtHTML(), 'filter');
       else if (k === 'region') open('Регион', regHTML(), 'region');
-      else if (k === 'security') { open('Пароль и безопасность', secHTML(), 'security'); tfaLoad(); }
-      else if (k === 'devices') open('Связанные устройства', devHTML(), 'devices');
+      else if (k === 'security') { open('Пароль и безопасность', secHTML(), 'security'); tfaLoad(); devLoad(); }
+      else if (k === 'devices') { open('Связанные устройства', devHTML(), 'devices'); devLoad(); }
+      else if (k === 'delete') open('Удалить аккаунт', '<p class="st-note">Заявку рассмотрит администрация HealKap и исполнит её в течение 30 дней. После удаления аккаунт ещё 30 дней можно восстановить по обращению, затем данные стираются.</p><button class="st-btn warn" data-confirm="delete">Отправить заявку на удаление</button><button class="st-btn" data-confirm="cancel">Отмена</button>', 'confirm');
       else if (k === 'logout') open('Выйти из аккаунта', '<p class="st-note">Вы сможете войти снова по логину и паролю.</p><button class="st-btn st-blue" data-confirm="logout">Выйти</button><button class="st-btn" data-confirm="cancel">Отмена</button>', 'confirm');
       return;
     }
     if (!e.target.closest('#sheet')) return;
     const cf = e.target.closest('[data-confirm]');
-    if (cf && mode === 'confirm') { const a = cf.dataset.confirm; close(); if (a === 'logout') { window.hkLogout && hkLogout(); toast('Вы вышли из аккаунта'); } return; }
+    if (cf && mode === 'confirm') {
+      const a = cf.dataset.confirm; close();
+      if (a === 'logout') { window.hkLogout && hkLogout(); toast('Вы вышли из аккаунта'); }
+      if (a === 'delete') window.hkJson('POST', '/app/me/deletion-request', {}).then(async r => {
+        const j = await r.json().catch(() => ({}));
+        const due = j.due_at ? new Date(j.due_at).toLocaleDateString(document.documentElement.lang || 'ru', { day: 'numeric', month: 'long' }) : '';
+        toast(r.ok ? 'Заявка на удаление принята' + (due ? ' · ' + due : '') : j.error === 'deletion_already_requested' ? 'Заявка на удаление уже принята' + (due ? ' · ' + due : '') : 'Не удалось отправить заявку');
+      }).catch(() => toast('Нет связи с сервером'));
+      return;
+    }
     const l = e.target.closest('[data-lang]');
     if (l && mode === 'lang') {
       const nl = l.dataset.lang;
@@ -705,12 +734,27 @@
     }
     if (sw && mode === 'security') { const k = sw.dataset.sw; SEC[k] = !SEC[k]; sw.classList.toggle('on', SEC[k]); toast((k === 'twofa' ? 'Двухфакторная защита' : 'Вход по Face ID') + (SEC[k] ? ' включён' : ' выключен')); return; }
     const out = e.target.closest('[data-dev-out]');
-    if (out && mode === 'devices') { const i = DEVS.findIndex(d => d.id === out.dataset.devOut); if (i > -1) DEVS.splice(i, 1); body.innerHTML = devHTML(); devSync(); toast('Устройство отключено'); return; }
-    if (e.target.closest('[data-dev-all]') && mode === 'devices') { for (let i = DEVS.length - 1; i >= 0; i--) if (!DEVS[i].cur) DEVS.splice(i, 1); body.innerHTML = devHTML(); devSync(); toast('Все другие сеансы завершены'); }
+    if (out && mode === 'devices') {
+      out.disabled = true;
+      window.hkJson('POST', `/app/me/sessions/${encodeURIComponent(out.dataset.devOut)}/revoke`, {})
+        .then(r => { toast(r.ok || r.status === 404 ? 'Устройство отключено' : 'Не удалось отключить устройство'); devLoad(); })
+        .catch(() => { out.disabled = false; toast('Нет связи с сервером'); });
+      return;
+    }
+    const all = e.target.closest('[data-dev-all]');
+    if (all && mode === 'devices') {
+      all.disabled = true;
+      window.hkJson('POST', '/app/me/sessions/revoke-others', {})
+        .then(r => { toast(r.ok ? 'Все другие сеансы завершены' : 'Не удалось завершить сеансы'); devLoad(); })
+        .catch(() => { all.disabled = false; toast('Нет связи с сервером'); });
+    }
   });
   const pwCheck = (touched) => {
     const o = $('pwOld').value, n = $('pwNew').value, n2 = $('pwNew2').value;
-    const msg = !o ? 'Введите текущий пароль' : n.length < 8 ? 'Новый пароль: не менее 8 символов' : n !== n2 ? 'Пароли не совпадают' : n === o ? 'Новый пароль должен отличаться' : '';
+    // Правила те же, что при регистрации (auth.js) и на сервере (POST /app/me/password).
+    const msg = !o ? 'Введите текущий пароль' : n.length < 8 ? 'Новый пароль: не менее 8 символов' : n.length > 64 ? 'Новый пароль: не длиннее 64 символов'
+      : /[^!-~]/.test(n) ? 'Только латинские буквы, цифры и знаки, без пробелов' : !/[A-Z]/.test(n) ? 'Нужна хотя бы одна заглавная латинская буква'
+      : !/[0-9]/.test(n) ? 'Нужна хотя бы одна цифра' : n !== n2 ? 'Пароли не совпадают' : n === o ? 'Новый пароль должен отличаться' : '';
     const err = $('pwErr');
     err.textContent = (touched && (n || n2) && msg) ? msg : '';
     err.classList.toggle('ok', !msg);
@@ -727,13 +771,29 @@
     eye.textContent = show ? 'Скрыть пароли' : 'Показать пароли';
     ['pwOld', 'pwNew', 'pwNew2'].forEach(id => $(id).type = show ? 'text' : 'password');
   });
-  document.addEventListener('submit', e => {
+  const PW_ERR = { bad_password: 'Текущий пароль неверный', same_password: 'Новый пароль должен отличаться', no_password: 'У аккаунта нет пароля', unauthorized: 'Войдите в аккаунт заново', bad_request: 'Пароль не подходит по правилам' };
+  document.addEventListener('submit', async e => {
     if (e.target.id !== 'pwForm') return;
     e.preventDefault();
     if (pwCheck(true)) return;
-    e.target.reset(); $('pwErr').textContent = ''; $('pwErr').classList.remove('ok'); $('pwSave').disabled = true;
-    const eye = $('pwEye'); eye.dataset.on = ''; eye.textContent = 'Показать пароли';
-    toast('Пароль изменён');
+    const form = e.target, btn = $('pwSave'), err = $('pwErr');
+    btn.disabled = true;
+    try {
+      const r = await window.hkJson('POST', '/app/me/password', { old: $('pwOld').value, password: $('pwNew').value });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        err.classList.remove('ok');
+        err.textContent = r.status === 429 ? 'Слишком много попыток, подождите минуту' : PW_ERR[j.error] || 'Не удалось сменить пароль';
+        btn.disabled = false; return;
+      }
+      if (!form.isConnected) return;
+      form.reset(); err.textContent = ''; err.classList.remove('ok');
+      const eye = $('pwEye'); eye.dataset.on = ''; eye.textContent = 'Показать пароли';
+      ['pwOld', 'pwNew', 'pwNew2'].forEach(id => $(id).type = 'password');
+      toast(j.revokedSessions ? 'Пароль изменён, другие устройства вышли из аккаунта' : 'Пароль изменён');
+    } catch {
+      err.classList.remove('ok'); err.textContent = 'Нет связи с сервером'; btn.disabled = false;
+    }
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
 })();

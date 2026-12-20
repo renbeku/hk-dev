@@ -76,7 +76,6 @@
   }
   function walk(rules) { for (var i = 0; i < rules.length; i++) { var r = rules[i]; if (r.cssRules) walk(r.cssRules); if (r.style && !done.has(r)) { done.add(r); fix(r.style); } } }
   function run() { for (var i = 0; i < document.styleSheets.length; i++) { var rr; try { rr = document.styleSheets[i].cssRules; } catch (_) { continue; } if (rr) walk(rr); } }
-  window.hkNoShadow = run;
   run();
   document.addEventListener('DOMContentLoaded', run);
   window.addEventListener('load', run);
@@ -88,8 +87,6 @@
   var root = document.documentElement;
   root.classList.add('hk-ios'); root.classList.remove('hk-light');
   var tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.setAttribute('content', '#000000');
-  window.hkThemeMode = function () { return 'dark'; };
-  window.hkTheme = function () {};
   try { localStorage.removeItem('hk_theme'); localStorage.removeItem('hk_theme_mode'); } catch (_) {}
 })();
 

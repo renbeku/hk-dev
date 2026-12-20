@@ -30,7 +30,9 @@ async function verifyPassword(pw, stored) {
 }
 // Для несуществующего логина считаем такой же хеш: время ответа не выдаёт, есть ли логин.
 const DUMMY_HASH = hashPassword('dummy-password-for-timing');
-const LOGIN_MAX_FAILS = 10, LOGIN_LOCK_MIN = 15;
+// LOGIN_CAPTCHA_AFTER неудач паролем подряд — дальше вход по этому логину только с капчей (владельца не блокируем).
+// LOGIN_MAX_FAILS/LOGIN_LOCK_MIN — блокировка на шаге кода 2FA (туда попадает только тот, кто знает пароль).
+const LOGIN_CAPTCHA_AFTER = 5, LOGIN_MAX_FAILS = 10, LOGIN_LOCK_MIN = 15;
 
 export default async function (app) {
   const { db, cfg } = app;
@@ -124,11 +126,11 @@ export default async function (app) {
   });
 
   // ---- Вход в приложение по логину и паролю (пока нет SMS). Аккаунт — пациент; врачей и клиники заводит панель. ----
-  // Ник: латинские буквы, цифры и _, от 3 до 16 символов (без учёта регистра: хранится строчными).
-  // Пароль: от 8 символов, только латинские буквы и цифры, хотя бы одна цифра и одна заглавная буква.
+  // Ник: латинские буквы, цифры и _, от 3 до 16 символов, первый — буква или цифра (как у ника страницы /ник); хранится строчными.
+  // Пароль: от 8 символов, латинские буквы, цифры и знаки (!@#… — видимые символы ASCII, без пробела), хотя бы одна цифра и одна заглавная буква.
   // Старые аккаунты (с точкой в нике или коротким паролем) входят как раньше: правила действуют только при регистрации.
-  const loginSchema = { type: 'string', pattern: '^[A-Za-z0-9_]{3,16}$' };
-  const pwSchema = { type: 'string', minLength: 8, maxLength: 64, pattern: '^(?=.*[0-9])(?=.*[A-Z])[A-Za-z0-9]+$' };
+  const loginSchema = { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_]{2,15}$' };
+  const pwSchema = { type: 'string', minLength: 8, maxLength: 64, pattern: '^(?=.*[0-9])(?=.*[A-Z])[!-~]+$' };
   const nameSchema = { type: 'string', maxLength: 40, pattern: "^[A-Za-z]+(?:[ '\\-][A-Za-z]+)*$" };
   // Простые запросы с другого сайта не пройдут: нужен нестандартный заголовок (браузер требует предварительную проверку CORS).
   const csrf = async (req) => { if (req.headers['x-hk-csrf'] !== '1') throw new HttpError(403, 'csrf'); };
@@ -225,23 +227,25 @@ export default async function (app) {
   app.post('/app/auth/login', {
     preHandler: csrf,
     config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
-    schema: { body: { type: 'object', required: ['login', 'password'], additionalProperties: false, properties: { login: { type: 'string', maxLength: 40 }, password: { type: 'string', maxLength: 128 } } } },
+    schema: { body: { type: 'object', required: ['login', 'password'], additionalProperties: false, properties: { login: { type: 'string', maxLength: 40 }, password: { type: 'string', maxLength: 128 }, ...captchaFields } } },
   }, async (req, reply) => {
     const login = req.body.login.trim().toLowerCase();
-    const u = (await db.query(`SELECT ${ME_COLS}, pw_hash, login_locked_until FROM users WHERE login = $1`, [login])).rows[0];
-    if (u && u.login_locked_until && new Date(u.login_locked_until) > new Date()) {
-      await audit(db, { req, actor: u, action: 'app.login', targetType: 'user', targetId: u.id, reason: 'locked', result: 'failed' });
-      throw new HttpError(429, 'login_locked', { until: u.login_locked_until });
+    const u = (await db.query(`SELECT ${ME_COLS}, pw_hash, login_failures FROM users WHERE login = $1`, [login])).rows[0];
+    // Много неудач по логину: сначала капча, пароль без неё не проверяем. Блокировки нет — владелец входит сразу с капчей.
+    if (u && u.login_failures >= LOGIN_CAPTCHA_AFTER) {
+      try { await checkCaptcha(req.body); } catch (e) {
+        await audit(db, { req, actor: u, action: 'app.login', targetType: 'user', targetId: u.id, reason: e.code || 'captcha', result: 'failed' });
+        throw e;
+      }
     }
     const ok = u && u.pw_hash ? await verifyPassword(req.body.password, u.pw_hash) : (await verifyPassword(req.body.password, await DUMMY_HASH), false);
     if (!ok) {
       if (u) {
-        // После LOGIN_MAX_FAILS неудач подряд вход по этому логину закрыт на LOGIN_LOCK_MIN минут, счётчик сбрасывается.
-        await db.query(`UPDATE users SET
-          login_locked_until = CASE WHEN login_failures + 1 >= $2 THEN now() + make_interval(mins => $3) ELSE login_locked_until END,
-          login_failures = CASE WHEN login_failures + 1 >= $2 THEN 0 ELSE login_failures + 1 END WHERE id = $1`, [u.id, LOGIN_MAX_FAILS, LOGIN_LOCK_MIN]);
+        const f = (await db.query('UPDATE users SET login_failures = LEAST(login_failures + 1, 1000) WHERE id = $1 RETURNING login_failures', [u.id])).rows[0].login_failures;
         await audit(db, { req, actor: u, action: 'app.login', targetType: 'user', targetId: u.id, reason: 'bad_password', result: 'failed' });
-      } else await audit(db, { req, action: 'app.login', reason: 'unknown_login', result: 'failed' });
+        throw new HttpError(401, 'bad_credentials', f >= LOGIN_CAPTCHA_AFTER ? { captcha: true } : undefined);
+      }
+      await audit(db, { req, action: 'app.login', reason: 'unknown_login', result: 'failed' });
       throw new HttpError(401, 'bad_credentials');
     }
     await statusGate(u);
@@ -367,6 +371,46 @@ export default async function (app) {
       await audit(q, { req, action: 'app.2fa_disable', targetType: 'user', targetId: me });
       return { ok: true };
     });
+  });
+
+  // Смена пароля: нужен текущий. Новый — по тем же правилам, что при регистрации. Остальные сеансы завершаются, текущий остаётся.
+  app.post('/app/me/password', { ...auth(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } }, schema: { body: { type: 'object', required: ['old', 'password'], additionalProperties: false, properties: { old: { type: 'string', maxLength: 128 }, password: pwSchema } } } }, async (req) => {
+    const me = req.auth.user.id;
+    const h = (await db.query('SELECT pw_hash FROM users WHERE id = $1', [me])).rows[0]?.pw_hash;
+    if (!h) throw new HttpError(409, 'no_password');
+    if (!(await verifyPassword(req.body.old, h))) {
+      await audit(db, { req, action: 'app.password_change', targetType: 'user', targetId: me, reason: 'bad_password', result: 'failed' });
+      throw new HttpError(401, 'bad_password');
+    }
+    if (req.body.old === req.body.password) throw new HttpError(400, 'same_password');
+    const pwHash = await hashPassword(req.body.password);
+    return tx(db, async (q) => {
+      await q.query('UPDATE users SET pw_hash = $2, login_failures = 0, login_locked_until = NULL WHERE id = $1', [me, pwHash]);
+      const r = await q.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'app' AND id <> $2 AND revoked_at IS NULL`, [me, req.auth.session.id]);
+      await audit(q, { req, action: 'app.password_change', targetType: 'user', targetId: me, after: { revokedSessions: r.rowCount } });
+      return { ok: true, revokedSessions: r.rowCount };
+    });
+  });
+
+  // Сеансы приложения этого пользователя («Связанные устройства»): действующие, текущий первым, остальные — свежие сверху. IP не отдаём.
+  app.get('/app/me/sessions', auth(), async (req) => {
+    const { rows } = await db.query(`SELECT id, created_at, last_seen_at, user_agent FROM sessions
+      WHERE user_id = $1 AND kind = 'app' AND revoked_at IS NULL AND expires_at > now() ORDER BY id = $2 DESC, last_seen_at DESC LIMIT 50`, [req.auth.user.id, req.auth.session.id]);
+    return rows.map((r) => ({ id: r.id, current: r.id === req.auth.session.id, createdAt: r.created_at, lastSeenAt: r.last_seen_at, userAgent: r.user_agent || '' }));
+  });
+  // Завершить один свой сеанс (не текущий: для него есть «Выйти») или все, кроме текущего.
+  app.post('/app/me/sessions/:id/revoke', { ...auth(), config: { rateLimit: { max: 30, timeWindow: '1 minute' } }, schema: { params: { type: 'object', required: ['id'], properties: { id: { type: 'string', format: 'uuid' } } } } }, async (req) => {
+    const me = req.auth.user.id;
+    if (req.params.id === req.auth.session.id) throw new HttpError(400, 'current_session');
+    const r = await db.query(`UPDATE sessions SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND kind = 'app' AND revoked_at IS NULL`, [req.params.id, me]);
+    if (!r.rowCount) throw new HttpError(404, 'not_found');
+    await audit(db, { req, action: 'app.session_revoke', targetType: 'session', targetId: req.params.id });
+    return { ok: true };
+  });
+  app.post('/app/me/sessions/revoke-others', { ...auth(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+    const r = await db.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'app' AND id <> $2 AND revoked_at IS NULL`, [req.auth.user.id, req.auth.session.id]);
+    await audit(db, { req, action: 'app.session_revoke_others', targetType: 'user', targetId: req.auth.user.id, after: { revoked: r.rowCount } });
+    return { ok: true, revoked: r.rowCount };
   });
 
   app.get('/app/me', auth(), async (req) => {

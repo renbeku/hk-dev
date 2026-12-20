@@ -7,7 +7,6 @@
   const hm = d => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   const fmtSize = b => b > 1048576 ? (b / 1048576).toFixed(1) + ' МБ' : Math.max(1, Math.round(b / 1024)) + ' КБ';
   const at = (days, h, m = 0) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d; };
-  const nextDow = (dow, h, m) => at((dow - new Date().getDay() + 7) % 7 || 7, h, m);
   const safe = t => esc(String(t)).replace(/>/g, '&gt;');
 
   /* ---------- пациент ---------- */
@@ -42,7 +41,7 @@
     try { const r = await fetch('/api/app/appointments', { credentials: 'same-origin' }); if (!r.ok) return; srvAppts = await r.json(); } catch { return; }
     apptRemap();
   }
-  window.hkApptRemap = apptRemap; window.hkLoadAppts = loadAppts;
+  window.hkApptRemap = apptRemap;
   window.addEventListener('screen', e => { if (e.detail === 'appointments' || e.detail === 'settings') loadAppts(); });
   window.addEventListener('hk-role', () => loadAppts());
   const upcoming = () => APPTS.filter(a => a.status === 'upcoming').sort((a, b) => a.when - b.when);
@@ -442,7 +441,7 @@
     const body = {}, tel = v('phone').replace(/\D/g, ''), role = window.HK_ROLE || 'patient';
     if (PATIENT.login && v('login') && v('login').toLowerCase() !== PATIENT.login) {
       const l = v('login').toLowerCase();
-      if (!/^[a-z0-9_]{3,16}$/.test(l)) { toast('Логин: от 3 до 16 символов, латиница, цифры и _'); form.elements.login.focus(); return; }
+      if (!/^[a-z0-9][a-z0-9_]{2,15}$/.test(l)) { toast('Логин: от 3 до 16 символов, латиница, цифры и _, начинается с буквы или цифры'); form.elements.login.focus(); return; }
       try { const a = await (await fetch('/api/app/auth/login-available?login=' + encodeURIComponent(l), { credentials: 'same-origin' })).json(); if (a && a.available === false) { toast('Этот логин уже занят'); form.elements.login.focus(); return; } } catch { }
       body.login = l;
     }

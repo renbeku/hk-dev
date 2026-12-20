@@ -16,14 +16,18 @@ html.hk-light{--hk-green:#00931b;--hk-green-rgb:0,147,27}
    ближайший возможный красный (#ff5e5a). */
 :root{--hk-danger:#E70D0D;--hk-danger-rgb:231,13,13}
 html.hk-light{--hk-danger:#ff5c58;--hk-danger-rgb:255,92,88}
+/* Токены панели — все в одном месте. Поверхности (--glass, --glass-strong, --card2, --sep) берутся из «HealKap Glass» ниже
+   (--g-fill, --g-fill2, --g-sep). --pm-a — затемнение блоков на фото-фоне, его меняет blur.js. */
 :root {
-  --text:#f2f5f9; --muted:rgba(235,242,250,.62); --dim:rgba(235,242,250,.4);
-  --blue:var(--hk-accent); --blue-btn:var(--hk-accent); --green:var(--hk-green); --gold:#f0b46a; --red:var(--hk-danger);
-  --bg:#0a0d12; --glass:#121821; --glass-strong:#161d28; --stroke:rgba(255,255,255,.07);
-  --radius:20px; --r-sm:14px;
+  --text:#fff; --muted:rgba(235,235,245,.6); --dim:rgba(235,235,245,.3);
+  --blue:var(--hk-accent); --blue-btn:var(--hk-accent); --green:var(--hk-green); --gold:var(--hk-accent); --red:var(--hk-danger);
+  --bg:#000; --glass:var(--g-fill); --glass-strong:var(--g-fill); --card2:var(--g-fill2); --sep:var(--g-sep); --stroke:transparent;
+  --radius:34px; --r-sm:999px;
   --card-shadow:0 1px 0 rgba(255,255,255,.03) inset;
   --hl:none;
+  --pm-a:.58;
 }
+html.hk-light { --bg:#0c0c11; }
 * { box-sizing:border-box; }
 html, body { margin:0; color:var(--text); background:var(--bg); font:16px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; -webkit-text-size-adjust:100%; color-scheme:dark; }
 body::before { content:''; position:fixed; inset:0; z-index:-1; background:radial-gradient(120% 60% at 50% 100%, rgba(30,90,110,.22), rgba(10,13,18,0) 60%), var(--bg); }
@@ -188,7 +192,6 @@ input[type=date], input[type=datetime-local] { display:block; width:100%; max-wi
 input[type=date]::-webkit-date-and-time-value, input[type=datetime-local]::-webkit-date-and-time-value { text-align:left; }
 
 /* ===== Чёрное стекло на фото (как в приложении пациента) ===== */
-:root { --pm-a:.58; --glass:rgba(8,10,14,var(--pm-a)); --glass-strong:rgba(10,12,17,min(1,calc(var(--pm-a) + .28))); --stroke:rgba(255,255,255,.12); --bg:#05070a; }
 html { background:var(--bg); } body { background:transparent; }
 body::before { background:linear-gradient(180deg, rgba(0,0,0,.18), rgba(0,0,0,.4)), var(--panel-bg, #0b0b0d) center/cover no-repeat; z-index:-1; }
 .card, nav.tabs, .banner, .shell > .side, .menu-item, .row-card, .modal > div {
@@ -220,7 +223,6 @@ input[type=text], input[type=search], input[type=number], input[type=date], inpu
 .tabsub.pages .chip { background:transparent; -webkit-backdrop-filter:none; backdrop-filter:none; }
 
 /* ===== Без углов: капсулы, как в ленте у пациента ===== */
-:root { --radius:34px; --r-sm:999px; }
 .card, .banner, pre.card, .menu-item, .row-card { border-radius:34px; }
 .card { padding:20px 24px; } .banner { padding:14px 24px; }
 .menu-item, .row-card { padding-left:22px; padding-right:22px; }
@@ -743,10 +745,8 @@ header.top .top-btn:active { transform:none !important; opacity:.75; }
 header.top .logo { filter:none !important; transform:none !important; will-change:auto !important; image-rendering:auto; }
 header.top .top-btn .ico { filter:none !important; shape-rendering:geometricPrecision; }
 /* ===== Оформление как в настройках iPhone (как в приложении, см. docs/BUTTONS.md) =====
-   Ночная: чёрный фон, сплошные блоки #1c1c1e, белый текст. Дневная (hk-light): #f2f2f7, белые блоки, чёрный текст.
-   Дневная получается «переворотом» ночной с подобранными исходными цветами. Фон сплошной, без картинки. */
-:root:not(#_i1):not(#_i2) { --bg:#000; --glass:#1c1c1e; --glass-strong:#1c1c1e; --card2:#2c2c2e; --stroke:transparent; --text:#fff; --muted:rgba(235,235,245,.6); --dim:rgba(235,235,245,.3); --blue:var(--hk-accent); --blue-btn:var(--hk-accent); --sep:#38383a; }
-:root.hk-light:not(#_i1):not(#_i2) { --bg:#0c0c11; --glass:#000; --glass-strong:#000; --card2:#19191e; --blue:var(--hk-accent); --sep:#39393b; }
+   Ночная: чёрный фон, белый текст. Дневная (hk-light) получается «переворотом» ночной. Фон сплошной, без картинки.
+   Цвета (--bg, --glass, --card2 …) задаются в :root в начале файла. */
 html:not(#_i1), html:not(#_i1) body { background:var(--bg) !important; }
 html:not(#_i1) body::before { background:var(--bg) !important; filter:none !important; }
 html:not(#_i1) nav.tabs { background:var(--glass) !important; border-color:transparent !important; }
@@ -762,8 +762,6 @@ html.hk-light .btn.danger { background:var(--hk-danger) !important; border-color
 /* ===== Фон-фото панели («Настройки» → «Фон и блоки») =====
    Фото видно за блоками; блоки полупрозрачные — насколько, задаёт ползунок «Затемнение» (--pm-a), размытие — «Размытие».
    Без фото — сплошной фон как в настройках iPhone (правила выше). */
-:root.panel-photo:not(#_i1):not(#_i2):not(#_i3) { --glass:rgba(28,28,30,var(--pm-a)); --glass-strong:rgba(28,28,30,min(1,calc(var(--pm-a) + .2))); --card2:rgba(44,44,46,var(--pm-a)); }
-:root.hk-light.panel-photo:not(#_i1):not(#_i2):not(#_i3) { --glass:rgba(0,0,0,var(--pm-a)); --glass-strong:rgba(0,0,0,min(1,calc(var(--pm-a) + .2))); --card2:rgba(25,25,30,var(--pm-a)); }
 html.panel-photo:not(#_i1):not(#_i2):not(#_i3), html.panel-photo:not(#_i1):not(#_i2):not(#_i3) body { background:#000 !important; }
 html.panel-photo:not(#_i1):not(#_i2):not(#_i3) body { background:transparent !important; }
 html.panel-photo:not(#_i1):not(#_i2):not(#_i3) body::before { background:linear-gradient(rgba(0,0,0,var(--scrim-n,.45)), rgba(0,0,0,var(--scrim-n,.45))), var(--panel-bg) center/cover no-repeat !important; background-color:#000 !important; filter:none !important; }
@@ -844,7 +842,6 @@ html:not(#_i1):not(#_i2):not(#_i3) .modal > div { background:rgba(28,28,30,.97) 
   --g-fill:rgba(255,255,255,.025); --g-fill2:rgba(255,255,255,.05); --g-sheet:rgba(12,12,14,.97); --g-sep:rgba(255,255,255,.14);
 }
 :root.panel-photo { --g-fill:rgba(6,6,8,var(--pm-a)); --g-fill2:rgba(255,255,255,.07); }
-html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) { --glass:var(--g-fill); --glass-strong:var(--g-fill); --card2:var(--g-fill2); --sep:var(--g-sep); --stroke:transparent; }
 :where(.card, .banner, .menu-item, .row-card, .btn, header.top .top-btn, .chip, .modal > div) { position:relative; }
 /* обводка с бликами: 1 px по краю */
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.card, nav.tabs, .modal > div, .banner, .menu-item, .row-card, .btn, header.top .top-btn, .chip:not(.pages > .chip))::after {
@@ -939,7 +936,6 @@ html:not(#_s1):not(#_s2) :is(.status, .badge).gold { color:var(--hk-accent) !imp
 html:not(#_s1):not(#_s2) :is(.status, .badge):is(.green, .red, .gold)::after { padding:1.5px; }
 
 /* Только цвета платформы HealKap Glass: «внимание» — синий, акцентный текст — синий (жёлтый и бирюзовый убраны). */
-html:not(#_c1):not(#_c2) { --gold:var(--hk-accent); }
 html:not(#_c1):not(#_c2) .accent { color:var(--hk-accent) !important; }
 html:not(#_c1):not(#_c2) .top-dot.warn, html:not(#_c1):not(#_c2) .term-title small i.warn { background:var(--hk-accent) !important; box-shadow:none !important; }
 

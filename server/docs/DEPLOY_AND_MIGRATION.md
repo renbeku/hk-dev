@@ -3,7 +3,7 @@
 # Установка, обновление и перенос на другой сервер
 
 ## Установка
-На чистом Ubuntu/Debian (после `deploy.sh`, который ставит сайт и HTTPS):
+На чистом Ubuntu/Debian (обычно его вызывает корневой `install.sh`, который ставит сайт и HTTPS):
 
 ```bash
 cd /opt/healkap && git pull
@@ -30,7 +30,7 @@ cd /opt/healkap && git pull && sudo bash server/deploy/install.sh
 
 ## Перенос на новый сервер
 1. На старом: `sudo -u postgres pg_dump -Fc healkap > healkap.dump`, скопируйте `/etc/healkap/healkap.env`.
-2. На новом: поставьте сайт (`deploy.sh`), положите `healkap.env` в `/etc/healkap/` (права 600), затем `install.sh` (он оставит ваш env и создаст роли с теми же паролями).
+2. На новом: положите `healkap.env` в `/etc/healkap/` (права 600), затем корневой `install.sh` (он поставит сайт, оставит ваш env и создаст роли с теми же паролями).
 3. Восстановите данные: `sudo -u postgres pg_restore --no-owner -d healkap --clean --if-exists healkap.dump`, затем `sudo bash server/deploy/install.sh` ещё раз (выдаст права ролям).
 4. Направьте DNS на новый сервер. Домен для passkey (`HK_RP_ID`, сейчас `healk.site`) менять нельзя: при другом домене все ключи перестанут работать, и потребуется восстановление доступа.
 5. Приватный ключ шифрования переносится отдельно и безопасно.

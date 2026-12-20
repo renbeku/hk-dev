@@ -18,6 +18,18 @@ echo "==> Сайт пациента (статические файлы) в $HK_W
 apt-get update -y && apt-get install -y nginx rsync certbot python3-certbot-nginx
 mkdir -p "$HK_WEB_DIR"
 rsync -a --delete "$SRC/index.html" "$SRC"/*.css "$SRC"/*.js "$SRC/assets" "$HK_WEB_DIR/"
+# Ссылки для превью (og:url, og:image) в index.html написаны для healk.site — подставляем свой домен.
+sed -i "s#https://healk\.site/#https://$HK_DOMAIN/#g" "$HK_WEB_DIR/index.html"
+
+# Заголовки защиты страницы приложения: CSP (скрипты только свои, без встроенных), запрет встраивать приложение
+# в чужие сайты (кликджекинг), nosniff. Файл переписывается при каждом запуске — так правки доходят и до старых серверов.
+mkdir -p /etc/nginx/snippets
+cat > /etc/nginx/snippets/healkap-site-headers.conf <<'CONF'
+add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" always;
+add_header X-Frame-Options DENY always;
+add_header X-Content-Type-Options nosniff always;
+add_header Referrer-Policy strict-origin-when-cross-origin always;
+CONF
 
 SITE=/etc/nginx/sites-available/healkap
 if [ ! -f "$SITE" ]; then
@@ -29,7 +41,7 @@ server {
   index index.html;
   location / { try_files \$uri \$uri/ /index.html; }
   location = /sw.js { add_header Cache-Control "no-cache"; }
-  location = /index.html { add_header Cache-Control "no-cache"; }
+  location = /index.html { add_header Cache-Control "no-cache"; include snippets/healkap-site-headers.conf; }
   location /assets/ { expires 7d; add_header Cache-Control "public"; }
   gzip on;
   gzip_types text/css application/javascript application/manifest+json image/svg+xml;
@@ -38,6 +50,9 @@ CONF
 rm -f /etc/nginx/sites-enabled/default
 ln -sf "$SITE" /etc/nginx/sites-enabled/healkap
 fi
+# Сайт, поставленный раньше: подключаем заголовки к странице приложения (/ и любой адрес приложения отдают index.html).
+grep -q 'healkap-site-headers.conf' "$SITE" || sed -i 's#location = /index.html { add_header Cache-Control "no-cache"; }#location = /index.html { add_header Cache-Control "no-cache"; include snippets/healkap-site-headers.conf; }#' "$SITE"
+grep -q 'healkap-site-headers.conf' "$SITE" || echo "ВНИМАНИЕ: в $SITE не найден блок location = /index.html — подключите snippets/healkap-site-headers.conf вручную"
 nginx -t && systemctl enable nginx && systemctl reload nginx
 
 echo "==> Backend, база, панель"

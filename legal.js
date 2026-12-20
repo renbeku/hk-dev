@@ -29,7 +29,7 @@
       ['7. Ограничение доступа', [
         'При нарушении этих условий администрация HealKap может скрыть материалы, ограничить или заблокировать аккаунт.']],
       ['8. Удаление аккаунта', [
-        'Чтобы удалить аккаунт, обратитесь в администрацию HealKap. Мы удалим аккаунт и связанные с ним данные, кроме тех, которые обязаны хранить по закону.']],
+        'Чтобы удалить аккаунт, отправьте заявку: «Настройки» → «Удалить аккаунт», или обратитесь в администрацию HealKap. Мы удалим аккаунт и связанные с ним данные, кроме тех, которые обязаны хранить по закону.']],
       ['9. Изменение условий', [
         'Мы можем обновлять эти условия. О существенных изменениях сообщим в приложении. Продолжая пользоваться HealKap после обновления, вы принимаете новую редакцию.']]
     ] },
@@ -56,7 +56,7 @@
       ['7. Restricting access', [
         'If these terms are broken, the HealKap administration may hide content, restrict or block the account.']],
       ['8. Deleting your account', [
-        'To delete your account, contact the HealKap administration. We will delete the account and its data, except data we are required to keep by law.']],
+        'To delete your account, send a request in Settings → Delete account, or contact the HealKap administration. We will delete the account and its data, except data we are required to keep by law.']],
       ['9. Changes to the terms', [
         'We may update these terms. We will notify you in the app about significant changes. By continuing to use HealKap after an update you accept the new version.']]
     ] },
@@ -83,7 +83,7 @@
       ['7. Մուտքի սահմանափակում', [
         'Այս պայմանները խախտելու դեպքում HealKap-ի ադմինիստրացիան կարող է թաքցնել նյութերը, սահմանափակել կամ արգելափակել հաշիվը։']],
       ['8. Հաշվի հեռացում', [
-        'Հաշիվը հեռացնելու համար դիմեք HealKap-ի ադմինիստրացիային։ Մենք կհեռացնենք հաշիվը և դրա հետ կապված տվյալները, բացի նրանցից, որոնք պարտավոր ենք պահել օրենքով։']],
+        'Հաշիվը հեռացնելու համար ուղարկեք հայտ՝ «Կարգավորումներ» → «Ջնջել հաշիվը», կամ դիմեք HealKap-ի ադմինիստրացիային։ Մենք կհեռացնենք հաշիվը և դրա հետ կապված տվյալները, բացի նրանցից, որոնք պարտավոր ենք պահել օրենքով։']],
       ['9. Պայմանների փոփոխություն', [
         'Մենք կարող ենք թարմացնել այս պայմանները։ Էական փոփոխությունների մասին կտեղեկացնենք հավելվածում։ Թարմացումից հետո շարունակելով օգտվել HealKap-ից՝ դուք ընդունում եք նոր խմբագրությունը։']]
     ] }
