@@ -88,7 +88,8 @@ async function enrollKey(token, label) {
 // ---- Модальные окна ----
 function modal(build) {
   return new Promise((resolve) => {
-    const close = (v) => { m.remove(); resolve(v); };
+    // закрытие плавное: окно уезжает вниз и гаснет, ответ приходит сразу
+    const close = (v) => { if (m.classList.contains('closing')) return; m.classList.add('closing'); setTimeout(() => m.remove(), 280); resolve(v); };
     const m = h('div', { class: 'modal', onclick: (e) => { if (e.target === m) close(null); } }, h('div', {}, build(close)));
     m.__close = close; document.body.append(m);
   });
@@ -547,7 +548,7 @@ window.addEventListener('popstate', (e) => { if (!state.me) return; depth = Math
     if (!ok) return; ok = false;
     const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
     if (dx < 70 || Math.abs(dy) > dx * 0.6 || Date.now() - t0 > 700) return;
-    const m = [...document.querySelectorAll('.modal')].pop();
+    const m = [...document.querySelectorAll('.modal:not(.closing)')].pop();
     if (m) { m.__close?.(null); return; }
     if (depth > 0) history.back();
   }, { passive: true });
@@ -691,7 +692,7 @@ async function pgAccounts(el) {
     const rows = [h('p', { class: 'muted' }, `${ROLE_RU[a.role]} · создан ${fmt(a.created_at)}`), h('code', {}, a.id)];
     if (deleted) rows.push(h('p', { class: 'banner red' }, `Аккаунт удалён ${fmt(a.deleted_at)}. Будет стёрт без возврата ${fmt(a.purge_at)}.`));
     const btn = (label, cls, fn) => h('button', { class: 'btn ' + cls, onclick: fn }, label);
-    const closeAll = () => document.querySelector('.modal')?.remove();
+    const closeAll = () => document.querySelectorAll('.modal:not(.closing)').forEach((x) => { x.classList.add('closing'); setTimeout(() => x.remove(), 280); });
     const btns = [];
     if (['patient', 'doctor', 'clinic'].includes(a.role)) btns.push(btn('Открыть профиль', 'primary', () => { closeAll(); profileView(a, load); }));
     if (can(state.me, 'accounts') && ['patient', 'doctor', 'clinic'].includes(a.role) && !deleted) btns.push(btn('Изменить данные', '', () => { closeAll(); editAccountData(a).then((ok) => ok && load()); }));

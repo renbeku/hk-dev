@@ -2224,3 +2224,19 @@ html:not(#_s1):not(#_s2) .chat-item.pressing{transform:scale(.97);filter:brightn
 .chat-empty{display:flex;flex-direction:column;align-items:center;gap:6PX;padding:40PX 24PX;text-align:center;background:none;border:0}
 .chat-empty b{font-size:17PX;font-weight:600;color:#fff}
 .chat-empty small{font-size:14PX;line-height:1.4;color:rgba(255,255,255,.55)}
+
+/* ---------- Плавные переключатели (slide.js): выбранный пункт отмечает одна синяя обводка, она переезжает ---------- */
+.hk-ind{position:absolute;left:0;top:0;z-index:0;border-radius:999PX;pointer-events:none;box-shadow:inset 0 0 0 1.5PX var(--hk-accent);
+  transition:transform .42s var(--press-out),width .42s var(--press-out),height .42s var(--press-out),opacity .2s ease}
+html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8) .hk-slide>:not(.hk-ind),html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8) .hk-slide>*>:not(.hk-ind){position:relative;z-index:1}
+html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8) .hk-slide .on{box-shadow:none!important;--rim:var(--g-rim-s)!important}
+html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8) .hk-slide .on::before{padding:1PX!important}
+html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8) .au-seg.hk-slide button.on{background:rgba(255,255,255,.08)!important;border-color:rgba(255,255,255,.12)!important}
+html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8) .hk-slide :is(.seg-btn,.chip,button){transition:color .3s ease,transform .38s var(--press-out),opacity .28s ease!important}
+
+/* ---------- Плавное появление того, что раньше возникало мгновенно ---------- */
+@keyframes hkFadeIn{from{opacity:0}to{opacity:1}}
+@keyframes hkPopIn{from{opacity:0;transform:translateY(8PX) scale(.97)}to{opacity:1;transform:none}}
+.pv,.au-langs,#dvPaper,.sh-form,.au-form,.au-code,.au-note,.spec-add,.rvo-add,.cap-more,.pi-row{animation:hkFadeIn .32s var(--press-out) both}
+.att-pop{animation:hkPopIn .26s var(--press-out) both;transform-origin:bottom left}
+@media (prefers-reduced-motion:reduce){.pv,.au-langs,#dvPaper,.sh-form,.au-form,.au-code,.au-note,.spec-add,.rvo-add,.cap-more,.pi-row,.att-pop{animation:none}}
