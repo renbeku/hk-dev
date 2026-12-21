@@ -819,7 +819,7 @@ async function profileView(a, reloadList) {
   const sub = p.role === 'patient' ? ['Пациент', p.city].filter(Boolean).join(' · ')
     : [p.specialty || (p.role === 'clinic' ? 'Медцентр' : 'Врач'), p.experience_years ? `стаж ${p.experience_years} ${p.experience_years % 10 === 1 && p.experience_years % 100 !== 11 ? 'год' : p.experience_years % 10 >= 2 && p.experience_years % 10 <= 4 && (p.experience_years % 100 < 10 || p.experience_years % 100 >= 20) ? 'года' : 'лет'}` : '', p.city].filter(Boolean).join(' · ');
   const info = (k, v) => (v ? h('div', { class: 'pv-row' }, h('small', {}, k), h('span', {}, v)) : null);
-  const badge = p.verified ? h('img', { class: 'pv-badge', src: `${BASE}/assets/badges/${{ free: 'free', light: 'standard', pro: 'pro', premium: 'premium' }[p.plan] || 'media'}.png?v=3`, alt: 'Проверен', width: 22, height: 22 }) : null;
+  const badge = p.verified ? h('img', { class: 'pv-badge', src: `${BASE}/assets/badges/${{ free: 'free', light: 'standard', pro: 'pro', premium: 'premium' }[p.plan] || 'media'}.png?v=4`, alt: 'Проверен', width: 22, height: 22 }) : null;
   await modal((close) => [
     h('div', { class: 'pv-head' }, avatarNode(p.avatar ? API + p.avatar : null, p.name, 'avatar pv-ava'),
       h('div', {}, h('h2', {}, p.name || 'Без имени', badge), h('p', { class: 'muted' }, sub))),
@@ -2018,7 +2018,7 @@ async function pgHkPush(el) { el.append(hkPushCard()); }
 async function pgHkPage(el) { el.append(await hkPageCard()); }
 async function pgPlatform(el) {
   const s = await api('GET', '/settings');
-  // Регистрация новых пользователей в приложении (логин и пароль, позже — телефон). Вход уже зарегистрированных не меняется.
+  // Регистрация новых пользователей в приложении (логин и пароль). Вход уже зарегистрированных не меняется.
   const regOn = (s.authMethods || { phoneRegistration: true }).phoneRegistration !== false;
   el.append(block('Регистрация', { desc: regOn ? 'Сейчас новые пользователи могут зарегистрироваться в приложении.' : 'Регистрация новых пользователей закрыта. Те, кто уже зарегистрирован, входят как обычно.' },
     h('button', { class: regOn ? 'btn danger' : 'btn primary', onclick: async () => {

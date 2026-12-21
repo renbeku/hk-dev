@@ -75,7 +75,7 @@ cd /opt/healkap && git pull && bash install.sh
 | `HK_RECOVERY_DELAY_HOURS`, `HK_COOLDOWN_HOURS` | 24 ч задержка восстановления; 24 ч запрет глобальных изменений после смены ключей |
 | `HK_PANEL_SESSION_HOURS`, `HK_STEPUP_MINUTES`, `HK_ENROLL_MINUTES`, `HK_APP_SESSION_DAYS` | сроки сеансов и проверок |
 | `HK_RATE_LOGIN_MAX`, `HK_DELETION_DUE_DAYS` | лимит попыток входа; срок исполнения запроса на удаление |
-| `HK_TEST_SMS_CODE` | тестовый SMS-код (`123456`); в бою удалить |
+| `HK_TEST_SMS_CODE` | тестовый SMS-код (`123456`) только для автотестов; `install.sh` удаляет его с сервера |
 | `HK_TRUST_PROXY`, `HK_INSECURE_COOKIES` | кому верить в X-Forwarded-For (по умолчанию `127.0.0.1,::1`; `0` — никому, `1` — всем); cookie без HTTPS (только для локальной отладки) |
 | `HK_SMTP_URL`, `HK_MAIL_FROM` | почта для восстановления пароля (`smtps://user:pass@host:465`); пусто — восстановление выключено |
 | `HK_BACKUP_REMOTE`, `HK_BACKUP_SSH_KEY`, `HK_BACKUP_PING_URL`, `HK_HEARTBEAT_URL` | копия вне сервера; внешний мониторинг |
@@ -213,7 +213,6 @@ HK_DOMAIN=тот-же-домен HK_EMAIL=ваша@почта bash install.sh
 | Проверка API | `curl https://домен/api/health` |
 
 ## 11. Что ещё не сделано
-- SMS-провайдер (сейчас тестовый код), перед боем удалить `HK_TEST_SMS_CODE` (монитор показывает тревогу, пока он задан). Основной вход — логин и пароль.
 - Хранение клинической переписки с отдельными ключами, недоступными панели.
 - Исполнение удаления данных по закону ([DELETION](../server/docs/DELETION.md)).
 - Выгрузка журнала на внешнее хранилище.

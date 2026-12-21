@@ -4,18 +4,14 @@
    Новые синие элементы — только через var(--hk-accent) / rgba(var(--hk-accent-rgb),…). В дневной теме значение подобрано так,
    чтобы после «переворота» цветов на экране тоже был #0D8AF7. */
 :root{--hk-accent:#0D8AF7;--hk-accent-rgb:13,138,247}
-html.hk-light{--hk-accent:#1e9bff;--hk-accent-rgb:30,155,255}
 /* Зелёный платформы — один для всех экранов, ролей и страниц: #27EC43 (кнопки, текст, иконки, переключатели — всё, что зелёное).
-   Новые зелёные элементы — только через var(--hk-green) / rgba(var(--hk-green-rgb),…). Дневная тема получается «переворотом»
-   цветов, и такой яркий зелёный в ней недостижим: там показывается ближайший возможный оттенок (#29bc44). */
+   Новые зелёные элементы — только через var(--hk-green) / rgba(var(--hk-green-rgb),…). Тема одна, тёмная. */
 :root{--hk-green:#27EC43;--hk-green-rgb:39,236,67}
-html.hk-light{--hk-green:#00931b;--hk-green-rgb:0,147,27}
 /* Красный платформы — один для всех экранов, ролей и страниц: #E70D0D (кнопки, текст, иконки — всё, что красное:
    удалить, ошибки, отказ, завершить звонок, «нет в наличии»). Новые красные элементы — только через var(--hk-danger) /
    rgba(var(--hk-danger-rgb),…). В дневной теме («переворот» цветов) такой глубокий красный недостижим: там показывается
    ближайший возможный красный (#ff5e5a). */
 :root{--hk-danger:#E70D0D;--hk-danger-rgb:231,13,13}
-html.hk-light{--hk-danger:#ff5c58;--hk-danger-rgb:255,92,88}
 /* Токены панели — все в одном месте. Поверхности (--glass, --glass-strong, --card2, --sep) берутся из «HealKap Glass» ниже
    (--g-fill, --g-fill2, --g-sep). --pm-a — затемнение блоков на фото-фоне, его меняет blur.js. */
 :root {
@@ -27,7 +23,6 @@ html.hk-light{--hk-danger:#ff5c58;--hk-danger-rgb:255,92,88}
   --hl:none;
   --pm-a:.58;
 }
-html.hk-light { --bg:#0c0c11; }
 * { box-sizing:border-box; }
 html, body { margin:0; color:var(--text); background:var(--bg); font:16px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; -webkit-text-size-adjust:100%; color-scheme:dark; }
 body::before { content:''; position:fixed; inset:0; z-index:-1; background:radial-gradient(120% 60% at 50% 100%, rgba(30,90,110,.22), rgba(10,13,18,0) 60%), var(--bg); }
@@ -472,9 +467,9 @@ header.top h1, .owner-name, main > .row h2 { text-shadow:0 0 2px rgba(0,0,0,.8),
 .top-btn.on { background:rgba(var(--hk-accent-rgb),.35); border-color:rgba(var(--hk-accent-rgb),.6); }
 .top-btn .ico { fill:none; stroke:#fff; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
 .top-dot { position:absolute; top:8px; right:8px; width:9px; height:9px; border-radius:50%; background:#8e9aa8; border:1.5px solid #11161d; }
-.top-dot.ok { background:var(--hk-green); box-shadow:0 0 6px var(--hk-green); }
-.top-dot.warn { background:#ffd60a; box-shadow:0 0 6px #ffd60a; }
-.top-dot.crit { background:var(--hk-danger); box-shadow:0 0 6px var(--hk-danger); }
+.top-dot.ok { background:var(--hk-green); }
+.top-dot.warn { background:#ffd60a; }
+.top-dot.crit { background:var(--hk-danger); }
 
 /* Консоль сервера: окно снизу почти на весь экран, терминал и клавиши */
 html.term-open, html.term-open body { overflow:hidden; }
@@ -749,7 +744,7 @@ header.top .top-btn:active { transform:none; opacity:.75; }
 header.top .logo { filter:none !important; transform:none !important; will-change:auto !important; image-rendering:auto; }
 header.top .top-btn .ico { filter:none; shape-rendering:geometricPrecision; }
 /* ===== Оформление как в настройках iPhone (как в приложении, см. docs/BUTTONS.md) =====
-   Ночная: чёрный фон, белый текст. Дневная (hk-light) получается «переворотом» ночной. Фон сплошной, без картинки.
+   Тема одна, тёмная: чёрный фон, белый текст. Фон сплошной, без картинки.
    Цвета (--bg, --glass, --card2 …) задаются в :root в начале файла. */
 html:not(#_i1), html:not(#_i1) body { background:var(--bg); }
 html:not(#_i1) body::before { background:var(--bg); filter:none; }
@@ -759,17 +754,12 @@ html:not(#_i1) .pages > .chip { background:transparent; border-color:transparent
 html:not(#_i1) :is(input:not([type=range]):not([type=checkbox]):not([type=radio]), textarea, select) { background:var(--card2) !important; border-color:transparent; }
 html:not(#_i1) header.top .top-btn { background:var(--glass); border-color:transparent; }
 html:not(#_i1) :is(.card, .modal > div, .banner) { border-color:transparent; }
-html.hk-light { filter:invert(1) hue-rotate(180deg); color-scheme:light; }
-html.hk-light :is(img, video, canvas, iframe, .xterm, [style*="url("]) { filter:invert(1) hue-rotate(180deg); }
-html.hk-light .btn.primary { background:var(--hk-accent); border-color:var(--hk-accent); color:#000; }
-html.hk-light .btn.danger { background:var(--hk-danger); border-color:var(--hk-danger); color:#000; }
 /* ===== Фон-фото панели («Настройки» → «Фон и блоки») =====
    Фото видно за блоками; блоки полупрозрачные — насколько, задаёт ползунок «Затемнение» (--pm-a), размытие — «Размытие».
    Без фото — сплошной фон как в настройках iPhone (правила выше). */
 html.panel-photo:not(#_i1):not(#_i2):not(#_i3), html.panel-photo:not(#_i1):not(#_i2):not(#_i3) body { background:#000 !important; }
 html.panel-photo:not(#_i1):not(#_i2):not(#_i3) body { background:transparent !important; }
 html.panel-photo:not(#_i1):not(#_i2):not(#_i3) body::before { background:linear-gradient(rgba(0,0,0,var(--scrim-n,.45)), rgba(0,0,0,var(--scrim-n,.45))), var(--panel-bg) center/cover no-repeat; background-color:#000; filter:none; }
-html.hk-light.panel-photo:not(#_i1):not(#_i2):not(#_i3) body::before { filter:invert(1) hue-rotate(180deg); background:linear-gradient(rgba(255,255,255,var(--scrim-d,.45)), rgba(255,255,255,var(--scrim-d,.45))), var(--panel-bg) center/cover no-repeat !important; background-color:#fff !important; }
 /* Карточка «Фон и блоки» */
 .lk .lk-tabs { margin:4px 0 6px; }
 .lk .lk-hint { margin:0 0 10px; }
@@ -797,10 +787,6 @@ html.hk-light.panel-photo:not(#_i1):not(#_i2):not(#_i3) body::before { filter:in
 .lk-scale { position:absolute; left:0; right:0; bottom:0; height:20px; }
 .lk-mark { position:absolute; top:0; transform:translateX(-50%); padding:2px 4px; border:0; background:none; color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; cursor:pointer; }
 .lk-mark::before { content:''; position:absolute; left:50%; top:-5px; width:1px; height:4px; background:var(--muted); }
-/* дневная тема («переворот» цветов): бегунок белый с тонкой серой рамкой, цифра над ним — белая */
-html.hk-light .lk-track .blur-range::-webkit-slider-thumb { background:#000; box-shadow:inset 0 0 0 .5px #555; }
-html.hk-light .lk-track .blur-range::-moz-range-thumb { background:#000; }
-html.hk-light .lk-bub { color:#000; }
 /* «Фон и блоки»: выбор темы и галерея фонов */
 .lk-gal-h { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:16px; }
 .lk-gal-h b { font-size:17px; }
@@ -815,10 +801,6 @@ html.hk-light .lk-bub { color:#000; }
 .lk-add small { font-size:12px; font-weight:600; }
 .lk-add:disabled { opacity:.6; }
 .lk-cell .bg-del { top:6px; right:6px; }
-.lk-mock.day { color:#000; } .lk-mock.day small { color:rgba(60,60,67,.6); }
-/* образец показывает цвета как есть (дневная тема панели его не переворачивает) */
-html.hk-light .lk-pv { filter:invert(1) hue-rotate(180deg); }
-.lk-pv.day { background-color:#f2f2f7; } .lk-pv.day .lk-empty { color:rgba(60,60,67,.6); }
 .lk-sl-r { display:flex; align-items:center; gap:10px; }
 .lk-auto { padding:4px 12px; font-size:13px; min-height:0; }
 .lk-sl-note { margin:2px 0 0; font-size:12px; }
@@ -1067,8 +1049,8 @@ html:not(#_d1):not(#_d2):not(#_d3) .top-dot.ok { background:#27EC43; box-shadow:
 .sheet { display:flex; flex-direction:column; gap:8px; margin-top:12px; }
 .sheet .btn { width:100%; }
 .grid.g3 { grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
-.grid.g3 .card.stat { padding:12px; }
-.grid.g3 .card.stat .muted { font-size:13px; line-height:1.3; }
+.grid.g3 .card.stat { padding:12px; display:flex; flex-direction:column; justify-content:flex-start; align-items:stretch; }
+.grid.g3 .card.stat .muted { font-size:13px; line-height:1.3; display:block; hyphens:auto; -webkit-hyphens:auto; overflow-wrap:anywhere; }
 /* Главная кнопка внизу любого блока — во всю ширину, как в единых блоках */
 main .card > button.btn:last-child { width:100%; margin-top:14px; min-height:46px; font-size:15px; }
 

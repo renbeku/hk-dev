@@ -17,3 +17,7 @@ for name, f in (('style.css', 439 / 390), ('liquid.css', 439 / 390), ('figma.css
 for shared in ('haptics.js', 'callsound.js', 'blur.js', 'tapguard.js', 'slide.js', 'phonecc.js'):   # общие файлы приложения и панели
     (root / 'admin' / shared).write_text((root / shared).read_text())
     print('copied', shared, '-> admin/')
+# Галочки «Проверено» — одни и те же картинки в приложении и панели.
+for badge in ('free', 'standard', 'pro', 'premium', 'media'):
+    (root / 'admin' / 'assets' / 'badges' / (badge + '.png')).write_bytes((root / 'assets' / 'badges' / (badge + '.png')).read_bytes())
+print('copied badges -> admin/assets/badges/')
