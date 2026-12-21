@@ -16,7 +16,7 @@ export default async function (app) {
   // Главная: статус, жалобы, заявки, последние важные изменения; аналитика сводная, без личных данных.
   app.get('/dashboard', { preHandler: app.panel() }, async (req) => {
     const owner = req.auth.user.role === 'superadmin';
-    const one = async (sql) => (await db.query(sql)).rows[0].n;
+    const one = async (sql, args) => (await db.query(sql, args)).rows[0].n;
     const out = {
       maintenance: (await db.query(`SELECT value FROM platform_settings WHERE key='maintenance'`)).rows[0].value,
       platform: (await db.query(`SELECT value FROM platform_settings WHERE key='platform'`)).rows[0]?.value ?? { enabled: true, message: '' },
@@ -44,6 +44,7 @@ export default async function (app) {
         `SELECT id, ts, actor_role, action, target_type, target_id, result FROM audit_log
           WHERE action NOT IN ('panel.stepup') AND (result <> 'ok' OR action ~ '^(admin|maintenance|broadcast|settings|plan|verify|recovery|subscription|review|complaint|account|role|tariff|promo|license|emergency|record|registration)') ORDER BY id DESC LIMIT 10`)).rows;
       out.pendingRecovery = await one(`SELECT count(*)::int n FROM recovery_requests WHERE status = 'pending'`);
+      out.staffChanges = await one(`SELECT count(*)::int n FROM staff_changes c JOIN users u ON u.id = c.user_id WHERE c.status = 'pending' AND u.role = 'admin'`);
     }
     if (!owner) {
       // Рабочая очередь админа: только то, что разрешено его правами.
@@ -53,6 +54,9 @@ export default async function (app) {
       if (perms.includes('verify_review')) out.queue.registrations = await one(`SELECT count(*)::int n FROM registration_requests WHERE status = 'pending'`);
       if (perms.includes('verify_review')) out.queue.verification = await one(`SELECT count(*)::int n FROM profiles WHERE verify_status = 'requested'`);
       if (perms.includes('moderate')) out.queue.hiddenReviews = await one(`SELECT count(*)::int n FROM reviews WHERE status = 'pending'`);
+      // Заявки обычных админов на смену своих данных решает главный админ.
+      if (req.auth.head) out.queue.staffChanges = await one(`SELECT count(*)::int n FROM staff_changes c JOIN users u ON u.id = c.user_id JOIN admin_profiles a ON a.user_id = c.user_id
+         WHERE c.status = 'pending' AND u.role = 'admin' AND NOT a.head AND c.user_id <> $1`, [req.auth.user.id]);
       if (perms.includes('records')) out.queue.pendingRecords = await one(`SELECT count(*)::int n FROM appointments WHERE status = 'pending' AND starts_at >= now()`);
     }
     return out;

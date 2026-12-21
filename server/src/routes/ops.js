@@ -1,6 +1,6 @@
 // Этап 2: аккаунты, роли админов, записи, тарифы услуг и акции, статистика, лицензии, экстренные действия.
 // Все права проверяются на сервере при каждом запросе (app.panel). Содержимого приёмов, чатов и файлов здесь нет.
-import { audit, tx, HttpError, ADMIN_PERMISSIONS, revokeUserSessions, validateReason, personSearch, maskPhone, maskEmail } from '../lib.js';
+import { audit, tx, HttpError, ADMIN_PERMISSIONS, revokeUserSessions, validateReason, personSearch, maskPhone, maskEmail, PHONE_PATTERN } from '../lib.js';
 import { requireConfirm } from '../guards.js';
 import { hmac, encrypt } from '../crypto.js';
 import { purgeUser } from '../purge.js';
@@ -20,6 +20,10 @@ export function payout(priceMinor, commissionPct, vatPct) {
   return { price: priceMinor, commission, vat, doctor: afterCommission - vat };
 }
 
+// Имя, город, специальность: без угловых и фигурных скобок и обратной косой (как в заявках на изменение профиля).
+const SAFE_TEXT = "^[^<>{}\\[\\]\\\\]+$";
+const SAFE_OPT = "^[^<>{}\\[\\]\\\\]*$";
+
 export default async function (app) {
   const { db, cfg } = app;
   const owner = (extra = {}) => app.panel({ owner: true, ...extra });
@@ -38,7 +42,7 @@ export default async function (app) {
       [req.query.kind ?? null, ...ps.args, req.query.limit ?? 100])).rows;
   });
 
-  app.post('/accounts', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['role', 'name', 'phone', 'email', 'reason'], additionalProperties: false, properties: { role: { enum: ['patient', 'doctor', 'clinic'] }, name: str(80, 2), phone: { type: 'string', pattern: '^\\+374\\d{8}$' }, email: { type: 'string', format: 'email', maxLength: 120 }, city: str(80), specialty: str(80), reason: str(500) } } } }, async (req) => {
+  app.post('/accounts', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['role', 'name', 'phone', 'email', 'reason'], additionalProperties: false, properties: { role: { enum: ['patient', 'doctor', 'clinic'] }, name: { ...str(80, 2), pattern: SAFE_TEXT }, phone: { type: 'string', pattern: PHONE_PATTERN }, email: { type: 'string', format: 'email', maxLength: 120 }, city: { ...str(80), pattern: SAFE_OPT }, specialty: { ...str(80), pattern: SAFE_OPT }, reason: str(500) } } } }, async (req) => {
     const reason = validateReason(req.body.reason);
     return tx(db, async (q) => {
       const ph = req.body.phone ? hmac(cfg.hmacKey, req.body.phone) : null;
@@ -159,13 +163,13 @@ export default async function (app) {
     if (!m) throw new HttpError(404, 'not_found');
     return reply.header('Content-Type', m.mime).header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'private, no-store').send(m.data);
   });
-  const nameRe = "^[^<>{}\\[\\]\\\\]+$";
+  const nameRe = SAFE_TEXT;
   app.post('/accounts/:id/edit', {
     preHandler: perm('accounts'), bodyLimit: 3 * 1024 * 1024,
     schema: { params: idParams, body: { type: 'object', required: ['reason'], additionalProperties: false, properties: {
       name: { type: 'string', minLength: 2, maxLength: 120, pattern: nameRe }, city: { type: 'string', minLength: 1, maxLength: 80, pattern: nameRe },
       birth: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }, sex: { enum: ['Женский', 'Мужской'] },
-      phone: { type: 'string', pattern: '^\\+374\\d{8}$' }, email: { type: 'string', format: 'email', maxLength: 120 },
+      phone: { type: 'string', pattern: PHONE_PATTERN }, email: { type: 'string', format: 'email', maxLength: 120 },
       // логин (ник) администрация не меняет: его меняет только сам владелец аккаунта
       photo: { type: 'string', maxLength: 2800000 }, reason: str(500),
     } } },

@@ -330,6 +330,7 @@ main, .col { padding-bottom:calc(110px + env(safe-area-inset-bottom)); }
 .avatar.big { width:72px; height:72px; font-size:26px; }
 .avatar { overflow:hidden; }
 .avatar .avimg { width:100%; height:100%; object-fit:cover; display:block; }
+.sc-prev { display:block; width:72px; height:72px; margin-top:8px; border-radius:50%; object-fit:cover; }
 
 /* Синие (var(--hk-accent)) и красные (var(--hk-danger)) кнопки: та же структура, что у обычной стеклянной кнопки «Сохранить»
    (тонкая светлая рамка, лёгкое размытие, мягкая тень), только с цветной заливкой. */

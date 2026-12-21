@@ -5,6 +5,9 @@
   const LS = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (_) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} } };
   /* Копия профиля на устройстве хранится под ключом '@логин' (hk_accts, hk_session): без пароля, почты, телефона и даты рождения. */
   const LOGIN_RE = /^[A-Za-z0-9][A-Za-z0-9_]{2,15}$/, PW_MIN = 8;
+  // Коды стран для телефона (phonecc.js): названия стран — на языке интерфейса, Армения первой и по умолчанию.
+  const PH = window.HK_PHONE;
+  const CC_OPTS = (sel = 'AM') => PH.LIST.map(r => `<option value="${r[0]}"${r[0] === sel ? ' selected' : ''}>${PH.label(r[0])}</option>`).join('');
   // Пароль: от 8 символов, латинские буквы, цифры и знаки (без пробела), обязательно хотя бы одна цифра и одна заглавная буква.
   const PW_RULES = [['len', v => v.length >= PW_MIN], ['up', v => /[A-Z]/.test(v)], ['dig', v => /[0-9]/.test(v)]];
   const pwProblem = v => v.length < PW_MIN ? 'Пароль: не короче 8 символов' : /[^!-~]/.test(v) ? 'Пароль: только латинские буквы, цифры и знаки, без пробелов' : !/[A-Z]/.test(v) ? 'Пароль: нужна хотя бы одна заглавная латинская буква' : !/[0-9]/.test(v) ? 'Пароль: нужна хотя бы одна цифра' : '';
@@ -60,7 +63,8 @@
     for (const k in all) { if (!all[k] || !all[k].server) { delete all[k]; dirty = true; continue; } PRIV.forEach(f => { if (f in all[k]) { delete all[k][f]; dirty = true; } }); }
     if (dirty) LS.set('hk_accts', all); }
   const fmt = d => d.slice(0, 2) + (d.length > 2 ? ' ' + d.slice(2, 5) : '') + (d.length > 5 ? ' ' + d.slice(5, 8) : '');
-  const full = d => '+374 ' + fmt(d);
+  // Номер: старые копии хранили 8 цифр без кода (Армения), новые — международный вид «+код номер».
+  const full = d => String(d).startsWith('+') ? PH.pretty(d) : '+374 ' + fmt(d);
   const toast = t => { const el = $('toast'); if (!el) return; el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2400); };
   const lang = () => window.HK_LANG || 'ru';
   // Тактильный отклик (haptics.js): Taptic Engine на iPhone, вибрация на Android.
@@ -83,7 +87,7 @@
     const ph = LS.get('hk_session'); if (!ph) return;
     const a = accts()[ph]; if (!a) return; const P = window.PATIENT, w = P.name.trim().split(/\s+/);
     Object.assign(a, { last: w[0] || '', first: w[1] || '', mid: w.slice(2).join(' '), birth: P.birth, sex: P.sex, email: P.email, city: P.city, photo: P.photo && P.photo.startsWith('blob:') ? null : P.photo });
-    if (String(a.phone).startsWith('@')) { const t = String(P.phone || '').replace(/\D/g, ''); a.tel = t.length >= 8 ? t.slice(-8) : ''; }
+    if (String(a.phone).startsWith('@')) { const t = String(P.phone || '').replace(/\D/g, ''); a.tel = t.length >= 8 ? (String(P.phone).trim().startsWith('+') ? '+' + t : t.slice(-8)) : ''; }
     saveAcct(a);
   }
 
@@ -136,7 +140,8 @@
         <label class="pi-row pi-nick"><span>Логин</span><input name="login" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Латиница, цифры и _, от 3 до 16 символов" maxlength="16"><i class="au-nick" id="auNick" hidden></i><small class="au-nick-msg" id="auNickMsg" hidden>Этот логин уже занят</small></label>
         <label class="pi-row"><span>Пароль</span><input name="pw" type="password" autocomplete="new-password" placeholder="Латиница, цифры и знаки" maxlength="64"><span class="au-rules" id="auPwRules"><i data-r="len">8+ символов</i><i data-r="up">Заглавная буква</i><i data-r="dig">Цифра</i></span></label>
         <label class="pi-row"><span>Повторите пароль</span><input name="pw2" type="password" autocomplete="new-password" placeholder="Ещё раз" maxlength="64"></label>
-        <label class="pi-row"><span>Номер телефона</span><input name="tel" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="XX XXX XXX"></label>
+        <label class="pi-row"><span>Код страны</span><select name="cc" autocomplete="tel-country-code" data-no-i18n>${CC_OPTS()}</select></label>
+        <label class="pi-row"><span>Номер телефона</span><input name="tel" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="XX XXX XXX"></label>
         <label class="pi-row" data-for="clinic"><span>Название медцентра</span><input name="clinicName" autocomplete="organization" placeholder="Как на вывеске"></label>
         <label class="pi-row" data-for="patient doctor"><span>Фамилия</span><input name="last" autocomplete="family-name" placeholder="Только латинские буквы" required></label>
         <label class="pi-row" data-for="patient doctor"><span>Имя</span><input name="first" autocomplete="given-name" placeholder="Только латинские буквы" required></label>
@@ -293,6 +298,7 @@
 
   /* ---------- шаг 3: регистрация ---------- */
   const F = $('auForm'); let sex = '';
+  F.elements.cc.addEventListener('change', () => { F.elements.tel.placeholder = PH.hint(F.elements.cc.value); });
   ['last', 'first', 'mid'].forEach(k => F.elements[k].addEventListener('input', e => { const c = e.target.value.replace(/[^A-Za-z '\-]/g, ''); if (c !== e.target.value) e.target.value = c; }));
   (function fillDob() {
     const d = F.elements.d, m = F.elements.m, y = F.elements.y;
@@ -314,7 +320,7 @@
     role = r;
     layer.querySelectorAll('[data-role]').forEach(b => b.classList.toggle('on', b.dataset.role === r));
     F.querySelectorAll('[data-for]').forEach(el => { el.hidden = !el.dataset.for.split(' ').includes(r); });
-    if (F.elements.tel) F.elements.tel.placeholder = r === 'patient' ? 'Необязательно' : 'Для связи с модератором';
+    if (F.elements.tel) F.elements.tel.placeholder = PH.hint(F.elements.cc.value);
     $('auAboutL').textContent = r === 'clinic' ? 'О медцентре' : 'О себе';
     $('auProNote').hidden = r === 'patient';
     $('auReg').textContent = r === 'patient' ? 'Зарегистрироваться' : 'Отправить заявку';
@@ -372,9 +378,10 @@
     if (nickTaken) return regErr('Этот логин уже занят', F.elements.login);
     if (pwProblem(F.elements.pw.value)) return regErr(pwProblem(F.elements.pw.value), F.elements.pw);
     if (F.elements.pw.value !== F.elements.pw2.value) return regErr('Пароли не совпадают', F.elements.pw2);
-    tel = v('tel').replace(/\D/g, ''); if (tel.startsWith('374') && tel.length > 8) tel = tel.slice(3); tel = tel.replace(/^0+/, '');
-    if (!tel) return regErr('Укажите номер телефона', F.elements.tel);
-    if (tel.length !== 8) return regErr('Проверьте номер телефона', F.elements.tel);
+    { const t = PH.read(F.elements.cc.value, v('tel'));
+      if (t.error === 'empty') return regErr('Укажите номер телефона', F.elements.tel);
+      if (t.error) return regErr('Проверьте номер телефона', F.elements.tel);
+      tel = t.value; }
     if (role === 'clinic') {
       if (v('clinicName').length < 2) return regErr('Укажите название медцентра', F.elements.clinicName);
       if (/[<>{}\[\]\\]/.test(v('clinicName'))) return regErr('Название: без символов < > { } [ ] \\', F.elements.clinicName);
@@ -410,7 +417,7 @@
     if (window.hkPushAsk) window.hkPushAsk(); // новому аккаунту уведомления и виброотклик включены сразу
     try { localStorage.setItem('hk_haptics', '1'); } catch (_) {}
     regBusy = true; $('auReg').disabled = true; let r;
-    const body = { role, login: v('login'), password: F.elements.pw.value, city: a.city, email: a.email, phone: tel ? '+374' + tel : '', captchaId: capId || undefined, captchaAnswer: $('auCap').value.trim() || undefined };
+    const body = { role, login: v('login'), password: F.elements.pw.value, city: a.city, email: a.email, phone: tel, captchaId: capId || undefined, captchaAnswer: $('auCap').value.trim() || undefined };
     if (role === 'patient') Object.assign(body, { last: a.last, first: a.first, mid: a.mid, birth: a.birth, sex });
     else if (role === 'doctor') Object.assign(body, { last: a.last, first: a.first, mid: a.mid, birth: a.birth, specialty: spec, ...(exp ? { experience: +exp } : {}), license: v('license'), about: v('about') });
     else Object.assign(body, { clinicName: v('clinicName'), address: v('address'), contact: v('contact'), license: v('license'), about: v('about') });
