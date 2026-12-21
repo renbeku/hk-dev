@@ -189,7 +189,7 @@
   async function privacySheet() {
     let pol = 'all', list = [], cpol = 'all';
     try { [pol, list, cpol] = await Promise.all([srvApi('GET', '/app/me/dm-policy').then(x => x.policy), srvApi('GET', '/app/blocks'), srvApi('GET', '/app/me/calls-policy').then(x => x.policy)]); } catch (e) { toast(errText(e)); return; }
-    const isPat = (window.HK_ROLE || 'patient') === 'patient';
+    const isPat = true;   // поиск по нику и переписка — у всех аккаунтов приложения
     window.openSheet('Конфиденциальность', `<div class="st-list">
       ${isPat ? `<div class="st-row"><div><b>Писать мне по нику</b></div><i class="switch${pol === 'all' ? ' on' : ''}" data-dm-sw></i></div>
       <div class="st-row"><div><b>Входящие звонки</b></div><i class="switch${cpol === 'all' ? ' on' : ''}" data-calls-sw></i></div>` : ''}

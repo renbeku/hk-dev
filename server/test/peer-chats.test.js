@@ -24,17 +24,34 @@ before(async () => {
 });
 after(async () => { await app.close(); await db.end(); });
 
-test('поиск по нику: только точный ник пациента, только ник и фото', async () => {
+test('поиск по нику: только точный ник, у пациента только ник и фото; любой аккаунт находит любой', async () => {
   const A = U.A.c;
   const r = await A.get('/api/app/users/by-nick?nick=' + encodeURIComponent('@Boris_B'));
   assert.equal(r.status, 200);
-  assert.deepEqual(Object.keys(r.json).sort(), ['avatar', 'id', 'nick']);
+  assert.deepEqual(Object.keys(r.json).sort(), ['avatar', 'id', 'nick', 'role'], 'у пациента без имени');
   assert.equal(r.json.id, U.B.id); assert.equal(r.json.nick, 'boris_b');
   assert.equal((await A.get('/api/app/users/by-nick?nick=boris')).status, 404, 'часть ника не находит');
   assert.equal((await A.get('/api/app/users/by-nick?nick=anna_a')).status, 404, 'себя не находит');
-  assert.equal((await A.get('/api/app/users/by-nick?nick=doc_d')).status, 404, 'врача по нику здесь не найти');
-  assert.equal((await U.D.c.get('/api/app/users/by-nick?nick=boris_b')).json.error, 'patients_only');
-  assert.equal((await U.D.c.post('/api/app/chats', { to: U.B.id })).json.error, 'recipient_not_found', 'врач пациенту первым не пишет');
+  // Любой аккаунт находит любой по нику. У врача без страницы и у пациента — только ник и фото.
+  const doc = await A.get('/api/app/users/by-nick?nick=doc_d');
+  assert.equal(doc.status, 200); assert.equal(doc.json.role, 'doctor');
+  const fromDoc = await U.D.c.get('/api/app/users/by-nick?nick=boris_b');
+  assert.equal(fromDoc.status, 200); assert.equal(fromDoc.json.role, 'patient'); assert.equal(fromDoc.json.name, undefined, 'имя пациента не отдаётся');
+});
+
+test('врач со страницей: по нику находится с именем, переписка с ним обычная; врач пишет пациенту запросом', async () => {
+  await db.query(`INSERT INTO profiles(user_id, kind, specialty) VALUES($1,'doctor','Терапевт') ON CONFLICT DO NOTHING`, [U.D.id]);
+  const r = await U.C.c.get('/api/app/users/by-nick?nick=doc_d');
+  assert.equal(r.json.pro, true); assert.equal(r.json.name, 'Dr Врач Давид');
+  const cid = (await U.C.c.post('/api/app/chats', { to: U.D.id })).json.id;
+  assert.equal((await U.C.c.get(`/api/app/chats/${cid}/messages`)).json.kind, 'care');
+  const pid = (await U.D.c.post('/api/app/chats', { to: U.A.id })).json.id;
+  const m = (await U.D.c.get(`/api/app/chats/${pid}/messages`)).json;
+  assert.equal(m.kind, 'peer'); assert.equal(m.pending, true);
+  assert.equal((await U.D.c.post(`/api/app/chats/${pid}/messages`, { type: 'text', body: 'Здравствуйте' })).status, 200);
+  const al = (await U.A.c.get('/api/app/chats')).json.find((x) => x.id === pid);
+  assert.equal(al.request, true); assert.equal(al.peer.name, '@doc_d', 'имя врача до принятия тоже скрыто');
+  await U.A.c.post(`/api/app/chats/${pid}/decline`, {});
 });
 
 test('запрос: одно текстовое сообщение, имя скрыто до принятия, ответ принимает запрос', async () => {

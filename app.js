@@ -184,11 +184,12 @@ function renderDoctors() {
     (!q || `${d.full} ${specsOf(d).join(' ')} ${d.city} @${d.nick} ${d.address || ''}`.toLowerCase().includes(q.replace(/^@/, q.length > 1 ? '@' : ''))));
   $id('searchCount').textContent = list.length ? `Найдено: ${list.length}` : '';
   $id('searchClear').style.visibility = input.value ? 'visible' : 'hidden';
-  // Пациент, найденный по точному нику: только ник и фото, по нажатию — переписка (первое сообщение станет запросом).
-  const hit = nickHit && nickHit.nick === q.replace(/^@/, '') ? `
+  // Аккаунт, найденный по точному нику: по нажатию — переписка. У пациента (и врача без страницы) только ник и фото,
+  // первое сообщение станет запросом. Врач или медцентр, который уже есть в списке выше, второй раз не показывается.
+  const hit = nickHit && nickHit.nick === q.replace(/^@/, '') && !list.some(d => d.uid === nickHit.id) ? `
     <button class="doc glass nick-hit" data-nick-chat="${nickHit.id}">
       <span class="doc-ava">${nickHit.avatar ? `<img src="${esc(nickHit.avatar)}" alt="">` : `<span class="ini" style="--h:200">${esc(nickHit.nick[0].toUpperCase())}</span>`}</span>
-      <span class="doc-info"><b>@${esc(nickHit.nick)}</b><small>Пациент</small><span class="doc-rate">Написать</span></span>
+      <span class="doc-info"><b>${nickHit.pro ? esc(nickHit.name) : '@' + esc(nickHit.nick)}</b>${nickHit.pro ? `<small class="nick">@${esc(nickHit.nick)}</small>` : ''}<small>${{ doctor: 'Врач', clinic: 'Медцентр' }[nickHit.role] || 'Пациент'}</small><span class="doc-rate">Написать</span></span>
       ${icon('chev', 'row-chev')}
     </button>` : '';
   if (hit) $id('searchCount').textContent = '';
@@ -214,7 +215,7 @@ function nickLookup() {
   if (q === nickQ) return;
   nickQ = q; clearTimeout(nickT);
   if (nickHit) { nickHit = null; renderDoctors(); }
-  if (!srv || window.HK_ROLE !== 'patient' || !/^[a-z0-9][a-z0-9_]{2,15}$/.test(q)) return;
+  if (!srv || !/^[a-z0-9][a-z0-9_.]{2,29}$/.test(q)) return;
   nickT = setTimeout(async () => {
     let r = null;
     try { const res = await fetch('/api/app/users/by-nick?nick=' + encodeURIComponent(q), { credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } }); if (res.ok) r = await res.json(); } catch (_) {}
@@ -226,7 +227,9 @@ input.addEventListener('input', nickLookup);
 $id('doctorList').addEventListener('click', e => {
   const b = e.target.closest('[data-nick-chat]'); if (!b || !nickHit) return;
   e.stopPropagation();
-  window.hkChatWithUser && hkChatWithUser(nickHit.id, '', nickHit.avatar, nickHit.nick);
+  if (!window.hkChatWithUser) return;
+  if (nickHit.pro) hkChatWithUser(nickHit.id, nickHit.name, nickHit.avatar);
+  else hkChatWithUser(nickHit.id, '', nickHit.avatar, nickHit.nick);
 });
 renderChips(); renderDoctors();
 input.addEventListener('input', renderDoctors);

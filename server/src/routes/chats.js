@@ -9,6 +9,7 @@ import { AVATAR_URL } from './app-avatar.js';
 import { careName, pubName } from '../names.js';
 
 const uuid = { type: 'string', format: 'uuid' };
+const APP_ROLES = ['patient', 'doctor', 'clinic'];
 const MAX = { image: 10, video: 25, audio: 15, document: 15 }; // МБ
 const INLINE = new Set(['image', 'video', 'audio']);
 const cleanName = (n) => String(n || 'file').replace(/[\u0000-\u001f\u007f<>:"/\\|?*]/g, '').trim().slice(0, 120) || 'file';
@@ -131,20 +132,24 @@ export default async function (app) {
     }));
   });
 
-  // Найти пациента по нику, чтобы написать ему. Только точное совпадение, только пациент пациенту.
-  // Отдаёт лишь ник и фото: имя видно, когда собеседник примет запрос.
+  // Найти любой аккаунт приложения (пациента, врача, медцентр) по точному нику, чтобы написать ему.
+  // У врача и медцентра со страницей имя публичное, переписка с ним обычная. Остальным приходит запрос:
+  // поиск отдаёт лишь ник и фото, имя видно, когда собеседник примет запрос.
   app.get('/app/users/by-nick', {
     preHandler: auth(), config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
     schema: { querystring: { type: 'object', required: ['nick'], properties: { nick: { type: 'string', minLength: 1, maxLength: 40 } } } },
   }, async (req) => {
     const me = req.auth.user;
     const nick = req.query.nick.trim().replace(/^@/, '').toLowerCase();
-    if (me.role !== 'patient') throw new HttpError(403, 'patients_only');
-    const u = (await db.query(`SELECT u.id, u.login, ${AVATAR_URL('u')} AS avatar FROM users u
-      WHERE u.login = $1 AND u.id <> $2 AND u.role = 'patient' AND u.status = 'active' AND u.dm_policy = 'all'
-        AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.blocker_id = $2 AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = $2))`, [nick, me.id])).rows[0];
+    if (!APP_ROLES.includes(me.role)) throw new HttpError(403, 'app_accounts_only');
+    const u = (await db.query(`SELECT u.id, u.login, u.role, ${AVATAR_URL('u')} AS avatar, hk_care_name(u.display_name, u.role) AS name,
+        (u.role IN ('doctor','clinic') AND EXISTS (SELECT 1 FROM profiles p WHERE p.user_id = u.id)) AS pro
+      FROM users u
+      WHERE u.login = $1 AND u.id <> $2 AND u.role = ANY($3) AND u.status = 'active'
+        AND (u.dm_policy = 'all' OR (u.role IN ('doctor','clinic') AND EXISTS (SELECT 1 FROM profiles p WHERE p.user_id = u.id)))
+        AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.blocker_id = $2 AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = $2))`, [nick, me.id, APP_ROLES])).rows[0];
     if (!u) throw new HttpError(404, 'user_not_found');
-    return { id: u.id, nick: u.login, avatar: u.avatar || null };
+    return { id: u.id, nick: u.login, avatar: u.avatar || null, role: u.role, ...(u.pro ? { name: u.name, pro: true } : {}) };
   });
 
   // Принять запрос на переписку или отклонить его (отклонённая переписка скрывается у получателя; отправитель об этом не узнаёт).
@@ -156,7 +161,8 @@ export default async function (app) {
     });
   }
 
-  // Начать переписку (или найти существующую) с врачом или медцентром, или пациента с пациентом (запрос по нику).
+  // Начать переписку (или найти существующую): с врачом или медцентром со страницей — обычная переписка;
+  // с любым другим аккаунтом приложения (пациентом, врачом без страницы) — запрос по нику.
   app.post('/app/chats', {
     preHandler: auth(), config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
     schema: { body: { type: 'object', required: ['to'], additionalProperties: false, properties: { to: uuid } } },
@@ -168,7 +174,7 @@ export default async function (app) {
     if (await blockedBetween(db, me, to)) throw new HttpError(404, 'recipient_not_found');
     const t = (await db.query(`SELECT u.role, u.dm_policy, EXISTS (SELECT 1 FROM profiles p WHERE p.user_id = u.id) AS has_page FROM users u WHERE u.id = $1 AND u.status = 'active'`, [to])).rows[0];
     const pro = t && ['doctor', 'clinic'].includes(t.role) && t.has_page;
-    const peer = t && t.role === 'patient' && req.auth.user.role === 'patient' && t.dm_policy === 'all';
+    const peer = !pro && t && APP_ROLES.includes(t.role) && APP_ROLES.includes(req.auth.user.role) && t.dm_policy === 'all';
     if (!pro && !peer) throw new HttpError(404, 'recipient_not_found');
     const r = await db.query(`INSERT INTO chats(starter_id, pro_id, kind) VALUES($1,$2,$3) ON CONFLICT (starter_id, pro_id) DO UPDATE SET starter_id = EXCLUDED.starter_id RETURNING id`, [me, to, peer ? 'peer' : 'care']);
     return { id: r.rows[0].id };
