@@ -134,6 +134,7 @@ ExecStartPre=+/usr/local/sbin/healkap-migrate
 ExecStart=$(command -v node) src/index.js
 Restart=always
 RestartSec=3
+TimeoutStopSec=20
 MemoryMax=400M
 NoNewPrivileges=true
 ProtectSystem=strict

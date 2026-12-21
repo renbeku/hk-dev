@@ -40,7 +40,10 @@ import workplaces from './routes/workplaces.js';
 import { purgeExpired } from './purge.js';
 
 export async function buildApp(cfg, db, { logger = true } = {}) {
-  const app = Fastify({ logger, trustProxy: cfg.trustProxy, bodyLimit: 256 * 1024 });
+  // forceCloseConnections: при остановке закрываем и «вечные» соединения (поток консоли сервера). Иначе остановка
+  // ждёт их до тайм-аута systemd, процесс убивают, и после обновления приходит ложное «Сбой: сервер падал».
+  // Панель консоли переподключается сама и дочитывает вывод.
+  const app = Fastify({ logger, trustProxy: cfg.trustProxy, bodyLimit: 256 * 1024, forceCloseConnections: true });
   app.decorate('cfg', cfg);
   app.decorate('db', db);
 
