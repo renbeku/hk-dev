@@ -348,6 +348,7 @@ function fillProfile(d) {
 
   // Отзывы — настоящие, прошедшие модерацию: их оставляют пациенты и покупатели по окончании приёма или заказа.
   const rvBox = $id('reviews');
+  const RV_PHOTO = /^\/api\/app\/(profile-media|user-avatar)\/[0-9a-f-]{36}(\?v=\d+)?$/;   // фото автора отзыва: только адреса нашего сервера
   rvBox.innerHTML = d.uid ? '<div class="empty glass"><small>Загружаем отзывы…</small></div>' : '';
   if (d.uid) fetch(`/api/public/profiles/${d.uid}/reviews`).then(r => (r.ok ? r.json() : [])).catch(() => []).then(list => {
     if (curDoc !== d) return;
@@ -361,12 +362,14 @@ function fillProfile(d) {
     rvBox.innerHTML = offBtn + (list.length ? list.map(r => `
     <article class="review glass" data-review="${r.id}">
       <div class="review-head">
-        <span class="ava"><i class="rv-ini">${E((r.author || '?')[0])}</i></span>
+        <span class="ava">${RV_PHOTO.test(r.photo || '') ? `<img src="${r.photo}" alt="" loading="lazy">` : ''}<i class="rv-ini"${RV_PHOTO.test(r.photo || '') ? ' hidden' : ''}>${E((r.author || '?')[0])}</i></span>
         <span class="who"><b>${E(r.author)}</b><small>${r.kind === 'order' ? 'Покупка в маркетплейсе' : r.kind === 'visit' ? 'Приём подтверждён документом' : r.kind === 'appointment' ? (d.org ? 'Визит в медцентр' : 'Приём у врача') : 'Отзыв'}</small></span>
       </div>
       <p>${E(r.body).replace(/\n/g, '<br>')}</p>
       <div class="review-foot"><span>${ago(r.created_at)}</span>${stars(r.rating, 'Оценка:')}</div>
     </article>`).join('') : `<div class="empty glass"><b>Отзывов пока нет</b><small>Отзыв появится после приёма или заказа и проверки модератором</small></div>`);
+    // Фото автора не загрузилось — вместо него первая буква имени.
+    rvBox.querySelectorAll('.review-head .ava img').forEach(img => img.addEventListener('error', () => { img.nextElementSibling.hidden = false; img.remove(); }, { once: true }));
     const ob = $id('rvoOpen'); if (ob) ob.onclick = () => window.hkOfflineReview.open(d);
   });
 
@@ -393,7 +396,7 @@ function fillProfile(d) {
   } else {
     $id('aboutPanel').innerHTML =
       psec('О себе', `<p class="desc p-desc frost">${d.id === 0 ? DESC : bioOf(d)}</p>`) +
-      psec('Подробнее', pgrp([row('pinf', 'Контакты', 'Телефон, адрес, место работы', '', `data-sheet="contacts"`), row('docs', 'Образование и сертификаты', 'Дипломы и сертификаты', '', `data-sheet="edu"`)]));
+      psec('Подробнее', pgrp([row('pinf', 'Контакты', 'Адрес, место работы', '', `data-sheet="contacts"`), row('docs', 'Образование и сертификаты', 'Дипломы и сертификаты', '', `data-sheet="edu"`)]));
     $id('servicesPanel').innerHTML = '';
   }
 }

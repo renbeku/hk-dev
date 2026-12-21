@@ -165,12 +165,9 @@
 
   /* ---------- контакты врача ---------- */
   function openContacts(d) {
-    const c = clinicOf(d), phone = phoneOf(d), addr = d.uid ? d.address : safe(d.address || '');   // у врачей с сервера поля уже экранированы
+    // Телефон в «Контактах» врача не показываем: связь — через запись, звонок и чат HealKap.
+    const c = clinicOf(d), addr = d.uid ? d.address : safe(d.address || '');   // у врачей с сервера поля уже экранированы
     open('Контакты',
-      (phone ? `<a class="row frost" href="tel:${phone.replace(/[^\d+]/g, '')}">
-        <span class="row-ico">${icon('phone')}</span>
-        <span class="row-text"><b>Телефон</b><small class="blue">${phone}</small></span>${icon('chev', 'row-chev')}
-      </a>` : '') +
       (d.address ? `<button class="row frost" data-copy="${addr}">
         <span class="row-ico">${icon('pinf')}</span>
         <span class="row-text"><b>Адрес приёма</b><small>${addr}</small></span>${icon('chev', 'row-chev')}
@@ -185,7 +182,7 @@
         </span>
         ${icon('chev', 'row-chev')}
       </button>` : '') +
-      (!c && !d.address ? `<p class="sh-note">Адрес и место работы врач не указал.</p>` : '') + (!phone ? '<p class="sh-note">Телефон не указан. Напишите в чат.</p>' : ''), 'contacts');
+      (!c && !d.address ? `<p class="sh-note">Адрес и место работы врач не указал.</p>` : ''), 'contacts');
   }
 
   /* ---------- образование и сертификаты ---------- */

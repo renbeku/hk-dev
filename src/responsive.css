@@ -1417,6 +1417,7 @@ select.mf-in option{color:#000}
 .rvg-send:disabled{opacity:.4}
 .rvg-note{margin:4PX 0 0;font-size:12.5PX;line-height:1.4;color:rgba(255,255,255,.5)}
 .review .ava .rv-ini{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;font-style:normal;font-weight:700;font-size:17PX;color:#fff;background:linear-gradient(135deg,#c2652a,#7a3414)}
+.review .ava .rv-ini[hidden]{display:none}
 
 /* ===== «Моя страница» врача / медцентра ===== */
 #screen-mypage .tg-h{margin:18PX 6PX 8PX}

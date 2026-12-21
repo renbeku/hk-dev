@@ -112,10 +112,11 @@ export default async function (app) {
     });
   }
 
-  // Опубликованные отзывы о враче, медцентре или продавце (для вкладки «Отзывы»).
+  // Опубликованные отзывы о враче, медцентре или продавце (для вкладки «Отзывы»). Автор — имя без фамилии и фото профиля
+  // (фото отдаётся только вошедшим в приложение; на открытой странице /ник вместо него первая буква).
   app.get('/public/profiles/:id/reviews', { schema: { params: idParams } }, async (req) =>
     (await db.query(`SELECT r.id, r.rating, r.body, r.created_at, CASE WHEN r.offline THEN 'visit' WHEN r.order_id IS NOT NULL THEN 'order' WHEN r.appointment_id IS NOT NULL THEN 'appointment' ELSE 'other' END AS kind,
-        u.display_name AS author FROM reviews r LEFT JOIN users u ON u.id = r.author_id
+        u.display_name AS author, CASE WHEN u.status = 'active' THEN ${AVATAR_URL('u')} END AS photo FROM reviews r LEFT JOIN users u ON u.id = r.author_id
        WHERE r.profile_id = $1 AND r.status = 'published' ORDER BY r.created_at DESC LIMIT 100`, [req.params.id])).rows
       .map(({ author, ...r }) => ({ ...r, author: shortName(author) })));
 

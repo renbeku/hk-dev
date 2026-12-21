@@ -115,6 +115,12 @@ test('приёмка 4: отзыв — только после приёма, ч�
   assert.equal((await S.admin.post(`/api/panel/reviews/${rev.json.id}/publish`, {})).json.error, 'not_pending');
   const list = await pub();
   assert.equal(list.length, 1); assert.equal(list[0].kind, 'appointment');
+  // Автор отзыва: имя без фамилии и фото профиля (пока фото нет — null).
+  assert.equal(list[0].photo, null);
+  const author = (await app.db.query('SELECT author_id FROM reviews WHERE id = $1', [rev.json.id])).rows[0].author_id;
+  await app.db.query(`INSERT INTO user_avatars(user_id, mime, data) VALUES($1, 'image/jpeg', '\\xffd8ff')`, [author]);
+  assert.match((await pub())[0].photo, new RegExp(`^/api/app/user-avatar/${author}\\?v=\\d+$`));
+  assert.ok(!/\s/.test((await pub())[0].author), 'фамилии нет');
   // Удалить: модератор — нет, автор — нет (такого действия нет), супер админ — с ключом, подтверждением и причиной.
   assert.equal((await S.admin.post(`/api/panel/reviews/${rev.json.id}/delete`, { confirm: true, reason: 'удаление' })).status, 403);
   assert.equal((await S.owner.post(`/api/panel/reviews/${rev.json.id}/delete`, { confirm: true, reason: 'удаление' })).json.error, 'stepup_required');
