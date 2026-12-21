@@ -291,7 +291,7 @@ rsync -a --delete "$HK_APP_DIR/assets/" "$HK_WEB_ADMIN_DIR/p/app/assets/"
 panel_block() {
 cat <<BLK
 location = /$1 { return 301 /$1/; }
-location /$1/api/panel/console/ {
+location ^~ /$1/api/panel/console/ {
   rewrite ^/$1/api/(.*)\$ /api/\$1 break;
   proxy_pass http://127.0.0.1:$HK_PORT;
   proxy_set_header X-HK-Entry "$2";
@@ -304,7 +304,7 @@ location /$1/api/panel/console/ {
   client_max_body_size 1m;
   add_header Cache-Control "no-store" always;
 }
-location /$1/api/ {
+location ^~ /$1/api/ {
   rewrite ^/$1/api/(.*)\$ /api/\$1 break;
   proxy_pass http://127.0.0.1:$HK_PORT;
   proxy_set_header X-HK-Entry "$2";
@@ -316,7 +316,7 @@ location /$1/api/ {
   proxy_read_timeout 30s;
   add_header Cache-Control "no-store" always;
 }
-location /$1/ {
+location ^~ /$1/ {
   root $HK_WEB_ADMIN_DIR;
   index index.html;
   add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
@@ -368,8 +368,9 @@ location ~ ^/p/[A-Za-z0-9_.]+/?\$ {
   include snippets/healkap-hsts.conf;
   add_header Cache-Control "no-cache" always;
 }
-# healk.site/ник: страница профиля. Служебные адреса и имена файлов сюда не попадают.
-location ~ "^/(?!(?:api|garant|master|admin|assets|p|index|sw|app)(?:/|\$))(?![A-Za-z0-9_.]*\.(?:js|css|html?|json|png|jpe?g|gif|webp|svg|ico|txt|xml|map|webmanifest|woff2?)/?\$)[A-Za-z0-9][A-Za-z0-9_.]{2,29}/?\$" {
+# healk.site/ник: страница профиля. Служебные адреса (и адреса панелей из настроек) и имена файлов сюда не попадают.
+# Панели объявлены через ^~, поэтому их адреса выигрывают у этого правила, даже если похожи на ник.
+location ~ "^/(?!(?:api|$HK_PANEL_PATH|$HK_ADMIN_PATH|admin|assets|p|index|sw|app)(?:/|\$))(?![A-Za-z0-9_.]*\.(?:js|css|html?|json|png|jpe?g|gif|webp|svg|ico|txt|xml|map|webmanifest|woff2?)/?\$)[A-Za-z0-9][A-Za-z0-9_.]{2,29}/?\$" {
   root $HK_WEB_ADMIN_DIR;
   try_files /p/index.html =404;
   add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
