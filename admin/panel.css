@@ -260,7 +260,7 @@ input, textarea, select, pre, code, td, th, .muted, p { -webkit-user-select:text
 textarea { width:100%; resize:vertical; }
 
 /* Без затемнения сверху: шапка прозрачная */
-.top { background:transparent !important; -webkit-backdrop-filter:none !important; backdrop-filter:none !important; -webkit-mask-image:none !important; mask-image:none !important; }
+.top { background:transparent !important; -webkit-backdrop-filter:none !important; backdrop-filter:none !important; -webkit-mask-image:none; mask-image:none; }
 body::before { background:linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,.28)), var(--panel-bg, #0b0b0d) center/cover no-repeat !important; }
 
 /* Экран блокировки */
@@ -692,7 +692,7 @@ label.month-pill input[type=month] { position:absolute; inset:0; width:100%; hei
 
 /* ---- Шапка панели без размытия и затемнения на всех страницах и у всех ролей: обои видны как есть ---- */
 header.top::before { display:none !important; }
-header.top, .top { -webkit-backdrop-filter:none !important; backdrop-filter:none !important; background:transparent !important; -webkit-mask-image:none !important; mask-image:none !important; }
+header.top, .top { -webkit-backdrop-filter:none !important; backdrop-filter:none !important; background:transparent !important; -webkit-mask-image:none; mask-image:none; }
 
 /* ---- отзывы на модерации ---- */
 .rv-card .rv-stars { color:#ffc94a; font-size:18px; letter-spacing:2px; } .rv-card .rv-stars i { font-style:normal; color:rgba(255,255,255,.22); }
@@ -713,7 +713,7 @@ header.top .logo { filter:none !important; -webkit-backdrop-filter:none !importa
 header.top .top-btn, header.top .top-btn::before, header.top .top-btn::after { -webkit-backdrop-filter:none !important; backdrop-filter:none !important; }
 
 /* ПРАВИЛО: в шапке всех страниц панели и на экране входа логотип и кнопки без размытия и свечения. */
-.logo { filter:none !important; }
+.logo { filter:none; }
 header.top *, header.top *::before, header.top *::after { -webkit-backdrop-filter:none !important; backdrop-filter:none !important; }
 
 /* Глянец (ползунок «Размытие» в панели на нуле) — вид всей платформы: у блоков, кнопок, меню и окон панели нет размытия, фон виден чётко. */
@@ -738,27 +738,27 @@ html:not(#_a):not(#_b):not(#_c):not(.hk-blur) *, html:not(#_a):not(#_b):not(#_c)
 .push-pv span{display:block;font-size:13px;opacity:.85;white-space:pre-wrap;word-break:break-word}
 /* Шапка — всегда чёткая (на всех страницах): без мягкой тени-ореола у кнопок, без подсветки у логотипа,
    без отдельного слоя и без анимации сжатия — на iPhone всё это делало логотип и иконки размытыми. */
-header.top { isolation:auto !important; }
-header.top::before, header.top::after { content:none !important; display:none !important; }
-header.top .top-btn { box-shadow:inset 0 1px 0 rgba(255,255,255,.12) !important; transition:background .2s !important; transform:none !important; will-change:auto !important; }
+header.top { isolation:auto; }
+header.top::before, header.top::after { content:none; display:none !important; }
+header.top .top-btn { box-shadow:inset 0 1px 0 rgba(255,255,255,.12) !important; transition:background .2s !important; transform:none !important; will-change:auto; }
 header.top .top-btn:active { transform:none !important; opacity:.75; }
 header.top .logo { filter:none !important; transform:none !important; will-change:auto !important; image-rendering:auto; }
-header.top .top-btn .ico { filter:none !important; shape-rendering:geometricPrecision; }
+header.top .top-btn .ico { filter:none; shape-rendering:geometricPrecision; }
 /* ===== Оформление как в настройках iPhone (как в приложении, см. docs/BUTTONS.md) =====
    Ночная: чёрный фон, белый текст. Дневная (hk-light) получается «переворотом» ночной. Фон сплошной, без картинки.
    Цвета (--bg, --glass, --card2 …) задаются в :root в начале файла. */
 html:not(#_i1), html:not(#_i1) body { background:var(--bg) !important; }
-html:not(#_i1) body::before { background:var(--bg) !important; filter:none !important; }
-html:not(#_i1) nav.tabs { background:var(--glass) !important; border-color:transparent !important; }
-html:not(#_i1) .chip:not(.pages > .chip) { background:var(--card2) !important; border-color:transparent !important; }
-html:not(#_i1) .pages > .chip { background:transparent !important; border-color:transparent !important; }
-html:not(#_i1) :is(input:not([type=range]):not([type=checkbox]):not([type=radio]), textarea, select) { background:var(--card2) !important; border-color:transparent !important; }
-html:not(#_i1) header.top .top-btn { background:var(--glass) !important; border-color:transparent !important; }
-html:not(#_i1) :is(.card, .modal > div, .banner) { border-color:transparent !important; }
+html:not(#_i1) body::before { background:var(--bg) !important; filter:none; }
+html:not(#_i1) nav.tabs { background:var(--glass) !important; border-color:transparent; }
+html:not(#_i1) .chip:not(.pages > .chip) { background:var(--card2) !important; border-color:transparent; }
+html:not(#_i1) .pages > .chip { background:transparent !important; border-color:transparent; }
+html:not(#_i1) :is(input:not([type=range]):not([type=checkbox]):not([type=radio]), textarea, select) { background:var(--card2) !important; border-color:transparent; }
+html:not(#_i1) header.top .top-btn { background:var(--glass) !important; border-color:transparent; }
+html:not(#_i1) :is(.card, .modal > div, .banner) { border-color:transparent; }
 html.hk-light { filter:invert(1) hue-rotate(180deg); color-scheme:light; }
-html.hk-light :is(img, video, canvas, iframe, .xterm, [style*="url("]) { filter:invert(1) hue-rotate(180deg) !important; }
-html.hk-light .btn.primary { background:var(--hk-accent) !important; border-color:var(--hk-accent) !important; color:#000 !important; }
-html.hk-light .btn.danger { background:var(--hk-danger) !important; border-color:var(--hk-danger) !important; color:#000 !important; }
+html.hk-light :is(img, video, canvas, iframe, .xterm, [style*="url("]) { filter:invert(1) hue-rotate(180deg); }
+html.hk-light .btn.primary { background:var(--hk-accent) !important; border-color:var(--hk-accent); color:#000; }
+html.hk-light .btn.danger { background:var(--hk-danger) !important; border-color:var(--hk-danger); color:#000; }
 /* ===== Фон-фото панели («Настройки» → «Фон и блоки») =====
    Фото видно за блоками; блоки полупрозрачные — насколько, задаёт ползунок «Затемнение» (--pm-a), размытие — «Размытие».
    Без фото — сплошной фон как в настройках iPhone (правила выше). */
@@ -813,17 +813,17 @@ html.hk-light .lk-bub { color:#000; }
 .lk-cell .bg-del { top:6px; right:6px; }
 .lk-mock.day { color:#000; } .lk-mock.day small { color:rgba(60,60,67,.6); }
 /* образец показывает цвета как есть (дневная тема панели его не переворачивает) */
-html.hk-light .lk-pv { filter:invert(1) hue-rotate(180deg) !important; }
+html.hk-light .lk-pv { filter:invert(1) hue-rotate(180deg); }
 .lk-pv.day { background-color:#f2f2f7; } .lk-pv.day .lk-empty { color:rgba(60,60,67,.6); }
 .lk-sl-r { display:flex; align-items:center; gap:10px; }
 .lk-auto { padding:4px 12px; font-size:13px; min-height:0; }
 .lk-sl-note { margin:2px 0 0; font-size:12px; }
 /* Поля ввода и переключатели-«чипы» всегда видны — и на фото при любом «Затемнении блоков»: своя заливка как в iOS
    (не зависит от ползунков) и тонкая рамка; выбранный чип — светлее. */
-html:not(#_i1):not(#_i2) :is(input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select) { background:rgba(118,118,128,.24) !important; border:1px solid rgba(255,255,255,.14) !important; color:#fff; }
+html:not(#_i1):not(#_i2) :is(input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select) { background:rgba(118,118,128,.24) !important; border:1px solid rgba(255,255,255,.14); color:#fff; }
 html:not(#_i1):not(#_i2) :is(input, textarea)::placeholder { color:rgba(235,235,245,.45); }
-html:not(#_i1):not(#_i2) .chip:not(.pages > .chip) { background:rgba(118,118,128,.24) !important; border:1px solid rgba(255,255,255,.12) !important; }
-html:not(#_i1):not(#_i2) .chip.on:not(.pages > .chip) { background:rgba(255,255,255,.26) !important; border-color:rgba(255,255,255,.3) !important; color:#fff !important; }
+html:not(#_i1):not(#_i2) .chip:not(.pages > .chip) { background:rgba(118,118,128,.24) !important; border:1px solid rgba(255,255,255,.12); }
+html:not(#_i1):not(#_i2) .chip.on:not(.pages > .chip) { background:rgba(255,255,255,.26) !important; border-color:rgba(255,255,255,.3); color:#fff; }
 /* Окна поверх страницы всегда плотные — не просвечивают при любом «Затемнении блоков». */
 html:not(#_i1):not(#_i2):not(#_i3) .modal > div { background:rgba(28,28,30,.97) !important; }
 
@@ -850,20 +850,20 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.card, nav.tabs, .mod
   mask:linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.btn, header.top .top-btn, .chip) { --rim:var(--g-rim-s); }
 /* блоки: прозрачные, без рамок и теней */
-html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.card, .banner, .menu-item, .row-card) { background:var(--g-fill) !important; border-color:transparent !important; box-shadow:none !important; }
-html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) nav.tabs { background:rgba(0,0,0,.88) !important; border-color:transparent !important; box-shadow:none !important; }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.card, .banner, .menu-item, .row-card) { background:var(--g-fill) !important; border-color:transparent; box-shadow:none !important; }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) nav.tabs { background:rgba(0,0,0,.88) !important; border-color:transparent; box-shadow:none !important; }
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .modal > div { background:var(--g-sheet) !important; border-color:transparent !important; box-shadow:none !important; }
 /* кнопки: серая — прозрачная капсула с обводкой; синяя и красная — сплошной цвет */
-html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .btn { background:transparent !important; border-color:transparent !important; box-shadow:none !important; color:#fff; }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .btn { background:transparent !important; border-color:transparent; box-shadow:none !important; color:#fff; }
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .btn.primary { background:var(--hk-accent) !important; --g-line:rgba(255,255,255,.28); }
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .btn.danger { background:var(--hk-danger) !important; --g-line:rgba(255,255,255,.28); }
-html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) header.top .top-btn { background:transparent !important; border-color:transparent !important; box-shadow:none !important; }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) header.top .top-btn { background:transparent !important; border-color:transparent; box-shadow:none !important; }
 /* чипы и варианты: капсула с обводкой, выбранный — синяя обводка */
-html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .chip:not(.pages > .chip) { background:transparent !important; border-color:transparent !important; box-shadow:none !important; color:rgba(255,255,255,.85); }
-html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .chip.on:not(.pages > .chip) { background:transparent !important; color:#fff !important; --rim:linear-gradient(var(--hk-accent), var(--hk-accent)); }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .chip:not(.pages > .chip) { background:transparent !important; border-color:transparent; box-shadow:none !important; color:rgba(255,255,255,.85); }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .chip.on:not(.pages > .chip) { background:transparent !important; color:#fff; --rim:linear-gradient(var(--hk-accent), var(--hk-accent)); }
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .chip.on:not(.pages > .chip)::after { padding:1.5px; }
 /* поля ввода: прозрачные с тонкой обводкой, курсор синий */
-html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select) { background:transparent !important; border:1px solid rgba(255,255,255,.22) !important; caret-color:var(--hk-accent); }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select) { background:transparent !important; border:1px solid rgba(255,255,255,.22); caret-color:var(--hk-accent); }
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select):focus { border-color:var(--hk-accent) !important; outline:none; }
 /* переключатели — как в iOS */
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) input[type=checkbox]:not(:checked) { background:rgba(120,120,128,.32) !important; }
@@ -883,9 +883,9 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .lk-step[aria-label="Ме
    Круглые кнопки шапки попадали в эту полосу и выглядели мутными. В шапке нет логотипа: заголовок и кнопки — одной строкой,
    и на телефоне эта строка опущена ниже полосы размытия. */
 @media (max-width:440px) {
-  header.top h1, header.top .owner-name { order:0 !important; flex:1 1 auto !important; min-width:0; font-size:24px !important; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  header.top h1, header.top .owner-name { order:0; flex:1 1 auto; min-width:0; font-size:24px !important; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   header.top .top-acts { order:1; align-self:center; }
-  header.top { flex-wrap:nowrap !important; }
+  header.top { flex-wrap:nowrap; }
 }
 @media (hover:none) and (pointer:coarse) and (orientation:portrait) {
   header.top, .top { padding-top:calc(env(safe-area-inset-top) + 48px) !important; }
@@ -913,8 +913,8 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .lk-step[aria-label="Ме
 .lk-save.off { opacity:.45; }
 
 /* Подвкладки раздела (Настройки · Безопасность · Аварийный доступ): обычные — белые, активная — синяя и подсвечена. */
-.tabsub.pages .chip { color:rgba(255,255,255,.7) !important; font-weight:600; }
-.tabsub.pages .chip.on { color:var(--hk-accent) !important; font-weight:700;
+.tabsub.pages .chip { color:rgba(255,255,255,.7); font-weight:600; }
+.tabsub.pages .chip.on { color:var(--hk-accent); font-weight:700;
   text-shadow:0 0 10px rgba(var(--hk-accent-rgb),.85), 0 0 22px rgba(var(--hk-accent-rgb),.55), 0 1px 3px rgba(0,0,0,.9) !important; }
 
 /* Шестерёнка в окне «Уведомления» — в стиле HealKap Glass, как кнопки в шапке: прозрачная, обводка с бликами. */
@@ -926,17 +926,17 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .modal-head .top-btn::aft
 
 /* Статусы (Онлайн / Отключена, Одобрено / Отклонено …) — в стиле HealKap Glass: прозрачная капсула, обводка 1.5 px
    и текст цветом платформы (зелёный #27EC43, красный #E70D0D, синий #0D8AF7); обычный статус — белая обводка с бликами. */
-html:not(#_s1):not(#_s2) :is(.status, .badge) { position:relative; background:transparent !important; color:#fff !important; font-weight:600; --rim:var(--g-rim-s); }
+html:not(#_s1):not(#_s2) :is(.status, .badge) { position:relative; background:transparent !important; color:#fff; font-weight:600; --rim:var(--g-rim-s); }
 html:not(#_s1):not(#_s2) :is(.status, .badge)::after { content:''; position:absolute; inset:0; border-radius:inherit; padding:1px; pointer-events:none; background:var(--rim);
   -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite:xor;
   mask:linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
-html:not(#_s1):not(#_s2) :is(.status, .badge).green { color:var(--hk-green) !important; --rim:linear-gradient(var(--hk-green), var(--hk-green)); }
+html:not(#_s1):not(#_s2) :is(.status, .badge).green { color:var(--hk-green); --rim:linear-gradient(var(--hk-green), var(--hk-green)); }
 html:not(#_s1):not(#_s2) :is(.status, .badge).red { color:var(--hk-danger) !important; --rim:linear-gradient(var(--hk-danger), var(--hk-danger)); }
 html:not(#_s1):not(#_s2) :is(.status, .badge).gold { color:var(--hk-accent) !important; --rim:linear-gradient(var(--hk-accent), var(--hk-accent)); }
 html:not(#_s1):not(#_s2) :is(.status, .badge):is(.green, .red, .gold)::after { padding:1.5px; }
 
 /* Только цвета платформы HealKap Glass: «внимание» — синий, акцентный текст — синий (жёлтый и бирюзовый убраны). */
-html:not(#_c1):not(#_c2) .accent { color:var(--hk-accent) !important; }
+html:not(#_c1):not(#_c2) .accent { color:var(--hk-accent); }
 html:not(#_c1):not(#_c2) .top-dot.warn, html:not(#_c1):not(#_c2) .term-title small i.warn { background:var(--hk-accent) !important; box-shadow:none !important; }
 
 /* Язык панели не русский: подпись в нижнем меню не выходит за свою кнопку (шрифт подгоняет panel.js). */
@@ -960,7 +960,7 @@ html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.btn.primar
     linear-gradient(180deg, rgba(var(--c),var(--ba)) 0%, rgba(var(--c),calc(var(--ba)*.75)) 100%) !important;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.4), inset 0 -1px 0 rgba(255,255,255,.1), inset 0 0 18px rgba(255,255,255,.08), inset 0 0 0 1px rgba(var(--c),.7) !important;
   -webkit-backdrop-filter:blur(22px) saturate(1.4) !important; backdrop-filter:blur(22px) saturate(1.4) !important; /* дымка — своё размытие, даже при ползунке «Размытие» на нуле */
-  color:#fff !important; font-weight:600; text-shadow:0 .5px 1px rgba(0,0,0,.18);
+  color:#fff; font-weight:600; text-shadow:0 .5px 1px rgba(0,0,0,.18);
   --rim:radial-gradient(60% 120% at 18% 0%, rgba(255,255,255,.95), rgba(255,255,255,0) 70%),
         radial-gradient(50% 120% at 85% 100%, rgba(255,255,255,.55), rgba(255,255,255,0) 70%),
         linear-gradient(rgba(255,255,255,.22), rgba(255,255,255,.22));
@@ -973,15 +973,15 @@ html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.btn.primar
    без прозрачности, дымки, размытия и бликов (кромка ::after тоже убрана). Красные — так же, цветом #C51515. */
 html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .btn.primary:not(.danger):not(.tabsub:not(.pages) > .btn):not(#_b) {
   background:var(--hk-accent) !important; box-shadow:none !important; -webkit-backdrop-filter:none !important; backdrop-filter:none !important;
-  text-shadow:none; --rim:linear-gradient(transparent, transparent); border-color:transparent !important;
+  text-shadow:none; --rim:linear-gradient(transparent, transparent); border-color:transparent;
 }
 /* Красные кнопки — так же, как синие (как на iPhone): плотная ровная заливка #C51515, без прозрачности, дымки, размытия и бликов */
 html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .btn.danger:not(.tabsub:not(.pages) > .btn):not(#_b) {
   background:var(--hk-btn-red) !important; box-shadow:none !important; -webkit-backdrop-filter:none !important; backdrop-filter:none !important;
-  text-shadow:none; --rim:linear-gradient(transparent, transparent); border-color:transparent !important;
+  text-shadow:none; --rim:linear-gradient(transparent, transparent); border-color:transparent;
 }
 /* «Фон и блоки»: кнопка в образце — той же формы, что «Без фото»; плотная синяя, как все синие кнопки */
-html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .lk-mock .lk-pill { padding:0 18px; border-radius:999px; background:var(--hk-accent) !important; box-shadow:none !important; color:#fff !important; font-weight:600; display:inline-flex; align-items:center; justify-content:center; pointer-events:none; }
+html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .lk-mock .lk-pill { padding:0 18px; border-radius:999px; background:var(--hk-accent) !important; box-shadow:none !important; color:#fff; font-weight:600; display:inline-flex; align-items:center; justify-content:center; pointer-events:none; }
 /* галерея: «Показать все» / «Свернуть» под сеткой 3×3 */
 .lk-more { display:block; width:100%; margin-top:10px; }
 .lk-more[hidden] { display:none; }
@@ -999,10 +999,10 @@ html:not(#_p1):not(#_p2):not(#_p3):not(#_p4):not(#_p5):not(#_p6) .modal-head .ps
    обычные — белые на 50 %, выбранный — белый с мягким свечением. Боковое меню на широком экране не меняется (с подписями). */
 @media (max-width:859px) and (not ((orientation:landscape) and (max-height:520px))) {
   html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) nav.tabs { left:26px; right:26px; height:74px; min-height:0; padding:0 9px; bottom:24px; gap:0; border-radius:999px; justify-content:space-between; align-items:center; }
-  html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) nav.tabs button { flex:1 1 0; height:58px; min-height:0; padding:0; display:grid; place-items:center; border-radius:999px; color:rgba(255,255,255,.5) !important; background:none !important; box-shadow:none !important; }
+  html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) nav.tabs button { flex:1 1 0; height:58px; min-height:0; padding:0; display:grid; place-items:center; border-radius:999px; color:rgba(255,255,255,.5); background:none !important; box-shadow:none !important; }
   html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) nav.tabs button > span { display:none !important; }
   html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) nav.tabs button svg { width:32px; height:32px; }
-  html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) nav.tabs button.on { color:#fff !important; filter:drop-shadow(0 0 6px rgba(255,255,255,.45)); }
+  html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) nav.tabs button.on { color:#fff; filter:drop-shadow(0 0 6px rgba(255,255,255,.45)); }
   html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) nav.tabs button.on .ico { stroke:#fff; stroke-width:2.2; }
   html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) nav.tabs button .ico { stroke:currentColor; }
   main, .col { padding-bottom:calc(74px + 24px + 28px); }
@@ -1021,9 +1021,9 @@ html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6) .modal > div { 
    (ползунок «Размытие под блоками»), обводка 1 px с бликами (::after, общее правило блоков). Без каймы и без «капли». */
 @media (max-width:859px) and (not ((orientation:landscape) and (max-height:520px))) {
   html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs {
-    background:var(--g-fill) !important; border:0 !important; box-shadow:none !important;
+    background:var(--g-fill) !important; border:0; box-shadow:none !important;
     -webkit-backdrop-filter:blur(22px) saturate(140%) !important; backdrop-filter:blur(22px) saturate(140%) !important; }
-  html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs::before { content:none !important; display:none !important; }
+  html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs::before { content:none; display:none !important; }
 }
 
 @media (max-width:859px) and (not ((orientation:landscape) and (max-height:520px))) {
@@ -1036,8 +1036,8 @@ html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6) .modal > div { 
 
 /* ===== Иконки на кнопках: белые, у активной кнопки — синие (#0D8AF7), как в приложении =====
    Не трогаем сплошные синие и красные кнопки (иконка на них белая). */
-html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7) :is(button, .btn, [role=button], .chip, .top-btn):not(.primary):not(.danger) svg { color:#fff !important; opacity:1; }
-html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7):not(#_w8) :is(button, .btn, [role=button], .chip, .top-btn):is(.on, .active, [aria-pressed=true], [aria-selected=true], [aria-current=page]):not(.primary):not(.danger) svg { color:#0D8AF7 !important; }
+html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7) :is(button, .btn, [role=button], .chip, .top-btn):not(.primary):not(.danger) svg { color:#fff; opacity:1; }
+html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7):not(#_w8) :is(button, .btn, [role=button], .chip, .top-btn):is(.on, .active, [aria-pressed=true], [aria-selected=true], [aria-current=page]):not(.primary):not(.danger) svg { color:#0D8AF7; }
 html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7) nav.tabs button.on { filter:none; }
 html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7) nav.tabs button.on .ico { stroke:#0D8AF7; }
 html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7) nav.tabs button:not(.on) .ico { stroke:#fff; }
@@ -1087,10 +1087,10 @@ nav.tabs button:active svg { transform:scale(.9); transition:transform .22s var(
 .hk-ind { position:absolute; left:0; top:0; z-index:0; border-radius:999px; pointer-events:none; box-shadow:inset 0 0 0 1.5px var(--hk-accent, #0D8AF7);
   transition:transform .42s cubic-bezier(.22,.7,.3,1), width .42s cubic-bezier(.22,.7,.3,1), height .42s cubic-bezier(.22,.7,.3,1), opacity .2s ease; }
 html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8) .hk-slide > :not(.hk-ind) { position:relative; z-index:1; }
-html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8) .hk-slide .chip.on { --rim:var(--g-rim-s) !important; box-shadow:none !important; }
-html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8) .hk-slide .chip.on::after { padding:1px !important; }
+html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8) .hk-slide .chip.on { --rim:var(--g-rim-s); box-shadow:none !important; }
+html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8) .hk-slide .chip.on::after { padding:1px; }
 /* вкладки разделов — подчёркивание: ползунок здесь синяя полоса под словом */
-html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8) .tabsub.pages.hk-slide .chip.on { border-bottom-color:transparent !important; }
+html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8) .tabsub.pages.hk-slide .chip.on { border-bottom-color:transparent; }
 .tabsub.pages .hk-ind { box-shadow:inset 0 -2px 0 var(--hk-accent, #0D8AF7); border-radius:0; }
 html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8) .hk-slide .chip { transition:color .3s ease, transform .38s cubic-bezier(.22,.7,.3,1), opacity .28s ease !important; }
 
@@ -1143,7 +1143,7 @@ html:not(#_f1):not(#_f2):not(#_f3):not(#_f4):not(#_f5):not(#_f6):not(#_f7) .pt-w
   transition:opacity .25s ease, transform .35s cubic-bezier(.22,.7,.3,1); }
 .pt-wrap.dirty .pt-ok { opacity:1; transform:scale(1); pointer-events:auto; }
 .pt-ok:active { transform:scale(.9); }
-.pt-ok::after, .pt-ok::before { content:none !important; }
+.pt-ok::after, .pt-ok::before { content:none; }
 
 /* ползунок поверх пунктов: у отдельных капсул (фильтры) он не прячется за их фоном, пока едет; у бокового меню под пунктами (это заливка) */
 html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8):not(#_z9) .hk-slide > .hk-ind { z-index:3; }
