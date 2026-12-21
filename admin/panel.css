@@ -260,7 +260,7 @@ input, textarea, select, pre, code, td, th, .muted, p { -webkit-user-select:text
 textarea { width:100%; resize:vertical; }
 
 /* Без затемнения сверху: шапка прозрачная */
-.top { background:transparent !important; -webkit-backdrop-filter:none !important; backdrop-filter:none !important; -webkit-mask-image:none; mask-image:none; }
+.top { background:transparent; -webkit-backdrop-filter:none !important; backdrop-filter:none !important; -webkit-mask-image:none; mask-image:none; }
 body::before { background:linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,.28)), var(--panel-bg, #0b0b0d) center/cover no-repeat; }
 
 /* Экран блокировки */
@@ -362,7 +362,7 @@ nav.tabs.many button { font-size:10px; padding:6px 1px; letter-spacing:-.2px; }
 @media (min-width:860px) { nav.tabs.many button { font-size:15px; padding:12px 16px; letter-spacing:0; } }
 /* Всплывающие уведомления панели (все роли и страницы): тот же стеклянный блок, что у пояснений-баннеров,
    с золотистой рамкой. Появляется снизу и плавно исчезает. */
-.toast { background:rgba(8,10,14,.72) !important; border:1px solid rgba(240,180,106,.45); border-radius:34px;
+.toast { background:rgba(8,10,14,.72); border:1px solid rgba(240,180,106,.45); border-radius:34px;
   -webkit-backdrop-filter:blur(22px) saturate(140%); backdrop-filter:blur(22px) saturate(140%);
   box-shadow:0 10px 30px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.07);
   color:#e9eef5; font-size:15px; line-height:1.45; text-align:left; padding:14px 24px;
@@ -386,9 +386,9 @@ header.top h1, .owner-name, main > .row h2 { text-shadow:0 0 2px rgba(0,0,0,.8),
 
 /* Строки списков (аккаунты, админы, журналы): капсулы без углов, как в приложении.
    Аватар крупнее и прижат к левому закруглению — по центру его дуги, текст не заходит под скругление. */
-.row-card { border-radius:999px !important; }
+.row-card { border-radius:999px; }
 /* Записи журналов — карточки с теми же углами, что и блоки выше. */
-.card.log { border-radius:34px !important; }
+.card.log { border-radius:34px; }
 .row-card { padding:10px 22px 10px 10px; gap:12px; height:76px; min-height:76px; }
 .row-card .avatar { width:56px; height:56px; font-size:21px; }
 .row-card .rc-text { min-width:0; flex:1; }
@@ -693,7 +693,7 @@ label.month-pill input[type=month] { position:absolute; inset:0; width:100%; hei
 
 /* ---- Шапка панели без размытия и затемнения на всех страницах и у всех ролей: обои видны как есть ---- */
 header.top::before { display:none; }
-header.top, .top { -webkit-backdrop-filter:none !important; backdrop-filter:none !important; background:transparent !important; -webkit-mask-image:none; mask-image:none; }
+header.top, .top { -webkit-backdrop-filter:none !important; backdrop-filter:none !important; background:transparent; -webkit-mask-image:none; mask-image:none; }
 
 /* ---- отзывы на модерации ---- */
 .rv-card .rv-stars { color:#ffc94a; font-size:18px; letter-spacing:2px; } .rv-card .rv-stars i { font-style:normal; color:rgba(255,255,255,.22); }
@@ -741,32 +741,32 @@ html:not(#_a):not(#_b):not(#_c):not(.hk-blur) *, html:not(#_a):not(#_b):not(#_c)
    без отдельного слоя и без анимации сжатия — на iPhone всё это делало логотип и иконки размытыми. */
 header.top { isolation:auto; }
 header.top::before, header.top::after { content:none; display:none; }
-header.top .top-btn { box-shadow:inset 0 1px 0 rgba(255,255,255,.12); transition:background .2s; transform:none !important; will-change:auto; }
-header.top .top-btn:active { transform:none !important; opacity:.75; }
+header.top .top-btn { box-shadow:inset 0 1px 0 rgba(255,255,255,.12); transition:background .2s; transform:none; will-change:auto; }
+header.top .top-btn:active { transform:none; opacity:.75; }
 header.top .logo { filter:none !important; transform:none !important; will-change:auto !important; image-rendering:auto; }
 header.top .top-btn .ico { filter:none; shape-rendering:geometricPrecision; }
 /* ===== Оформление как в настройках iPhone (как в приложении, см. docs/BUTTONS.md) =====
    Ночная: чёрный фон, белый текст. Дневная (hk-light) получается «переворотом» ночной. Фон сплошной, без картинки.
    Цвета (--bg, --glass, --card2 …) задаются в :root в начале файла. */
-html:not(#_i1), html:not(#_i1) body { background:var(--bg) !important; }
-html:not(#_i1) body::before { background:var(--bg) !important; filter:none; }
-html:not(#_i1) nav.tabs { background:var(--glass) !important; border-color:transparent; }
-html:not(#_i1) .chip:not(.pages > .chip) { background:var(--card2) !important; border-color:transparent; }
-html:not(#_i1) .pages > .chip { background:transparent !important; border-color:transparent; }
+html:not(#_i1), html:not(#_i1) body { background:var(--bg); }
+html:not(#_i1) body::before { background:var(--bg); filter:none; }
+html:not(#_i1) nav.tabs { background:var(--glass); border-color:transparent; }
+html:not(#_i1) .chip:not(.pages > .chip) { background:var(--card2); border-color:transparent; }
+html:not(#_i1) .pages > .chip { background:transparent; border-color:transparent; }
 html:not(#_i1) :is(input:not([type=range]):not([type=checkbox]):not([type=radio]), textarea, select) { background:var(--card2) !important; border-color:transparent; }
-html:not(#_i1) header.top .top-btn { background:var(--glass) !important; border-color:transparent; }
+html:not(#_i1) header.top .top-btn { background:var(--glass); border-color:transparent; }
 html:not(#_i1) :is(.card, .modal > div, .banner) { border-color:transparent; }
 html.hk-light { filter:invert(1) hue-rotate(180deg); color-scheme:light; }
 html.hk-light :is(img, video, canvas, iframe, .xterm, [style*="url("]) { filter:invert(1) hue-rotate(180deg); }
-html.hk-light .btn.primary { background:var(--hk-accent) !important; border-color:var(--hk-accent); color:#000; }
-html.hk-light .btn.danger { background:var(--hk-danger) !important; border-color:var(--hk-danger); color:#000; }
+html.hk-light .btn.primary { background:var(--hk-accent); border-color:var(--hk-accent); color:#000; }
+html.hk-light .btn.danger { background:var(--hk-danger); border-color:var(--hk-danger); color:#000; }
 /* ===== Фон-фото панели («Настройки» → «Фон и блоки») =====
    Фото видно за блоками; блоки полупрозрачные — насколько, задаёт ползунок «Затемнение» (--pm-a), размытие — «Размытие».
    Без фото — сплошной фон как в настройках iPhone (правила выше). */
 html.panel-photo:not(#_i1):not(#_i2):not(#_i3), html.panel-photo:not(#_i1):not(#_i2):not(#_i3) body { background:#000 !important; }
 html.panel-photo:not(#_i1):not(#_i2):not(#_i3) body { background:transparent !important; }
-html.panel-photo:not(#_i1):not(#_i2):not(#_i3) body::before { background:linear-gradient(rgba(0,0,0,var(--scrim-n,.45)), rgba(0,0,0,var(--scrim-n,.45))), var(--panel-bg) center/cover no-repeat; background-color:#000 !important; filter:none; }
-html.hk-light.panel-photo:not(#_i1):not(#_i2):not(#_i3) body::before { filter:invert(1) hue-rotate(180deg) !important; background:linear-gradient(rgba(255,255,255,var(--scrim-d,.45)), rgba(255,255,255,var(--scrim-d,.45))), var(--panel-bg) center/cover no-repeat !important; background-color:#fff !important; }
+html.panel-photo:not(#_i1):not(#_i2):not(#_i3) body::before { background:linear-gradient(rgba(0,0,0,var(--scrim-n,.45)), rgba(0,0,0,var(--scrim-n,.45))), var(--panel-bg) center/cover no-repeat; background-color:#000; filter:none; }
+html.hk-light.panel-photo:not(#_i1):not(#_i2):not(#_i3) body::before { filter:invert(1) hue-rotate(180deg); background:linear-gradient(rgba(255,255,255,var(--scrim-d,.45)), rgba(255,255,255,var(--scrim-d,.45))), var(--panel-bg) center/cover no-repeat !important; background-color:#fff !important; }
 /* Карточка «Фон и блоки» */
 .lk .lk-tabs { margin:4px 0 6px; }
 .lk .lk-hint { margin:0 0 10px; }
@@ -823,8 +823,8 @@ html.hk-light .lk-pv { filter:invert(1) hue-rotate(180deg); }
    (не зависит от ползунков) и тонкая рамка; выбранный чип — светлее. */
 html:not(#_i1):not(#_i2) :is(input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select) { background:rgba(118,118,128,.24) !important; border:1px solid rgba(255,255,255,.14); color:#fff; }
 html:not(#_i1):not(#_i2) :is(input, textarea)::placeholder { color:rgba(235,235,245,.45); }
-html:not(#_i1):not(#_i2) .chip:not(.pages > .chip) { background:rgba(118,118,128,.24) !important; border:1px solid rgba(255,255,255,.12); }
-html:not(#_i1):not(#_i2) .chip.on:not(.pages > .chip) { background:rgba(255,255,255,.26) !important; border-color:rgba(255,255,255,.3); color:#fff; }
+html:not(#_i1):not(#_i2) .chip:not(.pages > .chip) { background:rgba(118,118,128,.24); border:1px solid rgba(255,255,255,.12); }
+html:not(#_i1):not(#_i2) .chip.on:not(.pages > .chip) { background:rgba(255,255,255,.26); border-color:rgba(255,255,255,.3); color:#fff; }
 /* Окна поверх страницы всегда плотные — не просвечивают при любом «Затемнении блоков». */
 html:not(#_i1):not(#_i2):not(#_i3) .modal > div { background:rgba(28,28,30,.97) !important; }
 
@@ -853,25 +853,25 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.btn, header.top .top
 /* блоки: прозрачные, без рамок и теней */
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.card, .banner, .menu-item, .row-card) { background:var(--g-fill) !important; border-color:transparent; box-shadow:none; }
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) nav.tabs { background:rgba(0,0,0,.88) !important; border-color:transparent; box-shadow:none; }
-html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .modal > div { background:var(--g-sheet) !important; border-color:transparent !important; box-shadow:none !important; }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .modal > div { background:var(--g-sheet) !important; border-color:transparent; box-shadow:none; }
 /* кнопки: серая — прозрачная капсула с обводкой; синяя и красная — сплошной цвет */
-html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .btn { background:transparent !important; border-color:transparent; box-shadow:none; color:#fff; }
-html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .btn.primary { background:var(--hk-accent) !important; --g-line:rgba(255,255,255,.28); }
-html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .btn.danger { background:var(--hk-danger) !important; --g-line:rgba(255,255,255,.28); }
-html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) header.top .top-btn { background:transparent !important; border-color:transparent; box-shadow:none !important; }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .btn { background:transparent; border-color:transparent; box-shadow:none; color:#fff; }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .btn.primary { background:var(--hk-accent); --g-line:rgba(255,255,255,.28); }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .btn.danger { background:var(--hk-danger); --g-line:rgba(255,255,255,.28); }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) header.top .top-btn { background:transparent !important; border-color:transparent; box-shadow:none; }
 /* чипы и варианты: капсула с обводкой, выбранный — синяя обводка */
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .chip:not(.pages > .chip) { background:transparent !important; border-color:transparent; box-shadow:none; color:rgba(255,255,255,.85); }
-html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .chip.on:not(.pages > .chip) { background:transparent !important; color:#fff; --rim:linear-gradient(var(--hk-accent), var(--hk-accent)); }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .chip.on:not(.pages > .chip) { background:transparent; color:#fff; --rim:linear-gradient(var(--hk-accent), var(--hk-accent)); }
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .chip.on:not(.pages > .chip)::after { padding:1.5px; }
 /* поля ввода: прозрачные с тонкой обводкой, курсор синий */
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select) { background:transparent !important; border:1px solid rgba(255,255,255,.22); caret-color:var(--hk-accent); }
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select):focus { border-color:var(--hk-accent); outline:none; }
 /* переключатели — как в iOS */
-html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) input[type=checkbox]:not(:checked) { background:rgba(120,120,128,.32) !important; }
-html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) input[type=checkbox]:checked { background:var(--hk-green) !important; }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) input[type=checkbox]:not(:checked) { background:rgba(120,120,128,.32); }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) input[type=checkbox]:checked { background:var(--hk-green); }
 /* ползунки «Фон и блоки»: дорожка тонкая, синяя заливка */
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .lk-track .blur-range::-webkit-slider-runnable-track { background:linear-gradient(90deg, var(--hk-accent) 0 var(--p, 0%), rgba(120,120,128,.32) var(--p, 0%)); }
-html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .lk-add { background:transparent !important; box-shadow:inset 0 0 0 1px var(--g-line); }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .lk-add { background:transparent; box-shadow:inset 0 0 0 1px var(--g-line); }
 /* вкладки-кнопки внутри страницы (Регистрации / Изменения данных …): выбранная — синяя обводка, как у чипов */
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .tabsub:not(.pages) > .btn.primary { background:transparent !important; --rim:linear-gradient(var(--hk-accent), var(--hk-accent)); }
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .tabsub:not(.pages) > .btn.primary::after { padding:1.5px; }
@@ -916,7 +916,7 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .lk-step[aria-label="Ме
 /* Подвкладки раздела (Настройки · Безопасность · Аварийный доступ): обычные — белые, активная — синяя и подсвечена. */
 .tabsub.pages .chip { color:rgba(255,255,255,.7); font-weight:600; }
 .tabsub.pages .chip.on { color:var(--hk-accent); font-weight:700;
-  text-shadow:0 0 10px rgba(var(--hk-accent-rgb),.85), 0 0 22px rgba(var(--hk-accent-rgb),.55), 0 1px 3px rgba(0,0,0,.9) !important; }
+  text-shadow:0 0 10px rgba(var(--hk-accent-rgb),.85), 0 0 22px rgba(var(--hk-accent-rgb),.55), 0 1px 3px rgba(0,0,0,.9); }
 
 /* Шестерёнка в окне «Уведомления» — в стиле HealKap Glass, как кнопки в шапке: прозрачная, обводка с бликами. */
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .modal-head .top-btn { background:transparent !important; border-color:transparent !important; box-shadow:none !important; }
@@ -973,12 +973,12 @@ html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.btn.primar
 /* Синие кнопки — как на iPhone (iOS): плотная ровная заливка цветом синего текста платформы (#0D8AF7, --hk-accent),
    без прозрачности, дымки, размытия и бликов (кромка ::after тоже убрана). Красные — так же, цветом #C51515. */
 html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .btn.primary:not(.danger):not(.tabsub:not(.pages) > .btn):not(#_b) {
-  background:var(--hk-accent) !important; box-shadow:none !important; -webkit-backdrop-filter:none !important; backdrop-filter:none !important;
+  background:var(--hk-accent) !important; box-shadow:none; -webkit-backdrop-filter:none !important; backdrop-filter:none !important;
   text-shadow:none; --rim:linear-gradient(transparent, transparent); border-color:transparent;
 }
 /* Красные кнопки — так же, как синие (как на iPhone): плотная ровная заливка #C51515, без прозрачности, дымки, размытия и бликов */
 html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .btn.danger:not(.tabsub:not(.pages) > .btn):not(#_b) {
-  background:var(--hk-btn-red) !important; box-shadow:none !important; -webkit-backdrop-filter:none !important; backdrop-filter:none !important;
+  background:var(--hk-btn-red) !important; box-shadow:none; -webkit-backdrop-filter:none !important; backdrop-filter:none !important;
   text-shadow:none; --rim:linear-gradient(transparent, transparent); border-color:transparent;
 }
 /* «Фон и блоки»: кнопка в образце — той же формы, что «Без фото»; плотная синяя, как все синие кнопки */
@@ -989,7 +989,7 @@ html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .lk-mock .lk-pi
 
 /* «Настройки уведомлений» (по скриншоту): сверху один переключатель, списки — без блока-подложки, только строки и разделители.
    Шестерёнка в «Уведомлениях» — такая же, как в приложении: круглая прозрачная кнопка с обводкой, значок по центру. */
-html:not(#_p1):not(#_p2):not(#_p3):not(#_p4):not(#_p5):not(#_p6) .ps-list { border:0 !important; border-radius:0 !important; background:none !important; overflow:visible; }
+html:not(#_p1):not(#_p2):not(#_p3):not(#_p4):not(#_p5):not(#_p6) .ps-list { border:0; border-radius:0; background:none; overflow:visible; }
 html:not(#_p1):not(#_p2):not(#_p3):not(#_p4):not(#_p5):not(#_p6) .ps-row { padding:12px 4px; }
 html:not(#_p1):not(#_p2):not(#_p3):not(#_p4):not(#_p5):not(#_p6) .ps-main { margin-top:6px; border-bottom:1px solid rgba(255,255,255,.12) !important; }
 .ps-note { margin:8px 4px 0; font-size:13px; line-height:1.35; }
@@ -1014,8 +1014,8 @@ html:not(#_p1):not(#_p2):not(#_p3):not(#_p4):not(#_p5):not(#_p6) .modal-head .ps
 
 /* Шторки: обводка с бликами не должна прокручиваться вместе с содержимым (длинный список «Настроек уведомлений» —
    нижний край рамки оказывался посреди экрана). Рамка — часть фона самой шторки: фон не прокручивается. */
-html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6) .modal > div::after { display:none !important; }
-html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6) .modal > div { border:1px solid transparent !important;
+html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6) .modal > div::after { display:none; }
+html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6) .modal > div { border:1px solid transparent;
   background:linear-gradient(var(--g-sheet), var(--g-sheet)) padding-box, var(--g-rim) border-box !important; }
 
 /* ===== Нижнее меню (телефон) — как обычные блоки: заливка --g-fill (ползунок «Затемнение блоков»), размытие как у блоков
@@ -1045,7 +1045,7 @@ html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7) nav.t
 
 /* ===== Индикатор мониторинга в шапке: когда всё в норме — зелёный, плавно мигает, чуть увеличиваясь и уменьшаясь ===== */
 @keyframes topDotPulse { 0%, 100% { opacity:1; transform:scale(1); } 50% { opacity:.45; transform:scale(1.28); } }
-html:not(#_d1):not(#_d2):not(#_d3) .top-dot.ok { background:#27EC43 !important; box-shadow:none; animation:topDotPulse 2s ease-in-out infinite; transform-origin:center; will-change:transform, opacity; }
+html:not(#_d1):not(#_d2):not(#_d3) .top-dot.ok { background:#27EC43; box-shadow:none; animation:topDotPulse 2s ease-in-out infinite; transform-origin:center; will-change:transform, opacity; }
 @media (prefers-reduced-motion:reduce) { html:not(#_d1):not(#_d2):not(#_d3) .top-dot.ok { animation:none; } }
 
 /* ---- Единая структура блоков (PR #139): заголовок, пояснение, содержимое, кнопки внизу ---- */
