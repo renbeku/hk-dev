@@ -126,6 +126,10 @@ test('видимость следует за правами продавца: т
   await db.query(`UPDATE platform_settings SET value = '["marketplace.publish"]' WHERE key = 'disabled_features'`);
   assert.equal(await count(), 0, 'возможность выключена на платформе');
   await db.query(`UPDATE platform_settings SET value = '[]' WHERE key = 'disabled_features'`);
+  // Настройки может не быть вовсе (старая или восстановленная база): лента капсул не падает с 500.
+  await db.query(`DELETE FROM platform_settings WHERE key = 'disabled_features'`);
+  assert.equal((await app.inject({ method: 'GET', url: '/api/public/capsules' })).statusCode, 200);
+  await db.query(`INSERT INTO platform_settings(key, value) VALUES('disabled_features', '[]')`);
   await db.query(`UPDATE users SET status = 'suspended' WHERE id = $1`, [U['Врач'].id]);
   assert.equal(await count(), 0, 'аккаунт заблокирован');
   await db.query(`UPDATE users SET status = 'active' WHERE id = $1`, [U['Врач'].id]);

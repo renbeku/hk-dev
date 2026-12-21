@@ -87,3 +87,14 @@ test('выключение — пароль и код; сброс супер а�
   assert.equal((await S.u.get('/api/app/me/2fa')).json.enabled, false);
   assert.ok((await S.u.get('/api/app/notifications')).json.items.some((n) => n.kind === 'twofa_reset'));
 });
+
+test('смена пароля при включённой защите: нужен код (из приложения или резервный)', async () => {
+  const st = await S.u.post('/api/app/me/2fa/setup', { password: PW }); secret = st.json.secret.replace(/\s/g, '');
+  const en = await S.u.post('/api/app/me/2fa/enable', { code: code() }); assert.equal(en.status, 200);
+  const backup = en.json.backupCodes;
+  const no = await S.u.post('/api/app/me/password', { old: PW, password: 'Newpass12' });
+  assert.equal(no.status, 400); assert.equal(no.json.error, 'code_required'); assert.equal(no.json.twofa, true);
+  assert.equal((await S.u.post('/api/app/me/password', { old: PW, password: 'Newpass12', code: 'ABCD-EFGH' })).json.error, 'bad_code');
+  assert.equal((await S.u.post('/api/app/me/password', { old: PW, password: 'Newpass12', code: backup[0] })).status, 200);
+  assert.equal((await S.u.post('/api/app/me/password', { old: 'Newpass12', password: PW, code: backup[0] })).json.error, 'bad_code', 'резервный код второй раз не проходит');
+});

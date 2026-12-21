@@ -651,6 +651,7 @@
       <input type="password" id="pwOld" placeholder="Текущий пароль" autocomplete="current-password">
       <input type="password" id="pwNew" placeholder="Новый пароль (от 8 символов)" autocomplete="new-password">
       <input type="password" id="pwNew2" placeholder="Повторите новый пароль" autocomplete="new-password">
+      <input type="text" id="pwCode" inputmode="numeric" placeholder="Код из приложения или резервный код" autocomplete="one-time-code" maxlength="20" ${TFA && TFA.enabled ? '' : 'hidden'}>
       <button class="st-eye" type="button" id="pwEye">Показать пароли</button>
       <p class="st-err" id="pwErr"></p>
       <button class="st-btn st-blue" type="submit" id="pwSave" disabled>Сохранить пароль</button>
@@ -754,7 +755,8 @@
     // Правила те же, что при регистрации (auth.js) и на сервере (POST /app/me/password).
     const msg = !o ? 'Введите текущий пароль' : n.length < 8 ? 'Новый пароль: не менее 8 символов' : n.length > 64 ? 'Новый пароль: не длиннее 64 символов'
       : /[^!-~]/.test(n) ? 'Только латинские буквы, цифры и знаки, без пробелов' : !/[A-Z]/.test(n) ? 'Нужна хотя бы одна заглавная латинская буква'
-      : !/[0-9]/.test(n) ? 'Нужна хотя бы одна цифра' : n !== n2 ? 'Пароли не совпадают' : n === o ? 'Новый пароль должен отличаться' : '';
+      : !/[0-9]/.test(n) ? 'Нужна хотя бы одна цифра' : n !== n2 ? 'Пароли не совпадают' : n === o ? 'Новый пароль должен отличаться'
+      : ($('pwCode') && !$('pwCode').hidden && !$('pwCode').value.trim()) ? 'Введите код' : '';   // включена двухфакторная защита
     const err = $('pwErr');
     err.textContent = (touched && (n || n2) && msg) ? msg : '';
     err.classList.toggle('ok', !msg);
@@ -771,7 +773,7 @@
     eye.textContent = show ? 'Скрыть пароли' : 'Показать пароли';
     ['pwOld', 'pwNew', 'pwNew2'].forEach(id => $(id).type = show ? 'text' : 'password');
   });
-  const PW_ERR = { bad_password: 'Текущий пароль неверный', same_password: 'Новый пароль должен отличаться', no_password: 'У аккаунта нет пароля', unauthorized: 'Войдите в аккаунт заново', bad_request: 'Пароль не подходит по правилам' };
+  const PW_ERR = { bad_password: 'Текущий пароль неверный', same_password: 'Новый пароль должен отличаться', no_password: 'У аккаунта нет пароля', unauthorized: 'Войдите в аккаунт заново', bad_request: 'Пароль не подходит по правилам' , bad_code: 'Неверный код', code_required: 'Введите код' };
   document.addEventListener('submit', async e => {
     if (e.target.id !== 'pwForm') return;
     e.preventDefault();
@@ -779,10 +781,12 @@
     const form = e.target, btn = $('pwSave'), err = $('pwErr');
     btn.disabled = true;
     try {
-      const r = await window.hkJson('POST', '/app/me/password', { old: $('pwOld').value, password: $('pwNew').value });
+      const code = $('pwCode') && !$('pwCode').hidden ? $('pwCode').value.trim() : '';
+      const r = await window.hkJson('POST', '/app/me/password', { old: $('pwOld').value, password: $('pwNew').value, ...(code ? { code } : {}) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) {
         err.classList.remove('ok');
+        if (j.error === 'code_required' && $('pwCode')) $('pwCode').hidden = false;   // защиту включили на другом устройстве
         err.textContent = r.status === 429 ? 'Слишком много попыток, подождите минуту' : PW_ERR[j.error] || 'Не удалось сменить пароль';
         btn.disabled = false; return;
       }

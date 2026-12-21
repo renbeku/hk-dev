@@ -114,16 +114,20 @@ export default async function (app) {
   });
 
   app.post('/panel/console/open', { preHandler: owner({ stepup: true }), config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
-    schema: { body: { type: 'object', required: ['cols', 'rows'], additionalProperties: false, properties: size } } }, async (req) => {
+    schema: { body: { type: 'object', required: ['cols', 'rows', 'code'], additionalProperties: false, properties: { ...size, code: { type: 'string', pattern: '^[0-9]{6}$' } } } } }, async (req) => {
     const s = await connect();
     const res = await new Promise((resolve, reject) => {
       const t = setTimeout(() => reject(new HttpError(504, 'console_timeout')), 5000);
       reader(s, (kind, body) => {
         clearTimeout(t);
         const o = JSON.parse(body.toString());
-        if (kind === 's') resolve(o); else reject(new HttpError(409, o.error === 'too_many' ? 'console_busy' : 'console_failed'));
+        if (kind === 's') return resolve(o);
+        // Код проверяет сама служба консоли: API его не знает и обойти не может.
+        const map = { too_many: [409, 'console_busy'], bad_code: [403, 'console_bad_code'], locked: [429, 'console_code_locked'], no_totp: [409, 'console_no_totp'] };
+        const [st, code] = map[o.error] || [409, 'console_failed'];
+        reject(new HttpError(st, code));
       });
-      s.write(jframe('o', { cols: req.body.cols, rows: req.body.rows }));
+      s.write(jframe('o', { cols: req.body.cols, rows: req.body.rows, code: req.body.code }));
     }).finally(() => s.destroy());   // сеанс остаётся жить в службе, панель подключится к нему потоком
     await audit(app.db, { req, action: 'console.open', targetType: 'server', reason: 'console' });
     return { token: res.token };

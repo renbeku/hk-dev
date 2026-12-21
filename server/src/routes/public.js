@@ -10,6 +10,7 @@ import { entitlements } from './billing.js';
 import { makeCaptcha, captchaHash } from '../captcha.js';
 import { RESERVED, nickAllowed } from './profiles.js';
 import { AVATAR_URL } from './app-avatar.js';
+import { sendMail, mailEnabled } from '../mail.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 
@@ -30,9 +31,20 @@ async function verifyPassword(pw, stored) {
 }
 // Для несуществующего логина считаем такой же хеш: время ответа не выдаёт, есть ли логин.
 const DUMMY_HASH = hashPassword('dummy-password-for-timing');
-// LOGIN_CAPTCHA_AFTER неудач паролем подряд — дальше вход по этому логину только с капчей (владельца не блокируем).
+// Капча при входе: LOGIN_CAPTCHA_AFTER неудач по логину С ЭТОГО АДРЕСА за 30 минут — дальше с этого адреса только с капчей.
+// Чужой человек, набрав 5 неверных паролей, не заставляет владельца решать капчу на его телефоне.
+// Перебор с многих адресов ловит общий счётчик аккаунта: LOGIN_CAPTCHA_GLOBAL неудач подряд — капча для всех.
+// Владельца не блокируем никогда: капча — не блокировка.
 // LOGIN_MAX_FAILS/LOGIN_LOCK_MIN — блокировка на шаге кода 2FA (туда попадает только тот, кто знает пароль).
-const LOGIN_CAPTCHA_AFTER = 5, LOGIN_MAX_FAILS = 10, LOGIN_LOCK_MIN = 15;
+const LOGIN_CAPTCHA_AFTER = 5, LOGIN_CAPTCHA_GLOBAL = 20, LOGIN_MAX_FAILS = 10, LOGIN_LOCK_MIN = 15;
+const ipFails = new Map();   // "логин|ip" → { n, at }; живёт в памяти, после перезапуска счёт идёт заново (общий — в базе)
+const ipKey = (login, ip) => login + '|' + ip;
+const ipFailCount = (k) => { const e = ipFails.get(k); return e && Date.now() - e.at < 30 * 60000 ? e.n : 0; };
+const ipFailAdd = (k) => {
+  const n = ipFailCount(k) + 1; ipFails.set(k, { n, at: Date.now() });
+  if (ipFails.size > 50000) { const old = Date.now() - 30 * 60000; for (const [x, e] of ipFails) if (e.at < old) ipFails.delete(x); }
+  return n;
+};
 
 export default async function (app) {
   const { db, cfg } = app;
@@ -43,7 +55,7 @@ export default async function (app) {
   app.get('/public/config', async () => {
     const s = Object.fromEntries((await db.query('SELECT key, value FROM platform_settings')).rows.map((r) => [r.key, r.value]));
     const ann = (await db.query('SELECT id, title, body, created_at FROM announcements WHERE active ORDER BY created_at DESC LIMIT 5')).rows;
-    return { maintenance: { enabled: !!s.maintenance?.enabled, message: s.maintenance?.message || '' }, platform: s.platform ?? { enabled: true, message: '' }, disabledFeatures: s.disabled_features, authMethods: s.auth_methods ?? { phoneRegistration: true }, theme: s.theme, scrim: s.scrim?.pct ?? null, blur: Number(s.blur?.px) || 0, dim: s.dim?.pct ?? 58, glint: s.glint?.pct ?? 100, announcements: ann };
+    return { passwordReset: mailEnabled(cfg), maintenance: { enabled: !!s.maintenance?.enabled, message: s.maintenance?.message || '' }, platform: s.platform ?? { enabled: true, message: '' }, disabledFeatures: s.disabled_features, authMethods: s.auth_methods ?? { phoneRegistration: true }, theme: s.theme, scrim: s.scrim?.pct ?? null, blur: Number(s.blur?.px) || 0, dim: s.dim?.pct ?? 58, glint: s.glint?.pct ?? 100, announcements: ann };
   });
 
   // Фоновое изображение платформы (то, что загружено в панели). Адрес содержит случайный id, поэтому кэш безопасен.
@@ -58,7 +70,7 @@ export default async function (app) {
 
   // Бегущая строка капсул: аккаунты с возможностью capsule.priority идут первыми. Тариф на отметку проверки не влияет.
   app.get('/public/capsules', async () => {
-    const off = (await db.query(`SELECT value FROM platform_settings WHERE key='disabled_features'`)).rows[0].value.includes('capsule.priority');
+    const off = ((await db.query(`SELECT value FROM platform_settings WHERE key='disabled_features'`)).rows[0]?.value || []).includes('capsule.priority');   // настройки может не быть
     return (await db.query(
       `WITH cur AS (SELECT DISTINCT ON (user_id) user_id, plan_id FROM subscriptions WHERE effective_at <= now() ORDER BY user_id, effective_at DESC)
        SELECT p.user_id AS id, hk_pub_name(u.display_name, u.role) AS display_name, p.kind, p.verified,
@@ -173,7 +185,7 @@ export default async function (app) {
     schema: { body: { type: 'object', required: ['login', 'password', 'city', 'email'], additionalProperties: false, properties: {
       role: { enum: ['patient', 'doctor', 'clinic'] },
       login: loginSchema, password: pwSchema, last: nameSchema, first: nameSchema, mid: { anyOf: [nameSchema, { type: 'string', maxLength: 0 }] },
-      birth: { type: 'string', format: 'date' }, sex: { enum: ['Женский', 'Мужской'] }, city: { type: 'string', minLength: 1, maxLength: 80 },
+      birth: { type: 'string', format: 'date' }, sex: { enum: ['Женский', 'Мужской'] }, city: { ...plain(80), minLength: 1 },   // как в форме смены данных: без символов разметки
       // Почта обязательна для всех ролей. Телефона у пациентов и врачей нет: всё общение внутри платформы.
       // У медцентра phone — номер для связи на его странице (profiles.public_phone), а не данные аккаунта.
       email: { type: 'string', format: 'email', maxLength: 120 }, phone: { anyOf: [phoneSchema, { type: 'string', maxLength: 0 }] },
@@ -237,7 +249,8 @@ export default async function (app) {
     const login = req.body.login.trim().toLowerCase();
     const u = (await db.query(`SELECT ${ME_COLS}, pw_hash, login_failures FROM users WHERE login = $1`, [login])).rows[0];
     // Много неудач по логину: сначала капча, пароль без неё не проверяем. Блокировки нет — владелец входит сразу с капчей.
-    if (u && u.login_failures >= LOGIN_CAPTCHA_AFTER) {
+    const k = ipKey(login, req.ip);
+    if (u && (ipFailCount(k) >= LOGIN_CAPTCHA_AFTER || u.login_failures >= LOGIN_CAPTCHA_GLOBAL)) {
       try { await checkCaptcha(req.body); } catch (e) {
         await audit(db, { req, actor: u, action: 'app.login', targetType: 'user', targetId: u.id, reason: e.code || 'captcha', result: 'failed' });
         throw e;
@@ -247,8 +260,9 @@ export default async function (app) {
     if (!ok) {
       if (u) {
         const f = (await db.query('UPDATE users SET login_failures = LEAST(login_failures + 1, 1000) WHERE id = $1 RETURNING login_failures', [u.id])).rows[0].login_failures;
+        const fi = ipFailAdd(k);
         await audit(db, { req, actor: u, action: 'app.login', targetType: 'user', targetId: u.id, reason: 'bad_password', result: 'failed' });
-        throw new HttpError(401, 'bad_credentials', f >= LOGIN_CAPTCHA_AFTER ? { captcha: true } : undefined);
+        throw new HttpError(401, 'bad_credentials', fi >= LOGIN_CAPTCHA_AFTER || f >= LOGIN_CAPTCHA_GLOBAL ? { captcha: true } : undefined);
       }
       await audit(db, { req, action: 'app.login', reason: 'unknown_login', result: 'failed' });
       throw new HttpError(401, 'bad_credentials');
@@ -256,7 +270,7 @@ export default async function (app) {
     await statusGate(u);
     // Включена двухфакторная защита — сеанса пока нет: нужен код из приложения-аутентификатора (счётчик неудач не сбрасываем).
     const t2 = await secondStep(u.id, 'login'); if (t2) return t2;
-    await db.query('UPDATE users SET login_failures = 0, login_locked_until = NULL WHERE id = $1', [u.id]);
+    await db.query('UPDATE users SET login_failures = 0, login_locked_until = NULL WHERE id = $1', [u.id]); ipFails.delete(k);
     await audit(db, { req, actor: u, action: 'app.login', targetType: 'user', targetId: u.id, after: { method: 'login' } });
     const s = await createSession(db, cfg, req, u.id, 'app');
     reply.setCookie(APP_COOKIE, s.token, appCookie());
@@ -379,7 +393,7 @@ export default async function (app) {
   });
 
   // Смена пароля: нужен текущий. Новый — по тем же правилам, что при регистрации. Остальные сеансы завершаются, текущий остаётся.
-  app.post('/app/me/password', { ...auth(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } }, schema: { body: { type: 'object', required: ['old', 'password'], additionalProperties: false, properties: { old: { type: 'string', maxLength: 128 }, password: pwSchema } } } }, async (req) => {
+  app.post('/app/me/password', { ...auth(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } }, schema: { body: { type: 'object', required: ['old', 'password'], additionalProperties: false, properties: { old: { type: 'string', maxLength: 128 }, password: pwSchema, code: { type: 'string', maxLength: 20 } } } } }, async (req) => {
     const me = req.auth.user.id;
     const h = (await db.query('SELECT pw_hash FROM users WHERE id = $1', [me])).rows[0]?.pw_hash;
     if (!h) throw new HttpError(409, 'no_password');
@@ -390,11 +404,73 @@ export default async function (app) {
     if (req.body.old === req.body.password) throw new HttpError(400, 'same_password');
     const pwHash = await hashPassword(req.body.password);
     return tx(db, async (q) => {
+      // Включена двухфакторная защита — без кода (из приложения или резервного) пароль не меняется:
+      // иначе тот, кто узнал пароль и украл сеанс, сменил бы пароль и закрыл все остальные сеансы владельца.
+      if ((await q.query('SELECT totp_secret IS NOT NULL AS on FROM users WHERE id = $1', [me])).rows[0]?.on) {
+        if (!req.body.code) throw new HttpError(400, 'code_required', { twofa: true });
+        if (!(await useCode(q, me, req.body.code))) throw new HttpError(400, 'bad_code');
+      }
       await q.query('UPDATE users SET pw_hash = $2, login_failures = 0, login_locked_until = NULL WHERE id = $1', [me, pwHash]);
       const r = await q.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'app' AND id <> $2 AND revoked_at IS NULL`, [me, req.auth.session.id]);
       await audit(q, { req, action: 'app.password_change', targetType: 'user', targetId: me, after: { revokedSessions: r.rowCount } });
       return { ok: true, revokedSessions: r.rowCount };
     });
+  });
+
+  // ---- Восстановление пароля по почте ----
+  // Почта на сервере хранится зашифрованной ключом владельца, прочитать её сервер не может. Поэтому человек сам вводит
+  // свою почту: сервер сверяет отпечаток и отправляет одноразовую ссылку на введённый адрес. Ответ всегда одинаковый —
+  // по нему не узнать, есть ли такая почта. Не больше 3 писем на аккаунт в час. Ссылка живёт 30 минут.
+  // Если включена двухфакторная защита — по ссылке нужен ещё и код (иначе доступа к почте хватило бы для захвата).
+  const resetLink = (t) => `${cfg.origin}/#reset=${t}`;
+  app.post('/app/auth/reset/request', {
+    preHandler: csrf, config: { rateLimit: { max: 5, timeWindow: '10 minutes' } },
+    schema: { body: { type: 'object', required: ['email'], additionalProperties: false, properties: { email: { type: 'string', format: 'email', maxLength: 120 } } } },
+  }, async (req) => {
+    if (!mailEnabled(cfg)) throw new HttpError(503, 'mail_off');
+    const em = req.body.email.trim().toLowerCase();
+    const u = (await db.query(`SELECT id, login, status, pw_hash IS NOT NULL AS has_pw,
+        (SELECT count(*) FROM password_resets r WHERE r.user_id = users.id AND r.created_at > now() - interval '1 hour')::int AS recent
+      FROM users WHERE email_hash = $1`, [hmac(cfg.hmacKey, 'email:' + em)])).rows[0];
+    if (u && u.status === 'active' && u.has_pw && u.recent < 3) {
+      const token = newToken(32);
+      await db.query(`INSERT INTO password_resets(user_id, token_hash, expires_at) VALUES($1, $2, now() + interval '30 minutes')`, [u.id, sha256(token)]);
+      // Письмо уходит в фоне: время ответа не выдаёт, нашёлся ли аккаунт.
+      sendMail(cfg, { to: em, subject: 'HealKap: восстановление пароля',
+        text: `Здравствуйте!\n\nКто-то (возможно, вы) попросил сменить пароль аккаунта HealKap @${u.login}.\n` +
+          `Чтобы задать новый пароль, откройте ссылку в течение 30 минут:\n\n${resetLink(token)}\n\n` +
+          'Если это были не вы — ничего не делайте: пароль останется прежним.\n' })
+        .then(() => audit(db, { req, action: 'app.password_reset_request', targetType: 'user', targetId: u.id }))
+        .catch((e) => { req.log.error({ err: e.message }, 'reset mail failed'); return audit(db, { req, action: 'app.password_reset_request', targetType: 'user', targetId: u.id, reason: 'mail_failed', result: 'failed' }); })
+        .catch(() => {});
+    }
+    return { ok: true };
+  });
+  app.post('/app/auth/reset/complete', {
+    preHandler: csrf, config: { rateLimit: { max: 10, timeWindow: '10 minutes' } },
+    schema: { body: { type: 'object', required: ['token', 'password'], additionalProperties: false, properties: {
+      token: { type: 'string', minLength: 20, maxLength: 100 }, password: pwSchema, code: { type: 'string', maxLength: 20 } } } },
+  }, async (req) => {
+    const pwHash = await hashPassword(req.body.password);
+    const res = await tx(db, async (q) => {
+      const r = (await q.query(`SELECT r.id, r.user_id, u.status, u.totp_secret IS NOT NULL AS tfa FROM password_resets r JOIN users u ON u.id = r.user_id
+        WHERE r.token_hash = $1 AND r.used_at IS NULL AND r.expires_at > now() FOR UPDATE OF r`, [sha256(req.body.token)])).rows[0];
+      if (!r || r.status !== 'active') throw new HttpError(400, 'reset_expired');
+      if (r.tfa) {
+        if (!req.body.code) return { codeRequired: true };
+        // Неверный код гасит ссылку: подбирать код по украденной ссылке нельзя, нужна новая (не больше 3 в час).
+        if (!(await useCode(q, r.user_id, req.body.code))) { await q.query('UPDATE password_resets SET used_at = now() WHERE id = $1', [r.id]); return { badCode: true }; }
+      }
+      // Ссылка одна на все: использованная гасит и остальные непросроченные.
+      await q.query('UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL', [r.user_id]);
+      await q.query('UPDATE users SET pw_hash = $2, login_failures = 0, login_locked_until = NULL WHERE id = $1', [r.user_id, pwHash]);
+      const rv = await q.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'app' AND revoked_at IS NULL`, [r.user_id]);
+      await audit(q, { req, action: 'app.password_reset', targetType: 'user', targetId: r.user_id, after: { revokedSessions: rv.rowCount } });
+      return { ok: true };
+    });
+    if (res.codeRequired) throw new HttpError(400, 'code_required', { twofa: true });
+    if (res.badCode) throw new HttpError(400, 'bad_code');
+    return res;
   });
 
   // Сеансы приложения этого пользователя («Связанные устройства»): действующие, текущий первым, остальные — свежие сверху. IP не отдаём.

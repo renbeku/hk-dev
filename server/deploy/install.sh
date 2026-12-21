@@ -19,6 +19,7 @@ HK_PANEL_PATH="${HK_PANEL_PATH:-garant}"   # адрес панели владе�
 HK_ADMIN_PATH="${HK_ADMIN_PATH:-master}"   # адрес панели обычных админов: https://домен/master/
 HK_USER=healkap
 ENV_FILE="$HK_ENV_DIR/healkap.env"
+MIGRATE_ENV="$HK_ENV_DIR/migrate.env"   # пароль владельца базы: только root и шаг миграций, не процесс API
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"   # корень репозитория
 [ "$(id -u)" = 0 ] || { echo "Запустите от root: sudo bash $0"; exit 1; }
 export DEBIAN_FRONTEND=noninteractive
@@ -59,19 +60,24 @@ HK_DOMAIN=$HK_DOMAIN
 HK_PORT=$HK_PORT
 HK_HOST=127.0.0.1
 HK_DATABASE_URL=postgres://healkap_app:$APP_PW@127.0.0.1:5432/$HK_DB_NAME
-HK_MIGRATE_DATABASE_URL=postgres://healkap_owner:$OWNER_PW@127.0.0.1:5432/$HK_DB_NAME
 HK_APP_DB_ROLE=healkap_app
 HK_ENC_PUBLIC_KEY=$pub
 HK_HMAC_KEY=$hmac
 HK_RECOVERY_DELAY_HOURS=24
 HK_COOLDOWN_HOURS=24
 ENVEOF
+  echo "HK_MIGRATE_DATABASE_URL=postgres://healkap_owner:$OWNER_PW@127.0.0.1:5432/$HK_DB_NAME" > "$MIGRATE_ENV"
   # Приватный ключ шифрования серверу не нужен для работы. Хранится отдельно от основного файла настроек.
   echo "$priv" > "$HK_ENV_DIR/enc-private.key"
   umask 022
   echo "ВАЖНО: скопируйте $HK_ENV_DIR/enc-private.key в надёжное место (менеджер паролей) и удалите с сервера. Без него зашифрованные данные не прочитать."
 fi
 chmod 600 "$ENV_FILE"
+# Прежние установки держали пароль владельца базы в общем файле: переносим его в отдельный файл только для root.
+if grep -q '^HK_MIGRATE_DATABASE_URL=' "$ENV_FILE"; then
+  ( umask 077; grep '^HK_MIGRATE_DATABASE_URL=' "$ENV_FILE" > "$MIGRATE_ENV" ); sed -i '/^HK_MIGRATE_DATABASE_URL=/d' "$ENV_FILE"
+fi
+chown root:root "$MIGRATE_ENV"; chmod 600 "$MIGRATE_ENV"
 # Тестовый SMS-код в боевом режиме выключен (вход — по логину и паролю; SMS-провайдер не подключён).
 sed -i '/^HK_TEST_SMS_CODE=/d' "$ENV_FILE"
 grep -q '^HK_PANEL_PATH=' "$ENV_FILE" || echo "HK_PANEL_PATH=$HK_PANEL_PATH" >> "$ENV_FILE"
@@ -80,7 +86,7 @@ grep -q '^HK_ENTRY_ENFORCE=' "$ENV_FILE" || echo "HK_ENTRY_ENFORCE=1" >> "$ENV_F
 grep -q '^HK_BACKUP_DIR=' "$ENV_FILE" || echo "HK_BACKUP_DIR=/var/backups/healkap" >> "$ENV_FILE"   # ночные копии (healkap-backup.timer)
 # Ключи push-уведомлений создаются один раз: если их сменить, устройствам придётся заново включать уведомления.
 grep -q '^HK_VAPID_PRIVATE_KEY=' "$ENV_FILE" || (cd "$HK_APP_DIR/server" && node src/cli.js gen-vapid) >> "$ENV_FILE"
-set -a; . "$ENV_FILE"; set +a
+set -a; . "$ENV_FILE"; . "$MIGRATE_ENV"; set +a
 APP_PW="$(echo "$HK_DATABASE_URL" | sed -E 's#^[^:]+://[^:]+:([^@]+)@.*#\1#')"
 OWNER_PW="$(echo "$HK_MIGRATE_DATABASE_URL" | sed -E 's#^[^:]+://[^:]+:([^@]+)@.*#\1#')"
 
@@ -103,7 +109,15 @@ ALTER ROLE healkap_app PASSWORD '$APP_PW';
 SQL
 sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='$HK_DB_NAME'" | grep -q 1 || sudo -u postgres createdb -O healkap_owner "$HK_DB_NAME"
 sudo -u postgres psql -d "$HK_DB_NAME" -v ON_ERROR_STOP=1 -c "REVOKE ALL ON DATABASE $HK_DB_NAME FROM PUBLIC; GRANT CONNECT ON DATABASE $HK_DB_NAME TO healkap_app, healkap_owner; ALTER SCHEMA public OWNER TO healkap_owner;"
-( cd "$HK_APP_DIR/server" && node src/cli.js migrate )
+# Миграции запускает только root (healkap-migrate); процесс API пароля владельца базы не видит.
+cat > /usr/local/sbin/healkap-migrate <<CTL
+#!/usr/bin/env bash
+set -euo pipefail
+set -a; . $ENV_FILE; . $MIGRATE_ENV; set +a
+cd $HK_APP_DIR/server && exec $(command -v node) src/cli.js migrate
+CTL
+chmod 700 /usr/local/sbin/healkap-migrate
+/usr/local/sbin/healkap-migrate
 
 log "6/8 Служба"
 cat > /etc/systemd/system/healkap-api.service <<UNIT
@@ -115,7 +129,9 @@ User=$HK_USER
 WorkingDirectory=$HK_APP_DIR/server
 EnvironmentFile=$ENV_FILE
 Environment=NODE_ENV=production NODE_OPTIONS=--max-old-space-size=256
-ExecStart=$(command -v node) src/index.js --migrate
+# Перед стартом — миграции от root («+»: без User= и ограничений службы), с отдельным файлом пароля владельца базы.
+ExecStartPre=+/usr/local/sbin/healkap-migrate
+ExecStart=$(command -v node) src/index.js
 Restart=always
 RestartSec=3
 MemoryMax=400M
@@ -134,33 +150,55 @@ UNIT
 # Команды сервера (создание владельца, восстановление доступа) — только root.
 cat > /usr/local/bin/healkap-ctl <<CTL
 #!/usr/bin/env bash
-set -a; . $ENV_FILE; set +a
+set -a; . $ENV_FILE; . $MIGRATE_ENV; set +a
 cd $HK_APP_DIR/server && exec node src/cli.js "\$@"
 CTL
 chmod 750 /usr/local/bin/healkap-ctl
 # Консоль сервера в панели владельца: отдельная служба от root, по умолчанию выключена.
-# Включение один раз в терминале: healkap-console on   (выключить: healkap-console off)
+# Включение в терминале: healkap-console on (выключить: healkap-console off). Сама выключается через 2 часа
+# (RuntimeMaxSec) и не стартует при загрузке. Каждый новый сеанс служба пускает только с кодом TOTP:
+# секрет /etc/healkap/console-totp читает только root, процесс API его не знает.
 cat > /etc/systemd/system/healkap-console.service <<UNIT
 [Unit]
 Description=HealKap server console (owner panel)
 After=network.target
 [Service]
 ExecStart=$(command -v python3) $HK_APP_DIR/server/deploy/console.py
-Environment=HK_CONSOLE_ALLOW_USER=$HK_USER HK_CONSOLE_CWD=$HK_APP_DIR HK_CONSOLE_SOCKET=/run/healkap-console/console.sock
+Environment=HK_CONSOLE_ALLOW_USER=$HK_USER HK_CONSOLE_CWD=$HK_APP_DIR HK_CONSOLE_SOCKET=/run/healkap-console/console.sock HK_CONSOLE_TOTP_FILE=$HK_ENV_DIR/console-totp
 RuntimeDirectory=healkap-console
 RuntimeDirectoryMode=0750
-Restart=on-failure
-[Install]
-WantedBy=multi-user.target
+RuntimeMaxSec=7200
+Restart=no
 UNIT
-cat > /usr/local/bin/healkap-console <<'CTL'
+# Раньше консоль включалась вместе с сервером: убираем автозапуск (уже открытая консоль доработает до выключения).
+systemctl disable healkap-console >/dev/null 2>&1 || true
+cat > /usr/local/bin/healkap-console <<CTL
 #!/usr/bin/env bash
 # Консоль сервера в панели владельца (кнопка в шапке панели).
+TOTP=$HK_ENV_DIR/console-totp
+CTL
+cat >> /usr/local/bin/healkap-console <<'CTL'
+show_secret() {
+  local s; s=$(cat "$TOTP")
+  local uri="otpauth://totp/HealKap:console?secret=$s&issuer=HealKap&digits=6&period=30"
+  echo "Добавьте консоль в приложение-аутентификатор (Google Authenticator, 1Password, Aegis…):"
+  command -v qrencode >/dev/null && qrencode -t ansiutf8 "$uri"
+  echo "  секрет: $s"
+  echo "  или ссылка: $uri"
+  echo "Панель будет спрашивать 6 цифр из приложения при каждом открытии консоли."
+}
+new_secret() {
+  ( umask 077; python3 -c 'import base64,secrets;print(base64.b32encode(secrets.token_bytes(20)).decode())' > "$TOTP" )
+  chown root:root "$TOTP"; chmod 600 "$TOTP"
+}
 case "${1:-status}" in
-  on)  systemctl enable --now healkap-console && echo "Консоль включена: откройте её кнопкой в шапке панели." ;;
-  off) systemctl disable --now healkap-console && echo "Консоль выключена, открытые сеансы закрыты." ;;
-  status) systemctl is-active --quiet healkap-console && echo "Консоль включена." || echo "Консоль выключена. Включить: healkap-console on" ;;
-  *) echo "healkap-console on | off | status"; exit 1 ;;
+  on)
+    if [ ! -s "$TOTP" ]; then new_secret; show_secret; echo; fi
+    systemctl restart healkap-console && echo "Консоль включена на 2 часа: откройте её кнопкой в шапке панели." ;;
+  off) systemctl stop healkap-console && echo "Консоль выключена, открытые сеансы закрыты." ;;
+  reset-code) new_secret; systemctl stop healkap-console 2>/dev/null; show_secret; echo "Старый код больше не действует. Включить консоль: healkap-console on" ;;
+  status) systemctl is-active --quiet healkap-console && echo "Консоль включена (выключится сама через 2 часа после включения)." || echo "Консоль выключена. Включить: healkap-console on" ;;
+  *) echo "healkap-console on | off | status | reset-code"; exit 1 ;;
 esac
 CTL
 chmod 750 /usr/local/bin/healkap-console
@@ -191,8 +229,35 @@ cat > /usr/local/bin/healkap-backup <<CTL
 systemctl start healkap-backup.service && ls -lt $HK_BACKUP_DIR | head -n 4
 CTL
 chmod 750 /usr/local/bin/healkap-backup
+# Старые копии лежали на диске открытыми (с паролями из настроек): шифруем их тем же публичным ключом.
+for f in "$HK_BACKUP_DIR"/healkap-backup-*.tar.gz; do
+  [ -f "$f" ] || continue
+  node "$HK_APP_DIR/server/src/filecrypt.js" encrypt "$f" "$f.enc.part" && mv "$f.enc.part" "$f.enc" && touch -r "$f" "$f.enc" && shred -u "$f" \
+    || { rm -f "$f.enc.part"; echo "Не удалось зашифровать $f"; }
+done
+# Внешний мониторинг («пульс»): раз в 5 минут проверяем API на этой машине и, если он жив, отмечаемся
+# во внешнем сервисе (healthchecks.io, Uptime Kuma, Better Stack и т. п.). Сервер упал, завис или пропала сеть —
+# отметки прекращаются, и сервис присылает письмо/уведомление. Адрес задайте в $ENV_FILE: HK_HEARTBEAT_URL=https://…
+cat > /etc/systemd/system/healkap-heartbeat.service <<UNIT
+[Unit]
+Description=HealKap heartbeat to external uptime monitor
+[Service]
+Type=oneshot
+EnvironmentFile=$ENV_FILE
+ExecStart=/bin/bash -c '[ -n "\$\${HK_HEARTBEAT_URL:-}" ] || exit 0; curl -fsS -m 10 http://127.0.0.1:$HK_PORT/api/health >/dev/null && curl -fsS -m 10 --retry 2 "\$\$HK_HEARTBEAT_URL" >/dev/null'
+UNIT
+cat > /etc/systemd/system/healkap-heartbeat.timer <<UNIT
+[Unit]
+Description=HealKap heartbeat every 5 minutes
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+[Install]
+WantedBy=timers.target
+UNIT
 systemctl daemon-reload && systemctl enable healkap-api && systemctl restart healkap-api
 systemctl enable --now healkap-backup.timer
+systemctl enable --now healkap-heartbeat.timer
 
 log "7/8 Панель и nginx"
 rm -rf "$HK_WEB_ADMIN_DIR/admin"   # прежний адрес /admin/ больше не отдаётся
@@ -242,16 +307,19 @@ location /$1/ {
   add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
   add_header X-Content-Type-Options nosniff always;
   add_header Referrer-Policy no-referrer always;
+  include snippets/healkap-hsts.conf;
   add_header Cache-Control "no-cache" always;
 }
 BLK
 }
 if [ "${HK_SKIP_NGINX:-0}" != 1 ]; then
   mkdir -p /etc/nginx/snippets
+  [ -f /etc/nginx/snippets/healkap-hsts.conf ] || echo 'add_header Strict-Transport-Security "max-age=31536000" always;' > /etc/nginx/snippets/healkap-hsts.conf
   cat > /etc/nginx/snippets/healkap-api.conf <<NGX
 # Подключается внутри server { } сайта: /api — backend, /$HK_PANEL_PATH — панель.
 location ~ ^/api/public/background/ {
   proxy_pass http://127.0.0.1:$HK_PORT;
+  proxy_set_header X-HK-Entry "none";   # затираем заголовок клиента: подставить вход панели нельзя
   proxy_set_header Host \$host;
   proxy_set_header X-Forwarded-For \$remote_addr;
   proxy_set_header X-Forwarded-Proto \$scheme;
@@ -272,6 +340,7 @@ $(panel_block "$HK_ADMIN_PATH" admin)
 # Публичная страница врача или медцентра: /ник (и прежний /p/ник) отдаёт одну оболочку, данные она берёт из /api/public/profile/<ник>.
 location ^~ /p/app/ {
   root $HK_WEB_ADMIN_DIR;
+  include snippets/healkap-hsts.conf;
   add_header X-Content-Type-Options nosniff always;
   add_header Cache-Control "no-cache" always;
 }
@@ -281,6 +350,7 @@ location ~ ^/p/[A-Za-z0-9_.]+/?\$ {
   add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
   add_header X-Content-Type-Options nosniff always;
   add_header Referrer-Policy no-referrer always;
+  include snippets/healkap-hsts.conf;
   add_header Cache-Control "no-cache" always;
 }
 # healk.site/ник: страница профиля. Служебные адреса и имена файлов сюда не попадают.
@@ -290,6 +360,7 @@ location ~ "^/(?!(?:api|garant|master|admin|assets|p|index|sw|app)(?:/|\$))(?![A
   add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
   add_header X-Content-Type-Options nosniff always;
   add_header Referrer-Policy no-referrer always;
+  include snippets/healkap-hsts.conf;
   add_header Cache-Control "no-cache" always;
 }
 NGX
@@ -308,7 +379,7 @@ bash "$HK_APP_DIR/server/deploy/turn.sh" || echo "TURN не настроился
 log "8/8 Проверка"
 sleep 2
 curl -fsS "http://127.0.0.1:$HK_PORT/api/health" || { echo "API не отвечает. Смотрите: journalctl -u healkap-api -n 50"; exit 1; }
-ls "$HK_BACKUP_DIR"/healkap-backup-*.tar.gz >/dev/null 2>&1 || { echo "Первая резервная копия…"; systemctl start healkap-backup.service || echo "Копия не создалась: journalctl -u healkap-backup -n 30"; }
+ls "$HK_BACKUP_DIR"/healkap-backup-*.tar.gz.enc >/dev/null 2>&1 || { echo "Первая резервная копия…"; systemctl start healkap-backup.service || echo "Копия не создалась: journalctl -u healkap-backup -n 30"; }
 echo
 cat <<DONE
 
@@ -318,6 +389,12 @@ cat <<DONE
   2) Сохраните 10 кодов восстановления (показываются один раз).
   3) Перенос на другой сервер: см. server/docs/DEPLOY_AND_MIGRATION.md
   4) Вход по SMS выключен (тестовый код убран). Для SMS-входа подключите SMS-провайдера.
-  5) Консоль сервера в панели (кнопка в шапке) по умолчанию выключена. Включить: healkap-console on
-  6) Звонки через TURN: откройте в файрволе провайдера 3478 UDP/TCP, 5349 TCP, 49160-49959 UDP.
+  5) Консоль сервера в панели (кнопка в шапке) по умолчанию выключена. Включить на 2 часа: healkap-console on (в первый раз покажет секрет для приложения-аутентификатора)
+  6) Резервные копии шифруются ключом владельца (enc-private.key) и по умолчанию лежат только на этом сервере.
+     Копия на другой сервер: HK_BACKUP_REMOTE=user@host:/путь/ в $ENV_FILE (см. scripts/backup.sh).
+     Проверить, что копия восстанавливается: bash scripts/verify-backup.sh копия.tar.gz.enc enc-private.key
+  7) Внешний мониторинг: заведите проверку в healthchecks.io (или аналоге) и укажите её адрес в $ENV_FILE:
+     HK_HEARTBEAT_URL=https://hc-ping.com/…   (пульс раз в 5 минут; пропал — придёт уведомление)
+     HK_BACKUP_PING_URL=https://hc-ping.com/… (отметка после каждой удачной копии)
+  8) Звонки через TURN: откройте в файрволе провайдера 3478 UDP/TCP, 5349 TCP, 49160-49959 UDP.
 DONE

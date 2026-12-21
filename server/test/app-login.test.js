@@ -50,21 +50,24 @@ test('регистрация и вход по логину и паролю', asy
   assert.ok(log.some((x) => x.action === 'app.login' && x.reason === 'unknown_login'));
 });
 
-test('перебор пароля: после 5 неудач вход по логину только с капчей, без блокировки владельца', async () => {
+test('перебор пароля: после 5 неудач капча нужна этому адресу, владелец на своём телефоне входит без неё', async () => {
   const c = new Client(app); c.ip = '10.8.0.1';
   for (let i = 0; i < 4; i++) { const r = await c.post('/api/app/auth/login', { login: 'anna', password: 'wrong' + i }); assert.equal(r.status, 401); assert.equal(r.json.captcha, undefined); }
   const fifth = await c.post('/api/app/auth/login', { login: 'anna', password: 'wrong5' });
   assert.equal(fifth.status, 401); assert.equal(fifth.json.captcha, true, 'ответ подсказывает, что дальше нужна капча');
-  const owner = new Client(app); owner.ip = '10.8.0.2';
-  const noCap = await owner.post('/api/app/auth/login', { login: 'anna', password: 'Secret12' });
-  assert.equal(noCap.status, 400); assert.equal(noCap.json.error, 'captcha_required', 'без капчи пароль не проверяется даже верный');
-  const badCap = await owner.post('/api/app/auth/login', { login: 'anna', password: 'Secret12', ...(await solveCaptcha(app)), captchaAnswer: 'WRONG' });
+  const noCap = await c.post('/api/app/auth/login', { login: 'anna', password: 'Secret12' });
+  assert.equal(noCap.status, 400); assert.equal(noCap.json.error, 'captcha_required', 'с адреса перебора без капчи пароль не проверяется даже верный');
+  const badCap = await c.post('/api/app/auth/login', { login: 'anna', password: 'Secret12', ...(await solveCaptcha(app)), captchaAnswer: 'WRONG' });
   assert.equal(badCap.json.error, 'captcha_failed');
-  const withWrongPw = await owner.post('/api/app/auth/login', { login: 'anna', password: 'wrong', ...(await solveCaptcha(app)) });
-  assert.equal(withWrongPw.status, 401);
-  const ok = await owner.post('/api/app/auth/login', { login: 'anna', password: 'Secret12', ...(await solveCaptcha(app)) });
-  assert.equal(ok.status, 200, 'владелец входит сразу, блокировки нет');
+  // Владелец с другого адреса: чужие 5 неверных паролей не заставляют его решать капчу.
+  const owner = new Client(app); owner.ip = '10.8.0.2';
+  assert.equal((await owner.post('/api/app/auth/login', { login: 'anna', password: 'Secret12' })).status, 200, 'владелец входит сразу');
   assert.equal((await db.query(`SELECT login_failures FROM users WHERE login = 'anna'`)).rows[0].login_failures, 0, 'после входа счётчик сброшен');
+  // Перебор с многих адресов: после 20 неудач подряд капча нужна всем.
+  for (let i = 0; i < 20; i++) { const x = new Client(app); x.ip = `10.9.0.${i + 1}`; await x.post('/api/app/auth/login', { login: 'anna', password: 'bad' + i }); }
+  const any = new Client(app); any.ip = '10.10.0.1';
+  assert.equal((await any.post('/api/app/auth/login', { login: 'anna', password: 'Secret12' })).json.error, 'captcha_required');
+  assert.equal((await any.post('/api/app/auth/login', { login: 'anna', password: 'Secret12', ...(await solveCaptcha(app)) })).status, 200, 'с капчей вход есть, блокировки нет');
   assert.equal((await new Client(app).post('/api/app/auth/login', { login: 'anna', password: 'Secret12' })).status, 200, 'дальше снова без капчи');
 });
 

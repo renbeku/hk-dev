@@ -44,12 +44,15 @@ cd /opt/healkap && git pull && sudo bash server/deploy/install.sh
 ## Резервные копии
 
 `install.sh` ставит службу `healkap-backup.timer`: каждую ночь около 03:30 база и файл настроек упаковываются
-в `/var/backups/healkap/healkap-backup-ДАТА.tar.gz` (права 600, только root), хранятся последние 14 копий
+в `/var/backups/healkap/healkap-backup-ДАТА.tar.gz.enc` (зашифровано ключом владельца, права 600), хранятся последние 14 копий
 (`HK_BACKUP_KEEP` в окружении службы). При первой установке сразу делается одна копия. Мониторинг панели
 следит за свежестью (папка — `HK_BACKUP_DIR`, предупреждает, если копии старше 36 часов).
 
 - Сделать копию вручную: `healkap-backup` или кнопка «Сделать копию сейчас» в «Мониторинге» (нужна включённая консоль: `healkap-console on`).
 - Скачать копию: кнопка «Скачать» в «Мониторинге» (подтверждение ключом) или «Консоль → Файлы → /var/backups/healkap».
   Храните хотя бы одну свежую копию вне сервера.
-- Восстановление: `scripts/restore.sh`.
-- Приватный ключ шифрования (`enc-private.key`) в копию не входит и хранится отдельно.
+- Копия вне сервера: `HK_BACKUP_REMOTE=user@host:/путь/` в `/etc/healkap/healkap.env` (SSH-ключ `HK_BACKUP_SSH_KEY`, по умолчанию `/root/.ssh/healkap_backup`).
+- Проверить копию: `bash scripts/verify-backup.sh копия.tar.gz.enc enc-private.key` (расшифровка, состав, оглавление дампа; сервер не меняется).
+- Восстановление: `scripts/restore.sh копия.tar.gz.enc enc-private.key`.
+- Приватный ключ шифрования (`enc-private.key`) в копию не входит и хранится отдельно: без него копию не открыть.
+- Внешний мониторинг: `HK_HEARTBEAT_URL` (пульс раз в 5 минут, таймер `healkap-heartbeat.timer`) и `HK_BACKUP_PING_URL` (после каждой копии).
