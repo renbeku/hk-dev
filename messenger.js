@@ -126,15 +126,18 @@
   };
   const ERR = { e2ee_restore: 'Сначала откройте ключ переписки на этом устройстве', enc_required: 'Собеседник ещё не включил шифрование', e2ee_error: 'Не удалось зашифровать. Проверьте интернет', reply_not_in_plan: 'Ответы пациентам недоступны на вашем тарифе', peer_unavailable: 'Собеседник сейчас недоступен',
     recipient_not_found: 'Этот собеседник сейчас недоступен для переписки', blocked: 'Переписка недоступна: один из вас заблокировал другого',
-    request_pending: 'Пока собеседник не принял запрос, можно отправить одно текстовое сообщение', bad_media: 'Такой файл отправить нельзя', unauthorized: 'Войдите в аккаунт' };
+    request_pending: 'Пока собеседник не принял запрос, можно отправить одно текстовое сообщение', calls_off: 'Собеседник ограничил входящие звонки. Можно только писать', bad_media: 'Такой файл отправить нельзя', unauthorized: 'Войдите в аккаунт' };
   const errText = e => ERR[e.code] || (e.status === 413 ? 'Файл слишком большой' : 'Не удалось отправить. Проверьте интернет');
   const srvLogged = () => { try { return String(JSON.parse(localStorage.getItem('hk_session')) || '').startsWith('@'); } catch { return false; } };
 
   // Переписка пациентов: request — мне прислали запрос, pending — я жду, пока собеседник примет, blocked — я заблокировал(а).
   // Возвращает true, если что-то поменялось.
   function peerState(c, r) {
-    const k0 = [c.kind, c.request, c.pending, c.blocked].join();
+    const k0 = [c.kind, c.request, c.pending, c.blocked].join(), k1 = [c.canCall, c.callsFromPeer].join();
     c.kind = r.kind || 'care'; c.request = !!r.request; c.pending = !!r.pending; c.blocked = !!r.blocked;
+    // canCall и callsFromPeer приходят только с сообщениями переписки (не из списка).
+    if ('canCall' in r) { c.canCall = r.canCall !== false; c.callsFromPeer = r.callsFromPeer !== false; }
+    if (k1 !== [c.canCall, c.callsFromPeer].join() && active === c && current === 'chat') peerUi(c);
     return k0 !== [c.kind, c.request, c.pending, c.blocked].join();
   }
   // Поле ввода и звонки в переписке пациентов: до принятия запроса — только одно текстовое сообщение, без звонков.
@@ -143,6 +146,8 @@
     sc.classList.toggle('peer-lock', !!(c.blocked || sentOne));
     sc.classList.toggle('peer-nocall', !!(c.blocked || c.request || c.pending));
     sc.classList.toggle('peer-text', !!(c.pending && !sentOne));
+    // Собеседник ограничил звонки (все входящие или от меня): кнопки звонков видны, но неактивны.
+    sc.classList.toggle('peer-calloff', c.kind === 'peer' && c.canCall === false && !c.blocked && !c.request && !c.pending);
   }
   const peerNick = c => { const d = who(c.doc); return d && d.nick ? '@' + d.nick : d ? d.short : ''; };
   function peerBanner(c) {
@@ -169,28 +174,47 @@
     if (active === c && current === 'chat') { headName(c); renderChat(false); }
   }
   const headName = c => { const d = who(c.doc); if (!d) return; $('chatName').innerHTML = `${esc(d.short)} ${badgeOf(d)}`; headStatus(c); };
+  const callsNote = on => on ? 'Собеседник может вам звонить' : 'Звонки от собеседника не приходят, писать он может';
   // Собеседник не из каталога (пациент): шторка с ником, фото, блокировкой и жалобой.
   function peerSheet(c) {
     const d = who(c.doc); if (!d) return;
-    window.openSheet(d.short, `<div class="pp-card"><span class="pp-ava">${avaOf(d)}</span><b>${d.short}</b>${d.nick && d.full !== '@' + d.nick ? `<small>@${d.nick}</small>` : ''}</div>
+    const callsRow = c.kind === 'peer' && !c.request && !c.pending && !c.blocked
+      ? `<div class="st-list"><div class="st-row"><span class="set-ico">${icon('phone')}</span><div><b>Звонки</b><small>${callsNote(c.callsFromPeer !== false)}</small></div><i class="switch${c.callsFromPeer !== false ? ' on' : ''}" data-peer-calls></i></div></div>` : '';
+    window.openSheet(d.short, `<div class="pp-card"><span class="pp-ava">${avaOf(d)}</span><b>${d.short}</b>${d.nick && d.full !== '@' + d.nick ? `<small>@${d.nick}</small>` : ''}</div>${callsRow}
       <div class="sh-acts">${c.blocked ? '<button type="button" class="st-btn" data-peer-act="unblock">Разблокировать</button>' : '<button type="button" class="st-btn st-red" data-peer-act="block">Заблокировать</button>'}
       <button type="button" class="st-btn" data-peer-act="report">Пожаловаться</button></div>`, 'peer');
   }
 
   // Настройки → Конфиденциальность: кто может написать мне по нику и кого я заблокировал(а).
   async function privacySheet() {
-    let pol = 'all', list = [];
-    try { [pol, list] = await Promise.all([srvApi('GET', '/app/me/dm-policy').then(x => x.policy), srvApi('GET', '/app/blocks')]); } catch (e) { toast(errText(e)); return; }
+    let pol = 'all', list = [], cpol = 'all';
+    try { [pol, list, cpol] = await Promise.all([srvApi('GET', '/app/me/dm-policy').then(x => x.policy), srvApi('GET', '/app/blocks'), srvApi('GET', '/app/me/calls-policy').then(x => x.policy)]); } catch (e) { toast(errText(e)); return; }
     const isPat = (window.HK_ROLE || 'patient') === 'patient';
     window.openSheet('Конфиденциальность', `<div class="st-list">
-      ${isPat ? `<div class="st-row"><div><b>Писать мне по нику</b><small>${pol === 'all' ? 'Другие пациенты могут найти вас по точному нику и прислать запрос' : 'Пишут только врачи и медцентры'}</small></div><i class="switch${pol === 'all' ? ' on' : ''}" data-dm-sw></i></div>` : ''}
+      ${isPat ? `<div class="st-row"><div><b>Писать мне по нику</b><small>${pol === 'all' ? 'Другие пациенты могут найти вас по точному нику и прислать запрос' : 'Пишут только врачи и медцентры'}</small></div><i class="switch${pol === 'all' ? ' on' : ''}" data-dm-sw></i></div>
+      <div class="st-row"><div><b>Входящие звонки</b><small>${cpolNote(cpol === 'all')}</small></div><i class="switch${cpol === 'all' ? ' on' : ''}" data-calls-sw></i></div>` : ''}
       </div>
       <h4 class="st-h">Заблокированные</h4>
       <div class="st-list">${list.length ? list.map(u => `<div class="st-row"><span class="set-ico bl-ava">${u.avatar ? `<img src="${H(u.avatar)}" alt="">` : icon('user')}</span><div><b>${u.nick ? '@' + H(u.nick) : 'Пользователь'}</b></div><button class="st-out" data-unblock="${H(u.id)}">Разблокировать</button></div>`).join('')
         : '<div class="st-row"><div><small>Никого нет. Заблокировать собеседника можно в переписке, нажав на его имя</small></div></div>'}</div>`, 'privacy');
   }
+  const cpolNote = on => on ? 'Собеседники, которые приняли переписку, могут вам звонить' : 'Вам можно только писать. Кнопки звонков у собеседников неактивны';
   document.addEventListener('click', async e => {
     if (e.target.closest('[data-privacy]')) return privacySheet();
+    const cs = e.target.closest('[data-calls-sw]');
+    if (cs) {
+      const on = !cs.classList.contains('on');
+      try { await srvApi('PUT', '/app/me/calls-policy', { policy: on ? 'all' : 'none' }); cs.classList.toggle('on', on); cs.previousElementSibling.querySelector('small').textContent = cpolNote(on); }
+      catch (er) { toast(errText(er)); }
+      return;
+    }
+    const pc = e.target.closest('[data-peer-calls]');
+    if (pc && active && active.sid) {
+      const on = !pc.classList.contains('on');
+      try { await srvApi('PUT', `/app/chats/${active.sid}/calls`, { on }); active.callsFromPeer = on; pc.classList.toggle('on', on); pc.previousElementSibling.querySelector('small').textContent = callsNote(on); }
+      catch (er) { toast(errText(er)); }
+      return;
+    }
     const sw = e.target.closest('[data-dm-sw]');
     if (sw) {
       const on = !sw.classList.contains('on');
@@ -1733,6 +1757,7 @@
       const pd = docOf(active), ct = callTarget(active);
       if (a === 'peer-profile' && !pd && active && active.srv) return peerSheet(active);
       if (['call-audio', 'call-video'].includes(a) && active && (active.request || active.pending || active.blocked)) return toast(ERR[active.blocked ? 'blocked' : 'request_pending']);
+      if (['call-audio', 'call-video'].includes(a) && active && active.kind === 'peer' && active.canCall === false) return toast(ERR.calls_off);
       if (!ct && ['call-audio', 'call-video'].includes(a)) return;
       if (!pd && a === 'peer-profile') return;
       if (a === 'call-audio') startCall(ct, false);

@@ -123,3 +123,38 @@ test('жалоба на пользователя и тариф: переписк
   const row = (await db.query(`SELECT target_type, target_id FROM complaints WHERE reporter_id = $1 ORDER BY created_at DESC LIMIT 1`, [U.A.id])).rows[0];
   assert.deepEqual(row, { target_type: 'user', target_id: U.B.id });
 });
+
+test('звонки: после принятия звонят оба; «Входящие звонки» выключены — только писать; звонки от одного собеседника выключены', async () => {
+  const B = U.B.c, C = U.C.c;
+  const cid = (await C.post('/api/app/chats', { to: U.B.id })).json.id;
+  assert.equal((await C.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'Привет' })).status, 200);
+  assert.equal((await C.get(`/api/app/chats/${cid}/messages`)).json.canCall, false, 'до принятия звонить нельзя');
+  assert.equal((await B.post(`/api/app/chats/${cid}/accept`, {})).status, 200);
+  assert.equal((await C.get(`/api/app/chats/${cid}/messages`)).json.canCall, true);
+  assert.equal((await B.get(`/api/app/chats/${cid}/messages`)).json.canCall, true);
+  const call = await C.post(`/api/app/chats/${cid}/calls`, { offer: 'v=0 test offer' });
+  assert.equal(call.status, 200, 'после принятия звонят оба');
+  if (call.json.id) await C.post(`/api/app/calls/${call.json.id}/end`, {}).catch(() => {});
+
+  // Общий запрет входящих звонков: B пишут, но не звонят; сам B звонить может.
+  assert.equal((await B.get('/api/app/me/calls-policy')).json.policy, 'all');
+  assert.equal((await B.put('/api/app/me/calls-policy', { policy: 'none' })).json.policy, 'none');
+  assert.equal((await C.get(`/api/app/chats/${cid}/messages`)).json.canCall, false);
+  assert.equal((await C.post(`/api/app/chats/${cid}/calls`, { offer: 'v=0 test offer' })).json.error, 'calls_off');
+  assert.equal((await C.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'Тогда пишу' })).status, 200);
+  assert.equal((await B.get(`/api/app/chats/${cid}/messages`)).json.canCall, true);
+  await B.put('/api/app/me/calls-policy', { policy: 'all' });
+
+  // Звонки только от этого собеседника выключены в меню переписки.
+  assert.equal((await B.get(`/api/app/chats/${cid}/messages`)).json.callsFromPeer, true, 'по умолчанию включены');
+  assert.equal((await B.put(`/api/app/chats/${cid}/calls`, { on: false })).json.on, false);
+  assert.equal((await B.get(`/api/app/chats/${cid}/messages`)).json.callsFromPeer, false);
+  assert.equal((await C.get(`/api/app/chats/${cid}/messages`)).json.canCall, false);
+  assert.equal((await C.post(`/api/app/chats/${cid}/calls`, { offer: 'v=0 test offer' })).json.error, 'calls_off');
+  assert.equal((await B.put(`/api/app/chats/${cid}/calls`, { on: true })).json.on, true);
+  assert.equal((await C.get(`/api/app/chats/${cid}/messages`)).json.canCall, true);
+  const dc = (await U.D.c.post('/api/app/chats', { to: U.B.id }));
+  const pc = (await B.post('/api/app/chats', { to: U.D.id })).json.id;
+  assert.equal((await B.put(`/api/app/chats/${pc}/calls`, { on: false })).json.error, 'not_peer_chat', 'переписку с врачом это не касается');
+  assert.ok(dc);
+});
