@@ -59,6 +59,7 @@ export default async function (app) {
       const nick = p.login ? (nickAllowed(p.login) ? p.login : null) : b.nick == null || b.nick === '' ? null : b.nick.trim().toLowerCase();
       if (nick && !nickAllowed(nick)) throw new HttpError(400, 'bad_nick');
       if (b.published && (!nick || p.status !== 'active')) throw new HttpError(400, 'cannot_publish');
+      if (b.publicPhone && p.kind !== 'clinic') throw new HttpError(400, 'phone_clinic_only');   // номер для связи есть только у медцентра
       try {
         // Содержимое страницы (описание, стаж, адрес, телефон, график, языки, услуги) заполняет сам врач или медцентр в приложении —
         // через модерацию. Здесь меняются только переданные поля: ник, публикация, отметка, образование.
@@ -142,7 +143,7 @@ export default async function (app) {
     const reviews = (await db.query(`SELECT rating, left(body, 600) AS body, created_at FROM reviews WHERE profile_id = $1 AND status = 'published' ORDER BY created_at DESC LIMIT 20`, [p.user_id])).rows;
     reply.header('Cache-Control', 'public, max-age=60');
     return { kind: p.kind, nick: p.nick, name: p.display_name, plan: p.plan, verified: p.verified, celebrity: p.celebrity, specialty: p.specialty, specialtiesExtra: p.specialties_extra || [], city: p.city, experienceYears: p.experience_years,
-      bio: p.bio, address: p.address, phone: p.public_phone, hours: p.hours, languages: p.languages, education: p.edu_all, services: p.services,
+      bio: p.bio, address: p.address, phone: p.kind === 'clinic' ? p.public_phone : null, hours: p.hours, languages: p.languages, education: p.edu_all, services: p.services,
       rating: p.rating ? Number(p.rating) : null, reviewsCount: p.reviews, reviews,
       avatar: m.find((x) => x.kind === 'avatar')?.url ?? null, gallery: m.filter((x) => x.kind === 'gallery').map((x) => x.url), staff, clinics };
   });
@@ -171,7 +172,7 @@ export default async function (app) {
                  coalesce(rv.avg, 0) DESC, coalesce(rv.n, 0) DESC, u.display_name LIMIT 2000`, [req.auth.user.id])).rows;
     reply.header('Cache-Control', 'no-store');
     return rows.map((r) => ({ id: r.id, kind: r.kind, name: r.name, city: r.city || '', nick: r.nick || '', specialty: r.specialty || '', specialtiesExtra: r.specialties_extra || [], experience: r.experience_years,
-      address: r.address || '', phone: r.public_phone || '', hours: r.hours || '', bio: r.bio || '', education: r.education || [], verified: r.verified, celebrity: r.celebrity, plan: r.plan,
+      address: r.address || '', phone: r.kind === 'clinic' ? r.public_phone || '' : '', hours: r.hours || '', bio: r.bio || '', education: r.education || [], verified: r.verified, celebrity: r.celebrity, plan: r.plan,
       reviews: r.reviews, rating: r.rating, avatar: r.avatar || null, staff: r.staff || [], me: r.id === req.auth.user.id, online: !!r.online }));
   });
   // Фото профиля для приложения: любого активного врача или медцентра, даже если публичная веб-страница выключена.

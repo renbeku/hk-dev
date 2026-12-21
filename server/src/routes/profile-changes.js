@@ -3,7 +3,7 @@
 // везде остаются прежние данные. Модератор с правом «verify_review» одобряет (данные меняются) или отклоняет с причиной.
 // Дату рождения человек не меняет: она задаётся при регистрации. Исправить её может только владелец или админ с правом «accounts».
 import { hmac, encrypt } from '../crypto.js';
-import { audit, tx, HttpError, validateReason, maskPhone, maskEmail, PHONE_PATTERN } from '../lib.js';
+import { audit, tx, HttpError, validateReason, maskEmail } from '../lib.js';
 import { RESERVED, nickAllowed, pageBody } from './profiles.js';
 import { notify } from '../notify.js';
 
@@ -85,7 +85,7 @@ export default async function (app) {
     preHandler: auth(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
     schema: { body: { type: 'object', additionalProperties: false, properties: {
       name: { type: 'string', minLength: 2, maxLength: 120, pattern: nameRe }, city: { type: 'string', minLength: 1, maxLength: 80, pattern: nameRe },
-      phone: { anyOf: [{ type: 'string', pattern: PHONE_PATTERN }, { type: 'string', maxLength: 0 }] },
+      phone: { type: 'string', maxLength: 40 },   // телефона у аккаунтов нет: поле от старых версий приложения, не сохраняется
       email: { anyOf: [{ type: 'string', format: 'email', maxLength: 120 }, { type: 'string', maxLength: 0 }] },
       sex: { enum: ['Женский', 'Мужской'] },
       login: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_]{2,15}$' },
@@ -97,7 +97,7 @@ export default async function (app) {
   }, async (req) => {
     if ('birth' in req.body) throw new HttpError(400, 'birth_locked');
     if ('sex' in req.body && req.auth.user.role !== 'patient') throw new HttpError(400, 'sex_patient_only');
-    const { specialties, page, ...rest } = req.body;
+    const { specialties, page, phone: _oldPhone, ...rest } = req.body;
     const patch = Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, String(v).trim()]).filter(([, v]) => v));
     if (page) {
       if (!isPro(req.auth.user)) throw new HttpError(400, 'pro_only');
@@ -105,6 +105,7 @@ export default async function (app) {
       if (!cur) throw new HttpError(404, 'not_found');
       const now = pageOf(cur), want = normPage(page);
       if (req.auth.user.role === 'clinic') delete want.experienceYears;
+      else delete want.publicPhone;   // номер для связи есть только у медцентра
       const diff = Object.fromEntries(Object.entries(want).filter(([k, v]) => canon(v) !== canon(now[k])));
       if (Object.keys(diff).length) {
         const prev = (await db.query(`SELECT data->'page' AS page FROM profile_change_requests WHERE user_id = $1 AND status = 'pending'`, [req.auth.user.id])).rows[0]?.page || {};
@@ -190,11 +191,6 @@ export default async function (app) {
       }
       if (sets.length) await q.query(`UPDATE profiles SET ${sets.join(', ')}, updated_at = now() WHERE user_id = $1`, vals);
     }
-    if (d.phone) {
-      const ph = hmac(cfg.hmacKey, d.phone);
-      if ((await q.query('SELECT 1 FROM users WHERE phone_hash = $1 AND id <> $2', [ph, uid])).rowCount) throw new HttpError(409, 'phone_taken');
-      await q.query('UPDATE users SET phone_hash = $2, phone_enc = $3, phone_mask = $4 WHERE id = $1', [uid, ph, encrypt(d.phone, cfg.encPublicKey, 'users.phone'), maskPhone(d.phone)]);
-    }
     if (d.email) {
       const em = d.email.toLowerCase(), eh = hmac(cfg.hmacKey, 'email:' + em);
       if ((await q.query('SELECT 1 FROM users WHERE email_hash = $1 AND id <> $2', [eh, uid])).rowCount) throw new HttpError(409, 'email_taken');
@@ -207,7 +203,7 @@ export default async function (app) {
     await q.query(`UPDATE profile_change_requests SET status = 'approved', decided_at = now(), decided_by = $2, photo = NULL WHERE id = $1`, [r.id, req.auth.user.id]);
     await notify(q, app, uid, { kind: 'profile_approved', title: 'Изменения одобрены', body: r.photo || r.remove_photo ? (Object.keys(d).length ? 'Модератор проверил и применил новые данные и фото.' : 'Модератор проверил и применил новое фото.') : 'Модератор проверил и применил новые данные.', open: 'personal' });
     await audit(q, { req, action: 'profile.change_approve', targetType: 'user', targetId: uid, before: { login: before?.login, name: before?.display_name, city: before?.city, sex: before?.sex, specialties: specsBefore || undefined },
-      after: { login: d.login, name: d.name, city: d.city, sex: d.sex, specialties: d.specialties, page: d.page ? Object.keys(d.page) : undefined, phone: d.phone ? 'изменён' : undefined, email: d.email ? 'изменена' : undefined, photo: r.photo ? 'новое' : r.remove_photo ? 'убрано' : undefined } });
+      after: { login: d.login, name: d.name, city: d.city, sex: d.sex, specialties: d.specialties, page: d.page ? Object.keys(d.page) : undefined, email: d.email ? 'изменена' : undefined, photo: r.photo ? 'новое' : r.remove_photo ? 'убрано' : undefined } });
     return { ok: true };
   }));
   app.post('/panel/profile-changes/:id/reject', { preHandler: panel(), schema: dec }, async (req) => {

@@ -294,12 +294,9 @@
   const fmtBirth = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4) : '';
   function fillPersonal(fresh) {
     draftPhoto = PATIENT.photo;
-    ['login', 'name', 'sex', 'phone', 'email', 'city'].forEach(k => { form.elements[k].value = PATIENT[k] ?? ''; });
-    // Телефон и почта на сервере зашифрованы: показываем маску как у Apple (+374 99 *** *09). Ввести новое — заменить.
-    // Код страны — по номеру (или по маске), иначе Армения; список стран на языке интерфейса.
-    { const PH = window.HK_PHONE, cur = (PH.split(PATIENT.phone || PATIENT.phoneMask || '') || {}).iso || 'AM';
-      form.elements.cc.innerHTML = PH.LIST.map(r => `<option value="${r[0]}"${r[0] === cur ? ' selected' : ''}>${PH.label(r[0])}</option>`).join(''); }
-    form.elements.phone.placeholder = PATIENT.phoneMask || window.HK_PHONE.hint(form.elements.cc.value); form.elements.email.placeholder = PATIENT.emailMask || 'name@example.com';
+    ['login', 'name', 'sex', 'email', 'city'].forEach(k => { form.elements[k].value = PATIENT[k] ?? ''; });
+    // Почта на сервере зашифрована: показываем маску. Ввести новую — заменить. Телефона у аккаунта нет.
+    form.elements.email.placeholder = PATIENT.emailMask || 'name@example.com';
     form.elements.login.closest('.pi-row').hidden = !PATIENT.login;
     form.elements.birth.value = fmtBirth(PATIENT.birth);
     $('piAva').innerHTML = patAva();
@@ -441,7 +438,7 @@
   form.addEventListener('submit', async e => {
     e.preventDefault();
     const v = k => form.elements[k].value.trim();
-    const body = {}, tel = v('phone'), role = window.HK_ROLE || 'patient';
+    const body = {}, role = window.HK_ROLE || 'patient';
     if (PATIENT.login && v('login') && v('login').toLowerCase() !== PATIENT.login) {
       const l = v('login').toLowerCase();
       if (!/^[a-z0-9][a-z0-9_]{2,15}$/.test(l)) { toast('Логин: от 3 до 16 символов, латиница, цифры и _, начинается с буквы или цифры'); form.elements.login.focus(); return; }
@@ -455,7 +452,6 @@
     }
     if (v('city') && v('city') !== PATIENT.city) body.city = v('city');
     if (role === 'patient' && v('sex') && v('sex') !== PATIENT.sex) body.sex = v('sex');
-    if (tel && tel !== PATIENT.phone) { const t = window.HK_PHONE.read(form.elements.cc.value, tel); if (t.error) { toast('Проверьте номер телефона'); form.elements.phone.focus(); return; } body.phone = t.value; }
     if (v('email') && v('email') !== PATIENT.email) { if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v('email'))) { toast('Проверьте адрес почты'); form.elements.email.focus(); return; } body.email = v('email'); }
     if (window.HK_ROLE === 'doctor' && SPEC.draft.length && SPEC.draft.join('\n') !== SPEC.cur.join('\n')) body.specialties = [...SPEC.draft];
     if (!Object.keys(body).length) { toast('Вы ничего не изменили'); return; }

@@ -60,9 +60,10 @@
   }
   function collect() {
     const v = k => form.elements[k].value.trim(), exp = v('experienceYears');
-    const page = { bio: v('bio'), address: v('address'), publicPhone: v('publicPhone'), hours: v('hours'),
+    const page = { bio: v('bio'), address: v('address'), hours: v('hours'),
       languages: [...new Set(v('languages').split(',').map(x => x.trim()).filter(Boolean))].slice(0, 10),
       services: SVC.map(c => ({ title: c.title.trim(), items: c.items.filter(i => i.name.trim()).map(i => ({ name: i.name.trim(), note: i.note || '', price: i.price ?? null })) })).filter(c => c.title && c.items.length) };
+    if (window.HK_ROLE === 'clinic') page.publicPhone = v('publicPhone');
     if (window.HK_ROLE === 'doctor') page.experienceYears = exp === '' ? null : Math.min(80, Math.max(0, Math.round(+exp)));
     return page;
   }
@@ -78,6 +79,8 @@
     if (!isPro()) return;
     const clinic = window.HK_ROLE === 'clinic';
     document.querySelectorAll('#screen-mypage .mp-doc').forEach(el => { el.hidden = clinic; });
+    // Номер для связи на странице есть только у медцентра: у врача всё общение внутри платформы.
+    document.querySelectorAll('#screen-mypage .mp-clinic').forEach(el => { el.hidden = !clinic; });
     $('mpBioL').textContent = clinic ? 'О медцентре' : 'О себе';
     form.elements.bio.placeholder = clinic ? 'Расскажите о медцентре: направления, оборудование, врачи' : 'Расскажите пациентам о себе: опыт, подход, чем помогаете';
     $('mpWorkH').textContent = clinic ? 'Врачи медцентра' : 'Место работы';

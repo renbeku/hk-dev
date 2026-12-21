@@ -1,6 +1,6 @@
 // Этап 2: аккаунты, роли админов, записи, тарифы услуг и акции, статистика, лицензии, экстренные действия.
 // Все права проверяются на сервере при каждом запросе (app.panel). Содержимого приёмов, чатов и файлов здесь нет.
-import { audit, tx, HttpError, ADMIN_PERMISSIONS, revokeUserSessions, validateReason, personSearch, maskPhone, maskEmail, PHONE_PATTERN } from '../lib.js';
+import { audit, tx, HttpError, ADMIN_PERMISSIONS, revokeUserSessions, validateReason, personSearch, maskEmail, PHONE_PATTERN } from '../lib.js';
 import { requireConfirm } from '../guards.js';
 import { hmac, encrypt } from '../crypto.js';
 import { purgeUser } from '../purge.js';
@@ -42,15 +42,15 @@ export default async function (app) {
       [req.query.kind ?? null, ...ps.args, req.query.limit ?? 100])).rows;
   });
 
-  app.post('/accounts', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['role', 'name', 'phone', 'email', 'reason'], additionalProperties: false, properties: { role: { enum: ['patient', 'doctor', 'clinic'] }, name: { ...str(80, 2), pattern: SAFE_TEXT }, phone: { type: 'string', pattern: PHONE_PATTERN }, email: { type: 'string', format: 'email', maxLength: 120 }, city: { ...str(80), pattern: SAFE_OPT }, specialty: { ...str(80), pattern: SAFE_OPT }, reason: str(500) } } } }, async (req) => {
+  app.post('/accounts', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['role', 'name', 'email', 'reason'], additionalProperties: false, properties: { role: { enum: ['patient', 'doctor', 'clinic'] }, name: { ...str(80, 2), pattern: SAFE_TEXT }, phone: { type: 'string', pattern: PHONE_PATTERN }, email: { type: 'string', format: 'email', maxLength: 120 }, city: { ...str(80), pattern: SAFE_OPT }, specialty: { ...str(80), pattern: SAFE_OPT }, reason: str(500) } } } }, async (req) => {
     const reason = validateReason(req.body.reason);
     return tx(db, async (q) => {
-      const ph = req.body.phone ? hmac(cfg.hmacKey, req.body.phone) : null;
-      if (ph && (await q.query('SELECT 1 FROM users WHERE phone_hash = $1', [ph])).rowCount) throw new HttpError(409, 'phone_exists');
-      const em = req.body.email ? req.body.email.trim().toLowerCase() : null;
-      if (em && (await q.query('SELECT 1 FROM users WHERE email_hash = $1', [hmac(cfg.hmacKey, 'email:' + em)])).rowCount) throw new HttpError(409, 'email_taken');
-      const u = (await q.query('INSERT INTO users(role, display_name, phone_hash, phone_enc, email_hash, email_enc, city, phone_mask, email_mask) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id', [req.body.role, req.body.name, ph, req.body.phone ? encrypt(req.body.phone, cfg.encPublicKey, 'users.phone') : null, em ? hmac(cfg.hmacKey, 'email:' + em) : null, em ? encrypt(em, cfg.encPublicKey, 'users.email') : null, (req.body.city || '').trim(), maskPhone(req.body.phone), maskEmail(em)])).rows[0];
-      if (req.body.role !== 'patient') await q.query('INSERT INTO profiles(user_id, kind, specialty) VALUES($1,$2,$3)', [u.id, req.body.role, req.body.specialty || '']);
+      // Почта обязательна для всех. Телефона у аккаунтов нет; у медцентра phone — номер для связи на его странице.
+      if (req.body.phone && req.body.role !== 'clinic') throw new HttpError(400, 'phone_clinic_only');
+      const em = req.body.email.trim().toLowerCase();
+      if ((await q.query('SELECT 1 FROM users WHERE email_hash = $1', [hmac(cfg.hmacKey, 'email:' + em)])).rowCount) throw new HttpError(409, 'email_taken');
+      const u = (await q.query('INSERT INTO users(role, display_name, email_hash, email_enc, city, email_mask) VALUES($1,$2,$3,$4,$5,$6) RETURNING id', [req.body.role, req.body.name, hmac(cfg.hmacKey, 'email:' + em), encrypt(em, cfg.encPublicKey, 'users.email'), (req.body.city || '').trim(), maskEmail(em)])).rows[0];
+      if (req.body.role !== 'patient') await q.query('INSERT INTO profiles(user_id, kind, specialty, public_phone) VALUES($1,$2,$3,$4)', [u.id, req.body.role, req.body.specialty || '', req.body.role === 'clinic' ? req.body.phone || '' : '']);
       await audit(q, { req, action: 'account.create', targetType: 'user', targetId: u.id, after: { role: req.body.role, name: req.body.name }, reason });
       return { id: u.id };
     });
@@ -169,7 +169,7 @@ export default async function (app) {
     schema: { params: idParams, body: { type: 'object', required: ['reason'], additionalProperties: false, properties: {
       name: { type: 'string', minLength: 2, maxLength: 120, pattern: nameRe }, city: { type: 'string', minLength: 1, maxLength: 80, pattern: nameRe },
       birth: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }, sex: { enum: ['Женский', 'Мужской'] },
-      phone: { type: 'string', pattern: PHONE_PATTERN }, email: { type: 'string', format: 'email', maxLength: 120 },
+      email: { type: 'string', format: 'email', maxLength: 120 },   // телефона у аккаунтов нет
       // логин (ник) администрация не меняет: его меняет только сам владелец аккаунта
       photo: { type: 'string', maxLength: 2800000 }, reason: str(500),
     } } },
@@ -193,11 +193,6 @@ export default async function (app) {
       if (b.city && b.city.trim() !== u.city) { await q.query('UPDATE users SET city = $2 WHERE id = $1', [uid, b.city.trim()]); changed.push('city'); }
       if (b.birth) { await q.query('UPDATE users SET birth = $2 WHERE id = $1', [uid, b.birth]); changed.push('birth'); }
       if (b.sex && b.sex !== u.sex) { await q.query('UPDATE users SET sex = $2 WHERE id = $1', [uid, b.sex]); changed.push('sex'); }
-      if (b.phone) {
-        const ph = hmac(cfg.hmacKey, b.phone);
-        if ((await q.query('SELECT 1 FROM users WHERE phone_hash = $1 AND id <> $2', [ph, uid])).rowCount) throw new HttpError(409, 'phone_taken');
-        await q.query('UPDATE users SET phone_hash = $2, phone_enc = $3, phone_mask = $4 WHERE id = $1', [uid, ph, encrypt(b.phone, cfg.encPublicKey, 'users.phone'), maskPhone(b.phone)]); changed.push('phone');
-      }
       if (b.email) {
         const em = b.email.trim().toLowerCase(), eh = hmac(cfg.hmacKey, 'email:' + em);
         if ((await q.query('SELECT 1 FROM users WHERE email_hash = $1 AND id <> $2', [eh, uid])).rowCount) throw new HttpError(409, 'email_taken');

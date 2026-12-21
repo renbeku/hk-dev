@@ -234,12 +234,12 @@ test('новая ссылка входа админа; админов нет в 
   assert.equal((await S.owner.post(`/api/panel/admins/${S.doctor}/relink`, { reason: 'не админ' })).status, 404);
 });
 
-test('единый поиск: ФИО, ID, телефон, почта', async () => {
-  const mk = await S.owner.post('/api/panel/accounts', { role: 'patient', name: 'Поисковый Тест', phone: '+37499123456', email: 'Find.Me@Example.com', reason: 'тест поиска' });
+test('единый поиск: ФИО, ID, почта', async () => {
+  const mk = await S.owner.post('/api/panel/accounts', { role: 'patient', name: 'Поисковый Тест', email: 'Find.Me@Example.com', reason: 'тест поиска' });
   if (mk.json.error === 'stepup_required') await S.owner.stepup(S.k1);
-  const made = mk.json.error ? await S.owner.post('/api/panel/accounts', { role: 'patient', name: 'Поисковый Тест', phone: '+37499123456', email: 'Find.Me@Example.com', reason: 'тест поиска' }) : mk;
+  const made = mk.json.error ? await S.owner.post('/api/panel/accounts', { role: 'patient', name: 'Поисковый Тест', email: 'Find.Me@Example.com', reason: 'тест поиска' }) : mk;
   assert.equal(made.status, 200); const id = made.json.id;
-  for (const q of ['Поисковый', id, id.slice(0, 8), '+37499123456', 'find.me@example.com']) {
+  for (const q of ['Поисковый', id, id.slice(0, 8), 'find.me@example.com']) {
     const r = await S.owner.get('/api/panel/accounts?q=' + encodeURIComponent(q));
     assert.equal(r.json.some((a) => a.id === id), true, 'accounts: ' + q);
     assert.equal((await S.owner.get('/api/panel/billing/accounts?q=' + encodeURIComponent(q))).status, 200);
@@ -265,7 +265,7 @@ test('своё фото админа; роль финансового админ
 
 test('публичные страницы врача и медцентра', async () => {
   const png = Buffer.concat([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'), Buffer.alloc(40)]);
-  const doc = S.doctor, page = { reason: 'тест страницы', nick: 'Dr.Test', bio: 'Опыт', experienceYears: 9, address: 'Ереван', publicPhone: '+37499000011', hours: '9-18', languages: ['ru'], education: [{ title: 'ЕГМУ', year: 2010 }], services: [{ title: 'Приём', items: [{ name: 'Консультация', price: 15000 }] }], published: true };
+  const doc = S.doctor, page = { reason: 'тест страницы', nick: 'Dr.Test', bio: 'Опыт', experienceYears: 9, address: 'Ереван', hours: '9-18', languages: ['ru'], education: [{ title: 'ЕГМУ', year: 2010 }], services: [{ title: 'Приём', items: [{ name: 'Консультация', price: 15000 }] }], published: true };
   assert.equal((await new Client(app).get('/api/public/profile/dr.test')).status, 404, 'пока не опубликована');
   assert.equal((await S.admin.put(`/api/panel/profiles/${doc}/page`, page)).status, 403);
   assert.equal((await S.owner.put(`/api/panel/profiles/${doc}/page`, { ...page, nick: 'A b' })).status, 400, 'ник с пробелом');
