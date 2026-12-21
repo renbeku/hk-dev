@@ -165,15 +165,18 @@ export default async function (app) {
     if (!html) throw new HttpError(404, 'not_found');
     const nick = /^[A-Za-z0-9_.]{3,30}$/.test(req.params.nick) ? req.params.nick : null;
     const p = nick && (await db.query(
-      `SELECT p.kind, p.nick, p.specialty, p.bio, u.display_name, u.city,
-              (SELECT id FROM profile_media m WHERE m.profile_id = p.user_id AND m.kind = 'avatar' ORDER BY pos, created_at LIMIT 1) AS avatar_id
+      `SELECT p.kind, p.nick, p.specialty, p.bio, u.id AS uid, u.display_name, u.city,
+              (SELECT id FROM profile_media m WHERE m.profile_id = p.user_id AND m.kind = 'avatar' ORDER BY pos, created_at LIMIT 1) AS avatar_id,
+              (SELECT extract(epoch FROM ua.updated_at)::bigint FROM user_avatars ua WHERE ua.user_id = p.user_id) AS ua_v
          FROM profiles p JOIN users u ON u.id = p.user_id WHERE lower(p.nick) = lower($1) AND p.published AND u.status = 'active'`, [nick])).rows[0];
     if (!p) return html;
     const name = p.display_name || 'HealKap';
     const what = [p.kind === 'clinic' ? 'Медцентр' : p.specialty || 'Врач', p.city].filter(Boolean).join(', ');
     const desc = (p.bio ? String(p.bio).replace(/\s+/g, ' ').trim().slice(0, 180) : '') || `${what}. Запись на приём, отзывы и чат в HealKap.`;
     const url = `${app.cfg.origin}/${p.nick}`;
-    const img = p.avatar_id ? `${app.cfg.origin}/api/public/profile-media/${p.avatar_id}` : `${app.cfg.origin}/p/app/assets/icons/icon-512.png`;
+    // Та же аватарка, что в приложении: фото страницы профиля, иначе фото, которое человек поставил себе в приложении.
+    const img = p.avatar_id ? `${app.cfg.origin}/api/public/profile-media/${p.avatar_id}`
+      : p.ua_v ? `${app.cfg.origin}/api/public/user-avatar/${p.uid}?v=${p.ua_v}` : `${app.cfg.origin}/p/app/assets/icons/icon-512.png`;
     const meta = [
       `<meta name="description" content="${attr(desc)}">`,
       `<meta property="og:type" content="profile">`, `<meta property="og:site_name" content="HealKap">`,
@@ -183,6 +186,13 @@ export default async function (app) {
       `<link rel="canonical" href="${attr(url)}">`,
     ].join('\n');
     return html.replace('<title>HealKap</title>', `<title>${attr(name)} — HealKap</title>\n${meta}`);
+  });
+  // Фото из приложения у врача или медцентра с опубликованной страницей — открыто, как и сама страница (нужно для превью ссылки).
+  app.get('/public/user-avatar/:id', { config: { rateLimit: { max: 300, timeWindow: '1 minute' } }, ...params }, async (req, reply) => {
+    const r = (await db.query(`SELECT a.mime, a.data FROM user_avatars a JOIN profiles p ON p.user_id = a.user_id JOIN users u ON u.id = a.user_id
+      WHERE a.user_id = $1 AND p.published AND p.nick IS NOT NULL AND u.status = 'active'`, [req.params.id])).rows[0];
+    if (!r) throw new HttpError(404, 'not_found');
+    return reply.header('Content-Type', r.mime).header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'public, max-age=3600').send(r.data);
   });
   app.get('/public/profile-media/:id', { config: { rateLimit: { max: 300, timeWindow: '1 minute' } }, ...params }, async (req, reply) => {
     const m = (await db.query(`SELECT m.mime, m.data FROM profile_media m JOIN profiles p ON p.user_id = m.profile_id JOIN users u ON u.id = p.user_id WHERE m.id = $1 AND p.published AND u.status = 'active'`, [req.params.id])).rows[0];
