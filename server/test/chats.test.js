@@ -59,13 +59,13 @@ test('переписка: пациент пишет врачу, врач отв�
   assert.equal((await P.post(`/api/app/chats/${cid}/messages`, { type: 'geo' })).json.error, 'location_required');
 });
 
-test('переписка: посторонний не видит чужую переписку и файлы; нельзя писать пациенту первым и самому себе', async () => {
+test('переписка: посторонний не видит чужую переписку и файлы; врач и медцентр не пишут пациенту первыми, никто не пишет самому себе', async () => {
   const P = U['Пациент'].c, X = U['Чужой'].c, D = U['Врач'].c;
   const cid = (await P.post('/api/app/chats', { to: U['Врач'].id })).json.id;
   assert.equal((await X.get(`/api/app/chats/${cid}/messages`)).status, 404);
   assert.equal((await X.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'привет' })).status, 404);
   assert.equal((await X.post(`/api/app/chats/${cid}/read`, {})).status, 404);
-  assert.equal((await X.post('/api/app/chats', { to: U['Пациент'].id })).json.error, 'recipient_not_found', 'пациенту первым не написать');
+  assert.equal((await U['Клиника'].c.post('/api/app/chats', { to: U['Пациент'].id })).json.error, 'recipient_not_found', 'медцентр пациенту первым не пишет');
   assert.equal((await D.post('/api/app/chats', { to: U['Чужой'].id })).json.error, 'recipient_not_found', 'врач не пишет незнакомому пациенту первым');
   assert.equal((await P.post('/api/app/chats', { to: U['Пациент'].id })).json.error, 'self_chat');
   assert.equal((await new Client(app).get('/api/app/chats')).status, 401);
