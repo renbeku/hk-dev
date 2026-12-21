@@ -53,7 +53,7 @@ test('через 30 дней удалённый аккаунт стираетс�
 
 test('удалить безвозвратно: стираются аккаунт и все связанные данные, журнал остаётся', async () => {
   const p = await patient();
-  const doc = (await owner.post('/api/panel/accounts', { role: 'doctor', name: 'Врач Удаляемый', specialty: 'Терапевт', phone: '+37477600001', email: 'del.doc@example.com', reason: 'Тест' })).json.id;
+  const doc = (await owner.post('/api/panel/accounts', { role: 'doctor', name: 'Врач Удаляемый', specialty: 'Терапевт', email: 'del.doc@example.com', reason: 'Тест' })).json.id;
   await db.query(`INSERT INTO reviews(profile_id, author_id, rating, body) VALUES($1,$2,5,'Отлично')`, [doc, p.id]);
   await db.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, kind) VALUES($1,$2,now(),'online')`, [doc, p.id]);
   const msg = { channels: ['chat'], body: 'Лично вам', mediaIds: [], location: null, audience: { type: 'users', ids: [p.id, doc] } };

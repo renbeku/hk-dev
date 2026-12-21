@@ -140,8 +140,6 @@
         <label class="pi-row pi-nick"><span>Логин</span><input name="login" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Латиница, цифры и _, от 3 до 16 символов" maxlength="16"><i class="au-nick" id="auNick" hidden></i><small class="au-nick-msg" id="auNickMsg" hidden>Этот логин уже занят</small></label>
         <label class="pi-row"><span>Пароль</span><input name="pw" type="password" autocomplete="new-password" placeholder="Латиница, цифры и знаки" maxlength="64"><span class="au-rules" id="auPwRules"><i data-r="len">8+ символов</i><i data-r="up">Заглавная буква</i><i data-r="dig">Цифра</i></span></label>
         <label class="pi-row"><span>Повторите пароль</span><input name="pw2" type="password" autocomplete="new-password" placeholder="Ещё раз" maxlength="64"></label>
-        <label class="pi-row"><span>Код страны</span><select name="cc" autocomplete="tel-country-code" data-no-i18n>${CC_OPTS()}</select></label>
-        <label class="pi-row"><span>Номер телефона</span><input name="tel" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="XX XXX XXX"></label>
         <label class="pi-row" data-for="clinic"><span>Название медцентра</span><input name="clinicName" autocomplete="organization" placeholder="Как на вывеске"></label>
         <label class="pi-row" data-for="patient doctor"><span>Фамилия</span><input name="last" autocomplete="family-name" placeholder="Только латинские буквы" required></label>
         <label class="pi-row" data-for="patient doctor"><span>Имя</span><input name="first" autocomplete="given-name" placeholder="Только латинские буквы" required></label>
@@ -153,6 +151,8 @@
         <label class="pi-row"><span>Страна</span><select name="country"><option>Армения</option><option disabled>Другие страны скоро</option></select></label>
         <label class="pi-row"><span>Город</span><select name="city"><option value="">Выберите город</option>${CITIES.map(c => `<option value="${c}">${c}</option>`).join('')}</select></label>
         <label class="pi-row" data-for="clinic"><span>Адрес</span><input name="address" autocomplete="street-address" placeholder="Улица, дом"></label>
+        <label class="pi-row" data-for="clinic"><span>Код страны</span><select name="cc" autocomplete="tel-country-code" data-no-i18n>${CC_OPTS()}</select></label>
+        <label class="pi-row" data-for="clinic"><span>Телефон для пациентов</span><input name="tel" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="XX XXX XXX"></label>
         <label class="pi-row" data-for="doctor"><span>Специальность</span><select name="specialty"><option value="">Выберите специальность</option></select><input name="specialtyText" placeholder="Например, терапевт" hidden></label>
         <label class="pi-row" data-for="doctor"><span>Стаж, лет</span><input name="experience" type="text" inputmode="numeric" maxlength="2" placeholder="Необязательно"></label>
         <label class="pi-row" data-for="clinic"><span>Контактное лицо</span><input name="contact" autocomplete="name" placeholder="Кто ответит на звонок"></label>
@@ -378,8 +378,8 @@
     if (nickTaken) return regErr('Этот логин уже занят', F.elements.login);
     if (pwProblem(F.elements.pw.value)) return regErr(pwProblem(F.elements.pw.value), F.elements.pw);
     if (F.elements.pw.value !== F.elements.pw2.value) return regErr('Пароли не совпадают', F.elements.pw2);
-    { const t = PH.read(F.elements.cc.value, v('tel'));
-      if (t.error === 'empty') return regErr('Укажите номер телефона', F.elements.tel);
+    // Телефона у пациентов и врачей нет: всё общение внутри платформы. У медцентра по желанию номер для связи на его странице.
+    if (role === 'clinic' && v('tel')) { const t = PH.read(F.elements.cc.value, v('tel'));
       if (t.error) return regErr('Проверьте номер телефона', F.elements.tel);
       tel = t.value; }
     if (role === 'clinic') {
@@ -417,7 +417,7 @@
     if (window.hkPushAsk) window.hkPushAsk(); // новому аккаунту уведомления и виброотклик включены сразу
     try { localStorage.setItem('hk_haptics', '1'); } catch (_) {}
     regBusy = true; $('auReg').disabled = true; let r;
-    const body = { role, login: v('login'), password: F.elements.pw.value, city: a.city, email: a.email, phone: tel, captchaId: capId || undefined, captchaAnswer: $('auCap').value.trim() || undefined };
+    const body = { role, login: v('login'), password: F.elements.pw.value, city: a.city, email: a.email, phone: tel || undefined, captchaId: capId || undefined, captchaAnswer: $('auCap').value.trim() || undefined };
     if (role === 'patient') Object.assign(body, { last: a.last, first: a.first, mid: a.mid, birth: a.birth, sex });
     else if (role === 'doctor') Object.assign(body, { last: a.last, first: a.first, mid: a.mid, birth: a.birth, specialty: spec, ...(exp ? { experience: +exp } : {}), license: v('license'), about: v('about') });
     else Object.assign(body, { clinicName: v('clinicName'), address: v('address'), contact: v('contact'), license: v('license'), about: v('about') });
@@ -435,7 +435,6 @@
       if (e === 'login_reserved') { nickState('taken'); return regErr('Это служебное слово, выберите другой логин', F.elements.login); }
       if (e === 'login_taken') { nickState('taken'); return regErr('Этот логин уже занят', F.elements.login); }
       if (e === 'email_taken') return regErr('Этот email уже зарегистрирован', F.elements.email);
-      if (e === 'phone_taken') return regErr('Этот номер телефона уже зарегистрирован', F.elements.tel);
       if (e === 'bad_birth') return regErr('Проверьте дату рождения');
       if (e === 'bad_birth_doctor') return regErr('Врач может зарегистрироваться только с 18 лет');
       if (e === 'registration_disabled') return regErr('Регистрация временно закрыта');
@@ -443,7 +442,7 @@
       return regErr(apiErr(r));
     }
     F.elements.pw.value = F.elements.pw2.value = '';
-    hap('success'); const s2 = fromMe(r.json.me, { email: a.email, tel }); saveAcct(s2); login(s2, true); toast('Добро пожаловать в HealKap'); return;
+    hap('success'); const s2 = fromMe(r.json.me, { email: a.email }); saveAcct(s2); login(s2, true); toast('Добро пожаловать в HealKap'); return;
   });
 
 

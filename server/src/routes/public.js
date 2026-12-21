@@ -86,44 +86,47 @@ export default async function (app) {
     if (!c || new Date(c.expires_at) < new Date() || !safeEqual(c.answer_hash, captchaHash(cfg.hmacKey, b.captchaId, b.captchaAnswer))) throw new HttpError(400, 'captcha_failed');
   };
 
-  // ---- Вход в приложение по SMS (пока не подключён). Новый аккаунт здесь — только пациент и только с капчей;
-  // врачи и медцентры регистрируются через анкету с проверкой модератором. ----
+  // ---- Тестовый вход по номеру (только для автотестов). SMS в HealKap нет: у пациентов и врачей нет телефона,
+  // всё общение внутри платформы. Маршруты регистрируются, только если задан HK_TEST_SMS_CODE; install.sh
+  // на боевом сервере эту переменную удаляет, поэтому там этих адресов просто нет (404). ----
   const phoneSchema = { type: 'string', pattern: PHONE_PATTERN };
-  app.post('/app/auth/sms/request', { config: { rateLimit: { max: 5, timeWindow: '1 minute' } }, schema: { body: { type: 'object', required: ['phone'], properties: { phone: phoneSchema } } } }, async () => {
-    if (!cfg.testSmsCode) throw new HttpError(501, 'sms_provider_not_configured');
-    return { ok: true };
-  });
-  app.post('/app/auth/sms/verify', {
-    config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
-    schema: { body: { type: 'object', required: ['phone', 'code'], additionalProperties: false, properties: { phone: phoneSchema, code: { type: 'string', maxLength: 10 }, role: { enum: ['patient'] }, name: { type: 'string', maxLength: 80 }, email: { type: 'string', format: 'email', maxLength: 120 }, city: { type: 'string', maxLength: 80 }, ...captchaFields } } },
-  }, async (req, reply) => {
-    if (!cfg.testSmsCode) throw new HttpError(501, 'sms_provider_not_configured');
-    if (!safeEqual(req.body.code, cfg.testSmsCode)) {
-      await audit(db, { req, action: 'app.login', reason: 'bad_code', result: 'failed' });
-      throw new HttpError(401, 'bad_code');
-    }
-    const ph = hmac(cfg.hmacKey, req.body.phone);
-    let u = (await db.query('SELECT id, status FROM users WHERE phone_hash = $1', [ph])).rows[0];
-    if (!u) {
-      // Во время обслуживания новые аккаунты не создаются.
-      const mt = (await db.query("SELECT value FROM platform_settings WHERE key = 'maintenance'")).rows[0]?.value;
-      if (mt?.enabled) throw new HttpError(503, 'maintenance', { message: mt.message || '' });
-      const am = (await db.query("SELECT value FROM platform_settings WHERE key = 'auth_methods'")).rows[0]?.value;
-      if (am && am.phoneRegistration === false) throw new HttpError(403, 'phone_registration_disabled');
-      await checkCaptcha(req.body);
-      const role = 'patient';
-      const em = req.body.email ? req.body.email.trim().toLowerCase() : null;
-      u = await tx(db, async (q) => {
-        const r = (await q.query(`INSERT INTO users(role, display_name, phone_hash, phone_enc, email_hash, email_enc, city, phone_mask, email_mask) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id, status`, [role, req.body.name || '', ph, encrypt(req.body.phone, cfg.encPublicKey, 'users.phone'), em ? hmac(cfg.hmacKey, 'email:' + em) : null, em ? encrypt(em, cfg.encPublicKey, 'users.email') : null, (req.body.city || '').trim(), maskPhone(req.body.phone), maskEmail(em)])).rows[0];
-        return r;
-      });
-    }
-    await statusGate(u);
-    const t2 = await secondStep(u.id, 'sms'); if (t2) return t2;
-    const s = await createSession(db, cfg, req, u.id, 'app');
-    reply.setCookie(APP_COOKIE, s.token, appCookie());
-    return { ok: true };
-  });
+  if (cfg.testSmsCode) {
+    app.post('/app/auth/sms/request', { config: { rateLimit: { max: 5, timeWindow: '1 minute' } }, schema: { body: { type: 'object', required: ['phone'], properties: { phone: phoneSchema } } } }, async () => {
+      if (!cfg.testSmsCode) throw new HttpError(501, 'sms_provider_not_configured');
+      return { ok: true };
+    });
+    app.post('/app/auth/sms/verify', {
+      config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+      schema: { body: { type: 'object', required: ['phone', 'code'], additionalProperties: false, properties: { phone: phoneSchema, code: { type: 'string', maxLength: 10 }, role: { enum: ['patient'] }, name: { type: 'string', maxLength: 80 }, email: { type: 'string', format: 'email', maxLength: 120 }, city: { type: 'string', maxLength: 80 }, ...captchaFields } } },
+    }, async (req, reply) => {
+      if (!cfg.testSmsCode) throw new HttpError(501, 'sms_provider_not_configured');
+      if (!safeEqual(req.body.code, cfg.testSmsCode)) {
+        await audit(db, { req, action: 'app.login', reason: 'bad_code', result: 'failed' });
+        throw new HttpError(401, 'bad_code');
+      }
+      const ph = hmac(cfg.hmacKey, req.body.phone);
+      let u = (await db.query('SELECT id, status FROM users WHERE phone_hash = $1', [ph])).rows[0];
+      if (!u) {
+        // Во время обслуживания новые аккаунты не создаются.
+        const mt = (await db.query("SELECT value FROM platform_settings WHERE key = 'maintenance'")).rows[0]?.value;
+        if (mt?.enabled) throw new HttpError(503, 'maintenance', { message: mt.message || '' });
+        const am = (await db.query("SELECT value FROM platform_settings WHERE key = 'auth_methods'")).rows[0]?.value;
+        if (am && am.phoneRegistration === false) throw new HttpError(403, 'phone_registration_disabled');
+        await checkCaptcha(req.body);
+        const role = 'patient';
+        const em = req.body.email ? req.body.email.trim().toLowerCase() : null;
+        u = await tx(db, async (q) => {
+          const r = (await q.query(`INSERT INTO users(role, display_name, phone_hash, phone_enc, email_hash, email_enc, city, phone_mask, email_mask) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id, status`, [role, req.body.name || '', ph, encrypt(req.body.phone, cfg.encPublicKey, 'users.phone'), em ? hmac(cfg.hmacKey, 'email:' + em) : null, em ? encrypt(em, cfg.encPublicKey, 'users.email') : null, (req.body.city || '').trim(), maskPhone(req.body.phone), maskEmail(em)])).rows[0];
+          return r;
+        });
+      }
+      await statusGate(u);
+      const t2 = await secondStep(u.id, 'sms'); if (t2) return t2;
+      const s = await createSession(db, cfg, req, u.id, 'app');
+      reply.setCookie(APP_COOKIE, s.token, appCookie());
+      return { ok: true };
+    });
+  }
 
   // ---- Вход в приложение по логину и паролю (пока нет SMS). Аккаунт — пациент; врачей и клиники заводит панель. ----
   // Ник: латинские буквы, цифры и _, от 3 до 16 символов, первый — буква или цифра (как у ника страницы /ник); хранится строчными.
@@ -167,11 +170,13 @@ export default async function (app) {
   app.post('/app/auth/register', {
     preHandler: csrf,
     config: { rateLimit: { max: Math.max(5, Math.floor(cfg.loginRateMax / 2)), timeWindow: '1 minute' } },   // 5 в минуту при обычных настройках
-    schema: { body: { type: 'object', required: ['login', 'password', 'city', 'email', 'phone'], additionalProperties: false, properties: {
+    schema: { body: { type: 'object', required: ['login', 'password', 'city', 'email'], additionalProperties: false, properties: {
       role: { enum: ['patient', 'doctor', 'clinic'] },
       login: loginSchema, password: pwSchema, last: nameSchema, first: nameSchema, mid: { anyOf: [nameSchema, { type: 'string', maxLength: 0 }] },
       birth: { type: 'string', format: 'date' }, sex: { enum: ['Женский', 'Мужской'] }, city: { type: 'string', minLength: 1, maxLength: 80 },
-      email: { type: 'string', format: 'email', maxLength: 120 }, phone: phoneSchema,   // телефон и почта обязательны для всех ролей
+      // Почта обязательна для всех ролей. Телефона у пациентов и врачей нет: всё общение внутри платформы.
+      // У медцентра phone — номер для связи на его странице (profiles.public_phone), а не данные аккаунта.
+      email: { type: 'string', format: 'email', maxLength: 120 }, phone: { anyOf: [phoneSchema, { type: 'string', maxLength: 0 }] },
       specialty: plain(80), experience: { type: 'integer', minimum: 0, maximum: 70 }, license: plain(80), about: text(1000),
       clinicName: anyName, address: plain(200), contact: plain(80), ...captchaFields } } },
   }, async (req, reply) => {
@@ -185,33 +190,33 @@ export default async function (app) {
       const bd = new Date(b.birth + 'T00:00:00Z'), lim = new Date(); lim.setUTCFullYear(lim.getUTCFullYear() - 14);
       if (isNaN(bd) || bd > lim || bd.getUTCFullYear() < 1900) throw new HttpError(400, 'bad_birth');
     } else if (role === 'doctor') {
-      need(b.last && b.first && b.specialty?.trim() && b.phone && b.birth, 'bad_request');
+      need(b.last && b.first && b.specialty?.trim() && b.birth, 'bad_request');
       // Врач регистрируется только с 18 лет.
       const bd = new Date(b.birth + 'T00:00:00Z'), lim = new Date(); lim.setUTCFullYear(lim.getUTCFullYear() - 18);
       if (isNaN(bd) || bd > lim || bd.getUTCFullYear() < 1900) throw new HttpError(400, 'bad_birth_doctor');
     }
-    else need(b.clinicName?.trim() && b.address?.trim() && b.phone, 'bad_request');
+    else need(b.clinicName?.trim() && b.address?.trim(), 'bad_request');
     await checkCaptcha(b);
     const em = b.email.trim().toLowerCase(), eh = hmac(cfg.hmacKey, 'email:' + em);
-    const ph = b.phone ? hmac(cfg.hmacKey, b.phone) : null;
     const pwHash = await hashPassword(b.password);
     const u = await tx(db, async (q) => {
       await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['app-register']);
       if (RESERVED.has(b.login)) throw new HttpError(400, 'login_reserved');
       if (await loginBusy(q, b.login)) throw new HttpError(409, 'login_taken');
       if ((await q.query('SELECT 1 FROM users WHERE email_hash = $1', [eh])).rows[0]) throw new HttpError(409, 'email_taken');
-      if (ph && (await q.query('SELECT 1 FROM users WHERE phone_hash = $1', [ph])).rows[0]) throw new HttpError(409, 'phone_taken');
       const name = role === 'clinic' ? b.clinicName.trim() : [b.last, b.first, b.mid].filter(Boolean).join(' ');
       const r = (await q.query(
-        `INSERT INTO users(role, status, display_name, login, pw_hash, birth, sex, city, email_hash, email_enc, phone_hash, phone_enc, email_mask, phone_mask)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING ${ME_COLS}`,
+        `INSERT INTO users(role, status, display_name, login, pw_hash, birth, sex, city, email_hash, email_enc, email_mask)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING ${ME_COLS}`,
         [role, pro ? 'pending' : 'active', name, b.login, pwHash, role !== 'clinic' ? b.birth : null, role === 'patient' ? b.sex : null, b.city.trim(),
-          eh, encrypt(em, cfg.encPublicKey, 'users.email'), ph, ph ? encrypt(b.phone, cfg.encPublicKey, 'users.phone') : null, maskEmail(em), ph ? maskPhone(b.phone) : null])).rows[0];
+          eh, encrypt(em, cfg.encPublicKey, 'users.email'), maskEmail(em)])).rows[0];
       if (pro) {
-        // «О себе» из анкеты сразу становится описанием в профиле; телефон и лицензия — только для модератора.
-        await q.query('INSERT INTO profiles(user_id, kind, specialty, experience_years, address, nick, bio) VALUES($1,$2,$3,$4,$5,$6,$7)',
-          [r.id, role, role === 'doctor' ? b.specialty.trim() : '', role === 'doctor' && Number.isInteger(b.experience) ? b.experience : null, role === 'clinic' ? b.address.trim() : '', nickAllowed(b.login) ? b.login : null, (b.about || '').trim()]);
-        const data = { name, city: b.city.trim(), phone: b.phone, email: em, ...(role === 'doctor' ? { birth: b.birth } : {}), license: (b.license || '').trim(), about: (b.about || '').trim(),
+        // «О себе» из анкеты сразу становится описанием в профиле; лицензия только для модератора.
+        // Телефон медцентра сразу становится номером для связи на его странице (видна после одобрения).
+        const pub = role === 'clinic' && b.phone ? b.phone : '';
+        await q.query('INSERT INTO profiles(user_id, kind, specialty, experience_years, address, nick, bio, public_phone) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
+          [r.id, role, role === 'doctor' ? b.specialty.trim() : '', role === 'doctor' && Number.isInteger(b.experience) ? b.experience : null, role === 'clinic' ? b.address.trim() : '', nickAllowed(b.login) ? b.login : null, (b.about || '').trim(), pub]);
+        const data = { name, city: b.city.trim(), ...(pub ? { phone: pub } : {}), email: em, ...(role === 'doctor' ? { birth: b.birth } : {}), license: (b.license || '').trim(), about: (b.about || '').trim(),
           ...(role === 'doctor' ? { specialty: b.specialty.trim(), experience: b.experience ?? null } : { address: b.address.trim(), contact: (b.contact || '').trim() }) };
         await q.query('INSERT INTO registration_requests(user_id, role, data) VALUES($1,$2,$3)', [r.id, role, JSON.stringify(data)]);
       }

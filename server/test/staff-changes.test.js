@@ -79,7 +79,7 @@ test('супер админ меняет своё фото сразу; имя с
 });
 
 test('создание аккаунта супер админом: имя без разметки', async () => {
-  const base = { role: 'patient', phone: '+37491000111', email: 'nm1@example.com', reason: 'Проверка имени' };
+  const base = { role: 'patient', email: 'nm1@example.com', reason: 'Проверка имени' };
   assert.equal((await S.owner.post('/api/panel/accounts', { ...base, name: '<b>X</b>' })).status, 400);
   assert.equal((await S.owner.post('/api/panel/accounts', { ...base, name: 'Ok', city: '{x}' })).status, 400);
   const ok = await S.owner.post('/api/panel/accounts', { ...base, name: "Anna O'Neil", city: '' });

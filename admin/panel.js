@@ -739,24 +739,27 @@ async function pgAccounts(el) {
     }
     await modal((close) => [h('h2', {}, a.display_name || 'Аккаунт'), ...rows, h('div', { class: 'acc-actions' }, ...btns, h('button', { class: 'btn', onclick: () => close(true) }, 'Закрыть'))]);
   };
-  el.append(searchBox('ФИО, ID, телефон или почта', (v) => { f.q = v; load(); }));
+  el.append(searchBox('ФИО, ID или почта', (v) => { f.q = v; load(); }));
   el.append(chips([['', 'Все'], ['doctor', 'Врачи'], ['patient', 'Пациенты'], ['clinic', 'Медцентры']], f.kind, (k) => { f.kind = k; el.querySelectorAll('.tabsub:not(.pages) .chip').forEach((c, i) => c.classList.toggle('on', ['', 'doctor', 'patient', 'clinic'][i] === k)); load(); }));
   el.append(out);
   if (own(state.me)) el.append(h('button', { class: 'btn block', onclick: async () => {
     const role = h('select', {}, [['patient', 'Пациент'], ['doctor', 'Врач'], ['clinic', 'Медцентр']].map(([v, t]) => h('option', { value: v }, t)));
-    const name = h('input', { type: 'text', maxlength: 80, placeholder: 'Имя или название' }), phone = h('input', { type: 'tel', inputmode: 'tel' }), cc = ccPhone(ccSelect(), phone), email = h('input', { type: 'email', inputmode: 'email', autocapitalize: 'none', spellcheck: 'false', placeholder: 'name@example.com' }), spec = h('input', { type: 'text', maxlength: 80, placeholder: 'Специальность (для врача)' });
-    const v = await formModal('Создать аккаунт', [field('Роль', role), field('Имя', name), field('Код страны', cc), field('Телефон', phone), field('Почта', email), field('Специальность', spec)], 'Далее', () => {
+    const name = h('input', { type: 'text', maxlength: 80, placeholder: 'Имя или название' }), phone = h('input', { type: 'tel', inputmode: 'tel', placeholder: 'Необязательно' }), cc = ccPhone(ccSelect(), phone), email = h('input', { type: 'email', inputmode: 'email', autocapitalize: 'none', spellcheck: 'false', placeholder: 'name@example.com' }), spec = h('input', { type: 'text', maxlength: 80, placeholder: 'Специальность (для врача)' });
+    // Почта обязательна у всех. Телефона у аккаунтов нет: у медцентра по желанию номер для связи на его странице.
+    const fCc = field('Код страны', cc), fPhone = field('Телефон для пациентов', phone), fSpec = field('Специальность', spec);
+    const byRole = () => { const r = role.value; fCc.hidden = fPhone.hidden = r !== 'clinic'; fSpec.hidden = r !== 'doctor'; };
+    role.addEventListener('change', byRole); byRole();
+    const v = await formModal('Создать аккаунт', [field('Роль', role), field('Имя', name), field('Почта', email), fSpec, fCc, fPhone], 'Далее', () => {
       if (name.value.trim().length < 2) throw new Error('Укажите имя');
-      // Телефон и почта обязательны у всех аккаунтов.
-      const t = PH.read(cc.value, phone.value); if (t.error === 'empty') throw new Error('Укажите телефон'); if (t.error) throw new Error('Проверьте телефон');
       const em = email.value.trim(); if (!em) throw new Error('Укажите почту'); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) throw new Error('Проверьте почту');
-      return { role: role.value, name: name.value.trim(), phone: t.value, email: em, specialty: spec.value.trim() || undefined }; });
+      let tel; if (role.value === 'clinic' && phone.value.trim()) { const t = PH.read(cc.value, phone.value); if (t.error) throw new Error('Проверьте телефон'); tel = t.value; }
+      return { role: role.value, name: name.value.trim(), email: em, phone: tel, specialty: role.value === 'doctor' ? spec.value.trim() || undefined : undefined }; });
     if (!v) return; const reason = await askReason('Создание аккаунта', v.name); if (reason) act(() => api('POST', '/accounts', { ...v, reason }), 'Аккаунт создан').then(load);
   } }, '+ Создать аккаунт'));
   load();
 }
 
-// ---- Изменить данные аккаунта (владелец и админ с правом «Аккаунты»): логин, ФИО, дата рождения, пол, город, телефон, почта, фото ----
+// ---- Изменить данные аккаунта (владелец и админ с правом «Аккаунты»): ФИО, дата рождения, пол, город, почта, фото ----
 // Сами люди меняют эти данные только через модерацию, а дату рождения — никогда; здесь изменения применяются сразу.
 async function editAccountData(a) {
   const d = await act(() => api('GET', `/accounts/${a.id}/data`)); if (!d) return false;
@@ -764,10 +767,7 @@ async function editAccountData(a) {
   const name = inp({ maxlength: 120, value: d.name || '' }), city = inp({ maxlength: 80, value: d.city || '' });
   const birth = h('input', { type: 'date', value: d.birth || '' });
   const sex = h('select', {}, h('option', { value: '' }, 'Не указан'), ...['Женский', 'Мужской'].map((v) => h('option', { value: v, selected: d.sex === v }, v)));
-  // Телефон и почта зашифрованы: видна только маска, как у Apple (+374 99 *** *09, a***m@example.com).
-  const phone = inp({ inputmode: 'tel', placeholder: d.phone_mask || (d.has_phone ? 'указан' : '') });
-  if (d.phone_mask) phone.dataset.mask = '1';
-  const cc = ccPhone(ccSelect((PH.split(d.phone_mask || '') || {}).iso || 'AM'), phone);
+  // Почта зашифрована: видна только маска, как у Apple (a***m@example.com). Телефона у аккаунтов нет.
   const email = inp({ type: 'email', inputmode: 'email', autocapitalize: 'none', spellcheck: 'false', placeholder: d.email_mask || (d.has_email ? 'указана' : 'name@example.com') });
   let photo = null;
   const ava = avatarNode(d.photo ? API + d.photo : null, d.name, 'avatar pv-ava');
@@ -777,16 +777,15 @@ async function editAccountData(a) {
   } });
   const photoRow = h('div', { class: 'row', style: 'gap:10px;align-items:center;margin:6px 0 10px' }, ava, file,
     h('button', { class: 'btn sm', type: 'button', onclick: () => file.click() }, 'Заменить фото'));
-  const nodes = [h('p', { class: 'muted' }, `${ROLE_RU[d.role]}. Изменения применяются сразу, без модерации. Фото можно заменить, удалить нельзя. Если оставить телефон и почту пустыми, они не изменятся. Ник меняет только сам владелец аккаунта.`), photoRow,
+  const nodes = [h('p', { class: 'muted' }, `${ROLE_RU[d.role]}. Изменения применяются сразу, без модерации. Фото можно заменить, удалить нельзя. Если оставить почту пустой, она не изменится. Ник меняет только сам владелец аккаунта.`), photoRow,
     field(d.role === 'clinic' ? 'Название' : 'ФИО', name), d.role !== 'clinic' ? field('Дата рождения', birth) : null, d.role === 'patient' ? field('Пол', sex) : null,
-    field('Город', city), field('Код страны', cc), field('Телефон', phone), field('Почта', email)].filter(Boolean);
+    field('Город', city), field('Почта', email)].filter(Boolean);
   const v = await formModal('Изменить данные', nodes, 'Далее', () => {
     const b = {};
     if (name.value.trim() && name.value.trim() !== d.name) { if (name.value.trim().length < 2) throw new Error('Имя слишком короткое'); b.name = name.value.trim(); }
     if (city.value.trim() && city.value.trim() !== d.city) b.city = city.value.trim();
     if (d.role !== 'clinic' && birth.value && birth.value !== d.birth) b.birth = birth.value;
     if (d.role === 'patient' && sex.value && sex.value !== d.sex) b.sex = sex.value;
-    if (phone.value.trim()) { const t = PH.read(cc.value, phone.value); if (t.error) throw new Error('Проверьте телефон'); b.phone = t.value; }
     if (email.value.trim()) { if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim())) throw new Error('Проверьте почту'); b.email = email.value.trim(); }
     if (photo) b.photo = photo;
     if (!Object.keys(b).length) throw new Error('Вы ничего не изменили');
@@ -1131,7 +1130,7 @@ async function pgRecords(el) {
         h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Отмена записи', 'Запись будет отменена. Пациенту и врачу уйдёт уведомление (после подключения приложения).', { danger: true, okLabel: 'Отменить запись' }); if (reason) act(() => api('POST', `/records/${r.id}/cancel`, { reason }), 'Запись отменена').then(load); } }, 'Отменить')) : null))) : h('p', { class: 'muted' }, 'Записей нет'));
   };
   el.append(note('Здесь только факт приёма: кто, когда, тип и статус. Чаты, файлы и медданные панели недоступны.'));
-  el.append(searchBox('ФИО, ID, телефон или почта', (v) => { f.q = v; load(); }));
+  el.append(searchBox('ФИО, ID или почта', (v) => { f.q = v; load(); }));
   const bar = chips(CH, f.chip, (k) => { f.chip = k; bar.querySelectorAll('.chip').forEach((c, i) => c.classList.toggle('on', CH[i][0] === k)); load(); }); el.append(bar, out);
   el.append(h('button', { class: 'btn block', onclick: async () => {
     const pick = (role, label) => { const q = h('input', { type: 'search', placeholder: label + ': поиск' }), sel = h('select', {}); const fill = async () => { const r = await api('GET', `/records/participants?role=${role}&q=${encodeURIComponent(q.value)}`); sel.replaceChildren(...r.map((x) => h('option', { value: x.id }, x.display_name))); }; q.addEventListener('input', fill); fill(); return { q, sel }; };
@@ -1152,7 +1151,7 @@ async function pgLicenses(el) {
       l.status === 'pending' ? h('div', { class: 'row two' }, h('button', { class: 'btn primary', onclick: async () => { const r = await askReason('Одобрить документ', l.holder_name); if (r) act(() => api('POST', `/licenses/${l.id}/review`, { decision: 'approve', reason: r }), 'Одобрено').then(load); } }, 'Одобрить'), h('button', { class: 'btn', onclick: async () => { const r = await askReason('Отклонить документ', l.holder_name, { danger: true, okLabel: 'Отклонить' }); if (r) act(() => api('POST', `/licenses/${l.id}/review`, { decision: 'reject', reason: r }), 'Отклонено').then(load); } }, 'Отклонить')) : null))) : h('p', { class: 'muted' }, 'Документов нет'));
   };
   el.append(note('Хранятся только реквизиты документа: владелец, тип, номер и срок. Сканы и файлы не хранятся.'));
-  el.append(searchBox('ФИО, ID, телефон или почта', (v) => { f.q = v; load(); }));
+  el.append(searchBox('ФИО, ID или почта', (v) => { f.q = v; load(); }));
   const bar = chips(CH, f.s, (k) => { f.s = k; bar.querySelectorAll('.chip').forEach((c, i) => c.classList.toggle('on', CH[i][0] === k)); load(); }); el.append(bar, out);
   el.append(h('button', { class: 'btn block', onclick: async () => {
     const holder = h('input', { type: 'text', maxlength: 120, placeholder: 'Врач или организация' }), type = h('input', { type: 'text', maxlength: 80, placeholder: 'Медицинская лицензия' }), num = h('input', { type: 'text', maxlength: 60, placeholder: '123-456789' }), till = h('input', { type: 'date' });
@@ -1716,7 +1715,7 @@ function hkAudience({ person = null, onSwitch = null, allHint = 'Все акти
       }
       audExtra.replaceChildren(...nodes, countEl); refreshCount();
     } else if (st.audience === 'users') {
-      const box = searchBox('ФИО, ID, телефон или почта', async (q) => {
+      const box = searchBox('ФИО, ID или почта', async (q) => {
         if (!q) { found.replaceChildren(); return; }
         const r = await act(() => api('GET', '/hk/recipients?q=' + encodeURIComponent(q))) || [];
         found.replaceChildren(...(r.length ? r.map((p) => h('button', { class: 'chip', onclick: () => { if (st.people.size >= 500) return toast('Не больше 500 получателей'); st.people.set(p.id, p); drawPeople(); } }, `${p.name || 'Без имени'} · ${ROLE_RU[p.role] || p.role}${p.city ? ' · ' + p.city : ''}`)) : [h('p', { class: 'muted' }, 'Никого не найдено. Телефон вводите полностью, с «+».')]));

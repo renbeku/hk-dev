@@ -20,7 +20,7 @@ before(async () => {
 });
 after(async () => { await app.close(); await db.end(); });
 
-const base = { password: 'Secret12', city: 'Ереван', phone: '+37499555000' };
+const base = { password: 'Secret12', city: 'Ереван' };   // телефона у пациентов и врачей нет
 const doctor = (over = {}) => ({ ...base, role: 'doctor', login: 'dr_house', email: 'dr@example.com', last: 'House', first: 'Greg', mid: '', specialty: 'Терапевт', experience: 12, license: 'AM-123', about: 'Терапия', birth: '1980-04-02', ...over });
 const clinic = (over = {}) => ({ ...base, role: 'clinic', login: 'med_city', email: 'clinic@example.com', phone: '+37499555001', clinicName: 'Мед Сити', address: 'Абовяна 1', contact: 'Анна', ...over });
 
@@ -59,9 +59,8 @@ test('врач: заявка на проверке, войти нельзя; о�
   assert.equal((await new Client(app).post('/api/app/auth/register', doctor({ email: 'x@example.com' }))).json.error, 'login_taken');
   assert.equal((await new Client(app).post('/api/app/auth/register', doctor({ login: 'dr_nospec', email: 'y@example.com', specialty: '' }))).status, 400, 'специальность обязательна');
   const young = new Date(); young.setFullYear(young.getFullYear() - 17);
-  assert.equal((await new Client(app).post('/api/app/auth/register', doctor({ login: 'dr_young', email: 'yo@example.com', phone: '+37499555066', birth: young.toISOString().slice(0, 10) }))).json.error, 'bad_birth_doctor', 'врач — только с 18 лет');
-  assert.equal((await new Client(app).post('/api/app/auth/register', doctor({ login: 'dr_nobirth', email: 'nb@example.com', phone: '+37499555065', birth: undefined }))).status, 400, 'дата рождения врача обязательна');
-  assert.equal((await new Client(app).post('/api/app/auth/register', doctor({ login: 'dr_nophone', email: 'z@example.com', phone: '' }))).status, 400, 'телефон обязателен');
+  assert.equal((await new Client(app).post('/api/app/auth/register', doctor({ login: 'dr_young', email: 'yo@example.com', birth: young.toISOString().slice(0, 10) }))).json.error, 'bad_birth_doctor', 'врач — только с 18 лет');
+  assert.equal((await new Client(app).post('/api/app/auth/register', doctor({ login: 'dr_nobirth', email: 'nb@example.com', birth: undefined }))).status, 400, 'дата рождения врача обязательна');
 
   // Счётчики и список у модератора; админ без права проверки не видит
   assert.equal((await S.owner.get('/api/panel/dashboard')).json.pendingRegistrations, 1);
@@ -70,7 +69,7 @@ test('врач: заявка на проверке, войти нельзя; о�
   const list = (await S.mod.get('/api/panel/registrations?status=pending')).json;
   assert.equal(list.length, 1);
   assert.equal(list[0].id, u.id); assert.equal(list[0].login, 'dr_house');
-  assert.deepEqual(list[0].data, { name: 'House Greg', city: 'Ереван', phone: '+37499555000', email: 'dr@example.com', birth: '1980-04-02', license: 'AM-123', about: 'Терапия', specialty: 'Терапевт', experience: 12 });
+  assert.deepEqual(list[0].data, { name: 'House Greg', city: 'Ереван', email: 'dr@example.com', birth: '1980-04-02', license: 'AM-123', about: 'Терапия', specialty: 'Терапевт', experience: 12 });
 
   assert.equal((await S.mod.post(`/api/panel/registrations/${u.id}/approve`, {})).status, 200);
   assert.equal((await S.mod.post(`/api/panel/registrations/${u.id}/approve`, {})).status, 404, 'повторно не одобряется');
@@ -134,7 +133,7 @@ test('поиск в приложении: одобренные врачи и м�
   await pat.post('/api/app/auth/login', { login: 'pat_one', password: 'Secret12' });
   assert.equal((await new Client(app).get('/api/app/directory')).status, 401, 'только для вошедших');
   // ещё одна заявка, пока не одобренная
-  assert.equal((await new Client(app).post('/api/app/auth/register', doctor({ login: 'dr_wait', email: 'wait@example.com', phone: '+37499555077' }))).json.pending, true);
+  assert.equal((await new Client(app).post('/api/app/auth/register', doctor({ login: 'dr_wait', email: 'wait@example.com' }))).json.pending, true);
   const list = (await pat.get('/api/app/directory')).json;
   const by = Object.fromEntries(list.map((x) => [x.nick === 'manual_nick' ? 'med_city' : x.nick, x]));   // у медцентра ник поменян в тесте выше
   assert.ok(by.dr_house, 'одобренный врач в списке'); assert.ok(by.med_city, 'одобренный медцентр в списке');
@@ -199,7 +198,7 @@ test('данные врача меняются только через моде�
 
 test('владелец и админ с правом «Аккаунты» меняют данные аккаунта сразу, без модерации, кроме ника', async () => {
   const pat = new Client(app);
-  await pat.post('/api/app/auth/register', { login: 'pat_edit', password: 'Secret12', last: 'Sargsyan', first: 'Ani', mid: '', birth: '1995-03-04', sex: 'Женский', city: 'Ереван', email: 'ani@example.com', phone: '+37477100101' });
+  await pat.post('/api/app/auth/register', { login: 'pat_edit', password: 'Secret12', last: 'Sargsyan', first: 'Ani', mid: '', birth: '1995-03-04', sex: 'Женский', city: 'Ереван', email: 'ani@example.com' });
   const id = (await db.query(`SELECT id FROM users WHERE login = 'pat_edit'`)).rows[0].id;
   assert.equal((await S.owner.post(`/api/panel/accounts/${id}/edit`, { name: 'X Y' })).status, 400, 'нужна причина');
   const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da6364f8ff3f0300050001ff0ad1a3b50000000049454e44ae426082', 'hex');
@@ -212,11 +211,11 @@ test('владелец и админ с правом «Аккаунты» мен
   assert.equal(d.birth, '1994-02-03'); assert.equal(d.has_email, true); assert.ok(d.photo);
   assert.equal((await S.owner.post(`/api/panel/accounts/${id}/edit`, { birth: '2999-01-01', reason: 'Проверка даты' })).json.error, 'bad_birth');
   assert.equal((await S.owner.post(`/api/panel/accounts/${id}/edit`, { removePhoto: true, reason: 'Фото не по правилам' })).status, 400, 'удалить фото нельзя');
-  // маски телефона и почты как у Apple
+  // маска почты как у Apple; телефона у аккаунтов нет, задать его нельзя
   assert.equal(d.email_mask, 'a***a@example.com');
-  assert.equal((await S.owner.post(`/api/panel/accounts/${id}/edit`, { phone: '+37499123409', reason: 'Новый номер' })).status, 200);
+  assert.equal((await S.owner.post(`/api/panel/accounts/${id}/edit`, { phone: '+37499123409', reason: 'Новый номер' })).status, 400, 'телефона у аккаунтов нет');
   const me2 = (await pat.get('/api/app/me')).json;
-  assert.equal(me2.phoneMask, '+374 99 *** *09'); assert.equal(me2.emailMask, 'a***a@example.com');
+  assert.equal(me2.phoneMask, null); assert.equal(me2.emailMask, 'a***a@example.com');
   // логин (ник) администрация не меняет: поле отклоняется, ник прежний
   assert.equal((await S.owner.post(`/api/panel/accounts/${id}/edit`, { login: 'anna_s', reason: 'Смена логина' })).status, 400);
   assert.equal((await pat.get('/api/app/me')).json.login, 'pat_edit');
@@ -246,16 +245,25 @@ test('врач меняет основную специальность и до�
   assert.equal((await P.post('/api/app/me/profile-change', { specialties: ['Кардиолог'] })).json.error, 'doctor_only');
 });
 
-test('телефон и почта обязательны для пациента, врача и медцентра: в приложении и при создании аккаунта в панели', async () => {
-  const pat = (over) => ({ login: 'need_both', password: 'Secret12', last: 'Need', first: 'Both', mid: '', birth: '1990-01-01', sex: 'Мужской', city: 'Ереван', email: 'need@example.com', phone: '+37477700001', ...over });
-  assert.equal((await new Client(app).post('/api/app/auth/register', pat({ phone: '' }))).status, 400, 'пациент без телефона');
-  assert.equal((await new Client(app).post('/api/app/auth/register', pat({ phone: undefined }))).status, 400, 'пациент без телефона');
+test('телефона у пациентов и врачей нет, почта обязательна; у медцентра номер для связи на его странице', async () => {
+  const pat = (over) => ({ login: 'no_phone', password: 'Secret12', last: 'No', first: 'Phone', mid: '', birth: '1990-01-01', sex: 'Мужской', city: 'Ереван', email: 'nophone@example.com', ...over });
   assert.equal((await new Client(app).post('/api/app/auth/register', pat({ email: undefined }))).status, 400, 'пациент без почты');
-  assert.equal((await new Client(app).post('/api/app/auth/register', clinic({ login: 'med_noemail', email: undefined, phone: '+37477700002' }))).status, 400, 'медцентр без почты');
+  // старое приложение ещё присылает телефон: принимается, но не сохраняется
+  assert.equal((await new Client(app).post('/api/app/auth/register', pat({ phone: '+37477700001' }))).status, 200);
+  const row = (await db.query(`SELECT phone_hash, phone_enc, phone_mask FROM users WHERE login = 'no_phone'`)).rows[0];
+  assert.deepEqual(row, { phone_hash: null, phone_enc: null, phone_mask: null }, 'телефон пациента не сохранён');
+  assert.equal((await new Client(app).post('/api/app/auth/register', clinic({ login: 'med_noemail', email: undefined }))).status, 400, 'медцентр без почты');
+  // медцентр: телефон становится номером для связи на странице, а не данными аккаунта
+  assert.equal((await new Client(app).post('/api/app/auth/register', clinic({ login: 'med_tel', email: 'medtel@example.com', clinicName: 'Мед Тел', phone: '+37477700002' }))).json.pending, true);
+  const mc = (await db.query(`SELECT u.phone_hash, p.public_phone FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.login = 'med_tel'`)).rows[0];
+  assert.deepEqual(mc, { phone_hash: null, public_phone: '+37477700002' });
+  // панель: почта обязательна у всех, телефон только номер для связи медцентра
   for (const role of ['patient', 'doctor', 'clinic']) {
-    assert.equal((await S.owner.post('/api/panel/accounts', { role, name: 'Без Телефона', email: `np_${role}@example.com`, reason: 'Проверка' })).status, 400, role + ' без телефона');
-    assert.equal((await S.owner.post('/api/panel/accounts', { role, name: 'Без Почты', phone: '+37477700010', reason: 'Проверка' })).status, 400, role + ' без почты');
+    assert.equal((await S.owner.post('/api/panel/accounts', { role, name: 'Без Почты', reason: 'Проверка' })).status, 400, role + ' без почты');
+    assert.equal((await S.owner.post('/api/panel/accounts', { role, name: 'Без Телефона', email: `np_${role}@example.com`, reason: 'Проверка' })).status, 200, role + ' без телефона');
   }
-  assert.equal((await S.owner.post('/api/panel/accounts', { role: 'patient', name: 'С Данными', phone: '+37477700011', email: 'both@example.com', reason: 'Проверка' })).status, 200);
-  assert.equal((await S.owner.post('/api/panel/accounts', { role: 'patient', name: 'Та Же Почта', phone: '+37477700012', email: 'BOTH@example.com', reason: 'Проверка' })).json.error, 'email_taken');
+  assert.equal((await S.owner.post('/api/panel/accounts', { role: 'doctor', name: 'Врач С Номером', phone: '+37477700011', email: 'dtel@example.com', reason: 'Проверка' })).json.error, 'phone_clinic_only');
+  const cl = (await S.owner.post('/api/panel/accounts', { role: 'clinic', name: 'Центр С Номером', phone: '+37477700012', email: 'ctel@example.com', reason: 'Проверка' })).json.id;
+  assert.equal((await db.query('SELECT public_phone FROM profiles WHERE user_id = $1', [cl])).rows[0].public_phone, '+37477700012');
+  assert.equal((await S.owner.post('/api/panel/accounts', { role: 'patient', name: 'Та Же Почта', email: 'NP_patient@example.com', reason: 'Проверка' })).json.error, 'email_taken');
 });

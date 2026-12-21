@@ -25,13 +25,26 @@ test('шаблон номера: код страны и длина номера'
   assert.equal(maskPhone('+995555123456'), '+995 55 *** *56');
 });
 
-test('регистрация с номером другой страны; неверный номер отклоняется; маска с кодом страны', async () => {
+test('медцентр с номером другой страны: неверный номер отклоняется, верный становится номером для связи на странице', async () => {
   const c = new Client(app);
-  const base = { role: 'patient', password: 'Secret12', last: 'Ivanov', first: 'Ivan', mid: '', birth: '1990-06-05', sex: 'Мужской', city: 'Ереван' };
-  assert.equal((await c.post('/api/app/auth/register', { ...base, login: 'ru_user', email: 'ru@example.com', phone: '+7916123456' })).status, 400);
-  const r = await c.post('/api/app/auth/register', { ...base, login: 'ru_user', email: 'ru@example.com', phone: '+79161234567' });
-  assert.equal(r.status, 200);
-  assert.equal(r.json.me.phoneMask, '+7 91 *** *67');
-  const again = await new Client(app).post('/api/app/auth/register', { ...base, login: 'ru_user2', email: 'ru2@example.com', phone: '+79161234567' });
-  assert.equal(again.status, 409);
+  const base = { role: 'clinic', password: 'Secret12', city: 'Ереван', clinicName: 'Мед Ру', address: 'Абовяна 2' };
+  assert.equal((await c.post('/api/app/auth/register', { ...base, login: 'ru_clinic', email: 'ru@example.com', phone: '+7916123456' })).status, 400);
+  const r = await c.post('/api/app/auth/register', { ...base, login: 'ru_clinic', email: 'ru@example.com', phone: '+79161234567' });
+  assert.equal(r.status, 200); assert.equal(r.json.pending, true);
+  const row = (await db.query(`SELECT u.phone_hash, p.public_phone FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.login = 'ru_clinic'`)).rows[0];
+  assert.deepEqual(row, { phone_hash: null, public_phone: '+79161234567' }, 'номер на странице, не в аккаунте');
+  // пациент с номером: номер не сохраняется
+  const p = await new Client(app).post('/api/app/auth/register', { role: 'patient', password: 'Secret12', last: 'Ivanov', first: 'Ivan', mid: '', birth: '1990-06-05', sex: 'Мужской', city: 'Ереван', login: 'ru_user', email: 'ru2@example.com', phone: '+79161234567' });
+  assert.equal(p.status, 200); assert.equal(p.json.me.phoneMask, null);
+});
+
+test('миграция 053: сохранённые раньше телефоны пациентов и врачей удаляются, номер медцентра на странице остаётся', async () => {
+  const mk = async (role, login) => (await db.query(`INSERT INTO users(role, login, display_name, phone_hash, phone_enc, phone_mask) VALUES($1,$2,'X','h_'||$2,'enc','+374 77 *** *01') RETURNING id`, [role, login])).rows[0].id;
+  const pat = await mk('patient', 'mig_pat'), doc = await mk('doctor', 'mig_doc'), cl = await mk('clinic', 'mig_cl');
+  await db.query(`INSERT INTO profiles(user_id, kind, public_phone) VALUES($1,'doctor','+37477000001'),($2,'clinic','+37477000002')`, [doc, cl]);
+  await db.query(readFileSync(new URL('../migrations/053_no_account_phones.sql', import.meta.url), 'utf8'));
+  const u = (await db.query(`SELECT count(*)::int n FROM users WHERE id = ANY($1) AND (phone_hash IS NOT NULL OR phone_enc IS NOT NULL OR phone_mask IS NOT NULL)`, [[pat, doc, cl]])).rows[0].n;
+  assert.equal(u, 0, 'телефоны аккаунтов удалены');
+  const p = (await db.query('SELECT kind, public_phone FROM profiles WHERE user_id = ANY($1) ORDER BY kind', [[doc, cl]])).rows;
+  assert.deepEqual(p, [{ kind: 'clinic', public_phone: '+37477000002' }, { kind: 'doctor', public_phone: '' }]);
 });
