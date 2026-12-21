@@ -2218,3 +2218,22 @@ html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#
 @media (prefers-reduced-motion:reduce){.hk-legal,.hk-legal .lg-card,.hk-legal.closing,.hk-legal.closing .lg-card{animation-duration:.01s}}
 /* ссылка на политику в согласии при регистрации — та же кнопка data-legal, что открывает шторку legal.js */
 .au-agree button[data-legal]{color:var(--hk-accent);background:none;border:0;padding:0;font:inherit;font-weight:500}
+/* переписка пациентов: запрос, ожидание, блокировка (messenger.js peerBanner / peerUi) */
+#messages .m-req{display:flex;flex-direction:column;align-items:center;gap:4PX;max-width:320PX;margin:14PX auto 6PX;padding:14PX 16PX;border-radius:20PX;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1PX rgba(255,255,255,.12);text-align:center}
+#messages .m-req b{font-size:15PX;font-weight:700;color:#fff}
+#messages .m-req small{font-size:12.5PX;line-height:1.4;color:rgba(255,255,255,.62)}
+#messages .m-req-btns{display:flex;flex-direction:column;gap:8PX;width:100%;margin-top:10PX}
+#messages .m-req-btns .st-btn{width:100%;height:44PX;margin:0}
+#screen-chat.peer-lock .composer,#screen-chat.peer-lock .reply-bar,#screen-chat.peer-nocall .call-pill,#screen-chat.peer-text #attachBtn{display:none}
+.chat-item .ci-req{flex:none;margin-right:6PX;padding:1PX 8PX;border-radius:999PX;background:var(--hk-accent);color:#fff;font-size:11PX;font-style:normal;font-weight:700;line-height:18PX}
+.nick-hit .doc-rate{color:var(--hk-accent)}
+/* шторка собеседника-пациента: фото, ник, «Заблокировать», «Пожаловаться» */
+#sheet .pp-card{display:flex;flex-direction:column;align-items:center;gap:6PX;padding:8PX 0 16PX;text-align:center}
+#sheet .pp-ava{width:84PX;height:84PX;border-radius:50%;overflow:hidden;display:grid;place-items:center}
+#sheet .pp-ava>*{width:100%;height:100%;object-fit:cover;font-size:28PX}
+#sheet .pp-card b{font-size:18PX;color:#fff}
+#sheet .pp-card small{color:rgba(255,255,255,.6)}
+#sheet .sh-acts{display:flex;flex-direction:column;gap:8PX}
+#sheet .sh-acts .st-btn{margin:0}
+#sheet .bl-ava{overflow:hidden;border-radius:50%}
+#sheet .bl-ava img{width:100%;height:100%;object-fit:cover}

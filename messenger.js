@@ -125,9 +125,83 @@
     return d;
   };
   const ERR = { e2ee_restore: 'Сначала откройте ключ переписки на этом устройстве', enc_required: 'Собеседник ещё не включил шифрование', e2ee_error: 'Не удалось зашифровать. Проверьте интернет', reply_not_in_plan: 'Ответы пациентам недоступны на вашем тарифе', peer_unavailable: 'Собеседник сейчас недоступен',
-    recipient_not_found: 'Этот врач сейчас недоступен для переписки', bad_media: 'Такой файл отправить нельзя', unauthorized: 'Войдите в аккаунт' };
+    recipient_not_found: 'Этот собеседник сейчас недоступен для переписки', blocked: 'Переписка недоступна: один из вас заблокировал другого',
+    request_pending: 'Пока собеседник не принял запрос, можно отправить одно текстовое сообщение', bad_media: 'Такой файл отправить нельзя', unauthorized: 'Войдите в аккаунт' };
   const errText = e => ERR[e.code] || (e.status === 413 ? 'Файл слишком большой' : 'Не удалось отправить. Проверьте интернет');
   const srvLogged = () => { try { return String(JSON.parse(localStorage.getItem('hk_session')) || '').startsWith('@'); } catch { return false; } };
+
+  // Переписка пациентов: request — мне прислали запрос, pending — я жду, пока собеседник примет, blocked — я заблокировал(а).
+  // Возвращает true, если что-то поменялось.
+  function peerState(c, r) {
+    const k0 = [c.kind, c.request, c.pending, c.blocked].join();
+    c.kind = r.kind || 'care'; c.request = !!r.request; c.pending = !!r.pending; c.blocked = !!r.blocked;
+    return k0 !== [c.kind, c.request, c.pending, c.blocked].join();
+  }
+  // Поле ввода и звонки в переписке пациентов: до принятия запроса — только одно текстовое сообщение, без звонков.
+  function peerUi(c) {
+    const sc = $('screen-chat'), sentOne = c.pending && c.msgs.some(m => m.me);
+    sc.classList.toggle('peer-lock', !!(c.blocked || sentOne));
+    sc.classList.toggle('peer-nocall', !!(c.blocked || c.request || c.pending));
+    sc.classList.toggle('peer-text', !!(c.pending && !sentOne));
+  }
+  const peerNick = c => { const d = who(c.doc); return d && d.nick ? '@' + d.nick : d ? d.short : ''; };
+  function peerBanner(c) {
+    if (c.blocked) return `<div class="m-req"><b>Вы заблокировали ${peerNick(c)}</b><small>Этот пользователь не может вам писать и звонить</small><div class="m-req-btns"><button type="button" class="st-btn" data-peer-act="unblock">Разблокировать</button></div></div>`;
+    if (c.request) return `<div class="m-req"><b>${peerNick(c)} хочет начать переписку</b><small>Имя станет видно, когда вы примете запрос. До этого вам видны только ник и фото</small>
+      <div class="m-req-btns"><button type="button" class="st-btn st-blue" data-peer-act="accept">Принять</button><button type="button" class="st-btn" data-peer-act="decline">Отклонить</button><button type="button" class="st-btn st-red" data-peer-act="block">Заблокировать</button></div></div>`;
+    if (c.pending) return c.msgs.some(m => m.me)
+      ? '<div class="m-req"><b>Запрос отправлен</b><small>Писать дальше и звонить можно, когда собеседник примет запрос. Тогда вы увидите имена друг друга</small></div>'
+      : '<div class="m-req"><b>Новая переписка</b><small>Первое сообщение станет запросом. Пока собеседник не примет его, вы видите только ники и фото друг друга</small></div>';
+    return '';
+  }
+  async function peerAct(a) {
+    const c = active; if (!c || !c.sid) return;
+    const uid = peerOf(c);
+    try {
+      if (a === 'accept') { await srvApi('POST', `/app/chats/${c.sid}/accept`, {}); toast('Запрос принят'); }
+      if (a === 'decline') { await srvApi('POST', `/app/chats/${c.sid}/decline`, {}); toast('Запрос отклонён'); chats.splice(chats.indexOf(c), 1); show('chats'); renderList(); return; }
+      if (a === 'block') { await srvApi('POST', '/app/blocks', { userId: uid }); toast('Пользователь заблокирован'); }
+      if (a === 'unblock') { await srvApi('DELETE', `/app/blocks/${uid}`); toast('Пользователь разблокирован'); }
+      if (a === 'report') { await srvApi('POST', '/app/complaints', { targetType: 'user', targetId: uid, text: 'Жалоба на собеседника в переписке' }); toast('Жалоба отправлена модератору'); }
+    } catch (e) { toast(errText(e)); return; }
+    if ($('sheet').classList.contains('open')) $('shClose').click();
+    await fetchMsgs(c, false).catch(() => {}); await loadChats();
+    if (active === c && current === 'chat') { headName(c); renderChat(false); }
+  }
+  const headName = c => { const d = who(c.doc); if (!d) return; $('chatName').innerHTML = `${esc(d.short)} ${badgeOf(d)}`; headStatus(c); };
+  // Собеседник не из каталога (пациент): шторка с ником, фото, блокировкой и жалобой.
+  function peerSheet(c) {
+    const d = who(c.doc); if (!d) return;
+    window.openSheet(d.short, `<div class="pp-card"><span class="pp-ava">${avaOf(d)}</span><b>${d.short}</b>${d.nick && d.full !== '@' + d.nick ? `<small>@${d.nick}</small>` : ''}</div>
+      <div class="sh-acts">${c.blocked ? '<button type="button" class="st-btn" data-peer-act="unblock">Разблокировать</button>' : '<button type="button" class="st-btn st-red" data-peer-act="block">Заблокировать</button>'}
+      <button type="button" class="st-btn" data-peer-act="report">Пожаловаться</button></div>`, 'peer');
+  }
+
+  // Настройки → Конфиденциальность: кто может написать мне по нику и кого я заблокировал(а).
+  async function privacySheet() {
+    let pol = 'all', list = [];
+    try { [pol, list] = await Promise.all([srvApi('GET', '/app/me/dm-policy').then(x => x.policy), srvApi('GET', '/app/blocks')]); } catch (e) { toast(errText(e)); return; }
+    const isPat = (window.HK_ROLE || 'patient') === 'patient';
+    window.openSheet('Конфиденциальность', `<div class="st-list">
+      ${isPat ? `<div class="st-row"><div><b>Писать мне по нику</b><small>${pol === 'all' ? 'Другие пациенты могут найти вас по точному нику и прислать запрос' : 'Пишут только врачи и медцентры'}</small></div><i class="switch${pol === 'all' ? ' on' : ''}" data-dm-sw></i></div>` : ''}
+      </div>
+      <h4 class="st-h">Заблокированные</h4>
+      <div class="st-list">${list.length ? list.map(u => `<div class="st-row"><span class="set-ico bl-ava">${u.avatar ? `<img src="${H(u.avatar)}" alt="">` : icon('user')}</span><div><b>${u.nick ? '@' + H(u.nick) : 'Пользователь'}</b></div><button class="st-out" data-unblock="${H(u.id)}">Разблокировать</button></div>`).join('')
+        : '<div class="st-row"><div><small>Никого нет. Заблокировать собеседника можно в переписке, нажав на его имя</small></div></div>'}</div>`, 'privacy');
+  }
+  document.addEventListener('click', async e => {
+    if (e.target.closest('[data-privacy]')) return privacySheet();
+    const sw = e.target.closest('[data-dm-sw]');
+    if (sw) {
+      const on = !sw.classList.contains('on');
+      try { await srvApi('PUT', '/app/me/dm-policy', { policy: on ? 'all' : 'none' }); sw.classList.toggle('on', on);
+        sw.previousElementSibling.querySelector('small').textContent = on ? 'Другие пациенты могут найти вас по точному нику и прислать запрос' : 'Пишут только врачи и медцентры'; }
+      catch (er) { toast(errText(er)); }
+      return;
+    }
+    const ub = e.target.closest('[data-unblock]');
+    if (ub) { try { await srvApi('DELETE', '/app/blocks/' + ub.dataset.unblock); toast('Пользователь разблокирован'); privacySheet(); } catch (er) { toast(errText(er)); } }
+  });
 
   let chatsBusy = false;
   async function loadChats() {
@@ -139,11 +213,11 @@
       const key = 'u:' + r.peer.id;
       if (!DOCS.some(d => d.uid === r.peer.id)) {
         const nm = H(r.peer.name);
-        PEERS[r.peer.id] = { id: hashId(r.peer.id), uid: r.peer.id, verified: false, celebrity: false, short: nm.split(/\s+/).slice(0, 2).join(' ') || nm, full: nm, photo: r.peer.avatar || undefined, patient: r.peer.role === 'patient' };
+        PEERS[r.peer.id] = { id: hashId(r.peer.id), uid: r.peer.id, verified: false, celebrity: false, short: r.peer.hidden ? nm : nm.split(/\s+/).slice(0, 2).join(' ') || nm, full: nm, photo: r.peer.avatar || undefined, patient: r.peer.role === 'patient', nick: r.peer.nick ? H(r.peer.nick) : '' };
       }
       let c = chats.find(x => x.sid === r.id) || chatOf(key);
       if (!c) { c = { doc: key, sid: r.id, online: false, unread: 0, msgs: [], loaded: false }; chats.push(c); }
-      c.sid = r.id; c.srv = true; c.iAmPro = r.iAmPro;
+      c.sid = r.id; c.srv = true; c.iAmPro = r.iAmPro; peerState(c, r);
       const on0 = c.online; c.online = !!r.peer.online; c.lastSeen = r.peer.lastSeen ? new Date(r.peer.lastSeen) : null;
       c.lastRead = r.last.read_at ? new Date(r.last.read_at) : null; c.lastDelivered = r.last.delivered_at ? new Date(r.last.delivered_at) : null;
       if (on0 !== c.online && active === c && current === 'chat') headStatus(c);
@@ -164,6 +238,8 @@
     sealOld(c, d.messages);
     if (E2.state() === 'ready') E2.peerKey(d.peerId).then(pk => { if (pk.changed && !c.keyChanged) { c.keyChanged = true; if (active === c && current === 'chat') renderChat(false); } }).catch(() => {});
     c.peerReadAt = d.peerReadAt ? new Date(d.peerReadAt) : null; c.iAmPro = d.iAmPro;
+    // Запрос приняли (или заблокировали): обновляем список, чтобы в шапке появилось имя.
+    if (peerState(c, d)) { c.dlChanged = true; if (active === c) loadChats().then(() => { if (active === c && current === 'chat') headName(c); }); }
     const dl0 = +c.peerDeliveredAt || 0, on0 = c.online;
     c.peerDeliveredAt = d.peerDeliveredAt ? new Date(d.peerDeliveredAt) : null;
     c.online = !!d.peerOnline; c.lastSeen = d.peerLastSeen ? new Date(d.peerLastSeen) : null;
@@ -437,8 +513,9 @@
   E2.on(() => { if (active && active.srv && current === 'chat') renderChat(false); });
   const isSrv = () => !!(active && active.srv);
   // Чат с человеком по его id (например, с продавцом или покупателем из маркетплейса).
-  window.hkChatWithUser = (uid, name, avatar) => {
-    if (!DOCS.find(d => d.uid === uid) && !PEERS[uid]) { const nm = H(name || 'Пользователь'); PEERS[uid] = { id: hashId(uid), uid, verified: false, celebrity: false, short: nm.split(/\s+/).slice(0, 2).join(' ') || nm, full: nm, photo: avatar || undefined }; }
+  // nick — пациент, найденный по нику: до принятия запроса видны только ник и фото.
+  window.hkChatWithUser = (uid, name, avatar, nick) => {
+    if (!DOCS.find(d => d.uid === uid) && !PEERS[uid]) { const nm = H(nick ? '@' + nick : name || 'Пользователь'); PEERS[uid] = { id: hashId(uid), uid, verified: false, celebrity: false, short: nick ? nm : nm.split(/\s+/).slice(0, 2).join(' ') || nm, full: nm, photo: avatar || undefined, patient: !!nick, nick: nick ? H(nick) : '' }; }
     return openServerChat({ uid });
   };
 
@@ -660,7 +737,7 @@
         <span class="ci-ava">${avaOf(d)}${c.online ? '<i class="dot-online"></i>' : ''}</span>
         <span class="ci-main">
           <span class="ci-top"><b>${d.short} ${badgeOf(d)}</b><small>${dayLabel(last.t)}</small></span>
-          <span class="ci-bot"><span class="ci-prev">${esc(preview(last))}</span>${c.unread ? `<em>${c.unread}</em>` : (last.me ? tickOf(c, last) : '')}</span>
+          <span class="ci-bot">${c.request ? '<i class="ci-req">Запрос</i>' : ''}<span class="ci-prev">${esc(preview(last))}</span>${c.unread ? `<em>${c.unread}</em>` : (last.me ? tickOf(c, last) : '')}</span>
         </span>
       </button>`;
     }).join('') || (q ? `<div class="chat-empty"><b>Чатов не найдено</b><small>Попробуйте другое имя</small></div>` : `<div class="chat-empty"><b>Чатов пока нет</b><small>Напишите врачу или медцентру из их профиля</small></div>`);
@@ -737,8 +814,10 @@
           html += `<div class="m-status">${rd ? '<b>Прочитано</b> ' + hm(rd.t) : 'Доставлено'}</div>`; }
       }
     });
+    if (active.srv) html += peerBanner(active);
     if (active.typing) html += active.typingKind === 'voice' ? `<div class="msg them typing rec" aria-label="Записывает аудио">${icon('mic')}<i></i><i></i><i></i></div>` : `<div class="msg them typing"><i></i><i></i><i></i></div>`;
     box.innerHTML = html;
+    if (active.srv) peerUi(active); else ['peer-lock', 'peer-nocall', 'peer-text'].forEach(k => $('screen-chat').classList.remove(k));
     if (window.hkReelScan) window.hkReelScan(box);
     if (scroll) { const end = () => box.scrollTop = box.scrollHeight; requestAnimationFrame(end); box.querySelectorAll('img,video').forEach(m => m.addEventListener(m.tagName === 'IMG' ? 'load' : 'loadedmetadata', end, { once: true })); }
   }
@@ -1652,6 +1731,8 @@
       if (a === 'call-profile' && (curDoc || DOCS[0])) startCall(curDoc || DOCS[0], false);
       if (a === 'peer-profile' && isHK(active)) return window.openHKPage && window.openHKPage();
       const pd = docOf(active), ct = callTarget(active);
+      if (a === 'peer-profile' && !pd && active && active.srv) return peerSheet(active);
+      if (['call-audio', 'call-video'].includes(a) && active && (active.request || active.pending || active.blocked)) return toast(ERR[active.blocked ? 'blocked' : 'request_pending']);
       if (!ct && ['call-audio', 'call-video'].includes(a)) return;
       if (!pd && a === 'peer-profile') return;
       if (a === 'call-audio') startCall(ct, false);
@@ -1661,6 +1742,7 @@
       if (a === 'chats') renderList();
     }
     const v = e.target.closest('.voice'); if (v) togglePlay(v);
+    const pa = e.target.closest('[data-peer-act]'); if (pa) peerAct(pa.dataset.peerAct);
   });
   window.addEventListener('screen', e => { if (e.detail !== 'chat') { closeSheet(); stopPlay(); if (isRecording()) stopRec(false); } });
   // Сообщения HealKap: при запуске, после входа (открывается лента) и при каждом открытии списка чатов.

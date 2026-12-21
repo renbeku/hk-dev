@@ -68,7 +68,7 @@ function toggleFav(id) {
   window.cabSync && cabSync();
   return on;
 }
-const initials = d => String(d.short || '').replace(/^Dr /, '').split(' ').slice(0, 2).map(w => w[0] || '').join('').toUpperCase();   // «Dr Zarema Magomedova» → ZM
+const initials = d => String(d.short || '').replace(/^Dr /, '').replace(/^@/, '').split(' ').slice(0, 2).map(w => w[0] || '').join('').toUpperCase();   // «Dr Zarema Magomedova» → ZM
 const hue = d => [24, 200, 280, 140, 340, 45, 260, 170, 10, 220][d.id % 10];
 const ONLINE_IDS = new Set();
 const avaHTML = d => {
@@ -184,7 +184,15 @@ function renderDoctors() {
     (!q || `${d.full} ${specsOf(d).join(' ')} ${d.city} @${d.nick} ${d.address || ''}`.toLowerCase().includes(q.replace(/^@/, q.length > 1 ? '@' : ''))));
   $id('searchCount').textContent = list.length ? `Найдено: ${list.length}` : '';
   $id('searchClear').style.visibility = input.value ? 'visible' : 'hidden';
-  $id('doctorList').innerHTML = list.length ? list.map(d => `
+  // Пациент, найденный по точному нику: только ник и фото, по нажатию — переписка (первое сообщение станет запросом).
+  const hit = nickHit && nickHit.nick === q.replace(/^@/, '') ? `
+    <button class="doc glass nick-hit" data-nick-chat="${nickHit.id}">
+      <span class="doc-ava">${nickHit.avatar ? `<img src="${esc(nickHit.avatar)}" alt="">` : `<span class="ini" style="--h:200">${esc(nickHit.nick[0].toUpperCase())}</span>`}</span>
+      <span class="doc-info"><b>@${esc(nickHit.nick)}</b><small>Пациент</small><span class="doc-rate">Написать</span></span>
+      ${icon('chev', 'row-chev')}
+    </button>` : '';
+  if (hit) $id('searchCount').textContent = '';
+  $id('doctorList').innerHTML = hit + (list.length ? list.map(d => `
     <button class="doc glass" data-action="profile" data-doc="${d.id}">
       <span class="doc-ava${d.online ? ' has-dot' : ''}">${avaHTML(d)}${d.online ? '<i class="dot-online"></i>' : ''}</span>
       <span class="doc-info">
@@ -195,9 +203,31 @@ function renderDoctors() {
       </span>
       ${icon('chev', 'row-chev')}
     </button>`).join('')
-    : DOCS.length ? `<div class="empty glass"><b>Никого не нашли</b><small>Попробуйте изменить запрос или специальность</small></div>`
-    : `<div class="empty glass"><b>Пока здесь пусто</b><small>Врачи и медцентры появятся, как только подключатся к HealKap</small></div>`;
+    : hit ? '' : DOCS.length ? `<div class="empty glass"><b>Никого не нашли</b><small>Попробуйте изменить запрос или специальность. Пациента можно найти по точному нику</small></div>`
+    : `<div class="empty glass"><b>Пока здесь пусто</b><small>Врачи и медцентры появятся, как только подключатся к HealKap</small></div>`);
 }
+// Поиск пациента по нику: только точное совпадение, только для пациентов с входом через сервер.
+let nickHit = null, nickQ = '', nickT = 0;
+function nickLookup() {
+  const q = input.value.trim().replace(/^@/, '').toLowerCase();
+  let srv = false; try { srv = String(JSON.parse(localStorage.getItem('hk_session')) || '').startsWith('@'); } catch (_) {}
+  if (q === nickQ) return;
+  nickQ = q; clearTimeout(nickT);
+  if (nickHit) { nickHit = null; renderDoctors(); }
+  if (!srv || window.HK_ROLE !== 'patient' || !/^[a-z0-9][a-z0-9_]{2,15}$/.test(q)) return;
+  nickT = setTimeout(async () => {
+    let r = null;
+    try { const res = await fetch('/api/app/users/by-nick?nick=' + encodeURIComponent(q), { credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } }); if (res.ok) r = await res.json(); } catch (_) {}
+    if (nickQ !== q || !r) return;
+    nickHit = r; renderDoctors();
+  }, 350);
+}
+input.addEventListener('input', nickLookup);
+$id('doctorList').addEventListener('click', e => {
+  const b = e.target.closest('[data-nick-chat]'); if (!b || !nickHit) return;
+  e.stopPropagation();
+  window.hkChatWithUser && hkChatWithUser(nickHit.id, '', nickHit.avatar, nickHit.nick);
+});
 renderChips(); renderDoctors();
 input.addEventListener('input', renderDoctors);
 const revWord = n => n % 10 === 1 && n % 100 !== 11 ? 'отзыв' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'отзыва' : 'отзывов';
