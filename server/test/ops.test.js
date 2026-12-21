@@ -276,7 +276,19 @@ test('публичные страницы врача и медцентра', asy
   assert.equal(pub.status, 200); assert.equal(pub.json.name.length > 0, true); assert.equal(pub.json.avatar, up.json.url);
   assert.equal(JSON.stringify(pub.json).includes('phone_hash'), false);
   assert.equal((await anon.get(up.json.url)).status, 200);
+  // Страница /ник для мессенджеров: превью ссылки с фото и именем врача, а не логотипом платформы.
+  const html = await app.inject({ method: 'GET', url: '/api/public/page/DR.TEST' });
+  assert.equal(html.statusCode, 200); assert.match(html.headers['content-type'], /text\/html/);
+  assert.equal(html.headers['content-security-policy'], undefined, 'политику страницы задаёт nginx');
+  assert.ok(html.body.includes(`<meta property="og:image" content="https://healk.site${up.json.url}">`));
+  assert.match(html.body, /<meta property="og:url" content="https:\/\/healk.site\/dr.test">/i);
+  assert.match(html.body, new RegExp(`<title>${pub.json.name} — HealKap</title>`));
+  assert.ok(html.body.includes('<meta property="og:description" content="Опыт">'));
+  const none = await app.inject({ method: 'GET', url: '/api/public/page/nobody' });
+  assert.equal(none.statusCode, 200); assert.ok(!none.body.includes('og:image'), 'чужой ник — оболочка без превью');
+  assert.ok(!(await app.inject({ method: 'GET', url: '/api/public/page/%3Cscript%3E' })).body.includes('<script>alert'));
   await S.owner.put(`/api/panel/profiles/${doc}/page`, { ...page, published: false });
+  assert.ok(!(await app.inject({ method: 'GET', url: '/api/public/page/dr.test' })).body.includes('og:image'), 'снятая с публикации — без превью');
   assert.equal((await anon.get('/api/public/profile/dr.test')).status, 404, 'снята с публикации');
   assert.equal((await anon.get(up.json.url)).status, 404, 'фото тоже скрыто');
 });

@@ -543,6 +543,7 @@ svg.badge{cursor:pointer;pointer-events:auto}
 #screen-settings .set-title{position:static;text-align:left;font-size:25PX;line-height:45PX}
 #screen-settings .topbar [data-action="back"]{display:none!important}
 #screen-settings .set-title{margin-left:-7PX}
+#screen-settings .topbar .top-actions{margin-left:auto}   /* «Поделиться своей страницей» — у правого края, как на странице профиля */
 
 
 /* i18n: RTL-языки — только направление текста, раскладка не зеркалится */
