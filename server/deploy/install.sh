@@ -90,6 +90,12 @@ grep -q '^HK_BACKUP_DIR=' "$ENV_FILE" || echo "HK_BACKUP_DIR=/var/backups/healka
 # Ключи push-уведомлений создаются один раз: если их сменить, устройствам придётся заново включать уведомления.
 grep -q '^HK_VAPID_PRIVATE_KEY=' "$ENV_FILE" || (cd "$HK_APP_DIR/server" && node src/cli.js gen-vapid) >> "$ENV_FILE"
 set -a; . "$ENV_FILE"; . "$MIGRATE_ENV"; set +a
+# Адреса панелей берутся из $ENV_FILE (HK_PANEL_PATH, HK_ADMIN_PATH). Репозиторий публичный: держите на сервере свои, неочевидные.
+for P in "$HK_PANEL_PATH" "$HK_ADMIN_PATH"; do
+  [[ "$P" =~ ^[a-z0-9_-]{3,64}$ ]] || { echo "Адрес панели «$P» не подходит: 3–64 символа, латиница a-z, цифры, - и _. Исправьте в $ENV_FILE"; exit 1; }
+  case "$P" in api|p|assets|admin|index.html|sw.js) echo "Адрес панели «$P» занят сайтом. Выберите другой в $ENV_FILE"; exit 1;; esac
+done
+[ "$HK_PANEL_PATH" != "$HK_ADMIN_PATH" ] || { echo "HK_PANEL_PATH и HK_ADMIN_PATH должны различаться ($ENV_FILE)"; exit 1; }
 APP_PW="$(echo "$HK_DATABASE_URL" | sed -E 's#^[^:]+://[^:]+:([^@]+)@.*#\1#')"
 OWNER_PW="$(echo "$HK_MIGRATE_DATABASE_URL" | sed -E 's#^[^:]+://[^:]+:([^@]+)@.*#\1#')"
 
@@ -265,6 +271,11 @@ systemctl enable --now healkap-heartbeat.timer
 
 log "7/8 Панель и nginx"
 rm -rf "$HK_WEB_ADMIN_DIR/admin"   # прежний адрес /admin/ больше не отдаётся
+# Копии панели под прежними адресами (после смены HK_PANEL_PATH / HK_ADMIN_PATH) убираем.
+[ -n "$HK_WEB_ADMIN_DIR" ] && for D in "$HK_WEB_ADMIN_DIR"/*/; do
+  N="$(basename "$D")"
+  [ -f "$D/panel.js" ] && [ "$N" != "$HK_PANEL_PATH" ] && [ "$N" != "$HK_ADMIN_PATH" ] && rm -rf "$D"
+done
 for P in "$HK_PANEL_PATH" "$HK_ADMIN_PATH"; do
   mkdir -p "$HK_WEB_ADMIN_DIR/$P"
   rsync -a --delete "$HK_APP_DIR/admin/" "$HK_WEB_ADMIN_DIR/$P/"
