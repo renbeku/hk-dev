@@ -393,7 +393,7 @@ svg.badge{cursor:pointer;pointer-events:auto}
 .badge-tip{position:absolute;z-index:80;padding:12PX 14PX;border-radius:20PX;background:rgba(16,16,18,.62);-webkit-backdrop-filter:blur(24px) saturate(150%);backdrop-filter:blur(24px) saturate(150%);border:1PX solid rgba(255,255,255,.18);box-shadow:0 10PX 30PX rgba(0,0,0,.4),inset 0 1PX 1PX rgba(255,255,255,.18);color:#fff;opacity:0;transform:translateY(-4PX) scale(.97);pointer-events:none;transition:opacity .22s,transform .22s}
 .badge-tip.show{opacity:1;transform:none}
 .badge-tip b{display:flex;align-items:center;gap:7PX;font-size:15PX;font-weight:700}
-.badge-tip b svg{width:18PX;height:18PX}
+.badge-tip b svg{width:20PX;height:20PX}
 .badge-tip p{margin:5PX 0 0;font-size:13PX;line-height:1.35;color:rgba(255,255,255,.78)}
 
 #screen-chats .topbar{display:flex;align-items:center;justify-content:space-between}
@@ -771,7 +771,7 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 .stories:empty{display:none}
 /* шапка чата: имя с галочкой */
 #chatName{display:inline-flex;align-items:center;gap:4PX}
-#chatName .badge{width:17PX;height:17PX}
+#chatName .badge{width:19PX;height:19PX}
 /* чат HealKap — только для чтения: без ответа, выделения и меню «Поделиться/Сохранить» по долгому нажатию */
 #screen-chat.hk-chat .msg{transform:none!important;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #screen-chat.hk-chat .msg img,#screen-chat.hk-chat .msg video{-webkit-user-drag:none;-webkit-touch-callout:none}
@@ -785,7 +785,7 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 .call.remote-video .call-remote{opacity:1}
 .call.hk-call:not(.video) .call-actions .ca[data-call=cam]{display:none}
 #callName{display:inline-flex;align-items:center;gap:6PX}
-#callName .badge{width:22PX;height:22PX}
+#callName .badge{width:24PX;height:24PX}
 .call.remote-video .call-ava,.call.remote-video .call-bg{display:none}
 #products .empty,.products .empty{grid-column:1/-1}
 /* страница HealKap */
@@ -793,7 +793,7 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 .hkp-ava{width:96PX;height:96PX;border-radius:50%;overflow:hidden;background:#fff;display:grid;place-items:center;box-shadow:0 6PX 24PX rgba(0,0,0,.35)}
 .hkp-ava img{width:100%;height:100%;object-fit:cover}
 .hkp-head h3{display:inline-flex;align-items:center;gap:6PX;margin:8PX 0 0;font-size:22PX}
-.hkp-head h3 .badge{width:20PX;height:20PX}
+.hkp-head h3 .badge{width:22PX;height:22PX}
 .hkp-stats{margin-top:8PX;color:rgba(255,255,255,.7);font-size:14PX}
 .hkp-stats b{color:#fff}
 .hkp-about{white-space:pre-line;line-height:1.45;margin:4PX 4PX 14PX}
@@ -801,7 +801,7 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 .hkp-photos button{padding:0;border:0;background:none;aspect-ratio:1}
 .hkp-photos img{width:100%;height:100%;object-fit:cover;display:block}
 .cm-hk .cm-main b{display:inline-flex;align-items:center;gap:4PX}
-.cm-hk .cm-main b .badge{width:14PX;height:14PX}
+.cm-hk .cm-main b .badge{width:16PX;height:16PX}
 .cm .ava .hk-ini{background:#fff}
 .hk-post .media-head{cursor:pointer}
 
@@ -1138,7 +1138,7 @@ html.is-pro #screen-profile .act-l{display:inline;font-size:16px;font-weight:600
 .set-ava.avatar-xl::before{display:none}
 .set-ava.avatar-xl>.ini{display:grid;place-items:center;font-size:44PX}
 .set-head .set-name{margin-top:10PX;font-size:21PX;line-height:25PX;gap:8PX;letter-spacing:-.2PX;justify-content:center}
-.set-head .set-name .badge{width:23PX;height:23PX}
+.set-head .set-name .badge{width:25PX;height:25PX}
 .set-nick{display:block;margin-top:4PX;font-size:13PX;color:rgba(255,255,255,.6);text-align:center}
 .set-nick:empty{display:none}
 /* Пациент: первая строка группы скрыта (только для врача) — у следующей нет линии-разделителя и отступа сверху. */
@@ -1369,7 +1369,7 @@ select.mf-in option{color:#000}
 /* ===== имя на странице врача: по центру, галочка сразу после последнего слова ===== */
 .profile-head .profile-name{display:block;max-width:100%;padding:0 24PX;text-align:center;text-wrap:balance}
 .profile-name .nm-last{white-space:nowrap}
-.profile-name .nm-last .badge{display:inline-block;width:22PX;height:22PX;margin-left:6PX;vertical-align:-3PX}
+.profile-name .nm-last .badge{display:inline-block;width:24PX;height:24PX;margin-left:6PX;vertical-align:-3PX}
 .profile-name .nm-last .badge:empty{display:none}
 
 /* ===== специальности врача на экране «Изменить данные» ===== */
