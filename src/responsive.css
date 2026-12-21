@@ -176,12 +176,12 @@ html.kbopen,body{overscroll-behavior:none}
   mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
 
 /* ===== единый материал всех круглых кнопок платформы (как скрепка) ===== */
-.icon-btn:not(.on):not(.active),.round:not(.on),.pd-fav,.sh-x,.more,.p-fav:not(.on):not(.liked),.add-cart:not(.added),.c-btn:not(.is-send),.search-clear{
+.icon-btn:not(.on):not(.active),.round:not(.on),.pd-fav,.sh-x,.more,.p-fav:not(.on):not(.liked),.add-cart:not(.added),.c-btn:not(.is-send){
   position:relative;isolation:isolate;--r1:.5;--r2:.22;
   background:radial-gradient(120% 110% at var(--lx) var(--ly),rgba(255,255,255,.09),rgba(255,255,255,0) 60%),rgba(255,255,255,.025);
   -webkit-backdrop-filter:blur(8PX) saturate(150%)!important;backdrop-filter:blur(8PX) saturate(150%)!important;
   box-shadow:0 4PX 14PX rgba(0,0,0,.14);border:0}
-.icon-btn:not(.on):not(.active)::before,.round:not(.on)::before,.pd-fav::before,.sh-x::before,.more::before,.p-fav:not(.on):not(.liked)::before,.add-cart:not(.added)::before,.search-clear::before{
+.icon-btn:not(.on):not(.active)::before,.round:not(.on)::before,.pd-fav::before,.sh-x::before,.more::before,.p-fav:not(.on):not(.liked)::before,.add-cart:not(.added)::before{
   content:'';position:absolute;inset:0;border-radius:50%;padding:1PX;pointer-events:none;
   opacity:1;transform:none;z-index:auto;background:var(--rim)!important;
   -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
@@ -191,8 +191,6 @@ html.kbopen,body{overscroll-behavior:none}
 .call-pill .icon-btn::before{display:none}
 /* крестики: крупнее и строго по центру */
 .x-ic{width:26px;height:26px;display:block;margin:0}
-.search-clear{width:34PX;height:34PX;display:inline-grid;place-items:center;border-radius:50%}
-.search-clear .x-ic{width:18px!important;height:18px!important}
 .call-pill .icon-btn:not(.on):not(.active){background:none!important;box-shadow:none;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 .call-pill .icon-btn:not(.on):not(.active)::before{display:none}
 
@@ -212,7 +210,7 @@ html.kbopen,body{overscroll-behavior:none}
   box-shadow:0 0 0 1PX rgba(255,255,255,.2),0 6PX 16PX rgba(0,0,0,.35),inset 0 0 0 3PX rgba(255,255,255,.06),inset 0 0 0 4PX rgba(255,255,255,.22),inset 0 6PX 10PX -4PX rgba(255,150,70,.35)}
 
 /* крестик как на образце: тёмное стекло, тонкий ободок, тонкий светлый крест по центру */
-.att-x,.search-clear{background:radial-gradient(120% 110% at var(--lx) var(--ly),rgba(255,255,255,.07),rgba(255,255,255,0) 60%),rgba(20,16,16,.45);color:rgba(255,255,255,.74)}
+.att-x{background:radial-gradient(120% 110% at var(--lx) var(--ly),rgba(255,255,255,.07),rgba(255,255,255,0) 60%),rgba(20,16,16,.45);color:rgba(255,255,255,.74)}
 .att-x .x-ic{width:30px!important;height:30px!important}
 
 /* ===== общий вид сегментов: впадина + скользящий ползунок ===== */
@@ -395,7 +393,7 @@ svg.badge{cursor:pointer;pointer-events:auto}
 .badge-tip{position:absolute;z-index:80;padding:12PX 14PX;border-radius:20PX;background:rgba(16,16,18,.62);-webkit-backdrop-filter:blur(24px) saturate(150%);backdrop-filter:blur(24px) saturate(150%);border:1PX solid rgba(255,255,255,.18);box-shadow:0 10PX 30PX rgba(0,0,0,.4),inset 0 1PX 1PX rgba(255,255,255,.18);color:#fff;opacity:0;transform:translateY(-4PX) scale(.97);pointer-events:none;transition:opacity .22s,transform .22s}
 .badge-tip.show{opacity:1;transform:none}
 .badge-tip b{display:flex;align-items:center;gap:7PX;font-size:15PX;font-weight:700}
-.badge-tip b svg{width:18PX;height:18PX}
+.badge-tip b svg{width:20PX;height:20PX}
 .badge-tip p{margin:5PX 0 0;font-size:13PX;line-height:1.35;color:rgba(255,255,255,.78)}
 
 #screen-chats .topbar{display:flex;align-items:center;justify-content:space-between}
@@ -773,7 +771,7 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 .stories:empty{display:none}
 /* шапка чата: имя с галочкой */
 #chatName{display:inline-flex;align-items:center;gap:4PX}
-#chatName .badge{width:17PX;height:17PX}
+#chatName .badge{width:19PX;height:19PX}
 /* чат HealKap — только для чтения: без ответа, выделения и меню «Поделиться/Сохранить» по долгому нажатию */
 #screen-chat.hk-chat .msg{transform:none!important;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #screen-chat.hk-chat .msg img,#screen-chat.hk-chat .msg video{-webkit-user-drag:none;-webkit-touch-callout:none}
@@ -787,7 +785,7 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 .call.remote-video .call-remote{opacity:1}
 .call.hk-call:not(.video) .call-actions .ca[data-call=cam]{display:none}
 #callName{display:inline-flex;align-items:center;gap:6PX}
-#callName .badge{width:22PX;height:22PX}
+#callName .badge{width:24PX;height:24PX}
 .call.remote-video .call-ava,.call.remote-video .call-bg{display:none}
 #products .empty,.products .empty{grid-column:1/-1}
 /* страница HealKap */
@@ -795,7 +793,7 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 .hkp-ava{width:96PX;height:96PX;border-radius:50%;overflow:hidden;background:#fff;display:grid;place-items:center;box-shadow:0 6PX 24PX rgba(0,0,0,.35)}
 .hkp-ava img{width:100%;height:100%;object-fit:cover}
 .hkp-head h3{display:inline-flex;align-items:center;gap:6PX;margin:8PX 0 0;font-size:22PX}
-.hkp-head h3 .badge{width:20PX;height:20PX}
+.hkp-head h3 .badge{width:22PX;height:22PX}
 .hkp-stats{margin-top:8PX;color:rgba(255,255,255,.7);font-size:14PX}
 .hkp-stats b{color:#fff}
 .hkp-about{white-space:pre-line;line-height:1.45;margin:4PX 4PX 14PX}
@@ -803,7 +801,7 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 .hkp-photos button{padding:0;border:0;background:none;aspect-ratio:1}
 .hkp-photos img{width:100%;height:100%;object-fit:cover;display:block}
 .cm-hk .cm-main b{display:inline-flex;align-items:center;gap:4PX}
-.cm-hk .cm-main b .badge{width:14PX;height:14PX}
+.cm-hk .cm-main b .badge{width:16PX;height:16PX}
 .cm .ava .hk-ini{background:#fff}
 .hk-post .media-head{cursor:pointer}
 
@@ -1140,7 +1138,7 @@ html.is-pro #screen-profile .act-l{display:inline;font-size:16px;font-weight:600
 .set-ava.avatar-xl::before{display:none}
 .set-ava.avatar-xl>.ini{display:grid;place-items:center;font-size:44PX}
 .set-head .set-name{margin-top:10PX;font-size:21PX;line-height:25PX;gap:8PX;letter-spacing:-.2PX;justify-content:center}
-.set-head .set-name .badge{width:23PX;height:23PX}
+.set-head .set-name .badge{width:25PX;height:25PX}
 .set-nick{display:block;margin-top:4PX;font-size:13PX;color:rgba(255,255,255,.6);text-align:center}
 .set-nick:empty{display:none}
 /* Пациент: первая строка группы скрыта (только для врача) — у следующей нет линии-разделителя и отступа сверху. */
@@ -1371,7 +1369,7 @@ select.mf-in option{color:#000}
 /* ===== имя на странице врача: по центру, галочка сразу после последнего слова ===== */
 .profile-head .profile-name{display:block;max-width:100%;padding:0 24PX;text-align:center;text-wrap:balance}
 .profile-name .nm-last{white-space:nowrap}
-.profile-name .nm-last .badge{display:inline-block;width:22PX;height:22PX;margin-left:6PX;vertical-align:-3PX}
+.profile-name .nm-last .badge{display:inline-block;width:24PX;height:24PX;margin-left:6PX;vertical-align:-3PX}
 .profile-name .nm-last .badge:empty{display:none}
 
 /* ===== специальности врача на экране «Изменить данные» ===== */
@@ -1650,11 +1648,11 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5){--ios-card:var(--g-fill);
   --card-fill:var(--g-fill);--frost:var(--g-fill);--glass:var(--g-fill);--glass-strong:var(--g-fill)}
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5).platform-photo{--ios-nav:rgba(0,0,0,max(.55,var(--pm-a)))}
 /* обводка-маска: 1 px по краю элемента */
-:where(.chip,.sh-x,.att-x,.search-clear,.au-cta,.st-btn,.appt-btn,.pd-buy,.empty){position:relative}
+:where(.chip,.sh-x,.att-x,.au-cta,.st-btn,.appt-btn,.pd-buy,.empty){position:relative}
 /* у круглых кнопок и чипов блики меньше */
-html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.icon-btn,.round,.c-btn,.call-pill,.chip,.att-x,.search-clear,.sh-x,.more,.pd-fav,.add-cart,.p-fav,.seg-btn,.att-head>button,.story img){--rim:var(--g-rim-s)}
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.icon-btn,.round,.c-btn,.call-pill,.chip,.att-x,.sh-x,.more,.pd-fav,.add-cart,.p-fav,.seg-btn,.att-head>button,.story img){--rim:var(--g-rim-s)}
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.glass,.frost:not(.chat-head):not(.c-field):not(.toast),.att,.lens)::before,
-html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.chip:not(.glass),.att-x,.search-clear,.sh-x,.au-cta,.st-btn,.appt-btn,.pd-buy,.bk,.sheet,.empty:not(.glass):not(.frost))::after{
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.chip:not(.glass),.att-x,.sh-x,.au-cta,.st-btn,.appt-btn,.pd-buy,.bk,.sheet,.empty:not(.glass):not(.frost))::after{
   content:'';position:absolute;inset:0;border-radius:inherit;padding:1PX;pointer-events:none;background:var(--rim);
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
   mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);opacity:1;transform:none;display:block}
@@ -1670,7 +1668,7 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.set-row+.set-row::af
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .pi-row+.pi-row,html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .pi>.pi-row~.pi-row{border-color:var(--g-sep)}
 
 /* круглые кнопки (назад, ещё, фильтры, сердце, закрыть): прозрачные, обводка с бликами, белая иконка */
-html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.icon-btn.glass,.round.glass,.call-pill.glass,.c-btn.glass:not(.is-send),.att-x,.search-clear,.sh-x,.more,.pd-fav,.p-fav:not(.on):not(.liked),.add-cart:not(.added),.att-head>button){
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.icon-btn.glass,.round.glass,.call-pill.glass,.c-btn.glass:not(.is-send),.att-x,.sh-x,.more,.pd-fav,.p-fav:not(.on):not(.liked),.add-cart:not(.added),.att-head>button){
   background:transparent!important;border-color:transparent;box-shadow:none}
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .set-ico{background:transparent;box-shadow:inset 0 0 0 1PX var(--g-line)}
 
@@ -2218,3 +2216,28 @@ html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#
 @media (prefers-reduced-motion:reduce){.hk-legal,.hk-legal .lg-card,.hk-legal.closing,.hk-legal.closing .lg-card{animation-duration:.01s}}
 /* ссылка на политику в согласии при регистрации — та же кнопка data-legal, что открывает шторку legal.js */
 .au-agree button[data-legal]{color:var(--hk-accent);background:none;border:0;padding:0;font:inherit;font-weight:500}
+/* переписка пациентов: запрос, ожидание, блокировка (messenger.js peerBanner / peerUi) */
+#messages .m-req{display:flex;flex-direction:column;align-items:center;gap:4PX;max-width:320PX;margin:14PX auto 6PX;padding:14PX 16PX;border-radius:20PX;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1PX rgba(255,255,255,.12);text-align:center}
+#messages .m-req b{font-size:15PX;font-weight:700;color:#fff}
+#messages .m-req small{font-size:12.5PX;line-height:1.4;color:rgba(255,255,255,.62)}
+#messages .m-req-btns{display:flex;flex-direction:column;gap:8PX;width:100%;margin-top:10PX}
+#messages .m-req-btns .st-btn{width:100%;height:44PX;margin:0}
+#screen-chat.peer-lock .composer,#screen-chat.peer-lock .reply-bar,#screen-chat.peer-nocall .call-pill,#screen-chat.peer-text #attachBtn{display:none}
+.chat-item .ci-req{flex:none;margin-right:6PX;padding:1PX 8PX;border-radius:999PX;background:var(--hk-accent);color:#fff;font-size:11PX;font-style:normal;font-weight:700;line-height:18PX}
+.nick-hit .doc-rate{color:var(--hk-accent)}
+/* шторка собеседника-пациента: фото, ник, «Заблокировать», «Пожаловаться» */
+#sheet .pp-card{display:flex;flex-direction:column;align-items:center;gap:6PX;padding:8PX 0 16PX;text-align:center}
+#sheet .pp-ava{width:84PX;height:84PX;border-radius:50%;overflow:hidden;display:grid;place-items:center}
+#sheet .pp-ava>*{width:100%;height:100%;object-fit:cover;font-size:28PX}
+#sheet .pp-card b{font-size:18PX;color:#fff}
+#sheet .pp-card small{color:rgba(255,255,255,.6)}
+#sheet .sh-acts{display:flex;flex-direction:column;gap:8PX}
+#sheet .sh-acts .st-btn{margin:0}
+#sheet .bl-ava{overflow:hidden;border-radius:50%}
+#sheet .bl-ava img{width:100%;height:100%;object-fit:cover}
+/* собеседник ограничил звонки: кнопки видны, но неактивны (нажатие объясняет почему) */
+html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7) #screen-chat.peer-calloff .chat-head .call-pill .icon-btn svg{color:rgba(255,255,255,.3)}
+#screen-chat.peer-calloff .chat-head .call-pill .icon-btn{filter:none}
+/* крестик очистки в строке поиска: обычный, внутри поля (серый кружок с крестиком), без стеклянной обводки */
+.search-field .search-clear{flex:none;display:grid;place-items:center;width:20PX;height:20PX;margin-left:4PX;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.3);color:#000;box-shadow:none}
+.search-field .search-clear .x-ic{width:12PX;height:12PX;stroke-width:3;color:#000}

@@ -10,6 +10,7 @@ import { AVATAR_URL } from './app-avatar.js';
 import { careName, pubName } from '../names.js';
 
 const uuid = { type: 'string', format: 'uuid' };
+const APP_ROLES = ['patient', 'doctor', 'clinic'];
 const MAX = { image: 10, video: 25, audio: 15, document: 15 }; // МБ
 const INLINE = new Set(['image', 'video', 'audio']);
 const cleanName = (n) => String(n || 'file').replace(/[\u0000-\u001f\u007f<>:"/\\|?*]/g, '').trim().slice(0, 120) || 'file';
@@ -23,6 +24,44 @@ const MSG_COLS = `m.id, m.sender_id, m.type, m.body, m.reply, m.location, m.dura
 const ENC = { type: 'string', minLength: 40, maxLength: 32000 };
 
 /** Сообщения переписки с ❤️: кто поставил — я, собеседник или оба. */
+/** Заблокировал ли кто-то из двоих другого. */
+export const blockedBetween = async (q, a, b) => !!(await q.query(
+  'SELECT 1 FROM user_blocks WHERE (blocker_id = $1 AND blocked_id = $2) OR (blocker_id = $2 AND blocked_id = $1) LIMIT 1', [a, b])).rows[0];
+
+/** Переписка пациентов: можно ли сейчас отправить сообщение (what — тип) или позвонить (what = 'call').
+    Пока запрос не принят, начавший может прислать только одно текстовое сообщение; ответ получателя принимает запрос.
+    Возвращает true, если это действие принимает запрос. */
+export async function peerGate(q, c, me, what) {
+  const peerId = c.starter_id === me ? c.pro_id : c.starter_id;
+  if (await blockedBetween(q, me, peerId)) throw new HttpError(403, 'blocked');
+  if (c.kind !== 'peer' || c.accepted_at) return false;
+  if (c.pro_id === me) {
+    if (what === 'call') throw new HttpError(403, 'request_pending');
+    return true;
+  }
+  if (what !== 'text') throw new HttpError(403, 'request_pending');
+  const sent = (await q.query('SELECT 1 FROM chat_messages WHERE chat_id = $1 AND sender_id = $2 LIMIT 1', [c.id, me])).rows[0];
+  if (sent) throw new HttpError(403, 'request_pending');
+  return false;
+}
+/** Звонки в переписке пациентов: собеседник запретил все входящие звонки или звонки именно от меня.
+    Переписку с врачом и медцентром это не касается. */
+export const callsOff = async (q, c, me) => {
+  if (c.kind !== 'peer') return false;
+  const peerId = c.starter_id === me ? c.pro_id : c.starter_id;
+  return !!(await q.query(`SELECT 1 FROM users u WHERE u.id = $1 AND (u.calls_policy = 'none'
+    OR EXISTS (SELECT 1 FROM call_mutes m WHERE m.user_id = $1 AND m.muted_id = $2))`, [peerId, me])).rows[0];
+};
+/** Тариф врача или медцентра: «Переписка с пациентами». В переписке пациентов между собой не проверяется. */
+export async function replyAllowed(q, c, me) {
+  if (c.kind === 'peer' || c.pro_id !== me) return;
+  const e = await entitlements(q, me);
+  if (e.features['chat.reply'] === false || e.disabledByPlatform.includes('chat.reply')) throw new HttpError(403, 'reply_not_in_plan');
+}
+const accept = (q, chatId) => q.query('UPDATE chats SET accepted_at = now(), declined_at = NULL WHERE id = $1 AND accepted_at IS NULL', [chatId]);
+// Запрос ещё не принят: имя, «в сети» и время посещения собеседника скрыты, видны ник и фото.
+const HIDDEN = `(c.kind = 'peer' AND c.accepted_at IS NULL)`;
+
 const hearts = async (q, chatId, me) => (await q.query(
   `SELECT r.message_id AS id, bool_or(r.user_id = $2) AS me, bool_or(r.user_id <> $2) AS peer
      FROM chat_reactions r JOIN chat_messages m ON m.id = r.message_id
@@ -50,8 +89,10 @@ export default async function (app) {
       (сколько — считает телефон, уведомления одного чата собираются в одно). Текст переписки на телефон не уходит: она медицинская. */
   async function chatPush(req, peerId, chatId, m) {
     try {
-      const icon = (await db.query(`SELECT ${AVATAR_URL('u')} AS a FROM users u WHERE u.id = $1`, [req.auth.user.id])).rows[0]?.a || null;
-      await pushToUsers(app, [peerId], { title: careName(req.auth.user.display_name, req.auth.user.role) || 'HealKap', body: '', tag: 'chat-' + chatId + '-' + m.id, open: 'chat:' + chatId, icon, kind: 'chat', group: 'chat-' + chatId }, { pref: 'chat' });
+      const r = (await db.query(`SELECT ${AVATAR_URL('u')} AS a, u.login, ${HIDDEN} AS hidden FROM users u, chats c WHERE u.id = $1 AND c.id = $2`, [req.auth.user.id, chatId])).rows[0] || {};
+      const icon = r.a || null;
+      const title = r.hidden ? '@' + (r.login || '') : careName(req.auth.user.display_name, req.auth.user.role) || 'HealKap';
+      await pushToUsers(app, [peerId], { title, body: '', tag: 'chat-' + chatId + '-' + m.id, open: 'chat:' + chatId, icon, kind: 'chat', group: 'chat-' + chatId }, { pref: 'chat' });
     } catch (e) { app.log.warn({ err: e.message }, 'chat push'); }
   }
 
@@ -69,8 +110,10 @@ export default async function (app) {
     const me = req.auth.user.id;
     await markDelivered(me);
     const rows = (await db.query(
-      `SELECT c.id, c.last_at, c.pro_id = $1 AS i_am_pro, u.id AS peer_id, hk_care_name(u.display_name, u.role) AS peer_name, u.role AS peer_role, u.status AS peer_status,
-              p.nick AS peer_nick, ${ONLINE('u')} AS peer_online, u.last_seen_at AS peer_seen,
+      `SELECT c.id, c.last_at, c.pro_id = $1 AS i_am_pro, c.kind, c.accepted_at IS NOT NULL AS accepted, ${HIDDEN} AS hidden, u.id AS peer_id,
+              CASE WHEN ${HIDDEN} THEN NULL ELSE hk_care_name(u.display_name, u.role) END AS peer_name, u.role AS peer_role, u.status AS peer_status,
+              coalesce(p.nick, u.login) AS peer_nick, ${HIDDEN} = false AND ${ONLINE('u')} AS peer_online, CASE WHEN ${HIDDEN} THEN NULL ELSE u.last_seen_at END AS peer_seen,
+              EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = $1 AND b.blocked_id = u.id) AS i_blocked,
               ${AVATAR_URL('u')} AS peer_avatar,
               (SELECT count(*)::int FROM chat_messages x WHERE x.chat_id = c.id AND x.sender_id <> $1 AND x.read_at IS NULL) AS unread,
               lm.id AS last_id, lm.sender_id AS last_sender, lm.type AS last_type, lm.body AS last_body, lm.enc AS last_enc, lm.created_at AS last_created, lm.read_at AS last_read, lm.delivered_at AS last_delivered
@@ -78,17 +121,49 @@ export default async function (app) {
          JOIN users u ON u.id = ${PEER('$1')}
          LEFT JOIN profiles p ON p.user_id = u.id
          LEFT JOIN LATERAL (SELECT * FROM chat_messages x WHERE x.chat_id = c.id ORDER BY x.created_at DESC LIMIT 1) lm ON true
-        WHERE $1 IN (c.starter_id, c.pro_id) AND lm.id IS NOT NULL
+        WHERE $1 IN (c.starter_id, c.pro_id) AND lm.id IS NOT NULL AND NOT (c.kind = 'peer' AND c.declined_at IS NOT NULL AND c.pro_id = $1)
         ORDER BY c.last_at DESC LIMIT 300`, [me])).rows;
     return rows.map((r) => ({
-      id: r.id, last_at: r.last_at, unread: r.unread, iAmPro: r.i_am_pro,
-      peer: { id: r.peer_id, name: r.peer_name || 'Пользователь', role: r.peer_role, nick: r.peer_nick || null, active: r.peer_status === 'active',
+      id: r.id, last_at: r.last_at, unread: r.unread, iAmPro: r.i_am_pro && r.kind !== 'peer', kind: r.kind,
+      // Запрос на переписку: request — мне написали и ждут ответа, pending — я написал(а), собеседник ещё не принял.
+      request: r.hidden && r.i_am_pro, pending: r.hidden && !r.i_am_pro, blocked: r.i_blocked,
+      peer: { id: r.peer_id, name: r.peer_name || (r.hidden && r.peer_nick ? '@' + r.peer_nick : 'Пользователь'), hidden: r.hidden, role: r.peer_role, nick: r.peer_nick || null, active: r.peer_status === 'active',
         avatar: r.peer_avatar || null, online: !!r.peer_online, lastSeen: r.peer_seen || null },
       last: { id: r.last_id, me: r.last_sender === me, type: r.last_type, body: r.last_body.slice(0, 200), enc: r.last_enc || null, created_at: r.last_created, read_at: r.last_read, delivered_at: r.last_delivered || r.last_read || null },
     }));
   });
 
-  // Начать переписку (или найти существующую) с врачом или медцентром.
+  // Найти любой аккаунт приложения (пациента, врача, медцентр) по точному нику, чтобы написать ему.
+  // У врача и медцентра со страницей имя публичное, переписка с ним обычная. Остальным приходит запрос:
+  // поиск отдаёт лишь ник и фото, имя видно, когда собеседник примет запрос.
+  app.get('/app/users/by-nick', {
+    preHandler: auth(), config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+    schema: { querystring: { type: 'object', required: ['nick'], properties: { nick: { type: 'string', minLength: 1, maxLength: 40 } } } },
+  }, async (req) => {
+    const me = req.auth.user;
+    const nick = req.query.nick.trim().replace(/^@/, '').toLowerCase();
+    if (!APP_ROLES.includes(me.role)) throw new HttpError(403, 'app_accounts_only');
+    const u = (await db.query(`SELECT u.id, u.login, u.role, ${AVATAR_URL('u')} AS avatar, hk_care_name(u.display_name, u.role) AS name,
+        (u.role IN ('doctor','clinic') AND EXISTS (SELECT 1 FROM profiles p WHERE p.user_id = u.id)) AS pro
+      FROM users u
+      WHERE u.login = $1 AND u.id <> $2 AND u.role = ANY($3) AND u.status = 'active'
+        AND (u.dm_policy = 'all' OR (u.role IN ('doctor','clinic') AND EXISTS (SELECT 1 FROM profiles p WHERE p.user_id = u.id)))
+        AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.blocker_id = $2 AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = $2))`, [nick, me.id, APP_ROLES])).rows[0];
+    if (!u) throw new HttpError(404, 'user_not_found');
+    return { id: u.id, nick: u.login, avatar: u.avatar || null, role: u.role, ...(u.pro ? { name: u.name, pro: true } : {}) };
+  });
+
+  // Принять запрос на переписку или отклонить его (отклонённая переписка скрывается у получателя; отправитель об этом не узнаёт).
+  for (const [path, sql] of [['accept', 'accepted_at = now(), declined_at = NULL'], ['decline', 'declined_at = now()']]) {
+    app.post(`/app/chats/:id/${path}`, { preHandler: auth(), schema: { params: { type: 'object', properties: { id: uuid } } } }, async (req) => {
+      const r = await db.query(`UPDATE chats SET ${sql} WHERE id = $1 AND pro_id = $2 AND kind = 'peer' AND accepted_at IS NULL`, [req.params.id, req.auth.user.id]);
+      if (!r.rowCount) throw new HttpError(404, 'not_found');
+      return { ok: true };
+    });
+  }
+
+  // Начать переписку (или найти существующую): с врачом или медцентром со страницей — обычная переписка;
+  // с любым другим аккаунтом приложения (пациентом, врачом без страницы) — запрос по нику.
   app.post('/app/chats', {
     preHandler: auth(), config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
     schema: { body: { type: 'object', required: ['to'], additionalProperties: false, properties: { to: uuid } } },
@@ -97,13 +172,67 @@ export default async function (app) {
     if (to === me) throw new HttpError(400, 'self_chat');
     const ex = (await db.query('SELECT id FROM chats WHERE (starter_id = $1 AND pro_id = $2) OR (starter_id = $2 AND pro_id = $1) LIMIT 1', [me, to])).rows[0];
     if (ex) return { id: ex.id };
-    const pro = (await db.query(`SELECT 1 FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = $1 AND u.status = 'active' AND u.role IN ('doctor','clinic')`, [to])).rows[0];
-    if (!pro) throw new HttpError(404, 'recipient_not_found');
-    const r = await db.query(`INSERT INTO chats(starter_id, pro_id) VALUES($1,$2) ON CONFLICT (starter_id, pro_id) DO UPDATE SET starter_id = EXCLUDED.starter_id RETURNING id`, [me, to]);
+    if (await blockedBetween(db, me, to)) throw new HttpError(404, 'recipient_not_found');
+    const t = (await db.query(`SELECT u.role, u.dm_policy, EXISTS (SELECT 1 FROM profiles p WHERE p.user_id = u.id) AS has_page FROM users u WHERE u.id = $1 AND u.status = 'active'`, [to])).rows[0];
+    const pro = t && ['doctor', 'clinic'].includes(t.role) && t.has_page;
+    const peer = !pro && t && APP_ROLES.includes(t.role) && APP_ROLES.includes(req.auth.user.role) && t.dm_policy === 'all';
+    if (!pro && !peer) throw new HttpError(404, 'recipient_not_found');
+    const r = await db.query(`INSERT INTO chats(starter_id, pro_id, kind) VALUES($1,$2,$3) ON CONFLICT (starter_id, pro_id) DO UPDATE SET starter_id = EXCLUDED.starter_id RETURNING id`, [me, to, peer ? 'peer' : 'care']);
     return { id: r.rows[0].id };
   });
 
   const idParams = { params: { type: 'object', properties: { id: uuid } } };
+
+  // Блокировка: свой список, заблокировать, разблокировать. Блокировать можно любого собеседника.
+  app.get('/app/blocks', { preHandler: auth() }, async (req) => (await db.query(
+    `SELECT u.id, coalesce(p.nick, u.login) AS nick, ${AVATAR_URL('u')} AS avatar, b.created_at FROM user_blocks b JOIN users u ON u.id = b.blocked_id
+       LEFT JOIN profiles p ON p.user_id = u.id WHERE b.blocker_id = $1 ORDER BY b.created_at DESC LIMIT 500`, [req.auth.user.id])).rows
+    .map((r) => ({ id: r.id, nick: r.nick || null, avatar: r.avatar || null, created_at: r.created_at })));
+  app.post('/app/blocks', {
+    preHandler: auth(), config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+    schema: { body: { type: 'object', required: ['userId'], additionalProperties: false, properties: { userId: uuid } } },
+  }, async (req) => {
+    const me = req.auth.user.id, to = req.body.userId;
+    if (to === me) throw new HttpError(400, 'self_block');
+    if (!(await db.query('SELECT 1 FROM users WHERE id = $1', [to])).rowCount) throw new HttpError(404, 'not_found');
+    await db.query('INSERT INTO user_blocks(blocker_id, blocked_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [me, to]);
+    return { ok: true };
+  });
+  app.delete('/app/blocks/:id', { preHandler: auth(), schema: idParams }, async (req) => {
+    await db.query('DELETE FROM user_blocks WHERE blocker_id = $1 AND blocked_id = $2', [req.auth.user.id, req.params.id]);
+    return { ok: true };
+  });
+
+  // Звонки от этого собеседника: выключить или включить (по умолчанию включены). Только в переписке пациентов.
+  app.put('/app/chats/:id/calls', {
+    preHandler: auth(), schema: { ...idParams, body: { type: 'object', required: ['on'], additionalProperties: false, properties: { on: { type: 'boolean' } } } },
+  }, async (req) => {
+    const me = req.auth.user.id, c = await myChat(db, req.params.id, me);
+    if (c.kind !== 'peer') throw new HttpError(400, 'not_peer_chat');
+    const peerId = c.starter_id === me ? c.pro_id : c.starter_id;
+    if (req.body.on) await db.query('DELETE FROM call_mutes WHERE user_id = $1 AND muted_id = $2', [me, peerId]);
+    else await db.query('INSERT INTO call_mutes(user_id, muted_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [me, peerId]);
+    return { on: req.body.on };
+  });
+  // Входящие звонки в переписке пациентов: all — звонить могут все собеседники, none — только писать.
+  app.get('/app/me/calls-policy', { preHandler: auth() }, async (req) =>
+    ({ policy: (await db.query('SELECT calls_policy FROM users WHERE id = $1', [req.auth.user.id])).rows[0]?.calls_policy || 'all' }));
+  app.put('/app/me/calls-policy', {
+    preHandler: auth(), schema: { body: { type: 'object', required: ['policy'], additionalProperties: false, properties: { policy: { enum: ['all', 'none'] } } } },
+  }, async (req) => {
+    await db.query('UPDATE users SET calls_policy = $2 WHERE id = $1', [req.auth.user.id, req.body.policy]);
+    return { policy: req.body.policy };
+  });
+
+  // Кто может написать мне по нику: all — все пациенты, none — никто (пишут только врачи и медцентры).
+  app.get('/app/me/dm-policy', { preHandler: auth() }, async (req) =>
+    ({ policy: (await db.query('SELECT dm_policy FROM users WHERE id = $1', [req.auth.user.id])).rows[0]?.dm_policy || 'all' }));
+  app.put('/app/me/dm-policy', {
+    preHandler: auth(), schema: { body: { type: 'object', required: ['policy'], additionalProperties: false, properties: { policy: { enum: ['all', 'none'] } } } },
+  }, async (req) => {
+    await db.query('UPDATE users SET dm_policy = $2 WHERE id = $1', [req.auth.user.id, req.body.policy]);
+    return { policy: req.body.policy };
+  });
 
   // Сообщения переписки: последние 300, или только новее after (для обновления открытого чата).
   app.get('/app/chats/:id/messages', {
@@ -123,7 +252,13 @@ export default async function (app) {
     // Когда собеседник последний раз прочитал мои сообщения: для отметки «Прочитано».
     const st = (await db.query(`SELECT max(m.read_at) AS rd, max(m.delivered_at) AS dl, (SELECT ${ONLINE('u')} FROM users u WHERE u.id = $3) AS online,
         (SELECT last_seen_at FROM users WHERE id = $3) AS last_seen FROM chat_messages m WHERE m.chat_id = $1 AND m.sender_id = $2`, [c.id, me, peerId])).rows[0];
-    return { id: c.id, peerId, iAmPro: c.pro_id === me, peerReadAt: st.rd, peerDeliveredAt: st.dl || st.rd, peerOnline: !!st.online, peerLastSeen: st.last_seen, peerTyping: isTyping(c.id, peerId), peerTypingKind: typingKind(c.id, peerId), listened: await listened(c.id, me), messages: rows.map((m) => msgOut(m, me)), hearts: await hearts(db, c.id, me) };
+    const hidden = c.kind === 'peer' && !c.accepted_at;
+    if (hidden) { st.online = false; st.last_seen = null; }
+    const iBlocked = !!(await db.query('SELECT 1 FROM user_blocks WHERE blocker_id = $1 AND blocked_id = $2', [me, peerId])).rows[0];
+    // canCall — мне можно звонить собеседнику; callsFromPeer — я принимаю звонки от него (выключатель «Звонки» в меню переписки).
+    const canCall = !hidden && !(await callsOff(db, c, me)) && !(await blockedBetween(db, me, peerId));
+    const callsFromPeer = !(await db.query('SELECT 1 FROM call_mutes WHERE user_id = $1 AND muted_id = $2', [me, peerId])).rows[0];
+    return { id: c.id, peerId, canCall, callsFromPeer, iAmPro: c.pro_id === me && c.kind !== 'peer', kind: c.kind, request: hidden && c.pro_id === me, pending: hidden && c.starter_id === me, blocked: iBlocked, peerReadAt: st.rd, peerDeliveredAt: st.dl || st.rd, peerOnline: !!st.online, peerLastSeen: st.last_seen, peerTyping: isTyping(c.id, peerId), peerTypingKind: typingKind(c.id, peerId), listened: await listened(c.id, me), messages: rows.map((m) => msgOut(m, me)), hearts: await hearts(db, c.id, me) };
   });
 
   // Отправка сообщения. Врач или медцентр отвечает, если ему доступна возможность «Переписка с пациентами».
@@ -158,10 +293,8 @@ export default async function (app) {
       const peerId = c.starter_id === me ? c.pro_id : c.starter_id;
       const peer = (await q.query('SELECT status FROM users WHERE id = $1', [peerId])).rows[0];
       if (peer?.status !== 'active') throw new HttpError(409, 'peer_unavailable');
-      if (c.pro_id === me) {
-        const e = await entitlements(q, me);
-        if (e.features['chat.reply'] === false || e.disabledByPlatform.includes('chat.reply')) throw new HttpError(403, 'reply_not_in_plan');
-      }
+      await replyAllowed(q, c, me);
+      if (await peerGate(q, c, me, b.type)) await accept(q, c.id);
       if (b.mediaId) {
         const m = (await q.query(`SELECT kind, enc FROM chat_media WHERE id = $1 AND chat_id = $2 AND owner_id = $3
           AND NOT EXISTS (SELECT 1 FROM chat_messages x WHERE x.media_id = $1)`, [b.mediaId, c.id, me])).rows[0];
@@ -203,10 +336,10 @@ export default async function (app) {
           const peerId = t.starter_id === me ? t.pro_id : t.starter_id;
           const peer = (await q.query('SELECT status FROM users WHERE id = $1', [peerId])).rows[0];
           if (peer?.status !== 'active') throw new HttpError(409, 'peer_unavailable');
-          if (t.pro_id === me) {
-            const e = await entitlements(q, me);
-            if (e.features['chat.reply'] === false || e.disabledByPlatform.includes('chat.reply')) throw new HttpError(403, 'reply_not_in_plan');
-          }
+          await replyAllowed(q, t, me);
+          // Пересланное сообщение не может быть первым запросом: пересылать можно в принятую переписку.
+          if (t.kind === 'peer' && !t.accepted_at && t.starter_id === me) throw new HttpError(403, 'request_pending');
+          if (await peerGate(q, t, me, src.type)) await accept(q, t.id);
           const enc = src.enc ? (req.body.enc || {})[to] : null;
           if (src.enc && !enc) throw new HttpError(400, 'enc_required');
           const media = src.media_id ? (await q.query(`INSERT INTO chat_media(chat_id, owner_id, kind, mime, name, size, data, enc)
@@ -236,6 +369,8 @@ export default async function (app) {
     const me = req.auth.user.id;
     const c = await myChat(db, req.params.id, me);
     if (!Buffer.isBuffer(req.body)) throw new HttpError(400, 'bad_media');
+    // Пока запрос не принят, начавший переписку пациент вложения не отправляет; заблокированным — тоже нельзя.
+    await peerGate(db, c, me, 'media');
     if (req.query.enc) {
       const kind = req.query.kind;
       // AES-GCM добавляет к файлу 16 байт метки, допуск — 1 КБ.

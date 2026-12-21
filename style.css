@@ -176,7 +176,7 @@ img{display:block}
 .p-head .ava img{width:100%;height:100%;object-fit:cover}
 .p-head .ava .ini{font-size:0.5628rem}
 .p-head b{font-size:0.7739rem;font-weight:600;text-shadow:0 1px 0.2814rem rgba(0,0,0,.5)}
-.p-head .badge{width:0.8442rem;height:0.8442rem}
+.p-head .badge{width:0.9849rem;height:0.9849rem}
 .p-sale{position:absolute;left:0.4925rem;bottom:0.4925rem;padding:0.1407rem 0.4925rem;border-radius:0.6332rem;background:var(--hk-danger);font-size:0.7387rem;font-weight:700}
 .p-body{padding:0.5628rem 0.3518rem 0.2111rem;display:flex;flex-direction:column;flex:1}
 .p-price{display:flex;align-items:baseline;gap:0.4221rem}

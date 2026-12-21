@@ -411,7 +411,7 @@ header.top h1, .owner-name, main > .row h2 { text-shadow:0 0 2px rgba(0,0,0,.8),
 .pv-head h2 { margin:0; display:flex; align-items:center; gap:6px; }
 .avatar.pv-ava { width:72px; height:72px; font-size:28px; overflow:hidden; }
 .avatar.pv-ava .avimg { width:100%; height:100%; object-fit:cover; }
-.pv-badge { width:20px; height:20px; }
+.pv-badge { width:22px; height:22px; }
 .pv-bio { white-space:pre-line; }
 .pv-info { display:flex; flex-direction:column; gap:6px; margin:8px 0; }
 .pv-row { display:flex; justify-content:space-between; gap:12px; }

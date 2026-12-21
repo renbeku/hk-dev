@@ -59,14 +59,16 @@ test('переписка: пациент пишет врачу, врач отв�
   assert.equal((await P.post(`/api/app/chats/${cid}/messages`, { type: 'geo' })).json.error, 'location_required');
 });
 
-test('переписка: посторонний не видит чужую переписку и файлы; нельзя писать пациенту первым и самому себе', async () => {
+test('переписка: посторонний не видит чужую переписку и файлы; врач пишет незнакомому пациенту только запросом, никто не пишет самому себе', async () => {
   const P = U['Пациент'].c, X = U['Чужой'].c, D = U['Врач'].c;
   const cid = (await P.post('/api/app/chats', { to: U['Врач'].id })).json.id;
   assert.equal((await X.get(`/api/app/chats/${cid}/messages`)).status, 404);
   assert.equal((await X.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'привет' })).status, 404);
   assert.equal((await X.post(`/api/app/chats/${cid}/read`, {})).status, 404);
-  assert.equal((await X.post('/api/app/chats', { to: U['Пациент'].id })).json.error, 'recipient_not_found', 'пациенту первым не написать');
-  assert.equal((await D.post('/api/app/chats', { to: U['Чужой'].id })).json.error, 'recipient_not_found', 'врач не пишет незнакомому пациенту первым');
+  // Врач и медцентр могут написать пациенту первыми, но это запрос: имя видно после принятия.
+  const dq = await D.post('/api/app/chats', { to: U['Чужой'].id });
+  assert.equal(dq.status, 200);
+  assert.equal((await D.get(`/api/app/chats/${dq.json.id}/messages`)).json.kind, 'peer');
   assert.equal((await P.post('/api/app/chats', { to: U['Пациент'].id })).json.error, 'self_chat');
   assert.equal((await new Client(app).get('/api/app/chats')).status, 401);
   const noCsrf = await app.inject({ method: 'POST', url: '/api/app/chats', payload: { to: U['Врач'].id }, headers: { cookie: Object.entries(P.jar).map(([k, v]) => `${k}=${v}`).join('; ') } });
