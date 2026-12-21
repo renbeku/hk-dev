@@ -191,20 +191,19 @@
     try { [pol, list, cpol] = await Promise.all([srvApi('GET', '/app/me/dm-policy').then(x => x.policy), srvApi('GET', '/app/blocks'), srvApi('GET', '/app/me/calls-policy').then(x => x.policy)]); } catch (e) { toast(errText(e)); return; }
     const isPat = (window.HK_ROLE || 'patient') === 'patient';
     window.openSheet('Конфиденциальность', `<div class="st-list">
-      ${isPat ? `<div class="st-row"><div><b>Писать мне по нику</b><small>${pol === 'all' ? 'Другие пациенты могут найти вас по точному нику и прислать запрос' : 'Пишут только врачи и медцентры'}</small></div><i class="switch${pol === 'all' ? ' on' : ''}" data-dm-sw></i></div>
-      <div class="st-row"><div><b>Входящие звонки</b><small>${cpolNote(cpol === 'all')}</small></div><i class="switch${cpol === 'all' ? ' on' : ''}" data-calls-sw></i></div>` : ''}
+      ${isPat ? `<div class="st-row"><div><b>Писать мне по нику</b></div><i class="switch${pol === 'all' ? ' on' : ''}" data-dm-sw></i></div>
+      <div class="st-row"><div><b>Входящие звонки</b></div><i class="switch${cpol === 'all' ? ' on' : ''}" data-calls-sw></i></div>` : ''}
       </div>
       <h4 class="st-h">Заблокированные</h4>
       <div class="st-list">${list.length ? list.map(u => `<div class="st-row"><span class="set-ico bl-ava">${u.avatar ? `<img src="${H(u.avatar)}" alt="">` : icon('user')}</span><div><b>${u.nick ? '@' + H(u.nick) : 'Пользователь'}</b></div><button class="st-out" data-unblock="${H(u.id)}">Разблокировать</button></div>`).join('')
         : '<div class="st-row"><div><small>Никого нет. Заблокировать собеседника можно в переписке, нажав на его имя</small></div></div>'}</div>`, 'privacy');
   }
-  const cpolNote = on => on ? 'Собеседники, которые приняли переписку, могут вам звонить' : 'Вам можно только писать. Кнопки звонков у собеседников неактивны';
   document.addEventListener('click', async e => {
     if (e.target.closest('[data-privacy]')) return privacySheet();
     const cs = e.target.closest('[data-calls-sw]');
     if (cs) {
       const on = !cs.classList.contains('on');
-      try { await srvApi('PUT', '/app/me/calls-policy', { policy: on ? 'all' : 'none' }); cs.classList.toggle('on', on); cs.previousElementSibling.querySelector('small').textContent = cpolNote(on); }
+      try { await srvApi('PUT', '/app/me/calls-policy', { policy: on ? 'all' : 'none' }); cs.classList.toggle('on', on); }
       catch (er) { toast(errText(er)); }
       return;
     }
@@ -218,8 +217,7 @@
     const sw = e.target.closest('[data-dm-sw]');
     if (sw) {
       const on = !sw.classList.contains('on');
-      try { await srvApi('PUT', '/app/me/dm-policy', { policy: on ? 'all' : 'none' }); sw.classList.toggle('on', on);
-        sw.previousElementSibling.querySelector('small').textContent = on ? 'Другие пациенты могут найти вас по точному нику и прислать запрос' : 'Пишут только врачи и медцентры'; }
+      try { await srvApi('PUT', '/app/me/dm-policy', { policy: on ? 'all' : 'none' }); sw.classList.toggle('on', on); }
       catch (er) { toast(errText(er)); }
       return;
     }
