@@ -9,4 +9,10 @@ if (process.argv.includes('--migrate') && cfg.migrateDatabaseUrl) {
 const db = makePool(cfg.databaseUrl);
 const app = await buildApp(cfg, db);
 await app.listen({ port: cfg.port, host: cfg.host });
-for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, async () => { await app.close(); await db.end(); process.exit(0); });
+// Остановка: не дольше 10 с (запасной выход, если что-то зависнет); штатная остановка отмечается в onClose.
+let stopping = false;
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, async () => {
+  if (stopping) return; stopping = true;
+  setTimeout(() => process.exit(0), 10000).unref();
+  try { await app.close(); await db.end(); } finally { process.exit(0); }
+});

@@ -27,7 +27,10 @@ log() { echo -e "\n==> $*"; }
 
 log "1/8 Пакеты"
 apt-get update -y
-apt-get install -y nginx postgresql curl ca-certificates rsync openssl
+apt-get install -y nginx postgresql curl ca-certificates rsync openssl fail2ban
+# fail2ban: адрес, который несколько раз ошибся с паролем SSH, блокируется (боты перебирают пароли root круглосуточно,
+# а при массовом переборе sshd начинает сбрасывать и обычные подключения). Вход по паролю скрипт не отключает.
+systemctl enable --now fail2ban >/dev/null 2>&1 || true
 node_ok() { command -v node >/dev/null && [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 22 ]; }
 if ! node_ok; then apt-get install -y nodejs npm || true; fi
 if ! node_ok; then curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && apt-get install -y nodejs; fi
@@ -134,6 +137,7 @@ ExecStartPre=+/usr/local/sbin/healkap-migrate
 ExecStart=$(command -v node) src/index.js
 Restart=always
 RestartSec=3
+TimeoutStopSec=20
 MemoryMax=400M
 NoNewPrivileges=true
 ProtectSystem=strict
