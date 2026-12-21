@@ -1,25 +1,49 @@
 #!/usr/bin/env bash
 # Резервная копия HealKap: база + настройки. Запускать от root.
-#   bash scripts/backup.sh                 # в HK_BACKUP_DIR (если задана), иначе /root/healkap-backup-ДАТА.tar.gz
-#   bash scripts/backup.sh /путь/файл.tar.gz
+#   bash scripts/backup.sh                 # в HK_BACKUP_DIR (если задана), иначе /root/healkap-backup-ДАТА.tar.gz.enc
+#   bash scripts/backup.sh /путь/файл.tar.gz.enc
 # Автоматически: служба healkap-backup.timer (ставит install.sh) каждую ночь кладёт копию в /var/backups/healkap
-# и хранит последние HK_BACKUP_KEEP копий (по умолчанию 14). Права на файл — 600 (только root).
-# Приватный ключ шифрования в копию НЕ входит и должен храниться отдельно у владельца.
+# и хранит последние HK_BACKUP_KEEP копий (по умолчанию 14).
+#
+# Копия ЗАШИФРОВАНА публичным ключом HK_ENC_PUBLIC_KEY: внутри пароли базы и ключи из настроек, поэтому
+# открытой копии на диске не бывает. Расшифровать можно только приватным ключом владельца (enc-private.key),
+# который на сервере не хранится. Проверка, что копия восстанавливается: bash scripts/verify-backup.sh
+#
+# Копия вне сервера: задайте в /etc/healkap/healkap.env
+#   HK_BACKUP_REMOTE=user@backup-host:/путь/      (rsync/scp по SSH)
+#   HK_BACKUP_SSH_KEY=/root/.ssh/healkap_backup   (по умолчанию; ключ без пароля, на том сервере — только запись в папку)
+# Если отправка не удалась, служба завершится с ошибкой — это видно в мониторинге и в journalctl -u healkap-backup.
 set -euo pipefail
+SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIR="${HK_BACKUP_DIR:-}"
 STAMP="$(date +%F-%H%M%S)"
-OUT="${1:-${DIR:+$DIR/healkap-backup-$STAMP.tar.gz}}"
-OUT="${OUT:-/root/healkap-backup-$STAMP.tar.gz}"
+OUT="${1:-${DIR:+$DIR/healkap-backup-$STAMP.tar.gz.enc}}"
+OUT="${OUT:-/root/healkap-backup-$STAMP.tar.gz.enc}"
 DB="${HK_DB_NAME:-healkap}"
+[ -n "${HK_ENC_PUBLIC_KEY:-}" ] || { echo "Нет HK_ENC_PUBLIC_KEY: без него копию не зашифровать (запуск: set -a; . /etc/healkap/healkap.env; set +a)"; exit 1; }
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 umask 077
 sudo -u postgres pg_dump -Fc "$DB" > "$T/db.dump"
 cp /etc/healkap/healkap.env "$T/healkap.env"
-tar -C "$T" -czf "$OUT.part" db.dump healkap.env
+FILES=(db.dump healkap.env)
+[ -f /etc/healkap/migrate.env ] && { cp /etc/healkap/migrate.env "$T/migrate.env"; FILES+=(migrate.env); }
+tar -C "$T" -czf "$T/backup.tar.gz" "${FILES[@]}"
+rm -f "$T/db.dump" "$T/healkap.env" "$T/migrate.env"
+node "$SRC/server/src/filecrypt.js" encrypt "$T/backup.tar.gz" "$OUT.part"
 mv "$OUT.part" "$OUT"   # в папке появляется только готовый файл
-# Ротация: только при записи в папку копий по умолчанию
+# Ротация: только при записи в папку копий по умолчанию. Старые незашифрованные копии тоже уходят по очереди.
 if [ -z "${1:-}" ] && [ -n "$DIR" ]; then
   KEEP="${HK_BACKUP_KEEP:-14}"
-  ls -1t "$DIR"/healkap-backup-*.tar.gz 2>/dev/null | tail -n +"$((KEEP + 1))" | xargs -r rm -f --
+  { ls -1t "$DIR"/healkap-backup-*.tar.gz "$DIR"/healkap-backup-*.tar.gz.enc 2>/dev/null || true; } | tail -n +"$((KEEP + 1))" | xargs -r rm -f --
 fi
-echo "Готово: $OUT ($(du -h "$OUT" | cut -f1)). Храните копию и вне сервера: скачать можно в панели (Консоль → Файлы)."
+echo "Готово: $OUT ($(du -h "$OUT" | cut -f1)), зашифровано."
+if [ -n "${HK_BACKUP_REMOTE:-}" ]; then
+  KEY="${HK_BACKUP_SSH_KEY:-/root/.ssh/healkap_backup}"
+  SSH="ssh -i $KEY -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20"
+  if command -v rsync >/dev/null; then rsync -t -e "$SSH" "$OUT" "$HK_BACKUP_REMOTE"
+  else scp -i "$KEY" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 "$OUT" "$HK_BACKUP_REMOTE"; fi \
+    && echo "Отправлено вне сервера: $HK_BACKUP_REMOTE" \
+    || { echo "ОШИБКА: копию не удалось отправить на $HK_BACKUP_REMOTE"; exit 2; }
+else
+  echo "Копия только на этом сервере. Скачайте её в панели или задайте HK_BACKUP_REMOTE (см. начало scripts/backup.sh)."
+fi

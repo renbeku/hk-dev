@@ -229,6 +229,12 @@ cat > /usr/local/bin/healkap-backup <<CTL
 systemctl start healkap-backup.service && ls -lt $HK_BACKUP_DIR | head -n 4
 CTL
 chmod 750 /usr/local/bin/healkap-backup
+# Старые копии лежали на диске открытыми (с паролями из настроек): шифруем их тем же публичным ключом.
+for f in "$HK_BACKUP_DIR"/healkap-backup-*.tar.gz; do
+  [ -f "$f" ] || continue
+  node "$HK_APP_DIR/server/src/filecrypt.js" encrypt "$f" "$f.enc.part" && mv "$f.enc.part" "$f.enc" && touch -r "$f" "$f.enc" && shred -u "$f" \
+    || { rm -f "$f.enc.part"; echo "Не удалось зашифровать $f"; }
+done
 systemctl daemon-reload && systemctl enable healkap-api && systemctl restart healkap-api
 systemctl enable --now healkap-backup.timer
 
@@ -346,7 +352,7 @@ bash "$HK_APP_DIR/server/deploy/turn.sh" || echo "TURN не настроился
 log "8/8 Проверка"
 sleep 2
 curl -fsS "http://127.0.0.1:$HK_PORT/api/health" || { echo "API не отвечает. Смотрите: journalctl -u healkap-api -n 50"; exit 1; }
-ls "$HK_BACKUP_DIR"/healkap-backup-*.tar.gz >/dev/null 2>&1 || { echo "Первая резервная копия…"; systemctl start healkap-backup.service || echo "Копия не создалась: journalctl -u healkap-backup -n 30"; }
+ls "$HK_BACKUP_DIR"/healkap-backup-*.tar.gz.enc >/dev/null 2>&1 || { echo "Первая резервная копия…"; systemctl start healkap-backup.service || echo "Копия не создалась: journalctl -u healkap-backup -n 30"; }
 echo
 cat <<DONE
 
@@ -357,5 +363,8 @@ cat <<DONE
   3) Перенос на другой сервер: см. server/docs/DEPLOY_AND_MIGRATION.md
   4) Вход по SMS выключен (тестовый код убран). Для SMS-входа подключите SMS-провайдера.
   5) Консоль сервера в панели (кнопка в шапке) по умолчанию выключена. Включить на 2 часа: healkap-console on (в первый раз покажет секрет для приложения-аутентификатора)
-  6) Звонки через TURN: откройте в файрволе провайдера 3478 UDP/TCP, 5349 TCP, 49160-49959 UDP.
+  6) Резервные копии шифруются ключом владельца (enc-private.key) и по умолчанию лежат только на этом сервере.
+     Копия на другой сервер: HK_BACKUP_REMOTE=user@host:/путь/ в $ENV_FILE (см. scripts/backup.sh).
+     Проверить, что копия восстанавливается: bash scripts/verify-backup.sh копия.tar.gz.enc enc-private.key
+  7) Звонки через TURN: откройте в файрволе провайдера 3478 UDP/TCP, 5349 TCP, 49160-49959 UDP.
 DONE
