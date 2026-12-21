@@ -658,7 +658,7 @@ async function pgAdminHome(el, d) {
     h('div', { class: 'statusbox' }, pill(platformOff(d) ? 'Отключена' : d.maintenance.enabled ? 'Обслуживание' : 'Онлайн', platformOff(d) || d.maintenance.enabled ? 'red' : 'green')))));
   el.append(tasks.length
     ? block('Ваши задачи', { desc: 'По выданным вам правам. Нажмите, чтобы открыть.' }, h('div', { class: 'grid' }, tasks.map(([, t, n, page, sub]) => h('button', { class: 'card stat', style: 'text-align:left;cursor:pointer', onclick: () => (visible(page) ? go(page, sub) : go('home')) }, h('b', {}, n), h('span', { class: 'muted' }, t)))))
-    : block('Ваши задачи', { desc: m.permissions.length ? 'Сейчас ничего не ждёт вашего решения.' : 'Пока вам не выданы права. Обратитесь к владельцу платформы.' }));
+    : block('Ваши задачи', { desc: m.permissions.length ? 'Сейчас ничего не ждёт вашего решения.' : (m.head ? 'Пока вам не выданы права. Обратитесь к супер админу.' : 'Пока вам не выданы права. Обратитесь к главному админу.') }));
   if (d.seriousComplaints?.length && q.complaints !== undefined) el.append(block('Серьёзные жалобы', { actions: [btnS('Открыть жалобы', () => go('moderation', 'complaints'))] }, h('div', { class: 'list' }, d.seriousComplaints.map((c) => h('div', {}, pill(c.target_type, 'red'), ' ', c.text || 'Без текста', h('div', { class: 'muted' }, fmt(c.created_at)))))));
 }
 // Длинный список: в свёрнутом виде видны последние 5 строк, кнопка разворачивает остальное.
@@ -710,7 +710,7 @@ async function pgAccounts(el) {
     const rows = await api('GET', `/accounts?${f.kind ? 'kind=' + f.kind + '&' : ''}q=${encodeURIComponent(f.q)}`);
     out.replaceChildren(rows.length ? h('div', { class: 'cards' }, rows.map((a) => {
       const st = a.status === 'deleted' ? ['Удалён', 'red'] : a.status === 'pending' ? ['На модерации', 'gold'] : a.status === 'rejected' ? ['Отклонён', 'red'] : a.status === 'suspended' ? ['Заблокирован', 'red'] : a.status === 'invited' ? ['Приглашён', 'gold'] : ['requested', 'recommended'].includes(a.verify_status) ? ['На проверке', 'gold'] : a.status === 'revoked' ? ['Отозван', 'red'] : ['Активен', 'green'];
-      return h('button', { class: 'row-card', onclick: () => accountModal(a) }, h('span', { class: 'avatar' }, initial(a.display_name)), h('span', { class: 'rc-text' }, h('b', {}, a.display_name || 'Без имени'), h('small', {}, ROLE_RU[a.role], a.plan ? ' · ' + a.plan : '', a.verified ? ' · проверен' : '')), pill(st[0], st[1]));
+      return h('button', { class: 'row-card', onclick: () => accountModal(a) }, h('span', { class: 'avatar' }, initial(a.display_name)), h('span', { class: 'rc-text' }, h('b', {}, a.display_name || 'Без имени'), h('small', {}, ROLE_RU[a.role], a.plan ? ' · ' + (PLAN_BADGE[a.plan] || a.plan) : '', a.verified ? ' · проверен' : '')), pill(st[0], st[1]));
     })) : h('p', { class: 'muted' }, 'Ничего не найдено'));
     requestAnimationFrame(() => fitRowText(out));
   };
@@ -1005,7 +1005,7 @@ async function pgAdmins(el) {
       btn('Удалить', async () => { const r = await askReason('Удалить', `${a.display_name} пропадёт из списков и не сможет войти. Журнал и бухгалтерия сохранятся.`, { danger: true, okLabel: 'Удалить' }); if (r) act(() => api('POST', `/admins/${a.id}/delete`, { confirm: true, reason: r }), 'Удалён').then(reload); }, 'danger'),
     ] : [];
     const info = a.head ? `Все права админа · сеансов: ${a.open_sessions} · ключей: ${a.keys}` : `Роль: ${a.role_name || 'вручную'} · права: ${a.permissions.map((p) => PERMS[p]).join(', ') || 'нет'} · сеансов: ${a.open_sessions} · ключей: ${a.keys}`;
-    return listRow({ avatar: avatarNode(a.avatar_v ? `${API}/avatar/${a.id}?v=${a.avatar_v}` : null, a.display_name), title: a.display_name, sub: a.title || (a.head ? 'Главный админ' : a.role_name || 'Без названия'), badge: pill(st, sk),
+    return listRow({ avatar: avatarNode(a.avatar_v ? `${API}/avatar/${a.id}?v=${a.avatar_v}` : null, a.display_name), title: a.display_name, sub: a.title || (a.head ? 'Главный админ' : a.role_name || 'Админ'), badge: pill(st, sk),
       onclick: () => (items.some(Boolean) ? sheet(a.display_name, info, items) : modal((close) => [h('h2', {}, a.display_name), h('p', { class: 'muted' }, info), h('button', { class: 'btn', style: 'width:100%', onclick: () => close(null) }, 'Закрыть')])) });
   };
   el.append(block('Главные админы', { aside: pill(String(heads.length)) }, heads.length ? h('div', { class: 'cards' }, heads.map(card)) : h('p', { class: 'muted' }, 'Пока нет главных админов')));
@@ -1121,11 +1121,13 @@ async function pgStaffChat(el) {
   const doSend = async () => {
     const t = input.value.trim(); if (!t) return;
     send.disabled = true;
-    try { await api('POST', '/staff/chat', { body: t, channel: ch }); input.value = ''; hap('light'); await poll(); } catch (e) { toast(e.message); }
+    try { await api('POST', '/staff/chat', { body: t, channel: ch }); input.value = ''; fit(); hap('light'); await poll(); } catch (e) { toast(e.message); }
     send.disabled = false; input.focus();
   };
   send.onclick = doSend;
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doSend(); } });
+  const fit = () => { input.style.height = ''; input.style.height = Math.min(input.scrollHeight + 2, 140) + 'px'; input.classList.toggle('multi', input.scrollHeight > 52); };
+  input.addEventListener('input', fit);
   await poll();
   chatTimer = setInterval(() => { if (document.visibilityState === 'visible') poll(); }, 3000);
   if (boss) membersCard(el, await api('GET', '/staff/chat/members'));
@@ -2165,12 +2167,13 @@ async function changeMyName(me) {
 }
 async function myChangesCard(me) {
   const list = await api('GET', '/me/changes');
-  return block('Мои заявки', { desc: me.head ? 'Фото и имя меняются после одобрения супер админом.' : 'Фото и имя меняются после одобрения главным админом.' },
-    list.length ? h('div', { class: 'list' }, list.map((c) => {
+  if (!list.length) return null;   // пустой блок не показываем: как меняются фото и имя, сказано в «Профиле»
+  return block('Мои заявки', {},
+    h('div', { class: 'list' }, list.map((c) => {
       const [st, kind] = CHANGE_ST[c.status] || [c.status, ''];
       return h('div', { class: 'row sp' }, h('div', {}, h('b', {}, CHANGE_KIND[c.kind] || c.kind), c.name ? ` · ${c.name}` : '', h('div', { class: 'muted' }, fmt(c.created_at)), c.reason ? h('div', { class: 'muted' }, 'Причина: ' + c.reason) : null),
         h('div', { class: 'row' }, pill(st, kind), c.status === 'pending' ? btnS('Отменить', async () => { if (await act(() => api('POST', `/me/changes/${c.id}/cancel`, {}), 'Заявка отменена')) reload(); }) : null));
-    })) : h('p', { class: 'muted' }, 'Заявок нет.'));
+    })));
 }
 // Заявки сотрудников для главного админа (на админов) и супер админа (на всех).
 async function staffChangesBlock() {
@@ -2222,13 +2225,15 @@ async function pgProfile(el) {
     ok.addEventListener('click', () => { save(); inp.blur(); });
     titleLine = h('div', { class: 'pt-wrap' }, inp, ok);
   } else titleLine = h('div', { class: 'muted' }, me.head ? 'Главный админ' : 'Админ');
-  el.append(block(own(me) ? 'Профиль' : 'Моё фото', {
-    desc: own(me) ? 'Фото видят сотрудники в списке команды и в чате команды. Имя стоит вверху главной страницы панели.' : 'Фото видят сотрудники в списке команды и в чате команды.',
+  el.append(block('Профиль', {
+    desc: own(me) ? 'Фото видят сотрудники в списке команды и в чате команды. Имя стоит вверху главной страницы панели.'
+      : me.head ? 'Фото и имя видят сотрудники в списке команды и в чате команды. Меняются после одобрения супер админом.'
+      : 'Фото и имя видят сотрудники в списке команды и в чате команды. Меняются после одобрения главным админом.',
     actions: [btnP(me.avatarUrl ? 'Заменить фото' : 'Загрузить фото', () => file.click()),
       me.avatarUrl ? btnS('Убрать', async () => { const r = await act(() => api('POST', '/me/avatar/delete', {}), own(me) ? 'Фото удалено' : 'Заявка отправлена: фото уберут после одобрения'); if (r) { if (!r.pending) me.avatarUrl = null; reload(); } }) : null,
       own(me) ? null : btnS('Изменить имя', () => changeMyName(me))] },
     h('div', { class: 'row pt-row', style: 'flex-wrap:nowrap;gap:14px' }, big, h('div', { class: 'pt-col' }, own(me) ? [titleLine, h('div', { class: 'muted' }, 'Супер админ')] : [h('b', {}, me.name || 'Админ'), titleLine])), file));
-  if (!own(me)) el.append(await myChangesCard(me));
+  if (!own(me)) { const mc = await myChangesCard(me); if (mc) el.append(mc); }
   el.append(langCard(), pushCard(), lockCard());
   el.append(block('Активные сеансы', { desc: 'Где сейчас открыта панель с вашим входом.', actions: ss.length > 1 ? [btnS('Завершить остальные', () => act(() => api('POST', '/sessions/revoke-others', {}), 'Остальные сеансы завершены').then(reload))] : null },
     h('div', { class: 'list' }, ss.map((s) => h('div', { class: 'row sp' }, h('div', {}, h('b', {}, s.role === 'superadmin' ? 'GARANT' : s.display_name), s.current ? h('span', { class: 'badge green', style: 'margin-left:8px' }, 'Этот') : null, h('div', { class: 'muted' }, `${fmt(s.last_seen_at)} · ${s.ip || ''} · ${(s.user_agent || '').slice(0, 50)}`)), !s.current ? h('button', { class: 'btn sm danger', onclick: () => act(() => api('POST', `/sessions/${s.id}/revoke`, {}), 'Сеанс завершён').then(reload) }, 'Завершить') : null)))));
