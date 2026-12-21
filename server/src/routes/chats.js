@@ -42,6 +42,14 @@ export async function peerGate(q, c, me, what) {
   if (sent) throw new HttpError(403, 'request_pending');
   return false;
 }
+/** Звонки в переписке пациентов: собеседник запретил все входящие звонки или звонки именно от меня.
+    Переписку с врачом и медцентром это не касается. */
+export const callsOff = async (q, c, me) => {
+  if (c.kind !== 'peer') return false;
+  const peerId = c.starter_id === me ? c.pro_id : c.starter_id;
+  return !!(await q.query(`SELECT 1 FROM users u WHERE u.id = $1 AND (u.calls_policy = 'none'
+    OR EXISTS (SELECT 1 FROM call_mutes m WHERE m.user_id = $1 AND m.muted_id = $2))`, [peerId, me])).rows[0];
+};
 /** Тариф врача или медцентра: «Переписка с пациентами». В переписке пациентов между собой не проверяется. */
 export async function replyAllowed(q, c, me) {
   if (c.kind === 'peer' || c.pro_id !== me) return;
@@ -188,6 +196,27 @@ export default async function (app) {
     return { ok: true };
   });
 
+  // Звонки от этого собеседника: выключить или включить (по умолчанию включены). Только в переписке пациентов.
+  app.put('/app/chats/:id/calls', {
+    preHandler: auth(), schema: { ...idParams, body: { type: 'object', required: ['on'], additionalProperties: false, properties: { on: { type: 'boolean' } } } },
+  }, async (req) => {
+    const me = req.auth.user.id, c = await myChat(db, req.params.id, me);
+    if (c.kind !== 'peer') throw new HttpError(400, 'not_peer_chat');
+    const peerId = c.starter_id === me ? c.pro_id : c.starter_id;
+    if (req.body.on) await db.query('DELETE FROM call_mutes WHERE user_id = $1 AND muted_id = $2', [me, peerId]);
+    else await db.query('INSERT INTO call_mutes(user_id, muted_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [me, peerId]);
+    return { on: req.body.on };
+  });
+  // Входящие звонки в переписке пациентов: all — звонить могут все собеседники, none — только писать.
+  app.get('/app/me/calls-policy', { preHandler: auth() }, async (req) =>
+    ({ policy: (await db.query('SELECT calls_policy FROM users WHERE id = $1', [req.auth.user.id])).rows[0]?.calls_policy || 'all' }));
+  app.put('/app/me/calls-policy', {
+    preHandler: auth(), schema: { body: { type: 'object', required: ['policy'], additionalProperties: false, properties: { policy: { enum: ['all', 'none'] } } } },
+  }, async (req) => {
+    await db.query('UPDATE users SET calls_policy = $2 WHERE id = $1', [req.auth.user.id, req.body.policy]);
+    return { policy: req.body.policy };
+  });
+
   // Кто может написать мне по нику: all — все пациенты, none — никто (пишут только врачи и медцентры).
   app.get('/app/me/dm-policy', { preHandler: auth() }, async (req) =>
     ({ policy: (await db.query('SELECT dm_policy FROM users WHERE id = $1', [req.auth.user.id])).rows[0]?.dm_policy || 'all' }));
@@ -219,7 +248,10 @@ export default async function (app) {
     const hidden = c.kind === 'peer' && !c.accepted_at;
     if (hidden) { st.online = false; st.last_seen = null; }
     const iBlocked = !!(await db.query('SELECT 1 FROM user_blocks WHERE blocker_id = $1 AND blocked_id = $2', [me, peerId])).rows[0];
-    return { id: c.id, peerId, iAmPro: c.pro_id === me && c.kind !== 'peer', kind: c.kind, request: hidden && c.pro_id === me, pending: hidden && c.starter_id === me, blocked: iBlocked, peerReadAt: st.rd, peerDeliveredAt: st.dl || st.rd, peerOnline: !!st.online, peerLastSeen: st.last_seen, peerTyping: isTyping(c.id, peerId), peerTypingKind: typingKind(c.id, peerId), listened: await listened(c.id, me), messages: rows.map((m) => msgOut(m, me)), hearts: await hearts(db, c.id, me) };
+    // canCall — мне можно звонить собеседнику; callsFromPeer — я принимаю звонки от него (выключатель «Звонки» в меню переписки).
+    const canCall = !hidden && !(await callsOff(db, c, me)) && !(await blockedBetween(db, me, peerId));
+    const callsFromPeer = !(await db.query('SELECT 1 FROM call_mutes WHERE user_id = $1 AND muted_id = $2', [me, peerId])).rows[0];
+    return { id: c.id, peerId, canCall, callsFromPeer, iAmPro: c.pro_id === me && c.kind !== 'peer', kind: c.kind, request: hidden && c.pro_id === me, pending: hidden && c.starter_id === me, blocked: iBlocked, peerReadAt: st.rd, peerDeliveredAt: st.dl || st.rd, peerOnline: !!st.online, peerLastSeen: st.last_seen, peerTyping: isTyping(c.id, peerId), peerTypingKind: typingKind(c.id, peerId), listened: await listened(c.id, me), messages: rows.map((m) => msgOut(m, me)), hearts: await hearts(db, c.id, me) };
   });
 
   // Отправка сообщения. Врач или медцентр отвечает, если ему доступна возможность «Переписка с пациентами».

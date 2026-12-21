@@ -4,7 +4,7 @@
 import { tx, HttpError } from '../lib.js';
 import { pushToUsers } from '../push.js';
 import { iceFor } from '../ice.js';
-import { peerGate, replyAllowed } from './chats.js';
+import { peerGate, replyAllowed, callsOff } from './chats.js';
 import { AVATAR_URL } from './app-avatar.js';
 import { careName, pubName } from '../names.js';
 
@@ -58,6 +58,7 @@ export default async function (app) {
       if ((await q.query(`SELECT status FROM users WHERE id = $1`, [peer])).rows[0]?.status !== 'active') throw new HttpError(409, 'peer_unavailable');
       await replyAllowed(q, c, me);
       await peerGate(q, c, me, 'call');
+      if (await callsOff(q, c, me)) throw new HttpError(403, 'calls_off');
       // Свои «зависшие» вызовы закрываем, прежде чем звонить снова.
       await finish(q, 'caller_id = $1', [me], `CASE WHEN status = 'ringing' THEN 'cancelled' ELSE 'hangup' END`);
       await expire(q, peer);
