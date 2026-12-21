@@ -72,4 +72,5 @@ if [ "${HK_SKIP_HTTPS:-0}" != 1 ] && [ "$HK_DOMAIN" != "_" ]; then
 fi
 # Сертификат появился — TURN-сервер включает шифрованный вход (порт 5349). Без сертификата работает на 3478.
 [ "${HK_SKIP_TURN:-0}" = 1 ] || bash "$SRC/server/deploy/turn.sh" >/dev/null 2>&1 || true
-echo -e "\nГотово: https://$HK_DOMAIN (сайт), https://$HK_DOMAIN/${HK_PANEL_PATH:-garant}/ (панель). Дальше: healkap-ctl owner-init \"Имя\""
+PANEL="$(sed -n 's/^HK_PANEL_PATH=//p' /etc/healkap/healkap.env 2>/dev/null | head -1)"
+echo -e "\nГотово: https://$HK_DOMAIN (сайт), https://$HK_DOMAIN/${PANEL:-garant}/ (панель). Дальше: healkap-ctl owner-init \"Имя\""
