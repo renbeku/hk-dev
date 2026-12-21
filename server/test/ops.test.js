@@ -251,7 +251,10 @@ test('единый поиск: ФИО, ID, телефон, почта', async ()
 
 test('своё фото админа; роль финансового админа', async () => {
   const png = Buffer.concat([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'), Buffer.alloc(40)]);
-  const up = await S.admin.upload('/api/panel/me/avatar', png); assert.equal(up.status, 200);
+  // Своё фото админ меняет через заявку: применяется после одобрения (здесь — супер админом).
+  const req1 = await S.admin.upload('/api/panel/me/avatar', png); assert.equal(req1.status, 200); assert.equal(req1.json.pending, true);
+  assert.equal((await S.owner.post(`/api/panel/staff-changes/${req1.json.id}/approve`, {})).status, 200);
+  const up = { json: { url: (await S.admin.get('/api/panel/me')).json.avatarUrl } };
   assert.equal((await S.admin.get(up.json.url)).status, 200);
   assert.equal((await S.admin.get('/api/panel/me')).json.avatarUrl.startsWith('/api/panel/avatar/'), true);
   assert.equal((await S.admin.upload('/api/panel/me/avatar', Buffer.from('<svg onload=1></svg>'.repeat(4)))).status, 400);

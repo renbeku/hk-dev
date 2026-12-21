@@ -3,7 +3,7 @@
 // везде остаются прежние данные. Модератор с правом «verify_review» одобряет (данные меняются) или отклоняет с причиной.
 // Дату рождения человек не меняет: она задаётся при регистрации. Исправить её может только владелец или админ с правом «accounts».
 import { hmac, encrypt } from '../crypto.js';
-import { audit, tx, HttpError, validateReason, maskPhone, maskEmail } from '../lib.js';
+import { audit, tx, HttpError, validateReason, maskPhone, maskEmail, PHONE_PATTERN } from '../lib.js';
 import { RESERVED, nickAllowed, pageBody } from './profiles.js';
 import { notify } from '../notify.js';
 
@@ -85,7 +85,7 @@ export default async function (app) {
     preHandler: auth(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
     schema: { body: { type: 'object', additionalProperties: false, properties: {
       name: { type: 'string', minLength: 2, maxLength: 120, pattern: nameRe }, city: { type: 'string', minLength: 1, maxLength: 80, pattern: nameRe },
-      phone: { anyOf: [{ type: 'string', pattern: '^\\+374\\d{8}$' }, { type: 'string', maxLength: 0 }] },
+      phone: { anyOf: [{ type: 'string', pattern: PHONE_PATTERN }, { type: 'string', maxLength: 0 }] },
       email: { anyOf: [{ type: 'string', format: 'email', maxLength: 120 }, { type: 'string', maxLength: 0 }] },
       sex: { enum: ['Женский', 'Мужской'] },
       login: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_]{2,15}$' },

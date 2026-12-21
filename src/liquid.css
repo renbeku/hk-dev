@@ -63,7 +63,7 @@
   opacity:0;transform:scale(.9);transition:opacity .3s ease,transform .3s ease}
 .more::before,.chat-head .icon-btn::before,.att-x::before,.rec-bar button::before,.post-bar .share::before{inset:-5px}
 .chat-head .icon-btn::before{inset:1px}
-.pressing::before{opacity:1!important;transform:none!important}
+.pressing::before{opacity:1;transform:none}
 
 /* --- press physics --- */
 button,.icon-btn,.chip,.tab,.pill,.round,.c-btn,.row,[data-action]{-webkit-tap-highlight-color:transparent;touch-action:manipulation}

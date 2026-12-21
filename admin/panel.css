@@ -261,7 +261,7 @@ textarea { width:100%; resize:vertical; }
 
 /* Без затемнения сверху: шапка прозрачная */
 .top { background:transparent !important; -webkit-backdrop-filter:none !important; backdrop-filter:none !important; -webkit-mask-image:none; mask-image:none; }
-body::before { background:linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,.28)), var(--panel-bg, #0b0b0d) center/cover no-repeat !important; }
+body::before { background:linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,.28)), var(--panel-bg, #0b0b0d) center/cover no-repeat; }
 
 /* Экран блокировки */
 .lock { position:fixed; inset:0; z-index:100; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; padding:calc(env(safe-area-inset-top) + 20px) 24px calc(env(safe-area-inset-bottom) + 20px); background:rgba(5,7,10,.78); -webkit-backdrop-filter:blur(28px); backdrop-filter:blur(28px); touch-action:none; }
@@ -330,6 +330,7 @@ main, .col { padding-bottom:calc(110px + env(safe-area-inset-bottom)); }
 .avatar.big { width:72px; height:72px; font-size:26px; }
 .avatar { overflow:hidden; }
 .avatar .avimg { width:100%; height:100%; object-fit:cover; display:block; }
+.sc-prev { display:block; width:72px; height:72px; margin-top:8px; border-radius:50%; object-fit:cover; }
 
 /* Синие (var(--hk-accent)) и красные (var(--hk-danger)) кнопки: та же структура, что у обычной стеклянной кнопки «Сохранить»
    (тонкая светлая рамка, лёгкое размытие, мягкая тень), только с цветной заливкой. */
@@ -691,7 +692,7 @@ label.month-pill:focus-within { border-color:var(--blue); box-shadow:0 0 0 3px r
 label.month-pill input[type=month] { position:absolute; inset:0; width:100%; height:100%; margin:0; padding:0; border:0; opacity:0; -webkit-appearance:none; appearance:none; cursor:pointer; font-size:16px; }
 
 /* ---- Шапка панели без размытия и затемнения на всех страницах и у всех ролей: обои видны как есть ---- */
-header.top::before { display:none !important; }
+header.top::before { display:none; }
 header.top, .top { -webkit-backdrop-filter:none !important; backdrop-filter:none !important; background:transparent !important; -webkit-mask-image:none; mask-image:none; }
 
 /* ---- отзывы на модерации ---- */
@@ -723,7 +724,7 @@ html:not(#_a):not(#_b):not(#_c):not(.hk-blur) *, html:not(#_a):not(#_b):not(#_c)
 .blur-row { display:flex; align-items:center; gap:14px; margin:6px 0 4px; }
 .card h2.blur-h { margin-top:14px; } .card h2.blur-h:first-child { margin-top:0; }
 .blur-range { flex:1; accent-color:var(--hk-accent); height:28px; outline:none; border:0; background:none; padding:0; }
-.blur-range:focus, .blur-range:focus-visible { outline:none !important; box-shadow:none !important; }
+.blur-range:focus, .blur-range:focus-visible { outline:none; box-shadow:none; }
 
 /* Режим обслуживания: список доступа */
 .mt-list { display:grid; gap:8px; margin:8px 0; }
@@ -739,8 +740,8 @@ html:not(#_a):not(#_b):not(#_c):not(.hk-blur) *, html:not(#_a):not(#_b):not(#_c)
 /* Шапка — всегда чёткая (на всех страницах): без мягкой тени-ореола у кнопок, без подсветки у логотипа,
    без отдельного слоя и без анимации сжатия — на iPhone всё это делало логотип и иконки размытыми. */
 header.top { isolation:auto; }
-header.top::before, header.top::after { content:none; display:none !important; }
-header.top .top-btn { box-shadow:inset 0 1px 0 rgba(255,255,255,.12) !important; transition:background .2s !important; transform:none !important; will-change:auto; }
+header.top::before, header.top::after { content:none; display:none; }
+header.top .top-btn { box-shadow:inset 0 1px 0 rgba(255,255,255,.12); transition:background .2s; transform:none !important; will-change:auto; }
 header.top .top-btn:active { transform:none !important; opacity:.75; }
 header.top .logo { filter:none !important; transform:none !important; will-change:auto !important; image-rendering:auto; }
 header.top .top-btn .ico { filter:none; shape-rendering:geometricPrecision; }
@@ -764,7 +765,7 @@ html.hk-light .btn.danger { background:var(--hk-danger) !important; border-color
    Без фото — сплошной фон как в настройках iPhone (правила выше). */
 html.panel-photo:not(#_i1):not(#_i2):not(#_i3), html.panel-photo:not(#_i1):not(#_i2):not(#_i3) body { background:#000 !important; }
 html.panel-photo:not(#_i1):not(#_i2):not(#_i3) body { background:transparent !important; }
-html.panel-photo:not(#_i1):not(#_i2):not(#_i3) body::before { background:linear-gradient(rgba(0,0,0,var(--scrim-n,.45)), rgba(0,0,0,var(--scrim-n,.45))), var(--panel-bg) center/cover no-repeat !important; background-color:#000 !important; filter:none !important; }
+html.panel-photo:not(#_i1):not(#_i2):not(#_i3) body::before { background:linear-gradient(rgba(0,0,0,var(--scrim-n,.45)), rgba(0,0,0,var(--scrim-n,.45))), var(--panel-bg) center/cover no-repeat; background-color:#000 !important; filter:none; }
 html.hk-light.panel-photo:not(#_i1):not(#_i2):not(#_i3) body::before { filter:invert(1) hue-rotate(180deg) !important; background:linear-gradient(rgba(255,255,255,var(--scrim-d,.45)), rgba(255,255,255,var(--scrim-d,.45))), var(--panel-bg) center/cover no-repeat !important; background-color:#fff !important; }
 /* Карточка «Фон и блоки» */
 .lk .lk-tabs { margin:4px 0 6px; }
@@ -850,21 +851,21 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.card, nav.tabs, .mod
   mask:linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.btn, header.top .top-btn, .chip) { --rim:var(--g-rim-s); }
 /* блоки: прозрачные, без рамок и теней */
-html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.card, .banner, .menu-item, .row-card) { background:var(--g-fill) !important; border-color:transparent; box-shadow:none !important; }
-html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) nav.tabs { background:rgba(0,0,0,.88) !important; border-color:transparent; box-shadow:none !important; }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(.card, .banner, .menu-item, .row-card) { background:var(--g-fill) !important; border-color:transparent; box-shadow:none; }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) nav.tabs { background:rgba(0,0,0,.88) !important; border-color:transparent; box-shadow:none; }
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .modal > div { background:var(--g-sheet) !important; border-color:transparent !important; box-shadow:none !important; }
 /* кнопки: серая — прозрачная капсула с обводкой; синяя и красная — сплошной цвет */
-html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .btn { background:transparent !important; border-color:transparent; box-shadow:none !important; color:#fff; }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .btn { background:transparent !important; border-color:transparent; box-shadow:none; color:#fff; }
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .btn.primary { background:var(--hk-accent) !important; --g-line:rgba(255,255,255,.28); }
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .btn.danger { background:var(--hk-danger) !important; --g-line:rgba(255,255,255,.28); }
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) header.top .top-btn { background:transparent !important; border-color:transparent; box-shadow:none !important; }
 /* чипы и варианты: капсула с обводкой, выбранный — синяя обводка */
-html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .chip:not(.pages > .chip) { background:transparent !important; border-color:transparent; box-shadow:none !important; color:rgba(255,255,255,.85); }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .chip:not(.pages > .chip) { background:transparent !important; border-color:transparent; box-shadow:none; color:rgba(255,255,255,.85); }
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .chip.on:not(.pages > .chip) { background:transparent !important; color:#fff; --rim:linear-gradient(var(--hk-accent), var(--hk-accent)); }
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .chip.on:not(.pages > .chip)::after { padding:1.5px; }
 /* поля ввода: прозрачные с тонкой обводкой, курсор синий */
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select) { background:transparent !important; border:1px solid rgba(255,255,255,.22); caret-color:var(--hk-accent); }
-html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select):focus { border-color:var(--hk-accent) !important; outline:none; }
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) :is(input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select):focus { border-color:var(--hk-accent); outline:none; }
 /* переключатели — как в iOS */
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) input[type=checkbox]:not(:checked) { background:rgba(120,120,128,.32) !important; }
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) input[type=checkbox]:checked { background:var(--hk-green) !important; }
@@ -888,7 +889,7 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .lk-step[aria-label="Ме
   header.top { flex-wrap:nowrap; }
 }
 @media (hover:none) and (pointer:coarse) and (orientation:portrait) {
-  header.top, .top { padding-top:calc(env(safe-area-inset-top) + 48px) !important; }
+  header.top, .top { padding-top:calc(env(safe-area-inset-top) + 48px); }
 }
 
 /* Шестерёнка в «Уведомлениях» и настройки уведомлений: переключатели видов push. */
@@ -958,7 +959,7 @@ html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) :is(.btn.primar
     radial-gradient(140% 90% at 50% -40%, rgba(255,255,255,.18) 0%, rgba(255,255,255,0) 60%),
     linear-gradient(180deg, rgba(255,255,255,.1) 0%, rgba(255,255,255,.02) 100%),
     linear-gradient(180deg, rgba(var(--c),var(--ba)) 0%, rgba(var(--c),calc(var(--ba)*.75)) 100%) !important;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.4), inset 0 -1px 0 rgba(255,255,255,.1), inset 0 0 18px rgba(255,255,255,.08), inset 0 0 0 1px rgba(var(--c),.7) !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.4), inset 0 -1px 0 rgba(255,255,255,.1), inset 0 0 18px rgba(255,255,255,.08), inset 0 0 0 1px rgba(var(--c),.7);
   -webkit-backdrop-filter:blur(22px) saturate(1.4) !important; backdrop-filter:blur(22px) saturate(1.4) !important; /* дымка — своё размытие, даже при ползунке «Размытие» на нуле */
   color:#fff; font-weight:600; text-shadow:0 .5px 1px rgba(0,0,0,.18);
   --rim:radial-gradient(60% 120% at 18% 0%, rgba(255,255,255,.95), rgba(255,255,255,0) 70%),
@@ -981,7 +982,7 @@ html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .btn.danger:not
   text-shadow:none; --rim:linear-gradient(transparent, transparent); border-color:transparent;
 }
 /* «Фон и блоки»: кнопка в образце — той же формы, что «Без фото»; плотная синяя, как все синие кнопки */
-html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .lk-mock .lk-pill { padding:0 18px; border-radius:999px; background:var(--hk-accent) !important; box-shadow:none !important; color:#fff; font-weight:600; display:inline-flex; align-items:center; justify-content:center; pointer-events:none; }
+html:not(#_l1):not(#_l2):not(#_l3):not(#_l4):not(#_l5):not(#_l6) .lk-mock .lk-pill { padding:0 18px; border-radius:999px; background:var(--hk-accent) !important; box-shadow:none; color:#fff; font-weight:600; display:inline-flex; align-items:center; justify-content:center; pointer-events:none; }
 /* галерея: «Показать все» / «Свернуть» под сеткой 3×3 */
 .lk-more { display:block; width:100%; margin-top:10px; }
 .lk-more[hidden] { display:none; }
@@ -999,7 +1000,7 @@ html:not(#_p1):not(#_p2):not(#_p3):not(#_p4):not(#_p5):not(#_p6) .modal-head .ps
    обычные — белые на 50 %, выбранный — белый с мягким свечением. Боковое меню на широком экране не меняется (с подписями). */
 @media (max-width:859px) and (not ((orientation:landscape) and (max-height:520px))) {
   html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) nav.tabs { left:26px; right:26px; height:74px; min-height:0; padding:0 9px; bottom:24px; gap:0; border-radius:999px; justify-content:space-between; align-items:center; }
-  html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) nav.tabs button { flex:1 1 0; height:58px; min-height:0; padding:0; display:grid; place-items:center; border-radius:999px; color:rgba(255,255,255,.5); background:none !important; box-shadow:none !important; }
+  html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) nav.tabs button { flex:1 1 0; height:58px; min-height:0; padding:0; display:grid; place-items:center; border-radius:999px; color:rgba(255,255,255,.5); background:none !important; box-shadow:none; }
   html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) nav.tabs button > span { display:none !important; }
   html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) nav.tabs button svg { width:32px; height:32px; }
   html:not(#_t1):not(#_t2):not(#_t3):not(#_t4):not(#_t5):not(#_t6) nav.tabs button.on { color:#fff; filter:drop-shadow(0 0 6px rgba(255,255,255,.45)); }
@@ -1021,14 +1022,14 @@ html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6) .modal > div { 
    (ползунок «Размытие под блоками»), обводка 1 px с бликами (::after, общее правило блоков). Без каймы и без «капли». */
 @media (max-width:859px) and (not ((orientation:landscape) and (max-height:520px))) {
   html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs {
-    background:var(--g-fill) !important; border:0; box-shadow:none !important;
+    background:var(--g-fill) !important; border:0; box-shadow:none;
     -webkit-backdrop-filter:blur(22px) saturate(140%) !important; backdrop-filter:blur(22px) saturate(140%) !important; }
-  html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs::before { content:none; display:none !important; }
+  html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs::before { content:none; display:none; }
 }
 
 @media (max-width:859px) and (not ((orientation:landscape) and (max-height:520px))) {
   html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs button,
-  html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs button.on { position:relative; z-index:1; background:none !important; box-shadow:none !important; }
+  html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs button.on { position:relative; z-index:1; background:none !important; box-shadow:none; }
   nav.tabs button svg { transition:transform .5s cubic-bezier(.22,.7,.3,1); }
   nav.tabs button:active svg { transform:scale(.84); transition:transform .12s ease-out; }
 }
@@ -1044,7 +1045,7 @@ html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7) nav.t
 
 /* ===== Индикатор мониторинга в шапке: когда всё в норме — зелёный, плавно мигает, чуть увеличиваясь и уменьшаясь ===== */
 @keyframes topDotPulse { 0%, 100% { opacity:1; transform:scale(1); } 50% { opacity:.45; transform:scale(1.28); } }
-html:not(#_d1):not(#_d2):not(#_d3) .top-dot.ok { background:#27EC43 !important; box-shadow:none !important; animation:topDotPulse 2s ease-in-out infinite; transform-origin:center; will-change:transform, opacity; }
+html:not(#_d1):not(#_d2):not(#_d3) .top-dot.ok { background:#27EC43 !important; box-shadow:none; animation:topDotPulse 2s ease-in-out infinite; transform-origin:center; will-change:transform, opacity; }
 @media (prefers-reduced-motion:reduce) { html:not(#_d1):not(#_d2):not(#_d3) .top-dot.ok { animation:none; } }
 
 /* ---- Единая структура блоков (PR #139): заголовок, пояснение, содержимое, кнопки внизу ---- */
@@ -1087,12 +1088,12 @@ nav.tabs button:active svg { transform:scale(.9); transition:transform .22s var(
 .hk-ind { position:absolute; left:0; top:0; z-index:0; border-radius:999px; pointer-events:none; box-shadow:inset 0 0 0 1.5px var(--hk-accent, #0D8AF7);
   transition:transform .42s cubic-bezier(.22,.7,.3,1), width .42s cubic-bezier(.22,.7,.3,1), height .42s cubic-bezier(.22,.7,.3,1), opacity .2s ease; }
 html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8) .hk-slide > :not(.hk-ind) { position:relative; z-index:1; }
-html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8) .hk-slide .chip.on { --rim:var(--g-rim-s); box-shadow:none !important; }
+html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8) .hk-slide .chip.on { --rim:var(--g-rim-s); box-shadow:none; }
 html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8) .hk-slide .chip.on::after { padding:1px; }
 /* вкладки разделов — подчёркивание: ползунок здесь синяя полоса под словом */
 html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8) .tabsub.pages.hk-slide .chip.on { border-bottom-color:transparent; }
 .tabsub.pages .hk-ind { box-shadow:inset 0 -2px 0 var(--hk-accent, #0D8AF7); border-radius:0; }
-html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8) .hk-slide .chip { transition:color .3s ease, transform .38s cubic-bezier(.22,.7,.3,1), opacity .28s ease !important; }
+html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8) .hk-slide .chip { transition:color .3s ease, transform .38s cubic-bezier(.22,.7,.3,1), opacity .28s ease; }
 
 /* ---------- Окна панели: плавно выезжают и плавно уходят ---------- */
 .modal { animation:hkModalBg .28s ease both; }
@@ -1116,7 +1117,7 @@ html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#
 }
 @media (min-width:860px), ((orientation:landscape) and (max-height:520px)) {
   html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8) .shell > .side nav.tabs.hk-slide::after,
-  html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8) .shell > .side nav.tabs.hk-slide::before { display:none !important; }
+  html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8) .shell > .side nav.tabs.hk-slide::before { display:none; }
 }
 
 /* ---------- Поля форм одинаковые: почта, телефон, пароль и дата выглядят как обычные поля, текст по центру по высоте ---------- */
@@ -1150,7 +1151,7 @@ html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#
 html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8):not(#_z9) .shell > .side nav.tabs > .hk-ind { z-index:0; }
 
 /* обводка выбранного пункта не бегает: на старом плавно гаснет, на новом плавно загорается */
-html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8):not(#_z9) .hk-ind { transition:opacity .32s ease !important; }
+html:not(#_z1):not(#_z2):not(#_z3):not(#_z4):not(#_z5):not(#_z6):not(#_z7):not(#_z8):not(#_z9) .hk-ind { transition:opacity .32s ease; }
 
 /* ---------- Окна панели как шторки приложения: высота по видимой части экрана, список листается и мягко гаснет сверху,
    ряд кнопок внизу вне прокрутки и всегда виден ---------- */

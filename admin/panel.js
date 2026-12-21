@@ -4,7 +4,13 @@ const BASE = '/' + (location.pathname.split('/')[1] || 'garant');
 const API = BASE + '/api/panel';
 const fixU = (v) => (typeof v === 'string' ? (v.startsWith('/api/panel/') ? BASE + v : v)
   : Array.isArray(v) ? v.map(fixU) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fixU(x)])) : v);
+// Код страны для телефона (phonecc.js, общий с приложением): список стран и чтение номера в международном виде.
+const PH = window.HK_PHONE;
+const NAME_OK = /^[\p{L}][\p{L} .'\-]{0,78}[\p{L}.]$/u;   // как на сервере (/me/name)
+const ccSelect = (iso = 'AM') => h('select', { 'data-no-i18n': '' }, PH.LIST.map((r) => h('option', { value: r[0], selected: r[0] === iso }, PH.label(r[0]))));
+const ccPhone = (cc, input) => { input.placeholder = input.placeholder || PH.hint(cc.value); cc.addEventListener('change', () => { if (!input.dataset.mask) input.placeholder = PH.hint(cc.value); }); return cc; };
 const ERR = {
+  no_photo: 'Фото ещё не загружено.', owner_title: 'Имя супер админа меняется в поле «Имя в шапке».', no_changes: 'Изменений нет.',
   not_pending: 'Отзыв уже проверен.',
   staff_only: 'Это может только руководитель персонала.', head_only_owner: 'Главными админами управляет только супер админ.', not_self: 'Себе это изменить нельзя.', head_has_all: 'У главного админа и так все права.', already_head: 'Уже главный админ.', admins_only: 'Только для админов.', chat_disabled: 'Чат команды выключен.', chat_banned: 'Вам запрещено писать в чат.', chat_forbidden: 'Этот чат вам недоступен.',
   nothing_to_approve: 'Товар уже проверен.', nothing_to_reject: 'Товар уже проверен.', not_published: 'Товар не в продаже.', not_blocked: 'Товар не заблокирован.',
@@ -629,6 +635,7 @@ async function pgAdminHome(el, d) {
     ['verify_review', 'Заявки на проверку', q.verification, 'moderation', 'profiles'],
     ['moderate', 'Отзывы на проверку', q.hiddenReviews, 'moderation', 'reviews'],
     ['records', 'Ближайшие приёмы в ожидании', q.pendingRecords, 'records'],
+    ['', 'Заявки сотрудников', q.staffChanges, 'admins'],
   ].filter(([, , n]) => n !== undefined);
   el.append(h('div', { class: 'card' }, h('div', { class: 'row sp', style: 'align-items:flex-start;flex-wrap:nowrap;gap:12px' },
     h('div', { class: 'row', style: 'flex-wrap:nowrap;gap:12px' }, avatarNode(m.avatarUrl, m.name), h('div', {}, h('h2', {}, m.name || 'Админ'), h('p', { class: 'muted', style: 'margin:0' }, m.head ? 'Главный админ' : m.title || 'Админ'))),
@@ -664,8 +671,8 @@ async function pgHome(el) {
       h('div', { class: 'chart' }, h('div', { class: 'row sp' }, h('span', { class: 'muted' }, t), h('b', {}, rows.reduce((a, x) => a + x.n, 0))), spark(rows, c)))));
   if (d.pendingRecovery) el.append(h('div', { class: 'banner red' }, 'Есть заявка на восстановление доступа. Если это не вы, отмените её: Система → Мой профиль.'));
   // Ждёт решения: каждая плитка открывает нужную вкладку модерации.
-  el.append(block('Ждёт решения', { desc: 'Нажмите, чтобы открыть.' }, h('div', { class: 'grid g3' }, [['Открытые жалобы', d.stats.openComplaints, 'complaints'], ['Заявки на проверку', d.verificationRequests, 'profiles'], ['Новые регистрации', d.pendingRegistrations, 'registrations']].map(([t, n, sub]) =>
-    h('button', { class: 'card stat', style: 'text-align:left;cursor:pointer', onclick: () => go('moderation', sub) }, h('b', {}, n), h('span', { class: 'muted' }, t))))));
+  el.append(block('Ждёт решения', { desc: 'Нажмите, чтобы открыть.' }, h('div', { class: 'grid g3' }, [['Открытые жалобы', d.stats.openComplaints, 'complaints'], ['Заявки на проверку', d.verificationRequests, 'profiles'], ['Новые регистрации', d.pendingRegistrations, 'registrations'], ['Заявки сотрудников', d.staffChanges ?? 0, '', 'admins']].map(([t, n, sub, page = 'moderation']) =>
+    h('button', { class: 'card stat', style: 'text-align:left;cursor:pointer', onclick: () => go(page, sub) }, h('b', {}, n), h('span', { class: 'muted' }, t))))));
   if (d.seriousComplaints.length) el.append(block('Серьёзные жалобы', { actions: [btnS('Открыть жалобы', () => go('moderation', 'complaints'))] }, h('div', { class: 'list' }, d.seriousComplaints.map((c) => h('div', {}, pill(c.target_type, 'red'), ' ', c.text || 'Без текста', h('div', { class: 'muted' }, fmt(c.created_at)))))));
   if (d.recent) el.append(block('Последние важные изменения', { actions: [btnS('Весь журнал', () => go('audit'))] }, foldList(d.recent.map((r) => h('div', {}, h('b', {}, actionRu(r.action)), ' ', r.result !== 'ok' ? pill(r.result, 'red') : null, h('div', { class: 'muted' }, `${fmt(r.ts)} · ${r.actor_role || 'система'}`))))));
 }
@@ -737,13 +744,13 @@ async function pgAccounts(el) {
   el.append(out);
   if (own(state.me)) el.append(h('button', { class: 'btn block', onclick: async () => {
     const role = h('select', {}, [['patient', 'Пациент'], ['doctor', 'Врач'], ['clinic', 'Медцентр']].map(([v, t]) => h('option', { value: v }, t)));
-    const name = h('input', { type: 'text', maxlength: 80, placeholder: 'Имя или название' }), phone = h('input', { type: 'tel', placeholder: '+374XXXXXXXX', inputmode: 'tel' }), email = h('input', { type: 'email', inputmode: 'email', autocapitalize: 'none', spellcheck: 'false', placeholder: 'name@example.com' }), spec = h('input', { type: 'text', maxlength: 80, placeholder: 'Специальность (для врача)' });
-    const v = await formModal('Создать аккаунт', [field('Роль', role), field('Имя', name), field('Телефон', phone), field('Почта', email), field('Специальность', spec)], 'Далее', () => {
+    const name = h('input', { type: 'text', maxlength: 80, placeholder: 'Имя или название' }), phone = h('input', { type: 'tel', inputmode: 'tel' }), cc = ccPhone(ccSelect(), phone), email = h('input', { type: 'email', inputmode: 'email', autocapitalize: 'none', spellcheck: 'false', placeholder: 'name@example.com' }), spec = h('input', { type: 'text', maxlength: 80, placeholder: 'Специальность (для врача)' });
+    const v = await formModal('Создать аккаунт', [field('Роль', role), field('Имя', name), field('Код страны', cc), field('Телефон', phone), field('Почта', email), field('Специальность', spec)], 'Далее', () => {
       if (name.value.trim().length < 2) throw new Error('Укажите имя');
       // Телефон и почта обязательны у всех аккаунтов.
-      const t = phone.value.replace(/\D/g, ''); if (!t) throw new Error('Укажите телефон'); if (t.length < 8) throw new Error('Проверьте телефон');
+      const t = PH.read(cc.value, phone.value); if (t.error === 'empty') throw new Error('Укажите телефон'); if (t.error) throw new Error('Проверьте телефон');
       const em = email.value.trim(); if (!em) throw new Error('Укажите почту'); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) throw new Error('Проверьте почту');
-      return { role: role.value, name: name.value.trim(), phone: '+374' + t.slice(-8), email: em, specialty: spec.value.trim() || undefined }; });
+      return { role: role.value, name: name.value.trim(), phone: t.value, email: em, specialty: spec.value.trim() || undefined }; });
     if (!v) return; const reason = await askReason('Создание аккаунта', v.name); if (reason) act(() => api('POST', '/accounts', { ...v, reason }), 'Аккаунт создан').then(load);
   } }, '+ Создать аккаунт'));
   load();
@@ -758,7 +765,9 @@ async function editAccountData(a) {
   const birth = h('input', { type: 'date', value: d.birth || '' });
   const sex = h('select', {}, h('option', { value: '' }, 'Не указан'), ...['Женский', 'Мужской'].map((v) => h('option', { value: v, selected: d.sex === v }, v)));
   // Телефон и почта зашифрованы: видна только маска, как у Apple (+374 99 *** *09, a***m@example.com).
-  const phone = inp({ inputmode: 'tel', placeholder: d.phone_mask || (d.has_phone ? 'указан' : '+374XXXXXXXX') });
+  const phone = inp({ inputmode: 'tel', placeholder: d.phone_mask || (d.has_phone ? 'указан' : '') });
+  if (d.phone_mask) phone.dataset.mask = '1';
+  const cc = ccPhone(ccSelect((PH.split(d.phone_mask || '') || {}).iso || 'AM'), phone);
   const email = inp({ type: 'email', inputmode: 'email', autocapitalize: 'none', spellcheck: 'false', placeholder: d.email_mask || (d.has_email ? 'указана' : 'name@example.com') });
   let photo = null;
   const ava = avatarNode(d.photo ? API + d.photo : null, d.name, 'avatar pv-ava');
@@ -770,14 +779,14 @@ async function editAccountData(a) {
     h('button', { class: 'btn sm', type: 'button', onclick: () => file.click() }, 'Заменить фото'));
   const nodes = [h('p', { class: 'muted' }, `${ROLE_RU[d.role]}. Изменения применяются сразу, без модерации. Фото можно заменить, удалить нельзя. Если оставить телефон и почту пустыми, они не изменятся. Ник меняет только сам владелец аккаунта.`), photoRow,
     field(d.role === 'clinic' ? 'Название' : 'ФИО', name), d.role !== 'clinic' ? field('Дата рождения', birth) : null, d.role === 'patient' ? field('Пол', sex) : null,
-    field('Город', city), field('Телефон', phone), field('Почта', email)].filter(Boolean);
+    field('Город', city), field('Код страны', cc), field('Телефон', phone), field('Почта', email)].filter(Boolean);
   const v = await formModal('Изменить данные', nodes, 'Далее', () => {
     const b = {};
     if (name.value.trim() && name.value.trim() !== d.name) { if (name.value.trim().length < 2) throw new Error('Имя слишком короткое'); b.name = name.value.trim(); }
     if (city.value.trim() && city.value.trim() !== d.city) b.city = city.value.trim();
     if (d.role !== 'clinic' && birth.value && birth.value !== d.birth) b.birth = birth.value;
     if (d.role === 'patient' && sex.value && sex.value !== d.sex) b.sex = sex.value;
-    const t = phone.value.replace(/\D/g, ''); if (t) { if (t.length < 8) throw new Error('Проверьте телефон'); b.phone = '+374' + t.slice(-8); }
+    if (phone.value.trim()) { const t = PH.read(cc.value, phone.value); if (t.error) throw new Error('Проверьте телефон'); b.phone = t.value; }
     if (email.value.trim()) { if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim())) throw new Error('Проверьте почту'); b.email = email.value.trim(); }
     if (photo) b.photo = photo;
     if (!Object.keys(b).length) throw new Error('Вы ничего не изменили');
@@ -943,6 +952,7 @@ async function pgAdmins(el) {
   el.append(note(owner
     ? 'Главный админ руководит всем персоналом, кроме супер админа: приглашает и блокирует админов и модераторов, меняет им роли, даёт названия, ведёт зарплаты и штрафы. Главных админов назначает, блокирует и удаляет только супер админ.'
     : 'Вы главный админ: руководите админами и модераторами. Главными админами управляет только супер админ.'));
+  const sc = await staffChangesBlock(); if (sc) el.append(sc);
   // Приглашение: супер админ может пригласить сразу главного админа.
   const name = h('input', { type: 'text', placeholder: 'Имя', maxlength: 80 }), title = h('input', { type: 'text', placeholder: 'Название должности (необязательно)', maxlength: 60 });
   const roleSel = h('select', {}, [h('option', { value: '' }, 'Права вручную'), ...rl.roles.map((r) => h('option', { value: r.id }, r.name))]);
@@ -2125,6 +2135,39 @@ async function pgAudit(el) {
   await load();
 }
 
+// Свои данные сотрудника меняются только через заявку: админу одобряет главный админ, главному админу — супер админ.
+const CHANGE_KIND = { name: 'Имя', avatar: 'Новое фото', avatar_delete: 'Убрать фото' };
+const CHANGE_ST = { pending: ['Ждёт одобрения', 'gold'], approved: ['Одобрено', 'green'], rejected: ['Отклонено', 'red'] };
+async function changeMyName(me) {
+  const inp = h('input', { type: 'text', maxlength: 80, value: me.name || '', placeholder: 'Имя', autocomplete: 'name' });
+  const v = await formModal('Изменить имя', [field('Новое имя', inp), note(me.head ? 'Новое имя появится после одобрения супер админом.' : 'Новое имя появится после одобрения главным админом.')], 'Отправить', () => {
+    const n = inp.value.trim().replace(/\s+/g, ' ');
+    if (!NAME_OK.test(n)) { toast('Имя: от 2 до 80 букв, можно пробел, точку, дефис и апостроф'); return null; }
+    if (n === me.name) { toast('Изменений нет'); return null; }
+    return n;
+  });
+  if (v && await act(() => api('POST', '/me/name', { name: v }), 'Заявка отправлена')) reload();
+}
+async function myChangesCard(me) {
+  const list = await api('GET', '/me/changes');
+  return block('Мои заявки', { desc: me.head ? 'Фото и имя меняются после одобрения супер админом.' : 'Фото и имя меняются после одобрения главным админом.' },
+    list.length ? h('div', { class: 'list' }, list.map((c) => {
+      const [st, kind] = CHANGE_ST[c.status] || [c.status, ''];
+      return h('div', { class: 'row sp' }, h('div', {}, h('b', {}, CHANGE_KIND[c.kind] || c.kind), c.name ? ` · ${c.name}` : '', h('div', { class: 'muted' }, fmt(c.created_at)), c.reason ? h('div', { class: 'muted' }, 'Причина: ' + c.reason) : null),
+        h('div', { class: 'row' }, pill(st, kind), c.status === 'pending' ? btnS('Отменить', async () => { if (await act(() => api('POST', `/me/changes/${c.id}/cancel`, {}), 'Заявка отменена')) reload(); }) : null));
+    })) : h('p', { class: 'muted' }, 'Заявок нет.'));
+}
+// Заявки сотрудников для главного админа (на админов) и супер админа (на всех).
+async function staffChangesBlock() {
+  const list = await api('GET', '/staff-changes');
+  if (!list.length) return null;
+  return block('Заявки на изменение данных', { desc: 'Сотрудники меняют своё фото и имя только с вашего одобрения.' }, h('div', { class: 'list' }, list.map((c) => {
+    const what = c.kind === 'avatar' ? h('img', { src: `${API}/staff-changes/${c.id}/avatar`, alt: '', class: 'sc-prev' }) : h('span', {}, c.kind === 'name' ? `Новое имя: ${c.name}` : 'Убрать фото');
+    return h('div', { class: 'row sp' }, h('div', {}, h('b', {}, c.user_name), c.head ? h('span', { class: 'muted' }, ' · главный админ') : null, h('div', { class: 'muted' }, `${CHANGE_KIND[c.kind] || c.kind} · ${fmt(c.created_at)}`), what),
+      h('div', { class: 'row' }, btnP('Одобрить', async () => { if (await act(() => api('POST', `/staff-changes/${c.id}/approve`, {}), 'Одобрено')) reload(); }),
+        btnS('Отклонить', async () => { const reason = await askReason('Отклонить заявку', `${c.user_name}: ${CHANGE_KIND[c.kind] || c.kind}.`); if (reason && await act(() => api('POST', `/staff-changes/${c.id}/reject`, { reason }), 'Отклонено')) reload(); })));
+  })));
+}
 async function pgProfile(el) {
   const ss = await api('GET', '/sessions');
   const me = state.me, big = avatarNode(me.avatarUrl, me.name, 'avatar big');
@@ -2137,8 +2180,10 @@ async function pgProfile(el) {
       const d = fixU(await res.json().catch(() => ({})));
       if (!res.ok) throw new Error(ERR[d.error] || 'Не удалось сохранить фото');
       return d;
-    }, 'Фото сохранено');
-    if (r) { me.avatarUrl = r.url; reload(); }
+    });
+    if (!r) return;
+    if (r.pending) { hap('success'); toast('Заявка отправлена: фото сменится после одобрения'); reload(); return; }
+    toast('Фото сохранено'); me.avatarUrl = r.url; reload();
   });
   // Один блок: фото и имя. У супер админа имя и есть надпись в шапке: на месте имени строка редактирования, под ней «Супер админ».
   // Когда имя изменено, в поле появляется синяя кнопка с галочкой: нажали, имя сохранено. Сохраняет и Enter, и уход с поля.
@@ -2165,8 +2210,10 @@ async function pgProfile(el) {
   el.append(block(own(me) ? 'Профиль' : 'Моё фото', {
     desc: own(me) ? 'Фото видят сотрудники в списке команды и в чате команды. Имя стоит вверху главной страницы панели.' : 'Фото видят сотрудники в списке команды и в чате команды.',
     actions: [btnP(me.avatarUrl ? 'Заменить фото' : 'Загрузить фото', () => file.click()),
-      me.avatarUrl ? btnS('Убрать', async () => { if (await act(() => api('POST', '/me/avatar/delete', {}), 'Фото удалено')) { me.avatarUrl = null; reload(); } }) : null] },
+      me.avatarUrl ? btnS('Убрать', async () => { const r = await act(() => api('POST', '/me/avatar/delete', {}), own(me) ? 'Фото удалено' : 'Заявка отправлена: фото уберут после одобрения'); if (r) { if (!r.pending) me.avatarUrl = null; reload(); } }) : null,
+      own(me) ? null : btnS('Изменить имя', () => changeMyName(me))] },
     h('div', { class: 'row pt-row', style: 'flex-wrap:nowrap;gap:14px' }, big, h('div', { class: 'pt-col' }, own(me) ? [titleLine, h('div', { class: 'muted' }, 'Супер админ')] : [h('b', {}, me.name || 'Админ'), titleLine])), file));
+  if (!own(me)) el.append(await myChangesCard(me));
   el.append(langCard(), pushCard(), lockCard());
   el.append(block('Активные сеансы', { desc: 'Где сейчас открыта панель с вашим входом.', actions: ss.length > 1 ? [btnS('Завершить остальные', () => act(() => api('POST', '/sessions/revoke-others', {}), 'Остальные сеансы завершены').then(reload))] : null },
     h('div', { class: 'list' }, ss.map((s) => h('div', { class: 'row sp' }, h('div', {}, h('b', {}, s.role === 'superadmin' ? 'GARANT' : s.display_name), s.current ? h('span', { class: 'badge green', style: 'margin-left:8px' }, 'Этот') : null, h('div', { class: 'muted' }, `${fmt(s.last_seen_at)} · ${s.ip || ''} · ${(s.user_agent || '').slice(0, 50)}`)), !s.current ? h('button', { class: 'btn sm danger', onclick: () => act(() => api('POST', `/sessions/${s.id}/revoke`, {}), 'Сеанс завершён').then(reload) }, 'Завершить') : null)))));

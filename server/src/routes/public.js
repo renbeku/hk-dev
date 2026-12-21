@@ -4,7 +4,7 @@ import { promisify } from 'node:util';
 import { hmac, encrypt, safeEqual, sha256, newToken } from '../crypto.js';
 import QRCode from 'qrcode';
 import { newSecret, checkTotp, otpauthUri, sealSecret, openSecret, newBackupCodes, backupHash, normBackup } from '../totp.js';
-import { audit, tx, HttpError, createSession , maskPhone, maskEmail } from '../lib.js';
+import { audit, tx, HttpError, createSession , maskPhone, maskEmail, PHONE_PATTERN } from '../lib.js';
 import { APP_COOKIE } from '../guards.js';
 import { entitlements } from './billing.js';
 import { makeCaptcha, captchaHash } from '../captcha.js';
@@ -88,7 +88,7 @@ export default async function (app) {
 
   // ---- Вход в приложение по SMS (пока не подключён). Новый аккаунт здесь — только пациент и только с капчей;
   // врачи и медцентры регистрируются через анкету с проверкой модератором. ----
-  const phoneSchema = { type: 'string', pattern: '^\\+374\\d{8}$' };
+  const phoneSchema = { type: 'string', pattern: PHONE_PATTERN };
   app.post('/app/auth/sms/request', { config: { rateLimit: { max: 5, timeWindow: '1 minute' } }, schema: { body: { type: 'object', required: ['phone'], properties: { phone: phoneSchema } } } }, async () => {
     if (!cfg.testSmsCode) throw new HttpError(501, 'sms_provider_not_configured');
     return { ok: true };
