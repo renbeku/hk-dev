@@ -21,7 +21,6 @@ export function loadConfig() {
     appDbRole: env.HK_APP_DB_ROLE || 'healkap_app',
     // Гибридное шифрование: X25519, приватный ключ хранится вне репозитория.
     encPublicKey: need('HK_ENC_PUBLIC_KEY'),            // base64 (PEM spki)
-    encPrivateKey: env.HK_ENC_PRIVATE_KEY || null,      // base64 (PEM pkcs8); можно держать отдельно
     hmacKey: need('HK_HMAC_KEY'),                       // для поиска по телефону
     panelSessionHours: int('HK_PANEL_SESSION_HOURS', 12),
     appSessionDays: int('HK_APP_SESSION_DAYS', 30),
