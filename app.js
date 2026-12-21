@@ -159,7 +159,8 @@ const gradYear = d => 2026 - d.exp - 2;
 const orgDesc = d => d.bio ? esc(d.bio).replace(/\n/g, '<br>') : `${d.full}${d.city ? ', ' + d.city : ''}. Врачей в HealKap: ${d.staff.length}.${d.address ? ' Адрес: ' + d.address + '.' : ''}`;
 function bioOf(d) {
   // Настоящий врач: только то, что он сам или HealKap указали в профиле — ничего не выдумываем.
-  if (d.uid) { const c = clinicOf(d); return d.bio ? esc(d.bio).replace(/\n/g, '<br>') : `${d.full}, ${d.spec.toLowerCase()}${d.exp ? `, стаж ${d.exp} ${yrs(d.exp)}` : ''}.${c ? ` Место работы: ${c.full}.` : ''} Врач пока не добавил описание.`; }
+  // Место работы показано отдельным блоком под «О себе», здесь его не повторяем.
+  if (d.uid) return d.bio ? esc(d.bio).replace(/\n/g, '<br>') : `${d.full}, ${d.spec.toLowerCase()}${d.exp ? `, стаж ${d.exp} ${yrs(d.exp)}` : ''}. Врач пока не добавил описание.`;
   const f = d.g === 'f', c = clinicOf(d);
   return `${d.full}, ${d.spec.toLowerCase()} с опытом работы ${d.exp} ${yrs(d.exp)}. ${f ? 'Окончила' : 'Окончил'} ${UNI[d.city]} в ${gradYear(d)} году, затем ${f ? 'прошла' : 'прошёл'} клиническую ординатуру по специальности «${FIELD[d.spec]}». ` +
     `${c ? `Место работы: ${c.full}, ${c.city}.` : d.address ? `Ведёт приём в частном кабинете: ${d.address}.` : 'Ведёт онлайн-консультации.'} ` +
@@ -378,7 +379,7 @@ function fillProfile(d) {
     const sp = [...new Set(d.staff.flatMap(i => specsOf(DOCS[i])))];
     const cRows = [d.phone ? row('phone', 'Номер телефона', d.phone, 'blue', `data-action="call-profile"`) : '', d.hours ? row('clock', 'График работы', d.hours, 'green', `data-info="${d.hours}"`) : '', d.address ? row('pinf', 'Адрес', d.address, 'blue', `data-info="${d.address}"`) : ''].filter(Boolean);
     $id('aboutPanel').innerHTML =
-      psec('О нас', `<p class="desc p-desc frost">${d.id === 10 ? ORG_DESC : orgDesc(d)}</p>`) +
+      psec('О нас', `<p class="desc p-desc frost">${d.id === 10 && !d.uid ? ORG_DESC : orgDesc(d)}</p>`) +
       (cRows.length ? psec('Контакты', pgrp(cRows)) : '') +
       `<div class="org-docs frost">
         <b>Врачи клиники «${d.short}»</b><small>Врачей: <em id="staffCount"></em></small>
@@ -394,9 +395,17 @@ function fillProfile(d) {
         <button class="svc-book glass" data-action="book">Записаться</button>
       </section>`).join('');
   } else {
+    const work = ORGS.filter(c => c.staff.includes(d.id));
     $id('aboutPanel').innerHTML =
-      psec('О себе', `<p class="desc p-desc frost">${d.id === 0 ? DESC : bioOf(d)}</p>`) +
-      psec('Подробнее', pgrp([row('pinf', 'Контакты', 'Адрес, место работы', '', `data-sheet="contacts"`), row('docs', 'Образование и сертификаты', 'Дипломы и сертификаты', '', `data-sheet="edu"`)]));
+      psec('О себе', `<p class="desc p-desc frost">${d.id === 0 && !d.uid ? DESC : bioOf(d)}</p>`) +
+      // Место работы — клиники, к которым врач привязан; нажатие открывает страницу клиники. Нет привязки — блока нет.
+      (work.length ? psec('Место работы', work.map(c => `<button class="doc glass" data-action="profile" data-doc="${c.id}">
+        <span class="doc-ava">${avaHTML(c)}</span>
+        <span class="doc-info"><b>${c.full} ${badgeOf(c)}</b><small>${subOf(c)}</small>
+          <span class="doc-rate">${c.reviews ? `<em>★ ${c.rating.toFixed(1)}</em> · ${c.reviews.toLocaleString('en-US')} ${revWord(c.reviews)}` : 'Отзывов пока нет'}</span></span>
+        ${icon('chev', 'row-chev')}
+      </button>`).join('')) : '') +
+      psec('Подробнее', pgrp([row('docs', 'Образование и сертификаты', 'Дипломы и сертификаты', '', `data-sheet="edu"`)]));
     $id('servicesPanel').innerHTML = '';
   }
 }
