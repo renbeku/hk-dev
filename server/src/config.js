@@ -50,6 +50,9 @@ export function loadConfig() {
     vapidPublicKey: env.HK_VAPID_PUBLIC_KEY || '',
     vapidPrivateKey: env.HK_VAPID_PRIVATE_KEY || '',
     secureCookies: env.HK_INSECURE_COOKIES !== '1',
+    // Почта для восстановления пароля (src/mail.js). Пусто — восстановление по почте выключено.
+    smtpUrl: env.HK_SMTP_URL || '',
+    mailFrom: env.HK_MAIL_FROM || '',
     // Доверять X-Forwarded-For только своему nginx на этой машине: иначе любой, кто достучится до порта API,
     // подставит чужой IP и обойдёт ограничения частоты. HK_TRUST_PROXY=0 — не доверять никому,
     // =1 — любому (только если перед API есть другой прокси), либо список адресов через запятую.

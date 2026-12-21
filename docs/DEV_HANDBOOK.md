@@ -67,7 +67,7 @@ cd /opt/healkap && git pull && bash install.sh
 | `HK_ENTRY_ENFORCE` | `1` — сервер сверяет адрес входа с ролью (заголовок `X-HK-Entry` ставит только nginx; в `install.sh` включается сам, при локальной разработке выключен) |
 | `HK_PORT`, `HK_HOST` | порт и адрес backend (3100, 127.0.0.1) |
 | `HK_DATABASE_URL` | подключение приложения (роль `healkap_app`) |
-| `HK_MIGRATE_DATABASE_URL` | подключение для миграций (роль `healkap_owner`) |
+| `HK_MIGRATE_DATABASE_URL` | подключение для миграций (роль `healkap_owner`); на сервере — в `/etc/healkap/migrate.env`, только root |
 | `HK_APP_DB_ROLE` | роль, которой миграции выдают права |
 | `HK_ENC_PUBLIC_KEY` | публичный ключ шифрования (приватный на сервере не хранится) |
 | `HK_HMAC_KEY` | ключ HMAC для поиска по телефону и почте |
@@ -75,7 +75,9 @@ cd /opt/healkap && git pull && bash install.sh
 | `HK_PANEL_SESSION_HOURS`, `HK_STEPUP_MINUTES`, `HK_ENROLL_MINUTES`, `HK_APP_SESSION_DAYS` | сроки сеансов и проверок |
 | `HK_RATE_LOGIN_MAX`, `HK_DELETION_DUE_DAYS` | лимит попыток входа; срок исполнения запроса на удаление |
 | `HK_TEST_SMS_CODE` | тестовый SMS-код (`123456`); в бою удалить |
-| `HK_TRUST_PROXY`, `HK_INSECURE_COOKIES` | за прокси; cookie без HTTPS (только для локальной отладки) |
+| `HK_TRUST_PROXY`, `HK_INSECURE_COOKIES` | кому верить в X-Forwarded-For (по умолчанию `127.0.0.1,::1`; `0` — никому, `1` — всем); cookie без HTTPS (только для локальной отладки) |
+| `HK_SMTP_URL`, `HK_MAIL_FROM` | почта для восстановления пароля (`smtps://user:pass@host:465`); пусто — восстановление выключено |
+| `HK_BACKUP_REMOTE`, `HK_BACKUP_SSH_KEY`, `HK_BACKUP_PING_URL`, `HK_HEARTBEAT_URL` | копия вне сервера; внешний мониторинг |
 | `HK_BACKUP_DIR`, `HK_DISK_PATH` | папка резервных копий; диск для мониторинга |
 | `HK_CONSOLE_SOCKET` | сокет службы консоли сервера |
 | `HK_ICE_SERVERS`, `HK_TURN_HOST`, `HK_TURN_PORT`, `HK_TURN_SECRET`, `HK_TURN_TLS`, `HK_TURN_TLS_PORT` | звонки (STUN/TURN); секрет TURN клиенту не отдаётся, выдаются временные логины на 6 часов |
@@ -179,14 +181,15 @@ npm test
 ```bash
 bash /opt/healkap/scripts/backup.sh
 ```
-Скачайте архив (там база и env с паролями, права 600): если задана `HK_BACKUP_DIR` (её ставит `install.sh`), он в `/var/backups/healkap/`, иначе `/root/healkap-backup-ДАТА.tar.gz`. Скачать можно и в панели («Мониторинг» → резервные копии).
+Скачайте архив (там база и env с паролями, зашифровано ключом владельца): если задана `HK_BACKUP_DIR` (её ставит `install.sh`), он в `/var/backups/healkap/`, иначе `/root/healkap-backup-ДАТА.tar.gz.enc`. Скачать можно и в панели («Мониторинг» → резервные копии).
 2. Новый сервер: код.
 ```bash
 git clone https://github.com/renbeku/hk-dev.git /opt/healkap && cd /opt/healkap
 ```
 3. Закачайте архив и восстановите (домен прежний):
 ```bash
-HK_DOMAIN=тот-же-домен bash scripts/restore.sh /root/healkap-backup-ДАТА.tar.gz
+HK_DOMAIN=тот-же-домен bash scripts/restore.sh /root/healkap-backup-ДАТА.tar.gz.enc /root/enc-private.key
+shred -u /root/enc-private.key   # ключ на сервере не оставляем
 ```
 4. Направьте DNS домена на новый IP. Когда DNS заработает, включите HTTPS:
 ```bash

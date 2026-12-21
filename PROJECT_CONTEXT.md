@@ -330,8 +330,8 @@ scripts/backup.sh, restore.sh  резервная копия и перенос
 
 ## 6. База данных (миграции `server/migrations/`)
 
-Правило: схема меняется **только новым файлом** `NNN_имя.sql`, старые не править. Последняя миграция — **051**.
-Миграции применяются автоматически при старте (`npm start` = `node src/index.js --migrate`) и в `install.sh`.
+Правило: схема меняется **только новым файлом** `NNN_имя.sql`, старые не править. Последняя миграция — **057**.
+Миграции на сервере запускает root перед стартом API (`ExecStartPre=+/usr/local/bin/healkap-migrate`, пароль владельца базы — в `/etc/healkap/migrate.env`, API его не видит) и `install.sh`. Локально: `npm start` = `node src/index.js --migrate`.
 
 | Миграция | Таблицы (создание) / изменения |
 |---|---|
@@ -380,6 +380,8 @@ scripts/backup.sh, restore.sh  резервная копия и перенос
 | (без миграции) | `platform_settings` — ключ-значение: `blur {px}`, `dim {pct}`, `scrim {pct}`, `glint {pct}` (приложение), `panel_look {panel:{…}, admins:{…}}` (вид панелей), `theme`, `maintenance`, `disabled_features`, `auth_methods`, `panel_title`, `staff_chat` и др. Новые настройки вида добавляются сюда без миграции |
 | 051_e2ee_devices | e2ee_devices (ключ устройства, подпись ключом аккаунта), e2ee_prekeys (spk/opk), e2ee_history (резервная копия истории), e2ee_transfer (перенос переписки при подключении), e2ee_links.parts |
 | 052_staff_changes | staff_changes — заявки сотрудников на смену своего имени и фото (pending / approved / rejected / cancelled) |
+| 056_media_storage | chat_media.data, hk_media.data — STORAGE EXTERNAL: видео отдаётся кусками без распаковки всего файла |
+| 057_password_resets | password_resets — одноразовые ссылки восстановления пароля по почте (хеш токена, 30 минут) |
 
 Особенности хранения:
 - Телефон: E.164 по таблице стран (`PHONE_CC` / `PHONE_PATTERN` в `lib.js`, 55 стран, Армения первой); в форме — «Код страны»
@@ -516,15 +518,16 @@ scripts/backup.sh, restore.sh  резервная копия и перенос
   nginx-сниппет `/etc/nginx/snippets/healkap-api.conf`, строгая CSP (`script-src 'self'`, без inline), HTTPS,
   coturn (`server/deploy/turn.sh`; порты 3478 UDP/TCP, 5349 TCP, 49160–49959 UDP), служба консоли,
   таймер резервных копий `healkap-backup.timer` (~03:30, хранится 14 копий в `/var/backups/healkap`).
-- Консоль сервера: `healkap-console on|off|status` (по умолчанию выключена). Обновление `console.py` применяется после `off && on`.
+- Консоль сервера: `healkap-console on|off|status|reset-code` (по умолчанию выключена; `on` — на 2 часа, каждое открытие с кодом TOTP из приложения-аутентификатора, секрет `/etc/healkap/console-totp`). Обновление `console.py` применяется после `off && on`.
 - Где что лежит: код `/opt/healkap`; настройки и секреты `/etc/healkap/healkap.env`; приложение `/var/www/healkap`;
   панель и публичные страницы `/var/www/healkap-admin`; база `healkap`; логи `journalctl -u healkap-api -n 100`.
-- Перенос: `scripts/backup.sh` → `scripts/restore.sh` на новом сервере → DNS → `install.sh`. **Домен менять нельзя** (passkey привязаны к `HK_RP_ID`).
+- Резервные копии зашифрованы ключом владельца (`.tar.gz.enc`, `server/src/filecrypt.js`); копия вне сервера — `HK_BACKUP_REMOTE`; проверка — `scripts/verify-backup.sh`; внешний мониторинг — `HK_HEARTBEAT_URL`, `HK_BACKUP_PING_URL`.
+- Перенос: `scripts/backup.sh` → `scripts/restore.sh копия ключ` на новом сервере → DNS → `install.sh`. **Домен менять нельзя** (passkey привязаны к `HK_RP_ID`).
 - Переменные окружения (только имена, значения — на сервере): `HK_DOMAIN`, `HK_ORIGIN`, `HK_RP_ID`, `HK_RP_NAME`, `HK_PANEL_PATH`,
   `HK_ADMIN_PATH`, `HK_ENTRY_ENFORCE`, `HK_PORT`, `HK_HOST`, `HK_DATABASE_URL`, `HK_MIGRATE_DATABASE_URL`, `HK_APP_DB_ROLE`,
   `HK_ENC_PUBLIC_KEY`, `HK_ENC_PRIVATE_KEY`, `HK_HMAC_KEY`, `HK_RECOVERY_DELAY_HOURS`, `HK_COOLDOWN_HOURS`, `HK_PANEL_SESSION_HOURS`,
   `HK_STEPUP_MINUTES`, `HK_ENROLL_MINUTES`, `HK_APP_SESSION_DAYS`, `HK_RATE_LOGIN_MAX`, `HK_DELETION_DUE_DAYS`, `HK_TEST_SMS_CODE`,
-  `HK_TRUST_PROXY`, `HK_INSECURE_COOKIES`, `HK_BACKUP_DIR`, `HK_DISK_PATH`, `HK_CONSOLE_SOCKET`, `HK_ICE_SERVERS`, `HK_TURN_HOST`,
+  `HK_TRUST_PROXY`, `HK_INSECURE_COOKIES`, `HK_SMTP_URL`, `HK_MAIL_FROM`, `HK_BACKUP_REMOTE`, `HK_BACKUP_SSH_KEY`, `HK_BACKUP_PING_URL`, `HK_HEARTBEAT_URL`, `HK_BACKUP_DIR`, `HK_DISK_PATH`, `HK_CONSOLE_SOCKET`, `HK_ICE_SERVERS`, `HK_TURN_HOST`,
   `HK_TURN_PORT`, `HK_TURN_SECRET`, `HK_TURN_TLS`, `HK_TURN_TLS_PORT`, `HK_VAPID_PUBLIC_KEY`, `HK_VAPID_PRIVATE_KEY`,
   `HK_OPS_PUSH_JOB`, `HK_PANEL_PUSH_JOB`, `HK_TZ`, `HK_AVATAR`. Шаблон — `server/.env.example`.
 - **Как проверить, что сервер обновлён** (пользователь просит проверять самому; сайт доступен из облачного сеанса):

@@ -235,8 +235,29 @@ for f in "$HK_BACKUP_DIR"/healkap-backup-*.tar.gz; do
   node "$HK_APP_DIR/server/src/filecrypt.js" encrypt "$f" "$f.enc.part" && mv "$f.enc.part" "$f.enc" && touch -r "$f" "$f.enc" && shred -u "$f" \
     || { rm -f "$f.enc.part"; echo "Не удалось зашифровать $f"; }
 done
+# Внешний мониторинг («пульс»): раз в 5 минут проверяем API на этой машине и, если он жив, отмечаемся
+# во внешнем сервисе (healthchecks.io, Uptime Kuma, Better Stack и т. п.). Сервер упал, завис или пропала сеть —
+# отметки прекращаются, и сервис присылает письмо/уведомление. Адрес задайте в $ENV_FILE: HK_HEARTBEAT_URL=https://…
+cat > /etc/systemd/system/healkap-heartbeat.service <<UNIT
+[Unit]
+Description=HealKap heartbeat to external uptime monitor
+[Service]
+Type=oneshot
+EnvironmentFile=$ENV_FILE
+ExecStart=/bin/bash -c '[ -n "\$\${HK_HEARTBEAT_URL:-}" ] || exit 0; curl -fsS -m 10 http://127.0.0.1:$HK_PORT/api/health >/dev/null && curl -fsS -m 10 --retry 2 "\$\$HK_HEARTBEAT_URL" >/dev/null'
+UNIT
+cat > /etc/systemd/system/healkap-heartbeat.timer <<UNIT
+[Unit]
+Description=HealKap heartbeat every 5 minutes
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+[Install]
+WantedBy=timers.target
+UNIT
 systemctl daemon-reload && systemctl enable healkap-api && systemctl restart healkap-api
 systemctl enable --now healkap-backup.timer
+systemctl enable --now healkap-heartbeat.timer
 
 log "7/8 Панель и nginx"
 rm -rf "$HK_WEB_ADMIN_DIR/admin"   # прежний адрес /admin/ больше не отдаётся
@@ -372,5 +393,8 @@ cat <<DONE
   6) Резервные копии шифруются ключом владельца (enc-private.key) и по умолчанию лежат только на этом сервере.
      Копия на другой сервер: HK_BACKUP_REMOTE=user@host:/путь/ в $ENV_FILE (см. scripts/backup.sh).
      Проверить, что копия восстанавливается: bash scripts/verify-backup.sh копия.tar.gz.enc enc-private.key
-  7) Звонки через TURN: откройте в файрволе провайдера 3478 UDP/TCP, 5349 TCP, 49160-49959 UDP.
+  7) Внешний мониторинг: заведите проверку в healthchecks.io (или аналоге) и укажите её адрес в $ENV_FILE:
+     HK_HEARTBEAT_URL=https://hc-ping.com/…   (пульс раз в 5 минут; пропал — придёт уведомление)
+     HK_BACKUP_PING_URL=https://hc-ping.com/… (отметка после каждой удачной копии)
+  8) Звонки через TURN: откройте в файрволе провайдера 3478 UDP/TCP, 5349 TCP, 49160-49959 UDP.
 DONE

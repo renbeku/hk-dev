@@ -44,14 +44,15 @@ cd /opt/healkap && git pull && bash install.sh
 ```bash
 bash /opt/healkap/scripts/backup.sh
 ```
-Архив `healkap-backup-ДАТА.tar.gz` содержит базу и настройки (права 600). Он ложится в `HK_BACKUP_DIR` (`/var/backups/healkap`, хранится 14 последних), а без неё — в `/root`. Ночью копия делается сама (`healkap-backup.timer`, ~03:30). Скопируйте архив с сервера (можно скачать в панели, «Мониторинг»). Приватный ключ шифрования в копию не входит.
+Архив `healkap-backup-ДАТА.tar.gz.enc` содержит базу и настройки и зашифрован ключом владельца (права 600). Проверить, что копия восстанавливается: `bash scripts/verify-backup.sh архив enc-private.key`. Копия вне сервера: `HK_BACKUP_REMOTE` (см. начало `scripts/backup.sh`). Он ложится в `HK_BACKUP_DIR` (`/var/backups/healkap`, хранится 14 последних), а без неё — в `/root`. Ночью копия делается сама (`healkap-backup.timer`, ~03:30). Скопируйте архив с сервера (можно скачать в панели, «Мониторинг»). Приватный ключ шифрования в копию не входит.
 
 ## Перенос на другой сервер
 1. На старом сервере выполните `backup.sh` и скачайте архив.
 2. На новом: `git clone https://github.com/renbeku/hk-dev.git /opt/healkap && cd /opt/healkap`.
 3. Положите архив на новый сервер и выполните:
 ```bash
-HK_DOMAIN=тот-же-домен bash scripts/restore.sh /root/healkap-backup-ДАТА.tar.gz
+HK_DOMAIN=тот-же-домен bash scripts/restore.sh /root/healkap-backup-ДАТА.tar.gz.enc /root/enc-private.key
+shred -u /root/enc-private.key   # ключ на сервере не оставляем
 ```
 4. Направьте DNS домена на новый сервер, затем включите HTTPS: `bash install.sh`.
 5. Домен менять нельзя: passkey привязаны к нему (`HK_RP_ID`). При смене домена все ключи станут недействительными и потребуется восстановление доступа.

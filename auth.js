@@ -113,10 +113,36 @@
       <p class="au-err" id="auLoginErr" role="alert"></p>
       <button class="au-cta" id="auLoginGo">Войти</button>
       <button class="au-link" data-au="toReg">Нет аккаунта? Зарегистрироваться</button>
+      <button class="au-link" id="auForgot" type="button" hidden>Забыли пароль?</button>
     </div>
     <div class="au-foot">
       <p class="au-fine">Продолжая, вы соглашаетесь с условиями использования и политикой конфиденциальности.</p>
       <p class="au-legal"><button type="button" data-legal="terms">Условия использования</button><button type="button" data-legal="privacy">Политика конфиденциальности</button></p>
+    </div>
+  </div>
+  <div class="au-step" data-step="forgot">
+    <div class="au-body">
+      <h1>Восстановление пароля</h1>
+      <p class="au-sub" id="auFgSub">Введите почту, указанную при регистрации. Мы пришлём ссылку, по которой можно задать новый пароль.</p>
+      <form class="pi frost au-form" id="auFgForm" novalidate>
+        <label class="pi-row"><span>Почта</span><input name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="name@example.com"></label>
+      </form>
+      <p class="au-err" id="auFgErr" role="alert"></p>
+      <button class="au-cta" id="auFgGo">Отправить ссылку</button>
+      <button class="au-link" data-au="toLogin">Назад</button>
+    </div>
+  </div>
+  <div class="au-step" data-step="reset">
+    <div class="au-body">
+      <h1>Восстановление пароля</h1>
+      <form class="pi frost au-form" id="auRsForm" novalidate>
+        <label class="pi-row"><span>Пароль</span><input name="pw" type="password" autocomplete="new-password" placeholder="Новый пароль (от 8 символов)"></label>
+        <label class="pi-row"><span>Ещё раз</span><input name="pw2" type="password" autocomplete="new-password" placeholder="Повторите пароль"></label>
+        <label class="pi-row" id="auRsCodeRow" hidden><span>Код</span><input name="code" inputmode="numeric" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="20" placeholder="Код из приложения или резервный код"></label>
+      </form>
+      <p class="au-err" id="auRsErr" role="alert"></p>
+      <button class="au-cta" id="auRsGo">Сохранить пароль</button>
+      <button class="au-link" data-au="toLogin">Отмена</button>
     </div>
   </div>
   <div class="au-step" data-step="tfa">
@@ -257,6 +283,55 @@
     } finally { loginBusy = false; $('auLoginGo').disabled = false; }
   }
   $('auLoginGo').addEventListener('click', doLogin);
+
+  /* ---------- восстановление пароля по почте ---------- */
+  // Ссылка «Забыли пароль?» видна, только если на сервере настроена почта (HK_SMTP_URL).
+  api('GET', '/public/config').then(r => { if (r.status === 200 && r.json.passwordReset) $('auForgot').hidden = false; });
+  $('auForgot').addEventListener('click', () => {
+    $('auFgErr').textContent = ''; $('auFgGo').hidden = false; $('auFgForm').hidden = false;
+    $('auFgSub').textContent = 'Введите почту, указанную при регистрации. Мы пришлём ссылку, по которой можно задать новый пароль.';
+    go('forgot'); setTimeout(() => $('auFgForm').elements.email.focus({ preventScroll: true }), 360);
+  });
+  let fgBusy = false;
+  async function doForgot() {
+    const em = $('auFgForm').elements.email.value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { $('auFgErr').textContent = 'Проверьте адрес почты'; return; }
+    if (fgBusy) return; fgBusy = true; $('auFgGo').disabled = true;
+    try {
+      const r = await api('POST', '/app/auth/reset/request', { email: em });
+      if (r.status === 200) {
+        hap('success'); $('auFgErr').textContent = ''; $('auFgForm').hidden = true; $('auFgGo').hidden = true;
+        $('auFgSub').textContent = 'Если эта почта указана в аккаунте HealKap, на неё придёт письмо со ссылкой. Ссылка действует 30 минут. Проверьте папку «Спам».';
+      } else $('auFgErr').textContent = r.status === 429 ? 'Слишком много попыток. Подождите минуту и попробуйте снова.' : r.json.error === 'mail_off' ? 'Восстановление по почте сейчас недоступно' : apiErr(r);
+    } finally { fgBusy = false; $('auFgGo').disabled = false; }
+  }
+  $('auFgGo').addEventListener('click', doForgot);
+  $('auFgForm').addEventListener('submit', e => { e.preventDefault(); doForgot(); });
+  const RF = $('auRsForm');
+  let rsToken = null, rsBusy = false;
+  RF.addEventListener('input', () => { $('auRsErr').textContent = ''; });
+  async function doReset() {
+    const pw = RF.elements.pw.value, code = RF.elements.code.value.trim(), codeOn = !$('auRsCodeRow').hidden;
+    const bad = pwProblem(pw) || (pw !== RF.elements.pw2.value ? 'Пароли не совпадают' : '') || (codeOn && !code ? 'Введите код' : '');
+    if (bad) { $('auRsErr').textContent = bad; return; }
+    if (rsBusy || !rsToken) return; rsBusy = true; $('auRsGo').disabled = true;
+    try {
+      const r = await api('POST', '/app/auth/reset/complete', { token: rsToken, password: pw, ...(codeOn && code ? { code } : {}) });
+      if (r.status === 200) {
+        hap('success'); rsToken = null; RF.reset();
+        // Сервер закрыл все сеансы аккаунта, этот тоже: входим заново с новым паролем.
+        try { localStorage.removeItem('hk_session'); } catch (_) {}
+        go('login'); if (typeof toast === 'function') toast('Пароль изменён'); return;
+      }
+      hap('error');
+      if (r.json.error === 'code_required') { $('auRsCodeRow').hidden = false; $('auRsErr').textContent = 'Включена двухфакторная защита: введите код из приложения или резервный код'; RF.elements.code.focus(); }
+      else if (r.json.error === 'bad_code') { rsToken = null; $('auRsErr').textContent = 'Неверный код. Ссылка больше не действует — запросите новую'; }
+      else if (r.json.error === 'reset_expired') { rsToken = null; $('auRsErr').textContent = 'Ссылка устарела или уже использована. Запросите новую'; }
+      else $('auRsErr').textContent = r.status === 429 ? 'Слишком много попыток. Подождите минуту и попробуйте снова.' : apiErr(r);
+    } finally { rsBusy = false; $('auRsGo').disabled = false; }
+  }
+  $('auRsGo').addEventListener('click', doReset);
+  RF.addEventListener('submit', e => { e.preventDefault(); doReset(); });
 
   /* ---------- второй шаг: код из приложения-аутентификатора или резервный код ---------- */
   let tfTicket = null, tfBk = false, tfBusy = false;
@@ -558,6 +633,13 @@
   document.addEventListener('submit', e => { if (e.target.id === 'piForm') setTimeout(saveFromPatient, 0); });
 
   /* ---------- старт ---------- */
+  // Ссылка из письма восстановления: #reset=… — токен убираем из адреса сразу (не останется в истории и закладках).
+  const rsHash = /[#&]reset=([A-Za-z0-9_-]{20,100})/.exec(location.hash);
+  if (rsHash) {
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (_) {}
+    rsToken = rsHash[1]; RF.reset(); $('auRsCodeRow').hidden = true; $('auRsErr').textContent = '';
+    setTimeout(() => { layer.hidden = false; go('reset'); requestAnimationFrame(() => layer.classList.add('open')); }, 0);
+  }
   const sess = LS.get('hk_session'), a0 = sess && accts()[sess];
   if (a0) { applyAcct(a0); if (LOCK.on()) LOCK.show('unlock'); } else { LS.set('hk_session', null); open(); }
   // Аккаунт с сервера: проверяем сеанс. Сеанс закрыт (выход на другом устройстве, блокировка) — на экран входа;

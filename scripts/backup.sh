@@ -47,3 +47,5 @@ if [ -n "${HK_BACKUP_REMOTE:-}" ]; then
 else
   echo "Копия только на этом сервере. Скачайте её в панели или задайте HK_BACKUP_REMOTE (см. начало scripts/backup.sh)."
 fi
+# Отметка во внешнем мониторинге: копия сделана (и отправлена, если задано). Нет отметки сутки — сервис предупредит.
+[ -n "${HK_BACKUP_PING_URL:-}" ] && curl -fsS -m 10 --retry 2 "$HK_BACKUP_PING_URL" >/dev/null || true
