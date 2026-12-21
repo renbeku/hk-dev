@@ -295,7 +295,7 @@ img{display:block}
 .call-top h2{font-size:21px;font-weight:700;margin-top:18px}
 .call-top p{font-size:14px;color:rgba(255,255,255,.7);margin-top:6px;font-variant-numeric:tabular-nums}
 .call-actions{z-index:1;display:flex;justify-content:space-between;gap:10px;backdrop-filter:blur(20px)}
-.ca{width:64px;display:flex;flex-direction:column;align-items:center;gap:6px;border:0!important;background:none!important;box-shadow:none!important}
+.ca{width:64px;display:flex;flex-direction:column;align-items:center;gap:6px;border:0;background:none!important;box-shadow:none!important}
 .ca svg{width:58px;height:58px;padding:17px;border-radius:50%;transition:background .2s}
 .ca small{font-size:10.5px;color:rgba(255,255,255,.8)}
 .ca.end svg{background:var(--hk-danger);padding:15px}
