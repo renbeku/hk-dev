@@ -1049,7 +1049,8 @@ html:not(#_d1):not(#_d2):not(#_d3) .top-dot.ok { background:#27EC43; box-shadow:
 .sheet { display:flex; flex-direction:column; gap:8px; margin-top:12px; }
 .sheet .btn { width:100%; }
 .grid.g3 { grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
-.grid.g3 .card.stat { padding:12px; display:flex; flex-direction:column; justify-content:flex-start; align-items:stretch; }
+.grid.g3 .card.stat { padding:12px; }
+.grid > .card.stat:not(.money) { display:flex; flex-direction:column; justify-content:flex-start; align-items:stretch; }
 .grid.g3 .card.stat .muted { font-size:13px; line-height:1.3; display:block; hyphens:auto; -webkit-hyphens:auto; overflow-wrap:anywhere; }
 /* Главная кнопка внизу любого блока — во всю ширину, как в единых блоках */
 main .card > button.btn:last-child { width:100%; margin-top:14px; min-height:46px; font-size:15px; }
@@ -1147,3 +1148,11 @@ html:not(#_m1):not(#_m2):not(#_m3):not(#_m4):not(#_m5):not(#_m6):not(#_m7):not(#
 .m-foot { flex:none; padding-top:12px; }
 html:not(#_m1):not(#_m2):not(#_m3):not(#_m4):not(#_m5):not(#_m6):not(#_m7):not(#_m8) .m-foot > :is(.row, .acts) { margin:0 !important; }
 @media (min-width:860px) { html:not(#_m1):not(#_m2):not(#_m3):not(#_m4):not(#_m5):not(#_m6):not(#_m7):not(#_m8) .modal > div { max-height:92dvh; } }
+
+/* ===== Шапка панели при прокрутке не накладывается на содержимое =====
+   Без фото-фона: шапка сплошная, цвета фона (как закреплённая шапка в приложении), список уходит под неё. Без размытия и теней.
+   С фото-фоном: шапка уходит вверх вместе со страницей, чтобы фото за ней оставалось видно и ничего не просвечивало под кнопками. */
+html:not(#_h1):not(#_h2):not(#_h3):not(.panel-photo) header.top { background:var(--bg); border-image:linear-gradient(var(--bg) 0 0) fill 0 / 0 / 0 12px; }
+html.panel-photo:not(#_h1):not(#_h2):not(#_h3) header.top { position:relative; }
+/* боковое меню на широком экране: список вкладок без своей чёрной подложки, фон — как у блока меню */
+html:not(#_h1):not(#_h2):not(#_h3):not(#_h4):not(#_h5):not(#_h6) .shell > .side nav.tabs { background:transparent !important; }
