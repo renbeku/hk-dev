@@ -1138,7 +1138,9 @@ html.is-pro #screen-profile .act-l{display:inline;font-size:1rem;font-weight:600
 .set-ava.avatar-xl::before{display:none}
 .set-ava.avatar-xl>.ini{display:grid;place-items:center;font-size:44PX}
 .set-head .set-name{margin-top:10PX;font-size:21PX;line-height:25PX;gap:8PX;letter-spacing:-.2PX;justify-content:center}
-.set-head .set-name .badge{width:25PX;height:25PX}
+.set-head .set-name{display:block;max-width:100%;text-align:center}
+.set-head .set-name .nm-last{white-space:nowrap}
+.set-head .set-name .badge{display:inline-block;width:25PX;height:25PX;margin-left:6PX;vertical-align:-4PX}
 .set-nick{display:block;margin-top:4PX;font-size:13PX;color:rgba(255,255,255,.6);text-align:center}
 .set-nick:empty{display:none}
 /* Пациент: первая строка группы скрыта (только для врача) — у следующей нет линии-разделителя и отступа сверху. */
