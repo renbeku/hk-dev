@@ -29,7 +29,13 @@ add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style
 add_header X-Frame-Options DENY always;
 add_header X-Content-Type-Options nosniff always;
 add_header Referrer-Policy strict-origin-when-cross-origin always;
+include snippets/healkap-hsts.conf;
 CONF
+# HSTS: браузер, хоть раз открывший сайт по HTTPS, год не пойдёт на него по HTTP (без поддоменов — их может быть
+# у владельца домена больше). По HTTP браузеры этот заголовок игнорируют, так что до certbot он ничего не ломает.
+echo 'add_header Strict-Transport-Security "max-age=31536000" always;' > /etc/nginx/snippets/healkap-hsts.conf
+# Не показывать версию nginx в ответах и на страницах ошибок.
+grep -Eqs '^\s*server_tokens\s' /etc/nginx/nginx.conf || echo 'server_tokens off;' > /etc/nginx/conf.d/healkap-security.conf
 
 SITE=/etc/nginx/sites-available/healkap
 if [ ! -f "$SITE" ]; then
@@ -40,9 +46,9 @@ server {
   root $HK_WEB_DIR;
   index index.html;
   location / { try_files \$uri \$uri/ /index.html; }
-  location = /sw.js { add_header Cache-Control "no-cache"; }
+  location = /sw.js { add_header Cache-Control "no-cache"; include snippets/healkap-hsts.conf; }
   location = /index.html { add_header Cache-Control "no-cache"; include snippets/healkap-site-headers.conf; }
-  location /assets/ { expires 7d; add_header Cache-Control "public"; }
+  location /assets/ { expires 7d; add_header Cache-Control "public"; include snippets/healkap-hsts.conf; }
   gzip on;
   gzip_types text/css application/javascript application/manifest+json image/svg+xml;
 }
@@ -53,6 +59,8 @@ fi
 # Сайт, поставленный раньше: подключаем заголовки к странице приложения (/ и любой адрес приложения отдают index.html).
 grep -q 'healkap-site-headers.conf' "$SITE" || sed -i 's#location = /index.html { add_header Cache-Control "no-cache"; }#location = /index.html { add_header Cache-Control "no-cache"; include snippets/healkap-site-headers.conf; }#' "$SITE"
 grep -q 'healkap-site-headers.conf' "$SITE" || echo "ВНИМАНИЕ: в $SITE не найден блок location = /index.html — подключите snippets/healkap-site-headers.conf вручную"
+# HSTS и для остальных файлов сайта, поставленного раньше (свой add_header в location отменяет общие).
+sed -i 's#location = /sw.js { add_header Cache-Control "no-cache"; }#location = /sw.js { add_header Cache-Control "no-cache"; include snippets/healkap-hsts.conf; }#; s#location /assets/ { expires 7d; add_header Cache-Control "public"; }#location /assets/ { expires 7d; add_header Cache-Control "public"; include snippets/healkap-hsts.conf; }#' "$SITE"
 nginx -t && systemctl enable nginx && systemctl reload nginx
 
 echo "==> Backend, база, панель"

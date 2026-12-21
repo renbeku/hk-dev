@@ -286,16 +286,19 @@ location /$1/ {
   add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
   add_header X-Content-Type-Options nosniff always;
   add_header Referrer-Policy no-referrer always;
+  include snippets/healkap-hsts.conf;
   add_header Cache-Control "no-cache" always;
 }
 BLK
 }
 if [ "${HK_SKIP_NGINX:-0}" != 1 ]; then
   mkdir -p /etc/nginx/snippets
+  [ -f /etc/nginx/snippets/healkap-hsts.conf ] || echo 'add_header Strict-Transport-Security "max-age=31536000" always;' > /etc/nginx/snippets/healkap-hsts.conf
   cat > /etc/nginx/snippets/healkap-api.conf <<NGX
 # Подключается внутри server { } сайта: /api — backend, /$HK_PANEL_PATH — панель.
 location ~ ^/api/public/background/ {
   proxy_pass http://127.0.0.1:$HK_PORT;
+  proxy_set_header X-HK-Entry "none";   # затираем заголовок клиента: подставить вход панели нельзя
   proxy_set_header Host \$host;
   proxy_set_header X-Forwarded-For \$remote_addr;
   proxy_set_header X-Forwarded-Proto \$scheme;
@@ -316,6 +319,7 @@ $(panel_block "$HK_ADMIN_PATH" admin)
 # Публичная страница врача или медцентра: /ник (и прежний /p/ник) отдаёт одну оболочку, данные она берёт из /api/public/profile/<ник>.
 location ^~ /p/app/ {
   root $HK_WEB_ADMIN_DIR;
+  include snippets/healkap-hsts.conf;
   add_header X-Content-Type-Options nosniff always;
   add_header Cache-Control "no-cache" always;
 }
@@ -325,6 +329,7 @@ location ~ ^/p/[A-Za-z0-9_.]+/?\$ {
   add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
   add_header X-Content-Type-Options nosniff always;
   add_header Referrer-Policy no-referrer always;
+  include snippets/healkap-hsts.conf;
   add_header Cache-Control "no-cache" always;
 }
 # healk.site/ник: страница профиля. Служебные адреса и имена файлов сюда не попадают.
@@ -334,6 +339,7 @@ location ~ "^/(?!(?:api|garant|master|admin|assets|p|index|sw|app)(?:/|\$))(?![A
   add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
   add_header X-Content-Type-Options nosniff always;
   add_header Referrer-Policy no-referrer always;
+  include snippets/healkap-hsts.conf;
   add_header Cache-Control "no-cache" always;
 }
 NGX

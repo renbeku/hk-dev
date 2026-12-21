@@ -6,7 +6,10 @@ import { sniff } from './hk-messages.js';
 import { AVATAR_URL } from './app-avatar.js';
 
 const uuid = { type: 'string', format: 'uuid' };
-const str = (max, min = 0) => ({ type: 'string', minLength: min, maxLength: max });
+const txt = (max, min = 0) => ({ type: 'string', minLength: min, maxLength: max });
+// Короткие поля (город, адрес, специальность, образование, услуги) без символов разметки — как при регистрации.
+// Приложение и так экранирует их при загрузке, это второй рубеж на случай, если где-то значение попадёт в HTML как есть.
+const str = (max, min = 0) => ({ ...txt(max, min), pattern: '^[^<>{}\\[\\]\\\\]*$' });
 const NICK = /^[a-z0-9][a-z0-9_.]{2,29}$/;
 // Ник занимает адрес healk.site/ник, поэтому служебные слова и имена файлов запрещены.
 // Те же правила продублированы в регулярном выражении nginx (server/deploy/install.sh): меняйте вместе.
@@ -19,9 +22,9 @@ const clean = (s) => String(s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\
 export const pageBody = {
   type: 'object', additionalProperties: false, required: ['reason'],
   properties: {
-    reason: str(500),
+    reason: txt(500),
     nick: { type: ['string', 'null'], maxLength: 30 },
-    bio: str(3000), experienceYears: { type: ['integer', 'null'], minimum: 0, maximum: 80 },
+    bio: txt(3000), experienceYears: { type: ['integer', 'null'], minimum: 0, maximum: 80 },
     address: str(200), publicPhone: str(40), hours: str(120), city: str(80), specialty: str(80),
     languages: { type: 'array', maxItems: 10, items: str(30, 1) },
     education: { type: 'array', maxItems: 20, items: { type: 'object', additionalProperties: false, required: ['title'], properties: { title: str(160, 1), place: str(160), year: { type: ['integer', 'null'], minimum: 1950, maximum: 2100 } } } },
@@ -103,7 +106,7 @@ export default async function (app) {
     }));
 
   // Врачи медцентра.
-  app.put('/panel/profiles/:id/staff', { preHandler: owner(), schema: { params: params.schema.params, body: { type: 'object', additionalProperties: false, required: ['doctorIds', 'reason'], properties: { reason: str(500), doctorIds: { type: 'array', maxItems: 200, uniqueItems: true, items: uuid } } } } }, async (req) => {
+  app.put('/panel/profiles/:id/staff', { preHandler: owner(), schema: { params: params.schema.params, body: { type: 'object', additionalProperties: false, required: ['doctorIds', 'reason'], properties: { reason: txt(500), doctorIds: { type: 'array', maxItems: 200, uniqueItems: true, items: uuid } } } } }, async (req) => {
     const reason = validateReason(req.body.reason);
     return tx(db, async (q) => {
       const c = await loadProfile(q, req.params.id);

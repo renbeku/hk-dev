@@ -50,6 +50,9 @@ export function loadConfig() {
     vapidPublicKey: env.HK_VAPID_PUBLIC_KEY || '',
     vapidPrivateKey: env.HK_VAPID_PRIVATE_KEY || '',
     secureCookies: env.HK_INSECURE_COOKIES !== '1',
-    trustProxy: env.HK_TRUST_PROXY !== '0',
+    // Доверять X-Forwarded-For только своему nginx на этой машине: иначе любой, кто достучится до порта API,
+    // подставит чужой IP и обойдёт ограничения частоты. HK_TRUST_PROXY=0 — не доверять никому,
+    // =1 — любому (только если перед API есть другой прокси), либо список адресов через запятую.
+    trustProxy: env.HK_TRUST_PROXY === '0' ? false : env.HK_TRUST_PROXY === '1' ? true : (env.HK_TRUST_PROXY || '127.0.0.1,::1').split(',').map((x) => x.trim()).filter(Boolean),
   });
 }

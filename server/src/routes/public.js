@@ -173,7 +173,7 @@ export default async function (app) {
     schema: { body: { type: 'object', required: ['login', 'password', 'city', 'email'], additionalProperties: false, properties: {
       role: { enum: ['patient', 'doctor', 'clinic'] },
       login: loginSchema, password: pwSchema, last: nameSchema, first: nameSchema, mid: { anyOf: [nameSchema, { type: 'string', maxLength: 0 }] },
-      birth: { type: 'string', format: 'date' }, sex: { enum: ['Женский', 'Мужской'] }, city: { type: 'string', minLength: 1, maxLength: 80 },
+      birth: { type: 'string', format: 'date' }, sex: { enum: ['Женский', 'Мужской'] }, city: { ...plain(80), minLength: 1 },   // как в форме смены данных: без символов разметки
       // Почта обязательна для всех ролей. Телефона у пациентов и врачей нет: всё общение внутри платформы.
       // У медцентра phone — номер для связи на его странице (profiles.public_phone), а не данные аккаунта.
       email: { type: 'string', format: 'email', maxLength: 120 }, phone: { anyOf: [phoneSchema, { type: 'string', maxLength: 0 }] },

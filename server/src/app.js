@@ -53,12 +53,22 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   // Отключение платформы закрывает приложение и публичные страницы (кроме настроек и фонов, чтобы показать сообщение).
   // Режим обслуживания закрывает приложение, но не панель владельца и не проверку состояния.
   const PUBLIC_OPEN = ['/api/public/config', '/api/public/background/'];
+  // Настройки «платформа выключена / обслуживание» нужны каждому запросу приложения: держим их в памяти 3 секунды,
+  // а после любого изменения через панель (POST/PUT/PATCH/DELETE) перечитываем сразу.
+  let gate = null;
+  const gateSettings = async () => {
+    if (gate && gate.until > Date.now()) return gate.value;
+    const value = Object.fromEntries((await db.query(`SELECT key, value FROM platform_settings WHERE key IN ('platform','maintenance')`)).rows.map((r) => [r.key, r.value]));
+    gate = { value, until: Date.now() + 3000 };
+    return value;
+  };
+  app.addHook('onSend', async (req, _reply, payload) => { if (req.method !== 'GET' && req.method !== 'HEAD' && req.url.startsWith('/api/panel/')) gate = null; return payload; });
   app.addHook('onRequest', async (req) => {
     const u = req.url;
     const isApp = u.startsWith('/api/app/');
     const isPublic = u.startsWith('/api/public/');
     if (!isApp && !isPublic) return;
-    const st = Object.fromEntries((await db.query(`SELECT key, value FROM platform_settings WHERE key IN ('platform','maintenance')`)).rows.map((r) => [r.key, r.value]));
+    const st = await gateSettings();
     if (st.platform?.enabled === false && !PUBLIC_OPEN.some((p) => u.startsWith(p))) throw new HttpError(503, 'platform_disabled', { message: st.platform.message });
     if ((isApp || u.startsWith('/api/public/profiles') || u.startsWith('/api/public/capsules')) && st.maintenance?.enabled) {
       // Вход по логину (и выход) открыт: сам вход пропускает только аккаунты из списка доступа (createSession).

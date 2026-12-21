@@ -2,6 +2,7 @@
 // Это клиническая переписка: читают её только два участника. У панели (включая владельца) маршрутов сюда нет.
 // Уведомление на телефон не содержит текста сообщения: только имя отправителя.
 import { tx, HttpError, ONLINE } from '../lib.js';
+import { sendStored } from '../media.js';
 import { pushToUsers } from '../push.js';
 import { entitlements } from './billing.js';
 import { sniff } from './hk-messages.js';
@@ -253,14 +254,14 @@ export default async function (app) {
 
   // Файл из переписки: только участникам этой переписки.
   app.get('/app/chats/media/:id', { preHandler: auth(), schema: idParams }, async (req, reply) => {
-    const m = (await db.query(`SELECT md.kind, md.mime, md.name, md.data, md.enc FROM chat_media md JOIN chats c ON c.id = md.chat_id
+    const m = (await db.query(`SELECT md.kind, md.mime, md.name, md.enc, octet_length(md.data) AS size FROM chat_media md JOIN chats c ON c.id = md.chat_id
       WHERE md.id = $1 AND $2 IN (c.starter_id, c.pro_id)`, [req.params.id, req.auth.user.id])).rows[0];
     if (!m) throw new HttpError(404, 'not_found');
-    if (m.enc) return reply.header('Content-Type', 'application/octet-stream').header('X-Content-Type-Options', 'nosniff')
-      .header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'private, max-age=3600').send(m.data);
-    return reply.header('Content-Type', m.mime).header('X-Content-Type-Options', 'nosniff')
-      .header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'private, max-age=3600')
-      .header('Content-Disposition', `${INLINE.has(m.kind) || m.mime === 'application/pdf' ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(m.name)}`).send(m.data);
+    reply.header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'private, max-age=3600');
+    if (m.enc) return sendStored(db, req, reply.header('Content-Type', 'application/octet-stream'), 'chat_media', req.params.id, { ...m, mime: 'application/octet-stream' });
+    reply.header('Content-Type', m.mime)
+      .header('Content-Disposition', `${INLINE.has(m.kind) || m.mime === 'application/pdf' ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(m.name)}`);
+    return sendStored(db, req, reply, 'chat_media', req.params.id, m);
   });
 
   // Зашифровать старое сообщение (отправленное до включения E2EE). Это делает телефон любого из двух участников:

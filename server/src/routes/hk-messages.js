@@ -1,6 +1,7 @@
 // Сообщения от имени аккаунта HealKap: в чат и/или в ленту, всем / по ролям / выбранным людям, с вложениями.
 // Отправляет только владелец, после предпросмотра и повторной проверки ключом. Каждая отправка пишется в журнал.
 import { audit, tx, HttpError } from '../lib.js';
+import { sendStored } from '../media.js';
 import { hmac, safeEqual } from '../crypto.js';
 import { requireConfirm } from '../guards.js';
 import { endpointAllowed, pushToUsers } from '../push.js';
@@ -54,16 +55,16 @@ export default async function (app) {
     return { id: r.rows[0].id, kind: t.kind, name, size: req.body.length };
   });
 
-  const send = (reply, m) => reply.header('Content-Type', m.mime).header('X-Content-Type-Options', 'nosniff')
+  const send = (req, reply, m) => sendStored(db, req, reply.header('Content-Type', m.mime).header('X-Content-Type-Options', 'nosniff')
     .header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'private, max-age=3600')
-    .header('Content-Disposition', `${INLINE.has(m.kind) || m.mime === 'application/pdf' ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(m.name)}`).send(m.data);
+    .header('Content-Disposition', `${INLINE.has(m.kind) || m.mime === 'application/pdf' ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(m.name)}`), 'hk_media', m.id, m);
   const idParams = { schema: { params: { type: 'object', properties: { id: uuid } } } };
 
   // Предпросмотр вложения в панели (только владелец).
   app.get('/panel/hk/media/:id', { preHandler: owner(), ...idParams }, async (req, reply) => {
-    const m = (await db.query('SELECT kind, mime, name, data FROM hk_media WHERE id = $1', [req.params.id])).rows[0];
+    const m = (await db.query('SELECT id, kind, mime, name, octet_length(data) AS size FROM hk_media WHERE id = $1', [req.params.id])).rows[0];
     if (!m) throw new HttpError(404, 'not_found');
-    return send(reply, m);
+    return send(req, reply, m);
   });
 
   // Поиск получателей: по ФИО, id (начало), почте или номеру телефона (точное совпадение). В ответе только имя, роль и маска контакта.
@@ -312,10 +313,10 @@ export default async function (app) {
   });
   app.get('/app/hk/media/:id', { preHandler: auth(), ...idParams }, async (req, reply) => {
     const m = (await db.query(
-      `SELECT m.kind, m.mime, m.name, m.data FROM hk_media m JOIN hk_post_media pm ON pm.media_id = m.id JOIN hk_posts p ON p.id = pm.post_id
+      `SELECT m.id, m.kind, m.mime, m.name, octet_length(m.data) AS size FROM hk_media m JOIN hk_post_media pm ON pm.media_id = m.id JOIN hk_posts p ON p.id = pm.post_id
         WHERE m.id = $1 AND NOT EXISTS (SELECT 1 FROM hk_post_hidden h WHERE h.post_id = p.id)
           AND (EXISTS (SELECT 1 FROM hk_deliveries d WHERE d.post_id = p.id AND d.user_id = $2) OR ${VISIBLE('p', '$2')})`, [req.params.id, req.auth.user.id])).rows[0];
     if (!m) throw new HttpError(404, 'not_found');
-    return send(reply, m);
+    return send(req, reply, m);
   });
 }
