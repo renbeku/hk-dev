@@ -1184,3 +1184,6 @@ html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6):not(#_r7):not(#
 html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6):not(#_r7):not(#_r8):not(#_r9) .bk-s3 .bk-dl svg { color:currentColor; stroke:currentColor; }
 html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6):not(#_r7):not(#_r8):not(#_r9) .bk-s3 .bk-text b { font-size:15px; }
 @media (min-width:400px) { html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6):not(#_r7):not(#_r8):not(#_r9) .bk-s3 .bk-text b { white-space:nowrap; } }
+
+/* Значки с коротким значением (0, 2, 15) — ровный круг */
+html:not(#_q1):not(#_q2):not(#_q3):not(#_q4):not(#_q5):not(#_q6):not(#_q7):not(#_q8):not(#_q9) .status.round { display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; min-width:30px; padding:0; border-radius:50%; letter-spacing:0; line-height:1; box-sizing:border-box; flex:none; }

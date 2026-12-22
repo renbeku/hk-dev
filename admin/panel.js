@@ -582,7 +582,8 @@ async function render() {
 const reload = () => render();
 
 // Общие элементы интерфейса
-const pill = (text, kind = '') => h('span', { class: 'status ' + kind }, text);
+// Короткое значение (число до двух знаков) — ровный круг, а не овал.
+const pill = (text, kind = '') => h('span', { class: 'status ' + kind + (String(text).trim().length <= 2 ? ' round' : '') }, text);
 const chips = (items, current, onPick) => h('div', { class: 'tabsub' }, items.map(([id, label]) => h('button', { class: 'chip ' + (current === id ? 'on' : ''), onclick: () => onPick(id) }, label)));
 const searchBox = (ph, onInput) => { const i = h('input', { type: 'search', placeholder: ph, maxlength: 80 }); let t; i.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => onInput(i.value.trim()), 250); }); return i; };
 const field = (label, input) => h('div', {}, h('label', {}, label), input);
