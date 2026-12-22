@@ -13,12 +13,12 @@ import { setup, Client, Authenticator, cli, tokenFrom, ORIGIN } from './helpers.
 const dir = mkdtempSync(path.join(tmpdir(), 'hkcon-')), sock = path.join(dir, 'c.sock');
 process.env.HK_CONSOLE_SOCKET = sock;
 const daemonPath = path.join(path.dirname(fileURLToPath(import.meta.url)), '../deploy/console.py');
-let app, db, owner, admin, daemon, base;
+let app, db, owner, admin, daemon, base, ownerKey;
 
 before(async () => {
   ({ app, db } = await setup());
   const token = tokenFrom(cli('owner-init', 'Gor')), k = new Authenticator(); const c0 = new Client(app); await c0.enroll(token, k); await c0.enroll(token, new Authenticator());
-  owner = new Client(app); await owner.login(k); await owner.stepup(k);
+  owner = new Client(app); await owner.login(k); await owner.stepup(k); ownerKey = k;
   const inv = await owner.post('/api/panel/admins/invite', { name: 'Adm', permissions: ['stats'] });
   admin = new Client(app); const ak = new Authenticator(); await admin.enroll(tokenFrom(inv.json.inviteLink), ak); await admin.login(ak);
   await app.listen({ port: 0, host: '127.0.0.1' });
@@ -63,6 +63,7 @@ async function read(tok, offset, until, ms = 8000) {
 
 test('консоль выключена: панель получает console_off', async () => {
   assert.equal((await owner.get('/api/panel/console/status')).json.enabled, false);
+  await owner.stepup(ownerKey);   // каждое открытие консоли — свежее подтверждение ключом
   const r = await owner.post('/api/panel/console/open', { cols: 80, rows: 24 });
   assert.equal(r.status, 503); assert.equal(r.json.error, 'console_off');
 });
@@ -73,7 +74,10 @@ test('консоль: только владелец, ввод и вывод, д�
   assert.equal((await admin.post('/api/panel/console/open', { cols: 80, rows: 24 })).status, 403);
 
   // Код из аутентификатора больше не нужен: достаточно владельца с подтверждением ключом.
+  await owner.stepup(ownerKey);   // каждое открытие консоли — свежее подтверждение ключом
   const o = await owner.post('/api/panel/console/open', { cols: 100, rows: 30 });
+  // подтверждение одноразовое: второе открытие без нового Face ID не проходит
+  assert.equal((await owner.post('/api/panel/console/open', { cols: 100, rows: 30 })).json.error, 'stepup_required');
   assert.equal(o.status, 200); const tok = o.json.token; assert.match(tok, /^[0-9a-f]{32}$/);
   assert.equal((await admin.post(`/api/panel/console/${tok}/input`, { data: 'id\n' })).status, 403);
 
@@ -98,6 +102,7 @@ test('консоль: только владелец, ввод и вывод, д�
   assert.equal(g.exit.error, 'gone');
 
   // Закрытие кнопкой и журнал
+  await owner.stepup(ownerKey);   // каждое открытие консоли — свежее подтверждение ключом
   const o2 = await owner.post('/api/panel/console/open', { cols: 80, rows: 24 });
   assert.equal((await owner.post(`/api/panel/console/${o2.json.token}/close`, {})).status, 200);
   const e = await read(o2.json.token, 0, () => false);
@@ -108,6 +113,7 @@ test('консоль: только владелец, ввод и вывод, д�
 });
 
 test('файлы: список, чтение, правка, переименование, папка, удаление, скачивание — только при открытом сеансе', async () => {
+  await owner.stepup(ownerKey);   // каждое открытие консоли — свежее подтверждение ключом
   const tok = (await owner.post('/api/panel/console/open', { cols: 80, rows: 24 })).json.token;
   const fs = (body) => owner.post(`/api/panel/console/${tok}/fs`, body);
   const f = path.join(dir, 'app.conf'); writeFileSync(f, 'port=1\n'); chmodSync(f, 0o640);
@@ -145,6 +151,7 @@ test('файлы: список, чтение, правка, переименов
 });
 
 test('резервные копии: список, «сделать сейчас», скачивание с подтверждением ключом', async () => {
+  await owner.stepup(ownerKey);   // открытие консоли израсходовало подтверждение
   assert.deepEqual((await owner.get('/api/panel/backups')).json.backups, []);
   const r = await owner.post('/api/panel/backups/run', {});
   assert.equal(r.status, 200); assert.equal(r.json.ok, true); assert.equal(r.json.backups.length, 1);
@@ -160,6 +167,7 @@ test('резервные копии: список, «сделать сейчас
 });
 
 test('копии в S3: список и скачивание через сервер', async () => {
+  await owner.stepup(ownerKey);   // открытие консоли израсходовало подтверждение
   const l = await owner.get('/api/panel/backups/s3');
   assert.equal(l.status, 200); assert.equal(l.json.enabled, true); assert.equal(l.json.items[0].name, 'healkap-backup-2026-01-01-000000.tar.gz.enc');
   assert.equal((await admin.get('/api/panel/backups/s3')).status, 403);

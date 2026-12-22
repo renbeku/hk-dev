@@ -125,7 +125,7 @@ export default async function (app) {
     try { (await connect()).destroy(); return { enabled: true }; } catch { return { enabled: false }; }
   });
 
-  app.post('/panel/console/open', { preHandler: owner({ stepup: true }), config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+  app.post('/panel/console/open', { preHandler: owner({ stepup: true, fresh: true }), config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
     schema: { body: { type: 'object', required: ['cols', 'rows'], additionalProperties: false, properties: { ...size } } } }, async (req) => {
     const s = await connect();
     const res = await new Promise((resolve, reject) => {
