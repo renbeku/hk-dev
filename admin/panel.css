@@ -1250,3 +1250,14 @@ html:not(#_v1):not(#_v2):not(#_v3) .pv-sess > .pv-row + .pv-row { border-top:1px
 .pv-dev > .ico { flex:none; fill:none; stroke:var(--hk-accent, #0a84ff); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 /* подпись над кнопками «От имени HealKap» — как заголовки разделов карточки */
 html:not(#_v1):not(#_v2):not(#_v3) .pv-acts-wrap > small { display:block; margin:0 0 8px 14px; font-size:13px; letter-spacing:.04em; text-transform:uppercase; color:rgba(235,235,245,.5); }
+
+/* ===== Шапка (заголовок и кнопки) на всех страницах закреплена сверху =====
+   При прокрутке вниз (страница тянется вверх) плавно исчезает, при прокрутке вверх — плавно появляется.
+   С фото-фоном тоже закреплена (раньше уходила вместе со страницей). Класс hk-away ставит panel.js. */
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top { position:sticky; top:0; z-index:20; transition:opacity .32s ease, transform .32s cubic-bezier(.2,.8,.2,1); will-change:opacity, transform; }
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top.hk-away { opacity:0; transform:translateY(-14px); pointer-events:none; }
+@media (prefers-reduced-motion:reduce) { html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top { transition:opacity .2s ease; } html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top.hk-away { transform:none; } }
+/* Когда страница прокручена, под шапкой мягкая тёмная подложка с затуханием книзу: список уходит под неё
+   и не просвечивает сквозь заголовок и кнопки. Наверху страницы подложки нет — фото видно целиком. */
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top.hk-stuck { background:linear-gradient(180deg, rgba(0,0,0,.95) 0%, rgba(0,0,0,.85) 72%, rgba(0,0,0,0) 100%);
+  padding-bottom:18px; margin-bottom:-6px; }
