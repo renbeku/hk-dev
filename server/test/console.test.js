@@ -1,10 +1,9 @@
 // Консоль сервера в панели владельца: служба healkap-console (Python, pty) + API панели.
-// Проверяем: без службы — понятная ошибка; открытие только владельцем с подтверждением ключом;
+// Проверяем: без службы — понятная ошибка; открытие только владельцем с подтверждением ключом (без кода из аутентификатора);
 // ввод доходит до bash, вывод приходит потоком; после обрыва потока вывод дочитывается с нужного места; закрытие.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { createHmac } from 'node:crypto';
 import { mkdtempSync, existsSync, writeFileSync, readFileSync, mkdirSync, statSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -34,22 +33,9 @@ const startDaemon = async () => {
   // Поддельный healkap-s3: одна копия в «хранилище»; get пишет её в указанный файл.
   const s3 = path.join(dir, 'fake-s3.sh');
   writeFileSync(s3, `#!/bin/sh\ncase "$1" in\n list-json) echo '{"enabled":true,"bucket":"b","items":[{"name":"healkap-backup-2026-01-01-000000.tar.gz.enc","size":5,"at":"2026-01-01T00:00:00.000Z"}]}' ;;\n get) [ "$2" = healkap-backup-2026-01-01-000000.tar.gz.enc ] && printf 'S3DMP' > "$3" || { echo 'ОШИБКА S3: S3 ответил 404 NoSuchKey'; exit 1; } ;;\nesac\n`); chmodSync(s3, 0o755);
-  const totp = path.join(dir, 'totp'); writeFileSync(totp, b32(totpKey) + '\n', { mode: 0o600 });
-  daemon = spawn('python3', [daemonPath], { env: { ...process.env, HK_CONSOLE_TOTP_FILE: totp, HK_CONSOLE_TOTP_PERIOD: '1', HK_CONSOLE_SOCKET: sock, HK_CONSOLE_CWD: dir, HK_CONSOLE_ALLOW_USER: 'nobody-such-user', HK_CONSOLE_BACKUP_DIR: bk, HK_CONSOLE_BACKUP_CMD: fake, HK_CONSOLE_S3_CMD: s3 }, stdio: 'ignore' });
+  daemon = spawn('python3', [daemonPath], { env: { ...process.env, HK_CONSOLE_SOCKET: sock, HK_CONSOLE_CWD: dir, HK_CONSOLE_ALLOW_USER: 'nobody-such-user', HK_CONSOLE_BACKUP_DIR: bk, HK_CONSOLE_BACKUP_CMD: fake, HK_CONSOLE_S3_CMD: s3 }, stdio: 'ignore' });
   for (let i = 0; i < 50 && !existsSync(sock); i++) await new Promise((r) => setTimeout(r, 100));
 };
-// Код TOTP (RFC 6238) для службы консоли; в тестах шаг 1 с, каждый код — один раз.
-const totpKey = Buffer.from('12345678901234567890'), B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-const b32 = (buf) => { let bits = '', out = ''; for (const b of buf) bits += b.toString(2).padStart(8, '0'); for (let i = 0; i < bits.length; i += 5) out += B32[parseInt(bits.slice(i, i + 5).padEnd(5, '0'), 2)]; return out; };
-let lastStep = 0;
-async function code() {
-  let step = Math.floor(Date.now() / 1000);
-  if (step <= lastStep) { await new Promise((r) => setTimeout(r, (lastStep + 1) * 1000 - Date.now() + 20)); step = lastStep + 1; }
-  lastStep = step;
-  const msg = Buffer.alloc(8); msg.writeBigUInt64BE(BigInt(step));
-  const d = createHmac('sha1', totpKey).update(msg).digest(), o = d[19] & 15;
-  return String((d.readUInt32BE(o) & 0x7fffffff) % 1000000).padStart(6, '0');
-}
 const cookie = (c) => Object.entries(c.jar).map(([k, v]) => `${k}=${v}`).join('; ');
 
 // Читает поток, пока условие не выполнится; возвращает текст и последнее смещение.
@@ -77,22 +63,17 @@ async function read(tok, offset, until, ms = 8000) {
 
 test('консоль выключена: панель получает console_off', async () => {
   assert.equal((await owner.get('/api/panel/console/status')).json.enabled, false);
-  const r = await owner.post('/api/panel/console/open', { cols: 80, rows: 24, code: await code() });
+  const r = await owner.post('/api/panel/console/open', { cols: 80, rows: 24 });
   assert.equal(r.status, 503); assert.equal(r.json.error, 'console_off');
 });
 
 test('консоль: только владелец, ввод и вывод, дочитывание после обрыва, закрытие', async () => {
   await startDaemon();
   assert.equal((await owner.get('/api/panel/console/status')).json.enabled, true);
-  assert.equal((await admin.post('/api/panel/console/open', { cols: 80, rows: 24, code: await code() })).status, 403);
+  assert.equal((await admin.post('/api/panel/console/open', { cols: 80, rows: 24 })).status, 403);
 
-  // Без кода и с неверным кодом служба консоль не открывает (проверяет сама, не API).
-  assert.equal((await owner.post('/api/panel/console/open', { cols: 100, rows: 30 })).status, 400);
-  const bad = await owner.post('/api/panel/console/open', { cols: 100, rows: 30, code: '000000' });
-  assert.equal(bad.status, 403); assert.equal(bad.json.error, 'console_bad_code');
-  const used = await code();
-  const o = await owner.post('/api/panel/console/open', { cols: 100, rows: 30, code: used });
-  assert.equal((await owner.post('/api/panel/console/open', { cols: 100, rows: 30, code: used })).json.error, 'console_bad_code');   // повтор того же кода
+  // Код из аутентификатора больше не нужен: достаточно владельца с подтверждением ключом.
+  const o = await owner.post('/api/panel/console/open', { cols: 100, rows: 30 });
   assert.equal(o.status, 200); const tok = o.json.token; assert.match(tok, /^[0-9a-f]{32}$/);
   assert.equal((await admin.post(`/api/panel/console/${tok}/input`, { data: 'id\n' })).status, 403);
 
@@ -117,7 +98,7 @@ test('консоль: только владелец, ввод и вывод, д�
   assert.equal(g.exit.error, 'gone');
 
   // Закрытие кнопкой и журнал
-  const o2 = await owner.post('/api/panel/console/open', { cols: 80, rows: 24, code: await code() });
+  const o2 = await owner.post('/api/panel/console/open', { cols: 80, rows: 24 });
   assert.equal((await owner.post(`/api/panel/console/${o2.json.token}/close`, {})).status, 200);
   const e = await read(o2.json.token, 0, () => false);
   assert.ok(e.exit);
@@ -127,7 +108,7 @@ test('консоль: только владелец, ввод и вывод, д�
 });
 
 test('файлы: список, чтение, правка, переименование, папка, удаление, скачивание — только при открытом сеансе', async () => {
-  const tok = (await owner.post('/api/panel/console/open', { cols: 80, rows: 24, code: await code() })).json.token;
+  const tok = (await owner.post('/api/panel/console/open', { cols: 80, rows: 24 })).json.token;
   const fs = (body) => owner.post(`/api/panel/console/${tok}/fs`, body);
   const f = path.join(dir, 'app.conf'); writeFileSync(f, 'port=1\n'); chmodSync(f, 0o640);
   const ls = await fs({ op: 'list', path: dir });

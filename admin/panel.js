@@ -19,7 +19,7 @@ const ERR = {
   fs_not_found: 'Файл или папка не найдены.', fs_denied: 'Нет прав на это действие.', fs_exists: 'Файл или папка с таким именем уже есть.', fs_bad_name: 'Недопустимое имя.',
   fs_changed: 'Файл изменили на сервере, пока он был открыт. Закройте его и откройте заново.', fs_no_session: 'Консоль закрыта. Откройте её снова.',
   fs_protected: 'Эту системную папку удалять нельзя.', fs_not_file: 'Это не файл.', fs_not_dir: 'Это не папка.', fs_is_dir: 'Это папка.', fs_os: 'Ошибка файловой системы.', fs_bad_path: 'Неверный путь.',
-  console_off: 'Консоль выключена на сервере.', backup_s3_failed: 'Копию не удалось забрать из S3. Проверьте подключение: healkap-s3 check.', console_busy: 'Открыто слишком много консолей. Закройте лишние.', console_failed: 'Консоль не открылась.', console_timeout: 'Сервер консоли не отвечает.', console_bad_code: 'Неверный код консоли.', console_code_locked: 'Слишком много неверных кодов. Подождите 5 минут.', console_no_totp: 'Код консоли не настроен. Выполните на сервере: healkap-console on',
+  console_off: 'Консоль выключена на сервере.', backup_s3_failed: 'Копию не удалось забрать из S3. Проверьте подключение: healkap-s3 check.', console_busy: 'Открыто слишком много консолей. Закройте лишние.', console_failed: 'Консоль не открылась.', console_timeout: 'Сервер консоли не отвечает.',
   bad_media: 'Файл не подходит.', bad_nick: 'Ник: от 3 до 30 символов, латиница, цифры, точка и подчёркивание.', nick_taken: 'Такой ник уже занят.', cannot_publish: 'Для публикации нужен ник и активный аккаунт.', gallery_full: 'В галерее не больше 24 фото.', not_clinic: 'Это не медцентр.', bad_staff: 'Список врачей неверный.', feed_all_only: 'В ленту можно отправить только всем.', empty_message: 'Добавьте текст, вложение или геолокацию.', bad_audience: 'Проверьте список получателей.', no_recipients: 'Нет получателей для этого сообщения.',
   platform_disabled: 'Платформа отключена владельцем.', slug_exists: 'Такой адрес-идентификатор уже есть.', bad_slug: 'Идентификатор: от 2 до 60 символов, латиница, цифры, дефис и подчёркивание.', bad_names: 'Нужно хотя бы одно название. Язык указывается двухбуквенным кодом.', slug_immutable: 'Идентификатор после создания не меняется.', already_hidden: 'Публикация уже скрыта.', not_hidden: 'Публикация не скрыта.',
   unauthorized: 'Сеанс закончился. Войдите снова.', forbidden: 'Нет доступа.', owner_only: 'Только для владельца.', missing_permission: 'Нет нужного права.',
@@ -277,31 +277,10 @@ function fileManager(getTok) {
   return { el, show: () => { el.hidden = false; if (!editor.hidden) return; open(cwd); }, hide: () => { el.hidden = true; } };
 }
 
-// Одноразовый код из приложения-аутентификатора. Его проверяет сама служба консоли, а не API:
-// так даже захваченный процесс API не откроет консоль без телефона владельца.
-function askConsoleCode() {
-  const p = modal((close) => {
-    const code = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, placeholder: '000000', 'aria-label': 'Код консоли' });
-    const ok = () => (/^\d{6}$/.test(code.value.trim()) ? close(code.value.trim()) : toast('Введите 6 цифр'));
-    code.addEventListener('keydown', (e) => { if (e.key === 'Enter') ok(); });
-    setTimeout(() => code.focus(), 50);
-    return [h('h2', {}, 'Код консоли'), h('p', { class: 'muted' }, 'Введите 6 цифр из приложения-аутентификатора, где вы добавили консоль HealKap командой healkap-console on.'), code,
-      h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn primary', onclick: ok }, 'Открыть'), h('button', { class: 'btn', onclick: () => close(null) }, 'Отмена'))];
-  });
-  const m = document.body.lastElementChild; if (m?.classList.contains('modal')) m.style.zIndex = 70;   // поверх окна консоли
-  return p;
-}
-
 async function openConsole() {
   if (document.querySelector('.term')) return;
   const st = await act(() => api('GET', '/console/status')); if (!st) return;
-  if (!st.enabled) {
-    return modal((close) => [h('h2', {}, 'Консоль выключена'),
-      h('p', { class: 'muted' }, 'Консоль сервера по умолчанию выключена: так её нельзя открыть, даже если кто-то получит доступ к панели. Включите её в терминале сервера (Termius). В первый раз команда покажет секрет для приложения-аутентификатора: каждое открытие консоли подтверждается кодом из него. Через 2 часа и после перезагрузки сервера консоль выключается сама.'),
-      h('pre', { class: 'card' }, 'healkap-console on'),
-      h('p', { class: 'muted' }, 'Выключить сразу: healkap-console off. Новый секрет: healkap-console reset-code. Каждое открытие консоли записывается в журнал.'),
-      h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => close(null) }, 'Понятно'))]);
-  }
+  if (!st.enabled) return toast('Консоль выключена на сервере.');
   try { await loadXterm(); } catch (e) { return toast(e.message); }
 
   const screen = h('div', { class: 'term-screen' });
@@ -396,8 +375,7 @@ async function openConsole() {
   const ro = new ResizeObserver(() => { try { fit.fit(); } catch {} }); ro.observe(screen);
 
   const newSession = async () => {
-    const code = await askConsoleCode(); if (!code) throw new Error('Консоль не открыта: нужен код.');
-    const r = await api('POST', '/console/open', { cols: term.cols, rows: term.rows, code });
+    const r = await api('POST', '/console/open', { cols: term.cols, rows: term.rows });
     tok = r.token; offset = 0; sessionStorage.setItem('hk_console', tok);
   };
   // Поток вывода. При обрыве (перезапуск сервера, смена сети) переподключается и дочитывает с того же места.
@@ -2321,7 +2299,7 @@ async function pgMonitor(el) {
   const bkTools = h('div', { class: 'bk-tools' });
   const loadBk = async () => {
     const r = await api('GET', '/backups').catch(() => ({ enabled: false, backups: [] }));
-    if (!r.enabled) return bkTools.replaceChildren(h('p', { class: 'muted bk-note' }, 'Копии делаются автоматически каждую ночь. Кнопки «Сделать копию сейчас» и «Скачать» работают, когда включена консоль сервера (healkap-console on).'));
+    if (!r.enabled) return bkTools.replaceChildren();
     const run = h('button', { class: 'btn primary bk-run', onclick: async () => {
       run.disabled = true; run.replaceChildren(icon('refresh', 18), 'Создаю копию…');
       const x = await act(() => api('POST', '/backups/run', {}));
