@@ -269,7 +269,7 @@ export default async function (app) {
       throw new HttpError(401, 'bad_credentials');
     }
     await statusGate(u);
-    // Включена двухфакторная защита — сеанса пока нет: нужен код из приложения-аутентификатора (счётчик неудач не сбрасываем).
+    // Включена двухфакторная защита — сеанса пока нет: нужен код из приложения аутентификатора (счётчик неудач не сбрасываем).
     const t2 = await secondStep(u.id, 'login'); if (t2) return t2;
     await db.query('UPDATE users SET login_failures = 0, login_locked_until = NULL WHERE id = $1', [u.id]); ipFails.delete(k);
     await audit(db, { req, actor: u, action: 'app.login', targetType: 'user', targetId: u.id, after: { method: 'login' } });
@@ -343,7 +343,7 @@ export default async function (app) {
     const u = (await db.query('SELECT totp_secret IS NOT NULL AS on, totp_enabled_at, cardinality(totp_backup) AS left, pw_hash IS NOT NULL AS has_pw FROM users WHERE id = $1', [req.auth.user.id])).rows[0];
     return { enabled: u.on, since: u.totp_enabled_at, backupLeft: u.on ? u.left : 0, needPassword: u.has_pw };
   });
-  // Шаг 1: новый секрет и QR-код для приложения-аутентификатора. Защита включится только после верного кода.
+  // Шаг 1: новый секрет и QR код для приложения аутентификатора. Защита включится только после верного кода.
   app.post('/app/me/2fa/setup', { ...auth(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } }, schema: { body: { type: 'object', additionalProperties: false, properties: { password: { type: 'string', maxLength: 128 } } } } }, async (req) => {
     const me = req.auth.user.id;
     await checkPw(me, req.body?.password);
@@ -421,7 +421,7 @@ export default async function (app) {
 
   // Письмо о смене пароля: где и когда это произошло, и что делать, если это были не вы.
   const pwMail = (req, what) => `${what}\n\nУстройство: ${deviceOf(String(req.headers['user-agent'] || ''))}\nIP: ${req.ip}\nВремя: ${whenRu(new Date())}\n\n` +
-    'Если это были не вы — восстановите пароль по почте на странице входа и напишите в поддержку HealKap.';
+    'Если это были не вы, восстановите пароль по почте на странице входа и напишите в поддержку HealKap.';
 
   // ---- Восстановление пароля по почте ----
   // Почта на сервере хранится зашифрованной ключом владельца, прочитать её сервер не может. Поэтому человек сам вводит
@@ -445,9 +445,9 @@ export default async function (app) {
       await db.query('UPDATE users SET email_owner_enc = $2 WHERE id = $1 AND email_owner_enc IS NULL', [u.id, sealServer(em, cfg.hmacKey, 'users.email')]);
       // Письмо уходит в фоне: время ответа не выдаёт, нашёлся ли аккаунт.
       sendMail(cfg, { to: em, subject: 'HealKap: восстановление пароля',
-        text: `Здравствуйте!\n\nКто-то (возможно, вы) попросил сменить пароль аккаунта HealKap @${u.login}.\n` +
+        text: `Здравствуйте!\n\nПоступил запрос (возможно, от вас) на смену пароля аккаунта HealKap @${u.login}.\n` +
           `Чтобы задать новый пароль, откройте ссылку в течение 30 минут:\n\n${resetLink(token)}\n\n` +
-          'Если это были не вы — ничего не делайте: пароль останется прежним.\n' })
+          'Если это были не вы, ничего не делайте: пароль останется прежним.\n' })
         .then(() => audit(db, { req, action: 'app.password_reset_request', targetType: 'user', targetId: u.id }))
         .catch((e) => { req.log.error({ err: e.message }, 'reset mail failed'); return audit(db, { req, action: 'app.password_reset_request', targetType: 'user', targetId: u.id, reason: 'mail_failed', result: 'failed' }); })
         .catch(() => {});
@@ -474,7 +474,7 @@ export default async function (app) {
       await q.query('UPDATE users SET pw_hash = $2, login_failures = 0, login_locked_until = NULL WHERE id = $1', [r.user_id, pwHash]);
       const rv = await q.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'app' AND revoked_at IS NULL`, [r.user_id]);
       await audit(q, { req, action: 'app.password_reset', targetType: 'user', targetId: r.user_id, after: { revokedSessions: rv.rowCount } });
-      mailLater(app, r.user_id, { subject: 'пароль восстановлен', text: pwMail(req, 'Пароль вашего аккаунта задан заново по ссылке из письма. Все сеансы завершены — войдите с новым паролем.') });
+      mailLater(app, r.user_id, { subject: 'пароль восстановлен', text: pwMail(req, 'Пароль вашего аккаунта задан заново по ссылке из письма. Все сеансы завершены, войдите с новым паролем.') });
       return { ok: true };
     });
     if (res.codeRequired) throw new HttpError(400, 'code_required', { twofa: true });

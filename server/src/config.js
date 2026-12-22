@@ -32,7 +32,7 @@ export function loadConfig() {
     enrollMinutes: int('HK_ENROLL_MINUTES', 30),
     loginRateMax: int('HK_RATE_LOGIN_MAX', 10),
     deletionDueDays: int('HK_DELETION_DUE_DAYS', 30),
-    // Тестовый SMS-код приложения. В production оставить пустым.
+    // Тестовый SMS код приложения. В production оставить пустым.
     testSmsCode: env.HK_TEST_SMS_CODE || '',
     // Мониторинг: диск для проверки свободного места и папка с резервными копиями (healkap-backup-*.tar.gz), читаемая службой.
     diskPath: env.HK_DISK_PATH || '/',

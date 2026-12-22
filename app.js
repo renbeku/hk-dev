@@ -251,7 +251,7 @@ function bioOf(d) {
   if (d.uid) return d.bio ? esc(d.bio).replace(/\n/g, '<br>') : `${d.full}, ${d.spec.toLowerCase()}${d.exp ? `, стаж ${d.exp} ${yrs(d.exp)}` : ''}. Врач пока не добавил описание.`;
   const f = d.g === 'f', c = clinicOf(d);
   return `${d.full}, ${d.spec.toLowerCase()} с опытом работы ${d.exp} ${yrs(d.exp)}. ${f ? 'Окончила' : 'Окончил'} ${UNI[d.city]} в ${gradYear(d)} году, затем ${f ? 'прошла' : 'прошёл'} клиническую ординатуру по специальности «${FIELD[d.spec]}». ` +
-    `${c ? `Место работы: ${c.full}, ${c.city}.` : d.address ? `Ведёт приём в частном кабинете: ${d.address}.` : 'Ведёт онлайн-консультации.'} ` +
+    `${c ? `Место работы: ${c.full}, ${c.city}.` : d.address ? `Ведёт приём в частном кабинете: ${d.address}.` : 'Ведёт консультации онлайн.'} ` +
     `Регулярно ${f ? 'проходит' : 'проходит'} курсы повышения квалификации и участвует в профильных конференциях. На приёме подробно объясняет диагноз и план лечения, придерживается принципов доказательной медицины.`;
 }
 
@@ -744,6 +744,43 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
   tb.before(wrap); wrap.appendChild(tb);
   while (wrap.nextElementSibling && wrap.nextElementSibling.matches('.stories,.chips,.search-field,.online-row')) wrap.appendChild(wrap.nextElementSibling);
 });
+
+/* Закреплённая шапка экрана при прокрутке (как в панели): вниз — заголовок и кнопки плавно уходят,
+   вверх или у самого верха — возвращаются. Бегущие капсулы, чипсы и поиск (если они есть на экране) остаются и поднимаются к верху;
+   где их нет, уходит вся шапка. Сдвиг — только transform и прозрачность: список под шапкой не прыгает. */
+(() => {
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;top:0;height:0;padding-top:env(safe-area-inset-top);visibility:hidden;pointer-events:none';
+  document.body.appendChild(probe);
+  const shiftOf = (fh) => {
+    const tb = fh.querySelector(':scope > .topbar');
+    const rest = [...fh.children].find((c) => c !== tb && c.offsetHeight > 0 && c.childElementCount + (c.matches('label') ? 1 : 0) > 0);
+    if (!rest) { fh.classList.add('hk-solo'); return fh.offsetHeight + 24; }
+    fh.classList.remove('hk-solo');
+    return Math.max(0, rest.offsetTop - probe.offsetHeight - 10);
+  };
+  const st = new WeakMap();
+  const upd = (sc) => {
+    const fh = sc.querySelector(':scope > .fixhead'); if (!fh) return;
+    const s = st.get(sc) || { y: 0 }; st.set(sc, s); s.raf = 0;
+    const y = Math.max(0, sc.scrollTop), dy = y - s.y;
+    // hk-stuck — тёмная подложка под шапкой, когда под ней прокрученный список (видна с фото-фоном).
+    // Где капсулы остаются наверху, подложка держится всё время; где уходит вся шапка — только когда она вернулась.
+    if (y < 40) fh.classList.remove('hk-away', 'hk-stuck');
+    else if (dy > 6) { if (!fh.classList.contains('hk-away')) { fh.style.setProperty('--hk-shift', shiftOf(fh) + 'px'); fh.classList.add('hk-away'); if (!fh.classList.contains('hk-solo')) fh.classList.add('hk-stuck'); } }
+    else if (dy < -6) fh.classList.remove('hk-away'), fh.classList.add('hk-stuck');
+    else return;   // движение меньше порога — ждём, пока наберётся
+    s.y = y;
+  };
+  document.querySelectorAll('.screen > .scroll').forEach((sc) => {
+    if (!sc.querySelector(':scope > .fixhead')) return;
+    sc.addEventListener('scroll', () => { const s = st.get(sc) || { y: sc.scrollTop }; st.set(sc, s); if (!s.raf) s.raf = requestAnimationFrame(() => upd(sc)); }, { passive: true });
+  });
+  // На другой экран — шапка снова видна.
+  addEventListener('screen', () => document.querySelectorAll('.fixhead.hk-away').forEach((f) => f.classList.remove('hk-away')));
+  // Вернулись на экран, прокрученный вниз, — подложка на месте.
+  addEventListener('screen', () => document.querySelectorAll('.screen.active > .scroll').forEach((sc) => sc.querySelector(':scope > .fixhead')?.classList.toggle('hk-stuck', sc.scrollTop >= 40)));
+})();
 
 /* свайп от левого края вправо = назад */
 (() => {

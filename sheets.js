@@ -547,9 +547,9 @@
     <button class="set-row${activeCat === c ? ' on' : ''}" data-fcat="${c}"><span class="set-ico">${icon(CAT_ICO[c] || 'grid')}</span><b>${c}</b><small>${nTov(c === 'Все' ? PRODUCTS.length : PRODUCTS.filter(p => p.category === c).length)}</small></button>`).join('')}</div>
     <button class="st-btn st-blue" data-fshow="1">Показать товары</button>`;
   const SEC = { bio: true };
-  // Двухфакторная защита — настоящая, на сервере: код из приложения-аутентификатора при каждом входе.
+  // Двухфакторная защита — настоящая, на сервере: код из приложения аутентификатора при каждом входе.
   let TFA = null;   // { enabled, backupLeft, needPassword } с сервера
-  const tfaSmall = () => !TFA ? 'Проверяем…' : TFA.enabled ? `Включена · резервных кодов: ${TFA.backupLeft}` : 'Код из приложения-аутентификатора при входе';
+  const tfaSmall = () => !TFA ? 'Проверяем…' : TFA.enabled ? `Включена · резервных кодов: ${TFA.backupLeft}` : 'Код из приложения аутентификатора при входе';
   async function tfaLoad() {
     try { const r = await fetch('/api/app/me/2fa', { credentials: 'same-origin' }); TFA = r.ok ? await r.json() : null; } catch { TFA = null; }
     const row = $('tfaRow'); if (!row || mode !== 'security') return;
@@ -569,7 +569,7 @@
   let tfaCodes = [];
   function tfaStart() {
     open('Двухфакторная защита', `
-      <p class="st-note">При входе, кроме пароля, понадобится 6-значный код из приложения-аутентификатора на телефоне: Google Authenticator, Microsoft Authenticator, 1Password, «Пароли» на iPhone и другие.</p>
+      <p class="st-note">При входе, кроме пароля, понадобится шестизначный код из приложения аутентификатора на телефоне: Google Authenticator, Microsoft Authenticator, 1Password, «Пароли» на iPhone и другие.</p>
       <form class="st-form" id="tfaF1" autocomplete="off">${pwField()}<p class="st-err" id="tfaErr"></p>
       <button class="st-btn st-blue" type="submit">Продолжить</button></form>`, 'tfa');
     $('tfaF1').addEventListener('submit', async e => {
@@ -581,8 +581,8 @@
   }
   function tfaSetup(st) {
     body.innerHTML = `
-      <ol class="tfa-steps"><li>Отсканируйте QR-код в приложении-аутентификаторе или добавьте ключ вручную.</li><li>Введите 6-значный код, который покажет приложение.</li></ol>
-      <div class="tfa-qr"><img src="${E2(st.qr)}" alt="QR-код для приложения-аутентификатора" width="200" height="200"></div>
+      <ol class="tfa-steps"><li>Отсканируйте QR код в приложении аутентификаторе или добавьте ключ вручную.</li><li>Введите шестизначный код, который покажет приложение.</li></ol>
+      <div class="tfa-qr"><img src="${E2(st.qr)}" alt="QR код для приложения аутентификатора" width="200" height="200"></div>
       <a class="st-btn tfa-open" href="${E2(st.uri)}">Открыть в приложении на этом телефоне</a>
       <div class="tfa-key"><small>Ключ для ручного ввода</small><code id="tfaKey">${E2(st.secret)}</code><button type="button" data-tfa="key">Скопировать</button></div>
       <form class="st-form" id="tfaF2" autocomplete="off">
@@ -640,7 +640,7 @@
     <div class="st-list">
       <div class="st-row" id="tfaRow"><div><b>Двухфакторная защита</b><small>${tfaSmall()}</small></div>${swHTML('twofa', !!(TFA && TFA.enabled))}</div>
       <button class="st-row st-rowbtn" id="tfaMore" data-tfa="regen" ${TFA && TFA.enabled ? '' : 'hidden'}><div><b>Новые резервные коды</b><small>Старые коды перестанут действовать</small></div></button>
-      <div class="st-row"><div><b>Код-пароль</b><small>6 цифр при запуске приложения</small></div>${swHTML('pass', !!(window.hkLock && hkLock.has()))}</div>
+      <div class="st-row"><div><b>Код доступа</b><small>6 цифр при запуске приложения</small></div>${swHTML('pass', !!(window.hkLock && hkLock.has()))}</div>
       <div class="st-row"><div><b>Вход по Face ID</b><small>Разблокировка при запуске</small></div>${swHTML('bio', !!(window.hkFace && hkFace.enabled()))}</div>
     </div>
     <h4 class="st-h">Сменить пароль</h4>
@@ -703,12 +703,12 @@
     const sw = e.target.closest('[data-sw]');
     if (sw && mode === 'security' && sw.dataset.sw === 'pass') {
       const L = window.hkLock; if (!L) return; const was = L.has();
-      close(); setTimeout(() => (was ? L.remove(() => toast('Код-пароль выключен')) : L.set(() => toast('Код-пароль включён'))), 320);
+      close(); setTimeout(() => (was ? L.remove(() => toast('Код доступа выключен')) : L.set(() => toast('Код доступа включён'))), 320);
       return;
     }
     if (sw && mode === 'security' && sw.dataset.sw === 'bio') {
       const F = window.hkFace; if (!F) return;
-      if (!F.enabled() && !(window.hkLock && hkLock.has())) { toast('Сначала включите код-пароль'); return; }
+      if (!F.enabled() && !(window.hkLock && hkLock.has())) { toast('Сначала включите код доступа'); return; }
       if (F.enabled()) { F.disable(); sw.classList.remove('on'); toast('Вход по Face ID выключен'); return; }
       F.enable().then(ok => { sw.classList.toggle('on', ok); toast(ok ? 'Вход по Face ID включён' : F.supported ? 'Не удалось подтвердить Face ID' : 'Face ID недоступен на этом устройстве'); });
       return;
@@ -723,7 +723,7 @@
     const tb = e.target.closest('[data-tfa]');
     if (tb && (mode === 'tfa' || mode === 'security')) {
       const a = tb.dataset.tfa;
-      if (a === 'regen') tfaCodeForm('Новые резервные коды', 'Введите код из приложения-аутентификатора. Старые резервные коды перестанут действовать.', 'Создать коды', '/app/me/2fa/backup', false,
+      if (a === 'regen') tfaCodeForm('Новые резервные коды', 'Введите код из приложения аутентификатора. Старые резервные коды перестанут действовать.', 'Создать коды', '/app/me/2fa/backup', false,
         r => { tfaCodes = r.backupCodes; body.innerHTML = codesHTML(r.backupCodes, 'Новые резервные коды'); body.scrollTop = 0; });
       else if (a === 'copy') navigator.clipboard?.writeText(tfaCodes.join('\n')).then(() => toast('Коды скопированы'), () => toast('Не удалось скопировать'));
       else if (a === 'key') navigator.clipboard?.writeText(($('tfaKey')?.textContent || '').replace(/\s/g, '')).then(() => toast('Ключ скопирован'), () => toast('Не удалось скопировать'));

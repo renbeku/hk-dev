@@ -180,12 +180,12 @@ export default async function (app) {
     const meta = [
       `<meta name="description" content="${attr(desc)}">`,
       `<meta property="og:type" content="profile">`, `<meta property="og:site_name" content="HealKap">`,
-      `<meta property="og:title" content="${attr(`${name} — ${what}`)}">`, `<meta property="og:description" content="${attr(desc)}">`,
+      `<meta property="og:title" content="${attr(`${name} · ${what}`)}">`, `<meta property="og:description" content="${attr(desc)}">`,
       `<meta property="og:url" content="${attr(url)}">`, `<meta property="og:image" content="${attr(img)}">`, `<meta property="og:image:alt" content="${attr(name)}">`,
       `<meta name="twitter:card" content="summary">`, `<meta name="twitter:title" content="${attr(name)}">`, `<meta name="twitter:description" content="${attr(desc)}">`, `<meta name="twitter:image" content="${attr(img)}">`,
       `<link rel="canonical" href="${attr(url)}">`,
     ].join('\n');
-    return html.replace('<title>HealKap</title>', `<title>${attr(name)} — HealKap</title>\n${meta}`);
+    return html.replace('<title>HealKap</title>', `<title>${attr(name)} · HealKap</title>\n${meta}`);
   });
   // Фото из приложения у врача или медцентра с опубликованной страницей — открыто, как и сама страница (нужно для превью ссылки).
   app.get('/public/user-avatar/:id', { config: { rateLimit: { max: 300, timeWindow: '1 minute' } }, ...params }, async (req, reply) => {

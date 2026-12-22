@@ -171,7 +171,7 @@ export default async function (app) {
       await audit(q, { req, action: 'hk.message.send', targetType: 'hk_post', targetId: p.id, after: { channels: n.channels, important: n.important, audience: n.audience.type, recipients: c, attachments: n.mediaIds.length, location: !!n.location, text: n.text.slice(0, 500) }, reason: req.body.reason || 'hk_message' });
       return { id: p.id, recipients: c };
     });
-    // Push-уведомление получателям — после сохранения и в фоне: ответ панели не ждёт служб уведомлений.
+    // Push уведомление получателям — после сохранения и в фоне: ответ панели не ждёт служб уведомлений.
     notify(sent.id, n).catch((e) => app.log.warn({ err: e.message }, 'hk push'));
     return sent;
   });
@@ -188,7 +188,7 @@ export default async function (app) {
       text: (n.text || 'Вам пришло сообщение с вложением.') + '\n\nСообщение также в приложении HealKap, в чате «HealKap».' });
   };
 
-  // ---- Push-уведомление от суперадмина: приходит на телефон даже при закрытом приложении и остаётся в «Уведомлениях». ----
+  // ---- Push уведомление от суперадмина: приходит на телефон даже при закрытом приложении и остаётся в «Уведомлениях». ----
   const PUSH_OPEN = ['notifications', 'feed', 'hk', 'appointments', 'schedule', 'personal'];
   const pushSchema = {
     type: 'object', required: ['title', 'body', 'audience'], additionalProperties: false,

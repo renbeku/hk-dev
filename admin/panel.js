@@ -22,7 +22,7 @@ const ERR = {
   mail_off: 'Почта не подключена на сервере (HK_SMTP_URL).', mail_failed: 'Письмо не отправилось: проверьте адрес ящика, пароль приложения и HK_MAIL_FROM.',
   console_off: 'Консоль выключена на сервере.', rollback_busy: 'Откат уже идёт. Дождитесь его окончания.', rollback_bad_key: 'Это не похоже на ключ резервных копий.', rollback_failed: 'Откат не запустился.', backup_s3_failed: 'Копию не удалось забрать из S3. Проверьте подключение: healkap-s3 check.', console_busy: 'Открыто слишком много консолей. Закройте лишние.', console_failed: 'Консоль не открылась.', console_timeout: 'Сервер консоли не отвечает.',
   bad_media: 'Файл не подходит.', bad_nick: 'Ник: от 3 до 30 символов, латиница, цифры, точка и подчёркивание.', nick_taken: 'Такой ник уже занят.', cannot_publish: 'Для публикации нужен ник и активный аккаунт.', gallery_full: 'В галерее не больше 24 фото.', not_clinic: 'Это не медцентр.', bad_staff: 'Список врачей неверный.', feed_all_only: 'В ленту можно отправить только всем.', empty_message: 'Добавьте текст, вложение или геолокацию.', bad_audience: 'Проверьте список получателей.', no_recipients: 'Нет получателей для этого сообщения.',
-  platform_disabled: 'Платформа отключена владельцем.', slug_exists: 'Такой адрес-идентификатор уже есть.', bad_slug: 'Идентификатор: от 2 до 60 символов, латиница, цифры, дефис и подчёркивание.', bad_names: 'Нужно хотя бы одно название. Язык указывается двухбуквенным кодом.', slug_immutable: 'Идентификатор после создания не меняется.', already_hidden: 'Публикация уже скрыта.', not_hidden: 'Публикация не скрыта.',
+  platform_disabled: 'Платформа отключена владельцем.', slug_exists: 'Такой адрес страницы уже есть.', bad_slug: 'Идентификатор: от 2 до 60 символов, латиница, цифры, дефис и подчёркивание.', bad_names: 'Нужно хотя бы одно название. Язык указывается двухбуквенным кодом.', slug_immutable: 'Идентификатор после создания не меняется.', already_hidden: 'Публикация уже скрыта.', not_hidden: 'Публикация не скрыта.',
   unauthorized: 'Сеанс закончился. Войдите снова.', forbidden: 'Нет доступа.', owner_only: 'Только для владельца.', missing_permission: 'Нет нужного права.',
   cooldown: 'Глобальные изменения временно закрыты после смены ключей.', reason_required: 'Укажите причину (не короче 3 символов).', confirm_required: 'Нужно подтверждение.',
   feature_protected: 'Эта возможность защищена от изменений.', clinical_data_forbidden: 'Клинические данные панели недоступны.', preview_mismatch: 'Текст или аудитория изменились. Повторите предпросмотр.',
@@ -986,7 +986,7 @@ async function profilePageEditor(a) {
   act(() => api('PUT', `/profiles/${a.id}/page`, { ...v, reason }), 'Страница сохранена');
 }
 
-const PERMS = { moderate: 'Модерация отзывов и контента', complaints: 'Жалобы', support: 'HK-поддержка', verify_review: 'Заявки на проверку (рекомендации)', accounts: 'Просмотр аккаунтов', records: 'Записи на приём', licenses: 'Лицензии и юр. данные', stats: 'Статистика' };
+const PERMS = { moderate: 'Модерация отзывов и контента', complaints: 'Жалобы', support: 'Поддержка HealKap', verify_review: 'Заявки на проверку (рекомендации)', accounts: 'Просмотр аккаунтов', records: 'Записи на приём', licenses: 'Лицензии и юр. данные', stats: 'Статистика' };
 const permBoxes = (sel = []) => Object.entries(PERMS).map(([k, t]) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', value: k, checked: sel.includes(k) }), t));
 const picked = (box) => [...box.querySelectorAll('input:checked')].map((i) => i.value);
 // Управление персоналом. Супер админ — всеми, главный админ — обычными админами и модераторами (себя и других главных — нет).
@@ -1221,7 +1221,7 @@ async function pgLicenses(el) {
   el.append(searchBox('ФИО, ID или почта', (v) => { f.q = v; load(); }));
   const bar = chips(CH, f.s, (k) => { f.s = k; bar.querySelectorAll('.chip').forEach((c, i) => c.classList.toggle('on', CH[i][0] === k)); load(); }); el.append(bar, out);
   el.append(h('button', { class: 'btn block', onclick: async () => {
-    const holder = h('input', { type: 'text', maxlength: 120, placeholder: 'Врач или организация' }), type = h('input', { type: 'text', maxlength: 80, placeholder: 'Медицинская лицензия' }), num = h('input', { type: 'text', maxlength: 60, placeholder: '123-456789' }), till = h('input', { type: 'date' });
+    const holder = h('input', { type: 'text', maxlength: 120, placeholder: 'Врач или организация' }), type = h('input', { type: 'text', maxlength: 80, placeholder: 'Медицинская лицензия' }), num = h('input', { type: 'text', maxlength: 60, placeholder: '123456789' }), till = h('input', { type: 'date' });
     const v = await formModal('Добавить документ', [field('Владелец', holder), field('Тип документа', type), field('Номер', num), field('Действует до', till)], 'Добавить', () => { if (holder.value.trim().length < 2 || type.value.trim().length < 2 || !num.value.trim()) throw new Error('Заполните владельца, тип и номер'); return { holderName: holder.value.trim(), docType: type.value.trim(), number: num.value.trim(), validUntil: till.value || undefined }; });
     if (v) act(() => api('POST', '/licenses', v), 'Документ добавлен').then(load);
   } }, '+ Добавить документ'));
@@ -1886,7 +1886,7 @@ function hkComposerCard(preset = null) {
     text, h('div', { class: 'row', style: 'margin:8px 0' }, pickFile('Фото', 'image/*'), pickFile('Видео', 'video/*'), pickFile('Документ', '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods'), pickFile('Аудио', 'audio/*'), locBtn), attList,
     h('label', {}, 'Куда отправить'), chanBox, h('label', {}, 'Кому'), audBox, audExtra, sendBtn);
 }
-// Push-уведомление от суперадмина: приходит на телефон даже при закрытом приложении и сохраняется в «Уведомлениях».
+// Push уведомление от суперадмина: приходит на телефон даже при закрытом приложении и сохраняется в «Уведомлениях».
 const PUSH_OPEN = [['notifications', 'Уведомления'], ['hk', 'Чат HealKap'], ['feed', 'Лента'], ['appointments', 'Записи'], ['schedule', 'График'], ['personal', 'Профиль']];
 function hkPushCard() {
   const A = hkAudience();
@@ -1919,7 +1919,7 @@ function hkPushCard() {
     const r = await act(() => api('POST', '/hk/push', { ...body, confirmToken: p2.confirmToken, confirm: true }), 'Уведомление отправлено');
     if (r) { title.value = ''; text.value = ''; left.textContent = '300'; A.clear(); }
   } }, 'Предпросмотр и отправка');
-  return h('div', { class: 'card' }, h('h2', {}, 'Push-уведомление'),
+  return h('div', { class: 'card' }, h('h2', {}, 'Push уведомление'),
     h('p', { class: 'muted' }, 'Всплывает на экране телефона, даже когда приложение закрыто. Нажатие откроет выбранный раздел.'),
     field('Заголовок', title), field('Текст', text), left, h('label', {}, 'Что откроется при нажатии'), openBox, h('label', {}, 'Кому'), A.audBox, A.audExtra, sendBtn);
 }
@@ -2115,7 +2115,7 @@ const ACTION_RU = {
   'settings.blur': 'Размытие', 'settings.dim': 'Затемнение', 'settings.glint': 'Блики', 'app.password_change': 'Пароль изменён в приложении', 'app.password_reset': 'Пароль восстановлен по почте', 'app.password_reset_request': 'Запрошено восстановление пароля', 'app.session_revoke': 'Сеанс в приложении завершён', 'app.session_revoke_others': 'Завершены другие сеансы в приложении', 'backup.rollback': 'База откатена к резервной копии', 'backup.rollback_start': 'Запущен откат базы к резервной копии', 'panel.push.on': 'Включены уведомления панели', 'review.create': 'Оставлен отзыв', 'review.doc_view': 'Просмотрен документ отзыва', 'staff.change_request': 'Сотрудник запросил изменение своих данных', 'staff.change_approve': 'Изменение данных сотрудника одобрено', 'staff.change_reject': 'Изменение данных сотрудника отклонено', 'staff.change_cancel': 'Сотрудник отменил запрос изменения',
   'settings.theme': 'Тема', 'settings.features': 'Отключение функций', 'settings.auth_methods': 'Способы регистрации', 'settings.panel_title': 'Заголовок панели', 'settings.panel_background': 'Фон панели', 'settings.scrim': 'Затемнение фона', 'settings.panel_look': 'Вид панели', 'settings.admin_background': 'Фон панели админов', 'settings.background_upload': 'Загружен фон', 'settings.background_delete': 'Фон удалён',
   'maintenance.enable': 'Обслуживание включено', 'maintenance.disable': 'Обслуживание выключено', 'maintenance.allow': 'Доступ во время обслуживания изменён', 'platform.disable': 'Платформа отключена', 'platform.enable': 'Платформа включена', 'emergency.rollback': 'Откат настроек',
-  'announcement.publish': 'Объявление опубликовано', 'announcement.archive': 'Объявление снято', 'broadcast.send': 'Рассылка', 'hk.message.send': 'Сообщение от HealKap', 'hk.push.send': 'Push-уведомление', 'hk.post.hide': 'Публикация HealKap скрыта', 'hk.post.restore': 'Публикация HealKap возвращена',
+  'announcement.publish': 'Объявление опубликовано', 'announcement.archive': 'Объявление снято', 'broadcast.send': 'Рассылка', 'hk.message.send': 'Сообщение от HealKap', 'hk.push.send': 'Push уведомление', 'hk.post.hide': 'Публикация HealKap скрыта', 'hk.post.restore': 'Публикация HealKap возвращена',
   'diploma.submit': 'Диплом отправлен на проверку', 'diploma.approve': 'Диплом одобрен', 'diploma.reject': 'Диплом отклонён', 'diploma.delete': 'Диплом удалён',
   'profile.change_request': 'Заявка на изменение данных', 'profile.change_approve': 'Изменение данных одобрено', 'profile.change_reject': 'Изменение данных отклонено', 'review.delete': 'Отзыв удалён', 'hk.post.delete': 'Публикация HealKap удалена', 'workplace.request': 'Заявка на место работы', 'workplace.remove': 'Место работы убрано',
   'deletion.received': 'Заявка на удаление данных', 'deletion.transition': 'Статус заявки на удаление', 'stats.report': 'Выгружен отчёт', 'audit.export': 'Выгружен журнал',
@@ -2309,17 +2309,17 @@ const kv = (k, v, kind, info) => {
 const tapInfo = (el, title, fn) => { el.classList.add('tap'); el.setAttribute('role', 'button'); el.addEventListener('click', () => { hap('light'); typeof fn === 'function' ? fn() : infoModal(title, fn); }); return el; };
 const infoModal = (title, text) => modal((close) => [h('h2', {}, title), h('p', {}, text), h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => close(null) }, 'Понятно'))]);
 const MON_INFO = {
-  'Память занята': 'Сколько оперативной памяти сервера занято сейчас. Зелёный — до 90%, жёлтый — 90–95%, красный — больше 95%: сервер может начать тормозить.',
-  'Диск занят': 'Сколько места на диске сервера занято. Зелёный — до 85%, жёлтый — 85–95%, красный — больше 95%: новые файлы и копии могут не записаться.',
+  'Память занята': 'Сколько оперативной памяти сервера занято сейчас. Зелёный: до 90%. Жёлтый: от 90 до 95%. Красный: больше 95%, сервер может начать тормозить.',
+  'Диск занят': 'Сколько места на диске сервера занято. Зелёный: до 85%. Жёлтый: от 85 до 95%. Красный: больше 95%, новые файлы и копии могут не записаться.',
   'Состояние': 'Отвечает ли база данных на запросы сервера. Если не отвечает, приложение и панель не работают.',
-  'Ошибки сервера (5xx)': 'Сбои на стороне сервера за последний час. Ноль — всё в порядке.',
-  'Ошибки запросов (4xx)': 'Запросы, которые сервер отклонил: не найдено, нет доступа, неверные данные. Немного таких ошибок — обычное дело.',
-  'Отклонено по частоте': 'Запросы, отклонённые защитой от слишком частых обращений. Ноль — никто не перегружает сервер.',
-  'Неудачных входов за час': 'Попытки входа с неверным паролем или ключом за последний час. Ноль — посторонних попыток не было.',
-  'Отказов в доступе за час': 'Попытки открыть то, на что нет прав, за последний час. Ноль — всё в порядке.',
-  'Возраст': 'Сколько часов прошло с последней резервной копии. Копия делается каждую ночь; больше 36 часов — повод проверить.',
-  'Копия в S3': 'Когда последняя копия ушла во внешнее хранилище S3. Зелёный — недавно, жёлтый — больше 36 часов назад, красный — отправка не удалась.',
-  'Последний откат': 'Когда базу последний раз откатывали к резервной копии. Красный — откат не удался, база осталась прежней.',
+  'Ошибки сервера (5xx)': 'Сбои на стороне сервера за последний час. Ноль: всё в порядке.',
+  'Ошибки запросов (4xx)': 'Запросы, которые сервер отклонил: не найдено, нет доступа, неверные данные. Немного таких ошибок бывает всегда.',
+  'Отклонено по частоте': 'Запросы, отклонённые защитой от слишком частых обращений. Ноль: никто не перегружает сервер.',
+  'Неудачных входов за час': 'Попытки входа с неверным паролем или ключом за последний час. Ноль: посторонних попыток не было.',
+  'Отказов в доступе за час': 'Попытки открыть то, на что нет прав, за последний час. Ноль: всё в порядке.',
+  'Возраст': 'Сколько часов прошло с последней резервной копии. Копия делается каждую ночь; если прошло больше 36 часов, стоит проверить.',
+  'Копия в S3': 'Когда последняя копия ушла во внешнее хранилище S3. Зелёный: недавно. Жёлтый: больше 36 часов назад. Красный: отправка не удалась.',
+  'Последний откат': 'Когда базу последний раз откатывали к резервной копии. Красный: откат не удался, база осталась прежней.',
 };
 // Отчёт по проблемному счётчику: список событий за последний час.
 async function monReport(title, load) {
@@ -2365,16 +2365,16 @@ const shortAt = (iso) => { const d = new Date(iso), n = new Date(); return d.toD
 function srvTile(m, skip) {
   const own = m.alerts.filter((a) => !skip.has(a.code)), sv = m.server, hist = sv.history || [];
   const st = own.some((a) => a.level === 'crit') ? ['Сбой', 'red'] : own.some((a) => a.level === 'warn') ? ['Замечания', 'gold'] : ['Активен', 'green'];
-  return h('div', { class: 'card mon-tile' }, h('div', { class: 'mon-tile-head' }, h('h2', {}, 'Сервер'), tapInfo(pill(st[0], st[1]), 'Сервер', own.length ? own.map((a) => a.text).join(' ') : 'Сервер работает без замечаний. График — нагрузка процессора за последний час, обновляется раз в минуту.')),
+  return h('div', { class: 'card mon-tile' }, h('div', { class: 'mon-tile-head' }, h('h2', {}, 'Сервер'), tapInfo(pill(st[0], st[1]), 'Сервер', own.length ? own.map((a) => a.text).join(' ') : 'Сервер работает без замечаний. График показывает нагрузку процессора за последний час и обновляется раз в минуту.')),
     hist.length > 1 ? lineChart(hist, 'load', '#0D8AF7') : h('div', { class: 'mon-empty muted' }, 'Собираю данные…'),
     h('div', { class: 'mon-tile-foot' }, h('span', { class: 'muted' }, 'Нагрузка'), h('b', {}, String(sv.load[0]))));
 }
 function s3Tile(bk) {
   const s3 = bk?.s3, hist = s3?.history || [];
   const st = !s3 ? ['Не подключено', ''] : !s3.ok ? ['Ошибка', 'red'] : s3.ageHours > 36 ? ['Устарело', 'gold'] : ['Активно', 'green'];
-  return h('div', { class: 'card mon-tile' }, h('div', { class: 'mon-tile-head' }, h('h2', {}, 'S3'), tapInfo(pill(st[0], st[1]), 'Хранилище S3', !s3 ? 'Внешнее хранилище для резервных копий не подключено.' : !s3.ok ? 'Последняя копия не отправилась в S3: ' + (s3.error || 'причина неизвестна') + '.' : s3.ageHours > 36 ? 'Копия не отправлялась в S3 больше 36 часов.' : 'Копии отправляются в S3 после каждой резервной копии. Столбики — размер последних отправок, красный — неудачная.')),
+  return h('div', { class: 'card mon-tile' }, h('div', { class: 'mon-tile-head' }, h('h2', {}, 'S3'), tapInfo(pill(st[0], st[1]), 'Хранилище S3', !s3 ? 'Внешнее хранилище для резервных копий не подключено.' : !s3.ok ? 'Последняя копия не отправилась в S3: ' + (s3.error || 'причина неизвестна') + '.' : s3.ageHours > 36 ? 'Копия не отправлялась в S3 больше 36 часов.' : 'Копии отправляются в S3 после каждой резервной копии. Столбики показывают размер последних отправок, красный означает неудачную.')),
     hist.length ? s3Bars(hist) : h('div', { class: 'mon-empty muted' }, s3 ? 'График появится после следующей копии' : 'Хранилище не подключено'),
-    h('div', { class: 'mon-tile-foot' }, h('span', { class: 'muted' }, 'Последняя'), h('b', {}, s3?.at ? shortAt(s3.at) : '—')));
+    h('div', { class: 'mon-tile-foot' }, h('span', { class: 'muted' }, 'Последняя'), h('b', {}, s3?.at ? shortAt(s3.at) : 'нет')));
 }
 
 // Откат базы к копии из S3. Копии зашифрованы, а закрытого ключа на сервере нет: владелец вставляет его здесь,
@@ -2642,7 +2642,7 @@ const applyPanelBg = (url) => {
 };
 try { localStorage.removeItem('hk_panel_bg_day'); } catch (_) {}
 applyPanelBg();
-// ---- Блокировка приложения: код-пароль и Face ID при каждом входе ----
+// ---- Блокировка приложения: код доступа и Face ID при каждом входе ----
 // Код хранится только на этом устройстве (PBKDF2, соль), сеанс сервера не заменяет. Face ID = повторная проверка ключом доступа.
 const LK = { code: 'hk_lock_code', faceid: 'hk_lock_face', tries: 'hk_lock_tries' };
 const lockOn = () => !!localStorage.getItem(LK.code);
@@ -2700,7 +2700,7 @@ function lockCard() {
   const draw = () => {
     const on = lockOn(), face = localStorage.getItem(LK.faceid) === '1';
     box.replaceChildren(...[h('h2', {}, 'Блокировка приложения'), 
-      h('div', { class: 'row sp' }, h('span', {}, 'Код-пароль'), on ? h('span', { class: 'row' }, h('button', { class: 'btn sm', onclick: async () => { if (await newCode()) { toast('Код изменён'); draw(); } } }, 'Изменить'),
+      h('div', { class: 'row sp' }, h('span', {}, 'Код доступа'), on ? h('span', { class: 'row' }, h('button', { class: 'btn sm', onclick: async () => { if (await newCode()) { toast('Код изменён'); draw(); } } }, 'Изменить'),
         h('button', { class: 'btn sm danger', onclick: async () => { const c = await codePad('Введите текущий код', { cancel: true }); if (c && await checkLockCode(c)) { localStorage.removeItem(LK.code); localStorage.removeItem(LK.faceid); draw(); } else if (c) toast('Неверный код'); } }, 'Выключить'))
         : h('button', { class: 'btn primary sm', onclick: async () => { if (await newCode()) { localStorage.setItem(LK.faceid, window.PublicKeyCredential ? '1' : '0'); draw(); } } }, 'Включить')),
       on ? h('div', { class: 'row sp', style: 'margin-top:10px' }, h('span', {}, 'Face ID'), h('button', { class: 'btn sm ' + (face ? 'primary' : ''), onclick: () => { localStorage.setItem(LK.faceid, face ? '0' : '1'); draw(); } }, face ? 'Включён' : 'Выключен')) : null].filter(Boolean));
@@ -2721,7 +2721,7 @@ const b64u = (s) => { const b = atob((s + '='.repeat((4 - s.length % 4) % 4)).re
 async function pushSub() { if (!pushOk()) return null; const r = await navigator.serviceWorker.getRegistration(); return r ? r.pushManager.getSubscription() : null; }
 async function pushOn() {
   if (Notification.permission !== 'granted' && await Notification.requestPermission() !== 'granted') throw new Error('Уведомления запрещены. Разрешите их в настройках телефона: Настройки → Уведомления → HealKap.');
-  const { key } = await api('GET', '/push/key'); if (!key) throw new Error('На сервере не настроены push-уведомления');
+  const { key } = await api('GET', '/push/key'); if (!key) throw new Error('На сервере не настроены push уведомления');
   const reg = await swReg();
   const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(key) });
   const j = sub.toJSON();
@@ -2745,7 +2745,7 @@ function pushCard() {
   const owner = state.me && state.me.role === 'superadmin';
   const draw = async () => {
     const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-    if (!pushOk()) { st.textContent = standalone ? 'Этот браузер не поддерживает push-уведомления.' : 'На iPhone уведомления работают, когда панель добавлена на экран «Домой»: «Поделиться» → «На экран Домой», затем откройте панель с иконки и включите уведомления там.'; btn.hidden = true; test.hidden = true; return; }
+    if (!pushOk()) { st.textContent = standalone ? 'Этот браузер не поддерживает push уведомления.' : 'На iPhone уведомления работают, когда панель добавлена на экран «Домой»: «Поделиться» → «На экран Домой», затем откройте панель с иконки и включите уведомления там.'; btn.hidden = true; test.hidden = true; return; }
     const on = !!(await pushSub()) && Notification.permission === 'granted';
     st.textContent = on ? (owner
         ? 'Включены. Приходят, даже когда панель закрыта: сбои и нагрузка сервера, его перезапуск и падение, изменения других админов, неудачные входы, новые заявки, жалобы и документы на проверку.'
@@ -2766,7 +2766,7 @@ function pushToggle() {
   const inp = h('input', { type: 'checkbox', disabled: true }), note = h('p', { class: 'muted ps-note', hidden: true });
   const draw = async () => {
     const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-    if (!pushOk()) { inp.checked = false; inp.disabled = true; note.hidden = false; note.textContent = standalone ? 'Этот браузер не поддерживает push-уведомления.' : 'На iPhone уведомления работают, когда панель добавлена на экран «Домой»: «Поделиться» → «На экран Домой».'; return; }
+    if (!pushOk()) { inp.checked = false; inp.disabled = true; note.hidden = false; note.textContent = standalone ? 'Этот браузер не поддерживает push уведомления.' : 'На iPhone уведомления работают, когда панель добавлена на экран «Домой»: «Поделиться» → «На экран Домой».'; return; }
     inp.checked = !!(await pushSub()) && Notification.permission === 'granted'; inp.disabled = false;
     note.hidden = Notification.permission !== 'denied'; note.textContent = 'Запрещены в настройках телефона: Настройки → Уведомления → HealKap.';
   };

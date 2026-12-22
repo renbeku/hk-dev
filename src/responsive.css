@@ -2230,3 +2230,14 @@ html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7) #scre
 /* крестик очистки в строке поиска: обычный, внутри поля (серый кружок с крестиком), без стеклянной обводки */
 .search-field .search-clear{flex:none;display:grid;place-items:center;width:20PX;height:20PX;margin-left:4PX;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.3);color:#000;box-shadow:none}
 .search-field .search-clear .x-ic{width:12PX;height:12PX;stroke-width:3;color:#000}
+
+/* ===== Шапка экрана при прокрутке (app.js): вниз — заголовок и кнопки плавно уходят, капсулы и поиск остаются наверху ===== */
+html:not(#_s1):not(#_s2):not(#_s3) .fixhead{transition:transform .32s cubic-bezier(.2,.8,.2,1),opacity .25s ease}
+html:not(#_s1):not(#_s2):not(#_s3) .fixhead>.topbar{transition:opacity .25s ease}
+html:not(#_s1):not(#_s2):not(#_s3) .fixhead.hk-away{transform:translateY(calc(-1 * var(--hk-shift,0PX)))}
+html:not(#_s1):not(#_s2):not(#_s3) .fixhead.hk-away>.topbar{opacity:0;pointer-events:none}
+html:not(#_s1):not(#_s2):not(#_s3) .fixhead.hk-solo.hk-away{opacity:0;pointer-events:none;transition:transform .32s cubic-bezier(.2,.8,.2,1),opacity .25s ease}
+/* подложка: отдельный слой под шапкой, плавно появляется; сверху заходит за край, чтобы при сдвиге шапки вверх не было просвета */
+html:not(#_s1):not(#_s2):not(#_s3) .fixhead::after{content:'';position:absolute;left:-30PX;right:-30PX;top:-120PX;bottom:-22PX;z-index:-1;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.95) 0%,rgba(0,0,0,.9) calc(100% - 40PX),rgba(0,0,0,0) 100%);opacity:0;transition:opacity .25s ease}
+html:not(#_s1):not(#_s2):not(#_s3) .fixhead.hk-stuck::after{opacity:1}
+@media (prefers-reduced-motion:reduce){html:not(#_s1):not(#_s2):not(#_s3) .fixhead{transition:none}}

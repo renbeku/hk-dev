@@ -19,7 +19,7 @@ export async function emailOf(db, cfg, userId) {
 }
 
 const site = (cfg) => `https://${cfg.domain}/`;
-const letter = (cfg, text) => `Здравствуйте!\n\n${text.trim()}\n\n—\nHealKap · ${site(cfg)}\nЭто автоматическое письмо, отвечать на него не нужно.\n`;
+const letter = (cfg, text) => `Здравствуйте!\n\n${text.trim()}\n\nHealKap · ${site(cfg)}\nЭто автоматическое письмо, отвечать на него не нужно.\n`;
 
 /** Письмо одному пользователю. Не бросает исключений. */
 export async function mailUser(app, userId, { subject, text }) {
@@ -66,7 +66,7 @@ export async function remindTick(app) {
   for (const a of r) {
     await mailUser(app, a.patient_id, { subject: 'напоминание о записи',
       text: `Напоминаем: вы записаны к ${a.doctor} на ${whenRu(a.starts_at)}.` + (a.service ? `\nУслуга: ${a.service}.` : '') + (a.address ? `\nАдрес: ${a.address}.` : '') +
-        '\n\nЕсли планы изменились, отмените или перенесите запись в приложении — так время освободится для других.' });
+        '\n\nЕсли планы изменились, отмените или перенесите запись в приложении: так время освободится для других.' });
   }
   return r.length;
 }
@@ -86,5 +86,5 @@ export async function mailIfNewDevice(app, req, userId) {
   if (!r.n || r.same) return;
   mailLater(app, userId, { subject: 'вход с нового устройства',
     text: `В ваш аккаунт вошли с нового устройства.\n\nУстройство: ${deviceOf(ua)}\nIP: ${req.ip}\nВремя: ${whenRu(new Date())}\n\n` +
-      'Если это были вы — ничего делать не нужно.\nЕсли нет — сразу смените пароль в приложении (Настройки → Безопасность) и завершите другие сеансы.' });
+      'Если это были вы, ничего делать не нужно.\nЕсли нет, сразу смените пароль в приложении (Настройки → Безопасность) и завершите другие сеансы.' });
 }

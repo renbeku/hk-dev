@@ -260,7 +260,7 @@
     await api('PUT', '/app/e2ee/backup', { encPub: K.rec.encPub, backup: JSON.stringify({ v: 1, s: b64(salt), i: iter, iv: b64(iv), ct: b64(ct) }) });
     srv = { ...srv, hasBackup: true }; emit();
     msgAll().then(all => all.forEach(x => histQueue(x.i, x.s, x.p))).catch(() => {});   // то, что уже есть на устройстве
-    return code.match(/.{4}/g).join('-');
+    return code.match(/.{4}/g).join(' ');   // группы через пробел (без дефисов); при вводе разделители отбрасываются
   }
   async function restoreWithCode(code) {
     if (normCode(code).length !== 24) throw Object.assign(new Error('bad_code'), { code: 'bad_code' });

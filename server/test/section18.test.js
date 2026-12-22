@@ -33,7 +33,7 @@ test('мониторинг: только владелец, есть сервер
   assert.ok(m.server.uptimeSec >= 0); assert.ok(m.server.memory.total > 0); assert.ok(m.server.cpus >= 1);
   assert.equal(m.traffic.series.length, 60);
   assert.ok(m.traffic.requests >= 1, 'запросы теста посчитаны');
-  assert.ok(m.alerts.some((a) => a.code === 'test_sms' && a.level === 'crit'), 'тестовый SMS-код в боевом режиме опасен');
+  assert.ok(m.alerts.some((a) => a.code === 'test_sms' && a.level === 'crit'), 'тестовый SMS код в боевом режиме опасен');
   assert.ok(m.alerts.some((a) => a.code === 'backup_unknown'), 'папка копий не задана');
   assert.ok(!JSON.stringify(m).includes('phone'), 'личных данных в мониторинге нет');
   // Отчёт по нажатию на счётчик ошибок: последние ошибки с шаблоном адреса, без параметров.
