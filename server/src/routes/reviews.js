@@ -39,6 +39,13 @@ export async function encryptOldReviewDocs(db, k) {
   return n;
 }
 
+/** Документы к отзывам вне платформы хранятся 24 месяца после отправки, затем стираются полностью (строка удаляется). */
+export async function purgeOldReviewDocs(db) {
+  const n = (await db.query(`DELETE FROM review_docs WHERE created_at < now() - interval '24 months'`)).rowCount;
+  if (n) await audit(db, { action: 'review.docs_purge_auto', targetType: 'review', after: { count: n }, reason: 'Истёк срок хранения 24 месяца' });
+  return n;
+}
+
 export default async function (app) {
   const { db: pool } = app;
   const docName = (id, name, enc) => (enc && app.cfg.fileKey ? openStr(app.cfg.fileKey, name, 'review_doc_name|' + id) : enc ? 'документ' : name);
