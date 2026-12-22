@@ -1193,3 +1193,8 @@ html:not(#_q1):not(#_q2) .status.tap { cursor:pointer; -webkit-tap-highlight-col
 html:not(#_q1):not(#_q2) .status.tap:active { transform:scale(.94); }
 html:not(#_q1):not(#_q2) .rep-row { display:flex; flex-direction:column; gap:2px; padding:8px 0; border-top:1px solid var(--stroke); }
 html:not(#_q1):not(#_q2) .rep-row:first-child { border-top:0; }
+
+/* Боковое меню без подложки-капсулы на любой ширине: пункты стоят прямо на фоне (как на телефоне). */
+html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) .shell > .side { background:none; border:0; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; }
+html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) .shell > .side::before,
+html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) .shell > .side::after { display:none; }
