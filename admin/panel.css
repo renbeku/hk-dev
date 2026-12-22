@@ -1198,3 +1198,25 @@ html:not(#_q1):not(#_q2) .rep-row:first-child { border-top:0; }
 html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) .shell > .side { background:none; border:0; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; }
 html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) .shell > .side::before,
 html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) .shell > .side::after { display:none; }
+
+/* Кнопки шапки (уведомления, HealKap, мониторинг, консоль) — пунктами бокового меню, когда оно сбоку.
+   Вертикальный телефон: только в шапке, пунктов в меню нет. */
+nav.tabs.side-acts { display:none; }
+@media (min-width:860px), (orientation:landscape) and (max-height:520px) {
+  html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) nav.tabs.side-acts { display:flex; margin-top:4px; }
+  html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) header.top .top-acts { display:none; }
+  nav.tabs.side-acts button { position:relative; }
+  nav.tabs.side-acts .top-badge { position:static; margin-left:auto; box-shadow:none; }
+  nav.tabs.side-acts .top-dot { position:static; margin-left:auto; flex:none; }
+}
+@media (min-width:860px), (orientation:landscape) and (max-height:520px) {
+  /* оба списка — во всю свою высоту (не сжимаются), меню прокручивается целиком, если не влезает */
+  html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) .shell > .side > nav.tabs { flex:none; }
+}
+/* У списков бокового меню нет стеклянного блика: когда в списке ничего не выбрано (например, открыт «Мониторинг»),
+   блик растягивался на всё меню и рисовал рамку. Работает на любой ширине. */
+@media (min-width:860px), (orientation:landscape) and (max-height:520px) {
+  html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) .shell > .side > nav.tabs { position:relative; }
+  html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) .shell > .side > nav.tabs::before,
+  html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) .shell > .side > nav.tabs::after { display:none; }
+}

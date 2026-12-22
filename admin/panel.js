@@ -130,11 +130,12 @@ function topActions() {
 var inboxState = { at: 0, total: 0, items: [] };
 function bellBtn() {
   const badge = h('span', { class: 'top-badge' + (inboxState.total ? '' : ' off') }, inboxState.total > 99 ? '99+' : String(inboxState.total || ''));
-  const paint = () => document.querySelectorAll('.top-badge').forEach((b) => { b.textContent = inboxState.total > 99 ? '99+' : String(inboxState.total || ''); b.classList.toggle('off', !inboxState.total); });
-  const load = () => api('GET', '/inbox').then((r) => { inboxState = { at: Date.now(), total: r.total, items: r.items }; paint(); return r; });
-  if (Date.now() - inboxState.at > 30000) { inboxState.at = Date.now(); load().catch(() => {}); }
-  return h('button', { class: 'top-btn', title: 'Уведомления', 'aria-label': 'Уведомления', onclick: async () => {
-    let r = inboxState; try { r = await load(); } catch (_) {}
+  if (Date.now() - inboxState.at > 30000) { inboxState.at = Date.now(); inboxLoad().catch(() => {}); }
+  return h('button', { class: 'top-btn', title: 'Уведомления', 'aria-label': 'Уведомления', onclick: openInbox }, icon('bell', 22), badge);
+}
+function inboxLoad() { return api('GET', '/inbox').then((r) => { inboxState = { at: Date.now(), total: r.total, items: r.items }; document.querySelectorAll('.top-badge').forEach((b) => { b.textContent = inboxState.total > 99 ? '99+' : String(inboxState.total || ''); b.classList.toggle('off', !inboxState.total); }); return r; }); }
+async function openInbox() {
+    let r = inboxState; try { r = await inboxLoad(); } catch (_) {}
     modal((close) => [h('div', { class: 'modal-head' }, h('h2', {}, 'Уведомления'),
         h('button', { class: 'top-btn ps-gear', title: 'Настройки уведомлений', 'aria-label': 'Настройки уведомлений', onclick: () => { close(null); pushSettings(); } }, icon('gearApp', 24))),
       r.items.length
@@ -142,7 +143,19 @@ function bellBtn() {
             h('b', { class: 'inbox-n' }, it.n > 99 ? '99+' : String(it.n)), h('span', {}, it.title), icon('chev', 18))))
         : h('p', { class: 'muted' }, 'Всё проверено: сейчас ничего не ждёт вашего решения.'),
       h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => close(null) }, 'Закрыть'))]);
-  } }, icon('bell', 22), badge);
+}
+
+// Те же кнопки шапки — пунктами бокового меню (иконка и подпись), когда меню сбоку: телефон набок, планшет, компьютер.
+// Шапка в этом положении их не показывает (panel.css), на телефоне вертикально — наоборот.
+function sideActions(many) {
+  const badge = h('span', { class: 'top-badge' + (inboxState.total ? '' : ' off') }, inboxState.total > 99 ? '99+' : String(inboxState.total || ''));
+  const item = (label, ic, on, onclick, extra) => h('button', { class: on ? 'on' : '', 'aria-label': label, title: label, onclick }, icon(ic, 22), h('span', {}, label), extra || null);
+  const list = [item('Уведомления', 'bell', false, openInbox, badge)];
+  if (own(state.me)) list.push(
+    item('HealKap', 'feed', groupOf(state.page)?.id === 'hk', () => go('hkmsg')),
+    item('Мониторинг', 'pulse', state.page === 'monitor', () => go('monitor'), h('span', { class: 'top-dot ' + (monState.status || '') })),
+    item('Консоль сервера', 'term', false, () => openConsole()));
+  return h('nav', { class: 'tabs side-acts' + (many ? ' many' : '') }, list);
 }
 
 // Терминал xterm.js (admin/vendor). Политика безопасности панели запрещает встроенные <style>, а xterm создаёт их сам:
@@ -566,7 +579,7 @@ async function render() {
   if ((window.HK_PANEL_LANG || 'ru') !== 'ru') requestAnimationFrame(() => { fitTabs(tabs); fitTitle(); });
   const title = state.page === 'home' ? (own(state.me) ? 'Супер Админ' : state.me.head ? 'Главный админ' : 'Админ') : PAGE_DEFS[state.page].title;
   const seg = cur.pages.filter(visible);
-  $app.replaceChildren(h('div', { class: 'shell' }, h('aside', { class: 'side' }, h('div', { class: 'brand' }, 'HealKap · панель'), tabs),
+  $app.replaceChildren(h('div', { class: 'shell' }, h('aside', { class: 'side' }, h('div', { class: 'brand' }, 'HealKap · панель'), tabs, sideActions(groups.length > 5)),
     h('div', { class: 'col' }, h('header', { class: 'top' }, state.page === 'home' ? h('div', { class: 'owner-name' }, state.me.panelTitle || '') : h('h1', {}, title), own(state.me) ? topActions() : h('div', { class: 'top-acts' }, bellBtn())), main)));
   if (seg.length > 1) {
     // Вкладки раздела листаются вбок; активная всегда видна, у краёв — мягкое затухание.
