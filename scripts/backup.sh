@@ -47,13 +47,18 @@ if [ -f /etc/healkap/s3.env ]; then
   # Итог отправки для «Мониторинга» панели: файл читает служба API (группа папки копий), ключей в нём нет.
   STATUS_DIR="${DIR:-$(dirname "$OUT")}"
   s3_status() { [ -d "$STATUS_DIR" ] || return 0; printf '%s\n' "$1" > "$STATUS_DIR/s3-status.json.part" && chgrp "$(stat -c %G "$STATUS_DIR")" "$STATUS_DIR/s3-status.json.part" && chmod 640 "$STATUS_DIR/s3-status.json.part" && mv "$STATUS_DIR/s3-status.json.part" "$STATUS_DIR/s3-status.json"; }
+  # История отправок (последние 30) — для графика блока «S3» в «Мониторинге».
+  s3_hist() { [ -d "$STATUS_DIR" ] || return 0; H="$STATUS_DIR/s3-history.jsonl"; { tail -n 29 "$H" 2>/dev/null || true; printf '%s\n' "$1"; } > "$H.part" && chgrp "$(stat -c %G "$STATUS_DIR")" "$H.part" && chmod 640 "$H.part" && mv "$H.part" "$H"; }
+  T0=$(date +%s); SIZE=$(stat -c %s "$OUT")
   if MSG="$(set -a; . /etc/healkap/s3.env; set +a; node "$SRC/server/src/s3.js" put "$OUT" 2>&1 && node "$SRC/server/src/s3.js" prune 2>&1)"; then
     echo "$MSG"
     s3_status "{\"ok\":true,\"at\":\"$(date -u +%FT%TZ)\",\"name\":\"$(basename "$OUT")\"}"
+    s3_hist "{\"ok\":true,\"at\":\"$(date -u +%FT%TZ)\",\"size\":$SIZE,\"sec\":$(( $(date +%s) - T0 ))}"
   else
     echo "$MSG"; S3_FAIL=1
     ERR="$(echo "$MSG" | tail -n 1 | tr -d '"\\' | cut -c1-200)"
     s3_status "{\"ok\":false,\"at\":\"$(date -u +%FT%TZ)\",\"error\":\"$ERR\"}"
+    s3_hist "{\"ok\":false,\"at\":\"$(date -u +%FT%TZ)\",\"size\":$SIZE,\"sec\":$(( $(date +%s) - T0 ))}"
   fi
 fi
 if [ -n "${HK_BACKUP_REMOTE:-}" ]; then

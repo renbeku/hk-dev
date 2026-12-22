@@ -2237,6 +2237,41 @@ function bars(rows, key, color) {
   return svg;
 }
 
+const s3Codes = new Set(['backup_s3_failed', 'backup_s3_old']);
+// Линия по точкам (нагрузка за час).
+function lineChart(rows, key, color) {
+  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), mx = Math.max(0.5, ...rows.map((x) => x[key] || 0)) * 1.15;
+  svg.setAttribute('viewBox', '0 0 280 60'); svg.setAttribute('class', 'spark mon-spark'); svg.setAttribute('preserveAspectRatio', 'none');
+  const pts = rows.map((x, i) => `${(i / Math.max(1, rows.length - 1)) * 280},${56 - ((x[key] || 0) / mx) * 50}`).join(' ');
+  const pl = document.createElementNS(ns, 'polyline'); pl.setAttribute('points', pts); pl.setAttribute('fill', 'none'); pl.setAttribute('stroke', color); pl.setAttribute('stroke-width', '2.5'); pl.setAttribute('stroke-linejoin', 'round'); pl.setAttribute('vector-effect', 'non-scaling-stroke');
+  svg.append(pl); return svg;
+}
+// Столбики отправок в S3: высота — размер копии, красный — неудачная отправка.
+function s3Bars(rows) {
+  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), mx = Math.max(1, ...rows.map((x) => x.size)), n = Math.max(rows.length, 14), w = 280 / n;
+  svg.setAttribute('viewBox', '0 0 280 60'); svg.setAttribute('class', 'spark mon-spark'); svg.setAttribute('preserveAspectRatio', 'none');
+  rows.forEach((x, i) => { const hh = x.ok ? Math.max(4, (x.size / mx) * 52) : 10; const r = document.createElementNS(ns, 'rect');
+    r.setAttribute('x', (n - rows.length + i) * w + 2); r.setAttribute('y', 58 - hh); r.setAttribute('width', Math.max(2, w - 4)); r.setAttribute('height', hh); r.setAttribute('rx', 3);
+    r.setAttribute('fill', x.ok ? '#27EC43' : '#E70D0D'); svg.append(r); });
+  return svg;
+}
+// Сегодня — только время, иначе дата.
+const shortAt = (iso) => { const d = new Date(iso), n = new Date(); return d.toDateString() === n.toDateString() ? d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' }); };
+function srvTile(m, skip) {
+  const own = m.alerts.filter((a) => !skip.has(a.code)), sv = m.server, hist = sv.history || [];
+  const st = own.some((a) => a.level === 'crit') ? ['Сбой', 'red'] : own.some((a) => a.level === 'warn') ? ['Замечания', 'gold'] : ['Активен', 'green'];
+  return h('div', { class: 'card mon-tile' }, h('div', { class: 'mon-tile-head' }, h('h2', {}, 'Сервер'), pill(st[0], st[1])),
+    hist.length > 1 ? lineChart(hist, 'load', '#0D8AF7') : h('div', { class: 'mon-empty muted' }, 'Собираю данные…'),
+    h('div', { class: 'mon-tile-foot' }, h('span', { class: 'muted' }, 'Нагрузка'), h('b', {}, String(sv.load[0]))));
+}
+function s3Tile(bk) {
+  const s3 = bk?.s3, hist = s3?.history || [];
+  const st = !s3 ? ['Не подключено', ''] : !s3.ok ? ['Ошибка', 'red'] : s3.ageHours > 36 ? ['Устарело', 'gold'] : ['Активно', 'green'];
+  return h('div', { class: 'card mon-tile' }, h('div', { class: 'mon-tile-head' }, h('h2', {}, 'S3'), pill(st[0], st[1])),
+    hist.length ? s3Bars(hist) : h('div', { class: 'mon-empty muted' }, s3 ? 'График появится после следующей копии' : 'Хранилище не подключено'),
+    h('div', { class: 'mon-tile-foot' }, h('span', { class: 'muted' }, 'Последняя'), h('b', {}, s3?.at ? shortAt(s3.at) : '—')));
+}
+
 let monTimer = null;
 // Удалить публикацию HealKap насовсем: пост, вложения, лайки, комментарии и просмотры стираются из базы, вернуть нельзя.
 async function deleteHkPost(p) {
@@ -2342,10 +2377,11 @@ async function pgMonitor(el) {
   const LV = { crit: ['Срочно', 'red'], warn: ['Внимание', 'gold'], info: ['К сведению', ''] };
   const draw = async () => {
     const m = await api('GET', '/monitor'), sv = m.server, db = m.db, t = m.traffic, ac = m.activity, bk = m.backup;
-    const head = { ok: ['Всё в порядке', 'green'], warn: ['Есть замечания', 'gold'], crit: ['Нужно внимание', 'red'] }[m.status];
     const cards = [
-      h('div', { class: 'card' }, h('div', { class: 'row sp' }, h('div', {}, h('h2', {}, 'Состояние сервера'), h('p', { class: 'muted', style: 'margin:0' }, 'Обновлено ' + fmt(m.checkedAt) + ', обновляется само')), pill(head[0], head[1])),
-        m.alerts.length ? h('div', { class: 'list', style: 'margin-top:10px' }, m.alerts.map((a) => h('div', { class: 'row', style: 'flex-wrap:nowrap;gap:10px;align-items:flex-start' }, pill(LV[a.level][0], LV[a.level][1]), h('span', {}, a.text)))) : h('p', { class: 'muted' }, 'Предупреждений нет.')),
+      // Два блока рядом: основной сервер и хранилище S3, у каждого свой статус и график.
+      h('div', { class: 'mon-duo' }, srvTile(m, s3Codes), s3Tile(bk)),
+      h('p', { class: 'muted mon-upd' }, 'Обновлено ' + fmt(m.checkedAt) + ', обновляется само'),
+      m.alerts.length ? h('div', { class: 'card' }, h('h2', {}, 'Предупреждения'), h('div', { class: 'list' }, m.alerts.map((a) => h('div', { class: 'row', style: 'flex-wrap:nowrap;gap:10px;align-items:flex-start' }, pill(LV[a.level][0], LV[a.level][1]), h('span', {}, a.text))))) : null,
       h('div', { class: 'card' }, h('h2', {}, 'Сервер'), h('div', { class: 'list' },
         kv('Работает', fmtUp(sv.uptimeSec)), kv('Нагрузка (1 / 5 / 15 мин)', `${sv.load.join(' / ')} · ядер ${sv.cpus}`),
         kv('Память занята', `${sv.memory.usedPct}% из ${fmtBytes(sv.memory.total)}`, pctKind(sv.memory.usedPct, 90, 95)),
@@ -2368,7 +2404,7 @@ async function pgMonitor(el) {
           kv('Копия в S3', !bk.s3 ? 'Не подключено' : bk.s3.ok ? fmt(bk.s3.at) : 'Ошибка', bk.s3 ? (bk.s3.ok ? (bk.s3.ageHours > 36 ? 'gold' : 'green') : 'red') : null), h('div', { class: 'muted' }, bk.name))
         : h('p', { class: 'muted' }, bk?.error ? 'Папка копий недоступна для чтения.' : bk ? 'В папке копий пока нет файлов.' : 'Папка копий не задана (HK_BACKUP_DIR на сервере). Свежесть копий не проверяется.'), bkTools),
     ];
-    box.replaceChildren(...cards);
+    box.replaceChildren(...cards.filter(Boolean));
   };
   await draw();
   monTimer = setInterval(() => { if (state.page !== 'monitor' || !document.body.contains(box)) return clearInterval(monTimer); draw().catch(() => {}); }, 20000);

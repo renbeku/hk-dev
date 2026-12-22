@@ -43,9 +43,22 @@ async function s3Status(dir) {
   try {
     const s = JSON.parse(await readFile(path.join(dir, 's3-status.json'), 'utf8'));
     const t = Date.parse(s.at);
-    return { ok: !!s.ok, at: s.at || null, name: s.name || null, error: s.ok ? null : String(s.error || '').replace(/^ОШИБКА S3: /, '').slice(0, 200),
+    let history = [];
+    try {
+      history = (await readFile(path.join(dir, 's3-history.jsonl'), 'utf8')).split('\n').filter(Boolean).slice(-14)
+        .map((l) => { try { const o = JSON.parse(l); return { ok: !!o.ok, at: o.at || null, size: Number(o.size) || 0, sec: Number(o.sec) || 0 }; } catch { return null; } }).filter(Boolean);
+    } catch { /* истории ещё нет */ }
+    return { history, ok: !!s.ok, at: s.at || null, name: s.name || null, error: s.ok ? null : String(s.error || '').replace(/^ОШИБКА S3: /, '').slice(0, 200),
       ageHours: Number.isFinite(t) ? Math.round((Date.now() - t) / 360000) / 10 : null };
   } catch { return null; }
+}
+
+// История нагрузки сервера за последний час (раз в минуту, в памяти службы) — для графика блока «Сервер».
+const loadHistory = [];
+async function sampleLoad() {
+  const m = await memory().catch(() => null);
+  loadHistory.push({ at: new Date().toISOString(), load: Math.round(os.loadavg()[0] * 100) / 100, mem: m ? m.usedPct : null });
+  if (loadHistory.length > 60) loadHistory.shift();
 }
 
 /** Снимок состояния сервера с предупреждениями. Нужен и странице «Мониторинг», и фоновой проверке для push. */
@@ -111,7 +124,7 @@ export async function monitorSnapshot(app) {
     return {
       status, alerts, checkedAt: new Date().toISOString(),
       server: { uptimeSec: Math.round(process.uptime()), hostUptimeSec: Math.round(os.uptime()), node: process.version, cpus, load: load.map((v) => Math.round(v * 100) / 100),
-        memory: mem, process: { rss: pm.rss, heapUsed: pm.heapUsed }, disk: dsk },
+        memory: mem, process: { rss: pm.rss, heapUsed: pm.heapUsed }, disk: dsk, history: loadHistory },
       db: dbInfo,
       traffic,
       activity: { panelSessions: x.panel_sessions ?? null, appSessions: x.app_sessions ?? null, failedLogins1h: x.failed_logins_1h ?? null, denied1h: x.denied_1h ?? null },
@@ -122,5 +135,8 @@ export async function monitorSnapshot(app) {
 }
 
 export default async function (app) {
+  sampleLoad();
+  const timer = setInterval(sampleLoad, 60_000); timer.unref();
+  app.addHook('onClose', async () => clearInterval(timer));
   app.get('/panel/monitor', { preHandler: app.panel({ owner: true }) }, async () => monitorSnapshot(app));
 }
