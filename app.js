@@ -700,10 +700,14 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
       if (window.scrollY) window.scrollTo(0, 0);
     } else if (ph.classList.contains('kb')) { last = ''; ph.classList.remove('kb'); ph.style.removeProperty('--vvh'); ph.style.removeProperty('--vvt'); }
   };
-  const loop = () => { apply(); raf = requestAnimationFrame(loop); };
-  document.addEventListener('focusin', e => { if (isField(e.target) && !raf) loop(); });
+  // Клавиатура открывается и закрывается не сразу: после фокуса и каждого изменения окна следим за ней покадрово
+  // около секунды, потом цикл останавливается (раньше он шёл всё время, пока поле в фокусе).
+  let until = 0;
+  const loop = () => { apply(); if (performance.now() < until && isField(document.activeElement)) raf = requestAnimationFrame(loop); else raf = 0; };
+  const watch = () => { until = performance.now() + 1200; if (!raf) loop(); };
+  document.addEventListener('focusin', e => { if (isField(e.target)) watch(); });
   document.addEventListener('focusout', () => setTimeout(() => { if (!isField(document.activeElement)) { cancelAnimationFrame(raf); raf = 0; apply(); } }, 200));
-  vv.addEventListener('resize', apply); vv.addEventListener('scroll', apply);
+  vv.addEventListener('resize', () => { apply(); if (isField(document.activeElement)) watch(); }); vv.addEventListener('scroll', apply);
 })();
 
 /* авто-прокрутка капсул справа налево (бесконечная лента) */
@@ -754,7 +758,7 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
     const dt=Math.min(.05,(now-last)/1000);last=now;
     for(const s of st){
       const el=s.el;
-      if(!el.offsetParent||s.busy) continue;
+      if(!el.offsetParent||s.busy||!el.closest('.screen.active')) continue;   // лента на скрытом экране стоит
       if(s.paused){ // во время ручной прокрутки держим бесшовность
         if(s.loop&&el.scrollLeft>=s.loop) el.scrollLeft-=s.loop;
         continue;
@@ -766,9 +770,16 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
       else if(s.pos>=max) s.pos=0;
       el.scrollLeft=s.pos;
     }
+    // Цикл кадров крутится, только пока лента на экране и приложение открыто. Иначе он стоял бы всегда
+    // (60 раз в секунду на любом экране), съедая процессор и батарею. Проверяем раз в полсекунды без кадров.
+    if (document.hidden || !st.some(s => s.el.offsetParent && s.el.closest('.screen.active') && s.el.scrollWidth - s.el.clientWidth > 4)) { running = false; idle(); return; }
     requestAnimationFrame(tick);
   }
-  requestAnimationFrame(tick);
+  let running = false, wait = 0;
+  function idle() { clearTimeout(wait); wait = setTimeout(start, 500); }
+  function start() { if (running) return; if (document.hidden) return idle(); running = true; last = performance.now(); requestAnimationFrame(tick); }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) start(); });
+  start();
 })();
 
 /* ползунок переключателей теперь в slide.js (общий с панелью); здесь только запасная заглушка */

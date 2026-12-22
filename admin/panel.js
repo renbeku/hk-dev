@@ -2481,7 +2481,7 @@ async function pgMonitor(el) {
     box.replaceChildren(...cards.filter(Boolean));
   };
   await draw();
-  monTimer = setInterval(() => { if (state.page !== 'monitor' || !document.body.contains(box)) return clearInterval(monTimer); draw().catch(() => {}); }, 20000);
+  monTimer = setInterval(() => { if (state.page !== 'monitor' || !document.body.contains(box)) return clearInterval(monTimer); if (document.visibilityState === 'visible') draw().catch(() => {}); }, 20000);
 }
 
 async function pgSecLog(el) {

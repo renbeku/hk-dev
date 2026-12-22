@@ -1065,9 +1065,9 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 
 /* Значок «в сети» бьётся, как сердце: два коротких удара и пауза, с расходящимся свечением */
 .dot-online{animation:hkBeat 1.4s ease-in-out infinite;transform-origin:center;will-change:transform}
-.dot-online::after{content:'';position:absolute;inset:-2.5PX;border-radius:50%;box-shadow:0 0 0 0 rgba(var(--hk-green-rgb),.6);animation:hkBeatRing 1.4s ease-out infinite;pointer-events:none}
+.dot-online::after{content:'';position:absolute;inset:-2.5PX;border-radius:50%;border:2PX solid rgba(var(--hk-green-rgb),.6);opacity:0;animation:hkBeatRing 1.4s ease-out infinite;pointer-events:none;will-change:transform,opacity}
 @keyframes hkBeat{0%,40%,100%{transform:scale(1)}10%{transform:scale(1.28)}20%{transform:scale(1.02)}30%{transform:scale(1.2)}}
-@keyframes hkBeatRing{0%{box-shadow:0 0 0 0 rgba(var(--hk-green-rgb),.6)}45%{box-shadow:0 0 0 7PX rgba(var(--hk-green-rgb),0)}100%{box-shadow:0 0 0 7PX rgba(var(--hk-green-rgb),0)}}
+@keyframes hkBeatRing{0%{transform:scale(1);opacity:1}45%{transform:scale(1.7);opacity:0}100%{transform:scale(1.7);opacity:0}}
 @media (prefers-reduced-motion:reduce){.dot-online,.dot-online::after{animation:none}}
 
 /* «печатает…» в шапке чата */
@@ -1911,7 +1911,8 @@ html.can-pip .call.connected.remote-video:not(.mini):not(.ui-hidden) .call-pip{d
   box-shadow:inset 0 0 0 1PX rgba(255,255,255,.18),inset 0 1PX 0 rgba(255,255,255,.22);
   opacity:0;transform:translateY(12PX) scale(.9);pointer-events:none;transition:opacity .2s ease,transform .2s ease}
 .rec-lock svg{width:20PX;height:20PX}
-.rec-lock .rl-up{transform:rotate(180deg);opacity:.75;animation:hkLockUp 1.2s ease-in-out infinite}
+.rec-lock .rl-up{transform:rotate(180deg);opacity:.75}
+.phone.recording:not(.rec-locked) .rec-lock .rl-up{animation:hkLockUp 1.2s ease-in-out infinite}   /* стрелка качается только во время записи */
 .phone.recording:not(.rec-locked) .rec-lock{opacity:1;transform:translateY(calc(var(--pull,0) * -16PX)) scale(1)}
 .phone.rec-pull .rec-lock .rl-lock{color:var(--hk-accent)}
 @keyframes hkLockUp{0%,100%{transform:rotate(180deg) translateY(0)}50%{transform:rotate(180deg) translateY(4PX)}}
