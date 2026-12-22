@@ -7,6 +7,7 @@
 # Настройки (переменные окружения): HK_DOMAIN (healk.site), HK_EMAIL (admin@домен, для сертификата), HK_SKIP_HTTPS=1 (без сертификата),
 #   HK_SKIP_TURN=1 (без TURN-сервера для звонков), остальные — см. server/deploy/install.sh. Секреты создаются на сервере и в репозиторий не попадают.
 set -euo pipefail
+umask 022
 HK_DOMAIN="${HK_DOMAIN:-healk.site}"
 HK_EMAIL="${HK_EMAIL:-admin@$HK_DOMAIN}"
 HK_WEB_DIR="${HK_WEB_DIR:-/var/www/healkap}"
@@ -18,6 +19,7 @@ echo "==> Сайт пациента (статические файлы) в $HK_W
 apt-get update -y && apt-get install -y nginx rsync certbot python3-certbot-nginx
 mkdir -p "$HK_WEB_DIR"
 rsync -a --delete "$SRC/index.html" "$SRC"/*.css "$SRC"/*.js "$SRC/assets" "$HK_WEB_DIR/"
+chmod -R a+rX "$HK_WEB_DIR"   # nginx читает файлы сайта
 # Ссылки для превью (og:url, og:image) в index.html написаны для healk.site — подставляем свой домен.
 sed -i "s#https://healk\.site/#https://$HK_DOMAIN/#g" "$HK_WEB_DIR/index.html"
 

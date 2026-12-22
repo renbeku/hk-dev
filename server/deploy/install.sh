@@ -7,6 +7,7 @@
 #   HK_SKIP_TURN (0) — не ставить TURN-сервер для звонков;  HK_TURN_PUBLIC_IP — внешний IP, если не определился сам
 # Секреты создаются на сервере и в репозиторий не попадают.
 set -euo pipefail
+umask 022   # файлы программы и сайта читаются всеми; секреты ниже получают 600 явно (скрипт вызывается и из restore.sh, где umask 077)
 
 HK_DOMAIN="${HK_DOMAIN:-healk.site}"
 HK_APP_DIR="${HK_APP_DIR:-/opt/healkap}"
@@ -47,7 +48,7 @@ log "3/8 Пользователь и код"
 id "$HK_USER" >/dev/null 2>&1 || useradd --system --home "$HK_APP_DIR" --shell /usr/sbin/nologin "$HK_USER"
 if [ "$SRC_DIR" != "$HK_APP_DIR" ]; then mkdir -p "$HK_APP_DIR"; rsync -a --delete --exclude node_modules --exclude .git "$SRC_DIR/" "$HK_APP_DIR/"; fi
 ( cd "$HK_APP_DIR/server" && npm ci --omit=dev --no-audit --no-fund )
-chown -R root:root "$HK_APP_DIR/server"; chmod -R go-w "$HK_APP_DIR/server"
+chown -R root:root "$HK_APP_DIR/server"; chmod -R go-w,a+rX "$HK_APP_DIR/server"
 
 log "4/8 Секреты и настройки ($ENV_FILE)"
 mkdir -p "$HK_ENV_DIR"; chmod 750 "$HK_ENV_DIR"
@@ -106,7 +107,7 @@ max_connections = 30
 work_mem = 4MB
 PGEOF
 PGCONF_DIR="$(ls -d /etc/postgresql/*/main/conf.d 2>/dev/null | tail -1 || true)"
-[ -n "$PGCONF_DIR" ] && mv /etc/postgresql-healkap.conf.tmp "$PGCONF_DIR/healkap.conf" || rm -f /etc/postgresql-healkap.conf.tmp
+[ -n "$PGCONF_DIR" ] && install -m 644 /etc/postgresql-healkap.conf.tmp "$PGCONF_DIR/healkap.conf"; rm -f /etc/postgresql-healkap.conf.tmp   # 644: иначе PostgreSQL не прочитает настройки и не запустится
 systemctl restart postgresql
 # После перезапуска база принимает подключения не сразу (на новом сервере — несколько секунд): ждём до 60 с.
 for _ in $(seq 1 60); do sudo -u postgres pg_isready -q && break; sleep 1; done
@@ -290,6 +291,7 @@ cp "$HK_APP_DIR/web/p/index.html" "$HK_WEB_ADMIN_DIR/p/index.html"
 cp "$HK_APP_DIR/web/p/p.js" "$HK_APP_DIR/web/p/p.css" "$HK_WEB_ADMIN_DIR/p/app/"
 cp "$HK_APP_DIR"/style.css "$HK_APP_DIR"/liquid.css "$HK_APP_DIR"/figma.css "$HK_APP_DIR"/responsive.css "$HK_APP_DIR"/blur.js "$HK_APP_DIR"/maint.js "$HK_WEB_ADMIN_DIR/p/app/"
 rsync -a --delete "$HK_APP_DIR/assets/" "$HK_WEB_ADMIN_DIR/p/app/assets/"
+chmod -R a+rX "$HK_WEB_ADMIN_DIR"   # nginx читает файлы панелей и публичных страниц
 # Блок nginx для одной панели: статика + свой префикс API. X-HK-Entry ставит только nginx (клиентский заголовок затирается).
 panel_block() {
 cat <<BLK
