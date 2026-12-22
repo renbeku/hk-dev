@@ -1390,6 +1390,7 @@
       const c = active, items = selected.slice(); closeSheet();
       for (const { src, key } of items) {
         const it = src === 'g' ? GALLERY[key] : src === 'd' ? MYDOCS[key] : key;
+        if (it && it.lazy) { try { await window.myDocURL(it); } catch (_) { toast('Документ «' + it.name + '» зашифрован и не открылся на этом устройстве'); continue; } }
         const url = it && (it.src || it.url), name = (it && it.name) || 'file';
         if (it && it.file) { srvSendFile(c, it.file, it.kind === 'video' ? 'video' : 'photo', name); continue; }
         if (!url) { toast('Файл «' + name + '» недоступен для отправки'); continue; }

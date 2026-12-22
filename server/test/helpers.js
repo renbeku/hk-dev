@@ -19,6 +19,7 @@ export const ENV = {
   HK_ENC_PUBLIC_KEY: enc.publicKey,
   HK_ENC_PRIVATE_KEY: enc.privateKey,
   HK_HMAC_KEY: 'test-hmac-key-0123456789abcdef',
+  HK_FILE_KEY: Buffer.alloc(32, 7).toString('base64'),
   HK_TEST_SMS_CODE: '123456',
   HK_RECOVERY_DELAY_HOURS: '0',
   HK_COOLDOWN_HOURS: '24',
@@ -87,14 +88,14 @@ export async function solveCaptcha(app, answer = 'TEST') {
 
 export class Client {
   constructor(app) { this.app = app; this.jar = {}; }
-  async req(method, url, body, ctype) {
+  async req(method, url, body, ctype, extra = {}) {
     const res = await this.app.inject({
       method, url, payload: body, ...(this.ip ? { remoteAddress: this.ip } : {}),
-      headers: { ...(ctype ? { 'content-type': ctype } : {}), 'x-hk-csrf': '1', origin: ORIGIN, ...(this.ua ? { 'user-agent': this.ua } : {}), cookie: Object.entries(this.jar).map(([k, v]) => `${k}=${v}`).join('; ') },
+      headers: { ...extra, ...(ctype ? { 'content-type': ctype } : {}), 'x-hk-csrf': '1', origin: ORIGIN, ...(this.ua ? { 'user-agent': this.ua } : {}), cookie: Object.entries(this.jar).map(([k, v]) => `${k}=${v}`).join('; ') },
     });
     for (const c of res.cookies) { if (c.value) this.jar[c.name] = c.value; else delete this.jar[c.name]; }
     let json = null; try { json = res.json(); } catch {}
-    return { status: res.statusCode, json, headers: res.headers };
+    return { status: res.statusCode, json, headers: res.headers, raw: res.rawPayload };
   }
   get(u) { return this.req('GET', u); }
   upload(u, buf) { return this.req('POST', u, buf, 'application/octet-stream'); }

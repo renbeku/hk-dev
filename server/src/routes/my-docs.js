@@ -1,4 +1,6 @@
 // «Мои документы» в приложении: снимки, фото и файлы пользователя. Видит, скачивает и удаляет их только владелец.
+// Новые документы шифруются на телефоне ключом аккаунта (e2ee.js): приходит шифротекст и конверт в заголовке X-HK-Doc-Enc,
+// имя и тип сервер не знает. Старые открытые документы приложение заменяет зашифрованными (PUT).
 // В списке также фото со страницы аккаунта (галерея врача или медцентра) — кроме фото профиля; фото из переписок сюда не попадают.
 import { HttpError } from '../lib.js';
 import { sniff } from './hk-messages.js';
@@ -6,6 +8,9 @@ import { sniff } from './hk-messages.js';
 const uuid = { type: 'string', format: 'uuid' };
 const idParams = { params: { type: 'object', required: ['id'], properties: { id: uuid } } };
 const MAX_MB = 15, MAX_COUNT = 300;
+// Конверт: JSON из base64-полей, без ключей в открытом виде (ключ файла упакован для владельца).
+const ENC_RE = /^\{[A-Za-z0-9+/=":,{}_]{20,4000}\}$/;
+const encOf = (req) => { const v = req.headers['x-hk-doc-enc']; if (v == null) return null; const s = String(v); if (!ENC_RE.test(s)) throw new HttpError(400, 'bad_media'); try { JSON.parse(s); } catch { throw new HttpError(400, 'bad_media'); } return s; };
 const cleanName = (n) => String(n || 'file').replace(/[\u0000-\u001f\u007f<>:"/\\|?*]/g, '').trim().slice(0, 120) || 'file';
 
 export default async function (app) {
@@ -16,11 +21,11 @@ export default async function (app) {
 
   app.get('/app/me/documents', { preHandler: auth() }, async (req, reply) => {
     const me = req.auth.user.id;
-    const docs = (await db.query(`SELECT id, kind, mime, name, size, created_at FROM user_documents WHERE user_id = $1 ORDER BY created_at DESC LIMIT ${MAX_COUNT}`, [me])).rows;
+    const docs = (await db.query(`SELECT id, kind, mime, name, size, enc, created_at FROM user_documents WHERE user_id = $1 ORDER BY created_at DESC LIMIT ${MAX_COUNT}`, [me])).rows;
     const page = (await db.query(`SELECT id, mime, size, created_at FROM profile_media WHERE profile_id = $1 AND kind = 'gallery' ORDER BY pos, created_at`, [me])).rows;
     reply.header('Cache-Control', 'no-store');
     return {
-      items: docs.map((d) => ({ id: d.id, kind: d.kind, mime: d.mime, name: d.name, size: d.size, createdAt: d.created_at, url: `/api/app/me/documents/${d.id}`, own: true }))
+      items: docs.map((d) => ({ id: d.id, kind: d.kind, mime: d.mime, name: d.name, size: d.size, createdAt: d.created_at, url: `/api/app/me/documents/${d.id}`, own: true, ...(d.enc ? { enc: d.enc } : {}) }))
         .concat(page.map((m, i) => ({ id: m.id, kind: 'photo', mime: m.mime, name: `Фото со страницы ${i + 1}`, size: m.size, createdAt: m.created_at, url: `/api/app/profile-media/${m.id}`, own: false, source: 'page' }))),
     };
   });
@@ -31,6 +36,16 @@ export default async function (app) {
   }, async (req) => {
     const me = req.auth.user.id;
     if (!Buffer.isBuffer(req.body)) throw new HttpError(400, 'bad_media');
+    const enc = encOf(req);
+    if (enc) {   // зашифрованный: содержимое не проверить, только размер (шифротекст на 16 байт длиннее файла)
+      if (!req.body.length || req.body.length > MAX_MB * 1024 * 1024 + 16) throw new HttpError(400, 'bad_media');
+      if ((await db.query('SELECT count(*)::int n FROM user_documents WHERE user_id = $1', [me])).rows[0].n >= MAX_COUNT) throw new HttpError(400, 'too_many_documents');
+      const kind = ['photo', 'xray', 'file'].includes(req.query.kind) ? req.query.kind : 'file';
+      const r = await db.query(`INSERT INTO user_documents(user_id, kind, mime, name, size, data, enc) VALUES($1,$2,'application/octet-stream','',$3,$4,$5) RETURNING id, created_at`,
+        [me, kind, req.body.length, req.body, enc]);
+      const d = r.rows[0];
+      return { id: d.id, kind, mime: 'application/octet-stream', name: '', size: req.body.length, createdAt: d.created_at, url: `/api/app/me/documents/${d.id}`, own: true, enc };
+    }
     const name = cleanName(req.query.name), t = sniff(req.body, name);
     if (!t || req.body.length > MAX_MB * 1024 * 1024) throw new HttpError(400, 'bad_media');
     if ((await db.query('SELECT count(*)::int n FROM user_documents WHERE user_id = $1', [me])).rows[0].n >= MAX_COUNT) throw new HttpError(400, 'too_many_documents');
@@ -42,11 +57,25 @@ export default async function (app) {
   });
 
   app.get('/app/me/documents/:id', { preHandler: auth(), schema: idParams }, async (req, reply) => {
-    const d = (await db.query('SELECT mime, name, data FROM user_documents WHERE id = $1 AND user_id = $2', [req.params.id, req.auth.user.id])).rows[0];
+    const d = (await db.query('SELECT mime, name, data, enc FROM user_documents WHERE id = $1 AND user_id = $2', [req.params.id, req.auth.user.id])).rows[0];
     if (!d) throw new HttpError(404, 'not_found');
+    if (d.enc) return reply.header('Content-Type', 'application/octet-stream').header('X-Content-Type-Options', 'nosniff').header('Cache-Control', 'private, no-store').send(d.data);
     const inline = d.mime.startsWith('image/') || d.mime.startsWith('video/') || d.mime.startsWith('audio/') || d.mime === 'application/pdf';
     return reply.header('Content-Type', d.mime).header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox")
       .header('Cache-Control', 'private, max-age=3600').header('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(d.name)}`).send(d.data);
+  });
+
+  // Заменить старый открытый документ зашифрованным (приложение делает это само). Уже зашифрованный не трогается.
+  app.put('/app/me/documents/:id', {
+    onRequest: auth(), bodyLimit: 26 * 1024 * 1024, config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+    schema: { ...idParams, querystring: { type: 'object', properties: { kind: { type: 'string', enum: ['photo', 'xray', 'file'] } } } },
+  }, async (req) => {
+    if (!Buffer.isBuffer(req.body) || !req.body.length || req.body.length > MAX_MB * 1024 * 1024 + 16) throw new HttpError(400, 'bad_media');
+    const enc = encOf(req); if (!enc) throw new HttpError(400, 'bad_media');
+    const r = await db.query(`UPDATE user_documents SET data = $3, enc = $4, size = $5, mime = 'application/octet-stream', name = ''
+      WHERE id = $1 AND user_id = $2 AND enc IS NULL RETURNING id`, [req.params.id, req.auth.user.id, req.body, enc, req.body.length]);
+    if (!r.rowCount) throw new HttpError(404, 'not_found');
+    return { ok: true };
   });
 
   app.delete('/app/me/documents/:id', { preHandler: auth(), schema: idParams }, async (req) => {

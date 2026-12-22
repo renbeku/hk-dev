@@ -1,4 +1,5 @@
 // Вся конфигурация — из переменных окружения. Секретов в коде и репозитории нет.
+import { parseFileKey } from './filekey.js';
 const env = process.env;
 const need = (k) => { if (!env[k]) throw new Error(`Не задана переменная окружения ${k}`); return env[k]; };
 const int = (k, d) => (env[k] ? parseInt(env[k], 10) : d);
@@ -22,6 +23,7 @@ export function loadConfig() {
     // Гибридное шифрование: X25519, приватный ключ хранится вне репозитория.
     encPublicKey: need('HK_ENC_PUBLIC_KEY'),            // base64 (PEM spki)
     hmacKey: need('HK_HMAC_KEY'),                       // для поиска по телефону
+    fileKey: parseFileKey(env.HK_FILE_KEY),             // шифрование файлов на сервере (документы к отзывам); нет — файлы открыто
     panelSessionHours: int('HK_PANEL_SESSION_HOURS', 12),
     appSessionDays: int('HK_APP_SESSION_DAYS', 30),
     stepUpMinutes: int('HK_STEPUP_MINUTES', 5),

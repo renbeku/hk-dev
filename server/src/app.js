@@ -39,6 +39,7 @@ import reviews from './routes/reviews.js';
 import workplaces from './routes/workplaces.js';
 import { purgeExpired } from './purge.js';
 import { remindTick } from './mail-notify.js';
+import { purgeOldReviewDocs } from './routes/reviews.js';
 
 export async function buildApp(cfg, db, { logger = true } = {}) {
   // forceCloseConnections: при остановке закрываем и «вечные» соединения (поток консоли сервера). Иначе остановка
@@ -147,9 +148,12 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   await app.register(reviews, { prefix: '/api' });
   await app.register(workplaces, { prefix: '/api' });
 
-  // Раз в час стираем аккаунты, у которых прошло 30 дней после удаления (и один раз вскоре после запуска).
+  // Раз в час стираем аккаунты, у которых прошло 30 дней после удаления, и документы к отзывам старше 24 месяцев (и один раз вскоре после запуска).
   if (cfg.purgeJob !== false) {
-    const run = () => purgeExpired(app).catch((e) => app.log.error({ err: e.message }, 'purge job'));
+    const run = async () => {
+      await purgeExpired(app).catch((e) => app.log.error({ err: e.message }, 'purge job'));
+      await purgeOldReviewDocs(app.db).catch((e) => app.log.error({ err: e.message }, 'review docs purge'));
+    };
     let first, timer;
     app.addHook('onReady', async () => { first = setTimeout(run, 60e3); timer = setInterval(run, 3600e3); first.unref(); timer.unref(); });
     app.addHook('onClose', async () => { clearTimeout(first); clearInterval(timer); });
