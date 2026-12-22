@@ -1263,3 +1263,39 @@ html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top.hk-away { opacity:0; tra
 html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top::after { content:''; display:block; position:absolute; left:0; right:0; top:0; bottom:-18px; z-index:-1; pointer-events:none;
   background:linear-gradient(180deg, rgba(0,0,0,.95) 0%, rgba(0,0,0,.85) 72%, rgba(0,0,0,0) 100%); opacity:0; transition:opacity .25s ease; }
 html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top.hk-stuck::after { opacity:1; }
+
+/* ---------- Заметки владельца (HealKap Secure) ---------- */
+.nt-banner { display:flex; gap:10px; align-items:flex-start; padding:12px 14px; margin-bottom:12px; border-radius:var(--r-sm); background:var(--glass); color:var(--muted); font-size:14px; line-height:1.4; }
+.nt-banner svg { flex:none; margin-top:1px; color:#7ee0a1; }
+.nt-banner b { color:#fff; margin-right:4px; }
+.nt-secure:not(.nt-banner) { display:inline-flex; align-items:center; gap:6px; color:#7ee0a1; font-size:13px; margin:-2px 0 12px; }
+.nt-bar { display:flex; gap:10px; align-items:center; margin-bottom:12px; }
+.nt-bar input[type=search] { flex:1; min-width:0; }
+.nt-bar .btn { flex:none; }
+.nt-list { display:flex; flex-direction:column; gap:10px; }
+.nt-card { display:flex; flex-direction:column; gap:8px; width:100%; margin:0; text-align:left; color:#fff; cursor:pointer; font:inherit; }
+.nt-head { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
+.nt-head b { font-size:16px; font-weight:650; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.nt-head small { flex:none; font-size:13px; }
+.nt-prev { margin:0; color:var(--muted); font-size:14px; line-height:1.4; white-space:pre-line; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.nt-thumbs { display:flex; gap:6px; }
+.nt-th { position:relative; width:56px; height:56px; border-radius:12px; overflow:hidden; background:rgba(255,255,255,.08); display:flex; align-items:center; justify-content:center; flex:none; }
+.nt-th img { width:100%; height:100%; object-fit:cover; }
+.nt-th i { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,.55); font-style:normal; font-weight:600; }
+.nt-docs { display:inline-flex; align-items:center; gap:6px; font-size:13px; }
+.nt-empty { text-align:center; padding:28px 16px; }
+.nt-empty b { display:block; font-size:16px; margin-bottom:6px; }
+.nt-body { min-height:150px; resize:vertical; line-height:1.45; }
+.nt-files { margin-top:10px; }
+.nt-grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin:4px 0 8px; }
+.nt-tile { position:relative; aspect-ratio:1; border:0; padding:0; border-radius:14px; overflow:hidden; background:rgba(255,255,255,.08); cursor:pointer; }
+.nt-tile img, .nt-tile video { width:100%; height:100%; object-fit:cover; display:block; pointer-events:none; }
+.nt-play { position:absolute; left:6px; bottom:6px; width:28px; height:28px; border-radius:50%; background:rgba(0,0,0,.6); color:#fff; display:flex; align-items:center; justify-content:center; }
+.nt-del { position:absolute; top:6px; right:6px; width:30px; height:30px; border-radius:50%; border:0; background:rgba(0,0,0,.6); color:#fff; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+.nt-doc { position:relative; }
+.nt-doc .nt-del { position:static; flex:none; background:rgba(255,255,255,.1); }
+.nt-doc audio { width:100%; margin-top:6px; height:36px; }
+.nt-add { width:100%; display:flex; align-items:center; justify-content:center; gap:8px; margin-top:8px; }
+.nt-view { display:flex; justify-content:center; margin-bottom:4px; }
+.nt-view img, .nt-view video { max-width:100%; max-height:70vh; border-radius:14px; display:block; }
+.nt-new { width:46px; height:46px; min-height:46px; padding:0; border-radius:50%; display:flex; align-items:center; justify-content:center; }

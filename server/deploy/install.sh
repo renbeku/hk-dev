@@ -332,6 +332,22 @@ location ^~ /$1/api/panel/console/ {
   client_max_body_size 1m;
   add_header Cache-Control "no-store" always;
 }
+# «Заметки» владельца: файлы до 500 МБ идут в службу потоком, без промежуточной копии на диске nginx.
+location ^~ /$1/api/panel/notes/ {
+  rewrite ^/$1/api/(.*)\$ /api/\$1 break;
+  proxy_pass http://127.0.0.1:$HK_PORT;
+  proxy_set_header X-HK-Entry "$2";
+  proxy_set_header Host \$host;
+  proxy_set_header X-Real-IP \$remote_addr;
+  proxy_set_header X-Forwarded-For \$remote_addr;
+  proxy_set_header X-Forwarded-Proto \$scheme;
+  client_max_body_size 510m;
+  proxy_request_buffering off;
+  proxy_buffering off;
+  proxy_read_timeout 1h;
+  proxy_send_timeout 1h;
+  add_header Cache-Control "no-store" always;
+}
 location ^~ /$1/api/ {
   rewrite ^/$1/api/(.*)\$ /api/\$1 break;
   proxy_pass http://127.0.0.1:$HK_PORT;
@@ -347,7 +363,7 @@ location ^~ /$1/api/ {
 location ^~ /$1/ {
   root $HK_WEB_ADMIN_DIR;
   index index.html;
-  add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+  add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; manifest-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
   add_header X-Content-Type-Options nosniff always;
   add_header Referrer-Policy no-referrer always;
   include snippets/healkap-hsts.conf;
