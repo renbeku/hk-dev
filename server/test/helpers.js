@@ -91,7 +91,7 @@ export class Client {
   async req(method, url, body, ctype, extra = {}) {
     const res = await this.app.inject({
       method, url, payload: body, ...(this.ip ? { remoteAddress: this.ip } : {}),
-      headers: { ...extra, ...(ctype ? { 'content-type': ctype } : {}), 'x-hk-csrf': '1', origin: ORIGIN, cookie: Object.entries(this.jar).map(([k, v]) => `${k}=${v}`).join('; ') },
+      headers: { ...extra, ...(ctype ? { 'content-type': ctype } : {}), 'x-hk-csrf': '1', origin: ORIGIN, ...(this.ua ? { 'user-agent': this.ua } : {}), cookie: Object.entries(this.jar).map(([k, v]) => `${k}=${v}`).join('; ') },
     });
     for (const c of res.cookies) { if (c.value) this.jar[c.name] = c.value; else delete this.jar[c.name]; }
     let json = null; try { json = res.json(); } catch {}

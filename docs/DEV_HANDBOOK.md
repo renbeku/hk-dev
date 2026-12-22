@@ -77,7 +77,7 @@ cd /opt/healkap && git pull && bash install.sh
 | `HK_RATE_LOGIN_MAX`, `HK_DELETION_DUE_DAYS` | лимит попыток входа; срок исполнения запроса на удаление |
 | `HK_TEST_SMS_CODE` | тестовый SMS-код (`123456`) только для автотестов; `install.sh` удаляет его с сервера |
 | `HK_TRUST_PROXY`, `HK_INSECURE_COOKIES` | кому верить в X-Forwarded-For (по умолчанию `127.0.0.1,::1`; `0` — никому, `1` — всем); cookie без HTTPS (только для локальной отладки) |
-| `HK_SMTP_URL`, `HK_MAIL_FROM` | почта для восстановления пароля (`smtps://user:pass@host:465`); пусто — восстановление выключено |
+| `HK_SMTP_URL`, `HK_MAIL_FROM` | почта (`smtps://user:pass@host:465`, Яндекс 360: `smtps://no-reply%40домен:пароль-приложения@smtp.yandex.ru:465`): восстановление пароля и письма людям — безопасность (смена пароля, новый вход, смена почты), записи (подтверждение, напоминание за сутки), отзывы и решения модерации, важные сообщения HealKap (`src/mail-notify.js`). Пусто — писем нет; проверка: «Мониторинг» → «Почта» → тестовое письмо |
 | `HK_BACKUP_REMOTE`, `HK_BACKUP_SSH_KEY`, `HK_BACKUP_PING_URL`, `HK_HEARTBEAT_URL` | копия вне сервера; внешний мониторинг |
 | `HK_S3_ENDPOINT`, `HK_S3_REGION`, `HK_S3_BUCKET`, `HK_S3_ACCESS_KEY`, `HK_S3_SECRET_KEY`, `HK_S3_PREFIX`, `HK_S3_KEEP` | копии в S3; лежат в `/etc/healkap/s3.env`, не в `healkap.env` (API их не видит); задаются командой `healkap-s3 setup` |
 | `HK_BACKUP_DIR`, `HK_DISK_PATH` | папка резервных копий; диск для мониторинга |

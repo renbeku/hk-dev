@@ -4,6 +4,8 @@ import os from 'node:os';
 import { statfs, readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { rollbackStatus } from './console.js';
+import { mailEnabled, sendMail } from '../mail.js';
+import { HttpError } from '../lib.js';
 
 const GB = 1024 ** 3;
 
@@ -125,6 +127,7 @@ export async function monitorSnapshot(app) {
 
     return {
       status, alerts, checkedAt: new Date().toISOString(),
+      mail: { on: mailEnabled(cfg), from: cfg.mailFrom || `HealKap <no-reply@${cfg.domain}>` },
       server: { uptimeSec: Math.round(process.uptime()), hostUptimeSec: Math.round(os.uptime()), node: process.version, cpus, load: load.map((v) => Math.round(v * 100) / 100),
         memory: mem, process: { rss: pm.rss, heapUsed: pm.heapUsed }, disk: dsk, history: loadHistory },
       db: dbInfo,
@@ -142,6 +145,14 @@ export default async function (app) {
   const timer = setInterval(sampleLoad, 60_000); timer.unref();
   app.addHook('onClose', async () => clearInterval(timer));
   app.get('/panel/monitor', { preHandler: app.panel({ owner: true }) }, async () => monitorSnapshot(app));
+  // Тестовое письмо: проверить, что почта настроена и письма доходят. Ошибку SMTP показываем владельцу как есть (без пароля).
+  app.post('/panel/monitor/mail-test', { preHandler: app.panel({ owner: true }), config: { rateLimit: { max: 5, timeWindow: '10 minutes' } },
+    schema: { body: { type: 'object', required: ['to'], additionalProperties: false, properties: { to: { type: 'string', format: 'email', maxLength: 120 } } } } }, async (req) => {
+    if (!mailEnabled(app.cfg)) throw new HttpError(503, 'mail_off');
+    try { await sendMail(app.cfg, { to: req.body.to.trim(), subject: 'HealKap: тестовое письмо', text: `Здравствуйте!\n\nЭто тестовое письмо из панели HealKap. Если вы его видите — почта подключена и письма доходят.\n\n—\nHealKap · https://${app.cfg.domain}/\n` }); }
+    catch (e) { throw new HttpError(502, 'mail_failed', { message: String(e.message).replace(/\/\/[^@\s]*@/g, '//***@').slice(0, 200) }); }
+    return { ok: true };
+  });
   // Отчёт по нажатию на счётчик: последние ошибки запросов за час (без данных пользователей).
   app.get('/panel/monitor/errors', { preHandler: app.panel({ owner: true }) }, async () => ({ items: app.metrics.recentErrors(60).slice(0, 50) }));
 }

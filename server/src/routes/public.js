@@ -1,7 +1,7 @@
 // Публичные эндпоинты и эндпоинты приложения (сеанс приложения, не панели).
 import { scrypt as scryptCb, randomBytes, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { hmac, encrypt, safeEqual, sha256, newToken } from '../crypto.js';
+import { hmac, encrypt, safeEqual, sha256, newToken, sealServer } from '../crypto.js';
 import QRCode from 'qrcode';
 import { newSecret, checkTotp, otpauthUri, sealSecret, openSecret, newBackupCodes, backupHash, normBackup } from '../totp.js';
 import { audit, tx, HttpError, createSession , maskPhone, maskEmail, PHONE_PATTERN } from '../lib.js';
@@ -11,6 +11,7 @@ import { makeCaptcha, captchaHash } from '../captcha.js';
 import { RESERVED, nickAllowed } from './profiles.js';
 import { AVATAR_URL } from './app-avatar.js';
 import { sendMail, mailEnabled } from '../mail.js';
+import { mailLater, whenRu, deviceOf } from '../mail-notify.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 
@@ -128,7 +129,7 @@ export default async function (app) {
         const role = 'patient';
         const em = req.body.email ? req.body.email.trim().toLowerCase() : null;
         u = await tx(db, async (q) => {
-          const r = (await q.query(`INSERT INTO users(role, display_name, phone_hash, phone_enc, email_hash, email_enc, city, phone_mask, email_mask) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id, status`, [role, req.body.name || '', ph, encrypt(req.body.phone, cfg.encPublicKey, 'users.phone'), em ? hmac(cfg.hmacKey, 'email:' + em) : null, em ? encrypt(em, cfg.encPublicKey, 'users.email') : null, (req.body.city || '').trim(), maskPhone(req.body.phone), maskEmail(em)])).rows[0];
+          const r = (await q.query(`INSERT INTO users(role, display_name, phone_hash, phone_enc, email_hash, email_enc, city, phone_mask, email_mask, email_owner_enc) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id, status`, [role, req.body.name || '', ph, encrypt(req.body.phone, cfg.encPublicKey, 'users.phone'), em ? hmac(cfg.hmacKey, 'email:' + em) : null, em ? encrypt(em, cfg.encPublicKey, 'users.email') : null, (req.body.city || '').trim(), maskPhone(req.body.phone), maskEmail(em), em ? sealServer(em, cfg.hmacKey, 'users.email') : null])).rows[0];
           return r;
         });
       }
@@ -218,10 +219,10 @@ export default async function (app) {
       if ((await q.query('SELECT 1 FROM users WHERE email_hash = $1', [eh])).rows[0]) throw new HttpError(409, 'email_taken');
       const name = role === 'clinic' ? b.clinicName.trim() : [b.last, b.first, b.mid].filter(Boolean).join(' ');
       const r = (await q.query(
-        `INSERT INTO users(role, status, display_name, login, pw_hash, birth, sex, city, email_hash, email_enc, email_mask)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING ${ME_COLS}`,
+        `INSERT INTO users(role, status, display_name, login, pw_hash, birth, sex, city, email_hash, email_enc, email_mask, email_owner_enc)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING ${ME_COLS}`,
         [role, pro ? 'pending' : 'active', name, b.login, pwHash, role !== 'clinic' ? b.birth : null, role === 'patient' ? b.sex : null, b.city.trim(),
-          eh, encrypt(em, cfg.encPublicKey, 'users.email'), maskEmail(em)])).rows[0];
+          eh, encrypt(em, cfg.encPublicKey, 'users.email'), maskEmail(em), sealServer(em, cfg.hmacKey, 'users.email')])).rows[0];
       if (pro) {
         // «О себе» из анкеты сразу становится описанием в профиле; лицензия только для модератора.
         // Телефон медцентра сразу становится номером для связи на его странице (видна после одобрения).
@@ -413,9 +414,14 @@ export default async function (app) {
       await q.query('UPDATE users SET pw_hash = $2, login_failures = 0, login_locked_until = NULL WHERE id = $1', [me, pwHash]);
       const r = await q.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'app' AND id <> $2 AND revoked_at IS NULL`, [me, req.auth.session.id]);
       await audit(q, { req, action: 'app.password_change', targetType: 'user', targetId: me, after: { revokedSessions: r.rowCount } });
+      mailLater(app, me, { subject: 'пароль изменён', text: pwMail(req, 'Пароль вашего аккаунта изменён в приложении. Остальные сеансы завершены.') });
       return { ok: true, revokedSessions: r.rowCount };
     });
   });
+
+  // Письмо о смене пароля: где и когда это произошло, и что делать, если это были не вы.
+  const pwMail = (req, what) => `${what}\n\nУстройство: ${deviceOf(String(req.headers['user-agent'] || ''))}\nIP: ${req.ip}\nВремя: ${whenRu(new Date())}\n\n` +
+    'Если это были не вы — восстановите пароль по почте на странице входа и напишите в поддержку HealKap.';
 
   // ---- Восстановление пароля по почте ----
   // Почта на сервере хранится зашифрованной ключом владельца, прочитать её сервер не может. Поэтому человек сам вводит
@@ -435,6 +441,8 @@ export default async function (app) {
     if (u && u.status === 'active' && u.has_pw && u.recent < 3) {
       const token = newToken(32);
       await db.query(`INSERT INTO password_resets(user_id, token_hash, expires_at) VALUES($1, $2, now() + interval '30 minutes')`, [u.id, sha256(token)]);
+      // Адрес совпал с сохранённым — запоминаем его копию для писем (у старых аккаунтов её не было).
+      await db.query('UPDATE users SET email_owner_enc = $2 WHERE id = $1 AND email_owner_enc IS NULL', [u.id, sealServer(em, cfg.hmacKey, 'users.email')]);
       // Письмо уходит в фоне: время ответа не выдаёт, нашёлся ли аккаунт.
       sendMail(cfg, { to: em, subject: 'HealKap: восстановление пароля',
         text: `Здравствуйте!\n\nКто-то (возможно, вы) попросил сменить пароль аккаунта HealKap @${u.login}.\n` +
@@ -466,6 +474,7 @@ export default async function (app) {
       await q.query('UPDATE users SET pw_hash = $2, login_failures = 0, login_locked_until = NULL WHERE id = $1', [r.user_id, pwHash]);
       const rv = await q.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'app' AND revoked_at IS NULL`, [r.user_id]);
       await audit(q, { req, action: 'app.password_reset', targetType: 'user', targetId: r.user_id, after: { revokedSessions: rv.rowCount } });
+      mailLater(app, r.user_id, { subject: 'пароль восстановлен', text: pwMail(req, 'Пароль вашего аккаунта задан заново по ссылке из письма. Все сеансы завершены — войдите с новым паролем.') });
       return { ok: true };
     });
     if (res.codeRequired) throw new HttpError(400, 'code_required', { twofa: true });

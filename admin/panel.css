@@ -1198,3 +1198,66 @@ html:not(#_q1):not(#_q2) .rep-row:first-child { border-top:0; }
 html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) .shell > .side { background:none; border:0; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; }
 html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) .shell > .side::before,
 html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) .shell > .side::after { display:none; }
+
+/* Кнопки шапки (уведомления, HealKap, мониторинг, консоль) — пунктами бокового меню, когда оно сбоку.
+   Вертикальный телефон: только в шапке, пунктов в меню нет. */
+nav.tabs.side-acts { display:none; }
+@media (min-width:860px), (orientation:landscape) and (max-height:520px) {
+  html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) nav.tabs.side-acts { display:flex; margin-top:4px; }
+  html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) header.top .top-acts { display:none; }
+  nav.tabs.side-acts button { position:relative; }
+  nav.tabs.side-acts .top-badge { position:static; margin-left:auto; box-shadow:none; }
+  nav.tabs.side-acts .top-dot { position:static; margin-left:auto; flex:none; }
+}
+@media (min-width:860px), (orientation:landscape) and (max-height:520px) {
+  /* оба списка — во всю свою высоту (не сжимаются), меню прокручивается целиком, если не влезает */
+  html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) .shell > .side > nav.tabs { flex:none; }
+}
+/* У списков бокового меню нет стеклянного блика: когда в списке ничего не выбрано (например, открыт «Мониторинг»),
+   блик растягивался на всё меню и рисовал рамку. Работает на любой ширине. */
+@media (min-width:860px), (orientation:landscape) and (max-height:520px) {
+  html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) .shell > .side > nav.tabs { position:relative; }
+  html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) .shell > .side > nav.tabs::before,
+  html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) .shell > .side > nav.tabs::after { display:none; }
+}
+
+/* Карточка аккаунта: сведения — сгруппированными списками, как в настройках iPhone.
+   Строка одной высоты: подпись слева серым, значение справа белым в одну строку; между строками тонкая линия.
+   «Служебное» видит только владелец: ник и ID копируются касанием (значок справа), входы — устройство, время, IP. */
+html:not(#_v1):not(#_v2):not(#_v3) .pv-info { display:flex; flex-direction:column; gap:0; margin:6px 0 14px; padding:0 14px; border-radius:18px; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.08); }
+html:not(#_v1):not(#_v2):not(#_v3) .pv-info:empty { display:none; }
+html:not(#_v1):not(#_v2):not(#_v3) .pv-row { display:flex; align-items:center; gap:12px; min-height:46px; padding:10px 0; font-size:15px; line-height:1.3; }
+html:not(#_v1):not(#_v2):not(#_v3) .pv-row + .pv-row { border-top:1px solid rgba(255,255,255,.08); }
+html:not(#_v1):not(#_v2):not(#_v3) .pv-row > small { flex:none; font-size:15px; color:rgba(235,235,245,.6); }
+html:not(#_v1):not(#_v2):not(#_v3) .pv-row > span { flex:1; min-width:0; text-align:right; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pv-cap { margin:16px 0 0 14px; font-size:13px; letter-spacing:.04em; text-transform:uppercase; color:rgba(235,235,245,.5); }
+.pv-service { margin-top:4px; }
+/* строка, которая копируется касанием */
+html:not(#_v1):not(#_v2):not(#_v3) button.pv-row.pv-tap { width:100%; border:0; border-radius:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer; box-shadow:none; }
+html:not(#_v1):not(#_v2):not(#_v3) button.pv-row.pv-tap + .pv-row, html:not(#_v1):not(#_v2):not(#_v3) .pv-row + button.pv-row.pv-tap { border-top:1px solid rgba(255,255,255,.08); }
+.pv-tap .pv-val { font-variant-numeric:tabular-nums; }
+.pv-tap .ico { flex:none; fill:none; stroke:var(--hk-accent, #0a84ff); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.pv-tap:active { opacity:.6; }
+/* входы в приложение: значок устройства, название, ниже IP и когда был; значок копирования справа */
+html:not(#_v1):not(#_v2):not(#_v3) button.pv-row.pv-dev { width:100%; border:0; border-radius:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer; box-shadow:none; gap:12px; }
+html:not(#_v1):not(#_v2):not(#_v3) .pv-sess > .pv-row + .pv-row { border-top:1px solid rgba(255,255,255,.08); }
+.pv-dev:active { opacity:.6; }
+.pv-dev .pv-dev-ico { flex:none; width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,.1); }
+.pv-dev .pv-dev-ico .ico { fill:none; stroke:#fff; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.pv-dev .pv-dev-txt { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; }
+.pv-dev .pv-dev-txt b { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pv-dev .pv-dev-txt small { font-size:13px; color:rgba(235,235,245,.6); font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pv-dev > .ico { flex:none; fill:none; stroke:var(--hk-accent, #0a84ff); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+/* подпись над кнопками «От имени HealKap» — как заголовки разделов карточки */
+html:not(#_v1):not(#_v2):not(#_v3) .pv-acts-wrap > small { display:block; margin:0 0 8px 14px; font-size:13px; letter-spacing:.04em; text-transform:uppercase; color:rgba(235,235,245,.5); }
+
+/* ===== Шапка (заголовок и кнопки) на всех страницах закреплена сверху =====
+   При прокрутке вниз (страница тянется вверх) плавно исчезает, при прокрутке вверх — плавно появляется.
+   С фото-фоном тоже закреплена (раньше уходила вместе со страницей). Класс hk-away ставит panel.js. */
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top { position:sticky; top:0; z-index:20; transition:opacity .32s ease, transform .32s cubic-bezier(.2,.8,.2,1); will-change:opacity, transform; }
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top.hk-away { opacity:0; transform:translateY(-14px); pointer-events:none; }
+@media (prefers-reduced-motion:reduce) { html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top { transition:opacity .2s ease; } html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top.hk-away { transform:none; } }
+/* Когда страница прокручена, под шапкой мягкая тёмная подложка с затуханием книзу: список уходит под неё
+   и не просвечивает сквозь заголовок и кнопки. Наверху страницы подложки нет — фото видно целиком. */
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top.hk-stuck { background:linear-gradient(180deg, rgba(0,0,0,.95) 0%, rgba(0,0,0,.85) 72%, rgba(0,0,0,0) 100%);
+  padding-bottom:18px; margin-bottom:-6px; }
