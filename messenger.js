@@ -473,7 +473,7 @@
   function e2Restore() {
     const k = E2.server() || {}; resetArm = false;
     window.openSheet('Шифрование', `<div class="e2-hero">${icon('lock')}<b>Откройте переписку на этом устройстве</b><small>Переписка зашифрована ключом, который хранится только на ваших устройствах.</small></div>
-      ${k.hasBackup ? `<h4 class="st-h">Код восстановления</h4><form class="st-form" id="e2Form" autocomplete="off"><input id="e2Code" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false"><p class="st-err" id="e2Err"></p><button class="st-btn st-blue" type="submit">Открыть переписку</button></form>` : ''}
+      ${k.hasBackup ? `<h4 class="st-h">Код восстановления</h4><form class="st-form" id="e2Form" autocomplete="off"><input id="e2Code" placeholder="XXXX XXXX XXXX XXXX XXXX XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false"><p class="st-err" id="e2Err"></p><button class="st-btn st-blue" type="submit">Открыть переписку</button></form>` : ''}
       <h4 class="st-h">С другого устройства</h4><p class="e2-note">Откройте HealKap на телефоне, где переписка уже открыта, и подтвердите вход.</p>
       <div id="e2Link"><button class="st-btn${k.hasBackup ? '' : ' st-blue'}" type="button" data-e2ee-act="link">Запросить с другого устройства</button></div>
       <h4 class="st-h">Нет доступа к прежним устройствам</h4><p class="e2-note">Создайте новый ключ: прежние сообщения на этом устройстве не откроются, новые будут работать. Собеседники увидят, что ключ сменился.</p>

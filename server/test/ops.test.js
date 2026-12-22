@@ -282,7 +282,7 @@ test('публичные страницы врача и медцентра', asy
   assert.equal(html.headers['content-security-policy'], undefined, 'политику страницы задаёт nginx');
   assert.ok(html.body.includes(`<meta property="og:image" content="https://healk.site${up.json.url}">`));
   assert.match(html.body, /<meta property="og:url" content="https:\/\/healk.site\/dr.test">/i);
-  assert.match(html.body, new RegExp(`<title>${pub.json.name} — HealKap</title>`));
+  assert.match(html.body, new RegExp(`<title>${pub.json.name} · HealKap</title>`));
   assert.ok(html.body.includes('<meta property="og:description" content="Опыт">'));
   // Фото страницы убрали, есть только аватарка из приложения — превью берёт её, и она открыта без входа.
   await db.query(`INSERT INTO user_avatars(user_id, mime, data) VALUES($1, 'image/png', $2)`, [doc, png]);

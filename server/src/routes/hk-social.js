@@ -89,7 +89,7 @@ export default async function (app) {
     const r = (await db.query('INSERT INTO hk_post_comments(post_id, user_id, body, reply_to) VALUES($1,$2,$3,$4) RETURNING id', [req.params.id, uid, body, replyTo])).rows[0];
     if (replyTo) {
       const to = (await db.query('SELECT user_id FROM hk_post_comments WHERE id = $1 AND NOT from_hk', [replyTo])).rows[0]?.user_id;
-      if (to && to !== uid) await notify(db, app, to, { kind: 'comment_reply', title: 'Ответ на ваш комментарий', body: `${pubName(req.auth.user.display_name, req.auth.user.role) || 'Кто-то'}: ${body.slice(0, 140)}`, open: 'feed' });
+      if (to && to !== uid) await notify(db, app, to, { kind: 'comment_reply', title: 'Ответ на ваш комментарий', body: `${pubName(req.auth.user.display_name, req.auth.user.role) || 'Пользователь'}: ${body.slice(0, 140)}`, open: 'feed' });
     }
     return { id: r.id, comments: (await counts(db, req.params.id, uid)).comments };
   });

@@ -119,7 +119,7 @@ export async function monitorSnapshot(app) {
     if (settings.platform?.enabled === false) add('info', 'platform_off', 'Платформа отключена для пользователей.');
     else if (settings.maintenance?.enabled) add('info', 'maintenance_on', 'Включён режим обслуживания.');
     if (!cfg.fileKey) add('warn', 'file_key_missing', 'Не задан ключ шифрования файлов (HK_FILE_KEY): документы к отзывам хранятся открыто. Выполните bash install.sh.');
-    if (cfg.testSmsCode) add('crit', 'test_sms', 'Включён тестовый SMS-код (HK_TEST_SMS_CODE). В боевом режиме он должен быть пустым.');
+    if (cfg.testSmsCode) add('crit', 'test_sms', 'Включён тестовый SMS код (HK_TEST_SMS_CODE). В боевом режиме он должен быть пустым.');
 
     const rank = { crit: 0, warn: 1, info: 2 };
     alerts.sort((a, b) => rank[a.level] - rank[b.level]);
@@ -149,7 +149,7 @@ export default async function (app) {
   app.post('/panel/monitor/mail-test', { preHandler: app.panel({ owner: true }), config: { rateLimit: { max: 5, timeWindow: '10 minutes' } },
     schema: { body: { type: 'object', required: ['to'], additionalProperties: false, properties: { to: { type: 'string', format: 'email', maxLength: 120 } } } } }, async (req) => {
     if (!mailEnabled(app.cfg)) throw new HttpError(503, 'mail_off');
-    try { await sendMail(app.cfg, { to: req.body.to.trim(), subject: 'HealKap: тестовое письмо', text: `Здравствуйте!\n\nЭто тестовое письмо из панели HealKap. Если вы его видите — почта подключена и письма доходят.\n\n—\nHealKap · https://${app.cfg.domain}/\n` }); }
+    try { await sendMail(app.cfg, { to: req.body.to.trim(), subject: 'HealKap: тестовое письмо', text: `Здравствуйте!\n\nЭто тестовое письмо из панели HealKap. Если вы его видите, почта подключена и письма доходят.\n\nHealKap · https://${app.cfg.domain}/\n` }); }
     catch (e) { throw new HttpError(502, 'mail_failed', { message: String(e.message).replace(/\/\/[^@\s]*@/g, '//***@').slice(0, 200) }); }
     return { ok: true };
   });

@@ -18,5 +18,5 @@ export async function notify(q, app, userId, n) {
     [userId, n.kind, String(n.title).slice(0, 200), String(n.body || '').slice(0, 1000), n.open || null]);
   if (app && app.cfg) setImmediate(() => pushToUsers(app, [userId], { title: n.title, body: n.body || '', tag: 'n-' + n.kind, open: n.open || 'notifications', kind: 'system', group: 'system' }, { pref: prefOf(n.kind) }).catch(() => {}));
   // Записи, отзывы, решения модерации и безопасность — ещё и письмом на почту (если она известна и почта настроена).
-  if (app && app.cfg && mailForKind(n.kind)) mailLater(app, userId, { subject: String(n.title).toLowerCase(), text: `${n.title}.\n${n.body || ''}\n\nПодробности — в приложении HealKap.` });
+  if (app && app.cfg && mailForKind(n.kind)) mailLater(app, userId, { subject: String(n.title).toLowerCase(), text: `${n.title}.\n${n.body || ''}\n\nПодробности в приложении HealKap.` });
 }
