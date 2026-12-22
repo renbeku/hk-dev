@@ -10,6 +10,7 @@ const NAME_OK = /^[\p{L}][\p{L} .'\-]{0,78}[\p{L}.]$/u;   // как на сер�
 const ccSelect = (iso = 'AM') => h('select', { 'data-no-i18n': '' }, PH.LIST.map((r) => h('option', { value: r[0], selected: r[0] === iso }, PH.label(r[0]))));
 const ccPhone = (cc, input) => { input.placeholder = input.placeholder || PH.hint(cc.value); cc.addEventListener('change', () => { if (!input.dataset.mask) input.placeholder = PH.hint(cc.value); }); return cc; };
 const ERR = {
+  too_large: 'Файл больше 500 МБ.', too_many: 'Достигнут предел: не больше 100 файлов в заметке и 2000 заметок.', file_key_missing: 'На сервере не задан ключ шифрования файлов (HK_FILE_KEY).', upload_failed: 'Загрузка прервалась. Попробуйте ещё раз.', empty: 'Файл пустой.',
   no_photo: 'Фото ещё не загружено.', owner_title: 'Имя супер админа меняется в поле «Имя в шапке».', no_changes: 'Изменений нет.',
   not_pending: 'Отзыв уже проверен.',
   staff_only: 'Это может только руководитель персонала.', head_only_owner: 'Главными админами управляет только супер админ.', not_self: 'Себе это изменить нельзя.', head_has_all: 'У главного админа и так все права.', already_head: 'Уже главный админ.', admins_only: 'Только для админов.', chat_disabled: 'Чат команды выключен.', chat_banned: 'Вам запрещено писать в чат.', chat_forbidden: 'Этот чат вам недоступен.',
@@ -122,6 +123,7 @@ function topActions() {
     api('GET', '/monitor').then((m) => { monState.status = m.status; document.querySelectorAll('.top-dot').forEach((d) => { d.className = 'top-dot ' + m.status; }); }).catch(() => {});
   }
   return h('div', { class: 'top-acts' }, bellBtn(),
+    h('button', { class: 'top-btn' + (state.page === 'notes' ? ' on' : ''), title: 'Заметки', 'aria-label': 'Заметки', onclick: () => go('notes') }, icon('note', 22)),
     h('button', { class: 'top-btn' + (groupOf(state.page)?.id === 'hk' ? ' on' : ''), title: 'HealKap: сообщения, push, лента, страница', 'aria-label': 'HealKap', onclick: () => go('hkmsg') }, icon('feed', 22)),
     h('button', { class: 'top-btn' + (state.page === 'monitor' ? ' on' : ''), title: 'Мониторинг', 'aria-label': 'Мониторинг', onclick: () => go('monitor') }, icon('pulse', 22), dot),
     h('button', { class: 'top-btn', title: 'Консоль сервера', 'aria-label': 'Консоль сервера', onclick: () => openConsole() }, icon('term', 22)));
@@ -153,6 +155,7 @@ function sideActions(many) {
   const item = (label, ic, on, onclick, extra) => h('button', { class: on ? 'on' : '', 'aria-label': label, title: label, onclick }, icon(ic, 22), h('span', {}, label), extra || null);
   const list = [item('Уведомления', 'bell', false, openInbox, badge)];
   if (own(state.me)) list.push(
+    item('Заметки', 'note', state.page === 'notes', () => go('notes')),
     item('HealKap', 'feed', groupOf(state.page)?.id === 'hk', () => go('hkmsg')),
     item('Мониторинг', 'pulse', state.page === 'monitor', () => go('monitor'), h('span', { class: 'top-dot ' + (monState.status || '') })),
     item('Консоль сервера', 'term', false, () => openConsole()));
@@ -466,7 +469,7 @@ const ICONS = {
   alert: 'M12 3l10 18H2L12 3zM12 10v5M12 18h.01', list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3z',
   cog: 'M12 15a3 3 0 100-6 3 3 0 000 6zM10.3 3h3.4l.5 2.4 1.6.9 2.3-.8 1.7 2.9-1.8 1.6v1.9l1.8 1.6-1.7 2.9-2.3-.8-1.6.9-.5 2.4h-3.4l-.5-2.4-1.6-.9-2.3.8-1.7-2.9 1.8-1.6v-1.9L3.9 8.4l1.7-2.9 2.3.8 1.6-.9z',
   gearApp: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
-  lock: 'M6 11h12v9H6zM8 11V8a4 4 0 118 0v3', chev: 'M9 6l6 6-6 6',
+  note: 'M5 4h14v11l-5 5H5zM14 20v-5h5M8 9h8M8 12.5h5', lock: 'M6 11h12v9H6zM8 11V8a4 4 0 118 0v3', chev: 'M9 6l6 6-6 6',
   pulse: 'M3 12h4l3-7 4 14 3-7h4', bell: 'M6 16.5V11a6 6 0 0112 0v5.5l1.5 2h-15zM10 21h4', term: 'M4 5h16v14H4zM8 10l3 2-3 2M13 15h4',
   up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', left: 'M19 12H5M11 6l-6 6 6 6', right: 'M5 12h14M13 6l6 6-6 6', tab: 'M4 12h14M13 7l5 5-5 5M20 6v12',
   folder: 'M3 7h6l2 2h10v10H3z', file: 'M6 3h8l4 4v14H6zM14 3v4h4', folderPlus: 'M3 7h6l2 2h10v10H3zM12 11.5v5M9.5 14h5', filePlus: 'M6 3h8l4 4v14H6zM14 3v4h4M12 11v6M9 14h6',
@@ -516,6 +519,7 @@ const PAGE_DEFS = {
   feed: { title: 'Лента', icon: 'feed', ok: own },
   hkpage: { title: 'Страница HealKap', icon: 'feed', ok: own },
   monitor: { title: 'Мониторинг', icon: 'bars', ok: own },
+  notes: { title: 'Заметки', icon: 'note', ok: own },
   profile: { title: 'Мой профиль', icon: 'lock', ok: () => true },
   mypay: { title: 'Моя зарплата', icon: 'finance', ok: (m) => !own(m) },
 };
@@ -531,6 +535,7 @@ const GROUPS = [
   { id: 'system', label: 'Система', icon: 'gear', pages: ['platform', 'look', 'audit', 'seclog', 'emergency', 'profile', 'mypay'] },
   { id: 'hk', label: 'HealKap', icon: 'feed', pages: ['hkmsg', 'hkpush', 'feed', 'hkpage'], top: true },
   { id: 'monitor', label: 'Мониторинг', icon: 'pulse', pages: ['monitor'], top: true },
+  { id: 'notes', label: 'Заметки', icon: 'note', pages: ['notes'], top: true },
 ];
 /* Нижнее меню на другом языке: короткие подписи и уменьшение шрифта, чтобы слово влезало в свою кнопку. */
 const TAB_SHORT = { hy: { 'Настройки': 'Պարամետր' } };
@@ -550,7 +555,7 @@ function fitTitle() {   // длинный заголовок страницы у
   t.style.removeProperty('font-size'); let fs = parseFloat(getComputedStyle(t).fontSize);
   while (t.scrollWidth > t.clientWidth + 0.5 && fs > 16) { fs -= 1; t.style.setProperty('font-size', fs + 'px', 'important'); }
 }
-const PAGES = { home: pgHome, accounts: pgAccounts, records: pgRecords, admins: pgAdmins, roles: pgRoles, payroll: pgPayroll, staffchat: pgStaffChat, moderation: pgModeration, licenses: pgLicenses, catalog: pgCatalog, tariffs: pgTariffs, subs: pgSubs, stats: pgStats, platform: pgPlatform, look: pgLook, audit: pgAudit, seclog: pgSecLog, emergency: pgEmergency, hkmsg: pgHkMsg, hkpush: pgHkPush, feed: pgFeed, hkpage: pgHkPage, monitor: pgMonitor, profile: pgProfile, mypay: pgMyPay };
+const PAGES = { notes: pgNotes, home: pgHome, accounts: pgAccounts, records: pgRecords, admins: pgAdmins, roles: pgRoles, payroll: pgPayroll, staffchat: pgStaffChat, moderation: pgModeration, licenses: pgLicenses, catalog: pgCatalog, tariffs: pgTariffs, subs: pgSubs, stats: pgStats, platform: pgPlatform, look: pgLook, audit: pgAudit, seclog: pgSecLog, emergency: pgEmergency, hkmsg: pgHkMsg, hkpush: pgHkPush, feed: pgFeed, hkpage: pgHkPage, monitor: pgMonitor, profile: pgProfile, mypay: pgMyPay };
 const visible = (id) => id === 'home' || PAGE_DEFS[id].ok(state.me);
 const groupOf = (page) => GROUPS.find((g) => g.pages.includes(page));
 let depth = 0; // сколько шагов вглубь сделано внутри панели (для «назад»)
@@ -2064,6 +2069,116 @@ async function pgLook(el) {
 }
 async function pgHkMsg(el) { el.append(hkComposerCard()); el.append(await hkHistoryCard()); }
 async function pgHkPush(el) { el.append(hkPushCard()); }
+// ---- Заметки владельца (HealKap Secure) ----
+// Личное облако супер админа: текст, фото, видео и документы. Сервер хранит всё зашифрованным (routes/owner-notes.js).
+// Изменения текста сохраняются при закрытии заметки; файлы загружаются сразу, до 500 МБ каждый.
+const NOTE_FILE_MAX = 500 * 1024 * 1024;
+const noteFileUrl = (f) => `${API}/notes/files/${f.id}`;
+const noteWhen = (d) => new Date(d).toLocaleString(LOC, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+function noteUpload(noteId, file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', `${API}/notes/${noteId}/files?name=${encodeURIComponent(file.name || 'file')}`);
+    x.setRequestHeader('content-type', 'application/octet-stream'); x.setRequestHeader('x-hk-csrf', '1');
+    x.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100)); };
+    x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch {} if (x.status === 200) resolve(d); else reject(new Error(ERR[d.error] || (x.status === 413 ? 'Файл больше 500 МБ' : 'Не удалось загрузить файл'))); };
+    x.onerror = () => reject(new Error('Нет связи с сервером'));
+    x.send(file);
+  });
+}
+function noteViewer(f) {
+  return modal((close) => [h('div', { class: 'nt-view' }, f.kind === 'video' ? h('video', { src: noteFileUrl(f), controls: true, playsinline: true, autoplay: true }) : h('img', { src: noteFileUrl(f), alt: '' })),
+    h('div', { class: 'row' }, h('a', { class: 'btn', href: noteFileUrl(f), download: f.name }, 'Скачать'), h('button', { class: 'btn primary', onclick: () => close(null) }, 'Закрыть'))]);
+}
+function noteFileNode(f, onDelete) {
+  const del = onDelete ? h('button', { class: 'nt-del', 'aria-label': 'Удалить файл', title: 'Удалить файл', onclick: (e) => { e.stopPropagation(); onDelete(f); } }, icon('trash', 16)) : null;
+  if (f.kind === 'image' || f.kind === 'video') {
+    return h('button', { class: 'nt-tile', type: 'button', onclick: () => noteViewer(f) },
+      f.kind === 'image' ? h('img', { src: noteFileUrl(f), alt: '', loading: 'lazy' }) : h('video', { src: noteFileUrl(f) + '#t=0.1', preload: 'metadata', muted: true, playsinline: true }),
+      f.kind === 'video' ? h('span', { class: 'nt-play' }, icon('video', 18)) : null, del);
+  }
+  return h('div', { class: 'att nt-doc' }, h('span', { class: 'att-ico' }, icon(f.kind === 'audio' ? 'msg' : 'file', 20)),
+    h('div', { class: 'att-t' }, h('b', { 'data-no-i18n': '' }, f.name), h('small', {}, `${KIND_RU[f.kind] || 'Файл'} · ${fmtSize(f.size)}`),
+      f.kind === 'audio' ? h('audio', { src: noteFileUrl(f), controls: true, preload: 'none' }) : null),
+    h('a', { class: 'btn sm', href: noteFileUrl(f), target: '_blank', rel: 'noopener', download: f.name }, 'Открыть'), del);
+}
+const noteMedia = (files, onDelete) => {
+  const media = files.filter((f) => f.kind === 'image' || f.kind === 'video'), docs = files.filter((f) => !media.includes(f));
+  return [media.length ? h('div', { class: 'nt-grid' }, media.map((f) => noteFileNode(f, onDelete))) : null,
+    docs.length ? h('div', { class: 'att-list' }, docs.map((f) => noteFileNode(f, onDelete))) : null];
+};
+
+async function noteEditor(n0) {
+  const n = n0 ? { ...n0, files: [...n0.files] } : { id: null, title: '', body: '', files: [] };
+  const title = h('input', { type: 'text', maxlength: 200, placeholder: 'Заголовок', value: n.title });
+  const body = h('textarea', { rows: 7, maxlength: 100000, placeholder: 'Текст заметки', class: 'nt-body' });
+  body.value = n.body;
+  const box = h('div', { class: 'nt-files' }), prog = h('div', { class: 'att-list' });
+  let busy = 0, removed = false;
+  const ensure = async () => { if (!n.id) n.id = (await api('POST', '/notes', { title: title.value.trim(), body: body.value })).id; return n.id; };
+  const delFile = async (f) => {
+    if (!await confirmModal('Удалить файл?', f.name, 'Удалить', true)) return;
+    if (await act(() => api('DELETE', `/notes/files/${f.id}`), 'Файл удалён') === undefined) return;
+    n.files = n.files.filter((x) => x.id !== f.id); draw();
+  };
+  const draw = () => box.replaceChildren(...noteMedia(n.files, delFile).filter(Boolean));
+  const inp = h('input', { type: 'file', multiple: true, style: 'display:none' });
+  inp.addEventListener('change', async () => {
+    const files = [...inp.files]; inp.value = '';
+    for (const f of files) {
+      if (f.size > NOTE_FILE_MAX) { toast(`«${f.name}» больше 500 МБ`); continue; }
+      const pct = h('small', {}, 'Загрузка 0%'), row = h('div', { class: 'att' }, h('span', { class: 'att-ico' }, icon('up', 20)), h('div', { class: 'att-t' }, h('b', { 'data-no-i18n': '' }, f.name), pct));
+      prog.append(row); busy++;
+      try {
+        await ensure();
+        const r = await noteUpload(n.id, f, (p) => { pct.textContent = p < 100 ? `Загрузка ${p}%` : 'Шифрование…'; });
+        n.files.push({ ...r, createdAt: new Date().toISOString() }); draw(); hap('success');
+      } catch (e) { hap('error'); toast(e.message); }
+      row.remove(); busy--;
+    }
+  });
+  draw();
+  const secure = h('div', { class: 'nt-secure' }, icon('lock', 15), h('span', {}, 'Зашифровано HealKap Secure'));
+  await modal((close) => [h('h2', {}, n.id ? 'Заметка' : 'Новая заметка'), secure, title, body, box, prog,
+    h('button', { class: 'btn nt-add', type: 'button', onclick: () => inp.click() }, icon('folderPlus', 18), h('span', {}, 'Добавить фото, видео или документ')), inp,
+    h('div', { class: 'row' },
+      h('button', { class: 'btn primary', onclick: () => (busy ? toast('Дождитесь окончания загрузки') : close(true)) }, 'Готово'),
+      n.id || n0 ? h('button', { class: 'btn danger', onclick: async () => {
+        if (!await confirmModal('Удалить заметку?', 'Заметка и все её файлы будут удалены без возможности восстановления.', 'Удалить', true)) return;
+        if (n.id && await act(() => api('DELETE', `/notes/${n.id}`), 'Заметка удалена') === undefined) return;
+        removed = true; close(null);
+      } }, 'Удалить') : null)]);
+  if (removed) return true;
+  const t = title.value.trim(), b = body.value;
+  if (!n.id) { if (t || b.trim()) await act(() => ensure(), 'Заметка сохранена'); return true; }
+  if (t !== n.title || b !== n.body) await act(() => api('PATCH', `/notes/${n.id}`, { title: t, body: b }), 'Сохранено');
+  else if (!t && !b.trim() && !n.files.length) await api('DELETE', `/notes/${n.id}`).catch(() => {});   // пустая заметка не остаётся
+  return true;
+}
+
+async function pgNotes(el) {
+  let all = await api('GET', '/notes'), q = '';
+  const list = h('div', { class: 'nt-list' });
+  const reload = async () => { all = await api('GET', '/notes'); draw(); };
+  const open = async (n) => { await noteEditor(n); await reload().catch(() => {}); };
+  const draw = () => {
+    const s = q.toLowerCase(), rows = all.filter((n) => !s || n.title.toLowerCase().includes(s) || n.body.toLowerCase().includes(s) || n.files.some((f) => f.name.toLowerCase().includes(s)));
+    list.replaceChildren(...(rows.length ? rows.map((n) => {
+      const media = n.files.filter((f) => f.kind === 'image' || f.kind === 'video'), docs = n.files.length - media.length;
+      return h('button', { class: 'card nt-card', type: 'button', onclick: () => open(n) },
+        h('div', { class: 'nt-head' }, h('b', n.title || n.body.trim() ? { 'data-no-i18n': '' } : {}, n.title || (n.body.trim().split('\n')[0] || 'Без названия').slice(0, 80)), h('small', { class: 'muted' }, noteWhen(n.updatedAt))),
+        n.body.trim() && n.title ? h('p', { class: 'nt-prev', 'data-no-i18n': '' }, n.body.trim().slice(0, 300)) : null,
+        media.length ? h('div', { class: 'nt-thumbs' }, media.slice(0, 4).map((f) => h('span', { class: 'nt-th' },
+          f.kind === 'image' ? h('img', { src: noteFileUrl(f), alt: '', loading: 'lazy' }) : icon('video', 20),
+          f === media[3] && media.length > 4 ? h('i', {}, '+' + (media.length - 4)) : null))) : null,
+        docs ? h('small', { class: 'muted nt-docs' }, icon('file', 14), h('span', {}, `Документы: ${docs}`)) : null);
+    }) : [h('div', { class: 'card nt-empty' }, h('b', {}, all.length ? 'Ничего не найдено' : 'Заметок пока нет'), h('p', { class: 'muted' }, all.length ? 'Попробуйте другой запрос.' : 'Сохраняйте сюда тексты, фото, видео и документы. Видны они только вам.'))]));
+  };
+  el.append(h('div', { class: 'nt-secure nt-banner' }, icon('shield', 18), h('span', {}, h('b', {}, 'HealKap Secure'), ' Заметки и файлы хранятся зашифрованными. Открыть их может только владелец в этой панели.')),
+    h('div', { class: 'row nt-bar' }, searchBox('Поиск по заметкам', (v) => { q = v; draw(); }), h('button', { class: 'btn primary nt-new', 'aria-label': 'Новая заметка', title: 'Новая заметка', onclick: () => open(null) }, icon('edit', 22))), list);
+  draw();
+}
+
 async function pgHkPage(el) { el.append(await hkPageCard()); }
 async function pgPlatform(el) {
   const s = await api('GET', '/settings');
@@ -2106,7 +2221,7 @@ const ACTION_RU = {
   'admin.invite_head': 'Приглашён главный админ', 'admin.title': 'Название должности', 'admin.promote_head': 'Назначен главный админ', 'admin.demote_head': 'Главный админ разжалован', 'admin.demote': 'Админ разжалован', 'admin.delete': 'Админ удалён',
   'staff.salary': 'Оклад изменён', 'staff.bonus': 'Премия', 'staff.fine': 'Штраф', 'staff.payout': 'Выплата', 'staff.payroll': 'Начислены оклады', 'staff.entry_cancel': 'Запись бухгалтерии отменена',
   'staff.chat_ban': 'Запрет писать в чат команды', 'staff.chat_unban': 'Снят запрет писать в чат', 'staff.chat_on': 'Чат команды включён', 'staff.chat_off': 'Чат команды выключен',
-  'role.create': 'Создана роль', 'role.update': 'Роль изменена', 'role.delete': 'Роль удалена',
+  'notes.delete': 'Удалена заметка', 'notes.file_delete': 'Удалён файл из заметки', 'role.create': 'Создана роль', 'role.update': 'Роль изменена', 'role.delete': 'Роль удалена',
   'console.open': 'Открыта консоль сервера', 'console.close': 'Закрыта консоль сервера', 'console.file': 'Изменён файл на сервере', 'console.download': 'Скачан файл с сервера', 'backup.run': 'Создана резервная копия', 'backup.download': 'Скачана резервная копия', 'account.create': 'Создан аккаунт', 'account.edit': 'Данные аккаунта изменены администрацией', 'registration.approve': 'Регистрация одобрена', 'registration.reject': 'Регистрация отклонена', 'account.delete': 'Аккаунт удалён (стирание через 30 дней)', 'account.restore': 'Аккаунт восстановлен', 'account.purge': 'Аккаунт стёрт безвозвратно', 'account.purge_auto': 'Аккаунт стёрт по истечении 30 дней', 'review.docs_purge_auto': 'Документы к отзывам стёрты через 24 месяца после отправки', 'hk.call.start': 'Звонок от HealKap', 'hk.page.update': 'Страница HealKap изменена', 'hk.comment.reply': 'Ответ HealKap в комментариях', 'hk.comment.hide': 'Комментарий скрыт', 'hk.comment.restore': 'Комментарий возвращён', 'hk.comment.delete': 'Ответ HealKap удалён', 'hk.call.end': 'Звонок от HealKap завершён', 'account.block': 'Аккаунт заблокирован', 'account.unblock': 'Аккаунт разблокирован', 'account.override': 'Возможность аккаунта изменена', 'subscription.change': 'Тариф аккаунта изменён',
   'plan.features': 'Возможности тарифа', 'tariff.create': 'Создан тариф', 'tariff.update': 'Тариф изменён', 'tariff.archive': 'Тариф в архиве', 'promo.save': 'Акция сохранена',
   'review.hide': 'Отзыв скрыт', 'review.restore': 'Отзыв возвращён', 'complaint.decide': 'Решение по жалобе', 'complaint.resolve': 'Жалоба закрыта', 'complaint.escalate': 'Жалоба передана владельцу',
