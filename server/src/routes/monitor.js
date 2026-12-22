@@ -116,6 +116,7 @@ export async function monitorSnapshot(app) {
     } else add('info', 'backup_unknown', 'Папка резервных копий не задана (HK_BACKUP_DIR), свежесть копий не проверяется.');
     if (settings.platform?.enabled === false) add('info', 'platform_off', 'Платформа отключена для пользователей.');
     else if (settings.maintenance?.enabled) add('info', 'maintenance_on', 'Включён режим обслуживания.');
+    if (!cfg.fileKey) add('warn', 'file_key_missing', 'Не задан ключ шифрования файлов (HK_FILE_KEY): документы к отзывам хранятся открыто. Выполните bash install.sh.');
     if (cfg.testSmsCode) add('crit', 'test_sms', 'Включён тестовый SMS-код (HK_TEST_SMS_CODE). В боевом режиме он должен быть пустым.');
 
     const rank = { crit: 0, warn: 1, info: 2 };

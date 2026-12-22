@@ -88,6 +88,9 @@ grep -q '^HK_PANEL_PATH=' "$ENV_FILE" || echo "HK_PANEL_PATH=$HK_PANEL_PATH" >> 
 grep -q '^HK_ADMIN_PATH=' "$ENV_FILE" || echo "HK_ADMIN_PATH=$HK_ADMIN_PATH" >> "$ENV_FILE"
 grep -q '^HK_ENTRY_ENFORCE=' "$ENV_FILE" || echo "HK_ENTRY_ENFORCE=1" >> "$ENV_FILE"   # сервер сверяет адрес входа с ролью
 grep -q '^HK_BACKUP_DIR=' "$ENV_FILE" || echo "HK_BACKUP_DIR=/var/backups/healkap" >> "$ENV_FILE"   # ночные копии (healkap-backup.timer)
+# Ключ шифрования файлов на сервере (документы к отзывам). Создаётся один раз и не меняется: без него эти файлы не открыть.
+# Хранится только здесь и в зашифрованных резервных копиях (вместе с healkap.env).
+grep -q '^HK_FILE_KEY=' "$ENV_FILE" || echo "HK_FILE_KEY=$(openssl rand -base64 32)" >> "$ENV_FILE"
 # Ключи push-уведомлений создаются один раз: если их сменить, устройствам придётся заново включать уведомления.
 grep -q '^HK_VAPID_PRIVATE_KEY=' "$ENV_FILE" || (cd "$HK_APP_DIR/server" && node src/cli.js gen-vapid) >> "$ENV_FILE"
 set -a; . "$ENV_FILE"; . "$MIGRATE_ENV"; set +a
