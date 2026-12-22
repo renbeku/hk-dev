@@ -582,7 +582,8 @@ async function render() {
 const reload = () => render();
 
 // Общие элементы интерфейса
-const pill = (text, kind = '') => h('span', { class: 'status ' + kind }, text);
+// Короткое значение (число до двух знаков) — ровный круг, а не овал.
+const pill = (text, kind = '') => h('span', { class: 'status ' + kind + (String(text).trim().length <= 2 ? ' round' : '') }, text);
 const chips = (items, current, onPick) => h('div', { class: 'tabsub' }, items.map(([id, label]) => h('button', { class: 'chip ' + (current === id ? 'on' : ''), onclick: () => onPick(id) }, label)));
 const searchBox = (ph, onInput) => { const i = h('input', { type: 'search', placeholder: ph, maxlength: 80 }); let t; i.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => onInput(i.value.trim()), 250); }); return i; };
 const field = (label, input) => h('div', {}, h('label', {}, label), input);
@@ -2228,7 +2229,40 @@ const PLAN_BADGE = { free: 'Бронза', light: 'Серебро', pro: 'Зол
 const platformOff = (d) => d.platform?.enabled === false;
 const fmtBytes = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' ГБ' : n >= 1048576 ? Math.round(n / 1048576) + ' МБ' : Math.max(1, Math.round(n / 1024)) + ' КБ');
 const fmtUp = (s) => { const d = Math.floor(s / 86400), hh = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60); return d ? `${d} д ${hh} ч` : hh ? `${hh} ч ${m} мин` : `${m} мин`; };
-const kv = (k, v, kind) => h('div', { class: 'row sp' }, h('span', { class: 'muted' }, k), kind ? pill(v, kind) : h('b', {}, v));
+// Значок в строке можно нажать: проблемный счётчик открывает отчёт, остальные — пояснение (MON_INFO).
+const kv = (k, v, kind, info) => {
+  const el = kind != null ? pill(v, kind) : h('b', {}, v), fn = info ?? MON_INFO[k];
+  if (kind != null && fn) tapInfo(el, k, fn);
+  return h('div', { class: 'row sp' }, h('span', { class: 'muted' }, k), el);
+};
+const tapInfo = (el, title, fn) => { el.classList.add('tap'); el.setAttribute('role', 'button'); el.addEventListener('click', () => { hap('light'); typeof fn === 'function' ? fn() : infoModal(title, fn); }); return el; };
+const infoModal = (title, text) => modal((close) => [h('h2', {}, title), h('p', {}, text), h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => close(null) }, 'Понятно'))]);
+const MON_INFO = {
+  'Память занята': 'Сколько оперативной памяти сервера занято сейчас. Зелёный — до 90%, жёлтый — 90–95%, красный — больше 95%: сервер может начать тормозить.',
+  'Диск занят': 'Сколько места на диске сервера занято. Зелёный — до 85%, жёлтый — 85–95%, красный — больше 95%: новые файлы и копии могут не записаться.',
+  'Состояние': 'Отвечает ли база данных на запросы сервера. Если не отвечает, приложение и панель не работают.',
+  'Ошибки сервера (5xx)': 'Сбои на стороне сервера за последний час. Ноль — всё в порядке.',
+  'Ошибки запросов (4xx)': 'Запросы, которые сервер отклонил: не найдено, нет доступа, неверные данные. Немного таких ошибок — обычное дело.',
+  'Отклонено по частоте': 'Запросы, отклонённые защитой от слишком частых обращений. Ноль — никто не перегружает сервер.',
+  'Неудачных входов за час': 'Попытки входа с неверным паролем или ключом за последний час. Ноль — посторонних попыток не было.',
+  'Отказов в доступе за час': 'Попытки открыть то, на что нет прав, за последний час. Ноль — всё в порядке.',
+  'Возраст': 'Сколько часов прошло с последней резервной копии. Копия делается каждую ночь; больше 36 часов — повод проверить.',
+  'Копия в S3': 'Когда последняя копия ушла во внешнее хранилище S3. Зелёный — недавно, жёлтый — больше 36 часов назад, красный — отправка не удалась.',
+  'Последний откат': 'Когда базу последний раз откатывали к резервной копии. Красный — откат не удался, база осталась прежней.',
+};
+// Отчёт по проблемному счётчику: список событий за последний час.
+async function monReport(title, load) {
+  const list = h('div', { class: 'list rep-list' }, h('p', { class: 'muted' }, 'Загружаю…'));
+  modal((close) => [h('h2', {}, title), list, h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => close(null) }, 'Закрыть'))]);
+  try {
+    const rows = await load();
+    list.replaceChildren(...(rows.length ? rows.map((r) => h('div', { class: 'rep-row' }, h('div', { class: 'row sp' }, h('b', {}, r.title), h('span', { class: 'muted' }, fmt(r.at))), r.sub ? h('div', { class: 'muted' }, r.sub) : null))
+      : [h('p', { class: 'muted' }, 'За последний час событий нет.')]));
+  } catch (e) { list.replaceChildren(h('p', { class: 'muted' }, e.message)); }
+}
+const reqReport = (title, test) => () => monReport(title, async () => (await api('GET', '/monitor/errors')).items.filter((x) => test(x.status)).map((x) => ({ title: `${x.status} · ${x.method}`, sub: x.route, at: x.at })));
+const secReport = (title, kind) => () => monReport(title, async () => (await api('GET', '/security/events?kind=' + kind + '&limit=100'))
+  .filter((r) => Date.now() - Date.parse(r.ts) < 3600e3).map((r) => ({ title: ACTION_RU[r.action] || r.action, sub: [r.actor_role ? (ROLE_RU[r.actor_role] || r.actor_role) : '', r.ip ? 'IP ' + r.ip : '', r.reason || ''].filter(Boolean).join(' · '), at: r.ts })));
 const pctKind = (p, warn = 85, crit = 95) => (p >= crit ? 'red' : p >= warn ? 'gold' : 'green');
 function bars(rows, key, color) {
   const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), mx = Math.max(1, ...rows.map((x) => x[key])), w = 280 / rows.length;
@@ -2260,14 +2294,14 @@ const shortAt = (iso) => { const d = new Date(iso), n = new Date(); return d.toD
 function srvTile(m, skip) {
   const own = m.alerts.filter((a) => !skip.has(a.code)), sv = m.server, hist = sv.history || [];
   const st = own.some((a) => a.level === 'crit') ? ['Сбой', 'red'] : own.some((a) => a.level === 'warn') ? ['Замечания', 'gold'] : ['Активен', 'green'];
-  return h('div', { class: 'card mon-tile' }, h('div', { class: 'mon-tile-head' }, h('h2', {}, 'Сервер'), pill(st[0], st[1])),
+  return h('div', { class: 'card mon-tile' }, h('div', { class: 'mon-tile-head' }, h('h2', {}, 'Сервер'), tapInfo(pill(st[0], st[1]), 'Сервер', own.length ? own.map((a) => a.text).join(' ') : 'Сервер работает без замечаний. График — нагрузка процессора за последний час, обновляется раз в минуту.')),
     hist.length > 1 ? lineChart(hist, 'load', '#0D8AF7') : h('div', { class: 'mon-empty muted' }, 'Собираю данные…'),
     h('div', { class: 'mon-tile-foot' }, h('span', { class: 'muted' }, 'Нагрузка'), h('b', {}, String(sv.load[0]))));
 }
 function s3Tile(bk) {
   const s3 = bk?.s3, hist = s3?.history || [];
   const st = !s3 ? ['Не подключено', ''] : !s3.ok ? ['Ошибка', 'red'] : s3.ageHours > 36 ? ['Устарело', 'gold'] : ['Активно', 'green'];
-  return h('div', { class: 'card mon-tile' }, h('div', { class: 'mon-tile-head' }, h('h2', {}, 'S3'), pill(st[0], st[1])),
+  return h('div', { class: 'card mon-tile' }, h('div', { class: 'mon-tile-head' }, h('h2', {}, 'S3'), tapInfo(pill(st[0], st[1]), 'Хранилище S3', !s3 ? 'Внешнее хранилище для резервных копий не подключено.' : !s3.ok ? 'Последняя копия не отправилась в S3: ' + (s3.error || 'причина неизвестна') + '.' : s3.ageHours > 36 ? 'Копия не отправлялась в S3 больше 36 часов.' : 'Копии отправляются в S3 после каждой резервной копии. Столбики — размер последних отправок, красный — неудачная.')),
     hist.length ? s3Bars(hist) : h('div', { class: 'mon-empty muted' }, s3 ? 'График появится после следующей копии' : 'Хранилище не подключено'),
     h('div', { class: 'mon-tile-foot' }, h('span', { class: 'muted' }, 'Последняя'), h('b', {}, s3?.at ? shortAt(s3.at) : '—')));
 }
@@ -2404,7 +2438,7 @@ async function pgMonitor(el) {
           btn.disabled = false;
         } }, icon('download', 16), 'Скачать');
         return h('div', { class: 'bk-row' }, h('span', { class: 'bk-text' }, h('b', {}, fmt(b.at)), h('small', {}, fmtBytes(b.size))),
-          h('button', { class: 'btn sm bk-dl bk-rb', onclick: () => rollbackTo(b) }, icon('hist', 16), 'Откатить'), btn);
+          h('button', { class: 'btn sm bk-dl bk-rb', onclick: () => rollbackTo(b) }, icon('hist', 16), 'Откат'), btn);
       })) : null);
   };
   loadBk();
@@ -2427,14 +2461,17 @@ async function pgMonitor(el) {
         kv('Состояние', db.ok ? 'Отвечает' : 'Не отвечает', db.ok ? 'green' : 'red'),
         db.ok ? [kv('Время ответа', db.latencyMs + ' мс'), kv('Размер', fmtBytes(db.sizeBytes)), kv('Подключения', `${db.connections} из ${db.maxConnections}`), kv('Пул службы', `занято ${db.pool.total - db.pool.idle} из ${db.pool.total}, в очереди ${db.pool.waiting}`)] : null)),
       h('div', { class: 'card' }, h('h2', {}, 'Запросы за последний час'), h('div', { class: 'list' },
-        kv('Всего', String(t.requests)), kv('Ошибки сервера (5xx)', String(t.serverErrors), t.serverErrors ? 'red' : 'green'), kv('Ошибки запросов (4xx)', String(t.clientErrors)),
-        kv('Отклонено по частоте', String(t.rateLimited)), kv('Среднее время ответа', t.avgMs + ' мс')),
+        kv('Всего', String(t.requests)),
+        kv('Ошибки сервера (5xx)', String(t.serverErrors), t.serverErrors ? 'red' : 'green', t.serverErrors ? reqReport('Ошибки сервера за час', (c) => c >= 500) : undefined),
+        kv('Ошибки запросов (4xx)', String(t.clientErrors), '', t.clientErrors ? reqReport('Ошибки запросов за час', (c) => c >= 400 && c < 500 && c !== 429) : undefined),
+        kv('Отклонено по частоте', String(t.rateLimited), t.rateLimited ? 'red' : 'green', t.rateLimited ? reqReport('Отклонено по частоте за час', (c) => c === 429) : undefined), kv('Среднее время ответа', t.avgMs + ' мс')),
         h('div', { class: 'chart' }, h('div', { class: 'muted' }, 'Запросов по минутам'), bars(t.series, 'n', '#0D8AF7')),
         h('div', { class: 'chart' }, h('div', { class: 'muted' }, 'Ошибок сервера по минутам'), bars(t.series, 'e5', '#E70D0D')),
         h('p', { class: 'muted' }, 'Счётчики считаются в памяти службы и обнуляются при перезапуске.')),
       h('div', { class: 'card' }, h('h2', {}, 'Активность и безопасность'), h('div', { class: 'list' },
         kv('Сеансов панели', String(ac.panelSessions ?? '0')), kv('Сеансов приложения', String(ac.appSessions ?? '0')),
-        kv('Неудачных входов за час', String(ac.failedLogins1h ?? '0'), ac.failedLogins1h ? 'gold' : 'green'), kv('Отказов в доступе за час', String(ac.denied1h ?? '0'), ac.denied1h ? 'gold' : 'green')),
+        kv('Неудачных входов за час', String(ac.failedLogins1h ?? '0'), ac.failedLogins1h ? 'red' : 'green', ac.failedLogins1h ? secReport('Неудачные входы за час', 'login_failed') : undefined),
+        kv('Отказов в доступе за час', String(ac.denied1h ?? '0'), ac.denied1h ? 'red' : 'green', ac.denied1h ? secReport('Отказы в доступе за час', 'denied') : undefined)),
         h('button', { class: 'btn sm', style: 'margin-top:10px', onclick: () => go('seclog') }, 'Открыть журнал безопасности')),
       h('div', { class: 'card' }, h('h2', {}, 'Резервные копии'), bk && bk.name ? h('div', { class: 'list' }, kv('Последняя', fmt(bk.at)), kv('Возраст', Math.round(bk.ageHours) + ' ч', bk.ageHours > 36 ? 'gold' : 'green'), kv('Размер', fmtBytes(bk.size)),
           kv('Копия в S3', !bk.s3 ? 'Не подключено' : bk.s3.ok ? fmt(bk.s3.at) : 'Ошибка', bk.s3 ? (bk.s3.ok ? (bk.s3.ageHours > 36 ? 'gold' : 'green') : 'red') : null),

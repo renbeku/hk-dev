@@ -141,4 +141,6 @@ export default async function (app) {
   const timer = setInterval(sampleLoad, 60_000); timer.unref();
   app.addHook('onClose', async () => clearInterval(timer));
   app.get('/panel/monitor', { preHandler: app.panel({ owner: true }) }, async () => monitorSnapshot(app));
+  // Отчёт по нажатию на счётчик: последние ошибки запросов за час (без данных пользователей).
+  app.get('/panel/monitor/errors', { preHandler: app.panel({ owner: true }) }, async () => ({ items: app.metrics.recentErrors(60).slice(0, 50) }));
 }

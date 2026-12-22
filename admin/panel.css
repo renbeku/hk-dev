@@ -1175,7 +1175,21 @@ html:not(#_h1):not(#_h2) .mon-tile-foot b { overflow:hidden; text-overflow:ellip
 html:not(#_h1):not(#_h2) .mon-upd { margin:2px 4px 12px; font-size:13px; }
 
 /* Резервные копии в S3: кнопка «Откатить» рядом со «Скачать», ключ для отката */
-html:not(#_h1):not(#_h2) .bk-row { flex-wrap:wrap; }
-html:not(#_h1):not(#_h2) .bk-s3 .bk-text { flex:1 0 100%; flex-direction:row; align-items:baseline; justify-content:space-between; }
-html:not(#_h1):not(#_h2) .bk-s3 .bk-row .bk-dl { flex:1; justify-content:center; }
 html:not(#_h1):not(#_h2) textarea.rb-key { font-family:ui-monospace, Menlo, monospace; font-size:12px; }
+
+/* Копии в S3: «Откат» (красный текст) рядом со «Скачать» (синие) в одной строке */
+html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6):not(#_r7):not(#_r8):not(#_r9) .bk-s3 .bk-row { gap:8px; }
+html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6):not(#_r7):not(#_r8):not(#_r9) .bk-s3 .bk-dl { flex:none; padding-inline:12px; gap:5px; border-color:transparent; color:#0D8AF7; background:transparent; }
+html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6):not(#_r7):not(#_r8):not(#_r9) .bk-s3 .bk-dl.bk-rb { color:#E70D0D; }
+html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6):not(#_r7):not(#_r8):not(#_r9) .bk-s3 .bk-dl svg { color:currentColor; stroke:currentColor; }
+html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6):not(#_r7):not(#_r8):not(#_r9) .bk-s3 .bk-text b { font-size:15px; }
+@media (min-width:400px) { html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6):not(#_r7):not(#_r8):not(#_r9) .bk-s3 .bk-text b { white-space:nowrap; } }
+
+/* Значки с коротким значением (0, 2, 15) — ровный круг */
+html:not(#_q1):not(#_q2):not(#_q3):not(#_q4):not(#_q5):not(#_q6):not(#_q7):not(#_q8):not(#_q9) .status.round { display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; min-width:30px; padding:0; border-radius:50%; letter-spacing:0; line-height:1; box-sizing:border-box; flex:none; }
+
+/* Значки, которые можно нажать (отчёт или пояснение), и строки отчёта */
+html:not(#_q1):not(#_q2) .status.tap { cursor:pointer; -webkit-tap-highlight-color:transparent; }
+html:not(#_q1):not(#_q2) .status.tap:active { transform:scale(.94); }
+html:not(#_q1):not(#_q2) .rep-row { display:flex; flex-direction:column; gap:2px; padding:8px 0; border-top:1px solid var(--stroke); }
+html:not(#_q1):not(#_q2) .rep-row:first-child { border-top:0; }
