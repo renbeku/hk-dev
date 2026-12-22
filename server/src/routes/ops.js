@@ -128,7 +128,7 @@ export default async function (app) {
   // Профиль так, как его видят участники (для владельца — даже если страница ещё не опубликована).
   app.get('/accounts/:id/card', { preHandler: owner(), schema: { params: idParams } }, async (req) => {
     const u = (await db.query(
-      `SELECT u.id, u.role, u.status, u.display_name AS name, u.city, u.created_at, p.kind, p.nick, p.published, p.verified, p.celebrity, coalesce(p.specialty, '') AS specialty,
+      `SELECT u.id, u.role, u.status, u.display_name AS name, u.city, u.created_at, u.login, u.last_seen_at, u.phone_mask, u.email_mask, u.birth, u.sex, p.kind, p.nick, p.published, p.verified, p.celebrity, coalesce(p.specialty, '') AS specialty,
               p.bio, p.experience_years, p.address, p.public_phone, p.hours, p.languages,
               CASE WHEN u.role IN ('doctor','clinic') THEN coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = u.id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') END AS plan,
               (SELECT round(avg(rating)::numeric, 1) FROM reviews r WHERE r.profile_id = u.id AND r.status = 'published') AS rating,
@@ -137,8 +137,12 @@ export default async function (app) {
               (SELECT count(*)::int FROM push_subscriptions ps WHERE ps.user_id = u.id) AS devices
          FROM users u LEFT JOIN profiles p ON p.user_id = u.id WHERE u.id = $1 AND u.role IN ('patient','doctor','clinic')`, [req.params.id])).rows[0];
     if (!u) throw new HttpError(404, 'not_found');
-    const { avatar_id, rating, ...rest } = u;
-    return { ...rest, rating: rating ? Number(rating) : null, avatar: avatar_id ? `/accounts/media/${avatar_id}` : null };
+    const { avatar_id, rating, birth, ...rest } = u;
+    // Служебное для владельца: активные сеансы приложения — когда вошёл, когда был, IP и устройство (последние 10).
+    const sessions = (await db.query(
+      `SELECT created_at, last_seen_at, ip, user_agent FROM sessions WHERE user_id = $1 AND kind = 'app' AND revoked_at IS NULL AND expires_at > now()
+        ORDER BY last_seen_at DESC LIMIT 10`, [req.params.id])).rows;
+    return { ...rest, birth: birth ? new Date(birth).toISOString().slice(0, 10) : null, sessions, rating: rating ? Number(rating) : null, avatar: avatar_id ? `/accounts/media/${avatar_id}` : null };
   });
   app.get('/accounts/media/:id', { preHandler: owner(), schema: { params: idParams } }, async (req, reply) => {
     const m = (await db.query(`SELECT mime, data FROM profile_media WHERE id = $1 AND kind = 'avatar'`, [req.params.id])).rows[0];

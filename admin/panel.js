@@ -804,6 +804,31 @@ async function editAccountData(a) {
   return !!(await act(() => api('POST', `/accounts/${a.id}/edit`, { ...v, reason }), 'Данные изменены'));
 }
 
+// Служебное в карточке (видит только владелец): ник, ID, статус, когда был в сети, маски контактов, активные сеансы с IP и устройством.
+const deviceName = (ua) => {
+  ua = String(ua || '');
+  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac OS X/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : '';
+  const br = /EdgA?\//.test(ua) ? 'Edge' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /FxiOS|Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : '';
+  return [os, br].filter(Boolean).join(' · ') || 'Неизвестное устройство';
+};
+function serviceInfo(p, info) {
+  const STATUS = { active: 'Активен', pending: 'На проверке', suspended: 'Заблокирован', deleted: 'Удалён' };
+  const ago = (t) => { if (!t) return ''; const m = Math.round((Date.now() - new Date(t)) / 60000); return m < 2 ? 'сейчас в сети' : m < 60 ? `${m} мин назад` : fmt(t); };
+  const copy = (v) => h('button', { class: 'pv-copy', title: 'Скопировать', 'aria-label': 'Скопировать', onclick: () => navigator.clipboard?.writeText(v).then(() => toast('Скопировано'), () => {}) }, v);
+  const sess = p.sessions || [];
+  return h('div', { class: 'pv-service' }, h('small', { class: 'muted' }, 'Служебное'),
+    h('div', { class: 'pv-info' },
+      p.login ? h('div', { class: 'pv-row' }, h('small', {}, 'Ник'), copy('@' + p.login)) : null,
+      h('div', { class: 'pv-row' }, h('small', {}, 'ID'), copy(p.id)),
+      info('Статус', STATUS[p.status] || p.status), info('Был в сети', ago(p.last_seen_at)),
+      info('Телефон', p.phone_mask), info('Почта', p.email_mask), info('Дата рождения', p.birth ? p.birth.split('-').reverse().join('.') : ''), info('Пол', p.sex),
+      info('Устройств с уведомлениями', p.devices ? String(p.devices) : '')),
+    h('small', { class: 'muted' }, sess.length ? `Активные входы: ${sess.length}` : 'Активных входов нет'),
+    sess.length ? h('div', { class: 'pv-sess' }, sess.map((x) => h('div', { class: 'pv-row' },
+      h('div', {}, h('span', {}, deviceName(x.user_agent)), h('small', { class: 'muted' }, ago(x.last_seen_at) === 'сейчас в сети' ? `вход ${fmt(x.created_at)} · сейчас в сети` : `вход ${fmt(x.created_at)} · был ${ago(x.last_seen_at)}`)),
+      x.ip ? h('span', { class: 'pv-ip' }, copy(x.ip)) : h('span', { class: 'muted' }, '—')))) : null);
+}
+
 // ---- Профиль глазами участников + написать или позвонить от имени HealKap (только владелец) ----
 async function profileView(a, reloadList) {
   const p = await act(() => api('GET', `/accounts/${a.id}/card`)); if (!p) return;
@@ -821,6 +846,7 @@ async function profileView(a, reloadList) {
     p.bio ? h('p', { class: 'pv-bio' }, p.bio) : null,
     h('div', { class: 'pv-info' }, info('Тариф', p.plan ? PLAN_BADGE[p.plan] || p.plan : ''), info('Адрес', p.address), info('Телефон', p.public_phone), info('Часы работы', p.hours),
       info('Языки', (p.languages || []).join(', ')), info('Страница', p.nick && p.published ? `${location.host}/${p.nick}` : ''), info('На платформе с', fmt(p.created_at))),
+    own(state.me) ? serviceInfo(p, info) : null,
     own(state.me) ? h('div', { class: 'pv-acts-wrap' }, h('small', { class: 'muted' }, active ? 'От имени HealKap' : 'Недоступно: аккаунт не активен'),
       h('div', { class: 'pv-acts' }, [['msg', 'Написать', () => writeAsHK(p)], ['phone', 'Позвонить', () => callAsHK(p, false)], ['video', 'Видео', () => callAsHK(p, true)]].map(([ic, t, fn]) =>
         h('button', { class: 'pv-act', disabled: !active, onclick: () => { close(true); fn(); } }, h('span', { class: 'pv-act-ico' }, icon(ic, 24)), h('span', {}, t))))) : null,

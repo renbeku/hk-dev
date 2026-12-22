@@ -1220,3 +1220,14 @@ nav.tabs.side-acts { display:none; }
   html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) .shell > .side > nav.tabs::before,
   html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) .shell > .side > nav.tabs::after { display:none; }
 }
+
+/* Карточка аккаунта: «Служебное» (только владелец) — ник, ID, сеансы с IP. Значения копируются касанием. */
+.pv-service { margin-top:16px; }
+.pv-service .pv-row { align-items:center; }
+.pv-copy { border:0; background:none; padding:0; color:#fff; font:inherit; text-align:right; cursor:pointer; overflow-wrap:anywhere; min-width:0; }
+.pv-copy:active { opacity:.6; }
+.pv-sess { display:flex; flex-direction:column; gap:10px; margin:8px 0; }
+.pv-sess .pv-row > div { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.pv-sess .pv-row > div > span { text-align:left; }
+.pv-sess .pv-row > div { flex:1; }
+.pv-ip, .pv-ip .pv-copy { flex:none; white-space:nowrap; overflow-wrap:normal; }
