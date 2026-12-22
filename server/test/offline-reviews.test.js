@@ -76,3 +76,14 @@ test('документы, загруженные до шифрования, ши
   assert.equal(openStr(app.cfg.fileKey, row.name, 'review_doc_name|' + id), 'old.pdf');
   assert.throws(() => openBuf(app.cfg.fileKey, row.data, 'review_doc|00000000-0000-0000-0000-000000000000'), 'шифротекст привязан к своей строке');
 });
+
+test('документы к отзывам стираются через 24 месяца после отправки', async () => {
+  const { purgeOldReviewDocs } = await import('../src/routes/reviews.js');
+  const ins = (age) => db.query(`INSERT INTO review_docs(owner_id, name, mime, size, data, created_at) VALUES($1,'x.pdf','application/pdf',$2,$3, now() - $4::interval) RETURNING id`, [ID.doc, PDF.length, PDF, age]).then((r) => r.rows[0].id);
+  const old = await ins('24 months 1 day'), fresh = await ins('23 months');
+  assert.ok(await purgeOldReviewDocs(db) >= 1);
+  assert.equal((await db.query('SELECT count(*)::int n FROM review_docs WHERE id = $1', [old])).rows[0].n, 0, 'старый стёрт');
+  assert.equal((await db.query('SELECT count(*)::int n FROM review_docs WHERE id = $1', [fresh])).rows[0].n, 1, 'свежий остался');
+  assert.equal((await db.query(`SELECT count(*)::int n FROM audit_log WHERE action = 'review.docs_purge_auto'`)).rows[0].n, 1);
+  assert.equal(await purgeOldReviewDocs(db), 0);
+});
