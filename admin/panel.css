@@ -1156,3 +1156,8 @@ html:not(#_h1):not(#_h2):not(#_h3):not(.panel-photo) header.top { background:var
 html.panel-photo:not(#_h1):not(#_h2):not(#_h3) header.top { position:relative; }
 /* боковое меню на широком экране: список вкладок без своей чёрной подложки, фон — как у блока меню */
 html:not(#_h1):not(#_h2):not(#_h3):not(#_h4):not(#_h5):not(#_h6) .shell > .side nav.tabs { background:transparent !important; }
+
+/* Резервные копии в S3 («Мониторинг»): заголовок списка */
+html:not(#_h1):not(#_h2) .bk-s3 { display:flex; flex-direction:column; gap:6px; }
+html:not(#_h1):not(#_h2) .bk-s3-head { display:flex; align-items:baseline; justify-content:space-between; gap:10px; padding-top:10px; border-top:1px solid var(--stroke); font-weight:700; font-size:15px; }
+html:not(#_h1):not(#_h2) .bk-s3-head small { font-weight:400; font-size:13px; color:var(--muted, rgba(255,255,255,.6)); }

@@ -28,7 +28,7 @@
   g — скачать файл {"token","path"}                → h {"size","name"}, куски G, конец g
   b — резервные копии {"op":list|run|get,"name"}   → b JSON (get: как g, только из папки копий)
 """
-import asyncio, base64, fcntl, hashlib, hmac, json, os, pty, pwd, grp, secrets, shutil, signal, socket, stat, struct, sys, termios, time
+import asyncio, base64, fcntl, hashlib, hmac, json, os, pty, pwd, grp, re, secrets, shutil, signal, socket, stat, struct, sys, termios, time
 
 SOCK = os.environ.get('HK_CONSOLE_SOCKET', '/run/healkap-console/console.sock')
 ALLOW_USER = os.environ.get('HK_CONSOLE_ALLOW_USER', 'healkap')
@@ -39,6 +39,7 @@ DETACHED = int(os.environ.get('HK_CONSOLE_DETACHED', '600'))  # без подк�
 MAX_SESSIONS = 3
 BACKUP_DIR = os.environ.get('HK_CONSOLE_BACKUP_DIR', '/var/backups/healkap')
 BACKUP_CMD = os.environ.get('HK_CONSOLE_BACKUP_CMD', 'systemctl start healkap-backup.service').split()
+S3_CMD = os.environ.get('HK_CONSOLE_S3_CMD', '/usr/local/bin/healkap-s3')   # list-json | get <имя> <куда>
 TOTP_FILE = os.environ.get('HK_CONSOLE_TOTP_FILE', '/etc/healkap/console-totp')
 TOTP_PERIOD = int(os.environ.get('HK_CONSOLE_TOTP_PERIOD', '30'))   # меняется только в тестах
 READ_MAX = 2 * 1024 * 1024        # открыть в редакторе
@@ -339,6 +340,41 @@ async def run_backup():
     return {'ok': p.returncode == 0, 'code': p.returncode, 'output': out.decode('utf-8', 'replace')[-2000:], 'backups': backups()[:5]}
 
 
+S3_NAME = re.compile(r'^healkap-backup-[0-9A-Za-z_.-]+\.tar\.gz\.enc$')
+
+
+async def s3_cmd(*args, timeout=60):
+    if not os.path.exists(S3_CMD):
+        return 1, 'no_s3_cmd'
+    p = await asyncio.create_subprocess_exec(S3_CMD, *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+    try:
+        out, _ = await asyncio.wait_for(p.communicate(), timeout)
+    except asyncio.TimeoutError:
+        p.kill(); return 1, 'timeout'
+    return p.returncode, out.decode('utf-8', 'replace')
+
+
+async def s3_list():
+    code, out = await s3_cmd('list-json')
+    if code != 0:
+        return {'enabled': True, 'error': out.strip().splitlines()[-1][:300] if out.strip() else 'failed'}
+    try:
+        return json.loads(out.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return {'enabled': True, 'error': 'bad_output'}
+
+
+async def s3_get(name):
+    """Скачать копию из S3 в папку копий: оттуда её отдаёт обычная кнопка «Скачать»."""
+    if not S3_NAME.match(name):
+        return {'error': 'bad_name'}
+    if not any(b['name'] == name for b in backups()):
+        code, out = await s3_cmd('get', name, os.path.join(BACKUP_DIR, name), timeout=900)
+        if code != 0:
+            return {'error': 's3_failed', 'message': out.strip().splitlines()[-1][:300] if out.strip() else ''}
+    return {'ok': True, 'name': name}
+
+
 def peer_uid(writer):
     sock = writer.get_extra_info('socket')
     return struct.unpack('3i', sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize('3i')))[1]
@@ -417,6 +453,10 @@ async def handle(reader, writer):
                         writer.write(jframe('b', {'error': 'not_found'}))
                     else:
                         await send_file(writer, os.path.join(BACKUP_DIR, n))
+                elif op == 's3list':
+                    writer.write(jframe('b', await s3_list()))
+                elif op == 's3get':
+                    writer.write(jframe('b', await s3_get(str(o.get('name') or ''))))
                 else:
                     writer.write(jframe('b', {'backups': backups()}))
             elif k == 'k':

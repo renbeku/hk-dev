@@ -267,7 +267,8 @@ case "${1:-}" in
       run list
     else rm -f "$F.new"; echo "Ничего не сохранено: проверьте данные и повторите healkap-s3 setup"; exit 1; fi ;;
   check|list) run "$1" ;;
-  get) run get "${2:-}" ;;
+  list-json) [ -f "$F" ] || { echo '{"enabled":false}'; exit 0; }; run list --json ;;   # для панели
+  get) run get "${2:-}" ${3:+"$3"} ;;
   off) rm -f "$F" "${HK_BACKUP_DIR:-/var/backups/healkap}/s3-status.json"; echo "Отправка копий в S3 выключена. Копии в самом хранилище остались." ;;
   *) echo "healkap-s3 setup — подключить хранилище;  check — проверить;  list — копии в S3;  get [имя] — скачать (без имени — свежую) в /root;  off — выключить" ;;
 esac
