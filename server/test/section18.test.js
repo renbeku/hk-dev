@@ -36,6 +36,13 @@ test('мониторинг: только владелец, есть сервер
   assert.ok(m.alerts.some((a) => a.code === 'test_sms' && a.level === 'crit'), 'тестовый SMS-код в боевом режиме опасен');
   assert.ok(m.alerts.some((a) => a.code === 'backup_unknown'), 'папка копий не задана');
   assert.ok(!JSON.stringify(m).includes('phone'), 'личных данных в мониторинге нет');
+  // Отчёт по нажатию на счётчик ошибок: последние ошибки с шаблоном адреса, без параметров.
+  assert.equal((await S.admin.get('/api/panel/monitor/errors')).status, 403);
+  await S.owner.get('/api/panel/accounts/00000000-0000-0000-0000-000000000000?secret=1');
+  const e = (await S.owner.get('/api/panel/monitor/errors')).json.items;
+  assert.ok(e.some((x) => x.status === 403 && x.route === '/api/panel/monitor/errors'), 'отказ админу попал в отчёт');
+  assert.ok(!JSON.stringify(e).includes('secret=1') && !JSON.stringify(e).includes('00000000-0000'), 'в отчёте только шаблон адреса');
+  assert.equal(m.server.history.length >= 1, true);
 });
 
 test('журнал безопасности: только владелец, виды событий, адреса, выгрузка в CSV', async () => {
