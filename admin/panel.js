@@ -844,7 +844,9 @@ function serviceInfo(p, info) {
       p.login ? copyRow('Ник', '@' + p.login) : null,
       copyRow('ID', p.id, p.id.slice(0, 8) + '…' + p.id.slice(-4)),
       info('Статус', STATUS[p.status] || p.status), info('Был в сети', ago(p.last_seen_at)),
-      info('Телефон', p.phone_mask), info('Почта', p.email_mask), info('Дата рождения', p.birth ? p.birth.split('-').reverse().join('.') : ''), info('Пол', p.sex),
+      // телефон указывают только медцентры; почта целиком, касание копирует
+      p.role === 'clinic' ? info('Телефон', p.phone_mask) : null, p.email ? copyRow('Почта', p.email) : info('Почта', p.email_mask),
+      info('Дата рождения', p.birth ? p.birth.split('-').reverse().join('.') : ''), info('Пол', p.sex),
       info('Устройств с уведомлениями', p.devices ? String(p.devices) : '')),
     h('div', { class: 'pv-cap' }, sess.length ? `Активные входы: ${sess.length}` : 'Активных входов нет'),
     // вход: значок устройства, название, ниже IP и когда был; касание копирует IP

@@ -88,6 +88,7 @@ test('карточка профиля и звонок от HealKap', async () =>
   // служебное для владельца: ник, маски контактов, активные сеансы с IP и устройством
   assert.ok(card.json.login); assert.ok('phone_mask' in card.json && 'email_mask' in card.json && 'last_seen_at' in card.json);
   assert.ok(card.json.sessions.length >= 1); assert.ok('ip' in card.json.sessions[0] && 'user_agent' in card.json.sessions[0]);
+  assert.match(card.json.email, /^del\d*@example\.com$/);   // почта целиком — только в карточке владельца
 
   assert.deepEqual((await p.c.get('/api/app/hk/call')).json, {}, 'звонков нет');
   assert.equal((await owner.post('/api/panel/hk/calls', { userId: p.id, offer: 'не sdp' })).status, 400);

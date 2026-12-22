@@ -1,7 +1,7 @@
 // Публичные эндпоинты и эндпоинты приложения (сеанс приложения, не панели).
 import { scrypt as scryptCb, randomBytes, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { hmac, encrypt, safeEqual, sha256, newToken } from '../crypto.js';
+import { hmac, encrypt, safeEqual, sha256, newToken, sealServer } from '../crypto.js';
 import QRCode from 'qrcode';
 import { newSecret, checkTotp, otpauthUri, sealSecret, openSecret, newBackupCodes, backupHash, normBackup } from '../totp.js';
 import { audit, tx, HttpError, createSession , maskPhone, maskEmail, PHONE_PATTERN } from '../lib.js';
@@ -128,7 +128,7 @@ export default async function (app) {
         const role = 'patient';
         const em = req.body.email ? req.body.email.trim().toLowerCase() : null;
         u = await tx(db, async (q) => {
-          const r = (await q.query(`INSERT INTO users(role, display_name, phone_hash, phone_enc, email_hash, email_enc, city, phone_mask, email_mask) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id, status`, [role, req.body.name || '', ph, encrypt(req.body.phone, cfg.encPublicKey, 'users.phone'), em ? hmac(cfg.hmacKey, 'email:' + em) : null, em ? encrypt(em, cfg.encPublicKey, 'users.email') : null, (req.body.city || '').trim(), maskPhone(req.body.phone), maskEmail(em)])).rows[0];
+          const r = (await q.query(`INSERT INTO users(role, display_name, phone_hash, phone_enc, email_hash, email_enc, city, phone_mask, email_mask, email_owner_enc) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id, status`, [role, req.body.name || '', ph, encrypt(req.body.phone, cfg.encPublicKey, 'users.phone'), em ? hmac(cfg.hmacKey, 'email:' + em) : null, em ? encrypt(em, cfg.encPublicKey, 'users.email') : null, (req.body.city || '').trim(), maskPhone(req.body.phone), maskEmail(em), em ? sealServer(em, cfg.hmacKey, 'users.email') : null])).rows[0];
           return r;
         });
       }
@@ -218,10 +218,10 @@ export default async function (app) {
       if ((await q.query('SELECT 1 FROM users WHERE email_hash = $1', [eh])).rows[0]) throw new HttpError(409, 'email_taken');
       const name = role === 'clinic' ? b.clinicName.trim() : [b.last, b.first, b.mid].filter(Boolean).join(' ');
       const r = (await q.query(
-        `INSERT INTO users(role, status, display_name, login, pw_hash, birth, sex, city, email_hash, email_enc, email_mask)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING ${ME_COLS}`,
+        `INSERT INTO users(role, status, display_name, login, pw_hash, birth, sex, city, email_hash, email_enc, email_mask, email_owner_enc)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING ${ME_COLS}`,
         [role, pro ? 'pending' : 'active', name, b.login, pwHash, role !== 'clinic' ? b.birth : null, role === 'patient' ? b.sex : null, b.city.trim(),
-          eh, encrypt(em, cfg.encPublicKey, 'users.email'), maskEmail(em)])).rows[0];
+          eh, encrypt(em, cfg.encPublicKey, 'users.email'), maskEmail(em), sealServer(em, cfg.hmacKey, 'users.email')])).rows[0];
       if (pro) {
         // «О себе» из анкеты сразу становится описанием в профиле; лицензия только для модератора.
         // Телефон медцентра сразу становится номером для связи на его странице (видна после одобрения).

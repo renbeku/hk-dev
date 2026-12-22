@@ -2,7 +2,7 @@
 // Все права проверяются на сервере при каждом запросе (app.panel). Содержимого приёмов, чатов и файлов здесь нет.
 import { audit, tx, HttpError, ADMIN_PERMISSIONS, revokeUserSessions, validateReason, personSearch, maskEmail, PHONE_PATTERN } from '../lib.js';
 import { requireConfirm } from '../guards.js';
-import { hmac, encrypt } from '../crypto.js';
+import { hmac, encrypt, sealServer, openServer } from '../crypto.js';
 import { purgeUser } from '../purge.js';
 import { notify } from '../notify.js';
 
@@ -49,7 +49,7 @@ export default async function (app) {
       if (req.body.phone && req.body.role !== 'clinic') throw new HttpError(400, 'phone_clinic_only');
       const em = req.body.email.trim().toLowerCase();
       if ((await q.query('SELECT 1 FROM users WHERE email_hash = $1', [hmac(cfg.hmacKey, 'email:' + em)])).rowCount) throw new HttpError(409, 'email_taken');
-      const u = (await q.query('INSERT INTO users(role, display_name, email_hash, email_enc, city, email_mask) VALUES($1,$2,$3,$4,$5,$6) RETURNING id', [req.body.role, req.body.name, hmac(cfg.hmacKey, 'email:' + em), encrypt(em, cfg.encPublicKey, 'users.email'), (req.body.city || '').trim(), maskEmail(em)])).rows[0];
+      const u = (await q.query('INSERT INTO users(role, display_name, email_hash, email_enc, city, email_mask, email_owner_enc) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id', [req.body.role, req.body.name, hmac(cfg.hmacKey, 'email:' + em), encrypt(em, cfg.encPublicKey, 'users.email'), (req.body.city || '').trim(), maskEmail(em), sealServer(em, cfg.hmacKey, 'users.email')])).rows[0];
       if (req.body.role !== 'patient') await q.query('INSERT INTO profiles(user_id, kind, specialty, public_phone) VALUES($1,$2,$3,$4)', [u.id, req.body.role, req.body.specialty || '', req.body.role === 'clinic' ? req.body.phone || '' : '']);
       await audit(q, { req, action: 'account.create', targetType: 'user', targetId: u.id, after: { role: req.body.role, name: req.body.name }, reason });
       return { id: u.id };
@@ -128,7 +128,7 @@ export default async function (app) {
   // Профиль так, как его видят участники (для владельца — даже если страница ещё не опубликована).
   app.get('/accounts/:id/card', { preHandler: owner(), schema: { params: idParams } }, async (req) => {
     const u = (await db.query(
-      `SELECT u.id, u.role, u.status, u.display_name AS name, u.city, u.created_at, u.login, u.last_seen_at, u.phone_mask, u.email_mask, u.birth, u.sex, p.kind, p.nick, p.published, p.verified, p.celebrity, coalesce(p.specialty, '') AS specialty,
+      `SELECT u.id, u.role, u.status, u.display_name AS name, u.city, u.created_at, u.login, u.last_seen_at, u.phone_mask, u.email_mask, u.email_owner_enc, (SELECT rr.data->>'email' FROM registration_requests rr WHERE rr.user_id = u.id) AS reg_email, u.birth, u.sex, p.kind, p.nick, p.published, p.verified, p.celebrity, coalesce(p.specialty, '') AS specialty,
               p.bio, p.experience_years, p.address, p.public_phone, p.hours, p.languages,
               CASE WHEN u.role IN ('doctor','clinic') THEN coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = u.id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') END AS plan,
               (SELECT round(avg(rating)::numeric, 1) FROM reviews r WHERE r.profile_id = u.id AND r.status = 'published') AS rating,
@@ -137,12 +137,14 @@ export default async function (app) {
               (SELECT count(*)::int FROM push_subscriptions ps WHERE ps.user_id = u.id) AS devices
          FROM users u LEFT JOIN profiles p ON p.user_id = u.id WHERE u.id = $1 AND u.role IN ('patient','doctor','clinic')`, [req.params.id])).rows[0];
     if (!u) throw new HttpError(404, 'not_found');
-    const { avatar_id, rating, birth, ...rest } = u;
+    const { avatar_id, rating, birth, email_owner_enc, reg_email, ...rest } = u;
+    // Почта целиком: копия ключом сервера; у старых аккаунтов врачей и медцентров — из анкеты регистрации.
+    const email = openServer(email_owner_enc, cfg.hmacKey, 'users.email') || reg_email || null;
     // Служебное для владельца: активные сеансы приложения — когда вошёл, когда был, IP и устройство (последние 10).
     const sessions = (await db.query(
       `SELECT created_at, last_seen_at, ip, user_agent FROM sessions WHERE user_id = $1 AND kind = 'app' AND revoked_at IS NULL AND expires_at > now()
         ORDER BY last_seen_at DESC LIMIT 10`, [req.params.id])).rows;
-    return { ...rest, birth: birth ? new Date(birth).toISOString().slice(0, 10) : null, sessions, rating: rating ? Number(rating) : null, avatar: avatar_id ? `/accounts/media/${avatar_id}` : null };
+    return { ...rest, email, birth: birth ? new Date(birth).toISOString().slice(0, 10) : null, sessions, rating: rating ? Number(rating) : null, avatar: avatar_id ? `/accounts/media/${avatar_id}` : null };
   });
   app.get('/accounts/media/:id', { preHandler: owner(), schema: { params: idParams } }, async (req, reply) => {
     const m = (await db.query(`SELECT mime, data FROM profile_media WHERE id = $1 AND kind = 'avatar'`, [req.params.id])).rows[0];
@@ -200,7 +202,7 @@ export default async function (app) {
       if (b.email) {
         const em = b.email.trim().toLowerCase(), eh = hmac(cfg.hmacKey, 'email:' + em);
         if ((await q.query('SELECT 1 FROM users WHERE email_hash = $1 AND id <> $2', [eh, uid])).rowCount) throw new HttpError(409, 'email_taken');
-        await q.query('UPDATE users SET email_hash = $2, email_enc = $3, email_mask = $4 WHERE id = $1', [uid, eh, encrypt(em, cfg.encPublicKey, 'users.email'), maskEmail(em)]); changed.push('email');
+        await q.query('UPDATE users SET email_hash = $2, email_enc = $3, email_mask = $4, email_owner_enc = $5 WHERE id = $1', [uid, eh, encrypt(em, cfg.encPublicKey, 'users.email'), maskEmail(em), sealServer(em, cfg.hmacKey, 'users.email')]); changed.push('email');
       }
       if (img) {
         // Фото можно только заменить, удалить нельзя. Главное фото страницы профиля важнее фото из приложения:
