@@ -457,6 +457,7 @@ function renderEnroll(token) {
 
 // ---- Иконки (статичные контуры, без внешних файлов) ----
 const ICONS = {
+  copy: 'M9 9h10v11H9zM5 15V4h10', mobile: 'M8 2.5h8a1.5 1.5 0 011.5 1.5v16a1.5 1.5 0 01-1.5 1.5H8A1.5 1.5 0 016.5 20V4A1.5 1.5 0 018 2.5zM11 18h2', desktop: 'M3 4.5h18v12H3zM8.5 20.5h7M12 16.5v4',
   home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10', users: 'M9 11a3 3 0 100-6 3 3 0 000 6zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 5.2a3 3 0 010 5.6M18 14.3c1.8.8 3 2.8 3 5.7',
   shield: 'M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6l8-3z', check: 'M12 21a9 9 0 100-18 9 9 0 000 18zM8 12.5l3 3 5-6',
   finance: 'M3 17l6-6 4 4 8-8M15 7h6v6', gear: 'M12 15a3 3 0 100-6 3 3 0 000 6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1',
@@ -813,20 +814,29 @@ const deviceName = (ua) => {
 };
 function serviceInfo(p, info) {
   const STATUS = { active: 'Активен', pending: 'На проверке', suspended: 'Заблокирован', deleted: 'Удалён' };
-  const ago = (t) => { if (!t) return ''; const m = Math.round((Date.now() - new Date(t)) / 60000); return m < 2 ? 'сейчас в сети' : m < 60 ? `${m} мин назад` : fmt(t); };
-  const copy = (v) => h('button', { class: 'pv-copy', title: 'Скопировать', 'aria-label': 'Скопировать', onclick: () => navigator.clipboard?.writeText(v).then(() => toast('Скопировано'), () => {}) }, v);
+  const ago = (t) => { if (!t) return ''; const m = Math.round((Date.now() - new Date(t)) / 60000);
+    return m < 2 ? 'сейчас в сети' : m < 60 ? `${m} мин назад` : m < 1440 ? `${Math.round(m / 60)} ч назад` : fmt(t); };
+  // значение, которое копируется касанием: показываем коротко (длинный ID — начало и конец), копируем целиком
+  const copyRow = (k, v, shown = v) => h('button', { class: 'pv-row pv-tap', title: 'Скопировать', onclick: () => navigator.clipboard?.writeText(v).then(() => toast('Скопировано'), () => {}) },
+    h('small', {}, k), h('span', { class: 'pv-val' }, shown), icon('copy', 16));
   const sess = p.sessions || [];
-  return h('div', { class: 'pv-service' }, h('small', { class: 'muted' }, 'Служебное'),
+  const mobile = (ua) => /iPhone|iPad|Android|Mobile/.test(String(ua || ''));
+  return h('div', { class: 'pv-service' },
+    h('div', { class: 'pv-cap' }, 'Служебное'),
     h('div', { class: 'pv-info' },
-      p.login ? h('div', { class: 'pv-row' }, h('small', {}, 'Ник'), copy('@' + p.login)) : null,
-      h('div', { class: 'pv-row' }, h('small', {}, 'ID'), copy(p.id)),
+      p.login ? copyRow('Ник', '@' + p.login) : null,
+      copyRow('ID', p.id, p.id.slice(0, 8) + '…' + p.id.slice(-4)),
       info('Статус', STATUS[p.status] || p.status), info('Был в сети', ago(p.last_seen_at)),
       info('Телефон', p.phone_mask), info('Почта', p.email_mask), info('Дата рождения', p.birth ? p.birth.split('-').reverse().join('.') : ''), info('Пол', p.sex),
       info('Устройств с уведомлениями', p.devices ? String(p.devices) : '')),
-    h('small', { class: 'muted' }, sess.length ? `Активные входы: ${sess.length}` : 'Активных входов нет'),
-    sess.length ? h('div', { class: 'pv-sess' }, sess.map((x) => h('div', { class: 'pv-row' },
-      h('div', {}, h('span', {}, deviceName(x.user_agent)), h('small', { class: 'muted' }, ago(x.last_seen_at) === 'сейчас в сети' ? `вход ${fmt(x.created_at)} · сейчас в сети` : `вход ${fmt(x.created_at)} · был ${ago(x.last_seen_at)}`)),
-      x.ip ? h('span', { class: 'pv-ip' }, copy(x.ip)) : h('span', { class: 'muted' }, '—')))) : null);
+    h('div', { class: 'pv-cap' }, sess.length ? `Активные входы: ${sess.length}` : 'Активных входов нет'),
+    // вход: значок устройства, название, ниже IP и когда был; касание копирует IP
+    sess.length ? h('div', { class: 'pv-info pv-sess' }, sess.map((x) => h('button', { class: 'pv-row pv-dev', title: `Вход ${fmt(x.created_at)}`,
+        onclick: () => x.ip && navigator.clipboard?.writeText(x.ip).then(() => toast('IP скопирован'), () => {}) },
+      h('i', { class: 'pv-dev-ico' }, icon(mobile(x.user_agent) ? 'mobile' : 'desktop', 20)),
+      h('div', { class: 'pv-dev-txt' }, h('b', {}, deviceName(x.user_agent)),
+        h('small', {}, [x.ip, ago(x.last_seen_at) === 'сейчас в сети' ? 'сейчас в сети' : 'был ' + ago(x.last_seen_at)].filter(Boolean).join(' · '))),
+      x.ip ? icon('copy', 16) : null))) : null);
 }
 
 // ---- Профиль глазами участников + написать или позвонить от имени HealKap (только владелец) ----
