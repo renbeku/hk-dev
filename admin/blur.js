@@ -130,10 +130,10 @@
 })();
 
 /* Блики стекла (HealKap Glass, по правилам Liquid Glass). Обводка блоков и кнопок светится на углах (--g-rim, --g-rim-s).
-   1) Сила бликов — ползунок «Блики» в панели (поле glint в /api/public/config, 0–100 %, по умолчанию 100 % — как раньше).
-   2) Движение — только при прокрутке: блики мягко сдвигаются по краю стекла в сторону прокрутки (не дальше ~30°)
-      и пружиной возвращаются в покой (сверху слева). Без гироскопа и без реакции на палец; ничего не вспыхивает.
-   «Уменьшение движения» в iOS — блики стоят на месте. */
+   Сила бликов — ползунок «Блики» в панели (поле glint в /api/public/config, 0–100 %, по умолчанию 100 %).
+   Свет стоит на месте (сверху слева) и при прокрутке не двигается. Раньше блики ездили по краю стекла вслед за
+   прокруткой: каждый кадр менял переменные у корня страницы, и телефон перерисовывал весь экран — прокрутка
+   падала до нескольких кадров в секунду. Неподвижный блик рисуется один раз. */
 (function () {
   var root = document.documentElement;
   window.hkGlint = function (pct) {
@@ -143,40 +143,8 @@
     return pct;
   };
   try { var g = localStorage.getItem('hk_glint'); if (g !== null) window.hkGlint(g); } catch (_) {}
-
-  var reduce; try { reduce = matchMedia('(prefers-reduced-motion: reduce)'); } catch (_) { reduce = { matches: false }; }
-  var REST = -45, MAX = 30;                       // покой: свет сверху слева; дальше 30° блик не уходит
-  var off = 0, vel = 0, push = 0, running = false, last = 0, shown = null;
-  var clamp = function (v, a, b) { return Math.min(b, Math.max(a, v)); };
-  // точка на краю квадрата 0–100 % в направлении угла от центра (0° — вверх, по часовой)
-  function edge(deg) { var r = deg * Math.PI / 180, dx = Math.sin(r), dy = -Math.cos(r), t = .5 / Math.max(Math.abs(dx), Math.abs(dy), 1e-6);
-    return [clamp(.5 + dx * t, 0, 1), clamp(.5 + dy * t, 0, 1)]; }
-  function write(a) {
-    var p = edge(a), q = edge(a + 180), s = root.style, f = function (v) { return (v * 100).toFixed(1) + '%'; };
-    s.setProperty('--gx1', f(p[0])); s.setProperty('--gy1', f(p[1])); s.setProperty('--gx2', f(q[0])); s.setProperty('--gy2', f(q[1]));
-    // у маленьких кнопок блик стоит чуть внутри угла (18 %/12 % … 82 %/88 %)
-    s.setProperty('--sx1', f(.18 + p[0] * .64)); s.setProperty('--sy1', f(.12 + p[1] * .76));
-    s.setProperty('--sx2', f(.18 + q[0] * .64)); s.setProperty('--sy2', f(.12 + q[1] * .76));
-    shown = a;
-  }
-  function frame(now) {
-    var dt = Math.min(.04, (now - last) / 1000); last = now;
-    var target = clamp(push, -MAX, MAX); push *= Math.pow(.05, dt);          // толчок от прокрутки плавно гаснет
-    if (Math.abs(push) < .2) push = 0;
-    vel += ((target - off) * 60 - vel * 15.5) * dt; off += vel * dt;        // мягкая пружина почти без перелёта
-    var a = REST + off;
-    if (shown === null || Math.abs(a - shown) > .4) write(a);
-    if (push !== 0 || Math.abs(off) > .15 || Math.abs(vel) > .3) requestAnimationFrame(frame);
-    else { running = false; off = 0; vel = 0; write(REST); }
-  }
-  var tops = new WeakMap();
-  addEventListener('scroll', function (e) {
-    if (reduce.matches) return;
-    var t = e.target === document ? document.scrollingElement : e.target;
-    if (!t || typeof t.scrollTop !== 'number') return;
-    var y = t.scrollTop + t.scrollLeft, prev = tops.get(t); tops.set(t, y);
-    if (prev === undefined) return;
-    push = clamp(push + (y - prev) * .12, -MAX, MAX);
-    if (!running && !document.hidden) { running = true; last = performance.now(); requestAnimationFrame(frame); }
-  }, { passive: true, capture: true });
+  // покой: свет сверху слева (-45°) — точки на краю квадрата 0–100 %; у маленьких кнопок чуть внутри угла
+  var s = root.style;
+  s.setProperty('--gx1', '0.0%'); s.setProperty('--gy1', '0.0%'); s.setProperty('--gx2', '100.0%'); s.setProperty('--gy2', '100.0%');
+  s.setProperty('--sx1', '18.0%'); s.setProperty('--sy1', '12.0%'); s.setProperty('--sx2', '82.0%'); s.setProperty('--sy2', '88.0%');
 })();

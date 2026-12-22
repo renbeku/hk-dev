@@ -377,16 +377,29 @@ location /api/ {
 }
 $(panel_block "$HK_PANEL_PATH" owner)
 $(panel_block "$HK_ADMIN_PATH" admin)
-# Публичная страница врача или медцентра: /ник (и прежний /p/ник) отдаёт одну оболочку, данные она берёт из /api/public/profile/<ник>.
+# Сервер не ответил — та же оболочка страницы, только без превью ссылки.
+location @hk_pshell {
+  root $HK_WEB_ADMIN_DIR;
+  try_files /p/index.html =404;
+  add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+  add_header Cache-Control "no-cache" always;
+}
+# Публичная страница врача или медцентра: /ник (и прежний /p/ник) — одна оболочка; сервер вписывает в неё превью ссылки
+# (фото, имя, специальность), данные профиля страница берёт из /api/public/profile/<ник>.
 location ^~ /p/app/ {
   root $HK_WEB_ADMIN_DIR;
   include snippets/healkap-hsts.conf;
   add_header X-Content-Type-Options nosniff always;
   add_header Cache-Control "no-cache" always;
 }
-location ~ ^/p/[A-Za-z0-9_.]+/?\$ {
-  root $HK_WEB_ADMIN_DIR;
-  try_files /p/index.html =404;
+location ~ ^/p/(?<hknick>[A-Za-z0-9_.]+)/?\$ {
+  proxy_pass http://127.0.0.1:$HK_PORT/api/public/page/\$hknick;
+  proxy_set_header X-HK-Entry "none";
+  proxy_set_header Host \$host;
+  proxy_set_header X-Forwarded-For \$remote_addr;
+  proxy_set_header X-Forwarded-Proto \$scheme;
+  proxy_hide_header Cache-Control;
+  error_page 502 503 504 = @hk_pshell;
   add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
   add_header X-Content-Type-Options nosniff always;
   add_header Referrer-Policy no-referrer always;
@@ -395,9 +408,14 @@ location ~ ^/p/[A-Za-z0-9_.]+/?\$ {
 }
 # healk.site/ник: страница профиля. Служебные адреса (и адреса панелей из настроек) и имена файлов сюда не попадают.
 # Панели объявлены через ^~, поэтому их адреса выигрывают у этого правила, даже если похожи на ник.
-location ~ "^/(?!(?:api|$HK_PANEL_PATH|$HK_ADMIN_PATH|admin|assets|p|index|sw|app)(?:/|\$))(?![A-Za-z0-9_.]*\.(?:js|css|html?|json|png|jpe?g|gif|webp|svg|ico|txt|xml|map|webmanifest|woff2?)/?\$)[A-Za-z0-9][A-Za-z0-9_.]{2,29}/?\$" {
-  root $HK_WEB_ADMIN_DIR;
-  try_files /p/index.html =404;
+location ~ "^/(?!(?:api|$HK_PANEL_PATH|$HK_ADMIN_PATH|admin|assets|p|index|sw|app)(?:/|\$))(?![A-Za-z0-9_.]*\.(?:js|css|html?|json|png|jpe?g|gif|webp|svg|ico|txt|xml|map|webmanifest|woff2?)/?\$)(?<hknick>[A-Za-z0-9][A-Za-z0-9_.]{2,29})/?\$" {
+  proxy_pass http://127.0.0.1:$HK_PORT/api/public/page/\$hknick;
+  proxy_set_header X-HK-Entry "none";
+  proxy_set_header Host \$host;
+  proxy_set_header X-Forwarded-For \$remote_addr;
+  proxy_set_header X-Forwarded-Proto \$scheme;
+  proxy_hide_header Cache-Control;
+  error_page 502 503 504 = @hk_pshell;
   add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
   add_header X-Content-Type-Options nosniff always;
   add_header Referrer-Policy no-referrer always;

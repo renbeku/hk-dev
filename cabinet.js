@@ -546,13 +546,17 @@
     if (me && typeof avaHTML === 'function') {
       ava.innerHTML = avaHTML(me) + '<i class="dot-online"></i>';
       const badge = me.uid && !me.verified ? (me.celebrity ? '<use href="#i-verified-media"/>' : '') : `<use href="#i-verified-${me.plan}"/>`;
-      $('setName').innerHTML = `<span>${me.full}</span>${badge ? `<svg class="badge">${badge}</svg>` : ''}`;
+      // Длинное ФИО переносится по словам, а галочка «приклеена» к последнему слову, как на странице профиля.
+      const words = String(me.full).trim().split(/\s+/), last = words.pop();   // уже экранировано при загрузке справочника
+      $('setName').innerHTML = (words.length ? words.join(' ') + ' ' : '') + `<span class="nm-last">${last}${badge ? `<svg class="badge">${badge}</svg>` : ''}</span>`;
       $('setNick').textContent = me.nick ? '@' + me.nick : '';
+      $('setShare').hidden = !me.nick;   // поделиться своей страницей healk.site/ник
       $('setSub').textContent = subOf(me);
       $('setRate').innerHTML = rateLine(me);
     } else {
       ava.innerHTML = patAva() + '<i class="dot-online"></i>';
       $('setName').textContent = PATIENT.name;
+      $('setShare').hidden = true;   // у пациента нет открытой страницы
       $('setNick').textContent = PATIENT.login ? '@' + PATIENT.login : '';
       $('setSub').textContent = PATIENT.city || '';
       $('setRate').innerHTML = '';

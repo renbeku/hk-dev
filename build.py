@@ -21,3 +21,30 @@ for shared in ('haptics.js', 'callsound.js', 'blur.js', 'tapguard.js', 'slide.js
 for badge in ('free', 'standard', 'pro', 'premium', 'media'):
     (root / 'admin' / 'assets' / 'badges' / (badge + '.png')).write_bytes((root / 'assets' / 'badges' / (badge + '.png')).read_bytes())
 print('copied badges -> admin/assets/badges/')
+
+# Переводы: i18n.js — источник (словарь всех языков + движок), его правят разработчики.
+# Приложение грузит не его (1,4 МБ), а маленький движок i18n-run.js и словарь одного языка i18n-<язык>.js.
+# Для русского словарь не нужен вовсе. Файлы ниже собираются отсюда, руками их не правят.
+import json
+src = (root / 'i18n.js').read_text()
+mk = re.search(r'^  const KEYS = (\[.*\]);\n', src, re.M); md = re.search(r'^  const DATA = (\{.*\});\n', src, re.M)
+KEYS, DATA = json.loads(mk.group(1)), json.loads(md.group(1))
+for old in root.glob('i18n-*.js'):
+    if old.name != 'i18n-run.js' and old.stem[5:] not in DATA: old.unlink()   # язык убрали из словаря
+J = lambda v: json.dumps(v, ensure_ascii=False, separators=(',', ':'))
+for lang, t in DATA.items():
+    assert len(t) == len(KEYS), f'{lang}: {len(t)} переводов на {len(KEYS)} строк'
+    (root / f'i18n-{lang}.js').write_text(f'/* Собрано build.py из i18n.js — не править. Словарь: {lang}. */\nwindow.__hkI18n && window.__hkI18n({J(KEYS)},{J(t)});\n')
+eng = src[:mk.start()] + f'  const LANGS = {J(sorted(DATA))};\n' + src[md.end():]
+def sub(a, b):
+    global eng
+    assert eng.count(a) == 1, 'i18n-run: не найдено ' + a
+    eng = eng.replace(a, b)
+eng = eng.replace('/* HealKap — локализация', '/* Собрано build.py из i18n.js — не править.\n   HealKap — локализация', 1)
+sub("(saved && DATA[saved])", "(saved && LANGS.includes(saved))")
+sub("(DATA[pick] ? pick : 'en')", "(LANGS.includes(pick) ? pick : 'en')")
+sub("  if (LANG === 'ru') return;\n  const T = DATA[LANG];\n",
+    "  if (LANG === 'ru') return;\n  // Словарь языка грузится следующим скриптом (до app.js) и вызывает эту функцию.\n  window.__hkI18n = function (KEYS, T) {\n  delete window.__hkI18n;\n")
+sub("  window.HK_T = tr;\n})();", "  window.HK_T = tr;\n  };\n  document.write('<script src=\"i18n-' + LANG + '.js\"><\\/script>');\n})();")
+(root / 'i18n-run.js').write_text(eng)
+print('built i18n-run.js +', len(DATA), 'languages')

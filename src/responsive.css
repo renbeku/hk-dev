@@ -543,6 +543,7 @@ svg.badge{cursor:pointer;pointer-events:auto}
 #screen-settings .set-title{position:static;text-align:left;font-size:25PX;line-height:45PX}
 #screen-settings .topbar [data-action="back"]{display:none!important}
 #screen-settings .set-title{margin-left:-7PX}
+#screen-settings .topbar .top-actions{margin-left:auto}   /* «Поделиться своей страницей» — у правого края, как на странице профиля */
 
 
 /* i18n: RTL-языки — только направление текста, раскладка не зеркалится */
@@ -1138,7 +1139,9 @@ html.is-pro #screen-profile .act-l{display:inline;font-size:16px;font-weight:600
 .set-ava.avatar-xl::before{display:none}
 .set-ava.avatar-xl>.ini{display:grid;place-items:center;font-size:44PX}
 .set-head .set-name{margin-top:10PX;font-size:21PX;line-height:25PX;gap:8PX;letter-spacing:-.2PX;justify-content:center}
-.set-head .set-name .badge{width:25PX;height:25PX}
+.set-head .set-name{display:block;max-width:100%;text-align:center}
+.set-head .set-name .nm-last{white-space:nowrap}
+.set-head .set-name .badge{display:inline-block;width:25PX;height:25PX;margin-left:6PX;vertical-align:-4PX}
 .set-nick{display:block;margin-top:4PX;font-size:13PX;color:rgba(255,255,255,.6);text-align:center}
 .set-nick:empty{display:none}
 /* Пациент: первая строка группы скрыта (только для врача) — у следующей нет линии-разделителя и отступа сверху. */
@@ -1417,6 +1420,7 @@ select.mf-in option{color:#000}
 .rvg-send:disabled{opacity:.4}
 .rvg-note{margin:4PX 0 0;font-size:12.5PX;line-height:1.4;color:rgba(255,255,255,.5)}
 .review .ava .rv-ini{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;font-style:normal;font-weight:700;font-size:17PX;color:#fff;background:linear-gradient(135deg,#c2652a,#7a3414)}
+.review .ava .rv-ini[hidden]{display:none}
 
 /* ===== «Моя страница» врача / медцентра ===== */
 #screen-mypage .tg-h{margin:18PX 6PX 8PX}

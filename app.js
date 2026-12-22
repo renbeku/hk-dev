@@ -20,6 +20,8 @@ const PLANS = {
 const planW = d => PLANS[d.plan].w;
 const ORGS = DOCS.filter(d => d.org);
 const clinicOf = d => ORGS.find(c => c.staff.includes(d.id));
+/* Своя страница врача или медцентра в справочнике (у пациента её нет). */
+const myDoc = () => DOCS.find(d => d.uid && (d.me || (window.HK_UID && d.uid === window.HK_UID))) || null;
 const phoneOf = d => d.phone || '';
 // Строка рейтинга отдельно от специальности: звезда и оценка золотом, число отзывов — серым.
 const rateLine = d => d.reviews ? `<em class="rate">${icon('star')} ${Number(d.rating).toFixed(1)}</em> <span class="rate-n">· ${d.reviews.toLocaleString('en-US')} ${revWord(d.reviews)}</span>` : '<span class="rate-none">Рейтинга пока нет</span>';
@@ -159,7 +161,8 @@ const gradYear = d => 2026 - d.exp - 2;
 const orgDesc = d => d.bio ? esc(d.bio).replace(/\n/g, '<br>') : `${d.full}${d.city ? ', ' + d.city : ''}. Врачей в HealKap: ${d.staff.length}.${d.address ? ' Адрес: ' + d.address + '.' : ''}`;
 function bioOf(d) {
   // Настоящий врач: только то, что он сам или HealKap указали в профиле — ничего не выдумываем.
-  if (d.uid) { const c = clinicOf(d); return d.bio ? esc(d.bio).replace(/\n/g, '<br>') : `${d.full}, ${d.spec.toLowerCase()}${d.exp ? `, стаж ${d.exp} ${yrs(d.exp)}` : ''}.${c ? ` Место работы: ${c.full}.` : ''} Врач пока не добавил описание.`; }
+  // Место работы показано отдельным блоком под «О себе», здесь его не повторяем.
+  if (d.uid) return d.bio ? esc(d.bio).replace(/\n/g, '<br>') : `${d.full}, ${d.spec.toLowerCase()}${d.exp ? `, стаж ${d.exp} ${yrs(d.exp)}` : ''}. Врач пока не добавил описание.`;
   const f = d.g === 'f', c = clinicOf(d);
   return `${d.full}, ${d.spec.toLowerCase()} с опытом работы ${d.exp} ${yrs(d.exp)}. ${f ? 'Окончила' : 'Окончил'} ${UNI[d.city]} в ${gradYear(d)} году, затем ${f ? 'прошла' : 'прошёл'} клиническую ординатуру по специальности «${FIELD[d.spec]}». ` +
     `${c ? `Место работы: ${c.full}, ${c.city}.` : d.address ? `Ведёт приём в частном кабинете: ${d.address}.` : 'Ведёт онлайн-консультации.'} ` +
@@ -348,6 +351,7 @@ function fillProfile(d) {
 
   // Отзывы — настоящие, прошедшие модерацию: их оставляют пациенты и покупатели по окончании приёма или заказа.
   const rvBox = $id('reviews');
+  const RV_PHOTO = /^\/api\/app\/(profile-media|user-avatar)\/[0-9a-f-]{36}(\?v=\d+)?$/;   // фото автора отзыва: только адреса нашего сервера
   rvBox.innerHTML = d.uid ? '<div class="empty glass"><small>Загружаем отзывы…</small></div>' : '';
   if (d.uid) fetch(`/api/public/profiles/${d.uid}/reviews`).then(r => (r.ok ? r.json() : [])).catch(() => []).then(list => {
     if (curDoc !== d) return;
@@ -361,12 +365,14 @@ function fillProfile(d) {
     rvBox.innerHTML = offBtn + (list.length ? list.map(r => `
     <article class="review glass" data-review="${r.id}">
       <div class="review-head">
-        <span class="ava"><i class="rv-ini">${E((r.author || '?')[0])}</i></span>
+        <span class="ava">${RV_PHOTO.test(r.photo || '') ? `<img src="${r.photo}" alt="" loading="lazy">` : ''}<i class="rv-ini"${RV_PHOTO.test(r.photo || '') ? ' hidden' : ''}>${E((r.author || '?')[0])}</i></span>
         <span class="who"><b>${E(r.author)}</b><small>${r.kind === 'order' ? 'Покупка в маркетплейсе' : r.kind === 'visit' ? 'Приём подтверждён документом' : r.kind === 'appointment' ? (d.org ? 'Визит в медцентр' : 'Приём у врача') : 'Отзыв'}</small></span>
       </div>
       <p>${E(r.body).replace(/\n/g, '<br>')}</p>
       <div class="review-foot"><span>${ago(r.created_at)}</span>${stars(r.rating, 'Оценка:')}</div>
     </article>`).join('') : `<div class="empty glass"><b>Отзывов пока нет</b><small>Отзыв появится после приёма или заказа и проверки модератором</small></div>`);
+    // Фото автора не загрузилось — вместо него первая буква имени.
+    rvBox.querySelectorAll('.review-head .ava img').forEach(img => img.addEventListener('error', () => { img.nextElementSibling.hidden = false; img.remove(); }, { once: true }));
     const ob = $id('rvoOpen'); if (ob) ob.onclick = () => window.hkOfflineReview.open(d);
   });
 
@@ -375,7 +381,7 @@ function fillProfile(d) {
     const sp = [...new Set(d.staff.flatMap(i => specsOf(DOCS[i])))];
     const cRows = [d.phone ? row('phone', 'Номер телефона', d.phone, 'blue', `data-action="call-profile"`) : '', d.hours ? row('clock', 'График работы', d.hours, 'green', `data-info="${d.hours}"`) : '', d.address ? row('pinf', 'Адрес', d.address, 'blue', `data-info="${d.address}"`) : ''].filter(Boolean);
     $id('aboutPanel').innerHTML =
-      psec('О нас', `<p class="desc p-desc frost">${d.id === 10 ? ORG_DESC : orgDesc(d)}</p>`) +
+      psec('О нас', `<p class="desc p-desc frost">${d.id === 10 && !d.uid ? ORG_DESC : orgDesc(d)}</p>`) +
       (cRows.length ? psec('Контакты', pgrp(cRows)) : '') +
       `<div class="org-docs frost">
         <b>Врачи клиники «${d.short}»</b><small>Врачей: <em id="staffCount"></em></small>
@@ -391,9 +397,17 @@ function fillProfile(d) {
         <button class="svc-book glass" data-action="book">Записаться</button>
       </section>`).join('');
   } else {
+    const work = ORGS.filter(c => c.staff.includes(d.id));
     $id('aboutPanel').innerHTML =
-      psec('О себе', `<p class="desc p-desc frost">${d.id === 0 ? DESC : bioOf(d)}</p>`) +
-      psec('Подробнее', pgrp([row('pinf', 'Контакты', 'Телефон, адрес, место работы', '', `data-sheet="contacts"`), row('docs', 'Образование и сертификаты', 'Дипломы и сертификаты', '', `data-sheet="edu"`)]));
+      psec('О себе', `<p class="desc p-desc frost">${d.id === 0 && !d.uid ? DESC : bioOf(d)}</p>`) +
+      // Место работы — клиники, к которым врач привязан; нажатие открывает страницу клиники. Нет привязки — блока нет.
+      (work.length ? psec('Место работы', work.map(c => `<button class="doc glass" data-action="profile" data-doc="${c.id}">
+        <span class="doc-ava">${avaHTML(c)}</span>
+        <span class="doc-info"><b>${c.full} ${badgeOf(c)}</b><small>${subOf(c)}</small>
+          <span class="doc-rate">${c.reviews ? `<em>★ ${c.rating.toFixed(1)}</em> · ${c.reviews.toLocaleString('en-US')} ${revWord(c.reviews)}` : 'Отзывов пока нет'}</span></span>
+        ${icon('chev', 'row-chev')}
+      </button>`).join('')) : '') +
+      psec('Подробнее', pgrp([row('docs', 'Образование и сертификаты', 'Дипломы и сертификаты', '', `data-sheet="edu"`)]));
     $id('servicesPanel').innerHTML = '';
   }
 }
@@ -495,10 +509,13 @@ document.addEventListener('click', e => {
       else show(CAB.includes(current) ? 'settings' : current === 'settings' ? 'feed' : prev);
     }
     if (a === 'book' && curDoc) openBooking({ doc: curDoc, service: act.closest('.svc')?.querySelector('h3')?.textContent });
-    if (a === 'share') {
-      const data = { title: 'HealKap', text: curDoc && current === 'profile' ? curDoc.full : 'HealKap', url: location.href };
+    if (a === 'share' || a === 'share-me') {
+      // Делимся страницей врача или медцентра: healk.site/ник. В мессенджере у ссылки — фото и имя, их подставляет сервер.
+      const d = a === 'share-me' ? myDoc() : current === 'profile' ? curDoc : DOCS[act.closest('article')?.querySelector('[data-doc]')?.dataset.doc];   // карточка поста или врача: его страница
+      const url = d && d.uid && d.nick ? `${location.origin}/${d.nick}` : location.origin + '/';
+      const data = { title: d ? d.full : 'HealKap', url };
       if (navigator.share) navigator.share(data).catch(() => {});
-      else if (navigator.clipboard) navigator.clipboard.writeText(location.href).then(() => toast('Ссылка скопирована'), () => toast('Не удалось скопировать ссылку'));
+      else if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => toast('Ссылка скопирована'), () => toast('Не удалось скопировать ссылку'));
     }
   }
 
