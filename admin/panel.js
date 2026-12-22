@@ -19,7 +19,7 @@ const ERR = {
   fs_not_found: 'Файл или папка не найдены.', fs_denied: 'Нет прав на это действие.', fs_exists: 'Файл или папка с таким именем уже есть.', fs_bad_name: 'Недопустимое имя.',
   fs_changed: 'Файл изменили на сервере, пока он был открыт. Закройте его и откройте заново.', fs_no_session: 'Консоль закрыта. Откройте её снова.',
   fs_protected: 'Эту системную папку удалять нельзя.', fs_not_file: 'Это не файл.', fs_not_dir: 'Это не папка.', fs_is_dir: 'Это папка.', fs_os: 'Ошибка файловой системы.', fs_bad_path: 'Неверный путь.',
-  console_off: 'Консоль выключена на сервере.', backup_s3_failed: 'Копию не удалось забрать из S3. Проверьте подключение: healkap-s3 check.', console_busy: 'Открыто слишком много консолей. Закройте лишние.', console_failed: 'Консоль не открылась.', console_timeout: 'Сервер консоли не отвечает.',
+  console_off: 'Консоль выключена на сервере.', rollback_busy: 'Откат уже идёт. Дождитесь его окончания.', rollback_bad_key: 'Это не похоже на ключ резервных копий.', rollback_failed: 'Откат не запустился.', backup_s3_failed: 'Копию не удалось забрать из S3. Проверьте подключение: healkap-s3 check.', console_busy: 'Открыто слишком много консолей. Закройте лишние.', console_failed: 'Консоль не открылась.', console_timeout: 'Сервер консоли не отвечает.',
   bad_media: 'Файл не подходит.', bad_nick: 'Ник: от 3 до 30 символов, латиница, цифры, точка и подчёркивание.', nick_taken: 'Такой ник уже занят.', cannot_publish: 'Для публикации нужен ник и активный аккаунт.', gallery_full: 'В галерее не больше 24 фото.', not_clinic: 'Это не медцентр.', bad_staff: 'Список врачей неверный.', feed_all_only: 'В ленту можно отправить только всем.', empty_message: 'Добавьте текст, вложение или геолокацию.', bad_audience: 'Проверьте список получателей.', no_recipients: 'Нет получателей для этого сообщения.',
   platform_disabled: 'Платформа отключена владельцем.', slug_exists: 'Такой адрес-идентификатор уже есть.', bad_slug: 'Идентификатор: от 2 до 60 символов, латиница, цифры, дефис и подчёркивание.', bad_names: 'Нужно хотя бы одно название. Язык указывается двухбуквенным кодом.', slug_immutable: 'Идентификатор после создания не меняется.', already_hidden: 'Публикация уже скрыта.', not_hidden: 'Публикация не скрыта.',
   unauthorized: 'Сеанс закончился. Войдите снова.', forbidden: 'Нет доступа.', owner_only: 'Только для владельца.', missing_permission: 'Нет нужного права.',
@@ -2272,6 +2272,41 @@ function s3Tile(bk) {
     h('div', { class: 'mon-tile-foot' }, h('span', { class: 'muted' }, 'Последняя'), h('b', {}, s3?.at ? shortAt(s3.at) : '—')));
 }
 
+// Откат базы к копии из S3. Копии зашифрованы, а закрытого ключа на сервере нет: владелец вставляет его здесь,
+// сервер использует его один раз и стирает. Перед откатом сервер сам делает копию текущего состояния.
+const RB_STEP = { queued: 'Готовлю откат', decrypt: 'Расшифровываю копию', safety: 'Сохраняю копию текущего состояния', restore: 'Восстанавливаю базу', swap: 'Переключаю базу', start: 'Запускаю сервер', done: 'Готово' };
+const RB_ERR = { bad_key: 'Ключ не подходит к этой копии. Ничего не изменилось.', bad_archive: 'Копия повреждена. Ничего не изменилось.', safety_backup_failed: 'Не удалось сохранить текущее состояние. Откат не выполнялся.',
+  restore_failed: 'Копия не восстановилась. Текущая база не тронута.', swap_failed: 'Не удалось переключить базу. Сервер работает на прежней.', start_failed: 'Сервер не запустился на копии. Возвращена прежняя база.' };
+async function rollbackTo(b) {
+  hap('warning');
+  const key = await modal((close) => {
+    const ta = h('textarea', { rows: 5, class: 'rb-key', placeholder: '-----BEGIN PRIVATE KEY-----', spellcheck: false, autocapitalize: 'off', autocorrect: 'off', autocomplete: 'off' });
+    const file = h('input', { type: 'file', style: 'display:none', onchange: async () => { const f = file.files[0]; if (f) ta.value = (await f.text()).trim(); } });
+    return [h('h2', {}, 'Откатить к копии'), h('p', {}, 'База вернётся к состоянию на ' + fmt(b.at) + '. Всё, что появилось после, пропадёт: сообщения, записи, аккаунты, журнал. Настройки сервера не меняются.'),
+      h('p', { class: 'muted' }, 'Перед откатом сервер сохранит копию текущего состояния, к ней можно будет вернуться. После отката войдите в панель заново.'),
+      h('label', {}, 'Закрытый ключ резервных копий'), ta, file,
+      h('button', { class: 'btn sm', style: 'margin-top:8px', onclick: () => file.click() }, 'Выбрать файл ключа'),
+      h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn danger', onclick: () => (ta.value.trim().length >= 40 ? close(ta.value.trim()) : toast('Вставьте ключ')) }, 'Откатить'), h('button', { class: 'btn', onclick: () => close(null) }, 'Отмена'))];
+  });
+  if (!key) return;
+  const r = await act(() => api('POST', '/backups/rollback', { name: b.name, key }));
+  if (!r) return;
+  // Ход отката. Сервер на время перезапускается, поэтому ошибки связи пропускаем и спрашиваем снова.
+  const line = h('p', {}, RB_STEP.queued);
+  let done = false;
+  modal((close) => { (async () => {
+    for (let i = 0; i < 400 && !done; i++) {
+      await new Promise((res) => setTimeout(res, 3000));
+      if (!state.me) { close(null); return; }   // старая база не знает этот сеанс — панель уже показывает вход
+      const s = await api('GET', '/backups/rollback').catch(() => null);
+      if (!s || s.name !== b.name) continue;
+      if (s.state === 'ok') { done = true; close(null); hap('success'); toast('База откатена к копии'); setTimeout(() => location.reload(), 800); return; }
+      if (s.state === 'failed') { done = true; close(null); hap('error'); toast(RB_ERR[s.error] || 'Откат не выполнен.'); return; }
+      line.textContent = RB_STEP[s.step] || RB_STEP.queued;
+    }
+  })(); return [h('h2', {}, 'Откат к копии'), line, h('p', { class: 'muted' }, 'Не закрывайте панель. Это займёт пару минут.')]; });
+}
+
 let monTimer = null;
 // Удалить публикацию HealKap насовсем: пост, вложения, лайки, комментарии и просмотры стираются из базы, вернуть нельзя.
 async function deleteHkPost(p) {
@@ -2368,7 +2403,8 @@ async function pgMonitor(el) {
           if (x) await act(() => download('/backups/download?name=' + encodeURIComponent(b.name), b.name), 'Копия скачана');
           btn.disabled = false;
         } }, icon('download', 16), 'Скачать');
-        return h('div', { class: 'bk-row' }, h('span', { class: 'bk-text' }, h('b', {}, fmt(b.at)), h('small', {}, fmtBytes(b.size))), btn);
+        return h('div', { class: 'bk-row' }, h('span', { class: 'bk-text' }, h('b', {}, fmt(b.at)), h('small', {}, fmtBytes(b.size))),
+          h('button', { class: 'btn sm bk-dl bk-rb', onclick: () => rollbackTo(b) }, icon('hist', 16), 'Откатить'), btn);
       })) : null);
   };
   loadBk();
@@ -2401,7 +2437,8 @@ async function pgMonitor(el) {
         kv('Неудачных входов за час', String(ac.failedLogins1h ?? '0'), ac.failedLogins1h ? 'gold' : 'green'), kv('Отказов в доступе за час', String(ac.denied1h ?? '0'), ac.denied1h ? 'gold' : 'green')),
         h('button', { class: 'btn sm', style: 'margin-top:10px', onclick: () => go('seclog') }, 'Открыть журнал безопасности')),
       h('div', { class: 'card' }, h('h2', {}, 'Резервные копии'), bk && bk.name ? h('div', { class: 'list' }, kv('Последняя', fmt(bk.at)), kv('Возраст', Math.round(bk.ageHours) + ' ч', bk.ageHours > 36 ? 'gold' : 'green'), kv('Размер', fmtBytes(bk.size)),
-          kv('Копия в S3', !bk.s3 ? 'Не подключено' : bk.s3.ok ? fmt(bk.s3.at) : 'Ошибка', bk.s3 ? (bk.s3.ok ? (bk.s3.ageHours > 36 ? 'gold' : 'green') : 'red') : null), h('div', { class: 'muted' }, bk.name))
+          kv('Копия в S3', !bk.s3 ? 'Не подключено' : bk.s3.ok ? fmt(bk.s3.at) : 'Ошибка', bk.s3 ? (bk.s3.ok ? (bk.s3.ageHours > 36 ? 'gold' : 'green') : 'red') : null),
+          m.rollback?.state === 'ok' || m.rollback?.state === 'failed' ? kv('Последний откат', fmt(m.rollback.at), m.rollback.state === 'ok' ? 'green' : 'red') : null, h('div', { class: 'muted' }, bk.name))
         : h('p', { class: 'muted' }, bk?.error ? 'Папка копий недоступна для чтения.' : bk ? 'В папке копий пока нет файлов.' : 'Папка копий не задана (HK_BACKUP_DIR на сервере). Свежесть копий не проверяется.'), bkTools),
     ];
     box.replaceChildren(...cards.filter(Boolean));

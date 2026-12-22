@@ -23,7 +23,7 @@
   g — скачать файл {"token","path"}                → h {"size","name"}, куски G, конец g
   b — резервные копии {"op":list|run|get,"name"}   → b JSON (get: как g, только из папки копий)
 """
-import asyncio, fcntl, json, os, pty, pwd, grp, re, secrets, shutil, signal, socket, stat, struct, sys, termios, time
+import asyncio, fcntl, json, os, pty, pwd, grp, re, secrets, shutil, signal, socket, stat, struct, sys, tempfile, termios, time
 
 SOCK = os.environ.get('HK_CONSOLE_SOCKET', '/run/healkap-console/console.sock')
 ALLOW_USER = os.environ.get('HK_CONSOLE_ALLOW_USER', 'healkap')
@@ -35,6 +35,10 @@ MAX_SESSIONS = 3
 BACKUP_DIR = os.environ.get('HK_CONSOLE_BACKUP_DIR', '/var/backups/healkap')
 BACKUP_CMD = os.environ.get('HK_CONSOLE_BACKUP_CMD', 'systemctl start healkap-backup.service').split()
 S3_CMD = os.environ.get('HK_CONSOLE_S3_CMD', '/usr/local/bin/healkap-s3')   # list-json | get <имя> <куда>
+# Откат базы к копии: отдельная разовая служба systemd (её не оборвут перезапуски API и консоли). В тестах — своя команда.
+ROLLBACK_CMD = (os.environ.get('HK_CONSOLE_ROLLBACK_CMD') or
+                'systemd-run --unit=healkap-rollback --collect --no-block --quiet bash ' + os.path.join(CWD, 'scripts/rollback.sh')).split()
+KEY_DIR = os.environ.get('HK_CONSOLE_KEY_DIR', '/run')   # ключ — только в памяти (tmpfs), 600, стирается сразу после расшифровки
 READ_MAX = 2 * 1024 * 1024        # открыть в редакторе
 BUF = 512 * 1024   # сколько последнего вывода хранится для переподключения
 sessions = {}
@@ -330,6 +334,52 @@ async def s3_get(name):
     return {'ok': True, 'name': name}
 
 
+KEY_RE = re.compile(r'^[A-Za-z0-9+/=\s-]{40,10000}$')
+
+
+async def rollback(name, key):
+    """Откатить базу к копии из S3 (или из папки копий). Ключ пишется во временный файл и стирается сценарием."""
+    if not S3_NAME.match(name):
+        return {'error': 'bad_name'}
+    if not isinstance(key, str) or not KEY_RE.match(key):
+        return {'error': 'bad_key'}
+    status = os.path.join(BACKUP_DIR, 'rollback-status.json')
+    try:
+        with open(status) as f:
+            cur = json.load(f)
+        if cur.get('state') == 'running' and time.time() - os.path.getmtime(status) < 3600:
+            return {'error': 'busy'}
+    except (OSError, ValueError):
+        pass
+    got = await s3_get(name)
+    if not got.get('ok'):
+        return got
+    try:   # «в очереди» — чтобы панель сразу видела новый откат, а не итог прошлого
+        with open(status + '.part', 'w') as f:
+            json.dump({'id': 'queued', 'state': 'running', 'step': 'queued', 'name': name, 'error': '',
+                       'at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}, f)
+        try:
+            shutil.chown(status + '.part', group=os.stat(BACKUP_DIR).st_gid)
+        except (OSError, LookupError):
+            pass
+        os.chmod(status + '.part', 0o640); os.replace(status + '.part', status)
+    except OSError:
+        pass
+    fd, kpath = tempfile.mkstemp(prefix='healkap-rb-', suffix='.key', dir=KEY_DIR)
+    with os.fdopen(fd, 'w') as f:
+        f.write(key)
+    p = await asyncio.create_subprocess_exec(*ROLLBACK_CMD, os.path.join(BACKUP_DIR, name), kpath, status,
+                                             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+    out, _ = await p.communicate()
+    if p.returncode != 0:
+        try:
+            os.unlink(kpath)
+        except OSError:
+            pass
+        return {'error': 'start_failed', 'message': out.decode('utf-8', 'replace').strip()[-300:]}
+    return {'ok': True, 'name': name}
+
+
 def peer_uid(writer):
     sock = writer.get_extra_info('socket')
     return struct.unpack('3i', sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize('3i')))[1]
@@ -410,6 +460,8 @@ async def handle(reader, writer):
                     writer.write(jframe('b', await s3_list()))
                 elif op == 's3get':
                     writer.write(jframe('b', await s3_get(str(o.get('name') or ''))))
+                elif op == 'rollback':
+                    writer.write(jframe('b', await rollback(str(o.get('name') or ''), o.get('key'))))
                 else:
                     writer.write(jframe('b', {'backups': backups()}))
             elif k == 'k':

@@ -1173,3 +1173,9 @@ html:not(#_h1):not(#_h2) .mon-tile-foot { display:flex; justify-content:space-be
 html:not(#_h1):not(#_h2) .mon-tile-foot b { font-size:16px; }
 html:not(#_h1):not(#_h2) .mon-tile-foot b { overflow:hidden; text-overflow:ellipsis; }
 html:not(#_h1):not(#_h2) .mon-upd { margin:2px 4px 12px; font-size:13px; }
+
+/* Резервные копии в S3: кнопка «Откатить» рядом со «Скачать», ключ для отката */
+html:not(#_h1):not(#_h2) .bk-row { flex-wrap:wrap; }
+html:not(#_h1):not(#_h2) .bk-s3 .bk-text { flex:1 0 100%; flex-direction:row; align-items:baseline; justify-content:space-between; }
+html:not(#_h1):not(#_h2) .bk-s3 .bk-row .bk-dl { flex:1; justify-content:center; }
+html:not(#_h1):not(#_h2) textarea.rb-key { font-family:ui-monospace, Menlo, monospace; font-size:12px; }
