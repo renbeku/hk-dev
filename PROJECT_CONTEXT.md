@@ -22,7 +22,7 @@
    ```
    затем полностью закрыть и
    заново открыть приложение и панель; сказать, есть ли миграции базы.
-5. Следующий номер PR — **#194**.
+5. Следующий номер PR — **#195**.
 6. Сначала прочитать этот файл, затем `docs/BUTTONS.md` (дизайн, дополнен правилами после PR #102 в PR #184) и `docs/DEV_HANDBOOK.md` (код и сервер).
 7. Перед слиянием дождаться, пока **все** проверки CI завершатся со `success`; при `failure` открыть лог (`gh api repos/renbeku/hk-dev/actions/jobs/ID/logs`).
    Сбой «Docker pull … Data limit exceeded» — это инфраструктура GitHub (не скачался образ PostgreSQL), а не тесты.
@@ -531,7 +531,7 @@ scripts/backup.sh, restore.sh  резервная копия и перенос
   nginx-сниппет `/etc/nginx/snippets/healkap-api.conf`, строгая CSP (`script-src 'self'`, без inline), HTTPS,
   coturn (`server/deploy/turn.sh`; порты 3478 UDP/TCP, 5349 TCP, 49160–49959 UDP), служба консоли,
   таймер резервных копий `healkap-backup.timer` (~03:30, хранится 14 копий в `/var/backups/healkap`).
-- Консоль сервера: включена постоянно, открывается владельцем с подтверждением ключом (passkey), без кода TOTP (с PR #193). Аварийно: `healkap-console off` (флаг `/etc/healkap/console-off`), `on`, `restart`, `status`. Обновление `console.py` применяется после `healkap-console restart`.
+- Консоль сервера: включена постоянно, открывается владельцем с подтверждением ключом (passkey), без кода TOTP (с PR #193). Аварийно: `healkap-console off` (флаг `/etc/healkap/console-off`), `on`, `restart`, `status`. Обновление `console.py`: install.sh из Termius перезапускает службу сам, из консоли панели — нет (`HK_IN_CONSOLE`), тогда `healkap-console restart`.
 - Где что лежит: код `/opt/healkap`; настройки и секреты `/etc/healkap/healkap.env`; приложение `/var/www/healkap`;
   панель и публичные страницы `/var/www/healkap-admin`; база `healkap`; логи `journalctl -u healkap-api -n 100`.
 - Резервные копии зашифрованы ключом владельца (`.tar.gz.enc`, `server/src/filecrypt.js`); копия вне сервера — `HK_BACKUP_REMOTE`; проверка — `scripts/verify-backup.sh`; внешний мониторинг — `HK_HEARTBEAT_URL`, `HK_BACKUP_PING_URL`.
@@ -638,6 +638,7 @@ scripts/backup.sh, restore.sh  резервная копия и перенос
 #136 нижнее меню без затемнения: ::before только blur(7px), заливка прозрачная (приложение и панель).
 #137 нижнее меню устроено как блоки: заливка --g-fill (ползунок «Затемнение блоков»), размытие блоков (ползунок «Размытие»), обводка 1 px с бликами; без каймы и .nav-rim.
 #138 PROJECT_CONTEXT.md обновлён для переноса в новый диалог (код не менялся).
+#194 install.sh перезапускает службу консоли (новый код сразу), кроме запуска из самой консоли панели (`HK_IN_CONSOLE=1` в её bash).
 #193 консоль сервера всегда включена и открывается только ключом (passkey): убраны код TOTP, автовыключение через 2 часа и подсказки «Консоль выключена».
 #192 копии в S3 в «Мониторинге» панели: список последних 5 и «Скачать» (служба консоли забирает копию из S3 в папку копий); починено скачивание копий `.tar.gz.enc`.
 #191 резервные копии в S3: `server/src/s3.js` (подпись V4 без библиотек), `healkap-s3 setup|check|list|get|off`, строка «Копия в S3» и предупреждения в «Мониторинге».

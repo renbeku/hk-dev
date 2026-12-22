@@ -60,7 +60,8 @@ class Session:
                 pass
             pw = pwd.getpwuid(os.getuid())
             env = {'TERM': 'xterm-256color', 'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8', 'HOME': pw.pw_dir, 'USER': pw.pw_name, 'SHELL': SHELL,
-                   'PATH': '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'}
+                   'PATH': '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
+                   'HK_IN_CONSOLE': '1'}   # install.sh, запущенный отсюда, не перезапускает службу консоли (иначе оборвал бы себя)
             os.execve(SHELL, [SHELL, '-l'], env)
         self.resize(cols, rows)
         self.buf = bytearray(); self.start = 0          # буфер хранит вывод с абсолютного смещения start

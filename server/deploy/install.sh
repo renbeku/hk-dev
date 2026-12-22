@@ -187,9 +187,10 @@ UNIT
 rm -f "$HK_ENV_DIR/console-totp"   # код из аутентификатора больше не нужен
 systemctl daemon-reload
 if [ -f "$HK_ENV_DIR/console-off" ]; then systemctl disable --now healkap-console >/dev/null 2>&1 || true
-# Без перезапуска: install.sh часто запускают из самой консоли, перезапуск оборвал бы его. Новый код службы —
-# после перезагрузки сервера или healkap-console restart.
-else systemctl enable --now healkap-console >/dev/null 2>&1 || true; fi
+# Из терминала (Termius) служба перезапускается, чтобы заработал новый код. Из самой консоли панели (HK_IN_CONSOLE) — нет:
+# перезапуск оборвал бы этот же install.sh; новый код тогда заработает после перезагрузки или healkap-console restart.
+elif [ -n "${HK_IN_CONSOLE:-}" ]; then systemctl enable --now healkap-console >/dev/null 2>&1 || true
+else systemctl enable healkap-console >/dev/null 2>&1; systemctl restart healkap-console || true; fi
 cat > /usr/local/bin/healkap-console <<CTL
 #!/usr/bin/env bash
 # Консоль сервера в панели владельца (кнопка в шапке панели). Обычно включена всегда.
