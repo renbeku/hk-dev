@@ -53,9 +53,26 @@ test('отзыв вне платформы: нужны документ и да�
   assert.equal(docs.length, 1); assert.equal(docs[0].name, 'Консультативный лист.pdf');
   const file = await S.mod.get(`/api/panel/reviews/docs/${docs[0].id}`);
   assert.equal(file.status, 200);
+  assert.deepEqual(file.raw, PDF, 'модератор получает исходный файл');
+  // В базе — шифротекст ключом HK_FILE_KEY: ни содержимого, ни имени в открытом виде.
+  const row0 = (await db.query('SELECT name, data, enc FROM review_docs WHERE id = $1', [docs[0].id])).rows[0];
+  assert.equal(row0.enc, 1); assert.ok(!row0.data.includes(Buffer.from('%PDF'))); assert.ok(!row0.name.includes('Консультативный'));
   assert.equal((await db.query(`SELECT count(*)::int n FROM audit_log WHERE action = 'review.doc_view'`)).rows[0].n, 1, 'просмотр документа в журнале');
   assert.equal((await S.mod.post(`/api/panel/reviews/${r.json.id}/publish`, {})).status, 200);
   const pub = (await S.pat.get(`/api/public/profiles/${ID.doc}/reviews`)).json;
   assert.equal(pub.length, 1); assert.equal(pub[0].kind, 'visit');
   assert.equal(JSON.stringify(pub).includes('pdf'), false);
+});
+
+test('документы, загруженные до шифрования, шифруются при запуске сервера', async () => {
+  const { encryptOldReviewDocs } = await import('../src/routes/reviews.js');
+  const id = (await db.query(`INSERT INTO review_docs(owner_id, name, mime, size, data) VALUES($1,'old.pdf','application/pdf',$2,$3) RETURNING id`, [ID.doc, PDF.length, PDF])).rows[0].id;
+  assert.equal(await encryptOldReviewDocs(db, app.cfg.fileKey), 1);
+  assert.equal(await encryptOldReviewDocs(db, app.cfg.fileKey), 0, 'повторно не шифрует');
+  const row = (await db.query('SELECT name, data, enc FROM review_docs WHERE id = $1', [id])).rows[0];
+  assert.equal(row.enc, 1); assert.ok(!row.data.includes(Buffer.from('%PDF'))); assert.ok(row.name.startsWith('fk1.'));
+  const { openBuf, openStr } = await import('../src/filekey.js');
+  assert.deepEqual(openBuf(app.cfg.fileKey, row.data, 'review_doc|' + id), PDF);
+  assert.equal(openStr(app.cfg.fileKey, row.name, 'review_doc_name|' + id), 'old.pdf');
+  assert.throws(() => openBuf(app.cfg.fileKey, row.data, 'review_doc|00000000-0000-0000-0000-000000000000'), 'шифротекст привязан к своей строке');
 });
