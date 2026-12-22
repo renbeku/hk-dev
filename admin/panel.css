@@ -1161,3 +1161,15 @@ html:not(#_h1):not(#_h2):not(#_h3):not(#_h4):not(#_h5):not(#_h6) .shell > .side 
 html:not(#_h1):not(#_h2) .bk-s3 { display:flex; flex-direction:column; gap:6px; }
 html:not(#_h1):not(#_h2) .bk-s3-head { display:flex; align-items:baseline; justify-content:space-between; gap:10px; padding-top:10px; border-top:1px solid var(--stroke); font-weight:700; font-size:15px; }
 html:not(#_h1):not(#_h2) .bk-s3-head small { font-weight:400; font-size:13px; color:var(--muted, rgba(255,255,255,.6)); }
+
+/* «Мониторинг»: два блока рядом — сервер и S3, у каждого статус и график */
+html:not(#_h1):not(#_h2) .mon-duo { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+html:not(#_h1):not(#_h2) .mon-duo .mon-tile { margin:0; aspect-ratio:1; min-height:0; display:flex; flex-direction:column; gap:6px; padding:14px; min-width:0; }
+html:not(#_h1):not(#_h2) .mon-tile-head { display:flex; flex-direction:column; align-items:flex-start; gap:6px; }
+html:not(#_h1):not(#_h2) .mon-tile-head h2 { margin:0; }
+html:not(#_h1):not(#_h2) .mon-tile .mon-spark { flex:1; min-height:40px; height:auto; margin:4px 0; border-radius:14px; padding:6px 4px; box-sizing:border-box; }
+html:not(#_h1):not(#_h2) .mon-empty { flex:1; display:flex; align-items:center; font-size:13px; }
+html:not(#_h1):not(#_h2) .mon-tile-foot { display:flex; justify-content:space-between; align-items:baseline; gap:6px; font-size:13px; white-space:nowrap; }
+html:not(#_h1):not(#_h2) .mon-tile-foot b { font-size:16px; }
+html:not(#_h1):not(#_h2) .mon-tile-foot b { overflow:hidden; text-overflow:ellipsis; }
+html:not(#_h1):not(#_h2) .mon-upd { margin:2px 4px 12px; font-size:13px; }
