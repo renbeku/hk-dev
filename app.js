@@ -35,23 +35,109 @@ const kindLabel = { xray: 'Рентген', photo: 'Фото', file: 'Файл' 
    фото из переписок сюда не попадают). Один список для экрана «Мои документы» и для вложений в чате. */
 const docDate = (s) => { const d = new Date(s), t = new Date(); if (isNaN(d)) return '';
   return d.toDateString() === t.toDateString() ? 'сегодня' : d.toLocaleDateString('ru-RU', d.getFullYear() === t.getFullYear() ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' }); };
-const docOf = (d) => ({ id: d.id, kind: d.kind, name: d.name, size: d.size, date: docDate(d.createdAt), url: d.url, src: String(d.mime || '').startsWith('image/') ? d.url : null, own: d.own });
+/* Документы шифруются на телефоне ключом аккаунта (e2ee.js): на сервере только шифротекст, имя и тип там не видны.
+   Открытые файлы расшифровываются в память (blob:) по мере надобности: сначала миниатюры фото, остальное — при открытии. */
+const DOCURL = new Map();   // id -> blob: URL расшифрованного документа
+const docOf = (d) => {
+  if (d.enc) {
+    const u = DOCURL.get(d.id), m = d.meta, mime = m ? m.mime || '' : '';
+    return { id: d.id, kind: d.kind, name: m ? m.name : 'Зашифрованный документ', size: m ? m.size : d.size, date: docDate(d.createdAt), url: u || null,
+      src: u && mime.startsWith('image/') ? u : null, own: true, enc: d.enc, mime, lazy: !u, locked: !m };
+  }
+  return { id: d.id, kind: d.kind, name: d.name, size: d.size, date: docDate(d.createdAt), url: d.url, src: String(d.mime || '').startsWith('image/') ? d.url : null, own: d.own };
+};
+const docSync = () => { if (window.cabSync) window.cabSync(); if (window.attDocsSync) window.attDocsSync(); };
+const e2ee = async () => { try { return window.HKE2EE ? await window.HKE2EE.init() : 'unsupported'; } catch (_) { return 'error'; } };
+/* Расшифровать документ и вернуть blob: URL (для просмотра, скачивания и отправки в переписку). */
+window.myDocURL = async (d) => {
+  if (!d.lazy) return d.url;
+  if (d.locked) throw Object.assign(new Error('locked'), { code: 'e2ee_restore' });
+  let u = DOCURL.get(d.id);
+  if (!u) {
+    const r = await fetch('/api/app/me/documents/' + d.id, { credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } });
+    if (!r.ok) throw new Error('http_' + r.status);
+    u = URL.createObjectURL(await window.HKE2EE.openDoc(d.enc, await r.arrayBuffer()));
+    DOCURL.set(d.id, u);
+  }
+  d.url = u; if (String(d.mime).startsWith('image/')) d.src = u; d.lazy = false;
+  return u;
+};
+let thumbsRun = false, migRun = false;
+const migDone = new Set();
+/* Миниатюры: фото расшифровываются по одному в фоне. */
+async function docThumbs() {
+  if (thumbsRun) return; thumbsRun = true;
+  try {
+    for (let i = 0; i < 60; i++) {
+      const d = MYDOCS.find(x => x.lazy && !x.locked && String(x.mime).startsWith('image/'));
+      if (!d) break;
+      try { await window.myDocURL(d); } catch (_) { d.lazy = false; }
+      docSync();
+    }
+  } finally { thumbsRun = false; }
+}
+/* Старые открытые документы: зашифровать на телефоне и заменить на сервере. */
+async function docMigrate(plain) {
+  if (migRun || !plain.length) return; migRun = true; let n = 0;
+  try {
+    for (const x of plain) {
+      if (migDone.has(x.id)) continue; migDone.add(x.id);
+      try {
+        const r = await fetch(x.url, { credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } }); if (!r.ok) continue;
+        const sealed = await window.HKE2EE.sealDoc(new Blob([await r.arrayBuffer()], { type: x.mime || 'application/octet-stream' }), x.name);
+        const p = await fetch('/api/app/me/documents/' + x.id + '?kind=' + x.kind, { method: 'PUT', credentials: 'same-origin',
+          headers: { 'x-hk-csrf': '1', 'content-type': 'application/octet-stream', 'x-hk-doc-enc': sealed.env }, body: sealed.blob });
+        if (p.ok) n++;
+      } catch (_) {}
+    }
+  } finally { migRun = false; }
+  if (n) window.loadMyDocs();
+}
 window.loadMyDocs = async () => {
   try {
     const r = await fetch('/api/app/me/documents', { credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } });
     if (!r.ok) return;
-    const j = await r.json();
-    MYDOCS.splice(0, MYDOCS.length, ...(j.items || []).map(docOf));
-    if (window.cabSync) window.cabSync();
-    if (window.attDocsSync) window.attDocsSync();
+    const items = (await r.json()).items || [];
+    const st = items.some(x => x.own) ? await e2ee() : 'off';
+    if (st === 'ready') for (const x of items) if (x.enc) { try { x.meta = await window.HKE2EE.docMeta(x.enc); } catch (_) {} }
+    MYDOCS.splice(0, MYDOCS.length, ...items.map(docOf));
+    docSync();
+    docThumbs();
+    if (st === 'ready') docMigrate(items.filter(x => x.own && !x.enc));
   } catch (_) {}
 };
-/* Загрузить файлы в «Мои документы»; возвращает, сколько сохранено. */
+/* Проверка файла на телефоне (сервер содержимое зашифрованного файла не видит): фото, видео, звук, PDF и документы Office. */
+async function docType(f) {
+  const b = new Uint8Array(await f.slice(0, 16).arrayBuffer()), s = (a, z) => String.fromCharCode(...b.slice(a, z)), ext = String(f.name || '').toLowerCase().split('.').pop();
+  if (b.length < 12) return null;
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b[0] === 0x89 && s(1, 4) === 'PNG') return 'image/png';
+  if (s(0, 4) === 'GIF8') return 'image/gif';
+  if (s(0, 4) === 'RIFF' && s(8, 12) === 'WEBP') return 'image/webp';
+  if (s(4, 8) === 'ftyp') { const br = s(8, 12); return /^(heic|heix|mif1|msf1)$/.test(br) ? 'image/heic' : /^M4[AB] /.test(br) ? 'audio/mp4' : br === 'qt  ' ? 'video/quicktime' : 'video/mp4'; }
+  if (s(0, 5) === '%PDF-') return 'application/pdf';
+  if (b[0] === 0x50 && b[1] === 0x4b && ['docx', 'xlsx', 'pptx', 'odt', 'ods'].includes(ext)) return 'application/octet-stream';
+  if (b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0 && ['doc', 'xls', 'ppt'].includes(ext)) return 'application/octet-stream';
+  return null;
+}
+/* Загрузить файлы в «Мои документы»; возвращает, сколько сохранено. Шифруется на телефоне; без ключа на этом
+   устройстве (нужно восстановление) документы не загружаются — иначе они ушли бы на сервер открытыми. */
 window.uploadMyDocs = async (files) => {
   let ok = 0;
+  const st = await e2ee();
+  if (st === 'restore' || st === 'loading' || st === 'error') { toast('Сначала восстановите ключ шифрования в настройках переписки'); return 0; }
   for (const f of files) {
     try {
-      const r = await fetch('/api/app/me/documents?name=' + encodeURIComponent(f.name), { method: 'POST', credentials: 'same-origin', headers: { 'x-hk-csrf': '1', 'content-type': 'application/octet-stream' }, body: f });
+      let r;
+      if (st === 'ready') {
+        const mime = await docType(f);
+        if (!mime || f.size > 15 * 1024 * 1024) continue;
+        const sealed = await window.HKE2EE.sealDoc(new Blob([f], { type: mime }), f.name);
+        r = await fetch('/api/app/me/documents?kind=' + (mime.startsWith('image/') ? 'photo' : 'file'), { method: 'POST', credentials: 'same-origin',
+          headers: { 'x-hk-csrf': '1', 'content-type': 'application/octet-stream', 'x-hk-doc-enc': sealed.env }, body: sealed.blob });
+      } else {   // браузер без WebCrypto — как раньше, открыто
+        r = await fetch('/api/app/me/documents?name=' + encodeURIComponent(f.name), { method: 'POST', credentials: 'same-origin', headers: { 'x-hk-csrf': '1', 'content-type': 'application/octet-stream' }, body: f });
+      }
       if (r.ok) ok++;
     } catch (_) {}
   }

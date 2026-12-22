@@ -195,6 +195,44 @@
   const fileReady = id => fileDone.get(id) || null;
   const fileSet = (id, url) => { files.set(id, Promise.resolve(url)); fileDone.set(id, url); };
 
+  /* ---------- «Мои документы»: шифруются ключом аккаунта, прочитать может только сам владелец ---------- */
+  // Конверт: { v, e: одноразовый открытый ключ, w: ключ файла, упакованный для меня, iv: файла, miv/m: имя, тип и размер }.
+  const DAD = te.encode('hkdoc1'), DMAD = te.encode('hkdoc1|meta');
+  async function sealDoc(blob, name) {
+    if (state !== 'ready' || !K) throw Object.assign(new Error('e2ee_not_ready'), { code: 'e2ee_restore' });
+    const k = rnd(32), iv = rnd(12), miv = rnd(12);
+    const ck = await S.importKey('raw', k, 'AES-GCM', false, ['encrypt']);
+    const ct = await S.encrypt({ name: 'AES-GCM', iv, additionalData: DAD }, ck, await blob.arrayBuffer());
+    const m = await S.encrypt({ name: 'AES-GCM', iv: miv, additionalData: DMAD }, ck, te.encode(JSON.stringify({ name: String(name || 'file').slice(0, 200), mime: blob.type || 'application/octet-stream', size: blob.size })));
+    const eph = await S.generateKey(EC, true, ['deriveBits']);
+    const e = new Uint8Array(await S.exportKey('raw', eph.publicKey));
+    const wk = await wrapKey(eph.privateKey, K.rec.encPub, e, me, 'encrypt'), wiv = rnd(12);
+    const w = b64(cat(wiv, new Uint8Array(await S.encrypt({ name: 'AES-GCM', iv: wiv }, wk, k))));
+    return { blob: new Blob([ct], { type: 'application/octet-stream' }), env: JSON.stringify({ v: 1, e: b64(e), w, iv: b64(iv), miv: b64(miv), m: b64(m) }) };
+  }
+  const docKeys = new Map();   // конверт -> ключ файла
+  async function docKey(envStr) {
+    if (docKeys.has(envStr)) return docKeys.get(envStr);
+    if (!K) throw new Error('no_key');
+    const env = JSON.parse(envStr), raw = unb64(env.w), eB = unb64(env.e);
+    for (const cand of [K, ...K.olds]) {
+      try {
+        const wk = await wrapKey(cand.encPriv, env.e, eB, me, 'decrypt');
+        const ck = await S.importKey('raw', new Uint8Array(await S.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12) }, wk, raw.slice(12))), 'AES-GCM', false, ['decrypt']);
+        const out = { ck, env }; docKeys.set(envStr, out); return out;
+      } catch {}
+    }
+    throw new Error('no_key');
+  }
+  async function docMeta(envStr) {
+    const { ck, env } = await docKey(envStr);
+    return JSON.parse(td.decode(await S.decrypt({ name: 'AES-GCM', iv: unb64(env.miv), additionalData: DMAD }, ck, unb64(env.m))));
+  }
+  async function openDoc(envStr, buf) {
+    const { ck, env } = await docKey(envStr), meta = await docMeta(envStr);
+    return new Blob([await S.decrypt({ name: 'AES-GCM', iv: unb64(env.iv), additionalData: DAD }, ck, buf)], { type: meta.mime || 'application/octet-stream' });
+  }
+
   /* ---------- код безопасности (сверить с собеседником) ---------- */
   async function safetyCode(peerUid) {
     const pk = (await peerKey(peerUid)).key; if (!pk || !K) return null;
@@ -616,7 +654,7 @@
 
   window.HKE2EE = {
     init, state: () => state, me: () => me, server: () => srv, on: f => { listeners.add(f); return () => listeners.delete(f); },
-    peerKey, seal, open, encFile, fileURL, fileReady, fileSet, safetyCode,
+    peerKey, seal, open, encFile, fileURL, fileReady, fileSet, safetyCode, sealDoc, docMeta, openDoc,
     makeBackup, restoreWithCode, resetKey, requestLink, pendingLinks, approveLink, declineLink, outbox,
     encrypt, keep, cached: msgGet, histFetch, myDevices, revokeDevice, deviceId: () => DEV && DEV.id,
   };
