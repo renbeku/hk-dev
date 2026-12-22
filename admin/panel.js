@@ -580,10 +580,11 @@ window.addEventListener('popstate', (e) => { if (!state.me) return; depth = Math
   const upd = () => {
     raf = 0; const y = Math.max(0, window.scrollY), dy = y - lastY, top = document.querySelector('header.top');
     if (!top) { lastY = y; return; }
-    top.classList.toggle('hk-stuck', y > 8);
-    if (y < 40) top.classList.remove('hk-away');
+    // Подложка (hk-stuck) включается только когда шапка возвращается поверх прокрученной страницы, и гаснет у верха.
+    // Пока шапка уходит, подложку не трогаем: иначе на долю секунды было видно тёмную полосу.
+    if (y < 40) top.classList.remove('hk-away', 'hk-stuck');
     else if (dy > 6) top.classList.add('hk-away');
-    else if (dy < -6) top.classList.remove('hk-away');
+    else if (dy < -6) top.classList.remove('hk-away'), top.classList.add('hk-stuck');
     else return;   // движение меньше порога — ждём, пока наберётся
     lastY = y;
   };
