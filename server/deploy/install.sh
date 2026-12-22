@@ -108,6 +108,9 @@ PGEOF
 PGCONF_DIR="$(ls -d /etc/postgresql/*/main/conf.d 2>/dev/null | tail -1 || true)"
 [ -n "$PGCONF_DIR" ] && mv /etc/postgresql-healkap.conf.tmp "$PGCONF_DIR/healkap.conf" || rm -f /etc/postgresql-healkap.conf.tmp
 systemctl restart postgresql
+# После перезапуска база принимает подключения не сразу (на новом сервере — несколько секунд): ждём до 60 с.
+for _ in $(seq 1 60); do sudo -u postgres pg_isready -q && break; sleep 1; done
+sudo -u postgres pg_isready -q || { echo "PostgreSQL не запустился. Проверьте: pg_lsclusters и journalctl -u postgresql@*-main -n 50"; exit 1; }
 sudo -u postgres psql -v ON_ERROR_STOP=1 <<SQL
 DO \$\$ BEGIN
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='healkap_owner') THEN CREATE ROLE healkap_owner LOGIN; END IF;
