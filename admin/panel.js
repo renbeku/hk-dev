@@ -19,6 +19,7 @@ const ERR = {
   fs_not_found: 'Файл или папка не найдены.', fs_denied: 'Нет прав на это действие.', fs_exists: 'Файл или папка с таким именем уже есть.', fs_bad_name: 'Недопустимое имя.',
   fs_changed: 'Файл изменили на сервере, пока он был открыт. Закройте его и откройте заново.', fs_no_session: 'Консоль закрыта. Откройте её снова.',
   fs_protected: 'Эту системную папку удалять нельзя.', fs_not_file: 'Это не файл.', fs_not_dir: 'Это не папка.', fs_is_dir: 'Это папка.', fs_os: 'Ошибка файловой системы.', fs_bad_path: 'Неверный путь.',
+  mail_off: 'Почта не подключена на сервере (HK_SMTP_URL).', mail_failed: 'Письмо не отправилось: проверьте адрес ящика, пароль приложения и HK_MAIL_FROM.',
   console_off: 'Консоль выключена на сервере.', rollback_busy: 'Откат уже идёт. Дождитесь его окончания.', rollback_bad_key: 'Это не похоже на ключ резервных копий.', rollback_failed: 'Откат не запустился.', backup_s3_failed: 'Копию не удалось забрать из S3. Проверьте подключение: healkap-s3 check.', console_busy: 'Открыто слишком много консолей. Закройте лишние.', console_failed: 'Консоль не открылась.', console_timeout: 'Сервер консоли не отвечает.',
   bad_media: 'Файл не подходит.', bad_nick: 'Ник: от 3 до 30 символов, латиница, цифры, точка и подчёркивание.', nick_taken: 'Такой ник уже занят.', cannot_publish: 'Для публикации нужен ник и активный аккаунт.', gallery_full: 'В галерее не больше 24 фото.', not_clinic: 'Это не медцентр.', bad_staff: 'Список врачей неверный.', feed_all_only: 'В ленту можно отправить только всем.', empty_message: 'Добавьте текст, вложение или геолокацию.', bad_audience: 'Проверьте список получателей.', no_recipients: 'Нет получателей для этого сообщения.',
   platform_disabled: 'Платформа отключена владельцем.', slug_exists: 'Такой адрес-идентификатор уже есть.', bad_slug: 'Идентификатор: от 2 до 60 символов, латиница, цифры, дефис и подчёркивание.', bad_names: 'Нужно хотя бы одно название. Язык указывается двухбуквенным кодом.', slug_immutable: 'Идентификатор после создания не меняется.', already_hidden: 'Публикация уже скрыта.', not_hidden: 'Публикация не скрыта.',
@@ -2526,6 +2527,15 @@ async function pgMonitor(el) {
         kv('Память занята', `${sv.memory.usedPct}% из ${fmtBytes(sv.memory.total)}`, pctKind(sv.memory.usedPct, 90, 95)),
         sv.disk ? kv('Диск занят', `${sv.disk.usedPct}%, свободно ${fmtBytes(sv.disk.free)}`, pctKind(sv.disk.usedPct)) : kv('Диск', 'нет данных'),
         kv('Память службы', fmtBytes(sv.process.rss)), kv('Node.js', sv.node))),
+      // Почта: подключена ли отправка писем и проверка одним нажатием.
+      h('div', { class: 'card' }, h('h2', {}, 'Почта'), h('div', { class: 'list' },
+        kv('Отправка писем', m.mail?.on ? 'Подключена' : 'Не подключена', m.mail?.on ? 'green' : 'gold'),
+        m.mail?.on ? kv('Отправитель', m.mail.from) : null),
+        m.mail?.on ? h('button', { class: 'btn', style: 'margin-top:12px;width:100%', onclick: async () => {
+          const to = h('input', { type: 'email', maxlength: 120, placeholder: 'you@example.com', autocomplete: 'email' });
+          const v = await formModal('Тестовое письмо', [field('Куда отправить', to)], 'Отправить', () => { const a = to.value.trim(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a)) throw new Error('Проверьте почту'); return a; });
+          if (v) act(() => api('POST', '/monitor/mail-test', { to: v }).catch((e) => { if (e.data?.message) e.message += ' ' + e.data.message; throw e; }), 'Письмо отправлено');
+        } }, 'Отправить тестовое письмо') : h('p', { class: 'muted', style: 'margin-top:10px' }, 'Письма о безопасности, записях, отзывах и важные сообщения HealKap начнут уходить, когда на сервере будет указан почтовый ящик.')),
       h('div', { class: 'card' }, h('h2', {}, 'База данных'), h('div', { class: 'list' },
         kv('Состояние', db.ok ? 'Отвечает' : 'Не отвечает', db.ok ? 'green' : 'red'),
         db.ok ? [kv('Время ответа', db.latencyMs + ' мс'), kv('Размер', fmtBytes(db.sizeBytes)), kv('Подключения', `${db.connections} из ${db.maxConnections}`), kv('Пул службы', `занято ${db.pool.total - db.pool.idle} из ${db.pool.total}, в очереди ${db.pool.waiting}`)] : null)),

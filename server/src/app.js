@@ -38,6 +38,7 @@ import market from './routes/market.js';
 import reviews from './routes/reviews.js';
 import workplaces from './routes/workplaces.js';
 import { purgeExpired } from './purge.js';
+import { remindTick } from './mail-notify.js';
 
 export async function buildApp(cfg, db, { logger = true } = {}) {
   // forceCloseConnections: при остановке закрываем и «вечные» соединения (поток консоли сервера). Иначе остановка
@@ -152,6 +153,13 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
     let first, timer;
     app.addHook('onReady', async () => { first = setTimeout(run, 60e3); timer = setInterval(run, 3600e3); first.unref(); timer.unref(); });
     app.addHook('onClose', async () => { clearTimeout(first); clearInterval(timer); });
+  }
+  // Напоминания пациентам о записи за сутки — письмом (раз в 10 минут, только если почта настроена).
+  if (cfg.remindJob !== false && cfg.smtpUrl) {
+    let timer;
+    const run = () => remindTick(app).catch((e) => app.log.warn({ err: e.message }, 'remind job'));
+    app.addHook('onReady', async () => { timer = setInterval(run, 600e3); timer.unref(); });
+    app.addHook('onClose', async () => clearInterval(timer));
   }
   // Push панели: раз в 20 секунд проверяем, не появилось ли нового в «Уведомлениях» у админов с подпиской.
   if (cfg.panelPushJob !== false) {

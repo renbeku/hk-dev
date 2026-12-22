@@ -3,6 +3,7 @@
 import { audit, tx, HttpError, ADMIN_PERMISSIONS, revokeUserSessions, validateReason, personSearch, maskEmail, PHONE_PATTERN } from '../lib.js';
 import { requireConfirm } from '../guards.js';
 import { hmac, encrypt, sealServer, openServer } from '../crypto.js';
+import { emailOf, mailAddress } from '../mail-notify.js';
 import { purgeUser } from '../purge.js';
 import { notify } from '../notify.js';
 
@@ -202,6 +203,10 @@ export default async function (app) {
       if (b.email) {
         const em = b.email.trim().toLowerCase(), eh = hmac(cfg.hmacKey, 'email:' + em);
         if ((await q.query('SELECT 1 FROM users WHERE email_hash = $1 AND id <> $2', [eh, uid])).rowCount) throw new HttpError(409, 'email_taken');
+        // Письмо о смене почты: на прежний адрес (если он известен) и на новый.
+        const was = await emailOf(q, cfg, uid);
+        if (was !== em) setImmediate(() => { const m = { subject: 'почта аккаунта изменена', text: `Почта для входа и восстановления пароля изменена на ${maskEmail(em)}.\n\nЕсли вы этого не делали, срочно напишите в поддержку HealKap.` };
+          if (was) mailAddress(app, was, m); mailAddress(app, em, m); });
         await q.query('UPDATE users SET email_hash = $2, email_enc = $3, email_mask = $4, email_owner_enc = $5 WHERE id = $1', [uid, eh, encrypt(em, cfg.encPublicKey, 'users.email'), maskEmail(em), sealServer(em, cfg.hmacKey, 'users.email')]); changed.push('email');
       }
       if (img) {

@@ -36,9 +36,13 @@ before(async () => {
 after(async () => { delete process.env.HK_SMTP_URL; smtp.close(); await app.close(); await db.end(); });
 
 const waitMail = async (n) => { for (let i = 0; i < 50 && mails.length < n; i++) await new Promise((r) => setTimeout(r, 50)); return mails[n - 1]; };
-const tokenOf = (m) => {
-  const b64 = m.split('\n\n').slice(1).join('').replace(/\s/g, '');
-  return /#reset=([A-Za-z0-9_-]+)/.exec(Buffer.from(b64, 'base64').toString())[1];
+const textOf = (m) => Buffer.from(m.split('\n\n').slice(1).join('').replace(/\s/g, ''), 'base64').toString();
+const tokenOf = (m) => /#reset=([A-Za-z0-9_-]+)/.exec(textOf(m))[1];
+// n-е письмо со ссылкой восстановления (кроме них приходят и уведомления: «пароль восстановлен» и др.).
+const waitReset = async (n) => {
+  const pick = () => mails.filter((m) => /#reset=/.test(textOf(m)))[n - 1];
+  for (let i = 0; i < 50 && !pick(); i++) await new Promise((r) => setTimeout(r, 50));
+  return pick();
 };
 
 test('восстановление: письмо со ссылкой, чужая почта — тот же ответ, ссылка одна, сеансы закрываются', async () => {
@@ -58,6 +62,18 @@ test('восстановление: письмо со ссылкой, чужая
   assert.equal((await new Client(app).post('/api/app/auth/reset/complete', { token, password: 'Other123' })).json.error, 'reset_expired', 'ссылка одноразовая');
   assert.equal((await c.get('/api/app/me')).status, 401, 'старый сеанс закрыт');
   assert.equal((await new Client(app).post('/api/app/auth/login', { login: 'forgetful', password: 'Newpass12' })).status, 200);
+  // После восстановления — письмо «пароль восстановлен» на ту же почту (её копия запомнилась при запросе ссылки).
+  for (let i = 0; i < 50 && !mails.some((x) => /задан заново/.test(textOf(x))); i++) await new Promise((r) => setTimeout(r, 50));
+  const done = mails.find((x) => /задан заново/.test(textOf(x)));
+  assert.ok(done, 'письмо о восстановлении'); assert.match(done, /^To: forget@example.com$/m);
+  assert.ok(!mails.some((x) => /нового устройства/.test(textOf(x))), 'вход с того же устройства — без письма');
+  // Вход с другого устройства — письмо «вход с нового устройства» с устройством и IP.
+  const ph = new Client(app); ph.ip = '10.20.0.4';
+  ph.ua = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1';
+  assert.equal((await ph.post('/api/app/auth/login', { login: 'forgetful', password: 'Newpass12' })).status, 200);
+  for (let i = 0; i < 50 && !mails.some((x) => /нового устройства/.test(textOf(x))); i++) await new Promise((r) => setTimeout(r, 50));
+  const nd = mails.find((x) => /нового устройства/.test(textOf(x)));
+  assert.ok(nd, 'письмо о новом входе'); assert.match(textOf(nd), /iPhone · Safari/); assert.match(textOf(nd), /10\.20\.0\.4/);
 });
 
 test('восстановление при двухфакторной защите: нужен код, неверный код гасит ссылку', async () => {
@@ -66,15 +82,16 @@ test('восстановление при двухфакторной защит�
   const secret = (await u.post('/api/app/me/2fa/setup', { password: 'Newpass12' })).json.secret.replace(/\s/g, '');
   assert.equal((await u.post('/api/app/me/2fa/enable', { code: hotp(secret, stepNow()) })).status, 200);
   await new Client(app).post('/api/app/auth/reset/request', { email: 'forget@example.com' });
-  let t = tokenOf(await waitMail(2));
+  let t = tokenOf(await waitReset(2));
   const need = await new Client(app).post('/api/app/auth/reset/complete', { token: t, password: 'Third123' });
   assert.equal(need.json.error, 'code_required');
   assert.equal((await new Client(app).post('/api/app/auth/reset/complete', { token: t, password: 'Third123', code: '000000' === hotp(secret, stepNow() + 1) ? '111111' : '000000' })).json.error, 'bad_code');
   assert.equal((await new Client(app).post('/api/app/auth/reset/complete', { token: t, password: 'Third123', code: hotp(secret, stepNow() + 1) })).json.error, 'reset_expired', 'после неверного кода ссылка погашена');
   await new Client(app).post('/api/app/auth/reset/request', { email: 'forget@example.com' });
-  t = tokenOf(await waitMail(3));
+  t = tokenOf(await waitReset(3));
   assert.equal((await new Client(app).post('/api/app/auth/reset/complete', { token: t, password: 'Third123', code: hotp(secret, stepNow() + 1) })).status, 200);
   await new Client(app).post('/api/app/auth/reset/request', { email: 'forget@example.com' });
   await new Promise((r) => setTimeout(r, 300));
-  assert.equal(mails.length, 3, 'больше 3 писем в час на аккаунт не уходит');
+  assert.equal(mails.filter((m) => /#reset=/.test(textOf(m))).length, 3, 'больше 3 писем со ссылкой в час на аккаунт не уходит');
 });
+

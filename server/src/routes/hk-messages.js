@@ -5,6 +5,7 @@ import { sendStored } from '../media.js';
 import { hmac, safeEqual } from '../crypto.js';
 import { requireConfirm } from '../guards.js';
 import { endpointAllowed, pushToUsers } from '../push.js';
+import { mailMany } from '../mail-notify.js';
 import { VISIBLE, COUNTS } from './hk-social.js';
 
 const uuid = { type: 'string', format: 'uuid' };
@@ -182,6 +183,9 @@ export default async function (app) {
     // Как в iMessage: «HealKap» и под ним «1 сообщение HealKap» (сколько — считает телефон). Текст в уведомлении не показываем.
     // Важное приходит всем; обычное — только тем, кто не выключил «Новости и сообщения HealKap».
     await pushToUsers(app, ids, { title: 'HealKap', body: text, tag: 'hk-' + postId, open: 'hk', kind: 'chat', group: 'chat-hk' }, { pref: n.important ? null : 'hk' });
+    // Важное сообщение — ещё и письмом на почту, с полным текстом.
+    if (n.important) await mailMany(app, ids, { subject: 'важное сообщение',
+      text: (n.text || 'Вам пришло сообщение с вложением.') + '\n\nСообщение также в приложении HealKap, в чате «HealKap».' });
   };
 
   // ---- Push-уведомление от суперадмина: приходит на телефон даже при закрытом приложении и остаётся в «Уведомлениях». ----
