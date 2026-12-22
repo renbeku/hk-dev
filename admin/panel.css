@@ -1259,5 +1259,7 @@ html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top.hk-away { opacity:0; tra
 @media (prefers-reduced-motion:reduce) { html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top { transition:opacity .2s ease; } html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top.hk-away { transform:none; } }
 /* Когда страница прокручена, под шапкой мягкая тёмная подложка с затуханием книзу: список уходит под неё
    и не просвечивает сквозь заголовок и кнопки. Наверху страницы подложки нет — фото видно целиком. */
-html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top.hk-stuck { background:linear-gradient(180deg, rgba(0,0,0,.95) 0%, rgba(0,0,0,.85) 72%, rgba(0,0,0,0) 100%);
-  padding-bottom:18px; margin-bottom:-6px; }
+/* Подложка — отдельный слой под шапкой: появляется и гаснет плавно (прозрачность), размеры шапки не меняются, ничего не прыгает. */
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top::after { content:''; display:block; position:absolute; left:0; right:0; top:0; bottom:-18px; z-index:-1; pointer-events:none;
+  background:linear-gradient(180deg, rgba(0,0,0,.95) 0%, rgba(0,0,0,.85) 72%, rgba(0,0,0,0) 100%); opacity:0; transition:opacity .25s ease; }
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top.hk-stuck::after { opacity:1; }
