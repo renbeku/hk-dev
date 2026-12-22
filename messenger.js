@@ -155,7 +155,7 @@
     if (c.request) return `<div class="m-req"><b>${peerNick(c)} хочет начать переписку</b><small>Имя станет видно, когда вы примете запрос. До этого вам видны только ник и фото</small>
       <div class="m-req-btns"><button type="button" class="st-btn st-blue" data-peer-act="accept">Принять</button><button type="button" class="st-btn" data-peer-act="decline">Отклонить</button><button type="button" class="st-btn st-red" data-peer-act="block">Заблокировать</button></div></div>`;
     if (c.pending) return c.msgs.some(m => m.me)
-      ? '<div class="m-req"><b>Запрос отправлен</b><small>Писать дальше и звонить можно, когда собеседник примет запрос. Тогда вы увидите имена друг друга</small></div>'
+      ? ''   // запрос уже отправлен: под сообщением стоит «Ожидает собеседника», отдельный блок не нужен
       : '<div class="m-req"><b>Новая переписка</b><small>Первое сообщение станет запросом. Пока собеседник не примет его, вы видите только ники и фото друг друга</small></div>';
     return '';
   }
