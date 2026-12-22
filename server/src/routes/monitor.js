@@ -3,6 +3,7 @@
 import os from 'node:os';
 import { statfs, readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { rollbackStatus } from './console.js';
 
 const GB = 1024 ** 3;
 
@@ -129,6 +130,7 @@ export async function monitorSnapshot(app) {
       traffic,
       activity: { panelSessions: x.panel_sessions ?? null, appSessions: x.app_sessions ?? null, failedLogins1h: x.failed_logins_1h ?? null, denied1h: x.denied_1h ?? null },
       backup,
+      rollback: await rollbackStatus(app).catch(() => ({ state: null })),
       limits: { gb: GB },
     };
   }

@@ -1,8 +1,10 @@
 // Консоль сервера в панели владельца. Сами команды выполняет отдельная служба healkap-console (root, Unix-сокет,
-// по умолчанию выключена: healkap-console on). API только пропускает к ней владельца и передаёт ввод и вывод.
+// включена постоянно, аварийно выключается healkap-console off). API только пропускает к ней владельца и передаёт ввод и вывод.
 // Открыть консоль — только с подтверждением ключом; открытие и закрытие пишутся в журнал. Сами команды не журналируются:
 // в них бывают пароли и ключи.
 import net from 'node:net';
+import path from 'node:path';
+import { readFile } from 'node:fs/promises';
 import { audit, HttpError } from '../lib.js';
 
 const token = { type: 'string', pattern: '^[0-9a-f]{32}$' };
@@ -24,6 +26,18 @@ function reader(sock, onFrame) {
       onFrame(kind, body);
     }
   });
+}
+
+/** Итог последнего отката (пишет scripts/rollback.sh). Удачный откат записывается в журнал уже в восстановленной базе. */
+export async function rollbackStatus(app) {
+  if (!app.cfg.backupDir) return { state: null };
+  let s;
+  try { s = JSON.parse(await readFile(path.join(app.cfg.backupDir, 'rollback-status.json'), 'utf8')); } catch { return { state: null }; }
+  if (s.state === 'ok' && s.id) {
+    const seen = await app.db.query(`SELECT 1 FROM audit_log WHERE action = 'backup.rollback' AND after->>'id' = $1 LIMIT 1`, [s.id]);
+    if (!seen.rows.length) await audit(app.db, { action: 'backup.rollback', targetType: 'server', after: { id: s.id, name: s.name, at: s.at }, reason: 'backup' });
+  }
+  return { id: s.id, state: s.state, step: s.step, name: s.name, error: s.error || null, at: s.at };
 }
 
 export default async function (app) {
@@ -120,6 +134,18 @@ export default async function (app) {
     if (!r.ok) throw new HttpError(502, r.error === 'bad_name' ? 'bad_name' : 'backup_s3_failed');
     return r;
   });
+
+  // Откат базы к копии: только владелец, свежий Face ID, приватный ключ копии (на сервере его нет — вставляется в панели,
+  // стирается сразу после расшифровки). Сам откат идёт отдельной службой; итог — в rollback-status.json папки копий.
+  app.post('/panel/backups/rollback', { preHandler: owner({ stepup: true, fresh: true }), config: { rateLimit: { max: 10, timeWindow: '10 minutes' } },
+    schema: { body: { type: 'object', required: ['name', 'key'], additionalProperties: false, properties: {
+      name: { type: 'string', pattern: '^healkap-backup-[0-9A-Za-z_.-]+\\.tar\\.gz\\.enc$' }, key: { type: 'string', minLength: 40, maxLength: 10000 } } } } }, async (req) => {
+    const r = (await ask(jframe('b', { op: 'rollback', name: req.body.name, key: req.body.key }), 960000)).json;
+    await audit(app.db, { req, action: 'backup.rollback_start', targetType: 'server', after: { name: req.body.name }, result: r.ok ? 'ok' : 'failed', reason: 'backup' });
+    if (!r.ok) throw new HttpError(r.error === 'busy' ? 409 : r.error === 'bad_key' || r.error === 'bad_name' ? 400 : 502, r.error === 'busy' ? 'rollback_busy' : r.error === 'bad_key' ? 'rollback_bad_key' : 'rollback_failed');
+    return r;
+  });
+  app.get('/panel/backups/rollback', { preHandler: owner() }, async () => rollbackStatus(app));
 
   app.get('/panel/console/status', { preHandler: owner() }, async () => {
     try { (await connect()).destroy(); return { enabled: true }; } catch { return { enabled: false }; }
