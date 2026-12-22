@@ -243,6 +243,38 @@ cat > /usr/local/bin/healkap-backup <<CTL
 systemctl start healkap-backup.service && ls -lt $HK_BACKUP_DIR | head -n 4
 CTL
 chmod 750 /usr/local/bin/healkap-backup
+# S3 для резервных копий: настройка, проверка, список, скачивание. Ключи — только в /etc/healkap/s3.env (600, root).
+cat > /usr/local/bin/healkap-s3 <<'CTL'
+#!/usr/bin/env bash
+# healkap-s3 setup | check | list | get [имя-копии] | off
+set -euo pipefail
+F=/etc/healkap/s3.env
+JS=__APP__/server/src/s3.js
+run() { [ -f "$F" ] || { echo "S3 не настроен. Запустите: healkap-s3 setup"; exit 1; }; ( set -a; . "$F"; set +a; exec node "$JS" "$@" ); }
+case "${1:-}" in
+  setup)
+    echo "Данные из Timeweb Cloud: S3-хранилище → ваше хранилище → «Ключи доступа» (или «Подключение»)."
+    read -r -p "Имя хранилища (bucket): " B
+    read -r -p "Access key: " A
+    read -r -s -p "Secret key (при вводе не показывается): " S; echo
+    read -r -p "Адрес S3 [https://s3.twcstorage.ru]: " E; E="${E:-https://s3.twcstorage.ru}"
+    read -r -p "Регион [ru-1]: " R; R="${R:-ru-1}"
+    for v in "$B" "$A" "$S" "$E" "$R"; do [[ "$v" =~ ^[A-Za-z0-9._:/+=-]+$ ]] || { echo "Недопустимые символы во введённых данных, ничего не сохранено"; exit 1; }; done
+    ( umask 077; printf 'HK_S3_ENDPOINT=%s\nHK_S3_REGION=%s\nHK_S3_BUCKET=%s\nHK_S3_ACCESS_KEY=%s\nHK_S3_SECRET_KEY=%s\nHK_S3_PREFIX=backups/\nHK_S3_KEEP=30\n' "$E" "$R" "$B" "$A" "$S" > "$F.new" )
+    if ( set -a; . "$F.new"; set +a; node "$JS" check ); then
+      mv "$F.new" "$F"; chmod 600 "$F"
+      echo "Сохранено. Отправляю первую копию…"; healkap-backup >/dev/null || true
+      run list
+    else rm -f "$F.new"; echo "Ничего не сохранено: проверьте данные и повторите healkap-s3 setup"; exit 1; fi ;;
+  check|list) run "$1" ;;
+  get) run get "${2:-}" ;;
+  off) rm -f "$F" "${HK_BACKUP_DIR:-/var/backups/healkap}/s3-status.json"; echo "Отправка копий в S3 выключена. Копии в самом хранилище остались." ;;
+  *) echo "healkap-s3 setup — подключить хранилище;  check — проверить;  list — копии в S3;  get [имя] — скачать (без имени — свежую) в /root;  off — выключить" ;;
+esac
+CTL
+sed -i "s#__APP__#$HK_APP_DIR#" /usr/local/bin/healkap-s3
+chmod 750 /usr/local/bin/healkap-s3
+[ -f "$HK_ENV_DIR/s3.env" ] && chown root:root "$HK_ENV_DIR/s3.env" && chmod 600 "$HK_ENV_DIR/s3.env"
 # Старые копии лежали на диске открытыми (с паролями из настроек): шифруем их тем же публичным ключом.
 for f in "$HK_BACKUP_DIR"/healkap-backup-*.tar.gz; do
   [ -f "$f" ] || continue
@@ -412,7 +444,8 @@ cat <<DONE
   4) Вход по SMS выключен (тестовый код убран). Для SMS-входа подключите SMS-провайдера.
   5) Консоль сервера в панели (кнопка в шапке) по умолчанию выключена. Включить на 2 часа: healkap-console on (в первый раз покажет секрет для приложения-аутентификатора)
   6) Резервные копии шифруются ключом владельца (enc-private.key) и по умолчанию лежат только на этом сервере.
-     Копия на другой сервер: HK_BACKUP_REMOTE=user@host:/путь/ в $ENV_FILE (см. scripts/backup.sh).
+     Копия вне сервера: healkap-s3 setup (S3-хранилище, например Timeweb Cloud S3)
+     или HK_BACKUP_REMOTE=user@host:/путь/ в $ENV_FILE (см. scripts/backup.sh).
      Проверить, что копия восстанавливается: bash scripts/verify-backup.sh копия.tar.gz.enc enc-private.key
   7) Внешний мониторинг: заведите проверку в healthchecks.io (или аналоге) и укажите её адрес в $ENV_FILE:
      HK_HEARTBEAT_URL=https://hc-ping.com/…   (пульс раз в 5 минут; пропал — придёт уведомление)
