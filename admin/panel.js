@@ -598,7 +598,7 @@ async function render() {
   if ((window.HK_PANEL_LANG || 'ru') !== 'ru') requestAnimationFrame(() => { fitTabs(tabs); fitTitle(); });
   const title = state.page === 'home' ? (own(state.me) ? 'Супер Админ' : state.me.head ? 'Главный админ' : 'Админ') : PAGE_DEFS[state.page].title;
   const seg = cur.pages.filter(visible);
-  $app.replaceChildren(h('div', { class: 'shell' }, h('aside', { class: 'side' }, h('div', { class: 'brand' }, 'HealKap · панель'), tabs, sideActions(groups.length > 5)),
+  $app.replaceChildren(h('div', { class: 'shell' }, h('aside', { class: 'side' }, tabs, sideActions(groups.length > 5)),
     h('div', { class: 'col' }, h('header', { class: 'top' }, state.page === 'home' ? h('div', { class: 'owner-name' }, state.me.panelTitle || '') : h('h1', {}, title), own(state.me) ? topActions() : h('div', { class: 'top-acts' }, bellBtn())), main)));
   if (seg.length > 1) {
     // Вкладки раздела листаются вбок; активная всегда видна, у краёв — мягкое затухание.
