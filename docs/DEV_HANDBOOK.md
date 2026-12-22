@@ -45,7 +45,7 @@ healkap-ctl owner-init "Имя владельца"
 4. Применяет миграции, ставит службу systemd `healkap-api` и команду `healkap-ctl`.
 5. Копирует панель в `/var/www/healkap-admin/garant` и `/var/www/healkap-admin/master`, публичные страницы в `/var/www/healkap-admin/p`, пишет `/etc/nginx/snippets/healkap-api.conf` (маршруты `/api/`, `/garant/`, `/master/`, `/ник`) со строгой CSP.
 6. Включает HTTPS сертификатом Let's Encrypt.
-7. Ставит coturn для звонков (`server/deploy/turn.sh`), службу консоли сервера (`healkap-console on|off|status`, по умолчанию выключена) и таймер ночных резервных копий `healkap-backup.timer` (~03:30, 14 копий в `/var/backups/healkap`).
+7. Ставит coturn для звонков (`server/deploy/turn.sh`), службу консоли сервера (включена всегда, открывается ключом; аварийно `healkap-console off`) и таймер ночных резервных копий `healkap-backup.timer` (~03:30, 14 копий в `/var/backups/healkap`).
 
 После установки владелец: ссылка из `owner-init` на iPhone, основной и резервный ключ, 10 кодов восстановления. Приватный ключ шифрования `/etc/healkap/enc-private.key` скопировать в менеджер паролей и удалить с сервера.
 
@@ -75,10 +75,11 @@ cd /opt/healkap && git pull && bash install.sh
 | `HK_RECOVERY_DELAY_HOURS`, `HK_COOLDOWN_HOURS` | 24 ч задержка восстановления; 24 ч запрет глобальных изменений после смены ключей |
 | `HK_PANEL_SESSION_HOURS`, `HK_STEPUP_MINUTES`, `HK_ENROLL_MINUTES`, `HK_APP_SESSION_DAYS` | сроки сеансов и проверок |
 | `HK_RATE_LOGIN_MAX`, `HK_DELETION_DUE_DAYS` | лимит попыток входа; срок исполнения запроса на удаление |
-| `HK_TEST_SMS_CODE` | тестовый SMS-код (`123456`); в бою удалить |
+| `HK_TEST_SMS_CODE` | тестовый SMS-код (`123456`) только для автотестов; `install.sh` удаляет его с сервера |
 | `HK_TRUST_PROXY`, `HK_INSECURE_COOKIES` | кому верить в X-Forwarded-For (по умолчанию `127.0.0.1,::1`; `0` — никому, `1` — всем); cookie без HTTPS (только для локальной отладки) |
 | `HK_SMTP_URL`, `HK_MAIL_FROM` | почта для восстановления пароля (`smtps://user:pass@host:465`); пусто — восстановление выключено |
 | `HK_BACKUP_REMOTE`, `HK_BACKUP_SSH_KEY`, `HK_BACKUP_PING_URL`, `HK_HEARTBEAT_URL` | копия вне сервера; внешний мониторинг |
+| `HK_S3_ENDPOINT`, `HK_S3_REGION`, `HK_S3_BUCKET`, `HK_S3_ACCESS_KEY`, `HK_S3_SECRET_KEY`, `HK_S3_PREFIX`, `HK_S3_KEEP` | копии в S3; лежат в `/etc/healkap/s3.env`, не в `healkap.env` (API их не видит); задаются командой `healkap-s3 setup` |
 | `HK_BACKUP_DIR`, `HK_DISK_PATH` | папка резервных копий; диск для мониторинга |
 | `HK_CONSOLE_SOCKET` | сокет службы консоли сервера |
 | `HK_ICE_SERVERS`, `HK_TURN_HOST`, `HK_TURN_PORT`, `HK_TURN_SECRET`, `HK_TURN_TLS`, `HK_TURN_TLS_PORT` | звонки (STUN/TURN); секрет TURN клиенту не отдаётся, выдаются временные логины на 6 часов |
@@ -209,11 +210,10 @@ HK_DOMAIN=тот-же-домен HK_EMAIL=ваша@почта bash install.sh
 | Перезапуск | `systemctl restart healkap-api` |
 | Проверка nginx | `nginx -t && systemctl reload nginx` |
 | Резервная копия | `bash /opt/healkap/scripts/backup.sh` (ночью сама по таймеру `healkap-backup.timer`; копию уносить с сервера) |
-| Консоль сервера в панели | `healkap-console on` / `off` / `status` |
+| Консоль сервера в панели | включена всегда; `healkap-console off` / `on` / `restart` / `status` |
 | Проверка API | `curl https://домен/api/health` |
 
 ## 11. Что ещё не сделано
-- SMS-провайдер (сейчас тестовый код), перед боем удалить `HK_TEST_SMS_CODE` (монитор показывает тревогу, пока он задан). Основной вход — логин и пароль.
 - Хранение клинической переписки с отдельными ключами, недоступными панели.
 - Исполнение удаления данных по закону ([DELETION](../server/docs/DELETION.md)).
 - Выгрузка журнала на внешнее хранилище.

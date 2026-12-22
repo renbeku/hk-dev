@@ -1,15 +1,10 @@
 #!/usr/bin/env python3
 """Консоль сервера для панели владельца HealKap.
 
-Отдельная служба healkap-console от root, по умолчанию ВЫКЛЮЧЕНА:
-  healkap-console on | off | status
+Отдельная служба healkap-console от root, включена постоянно (решение владельца: консоль нужна,
+когда под рукой нет терминала). Аварийно выключить: healkap-console off, включить снова: healkap-console on.
 Слушает только локальный Unix-сокет. Подключиться может лишь процесс службы API
-(проверка SO_PEERCRED), а API пускает в консоль только владельца после подтверждения ключом.
-Сама служба API не доверяет: новый сеанс открывается только с одноразовым кодом (TOTP, RFC 6238)
-из приложения-аутентификатора владельца. Секрет лежит в файле, который может прочитать только root
-(/etc/healkap/console-totp, создаёт `healkap-console on`), поэтому захваченный процесс API
-открыть консоль сам не сможет. Служба выключается сама через 2 часа (RuntimeMaxSec) и не включается
-при перезагрузке.
+(проверка SO_PEERCRED), а API пускает в консоль только владельца после подтверждения ключом (passkey).
 
 Каждый сеанс — свой bash в своём терминале (pty). Сеанс живёт отдельно от подключения:
 если API перезапустится (например, во время `bash install.sh`, запущенного из этой же консоли),
@@ -18,7 +13,7 @@
 или через 10 минут, если к нему никто не подключён.
 
 Протокол кадров: 1 байт типа + 4 байта длины (big-endian) + данные.
-  o — открыть сеанс {"cols","rows","code"}   → s {"token"}, затем d/x; неверный код → x {"error":"bad_code"}
+  o — открыть сеанс {"cols","rows"}          → s {"token"}, затем d/x
   a — подключиться к сеансу {"token","offset"} → s {"token","offset"}, затем d/x
   i — ввод: 32 символа токена + байты
   r — размер {"token","cols","rows"}
@@ -28,7 +23,7 @@
   g — скачать файл {"token","path"}                → h {"size","name"}, куски G, конец g
   b — резервные копии {"op":list|run|get,"name"}   → b JSON (get: как g, только из папки копий)
 """
-import asyncio, base64, fcntl, hashlib, hmac, json, os, pty, pwd, grp, secrets, shutil, signal, socket, stat, struct, sys, termios, time
+import asyncio, fcntl, json, os, pty, pwd, grp, re, secrets, shutil, signal, socket, stat, struct, sys, tempfile, termios, time
 
 SOCK = os.environ.get('HK_CONSOLE_SOCKET', '/run/healkap-console/console.sock')
 ALLOW_USER = os.environ.get('HK_CONSOLE_ALLOW_USER', 'healkap')
@@ -39,8 +34,11 @@ DETACHED = int(os.environ.get('HK_CONSOLE_DETACHED', '600'))  # без подк�
 MAX_SESSIONS = 3
 BACKUP_DIR = os.environ.get('HK_CONSOLE_BACKUP_DIR', '/var/backups/healkap')
 BACKUP_CMD = os.environ.get('HK_CONSOLE_BACKUP_CMD', 'systemctl start healkap-backup.service').split()
-TOTP_FILE = os.environ.get('HK_CONSOLE_TOTP_FILE', '/etc/healkap/console-totp')
-TOTP_PERIOD = int(os.environ.get('HK_CONSOLE_TOTP_PERIOD', '30'))   # меняется только в тестах
+S3_CMD = os.environ.get('HK_CONSOLE_S3_CMD', '/usr/local/bin/healkap-s3')   # list-json | get <имя> <куда>
+# Откат базы к копии: отдельная разовая служба systemd (её не оборвут перезапуски API и консоли). В тестах — своя команда.
+ROLLBACK_CMD = (os.environ.get('HK_CONSOLE_ROLLBACK_CMD') or
+                'systemd-run --unit=healkap-rollback --collect --no-block --quiet bash ' + os.path.join(CWD, 'scripts/rollback.sh')).split()
+KEY_DIR = os.environ.get('HK_CONSOLE_KEY_DIR', '/run')   # ключ — только в памяти (tmpfs), 600, стирается сразу после расшифровки
 READ_MAX = 2 * 1024 * 1024        # открыть в редакторе
 BUF = 512 * 1024   # сколько последнего вывода хранится для переподключения
 sessions = {}
@@ -66,7 +64,8 @@ class Session:
                 pass
             pw = pwd.getpwuid(os.getuid())
             env = {'TERM': 'xterm-256color', 'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8', 'HOME': pw.pw_dir, 'USER': pw.pw_name, 'SHELL': SHELL,
-                   'PATH': '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'}
+                   'PATH': '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
+                   'HK_IN_CONSOLE': '1'}   # install.sh, запущенный отсюда, не перезапускает службу консоли (иначе оборвал бы себя)
             os.execve(SHELL, [SHELL, '-l'], env)
         self.resize(cols, rows)
         self.buf = bytearray(); self.start = 0          # буфер хранит вывод с абсолютного смещения start
@@ -280,45 +279,6 @@ async def send_file(writer, f):
     writer.write(frame('g'))
 
 
-totp_state = {'last': -1, 'fails': []}
-
-
-def totp_secret():
-    try:
-        st = os.stat(TOTP_FILE)
-        if st.st_uid not in (0, os.getuid()) or st.st_mode & 0o077:   # секрет — только у root (у самой службы)
-            return None
-        raw = open(TOTP_FILE).read().strip().replace(' ', '').upper()
-        return base64.b32decode(raw + '=' * (-len(raw) % 8))
-    except (OSError, ValueError):
-        return None
-
-
-def totp_at(key, counter):
-    d = hmac.new(key, struct.pack('>Q', counter), hashlib.sha1).digest()
-    o = d[-1] & 15
-    return '%06d' % ((struct.unpack('>I', d[o:o + 4])[0] & 0x7fffffff) % 1000000)
-
-
-def check_code(code):
-    """Код из аутентификатора: окно ±30 с, каждый код — один раз, после 5 ошибок за 5 минут — пауза."""
-    now = time.time()
-    totp_state['fails'] = [t for t in totp_state['fails'] if now - t < 300]
-    if len(totp_state['fails']) >= 5:
-        return 'locked'
-    key = totp_secret()
-    if not key:
-        return 'no_totp'
-    code = str(code or '')
-    c = int(now // TOTP_PERIOD)
-    for step in (c - 1, c, c + 1):
-        if step > totp_state['last'] and hmac.compare_digest(totp_at(key, step), code):
-            totp_state['last'] = step
-            return None
-    totp_state['fails'].append(now)
-    return 'bad_code'
-
-
 def backups():
     out = []
     try:
@@ -337,6 +297,87 @@ async def run_backup():
     except asyncio.TimeoutError:
         p.kill(); return {'error': 'timeout'}
     return {'ok': p.returncode == 0, 'code': p.returncode, 'output': out.decode('utf-8', 'replace')[-2000:], 'backups': backups()[:5]}
+
+
+S3_NAME = re.compile(r'^healkap-backup-[0-9A-Za-z_.-]+\.tar\.gz\.enc$')
+
+
+async def s3_cmd(*args, timeout=60):
+    if not os.path.exists(S3_CMD):
+        return 1, 'no_s3_cmd'
+    p = await asyncio.create_subprocess_exec(S3_CMD, *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+    try:
+        out, _ = await asyncio.wait_for(p.communicate(), timeout)
+    except asyncio.TimeoutError:
+        p.kill(); return 1, 'timeout'
+    return p.returncode, out.decode('utf-8', 'replace')
+
+
+async def s3_list():
+    code, out = await s3_cmd('list-json')
+    if code != 0:
+        return {'enabled': True, 'error': out.strip().splitlines()[-1][:300] if out.strip() else 'failed'}
+    try:
+        return json.loads(out.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return {'enabled': True, 'error': 'bad_output'}
+
+
+async def s3_get(name):
+    """Скачать копию из S3 в папку копий: оттуда её отдаёт обычная кнопка «Скачать»."""
+    if not S3_NAME.match(name):
+        return {'error': 'bad_name'}
+    if not any(b['name'] == name for b in backups()):
+        code, out = await s3_cmd('get', name, os.path.join(BACKUP_DIR, name), timeout=900)
+        if code != 0:
+            return {'error': 's3_failed', 'message': out.strip().splitlines()[-1][:300] if out.strip() else ''}
+    return {'ok': True, 'name': name}
+
+
+KEY_RE = re.compile(r'^[A-Za-z0-9+/=\s-]{40,10000}$')
+
+
+async def rollback(name, key):
+    """Откатить базу к копии из S3 (или из папки копий). Ключ пишется во временный файл и стирается сценарием."""
+    if not S3_NAME.match(name):
+        return {'error': 'bad_name'}
+    if not isinstance(key, str) or not KEY_RE.match(key):
+        return {'error': 'bad_key'}
+    status = os.path.join(BACKUP_DIR, 'rollback-status.json')
+    try:
+        with open(status) as f:
+            cur = json.load(f)
+        if cur.get('state') == 'running' and time.time() - os.path.getmtime(status) < 3600:
+            return {'error': 'busy'}
+    except (OSError, ValueError):
+        pass
+    got = await s3_get(name)
+    if not got.get('ok'):
+        return got
+    try:   # «в очереди» — чтобы панель сразу видела новый откат, а не итог прошлого
+        with open(status + '.part', 'w') as f:
+            json.dump({'id': 'queued', 'state': 'running', 'step': 'queued', 'name': name, 'error': '',
+                       'at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}, f)
+        try:
+            shutil.chown(status + '.part', group=os.stat(BACKUP_DIR).st_gid)
+        except (OSError, LookupError):
+            pass
+        os.chmod(status + '.part', 0o640); os.replace(status + '.part', status)
+    except OSError:
+        pass
+    fd, kpath = tempfile.mkstemp(prefix='healkap-rb-', suffix='.key', dir=KEY_DIR)
+    with os.fdopen(fd, 'w') as f:
+        f.write(key)
+    p = await asyncio.create_subprocess_exec(*ROLLBACK_CMD, os.path.join(BACKUP_DIR, name), kpath, status,
+                                             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+    out, _ = await p.communicate()
+    if p.returncode != 0:
+        try:
+            os.unlink(kpath)
+        except OSError:
+            pass
+        return {'error': 'start_failed', 'message': out.decode('utf-8', 'replace').strip()[-300:]}
+    return {'ok': True, 'name': name}
 
 
 def peer_uid(writer):
@@ -362,9 +403,7 @@ async def handle(reader, writer):
             if k == 'o':
                 if len(sessions) >= MAX_SESSIONS:
                     writer.write(jframe('x', {'error': 'too_many'})); return
-                o = json.loads(body); err = check_code(o.get('code'))
-                if err:
-                    writer.write(jframe('x', {'error': err})); return
+                o = json.loads(body)
                 mine = Session(o.get('cols', 80), o.get('rows', 24)); mine.attach(writer, 0)
             elif k == 'a':
                 o = json.loads(body); t = str(o.get('token')); s = sessions.get(t)
@@ -417,6 +456,12 @@ async def handle(reader, writer):
                         writer.write(jframe('b', {'error': 'not_found'}))
                     else:
                         await send_file(writer, os.path.join(BACKUP_DIR, n))
+                elif op == 's3list':
+                    writer.write(jframe('b', await s3_list()))
+                elif op == 's3get':
+                    writer.write(jframe('b', await s3_get(str(o.get('name') or ''))))
+                elif op == 'rollback':
+                    writer.write(jframe('b', await rollback(str(o.get('name') or ''), o.get('key'))))
                 else:
                     writer.write(jframe('b', {'backups': backups()}))
             elif k == 'k':

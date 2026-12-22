@@ -19,7 +19,7 @@ const ERR = {
   fs_not_found: 'Файл или папка не найдены.', fs_denied: 'Нет прав на это действие.', fs_exists: 'Файл или папка с таким именем уже есть.', fs_bad_name: 'Недопустимое имя.',
   fs_changed: 'Файл изменили на сервере, пока он был открыт. Закройте его и откройте заново.', fs_no_session: 'Консоль закрыта. Откройте её снова.',
   fs_protected: 'Эту системную папку удалять нельзя.', fs_not_file: 'Это не файл.', fs_not_dir: 'Это не папка.', fs_is_dir: 'Это папка.', fs_os: 'Ошибка файловой системы.', fs_bad_path: 'Неверный путь.',
-  console_off: 'Консоль выключена на сервере.', console_busy: 'Открыто слишком много консолей. Закройте лишние.', console_failed: 'Консоль не открылась.', console_timeout: 'Сервер консоли не отвечает.', console_bad_code: 'Неверный код консоли.', console_code_locked: 'Слишком много неверных кодов. Подождите 5 минут.', console_no_totp: 'Код консоли не настроен. Выполните на сервере: healkap-console on',
+  console_off: 'Консоль выключена на сервере.', rollback_busy: 'Откат уже идёт. Дождитесь его окончания.', rollback_bad_key: 'Это не похоже на ключ резервных копий.', rollback_failed: 'Откат не запустился.', backup_s3_failed: 'Копию не удалось забрать из S3. Проверьте подключение: healkap-s3 check.', console_busy: 'Открыто слишком много консолей. Закройте лишние.', console_failed: 'Консоль не открылась.', console_timeout: 'Сервер консоли не отвечает.',
   bad_media: 'Файл не подходит.', bad_nick: 'Ник: от 3 до 30 символов, латиница, цифры, точка и подчёркивание.', nick_taken: 'Такой ник уже занят.', cannot_publish: 'Для публикации нужен ник и активный аккаунт.', gallery_full: 'В галерее не больше 24 фото.', not_clinic: 'Это не медцентр.', bad_staff: 'Список врачей неверный.', feed_all_only: 'В ленту можно отправить только всем.', empty_message: 'Добавьте текст, вложение или геолокацию.', bad_audience: 'Проверьте список получателей.', no_recipients: 'Нет получателей для этого сообщения.',
   platform_disabled: 'Платформа отключена владельцем.', slug_exists: 'Такой адрес-идентификатор уже есть.', bad_slug: 'Идентификатор: от 2 до 60 символов, латиница, цифры, дефис и подчёркивание.', bad_names: 'Нужно хотя бы одно название. Язык указывается двухбуквенным кодом.', slug_immutable: 'Идентификатор после создания не меняется.', already_hidden: 'Публикация уже скрыта.', not_hidden: 'Публикация не скрыта.',
   unauthorized: 'Сеанс закончился. Войдите снова.', forbidden: 'Нет доступа.', owner_only: 'Только для владельца.', missing_permission: 'Нет нужного права.',
@@ -277,31 +277,10 @@ function fileManager(getTok) {
   return { el, show: () => { el.hidden = false; if (!editor.hidden) return; open(cwd); }, hide: () => { el.hidden = true; } };
 }
 
-// Одноразовый код из приложения-аутентификатора. Его проверяет сама служба консоли, а не API:
-// так даже захваченный процесс API не откроет консоль без телефона владельца.
-function askConsoleCode() {
-  const p = modal((close) => {
-    const code = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, placeholder: '000000', 'aria-label': 'Код консоли' });
-    const ok = () => (/^\d{6}$/.test(code.value.trim()) ? close(code.value.trim()) : toast('Введите 6 цифр'));
-    code.addEventListener('keydown', (e) => { if (e.key === 'Enter') ok(); });
-    setTimeout(() => code.focus(), 50);
-    return [h('h2', {}, 'Код консоли'), h('p', { class: 'muted' }, 'Введите 6 цифр из приложения-аутентификатора, где вы добавили консоль HealKap командой healkap-console on.'), code,
-      h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn primary', onclick: ok }, 'Открыть'), h('button', { class: 'btn', onclick: () => close(null) }, 'Отмена'))];
-  });
-  const m = document.body.lastElementChild; if (m?.classList.contains('modal')) m.style.zIndex = 70;   // поверх окна консоли
-  return p;
-}
-
 async function openConsole() {
   if (document.querySelector('.term')) return;
   const st = await act(() => api('GET', '/console/status')); if (!st) return;
-  if (!st.enabled) {
-    return modal((close) => [h('h2', {}, 'Консоль выключена'),
-      h('p', { class: 'muted' }, 'Консоль сервера по умолчанию выключена: так её нельзя открыть, даже если кто-то получит доступ к панели. Включите её в терминале сервера (Termius). В первый раз команда покажет секрет для приложения-аутентификатора: каждое открытие консоли подтверждается кодом из него. Через 2 часа и после перезагрузки сервера консоль выключается сама.'),
-      h('pre', { class: 'card' }, 'healkap-console on'),
-      h('p', { class: 'muted' }, 'Выключить сразу: healkap-console off. Новый секрет: healkap-console reset-code. Каждое открытие консоли записывается в журнал.'),
-      h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => close(null) }, 'Понятно'))]);
-  }
+  if (!st.enabled) return toast('Консоль выключена на сервере.');
   try { await loadXterm(); } catch (e) { return toast(e.message); }
 
   const screen = h('div', { class: 'term-screen' });
@@ -396,8 +375,7 @@ async function openConsole() {
   const ro = new ResizeObserver(() => { try { fit.fit(); } catch {} }); ro.observe(screen);
 
   const newSession = async () => {
-    const code = await askConsoleCode(); if (!code) throw new Error('Консоль не открыта: нужен код.');
-    const r = await api('POST', '/console/open', { cols: term.cols, rows: term.rows, code });
+    const r = await api('POST', '/console/open', { cols: term.cols, rows: term.rows });
     tok = r.token; offset = 0; sessionStorage.setItem('hk_console', tok);
   };
   // Поток вывода. При обрыве (перезапуск сервера, смена сети) переподключается и дочитывает с того же места.
@@ -819,7 +797,7 @@ async function profileView(a, reloadList) {
   const sub = p.role === 'patient' ? ['Пациент', p.city].filter(Boolean).join(' · ')
     : [p.specialty || (p.role === 'clinic' ? 'Медцентр' : 'Врач'), p.experience_years ? `стаж ${p.experience_years} ${p.experience_years % 10 === 1 && p.experience_years % 100 !== 11 ? 'год' : p.experience_years % 10 >= 2 && p.experience_years % 10 <= 4 && (p.experience_years % 100 < 10 || p.experience_years % 100 >= 20) ? 'года' : 'лет'}` : '', p.city].filter(Boolean).join(' · ');
   const info = (k, v) => (v ? h('div', { class: 'pv-row' }, h('small', {}, k), h('span', {}, v)) : null);
-  const badge = p.verified ? h('img', { class: 'pv-badge', src: `${BASE}/assets/badges/${{ free: 'free', light: 'standard', pro: 'pro', premium: 'premium' }[p.plan] || 'media'}.png?v=3`, alt: 'Проверен', width: 22, height: 22 }) : null;
+  const badge = p.verified ? h('img', { class: 'pv-badge', src: `${BASE}/assets/badges/${{ free: 'free', light: 'standard', pro: 'pro', premium: 'premium' }[p.plan] || 'media'}.png?v=4`, alt: 'Проверен', width: 22, height: 22 }) : null;
   await modal((close) => [
     h('div', { class: 'pv-head' }, avatarNode(p.avatar ? API + p.avatar : null, p.name, 'avatar pv-ava'),
       h('div', {}, h('h2', {}, p.name || 'Без имени', badge), h('p', { class: 'muted' }, sub))),
@@ -2018,7 +1996,7 @@ async function pgHkPush(el) { el.append(hkPushCard()); }
 async function pgHkPage(el) { el.append(await hkPageCard()); }
 async function pgPlatform(el) {
   const s = await api('GET', '/settings');
-  // Регистрация новых пользователей в приложении (логин и пароль, позже — телефон). Вход уже зарегистрированных не меняется.
+  // Регистрация новых пользователей в приложении (логин и пароль). Вход уже зарегистрированных не меняется.
   const regOn = (s.authMethods || { phoneRegistration: true }).phoneRegistration !== false;
   el.append(block('Регистрация', { desc: regOn ? 'Сейчас новые пользователи могут зарегистрироваться в приложении.' : 'Регистрация новых пользователей закрыта. Те, кто уже зарегистрирован, входят как обычно.' },
     h('button', { class: regOn ? 'btn danger' : 'btn primary', onclick: async () => {
@@ -2259,6 +2237,76 @@ function bars(rows, key, color) {
   return svg;
 }
 
+const s3Codes = new Set(['backup_s3_failed', 'backup_s3_old']);
+// Линия по точкам (нагрузка за час).
+function lineChart(rows, key, color) {
+  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), mx = Math.max(0.5, ...rows.map((x) => x[key] || 0)) * 1.15;
+  svg.setAttribute('viewBox', '0 0 280 60'); svg.setAttribute('class', 'spark mon-spark'); svg.setAttribute('preserveAspectRatio', 'none');
+  const pts = rows.map((x, i) => `${(i / Math.max(1, rows.length - 1)) * 280},${56 - ((x[key] || 0) / mx) * 50}`).join(' ');
+  const pl = document.createElementNS(ns, 'polyline'); pl.setAttribute('points', pts); pl.setAttribute('fill', 'none'); pl.setAttribute('stroke', color); pl.setAttribute('stroke-width', '2.5'); pl.setAttribute('stroke-linejoin', 'round'); pl.setAttribute('vector-effect', 'non-scaling-stroke');
+  svg.append(pl); return svg;
+}
+// Столбики отправок в S3: высота — размер копии, красный — неудачная отправка.
+function s3Bars(rows) {
+  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), mx = Math.max(1, ...rows.map((x) => x.size)), n = Math.max(rows.length, 14), w = 280 / n;
+  svg.setAttribute('viewBox', '0 0 280 60'); svg.setAttribute('class', 'spark mon-spark'); svg.setAttribute('preserveAspectRatio', 'none');
+  rows.forEach((x, i) => { const hh = x.ok ? Math.max(4, (x.size / mx) * 52) : 10; const r = document.createElementNS(ns, 'rect');
+    r.setAttribute('x', (n - rows.length + i) * w + 2); r.setAttribute('y', 58 - hh); r.setAttribute('width', Math.max(2, w - 4)); r.setAttribute('height', hh); r.setAttribute('rx', 3);
+    r.setAttribute('fill', x.ok ? '#27EC43' : '#E70D0D'); svg.append(r); });
+  return svg;
+}
+// Сегодня — только время, иначе дата.
+const shortAt = (iso) => { const d = new Date(iso), n = new Date(); return d.toDateString() === n.toDateString() ? d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' }); };
+function srvTile(m, skip) {
+  const own = m.alerts.filter((a) => !skip.has(a.code)), sv = m.server, hist = sv.history || [];
+  const st = own.some((a) => a.level === 'crit') ? ['Сбой', 'red'] : own.some((a) => a.level === 'warn') ? ['Замечания', 'gold'] : ['Активен', 'green'];
+  return h('div', { class: 'card mon-tile' }, h('div', { class: 'mon-tile-head' }, h('h2', {}, 'Сервер'), pill(st[0], st[1])),
+    hist.length > 1 ? lineChart(hist, 'load', '#0D8AF7') : h('div', { class: 'mon-empty muted' }, 'Собираю данные…'),
+    h('div', { class: 'mon-tile-foot' }, h('span', { class: 'muted' }, 'Нагрузка'), h('b', {}, String(sv.load[0]))));
+}
+function s3Tile(bk) {
+  const s3 = bk?.s3, hist = s3?.history || [];
+  const st = !s3 ? ['Не подключено', ''] : !s3.ok ? ['Ошибка', 'red'] : s3.ageHours > 36 ? ['Устарело', 'gold'] : ['Активно', 'green'];
+  return h('div', { class: 'card mon-tile' }, h('div', { class: 'mon-tile-head' }, h('h2', {}, 'S3'), pill(st[0], st[1])),
+    hist.length ? s3Bars(hist) : h('div', { class: 'mon-empty muted' }, s3 ? 'График появится после следующей копии' : 'Хранилище не подключено'),
+    h('div', { class: 'mon-tile-foot' }, h('span', { class: 'muted' }, 'Последняя'), h('b', {}, s3?.at ? shortAt(s3.at) : '—')));
+}
+
+// Откат базы к копии из S3. Копии зашифрованы, а закрытого ключа на сервере нет: владелец вставляет его здесь,
+// сервер использует его один раз и стирает. Перед откатом сервер сам делает копию текущего состояния.
+const RB_STEP = { queued: 'Готовлю откат', decrypt: 'Расшифровываю копию', safety: 'Сохраняю копию текущего состояния', restore: 'Восстанавливаю базу', swap: 'Переключаю базу', start: 'Запускаю сервер', done: 'Готово' };
+const RB_ERR = { bad_key: 'Ключ не подходит к этой копии. Ничего не изменилось.', bad_archive: 'Копия повреждена. Ничего не изменилось.', safety_backup_failed: 'Не удалось сохранить текущее состояние. Откат не выполнялся.',
+  restore_failed: 'Копия не восстановилась. Текущая база не тронута.', swap_failed: 'Не удалось переключить базу. Сервер работает на прежней.', start_failed: 'Сервер не запустился на копии. Возвращена прежняя база.' };
+async function rollbackTo(b) {
+  hap('warning');
+  const key = await modal((close) => {
+    const ta = h('textarea', { rows: 5, class: 'rb-key', placeholder: '-----BEGIN PRIVATE KEY-----', spellcheck: false, autocapitalize: 'off', autocorrect: 'off', autocomplete: 'off' });
+    const file = h('input', { type: 'file', style: 'display:none', onchange: async () => { const f = file.files[0]; if (f) ta.value = (await f.text()).trim(); } });
+    return [h('h2', {}, 'Откатить к копии'), h('p', {}, 'База вернётся к состоянию на ' + fmt(b.at) + '. Всё, что появилось после, пропадёт: сообщения, записи, аккаунты, журнал. Настройки сервера не меняются.'),
+      h('p', { class: 'muted' }, 'Перед откатом сервер сохранит копию текущего состояния, к ней можно будет вернуться. После отката войдите в панель заново.'),
+      h('label', {}, 'Закрытый ключ резервных копий'), ta, file,
+      h('button', { class: 'btn sm', style: 'margin-top:8px', onclick: () => file.click() }, 'Выбрать файл ключа'),
+      h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn danger', onclick: () => (ta.value.trim().length >= 40 ? close(ta.value.trim()) : toast('Вставьте ключ')) }, 'Откатить'), h('button', { class: 'btn', onclick: () => close(null) }, 'Отмена'))];
+  });
+  if (!key) return;
+  const r = await act(() => api('POST', '/backups/rollback', { name: b.name, key }));
+  if (!r) return;
+  // Ход отката. Сервер на время перезапускается, поэтому ошибки связи пропускаем и спрашиваем снова.
+  const line = h('p', {}, RB_STEP.queued);
+  let done = false;
+  modal((close) => { (async () => {
+    for (let i = 0; i < 400 && !done; i++) {
+      await new Promise((res) => setTimeout(res, 3000));
+      if (!state.me) { close(null); return; }   // старая база не знает этот сеанс — панель уже показывает вход
+      const s = await api('GET', '/backups/rollback').catch(() => null);
+      if (!s || s.name !== b.name) continue;
+      if (s.state === 'ok') { done = true; close(null); hap('success'); toast('База откатена к копии'); setTimeout(() => location.reload(), 800); return; }
+      if (s.state === 'failed') { done = true; close(null); hap('error'); toast(RB_ERR[s.error] || 'Откат не выполнен.'); return; }
+      line.textContent = RB_STEP[s.step] || RB_STEP.queued;
+    }
+  })(); return [h('h2', {}, 'Откат к копии'), line, h('p', { class: 'muted' }, 'Не закрывайте панель. Это займёт пару минут.')]; });
+}
+
 let monTimer = null;
 // Удалить публикацию HealKap насовсем: пост, вложения, лайки, комментарии и просмотры стираются из базы, вернуть нельзя.
 async function deleteHkPost(p) {
@@ -2321,17 +2369,43 @@ async function pgMonitor(el) {
   const bkTools = h('div', { class: 'bk-tools' });
   const loadBk = async () => {
     const r = await api('GET', '/backups').catch(() => ({ enabled: false, backups: [] }));
-    if (!r.enabled) return bkTools.replaceChildren(h('p', { class: 'muted bk-note' }, 'Копии делаются автоматически каждую ночь. Кнопки «Сделать копию сейчас» и «Скачать» работают, когда включена консоль сервера (healkap-console on).'));
+    if (!r.enabled) return bkTools.replaceChildren();
     const run = h('button', { class: 'btn primary bk-run', onclick: async () => {
       run.disabled = true; run.replaceChildren(icon('refresh', 18), 'Создаю копию…');
       const x = await act(() => api('POST', '/backups/run', {}));
       if (x) toast(x.ok ? 'Копия создана' : 'Копия не создалась: ' + (x.output || '').trim().split('\n').pop());
       await loadBk(); draw().catch(() => {});
     } }, icon('save', 18), 'Сделать копию сейчас');
-    bkTools.replaceChildren(run, r.backups.length ? h('div', { class: 'bk-list' }, r.backups.slice(0, 5).map((b) => h('div', { class: 'bk-row' },
+    // Копии на самом сервере показываются, только пока S3 не подключено: иначе достаточно списка из S3.
+    localList = r.backups.length ? h('div', { class: 'bk-list' }, r.backups.slice(0, 5).map((b) => h('div', { class: 'bk-row' },
       h('span', { class: 'bk-text' }, h('b', {}, fmt(new Date(b.mtime * 1000).toISOString())), h('small', {}, fmtBytes(b.size))),
-      h('button', { class: 'btn sm bk-dl', onclick: () => act(() => download('/backups/download?name=' + encodeURIComponent(b.name), b.name), 'Копия скачана') }, icon('download', 16), 'Скачать')))) : null,
-      h('p', { class: 'muted bk-note' }, 'Храните одну копию и вне сервера: скачайте её на телефон или компьютер. В копии база и настройки, поэтому скачивание требует подтверждения ключом.'));
+      h('button', { class: 'btn sm bk-dl', onclick: () => act(() => download('/backups/download?name=' + encodeURIComponent(b.name), b.name), 'Копия скачана') }, icon('download', 16), 'Скачать')))) : null;
+    localBox.replaceChildren();
+    bkTools.replaceChildren(run, localBox, s3Box,
+      h('p', { class: 'muted bk-note' }, 'В копии база и настройки, поэтому скачивание требует подтверждения ключом.'));
+    loadS3();
+  };
+  // Копии в S3: список и скачивание. «Скачать» сначала забирает копию из S3 на сервер, затем отдаёт её как обычную.
+  const s3Box = h('div', { class: 'bk-s3' });
+  const localBox = h('div'); let localList = null;
+  const showLocal = () => localBox.replaceChildren(...(localList ? [localList] : []));
+  const loadS3 = async () => {
+    s3Box.replaceChildren(h('p', { class: 'muted bk-note' }, 'Загружаю список копий в S3…'));
+    const r = await api('GET', '/backups/s3').catch(() => ({ enabled: false, unavailable: true }));
+    if (r.unavailable) return showLocal(), s3Box.replaceChildren();
+    if (!r.enabled) return showLocal(), s3Box.replaceChildren(h('div', { class: 'bk-s3-head' }, 'В хранилище S3'), h('p', { class: 'muted bk-note' }, 'S3 не подключено. Подключение на сервере: healkap-s3 setup.'));
+    if (r.error) return showLocal(), s3Box.replaceChildren(h('div', { class: 'bk-s3-head' }, 'В хранилище S3'), h('p', { class: 'muted bk-note' }, 'Список не загрузился: ' + r.error.replace(/^ОШИБКА S3: /, '')));
+    s3Box.replaceChildren(h('div', { class: 'bk-s3-head' }, 'В хранилище S3', h('small', {}, (r.items.length ? 'копий: ' + r.items.length : 'копий пока нет'))),
+      r.items.length ? h('div', { class: 'bk-list' }, r.items.slice(0, 5).map((b) => {
+        const btn = h('button', { class: 'btn sm bk-dl', onclick: async () => {
+          btn.disabled = true;
+          const x = await act(() => api('POST', '/backups/s3/fetch', { name: b.name }));
+          if (x) await act(() => download('/backups/download?name=' + encodeURIComponent(b.name), b.name), 'Копия скачана');
+          btn.disabled = false;
+        } }, icon('download', 16), 'Скачать');
+        return h('div', { class: 'bk-row' }, h('span', { class: 'bk-text' }, h('b', {}, fmt(b.at)), h('small', {}, fmtBytes(b.size))),
+          h('button', { class: 'btn sm bk-dl bk-rb', onclick: () => rollbackTo(b) }, icon('hist', 16), 'Откатить'), btn);
+      })) : null);
   };
   loadBk();
   const box = h('div');
@@ -2339,10 +2413,11 @@ async function pgMonitor(el) {
   const LV = { crit: ['Срочно', 'red'], warn: ['Внимание', 'gold'], info: ['К сведению', ''] };
   const draw = async () => {
     const m = await api('GET', '/monitor'), sv = m.server, db = m.db, t = m.traffic, ac = m.activity, bk = m.backup;
-    const head = { ok: ['Всё в порядке', 'green'], warn: ['Есть замечания', 'gold'], crit: ['Нужно внимание', 'red'] }[m.status];
     const cards = [
-      h('div', { class: 'card' }, h('div', { class: 'row sp' }, h('div', {}, h('h2', {}, 'Состояние сервера'), h('p', { class: 'muted', style: 'margin:0' }, 'Обновлено ' + fmt(m.checkedAt) + ', обновляется само')), pill(head[0], head[1])),
-        m.alerts.length ? h('div', { class: 'list', style: 'margin-top:10px' }, m.alerts.map((a) => h('div', { class: 'row', style: 'flex-wrap:nowrap;gap:10px;align-items:flex-start' }, pill(LV[a.level][0], LV[a.level][1]), h('span', {}, a.text)))) : h('p', { class: 'muted' }, 'Предупреждений нет.')),
+      // Два блока рядом: основной сервер и хранилище S3, у каждого свой статус и график.
+      h('div', { class: 'mon-duo' }, srvTile(m, s3Codes), s3Tile(bk)),
+      h('p', { class: 'muted mon-upd' }, 'Обновлено ' + fmt(m.checkedAt) + ', обновляется само'),
+      m.alerts.length ? h('div', { class: 'card' }, h('h2', {}, 'Предупреждения'), h('div', { class: 'list' }, m.alerts.map((a) => h('div', { class: 'row', style: 'flex-wrap:nowrap;gap:10px;align-items:flex-start' }, pill(LV[a.level][0], LV[a.level][1]), h('span', {}, a.text))))) : null,
       h('div', { class: 'card' }, h('h2', {}, 'Сервер'), h('div', { class: 'list' },
         kv('Работает', fmtUp(sv.uptimeSec)), kv('Нагрузка (1 / 5 / 15 мин)', `${sv.load.join(' / ')} · ядер ${sv.cpus}`),
         kv('Память занята', `${sv.memory.usedPct}% из ${fmtBytes(sv.memory.total)}`, pctKind(sv.memory.usedPct, 90, 95)),
@@ -2361,10 +2436,12 @@ async function pgMonitor(el) {
         kv('Сеансов панели', String(ac.panelSessions ?? '0')), kv('Сеансов приложения', String(ac.appSessions ?? '0')),
         kv('Неудачных входов за час', String(ac.failedLogins1h ?? '0'), ac.failedLogins1h ? 'gold' : 'green'), kv('Отказов в доступе за час', String(ac.denied1h ?? '0'), ac.denied1h ? 'gold' : 'green')),
         h('button', { class: 'btn sm', style: 'margin-top:10px', onclick: () => go('seclog') }, 'Открыть журнал безопасности')),
-      h('div', { class: 'card' }, h('h2', {}, 'Резервные копии'), bk && bk.name ? h('div', { class: 'list' }, kv('Последняя', fmt(bk.at)), kv('Возраст', Math.round(bk.ageHours) + ' ч', bk.ageHours > 36 ? 'gold' : 'green'), kv('Размер', fmtBytes(bk.size)), h('div', { class: 'muted' }, bk.name))
+      h('div', { class: 'card' }, h('h2', {}, 'Резервные копии'), bk && bk.name ? h('div', { class: 'list' }, kv('Последняя', fmt(bk.at)), kv('Возраст', Math.round(bk.ageHours) + ' ч', bk.ageHours > 36 ? 'gold' : 'green'), kv('Размер', fmtBytes(bk.size)),
+          kv('Копия в S3', !bk.s3 ? 'Не подключено' : bk.s3.ok ? fmt(bk.s3.at) : 'Ошибка', bk.s3 ? (bk.s3.ok ? (bk.s3.ageHours > 36 ? 'gold' : 'green') : 'red') : null),
+          m.rollback?.state === 'ok' || m.rollback?.state === 'failed' ? kv('Последний откат', fmt(m.rollback.at), m.rollback.state === 'ok' ? 'green' : 'red') : null, h('div', { class: 'muted' }, bk.name))
         : h('p', { class: 'muted' }, bk?.error ? 'Папка копий недоступна для чтения.' : bk ? 'В папке копий пока нет файлов.' : 'Папка копий не задана (HK_BACKUP_DIR на сервере). Свежесть копий не проверяется.'), bkTools),
     ];
-    box.replaceChildren(...cards);
+    box.replaceChildren(...cards.filter(Boolean));
   };
   await draw();
   monTimer = setInterval(() => { if (state.page !== 'monitor' || !document.body.contains(box)) return clearInterval(monTimer); draw().catch(() => {}); }, 20000);

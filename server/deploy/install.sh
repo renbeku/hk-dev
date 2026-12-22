@@ -7,6 +7,7 @@
 #   HK_SKIP_TURN (0) — не ставить TURN-сервер для звонков;  HK_TURN_PUBLIC_IP — внешний IP, если не определился сам
 # Секреты создаются на сервере и в репозиторий не попадают.
 set -euo pipefail
+umask 022   # файлы программы и сайта читаются всеми; секреты ниже получают 600 явно (скрипт вызывается и из restore.sh, где umask 077)
 
 HK_DOMAIN="${HK_DOMAIN:-healk.site}"
 HK_APP_DIR="${HK_APP_DIR:-/opt/healkap}"
@@ -47,7 +48,7 @@ log "3/8 Пользователь и код"
 id "$HK_USER" >/dev/null 2>&1 || useradd --system --home "$HK_APP_DIR" --shell /usr/sbin/nologin "$HK_USER"
 if [ "$SRC_DIR" != "$HK_APP_DIR" ]; then mkdir -p "$HK_APP_DIR"; rsync -a --delete --exclude node_modules --exclude .git "$SRC_DIR/" "$HK_APP_DIR/"; fi
 ( cd "$HK_APP_DIR/server" && npm ci --omit=dev --no-audit --no-fund )
-chown -R root:root "$HK_APP_DIR/server"; chmod -R go-w "$HK_APP_DIR/server"
+chown -R root:root "$HK_APP_DIR/server"; chmod -R go-w,a+rX "$HK_APP_DIR/server"
 
 log "4/8 Секреты и настройки ($ENV_FILE)"
 mkdir -p "$HK_ENV_DIR"; chmod 750 "$HK_ENV_DIR"
@@ -106,8 +107,11 @@ max_connections = 30
 work_mem = 4MB
 PGEOF
 PGCONF_DIR="$(ls -d /etc/postgresql/*/main/conf.d 2>/dev/null | tail -1 || true)"
-[ -n "$PGCONF_DIR" ] && mv /etc/postgresql-healkap.conf.tmp "$PGCONF_DIR/healkap.conf" || rm -f /etc/postgresql-healkap.conf.tmp
+[ -n "$PGCONF_DIR" ] && install -m 644 /etc/postgresql-healkap.conf.tmp "$PGCONF_DIR/healkap.conf"; rm -f /etc/postgresql-healkap.conf.tmp   # 644: иначе PostgreSQL не прочитает настройки и не запустится
 systemctl restart postgresql
+# После перезапуска база принимает подключения не сразу (на новом сервере — несколько секунд): ждём до 60 с.
+for _ in $(seq 1 60); do sudo -u postgres pg_isready -q && break; sleep 1; done
+sudo -u postgres pg_isready -q || { echo "PostgreSQL не запустился. Проверьте: pg_lsclusters и journalctl -u postgresql@*-main -n 50"; exit 1; }
 sudo -u postgres psql -v ON_ERROR_STOP=1 <<SQL
 DO \$\$ BEGIN
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='healkap_owner') THEN CREATE ROLE healkap_owner LOGIN; END IF;
@@ -164,51 +168,38 @@ set -a; . $ENV_FILE; . $MIGRATE_ENV; set +a
 cd $HK_APP_DIR/server && exec node src/cli.js "\$@"
 CTL
 chmod 750 /usr/local/bin/healkap-ctl
-# Консоль сервера в панели владельца: отдельная служба от root, по умолчанию выключена.
-# Включение в терминале: healkap-console on (выключить: healkap-console off). Сама выключается через 2 часа
-# (RuntimeMaxSec) и не стартует при загрузке. Каждый новый сеанс служба пускает только с кодом TOTP:
-# секрет /etc/healkap/console-totp читает только root, процесс API его не знает.
+# Консоль сервера в панели владельца: отдельная служба от root, включена постоянно и запускается вместе с сервером.
+# Открыть её может только владелец после подтверждения ключом (passkey); каждое открытие пишется в журнал.
+# Аварийно выключить: healkap-console off (останется выключенной и после обновлений), включить: healkap-console on.
 cat > /etc/systemd/system/healkap-console.service <<UNIT
 [Unit]
 Description=HealKap server console (owner panel)
 After=network.target
 [Service]
 ExecStart=$(command -v python3) $HK_APP_DIR/server/deploy/console.py
-Environment=HK_CONSOLE_ALLOW_USER=$HK_USER HK_CONSOLE_CWD=$HK_APP_DIR HK_CONSOLE_SOCKET=/run/healkap-console/console.sock HK_CONSOLE_TOTP_FILE=$HK_ENV_DIR/console-totp
+Environment=HK_CONSOLE_ALLOW_USER=$HK_USER HK_CONSOLE_CWD=$HK_APP_DIR HK_CONSOLE_SOCKET=/run/healkap-console/console.sock
 RuntimeDirectory=healkap-console
 RuntimeDirectoryMode=0750
-RuntimeMaxSec=7200
-Restart=no
+Restart=on-failure
+[Install]
+WantedBy=multi-user.target
 UNIT
-# Раньше консоль включалась вместе с сервером: убираем автозапуск (уже открытая консоль доработает до выключения).
-systemctl disable healkap-console >/dev/null 2>&1 || true
+rm -f "$HK_ENV_DIR/console-totp"   # код из аутентификатора больше не нужен
+systemctl daemon-reload
+if [ -f "$HK_ENV_DIR/console-off" ]; then systemctl disable --now healkap-console >/dev/null 2>&1 || true
+# Из терминала (Termius) служба перезапускается, чтобы заработал новый код. Из самой консоли панели (HK_IN_CONSOLE) — нет:
+# перезапуск оборвал бы этот же install.sh; новый код тогда заработает после перезагрузки или healkap-console restart.
+elif [ -n "${HK_IN_CONSOLE:-}" ]; then systemctl enable --now healkap-console >/dev/null 2>&1 || true
+else systemctl enable healkap-console >/dev/null 2>&1; systemctl restart healkap-console || true; fi
 cat > /usr/local/bin/healkap-console <<CTL
 #!/usr/bin/env bash
-# Консоль сервера в панели владельца (кнопка в шапке панели).
-TOTP=$HK_ENV_DIR/console-totp
-CTL
-cat >> /usr/local/bin/healkap-console <<'CTL'
-show_secret() {
-  local s; s=$(cat "$TOTP")
-  local uri="otpauth://totp/HealKap:console?secret=$s&issuer=HealKap&digits=6&period=30"
-  echo "Добавьте консоль в приложение-аутентификатор (Google Authenticator, 1Password, Aegis…):"
-  command -v qrencode >/dev/null && qrencode -t ansiutf8 "$uri"
-  echo "  секрет: $s"
-  echo "  или ссылка: $uri"
-  echo "Панель будет спрашивать 6 цифр из приложения при каждом открытии консоли."
-}
-new_secret() {
-  ( umask 077; python3 -c 'import base64,secrets;print(base64.b32encode(secrets.token_bytes(20)).decode())' > "$TOTP" )
-  chown root:root "$TOTP"; chmod 600 "$TOTP"
-}
-case "${1:-status}" in
-  on)
-    if [ ! -s "$TOTP" ]; then new_secret; show_secret; echo; fi
-    systemctl restart healkap-console && echo "Консоль включена на 2 часа: откройте её кнопкой в шапке панели." ;;
-  off) systemctl stop healkap-console && echo "Консоль выключена, открытые сеансы закрыты." ;;
-  reset-code) new_secret; systemctl stop healkap-console 2>/dev/null; show_secret; echo "Старый код больше не действует. Включить консоль: healkap-console on" ;;
-  status) systemctl is-active --quiet healkap-console && echo "Консоль включена (выключится сама через 2 часа после включения)." || echo "Консоль выключена. Включить: healkap-console on" ;;
-  *) echo "healkap-console on | off | status | reset-code"; exit 1 ;;
+# Консоль сервера в панели владельца (кнопка в шапке панели). Обычно включена всегда.
+case "\${1:-status}" in
+  on) rm -f $HK_ENV_DIR/console-off; systemctl enable --now healkap-console >/dev/null && echo "Консоль включена." ;;
+  off) touch $HK_ENV_DIR/console-off; systemctl disable --now healkap-console >/dev/null 2>&1; echo "Консоль выключена, открытые сеансы закрыты. Включить: healkap-console on" ;;
+  restart) systemctl restart healkap-console && echo "Консоль перезапущена, открытые сеансы закрыты." ;;
+  status) systemctl is-active --quiet healkap-console && echo "Консоль включена." || echo "Консоль выключена. Включить: healkap-console on" ;;
+  *) echo "healkap-console on | off | restart | status"; exit 1 ;;
 esac
 CTL
 chmod 750 /usr/local/bin/healkap-console
@@ -239,6 +230,39 @@ cat > /usr/local/bin/healkap-backup <<CTL
 systemctl start healkap-backup.service && ls -lt $HK_BACKUP_DIR | head -n 4
 CTL
 chmod 750 /usr/local/bin/healkap-backup
+# S3 для резервных копий: настройка, проверка, список, скачивание. Ключи — только в /etc/healkap/s3.env (600, root).
+cat > /usr/local/bin/healkap-s3 <<'CTL'
+#!/usr/bin/env bash
+# healkap-s3 setup | check | list | get [имя-копии] | off
+set -euo pipefail
+F=/etc/healkap/s3.env
+JS=__APP__/server/src/s3.js
+run() { [ -f "$F" ] || { echo "S3 не настроен. Запустите: healkap-s3 setup"; exit 1; }; ( set -a; . "$F"; set +a; exec node "$JS" "$@" ); }
+case "${1:-}" in
+  setup)
+    echo "Данные из Timeweb Cloud: S3-хранилище → ваше хранилище → «Ключи доступа» (или «Подключение»)."
+    read -r -p "Имя хранилища (bucket): " B
+    read -r -p "Access key: " A
+    read -r -s -p "Secret key (при вводе не показывается): " S; echo
+    read -r -p "Адрес S3 [https://s3.twcstorage.ru]: " E; E="${E:-https://s3.twcstorage.ru}"
+    read -r -p "Регион [ru-1]: " R; R="${R:-ru-1}"
+    for v in "$B" "$A" "$S" "$E" "$R"; do [[ "$v" =~ ^[A-Za-z0-9._:/+=-]+$ ]] || { echo "Недопустимые символы во введённых данных, ничего не сохранено"; exit 1; }; done
+    ( umask 077; printf 'HK_S3_ENDPOINT=%s\nHK_S3_REGION=%s\nHK_S3_BUCKET=%s\nHK_S3_ACCESS_KEY=%s\nHK_S3_SECRET_KEY=%s\nHK_S3_PREFIX=backups/\nHK_S3_KEEP=30\n' "$E" "$R" "$B" "$A" "$S" > "$F.new" )
+    if ( set -a; . "$F.new"; set +a; node "$JS" check ); then
+      mv "$F.new" "$F"; chmod 600 "$F"
+      echo "Сохранено. Отправляю первую копию…"; healkap-backup >/dev/null || true
+      run list
+    else rm -f "$F.new"; echo "Ничего не сохранено: проверьте данные и повторите healkap-s3 setup"; exit 1; fi ;;
+  check|list) run "$1" ;;
+  list-json) [ -f "$F" ] || { echo '{"enabled":false}'; exit 0; }; run list --json ;;   # для панели
+  get) run get "${2:-}" ${3:+"$3"} ;;
+  off) rm -f "$F" "${HK_BACKUP_DIR:-/var/backups/healkap}/s3-status.json"; echo "Отправка копий в S3 выключена. Копии в самом хранилище остались." ;;
+  *) echo "healkap-s3 setup — подключить хранилище;  check — проверить;  list — копии в S3;  get [имя] — скачать (без имени — свежую) в /root;  off — выключить" ;;
+esac
+CTL
+sed -i "s#__APP__#$HK_APP_DIR#" /usr/local/bin/healkap-s3
+chmod 750 /usr/local/bin/healkap-s3
+[ -f "$HK_ENV_DIR/s3.env" ] && chown root:root "$HK_ENV_DIR/s3.env" && chmod 600 "$HK_ENV_DIR/s3.env"
 # Старые копии лежали на диске открытыми (с паролями из настроек): шифруем их тем же публичным ключом.
 for f in "$HK_BACKUP_DIR"/healkap-backup-*.tar.gz; do
   [ -f "$f" ] || continue
@@ -287,6 +311,7 @@ cp "$HK_APP_DIR/web/p/index.html" "$HK_WEB_ADMIN_DIR/p/index.html"
 cp "$HK_APP_DIR/web/p/p.js" "$HK_APP_DIR/web/p/p.css" "$HK_WEB_ADMIN_DIR/p/app/"
 cp "$HK_APP_DIR"/style.css "$HK_APP_DIR"/liquid.css "$HK_APP_DIR"/figma.css "$HK_APP_DIR"/responsive.css "$HK_APP_DIR"/blur.js "$HK_APP_DIR"/maint.js "$HK_WEB_ADMIN_DIR/p/app/"
 rsync -a --delete "$HK_APP_DIR/assets/" "$HK_WEB_ADMIN_DIR/p/app/assets/"
+chmod -R a+rX "$HK_WEB_ADMIN_DIR"   # nginx читает файлы панелей и публичных страниц
 # Блок nginx для одной панели: статика + свой префикс API. X-HK-Entry ставит только nginx (клиентский заголовок затирается).
 panel_block() {
 cat <<BLK
@@ -423,9 +448,10 @@ cat <<DONE
   2) Сохраните 10 кодов восстановления (показываются один раз).
   3) Перенос на другой сервер: см. server/docs/DEPLOY_AND_MIGRATION.md
   4) Вход по SMS выключен (тестовый код убран). Для SMS-входа подключите SMS-провайдера.
-  5) Консоль сервера в панели (кнопка в шапке) по умолчанию выключена. Включить на 2 часа: healkap-console on (в первый раз покажет секрет для приложения-аутентификатора)
+  5) Консоль сервера в панели (кнопка в шапке) открывается после подтверждения ключом. Аварийно выключить: healkap-console off
   6) Резервные копии шифруются ключом владельца (enc-private.key) и по умолчанию лежат только на этом сервере.
-     Копия на другой сервер: HK_BACKUP_REMOTE=user@host:/путь/ в $ENV_FILE (см. scripts/backup.sh).
+     Копия вне сервера: healkap-s3 setup (S3-хранилище, например Timeweb Cloud S3)
+     или HK_BACKUP_REMOTE=user@host:/путь/ в $ENV_FILE (см. scripts/backup.sh).
      Проверить, что копия восстанавливается: bash scripts/verify-backup.sh копия.tar.gz.enc enc-private.key
   7) Внешний мониторинг: заведите проверку в healthchecks.io (или аналоге) и укажите её адрес в $ENV_FILE:
      HK_HEARTBEAT_URL=https://hc-ping.com/…   (пульс раз в 5 минут; пропал — придёт уведомление)

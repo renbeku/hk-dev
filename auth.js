@@ -325,7 +325,7 @@
       }
       hap('error');
       if (r.json.error === 'code_required') { $('auRsCodeRow').hidden = false; $('auRsErr').textContent = 'Включена двухфакторная защита: введите код из приложения или резервный код'; RF.elements.code.focus(); }
-      else if (r.json.error === 'bad_code') { rsToken = null; $('auRsErr').textContent = 'Неверный код. Ссылка больше не действует — запросите новую'; }
+      else if (r.json.error === 'bad_code') { rsToken = null; $('auRsErr').textContent = 'Неверный код. Ссылка больше не действует: запросите новую'; }
       else if (r.json.error === 'reset_expired') { rsToken = null; $('auRsErr').textContent = 'Ссылка устарела или уже использована. Запросите новую'; }
       else $('auRsErr').textContent = r.status === 429 ? 'Слишком много попыток. Подождите минуту и попробуйте снова.' : apiErr(r);
     } finally { rsBusy = false; $('auRsGo').disabled = false; }

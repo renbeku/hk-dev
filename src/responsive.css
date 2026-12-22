@@ -1582,15 +1582,11 @@ html:not(#_m1):not(#_m2) :is(.chip,.pill,.c-btn).glass:not(.on):not(.active):not
 .rate-none{color:rgba(255,255,255,.5);font-style:italic;font-weight:400}
 #pSub .sub-spec{display:block;font-size:15PX;line-height:20PX;font-weight:500;color:rgba(255,255,255,.9)}
 /* ===== ОФОРМЛЕНИЕ КАК В НАСТРОЙКАХ iPhone (см. docs/BUTTONS.md) =====
-   Ночная: чёрный фон, сплошные тёмно-серые блоки #1c1c1e, белый текст, серый второстепенный, синий var(--hk-accent).
-   Дневная (класс hk-light): светло-серый фон #f2f2f7, белые блоки, чёрный текст, синий var(--hk-accent). Фон сплошной, без картинки.
-   Дневная получается из ночной «переворотом» цветов, поэтому для неё ниже заданы подобранные исходные значения
-   (#0c0c11 → #f2f2f7, #000 → белый). Фото, видео, аватарки и карты не переворачиваются. */
+   Ночная: чёрный фон, сплошные тёмно-серые блоки #1c1c1e, белый текст, серый второстепенный, синий var(--hk-accent). Тема одна, тёмная. */
 :root:not(#_i1):not(#_i2):not(#_i3){--ios-bg:#000;--ios-card:#1c1c1e;--ios-card2:#2c2c2e;--ios-nav:rgba(28,28,30,.94);--ios-sep:#38383a;
   --text:#fff;--muted:rgba(235,235,245,.6);--sub:rgba(235,235,245,.6);--dim:rgba(235,235,245,.3);--blue:var(--hk-accent);--hair:var(--ios-sep);
   --pm-fill:var(--ios-card);--pm-strong:var(--ios-card);--pm-nav:var(--ios-nav);--pm-chip:var(--ios-card2);--pm-round:var(--ios-card);
   --pm-stroke:transparent;--pm-shadow:0 0 0 0 transparent;--card-fill:var(--ios-card);--frost:var(--ios-card);--glass:var(--ios-card);--glass-strong:var(--ios-card)}
-:root.hk-light:not(#_i1):not(#_i2):not(#_i3){--ios-bg:#0c0c11;--ios-card:#000;--ios-card2:#19191e;--ios-nav:rgba(6,6,6,.94);--ios-sep:#39393b;--blue:var(--hk-accent)}
 html:not(#_i1):not(#_i2),html:not(#_i1):not(#_i2) body{background:var(--ios-bg)!important}
 html:not(#_i1):not(#_i2):not(#_i3) .bg{background:var(--ios-bg);filter:none}
 html:not(#_i1):not(#_i2) :is(.icon-btn.glass,.round.glass,.call-pill.glass,.chip,.set-group,.frost,.post,.product,.story){border-color:transparent}
@@ -1602,24 +1598,12 @@ html:not(#_i1):not(#_i2) .fixhead{background:var(--ios-bg);border-image:linear-g
 /* переключатели — как в iOS */
 html:not(#_i1):not(#_i2) .switch{background:#39393d}
 html:not(#_i1):not(#_i2) .switch.on{background:var(--hk-green)}
-html.hk-light:not(#_i1):not(#_i2) .switch{background:#19191e}
-html.hk-light:not(#_i1):not(#_i2) .switch.on{background:var(--hk-green)}
-html.hk-light:not(#_i1):not(#_i2) .switch::after{background:#000}
-/* дневная: всё, кроме фото, видео, аватарок и карт, выводится в светлых тонах */
-html.hk-light:not(#_t){filter:invert(1) hue-rotate(180deg);color-scheme:light}
-html.hk-light:not(#_t) :is(img,video,canvas,iframe,[style*="url("]){filter:invert(1) hue-rotate(180deg)}
-/* синие кнопки — насыщенный синий с белым текстом; свои сообщения в чате — синие */
-html.hk-light:not(#_t) :is(.appt-btn.blue,.pd-buy,.st-btn.st-blue,.au-cta,.pill.primary,.sh-form button:not(:disabled)){background:var(--hk-accent)!important;color:#000}
-html.hk-light:not(#_t) #screen-chat .msg.me:not(.is-media){filter:invert(1) hue-rotate(180deg);--hk-accent:#0D8AF7;--hk-accent-rgb:13,138,247}
 /* ===== Фон-фото (суперадмин поставил картинку в «Настройки» → «Фон и блоки») =====
    Фото видно за блоками; блоки, меню и кнопки — полупрозрачные: насколько, задаёт ползунок «Затемнение» (--pm-a),
    размытие под ними — ползунок «Размытие». Без фото — сплошной фон как в настройках iPhone (правила выше). */
 :root.platform-photo:not(#_i1):not(#_i2):not(#_i3){--ios-card:rgba(28,28,30,var(--pm-a));--ios-card2:rgba(44,44,46,var(--pm-a));--ios-nav:rgba(28,28,30,min(1,calc(var(--pm-a) + .2)))}
-:root.hk-light.platform-photo:not(#_i1):not(#_i2):not(#_i3){--ios-card:rgba(0,0,0,var(--pm-a));--ios-card2:rgba(25,25,30,var(--pm-a));--ios-nav:rgba(6,6,6,min(1,calc(var(--pm-a) + .2)))}
 html.platform-photo:not(#_i1):not(#_i2):not(#_i3):not(#_i4) .bg{background:linear-gradient(rgba(0,0,0,var(--scrim-n,.45)),rgba(0,0,0,var(--scrim-n,.45))),var(--platform-bg)!important;background-color:#000!important;filter:none}
-html.hk-light.platform-photo:not(#_i1):not(#_i2):not(#_i3):not(#_i4) .bg{filter:invert(1) hue-rotate(180deg)}
-/* читаемость: поверх фото подложка по его яркости (blur.js → hkScrim): ночью тёмная, днём светлая */
-html.hk-light.platform-photo:not(#_i1):not(#_i2):not(#_i3):not(#_i4):not(#_i5) .bg{background:linear-gradient(rgba(255,255,255,var(--scrim-d,.45)),rgba(255,255,255,var(--scrim-d,.45))),var(--platform-bg)!important;background-color:#fff!important}
+/* читаемость: поверх фото подложка по его яркости (blur.js → hkScrim): тёмная */
 html.platform-photo:not(#_i1):not(#_i2):not(#_i3) .fixhead{background:none;border-image:none}
 /* Шторки и окна поверх экрана всегда плотные (как в iOS) — не просвечивают при любом «Затемнении блоков», иначе под ними
    виден экран и текст не читается. */

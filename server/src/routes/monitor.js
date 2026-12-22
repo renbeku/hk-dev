@@ -3,6 +3,7 @@
 import os from 'node:os';
 import { statfs, readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { rollbackStatus } from './console.js';
 
 const GB = 1024 ** 3;
 
@@ -37,6 +38,30 @@ async function lastBackup(dir) {
   } catch { return { error: true }; }
 }
 
+/** Итог последней отправки копии в S3 (пишет scripts/backup.sh); null — S3 не подключён. */
+async function s3Status(dir) {
+  if (!dir) return null;
+  try {
+    const s = JSON.parse(await readFile(path.join(dir, 's3-status.json'), 'utf8'));
+    const t = Date.parse(s.at);
+    let history = [];
+    try {
+      history = (await readFile(path.join(dir, 's3-history.jsonl'), 'utf8')).split('\n').filter(Boolean).slice(-14)
+        .map((l) => { try { const o = JSON.parse(l); return { ok: !!o.ok, at: o.at || null, size: Number(o.size) || 0, sec: Number(o.sec) || 0 }; } catch { return null; } }).filter(Boolean);
+    } catch { /* истории ещё нет */ }
+    return { history, ok: !!s.ok, at: s.at || null, name: s.name || null, error: s.ok ? null : String(s.error || '').replace(/^ОШИБКА S3: /, '').slice(0, 200),
+      ageHours: Number.isFinite(t) ? Math.round((Date.now() - t) / 360000) / 10 : null };
+  } catch { return null; }
+}
+
+// История нагрузки сервера за последний час (раз в минуту, в памяти службы) — для графика блока «Сервер».
+const loadHistory = [];
+async function sampleLoad() {
+  const m = await memory().catch(() => null);
+  loadHistory.push({ at: new Date().toISOString(), load: Math.round(os.loadavg()[0] * 100) / 100, mem: m ? m.usedPct : null });
+  if (loadHistory.length > 60) loadHistory.shift();
+}
+
 /** Снимок состояния сервера с предупреждениями. Нужен и странице «Мониторинг», и фоновой проверке для push. */
 export async function monitorSnapshot(app) {
   const { db, cfg } = app;
@@ -59,6 +84,7 @@ export async function monitorSnapshot(app) {
 
     const x = dbInfo._x || {}; delete dbInfo._x;
     const mem = await memory(), dsk = await disk(cfg.diskPath), backup = await lastBackup(cfg.backupDir);
+    if (backup && !backup.error) backup.s3 = await s3Status(cfg.backupDir);
     const load = os.loadavg(), cpus = os.cpus().length || 1;
     const traffic = app.metrics.snapshot(60), last5 = app.metrics.recent5xx(5);
     const pm = process.memoryUsage();
@@ -85,6 +111,8 @@ export async function monitorSnapshot(app) {
       if (backup?.error) add('warn', 'backup_unreadable', 'Папка резервных копий недоступна для чтения.');
       else if (!backup?.name) add('crit', 'backup_none', 'В папке резервных копий нет ни одной копии.');
       else if (backup.ageHours > 36) add('warn', 'backup_old', `Последней резервной копии ${Math.round(backup.ageHours)} ч.`);
+      if (backup?.s3 && !backup.s3.ok) add('warn', 'backup_s3_failed', `Копия не отправилась в S3: ${backup.s3.error}`);
+      else if (backup?.s3 && backup.s3.ageHours > 36) add('warn', 'backup_s3_old', `В S3 копия не отправлялась ${Math.round(backup.s3.ageHours)} ч.`);
     } else add('info', 'backup_unknown', 'Папка резервных копий не задана (HK_BACKUP_DIR), свежесть копий не проверяется.');
     if (settings.platform?.enabled === false) add('info', 'platform_off', 'Платформа отключена для пользователей.');
     else if (settings.maintenance?.enabled) add('info', 'maintenance_on', 'Включён режим обслуживания.');
@@ -97,16 +125,20 @@ export async function monitorSnapshot(app) {
     return {
       status, alerts, checkedAt: new Date().toISOString(),
       server: { uptimeSec: Math.round(process.uptime()), hostUptimeSec: Math.round(os.uptime()), node: process.version, cpus, load: load.map((v) => Math.round(v * 100) / 100),
-        memory: mem, process: { rss: pm.rss, heapUsed: pm.heapUsed }, disk: dsk },
+        memory: mem, process: { rss: pm.rss, heapUsed: pm.heapUsed }, disk: dsk, history: loadHistory },
       db: dbInfo,
       traffic,
       activity: { panelSessions: x.panel_sessions ?? null, appSessions: x.app_sessions ?? null, failedLogins1h: x.failed_logins_1h ?? null, denied1h: x.denied_1h ?? null },
       backup,
+      rollback: await rollbackStatus(app).catch(() => ({ state: null })),
       limits: { gb: GB },
     };
   }
 }
 
 export default async function (app) {
+  sampleLoad();
+  const timer = setInterval(sampleLoad, 60_000); timer.unref();
+  app.addHook('onClose', async () => clearInterval(timer));
   app.get('/panel/monitor', { preHandler: app.panel({ owner: true }) }, async () => monitorSnapshot(app));
 }

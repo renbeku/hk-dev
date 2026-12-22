@@ -52,6 +52,7 @@ cd /opt/healkap && git pull && sudo bash server/deploy/install.sh
 - Скачать копию: кнопка «Скачать» в «Мониторинге» (подтверждение ключом) или «Консоль → Файлы → /var/backups/healkap».
   Храните хотя бы одну свежую копию вне сервера.
 - Копия вне сервера: `HK_BACKUP_REMOTE=user@host:/путь/` в `/etc/healkap/healkap.env` (SSH-ключ `HK_BACKUP_SSH_KEY`, по умолчанию `/root/.ssh/healkap_backup`).
+- Копия в S3 (Timeweb Cloud S3 и любое S3-совместимое хранилище): `healkap-s3 setup` спросит имя хранилища и ключи, проверит запись и сохранит их в `/etc/healkap/s3.env` (600, только root). Каждая копия уходит в `backups/`, в хранилище остаются последние 30 (`HK_S3_KEEP`). Список: `healkap-s3 list`, скачать свежую в `/root`: `healkap-s3 get`, выключить: `healkap-s3 off`. Итог отправки виден в «Мониторинге» панели.
 - Проверить копию: `bash scripts/verify-backup.sh копия.tar.gz.enc enc-private.key` (расшифровка, состав, оглавление дампа; сервер не меняется).
 - Восстановление: `scripts/restore.sh копия.tar.gz.enc enc-private.key`.
 - Приватный ключ шифрования (`enc-private.key`) в копию не входит и хранится отдельно: без него копию не открыть.

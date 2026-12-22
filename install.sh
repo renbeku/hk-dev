@@ -5,8 +5,9 @@
 #   HK_DOMAIN=example.com HK_EMAIL=you@example.com bash install.sh
 # Повторный запуск безопасен: им же обновляют платформу (git pull && bash install.sh).
 # Настройки (переменные окружения): HK_DOMAIN (healk.site), HK_EMAIL (admin@домен, для сертификата), HK_SKIP_HTTPS=1 (без сертификата),
-#   HK_SKIP_TURN=1 (без TURN-сервера для звонков), остальные — см. server/deploy/install.sh. Секреты создаются на сервере и в репозиторий не попадают.
+#   HK_SKIP_TURN=1 (без TURN-сервера для звонков), HK_REDIRECT_DOMAINS ("www.домен" — домены, которые перенаправляются на основной), остальные — см. server/deploy/install.sh. Секреты создаются на сервере и в репозиторий не попадают.
 set -euo pipefail
+umask 022
 HK_DOMAIN="${HK_DOMAIN:-healk.site}"
 HK_EMAIL="${HK_EMAIL:-admin@$HK_DOMAIN}"
 HK_WEB_DIR="${HK_WEB_DIR:-/var/www/healkap}"
@@ -18,6 +19,7 @@ echo "==> Сайт пациента (статические файлы) в $HK_W
 apt-get update -y && apt-get install -y nginx rsync certbot python3-certbot-nginx
 mkdir -p "$HK_WEB_DIR"
 rsync -a --delete "$SRC/index.html" "$SRC"/*.css "$SRC"/*.js "$SRC/assets" "$HK_WEB_DIR/"
+chmod -R a+rX "$HK_WEB_DIR"   # nginx читает файлы сайта
 # Ссылки для превью (og:url, og:image) в index.html написаны для healk.site — подставляем свой домен.
 sed -i "s#https://healk\.site/#https://$HK_DOMAIN/#g" "$HK_WEB_DIR/index.html"
 
@@ -69,6 +71,29 @@ bash "$SRC/server/deploy/install.sh"
 if [ "${HK_SKIP_HTTPS:-0}" != 1 ] && [ "$HK_DOMAIN" != "_" ]; then
   echo "==> HTTPS (нужен для passkey): домен должен уже указывать на этот сервер"
   certbot --nginx -d "$HK_DOMAIN" --non-interactive --agree-tos -m "$HK_EMAIL" --redirect || echo "HTTPS не настроился. Проверьте DNS и повторите: bash install.sh"
+fi
+# Дополнительные домены (www.домен, другие зоны вроде healk.ru) перенаправляются на основной домен.
+# Список: HK_REDIRECT_DOMAINS="www.healk.site healk.ru www.healk.ru"; сохраняется в /etc/healkap/redirect-domains,
+# при следующих запусках берётся оттуда. По умолчанию — только www.основного_домена.
+REDIR_FILE=/etc/healkap/redirect-domains
+if [ -n "${HK_REDIRECT_DOMAINS:-}" ]; then echo "$HK_REDIRECT_DOMAINS" > "$REDIR_FILE"; fi
+REDIR="$(cat "$REDIR_FILE" 2>/dev/null || echo "www.$HK_DOMAIN")"
+for D in $REDIR; do
+  [[ "$D" =~ ^[a-z0-9.-]+\.[a-z]{2,}$ ]] && [ "$D" != "$HK_DOMAIN" ] || { echo "Домен «$D» пропущен: не похож на адрес"; continue; }
+  A="/etc/nginx/sites-available/healkap-alias-$D"
+  # Файл пишется один раз: certbot дописывает в него HTTPS, перезапись стёрла бы сертификат.
+  if [ ! -f "$A" ]; then
+    printf 'server {\n  listen 80;\n  server_name %s;\n  location / { return 301 https://%s$request_uri; }\n}\n' "$D" "$HK_DOMAIN" > "$A"
+    ln -sf "$A" "/etc/nginx/sites-enabled/healkap-alias-$D"
+  fi
+done
+nginx -t && systemctl reload nginx
+if [ "${HK_SKIP_HTTPS:-0}" != 1 ] && [ "$HK_DOMAIN" != "_" ]; then
+  for D in $REDIR; do
+    [ -f "/etc/nginx/sites-available/healkap-alias-$D" ] || continue
+    certbot --nginx -d "$D" --cert-name "$D" --non-interactive --agree-tos -m "$HK_EMAIL" --keep-until-expiring \
+      || echo "HTTPS для $D не настроился: проверьте, что его запись A указывает на этот сервер, и повторите bash install.sh"
+  done
 fi
 # Сертификат появился — TURN-сервер включает шифрованный вход (порт 5349). Без сертификата работает на 3478.
 [ "${HK_SKIP_TURN:-0}" = 1 ] || bash "$SRC/server/deploy/turn.sh" >/dev/null 2>&1 || true

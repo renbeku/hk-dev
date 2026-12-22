@@ -67,6 +67,12 @@ export function registerGuards(app) {
     if (opts.stepup && !(auth.session.stepup_until && new Date(auth.session.stepup_until) > new Date())) {
       throw new HttpError(403, 'stepup_required');
     }
+    // fresh: подтверждение ключом только что (последние 60 с) и одноразовое — следующее такое действие снова спросит Face ID.
+    if (opts.fresh) {
+      const confirmedAt = auth.session.stepup_until ? new Date(auth.session.stepup_until).getTime() - cfg.stepUpMinutes * 60e3 : 0;
+      if (Date.now() - confirmedAt > 60e3) throw new HttpError(403, 'stepup_required');
+      await app.db.query('UPDATE sessions SET stepup_until = NULL WHERE id = $1', [auth.session.id]);
+    }
     if (opts.noCooldown) {
       const { rows } = await app.db.query('SELECT global_lock_until FROM owner_state WHERE global_lock_until > now() LIMIT 1');
       if (rows[0]) throw new HttpError(423, 'cooldown', { until: rows[0].global_lock_until });
