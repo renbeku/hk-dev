@@ -46,6 +46,8 @@ bash /opt/healkap/scripts/backup.sh
 ```
 Архив `healkap-backup-ДАТА.tar.gz.enc` содержит базу и настройки и зашифрован ключом владельца (права 600). Проверить, что копия восстанавливается: `bash scripts/verify-backup.sh архив enc-private.key`. Копия вне сервера: `HK_BACKUP_REMOTE` (см. начало `scripts/backup.sh`). Он ложится в `HK_BACKUP_DIR` (`/var/backups/healkap`, хранится 14 последних), а без неё — в `/root`. Ночью копия делается сама (`healkap-backup.timer`, ~03:30). Скопируйте архив с сервера (можно скачать в панели, «Мониторинг»). Приватный ключ шифрования в копию не входит.
 
+Копия вне сервера в S3: `healkap-s3 setup` (подробно в `server/docs/DEPLOY_AND_MIGRATION.md`). Восстановление на новом сервере прямо из S3: настроить `healkap-s3 setup`, затем `healkap-s3 get` и `scripts/restore.sh` со скачанным файлом.
+
 ## Перенос на другой сервер
 1. На старом сервере выполните `backup.sh` и скачайте архив.
 2. На новом: `git clone https://github.com/renbeku/hk-dev.git /opt/healkap && cd /opt/healkap`.

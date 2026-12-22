@@ -24,6 +24,7 @@ case "$ARCH" in
 esac
 mkdir -p /etc/healkap && install -m 600 "$T/healkap.env" /etc/healkap/healkap.env
 [ -f "$T/migrate.env" ] && install -m 600 "$T/migrate.env" /etc/healkap/migrate.env
+[ -f "$T/s3.env" ] && install -m 600 "$T/s3.env" /etc/healkap/s3.env
 umask 022   # дальше ставятся программа и сайт: их файлы читают nginx, PostgreSQL и служба API
 HK_SKIP_HTTPS=1 bash "$SRC/install.sh"
 systemctl stop healkap-api

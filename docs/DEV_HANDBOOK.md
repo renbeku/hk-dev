@@ -79,6 +79,7 @@ cd /opt/healkap && git pull && bash install.sh
 | `HK_TRUST_PROXY`, `HK_INSECURE_COOKIES` | кому верить в X-Forwarded-For (по умолчанию `127.0.0.1,::1`; `0` — никому, `1` — всем); cookie без HTTPS (только для локальной отладки) |
 | `HK_SMTP_URL`, `HK_MAIL_FROM` | почта для восстановления пароля (`smtps://user:pass@host:465`); пусто — восстановление выключено |
 | `HK_BACKUP_REMOTE`, `HK_BACKUP_SSH_KEY`, `HK_BACKUP_PING_URL`, `HK_HEARTBEAT_URL` | копия вне сервера; внешний мониторинг |
+| `HK_S3_ENDPOINT`, `HK_S3_REGION`, `HK_S3_BUCKET`, `HK_S3_ACCESS_KEY`, `HK_S3_SECRET_KEY`, `HK_S3_PREFIX`, `HK_S3_KEEP` | копии в S3; лежат в `/etc/healkap/s3.env`, не в `healkap.env` (API их не видит); задаются командой `healkap-s3 setup` |
 | `HK_BACKUP_DIR`, `HK_DISK_PATH` | папка резервных копий; диск для мониторинга |
 | `HK_CONSOLE_SOCKET` | сокет службы консоли сервера |
 | `HK_ICE_SERVERS`, `HK_TURN_HOST`, `HK_TURN_PORT`, `HK_TURN_SECRET`, `HK_TURN_TLS`, `HK_TURN_TLS_PORT` | звонки (STUN/TURN); секрет TURN клиенту не отдаётся, выдаются временные логины на 6 часов |
