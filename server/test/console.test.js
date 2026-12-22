@@ -30,9 +30,12 @@ after(async () => { daemon?.kill(); await app.close(); await db.end(); });
 const startDaemon = async () => {
   const bk = path.join(dir, 'bk'); mkdirSync(bk);
   const fake = path.join(dir, 'fake-backup.sh');
-  writeFileSync(fake, `#!/bin/sh\nprintf 'DUMP' > ${bk}/healkap-backup-$(date +%s%N).tar.gz\necho done\n`); chmodSync(fake, 0o755);
+  writeFileSync(fake, `#!/bin/sh\nprintf 'DUMP' > ${bk}/healkap-backup-$(date +%s%N).tar.gz.enc\necho done\n`); chmodSync(fake, 0o755);
+  // Поддельный healkap-s3: одна копия в «хранилище»; get пишет её в указанный файл.
+  const s3 = path.join(dir, 'fake-s3.sh');
+  writeFileSync(s3, `#!/bin/sh\ncase "$1" in\n list-json) echo '{"enabled":true,"bucket":"b","items":[{"name":"healkap-backup-2026-01-01-000000.tar.gz.enc","size":5,"at":"2026-01-01T00:00:00.000Z"}]}' ;;\n get) [ "$2" = healkap-backup-2026-01-01-000000.tar.gz.enc ] && printf 'S3DMP' > "$3" || { echo 'ОШИБКА S3: S3 ответил 404 NoSuchKey'; exit 1; } ;;\nesac\n`); chmodSync(s3, 0o755);
   const totp = path.join(dir, 'totp'); writeFileSync(totp, b32(totpKey) + '\n', { mode: 0o600 });
-  daemon = spawn('python3', [daemonPath], { env: { ...process.env, HK_CONSOLE_TOTP_FILE: totp, HK_CONSOLE_TOTP_PERIOD: '1', HK_CONSOLE_SOCKET: sock, HK_CONSOLE_CWD: dir, HK_CONSOLE_ALLOW_USER: 'nobody-such-user', HK_CONSOLE_BACKUP_DIR: bk, HK_CONSOLE_BACKUP_CMD: fake }, stdio: 'ignore' });
+  daemon = spawn('python3', [daemonPath], { env: { ...process.env, HK_CONSOLE_TOTP_FILE: totp, HK_CONSOLE_TOTP_PERIOD: '1', HK_CONSOLE_SOCKET: sock, HK_CONSOLE_CWD: dir, HK_CONSOLE_ALLOW_USER: 'nobody-such-user', HK_CONSOLE_BACKUP_DIR: bk, HK_CONSOLE_BACKUP_CMD: fake, HK_CONSOLE_S3_CMD: s3 }, stdio: 'ignore' });
   for (let i = 0; i < 50 && !existsSync(sock); i++) await new Promise((r) => setTimeout(r, 100));
 };
 // Код TOTP (RFC 6238) для службы консоли; в тестах шаг 1 с, каждый код — один раз.
@@ -173,4 +176,20 @@ test('резервные копии: список, «сделать сейчас
   assert.equal(bad.status, 400);
   const nf = await fetch(`${base}/api/panel/backups/download?name=healkap-backup-1.tar.gz`, { headers: { cookie: cookie(owner), 'x-hk-csrf': '1', origin: ORIGIN } });
   assert.equal(nf.status, 404);
+});
+
+test('копии в S3: список и скачивание через сервер', async () => {
+  const l = await owner.get('/api/panel/backups/s3');
+  assert.equal(l.status, 200); assert.equal(l.json.enabled, true); assert.equal(l.json.items[0].name, 'healkap-backup-2026-01-01-000000.tar.gz.enc');
+  assert.equal((await admin.get('/api/panel/backups/s3')).status, 403);
+  const name = l.json.items[0].name;
+  const f = await owner.post('/api/panel/backups/s3/fetch', { name });
+  assert.equal(f.status, 200); assert.equal(f.json.ok, true);
+  const dl = await fetch(`${base}/api/panel/backups/download?name=${name}`, { headers: { cookie: cookie(owner), 'x-hk-csrf': '1', origin: ORIGIN } });
+  assert.equal(dl.status, 200); assert.equal(await dl.text(), 'S3DMP');
+  assert.equal((await owner.post('/api/panel/backups/s3/fetch', { name: 'healkap-backup-2027-01-01-000000.tar.gz.enc' })).json.error, 'backup_s3_failed');
+  assert.equal((await owner.post('/api/panel/backups/s3/fetch', { name: '../x.tar.gz.enc' })).status, 400);
+  assert.equal((await admin.post('/api/panel/backups/s3/fetch', { name })).status, 403);
+  const acts = (await db.query(`SELECT result FROM audit_log WHERE action = 'backup.s3_fetch' ORDER BY ts, id`)).rows.map((r) => r.result);
+  assert.deepEqual(acts, ['ok', 'failed']);
 });

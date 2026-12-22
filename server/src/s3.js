@@ -58,7 +58,13 @@ function call(c, method, key, { query = {}, body = null, size = 0, hash, saveTo 
       if (saveTo && res.statusCode === 200) {
         const out = fs.createWriteStream(saveTo + '.part', { mode: 0o600 });
         res.pipe(out);
-        out.on('finish', () => { fs.renameSync(saveTo + '.part', saveTo); resolve(''); });
+        out.on('finish', () => {
+          fs.renameSync(saveTo + '.part', saveTo);
+          // Дата файла — дата копии в S3: иначе скачанная старая копия выглядела бы на сервере свежей.
+          const t = Date.parse(res.headers['last-modified'] || '');
+          if (Number.isFinite(t)) fs.utimesSync(saveTo, new Date(t), new Date(t));
+          resolve('');
+        });
         out.on('error', reject);
         return;
       }
@@ -133,6 +139,10 @@ async function main() {
     const out = process.argv[4] || path.join('/root', path.basename(name));
     await get(c, name, out);
     console.log(`Скачано: ${out} (${(fs.statSync(out).size / 1048576).toFixed(1)} МБ)`);
+  } else if (cmd === 'list' && arg === '--json') {   // для панели: только копии HealKap, свежие первыми
+    const items = (await list(c)).filter((o) => /healkap-backup-[^/]*\.tar\.gz\.enc$/.test(o.key)).sort((a, b) => b.key.localeCompare(a.key))
+      .map((o) => ({ name: path.basename(o.key), size: o.size, at: o.at }));
+    console.log(JSON.stringify({ enabled: true, bucket: c.bucket, items }));
   } else if (cmd === 'list') {
     for (const o of await list(c)) console.log(o.at.slice(0, 19).replace('T', ' '), (o.size / 1048576).toFixed(1) + ' МБ', o.key);
   } else if (cmd === 'check') {

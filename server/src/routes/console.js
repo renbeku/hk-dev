@@ -104,9 +104,21 @@ export default async function (app) {
     return r;
   });
   app.get('/panel/backups/download', { preHandler: owner({ stepup: true }), config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
-    schema: { querystring: { type: 'object', required: ['name'], properties: { name: { type: 'string', pattern: '^healkap-backup-[0-9A-Za-z_.-]+\\.tar\\.gz$' } } } } }, async (req, reply) => {
+    schema: { querystring: { type: 'object', required: ['name'], properties: { name: { type: 'string', pattern: '^healkap-backup-[0-9A-Za-z_.-]+\\.tar\\.gz(\\.enc)?$' } } } } }, async (req, reply) => {
     await audit(app.db, { req, action: 'backup.download', targetType: 'server', after: { name: req.query.name }, reason: 'backup' });
     await pipeDownload(reply, jframe('b', { op: 'get', name: req.query.name }), req.query.name);
+  });
+
+  // Копии в S3: список и «скачать» (служба забирает копию из S3 в папку копий, дальше — обычное скачивание выше).
+  app.get('/panel/backups/s3', { preHandler: owner(), config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async () => {
+    try { return (await ask(jframe('b', { op: 's3list' }), 90000)).json; } catch { return { enabled: false, unavailable: true }; }
+  });
+  app.post('/panel/backups/s3/fetch', { preHandler: owner({ stepup: true }), config: { rateLimit: { max: 10, timeWindow: '10 minutes' } },
+    schema: { body: { type: 'object', required: ['name'], additionalProperties: false, properties: { name: { type: 'string', pattern: '^healkap-backup-[0-9A-Za-z_.-]+\\.tar\\.gz\\.enc$' } } } } }, async (req) => {
+    const r = (await ask(jframe('b', { op: 's3get', name: req.body.name }), 960000)).json;
+    await audit(app.db, { req, action: 'backup.s3_fetch', targetType: 'server', after: { name: req.body.name }, result: r.ok ? 'ok' : 'failed', reason: 'backup' });
+    if (!r.ok) throw new HttpError(502, r.error === 'bad_name' ? 'bad_name' : 'backup_s3_failed');
+    return r;
   });
 
   app.get('/panel/console/status', { preHandler: owner() }, async () => {

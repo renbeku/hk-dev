@@ -19,7 +19,7 @@ const ERR = {
   fs_not_found: 'Файл или папка не найдены.', fs_denied: 'Нет прав на это действие.', fs_exists: 'Файл или папка с таким именем уже есть.', fs_bad_name: 'Недопустимое имя.',
   fs_changed: 'Файл изменили на сервере, пока он был открыт. Закройте его и откройте заново.', fs_no_session: 'Консоль закрыта. Откройте её снова.',
   fs_protected: 'Эту системную папку удалять нельзя.', fs_not_file: 'Это не файл.', fs_not_dir: 'Это не папка.', fs_is_dir: 'Это папка.', fs_os: 'Ошибка файловой системы.', fs_bad_path: 'Неверный путь.',
-  console_off: 'Консоль выключена на сервере.', console_busy: 'Открыто слишком много консолей. Закройте лишние.', console_failed: 'Консоль не открылась.', console_timeout: 'Сервер консоли не отвечает.', console_bad_code: 'Неверный код консоли.', console_code_locked: 'Слишком много неверных кодов. Подождите 5 минут.', console_no_totp: 'Код консоли не настроен. Выполните на сервере: healkap-console on',
+  console_off: 'Консоль выключена на сервере.', backup_s3_failed: 'Копию не удалось забрать из S3. Проверьте подключение: healkap-s3 check.', console_busy: 'Открыто слишком много консолей. Закройте лишние.', console_failed: 'Консоль не открылась.', console_timeout: 'Сервер консоли не отвечает.', console_bad_code: 'Неверный код консоли.', console_code_locked: 'Слишком много неверных кодов. Подождите 5 минут.', console_no_totp: 'Код консоли не настроен. Выполните на сервере: healkap-console on',
   bad_media: 'Файл не подходит.', bad_nick: 'Ник: от 3 до 30 символов, латиница, цифры, точка и подчёркивание.', nick_taken: 'Такой ник уже занят.', cannot_publish: 'Для публикации нужен ник и активный аккаунт.', gallery_full: 'В галерее не больше 24 фото.', not_clinic: 'Это не медцентр.', bad_staff: 'Список врачей неверный.', feed_all_only: 'В ленту можно отправить только всем.', empty_message: 'Добавьте текст, вложение или геолокацию.', bad_audience: 'Проверьте список получателей.', no_recipients: 'Нет получателей для этого сообщения.',
   platform_disabled: 'Платформа отключена владельцем.', slug_exists: 'Такой адрес-идентификатор уже есть.', bad_slug: 'Идентификатор: от 2 до 60 символов, латиница, цифры, дефис и подчёркивание.', bad_names: 'Нужно хотя бы одно название. Язык указывается двухбуквенным кодом.', slug_immutable: 'Идентификатор после создания не меняется.', already_hidden: 'Публикация уже скрыта.', not_hidden: 'Публикация не скрыта.',
   unauthorized: 'Сеанс закончился. Войдите снова.', forbidden: 'Нет доступа.', owner_only: 'Только для владельца.', missing_permission: 'Нет нужного права.',
@@ -2331,7 +2331,28 @@ async function pgMonitor(el) {
     bkTools.replaceChildren(run, r.backups.length ? h('div', { class: 'bk-list' }, r.backups.slice(0, 5).map((b) => h('div', { class: 'bk-row' },
       h('span', { class: 'bk-text' }, h('b', {}, fmt(new Date(b.mtime * 1000).toISOString())), h('small', {}, fmtBytes(b.size))),
       h('button', { class: 'btn sm bk-dl', onclick: () => act(() => download('/backups/download?name=' + encodeURIComponent(b.name), b.name), 'Копия скачана') }, icon('download', 16), 'Скачать')))) : null,
+      s3Box,
       h('p', { class: 'muted bk-note' }, 'Храните одну копию и вне сервера: скачайте её на телефон или компьютер. В копии база и настройки, поэтому скачивание требует подтверждения ключом.'));
+    loadS3();
+  };
+  // Копии в S3: список и скачивание. «Скачать» сначала забирает копию из S3 на сервер, затем отдаёт её как обычную.
+  const s3Box = h('div', { class: 'bk-s3' });
+  const loadS3 = async () => {
+    s3Box.replaceChildren(h('p', { class: 'muted bk-note' }, 'Загружаю список копий в S3…'));
+    const r = await api('GET', '/backups/s3').catch(() => ({ enabled: false, unavailable: true }));
+    if (r.unavailable) return s3Box.replaceChildren();
+    if (!r.enabled) return s3Box.replaceChildren(h('div', { class: 'bk-s3-head' }, 'В хранилище S3'), h('p', { class: 'muted bk-note' }, 'S3 не подключено. Подключение на сервере: healkap-s3 setup.'));
+    if (r.error) return s3Box.replaceChildren(h('div', { class: 'bk-s3-head' }, 'В хранилище S3'), h('p', { class: 'muted bk-note' }, 'Список не загрузился: ' + r.error.replace(/^ОШИБКА S3: /, '')));
+    s3Box.replaceChildren(h('div', { class: 'bk-s3-head' }, 'В хранилище S3', h('small', {}, (r.items.length ? 'копий: ' + r.items.length : 'копий пока нет'))),
+      r.items.length ? h('div', { class: 'bk-list' }, r.items.slice(0, 5).map((b) => {
+        const btn = h('button', { class: 'btn sm bk-dl', onclick: async () => {
+          btn.disabled = true;
+          const x = await act(() => api('POST', '/backups/s3/fetch', { name: b.name }));
+          if (x) await act(() => download('/backups/download?name=' + encodeURIComponent(b.name), b.name), 'Копия скачана');
+          btn.disabled = false;
+        } }, icon('download', 16), 'Скачать');
+        return h('div', { class: 'bk-row' }, h('span', { class: 'bk-text' }, h('b', {}, fmt(b.at)), h('small', {}, fmtBytes(b.size))), btn);
+      })) : null);
   };
   loadBk();
   const box = h('div');
