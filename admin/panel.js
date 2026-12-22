@@ -2306,21 +2306,25 @@ async function pgMonitor(el) {
       if (x) toast(x.ok ? 'Копия создана' : 'Копия не создалась: ' + (x.output || '').trim().split('\n').pop());
       await loadBk(); draw().catch(() => {});
     } }, icon('save', 18), 'Сделать копию сейчас');
-    bkTools.replaceChildren(run, r.backups.length ? h('div', { class: 'bk-list' }, r.backups.slice(0, 5).map((b) => h('div', { class: 'bk-row' },
+    // Копии на самом сервере показываются, только пока S3 не подключено: иначе достаточно списка из S3.
+    localList = r.backups.length ? h('div', { class: 'bk-list' }, r.backups.slice(0, 5).map((b) => h('div', { class: 'bk-row' },
       h('span', { class: 'bk-text' }, h('b', {}, fmt(new Date(b.mtime * 1000).toISOString())), h('small', {}, fmtBytes(b.size))),
-      h('button', { class: 'btn sm bk-dl', onclick: () => act(() => download('/backups/download?name=' + encodeURIComponent(b.name), b.name), 'Копия скачана') }, icon('download', 16), 'Скачать')))) : null,
-      s3Box,
-      h('p', { class: 'muted bk-note' }, 'Храните одну копию и вне сервера: скачайте её на телефон или компьютер. В копии база и настройки, поэтому скачивание требует подтверждения ключом.'));
+      h('button', { class: 'btn sm bk-dl', onclick: () => act(() => download('/backups/download?name=' + encodeURIComponent(b.name), b.name), 'Копия скачана') }, icon('download', 16), 'Скачать')))) : null;
+    localBox.replaceChildren();
+    bkTools.replaceChildren(run, localBox, s3Box,
+      h('p', { class: 'muted bk-note' }, 'В копии база и настройки, поэтому скачивание требует подтверждения ключом.'));
     loadS3();
   };
   // Копии в S3: список и скачивание. «Скачать» сначала забирает копию из S3 на сервер, затем отдаёт её как обычную.
   const s3Box = h('div', { class: 'bk-s3' });
+  const localBox = h('div'); let localList = null;
+  const showLocal = () => localBox.replaceChildren(...(localList ? [localList] : []));
   const loadS3 = async () => {
     s3Box.replaceChildren(h('p', { class: 'muted bk-note' }, 'Загружаю список копий в S3…'));
     const r = await api('GET', '/backups/s3').catch(() => ({ enabled: false, unavailable: true }));
-    if (r.unavailable) return s3Box.replaceChildren();
-    if (!r.enabled) return s3Box.replaceChildren(h('div', { class: 'bk-s3-head' }, 'В хранилище S3'), h('p', { class: 'muted bk-note' }, 'S3 не подключено. Подключение на сервере: healkap-s3 setup.'));
-    if (r.error) return s3Box.replaceChildren(h('div', { class: 'bk-s3-head' }, 'В хранилище S3'), h('p', { class: 'muted bk-note' }, 'Список не загрузился: ' + r.error.replace(/^ОШИБКА S3: /, '')));
+    if (r.unavailable) return showLocal(), s3Box.replaceChildren();
+    if (!r.enabled) return showLocal(), s3Box.replaceChildren(h('div', { class: 'bk-s3-head' }, 'В хранилище S3'), h('p', { class: 'muted bk-note' }, 'S3 не подключено. Подключение на сервере: healkap-s3 setup.'));
+    if (r.error) return showLocal(), s3Box.replaceChildren(h('div', { class: 'bk-s3-head' }, 'В хранилище S3'), h('p', { class: 'muted bk-note' }, 'Список не загрузился: ' + r.error.replace(/^ОШИБКА S3: /, '')));
     s3Box.replaceChildren(h('div', { class: 'bk-s3-head' }, 'В хранилище S3', h('small', {}, (r.items.length ? 'копий: ' + r.items.length : 'копий пока нет'))),
       r.items.length ? h('div', { class: 'bk-list' }, r.items.slice(0, 5).map((b) => {
         const btn = h('button', { class: 'btn sm bk-dl', onclick: async () => {
