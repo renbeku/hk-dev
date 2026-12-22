@@ -1175,7 +1175,12 @@ html:not(#_h1):not(#_h2) .mon-tile-foot b { overflow:hidden; text-overflow:ellip
 html:not(#_h1):not(#_h2) .mon-upd { margin:2px 4px 12px; font-size:13px; }
 
 /* Резервные копии в S3: кнопка «Откатить» рядом со «Скачать», ключ для отката */
-html:not(#_h1):not(#_h2) .bk-row { flex-wrap:wrap; }
-html:not(#_h1):not(#_h2) .bk-s3 .bk-text { flex:1 0 100%; flex-direction:row; align-items:baseline; justify-content:space-between; }
-html:not(#_h1):not(#_h2) .bk-s3 .bk-row .bk-dl { flex:1; justify-content:center; }
 html:not(#_h1):not(#_h2) textarea.rb-key { font-family:ui-monospace, Menlo, monospace; font-size:12px; }
+
+/* Копии в S3: «Откат» (красная обводка и текст) рядом со «Скачать» (синие) в одной строке */
+html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6):not(#_r7):not(#_r8):not(#_r9) .bk-s3 .bk-row { gap:8px; }
+html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6):not(#_r7):not(#_r8):not(#_r9) .bk-s3 .bk-dl { flex:none; padding-inline:12px; gap:5px; border:1px solid #0D8AF7; color:#0D8AF7; background:transparent; }
+html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6):not(#_r7):not(#_r8):not(#_r9) .bk-s3 .bk-dl.bk-rb { border-color:#E70D0D; color:#E70D0D; }
+html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6):not(#_r7):not(#_r8):not(#_r9) .bk-s3 .bk-dl svg { color:currentColor; stroke:currentColor; }
+html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6):not(#_r7):not(#_r8):not(#_r9) .bk-s3 .bk-text b { font-size:15px; }
+@media (min-width:400px) { html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6):not(#_r7):not(#_r8):not(#_r9) .bk-s3 .bk-text b { white-space:nowrap; } }

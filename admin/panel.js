@@ -2404,7 +2404,7 @@ async function pgMonitor(el) {
           btn.disabled = false;
         } }, icon('download', 16), 'Скачать');
         return h('div', { class: 'bk-row' }, h('span', { class: 'bk-text' }, h('b', {}, fmt(b.at)), h('small', {}, fmtBytes(b.size))),
-          h('button', { class: 'btn sm bk-dl bk-rb', onclick: () => rollbackTo(b) }, icon('hist', 16), 'Откатить'), btn);
+          h('button', { class: 'btn sm bk-dl bk-rb', onclick: () => rollbackTo(b) }, icon('hist', 16), 'Откат'), btn);
       })) : null);
   };
   loadBk();
