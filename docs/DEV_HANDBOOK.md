@@ -45,7 +45,7 @@ healkap-ctl owner-init "Имя владельца"
 4. Применяет миграции, ставит службу systemd `healkap-api` и команду `healkap-ctl`.
 5. Копирует панель в `/var/www/healkap-admin/garant` и `/var/www/healkap-admin/master`, публичные страницы в `/var/www/healkap-admin/p`, пишет `/etc/nginx/snippets/healkap-api.conf` (маршруты `/api/`, `/garant/`, `/master/`, `/ник`) со строгой CSP.
 6. Включает HTTPS сертификатом Let's Encrypt.
-7. Ставит coturn для звонков (`server/deploy/turn.sh`), службу консоли сервера (`healkap-console on|off|status`, по умолчанию выключена) и таймер ночных резервных копий `healkap-backup.timer` (~03:30, 14 копий в `/var/backups/healkap`).
+7. Ставит coturn для звонков (`server/deploy/turn.sh`), службу консоли сервера (включена всегда, открывается ключом; аварийно `healkap-console off`) и таймер ночных резервных копий `healkap-backup.timer` (~03:30, 14 копий в `/var/backups/healkap`).
 
 После установки владелец: ссылка из `owner-init` на iPhone, основной и резервный ключ, 10 кодов восстановления. Приватный ключ шифрования `/etc/healkap/enc-private.key` скопировать в менеджер паролей и удалить с сервера.
 
@@ -210,7 +210,7 @@ HK_DOMAIN=тот-же-домен HK_EMAIL=ваша@почта bash install.sh
 | Перезапуск | `systemctl restart healkap-api` |
 | Проверка nginx | `nginx -t && systemctl reload nginx` |
 | Резервная копия | `bash /opt/healkap/scripts/backup.sh` (ночью сама по таймеру `healkap-backup.timer`; копию уносить с сервера) |
-| Консоль сервера в панели | `healkap-console on` / `off` / `status` |
+| Консоль сервера в панели | включена всегда; `healkap-console off` / `on` / `restart` / `status` |
 | Проверка API | `curl https://домен/api/health` |
 
 ## 11. Что ещё не сделано

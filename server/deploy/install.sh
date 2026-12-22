@@ -168,51 +168,37 @@ set -a; . $ENV_FILE; . $MIGRATE_ENV; set +a
 cd $HK_APP_DIR/server && exec node src/cli.js "\$@"
 CTL
 chmod 750 /usr/local/bin/healkap-ctl
-# Консоль сервера в панели владельца: отдельная служба от root, по умолчанию выключена.
-# Включение в терминале: healkap-console on (выключить: healkap-console off). Сама выключается через 2 часа
-# (RuntimeMaxSec) и не стартует при загрузке. Каждый новый сеанс служба пускает только с кодом TOTP:
-# секрет /etc/healkap/console-totp читает только root, процесс API его не знает.
+# Консоль сервера в панели владельца: отдельная служба от root, включена постоянно и запускается вместе с сервером.
+# Открыть её может только владелец после подтверждения ключом (passkey); каждое открытие пишется в журнал.
+# Аварийно выключить: healkap-console off (останется выключенной и после обновлений), включить: healkap-console on.
 cat > /etc/systemd/system/healkap-console.service <<UNIT
 [Unit]
 Description=HealKap server console (owner panel)
 After=network.target
 [Service]
 ExecStart=$(command -v python3) $HK_APP_DIR/server/deploy/console.py
-Environment=HK_CONSOLE_ALLOW_USER=$HK_USER HK_CONSOLE_CWD=$HK_APP_DIR HK_CONSOLE_SOCKET=/run/healkap-console/console.sock HK_CONSOLE_TOTP_FILE=$HK_ENV_DIR/console-totp
+Environment=HK_CONSOLE_ALLOW_USER=$HK_USER HK_CONSOLE_CWD=$HK_APP_DIR HK_CONSOLE_SOCKET=/run/healkap-console/console.sock
 RuntimeDirectory=healkap-console
 RuntimeDirectoryMode=0750
-RuntimeMaxSec=7200
-Restart=no
+Restart=on-failure
+[Install]
+WantedBy=multi-user.target
 UNIT
-# Раньше консоль включалась вместе с сервером: убираем автозапуск (уже открытая консоль доработает до выключения).
-systemctl disable healkap-console >/dev/null 2>&1 || true
+rm -f "$HK_ENV_DIR/console-totp"   # код из аутентификатора больше не нужен
+systemctl daemon-reload
+if [ -f "$HK_ENV_DIR/console-off" ]; then systemctl disable --now healkap-console >/dev/null 2>&1 || true
+# Без перезапуска: install.sh часто запускают из самой консоли, перезапуск оборвал бы его. Новый код службы —
+# после перезагрузки сервера или healkap-console restart.
+else systemctl enable --now healkap-console >/dev/null 2>&1 || true; fi
 cat > /usr/local/bin/healkap-console <<CTL
 #!/usr/bin/env bash
-# Консоль сервера в панели владельца (кнопка в шапке панели).
-TOTP=$HK_ENV_DIR/console-totp
-CTL
-cat >> /usr/local/bin/healkap-console <<'CTL'
-show_secret() {
-  local s; s=$(cat "$TOTP")
-  local uri="otpauth://totp/HealKap:console?secret=$s&issuer=HealKap&digits=6&period=30"
-  echo "Добавьте консоль в приложение-аутентификатор (Google Authenticator, 1Password, Aegis…):"
-  command -v qrencode >/dev/null && qrencode -t ansiutf8 "$uri"
-  echo "  секрет: $s"
-  echo "  или ссылка: $uri"
-  echo "Панель будет спрашивать 6 цифр из приложения при каждом открытии консоли."
-}
-new_secret() {
-  ( umask 077; python3 -c 'import base64,secrets;print(base64.b32encode(secrets.token_bytes(20)).decode())' > "$TOTP" )
-  chown root:root "$TOTP"; chmod 600 "$TOTP"
-}
-case "${1:-status}" in
-  on)
-    if [ ! -s "$TOTP" ]; then new_secret; show_secret; echo; fi
-    systemctl restart healkap-console && echo "Консоль включена на 2 часа: откройте её кнопкой в шапке панели." ;;
-  off) systemctl stop healkap-console && echo "Консоль выключена, открытые сеансы закрыты." ;;
-  reset-code) new_secret; systemctl stop healkap-console 2>/dev/null; show_secret; echo "Старый код больше не действует. Включить консоль: healkap-console on" ;;
-  status) systemctl is-active --quiet healkap-console && echo "Консоль включена (выключится сама через 2 часа после включения)." || echo "Консоль выключена. Включить: healkap-console on" ;;
-  *) echo "healkap-console on | off | status | reset-code"; exit 1 ;;
+# Консоль сервера в панели владельца (кнопка в шапке панели). Обычно включена всегда.
+case "\${1:-status}" in
+  on) rm -f $HK_ENV_DIR/console-off; systemctl enable --now healkap-console >/dev/null && echo "Консоль включена." ;;
+  off) touch $HK_ENV_DIR/console-off; systemctl disable --now healkap-console >/dev/null 2>&1; echo "Консоль выключена, открытые сеансы закрыты. Включить: healkap-console on" ;;
+  restart) systemctl restart healkap-console && echo "Консоль перезапущена, открытые сеансы закрыты." ;;
+  status) systemctl is-active --quiet healkap-console && echo "Консоль включена." || echo "Консоль выключена. Включить: healkap-console on" ;;
+  *) echo "healkap-console on | off | restart | status"; exit 1 ;;
 esac
 CTL
 chmod 750 /usr/local/bin/healkap-console
@@ -443,7 +429,7 @@ cat <<DONE
   2) Сохраните 10 кодов восстановления (показываются один раз).
   3) Перенос на другой сервер: см. server/docs/DEPLOY_AND_MIGRATION.md
   4) Вход по SMS выключен (тестовый код убран). Для SMS-входа подключите SMS-провайдера.
-  5) Консоль сервера в панели (кнопка в шапке) по умолчанию выключена. Включить на 2 часа: healkap-console on (в первый раз покажет секрет для приложения-аутентификатора)
+  5) Консоль сервера в панели (кнопка в шапке) открывается после подтверждения ключом. Аварийно выключить: healkap-console off
   6) Резервные копии шифруются ключом владельца (enc-private.key) и по умолчанию лежат только на этом сервере.
      Копия вне сервера: healkap-s3 setup (S3-хранилище, например Timeweb Cloud S3)
      или HK_BACKUP_REMOTE=user@host:/путь/ в $ENV_FILE (см. scripts/backup.sh).
