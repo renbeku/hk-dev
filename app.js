@@ -809,9 +809,11 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
   const vv = window.visualViewport; if (!vv) return;
   const ph = document.getElementById('phone'), msgs = document.getElementById('messages');
   const isField = el => el && /INPUT|TEXTAREA/.test(el.tagName);
-  let raf = 0, last = '';
+  let raf = 0, last = '', full = 0, fullW = 0;
+  // Полная высота экрана без клавиатуры: innerHeight на части iPhone уменьшается вместе с клавиатурой, поэтому помним наибольшую.
+  const fullH = () => { if (window.innerWidth !== fullW) { fullW = window.innerWidth; full = 0; } return full = Math.max(full, window.innerHeight, vv.height); };
   const apply = () => {
-    const kb = isField(document.activeElement) && (window.innerHeight - vv.height > 100);
+    const kb = fullH() - vv.height > 100 && isField(document.activeElement);
     if (kb) {
       const key = vv.height + '|' + vv.offsetTop;
       if (key !== last) {
@@ -826,6 +828,7 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
   // Клавиатура открывается и закрывается не сразу: после фокуса и каждого изменения окна следим за ней покадрово
   // около секунды, потом цикл останавливается (раньше он шёл всё время, пока поле в фокусе).
   let until = 0;
+  fullH();
   const loop = () => { apply(); if (performance.now() < until && isField(document.activeElement)) raf = requestAnimationFrame(loop); else raf = 0; };
   const watch = () => { until = performance.now() + 1200; if (!raf) loop(); };
   document.addEventListener('focusin', e => { if (isField(e.target)) watch(); });
