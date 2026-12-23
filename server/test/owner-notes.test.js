@@ -2,6 +2,7 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { setup, Client, Authenticator, cli, tokenFrom } from './helpers.js';
 
 let app, db, owner, admin;
@@ -15,6 +16,8 @@ before(async () => {
 after(async () => { await app.close(); await db.end(); });
 
 test('заметки: создание, правка, файл по частям, Range, шифрование, удаление', async () => {
+  // nginx: путь заметок без «/» на конце, иначе список и создание (/notes) уходят в 301 и дают 404.
+  assert.match(readFileSync(new URL('../deploy/install.sh', import.meta.url), 'utf8'), /location \^~ \/\$1\/api\/panel\/notes \{/);
   assert.equal((await admin.get('/api/panel/notes')).status, 403);
   assert.equal((await admin.post('/api/panel/notes', { title: 'x' })).status, 403);
 

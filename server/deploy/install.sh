@@ -346,7 +346,8 @@ location ^~ /$1/api/panel/console/ {
   add_header Cache-Control "no-store" always;
 }
 # «Заметки» владельца: файлы до 500 МБ идут в службу потоком, без промежуточной копии на диске nginx.
-location ^~ /$1/api/panel/notes/ {
+# Без «/» на конце: иначе nginx на запрос списка (/notes) сам отвечает 301 на /notes/, а такого адреса в API нет.
+location ^~ /$1/api/panel/notes {
   rewrite ^/$1/api/(.*)\$ /api/\$1 break;
   proxy_pass http://127.0.0.1:$HK_PORT;
   proxy_set_header X-HK-Entry "$2";
