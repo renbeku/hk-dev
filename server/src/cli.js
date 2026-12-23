@@ -5,6 +5,8 @@ import { makePool, migrate } from './db.js';
 import { generateEncKeyPair, sha256, newToken } from './crypto.js';
 import { audit, revokeUserSessions, tx } from './lib.js';
 import { genVapidKeys } from './push.js';
+import { createInterface } from 'node:readline/promises';
+import { initKeys, trustKeys, listKeys } from './console-keys.js';
 
 const [cmd, ...args] = process.argv.slice(2);
 
@@ -45,7 +47,7 @@ try {
     const t = newToken();
     await db.query(`INSERT INTO enrollment_tokens(token_hash, user_id, purpose, expires_at) VALUES($1,$2,'owner_setup', now() + make_interval(mins => $3))`, [sha256(t), u.id, cfg.enrollMinutes]);
     await audit(db, { actor: cli, action: 'owner.init', targetType: 'user', targetId: u.id });
-    console.log(`Ссылка настройки владельца (действует ${cfg.enrollMinutes} мин, нужно добавить основной и резервный ключ):\n${link(t)}`);
+    console.log(`Ссылка настройки владельца (действует ${cfg.enrollMinutes} мин, нужно добавить основной и резервный ключ):\n${link(t)}\nКогда добавите ключи, разрешите им консоль сервера: healkap-console trust`);
   } else if (cmd === 'recovery-start') {
     const code = (args[0] || '').trim().toUpperCase();
     const owner = (await db.query(`SELECT id FROM users WHERE role = 'superadmin'`)).rows[0];
@@ -70,8 +72,18 @@ try {
       await audit(q, { actor: cli, action: 'recovery.complete', targetType: 'user', targetId: r.user_id, reason: 'old keys and sessions revoked' });
       return t;
     });
-    console.log(`Старые ключи и сеансы отозваны. Ссылка для двух новых ключей (${cfg.enrollMinutes} мин):\n${link(t)}`);
+    console.log(`Старые ключи и сеансы отозваны. Ссылка для двух новых ключей (${cfg.enrollMinutes} мин):\n${link(t)}\nКогда добавите ключи, разрешите им консоль сервера: healkap-console trust`);
+  } else if (cmd === 'console-keys' && args[0] === 'init') {
+    await initKeys(db, cfg);   // вызывает install.sh
+  } else if (cmd === 'console-keys' && args[0] === 'trust') {
+    const ok = await trustKeys(db, cfg, async (q) => {
+      const rl = createInterface({ input: process.stdin, output: process.stdout });
+      try { return /^\s*(да|yes|y)\s*$/i.test(await rl.question(q)); } finally { rl.close(); }
+    });
+    if (!ok) process.exitCode = 1;
+  } else if (cmd === 'console-keys' && args[0] === 'list') {
+    listKeys();
   } else {
-    console.log('Команды: gen-keys | gen-vapid | migrate | owner-init [имя] | recovery-start <код> | recovery-complete');
+    console.log('Команды: gen-keys | gen-vapid | migrate | owner-init [имя] | recovery-start <код> | recovery-complete | console-keys trust|list');
   }
 } finally { await db.end(); }

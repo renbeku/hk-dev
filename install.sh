@@ -14,6 +14,7 @@ HK_WEB_DIR="${HK_WEB_DIR:-/var/www/healkap}"
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 [ "$(id -u)" = 0 ] || { echo "Запустите от root: sudo bash $0"; exit 1; }
 export DEBIAN_FRONTEND=noninteractive HK_DOMAIN
+export HK_INSTALL_PID=$$   # server/deploy/install.sh ждёт конца всей установки, прежде чем перезапустить службу консоли
 
 echo "==> Сайт пациента (статические файлы) в $HK_WEB_DIR"
 apt-get update -y && apt-get install -y nginx rsync certbot python3-certbot-nginx

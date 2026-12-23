@@ -21,7 +21,7 @@ const ERR = {
   fs_changed: 'Файл изменили на сервере, пока он был открыт. Закройте его и откройте заново.', fs_no_session: 'Консоль закрыта. Откройте её снова.',
   fs_protected: 'Эту системную папку удалять нельзя.', fs_not_file: 'Это не файл.', fs_not_dir: 'Это не папка.', fs_is_dir: 'Это папка.', fs_os: 'Ошибка файловой системы.', fs_bad_path: 'Неверный путь.',
   mail_off: 'Почта не подключена на сервере (HK_SMTP_URL).', mail_failed: 'Письмо не отправилось: проверьте адрес ящика, пароль приложения и HK_MAIL_FROM.',
-  console_off: 'Консоль выключена на сервере.', rollback_busy: 'Откат уже идёт. Дождитесь его окончания.', rollback_bad_key: 'Это не похоже на ключ резервных копий.', rollback_failed: 'Откат не запустился.', backup_s3_failed: 'Копию не удалось забрать из S3. Проверьте подключение: healkap-s3 check.', console_busy: 'Открыто слишком много консолей. Закройте лишние.', console_failed: 'Консоль не открылась.', console_timeout: 'Сервер консоли не отвечает.',
+  console_off: 'Консоль выключена на сервере.', console_no_keys: 'Консоль ещё не знает ваших ключей. Выполните на сервере: healkap-console trust', console_key_untrusted: 'Этому ключу консоль не разрешена. Выполните на сервере: healkap-console trust', console_key_failed: 'Консоль не приняла ключ доступа.', console_key_expired: 'Подтверждение устарело. Откройте консоль ещё раз.', rollback_busy: 'Откат уже идёт. Дождитесь его окончания.', rollback_bad_key: 'Это не похоже на ключ резервных копий.', rollback_failed: 'Откат не запустился.', backup_s3_failed: 'Копию не удалось забрать из S3. Проверьте подключение: healkap-s3 check.', console_busy: 'Открыто слишком много консолей. Закройте лишние.', console_failed: 'Консоль не открылась.', console_timeout: 'Сервер консоли не отвечает.',
   bad_media: 'Файл не подходит.', bad_nick: 'Ник: от 3 до 30 символов, латиница, цифры, точка и подчёркивание.', nick_taken: 'Такой ник уже занят.', cannot_publish: 'Для публикации нужен ник и активный аккаунт.', gallery_full: 'В галерее не больше 24 фото.', not_clinic: 'Это не медцентр.', bad_staff: 'Список врачей неверный.', feed_all_only: 'В ленту можно отправить только всем.', empty_message: 'Добавьте текст, вложение или геолокацию.', bad_audience: 'Проверьте список получателей.', no_recipients: 'Нет получателей для этого сообщения.',
   platform_disabled: 'Платформа отключена владельцем.', slug_exists: 'Такой адрес страницы уже есть.', bad_slug: 'Идентификатор: от 2 до 60 символов, латиница, цифры, дефис и подчёркивание.', bad_names: 'Нужно хотя бы одно название. Язык указывается двухбуквенным кодом.', slug_immutable: 'Идентификатор после создания не меняется.', already_hidden: 'Публикация уже скрыта.', not_hidden: 'Публикация не скрыта.',
   unauthorized: 'Сеанс закончился. Войдите снова.', forbidden: 'Нет доступа.', owner_only: 'Только для владельца.', missing_permission: 'Нет нужного права.',
@@ -70,7 +70,14 @@ const act = async (fn, ok) => { try { const r = await fn(); if (ok) { hap('succe
 function creationOpts(o) {
   return { ...o, challenge: b64.dec(o.challenge), user: { ...o.user, id: b64.dec(o.user.id) }, excludeCredentials: (o.excludeCredentials || []).map((c) => ({ ...c, id: b64.dec(c.id) })) };
 }
-function requestOpts(o) { return { ...o, challenge: b64.dec(o.challenge), allowCredentials: (o.allowCredentials || []).map((c) => ({ ...c, id: b64.dec(c.id) })) }; }
+// Запрос службы консоли начинается с этой метки. В обычном входе и подтверждении такой запрос не подписываем:
+// иначе взломанный сервер мог бы под видом входа получить от владельца подпись, открывающую root-консоль.
+const CONSOLE_MARK = 'hk-console-v1|';
+function requestOpts(o, forConsole = false) {
+  const head = String.fromCharCode(...new Uint8Array(b64.dec(o.challenge)).subarray(0, CONSOLE_MARK.length));
+  if ((head === CONSOLE_MARK) !== forConsole) throw new Error('Проверка личности не пройдена.');
+  return { ...o, challenge: b64.dec(o.challenge), allowCredentials: (o.allowCredentials || []).map((c) => ({ ...c, id: b64.dec(c.id) })) };
+}
 const toJSON = (cred, extra) => ({ id: cred.id, rawId: b64.enc(cred.rawId), type: cred.type, clientExtensionResults: cred.getClientExtensionResults(), response: Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, v instanceof ArrayBuffer ? b64.enc(v) : v])) });
 
 async function passkeyLogin() {
@@ -85,6 +92,14 @@ async function stepUp() {
   const cred = await navigator.credentials.get({ publicKey: requestOpts(o.options) });
   const r = cred.response;
   await api('POST', '/auth/stepup/verify', { challengeId: o.challengeId, response: toJSON(cred, { clientDataJSON: r.clientDataJSON, authenticatorData: r.authenticatorData, signature: r.signature, userHandle: r.userHandle }) });
+}
+// Подпись для службы консоли: её запрос, её проверка (API только передаёт).
+async function consoleKey() {
+  await confirmModal('Подтвердите личность', 'Для этого действия нужна повторная проверка ключом доступа (Face ID).', 'Подтвердить');
+  const o = await api('POST', '/console/challenge', {});
+  const cred = await navigator.credentials.get({ publicKey: requestOpts(o.options, true) });
+  const r = cred.response;
+  return toJSON(cred, { clientDataJSON: r.clientDataJSON, authenticatorData: r.authenticatorData, signature: r.signature });
 }
 async function enrollKey(token, label) {
   const o = await api('POST', '/enroll/options', { token });
@@ -392,7 +407,8 @@ async function openConsole() {
   const ro = new ResizeObserver(() => { try { fit.fit(); } catch {} }); ro.observe(screen);
 
   const newSession = async () => {
-    const r = await api('POST', '/console/open', { cols: term.cols, rows: term.rows });
+    const response = await consoleKey();
+    const r = await api('POST', '/console/open', { cols: term.cols, rows: term.rows, response });
     tok = r.token; offset = 0; sessionStorage.setItem('hk_console', tok);
   };
   // Поток вывода. При обрыве (перезапуск сервера, смена сети) переподключается и дочитывает с того же места.
