@@ -2164,7 +2164,7 @@ async function pgNote(el) {
     if (await act(() => api('DELETE', `/notes/files/${f.id}`), 'Файл удалён') === null) return;
     n.files = n.files.filter((x) => x.id !== f.id); draw();
   };
-  const draw = () => box.replaceChildren(...noteMedia(n.files, delFile).filter(Boolean));
+  const draw = () => { box.replaceChildren(...noteMedia(n.files, delFile).filter(Boolean)); grow(); };   // с файлами поле короче: они сразу под текстом
   const inp = h('input', { type: 'file', multiple: true, style: 'display:none' });
   inp.addEventListener('change', async () => {
     const files = [...inp.files]; inp.value = '';
@@ -2200,7 +2200,7 @@ async function pgNote(el) {
   document.querySelector('header.nt-top')?.replaceChildren(btn('back', 'Назад', done),
     h('div', { class: 'nt-acts' }, btn('clip', 'Добавить фото, видео или документ', () => inp.click()), btn('trash', 'Удалить заметку', remove), h('button', { class: 'btn primary nt-done', type: 'button', onclick: done }, 'Готово')));
   el.append(h('div', { class: 'card nt-page' }, h('div', { class: 'nt-secure' }, icon('lock', 15), h('span', {}, 'Зашифровано HealKap Secure')), title, body, box, prog, inp));
-  draw(); grow();
+  draw();
   const hidden = () => { if (document.hidden) { clearTimeout(timer); noteSave(n).catch(() => {}); } };   // приложение свернули
   document.addEventListener('visibilitychange', hidden); window.addEventListener('resize', grow);
   noteOnLeave = () => {
