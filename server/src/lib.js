@@ -1,11 +1,7 @@
 import { sha256, newToken, hmac } from './crypto.js';
+import { mailIfNewDevice } from './mail-notify.js';
 
 export const ADMIN_PERMISSIONS = ['moderate', 'complaints', 'support', 'verify_review', 'accounts', 'records', 'licenses', 'stats'];
-export const DANGEROUS = new Set([
-  'admin.revoke', 'broadcast.send', 'maintenance.enable', 'maintenance.disable', 'maintenance.allow', 'settings.theme',
-  'settings.features', 'plan.features', 'emergency.rollback', 'account.block', 'tariff.update', 'role.update', 'verify.set', 'verify.unset', 'recovery.complete',
-  'platform.disable', 'hk.post.hide', 'hk.post.restore',
-]);
 
 /** «В сети»: приложение обращалось к серверу в последние 75 секунд (открытое приложение опрашивает сервер чаще). */
 export const ONLINE = (u) => `(${u}.last_seen_at IS NOT NULL AND ${u}.last_seen_at > now() - interval '75 seconds')`;
@@ -41,6 +37,7 @@ export async function createSession(pool, cfg, req, userId, kind) {
     const m = (await pool.query(`SELECT value FROM platform_settings WHERE key = 'maintenance'`)).rows[0]?.value;
     if (m?.enabled && !(m.allow || []).includes(userId)) throw new HttpError(503, 'maintenance', { message: m.message || '' });
   }
+  if (kind === 'app' && req.server) await mailIfNewDevice(req.server, req, userId).catch(() => {});   // до записи сеанса: сравниваем с прежними
   const token = newToken();
   const ttl = kind === 'panel' ? cfg.panelSessionHours * 3600e3 : cfg.appSessionDays * 86400e3;
   const { rows } = await pool.query(

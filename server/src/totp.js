@@ -1,4 +1,4 @@
-// Двухфакторная защита: одноразовые коды из приложения-аутентификатора (TOTP, RFC 6238: SHA-1, 6 цифр, шаг 30 с)
+// Двухфакторная защита: одноразовые коды из приложения аутентификатора (TOTP, RFC 6238: SHA-1, 6 цифр, шаг 30 с)
 // и резервные коды на случай потери телефона. Секрет хранится зашифрованным ключом сервера (AES-256-GCM):
 // в отличие от телефона и почты, сервер должен уметь его прочитать, чтобы проверить код.
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto';
@@ -46,10 +46,10 @@ export function openSecret(sealed, hmacKey) {
   return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8');
 }
 
-// Резервные коды: 10 штук вида «k7m2-x9pq», каждый срабатывает один раз. Храним только HMAC.
+// Резервные коды: 10 штук вида «k7m2 x9pq», каждый срабатывает один раз. Храним только HMAC.
 const BC = 'abcdefghjkmnpqrstuvwxyz23456789';
 export function newBackupCodes(n = 10) {
-  return Array.from({ length: n }, () => { const r = randomBytes(8); const s = [...r].map((x) => BC[x % BC.length]).join(''); return s.slice(0, 4) + '-' + s.slice(4); });
+  return Array.from({ length: n }, () => { const r = randomBytes(8); const s = [...r].map((x) => BC[x % BC.length]).join(''); return s.slice(0, 4) + ' ' + s.slice(4); });   // через пробел: на платформе нет дефисов; при вводе любые разделители отбрасываются
 }
 export const normBackup = (c) => String(c || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 export const backupHash = (hmacKey, c) => createHmac('sha256', hmacKey).update('backup:' + normBackup(c)).digest('hex');

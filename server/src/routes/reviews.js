@@ -10,6 +10,8 @@ import { requireConfirm } from '../guards.js';
 import { notify } from '../notify.js';
 import { AVATAR_URL } from './app-avatar.js';
 import { sniff } from './hk-messages.js';
+import { randomUUID } from 'node:crypto';
+import { sealBuf, openBuf, sealStr, openStr } from '../filekey.js';
 import { firstName } from '../names.js';
 
 const uuid = { type: 'string', format: 'uuid' };
@@ -22,7 +24,33 @@ const cleanName = (n) => String(n || 'document').replace(/[\u0000-\u001f\u007f<>
 // Публично автор отзыва — только по имени.
 const shortName = (n) => firstName(n) || 'Пациент';
 
+/** Зашифровать документы к отзывам, загруженные до шифрования. Возвращает, сколько зашифровано. */
+export async function encryptOldReviewDocs(db, k) {
+  if (!k) return 0;
+  let n = 0;
+  for (let i = 0; i < 1000; i++) {
+    const rows = (await db.query('SELECT id, name, data FROM review_docs WHERE enc IS NULL LIMIT 20')).rows;
+    if (!rows.length) break;
+    for (const d of rows) {
+      n += (await db.query('UPDATE review_docs SET data = $2, name = $3, enc = 1 WHERE id = $1 AND enc IS NULL',
+        [d.id, sealBuf(k, d.data, 'review_doc|' + d.id), sealStr(k, d.name, 'review_doc_name|' + d.id)])).rowCount;
+    }
+  }
+  return n;
+}
+
+/** Документы к отзывам вне платформы хранятся 24 месяца после отправки, затем стираются полностью (строка удаляется). */
+export async function purgeOldReviewDocs(db) {
+  const n = (await db.query(`DELETE FROM review_docs WHERE created_at < now() - interval '24 months'`)).rowCount;
+  if (n) await audit(db, { action: 'review.docs_purge_auto', targetType: 'review', after: { count: n }, reason: 'Истёк срок хранения 24 месяца' });
+  return n;
+}
+
 export default async function (app) {
+  const { db: pool } = app;
+  const docName = (id, name, enc) => (enc && app.cfg.fileKey ? openStr(app.cfg.fileKey, name, 'review_doc_name|' + id) : enc ? 'документ' : name);
+  // Документы, загруженные до шифрования: при запуске сервера шифруются ключом HK_FILE_KEY порциями.
+  app.addHook('onReady', async () => { await encryptOldReviewDocs(pool, app.cfg.fileKey); });
   const { db } = app;
   const auth = () => app.appAuth();
   const mod = (o = {}) => app.panel({ perm: 'moderate', noCooldown: true, ...o });
@@ -61,9 +89,11 @@ export default async function (app) {
     await db.query(`DELETE FROM review_docs WHERE owner_id = $1 AND review_id IS NULL AND created_at < now() - interval '1 day'`, [me]);
     const loose = (await db.query('SELECT count(*)::int AS n FROM review_docs WHERE owner_id = $1 AND review_id IS NULL', [me])).rows[0].n;
     if (loose >= 10) throw new HttpError(429, 'too_many_docs');
-    const name = cleanName(req.query.name);
-    const r = await db.query('INSERT INTO review_docs(owner_id, name, mime, size, data) VALUES($1,$2,$3,$4,$5) RETURNING id', [me, name, t.mime, req.body.length, req.body]);
-    return { id: r.rows[0].id, name, size: req.body.length, pdf: t.mime === 'application/pdf' };
+    const name = cleanName(req.query.name), id = randomUUID(), k = app.cfg.fileKey;
+    // С ключом HK_FILE_KEY файл и имя хранятся зашифрованными (утечка базы или копии их не раскроет).
+    await db.query('INSERT INTO review_docs(id, owner_id, name, mime, size, data, enc) VALUES($1,$2,$3,$4,$5,$6,$7)',
+      [id, me, k ? sealStr(k, name, 'review_doc_name|' + id) : name, t.mime, req.body.length, k ? sealBuf(k, req.body, 'review_doc|' + id) : req.body, k ? 1 : null]);
+    return { id, name, size: req.body.length, pdf: t.mime === 'application/pdf' };
   });
 
   app.post('/app/reviews', {
@@ -112,10 +142,11 @@ export default async function (app) {
     });
   }
 
-  // Опубликованные отзывы о враче, медцентре или продавце (для вкладки «Отзывы»).
+  // Опубликованные отзывы о враче, медцентре или продавце (для вкладки «Отзывы»). Автор — имя без фамилии и фото профиля
+  // (фото отдаётся только вошедшим в приложение; на открытой странице /ник вместо него первая буква).
   app.get('/public/profiles/:id/reviews', { schema: { params: idParams } }, async (req) =>
     (await db.query(`SELECT r.id, r.rating, r.body, r.created_at, CASE WHEN r.offline THEN 'visit' WHEN r.order_id IS NOT NULL THEN 'order' WHEN r.appointment_id IS NOT NULL THEN 'appointment' ELSE 'other' END AS kind,
-        u.display_name AS author FROM reviews r LEFT JOIN users u ON u.id = r.author_id
+        u.display_name AS author, CASE WHEN u.status = 'active' THEN ${AVATAR_URL('u')} END AS photo FROM reviews r LEFT JOIN users u ON u.id = r.author_id
        WHERE r.profile_id = $1 AND r.status = 'published' ORDER BY r.created_at DESC LIMIT 100`, [req.params.id])).rows
       .map(({ author, ...r }) => ({ ...r, author: shortName(author) })));
 
@@ -149,10 +180,15 @@ export default async function (app) {
 
   // Документы к отзыву вне платформы — только модератору (и супер админу). Каждый просмотр попадает в журнал.
   app.get('/panel/reviews/:id/docs', { preHandler: mod(), schema: { params: idParams } }, async (req) =>
-    (await db.query('SELECT id, name, mime, size, created_at FROM review_docs WHERE review_id = $1 ORDER BY created_at', [req.params.id])).rows);
+    (await db.query('SELECT id, name, mime, size, created_at, enc FROM review_docs WHERE review_id = $1 ORDER BY created_at', [req.params.id])).rows
+      .map(({ enc, ...d }) => ({ ...d, name: docName(d.id, d.name, enc) })));
   app.get('/panel/reviews/docs/:id', { preHandler: mod(), schema: { params: idParams } }, async (req, reply) => {
-    const d = (await db.query('SELECT review_id, name, mime, data FROM review_docs WHERE id = $1 AND review_id IS NOT NULL', [req.params.id])).rows[0];
+    const d = (await db.query('SELECT review_id, name, mime, data, enc FROM review_docs WHERE id = $1 AND review_id IS NOT NULL', [req.params.id])).rows[0];
     if (!d) throw new HttpError(404, 'not_found');
+    if (d.enc) {
+      if (!app.cfg.fileKey) throw new HttpError(503, 'file_key_missing');
+      d.data = openBuf(app.cfg.fileKey, d.data, 'review_doc|' + req.params.id); d.name = docName(req.params.id, d.name, d.enc);
+    }
     await audit(db, { req, action: 'review.doc_view', targetType: 'review', targetId: d.review_id, after: { doc: req.params.id } });
     return reply.header('Content-Type', d.mime).header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox")
       .header('Cache-Control', 'no-store').header('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(d.name)}`).send(d.data);

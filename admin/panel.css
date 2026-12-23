@@ -4,18 +4,14 @@
    Новые синие элементы — только через var(--hk-accent) / rgba(var(--hk-accent-rgb),…). В дневной теме значение подобрано так,
    чтобы после «переворота» цветов на экране тоже был #0D8AF7. */
 :root{--hk-accent:#0D8AF7;--hk-accent-rgb:13,138,247}
-html.hk-light{--hk-accent:#1e9bff;--hk-accent-rgb:30,155,255}
 /* Зелёный платформы — один для всех экранов, ролей и страниц: #27EC43 (кнопки, текст, иконки, переключатели — всё, что зелёное).
-   Новые зелёные элементы — только через var(--hk-green) / rgba(var(--hk-green-rgb),…). Дневная тема получается «переворотом»
-   цветов, и такой яркий зелёный в ней недостижим: там показывается ближайший возможный оттенок (#29bc44). */
+   Новые зелёные элементы — только через var(--hk-green) / rgba(var(--hk-green-rgb),…). Тема одна, тёмная. */
 :root{--hk-green:#27EC43;--hk-green-rgb:39,236,67}
-html.hk-light{--hk-green:#00931b;--hk-green-rgb:0,147,27}
 /* Красный платформы — один для всех экранов, ролей и страниц: #E70D0D (кнопки, текст, иконки — всё, что красное:
    удалить, ошибки, отказ, завершить звонок, «нет в наличии»). Новые красные элементы — только через var(--hk-danger) /
    rgba(var(--hk-danger-rgb),…). В дневной теме («переворот» цветов) такой глубокий красный недостижим: там показывается
    ближайший возможный красный (#ff5e5a). */
 :root{--hk-danger:#E70D0D;--hk-danger-rgb:231,13,13}
-html.hk-light{--hk-danger:#ff5c58;--hk-danger-rgb:255,92,88}
 /* Токены панели — все в одном месте. Поверхности (--glass, --glass-strong, --card2, --sep) берутся из «HealKap Glass» ниже
    (--g-fill, --g-fill2, --g-sep). --pm-a — затемнение блоков на фото-фоне, его меняет blur.js. */
 :root {
@@ -27,7 +23,6 @@ html.hk-light{--hk-danger:#ff5c58;--hk-danger-rgb:255,92,88}
   --hl:none;
   --pm-a:.58;
 }
-html.hk-light { --bg:#0c0c11; }
 * { box-sizing:border-box; }
 html, body { margin:0; color:var(--text); background:var(--bg); font:16px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; -webkit-text-size-adjust:100%; color-scheme:dark; }
 body::before { content:''; position:fixed; inset:0; z-index:-1; background:radial-gradient(120% 60% at 50% 100%, rgba(30,90,110,.22), rgba(10,13,18,0) 60%), var(--bg); }
@@ -472,9 +467,9 @@ header.top h1, .owner-name, main > .row h2 { text-shadow:0 0 2px rgba(0,0,0,.8),
 .top-btn.on { background:rgba(var(--hk-accent-rgb),.35); border-color:rgba(var(--hk-accent-rgb),.6); }
 .top-btn .ico { fill:none; stroke:#fff; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
 .top-dot { position:absolute; top:8px; right:8px; width:9px; height:9px; border-radius:50%; background:#8e9aa8; border:1.5px solid #11161d; }
-.top-dot.ok { background:var(--hk-green); box-shadow:0 0 6px var(--hk-green); }
-.top-dot.warn { background:#ffd60a; box-shadow:0 0 6px #ffd60a; }
-.top-dot.crit { background:var(--hk-danger); box-shadow:0 0 6px var(--hk-danger); }
+.top-dot.ok { background:var(--hk-green); }
+.top-dot.warn { background:#ffd60a; }
+.top-dot.crit { background:var(--hk-danger); }
 
 /* Консоль сервера: окно снизу почти на весь экран, терминал и клавиши */
 html.term-open, html.term-open body { overflow:hidden; }
@@ -633,7 +628,7 @@ details.banner ol { margin:8px 0 0; padding-left:20px; display:grid; gap:4px; }
 
 /* Чат команды: сообщения как в мессенджере, мои — справа синие */
 .sc { display:flex; flex-direction:column; gap:10px; }
-.sc-list { display:flex; flex-direction:column; gap:8px; height:min(56vh,520px); overflow-y:auto; padding:4px 2px; overscroll-behavior:contain; }
+.sc-list { display:flex; flex-direction:column; gap:8px; height:min(48vh,520px); overflow-y:auto; padding:4px 2px; overscroll-behavior:contain; }
 .sc-msg { display:flex; align-items:flex-end; gap:8px; max-width:86%; }
 .sc-msg .avatar { width:30px; height:30px; flex:none; font-size:13px; }
 .sc-msg.mine { align-self:flex-end; flex-direction:row-reverse; }
@@ -644,7 +639,10 @@ details.banner ol { margin:8px 0 0; padding-left:20px; display:grid; gap:4px; }
 .sc-t { white-space:pre-wrap; word-break:break-word; line-height:1.35; }
 .sc-time { font-size:10px; opacity:.6; text-align:right; margin-top:2px; }
 .sc-form { display:flex; gap:8px; align-items:flex-end; }
-.sc-form textarea { flex:1; min-height:42px; max-height:140px; resize:none; margin:0; }
+.sc-form textarea { flex:1; min-width:0; height:46px; min-height:46px; max-height:140px; resize:none; margin:0; padding:12px 18px; border-radius:999px; line-height:20px; overflow-y:auto; }
+.sc-form textarea.multi { border-radius:22px; }
+.sc-form textarea::placeholder { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sc-form .btn { min-height:46px; }
 .sc-form .btn { flex:none; }
 .sc-empty { text-align:center; margin:auto 0; }
 /* Суммы в бухгалтерии: крупно, но целиком в карточке */
@@ -746,7 +744,7 @@ header.top .top-btn:active { transform:none; opacity:.75; }
 header.top .logo { filter:none !important; transform:none !important; will-change:auto !important; image-rendering:auto; }
 header.top .top-btn .ico { filter:none; shape-rendering:geometricPrecision; }
 /* ===== Оформление как в настройках iPhone (как в приложении, см. docs/BUTTONS.md) =====
-   Ночная: чёрный фон, белый текст. Дневная (hk-light) получается «переворотом» ночной. Фон сплошной, без картинки.
+   Тема одна, тёмная: чёрный фон, белый текст. Фон сплошной, без картинки.
    Цвета (--bg, --glass, --card2 …) задаются в :root в начале файла. */
 html:not(#_i1), html:not(#_i1) body { background:var(--bg); }
 html:not(#_i1) body::before { background:var(--bg); filter:none; }
@@ -756,17 +754,12 @@ html:not(#_i1) .pages > .chip { background:transparent; border-color:transparent
 html:not(#_i1) :is(input:not([type=range]):not([type=checkbox]):not([type=radio]), textarea, select) { background:var(--card2) !important; border-color:transparent; }
 html:not(#_i1) header.top .top-btn { background:var(--glass); border-color:transparent; }
 html:not(#_i1) :is(.card, .modal > div, .banner) { border-color:transparent; }
-html.hk-light { filter:invert(1) hue-rotate(180deg); color-scheme:light; }
-html.hk-light :is(img, video, canvas, iframe, .xterm, [style*="url("]) { filter:invert(1) hue-rotate(180deg); }
-html.hk-light .btn.primary { background:var(--hk-accent); border-color:var(--hk-accent); color:#000; }
-html.hk-light .btn.danger { background:var(--hk-danger); border-color:var(--hk-danger); color:#000; }
 /* ===== Фон-фото панели («Настройки» → «Фон и блоки») =====
    Фото видно за блоками; блоки полупрозрачные — насколько, задаёт ползунок «Затемнение» (--pm-a), размытие — «Размытие».
    Без фото — сплошной фон как в настройках iPhone (правила выше). */
 html.panel-photo:not(#_i1):not(#_i2):not(#_i3), html.panel-photo:not(#_i1):not(#_i2):not(#_i3) body { background:#000 !important; }
 html.panel-photo:not(#_i1):not(#_i2):not(#_i3) body { background:transparent !important; }
 html.panel-photo:not(#_i1):not(#_i2):not(#_i3) body::before { background:linear-gradient(rgba(0,0,0,var(--scrim-n,.45)), rgba(0,0,0,var(--scrim-n,.45))), var(--panel-bg) center/cover no-repeat; background-color:#000; filter:none; }
-html.hk-light.panel-photo:not(#_i1):not(#_i2):not(#_i3) body::before { filter:invert(1) hue-rotate(180deg); background:linear-gradient(rgba(255,255,255,var(--scrim-d,.45)), rgba(255,255,255,var(--scrim-d,.45))), var(--panel-bg) center/cover no-repeat !important; background-color:#fff !important; }
 /* Карточка «Фон и блоки» */
 .lk .lk-tabs { margin:4px 0 6px; }
 .lk .lk-hint { margin:0 0 10px; }
@@ -794,10 +787,6 @@ html.hk-light.panel-photo:not(#_i1):not(#_i2):not(#_i3) body::before { filter:in
 .lk-scale { position:absolute; left:0; right:0; bottom:0; height:20px; }
 .lk-mark { position:absolute; top:0; transform:translateX(-50%); padding:2px 4px; border:0; background:none; color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; cursor:pointer; }
 .lk-mark::before { content:''; position:absolute; left:50%; top:-5px; width:1px; height:4px; background:var(--muted); }
-/* дневная тема («переворот» цветов): бегунок белый с тонкой серой рамкой, цифра над ним — белая */
-html.hk-light .lk-track .blur-range::-webkit-slider-thumb { background:#000; box-shadow:inset 0 0 0 .5px #555; }
-html.hk-light .lk-track .blur-range::-moz-range-thumb { background:#000; }
-html.hk-light .lk-bub { color:#000; }
 /* «Фон и блоки»: выбор темы и галерея фонов */
 .lk-gal-h { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:16px; }
 .lk-gal-h b { font-size:17px; }
@@ -812,10 +801,6 @@ html.hk-light .lk-bub { color:#000; }
 .lk-add small { font-size:12px; font-weight:600; }
 .lk-add:disabled { opacity:.6; }
 .lk-cell .bg-del { top:6px; right:6px; }
-.lk-mock.day { color:#000; } .lk-mock.day small { color:rgba(60,60,67,.6); }
-/* образец показывает цвета как есть (дневная тема панели его не переворачивает) */
-html.hk-light .lk-pv { filter:invert(1) hue-rotate(180deg); }
-.lk-pv.day { background-color:#f2f2f7; } .lk-pv.day .lk-empty { color:rgba(60,60,67,.6); }
 .lk-sl-r { display:flex; align-items:center; gap:10px; }
 .lk-auto { padding:4px 12px; font-size:13px; min-height:0; }
 .lk-sl-note { margin:2px 0 0; font-size:12px; }
@@ -1065,7 +1050,8 @@ html:not(#_d1):not(#_d2):not(#_d3) .top-dot.ok { background:#27EC43; box-shadow:
 .sheet .btn { width:100%; }
 .grid.g3 { grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
 .grid.g3 .card.stat { padding:12px; }
-.grid.g3 .card.stat .muted { font-size:13px; line-height:1.3; }
+.grid > .card.stat:not(.money) { display:flex; flex-direction:column; justify-content:flex-start; align-items:stretch; }
+.grid.g3 .card.stat .muted { font-size:13px; line-height:1.3; display:block; hyphens:auto; -webkit-hyphens:auto; overflow-wrap:anywhere; }
 /* Главная кнопка внизу любого блока — во всю ширину, как в единых блоках */
 main .card > button.btn:last-child { width:100%; margin-top:14px; min-height:46px; font-size:15px; }
 
@@ -1162,3 +1148,154 @@ html:not(#_m1):not(#_m2):not(#_m3):not(#_m4):not(#_m5):not(#_m6):not(#_m7):not(#
 .m-foot { flex:none; padding-top:12px; }
 html:not(#_m1):not(#_m2):not(#_m3):not(#_m4):not(#_m5):not(#_m6):not(#_m7):not(#_m8) .m-foot > :is(.row, .acts) { margin:0 !important; }
 @media (min-width:860px) { html:not(#_m1):not(#_m2):not(#_m3):not(#_m4):not(#_m5):not(#_m6):not(#_m7):not(#_m8) .modal > div { max-height:92dvh; } }
+
+/* ===== Шапка панели при прокрутке не накладывается на содержимое =====
+   Без фото-фона: шапка сплошная, цвета фона (как закреплённая шапка в приложении), список уходит под неё. Без размытия и теней.
+   С фото-фоном: шапка уходит вверх вместе со страницей, чтобы фото за ней оставалось видно и ничего не просвечивало под кнопками. */
+html:not(#_h1):not(#_h2):not(#_h3):not(.panel-photo) header.top { background:var(--bg); border-image:linear-gradient(var(--bg) 0 0) fill 0 / 0 / 0 12px; }
+html.panel-photo:not(#_h1):not(#_h2):not(#_h3) header.top { position:relative; }
+/* боковое меню на широком экране: список вкладок без своей чёрной подложки, фон — как у блока меню */
+html:not(#_h1):not(#_h2):not(#_h3):not(#_h4):not(#_h5):not(#_h6) .shell > .side nav.tabs { background:transparent !important; }
+
+/* Резервные копии в S3 («Мониторинг»): заголовок списка */
+html:not(#_h1):not(#_h2) .bk-s3 { display:flex; flex-direction:column; gap:6px; }
+html:not(#_h1):not(#_h2) .bk-s3-head { display:flex; align-items:baseline; justify-content:space-between; gap:10px; padding-top:10px; border-top:1px solid var(--stroke); font-weight:700; font-size:15px; }
+html:not(#_h1):not(#_h2) .bk-s3-head small { font-weight:400; font-size:13px; color:var(--muted, rgba(255,255,255,.6)); }
+
+/* «Мониторинг»: два блока рядом — сервер и S3, у каждого статус и график */
+html:not(#_h1):not(#_h2) .mon-duo { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+html:not(#_h1):not(#_h2) .mon-duo .mon-tile { margin:0; aspect-ratio:1; min-height:0; display:flex; flex-direction:column; gap:6px; padding:14px; min-width:0; }
+html:not(#_h1):not(#_h2) .mon-tile-head { display:flex; flex-direction:column; align-items:flex-start; gap:6px; }
+html:not(#_h1):not(#_h2) .mon-tile-head h2 { margin:0; }
+html:not(#_h1):not(#_h2) .mon-tile .mon-spark { flex:1; min-height:40px; height:auto; margin:4px 0; border-radius:14px; padding:6px 4px; box-sizing:border-box; }
+html:not(#_h1):not(#_h2) .mon-empty { flex:1; display:flex; align-items:center; font-size:13px; }
+html:not(#_h1):not(#_h2) .mon-tile-foot { display:flex; justify-content:space-between; align-items:baseline; gap:6px; font-size:13px; white-space:nowrap; }
+html:not(#_h1):not(#_h2) .mon-tile-foot b { font-size:16px; }
+html:not(#_h1):not(#_h2) .mon-tile-foot b { overflow:hidden; text-overflow:ellipsis; }
+html:not(#_h1):not(#_h2) .mon-upd { margin:2px 4px 12px; font-size:13px; }
+
+/* Резервные копии в S3: кнопка «Откатить» рядом со «Скачать», ключ для отката */
+html:not(#_h1):not(#_h2) textarea.rb-key { font-family:ui-monospace, Menlo, monospace; font-size:12px; }
+
+/* Копии в S3: «Откат» (красный текст) рядом со «Скачать» (синие) в одной строке */
+html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6):not(#_r7):not(#_r8):not(#_r9) .bk-s3 .bk-row { gap:8px; }
+html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6):not(#_r7):not(#_r8):not(#_r9) .bk-s3 .bk-dl { flex:none; padding-inline:12px; gap:5px; border-color:transparent; color:#0D8AF7; background:transparent; }
+html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6):not(#_r7):not(#_r8):not(#_r9) .bk-s3 .bk-dl.bk-rb { color:#E70D0D; }
+html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6):not(#_r7):not(#_r8):not(#_r9) .bk-s3 .bk-dl svg { color:currentColor; stroke:currentColor; }
+html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6):not(#_r7):not(#_r8):not(#_r9) .bk-s3 .bk-text b { font-size:15px; }
+@media (min-width:400px) { html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6):not(#_r7):not(#_r8):not(#_r9) .bk-s3 .bk-text b { white-space:nowrap; } }
+
+/* Значки с коротким значением (0, 2, 15) — ровный круг */
+html:not(#_q1):not(#_q2):not(#_q3):not(#_q4):not(#_q5):not(#_q6):not(#_q7):not(#_q8):not(#_q9) .status.round { display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; min-width:30px; padding:0; border-radius:50%; letter-spacing:0; line-height:1; box-sizing:border-box; flex:none; }
+
+/* Значки, которые можно нажать (отчёт или пояснение), и строки отчёта */
+html:not(#_q1):not(#_q2) .status.tap { cursor:pointer; -webkit-tap-highlight-color:transparent; }
+html:not(#_q1):not(#_q2) .status.tap:active { transform:scale(.94); }
+html:not(#_q1):not(#_q2) .rep-row { display:flex; flex-direction:column; gap:2px; padding:8px 0; border-top:1px solid var(--stroke); }
+html:not(#_q1):not(#_q2) .rep-row:first-child { border-top:0; }
+
+/* Боковое меню без подложки-капсулы на любой ширине: пункты стоят прямо на фоне (как на телефоне). */
+html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) .shell > .side { background:none; border:0; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; }
+html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) .shell > .side::before,
+html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) .shell > .side::after { display:none; }
+
+/* Кнопки шапки (уведомления, HealKap, мониторинг, консоль) — пунктами бокового меню, когда оно сбоку.
+   Вертикальный телефон: только в шапке, пунктов в меню нет. */
+nav.tabs.side-acts { display:none; }
+@media (min-width:860px), (orientation:landscape) and (max-height:520px) {
+  html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) nav.tabs.side-acts { display:flex; margin-top:4px; }
+  html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) header.top .top-acts { display:none; }
+  nav.tabs.side-acts button { position:relative; }
+  nav.tabs.side-acts .top-badge { position:static; margin-left:auto; box-shadow:none; }
+  nav.tabs.side-acts .top-dot { position:static; margin-left:auto; flex:none; }
+}
+@media (min-width:860px), (orientation:landscape) and (max-height:520px) {
+  /* оба списка — во всю свою высоту (не сжимаются), меню прокручивается целиком, если не влезает */
+  html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) .shell > .side > nav.tabs { flex:none; }
+}
+/* У списков бокового меню нет стеклянного блика: когда в списке ничего не выбрано (например, открыт «Мониторинг»),
+   блик растягивался на всё меню и рисовал рамку. Работает на любой ширине. */
+@media (min-width:860px), (orientation:landscape) and (max-height:520px) {
+  html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) .shell > .side > nav.tabs { position:relative; }
+  html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) .shell > .side > nav.tabs::before,
+  html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) .shell > .side > nav.tabs::after { display:none; }
+}
+
+/* Карточка аккаунта: сведения — сгруппированными списками, как в настройках iPhone.
+   Строка одной высоты: подпись слева серым, значение справа белым в одну строку; между строками тонкая линия.
+   «Служебное» видит только владелец: ник и ID копируются касанием (значок справа), входы — устройство, время, IP. */
+html:not(#_v1):not(#_v2):not(#_v3) .pv-info { display:flex; flex-direction:column; gap:0; margin:6px 0 14px; padding:0 14px; border-radius:18px; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.08); }
+html:not(#_v1):not(#_v2):not(#_v3) .pv-info:empty { display:none; }
+html:not(#_v1):not(#_v2):not(#_v3) .pv-row { display:flex; align-items:center; gap:12px; min-height:46px; padding:10px 0; font-size:15px; line-height:1.3; }
+html:not(#_v1):not(#_v2):not(#_v3) .pv-row + .pv-row { border-top:1px solid rgba(255,255,255,.08); }
+html:not(#_v1):not(#_v2):not(#_v3) .pv-row > small { flex:none; font-size:15px; color:rgba(235,235,245,.6); }
+html:not(#_v1):not(#_v2):not(#_v3) .pv-row > span { flex:1; min-width:0; text-align:right; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pv-cap { margin:16px 0 0 14px; font-size:13px; letter-spacing:.04em; text-transform:uppercase; color:rgba(235,235,245,.5); }
+.pv-service { margin-top:4px; }
+/* строка, которая копируется касанием */
+html:not(#_v1):not(#_v2):not(#_v3) button.pv-row.pv-tap { width:100%; border:0; border-radius:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer; box-shadow:none; }
+html:not(#_v1):not(#_v2):not(#_v3) button.pv-row.pv-tap + .pv-row, html:not(#_v1):not(#_v2):not(#_v3) .pv-row + button.pv-row.pv-tap { border-top:1px solid rgba(255,255,255,.08); }
+.pv-tap .pv-val { font-variant-numeric:tabular-nums; }
+.pv-tap .ico { flex:none; fill:none; stroke:var(--hk-accent, #0a84ff); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.pv-tap:active { opacity:.6; }
+/* входы в приложение: значок устройства, название, ниже IP и когда был; значок копирования справа */
+html:not(#_v1):not(#_v2):not(#_v3) button.pv-row.pv-dev { width:100%; border:0; border-radius:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer; box-shadow:none; gap:12px; }
+html:not(#_v1):not(#_v2):not(#_v3) .pv-sess > .pv-row + .pv-row { border-top:1px solid rgba(255,255,255,.08); }
+.pv-dev:active { opacity:.6; }
+.pv-dev .pv-dev-ico { flex:none; width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,.1); }
+.pv-dev .pv-dev-ico .ico { fill:none; stroke:#fff; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.pv-dev .pv-dev-txt { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; }
+.pv-dev .pv-dev-txt b { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pv-dev .pv-dev-txt small { font-size:13px; color:rgba(235,235,245,.6); font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pv-dev > .ico { flex:none; fill:none; stroke:var(--hk-accent, #0a84ff); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+/* подпись над кнопками «От имени HealKap» — как заголовки разделов карточки */
+html:not(#_v1):not(#_v2):not(#_v3) .pv-acts-wrap > small { display:block; margin:0 0 8px 14px; font-size:13px; letter-spacing:.04em; text-transform:uppercase; color:rgba(235,235,245,.5); }
+
+/* ===== Шапка (заголовок и кнопки) на всех страницах закреплена сверху =====
+   При прокрутке вниз (страница тянется вверх) плавно исчезает, при прокрутке вверх — плавно появляется.
+   С фото-фоном тоже закреплена (раньше уходила вместе со страницей). Класс hk-away ставит panel.js. */
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top { position:sticky; top:0; z-index:20; transition:opacity .32s ease, transform .32s cubic-bezier(.2,.8,.2,1); will-change:opacity, transform; }
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top.hk-away { opacity:0; transform:translateY(-14px); pointer-events:none; }
+@media (prefers-reduced-motion:reduce) { html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top { transition:opacity .2s ease; } html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top.hk-away { transform:none; } }
+/* Когда страница прокручена, под шапкой мягкая тёмная подложка с затуханием книзу: список уходит под неё
+   и не просвечивает сквозь заголовок и кнопки. Наверху страницы подложки нет — фото видно целиком. */
+/* Подложка — отдельный слой под шапкой: появляется и гаснет плавно (прозрачность), размеры шапки не меняются, ничего не прыгает. */
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top::after { content:''; display:block; position:absolute; left:0; right:0; top:0; bottom:-18px; z-index:-1; pointer-events:none;
+  background:linear-gradient(180deg, rgba(0,0,0,.95) 0%, rgba(0,0,0,.85) 72%, rgba(0,0,0,0) 100%); opacity:0; transition:opacity .25s ease; }
+html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top.hk-stuck::after { opacity:1; }
+
+/* ---------- Заметки владельца (HealKap Secure) ---------- */
+.nt-banner { display:flex; gap:10px; align-items:flex-start; padding:12px 14px; margin-bottom:12px; border-radius:var(--r-sm); background:var(--glass); color:var(--muted); font-size:14px; line-height:1.4; }
+.nt-banner svg { flex:none; margin-top:1px; color:#7ee0a1; }
+.nt-banner b { color:#fff; margin-right:4px; }
+.nt-secure:not(.nt-banner) { display:inline-flex; align-items:center; gap:6px; color:#7ee0a1; font-size:13px; margin:-2px 0 12px; }
+.nt-bar { display:flex; gap:10px; align-items:center; margin-bottom:12px; }
+.nt-bar input[type=search] { flex:1; min-width:0; }
+.nt-bar .btn { flex:none; }
+.nt-list { display:flex; flex-direction:column; gap:10px; }
+.nt-card { display:flex; flex-direction:column; gap:8px; width:100%; margin:0; text-align:left; color:#fff; cursor:pointer; font:inherit; }
+.nt-head { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
+.nt-head b { font-size:16px; font-weight:650; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.nt-head small { flex:none; font-size:13px; }
+.nt-prev { margin:0; color:var(--muted); font-size:14px; line-height:1.4; white-space:pre-line; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.nt-thumbs { display:flex; gap:6px; }
+.nt-th { position:relative; width:56px; height:56px; border-radius:12px; overflow:hidden; background:rgba(255,255,255,.08); display:flex; align-items:center; justify-content:center; flex:none; }
+.nt-th img { width:100%; height:100%; object-fit:cover; }
+.nt-th i { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,.55); font-style:normal; font-weight:600; }
+.nt-docs { display:inline-flex; align-items:center; gap:6px; font-size:13px; }
+.nt-empty { text-align:center; padding:28px 16px; }
+.nt-empty b { display:block; font-size:16px; margin-bottom:6px; }
+.nt-body { min-height:150px; resize:vertical; line-height:1.45; }
+.nt-files { margin-top:10px; }
+.nt-grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin:4px 0 8px; }
+.nt-tile { position:relative; aspect-ratio:1; border:0; padding:0; border-radius:14px; overflow:hidden; background:rgba(255,255,255,.08); cursor:pointer; }
+.nt-tile img, .nt-tile video { width:100%; height:100%; object-fit:cover; display:block; pointer-events:none; }
+.nt-play { position:absolute; left:6px; bottom:6px; width:28px; height:28px; border-radius:50%; background:rgba(0,0,0,.6); color:#fff; display:flex; align-items:center; justify-content:center; }
+.nt-del { position:absolute; top:6px; right:6px; width:30px; height:30px; border-radius:50%; border:0; background:rgba(0,0,0,.6); color:#fff; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+.nt-doc { position:relative; }
+.nt-doc .nt-del { position:static; flex:none; background:rgba(255,255,255,.1); }
+.nt-doc audio { width:100%; margin-top:6px; height:36px; }
+.nt-add { width:100%; display:flex; align-items:center; justify-content:center; gap:8px; margin-top:8px; }
+.nt-view { display:flex; justify-content:center; margin-bottom:4px; }
+.nt-view img, .nt-view video { max-width:100%; max-height:70vh; border-radius:14px; display:block; }
+.nt-new { width:46px; height:46px; min-height:46px; padding:0; border-radius:50%; display:flex; align-items:center; justify-content:center; }

@@ -7,7 +7,7 @@
 //
 // Без зависимостей, запускается и отдельно (на новом сервере, ноутбуке владельца):
 //   node filecrypt.js encrypt <вход> <выход>                 (ключ из HK_ENC_PUBLIC_KEY)
-//   node filecrypt.js decrypt <вход> <выход> <файл-приватного-ключа>
+//   node filecrypt.js decrypt <вход> <выход> <файл_приватного_ключа>
 import { generateKeyPairSync, createPublicKey, createPrivateKey, diffieHellman, hkdfSync, randomBytes, createCipheriv, createDecipheriv } from 'node:crypto';
 import { createReadStream, createWriteStream, openSync, readSync, closeSync, statSync, renameSync, rmSync, readFileSync } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
@@ -62,6 +62,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   try {
     if (cmd === 'encrypt' && a && b && process.env.HK_ENC_PUBLIC_KEY) await encryptFile(a, b, process.env.HK_ENC_PUBLIC_KEY);
     else if (cmd === 'decrypt' && a && b && k) await decryptFile(a, b, readFileSync(k, 'utf8'));
-    else { console.error('node filecrypt.js encrypt <вход> <выход>   (HK_ENC_PUBLIC_KEY в окружении)\nnode filecrypt.js decrypt <вход> <выход> <файл-приватного-ключа>'); process.exit(2); }
+    else { console.error('node filecrypt.js encrypt <вход> <выход>   (HK_ENC_PUBLIC_KEY в окружении)\nnode filecrypt.js decrypt <вход> <выход> <файл_приватного_ключа>'); process.exit(2); }
   } catch (e) { console.error('Ошибка: ' + e.message); process.exit(1); }
 }

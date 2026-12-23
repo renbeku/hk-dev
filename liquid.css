@@ -72,7 +72,10 @@ button,.icon-btn,.chip,.tab,.pill,.round,.c-btn,.row,[data-action]{-webkit-tap-h
 .tabs{touch-action:pan-y}
 
 /* --- motion --- */
-.screen{transition:opacity .3s ease,transform .36s var(--smooth)}
+/* Неактивные экраны после анимации ухода скрыты (visibility), а не только прозрачны: иначе телефон продолжает
+   рисовать стекло, списки и анимации всех экранов сразу под текущим. Размеры у скрытого экрана сохраняются. */
+.screen{visibility:hidden;transition:opacity .3s ease,transform .36s var(--smooth),visibility 0s linear .36s}
+.screen.active{visibility:visible;transition:opacity .3s ease,transform .36s var(--smooth),visibility 0s}
 .att{transition:transform .38s var(--smooth)}
 
 /* ===== heart ===== */

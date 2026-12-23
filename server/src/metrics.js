@@ -5,6 +5,8 @@ const KEEP_MIN = 180;
 export function registerMetrics(app) {
   const buckets = new Map(); // начало минуты (мс) -> { n, e4, e5, e429, ms }
   const startedAt = Date.now();
+  // Последние ошибки (для отчёта по нажатию в «Мониторинге»): время, метод, шаблон адреса без параметров, код. Без данных пользователей.
+  const errors = [];
 
   app.addHook('onResponse', async (req, reply) => {
     const t = Math.floor(Date.now() / 60000) * 60000;
@@ -16,6 +18,10 @@ export function registerMetrics(app) {
     }
     const s = reply.statusCode;
     b.n++; b.ms += reply.elapsedTime || 0;
+    if (s >= 400) {
+      errors.push({ at: new Date().toISOString(), method: req.method, route: req.routeOptions?.url || 'не найден', status: s });
+      if (errors.length > 100) errors.shift();
+    }
     if (s === 429) b.e429++;
     else if (s >= 500) b.e5++;
     else if (s >= 400) b.e4++;
@@ -41,5 +47,10 @@ export function registerMetrics(app) {
     return { errors: e, requests: n };
   };
 
-  app.decorate('metrics', { snapshot, recent5xx, startedAt });
+  /** Последние ошибки за `minutes` минут: kind = 5xx | 4xx | 429. */
+  const recentErrors = (minutes = 60) => {
+    const since = Date.now() - minutes * 60000;
+    return errors.filter((x) => Date.parse(x.at) >= since).reverse();
+  };
+  app.decorate('metrics', { snapshot, recent5xx, recentErrors, startedAt });
 }

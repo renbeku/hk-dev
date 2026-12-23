@@ -59,3 +59,21 @@ export const safeEqual = (a, b) => {
   const x = Buffer.from(String(a)), y = Buffer.from(String(b));
   return x.length === y.length && timingSafeEqual(x, y);
 };
+
+// Симметричное шифрование ключом сервера (для данных, которые показываются супер-админу, например полная почта).
+// Ключ выводится из HK_HMAC_KEY через HKDF, отдельной переменной окружения не нужно. Формат: s1.<iv>.<шифртекст+тег>.
+const serverKey = (secret) => Buffer.from(hkdfSync('sha256', Buffer.from(String(secret)), Buffer.alloc(0), Buffer.from('healkap-owner-view-v1'), 32));
+export function sealServer(plaintext, secret, aad = '') {
+  const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', serverKey(secret), iv);
+  c.setAAD(Buffer.from(aad));
+  return ['s1', b64u(iv), b64u(Buffer.concat([c.update(String(plaintext), 'utf8'), c.final(), c.getAuthTag()]))].join('.');
+}
+export function openServer(token, secret, aad = '') {
+  const [v, i, c] = String(token || '').split('.');
+  if (v !== 's1' || !i || !c) return null;
+  try {
+    const buf = unb64u(c), d = createDecipheriv('aes-256-gcm', serverKey(secret), unb64u(i));
+    d.setAAD(Buffer.from(aad)); d.setAuthTag(buf.subarray(buf.length - 16));
+    return Buffer.concat([d.update(buf.subarray(0, buf.length - 16)), d.final()]).toString('utf8');
+  } catch { return null; }
+}

@@ -1,4 +1,4 @@
-/* HealKap — вход по логину и паролю, второй шаг (2FA), регистрация, Face ID и код-пароль. Аккаунты — на сервере. */
+/* HealKap — вход по логину и паролю, второй шаг (2FA), регистрация, Face ID и код доступа. Аккаунты — на сервере. */
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -148,9 +148,9 @@
   <div class="au-step" data-step="tfa">
     <div class="au-body">
       <h1>Подтвердите вход</h1>
-      <p class="au-sub" id="auTfSub">Введите 6-значный код из приложения-аутентификатора</p>
-      <div class="au-code" id="auTfCells">${'<i class="glass"></i>'.repeat(6)}<input id="auTf" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Код из приложения-аутентификатора"></div>
-      <form class="pi frost au-form" id="auTfBkForm" hidden novalidate><label class="pi-row"><span>Резервный код</span><input id="auTfBk" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="12" placeholder="xxxx-xxxx"></label></form>
+      <p class="au-sub" id="auTfSub">Введите шестизначный код из приложения аутентификатора</p>
+      <div class="au-code" id="auTfCells">${'<i class="glass"></i>'.repeat(6)}<input id="auTf" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Код из приложения аутентификатора"></div>
+      <form class="pi frost au-form" id="auTfBkForm" hidden novalidate><label class="pi-row"><span>Резервный код</span><input id="auTfBk" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="12" placeholder="xxxx xxxx"></label></form>
       <p class="au-err" id="auTfErr" role="alert"></p>
       <button class="au-cta" id="auTfGo" hidden>Войти</button>
       <button class="au-link" id="auTfMode">Нет доступа к приложению? Резервный код</button>
@@ -325,7 +325,7 @@
       }
       hap('error');
       if (r.json.error === 'code_required') { $('auRsCodeRow').hidden = false; $('auRsErr').textContent = 'Включена двухфакторная защита: введите код из приложения или резервный код'; RF.elements.code.focus(); }
-      else if (r.json.error === 'bad_code') { rsToken = null; $('auRsErr').textContent = 'Неверный код. Ссылка больше не действует — запросите новую'; }
+      else if (r.json.error === 'bad_code') { rsToken = null; $('auRsErr').textContent = 'Неверный код. Ссылка больше не действует: запросите новую'; }
       else if (r.json.error === 'reset_expired') { rsToken = null; $('auRsErr').textContent = 'Ссылка устарела или уже использована. Запросите новую'; }
       else $('auRsErr').textContent = r.status === 429 ? 'Слишком много попыток. Подождите минуту и попробуйте снова.' : apiErr(r);
     } finally { rsBusy = false; $('auRsGo').disabled = false; }
@@ -333,7 +333,7 @@
   $('auRsGo').addEventListener('click', doReset);
   RF.addEventListener('submit', e => { e.preventDefault(); doReset(); });
 
-  /* ---------- второй шаг: код из приложения-аутентификатора или резервный код ---------- */
+  /* ---------- второй шаг: код из приложения аутентификатора или резервный код ---------- */
   let tfTicket = null, tfBk = false, tfBusy = false;
   function tfPaint() {
     const v = $('auTf').value, cs = $('auTfCells').children;
@@ -341,7 +341,7 @@
   }
   function tfMode(bk) {
     tfBk = bk; $('auTfCells').hidden = bk; $('auTfBkForm').hidden = !bk; $('auTfGo').hidden = !bk; $('auTfErr').textContent = '';
-    $('auTfSub').textContent = bk ? 'Введите один из резервных кодов, которые вы сохранили при включении защиты. Каждый код срабатывает один раз.' : 'Введите 6-значный код из приложения-аутентификатора';
+    $('auTfSub').textContent = bk ? 'Введите один из резервных кодов, которые вы сохранили при включении защиты. Каждый код срабатывает один раз.' : 'Введите шестизначный код из приложения аутентификатора';
     $('auTfMode').textContent = bk ? 'Ввести код из приложения' : 'Нет доступа к приложению? Резервный код';
     setTimeout(() => (bk ? $('auTfBk') : $('auTf')).focus({ preventScroll: true }), 300);
   }
@@ -367,7 +367,7 @@
     if (e.target.value.length === 6) setTimeout(() => tfSend(e.target.value), 120);
   });
   $('auTfMode').addEventListener('click', () => tfMode(!tfBk));
-  $('auTfGo').addEventListener('click', () => { const v = $('auTfBk').value.trim(); if (v.replace(/[^a-z0-9]/gi, '').length !== 8) { $('auTfErr').textContent = 'Резервный код состоит из 8 символов, например k7m2-x9pq'; return; } tfSend(v); });
+  $('auTfGo').addEventListener('click', () => { const v = $('auTfBk').value.trim(); if (v.replace(/[^a-z0-9]/gi, '').length !== 8) { $('auTfErr').textContent = 'Резервный код состоит из 8 символов, например k7m2 x9pq'; return; } tfSend(v); });
   $('auTfBkForm').addEventListener('submit', e => { e.preventDefault(); $('auTfGo').click(); });
   LF.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doLogin(); } });
 
@@ -547,12 +547,12 @@
   window.hkFace = FID;
   function syncFace() {}
 
-  /* ---------- блокировка при запуске: Face ID и код-пароль (6 цифр) ---------- */
+  /* ---------- блокировка при запуске: Face ID и код доступа (6 цифр) ---------- */
   const sha = async str => { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str)); return b64(b); };
   const lk = document.createElement('section'); lk.className = 'au lk'; lk.id = 'lockScr'; lk.hidden = true;
   lk.innerHTML = `<div class="lk-body">
     <img class="lk-logo" src="assets/icons/login-logo.png" alt="HealKap">
-    <h1 id="lkTitle">Введите код-пароль</h1>
+    <h1 id="lkTitle">Введите код доступа</h1>
     <p class="au-sub" id="lkSub"></p>
     <div class="lk-dots" id="lkDots"><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <p class="au-err" id="lkErr" role="alert"></p>
@@ -574,7 +574,7 @@
   LOCK.show = (mode, done) => {
     LOCK.mode = mode; LOCK.val = ''; LOCK.first = ''; LOCK.done = done || null; dots();
     const unl = mode === 'unlock', ask = mode === 'confirm';
-    setTxt(unl || ask ? 'Введите код-пароль' : 'Придумайте код-пароль', unl || ask ? '' : '6 цифр. Он будет запрашиваться при запуске приложения.');
+    setTxt(unl || ask ? 'Введите код доступа' : 'Придумайте код доступа', unl || ask ? '' : '6 цифр. Он будет запрашиваться при запуске приложения.');
     $('lkForgot').hidden = !unl; $('lkCancel').hidden = unl;
     $('lkFace').style.visibility = unl && FID.enabled() ? 'visible' : 'hidden';
     lk.hidden = false; requestAnimationFrame(() => lk.classList.add('open'));
@@ -589,11 +589,11 @@
       const o = LS.get('hk_lock'); const ok = o && (await sha(o.salt + v)) === o.hash;
       if (ok) { LOCK.tries = 0; const d = LOCK.done; LOCK.hide(); d && d(); return; }
       if (++LOCK.tries >= 5) { LOCK.tries = 0; LOCK.until = Date.now() + 30000; return bad('Слишком много попыток. Подождите 30 с'); }
-      return bad('Неверный код-пароль');
+      return bad('Неверный код доступа');
     }
-    if (LOCK.mode === 'set1') { LOCK.first = v; LOCK.val = ''; LOCK.mode = 'set2'; dots(); setTxt('Повторите код-пароль', ''); return; }
+    if (LOCK.mode === 'set1') { LOCK.first = v; LOCK.val = ''; LOCK.mode = 'set2'; dots(); setTxt('Повторите код доступа', ''); return; }
     if (LOCK.mode === 'set2') {
-      if (v !== LOCK.first) { LOCK.mode = 'set1'; LOCK.first = ''; setTxt('Придумайте код-пароль', ''); return bad('Коды не совпали. Попробуйте ещё раз'); }
+      if (v !== LOCK.first) { LOCK.mode = 'set1'; LOCK.first = ''; setTxt('Придумайте код доступа', ''); return bad('Коды не совпали. Попробуйте ещё раз'); }
       const salt = b64(rnd(12)); LS.set('hk_lock', { salt, hash: await sha(salt + v) });
       const d = LOCK.done; LOCK.hide(); d && d();
     }

@@ -7,7 +7,7 @@
 3. Создаёт роли и базу, применяет миграции, создаёт секреты в `/etc/healkap/healkap.env`.
 4. Запускает службу `healkap-api` (порт 3100) и подключает `/api`, `/garant/`, `/master/`, `/ник` в nginx.
 5. Получает сертификат HTTPS (нужен для passkey).
-6. Ставит coturn (звонки), службу консоли сервера (выключена, `healkap-console on|off|status`) и таймер ночных резервных копий.
+6. Ставит coturn (звонки), службу консоли сервера (включена, открывается ключом; аварийно `healkap-console off`) и таймер ночных резервных копий.
 
 Переменные окружения: `HK_DOMAIN` (домен), `HK_EMAIL` (почта для сертификата), `HK_SKIP_HTTPS=1`, а также `HK_PORT`, `HK_DB_NAME`, `HK_APP_DIR`, `HK_ENV_DIR`, `HK_WEB_DIR`, `HK_SWAP_MB`. Все настройки платформы: `server/.env.example`.
 
@@ -31,7 +31,7 @@ healkap-ctl owner-init "Имя владельца"
 Дальше: ссылка из последней команды, основной и резервный ключ, 10 кодов восстановления (показываются один раз).
 
 ## Перед боевым запуском
-- Убрать `HK_TEST_SMS_CODE` из `/etc/healkap/healkap.env` и подключить SMS-провайдера.
+- Проверить, что в `/etc/healkap/healkap.env` нет `HK_TEST_SMS_CODE` (`install.sh` удаляет его сам). SMS в HealKap не используется.
 - Скопировать `/etc/healkap/enc-private.key` в менеджер паролей и удалить с сервера.
 
 ## Обновление
@@ -45,6 +45,8 @@ cd /opt/healkap && git pull && bash install.sh
 bash /opt/healkap/scripts/backup.sh
 ```
 Архив `healkap-backup-ДАТА.tar.gz.enc` содержит базу и настройки и зашифрован ключом владельца (права 600). Проверить, что копия восстанавливается: `bash scripts/verify-backup.sh архив enc-private.key`. Копия вне сервера: `HK_BACKUP_REMOTE` (см. начало `scripts/backup.sh`). Он ложится в `HK_BACKUP_DIR` (`/var/backups/healkap`, хранится 14 последних), а без неё — в `/root`. Ночью копия делается сама (`healkap-backup.timer`, ~03:30). Скопируйте архив с сервера (можно скачать в панели, «Мониторинг»). Приватный ключ шифрования в копию не входит.
+
+Копия вне сервера в S3: `healkap-s3 setup` (подробно в `server/docs/DEPLOY_AND_MIGRATION.md`). Восстановление на новом сервере прямо из S3: настроить `healkap-s3 setup`, затем `healkap-s3 get` и `scripts/restore.sh` со скачанным файлом.
 
 ## Перенос на другой сервер
 1. На старом сервере выполните `backup.sh` и скачайте архив.

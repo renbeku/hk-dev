@@ -37,10 +37,16 @@ import { opsAlertsTick, opsAuditTick, heartbeat, bootReport } from './ops-push.j
 import market from './routes/market.js';
 import reviews from './routes/reviews.js';
 import workplaces from './routes/workplaces.js';
+import ownerNotes from './routes/owner-notes.js';
 import { purgeExpired } from './purge.js';
+import { remindTick } from './mail-notify.js';
+import { purgeOldReviewDocs } from './routes/reviews.js';
 
 export async function buildApp(cfg, db, { logger = true } = {}) {
-  const app = Fastify({ logger, trustProxy: cfg.trustProxy, bodyLimit: 256 * 1024 });
+  // forceCloseConnections: при остановке закрываем и «вечные» соединения (поток консоли сервера). Иначе остановка
+  // ждёт их до тайм-аута systemd, процесс убивают, и после обновления приходит ложное «Сбой: сервер падал».
+  // Панель консоли переподключается сама и дочитывает вывод.
+  const app = Fastify({ logger, trustProxy: cfg.trustProxy, bodyLimit: 256 * 1024, forceCloseConnections: true });
   app.decorate('cfg', cfg);
   app.decorate('db', db);
 
@@ -142,13 +148,24 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   await app.register(market, { prefix: '/api' });
   await app.register(reviews, { prefix: '/api' });
   await app.register(workplaces, { prefix: '/api' });
+  await app.register(ownerNotes, { prefix: '/api/panel' });
 
-  // Раз в час стираем аккаунты, у которых прошло 30 дней после удаления (и один раз вскоре после запуска).
+  // Раз в час стираем аккаунты, у которых прошло 30 дней после удаления, и документы к отзывам старше 24 месяцев (и один раз вскоре после запуска).
   if (cfg.purgeJob !== false) {
-    const run = () => purgeExpired(app).catch((e) => app.log.error({ err: e.message }, 'purge job'));
+    const run = async () => {
+      await purgeExpired(app).catch((e) => app.log.error({ err: e.message }, 'purge job'));
+      await purgeOldReviewDocs(app.db).catch((e) => app.log.error({ err: e.message }, 'review docs purge'));
+    };
     let first, timer;
     app.addHook('onReady', async () => { first = setTimeout(run, 60e3); timer = setInterval(run, 3600e3); first.unref(); timer.unref(); });
     app.addHook('onClose', async () => { clearTimeout(first); clearInterval(timer); });
+  }
+  // Напоминания пациентам о записи за сутки — письмом (раз в 10 минут, только если почта настроена).
+  if (cfg.remindJob !== false && cfg.smtpUrl) {
+    let timer;
+    const run = () => remindTick(app).catch((e) => app.log.warn({ err: e.message }, 'remind job'));
+    app.addHook('onReady', async () => { timer = setInterval(run, 600e3); timer.unref(); });
+    app.addHook('onClose', async () => clearInterval(timer));
   }
   // Push панели: раз в 20 секунд проверяем, не появилось ли нового в «Уведомлениях» у админов с подпиской.
   if (cfg.panelPushJob !== false) {

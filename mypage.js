@@ -96,7 +96,7 @@
       await api('POST', '/app/me/profile-change', { page });
       tap('success'); toastMsg('Изменения отправлены на проверку модератору'); load();
     } catch (e) {
-      toastMsg(e.code === 'nothing_to_change' ? 'Вы ничего не изменили' : e.status === 429 ? 'Слишком часто. Попробуйте позже' : e.status === 400 ? 'Проверьте поля: что-то заполнено неверно' : 'Не удалось отправить');
+      toastMsg(e.code === 'nothing_to_change' ? 'Вы ничего не изменили' : e.status === 429 ? 'Слишком часто. Попробуйте позже' : e.status === 400 ? 'Проверьте поля: некоторые заполнены неверно' : 'Не удалось отправить');
     } finally { b.disabled = false; }
   });
 

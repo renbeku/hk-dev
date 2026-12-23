@@ -26,7 +26,7 @@
   var last = {};                 // прежнее место ползунка по ключу группы — для перерисованных групп
   var keyOf = function (g, i) { return g.id ? '#' + g.id : 'g' + i + ':' + (g.classList[0] || '') + (g.classList.contains('pages') ? '.pages' : ''); };
   // Кольцо на месте: размер и положение без анимации.
-  function place(ind, p) { ind.style.width = p.w + 'px'; ind.style.height = p.h + 'px'; ind.style.transform = 'translate(' + p.x + 'px,' + p.y + 'px)'; }
+  function place(ind, p) { if (ind._p && ind._p.x === p.x && ind._p.y === p.y && ind._p.w === p.w && ind._p.h === p.h) return; ind.style.width = p.w + 'px'; ind.style.height = p.h + 'px'; ind.style.transform = 'translate(' + p.x + 'px,' + p.y + 'px)'; }
   function ring(g, p, on) {
     var ind = document.createElement('i'); ind.className = 'hk-ind'; ind.setAttribute('aria-hidden', 'true');
     place(ind, p); ind.style.opacity = on ? '1' : '0'; g.insertBefore(ind, g.firstChild); return ind;
@@ -45,8 +45,9 @@
     for (var k = 0; k < items.length; k++) if (items[k].classList.contains(def[2])) { on = items[k]; break; }
     var ind = g.querySelector(':scope > .hk-ind:not(.out)');
     if (!on || !on.offsetWidth) { if (ind) fadeOut(ind); return; }
-    if (getComputedStyle(g).position === 'static') g.style.position = 'relative';
-    g.classList.add('hk-slide');
+    // класс ставим, только если его нет: повторный add всё равно меняет атрибут, наблюдатель ниже будит себя снова,
+    // и переключатели пересчитывались каждый кадр, даже когда на экране ничего не происходит
+    if (!g.classList.contains('hk-slide')) { if (getComputedStyle(g).position === 'static') g.style.position = 'relative'; g.classList.add('hk-slide'); }
     var x = on.offsetLeft, y = on.offsetTop, w = on.offsetWidth, h = on.offsetHeight;
     if (on.offsetParent !== g) {   // пункт внутри обёртки — считаем от группы
       var gr = g.getBoundingClientRect(), r = on.getBoundingClientRect();

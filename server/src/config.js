@@ -1,4 +1,5 @@
 // Вся конфигурация — из переменных окружения. Секретов в коде и репозитории нет.
+import { parseFileKey } from './filekey.js';
 const env = process.env;
 const need = (k) => { if (!env[k]) throw new Error(`Не задана переменная окружения ${k}`); return env[k]; };
 const int = (k, d) => (env[k] ? parseInt(env[k], 10) : d);
@@ -21,8 +22,8 @@ export function loadConfig() {
     appDbRole: env.HK_APP_DB_ROLE || 'healkap_app',
     // Гибридное шифрование: X25519, приватный ключ хранится вне репозитория.
     encPublicKey: need('HK_ENC_PUBLIC_KEY'),            // base64 (PEM spki)
-    encPrivateKey: env.HK_ENC_PRIVATE_KEY || null,      // base64 (PEM pkcs8); можно держать отдельно
     hmacKey: need('HK_HMAC_KEY'),                       // для поиска по телефону
+    fileKey: parseFileKey(env.HK_FILE_KEY),             // шифрование файлов на сервере (документы к отзывам); нет — файлы открыто
     panelSessionHours: int('HK_PANEL_SESSION_HOURS', 12),
     appSessionDays: int('HK_APP_SESSION_DAYS', 30),
     stepUpMinutes: int('HK_STEPUP_MINUTES', 5),
@@ -31,7 +32,7 @@ export function loadConfig() {
     enrollMinutes: int('HK_ENROLL_MINUTES', 30),
     loginRateMax: int('HK_RATE_LOGIN_MAX', 10),
     deletionDueDays: int('HK_DELETION_DUE_DAYS', 30),
-    // Тестовый SMS-код приложения. В production оставить пустым.
+    // Тестовый SMS код приложения. В production оставить пустым.
     testSmsCode: env.HK_TEST_SMS_CODE || '',
     // Мониторинг: диск для проверки свободного места и папка с резервными копиями (healkap-backup-*.tar.gz), читаемая службой.
     diskPath: env.HK_DISK_PATH || '/',

@@ -155,7 +155,7 @@
     if (c.request) return `<div class="m-req"><b>${peerNick(c)} хочет начать переписку</b><small>Имя станет видно, когда вы примете запрос. До этого вам видны только ник и фото</small>
       <div class="m-req-btns"><button type="button" class="st-btn st-blue" data-peer-act="accept">Принять</button><button type="button" class="st-btn" data-peer-act="decline">Отклонить</button><button type="button" class="st-btn st-red" data-peer-act="block">Заблокировать</button></div></div>`;
     if (c.pending) return c.msgs.some(m => m.me)
-      ? '<div class="m-req"><b>Запрос отправлен</b><small>Писать дальше и звонить можно, когда собеседник примет запрос. Тогда вы увидите имена друг друга</small></div>'
+      ? ''   // запрос уже отправлен: под сообщением стоит «Ожидает собеседника», отдельный блок не нужен
       : '<div class="m-req"><b>Новая переписка</b><small>Первое сообщение станет запросом. Пока собеседник не примет его, вы видите только ники и фото друг друга</small></div>';
     return '';
   }
@@ -473,7 +473,7 @@
   function e2Restore() {
     const k = E2.server() || {}; resetArm = false;
     window.openSheet('Шифрование', `<div class="e2-hero">${icon('lock')}<b>Откройте переписку на этом устройстве</b><small>Переписка зашифрована ключом, который хранится только на ваших устройствах.</small></div>
-      ${k.hasBackup ? `<h4 class="st-h">Код восстановления</h4><form class="st-form" id="e2Form" autocomplete="off"><input id="e2Code" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false"><p class="st-err" id="e2Err"></p><button class="st-btn st-blue" type="submit">Открыть переписку</button></form>` : ''}
+      ${k.hasBackup ? `<h4 class="st-h">Код восстановления</h4><form class="st-form" id="e2Form" autocomplete="off"><input id="e2Code" placeholder="XXXX XXXX XXXX XXXX XXXX XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false"><p class="st-err" id="e2Err"></p><button class="st-btn st-blue" type="submit">Открыть переписку</button></form>` : ''}
       <h4 class="st-h">С другого устройства</h4><p class="e2-note">Откройте HealKap на телефоне, где переписка уже открыта, и подтвердите вход.</p>
       <div id="e2Link"><button class="st-btn${k.hasBackup ? '' : ' st-blue'}" type="button" data-e2ee-act="link">Запросить с другого устройства</button></div>
       <h4 class="st-h">Нет доступа к прежним устройствам</h4><p class="e2-note">Создайте новый ключ: прежние сообщения на этом устройстве не откроются, новые будут работать. Собеседники увидят, что ключ сменился.</p>
@@ -1390,6 +1390,7 @@
       const c = active, items = selected.slice(); closeSheet();
       for (const { src, key } of items) {
         const it = src === 'g' ? GALLERY[key] : src === 'd' ? MYDOCS[key] : key;
+        if (it && it.lazy) { try { await window.myDocURL(it); } catch (_) { toast('Документ «' + it.name + '» зашифрован и не открылся на этом устройстве'); continue; } }
         const url = it && (it.src || it.url), name = (it && it.name) || 'file';
         if (it && it.file) { srvSendFile(c, it.file, it.kind === 'video' ? 'video' : 'photo', name); continue; }
         if (!url) { toast('Файл «' + name + '» недоступен для отправки'); continue; }

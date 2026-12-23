@@ -3,6 +3,7 @@
 // Записываться может только пациент: врач и медцентр к другим врачам не записываются.
 // Время графика — местное (по умолчанию Ереван, HK_TZ меняет пояс); в базе и в ответах — моменты времени в ISO.
 import { tx, HttpError } from '../lib.js';
+import { mailLater, whenRu } from '../mail-notify.js';
 import { notify } from '../notify.js';
 import { careName } from '../names.js';
 
@@ -183,6 +184,11 @@ export default async function (app) {
         const r = await q.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, minutes, service, kind, status) VALUES($1,$2,$3,$4,$5,'offline','confirmed') RETURNING id`,
           [doctorId, req.auth.user.id, at, rules.slot, (req.body.service || '').trim()]);
         await notify(q, app, doctorId, { kind: 'appt_new', title: 'Новая запись', body: `${req.auth.user.display_name || 'Пациент'} · ${when(at)}${req.body.service ? ' · ' + req.body.service.trim().slice(0, 80) : ''}`, open: 'schedule' });
+        // Пациенту — письмо-подтверждение (за сутки придёт ещё напоминание).
+        const doc = (await q.query('SELECT hk_pub_name(u.display_name, u.role) AS name, p.address FROM users u LEFT JOIN profiles p ON p.user_id = u.id WHERE u.id = $1', [doctorId])).rows[0] || {};
+        mailLater(app, req.auth.user.id, { subject: 'вы записаны на приём',
+          text: `Вы записаны к ${doc.name || 'врачу'} на ${whenRu(at)}.` + (req.body.service ? `\nУслуга: ${req.body.service.trim().slice(0, 120)}.` : '') + (doc.address ? `\nАдрес: ${doc.address}.` : '') +
+            '\n\nЗа сутки до приёма пришлём напоминание. Отменить или перенести запись можно в приложении (Записи).' });
         return { id: r.rows[0].id, at: at.toISOString(), minutes: rules.slot };
       });
   });

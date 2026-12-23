@@ -47,3 +47,28 @@ test('мои документы: фото со страницы аккаунта
   assert.equal(items.length, 1); assert.equal(items[0].source, 'page'); assert.equal(items[0].own, false);
   assert.match(items[0].url, /^\/api\/app\/profile-media\//);
 });
+
+test('мои документы зашифрованы: сервер хранит шифротекст и конверт, имени и типа не знает; старые открытые заменяются', async () => {
+  const { c } = U.A, B = U.B.c;
+  const env = JSON.stringify({ v: 1, e: 'AAAA', w: 'BBBB', iv: 'CCCC', miv: 'DDDD', m: 'EEEE' });
+  const CT = Buffer.from('ШИФРОТЕКСТ не похож на файл');
+  const up = (url, body, h, m = 'POST') => c.req(m, url, body, 'application/octet-stream', h);
+  // зашифрованный: содержимое не проверяется, имя пустое
+  const p = await up('/api/app/me/documents?kind=xray&name=' + encodeURIComponent('МРТ.png'), CT, { 'x-hk-doc-enc': env });
+  assert.equal(p.status, 200); assert.equal(p.json.name, ''); assert.equal(p.json.enc, env); assert.equal(p.json.kind, 'xray');
+  const row = (await db.query('SELECT name, mime, data, enc FROM user_documents WHERE id = $1', [p.json.id])).rows[0];
+  assert.equal(row.name, ''); assert.equal(row.mime, 'application/octet-stream'); assert.deepEqual(row.data, CT); assert.equal(row.enc, env);
+  const g = await c.get(p.json.url);
+  assert.equal(g.status, 200); assert.equal(g.headers['content-type'], 'application/octet-stream'); assert.equal(g.headers['cache-control'], 'private, no-store');
+  assert.ok((await c.get('/api/app/me/documents')).json.items.some((d) => d.id === p.json.id && d.enc === env));
+  // неверный конверт отклоняется
+  assert.equal((await up('/api/app/me/documents', CT, { 'x-hk-doc-enc': '<script>' })).status, 400);
+  // замена старого открытого документа зашифрованным: только свой и только один раз
+  const old = await c.upload('/api/app/me/documents?name=analiz.pdf', PDF);
+  assert.equal((await B.req('PUT', old.json.url, CT, 'application/octet-stream', { 'x-hk-doc-enc': env })).status, 404);
+  assert.equal((await up(old.json.url, CT, {}, 'PUT')).status, 400);
+  assert.equal((await up(old.json.url + '?kind=file', CT, { 'x-hk-doc-enc': env }, 'PUT')).status, 200);
+  const r2 = (await db.query('SELECT name, data, enc FROM user_documents WHERE id = $1', [old.json.id])).rows[0];
+  assert.equal(r2.name, ''); assert.deepEqual(r2.data, CT); assert.equal(r2.enc, env);
+  assert.equal((await up(old.json.url, PDF, { 'x-hk-doc-enc': env }, 'PUT')).status, 404);   // уже зашифрован — не перезаписать
+});

@@ -1,11 +1,10 @@
 // Консоль сервера в панели владельца: служба healkap-console (Python, pty) + API панели.
-// Проверяем: без службы — понятная ошибка; открытие только владельцем с подтверждением ключом;
+// Проверяем: без службы — понятная ошибка; открытие только владельцем с подтверждением ключом (без кода из аутентификатора);
 // ввод доходит до bash, вывод приходит потоком; после обрыва потока вывод дочитывается с нужного места; закрытие.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { createHmac } from 'node:crypto';
-import { mkdtempSync, existsSync, writeFileSync, readFileSync, mkdirSync, statSync, chmodSync } from 'node:fs';
+import { mkdtempSync, existsSync, writeFileSync, readFileSync, mkdirSync, statSync, chmodSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,12 +13,13 @@ import { setup, Client, Authenticator, cli, tokenFrom, ORIGIN } from './helpers.
 const dir = mkdtempSync(path.join(tmpdir(), 'hkcon-')), sock = path.join(dir, 'c.sock');
 process.env.HK_CONSOLE_SOCKET = sock;
 const daemonPath = path.join(path.dirname(fileURLToPath(import.meta.url)), '../deploy/console.py');
-let app, db, owner, admin, daemon, base;
+let app, db, owner, admin, daemon, base, ownerKey;
 
 before(async () => {
+  process.env.HK_BACKUP_DIR = path.join(dir, 'bk');   // итог отката API читает из папки копий
   ({ app, db } = await setup());
   const token = tokenFrom(cli('owner-init', 'Gor')), k = new Authenticator(); const c0 = new Client(app); await c0.enroll(token, k); await c0.enroll(token, new Authenticator());
-  owner = new Client(app); await owner.login(k); await owner.stepup(k);
+  owner = new Client(app); await owner.login(k); await owner.stepup(k); ownerKey = k;
   const inv = await owner.post('/api/panel/admins/invite', { name: 'Adm', permissions: ['stats'] });
   admin = new Client(app); const ak = new Authenticator(); await admin.enroll(tokenFrom(inv.json.inviteLink), ak); await admin.login(ak);
   await app.listen({ port: 0, host: '127.0.0.1' });
@@ -30,23 +30,17 @@ after(async () => { daemon?.kill(); await app.close(); await db.end(); });
 const startDaemon = async () => {
   const bk = path.join(dir, 'bk'); mkdirSync(bk);
   const fake = path.join(dir, 'fake-backup.sh');
-  writeFileSync(fake, `#!/bin/sh\nprintf 'DUMP' > ${bk}/healkap-backup-$(date +%s%N).tar.gz\necho done\n`); chmodSync(fake, 0o755);
-  const totp = path.join(dir, 'totp'); writeFileSync(totp, b32(totpKey) + '\n', { mode: 0o600 });
-  daemon = spawn('python3', [daemonPath], { env: { ...process.env, HK_CONSOLE_TOTP_FILE: totp, HK_CONSOLE_TOTP_PERIOD: '1', HK_CONSOLE_SOCKET: sock, HK_CONSOLE_CWD: dir, HK_CONSOLE_ALLOW_USER: 'nobody-such-user', HK_CONSOLE_BACKUP_DIR: bk, HK_CONSOLE_BACKUP_CMD: fake }, stdio: 'ignore' });
+  writeFileSync(fake, `#!/bin/sh\nprintf 'DUMP' > ${bk}/healkap-backup-$(date +%s%N).tar.gz.enc\necho done\n`); chmodSync(fake, 0o755);
+  // Поддельный healkap-s3: одна копия в «хранилище»; get пишет её в указанный файл.
+  const s3 = path.join(dir, 'fake-s3.sh');
+  writeFileSync(s3, `#!/bin/sh\ncase "$1" in\n list-json) echo '{"enabled":true,"bucket":"b","items":[{"name":"healkap-backup-2026-01-01-000000.tar.gz.enc","size":5,"at":"2026-01-01T00:00:00.000Z"}]}' ;;\n get) [ "$2" = healkap-backup-2026-01-01-000000.tar.gz.enc ] && printf 'S3DMP' > "$3" || { echo 'ОШИБКА S3: S3 ответил 404 NoSuchKey'; exit 1; } ;;\nesac\n`); chmodSync(s3, 0o755);
+  // Поддельный откат: проверяет, что ключ передан файлом, стирает его и пишет итог, как scripts/rollback.sh.
+  const rb = path.join(dir, 'fake-rollback.sh');
+  writeFileSync(rb, `#!/bin/sh\ngrep -q FAKEKEY "$2" || { printf '{"id":"r1","state":"failed","step":"decrypt","name":"%s","error":"bad_key","at":"2026-01-02T00:00:00Z"}' "$(basename "$1")" > "$3"; rm -f "$2"; exit 0; }\nrm -f "$2"\nprintf '{"id":"r1","state":"ok","step":"done","name":"%s","error":"","at":"2026-01-02T00:00:00Z"}' "$(basename "$1")" > "$3"\n`); chmodSync(rb, 0o755);
+  const keys = path.join(dir, 'keys'); mkdirSync(keys);
+  daemon = spawn('python3', [daemonPath], { env: { ...process.env, HK_CONSOLE_SOCKET: sock, HK_CONSOLE_CWD: dir, HK_CONSOLE_ALLOW_USER: 'nobody-such-user', HK_CONSOLE_BACKUP_DIR: bk, HK_CONSOLE_BACKUP_CMD: fake, HK_CONSOLE_S3_CMD: s3, HK_CONSOLE_ROLLBACK_CMD: rb, HK_CONSOLE_KEY_DIR: keys }, stdio: 'ignore' });
   for (let i = 0; i < 50 && !existsSync(sock); i++) await new Promise((r) => setTimeout(r, 100));
 };
-// Код TOTP (RFC 6238) для службы консоли; в тестах шаг 1 с, каждый код — один раз.
-const totpKey = Buffer.from('12345678901234567890'), B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-const b32 = (buf) => { let bits = '', out = ''; for (const b of buf) bits += b.toString(2).padStart(8, '0'); for (let i = 0; i < bits.length; i += 5) out += B32[parseInt(bits.slice(i, i + 5).padEnd(5, '0'), 2)]; return out; };
-let lastStep = 0;
-async function code() {
-  let step = Math.floor(Date.now() / 1000);
-  if (step <= lastStep) { await new Promise((r) => setTimeout(r, (lastStep + 1) * 1000 - Date.now() + 20)); step = lastStep + 1; }
-  lastStep = step;
-  const msg = Buffer.alloc(8); msg.writeBigUInt64BE(BigInt(step));
-  const d = createHmac('sha1', totpKey).update(msg).digest(), o = d[19] & 15;
-  return String((d.readUInt32BE(o) & 0x7fffffff) % 1000000).padStart(6, '0');
-}
 const cookie = (c) => Object.entries(c.jar).map(([k, v]) => `${k}=${v}`).join('; ');
 
 // Читает поток, пока условие не выполнится; возвращает текст и последнее смещение.
@@ -74,22 +68,21 @@ async function read(tok, offset, until, ms = 8000) {
 
 test('консоль выключена: панель получает console_off', async () => {
   assert.equal((await owner.get('/api/panel/console/status')).json.enabled, false);
-  const r = await owner.post('/api/panel/console/open', { cols: 80, rows: 24, code: await code() });
+  await owner.stepup(ownerKey);   // каждое открытие консоли — свежее подтверждение ключом
+  const r = await owner.post('/api/panel/console/open', { cols: 80, rows: 24 });
   assert.equal(r.status, 503); assert.equal(r.json.error, 'console_off');
 });
 
 test('консоль: только владелец, ввод и вывод, дочитывание после обрыва, закрытие', async () => {
   await startDaemon();
   assert.equal((await owner.get('/api/panel/console/status')).json.enabled, true);
-  assert.equal((await admin.post('/api/panel/console/open', { cols: 80, rows: 24, code: await code() })).status, 403);
+  assert.equal((await admin.post('/api/panel/console/open', { cols: 80, rows: 24 })).status, 403);
 
-  // Без кода и с неверным кодом служба консоль не открывает (проверяет сама, не API).
-  assert.equal((await owner.post('/api/panel/console/open', { cols: 100, rows: 30 })).status, 400);
-  const bad = await owner.post('/api/panel/console/open', { cols: 100, rows: 30, code: '000000' });
-  assert.equal(bad.status, 403); assert.equal(bad.json.error, 'console_bad_code');
-  const used = await code();
-  const o = await owner.post('/api/panel/console/open', { cols: 100, rows: 30, code: used });
-  assert.equal((await owner.post('/api/panel/console/open', { cols: 100, rows: 30, code: used })).json.error, 'console_bad_code');   // повтор того же кода
+  // Код из аутентификатора больше не нужен: достаточно владельца с подтверждением ключом.
+  await owner.stepup(ownerKey);   // каждое открытие консоли — свежее подтверждение ключом
+  const o = await owner.post('/api/panel/console/open', { cols: 100, rows: 30 });
+  // подтверждение одноразовое: второе открытие без нового Face ID не проходит
+  assert.equal((await owner.post('/api/panel/console/open', { cols: 100, rows: 30 })).json.error, 'stepup_required');
   assert.equal(o.status, 200); const tok = o.json.token; assert.match(tok, /^[0-9a-f]{32}$/);
   assert.equal((await admin.post(`/api/panel/console/${tok}/input`, { data: 'id\n' })).status, 403);
 
@@ -114,7 +107,8 @@ test('консоль: только владелец, ввод и вывод, д�
   assert.equal(g.exit.error, 'gone');
 
   // Закрытие кнопкой и журнал
-  const o2 = await owner.post('/api/panel/console/open', { cols: 80, rows: 24, code: await code() });
+  await owner.stepup(ownerKey);   // каждое открытие консоли — свежее подтверждение ключом
+  const o2 = await owner.post('/api/panel/console/open', { cols: 80, rows: 24 });
   assert.equal((await owner.post(`/api/panel/console/${o2.json.token}/close`, {})).status, 200);
   const e = await read(o2.json.token, 0, () => false);
   assert.ok(e.exit);
@@ -124,7 +118,8 @@ test('консоль: только владелец, ввод и вывод, д�
 });
 
 test('файлы: список, чтение, правка, переименование, папка, удаление, скачивание — только при открытом сеансе', async () => {
-  const tok = (await owner.post('/api/panel/console/open', { cols: 80, rows: 24, code: await code() })).json.token;
+  await owner.stepup(ownerKey);   // каждое открытие консоли — свежее подтверждение ключом
+  const tok = (await owner.post('/api/panel/console/open', { cols: 80, rows: 24 })).json.token;
   const fs = (body) => owner.post(`/api/panel/console/${tok}/fs`, body);
   const f = path.join(dir, 'app.conf'); writeFileSync(f, 'port=1\n'); chmodSync(f, 0o640);
   const ls = await fs({ op: 'list', path: dir });
@@ -161,6 +156,7 @@ test('файлы: список, чтение, правка, переименов
 });
 
 test('резервные копии: список, «сделать сейчас», скачивание с подтверждением ключом', async () => {
+  await owner.stepup(ownerKey);   // открытие консоли израсходовало подтверждение
   assert.deepEqual((await owner.get('/api/panel/backups')).json.backups, []);
   const r = await owner.post('/api/panel/backups/run', {});
   assert.equal(r.status, 200); assert.equal(r.json.ok, true); assert.equal(r.json.backups.length, 1);
@@ -173,4 +169,46 @@ test('резервные копии: список, «сделать сейчас
   assert.equal(bad.status, 400);
   const nf = await fetch(`${base}/api/panel/backups/download?name=healkap-backup-1.tar.gz`, { headers: { cookie: cookie(owner), 'x-hk-csrf': '1', origin: ORIGIN } });
   assert.equal(nf.status, 404);
+});
+
+test('копии в S3: список и скачивание через сервер', async () => {
+  await owner.stepup(ownerKey);   // открытие консоли израсходовало подтверждение
+  const l = await owner.get('/api/panel/backups/s3');
+  assert.equal(l.status, 200); assert.equal(l.json.enabled, true); assert.equal(l.json.items[0].name, 'healkap-backup-2026-01-01-000000.tar.gz.enc');
+  assert.equal((await admin.get('/api/panel/backups/s3')).status, 403);
+  const name = l.json.items[0].name;
+  const f = await owner.post('/api/panel/backups/s3/fetch', { name });
+  assert.equal(f.status, 200); assert.equal(f.json.ok, true);
+  const dl = await fetch(`${base}/api/panel/backups/download?name=${name}`, { headers: { cookie: cookie(owner), 'x-hk-csrf': '1', origin: ORIGIN } });
+  assert.equal(dl.status, 200); assert.equal(await dl.text(), 'S3DMP');
+  assert.equal((await owner.post('/api/panel/backups/s3/fetch', { name: 'healkap-backup-2027-01-01-000000.tar.gz.enc' })).json.error, 'backup_s3_failed');
+  assert.equal((await owner.post('/api/panel/backups/s3/fetch', { name: '../x.tar.gz.enc' })).status, 400);
+  assert.equal((await admin.post('/api/panel/backups/s3/fetch', { name })).status, 403);
+  const acts = (await db.query(`SELECT result FROM audit_log WHERE action = 'backup.s3_fetch' ORDER BY ts, id`)).rows.map((r) => r.result);
+  assert.deepEqual(acts, ['ok', 'failed']);
+});
+
+test('откат к копии из S3: только владелец со свежим Face ID, ключ не остаётся на диске, итог в журнале', async () => {
+  const name = 'healkap-backup-2026-01-01-000000.tar.gz.enc', key = 'FAKEKEY' + 'A'.repeat(60);
+  assert.equal((await admin.post('/api/panel/backups/rollback', { name, key })).status, 403);
+  assert.equal((await owner.post('/api/panel/backups/rollback', { name: '../x.tar.gz.enc', key })).status, 400);
+  await owner.stepup(ownerKey);
+  assert.equal((await owner.post('/api/panel/backups/rollback', { name, key: 'короткий' })).status, 400);
+  await owner.stepup(ownerKey);
+  const r = await owner.post('/api/panel/backups/rollback', { name, key });
+  assert.equal(r.status, 200); assert.equal(r.json.ok, true);
+  // подтверждение одноразовое: следующий откат снова спросит Face ID
+  assert.equal((await owner.post('/api/panel/backups/rollback', { name, key })).json.error, 'stepup_required');
+  let st;
+  for (let i = 0; i < 50; i++) { st = (await owner.get('/api/panel/backups/rollback')).json; if (st.state === 'ok') break; await new Promise((res) => setTimeout(res, 100)); }
+  assert.equal(st.state, 'ok'); assert.equal(st.name, name);
+  assert.deepEqual(readdirSync(path.join(dir, 'keys')), []);   // ключ стёрт
+  await owner.get('/api/panel/backups/rollback');   // повторный запрос не дублирует запись в журнале
+  assert.equal((await db.query(`SELECT count(*)::int n FROM audit_log WHERE action = 'backup.rollback'`)).rows[0].n, 1);
+  assert.equal((await owner.get('/api/panel/monitor')).json.rollback.state, 'ok');
+  // неверный ключ: откат не выполняется, ключ тоже стирается
+  await owner.stepup(ownerKey);
+  assert.equal((await owner.post('/api/panel/backups/rollback', { name, key: 'B'.repeat(60) })).status, 200);
+  for (let i = 0; i < 50; i++) { st = (await owner.get('/api/panel/backups/rollback')).json; if (st.state === 'failed') break; await new Promise((res) => setTimeout(res, 100)); }
+  assert.equal(st.error, 'bad_key'); assert.deepEqual(readdirSync(path.join(dir, 'keys')), []);
 });

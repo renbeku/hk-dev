@@ -18,7 +18,7 @@
 
   /* ---------- записи ---------- */
   const nb = t => t.replace(/(д\.|корп\.|ул\.) /g, '$1\u00a0');
-  const placeOf = d => { const c = d.org ? d : clinicOf(d); return nb(c ? `${c.full}, ${c.address}` : d.address || `г. ${d.city}, онлайн-консультация`); };
+  const placeOf = d => { const c = d.org ? d : clinicOf(d); return nb(c ? `${c.full}, ${c.address}` : d.address || `г. ${d.city}, консультация онлайн`); };
   let apptId = 0;
   const APPTS = [];
   /* Записи с сервера (вход по логину): врач берётся из справочника по его id на сервере (uid). */
@@ -220,7 +220,9 @@
     view.classList.add('open'); view.setAttribute('aria-hidden', 'false');
   }
   window.openViewer = openViewer;
-  function openDoc(d) {
+  async function openDoc(d) {
+    if (d.locked) { toast('Документ зашифрован. Восстановите ключ шифрования в настройках переписки'); return; }
+    if (d.lazy) { try { await window.myDocURL(d); } catch (_) { toast('Не удалось открыть документ'); return; } }
     if (d.src) openViewer({ src: d.src, cap: `${d.name} · ${d.date}` });
     else if (d.url) { const a = document.createElement('a'); a.href = d.url; a.download = d.name; a.click(); }
     else toast('Предпросмотр этого файла недоступен');
@@ -546,13 +548,17 @@
     if (me && typeof avaHTML === 'function') {
       ava.innerHTML = avaHTML(me) + '<i class="dot-online"></i>';
       const badge = me.uid && !me.verified ? (me.celebrity ? '<use href="#i-verified-media"/>' : '') : `<use href="#i-verified-${me.plan}"/>`;
-      $('setName').innerHTML = `<span>${me.full}</span>${badge ? `<svg class="badge">${badge}</svg>` : ''}`;
+      // Длинное ФИО переносится по словам, а галочка «приклеена» к последнему слову, как на странице профиля.
+      const words = String(me.full).trim().split(/\s+/), last = words.pop();   // уже экранировано при загрузке справочника
+      $('setName').innerHTML = (words.length ? words.join(' ') + ' ' : '') + `<span class="nm-last">${last}${badge ? `<svg class="badge">${badge}</svg>` : ''}</span>`;
       $('setNick').textContent = me.nick ? '@' + me.nick : '';
+      $('setShare').hidden = !me.nick;   // поделиться своей страницей healk.site/ник
       $('setSub').textContent = subOf(me);
       $('setRate').innerHTML = rateLine(me);
     } else {
       ava.innerHTML = patAva() + '<i class="dot-online"></i>';
       $('setName').textContent = PATIENT.name;
+      $('setShare').hidden = true;   // у пациента нет открытой страницы
       $('setNick').textContent = PATIENT.login ? '@' + PATIENT.login : '';
       $('setSub').textContent = PATIENT.city || '';
       $('setRate').innerHTML = '';
@@ -602,7 +608,7 @@
     const box = $('diplNew'); box.hidden = false;
     box.innerHTML = `<form class="pi frost dipl-form" id="diplForm" novalidate>
         <div class="dipl-prev">${img ? `<img src="${url}" alt="">` : `<span class="row-ico"><svg><use href="#i-file"/></svg></span><b>${safe(f.name)}</b>`}</div>
-        <label class="pi-row"><span>Название</span><input name="title" maxlength="160" placeholder="Например, диплом врача-терапевта" required></label>
+        <label class="pi-row"><span>Название</span><input name="title" maxlength="160" placeholder="Например, диплом терапевта" required></label>
         <label class="pi-row"><span>Где выдан</span><input name="place" maxlength="160" placeholder="Университет, центр, курс"></label>
         <label class="pi-row"><span>Год</span><input name="year" inputmode="numeric" maxlength="4" placeholder="Например, 2015"></label>
       </form>

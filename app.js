@@ -20,6 +20,8 @@ const PLANS = {
 const planW = d => PLANS[d.plan].w;
 const ORGS = DOCS.filter(d => d.org);
 const clinicOf = d => ORGS.find(c => c.staff.includes(d.id));
+/* Своя страница врача или медцентра в справочнике (у пациента её нет). */
+const myDoc = () => DOCS.find(d => d.uid && (d.me || (window.HK_UID && d.uid === window.HK_UID))) || null;
 const phoneOf = d => d.phone || '';
 // Строка рейтинга отдельно от специальности: звезда и оценка золотом, число отзывов — серым.
 const rateLine = d => d.reviews ? `<em class="rate">${icon('star')} ${Number(d.rating).toFixed(1)}</em> <span class="rate-n">· ${d.reviews.toLocaleString('en-US')} ${revWord(d.reviews)}</span>` : '<span class="rate-none">Рейтинга пока нет</span>';
@@ -33,23 +35,109 @@ const kindLabel = { xray: 'Рентген', photo: 'Фото', file: 'Файл' 
    фото из переписок сюда не попадают). Один список для экрана «Мои документы» и для вложений в чате. */
 const docDate = (s) => { const d = new Date(s), t = new Date(); if (isNaN(d)) return '';
   return d.toDateString() === t.toDateString() ? 'сегодня' : d.toLocaleDateString('ru-RU', d.getFullYear() === t.getFullYear() ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' }); };
-const docOf = (d) => ({ id: d.id, kind: d.kind, name: d.name, size: d.size, date: docDate(d.createdAt), url: d.url, src: String(d.mime || '').startsWith('image/') ? d.url : null, own: d.own });
+/* Документы шифруются на телефоне ключом аккаунта (e2ee.js): на сервере только шифротекст, имя и тип там не видны.
+   Открытые файлы расшифровываются в память (blob:) по мере надобности: сначала миниатюры фото, остальное — при открытии. */
+const DOCURL = new Map();   // id -> blob: URL расшифрованного документа
+const docOf = (d) => {
+  if (d.enc) {
+    const u = DOCURL.get(d.id), m = d.meta, mime = m ? m.mime || '' : '';
+    return { id: d.id, kind: d.kind, name: m ? m.name : 'Зашифрованный документ', size: m ? m.size : d.size, date: docDate(d.createdAt), url: u || null,
+      src: u && mime.startsWith('image/') ? u : null, own: true, enc: d.enc, mime, lazy: !u, locked: !m };
+  }
+  return { id: d.id, kind: d.kind, name: d.name, size: d.size, date: docDate(d.createdAt), url: d.url, src: String(d.mime || '').startsWith('image/') ? d.url : null, own: d.own };
+};
+const docSync = () => { if (window.cabSync) window.cabSync(); if (window.attDocsSync) window.attDocsSync(); };
+const e2ee = async () => { try { return window.HKE2EE ? await window.HKE2EE.init() : 'unsupported'; } catch (_) { return 'error'; } };
+/* Расшифровать документ и вернуть blob: URL (для просмотра, скачивания и отправки в переписку). */
+window.myDocURL = async (d) => {
+  if (!d.lazy) return d.url;
+  if (d.locked) throw Object.assign(new Error('locked'), { code: 'e2ee_restore' });
+  let u = DOCURL.get(d.id);
+  if (!u) {
+    const r = await fetch('/api/app/me/documents/' + d.id, { credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } });
+    if (!r.ok) throw new Error('http_' + r.status);
+    u = URL.createObjectURL(await window.HKE2EE.openDoc(d.enc, await r.arrayBuffer()));
+    DOCURL.set(d.id, u);
+  }
+  d.url = u; if (String(d.mime).startsWith('image/')) d.src = u; d.lazy = false;
+  return u;
+};
+let thumbsRun = false, migRun = false;
+const migDone = new Set();
+/* Миниатюры: фото расшифровываются по одному в фоне. */
+async function docThumbs() {
+  if (thumbsRun) return; thumbsRun = true;
+  try {
+    for (let i = 0; i < 60; i++) {
+      const d = MYDOCS.find(x => x.lazy && !x.locked && String(x.mime).startsWith('image/'));
+      if (!d) break;
+      try { await window.myDocURL(d); } catch (_) { d.lazy = false; }
+      docSync();
+    }
+  } finally { thumbsRun = false; }
+}
+/* Старые открытые документы: зашифровать на телефоне и заменить на сервере. */
+async function docMigrate(plain) {
+  if (migRun || !plain.length) return; migRun = true; let n = 0;
+  try {
+    for (const x of plain) {
+      if (migDone.has(x.id)) continue; migDone.add(x.id);
+      try {
+        const r = await fetch(x.url, { credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } }); if (!r.ok) continue;
+        const sealed = await window.HKE2EE.sealDoc(new Blob([await r.arrayBuffer()], { type: x.mime || 'application/octet-stream' }), x.name);
+        const p = await fetch('/api/app/me/documents/' + x.id + '?kind=' + x.kind, { method: 'PUT', credentials: 'same-origin',
+          headers: { 'x-hk-csrf': '1', 'content-type': 'application/octet-stream', 'x-hk-doc-enc': sealed.env }, body: sealed.blob });
+        if (p.ok) n++;
+      } catch (_) {}
+    }
+  } finally { migRun = false; }
+  if (n) window.loadMyDocs();
+}
 window.loadMyDocs = async () => {
   try {
     const r = await fetch('/api/app/me/documents', { credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } });
     if (!r.ok) return;
-    const j = await r.json();
-    MYDOCS.splice(0, MYDOCS.length, ...(j.items || []).map(docOf));
-    if (window.cabSync) window.cabSync();
-    if (window.attDocsSync) window.attDocsSync();
+    const items = (await r.json()).items || [];
+    const st = items.some(x => x.own) ? await e2ee() : 'off';
+    if (st === 'ready') for (const x of items) if (x.enc) { try { x.meta = await window.HKE2EE.docMeta(x.enc); } catch (_) {} }
+    MYDOCS.splice(0, MYDOCS.length, ...items.map(docOf));
+    docSync();
+    docThumbs();
+    if (st === 'ready') docMigrate(items.filter(x => x.own && !x.enc));
   } catch (_) {}
 };
-/* Загрузить файлы в «Мои документы»; возвращает, сколько сохранено. */
+/* Проверка файла на телефоне (сервер содержимое зашифрованного файла не видит): фото, видео, звук, PDF и документы Office. */
+async function docType(f) {
+  const b = new Uint8Array(await f.slice(0, 16).arrayBuffer()), s = (a, z) => String.fromCharCode(...b.slice(a, z)), ext = String(f.name || '').toLowerCase().split('.').pop();
+  if (b.length < 12) return null;
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b[0] === 0x89 && s(1, 4) === 'PNG') return 'image/png';
+  if (s(0, 4) === 'GIF8') return 'image/gif';
+  if (s(0, 4) === 'RIFF' && s(8, 12) === 'WEBP') return 'image/webp';
+  if (s(4, 8) === 'ftyp') { const br = s(8, 12); return /^(heic|heix|mif1|msf1)$/.test(br) ? 'image/heic' : /^M4[AB] /.test(br) ? 'audio/mp4' : br === 'qt  ' ? 'video/quicktime' : 'video/mp4'; }
+  if (s(0, 5) === '%PDF-') return 'application/pdf';
+  if (b[0] === 0x50 && b[1] === 0x4b && ['docx', 'xlsx', 'pptx', 'odt', 'ods'].includes(ext)) return 'application/octet-stream';
+  if (b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0 && ['doc', 'xls', 'ppt'].includes(ext)) return 'application/octet-stream';
+  return null;
+}
+/* Загрузить файлы в «Мои документы»; возвращает, сколько сохранено. Шифруется на телефоне; без ключа на этом
+   устройстве (нужно восстановление) документы не загружаются — иначе они ушли бы на сервер открытыми. */
 window.uploadMyDocs = async (files) => {
   let ok = 0;
+  const st = await e2ee();
+  if (st === 'restore' || st === 'loading' || st === 'error') { toast('Сначала восстановите ключ шифрования в настройках переписки'); return 0; }
   for (const f of files) {
     try {
-      const r = await fetch('/api/app/me/documents?name=' + encodeURIComponent(f.name), { method: 'POST', credentials: 'same-origin', headers: { 'x-hk-csrf': '1', 'content-type': 'application/octet-stream' }, body: f });
+      let r;
+      if (st === 'ready') {
+        const mime = await docType(f);
+        if (!mime || f.size > 15 * 1024 * 1024) continue;
+        const sealed = await window.HKE2EE.sealDoc(new Blob([f], { type: mime }), f.name);
+        r = await fetch('/api/app/me/documents?kind=' + (mime.startsWith('image/') ? 'photo' : 'file'), { method: 'POST', credentials: 'same-origin',
+          headers: { 'x-hk-csrf': '1', 'content-type': 'application/octet-stream', 'x-hk-doc-enc': sealed.env }, body: sealed.blob });
+      } else {   // браузер без WebCrypto — как раньше, открыто
+        r = await fetch('/api/app/me/documents?name=' + encodeURIComponent(f.name), { method: 'POST', credentials: 'same-origin', headers: { 'x-hk-csrf': '1', 'content-type': 'application/octet-stream' }, body: f });
+      }
       if (r.ok) ok++;
     } catch (_) {}
   }
@@ -159,10 +247,11 @@ const gradYear = d => 2026 - d.exp - 2;
 const orgDesc = d => d.bio ? esc(d.bio).replace(/\n/g, '<br>') : `${d.full}${d.city ? ', ' + d.city : ''}. Врачей в HealKap: ${d.staff.length}.${d.address ? ' Адрес: ' + d.address + '.' : ''}`;
 function bioOf(d) {
   // Настоящий врач: только то, что он сам или HealKap указали в профиле — ничего не выдумываем.
-  if (d.uid) { const c = clinicOf(d); return d.bio ? esc(d.bio).replace(/\n/g, '<br>') : `${d.full}, ${d.spec.toLowerCase()}${d.exp ? `, стаж ${d.exp} ${yrs(d.exp)}` : ''}.${c ? ` Место работы: ${c.full}.` : ''} Врач пока не добавил описание.`; }
+  // Место работы показано отдельным блоком под «О себе», здесь его не повторяем.
+  if (d.uid) return d.bio ? esc(d.bio).replace(/\n/g, '<br>') : `${d.full}, ${d.spec.toLowerCase()}${d.exp ? `, стаж ${d.exp} ${yrs(d.exp)}` : ''}. Врач пока не добавил описание.`;
   const f = d.g === 'f', c = clinicOf(d);
   return `${d.full}, ${d.spec.toLowerCase()} с опытом работы ${d.exp} ${yrs(d.exp)}. ${f ? 'Окончила' : 'Окончил'} ${UNI[d.city]} в ${gradYear(d)} году, затем ${f ? 'прошла' : 'прошёл'} клиническую ординатуру по специальности «${FIELD[d.spec]}». ` +
-    `${c ? `Место работы: ${c.full}, ${c.city}.` : d.address ? `Ведёт приём в частном кабинете: ${d.address}.` : 'Ведёт онлайн-консультации.'} ` +
+    `${c ? `Место работы: ${c.full}, ${c.city}.` : d.address ? `Ведёт приём в частном кабинете: ${d.address}.` : 'Ведёт консультации онлайн.'} ` +
     `Регулярно ${f ? 'проходит' : 'проходит'} курсы повышения квалификации и участвует в профильных конференциях. На приёме подробно объясняет диагноз и план лечения, придерживается принципов доказательной медицины.`;
 }
 
@@ -348,6 +437,7 @@ function fillProfile(d) {
 
   // Отзывы — настоящие, прошедшие модерацию: их оставляют пациенты и покупатели по окончании приёма или заказа.
   const rvBox = $id('reviews');
+  const RV_PHOTO = /^\/api\/app\/(profile-media|user-avatar)\/[0-9a-f-]{36}(\?v=\d+)?$/;   // фото автора отзыва: только адреса нашего сервера
   rvBox.innerHTML = d.uid ? '<div class="empty glass"><small>Загружаем отзывы…</small></div>' : '';
   if (d.uid) fetch(`/api/public/profiles/${d.uid}/reviews`).then(r => (r.ok ? r.json() : [])).catch(() => []).then(list => {
     if (curDoc !== d) return;
@@ -361,12 +451,14 @@ function fillProfile(d) {
     rvBox.innerHTML = offBtn + (list.length ? list.map(r => `
     <article class="review glass" data-review="${r.id}">
       <div class="review-head">
-        <span class="ava"><i class="rv-ini">${E((r.author || '?')[0])}</i></span>
+        <span class="ava">${RV_PHOTO.test(r.photo || '') ? `<img src="${r.photo}" alt="" loading="lazy">` : ''}<i class="rv-ini"${RV_PHOTO.test(r.photo || '') ? ' hidden' : ''}>${E((r.author || '?')[0])}</i></span>
         <span class="who"><b>${E(r.author)}</b><small>${r.kind === 'order' ? 'Покупка в маркетплейсе' : r.kind === 'visit' ? 'Приём подтверждён документом' : r.kind === 'appointment' ? (d.org ? 'Визит в медцентр' : 'Приём у врача') : 'Отзыв'}</small></span>
       </div>
       <p>${E(r.body).replace(/\n/g, '<br>')}</p>
       <div class="review-foot"><span>${ago(r.created_at)}</span>${stars(r.rating, 'Оценка:')}</div>
     </article>`).join('') : `<div class="empty glass"><b>Отзывов пока нет</b><small>Отзыв появится после приёма или заказа и проверки модератором</small></div>`);
+    // Фото автора не загрузилось — вместо него первая буква имени.
+    rvBox.querySelectorAll('.review-head .ava img').forEach(img => img.addEventListener('error', () => { img.nextElementSibling.hidden = false; img.remove(); }, { once: true }));
     const ob = $id('rvoOpen'); if (ob) ob.onclick = () => window.hkOfflineReview.open(d);
   });
 
@@ -375,7 +467,7 @@ function fillProfile(d) {
     const sp = [...new Set(d.staff.flatMap(i => specsOf(DOCS[i])))];
     const cRows = [d.phone ? row('phone', 'Номер телефона', d.phone, 'blue', `data-action="call-profile"`) : '', d.hours ? row('clock', 'График работы', d.hours, 'green', `data-info="${d.hours}"`) : '', d.address ? row('pinf', 'Адрес', d.address, 'blue', `data-info="${d.address}"`) : ''].filter(Boolean);
     $id('aboutPanel').innerHTML =
-      psec('О нас', `<p class="desc p-desc frost">${d.id === 10 ? ORG_DESC : orgDesc(d)}</p>`) +
+      psec('О нас', `<p class="desc p-desc frost">${d.id === 10 && !d.uid ? ORG_DESC : orgDesc(d)}</p>`) +
       (cRows.length ? psec('Контакты', pgrp(cRows)) : '') +
       `<div class="org-docs frost">
         <b>Врачи клиники «${d.short}»</b><small>Врачей: <em id="staffCount"></em></small>
@@ -391,9 +483,17 @@ function fillProfile(d) {
         <button class="svc-book glass" data-action="book">Записаться</button>
       </section>`).join('');
   } else {
+    const work = ORGS.filter(c => c.staff.includes(d.id));
     $id('aboutPanel').innerHTML =
-      psec('О себе', `<p class="desc p-desc frost">${d.id === 0 ? DESC : bioOf(d)}</p>`) +
-      psec('Подробнее', pgrp([row('pinf', 'Контакты', 'Телефон, адрес, место работы', '', `data-sheet="contacts"`), row('docs', 'Образование и сертификаты', 'Дипломы и сертификаты', '', `data-sheet="edu"`)]));
+      psec('О себе', `<p class="desc p-desc frost">${d.id === 0 && !d.uid ? DESC : bioOf(d)}</p>`) +
+      // Место работы — клиники, к которым врач привязан; нажатие открывает страницу клиники. Нет привязки — блока нет.
+      (work.length ? psec('Место работы', work.map(c => `<button class="doc glass" data-action="profile" data-doc="${c.id}">
+        <span class="doc-ava">${avaHTML(c)}</span>
+        <span class="doc-info"><b>${c.full} ${badgeOf(c)}</b><small>${subOf(c)}</small>
+          <span class="doc-rate">${c.reviews ? `<em>★ ${c.rating.toFixed(1)}</em> · ${c.reviews.toLocaleString('en-US')} ${revWord(c.reviews)}` : 'Отзывов пока нет'}</span></span>
+        ${icon('chev', 'row-chev')}
+      </button>`).join('')) : '') +
+      psec('Подробнее', pgrp([row('docs', 'Образование и сертификаты', 'Дипломы и сертификаты', '', `data-sheet="edu"`)]));
     $id('servicesPanel').innerHTML = '';
   }
 }
@@ -495,10 +595,13 @@ document.addEventListener('click', e => {
       else show(CAB.includes(current) ? 'settings' : current === 'settings' ? 'feed' : prev);
     }
     if (a === 'book' && curDoc) openBooking({ doc: curDoc, service: act.closest('.svc')?.querySelector('h3')?.textContent });
-    if (a === 'share') {
-      const data = { title: 'HealKap', text: curDoc && current === 'profile' ? curDoc.full : 'HealKap', url: location.href };
+    if (a === 'share' || a === 'share-me') {
+      // Делимся страницей врача или медцентра: healk.site/ник. В мессенджере у ссылки — фото и имя, их подставляет сервер.
+      const d = a === 'share-me' ? myDoc() : current === 'profile' ? curDoc : DOCS[act.closest('article')?.querySelector('[data-doc]')?.dataset.doc];   // карточка поста или врача: его страница
+      const url = d && d.uid && d.nick ? `${location.origin}/${d.nick}` : location.origin + '/';
+      const data = { title: d ? d.full : 'HealKap', url };
       if (navigator.share) navigator.share(data).catch(() => {});
-      else if (navigator.clipboard) navigator.clipboard.writeText(location.href).then(() => toast('Ссылка скопирована'), () => toast('Не удалось скопировать ссылку'));
+      else if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => toast('Ссылка скопирована'), () => toast('Не удалось скопировать ссылку'));
     }
   }
 
@@ -642,6 +745,43 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
   while (wrap.nextElementSibling && wrap.nextElementSibling.matches('.stories,.chips,.search-field,.online-row')) wrap.appendChild(wrap.nextElementSibling);
 });
 
+/* Закреплённая шапка экрана при прокрутке (как в панели): вниз — заголовок и кнопки плавно уходят,
+   вверх или у самого верха — возвращаются. Бегущие капсулы, чипсы и поиск (если они есть на экране) остаются и поднимаются к верху;
+   где их нет, уходит вся шапка. Сдвиг — только transform и прозрачность: список под шапкой не прыгает. */
+(() => {
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;top:0;height:0;padding-top:env(safe-area-inset-top);visibility:hidden;pointer-events:none';
+  document.body.appendChild(probe);
+  const shiftOf = (fh) => {
+    const tb = fh.querySelector(':scope > .topbar');
+    const rest = [...fh.children].find((c) => c !== tb && c.offsetHeight > 0 && c.childElementCount + (c.matches('label') ? 1 : 0) > 0);
+    if (!rest) { fh.classList.add('hk-solo'); return fh.offsetHeight + 24; }
+    fh.classList.remove('hk-solo');
+    return Math.max(0, rest.offsetTop - probe.offsetHeight - 10);
+  };
+  const st = new WeakMap();
+  const upd = (sc) => {
+    const fh = sc.querySelector(':scope > .fixhead'); if (!fh) return;
+    const s = st.get(sc) || { y: 0 }; st.set(sc, s); s.raf = 0;
+    const y = Math.max(0, sc.scrollTop), dy = y - s.y;
+    // hk-stuck — тёмная подложка под шапкой, когда под ней прокрученный список (видна с фото-фоном).
+    // Где капсулы остаются наверху, подложка держится всё время; где уходит вся шапка — только когда она вернулась.
+    if (y < 40) fh.classList.remove('hk-away', 'hk-stuck');
+    else if (dy > 6) { if (!fh.classList.contains('hk-away')) { fh.style.setProperty('--hk-shift', shiftOf(fh) + 'px'); fh.classList.add('hk-away'); if (!fh.classList.contains('hk-solo')) fh.classList.add('hk-stuck'); } }
+    else if (dy < -6) fh.classList.remove('hk-away'), fh.classList.add('hk-stuck');
+    else return;   // движение меньше порога — ждём, пока наберётся
+    s.y = y;
+  };
+  document.querySelectorAll('.screen > .scroll').forEach((sc) => {
+    if (!sc.querySelector(':scope > .fixhead')) return;
+    sc.addEventListener('scroll', () => { const s = st.get(sc) || { y: sc.scrollTop }; st.set(sc, s); if (!s.raf) s.raf = requestAnimationFrame(() => upd(sc)); }, { passive: true });
+  });
+  // На другой экран — шапка снова видна.
+  addEventListener('screen', () => document.querySelectorAll('.fixhead.hk-away').forEach((f) => f.classList.remove('hk-away')));
+  // Вернулись на экран, прокрученный вниз, — подложка на месте.
+  addEventListener('screen', () => document.querySelectorAll('.screen.active > .scroll').forEach((sc) => sc.querySelector(':scope > .fixhead')?.classList.toggle('hk-stuck', sc.scrollTop >= 40)));
+})();
+
 /* свайп от левого края вправо = назад */
 (() => {
   let sx = 0, sy = 0, on = false;
@@ -683,10 +823,14 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
       if (window.scrollY) window.scrollTo(0, 0);
     } else if (ph.classList.contains('kb')) { last = ''; ph.classList.remove('kb'); ph.style.removeProperty('--vvh'); ph.style.removeProperty('--vvt'); }
   };
-  const loop = () => { apply(); raf = requestAnimationFrame(loop); };
-  document.addEventListener('focusin', e => { if (isField(e.target) && !raf) loop(); });
+  // Клавиатура открывается и закрывается не сразу: после фокуса и каждого изменения окна следим за ней покадрово
+  // около секунды, потом цикл останавливается (раньше он шёл всё время, пока поле в фокусе).
+  let until = 0;
+  const loop = () => { apply(); if (performance.now() < until && isField(document.activeElement)) raf = requestAnimationFrame(loop); else raf = 0; };
+  const watch = () => { until = performance.now() + 1200; if (!raf) loop(); };
+  document.addEventListener('focusin', e => { if (isField(e.target)) watch(); });
   document.addEventListener('focusout', () => setTimeout(() => { if (!isField(document.activeElement)) { cancelAnimationFrame(raf); raf = 0; apply(); } }, 200));
-  vv.addEventListener('resize', apply); vv.addEventListener('scroll', apply);
+  vv.addEventListener('resize', () => { apply(); if (isField(document.activeElement)) watch(); }); vv.addEventListener('scroll', apply);
 })();
 
 /* авто-прокрутка капсул справа налево (бесконечная лента) */
@@ -737,7 +881,7 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
     const dt=Math.min(.05,(now-last)/1000);last=now;
     for(const s of st){
       const el=s.el;
-      if(!el.offsetParent||s.busy) continue;
+      if(!el.offsetParent||s.busy||!el.closest('.screen.active')) continue;   // лента на скрытом экране стоит
       if(s.paused){ // во время ручной прокрутки держим бесшовность
         if(s.loop&&el.scrollLeft>=s.loop) el.scrollLeft-=s.loop;
         continue;
@@ -749,9 +893,16 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
       else if(s.pos>=max) s.pos=0;
       el.scrollLeft=s.pos;
     }
+    // Цикл кадров крутится, только пока лента на экране и приложение открыто. Иначе он стоял бы всегда
+    // (60 раз в секунду на любом экране), съедая процессор и батарею. Проверяем раз в полсекунды без кадров.
+    if (document.hidden || !st.some(s => s.el.offsetParent && s.el.closest('.screen.active') && s.el.scrollWidth - s.el.clientWidth > 4)) { running = false; idle(); return; }
     requestAnimationFrame(tick);
   }
-  requestAnimationFrame(tick);
+  let running = false, wait = 0;
+  function idle() { clearTimeout(wait); wait = setTimeout(start, 500); }
+  function start() { if (running) return; if (document.hidden) return idle(); running = true; last = performance.now(); requestAnimationFrame(tick); }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) start(); });
+  start();
 })();
 
 /* ползунок переключателей теперь в slide.js (общий с панелью); здесь только запасная заглушка */
