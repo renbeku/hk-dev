@@ -3,8 +3,9 @@
 
 Отдельная служба healkap-console от root, включена постоянно (решение владельца: консоль нужна,
 когда под рукой нет терминала). Аварийно выключить: healkap-console off, включить снова: healkap-console on.
-Слушает только локальный Unix-сокет. Подключиться может лишь процесс службы API
-(проверка SO_PEERCRED), а API пускает в консоль только владельца после подтверждения ключом (passkey).
+Слушает только локальный Unix-сокет. Подключиться может лишь процесс службы API (проверка SO_PEERCRED).
+API служба не доверяет: новый сеанс открывается только по подписи ключа владельца (passkey, Face ID). Служба сама
+выдаёт одноразовый запрос и сама проверяет подпись по списку ключей /etc/healkap/console-keys.json (только root).
 
 Каждый сеанс — свой bash в своём терминале (pty). Сеанс живёт отдельно от подключения:
 если API перезапустится (например, во время `bash install.sh`, запущенного из этой же консоли),
@@ -13,7 +14,8 @@
 или через 10 минут, если к нему никто не подключён.
 
 Протокол кадров: 1 байт типа + 4 байта длины (big-endian) + данные.
-  o — открыть сеанс {"cols","rows"}          → s {"token"}, затем d/x
+  c — запрос для подписи ключом                → c {"challenge"} (одноразовый, действует 2 минуты)
+  o — открыть сеанс {"cols","rows","response"} → s {"token"}, затем d/x (response — подпись этого запроса)
   a — подключиться к сеансу {"token","offset"} → s {"token","offset"}, затем d/x
   i — ввод: 32 символа токена + байты
   r — размер {"token","cols","rows"}
@@ -23,7 +25,7 @@
   g — скачать файл {"token","path"}                → h {"size","name"}, куски G, конец g
   b — резервные копии {"op":list|run|get,"name"}   → b JSON (get: как g, только из папки копий)
 """
-import asyncio, fcntl, json, os, pty, pwd, grp, re, secrets, shutil, signal, socket, stat, struct, sys, tempfile, termios, time
+import asyncio, base64, fcntl, json, os, pty, pwd, grp, re, secrets, shutil, signal, socket, stat, struct, sys, tempfile, termios, time
 
 SOCK = os.environ.get('HK_CONSOLE_SOCKET', '/run/healkap-console/console.sock')
 ALLOW_USER = os.environ.get('HK_CONSOLE_ALLOW_USER', 'healkap')
@@ -39,9 +41,16 @@ S3_CMD = os.environ.get('HK_CONSOLE_S3_CMD', '/usr/local/bin/healkap-s3')   # li
 ROLLBACK_CMD = (os.environ.get('HK_CONSOLE_ROLLBACK_CMD') or
                 'systemd-run --unit=healkap-rollback --collect --no-block --quiet bash ' + os.path.join(CWD, 'scripts/rollback.sh')).split()
 KEY_DIR = os.environ.get('HK_CONSOLE_KEY_DIR', '/run')   # ключ — только в памяти (tmpfs), 600, стирается сразу после расшифровки
+TRUST_FILE = os.environ.get('HK_CONSOLE_KEYS', '/etc/healkap/console-keys.json')   # пишет только root: healkap-console trust
+NODE = os.environ.get('HK_CONSOLE_NODE', 'node')
+VERIFY_JS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'console-verify.js')
+CHALLENGE_TTL = int(os.environ.get('HK_CONSOLE_CHALLENGE_TTL', '120'))
+# По этому началу панель отличает запрос консоли от обычного входа: взломанный API не сможет выдать одно за другое.
+CHALLENGE_PREFIX = b'hk-console-v1|'
 READ_MAX = 2 * 1024 * 1024        # открыть в редакторе
 BUF = 512 * 1024   # сколько последнего вывода хранится для переподключения
 sessions = {}
+challenges = {}   # выданные и ещё не использованные запросы: challenge -> до какого времени действует
 ended = {}   # завершённые сеансы ещё 2 минуты отдают остаток вывода и код выхода при переподключении
 
 
@@ -156,7 +165,7 @@ class Session:
                 pass
 
 
-# ---- Файлы (кнопка-папка в консоли). Только при открытом сеансе консоли: значит, владелец уже подтвердил вход ключом. ----
+# ---- Файлы (кнопка-папка в консоли). Только при открытом сеансе консоли: значит, служба уже проверила ключ владельца. ----
 class FsError(Exception):
     pass
 
@@ -380,6 +389,67 @@ async def rollback(name, key):
     return {'ok': True, 'name': name}
 
 
+# ---- Подтверждение ключом: служба проверяет его сама, без участия API. ----
+class KeyRefused(Exception):
+    pass
+
+
+def b64u(b):
+    return base64.urlsafe_b64encode(b).rstrip(b'=').decode()
+
+
+def new_challenge():
+    now = time.monotonic()
+    for c, until in list(challenges.items()):
+        if until < now:
+            challenges.pop(c, None)
+    while len(challenges) >= 20:
+        challenges.pop(next(iter(challenges)))
+    c = b64u(CHALLENGE_PREFIX + secrets.token_bytes(32))
+    challenges[c] = now + CHALLENGE_TTL
+    return c
+
+
+async def check_key(resp):
+    """Подпись ключа владельца под одноразовым запросом этой службы. Любая неясность — отказ."""
+    if not isinstance(resp, dict) or not isinstance(resp.get('response'), dict):
+        raise KeyRefused('key_required')
+    try:
+        raw = str(resp['response'].get('clientDataJSON') or '')
+        challenge = json.loads(base64.urlsafe_b64decode(raw + '=' * (-len(raw) % 4)))['challenge']
+        until = challenges.pop(challenge, None)   # одноразовый: сгорает и при неудаче
+    except (ValueError, KeyError, TypeError):
+        raise KeyRefused('key_failed')
+    if until is None or until < time.monotonic():
+        raise KeyRefused('challenge_expired')
+    try:
+        with open(TRUST_FILE) as f:
+            trust = json.load(f)
+        keys = {k['id']: k['publicKey'] for k in trust['keys']}
+        origin, rp = trust['origin'], trust['rpId']
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        print(f'healkap-console: список ключей не прочитан: {e}', file=sys.stderr, flush=True)
+        raise KeyRefused('no_keys')
+    if not keys:
+        raise KeyRefused('no_keys')
+    pub = keys.get(str(resp.get('id')))
+    if not pub:
+        raise KeyRefused('key_untrusted')
+    data = json.dumps({'response': resp, 'challenge': challenge, 'origin': origin, 'rpId': rp, 'publicKey': pub}).encode()
+    try:
+        p = await asyncio.create_subprocess_exec(NODE, VERIFY_JS, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.DEVNULL)
+    except OSError as e:
+        print(f'healkap-console: проверка ключа не запустилась: {e}', file=sys.stderr, flush=True)
+        raise KeyRefused('key_failed')
+    try:
+        await asyncio.wait_for(p.communicate(data), 15)
+    except asyncio.TimeoutError:
+        p.kill()
+        raise KeyRefused('key_failed')
+    if p.returncode != 0:
+        raise KeyRefused('key_failed')
+
+
 def peer_uid(writer):
     sock = writer.get_extra_info('socket')
     return struct.unpack('3i', sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize('3i')))[1]
@@ -400,10 +470,16 @@ async def handle(reader, writer):
             if n > 8 * 1024 * 1024:
                 return
             body = await reader.readexactly(n) if n else b''
-            if k == 'o':
+            if k == 'c':
+                writer.write(jframe('c', {'challenge': new_challenge()}))
+            elif k == 'o':
+                o = json.loads(body)
+                try:
+                    await check_key(o.get('response') if isinstance(o, dict) else None)
+                except KeyRefused as e:
+                    writer.write(jframe('x', {'error': str(e)})); return
                 if len(sessions) >= MAX_SESSIONS:
                     writer.write(jframe('x', {'error': 'too_many'})); return
-                o = json.loads(body)
                 mine = Session(o.get('cols', 80), o.get('rows', 24)); mine.attach(writer, 0)
             elif k == 'a':
                 o = json.loads(body); t = str(o.get('token')); s = sessions.get(t)

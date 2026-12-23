@@ -11,7 +11,7 @@ node src/cli.js gen-keys      # ключи шифрования и HMAC для .
 set -a; . ./.env; set +a
 npm run migrate               # схема БД
 npm start                     # API на 127.0.0.1:3100
-npm test                      # 151 тест; нужна БД hk_test, см. test/helpers.js
+npm test                      # 153 теста; нужна БД hk_test, см. test/helpers.js
 ```
 
 Те же тесты запускаются в GitHub Actions при каждом пуше и пул-реквесте (`.github/workflows/ci.yml`, PostgreSQL 16).

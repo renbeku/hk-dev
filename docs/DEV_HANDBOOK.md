@@ -20,7 +20,7 @@
                     ├─ /garant/        панель суперадмина
                     ├─ /master/        панель админов
                     └─ /api/ ──► Node.js (Fastify) ──► PostgreSQL
-                                   ├─► healkap-console (Unix-сокет, консоль сервера, включена всегда)
+                                   ├─► healkap-console (Unix-сокет, консоль сервера, включена всегда, сама проверяет ключ владельца)
                                    └─► coturn (TURN для звонков)
 ```
 Фронтенд без сборщика: чистый JS и CSS. Единственный шаг сборки: `python3 build.py` для CSS приложения. Backend: Node.js 22+, Fastify 5, `pg`, `@simplewebauthn/server`, `qrcode`. Полный контекст проекта: [PROJECT_CONTEXT.md](../PROJECT_CONTEXT.md).
@@ -126,7 +126,7 @@ docs/, server/docs/                         документация
 | `src/crypto.js` | гибридное шифрование X25519 + HKDF + AES-256-GCM, хеши, HMAC |
 | `src/guards.js` | сеанс, роль, право, step-up, «охлаждение» |
 | `src/lib.js` | `audit` (журнал), `tx` (транзакции), сеансы, `HttpError` |
-| `src/cli.js` | `gen-keys`, `migrate`, `owner-init`, `recovery-start`, `recovery-complete` |
+| `src/cli.js` | `gen-keys`, `migrate`, `owner-init`, `recovery-start`, `recovery-complete`, `console-keys` |
 | `src/routes/*.js` | маршруты; префиксы заданы в `src/app.js` |
 
 Группы маршрутов (`server/src/routes/`): `panel-auth` (passkey, сеансы), `admins`, `staff` (чат команды, зарплаты), `moderation`, `billing`, `platform` (настройки платформы), `profiles` (страницы профилей и врачи медцентра), `hk-messages`, `hk-social`, `hk-calls` (сообщения, лента и звонки от HealKap), `ops` (аккаунты, роли, записи, тарифы, лицензии, статистика, аварийный доступ), `misc` (главная, журнал, удаление), `monitor`, `security-log`, `console` (консоль и резервные копии), `catalog`, `public` (публичное, вход и регистрация в приложении), `chats`, `chat-calls`, `schedule`, `reviews`, `workplaces`, `market`, `notifications`, `profile-changes`, `my-docs`, `diplomas`, `app-avatar`, `panel-avatar`.
@@ -175,7 +175,7 @@ sudo -u postgres psql -c "CREATE ROLE hk LOGIN SUPERUSER PASSWORD 'hk_test'; CRE
 ```bash
 npm test
 ```
-Ожидается 151 пройденный тест (`server/test/*.test.js`). Если PostgreSQL остановлен (`ECONNREFUSED`): `service postgresql start`. Для ручного запуска: `cp .env.example .env`, `node src/cli.js gen-keys`, подставьте значения в `.env`, затем `set -a; . ./.env; set +a; npm run migrate; npm start`.
+Ожидается 153 пройденных теста (`server/test/*.test.js`). Если PostgreSQL остановлен (`ECONNREFUSED`): `service postgresql start`. Для ручного запуска: `cp .env.example .env`, `node src/cli.js gen-keys`, подставьте значения в `.env`, затем `set -a; . ./.env; set +a; npm run migrate; npm start`.
 
 ## 9. Перенос на другой сервер
 Что нужно перенести: база, `/etc/healkap/healkap.env`, приватный ключ шифрования (отдельно и безопасно). Код берётся из GitHub.
@@ -211,7 +211,7 @@ HK_DOMAIN=тот-же-домен HK_EMAIL=ваша@почта bash install.sh
 | Перезапуск | `systemctl restart healkap-api` |
 | Проверка nginx | `nginx -t && systemctl reload nginx` |
 | Резервная копия | `bash /opt/healkap/scripts/backup.sh` (ночью сама по таймеру `healkap-backup.timer`; копию уносить с сервера) |
-| Консоль сервера в панели | включена всегда; `healkap-console off` / `on` / `restart` / `status` |
+| Консоль сервера в панели | включена всегда; `healkap-console off` / `on` / `restart` / `status`; ключи владельца: `keys` / `trust` |
 | Проверка API | `curl https://домен/api/health` |
 
 ## 11. Что ещё не сделано
