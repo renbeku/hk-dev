@@ -491,7 +491,7 @@ const ICONS = {
   up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', left: 'M19 12H5M11 6l-6 6 6 6', right: 'M5 12h14M13 6l6 6-6 6', tab: 'M4 12h14M13 7l5 5-5 5M20 6v12',
   folder: 'M3 7h6l2 2h10v10H3z', file: 'M6 3h8l4 4v14H6zM14 3v4h4', folderPlus: 'M3 7h6l2 2h10v10H3zM12 11.5v5M9.5 14h5', filePlus: 'M6 3h8l4 4v14H6zM14 3v4h4M12 11v6M9 14h6',
   refresh: 'M20 11a8 8 0 10-2.3 5.7M20 5v6h-6', more: 'M5 12h.01M12 12h.01M19 12h.01', save: 'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6', download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
-  edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4', back: 'M15 5l-7 7 7 7', clip: 'M19.5 11.5l-7.6 7.6a4.6 4.6 0 01-6.5-6.5l8-8a3.1 3.1 0 014.4 4.4l-7.9 7.9a1.5 1.5 0 01-2.2-2.2l7.2-7.2', compose: 'M12.5 5H7a2.5 2.5 0 00-2.5 2.5V17A2.5 2.5 0 007 19.5h9.5A2.5 2.5 0 0019 17v-5.5M9.5 14.5l.6-2.8 8.2-8.2 2.2 2.2-8.2 8.2z', rename: 'M4 7h9M4 12h6M4 17h9M15 20l1-4 5-5 3 3-5 5z',
+  edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4', checks: 'M3 6.5l2 2 3.5-4M12 7h9M5.7 19.5a2.3 2.3 0 100-4.6 2.3 2.3 0 000 4.6zM12 17.2h9', back: 'M15 5l-7 7 7 7', pen: 'M12 21a9 9 0 100-18 9 9 0 000 18zM8.5 18.5l2-8L12 6l1.5 4.5 2 8M10 13h4', undo: 'M8 5L4 9l4 4M4 9h10a5.5 5.5 0 010 11H9', clip: 'M19.5 11.5l-7.6 7.6a4.6 4.6 0 01-6.5-6.5l8-8a3.1 3.1 0 014.4 4.4l-7.9 7.9a1.5 1.5 0 01-2.2-2.2l7.2-7.2', compose: 'M12.5 5H7a2.5 2.5 0 00-2.5 2.5V17A2.5 2.5 0 007 19.5h9.5A2.5 2.5 0 0019 17v-5.5M9.5 14.5l.6-2.8 8.2-8.2 2.2 2.2-8.2 8.2z', rename: 'M4 7h9M4 12h6M4 17h9M15 20l1-4 5-5 3 3-5 5z',
   enter: 'M20 5v7H6M10 8l-4 4 4 4', paste: 'M9 4h6v3H9zM7 6H5v15h14V6h-2', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', hist: 'M12 7v5l3 2M4 12a8 8 0 108-8 8 8 0 00-7 4M4 4v4h4', x: 'M6 6l12 12M18 6L6 18',
   msg: 'M4 5h16v11H9l-5 4V5z', phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z',
   video: 'M3 7h12v10H3zM15 11l6-4v10l-6-4', feed: 'M4 4h16v8H4zM4 16h16M4 20h10', heart: 'M12 20s-8-4.9-8-10.6A4.4 4.4 0 0112 6.6a4.4 4.4 0 018 2.8C20 15.1 12 20 12 20z',
@@ -584,7 +584,7 @@ window.addEventListener('popstate', (e) => { if (!state.me) return; depth = Math
   let sx = 0, sy = 0, t0 = 0, ok = false;
   document.addEventListener('touchstart', (e) => {
     const t = e.touches[0]; sx = t.clientX; sy = t.clientY; t0 = Date.now();
-    ok = e.touches.length === 1 && !e.target.closest('.tabsub, .tablewrap, input, textarea, select, pre, .term');
+    ok = e.touches.length === 1 && !e.target.closest('.tabsub, .tablewrap, input, textarea, select, pre, .term, .nt-draw');
   }, { passive: true });
   document.addEventListener('touchend', (e) => {
     if (!ok) return; ok = false;
@@ -2105,16 +2105,17 @@ function noteUpload(noteId, file, onProgress) {
     x.send(file);
   });
 }
-function noteViewer(f) {
+// onDelete — удалить файл прямо из просмотра (в самой заметке фото без кнопок, как на iPhone).
+function noteViewer(f, onDelete) {
   return modal((close) => [h('div', { class: 'nt-view' }, f.kind === 'video' ? h('video', { src: noteFileUrl(f), controls: true, playsinline: true, autoplay: true }) : h('img', { src: noteFileUrl(f), alt: '' })),
-    h('div', { class: 'row' }, h('a', { class: 'btn', href: noteFileUrl(f), download: f.name }, 'Скачать'), h('button', { class: 'btn primary', onclick: () => close(null) }, 'Закрыть'))]);
+    h('div', { class: 'row' }, h('a', { class: 'btn', href: noteFileUrl(f), download: f.name }, 'Скачать'), onDelete ? h('button', { class: 'btn danger', onclick: () => { close(null); onDelete(f); } }, 'Удалить') : null, h('button', { class: 'btn primary', onclick: () => close(null) }, 'Закрыть'))]);
 }
 function noteFileNode(f, onDelete) {
   const del = onDelete ? h('button', { class: 'nt-del', 'aria-label': 'Удалить файл', title: 'Удалить файл', onclick: (e) => { e.stopPropagation(); onDelete(f); } }, icon('trash', 16)) : null;
   if (f.kind === 'image' || f.kind === 'video') {
-    return h('button', { class: 'nt-tile', type: 'button', onclick: () => noteViewer(f) },
+    return h('button', { class: 'nt-tile', type: 'button', onclick: () => noteViewer(f, onDelete) },
       f.kind === 'image' ? h('img', { src: noteFileUrl(f), alt: '', loading: 'lazy' }) : h('video', { src: noteFileUrl(f) + '#t=0.1', preload: 'metadata', muted: true, playsinline: true }),
-      f.kind === 'video' ? h('span', { class: 'nt-play' }, icon('video', 18)) : null, del);
+      f.kind === 'video' ? h('span', { class: 'nt-play' }, icon('video', 18)) : null);
   }
   return h('div', { class: 'att nt-doc' }, h('span', { class: 'att-ico' }, icon(f.kind === 'audio' ? 'msg' : 'file', 20)),
     h('div', { class: 'att-t' }, h('b', { 'data-no-i18n': '' }, f.name), h('small', {}, `${KIND_RU[f.kind] || 'Файл'} · ${fmtSize(f.size)}`),
@@ -2147,16 +2148,77 @@ function noteSave(n, force = false) {
 const noteTidy = async (n) => { if (n.id && !n.removed && !n.busy && !n.files.length && !n.title.trim() && !n.body.trim()) { n.removed = true; await api('DELETE', `/notes/${n.id}`).catch(() => {}); } };
 const noteBack = () => (depth > 0 ? history.back() : go('notes'));
 
+// Рисунок пальцем или пером: чёрный лист на весь экран, четыре цвета, отмена штриха. «Готово» отдаёт PNG, он ложится в заметку как фото.
+function noteDraw(done) {
+  const cv = h('canvas', { class: 'nt-cv' }), g = cv.getContext('2d'), strokes = [], COLORS = ['#ffffff', '#0D8AF7', '#27EC43', '#E70D0D'];
+  let color = COLORS[0], cur = null;
+  const line = (c, st) => {
+    c.strokeStyle = c.fillStyle = st.color; c.lineWidth = 4; c.lineCap = c.lineJoin = 'round'; const p = st.pts;
+    c.beginPath(); c.moveTo(p[0][0], p[0][1]);
+    if (p.length === 1) { c.arc(p[0][0], p[0][1], 2, 0, 7); c.fill(); return; }
+    for (let i = 1; i < p.length - 1; i++) c.quadraticCurveTo(p[i][0], p[i][1], (p[i][0] + p[i + 1][0]) / 2, (p[i][1] + p[i + 1][1]) / 2);
+    c.lineTo(p[p.length - 1][0], p[p.length - 1][1]); c.stroke();
+  };
+  const paint = () => {
+    const d = window.devicePixelRatio || 1, w = window.innerWidth, H = window.innerHeight;
+    if (cv.width !== Math.round(w * d) || cv.height !== Math.round(H * d)) { cv.width = Math.round(w * d); cv.height = Math.round(H * d); }
+    g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, H); strokes.forEach((st) => line(g, st));
+  };
+  const at = (e) => [e.clientX, e.clientY];
+  cv.addEventListener('pointerdown', (e) => { if (cur) return; e.preventDefault(); cv.setPointerCapture(e.pointerId); cur = { id: e.pointerId, color, pts: [at(e)] }; strokes.push(cur); paint(); });
+  cv.addEventListener('pointermove', (e) => { if (cur?.id !== e.pointerId) return; for (const x of (e.getCoalescedEvents?.() || [])) cur.pts.push(at(x)); cur.pts.push(at(e)); paint(); });
+  const end = (e) => { if (cur?.id === e.pointerId) cur = null; };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  const close = (f) => { wrap.remove(); done(f); };
+  const cancel = async () => { if (strokes.length && !await confirmModal('Удалить рисунок?', 'Рисунок не сохранится в заметке.', 'Удалить', true).catch(() => false)) return; close(null); };
+  const save = () => {
+    if (!strokes.length) return close(null);
+    // В заметку идёт только нарисованное, с небольшими полями.
+    const xs = strokes.flatMap((x) => x.pts.map((p) => p[0])), ys = strokes.flatMap((x) => x.pts.map((p) => p[1])), P = 24, k = 2;
+    const x0 = Math.min(...xs) - P, y0 = Math.min(...ys) - P, w = Math.max(...xs) + P - x0, H = Math.max(...ys) + P - y0;
+    const out = document.createElement('canvas'); out.width = Math.round(w * k); out.height = Math.round(H * k); const c = out.getContext('2d');
+    c.fillStyle = '#000'; c.fillRect(0, 0, out.width, out.height); c.setTransform(k, 0, 0, k, -x0 * k, -y0 * k); strokes.forEach((st) => line(c, st));
+    out.toBlob((b) => (b ? close(new File([b], 'Рисунок.png', { type: 'image/png' })) : toast('Не удалось сохранить рисунок')), 'image/png');
+  };
+  const cap = (ic, label, fn) => h('button', { class: 'nt-cap', type: 'button', title: label, 'aria-label': label, onclick: fn }, icon(ic, 24));
+  const dots = COLORS.map((c, i) => h('button', { type: 'button', class: i ? '' : 'on', 'aria-label': 'Цвет', onclick: (e) => { color = c; dots.forEach((x) => x.classList.toggle('on', x === e.currentTarget)); } }, h('i', { style: 'background:' + c })));
+  const wrap = h('div', { class: 'nt-draw' }, cv, h('div', { class: 'nt-draw-top' }, cap('x', 'Отмена', cancel), h('button', { class: 'btn primary', type: 'button', onclick: save }, 'Готово')),
+    h('div', { class: 'nt-draw-bot' }, h('div', { class: 'nt-cap nt-dots' }, dots), cap('undo', 'Отменить штрих', () => { strokes.pop(); paint(); })));
+  const fit = () => (wrap.isConnected ? paint() : window.removeEventListener('resize', fit)); window.addEventListener('resize', fit);
+  document.activeElement?.blur(); document.body.append(wrap); paint();
+  return wrap;
+}
+
 async function pgNote(el) {
   if (!noteCur || noteCur.removed) { noteCur = { id: null, title: '', body: '', files: [], saved: { title: '', body: '' }, busy: 0 }; }
   const n = noteCur;
   const title = h('input', { type: 'text', maxlength: 200, placeholder: 'Заголовок', value: n.title, class: 'nt-title', enterkeyhint: 'next' });
-  const body = h('textarea', { rows: 7, maxlength: 100000, placeholder: 'Текст заметки', class: 'nt-body' });
+  const body = h('textarea', { rows: 1, maxlength: 100000, placeholder: 'Текст заметки', class: 'nt-body' });
   body.value = n.body;
   const grow = () => { const y = window.scrollY; body.style.height = 'auto'; body.style.height = body.scrollHeight + 'px'; if (window.scrollY !== y) window.scrollTo(0, y); };   // поле растёт вместе с текстом, листается страница
   let timer = 0;
   const typed = () => { n.title = title.value; n.body = body.value; clearTimeout(timer); timer = setTimeout(() => noteSave(n).catch(() => {}), 1000); };
   title.addEventListener('input', typed); body.addEventListener('input', () => { grow(); typed(); });
+  // Список задач: обычные строки со знаком в начале, поэтому хранятся в тексте заметки. Кнопка ставит, отмечает и убирает знак.
+  const lineAt = (pos) => { const a = body.value.lastIndexOf('\n', pos - 1) + 1, e = body.value.indexOf('\n', pos); return [a, e < 0 ? body.value.length : e]; };
+  const setMark = (a, from, to, pos) => { body.setRangeText(to, a, a + from.length); const p = Math.max(a, pos + to.length - from.length); body.setSelectionRange(p, p); grow(); typed(); };
+  const markOf = (a) => (/^[○✓] /.exec(body.value.slice(a, a + 2)) || [''])[0];
+  const task = () => {
+    if (document.activeElement !== body) { body.focus(); body.setSelectionRange(body.value.length, body.value.length); }
+    const pos = body.selectionStart, [a] = lineAt(pos), m = markOf(a);
+    setMark(a, m, m === '' ? '○ ' : m === '○ ' ? '✓ ' : '', pos);
+  };
+  body.addEventListener('click', () => {   // касание самого знака отмечает задачу
+    const pos = body.selectionStart; if (pos !== body.selectionEnd) return;
+    const [a] = lineAt(pos), m = markOf(a); if (m && pos - a <= 1) { setMark(a, m, m === '○ ' ? '✓ ' : '○ ', a + 2); hap('success'); }
+  });
+  body.addEventListener('keydown', (e) => {   // Enter продолжает список, на пустой задаче заканчивает его
+    if (e.key !== 'Enter' || e.isComposing || e.shiftKey || body.selectionStart !== body.selectionEnd) return;
+    const pos = body.selectionStart, [a, end] = lineAt(pos), m = markOf(a); if (!m || pos < a + 2) return;
+    e.preventDefault();
+    if (end === a + 2) return setMark(a, m, '', pos);
+    body.setRangeText('\n○ ', pos, pos, 'end'); grow(); typed();
+  });
   title.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); body.focus(); } });
   const box = h('div', { class: 'nt-files' }), prog = h('div', { class: 'att-list' });
   const delFile = async (f) => {
@@ -2166,8 +2228,8 @@ async function pgNote(el) {
   };
   const draw = () => { box.replaceChildren(...noteMedia(n.files, delFile).filter(Boolean)); grow(); };   // с файлами поле короче: они сразу под текстом
   const inp = h('input', { type: 'file', multiple: true, style: 'display:none' });
-  inp.addEventListener('change', async () => {
-    const files = [...inp.files]; inp.value = '';
+  inp.addEventListener('change', () => { const files = [...inp.files]; inp.value = ''; addFiles(files); });
+  const addFiles = async (files) => {
     n.busy++;
     for (const f of files) {
       if (n.removed) break;
@@ -2184,7 +2246,7 @@ async function pgNote(el) {
     n.busy--;
     // Со страницы уже ушли, а файл догрузился: список показывает его сразу.
     if (!el.isConnected) { await noteTidy(n); if (state.page === 'notes') render(); }
-  });
+  };
   const remove = async () => {
     if (!await confirmModal('Удалить заметку?', 'Заметка и все её файлы будут удалены без возможности восстановления.', 'Удалить', true).catch(() => false)) return;
     clearTimeout(timer); await noteChain;
@@ -2196,14 +2258,44 @@ async function pgNote(el) {
     if (await act(() => noteSave(n)) === null) return;   // не сохранилось (нет связи): остаёмся на странице, текст цел
     noteBack();
   };
-  const btn = (ic, label, onclick) => h('button', { class: 'top-btn', type: 'button', title: label, 'aria-label': label, onclick }, icon(ic, 22));
-  document.querySelector('header.nt-top')?.replaceChildren(btn('back', 'Назад', done),
-    h('div', { class: 'nt-acts' }, btn('clip', 'Добавить фото, видео или документ', () => inp.click()), btn('trash', 'Удалить заметку', remove), h('button', { class: 'btn primary nt-done', type: 'button', onclick: done }, 'Готово')));
-  el.append(h('div', { class: 'card nt-page' }, h('div', { class: 'nt-secure' }, icon('lock', 15), h('span', {}, 'Зашифровано HealKap Secure')), title, body, box, prog, inp));
+  const text = () => [title.value.trim(), body.value.trim()].filter(Boolean).join('\n\n');
+  const copy = () => act(() => navigator.clipboard.writeText(text()), 'Скопировано');
+  const share = async () => {
+    if (!text()) return toast('Заметка пустая');
+    if (!navigator.share) return copy();
+    try { await navigator.share({ text: text() }); } catch {}   // закрыли окно «Поделиться»
+  };
+  // «Ещё»: меню под кнопкой, как на iPhone; касание мимо закрывает.
+  let menu = null; const closeMenu = () => { menu?.remove(); menu = null; };
+  const more = () => {
+    const it = (ic, label, fn, cls = '') => h('button', { type: 'button', class: cls, onclick: () => { closeMenu(); fn(); } }, icon(ic, 22), h('span', {}, label));
+    menu = h('div', { class: 'nt-menu-bg', onclick: (e) => { if (e.target === menu) closeMenu(); } }, h('div', { class: 'nt-menu', role: 'menu' },
+      it('copy', 'Скопировать текст', () => (text() ? copy() : toast('Заметка пустая'))), it('clip', 'Прикрепить файл', () => inp.click()), it('trash', 'Удалить заметку', remove, 'red')));
+    const r = document.querySelector('header.nt-top').getBoundingClientRect(); menu.firstChild.style.top = r.bottom + 'px'; menu.firstChild.style.right = Math.max(16, window.innerWidth - r.right + 4) + 'px';
+    document.body.append(menu);
+  };
+  let pad = null;
+  const draws = () => { if (!pad) pad = noteDraw((f) => { pad = null; if (f) addFiles([f]); }); };
+  const btn = (ic, label, onclick, cls = '') => h('button', { class: cls, type: 'button', title: label, 'aria-label': label, onclick }, icon(ic, 24));
+  document.querySelector('header.nt-top')?.replaceChildren(btn('back', 'Назад', done, 'nt-cap'),
+    h('div', { class: 'nt-cap' }, btn('share', 'Поделиться', share), btn('more', 'Ещё', more, 'nt-more')));
+  // Нижняя панель: нажатие не забирает фокус у текста, клавиатура остаётся открытой.
+  const tools = h('div', { class: 'nt-tools' }, h('div', { class: 'nt-cap' }, btn('checks', 'Список задач', task), btn('clip', 'Добавить фото, видео или документ', () => inp.click()), btn('pen', 'Рисунок', draws)),
+    btn('compose', 'Новая заметка', () => { const v = noteView; noteOpen(null); noteView = v; }, 'nt-cap'));
+  tools.addEventListener('mousedown', (e) => e.preventDefault());
+  const when = h('span', { 'data-no-i18n': '' }, new Date(n.updatedAt || Date.now()).toLocaleString(LOC, { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }));
+  const sheet = h('div', { class: 'nt-page' }, h('div', { class: 'nt-date' }, when), title, body, box, prog, inp);
+  sheet.addEventListener('click', (e) => { if (e.target === sheet) { body.focus(); body.setSelectionRange(body.value.length, body.value.length); } });   // касание пустого места под текстом
+  el.append(sheet, tools);
+  // Клавиатура iPhone закрывает низ страницы: панель поднимается над ней.
+  const vv = window.visualViewport, lift = () => { const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); tools.style.transform = kb > 80 ? `translateY(${-kb}px)` : ''; };
+  vv?.addEventListener('resize', lift); vv?.addEventListener('scroll', lift);
   draw();
   const hidden = () => { if (document.hidden) { clearTimeout(timer); noteSave(n).catch(() => {}); } };   // приложение свернули
   document.addEventListener('visibilitychange', hidden); window.addEventListener('resize', grow);
   noteOnLeave = () => {
+    closeMenu(); pad?.remove(); pad = null;
+    vv?.removeEventListener('resize', lift); vv?.removeEventListener('scroll', lift);
     clearTimeout(timer); document.removeEventListener('visibilitychange', hidden); window.removeEventListener('resize', grow);
     if (n.removed) return;
     const p = noteSave(n).then(() => noteTidy(n));

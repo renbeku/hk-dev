@@ -1305,14 +1305,50 @@ html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) .nt-b
 html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) .nt-bar input[type=search] { height:50px; min-height:50px; margin:0; }
 html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) .nt-bar .nt-new { width:50px; height:50px; min-width:50px; min-height:50px; margin:0; padding:0; }
 html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) :is(input.nt-title, textarea.nt-body) { border:0; border-radius:0; padding:0; margin:0; box-shadow:none; background:transparent !important; }
-html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) input.nt-title { min-height:0; height:36px; font-size:26px; font-weight:700; margin-bottom:12px; text-overflow:ellipsis; }
-html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) textarea.nt-body { min-height:45dvh; font-size:17px; line-height:1.5; resize:none; overflow:hidden; }
-/* Открытая заметка — отдельная страница: слева «назад», справа скрепка, корзина и «Готово». Шапка не прячется при прокрутке. */
+html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) input.nt-title { min-height:0; height:36px; font-size:28px; font-weight:700; margin-bottom:6px; text-overflow:ellipsis; }
+html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) textarea.nt-body { min-height:27px; font-size:17px; line-height:1.5; resize:none; overflow:hidden; }
+/* Открытая заметка по образцу «Заметок» iPhone: чёрный фон без фото, сверху «назад» и капсула «поделиться, ещё», дата по центру,
+   заголовок, текст и фото на всю ширину; снизу капсула инструментов и круглая кнопка новой заметки вместо нижнего меню. */
+html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) body:has(.nt-top)::before { display:none; }
 html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) header.nt-top { display:flex; align-items:center; justify-content:space-between; }
 html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) header.nt-top.hk-away { opacity:1; transform:none; pointer-events:auto; }
 html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) header.nt-top.hk-away::after { opacity:1; }
-.nt-acts { display:flex; align-items:center; gap:10px; }
-html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) .nt-done { width:auto; min-height:46px; margin:0; padding:0 20px; }
-html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) .nt-page { padding:20px; margin:0; }
-@media (max-width:859px) { .nt-acts { gap:8px; } html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) .nt-done { min-height:40px; padding:0 18px; } }
-html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) .nt-page:has(.nt-files > *) textarea.nt-body { min-height:120px; }   /* файлы сразу под коротким текстом */
+.nt-cap { display:flex; align-items:center; justify-content:center; height:46px; min-width:46px; padding:0; border-radius:999px; border:1px solid transparent; color:#fff; flex:none;
+  background:linear-gradient(rgb(28,28,30), rgb(28,28,30)) padding-box, var(--g-rim) border-box; }
+.nt-cap > button { display:flex; align-items:center; justify-content:center; width:52px; height:44px; padding:0; border:0; background:none; color:#fff; border-radius:999px; }
+button.nt-cap:active, .nt-cap > button:active { opacity:.6; }
+.nt-cap .ico { fill:none; stroke:#fff; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) main:has(> .nt-page) { display:flex; flex-direction:column; padding:4px 28px 0; }
+.shell:has(.nt-page) > .col { display:flex; flex-direction:column; flex:1; padding-bottom:0; }
+.nt-page { flex:1; cursor:text; padding-bottom:20px; }
+.nt-date { display:flex; align-items:center; justify-content:center; gap:6px; color:var(--muted); font-size:14px; margin-bottom:10px; cursor:default; }
+.nt-tools { position:sticky; bottom:max(16px, env(safe-area-inset-bottom)); z-index:7; display:flex; justify-content:space-between; margin-bottom:max(16px, env(safe-area-inset-bottom)); pointer-events:none; }
+.nt-tools > * { pointer-events:auto; }
+.nt-page .nt-grid { grid-template-columns:1fr; gap:10px; }
+.nt-page .nt-tile { aspect-ratio:auto; width:100%; min-height:80px; border-radius:0; }
+.nt-page :is(.nt-tile img, .nt-tile video) { height:auto; max-height:none; }
+@media (max-width:859px) and (not ((orientation:landscape) and (max-height:520px))) { html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) .shell:has(.nt-page) nav.tabs { display:none; } }
+html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) header.nt-top { margin-left:18px; margin-right:18px; padding-left:0; padding-right:0; }
+.nt-cap button[aria-label] { min-height:0; }
+.nt-tools .nt-cap, .nt-draw-bot .nt-cap { height:50px; min-width:50px; }
+.nt-cap .nt-more .ico { stroke-width:3.4; }
+/* Меню «ещё» под кнопкой */
+.nt-menu-bg { position:fixed; inset:0; z-index:30; }
+.nt-menu { position:absolute; min-width:250px; padding:8px; border-radius:28px; border:1px solid transparent; background:linear-gradient(rgb(34,34,37), rgb(34,34,37)) padding-box, var(--g-rim) border-box; transform-origin:top right; animation:ntMenu .22s cubic-bezier(.2,.8,.2,1); }
+@keyframes ntMenu { from { opacity:0; transform:scale(.85); } }
+@media (prefers-reduced-motion:reduce) { .nt-menu { animation:none; } }
+.nt-menu button { display:flex; align-items:center; gap:14px; width:100%; min-height:46px; padding:0 14px; border:0; background:none; color:#fff; font-size:17px; text-align:left; border-radius:20px; }
+.nt-menu button:active { background:rgba(255,255,255,.1); }
+.nt-menu .ico { fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7):not(#_n8) .nt-menu button.red, html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7):not(#_n8) .nt-menu button.red svg { color:#ff5a52; }
+/* Рисунок на весь экран */
+.nt-draw { position:fixed; inset:0; z-index:20; background:#000; }
+.nt-cv { position:absolute; inset:0; width:100%; height:100%; touch-action:none; cursor:crosshair; -webkit-user-select:none; user-select:none; }
+.nt-draw-top, .nt-draw-bot { position:absolute; left:20px; right:20px; display:flex; justify-content:space-between; align-items:center; pointer-events:none; }
+.nt-draw-top > *, .nt-draw-bot > * { pointer-events:auto; }
+.nt-draw-top { top:calc(env(safe-area-inset-top) + 12px); }
+.nt-draw-bot { bottom:max(20px, env(safe-area-inset-bottom)); }
+.nt-dots { padding:0 6px; }
+.nt-dots > button { width:44px; }
+.nt-dots i { width:24px; height:24px; border-radius:50%; }
+.nt-dots .on i { box-shadow:0 0 0 2px rgb(28,28,30), 0 0 0 4px #fff; }
