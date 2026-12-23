@@ -54,7 +54,8 @@ const b64 = {
 };
 
 async function api(method, path, body, { retry = true } = {}) {
-  const res = await fetch(API + path, { method, credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-hk-csrf': '1' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  // content-type только вместе с телом: пустой запрос с пометкой JSON сервер отклоняет (FST_ERR_CTP_EMPTY_JSON_BODY).
+  const res = await fetch(API + path, { method, credentials: 'same-origin', headers: { 'x-hk-csrf': '1', ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) });
   const data = fixU(await res.json().catch(() => ({})));
   if (res.ok) return data;
   if (data.error === 'stepup_required' && retry) { await stepUp(); return api(method, path, body, { retry: false }); }
@@ -2134,7 +2135,7 @@ async function noteEditor(n0) {
   const ensure = async () => { if (!n.id) n.id = (await api('POST', '/notes', { title: title.value.trim(), body: body.value })).id; return n.id; };
   const delFile = async (f) => {
     if (!await confirmModal('Удалить файл?', f.name, 'Удалить', true)) return;
-    if (await act(() => api('DELETE', `/notes/files/${f.id}`), 'Файл удалён') === undefined) return;
+    if (await act(() => api('DELETE', `/notes/files/${f.id}`), 'Файл удалён') === null) return;
     n.files = n.files.filter((x) => x.id !== f.id); draw();
   };
   const draw = () => box.replaceChildren(...noteMedia(n.files, delFile).filter(Boolean));
@@ -2161,7 +2162,7 @@ async function noteEditor(n0) {
       h('button', { class: 'btn primary', onclick: () => (busy ? toast('Дождитесь окончания загрузки') : close(true)) }, 'Готово'),
       n.id || n0 ? h('button', { class: 'btn danger', onclick: async () => {
         if (!await confirmModal('Удалить заметку?', 'Заметка и все её файлы будут удалены без возможности восстановления.', 'Удалить', true)) return;
-        if (n.id && await act(() => api('DELETE', `/notes/${n.id}`), 'Заметка удалена') === undefined) return;
+        if (n.id && await act(() => api('DELETE', `/notes/${n.id}`), 'Заметка удалена') === null) return;
         removed = true; close(null);
       } }, 'Удалить') : null)]);
   if (removed) return true;
