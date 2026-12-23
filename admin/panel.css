@@ -1288,7 +1288,6 @@ html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top.hk-stuck::after { opacit
 .nt-doc { position:relative; }
 .nt-doc .nt-del { position:static; flex:none; background:rgba(255,255,255,.1); }
 .nt-doc audio { width:100%; margin-top:6px; height:36px; }
-.nt-add { width:100%; display:flex; align-items:center; justify-content:center; gap:8px; margin-top:8px; }
 .nt-view { display:flex; justify-content:center; margin-bottom:4px; }
 .nt-view img, .nt-view video { max-width:100%; max-height:70vh; border-radius:14px; display:block; }
 .nt-new { width:46px; height:46px; min-height:46px; padding:0; border-radius:50%; display:flex; align-items:center; justify-content:center; }
@@ -1307,4 +1306,13 @@ html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) .nt-b
 html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) .nt-bar .nt-new { width:50px; height:50px; min-width:50px; min-height:50px; margin:0; padding:0; }
 html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) :is(input.nt-title, textarea.nt-body) { border:0; border-radius:0; padding:0; margin:0; box-shadow:none; background:transparent !important; }
 html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) input.nt-title { min-height:0; height:36px; font-size:26px; font-weight:700; margin-bottom:12px; text-overflow:ellipsis; }
-html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) textarea.nt-body { min-height:200px; font-size:17px; line-height:1.5; resize:none; overflow:hidden; }
+html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) textarea.nt-body { min-height:45dvh; font-size:17px; line-height:1.5; resize:none; overflow:hidden; }
+/* Открытая заметка — отдельная страница: слева «назад», справа скрепка, корзина и «Готово». Шапка не прячется при прокрутке. */
+html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) header.nt-top { display:flex; align-items:center; justify-content:space-between; }
+html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) header.nt-top.hk-away { opacity:1; transform:none; pointer-events:auto; }
+html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) header.nt-top.hk-away::after { opacity:1; }
+.nt-acts { display:flex; align-items:center; gap:10px; }
+html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) .nt-done { width:auto; min-height:46px; margin:0; padding:0 20px; }
+html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) .nt-page { padding:20px; margin:0; }
+@media (max-width:859px) { .nt-acts { gap:8px; } html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) .nt-done { min-height:40px; padding:0 18px; } }
+html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) .nt-page:has(.nt-files > *) textarea.nt-body { min-height:120px; }   /* файлы сразу под коротким текстом */

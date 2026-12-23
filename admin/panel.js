@@ -139,7 +139,7 @@ function topActions() {
     api('GET', '/monitor').then((m) => { monState.status = m.status; document.querySelectorAll('.top-dot').forEach((d) => { d.className = 'top-dot ' + m.status; }); }).catch(() => {});
   }
   return h('div', { class: 'top-acts' }, bellBtn(),
-    h('button', { class: 'top-btn' + (state.page === 'notes' ? ' on' : ''), title: 'Заметки', 'aria-label': 'Заметки', onclick: () => go('notes') }, icon('note', 22)),
+    h('button', { class: 'top-btn' + (['notes', 'note'].includes(state.page) ? ' on' : ''), title: 'Заметки', 'aria-label': 'Заметки', onclick: () => go('notes') }, icon('note', 22)),
     h('button', { class: 'top-btn' + (groupOf(state.page)?.id === 'hk' ? ' on' : ''), title: 'HealKap: сообщения, push, лента, страница', 'aria-label': 'HealKap', onclick: () => go('hkmsg') }, icon('feed', 22)),
     h('button', { class: 'top-btn' + (state.page === 'monitor' ? ' on' : ''), title: 'Мониторинг', 'aria-label': 'Мониторинг', onclick: () => go('monitor') }, icon('pulse', 22), dot),
     h('button', { class: 'top-btn', title: 'Консоль сервера', 'aria-label': 'Консоль сервера', onclick: () => openConsole() }, icon('term', 22)));
@@ -171,7 +171,7 @@ function sideActions(many) {
   const item = (label, ic, on, onclick, extra) => h('button', { class: on ? 'on' : '', 'aria-label': label, title: label, onclick }, icon(ic, 22), h('span', {}, label), extra || null);
   const list = [item('Уведомления', 'bell', false, openInbox, badge)];
   if (own(state.me)) list.push(
-    item('Заметки', 'note', state.page === 'notes', () => go('notes')),
+    item('Заметки', 'note', ['notes', 'note'].includes(state.page), () => go('notes')),
     item('HealKap', 'feed', groupOf(state.page)?.id === 'hk', () => go('hkmsg')),
     item('Мониторинг', 'pulse', state.page === 'monitor', () => go('monitor'), h('span', { class: 'top-dot ' + (monState.status || '') })),
     item('Консоль сервера', 'term', false, () => openConsole()));
@@ -491,7 +491,7 @@ const ICONS = {
   up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', left: 'M19 12H5M11 6l-6 6 6 6', right: 'M5 12h14M13 6l6 6-6 6', tab: 'M4 12h14M13 7l5 5-5 5M20 6v12',
   folder: 'M3 7h6l2 2h10v10H3z', file: 'M6 3h8l4 4v14H6zM14 3v4h4', folderPlus: 'M3 7h6l2 2h10v10H3zM12 11.5v5M9.5 14h5', filePlus: 'M6 3h8l4 4v14H6zM14 3v4h4M12 11v6M9 14h6',
   refresh: 'M20 11a8 8 0 10-2.3 5.7M20 5v6h-6', more: 'M5 12h.01M12 12h.01M19 12h.01', save: 'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6', download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
-  edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4', compose: 'M12.5 5H7a2.5 2.5 0 00-2.5 2.5V17A2.5 2.5 0 007 19.5h9.5A2.5 2.5 0 0019 17v-5.5M9.5 14.5l.6-2.8 8.2-8.2 2.2 2.2-8.2 8.2z', rename: 'M4 7h9M4 12h6M4 17h9M15 20l1-4 5-5 3 3-5 5z',
+  edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4', back: 'M15 5l-7 7 7 7', clip: 'M19.5 11.5l-7.6 7.6a4.6 4.6 0 01-6.5-6.5l8-8a3.1 3.1 0 014.4 4.4l-7.9 7.9a1.5 1.5 0 01-2.2-2.2l7.2-7.2', compose: 'M12.5 5H7a2.5 2.5 0 00-2.5 2.5V17A2.5 2.5 0 007 19.5h9.5A2.5 2.5 0 0019 17v-5.5M9.5 14.5l.6-2.8 8.2-8.2 2.2 2.2-8.2 8.2z', rename: 'M4 7h9M4 12h6M4 17h9M15 20l1-4 5-5 3 3-5 5z',
   enter: 'M20 5v7H6M10 8l-4 4 4 4', paste: 'M9 4h6v3H9zM7 6H5v15h14V6h-2', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', hist: 'M12 7v5l3 2M4 12a8 8 0 108-8 8 8 0 00-7 4M4 4v4h4', x: 'M6 6l12 12M18 6L6 18',
   msg: 'M4 5h16v11H9l-5 4V5z', phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z',
   video: 'M3 7h12v10H3zM15 11l6-4v10l-6-4', feed: 'M4 4h16v8H4zM4 16h16M4 20h10', heart: 'M12 20s-8-4.9-8-10.6A4.4 4.4 0 0112 6.6a4.4 4.4 0 018 2.8C20 15.1 12 20 12 20z',
@@ -537,6 +537,7 @@ const PAGE_DEFS = {
   hkpage: { title: 'Страница HealKap', icon: 'feed', ok: own },
   monitor: { title: 'Мониторинг', icon: 'bars', ok: own },
   notes: { title: 'Заметки', icon: 'note', ok: own },
+  note: { title: 'Заметка', icon: 'note', ok: own },   // открытая заметка: своя шапка (pgNote), в меню и вкладках её нет
   profile: { title: 'Мой профиль', icon: 'lock', ok: () => true },
   mypay: { title: 'Моя зарплата', icon: 'finance', ok: (m) => !own(m) },
 };
@@ -572,7 +573,7 @@ function fitTitle() {   // длинный заголовок страницы у
   t.style.removeProperty('font-size'); let fs = parseFloat(getComputedStyle(t).fontSize);
   while (t.scrollWidth > t.clientWidth + 0.5 && fs > 16) { fs -= 1; t.style.setProperty('font-size', fs + 'px', 'important'); }
 }
-const PAGES = { notes: pgNotes, home: pgHome, accounts: pgAccounts, records: pgRecords, admins: pgAdmins, roles: pgRoles, payroll: pgPayroll, staffchat: pgStaffChat, moderation: pgModeration, licenses: pgLicenses, catalog: pgCatalog, tariffs: pgTariffs, subs: pgSubs, stats: pgStats, platform: pgPlatform, look: pgLook, audit: pgAudit, seclog: pgSecLog, emergency: pgEmergency, hkmsg: pgHkMsg, hkpush: pgHkPush, feed: pgFeed, hkpage: pgHkPage, monitor: pgMonitor, profile: pgProfile, mypay: pgMyPay };
+const PAGES = { notes: pgNotes, note: pgNote, home: pgHome, accounts: pgAccounts, records: pgRecords, admins: pgAdmins, roles: pgRoles, payroll: pgPayroll, staffchat: pgStaffChat, moderation: pgModeration, licenses: pgLicenses, catalog: pgCatalog, tariffs: pgTariffs, subs: pgSubs, stats: pgStats, platform: pgPlatform, look: pgLook, audit: pgAudit, seclog: pgSecLog, emergency: pgEmergency, hkmsg: pgHkMsg, hkpush: pgHkPush, feed: pgFeed, hkpage: pgHkPage, monitor: pgMonitor, profile: pgProfile, mypay: pgMyPay };
 const visible = (id) => id === 'home' || PAGE_DEFS[id].ok(state.me);
 const groupOf = (page) => GROUPS.find((g) => g.pages.includes(page));
 let depth = 0; // сколько шагов вглубь сделано внутри панели (для «назад»)
@@ -614,6 +615,7 @@ window.addEventListener('popstate', (e) => { if (!state.me) return; depth = Math
 })();
 
 async function render() {
+  noteLeave();   // ушли со страницы заметки любым способом (кнопка, свайп, меню): текст сохраняется
   const main = h('main');
   const groups = GROUPS.filter((g) => !g.top && g.pages.some(visible));
   const cur = groupOf(state.page) || { id: null, pages: [state.page] };   // HealKap и «Мониторинг» вне меню: открываются из шапки
@@ -622,7 +624,7 @@ async function render() {
   const title = state.page === 'home' ? (own(state.me) ? 'Супер Админ' : state.me.head ? 'Главный админ' : 'Админ') : PAGE_DEFS[state.page].title;
   const seg = cur.pages.filter(visible);
   $app.replaceChildren(h('div', { class: 'shell' }, h('aside', { class: 'side' }, tabs, sideActions(groups.length > 5)),
-    h('div', { class: 'col' }, h('header', { class: 'top' }, state.page === 'home' ? h('div', { class: 'owner-name' }, state.me.panelTitle || '') : h('h1', {}, title), own(state.me) ? topActions() : h('div', { class: 'top-acts' }, bellBtn())), main)));
+    h('div', { class: 'col' }, state.page === 'note' ? h('header', { class: 'top nt-top' }) : h('header', { class: 'top' }, state.page === 'home' ? h('div', { class: 'owner-name' }, state.me.panelTitle || '') : h('h1', {}, title), own(state.me) ? topActions() : h('div', { class: 'top-acts' }, bellBtn())), main)));
   if (seg.length > 1) {
     // Вкладки раздела листаются вбок; активная всегда видна, у краёв — мягкое затухание.
     const bar = h('div', { class: 'tabsub pages' }, seg.map((p) => h('button', { class: 'chip ' + (state.page === p ? 'on' : ''), onclick: () => go(p) }, PAGE_DEFS[p].title)));
@@ -2088,7 +2090,7 @@ async function pgHkMsg(el) { el.append(hkComposerCard()); el.append(await hkHist
 async function pgHkPush(el) { el.append(hkPushCard()); }
 // ---- Заметки владельца (HealKap Secure) ----
 // Личное облако супер админа: текст, фото, видео и документы. Сервер хранит всё зашифрованным (routes/owner-notes.js).
-// Изменения текста сохраняются при закрытии заметки; файлы загружаются сразу, до 500 МБ каждый.
+// Заметка открывается отдельной страницей (pgNote). Текст сохраняется сам: через секунду после ввода и при уходе со страницы; файлы загружаются сразу, до 500 МБ каждый.
 const NOTE_FILE_MAX = 500 * 1024 * 1024;
 const noteFileUrl = (f) => `${API}/notes/files/${f.id}`;
 const noteWhen = (d) => new Date(d).toLocaleDateString(LOC, { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -2125,61 +2127,100 @@ const noteMedia = (files, onDelete) => {
     docs.length ? h('div', { class: 'att-list' }, docs.map((f) => noteFileNode(f, onDelete))) : null];
 };
 
-async function noteEditor(n0) {
-  const n = n0 ? { ...n0, files: [...n0.files] } : { id: null, title: '', body: '', files: [] };
-  const title = h('input', { type: 'text', maxlength: 200, placeholder: 'Заголовок', value: n.title, class: 'nt-title' });
+// Открытая заметка живёт здесь, а не в разметке: повторная отрисовка и «вперёд» в истории показывают тот же текст.
+// saved — что уже лежит на сервере, chain — очередь сохранений (по одному, чтобы новая заметка не создалась дважды).
+var noteCur = null, noteChain = Promise.resolve(), noteOnLeave = null, noteView = null;   // noteView — поиск и прокрутка списка, чтобы вернуться туда же
+const noteOpen = (n, q = '') => { noteView = { q, y: window.scrollY }; noteCur = n ? { ...n, files: [...n.files] } : { id: null, title: '', body: '', files: [] }; noteCur.saved = { title: noteCur.title, body: noteCur.body }; noteCur.busy = 0; go('note'); };
+function noteLeave() { const f = noteOnLeave; noteOnLeave = null; f?.(); }
+function noteSave(n, force = false) {
+  const run = async () => {
+    const title = n.title.trim(), body = n.body;
+    if (n.removed) return;
+    if (!n.id) { if (!force && !title && !body.trim()) return; n.id = (await api('POST', '/notes', { title, body })).id; }
+    else if (title === n.saved.title && body === n.saved.body) return;
+    else await api('PATCH', `/notes/${n.id}`, { title, body });
+    n.saved = { title, body };
+  };
+  const p = noteChain.then(run); noteChain = p.catch(() => {}); return p;
+}
+// Пустая заметка (без текста и файлов) не остаётся.
+const noteTidy = async (n) => { if (n.id && !n.removed && !n.busy && !n.files.length && !n.title.trim() && !n.body.trim()) { n.removed = true; await api('DELETE', `/notes/${n.id}`).catch(() => {}); } };
+const noteBack = () => (depth > 0 ? history.back() : go('notes'));
+
+async function pgNote(el) {
+  if (!noteCur || noteCur.removed) { noteCur = { id: null, title: '', body: '', files: [], saved: { title: '', body: '' }, busy: 0 }; }
+  const n = noteCur;
+  const title = h('input', { type: 'text', maxlength: 200, placeholder: 'Заголовок', value: n.title, class: 'nt-title', enterkeyhint: 'next' });
   const body = h('textarea', { rows: 7, maxlength: 100000, placeholder: 'Текст заметки', class: 'nt-body' });
   body.value = n.body;
-  const grow = () => { const sc = body.closest('.m-scroll'), y = sc?.scrollTop; body.style.height = 'auto'; body.style.height = body.scrollHeight + 'px'; if (sc) sc.scrollTop = y; };   // поле растёт вместе с текстом, листается всё окно
-  body.addEventListener('input', grow); requestAnimationFrame(grow);
+  const grow = () => { const y = window.scrollY; body.style.height = 'auto'; body.style.height = body.scrollHeight + 'px'; if (window.scrollY !== y) window.scrollTo(0, y); };   // поле растёт вместе с текстом, листается страница
+  let timer = 0;
+  const typed = () => { n.title = title.value; n.body = body.value; clearTimeout(timer); timer = setTimeout(() => noteSave(n).catch(() => {}), 1000); };
+  title.addEventListener('input', typed); body.addEventListener('input', () => { grow(); typed(); });
+  title.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); body.focus(); } });
   const box = h('div', { class: 'nt-files' }), prog = h('div', { class: 'att-list' });
-  let busy = 0, removed = false;
-  const ensure = async () => { if (!n.id) n.id = (await api('POST', '/notes', { title: title.value.trim(), body: body.value })).id; return n.id; };
   const delFile = async (f) => {
-    if (!await confirmModal('Удалить файл?', f.name, 'Удалить', true)) return;
+    if (!await confirmModal('Удалить файл?', f.name, 'Удалить', true).catch(() => false)) return;
     if (await act(() => api('DELETE', `/notes/files/${f.id}`), 'Файл удалён') === null) return;
     n.files = n.files.filter((x) => x.id !== f.id); draw();
   };
-  const draw = () => box.replaceChildren(...noteMedia(n.files, delFile).filter(Boolean));
+  const draw = () => { box.replaceChildren(...noteMedia(n.files, delFile).filter(Boolean)); grow(); };   // с файлами поле короче: они сразу под текстом
   const inp = h('input', { type: 'file', multiple: true, style: 'display:none' });
   inp.addEventListener('change', async () => {
     const files = [...inp.files]; inp.value = '';
+    n.busy++;
     for (const f of files) {
+      if (n.removed) break;
       if (f.size > NOTE_FILE_MAX) { toast(`«${f.name}» больше 500 МБ`); continue; }
       const pct = h('small', {}, 'Загрузка 0%'), row = h('div', { class: 'att' }, h('span', { class: 'att-ico' }, icon('up', 20)), h('div', { class: 'att-t' }, h('b', { 'data-no-i18n': '' }, f.name), pct));
-      prog.append(row); busy++;
+      prog.append(row); row.scrollIntoView({ block: 'nearest' });
       try {
-        await ensure();
+        await noteSave(n, true);
         const r = await noteUpload(n.id, f, (p) => { pct.textContent = p < 100 ? `Загрузка ${p}%` : 'Шифрование…'; });
         n.files.push({ ...r, createdAt: new Date().toISOString() }); draw(); hap('success');
-      } catch (e) { hap('error'); toast(e.message); }
-      row.remove(); busy--;
+      } catch (e) { if (!n.removed) { hap('error'); toast(e.message); } }
+      row.remove();
     }
+    n.busy--;
+    // Со страницы уже ушли, а файл догрузился: список показывает его сразу.
+    if (!el.isConnected) { await noteTidy(n); if (state.page === 'notes') render(); }
   });
+  const remove = async () => {
+    if (!await confirmModal('Удалить заметку?', 'Заметка и все её файлы будут удалены без возможности восстановления.', 'Удалить', true).catch(() => false)) return;
+    clearTimeout(timer); await noteChain;
+    if (n.id && await act(() => api('DELETE', `/notes/${n.id}`), 'Заметка удалена') === null) return;
+    n.removed = true; noteBack();
+  };
+  const done = async () => {
+    clearTimeout(timer);
+    if (await act(() => noteSave(n)) === null) return;   // не сохранилось (нет связи): остаёмся на странице, текст цел
+    noteBack();
+  };
+  const btn = (ic, label, onclick) => h('button', { class: 'top-btn', type: 'button', title: label, 'aria-label': label, onclick }, icon(ic, 22));
+  document.querySelector('header.nt-top')?.replaceChildren(btn('back', 'Назад', done),
+    h('div', { class: 'nt-acts' }, btn('clip', 'Добавить фото, видео или документ', () => inp.click()), btn('trash', 'Удалить заметку', remove), h('button', { class: 'btn primary nt-done', type: 'button', onclick: done }, 'Готово')));
+  el.append(h('div', { class: 'card nt-page' }, h('div', { class: 'nt-secure' }, icon('lock', 15), h('span', {}, 'Зашифровано HealKap Secure')), title, body, box, prog, inp));
   draw();
-  const secure = h('div', { class: 'nt-secure' }, icon('lock', 15), h('span', {}, 'Зашифровано HealKap Secure'));
-  await modal((close) => [secure, title, body, box, prog,
-    h('button', { class: 'btn nt-add', type: 'button', onclick: () => inp.click() }, icon('folderPlus', 18), h('span', {}, 'Добавить фото, видео или документ')), inp,
-    h('div', { class: 'row' },
-      h('button', { class: 'btn primary', onclick: () => (busy ? toast('Дождитесь окончания загрузки') : close(true)) }, 'Готово'),
-      n.id || n0 ? h('button', { class: 'btn danger', onclick: async () => {
-        if (!await confirmModal('Удалить заметку?', 'Заметка и все её файлы будут удалены без возможности восстановления.', 'Удалить', true)) return;
-        if (n.id && await act(() => api('DELETE', `/notes/${n.id}`), 'Заметка удалена') === null) return;
-        removed = true; close(null);
-      } }, 'Удалить') : null)]);
-  if (removed) return true;
-  const t = title.value.trim(), b = body.value;
-  if (!n.id) { if (t || b.trim()) await act(() => ensure(), 'Заметка сохранена'); return true; }
-  if (t !== n.title || b !== n.body) await act(() => api('PATCH', `/notes/${n.id}`, { title: t, body: b }), 'Сохранено');
-  else if (!t && !b.trim() && !n.files.length) await api('DELETE', `/notes/${n.id}`).catch(() => {});   // пустая заметка не остаётся
-  return true;
+  const hidden = () => { if (document.hidden) { clearTimeout(timer); noteSave(n).catch(() => {}); } };   // приложение свернули
+  document.addEventListener('visibilitychange', hidden); window.addEventListener('resize', grow);
+  noteOnLeave = () => {
+    clearTimeout(timer); document.removeEventListener('visibilitychange', hidden); window.removeEventListener('resize', grow);
+    if (n.removed) return;
+    const p = noteSave(n).then(() => noteTidy(n));
+    noteChain = p.catch(() => {});   // список ждёт этого сохранения
+    p.catch(async (e) => {
+      if (!state.me) return;
+      hap('error');
+      if (await confirmModal('Заметка не сохранена', e.message, 'Вернуться к заметке').catch(() => false)) { noteCur = n; go('note'); }
+    });
+  };
+  if (!n.id && !n.title && !n.body) title.focus();
 }
 
 async function pgNotes(el) {
-  let all = await api('GET', '/notes'), q = '';
+  await noteChain;   // только что закрытая заметка сначала сохраняется
+  const all = await api('GET', '/notes'), view = noteView; noteView = null; let q = view?.q || '';
   const list = h('div', { class: 'nt-list' });
-  const reload = async () => { all = await api('GET', '/notes'); draw(); };
-  const open = async (n) => { await noteEditor(n); await reload().catch(() => {}); };
   const draw = () => {
     const s = q.toLowerCase(), rows = all.filter((n) => !s || n.title.toLowerCase().includes(s) || n.body.toLowerCase().includes(s) || n.files.some((f) => f.name.toLowerCase().includes(s)));
     list.replaceChildren(...(rows.length ? rows.map((n) => {
@@ -2189,15 +2230,17 @@ async function pgNotes(el) {
       const info = text ? [h('span', { 'data-no-i18n': '' }, text)]
         : [img ? `Фото: ${img}` : '', vid ? `Видео: ${vid}` : '', docs ? `Документы: ${docs}` : ''].filter(Boolean).map((x) => h('span', {}, x));
       const pic = n.files.find((f) => f.kind === 'image');
-      return h('button', { class: 'card nt-card', type: 'button', onclick: () => open(n) },
+      return h('button', { class: 'card nt-card', type: 'button', onclick: () => noteOpen(n, q) },
         h('span', { class: 'nt-txt' }, h('b', head ? { 'data-no-i18n': '' } : {}, head.slice(0, 120) || 'Без названия'),
           h('small', {}, h('time', {}, noteWhen(n.updatedAt)), info.length ? info : h('span', {}, 'Нет текста'))),
         n.files.length ? h('span', { class: 'nt-th' }, pic ? h('img', { src: noteFileUrl(pic), alt: '', loading: 'lazy' }) : icon(vid ? 'video' : 'file', 20)) : null);
     }) : [h('div', { class: 'card nt-empty' }, h('b', {}, all.length ? 'Ничего не найдено' : 'Заметок пока нет'), h('p', { class: 'muted' }, all.length ? 'Попробуйте другой запрос.' : 'Сохраняйте сюда тексты, фото, видео и документы. Видны они только вам.'))]));
   };
+  const find = searchBox('Поиск по заметкам', (v) => { q = v; draw(); }); find.value = q;
   el.append(h('div', { class: 'nt-secure nt-banner' }, icon('shield', 18), h('span', {}, h('b', {}, 'HealKap Secure'), ' Заметки и файлы хранятся зашифрованными. Открыть их может только владелец в этой панели.')),
-    h('div', { class: 'row nt-bar' }, searchBox('Поиск по заметкам', (v) => { q = v; draw(); }), h('button', { class: 'btn primary nt-new', 'aria-label': 'Новая заметка', title: 'Новая заметка', onclick: () => open(null) }, icon('compose', 22))), list);
+    h('div', { class: 'row nt-bar' }, find, h('button', { class: 'btn primary nt-new', 'aria-label': 'Новая заметка', title: 'Новая заметка', onclick: () => noteOpen(null, q) }, icon('compose', 22))), list);
   draw();
+  if (view?.y) window.scrollTo(0, view.y);
 }
 
 async function pgHkPage(el) { el.append(await hkPageCard()); }
