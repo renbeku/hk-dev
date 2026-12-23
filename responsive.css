@@ -2241,3 +2241,15 @@ html:not(#_s1):not(#_s2):not(#_s3) .fixhead.hk-solo.hk-away{opacity:0;pointer-ev
 html:not(#_s1):not(#_s2):not(#_s3) .fixhead::after{content:'';position:absolute;left:-30PX;right:-30PX;top:-120PX;bottom:-22PX;z-index:-1;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.95) 0%,rgba(0,0,0,.9) calc(100% - 40PX),rgba(0,0,0,0) 100%);opacity:0;transition:opacity .25s ease}
 html:not(#_s1):not(#_s2):not(#_s3) .fixhead.hk-stuck::after{opacity:1}
 @media (prefers-reduced-motion:reduce){html:not(#_s1):not(#_s2):not(#_s3) .fixhead{transition:none}}
+
+/* ===== HealKap Glass: остатки оранжевого старого дизайна (сверка с HealKap Glass) =====
+   Кромка всплывающих сообщений — обычная обводка с бликами; выбранный документ во вложениях — синяя обводка;
+   аватарки с инициалами — серые; рамки полей при вводе — синие. */
+html:not(#_o1):not(#_o2):not(#_o3):not(#_o4):not(#_o5):not(#_o6) :is(#toast,.toast){border:0}
+html:not(#_o1):not(#_o2):not(#_o3):not(#_o4):not(#_o5):not(#_o6) #attDocs>.doc-item.picked,html:not(#_o1):not(#_o2):not(#_o3):not(#_o4):not(#_o5):not(#_o6) .doc-item.picked{background:transparent!important;box-shadow:inset 0 0 0 1.5PX var(--hk-accent)}
+html:not(#_o1):not(#_o2):not(#_o3):not(#_o4):not(#_o5):not(#_o6) :is(.review .ava .rv-ini,.mp-ava){background:linear-gradient(180deg,#5a5a5e,#3a3a3c);color:#fff}
+html:not(#_o1):not(#_o2):not(#_o3):not(#_o4):not(#_o5):not(#_o6) .mf-in:focus{border-color:var(--hk-accent)}
+html:not(#_o1):not(#_o2):not(#_o3):not(#_o4):not(#_o5):not(#_o6) .st-form input:focus{border-color:var(--hk-accent)}
+html:not(#_o1):not(#_o2):not(#_o3):not(#_o4):not(#_o5):not(#_o6) .rvg-card textarea:focus{box-shadow:inset 0 0 0 1.5PX var(--hk-accent)}
+html:not(#_o1):not(#_o2):not(#_o3):not(#_o4):not(#_o5):not(#_o6) .rvg-ava{box-shadow:0 0 0 2PX rgba(255,255,255,.22)}
+html:not(#_o1):not(#_o2):not(#_o3):not(#_o4):not(#_o5):not(#_o6) :focus-visible{outline-color:var(--hk-accent)}
