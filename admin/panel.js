@@ -491,7 +491,7 @@ const ICONS = {
   up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', left: 'M19 12H5M11 6l-6 6 6 6', right: 'M5 12h14M13 6l6 6-6 6', tab: 'M4 12h14M13 7l5 5-5 5M20 6v12',
   folder: 'M3 7h6l2 2h10v10H3z', file: 'M6 3h8l4 4v14H6zM14 3v4h4', folderPlus: 'M3 7h6l2 2h10v10H3zM12 11.5v5M9.5 14h5', filePlus: 'M6 3h8l4 4v14H6zM14 3v4h4M12 11v6M9 14h6',
   refresh: 'M20 11a8 8 0 10-2.3 5.7M20 5v6h-6', more: 'M5 12h.01M12 12h.01M19 12h.01', save: 'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6', download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
-  edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4', rename: 'M4 7h9M4 12h6M4 17h9M15 20l1-4 5-5 3 3-5 5z',
+  edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4', compose: 'M12.5 5H7a2.5 2.5 0 00-2.5 2.5V17A2.5 2.5 0 007 19.5h9.5A2.5 2.5 0 0019 17v-5.5M9.5 14.5l.6-2.8 8.2-8.2 2.2 2.2-8.2 8.2z', rename: 'M4 7h9M4 12h6M4 17h9M15 20l1-4 5-5 3 3-5 5z',
   enter: 'M20 5v7H6M10 8l-4 4 4 4', paste: 'M9 4h6v3H9zM7 6H5v15h14V6h-2', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', hist: 'M12 7v5l3 2M4 12a8 8 0 108-8 8 8 0 00-7 4M4 4v4h4', x: 'M6 6l12 12M18 6L6 18',
   msg: 'M4 5h16v11H9l-5 4V5z', phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z',
   video: 'M3 7h12v10H3zM15 11l6-4v10l-6-4', feed: 'M4 4h16v8H4zM4 16h16M4 20h10', heart: 'M12 20s-8-4.9-8-10.6A4.4 4.4 0 0112 6.6a4.4 4.4 0 018 2.8C20 15.1 12 20 12 20z',
@@ -2091,7 +2091,7 @@ async function pgHkPush(el) { el.append(hkPushCard()); }
 // Изменения текста сохраняются при закрытии заметки; файлы загружаются сразу, до 500 МБ каждый.
 const NOTE_FILE_MAX = 500 * 1024 * 1024;
 const noteFileUrl = (f) => `${API}/notes/files/${f.id}`;
-const noteWhen = (d) => new Date(d).toLocaleString(LOC, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const noteWhen = (d) => new Date(d).toLocaleDateString(LOC, { day: '2-digit', month: '2-digit', year: 'numeric' });
 function noteUpload(noteId, file, onProgress) {
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
@@ -2127,9 +2127,11 @@ const noteMedia = (files, onDelete) => {
 
 async function noteEditor(n0) {
   const n = n0 ? { ...n0, files: [...n0.files] } : { id: null, title: '', body: '', files: [] };
-  const title = h('input', { type: 'text', maxlength: 200, placeholder: 'Заголовок', value: n.title });
+  const title = h('input', { type: 'text', maxlength: 200, placeholder: 'Заголовок', value: n.title, class: 'nt-title' });
   const body = h('textarea', { rows: 7, maxlength: 100000, placeholder: 'Текст заметки', class: 'nt-body' });
   body.value = n.body;
+  const grow = () => { const sc = body.closest('.m-scroll'), y = sc?.scrollTop; body.style.height = 'auto'; body.style.height = body.scrollHeight + 'px'; if (sc) sc.scrollTop = y; };   // поле растёт вместе с текстом, листается всё окно
+  body.addEventListener('input', grow); requestAnimationFrame(grow);
   const box = h('div', { class: 'nt-files' }), prog = h('div', { class: 'att-list' });
   let busy = 0, removed = false;
   const ensure = async () => { if (!n.id) n.id = (await api('POST', '/notes', { title: title.value.trim(), body: body.value })).id; return n.id; };
@@ -2156,7 +2158,7 @@ async function noteEditor(n0) {
   });
   draw();
   const secure = h('div', { class: 'nt-secure' }, icon('lock', 15), h('span', {}, 'Зашифровано HealKap Secure'));
-  await modal((close) => [h('h2', {}, n.id ? 'Заметка' : 'Новая заметка'), secure, title, body, box, prog,
+  await modal((close) => [secure, title, body, box, prog,
     h('button', { class: 'btn nt-add', type: 'button', onclick: () => inp.click() }, icon('folderPlus', 18), h('span', {}, 'Добавить фото, видео или документ')), inp,
     h('div', { class: 'row' },
       h('button', { class: 'btn primary', onclick: () => (busy ? toast('Дождитесь окончания загрузки') : close(true)) }, 'Готово'),
@@ -2181,18 +2183,20 @@ async function pgNotes(el) {
   const draw = () => {
     const s = q.toLowerCase(), rows = all.filter((n) => !s || n.title.toLowerCase().includes(s) || n.body.toLowerCase().includes(s) || n.files.some((f) => f.name.toLowerCase().includes(s)));
     list.replaceChildren(...(rows.length ? rows.map((n) => {
-      const media = n.files.filter((f) => f.kind === 'image' || f.kind === 'video'), docs = n.files.length - media.length;
+      // Все блоки одной высоты: заголовок, под ним одной строкой дата и начало текста. Вложение: одна миниатюра справа.
+      const lines = n.body.split('\n').map((x) => x.trim()).filter(Boolean), head = n.title || lines.shift() || '', text = lines.join(' ').slice(0, 200);
+      const num = (k) => n.files.filter((f) => f.kind === k).length, img = num('image'), vid = num('video'), docs = n.files.length - img - vid;
+      const info = text ? [h('span', { 'data-no-i18n': '' }, text)]
+        : [img ? `Фото: ${img}` : '', vid ? `Видео: ${vid}` : '', docs ? `Документы: ${docs}` : ''].filter(Boolean).map((x) => h('span', {}, x));
+      const pic = n.files.find((f) => f.kind === 'image');
       return h('button', { class: 'card nt-card', type: 'button', onclick: () => open(n) },
-        h('div', { class: 'nt-head' }, h('b', n.title || n.body.trim() ? { 'data-no-i18n': '' } : {}, n.title || (n.body.trim().split('\n')[0] || 'Без названия').slice(0, 80)), h('small', { class: 'muted' }, noteWhen(n.updatedAt))),
-        n.body.trim() && n.title ? h('p', { class: 'nt-prev', 'data-no-i18n': '' }, n.body.trim().slice(0, 300)) : null,
-        media.length ? h('div', { class: 'nt-thumbs' }, media.slice(0, 4).map((f) => h('span', { class: 'nt-th' },
-          f.kind === 'image' ? h('img', { src: noteFileUrl(f), alt: '', loading: 'lazy' }) : icon('video', 20),
-          f === media[3] && media.length > 4 ? h('i', {}, '+' + (media.length - 4)) : null))) : null,
-        docs ? h('small', { class: 'muted nt-docs' }, icon('file', 14), h('span', {}, `Документы: ${docs}`)) : null);
+        h('span', { class: 'nt-txt' }, h('b', head ? { 'data-no-i18n': '' } : {}, head.slice(0, 120) || 'Без названия'),
+          h('small', {}, h('time', {}, noteWhen(n.updatedAt)), info.length ? info : h('span', {}, 'Нет текста'))),
+        n.files.length ? h('span', { class: 'nt-th' }, pic ? h('img', { src: noteFileUrl(pic), alt: '', loading: 'lazy' }) : icon(vid ? 'video' : 'file', 20)) : null);
     }) : [h('div', { class: 'card nt-empty' }, h('b', {}, all.length ? 'Ничего не найдено' : 'Заметок пока нет'), h('p', { class: 'muted' }, all.length ? 'Попробуйте другой запрос.' : 'Сохраняйте сюда тексты, фото, видео и документы. Видны они только вам.'))]));
   };
   el.append(h('div', { class: 'nt-secure nt-banner' }, icon('shield', 18), h('span', {}, h('b', {}, 'HealKap Secure'), ' Заметки и файлы хранятся зашифрованными. Открыть их может только владелец в этой панели.')),
-    h('div', { class: 'row nt-bar' }, searchBox('Поиск по заметкам', (v) => { q = v; draw(); }), h('button', { class: 'btn primary nt-new', 'aria-label': 'Новая заметка', title: 'Новая заметка', onclick: () => open(null) }, icon('edit', 22))), list);
+    h('div', { class: 'row nt-bar' }, searchBox('Поиск по заметкам', (v) => { q = v; draw(); }), h('button', { class: 'btn primary nt-new', 'aria-label': 'Новая заметка', title: 'Новая заметка', onclick: () => open(null) }, icon('compose', 22))), list);
   draw();
 }
 
