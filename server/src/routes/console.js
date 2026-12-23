@@ -1,6 +1,6 @@
 // Консоль сервера в панели владельца. Сами команды выполняет отдельная служба healkap-console (root, Unix-сокет,
 // включена постоянно, аварийно выключается healkap-console off). API только пропускает к ней владельца и передаёт ввод и вывод.
-// Открыть консоль — только с подтверждением ключом; открытие и закрытие пишутся в журнал. Сами команды не журналируются:
+// Открыть консоль — только с подтверждением ключом: запрос выдаёт и подпись проверяет сама служба, а не API; открытие и закрытие пишутся в журнал. Сами команды не журналируются:
 // в них бывают пароли и ключи.
 import net from 'node:net';
 import path from 'node:path';
@@ -151,21 +151,42 @@ export default async function (app) {
     try { (await connect()).destroy(); return { enabled: true }; } catch { return { enabled: false }; }
   });
 
-  app.post('/panel/console/open', { preHandler: owner({ stepup: true, fresh: true }), config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
-    schema: { body: { type: 'object', required: ['cols', 'rows'], additionalProperties: false, properties: { ...size } } } }, async (req) => {
+  // Одноразовый запрос службы для подписи ключом (Face ID). Годится только для открытия консоли.
+  app.post('/panel/console/challenge', { preHandler: owner(), config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
+    const { json } = await ask(jframe('c', {}), 5000);
+    const { rows } = await app.db.query('SELECT credential_id, transports FROM webauthn_credentials WHERE user_id = $1 AND revoked_at IS NULL', [req.auth.user.id]);
+    return { options: { challenge: json.challenge, rpId: cfg.rpId, userVerification: 'required', timeout: 60000,
+      allowCredentials: rows.map((c) => ({ id: c.credential_id, type: 'public-key', transports: c.transports })) } };
+  });
+
+  const str = (n) => ({ type: 'string', minLength: 1, maxLength: n });
+  app.post('/panel/console/open', { preHandler: owner(), config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
+    schema: { body: { type: 'object', required: ['cols', 'rows', 'response'], additionalProperties: false, properties: { ...size,
+      response: { type: 'object', required: ['id', 'rawId', 'type', 'response'], properties: { id: str(2048), rawId: str(2048), type: { const: 'public-key' },
+        response: { type: 'object', required: ['clientDataJSON', 'authenticatorData', 'signature'], properties: { clientDataJSON: str(8192), authenticatorData: str(8192), signature: str(8192) } } } } } } } }, async (req) => {
+    const key = req.body.response, uid = req.auth.user.id;
+    const refuse = async (code) => { await audit(app.db, { req, action: 'panel.stepup', reason: code, result: 'failed' }); };
+    // Отозванный в панели ключ консоль не открывает сразу, даже если он ещё есть в списке службы.
+    if (!(await app.db.query('SELECT 1 FROM webauthn_credentials WHERE credential_id = $1 AND user_id = $2 AND revoked_at IS NULL', [key.id, uid])).rows.length) {
+      await refuse('console_key_failed'); throw new HttpError(403, 'console_key_failed');
+    }
     const s = await connect();
     const res = await new Promise((resolve, reject) => {
-      const t = setTimeout(() => reject(new HttpError(504, 'console_timeout')), 5000);
+      const t = setTimeout(() => reject(new HttpError(504, 'console_timeout')), 20000);   // служба проверяет подпись
       reader(s, (kind, body) => {
         clearTimeout(t);
         const o = JSON.parse(body.toString());
         if (kind === 's') return resolve(o);
-        const map = { too_many: [409, 'console_busy'] };
+        const map = { too_many: [409, 'console_busy'], no_keys: [409, 'console_no_keys'], challenge_expired: [409, 'console_key_expired'],
+          key_untrusted: [403, 'console_key_untrusted'], key_failed: [403, 'console_key_failed'], key_required: [403, 'console_key_failed'] };
         const [st, code] = map[o.error] || [409, 'console_failed'];
         reject(new HttpError(st, code));
       });
-      s.write(jframe('o', { cols: req.body.cols, rows: req.body.rows }));
-    }).finally(() => s.destroy());   // сеанс остаётся жить в службе, панель подключится к нему потоком
+      s.on('close', () => { clearTimeout(t); reject(new HttpError(502, 'console_failed')); });
+      s.write(jframe('o', { cols: req.body.cols, rows: req.body.rows, response: key }));
+    }).catch(async (e) => { if (e.status === 403 || e.statusCode === 403) await refuse(e.message); throw e; })
+      .finally(() => s.destroy());   // сеанс остаётся жить в службе, панель подключится к нему потоком
+    await app.db.query('UPDATE webauthn_credentials SET last_used_at = now() WHERE credential_id = $1 AND user_id = $2', [key.id, uid]);
     await audit(app.db, { req, action: 'console.open', targetType: 'server', reason: 'console' });
     return { token: res.token };
   });

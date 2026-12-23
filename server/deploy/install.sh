@@ -172,7 +172,8 @@ cd $HK_APP_DIR/server && exec node src/cli.js "\$@"
 CTL
 chmod 750 /usr/local/bin/healkap-ctl
 # Консоль сервера в панели владельца: отдельная служба от root, включена постоянно и запускается вместе с сервером.
-# Открыть её может только владелец после подтверждения ключом (passkey); каждое открытие пишется в журнал.
+# Открыть её может только владелец: служба сама проверяет подпись его ключа (passkey) по списку, который меняет только root.
+# Каждое открытие пишется в журнал. Новый ключ владельца разрешается командой healkap-console trust.
 # Аварийно выключить: healkap-console off (останется выключенной и после обновлений), включить: healkap-console on.
 cat > /etc/systemd/system/healkap-console.service <<UNIT
 [Unit]
@@ -180,19 +181,29 @@ Description=HealKap server console (owner panel)
 After=network.target
 [Service]
 ExecStart=$(command -v python3) $HK_APP_DIR/server/deploy/console.py
-Environment=HK_CONSOLE_ALLOW_USER=$HK_USER HK_CONSOLE_CWD=$HK_APP_DIR HK_CONSOLE_SOCKET=/run/healkap-console/console.sock
+Environment=HK_CONSOLE_NODE=$(command -v node) HK_CONSOLE_KEYS=$HK_ENV_DIR/console-keys.json HK_CONSOLE_ALLOW_USER=$HK_USER HK_CONSOLE_CWD=$HK_APP_DIR HK_CONSOLE_SOCKET=/run/healkap-console/console.sock
 RuntimeDirectory=healkap-console
 RuntimeDirectoryMode=0750
 Restart=on-failure
 [Install]
 WantedBy=multi-user.target
 UNIT
+# Первый запуск этой версии: действующие ключи владельца записываются в список службы. Дальше список сам не пополняется.
+( cd "$HK_APP_DIR/server" && HK_CONSOLE_KEYS="$HK_ENV_DIR/console-keys.json" node src/cli.js console-keys init ) \
+  || echo "ВНИМАНИЕ: список ключей консоли не записан, консоль в панели не откроется. Повторите: healkap-console trust"
 rm -f "$HK_ENV_DIR/console-totp"   # код из аутентификатора больше не нужен
 systemctl daemon-reload
 if [ -f "$HK_ENV_DIR/console-off" ]; then systemctl disable --now healkap-console >/dev/null 2>&1 || true
 # Из терминала (Termius) служба перезапускается, чтобы заработал новый код. Из самой консоли панели (HK_IN_CONSOLE) — нет:
-# перезапуск оборвал бы этот же install.sh; новый код тогда заработает после перезагрузки или healkap-console restart.
-elif [ -n "${HK_IN_CONSOLE:-}" ]; then systemctl enable --now healkap-console >/dev/null 2>&1 || true
+# перезапуск оборвал бы этот же install.sh. Если код службы новее запущенной, отдельная служба дождётся конца установки
+# и перезапустит консоль сама: со старой службой новая панель консоль не откроет.
+elif [ -n "${HK_IN_CONSOLE:-}" ]; then
+  systemctl enable --now healkap-console >/dev/null 2>&1 || true
+  if [ "$HK_APP_DIR/server/deploy/console.py" -nt /run/healkap-console/console.sock ]; then
+    if systemd-run --unit=healkap-console-restart --collect --quiet /bin/bash -c "while kill -0 ${HK_INSTALL_PID:-$$} 2>/dev/null; do sleep 2; done; sleep 10; systemctl restart healkap-console"; then
+      echo "Консоль обновлена: через 10 секунд после конца установки это окно закроется. Откройте консоль заново."
+    else echo "ВАЖНО: после установки выполните healkap-console restart, иначе консоль в панели не откроется."; fi
+  fi
 else systemctl enable healkap-console >/dev/null 2>&1; systemctl restart healkap-console || true; fi
 cat > /usr/local/bin/healkap-console <<CTL
 #!/usr/bin/env bash
@@ -202,7 +213,9 @@ case "\${1:-status}" in
   off) touch $HK_ENV_DIR/console-off; systemctl disable --now healkap-console >/dev/null 2>&1; echo "Консоль выключена, открытые сеансы закрыты. Включить: healkap-console on" ;;
   restart) systemctl restart healkap-console && echo "Консоль перезапущена, открытые сеансы закрыты." ;;
   status) systemctl is-active --quiet healkap-console && echo "Консоль включена." || echo "Консоль выключена. Включить: healkap-console on" ;;
-  *) echo "healkap-console on | off | restart | status"; exit 1 ;;
+  trust) HK_CONSOLE_KEYS=$HK_ENV_DIR/console-keys.json exec /usr/local/bin/healkap-ctl console-keys trust ;;   # разрешить консоль новым ключам владельца
+  keys) HK_CONSOLE_KEYS=$HK_ENV_DIR/console-keys.json exec /usr/local/bin/healkap-ctl console-keys list ;;
+  *) echo "healkap-console on | off | restart | status | keys | trust"; exit 1 ;;
 esac
 CTL
 chmod 750 /usr/local/bin/healkap-console
@@ -467,6 +480,7 @@ cat <<DONE
 Готово. Дальше:
   1) Создайте владельца:      healkap-ctl owner-init "Имя"
      Откройте выданную ссылку на iPhone и добавьте ОСНОВНОЙ и РЕЗЕРВНЫЙ ключ.
+     Затем разрешите этим ключам консоль сервера: healkap-console trust
   2) Сохраните 10 кодов восстановления (показываются один раз).
   3) Перенос на другой сервер: см. server/docs/DEPLOY_AND_MIGRATION.md
   4) Вход по SMS выключен (тестовый код убран). Для SMS-входа подключите SMS-провайдера.

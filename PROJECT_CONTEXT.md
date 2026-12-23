@@ -22,7 +22,7 @@
    ```
    затем полностью закрыть и
    заново открыть приложение и панель; сказать, есть ли миграции базы.
-5. Следующий номер PR — **#211**.
+5. Следующий номер PR — **#212**.
 6. Сначала прочитать этот файл, затем `docs/BUTTONS.md` (дизайн, дополнен правилами после PR #102 в PR #184) и `docs/DEV_HANDBOOK.md` (код и сервер).
 7. Перед слиянием дождаться, пока **все** проверки CI завершатся со `success`; при `failure` открыть лог (`gh api repos/renbeku/hk-dev/actions/jobs/ID/logs`).
    Сбой «Docker pull … Data limit exceeded» — это инфраструктура GitHub (не скачался образ PostgreSQL), а не тесты.
@@ -53,7 +53,7 @@
                     ├─ /garant/        панель владельца
                     ├─ /master/        панель админов
                     └─ /api/ ──► Node.js (Fastify) ──► PostgreSQL
-                                   ├─► healkap-console (Unix-сокет, консоль сервера от root, по умолчанию выключена)
+                                   ├─► healkap-console (Unix-сокет, консоль сервера от root, сама проверяет ключ владельца)
                                    └─► coturn (TURN для звонков)
 ```
 
@@ -531,7 +531,7 @@ scripts/backup.sh, restore.sh  резервная копия и перенос
   nginx-сниппет `/etc/nginx/snippets/healkap-api.conf`, строгая CSP (`script-src 'self'`, без inline), HTTPS,
   coturn (`server/deploy/turn.sh`; порты 3478 UDP/TCP, 5349 TCP, 49160–49959 UDP), служба консоли,
   таймер резервных копий `healkap-backup.timer` (~03:30, хранится 14 копий в `/var/backups/healkap`).
-- Консоль сервера: включена постоянно, открывается владельцем только со свежим подтверждением ключом (passkey за последние 60 с, одноразово — PR #195), без кода TOTP (с PR #193). Аварийно: `healkap-console off` (флаг `/etc/healkap/console-off`), `on`, `restart`, `status`. Обновление `console.py`: install.sh из Termius перезапускает службу сам, из консоли панели — нет (`HK_IN_CONSOLE`), тогда `healkap-console restart`.
+- Консоль сервера: включена постоянно, открывается владельцем только со свежим подтверждением ключом (passkey), без кода TOTP (с PR #193). Подпись проверяет сама служба, не API (PR #211): ключи в `/etc/healkap/console-keys.json`, новый ключ разрешает root командой `healkap-console trust`, список — `healkap-console keys`. Аварийно: `healkap-console off` (флаг `/etc/healkap/console-off`), `on`, `restart`, `status`. Обновление `console.py`: install.sh из Termius перезапускает службу сразу, из консоли панели (`HK_IN_CONSOLE`) — через 10 с после конца установки, окно закроется.
 - Где что лежит: код `/opt/healkap`; настройки и секреты `/etc/healkap/healkap.env`; приложение `/var/www/healkap`;
   панель и публичные страницы `/var/www/healkap-admin`; база `healkap`; логи `journalctl -u healkap-api -n 100`.
 - Резервные копии зашифрованы ключом владельца (`.tar.gz.enc`, `server/src/filecrypt.js`); копия вне сервера — `HK_BACKUP_REMOTE`; проверка — `scripts/verify-backup.sh`; внешний мониторинг — `HK_HEARTBEAT_URL`, `HK_BACKUP_PING_URL`.
@@ -638,6 +638,7 @@ scripts/backup.sh, restore.sh  резервная копия и перенос
 #136 нижнее меню без затемнения: ::before только blur(7px), заливка прозрачная (приложение и панель).
 #137 нижнее меню устроено как блоки: заливка --g-fill (ползунок «Затемнение блоков»), размытие блоков (ползунок «Размытие»), обводка 1 px с бликами; без каймы и .nav-rim.
 #138 PROJECT_CONTEXT.md обновлён для переноса в новый диалог (код не менялся).
+#211 консоль: служба сама проверяет ключ владельца, взломанный API root не получит (`console-keys.json`, `healkap-console trust`); миграций нет.
 #210 остатки проверки защиты: большие файлы переписки и HealKap уходят из базы частями по 1 МБ (`media.js`), запасная страница профиля с HSTS и nosniff, `server_tokens off` и при своей директиве в `nginx.conf`; миграций нет.
 #205 документы к отзывам вне платформы стираются через 24 месяца после отправки (`purgeOldReviewDocs`, раз в час вместе с `purgeExpired`; журнал `review.docs_purge_auto`); сам отзыв остаётся, в панели «Документы стёрты: срок хранения 24 месяца».
 #204 документы к отзывам вне платформы шифруются на сервере ключом `HK_FILE_KEY` (`src/filekey.js`, AES-256-GCM, AAD = строка и поле; миграция 059 `review_docs.enc`); старые шифруются при запуске сервера; install.sh создаёт ключ один раз.
@@ -703,6 +704,12 @@ scripts/backup.sh, restore.sh  резервная копия и перенос
 ---
 
 ## 12. Последняя выполненная задача
+
+PR **#211** (аудит от 21.12.2026: консоль от root доверяла процессу API). Две другие проблемы аудита закрыты раньше: пароль владельца
+базы отдельно от API и шифрованные копии (#178), копии вне сервера (#191). Теперь `console.py` выдаёт одноразовый запрос (кадр `c`) и
+открывает сеанс (кадр `o`) только с верной подписью ключа из `/etc/healkap/console-keys.json`. Проверка — `server/src/console-verify.js`,
+список — `server/src/console-keys.js` (`healkap-ctl console-keys init|trust|list`). API: `POST /panel/console/challenge`, затем
+`/panel/console/open` с полем `response`. В панели по-прежнему один Face ID. Проверено обновление с #209 на копии сервера. Миграций нет.
 
 PR **#210** (просьба: исправить остальные замечания проверки защиты от 21.12.2026). Уже были закрыты раньше: trustProxy, кэш настроек
 платформы, HSTS и `X-HK-Entry` в nginx, фильтр города, `/api/public/capsules` без `disabled_features`, код 2FA при смене пароля.
