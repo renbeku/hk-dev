@@ -1299,3 +1299,6 @@ html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top.hk-stuck::after { opacit
 .nt-view { display:flex; justify-content:center; margin-bottom:4px; }
 .nt-view img, .nt-view video { max-width:100%; max-height:70vh; border-radius:14px; display:block; }
 .nt-new { width:46px; height:46px; min-height:46px; padding:0; border-radius:50%; display:flex; align-items:center; justify-content:center; }
+
+/* ===== HealKap Glass: всплывающие сообщения без оранжевой кромки (сверка с HealKap Glass) ===== */
+html:not(#_o1):not(#_o2):not(#_o3):not(#_o4):not(#_o5):not(#_o6) .toast { border-color:rgba(255,255,255,.2); }
