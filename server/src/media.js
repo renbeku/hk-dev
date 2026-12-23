@@ -2,7 +2,12 @@
 // а плеер на каждый кусок шлёт отдельный запрос. Поэтому из базы читается только нужный кусок (substring),
 // а не весь файл до 25 МБ на каждый запрос. Столбец data хранится без сжатия (STORAGE EXTERNAL, миграция 056),
 // так PostgreSQL читает с диска только нужные страницы.
+// Плееры часто просят «с начала и до конца» (bytes=0-), поэтому большой ответ читается из базы и уходит в сеть
+// частями по PART: в памяти службы одна часть, а не весь файл. Размер и содержимое ответа от этого не меняются.
+import { Readable } from 'node:stream';
+
 const TABLES = new Set(['chat_media', 'hk_media']);
+export const PART = 1024 * 1024;
 
 // null — Range нет или он не про байты; 'bad' — за пределами файла; иначе {start, end}.
 export function parseRange(header, size) {
@@ -14,6 +19,24 @@ export function parseRange(header, size) {
   return start <= end && start < size ? { start, end } : 'bad';
 }
 
+const readPart = async (db, table, id, from, len) => (await db.query(`SELECT substring(data FROM $2 FOR $3) AS d FROM ${table} WHERE id = $1`, [id, from + 1, len])).rows[0]?.d;
+
+// Байты start..end включительно. Маленький ответ — одним куском, большой — потоком.
+async function sendBytes(db, req, reply, table, id, start, end) {
+  const total = end - start + 1;
+  // HEAD: пустой поток, а не send() — иначе Fastify подставит Content-Length: 0.
+  if (req.method === 'HEAD') return reply.header('Content-Length', String(total)).send(Readable.from([]));
+  if (total <= PART) return reply.send((total > 0 && await readPart(db, table, id, start, total)) || Buffer.alloc(0));
+  async function* parts() {
+    for (let at = start; at <= end; at += PART) {
+      const len = Math.min(PART, end - at + 1), d = await readPart(db, table, id, at, len);
+      if (d?.length !== len) throw new Error('media part missing');   // файл удалили во время отдачи: обрываем ответ
+      yield d;
+    }
+  }
+  return reply.header('Content-Length', String(total)).send(Readable.from(parts(), { objectMode: false }));
+}
+
 /** m — строка с size (octet_length(data)) и mime, без самих данных; id — её id в table. Заголовки ответа ставит вызывающий. */
 export async function sendStored(db, req, reply, table, id, m) {
   if (!TABLES.has(table)) throw new Error('bad table');
@@ -23,9 +46,9 @@ export async function sendStored(db, req, reply, table, id, m) {
     const r = parseRange(req.headers.range, size);
     if (r === 'bad') return reply.code(416).header('Content-Range', `bytes */${size}`).send(Buffer.alloc(0));
     if (r) {
-      const part = (await db.query(`SELECT substring(data FROM $2 FOR $3) AS d FROM ${table} WHERE id = $1`, [id, r.start + 1, r.end - r.start + 1])).rows[0]?.d;
-      return reply.code(206).header('Content-Range', `bytes ${r.start}-${r.end}/${size}`).send(part || Buffer.alloc(0));
+      reply.code(206).header('Content-Range', `bytes ${r.start}-${r.end}/${size}`);
+      return sendBytes(db, req, reply, table, id, r.start, r.end);
     }
   }
-  return reply.send((await db.query(`SELECT data FROM ${table} WHERE id = $1`, [id])).rows[0]?.data || Buffer.alloc(0));
+  return sendBytes(db, req, reply, table, id, 0, size - 1);
 }
