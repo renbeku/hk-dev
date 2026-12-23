@@ -143,6 +143,7 @@ test('поиск в приложении: одобренные врачи и м�
   assert.equal(by.med_city.kind, 'clinic'); assert.deepEqual(by.med_city.staff, []);
   assert.ok(!('login' in by.dr_house) && !('email' in by.dr_house), 'логин и почта не отдаются');
   assert.equal((await new Client(app).post('/api/app/auth/register', doctor({ login: 'dr_tag', email: 'tag@example.com', specialty: '<b>x</b>' }))).status, 400, 'разметка в специальности не принимается');
+  assert.equal((await new Client(app).post('/api/app/auth/register', doctor({ login: 'dr_city', email: 'city@example.com', city: '<img src=x>' }))).status, 400, 'разметка в городе не принимается');
 });
 
 test('данные врача меняются только через модерацию; дату рождения изменить нельзя', async () => {

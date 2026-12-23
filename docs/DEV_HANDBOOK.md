@@ -174,7 +174,7 @@ sudo -u postgres psql -c "CREATE ROLE hk LOGIN SUPERUSER PASSWORD 'hk_test'; CRE
 ```bash
 npm test
 ```
-Ожидается 113 пройденных тестов (`server/test/*.test.js`). Если PostgreSQL остановлен (`ECONNREFUSED`): `service postgresql start`. Для ручного запуска: `cp .env.example .env`, `node src/cli.js gen-keys`, подставьте значения в `.env`, затем `set -a; . ./.env; set +a; npm run migrate; npm start`.
+Ожидается 151 пройденный тест (`server/test/*.test.js`). Если PostgreSQL остановлен (`ECONNREFUSED`): `service postgresql start`. Для ручного запуска: `cp .env.example .env`, `node src/cli.js gen-keys`, подставьте значения в `.env`, затем `set -a; . ./.env; set +a; npm run migrate; npm start`.
 
 ## 9. Перенос на другой сервер
 Что нужно перенести: база, `/etc/healkap/healkap.env`, приватный ключ шифрования (отдельно и безопасно). Код берётся из GitHub.
