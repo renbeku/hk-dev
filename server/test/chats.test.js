@@ -2,7 +2,9 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, Client, ENV } from './helpers.js';
+import { randomBytes } from 'node:crypto';
 import { hmac } from '../src/crypto.js';
+import { PART } from '../src/media.js';
 
 let app, db;
 const U = {};
@@ -280,4 +282,28 @@ test('видео отдаётся по частям (Range → 206), как тр
   const tail = await get('bytes=1000-');
   assert.equal(tail.statusCode, 206); assert.equal(tail.rawPayload.length, mp4.length - 1000);
   assert.equal((await get('bytes=99999-')).statusCode, 416);
+});
+
+test('большое видео уходит частями: ни один запрос к базе не читает файл целиком, байты те же', async () => {
+  const p = U['Чужой'], d = U['Клиника'];
+  const cid = (await p.c.post('/api/app/chats', { to: d.id })).json.id;
+  const mp4 = Buffer.concat([Buffer.from('000000186674797069736f6d0000020069736f6d69736f32', 'hex'), randomBytes(2 * PART + 500)]);
+  const mid = (await p.c.upload(`/api/app/chats/${cid}/media?name=big.mp4`, mp4)).json.id;
+  const cookie = Object.entries(p.c.jar).map(([k, v]) => `${k}=${v}`).join('; ');
+  const sizes = [], real = db.query;
+  db.query = async function (...a) { const r = await real.apply(this, a); for (const x of r?.rows || []) for (const v of Object.values(x)) if (Buffer.isBuffer(v)) sizes.push(v.length); return r; };
+  try {
+    const get = (range, method = 'GET') => app.inject({ method, url: `/api/app/chats/media/${mid}`, headers: { cookie, ...(range ? { range } : {}) } });
+    const open = await get('bytes=0-');
+    assert.equal(open.statusCode, 206); assert.equal(open.headers['content-range'], `bytes 0-${mp4.length - 1}/${mp4.length}`);
+    assert.equal(open.headers['content-length'], String(mp4.length)); assert.ok(open.rawPayload.equals(mp4));
+    const mid2 = await get(`bytes=10-${PART + 20}`);
+    assert.equal(mid2.statusCode, 206); assert.ok(mid2.rawPayload.equals(mp4.subarray(10, PART + 21)));
+    const full = await get();
+    assert.equal(full.statusCode, 200); assert.ok(full.rawPayload.equals(mp4));
+    assert.ok(sizes.length >= 8 && Math.max(...sizes) <= PART, 'из базы читаются только части');
+    sizes.length = 0;
+    const head = await get(undefined, 'HEAD');
+    assert.equal(head.statusCode, 200); assert.equal(head.headers['content-length'], String(mp4.length)); assert.equal(sizes.length, 0, 'HEAD не читает файл');
+  } finally { db.query = real; }
 });

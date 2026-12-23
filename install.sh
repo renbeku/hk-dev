@@ -37,7 +37,13 @@ CONF
 # у владельца домена больше). По HTTP браузеры этот заголовок игнорируют, так что до certbot он ничего не ломает.
 echo 'add_header Strict-Transport-Security "max-age=31536000" always;' > /etc/nginx/snippets/healkap-hsts.conf
 # Не показывать версию nginx в ответах и на страницах ошибок.
-grep -Eqs '^\s*server_tokens\s' /etc/nginx/nginx.conf || echo 'server_tokens off;' > /etc/nginx/conf.d/healkap-security.conf
+# Если директива уже есть в nginx.conf, меняем её там: вторая такая же рядом — ошибка nginx «directive is duplicate».
+if grep -Eqs '^\s*server_tokens\s' /etc/nginx/nginx.conf; then
+  sed -Ei 's/^(\s*)server_tokens\s+[^;]*;/\1server_tokens off;/' /etc/nginx/nginx.conf
+  rm -f /etc/nginx/conf.d/healkap-security.conf
+else
+  echo 'server_tokens off;' > /etc/nginx/conf.d/healkap-security.conf
+fi
 
 SITE=/etc/nginx/sites-available/healkap
 if [ ! -f "$SITE" ]; then
