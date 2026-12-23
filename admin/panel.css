@@ -1273,16 +1273,9 @@ html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top.hk-stuck::after { opacit
 .nt-bar input[type=search] { flex:1; min-width:0; }
 .nt-bar .btn { flex:none; }
 .nt-list { display:flex; flex-direction:column; gap:10px; }
-.nt-card { display:flex; flex-direction:column; gap:8px; width:100%; margin:0; text-align:left; color:#fff; cursor:pointer; font:inherit; }
-.nt-head { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
-.nt-head b { font-size:16px; font-weight:650; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.nt-head small { flex:none; font-size:13px; }
-.nt-prev { margin:0; color:var(--muted); font-size:14px; line-height:1.4; white-space:pre-line; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
-.nt-thumbs { display:flex; gap:6px; }
-.nt-th { position:relative; width:56px; height:56px; border-radius:12px; overflow:hidden; background:rgba(255,255,255,.08); display:flex; align-items:center; justify-content:center; flex:none; }
+.nt-card { display:flex; align-items:center; gap:12px; width:100%; margin:0; text-align:left; color:#fff; cursor:pointer; font:inherit; }
+.nt-th { position:relative; width:44px; height:44px; border-radius:12px; overflow:hidden; background:rgba(255,255,255,.08); display:flex; align-items:center; justify-content:center; flex:none; }
 .nt-th img { width:100%; height:100%; object-fit:cover; }
-.nt-th i { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,.55); font-style:normal; font-weight:600; }
-.nt-docs { display:inline-flex; align-items:center; gap:6px; font-size:13px; }
 .nt-empty { text-align:center; padding:28px 16px; }
 .nt-empty b { display:block; font-size:16px; margin-bottom:6px; }
 .nt-body { min-height:150px; resize:vertical; line-height:1.45; }
@@ -1302,3 +1295,16 @@ html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top.hk-stuck::after { opacit
 
 /* ===== HealKap Glass: всплывающие сообщения без оранжевой кромки (сверка с HealKap Glass) ===== */
 html:not(#_o1):not(#_o2):not(#_o3):not(#_o4):not(#_o5):not(#_o6) .toast { border-color:rgba(255,255,255,.2); }
+
+/* ===== Заметки: одинаковые блоки (заголовок, под ним дата и начало текста), кнопка вровень с поиском, открытая заметка без рамок ===== */
+.nt-txt { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; }
+.nt-txt b { font-size:17px; line-height:22px; font-weight:650; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.nt-txt small { font-size:15px; line-height:20px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.nt-txt small > * + * { margin-left:8px; }
+html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) .nt-card { height:76px; padding:0 20px; margin:0; }
+html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) .nt-bar { flex-wrap:nowrap; align-items:center; gap:10px; }
+html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) .nt-bar input[type=search] { height:50px; min-height:50px; margin:0; }
+html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) .nt-bar .nt-new { width:50px; height:50px; min-width:50px; min-height:50px; margin:0; padding:0; }
+html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) :is(input.nt-title, textarea.nt-body) { border:0; border-radius:0; padding:0; margin:0; box-shadow:none; background:transparent !important; }
+html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) input.nt-title { min-height:0; height:36px; font-size:26px; font-weight:700; margin-bottom:12px; text-overflow:ellipsis; }
+html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7) textarea.nt-body { min-height:200px; font-size:17px; line-height:1.5; resize:none; overflow:hidden; }
