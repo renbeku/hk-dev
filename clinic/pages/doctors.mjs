@@ -1,6 +1,7 @@
 import { $, avatar, confirmDialog, draw, empty, get, html, loading, post, run, tag, toast } from '../core.mjs';
+import { tr } from '../i18n.mjs';
 
-const ST = { awaiting: ['Ждёт ответа врача', 'blue'], moderation: ['На проверке HealKap', 'blue'], declined: ['Врач отклонил', 'red'], rejected: ['Не прошло проверку', 'red'] };
+const ST = { awaiting: [tr('Ждёт ответа врача'), 'blue'], moderation: [tr('На проверке HealKap'), 'blue'], declined: [tr('Врач отклонил'), 'red'], rejected: [tr('Не прошло проверку'), 'red'] };
 
 export default async function (el, { alive }) {
   draw(el, loading);
@@ -9,13 +10,13 @@ export default async function (el, { alive }) {
   const person = (p, sub, right) => html`<li>${avatar(p.name, p.avatar)}<div><b>${p.name}</b><small>${sub}</small></div>${right}</li>`;
   function render() {
     const asks = d.links.filter((l) => l.status === 'awaiting' && !l.mine), sent = d.links.filter((l) => !asks.includes(l));
-    draw($('#lists', el), html`${asks.length > 0 && html`<section class="card"><h2>Ждут вашего ответа</h2><ul class="rows">${asks.map((l) => person(l.peer, 'Указал ваш медцентр местом работы', html`<button class="btn small" data-no="${l.id}">Отклонить</button><button class="btn small primary" data-yes="${l.id}">Подтвердить</button>`))}</ul></section>`}
-      <section class="card"><h2>Врачи медцентра</h2>${d.current.length ? html`<ul class="rows">${d.current.map((p) => person(p, p.city || '', html`<button class="btn small" data-rm="${p.id}">Убрать</button>`))}</ul>` : empty('Пока нет врачей. Найдите врача и отправьте приглашение')}</section>
-      ${sent.length > 0 && html`<section class="card"><h2>Приглашения</h2><ul class="rows">${sent.map((l) => person(l.peer, l.note || l.peer.city || '', html`${tag(l.status === 'awaiting' || l.status === 'moderation' || l.mine ? ST[l.status][0] : 'Отклонено', ST[l.status][1])}${l.mine && ['awaiting', 'moderation'].includes(l.status) && html`<button class="btn small" data-undo="${l.id}">Отозвать</button>`}`))}</ul></section>`}`);
+    draw($('#lists', el), html`${asks.length > 0 && html`<section class="card"><h2>Ждут вашего ответа</h2><ul class="rows">${asks.map((l) => person(l.peer, tr('Указал ваш медцентр местом работы'), html`<button class="btn small" data-no="${l.id}">Отклонить</button><button class="btn small primary" data-yes="${l.id}">Подтвердить</button>`))}</ul></section>`}
+      <section class="card"><h2>Врачи медцентра</h2>${d.current.length ? html`<ul class="rows">${d.current.map((p) => person(p, p.city || '', html`<button class="btn small" data-rm="${p.id}">Убрать</button>`))}</ul>` : empty(tr('Пока нет врачей. Найдите врача и отправьте приглашение'))}</section>
+      ${sent.length > 0 && html`<section class="card"><h2>Приглашения</h2><ul class="rows">${sent.map((l) => person(l.peer, l.note || l.peer.city || '', html`${tag(l.status === 'awaiting' || l.status === 'moderation' || l.mine ? ST[l.status][0] : tr('Отклонено'), ST[l.status][1])}${l.mine && ['awaiting', 'moderation'].includes(l.status) && html`<button class="btn small" data-undo="${l.id}">Отозвать</button>`}`))}</ul></section>`}`);
   }
   const renderFound = () => {
     const busy = new Set([...d.current.map((p) => p.id), ...d.links.filter((l) => ['awaiting', 'moderation'].includes(l.status)).map((l) => l.peer.id)]);
-    draw($('#found', el), found && (found.length ? html`<ul class="rows">${found.map((p) => person(p, [p.specialty, p.city].filter(Boolean).join(', '), busy.has(p.id) ? tag('Уже в списке') : html`<button class="btn small primary" data-ask="${p.id}">Пригласить</button>`))}</ul>` : empty('Никого не нашли')));
+    draw($('#found', el), found && (found.length ? html`<ul class="rows">${found.map((p) => person(p, [p.specialty, p.city].filter(Boolean).join(', '), busy.has(p.id) ? tag(tr('Уже в списке')) : html`<button class="btn small primary" data-ask="${p.id}">Пригласить</button>`))}</ul>` : empty(tr('Никого не нашли'))));
   };
   draw(el, html`<header class="head"><div><h1>Врачи</h1><p class="muted">После согласия врача и проверки HealKap он появится на вашей странице</p></div></header>
     <section class="card"><input type="search" class="search" placeholder="Найти врача по ФИО или нику" maxlength="80" aria-label="Найти врача"><div id="found"></div></section><div id="lists">${loading}</div>`);
@@ -28,10 +29,10 @@ export default async function (el, { alive }) {
     const b = e.target.closest('button'); if (!b) return;
     const { yes, no, undo, ask, rm } = b.dataset;
     const act = (url, body, text) => run(b, async () => { await post(url, body); toast(text); await load(); renderFound(); });
-    if (yes) act(`/app/workplaces/${yes}/accept`, {}, 'Подтверждено. Осталась проверка HealKap');
-    if (no) act(`/app/workplaces/${no}/decline`, {}, 'Отклонено');
-    if (undo) act(`/app/workplaces/${undo}/cancel`, {}, 'Приглашение отозвано');
-    if (ask) act('/app/workplaces', { peerId: ask }, 'Приглашение отправлено');
-    if (rm) confirmDialog('Убрать врача?', `${d.current.find((p) => p.id === rm).name} исчезнет с вашей страницы и получит уведомление.`, 'Убрать', async () => { await post('/app/workplaces/remove', { peerId: rm }); toast('Врач убран'); await load(); });
+    if (yes) act(`/app/workplaces/${yes}/accept`, {}, tr('Подтверждено. Осталась проверка HealKap'));
+    if (no) act(`/app/workplaces/${no}/decline`, {}, tr('Отклонено'));
+    if (undo) act(`/app/workplaces/${undo}/cancel`, {}, tr('Приглашение отозвано'));
+    if (ask) act('/app/workplaces', { peerId: ask }, tr('Приглашение отправлено'));
+    if (rm) confirmDialog(tr('Убрать врача?'), tr`${d.current.find((p) => p.id === rm).name} исчезнет с вашей страницы и получит уведомление.`, tr('Убрать'), async () => { await post('/app/workplaces/remove', { peerId: rm }); toast(tr('Врач убран')); await load(); });
   };
 }

@@ -23,7 +23,7 @@ assert.deepEqual(pickHeaders(new Headers({ cookie: 'x', 'x-hk-csrf': '1' })), { 
 const text = (f) => readFileSync(path.join(root, f), 'utf8').replace(/\r/g, '');
 // Кабинет и панель называют одно и то же одинаково, а права совпадают с сервером.
 const panel = text('admin/panel.js');
-const map = (src, name) => new Function(`return ${new RegExp(`const ${name} = (\\{[\\s\\S]*?\\n?\\});?\\n`).exec(src)[1]}`)();
+const map = (src, name) => new Function('tr', `return ${new RegExp(`const ${name} = (\\{[\\s\\S]*?\\n?\\});?\\n`).exec(src)[1]}`)((x) => x);
 const cab = (f) => text('clinic/' + f), first = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]));
 assert.deepEqual(map(cab('perms.mjs'), 'PERM'), map(panel, 'CL_PERM'));
 assert.deepEqual(map(cab('perms.mjs'), 'ROLE'), map(panel, 'CL_ROLE'));

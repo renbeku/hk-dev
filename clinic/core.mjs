@@ -1,16 +1,20 @@
 // Общее для всех разделов: разметка без подстановки чужого кода, запросы к серверу, окна, тексты ошибок, даты.
+import { LOCALE, dateText, parts, tr } from './i18n.mjs';
 class Raw { constructor(s) { this.s = s; } }
 export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const put = (v) => (v instanceof Raw ? v.s : Array.isArray(v) ? v.map(put).join('') : v == null || v === false ? '' : esc(v));
 /** Шаблон разметки: всё подставленное экранируется, кроме другого html`…`. */
-export const html = (parts, ...vals) => new Raw(parts.reduce((s, p, i) => s + p + (i < vals.length ? put(vals[i]) : ''), ''));
+export const html = (src, ...vals) => {
+  const x = parts(src), p = x ? x.parts : src;   // в переводе подстановки могут стоять в другом порядке
+  return new Raw(p.reduce((s, q, i) => s + q + (i < p.length - 1 ? put(vals[x ? x.order[i] : i]) : ''), ''));
+};
 export const draw = (el, raw) => { el.innerHTML = put(raw); };
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
 // ---- Сервер ----
-const hooks = { logout() {}, lock() {}, confirm: null };
-/** logout: сеанс закончился; lock: экран закрыт; confirm: подтвердить личность перед важным действием. */
+const hooks = { logout() {}, lock() {}, net() {}, confirm: null };
+/** logout: сеанс закончился; lock: экран закрыт; confirm: подтвердить личность перед важным действием; net: есть ли связь с сервером. */
 export const setHooks = (h) => Object.assign(hooks, h);
 // Сотрудник ходит через /clinic/api/: там действует его сеанс. Общий e2ee.js об этом не знает, поэтому адрес меняем здесь.
 let staff = false;
@@ -25,7 +29,8 @@ export async function api(method, url, body) {
   if (body !== undefined) headers['content-type'] = bin ? 'application/octet-stream' : 'application/json';
   let r;
   try { r = await fetch('/api' + url, { method, headers, body: body === undefined ? undefined : bin ? body : JSON.stringify(body) }); }
-  catch { throw fail('offline'); }
+  catch { hooks.net(false); throw fail('offline'); }
+  hooks.net(r.status < 502 || r.status === 503);   // 502 и 504: программа или nginx не дозвались сервера
   const data = await r.json().catch(() => ({}));
   if (r.ok) return data;
   if (r.status === 401 && data.error === 'unauthorized') hooks.logout();
@@ -38,21 +43,21 @@ export const post = (u, b = {}) => api('POST', u, b);
 export const putJson = (u, b) => api('PUT', u, b);
 
 const ERR = {
-  locked: 'Экран закрыт. Подтвердите личность', cancelled: 'Отменено', missing_permission: 'У вас нет этого права. Обратитесь к владельцу медцентра', clinic_staff_login: 'Общий вход выключен владельцем. Войдите как сотрудник',
-  bad_key: 'Ключ не подошёл: проверьте его или попросите новый', access_closed: 'Доступ закрыт. Обратитесь к владельцу медцентра', device_pending: 'Устройство ждёт подтверждения владельца. После этого войдите ещё раз', device_blocked: 'Это устройство заблокировано владельцем', current_device: 'Это устройство, за которым вы сейчас работаете',
-  passkey_failed: 'Passkey не подошёл. Попробуйте ещё раз', passkey_cancelled: 'Passkey не подтверждён. Попробуйте ещё раз', passkey_exists: 'На этом устройстве ваш Passkey уже есть. Войдите по Passkey', passkey_unsupported: 'Здесь нельзя использовать Passkey. Откройте healk.site/clinic в новом браузере', challenge_expired: 'Время вышло. Попробуйте ещё раз',
-  owner_by_healkap: 'Данные владельца меняет HealKap', role_in_use: 'Набор назначен сотрудникам. Сначала смените им роль', conflict: 'Такое название уже есть', terms_required: 'Подтвердите согласие с правилами',
-  offline: 'Нет связи с сервером. Проверьте интернет', unauthorized: 'Войдите снова', maintenance: 'Идут технические работы. Попробуйте позже', platform_disabled: 'HealKap временно недоступен',
-  bad_credentials: 'Неверный логин или пароль', captcha_required: 'Введите код с картинки', captcha_failed: 'Код с картинки введён неверно', login_locked: 'Слишком много попыток. Подождите 15 минут',
-  bad_code: 'Неверный код', ticket_expired: 'Время вышло. Войдите ещё раз', pending_review: 'Заявка ещё на проверке у модератора HealKap. Войти можно будет после одобрения', registration_rejected: 'Заявка на регистрацию отклонена', account_blocked: 'Аккаунт заблокирован',
-  bad_schedule: 'Проверьте время: начало раньше конца, промежутки не пересекаются', bad_day: 'Этот день уже прошёл',
-  already_linked: 'Этот врач уже в вашем медцентре', already_requested: 'Приглашение этому врачу уже отправлено', bad_state: 'Состояние уже изменилось. Обновите раздел',
-  nothing_to_change: 'Вы ничего не изменили', bad_transition: 'Статус заказа уже изменился', reason_required: 'Укажите причину',
-  e2ee_restore: 'Сначала откройте ключ переписки на этом компьютере', peer_key_changed: 'Ключ собеседника сменился. Нажмите на замок и подтвердите новый ключ', e2ee_error: 'Не удалось зашифровать сообщение. Проверьте интернет', reply_not_in_plan: 'Ответы пациентам недоступны на вашем тарифе', peer_unavailable: 'Собеседник сейчас недоступен',
-  blocked: 'Переписка недоступна: один из вас заблокировал другого', request_pending: 'Пока собеседник не принял запрос, можно отправить одно текстовое сообщение', bad_media: 'Такой файл отправить нельзя',
-  recipient_not_found: 'Этот собеседник сейчас недоступен для переписки', key_changed: 'Ключ переписки сменился. Попробуйте ещё раз', declined: 'Запрос отклонён на другом устройстве', timeout: 'Время ожидания вышло. Попробуйте ещё раз',
+  locked: tr('Экран закрыт. Подтвердите личность'), cancelled: tr('Отменено'), missing_permission: tr('У вас нет этого права. Обратитесь к владельцу медцентра'), clinic_staff_login: tr('Общий вход выключен владельцем. Войдите как сотрудник'),
+  bad_key: tr('Ключ не подошёл: проверьте его или попросите новый'), access_closed: tr('Доступ закрыт. Обратитесь к владельцу медцентра'), device_pending: tr('Устройство ждёт подтверждения владельца. После этого войдите ещё раз'), device_blocked: tr('Это устройство заблокировано владельцем'), current_device: tr('Это устройство, за которым вы сейчас работаете'),
+  passkey_failed: tr('Passkey не подошёл. Попробуйте ещё раз'), passkey_cancelled: tr('Passkey не подтверждён. Попробуйте ещё раз'), passkey_exists: tr('На этом устройстве ваш Passkey уже есть. Войдите по Passkey'), passkey_unsupported: tr('Здесь нельзя использовать Passkey. Откройте healk.site/clinic в новом браузере'), challenge_expired: tr('Время вышло. Попробуйте ещё раз'),
+  owner_by_healkap: tr('Данные владельца меняет HealKap'), role_in_use: tr('Набор назначен сотрудникам. Сначала смените им роль'), conflict: tr('Такое название уже есть'), terms_required: tr('Подтвердите согласие с правилами'),
+  offline: tr('Нет связи с сервером. Проверьте интернет'), unauthorized: tr('Войдите снова'), maintenance: tr('Идут технические работы. Попробуйте позже'), platform_disabled: tr('HealKap временно недоступен'),
+  bad_credentials: tr('Неверный логин или пароль'), captcha_required: tr('Введите код с картинки'), captcha_failed: tr('Код с картинки введён неверно'), login_locked: tr('Слишком много попыток. Подождите 15 минут'),
+  bad_code: tr('Неверный код'), ticket_expired: tr('Время вышло. Войдите ещё раз'), pending_review: tr('Заявка ещё на проверке у модератора HealKap. Войти можно будет после одобрения'), registration_rejected: tr('Заявка на регистрацию отклонена'), account_blocked: tr('Аккаунт заблокирован'),
+  bad_schedule: tr('Проверьте время: начало раньше конца, промежутки не пересекаются'), bad_day: tr('Этот день уже прошёл'),
+  already_linked: tr('Этот врач уже в вашем медцентре'), already_requested: tr('Приглашение этому врачу уже отправлено'), bad_state: tr('Состояние уже изменилось. Обновите раздел'),
+  nothing_to_change: tr('Вы ничего не изменили'), bad_transition: tr('Статус заказа уже изменился'), reason_required: tr('Укажите причину'),
+  e2ee_restore: tr('Сначала откройте ключ переписки на этом компьютере'), peer_key_changed: tr('Ключ собеседника сменился. Нажмите на замок и подтвердите новый ключ'), e2ee_error: tr('Не удалось зашифровать сообщение. Проверьте интернет'), reply_not_in_plan: tr('Ответы пациентам недоступны на вашем тарифе'), peer_unavailable: tr('Собеседник сейчас недоступен'),
+  blocked: tr('Переписка недоступна: один из вас заблокировал другого'), request_pending: tr('Пока собеседник не принял запрос, можно отправить одно текстовое сообщение'), bad_media: tr('Такой файл отправить нельзя'),
+  recipient_not_found: tr('Этот собеседник сейчас недоступен для переписки'), key_changed: tr('Ключ переписки сменился. Попробуйте ещё раз'), declined: tr('Запрос отклонён на другом устройстве'), timeout: tr('Время ожидания вышло. Попробуйте ещё раз'),
 };
-export const errText = (e) => ERR[e?.code] || (e?.status === 413 ? 'Файл слишком большой' : e?.status === 429 ? 'Слишком много запросов. Подождите минуту' : e?.status === 400 ? 'Проверьте заполненные поля' : e?.status === 404 ? 'Не найдено. Обновите раздел' : 'Не получилось. Попробуйте ещё раз');
+export const errText = (e) => ERR[e?.code] || (e?.status === 413 ? tr('Файл слишком большой') : e?.status === 429 ? tr('Слишком много запросов. Подождите минуту') : e?.status === 400 ? tr('Проверьте заполненные поля') : e?.status === 404 ? tr('Не найдено. Обновите раздел') : tr('Не получилось. Попробуйте ещё раз'));
 
 let toastT = 0;
 export function toast(text) {
@@ -100,23 +105,22 @@ export function confirmDialog(title, text, label, action, { danger = true } = {}
 let TZ = 'Asia/Yerevan';
 export const setTz = (tz) => { TZ = tz || TZ; };
 const noon = (day) => new Date(day + 'T12:00:00Z');
-const f = (d, o, tz) => new Intl.DateTimeFormat('ru-RU', { ...o, timeZone: tz }).format(d);
-export const dayLong = (day) => f(noon(day), { weekday: 'long', day: 'numeric', month: 'long' }, 'UTC');
-export const dayShort = (day) => f(noon(day), { day: 'numeric', month: 'short' }, 'UTC').replace('.', '');
-export const weekday = (day) => f(noon(day), { weekday: 'short' }, 'UTC');
+export const dayLong = (day) => dateText(noon(day), { weekday: 'long', day: 'numeric', month: 'long' });
+export const dayShort = (day) => dateText(noon(day), { day: 'numeric', month: 'short' }).replace('.', '');
+export const weekday = (day) => dateText(noon(day), { weekday: 'short' });
 export const addDays = (day, n) => { const d = noon(day); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 export const monday = (day) => addDays(day, -((noon(day).getUTCDay() + 6) % 7));
 export const localDay = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(d));
-export const clock = (d) => f(new Date(d), { hour: '2-digit', minute: '2-digit' }, TZ);
-export const when = (d) => (localDay(d) === localDay() ? 'сегодня, ' : dayShort(localDay(d)) + ', ') + clock(d);
-export const money = (n) => Number(n || 0).toLocaleString('ru-RU').replace(/[\u00a0\u202f]/g, ' ') + ' ₽';
-export const plural = (n, one, few, many) => { const a = n % 10, b = n % 100; return n + ' ' + (a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many); };
+export const clock = (d) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: TZ }).format(new Date(d));
+export const when = (d) => (localDay(d) === localDay() ? tr('сегодня, ') : dayShort(localDay(d)) + ', ') + clock(d);
+export const money = (n) => Number(n || 0).toLocaleString(LOCALE).replace(/[\u00a0\u202f]/g, ' ') + ' ₽';
+export { plural } from './i18n.mjs';
 
 // ---- Мелкие части ----
 const IC = {
   home: 'M3 11l9-8 9 8M5 10v10h14V10', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', clock: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 2', chat: 'M4 5h16v11H9l-5 4z', doc: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M19 15c2 1 3 3 3 6',
   page: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7', bag: 'M5 8h14l1 13H4zM8 8a4 4 0 018 0', star: 'M12 3l2.7 5.8 6.3.8-4.600 4.300 1.200 6.200L12 17l-5.600 3.100 1.200-6.200L3 9.600l6.300-.8z', gear: 'M12 9a3 3 0 100 6 3 3 0 000-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',
-  bell: 'M6 17V11a6 6 0 0112 0v6l2 2H4zM10 21h4', x: 'M6 6l12 12M18 6L6 18', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', clip: 'M20 11l-8 8a5 5 0 01-7-7l9-9a3.500 3.500 0 015 5l-9 9a2 2 0 01-3-3l8-8', send: 'M12 20V5M5 12l7-7 7 7', print: 'M7 8V3h10v5M7 17H4V8h16v9h-3M7 14h10v7H7z', lock: 'M6 11h12v10H6zM8 11V7a4 4 0 018 0v4', team: 'M8 11a4 4 0 100-8 4 4 0 000 8zM1 21c0-4 3-7 7-7s7 3 7 7M16 3a4 4 0 010 8M18 14c3 1 5 3 5 7', screen: 'M3 4h18v12H3zM8 21h8M12 16v5', log: 'M12 7v5l4 2M3 12a9 9 0 109-9 9 9 0 00-8 5M3 3v5h5',
+  bell: 'M6 17V11a6 6 0 0112 0v6l2 2H4zM10 21h4', x: 'M6 6l12 12M18 6L6 18', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', clip: 'M20 11l-8 8a5 5 0 01-7-7l9-9a3.500 3.500 0 015 5l-9 9a2 2 0 01-3-3l8-8', send: 'M12 20V5M5 12l7-7 7 7', print: 'M7 8V3h10v5M7 17H4V8h16v9h-3M7 14h10v7H7z', lock: 'M6 11h12v10H6zM8 11V7a4 4 0 018 0v4', team: 'M8 11a4 4 0 100-8 4 4 0 000 8zM1 21c0-4 3-7 7-7s7 3 7 7M16 3a4 4 0 010 8M18 14c3 1 5 3 5 7', search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5', out: 'M10 4H4v16h6M9 12h12M17 8l4 4-4 4', side: 'M4 5h16v14H4zM9 5v14M16 9l-3 3 3 3', screen: 'M3 4h18v12H3zM8 21h8M12 16v5', log: 'M12 7v5l4 2M3 12a9 9 0 109-9 9 9 0 00-8 5M3 3v5h5',
 };
 export const icon = (n) => new Raw(`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[n]}"/></svg>`);
 export const avatar = (name, url) => (url ? html`<img class="ava" src="${String(url).startsWith('/api/') ? fileUrl(url) : ''}" alt="">` : html`<span class="ava">${String(name || '?').replace(/^(@|Dr )/, '').slice(0, 1).toUpperCase()}</span>`);
@@ -124,6 +128,6 @@ export const empty = (text) => html`<p class="empty">${text}</p>`;
 // Время текстом: поле type=time на Windows с английским языком показывает AM и PM и не принимает 24:00.
 export const timeField = (value, label, name = '') => html`<input class="time-in" name="${name}" value="${value}" aria-label="${label}" inputmode="numeric" maxlength="5" placeholder="09:00" pattern="([01]?[0-9]|2[0-3]):[0-5][0-9]|24:00" title="Время в виде 09:00" required>`;
 export const timeOf = (input) => input.value.trim().padStart(5, '0');
-export const systemOf = (ua) => (/HealKapDesktop/.test(ua) ? 'Программа для компьютера' : /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'Устройство');
+export const systemOf = (ua) => (/HealKapDesktop/.test(ua) ? tr('Программа для компьютера') : /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : tr('Устройство'));
 export const loading = html`<p class="empty">Загрузка…</p>`;
 export const tag = (text, kind = '') => html`<span class="tag ${kind}">${text}</span>`;

@@ -1,5 +1,6 @@
 // Ключ переписки: открыть её на этом компьютере, код восстановления, подключение других устройств. Само шифрование в e2ee.js (общий с приложением).
 import { $, dialog, draw, errText, html, run, toast } from './core.mjs';
+import { tr } from './i18n.mjs';
 
 export const E2 = window.HKE2EE;
 
@@ -9,9 +10,9 @@ export const ready = () => (E2 ? E2.init() : Promise.resolve('unsupported'));
 export function restoreDialog(done) {
   const k = E2.server() || {};
   let link = null;
-  const ok = (close) => { link = null; close(); toast('Переписка открыта на этом компьютере'); done?.(); };
+  const ok = (close) => { link = null; close(); toast(tr('Переписка открыта на этом компьютере')); done?.(); };
   const ask = html`<button type="button" class="btn ${k.hasBackup ? '' : 'primary'}" data-k="link">Запросить с телефона</button>`;
-  dialog('Открыть переписку', html`<p class="muted">Переписка зашифрована ключом, который хранится только на ваших устройствах.</p>
+  dialog(tr('Открыть переписку'), html`<p class="muted">Переписка зашифрована ключом, который хранится только на ваших устройствах.</p>
     <h3>С телефона</h3><p class="muted">Откройте HealKap на телефоне, где переписка уже видна, и подтвердите вход.</p><div id="lk">${ask}</div>
     ${k.hasBackup && html`<h3>Код восстановления</h3><label>Код<input name="code" autocomplete="off" spellcheck="false" placeholder="XXXX XXXX XXXX XXXX XXXX XXXX"></label><p class="error" role="alert"></p><button type="button" class="btn primary" data-k="code">Открыть переписку</button>`}
     <p class="muted small">Если нет ни телефона, ни кода, новый ключ создаётся в приложении на телефоне.</p>`, {
@@ -19,7 +20,7 @@ export function restoreDialog(done) {
     onClick: (b, close, d) => run(b, async () => {
       if (b.dataset.k === 'code') {
         try { await E2.restoreWithCode($('[name=code]', d).value); ok(close); }
-        catch (e) { $('.error', d).textContent = e.code === 'bad_code' ? 'Код не подходит. Проверьте его' : e.code === 'key_changed' ? 'Этот код от прежнего ключа' : errText(e); }
+        catch (e) { $('.error', d).textContent = e.code === 'bad_code' ? tr('Код не подходит. Проверьте его') : e.code === 'key_changed' ? tr('Этот код от прежнего ключа') : errText(e); }
       }
       if (b.dataset.k === 'link') {
         const L = link = await E2.requestLink(), box = $('#lk', d);
@@ -33,9 +34,9 @@ export function restoreDialog(done) {
 
 export function backupDialog(done) {
   const has = E2.server()?.hasBackup;
-  dialog('Код восстановления', html`<p>С этим кодом переписка откроется на новом телефоне или компьютере, даже если старых устройств уже нет.</p>${has && html`<p class="muted">Код уже создан. После создания нового прежний перестанет действовать.</p>`}<div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn primary" data-k="make">Создать код</button></div>`, {
+  dialog(tr('Код восстановления'), html`<p>С этим кодом переписка откроется на новом телефоне или компьютере, даже если старых устройств уже нет.</p>${has && html`<p class="muted">Код уже создан. После создания нового прежний перестанет действовать.</p>`}<div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn primary" data-k="make">Создать код</button></div>`, {
     onClick: (b, close, d) => run(b, async () => {
-      if (b.dataset.k === 'copy') { await navigator.clipboard.writeText($('.code', d).textContent); return toast('Код скопирован'); }
+      if (b.dataset.k === 'copy') { await navigator.clipboard.writeText($('.code', d).textContent); return toast(tr('Код скопирован')); }
       const code = await E2.makeBackup();
       draw($('.dlg-body', d), html`<p>Сохраните код. Он показывается один раз, HealKap его не хранит и восстановить не сможет.</p><div class="code">${code}</div><p class="muted">Не закрывайте кабинет ещё минуту: сохраняется зашифрованная копия переписки.</p><div class="actions"><button type="button" class="btn" data-k="copy">Скопировать</button><button type="button" class="btn primary" data-k="close">Готово</button></div>`);
       done?.();
@@ -47,10 +48,10 @@ export function backupDialog(done) {
 export async function safetyDialog(peerId, name, done) {
   const pk = await E2.peerKey(peerId, true).catch(() => null), code = pk?.key ? await E2.safetyCode(peerId, pk.key).catch(() => null) : null;
   if (code && pk.changed) {
-    dialog('Новый ключ собеседника', html`<p>Ключ шифрования собеседника (${name}) сменился. Так бывает, если он сменил телефон или создал новый ключ, но так же выглядит и подмена. Сообщения не отправляются, пока вы не подтвердите новый ключ.</p><h3>Код безопасности</h3><div class="code">${code.join(' ')}</div><p class="muted">Сверьте код с собеседником при встрече или по обычному телефону, не в этом чате. Если код другой, не подтверждайте.</p><div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn primary" data-k="trust">Подтвердить новый ключ</button></div>`, {
-      onClick: (b, close) => run(b, async () => { await E2.trustPeer(peerId, pk.key); close(); toast('Новый ключ подтверждён'); done?.(); }),
+    dialog(tr('Новый ключ собеседника'), html`<p>Ключ шифрования собеседника (${name}) сменился. Так бывает, если он сменил телефон или создал новый ключ, но так же выглядит и подмена. Сообщения не отправляются, пока вы не подтвердите новый ключ.</p><h3>Код безопасности</h3><div class="code">${code.join(' ')}</div><p class="muted">Сверьте код с собеседником при встрече или по обычному телефону, не в этом чате. Если код другой, не подтверждайте.</p><div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn primary" data-k="trust">Подтвердить новый ключ</button></div>`, {
+      onClick: (b, close) => run(b, async () => { await E2.trustPeer(peerId, pk.key); close(); toast(tr('Новый ключ подтверждён')); done?.(); }),
     });
     return;
   }
-  dialog('Шифрование переписки', html`<p>Сообщения и файлы шифруются на ваших устройствах. Сервер HealKap прочитать их не может.</p>${code ? html`<h3>Код безопасности</h3><div class="code">${code.join(' ')}</div><p class="muted">Сравните с кодом на телефоне собеседника: ${name}. Если совпадает, переписку никто не подменяет.</p>` : html`<p class="muted">У собеседника ещё нет ключа. Сообщения подождут его и уйдут сами.</p>`}`);
+  dialog(tr('Шифрование переписки'), html`<p>Сообщения и файлы шифруются на ваших устройствах. Сервер HealKap прочитать их не может.</p>${code ? html`<h3>Код безопасности</h3><div class="code">${code.join(' ')}</div><p class="muted">Сравните с кодом на телефоне собеседника: ${name}. Если совпадает, переписку никто не подменяет.</p>` : html`<p class="muted">У собеседника ещё нет ключа. Сообщения подождут его и уйдут сами.</p>`}`);
 }
