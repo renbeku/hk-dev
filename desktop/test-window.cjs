@@ -19,6 +19,7 @@ const DATA = {
   'clinic/settings': { lockMinutes: 60, sharedLogin: false, hasPassword: false }, 'clinic/appts': { appts: [], busy: [] }, 'clinic/lock': { ok: true }, 'clinic/patients': [], 'clinic/branches': [],
   schedule: { rules: { slot: 30, week: {}, breaks: [], horizon: 30, notice: 2, maxPerDay: 0 }, special: [], tz: 'Asia/Yerevan', today: '2026-12-24' },
   'schedule/calendar': { days: [] }, notifications: { items: [], unread: 0 }, workplaces: { role: 'clinic', current: [], links: [] }, sales: { orders: [] }, chats: [],
+  subscription: { plan: 'free', currency: 'USD', next: null, trial: { active: false, can: false, days: 3 }, plans: [{ id: 'free', prices: [], features: {} }] },
 };
 let signedIn = false;
 const api = http.createServer((q, r) => {
