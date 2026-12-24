@@ -49,6 +49,7 @@ id "$HK_USER" >/dev/null 2>&1 || useradd --system --home "$HK_APP_DIR" --shell /
 if [ "$SRC_DIR" != "$HK_APP_DIR" ]; then mkdir -p "$HK_APP_DIR"; rsync -a --delete --exclude node_modules --exclude .git "$SRC_DIR/" "$HK_APP_DIR/"; fi
 ( cd "$HK_APP_DIR/server" && npm ci --omit=dev --no-audit --no-fund )
 chown -R root:root "$HK_APP_DIR/server"; chmod -R go-w,a+rX "$HK_APP_DIR/server"
+chmod a+rX "$HK_APP_DIR/admin" "$HK_APP_DIR/admin/i18n-panel.js"   # словарь панели читает сервер: push на языке панели
 
 log "4/8 Секреты и настройки ($ENV_FILE)"
 mkdir -p "$HK_ENV_DIR"; chmod 750 "$HK_ENV_DIR"

@@ -6,6 +6,7 @@
 import { pushToUsers } from './push.js';
 import { monitorSnapshot } from './routes/monitor.js';
 import { actionRu } from './action-ru.js';
+import { panelTr } from './panel-lang.js';
 
 /** Суперадмины, у которых на телефоне включены уведомления панели и не отключён этот вид (шестерёнка в «Уведомлениях»). */
 async function owners(db, kind) {
@@ -22,7 +23,8 @@ export const OWNER_KINDS = [
   ['ops_security', 'Безопасность', 'Неудачный вход, восстановление доступа, консоль, скачивание копий.'],
 ];
 const SECURITY = ['recovery.start', 'recovery.complete', 'key.added', 'owner.init', 'console.open', 'console.file', 'console.download', 'backup.download', 'audit.export'];
-const send = (app, ids, msg) => pushToUsers(app, ids, { ...msg, kind: 'panel' }, { table: 'panel_push_subscriptions' });
+/** msg: (tr) => сообщение; tr переводит на язык панели этого телефона (словарь admin/i18n-panel.js). */
+const send = (app, ids, msg) => pushToUsers(app, ids, (lang) => ({ ...msg(panelTr(lang)), kind: 'panel' }), { table: 'panel_push_subscriptions' });
 
 // ---- Сбои и нагрузка ----
 const OK_RU = {
@@ -50,7 +52,7 @@ export async function opsAlertsTick(app, snapshot = monitorSnapshot) {
     if (fresh || repeat) {
       // Сразу после запуска сервера сообщаем только о срочном: «внимание», которое было и раньше, уже приходило.
       if (!opsState.first || a.level === 'crit') {
-        await send(app, ids, { title: a.level === 'crit' ? 'Сбой на сервере' : 'Внимание: сервер', body: a.text, tag: 'ops-' + code, open: 'monitor' });
+        await send(app, ids, (tr) => ({ title: tr(a.level === 'crit' ? 'Сбой на сервере' : 'Внимание: сервер'), body: tr(a.text), tag: 'ops-' + code, open: 'monitor' }));
       }
       opsState.alerts.set(code, { level: a.level, at: now, gone: 0 });
     } else { p.level = a.level; p.gone = 0; }
@@ -59,7 +61,7 @@ export async function opsAlertsTick(app, snapshot = monitorSnapshot) {
     if (cur.has(code)) continue;
     if (++p.gone < GONE_TICKS) continue;
     opsState.alerts.delete(code);
-    await send(app, ids, { title: 'Сервер: снова в норме', body: OK_RU[code] || 'Предупреждение снято.', tag: 'ops-' + code, open: 'monitor' });
+    await send(app, ids, (tr) => ({ title: tr('Сервер: снова в норме'), body: tr(OK_RU[code] || 'Предупреждение снято.'), tag: 'ops-' + code, open: 'monitor' }));
   }
   opsState.first = false;
 }
@@ -93,14 +95,14 @@ export async function opsAuditTick(app) {
     // Свои действия владельцу не присылаем; неудачный вход присылаем всегда — кто-то мог пытаться войти под его именем.
     const mine = rows.filter((r) => (r.actor_id !== uid || r.result !== 'ok') && (isSec(r) ? sec.has(uid) : chg.has(uid)));
     if (!mine.length) continue;
-    const line = (r) => r.result !== 'ok' ? `Неудачная попытка: ${actionRu(r.action).toLowerCase()}${r.who ? ', ' + r.who : ''}` : `${r.who || 'Система'}: ${actionRu(r.action)}`;
+    const line = (r, tr) => r.result !== 'ok' ? `${tr('Неудачная попытка')}: ${tr(actionRu(r.action)).toLowerCase()}${r.who ? ', ' + r.who : ''}` : `${r.who || tr('Система')}: ${tr(actionRu(r.action))}`;
     if (mine.length <= 3) {
       for (const r of mine) {
         const bad = r.result !== 'ok';
-        await send(app, [uid], { title: bad ? 'Безопасность: неудачный вход' : 'Изменение в панели', body: line(r), tag: 'audit-' + r.id, open: bad ? 'seclog' : 'audit' });
+        await send(app, [uid], (tr) => ({ title: tr(bad ? 'Безопасность: неудачный вход' : 'Изменение в панели'), body: line(r, tr), tag: 'audit-' + r.id, open: bad ? 'seclog' : 'audit' }));
       }
     } else {
-      await send(app, [uid], { title: `Изменений в панели: ${mine.length}`, body: mine.slice(0, 3).map(line).join('\n') + '\n…', tag: 'audit-batch', open: 'audit' });
+      await send(app, [uid], (tr) => ({ title: tr(`Изменений в панели: ${mine.length}`), body: mine.slice(0, 3).map((r) => line(r, tr)).join('\n') + '\n…', tag: 'audit-batch', open: 'audit' }));
     }
   }
 }
@@ -118,10 +120,10 @@ export async function bootReport(app) {
   await heartbeat(db);
   if (!r) return null;
   const min = Math.max(1, Math.round(r.ago / 60));
-  const msg = r.value?.clean
-    ? { title: 'Сервер перезапущен', body: `Штатный перезапуск (обновление или команда). Сервер не работал около ${min} мин. Сейчас всё работает.`, tag: 'ops-boot', open: 'monitor' }
-    : { title: 'Сбой: сервер падал', body: `Сервер остановился аварийно и не отвечал около ${min} мин. Сейчас он снова работает. Проверьте «Мониторинг».`, tag: 'ops-boot', open: 'monitor' };
+  const msg = (tr) => r.value?.clean
+    ? { title: tr('Сервер перезапущен'), body: tr(`Штатный перезапуск (обновление или команда). Сервер не работал около ${min} мин. Сейчас всё работает.`), tag: 'ops-boot', open: 'monitor' }
+    : { title: tr('Сбой: сервер падал'), body: tr(`Сервер остановился аварийно и не отвечал около ${min} мин. Сейчас он снова работает. Проверьте «Мониторинг».`), tag: 'ops-boot', open: 'monitor' };
   const ids = await owners(db, 'ops_restart');
   if (ids.length) await send(app, ids, msg);
-  return msg;
+  return msg(panelTr('ru'));
 }
