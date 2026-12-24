@@ -180,13 +180,14 @@ export default async function (app) {
     return { id, number: Number(a.number) };
   }));
   // Правка и перенос. v: какую версию видел сотрудник. Если запись успели изменить на другом месте, чужая правка не затирается.
-  app.patch('/appts/:id', staff({ schema: { ...byId, body: obj({ ...slot, ...details, v: { type: 'integer' }, reason: { type: 'string', maxLength: 300 } }, ['v']) } }), (req) => tx(db, async (q) => {
+  app.patch('/appts/:id', staff({ schema: { ...byId, body: obj({ ...slot, ...details, source: { enum: [...SOURCES, 'app'] }, v: { type: 'integer' }, reason: { type: 'string', maxLength: 300 } }, ['v']) } }), (req) => tx(db, async (q) => {
     const b = req.body;
     const doctor = (await apptOf(q, req, req.params.id, false)).doctor_id;
     await lock(q, cid(req), [doctor, b.doctorId || doctor]);
     const a = await apptOf(q, req, req.params.id);
     if (a.ver !== b.v) throw new HttpError(409, 'changed');
     if (!ACTIVE.includes(a.status)) throw new HttpError(409, 'appt_closed');
+    if (b.source === 'app' && a.source !== 'app') throw new HttpError(400, 'bad_source');   // этот источник ставит только само приложение
     const price = b.price ?? Number(a.clinic_price), discount = b.discount ?? Number(a.clinic_discount);
     if (discount > price) throw new HttpError(400, 'bad_discount');
     const at = b.at ? new Date(b.at) : a.starts_at, minutes = b.minutes ?? a.minutes, doctorId = b.doctorId || a.doctor_id, branchId = b.branchId || a.branch_id;

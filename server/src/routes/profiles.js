@@ -209,7 +209,8 @@ export default async function (app) {
               p.verified, p.celebrity, coalesce(cur.plan_id, 'free') AS plan, coalesce(rv.n, 0) AS reviews, coalesce(rv.avg, 0) AS rating,
               ${AVATAR_URL('u')} AS avatar, jsonb_array_length(p.services) > 0 AS has_services,
               EXISTS (SELECT 1 FROM profile_media m WHERE m.profile_id = p.user_id AND m.kind = 'gallery') AS has_gallery,
-              CASE WHEN p.kind = 'clinic' THEN (SELECT coalesce(array_agg(s.doctor_id), '{}') FROM clinic_staff s JOIN users du ON du.id = s.doctor_id AND du.status = 'active' WHERE s.clinic_id = p.user_id) END AS staff
+              CASE WHEN p.kind = 'clinic' THEN (SELECT coalesce(array_agg(s.doctor_id ORDER BY s.doctor_id), '{}') FROM clinic_staff s JOIN users du ON du.id = s.doctor_id AND du.status = 'active' WHERE s.clinic_id = p.user_id) END AS staff,
+              EXISTS (SELECT 1 FROM clinics k WHERE k.user_id = p.user_id) AS cabinet
          FROM profiles p JOIN users u ON u.id = p.user_id
          LEFT JOIN cur ON cur.user_id = p.user_id LEFT JOIN rv ON rv.profile_id = p.user_id
          LEFT JOIN plans pl ON pl.id = coalesce(cur.plan_id, 'free')
@@ -222,7 +223,7 @@ export default async function (app) {
     reply.header('Cache-Control', 'no-store');
     return rows.map((r) => ({ id: r.id, kind: r.kind, name: r.name, city: r.city || '', nick: r.nick || '', specialty: r.specialty || '', specialtiesExtra: r.specialties_extra || [], experience: r.experience_years,
       address: r.address || '', phone: r.kind === 'clinic' ? r.public_phone || '' : '', hours: r.hours || '', bio: r.bio || '', education: r.education || [], verified: r.verified, celebrity: r.celebrity, plan: r.plan,
-      reviews: r.reviews, rating: r.rating, avatar: r.avatar || null, staff: r.staff || [], hasServices: r.has_services, hasGallery: r.has_gallery, me: r.id === req.auth.user.id, online: !!r.online }));
+      reviews: r.reviews, rating: r.rating, avatar: r.avatar || null, staff: r.staff || [], cabinet: r.cabinet, hasServices: r.has_services, hasGallery: r.has_gallery, me: r.id === req.auth.user.id, online: !!r.online }));
   });
   // Услуги с ценами и галерея одной страницы: в справочнике только отметки, что они есть, само содержимое грузится при открытии профиля.
   app.get('/app/profiles/:id/page', { preHandler: app.appAuth(), config: { rateLimit: { max: 120, timeWindow: '1 minute' } }, ...params }, async (req, reply) => {
