@@ -1,7 +1,7 @@
 // Публикации HealKap в ленте как обычные посты: лайки, комментарии, просмотры. И страница HealKap (о платформе, контакты, фото).
 // Пишут и лайкают участники приложения; владелец в панели видит комментарии, скрывает их и отвечает от имени HealKap.
 import { audit, tx, HttpError, validateReason } from '../lib.js';
-import { AVATAR_URL } from './app-avatar.js';
+import { AVATAR_URL, PANEL_PHOTO } from './app-avatar.js';
 import { notify } from '../notify.js';
 import { pubName } from '../names.js';
 
@@ -11,9 +11,11 @@ const PAGE_KEYS = ['about', 'address', 'phone', 'email', 'website', 'hours'];
 const MAX_PHOTOS = 12;
 export const HK_AVATAR = '/api/public/hk-avatar';
 
-/** Пост виден человеку в ленте: он в ленте, не скрыт и адресован всем (или лично ему). */
+/** Пост виден человеку в ленте: он в ленте, не скрыт и адресован всем (или лично ему). Пост врача или медцентра виден, пока автор активен и никто из двоих не заблокировал другого. */
 export const VISIBLE = (p, uid) => `'feed' = ANY(${p}.channels) AND NOT EXISTS (SELECT 1 FROM hk_post_hidden h WHERE h.post_id = ${p}.id)
-  AND (${p}.audience->>'type' = 'all' OR EXISTS (SELECT 1 FROM hk_deliveries d WHERE d.post_id = ${p}.id AND d.user_id = ${uid}))`;
+  AND (${p}.audience->>'type' = 'all' OR EXISTS (SELECT 1 FROM hk_deliveries d WHERE d.post_id = ${p}.id AND d.user_id = ${uid}))
+  AND (${p}.author_id IS NULL OR (EXISTS (SELECT 1 FROM users au WHERE au.id = ${p}.author_id AND au.status = 'active') AND NOT EXISTS (SELECT 1 FROM clinics ac WHERE ac.user_id = ${p}.author_id AND ac.status <> 'active')
+    AND NOT EXISTS (SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = ${p}.author_id AND ub.blocked_id = ${uid}) OR (ub.blocker_id = ${uid} AND ub.blocked_id = ${p}.author_id))))`;
 /** Счётчики поста; $2 — id человека (или NULL для панели). */
 export const COUNTS = (p) => `
   ((SELECT count(*)::int FROM hk_post_likes l WHERE l.post_id = ${p}.id) + (SELECT count(*)::int FROM hk_post_admin_likes a WHERE a.post_id = ${p}.id)) AS likes,
@@ -110,7 +112,7 @@ export default async function (app) {
   const page = async (q) => (await q.query(`SELECT value FROM platform_settings WHERE key = 'hk_page'`)).rows[0]?.value || {};
   app.get('/public/hk-page', async (req, reply) => {
     const p = await page(db);
-    const posts = (await db.query(`SELECT count(*)::int n FROM hk_posts p WHERE 'feed' = ANY(p.channels) AND p.audience->>'type' = 'all' AND NOT EXISTS (SELECT 1 FROM hk_post_hidden h WHERE h.post_id = p.id)`)).rows[0].n;
+    const posts = (await db.query(`SELECT count(*)::int n FROM hk_posts p WHERE 'feed' = ANY(p.channels) AND p.author_id IS NULL AND p.audience->>'type' = 'all' AND NOT EXISTS (SELECT 1 FROM hk_post_hidden h WHERE h.post_id = p.id)`)).rows[0].n;
     reply.header('Cache-Control', 'no-cache');
     return { ...Object.fromEntries(PAGE_KEYS.map((k) => [k, p[k] || ''])), avatar: HK_AVATAR, photos: (p.photos || []).map((id) => `/api/public/hk-page/photo/${id}`), posts };
   });
@@ -193,7 +195,7 @@ export default async function (app) {
     `SELECT ${COUNTS('p').replace('AND l.user_id = $2', 'AND false')}, EXISTS (SELECT 1 FROM hk_post_admin_likes a WHERE a.post_id = p.id AND a.admin_id = $2) AS liked_hk
        FROM hk_posts p WHERE p.id = $1`, [postId, adminId])).rows[0];
   app.get('/panel/hk/feed', { preHandler: owner() }, async (req) => (await db.query(
-    `SELECT p.id, p.body, p.location, p.created_at, p.audience->>'type' AS audience, ${COUNTS('p').replace('AND l.user_id = $2', 'AND false')},
+    `SELECT p.id, p.body, p.location, p.created_at, p.audience->>'type' AS audience, (SELECT json_build_object('id', a.id, 'name', a.display_name, 'role', a.role, 'avatar', ${PANEL_PHOTO('a')}) FROM users a WHERE a.id = p.author_id) AS author, ${COUNTS('p').replace('AND l.user_id = $2', 'AND false')},
             EXISTS (SELECT 1 FROM hk_post_admin_likes a WHERE a.post_id = p.id AND a.admin_id = $1) AS liked_hk,
             coalesce((SELECT json_agg(json_build_object('id', m.id, 'kind', m.kind, 'mime', m.mime, 'name', m.name, 'size', m.size) ORDER BY pm.pos)
                         FROM hk_post_media pm JOIN hk_media m ON m.id = pm.media_id WHERE pm.post_id = p.id), '[]') AS media

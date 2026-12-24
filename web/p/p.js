@@ -6,17 +6,17 @@ const icon = (id, cls = '') => `<svg class="${cls}"><use href="#i-${id}"/></svg>
 const esc = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const MEDIA = /^\/api\/public\/profile-media\/[0-9a-f-]{36}$/i;
 const safeMedia = (u) => (typeof u === 'string' && MEDIA.test(u) ? u : null);
-const rub = (n) => Number(n).toLocaleString('ru-RU').replace(/\u00a0|\u202f/g, ' ') + ' ₽';
+const rub = (n, cur) => Number(n).toLocaleString('ru-RU').replace(/\u00a0|\u202f/g, ' ') + ' ' + (cur || '₽');
 const yrs = (n) => (n % 10 === 1 && n % 100 !== 11 ? 'год' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'года' : 'лет');
 // Тарифы сервера -> оформление приложения (названия и значки как в приложении пациента)
-const PLAN_UI = { free: ['free', 'Бронза'], light: ['standard', 'Серебро'], standard: ['standard', 'Серебро'], pro: ['pro', 'Золото'], premium: ['premium', 'Платина'] };
+const PLAN_UI = { free: ['free', 'Зелёная'], light: ['standard', 'Серебро'], standard: ['standard', 'Серебро'], pro: ['pro', 'Золото'], premium: ['premium', 'Платина'] };
 const APP = '/';
 let toastTimer;
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2200); }
 
 const initials = (n) => String(n).replace(/[«»"]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 const hueOf = (n) => { let h = 0; for (const c of String(n)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
-// Галочка: синяя — медийная личность (назначает суперадмин); по тарифу — серебро, золото, бриллиант; Бронза без галочки.
+// Галочка: синяя — медийная личность (назначает суперадмин); по тарифу — серебро, золото, бриллиант; Зелёная без галочки.
 const TICKS = { light: ['silver', 'Серебро'], standard: ['silver', 'Серебро'], pro: ['gold', 'Золото'], premium: ['diamond', 'Платина'] };
 function tickOf(d) { return d.celebrity ? ['blue', 'Медийная личность'] : (d.verified && TICKS[d.plan]) || null; }
 function ava(name, url, org, plan) {
@@ -86,7 +86,7 @@ function render(d) {
 
   const services = d.services.map((c) => `
     <section class="svc frost"><h3>${esc(c.title)}</h3>
-      ${c.items.map((i) => `<div class="svc-item"><span><b>${esc(i.name)}</b>${i.note ? `<small>${esc(i.note)}</small>` : ''}</span>${i.price != null ? `<em>${i.price === 0 ? "Бесплатно" : rub(i.price)}</em>` : ''}</div>`).join('')}
+      ${c.items.map((i) => `<div class="svc-item"><span><b>${esc(i.name)}</b>${i.note ? `<small>${esc(i.note)}</small>` : ''}</span>${i.price != null ? `<em>${i.old ? `<s>${rub(i.old, esc(i.cur))}</s> ` : ''}${i.price === 0 ? "Бесплатно" : (i.from ? 'Цена от ' : '') + rub(i.price, esc(i.cur))}</em>` : ''}</div>`).join('')}
       <a class="svc-book glass" href="${APP}">Записаться</a>
     </section>`).join('') || '<div class="empty glass"><b>Услуги пока не добавлены</b></div>';
 

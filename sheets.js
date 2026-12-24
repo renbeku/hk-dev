@@ -640,7 +640,7 @@
     <div class="st-list">
       <div class="st-row" id="tfaRow"><div><b>Двухфакторная защита</b><small>${tfaSmall()}</small></div>${swHTML('twofa', !!(TFA && TFA.enabled))}</div>
       <button class="st-row st-rowbtn" id="tfaMore" data-tfa="regen" ${TFA && TFA.enabled ? '' : 'hidden'}><div><b>Новые резервные коды</b><small>Старые коды перестанут действовать</small></div></button>
-      <div class="st-row"><div><b>Код доступа</b><small>6 цифр при запуске приложения</small></div>${swHTML('pass', !!(window.hkLock && hkLock.has()))}</div>
+      <div class="st-row"><div><b>Код доступа</b><small>6 цифр при запуске и после 5 минут без действий</small></div>${swHTML('pass', !!(window.hkLock && hkLock.has()))}</div>
       <div class="st-row"><div><b>Вход по Face ID</b><small>Разблокировка при запуске</small></div>${swHTML('bio', !!(window.hkFace && hkFace.enabled()))}</div>
     </div>
     <h4 class="st-h">Сменить пароль</h4>
@@ -830,7 +830,7 @@
 (() => {
   const INFO = {
     media: ['Медийный аккаунт', 'Официальный аккаунт'],
-    free: ['Бронза', 'Подтверждённый специалист'],
+    free: ['Зелёная', 'Подтверждённый специалист'],
     standard: ['Серебро', 'Подтверждённый специалист с подпиской'],
     pro: ['Золото', 'Подтверждённый специалист с подпиской'],
     premium: ['Платина', 'Подтверждённый специалист с подпиской'],

@@ -37,11 +37,14 @@ import profileChanges from './routes/profile-changes.js';
 import notifications, { panelPushTick } from './routes/notifications.js';
 import { opsAlertsTick, opsAuditTick, heartbeat, bootReport } from './ops-push.js';
 import market from './routes/market.js';
+import posts from './routes/posts.js';
 import reviews from './routes/reviews.js';
 import workplaces from './routes/workplaces.js';
 import clinicRoutes from './routes/clinic.js';
 import clinicBranches from './routes/clinic-branches.js';
 import clinicAppts from './routes/clinic-appts.js';
+import clinicServices, { pricePlansTick } from './routes/clinic-services.js';
+import clinicWaits, { waitsTick } from './routes/clinic-waits.js';
 import panelClinics from './routes/panel-clinics.js';
 import ownerNotes from './routes/owner-notes.js';
 import ownerMail from './routes/owner-mail.js';
@@ -156,11 +159,14 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   await app.register(profileChanges, { prefix: '/api' });
   await app.register(notifications, { prefix: '/api' });
   await app.register(market, { prefix: '/api' });
+  await app.register(posts, { prefix: '/api' });
   await app.register(reviews, { prefix: '/api' });
   await app.register(workplaces, { prefix: '/api' });
   await app.register(clinicRoutes, { prefix: '/api/app/clinic' });
   await app.register(clinicBranches, { prefix: '/api/app/clinic' });
   await app.register(clinicAppts, { prefix: '/api/app/clinic' });
+  await app.register(clinicServices, { prefix: '/api/app/clinic' });
+  await app.register(clinicWaits, { prefix: '/api/app/clinic' });
   await app.register(panelClinics, { prefix: '/api/panel/clinics' });
   await app.register(ownerNotes, { prefix: '/api/panel' });
   await app.register(ownerMail, { prefix: '/api/panel' });
@@ -174,6 +180,20 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
     let first, timer;
     app.addHook('onReady', async () => { first = setTimeout(run, 60e3); timer = setInterval(run, 3600e3); first.unref(); timer.unref(); });
     app.addHook('onClose', async () => { clearTimeout(first); clearInterval(timer); });
+  }
+  // Отложенные цены медцентров: раз в 10 минут проверяем, не наступил ли их день.
+  if (cfg.pricePlanJob !== false) {
+    let timer;
+    const run = () => pricePlansTick(app).catch((e) => app.log.error({ err: e.message }, 'price plans'));
+    app.addHook('onReady', async () => { timer = setInterval(run, 600e3); timer.unref(); });
+    app.addHook('onClose', async () => clearInterval(timer));
+  }
+  // Лист ожидания медцентров: раз в минуту ищем свободное время.
+  if (cfg.waitsJob !== false) {
+    let timer, busy = false;
+    const run = async () => { if (busy) return; busy = true; try { await waitsTick(app); } catch (e) { app.log.error({ err: e.message }, 'waits'); } finally { busy = false; } };
+    app.addHook('onReady', async () => { timer = setInterval(run, 60e3); timer.unref(); });
+    app.addHook('onClose', async () => clearInterval(timer));
   }
   // Напоминания пациентам о записи за сутки — письмом (раз в 10 минут, только если почта настроена).
   if (cfg.remindJob !== false && cfg.smtpUrl) {

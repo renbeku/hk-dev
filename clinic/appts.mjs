@@ -4,7 +4,7 @@ import { hm, local, min, moment } from './day.mjs';
 import { tr } from './i18n.mjs';
 
 export const ST = { new: tr('Новая'), pending: tr('Ожидает подтверждения'), confirmed: tr('Подтверждена'), arrived: tr('Пациент прибыл'), started: tr('Приём начат'), done: tr('Приём завершён'), cancelled: tr('Отменена'), no_show: tr('Пациент не явился') };
-export const SRC = { phone: tr('Телефонный звонок'), visit: tr('Личное обращение'), referral: tr('Направление врача'), site: tr('Сайт'), other: tr('Другой источник') };
+export const SRC = { phone: tr('Телефонный звонок'), visit: tr('Личное обращение'), referral: tr('Направление врача'), site: tr('Сайт'), other: tr('Другой источник'), app: tr('Приложение HealKap') };
 export const OPEN = ['new', 'pending', 'confirmed', 'arrived', 'started'];
 const NEXT = { new: ['confirmed', tr('Подтвердить')], pending: ['confirmed', tr('Подтвердить')], confirmed: ['arrived', tr('Пациент прибыл')], arrived: ['started', tr('Начать приём')], started: ['done', tr('Завершить приём')], no_show: ['arrived', tr('Пациент всё же прибыл')] };
 const LENGTHS = [5, 10, 15, 20, 30, 45, 60, 90, 120];
@@ -16,14 +16,26 @@ const options = (list, on, none) => html`${none && html`<option value="">${none}
 /** ctx: { branches, doctors, can, done }. done(day) перечитывает раздел после изменения. */
 const slotFields = (ctx, br, v, edit) => html`<div class="two"><label>Врач<select name="doctor">${options(ctx.doctors, v.doctorId)}</select></label><label>Кабинет<select name="room">${!edit && html`<option value="shift">${tr('Как в смене врача')}</option>`}${options(br.rooms, v.roomId, tr('Без кабинета'))}</select></label></div>
   <div class="two"><label>День<input type="date" name="day" value="${v.day}" required></label><label>${tr('Начало')}${timeField(v.time, tr('Начало'), 'time')}</label></div>
-  <div class="two"><label>Длительность, минут<input type="number" name="minutes" min="5" max="240" step="5" value="${v.minutes}" list="lengths" required></label><datalist id="lengths">${LENGTHS.map((n) => html`<option value="${n}"></option>`)}</datalist><label>Источник записи<select name="source">${options(Object.entries(SRC).map(([id, name]) => ({ id, name })), v.source || 'phone')}</select></label></div>
-  <label>Услуга<input name="service" maxlength="120" value="${v.service || ''}"></label>
+  <div class="two"><label>Длительность, минут<input type="number" name="minutes" min="5" max="240" step="5" value="${v.minutes}" list="lengths" required></label><datalist id="lengths">${LENGTHS.map((n) => html`<option value="${n}"></option>`)}</datalist><label>Источник записи<select name="source">${options(Object.entries(SRC).filter(([id]) => id !== 'app' || v.source === 'app').map(([id, name]) => ({ id, name })), v.source || 'phone')}</select></label></div>
+  <label>Услуга<input name="service" maxlength="120" value="${v.service || ''}" list="svc-list" autocomplete="off"></label><datalist id="svc-list">${(ctx.services || []).map((s) => html`<option value="${s.name}">${s.category}</option>`)}</datalist>
   <div class="two"><label>Стоимость<input type="number" name="price" min="0" step="0.01" value="${v.price ? v.price / 100 : ''}"></label><label>Скидка<input type="number" name="discount" min="0" step="0.01" value="${v.discount ? v.discount / 100 : ''}"></label></div>
   <label>Комментарий<textarea name="comment" rows="2" maxlength="1000">${v.comment || ''}</textarea></label>`;
-function slotBody(f, br) {
+/** Сколько стоит услуга у этого врача в этом филиале: сначала самая точная своя цена, затем общая со скидкой. */
+const costOf = (s, doctorId, branchId) => { const p = (d, b) => s.prices.find((x) => (x.doctorId || null) === d && (x.branchId || null) === b), own = p(doctorId, branchId) || p(doctorId, null) || p(null, branchId); return own ? { price: own.price, discount: 0 } : { price: s.price, discount: s.sale == null ? 0 : s.price - s.sale }; };
+/** Услуга из каталога по названию: сначала та, которую оказывает этот врач в этом филиале. */
+const serviceOf = (ctx, f, br) => { const n = f.elements.service.value.trim(), all = (ctx.services || []).filter((s) => s.name === n), doc = f.elements.doctor.value; return all.find((s) => (!s.doctors.length || s.doctors.includes(doc)) && (!s.branches.length || s.branches.includes(br.id))) || all[0]; };
+/** Выбрали услугу: длительность и цена ставятся из каталога, их можно поправить. */
+function onService(ctx, f, br, target) {
+  if (!['service', 'doctor'].includes(target.name)) return;
+  const s = serviceOf(ctx, f, br); if (!s) return;
+  const c = costOf(s, f.elements.doctor.value, br.id);
+  if (target.name === 'service') f.elements.minutes.value = s.minutes;
+  f.elements.price.value = c.price / 100; f.elements.discount.value = c.discount ? c.discount / 100 : '';
+}
+function slotBody(ctx, f, br) {
   const v = Object.fromEntries(new FormData(f));
   return { doctorId: v.doctor, branchId: br.id, ...(v.room === 'shift' ? {} : { roomId: v.room || null }), at: moment(v.day, min(timeOf(f.elements.time)), br.tz), minutes: +v.minutes,
-    source: v.source, service: v.service.trim(), price: Math.round(v.price * 100), discount: Math.round(v.discount * 100), comment: v.comment };
+    source: v.source, service: v.service.trim(), serviceId: serviceOf(ctx, f, br)?.id || null, price: Math.round(v.price * 100), discount: Math.round(v.discount * 100), comment: v.comment };
 }
 
 export const patientFields = (v = {}) => html`<label>ФИО пациента<input name="name" minlength="2" maxlength="120" value="${v.name || ''}" required></label>
@@ -35,31 +47,15 @@ export function patientBody(f, all = false) {
   return Object.fromEntries(Object.entries(v).filter(([k, x]) => x || (all && k !== 'nick')));
 }
 
-/** Новая запись. at: { doctorId, day, time }, patient: уже выбранный пациент. */
-export function newAppt(ctx, br, start, patient = null) {
+/** Выбор пациента в окне: поиск по базе или новый пациент. Место в окне: #who. fresh: можно ли заводить нового. */
+export function patientPicker(d, patient = null, fresh = true) {
   let who = patient, turn = 0, wait = 0;
-  const d = dialog(tr('Новая запись'), html`${ctx.branches.length > 1 && html`<p class="muted">Филиал: ${br.name}</p>`}<div id="who"></div>${slotFields(ctx, br, { minutes: 30, ...start })}
-    <label>Статус<select name="status">${options(['new', 'pending', 'confirmed'].map((id) => ({ id, name: ST[id] })), 'new')}</select></label>
-    <div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn primary" data-k="save">Записать</button></div>`, {
-    onClick: (b, close) => {
-      const k = b.dataset.k;
-      if (k === 'pick') { who = found.find((p) => p.id === b.dataset.id); return pick(); }
-      if (k === 'fresh') { who = { fresh: true, name: $('[name=q]', d).value }; return pick(); }
-      if (k === 'again') { who = null; return pick(); }
-      run(b, async () => {
-        const f = $('form', d);
-        if (!who) { toast(tr('Сначала выберите пациента')); $('[name=q]', d).focus(); return; }
-        if (!f.reportValidity()) return;
-        const body = { ...slotBody(f, br), status: f.elements.status.value, ...(who.fresh ? { patient: patientBody(f) } : { patientId: who.id }) };
-        await post('/app/clinic/appts', body); close(); toast(tr('Пациент записан')); await ctx.done(f.elements.day.value);
-      });
-    } });
   let found = [];
   function pick() {
     const el = $('#who', d);
     if (who?.fresh) return draw(el, html`<fieldset class="fold"><div class="split"><b>Новый пациент</b><button type="button" class="link" data-k="again">Выбрать из базы</button></div>${patientFields({ name: /\d/.test(who.name) ? '' : who.name, phone: /^[+\d][\d\s()-]+$/.test(who.name) ? who.name : '' })}</fieldset>`);
     if (who) return draw(el, html`<div class="split picked"><div><b>${who.name}</b><small class="muted">${[who.phone, who.nick && '@' + who.nick].filter(Boolean).join(', ')}</small></div><button type="button" class="link" data-k="again">Другой пациент</button></div>`);
-    draw(el, html`<label>Пациент<input name="q" type="search" maxlength="80" autocomplete="off" placeholder="ФИО, телефон или имя в HealKap"></label><div class="hits" id="hits"></div><button type="button" class="link" data-k="fresh">Новый пациент</button>`);
+    draw(el, html`<label>Пациент<input name="q" type="search" maxlength="80" autocomplete="off" placeholder="ФИО, телефон или имя в HealKap"></label><div class="hits" id="hits"></div>${fresh && html`<button type="button" class="link" data-k="fresh">Новый пациент</button>`}`);
     const q = $('[name=q]', el); q.focus();
     q.oninput = () => { clearTimeout(wait); wait = setTimeout(async () => {
       const my = ++turn, s = q.value.trim(), list = s.length < 2 ? [] : await get('/app/clinic/patients?q=' + encodeURIComponent(s)).catch(() => []);
@@ -68,6 +64,37 @@ export function newAppt(ctx, br, start, patient = null) {
     }, 250); };
   }
   pick();
+  const body = (f) => (who.fresh ? { patient: patientBody(f) } : { patientId: who.id });
+  return {
+    body,
+    /** Номер пациента: нового сначала добавляем в базу. */
+    id: async (f) => { if (who.fresh) who = { ...(await post('/app/clinic/patients', patientBody(f))), name: f.elements.name.value.trim() }; return who.id; },
+    ready: () => { if (who) return true; toast(tr('Сначала выберите пациента')); $('[name=q]', d).focus(); return false; },
+    /** true, если нажата кнопка выбора пациента. */
+    click: (b) => {
+      const k = b.dataset.k; if (!['pick', 'fresh', 'again'].includes(k)) return false;
+      who = k === 'pick' ? found.find((p) => p.id === b.dataset.id) : k === 'fresh' ? { fresh: true, name: $('[name=q]', d).value } : null;
+      pick(); return true;
+    } };
+}
+
+/** Новая запись. at: { doctorId, day, time }, patient: уже выбранный пациент. */
+export function newAppt(ctx, br, start, patient = null) {
+  const d = dialog(tr('Новая запись'), html`${ctx.branches.length > 1 && html`<p class="muted">Филиал: ${br.name}</p>`}<div id="who"></div>${slotFields(ctx, br, { minutes: 30, ...start })}
+    <label>Статус<select name="status">${options(['new', 'pending', 'confirmed'].map((id) => ({ id, name: ST[id] })), 'new')}</select></label>
+    <div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn primary" data-k="save">Записать</button></div>`, {
+    onClick: (b, close) => {
+      if (who.click(b)) return;
+      run(b, async () => {
+        const f = $('form', d);
+        if (!who.ready() || !f.reportValidity()) return;
+        const body = { ...slotBody(ctx, f, br), status: f.elements.status.value, ...who.body(f) };
+        await post('/app/clinic/appts', body); close(); toast(tr('Пациент записан')); await ctx.done(f.elements.day.value);
+      });
+    }, onClose: () => { $('#dlg').onchange = null; } });
+  d.onchange = (e) => onService(ctx, $('form', d), br, e.target);
+  const who = patientPicker(d, patient), f = $('form', d);
+  if (start.service) { onService(ctx, f, br, f.elements.service); if (start.minutes) f.elements.minutes.value = start.minutes; }
 }
 
 /** Причина обязательна для отмены и переноса. */
@@ -116,16 +143,16 @@ function editAppt(ctx, br, a) {
     <div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn primary" data-k="save">Сохранить</button></div>`, {
     onClick: (b, close) => run(b, async () => {
       const f = $('form', d); moved(); if (!f.reportValidity()) return;
-      const body = slotBody(f, br), day = f.elements.day.value;
+      const body = slotBody(ctx, f, br), day = f.elements.day.value;
       if (body.doctorId !== a.doctorId && body.roomId === a.roomId) delete body.roomId;   // у другого врача кабинет его смены
       await api('PATCH', '/app/clinic/appts/' + a.id, { v: a.v, ...body, ...(f.elements.reason.value.trim() ? { reason: f.elements.reason.value.trim() } : {}) });
       close(); toast(tr('Сохранено')); await ctx.done(day);
-    }), onClose: () => { $('#dlg').oninput = null; } });
+    }), onClose: () => { $('#dlg').oninput = $('#dlg').onchange = null; } });
   function moved() {
     const e = $('form', d).elements, on = e.day.value !== t.day || timeOf(e.time) !== hm(t.min) || e.doctor.value !== a.doctorId;
     $('#why', d).hidden = !on; e.reason.required = on;
   }
-  d.oninput = moved;
+  d.oninput = moved; d.onchange = (e) => onService(ctx, $('form', d), br, e.target);
 }
 /** Следит за изменениями на других рабочих местах: сервер отдаёт номер последнего изменения. */
 export function watch(alive, load) {

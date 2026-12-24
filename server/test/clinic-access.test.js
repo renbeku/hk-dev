@@ -75,7 +75,7 @@ test('ключ владельца: одноразовый, с пределом �
   S.owner = a; S.codes = a.f.json.backupCodes;
   assert.equal((await c.post(A + '/activate', { key: k })).status, 400, 'второй раз ключ не действует');
   const me = (await a.c.get(A + '/me')).json;
-  assert.deepEqual([me.member.role, me.device.name, me.lockMinutes, me.backupLeft], ['owner', 'Кабинет директора', 10, 10]);
+  assert.deepEqual([me.member.role, me.device.name, me.lockMinutes, me.backupLeft], ['owner', 'Кабинет директора', 5, 10]);
   assert.equal((await a.c.get('/clinic/api/app/me')).json.role, 'clinic', 'сотрудник работает от имени медцентра');
 });
 
@@ -159,6 +159,30 @@ test('блокировка экрана: данные закрыты до под
   await db.query(`UPDATE sessions SET last_seen_at = now() - interval '11 minutes' WHERE member_id = $1`, [S.adminId]);
   assert.equal((await a.get('/clinic/api/app/chats')).status, 423, 'после 10 минут простоя сервер закрывает сам');
   await confirm(S.admin, S.adminId);
+});
+
+test('код экрана: 6 цифр открывают экран, важные действия не подтверждают, после пяти ошибок не действует', async () => {
+  const a = S.admin.c;
+  await db.query('UPDATE sessions SET stepup_until = NULL WHERE member_id = $1', [S.adminId]);
+  assert.equal((await a.put(A + '/pin', { pin: '482915' })).json.error, 'stepup_required');
+  await confirm(S.admin, S.adminId);
+  for (const pin of ['111111', '123456', '987654']) assert.equal((await a.put(A + '/pin', { pin })).json.error, 'easy_pin');
+  for (const pin of ['12345', '12345a', '1234567']) assert.equal((await a.put(A + '/pin', { pin })).status, 400);
+  assert.equal((await a.put(A + '/pin', { pin: '482915' })).status, 200);
+  assert.ok(!JSON.stringify((await db.query('SELECT * FROM clinic_members WHERE id = $1', [S.adminId])).rows[0]).includes('482915'), 'в базе только хеш');
+  assert.equal((await a.get(A + '/me')).json.pin, true);
+  await a.post(A + '/lock'); assert.equal((await a.get(A + '/state')).json.pin, true);
+  const no = await a.post(A + '/unlock', { pin: '482916' }); assert.deepEqual([no.status, no.json.error], [401, 'bad_pin']); assert.equal((await a.get(A + '/me')).status, 423);
+  assert.equal((await a.post(A + '/unlock', { pin: '482915' })).status, 200); assert.equal((await a.get(A + '/me')).status, 200);
+  assert.equal((await a.put(A + '/pin', { pin: '482917' })).json.error, 'stepup_required', 'код экрана не подтверждает важные действия');
+  await a.post(A + '/lock');
+  const tries = await Promise.all(Array.from({ length: 8 }, (_, i) => a.post(A + '/unlock', { pin: '30000' + i })));
+  assert.equal(tries.filter((r) => r.json.error === 'bad_pin').length, 4); assert.equal(tries.filter((r) => r.json.error === 'pin_blocked').length, 4);
+  assert.equal((await a.post(A + '/unlock', { pin: '482915' })).json.error, 'pin_blocked', 'верный код после пяти ошибок уже не подходит'); assert.equal((await a.get(A + '/state')).json.pin, false);
+  await confirm(S.admin, S.adminId); assert.equal((await a.get(A + '/me')).status, 200);
+  await a.post(A + '/lock'); assert.equal((await a.post(A + '/unlock', { pin: '482915' })).status, 200, 'после Passkey или 2FA код снова действует');
+  await confirm(S.admin, S.adminId); assert.equal((await a.post(A + '/pin/off')).status, 200);
+  await a.post(A + '/lock'); assert.equal((await a.post(A + '/unlock', { pin: '482915' })).json.error, 'bad_pin'); await confirm(S.admin, S.adminId);
 });
 
 test('вход: Passkey и код; новое устройство ждёт владельца, удалённое подключается заново', async () => {

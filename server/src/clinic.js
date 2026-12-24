@@ -6,7 +6,7 @@ import { HttpError } from './lib.js';
 export const CLINIC_COOKIE = 'hk_clinic', DEVICE_COOKIE = 'hk_clinic_dev';
 // Статусы медцентра, при которых сотрудники могут работать.
 export const OPEN_STATUS = ['created', 'pending', 'review', 'active'];
-export const CLINIC_PERMISSIONS = ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'orders', 'audit.view'];
+export const CLINIC_PERMISSIONS = ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'posts', 'orders', 'audit.view'];
 export const ADMIN_DEFAULT = ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices'];
 export const permsOf = (m) => (m.role === 'owner' ? [...CLINIC_PERMISSIONS] : m.permissions.filter((p) => CLINIC_PERMISSIONS.includes(p)));
 
@@ -35,6 +35,9 @@ const ROUTES = new Map(Object.entries({
   'GET /app/market/my': ['orders'], 'GET /app/sales': ['orders'],
   'POST /app/market/products/:id/hide': ['orders', 'product.hide'], 'POST /app/sales/:id/status': ['orders', 'order.status'],
 
+  'GET /app/posts/my': ['posts'], 'GET /app/posts/photo/:id': ['posts'], 'POST /app/posts/photos': ['posts'], 'GET /app/hk/media/:id': [null],
+  'POST /app/posts': ['posts', 'post.create'], 'PUT /app/posts/:id': ['posts', 'post.edit'], 'POST /app/posts/:id/delete': ['posts', 'post.delete'],
+
   // Переписка. Текст и вложения в журнал не попадают.
   'GET /app/chats': ['chats'], 'POST /app/chats': ['chats'], 'POST /app/chats/delivered': ['chats'], 'GET /app/users/by-nick': ['chats'],
   'GET /app/chats/:id/messages': ['chats'], 'POST /app/chats/:id/messages': ['chats'], 'POST /app/chats/:id/media': ['chats'], 'GET /app/chats/media/:id': ['chats'],
@@ -47,7 +50,7 @@ const ROUTES = new Map(Object.entries({
   'POST /app/e2ee/devices': ['chats'], 'GET /app/e2ee/devices/:uid': ['chats'], 'PUT /app/e2ee/devices/:id/prekeys': ['chats'], 'POST /app/e2ee/devices/:id/claim': ['chats'],
   'DELETE /app/e2ee/devices/:id': ['owner', 'e2ee.device'], 'PUT /app/e2ee/history': ['chats'], 'GET /app/e2ee/history': ['chats'],
 
-  'GET /app/clinic/me': [null], 'POST /app/clinic/logout': [null], 'POST /app/clinic/backup': [null, 'member.backup'],
+  'GET /app/clinic/me': [null], 'POST /app/clinic/logout': [null], 'POST /app/clinic/backup': [null, 'member.backup'], 'PUT /app/clinic/pin': [null, 'member.pin'], 'POST /app/clinic/pin/off': [null, 'member.pin_off'],
   'GET /app/clinic/devices': [null], 'PATCH /app/clinic/devices/:id': ['owner'], 'POST /app/clinic/devices/:id/:act': ['owner'], 'POST /app/clinic/devices/end-all': ['owner'],
   'GET /app/clinic/members': ['owner'], 'POST /app/clinic/members': ['owner'], 'PATCH /app/clinic/members/:id': ['owner'], 'POST /app/clinic/members/:id/:act': ['owner'],
   'GET /app/clinic/roles': ['owner'], 'POST /app/clinic/roles': ['owner'], 'PUT /app/clinic/roles/:id': ['owner'], 'DELETE /app/clinic/roles/:id': ['owner'],
@@ -57,6 +60,9 @@ const ROUTES = new Map(Object.entries({
   'POST /app/clinic/absences': ['schedule.edit'], 'DELETE /app/clinic/absences/:id': ['schedule.edit'],
   'GET /app/clinic/rev': [null], 'GET /app/clinic/appts': ['appts.view'], 'GET /app/clinic/appts/:id': ['appts.view'], 'POST /app/clinic/appts': ['appts.manage'], 'PATCH /app/clinic/appts/:id': ['appts.manage'], 'POST /app/clinic/appts/:id/status': ['appts.manage'],
   'GET /app/clinic/patients': ['appts.view'], 'POST /app/clinic/patients': ['patients'], 'GET /app/clinic/patients/:id': ['patients'], 'PATCH /app/clinic/patients/:id': ['patients'],
+  'GET /app/clinic/waits': ['appts.view'], 'POST /app/clinic/waits': ['appts.manage'], 'POST /app/clinic/waits/:id/remove': ['appts.manage'],
+  'GET /app/clinic/services': [null], 'POST /app/clinic/services': ['profile.edit'], 'PUT /app/clinic/services/:id': ['profile.edit'], 'POST /app/clinic/services/:id/archive': ['profile.edit'], 'GET /app/clinic/services/:id/history': ['profile.edit'],
+  'POST /app/clinic/services/import': ['profile.edit'], 'POST /app/clinic/services/prices': ['profile.edit'], 'POST /app/clinic/services/plans/:id/cancel': ['profile.edit'], 'POST /app/clinic/services/publish': ['profile.edit'], 'POST /app/clinic/services/from-page': ['profile.edit'],
   'GET /app/clinic/audit': ['audit.view'], 'GET /app/clinic/settings': ['owner'], 'PUT /app/clinic/settings': ['owner'],
 }));
 // Что доступно с закрытого экрана.
@@ -89,7 +95,7 @@ export const endSessions = (q, col, id) => {
 
 async function loadClinic(app, req) {
   const r = (await app.db.query(
-    `SELECT s.id sid, s.stepup_until, s.locked_at, s.last_seen_at < now() - make_interval(mins => c.lock_minutes) AS idle,
+    `SELECT s.id sid, s.stepup_until, s.locked_at, m.pin_hash IS NOT NULL AS pin, s.pin_tries, s.last_seen_at < now() - make_interval(mins => c.lock_minutes) AS idle,
             u.id uid, u.role urole, u.display_name, c.lock_minutes, d.id did, d.name dname,
             m.id, m.clinic_id, m.role, m.permissions, m.full_name, m.position, m.branch_ids
        FROM sessions s JOIN clinic_members m ON m.id = s.member_id JOIN clinic_devices d ON d.id = s.device_id
@@ -100,7 +106,7 @@ async function loadClinic(app, req) {
   if (!r) return null;
   return {
     user: { id: r.uid, role: r.urole, display_name: r.display_name }, perms: [],
-    session: { id: r.sid, stepup_until: r.stepup_until, locked: !!r.locked_at || r.idle, lockMinutes: r.lock_minutes },
+    session: { id: r.sid, stepup_until: r.stepup_until, locked: !!r.locked_at || r.idle, lockMinutes: r.lock_minutes, pin: r.pin, pinTries: r.pin_tries },
     member: { id: r.id, clinic_id: r.clinic_id, role: r.role, full_name: r.full_name, position: r.position, permissions: permsOf(r), branch_ids: r.branch_ids }, device: { id: r.did, name: r.dname },
   };
 }

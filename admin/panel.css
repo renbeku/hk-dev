@@ -1382,3 +1382,46 @@ html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7):not(#
 .cl-steps div::before { content:''; flex:none; width:16px; height:16px; border-radius:50%; border:2px solid currentColor; }
 .cl-steps .ok { color:#fff; }
 .cl-steps .ok::before { background:#30D158; border-color:#30D158; }
+
+/* ===== Телефон: всё содержимое панели стоит по одной линии, 16 px от краёв =====
+   Заголовок, кнопки шапки, вкладки, чипы, пояснения и блоки. Ряд чипов листается до самого края экрана. */
+@media (max-width:859px) and (not ((orientation:landscape) and (max-height:520px))) {
+  html:not(#_a1):not(#_a2):not(#_a3):not(#_a4) header.top:not(.nt-top) { padding-left:16px; padding-right:16px; }
+  html:not(#_a1):not(#_a2):not(#_a3):not(#_a4) header.top :is(h1, .owner-name) { padding-left:0; }
+  html:not(#_a1):not(#_a2):not(#_a3):not(#_a4) main { padding-left:16px; padding-right:16px; }
+  main > .tabsub.pages .chip { padding-left:0; padding-right:0; margin-right:24px; }
+  main > .tabsub:not(.pages) { margin-left:-16px; margin-right:-16px; padding-left:16px; padding-right:16px; }
+}
+main > .page-note { margin-left:0; margin-right:0; }
+/* «Модерация → Профили»: ФИО переносится целиком, роль и отметка под ним, кнопки справа одной ширины */
+.md-list .acc-t b { white-space:normal; overflow:visible; overflow-wrap:anywhere; }
+.md-list .acc-tags { align-items:center; gap:4px 8px; flex-wrap:wrap; }
+.md-list .acc-row > .btn { min-width:112px; }
+.card > .md-list { padding-bottom:0; }
+
+/* ===== Окна панели как шторки приложения (docs/BUTTONS.md): сверху ручка, круглый ✕ слева, заголовок по центру, действие справа ===== */
+.m-head { flex:none; display:grid; grid-template-columns:44px minmax(0, 1fr) 44px; align-items:center; gap:8px; margin:0 -8px; padding:0 0 10px; touch-action:none; }
+.m-grip { grid-column:1 / -1; justify-self:center; width:38px; height:5px; margin:0 0 6px; border-radius:3px; background:rgba(255,255,255,.35); }
+html:not(#_m1):not(#_m2):not(#_m3):not(#_m4):not(#_m5):not(#_m6):not(#_m7):not(#_m8):not(#_m9) .m-head h2 { margin:0; font-size:18px; line-height:1.25; font-weight:650; text-align:center; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
+.m-side { display:grid; justify-items:end; }
+.m-head + .m-scroll { padding-bottom:12px; }
+.m-head + .m-scroll > p:first-child { margin-top:0; }
+html:not(#_m1):not(#_m2):not(#_m3):not(#_m4):not(#_m5):not(#_m6):not(#_m7):not(#_m8):not(#_m9) .m-head .top-btn { position:relative; width:44px; height:44px; min-height:0; padding:0; margin:0; display:grid; place-items:center; border-radius:50%; background:transparent !important; border-color:transparent !important; box-shadow:none !important; }
+html:not(#_m1):not(#_m2):not(#_m3):not(#_m4):not(#_m5):not(#_m6):not(#_m7):not(#_m8):not(#_m9) .m-head .top-btn::after { content:''; position:absolute; inset:0; border-radius:inherit; padding:1px; pointer-events:none; background:var(--g-rim-s);
+  -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite:xor; mask:linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+html:not(#_m1):not(#_m2):not(#_m3):not(#_m4):not(#_m5):not(#_m6):not(#_m7):not(#_m8):not(#_m9) .modal:not(.doc-modal) > div { padding-top:10px; }
+html:not(#_m1):not(#_m2):not(#_m3):not(#_m4):not(#_m5):not(#_m6):not(#_m7):not(#_m8):not(#_m9) .inbox-row { min-height:52px; border-radius:26px; }
+@media (min-width:860px), (orientation:landscape) and (max-height:520px) { .m-grip { visibility:hidden; margin:0; } }
+/* Телефон: окно всегда доходит до низа экрана. На iPhone в приложении с экрана «Домой» видимая область бывает короче экрана (после клавиатуры),
+   и под окном оставалась чёрная полоса. Поэтому окно и затемнение продолжены на 120 px ниже края, а кнопки стоят над полоской «Домой». */
+@media (max-width:859px) and (not ((orientation:landscape) and (max-height:520px))) {
+  html:not(.kb) .modal:not(.doc-modal):not(.hk-call-modal) { bottom:-120px; }
+  html:not(#_m1):not(#_m2):not(#_m3):not(#_m4):not(#_m5):not(#_m6):not(#_m7):not(#_m8):not(#_m9):not(.kb) .modal:not(.doc-modal):not(.hk-call-modal) > div { border-bottom-width:0; padding-bottom:calc(120px + max(24px, env(safe-area-inset-bottom))); max-height:calc(100dvh + 120px - env(safe-area-inset-top) - 24px); }
+}
+
+/* ===== Панель с фото фона: под заливкой блоков тёмная основа, как у нижнего меню, и текст вне блоков читается на ярком фото ===== */
+html.panel-photo:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5):not(#_g6) :is(.card, .banner, .menu-item, .row-card, main .chip:not(.pages > .chip)) { background:linear-gradient(rgba(6,6,8,.55), rgba(6,6,8,.55)), var(--g-fill) !important; }
+html.panel-photo main > :is(.page-note, .muted) { color:rgba(255,255,255,.82); text-shadow:0 0 2px rgba(0,0,0,.9), 0 1px 4px rgba(0,0,0,.9), 0 0 14px rgba(0,0,0,.7); }
+html.panel-photo .tabsub.pages .chip:not(.on) { color:rgba(255,255,255,.9); }
+html.panel-photo .tabsub.pages .chip { text-shadow:0 0 2px #000, 0 0 5px rgba(0,0,0,.95), 0 0 12px rgba(0,0,0,.9); }
+html.panel-photo main > input { background:rgba(6,6,8,.6) !important; }

@@ -12,7 +12,7 @@ const DOCS = [];
 
 /* подписки врачей и центров: чем выше тариф, тем выше и чаще показ в лентах */
 const PLANS = {
-  free:     { name: 'Бронза',    w: 0, promo: 0,  ring: null },
+  free:     { name: 'Зелёная',    w: 0, promo: 0,  ring: null },
   standard: { name: 'Серебро',  w: 1, promo: 1,  ring: null },
   pro:      { name: 'Золото',   w: 2, promo: 3,  ring: null },
   premium:  { name: 'Платина',  w: 3, promo: 99, ring: null },
@@ -20,6 +20,8 @@ const PLANS = {
 const planW = d => PLANS[d.plan].w;
 const ORGS = DOCS.filter(d => d.org);
 const clinicOf = d => ORGS.find(c => c.staff.includes(d.id));
+/* Записаться можно к врачу, который подключён к медцентру, или в медцентр, где есть такие врачи. То же правило проверяет сервер. */
+const canBook = d => !d.uid || (d.org ? d.staff.length > 0 : !!clinicOf(d));
 /* Своя страница врача или медцентра в справочнике (у пациента её нет). */
 const myDoc = () => DOCS.find(d => d.uid && (d.me || (window.HK_UID && d.uid === window.HK_UID))) || null;
 const phoneOf = d => d.phone || '';
@@ -146,7 +148,7 @@ window.uploadMyDocs = async (files) => {
 };
 window.addEventListener('screen', (e) => { if (e.detail === 'mydocs' || e.detail === 'settings') window.loadMyDocs(); });
 const FAV = new Set();
-const CAB = ['appointments', 'mydocs', 'diplomas', 'orders', 'favorites', 'personal', 'schedule', 'myproducts', 'sales', 'mypage'];
+const CAB = ['appointments', 'mydocs', 'diplomas', 'orders', 'favorites', 'personal', 'schedule', 'myproducts', 'myposts', 'sales', 'mypage'];
 function toggleFav(id) {
   // У врача и медцентра избранных врачей нет.
   if (window.HK_ROLE === 'doctor' || window.HK_ROLE === 'clinic') { toast('Избранные врачи есть только у пациентов'); return false; }
@@ -228,7 +230,7 @@ $id('feed').innerHTML = '<div class="empty glass" id="feedEmpty"><b>Пока н�
 const DESC = '';
 const ORG_DESC = '';
 const DOC_REVIEW = '';
-const rub = n => n.toLocaleString('ru-RU').replace(/\u00a0|\u202f/g, ' ') + ' ₽';
+const rub = (n, cur) => n.toLocaleString('ru-RU').replace(/\u00a0|\u202f/g, ' ') + ' ' + (cur || '₽');
 
 const UNI = { 'Ереван': 'Ереванский государственный медицинский университет им. М. Гераци', 'Москва': 'Первый МГМУ им. И. М. Сеченова',
   'Санкт-Петербург': 'ПСПбГМУ им. акад. И. П. Павлова', 'Рига': 'Рижский университет им. П. Страдыня' };
@@ -335,13 +337,13 @@ async function loadDirectory(force) {
     DOCS.push({ id: i, uid: x.id, org: clinic, kind: x.kind, full: x.name || 'Без имени', short: clinic ? x.name : (w.length > 1 ? `Dr ${w[1]} ${w[0]}` : w[0] ? `Dr ${w[0]}` : 'Врач'),   // врач везде — «Dr Имя Фамилия», полное ФИО только на его странице
       spec: clinic ? 'Медцентр' : (x.specialty || 'Врач'), specs: clinic ? [] : [x.specialty || 'Врач', ...(x.extra || [])], city: x.city, exp: x.experience || 0, nick: x.nick, plan: PLAN_MAP[x.plan] || 'free',
       rating: x.rating || 0, reviews: x.reviews || 0, address: x.address, phone: x.phone, hours: x.hours, bio: x.bio, education: x.education || [],
-      verified: x.verified, celebrity: x.celebrity, photo: x.avatar, staffU: x.staff || [], staff: [], hasSvc: !!x.hasServices, hasGal: !!x.hasGallery, me: !!x.me, online: !!x.online });
+      verified: x.verified, celebrity: x.celebrity, photo: x.avatar, staffU: x.staff || [], staff: [], cabinet: !!x.cabinet, hasPosts: !!x.hasPosts, hasSvc: !!x.hasServices, hasGal: !!x.hasGallery, me: !!x.me, online: !!x.online });
     idx.set(x.id, i);
   });
   ONLINE_IDS.clear(); DOCS.forEach(d => { if (d.online) ONLINE_IDS.add(d.id); });
   DOCS.forEach(d => { if (d.org) d.staff = d.staffU.map(u => idx.get(u)).filter(v => v != null); });
   ORGS.length = 0; ORGS.push(...DOCS.filter(d => d.org));
-  rebuildSpecs(); renderChips(); renderDoctors(); renderStories();
+  rebuildSpecs(); renderChips(); renderDoctors(); renderStories(); if (window.hkAuthorHeads) hkAuthorHeads();
   if (cur) { const d = DOCS.find(x => x.uid === cur); if (d) curDoc = d; }
   if (first) { renderMarket(); renderPromo(); }   // витрина нарисована до входа, когда фото продавцов ещё закрыты: рисуем заново с фото и отметками
   if (window.hkApptRemap) window.hkApptRemap();
@@ -403,6 +405,7 @@ function fillProfile(d) {
   // Своя страница (врач открыл себя): без звонка и сообщения самому себе, вверху — кнопка «Настройки».
   const own = !!(d.uid && (d.uid === window.HK_UID || (d.nick && window.PATIENT && d.nick === window.PATIENT.login)));
   $id('screen-profile').classList.toggle('own', own);
+  $id('screen-profile').classList.toggle('nobook', !canBook(d));
   $id('pFav').classList.toggle('liked', FAV.has(d.id));
   curDoc = d;
   $id('pAvatar').innerHTML = avaHTML(d) + (d.online ? '<i class="dot-online"></i>' : '');
@@ -419,15 +422,14 @@ function fillProfile(d) {
   $id('pRating').innerHTML = d.reviews ? `<b>${d.reviews.toLocaleString('en-US')} ${revWord(d.reviews)}</b><small>Средний рейтинг: <em>${d.rating} ${icon('star')}</em></small>` : `<b>Отзывов пока нет</b><small>Отзыв можно оставить после приёма или заказа</small>`;
 
   // Сначала «О враче» / «О нас». Услуги, галерея и посты — только когда в них что-то есть: пустых вкладок не показываем.
-  const posts = POSTS.filter(p => p.by === d.id).sort((x, y) => x.days - y.days);
-  const tabs = [['about', d.org ? 'О нас' : 'О враче'], d.hasSvc && ['services', 'Услуги'], d.hasGal && ['gallery', 'Галерея'], posts.length && ['posts', 'Посты'], ['reviews', 'Отзывы']].filter(Boolean);
+  const tabs = [['about', d.org ? 'О нас' : 'О враче'], d.hasSvc && ['services', 'Услуги'], d.hasGal && ['gallery', 'Галерея'], d.hasPosts && ['posts', 'Посты'], ['reviews', 'Отзывы']].filter(Boolean);
   const nav = $id('pTabs');
   nav.querySelectorAll('.tab').forEach(t => t.remove());
   nav.insertAdjacentHTML('beforeend', tabs.map(([k, l]) => `<button class="tab" data-tab="${k}" role="tab">${l}</button>`).join(''));
   setTab('about');
   requestAnimationFrame(() => { window.dispatchEvent(new Event('resize')); moveThumb(true); });
 
-  $id('profilePosts').innerHTML = posts.map(post).join('');
+  if (window.hkProfilePosts) hkProfilePosts(d);
   loadPage(d);
 
   // Отзывы — настоящие, прошедшие модерацию: их оставляют пациенты и покупатели по окончании приёма или заказа.
@@ -499,8 +501,8 @@ async function loadPage(d) {
   svc.innerHTML = r.services.map(c => `
     <section class="svc frost">
       <h3>${E(c.title)}</h3>
-      ${c.items.map(i => `<div class="svc-item"><span><b>${E(i.name)}</b>${i.note ? `<small>${E(i.note)}</small>` : ''}</span>${i.price == null ? '' : `<em>${i.price === 0 ? 'Бесплатно' : rub(i.price)}</em>`}</div>`).join('')}
-      <button class="svc-book glass" data-action="book">Записаться</button>
+      ${c.items.map(i => `<div class="svc-item"><span><b>${E(i.name)}</b>${i.note ? `<small>${E(i.note)}</small>` : ''}</span>${i.price == null ? '' : `<em>${i.old ? `<s>${rub(i.old, E(i.cur))}</s> ` : ''}<span>${i.price === 0 ? 'Бесплатно' : i.from ? `Цена от ${rub(i.price, E(i.cur))}` : rub(i.price, E(i.cur))}</span></em>`}</div>`).join('')}
+      ${canBook(d) ? '<button class="svc-book glass" data-action="book">Записаться</button>' : ''}
     </section>`).join('');
   gal.innerHTML = r.gallery.filter(u => /^\/api\/app\/profile-media\/[0-9a-f-]{36}$/.test(u))
     .map(u => `<button type="button" class="g-item" data-gal="${u}" aria-label="Открыть фото"><img src="${u}" alt="" loading="lazy"></button>`).join('');
