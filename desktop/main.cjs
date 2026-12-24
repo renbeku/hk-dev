@@ -87,10 +87,12 @@ function createWindow() {
   win.loadURL(HOME);
 }
 
+// Строки меню на экране нет, поэтому клавиши должны работать все: одного Ctrl и плюса из роли на Windows не хватает.
+const PLUS = ['CommandOrControl+=', 'CommandOrControl+Shift+=', 'CommandOrControl+numadd'];
 const menu = () => Menu.buildFromTemplate([
   ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
   { label: 'Правка', submenu: [{ role: 'undo', label: 'Отменить' }, { role: 'redo', label: 'Повторить' }, { type: 'separator' }, { role: 'cut', label: 'Вырезать' }, { role: 'copy', label: 'Копировать' }, { role: 'paste', label: 'Вставить' }, { role: 'selectAll', label: 'Выделить всё' }] },
-  { label: 'Вид', submenu: [{ role: 'reload', label: 'Обновить' }, { type: 'separator' }, { role: 'zoomIn', label: 'Крупнее' }, { role: 'zoomOut', label: 'Мельче' }, { role: 'resetZoom', label: 'Обычный размер' }, { type: 'separator' }, { role: 'togglefullscreen', label: 'На весь экран' }] },
+  { label: 'Вид', submenu: [{ role: 'reload', label: 'Обновить' }, { type: 'separator' }, { role: 'zoomIn', label: 'Крупнее' }, ...PLUS.map((accelerator) => ({ role: 'zoomIn', label: 'Крупнее', accelerator, visible: false })), { role: 'zoomOut', label: 'Мельче' }, { role: 'resetZoom', label: 'Обычный размер' }, { type: 'separator' }, { role: 'togglefullscreen', label: 'На весь экран' }] },
 ]);
 
 // Сообщения принимаем только от своей страницы.

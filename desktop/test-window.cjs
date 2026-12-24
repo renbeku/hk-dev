@@ -92,7 +92,7 @@ async function main() {
     await click(500, 12, 2); check('двойной щелчок возвращает', !win.isMaximized());
     const z = () => win.webContents.getZoomLevel();
     await click(500, 300); await keys('^-'); const less = z(); check('Ctrl и минус: мельче', less < 0, String(less));
-    await keys('^{+}'); check('Ctrl и плюс: крупнее', z() > less, String(z()));
+    for (const [k, name] of [['^=', 'Ctrl и плюс'], ['^{+}', 'Ctrl, Shift и плюс'], ['^{ADD}', 'Ctrl и плюс на цифровой клавиатуре']]) { const was = z(); await keys(k); check(name + ': крупнее', z() > was, String(z())); }
     await keys('^0'); check('Ctrl и 0: обычный размер', z() === 0, String(z()));
     await keys('{F11}'); check('F11: на весь экран', win.isFullScreen()); check('на весь экран полосы нет', await js('parseFloat(getComputedStyle(document.body).paddingTop)') === 0); await shot('fullscreen');
     await keys('{F11}'); check('F11: обратно', !win.isFullScreen()); await layout('после полного экрана');
