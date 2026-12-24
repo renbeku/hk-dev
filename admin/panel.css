@@ -1356,3 +1356,15 @@ html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7):not(#
 /* ---------- Клавиатура открыта (panel.js): окно с полем ввода стоит над ней, кнопки видны ---------- */
 html.kb .modal { padding-top:var(--kb-top); padding-bottom:var(--kb-bot); }
 html.kb:not(#_m1):not(#_m2):not(#_m3):not(#_m4):not(#_m5):not(#_m6):not(#_m7):not(#_m8) .modal > div { max-height:min(calc(var(--kb-h) - 12px), calc(100dvh - env(safe-area-inset-top) - 24px)); padding-bottom:16px; }
+
+/* «Почта» в «Мониторинге»: две равные кнопки. «Отправленные» и письмо: отдельные страницы, основа как у заметок (nt-) */
+.ml-btns { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 130px), 1fr)); gap:10px; margin-top:12px; }
+.ml-btns .btn { width:100%; min-width:0; padding-left:8px; padding-right:8px; white-space:nowrap; }
+html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7):not(#_n8) main:has(> .ml-list) { padding:4px 18px max(24px, env(safe-area-inset-bottom)); }
+.ml-page { cursor:default; }
+.ml-page h1 { margin:0 0 16px; font-size:28px; line-height:1.2; font-weight:700; overflow-wrap:anywhere; }
+.ml-list > h1 { margin-left:4px; }
+.ml-more { width:100%; margin-top:10px; }
+.ml-to { margin:0 0 16px; color:var(--muted); font-size:15px; overflow-wrap:anywhere; }
+.ml-to b { color:#fff; margin-left:8px; font-weight:600; }
+.ml-text { margin:0; font-size:17px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; -webkit-user-select:text; user-select:text; }

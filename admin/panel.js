@@ -184,7 +184,7 @@ function sideActions(many) {
   if (own(state.me)) list.push(
     item('Заметки', 'note', ['notes', 'note'].includes(state.page), () => go('notes')),
     item('HealKap', 'feed', groupOf(state.page)?.id === 'hk', () => go('hkmsg')),
-    item('Мониторинг', 'pulse', state.page === 'monitor', () => go('monitor'), h('span', { class: 'top-dot ' + (monState.status || '') })),
+    item('Мониторинг', 'pulse', ['monitor', 'mailsent', 'mailview'].includes(state.page), () => go('monitor'), h('span', { class: 'top-dot ' + (monState.status || '') })),
     item('Консоль сервера', 'term', false, () => openConsole()));
   return h('nav', { class: 'tabs side-acts' + (many ? ' many' : '') }, list);
 }
@@ -549,9 +549,12 @@ const PAGE_DEFS = {
   monitor: { title: 'Мониторинг', icon: 'bars', ok: own },
   notes: { title: 'Заметки', icon: 'note', ok: own },
   note: { title: 'Заметка', icon: 'note', ok: own },   // открытая заметка: своя шапка (pgNote), в меню и вкладках её нет
+  mailsent: { title: 'Отправленные', icon: 'list', ok: own },   // письма из блока «Почта»: тоже со своей шапкой
+  mailview: { title: 'Письмо', icon: 'list', ok: own },
   profile: { title: 'Мой профиль', icon: 'lock', ok: () => true },
   mypay: { title: 'Моя зарплата', icon: 'finance', ok: (m) => !own(m) },
 };
+const BARE_PAGES = ['note', 'mailsent', 'mailview'];   // страницы со своей шапкой (header.nt-top)
 // Старые адреса (уведомления, ссылки ?open=) ведут на новые страницы.
 const PAGE_ALIAS = { settings: 'platform', security: 'profile' };
 // Нижнее меню. Группы с top: true открываются кнопками в шапке и в меню не показываются.
@@ -584,7 +587,7 @@ function fitTitle() {   // длинный заголовок страницы у
   t.style.removeProperty('font-size'); let fs = parseFloat(getComputedStyle(t).fontSize);
   while (t.scrollWidth > t.clientWidth + 0.5 && fs > 16) { fs -= 1; t.style.setProperty('font-size', fs + 'px', 'important'); }
 }
-const PAGES = { notes: pgNotes, note: pgNote, home: pgHome, accounts: pgAccounts, records: pgRecords, admins: pgAdmins, roles: pgRoles, payroll: pgPayroll, staffchat: pgStaffChat, moderation: pgModeration, licenses: pgLicenses, catalog: pgCatalog, tariffs: pgTariffs, subs: pgSubs, stats: pgStats, platform: pgPlatform, look: pgLook, audit: pgAudit, seclog: pgSecLog, emergency: pgEmergency, hkmsg: pgHkMsg, hkpush: pgHkPush, feed: pgFeed, hkpage: pgHkPage, monitor: pgMonitor, profile: pgProfile, mypay: pgMyPay };
+const PAGES = { notes: pgNotes, note: pgNote, mailsent: pgMailSent, mailview: pgMailView, home: pgHome, accounts: pgAccounts, records: pgRecords, admins: pgAdmins, roles: pgRoles, payroll: pgPayroll, staffchat: pgStaffChat, moderation: pgModeration, licenses: pgLicenses, catalog: pgCatalog, tariffs: pgTariffs, subs: pgSubs, stats: pgStats, platform: pgPlatform, look: pgLook, audit: pgAudit, seclog: pgSecLog, emergency: pgEmergency, hkmsg: pgHkMsg, hkpush: pgHkPush, feed: pgFeed, hkpage: pgHkPage, monitor: pgMonitor, profile: pgProfile, mypay: pgMyPay };
 const visible = (id) => id === 'home' || PAGE_DEFS[id].ok(state.me);
 const groupOf = (page) => GROUPS.find((g) => g.pages.includes(page));
 let depth = 0; // сколько шагов вглубь сделано внутри панели (для «назад»)
@@ -635,7 +638,7 @@ async function render() {
   const title = state.page === 'home' ? (own(state.me) ? 'Супер Админ' : state.me.head ? 'Главный админ' : 'Админ') : PAGE_DEFS[state.page].title;
   const seg = cur.pages.filter(visible);
   $app.replaceChildren(h('div', { class: 'shell' }, h('aside', { class: 'side' }, tabs, sideActions(groups.length > 5)),
-    h('div', { class: 'col' }, state.page === 'note' ? h('header', { class: 'top nt-top' }) : h('header', { class: 'top' }, state.page === 'home' ? h('div', { class: 'owner-name' }, state.me.panelTitle || '') : h('h1', {}, title), own(state.me) ? topActions() : h('div', { class: 'top-acts' }, bellBtn())), main)));
+    h('div', { class: 'col' }, BARE_PAGES.includes(state.page) ? h('header', { class: 'top nt-top' }) : h('header', { class: 'top' }, state.page === 'home' ? h('div', { class: 'owner-name' }, state.me.panelTitle || '') : h('h1', {}, title), own(state.me) ? topActions() : h('div', { class: 'top-acts' }, bellBtn())), main)));
   if (seg.length > 1) {
     // Вкладки раздела листаются вбок; активная всегда видна, у краёв — мягкое затухание.
     const bar = h('div', { class: 'tabsub pages' }, seg.map((p) => h('button', { class: 'chip ' + (state.page === p ? 'on' : ''), onclick: () => go(p) }, PAGE_DEFS[p].title)));
@@ -2388,7 +2391,7 @@ const ACTION_RU = {
   'admin.invite_head': 'Приглашён главный админ', 'admin.title': 'Название должности', 'admin.promote_head': 'Назначен главный админ', 'admin.demote_head': 'Главный админ разжалован', 'admin.demote': 'Админ разжалован', 'admin.delete': 'Админ удалён',
   'staff.salary': 'Оклад изменён', 'staff.bonus': 'Премия', 'staff.fine': 'Штраф', 'staff.payout': 'Выплата', 'staff.payroll': 'Начислены оклады', 'staff.entry_cancel': 'Запись бухгалтерии отменена',
   'staff.chat_ban': 'Запрет писать в чат команды', 'staff.chat_unban': 'Снят запрет писать в чат', 'staff.chat_on': 'Чат команды включён', 'staff.chat_off': 'Чат команды выключен',
-  'notes.delete': 'Удалена заметка', 'notes.file_delete': 'Удалён файл из заметки', 'role.create': 'Создана роль', 'role.update': 'Роль изменена', 'role.delete': 'Роль удалена',
+  'mail.send': 'Отправлено письмо из панели', 'notes.delete': 'Удалена заметка', 'notes.file_delete': 'Удалён файл из заметки', 'role.create': 'Создана роль', 'role.update': 'Роль изменена', 'role.delete': 'Роль удалена',
   'console.open': 'Открыта консоль сервера', 'console.close': 'Закрыта консоль сервера', 'console.file': 'Изменён файл на сервере', 'console.download': 'Скачан файл с сервера', 'backup.run': 'Создана резервная копия', 'backup.download': 'Скачана резервная копия', 'account.create': 'Создан аккаунт', 'account.edit': 'Данные аккаунта изменены администрацией', 'registration.approve': 'Регистрация одобрена', 'registration.reject': 'Регистрация отклонена', 'account.delete': 'Аккаунт удалён (стирание через 30 дней)', 'account.restore': 'Аккаунт восстановлен', 'account.purge': 'Аккаунт стёрт безвозвратно', 'account.purge_auto': 'Аккаунт стёрт по истечении 30 дней', 'review.docs_purge_auto': 'Документы к отзывам стёрты через 24 месяца после отправки', 'hk.call.start': 'Звонок от HealKap', 'hk.page.update': 'Страница HealKap изменена', 'hk.comment.reply': 'Ответ HealKap в комментариях', 'hk.comment.hide': 'Комментарий скрыт', 'hk.comment.restore': 'Комментарий возвращён', 'hk.comment.delete': 'Ответ HealKap удалён', 'hk.call.end': 'Звонок от HealKap завершён', 'account.block': 'Аккаунт заблокирован', 'account.unblock': 'Аккаунт разблокирован', 'account.override': 'Возможность аккаунта изменена', 'subscription.change': 'Тариф аккаунта изменён',
   'plan.features': 'Возможности тарифа', 'tariff.create': 'Создан тариф', 'tariff.update': 'Тариф изменён', 'tariff.archive': 'Тариф в архиве', 'promo.save': 'Акция сохранена',
   'review.hide': 'Отзыв скрыт', 'review.restore': 'Отзыв возвращён', 'complaint.decide': 'Решение по жалобе', 'complaint.resolve': 'Жалоба закрыта', 'complaint.escalate': 'Жалоба передана владельцу',
@@ -2750,6 +2753,46 @@ async function pgFeed(el) {
   const empty = () => h('div', { class: 'card' }, h('b', {}, 'Пока нет публикаций'), h('p', { class: 'muted' }, 'Новости HealKap появятся здесь так же, как в ленте приложения.'));
   el.append(...(posts.length ? posts.map(card) : [empty()]));
 }
+// ---- Письма из панели («Мониторинг», блок «Почта») ----
+async function mailTest() {
+  const to = h('input', { type: 'email', maxlength: 120, placeholder: 'you@example.com', autocomplete: 'email' });
+  const v = await formModal('Тестовое письмо', [field('Куда отправить', to)], 'Отправить', () => { const a = to.value.trim(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a)) throw new Error('Проверьте почту'); return a; });
+  if (!v) return;
+  const r = await act(() => api('POST', '/monitor/mail-test', { to: v }).catch((e) => { if (e.data?.message) e.message += ' ' + e.data.message; throw e; }));
+  if (r) { hap('success'); toast(r.saved ? 'Письмо отправлено' : 'Письмо отправлено, но не попало в «Отправленные»'); }
+}
+// «Отправленные» и открытое письмо: отдельные страницы со своей шапкой, как у заметки.
+// Адрес, тема и текст показаны как в самом письме: перевод панели их не трогает (data-no-i18n).
+let mailList = null, mailCur = null, monBackY = 0;   // список и прокрутка, чтобы «назад» возвращал туда же
+const mailSent = () => { mailList = null; monBackY = window.scrollY; go('mailsent'); };
+const bareHead = (home) => document.querySelector('header.nt-top')?.replaceChildren(
+  h('button', { class: 'nt-cap', type: 'button', title: 'Назад', 'aria-label': 'Назад', onclick: () => (depth > 0 ? history.back() : go(home)) }, icon('back', 24)));
+async function pgMailSent(el) {
+  bareHead('monitor');
+  const list = h('div', { class: 'nt-list' }), page = h('div', { class: 'nt-page ml-page ml-list' }, h('h1', {}, 'Отправленные'), list);
+  el.append(page);
+  const st = mailList || { items: [], more: false, y: 0 };
+  const more = btnS('Показать ещё', async () => { more.disabled = true; await act(load); more.disabled = false; }, 'ml-more');
+  const draw = () => {
+    list.replaceChildren(...(st.items.length ? st.items.map((x) => h('button', { class: 'card nt-card', type: 'button', 'data-no-i18n': '', onclick: () => { st.y = window.scrollY; mailCur = x; go('mailview'); } },
+      h('span', { class: 'nt-txt' }, h('b', {}, x.to), h('small', {}, h('time', {}, fmt(x.sentAt)), h('span', {}, x.subject)))))
+      : [h('div', { class: 'card nt-empty' }, h('b', {}, 'Писем пока нет'), h('p', { class: 'muted' }, 'Здесь появятся письма, отправленные из панели.'))]));
+    if (st.more) page.append(more); else more.remove();
+  };
+  const load = async () => {
+    const last = st.items.at(-1), r = await api('GET', '/mail' + (last ? '?before=' + last.id : ''));
+    st.items.push(...r.items); st.more = r.more; draw();
+  };
+  if (mailList) { draw(); window.scrollTo(0, st.y); } else { await load(); mailList = st; }
+}
+async function pgMailView(el) {
+  bareHead('mailsent');
+  if (!mailCur) return el.append(h('div', { class: 'nt-page ml-page' }));
+  const x = mailCur, m = await api('GET', '/mail/' + x.id);
+  if (el.isConnected) el.append(h('div', { class: 'nt-page ml-page', 'data-no-i18n': '' },
+    h('div', { class: 'nt-date' }, new Date(m.sentAt).toLocaleString(LOC, { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })),
+    h('h1', {}, m.subject), h('p', { class: 'ml-to' }, window.hkTr ? window.hkTr('Кому') : 'Кому', h('b', {}, m.to)), h('p', { class: 'ml-text' }, m.text)));
+}
 async function pgMonitor(el) {
   clearInterval(monTimer);
   // Резервные копии: «сделать сейчас» и скачать. Работают через службу консоли (она от root); ночные копии делаются и без неё.
@@ -2810,15 +2853,11 @@ async function pgMonitor(el) {
         kv('Память занята', `${sv.memory.usedPct}% из ${fmtBytes(sv.memory.total)}`, pctKind(sv.memory.usedPct, 90, 95)),
         sv.disk ? kv('Диск занят', `${sv.disk.usedPct}%, свободно ${fmtBytes(sv.disk.free)}`, pctKind(sv.disk.usedPct)) : kv('Диск', 'нет данных'),
         kv('Память службы', fmtBytes(sv.process.rss)), kv('Node.js', sv.node))),
-      // Почта: подключена ли отправка писем и проверка одним нажатием.
+      // Почта: подключена ли отправка, тестовое письмо и список отправленных.
       h('div', { class: 'card' }, h('h2', {}, 'Почта'), h('div', { class: 'list' },
         kv('Отправка писем', m.mail?.on ? 'Подключена' : 'Не подключена', m.mail?.on ? 'green' : 'gold'),
         m.mail?.on ? kv('Отправитель', m.mail.from) : null),
-        m.mail?.on ? h('button', { class: 'btn', style: 'margin-top:12px;width:100%', onclick: async () => {
-          const to = h('input', { type: 'email', maxlength: 120, placeholder: 'you@example.com', autocomplete: 'email' });
-          const v = await formModal('Тестовое письмо', [field('Куда отправить', to)], 'Отправить', () => { const a = to.value.trim(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a)) throw new Error('Проверьте почту'); return a; });
-          if (v) act(() => api('POST', '/monitor/mail-test', { to: v }).catch((e) => { if (e.data?.message) e.message += ' ' + e.data.message; throw e; }), 'Письмо отправлено');
-        } }, 'Отправить тестовое письмо') : h('p', { class: 'muted', style: 'margin-top:10px' }, 'Письма о безопасности, записях, отзывах и важные сообщения HealKap начнут уходить, когда на сервере будет указан почтовый ящик.')),
+        m.mail?.on ? h('div', { class: 'ml-btns' }, btnS('Отправить', mailTest), btnS('Отправленные', mailSent)) : h('p', { class: 'muted', style: 'margin-top:10px' }, 'Письма о безопасности, записях, отзывах и важные сообщения HealKap начнут уходить, когда на сервере будет указан почтовый ящик.')),
       h('div', { class: 'card' }, h('h2', {}, 'База данных'), h('div', { class: 'list' },
         kv('Состояние', db.ok ? 'Отвечает' : 'Не отвечает', db.ok ? 'green' : 'red'),
         db.ok ? [kv('Время ответа', db.latencyMs + ' мс'), kv('Размер', fmtBytes(db.sizeBytes)), kv('Подключения', `${db.connections} из ${db.maxConnections}`), kv('Пул службы', `занято ${db.pool.total - db.pool.idle} из ${db.pool.total}, в очереди ${db.pool.waiting}`)] : null)),
@@ -2843,6 +2882,7 @@ async function pgMonitor(el) {
     box.replaceChildren(...cards.filter(Boolean));
   };
   await draw();
+  if (monBackY) { window.scrollTo(0, monBackY); monBackY = 0; }   // вернулись из «Отправленных»
   monTimer = setInterval(() => { if (state.page !== 'monitor' || !document.body.contains(box)) return clearInterval(monTimer); if (document.visibilityState === 'visible') draw().catch(() => {}); }, 20000);
 }
 

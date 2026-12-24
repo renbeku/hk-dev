@@ -22,7 +22,7 @@
    ```
    затем полностью закрыть и
    заново открыть приложение и панель; сказать, есть ли миграции базы.
-5. Следующий номер PR — **#219**.
+5. Следующий номер PR — **#220**.
 6. Сначала прочитать этот файл, затем `docs/RULES.md` (краткий свод правил), `docs/BUTTONS.md` (дизайн, дополнен правилами после PR #102 в PR #184) и `docs/DEV_HANDBOOK.md` (код и сервер).
 7. Перед слиянием дождаться, пока **все** проверки CI завершатся со `success`; при `failure` открыть лог (`gh api repos/renbeku/hk-dev/actions/jobs/ID/logs`).
    Сбой «Docker pull … Data limit exceeded» — это инфраструктура GitHub (не скачался образ PostgreSQL), а не тесты.
@@ -74,7 +74,7 @@
 - **Сервер:** Ubuntu/Debian, nginx, certbot (Let's Encrypt), systemd, coturn (TURN), Python (служба консоли `console.py`).
 - **CI:** GitHub Actions `.github/workflows/ci.yml`: `server-tests` (PostgreSQL 16, `npm test`) и
   `frontend-check` (`node --check` для `*.js admin/*.js web/p/*.js`). На каждый пуш и PR — по 2 запуска каждой проверки.
-- **Тесты:** `cd server && npm test` (`node --test --test-concurrency=1 "test/*.test.js"`), на момент записи **153 из 153** (23.12.2026).
+- **Тесты:** `cd server && npm test` (`node --test --test-concurrency=1 "test/*.test.js"`), на момент записи **155 из 155** (24.12.2026).
   Нужна локальная БД `hk_test` (см. `server/test/helpers.js`); в контейнере иногда надо `service postgresql start`.
 
 ---
@@ -115,7 +115,7 @@ web/p/                      публичная страница (index.html, p.j
 admin/                      панель: index.html, panel.js, panel.css, i18n-panel.js, sw.js,
                             haptics.js, callsound.js, blur.js (копии из корня — делает build.py), manifest.webmanifest, assets/, vendor/ (xterm)
 server/src/                 backend (см. раздел 7)
-server/migrations/          001…063 SQL-миграции
+server/migrations/          001…064 SQL-миграции
 server/test/                автотесты (helpers.js + *.test.js)
 server/deploy/              install.sh (серверная часть), console.py (служба консоли), turn.sh (coturn)
 server/docs/                SECURITY, RECOVERY, PERMISSIONS_AND_PLANS, PANEL_SECTIONS, DELETION, DEPLOY_AND_MIGRATION
@@ -404,6 +404,7 @@ scripts/backup.sh, restore.sh  резервная копия и перенос
 | 061_mail | appointments.reminded_at — напоминание о записи отправлено |
 | 062_no_dashes | роль «Контент-админ» переименована в «Админ контента» |
 | 063_owner_notes | owner_notes, owner_note_files, owner_note_chunks — заметки владельца |
+| 064_owner_mail | owner_mail — «Отправленные»: письма, ушедшие из блока «Почта» |
 
 Особенности хранения:
 - Телефон: E.164 по таблице стран (`PHONE_CC` / `PHONE_PATTERN` в `lib.js`, 55 стран, Армения первой); в форме — «Код страны»
@@ -440,7 +441,7 @@ scripts/backup.sh, restore.sh  резервная копия и перенос
 - `/api` (смешанные): **hk-messages** (`/panel/hk/media|recipients|facets|audience/count|messages/preview|messages|push/preview|push`,
   `/public/push-key`, `/app/push/subscribe|unsubscribe`, `/app/hk/inbox|feed|media`), **hk-social** (лайки, просмотры, комментарии,
   `/public/hk-page`, `/panel/hk/page|feed|...`), **hk-calls**, **profiles** (`/panel/profiles/:id/page|media|staff`,
-  `/public/profile/:nick`, `/app/directory`), **monitor** (`/panel/monitor`), **security-log** (`/panel/security/summary|events|export`),
+  `/public/profile/:nick`, `/app/directory`), **monitor** (`/panel/monitor`), **owner-mail** (`/panel/mail`, «Отправленные»), **security-log** (`/panel/security/summary|events|export`),
   **catalog** (`/public/catalog`), **console** (`/panel/console/*`, `/panel/backups*`), **chats**, **chat-calls** (`/app/ice`, звонки),
   **my-docs**, **diplomas**, **app-avatar**, **schedule** (`/app/schedule*`, `/app/doctors/:id/slots`, `/app/appointments*`),
   **profile-changes**, **notifications** (`/app/notifications*`, `/app/push/prefs`, `/panel/inbox`, `/panel/push/*`),
@@ -649,6 +650,7 @@ scripts/backup.sh, restore.sh  резервная копия и перенос
 #136 нижнее меню без затемнения: ::before только blur(7px), заливка прозрачная (приложение и панель).
 #137 нижнее меню устроено как блоки: заливка --g-fill (ползунок «Затемнение блоков»), размытие блоков (ползунок «Размытие»), обводка 1 px с бликами; без каймы и .nav-rim.
 #138 PROJECT_CONTEXT.md обновлён для переноса в новый диалог (код не менялся).
+#219 «Мониторинг» → «Почта»: две кнопки, «Отправить» (тестовое письмо, как раньше) и «Отправленные» (страница со списком этих писем); `routes/owner-mail.js`, миграция 064.
 #218 приложение с экрана «Домой»: строка ввода в чатах и другие поля поднимаются над клавиатурой; окна панели с полем ввода тоже.
 #217 панель: открытая заметка как в «Заметках» iPhone (дата по центру, фото на всю ширину, нижняя капсула: список задач, скрепка, рисунок; меню «ещё»); миграций нет.
 #216 панель: заметка открывается и создаётся на отдельной странице, а не в окне; текст сохраняется сам; миграций нет.
@@ -731,6 +733,13 @@ scripts/backup.sh, restore.sh  резервная копия и перенос
 ---
 
 ## 12. Последняя выполненная задача
+
+PR **#219** (снимок «Мониторинга», просьба: рядом с «Отправить» кнопка «Отправленные» с письмами, которые ушли этой кнопкой). Блок «Почта»:
+«Отправить» (`mailTest`) шлёт тестовое письмо, как раньше. «Отправленные» открывает полноценную страницу, как у заметки, а не шторку (просьба Gor):
+`mailsent` (`pgMailSent`) со списком, по нажатию `mailview` (`pgMailView`) с письмом: дата, тема, адрес, текст. Шапка `header.nt-top` с «назад», в меню и
+вкладках этих страниц нет (`BARE_PAGES`), «назад» возвращает к тому же месту списка. Маршрут `POST /panel/monitor/mail-test` после отправки пишет письмо
+в `owner_mail` (`saveSentMail` в `routes/owner-mail.js`), адрес, тема и текст зашифрованы `HK_FILE_KEY`; сбой записи не считается сбоем отправки
+(`saved: false`). Неудачные и автоматические письма в список не входят, письма до этого обновления тоже. Миграция 064, `SHELL` прежний.
 
 PR **#218** (просьба: строка ввода в чатах тоже поднимается над клавиатурой). Подъём (`.phone.kb`, `app.js`) работал только в браузере: в приложении
 с экрана «Домой» правило `html.standalone .phone` (100lvh) было сильнее, и строка ввода оставалась под клавиатурой. У `.phone.kb` теперь префикс
