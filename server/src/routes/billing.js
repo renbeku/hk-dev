@@ -1,6 +1,7 @@
 // Тарифы, возможности и подписки. Тариф никогда не меняет отметку «Проверено HealKap».
 import { audit, tx, HttpError, validateReason, personSearch } from '../lib.js';
 import { notify } from '../notify.js';
+import { CURRENCIES, platformCurrency, roundTo } from '../currency.js';
 import { PLAN_RU, dropTrialEnd, selfSettings } from './subscription.js';
 
 const uuid = { type: 'string', format: 'uuid' };
@@ -34,7 +35,7 @@ export default async function (app) {
     const plans = (await db.query('SELECT * FROM plans ORDER BY rank')).rows;
     const features = (await db.query('SELECT * FROM features ORDER BY key')).rows;
     const pf = (await db.query('SELECT * FROM plan_features')).rows;
-    return { plans, features, values: pf, self: await selfSettings(db), prices: (await db.query('SELECT plan_id, months, amount FROM plan_prices ORDER BY plan_id, months')).rows };
+    return { plans, features, values: pf, self: await selfSettings(db), platformCurrency: await platformCurrency(db), prices: (await db.query('SELECT plan_id, months, amount::float8 AS amount FROM plan_prices ORDER BY plan_id, months')).rows };
   });
 
   // Изменение возможностей тарифа — глобальное изменение: повторная проверка, причина, запрет в период «охлаждения».
@@ -64,16 +65,17 @@ export default async function (app) {
   app.put('/self', {
     preHandler: owner({ stepup: true, noCooldown: true }),
     schema: { body: { type: 'object', additionalProperties: false, required: ['trialOn', 'trialDays', 'currency', 'prices', 'reason'], properties: {
-      trialOn: { type: 'boolean' }, trialDays: { type: 'integer', minimum: 1, maximum: 60 }, currency: { enum: ['AMD', 'RUB', 'USD', 'EUR', null] }, reason: { type: 'string' },
-      prices: { type: 'array', maxItems: 40, items: { type: 'object', additionalProperties: false, required: ['plan', 'months', 'amount'], properties: { plan: { type: 'string', maxLength: 20 }, months: { enum: [1, 3, 6, 12] }, amount: { type: 'integer', minimum: 1, maximum: 100000000 } } } } } } },
+      trialOn: { type: 'boolean' }, trialDays: { type: 'integer', minimum: 1, maximum: 60 }, currency: { enum: [...CURRENCIES, null] }, reason: { type: 'string' },
+      prices: { type: 'array', maxItems: 40, items: { type: 'object', additionalProperties: false, required: ['plan', 'months', 'amount'], properties: { plan: { type: 'string', maxLength: 20 }, months: { enum: [1, 3, 6, 12] }, amount: { type: 'number', exclusiveMinimum: 0, maximum: 100000000 } } } } } } },
   }, async (req) => {
     const { trialOn, trialDays, currency, prices } = req.body, reason = validateReason(req.body.reason);
     if (prices.length && !currency) throw new HttpError(400, 'currency_required');
+    if (prices.some((p) => p.amount !== roundTo(p.amount, currency))) throw new HttpError(400, 'bad_value');
     if (new Set(prices.map((p) => `${p.plan}|${p.months}`)).size !== prices.length) throw new HttpError(400, 'bad_value');
     return tx(db, async (q) => {
       const paid = new Set((await q.query('SELECT id FROM plans WHERE rank > 0')).rows.map((r) => r.id));
       if (prices.some((p) => !paid.has(p.plan))) throw new HttpError(400, 'unknown_plan');
-      const list = async () => (await q.query('SELECT plan_id AS plan, months, amount FROM plan_prices ORDER BY plan_id, months')).rows;
+      const list = async () => (await q.query('SELECT plan_id AS plan, months, amount::float8 AS amount FROM plan_prices ORDER BY plan_id, months')).rows;
       const before = { ...await selfSettings(q), prices: await list() }, value = { trialOn, trialDays, currency };
       await q.query('DELETE FROM plan_prices');
       for (const p of prices) await q.query('INSERT INTO plan_prices(plan_id, months, amount) VALUES($1,$2,$3)', [p.plan, p.months, p.amount]);

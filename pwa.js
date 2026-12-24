@@ -100,14 +100,16 @@ if (window.navigator.standalone || matchMedia("(display-mode: standalone)").matc
     const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && await reg.pushManager.getSubscription();
     show('', !!(sub && Notification.permission === 'granted'));
   }
+  let endpoint = null, off = null;   // уведомления этого устройства; off: отвязка при выходе ещё идёт
   async function subscribe(ask) {
+    await off;
     if (!supported() || !signedIn()) return false;
     if (Notification.permission !== 'granted') { if (!ask) return false; if (await Notification.requestPermission() !== 'granted') return false; }
     const r = await api('/public/push-key'); const key = r.ok ? (await r.json()).key : null; if (!key) return false;
     const reg = await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
-    const j = sub.toJSON(); return (await api('/app/push/subscribe', { endpoint: j.endpoint, keys: j.keys })).ok;
+    endpoint = sub.endpoint; const j = sub.toJSON(); return (await api('/app/push/subscribe', { endpoint: j.endpoint, keys: j.keys })).ok;
   }
   window.hkPushSync = () => subscribe(false).then(state).catch(() => {}); // после входа: тихо привязать устройство к аккаунту
   /* Уведомления включены по умолчанию у всех ролей. Разрешение браузер даёт только в ответ на нажатие, поэтому спрашиваем
@@ -125,6 +127,13 @@ if (window.navigator.standalone || matchMedia("(display-mode: standalone)").matc
   const firstTap = () => { document.removeEventListener('pointerup', firstTap, true); if (signedIn()) window.hkPushAsk(); };
   document.addEventListener('pointerup', firstTap, true);
   window.hkPushOff = async () => { try { const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && await reg.pushManager.getSubscription(); if (sub) { await api('/app/push/unsubscribe', { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); } } catch (_) {} state(); };
+  /* Выход из аккаунта: адрес уведомлений возвращаем сразу, он уходит вместе с запросом выхода, а подписку на устройстве снимаем следом. */
+  window.hkPushForget = () => {
+    const was = endpoint; endpoint = null;
+    off = (async () => { const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); })().catch(() => {}).finally(() => { off = null; });
+    return was;
+  };
+  window.hkPushGone = () => off;
   window.hkPushState = () => state().catch(() => {});
   window.hkPushToggle = async () => {
     if (!supported()) {

@@ -154,3 +154,17 @@ test('история звонков: все переписки обеих сто
   assert.ok(new Date(P[0].created_at) >= new Date(P.at(-1).created_at), 'сначала последние');
   assert.deepEqual((await U['Чужой'].c.get('/api/app/calls')).json, []);
 });
+
+test('выход из аккаунта: свой звонок завершается сразу, неотвеченный входящий и чужой звонок нет', async () => {
+  const phone = async (n) => { const c = new Client(app); assert.equal((await c.post('/api/app/auth/sms/verify', { phone: n, code: '123456' })).status, 200); return c; };
+  const status = async (id) => (await db.query('SELECT status, end_reason FROM chat_calls WHERE id = $1', [id])).rows[0];
+  await db.query("UPDATE chat_calls SET status = 'ended' WHERE status <> 'ended'");
+  const ring = async (c) => { const r = await c.post(`/api/app/chats/${U.chat}/calls`, { offer: OFFER }); assert.equal(r.status, 200, JSON.stringify(r.json)); return r.json.id; };
+  let D2 = await phone('+37499700003'), id = await ring(U['Пациент'].c);
+  assert.equal((await U['Чужой'].c.post('/api/app/auth/logout', { call: id })).status, 200); assert.equal((await status(id)).status, 'ringing', 'чужой звонок');
+  await D2.post('/api/app/auth/logout', { call: id }); assert.equal((await status(id)).status, 'ringing', 'звонит на другом устройстве врача');
+  D2 = await phone('+37499700003'); assert.equal((await D2.post(`/api/app/calls/${id}/answer`, { answer: ANSWER })).status, 200);
+  await D2.post('/api/app/auth/logout', { call: id }); assert.deepEqual(await status(id), { status: 'ended', end_reason: 'hangup' });
+  const P2 = await phone('+37499700001'); id = await ring(P2); await P2.post('/api/app/auth/logout', { call: id });
+  assert.deepEqual(await status(id), { status: 'ended', end_reason: 'cancelled' });
+});

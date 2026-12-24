@@ -87,12 +87,16 @@ test('подписку, назначенную супер админом, кон
 test('медцентр на проверке пробный период не начинает; цены и пробный период меняет только супер админ', async () => {
   const body = { trialOn: true, trialDays: 5, currency: 'AMD', prices: [{ plan: 'pro', months: 1, amount: 9900 }, { plan: 'pro', months: 12, amount: 99000 }], reason: 'первые цены' };
   assert.equal((await S.admin.put('/api/panel/billing/self', body)).status, 403);
+  assert.equal((await S.owner.put('/api/panel/billing/self', { ...body, prices: [{ plan: 'pro', months: 1, amount: 9.99 }] })).json.error, 'bad_value', 'у драма сотых нет');
   assert.equal((await S.owner.put('/api/panel/billing/self', { ...body, currency: null })).json.error, 'currency_required');
   assert.equal((await S.owner.put('/api/panel/billing/self', { ...body, prices: [{ plan: 'free', months: 1, amount: 5 }] })).status, 400);
   assert.equal((await S.owner.put('/api/panel/billing/self', body)).status, 200);
   const v = await view('центр');
   assert.equal(v.currency, 'AMD'); assert.equal(v.trial.days, 5);
   assert.deepEqual(v.plans.find((p) => p.id === 'pro').prices, [{ months: 1, amount: 9900 }, { months: 12, amount: 99000 }]);
+  assert.equal((await S.owner.put('/api/panel/billing/self', { ...body, currency: 'USD', prices: [{ plan: 'pro', months: 1, amount: 9.99 }] })).status, 200);
+  assert.deepEqual((await view('центр')).plans.find((p) => p.id === 'pro').prices, [{ months: 1, amount: 9.99 }]);
+  assert.equal((await S.owner.get('/api/panel/billing/plans')).json.prices[0].amount, 9.99);
   assert.equal((await S.owner.put('/api/panel/billing/self', { ...body, trialOn: false, prices: [] })).status, 200);
   assert.equal((await start('центр', 'pro')).json.error, 'trial_off');
   assert.equal((await S.owner.put('/api/panel/billing/self', { ...body, prices: [] })).status, 200);

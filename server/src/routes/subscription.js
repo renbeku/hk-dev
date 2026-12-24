@@ -41,7 +41,7 @@ export default async function (app) {
     const off = (await db.query(`SELECT value FROM platform_settings WHERE key = 'disabled_features'`)).rows[0]?.value || [];
     const plans = (await db.query('SELECT id FROM plans ORDER BY rank')).rows;
     const values = (await db.query('SELECT plan_id, feature_key, value FROM plan_features WHERE feature_key = ANY($1)', [SHOWN.filter((k) => !off.includes(k))])).rows;
-    const prices = set.currency ? (await db.query('SELECT plan_id, months, amount FROM plan_prices ORDER BY months')).rows : [];
+    const prices = set.currency ? (await db.query('SELECT plan_id, months, amount::float8 AS amount FROM plan_prices ORDER BY months')).rows : [];
     const history = (await db.query('SELECT plan_id AS plan, source, effective_at AS at FROM subscriptions WHERE user_id = $1 AND effective_at <= now() ORDER BY effective_at DESC LIMIT 20', [id])).rows;
     const why = trialBlock(s, set, inactive);
     return {

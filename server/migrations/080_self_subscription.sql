@@ -15,7 +15,7 @@ CREATE INDEX subscription_trials_open ON subscription_trials(ends_at) WHERE clos
 CREATE TABLE plan_prices (
   plan_id  text NOT NULL REFERENCES plans(id),
   months   int NOT NULL CHECK (months IN (1, 3, 6, 12)),
-  amount   int NOT NULL CHECK (amount BETWEEN 1 AND 100000000),   -- в целых единицах валюты
+  amount   numeric(11,2) NOT NULL CHECK (amount > 0 AND amount <= 100000000),   -- сотые только у доллара и евро
   PRIMARY KEY (plan_id, months)
 );
 -- Валюта не выбрана: пока владелец не укажет её и цены в панели, приложение цен не показывает.

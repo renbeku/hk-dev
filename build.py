@@ -21,6 +21,9 @@ for shared in ('haptics.js', 'callsound.js', 'blur.js', 'tapguard.js', 'slide.js
 for badge in ('free', 'standard', 'pro', 'premium', 'media'):
     (root / 'admin' / 'assets' / 'badges' / (badge + '.png')).write_bytes((root / 'assets' / 'badges' / (badge + '.png')).read_bytes())
 print('copied badges -> admin/assets/badges/')
+# Логотип (надпись HealKap): один файл на приложение и панель.
+(root / 'admin' / 'assets' / 'logo.svg').write_bytes((root / 'assets' / 'icons' / 'logo.svg').read_bytes())
+print('copied logo.svg -> admin/assets/')
 
 # Переводы: i18n.js — источник (словарь всех языков + движок), его правят разработчики.
 # Приложение грузит не его (1,4 МБ), а маленький движок i18n-run.js и словарь одного языка i18n-<язык>.js.

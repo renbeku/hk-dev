@@ -493,8 +493,8 @@
       ${k.hasBackup ? `<h4 class="st-h">Код восстановления</h4><form class="st-form" id="e2Form" autocomplete="off"><input id="e2Code" placeholder="XXXX XXXX XXXX XXXX XXXX XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false"><p class="st-err" id="e2Err"></p><button class="st-btn st-blue" type="submit">Открыть переписку</button></form>` : ''}
       <h4 class="st-h">С другого устройства</h4><p class="e2-note">Откройте HealKap на телефоне, где переписка уже открыта, и подтвердите вход.</p>
       <div id="e2Link"><button class="st-btn${k.hasBackup ? '' : ' st-blue'}" type="button" data-e2ee-act="link">Запросить с другого устройства</button></div>
-      <h4 class="st-h">Нет доступа к прежним устройствам</h4><p class="e2-note">Создайте новый ключ: прежние сообщения на этом устройстве не откроются, новые будут работать. Собеседники увидят, что ключ сменился.</p>
-      <button class="st-btn st-red" type="button" data-e2ee-act="reset">Создать новый ключ</button>`, 'e2ee');
+      <h4 class="st-h">Нет доступа к прежним устройствам</h4>${k.ownerResets ? '<p class="e2-note">Новый ключ создаёт владелец медцентра в кабинете. Если он потерял ключ входа, напишите в HealKap: мы сбросим вход, и он подключится заново.</p>' : `<p class="e2-note">Создайте новый ключ: прежние сообщения на этом устройстве не откроются, новые будут работать. Собеседники увидят, что ключ сменился.</p>
+      <button class="st-btn st-red" type="button" data-e2ee-act="reset">Создать новый ключ</button>`}`, 'e2ee');
   }
   async function linkCheck() {
     if (E2.state() !== 'ready' || linkAsk) return;
@@ -541,7 +541,9 @@
         $('shClose').click(); toast('Новый ключ подтверждён'); afterKey();
       }
       if (k === 'decline' && linkAsk) { E2.declineLink(linkAsk); linkAsk = null; $('shClose').click(); }
-    } catch (er) { a.disabled = false; toast(er.code === 'key_changed' ? 'Ключ переписки сменился. Попробуйте ещё раз' : 'Не получилось. Проверьте интернет'); }
+    } catch (er) {
+      if (er.code === 'owner_resets') return E2.init(true).then(e2Restore);   // владелец подключил Passkey, пока это окно было открыто
+      a.disabled = false; toast(er.code === 'key_changed' ? 'Ключ переписки сменился. Попробуйте ещё раз' : 'Не получилось. Проверьте интернет'); }
   });
   document.addEventListener('submit', async e => {
     if (e.target.id !== 'e2Form') return;
@@ -553,6 +555,11 @@
   // закрыли окно «Новое устройство», не ответив — спросим снова при следующей проверке
   window.addEventListener('screen', () => { if (linkAsk) { linkSeen.delete(linkAsk.id); linkAsk = null; } });
   $('shClose') && $('shClose').addEventListener('click', () => { if (linkAsk) { linkSeen.delete(linkAsk.id); linkAsk = null; } }, true);
+  // Общий вход медцентра: ключ сменился, прежний код восстановления к нему не подходит.
+  E2.on(() => {
+    if (E2.takeLostBackup()) window.openSheet('Нужен новый код восстановления', `<p class="e2-note">Ключ переписки медцентра сменился. Прежний код восстановления к нему не подходит.</p>
+      <button class="st-btn st-blue" type="button" data-e2ee-act="backup">Создать новый код</button>`, 'e2ee');
+  });
   E2.on(() => { if (active && active.srv && current === 'chat') renderChat(false); });
   const isSrv = () => !!(active && active.srv);
   // Чат с человеком по его id (например, с продавцом или покупателем из маркетплейса).
@@ -1324,7 +1331,8 @@
         ${g.kind === 'video' ? `<video src="${g.src}#t=0.1" muted playsinline preload="metadata"></video><span class="ag-dur">${icon('playf')}${g.dur ? ' ' + mmss(g.dur) : ''}</span>` : `<img src="${g.src}" alt="" loading="lazy">`}${check(['g', i])}</button>`).join('');
     camTileAttach();
   }
-  const gAcct = () => { try { return String(JSON.parse(localStorage.getItem('hk_session')) || ''); } catch { return ''; } };
+  // Владелец «Недавних»: номер аккаунта, а не ник. Ник меняется и может достаться другому человеку.
+  const gAcct = () => srvLogged() && window.HK_UID ? '#' + window.HK_UID : '';
   let gDB = null, gLoad = null, gLoadAcct = null;
   const gdb = () => gDB || (gDB = new Promise((ok, no) => {
     const r = indexedDB.open('hk-gallery', 1);
@@ -1332,6 +1340,27 @@
     r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
   }));
   const gStore = mode => gdb().then(db => db.transaction('items', mode).objectStore('items'));
+  // Прежний ник этого аккаунта на устройстве: e2ee.js хранит его под 'at|номер' и записывает только после проверки ключом.
+  // Одного совпадения ника мало: на общем телефоне под ним могли остаться фото другого человека.
+  async function gOldNick(acct) {
+    if (!['ready', 'restore'].includes(await E2.init())) return null;
+    const db = await new Promise((ok, no) => { const r = indexedDB.open('hk-e2ee'); r.onupgradeneeded = () => r.transaction.abort(); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+    try {
+      const v = await new Promise((ok, no) => { const r = db.transaction('keys', 'readonly').objectStore('keys').get('at|' + acct.slice(1)); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+      return String(v || '').startsWith('@') ? v : null;
+    } finally { db.close(); }
+  }
+  const gPut = rows => rows.sort((x, y) => y.ts - x.ts).slice(0, Math.max(0, 60 - GALLERY.length)).forEach(x =>
+    GALLERY.push({ id: x.id, src: URL.createObjectURL(x.file), kind: x.kind, file: x.file, name: x.name || x.file.name || 'photo' }));
+  // Фото, сохранённые под ником до этого, переписать на номер аккаунта и показать после новых.
+  async function gAdopt(acct, rows) {
+    if (!acct || !rows.length) return;
+    const nick = await gOldNick(acct), mine = nick ? rows.filter(x => x.acct === nick) : [];
+    if (!mine.length || gAcct() !== acct || gLoadAcct !== acct) return;
+    const st = await gStore('readwrite'); mine.forEach(x => st.put({ ...x, acct }));
+    gPut(mine); galleryDurs();
+    if (attTab === 'gallery' && sheet.classList.contains('open')) { renderGallery(); syncSel(); }
+  }
   function galleryDurs() {
     GALLERY.forEach(g => { if (g.kind === 'video' && g.dur == null) { g.dur = 0; const v = document.createElement('video'); v.preload = 'metadata'; v.onloadedmetadata = () => { g.dur = Math.round(v.duration) || 0; if (attTab === 'gallery' && sheet.classList.contains('open')) { renderGallery(); syncSel(); } }; v.src = g.src; } });
   }
@@ -1342,9 +1371,9 @@
     gLoadAcct = acct;
     return gLoad = gStore('readonly').then(st => new Promise(ok => { const r = st.getAll(); r.onsuccess = () => ok(r.result || []); r.onerror = () => ok([]); }))
       .then(rows => {
-        rows.filter(x => x.acct === acct && x.file).sort((x, y) => y.ts - x.ts).slice(0, 60).forEach(x =>
-          GALLERY.push({ id: x.id, src: URL.createObjectURL(x.file), kind: x.kind, file: x.file, name: x.name || x.file.name || 'photo' }));
-        galleryDurs();
+        if (!acct || gLoadAcct !== acct) return;
+        gPut(rows.filter(x => x.acct === acct && x.file)); galleryDurs();
+        gAdopt(acct, rows.filter(x => String(x.acct).startsWith('@') && x.file)).catch(() => {});
       }).catch(() => {});
   }
   function galleryAdd(files) {
@@ -1356,7 +1385,7 @@
       GALLERY.unshift(...items);
       add.forEach((_, i) => selected.push({ src: 'g', key: i }));
       const acct = gAcct(), ts = Date.now();
-      gStore('readwrite').then(st => items.forEach((g, i) => { const r = st.add({ acct, ts: ts - i, kind: g.kind, name: g.name, file: g.file }); r.onsuccess = () => { g.id = r.result; }; })).catch(() => {});
+      if (acct) gStore('readwrite').then(st => items.forEach((g, i) => { const r = st.add({ acct, ts: ts - i, kind: g.kind, name: g.name, file: g.file }); r.onsuccess = () => { g.id = r.result; }; })).catch(() => {});
       while (GALLERY.length > 60) { const g = GALLERY.pop(); URL.revokeObjectURL(g.src); if (g.id != null) gStore('readwrite').then(st => st.delete(g.id)).catch(() => {}); }
       selected = selected.filter(x => x.src !== 'g' || x.key < GALLERY.length);
       galleryDurs(); renderGallery(); syncSel();
@@ -1431,15 +1460,13 @@
   async function sendSelected() {
     const cap = $('attCaption').value.trim();
     if (isSrv()) {
-      const c = active, items = selected.slice(); closeSheet();
-      for (const { src, key } of items) {
-        const it = src === 'g' ? GALLERY[key] : src === 'd' ? MYDOCS[key] : key;
-        if (it && it.lazy) { try { await window.myDocURL(it); } catch (_) { toast('Документ «' + it.name + '» зашифрован и не открылся на этом устройстве'); continue; } }
-        const url = it && (it.src || it.url), name = (it && it.name) || 'file';
+      const c = active, items = selected.map(({ src, key }) => src === 'g' ? GALLERY[key] : src === 'd' ? MYDOCS[key] : key); closeSheet();   // сами файлы, а не номера: список документов может обновиться
+      for (const it of items) {
+        const name = (it && it.name) || 'file';
         if (it && it.file) { srvSendFile(c, it.file, it.kind === 'video' ? 'video' : 'photo', name); continue; }
-        if (!url) { toast('Файл «' + name + '» недоступен для отправки'); continue; }
-        try { const b = await (await fetch(url)).blob(); srvSendFile(c, b, b.type.startsWith('image') ? 'photo' : b.type.startsWith('video') ? 'video' : 'doc', name); }
-        catch { toast('Не удалось прочитать файл'); }
+        if (!it || !(it.enc || it.url)) { toast('Файл «' + name + '» недоступен для отправки'); continue; }
+        try { const b = await window.myDocBlob(it); srvSendFile(c, b, b.type.startsWith('image') ? 'photo' : b.type.startsWith('video') ? 'video' : 'doc', name); }
+        catch (e) { toast(it.enc && !(e instanceof TypeError) && !/^http_/.test(e.message) ? 'Документ «' + name + '» зашифрован и не открылся на этом устройстве' : 'Не удалось прочитать файл'); }
       }
       if (cap) srvSend(c, { me: true, type: 'text', text: cap }, { type: 'text', body: cap });
       return;
@@ -2068,6 +2095,8 @@
       await srvApi('POST', `/app/calls/${UC.id}/answer`, { answer: pc.localDescription.sdp });
     } catch { ucClose(UC_END.hangup); }
   }
+  // Звонок, который идёт с этого устройства: при выходе из аккаунта auth.js передаёт его серверу, и у собеседника он сразу завершается.
+  window.hkCallId = () => (UC.id && (UC.dir === 'out' || UC.pc) ? UC.id : HKC.id && HKC.pc ? HKC.id : null);
   // Кнопка «Завершить»/«Отклонить»: сервер узнаёт сразу, собеседник — при следующем опросе.
   function ucHang(reason) {
     if (UC.starting && !UC.id) { UC.starting = false; return ucClose(); }

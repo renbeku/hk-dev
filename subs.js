@@ -8,10 +8,8 @@
   const NAME = { free: 'Зелёная', light: 'Серебро', pro: 'Золото', premium: 'Платина' };
   const BADGE = { free: 'free', light: 'standard', pro: 'pro', premium: 'premium' };
   const TERM = { 1: '1 месяц', 3: '3 месяца', 6: '6 месяцев', 12: '1 год' };
-  const SIGN = { AMD: '֏', RUB: '₽', USD: '$', EUR: '€' };
   const WHY = { trial_used: 'Пробный период уже использован', has_plan: 'Подписку назначил HealKap', account_inactive: 'Сначала HealKap проверит ваш аккаунт' };
   const day = d => new Date(d).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
-  const num = n => String(n).replace(/\B(?=(\d{3})+$)/g, '\u00a0');
   let S = null, months = 1, arm = '', busy = false;
 
   const api = async (method, url, data) => {
@@ -53,7 +51,7 @@
       const price = p.prices.find(x => x.months === months), act = button(p);
       return `<article class="review sb-card glass${p.id === S.plan ? ' on' : ''}">
         <div class="sb-head"><svg class="sb-ico" aria-hidden="true"><use href="#i-verified-${BADGE[p.id] || 'free'}"/></svg><b>${NAME[p.id] || ''}</b>${p.id === S.plan ? '<span class="appt-st ok">Сейчас</span>' : ''}</div>
-        ${price ? `<p class="sb-price"><b data-no-i18n>${num(price.amount)}\u00a0${SIGN[S.currency] || S.currency}</b> <small>${TERM[months]}</small></p>` : ''}
+        ${price ? `<p class="sb-price"><b data-no-i18n>${rub(price.amount, S.currency)}</b> <small>${TERM[months]}</small></p>` : ''}
         <ul class="sb-list">${feats(p.features)}</ul>${act ? `<div class="appt-acts">${act}</div>` : ''}</article>`;
     }).join('');
     const past = S.history.length > 1 ? `<h4 class="tg-h set-h">История подписки</h4><div class="sb-hist glass">${S.history.map(x => `<div><b>${NAME[x.plan] || ''}</b><small>${x.source === 'trial' ? '<span>Пробный период</span> ' : ''}<span>${day(x.at)}</span></small></div>`).join('')}</div>` : '';

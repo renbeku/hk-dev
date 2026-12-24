@@ -1,5 +1,5 @@
 // Общее для всех разделов: разметка без подстановки чужого кода, запросы к серверу, окна, тексты ошибок, даты.
-import { LOCALE, dateText, parts, tr } from './i18n.mjs';
+import { LOCALE, dateText, parts, tr, word } from './i18n.mjs';
 class Raw { constructor(s) { this.s = s; } }
 export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const put = (v) => (v instanceof Raw ? v.s : Array.isArray(v) ? v.map(put).join('') : v == null || v === false ? '' : esc(v));
@@ -39,6 +39,8 @@ export async function api(method, url, body) {
   throw fail(data.error || 'http_' + r.status, r.status, data);
 }
 export const get = (u) => api('GET', u);
+/** Филиалы для списков и подписей. Для правки названия берите исходные через get. */
+export const getBranches = async () => (await get('/app/clinic/branches')).map((b) => ({ ...b, name: word(b.name) }));
 export const post = (u, b = {}) => api('POST', u, b);
 export const putJson = (u, b) => api('PUT', u, b);
 
@@ -82,6 +84,10 @@ export async function run(btn, fn) {
 }
 
 // ---- Окно поверх страницы ----
+// Клавиатура iPhone закрывает низ страницы и сдвигает её: окно ставим в ту часть, которая видна.
+const vv = window.visualViewport;
+const fit = () => { const s = document.documentElement.style; s.setProperty('--vh', vv.height + 'px'); s.setProperty('--vt', vv.offsetTop + 'px'); };
+if (vv) { fit(); vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
 let dlgDone = null;
 const finish = () => { const fn = dlgDone; dlgDone = null; fn?.(); };
 function openDlg(content, onClick, onClose) {
@@ -91,6 +97,7 @@ function openDlg(content, onClick, onClose) {
   // Событие close приходит позже: к этому времени здесь уже может быть открыто следующее окно.
   d.onclose = () => { if (!d.open) { draw(d, ''); finish(); } };
   d.showModal();
+  if (document.activeElement?.dataset.k === 'close') { d.tabIndex = -1; d.focus(); }   // без синего кольца вокруг ✕ при каждом открытии
   return d;
 }
 /** Фото на весь экран; нажатие закрывает. */
@@ -120,10 +127,14 @@ export const dayShort = (day) => dateText(noon(day), { day: 'numeric', month: 's
 export const weekday = (day) => dateText(noon(day), { weekday: 'short' });
 export const addDays = (day, n) => { const d = noon(day); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 export const monday = (day) => addDays(day, -((noon(day).getUTCDay() + 6) % 7));
+/** Пояс словами для человека: «GMT+4», а не служебное имя. */
+export const tzText = (tz) => { try { return new Intl.DateTimeFormat('en', { timeZone: tz, timeZoneName: 'shortOffset' }).formatToParts(new Date()).find((x) => x.type === 'timeZoneName').value; } catch { return tz; } };
 export const localDay = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(d));
 export const clock = (d) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: TZ }).format(new Date(d));
 export const when = (d) => (localDay(d) === localDay() ? tr('сегодня, ') : dayShort(localDay(d)) + ', ') + clock(d);
-export const money = (n) => Number(n || 0).toLocaleString(LOCALE).replace(/[\u00a0\u202f]/g, ' ') + ' ₽';
+const CUR = { RUB: '₽', USD: '$', EUR: '€', AMD: '֏' };
+/** Сумма маркетплейса: у каждого товара и заказа своя валюта. */
+export const money = (n, cur) => { n = Math.round((n || 0) * 100) / 100; return n.toLocaleString(LOCALE, { minimumFractionDigits: Number.isInteger(n) ? 0 : 2 }).replace(/[\u00a0\u202f]/g, ' ') + ' ' + CUR[cur]; };
 export { plural } from './i18n.mjs';
 
 // ---- Мелкие части ----
@@ -131,13 +142,20 @@ const IC = {
   board: 'M4 5h16v15H4zM4 10h16M9 10v10M15 10v10M8 3v4M16 3v4', user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-5 3-7 8-7s8 2 8 7',
   plan: 'M4 4h5v16H4zM9 4h6v10H9zM15 4h5v13h-5z', pin: 'M12 21c5-6 7-9 7-12a7 7 0 10-14 0c0 3 2 6 7 12zM12 11a2 2 0 100-4 2 2 0 000 4z', home: 'M3 11l9-8 9 8M5 10v10h14V10', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', clock: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 2', chat: 'M4 5h16v11H9l-5 4z', doc: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M19 15c2 1 3 3 3 6',
   post: 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5', queue: 'M4 6h10M4 12h7M4 18h7M17 11a5 5 0 100 10 5 5 0 000-10zM17 13.500V16l1.500 1.500', price: 'M3 12V4h8l10 10-8 8zM7.500 8.500h.01', page: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7', bag: 'M5 8h14l1 13H4zM8 8a4 4 0 018 0', star: 'M12 3l2.7 5.8 6.3.8-4.600 4.300 1.200 6.200L12 17l-5.600 3.100 1.200-6.200L3 9.600l6.300-.8z', gear: 'M12 9a3 3 0 100 6 3 3 0 000-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',
-  bell: 'M6 17V11a6 6 0 0112 0v6l2 2H4zM10 21h4', x: 'M6 6l12 12M18 6L6 18', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', clip: 'M20 11l-8 8a5 5 0 01-7-7l9-9a3.500 3.500 0 015 5l-9 9a2 2 0 01-3-3l8-8', send: 'M12 20V5M5 12l7-7 7 7', print: 'M7 8V3h10v5M7 17H4V8h16v9h-3M7 14h10v7H7z', lock: 'M6 11h12v10H6zM8 11V7a4 4 0 018 0v4', team: 'M8 11a4 4 0 100-8 4 4 0 000 8zM1 21c0-4 3-7 7-7s7 3 7 7M16 3a4 4 0 010 8M18 14c3 1 5 3 5 7', search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5', out: 'M10 4H4v16h6M9 12h12M17 8l4 4-4 4', side: 'M4 5h16v14H4zM9 5v14M16 9l-3 3 3 3', screen: 'M3 4h18v12H3zM8 21h8M12 16v5', log: 'M12 7v5l4 2M3 12a9 9 0 109-9 9 9 0 00-8 5M3 3v5h5',
+  bell: 'M6 17V11a6 6 0 0112 0v6l2 2H4zM10 21h4', x: 'M6 6l12 12M18 6L6 18', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', clip: 'M20 11l-8 8a5 5 0 01-7-7l9-9a3.500 3.500 0 015 5l-9 9a2 2 0 01-3-3l8-8', send: 'M12 20V5M5 12l7-7 7 7', print: 'M7 8V3h10v5M7 17H4V8h16v9h-3M7 14h10v7H7z', lock: 'M6 11h12v10H6zM8 11V7a4 4 0 018 0v4', team: 'M8 11a4 4 0 100-8 4 4 0 000 8zM1 21c0-4 3-7 7-7s7 3 7 7M16 3a4 4 0 010 8M18 14c3 1 5 3 5 7', search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5', out: 'M10 4H4v16h6M9 12h12M17 8l4 4-4 4', menu: 'M4 7h16M4 12h16M4 17h16', side: 'M4 5h16v14H4zM9 5v14M16 9l-3 3 3 3', screen: 'M3 4h18v12H3zM8 21h8M12 16v5', log: 'M12 7v5l4 2M3 12a9 9 0 109-9 9 9 0 00-8 5M3 3v5h5',
 };
 export const icon = (n) => new Raw(`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[n]}"/></svg>`);
 export const avatar = (name, url) => (url ? html`<img class="ava" src="${String(url).startsWith('/api/') ? fileUrl(url) : ''}" alt="">` : html`<span class="ava">${String(name || '?').replace(/^(@|Dr )/, '').slice(0, 1).toUpperCase()}</span>`);
 export const empty = (text) => html`<p class="empty">${text}</p>`;
 // Время текстом: поле type=time на Windows с английским языком показывает AM и PM и не принимает 24:00.
 export const timeField = (value, label, name = '') => html`<input class="time-in" name="${name}" value="${value}" aria-label="${label}" inputmode="numeric" maxlength="5" placeholder="09:00" pattern="([01]?[0-9]|2[0-3]):[0-5][0-9]|24:00" title="Время в виде 09:00" required>`;
+// «2200» или «9» после ввода становится «22:00» и «09:00».
+document.addEventListener('focusout', (e) => {
+  const i = e.target; if (!i.matches?.('.time-in')) return;
+  const n = i.value.replace(/\D/g, ''); if (!n || i.checkValidity() && i.value.length === 5) return;
+  const v = n.length < 3 ? n.padStart(2, '0') + ':00' : n.slice(0, -2).padStart(2, '0') + ':' + n.slice(-2);
+  if (/^(([01]\d|2[0-3]):[0-5]\d|24:00)$/.test(v)) i.value = v;
+});
 export const timeOf = (input) => input.value.trim().padStart(5, '0');
 export const systemOf = (ua) => (/HealKapDesktop/.test(ua) ? tr('Программа для компьютера') : /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : tr('Устройство'));
 export const loading = html`<p class="empty">Загрузка…</p>`;

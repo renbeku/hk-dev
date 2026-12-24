@@ -49,6 +49,7 @@ id "$HK_USER" >/dev/null 2>&1 || useradd --system --home "$HK_APP_DIR" --shell /
 if [ "$SRC_DIR" != "$HK_APP_DIR" ]; then mkdir -p "$HK_APP_DIR"; rsync -a --delete --exclude node_modules --exclude .git "$SRC_DIR/" "$HK_APP_DIR/"; fi
 ( cd "$HK_APP_DIR/server" && npm ci --omit=dev --no-audit --no-fund )
 chown -R root:root "$HK_APP_DIR/server"; chmod -R go-w,a+rX "$HK_APP_DIR/server"
+chmod a+rX "$HK_APP_DIR/admin" "$HK_APP_DIR/admin/i18n-panel.js"   # словарь панели читает сервер: push на языке панели
 
 log "4/8 Секреты и настройки ($ENV_FILE)"
 mkdir -p "$HK_ENV_DIR"; chmod 750 "$HK_ENV_DIR"
@@ -318,7 +319,9 @@ rm -rf "$HK_WEB_ADMIN_DIR/admin"   # прежний адрес /admin/ боль�
 done
 for P in "$HK_PANEL_PATH" "$HK_ADMIN_PATH"; do
   mkdir -p "$HK_WEB_ADMIN_DIR/$P"
-  rsync -a --delete "$HK_APP_DIR/admin/" "$HK_WEB_ADMIN_DIR/$P/"
+  rsync -a --delete --exclude=/assets/owner "$HK_APP_DIR/admin/" "$HK_WEB_ADMIN_DIR/$P/"
+  # Значок панели владельца свой (щит): те же имена файлов, поэтому ссылки в index.html, manifest и sw.js общие.
+  if [ "$P" = "$HK_PANEL_PATH" ]; then cp "$HK_APP_DIR"/admin/assets/owner/*.png "$HK_WEB_ADMIN_DIR/$P/assets/"; fi
   sed -i "s#\"/admin/\"#\"/$P/\"#g" "$HK_WEB_ADMIN_DIR/$P/manifest.webmanifest"
 done
 # Публичные страницы врачей и медцентров (/p/<ник>): своя оболочка + стили и картинки приложения пациента

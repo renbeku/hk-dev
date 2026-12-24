@@ -1,9 +1,9 @@
 // Расписание врачей: записи пациентов по врачам. День со шкалой времени и переносом мышью или неделя.
 // Время показано в поясе выбранного филиала. Пересечения и смены проверяет сервер.
-import { $, addDays, avatar, dayLong, dayShort, draw, empty, get, html, icon, loading, monday, plural, run, weekday } from '../core.mjs';
+import { $, addDays, avatar, dayLong, dayShort, draw, empty, get, getBranches, html, icon, loading, monday, plural, run, weekday, tzText } from '../core.mjs';
 import { OPEN, ST, moveAppt, newAppt, openAppt, watch } from '../appts.mjs';
 import { hm, local, min, place } from '../day.mjs';
-import { tr } from '../i18n.mjs';
+import { tr, word } from '../i18n.mjs';
 
 const HOUR = 96, STEP = 5, MEMO = 'hk_clinic_board';
 const memo = () => { try { return JSON.parse(localStorage.getItem(MEMO)) || {}; } catch { return {}; } };
@@ -11,7 +11,7 @@ const memo = () => { try { return JSON.parse(localStorage.getItem(MEMO)) || {}; 
 export default async function (el, { can, go, arg, alive }) {
   draw(el, loading);
   const edit = can('appts.manage'), keep = memo();
-  const [branches, cat] = await Promise.all([get('/app/clinic/branches'), edit ? get('/app/clinic/services') : null]);
+  const [branches, cat] = await Promise.all([getBranches(), edit ? get('/app/clinic/services') : null]);
   if (!alive()) return;
   let view = keep.view === 'week' ? 'week' : 'day', br = branches.find((b) => b.id === (arg?.branch || keep.branch)) || branches[0], off = false, data = null, turn = 0, drag = null, skip = false;
   const today = () => local(new Date(), br.tz).day;
@@ -42,7 +42,7 @@ export default async function (el, { can, go, arg, alive }) {
     const top = (m) => ((Math.min(Math.max(m, lo * 60), hi * 60) - lo * 60) / 60) * HOUR, size = (x) => `top:${top(x.a)}px;height:${Math.max(top(x.b) - top(x.a), 20)}px`, now = local(new Date(), br.tz);
     const closed = (a) => !OPEN.includes(a.status) && a.status !== 'done';
     return html`<div class="card day-wrap"><div class="day board" data-css="--h:${(hi - lo) * HOUR}px;--hour:${HOUR}px"><div class="hours-col"><div class="who"></div><div class="col">${Array.from({ length: hi - lo }, (_, i) => html`<span data-css="top:${i * HOUR}px">${hm((lo + i) * 60)}</span>`)}</div></div>
-      ${docs.map((d) => { const out = away(d.id, day); return html`<div class="doc"><div class="who">${avatar(d.name, d.avatar)}<div><b title="${d.name}">${d.name}</b><small>${out ? tr('Отсутствует') : d.specialty}</small></div></div><div class="col" data-doc="${d.id}" data-lo="${lo}" data-hi="${hi}">
+      ${docs.map((d) => { const out = away(d.id, day); return html`<div class="doc"><div class="who">${avatar(d.name, d.avatar)}<div><b title="${d.name}">${d.name}</b><small>${out ? tr('Отсутствует') : word(d.specialty)}</small></div></div><div class="col" data-doc="${d.id}" data-lo="${lo}" data-hi="${hi}">
         ${!out && on(data.shifts, d.id, day).map((s) => html`<i class="open" data-css="${size(s)}"></i>`)}
         ${on(data.busy, d.id, day).map((x) => html`<div class="appt busy" data-css="${size(x)}">${tr('Занят в другом месте')}</div>`)}
         ${on(data.appts, d.id, day).map((a) => html`<button class="appt st-${a.status} ${closed(a) ? 'gone' : ''} ${a.minutes < 20 ? 'tiny' : ''}" data-css="${size(a)}" data-id="${a.id}" title="${label(a)}"><b>${hm(a.a)} ${a.patient}</b><small>${[ST[a.status], a.service].filter(Boolean).join(', ')}</small></button>`)}</div></div>`; })}
@@ -51,11 +51,11 @@ export default async function (el, { can, go, arg, alive }) {
   function weekView() {
     const days = Array.from({ length: 7 }, (_, i) => addDays(first(), i)), t = today();
     return html`<div class="card grid-wrap"><table class="grid week"><thead><tr><th>${tr('Врач')}</th>${days.map((d) => html`<th class="${d === t ? 'today' : ''}"><button data-day="${d}"><span>${weekday(d)}</span><b>${dayShort(d)}</b></button></th>`)}</tr></thead><tbody>
-      ${data.doctors.map((d) => html`<tr><th><div class="who">${avatar(d.name, d.avatar)}<div><b>${d.name}</b><small>${d.specialty}</small></div></div></th>${days.map((x) => html`<td class="${x === t ? 'today' : ''}">${away(d.id, x) ? html`<p class="muted small">${tr('Отсутствует')}</p>` : !on(data.shifts, d.id, x).length && html`<p class="muted small">${tr('Нет смены')}</p>`}${on(data.appts, d.id, x).map((a) => html`<button class="pill appt st-${a.status}" data-id="${a.id}" title="${label(a)}"><b>${hm(a.a)} ${a.patient}</b><small>${ST[a.status]}</small></button>`)}</td>`)}</tr>`)}</tbody></table></div>`;
+      ${data.doctors.map((d) => html`<tr><th><div class="who">${avatar(d.name, d.avatar)}<div><b>${d.name}</b><small>${word(d.specialty)}</small></div></div></th>${days.map((x) => html`<td class="${x === t ? 'today' : ''}">${away(d.id, x) ? html`<p class="muted small">${tr('Отсутствует')}</p>` : !on(data.shifts, d.id, x).length && html`<p class="muted small">${tr('Нет смены')}</p>`}${on(data.appts, d.id, x).map((a) => html`<button class="pill appt st-${a.status}" data-id="${a.id}" title="${label(a)}"><b>${hm(a.a)} ${a.patient}</b><small>${ST[a.status]}</small></button>`)}</td>`)}</tr>`)}</tbody></table></div>`;
   }
   function render() {
     const w = $('.grid-wrap,.day-wrap', el), pos = w && [w.scrollTop, w.scrollLeft], n = data.appts.filter((a) => a.day >= first() && a.day < addDays(first(), span()) && (OPEN.includes(a.status) || a.status === 'done')).length;
-    draw(el, html`<header class="head"><div><h1>Расписание врачей</h1><b class="cap">${view === 'day' ? dayLong(day) : tr`${dayShort(first())} по ${dayShort(addDays(first(), 6))}`}</b><p class="muted small">${branches.length > 1 ? br.name + ', ' : ''}${plural(n, tr('запись'), tr('записи'), tr('записей'))}, ${tr`время ${br.tz}`}</p></div>
+    draw(el, html`<header class="head"><div><h1>Расписание врачей</h1><b class="cap">${view === 'day' ? dayLong(day) : tr`${dayShort(first())} по ${dayShort(addDays(first(), 6))}`}</b><p class="muted small">${branches.length > 1 ? br.name + ', ' : ''}${plural(n, tr('запись'), tr('записи'), tr('записей'))}, ${tr`время ${tzText(br.tz)}`}</p></div>
       <div class="tools"><button class="round" data-nav="-1" aria-label="${view === 'day' ? tr('Прошлый день') : tr('Прошлая неделя')}">${icon('left')}</button><button class="btn" data-nav="0">Сегодня</button><button class="round" data-nav="1" aria-label="${view === 'day' ? tr('Следующий день') : tr('Следующая неделя')}">${icon('right')}</button></div></header>
       <div class="bar">${branches.length > 1 && html`<select name="branch" aria-label="Филиал">${branches.map((b) => html`<option value="${b.id}" ${b.id === br.id ? 'selected' : ''}>${b.name}</option>`)}</select>`}<div class="chips">${[['day', tr('День')], ['week', tr('Неделя')]].map(([k, t]) => html`<button class="chip ${k === view ? 'on' : ''}" data-view="${k}" aria-pressed="${k === view}">${t}</button>`)}</div><input type="date" name="date" value="${day}" aria-label="Выбрать день"><button class="chip ${off ? 'on' : ''}" data-off aria-pressed="${off}">Показать отменённые</button>
         ${edit && data.doctors.length > 0 && html`<div class="tools"><button class="btn primary" data-new>Записать пациента</button></div>`}</div>
@@ -63,6 +63,7 @@ export default async function (el, { can, go, arg, alive }) {
       ${view === 'day' && data.doctors.length > 0 && html`<p class="muted small">${data.shifts.some((s) => s.day === day) ? edit && tr('Нажмите на свободное время, чтобы записать пациента. Запись можно перетащить мышью на другое время или к другому врачу.') : html`${tr('На этот день смен нет, поэтому записать никого нельзя.')} ${can('schedule.edit') && html`<button class="link" data-shifts>Добавить смены</button>`}`}</p>`}`);
     place(el);
     const x = $('.grid-wrap,.day-wrap', el); if (x && pos) [x.scrollTop, x.scrollLeft] = pos;
+    else { const line = x && $('.now-line', x); if (line) x.scrollTop = Math.max(0, line.offsetTop - x.clientHeight / 3); }
   }
 
   // ---- Перенос мышью. На телефоне запись переносят в карточке: пальцем здесь листают расписание. ----

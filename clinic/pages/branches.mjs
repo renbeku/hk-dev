@@ -1,6 +1,6 @@
 // Филиалы и кабинеты. Смотреть может любой сотрудник, менять только владелец.
-import { $, api, confirmDialog, dialog, draw, empty, get, html, loading, plural, post, run, tag, toast } from '../core.mjs';
-import { tr } from '../i18n.mjs';
+import { $, api, confirmDialog, dialog, draw, empty, get, html, loading, plural, post, run, tag, toast, tzText } from '../core.mjs';
+import { tr, word } from '../i18n.mjs';
 
 export default async function (el, { can, go, alive }) {
   draw(el, loading);
@@ -10,31 +10,32 @@ export default async function (el, { can, go, alive }) {
   const done = async (text) => { toast(text); await load(); };
   function render() {
     draw(el, html`<header class="head"><div><h1>Филиалы</h1><p class="muted">Адреса медцентра и кабинеты, в которых принимают врачи</p></div>${own && html`<button class="btn primary" data-new>Добавить филиал</button>`}</header>
-      <div class="devs">${list.map((b) => html`<article class="card dev"><header><b>${b.name}</b>${b.main && tag(tr('Основной'), 'blue')}</header>
-        <dl><dt>Адрес</dt><dd>${b.address || tr('Не указан')}</dd>${b.phone && html`<dt>Телефон</dt><dd>${b.phone}</dd>`}${b.email && html`<dt>Почта</dt><dd>${b.email}</dd>`}<dt>Часовой пояс</dt><dd>${b.tz}</dd><dt>Врачи</dt><dd>${b.doctors ? plural(b.doctors, tr('врач со сменами'), tr('врача со сменами'), tr('врачей со сменами')) : tr('Смен пока нет')}</dd></dl>
+      <div class="devs">${list.map((b) => html`<article class="card dev"><header><b>${word(b.name)}</b>${b.main && tag(tr('Основной'), 'blue')}</header>
+        <dl><dt>Адрес</dt><dd>${b.address || tr('Не указан')}</dd>${b.phone && html`<dt>Телефон</dt><dd>${b.phone}</dd>`}${b.email && html`<dt>Почта</dt><dd>${b.email}</dd>`}<dt>Часовой пояс</dt><dd>${tzText(b.tz)}</dd><dt>Врачи</dt><dd>${b.doctors ? plural(b.doctors, tr('врач со сменами'), tr('врача со сменами'), tr('врачей со сменами')) : tr('Смен пока нет')}</dd></dl>
         <h3>Кабинеты</h3><div class="rooms">${b.rooms.length ? b.rooms.map((r) => (own ? html`<button class="chip" data-b="${b.id}" data-r="${r.id}">${r.name}</button>` : tag(r.name))) : html`<small>${tr('Пока не добавлены')}</small>`}${own && html`<button class="chip" data-b="${b.id}" data-room>Добавить кабинет</button>`}</div>
         ${own && html`<footer><button class="btn small" data-b="${b.id}" data-edit>Изменить</button></footer>`}</article>`)}</div>${!list.length && empty(tr('Филиалов пока нет'))}`);
   }
   /** Все пояса, которые знает эта программа, и текущий, даже если его в списке нет. */
-  const zones = (on) => [...new Set([on, ...(Intl.supportedValuesOf?.('timeZone') || [])])].sort().map((z) => html`<option ${z === on ? 'selected' : ''}>${z}</option>`);
+  const zones = (on) => [...new Set([on, ...(Intl.supportedValuesOf?.('timeZone') || [])])].sort().map((z) => html`<option value="${z}" ${z === on ? 'selected' : ''}>${z.split('/').pop().replace(/_/g, ' ')}, ${tzText(z)}</option>`);
   function form(b) {
     const main = b?.main;
-    dialog(b ? b.name : tr('Новый филиал'), html`<label>Название<input name="name" minlength="2" maxlength="80" value="${b?.name || ''}" required></label>
+    dialog(b ? word(b.name) : tr('Новый филиал'), html`<label>Название<input name="name" minlength="2" maxlength="80" value="${word(b?.name)}" required></label>
       ${main ? html`<p class="muted small">Адрес и телефон основного филиала меняются в разделе «Страница», часовой пояс меняет HealKap: это данные самого медцентра.</p>` : html`<label>Адрес<input name="address" maxlength="200" value="${b?.address || ''}"></label><div class="two"><label>Телефон<input name="phone" type="tel" maxlength="20" placeholder="+37477123456" value="${b?.phone || ''}"></label><label>Часовой пояс<select name="tz">${zones(b?.tz || list.find((x) => x.main)?.tz || 'Asia/Yerevan')}</select></label></div>`}
       <label>Почта<input name="email" type="email" maxlength="120" value="${b?.email || ''}"></label>
       <div class="actions">${b && !main && html`<button type="button" class="btn danger" data-k="end">Закрыть филиал</button>`}${main && html`<button type="button" class="btn" data-k="page">Открыть «Страница»</button>`}<button type="button" class="btn primary" data-k="save">Сохранить</button></div>`, {
       onClick: (x, close, d) => {
         if (x.dataset.k === 'page') { close(); return go('page'); }
-        if (x.dataset.k === 'end') return confirmDialog(tr('Закрыть филиал?'), tr`${b.name} исчезнет из списков. Прошлые смены и история действий останутся.`, tr('Закрыть филиал'), async () => { await post(`/app/clinic/branches/${b.id}/archive`); await done(tr('Филиал закрыт')); });
+        if (x.dataset.k === 'end') return confirmDialog(tr('Закрыть филиал?'), tr`${word(b.name)} исчезнет из списков. Прошлые смены и история действий останутся.`, tr('Закрыть филиал'), async () => { await post(`/app/clinic/branches/${b.id}/archive`); await done(tr('Филиал закрыт')); });
         run(x, async () => {
           const f = $('form', d); if (!f.reportValidity()) return;
           const v = Object.fromEntries([...new FormData(f)].map(([k, t]) => [k, t.trim()])); if (v.phone) v.phone = v.phone.replace(/[^+\d]/g, '');
+          if (b && v.name === word(b.name)) v.name = b.name;   // перевод стандартного названия не сохраняем
           await (b ? api('PATCH', '/app/clinic/branches/' + b.id, v) : post('/app/clinic/branches', v)); close(); await done(b ? tr('Сохранено') : tr('Филиал добавлен'));
         });
       } });
   }
   function room(b, r) {
-    dialog(r ? tr('Кабинет') : tr('Новый кабинет'), html`<p class="muted">Филиал: ${b.name}</p><label>Название или номер<input name="name" maxlength="60" value="${r?.name || ''}" placeholder="Например: 101" required></label>
+    dialog(r ? tr('Кабинет') : tr('Новый кабинет'), html`<p class="muted">Филиал: ${word(b.name)}</p><label>Название или номер<input name="name" maxlength="60" value="${r?.name || ''}" placeholder="Например: 101" required></label>
       <div class="actions">${r && html`<button type="button" class="btn danger" data-k="del">Убрать кабинет</button>`}<button type="button" class="btn primary" data-k="save">Сохранить</button></div>`, {
       onClick: (x, close, d) => run(x, async () => {
         if (x.dataset.k === 'del') { await post(`/app/clinic/rooms/${r.id}/archive`); close(); return done(tr('Кабинет убран')); }

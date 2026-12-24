@@ -1,13 +1,11 @@
 // Подписка медцентра в «Настройках» владельца: что входит, цены за срок и пробный период. Оплата пока не подключена.
-import { confirmDialog, draw, get, html, post, tag, toast } from './core.mjs';
+import { confirmDialog, draw, get, html, money, post, tag, toast } from './core.mjs';
 import { PLAN } from './perms.mjs';
 import { dateText, tr } from './i18n.mjs';
 
 const TERM = { 1: tr('1 месяц'), 3: tr('3 месяца'), 6: tr('6 месяцев'), 12: tr('1 год') };
-const SIGN = { AMD: '֏', RUB: '₽', USD: '$', EUR: '€' };
 const WHY = { trial_used: tr('Пробный период уже использован.'), trial_off: tr('Пробный период сейчас недоступен.'), account_inactive: tr('Пробный период откроется, когда HealKap подтвердит медцентр.') };
 const day = (d) => dateText(new Date(d), { day: 'numeric', month: 'long' });
-const num = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, '\u00a0');
 
 function features(f) {
   const goods = f['marketplace.publish'] === true ? +f['marketplace.items'] || 0 : 0;
@@ -28,7 +26,7 @@ export async function subscriptionCard(el, alive) {
         const price = p.prices.find((x) => x.months === months);
         const btn = p.id === s.plan ? (t.active ? html`<button class="btn small danger" data-end>Завершить пробный период</button>` : tag(tr('Сейчас'), 'green'))
           : p.id !== 'free' && (t.active || t.can) ? html`<button class="btn small primary" data-plan="${p.id}">${t.active ? tr('Перейти') : tr('Попробовать бесплатно')}</button>` : '';
-        return html`<li><div><b>${PLAN[p.id]}${price && html`, ${num(price.amount)}\u00a0${SIGN[s.currency] || s.currency}, ${TERM[months]}`}</b><small>${features(p.features)}</small></div>${btn}</li>`;
+        return html`<li><div><b>${PLAN[p.id]}${price && html`, ${money(price.amount, s.currency)}, ${TERM[months]}`}</b><small>${features(p.features)}</small></div>${btn}</li>`;
       })}</ul>
       <p class="muted small">${t.can ? tr`Пробный период, дней: ${t.days}. Даётся один раз, карта не нужна. Потом вернётся «Зелёная», данные сохранятся.` : tr('Оплата пока не подключена. Когда она появится, подписку можно будет продлить здесь.')}${!t.can && !t.active && s.plan === 'free' && WHY[t.reason] ? ' ' + WHY[t.reason] : ''}</p>`);
   }
