@@ -84,10 +84,10 @@ export default async function (el, { me, arg, alive, refreshCounts }) {
   const seenText = (d) => (d.peerTyping ? (d.peerTypingKind === 'voice' ? tr('записывает голосовое…') : tr('печатает…')) : d.peerOnline ? tr('в сети') : d.peerLastSeen ? tr('был(а) ') + when(d.peerLastSeen) : '');
   function renderThread(c) {
     const can = state === 'ready' && !c.request && !c.blocked;
-    draw($('#thread', el), html`<header>${avatar(c.peer.name, c.peer.avatar)}<div><b>${c.peer.name}</b><small id="seen"></small></div><button class="round" data-safe aria-label="Шифрование переписки">${icon('lock')}</button></header><div id="keych"></div><div id="msgs">${loading}</div>
+    draw($('#thread', el), html`<header><button class="round" data-list aria-label="${tr('Назад')}">${icon('left')}</button>${avatar(c.peer.name, c.peer.avatar)}<div><b>${c.peer.name}</b><small id="seen"></small></div><button class="round" data-safe aria-label="Шифрование переписки">${icon('lock')}</button></header><div id="keych"></div><div id="msgs">${loading}</div>
       ${c.request ? html`<div class="ask"><p>Человек просит разрешения написать вам. Имя откроется, когда вы примете запрос.</p><button class="btn" data-req="decline">Отклонить</button><button class="btn primary" data-req="accept">Принять</button></div>` : can ? html`<form class="composer"><button type="button" class="round" data-file aria-label="Прикрепить файл">${icon('clip')}</button><textarea rows="1" maxlength="4000" placeholder="Сообщение" aria-label="Сообщение">${drafts.get(c.id) || ''}</textarea><button class="round send" aria-label="Отправить">${icon('send')}</button><input type="file" multiple hidden></form>`
         : html`<p class="empty">${c.blocked ? tr('Вы заблокировали этого собеседника') : tr('Чтобы писать, откройте переписку на этом компьютере')}</p>`}`);
-    if (can) { grow(); $('textarea', el).focus(); }
+    if (can) { grow(); if (matchMedia('(pointer:fine)').matches) $('textarea', el).focus(); }   // на телефоне клавиатуру открывает сам человек
   }
   // Ключ собеседника сменился: плашка над перепиской, пока новый не подтвердят.
   const keyBanner = (c) => { if (cur === c && $('#keych', el)) draw($('#keych', el), c.keyChanged ? html`<button class="banner" data-safe>${icon('lock')}Ключ шифрования собеседника сменился. Нажмите, чтобы сверить код безопасности</button>` : null); };
@@ -95,7 +95,7 @@ export default async function (el, { me, arg, alive, refreshCounts }) {
 
   async function openChat(c) {
     const my = ++turn; cur = Object.assign(c, { msgs: [], box: [], hearts: new Set(), loaded: false });
-    renderList(); renderThread(c);
+    $('.chats', el).classList.add('open'); renderList(); renderThread(c);
     try { await fetchMsgs(my); } catch (e) { if (my === turn && alive()) draw($('#msgs', el), empty(errText(e))); }
   }
   async function fetchMsgs(my) {
@@ -185,6 +185,7 @@ export default async function (el, { me, arg, alive, refreshCounts }) {
   el.onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
+    if ('list' in d) { cur = null; turn++; $('.chats', el).classList.remove('open'); draw($('#thread', el), empty(tr('Выберите переписку'))); renderList(); return; }
     if (d.chat) openChat(list.find((c) => c.id === d.chat));
     if ('restore' in d) restoreDialog(afterKey, me.member?.role === 'owner');
     if ('key' in d) run(b, afterKey);

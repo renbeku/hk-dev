@@ -18,7 +18,7 @@ export default async function (el, { can, go, arg, alive }) {
   const spot = (o) => { const l = local(o.at, o.tz); return { ...l, text: `${dayShort(l.day)}, ${hm(l.min)}, ${o.doctor}` }; };
   function row(w) {
     return html`<li><div><b>${w.patient.name}</b><small>${[w.patient.phone, w.patient.nick && '@' + w.patient.nick].filter(Boolean).join(', ')}</small><small>${wish(w)}</small><small>${dates(w)}</small>
-      ${w.offer ? html`<span class="tag green">${tr`Свободно: ${spot(w.offer).text}`}</span>` : w.over ? html`<span class="tag yellow">${tr('Срок прошёл')}</span>` : html`<span class="tag">${tr('Подходящего времени пока нет')}</span>`}</div>
+      ${w.offer ? html`<span class="tag green">${tr`Свободно: ${spot(w.offer).text}`}</span>` : w.over ? html`<span class="tag blue">${tr('Срок прошёл')}</span>` : html`<span class="tag">${tr('Подходящего времени пока нет')}</span>`}</div>
       ${edit && html`<div class="acts">${w.offer && html`<button class="btn small primary" data-book="${w.id}">Записать</button>`}<button class="btn small" data-off="${w.id}">Убрать</button></div>`}</li>`;
   }
   function render() {

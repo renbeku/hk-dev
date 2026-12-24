@@ -5,7 +5,7 @@ import { afterCut } from '../secure.mjs';
 import { tr } from '../i18n.mjs';
 
 const ST = { active: [tr('Работает'), 'green'], suspended: [tr('Приостановлен'), 'red'], dismissed: [tr('Уволен'), ''] };
-const status = (m) => (m.status === 'invited' ? (m.keyUntil ? [tr('Ключ выдан'), 'yellow'] : [tr('Ждёт ключ от HealKap'), 'yellow']) : ST[m.status]);
+const status = (m) => (m.status === 'invited' ? (m.keyUntil ? [tr('Ключ выдан'), 'blue'] : [tr('Ждёт ключ от HealKap'), 'blue']) : ST[m.status]);
 const day = (d) => d.split('-').reverse().join('.');
 
 export default async function (el, { alive, go, arg }) {
