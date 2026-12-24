@@ -116,11 +116,11 @@ export async function monitorSnapshot(app) {
       else if (backup.ageHours > 36) add('warn', 'backup_old', `Последней резервной копии ${Math.round(backup.ageHours)} ч.`);
       if (backup?.s3 && !backup.s3.ok) add('warn', 'backup_s3_failed', `Копия не отправилась в S3: ${backup.s3.error}`);
       else if (backup?.s3 && backup.s3.ageHours > 36) add('warn', 'backup_s3_old', `В S3 копия не отправлялась ${Math.round(backup.s3.ageHours)} ч.`);
-    } else add('info', 'backup_unknown', 'Папка резервных копий не задана (HK_BACKUP_DIR), свежесть копий не проверяется.');
+    } else add('info', 'backup_unknown', 'Папка резервных копий не задана, свежесть копий не проверяется.');
     if (settings.platform?.enabled === false) add('info', 'platform_off', 'Платформа отключена для пользователей.');
     else if (settings.maintenance?.enabled) add('info', 'maintenance_on', 'Включён режим обслуживания.');
     if (!cfg.fileKey) add('warn', 'file_key_missing', 'Не задан ключ шифрования файлов (HK_FILE_KEY): документы к отзывам хранятся открыто. Выполните bash install.sh.');
-    if (cfg.testSmsCode) add('crit', 'test_sms', 'Включён тестовый SMS код (HK_TEST_SMS_CODE). В боевом режиме он должен быть пустым.');
+    if (cfg.testSmsCode) add('crit', 'test_sms', 'Включён тестовый SMS код. В боевом режиме он должен быть пустым.');
 
     const rank = { crit: 0, warn: 1, info: 2 };
     alerts.sort((a, b) => rank[a.level] - rank[b.level]);
