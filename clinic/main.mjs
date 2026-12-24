@@ -1,5 +1,5 @@
 // Вход, боковое меню, переключение разделов и опрос новых событий.
-import { $, $$, api, avatar, clock, confirmDialog, dayLong, draw, errText, get, html, icon, localDay, post, run, setHooks, setStaff, setTz, toast } from './core.mjs';
+import { $, $$, api, avatar, clock, confirmDialog, dayLong, draw, errText, fileUrl, get, html, icon, localDay, post, run, setHooks, setStaff, setTz, toast } from './core.mjs';
 import { confirmIdentity, lockScreen, welcome } from './access.mjs';
 import { ROLE } from './perms.mjs';
 import home from './pages/home.mjs';
@@ -64,7 +64,7 @@ function openNotice(open) {
 let find = null, online = true;
 function shell() {
   const m = me.member, nav = NAV.filter(([k]) => visible(k));
-  draw(root, html`<div class="shell ${slim() ? 'slim' : ''}"><aside><div class="brand"><img src="/assets/icons/icon-192.png" alt=""><div><b>HealKap</b><small title="${me.name}">${me.name}</small></div></div>
+  draw(root, html`<div class="shell ${slim() ? 'slim' : ''}"><aside><div class="brand"><img src="${me.photo ? fileUrl(me.photo) : '/assets/icons/icon-192.png'}" alt=""><div><b>HealKap</b><small title="${me.name}">${me.name}</small></div></div>
     <nav id="nav" aria-label="Разделы">${nav.map(([k, i, t]) => html`<button data-go="${k}" title="${t}">${icon(i)}<span>${t}</span><i class="cnt" data-cnt="${k}" hidden></i></button>`)}</nav>
     <div class="foot"><button data-slim title="Свернуть или развернуть меню">${icon('side')}<span>Свернуть меню</span></button><button data-exit title="Выйти">${icon('out')}<span>Выйти</span></button></div></aside>
     <div class="work"><header class="top"><h2 id="title"></h2><div class="find" id="find"></div>

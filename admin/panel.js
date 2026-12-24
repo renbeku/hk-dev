@@ -939,6 +939,11 @@ async function clinicView(id, changed) {
     if (await act(async () => { await load(); return true; })) modal((close) => [h('h2', {}, 'История действий'), list, more, h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => close(null) }, 'Закрыть'))]);
   };
   const go2 = (close, fn) => () => { close(null); fn(); };
+  const acc = can(state.me, 'accounts'), pic = h('input', { type: 'file', accept: 'image/*', style: 'display:none' }), ava = accAvatar(acc && c.photo, c.name, 'avatar pv-ava');
+  let photo = null;
+  const savePhoto = h('button', { class: 'btn primary sm', type: 'button', hidden: true, onclick: async () => { if (await act(() => api('POST', `/accounts/${id}/edit`, { photo, reason: 'Фото медцентра' }), 'Фото сохранено')) { savePhoto.hidden = true; pickPhoto.textContent = 'Заменить фото'; changed().catch(() => {}); } } }, 'Сохранить фото');
+  const pickPhoto = h('button', { class: 'btn sm', type: 'button', onclick: () => pic.click() }, c.photo ? 'Заменить фото' : 'Добавить фото');
+  pic.addEventListener('change', () => act(async () => { const f = pic.files[0]; pic.value = ''; if (!f) return; photo = await photoData(f); ava.replaceChildren(h('img', { src: photo, alt: '', class: 'avimg' })); savePhoto.hidden = false; }));
   // Путь подключения из четырёх шагов: видно, что сделано, и одна кнопка для следующего шага.
   const boss = c.members.find((m) => m.role === 'owner'), joined = boss?.status === 'active', opened = c.status === 'active';
   const steps = [['Медцентр создан', c.connected], ['Владелец назначен', !!boss], ['Личность проверена, ключ выдан', joined || !!boss?.keyUntil], ['Владелец подключился', joined], ['HealKap подтвердил медцентр', opened]];
@@ -948,18 +953,24 @@ async function clinicView(id, changed) {
   modal((close) => {
     const mb = (m) => { const [t, k] = m.status === 'active' ? ['Работает', 'green'] : m.status === 'suspended' ? ['Приостановлен', 'red'] : m.keyUntil ? ['Ключ выдан', 'gold'] : ['Ждёт ключ', 'gold']; return listRow({ avatar: avatarNode(null, m.name), title: m.name, sub: [m.roleName || CL_ROLE[m.role], m.position !== CL_ROLE[m.role] && m.position].filter(Boolean).join(' · '), badge: pill(t, k), onclick: go2(close, () => memberSheet(m)) }); };
     return [h('h2', {}, c.name), h('p', { class: 'muted' }, [c.number, c.city, c.connected ? CL_ST[c.status][0] : 'Кабинет сотрудников не подключён'].filter(Boolean).join(' · ')),
+      h('div', { class: 'row', style: 'gap:10px;align-items:center;margin:6px 0 10px' }, ava, acc ? [pic, pickPhoto, savePhoto] : null),
       ...(c.connected ? [
         ...guide(close), h('div', { class: 'pv-cap' }, 'Сотрудники'), c.members.length ? h('div', { class: 'cards' }, c.members.map(mb)) : h('p', { class: 'muted' }, 'Владелец ещё не назначен'),
         h('div', { class: 'pv-cap' }, 'Устройства'), c.devices.length ? h('div', { class: 'cards' }, c.devices.map((d) => listRow({ title: d.name, sub: d.member, badge: pill(...CL_DEV[d.status]), onclick: go2(close, () => deviceSheet(d)) }))) : h('p', { class: 'muted' }, 'Ещё не подключались'),
         h('div', { class: 'pv-cap' }, 'Организация'), h('div', { class: 'pv-info' }, info('Юридическое наименование', c.org.legalName), info('Регистрационный номер', c.org.regNo), info('Налоговый номер', c.org.taxNo), info('Лицензия', [c.org.licenseNo, c.org.licenseUntil && 'до ' + ruDay(c.org.licenseUntil)].filter(Boolean).join(', ')),
           info('Юридический адрес', c.org.legalAddress), info('Фактический адрес', c.org.actualAddress), info('Страна и регион', [c.org.country, c.org.region].filter(Boolean).join(', ')), info('Телефон для пациентов', c.publicPhone), info('Почта', c.emailMask), info('Тариф', PLAN_BADGE[c.plan] || c.plan), info('Часовой пояс', c.org.timezone + (c.org.timezone === c.scheduleTz ? '' : `, график пока считается по ${c.scheduleTz}`)), info('Валюта', c.org.currency)),
       ] : [h('p', {}, 'Заполните данные организации, чтобы владелец и сотрудники входили под своими учётными записями.')]),
-      h('div', { class: 'acc-actions' }, ...(c.connected ? [btnS('Реквизиты', go2(close, editOrg)), can(state.me, 'accounts') ? btnS('Название, город, почта', go2(close, () => editAccountData({ id, display_name: c.name }).then((ok) => ok && again()))) : null, own(state.me) ? btnS('Тариф', go2(close, () => planModal({ id, plan: c.plan, display_name: c.name }).then((ok) => ok && again()))) : null, btnS(c.members.some((m) => m.role === 'owner') ? 'Передать права владельца' : 'Назначить владельца', go2(close, setOwner)), btnS('Изменить статус', go2(close, () => setStatus())), btnS('История действий', history)] : [btnP('Подключить кабинет', go2(close, editOrg))]), btnS('Закрыть', () => close(null)))];
+      h('div', { class: 'acc-actions' }, ...(c.connected ? [btnS('Реквизиты', go2(close, editOrg)), can(state.me, 'accounts') ? btnS('Название, фото, город, почта', go2(close, () => editAccountData({ id, display_name: c.name }).then((ok) => ok && again()))) : null, own(state.me) ? btnS('Тариф', go2(close, () => planModal({ id, plan: c.plan, display_name: c.name }).then((ok) => ok && again()))) : null, btnS(c.members.some((m) => m.role === 'owner') ? 'Передать права владельца' : 'Назначить владельца', go2(close, setOwner)), btnS('Изменить статус', go2(close, () => setStatus())), btnS('История действий', history)] : [btnP('Подключить кабинет', go2(close, editOrg))]), btnS('Закрыть', () => close(null)))];
   });
 }
 
 // ---- Изменить данные аккаунта (владелец и админ с правом «Аккаунты»): ФИО, дата рождения, пол, город, почта, фото ----
 // Сами люди меняют эти данные только через модерацию, а дату рождения — никогда; здесь изменения применяются сразу.
+// Снимок с телефона весит больше 2 МБ, которые принимает сервер: уменьшаем его здесь, человеку об этом думать не нужно.
+async function photoData(file) {
+  const blob = await toJpegBlob(file, 1024);
+  return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('Не удалось прочитать файл.')); r.readAsDataURL(blob); });
+}
 async function editAccountData(a) {
   const d = await act(() => api('GET', `/accounts/${a.id}/data`)); if (!d) return false;
   const inp = (attrs) => h('input', { type: 'text', ...attrs });
@@ -970,12 +981,12 @@ async function editAccountData(a) {
   const email = inp({ type: 'email', inputmode: 'email', autocapitalize: 'none', spellcheck: 'false', placeholder: d.email_mask || (d.has_email ? 'указана' : 'name@example.com') });
   let photo = null;
   const ava = accAvatar(d.photo, d.name, 'avatar pv-ava');
-  const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', hidden: true, onchange: () => {
-    const f = file.files[0]; if (!f) return; if (f.size > 2 * 1024 * 1024) return toast('Фото больше 2 МБ');
-    const rd = new FileReader(); rd.onload = () => { photo = rd.result; ava.replaceChildren(h('img', { src: photo, alt: '', class: 'avimg' })); }; rd.readAsDataURL(f);
-  } });
+  const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', hidden: true, onchange: () => act(async () => {
+    const f = file.files[0]; file.value = ''; if (!f) return;
+    photo = await photoData(f); ava.replaceChildren(h('img', { src: photo, alt: '', class: 'avimg' }));
+  }) });
   const photoRow = h('div', { class: 'row', style: 'gap:10px;align-items:center;margin:6px 0 10px' }, ava, file,
-    h('button', { class: 'btn sm', type: 'button', onclick: () => file.click() }, 'Заменить фото'));
+    h('button', { class: 'btn sm', type: 'button', onclick: () => file.click() }, d.photo ? 'Заменить фото' : 'Добавить фото'));
   const nodes = [h('p', { class: 'muted' }, `${ROLE_RU[d.role]}. Изменения применяются сразу, без модерации. Фото можно заменить, удалить нельзя. Если оставить почту пустой, она не изменится. Ник меняет только сам владелец аккаунта.`), photoRow,
     field(d.role === 'clinic' ? 'Название' : 'ФИО', name), d.role !== 'clinic' ? field('Дата рождения', birth) : null, d.role === 'patient' ? field('Пол', sex) : null,
     field('Город', city), field('Почта', email)].filter(Boolean);
