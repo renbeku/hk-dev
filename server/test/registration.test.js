@@ -3,6 +3,9 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, Client, Authenticator, cli, tokenFrom, solveCaptcha } from './helpers.js';
 import { makeCaptcha } from '../src/captcha.js';
+import { requestEmail, encryptOldRequestEmails } from '../src/request-email.js';
+import { emailOf } from '../src/mail-notify.js';
+import { upsertChange } from '../src/routes/profile-changes.js';
 
 let app, db;
 const S = {};
@@ -77,6 +80,11 @@ test('врач: заявка на проверке, войти нельзя; о�
   assert.equal(list[0].id, u.id); assert.equal(list[0].login, 'dr_house');
   assert.deepEqual(list[0].data, { name: 'House Greg', city: 'Ереван', email: 'dr@example.com', birth: '1980-04-02', license: 'AM-123', about: 'Терапия', specialty: 'Терапевт', experience: 12 });
 
+  // В базе почта анкеты только зашифрована; чужая заявка этим шифром не откроется
+  const raw = (await db.query('SELECT data FROM registration_requests WHERE user_id = $1', [u.id])).rows[0].data;
+  assert.ok(!JSON.stringify(raw).includes('dr@example.com')); assert.match(raw.email, /^s1\./);
+  assert.equal(requestEmail(app.cfg, u.id, raw.email), 'dr@example.com');
+  assert.equal(requestEmail(app.cfg, '00000000-0000-0000-0000-000000000000', raw.email), null);
   assert.equal((await S.mod.post(`/api/panel/registrations/${u.id}/approve`, {})).status, 200);
   assert.equal((await S.mod.post(`/api/panel/registrations/${u.id}/approve`, {})).status, 404, 'повторно не одобряется');
   const ok = await new Client(app).post('/api/app/auth/login', { login: 'dr_house', password: 'Secret12' });
@@ -289,4 +297,38 @@ test('профиль в приложении: услуги с ценами и г
   assert.equal((await new Client(app).get(`/api/app/profiles/${doc.id}/page`)).status, 401, 'только для вошедших');
   assert.equal((await pat.get(`/api/app/profiles/${(await pat.get('/api/app/me')).json.id}/page`)).status, 404, 'у пациента страницы нет');
   await db.query('DELETE FROM profile_media WHERE id = $1', [id]); await db.query('UPDATE profiles SET services = $2 WHERE user_id = $1', [doc.id, JSON.stringify(before)]);
+});
+
+test('почта в заявках: в базе только шифр, старые записи шифруются при запуске, человек и модератор видят адрес', async () => {
+  const { id, login } = (await db.query(`SELECT u.id, u.login FROM users u JOIN registration_requests r ON r.user_id = u.id WHERE r.data->>'license' = 'AM-123' AND u.role = 'doctor' AND u.status = 'active'`)).rows[0];
+  const D = new Client(app); assert.equal((await D.post('/api/app/auth/login', { login, password: 'Secret12' })).status, 200);
+  const raw = async () => (await db.query(`SELECT id, data FROM profile_change_requests WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`, [id])).rows[0];
+  const r = await D.post('/api/app/me/profile-change', { email: 'New.House@example.com' });
+  assert.equal(r.json.request.data.email, 'New.House@example.com', 'человек видит свой новый адрес');
+  assert.match((await raw()).data.email, /^s1\./);
+  await upsertChange(db, id, { city: 'Гюмри' });   // дополнение заявки почту не портит (напрямую: лимит запросов маршрута уже близко)
+  const item = async () => (await S.owner.get('/api/panel/profile-changes')).json.find((x) => x.user_id === id);
+  assert.deepEqual([(await item()).data.email, (await item()).data.city], ['New.House@example.com', 'Гюмри']);
+
+  // Повреждённый шифр: заявка не одобряется молча без почты
+  const good = (await raw()).data.email, rid = (await raw()).id;
+  const put = (v) => db.query(`UPDATE profile_change_requests SET data = jsonb_set(data, '{email}', to_jsonb($2::text)) WHERE id = $1`, [rid, v]);
+  await put('s1.AAAA.AAAA');
+  assert.equal((await S.owner.post(`/api/panel/profile-changes/${rid}/approve`, {})).json.error, 'email_unreadable');
+  await put(good);
+
+  // Записи до шифрования: открытый адрес в обеих таблицах, у аккаунта ещё нет копии для писем
+  await put('New.House@example.com');
+  await db.query(`UPDATE registration_requests SET data = jsonb_set(data, '{email}', '"dr@example.com"') WHERE user_id = $1`, [id]);
+  const copy = (await db.query('UPDATE users u SET email_owner_enc = NULL FROM (SELECT email_owner_enc AS was FROM users WHERE id = $1) o WHERE u.id = $1 RETURNING o.was', [id])).rows[0].was;
+  assert.equal(await emailOf(db, app.cfg, id), 'dr@example.com', 'до шифрования адрес читается');
+  assert.equal(await encryptOldRequestEmails(db, app.cfg), 2);
+  assert.equal(await encryptOldRequestEmails(db, app.cfg), 0, 'повторно не шифрует');
+  for (const t of ['registration_requests', 'profile_change_requests']) assert.equal((await db.query(`SELECT count(*)::int n FROM ${t} WHERE data::text LIKE '%@%'`)).rows[0].n, 0, t);
+  assert.equal(await emailOf(db, app.cfg, id), 'dr@example.com', 'и после тоже');
+  assert.equal((await S.owner.get(`/api/panel/accounts/${id}/card`)).json.email, 'dr@example.com', 'карточка у владельца');
+  await db.query('UPDATE users SET email_owner_enc = $2 WHERE id = $1', [id, copy]);
+
+  assert.equal((await S.owner.post(`/api/panel/profile-changes/${rid}/approve`, {})).status, 200);
+  assert.equal(await emailOf(db, app.cfg, id), 'new.house@example.com', 'новая почта применена');
 });

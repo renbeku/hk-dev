@@ -4,6 +4,7 @@
 // Дату рождения человек не меняет: она задаётся при регистрации. Исправить её может только владелец или админ с правом «accounts».
 import { hmac, encrypt, sealServer } from '../crypto.js';
 import { emailOf, mailAddress } from '../mail-notify.js';
+import { sealRequest, openRequest, encryptOldRequestEmails } from '../request-email.js';
 import { audit, tx, HttpError, validateReason, maskEmail } from '../lib.js';
 import { RESERVED, nickAllowed, pageBody } from './profiles.js';
 import { notify } from '../notify.js';
@@ -76,11 +77,14 @@ export default async function (app) {
   const auth = () => app.appAuth();
   const panel = () => app.panel({ perm: 'verify_review' });
 
+  // Почта в заявках, поданных до шифрования: шифруется при запуске сервера.
+  app.addHook('onReady', async () => { await encryptOldRequestEmails(db, cfg); });
+
   // ---- Приложение ----
   const status = async (uid) => {
     const r = (await db.query(`SELECT id, data, photo IS NOT NULL AS has_photo, remove_photo, status, note, created_at, decided_at
       FROM profile_change_requests WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`, [uid])).rows[0];
-    return r ? { id: r.id, status: r.status, data: r.data, photo: r.has_photo, removePhoto: r.remove_photo, note: r.note, createdAt: r.created_at, decidedAt: r.decided_at } : null;
+    return r ? { id: r.id, status: r.status, data: openRequest(cfg, uid, r.data), photo: r.has_photo, removePhoto: r.remove_photo, note: r.note, createdAt: r.created_at, decidedAt: r.decided_at } : null;
   };
   app.get('/app/me/profile-change', { preHandler: auth() }, async (req) => ({ request: await status(req.auth.user.id) }));
   app.post('/app/me/profile-change', {
@@ -137,7 +141,7 @@ export default async function (app) {
       if (!Object.keys(patch).length) throw new HttpError(400, 'nothing_to_change');
     }
     await tx(db, async (q) => {
-      await upsertChange(q, req.auth.user.id, patch);
+      await upsertChange(q, req.auth.user.id, sealRequest(cfg, req.auth.user.id, patch));
       await audit(q, { req, action: 'profile.change_request', targetType: 'user', targetId: req.auth.user.id, after: { fields: Object.keys(patch) } });
     });
     return { pending: true, request: await status(req.auth.user.id) };
@@ -172,7 +176,7 @@ export default async function (app) {
     `SELECT r.id, r.user_id, r.data, r.photo IS NOT NULL AS has_photo, r.remove_photo, r.created_at, u.display_name, u.role, u.city, u.sex, u.login, ${PANEL_PHOTO('u')} AS avatar,
             CASE WHEN p.user_id IS NOT NULL THEN array_remove(array_prepend(nullif(p.specialty, ''), p.specialties_extra), NULL) END AS specialties,
             CASE WHEN r.data ? 'page' THEN json_build_object('bio', p.bio, 'experienceYears', p.experience_years, 'address', p.address, 'publicPhone', p.public_phone, 'hours', p.hours, 'languages', p.languages, 'services', p.services) END AS page_now
-       FROM profile_change_requests r JOIN users u ON u.id = r.user_id LEFT JOIN profiles p ON p.user_id = r.user_id WHERE r.status = 'pending' ORDER BY r.created_at LIMIT 200`)).rows);
+       FROM profile_change_requests r JOIN users u ON u.id = r.user_id LEFT JOIN profiles p ON p.user_id = r.user_id WHERE r.status = 'pending' ORDER BY r.created_at LIMIT 200`)).rows.map((r) => ({ ...r, data: openRequest(cfg, r.user_id, r.data) })));
   app.get('/panel/profile-changes/:id/photo', { preHandler: panel(), schema: { params: { type: 'object', properties: { id: uuid } } } }, async (req, reply) => {
     const r = (await db.query('SELECT photo, photo_mime FROM profile_change_requests WHERE id = $1 AND photo IS NOT NULL', [req.params.id])).rows[0];
     if (!r) throw new HttpError(404, 'not_found');
@@ -182,7 +186,9 @@ export default async function (app) {
   app.post('/panel/profile-changes/:id/approve', { preHandler: panel(), schema: dec }, async (req) => tx(db, async (q) => {
     const r = (await q.query(`SELECT * FROM profile_change_requests WHERE id = $1 AND status = 'pending' FOR UPDATE`, [req.params.id])).rows[0];
     if (!r) throw new HttpError(404, 'not_found');
-    const d = r.data || {}, uid = r.user_id;
+    const uid = r.user_id, d = openRequest(cfg, uid, r.data) || {};
+    // Почта в заявке есть, но не открылась: не одобряем молча без неё.
+    if (r.data?.email && !d.email) throw new HttpError(409, 'email_unreadable');
     const before = (await q.query('SELECT login, display_name, city, sex FROM users WHERE id = $1', [uid])).rows[0];
     if (d.login && d.login !== before.login) await applyLogin(q, uid, d.login);
     if (d.sex) await q.query(`UPDATE users SET sex = $2 WHERE id = $1 AND role = 'patient'`, [uid, d.sex]);

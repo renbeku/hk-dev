@@ -4,6 +4,7 @@ import { audit, tx, HttpError, ADMIN_PERMISSIONS, revokeUserSessions, validateRe
 import { requireConfirm } from '../guards.js';
 import { hmac, encrypt, sealServer, openServer } from '../crypto.js';
 import { emailOf, mailAddress } from '../mail-notify.js';
+import { requestEmail } from '../request-email.js';
 import { purgeUser, softDeleteUser } from '../purge.js';
 import { notify } from '../notify.js';
 import { apptLog } from '../clinic-book.js';
@@ -139,7 +140,7 @@ export default async function (app) {
     if (!u) throw new HttpError(404, 'not_found');
     const { rating, birth, email_owner_enc, reg_email, ...rest } = u;
     // Почта целиком: копия ключом сервера; у старых аккаунтов врачей и медцентров — из анкеты регистрации.
-    const email = openServer(email_owner_enc, cfg.hmacKey, 'users.email') || reg_email || null;
+    const email = openServer(email_owner_enc, cfg.hmacKey, 'users.email') || requestEmail(cfg, u.id, reg_email);
     // Служебное для владельца: активные сеансы приложения — когда вошёл, когда был, IP и устройство (последние 10).
     const sessions = (await db.query(
       `SELECT created_at, last_seen_at, ip, user_agent FROM sessions WHERE user_id = $1 AND kind = 'app' AND revoked_at IS NULL AND expires_at > now()

@@ -11,6 +11,7 @@ import { makeCaptcha, captchaHash } from '../captcha.js';
 import { RESERVED, nickAllowed } from './profiles.js';
 import { AVATAR_URL } from './app-avatar.js';
 import { sendMail, mailEnabled } from '../mail.js';
+import { sealRequest } from '../request-email.js';
 import { mailLater, whenRu, deviceOf } from '../mail-notify.js';
 
 const uuid = { type: 'string', format: 'uuid' };
@@ -227,7 +228,7 @@ export default async function (app) {
         await q.query('INSERT INTO profiles(user_id, kind, specialty, experience_years, nick, bio) VALUES($1,$2,$3,$4,$5,$6)',
           [r.id, role, b.specialty.trim(), Number.isInteger(b.experience) ? b.experience : null, nickAllowed(b.login) ? b.login : null, (b.about || '').trim()]);
         const data = { name, city: b.city.trim(), email: em, birth: b.birth, license: (b.license || '').trim(), about: (b.about || '').trim(), specialty: b.specialty.trim(), experience: b.experience ?? null };
-        await q.query('INSERT INTO registration_requests(user_id, role, data) VALUES($1,$2,$3)', [r.id, role, JSON.stringify(data)]);
+        await q.query('INSERT INTO registration_requests(user_id, role, data) VALUES($1,$2,$3)', [r.id, role, JSON.stringify(sealRequest(cfg, r.id, data))]);
       }
       await audit(q, { req, actor: r.id, action: 'app.register', targetType: 'user', targetId: r.id, after: { login: b.login, method: 'login', role, pending: pro } });
       return r;
