@@ -496,14 +496,14 @@
       ${k.hasBackup ? `<h4 class="st-h">Код восстановления</h4><form class="st-form" id="e2Form" autocomplete="off"><input id="e2Code" placeholder="XXXX XXXX XXXX XXXX XXXX XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false"><p class="st-err" id="e2Err"></p><button class="st-btn st-blue" type="submit">Открыть переписку</button></form>` : ''}
       <h4 class="st-h">С другого устройства</h4><p class="e2-note">Откройте HealKap на телефоне, где переписка уже открыта, и подтвердите вход.</p>
       <div id="e2Link"><button class="st-btn${k.hasBackup ? '' : ' st-blue'}" type="button" data-e2ee-act="link">Запросить с другого устройства</button></div>
-      ${again ? '' : `<h4 class="st-h">Нет доступа к прежним устройствам</h4>${k.ownerResets ? '<p class="e2-note">Новый ключ создаёт владелец медцентра в кабинете. Если он потерял ключ входа, напишите в HealKap: мы сбросим вход, и он подключится заново.</p>' : `<p class="e2-note">Создайте новый ключ: прежние сообщения на этом устройстве не откроются, новые будут работать. Собеседники увидят, что ключ сменился.</p>
-      <button class="st-btn st-red" type="button" data-e2ee-act="reset">Создать новый ключ</button>`}`}`, 'e2ee');
+      ${again ? '' : `<div id="e2New"><h4 class="st-h">Нет доступа к прежним устройствам</h4>${k.ownerResets ? '<p class="e2-note">Новый ключ создаёт владелец медцентра в кабинете. Если он потерял ключ входа, напишите в HealKap: мы сбросим вход, и он подключится заново.</p>' : `<p class="e2-note">Создайте новый ключ: прежние сообщения на этом устройстве не откроются, новые будут работать. Собеседники увидят, что ключ сменился.</p>
+      <button class="st-btn st-red" type="button" data-e2ee-act="reset">Создать новый ключ</button>`}</div>`}`, 'e2ee');
     if (linkReq) linkDraw();
   }
   // Перенос переписки с прежнего устройства: одно и то же окно до ответа, во время загрузки и при обрыве связи.
   function linkDraw() {
     const el = $('e2Link'), j = linkReq; if (!el || !j) return;
-    const { n, all, off } = j.now;
+    const { n, all, off } = j.now, nk = $('e2New'); if (nk) nk.hidden = all !== null;   // пока переписка загружается, новый ключ её бы оборвал
     el.innerHTML = all === null ? `<p class="e2-note">На другом устройстве появится вопрос. Проверьте, что там такой же код:</p><div class="e2-recovery">${j.code}</div>
         <p class="e2-note">${j.late ? 'Прежнее устройство пока не отвечает. Откройте на нём HealKap и проверьте интернет.' : 'Ждём подтверждения…'}</p>`
       : `<p class="e2-note">Загружаем переписку</p><div class="e2-recovery">${n} / ${all}</div><p class="e2-note">${off ? 'Нет связи. Загрузка продолжится сама, когда связь появится.' : 'Это окно можно закрыть, загрузка продолжится.'}</p>`;

@@ -46,7 +46,7 @@ export const ready = () => (E2 ? E2.init() : Promise.resolve('unsupported'));
 let link = null, onMoved = null;
 function linkDraw() {
   const box = document.getElementById('lk'), j = link; if (!box || !j) return;
-  const { n, all, off } = j.now;
+  const { n, all, off } = j.now, nk = document.getElementById('lknew'); if (nk) nk.hidden = all !== null;   // пока переписка загружается, новый ключ её бы оборвал
   draw(box, all === null ? html`<p>На другом компьютере вверху появится запрос. Проверьте, что там такой же код, и нажмите «Открыть»:</p><div class="code">${j.code}</div><p class="muted">${j.late ? tr('Прежний компьютер пока не отвечает. Откройте на нём кабинет и проверьте интернет.') : tr('Ждём подтверждения…')}</p>`
     : html`<p>Загружаем переписку</p><div class="code">${n} / ${all}</div><p class="muted">${off ? tr('Нет связи. Загрузка продолжится сама, когда связь появится.') : tr('Это окно можно закрыть, загрузка продолжится.')}</p>`);
 }
@@ -71,7 +71,7 @@ export function restoreDialog(done, owner = false, again = false) {
   dialog(again ? tr('Вернуть переписку') : tr('Открыть переписку'), html`<p class="muted">${again ? tr('Загрузите прежние сообщения с другого компьютера или по коду восстановления.') : tr('Переписка зашифрована ключом, который хранится только на ваших устройствах.')}</p>
     <h3>С другого компьютера</h3><p class="muted">Откройте кабинет на компьютере медцентра, где переписка уже видна. Там вверху появится запрос с кодом.</p><div id="lk"><button type="button" class="btn ${k.hasBackup ? '' : 'primary'}" data-k="link">Запросить с другого компьютера</button></div>
     ${k.hasBackup && html`<h3>Код восстановления</h3><label>Код<input name="code" autocomplete="off" spellcheck="false" placeholder="XXXX XXXX XXXX XXXX XXXX XXXX"></label><p class="error" role="alert"></p><button type="button" class="btn primary" data-k="code">Открыть переписку</button>`}
-    ${!again && html`<p class="muted small">Если нет ни такого компьютера, ни кода восстановления, прежнюю переписку открыть нельзя.</p>${owner ? html`<button type="button" class="link" data-k="reset">Создать новый ключ</button>` : html`<p class="muted small">Начать новую может владелец медцентра.</p>`}`}`, {
+    ${!again && html`<div id="lknew"><p class="muted small">Если нет ни такого компьютера, ни кода восстановления, прежнюю переписку открыть нельзя.</p>${owner ? html`<button type="button" class="link" data-k="reset">Создать новый ключ</button>` : html`<p class="muted small">Начать новую может владелец медцентра.</p>`}</div>`}`, {
     onClose: () => { if (link && link.now.all === null) { link.cancel(); link = null; } onMoved = null; },
     onClick: (b, close, d) => run(b, async () => {
       if (b.dataset.k === 'reset') return resetDialog(done);
