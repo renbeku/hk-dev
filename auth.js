@@ -627,7 +627,7 @@
     LF.reset(); $('auLoginErr').textContent = ''; $('auLCapBox').hidden = true;
     go('login'); requestAnimationFrame(() => layer.classList.add('open'));
   }
-  window.hkLogout = () => { const cur0 = accts()[LS.get('hk_session')]; if (cur0 && cur0.server) (window.hkPushOff ? window.hkPushOff() : Promise.resolve()).finally(() => api('POST', '/app/auth/logout')); /* сначала отвязать уведомления этого устройства, пока вход ещё действует */ const s0 = LS.get('hk_session'); if (s0) { const all = LS.get('hk_accts', {}); delete all[s0]; LS.set('hk_accts', all); } for (const k in MEM) delete MEM[k]; /* после выхода копия профиля на устройстве не остаётся */ try { ['hk_session', 'hk_fid', 'hk_lock'].forEach(k => localStorage.removeItem(k)); } catch (_) {} LOCK.hide(); open(); };
+  window.hkLogout = () => { const cur0 = accts()[LS.get('hk_session')]; if (cur0 && cur0.server) { /* запрос уходит сразу, со своей кукой и даже если приложение закрыли: следующий вход он не заденет */ const push = window.hkPushForget && window.hkPushForget(); const bye = saved => fetch('/api/app/auth/logout', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'x-hk-csrf': '1', 'content-type': 'application/json' }, body: JSON.stringify({ ...(push ? { push } : {}), ...(saved.length ? { saved } : {}) }) }).then(r => r.ok ? r.json() : {}).then(j => !!j.saved, () => false); if (window.hkMarketOut) window.hkMarketOut(bye); else bye([]); } const s0 = LS.get('hk_session'); if (s0) { const all = LS.get('hk_accts', {}); delete all[s0]; LS.set('hk_accts', all); } for (const k in MEM) delete MEM[k]; /* после выхода копия профиля на устройстве не остаётся */ try { ['hk_session', 'hk_fid', 'hk_lock'].forEach(k => localStorage.removeItem(k)); } catch (_) {} LOCK.hide(); open(); };
   document.addEventListener('submit', e => { if (e.target.id === 'piForm') setTimeout(saveFromPatient, 0); });
 
   /* ---------- старт ---------- */
@@ -643,7 +643,8 @@
   // Аккаунт с сервера: проверяем сеанс. Сеанс закрыт (выход на другом устройстве, блокировка) — на экран входа;
   // нет связи — работаем с сохранённой копией. Заодно обновляем профиль данными сервера.
   if (a0 && a0.server) api('GET', '/app/me').then((r) => {
-    if (r.status === 401 || r.status === 403) { try { ['hk_session', 'hk_fid', 'hk_lock'].forEach(k => localStorage.removeItem(k)); } catch (_) {} LOCK.hide(); open(); }
+    if (LS.get('hk_session') !== sess) return;   // пока ждали ответ, вышли или вошли в другой аккаунт
+    if (r.status === 401 || r.status === 403) { try { ['hk_session', 'hk_fid', 'hk_lock'].forEach(k => localStorage.removeItem(k)); } catch (_) {} window.hkMarketOut && window.hkMarketOut(); LOCK.hide(); open(); }
     else if (r.status === 200 && r.json.login) {
       const a = fromMe(r.json); moveSession(a); saveAcct(a); applyAcct(a);
     }
@@ -654,6 +655,6 @@
   window.hkRefreshMe = async () => {
     const s = LS.get('hk_session'), a1 = s && accts()[s]; if (!a1 || !a1.server) return;
     const r = await api('GET', '/app/me');
-    if (r.status === 200 && r.json.login) { const a = fromMe(r.json); moveSession(a); saveAcct(a); applyAcct(a); }
+    if (LS.get('hk_session') === s && r.status === 200 && r.json.login) { const a = fromMe(r.json); moveSession(a); saveAcct(a); applyAcct(a); }
   };
 })();
