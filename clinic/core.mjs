@@ -1,5 +1,5 @@
 // Общее для всех разделов: разметка без подстановки чужого кода, запросы к серверу, окна, тексты ошибок, даты.
-import { LOCALE, dateText, parts, tr } from './i18n.mjs';
+import { LOCALE, dateText, parts, tr, word } from './i18n.mjs';
 class Raw { constructor(s) { this.s = s; } }
 export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const put = (v) => (v instanceof Raw ? v.s : Array.isArray(v) ? v.map(put).join('') : v == null || v === false ? '' : esc(v));
@@ -39,6 +39,8 @@ export async function api(method, url, body) {
   throw fail(data.error || 'http_' + r.status, r.status, data);
 }
 export const get = (u) => api('GET', u);
+/** Филиалы для списков и подписей. Для правки названия берите исходные через get. */
+export const getBranches = async () => (await get('/app/clinic/branches')).map((b) => ({ ...b, name: word(b.name) }));
 export const post = (u, b = {}) => api('POST', u, b);
 export const putJson = (u, b) => api('PUT', u, b);
 

@@ -1,5 +1,5 @@
 // Лист ожидания: кому нужно время, которого пока нет. Свободное место ищет сервер, здесь его остаётся занять.
-import { $, addDays, confirmDialog, dayShort, dialog, draw, empty, get, html, loading, post, run, timeField, timeOf, toast } from '../core.mjs';
+import { $, addDays, confirmDialog, dayShort, dialog, draw, empty, get, getBranches, html, loading, post, run, timeField, timeOf, toast } from '../core.mjs';
 import { patientPicker, watch } from '../appts.mjs';
 import { hm, local, min } from '../day.mjs';
 import { tr } from '../i18n.mjs';
@@ -8,7 +8,7 @@ const U = '/app/clinic/waits';
 export default async function (el, { can, go, arg, alive }) {
   draw(el, loading);
   const edit = can('appts.manage');
-  const [branches, cat] = await Promise.all([get('/app/clinic/branches'), get('/app/clinic/services')]);
+  const [branches, cat] = await Promise.all([getBranches(), get('/app/clinic/services')]);
   if (!alive()) return;
   const services = cat.items.filter((s) => !s.archived), today = () => local(new Date(), branches[0].tz).day;
   let list = [];
