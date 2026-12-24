@@ -6,19 +6,8 @@ on:
 
 jobs:
   server-tests:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        # Официальный образ PostgreSQL из зеркала Amazon: Docker Hub ограничивает число скачиваний (ошибка 429).
-        image: public.ecr.aws/docker/library/postgres:16
-        env:
-          POSTGRES_USER: hk
-          POSTGRES_PASSWORD: hk_test
-          POSTGRES_DB: hk_test
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -U hk -d hk_test"
-          --health-interval 5s --health-timeout 5s --health-retries 10
+    # PostgreSQL 16 уже стоит в образе ubuntu-24.04: база не скачивается, лимиты реестров образов (Docker Hub, Amazon) не мешают.
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: server
@@ -29,8 +18,14 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: server/package-lock.json
-      - name: Роль приложения для тестов
-        run: psql "postgres://hk:hk_test@localhost/hk_test" -c "CREATE ROLE hk_app LOGIN PASSWORD 'hk_app'"
+      - name: PostgreSQL и роли для тестов
+        run: |
+          sudo systemctl start postgresql.service
+          timeout 60 sh -c 'until pg_isready -h localhost; do sleep 1; done'
+          sudo -u postgres psql -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE hk LOGIN SUPERUSER PASSWORD 'hk_test'" \
+            -c "CREATE DATABASE hk_test OWNER hk" \
+            -c "CREATE ROLE hk_app LOGIN PASSWORD 'hk_app'"
       - run: npm ci
       - run: npm test
 
