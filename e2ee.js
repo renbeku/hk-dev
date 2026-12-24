@@ -44,6 +44,18 @@
   const keyGet = a => tx('keys', 'readonly', st => st.get(a));
   const keyPut = (a, v) => tx('keys', 'readwrite', st => { st.put(v, a); });
 
+  const rows = (store, pre) => idb().then(db => new Promise((ok, no) => {   // записи, чьё имя начинается с pre
+    const res = [], t = db.transaction(store, 'readonly'), c = t.objectStore(store).openCursor();
+    c.onsuccess = () => { const cur = c.result; if (!cur) return; if (String(cur.key).startsWith(pre)) res.push([String(cur.key), cur.value]); cur.continue(); };
+    t.oncomplete = () => ok(res); t.onerror = () => no(t.error);
+  }));
+
+  /* ---------- чьё это хранилище ----------
+     Всё на устройстве лежит под именем box. Раньше им был «@ник», но ник меняется и может достаться другому человеку. Теперь имя
+     привязано к номеру аккаунта: 'at|номер' -> box. Прежние записи остаются под старым ником, новые аккаунты получают '#номер'. */
+  let box = null;
+  const at = () => { if (!box) throw err('e2ee_restore'); return box; };
+
   /* ---------- ключ аккаунта ---------- */
   let K = null;              // { rec, encPriv, sigPriv, olds: [{rec, encPriv}] }
   let me = null;             // мой id
@@ -71,25 +83,93 @@
   const prevOpen = x => { const p = unb64(x.p); return { encPub: x.p, sigPub: x.s, encPriv: { kty: 'EC', crv: 'P-256', x: b64u(p.slice(1, 33)), y: b64u(p.slice(33, 65)), d: x.d, ext: true, key_ops: ['deriveBits'] } }; };
   // Сохранить ключ как текущий; прежний (если другой) остаётся для расшифровки старых сообщений.
   async function adopt(rec) {
-    const a = acct(), st = (await keyGet(a)) || { olds: [] };
+    const a = at(), st = (await keyGet(a)) || { olds: [] };
     const olds = [];
     for (const r of [st.cur, ...(st.olds || []), ...(rec.prev || []).map(prevOpen)]) {
       if (r && r.encPub !== rec.encPub && !olds.some(x => x.encPub === r.encPub)) olds.push({ encPriv: r.encPriv, encPub: r.encPub, sigPub: r.sigPub });
     }
     const next = { cur: rec, olds: olds.slice(0, 15) };
-    await keyPut(a, next); await use(next);
+    await keyPut(a, next); await keyPut('at|' + me, a); await use(next);
   }
 
+  // Закрытый ключ в записи и вправду от её открытого ключа.
+  async function keyWorks(rec) {
+    try {
+      const [encPriv, sigPriv] = await loadPriv(rec), e = await S.generateKey(EC, true, ['deriveBits']), msg = b64(rnd(32));
+      const x = await S.deriveBits({ name: 'ECDH', public: e.publicKey }, encPriv, 256);
+      const y = await S.deriveBits({ name: 'ECDH', public: await S.importKey('raw', unb64(rec.encPub), EC, false, []) }, e.privateKey, 256);
+      return b64(x) === b64(y) && await verifyStr(rec.sigPub, msg, b64(await S.sign(SH, sigPriv, te.encode(msg))));
+    } catch { return false; }
+  }
+  // Найти на устройстве хранилище этого аккаунта, если его ещё не искали. На одном телефоне бывают ключи разных людей, поэтому
+  // одного совпадения ника мало: нужна подпись устройства с номером аккаунта, а если устройства нет, действующий ключ аккаунта.
+  async function findBox() {
+    const known = await keyGet('at|' + me); if (known) return known;
+    const list = (await rows('keys', '@')).filter(([, v]) => v && v.cur && v.cur.sigPub), own = [];
+    const chain = list.length && srv ? (await api('GET', '/app/e2ee/keys/' + me)).chain : [];
+    for (const [name, st] of list) {
+      const same = k => k.encPub === st.cur.encPub && k.sigPub === st.cur.sigPub;
+      if (!(await keyWorks(st.cur))) continue;
+      const hit = !!srv && (same(srv) || !!(await walk(me, same, srv, chain)));
+      let dev = null; try { dev = JSON.parse(td.decode(await openWith(await keyGet(name + '|lk'), await keyGet(name + '|dev')))); } catch {}
+      // Ключ устройства мог смениться раньше ключа аккаунта (см. rekeyed), поэтому подходит и действующий ключ с сервера.
+      const mine = dev && [st.cur.sigPub, hit && srv.sigPub].includes(dev.acctPub) ? await verifyStr(dev.acctPub, `hk-dev|${me}|${dev.id}|${dev.ik.pub}`, dev.cert) : hit;
+      if (mine) own.push({ name, st, hit });
+    }
+    if (!own.length) return '#' + me;
+    const now = acct();
+    own.sort((x, y) => (y.hit - x.hit) || ((y.name === now) - (x.name === now)));
+    for (const o of own.slice(1)) await merge(own[0].name, o.name);
+    await keyPut('at|' + me, own[0].name);
+    return own[0].name;
+  }
+  // После смены ника человек мог уже создать новый ключ или войти кодом: переписка тогда лежит под двумя именами. Собираем в одно.
+  async function merge(to, from) {
+    const lkTo = await keyGet(to + '|lk') || await S.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']), lkFrom = await keyGet(from + '|lk');
+    const a = await keyGet(to), b = await keyGet(from), olds = [...(a.olds || [])];
+    for (const r of [b.cur, ...(b.olds || [])]) if (r.encPub !== a.cur.encPub && !olds.some(x => x.encPub === r.encPub)) olds.push({ encPriv: r.encPriv, encPub: r.encPub, sigPub: r.sigPub });
+    const have = new Set((await rows('msgs', to + '|')).map(([k]) => k)), old = await rows('msgs', from + '|'), put = [];
+    for (const [k, v] of old) {
+      const id = to + k.slice(from.length); if (have.has(id)) continue;
+      try { put.push([id, { v: await sealWith(lkTo, await openWith(lkFrom, v.v)), sid: v.sid, a: to }]); } catch {}
+    }
+    const seen = await rows('keys', from + '|v1|'), sess = await rows('sessions', from + '|');
+    const wait = (await tx('outbox', 'readonly', st => st.getAll()) || []).filter(x => x.acct === from);
+    // Запомненные ключи собеседников: прежний важнее, если новый не подтверждён человеком. Иначе подмена при смене ника прошла бы незаметно.
+    const pins = n => JSON.parse(localStorage.getItem('hk_e2ee_pins:' + n) || '{}'), P = pins(to);
+    for (const [uid, p] of Object.entries(pins(from))) {
+      const cur = P[uid], sig = typeof p === 'string' ? null : p.sigPub;
+      if (!cur || typeof cur === 'string' || !(cur.sigPub === sig || (cur.olds || []).includes(sig))) P[uid] = p;
+    }
+    localStorage.setItem('hk_e2ee_pins:' + to, JSON.stringify(P));
+    await txm(['keys', 'msgs', 'sessions', 'outbox'], 'readwrite', s => {
+      s.keys.put(lkTo, to + '|lk'); s.keys.put({ cur: a.cur, olds: olds.slice(0, 15) }, to);
+      for (const [k, v] of seen) { s.keys.put(v, to + k.slice(from.length)); s.keys.delete(k); }
+      for (const [id, v] of put) s.msgs.put(v, id);
+      for (const x of wait) s.outbox.put({ ...x, acct: to });
+      for (const [k] of old) s.msgs.delete(k);
+      for (const [k] of sess) s.sessions.delete(k);
+      for (const k of [from, from + '|dev', from + '|lk']) s.keys.delete(k);
+    });
+    localStorage.removeItem('hk_e2ee_pins:' + from);
+  }
+
+  const reset = () => { K = null; me = null; srv = null; DEV = null; box = null; LK = null; full = false; lostBackup = false; hq = []; peers.clear(); devs.clear(); mcache.clear(); histTried.clear(); docKeys.clear(); };
   function init(force) {
     const a = acct();
-    if (!a.startsWith('@')) { state = 'off'; K = null; return Promise.resolve(state); }
+    if (!a.startsWith('@')) { state = 'off'; initP = null; initAcct = null; reset(); return Promise.resolve(state); }
     if (!S || !window.indexedDB) { state = 'unsupported'; return Promise.resolve(state); }
     if (initP && initAcct === a && !force) return initP.then(() => state);   // состояние могло смениться (восстановление, новый ключ)
-    if (initAcct !== a) { K = null; me = null; srv = null; DEV = null; full = false; peers.clear(); devs.clear(); mcache.clear(); histTried.clear(); }
+    if (initAcct !== a) reset();
     initAcct = a; state = 'loading';
     return initP = (async () => {
-      const st = await keyGet(a);
-      const r = await api('GET', '/app/e2ee/me'); me = r.userId; srv = r.key;
+      const r = await api('GET', '/app/e2ee/me');
+      if (initAcct !== a) return state;   // за это время вошли в другой аккаунт
+      if (me && me !== r.userId) reset();
+      me = r.userId; srv = r.key;
+      const name = box || await findBox(); if (initAcct !== a) return state;
+      box = name;
+      const st = await keyGet(box);
       if (st && st.cur && srv && srv.encPub === st.cur.encPub && srv.sigPub === st.cur.sigPub) { await use(st); state = 'ready'; }
       else if (!srv) {
         const rec = (st && st.cur) || await genRec();
@@ -99,7 +179,7 @@
       } else { if (st && st.cur) await use(st); state = await takeRekey() ? 'ready' : 'restore'; }   // ключ аккаунта есть, но на этом устройстве его нет (или он устарел)
       if (state === 'ready') { await ensureDevice().catch(() => {}); if (r.rotate && state === 'ready') await rotate().catch(() => {}); }   // без устройства — прежняя схема, сообщения всё равно шифруются
       emit(); return state;
-    })().catch(() => { initP = null; state = 'error'; emit(); return state; });
+    })().catch(() => { if (initAcct !== a) return state; initP = null; state = 'error'; emit(); return state; });
   }
 
   /* ---------- ключи собеседников ----------
@@ -109,7 +189,7 @@
      Старый формат — строка с отпечатком; при совпадении она сама превращается в запись. */
   const peers = new Map();   // uid -> { key, changed, at }
   const err = code => Object.assign(new Error(code), { code });
-  const pinKey = () => 'hk_e2ee_pins:' + acct();
+  const pinKey = () => 'hk_e2ee_pins:' + at();
   const fpOf = k => k ? k.encPub.slice(-24) + k.sigPub.slice(-24) : '';
   const pinsAll = () => JSON.parse(localStorage.getItem(pinKey()) || '{}');
   const pinOf = uid => pinsAll()[uid] || null;
@@ -226,7 +306,7 @@
     if (!ok) throw err(await signed(pending) ? 'peer_key_pending' : 'forged');
     if (cacheId) {
       // Одноразовый ключ e входит в подпись: то же содержимое под другим id сообщения — повтор, который подставил сервер.
-      const seen = acct() + '|v1|' + env.e, first = await keyGet(seen);
+      const seen = at() + '|v1|' + env.e, first = await keyGet(seen);
       if (first && first !== cacheId) throw err('forged');
       if (!first) await keyPut(seen, cacheId);
       await keep(cacheId, chatId, p, false, env.s);
@@ -438,8 +518,8 @@
 
   /* ---------- ожидающие отправки (у собеседника ещё нет ключа) ---------- */
   const outbox = {
-    add: item => tx('outbox', 'readwrite', st => { st.put({ ...item, acct: acct(), id: item.id || 'o' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), at: item.at || Date.now() }); }),
-    list: sid => tx('outbox', 'readonly', st => st.getAll()).then(all => (all || []).filter(x => x.acct === acct() && (!sid || x.sid === sid)).sort((a, b) => a.at - b.at)),
+    add: item => tx('outbox', 'readwrite', st => { st.put({ ...item, acct: at(), id: item.id || 'o' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), at: item.at || Date.now() }); }),
+    list: sid => tx('outbox', 'readonly', st => st.getAll()).then(all => (all || []).filter(x => x.acct === box && (!sid || x.sid === sid)).sort((a, b) => a.at - b.at)),
     remove: id => tx('outbox', 'readwrite', st => { st.delete(id); }),
   };
 
@@ -459,45 +539,44 @@
   // Ключ этого устройства для локальных данных: неизвлекаемый, живёт только в IndexedDB.
   let LK = null;
   async function lkey() {
-    const a = acct(); if (LK && LK.a === a) return LK.k;
+    const a = at(); if (LK && LK.a === a) return LK.k;
     let k = await keyGet(a + '|lk');
     if (!k) { k = await S.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']); await keyPut(a + '|lk', k); }
     LK = { a, k }; return k;
   }
-  const lseal = async obj => { const iv = rnd(12); return cat(iv, new Uint8Array(await S.encrypt({ name: 'AES-GCM', iv }, await lkey(), te.encode(JSON.stringify(obj))))); };
-  const lopen = async u8 => JSON.parse(td.decode(await S.decrypt({ name: 'AES-GCM', iv: u8.slice(0, 12) }, await lkey(), u8.slice(12))));
+  const sealWith = async (k, u8) => { const iv = rnd(12); return cat(iv, new Uint8Array(await S.encrypt({ name: 'AES-GCM', iv }, k, u8))); };
+  const openWith = (k, u8) => S.decrypt({ name: 'AES-GCM', iv: u8.slice(0, 12) }, k, u8.slice(12));
+  const lseal = async obj => sealWith(await lkey(), te.encode(JSON.stringify(obj)));
+  const lopen = async u8 => JSON.parse(td.decode(await openWith(await lkey(), u8)));
 
   // Расшифрованные сообщения на устройстве.
   const mcache = new Map();
   async function recGet(id) {   // { p: содержимое, f: кто зашифровал (у старых записей нет) }
+    if (!box) return null;
     if (mcache.has(id)) return mcache.get(id);
-    const r = await tx('msgs', 'readonly', st => st.get(acct() + '|' + id));
+    const r = await tx('msgs', 'readonly', st => st.get(at() + '|' + id));
     if (!r) return null;
     try { const o = await lopen(r.v), rec = { p: o.p, f: o.f || null }; mcache.set(id, rec); return rec; } catch { return null; }
   }
-  const msgRec = async (id, sid, p, f) => ({ v: await lseal({ p, f }), sid, a: acct() });
+  const msgRec = async (id, sid, p, f) => ({ v: await lseal({ p, f }), sid, a: at() });
   // f — кто зашифровал; по умолчанию я (так сохраняются мои отправленные сообщения).
   async function keep(id, sid, p, noBackup, f = me) {
     if (!id || !p) return;
     mcache.set(id, { p, f });
     const r = await msgRec(id, sid, p, f);
-    await tx('msgs', 'readwrite', st => { st.put(r, acct() + '|' + id); });
+    await tx('msgs', 'readwrite', st => { st.put(r, at() + '|' + id); });
     if (!noBackup) histQueue(id, sid, p, f);
   }
   async function msgAll() {
-    const a = acct(), out = [];
-    const all = await idb().then(db => new Promise((ok, no) => {
-      const res = [], t = db.transaction('msgs', 'readonly'), c = t.objectStore('msgs').openCursor();
-      c.onsuccess = () => { const cur = c.result; if (!cur) return; if (String(cur.key).startsWith(a + '|')) res.push([String(cur.key).slice(a.length + 1), cur.value]); cur.continue(); };
-      t.oncomplete = () => ok(res); t.onerror = () => no(t.error);
-    }));
+    const a = at(), out = [];
+    const all = (await rows('msgs', a + '|')).map(([k, v]) => [k.slice(a.length + 1), v]);
     for (const [id, r] of all) { try { const o = await lopen(r.v); out.push({ i: id, s: r.sid, p: o.p, f: o.f || null }); } catch {} }
     return out;
   }
 
   // Сессии с устройствами: список (последняя — активная), как в Signal при одновременном начале с двух сторон.
   // После «Создать новый ключ» у этого телефона новое устройство: сессии прежнего (его id записан в ad) собеседник уже не откроет.
-  const sessGet = async dev => { const r = await tx('sessions', 'readonly', st => st.get(acct() + '|' + dev)); return r ? (await lopen(r)).filter(s => s.ad.split('|').includes(DEV.id)) : []; };
+  const sessGet = async dev => { const r = await tx('sessions', 'readonly', st => st.get(at() + '|' + dev)); return r ? (await lopen(r)).filter(s => s.ad.split('|').includes(DEV.id)) : []; };
 
   /* ---------- примитивы ---------- */
   const Z32 = new Uint8Array(32);
@@ -548,7 +627,7 @@
 
   /* ---------- устройство ---------- */
   let DEV = null, full = false;   // full: у аккаунта уже предельное число устройств, это не подключено и новых сообщений не прочитает
-  const devKey = () => acct() + '|dev';
+  const devKey = () => at() + '|dev';
   const devSave = async () => { const v = await lseal(DEV); await keyPut(devKey(), v); };
   async function devLoad() { const v = await keyGet(devKey()); if (!v) return null; try { return await lopen(v); } catch { return null; } }
   async function newSpk(id) { const k = await genDH(); return { id, ...k, at: Date.now(), sig: await signStr(`hk-spk|${DEV.id}|${id}|${k.pub}`) }; }
@@ -666,7 +745,7 @@
 
   async function revokedHere() {
     // устройство отключили с другого: ключи и сохранённая здесь переписка больше не открываются
-    await keyPut(acct(), null); await keyPut(devKey(), null); await keyPut(acct() + '|lk', null);
+    await keyPut(at(), null); await keyPut(devKey(), null); await keyPut(at() + '|lk', null);
     LK = null; DEV = null; K = null; mcache.clear(); state = 'restore'; emit();
   }
 
@@ -695,7 +774,7 @@
   // Последовательный доступ к сессиям: в этой вкладке и между вкладками (Web Locks).
   let chain = Promise.resolve();
   const lock = fn => {
-    const run = () => navigator.locks ? navigator.locks.request('hk-e2ee|' + acct(), () => fn()) : fn();
+    const run = () => navigator.locks ? navigator.locks.request('hk-e2ee|' + at(), () => fn()) : fn();
     const p = chain.then(run, run); chain = p.catch(() => {}); return p;
   };
 
@@ -754,7 +833,7 @@
         d[dev.id] = await rEncrypt(list[0], te.encode(JSON.stringify({ k: b64(k), c: chatId, m: me })));
         writes.push([dev.id, await lseal(list)]);
       }
-      if (writes.length) await txm(['sessions'], 'readwrite', s => writes.forEach(([id, v]) => s.sessions.put(v, acct() + '|' + id)));
+      if (writes.length) await txm(['sessions'], 'readwrite', s => writes.forEach(([id, v]) => s.sessions.put(v, at() + '|' + id)));
     });
     if (!peerDevs.some(x => d[x.id])) throw Object.assign(new Error('no_session'), { code: 'e2ee_error' });
     return JSON.stringify({ v: 2, s: me, sd: DEV.id, iv: b64(iv), ct: b64(ct), d });
@@ -783,7 +862,7 @@
       const next = [work, ...list.filter(s => s !== used)].slice(0, 5);
       if (fresh && fresh.opkId != null) { delete DEV.opks[fresh.opkId]; await devSave(); }
       const sv = await lseal(next), mr = msgId ? await msgRec(msgId, chatId, p, env.s) : null;
-      await txm(['sessions', 'msgs'], 'readwrite', s => { s.sessions.put(sv, acct() + '|' + env.sd); if (mr) s.msgs.put(mr, acct() + '|' + msgId); });
+      await txm(['sessions', 'msgs'], 'readwrite', s => { s.sessions.put(sv, at() + '|' + env.sd); if (mr) s.msgs.put(mr, at() + '|' + msgId); });
       if (msgId) { mcache.set(msgId, { p, f: env.s }); histQueue(msgId, chatId, p, env.s); }
       if (env.s !== me) markV2(env.s);
       return { p, by: env.s };
