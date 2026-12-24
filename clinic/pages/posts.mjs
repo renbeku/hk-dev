@@ -3,7 +3,7 @@ import { $, confirmDialog, dialog, draw, empty, errText, fileUrl, get, html, ico
 import { tr } from '../i18n.mjs';
 
 const ST = { pending: [tr('На проверке'), 'blue'], published: [tr('В ленте'), 'green'], rejected: [tr('Отклонён'), 'red'], blocked: [tr('Снят модератором'), 'red'] };
-const WHY = { not_in_plan: tr('Посты в ленте не входят в подписку медцентра. Подписку меняет HealKap.'), account_inactive: tr('Медцентр не активен, поэтому публиковать посты нельзя.') };
+const WHY = { not_in_plan: tr('Посты в ленте не входят в подписку медцентра. Подписку выбирает владелец в «Настройках».'), account_inactive: tr('Медцентр не активен, поэтому публиковать посты нельзя.') };
 
 /** Фото уменьшаем до 1600 точек: сервер принимает файлы до 2 МБ. */
 async function shrink(file) {

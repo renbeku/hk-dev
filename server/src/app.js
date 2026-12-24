@@ -38,6 +38,7 @@ import notifications, { panelPushTick } from './routes/notifications.js';
 import { opsAlertsTick, opsAuditTick, heartbeat, bootReport } from './ops-push.js';
 import market from './routes/market.js';
 import posts from './routes/posts.js';
+import subscription, { trialsTick } from './routes/subscription.js';
 import reviews from './routes/reviews.js';
 import workplaces from './routes/workplaces.js';
 import clinicRoutes from './routes/clinic.js';
@@ -160,6 +161,7 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   await app.register(notifications, { prefix: '/api' });
   await app.register(market, { prefix: '/api' });
   await app.register(posts, { prefix: '/api' });
+  await app.register(subscription, { prefix: '/api' });
   await app.register(reviews, { prefix: '/api' });
   await app.register(workplaces, { prefix: '/api' });
   await app.register(clinicRoutes, { prefix: '/api/app/clinic' });
@@ -187,6 +189,13 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   if (cfg.pricePlanJob !== false) {
     let timer;
     const run = () => pricePlansTick(app).catch((e) => app.log.error({ err: e.message }, 'price plans'));
+    app.addHook('onReady', async () => { timer = setInterval(run, 600e3); timer.unref(); });
+    app.addHook('onClose', async () => clearInterval(timer));
+  }
+  // Пробный период подписки: раз в 10 минут напоминаем о скором конце и сообщаем об окончании.
+  if (cfg.trialsJob !== false) {
+    let timer;
+    const run = () => trialsTick(app).catch((e) => app.log.error({ err: e.message }, 'trials'));
     app.addHook('onReady', async () => { timer = setInterval(run, 600e3); timer.unref(); });
     app.addHook('onClose', async () => clearInterval(timer));
   }
