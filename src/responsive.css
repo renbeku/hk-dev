@@ -2255,3 +2255,7 @@ html:not(#_o1):not(#_o2):not(#_o3):not(#_o4):not(#_o5):not(#_o6) .st-form input:
 html:not(#_o1):not(#_o2):not(#_o3):not(#_o4):not(#_o5):not(#_o6) .rvg-card textarea:focus{box-shadow:inset 0 0 0 1.5PX var(--hk-accent)}
 html:not(#_o1):not(#_o2):not(#_o3):not(#_o4):not(#_o5):not(#_o6) .rvg-ava{box-shadow:0 0 0 2PX rgba(255,255,255,.22)}
 html:not(#_o1):not(#_o2):not(#_o3):not(#_o4):not(#_o5):not(#_o6) :focus-visible{outline-color:var(--hk-accent)}
+
+/* ===== «Мои товары»: карточка идёт столбцом (название, пояснение, кнопки). Класс mp-item есть и у строки услуги на «Моей странице»,
+   там это ряд, поэтому у карточки товара раскладка задана отдельно. ===== */
+.review.mp-item{display:block;padding:16PX;border-bottom:0}
