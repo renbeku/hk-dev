@@ -171,7 +171,7 @@ export default async function (app) {
       const m = await member(q, req);
       if (m.role === 'owner') await ownerGuard(q, req, m.clinic_id);
       await cutAccess(q, m.id);
-      await q.query(`UPDATE clinic_members SET status = 'invited', totp_secret = NULL, totp_last_step = NULL, totp_backup = '{}', failures = 0, locked_until = NULL WHERE id = $1`, [m.id]);
+      await q.query(`UPDATE clinic_members SET status = 'invited', pin_hash = NULL, totp_secret = NULL, totp_last_step = NULL, totp_backup = '{}', failures = 0, locked_until = NULL WHERE id = $1`, [m.id]);
       await log(q, req, m.clinic_id, 'reset', { target: m.full_name, reason: why });
       return { ok: true };
     });

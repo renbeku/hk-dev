@@ -2,7 +2,7 @@
 // сотрудники, наборы прав, устройства, история действий. Права проверяет clinicGuard (src/clinic.js).
 import QRCode from 'qrcode';
 import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } from '@simplewebauthn/server';
-import { sha256, newToken } from '../crypto.js';
+import { hmac, sha256, newToken } from '../crypto.js';
 import { tx, HttpError, PHONE_PATTERN } from '../lib.js';
 import { sealStr, openStr } from '../filekey.js';
 import { newSecret, checkTotp, otpauthUri, sealSecret, openSecret, newBackupCodes, backupHash, normBackup } from '../totp.js';
@@ -62,6 +62,7 @@ export async function cutAccess(q, memberId, { devices = true } = {}) {
   await q.query(`UPDATE clinic_devices SET status = 'removed' WHERE member_id = $1`, [memberId]);
 }
 
+const PIN = { type: 'string', pattern: '^\\d{6}$' }, PIN_TRIES = 5;
 export default async function (app) {
   const { db, cfg } = app;
   const auth = { preHandler: app.appAuth() };
@@ -222,11 +223,11 @@ export default async function (app) {
   });
 
   // ---- Свой сеанс ----
-  app.get('/state', staff(), async (req) => ({ locked: req.auth.session.locked, name: req.auth.member.full_name, device: req.auth.device.name }));
+  app.get('/state', staff(), async (req) => ({ locked: req.auth.session.locked, pin: req.auth.session.pin && req.auth.session.pinTries < PIN_TRIES, name: req.auth.member.full_name, device: req.auth.device.name }));
   app.get('/me', staff(), async (req) => {
     const { member: m, device: d, session: s, user } = req.auth;
     const c = (await db.query(`SELECT c.number, c.status, u.login, coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = u.id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') AS plan, (SELECT cardinality(totp_backup) FROM clinic_members WHERE id = $2) AS codes, (SELECT r.name FROM clinic_members x JOIN clinic_roles r ON r.id = x.role_id WHERE x.id = $2) AS role_name FROM clinics c JOIN users u ON u.id = c.user_id WHERE c.user_id = $1`, [user.id, m.id])).rows[0];
-    return { member: { id: m.id, name: m.full_name, position: m.position, role: m.role, roleName: c.role_name, permissions: m.permissions }, device: d, lockMinutes: s.lockMinutes, backupLeft: c.codes, clinic: { number: clinicNumber(c.number), status: c.status, plan: c.plan } };
+    return { member: { id: m.id, name: m.full_name, position: m.position, role: m.role, roleName: c.role_name, permissions: m.permissions }, device: d, lockMinutes: s.lockMinutes, pin: s.pin, backupLeft: c.codes, clinic: { number: clinicNumber(c.number), status: c.status, plan: c.plan } };
   });
   app.post('/logout', staff(), async (req, reply) => {
     await db.query('UPDATE sessions SET revoked_at = now() WHERE id = $1', [req.auth.session.id]);
@@ -238,19 +239,42 @@ export default async function (app) {
     await db.query('UPDATE sessions SET locked_at = coalesce(locked_at, now()), stepup_until = NULL WHERE id = $1', [req.auth.session.id]);
     return { ok: true };
   });
+  // Код экрана из 6 цифр: только открывает закрытый экран. Важные действия он не подтверждает.
+  const pinHash = (id, pin) => hmac(cfg.hmacKey, `clinic_pin|${id}|${pin}`);
+  const easy = (p) => /^(\d)\1{5}$/.test(p) || '01234567890'.includes(p) || '09876543210'.includes(p);
+  app.put('/pin', critical({ schema: { body: obj({ pin: PIN }, ['pin']) } }), async (req) => {
+    if (easy(req.body.pin)) throw new HttpError(400, 'easy_pin');
+    await db.query('UPDATE clinic_members SET pin_hash = $2, updated_at = now() WHERE id = $1', [req.auth.member.id, pinHash(req.auth.member.id, req.body.pin)]);
+    return { ok: true };
+  });
+  app.post('/pin/off', critical(), async (req) => { await db.query('UPDATE clinic_members SET pin_hash = NULL, updated_at = now() WHERE id = $1', [req.auth.member.id]); return { ok: true }; });
+  async function byPin(req) {
+    const { member: m, session: s } = req.auth;
+    // Попытка засчитывается до проверки: одновременные запросы не дадут перебрать больше пяти кодов.
+    const t = (await db.query('UPDATE sessions SET pin_tries = pin_tries + 1 WHERE id = $1 AND pin_tries < $2 RETURNING pin_tries AS n', [s.id, PIN_TRIES])).rows[0];
+    if (!t) throw new HttpError(423, 'pin_blocked');
+    const h = (await db.query('SELECT pin_hash FROM clinic_members WHERE id = $1', [m.id])).rows[0]?.pin_hash;
+    if (!h || h !== pinHash(m.id, req.body.pin)) {
+      await clinicAudit(db, { req, action: 'unlock', result: 'failed' });
+      throw t.n >= PIN_TRIES ? new HttpError(423, 'pin_blocked') : new HttpError(401, 'bad_pin');
+    }
+    await db.query('UPDATE sessions SET locked_at = NULL, pin_tries = 0, last_seen_at = now() WHERE id = $1', [s.id]);
+    return { ok: true };
+  }
   // Подтверждение личности: снимает блокировку и на несколько минут разрешает важные действия.
   app.post('/unlock/options', staff(), async (req) => {
     const creds = (await db.query('SELECT credential_id, transports FROM clinic_credentials WHERE member_id = $1 AND revoked_at IS NULL', [req.auth.member.id])).rows;
     const options = await generateAuthenticationOptions({ rpID: cfg.rpId, userVerification: 'required', allowCredentials: creds.map((c) => ({ id: c.credential_id, transports: c.transports })) });
     return { options, challengeId: await saveChallenge('clinic-unlock', options.challenge, req.auth.session.id) };
   });
-  app.post('/unlock', { ...staff(), config: open.config, schema: { body: obj({ challengeId: uuid, response: { type: 'object' }, code: { type: 'string', minLength: 6, maxLength: 20 } }) } }, async (req) => {
+  app.post('/unlock', { ...staff(), config: open.config, schema: { body: obj({ challengeId: uuid, response: { type: 'object' }, code: { type: 'string', minLength: 6, maxLength: 20 }, pin: PIN }) } }, async (req) => {
     const b = req.body, { member: m, session: s } = req.auth;
+    if (b.pin) return byPin(req);
     try {
       if (b.response && b.challengeId) await checkAssertion(b.response, await takeChallenge(b.challengeId, 'clinic-unlock', s.id), m.id);
       else await useCode(m.id, b.code);
     } catch (e) { await clinicAudit(db, { req, action: 'unlock', result: 'failed' }); throw e; }
-    await db.query('UPDATE sessions SET locked_at = NULL, last_seen_at = now(), stepup_until = now() + make_interval(mins => $2) WHERE id = $1', [s.id, cfg.stepUpMinutes]);
+    await db.query('UPDATE sessions SET locked_at = NULL, pin_tries = 0, last_seen_at = now(), stepup_until = now() + make_interval(mins => $2) WHERE id = $1', [s.id, cfg.stepUpMinutes]);
     return { ok: true };
   });
   app.post('/backup', critical(), async (req) => {
