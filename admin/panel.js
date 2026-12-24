@@ -517,7 +517,9 @@ function icon(name, size = 24) {
   return s;
 }
 const money = (minor, cur = 'RUB') => new Intl.NumberFormat(LOC, { style: 'currency', currency: cur, maximumFractionDigits: 2 }).format(minor / 100);
-const avatarNode = (url, name, cls = 'avatar') => h('span', { class: cls }, url ? h('img', { src: url, alt: '', class: 'avimg' }) : initial(name));
+const avatarNode = (url, name, cls = 'avatar') => h('span', { class: cls }, url ? h('img', { loading: 'lazy', src: url, alt: '', class: 'avimg', onerror: (e) => e.target.replaceWith(initial(name)) }) : initial(name));
+// Фото аккаунта приходит с сервера адресом внутри API панели; нет фото или права его смотреть — первая буква имени.
+const accAvatar = (photo, name, cls) => avatarNode(photo ? API + photo : null, name, cls);
 const initial = (n) => (String(n || '?').trim()[0] || '?').toUpperCase();
 
 // ---- Каркас: разделы, нижнее меню из 5 пунктов ----
@@ -763,7 +765,7 @@ async function pgAccounts(el) {
     const rows = await api('GET', `/accounts?${f.kind ? 'kind=' + f.kind + '&' : ''}q=${encodeURIComponent(f.q)}`);
     out.replaceChildren(rows.length ? h('div', { class: 'cards' }, rows.map((a) => {
       const st = a.status === 'deleted' ? ['Удалён', 'red'] : a.clinic_status && a.clinic_status !== 'active' ? CL_ST[a.clinic_status] : a.status === 'pending' ? ['На модерации', 'gold'] : a.status === 'rejected' ? ['Отклонён', 'red'] : a.status === 'suspended' ? ['Заблокирован', 'red'] : a.status === 'invited' ? ['Приглашён', 'gold'] : ['requested', 'recommended'].includes(a.verify_status) ? ['На проверке', 'gold'] : a.status === 'revoked' ? ['Отозван', 'red'] : ['Активен', 'green'];
-      return h('button', { class: 'row-card', onclick: () => accountModal(a) }, h('span', { class: 'avatar' }, initial(a.display_name)), h('span', { class: 'rc-text' }, h('b', {}, a.display_name || 'Без имени'), h('small', {}, ROLE_RU[a.role], a.plan ? ' · ' + (PLAN_BADGE[a.plan] || a.plan) : '', a.verified ? ' · проверен' : '')), pill(st[0], st[1]));
+      return h('button', { class: 'row-card', onclick: () => accountModal(a) }, accAvatar(a.photo, a.display_name), h('span', { class: 'rc-text' }, h('b', {}, a.display_name || 'Без имени'), h('small', {}, ROLE_RU[a.role], a.plan ? ' · ' + (PLAN_BADGE[a.plan] || a.plan) : '', a.verified ? ' · проверен' : '')), pill(st[0], st[1]));
     })) : h('p', { class: 'muted' }, 'Ничего не найдено'));
     requestAnimationFrame(() => fitRowText(out));
   };
@@ -873,7 +875,7 @@ async function pgClinics(el) {
     const rows = await api('GET', '/clinics?q=' + encodeURIComponent(q));
     out.replaceChildren(rows.length ? h('div', { class: 'cards' }, rows.map((c) => {
       const [t, k] = c.status ? CL_ST[c.status] : ['Не подключён', ''];
-      return listRow({ avatar: avatarNode(null, c.name), title: c.name, sub: [c.number, c.city, c.waiting ? `ждут ключ: ${c.waiting}` : c.members ? `сотрудников: ${c.members}` : ''].filter(Boolean).join(' · '), badge: pill(t, k), onclick: () => clinicView(c.id, load) });
+      return listRow({ avatar: accAvatar(c.photo, c.name), title: c.name, sub: [c.number, c.city, c.waiting ? `ждут ключ: ${c.waiting}` : c.members ? `сотрудников: ${c.members}` : ''].filter(Boolean).join(' · '), badge: pill(t, k), onclick: () => clinicView(c.id, load) });
     })) : h('p', { class: 'muted' }, 'Ничего не найдено'));
     requestAnimationFrame(() => fitRowText(out));
   };
@@ -967,7 +969,7 @@ async function editAccountData(a) {
   // Почта зашифрована: видна только маска, как у Apple (a***m@example.com). Телефона у аккаунтов нет.
   const email = inp({ type: 'email', inputmode: 'email', autocapitalize: 'none', spellcheck: 'false', placeholder: d.email_mask || (d.has_email ? 'указана' : 'name@example.com') });
   let photo = null;
-  const ava = avatarNode(d.photo ? API + d.photo : null, d.name, 'avatar pv-ava');
+  const ava = accAvatar(d.photo, d.name, 'avatar pv-ava');
   const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', hidden: true, onchange: () => {
     const f = file.files[0]; if (!f) return; if (f.size > 2 * 1024 * 1024) return toast('Фото больше 2 МБ');
     const rd = new FileReader(); rd.onload = () => { photo = rd.result; ava.replaceChildren(h('img', { src: photo, alt: '', class: 'avimg' })); }; rd.readAsDataURL(f);
@@ -1038,7 +1040,7 @@ async function profileView(a, reloadList) {
   const info = (k, v) => (v ? h('div', { class: 'pv-row' }, h('small', {}, k), h('span', {}, v)) : null);
   const badge = p.verified ? h('img', { class: 'pv-badge', src: `${BASE}/assets/badges/${{ free: 'free', light: 'standard', pro: 'pro', premium: 'premium' }[p.plan] || 'media'}.png?v=4`, alt: 'Проверен', width: 22, height: 22 }) : null;
   await modal((close) => [
-    h('div', { class: 'pv-head' }, avatarNode(p.avatar ? API + p.avatar : null, p.name, 'avatar pv-ava'),
+    h('div', { class: 'pv-head' }, accAvatar(p.avatar, p.name, 'avatar pv-ava'),
       h('div', {}, h('h2', {}, p.name || 'Без имени', badge), h('p', { class: 'muted' }, sub))),
     !active ? h('p', { class: 'banner red' }, p.status === 'deleted' ? 'Аккаунт удалён: участники его не видят.' : p.status === 'suspended' ? 'Аккаунт заблокирован: участники его не видят.' : 'Аккаунт неактивен.') : null,
     p.role !== 'patient' && !p.published ? h('p', { class: 'muted' }, 'Публичная страница ещё не опубликована. Участники видят только имя и специальность.') : null,
@@ -1081,7 +1083,7 @@ async function callAsHK(p, video) {
   };
   const wrap = h('div', { class: 'modal hk-call-modal' }, h('div', {},
     h('div', { class: 'call-stage' + (video ? ' video' : '') }, remote, video ? self : null,
-      h('div', { class: 'call-who' }, avatarNode(p.avatar ? API + p.avatar : null, p.name, 'avatar pv-ava'), h('h2', {}, p.name), h('p', { class: 'muted' }, 'Звонок от имени HealKap'), stateEl)),
+      h('div', { class: 'call-who' }, accAvatar(p.avatar, p.name, 'avatar pv-ava'), h('h2', {}, p.name), h('p', { class: 'muted' }, 'Звонок от имени HealKap'), stateEl)),
     h('div', { class: 'acc-actions' }, mute, h('button', { class: 'btn danger', onclick: () => finish(answered ? 'Звонок завершён' : 'Вызов отменён') }, 'Завершить'))));
   document.body.append(wrap);
   pc.ontrack = (e) => { if (remote.srcObject !== e.streams[0]) { remote.srcObject = e.streams[0]; remote.play().catch(() => {}); } if (e.track.kind === 'video') wrap.classList.add('remote-video'); };
@@ -1534,7 +1536,7 @@ async function pgModeration(el) {
     el.append(rows.length ? h('div', { class: 'list reg-list' }, rows.map((r) => {
       const d = r.data || {};
       return h('div', { class: 'card reg-card' },
-        h('div', { class: 'row', style: 'gap:10px;flex-wrap:nowrap' }, h('span', { class: 'avatar' }, initial(r.display_name)), h('span', {}, h('b', {}, r.display_name || 'Без имени'), h('div', { class: 'muted' }, (ROLE_RU[r.role] || 'Аккаунт') + ' · @' + (r.login || '') + ' · ' + fmt(r.created_at)))),
+        h('div', { class: 'row', style: 'gap:10px;flex-wrap:nowrap' }, accAvatar(can(state.me, 'accounts') && r.avatar, r.display_name), h('span', {}, h('b', {}, r.display_name || 'Без имени'), h('div', { class: 'muted' }, (ROLE_RU[r.role] || 'Аккаунт') + ' · @' + (r.login || '') + ' · ' + fmt(r.created_at)))),
         h('div', { class: 'reg-lines' }, line('Логин', r.login, d.login), line('Имя', r.display_name, d.name), line('Город', r.city, d.city), line('Пол', r.sex, d.sex), line('Телефон', '', d.phone), line('Почта', '', d.email),
           Array.isArray(d.specialties) ? line('Специальности', (r.specialties || []).join(', '), d.specialties.map((x, i) => i ? x : x + ' (основная)').join(', ')) : null,
           ...(d.page ? (() => {
@@ -1555,7 +1557,7 @@ async function pgModeration(el) {
     el.append(rows.length ? h('div', { class: 'list reg-list' }, rows.map((r) => {
       const file = `${BASE}/api/panel/diplomas/${r.id}/file`, pdf = r.mime === 'application/pdf';
       return h('div', { class: 'card reg-card' },
-        h('div', { class: 'row', style: 'gap:10px;flex-wrap:nowrap' }, h('span', { class: 'avatar' }, initial(r.display_name)),
+        h('div', { class: 'row', style: 'gap:10px;flex-wrap:nowrap' }, accAvatar(can(state.me, 'accounts') && r.avatar, r.display_name),
           h('span', {}, h('b', {}, r.display_name || 'Без имени'), h('div', { class: 'muted' }, [r.role === 'clinic' ? 'Медцентр' : (r.specialty || 'Врач'), r.login ? '@' + r.login : '', fmt(r.created_at)].filter(Boolean).join(' · ')))),
         h('div', { class: 'reg-lines' },
           h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, 'Название'), h('b', {}, r.title)),

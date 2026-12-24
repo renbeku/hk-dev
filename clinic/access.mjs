@@ -1,5 +1,7 @@
 // Вход сотрудника: Passkey и код, подключение по одноразовому ключу, закрытый экран, подтверждение личности.
 import { $, draw, errText, fail, html, post } from './core.mjs';
+import { tr } from './i18n.mjs';
+import { langLine } from './look.mjs';
 
 // ---- Passkey ----
 const dec = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
@@ -44,7 +46,7 @@ export function welcome(root, { done, shared, note = '' }) {
   const back = () => welcome(root, { done, shared });
   card(root, html`${logo}<h1>HealKap Медцентр</h1><p class="muted">Вход для сотрудников медцентра</p><p class="error" role="alert">${note}</p>
     <button class="btn primary">Войти по Passkey</button><button type="button" class="btn" data-link="key">Подключить по ключу</button>
-    <p class="muted small">Ключ подключения выдаёт HealKap. Он нужен для первого входа и для нового устройства.</p><button type="button" class="link" data-link="shared">Войти с общим логином медцентра</button>`,
+    <p class="muted small">Ключ подключения выдаёт HealKap. Он нужен для первого входа и для нового устройства.</p><button type="button" class="link" data-link="shared">Войти с общим логином медцентра</button>${langLine()}`,
   async () => {
     const o = await post('/app/clinic/login/options');
     second(await post('/app/clinic/login', { challengeId: o.challengeId, response: await passkey('get', o.options) }));
@@ -64,11 +66,11 @@ export function welcome(root, { done, shared, note = '' }) {
       ${error}<button class="btn primary">Далее</button><button type="button" class="btn" data-link="back">Назад</button>`, async (v) => join(await post('/app/clinic/activate', { key: v.key })), { back });
   }
   function join(a) {
-    const ROLE = { owner: 'Владелец медцентра', admin: 'Администратор' };
+    const ROLE = { owner: tr('Владелец медцентра'), admin: tr('Администратор') };
     let cred = null;
-    card(root, html`<h1>${a.name}</h1><p class="muted">${a.clinic}. ${ROLE[a.role] || a.position || 'Сотрудник'}</p>
+    card(root, html`<h1>${a.name}</h1><p class="muted">${a.clinic}. ${ROLE[a.role] || a.position || tr('Сотрудник')}</p>
       ${a.first && html`<div class="qr"><img src="data:image/svg+xml,${encodeURIComponent(a.qr)}" alt="QR код для приложения аутентификатора"><div><b>Приложение аутентификатор</b><p class="muted small">Отсканируйте код в Google Authenticator, Microsoft Authenticator или «Паролях» на iPhone. Или введите ключ вручную:</p><code>${a.secret.match(/.{1,4}/g).join(' ')}</code></div></div>`}
-      <label>${a.first ? 'Код из приложения' : 'Код из приложения или резервный код'}<input name="code" autocomplete="one-time-code" minlength="6" maxlength="20" required></label>
+      <label>${a.first ? tr('Код из приложения') : tr('Код из приложения или резервный код')}<input name="code" autocomplete="one-time-code" minlength="6" maxlength="20" required></label>
       <label>Название этого устройства<input name="device" minlength="2" maxlength="60" placeholder="Например: Кабинет директора" required></label>
       ${a.first && html`<div class="two"><label>Телефон<input name="phone" type="tel" maxlength="20" placeholder="+37477123456" value="${a.phone}"></label><label>Почта<input name="email" type="email" maxlength="120" value="${a.email}"></label></div>
         <label class="check"><input type="checkbox" name="terms" required><span>Я работаю в этом медцентре, согласен с правилами HealKap и не передам свой вход другому человеку</span></label>`}

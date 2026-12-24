@@ -7,6 +7,7 @@ import { emailOf, mailAddress } from '../mail-notify.js';
 import { audit, tx, HttpError, validateReason, maskEmail } from '../lib.js';
 import { RESERVED, nickAllowed, pageBody } from './profiles.js';
 import { notify } from '../notify.js';
+import { PANEL_PHOTO } from './app-avatar.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const nameRe = "^[^<>{}\\[\\]\\\\]+$";
@@ -163,7 +164,7 @@ export default async function (app) {
 
   // ---- Панель ----
   app.get('/panel/profile-changes', { preHandler: panel() }, async () => (await db.query(
-    `SELECT r.id, r.user_id, r.data, r.photo IS NOT NULL AS has_photo, r.remove_photo, r.created_at, u.display_name, u.role, u.city, u.sex, u.login,
+    `SELECT r.id, r.user_id, r.data, r.photo IS NOT NULL AS has_photo, r.remove_photo, r.created_at, u.display_name, u.role, u.city, u.sex, u.login, ${PANEL_PHOTO('u')} AS avatar,
             CASE WHEN p.user_id IS NOT NULL THEN array_remove(array_prepend(nullif(p.specialty, ''), p.specialties_extra), NULL) END AS specialties,
             CASE WHEN r.data ? 'page' THEN json_build_object('bio', p.bio, 'experienceYears', p.experience_years, 'address', p.address, 'publicPhone', p.public_phone, 'hours', p.hours, 'languages', p.languages, 'services', p.services) END AS page_now
        FROM profile_change_requests r JOIN users u ON u.id = r.user_id LEFT JOIN profiles p ON p.user_id = r.user_id WHERE r.status = 'pending' ORDER BY r.created_at LIMIT 200`)).rows);

@@ -1,7 +1,7 @@
 {
   "name": "healkap-desktop",
   "productName": "HealKap Медцентр",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Личный кабинет медцентра HealKap для компьютера",
   "author": "HealKap",
   "homepage": "https://healk.site",
@@ -9,12 +9,13 @@
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
-    "check": "node check.mjs",
+    "check": "node check.mjs && node check-lang.mjs",
     "dist:win": "electron-builder --win --x64 --publish never",
     "dist:mac": "electron-builder --mac --publish never",
     "dist:linux": "electron-builder --linux AppImage --x64 --publish never"
   },
   "devDependencies": {
+    "acorn": "^8.19.2",
     "electron": "45.8.2",
     "electron-builder": "^26.0.0"
   },
@@ -28,6 +29,7 @@
     "extraResources": [
       { "from": "../clinic", "to": "site/clinic" },
       { "from": "../e2ee.js", "to": "site/e2ee.js" },
+      { "from": "../assets/icons/favicon-32.png", "to": "site/assets/icons/favicon-32.png" },
       { "from": "../assets/icons/icon-192.png", "to": "site/assets/icons/icon-192.png" },
       { "from": "../assets/icons/icon-512.png", "to": "site/assets/icons/icon-512.png" }
     ],

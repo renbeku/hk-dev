@@ -6,6 +6,7 @@ import { audit, tx, HttpError, validateReason } from '../lib.js';
 import { sniff } from './hk-messages.js';
 import { notify } from '../notify.js';
 import { isPro } from './profile-changes.js';
+import { PANEL_PHOTO } from './app-avatar.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const idParams = { params: { type: 'object', required: ['id'], properties: { id: uuid } } };
@@ -79,7 +80,7 @@ export default async function (app) {
 
   // ---- Панель: проверка ----
   app.get('/panel/diplomas', { preHandler: panel() }, async () => (await db.query(
-    `SELECT d.id, d.user_id, d.title, d.place, d.year, d.mime, d.size, d.created_at, u.display_name, u.role, u.login, p.specialty
+    `SELECT d.id, d.user_id, d.title, d.place, d.year, d.mime, d.size, d.created_at, u.display_name, u.role, u.login, ${PANEL_PHOTO('u')} AS avatar, p.specialty
        FROM diplomas d JOIN users u ON u.id = d.user_id LEFT JOIN profiles p ON p.user_id = d.user_id
       WHERE d.status = 'pending' ORDER BY d.created_at LIMIT 200`)).rows);
   app.get('/panel/diplomas/:id/file', { preHandler: panel(), schema: idParams }, async (req, reply) => {

@@ -1,14 +1,15 @@
 // Сообщения: список переписок слева, открытая переписка справа. Текст и файлы шифруются на этом компьютере.
 import { $, api, avatar, clock, confirmDialog, dayLong, draw, empty, errText, fileUrl, get, html, icon, loading, localDay, post, run, toast, viewer, when } from '../core.mjs';
 import { E2, ready, restoreDialog, safetyDialog } from '../secure.mjs';
+import { tr } from '../i18n.mjs';
 
-const KIND = { photo: 'Фото', video: 'Видео', voice: 'Голосовое сообщение', doc: 'Документ', geo: 'Место на карте', call: 'Звонок' };
+const KIND = { photo: tr('Фото'), video: tr('Видео'), voice: tr('Голосовое сообщение'), doc: tr('Документ'), geo: tr('Место на карте'), call: tr('Звонок') };
 const LIMIT = { image: 10, video: 25, document: 15 };   // МБ, как на сервере
 const kindOf = (f) => (/^image\/(jpeg|png|webp|gif)$/.test(f.type) ? 'image' : /^video\/(mp4|webm|quicktime)$/.test(f.type) ? 'video' : 'document');
 const TYPE = { image: 'photo', video: 'video', document: 'doc' };
-const LOCKED = { forged: 'Сообщение скрыто: подпись отправителя не подтверждена', peer_key_pending: 'Сообщение откроется, когда вы подтвердите новый ключ собеседника' };
-const UNSURE = 'Отправлено без шифрования, отправитель не подтверждён';
-const size = (n) => (n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' МБ' : Math.max(1, Math.round((n || 0) / 1024)) + ' КБ');
+const LOCKED = { forged: tr('Сообщение скрыто: подпись отправителя не подтверждена'), peer_key_pending: tr('Сообщение откроется, когда вы подтвердите новый ключ собеседника') };
+const UNSURE = tr('Отправлено без шифрования, отправитель не подтверждён');
+const size = (n) => (n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + tr(' МБ') : Math.max(1, Math.round((n || 0) / 1024)) + tr(' КБ'));
 
 /** Расшифровать сообщение на месте. Ключ каждого сообщения одноразовый, поэтому открытое e2ee.js хранит на устройстве. */
 async function openMsg(chatId, peerId, m) {
@@ -29,16 +30,16 @@ async function openMsg(chatId, peerId, m) {
 export default async function (el, { arg, alive, refreshCounts }) {
   let list = [], cur = null, turn = 0, busy = false, sending = false, lastTyping = 0;
   const drafts = new Map();   // недописанный текст каждой переписки
-  draw(el, html`<div class="chats"><section class="card chat-list"><h1>Сообщения</h1><input type="search" class="search" placeholder="Поиск по имени или нику" aria-label="Поиск"><div id="keybar"></div><div id="list">${loading}</div></section><section class="card thread" id="thread">${empty('Выберите переписку')}</section></div>`);
+  draw(el, html`<div class="chats"><section class="card chat-list"><h1>Сообщения</h1><input type="search" class="search" placeholder="Поиск по имени или нику" aria-label="Поиск"><div id="keybar"></div><div id="list">${loading}</div></section><section class="card thread" id="thread">${empty(tr('Выберите переписку'))}</section></div>`);
   let state = await ready();
   const keybar = () => draw($('#keybar', el), state === 'restore' ? html`<button class="banner" data-restore>${icon('lock')}Переписка на этом компьютере ещё закрыта. Открыть</button>` : state === 'error' ? html`<button class="banner" data-key>Ключ переписки не загрузился. Повторить</button>` : null);
 
   // ---- Список ----
-  const preview = (l) => (l.me ? 'Вы: ' : '') + (l.type !== 'text' ? KIND[l.type] || 'Сообщение' : l.locked ? LOCKED[l.locked] || 'Зашифрованное сообщение' : l.unsure && !l.me ? UNSURE : l.body);
+  const preview = (l) => (l.me ? tr('Вы: ') : '') + (l.type !== 'text' ? KIND[l.type] || tr('Сообщение') : l.locked ? LOCKED[l.locked] || tr('Зашифрованное сообщение') : l.unsure && !l.me ? UNSURE : l.body);
   function renderList() {
     const q = $('.search', el).value.trim().toLowerCase().replace(/^@/, '');
     const rows = list.filter((c) => !q || c.peer.name.toLowerCase().includes(q) || (c.peer.nick || '').includes(q));
-    draw($('#list', el), rows.length ? rows.map((c) => html`<button class="chat ${cur?.id === c.id ? 'on' : ''}" data-chat="${c.id}">${avatar(c.peer.name, c.peer.avatar)}<div><b>${c.peer.name}${c.peer.online && html`<i class="dot" title="В сети"></i>`}</b><small>${c.request ? 'Запрос на переписку' : preview(c.last)}</small></div><div class="r"><small>${localDay(c.last_at) === localDay() ? clock(c.last_at) : when(c.last_at).split(',')[0]}</small>${c.unread > 0 && html`<i class="cnt">${c.unread}</i>`}</div></button>`) : empty(list.length ? 'Никого не нашли' : 'Переписок пока нет'));
+    draw($('#list', el), rows.length ? rows.map((c) => html`<button class="chat ${cur?.id === c.id ? 'on' : ''}" data-chat="${c.id}">${avatar(c.peer.name, c.peer.avatar)}<div><b>${c.peer.name}${c.peer.online && html`<i class="dot" title="В сети"></i>`}</b><small>${c.request ? tr('Запрос на переписку') : preview(c.last)}</small></div><div class="r"><small>${localDay(c.last_at) === localDay() ? clock(c.last_at) : when(c.last_at).split(',')[0]}</small>${c.unread > 0 && html`<i class="cnt">${c.unread}</i>`}</div></button>`) : empty(list.length ? tr('Никого не нашли') : tr('Переписок пока нет')));
   }
   async function loadList() {
     const rows = await get('/app/chats');
@@ -62,12 +63,12 @@ export default async function (el, { arg, alive, refreshCounts }) {
     if (m.type === 'voice') return html`<audio controls preload="metadata" src="${src}" data-voice="${m.me ? '' : m.id}"></audio>`;
     return html`<a class="file" href="${src}" download="${name}">${icon('page')}<span><b>${name}</b><small>${size(m.file?.size || m.media.size)}</small></span></a>`;
   }
-  const callText = (m) => (m.call?.video ? 'Видеозвонок' : 'Звонок') + (m.duration ? ', ' + Math.floor(m.duration / 60) + ':' + String(m.duration % 60).padStart(2, '0') : m.me ? '' : ', пропущен');
+  const callText = (m) => (m.call?.video ? tr('Видеозвонок') : tr('Звонок')) + (m.duration ? ', ' + Math.floor(m.duration / 60) + ':' + String(m.duration % 60).padStart(2, '0') : m.me ? '' : tr(', пропущен'));
   function bubble(m) {
     if (m.type === 'call') return html`<div class="sys">${callText(m)}, ${clock(m.created_at)}</div>`;
-    const body = m.locked ? html`<em>${LOCKED[m.locked] || 'Зашифрованное сообщение. На этом компьютере нет ключа к нему'}</em>`
-      : html`${m.fwd && html`<small>Пересланное сообщение</small>`}${m.reply && html`<blockquote><b>${m.reply.who}</b>${m.reply.text}</blockquote>`}${media(m)}${m.type === 'geo' && m.location && html`<span>${m.location.label || 'Место на карте'}<br><small>${m.location.lat}, ${m.location.lng}</small></span>`}${m.body && html`<span class="txt">${m.body}</span>`}${m.unsure && html`<small class="unsure">${UNSURE}</small>`}`;
-    const st = !m.me ? '' : m.waiting ? 'Ожидает собеседника' : cur.readAt && cur.readAt >= m.created_at ? 'Прочитано' : cur.gotAt && cur.gotAt >= m.created_at ? 'Доставлено' : 'Отправлено';
+    const body = m.locked ? html`<em>${LOCKED[m.locked] || tr('Зашифрованное сообщение. На этом компьютере нет ключа к нему')}</em>`
+      : html`${m.fwd && html`<small>Пересланное сообщение</small>`}${m.reply && html`<blockquote><b>${m.reply.who}</b>${m.reply.text}</blockquote>`}${media(m)}${m.type === 'geo' && m.location && html`<span>${m.location.label || tr('Место на карте')}<br><small>${m.location.lat}, ${m.location.lng}</small></span>`}${m.body && html`<span class="txt">${m.body}</span>`}${m.unsure && html`<small class="unsure">${UNSURE}</small>`}`;
+    const st = !m.me ? '' : m.waiting ? tr('Ожидает собеседника') : cur.readAt && cur.readAt >= m.created_at ? tr('Прочитано') : cur.gotAt && cur.gotAt >= m.created_at ? tr('Доставлено') : tr('Отправлено');
     return html`<div class="msg ${m.me ? 'me' : ''}">${body}<small class="meta">${cur.hearts.has(m.id) && '❤ '}${clock(m.created_at)}${st && ', ' + st}</small></div>`;
   }
   function renderMsgs(stick) {
@@ -76,16 +77,16 @@ export default async function (el, { arg, alive, refreshCounts }) {
     if (!stick && [...box.querySelectorAll('audio,video')].some((x) => !x.paused)) return;
     const near = stick || box.scrollHeight - box.scrollTop - box.clientHeight < 120, top = box.scrollTop;
     let day = '';
-    draw(box, cur.msgs.length + cur.box.length ? [...cur.msgs, ...cur.box].map((m) => { const d = localDay(m.created_at), h = d !== day && html`<div class="sys">${d === localDay() ? 'Сегодня' : dayLong(d)}</div>`; day = d; return html`${h}${bubble(m)}`; }) : empty('Сообщений пока нет'));
+    draw(box, cur.msgs.length + cur.box.length ? [...cur.msgs, ...cur.box].map((m) => { const d = localDay(m.created_at), h = d !== day && html`<div class="sys">${d === localDay() ? tr('Сегодня') : dayLong(d)}</div>`; day = d; return html`${h}${bubble(m)}`; }) : empty(tr('Сообщений пока нет')));
     box.scrollTop = near ? box.scrollHeight : top;
     if (near) box.querySelectorAll('img').forEach((i) => { i.onload = () => { box.scrollTop = box.scrollHeight; }; });
   }
-  const seenText = (d) => (d.peerTyping ? (d.peerTypingKind === 'voice' ? 'записывает голосовое…' : 'печатает…') : d.peerOnline ? 'в сети' : d.peerLastSeen ? 'был(а) ' + when(d.peerLastSeen) : '');
+  const seenText = (d) => (d.peerTyping ? (d.peerTypingKind === 'voice' ? tr('записывает голосовое…') : tr('печатает…')) : d.peerOnline ? tr('в сети') : d.peerLastSeen ? tr('был(а) ') + when(d.peerLastSeen) : '');
   function renderThread(c) {
     const can = state === 'ready' && !c.request && !c.blocked;
     draw($('#thread', el), html`<header>${avatar(c.peer.name, c.peer.avatar)}<div><b>${c.peer.name}</b><small id="seen"></small></div><button class="round" data-safe aria-label="Шифрование переписки">${icon('lock')}</button></header><div id="keych"></div><div id="msgs">${loading}</div>
       ${c.request ? html`<div class="ask"><p>Человек просит разрешения написать вам. Имя откроется, когда вы примете запрос.</p><button class="btn" data-req="decline">Отклонить</button><button class="btn primary" data-req="accept">Принять</button></div>` : can ? html`<form class="composer"><button type="button" class="round" data-file aria-label="Прикрепить файл">${icon('clip')}</button><textarea rows="1" maxlength="4000" placeholder="Сообщение" aria-label="Сообщение">${drafts.get(c.id) || ''}</textarea><button class="round send" aria-label="Отправить">${icon('send')}</button><input type="file" multiple hidden></form>`
-        : html`<p class="empty">${c.blocked ? 'Вы заблокировали этого собеседника' : 'Чтобы писать, откройте переписку на этом компьютере'}</p>`}`);
+        : html`<p class="empty">${c.blocked ? tr('Вы заблокировали этого собеседника') : tr('Чтобы писать, откройте переписку на этом компьютере')}</p>`}`);
     if (can) { grow(); $('textarea', el).focus(); }
   }
   // Ключ собеседника сменился: плашка над перепиской, пока новый не подтвердят.
@@ -141,14 +142,14 @@ export default async function (el, { arg, alive, refreshCounts }) {
     if (pr.changed) { c.keyChanged = true; keyBanner(c); throw Object.assign(new Error('e2ee'), { code: 'peer_key_changed' }); }
     if (pr.wait) {   // у собеседника ещё нет ключа (или сервер не показывает его устройств): сообщение подождёт на этом компьютере
       await E2.outbox.add({ sid: c.id, payload, upload: file ? { file, name: file.name } : null, local: { type: payload.type, text: payload.body || '', name: file?.name, size: file?.size } });
-      await restoreBox(c); toast('Сообщение уйдёт, когда собеседник откроет HealKap');
+      await restoreBox(c); toast(tr('Сообщение уйдёт, когда собеседник откроет HealKap'));
     } else await deliver(c, payload, file);
     if (cur === c) renderMsgs(true);
     loadList().catch(() => {});
   }
   async function restoreBox(c) {
     const items = await E2.outbox.list(c.id).catch(() => []);
-    c.box = items.map((x) => ({ id: x.id, me: true, type: 'text', body: x.payload.body || 'Файл: ' + (x.upload?.name || ''), created_at: new Date(x.at).toISOString(), waiting: true }));
+    c.box = items.map((x) => ({ id: x.id, me: true, type: 'text', body: x.payload.body || tr('Файл: ') + (x.upload?.name || ''), created_at: new Date(x.at).toISOString(), waiting: true }));
   }
   async function flushBox(c) {
     if (!c.box?.length || c.flushing || state !== 'ready' || Date.now() - (c.flushAt || 0) < 15000) return;
@@ -173,8 +174,8 @@ export default async function (el, { arg, alive, refreshCounts }) {
     for (const f of files) {
       if (cur !== c) return;
       const k = kindOf(f);
-      if (!f.size || f.size > LIMIT[k] * 1048576) { toast(f.size ? `«${f.name}» больше ${LIMIT[k]} МБ` : `«${f.name}» пустой`); continue; }
-      toast('Отправляем: ' + f.name);
+      if (!f.size || f.size > LIMIT[k] * 1048576) { toast(f.size ? tr`«${f.name}» больше ${LIMIT[k]} МБ` : tr`«${f.name}» пустой`); continue; }
+      toast(tr('Отправляем: ') + f.name);
       try { await send({ type: TYPE[k] }, f); } catch (e) { toast(errText(e)); return; }
     }
   }
@@ -192,8 +193,8 @@ export default async function (el, { arg, alive, refreshCounts }) {
     if (d.pic) viewer(d.pic);
     if (d.reload) { const m = cur.msgs.find((x) => x.id === d.reload); m.fail = false; renderMsgs(false); }
     if (d.req) {
-      const c = cur, act = async () => { await post(`/app/chats/${c.id}/${d.req}`); await loadList(); const n = list.find((x) => x.id === c.id); if (n) openChat(n); else { cur = null; turn++; draw($('#thread', el), empty('Выберите переписку')); } refreshCounts(); };
-      d.req === 'accept' ? run(b, act) : confirmDialog('Отклонить запрос?', 'Переписка исчезнет из списка. Отправитель об этом не узнает.', 'Отклонить', act);
+      const c = cur, act = async () => { await post(`/app/chats/${c.id}/${d.req}`); await loadList(); const n = list.find((x) => x.id === c.id); if (n) openChat(n); else { cur = null; turn++; draw($('#thread', el), empty(tr('Выберите переписку'))); } refreshCounts(); };
+      d.req === 'accept' ? run(b, act) : confirmDialog(tr('Отклонить запрос?'), tr('Переписка исчезнет из списка. Отправитель об этом не узнает.'), tr('Отклонить'), act);
     }
   };
   el.addEventListener('submit', (e) => { e.preventDefault(); sendText(); });
