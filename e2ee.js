@@ -85,7 +85,7 @@
     if (!a.startsWith('@')) { state = 'off'; K = null; return Promise.resolve(state); }
     if (!S || !window.indexedDB) { state = 'unsupported'; return Promise.resolve(state); }
     if (initP && initAcct === a && !force) return initP.then(() => state);   // состояние могло смениться (восстановление, новый ключ)
-    if (initAcct !== a) { K = null; me = null; srv = null; DEV = null; peers.clear(); devs.clear(); mcache.clear(); histTried.clear(); }
+    if (initAcct !== a) { K = null; me = null; srv = null; DEV = null; full = false; peers.clear(); devs.clear(); mcache.clear(); histTried.clear(); }
     initAcct = a; state = 'loading';
     return initP = (async () => {
       const st = await keyGet(a);
@@ -547,7 +547,7 @@
   }
 
   /* ---------- устройство ---------- */
-  let DEV = null;
+  let DEV = null, full = false;   // full: у аккаунта уже предельное число устройств, это не подключено и новых сообщений не прочитает
   const devKey = () => acct() + '|dev';
   const devSave = async () => { const v = await lseal(DEV); await keyPut(devKey(), v); };
   async function devLoad() { const v = await keyGet(devKey()); if (!v) return null; try { return await lopen(v); } catch { return null; } }
@@ -574,7 +574,8 @@
         await devSave();
       }
       try { await api('POST', '/app/e2ee/devices', { id: DEV.id, ik: DEV.ik.pub, cert: DEV.cert }); }
-      catch (e) { if (e.code === 'device_conflict') return revokedHere(); throw e; }
+      catch (e) { if (e.code === 'device_conflict') return revokedHere(); full = e.code === 'too_many_devices'; throw e; }
+      full = false;
       const opks = await moreOpks(60); await devSave();
       await api('PUT', `/app/e2ee/devices/${DEV.id}/prekeys`, { spk: { id: DEV.spk.id, pub: DEV.spk.pub, sig: DEV.spk.sig }, opks });
       return;
@@ -843,13 +844,17 @@
     const list = await api('GET', '/app/e2ee/devices/' + me);
     return list.map(d => ({ id: d.id, name: d.name, created_at: d.created_at, last_seen_at: d.last_seen_at, current: !!DEV && d.id === DEV.id }));
   }
-  async function revokeDevice(id) { await api('DELETE', '/app/e2ee/devices/' + id); devs.delete(me); }
+  // Отключили лишнее, а этому не хватало места: подключаем его сразу.
+  async function revokeDevice(id) {
+    await api('DELETE', '/app/e2ee/devices/' + id); devs.delete(me);
+    if (full) { await ensureDevice().catch(() => {}); emit(); }
+  }
 
 
   window.HKE2EE = {
     init, state: () => state, me: () => me, server: () => srv, on: f => { listeners.add(f); return () => listeners.delete(f); },
     peerKey, peerReady, trustPeer, seal, open, encFile, fileURL, fileReady, fileSet, safetyCode, sealDoc, docMeta, openDoc,
     makeBackup, restoreWithCode, resetKey, requestLink, pendingLinks, approveLink, declineLink, outbox,
-    encrypt, keep, cached: recGet, histFetch, rotateIfDue, takeLostBackup, myDevices, revokeDevice, deviceId: () => DEV && DEV.id,
+    encrypt, keep, cached: recGet, histFetch, rotateIfDue, takeLostBackup, myDevices, revokeDevice, deviceFull: () => full && state === 'ready', deviceId: () => DEV && DEV.id,
   };
 })();

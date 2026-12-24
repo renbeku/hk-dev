@@ -17,9 +17,12 @@ export default async function (el, { me, can, alive }) {
 
   async function key() {
     const st = await ready(), links = st === 'ready' ? await E2.pendingLinks().catch(() => []) : [];
+    const full = st === 'ready' && E2.deviceFull(), devs = full && (!m || owner) ? (await E2.myDevices().catch(() => [])).filter((d) => !d.current) : [];
     if (!alive()) return;
     const k = E2?.server() || {};
     draw($('#key', el), html`<h2>Шифрование переписки</h2>${st === 'ready' ? html`<p>${tag(tr('Переписка открыта на этом компьютере'), 'green')}</p>
+      ${full && html`<p class="error">${m && !owner ? tr('Подключено слишком много устройств, новые сообщения здесь не откроются. Попросите владельца отключить лишнее.') : tr('Подключено слишком много устройств, новые сообщения здесь не откроются. Отключите лишнее.')}</p>`}
+      ${devs.length > 0 && html`<ul class="rows">${devs.map((d) => html`<li><div><b>${d.name}</b><small>Активность ${when(d.last_seen_at || d.created_at)}</small></div><button class="btn small" data-cut="${d.id}">Отключить</button></li>`)}</ul>`}
       ${links.map((l, i) => html`<div class="banner"><span>${l.device || tr('Новое устройство')} просит открыть вашу переписку. Код на нём должен быть ${l.code}</span><button class="btn small" data-no="${i}">Отклонить</button><button class="btn small primary" data-yes="${i}">Открыть</button></div>`)}
       <p class="muted">${k.hasBackup ? tr('Код восстановления создан.') : tr('Код восстановления не создан. Без него переписка пропадёт, если потерять все устройства.')}</p>${m && !owner ? html`<p class="muted small">Код создаёт владелец.</p>` : html`<button class="btn" data-backup>${k.hasBackup ? tr('Создать новый код') : tr('Создать код восстановления')}</button>`}`
       : st === 'restore' ? html`<p>На этом компьютере переписка ещё закрыта.</p><button class="btn primary" data-restore>Открыть переписку</button>` : html`<p class="muted">Ключ не загрузился. Проверьте интернет.</p><button class="btn" data-again>Повторить</button>`}`);
@@ -27,6 +30,7 @@ export default async function (el, { me, can, alive }) {
       const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
       if (d.yes) run(b, async () => { await E2.approveLink(links[d.yes]); toast(tr('Переписка открыта на новом устройстве')); await key(); });
       if (d.no) run(b, async () => { await E2.declineLink(links[d.no]); await key(); });
+      if (d.cut) confirmDialog(tr('Отключить устройство?'), tr('Переписка на нём закроется. Открыть её снова можно кодом восстановления или с другого устройства.'), tr('Отключить'), async () => { await E2.revokeDevice(d.cut); toast(tr('Устройство отключено')); await key(); });
       if ('backup' in d) backupDialog(key);
       if ('restore' in d) restoreDialog(key);
       if ('again' in d) run(b, key);

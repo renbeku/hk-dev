@@ -175,3 +175,25 @@ test('звонки: после принятия звонят оба; «Вход�
   assert.equal((await B.put(`/api/app/chats/${pc}/calls`, { on: false })).json.error, 'not_peer_chat', 'переписку с врачом это не касается');
   assert.ok(dc);
 });
+
+test('оба нажали «Написать» одновременно: переписка одна', async () => {
+  for (let i = 0; i < 10; i++) {
+    await db.query('DELETE FROM chats WHERE $1 IN (starter_id, pro_id) AND $2 IN (starter_id, pro_id)', [U.B.id, U.C.id]);
+    const r = await Promise.all([U.B.c.post('/api/app/chats', { to: U.C.id }), U.C.c.post('/api/app/chats', { to: U.B.id })]);
+    assert.deepEqual(r.map((x) => x.status), [200, 200]); assert.equal(r[0].json.id, r[1].json.id);
+  }
+});
+
+test('неотправленный файл стирается через сутки, отправленный и свежий остаются', async () => {
+  const { purgeUnsentMedia } = await import('../src/routes/chats.js');
+  const chat = (await U.B.c.post('/api/app/chats', { to: U.C.id })).json.id;
+  const add = async (age, sent) => {
+    const id = (await db.query(`INSERT INTO chat_media(chat_id, owner_id, kind, mime, name, size, data, created_at) VALUES($1,$2,'image','image/png','a.png',$3,$4, now() - $5::interval) RETURNING id`, [chat, U.B.id, PNG.length, PNG, age])).rows[0].id;
+    if (sent) await db.query(`INSERT INTO chat_messages(chat_id, sender_id, type, media_id) VALUES($1,$2,'photo',$3)`, [chat, U.B.id, id]);
+    return id;
+  };
+  const old = await add('25 hours'), sent = await add('25 hours', true), fresh = await add('1 hour');
+  assert.equal(await purgeUnsentMedia(db), 1);
+  const left = (await db.query('SELECT id FROM chat_media WHERE id = ANY($1)', [[old, sent, fresh]])).rows.map((r) => r.id);
+  assert.deepEqual(left.sort(), [sent, fresh].sort());
+});

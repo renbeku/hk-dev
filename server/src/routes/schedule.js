@@ -311,7 +311,7 @@ export default async function (app) {
         const t = await target(q, a.doctor_id);
         if (t.place?.cabinet) throw new HttpError(409, 'clinic_booking');   // врач теперь принимает по сменам медцентра
         const { minutes } = await freeAt(q, t, at, a.id), tz = await zoneOf(q, a.doctor_id);
-        await q.query('UPDATE appointments SET starts_at = $2, minutes = $3 WHERE id = $1', [a.id, at, minutes]);
+        await q.query('UPDATE appointments SET starts_at = $2, minutes = $3, reminded_at = CASE WHEN starts_at = $2 THEN reminded_at END, ver = ver + 1 WHERE id = $1', [a.id, at, minutes]);
         await notify(q, app, a.doctor_id, { kind: 'appt_moved', title: 'Запись перенесена', body: `${req.auth.user.display_name || 'Пациент'} · ${when(a.starts_at, tz)} → ${when(at, tz)}`, open: 'schedule' });
         return { id: a.id, at: at.toISOString(), minutes };
       });

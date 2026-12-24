@@ -255,7 +255,7 @@
       else if (!have || lastT > have.t) { if (active === c && current === 'chat') pollActive(); else c.loaded = false, c.msgs = [srvMsg({ ...r.last, id: 'last', media: null, location: { lat: 0, lng: 0 } })]; }
       c.unread = active === c && current === 'chat' ? 0 : r.unread;
     });
-    renderList();
+    renderList(); if (listTab === 'calls') loadCalls();
     boxAll(); linkCheck();
   }
   // Полная история переписки (или только новые сообщения).
@@ -484,8 +484,8 @@
     const el = $('e2Devs'); if (!el) return;
     let list; try { list = await E2.myDevices(); } catch { el.innerHTML = '<p class="e2-note">Не удалось загрузить список</p>'; return; }
     const when = d => { const t = new Date(d.last_seen_at || d.created_at); return isNaN(t) ? '' : t.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }); };
-    el.innerHTML = list.length ? list.map(d => `<div class="e2-dev">${icon('devices')}<span><b>${esc(d.name || 'Устройство')}</b><small>${d.current ? 'Это устройство' : 'Был в сети ' + when(d)}</small></span>${d.current ? '' : `<button type="button" data-e2ee-act="revoke" data-dev="${esc(d.id)}">Отключить</button>`}</div>`).join('')
-      : '<p class="e2-note">Нет устройств</p>';
+    el.innerHTML = (E2.deviceFull() ? '<p class="e2-note">Подключено слишком много устройств, новые сообщения здесь не откроются. Отключите лишнее в этом списке</p>' : '') + (list.length ? list.map(d => `<div class="e2-dev">${icon('devices')}<span><b>${esc(d.name || 'Устройство')}</b><small>${d.current ? 'Это устройство' : 'Был в сети ' + when(d)}</small></span>${d.current ? '' : `<button type="button" data-e2ee-act="revoke" data-dev="${esc(d.id)}">Отключить</button>`}</div>`).join('')
+      : '<p class="e2-note">Нет устройств</p>');
   }
   function e2Restore() {
     const k = E2.server() || {}; resetArm = false;
@@ -748,10 +748,18 @@
     const diff = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5);
     return diff <= 0 ? hm(d) : diff === 1 ? 'вчера' : d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
   }
-  let listTab = 'chats';
+  let listTab = 'chats', callLog = null, callLogAt = 0;
+  // История звонков со всех переписок: в самих чатах загружены не все сообщения.
+  async function loadCalls(force) {
+    if (!srvLogged() || (!force && Date.now() - callLogAt < 15000)) return;
+    callLogAt = Date.now();
+    let rows; try { rows = await srvApi('GET', '/app/calls'); } catch { callLogAt = 0; return; }
+    callLog = rows; if (listTab === 'calls') renderList();
+  }
   function renderCalls(q) {
-    const rows = [];
-    chats.forEach(c => c.msgs.forEach(m => { if (m.type === 'call' && (!q || who(c.doc).full.toLowerCase().includes(q))) rows.push({ c, m }); }));
+    const rows = [], fits = c => !q || who(c.doc).full.toLowerCase().includes(q);
+    chats.forEach(c => { if (!(callLog && c.srv) && fits(c)) c.msgs.forEach(m => { if (m.type === 'call') rows.push({ c, m }); }); });
+    (callLog || []).forEach(x => { const c = chats.find(y => y.sid === x.chatId); if (c && fits(c)) rows.push({ c, m: srvMsg({ ...x, type: 'call' }) }); });
     rows.sort((a, b) => b.m.t - a.m.t);
     $('chatList').innerHTML = rows.map(({ c, m }) => {
       const d = who(c.doc), missed = !m.me && !m.dur;
@@ -768,7 +776,7 @@
   }
   document.addEventListener('click', e => {
     const t = e.target.closest('#msgTabs [data-tab]');
-    if (t) { listTab = t.dataset.tab; document.querySelectorAll('#msgTabs [data-tab]').forEach(b => b.classList.toggle('on', b === t)); renderList(); return; }
+    if (t) { listTab = t.dataset.tab; document.querySelectorAll('#msgTabs [data-tab]').forEach(b => b.classList.toggle('on', b === t)); renderList(); if (listTab === 'calls') loadCalls(true); return; }
     const cb = e.target.closest('[data-callback]');
     if (cb) { e.stopPropagation(); e.preventDefault(); active = chats.find(c => String(c.doc) === cb.dataset.callback) || active; const cd = callTarget(active); if (cd) startCall(cd, cb.dataset.video === '1'); }
   }, true);
@@ -853,6 +861,7 @@
     if (active.srv) {
       const st = E2.state();
       html += `<button class="m-e2ee${st === 'restore' ? ' warn' : ''}" type="button" data-e2ee-info>${icon('lock')}<span>${st === 'restore' ? 'Переписка зашифрована. Нажмите, чтобы открыть её на этом устройстве' : 'Сообщения защищены сквозным шифрованием. Их видите только вы и собеседник'}</span></button>`;
+      if (st === 'ready' && E2.deviceFull()) html += `<button class="m-e2ee warn" type="button" data-e2ee-info>${icon('lock')}<span>Подключено слишком много устройств, новые сообщения здесь не откроются. Нажмите, чтобы отключить лишнее</span></button>`;
       if (active.keyChanged) html += `<button class="m-e2ee warn" type="button" data-e2ee-info>${icon('lock')}<span>Ключ шифрования собеседника сменился. Нажмите, чтобы сверить код безопасности</span></button>`;
     }
     const msgs = active.msgs;
@@ -1670,7 +1679,8 @@
   });
   // Закрытие звонка: окно «картинка в картинке» убираем, маленькое окно возвращаем в угол по умолчанию.
   new MutationObserver(() => {
-    if (!call.classList.contains('open')) { pipOff(); delete call.dataset.pip; if (call.classList.contains('self-live')) call.classList.remove('self-live'); }   // снимать только если есть: иначе наблюдатель зациклится else micRelease();   // звонок забирает микрофон себе
+    if (!call.classList.contains('open')) { pipOff(); delete call.dataset.pip; if (call.classList.contains('self-live')) call.classList.remove('self-live'); }   // снимать только если есть: иначе наблюдатель зациклится
+    else micRelease();   // звонок открыт: микрофон, который держали для голосовых, освобождаем
   }).observe(call, { attributes: true, attributeFilter: ['class'] });
   let drag = null, dragMoved = false;
   const cssPx = k => parseFloat(call.style.getPropertyValue(k)) || 0;
@@ -2076,7 +2086,7 @@
     callStart = 0;
     if (msg) { $('callState').textContent = msg; setTimeout(() => { if (!UC.id && !UC.starting && !HKC.id) hkHide(); }, 1500); } else hkHide();
     // Итог звонка сервер записал в переписку: обновляем список и открытый чат.
-    setTimeout(() => { loadChats(); if (active && current === 'chat' && (active === c || (chatId && active.sid === chatId))) pollActive(); }, 600);
+    setTimeout(() => { callLogAt = 0; loadChats(); if (active && current === 'chat' && (active === c || (chatId && active.sid === chatId))) pollActive(); }, 600);
   }
   // Камера во время звонка: включить или выключить. Видео идёт в заранее открытый канал (без нового соединения).
   const ucSay = m => { try { UC.dc && UC.dc.readyState === 'open' && UC.dc.send(JSON.stringify(m)); } catch {} };

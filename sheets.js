@@ -518,28 +518,8 @@
   let lang = sysLang[0];
   document.documentElement.lang = lang;
   $('langVal').textContent = sysLang[1];
-  const COUNTRIES = {
-    'Армения': ['Ереван', 'Арагацотн', 'Арарат', 'Армавир', 'Гегаркуник', 'Котайк', 'Лори', 'Ширак', 'Сюник', 'Тавуш'],
-    'Россия': ['Москва', 'Санкт-Петербург', 'Московская область', 'Краснодарский край', 'Свердловская область', 'Татарстан'],
-    'Казахстан': ['Алматы', 'Астана', 'Шымкент', 'Карагандинская область'],
-    'Беларусь': ['Минск', 'Брестская область', 'Гомельская область', 'Гродненская область'],
-    'Грузия': ['Тбилиси', 'Батуми', 'Кутаиси'],
-    'Эстония': ['Харьюмаа', 'Тартумаа', 'Ида-Вирумаа'],
-    'Азербайджан': ['Баку', 'Гянджа', 'Сумгаит'],
-    'Узбекистан': ['Ташкент', 'Самарканд', 'Бухара'],
-    'Украина': ['Киев', 'Львов', 'Одесса'],
-    'Германия': ['Берлин', 'Мюнхен', 'Гамбург'],
-    'Нидерланды': ['Амстердам', 'Роттердам', 'Утрехт'],
-    'Франция': ['Париж', 'Лион', 'Марсель'],
-    'США': ['Нью-Йорк', 'Калифорния', 'Флорида'],
-    'ОАЭ': ['Дубай', 'Абу-Даби', 'Шарджа'],
-    'Турция': ['Стамбул', 'Анкара', 'Анталья'],
-    'Другая страна': ['Не указан'],
-  };
-  const REG = { c: 'Армения', r: 'Ереван' };
   const tgRow = (attr, val, title, sub, on) => `
     <button class="tg-row" ${attr}="${val}"><div><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</div>${on ? '<svg class="tg-check" viewBox="0 0 24 24"><path d="M4.5 12.8l4.6 4.6L19.5 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}</button>`;
-  const regHTML = () => `<div class="tg-list">${COUNTRIES[REG.c].map(r => tgRow('data-region', r, r, '', REG.r === r)).join('')}</div>`;
   const CAT_ICO = { 'Все': 'grid', 'Уход за зубами': 'shield', 'Отбеливание': 'star', 'Гигиена': 'shield', 'Уход за кожей': 'heart', 'Приборы': 'devices', 'Медтехника': 'devices', 'Витамины': 'heart', 'Ортопедия': 'user', 'Чекапы': 'calendar', 'Другое': 'grid' };
   const nTov = n => n + (n % 10 === 1 && n % 100 !== 11 ? ' товар' : n % 10 > 1 && n % 10 < 5 && (n % 100 < 10 || n % 100 > 20) ? ' товара' : ' товаров');
   const filtHTML = () => `<h4 class="st-h">Категория товара</h4>
@@ -668,7 +648,6 @@
       const k = set.dataset.set;
       if (k === 'lang') open('Язык', langHTML(), 'lang');
       else if (k === 'mfilter') open('Фильтры', filtHTML(), 'filter');
-      else if (k === 'region') open('Регион', regHTML(), 'region');
       else if (k === 'security') { open('Пароль и безопасность', secHTML(), 'security'); tfaLoad(); devLoad(); }
       else if (k === 'devices') { open('Связанные устройства', devHTML(), 'devices'); devLoad(); }
       else if (k === 'delete') open('Удалить аккаунт', '<p class="st-note">Заявку рассмотрит администрация HealKap и исполнит её в течение 30 дней. После удаления аккаунт ещё 30 дней можно восстановить по обращению, затем данные стираются.</p><button class="st-btn warn" data-confirm="delete">Отправить заявку на удаление</button><button class="st-btn" data-confirm="cancel">Отмена</button>', 'confirm');
@@ -696,10 +675,6 @@
     const fc = e.target.closest('[data-fcat]');
     if (fc && mode === 'filter') { activeCat = fc.dataset.fcat; renderMarket(); body.innerHTML = filtHTML(); return; }
     if (e.target.closest('[data-fshow]') && mode === 'filter') { close(); return; }
-    const cn = e.target.closest('[data-country]');
-    if (cn && mode === 'region') { REG.c = cn.dataset.country; REG.r = COUNTRIES[REG.c][0]; $('regVal').textContent = REG.c; body.innerHTML = regHTML(); toast('Страна: ' + REG.c); return; }
-    const rg = e.target.closest('[data-region]');
-    if (rg && mode === 'region') { REG.r = rg.dataset.region; $('regVal').textContent = REG.r; body.innerHTML = regHTML(); toast('Регион: ' + REG.r); return; }
     const sw = e.target.closest('[data-sw]');
     if (sw && mode === 'security' && sw.dataset.sw === 'pass') {
       const L = window.hkLock; if (!L) return; const was = L.has();
@@ -799,30 +774,24 @@
   document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
 })();
 
-/* ---------- меню «Ещё» у постов и отзывов ---------- */
+/* ---------- меню «Ещё» у врача в списке врачей медцентра ---------- */
 (() => {
-  const ACTS = {
-    post: [['link', 'Скопировать ссылку', 'Ссылка скопирована'], ['share', 'Поделиться', null], ['hide', 'Скрыть публикацию', 'Публикация скрыта'], ['report', 'Пожаловаться', 'Жалоба отправлена, спасибо']],
-    review: [['copy', 'Скопировать текст', 'Текст скопирован'], ['report', 'Пожаловаться', 'Жалоба отправлена, спасибо']],
-  };
-  let ctx = null;
+  let uid = null, name = '';
   document.addEventListener('click', e => {
-    const m = e.target.closest('.more'); if (!m) return;
+    const m = e.target.closest('.cdoc .more'); if (!m) return;
     e.stopImmediatePropagation(); e.preventDefault();
-    const post = m.closest('.post'), review = m.closest('.review');
-    const kind = post ? 'post' : 'review';
-    ctx = { kind, el: post || review };
-    openSheet('Действия', `<div class="st-list">${ACTS[kind].map(([k, t]) => `<button class="st-row" data-more-act="${k}"><div><b>${t}</b></div></button>`).join('')}</div>`, 'more');
+    const d = DOCS[+m.closest('.cdoc').querySelector('[data-doc]').dataset.doc];
+    uid = d && d.uid; if (!uid) return; name = d.full;
+    openSheet('Действия', '<div class="st-list"><button class="st-row" data-doc-report><div><b>Пожаловаться</b></div></button></div>', 'more');
   }, true);
-  document.addEventListener('click', e => {
-    const b = e.target.closest('[data-more-act]'); if (!b || !ctx) return;
-    const k = b.dataset.moreAct, el = ctx.el;
-    document.getElementById('shClose').click();
-    if (k === 'hide') { el.style.transition = 'opacity .3s'; el.style.opacity = 0; setTimeout(() => { el.style.display = 'none'; }, 300); }
-    if (k === 'link' && navigator.clipboard) navigator.clipboard.writeText(location.href).catch(() => {});
-    if (k === 'copy' && navigator.clipboard) navigator.clipboard.writeText((el.querySelector('p') || el).textContent.trim()).catch(() => {});
-    if (k === 'share') { const d = { title: 'HealKap', url: location.href }; if (navigator.share) navigator.share(d).catch(() => {}); else toast('Ссылка скопирована'); return; }
-    toast(ACTS[ctx.kind].find(a => a[0] === k)[2]);
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-doc-report]'); if (!b || !uid) return;
+    const say = t => { b.querySelector('b').textContent = t; };
+    if (!window.HK_UID) { toast('Войдите в аккаунт, чтобы пожаловаться'); return; }
+    if (b.dataset.armed !== '1') { b.dataset.armed = '1'; say('Отправить жалобу модератору?'); return; }
+    b.disabled = true;
+    const r = await hkJson('POST', '/app/complaints', { targetType: 'profile', targetId: uid, text: `Жалоба на врача: ${name}` }).catch(() => null);
+    if (r && r.ok) say('Жалоба отправлена модератору'); else { b.disabled = false; toast('Не удалось отправить жалобу'); }
   });
 })();
 

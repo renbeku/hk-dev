@@ -25,7 +25,7 @@ import catalog from './routes/catalog.js';
 import { registerMetrics } from './metrics.js';
 import hkCalls from './routes/hk-calls.js';
 import hkSocial from './routes/hk-social.js';
-import chats from './routes/chats.js';
+import chats, { purgeUnsentMedia } from './routes/chats.js';
 import e2ee from './routes/e2ee.js';
 import myDocs from './routes/my-docs.js';
 import diplomas from './routes/diplomas.js';
@@ -171,12 +171,13 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   await app.register(ownerNotes, { prefix: '/api/panel' });
   await app.register(ownerMail, { prefix: '/api/panel' });
 
-  // Раз в час стираем аккаунты, у которых прошло 30 дней после удаления, документы к отзывам старше 24 месяцев и неиспользованные вложения HealKap (и один раз вскоре после запуска).
+  // Раз в час стираем аккаунты, у которых прошло 30 дней после удаления, документы к отзывам старше 24 месяцев неиспользованные вложения HealKap и неотправленные файлы переписки (и один раз вскоре после запуска).
   if (cfg.purgeJob !== false) {
     const run = async () => {
       await purgeExpired(app).catch((e) => app.log.error({ err: e.message }, 'purge job'));
       await purgeOldReviewDocs(app.db).catch((e) => app.log.error({ err: e.message }, 'review docs purge'));
       await purgeUnusedHkMedia(app.db).catch((e) => app.log.error({ err: e.message }, 'hk media purge'));
+      await purgeUnsentMedia(app.db).catch((e) => app.log.error({ err: e.message }, 'chat media purge'));
     };
     let first, timer;
     app.addHook('onReady', async () => { first = setTimeout(run, 60e3); timer = setInterval(run, 3600e3); first.unref(); timer.unref(); });
