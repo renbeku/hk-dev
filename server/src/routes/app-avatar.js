@@ -11,6 +11,11 @@ export const AVATAR_URL = (u) => `coalesce(
   (SELECT '/api/app/profile-media/' || pm.id FROM profile_media pm WHERE pm.profile_id = ${u}.id AND pm.kind = 'avatar' ORDER BY pm.pos, pm.created_at LIMIT 1),
   (SELECT '/api/app/user-avatar/' || ua.user_id || '?v=' || extract(epoch FROM ua.updated_at)::bigint FROM user_avatars ua WHERE ua.user_id = ${u}.id))`;
 
+/** SQL: то же фото для панели (маршрут /accounts/:id/photo, право «accounts»); v меняется вместе с фото, поэтому кэш не показывает прежнее. */
+export const PANEL_PHOTO = (u) => `coalesce(
+  (SELECT '/accounts/' || ${u}.id || '/photo?v=' || pm.id FROM profile_media pm WHERE pm.profile_id = ${u}.id AND pm.kind = 'avatar' ORDER BY pm.pos, pm.created_at LIMIT 1),
+  (SELECT '/accounts/' || ${u}.id || '/photo?v=' || (extract(epoch FROM ua.updated_at) * 1000)::bigint FROM user_avatars ua WHERE ua.user_id = ${u}.id))`;
+
 export default async function (app) {
   const { db } = app;
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: MAX + 1024 }, (req, body, done) => done(null, body));

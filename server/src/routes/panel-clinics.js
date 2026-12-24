@@ -4,6 +4,7 @@ import { hmac, encrypt, sealServer } from '../crypto.js';
 import { audit, tx, HttpError, maskEmail, personSearch, validateReason, PHONE_PATTERN } from '../lib.js';
 import { OPEN_STATUS, clinicAudit } from '../clinic.js';
 import { TZ } from './schedule.js';
+import { PANEL_PHOTO } from './app-avatar.js';
 import { issueKey, revokeKeys } from '../clinic-keys.js';
 import { MEMBERS, clinicNumber, contactFields, cutAccess, listDevices, memberOut, saveContacts, setDevice } from './clinic.js';
 
@@ -50,7 +51,7 @@ export default async function (app) {
   app.get('/', { ...staff(), schema: { querystring: obj({ q: { type: 'string', maxLength: 80 } }) } }, async (req) => {
     const ps = personSearch(cfg.hmacKey, req.query.q, 'u', 1);
     return (await db.query(
-      `SELECT u.id, u.display_name AS name, u.city, c.number, c.status, u.status AS account,
+      `SELECT u.id, u.display_name AS name, u.city, c.number, c.status, u.status AS account, ${PANEL_PHOTO('u')} AS photo,
               (SELECT count(*)::int FROM clinic_members m WHERE m.clinic_id = u.id AND m.status = 'active') AS members,
               (SELECT count(*)::int FROM clinic_members m WHERE m.clinic_id = u.id AND m.status = 'invited') AS waiting
          FROM users u LEFT JOIN clinics c ON c.user_id = u.id
