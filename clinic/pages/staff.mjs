@@ -1,6 +1,6 @@
 // Сотрудники и наборы прав. Раздел владельца.
 import { $, $$, api, confirmDialog, dialog, draw, empty, get, html, loading, post, putJson, run, tag, toast, when } from '../core.mjs';
-import { ADMIN_DEFAULT, PERM, ROLE, permBoxes, readPerms } from '../perms.mjs';
+import { ADMIN_DEFAULT, PERM, permBoxes, positionOf, readPerms, roleOf } from '../perms.mjs';
 import { afterCut } from '../secure.mjs';
 import { tr } from '../i18n.mjs';
 
@@ -13,11 +13,10 @@ export default async function (el, { alive, go, arg }) {
   let members = [], roles = [], branches = [];
   const load = async () => { const [m, r, b] = await Promise.all([get('/app/clinic/members'), get('/app/clinic/roles'), get('/app/clinic/branches')]); if (alive()) { members = m; roles = r; branches = b; render(); } };
   const done = async (text) => { toast(text); await load(); };
-  const roleOf = (m) => m.roleName || ROLE[m.role];
   const branchNames = (m) => (m.role === 'owner' || !m.branchIds.length ? tr('Все') : branches.filter((b) => m.branchIds.includes(b.id)).map((b) => b.name).join(', '));
   function render() {
     const work = members.filter((m) => m.status !== 'dismissed'), gone = members.filter((m) => m.status === 'dismissed');
-    const row = (m) => html`<li><button data-open data-m="${m.id}"><span class="ava">${m.name.slice(0, 1).toUpperCase()}</span><div><b>${m.name}</b><small>${[roleOf(m), m.position !== roleOf(m) && m.position, m.accessUntil && tr('доступ до ') + day(m.accessUntil)].filter(Boolean).join(', ')}</small></div>${tag(...status(m))}</button></li>`;
+    const row = (m) => html`<li><button data-open data-m="${m.id}"><span class="ava">${m.name.slice(0, 1).toUpperCase()}</span><div><b>${m.name}</b><small>${[roleOf(m), positionOf(m), m.accessUntil && tr('доступ до ') + day(m.accessUntil)].filter(Boolean).join(', ')}</small></div>${tag(...status(m))}</button></li>`;
     draw(el, html`<header class="head"><div><h1>Сотрудники</h1><p class="muted">У каждого свой вход, свои права и своя история действий</p></div><button class="btn primary" data-new>Добавить сотрудника</button></header>
       <section class="card"><ul class="rows">${work.map(row)}</ul></section>
       <section class="card"><div class="split"><h2>Наборы прав</h2><button class="btn small" data-newrole>Создать набор</button></div>${roles.length ? html`<ul class="rows">${roles.map((r) => html`<li><button data-open data-r="${r.id}"><div><b>${r.name}</b><small>${r.permissions.map((p) => PERM[p]).join(', ') || tr('Без прав')}</small></div>${tag(tr('Назначен: ') + r.members)}</button></li>`)}</ul>` : empty(tr('Например: «Регистратор» или «Менеджер». Набор можно назначить нескольким сотрудникам'))}</section>
@@ -42,7 +41,7 @@ export default async function (el, { alive, go, arg }) {
   }
   function open(m) {
     const act = (a, text) => async () => { await post(`/app/clinic/members/${m.id}/${a}`); await done(text); };
-    dialog(m.name, html`<dl><dt>Роль</dt><dd>${roleOf(m)}</dd>${m.position && html`<dt>Должность</dt><dd>${m.position}</dd>`}${m.phone && html`<dt>Телефон</dt><dd>${m.phone}</dd>`}${m.email && html`<dt>Почта</dt><dd>${m.email}</dd>`}${m.startedOn && html`<dt>Работает с</dt><dd>${day(m.startedOn)}</dd>`}<dt>Был в кабинете</dt><dd>${m.lastSeenAt ? when(m.lastSeenAt) : tr('Ещё не входил')}</dd>${branches.length > 1 && html`<dt>Филиалы</dt><dd>${branchNames(m)}</dd>`}<dt>Права</dt><dd>${m.role === 'owner' ? tr('Все') : m.permissions.map((p) => PERM[p]).join(', ') || tr('Нет')}</dd></dl>
+    dialog(m.name, html`<dl><dt>Роль</dt><dd>${roleOf(m)}</dd>${positionOf(m) && html`<dt>Должность</dt><dd>${m.position}</dd>`}${m.phone && html`<dt>Телефон</dt><dd>${m.phone}</dd>`}${m.email && html`<dt>Почта</dt><dd>${m.email}</dd>`}${m.startedOn && html`<dt>Работает с</dt><dd>${day(m.startedOn)}</dd>`}<dt>Был в кабинете</dt><dd>${m.lastSeenAt ? when(m.lastSeenAt) : tr('Ещё не входил')}</dd>${branches.length > 1 && html`<dt>Филиалы</dt><dd>${branchNames(m)}</dd>`}<dt>Права</dt><dd>${m.role === 'owner' ? tr('Все') : m.permissions.map((p) => PERM[p]).join(', ') || tr('Нет')}</dd></dl>
       ${m.role === 'owner' ? html`<p class="muted small">Права владельца передаёт HealKap после проверки личности.</p><div class="actions"><button type="button" class="btn" data-k="log">История действий</button></div>` : html`<div class="actions"><button type="button" class="btn primary" data-k="edit">Изменить</button><button type="button" class="btn" data-k="log">История действий</button></div>
       <div class="actions"><button type="button" class="btn" data-k="${m.status === 'suspended' ? 'restore' : 'suspend'}">${m.status === 'suspended' ? tr('Вернуть доступ') : tr('Приостановить')}</button><button type="button" class="btn danger" data-k="dismiss">Уволить</button></div>`}`, {
       onClick: (b, close) => {

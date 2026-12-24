@@ -323,10 +323,10 @@ html.kbopen,body{overscroll-behavior:none}
 .sh-form button:disabled{background:rgba(255,255,255,.1)}
 
 /* профиль врача: запись, звонок, сообщение — одной высоты 2.8125rem */
-[data-action="book"].pill,[data-action="call-profile"],[data-action="chat-profile"]{height:2.8125rem!important;min-height:2.8125rem}
-[data-action="call-profile"],[data-action="chat-profile"]{width:2.8125rem!important;min-width:2.8125rem;padding:0;border-radius:50%!important;flex:0 0 2.8125rem}
+[data-action="book"].pill,[data-action="call-profile"]:not(.row),[data-action="chat-profile"]{height:2.8125rem!important;min-height:2.8125rem}
+[data-action="call-profile"]:not(.row),[data-action="chat-profile"]{width:2.8125rem!important;min-width:2.8125rem;padding:0;border-radius:50%!important;flex:0 0 2.8125rem}
 [data-action="book"].pill{flex:1;border-radius:34.6875rem;padding:0 1.125rem}
-[data-action="call-profile"] svg,[data-action="chat-profile"] svg{width:1.4375rem;height:1.4375rem}
+[data-action="call-profile"]:not(.row) svg,[data-action="chat-profile"] svg{width:1.4375rem;height:1.4375rem}
 
 /* дни записи: круглые кнопки */
 .bk-day{flex:0 0 58PX;width:58PX;height:58PX;border-radius:50%;gap:1PX}
@@ -2326,3 +2326,12 @@ html:not(.can-post) .post-only{display:none!important}
 .pt-none{text-align:center;padding:40PX 22PX}
 .pt-none b{display:block;font-size:17PX;line-height:22PX}
 .pt-none small{display:block;margin-top:6PX;font-size:14PX;line-height:20PX;color:rgba(255,255,255,.8)}
+/* Строки дипломов растут по тексту: длинное название и причина отказа не наезжают на соседний блок */
+html:not(#_x1):not(#_x2) :is(#screen-diplomas,#screen-education) .row.frost{height:auto;min-height:72PX;padding-top:12PX;padding-bottom:12PX}
+html:not(#_x1):not(#_x2) .dipl-row .row-text :is(b,small){white-space:normal;overflow:visible;overflow-wrap:anywhere;-webkit-line-clamp:none}
+/* Контакты и образование на странице: адрес и место учёбы целиком, стрелка всегда у правого края */
+html:not(#_x1):not(#_x2) .p-grp>.row{height:auto;min-height:4rem;padding-top:0.625rem;padding-bottom:0.625rem}
+html:not(#_x1):not(#_x2) .p-grp>.row .row-text{flex:1;min-width:0}
+html:not(#_x1):not(#_x2) .p-grp>.row .row-text :is(b,small){white-space:normal;overflow:visible;overflow-wrap:anywhere}
+/* Длинный заголовок шторки в две строки */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5):not(#_x1) .sh-head>b{white-space:normal;text-wrap:balance}

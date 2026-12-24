@@ -466,7 +466,7 @@
       if (exp && !/^\d{1,2}$/.test(exp)) return regErr('Стаж: число лет', F.elements.experience);
     }
     if (!v('city')) return regErr('Выберите город', F.elements.city);
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v('email'))) return regErr('Укажите корректный email', F.elements.email);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v('email'))) return regErr('Укажите корректную почту', F.elements.email);
     if (!$('auAgree').checked) return regErr('Нужно согласие на обработку персональных данных');
     if (!$('auCap').value.trim()) return regErr('Введите символы с картинки', $('auCap'));
     const a = { last: v('last'), first: v('first'), mid: v('mid'), birth: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, sex, country: 'Армения', city: v('city'), email: v('email') };
@@ -480,7 +480,7 @@
     finally { regBusy = false; $('auReg').disabled = false; }
     if (r.status === 200 && r.json.pending) {
       F.elements.pw.value = F.elements.pw2.value = ''; newCaptcha();
-      $('auWaitSub').textContent = 'Заявка врача передана модератору HealKap. После проверки вы сможете войти с логином «' + body.login + '» и своим паролем. Модератор может позвонить по указанному номеру.';
+      $('auWaitSub').textContent = 'Заявка врача передана модератору HealKap. После проверки вы сможете войти с логином «' + body.login + '» и своим паролем.';
       hap('success'); go('wait'); return;
     }
     if (r.status !== 200 || !r.json.me) {
@@ -489,7 +489,7 @@
       if (e === 'captcha_failed' || e === 'captcha_required') return regErr('Неверные символы с картинки. Введите символы с новой картинки', $('auCap'));
       if (e === 'login_reserved') { nickState('taken'); return regErr('Это служебное слово, выберите другой логин', F.elements.login); }
       if (e === 'login_taken') { nickState('taken'); return regErr('Этот логин уже занят', F.elements.login); }
-      if (e === 'email_taken') return regErr('Этот email уже зарегистрирован', F.elements.email);
+      if (e === 'email_taken') return regErr('Эта почта уже зарегистрирована', F.elements.email);
       if (e === 'bad_birth') return regErr('Проверьте дату рождения');
       if (e === 'bad_birth_doctor') return regErr('Врач может зарегистрироваться только с 18 лет');
       if (e === 'registration_disabled') return regErr('Регистрация временно закрыта');
@@ -586,7 +586,7 @@
     if (k && LOCK.val.length < 6) { LOCK.val += k.dataset.k; dots(); if (LOCK.val.length === 6) setTimeout(submit, 120); return; }
     if (e.target.closest('#lkDel')) { LOCK.val = LOCK.val.slice(0, -1); dots(); }
     if (e.target.closest('#lkFace') && LOCK.mode === 'unlock') tryFace();
-    if (e.target.closest('#lkForgot') && confirm('Выйти из аккаунта? Войти можно будет заново по номеру телефона.')) window.hkLogout();
+    if (e.target.closest('#lkForgot') && confirm((window.HK_T || String)('Выйти из аккаунта? Войти можно будет заново по логину и паролю.'))) window.hkLogout();
     if (e.target.closest('#lkCancel')) { LOCK.hide(); LOCK.done = null; window.dispatchEvent(new Event('hk-lock-cancel')); }
   });
   lk.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });

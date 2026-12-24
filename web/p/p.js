@@ -103,7 +103,7 @@ function render(d) {
       <div class="avatar-xl" id="pAvatar">${ava(d.name, d.avatar, org, plan)}</div>
       <h2 class="profile-name"><span>${esc(d.name)}</span>${tickOf(d) ? ` <svg class="tick" role="img" aria-label="${tickOf(d)[1]}"><use href="#b-${tickOf(d)[0]}"/></svg>` : ''}</h2>
       <p class="profile-nick">@${esc(d.nick)}</p>
-      <p class="profile-sub">${esc(sub)}, рейтинг ${d.rating != null ? `<em class="rate">${d.rating} ${icon('star')}</em>` : '<em class="rate none">пока нет</em>'}</p>
+      <p class="profile-sub">${esc(sub)}, ${d.rating != null ? `рейтинг <em class="rate">${d.rating} ${icon('star')}</em>` : '<em class="rate none">рейтинга пока нет</em>'}</p>
     </div>
     <div class="actions">
       <a class="pill glass primary" data-action="book" href="${APP}">Запись на приём</a>

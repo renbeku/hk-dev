@@ -27,7 +27,7 @@ const myDoc = () => DOCS.find(d => d.uid && (d.me || (window.HK_UID && d.uid ===
 const phoneOf = d => d.phone || '';
 // Строка рейтинга отдельно от специальности: звезда и оценка золотом, число отзывов — серым.
 const rateLine = d => d.reviews ? `<em class="rate">${icon('star')} ${Number(d.rating).toFixed(1)}</em> <span class="rate-n">· ${d.reviews.toLocaleString('en-US')} ${revWord(d.reviews)}</span>` : '<span class="rate-none">Рейтинга пока нет</span>';
-const rate = d => d.reviews ? `<em class="rate">${d.rating} ${icon('star')}</em>` : 'пока нет';
+const rate = d => d.reviews ? `рейтинг <em class="rate">${d.rating} ${icon('star')}</em>` : 'рейтинга пока нет';
 const personAva = p => p.img ? `<img src="${A + p.img}" alt="${p.n}" loading="lazy">` : `<span class="ini" style="--h:${p.h}">${p.n.split(' ').map(w => w[0]).join('')}</span>`;
 const CLINIC = null;
 /* данные пациента, общие для кабинета и мессенджера */
@@ -184,7 +184,7 @@ function renderStories() {
   $id('stories').innerHTML = DOCS.filter(d => planW(d) > 0).sort((x, y) => planW(y) - planW(x) || x.id - y.id).map(d => `
   <button class="story glass" data-action="profile" data-doc="${d.id}">
     <span class="s-ava">${avaHTML(d)}</span>
-    <span><b>${d.org ? d.full : d.short}</b><small>${d.org ? `${d.spec}${d.city ? `<br>г. ${d.city}` : ''}` : `${d.spec}${d.exp ? `<br>стаж ${d.exp} ${yrs(d.exp)}` : ''}`}<br>рейтинг ${rate(d)}</small></span>
+    <span><b>${d.org ? d.full : d.short}</b><small>${d.org ? `${d.spec}${d.city ? `<br>г. ${d.city}` : ''}` : `${d.spec}${d.exp ? `<br>стаж ${d.exp} ${yrs(d.exp)}` : ''}`}<br>${rate(d)}</small></span>
   </button>`).join('');
   const ch = $id('chips'); if (ch) ch.innerHTML = $id('stories').innerHTML;
 }
@@ -369,7 +369,7 @@ let curDoc = null, staffQ = '', staffSpec = '';
 const pStack = [];
 function renderStaff() {
   const list = ((curDoc && curDoc.org ? curDoc : CLINIC)?.staff || []).map(i => DOCS[i]).filter(Boolean).filter(d => (!staffSpec || hasSpec(d, staffSpec)) && (!staffQ || `${d.full} ${specsOf(d).join(" ")}`.toLowerCase().includes(staffQ)));
-  $id('staffCount').textContent = list.length;
+  $id('staffCount').textContent = 'Врачей: ' + list.length;
   $id('staffList').innerHTML = list.length ? list.map((d, i) => `
     <article class="review cdoc glass">
       <div class="review-head" data-action="profile" data-doc="${d.id}">
@@ -467,7 +467,7 @@ function fillProfile(d) {
       psec('О нас', `<p class="desc p-desc frost">${d.id === 10 && !d.uid ? ORG_DESC : orgDesc(d)}</p>`) +
       (cRows.length ? psec('Контакты', pgrp(cRows)) : '') +
       `<div class="org-docs frost">
-        <b>Врачи клиники «${d.short}»</b><small>Врачей: <em id="staffCount"></em></small>
+        <b>Врачи медцентра</b><small id="staffCount"></small>
         <label class="field glass"><input id="staffSearch" type="search" placeholder="Поиск" autocomplete="off" aria-label="Поиск врача">${icon('search')}</label>
         <label class="field glass"><select id="staffSpec" class="empty-val" aria-label="Специальность"><option value="">Специальность</option>${sp.map(s => `<option>${s}</option>`).join('')}</select>${icon('chevd')}</label>
       </div>
