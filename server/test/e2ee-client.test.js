@@ -183,3 +183,62 @@ test('предел устройств: лишнее знает об этом, а
   const m = await send('D', 'P', 'на новое устройство');
   assert.equal((await e.open(chat, m, U.D.id, id())).p.body, 'на новое устройство');
 });
+
+const post = async (from, to, body) => {
+  const enc = await send(from, to, body), r = await U[from].c.post(`/api/app/chats/${chat}/messages`, { type: 'text', enc });
+  assert.equal(r.status, 200, JSON.stringify(r.json)); return r.json.id;
+};
+const join = async (name, from) => {
+  const e = await phone(name, undefined, 'restore'), L = await e.requestLink(), [l] = await from.pendingLinks();
+  await from.approveLink(l); assert.equal(await L.done, true); return e;
+};
+
+test('новое устройство получает и ещё не открытые сообщения; собеседник не видит ни «прочитано», ни «доставлено»', async () => {
+  const pk = await U.P.e.peerKey(U.D.id, true); if (pk.changed) await U.P.e.trustPeer(U.D.id, pk.key);
+  const ids = []; for (let i = 0; i < 45; i++) ids.push(await post('P', 'D', 'письмо ' + i));
+  const steps = [];
+  assert.deepEqual({ ...await U.D.e.gather((n, all) => steps.push([n, all])) }, { failed: 0, pending: 0 });
+  assert.deepEqual(steps, [[40, 45], [45, 45]]);
+  const marks = (await db.query('SELECT count(*)::int AS n FROM chat_messages WHERE id = ANY($1) AND (read_at IS NOT NULL OR delivered_at IS NOT NULL)', [ids])).rows[0].n;
+  assert.equal(marks, 0);
+  const fresh = await join('D', U.D.e);
+  for (const i of [0, 39, 44]) assert.equal((await fresh.cached(ids[i])).p.body, 'письмо ' + i);
+  assert.equal((await fresh.cached(ids[0])).f, U.P.id, 'отправитель известен и там');
+  const more = await post('P', 'D', 'после подключения'); steps.length = 0;
+  await U.D.e.gather((n, all) => steps.push([n, all]));
+  assert.deepEqual(steps, [[1, 1]], 'второй раз загружается только новое');
+  assert.equal((await U.D.e.cached(more)).p.body, 'после подключения');
+});
+
+test('не открытые сообщения: обрыв связи и неподтверждённый ключ посчитаны и берутся в следующий раз', async () => {
+  const mid = await post('P', 'D', 'при плохой связи'), req = U.D.c.req;
+  U.D.c.req = function (m, url, ...a) { if (m === 'POST' && url.endsWith('/unread')) throw new TypeError('fetch failed'); return req.call(this, m, url, ...a); };
+  assert.deepEqual({ ...await U.D.e.gather() }, { failed: 1, pending: 0 });
+  U.D.c.req = req;
+  const again = await phone('D', U.D.e.disk); assert.equal(await again.cached(mid), null);
+  assert.deepEqual({ ...await again.gather() }, { failed: 0, pending: 0 });
+  assert.equal((await again.cached(mid)).p.body, 'при плохой связи');
+  U.D.e = again;
+  await U.P.e.resetKey(); const wait = await post('P', 'D', 'новым ключом');
+  assert.deepEqual({ ...await again.gather() }, { failed: 0, pending: 1 });
+  await again.trustPeer(U.P.id, (await again.peerKey(U.P.id, true)).key);
+  assert.deepEqual({ ...await again.gather() }, { failed: 0, pending: 0 });
+  assert.equal((await again.cached(wait)).p.body, 'новым ключом');
+});
+
+test('код восстановления: в копию попадают и ещё не открытые сообщения', async () => {
+  const mid = await post('P', 'D', 'не открыто до потери телефона');
+  await U.D.e.gather(); const code1 = await U.D.e.makeBackup();
+  for (let i = 0; i < 40 && !(await db.query('SELECT 1 FROM e2ee_history WHERE message_id = $1', [mid])).rowCount; i++) await new Promise((r) => setTimeout(r, 250));
+  const e = await phone('D', undefined, 'restore'); await e.restoreWithCode(code1); await e.histFetch(chat);
+  assert.equal((await e.cached(mid)).p.body, 'не открыто до потери телефона');
+});
+
+test('не открытые сообщения: только свои и только со своего устройства', async () => {
+  const dev = (await db.query('SELECT id FROM e2ee_devices WHERE user_id = $1 AND revoked_at IS NULL LIMIT 1', [U.D.id])).rows[0].id;
+  const m = (await db.query('SELECT id FROM chat_messages WHERE enc IS NOT NULL LIMIT 1')).rows[0].id;
+  assert.equal((await U.P.c.get('/api/app/e2ee/unread?device=' + dev)).status, 404);
+  const x = new Client(app); await x.post('/api/app/auth/sms/verify', { phone: '+37499700009', code: '123456', role: 'patient' });
+  assert.deepEqual((await x.post('/api/app/e2ee/unread', { ids: [m] })).json, []);
+  assert.equal((await new Client(app).get('/api/app/e2ee/unread?device=' + dev)).status, 401);
+});

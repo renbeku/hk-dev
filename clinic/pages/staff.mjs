@@ -1,7 +1,7 @@
 // Сотрудники и наборы прав. Раздел владельца.
 import { $, $$, api, confirmDialog, dialog, draw, empty, get, getBranches, html, loading, post, putJson, run, tag, toast, when } from '../core.mjs';
 import { ADMIN_DEFAULT, PERM, permBoxes, positionOf, readPerms, roleOf } from '../perms.mjs';
-import { afterCut } from '../secure.mjs';
+import { afterCut, codeLost } from '../secure.mjs';
 import { tr } from '../i18n.mjs';
 
 const ST = { active: [tr('Работает'), 'green'], suspended: [tr('Приостановлен'), 'red'], dismissed: [tr('Уволен'), ''] };
@@ -25,14 +25,14 @@ export default async function (el, { alive, go, arg }) {
   /** Право на переписку забирают: заранее сказать, что ключ сменится и понадобится новый код. had: право было. */
   const lost = (had, d) => had && !readPerms(d).includes('chats');
   const warnKey = (had, d) => { const f = $('form', d); f.onchange = () => { const n = $('[data-warn]', d), was = n.hidden; n.hidden = !lost(had, d); if (was && !n.hidden) n.scrollIntoView({ block: 'center' }); }; };   // иначе её закрывают кнопки внизу окна
-  const cutNote = html`<p class="muted" data-warn hidden>Без права «Переписка» ключ переписки медцентра сменится. Прежний код восстановления перестанет действовать, понадобится создать новый.</p>`;
+  const cutNote = () => html`<p class="muted" data-warn hidden>Без права «Переписка» ключ переписки медцентра сменится.${codeLost()}</p>`;
   function form(m) {
     const kind = m ? (m.roleId || m.role) : 'admin';
     const dlg = dialog(m ? m.name : tr('Новый сотрудник'), html`<label>ФИО<input name="name" minlength="2" maxlength="120" value="${m?.name || ''}" required></label>
       <div class="two"><label>Должность<input name="position" maxlength="80" value="${m?.position || ''}"></label><label>Роль<select name="kind"><option value="admin" ${kind === 'admin' ? 'selected' : ''}>Администратор</option>${roles.map((r) => html`<option value="${r.id}" ${kind === r.id ? 'selected' : ''}>${r.name}</option>`)}<option value="custom" ${kind === 'custom' ? 'selected' : ''}>Свои права</option></select></label>
       <label>Телефон<input name="phone" type="tel" maxlength="20" placeholder="+37477123456" value="${m?.phone || ''}"></label><label>Почта<input name="email" type="email" maxlength="120" value="${m?.email || ''}"></label>
       <label>Начало работы<input name="startedOn" type="date" value="${m?.startedOn || ''}"></label><label>Доступ до, если временный<input name="accessUntil" type="date" value="${m?.accessUntil || ''}"></label></div>
-      ${branches.length > 1 && html`<fieldset class="perms"><legend>Филиалы. Если не выбрать ни одного, доступны все</legend>${branches.map((b) => html`<label class="check"><input type="checkbox" name="branch" value="${b.id}" ${m?.branchIds.includes(b.id) ? 'checked' : ''}><span>${b.name}</span></label>`)}</fieldset>`}<div id="perms">${permBoxes(m ? m.permissions : ADMIN_DEFAULT)}</div>${cutNote}${!m && html`<p class="muted small">После сохранения HealKap выдаст сотруднику одноразовый ключ подключения.</p>`}
+      ${branches.length > 1 && html`<fieldset class="perms"><legend>Филиалы. Если не выбрать ни одного, доступны все</legend>${branches.map((b) => html`<label class="check"><input type="checkbox" name="branch" value="${b.id}" ${m?.branchIds.includes(b.id) ? 'checked' : ''}><span>${b.name}</span></label>`)}</fieldset>`}<div id="perms">${permBoxes(m ? m.permissions : ADMIN_DEFAULT)}</div>${cutNote()}${!m && html`<p class="muted small">После сохранения HealKap выдаст сотруднику одноразовый ключ подключения.</p>`}
       <div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn primary" data-k="save">Сохранить</button></div>`, {
       onClick: (b, close, d) => run(b, async () => {
         const f = $('form', d); if (!f.reportValidity()) return;
@@ -55,13 +55,13 @@ export default async function (el, { alive, go, arg }) {
         if (k === 'edit') form(m);
         if (k === 'log') { close(); go('history', m.id); }
         if (k === 'restore') run(b, async () => { await act('restore', tr('Доступ возвращён'))(); close(); });
-        if (k === 'suspend') confirmDialog(tr('Приостановить доступ?'), m.permissions.includes('chats') ? tr`${m.name}: все сеансы завершатся, ключ переписки сменится, и понадобится новый код восстановления. Доступ можно вернуть, переписку нужно будет открыть заново.` : tr`${m.name}: все сеансы завершатся. Доступ можно вернуть.`, tr('Приостановить'), async () => { await act('suspend', tr('Доступ приостановлен'))(); setTimeout(afterCut, 300); });
+        if (k === 'suspend') confirmDialog(tr('Приостановить доступ?'), m.permissions.includes('chats') ? tr`${m.name}: все сеансы завершатся, ключ переписки сменится. Доступ можно вернуть, переписку нужно будет открыть заново.` + codeLost() : tr`${m.name}: все сеансы завершатся. Доступ можно вернуть.`, tr('Приостановить'), async () => { await act('suspend', tr('Доступ приостановлен'))(); setTimeout(afterCut, 300); });
         if (k === 'dismiss') confirmDialog(tr('Уволить сотрудника?'), tr`${m.name}: сеансы, ключи и устройства отключатся сразу и навсегда, ключ переписки сменится. История действий останется.`, tr('Уволить'), async () => { await act('dismiss', tr('Сотрудник уволен'))(); setTimeout(() => afterCut({ dismissed: true }), 300); });
       } });
   }
   function roleForm(r) {
     const dlg = dialog(r ? tr('Набор прав') : tr('Новый набор прав'), html`<label>Название<input name="name" minlength="2" maxlength="60" value="${r?.name || ''}" placeholder="Например: Регистратор" required></label>${permBoxes(r?.permissions || [])}
-      ${r?.members > 0 && html`<p class="muted small">Права всех, кому назначен этот набор, изменятся сразу.</p>`}${cutNote}<div class="actions">${r && html`<button type="button" class="btn" data-k="del">Удалить</button>`}<button type="button" class="btn primary" data-k="save">Сохранить</button></div>`, {
+      ${r?.members > 0 && html`<p class="muted small">Права всех, кому назначен этот набор, изменятся сразу.</p>`}${cutNote()}<div class="actions">${r && html`<button type="button" class="btn" data-k="del">Удалить</button>`}<button type="button" class="btn primary" data-k="save">Сохранить</button></div>`, {
       onClick: (b, close, d) => run(b, async () => {
         if (b.dataset.k === 'del') { await api('DELETE', '/app/clinic/roles/' + r.id); close(); return done(tr('Набор удалён')); }
         if (!$('form', d).reportValidity()) return;

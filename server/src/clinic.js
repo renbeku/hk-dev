@@ -48,7 +48,7 @@ const ROUTES = new Map(Object.entries({
   'GET /app/e2ee/keys/:id': ['chats'], 'POST /app/e2ee/link': ['chats'], 'GET /app/e2ee/link': ['chats'], 'POST /app/e2ee/link/:id': ['chats', 'e2ee.link'],
   'GET /app/e2ee/link/:id': ['chats'], 'DELETE /app/e2ee/link/:id': ['chats'], 'PUT /app/e2ee/link/:id/part/:seq': ['chats'], 'GET /app/e2ee/link/:id/part/:seq': ['chats'],
   'POST /app/e2ee/devices': ['chats'], 'GET /app/e2ee/devices/:uid': ['chats'], 'PUT /app/e2ee/devices/:id/prekeys': ['chats'], 'POST /app/e2ee/devices/:id/claim': ['chats'],
-  'DELETE /app/e2ee/devices/:id': ['owner', 'e2ee.device'], 'PUT /app/e2ee/history': ['chats'], 'GET /app/e2ee/history': ['chats'],
+  'DELETE /app/e2ee/devices/:id': ['owner', 'e2ee.device'], 'PUT /app/e2ee/history': ['chats'], 'GET /app/e2ee/history': ['chats'], 'GET /app/e2ee/unread': ['chats'], 'POST /app/e2ee/unread': ['chats'],
 
   'GET /app/clinic/me': [null], 'POST /app/clinic/logout': [null], 'PUT /app/clinic/pin': [null, 'member.pin'], 'POST /app/clinic/pin/off': [null, 'member.pin_off'],
   'GET /app/clinic/devices': [null], 'PATCH /app/clinic/devices/:id': ['owner'], 'POST /app/clinic/devices/:id/:act': ['owner'], 'POST /app/clinic/devices/end-all': ['owner'],

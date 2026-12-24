@@ -496,6 +496,11 @@
       <h4 class="st-h">Нет доступа к прежним устройствам</h4>${k.ownerResets ? '<p class="e2-note">Новый ключ создаёт владелец медцентра в кабинете. Если он потерял ключ входа, напишите в HealKap: мы сбросим вход, и он подключится заново.</p>' : `<p class="e2-note">Создайте новый ключ: прежние сообщения на этом устройстве не откроются, новые будут работать. Собеседники увидят, что ключ сменился.</p>
       <button class="st-btn st-red" type="button" data-e2ee-act="reset">Создать новый ключ</button>`}`, 'e2ee');
   }
+  // Сохранить на устройстве ещё не открытые сообщения: другое устройство их уже не расшифрует. На кнопке видно, сколько готово.
+  async function e2Gather(b) {
+    const label = b.textContent;
+    try { return await E2.gather((n, all) => { b.textContent = n + ' / ' + all; }); } finally { b.textContent = label; }
+  }
   async function linkCheck() {
     if (E2.state() !== 'ready' || linkAsk) return;
     let list; try { list = await E2.pendingLinks(); } catch { return; }
@@ -505,7 +510,7 @@
     window.openSheet('Новое устройство', `<div class="e2-hero">${icon('devices')}<b>${esc(l.device || 'Устройство')}</b><small>просит открыть вашу переписку</small></div>
       <p class="e2-note">На новом устройстве должен быть этот код:</p><div class="e2-recovery">${l.code}</div>
       <p class="e2-note">Если вы сейчас не входили на другом устройстве или код другой, нажмите «Отклонить».</p>
-      <button class="st-btn st-blue" type="button" data-e2ee-act="approve">Открыть переписку</button>
+      <button class="st-btn st-blue" type="button" data-e2ee-act="approve">Открыть переписку</button><div id="e2Part"></div>
       <button class="st-btn" type="button" data-e2ee-act="decline">Отклонить</button>`, 'e2link');
   }
   document.addEventListener('click', async e => {
@@ -514,9 +519,9 @@
     const k = a.dataset.e2eeAct;
     try {
       if (k === 'backup') {
-        a.disabled = true; const code = await E2.makeBackup();
+        a.disabled = true; const g = await e2Gather(a).catch(() => null), code = await E2.makeBackup();   // в копию должно попасть и то, что ещё не открывали
         window.openSheet('Код восстановления', `<div class="e2-hero">${icon('lock')}<b>Сохраните этот код</b><small>Он показывается один раз. HealKap его не хранит и восстановить не сможет.</small></div>
-          <div class="e2-recovery" id="e2Rec">${code}</div><p class="e2-note">Запишите код или сохраните в менеджере паролей. С ним переписка откроется на новом телефоне. Прежний код больше не действует.</p>
+          <div class="e2-recovery" id="e2Rec">${code}</div><p class="e2-note">Запишите код или сохраните в менеджере паролей. С ним переписка откроется на новом телефоне. Прежний код больше не действует.</p>${!g || g.failed + g.pending ? '<p class="e2-note">Часть новых сообщений ещё не загрузилась. Откройте их на этом устройстве, и они добавятся в копию.</p>' : ''}
           <button class="st-btn st-blue" type="button" data-e2ee-act="copy">Скопировать</button>`, 'e2ee');
       }
       if (k === 'revoke') {
@@ -535,7 +540,15 @@
         if (!resetArm) { resetArm = true; a.textContent = 'Точно создать новый ключ?'; return; }
         a.disabled = true; await E2.resetKey(); $('shClose').click(); toast('Новый ключ создан'); afterKey();
       }
-      if (k === 'approve' && linkAsk) { a.disabled = true; await E2.approveLink(linkAsk); linkAsk = null; $('shClose').click(); toast('Переписка открыта на новом устройстве'); }
+      if (k === 'approve' && linkAsk) {
+        a.disabled = true;
+        const l = linkAsk, g = a.dataset.force ? null : await e2Gather(a);
+        if (linkAsk !== l) return;   // окно закрыли, пока переписка готовилась
+        if (g && g.failed + g.pending) {   // решает человек
+          $('e2Part').innerHTML = `<p class="e2-note">Часть сообщений ещё не готова. На новом устройстве они не откроются.</p>${g.pending ? '<p class="e2-note">Есть сообщения, которые ждут, когда вы подтвердите новый ключ собеседника.</p>' : ''}<button class="st-btn" type="button" data-e2ee-act="approve" data-force="1">Открыть без них</button>`;
+          a.disabled = false; a.textContent = 'Повторить'; return;
+        }
+        await E2.approveLink(l); linkAsk = null; $('shClose').click(); toast('Переписка открыта на новом устройстве'); }
       if (k === 'trust' && trustAsk) {
         a.disabled = true; const t = trustAsk; await E2.trustPeer(t.peer, t.key); trustAsk = null; t.c.keyChanged = false; t.c.boxAt = 0;
         $('shClose').click(); toast('Новый ключ подтверждён'); afterKey();

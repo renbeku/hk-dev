@@ -9,6 +9,7 @@ const uuid = { type: 'string', format: 'uuid' };
 const B64 = '^[A-Za-z0-9+/=_-]+$';
 const pubKey = { type: 'string', minLength: 40, maxLength: 200, pattern: B64 };
 const LINK_TTL = "interval '15 minutes'";
+const UNREAD_MAX = 5000;
 
 // Устройство одной строкой по User-Agent: показывается на подключённом телефоне в вопросе «Открыть переписку на новом устройстве?».
 const device = (ua = '') => {
@@ -238,6 +239,34 @@ export default async function (app) {
     const r = (await db.query('SELECT blob FROM e2ee_transfer WHERE link_id = $1 AND seq = $2', [req.params.id, req.params.seq])).rows[0];
     if (!r) throw new HttpError(404, 'not_found');
     return { blob: r.blob };
+  });
+
+  /* ---------- Ещё не открытые сообщения ----------
+     Сообщение зашифровано только для устройств, подключённых при отправке. Поэтому перед подключением нового устройства и созданием
+     кода восстановления это устройство открывает и сохраняет всё, что ему пришло. Отметки «прочитано» и «доставлено» здесь не ставятся. */
+  const MY_CHAT = `$1 IN (c.starter_id, c.pro_id) AND NOT (c.kind = 'peer' AND c.declined_at IS NOT NULL AND c.pro_id = $1)`;
+  app.get('/app/e2ee/unread', {
+    preHandler: auth(), config: { rateLimit: { max: 120, timeWindow: '1 minute' } },
+    schema: { querystring: { type: 'object', required: ['device'], additionalProperties: false, properties: { device: uuid, after: { type: 'string', format: 'date-time' } } } },
+  }, async (req) => {
+    const me = req.auth.user.id, { device: dev, after } = req.query;
+    // Две минуты запаса: сообщение, которое записывается прямо сейчас, получило время раньше, чем стало видно.
+    const d = (await db.query(`SELECT created_at, now() - interval '2 minutes' AS now FROM e2ee_devices WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL`, [dev, me])).rows[0];
+    if (!d) throw new HttpError(404, 'not_found');
+    const rows = (await db.query(
+      `SELECT m.id, m.created_at FROM chat_messages m JOIN chats c ON c.id = m.chat_id
+        WHERE ${MY_CHAT} AND m.created_at >= $2 AND m.enc IS NOT NULL AND strpos(m.enc, $3) > 0 ORDER BY m.created_at, m.id LIMIT ${UNREAD_MAX}`,
+      [me, after ? new Date(after) : d.created_at, dev])).rows;
+    return { items: rows.map((r) => ({ id: r.id, at: r.created_at })), more: rows.length === UNREAD_MAX, now: d.now };
+  });
+  app.post('/app/e2ee/unread', {
+    preHandler: auth(), config: { rateLimit: { max: 300, timeWindow: '1 minute' } },
+    schema: { body: { type: 'object', required: ['ids'], additionalProperties: false, properties: { ids: { type: 'array', minItems: 1, maxItems: 40, items: uuid } } } },
+  }, async (req) => {
+    const me = req.auth.user.id;
+    return (await db.query(
+      `SELECT m.id, m.chat_id AS chat, CASE WHEN c.starter_id = $1 THEN c.pro_id ELSE c.starter_id END AS peer, m.enc
+         FROM chat_messages m JOIN chats c ON c.id = m.chat_id WHERE ${MY_CHAT} AND m.id = ANY($2::uuid[]) AND m.enc IS NOT NULL ORDER BY m.created_at, m.id`, [me, req.body.ids])).rows;
   });
 
   /* ---------- Устройства и предварительные ключи (прямая секретность, как в Signal) ----------

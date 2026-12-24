@@ -5,6 +5,22 @@ import { tr } from './i18n.mjs';
 
 export const E2 = window.HKE2EE;
 
+/** Сохранить здесь ещё не открытые сообщения: новое устройство их уже не расшифрует. На кнопке видно, сколько готово. */
+async function gather(b) {
+  const label = b.textContent;
+  try { return await E2.gather((n, all) => { b.textContent = `${n} / ${all}`; }); } finally { b.textContent = label; }
+}
+/** Не всё загрузилось: решает человек. true: можно продолжать. */
+async function prepare(b) {
+  const r = await gather(b);
+  if (!r.failed && !r.pending) return true;
+  return new Promise((ok) => {
+    let go = false;
+    dialog(tr('Готовы не все сообщения'), html`${r.failed > 0 && html`<p>Не загрузились сообщения: ${r.failed}. Проверьте интернет и нажмите «Открыть» ещё раз.</p>`}${r.pending > 0 && html`<p>Ждут, когда вы подтвердите новый ключ собеседника: ${r.pending}.</p>`}<p class="muted">Если продолжить сейчас, на новом устройстве эти сообщения не откроются. Здесь они останутся.</p><div class="actions"><button type="button" class="btn" data-k="go">Продолжить без них</button><button type="button" class="btn primary" data-k="close">Назад</button></div>`,
+      { onClick: (x, close) => { go = true; close(); }, onClose: () => ok(go) });
+  });
+}
+
 /** Запросы других компьютеров открыть переписку: полоса вверху любого раздела. Не окно, чтобы Enter при наборе текста случайно не отдал ключ. */
 let asked = new Set();
 export async function showAsks(el, alive) {
@@ -19,7 +35,7 @@ export async function showAsks(el, alive) {
   el.onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return;
     const yes = 'yes' in b.dataset, l = list[yes ? b.dataset.yes : b.dataset.no];
-    run(b, async () => { if (yes) { await E2.approveLink(l); toast(tr('Переписка открыта на новом устройстве')); } else await E2.declineLink(l); }).then(() => showAsks(el, alive));
+    run(b, async () => { if (yes) { if (await prepare(b)) { await E2.approveLink(l); toast(tr('Переписка открыта на новом устройстве')); } } else await E2.declineLink(l); }).then(() => showAsks(el, alive));
   };
 }
 
@@ -55,9 +71,9 @@ export function restoreDialog(done, owner = false) {
 
 /** Крайний случай: ни открытого компьютера, ни кода восстановления. Право и подтверждение по Passkey проверяет сервер. */
 function resetDialog(done) {
-  dialog(tr('Новый ключ переписки'), html`<p class="error">Прежняя переписка больше не откроется ни на одном компьютере медцентра. Вернуть её будет нельзя.</p>
+  dialog(tr('Новый ключ переписки'), html`<p class="error">Прежняя переписка останется только на компьютерах, где её уже читали. На остальных вернуть её будет нельзя.</p>
     <p>Создавайте новый ключ, только если нет ни компьютера, где переписка видна, ни кода восстановления.</p><p class="muted">Остальные компьютеры отключатся от переписки, их нужно будет подключить заново. Пациенты и врачи увидят, что ключ сменился, и подтвердят его сами.</p>
-    <label class="check"><input type="checkbox" name="sure"><span>Понимаю, прежняя переписка пропадёт</span></label><div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn danger" data-k="new">Создать новый ключ</button></div>`, {
+    <label class="check"><input type="checkbox" name="sure"><span>Понимаю, на остальных компьютерах прежней переписки не будет</span></label><div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn danger" data-k="new">Создать новый ключ</button></div>`, {
     onClick: (b, close, d) => run(b, async () => {
       if (!$('[name=sure]', d).checked) return toast(tr('Сначала поставьте галочку'));
       try { await E2.resetKey(); }
@@ -72,8 +88,8 @@ export function backupDialog(done) {
   dialog(tr('Код восстановления'), html`<p>С этим кодом переписка откроется на новом компьютере, даже если старых уже нет.</p>${has && html`<p class="muted">Код уже создан. После создания нового прежний перестанет действовать.</p>`}<div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn primary" data-k="make">Создать код</button></div>`, {
     onClick: (b, close, d) => run(b, async () => {
       if (b.dataset.k === 'copy') { await navigator.clipboard.writeText($('.code', d).textContent); return toast(tr('Код скопирован')); }
-      const code = await E2.makeBackup();
-      draw($('.dlg-body', d), html`<p>Сохраните код. Он показывается один раз, HealKap его не хранит и восстановить не сможет.</p><div class="code">${code}</div><p class="muted">Не закрывайте кабинет ещё минуту: сохраняется зашифрованная копия переписки.</p><div class="actions"><button type="button" class="btn" data-k="copy">Скопировать</button><button type="button" class="btn primary" data-k="close">Готово</button></div>`);
+      const g = await gather(b).catch(() => null), code = await E2.makeBackup();   // в копию должно попасть и то, что ещё не открывали
+      draw($('.dlg-body', d), html`<p>Сохраните код. Он показывается один раз, HealKap его не хранит и восстановить не сможет.</p><div class="code">${code}</div><p class="muted">Не закрывайте кабинет ещё минуту: сохраняется зашифрованная копия переписки.</p>${(!g || g.failed + g.pending > 0) && html`<p>Часть новых сообщений ещё не загрузилась. Откройте их на этом компьютере, и они добавятся в копию.</p>`}<div class="actions"><button type="button" class="btn" data-k="copy">Скопировать</button><button type="button" class="btn primary" data-k="close">Готово</button></div>`);
       done?.();
     }),
   });
@@ -90,6 +106,9 @@ export async function safetyDialog(peerId, name, done) {
   }
   dialog(tr('Шифрование переписки'), html`<p>Сообщения и файлы шифруются на ваших устройствах. Сервер HealKap прочитать их не может.</p>${pk?.rotatedAt && html`<p>Собеседник обновил ключ ${when(pk.rotatedAt)}. Новый ключ подписан прежним.</p>`}${code ? html`<h3>Код безопасности</h3><div class="code">${code.join(' ')}</div><p class="muted">Сравните с кодом на телефоне собеседника: ${name}. Если совпадает, переписку никто не подменяет.</p>` : html`<p class="muted">У собеседника ещё нет ключа. Сообщения подождут его и уйдут сами.</p>`}`);
 }
+
+/** Предупреждение перед сменой ключа. Нужно только тем, у кого код восстановления создан. */
+export const codeLost = () => (E2?.server()?.hasBackup ? ' ' + tr('Прежний код восстановления перестанет действовать, понадобится создать новый.') : '');
 
 /** Прежний код восстановления после смены ключа не подходит: предложить новый. */
 export function lostBackup() {

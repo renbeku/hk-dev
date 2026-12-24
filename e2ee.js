@@ -17,7 +17,7 @@
   const EC = { name: 'ECDH', namedCurve: 'P-256' }, SG = { name: 'ECDSA', namedCurve: 'P-256' }, SH = { name: 'ECDSA', hash: 'SHA-256' };
   const acct = () => { try { return String(JSON.parse(localStorage.getItem('hk_session')) || ''); } catch { return ''; } };
   const api = async (method, url, body) => {
-    const r = await fetch('/api' + url, { method, credentials: 'same-origin', headers: body === undefined ? { 'x-hk-csrf': '1' } : { 'x-hk-csrf': '1', 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const r = await fetch('/api' + url, { method, credentials: 'same-origin', headers: body === undefined ? { 'x-hk-csrf': '1' } : { 'x-hk-csrf': '1', 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }).catch(e => { e.net = true; throw e; });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(d.error || 'http_' + r.status), { status: r.status, code: d.error });
     return d;
@@ -61,7 +61,7 @@
   let me = null;             // мой id
   let srv = null;            // мой ключ на сервере (открытые части)
   let state = 'off';         // off | loading | ready | restore | unsupported | error
-  let initP = null, initAcct = null;
+  let initP = null, initAcct = null, swept = null;
   const listeners = new Set();
   const emit = () => listeners.forEach(f => { try { f(state); } catch {} });
 
@@ -203,6 +203,7 @@
         await adopt(rec); srv = { encPub: rec.encPub, sigPub: rec.sigPub, hasBackup: false }; state = 'ready';
       } else { if (st && st.cur) await use(st); state = await takeRekey() ? 'ready' : 'restore'; }   // ключ аккаунта есть, но на этом устройстве его нет (или он устарел)
       if (state === 'ready') { await ensureDevice().catch(() => {}); if (r.rotate && state === 'ready') await rotate().catch(() => {}); }   // без устройства — прежняя схема, сообщения всё равно шифруются
+      if (state === 'ready' && swept !== a) { swept = a; setTimeout(() => { if (initAcct === a && state === 'ready') gather().catch(() => {}); }, 8000); }   // один раз за запуск, когда экран уже показан
       emit(); return state;
     })().catch(() => { if (initAcct !== a) return state; initP = null; state = 'error'; emit(); return state; });
   }
@@ -895,6 +896,55 @@
     });
   }
 
+  /* ---------- ещё не открытые сообщения ----------
+     Их ключ есть только у этого устройства: новое их уже не откроет, а в резервной копии их нет. Поэтому перед подключением нового
+     устройства, перед созданием кода и один раз после запуска они загружаются, расшифровываются и сохраняются здесь.
+     Собеседнику ничего не сообщается. Возвращает { failed: не загрузились, pending: ждут подтверждения нового ключа собеседника }. */
+  let gathering = null;
+  const steps = new Set();
+  function gather(step) {
+    if (step) steps.add(step);
+    gathering = gathering || gatherNow((n, all) => steps.forEach(f => { try { f(n, all); } catch {} })).finally(() => { gathering = null; });
+    return gathering.finally(() => steps.delete(step));
+  }
+  // Медленный интернет не должен держать человека у экрана: 20 секунд на запрос, две минуты на всё.
+  const slow = p => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(err('timeout')), 20e3); })]).finally(() => clearTimeout(t)); };
+  async function gatherNow(step) {
+    const res = { failed: 0, pending: 0 };
+    if (state !== 'ready') return res;
+    if (!DEV) await ensureDevice();
+    if (!DEV || full) return res;
+    const dev = DEV.id, own = at(), stop = Date.now() + 120e3, need = [], seen = new Set();
+    let after = DEV.swept || '', upTo = null, bad = null;
+    for (;;) {
+      const r = await slow(api('GET', `/app/e2ee/unread?device=${dev}${after ? '&after=' + encodeURIComponent(after) : ''}`));
+      for (const x of r.items) if (!seen.has(x.id)) { seen.add(x.id); if (!(await tx('msgs', 'readonly', st => st.get(own + '|' + x.id)))) need.push(x); }
+      const last = r.items.length ? r.items[r.items.length - 1].at : null;
+      if (!r.more || last === after) { upTo = r.now; break; }
+      after = last;
+    }
+    const missed = (x, k) => { res[k]++; if (!bad || x.at < bad) bad = x.at; };
+    let lost = 0;   // сколько порций подряд не загрузилось
+    for (let i = 0; i < need.length; i += 40) {
+      const part = need.slice(i, i + 40);
+      let got = null;
+      if (lost < 2 && Date.now() < stop) got = await slow(api('POST', '/app/e2ee/unread', { ids: part.map(x => x.id) })).catch(() => null);
+      if (!got) { lost++; part.forEach(x => missed(x, 'failed')); continue; }
+      lost = 0;
+      for (const m of got) {
+        const x = part.find(p => p.id === m.id), had = mcache.has(m.id); if (!x) continue;
+        if (box !== own || !DEV || DEV.id !== dev) throw err('e2ee_restore');   // за это время вышли или сменили аккаунт
+        try { await open(m.chat, m.enc, m.peer, m.id); if (!had) mcache.delete(m.id); }
+        catch (e) { if (e.code === 'peer_key_pending') missed(x, 'pending'); else if (e.net || e.status === 401 || e.status === 429 || e.status >= 500) missed(x, 'failed'); }   // остальное здесь не откроется никогда
+      }
+      step(Math.min(i + 40, need.length), need.length);
+    }
+    // В следующий раз начинать отсюда. Время берётся с сервера, запас на его стороне.
+    const mark = bad && bad < upTo ? bad : upTo;
+    await lock(async () => { if (DEV && DEV.id === dev && DEV.swept !== mark) { DEV.swept = mark; await devSave(); } });
+    return res;
+  }
+
   /* ---------- резервная копия истории (если создан код восстановления) ---------- */
   const backupOn = () => !!(srv && srv.hasBackup && K && K.rec.hk);
   const hkKey = async usage => S.importKey('raw', unb64(K.rec.hk), 'AES-GCM', false, [usage]);
@@ -959,7 +1009,7 @@
   window.HKE2EE = {
     init, state: () => state, me: () => me, server: () => srv, on: f => { listeners.add(f); return () => listeners.delete(f); },
     peerKey, peerReady, trustPeer, seal, open, encFile, fileURL, fileReady, fileSet, safetyCode, sealDoc, docMeta, openDoc,
-    makeBackup, restoreWithCode, resetKey, requestLink, pendingLinks, approveLink, declineLink, outbox,
+    makeBackup, restoreWithCode, resetKey, requestLink, pendingLinks, approveLink, declineLink, gather, outbox,
     encrypt, keep, cached: recGet, histFetch, rotateIfDue, takeLostBackup, myDevices, revokeDevice, deviceFull: () => full && state === 'ready', deviceId: () => DEV && DEV.id,
   };
 })();
