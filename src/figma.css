@@ -179,6 +179,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 .svc-item b{display:block;font-size:15px;line-height:22px;font-weight:510}
 .svc-item small{display:block;max-width:287px;font-size:13px;line-height:18px;font-weight:510;color:var(--sub)}
 .svc-item em{font-style:normal;font-size:15px;line-height:18px;font-weight:510;color:var(--blue);white-space:nowrap}
+.svc-item em s{margin-right:4px;font-size:13px;font-weight:400;opacity:.6}
 .svc-book{display:block;width:140px;height:44px;margin:14px auto 0;border-radius:555px;font-size:15px;font-weight:510;color:var(--blue)}
 
 /* --- Настройки --- */

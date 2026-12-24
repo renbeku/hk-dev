@@ -1,0 +1,118 @@
+// Каталог услуг медцентра: цены, свои цены врача и филиала, история, массовое и отложенное изменение, страница медцентра через проверку.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { setup, cli, tokenFrom, Authenticator, Client } from './helpers.js';
+import { hotp, stepNow } from '../src/totp.js';
+import { applyRule, pricePlansTick } from '../src/routes/clinic-services.js';
+import { addDays, dowOf, localDay, momentOf, toMin } from '../src/zone.js';
+
+let app, db, hk, O, R, P, clinic, other, d1, d2, main, north, room, room2, pat, ecg, visit;
+const A = '/clinic/api/app/clinic', T = 'Asia/Yerevan';
+const fresh = () => db.query('UPDATE clinic_members SET totp_last_step = NULL');
+const good = (r) => { assert.equal(r.status, 200, JSON.stringify(r.json)); return r.json; };
+const bad = (r, status, error) => { assert.equal(r.status, status, JSON.stringify(r.json)); if (error) assert.equal(r.json.error, error); return r.json; };
+const today = localDay(new Date(), T), mon = addDays(today, 7 + ((8 - dowOf(today)) % 7));
+const at = (hm, day = mon) => momentOf(day, toMin(hm), T).toISOString();
+const book = (c, hm, x = {}) => c.post(A + '/appts', { doctorId: d1, branchId: main.id, at: at(hm), minutes: 30, patientId: pat, ...x });
+const card = async (id, c = O) => good(await c.get(`${A}/appts/${id}`));
+async function join(cid, mid, device) {
+  const key = (await hk.post(`/api/panel/clinics/${cid}/members/${mid}/key`, { identity: 'document' })).json.code, c = new Client(app), k = new Authenticator();
+  const s = (await c.post(A + '/activate', { key })).json; await fresh();
+  const f = await c.post(A + '/activate/finish', { ticket: s.ticket, response: k.create(s.options), code: hotp(s.secret, stepNow()), device, terms: true, phone: '+37477123456' });
+  assert.equal(f.status, 200, JSON.stringify(f.json));
+  c.secret = s.secret; return c;
+}
+before(async () => {
+  ({ app, db } = await setup());
+  const k1 = new Authenticator(), k2 = new Authenticator(), token = tokenFrom(cli('owner-init', 'Владелец'));
+  hk = new Client(app); await hk.enroll(token, k1); await hk.enroll(token, k2); await hk.login(k1); await hk.stepup(k1);
+  const mk = async (name, email) => good(await hk.post('/api/panel/clinics', { legalName: name, name, city: 'Ереван', email, timezone: T, currency: 'AMD', owner: { name: 'Владелец ' + name, phone: '+37499111111' } })).id;
+  clinic = await mk('Альфа', 'a@clinic.am'); other = await mk('Бета', 'b@clinic.am');
+  const own = async (cid) => join(cid, good(await hk.get('/api/panel/clinics/' + cid)).members[0].id, 'Главный');
+  O = await own(clinic); P = await own(other);
+  const user = async (name) => { const id = (await db.query(`INSERT INTO users(role, status, display_name, login, city) VALUES('doctor','active',$1,$2,'Ереван') RETURNING id`, [name, 'u' + Math.random().toString(36).slice(2, 10)])).rows[0].id; await db.query(`INSERT INTO profiles(user_id, kind, published) VALUES($1,'doctor',true)`, [id]); return id; };
+  d1 = await user('Анна'); d2 = await user('Борис');
+  for (const d of [d1, d2]) await db.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2)', [clinic, d]);
+  await db.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2)', [other, d1]);
+  main = good(await O.get(A + '/branches'))[0];
+  await fresh(); good(await O.post(A + '/unlock', { code: hotp(O.secret, stepNow()) }));
+  north = good(await O.post(A + '/branches', { name: 'Север', tz: T })).id;
+  room = good(await O.post(`${A}/branches/${main.id}/rooms`, { name: '101' })).id; room2 = good(await O.post(`${A}/branches/${main.id}/rooms`, { name: '102' })).id;
+  for (const [doctorId, r] of [[d1, room], [d2, room2]]) good(await O.post(A + '/shifts', { doctorId, branchId: main.id, roomId: r, from: mon, start: '09:00', end: '18:00', breakStart: '13:00', breakEnd: '14:00' }));
+  await fresh(); good(await O.post(A + '/unlock', { code: hotp(O.secret, stepNow()) }));
+  const m = await O.post(A + '/members', { name: 'Регистратор', position: '', role: 'custom', permissions: ['appts.view', 'appts.manage'], branchIds: [north] });
+  R = await join(clinic, good(m).id, 'Стойка');
+});
+after(async () => { await app.close(); await db.end(); });
+
+const S = A + '/services', list = async (c = O) => good(await c.get(S)), of = async (id) => (await list()).items.find((s) => s.id === id);
+const base = { category: 'Кардиология', name: 'ЭКГ', minutes: 20, price: 1000000 };
+
+test('правило цены: проценты, сумма, округление', () => {
+  assert.equal(applyRule({ percent: 10 }, 1000), 1100); assert.equal(applyRule({ percent: 7, round: 10000 }, 1000000), 1070000);
+  assert.equal(applyRule({ amount: -5000 }, 1000), 0); assert.equal(applyRule({ percent: 10 }, null), null);
+});
+
+test('услуга: свои цены, проверка врачей и филиалов, чужой медцентр и право', async () => {
+  ecg = good(await O.post(S, { ...base, sale: 800000, doctors: [d1], prices: [{ doctorId: d1, branchId: main.id, price: 1200000 }] })).id;
+  visit = good(await O.post(S, { category: 'Кардиология', subcategory: 'Приём', name: 'Консультация', minutes: 40, price: 1500000 })).id;
+  const s = await of(ecg); assert.deepEqual([s.price, s.sale, s.minutes, s.doctors, s.prices.length], [1000000, 800000, 20, [d1], 1]);
+  const plain = good(await O.post(S, { ...base, name: 'Без скидки', sale: null, prices: [{ doctorId: null, branchId: main.id, price: 1 }] })).id, p = await of(plain);
+  assert.equal(p.sale, null, 'пустая скидка не ноль'); assert.equal(p.prices[0].doctorId, null); good(await O.post(`${S}/${plain}/archive`, { on: true }));
+  bad(await O.post(S, { ...base, sale: 1000000 }), 400, 'bad_sale'); bad(await O.post(S, { ...base, doctors: [clinic] }), 400, 'doctor_not_found');
+  bad(await O.post(S, { ...base, prices: [{ price: 1 }] }), 400, 'bad_prices'); bad(await O.post(S, { ...base, branches: [other] }), 400, 'branch_not_found');
+  bad(await P.put(S + '/' + ecg, base), 404, 'service_not_found'); assert.equal((await list(P)).items.length, 0);
+  assert.equal((await list(R)).items.length, 3, 'регистратор видит цены'); bad(await R.post(S, base), 403); bad(await R.post(S + '/publish'), 403);
+});
+
+test('комплексная услуга и архив', async () => {
+  const id = good(await O.post(S, { category: 'Комплексы', name: 'Проверка сердца', minutes: 60, price: 2200000, parts: [ecg, visit] })).id;
+  bad(await O.put(`${S}/${id}`, { category: 'Комплексы', name: 'x', minutes: 60, price: 1, parts: [id] }), 400, 'bad_parts');
+  bad(await O.post(S, { ...base, parts: [id] }), 400, 'bad_parts'); bad(await O.post(`${S}/${ecg}/archive`, { on: true }), 409, 'service_in_complex');
+  good(await O.post(`${S}/${id}/archive`, { on: true })); assert.equal((await of(id)).archived, true);
+});
+
+test('новая цена не меняет прежнюю запись', async () => {
+  pat = good(await O.post(A + '/patients', { name: 'Иван Петров' })).id;
+  const a = good(await book(O, '10:00', { service: 'ЭКГ', serviceId: ecg, price: 1200000, minutes: 20 })).id;
+  bad(await book(P, '12:00', { serviceId: ecg }), 404);
+  assert.equal(good(await O.post(S + '/prices', { ids: [ecg, visit], percent: 10, round: 10000 })).changed, 2);
+  const c = await card(a); assert.deepEqual([c.serviceId, c.price], [ecg, 1200000]);
+  const s = await of(ecg); assert.deepEqual([s.price, s.sale, s.prices[0].price], [1100000, 880000, 1320000]);
+  const h = good(await O.get(`${S}/${ecg}/history`)); assert.equal(h.length, 2); assert.equal(h[0].before.price, 1000000); assert.equal(h[0].who, 'Владелец Альфа');
+  good(await O.put(`${S}/${ecg}`, { ...base, price: 1100000, sale: 880000, doctors: [d1], prices: [{ doctorId: d1, branchId: main.id, price: 1320000 }] }));
+  assert.equal(good(await O.get(`${S}/${ecg}/history`)).length, 2, 'цена та же, записи в истории нет');
+  bad(await O.post(S + '/prices', { ids: [ecg], percent: 5, amount: 5 }), 400, 'bad_rule'); bad(await O.post(S + '/prices', { ids: [ecg], percent: 0 }), 400, 'bad_rule');
+});
+
+test('страница медцентра меняется только после проверки', async () => {
+  assert.equal((await list()).page.differs, true);
+  good(await O.post(S + '/publish')); bad(await O.post(S + '/publish'), 400, 'nothing_to_change');
+  assert.deepEqual((({ waiting, differs }) => [waiting, differs])((await list()).page), [true, false]);
+  const page = async () => (await db.query('SELECT services FROM profiles WHERE user_id = $1', [clinic])).rows[0].services;
+  assert.deepEqual(await page(), []);
+  const r = (await db.query(`SELECT id FROM profile_change_requests WHERE user_id = $1 AND status = 'pending'`, [clinic])).rows[0].id;
+  good(await hk.post(`/api/panel/profile-changes/${r}/approve`, {}));
+  const p = await page(); assert.deepEqual(p.map((g) => g.title), ['Кардиология', 'Кардиология: Приём']);
+  assert.deepEqual([p[0].items[0].price, p[0].items[0].from, p[0].items[0].cur, p[1].items[0].price], [8800, true, 'AMD', 16500]);
+  assert.equal((await list()).page.differs, false);
+  // Через общую форму страницы каталог не обойти, а остальные поля менять можно.
+  bad(await O.post('/clinic/api/app/me/profile-change', { page: { services: [] } }), 409, 'services_in_catalog');
+  good(await O.post('/clinic/api/app/me/profile-change', { page: { bio: 'О нас', services: p.map((g) => ({ title: g.title, items: g.items.map((i) => ({ name: i.name, note: i.note, price: i.price })) })) } }));
+});
+
+test('отложенная цена применяется в свой день и уходит на проверку', async () => {
+  bad(await O.post(S + '/prices', { ids: [visit], amount: 100000, day: today }), 400, 'bad_day');
+  good(await O.post(S + '/prices', { ids: [visit], amount: 100000, day: addDays(today, 3) })); good(await O.post(S + '/prices', { ids: [visit], amount: 5, day: addDays(today, 5) }));
+  const plans = (await list()).plans; assert.equal(plans.length, 2); good(await O.post(`${S}/plans/${plans[1].id}/cancel`));
+  assert.equal(await pricePlansTick(app), 0); assert.equal((await of(visit)).price, 1650000);
+  assert.equal(await pricePlansTick(app, momentOf(addDays(today, 3), 5, T)), 1); assert.equal(await pricePlansTick(app, momentOf(addDays(today, 3), 5, T)), 0);
+  assert.equal((await of(visit)).price, 1750000); const l = await list(); assert.equal(l.plans.length, 0); assert.equal(l.page.waiting, true);
+  const d = (await db.query(`SELECT data FROM profile_change_requests WHERE user_id = $1 AND status = 'pending'`, [clinic])).rows[0].data.page; assert.equal(d.bio, 'О нас', 'другие правки страницы не потерялись'); assert.equal(d.services[1].items[0].price, 17500);
+});
+
+test('прежние услуги со страницы переносятся в пустой каталог', async () => {
+  await db.query('UPDATE profiles SET services = $2 WHERE user_id = $1', [other, JSON.stringify([{ title: 'Анализы', items: [{ name: 'Кровь', note: 'натощак', price: 5000 }, { name: 'Консультация', note: '', price: null }] }])]);
+  assert.equal((await list(P)).page.old, 2); assert.equal(good(await P.post(S + '/from-page')).added, 2); bad(await P.post(S + '/from-page'), 409, 'catalog_not_empty');
+  assert.equal((await list(P)).items.find((s) => s.name === 'Кровь').price, 500000);
+});

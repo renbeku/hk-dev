@@ -843,7 +843,7 @@ const CL_ACT = { login: 'Вход', logout: 'Выход', unlock: 'Подтве�
   'device.approve': 'Устройство подтверждено', 'device.end': 'Сеанс устройства завершён', 'device.block': 'Устройство заблокировано', 'device.unblock': 'Устройство разблокировано', 'device.remove': 'Устройство удалено', 'device.rename': 'Устройство переименовано', 'device.end_all': 'Завершены все сеансы',
   'role.create': 'Создан набор прав', 'role.edit': 'Набор прав изменён', 'role.delete': 'Набор прав удалён', 'org.security': 'Настройки безопасности изменены', 'access.denied': 'Отказ в доступе',
   'appt.create': 'Пациент записан к врачу', 'appt.edit': 'Запись изменена', 'appt.move': 'Запись перенесена', 'appt.status': 'Статус записи изменён', 'patient.create': 'Добавлен пациент', 'patient.edit': 'Данные пациента изменены', 'appt.cancel': 'Запись отменена', 'schedule.rules': 'График изменён', 'schedule.day': 'День в графике изменён', 'schedule.block': 'Окно для записи изменено', 'doctor.invite': 'Приглашён врач', 'doctor.accept': 'Врач принят', 'doctor.decline': 'Врачу отказано', 'doctor.cancel': 'Приглашение врача отменено', 'doctor.remove': 'Врач исключён',
-  'profile.change': 'Изменения страницы отправлены на проверку', 'profile.cancel': 'Заявка на изменения отменена', 'product.hide': 'Продажа товара изменена', 'order.status': 'Статус заказа изменён', 'post.create': 'Пост отправлен на проверку', 'post.edit': 'Пост изменён', 'post.delete': 'Пост удалён', 'chat.block': 'Собеседник заблокирован', 'chat.unblock': 'Собеседник разблокирован',
+  'profile.change': 'Изменения страницы отправлены на проверку', 'profile.cancel': 'Заявка на изменения отменена', 'product.hide': 'Продажа товара изменена', 'order.status': 'Статус заказа изменён', 'service.create': 'Добавлена услуга', 'service.edit': 'Услуга изменена', 'service.archive': 'Услуга в архиве', 'service.restore': 'Услуга возвращена', 'service.prices': 'Цены услуг изменены', 'service.plan': 'Назначено изменение цен', 'service.plan_cancel': 'Изменение цен отменено', 'service.publish': 'Каталог услуг отправлен на проверку', 'service.import': 'Услуги перенесены со страницы', 'post.create': 'Пост отправлен на проверку', 'post.edit': 'Пост изменён', 'post.delete': 'Пост удалён', 'chat.block': 'Собеседник заблокирован', 'chat.unblock': 'Собеседник разблокирован',
   'branch.create': 'Создан филиал', 'branch.edit': 'Филиал изменён', 'branch.archive': 'Филиал закрыт', 'room.create': 'Добавлен кабинет', 'room.edit': 'Кабинет переименован', 'room.archive': 'Кабинет убран',
   'shift.create': 'Добавлены смены врача', 'shift.edit': 'Смена врача изменена', 'shift.delete': 'Смена врача удалена', 'shift.copy': 'Неделя смен повторена', 'absence.create': 'Добавлено отсутствие врача', 'absence.delete': 'Отсутствие врача отменено',
   'e2ee.key': 'Создан ключ переписки', 'e2ee.backup': 'Создан код восстановления переписки', 'e2ee.link': 'Переписка открыта на устройстве', 'e2ee.device': 'Устройство отключено от переписки',
@@ -1127,6 +1127,8 @@ async function callAsHK(p, video) {
 // ---- Публичная страница врача или медцентра (заполняет владелец; позже — сам врач или медцентр в своём кабинете) ----
 const linesToEdu = (t) => t.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const [title, place = '', year = ''] = l.split('|').map((x) => x.trim()); return { title, place, year: /^\d{4}$/.test(year) ? Number(year) : null }; });
 const eduToLines = (e) => e.map((x) => [x.title, x.place, x.year || ''].join(' | ').replace(/( \| )+$/, '')).join('\n');
+// Цена услуги: у каталога медцентра есть валюта, цена «от» и прежняя цена.
+const svcPrice = (i) => (i.price == null ? '' : ' · ' + (i.from ? 'от ' : '') + i.price + (i.cur ? ' ' + i.cur : '') + (i.old ? ` (было ${i.old})` : ''));
 // Услуги: строка «# Категория» начинает раздел, остальные строки «Название | примечание | цена».
 const servicesToText = (sv) => sv.map((c) => `# ${c.title}\n` + c.items.map((i) => [i.name, i.note, i.price ?? ''].join(' | ').replace(/( \| )+$/, '')).join('\n')).join('\n');
 async function uploadProfileImage(id, kind, file) {
@@ -1156,7 +1158,7 @@ async function profilePageEditor(a) {
   // Содержимое страницы заполняет сам врач или медцентр в приложении (через модерацию «Изменения данных»),
   // врачи медцентра — по согласию сторон через модерацию «Место работы». Здесь — только просмотр.
   const ro = (label, val) => (val ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, label), h('span', { style: 'white-space:pre-wrap' }, val)) : null);
-  const svcText = (p.services || []).map((c) => c.title + ': ' + c.items.map((i) => i.name + (i.price != null ? ' · ' + i.price : '')).join(', ')).join('\n');
+  const svcText = (p.services || []).map((c) => c.title + ': ' + c.items.map((i) => i.name + svcPrice(i)).join(', ')).join('\n');
   const content = h('div', { class: 'card', style: 'margin:8px 0' }, h('b', {}, p.kind === 'clinic' ? 'Заполняет медцентр в приложении' : 'Заполняет врач в приложении'),
     h('p', { class: 'muted', style: 'margin:4px 0 8px' }, 'Изменения приходят в «Модерация → Изменения данных». Изменения места работы приходят в «Модерация → Место работы».'),
     h('div', { class: 'reg-lines' }, ro('Специальность', p.specialty), ro('Город', p.city), ro('Стаж', p.experienceYears != null ? p.experienceYears + ' лет' : ''), ro('Адрес', p.address), ro('Телефон', p.publicPhone),
@@ -1567,7 +1569,7 @@ async function pgModeration(el) {
           Array.isArray(d.specialties) ? line('Специальности', (r.specialties || []).join(', '), d.specialties.map((x, i) => i ? x : x + ' (основная)').join(', ')) : null,
           ...(d.page ? (() => {
             const now = r.page_now || {}, L = { bio: 'Описание', experienceYears: 'Стаж, лет', address: 'Адрес', publicPhone: 'Телефон для пациентов', hours: 'График', languages: 'Языки', services: 'Услуги' };
-            const txt = (k, v) => (v == null ? '' : k === 'languages' ? v.join(', ') : k === 'services' ? v.map((c) => c.title + ': ' + c.items.map((i) => i.name + (i.price != null ? ' · ' + i.price : '')).join(', ')).join('; ') : String(v));
+            const txt = (k, v) => (v == null ? '' : k === 'languages' ? v.join(', ') : k === 'services' ? v.map((c) => c.title + ': ' + c.items.map((i) => i.name + svcPrice(i)).join(', ')).join('; ') : String(v));
             return Object.entries(d.page).map(([k, v]) => line(L[k] || k, txt(k, now[k]), txt(k, v) || '(пусто)'));
           })() : []),
           r.remove_photo ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, 'Фото'), h('b', {}, 'убрать фото')) : null),
