@@ -56,10 +56,10 @@ export async function pushToUsers(app, userIds, message, { table = 'push_subscri
   const { cfg, db, log } = app;
   if (!cfg.vapidPublicKey || !cfg.vapidPrivateKey || !userIds.length) return { sent: 0 };
   // pref — вид уведомления, который человек может выключить у себя (user_push_prefs). null — обязательное, приходит всегда.
-  const subs = (await db.query(`SELECT s.id, s.endpoint, s.p256dh, s.auth, u.lang FROM ${table} s JOIN users u ON u.id = s.user_id WHERE s.user_id = ANY($1::uuid[])
+  const subs = (await db.query(`SELECT s.id, s.endpoint, s.p256dh, s.auth, ${table === 'push_subscriptions' ? 'u' : 's'}.lang FROM ${table} s JOIN users u ON u.id = s.user_id WHERE s.user_id = ANY($1::uuid[])
       AND ($2::text IS NULL OR NOT EXISTS (SELECT 1 FROM user_push_prefs p WHERE p.user_id = s.user_id AND $2 = ANY(p.off)))`, [userIds, table === 'push_subscriptions' ? pref : null])).rows;
   const ready = new Map(), payloadFor = (code) => {
-    const lang = table === 'push_subscriptions' ? langOf(code) : 'ru';   // у панели свой язык, её уведомления пока по-русски
+    const lang = langOf(code);   // в приложении язык человека, в панели язык этого телефона
     if (!ready.has(lang)) ready.set(lang, JSON.stringify({ ...(typeof message === 'function' ? message(lang) : message), ...(lang === 'ru' ? {} : { lang }) }));
     return ready.get(lang);
   };
