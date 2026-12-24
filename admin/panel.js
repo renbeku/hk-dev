@@ -1520,6 +1520,14 @@ async function pgEmergency(el) {
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Журнал экстренных действий'), log.length ? h('div', { class: 'list' }, log.map((r) => h('div', {}, h('b', {}, r.action), ' ', r.result !== 'ok' ? pill(r.result, 'red') : null, h('div', { class: 'muted' }, `${fmt(r.ts)} · ${r.actor_role || 'система'}${r.reason ? ' · ' + r.reason : ''}`)))) : h('p', { class: 'muted' }, 'Записей нет')));
 }
 
+// Заявки на удаление аккаунта: статус на карточке; кнопка перехода и пояснение в окне с причиной.
+const DEL_ST = { received: 'Новая', verifying: 'На проверке', approved: 'Одобрена', rejected: 'Отклонена', executed: 'Исполнена' };
+const DEL_ACT = {
+  verifying: ['Взять на проверку', 'Заявка перейдёт в статус «На проверке».'],
+  approved: ['Одобрить', 'Заявка станет одобренной. Сам аккаунт при этом не удаляется.'],
+  rejected: ['Отклонить', 'Заявка закроется, аккаунт останется. Человек сможет подать новую.'],
+  executed: ['Отметить исполненной', 'Нажимайте, когда аккаунт уже удалён в разделе «Аккаунты».'],
+};
 async function pgModeration(el) {
   const owner = state.me.role === 'superadmin', has = (p) => owner || state.me.permissions.includes(p);
   const tabs = [['registrations', 'Регистрации', 'verify_review'], ['changes', 'Изменения данных', 'verify_review'], ['diplomas', 'Дипломы', 'verify_review'], ['workplaces', 'Место работы', 'verify_review'], ['market', 'Маркетплейс', 'moderate'], ['reviews', 'Отзывы', 'moderate'], ['complaints', 'Жалобы', 'complaints'], ['profiles', 'Профили', 'verify_review'], ['deletion', 'Удаление данных', null]].filter(([, , p]) => (p ? has(p) : owner));
@@ -1694,9 +1702,9 @@ async function pgModeration(el) {
     }
   } else if (state.sub === 'deletion') {
     const rows = await api('GET', '/deletion-requests');
-    el.append(note('Здесь ведётся учёт запросов по закону. Сами данные из панели не удаляются.'));
-    el.append(h('div', { class: 'card list' }, rows.map((d) => h('div', {}, h('div', { class: 'row sp' }, h('b', {}, d.display_name || d.user_id.slice(0, 8)), h('span', { class: 'badge ' + (d.overdue ? 'red' : '') }, d.status)), h('div', { class: 'muted' }, `Получен ${fmt(d.received_at)} · срок до ${fmt(d.due_at)}`),
-      h('div', { class: 'row', style: 'margin-top:6px' }, { received: ['verifying', 'rejected'], verifying: ['approved', 'rejected'], approved: ['executed'] }[d.status]?.map((s) => h('button', { class: 'btn sm', onclick: async () => { const n = await askReason('Статус: ' + s, ''); if (n) act(() => api('POST', `/deletion-requests/${d.id}/transition`, { status: s, note: n }), 'Статус записан').then(reload); } }, s)))))));
+    el.append(note('Кнопки меняют только статус заявки. Сам аккаунт удаляется в разделе «Аккаунты»: откройте человека и нажмите «Удалить аккаунт».'));
+    el.append(h('div', { class: 'card list' }, rows.map((d) => h('div', {}, h('div', { class: 'row sp' }, h('b', {}, d.display_name || d.user_id.slice(0, 8)), h('span', { class: 'badge ' + (d.overdue ? 'red' : '') }, DEL_ST[d.status] || d.status)), h('div', { class: 'muted' }, `Получен ${fmt(d.received_at)} · срок до ${fmt(d.due_at)}`),
+      h('div', { class: 'row', style: 'margin-top:6px' }, { received: ['verifying', 'rejected'], verifying: ['approved', 'rejected'], approved: ['executed'] }[d.status]?.map((s) => h('button', { class: 'btn sm', onclick: async () => { const [label, hint] = DEL_ACT[s]; const n = await askReason(label, hint, { danger: s === 'rejected', okLabel: label }); if (n) act(() => api('POST', `/deletion-requests/${d.id}/transition`, { status: s, note: n }), 'Статус записан').then(reload); } }, DEL_ACT[s][0])))))));
     if (!rows.length) el.append(h('p', { class: 'muted' }, 'Запросов нет'));
   }
 }
