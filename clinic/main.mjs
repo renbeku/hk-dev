@@ -72,7 +72,7 @@ function openNotice(open) {
 let find = null, online = true;
 function shell() {
   const m = me.member, nav = NAV.filter(([k]) => visible(k));
-  draw(root, html`<div class="shell ${slim() ? 'slim' : ''}"><aside><div class="brand"><img src="${me.photo ? fileUrl(me.photo) : '/assets/icons/icon-192.png'}" alt=""><div><b>HealKap</b><small title="${me.name}">${me.name}</small></div></div>
+  draw(root, html`<div class="shell ${slim() ? 'slim' : ''}"><aside><div class="brand"><img src="${me.photo ? fileUrl(me.photo) : '/assets/icons/icon-192.png'}" alt=""><div><span class="wm" role="img" aria-label="HealKap"></span><small title="${me.name}">${me.name}</small></div></div>
     <nav id="nav" aria-label="Разделы">${nav.map(([k, i, t]) => html`<button data-go="${k}" title="${t}">${icon(i)}<span>${t}</span><i class="cnt" data-cnt="${k}" hidden></i></button>`)}</nav>
     <div class="foot"><button data-slim title="Свернуть или развернуть меню">${icon('side')}<span>Свернуть меню</span></button><button data-exit title="Выйти">${icon('out')}<span>Выйти</span></button></div></aside>
     <div class="work"><header class="top"><button class="round" data-menu aria-label="Меню" aria-expanded="false" aria-controls="nav">${icon('menu')}</button><h2 id="title"></h2><div class="find" id="find"></div>
@@ -198,7 +198,7 @@ async function accept(user) {
 }
 
 function login(note = '', captcha = null, name = '') {
-  draw(root, html`<div class="login"><form class="card"><img src="/assets/icons/icon-192.png" alt=""><h1>HealKap Медцентр</h1><p class="muted">Общий вход с логином и паролем медцентра</p>
+  draw(root, html`<div class="login"><form class="card"><span class="wm" role="img" aria-label="HealKap"></span><h1>Медцентр</h1><p class="muted">Общий вход с логином и паролем медцентра</p>
     <label>Логин<input name="login" autocomplete="username" maxlength="40" value="${name}" required></label>
     <label>Пароль<input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
     ${captcha && html`<img class="captcha" src="${captcha.image}" alt="Код с картинки"><label>Код с картинки<input name="captcha" autocomplete="off" maxlength="12" required></label>`}
@@ -223,7 +223,7 @@ function login(note = '', captcha = null, name = '') {
   };
 }
 function second(ticket, name) {
-  draw(root, html`<div class="login"><form class="card"><img src="/assets/icons/icon-192.png" alt=""><h1>Подтвердите вход</h1><p class="muted">Введите код из приложения аутентификатора или резервный код</p>
+  draw(root, html`<div class="login"><form class="card"><span class="wm" role="img" aria-label="HealKap"></span><h1>Подтвердите вход</h1><p class="muted">Введите код из приложения аутентификатора или резервный код</p>
     <label>Код<input name="code" autocomplete="one-time-code" minlength="6" maxlength="20" required></label><p class="error" role="alert"></p>
     <button class="btn primary">Войти</button><button type="button" class="btn" data-back>Назад</button></form></div>`);
   const form = $('form'), btn = $('.primary', form);
@@ -252,7 +252,7 @@ async function boot() {
   }
 }
 function broken(e) {
-  draw(root, html`<div class="login"><div class="card"><h1>HealKap Медцентр</h1><p>${errText(e)}</p><button class="btn primary">Повторить</button></div></div>`);
+  draw(root, html`<div class="login"><div class="card"><span class="wm" role="img" aria-label="HealKap"></span><h1>Медцентр</h1><p>${errText(e)}</p><button class="btn primary">Повторить</button></div></div>`);
   $('button').onclick = (x) => run(x.target, boot);
 }
 // Файл, брошенный мимо переписки, не должен открываться вместо программы.

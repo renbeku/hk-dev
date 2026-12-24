@@ -1,7 +1,7 @@
 {
   "name": "healkap-desktop",
   "productName": "HealKap Медцентр",
-  "version": "1.22.0",
+  "version": "1.24.0",
   "description": "Личный кабинет медцентра HealKap для компьютера",
   "author": "HealKap",
   "homepage": "https://healk.site",
@@ -30,6 +30,8 @@
       { "from": "../clinic", "to": "site/clinic" },
       { "from": "../e2ee.js", "to": "site/e2ee.js" },
       { "from": "../assets/icons/favicon-32.png", "to": "site/assets/icons/favicon-32.png" },
+      { "from": "../assets/icons/logo.svg", "to": "site/assets/icons/logo.svg" },
+      { "from": "../assets/icons/logo-dark.svg", "to": "site/assets/icons/logo-dark.svg" },
       { "from": "../assets/icons/icon-192.png", "to": "site/assets/icons/icon-192.png" },
       { "from": "../assets/icons/icon-512.png", "to": "site/assets/icons/icon-512.png" }
     ],
