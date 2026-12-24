@@ -2418,3 +2418,7 @@ html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#
 /* «В наличии» и «Проверено» под ценой: длинный перевод уходит на новую строку целиком */
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8) .pd-meta{flex-wrap:wrap;gap:4PX 12PX}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8) .pd-meta>span{white-space:nowrap}
+
+/* Комментарий, к которому привело уведомление */
+html:not(#_x1):not(#_x2) .cm.cm-focus{margin:0 -10px;padding-right:10px;border-radius:18PX;background:rgba(var(--hk-accent-rgb),.16)}
+html:not(#_x1):not(#_x2) .cm.cm-focus:not(.cm-reply){padding-left:10px}

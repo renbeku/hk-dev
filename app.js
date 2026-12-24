@@ -545,7 +545,7 @@ function show(name) {
   $id('phone').classList.toggle('in-chat', name === 'chat');
   window.dispatchEvent(new CustomEvent('screen', { detail: name }));
   document.querySelectorAll('.bottom-nav [data-action]').forEach(b =>
-    b.classList.toggle('on', b.dataset.action === name || (name === 'feed' && b.dataset.action === 'home') || (CAB.includes(name) && b.dataset.action === 'settings')));
+    b.classList.toggle('on', b.dataset.action === name || (['feed', 'post'].includes(name) && b.dataset.action === 'home') || (CAB.includes(name) && b.dataset.action === 'settings')));
   if (name !== 'profile') pStack.length = 0;
   if (name === 'search') setTimeout(() => input.focus({ preventScroll: true }), 320);
   if (name !== 'profile' && name !== 'chat' && scrollMem[name]) {
@@ -614,7 +614,7 @@ document.addEventListener('click', e => {
     if (a === 'home') show('feed');
     if (a === 'back') {
       if (current === 'profile' && pStack.length) { fillProfile(pStack.pop()); $id('profileScroll').scrollTop = 0; }
-      else show(CAB.includes(current) ? 'settings' : current === 'settings' ? 'feed' : prev);
+      else show(current === 'post' ? window.hkPostFrom || 'feed' : CAB.includes(current) ? 'settings' : current === 'settings' ? 'feed' : prev);
     }
     if (a === 'book' && curDoc) openBooking({ doc: curDoc, service: act.closest('.svc')?.querySelector('h3')?.textContent });
     if (a === 'share' || a === 'share-me') {

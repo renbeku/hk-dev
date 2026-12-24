@@ -90,6 +90,71 @@ test('модератор снимает и возвращает пост, заб
   await db.query(`UPDATE users SET status = 'active' WHERE id = $1`, [U['Врач'].id]); assert.equal(await see(), 1);
 });
 
+test('автор поста узнаёт о лайках и комментариях, о своих действиях нет', async () => {
+  const id = U.post.feed, doc = U['Врач'], pat = U['Пациент'], cl = U['Медцентр'], gr = U['Зелёная'];
+  const list = async (u, kind) => (await u.c.get('/api/app/notifications?lang=ru')).json.items.filter((n) => n.kind === kind).map((n) => [n.title, n.body, n.open, n.read]);
+  const like = (u, on, post = id) => u.c.post(`/api/app/hk/posts/${post}/like`, { on });
+  const say = async (u, body, replyTo) => { const r = await u.c.post(`/api/app/hk/posts/${id}/comments`, { body, replyTo }); assert.equal(r.status, 200, JSON.stringify(r.json)); return r.json.id; };
+  await db.query('DELETE FROM notifications'); await db.query('DELETE FROM hk_post_likes'); await db.query('DELETE FROM hk_post_like_notices');
+
+  // Лайки: одно уведомление, пока его не прочитали.
+  await like(doc, true); assert.deepEqual(await list(doc, 'post_like'), [], 'свой лайк');
+  await like(pat, true); await like(pat, false); await like(pat, true); await like(pat, true);
+  assert.deepEqual(await list(doc, 'post_like'), [['Ваш пост понравился', 'Пациент', 'post:' + id, false]]);
+  await like(cl, true); assert.deepEqual((await list(doc, 'post_like')).map((x) => x[1]), ['Медцентр и ещё 1']);
+  await doc.c.post('/api/app/notifications/read', {});
+  await like(pat, false); await like(pat, true);
+  assert.deepEqual((await list(doc, 'post_like')).map((x) => [x[1], x[3]]), [['Медцентр и ещё 1', true]], 'повторный лайк не беспокоит');
+  await S.owner.post(`/api/panel/hk/posts/${id}/like`, { on: true });
+  assert.deepEqual((await list(doc, 'post_like')).map((x) => [x[1], x[3]]), [['HealKap и ещё 2', false]], 'после прочтения новое вместо прежнего');
+  assert.equal((await doc.c.get('/api/app/notifications?lang=en')).json.items[0].body, 'HealKap and 2 more');
+
+  // Комментарии и ответы: одному человеку одно уведомление.
+  const c1 = await say(pat, 'Спасибо, доктор');
+  assert.deepEqual(await list(doc, 'post_comment'), [['Новый комментарий к вашему посту', 'Пациент: Спасибо, доктор', `post:${id}:${c1}`, false]]);
+  const c2 = await say(doc, 'Будьте здоровы', c1);
+  assert.deepEqual(await list(pat, 'comment_reply'), [['Ответ на ваш комментарий', 'Dr Врач: Будьте здоровы', `post:${id}:${c2}`, false]]);
+  assert.equal((await list(doc, 'post_comment')).length, 1, 'свой комментарий');
+  const c3 = await say(gr, 'А детям можно?', c2);
+  assert.equal((await list(doc, 'comment_reply')).length, 1); assert.equal((await list(doc, 'post_comment')).length, 1, 'ответ автору приходит один раз');
+  const c4 = await say(cl, 'Можно', c3);
+  assert.equal((await list(gr, 'comment_reply')).length, 1); assert.equal((await list(doc, 'post_comment')).length, 2, 'ответ другому виден и автору поста');
+  await S.owner.post(`/api/panel/hk/posts/${id}/comments`, { body: 'Хороший вопрос', replyTo: c3 });
+  assert.deepEqual((await list(gr, 'comment_reply'))[0].slice(0, 2), ['Ответ на ваш комментарий', 'HealKap: Хороший вопрос']);
+  assert.equal((await list(doc, 'post_comment')).length, 3);
+
+  // Удалённый или скрытый комментарий исчезает и из уведомлений.
+  await cl.c.post(`/api/app/hk/comments/${c4}/delete`); assert.equal((await list(gr, 'comment_reply')).length, 1); assert.equal((await list(doc, 'post_comment')).length, 2);
+  await S.owner.post(`/api/panel/hk/comments/${c1}/hide`, { reason: 'Проверка скрытия' });
+  assert.equal((await list(doc, 'post_comment')).length, 1); assert.equal((await list(pat, 'comment_hidden')).length, 1);
+
+  // Один пост по адресу из уведомления; скрытый недоступен, и о нём не сообщаем.
+  const one = (await doc.c.get('/api/app/hk/posts/' + id)).json;
+  assert.deepEqual([one.id, one.author.id, one.likes, one.liked], [id, doc.id, 4, true]);
+  assert.equal((await new Client(app).get('/api/app/hk/posts/' + id)).status, 401);
+  await S.mod.post(`/api/panel/posts/${U.post.own}/block`, { reason: 'Проверка скрытия' });
+  assert.equal((await pat.c.get('/api/app/hk/posts/' + id)).status, 404);
+  const before = (await list(doc, 'post_comment')).length;
+  await S.owner.post(`/api/panel/hk/posts/${id}/comments`, { body: 'К скрытому' }); assert.equal((await list(doc, 'post_comment')).length, before);
+  await S.mod.post(`/api/panel/posts/${U.post.own}/unblock`, { reason: 'Вернули после правок' });
+
+  // Лайки и комментарии автор может выключить, пациенту лайки не предлагаются.
+  const keys = async (u) => (await u.c.get('/api/app/push/prefs')).json.groups[0].items.map((i) => i.key);
+  assert.ok((await keys(doc)).includes('likes')); assert.ok(!(await keys(pat)).includes('likes'));
+  assert.equal((await doc.c.put('/api/app/push/prefs', { off: ['likes', 'comments'] })).status, 200);
+});
+
+test('пост удалён: уведомления о нём исчезают', async () => {
+  const c = U['Врач'].c, r = await send('Врач', 'Ненадолго');
+  await S.mod.post(`/api/panel/posts/${r.json.id}/approve`, {});
+  const id = (await c.get('/api/app/posts/my')).json.items.find((p) => p.id === r.json.id).postId;
+  await U['Пациент'].c.post(`/api/app/hk/posts/${id}/like`, { on: true }); await U['Пациент'].c.post(`/api/app/hk/posts/${id}/comments`, { body: 'Привет' });
+  const n = async () => (await db.query(`SELECT count(*)::int n FROM notifications WHERE open LIKE 'post:' || $1 || '%'`, [id])).rows[0].n;
+  assert.equal(await n(), 2);
+  assert.equal((await c.post(`/api/app/posts/${r.json.id}/delete`)).status, 200);
+  assert.equal(await n(), 0);
+});
+
 test('отклонённый пост можно исправить, свой пост удалить, чужие фото взять нельзя', async () => {
   const c = U['Медцентр'].c, r = await send('Медцентр', 'Акция');
   assert.equal((await S.mod.post(`/api/panel/posts/${r.json.id}/reject`, { reason: 'Уточните условия' })).status, 200);

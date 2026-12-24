@@ -20,7 +20,8 @@
     profile_rejected: ['bad', 'M7 7l10 10M17 7L7 17'], registration_rejected: ['bad', 'M7 7l10 10M17 7L7 17'], account_blocked: ['bad', 'M7 7l10 10M17 7L7 17'], comment_hidden: ['bad', 'M7 7l10 10M17 7L7 17'], unverified: ['bad', 'M7 7l10 10M17 7L7 17'],
     appt_new: ['blue', 'M5 7.5h14v11.5H5zM5 11h14M9 4.5v4M15 4.5v4'], appt_moved: ['blue', 'M5 7.5h14v11.5H5zM5 11h14M9 4.5v4M15 4.5v4'], appt_free: ['blue', 'M5 7.5h14v11.5H5zM5 11h14M9 4.5v4M15 4.5v4'], appt_cancelled: ['bad', 'M5 7.5h14v11.5H5zM5 11h14M9 4.5v4M15 4.5v4'],
     plan_changed: ['gold', 'M12 4l2.4 5 5.6.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.6-.8z'],
-    comment_reply: ['blue', 'M5 6h14v9H10l-4 3.5V15H5z'],
+    comment_reply: ['blue', 'M5 6h14v9H10l-4 3.5V15H5z'], post_comment: ['blue', 'M5 6h14v9H10l-4 3.5V15H5z'],
+    post_like: ['bad', 'M12 19s-7-4.4-7-9.3A3.7 3.7 0 0 1 12 8a3.7 3.7 0 0 1 7 1.7C19 14.6 12 19 12 19z'],
     product_currency: ['ok', 'M5 12.5l4.5 4.5L19 7.5'], product_approved: ['ok', 'M5 12.5l4.5 4.5L19 7.5'], product_rejected: ['bad', 'M7 7l10 10M17 7L7 17'], product_blocked: ['bad', 'M7 7l10 10M17 7L7 17'],
     order_new: ['gold', 'M6 8h12l-1 11H7zM9 8V6.5a3 3 0 0 1 6 0V8'], order_status: ['blue', 'M6 8h12l-1 11H7zM9 8V6.5a3 3 0 0 1 6 0V8'], order_cancelled: ['bad', 'M6 8h12l-1 11H7zM9 8V6.5a3 3 0 0 1 6 0V8'],
   };
@@ -259,6 +260,8 @@
   // «profile» (новый отзыв) — своя страница врача или медцентра, где отзыв виден.
   const CAB_OF = { personal: 'personal', schedule: 'schedule', appointments: 'appointments', myproducts: 'myproducts', myposts: 'myposts', sales: 'sales', orders: 'orders', mypage: 'mypage', diplomas: 'diplomas', subscription: 'subscription', profile: 'mypage' };
   function go(to) {
+    const post = /^post:([0-9a-f-]{36})(?::([0-9a-f-]{36}))?$/.exec(to);   // лайк или комментарий: сам пост
+    if (post) { if (!window.hkOpenPost) return false; window.hkOpenPost(post[1], post[2]); return true; }
     if (to === 'feed' && window.show) { window.show('feed'); return true; }
     if (to === 'profile' && !['doctor', 'clinic'].includes(window.HK_ROLE)) return false;
     if (to === 'profile' && typeof myDoc === 'function' && myDoc()) { openProfile(myDoc()); return true; }
