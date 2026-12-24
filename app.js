@@ -148,7 +148,7 @@ window.uploadMyDocs = async (files) => {
 };
 window.addEventListener('screen', (e) => { if (e.detail === 'mydocs' || e.detail === 'settings') window.loadMyDocs(); });
 const FAV = new Set();
-const CAB = ['appointments', 'mydocs', 'diplomas', 'orders', 'favorites', 'personal', 'schedule', 'myproducts', 'sales', 'mypage'];
+const CAB = ['appointments', 'mydocs', 'diplomas', 'orders', 'favorites', 'personal', 'schedule', 'myproducts', 'myposts', 'sales', 'mypage'];
 function toggleFav(id) {
   // У врача и медцентра избранных врачей нет.
   if (window.HK_ROLE === 'doctor' || window.HK_ROLE === 'clinic') { toast('Избранные врачи есть только у пациентов'); return false; }
@@ -337,7 +337,7 @@ async function loadDirectory(force) {
     DOCS.push({ id: i, uid: x.id, org: clinic, kind: x.kind, full: x.name || 'Без имени', short: clinic ? x.name : (w.length > 1 ? `Dr ${w[1]} ${w[0]}` : w[0] ? `Dr ${w[0]}` : 'Врач'),   // врач везде — «Dr Имя Фамилия», полное ФИО только на его странице
       spec: clinic ? 'Медцентр' : (x.specialty || 'Врач'), specs: clinic ? [] : [x.specialty || 'Врач', ...(x.extra || [])], city: x.city, exp: x.experience || 0, nick: x.nick, plan: PLAN_MAP[x.plan] || 'free',
       rating: x.rating || 0, reviews: x.reviews || 0, address: x.address, phone: x.phone, hours: x.hours, bio: x.bio, education: x.education || [],
-      verified: x.verified, celebrity: x.celebrity, photo: x.avatar, staffU: x.staff || [], staff: [], cabinet: !!x.cabinet, hasSvc: !!x.hasServices, hasGal: !!x.hasGallery, me: !!x.me, online: !!x.online });
+      verified: x.verified, celebrity: x.celebrity, photo: x.avatar, staffU: x.staff || [], staff: [], cabinet: !!x.cabinet, hasPosts: !!x.hasPosts, hasSvc: !!x.hasServices, hasGal: !!x.hasGallery, me: !!x.me, online: !!x.online });
     idx.set(x.id, i);
   });
   ONLINE_IDS.clear(); DOCS.forEach(d => { if (d.online) ONLINE_IDS.add(d.id); });
@@ -422,15 +422,14 @@ function fillProfile(d) {
   $id('pRating').innerHTML = d.reviews ? `<b>${d.reviews.toLocaleString('en-US')} ${revWord(d.reviews)}</b><small>Средний рейтинг: <em>${d.rating} ${icon('star')}</em></small>` : `<b>Отзывов пока нет</b><small>Отзыв можно оставить после приёма или заказа</small>`;
 
   // Сначала «О враче» / «О нас». Услуги, галерея и посты — только когда в них что-то есть: пустых вкладок не показываем.
-  const posts = POSTS.filter(p => p.by === d.id).sort((x, y) => x.days - y.days);
-  const tabs = [['about', d.org ? 'О нас' : 'О враче'], d.hasSvc && ['services', 'Услуги'], d.hasGal && ['gallery', 'Галерея'], posts.length && ['posts', 'Посты'], ['reviews', 'Отзывы']].filter(Boolean);
+  const tabs = [['about', d.org ? 'О нас' : 'О враче'], d.hasSvc && ['services', 'Услуги'], d.hasGal && ['gallery', 'Галерея'], d.hasPosts && ['posts', 'Посты'], ['reviews', 'Отзывы']].filter(Boolean);
   const nav = $id('pTabs');
   nav.querySelectorAll('.tab').forEach(t => t.remove());
   nav.insertAdjacentHTML('beforeend', tabs.map(([k, l]) => `<button class="tab" data-tab="${k}" role="tab">${l}</button>`).join(''));
   setTab('about');
   requestAnimationFrame(() => { window.dispatchEvent(new Event('resize')); moveThumb(true); });
 
-  $id('profilePosts').innerHTML = posts.map(post).join('');
+  if (window.hkProfilePosts) hkProfilePosts(d);
   loadPage(d);
 
   // Отзывы — настоящие, прошедшие модерацию: их оставляют пациенты и покупатели по окончании приёма или заказа.

@@ -1,6 +1,6 @@
 /* HealKap — сервис-воркер: работает офлайн, но код всегда берёт свежим из сети */
-const SHELL = 'hk-shell-v315', RUNTIME = 'hk-runtime-v3';
-const FILES = ['./', 'index.html', 'style.css', 'liquid.css', 'figma.css', 'responsive.css', 'i18n-run.js', 'phonecc.js', 'app.js', 'e2ee.js', 'messenger.js', 'cabinet.js', 'mypage.js', 'sheets.js', 'schedule.js', 'notifs.js', 'seller.js', 'legal.js', 'auth.js', 'liquid.js', 'pwa.js', 'blur.js', 'maint.js', 'haptics.js', 'callsound.js', 'tapguard.js', 'slide.js',
+const SHELL = 'hk-shell-v316', RUNTIME = 'hk-runtime-v3';
+const FILES = ['./', 'index.html', 'style.css', 'liquid.css', 'figma.css', 'responsive.css', 'i18n-run.js', 'phonecc.js', 'app.js', 'e2ee.js', 'messenger.js', 'cabinet.js', 'mypage.js', 'sheets.js', 'schedule.js', 'notifs.js', 'seller.js', 'posts.js', 'legal.js', 'auth.js', 'liquid.js', 'pwa.js', 'blur.js', 'maint.js', 'haptics.js', 'callsound.js', 'tapguard.js', 'slide.js',
   'assets/manifest.webmanifest', 'assets/icons/icon-192.png', 'assets/icons/icon-512.png', 'assets/icons/login-logo.png'];
 
 self.addEventListener('install', e => {
@@ -43,7 +43,7 @@ self.addEventListener('fetch', e => {
 /* Push-уведомления от HealKap: приходят, даже когда приложение закрыто. Текст зашифрован для этого устройства. */
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (_) { d = { body: e.data ? e.data.text() : '' }; }
-  const open = /^(feed|call|notifications|personal|schedule|appointments|orders|sales|myproducts|mypage|diplomas|profile)$/.test(d.open || '') || /^chat:[0-9a-f-]{36}$/.test(d.open || '') ? d.open : 'hk';
+  const open = /^(feed|call|notifications|personal|schedule|appointments|orders|sales|myproducts|myposts|mypage|diplomas|profile)$/.test(d.open || '') || /^chat:[0-9a-f-]{36}$/.test(d.open || '') ? d.open : 'hk';
   // Как в iMessage со скрытым текстом: имя (или «HealKap»), под ним «1 сообщение HealKap» / «1 уведомление HealKap».
   // Push от суперадмина (kind admin) показывает свой заголовок и текст целиком.
   // Уведомления одного чата (и все системные) собираются в одно, счётчик растёт: «3 сообщения HealKap».

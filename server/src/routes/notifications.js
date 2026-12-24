@@ -112,6 +112,7 @@ export async function inboxItems(db, owner, perms, staff = owner) {
   }
   if (can('moderate')) add(await one(`SELECT count(*)::int n FROM reviews WHERE status = 'pending'`), 'Отзывы на проверку', 'moderation', 'reviews');
   if (can('moderate')) add(await one(`SELECT count(*)::int n FROM products WHERE status = 'pending' OR draft IS NOT NULL`), 'Товары маркетплейса на проверку', 'moderation', 'market');
+  if (can('moderate')) add(await one(`SELECT count(*)::int n FROM user_posts WHERE status = 'pending'`), 'Посты на проверку', 'moderation', 'posts');
   if (can('complaints')) add(await one(`SELECT count(*)::int n FROM complaints WHERE status IN ('open','appeal')`), 'Открытые жалобы', 'moderation', 'complaints');
   if (can('licenses')) add(await one(`SELECT count(*)::int n FROM license_docs WHERE status = 'pending'`), 'Лицензии и документы на проверку', 'licenses');
   if (staff) add(await one(`SELECT count(*)::int n FROM clinic_members m JOIN clinics c ON c.user_id = m.clinic_id WHERE m.status = 'invited' AND c.status IN ('created','pending','review','active')`), 'Сотрудники медцентров ждут ключ', 'clinics');

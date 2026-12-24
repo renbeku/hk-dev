@@ -1314,6 +1314,8 @@ select.mf-in{-webkit-appearance:none;appearance:none}
 select.mf-in option{color:#000}
 .mf-in:focus{border-color:rgba(255,170,100,.55)}
 .mf-2{display:grid;grid-template-columns:1fr 1fr;gap:10PX}
+#ptAdd[hidden],#mpAdd[hidden]{display:none}
+.pt-text{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
 .mf-photos{display:flex;gap:8PX;flex-wrap:wrap}
 .mf-ph{position:relative;width:84PX;height:84PX;border-radius:18PX;overflow:hidden;background:rgba(255,255,255,.07);display:grid;place-items:center;cursor:pointer}
 .mf-ph img{width:100%;height:100%;object-fit:cover}

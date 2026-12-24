@@ -41,6 +41,7 @@ export async function purgeUser(q, userId) {
   if (!u) return false;
   // Записи медцентра остаются в его учёте уже без связи с аккаунтом, личные записи пациента стираются.
   await q.query('DELETE FROM appointments WHERE patient_id = $1 AND clinic_id IS NULL', [userId]);
+  await q.query('SELECT hk_delete_post(id) FROM hk_posts WHERE author_id = $1', [userId]);   // свои посты в ленте: таблица только для добавления, удаляет функция
   await del(q, await foreignKeys(q), 'users', 'id', [userId]);
   return true;
 }
