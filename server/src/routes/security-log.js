@@ -1,6 +1,7 @@
 // Журнал безопасности (только владелец): отфильтрованный взгляд на общий журнал действий.
 // Данные те же, что в audit_log (только добавление, цепочка хешей); здесь они разложены по видам событий.
 import { audit } from '../lib.js';
+import { AUDIT_COLS, AUDIT_FROM, describeAudit } from '../audit-view.js';
 
 // Вид события -> условие SQL по действию и результату.
 const KINDS = {
@@ -23,8 +24,9 @@ export default async function (app) {
     ip: { type: 'string', maxLength: 45, pattern: '^[0-9a-fA-F:.]*$' },
   } };
   const cond = (kind) => (kind && kind !== 'all' ? KINDS[kind] : ALL);
-  const rowsSql = (kind) => `SELECT id, ts, ${kindCase} AS kind, actor_role, action, target_type, target_id, reason, result, ip
-      FROM audit_log WHERE ($1::bigint IS NULL OR id < $1) AND ($2::text IS NULL OR ip = $2) AND ${cond(kind)} ORDER BY id DESC LIMIT $3`;
+  const events = async (kind, args) => describeAudit(db, (await db.query(
+    `SELECT ${AUDIT_COLS}, k.kind FROM ${AUDIT_FROM}, LATERAL (SELECT ${kindCase} AS kind) k
+      WHERE ($1::bigint IS NULL OR a.id < $1) AND ($2::text IS NULL OR a.ip = $2) AND ${cond(kind)} ORDER BY a.id DESC LIMIT $3`, args)).rows);
 
   // Сводка за 24 часа: сколько событий каждого вида, какие адреса чаще всего получали отказ, ряд по часам.
   app.get('/panel/security/summary', { preHandler: owner() }, async () => {
@@ -44,12 +46,12 @@ export default async function (app) {
     return { byKind, topIps, hourly, sessions, pendingRecovery };
   });
 
-  app.get('/panel/security/events', { preHandler: owner(), schema: { querystring: query } }, async (req) =>
-    (await db.query(rowsSql(req.query.kind), [req.query.before ?? null, req.query.ip ?? null, req.query.limit ?? 50])).rows);
+  app.get('/panel/security/events', { preHandler: owner(), schema: { querystring: query } }, (req) =>
+    events(req.query.kind, [req.query.before ?? null, req.query.ip ?? null, req.query.limit ?? 50]));
 
   // Выгрузка для хранения копии вне сервера. Ячейки защищены от инъекции формул.
   app.get('/panel/security/export', { preHandler: owner(), schema: { querystring: query } }, async (req, reply) => {
-    const rows = (await db.query(rowsSql(req.query.kind), [null, req.query.ip ?? null, 5000])).rows;
+    const rows = await events(req.query.kind, [null, req.query.ip ?? null, 5000]);
     await audit(db, { req, action: 'audit.export', reason: 'security export', after: { rows: rows.length, kind: req.query.kind || 'all' } });
     const cell = (v) => { const t = String(v ?? '').replace(/[\r\n;]+/g, ' '); return /^[=+\-@\t]/.test(t) ? `'${t}` : t; };
     const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
