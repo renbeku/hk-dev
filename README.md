@@ -9,6 +9,8 @@
 | Приложение | корень: `index.html`, `*.js`, `*.css`, `assets/`, `src/` | чистый JS и CSS, без сборщика (кроме `build.py` для CSS) |
 | Публичные страницы `/ник` | `web/p/` | чистый JS, стили берёт у приложения |
 | Панель суперадмина `/garant/` и админов `/master/` | `admin/` | чистый JS, вход только по passkey |
+| Кабинет медцентра `/clinic/` | `clinic/` | чистый JS; план: [docs/CLINIC_PLAN.md](docs/CLINIC_PLAN.md) |
+| Он же программой для компьютера | `desktop/` | Electron; см. [desktop/README.md](desktop/README.md) |
 | Backend `/api` | `server/` | Node.js 22, Fastify, PostgreSQL |
 | Установка и перенос | `install.sh`, `scripts/`, `server/deploy/` | bash |
 

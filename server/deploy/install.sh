@@ -97,7 +97,7 @@ set -a; . "$ENV_FILE"; . "$MIGRATE_ENV"; set +a
 # Адреса панелей берутся из $ENV_FILE (HK_PANEL_PATH, HK_ADMIN_PATH). Репозиторий публичный: держите на сервере свои, неочевидные.
 for P in "$HK_PANEL_PATH" "$HK_ADMIN_PATH"; do
   [[ "$P" =~ ^[a-z0-9_-]{3,64}$ ]] || { echo "Адрес панели «$P» не подходит: 3–64 символа, латиница a-z, цифры, - и _. Исправьте в $ENV_FILE"; exit 1; }
-  case "$P" in api|p|assets|admin|index.html|sw.js) echo "Адрес панели «$P» занят сайтом. Выберите другой в $ENV_FILE"; exit 1;; esac
+  case "$P" in api|p|assets|admin|clinic|index.html|sw.js) echo "Адрес панели «$P» занят сайтом. Выберите другой в $ENV_FILE"; exit 1;; esac
 done
 [ "$HK_PANEL_PATH" != "$HK_ADMIN_PATH" ] || { echo "HK_PANEL_PATH и HK_ADMIN_PATH должны различаться ($ENV_FILE)"; exit 1; }
 APP_PW="$(echo "$HK_DATABASE_URL" | sed -E 's#^[^:]+://[^:]+:([^@]+)@.*#\1#')"
@@ -327,6 +327,9 @@ cp "$HK_APP_DIR/web/p/index.html" "$HK_WEB_ADMIN_DIR/p/index.html"
 cp "$HK_APP_DIR/web/p/p.js" "$HK_APP_DIR/web/p/p.css" "$HK_WEB_ADMIN_DIR/p/app/"
 cp "$HK_APP_DIR"/style.css "$HK_APP_DIR"/liquid.css "$HK_APP_DIR"/figma.css "$HK_APP_DIR"/responsive.css "$HK_APP_DIR"/blur.js "$HK_APP_DIR"/maint.js "$HK_WEB_ADMIN_DIR/p/app/"
 rsync -a --delete "$HK_APP_DIR/assets/" "$HK_WEB_ADMIN_DIR/p/app/assets/"
+# Кабинет медцентра /clinic/. Общие e2ee.js и значки он берёт из корня сайта.
+mkdir -p "$HK_WEB_ADMIN_DIR/clinic"
+rsync -a --delete "$HK_APP_DIR/clinic/" "$HK_WEB_ADMIN_DIR/clinic/"
 chmod -R a+rX "$HK_WEB_ADMIN_DIR"   # nginx читает файлы панелей и публичных страниц
 # Блок nginx для одной панели: статика + свой префикс API. X-HK-Entry ставит только nginx (клиентский заголовок затирается).
 panel_block() {
@@ -410,6 +413,18 @@ location /api/ {
 }
 $(panel_block "$HK_PANEL_PATH" owner)
 $(panel_block "$HK_ADMIN_PATH" admin)
+# Кабинет медцентра: статика, запросы идут в общий /api/. Файлы .mjs в mime.types nginx есть не везде, поэтому тип задан здесь.
+location = /clinic { return 301 /clinic/; }
+location ^~ /clinic/ {
+  root $HK_WEB_ADMIN_DIR;
+  index index.html;
+  types { text/html html; text/css css; text/javascript mjs js; }
+  add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+  add_header X-Content-Type-Options nosniff always;
+  add_header Referrer-Policy no-referrer always;
+  include snippets/healkap-hsts.conf;
+  add_header Cache-Control "no-cache" always;
+}
 # Сервер не ответил — та же оболочка страницы, только без превью ссылки.
 location @hk_pshell {
   root $HK_WEB_ADMIN_DIR;
@@ -444,7 +459,7 @@ location ~ ^/p/(?<hknick>[A-Za-z0-9_.]+)/?\$ {
 }
 # healk.site/ник: страница профиля. Служебные адреса (и адреса панелей из настроек) и имена файлов сюда не попадают.
 # Панели объявлены через ^~, поэтому их адреса выигрывают у этого правила, даже если похожи на ник.
-location ~ "^/(?!(?:api|$HK_PANEL_PATH|$HK_ADMIN_PATH|admin|assets|p|index|sw|app)(?:/|\$))(?![A-Za-z0-9_.]*\.(?:js|css|html?|json|png|jpe?g|gif|webp|svg|ico|txt|xml|map|webmanifest|woff2?)/?\$)(?<hknick>[A-Za-z0-9][A-Za-z0-9_.]{2,29})/?\$" {
+location ~ "^/(?!(?:api|$HK_PANEL_PATH|$HK_ADMIN_PATH|admin|clinic|assets|p|index|sw|app)(?:/|\$))(?![A-Za-z0-9_.]*\.(?:js|css|html?|json|png|jpe?g|gif|webp|svg|ico|txt|xml|map|webmanifest|woff2?)/?\$)(?<hknick>[A-Za-z0-9][A-Za-z0-9_.]{2,29})/?\$" {
   proxy_pass http://127.0.0.1:$HK_PORT/api/public/page/\$hknick;
   proxy_set_header X-HK-Entry "none";
   proxy_set_header Host \$host;

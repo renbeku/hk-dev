@@ -1,0 +1,54 @@
+{
+  "name": "healkap-desktop",
+  "productName": "HealKap Медцентр",
+  "version": "1.0.0",
+  "description": "Личный кабинет медцентра HealKap для компьютера",
+  "author": "HealKap",
+  "homepage": "https://healk.site",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "check": "node check.mjs",
+    "dist:win": "electron-builder --win --x64 --publish never",
+    "dist:mac": "electron-builder --mac --publish never",
+    "dist:linux": "electron-builder --linux AppImage --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "site.healk.clinic",
+    "productName": "HealKap Медцентр",
+    "executableName": "HealKap",
+    "asar": true,
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.cjs", "preload.cjs", "proxy.cjs"],
+    "extraResources": [
+      { "from": "../clinic", "to": "site/clinic" },
+      { "from": "../e2ee.js", "to": "site/e2ee.js" },
+      { "from": "../assets/icons/icon-192.png", "to": "site/assets/icons/icon-192.png" },
+      { "from": "../assets/icons/icon-512.png", "to": "site/assets/icons/icon-512.png" }
+    ],
+    "electronLanguages": ["ru", "en-US"],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "onlyLoadAppFromAsar": true
+    },
+    "win": { "target": ["nsis"], "icon": "../assets/icons/icon-512.png" },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "HealKap-Setup-${version}.${ext}",
+      "shortcutName": "HealKap Медцентр",
+      "language": "1049"
+    },
+    "mac": { "target": ["dmg"], "category": "public.app-category.medical", "icon": "../assets/icons/icon-512.png", "artifactName": "HealKap-${version}-${arch}.${ext}" },
+    "linux": { "category": "Office", "icon": "../assets/icons/icon-512.png", "artifactName": "HealKap-${version}.${ext}" }
+  }
+}

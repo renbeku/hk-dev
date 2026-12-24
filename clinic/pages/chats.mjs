@@ -1,0 +1,212 @@
+// Сообщения: список переписок слева, открытая переписка справа. Текст и файлы шифруются на этом компьютере.
+import { $, api, avatar, clock, confirmDialog, dayLong, draw, empty, errText, get, html, icon, loading, localDay, post, run, toast, viewer, when } from '../core.mjs';
+import { E2, ready, restoreDialog, safetyDialog } from '../secure.mjs';
+
+const KIND = { photo: 'Фото', video: 'Видео', voice: 'Голосовое сообщение', doc: 'Документ', geo: 'Место на карте', call: 'Звонок' };
+const LIMIT = { image: 10, video: 25, document: 15 };   // МБ, как на сервере
+const kindOf = (f) => (/^image\/(jpeg|png|webp|gif)$/.test(f.type) ? 'image' : /^video\/(mp4|webm|quicktime)$/.test(f.type) ? 'video' : 'document');
+const TYPE = { image: 'photo', video: 'video', document: 'doc' };
+const size = (n) => (n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' МБ' : Math.max(1, Math.round((n || 0) / 1024)) + ' КБ');
+
+/** Расшифровать сообщение на месте. Ключ каждого сообщения одноразовый, поэтому открытое e2ee.js хранит на устройстве. */
+async function openMsg(chatId, peerId, m) {
+  if (!m.enc || m.done) return m;
+  try {
+    let p, ok = true;
+    try { const r = await E2.open(chatId, m.enc, peerId, m.id); p = r.p; ok = r.ok; }
+    catch (e) { p = await E2.cached(m.id); if (!p && await E2.histFetch(chatId)) p = await E2.cached(m.id); if (!p) throw e; }
+    Object.assign(m, { body: p.body || '', reply: p.reply || null, location: p.location || null, file: p.media || null, unverified: !ok, done: true, locked: false });
+  } catch { m.locked = true; }
+  return m;
+}
+
+export default async function (el, { arg, alive, refreshCounts }) {
+  let list = [], cur = null, turn = 0, busy = false, sending = false, lastTyping = 0;
+  const drafts = new Map();   // недописанный текст каждой переписки
+  draw(el, html`<div class="chats"><section class="card chat-list"><h1>Сообщения</h1><input type="search" class="search" placeholder="Поиск по имени или нику" aria-label="Поиск"><div id="keybar"></div><div id="list">${loading}</div></section><section class="card thread" id="thread">${empty('Выберите переписку')}</section></div>`);
+  let state = await ready();
+  const keybar = () => draw($('#keybar', el), state === 'restore' ? html`<button class="banner" data-restore>${icon('lock')}Переписка на этом компьютере ещё закрыта. Открыть</button>` : state === 'error' ? html`<button class="banner" data-key>Ключ переписки не загрузился. Повторить</button>` : null);
+
+  // ---- Список ----
+  const preview = (l) => (l.me ? 'Вы: ' : '') + (l.type !== 'text' ? KIND[l.type] || 'Сообщение' : l.locked ? 'Зашифрованное сообщение' : l.body);
+  function renderList() {
+    const q = $('.search', el).value.trim().toLowerCase().replace(/^@/, '');
+    const rows = list.filter((c) => !q || c.peer.name.toLowerCase().includes(q) || (c.peer.nick || '').includes(q));
+    draw($('#list', el), rows.length ? rows.map((c) => html`<button class="chat ${cur?.id === c.id ? 'on' : ''}" data-chat="${c.id}">${avatar(c.peer.name, c.peer.avatar)}<div><b>${c.peer.name}${c.peer.online && html`<i class="dot" title="В сети"></i>`}</b><small>${c.request ? 'Запрос на переписку' : preview(c.last)}</small></div><div class="r"><small>${localDay(c.last_at) === localDay() ? clock(c.last_at) : when(c.last_at).split(',')[0]}</small>${c.unread > 0 && html`<i class="cnt">${c.unread}</i>`}</div></button>`) : empty(list.length ? 'Никого не нашли' : 'Переписок пока нет'));
+  }
+  async function loadList() {
+    const rows = await get('/app/chats');
+    if (state === 'ready') for (const c of rows) await openMsg(c.id, c.peer.id, c.last);
+    if (!alive()) return;
+    list = rows; renderList();
+  }
+
+  // ---- Переписка ----
+  function media(m) {
+    const id = m.media?.id; if (!id) return null;
+    const src = m.file ? E2.fileReady(id) : '/api/app/chats/media/' + id;
+    const name = m.file?.name || m.media.name;
+    if (!src) {
+      if (m.fail) return html`<button class="btn small" data-reload="${m.id}">Файл не загрузился. Повторить</button>`;
+      E2.fileURL(id, m.file).catch(() => { m.fail = true; }).finally(() => renderMsgs(false));
+      return html`<small>Загрузка файла…</small>`;
+    }
+    if (m.type === 'photo') return html`<button class="pic" data-pic="${src}"><img src="${src}" alt="Фото"></button>`;
+    if (m.type === 'video') return html`<video controls preload="metadata" src="${src}"></video>`;
+    if (m.type === 'voice') return html`<audio controls preload="metadata" src="${src}" data-voice="${m.me ? '' : m.id}"></audio>`;
+    return html`<a class="file" href="${src}" download="${name}">${icon('page')}<span><b>${name}</b><small>${size(m.file?.size || m.media.size)}</small></span></a>`;
+  }
+  const callText = (m) => (m.call?.video ? 'Видеозвонок' : 'Звонок') + (m.duration ? ', ' + Math.floor(m.duration / 60) + ':' + String(m.duration % 60).padStart(2, '0') : m.me ? '' : ', пропущен');
+  function bubble(m) {
+    if (m.type === 'call') return html`<div class="sys">${callText(m)}, ${clock(m.created_at)}</div>`;
+    const body = m.locked ? html`<em>Зашифрованное сообщение. На этом компьютере нет ключа к нему</em>`
+      : html`${m.fwd && html`<small>Пересланное сообщение</small>`}${m.reply && html`<blockquote><b>${m.reply.who}</b>${m.reply.text}</blockquote>`}${media(m)}${m.type === 'geo' && m.location && html`<span>${m.location.label || 'Место на карте'}<br><small>${m.location.lat}, ${m.location.lng}</small></span>`}${m.body && html`<span class="txt">${m.body}</span>`}${m.unverified && html`<small class="error">Подпись отправителя не подтверждена</small>`}`;
+    const st = !m.me ? '' : m.waiting ? 'Ожидает собеседника' : cur.readAt && cur.readAt >= m.created_at ? 'Прочитано' : cur.gotAt && cur.gotAt >= m.created_at ? 'Доставлено' : 'Отправлено';
+    return html`<div class="msg ${m.me ? 'me' : ''}">${body}<small class="meta">${cur.hearts.has(m.id) && '❤ '}${clock(m.created_at)}${st && ', ' + st}</small></div>`;
+  }
+  function renderMsgs(stick) {
+    const box = $('#msgs', el); if (!box || !cur) return;
+    // Пока играет звук или видео, список не перерисовываем: воспроизведение оборвалось бы.
+    if (!stick && [...box.querySelectorAll('audio,video')].some((x) => !x.paused)) return;
+    const near = stick || box.scrollHeight - box.scrollTop - box.clientHeight < 120, top = box.scrollTop;
+    let day = '';
+    draw(box, cur.msgs.length + cur.box.length ? [...cur.msgs, ...cur.box].map((m) => { const d = localDay(m.created_at), h = d !== day && html`<div class="sys">${d === localDay() ? 'Сегодня' : dayLong(d)}</div>`; day = d; return html`${h}${bubble(m)}`; }) : empty('Сообщений пока нет'));
+    box.scrollTop = near ? box.scrollHeight : top;
+    if (near) box.querySelectorAll('img').forEach((i) => { i.onload = () => { box.scrollTop = box.scrollHeight; }; });
+  }
+  const seenText = (d) => (d.peerTyping ? (d.peerTypingKind === 'voice' ? 'записывает голосовое…' : 'печатает…') : d.peerOnline ? 'в сети' : d.peerLastSeen ? 'был(а) ' + when(d.peerLastSeen) : '');
+  function renderThread(c) {
+    const can = state === 'ready' && !c.request && !c.blocked;
+    draw($('#thread', el), html`<header>${avatar(c.peer.name, c.peer.avatar)}<div><b>${c.peer.name}</b><small id="seen"></small></div><button class="round" data-safe aria-label="Шифрование переписки">${icon('lock')}</button></header><div id="msgs">${loading}</div>
+      ${c.request ? html`<div class="ask"><p>Человек просит разрешения написать вам. Имя откроется, когда вы примете запрос.</p><button class="btn" data-req="decline">Отклонить</button><button class="btn primary" data-req="accept">Принять</button></div>` : can ? html`<form class="composer"><button type="button" class="round" data-file aria-label="Прикрепить файл">${icon('clip')}</button><textarea rows="1" maxlength="4000" placeholder="Сообщение" aria-label="Сообщение">${drafts.get(c.id) || ''}</textarea><button class="round send" aria-label="Отправить">${icon('send')}</button><input type="file" multiple hidden></form>`
+        : html`<p class="empty">${c.blocked ? 'Вы заблокировали этого собеседника' : 'Чтобы писать, откройте переписку на этом компьютере'}</p>`}`);
+    if (can) { grow(); $('textarea', el).focus(); }
+  }
+  const grow = () => { const t = $('.composer textarea', el); if (t) { t.style.height = 'auto'; t.style.height = Math.min(140, t.scrollHeight + 2) + 'px'; t.style.overflowY = t.scrollHeight > 138 ? 'auto' : 'hidden'; } };
+
+  async function openChat(c) {
+    const my = ++turn; cur = Object.assign(c, { msgs: [], box: [], hearts: new Set(), loaded: false });
+    renderList(); renderThread(c);
+    try { await fetchMsgs(my); } catch (e) { if (my === turn && alive()) draw($('#msgs', el), empty(errText(e))); }
+  }
+  async function fetchMsgs(my) {
+    const c = cur, last = c.loaded && c.msgs.at(-1);
+    const d = await get(`/app/chats/${c.id}/messages${last ? '?after=' + encodeURIComponent(new Date(last.created_at).toISOString()) : ''}`);
+    if (state === 'ready') for (const m of d.messages) await openMsg(c.id, c.peer.id, m);
+    await restoreBox(c);
+    if (my !== turn || !alive()) return;
+    const had = new Set(c.msgs.map((m) => m.id)), fresh = d.messages.filter((m) => !had.has(m.id));
+    const hearts = new Set(d.hearts.map((h) => h.id)), k = (x) => [x.readAt, x.gotAt, [...x.hearts].join()].join('|'), was = k(c), first = !c.loaded;
+    c.msgs.push(...fresh); Object.assign(c, { readAt: d.peerReadAt, gotAt: d.peerDeliveredAt, hearts, loaded: true });
+    $('#seen', el).textContent = seenText(d);
+    if (first || fresh.length || was !== k(c)) renderMsgs(first);
+    if (!!d.request !== !!c.request) { await loadList(); const n = list.find((x) => x.id === c.id); if (n && my === turn) openChat(n); return; }
+    if (c.unread || fresh.some((m) => !m.me)) markRead(c);
+    flushBox(c);
+  }
+  // Прочитано отмечаем, только когда окно действительно перед глазами.
+  function markRead(c) {
+    if (!document.hasFocus()) { c.unread = c.unread || 1; return; }
+    c.unread = 0; const row = list.find((x) => x.id === c.id); if (row) row.unread = 0; renderList();
+    post(`/app/chats/${c.id}/read`).then(refreshCounts).catch(() => {});
+  }
+
+  // ---- Отправка ----
+  async function deliver(c, payload, file) {
+    const peer = c.peer.id, plain = { body: payload.body || '', reply: null, location: null }, body = { type: payload.type };
+    if (file) {
+      const ef = await E2.encFile(file), up = await api('POST', `/app/chats/${c.id}/media?enc=1&kind=${kindOf(file)}`, ef.blob);
+      body.mediaId = up.id; plain.media = { ...ef.info, name: file.name || 'file' };
+    }
+    body.enc = await E2.encrypt(c.id, plain, peer);
+    if (!body.enc) throw Object.assign(new Error('e2ee'), { code: 'e2ee_error' });
+    const m = await post(`/app/chats/${c.id}/messages`, body);
+    // Своё сообщение с сервера здесь уже не расшифровать, поэтому копия сохраняется на устройстве.
+    await E2.keep(m.id, c.id, plain).catch(() => {});
+    if (file) E2.fileSet(m.media.id, URL.createObjectURL(file));
+    Object.assign(m, { body: plain.body, file: plain.media || null, done: true });
+    if (!c.msgs.some((x) => x.id === m.id)) c.msgs.push(m);
+  }
+  async function send(payload, file) {
+    const c = cur;
+    if (!(await E2.peerKey(c.peer.id)).key) {   // у собеседника ещё нет ключа: сообщение подождёт на этом компьютере
+      await E2.outbox.add({ sid: c.id, payload, upload: file ? { file, name: file.name } : null, local: { type: payload.type, text: payload.body || '', name: file?.name, size: file?.size } });
+      await restoreBox(c); toast('Сообщение уйдёт, когда собеседник откроет HealKap');
+    } else await deliver(c, payload, file);
+    if (cur === c) renderMsgs(true);
+    loadList().catch(() => {});
+  }
+  async function restoreBox(c) {
+    const items = await E2.outbox.list(c.id).catch(() => []);
+    c.box = items.map((x) => ({ id: x.id, me: true, type: 'text', body: x.payload.body || 'Файл: ' + (x.upload?.name || ''), created_at: new Date(x.at).toISOString(), waiting: true }));
+  }
+  async function flushBox(c) {
+    if (!c.box?.length || c.flushing || state !== 'ready' || Date.now() - (c.flushAt || 0) < 15000) return;
+    c.flushing = true; c.flushAt = Date.now();
+    try {
+      if (!(await E2.peerKey(c.peer.id, true)).key) return;
+      for (const x of await E2.outbox.list(c.id)) { await deliver(c, x.payload, x.upload?.file); await E2.outbox.remove(x.id); }
+      await restoreBox(c); if (cur === c) renderMsgs(true);
+    } catch {} finally { c.flushing = false; }
+  }
+  async function sendText() {
+    const t = $('.composer textarea', el), c = cur, body = t.value.trim();
+    if (!body || sending) return;
+    sending = true; t.value = ''; drafts.delete(c.id); grow();
+    try { await send({ type: 'text', body }); }
+    catch (e) { toast(errText(e)); drafts.set(c.id, body); if (cur === c && !t.value) { t.value = body; grow(); } }
+    finally { sending = false; }
+  }
+  async function sendFiles(files) {
+    if (!cur || cur.request || cur.blocked || state !== 'ready') return;
+    const c = cur;
+    for (const f of files) {
+      if (cur !== c) return;
+      const k = kindOf(f);
+      if (!f.size || f.size > LIMIT[k] * 1048576) { toast(f.size ? `«${f.name}» больше ${LIMIT[k]} МБ` : `«${f.name}» пустой`); continue; }
+      toast('Отправляем: ' + f.name);
+      try { await send({ type: TYPE[k] }, f); } catch (e) { toast(errText(e)); return; }
+    }
+  }
+
+  // ---- События ----
+  const afterKey = async () => { state = await ready(); if (!alive()) return; keybar(); await loadList(); if (cur) openChat(list.find((c) => c.id === cur.id) || cur); };
+  el.onclick = (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const d = b.dataset;
+    if (d.chat) openChat(list.find((c) => c.id === d.chat));
+    if ('restore' in d) restoreDialog(afterKey);
+    if ('key' in d) run(b, afterKey);
+    if ('safe' in d) state === 'ready' ? safetyDialog(cur.peer.id, cur.peer.name) : state === 'restore' && restoreDialog(afterKey);
+    if ('file' in d) $('.composer input', el).click();
+    if (d.pic) viewer(d.pic);
+    if (d.reload) { const m = cur.msgs.find((x) => x.id === d.reload); m.fail = false; renderMsgs(false); }
+    if (d.req) {
+      const c = cur, act = async () => { await post(`/app/chats/${c.id}/${d.req}`); await loadList(); const n = list.find((x) => x.id === c.id); if (n) openChat(n); else { cur = null; turn++; draw($('#thread', el), empty('Выберите переписку')); } refreshCounts(); };
+      d.req === 'accept' ? run(b, act) : confirmDialog('Отклонить запрос?', 'Переписка исчезнет из списка. Отправитель об этом не узнает.', 'Отклонить', act);
+    }
+  };
+  el.addEventListener('submit', (e) => { e.preventDefault(); sendText(); });
+  el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.matches('.composer textarea')) { e.preventDefault(); sendText(); } });
+  el.addEventListener('input', (e) => {
+    if (e.target.matches('.search')) return renderList();
+    if (!e.target.matches('.composer textarea')) return;
+    grow(); drafts.set(cur.id, e.target.value);
+    if (Date.now() - lastTyping > 2500 && !cur.pending) { lastTyping = Date.now(); post(`/app/chats/${cur.id}/typing`, { kind: 'text' }).catch(() => {}); }
+  });
+  el.addEventListener('change', (e) => { if (e.target.type === 'file') { sendFiles([...e.target.files]); e.target.value = ''; } });
+  el.addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files || [])]; if (f.length && e.target.matches('.composer textarea')) { e.preventDefault(); sendFiles(f); } });
+  el.addEventListener('drop', (e) => { if (e.dataTransfer?.files.length && e.target.closest('#thread')) sendFiles([...e.dataTransfer.files]); });
+  el.addEventListener('play', (e) => { const id = e.target.dataset?.voice; if (id && !e.target.dataset.sent) { e.target.dataset.sent = '1'; post(`/app/chats/${cur.id}/messages/${id}/listened`).catch(() => {}); } }, true);
+
+  keybar(); await loadList();
+  const want = arg && list.find((c) => c.id === arg); if (want) openChat(want);
+  let n = 0;
+  const tick = async () => {
+    if (busy || document.hidden) return; busy = true;
+    try { if (cur?.loaded) await fetchMsgs(turn); if (++n % 4 === 0) await loadList(); } catch {} finally { busy = false; }
+  };
+  const t = setInterval(tick, 4000), onFocus = () => { if (cur?.unread) markRead(cur); };
+  addEventListener('focus', onFocus);
+  return () => { clearInterval(t); removeEventListener('focus', onFocus); };
+}
