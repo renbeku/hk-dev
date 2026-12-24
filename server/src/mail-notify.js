@@ -6,9 +6,9 @@
 // Отправка никогда не ломает основное действие: ошибки только в журнал сервера.
 import { sendMail, mailEnabled } from './mail.js';
 import { openServer } from './crypto.js';
+import { TZ } from './zone.js';
 
-const TZ = process.env.HK_TZ || 'Asia/Yerevan';
-export const whenRu = (d) => new Date(d).toLocaleString('ru-RU', { timeZone: TZ, day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+export const whenRu = (d, tz = TZ) => new Date(d).toLocaleString('ru-RU', { timeZone: tz, day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 
 /** Полный адрес пользователя или null. */
 export async function emailOf(db, cfg, userId) {
@@ -62,10 +62,10 @@ export async function remindTick(app) {
   const r = (await db.query(`UPDATE appointments a SET reminded_at = now()
       WHERE a.status = 'confirmed' AND a.reminded_at IS NULL AND a.starts_at BETWEEN now() + interval '2 hours' AND now() + interval '24 hours'
       RETURNING a.patient_id, a.starts_at, a.service, (SELECT hk_pub_name(u.display_name, u.role) FROM users u WHERE u.id = a.doctor_id) AS doctor,
-        (SELECT p.address FROM profiles p WHERE p.user_id = a.doctor_id) AS address`)).rows;
+        (SELECT p.address FROM profiles p WHERE p.user_id = a.doctor_id) AS address, (SELECT c.timezone FROM clinics c WHERE c.user_id = a.doctor_id) AS tz`)).rows;
   for (const a of r) {
     await mailUser(app, a.patient_id, { subject: 'напоминание о записи',
-      text: `Напоминаем: вы записаны к ${a.doctor} на ${whenRu(a.starts_at)}.` + (a.service ? `\nУслуга: ${a.service}.` : '') + (a.address ? `\nАдрес: ${a.address}.` : '') +
+      text: `Напоминаем: вы записаны к ${a.doctor} на ${whenRu(a.starts_at, a.tz || TZ)}.` + (a.service ? `\nУслуга: ${a.service}.` : '') + (a.address ? `\nАдрес: ${a.address}.` : '') +
         '\n\nЕсли планы изменились, отмените или перенесите запись в приложении: так время освободится для других.' });
   }
   return r.length;

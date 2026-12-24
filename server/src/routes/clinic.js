@@ -30,7 +30,7 @@ export async function saveContacts(q, cfg, id, b) {
   }
 }
 const contact = (cfg, m, f) => { if (!m[f + '_enc'] || !cfg.fileKey) return ''; try { return openStr(cfg.fileKey, m[f + '_enc'], `clinic_member|${m.id}|${f}`); } catch { return ''; } };
-export const memberOut = (cfg, m) => ({ id: m.id, name: m.full_name, position: m.position, role: m.role, roleId: m.role_id, roleName: m.role_name ?? null, permissions: permsOf(m), status: m.status, phone: contact(cfg, m, 'phone'), email: contact(cfg, m, 'email'),
+export const memberOut = (cfg, m) => ({ id: m.id, name: m.full_name, position: m.position, role: m.role, roleId: m.role_id, roleName: m.role_name ?? null, branchIds: m.branch_ids, permissions: permsOf(m), status: m.status, phone: contact(cfg, m, 'phone'), email: contact(cfg, m, 'email'),
   startedOn: m.started, accessUntil: m.until_day, createdAt: m.created_at, lastSeenAt: m.last_seen ?? null, keyUntil: m.key_until ?? null });
 export const MEMBERS = `SELECT m.*, r.name AS role_name, to_char(m.started_on, 'YYYY-MM-DD') AS started, to_char(m.access_until - interval '1 day', 'YYYY-MM-DD') AS until_day, (SELECT max(last_seen_at) FROM clinic_devices d WHERE d.member_id = m.id) AS last_seen,
     (SELECT max(expires_at) FROM clinic_keys k WHERE k.member_id = m.id AND k.used_at IS NULL AND k.revoked_at IS NULL AND k.expires_at > now()) AS key_until
@@ -261,7 +261,7 @@ export default async function (app) {
 
   // ---- Сотрудники. Ключ подключения выдаёт HealKap (панель, раздел «Медцентры»). ----
   const mid = (req) => req.auth.member.clinic_id;
-  const memberBody = { name: line(120, 2), position: line(80), role: { enum: ['admin', 'custom'] }, roleId: { anyOf: [uuid, { type: 'null' }] }, permissions: perms, startedOn: date, accessUntil: date, ...contactFields };
+  const memberBody = { name: line(120, 2), position: line(80), role: { enum: ['admin', 'custom'] }, roleId: { anyOf: [uuid, { type: 'null' }] }, permissions: perms, branchIds: { type: 'array', maxItems: 50, uniqueItems: true, items: uuid }, startedOn: date, accessUntil: date, ...contactFields };
   app.get('/members', staff(), async (req) => (await db.query(`${MEMBERS} WHERE m.clinic_id = $1 ORDER BY m.status = 'dismissed', m.role = 'owner' DESC, m.full_name`, [mid(req)])).rows.map((m) => memberOut(cfg, m)));
   /** Права: у администратора по умолчанию из ТЗ, у набора из набора; переданный список прав их заменяет. */
   async function rights(q, clinicId, b, cur = {}) {
@@ -275,11 +275,18 @@ export default async function (app) {
     const changed = role !== cur.role || roleId !== (cur.role_id ?? null);
     return { role, roleId, permissions: b.permissions ?? (changed ? base : cur.permissions) };
   }
+  /** Филиалы, к которым допущен сотрудник; пустой список означает все. */
+  async function setBranches(q, req, id) {
+    const list = req.body.branchIds; if (!list) return;
+    await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['clinic:' + mid(req)]);   // тот же замок, что при закрытии филиала
+    if ((await q.query('SELECT count(*)::int AS n FROM clinic_branches WHERE clinic_id = $1 AND archived_at IS NULL AND id = ANY($2)', [mid(req), list])).rows[0].n !== list.length) throw new HttpError(404, 'branch_not_found');
+    await q.query('UPDATE clinic_members SET branch_ids = $2 WHERE id = $1', [id, list]);
+  }
   app.post('/members', critical({ schema: { body: obj(memberBody, ['name', 'role']) } }), (req) => tx(db, async (q) => {
     const b = req.body, r = await rights(q, mid(req), b);
     const id = (await q.query('INSERT INTO clinic_members(clinic_id, role, role_id, permissions, full_name, position, started_on, access_until) VALUES($1,$2,$3,$4,$5,$6,$7,$8::date + 1) RETURNING id',
       [mid(req), r.role, r.roleId, r.permissions, b.name.trim(), (b.position || '').trim(), b.startedOn || null, b.accessUntil || null])).rows[0].id;
-    await saveContacts(q, cfg, id, b);
+    await saveContacts(q, cfg, id, b); await setBranches(q, req, id);
     await clinicAudit(q, { req, action: 'member.create', target: b.name.trim(), after: { role: r.role, permissions: r.permissions } });
     return { id };
   }));
@@ -293,7 +300,7 @@ export default async function (app) {
     const b = req.body, m = await other(q, req), r = await rights(q, mid(req), b, m);
     await q.query(`UPDATE clinic_members SET role = $2, role_id = $3, permissions = $4, full_name = $5, position = $6, started_on = $7, access_until = CASE WHEN $8 THEN $9::date + 1 ELSE access_until END, updated_at = now() WHERE id = $1`,
       [m.id, r.role, r.roleId, r.permissions, (b.name ?? m.full_name).trim(), (b.position ?? m.position).trim(), b.startedOn === undefined ? m.started_on : b.startedOn, b.accessUntil !== undefined, b.accessUntil ?? null]);
-    await saveContacts(q, cfg, m.id, b);
+    await saveContacts(q, cfg, m.id, b); await setBranches(q, req, m.id);
     await clinicAudit(q, { req, action: 'member.edit', target: m.full_name, before: { role: m.role, permissions: m.permissions, position: m.position }, after: { role: r.role, permissions: r.permissions, position: b.position ?? m.position } });
     return { ok: true };
   }));
