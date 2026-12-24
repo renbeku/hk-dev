@@ -3329,7 +3329,7 @@ async function pushOn() {
   const reg = await swReg();
   const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(key) });
   const j = sub.toJSON();
-  await api('POST', '/push/subscribe', { endpoint: j.endpoint, keys: { p256dh: j.keys.p256dh, auth: j.keys.auth } });
+  await api('POST', '/push/subscribe', { endpoint: j.endpoint, keys: { p256dh: j.keys.p256dh, auth: j.keys.auth }, lang: window.HK_PANEL_LANG || 'ru' });
 }
 async function pushOff() {
   const sub = await pushSub(); if (!sub) return;
