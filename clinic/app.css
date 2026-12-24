@@ -259,6 +259,6 @@ input.pin{text-align:center;letter-spacing:.5em;font-size:22px}
   body{overflow:visible;background:#fff}
   #root,#toast,.dlg header,.actions,.hours,dialog::backdrop{display:none!important}
   dialog,.dlg,.dlg-body{position:static;display:block;width:auto;max-height:none;overflow:visible;background:#fff;border:0;color:#000}
-  .print-only{display:block;margin-bottom:12px}.list th,.list td{color:#000;border-color:#999}
+  .print-only{display:block;margin-bottom:12px}.print-logo{width:120px;height:auto}.list th,.list td{color:#000;border-color:#999}
 }
 .form>.btn{margin-top:14px}
