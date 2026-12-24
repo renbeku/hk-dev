@@ -1,5 +1,5 @@
 import { $, confirmDialog, dialog, draw, empty, get, html, loading, post, putJson, run, systemOf, tag, toast, when } from '../core.mjs';
-import { E2, backupDialog, ready, restoreDialog } from '../secure.mjs';
+import { afterCut, E2, backupDialog, ready, restoreDialog } from '../secure.mjs';
 import { pinField } from '../access.mjs';
 import { CLINIC, PLAN, ROLE } from '../perms.mjs';
 import { askLogout } from '../main.mjs';
@@ -37,7 +37,7 @@ export default async function (el, { me, can, alive }) {
     const s = await get('/app/clinic/settings'); if (!alive()) return;
     draw($('#ses', el), html`<h2>Безопасность медцентра</h2><form class="form"><label>Закрывать экран через, минут<input name="lock" type="number" min="1" max="60" value="${s.lockMinutes}" required></label>
       <label class="check"><input type="checkbox" name="shared" ${s.sharedLogin ? 'checked' : ''}><span>Разрешить общий вход по логину и паролю медцентра</span></label><p class="muted small">${s.hasPassword ? tr('По общему логину видно всё, кто именно работал, неизвестно. Когда все сотрудники подключатся, выключите его. Приложение на телефоне тоже выйдет из аккаунта медцентра.') : tr('У этого медцентра нет общего пароля, вход возможен только для сотрудников.')}</p><button class="btn primary">Сохранить</button></form>`);
-    $('#ses form', el).onsubmit = (e) => { e.preventDefault(); const f = e.target; run($('.primary', f), async () => { const r = await putJson('/app/clinic/settings', { lockMinutes: +f.lock.value, sharedLogin: f.shared.checked }); me.lockMinutes = r.lockMinutes; toast(tr('Сохранено')); }); };
+    $('#ses form', el).onsubmit = (e) => { e.preventDefault(); const f = e.target; run($('.primary', f), async () => { const r = await putJson('/app/clinic/settings', { lockMinutes: +f.lock.value, sharedLogin: f.shared.checked }); me.lockMinutes = r.lockMinutes; toast(tr('Сохранено')); if (s.sharedLogin && !r.sharedLogin && can('chats')) setTimeout(afterCut, 300); s.sharedLogin = r.sharedLogin; }); };
   }
   const pinDialog = () => {
     const set = (on) => { me.pin = on; if (!alive()) return; $('#pinst', el).textContent = pinState(); $('[data-pin]', el).textContent = on ? tr('Изменить код экрана') : tr('Создать код экрана'); };
