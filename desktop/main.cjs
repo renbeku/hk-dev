@@ -48,7 +48,7 @@ function showWindow() {
 function createWindow() {
   win = new BrowserWindow({
     width: 1360, height: 860, minWidth: 980, minHeight: 640, backgroundColor: '#000000', title: 'HealKap Медцентр', autoHideMenuBar: true, show: false,
-    icon: path.join(SITE, 'assets/icons/icon-512.png'),
+    icon: path.join(SITE, 'assets/icons', process.platform === 'win32' ? 'clinic.ico' : 'clinic-512.png'),
     webPreferences: { partition: 'persist:healkap', preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, devTools: !app.isPackaged },
   });
   win.once('ready-to-show', () => win.show());

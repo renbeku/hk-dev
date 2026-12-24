@@ -2350,6 +2350,28 @@ html:not(#_x1):not(#_x2) .ct-off :is(img,.ct-title,.ct-info>small,.ct-row b){opa
 html:not(#_x1):not(#_x2) .ct-gone{align-items:center;justify-content:space-between}
 html:not(#_x1):not(#_x2) .ct-gone b{min-width:0;font-size:0.875rem;font-weight:600}
 html:not(#_x1):not(#_x2) .ct-row .ct-was{display:block;font-size:0.75rem;font-weight:400;color:var(--sub)}
+/* Экран «Подписка» */
+.sb-note{margin:0 4PX 12PX;font-size:13PX;line-height:18PX;color:var(--sub)}
+.sb-card{display:block;margin-bottom:10PX;padding:14PX 16PX}
+.sb-card.on{box-shadow:inset 0 0 0 1PX var(--hk-accent)!important}
+.sb-head{display:flex;align-items:center;gap:8PX}
+.sb-head b{flex:1;min-width:0;font-size:18PX;line-height:24PX;font-weight:700}
+.sb-ico{width:22PX;height:22PX;flex:none}
+.sb-head .appt-st{margin:0;align-self:center}
+.sb-price{margin:6PX 0 0}
+.sb-price b{font-size:20PX;line-height:26PX;font-weight:700}
+.sb-price small{margin-left:4PX;font-size:13PX;color:var(--sub)}
+.sb-list{margin:10PX 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:7PX}
+.sb-list li{display:flex;align-items:flex-start;gap:8PX;font-size:15PX;line-height:20PX}
+.sb-list svg{width:18PX;height:18PX;margin-top:1PX;flex:none;color:var(--hk-green)}
+.sb-list span{min-width:0;overflow-wrap:anywhere}
+.sb-card .appt-acts{margin-top:14PX}
+.sb-card .appt-btn{flex:1;white-space:normal}
+.sb-hist{border-radius:24PX;padding:4PX 16PX}
+.sb-hist>div{display:flex;align-items:baseline;justify-content:space-between;gap:12PX;padding:11PX 0}
+.sb-hist>div+div{border-top:.5PX solid rgba(255,255,255,.12)}
+.sb-hist b{font-size:15PX}
+.sb-hist small{font-size:13PX;color:var(--sub);text-align:right}
 /* ===== Ровные экраны (24.12.2026) ===== */
 /* Шторка «Уведомления»: ✕, заголовок по центру и шестерёнка в одной строке, как у всех шторок. «Очистить» строкой ниже справа */
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) #sheet[data-kind="notifs"] .sh-head{grid-template-columns:44PX minmax(0,1fr) 44PX}
