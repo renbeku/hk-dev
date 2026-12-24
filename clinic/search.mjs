@@ -1,4 +1,4 @@
-// Поиск в верхней панели: разделы, записи, переписки, врачи, сотрудники, заказы.
+// Поиск в верхней панели: разделы, пациенты, записи, переписки, врачи, сотрудники, заказы.
 // Данные берутся теми же запросами, что в разделах, поэтому чужого по правам здесь не найти.
 import { $, $$, clock, dayShort, draw, get, html, icon, localDay } from './core.mjs';
 import { tr } from './i18n.mjs';
@@ -8,7 +8,7 @@ const norm = (s) => String(s || '').toLowerCase().replace(/ё/g, '\u0435');   //
 
 /** box: место в панели. ctx: { can, go, nav }, nav это список доступных разделов [ключ, значок, название]. */
 export function search(box, { can, go, nav }) {
-  let data = null, at = 0, wait = null, hits = [], on = 0, turn = 0;
+  let data = null, people = [], at = 0, wait = null, hits = [], on = 0, turn = 0;
   draw(box, html`${icon('search')}<input type="search" placeholder="Поиск по кабинету" aria-label="Поиск по кабинету" role="combobox" aria-expanded="false" aria-controls="found" maxlength="80" autocomplete="off"><div id="found" class="found" role="listbox" hidden></div>`);
   const input = $('input', box), list = $('#found', box);
 
@@ -28,21 +28,25 @@ export function search(box, { can, go, nav }) {
   const close = () => { turn++; list.hidden = true; input.setAttribute('aria-expanded', 'false'); };
   function render(q, ready) {
     const words = norm(q).split(/\s+/).filter(Boolean), fits = (i) => words.every((w) => norm(i.title + ' ' + i.sub).includes(w));
-    const groups = [[tr('Разделы'), null, nav.map(([k, ic, title]) => ({ title, sub: '', to: [k], ic })).filter(fits)], ...(data || []).map(([t, ic, items]) => [t, ic, items.filter(fits)])].filter(([, , i]) => i.length);
+    const groups = [[tr('Разделы'), null, nav.map(([k, ic, title]) => ({ title, sub: '', to: [k], ic })).filter(fits)], ...(ready ? [[tr('Пациенты'), 'user', people]] : []), ...(data || []).map(([t, ic, items]) => [t, ic, items.filter(fits)])].filter(([, , i]) => i.length);
     hits = []; on = 0;
     draw(list, groups.length ? groups.map(([t, ic, items]) => html`<h3>${t}</h3>${items.slice(0, LIMIT).map((i) => { hits.push(i); return html`<button type="button" role="option" data-hit="${hits.length - 1}">${icon(i.ic || ic)}<div><b>${i.title}</b>${i.sub && html`<small>${i.sub}</small>`}</div></button>`; })}`) : ready ? html`<p class="empty">Ничего не нашли</p>` : html`<p class="empty">Ищем…</p>`);
     list.hidden = false; input.setAttribute('aria-expanded', 'true'); mark();
   }
   const mark = () => $$('[data-hit]', list).forEach((b, i) => { b.classList.toggle('on', i === on); b.setAttribute('aria-selected', i === on); if (i === on) b.scrollIntoView({ block: 'nearest' }); });
   const open = (i) => { const h = hits[i]; if (!h) return; close(); input.value = ''; input.blur(); go(...h.to); };
+  // Пациентов ищет сервер: телефоны зашифрованы, а база бывает большой.
+  const seek = (q) => (q.length > 1 && can('staff') && can('patients') ? get('/app/clinic/patients?q=' + encodeURIComponent(q)).then((l) => l.map((p) => ({ title: p.name, sub: p.phone, to: ['patients', p.id] }))).catch(() => []) : []);
   async function run() {
     const q = input.value.trim(), my = ++turn;
     if (!q) return close();
-    const old = !data || Date.now() - at > FRESH;
-    render(q, !old);
-    if (!old) return;
-    await (wait ||= load().finally(() => { wait = null; }));
-    if (my === turn && box.isConnected) render(q, true);
+    const old = !data || Date.now() - at > FRESH, base = can('staff') && can('patients');
+    render(q, !old && !base);
+    if (!old && !base) return;
+    await new Promise((ok) => setTimeout(ok, base ? 200 : 0));
+    if (my !== turn) return;
+    const [list] = await Promise.all([seek(q), old && (wait ||= load().finally(() => { wait = null; }))]);
+    if (my === turn && box.isConnected) { people = list; render(q, true); }
   }
   input.oninput = run; input.onfocus = () => { if (input.value.trim()) run(); };
   input.onkeydown = (e) => {

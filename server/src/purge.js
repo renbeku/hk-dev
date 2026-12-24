@@ -39,6 +39,8 @@ async function del(q, fks, table, col, ids, depth = 0) {
 export async function purgeUser(q, userId) {
   const u = (await q.query(`SELECT id FROM users WHERE id = $1 AND role IN ('patient','doctor','clinic') FOR UPDATE`, [userId])).rows[0];
   if (!u) return false;
+  // Записи медцентра остаются в его учёте уже без связи с аккаунтом, личные записи пациента стираются.
+  await q.query('DELETE FROM appointments WHERE patient_id = $1 AND clinic_id IS NULL', [userId]);
   await del(q, await foreignKeys(q), 'users', 'id', [userId]);
   return true;
 }

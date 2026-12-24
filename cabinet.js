@@ -34,7 +34,7 @@
     srvAppts.forEach(a => {
       const i = DOCS.findIndex(d => d.uid === a.doctor.id); if (i < 0) return;
       APPTS.push({ id: a.id, srv: true, doc: i, when: new Date(a.at), day: a.day, t: a.t, service: a.service || (DOCS[i].org ? 'Приём' : 'Консультация'), status: a.status === 'cancelled' ? 'cancelled' : a.status === 'done' || a.past ? 'done' : 'upcoming',
-        rated: a.review ? a.review.rating : 0, rvWait: !!(a.review && a.review.status === 'pending'), finished: !!a.finished });
+        rated: a.review ? a.review.rating : 0, rvWait: !!(a.review && a.review.status === 'pending'), finished: !!a.finished, clinic: a.clinic || '' });
     });
     if (window.cabSync) window.cabSync();
   }
@@ -53,7 +53,7 @@
   const ST = { upcoming: ['Подтверждена', 'ok'], done: ['Приём состоялся', 'done'], cancelled: ['Отменена', 'off'] };
   function apptActs(a) {
     if (a.status === 'upcoming') return `
-      <button class="appt-btn glass" data-appt-act="move">Перенести</button>
+      ${a.clinic ? '' : '<button class="appt-btn glass" data-appt-act="move">Перенести</button>'}
       <button class="appt-btn glass danger" data-appt-act="cancel">${confirmCancel === a.id ? 'Точно отменить?' : 'Отменить'}</button>
       <button class="appt-ico glass" data-open-chat="${a.doc}" aria-label="Написать врачу">${icon('chat')}</button>`;
     const again = `<button class="appt-btn glass" data-appt-act="again">Записаться снова</button>`;
