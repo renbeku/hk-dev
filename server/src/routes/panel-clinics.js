@@ -3,7 +3,7 @@
 import { hmac, encrypt, sealServer } from '../crypto.js';
 import { audit, tx, HttpError, maskEmail, personSearch, validateReason, PHONE_PATTERN } from '../lib.js';
 import { OPEN_STATUS, clinicAudit } from '../clinic.js';
-import { TZ } from './schedule.js';
+import { validZone } from '../zone.js';
 import { PANEL_PHOTO } from './app-avatar.js';
 import { issueKey, revokeKeys } from '../clinic-keys.js';
 import { MEMBERS, clinicNumber, contactFields, cutAccess, listDevices, memberOut, saveContacts, setDevice } from './clinic.js';
@@ -16,7 +16,7 @@ const params = (...names) => ({ params: obj(Object.fromEntries(names.map((n) => 
 const STATUS = ['created', 'pending', 'review', 'active', 'suspended', 'blocked', 'archived'];
 const IDENTITY = ['document', 'meeting', 'video'];   // как HealKap проверил личность владельца перед первым ключом
 const reachable = (o) => { if (!o.phone && !o.email) throw new HttpError(400, 'owner_contact_required'); };
-const zone = (v) => { try { new Intl.DateTimeFormat('en', { timeZone: v }); } catch { throw new HttpError(400, 'bad_timezone'); } };
+const zone = (v) => { if (!validZone(v)) throw new HttpError(400, 'bad_timezone'); };
 
 const ORG = {
   legalName: line(200, 2), country: line(80), region: line(80), legalAddress: line(200), actualAddress: line(200), regNo: line(60), taxNo: line(60), licenseNo: line(80),
@@ -86,7 +86,8 @@ export default async function (app) {
     return { id: u.id, name: u.display_name, city: u.city, login: u.login, emailMask: u.email_mask, account: st, connected: on, number: on ? clinicNumber(u.number) : null, status: u.user_id ? u.status : null,
       plan: (await db.query(`SELECT plan_id FROM subscriptions WHERE user_id = $1 AND effective_at <= now() ORDER BY effective_at DESC LIMIT 1`, [u.id])).rows[0]?.plan_id || 'free',
       photo: (await db.query(`SELECT ${PANEL_PHOTO('u')} AS url FROM users u WHERE u.id = $1`, [u.id])).rows[0].url,
-      publicPhone: u.public_phone || '', scheduleTz: TZ,
+      publicPhone: u.public_phone || '',
+      branches: on ? (await db.query('SELECT name, main, address FROM clinic_branches WHERE clinic_id = $1 AND archived_at IS NULL ORDER BY main DESC, number', [u.id])).rows : [],
       org: { actualAddress: u.address || '', ...(on ? Object.fromEntries(Object.entries(COL).map(([k, c]) => [k, k === 'licenseUntil' ? u.lic_until : u[c]])) : {}) },
       members: on ? (await db.query(`${MEMBERS} WHERE m.clinic_id = $1 AND m.status <> 'dismissed' ORDER BY m.role = 'owner' DESC, m.full_name`, [u.id])).rows.map((m) => memberOut(cfg, m)) : [],
       devices: on ? await listDevices(db, u.id) : [] };

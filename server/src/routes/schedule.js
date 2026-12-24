@@ -1,19 +1,19 @@
 // График врача или медцентра и запись пациентов на приём.
 // Врач (медцентр) сам задаёт правила графика, выходные и особые дни, закрывает отдельные окна и видит, кто к нему записан.
 // Записываться может только пациент: врач и медцентр к другим врачам не записываются.
-// Время графика — местное (по умолчанию Ереван, HK_TZ меняет пояс); в базе и в ответах — моменты времени в ISO.
+// Время графика — местное (HK_TZ, по умолчанию Ереван; у медцентра с кабинетом его пояс из clinics.timezone); в базе и в ответах — моменты времени в ISO.
 import { tx, HttpError } from '../lib.js';
 import { mailLater, whenRu } from '../mail-notify.js';
 import { notify } from '../notify.js';
 import { careName } from '../names.js';
+import { addDays, dowOf, hmOf, localDay, momentOf, toMin, validDay, zoneOf } from '../zone.js';
 
-export const TZ = process.env.HK_TZ || 'Asia/Yerevan';
 // «17 дек., 10:00» — для уведомлений.
-const when = (d) => new Date(d).toLocaleString('ru-RU', { timeZone: TZ, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const when = (d, tz) => new Date(d).toLocaleString('ru-RU', { timeZone: tz, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const uuid = { type: 'string', format: 'uuid' };
 const DAY = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' };
 const HM = /^(([01]\d|2[0-3]):[0-5]\d|24:00)$/;
-const SLOTS = [10, 15, 20, 30, 40, 45, 60, 90, 120];
+const SLOTS = [5, 10, 15, 20, 30, 40, 45, 60, 90, 120];
 export const DEFAULT_RULES = Object.freeze({
   slot: 30,
   week: { 1: [['09:00', '18:00']], 2: [['09:00', '18:00']], 3: [['09:00', '18:00']], 4: [['09:00', '18:00']], 5: [['09:00', '18:00']], 6: [], 0: [] },
@@ -22,25 +22,6 @@ export const DEFAULT_RULES = Object.freeze({
   notice: 2,        // за сколько часов до приёма ещё можно записаться
   maxPerDay: 0,     // предел записей в день (0 — без предела)
 });
-
-// ---- Время в поясе графика ----
-const dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
-const partsFmt = new Intl.DateTimeFormat('en-US', { timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
-const localDay = (d = new Date()) => dayFmt.format(d);
-function offsetMin(d) {
-  const p = Object.fromEntries(partsFmt.formatToParts(d).map((x) => [x.type, x.value]));
-  return Math.round((Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second) - d.getTime()) / 60000);
-}
-/** Момент времени: день YYYY-MM-DD и минуты от полуночи по местному времени. */
-function momentOf(day, m) {
-  const [y, mo, d] = day.split('-').map(Number), guess = Date.UTC(y, mo - 1, d, 0, m);
-  return new Date(guess - offsetMin(new Date(guess)) * 60000);
-}
-const addDays = (day, n) => { const d = new Date(day + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-const dowOf = (day) => new Date(day + 'T00:00:00Z').getUTCDay();
-const toMin = (hm) => +hm.slice(0, 2) * 60 + +hm.slice(3);
-const hmOf = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
-const validDay = (s) => { const d = new Date(s + 'T00:00:00Z'); return !isNaN(d) && d.toISOString().slice(0, 10) === s; };
 
 // ---- Проверка правил ----
 const bad = () => new HttpError(400, 'bad_schedule');
@@ -87,24 +68,24 @@ export default async function (app) {
    * Для врача (own) у занятых окон — кто записан.
    */
   async function calendar(q, uid, from, days, own) {
-    const rules = await rulesOf(q, uid), to = addDays(from, days);
-    const t0 = momentOf(from, 0), t1 = momentOf(to, 0);
+    const rules = await rulesOf(q, uid), tz = await zoneOf(q, uid), to = addDays(from, days);
+    const t0 = momentOf(from, 0, tz), t1 = momentOf(to, 0, tz);
     const special = new Map((await q.query(`SELECT to_char(day, 'YYYY-MM-DD') AS day, off, ranges FROM doctor_schedule_days WHERE user_id = $1 AND day >= $2 AND day < $3`, [uid, from, to])).rows.map((r) => [r.day, r]));
     const blocks = new Set((await q.query('SELECT starts_at FROM doctor_slot_blocks WHERE user_id = $1 AND starts_at >= $2 AND starts_at < $3', [uid, t0, t1])).rows.map((r) => +r.starts_at));
     const appts = (await q.query(`SELECT a.id, a.starts_at, a.minutes, a.service, a.patient_id, u.display_name AS patient
         FROM appointments a JOIN users u ON u.id = a.patient_id
        WHERE a.doctor_id = $1 AND a.status IN ('pending','confirmed') AND a.starts_at >= $2 AND a.starts_at < $3`, [uid, t0, t1])).rows;
     const byTime = new Map(appts.map((a) => [+a.starts_at, a]));
-    const now = Date.now(), soon = now + rules.notice * 3600e3, last = localDay(new Date(now + rules.horizon * 864e5));
+    const now = Date.now(), soon = now + rules.notice * 3600e3, last = localDay(new Date(now + rules.horizon * 864e5), tz);
     const out = [];
     for (let i = 0; i < days; i++) {
       const day = addDays(from, i), sp = special.get(day) || null;
       const times = new Set(dayTimes(rules, day, sp));
       // Запись, сделанная до смены правил, остаётся видна врачу в своё время.
-      for (const a of appts) if (localDay(a.starts_at) === day) times.add(Math.round((+a.starts_at - +momentOf(day, 0)) / 60000));
-      const booked = appts.filter((a) => localDay(a.starts_at) === day).length;
+      for (const a of appts) if (localDay(a.starts_at, tz) === day) times.add(Math.round((+a.starts_at - +momentOf(day, 0, tz)) / 60000));
+      const booked = appts.filter((a) => localDay(a.starts_at, tz) === day).length;
       const slots = [...times].sort((a, b) => a - b).map((m) => {
-        const at = momentOf(day, m), a = byTime.get(+at);
+        const at = momentOf(day, m, tz), a = byTime.get(+at);
         const status = a ? 'booked' : blocks.has(+at) ? 'closed' : +at < now ? 'past' : day > last ? 'later' : +at < soon ? 'past'
           : rules.maxPerDay && booked >= rules.maxPerDay ? 'full' : 'free';
         const s = { t: hmOf(m), at: at.toISOString(), status };
@@ -116,19 +97,19 @@ export default async function (app) {
     return { rules, days: out };
   }
   const freeAt = async (q, doctorId, at) => {
-    const day = localDay(at), cal = await calendar(q, doctorId, day, 1, false);
+    const day = localDay(at, await zoneOf(q, doctorId)), cal = await calendar(q, doctorId, day, 1, false);
     const s = cal.days[0].slots.find((x) => +new Date(x.at) === +at);
     if (!s || s.status !== 'free') throw new HttpError(409, 'slot_unavailable');
     return cal.rules;
   };
   const rangeQ = { type: 'object', properties: { from: DAY, days: { type: 'integer', minimum: 1, maximum: 62 } } };
-  const startDay = (from) => { const t = localDay(); if (!from) return t; if (!validDay(from)) throw new HttpError(400, 'bad_day'); return from; };
+  const startDay = async (from, uid) => { if (!from) return localDay(new Date(), await zoneOf(db, uid)); if (!validDay(from)) throw new HttpError(400, 'bad_day'); return from; };
 
   // ---- Врач или медцентр: свой график ----
   app.get('/app/schedule', { preHandler: [auth(), pro()] }, async (req) => {
-    const uid = req.auth.user.id;
-    const days = (await db.query(`SELECT to_char(day, 'YYYY-MM-DD') AS day, off, ranges FROM doctor_schedule_days WHERE user_id = $1 AND day >= $2::date ORDER BY day`, [uid, localDay()])).rows;
-    return { rules: await rulesOf(db, uid), special: days, tz: TZ, today: localDay() };
+    const uid = req.auth.user.id, tz = await zoneOf(db, uid), today = localDay(new Date(), tz);
+    const days = (await db.query(`SELECT to_char(day, 'YYYY-MM-DD') AS day, off, ranges FROM doctor_schedule_days WHERE user_id = $1 AND day >= $2::date ORDER BY day`, [uid, today])).rows;
+    return { rules: await rulesOf(db, uid), special: days, tz, today };
   });
   app.put('/app/schedule/rules', { preHandler: [auth(), pro()], schema: { body: { type: 'object', required: ['rules'], properties: { rules: { type: 'object' } } } } }, async (req) => {
     const rules = normRules(req.body.rules);
@@ -137,7 +118,7 @@ export default async function (app) {
   });
   // Особый день: выходной (off) или другие часы (ranges). …/reset — день снова по обычному графику.
   app.put('/app/schedule/days/:day', { preHandler: [auth(), pro()], schema: { params: { type: 'object', properties: { day: DAY } }, body: { type: 'object', required: ['off'], properties: { off: { type: 'boolean' }, ranges: { type: 'array' } } } } }, async (req) => {
-    const { day } = req.params; if (!validDay(day) || day < localDay()) throw new HttpError(400, 'bad_day');
+    const { day } = req.params; if (!validDay(day) || day < localDay(new Date(), await zoneOf(db, req.auth.user.id))) throw new HttpError(400, 'bad_day');
     const rs = req.body.off ? null : ranges(req.body.ranges || []);
     if (!req.body.off && !rs.length) throw bad();
     await db.query(`INSERT INTO doctor_schedule_days(user_id, day, off, ranges) VALUES($1,$2,$3,$4) ON CONFLICT (user_id, day) DO UPDATE SET off = EXCLUDED.off, ranges = EXCLUDED.ranges`,
@@ -156,7 +137,7 @@ export default async function (app) {
     return { at: at.toISOString(), closed: req.body.on };
   });
   app.get('/app/schedule/calendar', { preHandler: [auth(), pro()], schema: { querystring: rangeQ } }, async (req) => {
-    const from = startDay(req.query.from);
+    const from = await startDay(req.query.from, req.auth.user.id);
     return calendar(db, req.auth.user.id, from, req.query.days || 14, true);
   });
 
@@ -164,7 +145,7 @@ export default async function (app) {
   const proUser = async (q, id) => (await q.query(`SELECT u.id, u.display_name FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = $1 AND u.status = 'active' AND u.role IN ('doctor','clinic')`, [id])).rows[0];
   app.get('/app/doctors/:id/slots', { preHandler: auth(), schema: { params: { type: 'object', properties: { id: uuid } }, querystring: rangeQ } }, async (req) => {
     if (!(await proUser(db, req.params.id))) throw new HttpError(404, 'not_found');
-    const from = startDay(req.query.from);
+    const from = await startDay(req.query.from, req.params.id);
     const { rules, days } = await calendar(db, req.params.id, from, req.query.days || 14, false);
     // Пациенту — только свободно/занято, без подробностей.
     return { slot: rules.slot, horizon: rules.horizon, days: days.map((d) => ({ day: d.day, dow: d.dow, slots: d.slots.map((s) => ({ t: s.t, at: s.at, free: s.status === 'free' })) })) };
@@ -180,14 +161,14 @@ export default async function (app) {
     if (!(await proUser(db, doctorId))) throw new HttpError(404, 'not_found');
     return tx(db, async (q) => {
         await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['appt:' + doctorId]);
-        const rules = await freeAt(q, doctorId, at);
+        const rules = await freeAt(q, doctorId, at), tz = await zoneOf(q, doctorId);
         const r = await q.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, minutes, service, kind, status) VALUES($1,$2,$3,$4,$5,'offline','confirmed') RETURNING id`,
           [doctorId, req.auth.user.id, at, rules.slot, (req.body.service || '').trim()]);
-        await notify(q, app, doctorId, { kind: 'appt_new', title: 'Новая запись', body: `${req.auth.user.display_name || 'Пациент'} · ${when(at)}${req.body.service ? ' · ' + req.body.service.trim().slice(0, 80) : ''}`, open: 'schedule' });
+        await notify(q, app, doctorId, { kind: 'appt_new', title: 'Новая запись', body: `${req.auth.user.display_name || 'Пациент'} · ${when(at, tz)}${req.body.service ? ' · ' + req.body.service.trim().slice(0, 80) : ''}`, open: 'schedule' });
         // Пациенту — письмо-подтверждение (за сутки придёт ещё напоминание).
         const doc = (await q.query('SELECT hk_pub_name(u.display_name, u.role) AS name, p.address FROM users u LEFT JOIN profiles p ON p.user_id = u.id WHERE u.id = $1', [doctorId])).rows[0] || {};
         mailLater(app, req.auth.user.id, { subject: 'вы записаны на приём',
-          text: `Вы записаны к ${doc.name || 'врачу'} на ${whenRu(at)}.` + (req.body.service ? `\nУслуга: ${req.body.service.trim().slice(0, 120)}.` : '') + (doc.address ? `\nАдрес: ${doc.address}.` : '') +
+          text: `Вы записаны к ${doc.name || 'врачу'} на ${whenRu(at, tz)}.` + (req.body.service ? `\nУслуга: ${req.body.service.trim().slice(0, 120)}.` : '') + (doc.address ? `\nАдрес: ${doc.address}.` : '') +
             '\n\nЗа сутки до приёма пришлём напоминание. Отменить или перенести запись можно в приложении (Записи).' });
         return { id: r.rows[0].id, at: at.toISOString(), minutes: rules.slot };
       });
@@ -207,10 +188,10 @@ export default async function (app) {
     const a = await mine(q, req.params.id, req.auth.user);
     if (!['pending', 'confirmed'].includes(a.status)) return { ok: true };
     await q.query(`UPDATE appointments SET status = 'cancelled', cancelled_by = $2 WHERE id = $1`, [a.id, req.auth.user.id]);
-    const byDoc = a.doctor_id === req.auth.user.id;
+    const tz = await zoneOf(q, a.doctor_id), byDoc = a.doctor_id === req.auth.user.id;
     await notify(q, app, byDoc ? a.patient_id : a.doctor_id, byDoc
-      ? { kind: 'appt_cancelled', title: 'Запись отменена врачом', body: `${careName(req.auth.user.display_name, req.auth.user.role) || 'Врач'} · ${when(a.starts_at)}`, open: 'appointments' }
-      : { kind: 'appt_cancelled', title: 'Пациент отменил запись', body: `${req.auth.user.display_name || 'Пациент'} · ${when(a.starts_at)}`, open: 'schedule' });
+      ? { kind: 'appt_cancelled', title: 'Запись отменена врачом', body: `${careName(req.auth.user.display_name, req.auth.user.role) || 'Врач'} · ${when(a.starts_at, tz)}`, open: 'appointments' }
+      : { kind: 'appt_cancelled', title: 'Пациент отменил запись', body: `${req.auth.user.display_name || 'Пациент'} · ${when(a.starts_at, tz)}`, open: 'schedule' });
     return { ok: true };
   }));
   // Перенос — только пациентом, на свободное окно того же врача.
@@ -221,9 +202,9 @@ export default async function (app) {
         const a = await mine(q, req.params.id, req.auth.user);
         if (!['pending', 'confirmed'].includes(a.status) || a.patient_id !== req.auth.user.id) throw new HttpError(409, 'not_booked');
         await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['appt:' + a.doctor_id]);
-        const rules = await freeAt(q, a.doctor_id, at);
+        const rules = await freeAt(q, a.doctor_id, at), tz = await zoneOf(q, a.doctor_id);
         await q.query('UPDATE appointments SET starts_at = $2, minutes = $3 WHERE id = $1', [a.id, at, rules.slot]);
-        await notify(q, app, a.doctor_id, { kind: 'appt_moved', title: 'Запись перенесена', body: `${req.auth.user.display_name || 'Пациент'} · ${when(a.starts_at)} → ${when(at)}`, open: 'schedule' });
+        await notify(q, app, a.doctor_id, { kind: 'appt_moved', title: 'Запись перенесена', body: `${req.auth.user.display_name || 'Пациент'} · ${when(a.starts_at, tz)} → ${when(at, tz)}`, open: 'schedule' });
         return { id: a.id, at: at.toISOString(), minutes: rules.slot };
       });
   });
