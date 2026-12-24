@@ -229,3 +229,43 @@ test('новый ключ из кабинета: только владелец �
   assert.equal(await W.maria.init(true), 'restore'); await link(W.owner, W.maria);
   assert.equal(await text(W.P, await toPatient(W.maria, 'я снова здесь'), clinic), 'я снова здесь');
 });
+
+test('место сначала отключили от переписки, потом уволили человека: ключ на его компьютере остался, его меняем', async () => {
+  await staff('Рита', 'custom', 'pc-20'); W.rita = place('C', M['Рита'].c, true); await link(W.owner, W.rita);
+  await W.owner.revokeDevice(W.rita.deviceId());
+  assert.equal((await keyRow()).rotate_at, null);
+  await fire('Рита');
+  assert.ok((await keyRow()).rotate_at); assert.equal(await W.owner.rotateIfDue(), 'done');
+  await db.query(`UPDATE clinic_members SET status = 'active' WHERE id = $1`, [M['Рита'].id]);
+  await fire('Рита'); assert.equal((await keyRow()).rotate_at, null, 'прежние места после смены ключа повода уже не дают');
+});
+
+test('общий вход выключен: телефон с ним знает ключ, поэтому ключ сменяется, а новые сообщения ему не шифруют', async () => {
+  await db.query('UPDATE clinics SET shared_login = true WHERE user_id = $1', [clinic]);
+  const phone = place('phone', M.D.c, false); await link(W.owner, phone);
+  assert.ok(JSON.parse(await toClinic('видно и на телефоне')).d[phone.deviceId()]);
+  await db.query(`UPDATE sessions SET stepup_until = now() + interval '5 minutes' WHERE member_id = $1`, [M['Анна'].id]);
+  const off = (lockMinutes) => M['Анна'].c.put('/clinic/api/app/clinic/settings', { lockMinutes, sharedLogin: false });
+  assert.equal((await off(5)).status, 200);
+  assert.equal(JSON.parse(await toClinic('уже не для телефона')).d[phone.deviceId()], undefined);
+  assert.ok((await keyRow()).rotate_at); assert.equal(await W.owner.rotateIfDue(), 'done');
+  assert.ok((await db.query('SELECT revoked_at FROM e2ee_devices WHERE id = $1', [phone.deviceId()])).rows[0].revoked_at);
+  assert.equal((await off(6)).status, 200); assert.equal((await keyRow()).rotate_at, null, 'повторное сохранение настроек ключ не трогает');
+});
+
+test('сервер не принимает смену ключа без подписи прежнего: это обходило бы подтверждение личности', async () => {
+  const c = M['Анна'].c, list = (await c.get('/clinic/api/app/e2ee/rotate')).json, x = 'A'.repeat(88), was = await keyRow();
+  const body = { oldEnc: list.encPub, encPub: x, sigPub: x, proof: x, devices: list.devices.filter((d) => d.keep).map((d) => ({ id: d.id, cert: x, spk: d.spk.id, spkSig: x, box: x })), drop: list.devices.filter((d) => !d.keep).map((d) => d.id) };
+  const r = await c.post('/clinic/api/app/e2ee/rotate', body);
+  assert.equal(r.status, 400); assert.equal(r.json.error, 'bad_proof'); assert.equal((await keyRow()).enc_pub, was.enc_pub);
+});
+
+test('первый ключ создают два рабочих места сразу: второе не затирает ключ первого', async () => {
+  const c = new Client(app); await c.post('/api/app/auth/sms/verify', { phone: '+37499700009', code: '123456', role: 'patient' });
+  const k = (n) => ({ encPub: n.repeat(88), sigPub: n.repeat(88) });
+  // Запись придержана: оба запроса успевают увидеть, что ключа ещё нет.
+  const q = await db.connect(); await q.query('BEGIN; LOCK TABLE e2ee_keys IN SHARE MODE');
+  const both = Promise.all(['B', 'C'].map((n) => c.put('/api/app/e2ee/key', k(n))));
+  await new Promise((r) => setTimeout(r, 300)); await q.query('COMMIT'); q.release();
+  assert.deepEqual((await both).map((x) => x.status).sort(), [200, 409]);
+});

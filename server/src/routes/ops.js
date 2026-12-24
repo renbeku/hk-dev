@@ -11,6 +11,7 @@ import { purgeUser, softDeleteUser } from '../purge.js';
 import { notify } from '../notify.js';
 import { apptLog } from '../clinic-book.js';
 import { zoneOf } from '../zone.js';
+import { AUDIT_COLS, AUDIT_FROM, describeAudit } from '../audit-view.js';
 import { careName } from '../names.js';
 import { PANEL_PHOTO } from './app-avatar.js';
 
@@ -455,8 +456,8 @@ export default async function (app) {
     });
   });
   app.get('/emergency/log', { preHandler: owner() }, async () =>
-    (await db.query(`SELECT id, ts, actor_role, action, target_type, target_id, reason, result FROM audit_log
-       WHERE action ~ '^(maintenance|platform|hk\\.post|emergency|admin\\.(suspend|revoke|restore)|recovery|broadcast|account\\.block|key\\.)' OR result <> 'ok' ORDER BY id DESC LIMIT 100`)).rows);
+    describeAudit(db, (await db.query(`SELECT ${AUDIT_COLS} FROM ${AUDIT_FROM}
+       WHERE a.action ~ '^(maintenance|platform|hk\\.post|emergency|admin\\.(suspend|revoke|restore)|recovery|broadcast|account\\.block|key\\.)' OR a.result <> 'ok' ORDER BY a.id DESC LIMIT 100`)).rows));
 }
 
 /** Защита от инъекции формул в Excel при выгрузке CSV. */
