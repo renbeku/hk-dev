@@ -2350,3 +2350,9 @@ html:not(#_x1):not(#_x2) #chatList{margin-top:12px}
 html:not(#_x1):not(#_x2) #screen-chats .topbar .logo{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 html:not(#_x1):not(#_x2) #screen-chats .topbar :is(.icon-btn,.call-pill){flex-shrink:0}
 html:not(#_x1):not(#_x2):is(:lang(hy),:lang(ka)) #screen-chats .topbar .logo{font-size:min(18PX,4.6vw)}
+
+/* Корзина: товар не в наличии, снятые с продажи и прежняя цена */
+html:not(#_x1):not(#_x2) .ct-off :is(img,.ct-title,.ct-info>small,.ct-row b){opacity:.5}
+html:not(#_x1):not(#_x2) .ct-gone{align-items:center;justify-content:space-between}
+html:not(#_x1):not(#_x2) .ct-gone b{min-width:0;font-size:14px;font-weight:600}
+html:not(#_x1):not(#_x2) .ct-row .ct-was{display:block;font-size:12px;font-weight:400;color:var(--sub)}

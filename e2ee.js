@@ -103,6 +103,8 @@
   }
   // Найти на устройстве хранилище этого аккаунта, если его ещё не искали. На одном телефоне бывают ключи разных людей, поэтому
   // одного совпадения ника мало: нужна подпись устройства с номером аккаунта, а если устройства нет, действующий ключ аккаунта.
+  const devAt = async name => { try { return JSON.parse(td.decode(await openWith(await keyGet(name + '|lk'), await keyGet(name + '|dev')))); } catch { return null; } };
+  const devMine = dev => verifyStr(dev.acctPub, `hk-dev|${me}|${dev.id}|${dev.ik.pub}`, dev.cert);
   async function findBox() {
     const known = await keyGet('at|' + me); if (known) return known;
     const list = (await rows('keys', '@')).filter(([, v]) => v && v.cur && v.cur.sigPub), own = [];
@@ -111,15 +113,21 @@
       const same = k => k.encPub === st.cur.encPub && k.sigPub === st.cur.sigPub;
       if (!(await keyWorks(st.cur))) continue;
       const hit = !!srv && (same(srv) || !!(await walk(me, same, srv, chain)));
-      let dev = null; try { dev = JSON.parse(td.decode(await openWith(await keyGet(name + '|lk'), await keyGet(name + '|dev')))); } catch {}
+      const dev = await devAt(name);
       // Ключ устройства мог смениться раньше ключа аккаунта (см. rekeyed), поэтому подходит и действующий ключ с сервера.
-      const mine = dev && [st.cur.sigPub, hit && srv.sigPub].includes(dev.acctPub) ? await verifyStr(dev.acctPub, `hk-dev|${me}|${dev.id}|${dev.ik.pub}`, dev.cert) : hit;
+      const mine = dev && [st.cur.sigPub, hit && srv.sigPub].includes(dev.acctPub) ? await devMine(dev) : hit;
       if (mine) own.push({ name, st, hit });
     }
     if (!own.length) return '#' + me;
     const now = acct();
     own.sort((x, y) => (y.hit - x.hit) || ((y.name === now) - (x.name === now)));
     for (const o of own.slice(1)) await merge(own[0].name, o.name);
+    // Ник сменили при открытом приложении: прежняя версия до перезапуска сохраняла новые сообщения под новым ником, без самого ключа.
+    const sigs = own.flatMap(o => [o.st.cur, ...(o.st.olds || [])].map(r => r.sigPub));
+    for (const [k] of await rows('keys', '@')) {
+      const name = k.slice(0, -4); if (!k.endsWith('|dev') || list.some(([n]) => n === name)) continue;
+      const dev = await devAt(name); if (dev && sigs.includes(dev.acctPub) && await devMine(dev)) await merge(own[0].name, name);
+    }
     await keyPut('at|' + me, own[0].name);
     return own[0].name;
   }
@@ -127,13 +135,21 @@
   async function merge(to, from) {
     const lkTo = await keyGet(to + '|lk') || await S.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']), lkFrom = await keyGet(from + '|lk');
     const a = await keyGet(to), b = await keyGet(from), olds = [...(a.olds || [])];
-    for (const r of [b.cur, ...(b.olds || [])]) if (r.encPub !== a.cur.encPub && !olds.some(x => x.encPub === r.encPub)) olds.push({ encPriv: r.encPriv, encPub: r.encPub, sigPub: r.sigPub });
+    for (const r of b ? [b.cur, ...(b.olds || [])] : []) if (r.encPub !== a.cur.encPub && !olds.some(x => x.encPub === r.encPub)) olds.push({ encPriv: r.encPriv, encPub: r.encPub, sigPub: r.sigPub });
     const have = new Set((await rows('msgs', to + '|')).map(([k]) => k)), old = await rows('msgs', from + '|'), put = [];
     for (const [k, v] of old) {
       const id = to + k.slice(from.length); if (have.has(id)) continue;
       try { put.push([id, { v: await sealWith(lkTo, await openWith(lkFrom, v.v)), sid: v.sid, a: to }]); } catch {}
     }
     const seen = await rows('keys', from + '|v1|'), sess = await rows('sessions', from + '|');
+    // То же устройство: его сессии под обоими именами настоящие, новые важнее. Сессии другого устройства здесь уже не нужны.
+    const dTo = await devAt(to), dFrom = await devAt(from), same = !!dTo && !!dFrom && dTo.id === dFrom.id, sessPut = [];
+    const listOf = async (k, v) => { try { return JSON.parse(td.decode(await openWith(k, v))); } catch { return []; } };
+    if (same) for (const [k, v] of sess) {
+      const id = to + k.slice(from.length), was = await tx('sessions', 'readonly', st => st.get(id));
+      sessPut.push([id, await sealWith(lkTo, te.encode(JSON.stringify([...await listOf(lkFrom, v), ...(was ? await listOf(lkTo, was) : [])].slice(0, 5))))]);
+    }
+    const devPut = same ? await sealWith(lkTo, te.encode(JSON.stringify(dFrom))) : null;
     const wait = (await tx('outbox', 'readonly', st => st.getAll()) || []).filter(x => x.acct === from);
     // Запомненные ключи собеседников: прежний важнее, если новый не подтверждён человеком. Иначе подмена при смене ника прошла бы незаметно.
     const pins = n => JSON.parse(localStorage.getItem('hk_e2ee_pins:' + n) || '{}'), P = pins(to);
@@ -146,6 +162,8 @@
       s.keys.put(lkTo, to + '|lk'); s.keys.put({ cur: a.cur, olds: olds.slice(0, 15) }, to);
       for (const [k, v] of seen) { s.keys.put(v, to + k.slice(from.length)); s.keys.delete(k); }
       for (const [id, v] of put) s.msgs.put(v, id);
+      for (const [id, v] of sessPut) s.sessions.put(v, id);
+      if (devPut) s.keys.put(devPut, to + '|dev');
       for (const x of wait) s.outbox.put({ ...x, acct: to });
       for (const [k] of old) s.msgs.delete(k);
       for (const [k] of sess) s.sessions.delete(k);

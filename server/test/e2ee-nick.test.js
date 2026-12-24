@@ -135,6 +135,25 @@ test('после смены ника человек уже создал новы
   await assert.rejects(b.restoreWithCode('x'), code('bad_code'));
 });
 
+test('ник сменили при открытом приложении прежней версии: сообщения, сохранённые уже под новым ником, и новые сессии не теряются', async () => {
+  // Прежняя версия после смены ника писала под новое имя: свой ключ хранилища, то же устройство, новые сессии и сообщения.
+  const disk = newDisk(), a0 = await open('A', 'anna_new', disk, 'restore'); await a0.resetKey();
+  const k = (await U.D.e.peerKey(U.A.id, true)).key; await U.D.e.trustPeer(U.A.id, k);
+  assert.equal(await body(a0, await say(U.D.e, 'A', 'раньше'), 'D'), 'раньше');
+  const cp = (from, to) => { for (const n of ['keys', 'msgs', 'sessions']) for (const [key1, v] of [...disk.idb.stores[n].m]) if (key1 === from || String(key1).startsWith(from + '|')) { disk.idb.stores[n].m.set(to + key1.slice(from.length), v); } };
+  oldLayout(disk, U.A.id, 'anna_new'); cp('@anna_new', '@anna_two');   // снимок «до» останется под прежним ником
+  disk.idb.stores.keys.m.set('at|' + U.A.id, '@anna_two');
+  const live = await open('A', 'anna_new', disk), late = await say(U.D.e, 'A', 'пришло под новым ником'); assert.equal(await body(live, late, 'D'), 'пришло под новым ником');
+  assert.equal(await body(U.D.e, await say(live, 'D', 'ответ'), 'A'), 'ответ');
+  const next = await say(U.D.e, 'A', 'следующее');
+  for (const key1 of ['at|' + U.A.id, '@anna_two']) disk.idb.stores.keys.m.delete(key1);   // ключа под новым именем прежняя версия не сохраняла
+  await rename('A', 'anna_two');
+  const a = await open('A', 'anna_two', disk);
+  assert.equal(await body(a, late, 'D'), 'пришло под новым ником'); assert.equal(await body(a, next, 'D'), 'следующее');
+  assert.equal(await body(U.D.e, await say(a, 'D', 'дальше'), 'A'), 'дальше');
+  assert.deepEqual([...disk.idb.stores.keys.m.keys()].filter((x) => String(x).startsWith('@anna_two')), []);
+});
+
 test('медцентр: смена логина и смена ключа, пока компьютер был выключен', async () => {
   await db.query(`UPDATE users SET role = 'clinic' WHERE id = $1`, [U.D.id]);
   const disk = U.D.e.disk; oldLayout(disk, U.D.id, 'start_d');
