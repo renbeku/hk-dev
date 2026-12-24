@@ -680,7 +680,7 @@
     const cf = e.target.closest('[data-confirm]');
     if (cf && mode === 'confirm') {
       const a = cf.dataset.confirm; close();
-      if (a === 'logout') { window.hkLogout && hkLogout(); toast('Вы вышли из аккаунта'); }
+      if (a === 'logout') window.hkLogout && hkLogout('Вы вышли из аккаунта');
       if (a === 'delete') window.hkJson('POST', '/app/me/deletion-request', {}).then(async r => {
         const j = await r.json().catch(() => ({}));
         const due = j.due_at ? new Date(j.due_at).toLocaleDateString(document.documentElement.lang || 'ru', { day: 'numeric', month: 'long' }) : '';

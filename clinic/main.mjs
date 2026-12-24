@@ -151,7 +151,7 @@ window.hkDesktop?.onOpen(openNotice);
 // ---- Вход ----
 function start(user) {
   me = user; seen = null; locked = false; active = Date.now();
-  localStorage.setItem('hk_session', JSON.stringify('@' + (me.login || me.id)));   // по этому имени e2ee.js видит, что вошли; ключи лежат под номером аккаунта
+  localStorage.setItem('hk_session', whoKey(me));   // по этому имени e2ee.js видит, что вошли; ключи лежат под номером аккаунта
   // Язык писем медцентру: какой выбрал владелец (или кто вошёл с общим паролем).
   if (!me.member || me.member.role === 'owner') post('/app/me/lang', { lang: LANG }).catch(() => {});
   shell(); go('home'); poll();
@@ -160,14 +160,19 @@ function start(user) {
 }
 function stop() {
   if (!me && !locked) return;
-  me = null; locked = false; turn++; clearInterval(timer);
-  if (leave) { const f = leave; leave = null; f(); }
-  document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+  me = null; clearInterval(timer);
   counts.chats = counts.notices = 0; showCounts();
   localStorage.removeItem('hk_session');
-  const wasStaff = staffMode; useStaff(false);
-  if (wasStaff) first(); else login();
+  if (!staffMode) sessionStorage.setItem(SHARED, '1');
+  restart();
 }
+// Переписка, записи и карточки пациентов остаются в памяти страницы, поэтому следующий человек всегда начинает с новой.
+const SHARED = 'hk_clinic_shared';   // вышли из общего входа: после перезагрузки открываем его же
+function restart() { root.replaceChildren(); document.querySelectorAll('dialog[open]').forEach((d) => d.close()); location.reload(); }
+// Страницу вернула кнопка «Назад» или в другой вкладке вошёл другой человек.
+addEventListener('pageshow', (e) => { if (e.persisted) restart(); });
+addEventListener('storage', (e) => { if (e.key === 'hk_session' && e.newValue && e.newValue !== 'null' && me && e.newValue !== whoKey(me)) restart(); });
+const whoKey = (u) => JSON.stringify('@' + (u.login || u.id));
 setHooks({ logout: stop, lock: () => showLock(), confirm: confirmIdentity, net: showNet });
 export async function logout() { await post(staffMode ? '/app/clinic/logout' : '/app/auth/logout'); stop(); }
 
@@ -231,6 +236,7 @@ function second(ticket, name) {
 }
 
 async function boot() {
+  const shared = sessionStorage.getItem(SHARED); sessionStorage.removeItem(SHARED);
   // Сначала сеанс сотрудника, затем общий вход медцентра.
   useStaff(true);
   try { return await enter(); } catch (e) { if (e.status !== 401) return broken(e); }
@@ -238,10 +244,10 @@ async function boot() {
   try {
     const user = await api('GET', '/app/me');
     // В браузере сеанс общий с приложением HealKap: чужой сеанс не трогаем, пока человек сам не войдёт как медцентр.
-    if (user.role === 'clinic') start(user); else first();
+    if (user.role === 'clinic') start(user); else (shared ? login : first)();
   }
   catch (e) {
-    if (e.status === 401) return first();
+    if (e.status === 401) return shared ? login() : first();
     broken(e);
   }
 }
