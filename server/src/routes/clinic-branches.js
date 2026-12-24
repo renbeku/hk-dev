@@ -2,6 +2,7 @@
 // Пересечения проверяет сервер внутри транзакции под одним замком на медцентр: два администратора не займут одного врача или кабинет.
 import { tx, HttpError, PHONE_PATTERN } from '../lib.js';
 import { clinicAudit } from '../clinic.js';
+import { ACTIVE_SQL, stranded } from '../clinic-book.js';
 import { AVATAR_URL } from './app-avatar.js';
 import { addDays, dowOf, hmOf, localDay, momentOf, toMin, validDay, validZone } from '../zone.js';
 
@@ -93,7 +94,8 @@ export default async function (app) {
   app.post('/rooms/:id/archive', staff({ schema: byId }), (req) => tx(db, async (q) => {
     await lock(q, cid(req));
     const r = await room(q, req, req.params.id);
-    if ((await q.query('SELECT 1 FROM clinic_shifts WHERE room_id = $1 AND day >= current_date LIMIT 1', [r.id])).rowCount) throw new HttpError(409, 'room_in_use');
+    if ((await q.query('SELECT 1 FROM clinic_shifts WHERE room_id = $1 AND day >= current_date LIMIT 1', [r.id])).rowCount
+      || (await q.query(`SELECT 1 FROM appointments WHERE room_id = $1 AND status IN ${ACTIVE_SQL} AND starts_at > now() LIMIT 1`, [r.id])).rowCount) throw new HttpError(409, 'room_in_use');
     await q.query('UPDATE clinic_rooms SET archived_at = now() WHERE id = $1', [r.id]);
     await clinicAudit(q, { req, action: 'room.archive', target: r.name });
     return { ok: true };
@@ -116,6 +118,8 @@ export default async function (app) {
   const roomIn = async (q, req, b, id) => { if (id && (await room(q, req, id)).branch_id !== b.id) throw new HttpError(400, 'room_not_found'); return id || null; };
   const insert = (q, req, s) => q.query('INSERT INTO clinic_shifts(clinic_id, doctor_id, branch_id, room_id, day, from_min, to_min) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id', [cid(req), s.doctor_id, s.branch_id, s.room_id, s.day, s.from_min, s.to_min]);
   const hours = (from, to) => { const a = toMin(from), b = toMin(to); if (a >= b || b - a < 5) throw new HttpError(400, 'bad_schedule'); return [a, b]; };
+  /** Смену с записями пациентов убрать нельзя: сначала записи переносят или отменяют. */
+  const keepAppts = async (q, req, s) => { const n = await stranded(q, { clinic: cid(req), doctor: s.doctor_id, branch: s.branch_id, tz: s.tz, day: s.day }); if (n) throw new HttpError(409, 'shift_has_appts', { count: n }); };
   const shiftOf = async (q, req) => {
     const s = (await q.query(`${SHIFT} WHERE s.id = $1 AND s.clinic_id = $2`, [req.params.id, cid(req)])).rows[0], allowed = scope(req);
     if (!s || (allowed && !allowed.includes(s.branch_id))) throw new HttpError(404, 'not_found');
@@ -161,6 +165,7 @@ export default async function (app) {
     const next = { ...s, from_min: a, to_min: b, room_id: req.body.roomId === undefined ? s.room_id : await roomIn(q, req, br, req.body.roomId) };
     const c = clash(next, await taken(q, req, s.day, s.day)); if (c) throw new HttpError(409, c, { day: s.day });
     await q.query('UPDATE clinic_shifts SET from_min = $2, to_min = $3, room_id = $4, updated_at = now() WHERE id = $1', [s.id, a, b, next.room_id]);
+    await keepAppts(q, req, s);
     await clinicAudit(q, { req, action: 'shift.edit', target: s.day, before: { time: `${hmOf(s.from_min)} ${hmOf(s.to_min)}` }, after: { time: `${hmOf(a)} ${hmOf(b)}` } });
     return { ok: true };
   }));
@@ -168,6 +173,7 @@ export default async function (app) {
     await lock(q, cid(req));
     const s = await shiftOf(q, req);
     await q.query('DELETE FROM clinic_shifts WHERE id = $1', [s.id]);
+    await keepAppts(q, req, s);
     await clinicAudit(q, { req, action: 'shift.delete', target: s.day, before: { time: `${hmOf(s.from_min)} ${hmOf(s.to_min)}` } });
     return { ok: true };
   }));
@@ -199,7 +205,10 @@ export default async function (app) {
     if ((await q.query('SELECT 1 FROM clinic_absences WHERE clinic_id = $1 AND doctor_id = $2 AND from_day <= $4 AND to_day >= $3', [cid(req), d.id, b.from, b.to])).rowCount) throw new HttpError(409, 'absence_exists');
     const id = (await q.query('INSERT INTO clinic_absences(clinic_id, doctor_id, kind, from_day, to_day) VALUES($1,$2,$3,$4,$5) RETURNING id', [cid(req), d.id, b.kind, b.from, b.to])).rows[0].id;
     await clinicAudit(q, { req, action: 'absence.create', target: d.name, after: { from: b.from, to: b.to } });
-    return { id };
+    // Больничный записей не ждёт: отсутствие ставится всегда, а сколько записей нужно перенести, говорим сразу.
+    const appts = (await q.query(`SELECT count(*)::int AS n FROM appointments a LEFT JOIN clinic_branches b ON b.id = a.branch_id JOIN clinics c ON c.user_id = a.clinic_id
+      WHERE a.clinic_id = $1 AND a.doctor_id = $2 AND a.status IN ${ACTIVE_SQL} AND a.starts_at > now() AND (a.starts_at AT TIME ZONE coalesce(b.timezone, c.timezone))::date BETWEEN $3 AND $4`, [cid(req), d.id, b.from, b.to])).rows[0].n;
+    return { id, appts };
   }));
   app.delete('/absences/:id', staff({ schema: byId }), (req) => tx(db, async (q) => {
     const a = (await q.query(`DELETE FROM clinic_absences a USING users u WHERE a.id = $1 AND a.clinic_id = $2 AND u.id = a.doctor_id RETURNING hk_pub_name(u.display_name, u.role) AS name`, [req.params.id, cid(req)])).rows[0];

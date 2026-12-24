@@ -1,0 +1,154 @@
+// Кабинет медцентра, этап 2, часть 2: записи к врачам по сменам, пациенты без аккаунта, история, права, связь с приложением и панелью.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { setup, cli, tokenFrom, Authenticator, Client, ENV } from './helpers.js';
+import { hotp, stepNow } from '../src/totp.js';
+import { hmac } from '../src/crypto.js';
+import { purgeUser } from '../src/purge.js';
+import { addDays, dowOf, localDay, momentOf, toMin } from '../src/zone.js';
+
+let app, db, hk, O, R, P, clinic, other, d1, d2, main, north, room, room2, pat, first, rId;
+const A = '/clinic/api/app/clinic', T = 'Asia/Yerevan', PHONE = '+37499700088';
+const fresh = () => db.query('UPDATE clinic_members SET totp_last_step = NULL');
+const good = (r) => { assert.equal(r.status, 200, JSON.stringify(r.json)); return r.json; };
+const bad = (r, status, error) => { assert.equal(r.status, status, JSON.stringify(r.json)); if (error) assert.equal(r.json.error, error); return r.json; };
+const today = localDay(new Date(), T), mon = addDays(today, 7 + ((8 - dowOf(today)) % 7));
+const at = (hm, day = mon) => momentOf(day, toMin(hm), T).toISOString();
+const book = (c, hm, x = {}) => c.post(A + '/appts', { doctorId: d1, branchId: main.id, at: at(hm), minutes: 30, patientId: pat, ...x });
+const card = async (id, c = O) => good(await c.get(`${A}/appts/${id}`));
+const status = async (id, s, x = {}, c = O) => c.post(`${A}/appts/${id}/status`, { v: (await card(id)).v, status: s, ...x });
+async function join(cid, mid, device) {
+  const key = (await hk.post(`/api/panel/clinics/${cid}/members/${mid}/key`, { identity: 'document' })).json.code, c = new Client(app), k = new Authenticator();
+  const s = (await c.post(A + '/activate', { key })).json; await fresh();
+  const f = await c.post(A + '/activate/finish', { ticket: s.ticket, response: k.create(s.options), code: hotp(s.secret, stepNow()), device, terms: true, phone: '+37477123456' });
+  assert.equal(f.status, 200, JSON.stringify(f.json));
+  c.secret = s.secret; return c;
+}
+before(async () => {
+  ({ app, db } = await setup());
+  const k1 = new Authenticator(), k2 = new Authenticator(), token = tokenFrom(cli('owner-init', 'Владелец'));
+  hk = new Client(app); await hk.enroll(token, k1); await hk.enroll(token, k2); await hk.login(k1); await hk.stepup(k1);
+  const mk = async (name, email) => good(await hk.post('/api/panel/clinics', { legalName: name, name, city: 'Ереван', email, timezone: T, currency: 'AMD', owner: { name: 'Владелец ' + name, phone: '+37499111111' } })).id;
+  clinic = await mk('Альфа', 'a@clinic.am'); other = await mk('Бета', 'b@clinic.am');
+  const own = async (cid) => join(cid, good(await hk.get('/api/panel/clinics/' + cid)).members[0].id, 'Главный');
+  O = await own(clinic); P = await own(other);
+  const user = async (name) => { const id = (await db.query(`INSERT INTO users(role, status, display_name, login, city) VALUES('doctor','active',$1,$2,'Ереван') RETURNING id`, [name, 'u' + Math.random().toString(36).slice(2, 10)])).rows[0].id; await db.query(`INSERT INTO profiles(user_id, kind, published) VALUES($1,'doctor',true)`, [id]); return id; };
+  d1 = await user('Анна'); d2 = await user('Борис');
+  for (const d of [d1, d2]) await db.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2)', [clinic, d]);
+  await db.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2)', [other, d1]);
+  main = good(await O.get(A + '/branches'))[0];
+  await fresh(); good(await O.post(A + '/unlock', { code: hotp(O.secret, stepNow()) }));
+  north = good(await O.post(A + '/branches', { name: 'Север', tz: T })).id;
+  room = good(await O.post(`${A}/branches/${main.id}/rooms`, { name: '101' })).id; room2 = good(await O.post(`${A}/branches/${main.id}/rooms`, { name: '102' })).id;
+  for (const [doctorId, r] of [[d1, room], [d2, room2]]) good(await O.post(A + '/shifts', { doctorId, branchId: main.id, roomId: r, from: mon, start: '09:00', end: '18:00', breakStart: '13:00', breakEnd: '14:00' }));
+  await fresh(); good(await O.post(A + '/unlock', { code: hotp(O.secret, stepNow()) }));
+  const m = await O.post(A + '/members', { name: 'Регистратор', position: '', role: 'custom', permissions: ['appts.view', 'appts.manage'], branchIds: [north] });
+  rId = good(m).id; R = await join(clinic, rId, 'Стойка');
+});
+after(async () => { await app.close(); await db.end(); });
+
+test('пациент без аккаунта: телефон зашифрован, поиск по имени и номеру, чужой медцентр не видит', async () => {
+  const before = (await db.query('SELECT count(*)::int n FROM users')).rows[0].n;
+  pat = good(await O.post(A + '/patients', { name: 'Иван 50% Петров', phone: PHONE, birth: '1980-05-01' })).id;
+  assert.equal((await db.query('SELECT count(*)::int n FROM users')).rows[0].n, before, 'аккаунт не создаётся');
+  const row = (await db.query('SELECT * FROM clinic_patients WHERE id = $1', [pat])).rows[0];
+  assert.match(row.phone_enc, /^fk1\./); assert.ok(!JSON.stringify(row).includes('700088') && !JSON.stringify(row).includes('1980'));
+  for (const q of ['петров', '50%', PHONE, '+374 99 700088']) assert.equal(good(await O.get(`${A}/patients?q=${encodeURIComponent(q)}`))[0]?.phone, PHONE, q);
+  assert.equal(good(await O.get(`${A}/patients?q=${encodeURIComponent('5_%')}`)).length, 0);
+  const c = good(await O.get(`${A}/patients/${pat}`)); assert.equal(c.birth, '1980-05-01'); assert.deepEqual(c.appts, []);
+  assert.equal(good(await P.get(A + '/patients')).length, 0); bad(await P.get(`${A}/patients/${pat}`), 404);
+  bad(await O.post(A + '/patients', { name: 'Кто-то', birth: addDays(today, 3) }), 400, 'bad_birth');
+});
+
+test('запись только в смену, без пересечений врача и кабинета; кабинет берётся из смены', async () => {
+  first = good(await book(O, '10:00', { service: 'Консультация', price: 1500000, discount: 500000, comment: 'Просил окно', source: 'phone' })).id;
+  const c = await card(first);
+  assert.deepEqual([c.status, c.roomId, c.price, c.discount, c.currency, c.comment, c.source, c.member], ['new', room, 1500000, 500000, 'AMD', 'Просил окно', 'phone', 'Владелец Альфа']);
+  assert.ok(!(await db.query('SELECT comment_enc FROM appointments WHERE id = $1', [first])).rows[0].comment_enc.includes('Просил'));
+  bad(await book(O, '10:15'), 409, 'doctor_busy'); bad(await book(O, '09:45'), 409, 'doctor_busy');
+  bad(await book(O, '08:30'), 409, 'out_of_shift'); bad(await book(O, '12:45'), 409, 'out_of_shift'); bad(await book(O, '17:45'), 409, 'out_of_shift');
+  bad(await book(O, '10:00', { doctorId: d2, roomId: room }), 409, 'room_busy');
+  good(await book(O, '10:30')); good(await book(O, '10:00', { doctorId: d2 }));
+  bad(await book(O, '11:00', { price: 1, discount: 2 }), 400, 'bad_discount'); bad(await book(O, '10:00', { at: at('10:00', addDays(today, -1)) }), 400, 'bad_day');
+  bad(await O.post(A + '/appts', { doctorId: d1, branchId: main.id, at: at('11:00'), minutes: 30 }), 400, 'patient_required');
+});
+
+test('двое записывают на одно время одновременно: проходит один', async () => {
+  const r = await Promise.all([1, 2, 3, 4].map(() => book(O, '15:00')));
+  assert.deepEqual(r.map((x) => x.status).sort(), [200, 409, 409, 409]);
+});
+
+test('перенос: нужна причина, чужая правка не затирается, история ведётся', async () => {
+  const v = (await card(first)).v, url = `${A}/appts/${first}`;
+  bad(await O.patch(url, { v, at: at('16:00') }), 400, 'reason_required');
+  bad(await O.patch(url, { v, at: at('15:00'), reason: 'Просьба' }), 409, 'doctor_busy');
+  good(await O.patch(url, { v, at: at('16:00'), doctorId: d2, minutes: 45, reason: 'Просьба пациента' }));
+  bad(await O.patch(url, { v, service: 'Другая' }), 409, 'changed');
+  const c = await card(first); assert.deepEqual([c.doctorId, c.minutes, c.roomId], [d2, 45, room2]);
+  assert.deepEqual([c.log[0].action, c.log[0].reason, c.log[0].before.doctor, c.log[0].after.doctor], ['move', 'Просьба пациента', 'Dr Анна', 'Dr Борис']);
+  assert.ok(!JSON.stringify((await db.query('SELECT * FROM clinic_appt_log')).rows).includes('Просьба'));
+  good(await O.patch(url, { v: c.v, service: 'Осмотр' })); assert.equal((await card(first)).log[0].action, 'edit');
+});
+
+test('статусы: до дня приёма не «прибыл», отмена с причиной и навсегда', async () => {
+  good(await status(first, 'confirmed')); bad(await status(first, 'arrived'), 409, 'too_early'); bad(await status(first, 'no_show'), 409, 'too_early');
+  bad(await status(first, 'cancelled'), 400, 'reason_required'); good(await status(first, 'cancelled', { reason: 'Заболел' }));
+  bad(await status(first, 'confirmed'), 409, 'appt_closed'); bad(await O.patch(`${A}/appts/${first}`, { v: (await card(first)).v, service: 'x' }), 409, 'appt_closed');
+  const id = good(await book(O, '16:00', { doctorId: d2 })).id;   // время отменённой записи свободно
+  await db.query(`UPDATE appointments SET starts_at = now() - interval '5 minutes' WHERE id = $1`, [id]);
+  for (const s of ['arrived', 'started', 'no_show', 'arrived', 'done']) good(await status(id, s));
+  bad(await status(id, 'arrived'), 409, 'appt_closed');
+  assert.equal(good(await O.get(`${A}/patients?q=петров`.replace('петров', encodeURIComponent('петров'))))[0].visits, 1);
+});
+
+test('права: филиал, телефон и чужой медцентр', async () => {
+  assert.equal(good(await R.get(`${A}/appts?from=${mon}&days=1`)).appts.length, 0);
+  assert.ok(good(await R.get(`${A}/appts?from=${mon}&days=1`)).busy.every((x) => Object.keys(x).sort().join() === 'at,doctorId,minutes'));
+  bad(await book(R, '11:30'), 404, 'branch_not_found'); bad(await R.get(`${A}/appts/${first}`), 404);
+  bad(await R.get(`${A}/patients/${pat}`), 403, 'missing_permission'); assert.deepEqual(good(await R.get(A + '/patients')), []);
+  const hit = good(await R.get(`${A}/patients?q=${encodeURIComponent('Петров')}`))[0]; assert.ok(hit.phone.includes('*') && hit.visits === undefined);
+  bad(await P.get(`${A}/appts/${first}`), 404); bad(await P.post(A + '/appts', { doctorId: d1, branchId: main.id, at: at('11:30'), minutes: 30, patientId: pat }), 404);
+  const pb = good(await P.get(A + '/branches'))[0].id;
+  good(await P.post(A + '/shifts', { doctorId: d1, branchId: pb, from: mon, start: '09:00', end: '18:00' }));
+  bad(await P.post(A + '/appts', { doctorId: d1, branchId: pb, at: at('11:30'), minutes: 30, patientId: pat }), 404, 'patient_not_found');
+  // Врач занят в первом медцентре: второй записать не может и видит только «занято».
+  bad(await P.post(A + '/appts', { doctorId: d1, branchId: pb, at: at('15:00'), minutes: 30, patient: { name: 'Чужой' } }), 409, 'doctor_busy');
+  const x = good(await P.get(`${A}/appts?from=${mon}&days=1`)); assert.equal(x.appts.length, 0); assert.ok(x.busy.length > 0 && !JSON.stringify(x).includes('Петров'));
+  assert.equal((await db.query(`SELECT count(*)::int n FROM clinic_patients WHERE name = 'Чужой'`)).rows[0].n, 0, 'при отказе пациент не остаётся');
+});
+
+test('смену с записями не убрать, отсутствие сообщает о записях, номер изменений растёт', async () => {
+  const rev = async () => BigInt(good(await O.get(A + '/rev')).rev), was = await rev();
+  const s = good(await O.get(`${A}/shifts?from=${mon}&days=1`)).shifts.find((x) => x.doctorId === d1 && x.from === '14:00' && x.branchId === main.id);
+  assert.equal(bad(await O.req('DELETE', `${A}/shifts/${s.id}`), 409, 'shift_has_appts').count, 1);
+  bad(await O.patch(`${A}/shifts/${s.id}`, { start: '16:00', end: '18:00' }), 409, 'shift_has_appts');
+  assert.equal(await rev(), was, 'отказ ничего не меняет');
+  const a = good(await O.post(A + '/absences', { doctorId: d1, kind: 'sick', from: mon, to: mon })); assert.equal(a.appts, 2);
+  bad(await book(O, '11:30'), 409, 'out_of_shift'); good(await O.req('DELETE', `${A}/absences/${a.id}`)); assert.ok(await rev() > was);
+});
+
+test('пациент с аккаунтом: запись видна в приложении и у врача, отмена доходит до медцентра, переносит медцентр', async () => {
+  const c = new Client(app); good(await c.post('/api/app/auth/sms/verify', { phone: '+37499700099', code: '123456' }));
+  const uid = (await db.query(`UPDATE users SET login = 'mariam', display_name = 'Мариам', dm_policy = 'all' WHERE phone_hash = $1 RETURNING id`, [hmac(ENV.HK_HMAC_KEY, '+37499700099')])).rows[0].id;
+  bad(await book(O, '11:30', { patientId: undefined, patient: { name: 'Кто', nick: 'nobody' } }), 404, 'user_not_found');
+  const id = good(await book(O, '11:30', { patientId: undefined, patient: { name: 'Мариам С.', nick: '@Mariam' } })).id;
+  bad(await O.post(A + '/patients', { name: 'Ещё раз', nick: 'mariam' }), 409, 'patient_exists');
+  const mine = good(await c.get('/api/app/appointments'))[0]; assert.deepEqual([mine.id, mine.t, mine.clinic, mine.status], [id, '11:30', 'Альфа', 'booked']);
+  assert.ok(good(await c.get('/api/app/notifications')).items.some((n) => n.title === 'Новая запись'));
+  // Панель видит ту же запись. Имя пациента без аккаунта HealKap не показывает.
+  const rec = good(await hk.get('/api/panel/records')); assert.equal(rec.find((x) => x.id === id).clinic_name, 'Альфа');
+  assert.ok(rec.some((x) => x.patient_name === 'Пациент без аккаунта') && !JSON.stringify(rec).includes('Петров'));
+  bad(await c.post(`/api/app/appointments/${id}/move`, { at: at('12:00') }), 409, 'clinic_booking');
+  good(await c.post(`/api/app/appointments/${id}/cancel`, {}));
+  const k = await card(id); assert.equal(k.status, 'cancelled'); assert.match(k.log[0].who, /^Пациент/);
+  assert.ok(good(await O.get('/clinic/api/app/notifications')).items.some((n) => n.title === 'Пациент отменил запись'));
+  // Аккаунт стёрт: личные записи исчезают, учёт медцентра остаётся без связи с аккаунтом.
+  await db.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, kind) VALUES($1,$2,now(),'online')`, [d2, uid]);
+  await purgeUser(db, uid);
+  assert.equal((await db.query('SELECT patient_id FROM appointments WHERE id = $1', [id])).rows[0].patient_id, null);
+});
+
+test('журнал медцентра: действия с записями и пациентами', async () => {
+  const acts = new Set((await db.query('SELECT action FROM clinic_audit WHERE clinic_id = $1', [clinic])).rows.map((x) => x.action));
+  for (const a of ['patient.create', 'appt.create', 'appt.edit', 'appt.move', 'appt.status', 'appt.cancel']) assert.ok(acts.has(a), a);
+});

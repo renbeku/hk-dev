@@ -5,6 +5,7 @@
 import { tx, HttpError } from '../lib.js';
 import { mailLater, whenRu } from '../mail-notify.js';
 import { notify } from '../notify.js';
+import { ACTIVE, ACTIVE_SQL, apptLog } from '../clinic-book.js';
 import { careName } from '../names.js';
 import { addDays, dowOf, hmOf, localDay, localTime, momentOf, toMin, TZ, validDay, zoneOf } from '../zone.js';
 
@@ -73,9 +74,9 @@ export default async function (app) {
     const t0 = momentOf(from, 0, tz), t1 = momentOf(to, 0, tz);
     const special = new Map((await q.query(`SELECT to_char(day, 'YYYY-MM-DD') AS day, off, ranges FROM doctor_schedule_days WHERE user_id = $1 AND day >= $2 AND day < $3`, [uid, from, to])).rows.map((r) => [r.day, r]));
     const blocks = new Set((await q.query('SELECT starts_at FROM doctor_slot_blocks WHERE user_id = $1 AND starts_at >= $2 AND starts_at < $3', [uid, t0, t1])).rows.map((r) => +r.starts_at));
-    const appts = (await q.query(`SELECT a.id, a.starts_at, a.minutes, a.service, a.patient_id, u.display_name AS patient
-        FROM appointments a JOIN users u ON u.id = a.patient_id
-       WHERE a.doctor_id = $1 AND a.status IN ('pending','confirmed') AND a.starts_at >= $2 AND a.starts_at < $3
+    const appts = (await q.query(`SELECT a.id, a.starts_at, a.minutes, a.service, a.patient_id, a.clinic_id, coalesce(cp.name, u.display_name) AS patient
+        FROM appointments a LEFT JOIN users u ON u.id = a.patient_id LEFT JOIN clinic_patients cp ON cp.id = a.clinic_patient_id
+       WHERE a.doctor_id = $1 AND a.status IN ${ACTIVE_SQL} AND a.starts_at >= $2 AND a.starts_at < $3
          AND ($4::uuid IS NULL OR a.id <> $4)`, [uid, t0, t1, except])).rows;
     const byTime = new Map(appts.map((a) => [+a.starts_at, a]));
     const overlaps = (at) => appts.some((a) => +a.starts_at < at + rules.slot * 60000 && +a.starts_at + a.minutes * 60000 > at);
@@ -86,7 +87,7 @@ export default async function (app) {
       const times = new Set(dayTimes(rules, day, sp));
       // Запись, сделанная до смены правил, остаётся видна врачу в своё время.
       for (const a of appts) if (localDay(a.starts_at, tz) === day) times.add(Math.round((+a.starts_at - +momentOf(day, 0, tz)) / 60000));
-      const booked = appts.filter((a) => localDay(a.starts_at, tz) === day).length;
+      const booked = appts.filter((a) => !a.clinic_id && localDay(a.starts_at, tz) === day).length;
       const slots = [...times].sort((a, b) => a - b).map((m) => {
         const at = momentOf(day, m, tz), a = byTime.get(+at);
         const status = a ? 'booked' : overlaps(+at) ? 'busy' : blocks.has(+at) ? 'closed' : +at < now ? 'past' : day > last ? 'later' : +at < soon ? 'past'
@@ -182,10 +183,11 @@ export default async function (app) {
   });
   // day и t — день и время приёма у врача: пациент в другом часовом поясе должен видеть именно их.
   app.get('/app/appointments', { preHandler: auth() }, async (req) => (await db.query(
-    `SELECT a.id, a.starts_at, a.minutes, a.service, a.status, a.doctor_id, hk_pub_name(u.display_name, u.role) AS doctor_name, u.role AS doctor_role, (SELECT timezone FROM clinics WHERE user_id = a.doctor_id) AS tz,
+    `SELECT a.id, a.starts_at, a.minutes, a.service, a.status, a.doctor_id, hk_pub_name(u.display_name, u.role) AS doctor_name, u.role AS doctor_role, coalesce((SELECT timezone FROM clinic_branches WHERE id = a.branch_id), (SELECT timezone FROM clinics WHERE user_id = coalesce(a.clinic_id, a.doctor_id))) AS tz,
+            (SELECT display_name FROM users WHERE id = a.clinic_id) AS clinic,
             (SELECT json_build_object('rating', r.rating, 'status', r.status) FROM reviews r WHERE r.appointment_id = a.id AND r.status <> 'rejected' LIMIT 1) AS review
        FROM appointments a JOIN users u ON u.id = a.doctor_id WHERE a.patient_id = $1 ORDER BY a.starts_at DESC LIMIT 200`, [req.auth.user.id])).rows
-    .map((a) => ({ id: a.id, at: a.starts_at, day: localDay(a.starts_at, a.tz || TZ), t: localTime(a.starts_at, a.tz || TZ), minutes: a.minutes, service: a.service, status: a.status === 'cancelled' ? 'cancelled' : a.status === 'done' ? 'done' : 'booked', past: +a.starts_at < Date.now(), finished: a.status === 'done' || (a.status === 'confirmed' && +a.starts_at + a.minutes * 60000 < Date.now()), review: a.review || null, doctor: { id: a.doctor_id, name: a.doctor_name, role: a.doctor_role } })));
+    .map((a) => ({ id: a.id, at: a.starts_at, day: localDay(a.starts_at, a.tz || TZ), t: localTime(a.starts_at, a.tz || TZ), minutes: a.minutes, service: a.service, clinic: a.clinic || null, status: ['cancelled', 'no_show'].includes(a.status) ? 'cancelled' : a.status === 'done' ? 'done' : 'booked', past: +a.starts_at < Date.now(), finished: a.status === 'done' || (ACTIVE.includes(a.status) && !a.clinic && +a.starts_at + a.minutes * 60000 < Date.now()), review: a.review || null, doctor: { id: a.doctor_id, name: a.doctor_name, role: a.doctor_role } })));
   const mine = async (q, id, u) => {
     const a = (await q.query('SELECT * FROM appointments WHERE id = $1 AND $2 IN (doctor_id, patient_id) FOR UPDATE', [id, u.id])).rows[0];
     if (!a) throw new HttpError(404, 'not_found');
@@ -194,13 +196,18 @@ export default async function (app) {
   // Отменить запись может и пациент, и врач, но только до начала приёма: иначе о прошедшем приёме нельзя оставить отзыв.
   app.post('/app/appointments/:id/cancel', { preHandler: auth(), schema: { params: { type: 'object', properties: { id: uuid } } } }, async (req) => tx(db, async (q) => {
     const a = await mine(q, req.params.id, req.auth.user);
-    if (!['pending', 'confirmed'].includes(a.status)) return { ok: true };
+    if (!ACTIVE.includes(a.status)) return { ok: true };
     if (+a.starts_at <= Date.now()) throw new HttpError(409, 'already_started');
-    await q.query(`UPDATE appointments SET status = 'cancelled', cancelled_by = $2 WHERE id = $1`, [a.id, req.auth.user.id]);
-    const tz = await zoneOf(q, a.doctor_id), byDoc = a.doctor_id === req.auth.user.id;
+    await q.query(`UPDATE appointments SET status = 'cancelled', cancelled_by = $2, ver = ver + 1 WHERE id = $1`, [a.id, req.auth.user.id]);
+    const tz = await zoneOf(q, a.clinic_id || a.doctor_id), byDoc = a.doctor_id === req.auth.user.id;
     await notify(q, app, byDoc ? a.patient_id : a.doctor_id, byDoc
       ? { kind: 'appt_cancelled', title: 'Запись отменена врачом', body: `${careName(req.auth.user.display_name, req.auth.user.role) || 'Врач'} · ${when(a.starts_at, tz)}`, open: 'appointments' }
       : { kind: 'appt_cancelled', title: 'Пациент отменил запись', body: `${req.auth.user.display_name || 'Пациент'} · ${when(a.starts_at, tz)}`, open: 'schedule' });
+    if (a.clinic_id) {
+      const who = `${byDoc ? 'Врач' : 'Пациент'} ${req.auth.user.display_name || ''}`.trim();
+      await apptLog(q, app.cfg, a.id, { who, action: 'status', before: { status: a.status }, after: { status: 'cancelled' } });
+      await notify(q, app, a.clinic_id, { kind: 'appt_cancelled', title: byDoc ? 'Врач отменил запись' : 'Пациент отменил запись', body: `№ ${a.number} · ${when(a.starts_at, tz)}`, open: 'board' });
+    }
     return { ok: true };
   }));
   // Перенос — только пациентом, на свободное окно того же врача.
@@ -209,7 +216,8 @@ export default async function (app) {
     const at = new Date(req.body.at);
     return tx(db, async (q) => {
         const a = await mine(q, req.params.id, req.auth.user);
-        if (!['pending', 'confirmed'].includes(a.status) || a.patient_id !== req.auth.user.id) throw new HttpError(409, 'not_booked');
+        if (a.clinic_id) throw new HttpError(409, 'clinic_booking');   // время врача в медцентре задают смены: переносит медцентр
+        if (!ACTIVE.includes(a.status) || a.patient_id !== req.auth.user.id) throw new HttpError(409, 'not_booked');
         await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['appt:' + a.doctor_id]);
         const rules = await freeAt(q, a.doctor_id, at, a.id), tz = await zoneOf(q, a.doctor_id);
         await q.query('UPDATE appointments SET starts_at = $2, minutes = $3 WHERE id = $1', [a.id, at, rules.slot]);

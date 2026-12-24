@@ -60,9 +60,10 @@ export async function mailMany(app, ids, m) {
 export async function remindTick(app) {
   const { db } = app;
   const r = (await db.query(`UPDATE appointments a SET reminded_at = now()
-      WHERE a.status = 'confirmed' AND a.reminded_at IS NULL AND a.starts_at BETWEEN now() + interval '2 hours' AND now() + interval '24 hours'
+      WHERE a.status = 'confirmed' AND a.patient_id IS NOT NULL AND a.reminded_at IS NULL AND a.starts_at BETWEEN now() + interval '2 hours' AND now() + interval '24 hours'
       RETURNING a.patient_id, a.starts_at, a.service, (SELECT hk_pub_name(u.display_name, u.role) FROM users u WHERE u.id = a.doctor_id) AS doctor,
-        (SELECT p.address FROM profiles p WHERE p.user_id = a.doctor_id) AS address, (SELECT c.timezone FROM clinics c WHERE c.user_id = a.doctor_id) AS tz`)).rows;
+        coalesce((SELECT b.address FROM clinic_branches b WHERE b.id = a.branch_id AND NOT b.main), (SELECT p.address FROM profiles p WHERE p.user_id = coalesce(a.clinic_id, a.doctor_id))) AS address,
+        coalesce((SELECT b.timezone FROM clinic_branches b WHERE b.id = a.branch_id), (SELECT c.timezone FROM clinics c WHERE c.user_id = coalesce(a.clinic_id, a.doctor_id))) AS tz`)).rows;
   for (const a of r) {
     await mailUser(app, a.patient_id, { subject: 'напоминание о записи',
       text: `Напоминаем: вы записаны к ${a.doctor} на ${whenRu(a.starts_at, a.tz || TZ)}.` + (a.service ? `\nУслуга: ${a.service}.` : '') + (a.address ? `\nАдрес: ${a.address}.` : '') +

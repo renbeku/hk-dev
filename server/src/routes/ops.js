@@ -6,6 +6,7 @@ import { hmac, encrypt, sealServer, openServer } from '../crypto.js';
 import { emailOf, mailAddress } from '../mail-notify.js';
 import { purgeUser } from '../purge.js';
 import { notify } from '../notify.js';
+import { apptLog } from '../clinic-book.js';
 import { PANEL_PHOTO } from './app-avatar.js';
 
 const uuid = { type: 'string', format: 'uuid' };
@@ -269,9 +270,9 @@ export default async function (app) {
 
   // ============ Записи на приём (только факт приёма) ============
   const recSel = `SELECT a.id, a.starts_at, a.kind, a.status, a.service, a.price_minor,
-      d.id doctor_id, d.display_name doctor_name, coalesce(p.specialty,'') specialty, pt.id patient_id, pt.display_name patient_name
-    FROM appointments a JOIN users d ON d.id = a.doctor_id LEFT JOIN profiles p ON p.user_id = d.id JOIN users pt ON pt.id = a.patient_id`;
-  app.get('/records', { preHandler: perm('records'), schema: { querystring: { type: 'object', properties: { kind: { enum: ['online', 'offline'] }, status: { enum: ['pending', 'confirmed', 'done', 'cancelled'] }, q: str(80), limit: { type: 'integer', minimum: 1, maximum: 200 } } } } }, async (req) => {
+      d.id doctor_id, d.display_name doctor_name, coalesce(p.specialty,'') specialty, pt.id patient_id, coalesce(pt.display_name, 'Пациент без аккаунта') patient_name, (SELECT display_name FROM users WHERE id = a.clinic_id) clinic_name
+    FROM appointments a JOIN users d ON d.id = a.doctor_id LEFT JOIN profiles p ON p.user_id = d.id LEFT JOIN users pt ON pt.id = a.patient_id`;
+  app.get('/records', { preHandler: perm('records'), schema: { querystring: { type: 'object', properties: { kind: { enum: ['online', 'offline'] }, status: { enum: ['new', 'pending', 'confirmed', 'arrived', 'started', 'done', 'cancelled', 'no_show'] }, q: str(80), limit: { type: 'integer', minimum: 1, maximum: 200 } } } } }, async (req) => {
     const pd = personSearch(cfg.hmacKey, req.query.q, 'd', 3), pp = personSearch(cfg.hmacKey, req.query.q, 'pt', 7);
     return (await db.query(`${recSel} WHERE ($1::text IS NULL OR a.kind = $1) AND ($2::text IS NULL OR a.status = $2) AND (${pd.sql} OR ${pp.sql}) ORDER BY a.starts_at DESC LIMIT $11`,
       [req.query.kind ?? null, req.query.status ?? null, ...pd.args, ...pp.args, req.query.limit ?? 100])).rows;
@@ -294,10 +295,17 @@ export default async function (app) {
   const recAct = (path, action, apply) => app.post(`/records/:id/${path}`, { preHandler: perm('records', { noCooldown: true }), schema: { params: idParams, body: { type: 'object', required: ['reason'], properties: { reason: str(500), startsAt: { type: 'string', format: 'date-time' } } } } }, async (req) => {
     const reason = validateReason(req.body.reason);
     return tx(db, async (q) => {
-      const cur = (await q.query('SELECT status, starts_at FROM appointments WHERE id = $1 FOR UPDATE', [req.params.id])).rows[0];
+      const cur = (await q.query('SELECT status, starts_at, clinic_id, number FROM appointments WHERE id = $1 FOR UPDATE', [req.params.id])).rows[0];
       if (!cur) throw new HttpError(404, 'not_found');
-      if (['done', 'cancelled'].includes(cur.status)) throw new HttpError(409, 'bad_transition');
+      if (['done', 'cancelled', 'no_show'].includes(cur.status)) throw new HttpError(409, 'bad_transition');
+      // Время врача в медцентре задают его смены, поэтому переносит такую запись сам медцентр.
+      if (cur.clinic_id && path === 'reschedule') throw new HttpError(409, 'clinic_booking');
       const after = await apply(q, req);
+      if (cur.clinic_id) {
+        await q.query('UPDATE appointments SET ver = ver + 1 WHERE id = $1', [req.params.id]);
+        await apptLog(q, cfg, req.params.id, { who: 'HealKap', action: 'status', before: { status: cur.status }, after, reason });
+        await notify(q, app, cur.clinic_id, { kind: 'appt_cancelled', title: 'HealKap отменил запись', body: `№ ${cur.number}`, open: 'board' });
+      }
       await audit(q, { req, action, targetType: 'appointment', targetId: req.params.id, before: { status: cur.status, startsAt: cur.starts_at }, after, reason });
       return { ok: true };
     });
@@ -370,13 +378,13 @@ export default async function (app) {
   const PERIODS = { week: "interval '7 days'", month: "interval '30 days'", year: "interval '365 days'" };
   app.get('/stats', { preHandler: perm('stats'), schema: { querystring: { type: 'object', properties: { period: { enum: ['week', 'month', 'year', 'all'] } } } } }, async (req) => {
     const iv = PERIODS[req.query.period || 'month'] || null; // значения только из белого списка выше
-    const w = `a.status IN ('confirmed','done') ${iv ? `AND a.starts_at >= now() - ${iv}` : ''}`;
+    const w = `a.status IN ('confirmed','arrived','started','done') ${iv ? `AND a.starts_at >= now() - ${iv}` : ''}`;
     const tot = (await db.query(`SELECT count(*)::int n, coalesce(sum(price_minor) FILTER (WHERE status = 'done'),0)::bigint revenue,
         count(*) FILTER (WHERE kind='online')::int online, count(*) FILTER (WHERE kind='offline')::int offline,
         coalesce(avg(price_minor) FILTER (WHERE status = 'done'),0)::bigint avg_check FROM appointments a WHERE ${w}`)).rows[0];
     const users = (await db.query(`SELECT role, count(*)::int n FROM users WHERE status = 'active' AND role IN ('patient','doctor','clinic') GROUP BY role`)).rows;
     const popular = (await db.query(`SELECT coalesce(nullif(p.specialty,''),'Без специальности') name, count(*)::int n FROM appointments a JOIN profiles p ON p.user_id = a.doctor_id WHERE ${w} GROUP BY 1 ORDER BY n DESC LIMIT 5`)).rows;
-    const series = (await db.query(`SELECT to_char(date_trunc('day', starts_at), 'YYYY-MM-DD') AS day, count(*)::int n FROM appointments a WHERE a.status IN ('confirmed','done') AND starts_at >= now() - interval '30 days' GROUP BY 1 ORDER BY 1`)).rows;
+    const series = (await db.query(`SELECT to_char(date_trunc('day', starts_at), 'YYYY-MM-DD') AS day, count(*)::int n FROM appointments a WHERE a.status IN ('confirmed','arrived','started','done') AND starts_at >= now() - interval '30 days' GROUP BY 1 ORDER BY 1`)).rows;
     return { revenueMinor: Number(tot.revenue), consultations: tot.n, online: tot.online, offline: tot.offline, avgCheckMinor: Number(tot.avg_check), users: Object.fromEntries(users.map((u) => [u.role, u.n])), popular, series };
   });
   app.get('/stats/report', { preHandler: perm('stats') }, async (req, reply) => {

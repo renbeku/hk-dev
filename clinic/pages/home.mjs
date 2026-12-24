@@ -1,10 +1,12 @@
-import { $, dayLong, draw, empty, get, html, loading, plural, setTz, when } from '../core.mjs';
+import { $, dayLong, draw, empty, get, html, loading, localDay, plural, setTz, when } from '../core.mjs';
 import { tr } from '../i18n.mjs';
 
 export default async function (el, { me, can, go, alive, openNotice }) {
   draw(el, loading);
   const s = await get('/app/schedule'); setTz(s.tz);
   const [cal, chats, sales, links, notes] = await Promise.all([can('appts.view') ? get(`/app/schedule/calendar?from=${s.today}&days=7`) : null, can('chats') ? get('/app/chats') : [], can('orders') ? get('/app/sales') : { orders: [] }, get('/app/workplaces'), can('notices') ? get('/app/notifications') : null]);
+  // Записи к врачам есть только у сотрудников: у общего входа этого раздела нет.
+  const docs = me.member && can('appts.view') ? (await get(`/app/clinic/appts?from=${s.today}&days=1`)).appts.filter((a) => localDay(a.at) === s.today && a.status !== 'cancelled').length : null;
   if (!alive()) return;
   const today = cal?.days[0] || { slots: [] }, appts = (d) => d.slots.filter((x) => x.status === 'booked');
   const now = Date.now(), list = appts(today), next = list.find((x) => +new Date(x.at) + x.appt.minutes * 60000 > now);
@@ -13,7 +15,7 @@ export default async function (el, { me, can, go, alive, openNotice }) {
   const asks = links.links.filter((l) => l.status === 'awaiting' && !l.mine).length;
   const tile = (n, t, sub, to) => html`<button class="card tile" data-go="${to}"><b>${n}</b><span>${t}</span><small>${sub}</small></button>`;
   draw(el, html`<header class="head"><div><h1>${me.name}</h1><p class="muted cap">${dayLong(s.today)}</p></div></header>
-    <div class="tiles">${cal && tile(list.length, tr('Записей сегодня'), plural(free, tr('свободное окно'), tr('свободных окна'), tr('свободных окон')), 'calendar')}${cal && tile(week, tr('Записей за 7 дней'), tr('считая сегодня'), 'calendar')}${can('chats') && tile(unread, tr('Новых сообщений'), plural(chats.length, tr('переписка'), tr('переписки'), tr('переписок')), 'chats')}${can('orders') && tile(fresh, tr('Новых заказов'), tr('ждут подтверждения'), 'orders')}</div>
+    <div class="tiles">${docs !== null && tile(docs, tr('Записей к врачам сегодня'), tr('Расписание врачей'), 'board')}${cal && tile(list.length, tr('Записей сегодня'), plural(free, tr('свободное окно'), tr('свободных окна'), tr('свободных окон')), 'calendar')}${cal && tile(week, tr('Записей за 7 дней'), tr('считая сегодня'), 'calendar')}${can('chats') && tile(unread, tr('Новых сообщений'), plural(chats.length, tr('переписка'), tr('переписки'), tr('переписок')), 'chats')}${can('orders') && tile(fresh, tr('Новых заказов'), tr('ждут подтверждения'), 'orders')}</div>
     ${asks > 0 && can('doctors.manage') && html`<button class="card banner" data-go="doctors">${plural(asks, tr('врач указал'), tr('врача указали'), tr('врачей указали'))} ваш медцентр местом работы. Подтвердите или отклоните</button>`}
     <div class="cols">${cal && html`<section class="card"><h2>Сегодня на приёме</h2>${list.length ? html`<ul class="rows">${list.map((x) => html`<li class="${x === next ? 'now' : ''}"><b class="time">${x.t}</b><div><b>${x.appt.patient}</b><small>${x.appt.service || tr('Приём')}, ${x.appt.minutes} мин</small></div></li>`)}</ul>` : empty(today.off ? tr('Сегодня выходной') : tr('На сегодня записей нет'))}</section>`}
     ${notes && html`<section class="card"><h2>Последние события</h2>${notes.items.length ? html`<ul class="rows">${notes.items.slice(0, 7).map((n) => html`<li><button data-open="${n.open || ''}"><div><b>${n.title}</b><small>${n.body}</small></div><small>${when(n.at)}</small></button></li>`)}</ul>` : empty(tr('Событий пока нет'))}</section>`}</div>`);
