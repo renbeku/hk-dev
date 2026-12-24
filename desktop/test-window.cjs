@@ -90,8 +90,8 @@ async function main() {
     await click(500, 12, 2); check('двойной щелчок разворачивает', win.isMaximized());
     await layout('развёрнуто'); await colour('maximized-dark', '#000000');
     await click(500, 12, 2); check('двойной щелчок возвращает', !win.isMaximized());
-    const zoom = win.webContents.getZoomLevel(); await keys('^{ADD}'); check('Ctrl и плюс: крупнее', win.webContents.getZoomLevel() > zoom); await keys('^0'); check('Ctrl и 0: обычный размер', win.webContents.getZoomLevel() === 0);
-    await keys('{F11}'); check('F11: на весь экран', win.isFullScreen()); check('на весь экран полосы нет', await js('parseFloat(getComputedStyle(document.body).paddingTop)') === 0); await shot('fullscreen');
+    const zoom = win.webContents.getZoomLevel(); await keys('^{+}'); check('Ctrl и плюс: крупнее', win.webContents.getZoomLevel() > zoom); await keys('^0'); check('Ctrl и 0: обычный размер', win.webContents.getZoomLevel() === 0);
+    await keys('{F11}'); check('F11: на весь экран', win.isFullScreen()); check('на весь экран полосы нет', await js('parseFloat(getComputedStyle(document.body).paddingTop)') === 0, await js(`'display-mode: fullscreen ' + matchMedia('(display-mode:fullscreen)').matches`)); await shot('fullscreen');
     await keys('{F11}'); check('F11: обратно', !win.isFullScreen()); await layout('после полного экрана');
     let w = win.getContentBounds().width;
     await click(w - 69, 12); check('кнопка «Развернуть»', win.isMaximized());
