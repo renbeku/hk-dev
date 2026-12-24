@@ -1,6 +1,7 @@
 // Сквозное шифрование переписки (E2EE): открытые ключи, резервная копия ключа и подключение нового устройства.
 // Ключ переписки создаёт и хранит телефон. Сервер видит только открытые ключи и зашифрованные данные:
 // резервная копия зашифрована кодом восстановления, ключ для нового устройства — временным ключом этого устройства.
+import { createPublicKey, verify } from 'node:crypto';
 import { HttpError, tx } from '../lib.js';
 import { needStepup } from '../clinic.js';
 
@@ -22,14 +23,27 @@ const PLACE_LIVE = `EXISTS (SELECT 1 FROM clinic_devices cd JOIN clinic_members 
 // Кому при смене ключа медцентра можно передать новый: действующим рабочим местам и приложению, пока разрешён общий вход.
 const KEEP = `CASE WHEN d.place = 'app' THEN EXISTS (SELECT 1 FROM clinics c WHERE c.user_id = d.user_id AND c.shared_login) ELSE coalesce(d.place IS NOT NULL AND ${PLACE_LIVE}, false) END`;
 
+// Кому шифруют новые сообщения: на место, где больше никто не работает, и в приложение при выключенном общем входе уже нет, не дожидаясь смены ключа.
+const SEEN = `(d.place IS NULL OR (d.place = 'app' AND NOT EXISTS (SELECT 1 FROM clinics c WHERE c.user_id = d.user_id AND NOT c.shared_login)) OR ${PLACE_LIVE})`;
+
+/** Новый ключ подписан прежним. То же проверяют устройства (e2ee.js, walk), но без проверки здесь чужой ключ отключил бы все места без подтверждения личности. */
+function signedByOld(uid, old, b) {
+  try {
+    const p = Buffer.from(old.sig_pub, 'base64'), key = createPublicKey({ format: 'jwk', key: { kty: 'EC', crv: 'P-256', x: p.subarray(1, 33).toString('base64url'), y: p.subarray(33, 65).toString('base64url') } });
+    return verify('sha256', Buffer.from(['hk-rotate', uid, old.enc_pub, old.sig_pub, b.encPub, b.sigPub].join('|')), { key, dsaEncoding: 'ieee-p1363' }, Buffer.from(b.proof, 'base64'));
+  } catch { return false; }
+}
+
 /** Ключ переписки медцентра пора сменить: его знает рабочее место сотрудника, который больше не работает, или удалённое устройство.
  *  Второе условие для мест, которые не открывались после обновления: где они, сервер ещё не знает, поэтому считаем, что ключ там есть.
- *  who: { member } или { device } (id из clinic_devices). Меняет ключ рабочее место владельца, сервер этого не может. */
-export async function rotateDue(q, clinicId, { member = null, device = null }) {
+ *  Отключённое от переписки место тоже считается: ключ на нём остался. При смене ключа place стирается, и второй раз повода нет.
+ *  who: { member } или { device } (id из clinic_devices), { app: true }: выключен общий вход. Меняет ключ рабочее место владельца, сервер этого не может. */
+export async function rotateDue(q, clinicId, { member = null, device = null, app = false }) {
   await q.query(`UPDATE e2ee_keys SET rotate_at = now() WHERE user_id = $1 AND (
-      EXISTS (SELECT 1 FROM e2ee_devices d JOIN clinic_devices cd ON d.place = 'c:' || cd.token_hash WHERE d.user_id = $1 AND d.revoked_at IS NULL AND cd.clinic_id = $1 AND (cd.member_id = $2 OR cd.id = $3))
+      EXISTS (SELECT 1 FROM e2ee_devices d JOIN clinic_devices cd ON d.place = 'c:' || cd.token_hash WHERE d.user_id = $1 AND cd.clinic_id = $1 AND (cd.member_id = $2 OR cd.id = $3))
+      OR ($4 AND EXISTS (SELECT 1 FROM e2ee_devices d WHERE d.user_id = $1 AND (d.place = 'app' OR (d.place IS NULL AND d.revoked_at IS NULL))))
       OR EXISTS (SELECT 1 FROM clinic_members m WHERE m.id = coalesce($2, (SELECT member_id FROM clinic_devices WHERE id = $3)) AND m.activated_at IS NOT NULL AND (m.role = 'owner' OR 'chats' = ANY(m.permissions)))
-        AND EXISTS (SELECT 1 FROM e2ee_devices d WHERE d.user_id = $1 AND d.revoked_at IS NULL AND d.place IS NULL))`, [clinicId, member, device]);
+        AND EXISTS (SELECT 1 FROM e2ee_devices d WHERE d.user_id = $1 AND d.revoked_at IS NULL AND d.place IS NULL))`, [clinicId, member, device, app]);
 }
 
 export default async function (app) {
@@ -58,24 +72,26 @@ export default async function (app) {
       properties: { encPub: pubKey, sigPub: pubKey, replace: { type: 'boolean' } } } },
   }, async (req) => {
     const me = req.auth.user.id, b = req.body;
-    const ex = (await db.query('SELECT enc_pub, sig_pub FROM e2ee_keys WHERE user_id = $1', [me])).rows[0];
-    if (ex && ex.enc_pub === b.encPub && ex.sig_pub === b.sigPub) return { ok: true, same: true };
-    if (ex && !b.replace) throw new HttpError(409, 'key_exists');
-    // Кабинет медцентра: прежняя переписка закроется на всех рабочих местах. Это делает только владелец (clinicGuard), подтвердив личность.
-    if (ex && req.auth.member) { req.clinicAction = null; needStepup(req); req.clinicAction = 'e2ee.reset'; }
-    await tx(db, async (q) => {
+    return tx(db, async (q) => {
+      // Замок: два рабочих места, открытые одновременно, не создадут первый ключ дважды.
+      await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['e2ee-key:' + me]);
+      const ex = (await q.query('SELECT enc_pub, sig_pub FROM e2ee_keys WHERE user_id = $1 FOR UPDATE', [me])).rows[0];
+      if (ex && ex.enc_pub === b.encPub && ex.sig_pub === b.sigPub) return { ok: true, same: true };
+      if (ex && !b.replace) throw new HttpError(409, 'key_exists');
+      // Кабинет медцентра: прежняя переписка закроется на всех рабочих местах. Это делает только владелец (clinicGuard), подтвердив личность.
+      if (ex && req.auth.member) { req.clinicAction = null; needStepup(req); req.clinicAction = 'e2ee.reset'; }
       await q.query(`INSERT INTO e2ee_keys(user_id, enc_pub, sig_pub) VALUES($1,$2,$3)
         ON CONFLICT (user_id) DO UPDATE SET enc_pub = EXCLUDED.enc_pub, sig_pub = EXCLUDED.sig_pub, backup = NULL, rotate_at = NULL, updated_at = now()`, [me, b.encPub, b.sigPub]);
       // Новый ключ аккаунта: устройства, подписанные прежним, отключаются, резервная копия истории (прежним ключом истории) стирается.
       if (ex) {
-        await q.query('UPDATE e2ee_devices SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [me]);
+        await q.query('UPDATE e2ee_devices SET revoked_at = coalesce(revoked_at, now()), place = NULL WHERE user_id = $1', [me]);
         await q.query('DELETE FROM e2ee_prekeys p USING e2ee_devices d WHERE d.id = p.device_id AND d.user_id = $1', [me]);
         await q.query('DELETE FROM e2ee_history WHERE user_id = $1', [me]);
         await q.query('DELETE FROM e2ee_links WHERE user_id = $1', [me]);   // начатые подключения получили бы прежний ключ
         await q.query('DELETE FROM e2ee_rekeys r USING e2ee_devices d WHERE d.id = r.device_id AND d.user_id = $1', [me]);
       }
+      return { ok: true };
     });
-    return { ok: true };
   });
 
   // ---- Смена ключа медцентра: остальные рабочие места остаются подключёнными ----
@@ -106,6 +122,7 @@ export default async function (app) {
       const now = new Map((await q.query(myDevices, [me])).rows.map((d) => [d.id, d])), given = [...b.devices.map((d) => d.id), ...b.drop];
       if (new Set(given).size !== given.length || given.length !== now.size || given.some((id) => !now.has(id))
         || b.devices.some((d) => !now.get(d.id).keep || now.get(d.id).spk?.id !== d.spk)) throw new HttpError(409, 'rekey_stale');
+      if (!signedByOld(me, old, b)) throw new HttpError(400, 'bad_proof');
       await q.query('INSERT INTO e2ee_rotations(user_id, old_enc, old_sig, new_enc, new_sig, proof) VALUES($1,$2,$3,$4,$5,$6)', [me, old.enc_pub, old.sig_pub, b.encPub, b.sigPub, b.proof]);
       // Копия ключа зашифрована прежним кодом восстановления, его мог знать уволенный: нужен новый код. Копия истории остаётся.
       await q.query('UPDATE e2ee_keys SET enc_pub = $2, sig_pub = $3, backup = NULL, rotate_at = NULL, updated_at = now() WHERE user_id = $1', [me, b.encPub, b.sigPub]);
@@ -114,7 +131,7 @@ export default async function (app) {
         await q.query(`UPDATE e2ee_prekeys SET sig = $3 WHERE device_id = $1 AND kind = 'spk' AND key_id = $2`, [d.id, d.spk, d.spkSig]);
         await q.query('INSERT INTO e2ee_rekeys(device_id, box) VALUES($1,$2) ON CONFLICT (device_id) DO UPDATE SET box = EXCLUDED.box, created_at = now()', [d.id, d.box]);
       }
-      await q.query('UPDATE e2ee_devices SET revoked_at = now() WHERE id = ANY($1)', [b.drop]);
+      await q.query('UPDATE e2ee_devices SET revoked_at = coalesce(revoked_at, now()), place = NULL WHERE user_id = $1 AND (revoked_at IS NOT NULL OR id = ANY($2))', [me, b.drop]);
       await q.query('DELETE FROM e2ee_prekeys WHERE device_id = ANY($1)', [b.drop]);
       await q.query('DELETE FROM e2ee_rekeys WHERE device_id = ANY($1)', [b.drop]);
       await q.query('DELETE FROM e2ee_links WHERE user_id = $1', [me]);   // начатые подключения получили бы прежний ключ
@@ -237,7 +254,7 @@ export default async function (app) {
       }
       // Места уволенных сотрудников в счёт не идут: сообщения для них уже не шифруются, а при смене ключа они отключатся.
       await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['e2ee-dev:' + me]);
-      const n = (await q.query(`SELECT count(*)::int AS n FROM e2ee_devices d WHERE d.user_id = $1 AND d.revoked_at IS NULL AND (d.place IS NULL OR d.place = 'app' OR ${PLACE_LIVE})`, [me])).rows[0].n;
+      const n = (await q.query(`SELECT count(*)::int AS n FROM e2ee_devices d WHERE d.user_id = $1 AND d.revoked_at IS NULL AND ${SEEN}`, [me])).rows[0].n;
       const max = maxDevices(req.auth.user.role);
       if (n >= max) throw new HttpError(409, 'too_many_devices', { max });
       await q.query('INSERT INTO e2ee_devices(id, user_id, ik, cert, name, place) VALUES($1,$2,$3,$4,$5,$6)', [b.id, me, b.ik, b.cert, device(req.headers['user-agent']), place]);
@@ -250,11 +267,10 @@ export default async function (app) {
     const me = req.auth.user.id, uid = req.params.uid;
     if (!(await canSee(me, uid))) throw new HttpError(404, 'not_found');
     const place = uid === me ? await placeOf(req) : null;
-    // На место, где больше никто не работает, новые сообщения не шифруются сразу, не дожидаясь смены ключа.
     const rows = (await db.query(`SELECT d.id, d.ik, d.cert, d.name, d.created_at, d.last_seen_at, d.place,
         (SELECT json_build_object('id', p.key_id, 'pub', p.pub, 'sig', p.sig) FROM e2ee_prekeys p WHERE p.device_id = d.id AND p.kind = 'spk' ORDER BY p.created_at DESC, p.key_id DESC LIMIT 1) AS spk,
         (SELECT count(*)::int FROM e2ee_prekeys p WHERE p.device_id = d.id AND p.kind = 'opk') AS opks
-      FROM e2ee_devices d WHERE d.user_id = $1 AND d.revoked_at IS NULL AND (d.place IS NULL OR d.place = 'app' OR ${PLACE_LIVE}) ORDER BY d.created_at`, [uid])).rows;
+      FROM e2ee_devices d WHERE d.user_id = $1 AND d.revoked_at IS NULL AND ${SEEN} ORDER BY d.created_at`, [uid])).rows;
     return rows.filter((r) => r.spk).map((r) => ({ id: r.id, ik: r.ik, cert: r.cert, spk: r.spk,
       ...(uid === me ? { name: r.name, created_at: r.created_at, last_seen_at: r.last_seen_at, opks: r.opks,
         ...(!r.place || (place !== 'app' && r.place !== place) ? { mark: true } : {}) } : {}) }));
