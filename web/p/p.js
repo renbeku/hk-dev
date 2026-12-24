@@ -14,7 +14,7 @@ const APP = '/';
 let toastTimer;
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2200); }
 
-const initials = (n) => String(n).replace(/[«»"]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+const initials = (n) => String(n).replace(/^Dr\s+/i, '').replace(/[«»"]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 const hueOf = (n) => { let h = 0; for (const c of String(n)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 // Галочка: синяя — медийная личность (назначает суперадмин); по тарифу — серебро, золото, бриллиант; Зелёная без галочки.
 const TICKS = { light: ['silver', 'Серебро'], standard: ['silver', 'Серебро'], pro: ['gold', 'Золото'], premium: ['diamond', 'Платина'] };

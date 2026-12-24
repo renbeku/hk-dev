@@ -891,6 +891,7 @@ const CL_ACT = { login: 'Вход', logout: 'Выход', unlock: 'Подтве�
   'device.approve': 'Устройство подтверждено', 'device.end': 'Сеанс устройства завершён', 'device.block': 'Устройство заблокировано', 'device.unblock': 'Устройство разблокировано', 'device.remove': 'Устройство удалено', 'device.rename': 'Устройство переименовано', 'device.end_all': 'Завершены все сеансы',
   'role.create': 'Создан набор прав', 'role.edit': 'Набор прав изменён', 'role.delete': 'Набор прав удалён', 'org.security': 'Настройки безопасности изменены', 'access.denied': 'Отказ в доступе',
   'appt.create': 'Пациент записан к врачу', 'appt.edit': 'Запись изменена', 'appt.move': 'Запись перенесена', 'appt.status': 'Статус записи изменён', 'patient.create': 'Добавлен пациент', 'patient.edit': 'Данные пациента изменены', 'appt.cancel': 'Запись отменена', 'schedule.rules': 'График изменён', 'schedule.day': 'День в графике изменён', 'schedule.block': 'Окно для записи изменено', 'doctor.invite': 'Приглашён врач', 'doctor.accept': 'Врач принят', 'doctor.decline': 'Врачу отказано', 'doctor.cancel': 'Приглашение врача отменено', 'doctor.remove': 'Врач исключён',
+  'plan.trial': 'Подписка в пробном периоде выбрана', 'plan.trial_end': 'Пробный период завершён',
   'profile.change': 'Изменения страницы отправлены на проверку', 'profile.cancel': 'Заявка на изменения отменена', 'product.hide': 'Продажа товара изменена', 'order.status': 'Статус заказа изменён', 'service.create': 'Добавлена услуга', 'service.edit': 'Услуга изменена', 'service.archive': 'Услуга в архиве', 'service.restore': 'Услуга возвращена', 'service.prices': 'Цены услуг изменены', 'service.plan': 'Назначено изменение цен', 'service.plan_cancel': 'Изменение цен отменено', 'service.publish': 'Каталог услуг отправлен на проверку', 'service.import': 'Услуги перенесены со страницы', 'service.file': 'Услуги загружены из Excel', 'wait.create': 'Пациент добавлен в лист ожидания', 'wait.remove': 'Пациент убран из листа ожидания', 'post.create': 'Пост отправлен на проверку', 'post.edit': 'Пост изменён', 'post.delete': 'Пост удалён', 'chat.block': 'Собеседник заблокирован', 'chat.unblock': 'Собеседник разблокирован',
   'branch.create': 'Создан филиал', 'branch.edit': 'Филиал изменён', 'branch.archive': 'Филиал закрыт', 'room.create': 'Добавлен кабинет', 'room.edit': 'Кабинет переименован', 'room.archive': 'Кабинет убран',
   'shift.create': 'Добавлены смены врача', 'shift.edit': 'Смена врача изменена', 'shift.delete': 'Смена врача удалена', 'shift.copy': 'Неделя смен повторена', 'absence.create': 'Добавлено отсутствие врача', 'absence.delete': 'Отсутствие врача отменено',
@@ -1833,19 +1834,45 @@ async function planModal(a, plans) {
   });
 }
 
+/** Подписка, которую врач и медцентр выбирают сами: пробный период, валюта и цены за срок. */
+function selfSubCard(plans, self, prices, pc) {
+  const TERM = [[1, '1 месяц'], [3, '3 месяца'], [6, '6 месяцев'], [12, '1 год']];
+  const on = h('input', { type: 'checkbox', checked: self.trialOn }), days = h('input', { type: 'number', inputmode: 'numeric', min: 1, max: 60, value: self.trialDays });
+  const cur = h('select', {}, [h('option', { value: '' }, 'Не выбрана'), ...Object.keys(CUR).map((c) => h('option', { value: c, selected: c === (self.currency || pc) }, `${CUR[c][1]}, ${CUR[c][0]}`))]);
+  const paid = plans.filter((p) => p.rank > 0);
+  const grid = h('div', { class: 'fgrid', style: '--n:' + paid.length },
+    h('div', { class: 'frow fhead' }, h('div', { class: 'ft' }, 'Срок'), paid.map((p) => h('div', { class: 'fc' }, PLAN_BADGE[p.id] || p.name))),
+    TERM.map(([m, t]) => h('div', { class: 'frow' }, h('div', { class: 'ft' }, t), paid.map((p) => h('label', { class: 'fc' }, h('span', { class: 'fp' }, PLAN_BADGE[p.id] || p.name),
+      h('input', { type: 'text', inputmode: 'decimal', maxlength: 14, value: prices.find((x) => x.plan_id === p.id && x.months === m)?.amount ?? '', 'data-plan': p.id, 'data-m': m, 'aria-label': t + ', ' + (PLAN_BADGE[p.id] || p.name) }))))));
+  return h('div', { class: 'card' }, h('h2', {}, 'Выбор подписки в приложении'),
+    h('p', { class: 'muted' }, 'Врач и медцентр видят это в «Настройки», «Подписка». Оплата пока не подключена: работает только пробный период, цены показываются для сведения.'),
+    h('label', { class: 'row', style: 'margin:10px 0;flex-wrap:nowrap' }, on, h('span', {}, 'Давать бесплатный пробный период')),
+    h('div', { class: 'form' }, h('label', {}, 'Сколько дней', days), h('label', {}, 'Валюта цен', cur)),
+    h('p', { class: 'muted', style: 'margin-top:12px' }, 'Цена за весь срок. Пустое поле: такого срока в приложении не будет. При смене валюты числа не пересчитываются.'), grid,
+    h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: async () => {
+      const list = [...grid.querySelectorAll('input')].filter((i) => i.value.trim() !== '').map((i) => ({ plan: i.dataset.plan, months: +i.dataset.m, amount: Number(i.value.replace(/\s/g, '').replace(',', '.')) }));
+      const cents = cur.value === 'USD' || cur.value === 'EUR' ? 100 : 1;
+      if (list.some((p) => !(p.amount > 0 && p.amount <= 1e8) || Math.round(p.amount * cents) / cents !== p.amount)) return toast(cents > 1 ? 'Цена: число больше нуля, не больше двух знаков после запятой.' : 'Цена указывается целым числом больше нуля.');
+      const d = Number(days.value); if (!Number.isInteger(d) || d < 1 || d > 60) return toast('Пробный период: от 1 до 60 дней.');
+      if (list.length && !cur.value) return toast('Выберите валюту цен.');
+      const r = await askReason('Изменить цены и пробный период', 'Изменения сразу увидят все врачи и медцентры.'); if (!r) return;
+      if (await act(() => api('PUT', '/billing/self', { trialOn: on.checked, trialDays: d, currency: cur.value || null, prices: list, reason: r }), 'Сохранено')) reload();
+    } }, 'Сохранить цены'));
+}
 async function pgSubs(el) {
-  const { plans, features, values } = await api('GET', '/billing/plans');
+  const { plans, features, values, self, prices, platformCurrency } = await api('GET', '/billing/plans');
   const search = h('input', { type: 'search', placeholder: 'Поиск врача или клиники' });
   const out = h('div');
   const loadAccounts = async () => {
     const rows = await api('GET', '/billing/accounts?q=' + encodeURIComponent(search.value));
     out.replaceChildren(rows.length ? h('div', { class: 'card list acc-list' }, rows.map((a) => h('div', { class: 'acc-row' },
       h('div', { class: 'acc-t' }, h('b', { title: a.display_name }, a.display_name),
-        h('div', { class: 'acc-tags' }, h('span', { class: 'badge plan-' + a.plan }, PLAN_BADGE[a.plan] || a.plan), a.verified ? h('span', { class: 'badge green' }, 'Проверено') : null)),
+        h('div', { class: 'acc-tags' }, h('span', { class: 'badge plan-' + a.plan }, PLAN_BADGE[a.plan] || a.plan), a.trial_until ? h('span', { class: 'badge' }, 'Пробный до ' + new Date(a.trial_until).toLocaleDateString(LOC, { day: '2-digit', month: '2-digit' })) : null, a.verified ? h('span', { class: 'badge green' }, 'Проверено') : null)),
       h('button', { class: 'btn sm', onclick: () => planModal(a, plans).then((ok) => ok && loadAccounts()) }, 'Тариф')))) : h('div', { class: 'card muted' }, 'Никого не нашли'));
   };
   search.addEventListener('input', () => loadAccounts());
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Аккаунты'), search), out);
+  el.append(selfSubCard(plans, self, prices, platformCurrency));
   // Возможности тарифов — настраиваются здесь.
   // Сетка возможностей: на широком экране — таблица, на телефоне — карточка на каждую возможность с колонками всех тарифов.
   const grid = h('div', { class: 'fgrid', style: '--n:' + plans.length },
@@ -2689,7 +2716,7 @@ const ACTION_RU = {
   'staff.chat_ban': 'Запрет писать в чат команды', 'staff.chat_unban': 'Снят запрет писать в чат', 'staff.chat_on': 'Чат команды включён', 'staff.chat_off': 'Чат команды выключен',
   'mail.send': 'Отправлено письмо из панели', 'notes.delete': 'Удалена заметка', 'notes.file_delete': 'Удалён файл из заметки', 'role.create': 'Создана роль', 'role.update': 'Роль изменена', 'role.delete': 'Роль удалена',
   'console.open': 'Открыта консоль сервера', 'console.close': 'Закрыта консоль сервера', 'console.file': 'Изменён файл на сервере', 'console.download': 'Скачан файл с сервера', 'backup.run': 'Создана резервная копия', 'backup.download': 'Скачана резервная копия', 'account.create': 'Создан аккаунт', 'account.edit': 'Данные аккаунта изменены администрацией', 'registration.approve': 'Регистрация одобрена', 'registration.reject': 'Регистрация отклонена', 'account.delete': 'Аккаунт удалён (стирание через 30 дней)', 'account.restore': 'Аккаунт восстановлен', 'account.purge': 'Аккаунт стёрт безвозвратно', 'account.purge_auto': 'Аккаунт стёрт по истечении 30 дней', 'review.docs_purge_auto': 'Документы к отзывам стёрты через 24 месяца после отправки', 'hk.media_purge_auto': 'Стёрты неиспользованные вложения HealKap', 'hk.call.start': 'Звонок от HealKap', 'hk.page.update': 'Страница HealKap изменена', 'hk.comment.reply': 'Ответ HealKap в комментариях', 'hk.comment.hide': 'Комментарий скрыт', 'hk.comment.restore': 'Комментарий возвращён', 'hk.comment.delete': 'Ответ HealKap удалён', 'hk.call.end': 'Звонок от HealKap завершён', 'account.block': 'Аккаунт заблокирован', 'account.unblock': 'Аккаунт разблокирован', 'account.override': 'Возможность аккаунта изменена', 'subscription.change': 'Тариф аккаунта изменён',
-  'plan.features': 'Возможности тарифа', 'tariff.create': 'Создан тариф', 'tariff.update': 'Тариф изменён', 'tariff.archive': 'Тариф в архиве', 'promo.save': 'Акция сохранена',
+  'plan.features': 'Возможности тарифа', 'plan.self': 'Цены и пробный период подписок', 'subscription.trial': 'Начат пробный период', 'subscription.trial_plan': 'Подписка в пробном периоде изменена', 'subscription.trial_end': 'Пробный период завершён', 'tariff.create': 'Создан тариф', 'tariff.update': 'Тариф изменён', 'tariff.archive': 'Тариф в архиве', 'promo.save': 'Акция сохранена',
   'review.hide': 'Отзыв скрыт', 'review.restore': 'Отзыв возвращён', 'complaint.decide': 'Решение по жалобе', 'complaint.resolve': 'Жалоба закрыта', 'complaint.escalate': 'Жалоба передана владельцу',
   'profile.recommend': 'Профиль рекомендован к проверке', 'profile.page_update': 'Страница профиля изменена', 'profile.media_add': 'Фото профиля добавлено', 'profile.media_delete': 'Фото профиля удалено', 'profile.staff_update': 'Врачи медцентра изменены',
   'verify.set': 'Отметка проверки выдана', 'verify.unset': 'Отметка проверки снята', 'license.add': 'Добавлена лицензия', 'license.review': 'Лицензия проверена', 'record.create': 'Создана запись на приём', 'record.cancel': 'Запись на приём отменена', 'record.reschedule': 'Запись на приём перенесена',

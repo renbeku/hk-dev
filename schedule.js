@@ -42,6 +42,7 @@
     const days = cal.days.map((x, i) => { const dt = DAYF(x.day), n = x.slots.filter(s => s.status === 'booked').length;
       return `<button class="bk-day chip glass${i === dayI ? ' on' : ''}${x.off ? ' off' : ''}" data-sch-day="${i}"><small>${WD[dt.getDay()]}</small><b>${dt.getDate()}</b>${n ? `<i>${n}</i>` : ''}</button>`; }).join('');
     const booked = d.slots.filter(s => s.status === 'booked');
+    const slots = d.slots.filter(s => s.status !== 'past');   // прошедшее время не показываем: менять в нём нечего
     const hours = d.special && !d.special.off ? d.special.ranges.map(r => 'с ' + r[0] + ' до ' + r[1]).join(', ') : '';
     body.innerHTML = `${cal.booking === false ? '<p class="sch-hint">Пациенты сейчас не могут записаться: запись на приём недоступна на вашем тарифе или отключена HealKap</p>' : ''}
       ${cal.connected === false ? '<p class="sch-hint">Пациенты записываются к врачу только через медцентр. Укажите место работы на своей странице, и запись откроется.</p>' : ''}${managedHint()}
@@ -54,8 +55,8 @@
           ${d.special ? '<button class="sch-btn" data-sch-reset>Как обычно</button>' : ''}
         </div>
         ${editHours ? hoursEditor(d) : ''}
-        ${d.slots.length ? `<p class="sch-hint">Нажмите на свободное окно, чтобы закрыть его для записи. Нажмите ещё раз, и оно откроется.</p>
-          <div class="sch-grid">${d.slots.map(s => `<button class="sch-slot s-${s.status}" data-sch-at="${s.at}" data-st="${s.status}"${s.status === 'past' || s.status === 'later' || s.status === 'busy' ? ' disabled' : ''}><b>${s.t}</b><small>${s.status === 'booked' ? H(s.appt.patient.split(/\s+/).slice(0, 2).join(' ')) : ST[s.status]}</small></button>`).join('')}</div>`
+        ${slots.length ? `<p class="sch-hint">Нажмите на свободное окно, чтобы закрыть его для записи. Нажмите ещё раз, и оно откроется.</p>
+          <div class="sch-grid">${slots.map(s => `<button class="sch-slot s-${s.status}" data-sch-at="${s.at}" data-st="${s.status}"${s.status === 'later' || s.status === 'busy' ? ' disabled' : ''}><b>${s.t}</b><small>${s.status === 'booked' ? H(s.appt.patient.split(/\s+/).slice(0, 2).join(' ')) : ST[s.status]}</small></button>`).join('')}</div>`
           : `<p class="sch-hint">${d.off ? 'В этот день приёма нет.' : 'Нет окон приёма в этот день.'}</p>`}
       </div>
       ${booked.length ? `<p class="bk-label">Записи на этот день</p>${booked.map(s => `
@@ -111,7 +112,7 @@
           </div>
         </div>
         </div>
-        <button class="pill glass pi-save" type="submit">Сохранить правила</button>
+        <button class="pill primary pi-save" type="submit">Сохранить правила</button>
         <p class="sch-hint">Пациенты видят только свободные окна по этим правилам. Уже сделанные записи сохраняются, даже если правила изменятся.</p>
       </form>`;
   }

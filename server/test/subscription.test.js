@@ -1,0 +1,107 @@
+// Подписка в настройках: пробный период один раз, переход и досрочный конец, решение супер админа главнее, цены в панели, права.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { setup, Client, ENV, Authenticator, cli, tokenFrom } from './helpers.js';
+import { hmac } from '../src/crypto.js';
+import { trialsTick } from '../src/routes/subscription.js';
+
+let app, db;
+const U = {}, S = {};
+const view = async (n) => (await U[n].c.get('/api/app/subscription')).json;
+const start = (n, plan) => U[n].c.post('/api/app/subscription/trial', { plan });
+const canPost = async (n) => (await U[n].c.get('/api/app/posts/my')).json.can;
+const notes = async (n) => (await db.query('SELECT title, body FROM notifications WHERE user_id = $1 ORDER BY created_at', [U[n].id])).rows;
+/** Пробный период начался days дней назад: сдвигаем его и записи о тарифе. */
+const shift = async (n, days) => {
+  await db.query('UPDATE subscription_trials SET started_at = started_at - make_interval(secs => $2 * 86400.0), ends_at = ends_at - make_interval(secs => $2 * 86400.0) WHERE user_id = $1', [U[n].id, days]);
+  await db.query('UPDATE subscriptions SET effective_at = effective_at - make_interval(secs => $2 * 86400.0) WHERE user_id = $1', [U[n].id, days]);
+};
+before(async () => {
+  ({ app, db } = await setup());
+  const people = [['пациент', '+37499820001'], ['врач', '+37499820002', 'doctor'], ['второй', '+37499820003', 'doctor'], ['третий', '+37499820004', 'doctor'], ['центр', '+37499820005', 'clinic']];
+  for (const [name, phone, role] of people) {
+    const c = new Client(app);
+    assert.equal((await c.post('/api/app/auth/sms/verify', { phone, code: '123456', role })).status, 200);
+    U[name] = { c, id: (await db.query('SELECT id FROM users WHERE phone_hash = $1', [hmac(ENV.HK_HMAC_KEY, phone)])).rows[0].id };
+  }
+  const token = tokenFrom(cli('owner-init', 'Gor')), k1 = new Authenticator(), c = new Client(app);
+  await c.enroll(token, k1); await c.enroll(token, new Authenticator());
+  S.owner = new Client(app); await S.owner.login(k1); await S.owner.stepup(k1);
+  const inv = await S.owner.post('/api/panel/admins/invite', { name: 'Admin', permissions: ['accounts'] }), k = new Authenticator();
+  S.admin = new Client(app); await S.admin.enroll(tokenFrom(inv.json.inviteLink), k); await S.admin.login(k);
+});
+after(async () => { await app.close(); await db.end(); });
+
+test('пациенту подписка недоступна, врач на «Зелёной» видит планы и может начать пробный период', async () => {
+  assert.equal((await U['пациент'].c.get('/api/app/subscription')).status, 403);
+  assert.equal((await start('пациент', 'pro')).status, 403);
+  const v = await view('врач');
+  assert.equal(v.plan, 'free'); assert.deepEqual(v.trial, { active: false, endsAt: null, days: 3, can: true, reason: null });
+  assert.deepEqual(v.plans.map((p) => p.id), ['free', 'light', 'pro', 'premium']);
+  assert.equal(v.currency, null); assert.ok(v.plans.every((p) => !p.prices.length));
+  assert.ok(!('stats' in v.plans[1].features), 'неработающую возможность не обещаем');
+});
+
+test('пробный период: включается сразу, при переходе срок прежний, второй раз не даётся', async () => {
+  assert.equal((await start('врач', 'free')).status, 400); assert.equal((await start('врач', 'нет')).status, 400);
+  assert.equal(await canPost('врач'), false);
+  const r = await start('врач', 'light');
+  assert.equal(r.status, 200); assert.equal(await canPost('врач'), true);
+  const left = new Date(r.json.endsAt) - Date.now(); assert.ok(left > 2.9 * 864e5 && left <= 3 * 864e5);
+  const to = await start('врач', 'pro');
+  assert.equal(to.json.endsAt, r.json.endsAt);
+  const v = await view('врач');
+  assert.equal(v.plan, 'pro'); assert.equal(v.trial.active, true); assert.equal(v.next.plan, 'free'); assert.equal(v.next.at, r.json.endsAt);
+
+  await shift('врач', 2.5); await trialsTick(app); await trialsTick(app);
+  assert.equal((await notes('врач')).filter((n) => n.title === 'Пробный период скоро закончится').length, 1);
+  await shift('врач', 1);
+  assert.equal(await canPost('врач'), false, 'права закрываются сами, без фоновой задачи');
+  await trialsTick(app); await trialsTick(app);
+  assert.equal((await notes('врач')).filter((n) => n.title === 'Пробный период закончился').length, 1);
+  assert.equal((await view('врач')).trial.reason, 'trial_used');
+  assert.deepEqual([(await start('врач', 'pro')).status, (await start('врач', 'pro')).json.error], [409, 'trial_used']);
+});
+
+test('одновременные нажатия дают один пробный период, закончить его можно раньше', async () => {
+  const rs = await Promise.all([start('второй', 'light'), start('второй', 'pro'), start('второй', 'premium')]);
+  assert.ok(rs.every((r) => r.status === 200));
+  assert.equal((await db.query(`SELECT count(*)::int n FROM subscriptions WHERE user_id = $1 AND source = 'trial_end'`, [U['второй'].id])).rows[0].n, 1);
+  assert.equal((await U['второй'].c.post('/api/app/subscription/trial/end')).status, 200);
+  const v = await view('второй');
+  assert.equal(v.plan, 'free'); assert.equal(v.next, null); assert.equal(v.trial.can, false);
+  assert.equal((await U['второй'].c.post('/api/app/subscription/trial/end')).status, 409);
+});
+
+test('подписку, назначенную супер админом, конец пробного периода не отменяет', async () => {
+  assert.equal((await start('третий', 'light')).status, 200);
+  const acc = (await S.owner.get('/api/panel/billing/accounts')).json.find((a) => a.user_id === U['третий'].id);
+  assert.ok(acc.trial_until);
+  assert.equal((await S.owner.post('/api/panel/billing/subscriptions', { userId: U['третий'].id, planId: 'premium', reason: 'оплачено' })).status, 200);
+  await shift('третий', 4); const before = (await notes('третий')).length; await trialsTick(app);
+  const v = await view('третий');
+  assert.equal(v.plan, 'premium'); assert.equal(v.trial.active, false); assert.equal((await notes('третий')).length, before);
+  assert.equal((await start('третий', 'pro')).status, 409);
+});
+
+test('медцентр на проверке пробный период не начинает; цены и пробный период меняет только супер админ', async () => {
+  const body = { trialOn: true, trialDays: 5, currency: 'AMD', prices: [{ plan: 'pro', months: 1, amount: 9900 }, { plan: 'pro', months: 12, amount: 99000 }], reason: 'первые цены' };
+  assert.equal((await S.admin.put('/api/panel/billing/self', body)).status, 403);
+  assert.equal((await S.owner.put('/api/panel/billing/self', { ...body, prices: [{ plan: 'pro', months: 1, amount: 9.99 }] })).json.error, 'bad_value', 'у драма сотых нет');
+  assert.equal((await S.owner.put('/api/panel/billing/self', { ...body, currency: null })).json.error, 'currency_required');
+  assert.equal((await S.owner.put('/api/panel/billing/self', { ...body, prices: [{ plan: 'free', months: 1, amount: 5 }] })).status, 400);
+  assert.equal((await S.owner.put('/api/panel/billing/self', body)).status, 200);
+  const v = await view('центр');
+  assert.equal(v.currency, 'AMD'); assert.equal(v.trial.days, 5);
+  assert.deepEqual(v.plans.find((p) => p.id === 'pro').prices, [{ months: 1, amount: 9900 }, { months: 12, amount: 99000 }]);
+  assert.equal((await S.owner.put('/api/panel/billing/self', { ...body, currency: 'USD', prices: [{ plan: 'pro', months: 1, amount: 9.99 }] })).status, 200);
+  assert.deepEqual((await view('центр')).plans.find((p) => p.id === 'pro').prices, [{ months: 1, amount: 9.99 }]);
+  assert.equal((await S.owner.get('/api/panel/billing/plans')).json.prices[0].amount, 9.99);
+  assert.equal((await S.owner.put('/api/panel/billing/self', { ...body, trialOn: false, prices: [] })).status, 200);
+  assert.equal((await start('центр', 'pro')).json.error, 'trial_off');
+  assert.equal((await S.owner.put('/api/panel/billing/self', { ...body, prices: [] })).status, 200);
+  await db.query(`INSERT INTO clinics(user_id, legal_name, status) VALUES($1, 'ООО Центр', 'review')`, [U['центр'].id]);
+  assert.deepEqual([(await start('центр', 'pro')).status, (await view('центр')).trial.reason], [403, 'account_inactive']);
+  await db.query(`UPDATE clinics SET status = 'active' WHERE user_id = $1`, [U['центр'].id]);
+  assert.equal((await start('центр', 'pro')).status, 200);
+});

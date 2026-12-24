@@ -143,8 +143,7 @@
       <div class="scroll" id="profileScroll">
         <header class="topbar">
           <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
-          <span class="top-actions"><button class="icon-btn glass notif-btn" aria-label="Уведомления"><svg><use href="#i-bell"/></svg><i class="notif-badge" hidden></i></button>
-            <button class="icon-btn glass fav" id="pFav" data-action="fav" aria-label="В избранное"><svg><use href="#i-heart"/></svg></button>
+          <span class="top-actions"><button class="icon-btn glass fav" id="pFav" data-action="fav" aria-label="В избранное"><svg><use href="#i-heart"/></svg></button>
             <button class="icon-btn glass p-own-only" data-action="settings" aria-label="Настройки"><svg><use href="#i-gear"/></svg></button>
             <button class="icon-btn glass" data-action="share" aria-label="Поделиться"><svg><use href="#i-share"/></svg></button>
           </span>
@@ -222,6 +221,7 @@
         <h4 class="tg-h set-h">Аккаунт</h4>
         <div class="set-group glass">
           <button class="set-row" data-action="cab" data-cab="personal"><span class="set-ico"><svg><use href="#i-idcard"/></svg></span><b>Изменить данные</b><svg class="row-chev"><use href="#i-chev"/></svg></button>
+          <button class="set-row pro-only" data-action="cab" data-cab="subscription"><span class="set-ico"><svg viewBox="0 0 24 24"><path d="M12 4l2.4 5 5.6.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.6-.8z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg></span><b>Подписка</b><small id="cntSub"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row" data-set="security"><span class="set-ico"><svg><use href="#i-lock"/></svg></span><b>Пароль и безопасность</b><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row" id="lockRow" type="button"><span class="set-ico"><svg><use href="#i-lock"/></svg></span><b>Закрыть экран</b><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row" data-e2ee-info><span class="set-ico"><svg><use href="#i-shield"/></svg></span><b>Шифрование переписки</b><svg class="row-chev"><use href="#i-chev"/></svg></button>
@@ -258,7 +258,7 @@
         <header class="topbar">
           <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
           <h1 class="set-title">Мои записи</h1>
-          <span class="top-actions"><button class="icon-btn glass notif-btn" aria-label="Уведомления"><svg><use href="#i-bell"/></svg><i class="notif-badge" hidden></i></button><button class="icon-btn glass" data-action="search" aria-label="Записаться к врачу"><svg><use href="#i-plus"/></svg></button></span>
+          <span class="top-actions"><button class="icon-btn glass" data-action="search" aria-label="Записаться к врачу"><svg><use href="#i-plus"/></svg></button></span>
         </header>
         <nav class="seg glass" id="apptSeg" aria-label="Период">
           <button class="seg-btn on" data-seg="upcoming">Предстоящие</button>
@@ -273,7 +273,7 @@
         <header class="topbar">
           <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
           <h1 class="set-title">Мои документы</h1>
-          <span class="top-actions"><button class="icon-btn glass notif-btn" aria-label="Уведомления"><svg><use href="#i-bell"/></svg><i class="notif-badge" hidden></i></button><button class="icon-btn glass" id="cabDocAdd" aria-label="Добавить документ"><svg><use href="#i-plus"/></svg></button></span>
+          <span class="top-actions"><button class="icon-btn glass" id="cabDocAdd" aria-label="Добавить документ"><svg><use href="#i-plus"/></svg></button></span>
           <input type="file" id="cabDocFile" accept="image/*,.pdf,.doc,.docx" multiple hidden>
         </header>
         <div class="chips" id="cabDocChips"></div>
@@ -286,7 +286,7 @@
         <header class="topbar">
           <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
           <h1 class="set-title">Дипломы и сертификаты</h1>
-          <span class="top-actions"><button class="icon-btn glass notif-btn" aria-label="Уведомления"><svg><use href="#i-bell"/></svg><i class="notif-badge" hidden></i></button><button class="icon-btn glass" id="diplAdd" aria-label="Добавить диплом или сертификат"><svg><use href="#i-plus"/></svg></button></span>
+          <span class="top-actions"><button class="icon-btn glass" id="diplAdd" aria-label="Добавить диплом или сертификат"><svg><use href="#i-plus"/></svg></button></span>
           <input type="file" id="diplFile" accept="image/*,.pdf" hidden>
         </header>
         <div id="diplNew" hidden></div>
@@ -299,7 +299,7 @@
         <header class="topbar">
           <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
           <h1 class="set-title">Мои заказы</h1>
-          <span class="top-actions"><button class="icon-btn glass notif-btn" aria-label="Уведомления"><svg><use href="#i-bell"/></svg><i class="notif-badge" hidden></i></button><button class="icon-btn glass" data-action="market" aria-label="Маркетплейс"><svg><use href="#i-bag"/></svg></button></span>
+          <span class="top-actions"><button class="icon-btn glass" data-action="market" aria-label="Маркетплейс"><svg><use href="#i-bag"/></svg></button></span>
         </header>
         <div id="ordList"></div>
       </div>
@@ -310,7 +310,7 @@
         <header class="topbar">
           <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
           <h1 class="set-title">Мои товары</h1>
-          <span class="top-actions"><button class="icon-btn glass notif-btn" aria-label="Уведомления"><svg><use href="#i-bell"/></svg><i class="notif-badge" hidden></i></button><button class="icon-btn glass" id="mpAdd" aria-label="Добавить товар"><svg><use href="#i-plus"/></svg></button></span>
+          <span class="top-actions"><button class="icon-btn glass" id="mpAdd" aria-label="Добавить товар"><svg><use href="#i-plus"/></svg></button></span>
         </header>
         <div id="mpBody"></div>
       </div>
@@ -321,9 +321,20 @@
         <header class="topbar">
           <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
           <h1 class="set-title">Мои посты</h1>
-          <span class="top-actions"><button class="icon-btn glass notif-btn" aria-label="Уведомления"><svg><use href="#i-bell"/></svg><i class="notif-badge" hidden></i></button><button class="icon-btn glass" id="ptAdd" aria-label="Написать пост"><svg><use href="#i-plus"/></svg></button></span>
+          <span class="top-actions"><button class="icon-btn glass" id="ptAdd" aria-label="Написать пост"><svg><use href="#i-plus"/></svg></button></span>
         </header>
         <div id="ptBody"></div>
+      </div>
+    </section>
+
+    <section class="screen cab" id="screen-subscription" data-screen="subscription">
+      <div class="scroll">
+        <header class="topbar">
+          <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
+          <h1 class="set-title">Подписка</h1>
+          <span class="top-actions"></span>
+        </header>
+        <div id="sbBody"></div>
       </div>
     </section>
 
@@ -332,7 +343,7 @@
         <header class="topbar">
           <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
           <h1 class="set-title">Заказы покупателей</h1>
-          <span class="top-actions"><button class="icon-btn glass notif-btn" aria-label="Уведомления"><svg><use href="#i-bell"/></svg><i class="notif-badge" hidden></i></button><button class="icon-btn glass" data-action="cab" data-cab="myproducts" aria-label="Мои товары"><svg><use href="#i-bag"/></svg></button></span>
+          <span class="top-actions"><button class="icon-btn glass" data-action="cab" data-cab="myproducts" aria-label="Мои товары"><svg><use href="#i-bag"/></svg></button></span>
         </header>
         <div class="seg glass sl-seg" id="slSeg"><button class="seg-btn on" data-sl="active">Активные</button><button class="seg-btn" data-sl="closed">Завершённые</button></div>
         <div id="slBody"></div>
@@ -344,7 +355,7 @@
         <header class="topbar">
           <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
           <h1 class="set-title">Мой график</h1>
-          <span class="top-actions"><button class="icon-btn glass notif-btn" aria-label="Уведомления"><svg><use href="#i-bell"/></svg><i class="notif-badge" hidden></i></button></span>
+          <span class="top-actions"></span>
         </header>
         <nav class="seg glass" id="schSeg" aria-label="Раздел графика">
           <button class="seg-btn on" data-sch-seg="cal">Календарь</button>
@@ -359,7 +370,7 @@
         <header class="topbar">
           <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
           <h1 class="set-title">Избранные врачи</h1>
-          <span class="top-actions"><button class="icon-btn glass notif-btn" aria-label="Уведомления"><svg><use href="#i-bell"/></svg><i class="notif-badge" hidden></i></button><button class="icon-btn glass" data-action="search" aria-label="Найти врача"><svg><use href="#i-search"/></svg></button></span>
+          <span class="top-actions"><button class="icon-btn glass" data-action="search" aria-label="Найти врача"><svg><use href="#i-search"/></svg></button></span>
         </header>
         <div id="favList"></div>
       </div>
@@ -370,7 +381,7 @@
         <header class="topbar">
           <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
           <h1 class="set-title">Изменить данные</h1>
-          <span class="top-actions"><button class="icon-btn glass notif-btn" aria-label="Уведомления"><svg><use href="#i-bell"/></svg><i class="notif-badge" hidden></i></button></span>
+          <span class="top-actions"></span>
         </header>
         <div class="set-head">
           <button class="set-ava" id="piAva" type="button" aria-label="Фото профиля"></button>
@@ -389,7 +400,7 @@
           <div class="pi-row pi-spec" hidden><span>Дополнительные специальности</span><div class="spec-chips" id="piSpecChips"></div>
             <label class="spec-add" id="piSpecAddL"><svg><use href="#i-plus"/></svg><b>Добавить специальность</b><select id="piSpecAdd" aria-label="Добавить специальность"></select></label></div>
         </form>
-        <button class="pill glass pi-save" type="submit" form="piForm">Сохранить</button>
+        <button class="pill primary pi-save" type="submit" form="piForm">Сохранить</button>
       </div>
     </section>
 
@@ -399,7 +410,7 @@
         <header class="topbar">
           <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
           <h1 class="set-title">Моя страница</h1>
-          <span class="top-actions"><button class="icon-btn glass notif-btn" aria-label="Уведомления"><svg><use href="#i-bell"/></svg><i class="notif-badge" hidden></i></button></span>
+          <span class="top-actions"></span>
         </header>
         <div class="pi-note" id="mpNote" hidden></div>
         <h4 class="tg-h">О странице</h4>
@@ -413,7 +424,7 @@
         </form>
         <h4 class="tg-h">Услуги и цены</h4>
         <div class="mp-svc" id="mpSvc"></div>
-        <button class="pill glass pi-save" id="mpSave" type="button">Отправить на проверку</button>
+        <button class="pill primary pi-save" id="mpSave" type="button">Отправить на проверку</button>
         <h4 class="tg-h" id="mpWorkH">Место работы</h4>
         <div class="mp-work" id="mpWork"></div>
       </div>
@@ -479,7 +490,6 @@
           <span class="chat-ava" id="chatAva"></span>
           <span><b id="chatName"></b><small id="chatStatus">в сети</small></span>
         </button>
-        <button class="notif-btn chat-bell" aria-label="Уведомления"><svg><use href="#i-bell"/></svg><i class="notif-badge" hidden></i></button>
         <div class="call-pill">
           <button class="icon-btn" data-action="call-video" aria-label="Видеозвонок"><svg><use href="#i-video"/></svg></button>
           <button class="icon-btn" data-action="call-audio" aria-label="Аудиозвонок"><svg><use href="#i-phone"/></svg></button>
@@ -633,6 +643,7 @@
 <script src="notifs.js"></script>
 <script src="seller.js"></script>
 <script src="posts.js"></script>
+<script src="subs.js"></script>
 <script src="legal.js"></script>
 <script src="auth.js"></script>
 <script src="liquid.js"></script>

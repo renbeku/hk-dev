@@ -918,7 +918,7 @@
     const d = who(c.doc);
     $('chatAva').innerHTML = avaOf(d) + (c.online && !isHK(c) ? '<i class="dot-online"></i>' : '');
     $('chatStatus').innerHTML = isHK(c) ? 'Официальный аккаунт' : c.srv && c.typing ? (c.typingKind === 'voice' ? `<span class="st-typing rec">${icon('mic')}записывает аудио<i></i><i></i><i></i></span>` : '<span class="st-typing">печатает<i></i><i></i><i></i></span>') : c.online ? 'в сети'
-      : c.srv ? (seenText(c.lastSeen) || (d.patient ? 'Пациент' : d.spec || '')) : 'был(а) недавно';
+      : c.srv ? (d.org ? subOf(d) : seenText(c.lastSeen) || (d.patient ? 'Пациент' : d.spec || '')) : 'был(а) недавно';
     $('chatStatus').classList.toggle('on', !!c.online && !isHK(c));
   }
   // Галочки в списке чатов: одна серая — отправлено, две серые — доставлено, две синие — прочитано.
