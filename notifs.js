@@ -1,7 +1,7 @@
-/* Уведомления: колокольчик в шапке каждого экрана. Сюда приходит всё от системы — решения модерации, записи на приём,
+/* Уведомления: колокольчик в шапке пяти главных экранов меню. Сюда приходит всё от системы — решения модерации, записи на приём,
    тариф, блокировка, ответы на комментарии — у пациента, врача и медцентра. Красная точка с числом — непрочитанные. */
 (() => {
-  const btns = [...document.querySelectorAll('.notif-btn')];   // по одному в шапке каждого экрана
+  const btns = [...document.querySelectorAll('.notif-btn')];   // по одному на экранах нижнего меню
   if (!btns.length) return;
   const H = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const api = (method, url, data) => fetch('/api' + url, { method, credentials: 'same-origin', headers: { 'x-hk-csrf': '1', ...(data ? { 'content-type': 'application/json' } : {}) }, body: data ? JSON.stringify(data) : undefined })
@@ -258,7 +258,7 @@
   btns.forEach(b => b.addEventListener('click', open));
   // Раздел, к которому относится уведомление: один список для колокольчика и push. Возвращает false, если раздела нет.
   // «profile» (новый отзыв) — своя страница врача или медцентра, где отзыв виден.
-  const CAB_OF = { personal: 'personal', schedule: 'schedule', appointments: 'appointments', myproducts: 'myproducts', myposts: 'myposts', sales: 'sales', orders: 'orders', mypage: 'mypage', diplomas: 'diplomas', profile: 'mypage' };
+  const CAB_OF = { personal: 'personal', schedule: 'schedule', appointments: 'appointments', myproducts: 'myproducts', myposts: 'myposts', sales: 'sales', orders: 'orders', mypage: 'mypage', diplomas: 'diplomas', subscription: 'subscription', profile: 'mypage' };
   function go(to) {
     const post = /^post:([0-9a-f-]{36})(?::([0-9a-f-]{36}))?$/.exec(to);   // лайк или комментарий: сам пост
     if (post) { if (!window.hkOpenPost) return false; window.hkOpenPost(post[1], post[2]); return true; }
