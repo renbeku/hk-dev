@@ -2,13 +2,11 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, cli, tokenFrom, Authenticator, Client } from './helpers.js';
-import { hotp, stepNow } from '../src/totp.js';
 import { waitsTick } from '../src/routes/clinic-waits.js';
 import { addDays, dowOf, localDay, momentOf, toMin } from '../src/zone.js';
 
 let app, db, hk, O, R, P, clinic, other, d1, d2, main, north, room, room2, pat;
 const A = '/clinic/api/app/clinic', T = 'Asia/Yerevan';
-const fresh = () => db.query('UPDATE clinic_members SET totp_last_step = NULL');
 const good = (r) => { assert.equal(r.status, 200, JSON.stringify(r.json)); return r.json; };
 const bad = (r, status, error) => { assert.equal(r.status, status, JSON.stringify(r.json)); if (error) assert.equal(r.json.error, error); return r.json; };
 const today = localDay(new Date(), T), mon = addDays(today, 7 + ((8 - dowOf(today)) % 7));
@@ -17,11 +15,12 @@ const book = (c, hm, x = {}) => c.post(A + '/appts', { doctorId: d1, branchId: m
 const card = async (id, c = O) => good(await c.get(`${A}/appts/${id}`));
 async function join(cid, mid, device) {
   const key = (await hk.post(`/api/panel/clinics/${cid}/members/${mid}/key`, { identity: 'document' })).json.code, c = new Client(app), k = new Authenticator();
-  const s = (await c.post(A + '/activate', { key })).json; await fresh();
-  const f = await c.post(A + '/activate/finish', { ticket: s.ticket, response: k.create(s.options), code: hotp(s.secret, stepNow()), device, terms: true, phone: '+37477123456' });
+  const s = (await c.post(A + '/activate', { key })).json;
+  const f = await c.post(A + '/activate/finish', { ticket: s.ticket, response: k.create(s.options), device, terms: true, phone: '+37477123456' });
   assert.equal(f.status, 200, JSON.stringify(f.json));
-  c.secret = s.secret; return c;
+  c.k = k; return c;
 }
+const unlock = async (c) => { const o = good(await c.post(A + '/unlock/options')); good(await c.post(A + '/unlock', { challengeId: o.challengeId, response: c.k.get(o.options) })); };
 before(async () => {
   ({ app, db } = await setup());
   const k1 = new Authenticator(), k2 = new Authenticator(), token = tokenFrom(cli('owner-init', 'Владелец'));
@@ -35,11 +34,11 @@ before(async () => {
   for (const d of [d1, d2]) await db.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2)', [clinic, d]);
   await db.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2)', [other, d1]);
   main = good(await O.get(A + '/branches'))[0];
-  await fresh(); good(await O.post(A + '/unlock', { code: hotp(O.secret, stepNow()) }));
+  await unlock(O);
   north = good(await O.post(A + '/branches', { name: 'Север', tz: T })).id;
   room = good(await O.post(`${A}/branches/${main.id}/rooms`, { name: '101' })).id; room2 = good(await O.post(`${A}/branches/${main.id}/rooms`, { name: '102' })).id;
   for (const [doctorId, r] of [[d1, room], [d2, room2]]) good(await O.post(A + '/shifts', { doctorId, branchId: main.id, roomId: r, from: mon, start: '09:00', end: '18:00', breakStart: '13:00', breakEnd: '14:00' }));
-  await fresh(); good(await O.post(A + '/unlock', { code: hotp(O.secret, stepNow()) }));
+  await unlock(O);
   const m = await O.post(A + '/members', { name: 'Регистратор', position: '', role: 'custom', permissions: ['appts.view', 'appts.manage'], branchIds: [north] });
   R = await join(clinic, good(m).id, 'Стойка');
 });
