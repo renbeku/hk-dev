@@ -268,3 +268,23 @@ test('телефона у пациентов и врачей нет, почта 
   assert.equal((await db.query('SELECT public_phone FROM profiles WHERE user_id = $1', [cl])).rows[0].public_phone, '+37477700012');
   assert.equal((await S.owner.post('/api/panel/accounts', { role: 'patient', name: 'Та Же Почта', email: 'NP_patient@example.com', reason: 'Проверка' })).json.error, 'email_taken');
 });
+
+test('профиль в приложении: услуги с ценами и галерея видны вошедшему, у пустого профиля отметок нет', async () => {
+  const pat = new Client(app); await pat.post('/api/app/auth/login', { login: 'pat_one', password: 'Secret12' });
+  const row = async () => (await pat.get('/api/app/directory')).json.find((x) => x.kind === 'doctor');
+  const doc = await row();
+  const before = (await db.query('SELECT services FROM profiles WHERE user_id = $1', [doc.id])).rows[0].services;
+  await db.query(`UPDATE profiles SET services = '[]' WHERE user_id = $1`, [doc.id]);
+  assert.equal((await row()).hasServices, false); assert.equal((await row()).hasGallery, false);
+  const services = [{ title: 'Приём', items: [{ name: 'Консультация', note: '45 минут', price: 15000 }] }];
+  await db.query('UPDATE profiles SET services = $2 WHERE user_id = $1', [doc.id, JSON.stringify(services)]);
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const id = (await db.query(`INSERT INTO profile_media(profile_id, kind, mime, size, data) VALUES($1, 'gallery', 'image/png', $2, $3) RETURNING id`, [doc.id, png.length, png])).rows[0].id;
+  assert.equal((await row()).hasServices, true); assert.equal((await row()).hasGallery, true);
+  const page = await pat.get(`/api/app/profiles/${doc.id}/page`);
+  assert.equal(page.status, 200); assert.deepEqual(page.json, { services, gallery: [`/api/app/profile-media/${id}`] });
+  assert.equal((await pat.get(page.json.gallery[0])).status, 200);
+  assert.equal((await new Client(app).get(`/api/app/profiles/${doc.id}/page`)).status, 401, 'только для вошедших');
+  assert.equal((await pat.get(`/api/app/profiles/${(await pat.get('/api/app/me')).json.id}/page`)).status, 404, 'у пациента страницы нет');
+  await db.query('DELETE FROM profile_media WHERE id = $1', [id]); await db.query('UPDATE profiles SET services = $2 WHERE user_id = $1', [doc.id, JSON.stringify(before)]);
+});

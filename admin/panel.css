@@ -157,7 +157,7 @@ input[type=search] { margin:0 0 10px; }
 .card.role .muted { margin:2px 0 6px; }
 .card.log b { font-size:15px; word-break:break-word; }
 .link { background:none; border:0; color:var(--blue); font-size:15px; padding:6px 0; cursor:pointer; }
-.big { font-size:32px; font-weight:700; margin:4px 0 8px; } .accent { color:#7fd0e0; }
+.big { font-size:32px; overflow-wrap:anywhere; font-weight:700; margin:4px 0 8px; } .accent { color:#7fd0e0; }
 .barrow { display:grid; grid-template-columns:110px 1fr 36px; gap:8px; align-items:center; margin:8px 0; font-size:14px; } .barrow b { text-align:right; }
 .bar { display:block; height:10px; border-radius:6px; background:#1b2430; overflow:hidden; } .bar i { display:block; height:100%; background:#5aa9b8; border-radius:6px; }
 .spark { width:100%; height:90px; display:block; background:#0f151c; border-radius:var(--r-sm); }
@@ -179,6 +179,8 @@ nav.tabs button.on { color:var(--blue); font-weight:600; }
 .top h1 { font-size:clamp(21px, 6vw, 28px); line-height:1.15; }
 @media (max-width:520px) { .top .pill { display:none; } }
 .grid { grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); }
+.grid .card:has(> .big.sum) { container-type:inline-size; }
+.grid .card > .big.sum { font-size:clamp(18px, 15cqi, 32px); }   /* сумма не выходит за край узкого блока */
 
 /* Шапка при прокрутке не должна просвечивать: делаем её непрозрачной */
 .top { background:#0f151d; -webkit-backdrop-filter:none; backdrop-filter:none; }
@@ -591,7 +593,8 @@ input.ro { opacity:.75; cursor:default; }
 .fp-meta { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 16px 14px; color:var(--muted); font-size:13px; }
 .fp-meta .ico { fill:none; stroke:currentColor; stroke-width:1.8; vertical-align:-3px; }
 /* шапка поста без подложки: только аватарка и подпись поверх фото */
-.fp-head { padding:0; background:none; -webkit-backdrop-filter:none; backdrop-filter:none; box-shadow:none; }
+.fp-head { left:0; top:0; right:0; width:auto; max-width:none; padding:12px 12px 34px; border-radius:0; pointer-events:none; background:linear-gradient(180deg, rgba(0,0,0,.72) 0%, rgba(0,0,0,.45) 50%, rgba(0,0,0,0) 100%); -webkit-backdrop-filter:none; backdrop-filter:none; box-shadow:none; }   /* как в ленте приложения: имя читается на белом фото */
+.fp-media:not(.txt) .fp-head small { color:#86c4ff; }
 .fp-head b, .fp-head small { text-shadow:0 1px 3px rgba(0,0,0,.8), 0 0 12px rgba(0,0,0,.5); }
 /* колокольчик в шапке панели */
 .top-badge { position:absolute; top:-3px; right:-3px; min-width:20px; height:20px; padding:0 6px; border-radius:10px; background:var(--hk-danger); color:#fff; font-size:12px; line-height:20px; font-weight:700; text-align:center; box-shadow:0 0 0 2px #11161d; pointer-events:none; }
@@ -869,9 +872,13 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .lk-step[aria-label="Ме
    Круглые кнопки шапки попадали в эту полосу и выглядели мутными. В шапке нет логотипа: заголовок и кнопки — одной строкой,
    и на телефоне эта строка опущена ниже полосы размытия. */
 @media (max-width:440px) {
-  header.top h1, header.top .owner-name { order:0; flex:1 1 auto; min-width:0; font-size:24px !important; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  header.top h1, header.top .owner-name { order:0; flex:1 1 auto; min-width:0; font-size:clamp(18px, 5.4vw, 22px) !important; line-height:1.15; overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }   /* длинный заголовок переносится по словам на вторую строку; длинное слово уменьшает fitTitle() */
   header.top .top-acts { order:1; align-self:center; }
   header.top { flex-wrap:nowrap; }
+}
+@media (max-width:374px) {   /* узкий экран: заголовок своей строкой под кнопками */
+  header.top { flex-wrap:wrap; }
+  header.top h1 { order:2; flex:1 0 100%; font-size:24px !important; }
 }
 @media (hover:none) and (pointer:coarse) and (orientation:portrait) {
   header.top, .top { padding-top:calc(env(safe-area-inset-top) + 48px); }
@@ -1007,7 +1014,7 @@ html:not(#_r1):not(#_r2):not(#_r3):not(#_r4):not(#_r5):not(#_r6) .modal > div { 
    (ползунок «Размытие под блоками»), обводка 1 px с бликами (::after, общее правило блоков). Без каймы и без «капли». */
 @media (max-width:859px) and (not ((orientation:landscape) and (max-height:520px))) {
   html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs {
-    background:var(--g-fill) !important; border:0; box-shadow:none;
+    background:linear-gradient(rgba(6,6,8,.45), rgba(6,6,8,.45)), var(--g-fill) !important; border:0; box-shadow:none;   /* тёмная основа: значки читаются на светлом */
     -webkit-backdrop-filter:blur(22px) saturate(140%) !important; backdrop-filter:blur(22px) saturate(140%) !important; }
   html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) nav.tabs::before { content:none; display:none; }
 }
@@ -1155,7 +1162,7 @@ html:not(#_m1):not(#_m2):not(#_m3):not(#_m4):not(#_m5):not(#_m6):not(#_m7):not(#
 html:not(#_h1):not(#_h2):not(#_h3):not(.panel-photo) header.top { background:var(--bg); border-image:linear-gradient(var(--bg) 0 0) fill 0 / 0 / 0 12px; }
 html.panel-photo:not(#_h1):not(#_h2):not(#_h3) header.top { position:relative; }
 /* боковое меню на широком экране: список вкладок без своей чёрной подложки, фон — как у блока меню */
-html:not(#_h1):not(#_h2):not(#_h3):not(#_h4):not(#_h5):not(#_h6) .shell > .side nav.tabs { background:transparent !important; }
+@media (min-width:860px), (orientation:landscape) and (max-height:520px) { html:not(#_h1):not(#_h2):not(#_h3):not(#_h4):not(#_h5):not(#_h6) .shell > .side nav.tabs { background:transparent !important; } }
 
 /* Резервные копии в S3 («Мониторинг»): заголовок списка */
 html:not(#_h1):not(#_h2) .bk-s3 { display:flex; flex-direction:column; gap:6px; }

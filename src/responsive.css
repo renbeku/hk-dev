@@ -113,8 +113,8 @@ html.kbopen,body{overscroll-behavior:none}
 #screen-market .stories{margin-top:0}
 .profile-nick{margin-top:4PX;font-size:13PX;color:rgba(255,255,255,.6);text-align:center}
 .profile-nick .plan{font-style:normal;font-size:10PX;font-weight:600;padding:2PX 8PX;border-radius:99PX;margin-left:6PX;background:rgba(255,255,255,.14);color:#fff}
-.doc-info small.nick{color:rgba(255,255,255,.5);font-size:11PX}
-.story.promo small em{font-style:normal;color:#ffb066;font-weight:600}
+.doc-info small.nick{color:rgba(255,255,255,.65);font-size:13PX}
+.story.promo small em{font-style:normal;color:#fff;font-weight:600}
 .story.promo small s{opacity:.55}
 
 /* ===== единый материал как в ленте: стеклянные панели, ряды и кнопки с тонким ободком ===== */
@@ -2001,7 +2001,7 @@ html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6) #sheet[data-kin
    то же размытие (ползунок «Размытие под блоками»), та же обводка 1 px с бликами на углах (::before). Без каймы и без «капли».
    Выбранная вкладка — синий значок; нажатие — значок пружинисто сжимается. */
 html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) .bottom-nav{
-  background:var(--g-fill);border:0;box-shadow:none;
+  background:linear-gradient(rgba(6,6,8,.45),rgba(6,6,8,.45)),var(--g-fill);border:0;box-shadow:none;   /* тёмная основа под заливкой: белые значки читаются и на светлом фото в ленте */
   -webkit-backdrop-filter:blur(24PX) saturate(140%)!important;backdrop-filter:blur(24PX) saturate(140%)!important}
 html:not(#_v1):not(#_v2):not(#_v3):not(#_v4):not(#_v5):not(#_v6) .bottom-nav::before{
   content:'';position:absolute;inset:0;z-index:2;border-radius:inherit;padding:1PX;pointer-events:none;background:var(--g-rim);opacity:1;transform:none;display:block;
@@ -2267,3 +2267,14 @@ html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7):not(#
 /* Сообщение без подтверждённого отправителя: подпись под ним. */
 html:not(#_e1):not(#_e2):not(#_e3) #messages .m-unsure{align-self:flex-start;max-width:78%;margin:2PX 0 8PX 14PX;font-size:12PX;line-height:1.35;color:rgba(255,255,255,.62);text-align:left}
 html:not(#_e1):not(#_e2):not(#_e3) #messages .m-unsure.me{align-self:flex-end;margin:2PX 14PX 8PX 0;text-align:right}
+
+/* ===== Галерея в профиле врача и медцентра: фото открывается по нажатию; пока грузится, сообщение на всю ширину ===== */
+.gallery>.empty{grid-column:1/-1}
+button.g-item{padding:0;background:rgba(255,255,255,.05);cursor:pointer}
+#screen-profile.own .svc-book{display:none}
+
+/* ===== Боковое меню на компьютере: счётчик сообщений стоит справа в строке, а не поверх слова ===== */
+@media (min-width:600px) and (orientation:landscape), (min-width:900px) and (min-height:521px){
+  .bottom-nav [data-action="chats"]::after{content:attr(title)}   /* в aria-label ещё и число: оно уже в счётчике */
+  .bottom-nav [data-action="chats"] .nav-badge{position:static;order:3;margin-left:auto;flex:none;box-shadow:none}
+}

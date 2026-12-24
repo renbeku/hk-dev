@@ -468,7 +468,7 @@
   /* ---------- мои заказы (покупатель): с сервера ----------
      Заказ получает продавец; статусы ведёт он, о каждом изменении приходит уведомление. Отменить можно, пока продавец не принял заказ. */
   let ORDERS = window.ORDERS = [];
-  const ORD_ST = { new: ['Ждёт продавца', 'ok'], accepted: ['Принят', 'ok'], sent: ['Отправлен', 'ok'], ready: ['Готов к получению', 'ok'], done: ['Выполнен', 'done'], cancelled: ['Отменён', 'off'] };
+  const ORD_ST = { new: ['Ждёт продавца', 'wait'], accepted: ['Принят', 'ok'], sent: ['Отправлен', 'ok'], ready: ['Готов к получению', 'ok'], done: ['Выполнен', 'done'], cancelled: ['Отменён', 'off'] };
   const ordApi = async (method, url) => {
     const r = await fetch('/api' + url, { method, credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } });
     const j = await r.json().catch(() => ({}));
