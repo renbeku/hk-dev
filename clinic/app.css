@@ -1,13 +1,15 @@
 /* HealKap Glass для большого экрана: контурное стекло, плотные синие и красные кнопки. Правила: docs/BUTTONS.md; светлая тема есть только здесь (docs/CLINIC_PLAN.md) */
-/* --ink: цвет текста, обводок и подложек. Тему ставит look.mjs. */
-:root{--ink:255 255 255;--bg:#000;--pane:#161617;--pop:#242426;--ava:#3a3a3c;--accent:#0D8AF7;--link:#0D8AF7;--green:#27EC43;--yellow:#FFD60A;--red:#E70D0D;--err:#ff5e5a;--btn-red:#C51515;--shadow:none;
+/* --ink: цвет текста, обводок и подложек. Тему ставит look.mjs. --bar: полоса окна программы с кнопками «Свернуть», «Развернуть», «Закрыть»; в браузере и на весь экран она 0. */
+:root{--bar:env(titlebar-area-height,0px);--ink:255 255 255;--bg:#000;--pane:#161617;--pop:#242426;--ava:#3a3a3c;--accent:#0D8AF7;--link:#0D8AF7;--green:#27EC43;--yellow:#FFD60A;--red:#E70D0D;--err:#ff5e5a;--btn-red:#C51515;--shadow:none;
   --line:rgb(var(--ink)/.13);--fill:rgb(var(--ink)/.045);--field:rgb(var(--ink)/.05);--muted:rgb(var(--ink)/.62);
   --rim:linear-gradient(135deg,rgb(255 255 255/.5),rgb(255 255 255/.13) 26%,rgb(255 255 255/.1) 74%,rgb(255 255 255/.4));color-scheme:dark}
 :root[data-theme=light]{--ink:16 22 34;--bg:#EEF2F8;--pane:#fff;--pop:#fff;--ava:#D5DCE8;--link:#0868C4;--green:#12832A;--yellow:#7F5B00;--red:#C51515;--err:#C51515;--shadow:0 1px 2px rgb(16 22 34/.05),0 8px 24px rgb(16 22 34/.07);
   --fill:rgb(255 255 255/.82);--field:#fff;--muted:rgb(var(--ink)/.66);--rim:linear-gradient(135deg,#fff,rgb(var(--ink)/.1) 26%,rgb(var(--ink)/.12) 74%,#fff);color-scheme:light}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body,#root{height:100%}
-body{background:var(--bg);color:rgb(var(--ink));font:15px/1.4 -apple-system,"Segoe UI",system-ui,Roboto,"Helvetica Neue",Arial,sans-serif;overflow:hidden;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{background:var(--bg);color:rgb(var(--ink));font:15px/1.4 -apple-system,"Segoe UI",system-ui,Roboto,"Helvetica Neue",Arial,sans-serif;overflow:hidden;-webkit-text-size-adjust:100%;text-size-adjust:100%;padding-top:var(--bar)}
+/* За эту полосу окно программы перетаскивают. Под неё ничего не ставить: нажатия там получает система, а не страница. */
+body::before{content:"";position:fixed;z-index:10;inset:0 0 auto;height:var(--bar);background:var(--bg);-webkit-app-region:drag}
 button,input,select,textarea{font:inherit;color:inherit}
 button{background:none;border:0;cursor:pointer;text-align:inherit}
 button:disabled{cursor:default;opacity:.5}
@@ -80,7 +82,7 @@ main{overflow-y:auto;min-width:0}
 .top{display:flex;align-items:center;gap:14px;padding:11px 28px;border-bottom:1px solid var(--line);min-width:0}
 .top>h2{margin:0;font-size:20px;line-height:1.15;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;text-overflow:ellipsis;flex:0 1 200px;min-width:90px}
 .find{position:relative;flex:1 1 320px;max-width:460px;min-width:120px}.find input:not([type=file]){margin:0;padding-left:42px}.find>svg{position:absolute;left:14px;top:11px;color:var(--muted);pointer-events:none}
-.found{position:absolute;z-index:6;top:50px;left:0;width:max(100%,420px);max-height:min(560px,calc(100vh - 90px));overflow-y:auto;padding:8px;background:var(--pop);border:1px solid rgb(var(--ink)/.2);border-radius:22px;box-shadow:var(--shadow)}
+.found{position:absolute;z-index:6;top:50px;left:0;width:max(100%,420px);max-height:min(560px,calc(100vh - 90px - var(--bar)));overflow-y:auto;padding:8px;background:var(--pop);border:1px solid rgb(var(--ink)/.2);border-radius:22px;box-shadow:var(--shadow)}
 .found h3{margin:8px 12px 4px;font-size:13px;font-weight:400;color:var(--muted)}.found button{display:flex;align-items:center;gap:12px;width:100%;min-height:42px;padding:6px 12px;border-radius:14px}.found button.on,.found button:hover{background:rgb(var(--ink)/.08)}.found button div{flex:1;min-width:0}.found b,.found small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .now-at{margin-left:auto;text-align:right;line-height:1.25;white-space:nowrap}.now-at b{display:block;font-variant-numeric:tabular-nums}
 .net{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--muted);white-space:nowrap}.net::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--green)}.net.off{color:var(--err)}.net.off::before{background:var(--err)}
@@ -106,7 +108,7 @@ main{overflow-y:auto;min-width:0}
 .tile{display:flex;flex-direction:column;justify-content:flex-start;align-items:flex-start}.tile b{display:block;font-size:34px;line-height:1.1}.tile span{display:block;margin:4px 0 2px}.tile>*{overflow-wrap:break-word}.tile:hover{background:rgb(var(--ink)/.08)}
 
 /* Календарь */
-.grid-wrap{padding:0;overflow:auto;max-height:calc(100vh - 226px);margin-bottom:12px!important}
+.grid-wrap{padding:0;overflow:auto;max-height:calc(100vh - 226px - var(--bar));margin-bottom:12px!important}
 .grid{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed}
 .grid th{font-weight:400}.grid thead th{position:sticky;top:0;background:var(--pane);z-index:1;border-bottom:1px solid var(--line)}
 .grid thead th:first-child,.grid tbody th{width:64px}.grid tbody th{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums;border-top:1px solid rgb(var(--ink)/.06)}
@@ -152,8 +154,8 @@ table.list{width:100%;border-collapse:collapse}.list th,.list td{text-align:left
 .ask{display:flex;align-items:center;gap:10px;padding-top:12px}.ask p{flex:1}
 
 /* Окна */
-dialog{margin:auto;background:none;border:0;color:inherit;max-width:none;max-height:none}dialog:focus{outline:0}dialog::backdrop{background:rgba(0,0,0,.68)}
-.dlg{width:min(560px,92vw);max-height:88vh;display:flex;flex-direction:column;overflow:hidden;background:var(--pane);border:1px solid rgb(var(--ink)/.2);border-radius:26px}
+dialog{top:var(--bar);margin:auto;background:none;border:0;color:inherit;max-width:none;max-height:none}dialog:focus{outline:0}dialog::backdrop{background:rgba(0,0,0,.68)}
+.dlg{width:min(560px,92vw);max-height:calc(88vh - var(--bar));display:flex;flex-direction:column;overflow:hidden;background:var(--pane);border:1px solid rgb(var(--ink)/.2);border-radius:26px}
 .dlg header{display:grid;grid-template-columns:42px 1fr 42px;align-items:center;padding:14px 16px}.dlg h2{margin:0;text-align:center}.dlg-body{padding:4px 22px 0;overflow:hidden auto;overscroll-behavior:contain}.dlg p{margin-bottom:10px}
 /* Кнопки внизу окна всегда на виду: содержимое прокручивается под ними */
 .dlg-body>:last-child:not(.actions){margin-bottom:22px}
@@ -163,8 +165,8 @@ dialog{margin:auto;background:none;border:0;color:inherit;max-width:none;max-hei
 dl{display:grid;grid-template-columns:130px 1fr;gap:8px 14px;margin-bottom:12px}dt{color:var(--muted)}dd{overflow-wrap:anywhere}
 .hours{border:0;display:flex;align-items:flex-end;gap:10px;margin-top:18px}.hours legend{color:var(--muted);font-size:13px;margin-bottom:6px}.hours label{flex:1;margin:0}
 .code{font:600 20px/1.6 ui-monospace,Consolas,Menlo,monospace;letter-spacing:.04em;text-align:center;padding:12px;margin:10px 0;border:1px solid rgb(var(--ink)/.2);border-radius:16px;user-select:all}
-.big{max-width:92vw;max-height:92vh;border-radius:14px;display:block}
-#toast{position:fixed;left:50%;top:18px;transform:translate(-50%,-12px);opacity:0;pointer-events:none;background:var(--pop);border:1px solid rgb(var(--ink)/.2);border-radius:22px;padding:11px 20px;transition:.2s;z-index:9;max-width:80vw}#toast.on{opacity:1;transform:translate(-50%,0)}
+.big{max-width:92vw;max-height:calc(92vh - var(--bar));border-radius:14px;display:block}
+#toast{position:fixed;left:50%;top:calc(18px + var(--bar));transform:translate(-50%,-12px);opacity:0;pointer-events:none;background:var(--pop);border:1px solid rgb(var(--ink)/.2);border-radius:22px;padding:11px 20px;transition:.2s;z-index:9;max-width:80vw}#toast.on{opacity:1;transform:translate(-50%,0)}
 
 /* Вход */
 .login{height:100%;display:flex;align-items:center;justify-content:center;overflow-y:auto}.login .card{width:380px;padding:30px;text-align:center}.login .card>.wm{width:176px;height:43px;margin:6px auto 0}.login h1{font-size:23px;margin:14px 0 4px}.login form>p{margin-bottom:14px}.login label{text-align:left}.login .btn{width:100%;margin-bottom:10px}.captcha{display:block;margin:0 auto 12px;border-radius:10px}
@@ -183,7 +185,7 @@ input.pin{text-align:center;letter-spacing:.5em;font-size:22px}
 /* Филиалы и смены врачей. --who: высота шапки столбца, её же занимает линия текущего времени. */
 .rooms{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}.rooms .chip{min-height:32px;padding:0 13px;font-size:13px}
 .bar{display:flex;align-items:center;flex-wrap:wrap;gap:10px 14px;margin-bottom:16px}.bar .chips{margin:0}.bar select{width:220px;margin:0}.bar>.tools{margin-left:auto}
-.day-wrap{padding:0;overflow:auto;max-height:calc(100vh - 270px);margin-bottom:12px!important}
+.day-wrap{padding:0;overflow:auto;max-height:calc(100vh - 270px - var(--bar));margin-bottom:12px!important}
 .day{--who:64px;position:relative;display:flex;min-width:max-content}.day .doc{flex:1 0 190px;border-left:1px solid var(--line)}
 .who{display:flex;align-items:center;gap:10px;text-align:left}.who>div{min-width:0}.who b,.who small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .day .who{position:sticky;top:0;z-index:3;height:var(--who);padding:0 12px;background:var(--pane);border-bottom:1px solid var(--line)}.day .doc .who>div{max-width:300px;width:0;flex:1}
@@ -221,18 +223,18 @@ input.pin{text-align:center;letter-spacing:.5em;font-size:22px}
 .shade,.top [data-menu]{display:none}
 @media (max-width:760px),(max-height:480px){
   .shell,.slim,:lang(hy) .shell:not(.slim){grid-template-columns:minmax(0,1fr)}
-  aside{position:fixed;z-index:8;inset:0 auto 0 0;width:min(300px,84vw);visibility:hidden;transform:translateX(-100%);transition:transform .22s ease-out,visibility 0s .22s;background:var(--pane);border-right:1px solid rgb(var(--ink)/.16);overflow-y:auto;overscroll-behavior:contain;padding:calc(14px + env(safe-area-inset-top)) 12px calc(14px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))}
+  aside{position:fixed;z-index:8;inset:var(--bar) auto 0 0;width:min(300px,84vw);visibility:hidden;transform:translateX(-100%);transition:transform .22s ease-out,visibility 0s .22s;background:var(--pane);border-right:1px solid rgb(var(--ink)/.16);overflow-y:auto;overscroll-behavior:contain;padding:calc(14px + env(safe-area-inset-top)) 12px calc(14px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))}
   .menu aside{visibility:visible;transform:none;transition:transform .22s ease-out}
-  .shade{display:block;position:fixed;z-index:7;inset:0;width:100%;background:rgb(0 0 0/.6);opacity:0;pointer-events:none;transition:opacity .22s}.menu .shade{opacity:1;pointer-events:auto}
+  .shade{display:block;position:fixed;z-index:7;inset:var(--bar) 0 0;width:100%;background:rgb(0 0 0/.6);opacity:0;pointer-events:none;transition:opacity .22s}.menu .shade{opacity:1;pointer-events:auto}
   nav{flex:none;overflow:visible}nav button,.foot button{height:46px;border-radius:23px}.foot [data-slim]{display:none}
   .slim .brand{padding:0 10px}.slim .brand>div{display:block}.slim nav button,.slim .foot button{justify-content:flex-start;padding:0 13px}.slim nav button span,.slim .foot button span{display:inline}.slim nav .cnt{position:static;min-width:20px;padding:0 6px;font-size:12px;line-height:20px}
   .top{gap:10px;padding:calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 8px calc(12px + env(safe-area-inset-left))}
   .top [data-menu]{display:inline-flex}.top>h2{flex:1 0 200px;font-size:18px}:lang(hy) .top>h2{font-size:15.5px}.now-at,.top>.round[data-go]{display:none}.net{margin:0 2px}
   .page{padding:16px calc(12px + env(safe-area-inset-right)) calc(30px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))}
   /* Окно встаёт над клавиатурой и не заходит под строку состояния: --vt и --vh ставит core.mjs */
-  dialog:not(:has(.big)){position:fixed;inset:calc(var(--vt,0px) + max(8px,env(safe-area-inset-top))) 0 auto;margin:0 auto}
-  .dlg{width:min(560px,100vw - 16px);max-height:calc(var(--vh,100dvh) - max(8px,env(safe-area-inset-top)) - max(8px,env(safe-area-inset-bottom)))}.dlg header{padding:10px 12px}
-  .grid-wrap,.day-wrap{max-height:max(300px,calc(100dvh - 210px))}
+  dialog:not(:has(.big)){position:fixed;inset:calc(var(--bar) + var(--vt,0px) + max(8px,env(safe-area-inset-top))) 0 auto;margin:0 auto}
+  .dlg{width:min(560px,100vw - 16px);max-height:calc(var(--vh,100dvh) - var(--bar) - max(8px,env(safe-area-inset-top)) - max(8px,env(safe-area-inset-bottom)))}.dlg header{padding:10px 12px}
+  .grid-wrap,.day-wrap{max-height:max(300px,calc(100dvh - 210px - var(--bar)))}
 }
 @media (max-width:760px){
   .top{flex-wrap:wrap}.top>h2{flex:1 1 0}.find{order:9;flex:1 0 100%;max-width:none}.found{width:100%;max-height:60dvh}
@@ -256,6 +258,7 @@ input.pin{text-align:center;letter-spacing:.5em;font-size:22px}
 .thread [data-list]{display:none}@media (max-width:760px){.thread [data-list]{display:inline-flex}}
 /* Печать: только список записей выбранного дня */
 @media print{
+  :root{--bar:0px}
   body{overflow:visible;background:#fff}
   #root,#toast,.dlg header,.actions,.hours,dialog::backdrop{display:none!important}
   dialog,.dlg,.dlg-body{position:static;display:block;width:auto;max-height:none;overflow:visible;background:#fff;border:0;color:#000}

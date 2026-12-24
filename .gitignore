@@ -6,3 +6,4 @@ desktop/dist/
 *.key
 *.pem
 __pycache__/
+desktop/shots/
