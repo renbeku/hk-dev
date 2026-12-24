@@ -146,3 +146,11 @@ test('TURN: с секретом выдаются временные логин �
   assert.equal(iceFor({ ...cfg, turnTlsPort: 0 }, 'x').find((s) => s.credential).urls.length, 2, 'без TLS — только 3478');
   assert.deepEqual(iceFor({ ...cfg, turnSecret: '' }, 'x'), cfg.iceServers);
 });
+
+test('история звонков: все переписки обеих сторон, у каждого свои', async () => {
+  const P = (await U['Пациент'].c.get('/api/app/calls')).json, D = (await U['Врач'].c.get('/api/app/calls')).json;
+  assert.ok(P.length > 1); assert.equal(P.length, (await calls()).length);
+  assert.deepEqual(D.map((x) => [x.id, x.me]), P.map((x) => [x.id, !x.me])); assert.ok(P.every((x) => x.chatId === U.chat && x.call.result));
+  assert.ok(new Date(P[0].created_at) >= new Date(P.at(-1).created_at), 'сначала последние');
+  assert.deepEqual((await U['Чужой'].c.get('/api/app/calls')).json, []);
+});

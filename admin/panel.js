@@ -992,7 +992,7 @@ async function clinicView(id, changed) {
       ...(c.connected ? [
         ...guide(close), h('div', { class: 'pv-cap' }, 'Сотрудники'), c.members.length ? h('div', { class: 'cards' }, c.members.map(mb)) : h('p', { class: 'muted' }, 'Владелец ещё не назначен'),
         h('div', { class: 'pv-cap' }, 'Устройства'), c.devices.length ? h('div', { class: 'cards' }, c.devices.map((d) => listRow({ title: d.name, sub: d.member, badge: pill(...CL_DEV[d.status]), onclick: go2(close, () => deviceSheet(d)) }))) : h('p', { class: 'muted' }, 'Ещё не подключались'),
-        h('div', { class: 'pv-cap' }, 'Организация'), h('div', { class: 'pv-info' }, info('Юридическое наименование', c.org.legalName), info('Регистрационный номер', c.org.regNo), info('Налоговый номер', c.org.taxNo), info('Лицензия', [c.org.licenseNo, c.org.licenseUntil && 'до ' + ruDay(c.org.licenseUntil)].filter(Boolean).join(', ')),
+        h('div', { class: 'pv-cap' }, 'Организация'), h('div', { class: 'pv-info' }, info('Юридическое наименование', c.org.legalName), info('Регистрационный номер', c.org.regNo), info('Налоговый номер', c.org.taxNo), info('Лицензия', [c.org.licenseNo, c.org.licenseUntil && 'действует до ' + ruDay(c.org.licenseUntil)].filter(Boolean).join(', ')),
           info('Юридический адрес', c.org.legalAddress), info('Фактический адрес', c.org.actualAddress), info('Страна и регион', [c.org.country, c.org.region].filter(Boolean).join(', ')), info('Телефон для пациентов', c.publicPhone), info('Почта', c.emailMask), info('Тариф', PLAN_BADGE[c.plan] || c.plan), info('Часовой пояс', c.org.timezone), info('Филиалы', c.branches.map((b) => (b.address ? `${b.name}, ${b.address}` : b.name)).join('; ')), info('Валюта', c.org.currency)),
       ] : [h('p', {}, 'Заполните данные организации, чтобы владелец и сотрудники входили под своими учётными записями.')]),
       h('div', { class: 'acc-actions' }, ...(c.connected ? [btnS('Реквизиты', go2(close, editOrg)), can(state.me, 'accounts') ? btnS('Название, фото, город, почта', go2(close, () => editAccountData({ id, display_name: c.name }).then((ok) => ok && again()))) : null, own(state.me) ? btnS('Тариф', go2(close, () => planModal({ id, plan: c.plan, display_name: c.name }).then((ok) => ok && again()))) : null, c.ownerLocked ? null : btnS(c.members.some((m) => m.role === 'owner') ? 'Передать права владельца' : 'Назначить владельца', go2(close, setOwner)), btnS('Изменить статус', go2(close, () => setStatus())), btnS('История действий', history)] : [btnP('Подключить кабинет', go2(close, editOrg))]), btnS('Закрыть', () => close(null)))];
@@ -1073,7 +1073,7 @@ function serviceInfo(p, info) {
         onclick: () => x.ip && navigator.clipboard?.writeText(x.ip).then(() => toast('IP скопирован'), () => {}) },
       h('i', { class: 'pv-dev-ico' }, icon(mobile(x.user_agent) ? 'mobile' : 'desktop', 20)),
       h('div', { class: 'pv-dev-txt' }, h('b', {}, deviceName(x.user_agent)),
-        h('small', {}, [x.ip, ago(x.last_seen_at) === 'сейчас в сети' ? 'сейчас в сети' : 'был ' + ago(x.last_seen_at)].filter(Boolean).join(' · '))),
+        h('small', {}, [x.ip, ago(x.last_seen_at) === 'сейчас в сети' ? 'сейчас в сети' : 'был в сети ' + ago(x.last_seen_at)].filter(Boolean).join(' · '))),
       x.ip ? icon('copy', 16) : null))) : null);
 }
 
@@ -1157,7 +1157,7 @@ async function callAsHK(p, video) {
 const linesToEdu = (t) => t.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const [title, place = '', year = ''] = l.split('|').map((x) => x.trim()); return { title, place, year: /^\d{4}$/.test(year) ? Number(year) : null }; });
 const eduToLines = (e) => e.map((x) => [x.title, x.place, x.year || ''].join(' | ').replace(/( \| )+$/, '')).join('\n');
 // Цена услуги: у каталога медцентра есть валюта, цена «от» и прежняя цена.
-const svcPrice = (i) => (i.price == null ? '' : ' · ' + (i.from ? 'от ' : '') + i.price + (i.cur ? ' ' + i.cur : '') + (i.old ? ` (было ${i.old})` : ''));
+const svcPrice = (i) => (i.price == null ? '' : ' · ' + (i.from ? 'цена от ' : '') + i.price + (i.cur ? ' ' + i.cur : '') + (i.old ? ` (было ${i.old})` : ''));
 // Услуги: строка «# Категория» начинает раздел, остальные строки «Название | примечание | цена».
 const servicesToText = (sv) => sv.map((c) => `# ${c.title}\n` + c.items.map((i) => [i.name, i.note, i.price ?? ''].join(' | ').replace(/( \| )+$/, '')).join('\n')).join('\n');
 async function uploadProfileImage(id, kind, file) {
@@ -1372,7 +1372,7 @@ async function pgStaffChat(el) {
   let last = 0;
   const msg = (m) => h('div', { class: 'sc-msg' + (m.mine ? ' mine' : '') + (m.owner ? ' owner' : '') }, m.mine ? null : avatarNode(m.avatar_v ? `${API}/avatar/${m.user_id}?v=${m.avatar_v}` : null, m.name),
     h('div', { class: 'sc-b' }, m.mine ? null : h('div', { class: 'sc-who' }, h('b', {}, m.name || 'Удалён'), m.owner ? null : m.head ? h('span', { class: 'status gold' }, 'Главный') : m.title ? h('span', { class: 'muted' }, m.title) : null),
-      h('div', { class: 'sc-t' }, m.body), h('div', { class: 'sc-time' }, new Date(m.created_at).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }))));
+      h('div', { class: 'sc-t', 'data-no-i18n': '' }, m.body), h('div', { class: 'sc-time' }, new Date(m.created_at).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }))));
   async function poll() {
     if (!wrap.isConnected) return clearInterval(chatTimer);
     let d; try { d = await api('GET', `/staff/chat?channel=${ch}&after=${last}`); } catch { return; }
@@ -1516,7 +1516,7 @@ async function pgStats(el) {
       h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Общая выручка (завершённые приёмы)'), h('div', { class: 'big' }, money(s.revenueMinor))),
       h('div', { class: 'grid' },
         h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Количество консультаций'), h('div', { class: 'big' }, s.consultations), h('div', { class: 'row sp' }, h('span', { class: 'accent' }, 'Онлайн'), h('b', {}, s.online)), h('div', { class: 'row sp' }, h('span', { class: 'accent' }, 'Офлайн'), h('b', {}, s.offline))),
-        h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Активные пользователи'), [['doctor', 'Врачи'], ['patient', 'Пациенты'], ['clinic', 'Медцентры']].map(([k, t]) => h('div', { class: 'row sp' }, h('span', {}, t), h('b', {}, s.users[k] || 0)))),
+        h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Активные пользователи'), [['doctor', 'Врачи'], ['patient', 'Пациенты'], ['clinic', 'Медцентры']].map(([k, t]) => h('div', { class: 'row sp', style: 'flex-wrap:nowrap' }, h('span', { style: 'min-width:0' }, t), h('b', {}, s.users[k] || 0)))),
         h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Средний чек'), h('div', { class: 'big sum' }, money(s.avgCheckMinor)))),
       h('div', { class: 'card' }, h('h2', {}, 'Популярные специальности'), s.popular.length ? s.popular.map((x) => h('div', { class: 'barrow' }, h('span', {}, x.name), h('span', { class: 'bar' }, h('i', { style: `width:${Math.max(6, (x.n / max) * 100)}%` })), h('b', {}, x.n))) : h('p', { class: 'muted' }, 'Данных пока нет')),
       h('div', { class: 'card' }, h('h2', {}, 'Приёмы за 30 дней'), svg, s.series.length < 2 ? h('p', { class: 'muted' }, 'Недостаточно данных для графика') : null),
@@ -1675,7 +1675,7 @@ async function pgModeration(el) {
         h('span', { style: 'min-width:0' }, h('b', { style: 'display:block;overflow-wrap:anywhere' }, r.name || ''), h('small', { class: 'muted' }, (r.role === 'clinic' ? 'Медцентр' : 'Врач') + (r.login ? ' · @' + r.login : '') + ' · ' + fmt(r.publishedAt || r.submittedAt))),
         pill(F.find((f) => f[0] === r.status)[1], r.status === 'published' ? 'green' : r.status === 'pending' ? 'gold' : 'red')),
       !r.active || (r.status === 'pending' && !r.plan) ? h('div', { class: 'banner' }, r.active ? 'Посты в ленте не входят в тариф автора: одобрить нельзя, пока тариф не сменят.' : 'Автор сейчас не активен, поэтому его постов в ленте не видно.') : null,
-      h('p', { style: 'white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0' }, r.body),
+      h('p', { style: 'white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0', 'data-no-i18n': '' }, r.body),
       h('div', { class: 'mk-phs' }, [...r.photos, ...r.media].map((id) => h('a', { href: `${BASE}/api/panel/posts/photo/${id}`, target: '_blank', rel: 'noopener' }, h('img', { src: `${BASE}/api/panel/posts/photo/${id}`, alt: 'Фото поста', class: 'mk-ph' })))),
       r.note ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, 'Причина'), h('span', {}, r.note)) : null,
       h('div', { class: 'row two' },
@@ -1732,7 +1732,7 @@ async function pgModeration(el) {
         h('time', { class: 'rv-when', datetime: r.created_at, title: 'Когда отправлен отзыв' }, rvWhen(r.created_at))),
       h('div', { class: 'rv-who' }, h('b', {}, r.author_name || 'Пациент'), ' → ', h('b', {}, r.profile_name || 'Без имени'),
         h('span', { class: 'badge' + (r.offline ? ' gold' : '') }, r.offline ? 'Вне платформы' : r.order_id ? `Заказ HK-${r.order_no || ''}` : r.appointment_id ? 'Приём' : 'Отзыв')),
-      h('p', { class: 'rv-body' }, r.body),
+      h('p', { class: 'rv-body', 'data-no-i18n': '' }, r.body),
       r.offline ? rvDocs(r) : null,
       r.hidden_reason ? h('div', { class: 'muted' }, 'Причина отказа: ' + r.hidden_reason) : null,
       h('div', { class: 'row', style: 'margin-top:8px' },
@@ -2269,7 +2269,7 @@ async function hkHistoryCard() {
   };
   return h('div', { class: 'card' }, h('h2', {}, 'Отправленные от HealKap'), rows.length ? foldList(rows.map((r) => h('div', {},
     h('div', { class: 'row' }, r.channels.map((c) => pill(c === 'chat' ? 'Чат' : 'Лента')), pill(({ all: 'Все', filter: 'По условиям' }[r.audience] || 'Выбранные')), r.hidden ? pill('Скрыто', 'red') : null, h('span', { class: 'muted' }, `получателей ${r.recipients}, прочитали ${r.read_count}`)),
-    h('div', { class: 'hk-body' }, r.body || (r.attachments ? 'Вложение' : 'Геолокация')),
+    h('div', r.body ? { class: 'hk-body', 'data-no-i18n': '' } : { class: 'hk-body' }, r.body || (r.attachments ? 'Вложение' : 'Геолокация')),
     h('div', { class: 'muted hk-meta' }, `${fmt(r.created_at)}${r.attachments ? ` · вложений ${r.attachments}` : ''}${r.has_location ? ' · геолокация' : ''}${r.hidden ? ` · причина: ${r.hidden_reason}` : ''}`),
     r.channels.includes('feed') ? h('div', { class: 'hk-stats' }, h('span', {}, '♥ ', h('b', {}, r.likes)), h('span', {}, '💬 ', h('b', {}, r.comments)), h('span', {}, '👁 ', h('b', {}, r.views))) : null,
     h('div', { class: 'hk-acts' },

@@ -229,7 +229,6 @@ $id('feed').innerHTML = '<div class="empty glass" id="feedEmpty"><b>Пока н�
 
 const DESC = '';
 const ORG_DESC = '';
-const DOC_REVIEW = '';
 const rub = (n, cur) => n.toLocaleString('ru-RU').replace(/\u00a0|\u202f/g, ' ') + ' ' + (cur || '₽');
 
 const UNI = { 'Ереван': 'Ереванский государственный медицинский университет им. М. Гераци', 'Москва': 'Первый МГМУ им. И. М. Сеченова',
@@ -237,11 +236,12 @@ const UNI = { 'Ереван': 'Ереванский государственны
 const FIELD = { 'Стоматолог': 'Стоматология общей практики', 'Ортодонт': 'Ортодонтия', 'Кардиолог': 'Кардиология', 'Терапевт': 'Терапия', 'Хирург': 'Хирургия', 'Дерматолог': 'Дерматовенерология',
   'Косметолог': 'Косметология', 'Невролог': 'Неврология', 'Педиатр': 'Педиатрия', 'Офтальмолог': 'Офтальмология', 'Гинеколог': 'Акушерство и гинекология', 'Эндокринолог': 'Эндокринология' };
 const gradYear = d => 2026 - d.exp - 2;
-const orgDesc = d => d.bio ? esc(d.bio).replace(/\n/g, '<br>') : `${d.full}${d.city ? ', ' + d.city : ''}. Врачей в HealKap: ${d.staff.length}.${d.address ? ' Адрес: ' + d.address + '.' : ''}`;
+const own = s => `<span data-no-i18n>${esc(s).replace(/\n/g, '<br>')}</span>`;   // текст самого врача или медцентра: словарь его не переводит
+const orgDesc = d => d.bio ? own(d.bio) : `${d.full}${d.city ? ', ' + d.city : ''}. Врачей в HealKap: ${d.staff.length}.${d.address ? ' Адрес: ' + d.address + '.' : ''}`;
 function bioOf(d) {
   // Настоящий врач: только то, что он сам или HealKap указали в профиле — ничего не выдумываем.
   // Место работы показано отдельным блоком под «О себе», здесь его не повторяем.
-  if (d.uid) return d.bio ? esc(d.bio).replace(/\n/g, '<br>') : `${d.full}, ${d.spec.toLowerCase()}${d.exp ? `, стаж ${d.exp} ${yrs(d.exp)}` : ''}. Врач пока не добавил описание.`;
+  if (d.uid) return d.bio ? own(d.bio) : `${d.full}, ${d.spec.toLowerCase()}${d.exp ? `, стаж ${d.exp} ${yrs(d.exp)}` : ''}. Врач пока не добавил описание.`;
   const f = d.g === 'f', c = clinicOf(d);
   return `${d.full}, ${d.spec.toLowerCase()} с опытом работы ${d.exp} ${yrs(d.exp)}. ${f ? 'Окончила' : 'Окончил'} ${UNI[d.city]} в ${gradYear(d)} году, затем ${f ? 'прошла' : 'прошёл'} клиническую ординатуру по специальности «${FIELD[d.spec]}». ` +
     `${c ? `Место работы: ${c.full}, ${c.city}.` : d.address ? `Ведёт приём в частном кабинете: ${d.address}.` : 'Ведёт консультации онлайн.'} ` +
@@ -374,13 +374,12 @@ function renderStaff() {
     <article class="review cdoc glass">
       <div class="review-head" data-action="profile" data-doc="${d.id}">
         <span class="ava">${avaHTML(d)}</span>
-        <span class="who"><b>${d.short} ${badgeOf(d)}</b><small>${icon('shield')} ${d.spec}, ${d.city}, стаж ${d.exp} ${yrs(d.exp)}</small></span>
+        <span class="who"><b>${d.short} ${badgeOf(d)}</b><small>${icon('shield')} ${[d.spec, d.city, d.exp && `стаж ${d.exp} ${yrs(d.exp)}`].filter(Boolean).join(', ')}</small></span>
         <button class="more" aria-label="Ещё">${icon('more')}</button>
       </div>
-      <p>${clip(DOC_REVIEW, 196)}</p>
       <div class="review-foot">
         <span class="cdoc-acts"><button class="like${FAV.has(d.id) ? ' liked' : ''}" data-fav="${d.id}" aria-label="В избранное">${icon('heart')}</button><button data-action="share" aria-label="Поделиться">${icon('share')}</button></span>
-        ${stars(4, `Отзывы ${d.reviews.toLocaleString('ru-RU')}:`)}
+        <span class="cdoc-rate">${rateLine(d)}</span>
       </div>
     </article>`).join('')
     : `<div class="empty glass"><b>Никого не нашли</b><small>Измените запрос или специальность</small></div>`;
@@ -451,7 +450,7 @@ function fillProfile(d) {
         <span class="ava">${RV_PHOTO.test(r.photo || '') ? `<img src="${r.photo}" alt="" loading="lazy">` : ''}<i class="rv-ini"${RV_PHOTO.test(r.photo || '') ? ' hidden' : ''}>${E((r.author || '?')[0])}</i></span>
         <span class="who"><b>${E(r.author)}</b><small>${r.kind === 'order' ? 'Покупка в маркетплейсе' : r.kind === 'visit' ? 'Приём подтверждён документом' : r.kind === 'appointment' ? (d.org ? 'Визит в медцентр' : 'Приём у врача') : 'Отзыв'}</small></span>
       </div>
-      <p>${E(r.body).replace(/\n/g, '<br>')}</p>
+      <p data-no-i18n>${E(r.body).replace(/\n/g, '<br>')}</p>
       <div class="review-foot"><span>${ago(r.created_at)}</span>${stars(r.rating, 'Оценка:')}</div>
     </article>`).join('') : `<div class="empty glass"><b>Отзывов пока нет</b><small>Отзыв появится после приёма или заказа и проверки модератором</small></div>`);
     // Фото автора не загрузилось — вместо него первая буква имени.
@@ -617,7 +616,7 @@ document.addEventListener('click', e => {
   }
 
   const set = e.target.closest('[data-set]');
-  if (set && ['lang', 'security', 'devices', 'mfilter', 'region', 'logout', 'delete'].includes(set.dataset.set)) return; // открываются в sheets.js
+  if (set && ['lang', 'security', 'devices', 'mfilter', 'logout', 'delete'].includes(set.dataset.set)) return; // открываются в sheets.js
   if (set) {
     const k = set.dataset.set;
     toast(k === 'delete' ? 'Удаление аккаунта пока недоступно' : `Раздел «${k}» в разработке`);

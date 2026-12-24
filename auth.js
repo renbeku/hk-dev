@@ -45,7 +45,7 @@
     const all = LS.get('hk_accts', {}); if (all[cur] && String(cur).startsWith('@')) { delete all[cur]; LS.set('hk_accts', all); LS.set('hk_session', a.phone); }
   };
   const telOf = a => String(a.phone).startsWith('@') ? (a.tel ? full(a.tel) : '') : full(a.phone);
-  const CITIES = ['Ереван', 'Гюмри', 'Ванадзор', 'Вагаршапат', 'Абовян', 'Капан', 'Раздан', 'Армавир', 'Гавар', 'Артик', 'Чаренцаван', 'Севан', 'Масис', 'Арташат', 'Иджеван', 'Горис', 'Ашдарак', 'Дилижан', 'Джермук'];
+  const CITIES = ['Ереван', 'Гюмри', 'Ванадзор', 'Вагаршапат', 'Абовян', 'Капан', 'Раздан', 'Армавир', 'Гавар', 'Артик', 'Чаренцаван', 'Севан', 'Масис', 'Арташат', 'Иджеван', 'Горис', 'Аштарак', 'Дилижан', 'Джермук'];
   const NAME_RE = /^[A-Za-z]+(?:[ '\-][A-Za-z]+)*$/;
   const ageOk = dt => { const lim = new Date(); lim.setFullYear(lim.getFullYear() - 14); return dt <= lim; };
   // Личные данные (почта, телефон, дата рождения) на устройство не пишем: они только в памяти до перезапуска,
@@ -593,7 +593,7 @@
   lk.addEventListener('touchend', e => e.stopPropagation(), { passive: true });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) LOCK.hiddenAt = Date.now();
-    else if (LOCK.hiddenAt && Date.now() - LOCK.hiddenAt > 60000 && LOCK.on() && lk.hidden && layer.hidden) LOCK.show('unlock');
+    else if (LOCK.hiddenAt && Date.now() - LOCK.hiddenAt > IDLE && LOCK.on() && lk.hidden && layer.hidden) LOCK.show('unlock');
   });
   // Экран закрывается сам через 5 минут без действий, если включён код доступа. Во время звонка не закрываем.
   const IDLE = 5 * 60000, inCall = () => { const c = $('call'); return !!c && c.classList.contains('open'); };

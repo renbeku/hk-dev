@@ -67,6 +67,10 @@ const hearts = async (q, chatId, me) => (await q.query(
      FROM chat_reactions r JOIN chat_messages m ON m.id = r.message_id
     WHERE m.chat_id = $1 GROUP BY r.message_id ORDER BY max(r.created_at) DESC LIMIT 1000`, [chatId, me])).rows;
 
+/** Файлы переписки, которые загрузили, но не отправили (закрыли приложение, пропал интернет), стираются через сутки. */
+export const purgeUnsentMedia = async (db) => (await db.query(`DELETE FROM chat_media md
+  WHERE md.created_at < now() - interval '1 day' AND NOT EXISTS (SELECT 1 FROM chat_messages m WHERE m.media_id = md.id)`)).rowCount;
+
 export default async function (app) {
   const { db } = app;
   const auth = () => app.appAuth();
@@ -170,15 +174,19 @@ export default async function (app) {
   }, async (req) => {
     const me = req.auth.user.id, to = req.body.to;
     if (to === me) throw new HttpError(400, 'self_chat');
-    const ex = (await db.query('SELECT id FROM chats WHERE (starter_id = $1 AND pro_id = $2) OR (starter_id = $2 AND pro_id = $1) LIMIT 1', [me, to])).rows[0];
-    if (ex) return { id: ex.id };
-    if (await blockedBetween(db, me, to)) throw new HttpError(404, 'recipient_not_found');
-    const t = (await db.query(`SELECT u.role, u.dm_policy, EXISTS (SELECT 1 FROM profiles p WHERE p.user_id = u.id) AS has_page FROM users u WHERE u.id = $1 AND u.status = 'active'`, [to])).rows[0];
-    const pro = t && ['doctor', 'clinic'].includes(t.role) && t.has_page;
-    const peer = !pro && t && APP_ROLES.includes(t.role) && APP_ROLES.includes(req.auth.user.role) && t.dm_policy === 'all';
-    if (!pro && !peer) throw new HttpError(404, 'recipient_not_found');
-    const r = await db.query(`INSERT INTO chats(starter_id, pro_id, kind) VALUES($1,$2,$3) ON CONFLICT (starter_id, pro_id) DO UPDATE SET starter_id = EXCLUDED.starter_id RETURNING id`, [me, to, peer ? 'peer' : 'care']);
-    return { id: r.rows[0].id };
+    return tx(db, async (q) => {
+      // Оба могут нажать «Написать» одновременно: замок на пару не даёт появиться двум перепискам.
+      await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['chat:' + [me, to].sort().join('|')]);
+      const ex = (await q.query('SELECT id FROM chats WHERE (starter_id = $1 AND pro_id = $2) OR (starter_id = $2 AND pro_id = $1) ORDER BY last_at DESC LIMIT 1', [me, to])).rows[0];
+      if (ex) return { id: ex.id };
+      if (await blockedBetween(q, me, to)) throw new HttpError(404, 'recipient_not_found');
+      const t = (await q.query(`SELECT u.role, u.dm_policy, EXISTS (SELECT 1 FROM profiles p WHERE p.user_id = u.id) AS has_page FROM users u WHERE u.id = $1 AND u.status = 'active'`, [to])).rows[0];
+      const pro = t && ['doctor', 'clinic'].includes(t.role) && t.has_page;
+      const peer = !pro && t && APP_ROLES.includes(t.role) && APP_ROLES.includes(req.auth.user.role) && t.dm_policy === 'all';
+      if (!pro && !peer) throw new HttpError(404, 'recipient_not_found');
+      const r = await q.query(`INSERT INTO chats(starter_id, pro_id, kind) VALUES($1,$2,$3) ON CONFLICT (starter_id, pro_id) DO UPDATE SET starter_id = EXCLUDED.starter_id RETURNING id`, [me, to, peer ? 'peer' : 'care']);
+      return { id: r.rows[0].id };
+    });
   });
 
   const idParams = { params: { type: 'object', properties: { id: uuid } } };
