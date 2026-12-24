@@ -2,26 +2,23 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, cli, tokenFrom, Authenticator, Client } from './helpers.js';
-import { hotp, stepNow } from '../src/totp.js';
 
 let app, db, owner, key1, head, plain, step = 0;
 const S = {};
 const A = '/clinic/api/app/clinic';
 const ORG = { legalName: 'ООО Линия', timezone: 'Asia/Yerevan', currency: 'AMD', country: 'Армения', licenseNo: 'Л 1' };
-// Каждый код действует один раз, поэтому в тестах «время» сдвигаем через totp_last_step.
-const code = async (secret, id) => { if (id) await db.query('UPDATE clinic_members SET totp_last_step = NULL WHERE id = $1', [id]); return hotp(secret, stepNow()); };
 const panelKey = async (clinic, mid) => { const r = await owner.post(`/api/panel/clinics/${clinic}/members/${mid}/key`, { identity: 'document' }); assert.equal(r.status, 200, JSON.stringify(r.json)); return r.json.code; };
 async function activate(clinicKey, device, extra = {}) {
   const c = new Client(app), k = new Authenticator(); c.ip = extra.ip || '10.1.0.' + ++step;
   const s = await c.post(A + '/activate', { key: clinicKey }); if (s.status !== 200) return { c, s };
-  const f = await c.post(A + '/activate/finish', { ticket: s.json.ticket, response: k.create(s.json.options), code: extra.code || await code(s.json.secret), device, terms: true, phone: '+37477123456' });
-  return { c, k, s, f, secret: s.json.secret };
+  const f = await c.post(A + '/activate/finish', { ticket: s.json.ticket, response: k.create(s.json.options), device, terms: extra.terms ?? true, phone: '+37477123456' });
+  return { c, k, s, f };
 }
 async function passkey(c, k) {
   const o = (await c.post(A + '/login/options')).json;
   return c.post(A + '/login', { challengeId: o.challengeId, response: k.get(o.options) });
 }
-const confirm = async (p, id) => { const r = await p.c.post(A + '/unlock', { code: await code(p.secret, id) }); assert.equal(r.status, 200, JSON.stringify(r.json)); };
+const confirm = async (p) => { const o = (await p.c.post(A + '/unlock/options')).json, r = await p.c.post(A + '/unlock', { challengeId: o.challengeId, response: p.k.get(o.options) }); assert.equal(r.status, 200, JSON.stringify(r.json)); };
 
 before(async () => {
   ({ app, db } = await setup());
@@ -69,20 +66,21 @@ test('ключ владельца: одноразовый, с пределом �
   assert.equal((await c.post(A + '/activate', { key: old })).status, 400, 'срок вышел');
 
   const k = await panelKey(S.id, S.ownerId);
-  assert.equal((await activate(k, 'Кабинет директора', { code: '000000' })).f.status, 401, 'неверный код приложения');
+  assert.equal((await activate(k, 'Кабинет директора', { terms: false })).f.json.error, 'terms_required', 'без согласия с правилами ключ не тратится');
   const a = await activate(k.toLowerCase(), 'Кабинет директора');
-  assert.equal(a.f.status, 200, JSON.stringify(a.f.json)); assert.equal(a.f.json.backupCodes.length, 10);
-  S.owner = a; S.codes = a.f.json.backupCodes;
+  assert.equal(a.f.status, 200, JSON.stringify(a.f.json));
+  assert.deepEqual([a.f.json, a.s.json.secret, a.s.json.qr], [{ ok: true }, undefined, undefined], 'приложение аутентификатор не нужно');
+  S.owner = a;
   assert.equal((await c.post(A + '/activate', { key: k })).status, 400, 'второй раз ключ не действует');
   const me = (await a.c.get(A + '/me')).json;
-  assert.deepEqual([me.member.role, me.device.name, me.lockMinutes, me.backupLeft], ['owner', 'Кабинет директора', 5, 10]);
+  assert.deepEqual([me.member.role, me.device.name, me.lockMinutes], ['owner', 'Кабинет директора', 5]);
   assert.equal((await a.c.get('/clinic/api/app/me')).json.role, 'clinic', 'сотрудник работает от имени медцентра');
 });
 
 test('сотрудник: создаёт владелец, важные действия с подтверждением, права проверяет сервер', async () => {
   const o = S.owner.c, b = { name: 'Мария Регистратор', role: 'admin', email: 'm@example.com', accessUntil: '2099-01-31' };
   assert.equal((await o.post(A + '/members', b)).json.error, 'stepup_required');
-  await confirm(S.owner, S.ownerId);
+  await confirm(S.owner);
   const r = await o.post(A + '/members', b); assert.equal(r.status, 200, JSON.stringify(r.json)); S.adminId = r.json.id;
   const m = (await o.get(A + '/members')).json.find((x) => x.id === S.adminId);
   assert.deepEqual([m.status, m.email, m.accessUntil], ['invited', 'm@example.com', '2099-01-31']);
@@ -129,7 +127,7 @@ test('все маршруты приложения для сотрудника �
 
 test('свой набор прав действует сразу', async () => {
   const o = S.owner.c;
-  await confirm(S.owner, S.ownerId);
+  await confirm(S.owner);
   assert.equal((await o.post(A + '/roles', { name: 'Бухгалтер', permissions: ['staff'] })).status, 400, 'неизвестное право');
   const role = (await o.post(A + '/roles', { name: 'Заказы', permissions: ['orders'] })).json.id;
   assert.equal((await o.patch(`${A}/members/${S.adminId}`, { role: 'custom', roleId: role })).status, 200);
@@ -149,7 +147,7 @@ test('блокировка экрана: данные закрыты до под
   assert.equal((await a.post(A + '/lock')).status, 200);
   const r = await a.get('/clinic/api/app/chats'); assert.deepEqual([r.status, r.json.error], [423, 'locked']);
   assert.equal((await a.get(A + '/state')).json.locked, true);
-  assert.equal((await a.post(A + '/unlock', { code: '000000' })).status, 401);
+  assert.equal((await a.post(A + '/unlock', { code: '000000' })).status, 400, 'открывают только Passkey и код экрана');
   assert.equal((await a.get('/clinic/api/app/chats')).status, 423);
   const o = (await a.post(A + '/unlock/options')).json;
   assert.equal((await a.post(A + '/unlock', { challengeId: o.challengeId, response: S.owner.k.get(o.options) })).status, 401, 'чужой Passkey не подходит');
@@ -158,14 +156,14 @@ test('блокировка экрана: данные закрыты до под
   assert.equal((await a.get('/clinic/api/app/chats')).status, 200);
   await db.query(`UPDATE sessions SET last_seen_at = now() - interval '11 minutes' WHERE member_id = $1`, [S.adminId]);
   assert.equal((await a.get('/clinic/api/app/chats')).status, 423, 'после 10 минут простоя сервер закрывает сам');
-  await confirm(S.admin, S.adminId);
+  await confirm(S.admin);
 });
 
 test('код экрана: 6 цифр открывают экран, важные действия не подтверждают, после пяти ошибок не действует', async () => {
   const a = S.admin.c;
   await db.query('UPDATE sessions SET stepup_until = NULL WHERE member_id = $1', [S.adminId]);
   assert.equal((await a.put(A + '/pin', { pin: '482915' })).json.error, 'stepup_required');
-  await confirm(S.admin, S.adminId);
+  await confirm(S.admin);
   for (const pin of ['111111', '123456', '987654']) assert.equal((await a.put(A + '/pin', { pin })).json.error, 'easy_pin');
   for (const pin of ['12345', '12345a', '1234567']) assert.equal((await a.put(A + '/pin', { pin })).status, 400);
   assert.equal((await a.put(A + '/pin', { pin: '482915' })).status, 200);
@@ -179,55 +177,51 @@ test('код экрана: 6 цифр открывают экран, важны�
   const tries = await Promise.all(Array.from({ length: 8 }, (_, i) => a.post(A + '/unlock', { pin: '30000' + i })));
   assert.equal(tries.filter((r) => r.json.error === 'bad_pin').length, 4); assert.equal(tries.filter((r) => r.json.error === 'pin_blocked').length, 4);
   assert.equal((await a.post(A + '/unlock', { pin: '482915' })).json.error, 'pin_blocked', 'верный код после пяти ошибок уже не подходит'); assert.equal((await a.get(A + '/state')).json.pin, false);
-  await confirm(S.admin, S.adminId); assert.equal((await a.get(A + '/me')).status, 200);
-  await a.post(A + '/lock'); assert.equal((await a.post(A + '/unlock', { pin: '482915' })).status, 200, 'после Passkey или 2FA код снова действует');
-  await confirm(S.admin, S.adminId); assert.equal((await a.post(A + '/pin/off')).status, 200);
-  await a.post(A + '/lock'); assert.equal((await a.post(A + '/unlock', { pin: '482915' })).json.error, 'bad_pin'); await confirm(S.admin, S.adminId);
+  await confirm(S.admin); assert.equal((await a.get(A + '/me')).status, 200);
+  await a.post(A + '/lock'); assert.equal((await a.post(A + '/unlock', { pin: '482915' })).status, 200, 'после Passkey код снова действует');
+  await confirm(S.admin); assert.equal((await a.post(A + '/pin/off')).status, 200);
+  await a.post(A + '/lock'); assert.equal((await a.post(A + '/unlock', { pin: '482915' })).json.error, 'bad_pin'); await confirm(S.admin);
 });
 
-test('вход: Passkey и код; новое устройство ждёт владельца, удалённое подключается заново', async () => {
+test('вход: Passkey; новое устройство ждёт владельца, удалённое подключается заново', async () => {
   const back = new Client(app); back.ip = '10.1.0.200'; back.jar.hk_clinic_dev = S.admin.c.jar.hk_clinic_dev;
   let r = await passkey(back, S.admin.k); assert.equal(r.json.needDevice, false);
-  assert.equal((await back.post(A + '/login/code', { ticket: r.json.ticket, code: '111111' })).status, 401);
-  assert.equal((await back.post(A + '/login/code', { ticket: r.json.ticket, code: await code(S.admin.secret, S.adminId) })).status, 200);
+  assert.equal((await back.get(A + '/me')).status, 401);
+  assert.equal((await back.post(A + '/login/finish', { ticket: r.json.ticket })).status, 200);
+  assert.equal((await back.post(A + '/login/finish', { ticket: r.json.ticket })).json.error, 'ticket_expired', 'второй раз не входит');
+  r = await passkey(back, S.admin.k);
+  assert.equal((await back.post(A + '/login/code', { ticket: r.json.ticket, code: '123456' })).status, 200, 'прежняя программа для компьютера');
   assert.equal((await back.get(A + '/me')).json.device.name, 'Регистратура 1');
 
   const pc = new Client(app); pc.ip = '10.1.0.201';
   r = await passkey(pc, S.admin.k); assert.equal(r.json.needDevice, true);
-  r = await pc.post(A + '/login/code', { ticket: r.json.ticket, code: await code(S.admin.secret, S.adminId), device: 'Регистратура 2' });
+  assert.equal((await pc.post(A + '/login/finish', { ticket: r.json.ticket })).json.error, 'device_required');
+  r = await pc.post(A + '/login/finish', { ticket: r.json.ticket, device: 'Регистратура 2' });
   assert.deepEqual([r.status, r.json.error], [403, 'device_pending']); assert.equal((await pc.get(A + '/me')).status, 401);
   const list = (await S.owner.c.get(A + '/devices')).json, d = list.find((x) => x.name === 'Регистратура 2');
   assert.equal(d.status, 'pending');
-  await confirm(S.owner, S.ownerId);
+  await confirm(S.owner);
   const act = (id, a) => S.owner.c.post(`${A}/devices/${id}/${a}`);
   assert.equal((await S.admin.c.post(`${A}/devices/${d.id}/approve`)).status, 403);
   assert.equal((await act(d.id, 'approve')).status, 200);
-  const enter = async () => { const x = await passkey(pc, S.admin.k); return pc.post(A + '/login/code', { ticket: x.json.ticket, code: await code(S.admin.secret, S.adminId), device: 'Регистратура 2' }); };
+  const enter = async () => { const x = await passkey(pc, S.admin.k); return pc.post(A + '/login/finish', { ticket: x.json.ticket, device: 'Регистратура 2' }); };
   assert.equal((await enter()).status, 200); assert.equal((await pc.get(A + '/me')).status, 200);
   await act(d.id, 'end'); assert.equal((await pc.get(A + '/me')).status, 401, 'сеанс завершён');
   assert.equal((await enter()).status, 200);
   await act(d.id, 'block'); assert.equal((await pc.get(A + '/me')).status, 401);
   assert.equal((await enter()).json.error, 'device_blocked');
   await act(d.id, 'remove'); assert.equal((await enter()).json.error, 'device_pending', 'после удаления снова нужно подтверждение');
-  // Ключ нового устройства от HealKap: Passkey создаётся на нём, код тот же
+  // Ключ нового устройства от HealKap: Passkey создаётся на нём
   const k = new Authenticator(), nw = new Client(app), s = await nw.post(A + '/activate', { key: await panelKey(S.id, S.ownerId) });
-  assert.deepEqual([s.json.first, s.json.secret], [false, undefined]);
-  assert.equal((await nw.post(A + '/activate/finish', { ticket: s.json.ticket, response: k.create(s.json.options), code: S.codes[0], device: 'Ноутбук' })).status, 200, 'резервный код');
-  assert.equal((await nw.get(A + '/me')).json.backupLeft, 9);
-});
-
-test('перебор кодов закрывает вход на 15 минут', async () => {
-  const c = S.admin.c;
-  await db.query('UPDATE clinic_members SET failures = 0 WHERE id = $1', [S.adminId]);
-  for (let i = 0; i < 10; i++) assert.equal((await c.post(A + '/unlock', { code: '000000' })).status, 401);
-  assert.equal((await c.post(A + '/unlock', { code: await code(S.admin.secret, S.adminId) })).status, 429);
-  await db.query('UPDATE clinic_members SET locked_until = NULL WHERE id = $1', [S.adminId]);
+  assert.equal(s.json.first, false);
+  assert.equal((await nw.post(A + '/activate/finish', { ticket: s.json.ticket, response: k.create(s.json.options), device: 'Ноутбук' })).status, 200);
+  assert.equal((await nw.get(A + '/me')).json.device.name, 'Ноутбук');
 });
 
 test('другая организация недоступна', async () => {
   const r = await owner.post('/api/panel/clinics', { ...ORG, name: 'Другой Центр', city: 'Гюмри', email: 'other@example.com', owner: { name: 'Чужой Владелец', phone: '+37499333333' } });
   const mid = (await owner.get('/api/panel/clinics/' + r.json.id)).json.members[0].id;
-  const x = await activate(await panelKey(r.json.id, mid), 'Чужой ПК'); await confirm(x, mid);
+  const x = await activate(await panelKey(r.json.id, mid), 'Чужой ПК'); await confirm(x);
   assert.equal((await x.c.patch(`${A}/members/${S.adminId}`, { position: 'x' })).status, 404);
   assert.equal((await x.c.post(`${A}/members/${S.adminId}/dismiss`)).status, 404);
   const dev = (await S.owner.c.get(A + '/devices')).json[0].id;
@@ -242,7 +236,7 @@ test('общий вход медцентра выключает владелец
   const c = new Client(app); c.ip = '10.1.0.220';
   assert.equal((await c.post('/api/app/auth/login', { login: 'line_med', password: 'Secret12' })).status, 200);
   assert.equal((await c.get('/api/app/clinic/members')).status, 403);
-  await confirm(S.owner, S.ownerId);
+  await confirm(S.owner);
   assert.equal((await S.owner.c.put(A + '/settings', { lockMinutes: 5, sharedLogin: false })).json.sharedLogin, false);
   assert.equal((await c.get('/api/app/me')).status, 401, 'прежние общие сеансы завершены');
   assert.equal((await c.post('/api/app/auth/login', { login: 'line_med', password: 'Secret12' })).json.error, 'clinic_staff_login');
@@ -250,7 +244,7 @@ test('общий вход медцентра выключает владелец
 
 test('увольнение сразу закрывает доступ, история остаётся, менять её нельзя', async () => {
   await panelKey(S.id, S.adminId);
-  await confirm(S.owner, S.ownerId);
+  await confirm(S.owner);
   assert.equal((await S.owner.c.post(`${A}/members/${S.adminId}/dismiss`)).status, 200);
   assert.equal((await S.admin.c.get(A + '/me')).status, 401);
   assert.equal((await passkey(new Client(app), S.admin.k)).status, 401);
@@ -259,8 +253,8 @@ test('увольнение сразу закрывает доступ, исто�
   assert.equal(log[0].action, 'member.dismiss');
   const acts = new Set(all.map((e) => e.action));
   for (const a of ['key.wrong', 'member.activate', 'member.create', 'member.edit', 'login', 'unlock', 'device.request', 'device.approve', 'device.block', 'role.edit', 'access.denied', 'org.security', 'healkap.key']) assert.ok(acts.has(a), a);
-  assert.ok(all.some((e) => e.action === 'login' && e.result === 'failed') && all.some((e) => e.member_name === 'Мария Регистратор'));
-  const text = JSON.stringify(all); assert.ok(!text.includes(S.admin.secret) && !text.includes(S.codes[1]), 'секретов в истории нет');
+  assert.ok(all.some((e) => e.action === 'unlock' && e.result === 'failed') && all.some((e) => e.member_name === 'Мария Регистратор'));
+  assert.ok(!/482915|482916/.test(JSON.stringify(all)), 'кодов экрана в истории нет');
   await assert.rejects(db.query('DELETE FROM clinic_audit')); await assert.rejects(db.query(`UPDATE clinic_audit SET action = 'x'`));
 });
 

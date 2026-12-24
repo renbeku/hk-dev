@@ -159,9 +159,7 @@ dl{display:grid;grid-template-columns:130px 1fr;gap:8px 14px;margin-bottom:12px}
 .login{height:100%;display:flex;align-items:center;justify-content:center;overflow-y:auto}.login .card{width:380px;padding:30px;text-align:center}.login .card>img:first-child{width:76px;border-radius:18px}.login h1{font-size:23px;margin:14px 0 4px}.login form>p{margin-bottom:14px}.login label{text-align:left}.login .btn{width:100%;margin-bottom:10px}.captcha{display:block;margin:0 auto 12px;border-radius:10px}
 
 .login .card.wide{width:min(560px,94vw)}.login .btn{width:100%;margin-top:10px}.link{color:var(--link);margin-top:14px;font-size:14px}.link:hover{text-decoration:underline}.mono{font-family:ui-monospace,Consolas,Menlo,monospace}
-.qr{display:flex;gap:16px;text-align:left;margin:16px 0}.qr img{width:150px;height:150px;border-radius:12px;flex:none}.qr p{margin:4px 0 8px}code{font:600 14px/1.5 ui-monospace,Consolas,Menlo,monospace;user-select:all}
 input.pin{text-align:center;letter-spacing:.5em;font-size:22px}
-.codes{display:grid;grid-template-columns:1fr 1fr;gap:6px 20px;text-align:center;border:1px solid rgb(var(--ink)/.2);border-radius:16px;padding:14px;margin:14px 0}
 .check{display:flex;align-items:flex-start;gap:10px;text-align:left;font-size:14px;color:inherit}.check input[type=checkbox]{width:18px;height:18px;flex:none;margin:1px 0 0;padding:0;accent-color:var(--accent)}
 
 /* Сотрудники и устройства */
@@ -215,7 +213,7 @@ input.pin{text-align:center;letter-spacing:.5em;font-size:22px}
   .page{padding:14px 12px 30px}.tiles,.cols,.two,.look,.perms,.orders,.devs{grid-template-columns:minmax(0,1fr)}.tiles{grid-template-columns:1fr 1fr;gap:10px}.head{flex-wrap:wrap;gap:10px}.head select{width:100%}.tools{flex-wrap:wrap}
   .grid{min-width:720px}.wd{grid-template-columns:1fr auto}.wd>div{grid-column:1/-1;grid-row:2}.svc{grid-template-columns:1fr 42px}.svc input{grid-column:1}.svc .round{grid-row:1;grid-column:2}.rows>li{flex-wrap:wrap}.rows [data-open]{flex-wrap:wrap}.rows [data-open]>div{flex:1 1 60%}.banner{flex-wrap:wrap}.banner>span{flex:1 1 100%}
   .bar>.tools{margin-left:0}.bar select{width:100%}.day .doc{flex-basis:160px}.week thead th:first-child,.week tbody th{width:118px;padding:8px}.week .who .ava{display:none}.photo{flex-wrap:wrap}.photo .btn{width:100%}
-  .page-chats{padding:8px}.chats{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(130px,34%) minmax(0,1fr);gap:8px}.chat-list,.thread{padding:12px}.actions,.chips{flex-wrap:wrap}.login{padding:12px}.login .card{width:100%;max-width:400px;margin:auto;padding:24px 18px}.qr{flex-direction:column;align-items:center}
+  .page-chats{padding:8px}.chats{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(130px,34%) minmax(0,1fr);gap:8px}.chat-list,.thread{padding:12px}.actions,.chips{flex-wrap:wrap}.login{padding:12px}.login .card{width:100%;max-width:400px;margin:auto;padding:24px 18px}
 }
 /* Печать: только список записей выбранного дня */
 @media print{
