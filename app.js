@@ -343,7 +343,7 @@ async function loadDirectory(force) {
   ONLINE_IDS.clear(); DOCS.forEach(d => { if (d.online) ONLINE_IDS.add(d.id); });
   DOCS.forEach(d => { if (d.org) d.staff = d.staffU.map(u => idx.get(u)).filter(v => v != null); });
   ORGS.length = 0; ORGS.push(...DOCS.filter(d => d.org));
-  rebuildSpecs(); renderChips(); renderDoctors(); renderStories();
+  rebuildSpecs(); renderChips(); renderDoctors(); renderStories(); if (window.hkAuthorHeads) hkAuthorHeads();
   if (cur) { const d = DOCS.find(x => x.uid === cur); if (d) curDoc = d; }
   if (first) { renderMarket(); renderPromo(); }   // витрина нарисована до входа, когда фото продавцов ещё закрыты: рисуем заново с фото и отметками
   if (window.hkApptRemap) window.hkApptRemap();

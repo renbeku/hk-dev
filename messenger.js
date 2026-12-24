@@ -649,15 +649,23 @@
 
   /* Посты HealKap «В ленту»: идут первыми в ленте, в том же оформлении, что и официальные посты. */
   // Лента за всё время: первые 20 постов сразу, дальше — порциями, когда человек долистал до конца.
+  // Шапка поста врача или медцентра. Лента может прийти раньше справочника, тогда фото и галочка дорисуются после него (hkAuthorHeads).
+  const postAuthors = {};
+  function authorHead(a) {
+    postAuthors[a.id] = a;
+    const doc = DOCS.find(x => x.uid === a.id), name = esc(a.name || '');
+    return `<span class="ava">${doc ? avaHTML(doc) : a.avatar ? `<img src="${esc(a.avatar)}" alt="">` : `<span class="ini">${esc((a.name || '?').replace(/^Dr /, '').slice(0, 1))}</span>`}</span><span class="who"><b data-no-i18n>${name}${doc ? ' ' + badgeOf(doc) : ''}</b><small>${a.role === 'clinic' ? 'Медцентр' : 'Врач'}</small></span>`;
+  }
+  window.hkAuthorHeads = () => document.querySelectorAll('[data-post-by]').forEach(el => { const a = postAuthors[el.dataset.postBy]; if (a) el.innerHTML = authorHead(a); });
   function hkPostHTML(p) {
       const media = (p.media || []).filter(m => m.kind === 'image' || m.kind === 'video');
       const files = (p.media || []).filter(m => m.kind !== 'image' && m.kind !== 'video');
       const slide = m => m.kind === 'image' ? `<img src="/api/app/hk/media/${m.id}" alt="Фото" loading="lazy">`
         : `<span class="hk-vbox reel"><video src="/api/app/hk/media/${m.id}#t=0.1" muted playsinline webkit-playsinline preload="metadata" loop></video>${REEL_BTNS}</span>`;
       // Автор: HealKap либо врач или медцентр; нажатие открывает его страницу.
-      const a = p.author, doc = a && DOCS.find(x => x.uid === a.id), name = a ? esc(a.name || '') : 'HealKap';
+      const a = p.author, name = a ? esc(a.name || '') : 'HealKap';
       const go = a ? `data-post-by="${a.id}"` : 'data-action="hk-page"';
-      const head = a ? `<span class="ava">${doc ? avaHTML(doc) : a.avatar ? `<img src="${esc(a.avatar)}" alt="">` : `<span class="ini">${esc((a.name || '?').replace(/^Dr /, '').slice(0, 1))}</span>`}</span><span class="who"><b data-no-i18n>${name}${doc ? ' ' + badgeOf(doc) : ''}</b><small>${a.role === 'clinic' ? 'Медцентр' : 'Врач'}</small></span>`
+      const head = a ? authorHead(a)
         : `<span class="ava brand"><img src="${HK_AVA}" alt="HealKap"></span><span class="who"><b>HealKap ${badgeOf(null)}</b><small class="blue">Официальный аккаунт</small></span>`;
       const d = new Date(p.created_at);
       return `<article class="post glass hk-post" data-hk-post="${p.id}">
