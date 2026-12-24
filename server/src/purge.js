@@ -1,7 +1,7 @@
 // Полное удаление аккаунта: стираются сам пользователь и все строки, которые на него ссылаются
 // (профиль, фото, отзывы, записи, сеансы, доставки сообщений и т.д.). Журнал действий не трогается.
 // Связи берутся из самой базы (внешние ключи), поэтому новые таблицы не нужно добавлять сюда вручную.
-import { audit, tx } from './lib.js';
+import { audit, tx, revokeUserSessions } from './lib.js';
 
 const ident = (s) => { if (!/^[a-z_][a-z0-9_]*$/.test(s)) throw new Error('bad identifier ' + s); return `"${s}"`; };
 
@@ -43,6 +43,22 @@ export async function purgeUser(q, userId) {
   await q.query('DELETE FROM appointments WHERE patient_id = $1 AND clinic_id IS NULL', [userId]);
   await del(q, await foreignKeys(q), 'users', 'id', [userId]);
   return true;
+}
+
+/**
+ * Мягкое удаление: аккаунт сразу перестаёт работать, через 30 дней purgeExpired стирает его; до этого его можно восстановить.
+ * Возвращает дату стирания или null, если удалять нечего (нет такого аккаунта, уже удалён, отозван).
+ */
+export async function softDeleteUser(q, req, userId, reason) {
+  const r = (await q.query(`UPDATE users u SET status_before_delete = u.status, status = 'deleted', deleted_at = now(), purge_at = now() + interval '30 days'
+    FROM (SELECT id, status AS old FROM users WHERE id = $1 FOR UPDATE) o
+    WHERE u.id = o.id AND u.role IN ('patient','doctor','clinic') AND u.status IN ('active','suspended','invited') RETURNING o.old, u.purge_at`, [userId])).rows[0];
+  if (!r) return null;
+  await revokeUserSessions(q, userId);
+  await q.query('DELETE FROM push_subscriptions WHERE user_id = $1', [userId]);
+  await q.query(`UPDATE hk_calls SET status = 'ended', end_reason = 'deleted', ended_at = now() WHERE user_id = $1 AND status <> 'ended'`, [userId]);
+  await audit(q, { req, action: 'account.delete', targetType: 'user', targetId: userId, before: { status: r.old }, after: { status: 'deleted', purgeAt: r.purge_at }, reason });
+  return r.purge_at;
 }
 
 /** Фоновая очистка: аккаунты, у которых истёк 30-дневный срок после удаления. */

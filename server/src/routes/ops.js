@@ -4,7 +4,7 @@ import { audit, tx, HttpError, ADMIN_PERMISSIONS, revokeUserSessions, validateRe
 import { requireConfirm } from '../guards.js';
 import { hmac, encrypt, sealServer, openServer } from '../crypto.js';
 import { emailOf, mailAddress } from '../mail-notify.js';
-import { purgeUser } from '../purge.js';
+import { purgeUser, softDeleteUser } from '../purge.js';
 import { notify } from '../notify.js';
 import { apptLog } from '../clinic-book.js';
 import { PANEL_PHOTO } from './app-avatar.js';
@@ -97,15 +97,9 @@ export default async function (app) {
   app.post('/accounts/:id/delete', { preHandler: owner({ stepup: true }), schema: accSchema }, async (req) => {
     const reason = validateReason(req.body?.reason);
     return tx(db, async (q) => {
-      const r = (await q.query(`UPDATE users u SET status_before_delete = u.status, status = 'deleted', deleted_at = now(), purge_at = now() + interval '30 days'
-        FROM (SELECT id, status AS old FROM users WHERE id = $1 FOR UPDATE) o
-        WHERE u.id = o.id AND u.role IN ('patient','doctor','clinic') AND u.status IN ('active','suspended','invited') RETURNING o.old, u.purge_at`, [req.params.id])).rows[0];
-      if (!r) throw new HttpError(404, 'not_found');
-      await revokeUserSessions(q, req.params.id);
-      await q.query('DELETE FROM push_subscriptions WHERE user_id = $1', [req.params.id]);
-      await q.query(`UPDATE hk_calls SET status = 'ended', end_reason = 'deleted', ended_at = now() WHERE user_id = $1 AND status <> 'ended'`, [req.params.id]);
-      await audit(q, { req, action: 'account.delete', targetType: 'user', targetId: req.params.id, before: { status: r.old }, after: { status: 'deleted', purgeAt: r.purge_at }, reason });
-      return { ok: true, purgeAt: r.purge_at };
+      const purgeAt = await softDeleteUser(q, req, req.params.id, reason);
+      if (!purgeAt) throw new HttpError(404, 'not_found');
+      return { ok: true, purgeAt };
     });
   });
   // Восстановить удалённый аккаунт (пока не прошло 30 дней).
