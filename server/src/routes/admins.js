@@ -13,7 +13,7 @@ const reasonBody = (extra = {}, req = []) => ({ body: { type: 'object', required
 /** Админ, которым может управлять текущий пользователь (под блокировкой строки), иначе 404 / 403. */
 export async function manageable(q, req, id) {
   const t = (await q.query(
-    `SELECT u.id, u.status, u.display_name, a.head, a.permissions, a.role_id, a.title, a.salary_minor
+    `SELECT u.id, u.status, u.display_name, a.head, a.permissions, a.role_id, a.title, a.salary_minor, a.salary_currency
        FROM users u JOIN admin_profiles a ON a.user_id = u.id WHERE u.id = $1 AND u.role = 'admin' AND a.deleted_at IS NULL FOR UPDATE OF a`, [id])).rows[0];
   if (!t) throw new HttpError(404, 'not_found');
   if (req.auth.user.role === 'superadmin') return t;
@@ -30,7 +30,7 @@ export default async function (app) {
   app.get('/', { preHandler: staff() }, async (req) =>
     (await db.query(
       `SELECT u.id, u.display_name, u.status, (SELECT extract(epoch FROM updated_at)::bigint FROM admin_avatars av WHERE av.user_id = u.id) AS avatar_v,
-              a.permissions, a.role_id, (SELECT name FROM admin_roles r WHERE r.id = a.role_id) AS role_name, u.created_at, a.head, a.title, a.salary_minor,
+              a.permissions, a.role_id, (SELECT name FROM admin_roles r WHERE r.id = a.role_id) AS role_name, u.created_at, a.head, a.title, a.salary_minor, a.salary_currency,
               (SELECT count(*)::int FROM sessions s WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > now()) AS open_sessions,
               (SELECT count(*)::int FROM webauthn_credentials c WHERE c.user_id = u.id AND c.revoked_at IS NULL) AS keys,
               ($1 OR (NOT a.head AND u.id <> $2)) AS can_manage

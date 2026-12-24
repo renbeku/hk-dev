@@ -2088,6 +2088,8 @@
       await srvApi('POST', `/app/calls/${UC.id}/answer`, { answer: pc.localDescription.sdp });
     } catch { ucClose(UC_END.hangup); }
   }
+  // Звонок, который идёт с этого устройства: при выходе из аккаунта auth.js передаёт его серверу, и у собеседника он сразу завершается.
+  window.hkCallId = () => (UC.id && (UC.dir === 'out' || UC.pc) ? UC.id : HKC.id && HKC.pc ? HKC.id : null);
   // Кнопка «Завершить»/«Отклонить»: сервер узнаёт сразу, собеседник — при следующем опросе.
   function ucHang(reason) {
     if (UC.starting && !UC.id) { UC.starting = false; return ucClose(); }
