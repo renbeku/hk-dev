@@ -62,7 +62,7 @@ const ROUTES = new Map(Object.entries({
   'GET /app/clinic/patients': ['appts.view'], 'POST /app/clinic/patients': ['patients'], 'GET /app/clinic/patients/:id': ['patients'], 'PATCH /app/clinic/patients/:id': ['patients'],
   'GET /app/clinic/waits': ['appts.view'], 'POST /app/clinic/waits': ['appts.manage'], 'POST /app/clinic/waits/:id/remove': ['appts.manage'],
   'GET /app/clinic/services': [null], 'POST /app/clinic/services': ['profile.edit'], 'PUT /app/clinic/services/:id': ['profile.edit'], 'POST /app/clinic/services/:id/archive': ['profile.edit'], 'GET /app/clinic/services/:id/history': ['profile.edit'],
-  'POST /app/clinic/services/prices': ['profile.edit'], 'POST /app/clinic/services/plans/:id/cancel': ['profile.edit'], 'POST /app/clinic/services/publish': ['profile.edit'], 'POST /app/clinic/services/from-page': ['profile.edit'],
+  'POST /app/clinic/services/import': ['profile.edit'], 'POST /app/clinic/services/prices': ['profile.edit'], 'POST /app/clinic/services/plans/:id/cancel': ['profile.edit'], 'POST /app/clinic/services/publish': ['profile.edit'], 'POST /app/clinic/services/from-page': ['profile.edit'],
   'GET /app/clinic/audit': ['audit.view'], 'GET /app/clinic/settings': ['owner'], 'PUT /app/clinic/settings': ['owner'],
 }));
 // Что доступно с закрытого экрана.

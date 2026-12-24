@@ -164,6 +164,27 @@ export default async function (app) {
     return (await db.query('SELECT ts, who, before, after FROM clinic_service_log WHERE service_id = $1 ORDER BY id DESC LIMIT 200', [s.id])).rows;
   });
 
+  // Строки из файла Excel. Услуга узнаётся по категории, подкатегории и названию: известная обновляется, новая добавляется.
+  // Чего в файле нет (врачи, филиалы, свои цены, состав комплекса), то остаётся как было. Всё или ничего.
+  const fileRow = obj(Object.fromEntries(['category', 'subcategory', 'name', 'descr', 'minutes', 'price', 'sale', 'public'].map((k) => [k, FIELDS[k]])), ['category', 'name', 'price']);
+  app.post('/services/import', staff({ bodyLimit: 2 * 1024 * 1024, schema: { body: obj({ items: { type: 'array', minItems: 1, maxItems: LIMIT, items: fileRow } }, ['items']) } }), (req) => tx(db, async (q) => {
+    const c = cid(req), key = (s) => [s.category, s.subcategory || '', s.name].map((x) => x.trim().toLowerCase()).join('\n'); await lock(q, c);
+    const known = new Map((await q.query(`${ROW} WHERE s.clinic_id = $1 AND s.archived_at IS NULL`, [c])).rows.map((s) => [key(s), shape(s)])), seen = new Set();
+    let added = 0, changed = 0;
+    await full(q, c, req.body.items.filter((i) => !known.has(key(i))).length);
+    for (const i of req.body.items) {
+      if (seen.has(key(i))) throw new HttpError(400, 'bad_file'); seen.add(key(i));
+      const old = known.get(key(i));
+      if (!old) { await save(q, c, who(req), { minutes: 30, ...i }); added++; continue; }
+      const now = { ...old, ...i };
+      if (i.sale === undefined && now.sale != null && now.sale >= now.price) now.sale = null;   // прежняя скидка потеряла смысл
+      if (Object.keys(i).every((k) => (typeof i[k] === 'string' ? i[k].trim() : i[k]) === old[k])) continue;
+      await save(q, c, who(req), now, old.id); changed++;
+    }
+    if (added || changed) await clinicAudit(q, { req, action: 'service.file', target: String(added + changed) });
+    return { added, changed };
+  }));
+
   // ---- Массовое изменение цен: сразу или в выбранный день ----
   const zone = async (q, clinic) => (await q.query('SELECT timezone FROM clinics WHERE user_id = $1', [clinic])).rows[0].timezone;
   app.post('/services/prices', staff({ schema: { body: obj({ ids: { ...ids(LIMIT), minItems: 1 }, percent: { type: 'number', minimum: -99, maximum: 1000 }, amount: { type: 'integer', minimum: -10000000000, maximum: 10000000000 }, round: { type: 'integer', minimum: 1, maximum: 10000000 }, day: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' } }, ['ids']) } }), (req) => tx(db, async (q) => {
