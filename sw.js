@@ -49,12 +49,15 @@ self.addEventListener('push', e => {
   // Уведомления одного чата (и все системные) собираются в одно, счётчик растёт: «3 сообщения HealKap».
   const icon = typeof d.icon === 'string' && /^\/api\/app\/(profile-media|user-avatar)\//.test(d.icon) ? d.icon : 'assets/icons/icon-192.png';
   const word = (n, a, b, c) => n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? b : c;
+  // Язык человека приходит в самом push (d.lang); без него русский.
+  const count = (n, kind) => d.lang === 'en' ? `${n} HealKap ${kind === 'chat' ? 'message' : 'notification'}${n === 1 ? '' : 's'}`
+    : d.lang === 'hy' ? `${n} HealKap ${kind === 'chat' ? 'հաղորդագրություն' : 'ծանուցում'}`
+    : `${n} ${kind === 'chat' ? word(n, 'сообщение', 'сообщения', 'сообщений') : word(n, 'уведомление', 'уведомления', 'уведомлений')} HealKap`;
   const grouped = d.kind === 'chat' || d.kind === 'system';
   const tag = grouped ? (d.group || d.tag || 'hk') : (d.tag || 'hk');
   const jobs = [self.registration.getNotifications({ tag }).catch(() => []).then(prev => {
     const n = grouped ? ((prev[0] && prev[0].data && prev[0].data.count) || 0) + 1 : 1;
-    const body = d.kind === 'chat' ? `${n} ${word(n, 'сообщение', 'сообщения', 'сообщений')} HealKap`
-      : d.kind === 'system' ? `${n} ${word(n, 'уведомление', 'уведомления', 'уведомлений')} HealKap` : (d.body || 'Новое сообщение');
+    const body = grouped ? count(n, d.kind) : d.body || ({ en: 'New message', hy: 'Նոր հաղորդագրություն' }[d.lang] || 'Новое сообщение');
     return self.registration.showNotification(d.title || 'HealKap', {
       body, tag, renotify: true, requireInteraction: open === 'call',
       icon, badge: 'assets/icons/icon-192.png', data: { open, count: n }, timestamp: Date.now(),

@@ -1,0 +1,150 @@
+// Уведомления, push и письма на языке человека. В базе уведомление хранится по-русски, перевод подставляется при показе и отправке:
+// человек сменил язык, и прежние уведомления тоже на новом. Языки те же, что у юридических документов и кабинета: ru, en, hy;
+// у остальных языков приложения английский. Новый русский текст в notify(…) нужно добавить сюда: это проверяет test/lang.test.js.
+import { TZ } from './zone.js';
+
+export const langOf = (code) => (!code || code === 'ru' ? 'ru' : code === 'hy' ? 'hy' : 'en');
+/** Язык пользователя из базы. */
+export const userLang = async (db, userId) => langOf((await db.query('SELECT lang FROM users WHERE id = $1', [userId])).rows[0]?.lang);
+
+const LOCALE = { ru: 'ru-RU', en: 'en-GB', hy: 'hy-AM' };
+/** «24 декабря в 14:30» на языке человека (для писем). */
+export const whenLong = (d, tz = TZ, lang = 'ru') => new Date(d).toLocaleString(LOCALE[lang], { timeZone: tz, day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+
+const TITLE = [
+  // Записи на приём
+  ['Новая запись', 'New appointment', 'Նոր գրանցում'],
+  ['Новая запись из приложения', 'New appointment from the app', 'Նոր գրանցում հավելվածից'],
+  ['Запись отменена врачом', 'Appointment cancelled by the doctor', 'Բժիշկը չեղարկել է ձեր գրանցումը'],
+  ['Запись отменена медцентром', 'Appointment cancelled by the medical center', 'Բժշկական կենտրոնը չեղարկել է գրանցումը'],
+  ['Пациент отменил запись', 'The patient cancelled the appointment', 'Պացիենտը չեղարկել է գրանցումը'],
+  ['Врач отменил запись', 'The doctor cancelled the appointment', 'Բժիշկը չեղարկել է գրանցումը'],
+  ['HealKap отменил запись', 'HealKap cancelled the appointment', 'HealKap-ը չեղարկել է գրանցումը'],
+  ['Запись перенесена', 'Appointment rescheduled', 'Գրանցումը տեղափոխվել է'],
+  ['Запись передана другому врачу', 'Appointment moved to another doctor', 'Գրանցումը փոխանցվել է այլ բժշկի'],
+  ['Запись подтверждена', 'Appointment confirmed', 'Գրանցումը հաստատված է'],
+  ['Освободилось время для записи', 'A time slot is available', 'Գրանցման համար ժամ է ազատվել'],
+  ['Есть время для пациента из листа ожидания', 'A slot is available for a patient on the waiting list', 'Սպասման ցուցակի պացիենտի համար ազատ ժամ կա'],
+  // Аккаунт и профиль
+  ['Регистрация одобрена', 'Registration approved', 'Գրանցումը հաստատված է'],
+  ['Регистрация отклонена', 'Registration declined', 'Գրանցումը մերժված է'],
+  ['Аккаунт заблокирован', 'Account blocked', 'Հաշիվն արգելափակված է'],
+  ['Аккаунт разблокирован', 'Account unblocked', 'Հաշիվն ապաարգելափակված է'],
+  ['Двухфакторная защита выключена', 'Two-factor protection is off', 'Երկգործոն պաշտպանությունն անջատված է'],
+  ['Профиль проверен HealKap', 'Profile verified by HealKap', 'Պրոֆիլը ստուգված է HealKap-ի կողմից'],
+  ['Отметка «Проверено» снята', 'The “Verified” mark was removed', '«Ստուգված է» նշանը հանվել է'],
+  ['Изменения одобрены', 'Changes approved', 'Փոփոխությունները հաստատված են'],
+  ['Изменения отклонены', 'Changes declined', 'Փոփոխությունները մերժված են'],
+  ['Данные обновлены', 'Details updated', 'Տվյալները թարմացված են'],
+  ['Тариф изменён', 'Plan changed', 'Սակագինը փոխվել է'],
+  ['Диплом одобрен', 'Diploma approved', 'Դիպլոմը հաստատված է'],
+  ['Диплом отклонён', 'Diploma declined', 'Դիպլոմը մերժված է'],
+  // Кабинет медцентра
+  ['Сотрудник подключился к кабинету', 'A staff member connected to the workspace', 'Աշխատակիցը միացել է աշխատատարածքին'],
+  ['Подключено новое устройство', 'New device connected', 'Նոր սարք է միացվել'],
+  ['Новое устройство ждёт подтверждения', 'A new device is waiting for approval', 'Նոր սարքը սպասում է հաստատման'],
+  ['Вход с нового адреса', 'Sign in from a new address', 'Մուտք նոր հասցեից'],
+  ['Цены изменены по плану', 'Scheduled prices are now in effect', 'Գները փոխվել են ըստ պլանի'],
+  // Место работы
+  ['Врач указал ваш медцентр местом работы', 'A doctor listed your medical center as a workplace', 'Բժիշկը նշել է ձեր բժշկական կենտրոնը որպես աշխատավայր'],
+  ['Медцентр приглашает вас в свои врачи', 'A medical center invites you to join its doctors', 'Բժշկական կենտրոնը հրավիրում է ձեզ աշխատելու որպես բժիշկ'],
+  ['Медцентр подтвердил место работы', 'The medical center confirmed your workplace', 'Բժշկական կենտրոնը հաստատել է աշխատավայրը'],
+  ['Врач принял приглашение', 'The doctor accepted the invitation', 'Բժիշկն ընդունել է հրավերը'],
+  ['Медцентр отклонил место работы', 'The medical center declined your workplace', 'Բժշկական կենտրոնը մերժել է աշխատավայրը'],
+  ['Врач отклонил приглашение', 'The doctor declined the invitation', 'Բժիշկը մերժել է հրավերը'],
+  ['Врач больше не работает в вашем медцентре', 'The doctor no longer works at your medical center', 'Բժիշկն այլևս չի աշխատում ձեր բժշկական կենտրոնում'],
+  ['Медцентр убрал вас из своих врачей', 'The medical center removed you from its doctors', 'Բժշկական կենտրոնը հեռացրել է ձեզ իր բժիշկների ցանկից'],
+  ['Место работы подтверждено', 'Workplace confirmed', 'Աշխատավայրը հաստատված է'],
+  ['Врач добавлен в медцентр', 'Doctor added to the medical center', 'Բժիշկն ավելացվել է բժշկական կենտրոնում'],
+  ['Место работы не подтверждено модератором', 'The moderator did not confirm the workplace', 'Մոդերատորը չի հաստատել աշխատավայրը'],
+  // Отзывы, комментарии, посты
+  ['Отзыв опубликован', 'Review published', 'Կարծիքը հրապարակված է'],
+  ['Новый отзыв', 'New review', 'Նոր կարծիք'],
+  ['Отзыв не прошёл проверку', 'Review not approved', 'Կարծիքը չի անցել ստուգումը'],
+  ['Ответ на ваш комментарий', 'Reply to your comment', 'Պատասխան ձեր մեկնաբանությանը'],
+  ['Комментарий скрыт модератором', 'Comment hidden by a moderator', 'Մոդերատորը թաքցրել է մեկնաբանությունը'],
+  ['Пост опубликован в ленте', 'Post published in the feed', 'Գրառումը հրապարակված է լրահոսում'],
+  ['Пост не прошёл проверку', 'Post not approved', 'Գրառումը չի անցել ստուգումը'],
+  ['Пост снят модератором', 'Post removed by a moderator', 'Մոդերատորը հանել է գրառումը'],
+  ['Пост снова в ленте', 'The post is back in the feed', 'Գրառումը կրկին լրահոսում է'],
+  // Маркетплейс
+  ['Новый заказ HK-{1}', 'New order HK-{1}', 'Նոր պատվեր HK-{1}'],
+  ['Заказ HK-{1} отменён покупателем', 'Order HK-{1} cancelled by the buyer', 'Գնորդը չեղարկել է HK-{1} պատվերը'],
+  ['Заказ HK-{1} отменён продавцом', 'Order HK-{1} cancelled by the seller', 'Վաճառողը չեղարկել է HK-{1} պատվերը'],
+  ['Заказ HK-{1} принят продавцом', 'Order HK-{1} accepted by the seller', 'Վաճառողն ընդունել է HK-{1} պատվերը'],
+  ['Заказ HK-{1} отправлен', 'Order HK-{1} shipped', 'HK-{1} պատվերն ուղարկված է'],
+  ['Заказ HK-{1} готов к получению', 'Order HK-{1} is ready for pickup', 'HK-{1} պատվերը պատրաստ է ստացման'],
+  ['Заказ HK-{1} выполнен', 'Order HK-{1} completed', 'HK-{1} պատվերը կատարված է'],
+  ['Товар опубликован', 'Product published', 'Ապրանքը հրապարակված է'],
+  ['Товар не прошёл проверку', 'Product not approved', 'Ապրանքը չի անցել ստուգումը'],
+  ['Изменения товара одобрены', 'Product changes approved', 'Ապրանքի փոփոխությունները հաստատված են'],
+  ['Изменения товара отклонены', 'Product changes declined', 'Ապրանքի փոփոխությունները մերժված են'],
+  ['Товар снят модератором', 'Product removed by a moderator', 'Մոդերատորը հանել է ապրանքը'],
+  ['Товар снова в продаже', 'Product is back on sale', 'Ապրանքը կրկին վաճառքում է'],
+];
+
+// Тексты уведомлений: вид, русский, английский, армянский. Вид нужен, чтобы не принять за наш текст то, что написал человек.
+// {1} — имя, название или причина, как есть; {p} — название тарифа.
+const REASON = ['Причина: {1}', 'Reason: {1}', 'Պատճառը՝ {1}'];
+const BODY = [
+  [/^(registration_rejected|account_blocked|profile_rejected|comment_hidden|post_rejected|order_)/, ...REASON],
+  [/^review_rejected$/, 'Причина: {1}. Напишите отзыв заново.', 'Reason: {1}. Please write the review again.', 'Պատճառը՝ {1}։ Գրեք կարծիքը նորից։'],
+  [/^review_published$/, 'Спасибо! Ваш отзыв прошёл проверку и виден всем.', 'Thank you! Your review passed the check and is visible to everyone.', 'Շնորհակալություն։ Ձեր կարծիքն անցել է ստուգումը և տեսանելի է բոլորին։'],
+  [/^registration_approved$/, 'Добро пожаловать в HealKap! Ваш профиль проверен и виден пациентам.', 'Welcome to HealKap! Your profile is verified and visible to patients.', 'Բարի գալուստ HealKap։ Ձեր պրոֆիլը ստուգված է և տեսանելի է պացիենտներին։'],
+  [/^account_unblocked$/, 'Вы снова можете пользоваться HealKap.', 'You can use HealKap again.', 'Դուք կրկին կարող եք օգտվել HealKap-ից։'],
+  [/^twofa_reset$/, 'Администрация HealKap сбросила защиту по вашей просьбе. Включите её снова в разделе «Пароль и безопасность».', 'The HealKap administration reset the protection at your request. Turn it on again in “Password & security”.', 'HealKap-ի ադմինիստրացիան անջատել է պաշտպանությունը ձեր խնդրանքով։ Կրկին միացրեք այն «Գաղտնաբառ և անվտանգություն» բաժնում։'],
+  [/^verified$/, 'Рядом с вашим именем теперь стоит отметка «Проверено».', 'Your name now has the “Verified” mark next to it.', 'Ձեր անվան կողքին այժմ կա «Ստուգված է» նշանը։'],
+  [/^unverified$/, 'Если есть вопросы, напишите в поддержку HealKap.', 'If you have questions, write to HealKap support.', 'Հարցերի դեպքում գրեք HealKap-ի աջակցությանը։'],
+  [/^profile_approved$/, 'Модератор проверил и применил новые данные и фото.', 'The moderator checked and applied your new details and photo.', 'Մոդերատորը ստուգել և կիրառել է նոր տվյալները և լուսանկարը։'],
+  [/^profile_approved$/, 'Модератор проверил и применил новое фото.', 'The moderator checked and applied your new photo.', 'Մոդերատորը ստուգել և կիրառել է նոր լուսանկարը։'],
+  [/^profile_approved$/, 'Модератор проверил и применил новые данные.', 'The moderator checked and applied your new details.', 'Մոդերատորը ստուգել և կիրառել է նոր տվյալները։'],
+  [/^profile_approved$/, 'Администрация HealKap обновила данные вашего профиля.', 'The HealKap administration updated your profile details.', 'HealKap-ի ադմինիստրացիան թարմացրել է ձեր պրոֆիլի տվյալները։'],
+  [/^plan_changed$/, 'Ваш тариф: «{p}» с {1}.', 'Your plan: “{p}” from {1}.', 'Ձեր սակագինը՝ «{p}», սկսած {1}։'],
+  [/^plan_changed$/, 'Ваш тариф: «{p}».', 'Your plan: “{p}”.', 'Ձեր սակագինը՝ «{p}»։'],
+  [/^diploma_approved$/, '«{1}» теперь виден пациентам на вашей странице.', '“{1}” is now visible to patients on your page.', '«{1}» այժմ տեսանելի է պացիենտներին ձեր էջում։'],
+  [/^(diploma_rejected|product_rejected)$/, '«{1}». Причина: {2}', '“{1}”. Reason: {2}', '«{1}»։ Պատճառը՝ {2}'],
+  [/^clinic_prices$/, 'Новые цены уже действуют в записях. На странице медцентра они появятся после проверки.', 'The new prices already apply to appointments. They will appear on the medical center page after a check.', 'Նոր գներն արդեն գործում են գրանցումներում։ Բժշկական կենտրոնի էջում դրանք կհայտնվեն ստուգումից հետո։'],
+  [/^workplace_(request|invite)$/, '{1}. Подтвердите или отклоните в разделе «Моя страница».', '{1}. Confirm or decline in “My page”.', '{1}։ Հաստատեք կամ մերժեք «Իմ էջը» բաժնում։'],
+  [/^workplace_accepted$/, '{1}. Осталась проверка модератором HealKap.', '{1}. The HealKap moderator check is the last step.', '{1}։ Մնացել է HealKap-ի մոդերատորի ստուգումը։'],
+  [/^workplace_approved$/, '{1} теперь на вашей странице, а вы на странице медцентра.', '{1} is now on your page, and you are on the medical center page.', '{1} այժմ ձեր էջում է, իսկ դուք՝ բժշկական կենտրոնի էջում։'],
+  [/^workplace_approved$/, '{1} теперь на странице медцентра.', '{1} is now on the medical center page.', '{1} այժմ բժշկական կենտրոնի էջում է։'],
+  [/^workplace_rejected$/, '{1} и {2}. Причина: {3}', '{1} and {2}. Reason: {3}', '{1} և {2}։ Պատճառը՝ {3}'],
+  [/^product_approved$/, '«{1}». В витрине новая версия.', '“{1}”. The new version is in the store.', '«{1}»։ Ցուցափեղկում նոր տարբերակն է։'],
+  [/^product_approved$/, '«{1}» прошёл проверку и виден покупателям.', '“{1}” passed the check and is visible to buyers.', '«{1}» անցել է ստուգումը և տեսանելի է գնորդներին։'],
+  [/^product_approved$/, '«{1}». Блокировка снята.', '“{1}”. The block has been lifted.', '«{1}»։ Արգելափակումը հանված է։'],
+  [/^product_blocked$/, '«{1}». Причина: {2}. Исправьте товар, и он снова уйдёт на проверку.', '“{1}”. Reason: {2}. Fix the product and it will be checked again.', '«{1}»։ Պատճառը՝ {2}։ Ուղղեք ապրանքը, և այն կրկին կուղարկվի ստուգման։'],
+  // Имя не указано: вместо него стоит наше слово.
+  [/^appt_/, 'Пациент · {1}', 'Patient · {1}', 'Պացիենտ · {1}'],
+  [/^appt_/, 'Врач · {1}', 'Doctor · {1}', 'Բժիշկ · {1}'],
+  [/^comment_reply$/, 'Пользователь: {1}', 'User: {1}', 'Օգտատեր՝ {1}'],
+];
+const PLANS = { Зелёная: ['Green', 'Կանաչ'], Серебро: ['Silver', 'Արծաթ'], Золото: ['Gold', 'Ոսկի'], Платина: ['Platinum', 'Պլատին'] };
+const WORDS = { 'Входящий видеозвонок': ['Incoming video call', 'Մուտքային տեսազանգ'], 'Входящий звонок': ['Incoming call', 'Մուտքային զանգ'] };
+
+const col = (lang) => (lang === 'en' ? 0 : 1);
+const compile = ([ru, ...to]) => ({ ru, to, re: new RegExp('^' + ru.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{\w\}/g, '([^]+?)') + '$'), keys: [...ru.matchAll(/\{(\w)\}/g)].map((m) => m[1]) });
+const TITLES = TITLE.map(compile), BODIES = BODY.map(([kind, ...r]) => ({ kind, ...compile(r) }));
+
+const MONTHS = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+const SHORT = /(\d{1,2}) (янв|фев|мар|апр|мая|июн|июл|авг|сен|окт|ноя|дек)[а-я]*\.?, (\d\d:\d\d)/g;
+/** «24 дек., 14:30» → «24 Dec, 14:30»; «01.02.2027» → «1 February 2027». */
+const dates = (s, lang) => s.replace(SHORT, (_, d, m, t) => `${new Intl.DateTimeFormat(LOCALE[lang], { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(Date.UTC(2024, MONTHS.indexOf(m), +d))}, ${t}`);
+const day = (s, lang) => { const m = /^(\d\d)\.(\d\d)\.(\d{4})$/.exec(s); return m ? new Intl.DateTimeFormat(LOCALE[lang], { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(Date.UTC(+m[3], m[2] - 1, +m[1])) : s; };
+
+function apply(row, s, lang) {
+  const m = row.re.exec(s); if (!m) return null;
+  const args = Object.fromEntries(row.keys.map((k, i) => [k, k === 'p' ? PLANS[m[i + 1]]?.[col(lang)] || m[i + 1] : day(m[i + 1], lang)]));
+  return row.to[col(lang)].replace(/\{(\w)\}/g, (_, k) => args[k]);
+}
+
+/** Уведомление { kind, title, body } на языке человека. То, что написали люди (и сам HealKap, kind system), не переводится. */
+export function localize(n, lang) {
+  if (lang === 'ru' || n.kind === 'system') return n;
+  let title = n.title, body = n.body || '';
+  for (const r of TITLES) { const t = apply(r, title, lang); if (t !== null) { title = t; break; } }
+  for (const r of BODIES) if (r.kind.test(n.kind)) { const t = apply(r, body, lang); if (t !== null) { body = t; break; } }
+  if (n.kind.startsWith('appt_')) body = dates(body, lang);
+  return { ...n, title, body };
+}
+/** Наше слово в push о звонке. */
+export const word = (ru, lang) => (lang === 'ru' ? ru : WORDS[ru]?.[col(lang)] || ru);

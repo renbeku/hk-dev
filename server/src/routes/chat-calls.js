@@ -3,6 +3,7 @@
 // (WebRTC, шифрование DTLS-SRTP) и нигде не записываются. Итог звонка остаётся сообщением в переписке.
 import { tx, HttpError } from '../lib.js';
 import { pushToUsers } from '../push.js';
+import { word } from '../lang.js';
 import { iceFor } from '../ice.js';
 import { peerGate, replyAllowed, callsOff } from './chats.js';
 import { AVATAR_URL } from './app-avatar.js';
@@ -73,7 +74,7 @@ export default async function (app) {
       return { id: r.id, peer };
     });
     if (out.busy) throw new HttpError(409, 'busy');
-    pushToUsers(app, [out.peer], { title: careName(req.auth.user.display_name, req.auth.user.role) || 'HealKap', body: req.body.video ? 'Входящий видеозвонок' : 'Входящий звонок', tag: 'call-' + out.id, open: 'call' })
+    pushToUsers(app, [out.peer], (lang) => ({ title: careName(req.auth.user.display_name, req.auth.user.role) || 'HealKap', body: word(req.body.video ? 'Входящий видеозвонок' : 'Входящий звонок', lang), tag: 'call-' + out.id, open: 'call' }))
       .catch((e) => app.log.warn({ err: e.message }, 'call push'));
     return { id: out.id, ringSeconds: RING_SEC, maxSeconds: MAX_SEC, iceServers: iceFor(cfg, req.auth.user.id) };
   });

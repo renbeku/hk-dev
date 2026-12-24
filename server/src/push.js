@@ -1,5 +1,6 @@
 // Web Push без сторонних библиотек: подпись VAPID (ES256) и шифрование aes128gcm (RFC 8291, RFC 8188).
 // Сообщение шифруется ключами устройства: служба уведомлений (Apple, Google, Mozilla) не видит его текст.
+import { langOf } from './lang.js';
 import { createECDH, createHmac, createCipheriv, createPrivateKey, randomBytes, sign } from 'node:crypto';
 
 const b64u = (b) => Buffer.from(b).toString('base64url');
@@ -47,6 +48,7 @@ export function vapidAuth(endpoint, publicKey, privateKey, subject) {
 
 /**
  * Рассылка уведомления пользователям. Не задерживает ответ панели: вызывается без await.
+ * message: готовое сообщение или функция (язык) => сообщение. Язык человека, если он не русский, уходит полем lang (для sw.js).
  * Подписки, которые служба уведомлений считает недействительными (404/410), удаляются.
  */
 export async function pushToUsers(app, userIds, message, { table = 'push_subscriptions', pref = null } = {}) {
@@ -54,9 +56,13 @@ export async function pushToUsers(app, userIds, message, { table = 'push_subscri
   const { cfg, db, log } = app;
   if (!cfg.vapidPublicKey || !cfg.vapidPrivateKey || !userIds.length) return { sent: 0 };
   // pref — вид уведомления, который человек может выключить у себя (user_push_prefs). null — обязательное, приходит всегда.
-  const subs = (await db.query(`SELECT s.id, s.endpoint, s.p256dh, s.auth FROM ${table} s WHERE s.user_id = ANY($1::uuid[])
+  const subs = (await db.query(`SELECT s.id, s.endpoint, s.p256dh, s.auth, u.lang FROM ${table} s JOIN users u ON u.id = s.user_id WHERE s.user_id = ANY($1::uuid[])
       AND ($2::text IS NULL OR NOT EXISTS (SELECT 1 FROM user_push_prefs p WHERE p.user_id = s.user_id AND $2 = ANY(p.off)))`, [userIds, table === 'push_subscriptions' ? pref : null])).rows;
-  const payload = JSON.stringify(message);
+  const ready = new Map(), payloadFor = (code) => {
+    const lang = table === 'push_subscriptions' ? langOf(code) : 'ru';   // у панели свой язык, её уведомления пока по-русски
+    if (!ready.has(lang)) ready.set(lang, JSON.stringify({ ...(typeof message === 'function' ? message(lang) : message), ...(lang === 'ru' ? {} : { lang }) }));
+    return ready.get(lang);
+  };
   let sent = 0;
   const one = async (s) => {
     if (!endpointAllowed(s.endpoint)) return;
@@ -64,7 +70,7 @@ export async function pushToUsers(app, userIds, message, { table = 'push_subscri
       const r = await fetch(s.endpoint, {
         method: 'POST', signal: AbortSignal.timeout(10000),
         headers: { Authorization: vapidAuth(s.endpoint, cfg.vapidPublicKey, cfg.vapidPrivateKey, cfg.origin), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '86400', Urgency: 'high' },
-        body: encryptPayload(payload, s.p256dh, s.auth),
+        body: encryptPayload(payloadFor(s.lang), s.p256dh, s.auth),
       });
       if (r.status === 404 || r.status === 410) await db.query(`DELETE FROM ${table} WHERE id = $1`, [s.id]);
       else if (r.ok) { sent++; await db.query(`UPDATE ${table} SET last_ok_at = now() WHERE id = $1`, [s.id]); }
