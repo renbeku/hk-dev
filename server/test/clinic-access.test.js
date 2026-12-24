@@ -100,6 +100,18 @@ test('сотрудник: создаёт владелец, важные дейс
   assert.equal((await o.get(A + '/devices')).json.length, 2);
 });
 
+test('фото медцентра: из кабинета через проверку, в панели сразу, снимок виден в карточке', async () => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), U = '/api/panel/clinics/' + S.id;
+  await owner.stepup(key1);
+  assert.equal((await S.admin.c.upload('/clinic/api/app/me/avatar', png)).status, 403, 'без права на страницу нельзя');
+  const r = await S.owner.c.upload('/clinic/api/app/me/avatar', png); assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal(r.json.pending, true);
+  assert.equal((await S.owner.c.get('/clinic/api/app/me/profile-change')).json.request.photo, true);
+  assert.equal((await owner.get(U)).json.photo, null, 'до проверки прежнее');
+  assert.equal((await owner.post(`/api/panel/accounts/${S.id}/edit`, { photo: 'data:image/png;base64,' + png.toString('base64'), reason: 'Фото медцентра' })).status, 200);
+  const url = (await owner.get(U)).json.photo; assert.match(url, new RegExp(`^/accounts/${S.id}/photo\\?v=\\d+$`));
+  assert.equal((await owner.get('/api/panel' + url)).status, 200);
+});
+
 test('все маршруты приложения для сотрудника закрыты, пока не названы явно', async () => {
   const src = (await import('node:fs')).readFileSync(new URL('../src/clinic.js', import.meta.url), 'utf8');
   const listed = [...src.matchAll(/'((?:GET|POST|PUT|PATCH|DELETE) \/app\/[^']+)'/g)].map((m) => m[1]);
