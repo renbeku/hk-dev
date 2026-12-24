@@ -1058,7 +1058,7 @@ html:not(#_d1):not(#_d2):not(#_d3) .top-dot.ok { background:#27EC43; box-shadow:
 .grid.g3 { grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
 .grid.g3 .card.stat { padding:12px; }
 .grid > .card.stat:not(.money) { display:flex; flex-direction:column; justify-content:flex-start; align-items:stretch; }
-.grid.g3 .card.stat .muted { font-size:13px; line-height:1.3; display:block; hyphens:auto; -webkit-hyphens:auto; overflow-wrap:anywhere; }
+.grid.g3 .card.stat .muted { font-size:13px; line-height:1.3; display:block; hyphens:none; -webkit-hyphens:none; overflow-wrap:break-word; }
 /* Главная кнопка внизу любого блока — во всю ширину, как в единых блоках */
 main .card > button.btn:last-child { width:100%; margin-top:14px; min-height:46px; font-size:15px; }
 
@@ -1443,3 +1443,30 @@ span.fp-ava { display:grid; place-items:center; overflow:hidden; background:rgba
 .fp-ava .avimg { width:100%; height:100%; object-fit:cover; display:block; }
 /* Телефон: заголовок в две строки вместо многоточия (fitTitle видит настоящую ширину слова только у обычного блока) */
 @media (max-width:440px) { html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6) header.top h1 { display:block; white-space:normal; text-overflow:clip; } }
+/* Плитки «Ждёт решения» на телефоне: по две в ряд, слова целиком, без переносов */
+@media (max-width:599px) { html:not(#_x1):not(#_x2) .grid.g3 { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+html:not(#_x1):not(#_x2):lang(hy) .grid.g3 .card.stat .muted { font-size:12px; letter-spacing:-.2px; }
+/* Запись журнала: кто, с кем, почему и откуда. Строка открывает отдельную страницу (pgEvent) */
+html:not(#_x1):not(#_x2) .ev-row { display:block; width:100%; text-align:left; cursor:pointer; color:inherit; font:inherit; }
+html:not(#_x1):not(#_x2) .ev-in { padding:12px 0; margin:0; border:0; border-top:1px solid rgba(255,255,255,.14); border-radius:0; background:none; }
+html:not(#_x1):not(#_x2) .ev-in:first-child { border-top:0; }
+.ev-row:active { opacity:.6; }
+.ev-h { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; margin-bottom:6px; }
+.ev-h > b { min-width:0; font-size:16px; line-height:1.3; overflow-wrap:break-word; }
+.ev-h > .status { flex:none; }
+.ev-l { display:grid; grid-template-columns:92px minmax(0,1fr); gap:10px; font-size:15px; line-height:1.35; padding:2px 0; }
+.ev-k { color:var(--muted); overflow-wrap:break-word; min-width:0; }
+.ev-v { min-width:0; overflow-wrap:anywhere; }
+.ev-t { margin-top:6px; font-size:13px; }
+.ev-page h1 { overflow-wrap:break-word; }
+.ev-box h2 { margin:0 0 10px; font-size:18px; }
+.ev-page .ev-l { grid-template-columns:104px minmax(0,1fr); font-size:16px; padding:6px 0; }
+.ev-bad { color:#E70D0D; font-weight:600; }
+.ev-why { margin:10px 0 0; color:var(--muted); font-size:15px; line-height:1.45; }
+.ev-d { padding:10px 0; border-top:1px solid var(--stroke); font-size:16px; line-height:1.4; }
+.ev-d:first-of-type { border-top:0; padding-top:0; }
+.ev-d > div:not(.ev-k):not(.ev-one) { display:grid; grid-template-columns:58px minmax(0,1fr); gap:10px; margin-top:4px; overflow-wrap:anywhere; }
+.ev-d i { font-style:normal; color:var(--muted); }
+.ev-was { color:var(--muted); }
+.ev-tech summary { cursor:pointer; color:var(--muted); font-size:15px; }
+.ev-tech pre { margin:10px 0; font-size:12px; }

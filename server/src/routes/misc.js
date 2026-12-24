@@ -1,5 +1,6 @@
 import { audit, tx, HttpError, validateReason, personSearch } from '../lib.js';
 import { softDeleteUser } from '../purge.js';
+import { AUDIT_COLS, AUDIT_FROM, describeAudit } from '../audit-view.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const VERIFY_SQL = `
@@ -41,9 +42,9 @@ export default async function (app) {
       reviews: await day('reviews', 'created_at'),
     };
     if (owner) {
-      out.recent = (await db.query(
-        `SELECT id, ts, actor_role, action, target_type, target_id, result FROM audit_log
-          WHERE action NOT IN ('panel.stepup') AND (result <> 'ok' OR action ~ '^(admin|maintenance|broadcast|settings|plan|verify|recovery|subscription|review|complaint|account|role|tariff|promo|license|emergency|record|registration)') ORDER BY id DESC LIMIT 10`)).rows;
+      out.recent = await describeAudit(db, (await db.query(
+        `SELECT ${AUDIT_COLS} FROM ${AUDIT_FROM}
+          WHERE a.action NOT IN ('panel.stepup') AND (a.result <> 'ok' OR a.action ~ '^(admin|maintenance|broadcast|settings|plan|verify|recovery|subscription|review|complaint|account|role|tariff|promo|license|emergency|record|registration)') ORDER BY a.id DESC LIMIT 10`)).rows);
       out.pendingRecovery = await one(`SELECT count(*)::int n FROM recovery_requests WHERE status = 'pending'`);
       out.staffChanges = await one(`SELECT count(*)::int n FROM staff_changes c JOIN users u ON u.id = c.user_id WHERE c.status = 'pending' AND u.role = 'admin'`);
     }
@@ -70,11 +71,13 @@ export default async function (app) {
     deletion: '^deletion',
     moderation: '^(review|complaint|profile|verify|market|hk\.)',
   };
-  const WHO = { owner: `a.actor_role = 'superadmin'`, admins: `a.actor_role = 'admin'`, users: `a.actor_role IN ('patient','doctor','clinic')`, system: `a.actor_role IS NULL` };
+  const WHO = { owner: `a.actor_role = 'superadmin'`, admins: `a.actor_role = 'admin'`, users: `a.actor_role IN ('patient','doctor','clinic')`, system: `a.actor_role IS NULL AND a.result = 'ok'`,
+    unknown: `a.actor_id IS NULL AND a.result <> 'ok'` };   // неудачный вход: кто это был, неизвестно
   const auditQuery = { type: 'object', additionalProperties: false, properties: {
     before: { type: 'integer' }, limit: { type: 'integer', minimum: 1, maximum: 200 }, action: { type: 'string', maxLength: 60 },
     result: { enum: ['ok', 'denied', 'failed'] }, group: { enum: [...Object.keys(GROUPS), 'errors'] }, who: { enum: Object.keys(WHO) },
     from: { type: 'string', format: 'date-time' }, to: { type: 'string', format: 'date-time' }, q: { type: 'string', maxLength: 80 },
+    codes: { type: 'string', maxLength: 6000, pattern: '^[a-z0-9_.,]*$' },   // действия и причины, название которых на экране подходит под поиск
     format: { enum: ['csv', 'json'] },
   } };
   /** Условие WHERE и параметры по фильтрам запроса. Все значения передаются параметрами. */
@@ -91,20 +94,19 @@ export default async function (app) {
     if (qs.q) {
       const like = arg(`%${qs.q.replace(/[\\%_]/g, '\\$&')}%`);
       const ps = personSearch(cfg.hmacKey, qs.q, 'u', args.length + 1); args.push(...ps.args);
-      where.push(`(a.action ILIKE ${like} ESCAPE '\\' OR coalesce(a.target_id,'') ILIKE ${like} ESCAPE '\\' OR coalesce(a.reason,'') ILIKE ${like} ESCAPE '\\'
+      const codes = arg((qs.codes || '').split(',').filter(Boolean));
+      where.push(`(a.action = ANY(${codes}::text[]) OR a.reason = ANY(${codes}::text[]) OR a.action ILIKE ${like} ESCAPE '\\' OR coalesce(a.target_id,'') ILIKE ${like} ESCAPE '\\' OR coalesce(a.reason,'') ILIKE ${like} ESCAPE '\\'
         OR coalesce(a.ip,'') ILIKE ${like} ESCAPE '\\' OR a.actor_id IN (SELECT u.id FROM users u WHERE ${ps.sql}) OR a.target_id IN (SELECT u.id::text FROM users u WHERE ${ps.sql}))`);
     }
     return { where: where.length ? where.join(' AND ') : 'true', args };
   }
-  // Владелец в журнале и выгрузках подписан как GARANT, остальные — своими именами.
-  const auditRows = (qs, limit) => {
+  const auditRows = async (qs, limit) => {
     const f = auditFilter(qs);
-    return db.query(`SELECT a.id, a.ts, a.actor_id, CASE WHEN a.actor_role = 'superadmin' THEN 'GARANT' ELSE u.display_name END AS actor_name, a.actor_role, a.action, a.target_type, a.target_id, a.before, a.after, a.reason, a.result, a.ip
-        FROM audit_log a LEFT JOIN users u ON u.id = a.actor_id WHERE ${f.where} ORDER BY a.id DESC LIMIT ${Number(limit)}`, f.args);
+    return describeAudit(db, (await db.query(`SELECT ${AUDIT_COLS} FROM ${AUDIT_FROM} WHERE ${f.where} ORDER BY a.id DESC LIMIT ${Number(limit)}`, f.args)).rows);
   };
   const owner = () => app.panel({ owner: true });
 
-  app.get('/audit', { preHandler: owner(), schema: { querystring: auditQuery } }, async (req) => (await auditRows(req.query, req.query.limit ?? 50)).rows);
+  app.get('/audit', { preHandler: owner(), schema: { querystring: auditQuery } }, (req) => auditRows(req.query, req.query.limit ?? 50));
   // Сколько записей подходит под фильтр (без учёта постраничной подгрузки).
   app.get('/audit/count', { preHandler: owner(), schema: { querystring: auditQuery } }, async (req) => {
     const { before, ...rest } = req.query, f = auditFilter(rest);
@@ -114,7 +116,7 @@ export default async function (app) {
   const EXPORT_MAX = 50000;
   app.get('/audit/export', { preHandler: owner(), schema: { querystring: auditQuery } }, async (req, reply) => {
     const { before, limit, format = 'csv', ...filters } = req.query;
-    const rows = (await auditRows(filters, EXPORT_MAX)).rows;
+    const rows = (await auditRows(filters, EXPORT_MAX)).map(({ target, names, actor_erased, ...r }) => r);
     await audit(db, { req, action: 'audit.export', reason: 'export', after: { rows: rows.length, format, filters } });
     const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
     reply.header('cache-control', 'no-store').header('x-hk-rows', String(rows.length)).header('x-hk-truncated', rows.length >= EXPORT_MAX ? '1' : '0');

@@ -68,7 +68,8 @@ export async function purgeExpired(app) {
   for (const id of ids) {
     try {
       await tx(app.db, async (q) => {
-        if (await purgeUser(q, id)) await audit(q, { action: 'account.purge_auto', targetType: 'user', targetId: id, reason: 'Истёк срок 30 дней после удаления' });
+        const role = (await q.query('SELECT role FROM users WHERE id = $1', [id])).rows[0]?.role;   // роль остаётся в журнале, имя нет
+        if (await purgeUser(q, id)) await audit(q, { action: 'account.purge_auto', targetType: 'user', targetId: id, before: { role }, reason: 'Истёк срок 30 дней после удаления' });
       });
     } catch (e) { app.log.error({ err: e.message, id }, 'purge failed'); }
   }
