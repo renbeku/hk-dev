@@ -15,7 +15,7 @@ const feed = async (c, q = '') => (await c.get('/api/app/hk/feed' + q)).json;
 const send = (name, body, photos = []) => U[name].c.post('/api/app/posts', { body, photos });
 before(async () => {
   ({ app, db } = await setup());
-  for (const [name, phone, role] of [['Пациент', '+37499810001'], ['Врач', '+37499810002', 'doctor'], ['Медцентр', '+37499810003', 'clinic'], ['Бронза', '+37499810004', 'doctor']]) {
+  for (const [name, phone, role] of [['Пациент', '+37499810001'], ['Врач', '+37499810002', 'doctor'], ['Медцентр', '+37499810003', 'clinic'], ['Зелёная', '+37499810004', 'doctor']]) {
     const c = new Client(app);
     assert.equal((await c.post('/api/app/auth/sms/verify', { phone, code: '123456', role })).status, 200);
     const id = (await db.query('SELECT id FROM users WHERE phone_hash = $1', [hmac(ENV.HK_HMAC_KEY, phone)])).rows[0].id;
@@ -35,8 +35,8 @@ after(async () => { await app.close(); });
 
 test('публиковать можно, если это позволяет подписка', async () => {
   assert.equal((await send('Пациент', 'Привет')).json.error, 'not_pro');
-  assert.equal((await send('Бронза', 'Привет')).json.error, 'not_in_plan');
-  assert.deepEqual((({ can, reason }) => ({ can, reason }))((await U['Бронза'].c.get('/api/app/posts/my')).json), { can: false, reason: 'not_in_plan' });
+  assert.equal((await send('Зелёная', 'Привет')).json.error, 'not_in_plan');
+  assert.deepEqual((({ can, reason }) => ({ can, reason }))((await U['Зелёная'].c.get('/api/app/posts/my')).json), { can: false, reason: 'not_in_plan' });
   assert.equal((await send('Врач', '   ')).json.error, 'empty_post');
   assert.equal((await U['Врач'].c.get('/api/app/posts/my')).json.can, true);
 });

@@ -12,7 +12,7 @@ const DOCS = [];
 
 /* подписки врачей и центров: чем выше тариф, тем выше и чаще показ в лентах */
 const PLANS = {
-  free:     { name: 'Бронза',    w: 0, promo: 0,  ring: null },
+  free:     { name: 'Зелёная',    w: 0, promo: 0,  ring: null },
   standard: { name: 'Серебро',  w: 1, promo: 1,  ring: null },
   pro:      { name: 'Золото',   w: 2, promo: 3,  ring: null },
   premium:  { name: 'Платина',  w: 3, promo: 99, ring: null },

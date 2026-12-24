@@ -2761,7 +2761,7 @@ async function pgProfile(el) {
 
 
 // ---- Раздел 18: бейджи тарифов, мониторинг, журнал безопасности, справочники ----
-const PLAN_BADGE = { free: 'Бронза', light: 'Серебро', pro: 'Золото', premium: 'Платина' };
+const PLAN_BADGE = { free: 'Зелёная', light: 'Серебро', pro: 'Золото', premium: 'Платина' };
 const platformOff = (d) => d.platform?.enabled === false;
 const fmtBytes = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' ГБ' : n >= 1048576 ? Math.round(n / 1048576) + ' МБ' : Math.max(1, Math.round(n / 1024)) + ' КБ');
 const fmtUp = (s) => { const d = Math.floor(s / 86400), hh = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60); return d ? `${d} д ${hh} ч` : hh ? `${hh} ч ${m} мин` : `${m} мин`; };
