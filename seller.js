@@ -18,7 +18,7 @@
   };
   const ERR = {
     not_pro: 'Публиковать товары могут только врачи и медцентры', account_inactive: 'Аккаунт заблокирован, публикация недоступна',
-    not_in_plan: 'Публикация товаров доступна на тарифах Light, Pro и Premium', items_limit: 'Достигнут лимит товаров вашего тарифа',
+    not_in_plan: 'Публикация товаров не входит в ваш тариф', items_limit: 'Достигнут лимит товаров вашего тарифа',
     contacts_not_allowed: 'Уберите телефоны, ссылки и мессенджеры: покупатели пишут вам в чат HealKap', bad_old_price: '«Старая цена» должна быть больше цены',
     bad_photos: 'Фото не загрузились, добавьте их заново', bad_media: 'Это не фото (подойдут JPG, PNG, WebP до 2 МБ)', no_ship_option: 'Выберите доставку или самовывоз',
     too_many_photos: 'Слишком много фото без товара, попробуйте позже', bad_transition: 'Статус заказа уже изменился', reason_required: 'Укажите причину',
@@ -37,7 +37,7 @@
   }
   const ST = p => {
     if (!MY.can) return ['Не виден покупателям', 'off', 'Публикация недоступна на вашем тарифе. Товар сохранён и вернётся в витрину, когда она снова станет доступна.'];
-    if (p.status === 'pending') return ['На проверке', 'wait', 'Модератор проверит товар; о решении придёт уведомление.'];
+    if (p.status === 'pending') return ['На проверке', 'wait', 'Модератор проверит товар. О решении придёт уведомление.'];
     if (p.status === 'rejected') return ['Не прошёл проверку', 'off', p.note ? 'Причина: ' + p.note + '. Исправьте товар, и он снова уйдёт на проверку.' : ''];
     if (p.status === 'blocked') return ['Снят модератором', 'off', p.note ? 'Причина: ' + p.note + '. Исправьте товар, и он снова уйдёт на проверку.' : ''];
     if (p.hidden) return ['Снят с продажи', 'off', 'Покупатели его не видят. Верните в продажу, когда будете готовы.'];
@@ -52,7 +52,7 @@
     const head = m.can
       ? `<div class="mp-head glass"><div><b>${m.used} из ${m.limit}</b><small>товаров по вашему тарифу</small></div>
           <button class="appt-btn glass blue" data-mp="add"${left > 0 ? '' : ' disabled'}>${left > 0 ? 'Добавить товар' : 'Лимит исчерпан'}</button></div>`
-      : `<div class="mp-head glass off"><div><b>Публикация недоступна</b><small>${m.reason === 'account_inactive' ? 'Аккаунт заблокирован.' : 'Товары и чекапы публикуют врачи и медцентры на тарифах Light, Pro и Premium. Тариф подключает HealKap.'}</small></div></div>`;
+      : `<div class="mp-head glass off"><div><b>Публикация недоступна</b><small>${m.reason === 'account_inactive' ? 'Аккаунт заблокирован.' : 'Товары и чекапы публикуют врачи и медцентры, если это входит в их тариф. Тариф подключает HealKap.'}</small></div></div>`;
     const rules = `<details class="mp-rules glass"><summary>${ico('shield')} Правила публикации</summary><ol>${m.rules.map(r => `<li>${H(r)}</li>`).join('')}</ol></details>`;
     const list = m.products.map(p => {
       const [st, cls, sub] = ST(p), ph = (p.draft && p.draft.photos && p.draft.photos[0]) || p.photos[0];

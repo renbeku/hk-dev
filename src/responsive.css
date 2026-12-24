@@ -2325,3 +2325,12 @@ html:not(.can-post) .post-only{display:none!important}
 .pt-none{text-align:center;padding:40PX 22PX}
 .pt-none b{display:block;font-size:17PX;line-height:22PX}
 .pt-none small{display:block;margin-top:6PX;font-size:14PX;line-height:20PX;color:rgba(255,255,255,.8)}
+/* Строки дипломов растут по тексту: длинное название и причина отказа не наезжают на соседний блок */
+html:not(#_x1):not(#_x2) :is(#screen-diplomas,#screen-education) .row.frost{height:auto;min-height:72PX;padding-top:12PX;padding-bottom:12PX}
+html:not(#_x1):not(#_x2) .dipl-row .row-text :is(b,small){white-space:normal;overflow:visible;overflow-wrap:anywhere;-webkit-line-clamp:none}
+/* Контакты и образование на странице: адрес и место учёбы целиком, стрелка всегда у правого края */
+html:not(#_x1):not(#_x2) .p-grp>.row{height:auto;min-height:64px;padding-top:10px;padding-bottom:10px}
+html:not(#_x1):not(#_x2) .p-grp>.row .row-text{flex:1;min-width:0}
+html:not(#_x1):not(#_x2) .p-grp>.row .row-text :is(b,small){white-space:normal;overflow:visible;overflow-wrap:anywhere}
+/* Длинный заголовок шторки в две строки */
+html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5):not(#_x1) .sh-head>b{white-space:normal;text-wrap:balance}

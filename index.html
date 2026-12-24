@@ -379,11 +379,11 @@
         </div>
         <div class="pi-note" id="piNote" hidden></div>
         <form class="pi frost" id="piForm" novalidate>
-          <label class="pi-row"><span>Логин</span><input name="login" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="16" placeholder="латиница, цифры и _"></label>
+          <label class="pi-row"><span>Логин</span><input name="login" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="16" placeholder="Латиница, цифры и _, от 3 до 16 символов"></label>
           <label class="pi-row"><span>ФИО</span><input name="name" autocomplete="name" placeholder="Только латинские буквы" required></label>
           <div class="pi-row pi-fixed"><span>Дата рождения</span><input name="birth" type="text" readonly disabled tabindex="-1" aria-readonly="true"></div>
           <label class="pi-row"><span>Пол</span><select name="sex"><option>Женский</option><option>Мужской</option></select></label>
-          <label class="pi-row"><span>Email</span><input name="email" type="email" inputmode="email" autocomplete="email"></label>
+          <label class="pi-row"><span>Почта</span><input name="email" type="email" inputmode="email" autocomplete="email"></label>
           <label class="pi-row"><span>Город</span><input name="city" autocomplete="address-level2"></label>
           <label class="pi-row pi-spec" hidden><span>Основная специальность</span><select id="piSpec0" aria-label="Основная специальность"></select></label>
           <div class="pi-row pi-spec" hidden><span>Дополнительные специальности</span><div class="spec-chips" id="piSpecChips"></div>
@@ -408,7 +408,7 @@
           <label class="pi-row mp-doc"><span>Стаж, лет</span><input name="experienceYears" type="number" inputmode="numeric" min="0" max="80" placeholder="Например, 10"></label>
           <label class="pi-row"><span>Адрес приёма</span><input name="address" maxlength="200" autocomplete="street-address" placeholder="Город, улица, дом"></label>
           <label class="pi-row mp-clinic"><span>Телефон для пациентов</span><input name="publicPhone" type="tel" inputmode="tel" maxlength="40" placeholder="+374 XX XXX XXX"></label>
-          <label class="pi-row"><span>График работы</span><input name="hours" maxlength="120" placeholder="Пн по Пт с 9:00 до 18:00"></label>
+          <label class="pi-row"><span>График работы</span><input name="hours" maxlength="120" placeholder="С Пн по Пт, с 9:00 до 18:00"></label>
           <label class="pi-row"><span>Языки</span><input name="languages" maxlength="200" placeholder="Русский, Армянский, Английский"></label>
         </form>
         <h4 class="tg-h">Услуги и цены</h4>

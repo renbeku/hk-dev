@@ -19,7 +19,7 @@
   /* ---------- записи ---------- */
   const nb = t => t.replace(/(д\.|корп\.|ул\.) /g, '$1\u00a0');
   const apptPlace = a => a.clinic ? nb(safe([a.clinic, a.address].filter(Boolean).join(', '))) : placeOf(DOCS[a.doc]);   // запись через медцентр: его филиал
-  const placeOf = d => { const c = d.org ? d : clinicOf(d); return nb(c ? `${c.full}, ${c.address}` : d.address || `г. ${d.city}, консультация онлайн`); };
+  const placeOf = d => { const c = d.org ? d : clinicOf(d); return nb(c ? [c.full, c.address].filter(Boolean).join(', ') : d.address || `г. ${d.city}, консультация онлайн`); };
   // Время приёма всегда по часам врача (day и t с сервера), а не по часовому поясу телефона.
   const apptWhen = a => a.day && a.t ? `${fmtDay(DAYF(a.day))} · ${a.t}` : `${fmtDay(a.when)} · ${hm(a.when)}`;
   let apptId = 0;
@@ -106,7 +106,7 @@
     renderPick(); $('bkDays').previousElementSibling.hidden = !bk.to;
     if (bk.loading || !bk.days.length) {
       $('bkDays').innerHTML = '';
-      $('bkTimes').innerHTML = `<p class="bk-empty">${!bk.to ? 'Выберите врача' : bk.loading ? 'Загружаем свободное время…' : bk.off ? 'Онлайн-запись сейчас недоступна' : 'Свободного времени для записи пока нет'}</p>`;
+      $('bkTimes').innerHTML = `<p class="bk-empty">${!bk.to ? 'Выберите врача' : bk.loading ? 'Загружаем свободное время…' : bk.off ? 'Запись онлайн сейчас недоступна' : 'Свободного времени для записи пока нет'}</p>`;
       ok.disabled = true; ok.textContent = bk.to ? 'Выберите время' : 'Выберите врача'; return;
     }
     $('bkDays').innerHTML = bk.days.map((d, i) => { const dt = DAYF(d.day), any = d.slots.some(x => x.free);
@@ -209,7 +209,7 @@
       if (!r) { toast('Нет связи с сервером'); renderSrvBooking(); return; }
       if (!r.ok) {
         const e2 = (await r.json().catch(() => ({}))).error;
-        toast(e2 === 'not_connected' ? 'К этому врачу сейчас нельзя записаться: он не подключён к медцентру' : e2 === 'booking_off' ? 'Онлайн-запись сейчас недоступна' : e2 === 'slot_unavailable' ? 'Это время уже заняли. Выберите другое' : e2 === 'pro_cannot_book' ? 'Врач и медцентр не записываются на приём к другим врачам' : 'Не удалось записаться');
+        toast(e2 === 'not_connected' ? 'К этому врачу сейчас нельзя записаться: он не подключён к медцентру' : e2 === 'booking_off' ? 'Запись онлайн сейчас недоступна' : e2 === 'slot_unavailable' ? 'Это время уже заняли. Выберите другое' : e2 === 'pro_cannot_book' ? 'Врач и медцентр не записываются на приём к другим врачам' : 'Не удалось записаться');
         bk.at = bk.time = null; bk.loading = true; renderSrvBooking(); loadSrvSlots(); return;
       }
       toast(bk.id ? `Запись перенесена: ${label}` : `Вы записаны: ${label}`);
@@ -652,7 +652,8 @@
     const del = e.target.closest('[data-dipl-del]');
     if (del) {
       const x = MYDIPL[+del.dataset.diplDel]; if (!x) return;
-      if (!confirm(`Удалить «${x.title}»?${x.status === 'approved' ? ' Он пропадёт с вашей страницы.' : ''}`)) return;
+      const T = window.HK_T || String;
+      if (!confirm(T('Удалить этот документ?') + (x.status === 'approved' ? ' ' + T('Он пропадёт с вашей страницы.') : ''))) return;
       const r = await fetch(x.url, { method: 'DELETE', credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } }).catch(() => null);
       toast(r && r.ok ? 'Удалено' : 'Не удалось удалить'); return loadDiplomas();
     }

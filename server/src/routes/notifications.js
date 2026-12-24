@@ -104,7 +104,7 @@ export async function inboxItems(db, owner, perms, staff = owner) {
   const items = [];
   const add = (n, title, page, sub) => { if (n) items.push({ key: sub || page, n, title, page, sub: sub || null }); };
   if (can('verify_review')) {
-    add(await one(`SELECT count(*)::int n FROM registration_requests WHERE status = 'pending'`), 'Новые регистрации врачей и медцентров', 'moderation', 'registrations');
+    add(await one(`SELECT count(*)::int n FROM registration_requests WHERE status = 'pending'`), 'Новые регистрации врачей', 'moderation', 'registrations');
     add(await one(`SELECT count(*)::int n FROM profile_change_requests WHERE status = 'pending'`), 'Изменения данных и фото на проверку', 'moderation', 'changes');
     add(await one(`SELECT count(*)::int n FROM profiles WHERE verify_status = 'requested'`), 'Заявки на верификацию', 'moderation', 'profiles');
     add(await one(`SELECT count(*)::int n FROM clinic_links WHERE status = 'moderation'`), 'Место работы врачей на проверку', 'moderation', 'workplaces');
@@ -145,7 +145,7 @@ export function appPushKinds(role) {
 
 // Виды push о заявках: ключ, подпись, право (null — только владелец).
 const INBOX_KINDS = [
-  ['registrations', 'Регистрации врачей и медцентров', 'verify_review'], ['changes', 'Изменения данных и фото', 'verify_review'],
+  ['registrations', 'Регистрации врачей', 'verify_review'], ['changes', 'Изменения данных и фото', 'verify_review'],
   ['diplomas', 'Дипломы', 'verify_review'], ['profiles', 'Заявки на верификацию', 'verify_review'], ['workplaces', 'Место работы врачей', 'verify_review'],
   ['reviews', 'Отзывы', 'moderate'], ['market', 'Товары маркетплейса', 'moderate'], ['complaints', 'Жалобы', 'complaints'],
   ['licenses', 'Лицензии и документы', 'licenses'], ['clinics', 'Ключи сотрудников медцентров', 'staff'], ['confirm', 'Подтверждение медцентров', 'staff'], ['security', 'Восстановление доступа', null], ['deletion', 'Удаление аккаунтов', null],

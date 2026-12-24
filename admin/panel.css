@@ -1425,3 +1425,16 @@ html.panel-photo main > :is(.page-note, .muted) { color:rgba(255,255,255,.82); t
 html.panel-photo .tabsub.pages .chip:not(.on) { color:rgba(255,255,255,.9); }
 html.panel-photo .tabsub.pages .chip { text-shadow:0 0 2px #000, 0 0 5px rgba(0,0,0,.95), 0 0 12px rgba(0,0,0,.9); }
 html.panel-photo main > input { background:rgba(6,6,8,.6) !important; }
+/* Тексты не обрезаются: подписи в списках в две строки, имя в записи отдельно от длинного статуса, воздух после описания блока */
+html:not(#_x1):not(#_x2) .row-card .rc-text small { white-space:normal; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
+html:not(#_x1):not(#_x2) .card.rec .row.sp { flex-wrap:wrap; gap:8px; }
+html:not(#_x1):not(#_x2) .card.rec .rc-text { flex:1 1 58%; }
+html:not(#_x1):not(#_x2) .card.rec .row:not(.sp):not(.two) { margin-top:10px; }
+html:not(#_x1):not(#_x2) .card.blk > .blk-desc + :not(.acts) { margin-top:12px; }
+html:not(#_x1):not(#_x2) .statusbox { min-width:0; overflow-wrap:anywhere; }
+/* Заголовок страницы и имена в две строки вместо многоточия; длинное слово уменьшает fitTitle() */
+html:not(#_x1):not(#_x2) header.top h1 { white-space:normal; line-height:1.15; }
+html:not(#_x1):not(#_x2) .card .row.sp > .row h2 { white-space:normal; }
+html:not(#_x1):not(#_x2) .acc-t b { white-space:normal; overflow:visible; overflow-wrap:anywhere; }
+html:not(#_x1):not(#_x2) .card .row.sp > div:first-child { min-width:0; }
+html:not(#_x1):not(#_x2):is(:lang(hy), :lang(en)) .card .row.sp > div:first-child h2 { white-space:normal; }
