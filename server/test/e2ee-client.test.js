@@ -242,3 +242,59 @@ test('не открытые сообщения: только свои и тол�
   assert.deepEqual((await x.post('/api/app/e2ee/unread', { ids: [m] })).json, []);
   assert.equal((await new Client(app).get('/api/app/e2ee/unread?device=' + dev)).status, 401);
 });
+
+/** Запросы телефона name идут через fn(method, url): 'fail' обрывает запрос. */
+const wire = (name, fn) => { const { c } = U[name], req = c.req; c.req = function (m, url, ...a) { if (fn(m, url) === 'fail') throw new TypeError('fetch failed'); return req.call(this, m, url, ...a); }; return () => { c.req = req; }; };
+const own = async (e) => (await e.myDevices()).find((d) => d.current).id;
+
+test('перенос переписки: связь пропала посередине, загрузка продолжилась сама, «открыта» только когда всё на месте', async () => {
+  const old = U.D.e, ids = []; for (let i = 0; i < 3; i++) ids.push(await post('P', 'D', 'обрыв ' + i));
+  await old.gather();
+  let cut = 2; const back = wire('D', (m, url) => /\/part\/0$/.test(url) && m === 'GET' && cut-- > 0 ? 'fail' : null);
+  const e = await phone('D', undefined, 'restore'), L = await e.requestLink(), seen = [];
+  L.on = (n) => seen.push(n.off ? 'нет связи' : `${n.n}/${n.all}`);
+  const [l] = await old.pendingLinks(); await old.approveLink(l);
+  assert.equal(await L.done, true); back();
+  assert.ok(seen.includes('нет связи')); assert.equal(seen.at(-1), '1/1');
+  for (const i of [0, 1, 2]) assert.equal((await e.cached(ids[i])).p.body, 'обрыв ' + i);
+  assert.equal(await e.resumeLink(), null, 'продолжать больше нечего');
+  await U.D.e.revokeDevice(await own(e));
+});
+
+test('перенос переписки: приложение закрыли посередине, после запуска он продолжается; новое письмо за это время не теряется', async () => {
+  const old = U.D.e, mid = await post('P', 'D', 'до закрытия'); await old.gather();
+  const back = wire('D', (m, url) => (m === 'GET' && /\/part\//.test(url) ? 'fail' : null));
+  const e = await phone('D', undefined, 'restore'), L = await e.requestLink(); let done = false; L.done.then(() => { done = true; });
+  const [l] = await old.pendingLinks(); await old.approveLink(l);
+  for (let i = 0; i < 40 && L.now.all === null; i++) await new Promise((r) => setTimeout(r, 200));
+  for (let i = 0; i < 40 && e.state() !== 'ready'; i++) await new Promise((r) => setTimeout(r, 100));
+  assert.equal(e.state(), 'ready'); assert.equal(done, false, 'переписка ещё не перенесена'); assert.equal(await e.cached(mid), null);
+  const fresh = await post('P', 'D', 'пока загружалось');
+  await db.query(`UPDATE e2ee_links SET created_at = now() - interval '3 hours' WHERE box IS NOT NULL`);   // после ответа переписка ждёт сутки
+  const again = await phone('D', e.disk); back();
+  const R = await again.resumeLink(); assert.equal(await R.done, true);
+  assert.equal((await again.cached(mid)).p.body, 'до закрытия');
+  await again.gather(); assert.equal((await again.cached(fresh)).p.body, 'пока загружалось');
+  await old.revokeDevice(await own(again));
+});
+
+test('перенос сорвался раньше: подключённое устройство просит переписку ещё раз; истёкший перенос назван честно', async () => {
+  const old = U.D.e, mid = await post('P', 'D', 'потерялось'); await old.gather();
+  const e = await join('D', old); assert.ok(await e.cached(mid));
+  e.disk.idb.stores.msgs.m.clear(); const bare = await phone('D', e.disk); assert.equal(await bare.cached(mid), null);
+  let L = await bare.requestLink(); assert.equal((await bare.pendingLinks()).length, 0, 'само себе не отвечает');
+  let [l] = await old.pendingLinks(); await old.approveLink(l); await db.query(`UPDATE e2ee_links SET created_at = now() - interval '25 hours'`);
+  await assert.rejects(L.done, (x) => ['link_lost', 'declined'].includes(x.code)); assert.equal(bare.state(), 'ready');
+  L = await bare.requestLink(); [l] = await old.pendingLinks(); await old.approveLink(l); assert.equal(await L.done, true);
+  assert.equal((await bare.cached(mid)).p.body, 'потерялось');
+  await old.revokeDevice(await own(bare));
+});
+
+test('код восстановления ещё раз на подключённом устройстве возвращает переписку', async () => {
+  const mid = await post('P', 'D', 'по коду ещё раз'); await U.D.e.gather(); const c = await U.D.e.makeBackup();
+  for (let i = 0; i < 40 && !(await db.query('SELECT 1 FROM e2ee_history WHERE message_id = $1', [mid])).rowCount; i++) await new Promise((r) => setTimeout(r, 250));
+  const e = await phone('D', undefined, 'restore'); await e.restoreWithCode(c);
+  const back = wire('D', (m, url) => (/\/history/.test(url) ? 'fail' : null)); assert.equal(await e.histFetch(chat), 0); back();
+  const again = await phone('D', e.disk); await again.restoreWithCode(c); assert.ok(await again.histFetch(chat) > 0);
+  assert.equal((await again.cached(mid)).p.body, 'по коду ещё раз');
+});

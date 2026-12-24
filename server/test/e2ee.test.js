@@ -164,6 +164,7 @@ test('резервная копия истории: только при созд
   const k = (await P.get('/api/app/e2ee/me')).json.key;
   await P.put('/api/app/e2ee/backup', { encPub: k.encPub, backup: 'B'.repeat(100) });
   assert.equal((await P.put('/api/app/e2ee/history', { items: [{ m: m.id, b: 'H'.repeat(40) }] })).json.saved, 1);
+  assert.equal((await P.put('/api/app/e2ee/history', { items: [{ m: m.id, b: 'H'.repeat(40) }, { m: m.id, b: 'H'.repeat(40) }] })).json.saved, 1, 'повтор в одной порции не ломает сохранение');
   assert.deepEqual((await P.get(`/api/app/e2ee/history?chat=${cid}`)).json, [{ m: m.id, b: 'H'.repeat(40) }]);
   await X.put('/api/app/e2ee/key', { encPub: K('x'), sigPub: K('y') });
   await X.put('/api/app/e2ee/backup', { encPub: K('x'), backup: 'B'.repeat(100) });

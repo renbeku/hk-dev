@@ -42,31 +42,47 @@ export async function showAsks(el, alive) {
 /** Состояние ключа: ready, restore, unsupported, error, off. */
 export const ready = () => (E2 ? E2.init() : Promise.resolve('unsupported'));
 
-/** owner: вошёл владелец медцентра, ему доступен новый ключ. */
-export function restoreDialog(done, owner = false) {
-  const k = E2.server() || {};
-  let link = null;
-  const ok = (close) => { link = null; close(); toast(tr('Переписка открыта на этом компьютере')); done?.(); };
-  const ask = html`<button type="button" class="btn ${k.hasBackup ? '' : 'primary'}" data-k="link">Запросить с другого компьютера</button>`;
-  dialog(tr('Открыть переписку'), html`<p class="muted">Переписка зашифрована ключом, который хранится только на ваших устройствах.</p>
-    <h3>С другого компьютера</h3><p class="muted">Откройте кабинет на компьютере медцентра, где переписка уже видна. Там вверху появится запрос с кодом.</p><div id="lk">${ask}</div>
+/** Перенос переписки с прежнего компьютера: до ответа, во время загрузки и при обрыве связи. Окно можно закрыть, загрузка продолжится. */
+let link = null, onMoved = null;
+function linkDraw() {
+  const box = document.getElementById('lk'), j = link; if (!box || !j) return;
+  const { n, all, off } = j.now;
+  draw(box, all === null ? html`<p>На другом компьютере вверху появится запрос. Проверьте, что там такой же код, и нажмите «Открыть»:</p><div class="code">${j.code}</div><p class="muted">${j.late ? tr('Прежний компьютер пока не отвечает. Откройте на нём кабинет и проверьте интернет.') : tr('Ждём подтверждения…')}</p>`
+    : html`<p>Загружаем переписку</p><div class="code">${n} / ${all}</div><p class="muted">${off ? tr('Нет связи. Загрузка продолжится сама, когда связь появится.') : tr('Это окно можно закрыть, загрузка продолжится.')}</p>`);
+}
+function linkFollow(j) {
+  if (link === j) return;
+  link = j; j.on = linkDraw; linkDraw();
+  setTimeout(() => { if (link === j && j.now.all === null) { j.late = true; linkDraw(); } }, 30e3);
+  j.done.then(() => { const f = onMoved; if (link === j) link = null; toast(tr('Переписка открыта на этом компьютере')); if (document.getElementById('lk')) $('#dlg').close(); if (f) f(); else dispatchEvent(new Event('hk-moved')); })
+    .catch((e) => {
+      if (link !== j) return; link = null;
+      const t = e.code === 'declined' || e.code === 'timeout' ? errText(e) : tr('Перенос прервался. Откройте кабинет на прежнем компьютере и запросите переписку ещё раз.'), box = document.getElementById('lk');
+      if (box) draw(box, html`<p class="error">${t}</p><button type="button" class="btn" data-k="link">Запросить с другого компьютера</button>`); else if (j.now.all !== null) toast(t);
+      if (j.now.all !== null) dispatchEvent(new Event('hk-moved'));
+    });
+}
+/** После запуска: перенос, который прервали, продолжается сам. */
+export const linkResume = () => E2?.resumeLink().then((j) => { if (j) linkFollow(j); }).catch(() => {});
+
+/** owner: вошёл владелец медцентра, ему доступен новый ключ. again: переписка уже открыта, но часть прежних сообщений сюда не попала. */
+export function restoreDialog(done, owner = false, again = false) {
+  const k = E2.server() || {}; onMoved = done;
+  dialog(again ? tr('Вернуть переписку') : tr('Открыть переписку'), html`<p class="muted">${again ? tr('Загрузите прежние сообщения с другого компьютера или по коду восстановления.') : tr('Переписка зашифрована ключом, который хранится только на ваших устройствах.')}</p>
+    <h3>С другого компьютера</h3><p class="muted">Откройте кабинет на компьютере медцентра, где переписка уже видна. Там вверху появится запрос с кодом.</p><div id="lk"><button type="button" class="btn ${k.hasBackup ? '' : 'primary'}" data-k="link">Запросить с другого компьютера</button></div>
     ${k.hasBackup && html`<h3>Код восстановления</h3><label>Код<input name="code" autocomplete="off" spellcheck="false" placeholder="XXXX XXXX XXXX XXXX XXXX XXXX"></label><p class="error" role="alert"></p><button type="button" class="btn primary" data-k="code">Открыть переписку</button>`}
-    <p class="muted small">Если нет ни такого компьютера, ни кода восстановления, прежнюю переписку открыть нельзя.</p>${owner ? html`<button type="button" class="link" data-k="reset">Создать новый ключ</button>` : html`<p class="muted small">Начать новую может владелец медцентра.</p>`}`, {
-    onClose: () => link?.cancel(),
+    ${!again && html`<p class="muted small">Если нет ни такого компьютера, ни кода восстановления, прежнюю переписку открыть нельзя.</p>${owner ? html`<button type="button" class="link" data-k="reset">Создать новый ключ</button>` : html`<p class="muted small">Начать новую может владелец медцентра.</p>`}`}`, {
+    onClose: () => { if (link && link.now.all === null) { link.cancel(); link = null; } onMoved = null; },
     onClick: (b, close, d) => run(b, async () => {
       if (b.dataset.k === 'reset') return resetDialog(done);
       if (b.dataset.k === 'code') {
-        try { await E2.restoreWithCode($('[name=code]', d).value); ok(close); }
+        try { await E2.restoreWithCode($('[name=code]', d).value); close(); toast(tr('Переписка открыта на этом компьютере')); done?.(); }
         catch (e) { $('.error', d).textContent = e.code === 'bad_code' ? tr('Код не подходит. Проверьте его') : e.code === 'key_changed' ? tr('Этот код от прежнего ключа') : errText(e); }
       }
-      if (b.dataset.k === 'link') {
-        const L = link = await E2.requestLink(), box = $('#lk', d);
-        if (!d.open || !box) return L.cancel();
-        draw(box, html`<p>На другом компьютере вверху появится запрос. Проверьте, что там такой же код, и нажмите «Открыть»:</p><div class="code">${L.code}</div><p class="muted">Ждём подтверждения…</p>`);
-        L.done.then(() => { if (link === L) ok(close); }).catch((e) => { if (link !== L) return; link = null; draw(box, html`<p class="error">${errText(e)}</p>${ask}`); });
-      }
+      if (b.dataset.k === 'link') { const j = await E2.requestLink(); if (!d.open || !$('#lk', d)) return j.cancel(); linkFollow(j); }
     }),
   });
+  if (link) linkDraw();
 }
 
 /** Крайний случай: ни открытого компьютера, ни кода восстановления. Право и подтверждение по Passkey проверяет сервер. */

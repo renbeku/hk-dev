@@ -219,6 +219,6 @@ export default async function (el, { me, arg, alive, refreshCounts }) {
     try { if (cur?.loaded) await fetchMsgs(turn); if (++n % 4 === 0) await loadList(); } catch {} finally { busy = false; }
   };
   const t = setInterval(tick, 4000), onFocus = () => { if (cur?.unread) markRead(cur); };
-  addEventListener('focus', onFocus);
-  return () => { clearInterval(t); removeEventListener('focus', onFocus); };
+  addEventListener('focus', onFocus); addEventListener('hk-moved', afterKey);
+  return () => { clearInterval(t); removeEventListener('focus', onFocus); removeEventListener('hk-moved', afterKey); };
 }

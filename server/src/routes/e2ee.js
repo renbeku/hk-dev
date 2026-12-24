@@ -8,8 +8,11 @@ import { needStepup } from '../clinic.js';
 const uuid = { type: 'string', format: 'uuid' };
 const B64 = '^[A-Za-z0-9+/=_-]+$';
 const pubKey = { type: 'string', minLength: 40, maxLength: 200, pattern: B64 };
-const LINK_TTL = "interval '15 minutes'";
+// Запрос ждёт ответа 15 минут. После ответа переписка ждёт сутки: связь могла пропасть, пока новое устройство её забирает.
+const LINK_TTL = "CASE WHEN box IS NULL THEN interval '15 minutes' ELSE interval '24 hours' END";
 const UNREAD_MAX = 5000;
+/** Запросы и зашифрованные части переписки, которые никто не забрал. */
+export const purgeLinks = (db) => db.query(`DELETE FROM e2ee_links WHERE created_at < now() - ${LINK_TTL}`);
 
 // Устройство одной строкой по User-Agent: показывается на подключённом телефоне в вопросе «Открыть переписку на новом устройстве?».
 const device = (ua = '') => {
@@ -205,7 +208,7 @@ export default async function (app) {
     preHandler: auth(), schema: { params: { type: 'object', properties: { id: uuid } },
       body: { type: 'object', required: ['box'], additionalProperties: false, properties: { box: { type: 'string', minLength: 40, maxLength: 8000 }, parts: { type: 'integer', minimum: 0, maximum: 2000 } } } },
   }, async (req) => {
-    const r = await db.query(`UPDATE e2ee_links SET box = $3, parts = $4 WHERE id = $1 AND user_id = $2 AND box IS NULL AND created_at > now() - ${LINK_TTL}`, [req.params.id, req.auth.user.id, req.body.box, req.body.parts ?? 0]);
+    const r = await db.query(`UPDATE e2ee_links SET box = $3, parts = $4, created_at = now() WHERE id = $1 AND user_id = $2 AND box IS NULL AND created_at > now() - ${LINK_TTL}`, [req.params.id, req.auth.user.id, req.body.box, req.body.parts ?? 0]);
     if (!r.rowCount) throw new HttpError(404, 'not_found');
     return { ok: true };
   });
@@ -229,6 +232,7 @@ export default async function (app) {
   }, async (req) => {
     const l = await linkMine(req.params.id, req.auth.user.id);
     if (!l || l.box) throw new HttpError(404, 'not_found');
+    await db.query('UPDATE e2ee_links SET created_at = now() WHERE id = $1', [req.params.id]);   // большая переписка по медленной связи передаётся дольше 15 минут
     await db.query('INSERT INTO e2ee_transfer(link_id, seq, blob) VALUES($1,$2,$3) ON CONFLICT (link_id, seq) DO UPDATE SET blob = EXCLUDED.blob', [req.params.id, req.params.seq, req.body.blob]);
     return { ok: true };
   });
@@ -379,7 +383,7 @@ export default async function (app) {
     const me = req.auth.user.id;
     if (!(await db.query('SELECT 1 FROM e2ee_keys WHERE user_id = $1 AND backup IS NOT NULL', [me])).rowCount) throw new HttpError(409, 'no_backup');
     const r = await db.query(`INSERT INTO e2ee_history(user_id, message_id, blob)
-        SELECT $1, m.id, x.b FROM jsonb_to_recordset($2::jsonb) AS x(m uuid, b text)
+        SELECT DISTINCT ON (m.id) $1::uuid, m.id, x.b FROM jsonb_to_recordset($2::jsonb) AS x(m uuid, b text)
           JOIN chat_messages m ON m.id = x.m JOIN chats c ON c.id = m.chat_id AND $1 IN (c.starter_id, c.pro_id)
       ON CONFLICT (user_id, message_id) DO UPDATE SET blob = EXCLUDED.blob`, [me, JSON.stringify(req.body.items)]);
     return { saved: r.rowCount };

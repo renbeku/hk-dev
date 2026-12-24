@@ -484,42 +484,86 @@
     return linkCodes.get(k);
   };
   const myLinks = new Set();
-  // Новое устройство: попросить ключ. Возвращает { code, done: Promise, cancel }.
+  /* Новое устройство просит переписку у прежнего. Запрос вместе с временным ключом лежит на устройстве (link), пока всё не перенесено:
+     пропала связь или закрыли приложение, и перенос продолжится с того же места (resumeLink). Подключённое устройство может попросить
+     переписку ещё раз тем же путём: ключ у него уже есть, приходят только недостающие сообщения.
+     Задание: { code, done, cancel, now: { n, all, off }, on }. all === null: прежнее устройство ещё не ответило, off: нет связи. */
+  const linkKeyName = () => at() + '|link';
+  let linkJob = null;
+  const pause = ms => new Promise(r => setTimeout(r, ms));
   async function requestLink() {
-    const tmp = await S.generateKey(EC, true, ['deriveBits']);
+    if (linkJob) await linkJob.cancel();
+    const own = at(), tmp = await S.generateKey(EC, true, ['deriveBits']);
     const pub = b64(await S.exportKey('raw', tmp.publicKey));
     const { id } = await api('POST', '/app/e2ee/link', { pub });
-    myLinks.add(id);
+    const L = { id, pub, priv: await S.exportKey('jwk', tmp.privateKey), at: Date.now(), n: 0 };
+    await tx('keys', 'readwrite', st => { st.put(L, own + '|link'); });
+    return startLink(L, own);
+  }
+  // После запуска: продолжить прерванный перенос. null: продолжать нечего.
+  async function resumeLink() {
+    if (linkJob) return linkJob;
+    if (!box || !['ready', 'restore'].includes(state)) return null;
+    const own = at(), L = await keyGet(linkKeyName());
+    return linkJob || (L && box === own ? startLink(L, own) : null);
+  }
+  async function startLink(L, own) {
+    myLinks.add(L.id);
     let stop = false;
-    const done = (async () => {
-      const until = Date.now() + 15 * 60e3;
-      while (!stop && Date.now() < until) {
-        await new Promise(r => setTimeout(r, 3000));
-        let r; try { r = await api('GET', '/app/e2ee/link/' + id); } catch (e) { if (e.status === 404) throw Object.assign(new Error('declined'), { code: 'declined' }); continue; }
-        if (!r.box) continue;
-        const box = JSON.parse(r.box), lk = await linkKey(tmp.privateKey, box.e, 'decrypt');
-        const rec = JSON.parse(td.decode(await S.decrypt({ name: 'AES-GCM', iv: unb64(box.iv) }, lk, unb64(box.ct))));
-        await finishRestore(rec);
-        // переписка со старого устройства (её уже не расшифровать с сервера: ключи сообщений одноразовые)
-        for (let i = 0; i < (r.parts || 0); i++) {
-          try {
-            const { blob } = await api('GET', `/app/e2ee/link/${id}/part/${i}`), raw = unb64(blob);
-            const list = JSON.parse(td.decode(await S.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12), additionalData: te.encode('hk-part|' + i) }, lk, raw.slice(12))));
-            for (const x of list) await keep(x.i, x.s, x.p, true, x.f || null);
-          } catch {}
-        }
-        mcache.clear(); api('DELETE', '/app/e2ee/link/' + id).catch(() => {});
-        return true;
+    const url = '/app/e2ee/link/' + L.id, here = () => { if (stop || box !== own) throw err('cancelled'); };
+    const job = { code: '', now: { n: L.n, all: L.all == null ? null : L.all, off: false }, on: null };
+    const show = v => { Object.assign(job.now, v); if (job.on) try { job.on(job.now); } catch {} };
+    const drop = () => tx('keys', 'readwrite', st => { st.delete(own + '|link'); });
+    // Пропала связь или сервер занят: ждать и пробовать снова. Остальные ошибки решает вызвавший.
+    const keepTrying = async (fn, ms) => {
+      for (let i = 0; ; i++) {
+        here();
+        try { const r = await slow(fn(), ms); if (job.now.off) show({ off: false }); return r; }
+        catch (e) { if (!(e.net || e.code === 'timeout' || e.status === 429 || e.status >= 500)) throw e; if (i > 0) show({ off: true }); }
+        await pause(Math.min(1000 * 2 ** i, 15000));
       }
-      throw Object.assign(new Error('timeout'), { code: stop ? 'cancelled' : 'timeout' });
-    })();
-    return { code: await linkCode(pub), done, cancel: () => { stop = true; api('DELETE', '/app/e2ee/link/' + id).catch(() => {}); } };
+    };
+    const run = async () => {
+      const tmp = await S.importKey('jwk', L.priv, EC, false, ['deriveBits']);
+      let r;
+      while (!(r = await keepTrying(() => api('GET', url))).box) await pause(3000);
+      here();
+      const box1 = JSON.parse(r.box), lk = await linkKey(tmp, box1.e, 'decrypt');
+      const rec = JSON.parse(td.decode(await S.decrypt({ name: 'AES-GCM', iv: unb64(box1.iv) }, lk, unb64(box1.ct))));
+      L.all = r.parts || 0; await keyPut(own + '|link', L); show({ n: L.n, all: L.all });
+      // Сначала ключ: с этой минуты новые сообщения шифруют и для этого устройства. Открытой переписка считается, когда перенесено всё.
+      if (state !== 'ready') await keepTrying(() => finishRestore(rec), 120e3);
+      else if (rec.encPub === K.rec.encPub && rec.hk && !K.rec.hk) await adopt({ ...K.rec, hk: rec.hk, hks: rec.hks });
+      // переписка со старого устройства (её уже не расшифровать с сервера: ключи сообщений одноразовые)
+      while (L.n < L.all) {
+        const i = L.n, raw = unb64((await keepTrying(() => api('GET', `${url}/part/${i}`), 120e3)).blob); here();
+        const list = JSON.parse(td.decode(await S.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12), additionalData: te.encode('hk-part|' + i) }, lk, raw.slice(12))));
+        for (const x of list) { here(); if (!(await tx('msgs', 'readonly', st => st.get(own + '|' + x.i)))) await keep(x.i, x.s, x.p, true, x.f || null); }
+        mcache.clear(); L.n = i + 1; await keyPut(own + '|link', L); show({ n: L.n });
+      }
+      await drop(); api('DELETE', url).catch(() => {});
+      return true;
+    };
+    job.done = run().catch(async e => {
+      if (e.status === 404) {
+        // Перенос закончило другое окно этого же браузера.
+        if (box === own && !(await keyGet(own + '|link'))) { if (state !== 'ready') { initP = null; await init(true); } if (state === 'ready') { mcache.clear(); return true; } }
+        await drop(); throw err(L.all != null ? 'link_lost' : Date.now() - L.at > 14 * 60e3 ? 'timeout' : 'declined');
+      }
+      if (e.code === 'key_changed') await drop();
+      throw e.code ? e : err('link_lost');
+    }).finally(() => { if (linkJob === job) linkJob = null; });
+    job.done.catch(() => {});   // окно могли закрыть, не дождавшись
+    job.cancel = async () => { stop = true; if (linkJob === job) linkJob = null; await drop().catch(() => {}); api('DELETE', url).catch(() => {}); };
+    linkJob = job;
+    job.code = await linkCode(L.pub);
+    return job;
   }
   // Подключённое устройство: запросы новых устройств (кроме своих).
   async function pendingLinks() {
     if (state !== 'ready') return [];
-    const list = await api('GET', '/app/e2ee/link');
-    return Promise.all(list.filter(l => !myLinks.has(l.id)).map(async l => ({ ...l, code: await linkCode(l.pub) })));
+    const list = await api('GET', '/app/e2ee/link'), own = list.length ? await keyGet(linkKeyName()) : null;   // own: запрос другого окна этого же браузера
+    return Promise.all(list.filter(l => !myLinks.has(l.id) && !(own && own.id === l.id)).map(async l => ({ ...l, code: await linkCode(l.pub) })));
   }
   async function approveLink(l) {
     await syncKey(); if (state !== 'ready') throw err('e2ee_restore');
@@ -908,7 +952,7 @@
     return gathering.finally(() => steps.delete(step));
   }
   // Медленный интернет не должен держать человека у экрана: 20 секунд на запрос, две минуты на всё.
-  const slow = p => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(err('timeout')), 20e3); })]).finally(() => clearTimeout(t)); };
+  const slow = (p, ms = 20e3) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(err('timeout')), ms); })]).finally(() => clearTimeout(t)); };
   async function gatherNow(step) {
     const res = { failed: 0, pending: 0 };
     if (state !== 'ready') return res;
@@ -951,7 +995,8 @@
   let hq = [], hT = 0;
   function histQueue(id, sid, p, f) {
     if (!backupOn()) return;
-    hq.push([id, sid, p, f]); clearTimeout(hT); hT = setTimeout(histFlush, 2500);
+    if (!hq.some(x => x[0] === id)) hq.push([id, sid, p, f]);   // открыли и тут же создали код: сообщение приходит дважды
+    clearTimeout(hT); hT = setTimeout(histFlush, 2500);
   }
   async function histFlush() {
     const items = hq.splice(0, 100); if (!items.length) return;
@@ -1009,7 +1054,7 @@
   window.HKE2EE = {
     init, state: () => state, me: () => me, server: () => srv, on: f => { listeners.add(f); return () => listeners.delete(f); },
     peerKey, peerReady, trustPeer, seal, open, encFile, fileURL, fileReady, fileSet, safetyCode, sealDoc, docMeta, openDoc,
-    makeBackup, restoreWithCode, resetKey, requestLink, pendingLinks, approveLink, declineLink, gather, outbox,
+    makeBackup, restoreWithCode, resetKey, requestLink, pendingLinks, approveLink, declineLink, gather, resumeLink, linkNow: () => linkJob && linkJob.now, outbox,
     encrypt, keep, cached: recGet, histFetch, rotateIfDue, takeLostBackup, myDevices, revokeDevice, deviceFull: () => full && state === 'ready', deviceId: () => DEV && DEV.id,
   };
 })();
