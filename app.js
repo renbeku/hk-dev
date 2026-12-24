@@ -746,8 +746,12 @@ const SAVED = (() => {
   function sync(force) { const p = (busy || Promise.resolve()).then(() => send(force)).finally(() => { if (busy === p) busy = null; }); return busy = p; }
   /* вызывается после каждого изменения CART и FAVP: сравнивает с прошлым состоянием и ставит разницу в очередь */
   function save() {
-    let n = 0; const mark = (id, t) => { if (ID.test(id)) { todo[id] = { ...todo[id], ...t }; n++; } };
-    for (const id of new Set([...CART.keys(), ...cart0.keys()])) if (CART.get(id) !== cart0.get(id)) mark(id, { qty: CART.get(id) || 0 });
+    let n = 0; const mark = (id, t) => { if (ID.test(id)) { const x = { ...todo[id], ...t }; if (!x.qty) delete x.price; todo[id] = x; n++; } };
+    for (const id of new Set([...CART.keys(), ...cart0.keys()])) if (CART.get(id) !== cart0.get(id)) {
+      const qty = CART.get(id) || 0, p = qty && pById(id);   // вместе с количеством идёт цена, которую человек видел
+      if (p) prices[id] = p.price;
+      mark(id, p ? { qty, price: p.price } : { qty });
+    }
     for (const id of new Set([...FAVP, ...fav0])) if (FAVP.has(id) !== fav0.has(id)) mark(id, { fav: FAVP.has(id) });
     if (!n) return;
     cart0 = new Map(CART); fav0 = new Set(FAVP); write();
@@ -766,22 +770,32 @@ const SAVED = (() => {
     try { if (all()[id]) ['hk_cart', 'hk_favp'].forEach(k => localStorage.removeItem(k)); } catch (_) {}
     sync(true);
   }
-  /* выход: досылаем изменения и стираем копию. Без сети на устройстве остаются только неотправленные изменения, до следующего входа в этот аккаунт. */
-  async function out() {
-    const me = uid; if (!me) return;
-    if (pending()) await Promise.race([sync(), new Promise(r => setTimeout(r, 4000))]);
-    const a = all(), x = a[me];
-    if (x && ((x.old || []).length || Object.keys(x.todo || {}).length)) a[me] = { todo: x.todo, old: x.old }; else delete a[me];
-    put(a);
-    if (uid !== me) return;
-    const was = snap(); uid = null; clearTimeout(timer); todo = {}; old = []; prices = {}; fill([], []); paint(was);
+  /* выход: копия на устройстве стирается сразу, несохранённые изменения уходят вместе с запросом выхода: post(изменения) → удалось ли.
+     Не удалось: на устройстве остаются только они, до следующего входа в этот аккаунт. */
+  function out(post) {
+    const me = uid, bodies = [];
+    if (me) {
+      const q = { todo, old }, ids = Object.keys(todo).slice(0, 200);
+      if (old.length) bodies.push({ merge: true, items: old.slice(0, 200) });
+      if (ids.length) bodies.push({ items: ids.map(id => ({ id, ...todo[id] })) });
+      const a = all(); if (pending()) a[me] = q; else delete a[me]; put(a);
+      const was = snap(); uid = null; clearTimeout(timer); todo = {}; old = []; prices = {}; fill([], []); paint(was);
+    }
+    if (!post) return;
+    const gone = Promise.resolve(post(bodies)).then(ok => {
+      const a = all(), x = a[me]; if (!ok || !x || !bodies.length) return;
+      if (uid === me) { const q = { todo, old }; bodies.forEach(b => sent(q, b)); old = q.old; write(); return; }   // уже вошли снова
+      bodies.forEach(b => sent(x, b)); if (x.old.length || Object.keys(x.todo).length) a[me] = x; else delete a[me]; put(a);
+    }).catch(() => {});
+    /* следующий вход отправляет свои изменения после этого запроса, чтобы старые не легли поверх новых */
+    busy = Promise.race([Promise.allSettled([busy, gone]), new Promise(r => setTimeout(r, 8000))]);
   }
   addEventListener('hk-role', () => bind(window.HK_UID));
   addEventListener('online', () => sync());
   addEventListener('screen', e => { if (e.detail === 'market') sync(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden ? pending() : pending() || current === 'market') sync(); });
   addEventListener('storage', e => { if (e.key === KEY && uid) { const was = snap(); load(uid); paint(was); } });   // приложение открыто в двух вкладках
-  return { save, sync, out, was: id => prices[id] };
+  return { save, sync, out, was: id => prices[id], saw: list => list.forEach(([id, n]) => { prices[id] = n; }) };
 })();
 window.hkMarketOut = SAVED.out;
 function cartSync() {
@@ -824,21 +838,27 @@ function renderMarket() {
     : `<div class="empty glass"><b>В категории «${activeCat}» пока нет товаров</b><small>Выберите другую категорию в фильтрах</small></div>`);
   cartSync(); favSync();
 }
-/* Загрузка витрины: при запуске, при открытии маркетплейса и раз в несколько минут. */
-let marketAt = 0;
-async function loadMarket(force) {
-  if (!force && Date.now() - marketAt < 60000) return;
-  marketAt = Date.now();
+/* Загрузка витрины: при запуске, при открытии маркетплейса и раз в несколько минут. После неудачи повторить можно сразу.
+   hk-market приходит и при удаче, и при неудаче: открытая корзина перерисовывается сама. */
+let marketAt = 0, marketBusy = null;
+function loadMarket(force) {
+  if (marketBusy || (!force && Date.now() - marketAt < 60000)) return marketBusy ? (force ? marketBusy.then(() => loadMarket(true)) : marketBusy) : Promise.resolve();
+  window.HK_MARKET_BUSY = true;
+  return marketBusy = fetchMarket().finally(() => { marketBusy = null; window.HK_MARKET_BUSY = false; window.dispatchEvent(new Event('hk-market')); });
+}
+async function fetchMarket() {
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), 20000);   // зависший запрос не держит корзину на «Загрузка»
   try {
-    const r = await fetch('/api/public/market', { credentials: 'same-origin' });
+    const r = await fetch('/api/public/market', { credentials: 'same-origin', signal: stop.signal });
     if (!r.ok) return;
     const j = await r.json();
     PRODUCTS = j.products || []; window.HK_MARKET_LOADED = true;
     if (j.categories) cats = ['Все', ...j.categories];
+    marketAt = Date.now();
     renderPromo(); renderMarket();
-    window.dispatchEvent(new Event('hk-market'));
-  } catch (_) {}
+  } catch (_) {} finally { clearTimeout(t); }
 }
+addEventListener('online', () => { if (!window.HK_MARKET_LOADED) loadMarket(); });
 window.hkLoadMarket = loadMarket;
 addEventListener('screen', e => { if (e.detail === 'market') loadMarket(); });
 renderPromo();

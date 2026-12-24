@@ -307,6 +307,8 @@
       ${t.save ? `<p><span>Скидка</span><b class="green">−${rub(t.save)}</b></p>` : ''}
       <p class="ct-total"><span>Итого</span><b>${rub(t.total)}</b></p>
     </div>`;
+  // Витрина ещё грузится или не загрузилась: по hk-market экран перерисуется сам.
+  const marketWait = () => window.HK_MARKET_BUSY ? '<div class="sh-empty"><small>Загрузка…</small></div>' : '<div class="sh-empty"><b>Нет связи с сервером</b><button class="appt-btn glass blue ct-go" data-market-retry>Повторить</button></div>';
   function renderCart() {
     const list = items();
     if (done) {
@@ -322,9 +324,7 @@
     }
     const off = offItems(), gone = goneIds();
     if (!list.length) step = 'cart';
-    if (!window.HK_MARKET_LOADED && CART.size) {
-      $('shTitle').textContent = 'Корзина'; body.innerHTML = '<div class="sh-empty"><b>Нет связи с сервером</b></div>'; return;
-    }
+    if (!window.HK_MARKET_LOADED && CART.size) { $('shTitle').textContent = 'Корзина'; body.innerHTML = marketWait(); return; }
     if (!list.length && !off.length && !gone.length) {
       $('shTitle').textContent = 'Корзина';
       body.innerHTML = `<div class="sh-empty"><b>В корзине пока пусто</b><small>Добавьте товары в маркетплейсе</small>
@@ -381,9 +381,11 @@
         </div>`;
     }
   }
-  function openCart() { step = 'cart'; done = null; open('Корзина', '', 'cart'); renderCart(); SAVED.sync(true); }
+  function openCart() { step = 'cart'; done = null; hkLoadMarket(); open('Корзина', '', 'cart'); renderCart(); SAVED.sync(true); }
   // Список изменился на другом устройстве: обновить открытую корзину, избранное или карточку. Во время оформления не трогаем поля.
-  window.addEventListener('hk-saved', () => { if (mode === 'cart' && step === 'cart' && !done) renderCart(); else if (mode === 'favs') body.innerHTML = favHTML(); else if (mode === 'product' && pdI) $('pdBar').innerHTML = pdBar(pdI); });
+  document.addEventListener('click', e => { if (e.target.closest('#sheet [data-market-retry]')) { hkLoadMarket(); listsPaint(); } });
+  const listsPaint = () => { if (mode === 'cart' && step === 'cart' && !done) renderCart(); else if (mode === 'favs') body.innerHTML = favHTML(); else if (mode === 'product' && pdI) $('pdBar').innerHTML = pdBar(pdI); };
+  window.addEventListener('hk-saved', listsPaint); window.addEventListener('hk-market', listsPaint);
   window.hkOpenCart = openCart;
   $('cartFab').addEventListener('click', openCart);
   document.addEventListener('input', e => {
@@ -416,14 +418,15 @@
     if (act === 'back') { step = 'cart'; renderCart(); return; }
     if (act === 'confirm' && !sending) {
       sending = true; renderCart();
+      const list = items();
       try {
-        const list = items(), r = await mApi('POST', '/app/orders', { items: list.map(({ p, i, q }) => ({ id: i, qty: q, price: p.price })), ship, addr: ship === 'delivery' ? addr.trim() : undefined, comment: comment.trim() || undefined });
+        const r = await mApi('POST', '/app/orders', { items: list.map(({ p, i, q }) => ({ id: i, qty: q, price: p.price })), ship, addr: ship === 'delivery' ? addr.trim() : undefined, comment: comment.trim() || undefined });
         done = r.orders; list.forEach(x => CART.delete(x.i)); comment = ''; step = 'cart'; cartSync();
         try { window.hkHaptic && hkHaptic('success'); } catch (_) {}
         window.dispatchEvent(new Event('hk-orders'));
       } catch (err) {
         toast(orderErr(err));
-        if (err.code === 'price_changed') step = 'cart';   // там видны прежняя и новая цена
+        if (err.code === 'price_changed') { step = 'cart'; SAVED.saw(list.filter(x => !SAVED.was(x.i)).map(x => [x.i, x.p.price])); }   // там видны прежняя и новая цена
         if (['product_unavailable', 'price_changed', 'out_of_stock', 'no_delivery', 'no_pickup'].includes(err.code) && window.hkLoadMarket) await hkLoadMarket(true);
       }
       sending = false; renderCart();
@@ -504,6 +507,7 @@
 
   /* ---------- избранные товары ---------- */
   function favHTML() {
+    if (!window.HK_MARKET_LOADED && FAVP.size) return marketWait();
     const list = [...FAVP].map(pById).filter(Boolean);
     if (!list.length) return `<div class="empty-fav">${icon('heart')}<b>Пока пусто</b><p>Нажимайте на сердечко у товара, чтобы сохранить его здесь</p></div>`;
     return '<div class="fav-list">' + list.map(p => `
@@ -513,7 +517,7 @@
         <button class="p-fav on" data-fav-rm="${p.id}" aria-label="Убрать">${icon('heart')}</button>
       </div>`).join('') + '</div>';
   }
-  document.querySelector('.favs-btn').addEventListener('click', () => { open('Избранное', favHTML(), 'favs'); SAVED.sync(true); });
+  document.querySelector('.favs-btn').addEventListener('click', () => { hkLoadMarket(); open('Избранное', favHTML(), 'favs'); SAVED.sync(true); });
   document.addEventListener('click', e => {
     if (mode !== 'favs' || !e.target.closest('#sheet')) return;
     const rm = e.target.closest('[data-fav-rm]');

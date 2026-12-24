@@ -245,6 +245,35 @@ test('корзина и избранное: в аккаунте, одинако�
   assert.deepEqual((await P.get(url)).json, { cart: [], fav: [] });
 });
 
+test('цена в корзине: та, что видел покупатель; сумму заказа считает сервер', async () => {
+  const { c } = U['Пациент'], url = '/api/app/market/saved';
+  const id = (await db.query(`INSERT INTO products(seller_id, title, category, price, status, published_at) VALUES($1,'Весы','Приборы',16000,'published',now()) RETURNING id`, [U['Врач'].id])).rows[0].id;
+  // витрина на телефоне открыта с прежней ценой 15 000
+  assert.equal((await c.post(url, { items: [{ id, qty: 1, price: 15000 }] })).json.cart[0].price, 15000);
+  assert.equal((await c.post('/api/app/orders', { items: [{ id, qty: 1, price: 15000 }], ship: 'pickup' })).json.error, 'price_changed');
+  assert.equal((await c.get(url)).json.cart[0].price, 15000, 'после отказа прежняя цена видна');
+  assert.equal((await c.post(url, { items: [{ id, qty: 1, price: 1 }] })).json.cart[0].price, 1);
+  assert.equal((await c.post('/api/app/orders', { items: [{ id, qty: 1, price: 16000 }], ship: 'pickup' })).json.orders[0].total, 16000);
+  assert.equal((await c.post(url, { items: [{ id, qty: 1, price: 0 }] })).status, 400);
+});
+
+test('выход: закрывает только свой сеанс, изменения корзины и отвязка уведомлений приходят с ним', async () => {
+  const P = U['Пациент'], id = (await db.query('SELECT id FROM products WHERE title = $1', ['Весы'])).rows[0].id, url = '/api/app/market/saved';
+  const login = async () => { const c = new Client(app); assert.equal((await c.post('/api/app/auth/sms/verify', { phone: '+37499800001', code: '123456' })).status, 200); return c; };
+  const one = await login(), two = await login(), oldJar = { ...one.jar };
+  await db.query(`INSERT INTO push_subscriptions(user_id, endpoint, p256dh, auth) VALUES($1,'https://push.example/1','a','b'),($1,'https://push.example/2','a','b')`, [P.id]);
+  const r = await one.post('/api/app/auth/logout', { push: 'https://push.example/1', saved: [{ merge: true, items: [{ id, fav: true }] }, { items: [{ id, qty: 3 }] }] });
+  assert.deepEqual(r.json, { ok: true, saved: true });
+  assert.equal(r.headers['set-cookie'], undefined, 'опоздавший ответ не стирает куку нового входа');
+  const old = new Client(app); old.jar = oldJar; assert.equal((await old.get('/api/app/me')).status, 401);
+  assert.equal((await two.get('/api/app/me')).status, 200, 'другой сеанс работает');
+  const s = (await two.get(url)).json; assert.equal(s.cart.find((x) => x.id === id).qty, 3); assert.deepEqual(s.fav, [id]);
+  assert.deepEqual((await db.query('SELECT endpoint FROM push_subscriptions WHERE user_id = $1', [P.id])).rows.map((x) => x.endpoint), ['https://push.example/2']);
+  // неверные изменения выходу не мешают, прежние версии приложения выходят без тела
+  assert.deepEqual((await two.post('/api/app/auth/logout', { saved: 'x'.repeat(5) })).json, { ok: true, saved: false }); assert.equal((await two.get('/api/app/me')).status, 401);
+  const three = await login(); assert.equal((await three.req('POST', '/api/app/auth/logout')).status, 200); assert.equal((await three.get('/api/app/me')).status, 401);
+});
+
 test('корзина и избранное: не больше 500 товаров, стираются вместе с аккаунтом', async () => {
   const { c, id } = U['ВрачFree'], url = '/api/app/market/saved';
   const ids = (await db.query(`INSERT INTO products(seller_id, title, category, price) SELECT $1, 'Товар ' || n, 'Приборы', 10 FROM generate_series(1,520) n RETURNING id`, [U['Врач'].id])).rows.map((r) => r.id);

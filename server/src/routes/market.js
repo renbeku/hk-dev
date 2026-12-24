@@ -13,6 +13,7 @@ import { audit, tx, HttpError, validateReason } from '../lib.js';
 import { notify } from '../notify.js';
 import { sniff } from './hk-messages.js';
 import { AVATAR_URL } from './app-avatar.js';
+import { SAVED_BODY, savedApply, savedClean, savedOf } from '../market-saved.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const idParams = { type: 'object', properties: { id: uuid } };
@@ -235,36 +236,9 @@ export default async function (app) {
   // ---- Корзина и избранные товары: в аккаунте, одинаковы на всех устройствах ----
   // Приложение присылает только изменения, поэтому два устройства не затирают друг друга. Снятые с продажи товары остаются в списке:
   // приложение их не показывает, а когда продавец вернёт товар, он снова виден.
-  const SAVED_MAX = 500;
-  const savedOf = async (q, uid) => {
-    const rows = (await q.query('SELECT product_id AS id, qty, price, fav, cart_at, fav_at FROM market_saved WHERE user_id = $1', [uid])).rows, by = (k) => (a, b) => a[k] - b[k];
-    return { cart: rows.filter((r) => r.qty > 0).sort(by('cart_at')).map(({ id, qty, price }) => ({ id, qty, price })), fav: rows.filter((r) => r.fav).sort(by('fav_at')).map((r) => r.id) };
-  };
-  const savedClean = (q, uid) => q.query('DELETE FROM market_saved WHERE user_id = $1 AND qty = 0 AND NOT fav', [uid]);
   app.get('/app/market/saved', { preHandler: auth() }, async (req) => savedOf(db, req.auth.user.id));
-  // merge: список, который раньше хранился только на устройстве. Он добавляется к списку аккаунта и ничего из него не убирает.
-  app.post('/app/market/saved', { preHandler: auth(), config: { rateLimit: { max: 120, timeWindow: '1 minute' } }, schema: { body: {
-    type: 'object', additionalProperties: false, required: ['items'],
-    properties: { merge: { type: 'boolean' }, items: { type: 'array', maxItems: 200, items: { type: 'object', additionalProperties: false, required: ['id'],
-      properties: { id: uuid, qty: { type: 'integer', minimum: 0, maximum: 9 }, fav: { type: 'boolean' } } } } },
-  } } }, async (req) => {
-    const uid = req.auth.user.id, merge = !!req.body.merge, items = [...new Map(req.body.items.map((x) => [x.id.toLowerCase(), x])).values()];
-    const pick = (k) => JSON.stringify(items.filter((x) => x[k] !== undefined && !(merge && !x[k])).map((x) => ({ id: x.id, v: x[k] })));
-    const LIST = `(SELECT (e->>'id')::uuid AS id, e->>'v' AS v, now() + n * interval '1 microsecond' AS at FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY t(e, n)) x JOIN products p ON p.id = x.id`;
-    return tx(db, async (q) => {
-      await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['saved:' + uid]);
-      await q.query(`INSERT INTO market_saved AS s (user_id, product_id, qty, price, cart_at) SELECT $1, p.id, x.v::int, p.price, x.at FROM ${LIST}
-        ON CONFLICT (user_id, product_id) DO UPDATE SET
-          qty = CASE WHEN $3 THEN greatest(s.qty, EXCLUDED.qty) ELSE EXCLUDED.qty END,
-          price = CASE WHEN $3 AND s.qty >= EXCLUDED.qty THEN s.price ELSE EXCLUDED.price END,
-          cart_at = CASE WHEN s.qty > 0 THEN s.cart_at ELSE EXCLUDED.cart_at END`, [uid, pick('qty'), merge]);
-      await q.query(`INSERT INTO market_saved AS s (user_id, product_id, fav, fav_at) SELECT $1, p.id, x.v::boolean, x.at FROM ${LIST}
-        ON CONFLICT (user_id, product_id) DO UPDATE SET fav = EXCLUDED.fav, fav_at = CASE WHEN s.fav THEN s.fav_at ELSE EXCLUDED.fav_at END`, [uid, pick('fav')]);
-      await savedClean(q, uid);
-      await q.query(`DELETE FROM market_saved WHERE user_id = $1 AND product_id IN (SELECT product_id FROM market_saved WHERE user_id = $1 ORDER BY greatest(cart_at, fav_at) DESC OFFSET ${SAVED_MAX})`, [uid]);
-      return savedOf(q, uid);
-    });
-  });
+  app.post('/app/market/saved', { preHandler: auth(), config: { rateLimit: { max: 120, timeWindow: '1 minute' } }, schema: { body: SAVED_BODY } },
+    async (req) => tx(db, async (q) => { await savedApply(q, req.auth.user.id, req.body); return savedOf(q, req.auth.user.id); }));
 
   // ---- Заказы ----
   const orderBody = {
