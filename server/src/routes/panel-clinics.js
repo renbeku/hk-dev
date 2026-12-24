@@ -48,6 +48,11 @@ export default async function (app) {
   const ownerLocked = async (q, req, id) => req.auth.user.role !== 'superadmin'
     && (await q.query(`SELECT 1 FROM clinic_members WHERE clinic_id = $1 AND role = 'owner' AND activated_at IS NOT NULL LIMIT 1`, [id])).rowCount > 0;
   const ownerGuard = async (q, req, id) => { if (await ownerLocked(q, req, id)) throw new HttpError(403, 'clinic_owner_locked'); };
+  // Сотрудник уже подключался: ключ к его учётной записи и сброс входа тоже только у супер админа. Первый ключ выдаёт и главный админ.
+  const memberGuard = async (q, req, m) => {
+    if (m.role === 'owner') return ownerGuard(q, req, m.clinic_id);
+    if (m.activated_at && req.auth.user.role !== 'superadmin') throw new HttpError(403, 'clinic_member_locked');
+  };
   const log = async (q, req, id, action, extra = {}) => {
     await audit(q, { req, action: 'clinic.' + action, targetType: 'clinic', targetId: id, before: extra.before, after: extra.after, reason: extra.reason });
     await clinicAudit(q, { req, clinicId: id, action: 'healkap.' + action, target: extra.target, before: extra.before, after: extra.after });
@@ -88,13 +93,14 @@ export default async function (app) {
     const u = (await db.query(`SELECT u.id, u.display_name, u.city, u.login, u.email_mask, u.status, p.address, p.public_phone, c.*, to_char(c.license_until, 'YYYY-MM-DD') AS lic_until FROM users u LEFT JOIN clinics c ON c.user_id = u.id LEFT JOIN profiles p ON p.user_id = u.id WHERE u.id = $1 AND u.role = 'clinic'`, [req.params.id])).rows[0];
     if (!u) throw new HttpError(404, 'not_found');
     const st = (await db.query('SELECT status FROM users WHERE id = $1', [u.id])).rows[0].status, on = !!u.user_id;
+    const shut = on && await ownerLocked(db, req, u.id), mine = req.auth.user.role === 'superadmin';
     return { id: u.id, name: u.display_name, city: u.city, login: u.login, emailMask: u.email_mask, account: st, connected: on, number: on ? clinicNumber(u.number) : null, status: u.user_id ? u.status : null,
       plan: (await db.query(`SELECT plan_id FROM subscriptions WHERE user_id = $1 AND effective_at <= now() ORDER BY effective_at DESC LIMIT 1`, [u.id])).rows[0]?.plan_id || 'free',
       photo: (await db.query(`SELECT ${PANEL_PHOTO('u')} AS url FROM users u WHERE u.id = $1`, [u.id])).rows[0].url,
-      publicPhone: u.public_phone || '', ownerLocked: on && await ownerLocked(db, req, u.id),
+      publicPhone: u.public_phone || '', ownerLocked: shut,
       branches: on ? (await db.query('SELECT name, main, address FROM clinic_branches WHERE clinic_id = $1 AND archived_at IS NULL ORDER BY main DESC, number', [u.id])).rows : [],
       org: { actualAddress: u.address || '', ...(on ? Object.fromEntries(Object.entries(COL).map(([k, c]) => [k, k === 'licenseUntil' ? u.lic_until : u[c]])) : {}) },
-      members: on ? (await db.query(`${MEMBERS} WHERE m.clinic_id = $1 AND m.status <> 'dismissed' ORDER BY m.role = 'owner' DESC, m.full_name`, [u.id])).rows.map((m) => memberOut(cfg, m)) : [],
+      members: on ? (await db.query(`${MEMBERS} WHERE m.clinic_id = $1 AND m.status <> 'dismissed' ORDER BY m.role = 'owner' DESC, m.full_name`, [u.id])).rows.map((m) => ({ ...memberOut(cfg, m), locked: m.role === 'owner' ? shut : !mine && !!m.activated_at })) : [],
       devices: on ? await listDevices(db, u.id) : [] };
   });
 
@@ -151,7 +157,7 @@ export default async function (app) {
   // Первый ключ владельцу выдают только после проверки личности: способ проверки попадает в журнал.
   app.post('/:id/members/:mid/key', { ...sure(), schema: { ...params('id', 'mid'), body: obj({ identity: { enum: IDENTITY } }) } }, async (req) => tx(db, async (q) => {
     const m = await member(q, req), identity = m.role === 'owner' && m.status === 'invited' ? req.body?.identity : undefined;
-    if (m.role === 'owner') await ownerGuard(q, req, m.clinic_id);
+    await memberGuard(q, req, m);
     if (m.role === 'owner' && m.status === 'invited' && !identity) throw new HttpError(400, 'identity_required');
     if (!OPEN_STATUS.includes((await clinicRow(q, req.params.id)).status)) throw new HttpError(409, 'clinic_closed');
     const k = await issueKey(q, cfg, m, req.auth.user.id);
@@ -169,7 +175,7 @@ export default async function (app) {
     const why = validateReason(req.body.reason);
     return tx(db, async (q) => {
       const m = await member(q, req);
-      if (m.role === 'owner') await ownerGuard(q, req, m.clinic_id);
+      await memberGuard(q, req, m);
       await cutAccess(q, m.id);
       await q.query(`UPDATE clinic_members SET status = 'invited', totp_secret = NULL, totp_last_step = NULL, totp_backup = '{}', failures = 0, locked_until = NULL WHERE id = $1`, [m.id]);
       await log(q, req, m.clinic_id, 'reset', { target: m.full_name, reason: why });

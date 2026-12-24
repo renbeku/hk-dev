@@ -10,6 +10,7 @@ const NAME_OK = /^[\p{L}][\p{L} .'\-]{0,78}[\p{L}.]$/u;   // как на сер�
 const ccSelect = (iso = 'AM') => h('select', { 'data-no-i18n': '' }, PH.LIST.map((r) => h('option', { value: r[0], selected: r[0] === iso }, PH.label(r[0]))));
 const ccPhone = (cc, input) => { input.placeholder = input.placeholder || PH.hint(cc.value); cc.addEventListener('change', () => { if (!input.dataset.mask) input.placeholder = PH.hint(cc.value); }); return cc; };
 const ERR = {
+  clinic_member_locked: 'Сотрудник уже подключался. Новый ключ и сброс входа делает только супер админ.', clinic_email_locked: 'Почту медцентра меняет только супер админ.',
   clinic_owner_locked: 'Владелец уже подключался. Его ключ, сброс входа и передачу прав делает только супер админ.', identity_required: 'Сначала проверьте личность владельца.', owner_contact_required: 'Укажите телефон или почту владельца.', clinic_status_page: 'Статус этого медцентра меняется в разделе «Медцентры».',
   bad_timezone: 'Часовой пояс не найден. Пример: Asia/Yerevan.', clinic_closed: 'Медцентр закрыт: сначала верните ему рабочий статус.', bad_state: 'Состояние уже изменилось. Откройте заново.',
   too_large: 'Файл больше 500 МБ.', too_many: 'Достигнут предел: не больше 100 файлов в заметке и 2000 заметок.', file_key_missing: 'На сервере не задан ключ шифрования файлов (HK_FILE_KEY).', upload_failed: 'Загрузка прервалась. Попробуйте ещё раз.', empty: 'Файл пустой.',
@@ -926,11 +927,10 @@ async function clinicView(id, changed) {
       h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => navigator.clipboard?.writeText(k.code).then(() => toast('Скопировано')) }, 'Копировать'), h('button', { class: 'btn primary', onclick: () => close(true) }, 'Готово'))]);
     again();
   };
-  const locked = (m) => m.role === 'owner' && c.ownerLocked;   // доступом подключавшегося владельца распоряжается только супер админ
-  const memberSheet = (m) => sheet(m.name, [m.roleName || CL_ROLE[m.role], m.position !== CL_ROLE[m.role] && m.position, m.phone, m.email, m.role === 'owner' ? 'Все права' : m.permissions.map((p) => CL_PERM[p]).join(', ') || 'Без прав', locked(m) && 'Доступ владельца меняет только супер админ'].filter(Boolean).join(' · '), [
-    ['invited', 'active'].includes(m.status) && !locked(m) ? [m.status === 'invited' ? 'Выдать ключ' : 'Ключ для нового устройства', () => key(m), 'primary'] : null,
+  const memberSheet = (m) => sheet(m.name, [m.roleName || CL_ROLE[m.role], m.position !== CL_ROLE[m.role] && m.position, m.phone, m.email, m.role === 'owner' ? 'Все права' : m.permissions.map((p) => CL_PERM[p]).join(', ') || 'Без прав', m.locked && 'Доступ меняет только супер админ'].filter(Boolean).join(' · '), [
+    ['invited', 'active'].includes(m.status) && !m.locked ? [m.status === 'invited' ? 'Выдать ключ' : 'Ключ для нового устройства', () => key(m), 'primary'] : null,
     m.keyUntil ? ['Отозвать ключ', () => act(() => api('POST', `${U}/members/${m.id}/key/revoke`), 'Ключ отозван').then(again)] : null,
-    m.status === 'active' && !locked(m) ? ['Сбросить вход', async () => { const r = await askReason('Сбросить вход', 'Только если человек потерял Passkey и коды и вы убедились, что это он. Все его устройства отключатся, понадобится новый ключ.', { danger: true, okLabel: 'Сбросить' }); if (r && await act(() => api('POST', `${U}/members/${m.id}/reset`, { reason: r }), 'Вход сброшен')) again(); }, 'danger'] : null]);
+    m.status === 'active' && !m.locked ? ['Сбросить вход', async () => { const r = await askReason('Сбросить вход', 'Только если человек потерял Passkey и коды и вы убедились, что это он. Все его устройства отключатся, понадобится новый ключ.', { danger: true, okLabel: 'Сбросить' }); if (r && await act(() => api('POST', `${U}/members/${m.id}/reset`, { reason: r }), 'Вход сброшен')) again(); }, 'danger'] : null]);
   const dev = (d, a, t) => [t, () => act(() => api('POST', `${U}/devices/${d.id}/${a}`), 'Готово').then((r) => r && again()), a === 'approve' ? 'primary' : ['block', 'remove'].includes(a) ? 'danger' : ''];
   const deviceSheet = (d) => sheet(d.name, [d.member, d.ip, 'подключено ' + fmt(d.createdAt), 'активность ' + fmt(d.lastSeenAt)].filter(Boolean).join(' · '), [
     d.status === 'pending' ? dev(d, 'approve', 'Подтвердить') : null, ['online', 'locked', 'offline'].includes(d.status) ? dev(d, 'end', 'Завершить сеанс') : null,
@@ -963,7 +963,7 @@ async function clinicView(id, changed) {
         h('div', { class: 'pv-cap' }, 'Организация'), h('div', { class: 'pv-info' }, info('Юридическое наименование', c.org.legalName), info('Регистрационный номер', c.org.regNo), info('Налоговый номер', c.org.taxNo), info('Лицензия', [c.org.licenseNo, c.org.licenseUntil && 'до ' + ruDay(c.org.licenseUntil)].filter(Boolean).join(', ')),
           info('Юридический адрес', c.org.legalAddress), info('Фактический адрес', c.org.actualAddress), info('Страна и регион', [c.org.country, c.org.region].filter(Boolean).join(', ')), info('Телефон для пациентов', c.publicPhone), info('Почта', c.emailMask), info('Тариф', PLAN_BADGE[c.plan] || c.plan), info('Часовой пояс', c.org.timezone), info('Филиалы', c.branches.map((b) => (b.address ? `${b.name}, ${b.address}` : b.name)).join('; ')), info('Валюта', c.org.currency)),
       ] : [h('p', {}, 'Заполните данные организации, чтобы владелец и сотрудники входили под своими учётными записями.')]),
-      h('div', { class: 'acc-actions' }, ...(c.connected ? [btnS('Реквизиты', go2(close, editOrg)), can(state.me, 'accounts') ? btnS('Название, фото, город, почта', go2(close, () => editAccountData({ id, display_name: c.name }).then((ok) => ok && again()))) : null, own(state.me) ? btnS('Тариф', go2(close, () => planModal({ id, plan: c.plan, display_name: c.name }).then((ok) => ok && again()))) : null, c.ownerLocked ? null : btnS(c.members.some((m) => m.role === 'owner') ? 'Передать права владельца' : 'Назначить владельца', go2(close, setOwner)), btnS('Изменить статус', go2(close, () => setStatus())), btnS('История действий', history)] : [btnP('Подключить кабинет', go2(close, editOrg))]), btnS('Закрыть', () => close(null)))];
+      h('div', { class: 'acc-actions' }, ...(c.connected ? [btnS('Реквизиты', go2(close, editOrg)), can(state.me, 'accounts') ? btnS(own(state.me) ? 'Название, фото, город, почта' : 'Название, фото, город', go2(close, () => editAccountData({ id, display_name: c.name }).then((ok) => ok && again()))) : null, own(state.me) ? btnS('Тариф', go2(close, () => planModal({ id, plan: c.plan, display_name: c.name }).then((ok) => ok && again()))) : null, c.ownerLocked ? null : btnS(c.members.some((m) => m.role === 'owner') ? 'Передать права владельца' : 'Назначить владельца', go2(close, setOwner)), btnS('Изменить статус', go2(close, () => setStatus())), btnS('История действий', history)] : [btnP('Подключить кабинет', go2(close, editOrg))]), btnS('Закрыть', () => close(null)))];
   });
 }
 
@@ -992,7 +992,7 @@ async function editAccountData(a) {
     h('button', { class: 'btn sm', type: 'button', onclick: () => file.click() }, d.photo ? 'Заменить фото' : 'Добавить фото'));
   const nodes = [h('p', { class: 'muted' }, `${ROLE_RU[d.role]}. Изменения применяются сразу, без модерации. Фото можно заменить, удалить нельзя. Если оставить почту пустой, она не изменится. Ник меняет только сам владелец аккаунта.`), photoRow,
     field(d.role === 'clinic' ? 'Название' : 'ФИО', name), d.role !== 'clinic' ? field('Дата рождения', birth) : null, d.role === 'patient' ? field('Пол', sex) : null,
-    field('Город', city), field('Почта', email)].filter(Boolean);
+    field('Город', city), d.role === 'clinic' && !own(state.me) ? h('p', { class: 'muted' }, ERR.clinic_email_locked) : field('Почта', email)].filter(Boolean);
   const v = await formModal('Изменить данные', nodes, 'Далее', () => {
     const b = {};
     if (name.value.trim() && name.value.trim() !== d.name) { if (name.value.trim().length < 2) throw new Error('Имя слишком короткое'); b.name = name.value.trim(); }

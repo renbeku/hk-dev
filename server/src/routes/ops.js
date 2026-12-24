@@ -192,6 +192,8 @@ export default async function (app) {
     return tx(db, async (q) => {
       const u = (await q.query(`SELECT role, login, display_name, city, birth, sex FROM users WHERE id = $1 AND role IN ('patient','doctor','clinic') FOR UPDATE`, [uid])).rows[0];
       if (!u) throw new HttpError(404, 'not_found');
+      // По почте восстанавливают общий пароль медцентра: сменивший её админ мог бы войти вместо медцентра.
+      if (b.email && u.role === 'clinic' && req.auth.user.role !== 'superadmin') throw new HttpError(403, 'clinic_email_locked');
       if (b.sex && u.role !== 'patient') throw new HttpError(400, 'sex_patient_only');
       if (b.birth && u.role === 'clinic') throw new HttpError(400, 'clinic_no_birth');
       const changed = [];
