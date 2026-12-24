@@ -687,8 +687,8 @@
     if (leaving) return;
     const cur0 = accts()[LS.get('hk_session')], jobs = [];
     if (cur0 && cur0.server) {
-      const push = window.hkPushForget && window.hkPushForget();
-      const bye = saved => fetch('/api/app/auth/logout', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'x-hk-csrf': '1', 'content-type': 'application/json' }, body: JSON.stringify({ ...(push ? { push } : {}), ...(saved.length ? { saved } : {}) }) }).then(r => r.ok ? r.json() : {}).then(j => !!j.saved, () => false);
+      const push = window.hkPushForget && window.hkPushForget(), call = window.hkCallId && window.hkCallId();
+      const bye = saved => fetch('/api/app/auth/logout', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'x-hk-csrf': '1', 'content-type': 'application/json' }, body: JSON.stringify({ ...(push ? { push } : {}), ...(call ? { call } : {}), ...(saved.length ? { saved } : {}) }) }).then(r => r.ok ? r.json() : {}).then(j => !!j.saved, () => false);
       jobs.push(window.hkMarketOut ? window.hkMarketOut(bye) : bye([]));
     }
     endSession(note, jobs);
