@@ -1150,6 +1150,7 @@ html.is-pro #screen-profile .actions,#screen-profile.nobook .actions{display:gri
 .bk-who b{font-size:15PX;line-height:19PX;font-weight:600}
 .bk-who small{font-size:12PX;line-height:16PX;color:var(--sub)}
 .bk-who.on small{color:#fff}
+.bk-who.svc{padding-left:18PX}
 /* Своя страница: звонить и писать себе нельзя; вверху — «Настройки». */
 #screen-profile.own .actions{display:none!important}
 #screen-profile:not(.own) .p-own-only{display:none!important}
