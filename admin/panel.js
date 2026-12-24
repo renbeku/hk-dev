@@ -57,13 +57,20 @@ const b64 = {
   enc: (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''),
 };
 
+// Сеанс закончился: загруженное прошлым человеком остаётся в памяти страницы, поэтому начинаем с новой.
+function endSession() {
+  state.me = null; sessionStorage.clear(); $app.replaceChildren(); document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+  if (location.hash || location.search) history.replaceState(null, '', location.pathname);
+  location.reload();
+}
+window.addEventListener('pageshow', (e) => { if (e.persisted) { $app.replaceChildren(); location.reload(); } });
 async function api(method, path, body, { retry = true } = {}) {
   // content-type только вместе с телом: пустой запрос с пометкой JSON сервер отклоняет (FST_ERR_CTP_EMPTY_JSON_BODY).
   const res = await fetch(API + path, { method, credentials: 'same-origin', headers: { 'x-hk-csrf': '1', ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) });
   const data = fixU(await res.json().catch(() => ({})));
   if (res.ok) return data;
   if (data.error === 'stepup_required' && retry) { await stepUp(); return api(method, path, body, { retry: false }); }
-  if (res.status === 401 && state.me) { state.me = null; renderLogin(); }
+  if (res.status === 401 && state.me) endSession();
   const e = new Error(ERR[data.error] || (data.error === 'bad_request' ? 'Проверьте введённые данные.' : data.error === 'maintenance' ? 'Режим обслуживания.' : 'Ошибка: ' + (data.error || res.status)));
   e.code = data.error; e.data = data; throw e;
 }
@@ -495,9 +502,12 @@ async function openConsole() {
   stream();
 }
 
+// Логотип: надпись HealKap, та же картинка, что в приложении (assets/icons/logo.svg, копирует build.py).
+const logo = (cls = '') => h('img', { class: ('logo ' + cls).trim(), src: 'assets/logo.svg', alt: 'HealKap' });
+
 // ---- Вход и настройка ----
 function renderLogin(msg) {
-  $app.replaceChildren(h('div', { class: 'center' }, h('img', { class: 'logo big', src: 'assets/shield.png', alt: 'HealKap', width: 96, height: 96 }), h('h1', {}, 'HealKap'), h('p', { class: 'muted' }, 'Панель управления платформой. Вход только по ключу доступа.'),
+  $app.replaceChildren(h('div', { class: 'center' }, h('h1', {}, logo('big')), h('p', { class: 'muted' }, 'Панель управления платформой. Вход только по ключу доступа.'),
     msg ? h('p', { class: 'banner red' }, msg) : null,
     h('button', { class: 'btn primary', style: 'width:100%', onclick: async (e) => { e.target.disabled = true; try { await passkeyLogin(); await boot(); } catch (er) { renderLogin(er.name === 'NotAllowedError' ? 'Вход отменён.' : er.message); } } }, 'Войти с Face ID / ключом')));
 }
@@ -673,8 +683,8 @@ async function render() {
   requestAnimationFrame(() => { if ((window.HK_PANEL_LANG || 'ru') !== 'ru') fitTabs(tabs); fitTitle(); });
   const title = state.page === 'home' ? (own(state.me) ? 'Супер админ' : state.me.head ? 'Главный админ' : 'Админ') : PAGE_DEFS[state.page].title;
   const seg = cur.pages.filter(visible);
-  $app.replaceChildren(h('div', { class: 'shell' }, h('aside', { class: 'side' }, tabs, sideActions(groups.length > 5)),
-    h('div', { class: 'col' }, BARE_PAGES.includes(state.page) ? h('header', { class: 'top nt-top' }) : h('header', { class: 'top' }, state.page === 'home' ? h('div', { class: 'owner-name' }, state.me.panelTitle || '') : h('h1', {}, title), own(state.me) ? topActions() : h('div', { class: 'top-acts' }, bellBtn())), main)));
+  $app.replaceChildren(h('div', { class: 'shell' }, h('aside', { class: 'side' }, h('div', { class: 'brand' }, logo()), tabs, sideActions(groups.length > 5)),
+    h('div', { class: 'col' }, BARE_PAGES.includes(state.page) ? h('header', { class: 'top nt-top' }) : h('header', { class: 'top' }, state.page === 'home' ? h('div', { class: 'owner-name' }, state.me.panelTitle || logo('top-logo')) : h('h1', {}, title), own(state.me) ? topActions() : h('div', { class: 'top-acts' }, bellBtn())), main)));
   if (seg.length > 1) {
     // Вкладки раздела листаются вбок; активная всегда видна, у краёв — мягкое затухание.
     const bar = h('div', { class: 'tabsub pages' }, seg.map((p) => h('button', { class: 'chip ' + (state.page === p ? 'on' : ''), onclick: () => go(p) }, PAGE_DEFS[p].title)));
@@ -2179,7 +2189,7 @@ function hkPushCard() {
     const p = await act(() => api('POST', '/hk/push/preview', body)); if (!p) return;
     const imp = importanceBox();
     const ok = await modal((close) => [h('h2', {}, 'Проверьте уведомление'),
-      h('div', { class: 'push-pv' }, h('img', { src: 'assets/healkap-ava.jpg', alt: '', width: 38, height: 38 }), h('div', {}, h('b', {}, body.title), h('span', {}, body.body))),
+      h('div', { class: 'push-pv' }, h('img', { src: 'assets/healkap-ava.jpg?v=3', alt: '', width: 38, height: 38 }), h('div', {}, h('b', {}, body.title), h('span', {}, body.body))),
       h('p', {}, h('b', {}, 'Кому: '), `${A.summary()}. Получателей: ${p.recipients}`),
       h('p', {}, h('b', {}, 'Откроет: '), PUSH_OPEN.find(([k]) => k === open)[1]),
       imp.el,
@@ -2247,7 +2257,7 @@ async function hkPageCard() {
     website = inp(p.website, 'https://…', 200, 'url'), hours = inp(p.hours, 'Ежедневно с 9:00 до 21:00', 200);
   // Аватарка HealKap: меняется сразу для всех (лента, чат, комментарии, звонки, страница HealKap).
   let avatar = p.avatar || null;
-  const avaImg = h('img', { class: 'hk-ava-img', alt: 'Аватарка HealKap', src: avatar ? `${API}/hk/media/${avatar}` : `${BASE}/assets/healkap-ava.jpg` });
+  const avaImg = h('img', { class: 'hk-ava-img', alt: 'Аватарка HealKap', src: avatar ? `${API}/hk/media/${avatar}` : `${BASE}/assets/healkap-ava.jpg?v=3` });
   const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none' });
   const avaBtn = h('button', { class: 'btn primary', type: 'button', onclick: () => file.click() }, 'Изменить фото платформы');
   file.addEventListener('change', async () => {
@@ -2847,7 +2857,7 @@ async function pgProfile(el) {
     const rec = await api('GET', '/recovery/pending');
     if (rec.length) el.append(h('div', { class: 'banner red' }, h('b', {}, 'Заявка на восстановление доступа. '), `Создана ${fmt(rec[0].created_at)}, сработает после ${fmt(rec[0].eligible_at)}. `, h('button', { class: 'btn sm danger', onclick: () => act(() => api('POST', '/recovery/cancel', {}), 'Заявка отменена').then(reload) }, 'Отменить заявку')));
   }
-  el.append(block('Выход', { desc: 'Завершает вход на этом устройстве. Уведомления на этот телефон перестанут приходить.', actions: [btnD('Выйти', async () => { await pushOff().catch(() => {}); await act(() => api('POST', '/auth/logout', {})); state.me = null; renderLogin(); })] }));
+  el.append(block('Выход', { desc: 'Завершает вход на этом устройстве. Уведомления на этот телефон перестанут приходить.', actions: [btnD('Выйти', async () => { await pushOff().catch(() => {}); await act(() => api('POST', '/auth/logout', {})); endSession(); })] }));
 }
 
 
@@ -2978,7 +2988,7 @@ async function deleteHkPost(p) {
 async function pgFeed(el) {
   const posts = await api('GET', '/hk/feed');
   const pageInfo = await api('GET', '/hk/page').catch(() => ({}));
-  const hkAva = pageInfo.avatar ? `${API}/hk/media/${pageInfo.avatar}` : `${BASE}/assets/healkap-ava.jpg`;
+  const hkAva = pageInfo.avatar ? `${API}/hk/media/${pageInfo.avatar}` : `${BASE}/assets/healkap-ava.jpg?v=3`;
   const ago = (d) => { const n = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5); return n <= 0 ? 'сегодня' : n === 1 ? 'вчера' : `${n} дн. назад`; };
   const num = (n) => Number(n || 0).toLocaleString(LOC);
   const card = (p) => {
@@ -3255,7 +3265,7 @@ function codePad(title, { face, onFace, cancel } = {}) {
     let v = '', err = h('p', { class: 'err' });
     const dots = h('div', { class: 'dots' }, [0, 1, 2, 3, 4, 5].map(() => h('i')));
     const draw = () => [...dots.children].forEach((d, i) => d.classList.toggle('on', i < v.length));
-    const root = h('div', { class: 'lock' }, h('img', { src: 'assets/shield.png', alt: '' }), h('h2', {}, title), dots, err);
+    const root = h('div', { class: 'lock' }, logo('big'), h('h2', {}, title), dots, err);
     const done = (r) => { root.remove(); resolve(r); };
     const key = (d) => { if (v.length >= 6) return; v += d; err.textContent = ''; draw(); if (v.length === 6) { const c = v; v = ''; setTimeout(() => { draw(); done(c); }, 120); } };
     const pad = h('div', { class: 'pad' }, ['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => h('button', { type: 'button', onclick: () => key(d) }, d)),

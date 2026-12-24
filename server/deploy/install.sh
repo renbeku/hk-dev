@@ -319,7 +319,9 @@ rm -rf "$HK_WEB_ADMIN_DIR/admin"   # прежний адрес /admin/ боль�
 done
 for P in "$HK_PANEL_PATH" "$HK_ADMIN_PATH"; do
   mkdir -p "$HK_WEB_ADMIN_DIR/$P"
-  rsync -a --delete "$HK_APP_DIR/admin/" "$HK_WEB_ADMIN_DIR/$P/"
+  rsync -a --delete --exclude=/assets/owner "$HK_APP_DIR/admin/" "$HK_WEB_ADMIN_DIR/$P/"
+  # Значок панели владельца свой (щит): те же имена файлов, поэтому ссылки в index.html, manifest и sw.js общие.
+  if [ "$P" = "$HK_PANEL_PATH" ]; then cp "$HK_APP_DIR"/admin/assets/owner/*.png "$HK_WEB_ADMIN_DIR/$P/assets/"; fi
   sed -i "s#\"/admin/\"#\"/$P/\"#g" "$HK_WEB_ADMIN_DIR/$P/manifest.webmanifest"
 done
 # Публичные страницы врачей и медцентров (/p/<ник>): своя оболочка + стили и картинки приложения пациента
