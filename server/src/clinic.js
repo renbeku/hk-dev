@@ -35,6 +35,8 @@ const ROUTES = new Map(Object.entries({
   'GET /app/market/my': ['orders'], 'GET /app/sales': ['orders'],
   'POST /app/market/products/:id/hide': ['orders', 'product.hide'], 'POST /app/sales/:id/status': ['orders', 'order.status'],
 
+  'GET /app/subscription': ['owner'], 'POST /app/subscription/trial': ['owner', 'plan.trial'], 'POST /app/subscription/trial/end': ['owner', 'plan.trial_end'],
+
   'GET /app/posts/my': ['posts'], 'GET /app/posts/photo/:id': ['posts'], 'POST /app/posts/photos': ['posts'], 'GET /app/hk/media/:id': [null],
   'POST /app/posts': ['posts', 'post.create'], 'PUT /app/posts/:id': ['posts', 'post.edit'], 'POST /app/posts/:id/delete': ['posts', 'post.delete'],
 

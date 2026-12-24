@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const { apiAllowed, resolveFile, cleanHeaders, pickHeaders } = createRequire(import.meta.url)('./proxy.cjs');
 const root = path.join(dir, '..'), ui = path.join(root, 'clinic');
-const files = [...['main.cjs', 'preload.cjs', 'proxy.cjs'].map((f) => path.join(dir, f)), ...readdirSync(ui, { recursive: true }).filter((f) => f.endsWith('.mjs')).map((f) => path.join(ui, f))];
+const files = [...['main.cjs', 'preload.cjs', 'proxy.cjs', 'test-window.cjs'].map((f) => path.join(dir, f)), ...readdirSync(ui, { recursive: true }).filter((f) => f.endsWith('.mjs')).map((f) => path.join(ui, f))];
 for (const f of files) execFileSync(process.execPath, ['--check', f], { stdio: 'inherit' });
 
 for (const p of ['/api/app/me', '/api/public/config', '/clinic/api/app/clinic/me']) assert.ok(apiAllowed(p), p);
@@ -35,6 +35,10 @@ assert.deepEqual(map(cab('appts.mjs'), 'ST'), first(map(panel, 'REC_ST')));
 const server = text('server/src/clinic.js'), list = (n) => new Function(`return ${new RegExp(`export const ${n} = (\\[[^\\]]*\\])`).exec(server)[1]}`)();
 assert.deepEqual(list('CLINIC_PERMISSIONS').sort(), Object.keys(map(cab('perms.mjs'), 'PERM')).sort());
 assert.deepEqual(list('ADMIN_DEFAULT'), new Function(`return ${/ADMIN_DEFAULT = (\[[^\]]*\])/.exec(cab('perms.mjs'))[1]}`)());
+// Полоса окна программы одного цвета с кабинетом.
+const look = new Function(`return ${/const LOOK = (\{.*\});/.exec(text('desktop/main.cjs'))[1]}`)(), css = cab('app.css');
+assert.equal(look.dark.color, '#000000'); assert.match(css, /:root\{[^}]*--bg:#000;/);
+assert.ok(css.includes(`:root[data-theme=light]{--ink:16 22 34;--bg:${look.light.color};`), 'цвет полосы окна не совпал со светлой темой');
 // В видимых русских текстах нет тире (docs/BUTTONS.md): проверяем строки, не комментарии.
 for (const f of files) readFileSync(f, 'utf8').split('\n').forEach((l, i) => assert.ok(!/[—–]/.test(l.replace(/(^|\s)\/\/.*/, '')), `${path.relative(root, f)}:${i + 1}: тире в тексте`));
 console.log(`Проверено файлов: ${files.length}`);

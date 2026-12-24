@@ -18,7 +18,7 @@
   }
   // Во всех шторках главные кнопки в самом низу (Показать товары, Оформить заказ, Подтвердить, Сохранить…)
   // переносятся под список, вне прокрутки (#shFoot): всегда видны целиком и не налезают на строки.
-  const FOOT_SEL = ':is(button.st-btn, button.appt-btn, .co-btns, .sh-acts)';
+  const FOOT_SEL = ':is(button.st-btn, button.appt-btn, .pd-bar, .co-btns, .sh-acts)';
   const foot = $('shFoot');
   function pinFoot() {
     const run = [];
@@ -100,7 +100,7 @@
     input.placeholder = 'Ваш ответ…'; input.focus();
   }
   const hkCount = (id, n) => document.querySelectorAll(`[data-hk-comments="${id}"] span`).forEach(x => { x.textContent = n; });
-  async function renderHKComments(toEnd) {
+  async function renderHKComments(toEnd, focus) {
     const id = hkPost;
     let list = [];
     try { const r = await fetch(`/api/app/hk/posts/${id}/comments`, { credentials: 'same-origin' }); if (r.ok) list = await r.json(); else if (r.status === 401) { body.innerHTML = '<div class="sh-empty"><b>Войдите, чтобы читать комментарии</b></div>'; return; } } catch { }
@@ -108,6 +108,9 @@
     $('shTitle').textContent = `Комментарии · ${list.length}`; hkCount(id, list.length);
     body.innerHTML = list.length ? threaded(list).map(hkCmHTML).join('') : `<div class="sh-empty"><b>Комментариев пока нет</b><small>Напишите первым</small></div>`;
     if (toEnd) body.scrollTop = body.scrollHeight;
+    // Из уведомления сразу к тому комментарию, о котором оно; после ответа к своему ответу.
+    const el = focus && body.querySelector(`[data-cm-id="${CSS.escape(focus)}"]`);
+    if (el) { el.classList.add('cm-focus'); body.scrollTop += el.getBoundingClientRect().top - body.getBoundingClientRect().top - (body.clientHeight - el.offsetHeight) / 2; }   // не scrollIntoView: он сдвигает и сам экран
   }
   /* ---------- страница HealKap: о платформе, контакты, адрес, фото (заполняет владелец в панели) ---------- */
   let hkPhotos = [];
@@ -129,22 +132,23 @@
         <span class="hkp-ava"><img src="${HK_AVA}" alt="HealKap"></span>
         <h3>HealKap ${badgeOf(null)}</h3>
         <small class="blue">Официальный аккаунт · Медицинская платформа</small>
-        <div class="hkp-stats"><span><b>${p.posts || 0}</b> публикаций</span></div>
+        <div class="hkp-stats"><span><b>${p.posts || 0}</b> ${p.posts === 1 ? 'публикация' : 'публикаций'}</span></div>
       </div>
       ${p.about ? `<p class="hkp-about">${safe(p.about)}</p>` : ''}
       ${hkPhotos.length ? `<div class="hkp-photos">${hkPhotos.map((u, i) => `<button data-hkp-photo="${i}"><img src="${u}" alt="Фото HealKap" loading="lazy"></button>`).join('')}</div>` : ''}
       ${contacts ? `<p class="bk-label">Контакты</p>${contacts}` : ''}
-      ${!p.about && !contacts && !hkPhotos.length ? '<p class="sh-note">Информация о платформе скоро появится.</p>' : ''}
+      ${!p.about && !contacts && !hkPhotos.length ? '<p class="st-note">Информация о платформе скоро появится.</p>' : ''}
       ${window.hkHasChat && window.hkHasChat() ? '<button class="st-btn st-blue" data-hkp-chat="1">Открыть чат HealKap</button>' : ''}`;
   }
   window.openHKPage = openHKPage;
-  function openHKComments(id) {
+  function openHKComments(id, focus) {
     hkPost = id; postId = null; setReply(null);
     open('Комментарии', '<div class="sh-empty"><small>Загрузка…</small></div>', 'comments');
     $('shAva').innerHTML = patAva();
     input.value = ''; $('shSend').disabled = true;
-    renderHKComments();
+    renderHKComments(false, focus);
   }
+  window.hkOpenComments = openHKComments;
   input.addEventListener('input', () => { $('shSend').disabled = !input.value.trim(); });
   form.addEventListener('submit', e => {
     e.preventDefault();
@@ -153,7 +157,8 @@
       $('shSend').disabled = true;
       window.hkJson('POST', `/app/hk/posts/${hkPost}/comments`, { body: t, replyTo: replyTo ? replyTo.id : null }).then(r => {
         if (!r.ok) { toast(r.status === 429 ? 'Слишком часто. Попробуйте через минуту' : 'Не удалось отправить комментарий'); $('shSend').disabled = false; return; }
-        const toEnd = !replyTo; input.value = ''; setReply(null); renderHKComments(toEnd);
+        const toEnd = !replyTo; input.value = ''; setReply(null);
+        if (toEnd) renderHKComments(true); else r.json().then(d => renderHKComments(false, d.id));
       }).catch(() => { toast('Нет соединения'); $('shSend').disabled = false; });
       return;
     }
@@ -379,7 +384,7 @@
           ${t.save ? `<div class="set-row"><b>Скидка</b><small class="green">−${rubAll(t.save)}</small></div>` : ''}
           <div class="set-row co-total"><b>Итого</b><small>${rubAll(t.total)}${ship === 'delivery' ? ' + доставка' : ''}</small></div>`)}
         <div class="co-btns">
-          <button class="appt-btn glass blue ct-main" id="ctConfirm" data-cart-act="confirm"${need || sending ? ' disabled' : ''}>${sending ? 'Отправляем…' : 'Подтвердить заказ'}</button>
+          <button class="appt-btn glass blue ct-main" id="ctConfirm" data-cart-act="confirm"${need || sending ? ' disabled' : ''}>${sending ? 'Отправляем…' : need ? 'Укажите адрес доставки' : 'Подтвердить заказ'}</button>
           <button class="appt-btn glass ct-back" data-cart-act="back">Назад в корзину</button>
         </div>`;
     }
@@ -395,7 +400,7 @@
     if (e.target.id === 'ctComment') { comment = e.target.value; return; }
     if (e.target.id !== 'ctAddr') return;
     addr = e.target.value;
-    const b = $('ctConfirm'); if (b) b.disabled = addr.trim().length < 5;
+    const b = $('ctConfirm'); if (b) { b.disabled = addr.trim().length < 5; b.textContent = b.disabled ? 'Укажите адрес доставки' : 'Подтвердить заказ'; }
   });
   document.addEventListener('click', async e => {
     if (mode !== 'cart' || !e.target.closest('#sheet')) return;

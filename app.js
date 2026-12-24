@@ -157,7 +157,7 @@ window.uploadMyDocs = async (files) => {
 };
 window.addEventListener('screen', (e) => { if (e.detail === 'mydocs' || e.detail === 'settings') window.loadMyDocs(); });
 const FAV = new Set();
-const CAB = ['appointments', 'mydocs', 'diplomas', 'orders', 'favorites', 'personal', 'schedule', 'myproducts', 'myposts', 'sales', 'mypage'];
+const CAB = ['appointments', 'mydocs', 'diplomas', 'orders', 'favorites', 'personal', 'schedule', 'myproducts', 'myposts', 'sales', 'mypage', 'subscription'];
 function toggleFav(id) {
   // У врача и медцентра избранных врачей нет.
   if (window.HK_ROLE === 'doctor' || window.HK_ROLE === 'clinic') { toast('Избранные врачи есть только у пациентов'); return false; }
@@ -291,7 +291,7 @@ function renderDoctors() {
     <button class="doc glass" data-action="profile" data-doc="${d.id}">
       <span class="doc-ava${d.online ? ' has-dot' : ''}">${avaHTML(d)}${d.online ? '<i class="dot-online"></i>' : ''}</span>
       <span class="doc-info">
-        <b>${d.org ? d.full : d.short} ${badgeOf(d)}${d.me ? '<i class="me-tag">Это вы</i>' : ''}</b>
+        <b><span>${d.org ? d.full : d.short}</span> ${badgeOf(d)}${d.me ? '<i class="me-tag">Это вы</i>' : ''}</b>
         ${d.nick ? `<small class="nick">@${d.nick}</small>` : ''}
         <small>${subOf(d)}${d.org || !d.city ? '' : ' · ' + d.city}</small>
         <span class="doc-rate">${d.reviews ? `<em>★ ${d.rating.toFixed(1)}</em> · ${d.reviews.toLocaleString('en-US')} ${revWord(d.reviews)}` : 'Отзывов пока нет'}</span>
@@ -491,7 +491,7 @@ function fillProfile(d) {
       // Место работы — клиники, к которым врач привязан; нажатие открывает страницу клиники. Нет привязки — блока нет.
       (work.length ? psec('Место работы', work.map(c => `<button class="doc glass" data-action="profile" data-doc="${c.id}">
         <span class="doc-ava">${avaHTML(c)}</span>
-        <span class="doc-info"><b>${c.full} ${badgeOf(c)}</b><small>${subOf(c)}</small>
+        <span class="doc-info"><b><span>${c.full}</span> ${badgeOf(c)}</b><small>${subOf(c)}</small>
           <span class="doc-rate">${c.reviews ? `<em>★ ${c.rating.toFixed(1)}</em> · ${c.reviews.toLocaleString('en-US')} ${revWord(c.reviews)}` : 'Отзывов пока нет'}</span></span>
         ${icon('chev', 'row-chev')}
       </button>`).join('')) : '') +
@@ -545,7 +545,7 @@ function show(name) {
   $id('phone').classList.toggle('in-chat', name === 'chat');
   window.dispatchEvent(new CustomEvent('screen', { detail: name }));
   document.querySelectorAll('.bottom-nav [data-action]').forEach(b =>
-    b.classList.toggle('on', b.dataset.action === name || (name === 'feed' && b.dataset.action === 'home') || (CAB.includes(name) && b.dataset.action === 'settings')));
+    b.classList.toggle('on', b.dataset.action === name || (['feed', 'post'].includes(name) && b.dataset.action === 'home') || (CAB.includes(name) && b.dataset.action === 'settings')));
   if (name !== 'profile') pStack.length = 0;
   if (name === 'search') setTimeout(() => input.focus({ preventScroll: true }), 320);
   if (name !== 'profile' && name !== 'chat' && scrollMem[name]) {
@@ -614,7 +614,7 @@ document.addEventListener('click', e => {
     if (a === 'home') show('feed');
     if (a === 'back') {
       if (current === 'profile' && pStack.length) { fillProfile(pStack.pop()); $id('profileScroll').scrollTop = 0; }
-      else show(CAB.includes(current) ? 'settings' : current === 'settings' ? 'feed' : prev);
+      else show(current === 'post' ? window.hkPostFrom || 'feed' : CAB.includes(current) ? 'settings' : current === 'settings' ? 'feed' : prev);
     }
     if (a === 'book' && curDoc) openBooking({ doc: curDoc, service: act.closest('.svc')?.querySelector('h3')?.textContent });
     if (a === 'share' || a === 'share-me') {
@@ -915,7 +915,8 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
   };
   document.querySelectorAll('.screen > .scroll').forEach((sc) => {
     if (!sc.querySelector(':scope > .fixhead')) return;
-    sc.addEventListener('scroll', () => { const s = st.get(sc) || { y: sc.scrollTop }; st.set(sc, s); if (!s.raf) s.raf = requestAnimationFrame(() => upd(sc)); }, { passive: true });
+    sc.addEventListener('scroll', () => { if (sc.scrollLeft) sc.scrollLeft = 0;   // экран не уезжает вбок (подложка шапки шире экрана)
+      const s = st.get(sc) || { y: 0 }; st.set(sc, s); if (!s.raf) s.raf = requestAnimationFrame(() => upd(sc)); }, { passive: true });
   });
   // На другой экран — шапка снова видна.
   addEventListener('screen', () => document.querySelectorAll('.fixhead.hk-away').forEach((f) => f.classList.remove('hk-away')));

@@ -318,7 +318,7 @@ html.kbopen,body{overscroll-behavior:none}
 
 /* единые главные кнопки действия: медный глянец */
 .appt-btn.blue.ct-main,.appt-btn.blue.ct-go,.ct-done .appt-btn.blue,.sh-form button:not(:disabled){background:var(--blue)!important;color:#fff;border:0!important;box-shadow:none;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
-.appt-btn.blue.ct-main:disabled{background:rgba(255,255,255,.06)!important;color:rgba(255,255,255,.4)!important}
+.appt-btn.blue.ct-main:disabled{background:var(--blue)!important;color:#fff!important;opacity:.4}
 .appt-btn.blue.ct-main::before,.appt-btn.blue.ct-go::before,.ct-done .appt-btn.blue::before{display:none}
 .sh-form button:disabled{background:rgba(255,255,255,.1)}
 
@@ -1602,7 +1602,7 @@ html:not(#_m1):not(#_m2) :is(.chip,.pill,.c-btn).glass:not(.on):not(.active):not
 /* ===== ОФОРМЛЕНИЕ КАК В НАСТРОЙКАХ iPhone (см. docs/BUTTONS.md) =====
    Ночная: чёрный фон, сплошные тёмно-серые блоки #1c1c1e, белый текст, серый второстепенный, синий var(--hk-accent). Тема одна, тёмная. */
 :root:not(#_i1):not(#_i2):not(#_i3){--ios-bg:#000;--ios-card:#1c1c1e;--ios-card2:#2c2c2e;--ios-nav:rgba(28,28,30,.94);--ios-sep:#38383a;
-  --text:#fff;--muted:rgba(235,235,245,.6);--sub:rgba(235,235,245,.6);--dim:rgba(235,235,245,.3);--blue:var(--hk-accent);--hair:var(--ios-sep);
+  --text:#fff;--muted:rgba(235,235,245,.6);--sub:rgba(235,235,245,.6);--dim:rgba(235,235,245,.5);--blue:var(--hk-accent);--hair:var(--ios-sep);
   --pm-fill:var(--ios-card);--pm-strong:var(--ios-card);--pm-nav:var(--ios-nav);--pm-chip:var(--ios-card2);--pm-round:var(--ios-card);
   --pm-stroke:transparent;--pm-shadow:0 0 0 0 transparent;--card-fill:var(--ios-card);--frost:var(--ios-card);--glass:var(--ios-card);--glass-strong:var(--ios-card)}
 html:not(#_i1):not(#_i2),html:not(#_i1):not(#_i2) body{background:var(--ios-bg)!important}
@@ -1643,7 +1643,7 @@ html:not(#_i1):not(#_i2):not(#_i3):not(#_i4) :is(.bk,.att,.sheet){background:rgb
           linear-gradient(var(--g-line),var(--g-line));
   --g-fill:rgba(255,255,255,.025);                     /* блоки на чёрном */
   --g-fill2:rgba(255,255,255,.05);                     /* поля и кнопки внутри блоков */
-  --g-sheet:rgba(12,12,14,.97);                        /* шторки и окна — плотные, чтобы читалось */
+  --g-sheet:rgb(12,12,14);                             /* шторки и окна непрозрачные: экран под ними не просвечивает */
   --g-sep:rgba(255,255,255,.14);                       /* разделители строк */
 }
 :root.platform-photo{--g-fill:rgba(6,6,8,var(--pm-a));--g-fill2:rgba(255,255,255,.07)}
@@ -2013,13 +2013,6 @@ html:not(#_e1):not(#_e2):not(#_e3) #messages .msg.locked p{font-style:italic;opa
 .e2-dev>button{flex:none;height:32PX;padding:0 14PX;border-radius:16PX;border:0;background:#C51515;color:#fff;font:600 13PX/1 inherit}
 .e2-dev>button:disabled{opacity:.5}
 
-/* Шапка «Уведомлений» — как «Центр уведомлений» в iOS: сверху ✕ слева и шестерёнка справа,
-   ниже крупный заголовок слева и «Очистить» справа на одной строке */
-html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6) #sheet[data-kind="notifs"] .sh-head{grid-template-columns:44PX 1fr auto;row-gap:14PX}
-html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6) #sheet[data-kind="notifs"] .sh-head>#shClose{grid-column:1;grid-row:1}
-html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6) #sheet[data-kind="notifs"] .sh-head>.sh-gear{grid-column:3;grid-row:1;justify-self:end;margin:0}
-html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6) #sheet[data-kind="notifs"] .sh-head>b{grid-column:1/3;grid-row:2;justify-self:start;text-align:left;font-size:30PX;line-height:36PX;font-weight:600;padding-left:4PX}
-html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6) #sheet[data-kind="notifs"] .sh-head>.sh-clear:not([hidden]){grid-column:3;grid-row:2;justify-self:end;align-self:center;margin:0}
 
 /* ===== Нижнее меню — как обычные блоки HealKap Glass: та же заливка (--g-fill, зависит от ползунка «Затемнение блоков»),
    то же размытие (ползунок «Размытие под блоками»), та же обводка 1 px с бликами на углах (::before). Без каймы и без «капли».
@@ -2256,7 +2249,7 @@ html:not(#_s1):not(#_s2):not(#_s3) .fixhead.hk-away{transform:translateY(calc(-1
 html:not(#_s1):not(#_s2):not(#_s3) .fixhead.hk-away>.topbar{opacity:0;pointer-events:none}
 html:not(#_s1):not(#_s2):not(#_s3) .fixhead.hk-solo.hk-away{opacity:0;pointer-events:none;transition:transform .32s cubic-bezier(.2,.8,.2,1),opacity .25s ease}
 /* подложка: отдельный слой под шапкой, плавно появляется; сверху заходит за край, чтобы при сдвиге шапки вверх не было просвета */
-html:not(#_s1):not(#_s2):not(#_s3) .fixhead::after{content:'';position:absolute;left:-30PX;right:-30PX;top:-120PX;bottom:-22PX;z-index:-1;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.95) 0%,rgba(0,0,0,.9) calc(100% - 40PX),rgba(0,0,0,0) 100%);opacity:0;transition:opacity .25s ease}
+html:not(#_s1):not(#_s2):not(#_s3) .fixhead::after{content:'';position:absolute;left:-30PX;right:-30PX;top:-120PX;bottom:-22PX;z-index:-1;pointer-events:none;background:linear-gradient(180deg,rgb(0,0,0) 0%,rgb(0,0,0) calc(100% - 40PX),rgba(0,0,0,0) 100%);opacity:0;transition:opacity .25s ease}
 html:not(#_s1):not(#_s2):not(#_s3) .fixhead.hk-stuck::after{opacity:1}
 @media (prefers-reduced-motion:reduce){html:not(#_s1):not(#_s2):not(#_s3) .fixhead{transition:none}}
 
@@ -2315,14 +2308,10 @@ html:not(.can-post) .post-only{display:none!important}
 .search-row{display:flex;align-items:center;gap:10PX}
 .search-row .search-field{flex:1;min-width:0}
 /* В переписке колокольчик без кружка, рядом с кнопками звонка */
-.chat-head .chat-bell{display:grid;place-items:center;width:38PX;height:56PX;margin-left:auto;padding:0;border:0;background:none;color:#fff}
-.chat-head .chat-bell .notif-badge{top:7PX;right:-1PX}
 .chat-head .chat-peer>span:last-child{min-width:0}
 #chatName{max-width:100%}
 #chatName .cn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #chatName .badge{flex:none}
-@media (max-width:359px){.chat-head .chat-bell{display:none}}   /* на самых узких телефонах важнее имя собеседника */
-.chat-head .chat-bell+.call-pill{margin-left:4PX}
 .chat-head .chat-peer{min-width:0}
 /* «Мои посты» без постов: только текст, без блока и второй кнопки */
 .pt-none{text-align:center;padding:40PX 22PX}
@@ -2361,3 +2350,75 @@ html:not(#_x1):not(#_x2) .ct-off :is(img,.ct-title,.ct-info>small,.ct-row b){opa
 html:not(#_x1):not(#_x2) .ct-gone{align-items:center;justify-content:space-between}
 html:not(#_x1):not(#_x2) .ct-gone b{min-width:0;font-size:14px;font-weight:600}
 html:not(#_x1):not(#_x2) .ct-row .ct-was{display:block;font-size:12px;font-weight:400;color:var(--sub)}
+/* Экран «Подписка» */
+.sb-note{margin:0 4PX 12PX;font-size:13PX;line-height:18PX;color:var(--sub)}
+.sb-card{display:block;margin-bottom:10PX;padding:14PX 16PX}
+.sb-card.on{box-shadow:inset 0 0 0 1PX var(--hk-accent)!important}
+.sb-head{display:flex;align-items:center;gap:8PX}
+.sb-head b{flex:1;min-width:0;font-size:18PX;line-height:24PX;font-weight:700}
+.sb-ico{width:22PX;height:22PX;flex:none}
+.sb-head .appt-st{margin:0;align-self:center}
+.sb-price{margin:6PX 0 0}
+.sb-price b{font-size:20PX;line-height:26PX;font-weight:700}
+.sb-price small{margin-left:4PX;font-size:13PX;color:var(--sub)}
+.sb-list{margin:10PX 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:7PX}
+.sb-list li{display:flex;align-items:flex-start;gap:8PX;font-size:15PX;line-height:20PX}
+.sb-list svg{width:18PX;height:18PX;margin-top:1PX;flex:none;color:var(--hk-green)}
+.sb-list span{min-width:0;overflow-wrap:anywhere}
+.sb-card .appt-acts{margin-top:14PX}
+.sb-card .appt-btn{flex:1;white-space:normal}
+.sb-hist{border-radius:24PX;padding:4PX 16PX}
+.sb-hist>div{display:flex;align-items:baseline;justify-content:space-between;gap:12PX;padding:11PX 0}
+.sb-hist>div+div{border-top:.5PX solid rgba(255,255,255,.12)}
+.sb-hist b{font-size:15PX}
+.sb-hist small{font-size:13PX;color:var(--sub);text-align:right}
+/* ===== Ровные экраны (24.12.2026) ===== */
+/* Шторка «Уведомления»: ✕, заголовок по центру и шестерёнка в одной строке, как у всех шторок. «Очистить» строкой ниже справа */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) #sheet[data-kind="notifs"] .sh-head{grid-template-columns:44PX minmax(0,1fr) 44PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) #sheet[data-kind="notifs"] .sh-head>b{grid-column:2;grid-row:1;text-align:center}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) #sheet[data-kind="notifs"] .sh-head>.sh-gear{grid-column:3;grid-row:1;justify-self:end;margin:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) #sheet[data-kind="notifs"] .sh-head>.sh-clear:not([hidden]){grid-column:1/4;grid-row:2;justify-self:end;margin:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) #sheet[data-kind="notifs"] .nf-empty{padding:26PX 20PX 34PX}
+/* Врач в списке медцентра: текст заканчивается до кнопки «Ещё», длинная специальность переносится */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) .review-head{align-items:center}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) .review-head :is(b,small){min-width:0;white-space:normal;overflow-wrap:anywhere}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) .review-head small{align-items:flex-start}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) .review-head small svg{flex:none;margin-top:3px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) .review-head .more{flex:none;align-self:center;margin-top:0}
+/* Врач или медцентр строкой: длинное имя с многоточием, галочка и «Это вы» видны, строки списка одной высоты */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) .doc .doc-info b>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) .doc .doc-info .badge{flex:none}
+/* Статусы: прозрачная капсула, обводка и текст одного цвета (docs/RULES.md, раздел 9, пункт 6) */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) :is(.appt-st,.dipl-st,.me-tag){display:inline-block;padding:2PX 10PX;border:1PX solid currentColor;border-radius:555PX;background:none;font-size:12PX;line-height:18PX;font-weight:600}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) .appt-st.done{color:rgba(255,255,255,.75)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) .me-tag{color:var(--hk-accent);flex:none}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) .doc-row .row-text small em{background:none;border:1PX solid currentColor;font-size:11PX;color:rgba(255,255,255,.75)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) .doc-row .row-text small em.k-xray{color:var(--hk-accent)}
+/* «Изменения на проверке»: у плашки с заливкой ровные поля, строки изменений по её ширине */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) .pi-note:is(.wait,.bad){padding:14PX 16PX;border:1PX solid currentColor;background:none!important}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) .pi-note .pn-rows{margin-left:0}
+/* Мелкий текст не меньше 11 px, вторые строки 12 px */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) :is(.doc-info small,.doc-rate,.sch-hint){font-size:12PX;line-height:16PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) :is(.sch-slot small,.sch-days .bk-day i,#cabDocChips .chip small){font-size:11PX}
+/* Кнопки дня в «Моём графике»: одна высота, контур */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) .sch-acts :is(.sch-tg,.sch-btn){height:38PX;background:none;border:1PX solid rgba(255,255,255,.18)}
+/* Кнопки под заказом, постом и товаром заполняют строку, без рваного правого края */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) .appt-acts:not(:has(.appt-ico))>.appt-btn{flex:1 1 auto}
+/* Карточка товара: «В корзину» закреплена под прокруткой, а не висит над «Написать продавцу» */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .sh-foot>.pd-bar{position:static;margin:0;padding:0;background:none!important}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8) #sheet .pd{padding-bottom:12PX}
+/* Ручка шторки не сжимается, когда список длинный */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8) .att-grip{flex:none}
+/* «Подтвердить заказ», пока нет адреса: приглушённая синяя, как все недоступные главные кнопки */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8) .appt-btn.blue.ct-main:disabled{background:var(--hk-btn)!important;color:#fff!important;opacity:.45}
+/* Второстепенные кнопки контуром: «Убрать» и «Отклонить» у места работы, «Очистить» у уведомлений */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8) :is(.mp-btn:not(.ok):not(.danger),.sh-clear:not(.armed)){background:none;border:1PX solid rgba(255,255,255,.22)}
+/* Старая цена читается */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8) .story.promo small s{opacity:.8}
+/* «В наличии» и «Проверено» под ценой: длинный перевод уходит на новую строку целиком */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8) .pd-meta{flex-wrap:wrap;gap:4PX 12PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8) .pd-meta>span{white-space:nowrap}
+
+/* Комментарий, к которому привело уведомление */
+html:not(#_x1):not(#_x2) .cm.cm-focus{margin:0 -10px;padding-right:10px;border-radius:18PX;background:rgba(var(--hk-accent-rgb),.16)}
+html:not(#_x1):not(#_x2) .cm.cm-focus:not(.cm-reply){padding-left:10px}

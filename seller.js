@@ -266,7 +266,7 @@
   function count() {
     if (MY) $('cntMyProd').textContent = MY.products.length ? `${MY.products.length} из ${MY.limit}` : (MY.can ? 'Добавить' : '');
     const n = SALES.filter(o => o.status === 'new').length;
-    $('cntSales').textContent = n ? `${n} ${n === 1 ? 'новый' : 'новых'}` : (SALES.length ? 'Нет новых' : '');
+    $('cntSales').textContent = n ? `${n}` : (SALES.length ? 'Нет новых' : '');
   }
   addEventListener('screen', e => {
     if (e.detail === 'myproducts') loadMy();

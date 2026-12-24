@@ -322,13 +322,20 @@ export default async function (app) {
   app.get('/app/hk/inbox', { preHandler: auth() }, async (req) => shape((await db.query(postSql('chat'), [req.auth.user.id])).rows));
   // Лента: публикации «всем» видны и тем, кто зарегистрировался позже. С лайками, комментариями и просмотрами.
   // Порциями по 20, от новых к старым; ?before=<время последнего показанного> — следующая порция, и так до самого первого поста.
-  app.get('/app/hk/feed', { preHandler: auth(), schema: { querystring: { type: 'object', properties: { before: { type: 'string', format: 'date-time' }, limit: { type: 'integer', minimum: 1, maximum: 50 }, author: { type: 'string', format: 'uuid' } } } } }, async (req) => shape((await db.query(
-    `SELECT p.id, p.channels, p.body, p.location, p.created_at, ${COUNTS('p')},
+  const POST = `SELECT p.id, p.channels, p.body, p.location, p.created_at, ${COUNTS('p')},
        (SELECT json_build_object('id', a.id, 'name', a.display_name, 'role', a.role, 'avatar', ${AVATAR_URL('a')}) FROM users a WHERE a.id = p.author_id) AS author,
        coalesce((SELECT json_agg(json_build_object('id', m.id, 'kind', m.kind, 'mime', m.mime, 'name', m.name, 'size', m.size) ORDER BY pm.pos)
                    FROM hk_post_media pm JOIN hk_media m ON m.id = pm.media_id WHERE pm.post_id = p.id), '[]') AS media
-       FROM hk_posts p WHERE ${VISIBLE('p', '$1')} AND $2::uuid = $1 AND ($3::timestamptz IS NULL OR p.created_at < $3) AND ($5::uuid IS NULL OR p.author_id = $5)
+       FROM hk_posts p WHERE ${VISIBLE('p', '$1')} AND $2::uuid = $1`;
+  app.get('/app/hk/feed', { preHandler: auth(), schema: { querystring: { type: 'object', properties: { before: { type: 'string', format: 'date-time' }, limit: { type: 'integer', minimum: 1, maximum: 50 }, author: { type: 'string', format: 'uuid' } } } } }, async (req) => shape((await db.query(
+    `${POST} AND ($3::timestamptz IS NULL OR p.created_at < $3) AND ($5::uuid IS NULL OR p.author_id = $5)
       ORDER BY p.created_at DESC, p.id DESC LIMIT $4`, [req.auth.user.id, req.auth.user.id, req.query.before || null, req.query.limit || 20, req.query.author || null])).rows));
+  // Один пост: сюда ведёт уведомление о лайке или комментарии.
+  app.get('/app/hk/posts/:id', { preHandler: auth(), ...idParams }, async (req) => {
+    const [p] = shape((await db.query(`${POST} AND p.id = $3`, [req.auth.user.id, req.auth.user.id, req.params.id])).rows);
+    if (!p) throw new HttpError(404, 'not_found');
+    return p;
+  });
   app.post('/app/hk/inbox/:id/read', { preHandler: auth(), ...idParams }, async (req) => {
     await db.query('UPDATE hk_deliveries SET read_at = coalesce(read_at, now()) WHERE post_id = $1 AND user_id = $2', [req.params.id, req.auth.user.id]);
     return { ok: true };

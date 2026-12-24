@@ -8,7 +8,8 @@ import { MAIL } from './mail-texts.js';
 /** Вид уведомления для настроек человека: null — обязательное (записи на приём, заказы, аккаунт и безопасность). */
 export function prefOf(kind) {
   if (/^(appt_|order_|account_)/.test(kind) || ['plan_changed', 'twofa_reset', 'system'].includes(kind)) return null;
-  if (kind === 'comment_reply') return 'comments';
+  if (kind === 'comment_reply' || kind === 'post_comment') return 'comments';
+  if (kind === 'post_like') return 'likes';
   if (kind.startsWith('review_')) return 'reviews';
   return 'moderation';
 }

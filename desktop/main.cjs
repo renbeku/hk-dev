@@ -1,6 +1,7 @@
 // HealKap Медцентр: окно личного кабинета медцентра для Windows, macOS и Linux.
 const { app, BrowserWindow, Menu, Notification, dialog, ipcMain, session, shell } = require('electron');
 const fs = require('node:fs/promises');
+const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const { MIME, CSP, apiAllowed, resolveFile, pickHeaders, cleanHeaders } = require('./proxy.cjs');
 
@@ -15,6 +16,25 @@ if (!app.isPackaged && process.env.HK_USER_DATA) app.setPath('userData', process
 app.setAppUserModelId('site.healk.clinic');
 
 let win = null;
+
+// Полоса вверху окна в цвет кабинета. Цвета те же, что --bg и --ink в clinic/app.css; страница присылает только название темы и открыто ли окно поверх неё.
+// dim: цвет полосы под затемнением dialog::backdrop.
+const LOOK = { dark: { color: '#000000', symbolColor: '#ffffff', dim: '#000000' }, light: { color: '#EEF2F8', symbolColor: '#101622', dim: '#4D4E50' } };
+const BAR = 28;
+// Последняя тема хранится рядом с данными программы, чтобы окно сразу открылось в нужном цвете.
+const lookFile = () => path.join(app.getPath('userData'), 'look');
+const overlay = (dim) => ({ color: dim ? LOOK[look].dim : LOOK[look].color, symbolColor: dim ? '#ffffff' : LOOK[look].symbolColor, height: BAR });
+let look = 'dark', shown = () => {};
+const isLook = (v) => typeof v === 'string' && Object.hasOwn(LOOK, v);
+function setLook(v, dim) {
+  shown();
+  const changed = v !== look;
+  look = v;
+  if (process.platform !== 'darwin') win.setTitleBarOverlay(overlay(dim));   // на Mac кнопки рисует система
+  if (!changed) return;
+  win.setBackgroundColor(LOOK[v].color);
+  fs.writeFile(lookFile(), v).catch(() => {});
+}
 
 async function proxyApi(ses, req, url) {
   if (!apiAllowed(url.pathname)) return Response.json({ error: 'not_found' }, { status: 404 });
@@ -46,22 +66,33 @@ function showWindow() {
 }
 
 function createWindow() {
+  try { const v = readFileSync(lookFile(), 'utf8'); if (isLook(v)) look = v; } catch { /* первый запуск */ }
   win = new BrowserWindow({
-    width: 1360, height: 860, minWidth: 980, minHeight: 640, backgroundColor: '#000000', title: 'HealKap Медцентр', autoHideMenuBar: true, show: false,
-    icon: path.join(SITE, 'assets/icons/icon-512.png'),
+    width: 1360, height: 860, minWidth: 980, minHeight: 640, backgroundColor: LOOK[look].color, title: 'HealKap Медцентр', autoHideMenuBar: true, show: false,
+    titleBarStyle: 'hidden', titleBarOverlay: overlay(false),
+    icon: path.join(SITE, 'assets/icons', process.platform === 'win32' ? 'clinic.ico' : 'clinic-512.png'),
     webPreferences: { partition: 'persist:healkap', preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, devTools: !app.isPackaged },
   });
-  win.once('ready-to-show', () => win.show());
-  win.on('closed', () => { win = null; });
+  // Окно показываем, когда страница уже в своей теме. Если она не ответила, всё равно показываем.
+  const late = setTimeout(() => shown(), 4000);
+  Promise.all([new Promise((ok) => win.once('ready-to-show', ok)), new Promise((ok) => { shown = ok; })]).then(() => { clearTimeout(late); win?.show(); });
+  // На весь экран кнопок окна нет, полоса не нужна. Windows сама её высоту не обнуляет.
+  let full = null;
+  const page = win.webContents;
+  const flat = async () => { const old = full; full = null; if (old) await page.removeInsertedCSS(old).catch(() => {}); if (win?.isFullScreen()) full = await page.insertCSS(':root{--bar:0px!important}').catch(() => null); };
+  win.on('enter-full-screen', flat); win.on('leave-full-screen', flat); page.on('dom-ready', flat);
+  win.on('closed', () => { win = null; clearTimeout(late); });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e, to) => { if (!to.startsWith(HOME)) e.preventDefault(); });
   win.loadURL(HOME);
 }
 
+// Строки меню на экране нет, поэтому клавиши должны работать все: одного Ctrl и плюса из роли на Windows не хватает.
+const PLUS = ['CommandOrControl+=', 'CommandOrControl+Shift+=', 'CommandOrControl+numadd'];
 const menu = () => Menu.buildFromTemplate([
   ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
   { label: 'Правка', submenu: [{ role: 'undo', label: 'Отменить' }, { role: 'redo', label: 'Повторить' }, { type: 'separator' }, { role: 'cut', label: 'Вырезать' }, { role: 'copy', label: 'Копировать' }, { role: 'paste', label: 'Вставить' }, { role: 'selectAll', label: 'Выделить всё' }] },
-  { label: 'Вид', submenu: [{ role: 'reload', label: 'Обновить' }, { type: 'separator' }, { role: 'zoomIn', label: 'Крупнее' }, { role: 'zoomOut', label: 'Мельче' }, { role: 'resetZoom', label: 'Обычный размер' }, { type: 'separator' }, { role: 'togglefullscreen', label: 'На весь экран' }] },
+  { label: 'Вид', submenu: [{ role: 'reload', label: 'Обновить' }, { type: 'separator' }, { role: 'zoomIn', label: 'Крупнее' }, ...PLUS.map((accelerator) => ({ role: 'zoomIn', label: 'Крупнее', accelerator, visible: false })), { role: 'zoomOut', label: 'Мельче' }, { role: 'resetZoom', label: 'Обычный размер' }, { type: 'separator' }, { role: 'togglefullscreen', label: 'На весь экран' }] },
 ]);
 
 // Сообщения принимаем только от своей страницы.
@@ -76,6 +107,7 @@ ipcMain.on('notify', (e, m) => {
   win.flashFrame(true);
 });
 ipcMain.on('badge', (e, n) => { if (own(e)) app.setBadgeCount(Math.max(0, Math.min(999, Number(n) || 0))); });
+ipcMain.on('look', (e, v, dim) => { if (own(e) && isLook(v)) setLook(v, dim === true); });
 ipcMain.on('public-page', (e, nick) => { if (own(e) && /^[A-Za-z0-9][A-Za-z0-9_.]{1,29}$/.test(String(nick))) shell.openExternal(SERVER + '/' + nick); });
 
 if (!app.requestSingleInstanceLock()) app.quit();
