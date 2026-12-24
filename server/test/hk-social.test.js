@@ -92,7 +92,7 @@ test('страница HealKap: видна всем, меняет только �
 test('аватарка HealKap: стандартная, своя, смена удаляет прежнюю', async () => {
   const anon = new Client(app);
   const def = await app.inject({ method: 'GET', url: '/api/public/hk-avatar' });
-  assert.equal(def.statusCode, 302); assert.equal(def.headers.location, '/assets/icons/healkap-ava.jpg');
+  assert.equal(def.statusCode, 302); assert.equal(def.headers.location, '/assets/icons/healkap-ava.jpg?v=3');
   const jpg = Buffer.from('ffd8ffe000104a46494600010100000100010000ffd9', 'hex');
   const a1 = (await owner.upload('/api/panel/hk/media?name=a.jpg', jpg)).json.id;
   assert.equal((await owner.put('/api/panel/hk/page', { avatar: a1, reason: 'Тест' })).status, 200);
