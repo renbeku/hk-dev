@@ -117,6 +117,8 @@ export async function inboxItems(db, owner, perms, staff = owner) {
   if (staff) add(await one(`SELECT count(*)::int n FROM clinic_members m JOIN clinics c ON c.user_id = m.clinic_id WHERE m.status = 'invited' AND c.status IN ('created','pending','review','active')`), 'Сотрудники медцентров ждут ключ', 'clinics');
   if (staff) add(await one(`SELECT count(*)::int n FROM clinics WHERE status IN ('pending','review')`), 'Медцентры ждут подтверждения', 'clinics', 'confirm');
   if (owner) add(await one(`SELECT count(*)::int n FROM recovery_requests WHERE status = 'pending'`), 'Запросы на восстановление доступа', 'security');
+  // Заявка на удаление ждёт владельца, пока он её не отклонит или не отметит исполненной.
+  if (owner) add(await one(`SELECT count(*)::int n FROM deletion_requests WHERE status IN ('received','verifying','approved')`), 'Заявки на удаление аккаунта', 'moderation', 'deletion');
   return items;
 }
 
@@ -145,7 +147,7 @@ const INBOX_KINDS = [
   ['registrations', 'Регистрации врачей и медцентров', 'verify_review'], ['changes', 'Изменения данных и фото', 'verify_review'],
   ['diplomas', 'Дипломы', 'verify_review'], ['profiles', 'Заявки на верификацию', 'verify_review'], ['workplaces', 'Место работы врачей', 'verify_review'],
   ['reviews', 'Отзывы', 'moderate'], ['market', 'Товары маркетплейса', 'moderate'], ['complaints', 'Жалобы', 'complaints'],
-  ['licenses', 'Лицензии и документы', 'licenses'], ['clinics', 'Ключи сотрудников медцентров', 'staff'], ['confirm', 'Подтверждение медцентров', 'staff'], ['security', 'Восстановление доступа', null],
+  ['licenses', 'Лицензии и документы', 'licenses'], ['clinics', 'Ключи сотрудников медцентров', 'staff'], ['confirm', 'Подтверждение медцентров', 'staff'], ['security', 'Восстановление доступа', null], ['deletion', 'Удаление аккаунтов', null],
 ];
 export function pushKinds(owner, perms, staff = false) {
   const groups = [{ title: 'Заявки на проверку', items: INBOX_KINDS.filter(([, , p]) => owner || (p === 'staff' ? staff : p && perms.includes(p))).map(([k, l]) => [k, l, '']) }];
@@ -156,7 +158,8 @@ export function pushKinds(owner, perms, staff = false) {
 // Последнее известное число заявок у каждого админа с подпиской: { userId: { key: n } }.
 const seen = new Map();
 const NEW_RU = { registrations: 'Новая регистрация', changes: 'Новая заявка на изменение данных', profiles: 'Новая заявка на верификацию', workplaces: 'Новое место работы на проверку',
-  diplomas: 'Новый диплом на проверку', reviews: 'Новый отзыв на проверку', market: 'Новый товар на проверку', complaints: 'Новая жалоба', licenses: 'Новые документы на проверку', clinics: 'Сотрудник медцентра ждёт ключ', confirm: 'Медцентр ждёт подтверждения', security: 'Запрос на восстановление доступа' };
+  diplomas: 'Новый диплом на проверку', reviews: 'Новый отзыв на проверку', market: 'Новый товар на проверку', complaints: 'Новая жалоба', licenses: 'Новые документы на проверку', clinics: 'Сотрудник медцентра ждёт ключ', confirm: 'Медцентр ждёт подтверждения', security: 'Запрос на восстановление доступа',
+  deletion: 'Новая заявка на удаление аккаунта' };
 
 /**
  * Проверяет, появилось ли новое в «Уведомлениях» панели, и шлёт push на телефоны админов (и при закрытой панели).

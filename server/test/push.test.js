@@ -140,6 +140,25 @@ test('push панели: суперадмин получает уведомле�
   await panelPushTick(app);
   assert.equal(sentTo.length, 0, 'без новых заявок — без уведомлений');
 
+  // Заявка на удаление аккаунта → push и строка в «Уведомлениях», обе ведут в «Модерация → Удаление данных».
+  const del = (await db.query(`INSERT INTO deletion_requests(user_id, due_at) VALUES($1, now() + interval '30 days') RETURNING id`, [uid])).rows[0].id;
+  await panelPushTick(app);
+  assert.equal(sentTo.length, 1);
+  const d = JSON.parse(decrypt(sentTo[0].init.body, ua, auth));
+  assert.equal(d.title, 'Новая заявка на удаление аккаунта');
+  assert.equal(d.open, 'moderation:deletion');
+  const waiting = async () => (await owner.get('/api/panel/inbox')).json.items.find((i) => i.sub === 'deletion')?.n;
+  assert.equal(await waiting(), 1);
+  await db.query(`UPDATE deletion_requests SET status = 'approved' WHERE id = $1`, [del]);
+  assert.equal(await waiting(), 1, 'одобрена, но ещё не исполнена — напоминание остаётся');
+  await db.query(`UPDATE deletion_requests SET status = 'executed' WHERE id = $1`, [del]);
+  assert.equal(await waiting(), undefined);
+  const { inboxItems, pushKinds } = await import('../src/routes/notifications.js');
+  await db.query(`UPDATE deletion_requests SET status = 'received' WHERE id = $1`, [del]);
+  const { ADMIN_PERMISSIONS } = await import('../src/lib.js');
+  assert.ok(!(await inboxItems(db, false, ADMIN_PERMISSIONS, true)).some((i) => i.key === 'deletion'), 'админам не видно, только владельцу');
+  assert.ok(!pushKinds(false, ADMIN_PERMISSIONS, true).some((g) => g.items.some(([k]) => k === 'deletion')));
+
   // Отключение на телефоне.
   assert.equal((await owner.post('/api/panel/push/unsubscribe', { endpoint: sub.endpoint })).status, 200);
   assert.equal((await db.query('SELECT count(*)::int n FROM panel_push_subscriptions')).rows[0].n, 0);
