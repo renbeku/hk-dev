@@ -4,7 +4,10 @@ import { html } from './core.mjs';
 
 export const theme = () => localStorage.getItem('hk_clinic_theme') || 'dark';
 const light = matchMedia('(prefers-color-scheme: light)');
-function paint() { const t = theme(); const now = document.documentElement.dataset.theme = t === 'auto' ? (light.matches ? 'light' : 'dark') : t; document.querySelector('meta[name=theme-color]').content = now === 'light' ? '#EEF2F8' : '#000000'; }
+function paint() { const t = theme(); const now = document.documentElement.dataset.theme = t === 'auto' ? (light.matches ? 'light' : 'dark') : t; document.querySelector('meta[name=theme-color]').content = now === 'light' ? '#EEF2F8' : '#000000'; frame(); }
+// Полоса окна программы: тема, а под открытым окном страницы затемнена вместе с ней.
+function frame() { window.hkDesktop?.look(document.documentElement.dataset.theme, !!document.querySelector('dialog[open]')); }
+if (window.hkDesktop) document.addEventListener('toggle', (e) => { if (e.target.matches('dialog')) frame(); }, true);
 export function setTheme(t) { localStorage.setItem('hk_clinic_theme', t); paint(); }
 light.addEventListener('change', paint);
 paint();

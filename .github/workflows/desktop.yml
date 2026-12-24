@@ -32,6 +32,21 @@ jobs:
           cache-dependency-path: desktop/package-lock.json
       - run: npm ci
       - run: npm run check
+      - name: Полоса окна, перетаскивание и кнопки при масштабе 100, 125 и 150 процентов
+        shell: pwsh
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Output "Размер экрана не изменён: $_" }
+          foreach ($s in '1', '1.25', '1.5') {
+            Write-Output "Масштаб $s"
+            & node node_modules/electron/cli.js test-window.cjs shots $s
+            if ($LASTEXITCODE -ne 0) { throw "Проверка окна не прошла при масштабе $s" }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: HealKap-Windows-window
+          path: desktop/shots
+          retention-days: 7
       - run: npm run dist:win
       - name: Собранная программа запускается
         shell: pwsh
