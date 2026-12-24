@@ -2298,3 +2298,14 @@ button.g-item{padding:0;background:rgba(255,255,255,.05);cursor:pointer}
   .bottom-nav [data-action="chats"]::after{content:attr(title)}   /* в aria-label ещё и число: оно уже в счётчике */
   .bottom-nav [data-action="chats"] .nav-badge{position:static;order:3;margin-left:auto;flex:none;box-shadow:none}
 }
+
+/* ===== Лента: уведомления и плюс справа вверху. Плюс и «Мои посты» видны только тому, кто может публиковать (html.can-post, posts.js) ===== */
+html:not(.can-post) .post-only{display:none!important}
+#feedNotif{position:relative;margin-left:auto;overflow:visible}
+#feedAdd{margin-left:10PX}
+:is(#feedNotif,#feedAdd){width:45px;height:45px;flex:none;align-self:center}
+#feedNotif svg{width:21PX!important;height:21PX!important}
+/* «Мои посты» без постов: только текст, без блока и второй кнопки */
+.pt-none{text-align:center;padding:40PX 22PX}
+.pt-none b{display:block;font-size:17PX;line-height:22PX}
+.pt-none small{display:block;margin-top:6PX;font-size:14PX;line-height:20PX;color:rgba(255,255,255,.8)}

@@ -1,8 +1,8 @@
-/* Уведомления: колокольчик вверху «Сообщений». Сюда приходит всё от системы — решения модерации, записи на приём,
+/* Уведомления: колокольчик вверху ленты и «Сообщений». Сюда приходит всё от системы — решения модерации, записи на приём,
    тариф, блокировка, ответы на комментарии — у пациента, врача и медцентра. Красная точка с числом — непрочитанные. */
 (() => {
-  const btn = document.getElementById('notifBtn'), badge = document.getElementById('notifBadge');
-  if (!btn) return;
+  const btns = [...document.querySelectorAll('.notif-btn')];   // в шапке ленты и в «Сообщениях»
+  if (!btns.length) return;
   const H = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const api = (method, url, data) => fetch('/api' + url, { method, credentials: 'same-origin', headers: { 'x-hk-csrf': '1', ...(data ? { 'content-type': 'application/json' } : {}) }, body: data ? JSON.stringify(data) : undefined })
     .then(r => r.ok ? r.json() : Promise.reject(r.status));
@@ -32,7 +32,7 @@
   const sheetOpen = () => document.getElementById('sheet')?.classList.contains('open') && document.getElementById('shTitle')?.textContent === 'Уведомления';
   // Группы, как в Центре уведомлений iOS: «Сегодня», «Вчера», «Ранее».
   const groupOf = t => { const d = new Date(t), today = new Date(); today.setHours(0, 0, 0, 0); return d >= today ? 'Сегодня' : d >= today - 864e5 ? 'Вчера' : 'Ранее'; };
-  const paint = () => { badge.hidden = !unread; badge.textContent = unread > 99 ? '99+' : unread || ''; btn.setAttribute('aria-label', unread ? `Уведомления: ${unread} новых` : 'Уведомления'); };
+  const paint = () => btns.forEach(btn => { const badge = btn.querySelector('.notif-badge'); badge.hidden = !unread; badge.textContent = unread > 99 ? '99+' : unread || ''; btn.setAttribute('aria-label', unread ? `Уведомления: ${unread} новых` : 'Уведомления'); });
   async function count() {
     if (!signedIn()) { unread = 0; known = null; return paint(); }
     try {
@@ -244,7 +244,7 @@
   }
 
   window.hkNotifOpen = open;
-  btn.addEventListener('click', open);
+  btns.forEach(b => b.addEventListener('click', open));
   // Раздел, к которому относится уведомление: один список для колокольчика и push. Возвращает false, если раздела нет.
   // «profile» (новый отзыв) — своя страница врача или медцентра, где отзыв виден.
   const CAB_OF = { personal: 'personal', schedule: 'schedule', appointments: 'appointments', myproducts: 'myproducts', myposts: 'myposts', sales: 'sales', orders: 'orders', mypage: 'mypage', diplomas: 'diplomas', profile: 'mypage' };
@@ -264,7 +264,7 @@
     document.getElementById('shClose')?.click();
     setTimeout(() => go(n.open), 250);
   });
-  addEventListener('screen', e => { if (e.detail === 'chats') count(); });
+  addEventListener('screen', e => { if (e.detail === 'chats' || e.detail === 'feed') count(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') count(); });
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'hk-push') count(); });
   addEventListener('hk-role', count);
