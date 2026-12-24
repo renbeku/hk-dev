@@ -25,6 +25,7 @@ import history from './pages/history.mjs';
 import { LANG, tr } from './i18n.mjs';
 import { langLine, setSlim, slim } from './look.mjs';
 import { search } from './search.mjs';
+import { lostBackup } from './secure.mjs';
 
 const PAGES = { home, board, patients, calendar, hours, shifts, chats, doctors, branches, page, services, waits, posts, orders, reviews, notices, staff, devices, history, settings };
 // Раздел, значок, название, право, нужен ли вход сотрудника. staff и owner: раздел только для входа сотрудника или владельца.
@@ -146,7 +147,7 @@ function start(user) {
   if (!me.member || me.member.role === 'owner') post('/app/me/lang', { lang: LANG }).catch(() => {});
   shell(); go('home'); poll();
   clearInterval(timer); timer = setInterval(() => { if (online && ++beat % 4) return; poll().catch(() => {}); }, 5000);
-  if (can('chats')) window.HKE2EE?.init();
+  if (can('chats')) window.HKE2EE?.init().then(() => { if (me === user && !locked && !$('#dlg').open) lostBackup(); });
 }
 function stop() {
   if (!me && !locked) return;

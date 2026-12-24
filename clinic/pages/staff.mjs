@@ -1,6 +1,7 @@
 // Сотрудники и наборы прав. Раздел владельца.
 import { $, $$, api, confirmDialog, dialog, draw, empty, get, html, loading, post, putJson, run, tag, toast, when } from '../core.mjs';
 import { ADMIN_DEFAULT, PERM, ROLE, permBoxes, readPerms } from '../perms.mjs';
+import { afterCut } from '../secure.mjs';
 import { tr } from '../i18n.mjs';
 
 const ST = { active: [tr('Работает'), 'green'], suspended: [tr('Приостановлен'), 'red'], dismissed: [tr('Уволен'), ''] };
@@ -50,7 +51,7 @@ export default async function (el, { alive, go, arg }) {
         if (k === 'log') { close(); go('history', m.id); }
         if (k === 'restore') run(b, async () => { await act('restore', tr('Доступ возвращён'))(); close(); });
         if (k === 'suspend') confirmDialog(tr('Приостановить доступ?'), tr`${m.name}: все сеансы завершатся. Доступ можно вернуть.`, tr('Приостановить'), act('suspend', tr('Доступ приостановлен')));
-        if (k === 'dismiss') confirmDialog(tr('Уволить сотрудника?'), tr`${m.name}: сеансы, ключи и устройства отключатся сразу и навсегда. История действий останется.`, tr('Уволить'), act('dismiss', tr('Сотрудник уволен')));
+        if (k === 'dismiss') confirmDialog(tr('Уволить сотрудника?'), tr`${m.name}: сеансы, ключи и устройства отключатся сразу и навсегда, ключ переписки сменится. История действий останется.`, tr('Уволить'), async () => { await act('dismiss', tr('Сотрудник уволен'))(); setTimeout(() => afterCut({ dismissed: true }), 300); });
       } });
   }
   function roleForm(r) {

@@ -1,5 +1,5 @@
 // Ключ переписки: открыть её на этом компьютере, код восстановления, подключение других устройств. Само шифрование в e2ee.js (общий с приложением).
-import { $, dialog, draw, errText, html, run, toast } from './core.mjs';
+import { $, dialog, draw, errText, get, html, run, toast, when } from './core.mjs';
 import { tr } from './i18n.mjs';
 
 export const E2 = window.HKE2EE;
@@ -53,5 +53,20 @@ export async function safetyDialog(peerId, name, done) {
     });
     return;
   }
-  dialog(tr('Шифрование переписки'), html`<p>Сообщения и файлы шифруются на ваших устройствах. Сервер HealKap прочитать их не может.</p>${code ? html`<h3>Код безопасности</h3><div class="code">${code.join(' ')}</div><p class="muted">Сравните с кодом на телефоне собеседника: ${name}. Если совпадает, переписку никто не подменяет.</p>` : html`<p class="muted">У собеседника ещё нет ключа. Сообщения подождут его и уйдут сами.</p>`}`);
+  dialog(tr('Шифрование переписки'), html`<p>Сообщения и файлы шифруются на ваших устройствах. Сервер HealKap прочитать их не может.</p>${pk?.rotatedAt && html`<p>Собеседник обновил ключ ${when(pk.rotatedAt)}. Новый ключ подписан прежним.</p>`}${code ? html`<h3>Код безопасности</h3><div class="code">${code.join(' ')}</div><p class="muted">Сравните с кодом на телефоне собеседника: ${name}. Если совпадает, переписку никто не подменяет.</p>` : html`<p class="muted">У собеседника ещё нет ключа. Сообщения подождут его и уйдут сами.</p>`}`);
+}
+
+/** Прежний код восстановления после смены ключа не подходит: предложить новый. */
+export function lostBackup() {
+  if (!E2?.takeLostBackup()) return;
+  dialog(tr('Нужен новый код восстановления'), html`<p>Ключ переписки сменился, потому что один из сотрудников или устройств больше не работает с медцентром. Прежний код восстановления к новому ключу не подходит.</p><div class="actions"><button type="button" class="btn" data-k="close">Позже</button><button type="button" class="btn primary" data-k="new">Создать новый код</button></div>`,
+    { onClick: (b, close) => { close(); backupDialog(); } });
+}
+/** После увольнения или удаления устройства: сменить ключ переписки, остальные рабочие места получат новый сами. */
+export async function afterCut({ dismissed = false } = {}) {
+  const r = await (E2 ? E2.rotateIfDue() : Promise.resolve(null)).catch(() => 'later');
+  const shared = dismissed && (await get('/app/clinic/settings').catch(() => null))?.sharedLogin;
+  if (r === 'done') toast(tr('Ключ переписки обновлён, остальные рабочие места продолжают работать'));
+  if (r !== 'later' && !shared) return lostBackup();
+  dialog(tr('Что ещё нужно сделать'), html`${r === 'later' && html`<p>Ключ переписки пока прежний. Он сменится сам, когда вы откроете кабинет на компьютере, где вам видна переписка.</p>`}${shared && html`<p>Включён общий вход по логину и паролю медцентра. Если уволенный сотрудник знает пароль, он сможет войти. Выключите общий вход в «Настройках» или смените пароль.</p>`}<div class="actions"><button type="button" class="btn primary" data-k="close">Понятно</button></div>`, { onClose: lostBackup });
 }
