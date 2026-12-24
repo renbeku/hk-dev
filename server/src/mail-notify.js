@@ -6,6 +6,7 @@
 // Отправка никогда не ломает основное действие: ошибки только в журнал сервера.
 import { sendMail, mailEnabled } from './mail.js';
 import { openServer } from './crypto.js';
+import { requestEmail } from './request-email.js';
 import { TZ } from './zone.js';
 
 export const whenRu = (d, tz = TZ) => new Date(d).toLocaleString('ru-RU', { timeZone: tz, day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
@@ -15,7 +16,7 @@ export async function emailOf(db, cfg, userId) {
   const r = (await db.query(`SELECT u.status, u.email_owner_enc, (SELECT rr.data->>'email' FROM registration_requests rr WHERE rr.user_id = u.id) AS reg
     FROM users u WHERE u.id = $1`, [userId])).rows[0];
   if (!r || r.status === 'deleted') return null;
-  return openServer(r.email_owner_enc, cfg.hmacKey, 'users.email') || r.reg || null;
+  return openServer(r.email_owner_enc, cfg.hmacKey, 'users.email') || requestEmail(cfg, userId, r.reg);
 }
 
 const site = (cfg) => `https://${cfg.domain}/`;
