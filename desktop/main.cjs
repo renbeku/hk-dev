@@ -76,6 +76,11 @@ function createWindow() {
   // Окно показываем, когда страница уже в своей теме. Если она не ответила, всё равно показываем.
   const late = setTimeout(() => shown(), 4000);
   Promise.all([new Promise((ok) => win.once('ready-to-show', ok)), new Promise((ok) => { shown = ok; })]).then(() => { clearTimeout(late); win?.show(); });
+  // На весь экран кнопок окна нет, полоса не нужна. Windows сама её высоту не обнуляет.
+  let full = null;
+  const page = win.webContents;
+  const flat = async () => { const old = full; full = null; if (old) await page.removeInsertedCSS(old).catch(() => {}); if (win?.isFullScreen()) full = await page.insertCSS(':root{--bar:0px!important}').catch(() => null); };
+  win.on('enter-full-screen', flat); win.on('leave-full-screen', flat); page.on('dom-ready', flat);
   win.on('closed', () => { win = null; clearTimeout(late); });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e, to) => { if (!to.startsWith(HOME)) e.preventDefault(); });
