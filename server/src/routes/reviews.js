@@ -59,10 +59,10 @@ export default async function (app) {
 
   const dueSql = `
     SELECT 'appointment' AS type, a.id, a.doctor_id AS profile_id, hk_pub_name(u.display_name, u.role) AS name, ${AVATAR_URL('u')} AS avatar, u.role,
-           a.starts_at AS at, a.service AS what, NULL::int AS no, (SELECT timezone FROM clinics WHERE user_id = a.doctor_id) AS tz
+           a.starts_at AS at, a.service AS what, NULL::int AS no, coalesce((SELECT timezone FROM clinic_branches WHERE id = a.branch_id), (SELECT timezone FROM clinics WHERE user_id = coalesce(a.clinic_id, a.doctor_id))) AS tz
       FROM appointments a JOIN users u ON u.id = a.doctor_id JOIN profiles p ON p.user_id = a.doctor_id
      WHERE a.patient_id = $1 AND u.status = 'active'
-       AND (a.status = 'done' OR (a.status = 'confirmed' AND a.starts_at + make_interval(mins => a.minutes) < now()))
+       AND (a.status = 'done' OR (a.status = 'confirmed' AND a.clinic_id IS NULL AND a.starts_at + make_interval(mins => a.minutes) < now()))
        AND a.starts_at > now() - interval '${DAYS} days'
        AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.appointment_id = a.id AND r.status <> 'rejected')
     UNION ALL

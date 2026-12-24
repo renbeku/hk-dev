@@ -6,8 +6,8 @@ import { HttpError } from './lib.js';
 export const CLINIC_COOKIE = 'hk_clinic', DEVICE_COOKIE = 'hk_clinic_dev';
 // Статусы медцентра, при которых сотрудники могут работать.
 export const OPEN_STATUS = ['created', 'pending', 'review', 'active'];
-export const CLINIC_PERMISSIONS = ['appts.view', 'appts.manage', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'orders', 'audit.view'];
-export const ADMIN_DEFAULT = ['appts.view', 'appts.manage', 'schedule.edit', 'chats', 'notices'];
+export const CLINIC_PERMISSIONS = ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'orders', 'audit.view'];
+export const ADMIN_DEFAULT = ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices'];
 export const permsOf = (m) => (m.role === 'owner' ? [...CLINIC_PERMISSIONS] : m.permissions.filter((p) => CLINIC_PERMISSIONS.includes(p)));
 
 // Адрес → [право, действие для журнала]. Право null: любой сотрудник; 'owner': только владелец.
@@ -55,6 +55,8 @@ const ROUTES = new Map(Object.entries({
   'POST /app/clinic/branches/:id/rooms': ['owner'], 'PATCH /app/clinic/rooms/:id': ['owner'], 'POST /app/clinic/rooms/:id/archive': ['owner'],
   'GET /app/clinic/shifts': ['appts.view'], 'POST /app/clinic/shifts': ['schedule.edit'], 'PATCH /app/clinic/shifts/:id': ['schedule.edit'], 'DELETE /app/clinic/shifts/:id': ['schedule.edit'], 'POST /app/clinic/shifts/copy': ['schedule.edit'],
   'POST /app/clinic/absences': ['schedule.edit'], 'DELETE /app/clinic/absences/:id': ['schedule.edit'],
+  'GET /app/clinic/rev': [null], 'GET /app/clinic/appts': ['appts.view'], 'GET /app/clinic/appts/:id': ['appts.view'], 'POST /app/clinic/appts': ['appts.manage'], 'PATCH /app/clinic/appts/:id': ['appts.manage'], 'POST /app/clinic/appts/:id/status': ['appts.manage'],
+  'GET /app/clinic/patients': ['appts.view'], 'POST /app/clinic/patients': ['patients'], 'GET /app/clinic/patients/:id': ['patients'], 'PATCH /app/clinic/patients/:id': ['patients'],
   'GET /app/clinic/audit': ['audit.view'], 'GET /app/clinic/settings': ['owner'], 'PUT /app/clinic/settings': ['owner'],
 }));
 // Что доступно с закрытого экрана.

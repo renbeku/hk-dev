@@ -1,20 +1,15 @@
 // Смены врачей: кто, где и когда принимает. День со шкалой времени или неделя по врачам и кабинетам.
 // Время показано в поясе выбранного филиала. Пересечения проверяет сервер, здесь только вид.
-import { $, $$, addDays, api, avatar, confirmDialog, dayLong, dayShort, dialog, draw, empty, get, html, icon, loading, monday, plural, post, run, timeField, timeOf, toast, weekday } from '../core.mjs';
+import { $, addDays, api, avatar, confirmDialog, dayLong, dayShort, dialog, draw, empty, get, html, icon, loading, monday, plural, post, run, timeField, timeOf, toast, weekday } from '../core.mjs';
+import { hm, local, min, place as styled } from '../day.mjs';
+import { watch } from '../appts.mjs';
 import { tr } from '../i18n.mjs';
 
 const KIND = { off: tr('Выходной'), vacation: tr('Отпуск'), sick: tr('Больничный') };
 const WD = [[1, tr('Пн')], [2, tr('Вт')], [3, tr('Ср')], [4, tr('Чт')], [5, tr('Пт')], [6, tr('Сб')], [0, tr('Вс')]];
 const HOUR = 52, MEMO = 'hk_clinic_shifts';   // высота часа в точках; выбранный вид помнит этот компьютер
-const min = (hm) => +hm.slice(0, 2) * 60 + +hm.slice(3);
-const hm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 const hours = (a, b) => tr`${a} до ${b}`;
 const memo = () => { try { return JSON.parse(localStorage.getItem(MEMO)) || {}; } catch { return {}; } };
-/** Местные день и минуты момента времени. */
-function local(d, tz) {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(d)).map((x) => [x.type, x.value]));
-  return { day: `${p.year}-${p.month}-${p.day}`, min: +p.hour * 60 + +p.minute };
-}
 
 export default async function (el, { can, go, alive }) {
   draw(el, loading);
@@ -72,8 +67,8 @@ export default async function (el, { can, go, alive }) {
       <div class="bar">${branches.length > 1 && html`<select name="branch" aria-label="Филиал">${branches.map((b) => html`<option value="${b.id}" ${b.id === br.id ? 'selected' : ''}>${b.name}</option>`)}</select>`}${seg('view', [['day', tr('День')], ['week', tr('Неделя')]], view)}${view === 'week' && seg('by', [['doctors', tr('Врачи')], ['rooms', tr('Кабинеты')]], by)}
         ${edit && data.doctors.length > 0 && html`<div class="tools">${view === 'week' && html`<button class="btn" data-copy>Повторить неделю</button>`}<button class="btn" data-away>Отметить отсутствие</button><button class="btn primary" data-new>Добавить смену</button></div>`}</div>
       ${data.doctors.length ? (view === 'day' ? dayView() : weekView()) : html`<section class="card">${empty(tr('В медцентре пока нет врачей. Сначала пригласите их'))}${can('doctors.manage') && html`<div class="actions"><button class="btn" data-doctors>Открыть «Врачи»</button></div>`}</section>`}
-      ${data.doctors.length > 0 && html`<p class="muted small">Смены показывают, где и когда работает врач. Запись пациентов пока идёт по общему графику медцентра из раздела «График».</p>`}`);
-    for (const n of $$('[data-css]', el)) n.style.cssText = n.dataset.css;   // атрибут style запрещён политикой страницы, правка из кода разрешена
+      ${data.doctors.length > 0 && html`<p class="muted small">В эти часы пациента можно записать к врачу в разделе «Расписание врачей».</p>`}`);
+    styled(el);
     const x = $('.grid-wrap,.day-wrap', el); if (x && at) [x.scrollTop, x.scrollLeft] = at;
   }
 
@@ -116,7 +111,7 @@ export default async function (el, { can, go, alive }) {
     dialog(tr('Отсутствие врача'), html`<div class="two"><label>Врач<select name="doctor">${options(data.doctors)}</select></label><label>Причина<select name="kind">${Object.entries(KIND).map(([k, t]) => html`<option value="${k}">${t}</option>`)}</select></label>
       <label>С какого дня<input type="date" name="from" value="${from}" required></label><label>По какой день<input type="date" name="to" value="${from}" required></label></div><p class="muted small">Смены в эти дни не удаляются. Если отменить отсутствие, они снова будут рабочими.</p>
       <div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn primary" data-k="save">Отметить</button></div>`, {
-      onClick: (b, close, d) => run(b, async () => { const f = $('form', d); if (!f.reportValidity()) return; const v = Object.fromEntries(new FormData(f)); await post('/app/clinic/absences', { doctorId: v.doctor, kind: v.kind, from: v.from, to: v.to }); close(); await done(tr('Отсутствие отмечено')); }) });
+      onClick: (b, close, d) => run(b, async () => { const f = $('form', d); if (!f.reportValidity()) return; const v = Object.fromEntries(new FormData(f)); const r = await post('/app/clinic/absences', { doctorId: v.doctor, kind: v.kind, from: v.from, to: v.to }); close(); await done(r.appts ? tr`Отсутствие отмечено. Записей, которые нужно перенести: ${r.appts}` : tr('Отсутствие отмечено')); }) });
   }
   function unabsent(a) {
     const doc = data.doctors.find((x) => x.id === a.doctorId);
@@ -149,5 +144,6 @@ export default async function (el, { can, go, alive }) {
   };
   await load();
   const timer = setInterval(() => { if (alive() && data && view === 'day' && day === today() && !$('#dlg').open) render(); }, 60000);
-  return () => clearInterval(timer);
+  const stop = watch(alive, load);
+  return () => { clearInterval(timer); stop(); };
 }

@@ -1,0 +1,47 @@
+// Запись к врачу медцентра: общие правила. Ими пользуются записи (routes/clinic-appts.js) и смены (routes/clinic-branches.js).
+import { HttpError } from './lib.js';
+import { sealStr, openStr } from './filekey.js';
+import { momentOf } from './zone.js';
+
+/** Записи, которые занимают время врача и кабинета. */
+export const ACTIVE = ['new', 'pending', 'confirmed', 'arrived', 'started'];
+export const ACTIVE_SQL = `('${ACTIVE.join("','")}')`;
+
+const seal = (cfg, s, aad) => { if (!s) return null; if (!cfg.fileKey) throw new HttpError(503, 'file_key_missing'); return sealStr(cfg.fileKey, s, aad); };
+const open = (cfg, s, aad) => { if (!s || !cfg.fileKey) return ''; try { return openStr(cfg.fileKey, s, aad); } catch { return ''; } };
+export const secret = (cfg) => ({ seal: (s, aad) => seal(cfg, s, aad), open: (s, aad) => open(cfg, s, aad) });
+
+/** Строка истории записи. reason хранится зашифрованной. */
+export const apptLog = (q, cfg, id, { who, action, before, after, reason }) => q.query(
+  'INSERT INTO clinic_appt_log(appt_id, who, action, before, after, reason_enc) VALUES($1,$2,$3,$4,$5,$6)',
+  [id, who, action, before ? JSON.stringify(before) : null, after ? JSON.stringify(after) : null, seal(cfg, reason, `appt_reason|${id}`)]);
+
+/** Рабочее время врача в филиале вокруг момента: смены без дней отсутствия, соседние склеены. */
+async function working(q, { clinic, doctor, branch, tz, day }) {
+  const rows = (await q.query(`SELECT to_char(s.day, 'YYYY-MM-DD') AS day, s.from_min, s.to_min FROM clinic_shifts s
+     WHERE s.clinic_id = $1 AND s.doctor_id = $2 AND s.branch_id = $3 AND s.day BETWEEN $4::date - 1 AND $4::date + 1
+       AND NOT EXISTS (SELECT 1 FROM clinic_absences a WHERE a.clinic_id = s.clinic_id AND a.doctor_id = s.doctor_id AND s.day BETWEEN a.from_day AND a.to_day)`, [clinic, doctor, branch, day])).rows;
+  const list = rows.map((s) => [+momentOf(s.day, s.from_min, tz), +momentOf(s.day, s.to_min, tz)]).sort((x, y) => x[0] - y[0]), out = [];
+  for (const [a, b] of list) { const last = out.at(-1); if (last && a <= last[1]) last[1] = Math.max(last[1], b); else out.push([a, b]); }
+  return out;
+}
+
+/** Почему это время занять нельзя: врач не работает, занят или занят кабинет. null, если можно. */
+export async function blocked(q, { clinic, doctor, branch, tz, day, room, at, minutes, except = null }) {
+  const a = +at, b = a + minutes * 60000;
+  if (!(await working(q, { clinic, doctor, branch, tz, day })).some(([x, y]) => x <= a && b <= y)) return 'out_of_shift';
+  // Учитываются все записи врача, в том числе из приложения и из других медцентров: чья это запись, не раскрываем.
+  const hit = (await q.query(`SELECT bool_or(doctor_id = $1) AS doctor FROM appointments
+     WHERE status IN ${ACTIVE_SQL} AND (doctor_id = $1 OR room_id = $2) AND ($3::uuid IS NULL OR id <> $3)
+       AND starts_at < $5 AND starts_at > $4::timestamptz - interval '1 day' AND starts_at + make_interval(mins => minutes) > $4`, [doctor, room, except, new Date(a), new Date(b)])).rows[0];
+  return hit.doctor === null ? null : hit.doctor ? 'doctor_busy' : 'room_busy';
+}
+
+/** Будущие записи врача, которые больше не попадают в его смены (после правки или удаления смены). */
+export async function stranded(q, { clinic, doctor, branch, tz, day }) {
+  const list = (await q.query(`SELECT starts_at, minutes FROM appointments WHERE clinic_id = $1 AND doctor_id = $2 AND branch_id = $3 AND status IN ${ACTIVE_SQL} AND starts_at + make_interval(mins => minutes) > now()
+     AND starts_at >= $4 AND starts_at < $5`, [clinic, doctor, branch, momentOf(day, 0, tz), momentOf(day, 1440, tz)])).rows;
+  if (!list.length) return 0;
+  const work = await working(q, { clinic, doctor, branch, tz, day });
+  return list.filter((x) => !work.some(([a, b]) => a <= +x.starts_at && +x.starts_at + x.minutes * 60000 <= b)).length;
+}

@@ -31,6 +31,7 @@ assert.deepEqual(map(cab('perms.mjs'), 'CLINIC'), first(map(panel, 'CL_ST')));
 assert.deepEqual(map(cab('perms.mjs'), 'PLAN'), map(panel, 'PLAN_BADGE'));
 assert.deepEqual(first(map(cab('pages/devices.mjs'), 'ST')), first(map(panel, 'CL_DEV')));
 assert.deepEqual(map(cab('pages/history.mjs'), 'ACT'), map(panel, 'CL_ACT'));
+assert.deepEqual(map(cab('appts.mjs'), 'ST'), first(map(panel, 'REC_ST')));
 const server = text('server/src/clinic.js'), list = (n) => new Function(`return ${new RegExp(`export const ${n} = (\\[[^\\]]*\\])`).exec(server)[1]}`)();
 assert.deepEqual(list('CLINIC_PERMISSIONS').sort(), Object.keys(map(cab('perms.mjs'), 'PERM')).sort());
 assert.deepEqual(list('ADMIN_DEFAULT'), new Function(`return ${/ADMIN_DEFAULT = (\[[^\]]*\])/.exec(cab('perms.mjs'))[1]}`)());
