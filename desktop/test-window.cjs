@@ -44,6 +44,7 @@ const js = (code) => win.webContents.executeJavaScript(code, true);
 const at = (x, y) => { const b = win.getContentBounds(), p = { x: b.x + x, y: b.y + y }, q = WIN ? screen.dipToScreenPoint(p) : p; return { x: Math.round(q.x), y: Math.round(q.y) }; };
 const click = (x, y, n = 1) => { const p = at(x, y); return ps(`Go ${p.x} ${p.y}\n${'Down; Up\n'.repeat(n)}`).then(() => wait(900)); };
 const drag = (x, y, dx, dy) => { const p = at(x, y); return ps(`Go ${p.x} ${p.y}\nDown\n${Array.from({ length: 10 }, (_, i) => `Go ${p.x + Math.round(dx * (i + 1) / 10)} ${p.y + Math.round(dy * (i + 1) / 10)}`).join('\n')}\nUp`).then(() => wait(600)); };
+const keys = (k) => ps(`Add-Type -AssemblyName System.Windows.Forms\n[System.Windows.Forms.SendKeys]::SendWait('${k}')`).then(() => wait(1200));
 async function shot(name) {
   const file = path.join(OUT, `${name}-${SCALE * 100}.png`);
   await ps(`Go 2 2
@@ -78,6 +79,7 @@ async function main() {
   win = BrowserWindow.getAllWindows()[0];
   check('окно показано', win.isVisible());
   win.setBounds({ x: 40, y: 30, width: 1100, height: 660 }); await wait(500);
+  await js(`localStorage.setItem('hk_clinic_lang', 'ru')`); win.webContents.reload(); await wait(1500);
   await layout('вход'); await colour('login-dark', '#000000');
   signedIn = true; win.webContents.reload(); await wait(2500);
   await layout('главная'); await colour('home-dark', '#000000');
@@ -88,8 +90,9 @@ async function main() {
     await click(500, 12, 2); check('двойной щелчок разворачивает', win.isMaximized());
     await layout('развёрнуто'); await colour('maximized-dark', '#000000');
     await click(500, 12, 2); check('двойной щелчок возвращает', !win.isMaximized());
-    await ps(`Add-Type -AssemblyName System.Windows.Forms\n[System.Windows.Forms.SendKeys]::SendWait('%')`); await wait(500); await shot('alt'); await layout('после нажатия Alt');
-    await ps(`Add-Type -AssemblyName System.Windows.Forms\n[System.Windows.Forms.SendKeys]::SendWait('{ESC}')`); await wait(300);
+    const zoom = win.webContents.getZoomLevel(); await keys('^{ADD}'); check('Ctrl и плюс: крупнее', win.webContents.getZoomLevel() > zoom); await keys('^0'); check('Ctrl и 0: обычный размер', win.webContents.getZoomLevel() === 0);
+    await keys('{F11}'); check('F11: на весь экран', win.isFullScreen()); check('на весь экран полосы нет', await js('parseFloat(getComputedStyle(document.body).paddingTop)') === 0); await shot('fullscreen');
+    await keys('{F11}'); check('F11: обратно', !win.isFullScreen()); await layout('после полного экрана');
     let w = win.getContentBounds().width;
     await click(w - 69, 12); check('кнопка «Развернуть»', win.isMaximized());
     w = win.getContentBounds().width; await click(w - 69, 12); check('та же кнопка возвращает размер', !win.isMaximized());
