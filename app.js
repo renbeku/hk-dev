@@ -874,6 +874,8 @@ async function fetchMarket() {
 addEventListener('online', () => { if (!window.HK_MARKET_LOADED) loadMarket(); });
 window.hkLoadMarket = loadMarket;
 addEventListener('screen', e => { if (e.detail === 'market') loadMarket(); });
+// Сменилась своя подписка: значок у имени и свои товары в витрине.
+addEventListener('hk-plan', () => { loadDirectory(true); loadMarket(true); });
 renderPromo();
 renderMarket();
 loadMarket(true);

@@ -25,16 +25,16 @@
     rejected: ['Не прошёл проверку', 'off', 'Исправьте пост, и он снова уйдёт на проверку.'], blocked: ['Снят модератором', 'off', ''],
   };
 
-  let MY = null, delArm = null, loadedAt = 0;
+  let MY = null, delArm = null, loadedAt = 0, seq = 0;
   // Плюс в ленте и строка «Мои посты» в настройках видны только тому, кто сейчас может публиковать (.post-only в стилях).
   const access = () => document.documentElement.classList.toggle('can-post', isPro() && !!(MY && MY.can));
   async function load() {
-    const uid = window.HK_UID;
+    const uid = window.HK_UID, my = ++seq;
     if (MY && MY.uid !== uid) { MY = null; $('ptBody').innerHTML = ''; }
     if (!isPro()) return access();
     access(); loadedAt = Date.now();
-    try { const r = await api('GET', '/app/posts/my'); if (window.HK_UID !== uid) return; MY = Object.assign(r, { uid }); access(); }
-    catch (e) { if (!MY) $('ptBody').innerHTML = `<div class="empty glass"><b>Не удалось загрузить посты</b><small>${errText(e)}</small></div>`; return; }
+    try { const r = await api('GET', '/app/posts/my'); if (my !== seq || window.HK_UID !== uid) return; MY = Object.assign(r, { uid }); access(); }
+    catch (e) { if (my !== seq) return; if (!MY) $('ptBody').innerHTML = `<div class="empty glass"><b>Не удалось загрузить посты</b><small>${errText(e)}</small></div>`; return; }
     render(); $('cntPosts').textContent = MY.items.length || (MY.can ? 'Написать' : '');
   }
   const src = (p, i) => (p.media.length ? '/api/app/hk/media/' + p.media[i] : '/api/app/posts/photo/' + p.photos[i]);
@@ -148,4 +148,5 @@
   addEventListener('screen', e => { if (e.detail === 'feed') recheck(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') recheck(); });
   addEventListener('hk-role', load);
+  addEventListener('hk-plan', load);
 })();

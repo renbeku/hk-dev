@@ -13,7 +13,8 @@ function features(f) {
     goods > 0 && tr`Товары в маркетплейсе: до ${goods}`, f['capsule.priority'] === true && tr('Приоритет в бегущей строке')].filter(Boolean).map((t, i) => (i ? t[0].toLowerCase() + t.slice(1) : t)).join(', ');
 }
 
-export async function subscriptionCard(el, alive) {
+/** changed: подписка могла смениться, обновить её в остальных местах страницы. */
+export async function subscriptionCard(el, alive, changed) {
   let s, months = 1;
   const load = async () => { s = await get('/app/subscription'); if (alive()) show(); };
   function show() {
@@ -36,9 +37,9 @@ export async function subscriptionCard(el, alive) {
     if (d.plan) {
       const name = PLAN[d.plan], on = s.trial.active;
       confirmDialog(on ? tr`Перейти на «${name}»?` : tr`Начать пробный период: «${name}»?`, on ? tr('Срок пробного периода не изменится.') : tr`Пробный период, дней: ${s.trial.days}. Даётся один раз, карта не нужна. Потом вернётся «Зелёная», данные сохранятся.`, on ? tr('Перейти') : tr('Начать'),
-        async () => { await post('/app/subscription/trial', { plan: d.plan }); toast(on ? tr('Подписка изменена') : tr('Пробный период начался')); await load(); }, { danger: false });
+        async () => { await post('/app/subscription/trial', { plan: d.plan }); toast(on ? tr('Подписка изменена') : tr('Пробный период начался')); await Promise.all([load(), changed()]); }, { danger: false });
     }
-    if ('end' in d) confirmDialog(tr('Завершить пробный период?'), tr('Вернётся «Зелёная». Начать пробный период ещё раз нельзя.'), tr('Завершить'), async () => { await post('/app/subscription/trial/end'); toast(tr('Пробный период завершён')); await load(); });
+    if ('end' in d) confirmDialog(tr('Завершить пробный период?'), tr('Вернётся «Зелёная». Начать пробный период ещё раз нельзя.'), tr('Завершить'), async () => { await post('/app/subscription/trial/end'); toast(tr('Пробный период завершён')); await Promise.all([load(), changed()]); });
   };
   await load();
 }

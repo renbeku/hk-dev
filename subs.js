@@ -10,7 +10,7 @@
   const TERM = { 1: '1 месяц', 3: '3 месяца', 6: '6 месяцев', 12: '1 год' };
   const WHY = { trial_used: 'Пробный период уже использован', has_plan: 'Подписку назначил HealKap', account_inactive: 'Сначала HealKap проверит ваш аккаунт' };
   const day = d => new Date(d).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
-  let S = null, months = 1, arm = '', busy = false;
+  let S = null, months = 1, arm = '', busy = false, seq = 0, timer = 0;
 
   const api = async (method, url, data) => {
     const r = await fetch('/api/app/subscription' + url, { method, credentials: 'same-origin', headers: { 'x-hk-csrf': '1', ...(data ? { 'content-type': 'application/json' } : {}) }, body: data ? JSON.stringify(data) : undefined });
@@ -21,12 +21,23 @@
   const errText = e => WHY[e.code] || (e.code === 'trial_off' ? 'Пробный период сейчас недоступен' : 'Нет связи с сервером');
 
   async function load() {
-    if (!isPro()) return;
-    const uid = window.HK_UID;
+    if (!isPro()) { seq++; clearTimeout(timer); return; }
+    const uid = window.HK_UID, my = ++seq;
     if (S && S.uid !== uid) { S = null; $('sbBody').innerHTML = ''; $('cntSub').textContent = ''; }
-    try { const r = await api('GET', ''); if (window.HK_UID !== uid) return; S = Object.assign(r, { uid }); }
-    catch (e) { if (!S) $('sbBody').innerHTML = `<div class="empty glass"><b>Не удалось загрузить подписку</b><small>${errText(e)}</small></div>`; return; }
-    render(); $('cntSub').textContent = NAME[S.plan] || '';
+    try { const r = await api('GET', ''); if (my !== seq || window.HK_UID !== uid) return; const was = S; S = Object.assign(r, { uid }); if (was && was.plan !== S.plan) changed(); }
+    catch (e) { if (my !== seq) return; wait(60000); if (!S) $('sbBody').innerHTML = `<div class="empty glass"><b>Не удалось загрузить подписку</b><small>${errText(e)}</small></div>`; return; }
+    render(); $('cntSub').textContent = NAME[S.plan] || ''; wait();
+  }
+  // От подписки зависят посты, товары и значок у имени: они обновляются сразу по этому событию (posts.js, seller.js, app.js).
+  const changed = () => dispatchEvent(new Event('hk-plan'));
+  /** Подписка сменится в известный момент (конец пробного периода, отложенная запись): перечитываем её тогда же. */
+  function wait(ms) {
+    clearTimeout(timer);
+    const at = S && [S.trial.endsAt, S.next && S.next.at].filter(Boolean).map(x => new Date(x).getTime()).sort((a, b) => a - b)[0];
+    if (!at) return;
+    // Часы телефона могут спешить: если срок по ним вышел, а сервер ещё не сменил подписку, повторяем раз в 15 секунд.
+    const left = at - Date.now();
+    timer = setTimeout(load, ms || (left > 0 ? Math.min(left + 1000, 864e5) : 15000));
   }
 
   function feats(f) {
@@ -74,10 +85,13 @@
       const was = S.trial.active;
       await (k === 'end' ? api('POST', '/trial/end') : api('POST', '/trial', { plan: k }));
       try { window.hkHaptic && window.hkHaptic('ok'); } catch (_) {}
+      S.plan = k === 'end' ? 'free' : k; seq++; changed();
       say(k === 'end' ? 'Пробный период завершён' : was ? 'Подписка изменена' : 'Пробный период начался');
     } catch (err) { say(errText(err)); }
     busy = false; arm = ''; await load();
   });
   addEventListener('screen', e => { if (e.detail === 'subscription' || e.detail === 'settings') { arm = ''; load(); } });
+  // Пока приложение свёрнуто, телефон останавливает таймеры.
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S && S.next && new Date(S.next.at) <= Date.now()) load(); });
   addEventListener('hk-role', load);
 })();
