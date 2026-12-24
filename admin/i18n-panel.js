@@ -33,18 +33,20 @@
   T.push.apply(T, L === 'en' ? ["Account deletion requests", "Account deletion"]
     : ["Հաշիվը ջնջելու հայտեր", "Հաշիվների ջնջում"]);
   // «Модерация → Удаление данных»: статусы и кнопки.
-  K.push("Одобрена", "Отклонена", "Исполнена", "Взять на проверку", "Отметить исполненной",
-    "Кнопки меняют только статус заявки. Сам аккаунт удаляется в разделе «Аккаунты»: откройте человека и нажмите «Удалить аккаунт».",
-    "Заявка перейдёт в статус «На проверке».", "Заявка станет одобренной. Сам аккаунт при этом не удаляется.",
-    "Заявка закроется, аккаунт останется. Человек сможет подать новую.", "Нажимайте, когда аккаунт уже удалён в разделе «Аккаунты».");
-  T.push.apply(T, L === 'en' ? ["Approved", "Rejected", "Completed", "Start review", "Mark as completed",
-    "These buttons only change the request status. The account itself is deleted in “Accounts”: open the person and tap “Delete account”.",
-    "The request will move to “Under review”.", "The request will be approved. The account itself is not deleted.",
-    "The request will be closed and the account will stay. The person can submit a new one.", "Tap this once the account has been deleted in “Accounts”."]
-    : ["Հաստատված է", "Մերժված է", "Կատարված է", "Սկսել ստուգումը", "Նշել որպես կատարված",
-    "Կոճակները փոխում են միայն հայտի կարգավիճակը։ Հաշիվը ջնջվում է «Հաշիվներ» բաժնում՝ բացեք մարդուն և սեղմեք «Ջնջել հաշիվը»։",
-    "Հայտը կանցնի ստուգման փուլ։", "Հայտը կհաստատվի։ Հաշիվն ինքնին չի ջնջվում։",
-    "Հայտը կփակվի, հաշիվը կմնա։ Մարդը կկարողանա նոր հայտ ներկայացնել։", "Սեղմեք, երբ հաշիվն արդեն ջնջված է «Հաշիվներ» բաժնում։"]);
+  K.push("Одобрена", "Отклонена", "Исполнена", "Взять на проверку",
+    "«Одобрить» сразу удаляет аккаунт. 30 дней его можно восстановить в разделе «Аккаунты», затем данные сотрутся.", "Аккаунт сразу перестанет работать. 30 дней его можно восстановить в разделе «Аккаунты», затем данные сотрутся.",
+    "Заявка перейдёт в статус «На проверке».", "Заявка закроется, аккаунт останется. Человек сможет подать новую.",
+    "Этот аккаунт нельзя удалить: он отозван.");
+  T.push.apply(T, L === 'en' ? ["Approved", "Rejected", "Completed", "Start review",
+    "“Approve” deletes the account at once. It can be restored in “Accounts” for 30 days, then the data is erased.",
+    "The account will stop working at once. It can be restored in “Accounts” for 30 days, then the data is erased.",
+    "The request will move to “Under review”.", "The request will be closed and the account will stay. The person can submit a new one.",
+    "This account cannot be deleted: it has been revoked."]
+    : ["Հաստատված է", "Մերժված է", "Կատարված է", "Սկսել ստուգումը",
+    "«Հաստատել» կոճակը հաշիվը ջնջում է անմիջապես։ 30 օր այն կարելի է վերականգնել «Հաշիվներ» բաժնում, հետո տվյալները կջնջվեն։",
+    "Հաշիվն անմիջապես կդադարի աշխատել։ 30 օր այն կարելի է վերականգնել «Հաշիվներ» բաժնում, հետո տվյալները կջնջվեն։",
+    "Հայտը կանցնի ստուգման փուլ։", "Հայտը կփակվի, հաշիվը կմնա։ Մարդը կկարողանա նոր հայտ ներկայացնել։",
+    "Այս հաշիվը հնարավոր չէ ջնջել. այն հետ է կանչված։"]);
   // Доступ владельца медцентра.
   K.push("Владелец уже подключался. Его ключ, сброс входа и передачу прав делает только супер админ.", "Доступ владельца меняет только супер админ");
   T.push.apply(T, L === 'en' ? ["The owner has already connected. Only the super admin issues their key, resets their sign in and transfers ownership.", "Only the super admin changes the owner’s access"]

@@ -264,7 +264,7 @@ test('журнал: нельзя изменить или удалить запи
   assert.equal((await S.owner.get('/api/panel/audit/verify')).json.intact, true);
 });
 
-test('удаление данных: только учёт запроса и статусов, срок исполнения фиксируется', async () => {
+test('удаление данных: заявка со сроком, одобрение удаляет аккаунт с возможностью восстановить', async () => {
   const r = await S.patient.post('/api/app/me/deletion-request');
   assert.equal(r.status, 200);
   await S.owner.stepup(S.k1);
@@ -273,8 +273,11 @@ test('удаление данных: только учёт запроса и с�
   const t = (status) => S.owner.post(`/api/panel/deletion-requests/${r.json.id}/transition`, { status, note: 'проверка личности' });
   assert.equal((await t('executed')).status, 409);
   assert.equal((await t('verifying')).status, 200);
-  assert.equal((await t('approved')).status, 200);
-  assert.equal((await db.query('SELECT count(*)::int n FROM users WHERE id = $1', [list.json[0].user_id])).rows[0].n, 1, 'данные не стираются автоматически');
+  const uid = list.json[0].user_id, ok = await t('approved');
+  assert.equal(ok.status, 200); assert.equal(ok.json.status, 'executed', 'одобрение и есть удаление: заявка закрыта');
+  const u = (await db.query('SELECT status, purge_at FROM users WHERE id = $1', [uid])).rows[0];
+  assert.equal(u.status, 'deleted', 'данные не стираются сразу'); assert.ok(u.purge_at > new Date(Date.now() + 29 * 864e5));
+  assert.equal((await S.owner.post(`/api/panel/accounts/${uid}/restore`, { reason: 'Передумал' })).status, 200);
 });
 
 test('гибридное шифрование: телефон в базе зашифрован, расшифровка только приватным ключом', async () => {

@@ -31,7 +31,7 @@ const ERR = {
   feature_protected: 'Эта возможность защищена от изменений.', clinical_data_forbidden: 'Клинические данные панели недоступны.', preview_mismatch: 'Текст или аудитория изменились. Повторите предпросмотр.',
   gallery_full: 'В галерее уже 60 фото. Удалите ненужные, чтобы загрузить новые.', background_in_use: 'Это фото сейчас стоит фоном. Сначала поставьте другое.', bad_background: 'Фото не найдено. Обновите страницу.',
   login_failed: 'Не удалось войти по ключу.', invalid_token: 'Ссылка недействительна или устарела.', stepup_failed: 'Проверка личности не пройдена.', bad_background: 'Недопустимое значение фона.', bad_image: 'Подходят только JPG, PNG или WebP до 3 МБ.',
-  bad_transition: 'Этот переход статуса недопустим.', phone_exists: 'Этот номер уже зарегистрирован.', name_exists: 'Роль с таким названием уже есть.', role_in_use: 'Роль назначена админам: сначала смените им роль.',
+  bad_transition: 'Этот переход статуса недопустим.', account_not_deletable: 'Этот аккаунт нельзя удалить: он отозван.', phone_exists: 'Этот номер уже зарегистрирован.', name_exists: 'Роль с таким названием уже есть.', role_in_use: 'Роль назначена админам: сначала смените им роль.',
   code_exists: 'Такой промокод уже есть.', bad_participants: 'Выберите активного врача и активного пациента.', role_not_found: 'Роль не найдена.', not_found: 'Не найдено или уже изменено.',
 };
 const $app = document.getElementById('app');
@@ -1524,9 +1524,9 @@ async function pgEmergency(el) {
 const DEL_ST = { received: 'Новая', verifying: 'На проверке', approved: 'Одобрена', rejected: 'Отклонена', executed: 'Исполнена' };
 const DEL_ACT = {
   verifying: ['Взять на проверку', 'Заявка перейдёт в статус «На проверке».'],
-  approved: ['Одобрить', 'Заявка станет одобренной. Сам аккаунт при этом не удаляется.'],
+  approved: ['Одобрить', 'Аккаунт сразу перестанет работать. 30 дней его можно восстановить в разделе «Аккаунты», затем данные сотрутся.'],
   rejected: ['Отклонить', 'Заявка закроется, аккаунт останется. Человек сможет подать новую.'],
-  executed: ['Отметить исполненной', 'Нажимайте, когда аккаунт уже удалён в разделе «Аккаунты».'],
+  executed: ['Удалить аккаунт', 'Аккаунт сразу перестанет работать. 30 дней его можно восстановить в разделе «Аккаунты», затем данные сотрутся.'],
 };
 async function pgModeration(el) {
   const owner = state.me.role === 'superadmin', has = (p) => owner || state.me.permissions.includes(p);
@@ -1702,9 +1702,9 @@ async function pgModeration(el) {
     }
   } else if (state.sub === 'deletion') {
     const rows = await api('GET', '/deletion-requests');
-    el.append(note('Кнопки меняют только статус заявки. Сам аккаунт удаляется в разделе «Аккаунты»: откройте человека и нажмите «Удалить аккаунт».'));
+    el.append(note('«Одобрить» сразу удаляет аккаунт. 30 дней его можно восстановить в разделе «Аккаунты», затем данные сотрутся.'));
     el.append(h('div', { class: 'card list' }, rows.map((d) => h('div', {}, h('div', { class: 'row sp' }, h('b', {}, d.display_name || d.user_id.slice(0, 8)), h('span', { class: 'badge ' + (d.overdue ? 'red' : '') }, DEL_ST[d.status] || d.status)), h('div', { class: 'muted' }, `Получен ${fmt(d.received_at)} · срок до ${fmt(d.due_at)}`),
-      h('div', { class: 'row', style: 'margin-top:6px' }, { received: ['verifying', 'rejected'], verifying: ['approved', 'rejected'], approved: ['executed'] }[d.status]?.map((s) => h('button', { class: 'btn sm', onclick: async () => { const [label, hint] = DEL_ACT[s]; const n = await askReason(label, hint, { danger: s === 'rejected', okLabel: label }); if (n) act(() => api('POST', `/deletion-requests/${d.id}/transition`, { status: s, note: n }), 'Статус записан').then(reload); } }, DEL_ACT[s][0])))))));
+      h('div', { class: 'row', style: 'margin-top:6px' }, { received: ['verifying', 'rejected'], verifying: ['approved', 'rejected'], approved: ['executed'] }[d.status]?.map((s) => h('button', { class: 'btn sm', onclick: async () => { const [label, hint] = DEL_ACT[s]; const n = await askReason(label, hint, { danger: s !== 'verifying', okLabel: label }); if (n) act(() => api('POST', `/deletion-requests/${d.id}/transition`, { status: s, note: n }), ['approved', 'executed'].includes(s) ? 'Аккаунт удалён. Стирание через 30 дней' : 'Статус записан').then(reload); } }, DEL_ACT[s][0])))))));
     if (!rows.length) el.append(h('p', { class: 'muted' }, 'Запросов нет'));
   }
 }
