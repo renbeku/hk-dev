@@ -671,13 +671,13 @@
       return `<article class="post glass hk-post" data-hk-post="${p.id}">
         ${media.length ? `<div class="media"><div class="slides">${media.map(slide).join('')}</div><div class="media-head" ${go}>${head}</div></div>
         <div class="dots">${media.length > 1 ? media.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('') : ''}</div>`
-        : `<div class="media hk-text"><div class="hk-text-body">${esc(p.body || '')}</div><div class="media-head" ${go}>${head}</div></div><div class="dots"></div>`}
+        : `<div class="media hk-text"><div class="hk-text-body" data-no-i18n>${esc(p.body || '')}</div><div class="media-head" ${go}>${head}</div></div><div class="dots"></div>`}
         <div class="post-bar">
           <button class="like hk-like${p.liked ? ' liked' : ''}" data-hk-like="${p.id}" data-likes="${p.likes - (p.liked ? 1 : 0)}" aria-label="Нравится">${icon('heart')}<span>${(p.likes || 0).toLocaleString('en-US')}</span></button>
           <button data-hk-comments="${p.id}" aria-label="Комментарии">${icon('comment')}<span>${p.comments || 0}</span></button>
           <button class="share" data-action="share" aria-label="Поделиться">${icon('share')}</button>
         </div>
-        ${p.body && media.length ? `<p class="caption hk-caption clamp"><b>${name}</b>${esc(p.body)}</p><button class="cap-more" type="button" hidden>ещё</button>` : ''}
+        ${p.body && media.length ? `<p class="caption hk-caption clamp"><b>${name}</b><span data-no-i18n>${esc(p.body)}</span></p><button class="cap-more" type="button" hidden>ещё</button>` : ''}
         ${files.map(m => `<a class="m-doc hk-file" href="/api/app/hk/media/${m.id}" download="${esc(m.name || 'Файл')}"><span class="d-ico">${icon('file')}</span><span><b>${esc(m.name || 'Файл')}</b><small>${fmtSize(m.size || 0)}</small></span></a>`).join('')}
         ${p.location ? `<a class="hk-geo" href="https://www.openstreetmap.org/?mlat=${+p.location.lat}&mlon=${+p.location.lng}#map=16/${+p.location.lat}/${+p.location.lng}" target="_blank" rel="noopener">${icon('pin')} ${esc(p.location.label || 'Геолокация')}</a>` : ''}
         <div class="post-meta"><span>${icon('eye')} ${kfmt(p.views || 0)}</span><span>${agoLabel(Math.max(0, Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5)))}</span></div>
@@ -802,7 +802,7 @@
         <span class="ci-ava">${avaOf(d)}${c.online ? '<i class="dot-online"></i>' : ''}</span>
         <span class="ci-main">
           <span class="ci-top"><b>${d.short} ${badgeOf(d)}</b><small>${dayLabel(last.t)}</small></span>
-          <span class="ci-bot">${c.request ? '<i class="ci-req">Запрос</i>' : ''}<span class="ci-prev">${esc(last.unsure && !last.me ? UNSURE : preview(last))}</span>${c.unread ? `<em>${c.unread}</em>` : (last.me ? tickOf(c, last) : '')}</span>
+          <span class="ci-bot">${c.request ? '<i class="ci-req">Запрос</i>' : ''}<span class="ci-prev">${last.unsure && !last.me ? UNSURE : last.type === 'text' ? `${last.me ? 'Вы: ' : ''}<span data-no-i18n>${esc(last.text)}</span>` : esc(preview(last))}</span>${c.unread ? `<em>${c.unread}</em>` : (last.me ? tickOf(c, last) : '')}</span>
         </span>
       </button>`;
     }).join('') || (q ? `<div class="chat-empty"><b>Чатов не найдено</b><small>Попробуйте другое имя</small></div>` : `<div class="chat-empty"><b>Чатов пока нет</b><small>Напишите врачу или медцентру из их профиля</small></div>`);
@@ -815,7 +815,7 @@
   function bubble(m, i, tail) {
     let body = '', save = '';
     switch (m.type) {
-      case 'text': body = `${m.reply ? `<div class="m-quote"><b>${esc(m.reply.who)}</b><span>${esc(m.reply.text)}</span></div>` : ''}<p>${esc(m.text)}</p>`; break;
+      case 'text': body = `${m.reply ? `<div class="m-quote"><b>${esc(m.reply.who)}</b><span${/^(🎤|📷|🎬|📄|📍|📹|📞)/u.test(m.reply.text || '') ? '' : ' data-no-i18n'}>${esc(m.reply.text)}</span></div>` : ''}<p data-no-i18n>${esc(m.text)}</p>`; break;
       case 'voice': body = `<div class="voice" data-voice="${i}">
           <button class="v-play" aria-label="Воспроизвести">${icon('playf')}</button>
           <span class="v-wave">${m.bars.map(h => `<i style="height:${h}%"></i>`).join('')}</span>
@@ -1108,8 +1108,8 @@
       if (!tc.msgs.some(k => k.id === x.message.id)) tc.msgs.push(...withCaption([], x.message)); });
     const bad = r.results.find(x => !x.ok);
     try { window.hkHaptic && window.hkHaptic(r.sent ? 'success' : 'error'); } catch {}
-    toast(r.sent === r.results.length ? (r.sent > 1 ? `Переслано в ${r.sent} чата` + (r.sent > 4 ? 'ов' : '') : 'Переслано')
-      : r.sent ? `Переслано в ${r.sent} из ${r.results.length}. ${ERR[bad.error] || ''}`.trim() : (ERR[bad.error] || 'Не удалось переслать'));
+    toast(r.sent === r.results.length ? (r.sent > 1 ? `Переслано в чаты: ${r.sent}` : 'Переслано')
+      : r.sent ? `Переслано: ${r.sent} из ${r.results.length}. ${ERR[bad.error] || 'Не получилось. Попробуйте ещё раз.'}` : (ERR[bad.error] || 'Не удалось переслать'));
     if (active && r.results.some(x => x.ok && x.chat === active.sid) && current === 'chat') renderChat(true);
     renderList(); loadChats();
   }

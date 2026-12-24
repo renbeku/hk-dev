@@ -236,11 +236,12 @@ const UNI = { 'Ереван': 'Ереванский государственны
 const FIELD = { 'Стоматолог': 'Стоматология общей практики', 'Ортодонт': 'Ортодонтия', 'Кардиолог': 'Кардиология', 'Терапевт': 'Терапия', 'Хирург': 'Хирургия', 'Дерматолог': 'Дерматовенерология',
   'Косметолог': 'Косметология', 'Невролог': 'Неврология', 'Педиатр': 'Педиатрия', 'Офтальмолог': 'Офтальмология', 'Гинеколог': 'Акушерство и гинекология', 'Эндокринолог': 'Эндокринология' };
 const gradYear = d => 2026 - d.exp - 2;
-const orgDesc = d => d.bio ? esc(d.bio).replace(/\n/g, '<br>') : `${d.full}${d.city ? ', ' + d.city : ''}. Врачей в HealKap: ${d.staff.length}.${d.address ? ' Адрес: ' + d.address + '.' : ''}`;
+const own = s => `<span data-no-i18n>${esc(s).replace(/\n/g, '<br>')}</span>`;   // текст самого врача или медцентра: словарь его не переводит
+const orgDesc = d => d.bio ? own(d.bio) : `${d.full}${d.city ? ', ' + d.city : ''}. Врачей в HealKap: ${d.staff.length}.${d.address ? ' Адрес: ' + d.address + '.' : ''}`;
 function bioOf(d) {
   // Настоящий врач: только то, что он сам или HealKap указали в профиле — ничего не выдумываем.
   // Место работы показано отдельным блоком под «О себе», здесь его не повторяем.
-  if (d.uid) return d.bio ? esc(d.bio).replace(/\n/g, '<br>') : `${d.full}, ${d.spec.toLowerCase()}${d.exp ? `, стаж ${d.exp} ${yrs(d.exp)}` : ''}. Врач пока не добавил описание.`;
+  if (d.uid) return d.bio ? own(d.bio) : `${d.full}, ${d.spec.toLowerCase()}${d.exp ? `, стаж ${d.exp} ${yrs(d.exp)}` : ''}. Врач пока не добавил описание.`;
   const f = d.g === 'f', c = clinicOf(d);
   return `${d.full}, ${d.spec.toLowerCase()} с опытом работы ${d.exp} ${yrs(d.exp)}. ${f ? 'Окончила' : 'Окончил'} ${UNI[d.city]} в ${gradYear(d)} году, затем ${f ? 'прошла' : 'прошёл'} клиническую ординатуру по специальности «${FIELD[d.spec]}». ` +
     `${c ? `Место работы: ${c.full}, ${c.city}.` : d.address ? `Ведёт приём в частном кабинете: ${d.address}.` : 'Ведёт консультации онлайн.'} ` +
@@ -449,7 +450,7 @@ function fillProfile(d) {
         <span class="ava">${RV_PHOTO.test(r.photo || '') ? `<img src="${r.photo}" alt="" loading="lazy">` : ''}<i class="rv-ini"${RV_PHOTO.test(r.photo || '') ? ' hidden' : ''}>${E((r.author || '?')[0])}</i></span>
         <span class="who"><b>${E(r.author)}</b><small>${r.kind === 'order' ? 'Покупка в маркетплейсе' : r.kind === 'visit' ? 'Приём подтверждён документом' : r.kind === 'appointment' ? (d.org ? 'Визит в медцентр' : 'Приём у врача') : 'Отзыв'}</small></span>
       </div>
-      <p>${E(r.body).replace(/\n/g, '<br>')}</p>
+      <p data-no-i18n>${E(r.body).replace(/\n/g, '<br>')}</p>
       <div class="review-foot"><span>${ago(r.created_at)}</span>${stars(r.rating, 'Оценка:')}</div>
     </article>`).join('') : `<div class="empty glass"><b>Отзывов пока нет</b><small>Отзыв появится после приёма или заказа и проверки модератором</small></div>`);
     // Фото автора не загрузилось — вместо него первая буква имени.
