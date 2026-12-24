@@ -654,6 +654,7 @@
       <input type="password" id="pwNew2" placeholder="Повторите новый пароль" autocomplete="new-password">
       <input type="text" id="pwCode" inputmode="numeric" placeholder="Код из приложения или резервный код" autocomplete="one-time-code" maxlength="20" ${TFA && TFA.enabled ? '' : 'hidden'}>
       <button class="st-eye" type="button" id="pwEye">Показать пароли</button>
+      ${((window.HKE2EE && window.HKE2EE.server()) || {}).byPassword ? '<p class="st-note">После смены пароля сменится и ключ переписки медцентра. Прежний код восстановления перестанет действовать, понадобится новый.</p>' : ''}
       <p class="st-err" id="pwErr"></p>
       <button class="st-btn st-blue" type="submit" id="pwSave" disabled>Сохранить пароль</button>
     </form>
@@ -786,6 +787,7 @@
         err.textContent = r.status === 429 ? 'Слишком много попыток, подождите минуту' : PW_ERR[j.error] || 'Не удалось сменить пароль';
         btn.disabled = false; return;
       }
+      if (window.HKE2EE) window.HKE2EE.rotateIfDue().catch(() => {});   // общий вход медцентра: вместе с паролем меняется ключ переписки
       if (!form.isConnected) return;
       form.reset(); err.textContent = ''; err.classList.remove('ok');
       const eye = $('pwEye'); eye.dataset.on = ''; eye.textContent = 'Показать пароли';

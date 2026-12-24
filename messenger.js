@@ -493,8 +493,8 @@
       ${k.hasBackup ? `<h4 class="st-h">Код восстановления</h4><form class="st-form" id="e2Form" autocomplete="off"><input id="e2Code" placeholder="XXXX XXXX XXXX XXXX XXXX XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false"><p class="st-err" id="e2Err"></p><button class="st-btn st-blue" type="submit">Открыть переписку</button></form>` : ''}
       <h4 class="st-h">С другого устройства</h4><p class="e2-note">Откройте HealKap на телефоне, где переписка уже открыта, и подтвердите вход.</p>
       <div id="e2Link"><button class="st-btn${k.hasBackup ? '' : ' st-blue'}" type="button" data-e2ee-act="link">Запросить с другого устройства</button></div>
-      <h4 class="st-h">Нет доступа к прежним устройствам</h4><p class="e2-note">Создайте новый ключ: прежние сообщения на этом устройстве не откроются, новые будут работать. Собеседники увидят, что ключ сменился.</p>
-      <button class="st-btn st-red" type="button" data-e2ee-act="reset">Создать новый ключ</button>`, 'e2ee');
+      <h4 class="st-h">Нет доступа к прежним устройствам</h4>${k.ownerResets ? '<p class="e2-note">Новый ключ создаёт владелец медцентра в кабинете. Если он потерял ключ входа, напишите в HealKap: мы сбросим вход, и он подключится заново.</p>' : `<p class="e2-note">Создайте новый ключ: прежние сообщения на этом устройстве не откроются, новые будут работать. Собеседники увидят, что ключ сменился.</p>
+      <button class="st-btn st-red" type="button" data-e2ee-act="reset">Создать новый ключ</button>`}`, 'e2ee');
   }
   async function linkCheck() {
     if (E2.state() !== 'ready' || linkAsk) return;
@@ -541,7 +541,9 @@
         $('shClose').click(); toast('Новый ключ подтверждён'); afterKey();
       }
       if (k === 'decline' && linkAsk) { E2.declineLink(linkAsk); linkAsk = null; $('shClose').click(); }
-    } catch (er) { a.disabled = false; toast(er.code === 'key_changed' ? 'Ключ переписки сменился. Попробуйте ещё раз' : 'Не получилось. Проверьте интернет'); }
+    } catch (er) {
+      if (er.code === 'owner_resets') return E2.init(true).then(e2Restore);   // владелец подключил Passkey, пока это окно было открыто
+      a.disabled = false; toast(er.code === 'key_changed' ? 'Ключ переписки сменился. Попробуйте ещё раз' : 'Не получилось. Проверьте интернет'); }
   });
   document.addEventListener('submit', async e => {
     if (e.target.id !== 'e2Form') return;
@@ -553,6 +555,11 @@
   // закрыли окно «Новое устройство», не ответив — спросим снова при следующей проверке
   window.addEventListener('screen', () => { if (linkAsk) { linkSeen.delete(linkAsk.id); linkAsk = null; } });
   $('shClose') && $('shClose').addEventListener('click', () => { if (linkAsk) { linkSeen.delete(linkAsk.id); linkAsk = null; } }, true);
+  // Общий вход медцентра: ключ сменился, прежний код восстановления к нему не подходит.
+  E2.on(() => {
+    if (E2.takeLostBackup()) window.openSheet('Нужен новый код восстановления', `<p class="e2-note">Ключ переписки медцентра сменился. Прежний код восстановления к нему не подходит.</p>
+      <button class="st-btn st-blue" type="button" data-e2ee-act="backup">Создать новый код</button>`, 'e2ee');
+  });
   E2.on(() => { if (active && active.srv && current === 'chat') renderChat(false); });
   const isSrv = () => !!(active && active.srv);
   // Чат с человеком по его id (например, с продавцом или покупателем из маркетплейса).
