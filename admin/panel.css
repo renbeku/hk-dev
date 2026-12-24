@@ -157,9 +157,9 @@ input[type=search] { margin:0 0 10px; }
 .card.role .muted { margin:2px 0 6px; }
 .card.log b { font-size:15px; word-break:break-word; }
 .link { background:none; border:0; color:var(--blue); font-size:15px; padding:6px 0; cursor:pointer; }
-.big { font-size:32px; overflow-wrap:anywhere; font-weight:700; margin:4px 0 8px; } .accent { color:#7fd0e0; }
+.big { font-size:32px; overflow-wrap:anywhere; font-weight:700; margin:4px 0 8px; } .accent { color:var(--hk-accent); }
 .barrow { display:grid; grid-template-columns:110px 1fr 36px; gap:8px; align-items:center; margin:8px 0; font-size:14px; } .barrow b { text-align:right; }
-.bar { display:block; height:10px; border-radius:6px; background:#1b2430; overflow:hidden; } .bar i { display:block; height:100%; background:#5aa9b8; border-radius:6px; }
+.bar { display:block; height:10px; border-radius:6px; background:#1b2430; overflow:hidden; } .bar i { display:block; height:100%; background:var(--hk-accent); border-radius:6px; }
 .spark { width:100%; height:90px; display:block; background:#0f151c; border-radius:var(--r-sm); }
 .calc { background:#0f151c; }
 .banner { background:#1a2230; border-color:rgba(255,255,255,.08); color:#d6dee8; }
@@ -826,7 +826,7 @@ html:not(#_i1):not(#_i2):not(#_i3) .modal > div { background:rgba(28,28,30,.97) 
   --g-rim-s:radial-gradient(30px 26px at var(--sx1,18%) var(--sy1,12%), var(--g-glint), rgba(255,255,255,0) 80%),
           radial-gradient(30px 26px at var(--sx2,82%) var(--sy2,88%), var(--g-glint3), rgba(255,255,255,0) 80%),
           linear-gradient(var(--g-line), var(--g-line));
-  --g-fill:rgba(255,255,255,.025); --g-fill2:rgba(255,255,255,.05); --g-sheet:rgba(12,12,14,.97); --g-sep:rgba(255,255,255,.14);
+  --g-fill:rgba(255,255,255,.025); --g-fill2:rgba(255,255,255,.05); --g-sheet:rgb(12,12,14); --g-sep:rgba(255,255,255,.14);
 }
 :root.panel-photo { --g-fill:rgba(6,6,8,var(--pm-a)); --g-fill2:rgba(255,255,255,.07); }
 :where(.card, .banner, .menu-item, .row-card, .btn, header.top .top-btn, .chip, .modal > div) { position:relative; }
@@ -1235,7 +1235,7 @@ html:not(#_v1):not(#_v2):not(#_v3) .pv-row { display:flex; align-items:center; g
 html:not(#_v1):not(#_v2):not(#_v3) .pv-row + .pv-row { border-top:1px solid rgba(255,255,255,.08); }
 html:not(#_v1):not(#_v2):not(#_v3) .pv-row > small { flex:none; font-size:15px; color:rgba(235,235,245,.6); }
 html:not(#_v1):not(#_v2):not(#_v3) .pv-row > span { flex:1; min-width:0; text-align:right; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.pv-cap { margin:16px 0 0 14px; font-size:13px; letter-spacing:.04em; text-transform:uppercase; color:rgba(235,235,245,.5); }
+.pv-cap { margin:18px 0 8px 14px; font-size:13px; letter-spacing:.04em; text-transform:uppercase; color:rgba(235,235,245,.5); }
 .pv-service { margin-top:4px; }
 /* строка, которая копируется касанием */
 html:not(#_v1):not(#_v2):not(#_v3) button.pv-row.pv-tap { width:100%; border:0; border-radius:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer; box-shadow:none; }
@@ -1271,9 +1271,9 @@ html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top.hk-stuck::after { opacit
 
 /* ---------- Заметки владельца (HealKap Secure) ---------- */
 .nt-banner { display:flex; gap:10px; align-items:flex-start; padding:12px 14px; margin-bottom:12px; border-radius:var(--r-sm); background:var(--glass); color:var(--muted); font-size:14px; line-height:1.4; }
-.nt-banner svg { flex:none; margin-top:1px; color:#7ee0a1; }
+.nt-banner svg { flex:none; margin-top:1px; color:var(--hk-green); }
 .nt-banner b { color:#fff; margin-right:4px; }
-.nt-secure:not(.nt-banner) { display:inline-flex; align-items:center; gap:6px; color:#7ee0a1; font-size:13px; margin:-2px 0 12px; }
+.nt-secure:not(.nt-banner) { display:inline-flex; align-items:center; gap:6px; color:var(--hk-green); font-size:13px; margin:-2px 0 12px; }
 .nt-bar { display:flex; gap:10px; align-items:center; margin-bottom:12px; }
 .nt-bar input[type=search] { flex:1; min-width:0; }
 .nt-bar .btn { flex:none; }
@@ -1375,11 +1375,11 @@ html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7):not(#
 .ml-text { margin:0; font-size:17px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; -webkit-user-select:text; user-select:text; }
 
 /* Медцентр: шаги подключения */
-.cl-steps { display:grid; gap:8px; margin:8px 14px 14px; }
+.cl-steps { display:grid; gap:10px; margin:0 14px 14px; }
 .cl-steps div { display:flex; gap:10px; align-items:center; color:rgba(235,235,245,.6); }
 .cl-steps div::before { content:''; flex:none; width:16px; height:16px; border-radius:50%; border:2px solid currentColor; }
 .cl-steps .ok { color:#fff; }
-.cl-steps .ok::before { background:#30D158; border-color:#30D158; }
+.cl-steps .ok::before { background:var(--hk-green); border-color:var(--hk-green); }
 
 /* ===== Телефон: всё содержимое панели стоит по одной линии, 16 px от краёв =====
    Заголовок, кнопки шапки, вкладки, чипы, пояснения и блоки. Ряд чипов листается до самого края экрана. */
@@ -1471,3 +1471,83 @@ html:not(#_x1):not(#_x2) .ev-in:first-child { border-top:0; }
 
 /* Логотип в шапке «Главной» нужен только там, где нет бокового меню: в меню своя надпись HealKap. */
 @media (min-width:860px), (orientation:landscape) and (max-height:520px) { .top .top-logo { display:none; } }
+
+/* ===== Ровные списки, шторки и меню (PR «Панели: ровные экраны») ===== */
+/* Строка без фото (устройства, справочники): текст не касается закругления капсулы */
+html:not(#_x1):not(#_x2) .row-card > .rc-text:first-child { padding-left:12px; }
+/* Подпись раздела шторки одинаково отстоит от списка под ней */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4) .pv-cap + :is(.pv-info, .cards, .cl-steps) { margin-top:0; }
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4) .pv-cap + p.muted { margin:0 14px; }
+html:not(#_x1):not(#_x2) .btn.primary.block { margin:0; }
+/* Телефон: имя во всю ширину строки, статус во второй строке справа, поэтому длинные имена не рвутся */
+@media (max-width:859px) and (not ((orientation:landscape) and (max-height:520px))) {
+  html:not(#_x1):not(#_x2) .row-card:has(> .status) { display:grid; grid-template-columns:56px minmax(0,1fr) auto; align-content:center; align-items:center; column-gap:12px; row-gap:3px; }
+  html:not(#_x1):not(#_x2) .row-card:has(> .rc-text:first-child):has(> .status) { grid-template-columns:minmax(0,1fr) auto; padding-left:22px; }
+  html:not(#_x1):not(#_x2) .row-card:has(> .status) > .avatar { grid-row:1 / span 2; }
+  html:not(#_x1):not(#_x2) .row-card:has(> .status) > .rc-text { display:contents; }
+  html:not(#_x1):not(#_x2) .row-card:has(> .status) .rc-text b { grid-column:2 / -1; min-width:0; }
+  html:not(#_x1):not(#_x2) .row-card:has(> .rc-text:first-child):has(> .status) .rc-text b { grid-column:1 / -1; }
+  html:not(#_x1):not(#_x2) .row-card:has(> .status) .rc-text small { min-width:0; font-size:13px; line-height:1.2; }
+  html:not(#_x1):not(#_x2) .row-card:has(> .status) .rc-text.two small { -webkit-line-clamp:1; }
+  html:not(#_x1):not(#_x2) .row-card > .status { grid-column:-2 / -1; font-size:10px; padding:4px 9px; }
+}
+/* Меню сбоку на фото фона: пункты читаются на любом снимке, как вкладки разделов */
+@media (min-width:860px), (orientation:landscape) and (max-height:520px) {
+  html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6) .shell > .side > nav.tabs button { font-size:15px; padding-left:12px; padding-right:12px; }
+  html.panel-photo .shell > .side { text-shadow:0 0 2px #000, 0 0 5px rgba(0,0,0,.95), 0 0 12px rgba(0,0,0,.9); }
+  html.panel-photo .shell > .side svg { filter:drop-shadow(0 0 2px rgba(0,0,0,.9)) drop-shadow(0 0 5px rgba(0,0,0,.7)); }
+  html.panel-photo:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) .shell > .side > nav.tabs button:not(.on) { color:#fff; }
+}
+/* Плитки со счётчиками: на телефоне всегда по две в ряд, последняя без пары занимает весь ряд */
+@media (max-width:859px) and (not ((orientation:landscape) and (max-height:520px))) {
+  html:not(#_x1):not(#_x2) .grid:has(> .card.stat) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  html:not(#_x1):not(#_x2) .grid:has(> .card.stat) > .card.stat:last-child:nth-child(odd) { grid-column:1 / -1; }
+}
+/* Длинное значение в сведениях переносится, а не обрезается многоточием */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4) .pv-row:not(.pv-tap):not(.pv-dev) > span { white-space:normal; overflow:visible; overflow-wrap:anywhere; }
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4) .pv-row:not(.pv-tap):not(.pv-dev) > small { flex:0 1 auto; max-width:55%; }
+/* Главная админа: статус по середине строки с именем */
+html:not(#_x1):not(#_x2) .card > .row.sp.me-row { align-items:center; }
+/* Статистика: плитки одной высоты, средний чек без пары занимает весь ряд */
+html:not(#_x1):not(#_x2) .st-grid > .card { display:flex; flex-direction:column; margin:0; }
+html:not(#_x1):not(#_x2) .st-grid > .card > .row.sp { flex-wrap:nowrap; }
+@media (max-width:859px) and (not ((orientation:landscape) and (max-height:520px))) {
+  html:not(#_x1):not(#_x2) .st-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  html:not(#_x1):not(#_x2) .st-grid > .card:last-child { grid-column:1 / -1; }
+  /* Заголовок в одну и в две строки занимает одну высоту: вкладки под ним не прыгают */
+  html:not(#_x1):not(#_x2) header.top:not(.nt-top) .top-acts { min-height:52px; align-items:center; }
+}
+/* Шапка заявки на регистрацию: имя целиком, статус строкой ниже справа */
+.mod-head { display:grid; grid-template-columns:auto minmax(0,1fr) auto; column-gap:12px; row-gap:4px; align-items:center; margin-bottom:10px; }
+.mod-head > .mh-in, .mod-head > .mh-in > span:last-child { display:contents; }
+.mod-head .avatar { grid-row:1 / span 2; }
+.mod-head b { grid-column:2 / -1; font-size:17px; line-height:1.2; }
+.mod-head small { min-width:0; line-height:1.25; }
+/* Плитки и список стоят от заголовка блока на одном расстоянии */
+html:not(#_x1):not(#_x2) .card.blk > .blk-head + :is(.grid, .cards, .list) { margin-top:14px; }
+/* Полоса «HealKap Secure» такая же, как остальные блоки */
+html:not(#_x1):not(#_x2) .nt-banner { background:var(--g-fill); border:1px solid var(--g-line); border-radius:26px; padding:12px 18px; }
+/* Метки ползунков и «Авто»: удобно попасть пальцем */
+html:not(#_x1):not(#_x2) .lk-auto { min-height:36px; padding:6px 14px; }
+html:not(#_x1):not(#_x2) .lk-mark::after { content:''; position:absolute; inset:-6px -8px -12px; }
+/* Телефон: одиночное действие блока во всю ширину, кнопки выгрузки журнала в ровный ряд */
+@media (max-width:859px) and (not ((orientation:landscape) and (max-height:520px))) {
+  html:not(#_x1):not(#_x2) .btn.fill { flex:1 1 100%; width:100%; }
+  html:not(#_x1):not(#_x2) .au-acts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  html:not(#_x1):not(#_x2) .au-acts > .btn.primary { grid-column:1 / -1; }
+}
+/* Длинные армянские слова: меню набок шире, подписи плиток переносятся, месяц уходит под заголовок, если не помещается */
+@media (orientation:landscape) and (max-height:520px) { html:lang(hy):not(#_x1):not(#_x2) .shell > .side { width:224px; } html:lang(hy):not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) .shell > .side > nav.tabs button { font-size:14px; } }
+html:not(#_x1):not(#_x2) .blk-head:has(> .month-pill) { flex-wrap:wrap; }
+html:not(#_x1):not(#_x2) :is(.st-grid > .card, .card.stat) .muted { overflow-wrap:anywhere; }
+html:not(#_x1):not(#_x2) .st-grid .row.sp { gap:8px; }
+@media (max-width:859px) and (not ((orientation:landscape) and (max-height:520px))) {
+  html:not(#_x1):not(#_x2) .me-row h2 { font-size:15.5px; line-height:1.2; }
+  html:lang(hy):not(#_x1):not(#_x2) :is(.st-grid > .card, .card.stat) :is(.muted, .row.sp) { font-size:12px; }
+  html:not(#_x1):not(#_x2) .grid:has(> .card.stat) > .card.stat { padding-left:16px; padding-right:8px; }
+  html:lang(hy):not(#_x1):not(#_x2) .grid:has(> .card.stat) > .card.stat { padding-left:14px; padding-right:10px; }
+}
+html:lang(hy):not(#_x1):not(#_x2) .reg-line { grid-template-columns:minmax(146px,36%) minmax(0,1fr); }
+/* Плитки «Мониторинга»: число видно всегда, сокращается подпись */
+html:not(#_x1):not(#_x2):not(#_x3) .mon-tile-foot b { flex:none; }
+html:not(#_x1):not(#_x2):not(#_x3) .mon-tile-foot > :first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; }
