@@ -15,6 +15,7 @@ import { sealRequest } from '../request-email.js';
 import { mailLater, deviceOf } from '../mail-notify.js';
 import { langOf } from '../lang.js';
 import { MAIL } from '../mail-texts.js';
+import { SAVED_BODY, savedApply } from '../market-saved.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 
@@ -510,10 +511,19 @@ export default async function (app) {
     await db.query('UPDATE users SET lang = $2 WHERE id = $1 AND lang IS DISTINCT FROM $2', [req.auth.user.id, req.body.lang]);
     return { ok: true };
   });
-  app.post('/app/auth/logout', auth(), async (req, reply) => {
+  // Выход закрывает только сеанс, с которым пришёл запрос. Куку не стираем: опоздавший ответ стёр бы куку нового входа на этом устройстве,
+  // а закрытый сеанс и так больше не действует. Одним запросом с выходом приходят отвязка уведомлений (push) и несохранённые изменения
+  // корзины (saved): ждать их отдельно нельзя, приложение могут сразу закрыть. Ошибка в них выходу не мешает.
+  app.post('/app/auth/logout', { ...auth(), attachValidation: true, schema: { body: { type: ['object', 'null'], additionalProperties: false, properties: {
+    push: { type: 'string', maxLength: 1000 }, saved: { type: 'array', maxItems: 2, items: SAVED_BODY } } } } }, async (req) => {
+    const uid = req.auth.user.id, b = (!req.validationError && req.body) || {};
     await db.query('UPDATE sessions SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL', [req.auth.session.id]);
-    reply.clearCookie(APP_COOKIE, { path: '/api' });
-    return { ok: true };
+    let saved = !req.validationError;
+    try {
+      if (b.push) await db.query('DELETE FROM push_subscriptions WHERE endpoint = $1 AND user_id = $2', [b.push, uid]);
+      if (b.saved) await tx(db, async (q) => { for (const x of b.saved) await savedApply(q, uid, x); });
+    } catch (e) { saved = false; req.log.error({ err: e.message }, 'logout extras failed'); }
+    return { ok: true, saved };
   });
   app.get('/app/me/entitlements', auth(), async (req) => entitlements(db, req.auth.user.id));
 

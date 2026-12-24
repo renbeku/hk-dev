@@ -31,7 +31,7 @@ function place(acct, c, staff, disk = { ls: new Map([['hk_session', JSON.stringi
   const window = { crypto: webcrypto, indexedDB: disk.idb.indexedDB }, net = { log: [], tamper: null };
   vm.runInNewContext(SRC, {
     window, crypto: webcrypto, indexedDB: disk.idb.indexedDB, IDBRequest: disk.idb.IDBRequest, navigator: {},
-    localStorage: { getItem: (k) => disk.ls.get(k) ?? null, setItem: (k, v) => { disk.ls.set(k, String(v)); } },
+    localStorage: { getItem: (k) => disk.ls.get(k) ?? null, setItem: (k, v) => { disk.ls.set(k, String(v)); }, removeItem: (k) => { disk.ls.delete(k); } },
     fetch: async (url, o) => {
       const method = o.method || 'GET', u = staff ? '/clinic' + url : url;
       const r = await c.req(method, u, o.body === undefined ? undefined : JSON.parse(o.body));

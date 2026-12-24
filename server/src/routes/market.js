@@ -13,6 +13,7 @@ import { audit, tx, HttpError, validateReason } from '../lib.js';
 import { notify } from '../notify.js';
 import { sniff } from './hk-messages.js';
 import { AVATAR_URL } from './app-avatar.js';
+import { SAVED_BODY, savedApply, savedClean, savedOf } from '../market-saved.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const idParams = { type: 'object', properties: { id: uuid } };
@@ -232,11 +233,18 @@ export default async function (app) {
     return { ok: true };
   });
 
+  // ---- Корзина и избранные товары: в аккаунте, одинаковы на всех устройствах ----
+  // Приложение присылает только изменения, поэтому два устройства не затирают друг друга. Снятые с продажи товары остаются в списке:
+  // приложение их не показывает, а когда продавец вернёт товар, он снова виден.
+  app.get('/app/market/saved', { preHandler: auth() }, async (req) => savedOf(db, req.auth.user.id));
+  app.post('/app/market/saved', { preHandler: auth(), config: { rateLimit: { max: 120, timeWindow: '1 minute' } }, schema: { body: SAVED_BODY } },
+    async (req) => tx(db, async (q) => { await savedApply(q, req.auth.user.id, req.body); return savedOf(q, req.auth.user.id); }));
+
   // ---- Заказы ----
   const orderBody = {
     type: 'object', additionalProperties: false, required: ['items', 'ship'],
     properties: {
-      items: { type: 'array', minItems: 1, maxItems: 50, items: { type: 'object', additionalProperties: false, required: ['id', 'qty'], properties: { id: uuid, qty: { type: 'integer', minimum: 1, maximum: 9 } } } },
+      items: { type: 'array', minItems: 1, maxItems: 50, items: { type: 'object', additionalProperties: false, required: ['id', 'qty'], properties: { id: uuid, qty: { type: 'integer', minimum: 1, maximum: 9 }, price: { type: 'integer' } } } },
       ship: { enum: ['delivery', 'pickup'] }, addr: { type: 'string', maxLength: 300 }, comment: { type: 'string', maxLength: 500 },
     },
   };
@@ -245,6 +253,7 @@ export default async function (app) {
     const addr = (b.addr || '').trim(), comment = (b.comment || '').trim() || null;
     if (b.ship === 'delivery' && addr.length < 5) throw new HttpError(400, 'addr_required');
     const qty = new Map();
+    const seen = new Map(b.items.filter((it) => it.price !== undefined).map((it) => [it.id, it.price]));   // цена, которую видел покупатель
     for (const it of b.items) qty.set(it.id, Math.min(9, (qty.get(it.id) || 0) + it.qty));
     return tx(db, async (q) => {
       const rows = (await q.query(`SELECT p.id, p.title, p.price, p.kind, p.seller_id, p.in_stock, p.delivery, p.pickup, hk_pub_name(u.display_name, u.role) AS seller_name
@@ -253,6 +262,7 @@ export default async function (app) {
       for (const p of rows) {
         if (p.seller_id === uid) throw new HttpError(400, 'own_product', { title: p.title });
         if (!p.in_stock) throw new HttpError(409, 'out_of_stock', { title: p.title });
+        if (seen.has(p.id) && seen.get(p.id) !== p.price) throw new HttpError(409, 'price_changed', { title: p.title });
         if (!p[b.ship]) throw new HttpError(409, b.ship === 'delivery' ? 'no_delivery' : 'no_pickup', { title: p.title });
       }
       const bySeller = new Map();
@@ -267,6 +277,8 @@ export default async function (app) {
         await notify(q, app, sid, { kind: 'order_new', title: `Новый заказ HK-${o.no}`, body: `${buyer}: ${items.map((x) => x.title + (x.qty > 1 ? ' × ' + x.qty : '')).join(', ')}`.slice(0, 300), open: 'sales' });
         out.push({ id: o.id, no: o.no, total, seller: ps[0].seller_name });
       }
+      await q.query('UPDATE market_saved SET qty = 0, price = NULL, cart_at = NULL WHERE user_id = $1 AND product_id = ANY($2)', [uid, [...qty.keys()]]);
+      await savedClean(q, uid);
       return { orders: out };
     });
   });
