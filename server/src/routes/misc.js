@@ -1,4 +1,5 @@
 import { audit, tx, HttpError, validateReason, personSearch } from '../lib.js';
+import { softDeleteUser } from '../purge.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const VERIFY_SQL = `
@@ -132,19 +133,27 @@ export default async function (app) {
     return { intact: bad.rowCount === 0, firstBrokenId: bad.rows[0]?.id ?? null };
   });
 
-  // Запросы на удаление данных по закону: учёт и сроки. Стирание в панели не выполняется.
+  // Запросы на удаление данных по закону: учёт и сроки. Одобрение сразу удаляет аккаунт (30 дней его можно восстановить) и закрывает заявку.
   app.get('/deletion-requests', { preHandler: app.panel({ owner: true }) }, async () =>
     (await db.query(`SELECT d.id, d.user_id, u.display_name, d.status, d.received_at, d.due_at, d.decision_note, (d.due_at < now() AND d.status IN ('received','verifying','approved')) AS overdue FROM deletion_requests d JOIN users u ON u.id = d.user_id ORDER BY d.received_at DESC LIMIT 100`)).rows);
   const NEXT = { received: ['verifying', 'rejected'], verifying: ['approved', 'rejected'], approved: ['executed'] };
   app.post('/deletion-requests/:id/transition', { preHandler: app.panel({ owner: true, stepup: true }), schema: { params: { type: 'object', properties: { id: uuid } }, body: { type: 'object', required: ['status', 'note'], properties: { status: { enum: ['verifying', 'approved', 'rejected', 'executed'] }, note: { type: 'string' } } } } }, async (req) => {
     const note = validateReason(req.body.note);
     return tx(db, async (q) => {
-      const cur = (await q.query('SELECT status FROM deletion_requests WHERE id = $1 FOR UPDATE', [req.params.id])).rows[0];
+      const cur = (await q.query('SELECT status, user_id FROM deletion_requests WHERE id = $1 FOR UPDATE', [req.params.id])).rows[0];
       if (!cur) throw new HttpError(404, 'not_found');
       if (!(NEXT[cur.status] || []).includes(req.body.status)) throw new HttpError(409, 'bad_transition');
-      await q.query('UPDATE deletion_requests SET status = $2, decision_note = $3 WHERE id = $1', [req.params.id, req.body.status, note]);
-      await audit(q, { req, action: 'deletion.transition', targetType: 'deletion_request', targetId: req.params.id, before: { status: cur.status }, after: { status: req.body.status }, reason: note });
-      return { ok: true, note: 'Статус только записан. Само удаление выполняется отдельной процедурой вне панели (docs/DELETION.md).' };
+      // «Одобрить» — это и есть удаление, поэтому заявка сразу исполнена. Заявки, одобренные раньше, удаляют аккаунт при «executed».
+      const approve = ['approved', 'executed'].includes(req.body.status), status = approve ? 'executed' : req.body.status;
+      let purgeAt = null;
+      if (approve) {
+        purgeAt = await softDeleteUser(q, req, cur.user_id, note)
+          || (await q.query(`SELECT purge_at FROM users WHERE id = $1 AND status = 'deleted'`, [cur.user_id])).rows[0]?.purge_at; // уже удалён в «Аккаунтах»
+        if (!purgeAt) throw new HttpError(409, 'account_not_deletable');
+      }
+      await q.query('UPDATE deletion_requests SET status = $2, decision_note = $3 WHERE id = $1', [req.params.id, status, note]);
+      await audit(q, { req, action: 'deletion.transition', targetType: 'deletion_request', targetId: req.params.id, before: { status: cur.status }, after: { status }, reason: note });
+      return { ok: true, status, purgeAt };
     });
   });
 }

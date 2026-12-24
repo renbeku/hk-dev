@@ -41,6 +41,40 @@ test('удалить: аккаунт сразу неактивен, восста
   assert.equal((await new Client(app).post('/api/app/auth/login', { login: p.login, password: 'Secret12' })).status, 200, 'после восстановления вход работает');
 });
 
+test('заявка на удаление: одобрение удаляет аккаунт, отказ — нет, уже удалённый и одобренный раньше тоже закрываются', async () => {
+  const ask = async (p) => (await p.c.post('/api/app/me/deletion-request')).json.id;
+  const to = (id, status) => owner.post(`/api/panel/deletion-requests/${id}/transition`, { status, note: 'Просьба пользователя' });
+  const user = async (p) => (await db.query('SELECT status, purge_at FROM users WHERE id = $1', [p.id])).rows[0];
+  const req = async (id) => (await db.query('SELECT status FROM deletion_requests WHERE id = $1', [id])).rows[0].status;
+
+  const a = await patient(), ra = await ask(a);
+  assert.equal((await to(ra, 'approved')).status, 409, 'сначала проверка');
+  assert.equal((await to(ra, 'verifying')).status, 200); assert.equal((await user(a)).status, 'active');
+  assert.equal((await to(ra, 'approved')).status, 200);
+  assert.equal((await user(a)).status, 'deleted'); assert.equal(await req(ra), 'executed');
+  assert.equal((await a.c.get('/api/app/hk/inbox')).status, 401, 'сеансы завершены');
+  assert.equal((await db.query(`SELECT 1 FROM audit_log WHERE action = 'account.delete' AND target_id = $1`, [a.id])).rowCount, 1);
+
+  const b = await patient(), rb = await ask(b);
+  assert.equal((await to(rb, 'rejected')).status, 200);
+  assert.equal((await user(b)).status, 'active');
+
+  // Аккаунт уже удалили в «Аккаунтах»: срок стирания не сдвигается, заявка закрывается.
+  const c = await patient(), rc = await ask(c);
+  await to(rc, 'verifying'); await owner.post(`/api/panel/accounts/${c.id}/delete`, { reason: 'Просьба пользователя' });
+  const before = (await user(c)).purge_at;
+  assert.equal((await to(rc, 'approved')).status, 200);
+  assert.deepEqual((await user(c)).purge_at, before); assert.equal(await req(rc), 'executed');
+
+  // Отозванный аккаунт удалить нельзя, заявка остаётся открытой. Заявка, одобренная по старым правилам, удаляет при «executed».
+  const d = await patient(), rd = await ask(d);
+  await db.query(`UPDATE deletion_requests SET status = 'approved' WHERE id = $1`, [rd]);
+  await db.query(`UPDATE users SET status = 'revoked' WHERE id = $1`, [d.id]);
+  assert.equal((await to(rd, 'executed')).json.error, 'account_not_deletable'); assert.equal(await req(rd), 'approved');
+  await db.query(`UPDATE users SET status = 'active' WHERE id = $1`, [d.id]);
+  assert.equal((await to(rd, 'executed')).status, 200); assert.equal((await user(d)).status, 'deleted');
+});
+
 test('через 30 дней удалённый аккаунт стирается автоматически', async () => {
   const p = await patient();
   await owner.post(`/api/panel/accounts/${p.id}/delete`, { reason: 'Просьба пользователя' });
