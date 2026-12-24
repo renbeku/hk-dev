@@ -8,6 +8,7 @@
 import { audit, tx, HttpError, validateReason } from '../lib.js';
 import { requireConfirm } from '../guards.js';
 import { notify } from '../notify.js';
+import { localDay, localTime, TZ } from '../zone.js';
 import { AVATAR_URL } from './app-avatar.js';
 import { sniff } from './hk-messages.js';
 import { randomUUID } from 'node:crypto';
@@ -58,7 +59,7 @@ export default async function (app) {
 
   const dueSql = `
     SELECT 'appointment' AS type, a.id, a.doctor_id AS profile_id, hk_pub_name(u.display_name, u.role) AS name, ${AVATAR_URL('u')} AS avatar, u.role,
-           a.starts_at AS at, a.service AS what, NULL::int AS no
+           a.starts_at AS at, a.service AS what, NULL::int AS no, (SELECT timezone FROM clinics WHERE user_id = a.doctor_id) AS tz
       FROM appointments a JOIN users u ON u.id = a.doctor_id JOIN profiles p ON p.user_id = a.doctor_id
      WHERE a.patient_id = $1 AND u.status = 'active'
        AND (a.status = 'done' OR (a.status = 'confirmed' AND a.starts_at + make_interval(mins => a.minutes) < now()))
@@ -66,12 +67,13 @@ export default async function (app) {
        AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.appointment_id = a.id AND r.status <> 'rejected')
     UNION ALL
     SELECT 'order', o.id, o.seller_id, hk_pub_name(u.display_name, u.role), ${AVATAR_URL('u')}, u.role,
-           o.updated_at, (SELECT string_agg(i->>'title', ', ') FROM jsonb_array_elements(o.items) i), o.no
+           o.updated_at, (SELECT string_agg(i->>'title', ', ') FROM jsonb_array_elements(o.items) i), o.no, NULL
       FROM orders o JOIN users u ON u.id = o.seller_id JOIN profiles p ON p.user_id = o.seller_id
      WHERE o.buyer_id = $1 AND o.status = 'done' AND u.status = 'active' AND o.updated_at > now() - interval '${DAYS} days'
        AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.order_id = o.id AND r.status <> 'rejected')
     ORDER BY at`;
-  const dueOut = (r) => ({ type: r.type, id: r.id, profileId: r.profile_id, name: r.name, avatar: r.avatar || null, clinic: r.role === 'clinic', at: r.at, what: r.what || '', no: r.no });
+  const dueOut = (r) => ({ type: r.type, id: r.id, profileId: r.profile_id, name: r.name, avatar: r.avatar || null, clinic: r.role === 'clinic', at: r.at,
+    ...(r.type === 'appointment' ? { day: localDay(r.at, r.tz || TZ), t: localTime(r.at, r.tz || TZ) } : {}), what: r.what || '', no: r.no });   // day и t — время врача
 
   // ---- Приложение ----
   app.get('/app/reviews/due', { preHandler: auth() }, async (req) => ({ items: (await db.query(dueSql, [req.auth.user.id])).rows.map(dueOut) }));

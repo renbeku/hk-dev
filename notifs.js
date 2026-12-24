@@ -245,16 +245,24 @@
 
   window.hkNotifOpen = open;
   btn.addEventListener('click', open);
+  // Раздел, к которому относится уведомление: один список для колокольчика и push. Возвращает false, если раздела нет.
+  // «profile» (новый отзыв) — своя страница врача или медцентра, где отзыв виден.
+  const CAB_OF = { personal: 'personal', schedule: 'schedule', appointments: 'appointments', myproducts: 'myproducts', sales: 'sales', orders: 'orders', mypage: 'mypage', diplomas: 'diplomas', profile: 'mypage' };
+  function go(to) {
+    if (to === 'feed' && window.show) { window.show('feed'); return true; }
+    if (to === 'profile' && !['doctor', 'clinic'].includes(window.HK_ROLE)) return false;
+    if (to === 'profile' && typeof myDoc === 'function' && myDoc()) { openProfile(myDoc()); return true; }
+    const b = CAB_OF[to] && document.querySelector(`[data-action="cab"][data-cab="${CAB_OF[to]}"]`);
+    if (!b) return false;
+    b.click(); return true;
+  }
+  window.hkNotifGo = go;
   // Нажатие на уведомление ведёт туда, к чему оно относится.
   document.addEventListener('click', e => {
     const row = e.target.closest('[data-nf]'); if (!row) return;
     const n = items[+row.dataset.nf]; if (!n || !n.open) return;
     document.getElementById('shClose')?.click();
-    const cab = { personal: 'personal', schedule: 'schedule', appointments: 'appointments', myproducts: 'myproducts', sales: 'sales', orders: 'orders', mypage: 'mypage', diplomas: 'diplomas' }[n.open];
-    setTimeout(() => {
-      if (cab) { const b = document.querySelector(`[data-action="cab"][data-cab="${cab}"]`); if (b) b.click(); }
-      else if (n.open === 'feed' && window.show) window.show('feed');
-    }, 250);
+    setTimeout(() => go(n.open), 250);
   });
   addEventListener('screen', e => { if (e.detail === 'chats') count(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') count(); });

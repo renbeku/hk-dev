@@ -2,7 +2,7 @@
 import { $, addDays, confirmDialog, dayLong, dayShort, dialog, draw, empty, get, html, icon, loading, monday, plural, post, putJson, run, setTz, timeField, timeOf, toast, weekday } from '../core.mjs';
 import { tr } from '../i18n.mjs';
 
-const ST = { free: tr('Свободно'), closed: tr('Закрыто'), past: '', full: tr('Лимит дня'), later: tr('Ещё не открыто') };
+const ST = { free: tr('Свободно'), closed: tr('Закрыто'), past: '', busy: tr('Занято'), full: tr('Лимит дня'), later: tr('Ещё не открыто') };
 
 export default async function (el, { arg, can, alive }) {
   draw(el, loading);
@@ -27,6 +27,7 @@ export default async function (el, { arg, can, alive }) {
     const scroll = $('.grid-wrap', el)?.scrollTop || 0;
     draw(el, html`<header class="head"><div><h1>Записи</h1><p class="muted">${dayShort(from)} по ${dayShort(addDays(from, 6))}. ${plural(n, tr('запись'), tr('записи'), tr('записей'))}</p></div>
       <div class="tools"><button class="round" data-nav="-7" aria-label="Прошлая неделя">${icon('left')}</button><button class="btn" data-nav="0">Сегодня</button><button class="round" data-nav="7" aria-label="Следующая неделя">${icon('right')}</button></div></header>
+      ${data.booking === false && html`<p class="muted">${tr('Пациенты сейчас не могут записаться: запись на приём недоступна на вашем тарифе или отключена HealKap.')}</p>`}
       <div class="card grid-wrap">${times.length ? html`<table class="grid"><thead><tr><th></th>${data.days.map((d) => html`<th class="${d.day === s.today ? 'today' : ''}"><button data-day="${d.day}"><span>${weekday(d.day)}</span><b>${dayShort(d.day)}</b><small>${d.off ? tr('Выходной') : d.special ? tr('Особые часы') : ''}</small></button></th>`)}</tr></thead>
       <tbody>${times.map((t) => html`<tr><th>${t}</th>${data.days.map((d) => cell(d, t))}</tr>`)}</tbody></table>` : empty(tr('На этой неделе приёма нет. Часы работы задаются в разделе «График»'))}</div>
       <p class="muted small">${can('schedule.edit') ? tr('Нажмите на свободное окно, чтобы закрыть его для записи. Нажмите на день, чтобы напечатать список или сделать выходной.') : tr('Нажмите на день, чтобы напечатать список.')}</p>`);

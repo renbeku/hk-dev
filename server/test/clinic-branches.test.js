@@ -1,8 +1,9 @@
 // Кабинет медцентра, этап 2: филиалы, кабинеты, смены, отсутствия, часовой пояс, доступ по филиалам, фото медцентра.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { setup, cli, tokenFrom, Authenticator, Client } from './helpers.js';
+import { setup, cli, tokenFrom, Authenticator, Client, ENV } from './helpers.js';
 import { hotp, stepNow } from '../src/totp.js';
+import { hmac } from '../src/crypto.js';
 import { addDays, dowOf, localDay, momentOf, toMin } from '../src/zone.js';
 
 let app, db, hk, O, R, clinic, other, d1, d2, main, north, room;
@@ -132,6 +133,12 @@ test('график считается в поясе медцентра, журн
   const r = good(await O.get('/clinic/api/app/schedule')); assert.equal(r.tz, 'Asia/Tokyo'); assert.equal(r.today, localDay(new Date(), 'Asia/Tokyo'));
   const slot = good(await O.get(`/clinic/api/app/schedule/calendar?from=${mon}&days=1`)).days[0].slots[0];
   assert.deepEqual([slot.t, slot.at], ['09:00', momentOf(mon, 540, 'Asia/Tokyo').toISOString()]);
+  // Пациент видит время приёма по часам медцентра, и в списке записей, и в окне отзыва.
+  const phone = '+37499700077', P = new Client(app);
+  good(await P.post('/api/app/auth/sms/verify', { phone, code: '123456' }));
+  await db.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, minutes, service, kind, status) SELECT $1, id, date_trunc('day', now()) - interval '9 hours', 30, '', 'offline', 'confirmed' FROM users WHERE phone_hash = $2`, [clinic, hmac(ENV.HK_HMAC_KEY, phone)]);
+  const mine = good(await P.get('/api/app/appointments'))[0], due = good(await P.get('/api/app/reviews/due')).items[0];
+  assert.deepEqual([mine.day, mine.t], [localDay(new Date(mine.at), 'Asia/Tokyo'), '00:00']); assert.deepEqual([due.day, due.t], [mine.day, '00:00']);
   const acts = new Set((await db.query('SELECT action FROM clinic_audit WHERE clinic_id = $1', [clinic])).rows.map((x) => x.action));
   for (const a of ['branch.create', 'room.create', 'shift.create', 'shift.edit', 'shift.delete', 'shift.copy', 'absence.create', 'absence.delete']) assert.ok(acts.has(a), a);
 });

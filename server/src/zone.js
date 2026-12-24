@@ -11,6 +11,8 @@ const fmt = (tz) => {
 };
 export const validZone = (tz) => { try { fmt(tz); return true; } catch { return false; } };
 export const localDay = (d = new Date(), tz = TZ) => fmt(tz).day.format(d);
+/** Время HH:MM в поясе. */
+export const localTime = (d, tz = TZ) => fmt(tz).parts.format(new Date(d)).slice(-8, -3);
 function offsetMin(d, tz) {
   const p = Object.fromEntries(fmt(tz).parts.formatToParts(d).map((x) => [x.type, x.value]));
   return Math.round((Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second) - d.getTime()) / 60000);

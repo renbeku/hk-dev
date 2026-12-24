@@ -6,7 +6,7 @@ import { tx, HttpError } from '../lib.js';
 import { mailLater, whenRu } from '../mail-notify.js';
 import { notify } from '../notify.js';
 import { careName } from '../names.js';
-import { addDays, dowOf, hmOf, localDay, momentOf, toMin, validDay, zoneOf } from '../zone.js';
+import { addDays, dowOf, hmOf, localDay, localTime, momentOf, toMin, TZ, validDay, zoneOf } from '../zone.js';
 
 // «17 дек., 10:00» — для уведомлений.
 const when = (d, tz) => new Date(d).toLocaleString('ru-RU', { timeZone: tz, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -64,18 +64,21 @@ export default async function (app) {
 
   /**
    * Календарь врача на days дней с from: каждое окно — free (свободно), booked (занято), closed (закрыто врачом),
+   * busy (пересекается с записью на другое время: её сделали при другой длительности приёма),
    * past (время прошло или уже поздно записываться), full (достигнут предел записей за день), later (запись ещё не открыта).
-   * Для врача (own) у занятых окон — кто записан.
+   * Для врача (own) у занятых окон — кто записан. except — запись, которую переносят: сама себе она не мешает.
    */
-  async function calendar(q, uid, from, days, own) {
+  async function calendar(q, uid, from, days, own, except = null) {
     const rules = await rulesOf(q, uid), tz = await zoneOf(q, uid), to = addDays(from, days);
     const t0 = momentOf(from, 0, tz), t1 = momentOf(to, 0, tz);
     const special = new Map((await q.query(`SELECT to_char(day, 'YYYY-MM-DD') AS day, off, ranges FROM doctor_schedule_days WHERE user_id = $1 AND day >= $2 AND day < $3`, [uid, from, to])).rows.map((r) => [r.day, r]));
     const blocks = new Set((await q.query('SELECT starts_at FROM doctor_slot_blocks WHERE user_id = $1 AND starts_at >= $2 AND starts_at < $3', [uid, t0, t1])).rows.map((r) => +r.starts_at));
     const appts = (await q.query(`SELECT a.id, a.starts_at, a.minutes, a.service, a.patient_id, u.display_name AS patient
         FROM appointments a JOIN users u ON u.id = a.patient_id
-       WHERE a.doctor_id = $1 AND a.status IN ('pending','confirmed') AND a.starts_at >= $2 AND a.starts_at < $3`, [uid, t0, t1])).rows;
+       WHERE a.doctor_id = $1 AND a.status IN ('pending','confirmed') AND a.starts_at >= $2 AND a.starts_at < $3
+         AND ($4::uuid IS NULL OR a.id <> $4)`, [uid, t0, t1, except])).rows;
     const byTime = new Map(appts.map((a) => [+a.starts_at, a]));
+    const overlaps = (at) => appts.some((a) => +a.starts_at < at + rules.slot * 60000 && +a.starts_at + a.minutes * 60000 > at);
     const now = Date.now(), soon = now + rules.notice * 3600e3, last = localDay(new Date(now + rules.horizon * 864e5), tz);
     const out = [];
     for (let i = 0; i < days; i++) {
@@ -86,7 +89,7 @@ export default async function (app) {
       const booked = appts.filter((a) => localDay(a.starts_at, tz) === day).length;
       const slots = [...times].sort((a, b) => a - b).map((m) => {
         const at = momentOf(day, m, tz), a = byTime.get(+at);
-        const status = a ? 'booked' : blocks.has(+at) ? 'closed' : +at < now ? 'past' : day > last ? 'later' : +at < soon ? 'past'
+        const status = a ? 'booked' : overlaps(+at) ? 'busy' : blocks.has(+at) ? 'closed' : +at < now ? 'past' : day > last ? 'later' : +at < soon ? 'past'
           : rules.maxPerDay && booked >= rules.maxPerDay ? 'full' : 'free';
         const s = { t: hmOf(m), at: at.toISOString(), status };
         if (own && a) s.appt = { id: a.id, patient: a.patient || 'Пациент', service: a.service, minutes: a.minutes };
@@ -96,8 +99,11 @@ export default async function (app) {
     }
     return { rules, days: out };
   }
-  const freeAt = async (q, doctorId, at) => {
-    const day = localDay(at, await zoneOf(q, doctorId)), cal = await calendar(q, doctorId, day, 1, false);
+  /** Возможность «Запись на приём»: тариф врача, личная настройка, отключение функции платформой. */
+  const bookingOn = async (q, uid) => (await q.query(`SELECT hk_feature($1, 'booking') = 'true'::jsonb AS on`, [uid])).rows[0].on === true;
+  const freeAt = async (q, doctorId, at, except = null) => {
+    if (!(await bookingOn(q, doctorId))) throw new HttpError(403, 'booking_off');
+    const day = localDay(at, await zoneOf(q, doctorId)), cal = await calendar(q, doctorId, day, 1, false, except);
     const s = cal.days[0].slots.find((x) => +new Date(x.at) === +at);
     if (!s || s.status !== 'free') throw new HttpError(409, 'slot_unavailable');
     return cal.rules;
@@ -138,7 +144,7 @@ export default async function (app) {
   });
   app.get('/app/schedule/calendar', { preHandler: [auth(), pro()], schema: { querystring: rangeQ } }, async (req) => {
     const from = await startDay(req.query.from, req.auth.user.id);
-    return calendar(db, req.auth.user.id, from, req.query.days || 14, true);
+    return { ...(await calendar(db, req.auth.user.id, from, req.query.days || 14, true)), booking: await bookingOn(db, req.auth.user.id) };
   });
 
   // ---- Пациент: свободные окна врача и запись ----
@@ -146,9 +152,10 @@ export default async function (app) {
   app.get('/app/doctors/:id/slots', { preHandler: auth(), schema: { params: { type: 'object', properties: { id: uuid } }, querystring: rangeQ } }, async (req) => {
     if (!(await proUser(db, req.params.id))) throw new HttpError(404, 'not_found');
     const from = await startDay(req.query.from, req.params.id);
+    if (!(await bookingOn(db, req.params.id))) return { booking: false, days: [] };
     const { rules, days } = await calendar(db, req.params.id, from, req.query.days || 14, false);
     // Пациенту — только свободно/занято, без подробностей.
-    return { slot: rules.slot, horizon: rules.horizon, days: days.map((d) => ({ day: d.day, dow: d.dow, slots: d.slots.map((s) => ({ t: s.t, at: s.at, free: s.status === 'free' })) })) };
+    return { booking: true, slot: rules.slot, horizon: rules.horizon, days: days.map((d) => ({ day: d.day, dow: d.dow, slots: d.slots.map((s) => ({ t: s.t, at: s.at, free: s.status === 'free' })) })) };
   });
   const patientOnly = (u) => { if (u.role !== 'patient') throw new HttpError(403, isPro(u) ? 'pro_cannot_book' : 'forbidden'); };
   const book = { type: 'object', required: ['at'], additionalProperties: false, properties: { at: { type: 'string', format: 'date-time' }, service: { type: 'string', maxLength: 120 } } };
@@ -173,20 +180,22 @@ export default async function (app) {
         return { id: r.rows[0].id, at: at.toISOString(), minutes: rules.slot };
       });
   });
+  // day и t — день и время приёма у врача: пациент в другом часовом поясе должен видеть именно их.
   app.get('/app/appointments', { preHandler: auth() }, async (req) => (await db.query(
-    `SELECT a.id, a.starts_at, a.minutes, a.service, a.status, a.doctor_id, hk_pub_name(u.display_name, u.role) AS doctor_name, u.role AS doctor_role,
+    `SELECT a.id, a.starts_at, a.minutes, a.service, a.status, a.doctor_id, hk_pub_name(u.display_name, u.role) AS doctor_name, u.role AS doctor_role, (SELECT timezone FROM clinics WHERE user_id = a.doctor_id) AS tz,
             (SELECT json_build_object('rating', r.rating, 'status', r.status) FROM reviews r WHERE r.appointment_id = a.id AND r.status <> 'rejected' LIMIT 1) AS review
        FROM appointments a JOIN users u ON u.id = a.doctor_id WHERE a.patient_id = $1 ORDER BY a.starts_at DESC LIMIT 200`, [req.auth.user.id])).rows
-    .map((a) => ({ id: a.id, at: a.starts_at, minutes: a.minutes, service: a.service, status: a.status === 'cancelled' ? 'cancelled' : a.status === 'done' ? 'done' : 'booked', past: +a.starts_at < Date.now(), finished: a.status === 'done' || (a.status === 'confirmed' && +a.starts_at + a.minutes * 60000 < Date.now()), review: a.review || null, doctor: { id: a.doctor_id, name: a.doctor_name, role: a.doctor_role } })));
+    .map((a) => ({ id: a.id, at: a.starts_at, day: localDay(a.starts_at, a.tz || TZ), t: localTime(a.starts_at, a.tz || TZ), minutes: a.minutes, service: a.service, status: a.status === 'cancelled' ? 'cancelled' : a.status === 'done' ? 'done' : 'booked', past: +a.starts_at < Date.now(), finished: a.status === 'done' || (a.status === 'confirmed' && +a.starts_at + a.minutes * 60000 < Date.now()), review: a.review || null, doctor: { id: a.doctor_id, name: a.doctor_name, role: a.doctor_role } })));
   const mine = async (q, id, u) => {
     const a = (await q.query('SELECT * FROM appointments WHERE id = $1 AND $2 IN (doctor_id, patient_id) FOR UPDATE', [id, u.id])).rows[0];
     if (!a) throw new HttpError(404, 'not_found');
     return a;
   };
-  // Отменить запись может и пациент, и врач.
+  // Отменить запись может и пациент, и врач, но только до начала приёма: иначе о прошедшем приёме нельзя оставить отзыв.
   app.post('/app/appointments/:id/cancel', { preHandler: auth(), schema: { params: { type: 'object', properties: { id: uuid } } } }, async (req) => tx(db, async (q) => {
     const a = await mine(q, req.params.id, req.auth.user);
     if (!['pending', 'confirmed'].includes(a.status)) return { ok: true };
+    if (+a.starts_at <= Date.now()) throw new HttpError(409, 'already_started');
     await q.query(`UPDATE appointments SET status = 'cancelled', cancelled_by = $2 WHERE id = $1`, [a.id, req.auth.user.id]);
     const tz = await zoneOf(q, a.doctor_id), byDoc = a.doctor_id === req.auth.user.id;
     await notify(q, app, byDoc ? a.patient_id : a.doctor_id, byDoc
@@ -202,7 +211,7 @@ export default async function (app) {
         const a = await mine(q, req.params.id, req.auth.user);
         if (!['pending', 'confirmed'].includes(a.status) || a.patient_id !== req.auth.user.id) throw new HttpError(409, 'not_booked');
         await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['appt:' + a.doctor_id]);
-        const rules = await freeAt(q, a.doctor_id, at), tz = await zoneOf(q, a.doctor_id);
+        const rules = await freeAt(q, a.doctor_id, at, a.id), tz = await zoneOf(q, a.doctor_id);
         await q.query('UPDATE appointments SET starts_at = $2, minutes = $3 WHERE id = $1', [a.id, at, rules.slot]);
         await notify(q, app, a.doctor_id, { kind: 'appt_moved', title: 'Запись перенесена', body: `${req.auth.user.display_name || 'Пациент'} · ${when(a.starts_at, tz)} → ${when(at, tz)}`, open: 'schedule' });
         return { id: a.id, at: at.toISOString(), minutes: rules.slot };
