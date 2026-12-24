@@ -2377,7 +2377,7 @@ const ACTION_RU = {
   'admin.invite_head': 'Приглашён главный админ', 'admin.title': 'Название должности', 'admin.promote_head': 'Назначен главный админ', 'admin.demote_head': 'Главный админ разжалован', 'admin.demote': 'Админ разжалован', 'admin.delete': 'Админ удалён',
   'staff.salary': 'Оклад изменён', 'staff.bonus': 'Премия', 'staff.fine': 'Штраф', 'staff.payout': 'Выплата', 'staff.payroll': 'Начислены оклады', 'staff.entry_cancel': 'Запись бухгалтерии отменена',
   'staff.chat_ban': 'Запрет писать в чат команды', 'staff.chat_unban': 'Снят запрет писать в чат', 'staff.chat_on': 'Чат команды включён', 'staff.chat_off': 'Чат команды выключен',
-  'notes.delete': 'Удалена заметка', 'notes.file_delete': 'Удалён файл из заметки', 'role.create': 'Создана роль', 'role.update': 'Роль изменена', 'role.delete': 'Роль удалена',
+  'mail.send': 'Отправлено письмо из панели', 'notes.delete': 'Удалена заметка', 'notes.file_delete': 'Удалён файл из заметки', 'role.create': 'Создана роль', 'role.update': 'Роль изменена', 'role.delete': 'Роль удалена',
   'console.open': 'Открыта консоль сервера', 'console.close': 'Закрыта консоль сервера', 'console.file': 'Изменён файл на сервере', 'console.download': 'Скачан файл с сервера', 'backup.run': 'Создана резервная копия', 'backup.download': 'Скачана резервная копия', 'account.create': 'Создан аккаунт', 'account.edit': 'Данные аккаунта изменены администрацией', 'registration.approve': 'Регистрация одобрена', 'registration.reject': 'Регистрация отклонена', 'account.delete': 'Аккаунт удалён (стирание через 30 дней)', 'account.restore': 'Аккаунт восстановлен', 'account.purge': 'Аккаунт стёрт безвозвратно', 'account.purge_auto': 'Аккаунт стёрт по истечении 30 дней', 'review.docs_purge_auto': 'Документы к отзывам стёрты через 24 месяца после отправки', 'hk.call.start': 'Звонок от HealKap', 'hk.page.update': 'Страница HealKap изменена', 'hk.comment.reply': 'Ответ HealKap в комментариях', 'hk.comment.hide': 'Комментарий скрыт', 'hk.comment.restore': 'Комментарий возвращён', 'hk.comment.delete': 'Ответ HealKap удалён', 'hk.call.end': 'Звонок от HealKap завершён', 'account.block': 'Аккаунт заблокирован', 'account.unblock': 'Аккаунт разблокирован', 'account.override': 'Возможность аккаунта изменена', 'subscription.change': 'Тариф аккаунта изменён',
   'plan.features': 'Возможности тарифа', 'tariff.create': 'Создан тариф', 'tariff.update': 'Тариф изменён', 'tariff.archive': 'Тариф в архиве', 'promo.save': 'Акция сохранена',
   'review.hide': 'Отзыв скрыт', 'review.restore': 'Отзыв возвращён', 'complaint.decide': 'Решение по жалобе', 'complaint.resolve': 'Жалоба закрыта', 'complaint.escalate': 'Жалоба передана владельцу',
@@ -2739,6 +2739,35 @@ async function pgFeed(el) {
   const empty = () => h('div', { class: 'card' }, h('b', {}, 'Пока нет публикаций'), h('p', { class: 'muted' }, 'Новости HealKap появятся здесь так же, как в ленте приложения.'));
   el.append(...(posts.length ? posts.map(card) : [empty()]));
 }
+// ---- Письма из панели («Мониторинг», блок «Почта») ----
+async function mailTest() {
+  const to = h('input', { type: 'email', maxlength: 120, placeholder: 'you@example.com', autocomplete: 'email' });
+  const v = await formModal('Тестовое письмо', [field('Куда отправить', to)], 'Отправить', () => { const a = to.value.trim(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a)) throw new Error('Проверьте почту'); return a; });
+  if (!v) return;
+  const r = await act(() => api('POST', '/monitor/mail-test', { to: v }).catch((e) => { if (e.data?.message) e.message += ' ' + e.data.message; throw e; }));
+  if (r) { hap('success'); toast(r.saved ? 'Письмо отправлено' : 'Письмо отправлено, но не попало в «Отправленные»'); }
+}
+// Адрес, тема и текст показаны как в самом письме: перевод панели их не трогает (data-no-i18n).
+function mailSent() {
+  const list = h('div', { class: 'ml-list' }, h('p', { class: 'muted' }, 'Загружаю…'));
+  modal((close) => [h('h2', {}, 'Отправленные'), list, h('div', { class: 'row' }, btnP('Закрыть', () => close(null)))]);
+  const load = async (before) => {
+    const r = await api('GET', '/mail' + (before ? '?before=' + before : ''));
+    const rows = r.items.map((x) => h('button', { class: 'ml-row', 'data-no-i18n': '', onclick: () => mailOpen(x) },
+      h('span', { class: 'ml-top' }, h('b', {}, x.to), h('small', {}, fmt(x.sentAt))), h('span', { class: 'ml-sub' }, x.subject)));
+    const more = r.more ? btnS('Показать ещё', async () => { more.disabled = true; if (!(await act(() => load(r.items.at(-1).id).then(() => true)))) more.disabled = false; else more.remove(); }, 'ml-more') : null;
+    if (!before) list.replaceChildren();
+    list.append(...rows, ...(more ? [more] : []));
+    if (!before && !rows.length) list.append(h('p', { class: 'muted' }, 'Здесь появятся письма, отправленные из панели.'));
+  };
+  load().catch((e) => list.replaceChildren(h('p', { class: 'muted' }, e.message)));
+}
+async function mailOpen(x) {
+  const m = await act(() => api('GET', '/mail/' + x.id));
+  if (m) modal((close) => [h('h2', { 'data-no-i18n': '', class: 'ml-title' }, m.subject),
+    h('div', { class: 'ml-meta' }, h('span', { class: 'muted' }, 'Кому'), h('b', { 'data-no-i18n': '' }, m.to), h('span', { class: 'muted' }, 'Когда'), h('b', {}, fmt(m.sentAt))),
+    h('p', { class: 'ml-text', 'data-no-i18n': '' }, m.text), h('div', { class: 'row' }, btnP('Закрыть', () => close(null)))]);
+}
 async function pgMonitor(el) {
   clearInterval(monTimer);
   // Резервные копии: «сделать сейчас» и скачать. Работают через службу консоли (она от root); ночные копии делаются и без неё.
@@ -2799,15 +2828,11 @@ async function pgMonitor(el) {
         kv('Память занята', `${sv.memory.usedPct}% из ${fmtBytes(sv.memory.total)}`, pctKind(sv.memory.usedPct, 90, 95)),
         sv.disk ? kv('Диск занят', `${sv.disk.usedPct}%, свободно ${fmtBytes(sv.disk.free)}`, pctKind(sv.disk.usedPct)) : kv('Диск', 'нет данных'),
         kv('Память службы', fmtBytes(sv.process.rss)), kv('Node.js', sv.node))),
-      // Почта: подключена ли отправка писем и проверка одним нажатием.
+      // Почта: подключена ли отправка, тестовое письмо и список отправленных.
       h('div', { class: 'card' }, h('h2', {}, 'Почта'), h('div', { class: 'list' },
         kv('Отправка писем', m.mail?.on ? 'Подключена' : 'Не подключена', m.mail?.on ? 'green' : 'gold'),
         m.mail?.on ? kv('Отправитель', m.mail.from) : null),
-        m.mail?.on ? h('button', { class: 'btn', style: 'margin-top:12px;width:100%', onclick: async () => {
-          const to = h('input', { type: 'email', maxlength: 120, placeholder: 'you@example.com', autocomplete: 'email' });
-          const v = await formModal('Тестовое письмо', [field('Куда отправить', to)], 'Отправить', () => { const a = to.value.trim(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a)) throw new Error('Проверьте почту'); return a; });
-          if (v) act(() => api('POST', '/monitor/mail-test', { to: v }).catch((e) => { if (e.data?.message) e.message += ' ' + e.data.message; throw e; }), 'Письмо отправлено');
-        } }, 'Отправить тестовое письмо') : h('p', { class: 'muted', style: 'margin-top:10px' }, 'Письма о безопасности, записях, отзывах и важные сообщения HealKap начнут уходить, когда на сервере будет указан почтовый ящик.')),
+        m.mail?.on ? h('div', { class: 'ml-btns' }, btnS('Отправить', mailTest), btnS('Отправленные', mailSent)) : h('p', { class: 'muted', style: 'margin-top:10px' }, 'Письма о безопасности, записях, отзывах и важные сообщения HealKap начнут уходить, когда на сервере будет указан почтовый ящик.')),
       h('div', { class: 'card' }, h('h2', {}, 'База данных'), h('div', { class: 'list' },
         kv('Состояние', db.ok ? 'Отвечает' : 'Не отвечает', db.ok ? 'green' : 'red'),
         db.ok ? [kv('Время ответа', db.latencyMs + ' мс'), kv('Размер', fmtBytes(db.sizeBytes)), kv('Подключения', `${db.connections} из ${db.maxConnections}`), kv('Пул службы', `занято ${db.pool.total - db.pool.idle} из ${db.pool.total}, в очереди ${db.pool.waiting}`)] : null)),

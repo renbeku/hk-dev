@@ -38,6 +38,7 @@ import market from './routes/market.js';
 import reviews from './routes/reviews.js';
 import workplaces from './routes/workplaces.js';
 import ownerNotes from './routes/owner-notes.js';
+import ownerMail from './routes/owner-mail.js';
 import { purgeExpired } from './purge.js';
 import { remindTick } from './mail-notify.js';
 import { purgeOldReviewDocs } from './routes/reviews.js';
@@ -149,6 +150,7 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   await app.register(reviews, { prefix: '/api' });
   await app.register(workplaces, { prefix: '/api' });
   await app.register(ownerNotes, { prefix: '/api/panel' });
+  await app.register(ownerMail, { prefix: '/api/panel' });
 
   // Раз в час стираем аккаунты, у которых прошло 30 дней после удаления, и документы к отзывам старше 24 месяцев (и один раз вскоре после запуска).
   if (cfg.purgeJob !== false) {

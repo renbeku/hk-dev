@@ -1352,3 +1352,19 @@ html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7):not(#
 .nt-dots > button { width:44px; }
 .nt-dots i { width:24px; height:24px; border-radius:50%; }
 .nt-dots .on i { box-shadow:0 0 0 2px rgb(28,28,30), 0 0 0 4px #fff; }
+
+/* Письма из панели («Мониторинг», «Почта»): две равные кнопки, список отправленных, открытое письмо */
+.ml-btns { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 130px), 1fr)); gap:10px; margin-top:12px; }
+.ml-btns .btn { width:100%; min-width:0; padding-left:8px; padding-right:8px; white-space:nowrap; }
+.ml-list { display:flex; flex-direction:column; }
+.ml-row { display:flex; flex-direction:column; gap:3px; width:100%; min-height:44px; padding:10px 0; border:0; border-top:1px solid var(--stroke); background:none; color:#fff; font:inherit; text-align:left; }
+.ml-row:first-child { border-top:0; }
+.ml-row:active { opacity:.6; }
+.ml-top { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+.ml-top b, .ml-sub { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ml-top small { flex:none; }
+.ml-top small, .ml-sub { color:var(--muted); font-size:14px; }
+.ml-more { margin-top:10px; }
+.ml-title, .ml-meta b, .ml-text { overflow-wrap:anywhere; }
+.ml-meta { display:grid; grid-template-columns:auto 1fr; gap:6px 14px; }
+.ml-text { white-space:pre-wrap; margin:16px 0 0; }

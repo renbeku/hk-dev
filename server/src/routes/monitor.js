@@ -5,6 +5,7 @@ import { statfs, readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { rollbackStatus } from './console.js';
 import { mailEnabled, sendMail } from '../mail.js';
+import { saveSentMail } from './owner-mail.js';
 import { HttpError } from '../lib.js';
 
 const GB = 1024 ** 3;
@@ -149,9 +150,10 @@ export default async function (app) {
   app.post('/panel/monitor/mail-test', { preHandler: app.panel({ owner: true }), config: { rateLimit: { max: 5, timeWindow: '10 minutes' } },
     schema: { body: { type: 'object', required: ['to'], additionalProperties: false, properties: { to: { type: 'string', format: 'email', maxLength: 120 } } } } }, async (req) => {
     if (!mailEnabled(app.cfg)) throw new HttpError(503, 'mail_off');
-    try { await sendMail(app.cfg, { to: req.body.to.trim(), subject: 'HealKap: тестовое письмо', text: `Здравствуйте!\n\nЭто тестовое письмо из панели HealKap. Если вы его видите, почта подключена и письма доходят.\n\nHealKap · https://${app.cfg.domain}/\n` }); }
+    const m = { to: req.body.to.trim(), subject: 'HealKap: тестовое письмо', text: `Здравствуйте!\n\nЭто тестовое письмо из панели HealKap. Если вы его видите, почта подключена и письма доходят.\n\nHealKap · https://${app.cfg.domain}/\n` };
+    try { await sendMail(app.cfg, m); }
     catch (e) { throw new HttpError(502, 'mail_failed', { message: String(e.message).replace(/\/\/[^@\s]*@/g, '//***@').slice(0, 200) }); }
-    return { ok: true };
+    return { ok: true, saved: await saveSentMail(app, req, m) };
   });
   // Отчёт по нажатию на счётчик: последние ошибки запросов за час (без данных пользователей).
   app.get('/panel/monitor/errors', { preHandler: app.panel({ owner: true }) }, async () => ({ items: app.metrics.recentErrors(60).slice(0, 50) }));
