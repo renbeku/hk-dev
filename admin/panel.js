@@ -57,13 +57,20 @@ const b64 = {
   enc: (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''),
 };
 
+// Сеанс закончился: загруженное прошлым человеком остаётся в памяти страницы, поэтому начинаем с новой.
+function endSession() {
+  state.me = null; sessionStorage.clear(); $app.replaceChildren(); document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+  if (location.hash || location.search) history.replaceState(null, '', location.pathname);
+  location.reload();
+}
+window.addEventListener('pageshow', (e) => { if (e.persisted) { $app.replaceChildren(); location.reload(); } });
 async function api(method, path, body, { retry = true } = {}) {
   // content-type только вместе с телом: пустой запрос с пометкой JSON сервер отклоняет (FST_ERR_CTP_EMPTY_JSON_BODY).
   const res = await fetch(API + path, { method, credentials: 'same-origin', headers: { 'x-hk-csrf': '1', ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) });
   const data = fixU(await res.json().catch(() => ({})));
   if (res.ok) return data;
   if (data.error === 'stepup_required' && retry) { await stepUp(); return api(method, path, body, { retry: false }); }
-  if (res.status === 401 && state.me) { state.me = null; renderLogin(); }
+  if (res.status === 401 && state.me) endSession();
   const e = new Error(ERR[data.error] || (data.error === 'bad_request' ? 'Проверьте введённые данные.' : data.error === 'maintenance' ? 'Режим обслуживания.' : 'Ошибка: ' + (data.error || res.status)));
   e.code = data.error; e.data = data; throw e;
 }
@@ -2847,7 +2854,7 @@ async function pgProfile(el) {
     const rec = await api('GET', '/recovery/pending');
     if (rec.length) el.append(h('div', { class: 'banner red' }, h('b', {}, 'Заявка на восстановление доступа. '), `Создана ${fmt(rec[0].created_at)}, сработает после ${fmt(rec[0].eligible_at)}. `, h('button', { class: 'btn sm danger', onclick: () => act(() => api('POST', '/recovery/cancel', {}), 'Заявка отменена').then(reload) }, 'Отменить заявку')));
   }
-  el.append(block('Выход', { desc: 'Завершает вход на этом устройстве. Уведомления на этот телефон перестанут приходить.', actions: [btnD('Выйти', async () => { await pushOff().catch(() => {}); await act(() => api('POST', '/auth/logout', {})); state.me = null; renderLogin(); })] }));
+  el.append(block('Выход', { desc: 'Завершает вход на этом устройстве. Уведомления на этот телефон перестанут приходить.', actions: [btnD('Выйти', async () => { await pushOff().catch(() => {}); await act(() => api('POST', '/auth/logout', {})); endSession(); })] }));
 }
 
 

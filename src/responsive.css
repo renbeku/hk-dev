@@ -1087,6 +1087,8 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 :is(#screen-chat,#screen-chats,.call,#docView.priv,.priv,[data-priv],#cabDocs,#screen-personal) :is(img,video){-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
 #docView.priv img{-webkit-touch-callout:none!important;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
 #screen-chat .messages,.call{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+/* Сеанс закончился: до перезагрузки приложения на экране ничего не видно */
+html.hk-bye:not(#_x1):not(#_x2) body{display:none}
 /* Приложение ушло в фон — экран закрыт размытием (снимок в списке приложений без переписки) */
 html.hk-shield body::after{content:'';position:fixed;inset:0;z-index:2147483647;background:rgba(10,8,8,.55) url(assets/icons/icon-192.png) center/96PX no-repeat;-webkit-backdrop-filter:blur(40PX) saturate(120%);backdrop-filter:blur(40PX) saturate(120%)}
 @media print{body *{visibility:hidden!important}body::before{content:'HealKap: печать недоступна';visibility:visible;position:fixed;top:40%;left:0;right:0;text-align:center;font:600 20px system-ui}}
