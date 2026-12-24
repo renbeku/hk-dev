@@ -6,6 +6,7 @@ import { hmac, safeEqual } from '../crypto.js';
 import { requireConfirm } from '../guards.js';
 import { endpointAllowed, pushToUsers } from '../push.js';
 import { mailMany } from '../mail-notify.js';
+import { MAIL } from '../mail-texts.js';
 import { VISIBLE, COUNTS } from './hk-social.js';
 import { AVATAR_URL } from './app-avatar.js';
 import { pubName } from '../names.js';
@@ -201,8 +202,7 @@ export default async function (app) {
     // Важное приходит всем; обычное — только тем, кто не выключил «Новости и сообщения HealKap».
     await pushToUsers(app, ids, { title: 'HealKap', body: text, tag: 'hk-' + postId, open: 'hk', kind: 'chat', group: 'chat-hk' }, { pref: n.important ? null : 'hk' });
     // Важное сообщение — ещё и письмом на почту, с полным текстом.
-    if (n.important) await mailMany(app, ids, { subject: 'важное сообщение',
-      text: (n.text || 'Вам пришло сообщение с вложением.') + '\n\nСообщение также в приложении HealKap, в чате «HealKap».' });
+    if (n.important) await mailMany(app, ids, (lang) => MAIL[lang].important(n.text));
   };
 
   // ---- Push уведомление от суперадмина: приходит на телефон даже при закрытом приложении и остаётся в «Уведомлениях». ----
