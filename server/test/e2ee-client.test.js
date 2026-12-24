@@ -35,7 +35,7 @@ function fakeIDB() {
   return { IDBRequest, stores, indexedDB: { open: () => { const r = { result: conn }; setTimeout(() => { if (!Object.keys(stores).length) r.onupgradeneeded(); r.onsuccess(); }); return r; } } };
 }
 /** Телефон пользователя. disk — память прежнего запуска (перезапуск приложения). */
-async function phone(name, disk = { ls: new Map([['hk_session', JSON.stringify('@' + name)]]), idb: fakeIDB() }) {
+async function phone(name, disk = { ls: new Map([['hk_session', JSON.stringify('@' + name)]]), idb: fakeIDB() }, expected = 'ready') {
   const { c } = U[name];
   const window = { crypto: webcrypto, indexedDB: disk.idb.indexedDB };
   vm.runInNewContext(SRC, {
@@ -50,7 +50,7 @@ async function phone(name, disk = { ls: new Map([['hk_session', JSON.stringify('
     Uint8Array, ArrayBuffer,
   });
   const E = window.HKE2EE;
-  assert.equal(await E.init(), 'ready');
+  assert.equal(await E.init(), expected);
   E.disk = disk; return E;
 }
 const code = (c) => (e) => e.code === c;
@@ -154,4 +154,17 @@ test('отпечаток в старом формате: совпал — при
   await assert.rejects(send('P', 'D', 'x'), code('peer_key_changed'));
   await U.P.e.trustPeer(U.D.id, (await U.P.e.peerKey(U.D.id)).key);
   assert.equal(JSON.parse(await send('P', 'D', 'x')).v, 2);
+});
+
+test('подключение нового устройства: код из 20 цифр совпадает на обоих, подменённый сервером ключ даёт другой код', async () => {
+  const name = 'P', old = U.P.e; await old.resetKey();
+  const ls = new Map([['hk_session', JSON.stringify('@' + name)]]);
+  const fresh = await phone(name, { ls, idb: fakeIDB() }, 'restore');
+  const L = await fresh.requestLink();
+  assert.match(L.code, /^\d{4}( \d{4}){4}$/);
+  const [l] = await old.pendingLinks(); assert.equal(l.code, L.code);
+  await db.query('UPDATE e2ee_links SET pub = $2 WHERE id = $1', [l.id, pair()]);
+  const [bad] = await old.pendingLinks(); assert.notEqual(bad.code, L.code);
+  await db.query('UPDATE e2ee_links SET pub = $2 WHERE id = $1', [l.id, l.pub]);
+  await old.approveLink(l); assert.equal(await L.done, true); assert.equal(fresh.state(), 'ready');
 });

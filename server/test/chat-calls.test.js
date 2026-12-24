@@ -71,6 +71,34 @@ test('звонок: врач отклоняет, звонящий отменяе
   assert.deepEqual((await calls()).slice(-4).map((m) => [m.me, m.call.result]), [[true, 'declined'], [false, 'cancelled'], [true, 'missed'], [true, 'busy']]);
 });
 
+test('звонок: врач вошёл с двух устройств, ответил на одном — второе разговор не обрывает', async () => {
+  const P = U['Пациент'].c, D = U['Врач'].c, D2 = new Client(app);
+  assert.equal((await D2.post('/api/app/auth/sms/verify', { phone: '+37499700003', code: '123456', role: 'doctor' })).status, 200);
+  const id = (await P.post(`/api/app/chats/${U.chat}/calls`, { offer: OFFER })).json.id, st = async (c) => (await c.get(`/api/app/calls/${id}`)).json.status;
+  assert.equal((await D2.get('/api/app/calls/incoming')).json.id, id, 'звонят оба устройства');
+  assert.equal((await D.post(`/api/app/calls/${id}/answer`, { answer: ANSWER })).status, 200);
+  assert.equal((await D2.post(`/api/app/calls/${id}/answer`, { answer: ANSWER })).json.error, 'call_ended');
+  assert.equal(await st(D2), 'active', 'по этому состоянию второе устройство закрывает экран вызова');
+  for (const reason of ['declined', 'failed', 'hangup', 'cancelled']) assert.equal((await D2.post(`/api/app/calls/${id}/end`, { reason })).status, 200);
+  assert.equal(await st(P), 'active', 'разговор продолжается');
+  await D.post(`/api/app/calls/${id}/end`, { reason: 'declined' });
+  assert.equal(await st(P), 'active', 'принятый звонок отклонить нельзя (вторая вкладка с тем же входом)');
+  assert.equal((await D.post(`/api/app/calls/${id}/end`, {})).status, 200);
+  assert.equal(await st(P), 'ended', 'ответившее устройство завершает');
+  // пока никто не ответил, отклонить можно с любого устройства
+  const id2 = (await P.post(`/api/app/chats/${U.chat}/calls`, { offer: OFFER })).json.id;
+  await D2.post(`/api/app/calls/${id2}/end`, { reason: 'declined' });
+  assert.equal((await P.get(`/api/app/calls/${id2}`)).json.endReason, 'declined');
+  // звонок HealKap устроен так же
+  const hk = async () => (await db.query(`INSERT INTO hk_calls(user_id, offer) VALUES($1, $2) RETURNING id`, [U['Врач'].id, OFFER])).rows[0].id;
+  const h = await hk(), hs = async (x) => (await D.get(`/api/app/hk/call/${x}`)).json.status;
+  assert.equal((await D.post(`/api/app/hk/call/${h}/answer`, { answer: ANSWER })).status, 200);
+  for (const reason of ['declined', 'hangup']) await D2.post(`/api/app/hk/call/${h}/end`, { reason });
+  assert.equal(await hs(h), 'active');
+  await D.post(`/api/app/hk/call/${h}/end`, { reason: 'hangup' }); assert.equal(await hs(h), 'ended');
+  const h2 = await hk(); await D2.post(`/api/app/hk/call/${h2}/end`, { reason: 'declined' }); assert.equal(await hs(h2), 'ended');
+});
+
 test('звонок: пропавший участник, посторонний не звонит, без возможности тарифа врач не звонит', async () => {
   const P = U['Пациент'].c, D = U['Врач'].c;
   const a = (await P.post(`/api/app/chats/${U.chat}/calls`, { offer: OFFER })).json.id;

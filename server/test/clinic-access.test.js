@@ -238,8 +238,16 @@ test('HealKap: сброс входа, передача прав владельц
   assert.equal((await owner.post(u + '/owner', { name: 'Новый Владелец', phone: '+37499222222', reason: 'Продажа' })).status, 200);
   assert.equal((await S.owner.c.get(A + '/me')).status, 401, 'прежний владелец отключён');
   const m = (await owner.get(u)).json.members; assert.deepEqual(m.map((x) => [x.role, x.name]), [['owner', 'Новый Владелец']]);
+  assert.equal((await head.post(`${u}/members/${m[0].id}/key`, { identity: 'document' })).json.error, 'clinic_owner_locked', 'ключ преемнику тоже выдаёт супер админ');
   const n = await activate(await panelKey(S.id, m[0].id), 'Кабинет'); assert.equal((await n.c.get(A + '/me')).status, 200);
+  // Главный админ не может войти вместо владельца: ни сбросить ему вход, ни выдать ключ, в том числе после сброса супер админом.
+  const locked = async (path, body) => assert.deepEqual(await head.post(u + path, body).then((r) => [r.status, r.json.error]), [403, 'clinic_owner_locked'], path);
+  await locked(`/members/${m[0].id}/reset`, { reason: 'Потерян телефон' });
+  await locked(`/members/${m[0].id}/key`, { identity: 'document' });
+  assert.equal((await n.c.get(A + '/me')).status, 200, 'владелец остался в кабинете');
+  assert.equal((await head.get(u)).json.ownerLocked, true); assert.equal((await owner.get(u)).json.ownerLocked, false);
   assert.equal((await owner.post(`${u}/members/${m[0].id}/reset`, { reason: 'Потерян телефон' })).status, 200);
+  await locked(`/members/${m[0].id}/key`, { identity: 'document' }); await locked('/owner', { name: 'Другой Владелец', phone: '+37499222223', reason: 'Продажа' });
   assert.equal((await n.c.get(A + '/me')).status, 401);
   const n2 = await activate(await panelKey(S.id, m[0].id), 'Кабинет'); assert.equal(n2.f.status, 200);
   assert.equal((await owner.post(u + '/status', { status: 'suspended', reason: 'Проверка' })).status, 200);

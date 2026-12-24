@@ -325,8 +325,24 @@
     const hk = await S.importKey('raw', await S.deriveBits({ name: 'ECDH', public: pub }, priv, 256), 'HKDF', false, ['deriveKey']);
     return S.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(16), info: te.encode('hk-e2ee-link') }, hk, { name: 'AES-GCM', length: 256 }, false, [usage]);
   };
-  // Короткий код из временного ключа нового устройства: одинаковый на обоих экранах — значит, ключ уходит именно ему.
-  const linkCode = async pubB64 => { const h = new Uint8Array(await S.digest('SHA-256', unb64(pubB64))); return String(((h[0] << 16) | (h[1] << 8) | h[2]) % 1000000).padStart(6, '0').replace(/(\d{3})(\d{3})/, '$1 $2'); };
+  // Код подключения: 20 цифр из временного ключа нового устройства. Одинаковый на обоих экранах — значит, ключ уходит именно ему.
+  // Сервер мог бы подставить свой ключ и подбирать ключи, пока код не совпадёт. Поэтому код длинный (10^20 вариантов),
+  // считается медленно (PBKDF2) и зависит от аккаунта: заранее таблицу кодов не подготовить.
+  const LINK_ROUNDS = 300000;
+  const linkCodes = new Map();   // ключ -> код: список запросов опрашивается часто, считаем один раз
+  const linkCode = pubB64 => {
+    const k = me + '|' + pubB64;
+    if (!linkCodes.has(k)) {
+      const p = (async () => {
+        const base = await S.importKey('raw', unb64(pubB64), 'PBKDF2', false, ['deriveBits']);
+        const h = new Uint8Array(await S.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: te.encode('hk-e2ee-link-code|' + me), iterations: LINK_ROUNDS }, base, 256));
+        const n = h.reduce((a, x) => (a << 8n) | BigInt(x), 0n) % 10n ** 20n;
+        return String(n).padStart(20, '0').replace(/(\d{4})(?=\d)/g, '$1 ');
+      })();
+      linkCodes.set(k, p); p.catch(() => linkCodes.delete(k));
+    }
+    return linkCodes.get(k);
+  };
   const myLinks = new Set();
   // Новое устройство: попросить ключ. Возвращает { code, done: Promise, cancel }.
   async function requestLink() {
