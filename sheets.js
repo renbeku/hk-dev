@@ -44,7 +44,7 @@
       <span class="ava">${c.me ? patAva() : personAva(c.who)}</span>
       <div class="cm-main">
         <p><b>${safe(c.me ? PATIENT.name.split(/\s+/).slice(1, 2).concat(PATIENT.name.split(/\s+/)[0]).join(' ') : c.who.n)}</b><small>${c.ago}</small></p>
-        <p class="cm-text">${safe(c.text)}</p>
+        <p class="cm-text" data-no-i18n>${safe(c.text)}</p>
         ${c.me ? `<button class="cm-del" data-cm-del="${i}">Удалить</button>` : ''}
       </div>
       <button class="like cm-like${c.liked ? ' liked' : ''}" data-likes="${c.likes}" data-cm="${i}" aria-label="Нравится">${icon('heart')}<span>${c.likes + (c.liked ? 1 : 0)}</span></button>
@@ -78,7 +78,7 @@
       <span class="ava"${cmLink(c)}>${cmAva(c)}</span>
       <div class="cm-main">
         <p><b${cmLink(c)}>${safe(c.author.name)}${c.author.hk ? ' ' + badgeOf(null) : ''}</b><small>${relTime(c.createdAt)}</small></p>
-        <p class="cm-text">${c.replyName ? `<span class="cm-to">@${safe(c.replyName)}</span> ` : ''}${safe(c.body)}</p>
+        <p class="cm-text" data-no-i18n>${c.replyName ? `<span class="cm-to">@${safe(c.replyName)}</span> ` : ''}${safe(c.body)}</p>
         <div class="cm-acts"><button class="cm-rep" data-hk-cm-reply="${c.id}" data-name="${safe(c.author.name)}">Ответить</button>${c.mine ? `<button class="cm-del" data-hk-cm-del="${c.id}">Удалить</button>` : ''}</div>
       </div>
       <button class="like cm-like${c.liked ? ' liked' : ''}" data-hk-cm-like="${c.id}" data-likes="${(c.likes || 0) - (c.liked ? 1 : 0)}" aria-label="Нравится">${icon('heart')}<span>${c.likes || 0}</span></button>
@@ -345,7 +345,7 @@
             </div>
           </div>
         </div>`).join('') + sumRows(t) +
-        (sellersN() > 1 ? `<p class="sh-note">Товары от ${sellersN()} продавцов, будет ${sellersN()} отдельных заказа.</p>` : '') +
+        (sellersN() > 1 ? `<p class="sh-note">Товары от нескольких продавцов. Отдельных заказов: ${sellersN()}.</p>` : '') +
         `<button class="appt-btn glass blue ct-main" data-cart-act="next">Оформить заказ · ${rub(t.total)}</button>`;
     } else {
       $('shTitle').textContent = 'Оформление';
@@ -441,7 +441,7 @@
         <div class="pd-seller" ${sellerAttrs(sel)}><span class="ava">${avaHTML(sel)}</span><div><small>${checkup ? 'Проводит' : 'Продавец'}</small><b>${sel.full}</b></div>${icon('chev')}</div>
         <button class="appt-btn glass pd-chat" data-pd-chat="${p.seller.uid}">${icon('chat')} Написать продавцу</button>
         <div class="pd-ship">${ships}</div>
-        ${p.descr ? `<h4>Описание</h4><p class="pd-desc">${safe(p.descr)}</p>` : ''}
+        ${p.descr ? `<h4>Описание</h4><p class="pd-desc" data-no-i18n>${safe(p.descr)}</p>` : ''}
         ${p.specs && p.specs.length ? `<h4>Характеристики</h4><dl class="pd-specs">${p.specs.map(([k, v]) => `<div><dt>${safe(k)}</dt><dd>${safe(v)}</dd></div>`).join('')}</dl>` : ''}
         <p class="pd-pay">Оплата при получении. Вопросы по товару, доставке и времени пишите в чат с продавцом.</p>
         <button class="pd-report" data-pd-report="${p.id}">Пожаловаться на товар</button>

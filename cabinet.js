@@ -546,7 +546,7 @@
           ${o.items.map(x => `<p><span>${safe(x.title)}${x.qty > 1 ? ` × ${x.qty}` : ''}</span><b>${rub(x.price * x.qty)}</b></p>`).join('')}
           <p class="ord-meta">${icon('pinf')}<span>${o.ship === 'pickup' ? 'Самовывоз у продавца' : 'Доставка: ' + safe(o.addr || '')}</span></p>
           <p class="ord-meta">${icon('wallet')}<span>Оплата при получении</span></p>
-          ${o.comment ? `<p class="ord-meta">${icon('chat')}<span>${safe(o.comment)}</span></p>` : ''}
+          ${o.comment ? `<p class="ord-meta">${icon('chat')}<span data-no-i18n>${safe(o.comment)}</span></p>` : ''}
           ${o.status === 'cancelled' ? `<p class="ord-meta">${icon('end')}<span>${o.cancelledBy === 'buyer' ? 'Вы отменили заказ' : 'Отменён продавцом' + (o.cancelReason ? ': ' + safe(o.cancelReason) : '')}</span></p>` : ''}
         </div>` : ''}
         <div class="appt-acts">
