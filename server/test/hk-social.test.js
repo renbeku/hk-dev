@@ -205,3 +205,22 @@ test('лента за всё время: новый пользователь в�
   for (const id of ids) assert.ok(seen.includes(id), 'старый пост виден новому пользователю');
   assert.equal(seen.at(-1) !== undefined, true);
 });
+
+test('неиспользованные вложения HealKap стираются через 7 дней, занятые остаются', async () => {
+  const { purgeUnusedHkMedia } = await import('../src/routes/hk-messages.js');
+  const png = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000', 'hex');
+  const up = async () => (await owner.upload('/api/panel/hk/media?name=u.png', png)).json.id;
+  const has = async (id) => (await db.query('SELECT 1 FROM hk_media WHERE id = $1', [id])).rowCount === 1;
+  const [unused, fresh, inPost, ava, photo] = [await up(), await up(), await up(), await up(), await up()];
+  const msg = { channels: ['chat'], body: 'С вложением', mediaIds: [inPost], location: null, audience: { type: 'all' } };
+  const pv = await owner.post('/api/panel/hk/messages/preview', msg);
+  assert.equal((await owner.post('/api/panel/hk/messages', { ...msg, confirm: true, confirmToken: pv.json.confirmToken })).status, 200);
+  assert.equal((await owner.put('/api/panel/hk/page', { avatar: ava, photos: [photo], reason: 'Тест' })).status, 200);
+  await db.query(`UPDATE hk_media SET created_at = now() - interval '8 days' WHERE id <> $1`, [fresh]);
+
+  assert.equal(await purgeUnusedHkMedia(db), 1);
+  assert.equal(await has(unused), false, 'неотправленное стёрто');
+  for (const [id, what] of [[fresh, 'свежее'], [inPost, 'в публикации'], [ava, 'аватарка'], [photo, 'фото страницы']]) assert.equal(await has(id), true, what);
+  assert.equal((await db.query(`SELECT count(*)::int n FROM audit_log WHERE action = 'hk.media_purge_auto'`)).rows[0].n, 1);
+  assert.equal(await purgeUnusedHkMedia(db), 0, 'повторно стирать нечего');
+});
