@@ -100,7 +100,7 @@
     input.placeholder = 'Ваш ответ…'; input.focus();
   }
   const hkCount = (id, n) => document.querySelectorAll(`[data-hk-comments="${id}"] span`).forEach(x => { x.textContent = n; });
-  async function renderHKComments(toEnd) {
+  async function renderHKComments(toEnd, focus) {
     const id = hkPost;
     let list = [];
     try { const r = await fetch(`/api/app/hk/posts/${id}/comments`, { credentials: 'same-origin' }); if (r.ok) list = await r.json(); else if (r.status === 401) { body.innerHTML = '<div class="sh-empty"><b>Войдите, чтобы читать комментарии</b></div>'; return; } } catch { }
@@ -108,6 +108,9 @@
     $('shTitle').textContent = `Комментарии · ${list.length}`; hkCount(id, list.length);
     body.innerHTML = list.length ? threaded(list).map(hkCmHTML).join('') : `<div class="sh-empty"><b>Комментариев пока нет</b><small>Напишите первым</small></div>`;
     if (toEnd) body.scrollTop = body.scrollHeight;
+    // Из уведомления сразу к тому комментарию, о котором оно; после ответа к своему ответу.
+    const el = focus && body.querySelector(`[data-cm-id="${CSS.escape(focus)}"]`);
+    if (el) { el.classList.add('cm-focus'); body.scrollTop += el.getBoundingClientRect().top - body.getBoundingClientRect().top - (body.clientHeight - el.offsetHeight) / 2; }   // не scrollIntoView: он сдвигает и сам экран
   }
   /* ---------- страница HealKap: о платформе, контакты, адрес, фото (заполняет владелец в панели) ---------- */
   let hkPhotos = [];
@@ -138,13 +141,14 @@
       ${window.hkHasChat && window.hkHasChat() ? '<button class="st-btn st-blue" data-hkp-chat="1">Открыть чат HealKap</button>' : ''}`;
   }
   window.openHKPage = openHKPage;
-  function openHKComments(id) {
+  function openHKComments(id, focus) {
     hkPost = id; postId = null; setReply(null);
     open('Комментарии', '<div class="sh-empty"><small>Загрузка…</small></div>', 'comments');
     $('shAva').innerHTML = patAva();
     input.value = ''; $('shSend').disabled = true;
-    renderHKComments();
+    renderHKComments(false, focus);
   }
+  window.hkOpenComments = openHKComments;
   input.addEventListener('input', () => { $('shSend').disabled = !input.value.trim(); });
   form.addEventListener('submit', e => {
     e.preventDefault();
@@ -153,7 +157,8 @@
       $('shSend').disabled = true;
       window.hkJson('POST', `/app/hk/posts/${hkPost}/comments`, { body: t, replyTo: replyTo ? replyTo.id : null }).then(r => {
         if (!r.ok) { toast(r.status === 429 ? 'Слишком часто. Попробуйте через минуту' : 'Не удалось отправить комментарий'); $('shSend').disabled = false; return; }
-        const toEnd = !replyTo; input.value = ''; setReply(null); renderHKComments(toEnd);
+        const toEnd = !replyTo; input.value = ''; setReply(null);
+        if (toEnd) renderHKComments(true); else r.json().then(d => renderHKComments(false, d.id));
       }).catch(() => { toast('Нет соединения'); $('shSend').disabled = false; });
       return;
     }

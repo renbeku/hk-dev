@@ -2350,3 +2350,7 @@ html:not(#_x1):not(#_x2) #chatList{margin-top:12px}
 html:not(#_x1):not(#_x2) #screen-chats .topbar .logo{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 html:not(#_x1):not(#_x2) #screen-chats .topbar :is(.icon-btn,.call-pill){flex-shrink:0}
 html:not(#_x1):not(#_x2):is(:lang(hy),:lang(ka)) #screen-chats .topbar .logo{font-size:min(18PX,4.6vw)}
+
+/* Комментарий, к которому привело уведомление */
+html:not(#_x1):not(#_x2) .cm.cm-focus{margin:0 -10px;padding-right:10px;border-radius:18PX;background:rgba(var(--hk-accent-rgb),.16)}
+html:not(#_x1):not(#_x2) .cm.cm-focus:not(.cm-reply){padding-left:10px}
