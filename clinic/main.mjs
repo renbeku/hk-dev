@@ -15,6 +15,7 @@ import page from './pages/page.mjs';
 import orders from './pages/orders.mjs';
 import posts from './pages/posts.mjs';
 import services from './pages/services.mjs';
+import waits from './pages/waits.mjs';
 import reviews from './pages/reviews.mjs';
 import notices from './pages/notices.mjs';
 import settings from './pages/settings.mjs';
@@ -25,15 +26,15 @@ import { tr } from './i18n.mjs';
 import { langLine, setSlim, slim } from './look.mjs';
 import { search } from './search.mjs';
 
-const PAGES = { home, board, patients, calendar, hours, shifts, chats, doctors, branches, page, services, posts, orders, reviews, notices, staff, devices, history, settings };
+const PAGES = { home, board, patients, calendar, hours, shifts, chats, doctors, branches, page, services, waits, posts, orders, reviews, notices, staff, devices, history, settings };
 // Раздел, значок, название, право, нужен ли вход сотрудника. staff и owner: раздел только для входа сотрудника или владельца.
-const NAV = [['home', 'home', tr('Главная')], ['board', 'board', tr('Расписание врачей'), 'appts.view', true], ['patients', 'user', tr('Пациенты'), 'patients', true], ['calendar', 'cal', tr('Записи'), 'appts.view'], ['hours', 'clock', tr('График'), 'schedule.edit'], ['shifts', 'plan', tr('Смены врачей'), 'appts.view', true], ['chats', 'chat', tr('Сообщения'), 'chats'], ['doctors', 'doc', tr('Врачи'), 'doctors.manage'], ['branches', 'pin', tr('Филиалы'), 'staff'], ['page', 'page', tr('Страница'), 'profile.edit'], ['services', 'price', tr('Услуги и цены'), 'profile.edit', true], ['posts', 'post', tr('Посты'), 'posts'], ['orders', 'bag', tr('Заказы'), 'orders'], ['reviews', 'star', tr('Отзывы')], ['notices', 'bell', tr('Уведомления'), 'notices'],
+const NAV = [['home', 'home', tr('Главная')], ['board', 'board', tr('Расписание врачей'), 'appts.view', true], ['patients', 'user', tr('Пациенты'), 'patients', true], ['waits', 'queue', tr('Лист ожидания'), 'appts.view', true], ['calendar', 'cal', tr('Записи'), 'appts.view'], ['hours', 'clock', tr('График'), 'schedule.edit'], ['shifts', 'plan', tr('Смены врачей'), 'appts.view', true], ['chats', 'chat', tr('Сообщения'), 'chats'], ['doctors', 'doc', tr('Врачи'), 'doctors.manage'], ['branches', 'pin', tr('Филиалы'), 'staff'], ['page', 'page', tr('Страница'), 'profile.edit'], ['services', 'price', tr('Услуги и цены'), 'profile.edit', true], ['posts', 'post', tr('Посты'), 'posts'], ['orders', 'bag', tr('Заказы'), 'orders'], ['reviews', 'star', tr('Отзывы')], ['notices', 'bell', tr('Уведомления'), 'notices'],
   ['staff', 'team', tr('Сотрудники'), 'owner'], ['devices', 'screen', tr('Устройства'), 'staff'], ['history', 'log', tr('История'), 'audit.view'], ['settings', 'gear', tr('Настройки')]];
 /** Есть ли право. Общий вход медцентра может всё, кроме разделов о сотрудниках. */
 const can = (p) => !p || (p === 'staff' ? !!me.member : p === 'owner' ? me.member?.role === 'owner' : p === 'audit.view' && !me.member ? false : !me.member || me.member.permissions.includes(p));
 const visible = (name) => { const n = NAV.find((x) => x[0] === name); return !!n && can(n[3]) && (!n[4] || !!me.member); };
 // Разделы, на которые ссылаются уведомления сервера.
-const OPEN = { board: 'board', schedule: 'calendar', appointments: 'calendar', sales: 'orders', myproducts: 'orders', myposts: 'posts', services: 'services', mypage: 'page', chats: 'chats', profile: 'page', reviews: 'reviews', devices: 'devices' };
+const OPEN = { board: 'board', schedule: 'calendar', appointments: 'calendar', sales: 'orders', myproducts: 'orders', myposts: 'posts', services: 'services', waits: 'waits', mypage: 'page', chats: 'chats', profile: 'page', reviews: 'reviews', devices: 'devices' };
 
 const root = $('#root');
 let me = null, cur = null, leave = null, turn = 0, timer = 0, seen = null;

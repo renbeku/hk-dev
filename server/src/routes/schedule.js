@@ -6,6 +6,7 @@
 // Время графика — местное (HK_TZ, по умолчанию Ереван; у медцентра с кабинетом его пояс из clinics.timezone); в базе и в ответах — моменты времени в ISO.
 import { tx, HttpError } from '../lib.js';
 import { mailLater, whenRu } from '../mail-notify.js';
+import { closeWaits } from './clinic-waits.js';
 import { notify } from '../notify.js';
 import { ACTIVE, ACTIVE_SQL, apptLog, blocked, placesOf, shiftsOf } from '../clinic-book.js';
 import { careName } from '../names.js';
@@ -228,6 +229,7 @@ export default async function (app) {
             VALUES($1,$2,$3,$4,$5,'offline','new',$6,$7,$8,$9,'app') RETURNING id, number`, [doctorId, me.id, at, minutes, service, clinic, pid, sh.branch_id, sh.room_id])).rows[0];
           id = a.id;
           await apptLog(q, app.cfg, id, { who: `Пациент ${who}`, action: 'create', after: { status: 'new', at } });
+          await closeWaits(q, { clinic, patient: pid, doctor: doctorId, day: sh.day });
           await notify(q, app, clinic, { kind: 'appt_new', title: 'Новая запись из приложения', body: `№ ${a.number} · ${when(at, tz)}`, open: 'board' });
         } else {
           id = (await q.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, minutes, service, kind, status) VALUES($1,$2,$3,$4,$5,'offline','confirmed') RETURNING id`, [doctorId, me.id, at, minutes, service])).rows[0].id;
