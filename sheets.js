@@ -276,7 +276,8 @@
      Заказ уходит продавцу (один продавец — один заказ). Оплата — при получении: онлайн-оплаты на платформе нет.
      Стоимость и сроки доставки продавец согласует с покупателем в чате HealKap. */
   let step = 'cart', ship = 'delivery', addr = '', comment = '', done = null, sending = false;
-  const items = () => [...CART].map(([i, q]) => ({ p: pById(i), i, q })).filter(x => x.p);
+  const items = () => [...CART].map(([i, q]) => ({ p: pById(i), i, q })).filter(x => x.p && x.p.inStock);
+  const offItems = () => [...CART.keys()].map(pById).filter(p => p && !p.inStock), goneIds = () => window.HK_MARKET_LOADED ? [...CART.keys()].filter(i => !pById(i)) : [];   // нет в наличии и снятые с продажи
   const qtyAll = () => items().reduce((a, x) => a + x.q, 0);
   const plural = (n, a, b, c) => { const m = n % 100, k = n % 10; return m > 10 && m < 20 ? c : k === 1 ? a : k > 1 && k < 5 ? b : c; };
   const signed = () => { try { return String(JSON.parse(localStorage.getItem('hk_session')) || '').startsWith('@'); } catch (_) { return false; } };
@@ -288,7 +289,7 @@
   };
   const ORDER_ERR = {
     addr_required: 'Укажите адрес доставки', product_unavailable: 'Часть товаров уже не продаётся, корзина обновлена',
-    own_product: 'Свой товар заказать нельзя', out_of_stock: 'Товара нет в наличии', no_delivery: 'Этот товар нельзя доставить, выберите самовывоз',
+    price_changed: 'Цена изменилась. Проверьте корзину', own_product: 'Свой товар заказать нельзя', out_of_stock: 'Товара нет в наличии', no_delivery: 'Этот товар нельзя доставить, выберите самовывоз',
     no_pickup: 'Этот товар только с доставкой, выберите доставку', unauthorized: 'Войдите в аккаунт, чтобы оформить заказ',
   };
   const orderErr = e => (ORDER_ERR[e.code] || 'Не удалось оформить заказ. Проверьте интернет') + (e.data && e.data.title ? `: «${e.data.title}»` : '');
@@ -319,7 +320,12 @@
         <button class="appt-btn glass ct-back" data-cart-act="close">Готово</button></div>`;
       return;
     }
-    if (!list.length) {
+    const off = offItems(), gone = goneIds();
+    if (!list.length) step = 'cart';
+    if (!window.HK_MARKET_LOADED && CART.size) {
+      $('shTitle').textContent = 'Корзина'; body.innerHTML = '<div class="sh-empty"><b>Нет связи с сервером</b></div>'; return;
+    }
+    if (!list.length && !off.length && !gone.length) {
       $('shTitle').textContent = 'Корзина';
       body.innerHTML = `<div class="sh-empty"><b>В корзине пока пусто</b><small>Добавьте товары в маркетплейсе</small>
         <button class="appt-btn glass blue ct-go" data-cart-act="close">Перейти к товарам</button></div>`;
@@ -328,7 +334,7 @@
     const t = totals();
     if (!shipOk(ship)) ship = shipOk('delivery') ? 'delivery' : 'pickup';
     if (step === 'cart') {
-      $('shTitle').textContent = `Корзина · ${qtyAll()}`;
+      $('shTitle').textContent = list.length ? `Корзина · ${qtyAll()}` : 'Корзина';
       body.innerHTML = list.map(({ p, i, q }) => `
         <div class="ct-item frost">
           <img src="${pImg(p)}" alt="${safe(p.title)}">
@@ -336,7 +342,7 @@
             <p class="ct-title">${safe(p.title)}</p>
             <small>${sellerOf(p).short}</small>
             <div class="ct-row">
-              <b>${rub(p.price * q)}</b>
+              <b>${rub(p.price * q)}${SAVED.was(i) && SAVED.was(i) !== p.price ? `<small class="ct-was">Раньше: ${rub(SAVED.was(i) * q)}</small>` : ''}</b>
               <span class="ct-step">
                 <button data-cart-q="${i}" data-d="-1" aria-label="Меньше">${q === 1 ? icon('trash') : '−'}</button>
                 <i>${q}</i>
@@ -344,9 +350,15 @@
               </span>
             </div>
           </div>
-        </div>`).join('') + sumRows(t) +
+        </div>`).join('') + off.map(p => `
+        <div class="ct-item frost ct-off">
+          <img src="${pImg(p)}" alt="${safe(p.title)}">
+          <div class="ct-info"><p class="ct-title">${safe(p.title)}</p><small>${sellerOf(p).short}</small>
+            <div class="ct-row"><b>Нет в наличии</b><span class="ct-step"><button data-cart-rm="${p.id}" aria-label="Убрать из корзины">${icon('trash')}</button></span></div></div>
+        </div>`).join('') + (gone.length ? `<div class="ct-item frost ct-gone"><b>Больше не продаётся: ${gone.length}</b><span class="ct-step"><button data-cart-rm="gone" aria-label="Убрать из корзины">${icon('trash')}</button></span></div>` : '') +
+        (!list.length ? '' : sumRows(t) +
         (sellersN() > 1 ? `<p class="sh-note">Товары от нескольких продавцов. Отдельных заказов: ${sellersN()}.</p>` : '') +
-        `<button class="appt-btn glass blue ct-main" data-cart-act="next">Оформить заказ · ${rub(t.total)}</button>`;
+        `<button class="appt-btn glass blue ct-main" data-cart-act="next">Оформить заказ · ${rub(t.total)}</button>`);
     } else {
       $('shTitle').textContent = 'Оформление';
       const grp = (rows) => `<div class="set-group glass co-group">${rows}</div>`;
@@ -369,7 +381,9 @@
         </div>`;
     }
   }
-  function openCart() { step = 'cart'; done = null; open('Корзина', '', 'cart'); renderCart(); }
+  function openCart() { step = 'cart'; done = null; open('Корзина', '', 'cart'); renderCart(); SAVED.sync(true); }
+  // Список изменился на другом устройстве: обновить открытую корзину, избранное или карточку. Во время оформления не трогаем поля.
+  window.addEventListener('hk-saved', () => { if (mode === 'cart' && step === 'cart' && !done) renderCart(); else if (mode === 'favs') body.innerHTML = favHTML(); else if (mode === 'product' && pdI) $('pdBar').innerHTML = pdBar(pdI); });
   window.hkOpenCart = openCart;
   $('cartFab').addEventListener('click', openCart);
   document.addEventListener('input', e => {
@@ -386,6 +400,8 @@
       if (n <= 0) CART.delete(i); else CART.set(i, Math.min(n, 9));
       cartSync(); renderCart(); return;
     }
+    const rm = e.target.closest('[data-cart-rm]');
+    if (rm) { (rm.dataset.cartRm === 'gone' ? goneIds() : [rm.dataset.cartRm]).forEach(i => CART.delete(i)); cartSync(); renderCart(); return; }
     const sg = e.target.closest('[data-seg-set]');
     if (sg && !sg.disabled) { ship = sg.dataset.segSet.split(':')[1]; renderCart(); return; }
     const a = e.target.closest('[data-cart-act]');
@@ -401,13 +417,14 @@
     if (act === 'confirm' && !sending) {
       sending = true; renderCart();
       try {
-        const r = await mApi('POST', '/app/orders', { items: items().map(({ i, q }) => ({ id: i, qty: q })), ship, addr: ship === 'delivery' ? addr.trim() : undefined, comment: comment.trim() || undefined });
-        done = r.orders; CART.clear(); comment = ''; step = 'cart'; cartSync();
+        const list = items(), r = await mApi('POST', '/app/orders', { items: list.map(({ p, i, q }) => ({ id: i, qty: q, price: p.price })), ship, addr: ship === 'delivery' ? addr.trim() : undefined, comment: comment.trim() || undefined });
+        done = r.orders; list.forEach(x => CART.delete(x.i)); comment = ''; step = 'cart'; cartSync();
         try { window.hkHaptic && hkHaptic('success'); } catch (_) {}
         window.dispatchEvent(new Event('hk-orders'));
       } catch (err) {
         toast(orderErr(err));
-        if (err.code === 'product_unavailable' && window.hkLoadMarket) await hkLoadMarket(true);
+        if (err.code === 'price_changed') step = 'cart';   // там видны прежняя и новая цена
+        if (['product_unavailable', 'price_changed', 'out_of_stock', 'no_delivery', 'no_pickup'].includes(err.code) && window.hkLoadMarket) await hkLoadMarket(true);
       }
       sending = false; renderCart();
     }
@@ -496,7 +513,7 @@
         <button class="p-fav on" data-fav-rm="${p.id}" aria-label="Убрать">${icon('heart')}</button>
       </div>`).join('') + '</div>';
   }
-  document.querySelector('.favs-btn').addEventListener('click', () => open('Избранное', favHTML(), 'favs'));
+  document.querySelector('.favs-btn').addEventListener('click', () => { open('Избранное', favHTML(), 'favs'); SAVED.sync(true); });
   document.addEventListener('click', e => {
     if (mode !== 'favs' || !e.target.closest('#sheet')) return;
     const rm = e.target.closest('[data-fav-rm]');

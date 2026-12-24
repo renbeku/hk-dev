@@ -627,7 +627,7 @@
     LF.reset(); $('auLoginErr').textContent = ''; $('auLCapBox').hidden = true;
     go('login'); requestAnimationFrame(() => layer.classList.add('open'));
   }
-  window.hkLogout = () => { const cur0 = accts()[LS.get('hk_session')]; if (cur0 && cur0.server) (window.hkPushOff ? window.hkPushOff() : Promise.resolve()).finally(() => api('POST', '/app/auth/logout')); /* сначала отвязать уведомления этого устройства, пока вход ещё действует */ const s0 = LS.get('hk_session'); if (s0) { const all = LS.get('hk_accts', {}); delete all[s0]; LS.set('hk_accts', all); } for (const k in MEM) delete MEM[k]; /* после выхода копия профиля на устройстве не остаётся */ try { ['hk_session', 'hk_fid', 'hk_lock'].forEach(k => localStorage.removeItem(k)); } catch (_) {} LOCK.hide(); open(); };
+  window.hkLogout = () => { const cur0 = accts()[LS.get('hk_session')]; if (cur0 && cur0.server) Promise.allSettled([window.hkPushOff && window.hkPushOff(), window.hkMarketOut && window.hkMarketOut()]).finally(() => api('POST', '/app/auth/logout')); /* сначала отвязать уведомления этого устройства, пока вход ещё действует */ const s0 = LS.get('hk_session'); if (s0) { const all = LS.get('hk_accts', {}); delete all[s0]; LS.set('hk_accts', all); } for (const k in MEM) delete MEM[k]; /* после выхода копия профиля на устройстве не остаётся */ try { ['hk_session', 'hk_fid', 'hk_lock'].forEach(k => localStorage.removeItem(k)); } catch (_) {} LOCK.hide(); open(); };
   document.addEventListener('submit', e => { if (e.target.id === 'piForm') setTimeout(saveFromPatient, 0); });
 
   /* ---------- старт ---------- */
@@ -643,7 +643,7 @@
   // Аккаунт с сервера: проверяем сеанс. Сеанс закрыт (выход на другом устройстве, блокировка) — на экран входа;
   // нет связи — работаем с сохранённой копией. Заодно обновляем профиль данными сервера.
   if (a0 && a0.server) api('GET', '/app/me').then((r) => {
-    if (r.status === 401 || r.status === 403) { try { ['hk_session', 'hk_fid', 'hk_lock'].forEach(k => localStorage.removeItem(k)); } catch (_) {} LOCK.hide(); open(); }
+    if (r.status === 401 || r.status === 403) { try { ['hk_session', 'hk_fid', 'hk_lock'].forEach(k => localStorage.removeItem(k)); } catch (_) {} window.hkMarketOut && window.hkMarketOut(); LOCK.hide(); open(); }
     else if (r.status === 200 && r.json.login) {
       const a = fromMe(r.json); moveSession(a); saveAcct(a); applyAcct(a);
     }

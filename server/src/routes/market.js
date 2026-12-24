@@ -232,11 +232,45 @@ export default async function (app) {
     return { ok: true };
   });
 
+  // ---- Корзина и избранные товары: в аккаунте, одинаковы на всех устройствах ----
+  // Приложение присылает только изменения, поэтому два устройства не затирают друг друга. Снятые с продажи товары остаются в списке:
+  // приложение их не показывает, а когда продавец вернёт товар, он снова виден.
+  const SAVED_MAX = 500;
+  const savedOf = async (q, uid) => {
+    const rows = (await q.query('SELECT product_id AS id, qty, price, fav, cart_at, fav_at FROM market_saved WHERE user_id = $1', [uid])).rows, by = (k) => (a, b) => a[k] - b[k];
+    return { cart: rows.filter((r) => r.qty > 0).sort(by('cart_at')).map(({ id, qty, price }) => ({ id, qty, price })), fav: rows.filter((r) => r.fav).sort(by('fav_at')).map((r) => r.id) };
+  };
+  const savedClean = (q, uid) => q.query('DELETE FROM market_saved WHERE user_id = $1 AND qty = 0 AND NOT fav', [uid]);
+  app.get('/app/market/saved', { preHandler: auth() }, async (req) => savedOf(db, req.auth.user.id));
+  // merge: список, который раньше хранился только на устройстве. Он добавляется к списку аккаунта и ничего из него не убирает.
+  app.post('/app/market/saved', { preHandler: auth(), config: { rateLimit: { max: 120, timeWindow: '1 minute' } }, schema: { body: {
+    type: 'object', additionalProperties: false, required: ['items'],
+    properties: { merge: { type: 'boolean' }, items: { type: 'array', maxItems: 200, items: { type: 'object', additionalProperties: false, required: ['id'],
+      properties: { id: uuid, qty: { type: 'integer', minimum: 0, maximum: 9 }, fav: { type: 'boolean' } } } } },
+  } } }, async (req) => {
+    const uid = req.auth.user.id, merge = !!req.body.merge, items = [...new Map(req.body.items.map((x) => [x.id.toLowerCase(), x])).values()];
+    const pick = (k) => JSON.stringify(items.filter((x) => x[k] !== undefined && !(merge && !x[k])).map((x) => ({ id: x.id, v: x[k] })));
+    const LIST = `(SELECT (e->>'id')::uuid AS id, e->>'v' AS v, now() + n * interval '1 microsecond' AS at FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY t(e, n)) x JOIN products p ON p.id = x.id`;
+    return tx(db, async (q) => {
+      await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['saved:' + uid]);
+      await q.query(`INSERT INTO market_saved AS s (user_id, product_id, qty, price, cart_at) SELECT $1, p.id, x.v::int, p.price, x.at FROM ${LIST}
+        ON CONFLICT (user_id, product_id) DO UPDATE SET
+          qty = CASE WHEN $3 THEN greatest(s.qty, EXCLUDED.qty) ELSE EXCLUDED.qty END,
+          price = CASE WHEN $3 AND s.qty >= EXCLUDED.qty THEN s.price ELSE EXCLUDED.price END,
+          cart_at = CASE WHEN s.qty > 0 THEN s.cart_at ELSE EXCLUDED.cart_at END`, [uid, pick('qty'), merge]);
+      await q.query(`INSERT INTO market_saved AS s (user_id, product_id, fav, fav_at) SELECT $1, p.id, x.v::boolean, x.at FROM ${LIST}
+        ON CONFLICT (user_id, product_id) DO UPDATE SET fav = EXCLUDED.fav, fav_at = CASE WHEN s.fav THEN s.fav_at ELSE EXCLUDED.fav_at END`, [uid, pick('fav')]);
+      await savedClean(q, uid);
+      await q.query(`DELETE FROM market_saved WHERE user_id = $1 AND product_id IN (SELECT product_id FROM market_saved WHERE user_id = $1 ORDER BY greatest(cart_at, fav_at) DESC OFFSET ${SAVED_MAX})`, [uid]);
+      return savedOf(q, uid);
+    });
+  });
+
   // ---- Заказы ----
   const orderBody = {
     type: 'object', additionalProperties: false, required: ['items', 'ship'],
     properties: {
-      items: { type: 'array', minItems: 1, maxItems: 50, items: { type: 'object', additionalProperties: false, required: ['id', 'qty'], properties: { id: uuid, qty: { type: 'integer', minimum: 1, maximum: 9 } } } },
+      items: { type: 'array', minItems: 1, maxItems: 50, items: { type: 'object', additionalProperties: false, required: ['id', 'qty'], properties: { id: uuid, qty: { type: 'integer', minimum: 1, maximum: 9 }, price: { type: 'integer' } } } },
       ship: { enum: ['delivery', 'pickup'] }, addr: { type: 'string', maxLength: 300 }, comment: { type: 'string', maxLength: 500 },
     },
   };
@@ -245,6 +279,7 @@ export default async function (app) {
     const addr = (b.addr || '').trim(), comment = (b.comment || '').trim() || null;
     if (b.ship === 'delivery' && addr.length < 5) throw new HttpError(400, 'addr_required');
     const qty = new Map();
+    const seen = new Map(b.items.filter((it) => it.price !== undefined).map((it) => [it.id, it.price]));   // цена, которую видел покупатель
     for (const it of b.items) qty.set(it.id, Math.min(9, (qty.get(it.id) || 0) + it.qty));
     return tx(db, async (q) => {
       const rows = (await q.query(`SELECT p.id, p.title, p.price, p.kind, p.seller_id, p.in_stock, p.delivery, p.pickup, hk_pub_name(u.display_name, u.role) AS seller_name
@@ -253,6 +288,7 @@ export default async function (app) {
       for (const p of rows) {
         if (p.seller_id === uid) throw new HttpError(400, 'own_product', { title: p.title });
         if (!p.in_stock) throw new HttpError(409, 'out_of_stock', { title: p.title });
+        if (seen.has(p.id) && seen.get(p.id) !== p.price) throw new HttpError(409, 'price_changed', { title: p.title });
         if (!p[b.ship]) throw new HttpError(409, b.ship === 'delivery' ? 'no_delivery' : 'no_pickup', { title: p.title });
       }
       const bySeller = new Map();
@@ -267,6 +303,8 @@ export default async function (app) {
         await notify(q, app, sid, { kind: 'order_new', title: `Новый заказ HK-${o.no}`, body: `${buyer}: ${items.map((x) => x.title + (x.qty > 1 ? ' × ' + x.qty : '')).join(', ')}`.slice(0, 300), open: 'sales' });
         out.push({ id: o.id, no: o.no, total, seller: ps[0].seller_name });
       }
+      await q.query('UPDATE market_saved SET qty = 0, price = NULL, cart_at = NULL WHERE user_id = $1 AND product_id = ANY($2)', [uid, [...qty.keys()]]);
+      await savedClean(q, uid);
       return { orders: out };
     });
   });

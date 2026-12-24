@@ -3,6 +3,8 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, Client, ENV, Authenticator, cli, tokenFrom } from './helpers.js';
 import { hmac } from '../src/crypto.js';
+import { tx } from '../src/lib.js';
+import { purgeUser } from '../src/purge.js';
 
 let app, db;
 const U = {}, S = {};
@@ -207,4 +209,47 @@ test('тариф Premium: у него есть лимит товаров, пуб
   await db.query(`INSERT INTO subscriptions(user_id, plan_id, effective_at) VALUES($1,'premium', now())`, [U['Врач'].id]);
   const m = (await U['Врач'].c.get('/api/app/market/my')).json;
   assert.equal(m.can, true); assert.equal(m.limit, 1000);
+});
+
+test('корзина и избранное: в аккаунте, одинаковы на всех устройствах, чужие не видны', async () => {
+  const P = U['Пациент'].c, F = U['ВрачFree'].c, url = '/api/app/market/saved';
+  const mk = async (title, price) => (await db.query(`INSERT INTO products(seller_id, title, category, price, status, published_at) VALUES($1,$2,'Приборы',$3,'published',now()) RETURNING id`, [U['Врач'].id, title, price])).rows[0].id;
+  const a = await mk('Товар А', 100), b = await mk('Товар Б', 200), c = await mk('Товар В', 300), ghost = '00000000-0000-4000-8000-000000000000';
+  assert.equal((await new Client(app).get(url)).status, 401); assert.equal((await new Client(app).post(url, { items: [] })).status, 401);
+  await P.post(url, { items: [{ id: a, qty: 2 }, { id: b, fav: true }] });
+  // второе устройство меняет своё и не затирает чужое изменение
+  let r = (await P.post(url, { items: [{ id: b, qty: 1 }, { id: ghost, qty: 3 }] })).json;
+  assert.deepEqual(r, { cart: [{ id: a, qty: 2, price: 100 }, { id: b, qty: 1, price: 200 }], fav: [b] }, 'несуществующий товар пропущен');
+  assert.deepEqual((await P.get(url)).json, r);
+  assert.deepEqual((await F.get(url)).json, { cart: [], fav: [] }, 'у другого аккаунта своя корзина');
+  // старый список с устройства: объединение, ничего не теряется
+  r = (await P.post(url, { merge: true, items: [{ id: a, qty: 1 }, { id: b, qty: 4 }, { id: c, fav: true }, { id: b, fav: false, qty: 4 }] })).json;
+  assert.deepEqual(r.cart.map((x) => [x.id, x.qty]), [[a, 2], [b, 4]]); assert.deepEqual(r.fav, [b, c]);
+  // убрать; пустая строка не остаётся
+  r = (await P.post(url, { items: [{ id: c, fav: false }, { id: b, fav: false }] })).json;
+  assert.deepEqual(r.fav, []); assert.equal((await db.query('SELECT 1 FROM market_saved WHERE product_id = $1', [c])).rowCount, 0);
+  for (const bad of [{ id: a, qty: 10 }, { id: a, qty: -1 }, { id: 'x', qty: 1 }]) assert.equal((await P.post(url, { items: [bad] })).status, 400);
+  // снятый с продажи товар остаётся в списке и возвращается вместе с продавцом
+  await db.query('UPDATE products SET hidden = true WHERE id = $1', [b]);
+  assert.equal((await P.get(url)).json.cart.length, 2);
+  // цена изменилась: заказ по старой цене не оформится, корзина цела
+  await db.query('UPDATE products SET price = 150 WHERE id = $1', [a]);
+  const o = (price) => P.post('/api/app/orders', { items: [{ id: a, qty: 2, price }], ship: 'pickup' });
+  assert.equal((await o(100)).json.error, 'price_changed');
+  assert.equal((await P.get(url)).json.cart.find((x) => x.id === a).price, 100, 'прежняя цена видна в корзине');
+  // заказанное уходит из корзины, остальное остаётся
+  assert.equal((await o(150)).json.orders[0].total, 300);
+  assert.deepEqual((await P.get(url)).json.cart.map((x) => x.id), [b]);
+  // товар удалён продавцом совсем
+  await db.query('DELETE FROM products WHERE id = $1', [b]);
+  assert.deepEqual((await P.get(url)).json, { cart: [], fav: [] });
+});
+
+test('корзина и избранное: не больше 500 товаров, стираются вместе с аккаунтом', async () => {
+  const { c, id } = U['ВрачFree'], url = '/api/app/market/saved';
+  const ids = (await db.query(`INSERT INTO products(seller_id, title, category, price) SELECT $1, 'Товар ' || n, 'Приборы', 10 FROM generate_series(1,520) n RETURNING id`, [U['Врач'].id])).rows.map((r) => r.id);
+  let r; for (let i = 0; i < 520; i += 200) r = await c.post(url, { items: ids.slice(i, i + 200).map((x) => ({ id: x, fav: true })) });
+  assert.equal(r.json.fav.length, 500); assert.equal(r.json.fav.at(-1), ids.at(-1), 'остаются последние');
+  await tx(db, (q) => purgeUser(q, id));
+  assert.equal((await db.query('SELECT 1 FROM market_saved WHERE user_id = $1', [id])).rowCount, 0);
 });

@@ -682,14 +682,112 @@ function renderPromo() {
 let cats = ['Все', 'Уход за зубами', 'Отбеливание', 'Гигиена', 'Уход за кожей', 'Витамины', 'Ортопедия', 'Приборы', 'Медтехника', 'Чекапы', 'Другое'];
 let activeCat = 'Все';
 const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (_) { return d; } };
-const CART = new Map(lsGet('hk_cart', []));   /* id товара -> количество (сохраняется на устройстве) */
-const FAVP = new Set(lsGet('hk_favp', []));   /* избранные товары */
-const marketSave = () => { try { localStorage.setItem('hk_cart', JSON.stringify([...CART])); localStorage.setItem('hk_favp', JSON.stringify([...FAVP])); } catch (_) {} };
+/* Корзина (id товара -> количество) и избранные товары живут в аккаунте и одинаковы на всех устройствах.
+   На устройстве лежит копия для каждого аккаунта (hk_market) и изменения, которые сервер ещё не получил: без сети ничего не теряется. */
+const CART = new Map(), FAVP = new Set();
+const SAVED = (() => {
+  const KEY = 'hk_market', ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i, FRESH = 10000;
+  let uid = null, todo = {}, old = [], prices = {}, cart0 = new Map(), fav0 = new Set(), busy = null, timer = 0, wait = 0, at = 0;
+  const all = () => { const a = lsGet(KEY, {}); return a && typeof a === 'object' ? a : {}; };
+  const put = a => { try { Object.keys(a).length ? localStorage.setItem(KEY, JSON.stringify(a)) : localStorage.removeItem(KEY); } catch (_) {} };
+  const write = () => { if (uid) put({ ...all(), [uid]: { cart: [...CART], fav: [...FAVP], prices, todo, old } }); };
+  const snap = () => JSON.stringify([[...CART], [...FAVP], prices]);
+  const pending = () => old.length || Object.keys(todo).length;
+  /* список = сохранённое на сервере плюс то, что туда ещё не ушло */
+  const fill = (cart, fav) => {
+    CART.clear(); FAVP.clear();
+    cart.forEach(([id, n]) => CART.set(id, n)); fav.forEach(id => FAVP.add(id));
+    old.forEach(x => { if (x.qty) CART.set(x.id, Math.max(CART.get(x.id) || 0, x.qty)); if (x.fav) FAVP.add(x.id); });
+    for (const id in todo) { const t = todo[id]; if (t.qty !== undefined) t.qty ? CART.set(id, t.qty) : CART.delete(id); if (t.fav !== undefined) t.fav ? FAVP.add(id) : FAVP.delete(id); }
+    cart0 = new Map(CART); fav0 = new Set(FAVP);
+  };
+  const paint = was => {
+    if (was === snap()) return;
+    cartSync(); favSync();
+    document.querySelectorAll('[data-pfav]').forEach(b => b.classList.toggle('on', FAVP.has(b.dataset.pfav)));
+    window.dispatchEvent(new Event('hk-saved'));
+  };
+  const load = id => {
+    const r = all()[id] || {};
+    todo = r.todo || {}; old = r.old || []; prices = r.prices || {};
+    fill(r.cart || [], r.fav || []);
+  };
+  /* отправленное убираем из очереди, если человек не успел изменить это ещё раз */
+  const sent = (r, body) => {
+    if (body.merge) r.old = r.old.slice(body.items.length);
+    else body.items.forEach(({ id, ...t }) => { if (JSON.stringify(r.todo[id]) === JSON.stringify(t)) delete r.todo[id]; });
+  };
+  async function send(force) {
+    const me = uid;
+    if (!me) return;
+    clearTimeout(timer);
+    for (let first = true; uid === me && (pending() || (first && (force || Date.now() - at > FRESH))); first = false) {
+      const body = old.length ? { merge: true, items: old.slice(0, 200) } : { items: Object.keys(todo).slice(0, 200).map(id => ({ id, ...todo[id] })) };
+      let r = null, j = null;
+      try {
+        r = await fetch('/api/app/market/saved', { credentials: 'same-origin', ...(body.items.length ? { method: 'POST', keepalive: true, headers: { 'x-hk-csrf': '1', 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}) });
+        if (r.ok) j = await r.json();
+      } catch (_) { r = null; }
+      if (uid !== me) {   // пока ждали ответ, вошли в другой аккаунт
+        const a = all(), x = a[me]; if (j && x) { sent(x, body); a[me] = x; put(a); }
+        return;
+      }
+      if (j || (r && r.status === 400)) { const q = { todo, old }; sent(q, body); old = q.old; }
+      if (!j) {
+        if (r && r.status === 400) { write(); continue; }
+        if (pending() && !(r && [401, 403].includes(r.status))) { wait = Math.min(300000, (wait || 5000) * 2); timer = setTimeout(() => { if (!document.hidden) sync(); }, wait); }
+        return;
+      }
+      const was = snap(); wait = 0; at = Date.now(); prices = Object.fromEntries(j.cart.map(x => [x.id, x.price]));
+      fill(j.cart.map(x => [x.id, x.qty]), j.fav); write(); paint(was);
+    }
+  }
+  /* запросы идут строго по очереди */
+  function sync(force) { const p = (busy || Promise.resolve()).then(() => send(force)).finally(() => { if (busy === p) busy = null; }); return busy = p; }
+  /* вызывается после каждого изменения CART и FAVP: сравнивает с прошлым состоянием и ставит разницу в очередь */
+  function save() {
+    let n = 0; const mark = (id, t) => { if (ID.test(id)) { todo[id] = { ...todo[id], ...t }; n++; } };
+    for (const id of new Set([...CART.keys(), ...cart0.keys()])) if (CART.get(id) !== cart0.get(id)) mark(id, { qty: CART.get(id) || 0 });
+    for (const id of new Set([...FAVP, ...fav0])) if (FAVP.has(id) !== fav0.has(id)) mark(id, { fav: FAVP.has(id) });
+    if (!n) return;
+    cart0 = new Map(CART); fav0 = new Set(FAVP); write();
+    clearTimeout(timer); timer = setTimeout(sync, 600);
+  }
+  /* вход в аккаунт. Списки, которые прежняя версия хранила на устройстве, добавляются к списку аккаунта, вошедшего первым. */
+  function bind(id) {
+    if (!id || id === uid) return;
+    const early = uid ? {} : todo; uid = id; at = 0; wait = 0;
+    const was = snap(); load(id);
+    const c = lsGet('hk_cart', []), f = lsGet('hk_favp', []), m = new Map();
+    if (Array.isArray(c)) c.forEach(x => { if (Array.isArray(x) && ID.test(x[0]) && x[1] > 0) m.set(x[0], { id: x[0], qty: Math.min(9, Math.round(x[1]) || 1) }); });
+    if (Array.isArray(f)) f.forEach(x => { if (ID.test(x)) m.set(x, { ...m.get(x), id: x, fav: true }); });
+    old = [...old, ...m.values()]; for (const k in early) todo[k] = { ...todo[k], ...early[k] };
+    fill([...CART], [...FAVP]); write(); paint(was);
+    try { if (all()[id]) ['hk_cart', 'hk_favp'].forEach(k => localStorage.removeItem(k)); } catch (_) {}
+    sync(true);
+  }
+  /* выход: досылаем изменения и стираем копию. Без сети на устройстве остаются только неотправленные изменения, до следующего входа в этот аккаунт. */
+  async function out() {
+    const me = uid; if (!me) return;
+    if (pending()) await Promise.race([sync(), new Promise(r => setTimeout(r, 4000))]);
+    const a = all(), x = a[me];
+    if (x && ((x.old || []).length || Object.keys(x.todo || {}).length)) a[me] = { todo: x.todo, old: x.old }; else delete a[me];
+    put(a);
+    if (uid !== me) return;
+    const was = snap(); uid = null; clearTimeout(timer); todo = {}; old = []; prices = {}; fill([], []); paint(was);
+  }
+  addEventListener('hk-role', () => bind(window.HK_UID));
+  addEventListener('online', () => sync());
+  addEventListener('screen', e => { if (e.detail === 'market') sync(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden ? pending() : pending() || current === 'market') sync(); });
+  addEventListener('storage', e => { if (e.key === KEY && uid) { const was = snap(); load(uid); paint(was); } });   // приложение открыто в двух вкладках
+  return { save, sync, out, was: id => prices[id] };
+})();
+window.hkMarketOut = SAVED.out;
 function cartSync() {
-  // В корзине остаются только товары, которые сейчас в продаже.
-  if (PRODUCTS.length || window.HK_MARKET_LOADED) for (const id of [...CART.keys()]) { const p = pById(id); if (!p || !p.inStock) CART.delete(id); }
-  marketSave();
-  const n = [...CART.values()].reduce((a, b) => a + b, 0);
+  SAVED.save();
+  // Считаем только то, что можно заказать. Снятые с продажи товары из корзины сами не пропадают: их видно в самой корзине.
+  const n = [...CART].reduce((a, [id, q]) => { const p = pById(id); return a + (p ? (p.inStock ? q : 0) : window.HK_MARKET_LOADED ? 0 : q); }, 0);
   const c = $id('cartCount');
   c.textContent = n; c.classList.toggle('show', n > 0);   // корзина в шапке рядом с избранным, счётчик виден, когда в ней что-то есть
   document.querySelectorAll('.add-cart').forEach(b => {
@@ -699,7 +797,7 @@ function cartSync() {
     b.setAttribute('aria-label', on ? 'Убрать из корзины' : 'В корзину');
   });
 }
-function favSync() { marketSave(); const n = [...FAVP].filter(pById).length, c = $id('favCount'); c.textContent = n; c.classList.toggle('show', n > 0); }
+function favSync() { SAVED.save(); const n = [...FAVP].filter(pById).length, c = $id('favCount'); c.textContent = n; c.classList.toggle('show', n > 0); }
 function renderMarket() {
   { const d = $id('mFilterDot'); if (d) d.classList.toggle('show', activeCat !== 'Все'); }
   document.getElementById('products').innerHTML = PRODUCTS.filter(p => activeCat === 'Все' || p.category === activeCat).map(p => {
