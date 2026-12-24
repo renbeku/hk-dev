@@ -1324,7 +1324,8 @@
         ${g.kind === 'video' ? `<video src="${g.src}#t=0.1" muted playsinline preload="metadata"></video><span class="ag-dur">${icon('playf')}${g.dur ? ' ' + mmss(g.dur) : ''}</span>` : `<img src="${g.src}" alt="" loading="lazy">`}${check(['g', i])}</button>`).join('');
     camTileAttach();
   }
-  const gAcct = () => { try { return String(JSON.parse(localStorage.getItem('hk_session')) || ''); } catch { return ''; } };
+  // Владелец «Недавних»: номер аккаунта, а не ник. Ник меняется и может достаться другому человеку.
+  const gAcct = () => srvLogged() && window.HK_UID ? '#' + window.HK_UID : '';
   let gDB = null, gLoad = null, gLoadAcct = null;
   const gdb = () => gDB || (gDB = new Promise((ok, no) => {
     const r = indexedDB.open('hk-gallery', 1);
@@ -1332,6 +1333,27 @@
     r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
   }));
   const gStore = mode => gdb().then(db => db.transaction('items', mode).objectStore('items'));
+  // Прежний ник этого аккаунта на устройстве: e2ee.js хранит его под 'at|номер' и записывает только после проверки ключом.
+  // Одного совпадения ника мало: на общем телефоне под ним могли остаться фото другого человека.
+  async function gOldNick(acct) {
+    if (!['ready', 'restore'].includes(await E2.init())) return null;
+    const db = await new Promise((ok, no) => { const r = indexedDB.open('hk-e2ee'); r.onupgradeneeded = () => r.transaction.abort(); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+    try {
+      const v = await new Promise((ok, no) => { const r = db.transaction('keys', 'readonly').objectStore('keys').get('at|' + acct.slice(1)); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+      return String(v || '').startsWith('@') ? v : null;
+    } finally { db.close(); }
+  }
+  const gPut = rows => rows.sort((x, y) => y.ts - x.ts).slice(0, Math.max(0, 60 - GALLERY.length)).forEach(x =>
+    GALLERY.push({ id: x.id, src: URL.createObjectURL(x.file), kind: x.kind, file: x.file, name: x.name || x.file.name || 'photo' }));
+  // Фото, сохранённые под ником до этого, переписать на номер аккаунта и показать после новых.
+  async function gAdopt(acct, rows) {
+    if (!acct || !rows.length) return;
+    const nick = await gOldNick(acct), mine = nick ? rows.filter(x => x.acct === nick) : [];
+    if (!mine.length || gAcct() !== acct || gLoadAcct !== acct) return;
+    const st = await gStore('readwrite'); mine.forEach(x => st.put({ ...x, acct }));
+    gPut(mine); galleryDurs();
+    if (attTab === 'gallery' && sheet.classList.contains('open')) { renderGallery(); syncSel(); }
+  }
   function galleryDurs() {
     GALLERY.forEach(g => { if (g.kind === 'video' && g.dur == null) { g.dur = 0; const v = document.createElement('video'); v.preload = 'metadata'; v.onloadedmetadata = () => { g.dur = Math.round(v.duration) || 0; if (attTab === 'gallery' && sheet.classList.contains('open')) { renderGallery(); syncSel(); } }; v.src = g.src; } });
   }
@@ -1342,9 +1364,9 @@
     gLoadAcct = acct;
     return gLoad = gStore('readonly').then(st => new Promise(ok => { const r = st.getAll(); r.onsuccess = () => ok(r.result || []); r.onerror = () => ok([]); }))
       .then(rows => {
-        rows.filter(x => x.acct === acct && x.file).sort((x, y) => y.ts - x.ts).slice(0, 60).forEach(x =>
-          GALLERY.push({ id: x.id, src: URL.createObjectURL(x.file), kind: x.kind, file: x.file, name: x.name || x.file.name || 'photo' }));
-        galleryDurs();
+        if (!acct || gLoadAcct !== acct) return;
+        gPut(rows.filter(x => x.acct === acct && x.file)); galleryDurs();
+        gAdopt(acct, rows.filter(x => String(x.acct).startsWith('@') && x.file)).catch(() => {});
       }).catch(() => {});
   }
   function galleryAdd(files) {
@@ -1356,7 +1378,7 @@
       GALLERY.unshift(...items);
       add.forEach((_, i) => selected.push({ src: 'g', key: i }));
       const acct = gAcct(), ts = Date.now();
-      gStore('readwrite').then(st => items.forEach((g, i) => { const r = st.add({ acct, ts: ts - i, kind: g.kind, name: g.name, file: g.file }); r.onsuccess = () => { g.id = r.result; }; })).catch(() => {});
+      if (acct) gStore('readwrite').then(st => items.forEach((g, i) => { const r = st.add({ acct, ts: ts - i, kind: g.kind, name: g.name, file: g.file }); r.onsuccess = () => { g.id = r.result; }; })).catch(() => {});
       while (GALLERY.length > 60) { const g = GALLERY.pop(); URL.revokeObjectURL(g.src); if (g.id != null) gStore('readwrite').then(st => st.delete(g.id)).catch(() => {}); }
       selected = selected.filter(x => x.src !== 'g' || x.key < GALLERY.length);
       galleryDurs(); renderGallery(); syncSel();
@@ -1431,15 +1453,13 @@
   async function sendSelected() {
     const cap = $('attCaption').value.trim();
     if (isSrv()) {
-      const c = active, items = selected.slice(); closeSheet();
-      for (const { src, key } of items) {
-        const it = src === 'g' ? GALLERY[key] : src === 'd' ? MYDOCS[key] : key;
-        if (it && it.lazy) { try { await window.myDocURL(it); } catch (_) { toast('Документ «' + it.name + '» зашифрован и не открылся на этом устройстве'); continue; } }
-        const url = it && (it.src || it.url), name = (it && it.name) || 'file';
+      const c = active, items = selected.map(({ src, key }) => src === 'g' ? GALLERY[key] : src === 'd' ? MYDOCS[key] : key); closeSheet();   // сами файлы, а не номера: список документов может обновиться
+      for (const it of items) {
+        const name = (it && it.name) || 'file';
         if (it && it.file) { srvSendFile(c, it.file, it.kind === 'video' ? 'video' : 'photo', name); continue; }
-        if (!url) { toast('Файл «' + name + '» недоступен для отправки'); continue; }
-        try { const b = await (await fetch(url)).blob(); srvSendFile(c, b, b.type.startsWith('image') ? 'photo' : b.type.startsWith('video') ? 'video' : 'doc', name); }
-        catch { toast('Не удалось прочитать файл'); }
+        if (!it || !(it.enc || it.url)) { toast('Файл «' + name + '» недоступен для отправки'); continue; }
+        try { const b = await window.myDocBlob(it); srvSendFile(c, b, b.type.startsWith('image') ? 'photo' : b.type.startsWith('video') ? 'video' : 'doc', name); }
+        catch (e) { toast(it.enc && !(e instanceof TypeError) && !/^http_/.test(e.message) ? 'Документ «' + name + '» зашифрован и не открылся на этом устройстве' : 'Не удалось прочитать файл'); }
       }
       if (cap) srvSend(c, { me: true, type: 'text', text: cap }, { type: 'text', body: cap });
       return;

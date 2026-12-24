@@ -30,11 +30,10 @@
     const key = '@' + me.login, old = accts()[key] || {}, w = String(me.name || '').trim().split(/\s+/);
     return { ...old, ...extra, role: me.role || old.role || 'patient', phone: key, last: w[0] || '', first: w[1] || '', mid: w.slice(2).join(' '), birth: me.birth || old.birth || '', sex: me.sex || old.sex || '', country: 'Армения', city: me.city || old.city || '', emailOk: true, server: true, uid: me.id || old.uid || null, photo: me.photo || null, phoneMask: me.phoneMask || null, emailMask: me.emailMask || null };
   };
-  // Своё фото — на сервер (только для входа через сервер). Возвращает адрес фото или null.
-  window.hkUploadAvatar = async dataUrl => {
-    const a = accts()[LS.get('hk_session')]; if (!a || !a.server) return null;
+  // Своё фото — на сервер (только для входа через сервер). blob — файл фото: запрос к адресу data: запрещён правилами сайта (CSP connect-src). Возвращает 'pending' (ушло на проверку), адрес фото или null.
+  window.hkUploadAvatar = async blob => {
+    const a = accts()[LS.get('hk_session')]; if (!blob || !a || !a.server) return null;
     try {
-      const blob = await (await fetch(dataUrl)).blob();
       const r = await fetch('/api/app/me/avatar', { method: 'POST', credentials: 'same-origin', headers: { 'x-hk-csrf': '1', 'content-type': 'application/octet-stream' }, body: blob });
       if (!r.ok) return null; const j = await r.json(); return j.pending ? 'pending' : j.url;
     } catch (_) { return null; }
