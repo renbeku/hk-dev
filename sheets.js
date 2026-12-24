@@ -18,7 +18,7 @@
   }
   // Во всех шторках главные кнопки в самом низу (Показать товары, Оформить заказ, Подтвердить, Сохранить…)
   // переносятся под список, вне прокрутки (#shFoot): всегда видны целиком и не налезают на строки.
-  const FOOT_SEL = ':is(button.st-btn, button.appt-btn, .co-btns, .sh-acts)';
+  const FOOT_SEL = ':is(button.st-btn, button.appt-btn, .pd-bar, .co-btns, .sh-acts)';
   const foot = $('shFoot');
   function pinFoot() {
     const run = [];
@@ -129,12 +129,12 @@
         <span class="hkp-ava"><img src="${HK_AVA}" alt="HealKap"></span>
         <h3>HealKap ${badgeOf(null)}</h3>
         <small class="blue">Официальный аккаунт · Медицинская платформа</small>
-        <div class="hkp-stats"><span><b>${p.posts || 0}</b> публикаций</span></div>
+        <div class="hkp-stats"><span><b>${p.posts || 0}</b> ${p.posts === 1 ? 'публикация' : 'публикаций'}</span></div>
       </div>
       ${p.about ? `<p class="hkp-about">${safe(p.about)}</p>` : ''}
       ${hkPhotos.length ? `<div class="hkp-photos">${hkPhotos.map((u, i) => `<button data-hkp-photo="${i}"><img src="${u}" alt="Фото HealKap" loading="lazy"></button>`).join('')}</div>` : ''}
       ${contacts ? `<p class="bk-label">Контакты</p>${contacts}` : ''}
-      ${!p.about && !contacts && !hkPhotos.length ? '<p class="sh-note">Информация о платформе скоро появится.</p>' : ''}
+      ${!p.about && !contacts && !hkPhotos.length ? '<p class="st-note">Информация о платформе скоро появится.</p>' : ''}
       ${window.hkHasChat && window.hkHasChat() ? '<button class="st-btn st-blue" data-hkp-chat="1">Открыть чат HealKap</button>' : ''}`;
   }
   window.openHKPage = openHKPage;
@@ -364,7 +364,7 @@
           ${t.save ? `<div class="set-row"><b>Скидка</b><small class="green">−${rub(t.save)}</small></div>` : ''}
           <div class="set-row co-total"><b>Итого</b><small>${rub(t.total)}${ship === 'delivery' ? ' + доставка' : ''}</small></div>`)}
         <div class="co-btns">
-          <button class="appt-btn glass blue ct-main" id="ctConfirm" data-cart-act="confirm"${need || sending ? ' disabled' : ''}>${sending ? 'Отправляем…' : 'Подтвердить заказ'}</button>
+          <button class="appt-btn glass blue ct-main" id="ctConfirm" data-cart-act="confirm"${need || sending ? ' disabled' : ''}>${sending ? 'Отправляем…' : need ? 'Укажите адрес доставки' : 'Подтвердить заказ'}</button>
           <button class="appt-btn glass ct-back" data-cart-act="back">Назад в корзину</button>
         </div>`;
     }
@@ -376,7 +376,7 @@
     if (e.target.id === 'ctComment') { comment = e.target.value; return; }
     if (e.target.id !== 'ctAddr') return;
     addr = e.target.value;
-    const b = $('ctConfirm'); if (b) b.disabled = addr.trim().length < 5;
+    const b = $('ctConfirm'); if (b) { b.disabled = addr.trim().length < 5; b.textContent = b.disabled ? 'Укажите адрес доставки' : 'Подтвердить заказ'; }
   });
   document.addEventListener('click', async e => {
     if (mode !== 'cart' || !e.target.closest('#sheet')) return;
