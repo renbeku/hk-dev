@@ -47,7 +47,7 @@ const ROUTES = new Map(Object.entries({
   'POST /app/e2ee/devices': ['chats'], 'GET /app/e2ee/devices/:uid': ['chats'], 'PUT /app/e2ee/devices/:id/prekeys': ['chats'], 'POST /app/e2ee/devices/:id/claim': ['chats'],
   'DELETE /app/e2ee/devices/:id': ['owner', 'e2ee.device'], 'PUT /app/e2ee/history': ['chats'], 'GET /app/e2ee/history': ['chats'],
 
-  'GET /app/clinic/me': [null], 'POST /app/clinic/logout': [null], 'POST /app/clinic/backup': [null, 'member.backup'],
+  'GET /app/clinic/me': [null], 'POST /app/clinic/logout': [null], 'POST /app/clinic/backup': [null, 'member.backup'], 'PUT /app/clinic/pin': [null, 'member.pin'], 'POST /app/clinic/pin/off': [null, 'member.pin_off'],
   'GET /app/clinic/devices': [null], 'PATCH /app/clinic/devices/:id': ['owner'], 'POST /app/clinic/devices/:id/:act': ['owner'], 'POST /app/clinic/devices/end-all': ['owner'],
   'GET /app/clinic/members': ['owner'], 'POST /app/clinic/members': ['owner'], 'PATCH /app/clinic/members/:id': ['owner'], 'POST /app/clinic/members/:id/:act': ['owner'],
   'GET /app/clinic/roles': ['owner'], 'POST /app/clinic/roles': ['owner'], 'PUT /app/clinic/roles/:id': ['owner'], 'DELETE /app/clinic/roles/:id': ['owner'],
@@ -89,7 +89,7 @@ export const endSessions = (q, col, id) => {
 
 async function loadClinic(app, req) {
   const r = (await app.db.query(
-    `SELECT s.id sid, s.stepup_until, s.locked_at, s.last_seen_at < now() - make_interval(mins => c.lock_minutes) AS idle,
+    `SELECT s.id sid, s.stepup_until, s.locked_at, m.pin_hash IS NOT NULL AS pin, s.pin_tries, s.last_seen_at < now() - make_interval(mins => c.lock_minutes) AS idle,
             u.id uid, u.role urole, u.display_name, c.lock_minutes, d.id did, d.name dname,
             m.id, m.clinic_id, m.role, m.permissions, m.full_name, m.position, m.branch_ids
        FROM sessions s JOIN clinic_members m ON m.id = s.member_id JOIN clinic_devices d ON d.id = s.device_id
@@ -100,7 +100,7 @@ async function loadClinic(app, req) {
   if (!r) return null;
   return {
     user: { id: r.uid, role: r.urole, display_name: r.display_name }, perms: [],
-    session: { id: r.sid, stepup_until: r.stepup_until, locked: !!r.locked_at || r.idle, lockMinutes: r.lock_minutes },
+    session: { id: r.sid, stepup_until: r.stepup_until, locked: !!r.locked_at || r.idle, lockMinutes: r.lock_minutes, pin: r.pin, pinTries: r.pin_tries },
     member: { id: r.id, clinic_id: r.clinic_id, role: r.role, full_name: r.full_name, position: r.position, permissions: permsOf(r), branch_ids: r.branch_ids }, device: { id: r.did, name: r.dname },
   };
 }

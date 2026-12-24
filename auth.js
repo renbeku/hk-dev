@@ -547,6 +547,9 @@
   document.getElementById('phone').appendChild(lk);
   const LOCK = { mode: 'unlock', val: '', first: '', tries: 0, until: 0, done: null, hiddenAt: 0 };
   LOCK.has = () => !!LS.get('hk_lock');
+  // Счёт неверных кодов переживает перезагрузку страницы: иначе ею обходилась бы пауза между попытками.
+  const saved = LS.get('hk_lock_try'); if (saved) { LOCK.tries = saved.n || 0; LOCK.until = saved.until || 0; }
+  const saveTry = () => LS.set('hk_lock_try', { n: LOCK.tries, until: LOCK.until });
   LOCK.on = () => !!(LS.get('hk_session') && (LOCK.has() || FID.enabled()));
   const dots = () => lk.querySelectorAll('#lkDots i').forEach((d, i) => d.classList.toggle('on', i < LOCK.val.length));
   const setTxt = (t, sub) => { $('lkTitle').textContent = t; $('lkSub').textContent = sub || ''; $('lkErr').textContent = ''; };
@@ -554,7 +557,7 @@
   LOCK.show = (mode, done) => {
     LOCK.mode = mode; LOCK.val = ''; LOCK.first = ''; LOCK.done = done || null; dots();
     const unl = mode === 'unlock', ask = mode === 'confirm';
-    setTxt(unl || ask ? 'Введите код доступа' : 'Придумайте код доступа', unl || ask ? '' : '6 цифр. Он будет запрашиваться при запуске приложения.');
+    setTxt(unl || ask ? 'Введите код доступа' : 'Придумайте код доступа', unl || ask ? '' : '6 цифр. Он будет запрашиваться при запуске и после 5 минут без действий.');
     $('lkForgot').hidden = !unl; $('lkCancel').hidden = unl;
     $('lkFace').style.visibility = unl && FID.enabled() ? 'visible' : 'hidden';
     lk.hidden = false; requestAnimationFrame(() => lk.classList.add('open'));
@@ -567,9 +570,9 @@
     if (LOCK.mode === 'unlock' || LOCK.mode === 'confirm') {
       if (Date.now() < LOCK.until) return bad('Слишком много попыток. Подождите ' + Math.ceil((LOCK.until - Date.now()) / 1000) + ' с');
       const o = LS.get('hk_lock'); const ok = o && (await sha(o.salt + v)) === o.hash;
-      if (ok) { LOCK.tries = 0; const d = LOCK.done; LOCK.hide(); d && d(); return; }
-      if (++LOCK.tries >= 5) { LOCK.tries = 0; LOCK.until = Date.now() + 30000; return bad('Слишком много попыток. Подождите 30 с'); }
-      return bad('Неверный код доступа');
+      if (ok) { LOCK.tries = 0; saveTry(); const d = LOCK.done; LOCK.hide(); d && d(); return; }
+      if (++LOCK.tries >= 5) { LOCK.tries = 0; LOCK.until = Date.now() + 30000; saveTry(); return bad('Слишком много попыток. Подождите 30 с'); }
+      saveTry(); return bad('Неверный код доступа');
     }
     if (LOCK.mode === 'set1') { LOCK.first = v; LOCK.val = ''; LOCK.mode = 'set2'; dots(); setTxt('Повторите код доступа', ''); return; }
     if (LOCK.mode === 'set2') {
@@ -592,6 +595,21 @@
     if (document.hidden) LOCK.hiddenAt = Date.now();
     else if (LOCK.hiddenAt && Date.now() - LOCK.hiddenAt > 60000 && LOCK.on() && lk.hidden && layer.hidden) LOCK.show('unlock');
   });
+  // Экран закрывается сам через 5 минут без действий, если включён код доступа. Во время звонка не закрываем.
+  const IDLE = 5 * 60000, inCall = () => { const c = $('call'); return !!c && c.classList.contains('open'); };
+  let act = Date.now();
+  for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, () => { act = Date.now(); }, { passive: true, capture: true });
+  setInterval(() => { if (inCall()) act = Date.now(); if (!document.hidden && Date.now() - act > IDLE && LOCK.on() && lk.hidden && layer.hidden) LOCK.show('unlock'); }, 5000);
+  // Код можно набрать и на клавиатуре компьютера. Пока экран закрыт, страница под ним клавиш не получает.
+  addEventListener('keydown', e => {
+    if (lk.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+    const b = /^[0-9]$/.test(e.key) ? lk.querySelector(`[data-k="${e.key}"]`) : e.key === 'Backspace' ? $('lkDel') : null;
+    if (b) b.click();
+    if (b || (!lk.contains(e.target) && !/^F\d/.test(e.key))) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  // «Закрыть экран» в настройках: кода ещё нет — сначала создаём его.
+  LOCK.now = () => { if (document.activeElement) document.activeElement.blur(); if (LOCK.on()) LOCK.show('unlock'); else LOCK.show('set1', () => { if (window.toast) window.toast('Код доступа включён'); }); };
+  const lockRow = $('lockRow'); if (lockRow) lockRow.addEventListener('click', LOCK.now);
   window.hkLock = { has: LOCK.has, set: done => LOCK.show('set1', done), remove: done => LOCK.show('confirm', () => { try { localStorage.removeItem('hk_lock'); } catch (_) {} FID.disable(); done && done(); }) };
 
   /* ---------- вход / выход ---------- */

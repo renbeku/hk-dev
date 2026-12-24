@@ -90,10 +90,21 @@ export function welcome(root, { done, shared, note = '' }) {
 }
 export const codesBox = (list) => html`<div class="codes">${list.map((c) => html`<code>${c}</code>`)}</div>`;
 
-/** Экран закрыт. Данных кабинета на странице в это время нет. */
-export function lockScreen(root, { name, done, out }) {
-  card(root, html`${logo}<h1>Экран закрыт</h1><p class="muted">${name}</p>${error}<button type="button" class="btn primary" data-link="key">Открыть по Passkey</button>${codeField}<button class="btn">Открыть по коду</button><button type="button" class="link" data-link="out">Выйти</button>`,
-    async (v) => { await post('/app/clinic/unlock', { code: v.code.trim() }); await done(); }, { key: async () => { await confirmPasskey(); await done(); }, out });
+/** Поле кода экрана: только цифры, шестая сразу отправляет форму. */
+export const pinField = (label, name = 'pin') => html`<label>${label}<input class="pin" name="${name}" type="password" inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" minlength="6" maxlength="6" required></label>`;
+
+/** Экран закрыт. Данных кабинета на странице в это время нет. pin: сотрудник задал код экрана, и он ещё действует. */
+export function lockScreen(root, { name, pin, done, out }) {
+  const links = { key: async () => { await confirmPasskey(); await done(); }, out, other: () => lockScreen(root, { name, done, out }) }, leave = html`<button type="button" class="link" data-link="out">Выйти</button>`;
+  if (!pin) return card(root, html`${logo}<h1>Экран закрыт</h1><p class="muted">${name}</p>${error}<button type="button" class="btn primary" data-link="key">Открыть по Passkey</button>${codeField}<button class="btn">Открыть по коду</button>${leave}`,
+    async (v) => { await post('/app/clinic/unlock', { code: v.code.trim() }); await done(); }, links);
+  const form = card(root, html`${logo}<h1>Экран закрыт</h1><p class="muted">${name}</p>${pinField(tr('Код экрана, 6 цифр'))}${error}<button class="btn primary">Открыть</button><button type="button" class="btn" data-link="other">Открыть другим способом</button>${leave}`,
+    async (v) => {
+      try { await post('/app/clinic/unlock', { pin: v.pin }); }
+      catch (e) { if (e.code === 'pin_blocked') { lockScreen(root, { name, done, out }); $('.error', root).textContent = errText(e); return; } form.reset(); setTimeout(() => $('input', form)?.focus()); throw e; }
+      await done();
+    }, links);
+  $('input', form).oninput = (e) => { const i = e.target; i.value = i.value.replace(/\D/g, ''); if (i.value.length === 6) form.requestSubmit(); };
 }
 
 /** Подтвердить личность перед важным действием. Отдельное окно поверх открытого. */

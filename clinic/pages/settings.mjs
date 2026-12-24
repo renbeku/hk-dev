@@ -1,6 +1,6 @@
 import { $, confirmDialog, dialog, draw, empty, get, html, loading, post, putJson, run, systemOf, tag, toast, when } from '../core.mjs';
 import { E2, backupDialog, ready, restoreDialog } from '../secure.mjs';
-import { codesBox } from '../access.mjs';
+import { codesBox, pinField } from '../access.mjs';
 import { CLINIC, PLAN, ROLE } from '../perms.mjs';
 import { askLogout } from '../main.mjs';
 import { lookCard } from '../look.mjs';
@@ -8,10 +8,11 @@ import { tr } from '../i18n.mjs';
 
 export default async function (el, { me, can, alive }) {
   const m = me.member, owner = m?.role === 'owner';
+  const pinState = () => (me.pin ? tr('Включён') : tr('Не создан'));
   draw(el, html`<h1>Настройки</h1><div class="cols"><section class="card" id="acc"></section><section class="card" id="key"></section></div><section class="card">${lookCard()}</section><section class="card" id="ses">${loading}</section>`);
   if (!can('chats')) $('#key', el).remove();
   if (m && !owner) $('#ses', el).remove();
-  if (m) draw($('#acc', el), html`<h2>Вы вошли как</h2><dl><dt>Сотрудник</dt><dd>${m.name}</dd><dt>Роль</dt><dd>${m.roleName || ROLE[m.role]}</dd><dt>Медцентр</dt><dd>${me.name}, ${me.clinic.number}</dd><dt>Статус</dt><dd>${CLINIC[me.clinic.status]}${me.clinic.status !== 'active' && tr('. Пациенты увидят медцентр после подтверждения HealKap')}</dd><dt>Тариф</dt><dd>${PLAN[me.clinic.plan] || me.clinic.plan}</dd><dt>Устройство</dt><dd>${me.device.name}</dd><dt>Резервные коды</dt><dd>Осталось ${me.backupLeft}</dd></dl><div class="tools"><button class="btn" data-codes>Новые резервные коды</button><button class="btn danger" data-out>Выйти</button></div>`);
+  if (m) draw($('#acc', el), html`<h2>Вы вошли как</h2><dl><dt>Сотрудник</dt><dd>${m.name}</dd><dt>Роль</dt><dd>${m.roleName || ROLE[m.role]}</dd><dt>Медцентр</dt><dd>${me.name}, ${me.clinic.number}</dd><dt>Статус</dt><dd>${CLINIC[me.clinic.status]}${me.clinic.status !== 'active' && tr('. Пациенты увидят медцентр после подтверждения HealKap')}</dd><dt>Тариф</dt><dd>${PLAN[me.clinic.plan] || me.clinic.plan}</dd><dt>Устройство</dt><dd>${me.device.name}</dd><dt>Резервные коды</dt><dd>Осталось ${me.backupLeft}</dd><dt>Код экрана</dt><dd id="pinst">${pinState()}</dd></dl><div class="tools"><button class="btn" data-pin>${me.pin ? tr('Изменить код экрана') : tr('Создать код экрана')}</button><button class="btn" data-codes>Новые резервные коды</button><button class="btn danger" data-out>Выйти</button></div>`);
   else draw($('#acc', el), html`<h2>Аккаунт</h2><dl><dt>Медцентр</dt><dd>${me.name}</dd><dt>Логин</dt><dd>${me.login}</dd><dt>Почта</dt><dd>${me.emailMask || tr('Не указана')}</dd></dl><p class="muted small">Пароль, почта и защита входа меняются в приложении на телефоне</p><button class="btn danger" data-out>Выйти</button>`);
 
   async function key() {
@@ -41,13 +42,26 @@ export default async function (el, { me, can, alive }) {
     const { backupCodes: list } = await post('/app/clinic/backup'); me.backupLeft = list.length;
     draw($('.dlg-body', d), html`<p class="muted">Сохраните коды: больше они не показываются.</p>${codesBox(list)}<div class="actions"><button type="button" class="btn primary" data-k="close">Готово</button></div>`);
   }) });
+  const pinDialog = () => {
+    const set = (on) => { me.pin = on; if (!alive()) return; $('#pinst', el).textContent = pinState(); $('[data-pin]', el).textContent = on ? tr('Изменить код экрана') : tr('Создать код экрана'); };
+    const box = dialog(tr('Код экрана'), html`<p class="muted">Шесть цифр открывают закрытый экран. Он закрывается через ${me.lockMinutes} мин без действий или кнопкой с замком вверху. Для входа и важных действий код экрана не подходит.</p>
+      <div class="form">${pinField(tr('Новый код, 6 цифр'))}${pinField(tr('Повторите код'), 'again')}</div><p class="error" role="alert"></p>
+      <div class="actions">${me.pin && html`<button type="button" class="btn danger" data-k="off">Убрать код</button>`}<button type="button" class="btn primary" data-k="save">Сохранить</button></div>`,
+    { onClick: (b, close, d) => {
+      if (b.dataset.k === 'off') return run(b, async () => { await post('/app/clinic/pin/off'); set(false); close(); toast(tr('Код экрана убран')); });
+      const f = $('form', d), pin = f.elements.pin.value, no = !/^\d{6}$/.test(pin) ? tr('Нужно ровно 6 цифр') : pin !== f.elements.again.value ? tr('Коды не совпали') : '';
+      $('.error', d).textContent = no; if (no) return;
+      return run(b, async () => { await putJson('/app/clinic/pin', { pin }); set(true); close(); toast(tr('Код экрана сохранён')); });
+    } });
+    $('form', box).onkeydown = (e) => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); $('[data-k=save]', box).click(); } };
+  };
   async function sessions() {
     const list = await get('/app/me/sessions'); if (!alive()) return;
     draw($('#ses', el), html`<h2>Где выполнен вход</h2>${list.length ? html`<ul class="rows">${list.map((s) => html`<li><div><b>${systemOf(s.userAgent)}</b><small>Вход ${when(s.createdAt)}. Активность ${when(s.lastSeenAt)}</small></div>${s.current ? tag(tr('Этот компьютер'), 'green') : html`<button class="btn small" data-end="${s.id}">Завершить</button>`}</li>`)}</ul>` : empty(tr('Нет данных'))}`);
   }
   if (!m) $('#ses', el).onclick = (e) => { const b = e.target.closest('[data-end]'); if (b) confirmDialog(tr('Завершить сеанс?'), tr('На том устройстве нужно будет войти снова.'), tr('Завершить'), async () => { await post(`/app/me/sessions/${b.dataset.end}/revoke`); toast(tr('Сеанс завершён')); await sessions(); }); };
   $('[data-out]', el).onclick = askLogout;
-  if (m) $('[data-codes]', el).onclick = newCodes;
+  if (m) { $('[data-codes]', el).onclick = newCodes; $('[data-pin]', el).onclick = pinDialog; }
   await Promise.all([can('chats') && key(), m ? owner && security() : sessions()]);
   const t = setInterval(() => { if (can('chats') && !$('#dlg').open && E2?.state() === 'ready') key().catch(() => {}); }, 10000);
   return () => clearInterval(t);
