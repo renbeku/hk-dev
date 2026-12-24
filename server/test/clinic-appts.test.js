@@ -152,3 +152,43 @@ test('журнал медцентра: действия с записями и �
   const acts = new Set((await db.query('SELECT action FROM clinic_audit WHERE clinic_id = $1', [clinic])).rows.map((x) => x.action));
   for (const a of ['patient.create', 'appt.create', 'appt.edit', 'appt.move', 'appt.status', 'appt.cancel']) assert.ok(acts.has(a), a);
 });
+
+test('запись из приложения: пациент выбирает врача медцентра, время берётся из смен, запись видна в кабинете', async () => {
+  const mk = async (phone) => { const c = new Client(app); assert.equal((await c.post('/api/app/auth/sms/verify', { phone, code: '123456' })).status, 200);
+    return { c, id: (await db.query('SELECT id FROM users WHERE phone_hash = $1', [hmac(ENV.HK_HMAC_KEY, phone)])).rows[0].id }; };
+  const A1 = await mk('+37499700191'), A2 = await mk('+37499700192');
+  await db.query("UPDATE users SET display_name = 'Арам' WHERE id = $1", [A1.id]);
+  await db.query('DELETE FROM clinic_staff WHERE clinic_id = $1 AND doctor_id = $2', [other, d1]);
+  for (const d of [d1, d2, clinic]) await db.query("INSERT INTO profiles(user_id, kind, nick) VALUES($1,$2,$3) ON CONFLICT (user_id) DO NOTHING", [d, d === clinic ? 'clinic' : 'doctor', 'n' + d.slice(0, 8)]);
+  await db.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2),($1,$3) ON CONFLICT DO NOTHING', [clinic, d1, d2]);
+  const day = addDays(mon, 8);
+  for (const [doctorId, r] of [[d1, room2], [d2, room]]) await O.post(A + '/shifts', { doctorId, branchId: main.id, roomId: r, from: day, start: '09:00', end: '12:00' });
+  const url = (d, from = day) => `/api/app/doctors/${d}/slots?from=${from}&days=1`, get = async (d, c = A1.c) => good(await c.get(url(d)));
+  assert.equal((await get(d2)).reason, 'not_connected', 'HealKap ещё не подтвердил медцентр');
+  await db.query("UPDATE clinics SET status = 'active' WHERE user_id = $1", [clinic]);
+  assert.equal((await get(clinic)).reason, 'choose_doctor'); bad(await A1.c.post('/api/app/appointments', { doctorId: clinic, at: at('10:00', day) }), 409, 'choose_doctor');
+  const dir = good(await A1.c.get('/api/app/directory')).find((x) => x.id === clinic);
+  if (dir) { assert.equal(dir.cabinet, true); assert.ok(dir.staff.includes(d2)); }
+
+  const free = (await get(d2)).days[0].slots.filter((x) => x.free).map((x) => x.t);
+  assert.deepEqual(free, ['09:00', '09:30', '10:00', '10:30', '11:00', '11:30'], 'время из смены, а не из личного графика');
+  bad(await A1.c.post('/api/app/appointments', { doctorId: d2, at: at('15:00', day) }), 409, 'slot_unavailable');
+  bad(await A1.c.post('/api/app/appointments', { doctorId: d2, clinicId: other, at: at('10:00', day) }), 409, 'not_connected');
+  const id = good(await A1.c.post('/api/app/appointments', { doctorId: d2, clinicId: clinic, at: at('10:00', day), service: 'Осмотр' })).id;
+  bad(await A2.c.post('/api/app/appointments', { doctorId: d2, at: at('10:00', day) }), 409, 'slot_unavailable');
+  const c = await card(id); assert.deepEqual([c.source, c.status, c.patient.name, c.service, c.roomId], ['app', 'new', 'Арам', 'Осмотр', room]);
+  good(await book(O, '11:30', { at: at('11:30', day), roomId: room })); assert.equal((await get(d2)).days[0].slots.find((x) => x.t === '11:30').free, false, 'кабинет занят другим врачом');
+  const own = good(await A1.c.get('/api/app/appointments'))[0]; assert.deepEqual([own.clinic, own.movable, own.status], ['Альфа', false, 'booked']);
+  good(await A1.c.post('/api/app/appointments', { doctorId: d2, at: at('11:00', day) }));
+  assert.equal((await db.query('SELECT count(*)::int n FROM clinic_patients WHERE clinic_id = $1 AND user_id = $2', [clinic, A1.id])).rows[0].n, 1, 'пациент в базе один раз');
+  assert.ok(good(await O.get(`${A}/appts?from=${day}`)).appts.some((x) => x.id === id));
+  good(await O.patch(`${A}/appts/${id}`, { v: c.v, source: 'app', service: 'Приём' }));
+  const n = await db.query("SELECT count(*)::int n FROM notifications WHERE user_id = $1 AND title = 'Новая запись из приложения'", [clinic]); assert.equal(n.rows[0].n, 2);
+
+  // Медцентр выключил запись или врача отключили: новых записей нет, прежние остаются.
+  await db.query("INSERT INTO account_feature_overrides(user_id, feature_key, value) VALUES($1,'booking','false')", [clinic]);
+  assert.equal((await get(d2)).booking, false); bad(await A2.c.post('/api/app/appointments', { doctorId: d2, at: at('09:00', day) }), 403, 'booking_off');
+  await db.query("DELETE FROM account_feature_overrides WHERE user_id = $1", [clinic]); assert.equal((await get(d2)).booking, true);
+  await db.query('DELETE FROM clinic_staff WHERE clinic_id = $1 AND doctor_id = $2', [clinic, d2]);
+  assert.equal((await get(d2)).reason, 'not_connected'); assert.equal(good(await A1.c.get('/api/app/appointments')).filter((x) => x.status === 'booked').length, 2);
+});

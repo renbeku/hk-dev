@@ -20,6 +20,8 @@ const PLANS = {
 const planW = d => PLANS[d.plan].w;
 const ORGS = DOCS.filter(d => d.org);
 const clinicOf = d => ORGS.find(c => c.staff.includes(d.id));
+/* Записаться можно к врачу, который подключён к медцентру, или в медцентр, где есть такие врачи. То же правило проверяет сервер. */
+const canBook = d => !d.uid || (d.org ? d.staff.length > 0 : !!clinicOf(d));
 /* Своя страница врача или медцентра в справочнике (у пациента её нет). */
 const myDoc = () => DOCS.find(d => d.uid && (d.me || (window.HK_UID && d.uid === window.HK_UID))) || null;
 const phoneOf = d => d.phone || '';
@@ -335,7 +337,7 @@ async function loadDirectory(force) {
     DOCS.push({ id: i, uid: x.id, org: clinic, kind: x.kind, full: x.name || 'Без имени', short: clinic ? x.name : (w.length > 1 ? `Dr ${w[1]} ${w[0]}` : w[0] ? `Dr ${w[0]}` : 'Врач'),   // врач везде — «Dr Имя Фамилия», полное ФИО только на его странице
       spec: clinic ? 'Медцентр' : (x.specialty || 'Врач'), specs: clinic ? [] : [x.specialty || 'Врач', ...(x.extra || [])], city: x.city, exp: x.experience || 0, nick: x.nick, plan: PLAN_MAP[x.plan] || 'free',
       rating: x.rating || 0, reviews: x.reviews || 0, address: x.address, phone: x.phone, hours: x.hours, bio: x.bio, education: x.education || [],
-      verified: x.verified, celebrity: x.celebrity, photo: x.avatar, staffU: x.staff || [], staff: [], hasSvc: !!x.hasServices, hasGal: !!x.hasGallery, me: !!x.me, online: !!x.online });
+      verified: x.verified, celebrity: x.celebrity, photo: x.avatar, staffU: x.staff || [], staff: [], cabinet: !!x.cabinet, hasSvc: !!x.hasServices, hasGal: !!x.hasGallery, me: !!x.me, online: !!x.online });
     idx.set(x.id, i);
   });
   ONLINE_IDS.clear(); DOCS.forEach(d => { if (d.online) ONLINE_IDS.add(d.id); });
@@ -403,6 +405,7 @@ function fillProfile(d) {
   // Своя страница (врач открыл себя): без звонка и сообщения самому себе, вверху — кнопка «Настройки».
   const own = !!(d.uid && (d.uid === window.HK_UID || (d.nick && window.PATIENT && d.nick === window.PATIENT.login)));
   $id('screen-profile').classList.toggle('own', own);
+  $id('screen-profile').classList.toggle('nobook', !canBook(d));
   $id('pFav').classList.toggle('liked', FAV.has(d.id));
   curDoc = d;
   $id('pAvatar').innerHTML = avaHTML(d) + (d.online ? '<i class="dot-online"></i>' : '');
@@ -500,7 +503,7 @@ async function loadPage(d) {
     <section class="svc frost">
       <h3>${E(c.title)}</h3>
       ${c.items.map(i => `<div class="svc-item"><span><b>${E(i.name)}</b>${i.note ? `<small>${E(i.note)}</small>` : ''}</span>${i.price == null ? '' : `<em>${i.price === 0 ? 'Бесплатно' : rub(i.price)}</em>`}</div>`).join('')}
-      <button class="svc-book glass" data-action="book">Записаться</button>
+      ${canBook(d) ? '<button class="svc-book glass" data-action="book">Записаться</button>' : ''}
     </section>`).join('');
   gal.innerHTML = r.gallery.filter(u => /^\/api\/app\/profile-media\/[0-9a-f-]{36}$/.test(u))
     .map(u => `<button type="button" class="g-item" data-gal="${u}" aria-label="Открыть фото"><img src="${u}" alt="" loading="lazy"></button>`).join('');

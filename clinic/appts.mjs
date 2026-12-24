@@ -4,7 +4,7 @@ import { hm, local, min, moment } from './day.mjs';
 import { tr } from './i18n.mjs';
 
 export const ST = { new: tr('Новая'), pending: tr('Ожидает подтверждения'), confirmed: tr('Подтверждена'), arrived: tr('Пациент прибыл'), started: tr('Приём начат'), done: tr('Приём завершён'), cancelled: tr('Отменена'), no_show: tr('Пациент не явился') };
-export const SRC = { phone: tr('Телефонный звонок'), visit: tr('Личное обращение'), referral: tr('Направление врача'), site: tr('Сайт'), other: tr('Другой источник') };
+export const SRC = { phone: tr('Телефонный звонок'), visit: tr('Личное обращение'), referral: tr('Направление врача'), site: tr('Сайт'), other: tr('Другой источник'), app: tr('Приложение HealKap') };
 export const OPEN = ['new', 'pending', 'confirmed', 'arrived', 'started'];
 const NEXT = { new: ['confirmed', tr('Подтвердить')], pending: ['confirmed', tr('Подтвердить')], confirmed: ['arrived', tr('Пациент прибыл')], arrived: ['started', tr('Начать приём')], started: ['done', tr('Завершить приём')], no_show: ['arrived', tr('Пациент всё же прибыл')] };
 const LENGTHS = [5, 10, 15, 20, 30, 45, 60, 90, 120];
@@ -16,7 +16,7 @@ const options = (list, on, none) => html`${none && html`<option value="">${none}
 /** ctx: { branches, doctors, can, done }. done(day) перечитывает раздел после изменения. */
 const slotFields = (ctx, br, v, edit) => html`<div class="two"><label>Врач<select name="doctor">${options(ctx.doctors, v.doctorId)}</select></label><label>Кабинет<select name="room">${!edit && html`<option value="shift">${tr('Как в смене врача')}</option>`}${options(br.rooms, v.roomId, tr('Без кабинета'))}</select></label></div>
   <div class="two"><label>День<input type="date" name="day" value="${v.day}" required></label><label>${tr('Начало')}${timeField(v.time, tr('Начало'), 'time')}</label></div>
-  <div class="two"><label>Длительность, минут<input type="number" name="minutes" min="5" max="240" step="5" value="${v.minutes}" list="lengths" required></label><datalist id="lengths">${LENGTHS.map((n) => html`<option value="${n}"></option>`)}</datalist><label>Источник записи<select name="source">${options(Object.entries(SRC).map(([id, name]) => ({ id, name })), v.source || 'phone')}</select></label></div>
+  <div class="two"><label>Длительность, минут<input type="number" name="minutes" min="5" max="240" step="5" value="${v.minutes}" list="lengths" required></label><datalist id="lengths">${LENGTHS.map((n) => html`<option value="${n}"></option>`)}</datalist><label>Источник записи<select name="source">${options(Object.entries(SRC).filter(([id]) => id !== 'app' || v.source === 'app').map(([id, name]) => ({ id, name })), v.source || 'phone')}</select></label></div>
   <label>Услуга<input name="service" maxlength="120" value="${v.service || ''}"></label>
   <div class="two"><label>Стоимость<input type="number" name="price" min="0" step="0.01" value="${v.price ? v.price / 100 : ''}"></label><label>Скидка<input type="number" name="discount" min="0" step="0.01" value="${v.discount ? v.discount / 100 : ''}"></label></div>
   <label>Комментарий<textarea name="comment" rows="2" maxlength="1000">${v.comment || ''}</textarea></label>`;

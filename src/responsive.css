@@ -128,13 +128,13 @@ html.kbopen,body{overscroll-behavior:none}
 .sheet,.bk{--r1:.5;--r2:.18}
 .bk-backdrop,.att-backdrop{background:rgba(0,0,0,.28)}
 
-.st-row,.pd-seller,.pd-ship>div,.pd-rev,.att-row,.fav-row,.bk-time,.bk-day,.att-docs>*{
+.st-row,.pd-seller,.pd-ship>div,.pd-rev,.att-row,.fav-row,.bk-time,.bk-day,.bk-who,.att-docs>*{
   position:relative;isolation:isolate;
   -webkit-backdrop-filter:blur(4PX) saturate(130%);backdrop-filter:blur(4PX) saturate(130%);
   border:0}
 .st-row,.pd-seller,.pd-ship>div,.pd-rev,.att-row,.fav-row{border-radius:28PX!important}
 .bk-time{border-radius:999PX}
-.st-row::before,.pd-seller::before,.pd-ship>div::before,.pd-rev::before,.att-row::before,.fav-row::before,.bk-time::before,.bk-day::before{
+.st-row::before,.pd-seller::before,.pd-ship>div::before,.pd-rev::before,.att-row::before,.fav-row::before,.bk-time::before,.bk-day::before,.bk-who::before{
   content:'';position:absolute;inset:0;border-radius:inherit;padding:1PX;pointer-events:none;background:var(--rim);--r1:.45;--r2:.2;
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
   mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
@@ -272,7 +272,7 @@ html.kbopen,body{overscroll-behavior:none}
 /* ===== ПРЕДПРОСМОТР: единый материал блоков, как в «Настройках» (прозрачное стекло + тонкий ободок) ===== */
 .sheet,.bk,.att{background:radial-gradient(130% 60% at var(--lx) 0%,rgba(255,255,255,.07),rgba(255,255,255,0) 58%),rgba(12,12,14,.38);
   -webkit-backdrop-filter:blur(26PX) saturate(150%)!important;backdrop-filter:blur(26PX) saturate(150%)!important}
-.st-row,.pd-seller,.pd-ship>div,.pd-rev,.att-row,.fav-row,.bk-time,.bk-day,.att-docs>*,.frost,.row,.empty,.appt,.review,.ct-seg,.ct-item,.cart-row,.order{
+.st-row,.pd-seller,.pd-ship>div,.pd-rev,.att-row,.fav-row,.bk-time,.bk-day,.bk-who,.att-docs>*,.frost,.row,.empty,.appt,.review,.ct-seg,.ct-item,.cart-row,.order{
   background:radial-gradient(130% 100% at var(--lx) var(--ly),rgba(255,255,255,.1),rgba(255,255,255,0) 58%),rgba(255,255,255,.012)!important;
   -webkit-backdrop-filter:blur(22PX) saturate(150%)!important;backdrop-filter:blur(22PX) saturate(150%)!important;
   box-shadow:0 8PX 30PX rgba(0,0,0,.25)}
@@ -307,7 +307,7 @@ html.kbopen,body{overscroll-behavior:none}
 .ct-seg button{color:rgba(255,255,255,.5)!important;font-weight:500}
 .ct-seg button.on{color:#fff!important;font-weight:700;text-shadow:0 0 12PX rgba(255,255,255,.4)}
 /* выбранные день/время записи — засвет */
-.bk-day.on,.bk-time.on,.bk-day.sel,.bk-time.sel,.bk-day.active,.bk-time.active{
+.bk-day.on,.bk-time.on,.bk-who.on,.bk-day.sel,.bk-time.sel,.bk-day.active,.bk-time.active{
   background:radial-gradient(120% 140% at 15% 0%,rgba(255,170,100,.36),rgba(255,122,47,.08) 62%);
   box-shadow:0 0 20PX rgba(255,122,47,.3);color:#fff}
 
@@ -1125,12 +1125,25 @@ html.is-pro .patient-only{display:none!important}
 /* Страница врача глазами другого врача или медцентра (записи нет): «Позвонить» и «Написать» —
    две равные стеклянные капсулы с иконкой и подписью, по всей ширине. У пациента — круглые кнопки рядом с записью. */
 .act-l{display:none}
-html.is-pro #screen-profile .actions{display:grid;grid-template-columns:1fr 1fr;gap:10PX}
-html.is-pro #screen-profile .actions [data-action="call-profile"],html.is-pro #screen-profile .actions [data-action="chat-profile"]{
+html.is-pro #screen-profile .actions,#screen-profile.nobook .actions{display:grid;grid-template-columns:1fr 1fr;gap:10PX}
+:is(html.is-pro #screen-profile,#screen-profile.nobook) .actions [data-action="call-profile"],:is(html.is-pro #screen-profile,#screen-profile.nobook) .actions [data-action="chat-profile"]{
   width:auto!important;min-width:0;flex:none;height:50px!important;min-height:50px;border-radius:999px!important;padding:0 18px;
   display:flex!important;flex-direction:row;align-items:center;justify-content:center;gap:9px;color:#fff}
-html.is-pro #screen-profile .actions [data-action="call-profile"] svg,html.is-pro #screen-profile .actions [data-action="chat-profile"] svg{width:21px;height:21px;flex:none}
-html.is-pro #screen-profile .act-l{display:inline;font-size:16px;font-weight:600;letter-spacing:-.2px}
+:is(html.is-pro #screen-profile,#screen-profile.nobook) .actions [data-action="call-profile"] svg,:is(html.is-pro #screen-profile,#screen-profile.nobook) .actions [data-action="chat-profile"] svg{width:21px;height:21px;flex:none}
+:is(html.is-pro #screen-profile,#screen-profile.nobook) .act-l{display:inline;font-size:16px;font-weight:600;letter-spacing:-.2px}
+/* Врач не подключён к медцентру: записаться к нему нельзя, кнопки записи нет. */
+#screen-profile.nobook [data-action="book"]{display:none!important}
+/* Окно записи: выбор врача медцентра (или медцентра, если врач принимает в нескольких). */
+.bk-pick{display:flex;gap:10PX;overflow-x:auto;margin:-10PX -20px;padding:10PX 20px;scrollbar-width:none}
+.bk-pick::-webkit-scrollbar{display:none}
+.bk-who{flex:none;display:flex;align-items:center;gap:10PX;height:56PX;max-width:230PX;padding:0 18PX 0 6PX;border-radius:999PX;text-align:left}
+.bk-who .ava{flex:none;width:44PX;height:44PX;border-radius:50%;overflow:hidden}
+.bk-who .ava img,.bk-who .ava .ini,.bk-who .ava .logo-ava{width:100%;height:100%;object-fit:cover}
+.bk-who>span:last-child{min-width:0}
+.bk-who b,.bk-who small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bk-who b{font-size:15PX;line-height:19PX;font-weight:600}
+.bk-who small{font-size:12PX;line-height:16PX;color:var(--sub)}
+.bk-who.on small{color:#fff}
 /* Своя страница: звонить и писать себе нельзя; вверху — «Настройки». */
 #screen-profile.own .actions{display:none!important}
 #screen-profile:not(.own) .p-own-only{display:none!important}
