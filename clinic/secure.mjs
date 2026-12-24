@@ -43,7 +43,14 @@ export function backupDialog(done) {
   });
 }
 
-export async function safetyDialog(peerId, name) {
-  const code = await E2.safetyCode(peerId).catch(() => null);
+/** Код безопасности. Если ключ собеседника сменился, здесь же его подтверждают; done вызывается после подтверждения. */
+export async function safetyDialog(peerId, name, done) {
+  const pk = await E2.peerKey(peerId, true).catch(() => null), code = pk?.key ? await E2.safetyCode(peerId, pk.key).catch(() => null) : null;
+  if (code && pk.changed) {
+    dialog('Новый ключ собеседника', html`<p>Ключ шифрования собеседника (${name}) сменился. Так бывает, если он сменил телефон или создал новый ключ, но так же выглядит и подмена. Сообщения не отправляются, пока вы не подтвердите новый ключ.</p><h3>Код безопасности</h3><div class="code">${code.join(' ')}</div><p class="muted">Сверьте код с собеседником при встрече или по обычному телефону, не в этом чате. Если код другой, не подтверждайте.</p><div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn primary" data-k="trust">Подтвердить новый ключ</button></div>`, {
+      onClick: (b, close) => run(b, async () => { await E2.trustPeer(peerId, pk.key); close(); toast('Новый ключ подтверждён'); done?.(); }),
+    });
+    return;
+  }
   dialog('Шифрование переписки', html`<p>Сообщения и файлы шифруются на ваших устройствах. Сервер HealKap прочитать их не может.</p>${code ? html`<h3>Код безопасности</h3><div class="code">${code.join(' ')}</div><p class="muted">Сравните с кодом на телефоне собеседника: ${name}. Если совпадает, переписку никто не подменяет.</p>` : html`<p class="muted">У собеседника ещё нет ключа. Сообщения подождут его и уйдут сами.</p>`}`);
 }

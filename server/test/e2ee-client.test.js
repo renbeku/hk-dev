@@ -1,0 +1,157 @@
+// Шифрование на телефоне (e2ee.js) против настоящего сервера: что будет, если сервер подменяет ключи, подписи и устройства.
+// Каждый «телефон» — отдельное окружение со своим localStorage и IndexedDB (упрощённая, в памяти).
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
+import { webcrypto, createECDH, createCipheriv, hkdfSync, randomBytes } from 'node:crypto';
+import { setup, Client, ENV } from './helpers.js';
+import { hmac } from '../src/crypto.js';
+
+const SRC = readFileSync(new URL('../../e2ee.js', import.meta.url), 'utf8');
+let app, db, chat;
+const U = {};
+
+function fakeIDB() {
+  const stores = {};
+  class IDBRequest { constructor(v) { this.result = v; } }
+  const objectStore = (n) => {
+    const { m, kp } = stores[n];
+    return {
+      get: (k) => new IDBRequest(m.get(k)), getAll: () => new IDBRequest([...m.values()]),
+      put: (v, k) => { m.set(kp ? v[kp] : k, v); }, delete: (k) => { m.delete(k); },
+      openCursor() {
+        const list = [...m], r = {}; let i = 0;
+        const step = () => { r.result = i < list.length ? { key: list[i][0], value: list[i][1], continue: () => { i++; step(); } } : null; r.onsuccess(); };
+        queueMicrotask(step); return r;
+      },
+    };
+  };
+  const conn = {
+    objectStoreNames: { contains: (n) => n in stores },
+    createObjectStore: (n, o = {}) => { stores[n] = { m: new Map(), kp: o.keyPath }; },
+    transaction: () => { const t = { objectStore }; setTimeout(() => t.oncomplete && t.oncomplete()); return t; },
+  };
+  return { IDBRequest, stores, indexedDB: { open: () => { const r = { result: conn }; setTimeout(() => { if (!Object.keys(stores).length) r.onupgradeneeded(); r.onsuccess(); }); return r; } } };
+}
+/** Телефон пользователя. disk — память прежнего запуска (перезапуск приложения). */
+async function phone(name, disk = { ls: new Map([['hk_session', JSON.stringify('@' + name)]]), idb: fakeIDB() }) {
+  const { c } = U[name];
+  const window = { crypto: webcrypto, indexedDB: disk.idb.indexedDB };
+  vm.runInNewContext(SRC, {
+    window, crypto: webcrypto, indexedDB: disk.idb.indexedDB, IDBRequest: disk.idb.IDBRequest, navigator: {},
+    localStorage: { getItem: (k) => disk.ls.get(k) ?? null, setItem: (k, v) => { disk.ls.set(k, String(v)); } },
+    fetch: async (url, o) => {
+      const m = { GET: 'get', POST: 'post', PUT: 'put', DELETE: 'del' }[o.method || 'GET'];
+      const r = await c[m](url, o.body === undefined ? undefined : JSON.parse(o.body));
+      return { ok: r.status < 400, status: r.status, json: async () => r.json };
+    },
+    TextEncoder, TextDecoder, btoa, atob, structuredClone, setTimeout, clearTimeout, Blob, URL, console,
+    Uint8Array, ArrayBuffer,
+  });
+  const E = window.HKE2EE;
+  assert.equal(await E.init(), 'ready');
+  E.disk = disk; return E;
+}
+const code = (c) => (e) => e.code === c;
+const id = () => webcrypto.randomUUID();
+const pair = () => { const e = createECDH('prime256v1'); e.generateKeys(); return e.getPublicKey('base64'); };
+const keysOf = async (n) => (await db.query('SELECT enc_pub, sig_pub FROM e2ee_keys WHERE user_id = $1', [U[n].id])).rows[0];
+const setKeys = (n, k) => db.query('UPDATE e2ee_keys SET enc_pub = $2, sig_pub = $3 WHERE user_id = $1', [U[n].id, k.enc_pub, k.sig_pub]);
+const hideDevices = (n, on) => db.query(`UPDATE e2ee_devices SET revoked_at = ${on ? 'now()' : 'NULL'} WHERE user_id = $1`, [U[n].id]);
+
+before(async () => {
+  ({ app, db } = await setup());
+  for (const [n, ph, role] of [['P', '+37499700001'], ['D', '+37499700003', 'doctor']]) {
+    const c = new Client(app);
+    assert.equal((await c.post('/api/app/auth/sms/verify', { phone: ph, code: '123456', role })).status, 200);
+    U[n] = { c, id: (await db.query('SELECT id FROM users WHERE phone_hash = $1', [hmac(ENV.HK_HMAC_KEY, ph)])).rows[0].id };
+  }
+  chat = (await U.P.c.post('/api/app/chats', { to: U.D.id })).json.id;
+  U.P.e = await phone('P'); U.D.e = await phone('D');
+});
+after(async () => { await app.close(); await db.end(); });
+
+const send = (from, to, body) => U[from].e.encrypt(chat, { body }, U[to].id, true);
+const read = (who, from, enc, mid = id()) => U[who].e.open(chat, enc, U[from].id, mid);
+
+test('обычная переписка: v2 в обе стороны, отправитель известен, повторное открытие из памяти телефона', async () => {
+  const a = await send('P', 'D', 'привет'), mid = id();
+  assert.equal(JSON.parse(a).v, 2);
+  for (let i = 0; i < 2; i++) { const r = await read('D', 'P', a, mid); assert.equal(r.p.body, 'привет'); assert.equal(r.by, U.P.id); }
+  assert.equal((await read('P', 'D', await send('D', 'P', 'ответ'))).by, U.D.id);
+  await assert.rejects(read('D', 'P', a), 'то же сообщение под другим id не открывается');
+});
+
+test('сервер подделывает сообщение от врача: подпись неверна, содержимое не отдаётся', async () => {
+  const pub = Buffer.from((await keysOf('P')).enc_pub, 'base64');
+  const eph = createECDH('prime256v1'), e = eph.generateKeys(), k = randomBytes(32);
+  const gcm = (key, pt, aad) => { const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', key, iv); if (aad) c.setAAD(Buffer.from(aad)); return [iv, Buffer.concat([c.update(pt), c.final(), c.getAuthTag()])]; };
+  const wk = Buffer.from(hkdfSync('sha256', eph.computeSecret(pub), e, 'hk-e2ee-wrap|' + U.P.id, 32));
+  const [iv, ct] = gcm(k, JSON.stringify({ body: 'примите 10 таблеток' }), 'hk1|' + chat);
+  const env = (s) => JSON.stringify({ v: 1, s, iv: iv.toString('base64'), ct: ct.toString('base64'), e: e.toString('base64'), w: { [U.P.id]: Buffer.concat(gcm(wk, k)).toString('base64') }, g: randomBytes(64).toString('base64') });
+  await assert.rejects(read('P', 'D', env(U.D.id)), code('forged'));
+  await assert.rejects(read('P', 'D', env(U.P.id)), code('forged'), 'и от моего имени');
+});
+
+test('настоящее сообщение v1 открывается один раз: под другим id это повтор', async () => {
+  const pk = (await U.P.e.peerKey(U.D.id)).key;
+  const v1 = await U.P.e.seal(chat, { body: 'старая схема' }, U.D.id, pk.encPub), mid = id();
+  const r = await read('D', 'P', v1, mid); assert.equal(r.p.body, 'старая схема'); assert.equal(r.by, U.P.id);
+  assert.equal((await read('D', 'P', v1, mid)).p.body, 'старая схема');
+  await assert.rejects(read('D', 'P', v1), code('forged'));
+});
+
+test('сервер прячет устройства собеседника: отката на v1 нет, сообщение ждёт', async () => {
+  await hideDevices('D', true);
+  assert.equal(await send('P', 'D', 'x'), null);
+  assert.equal((await U.P.e.peerReady(U.D.id, true)).wait, true);
+  const again = await phone('P', U.P.e.disk);   // перезапуск приложения ничего не меняет
+  assert.equal(await again.encrypt(chat, { body: 'x' }, U.D.id), null);
+  await hideDevices('D', false);
+  assert.equal((await U.P.e.peerReady(U.D.id, true)).wait, false);
+  assert.equal(JSON.parse(await send('P', 'D', 'x')).v, 2);
+});
+
+test('сервер подменяет ключ собеседника: отправка остановлена, в том числе после перезапуска', async () => {
+  const real = await keysOf('D');
+  await setKeys('D', { enc_pub: pair(), sig_pub: pair() });
+  await assert.rejects(send('P', 'D', 'секрет'), code('peer_key_changed'));
+  const again = await phone('P', U.P.e.disk);
+  assert.equal((await again.peerKey(U.D.id)).changed, true);
+  await assert.rejects(again.encrypt(chat, { body: 'секрет' }, U.D.id), code('peer_key_changed'));
+  const shown = (await U.P.e.peerKey(U.D.id, true)).key;
+  await setKeys('D', { enc_pub: pair(), sig_pub: pair() });
+  await assert.rejects(U.P.e.trustPeer(U.D.id, shown), code('key_changed'), 'принять можно только тот ключ, чей код показан');
+  await setKeys('D', real);
+  assert.equal(JSON.parse(await send('P', 'D', 'снова')).v, 2, 'прежний ключ вернулся, подтверждать нечего');
+});
+
+test('собеседник сам создал новый ключ: после подтверждения всё работает, прежние сообщения v1 остаются настоящими', async () => {
+  const pub = (await keysOf('P')).enc_pub, old = await U.D.e.seal(chat, { body: 'до смены' }, U.P.id, pub);
+  await U.D.e.resetKey();
+  const mid = id(), fresh = await send('D', 'P', 'с новым ключом');
+  await assert.rejects(read('P', 'D', fresh, mid), code('peer_key_pending'));
+  const v1new = await U.D.e.seal(chat, { body: 'v1 новым ключом' }, U.P.id, pub);
+  await assert.rejects(read('P', 'D', v1new), code('peer_key_pending'));
+  await assert.rejects(send('P', 'D', 'x'), code('peer_key_changed'));
+  const k = (await U.P.e.peerKey(U.D.id, true)).key;
+  assert.deepEqual([...await U.P.e.safetyCode(U.D.id, k)], [...await U.D.e.safetyCode(U.P.id)], 'код одинаковый на обоих телефонах');
+  await U.P.e.trustPeer(U.D.id, k);
+  assert.equal((await read('P', 'D', fresh, mid)).p.body, 'с новым ключом');
+  assert.equal((await read('P', 'D', v1new)).p.body, 'v1 новым ключом');
+  assert.equal((await read('P', 'D', old)).p.body, 'до смены');
+  assert.equal((await read('D', 'P', await send('P', 'D', 'ок'))).p.body, 'ок');
+});
+
+test('отпечаток в старом формате: совпал — принимается, не совпал — нужен ответ человека', async () => {
+  const key = 'hk_e2ee_pins:@P', k = await keysOf('D'), fp = k.enc_pub.slice(-24) + k.sig_pub.slice(-24), ls = U.P.e.disk.ls;
+  ls.set(key, JSON.stringify({ [U.D.id]: fp }));
+  assert.equal((await U.P.e.peerKey(U.D.id, true)).changed, false);
+  assert.equal(JSON.parse(ls.get(key))[U.D.id].sigPub, k.sig_pub);
+  ls.set(key, JSON.stringify({ [U.D.id]: 'x'.repeat(48) }));
+  assert.equal((await U.P.e.peerKey(U.D.id, true)).changed, true);
+  await assert.rejects(send('P', 'D', 'x'), code('peer_key_changed'));
+  await U.P.e.trustPeer(U.D.id, (await U.P.e.peerKey(U.D.id)).key);
+  assert.equal(JSON.parse(await send('P', 'D', 'x')).v, 2);
+});
