@@ -64,7 +64,7 @@ input,textarea{-webkit-user-select:text;user-select:text}
 #screen-search .topbar{padding-top:calc(env(safe-area-inset-top) + 18PX);margin-bottom:0}
 #screen-chats .topbar{margin-bottom:10PX}
 #screen-search .topbar{padding-top:calc(env(safe-area-inset-top) + 6PX)}
-#screen-search .fixhead .search-field{margin-top:24PX}
+#screen-search .fixhead .search-row{margin-top:24PX}
   #screen-search .fixhead .chips{margin-top:8PX}
 /* lower bottom nav, edge-to-edge */
 @media (max-width:599px){.bottom-nav{bottom:12PX}}
@@ -977,8 +977,9 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 .reel:fullscreen video{width:100%!important;height:100%!important;object-fit:contain!important}
 .reel:-webkit-full-screen{display:flex;align-items:center;justify-content:center;width:100%;height:100%;background:#000;border-radius:0}
 .reel:-webkit-full-screen video{width:100%!important;height:100%!important;object-fit:contain!important}
-/* колокольчик уведомлений вверху «Сообщений» */
-#notifBtn{position:relative;margin-left:auto;margin-right:10PX;overflow:visible}
+/* колокольчик уведомлений в шапке каждого экрана */
+.notif-btn{position:relative;flex:none;overflow:visible}
+#screen-chats .notif-btn{margin-left:auto;margin-right:10PX}
 #screen-chats .topbar .call-pill{margin-left:0}
 .notif-badge{position:absolute;top:-2PX;right:-2PX;min-width:20PX;height:20PX;padding:0 6PX;border-radius:10PX;background:var(--hk-danger);color:#fff;font-size:12PX;line-height:20PX;font-weight:700;font-style:normal;text-align:center;box-shadow:0 0 0 2PX rgba(0,0,0,.35);pointer-events:none}
 .notif-badge[hidden]{display:none}
@@ -1090,8 +1091,8 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 html.hk-shield body::after{content:'';position:fixed;inset:0;z-index:2147483647;background:rgba(10,8,8,.55) url(assets/icons/icon-192.png) center/96PX no-repeat;-webkit-backdrop-filter:blur(40PX) saturate(120%);backdrop-filter:blur(40PX) saturate(120%)}
 @media print{body *{visibility:hidden!important}body::before{content:'HealKap: печать недоступна';visibility:visible;position:fixed;top:40%;left:0;right:0;text-align:center;font:600 1.25rem system-ui}}
 /* Колокольчик той же высоты, что капсула «Сообщения / Звонки» */
-#notifBtn{width:2.8125rem;height:2.8125rem;align-self:center}
-#notifBtn svg{width:21PX!important;height:21PX!important}
+.notif-btn{width:2.8125rem;height:2.8125rem;align-self:center}
+.notif-btn svg{width:21PX!important;height:21PX!important}
 #screen-chat .messages .msg.typing{display:flex!important;align-items:center;gap:5PX;min-height:40PX}
 #screen-chat .messages .msg.typing i{margin:0!important}
 /* «записывает аудио…»: красный микрофон пульсирует, как идёт запись */
@@ -2301,10 +2302,25 @@ button.g-item{padding:0;background:rgba(255,255,255,.05);cursor:pointer}
 
 /* ===== Лента: уведомления и плюс справа вверху. Плюс и «Мои посты» видны только тому, кто может публиковать (html.can-post, posts.js) ===== */
 html:not(.can-post) .post-only{display:none!important}
-#feedNotif{position:relative;margin-left:auto;overflow:visible}
+#screen-feed .notif-btn{margin-left:auto}
 #feedAdd{margin-left:10PX}
-:is(#feedNotif,#feedAdd){width:2.8125rem;height:2.8125rem;flex:none;align-self:center}
-#feedNotif svg{width:21PX!important;height:21PX!important}
+#feedAdd{width:2.8125rem;height:2.8125rem;flex:none;align-self:center}
+/* Колокольчик на вложенных экранах: заголовок по центру, пока помещается между кнопками; длинный переносится на вторую строку */
+.cab .topbar{display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,auto) minmax(max-content,1fr);align-items:center;column-gap:8PX}
+.cab .topbar .top-actions{justify-self:end}
+.cab .set-title{position:static;line-height:1.2;text-wrap:balance}
+.search-row{display:flex;align-items:center;gap:10PX}
+.search-row .search-field{flex:1;min-width:0}
+/* В переписке колокольчик без кружка, рядом с кнопками звонка */
+.chat-head .chat-bell{display:grid;place-items:center;width:38PX;height:56PX;margin-left:auto;padding:0;border:0;background:none;color:#fff}
+.chat-head .chat-bell .notif-badge{top:7PX;right:-1PX}
+.chat-head .chat-peer>span:last-child{min-width:0}
+#chatName{max-width:100%}
+#chatName .cn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#chatName .badge{flex:none}
+@media (max-width:359px){.chat-head .chat-bell{display:none}}   /* на самых узких телефонах важнее имя собеседника */
+.chat-head .chat-bell+.call-pill{margin-left:4PX}
+.chat-head .chat-peer{min-width:0}
 /* «Мои посты» без постов: только текст, без блока и второй кнопки */
 .pt-none{text-align:center;padding:40PX 22PX}
 .pt-none b{display:block;font-size:17PX;line-height:22PX}

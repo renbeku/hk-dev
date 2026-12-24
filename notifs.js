@@ -1,7 +1,7 @@
-/* Уведомления: колокольчик вверху ленты и «Сообщений». Сюда приходит всё от системы — решения модерации, записи на приём,
+/* Уведомления: колокольчик в шапке каждого экрана. Сюда приходит всё от системы — решения модерации, записи на приём,
    тариф, блокировка, ответы на комментарии — у пациента, врача и медцентра. Красная точка с числом — непрочитанные. */
 (() => {
-  const btns = [...document.querySelectorAll('.notif-btn')];   // в шапке ленты и в «Сообщениях»
+  const btns = [...document.querySelectorAll('.notif-btn')];   // по одному в шапке каждого экрана
   if (!btns.length) return;
   const H = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const api = (method, url, data) => fetch('/api' + url, { method, credentials: 'same-origin', headers: { 'x-hk-csrf': '1', ...(data ? { 'content-type': 'application/json' } : {}) }, body: data ? JSON.stringify(data) : undefined })

@@ -180,7 +180,7 @@
     await fetchMsgs(c, false).catch(() => {}); await loadChats();
     if (active === c && current === 'chat') { headName(c); renderChat(false); }
   }
-  const headName = c => { const d = who(c.doc); if (!d) return; $('chatName').innerHTML = `${esc(d.short)} ${badgeOf(d)}`; headStatus(c); };
+  const headName = c => { const d = who(c.doc); if (!d) return; $('chatName').innerHTML = `<span class="cn">${esc(d.short)}</span> ${badgeOf(d)}`; headStatus(c); };
   const callsNote = on => on ? 'Собеседник может вам звонить' : 'Звонки от собеседника не приходят, писать он может';
   // Собеседник не из каталога (пациент): шторка с ником, фото, блокировкой и жалобой.
   function peerSheet(c) {
@@ -920,7 +920,7 @@
     // В чате HealKap ответить нельзя: это официальные сообщения, поле ввода и звонки скрыты.
     $('screen-chat').classList.toggle('hk-chat', isHK(c));
     if (isHK(c)) { markHKRead(); swClear({ tag: 'chat-hk' }); }
-    $('chatName').innerHTML = `${esc(d.short)} ${badgeOf(isHK(c) ? null : d)}`;
+    $('chatName').innerHTML = `<span class="cn">${esc(d.short)}</span> ${badgeOf(isHK(c) ? null : d)}`;
     headStatus(c);
     // Открыли переписку — убираем её уведомления с экрана телефона.
     if (c.sid) try { navigator.serviceWorker && navigator.serviceWorker.controller && navigator.serviceWorker.controller.postMessage({ type: 'hk-clear', open: 'chat:' + c.sid }); } catch {}
