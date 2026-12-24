@@ -1,11 +1,12 @@
 // Что окну приложения можно брать: свои файлы и только API приложения HealKap (не панель).
-// Окно живёт на адресе healkap://app/. Запросы /api/… главный процесс сам отправляет на сервер, cookie сеанса
+// Окно открыто на адресе https://healk.site/clinic/, но файлы отдаёт сама программа. Запросы /api/… и /clinic/api/… главный процесс сам отправляет на сервер, cookie сеанса
 // хранит он же, поэтому код страницы её не видит. Серверу ничего менять не нужно.
 const path = require('node:path');
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
-const API = ['/api/app/', '/api/public/'];
+// /clinic/api/: сеанс сотрудника, /api/: общий вход медцентра.
+const API = ['/api/app/', '/api/public/', '/clinic/api/app/', '/clinic/api/public/'];
 const SEND = ['x-hk-csrf', 'content-type', 'accept', 'range'];
 // Тело ответа приходит уже распакованным, а cookie остаётся в главном процессе.
 const DROP = new Set(['set-cookie', 'content-encoding', 'content-length', 'transfer-encoding', 'connection', 'strict-transport-security']);

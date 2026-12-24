@@ -603,7 +603,7 @@ html[lang=ar] body *,html[lang=he] body *{unicode-bidi:plaintext}
 .au-rules i.ok{color:var(--hk-green);background:rgba(var(--hk-green-rgb),.14)}
 .au-rules i.ok::before{content:"✓ "}
 .au-form [hidden],.au-note[hidden]{display:none!important}
-.au-role{grid-template-columns:repeat(3,minmax(0,1fr));margin:-8px 0 14px}
+.au-role{grid-template-columns:repeat(2,minmax(0,1fr));margin:-8px 0 14px}
 .au-form textarea{width:100%;margin-top:2px;padding:0;font:inherit;font-size:15px;font-weight:510;color:#fff;background:none;border:0;outline:0;resize:none}
 .au-form textarea::placeholder{color:rgba(255,255,255,.4)}
 .au-note{margin:12px 4px 0;font-size:13px;line-height:18px;color:rgba(255,255,255,.7)}

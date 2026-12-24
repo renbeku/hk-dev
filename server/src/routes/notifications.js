@@ -45,7 +45,7 @@ export default async function (app) {
 
   // Панель: что ждёт решения. Владелец видит всё, админ — только по своим правам.
   app.get('/panel/inbox', { preHandler: app.panel() }, async (req) => {
-    const items = await inboxItems(db, req.auth.user.role === 'superadmin', req.auth.perms || []);
+    const items = await inboxItems(db, req.auth.user.role === 'superadmin', req.auth.perms || [], req.auth.user.role === 'superadmin' || !!req.auth.head);
     return { items: items.map(({ key, ...it }) => it), total: items.reduce((s, x) => s + x.n, 0) };
   });
 
@@ -71,13 +71,13 @@ export default async function (app) {
   });
   // Какие push приходят (шестерёнка в «Уведомлениях»): список видов по правам человека и отключённые им.
   app.get('/panel/push/prefs', { preHandler: app.panel() }, async (req) => {
-    const kinds = pushKinds(req.auth.user.role === 'superadmin', req.auth.perms || []);
+    const kinds = pushKinds(req.auth.user.role === 'superadmin', req.auth.perms || [], !!req.auth.head);
     const off = (await db.query('SELECT off FROM panel_push_prefs WHERE user_id = $1', [req.auth.user.id])).rows[0]?.off || [];
     return { groups: kinds.map((g) => ({ title: g.title, items: g.items.map(([key, label, hint]) => ({ key, label, hint, on: !off.includes(key) })) })) };
   });
   app.put('/panel/push/prefs', { preHandler: app.panel(), schema: { body: { type: 'object', required: ['off'], additionalProperties: false, properties: {
     off: { type: 'array', maxItems: 40, uniqueItems: true, items: { type: 'string', maxLength: 40 } } } } } }, async (req) => {
-    const allowed = new Set(pushKinds(req.auth.user.role === 'superadmin', req.auth.perms || []).flatMap((g) => g.items.map((i) => i[0])));
+    const allowed = new Set(pushKinds(req.auth.user.role === 'superadmin', req.auth.perms || [], !!req.auth.head).flatMap((g) => g.items.map((i) => i[0])));
     if (req.body.off.some((k) => !allowed.has(k))) throw new HttpError(400, 'bad_kind');
     await db.query(`INSERT INTO panel_push_prefs(user_id, off) VALUES($1, $2) ON CONFLICT (user_id) DO UPDATE SET off = EXCLUDED.off, updated_at = now()`, [req.auth.user.id, req.body.off]);
     return { ok: true };
@@ -98,7 +98,7 @@ export default async function (app) {
 }
 
 /** Что ждёт решения: [{ key, n, title, page, sub }]. Владелец видит всё, админ — только по своим правам. */
-export async function inboxItems(db, owner, perms) {
+export async function inboxItems(db, owner, perms, staff = owner) {
   const can = (p) => owner || perms.includes(p);
   const one = async (sql) => (await db.query(sql)).rows[0].n;
   const items = [];
@@ -114,6 +114,8 @@ export async function inboxItems(db, owner, perms) {
   if (can('moderate')) add(await one(`SELECT count(*)::int n FROM products WHERE status = 'pending' OR draft IS NOT NULL`), 'Товары маркетплейса на проверку', 'moderation', 'market');
   if (can('complaints')) add(await one(`SELECT count(*)::int n FROM complaints WHERE status IN ('open','appeal')`), 'Открытые жалобы', 'moderation', 'complaints');
   if (can('licenses')) add(await one(`SELECT count(*)::int n FROM license_docs WHERE status = 'pending'`), 'Лицензии и документы на проверку', 'licenses');
+  if (staff) add(await one(`SELECT count(*)::int n FROM clinic_members m JOIN clinics c ON c.user_id = m.clinic_id WHERE m.status = 'invited' AND c.status IN ('created','pending','review','active')`), 'Сотрудники медцентров ждут ключ', 'clinics');
+  if (staff) add(await one(`SELECT count(*)::int n FROM clinics WHERE status IN ('pending','review')`), 'Медцентры ждут подтверждения', 'clinics', 'confirm');
   if (owner) add(await one(`SELECT count(*)::int n FROM recovery_requests WHERE status = 'pending'`), 'Запросы на восстановление доступа', 'security');
   return items;
 }
@@ -143,10 +145,10 @@ const INBOX_KINDS = [
   ['registrations', 'Регистрации врачей и медцентров', 'verify_review'], ['changes', 'Изменения данных и фото', 'verify_review'],
   ['diplomas', 'Дипломы', 'verify_review'], ['profiles', 'Заявки на верификацию', 'verify_review'], ['workplaces', 'Место работы врачей', 'verify_review'],
   ['reviews', 'Отзывы', 'moderate'], ['market', 'Товары маркетплейса', 'moderate'], ['complaints', 'Жалобы', 'complaints'],
-  ['licenses', 'Лицензии и документы', 'licenses'], ['security', 'Восстановление доступа', null],
+  ['licenses', 'Лицензии и документы', 'licenses'], ['clinics', 'Ключи сотрудников медцентров', 'staff'], ['confirm', 'Подтверждение медцентров', 'staff'], ['security', 'Восстановление доступа', null],
 ];
-export function pushKinds(owner, perms) {
-  const groups = [{ title: 'Заявки на проверку', items: INBOX_KINDS.filter(([, , p]) => owner || (p && perms.includes(p))).map(([k, l]) => [k, l, '']) }];
+export function pushKinds(owner, perms, staff = false) {
+  const groups = [{ title: 'Заявки на проверку', items: INBOX_KINDS.filter(([, , p]) => owner || (p === 'staff' ? staff : p && perms.includes(p))).map(([k, l]) => [k, l, '']) }];
   if (owner) groups.push({ title: 'Сервер и панель', items: OWNER_KINDS });
   return groups.filter((g) => g.items.length);
 }
@@ -154,7 +156,7 @@ export function pushKinds(owner, perms) {
 // Последнее известное число заявок у каждого админа с подпиской: { userId: { key: n } }.
 const seen = new Map();
 const NEW_RU = { registrations: 'Новая регистрация', changes: 'Новая заявка на изменение данных', profiles: 'Новая заявка на верификацию', workplaces: 'Новое место работы на проверку',
-  diplomas: 'Новый диплом на проверку', reviews: 'Новый отзыв на проверку', market: 'Новый товар на проверку', complaints: 'Новая жалоба', licenses: 'Новые документы на проверку', security: 'Запрос на восстановление доступа' };
+  diplomas: 'Новый диплом на проверку', reviews: 'Новый отзыв на проверку', market: 'Новый товар на проверку', complaints: 'Новая жалоба', licenses: 'Новые документы на проверку', clinics: 'Сотрудник медцентра ждёт ключ', confirm: 'Медцентр ждёт подтверждения', security: 'Запрос на восстановление доступа' };
 
 /**
  * Проверяет, появилось ли новое в «Уведомлениях» панели, и шлёт push на телефоны админов (и при закрытой панели).
@@ -169,7 +171,7 @@ export async function panelPushTick(app, onlyUser = null) {
   for (const k of seen.keys()) if (!onlyUser && !admins.some((a) => a.id === k)) seen.delete(k);
   for (const a of admins) {
     const owner = a.role === 'superadmin', perms = a.role === 'admin' && a.head ? [...ADMIN_PERMISSIONS] : a.perms;
-    const items = await inboxItems(db, owner, perms);
+    const items = await inboxItems(db, owner, perms, owner || a.head);
     const prev = seen.get(a.id), now = Object.fromEntries(items.map((it) => [it.key, it.n]));
     seen.set(a.id, now);
     if (!prev || onlyUser) continue;

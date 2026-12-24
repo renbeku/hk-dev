@@ -413,8 +413,20 @@ location /api/ {
 }
 $(panel_block "$HK_PANEL_PATH" owner)
 $(panel_block "$HK_ADMIN_PATH" admin)
-# Кабинет медцентра: статика, запросы идут в общий /api/. Файлы .mjs в mime.types nginx есть не везде, поэтому тип задан здесь.
+# Кабинет медцентра: статика и запросы сотрудников; вход по общему логину идёт через обычный /api/. Файлы .mjs в mime.types nginx есть не везде, поэтому тип задан здесь.
 location = /clinic { return 301 /clinic/; }
+# Сотрудники медцентра: cookie их сеанса привязана к этому адресу и с сеансом приложения не смешивается.
+location ^~ /clinic/api/ {
+  proxy_pass http://127.0.0.1:$HK_PORT;
+  proxy_set_header X-HK-Entry "none";
+  proxy_set_header Host \$host;
+  proxy_set_header X-Real-IP \$remote_addr;
+  proxy_set_header X-Forwarded-For \$remote_addr;
+  proxy_set_header X-Forwarded-Proto \$scheme;
+  client_max_body_size 30m;
+  proxy_read_timeout 30s;
+  add_header Cache-Control "no-store" always;
+}
 location ^~ /clinic/ {
   root $HK_WEB_ADMIN_DIR;
   index index.html;

@@ -1,4 +1,4 @@
-import { $, dialog, draw, empty, get, html, loading, money, post, run, tag, toast, when } from '../core.mjs';
+import { $, dialog, draw, empty, fileUrl, get, html, loading, money, post, run, tag, toast, when } from '../core.mjs';
 
 const ST = { new: ['Новый', 'blue'], accepted: ['Принят', 'blue'], sent: ['Отправлен', 'blue'], ready: ['Готов к получению', 'blue'], done: ['Выполнен', 'green'], cancelled: ['Отменён', 'red'] };
 const PST = { pending: ['На проверке', 'blue'], published: ['В продаже', 'green'], rejected: ['Отклонён', 'red'], blocked: ['Заблокирован', 'red'] };
@@ -13,7 +13,7 @@ export default async function (el, { alive }) {
     <p><b>${o.peer?.name || 'Покупатель'}</b></p><ul>${o.items.map((i) => html`<li>${i.title}${i.qty > 1 ? ' × ' + i.qty : ''}<span>${money(i.price * i.qty)}</span></li>`)}</ul>
     <p class="muted">${o.ship === 'delivery' ? 'Доставка: ' + (o.addr || '') : 'Самовывоз'}${o.comment ? '. ' + o.comment : ''}${o.cancelReason ? '. Причина отмены: ' + o.cancelReason : ''}</p>
     <footer><b>${money(o.total)}</b>${isOpen(o) && html`<button class="btn small" data-cancel="${o.id}">Отменить</button>`}${n && html`<button class="btn small primary" data-to="${n[0]}" data-id="${o.id}">${n[1]}</button>`}</footer></article>`; };
-  const product = (p) => html`<li>${p.photos[0] ? html`<img class="thumb" src="/api/app/market/photo/${p.photos[0]}" alt="">` : html`<span class="thumb"></span>`}<div><b>${p.title}</b><small>${p.category}, ${money(p.price)}${p.note ? '. ' + p.note : ''}</small></div>${p.overLimit && tag('Сверх лимита тарифа', 'red')}${p.hidden ? tag('Снят с продажи') : tag(...(PST[p.status] || [p.status]))}${p.status === 'published' && html`<button class="btn small" data-hide="${p.id}" data-on="${p.hidden ? '' : '1'}">${p.hidden ? 'Вернуть' : 'Снять'}</button>`}</li>`;
+  const product = (p) => html`<li>${p.photos[0] ? html`<img class="thumb" src="${fileUrl('/api/app/market/photo/' + p.photos[0])}" alt="">` : html`<span class="thumb"></span>`}<div><b>${p.title}</b><small>${p.category}, ${money(p.price)}${p.note ? '. ' + p.note : ''}</small></div>${p.overLimit && tag('Сверх лимита тарифа', 'red')}${p.hidden ? tag('Снят с продажи') : tag(...(PST[p.status] || [p.status]))}${p.status === 'published' && html`<button class="btn small" data-hide="${p.id}" data-on="${p.hidden ? '' : '1'}">${p.hidden ? 'Вернуть' : 'Снять'}</button>`}</li>`;
   function render() {
     const open = orders.filter(isOpen), done = orders.filter((o) => !isOpen(o));
     const t = (k, label, n) => html`<button class="chip ${tab === k ? 'on' : ''}" data-tab="${k}" aria-pressed="${tab === k}">${label} ${n}</button>`;

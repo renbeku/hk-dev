@@ -3,6 +3,7 @@ import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import { registerGuards, APP_COOKIE } from './guards.js';
+import { registerClinicAudit } from './clinic.js';
 import { sha256 } from './crypto.js';
 import { HttpError } from './lib.js';
 import panelAuth from './routes/panel-auth.js';
@@ -37,6 +38,8 @@ import { opsAlertsTick, opsAuditTick, heartbeat, bootReport } from './ops-push.j
 import market from './routes/market.js';
 import reviews from './routes/reviews.js';
 import workplaces from './routes/workplaces.js';
+import clinicRoutes from './routes/clinic.js';
+import panelClinics from './routes/panel-clinics.js';
 import ownerNotes from './routes/owner-notes.js';
 import ownerMail from './routes/owner-mail.js';
 import { purgeExpired } from './purge.js';
@@ -47,7 +50,9 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   // forceCloseConnections: при остановке закрываем и «вечные» соединения (поток консоли сервера). Иначе остановка
   // ждёт их до тайм-аута systemd, процесс убивают, и после обновления приходит ложное «Сбой: сервер падал».
   // Панель консоли переподключается сама и дочитывает вывод.
-  const app = Fastify({ logger, trustProxy: cfg.trustProxy, bodyLimit: 256 * 1024, forceCloseConnections: true });
+  const app = Fastify({ logger, trustProxy: cfg.trustProxy, bodyLimit: 256 * 1024, forceCloseConnections: true,
+    // Кабинет сотрудников ходит через /clinic/api/: его cookie привязана к этому адресу и не смешивается с сеансом приложения.
+    rewriteUrl: (req) => (/^\/clinic\/api\/(app|public)\//.test(req.url) ? req.url.slice('/clinic'.length) : req.url) });
   app.decorate('cfg', cfg);
   app.decorate('db', db);
 
@@ -56,6 +61,7 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   await app.register(rateLimit, { max: 300, timeWindow: '1 minute' });
   registerMetrics(app);
   registerGuards(app);
+  registerClinicAudit(app);
 
   // Отключение платформы закрывает приложение и публичные страницы (кроме настроек и фонов, чтобы показать сообщение).
   // Режим обслуживания закрывает приложение, но не панель владельца и не проверку состояния.
@@ -149,6 +155,8 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   await app.register(market, { prefix: '/api' });
   await app.register(reviews, { prefix: '/api' });
   await app.register(workplaces, { prefix: '/api' });
+  await app.register(clinicRoutes, { prefix: '/api/app/clinic' });
+  await app.register(panelClinics, { prefix: '/api/panel/clinics' });
   await app.register(ownerNotes, { prefix: '/api/panel' });
   await app.register(ownerMail, { prefix: '/api/panel' });
 

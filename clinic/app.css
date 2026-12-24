@@ -31,7 +31,7 @@ ul{list-style:none}
 .round{width:42px;height:42px;flex:none;border-radius:50%;border:1px solid rgba(255,255,255,.22);display:inline-flex;align-items:center;justify-content:center}
 .round:hover{background:rgba(255,255,255,.08)}
 .tag{display:inline-block;border:1px solid rgba(255,255,255,.3);border-radius:14px;padding:3px 11px;font-size:13px;white-space:nowrap}
-.tag.blue{color:var(--accent);border-color:var(--accent)}.tag.green{color:var(--green);border-color:var(--green)}.tag.red{color:#ff5e5a;border-color:var(--red)}
+.tag.blue{color:var(--accent);border-color:var(--accent)}.tag.green{color:var(--green);border-color:var(--green)}.tag.yellow{color:#FFD60A;border-color:#FFD60A}.tag.red{color:#ff5e5a;border-color:var(--red)}
 .chips{display:flex;gap:8px;margin-bottom:16px}.chip{min-height:36px;padding:0 16px;border-radius:18px;border:1px solid rgba(255,255,255,.2)}.chip.on{border-color:var(--accent);color:var(--accent)}
 .cnt{font-style:normal;background:var(--btn-red);border-radius:10px;min-width:20px;padding:0 6px;font-size:12px;line-height:20px;text-align:center;font-weight:600}
 
@@ -127,6 +127,18 @@ dl{display:grid;grid-template-columns:130px 1fr;gap:8px 14px;margin-bottom:12px}
 /* Вход */
 .login{height:100%;display:flex;align-items:center;justify-content:center;overflow-y:auto}.login .card{width:380px;padding:30px;text-align:center}.login .card>img:first-child{width:76px;border-radius:18px}.login h1{font-size:23px;margin:14px 0 4px}.login form>p{margin-bottom:14px}.login label{text-align:left}.login .btn{width:100%;margin-bottom:10px}.captcha{display:block;margin:0 auto 12px;border-radius:10px}
 
+.login .card.wide{width:min(560px,94vw)}.login .btn{width:100%;margin-top:10px}.link{color:var(--accent);margin-top:14px;font-size:14px}.link:hover{text-decoration:underline}.mono{font-family:ui-monospace,Consolas,Menlo,monospace}
+.qr{display:flex;gap:16px;text-align:left;margin:16px 0}.qr img{width:150px;height:150px;border-radius:12px;flex:none}.qr p{margin:4px 0 8px}code{font:600 14px/1.5 ui-monospace,Consolas,Menlo,monospace;user-select:all}
+.codes{display:grid;grid-template-columns:1fr 1fr;gap:6px 20px;text-align:center;border:1px solid rgba(255,255,255,.2);border-radius:16px;padding:14px;margin:14px 0}
+.check{display:flex;align-items:flex-start;gap:10px;text-align:left;font-size:14px;color:inherit}.check input[type=checkbox]{width:18px;height:18px;flex:none;margin:1px 0 0;padding:0;accent-color:var(--accent)}
+
+/* Сотрудники и устройства */
+.perms{border:0;display:grid;grid-template-columns:1fr 1fr;gap:0 16px;margin-top:8px}.perms legend{color:var(--muted);font-size:13px;margin-bottom:8px}
+.split{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.split h2{margin:0}.head select{width:260px;margin:0}
+.devs{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:16px}.dev{display:flex;flex-direction:column}.dev header,.dev footer{display:flex;justify-content:space-between;align-items:center;gap:10px}.dev header{margin-bottom:12px}.dev header b{overflow-wrap:anywhere}.dev dl{grid-template-columns:100px 1fr;font-size:14px;gap:5px 12px}.dev footer{margin-top:auto;justify-content:flex-start}
+.who .round{margin-left:auto;width:36px;height:36px}.who>div{flex:1}.who b,.who small{white-space:normal;overflow-wrap:anywhere}
+#idn .login{height:auto;display:block}#idn .card{width:auto;padding:0;background:none;text-align:left}#idn .card::before{display:none}
+
 @media (max-width:1120px){.tiles{grid-template-columns:1fr 1fr}.page-hours .cols,.page-settings .cols{grid-template-columns:1fr}.chats{grid-template-columns:270px 1fr}}
 .print-only{display:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -137,3 +149,4 @@ dl{display:grid;grid-template-columns:130px 1fr;gap:8px 14px;margin-bottom:12px}
   dialog,.dlg,.dlg-body{position:static;display:block;width:auto;max-height:none;overflow:visible;background:#fff;border:0;color:#000}
   .print-only{display:block;margin-bottom:12px}.list th,.list td{color:#000;border-color:#999}
 }
+.form>.btn{margin-top:14px}

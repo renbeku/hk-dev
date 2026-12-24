@@ -3,7 +3,7 @@ import { $, addDays, confirmDialog, dayLong, dayShort, dialog, draw, empty, get,
 
 const ST = { free: 'Свободно', closed: 'Закрыто', past: '', full: 'Лимит дня', later: 'Ещё не открыто' };
 
-export default async function (el, { arg, alive }) {
+export default async function (el, { arg, can, alive }) {
   draw(el, loading);
   const s = await get('/app/schedule'); setTz(s.tz);
   let from = monday(arg || s.today), data = null, turn = 0;
@@ -17,8 +17,8 @@ export default async function (el, { arg, alive }) {
     const x = d.slots.find((y) => y.t === t);
     if (!x) return html`<td></td>`;
     if (x.status === 'booked') return html`<td><button class="slot booked" data-at="${x.at}"><b>${x.appt.patient}</b><small>${x.appt.service || 'Приём'}</small></button></td>`;
-    const can = x.status === 'free' || x.status === 'closed';
-    return html`<td><button class="slot ${x.status}" data-at="${x.at}" ${can ? '' : 'disabled'} aria-label="${t}, ${ST[x.status] || 'Прошло'}">${ST[x.status]}</button></td>`;
+    const open = can('schedule.edit') && (x.status === 'free' || x.status === 'closed');
+    return html`<td><button class="slot ${x.status}" data-at="${x.at}" ${open ? '' : 'disabled'} aria-label="${t}, ${ST[x.status] || 'Прошло'}">${ST[x.status]}</button></td>`;
   }
   function render() {
     const times = [...new Set(data.days.flatMap((d) => d.slots.map((x) => x.t)))].sort();
@@ -28,7 +28,7 @@ export default async function (el, { arg, alive }) {
       <div class="tools"><button class="round" data-nav="-7" aria-label="Прошлая неделя">${icon('left')}</button><button class="btn" data-nav="0">Сегодня</button><button class="round" data-nav="7" aria-label="Следующая неделя">${icon('right')}</button></div></header>
       <div class="card grid-wrap">${times.length ? html`<table class="grid"><thead><tr><th></th>${data.days.map((d) => html`<th class="${d.day === s.today ? 'today' : ''}"><button data-day="${d.day}"><span>${weekday(d.day)}</span><b>${dayShort(d.day)}</b><small>${d.off ? 'Выходной' : d.special ? 'Особые часы' : ''}</small></button></th>`)}</tr></thead>
       <tbody>${times.map((t) => html`<tr><th>${t}</th>${data.days.map((d) => cell(d, t))}</tr>`)}</tbody></table>` : empty('На этой неделе приёма нет. Часы работы задаются в разделе «График»')}</div>
-      <p class="muted small">Нажмите на свободное окно, чтобы закрыть его для записи. Нажмите на день, чтобы напечатать список или сделать выходной.</p>`);
+      <p class="muted small">${can('schedule.edit') ? 'Нажмите на свободное окно, чтобы закрыть его для записи. Нажмите на день, чтобы напечатать список или сделать выходной.' : 'Нажмите на день, чтобы напечатать список.'}</p>`);
     const w = $('.grid-wrap', el); if (w) w.scrollTop = scroll;
   }
 
@@ -39,12 +39,12 @@ export default async function (el, { arg, alive }) {
     }
     const past = +new Date(x.at) < Date.now();
     dialog('Запись на приём', html`<dl><dt>Пациент</dt><dd>${x.appt.patient}</dd><dt>Когда</dt><dd class="cap">${dayLong(day)}, ${x.t}</dd><dt>Длительность</dt><dd>${x.appt.minutes} мин</dd><dt>Услуга</dt><dd>${x.appt.service || 'Приём'}</dd></dl>
-      <div class="actions"><button type="button" class="btn" data-k="close">Закрыть</button>${!past && html`<button type="button" class="btn danger" data-k="cancel">Отменить запись</button>`}</div>`,
+      <div class="actions"><button type="button" class="btn" data-k="close">Закрыть</button>${!past && can('appts.manage') && html`<button type="button" class="btn danger" data-k="cancel">Отменить запись</button>`}</div>`,
     { onClick: () => confirmDialog('Отменить запись?', `${x.appt.patient}, ${dayShort(day)}, ${x.t}. Пациент получит уведомление. Вернуть запись сможет только он сам.`, 'Отменить запись',
       async () => { await post(`/app/appointments/${x.appt.id}/cancel`); toast('Запись отменена'); await load(); }) });
   }
   function openDay(d) {
-    const list = d.slots.filter((x) => x.status === 'booked'), past = d.day < s.today;
+    const list = d.slots.filter((x) => x.status === 'booked'), past = d.day < s.today || !can('schedule.edit');
     dialog(dayLong(d.day), html`<div id="print"><h2 class="print-only">${dayLong(d.day)}</h2>${list.length ? html`<table class="list"><thead><tr><th>Время</th><th>Пациент</th><th>Услуга</th></tr></thead><tbody>${list.map((x) => html`<tr><td>${x.t}</td><td>${x.appt.patient}</td><td>${x.appt.service || 'Приём'}</td></tr>`)}</tbody></table>` : empty(d.off ? 'Выходной' : 'Записей нет')}</div>
       ${!past && html`<fieldset class="hours"><legend>Часы в этот день</legend><label>С${timeField(d.special?.ranges?.[0]?.[0] || '09:00', 'Начало', 'a')}</label><label>До${timeField(d.special?.ranges?.at(-1)?.[1] || '18:00', 'Конец', 'b')}</label><button type="button" class="btn" data-k="hours">Задать часы</button></fieldset>`}
       <div class="actions">${list.length > 0 && html`<button type="button" class="btn" data-k="print">${icon('print')}Печать</button>`}${!past && d.special && html`<button type="button" class="btn" data-k="reset">Как обычно</button>`}${!past && !d.off && html`<button type="button" class="btn primary" data-k="off">Сделать выходным</button>`}</div>`,

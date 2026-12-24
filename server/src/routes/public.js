@@ -80,6 +80,7 @@ export default async function (app) {
          LEFT JOIN cur ON cur.user_id = p.user_id
          LEFT JOIN plan_features pf ON pf.plan_id = coalesce(cur.plan_id, 'free') AND pf.feature_key = 'capsule.priority'
          LEFT JOIN account_feature_overrides o ON o.user_id = p.user_id AND o.feature_key = 'capsule.priority' AND (o.until IS NULL OR o.until > now())
+        WHERE NOT EXISTS (SELECT 1 FROM clinics hc WHERE hc.user_id = u.id AND hc.status <> 'active')
         ORDER BY priority DESC, p.created_at DESC LIMIT 100`, [off])).rows;
   });
 
@@ -164,7 +165,6 @@ export default async function (app) {
   }
 
   // Регистрация: пациент — сразу входит; врач и медцентр — заявка на проверку (status 'pending'), войти можно после одобрения.
-  const anyName = { type: 'string', minLength: 2, maxLength: 120, pattern: '^[^<>{}\\[\\]\\\\]+$' };
   const text = (n) => ({ type: 'string', maxLength: n });
   const plain = (n) => ({ type: 'string', maxLength: n, pattern: '^[^<>{}\\[\\]\\\\]*$' });   // без символов разметки
   // Логин — он же ник (адрес страницы врача или медцентра /p/ник), поэтому занят, если есть такой логин или такой ник страницы.
@@ -188,12 +188,12 @@ export default async function (app) {
       login: loginSchema, password: pwSchema, last: nameSchema, first: nameSchema, mid: { anyOf: [nameSchema, { type: 'string', maxLength: 0 }] },
       birth: { type: 'string', format: 'date' }, sex: { enum: ['Женский', 'Мужской'] }, city: { ...plain(80), minLength: 1 },   // как в форме смены данных: без символов разметки
       // Почта обязательна для всех ролей. Телефона у пациентов и врачей нет: всё общение внутри платформы.
-      // У медцентра phone — номер для связи на его странице (profiles.public_phone), а не данные аккаунта.
       email: { type: 'string', format: 'email', maxLength: 120 }, phone: { anyOf: [phoneSchema, { type: 'string', maxLength: 0 }] },
-      specialty: plain(80), experience: { type: 'integer', minimum: 0, maximum: 70 }, license: plain(80), about: text(1000),
-      clinicName: anyName, address: plain(200), contact: plain(80), ...captchaFields } } },
+      specialty: plain(80), experience: { type: 'integer', minimum: 0, maximum: 70 }, license: plain(80), about: text(1000), ...captchaFields } } },
   }, async (req, reply) => {
-    const b = { ...req.body, login: req.body.login.toLowerCase() }, role = b.role || 'patient', pro = role !== 'patient';
+    const b = { ...req.body, login: req.body.login.toLowerCase() }, role = b.role || 'patient', pro = role === 'doctor';
+    // Медцентр создаёт HealKap в панели, раздел «Медцентры»: владелец получает одноразовый ключ (routes/panel-clinics.js).
+    if (role === 'clinic') throw new HttpError(403, 'clinic_by_healkap');
     // Тот же переключатель панели «Регистрация в приложении», что и для входа по телефону: выключен — новых аккаунтов нет.
     const am = (await db.query("SELECT value FROM platform_settings WHERE key = 'auth_methods'")).rows[0]?.value;
     if (am && am.phoneRegistration === false) throw new HttpError(403, 'registration_disabled');
@@ -202,13 +202,12 @@ export default async function (app) {
       need(b.last && b.first && b.birth && b.sex);
       const bd = new Date(b.birth + 'T00:00:00Z'), lim = new Date(); lim.setUTCFullYear(lim.getUTCFullYear() - 14);
       if (isNaN(bd) || bd > lim || bd.getUTCFullYear() < 1900) throw new HttpError(400, 'bad_birth');
-    } else if (role === 'doctor') {
+    } else {
       need(b.last && b.first && b.specialty?.trim() && b.birth, 'bad_request');
       // Врач регистрируется только с 18 лет.
       const bd = new Date(b.birth + 'T00:00:00Z'), lim = new Date(); lim.setUTCFullYear(lim.getUTCFullYear() - 18);
       if (isNaN(bd) || bd > lim || bd.getUTCFullYear() < 1900) throw new HttpError(400, 'bad_birth_doctor');
     }
-    else need(b.clinicName?.trim() && b.address?.trim(), 'bad_request');
     await checkCaptcha(b);
     const em = b.email.trim().toLowerCase(), eh = hmac(cfg.hmacKey, 'email:' + em);
     const pwHash = await hashPassword(b.password);
@@ -217,20 +216,17 @@ export default async function (app) {
       if (RESERVED.has(b.login)) throw new HttpError(400, 'login_reserved');
       if (await loginBusy(q, b.login)) throw new HttpError(409, 'login_taken');
       if ((await q.query('SELECT 1 FROM users WHERE email_hash = $1', [eh])).rows[0]) throw new HttpError(409, 'email_taken');
-      const name = role === 'clinic' ? b.clinicName.trim() : [b.last, b.first, b.mid].filter(Boolean).join(' ');
+      const name = [b.last, b.first, b.mid].filter(Boolean).join(' ');
       const r = (await q.query(
         `INSERT INTO users(role, status, display_name, login, pw_hash, birth, sex, city, email_hash, email_enc, email_mask, email_owner_enc)
          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING ${ME_COLS}`,
-        [role, pro ? 'pending' : 'active', name, b.login, pwHash, role !== 'clinic' ? b.birth : null, role === 'patient' ? b.sex : null, b.city.trim(),
+        [role, pro ? 'pending' : 'active', name, b.login, pwHash, b.birth, role === 'patient' ? b.sex : null, b.city.trim(),
           eh, encrypt(em, cfg.encPublicKey, 'users.email'), maskEmail(em), sealServer(em, cfg.hmacKey, 'users.email')])).rows[0];
       if (pro) {
         // «О себе» из анкеты сразу становится описанием в профиле; лицензия только для модератора.
-        // Телефон медцентра сразу становится номером для связи на его странице (видна после одобрения).
-        const pub = role === 'clinic' && b.phone ? b.phone : '';
-        await q.query('INSERT INTO profiles(user_id, kind, specialty, experience_years, address, nick, bio, public_phone) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
-          [r.id, role, role === 'doctor' ? b.specialty.trim() : '', role === 'doctor' && Number.isInteger(b.experience) ? b.experience : null, role === 'clinic' ? b.address.trim() : '', nickAllowed(b.login) ? b.login : null, (b.about || '').trim(), pub]);
-        const data = { name, city: b.city.trim(), ...(pub ? { phone: pub } : {}), email: em, ...(role === 'doctor' ? { birth: b.birth } : {}), license: (b.license || '').trim(), about: (b.about || '').trim(),
-          ...(role === 'doctor' ? { specialty: b.specialty.trim(), experience: b.experience ?? null } : { address: b.address.trim(), contact: (b.contact || '').trim() }) };
+        await q.query('INSERT INTO profiles(user_id, kind, specialty, experience_years, nick, bio) VALUES($1,$2,$3,$4,$5,$6)',
+          [r.id, role, b.specialty.trim(), Number.isInteger(b.experience) ? b.experience : null, nickAllowed(b.login) ? b.login : null, (b.about || '').trim()]);
+        const data = { name, city: b.city.trim(), email: em, birth: b.birth, license: (b.license || '').trim(), about: (b.about || '').trim(), specialty: b.specialty.trim(), experience: b.experience ?? null };
         await q.query('INSERT INTO registration_requests(user_id, role, data) VALUES($1,$2,$3)', [r.id, role, JSON.stringify(data)]);
       }
       await audit(q, { req, actor: r.id, action: 'app.register', targetType: 'user', targetId: r.id, after: { login: b.login, method: 'login', role, pending: pro } });
@@ -269,6 +265,8 @@ export default async function (app) {
       throw new HttpError(401, 'bad_credentials');
     }
     await statusGate(u);
+    // Владелец медцентра мог выключить общий вход: сотрудники входят под своими учётными записями.
+    if (u.role === 'clinic' && (await db.query('SELECT 1 FROM clinics WHERE user_id = $1 AND NOT shared_login', [u.id])).rowCount) throw new HttpError(403, 'clinic_staff_login');
     // Включена двухфакторная защита — сеанса пока нет: нужен код из приложения аутентификатора (счётчик неудач не сбрасываем).
     const t2 = await secondStep(u.id, 'login'); if (t2) return t2;
     await db.query('UPDATE users SET login_failures = 0, login_locked_until = NULL WHERE id = $1', [u.id]); ipFails.delete(k);
