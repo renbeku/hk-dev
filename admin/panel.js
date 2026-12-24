@@ -654,6 +654,8 @@ async function render() {
   }
   if (state.me.cooldownUntil) main.append(h('div', { class: 'banner' }, `После смены ключей глобальные изменения закрыты до ${fmt(state.me.cooldownUntil)}.`));
   try { await PAGES[state.page](main); } catch (e) { main.append(h('div', { class: 'banner red' }, e.message)); }
+  // Чипы внутри страницы: выбранный всегда виден, даже если он за правым краем.
+  main.querySelectorAll('.tabsub:not(.pages)').forEach((b) => { const on = b.querySelector('.on'); if (on && b.scrollWidth > b.clientWidth) b.scrollLeft = on.offsetLeft - b.offsetLeft - (b.clientWidth - on.offsetWidth) / 2; });
 }
 const reload = () => render();
 
@@ -1678,26 +1680,31 @@ async function pgModeration(el) {
   } else if (state.sub === 'complaints') {
     const rows = await api('GET', '/complaints?status=open');
     el.append(note('Показаны только материалы, которые пользователь сам передал на проверку.'));
-    el.append(h('div', { class: 'card list' }, rows.map((c) => h('div', {}, h('div', { class: 'row sp' }, h('b', {}, { review: 'Отзыв', profile: 'Профиль', message: 'Сообщение', content: 'Публикация', product: 'Товар маркетплейса', user: 'Пользователь' }[c.target_type] || c.target_type), h('span', { class: 'badge ' + (c.severity === 'serious' ? 'red' : '') }, c.severity === 'serious' ? 'Серьёзная' : 'Обычная')), h('p', {}, c.text), c.submitted_materials.map((m) => h('pre', { class: 'card' }, m.content)),
+    if (rows.length) el.append(h('div', { class: 'card list' }, rows.map((c) => h('div', {}, h('div', { class: 'row sp' }, h('b', {}, { review: 'Отзыв', profile: 'Профиль', message: 'Сообщение', content: 'Публикация', product: 'Товар маркетплейса', user: 'Пользователь' }[c.target_type] || c.target_type), h('span', { class: 'badge ' + (c.severity === 'serious' ? 'red' : '') }, c.severity === 'serious' ? 'Серьёзная' : 'Обычная')), h('p', {}, c.text), c.submitted_materials.map((m) => h('pre', { class: 'card' }, m.content)),
       h('div', { class: 'row' }, h('button', { class: 'btn sm primary', onclick: async () => { const r = await askReason('Решение по жалобе', ''); if (r) act(() => api('POST', `/complaints/${c.id}/${owner ? 'decide' : 'resolve'}`, { resolution: r })).then(reload); } }, 'Решить'), !owner ? h('button', { class: 'btn sm', onclick: () => act(() => api('POST', `/complaints/${c.id}/escalate`, {}), 'Передано владельцу').then(reload) }, 'Передать владельцу') : null)))));
-    if (!rows.length) el.append(h('p', { class: 'muted' }, 'Открытых жалоб нет'));
+    else el.append(h('p', { class: 'muted' }, 'Открытых жалоб нет'));
   } else if (state.sub === 'profiles') {
     const rows = await api('GET', '/profiles?verify_status=requested');
     el.append(note('Отметка «Проверено HealKap» не зависит от тарифа.'));
-    el.append(h('div', { class: 'card list' }, rows.map((p) => h('div', {}, h('div', { class: 'row sp' }, h('b', {}, p.display_name), h('span', { class: 'badge gold' }, p.kind === 'doctor' ? 'Врач' : 'Клиника')),
-      h('div', { class: 'row', style: 'margin-top:6px' }, h('button', { class: 'btn sm', onclick: async () => { const n = await askReason('Рекомендация', p.display_name); if (n) act(() => api('POST', `/profiles/${p.user_id}/recommend`, { note: n }), 'Рекомендация сохранена').then(reload); } }, 'Рекомендовать'),
-        owner ? h('button', { class: 'btn sm primary', onclick: async () => { const r = await askReason('Поставить отметку «Проверено HealKap»', p.display_name); if (r) act(() => api('POST', `/profiles/${p.user_id}/verify`, { confirm: true, reason: r }), 'Отметка поставлена').then(reload); } }, 'Проверено') : null)))));
-    if (!rows.length) el.append(h('p', { class: 'muted' }, 'Заявок нет'));
+    // Строка профиля: слева имя целиком и под ним роль с отметкой, справа кнопка одной ширины. Длинное ФИО кнопку не сдвигает.
+    const mark = (p) => async () => { const r = await askReason('Поставить отметку «Проверено HealKap»', p.display_name); if (r) act(() => api('POST', `/profiles/${p.user_id}/verify`, { confirm: true, reason: r }), 'Отметка поставлена').then(reload); };
+    const unmark = (p) => async () => { const r = await askReason('Снять отметку', p.display_name, { danger: true }); if (r) act(() => api('POST', `/profiles/${p.user_id}/unverify`, { confirm: true, reason: r }), 'Отметка снята').then(reload); };
+    const who = (p) => h('div', { class: 'acc-t' }, h('b', {}, p.display_name || 'Без имени'), h('div', { class: 'acc-tags' }, h('span', { class: 'muted' }, p.kind === 'doctor' ? 'Врач' : 'Медцентр'), p.verified ? h('span', { class: 'badge green' }, 'Проверено') : null));
+    if (rows.length) el.append(h('div', { class: 'card list acc-list md-list' }, rows.map((p) => h('div', {}, who(p),
+      h('div', { class: owner ? 'row two' : 'row', style: 'margin-top:10px' }, h('button', { class: 'btn sm', onclick: async () => { const n = await askReason('Рекомендация', p.display_name); if (n) act(() => api('POST', `/profiles/${p.user_id}/recommend`, { note: n }), 'Рекомендация сохранена').then(reload); } }, 'Рекомендовать'),
+        owner ? h('button', { class: 'btn sm primary', onclick: mark(p) }, 'Проверено') : null)))));
+    else el.append(h('p', { class: 'muted' }, 'Заявок нет'));
     if (owner) {
       const all = await api('GET', '/profiles');
-      el.append(h('div', { class: 'card' }, h('h2', {}, 'Все профили'), h('div', { class: 'list' }, all.map((p) => h('div', { class: 'row sp' }, h('span', {}, p.display_name, ' ', p.verified ? h('span', { class: 'badge green' }, 'Проверено') : null), p.verified ? h('button', { class: 'btn sm', onclick: async () => { const r = await askReason('Снять отметку', p.display_name, { danger: true }); if (r) act(() => api('POST', `/profiles/${p.user_id}/unverify`, { confirm: true, reason: r }), 'Отметка снята').then(reload); } }, 'Снять') : h('button', { class: 'btn sm primary', onclick: async () => { const r = await askReason('Поставить отметку «Проверено HealKap»', p.display_name); if (r) act(() => api('POST', `/profiles/${p.user_id}/verify`, { confirm: true, reason: r }), 'Отметка поставлена').then(reload); } }, 'Проверено'))))));
+      if (all.length) el.append(h('div', { class: 'card' }, h('h2', {}, 'Все профили'), h('div', { class: 'list acc-list md-list' }, all.map((p) => h('div', { class: 'acc-row' }, who(p),
+        p.verified ? h('button', { class: 'btn sm', onclick: unmark(p) }, 'Снять') : h('button', { class: 'btn sm primary', onclick: mark(p) }, 'Проверено'))))));
     }
   } else if (state.sub === 'deletion') {
     const rows = await api('GET', '/deletion-requests');
     el.append(note('Здесь ведётся учёт запросов по закону. Сами данные из панели не удаляются.'));
-    el.append(h('div', { class: 'card list' }, rows.map((d) => h('div', {}, h('div', { class: 'row sp' }, h('b', {}, d.display_name || d.user_id.slice(0, 8)), h('span', { class: 'badge ' + (d.overdue ? 'red' : '') }, d.status)), h('div', { class: 'muted' }, `Получен ${fmt(d.received_at)} · срок до ${fmt(d.due_at)}`),
+    if (rows.length) el.append(h('div', { class: 'card list' }, rows.map((d) => h('div', {}, h('div', { class: 'row sp' }, h('b', {}, d.display_name || d.user_id.slice(0, 8)), h('span', { class: 'badge ' + (d.overdue ? 'red' : '') }, d.status)), h('div', { class: 'muted' }, `Получен ${fmt(d.received_at)} · срок до ${fmt(d.due_at)}`),
       h('div', { class: 'row', style: 'margin-top:6px' }, { received: ['verifying', 'rejected'], verifying: ['approved', 'rejected'], approved: ['executed'] }[d.status]?.map((s) => h('button', { class: 'btn sm', onclick: async () => { const n = await askReason('Статус: ' + s, ''); if (n) act(() => api('POST', `/deletion-requests/${d.id}/transition`, { status: s, note: n }), 'Статус записан').then(reload); } }, s)))))));
-    if (!rows.length) el.append(h('p', { class: 'muted' }, 'Запросов нет'));
+    else el.append(h('p', { class: 'muted' }, 'Запросов нет'));
   }
 }
 
