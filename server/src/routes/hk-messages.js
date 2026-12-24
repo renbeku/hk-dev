@@ -39,6 +39,21 @@ export function sniff(buf, name = '') {
 const cleanName = (n) => String(n || 'file').replace(/[\u0000-\u001f\u007f<>:"/\\|?*]/g, '').trim().slice(0, 120) || 'file';
 const INLINE = new Set(['image', 'video', 'audio']);
 
+/**
+ * Вложения, которые загрузили в панели, но не отправили, стираются через 7 дней.
+ * Занятые не трогаем: они либо в публикации (hk_post_media), либо на странице HealKap (аватарка и фото в platform_settings).
+ */
+export async function purgeUnusedHkMedia(db) {
+  const r = (await db.query(`WITH gone AS (
+      DELETE FROM hk_media m WHERE m.created_at < now() - interval '7 days'
+        AND NOT EXISTS (SELECT 1 FROM hk_post_media pm WHERE pm.media_id = m.id)
+        AND NOT EXISTS (SELECT 1 FROM platform_settings s WHERE position(m.id::text IN s.value::text) > 0)
+      RETURNING m.size)
+    SELECT count(*)::int AS n, coalesce(sum(size), 0)::bigint AS bytes FROM gone`)).rows[0];
+  if (r.n) await audit(db, { action: 'hk.media_purge_auto', targetType: 'hk_media', after: { count: r.n, bytes: Number(r.bytes) }, reason: 'Не использованы 7 дней после загрузки' });
+  return r.n;
+}
+
 export default async function (app) {
   const { db, cfg } = app;
   const owner = (o = {}) => app.panel({ owner: true, ...o });
