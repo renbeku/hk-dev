@@ -12,7 +12,7 @@ const ru = {
     `\n\nЗа сутки до приёма пришлём напоминание. Отменить${a.clinic ? '' : ' или перенести'} запись можно в приложении (Записи).` }),
   where: (d) => `Устройство: ${d.device || 'устройство'}\nIP: ${d.ip}\nВремя: ${whenLong(new Date(), undefined, 'ru')}`,
   newDevice: (d) => ({ subject: 'вход с нового устройства', text: `В ваш аккаунт вошли с нового устройства.\n\n${ru.where(d)}\n\n` +
-    'Если это были вы, ничего делать не нужно.\nЕсли нет, сразу смените пароль в приложении (Настройки → Безопасность) и завершите другие сеансы.' }),
+    'Если это были вы, ничего делать не нужно.\nЕсли нет, сразу смените пароль в приложении (Настройки → Пароль и безопасность) и завершите другие сеансы.' }),
   notYou: 'Если это были не вы, восстановите пароль по почте на странице входа и напишите в поддержку HealKap.',
   pwChanged: (d) => ({ subject: 'пароль изменён', text: `Пароль вашего аккаунта изменён в приложении. Остальные сеансы завершены.\n\n${ru.where(d)}\n\n${ru.notYou}` }),
   pwReset: (d) => ({ subject: 'пароль восстановлен', text: `Пароль вашего аккаунта задан заново по ссылке из письма. Все сеансы завершены, войдите с новым паролем.\n\n${ru.where(d)}\n\n${ru.notYou}` }),
@@ -30,7 +30,7 @@ const en = {
     `\n\nWe will send a reminder the day before. You can cancel${a.clinic ? '' : ' or reschedule'} the appointment in the app (Appointments).` }),
   where: (d) => `Device: ${d.device || 'unknown'}\nIP: ${d.ip}\nTime: ${whenLong(new Date(), undefined, 'en')}`,
   newDevice: (d) => ({ subject: 'sign in from a new device', text: `Someone signed in to your account from a new device.\n\n${en.where(d)}\n\n` +
-    'If this was you, there is nothing to do.\nIf not, change your password in the app right away (Settings → Security) and end the other sessions.' }),
+    'If this was you, there is nothing to do.\nIf not, change your password in the app right away (Settings → Password & security) and end the other sessions.' }),
   notYou: 'If this was not you, recover your password by email on the sign in page and write to HealKap support.',
   pwChanged: (d) => ({ subject: 'password changed', text: `Your account password was changed in the app. All other sessions have been ended.\n\n${en.where(d)}\n\n${en.notYou}` }),
   pwReset: (d) => ({ subject: 'password reset', text: `Your account password was reset using the link from the email. All sessions have been ended, sign in with the new password.\n\n${en.where(d)}\n\n${en.notYou}` }),
@@ -48,7 +48,7 @@ const hy = {
     `\n\nԸնդունելությունից մեկ օր առաջ հիշեցում կուղարկենք։ Գրանցումը կարող եք չեղարկել${a.clinic ? '' : ' կամ տեղափոխել'} հավելվածում (Գրանցումներ)։` }),
   where: (d) => `Սարք՝ ${d.device || 'անհայտ'}\nIP՝ ${d.ip}\nԺամանակը՝ ${whenLong(new Date(), undefined, 'hy')}`,
   newDevice: (d) => ({ subject: 'մուտք նոր սարքից', text: `Ձեր հաշիվ մուտք են գործել նոր սարքից։\n\n${hy.where(d)}\n\n` +
-    'Եթե դա դուք էիք, ոչինչ անել պետք չէ։\nԵթե ոչ, անմիջապես փոխեք գաղտնաբառը հավելվածում (Կարգավորումներ → Անվտանգություն) և ավարտեք մյուս սեանսները։' }),
+    'Եթե դա դուք էիք, ոչինչ անել պետք չէ։\nԵթե ոչ, անմիջապես փոխեք գաղտնաբառը հավելվածում (Կարգավորումներ → Գաղտնաբառ և անվտանգություն) և ավարտեք մյուս սեանսները։' }),
   notYou: 'Եթե դա դուք չէիք, վերականգնեք գաղտնաբառը էլ. փոստով մուտքի էջում և գրեք HealKap-ի աջակցությանը։',
   pwChanged: (d) => ({ subject: 'գաղտնաբառը փոխվել է', text: `Ձեր հաշվի գաղտնաբառը փոխվել է հավելվածում։ Մյուս սեանսներն ավարտված են։\n\n${hy.where(d)}\n\n${hy.notYou}` }),
   pwReset: (d) => ({ subject: 'գաղտնաբառը վերականգնվել է', text: `Ձեր հաշվի գաղտնաբառը նորից սահմանվել է նամակի հղումով։ Բոլոր սեանսներն ավարտված են, մուտք գործեք նոր գաղտնաբառով։\n\n${hy.where(d)}\n\n${hy.notYou}` }),
