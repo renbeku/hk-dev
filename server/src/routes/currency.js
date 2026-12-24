@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { audit, tx, HttpError, validateReason } from '../lib.js';
 import { notify } from '../notify.js';
-import { CURRENCIES, fmtMoney, platformCurrency, roundTo } from '../currency.js';
+import { CURRENCIES, convert, fmtMoney, platformCurrency } from '../currency.js';
 
 const code = { enum: CURRENCIES };
 const rate = { type: 'number', exclusiveMinimum: 0, maximum: 1000000 };
@@ -21,13 +21,13 @@ export default async function (app) {
   /** Что изменится: [{ product | staff, name, seller, before, after }]. Уже переведённое в эту валюту не попадает сюда второй раз. */
   async function changes(q, { to, rates = {}, salaries }) {
     const from = CURRENCIES.filter((c) => c !== to && rates[c]), list = [];
-    const conv = (n, cur, name, unit = 1) => {
-      const v = roundTo(n / unit / rates[cur], to);
+    const conv = (cents, cur, name) => {
+      const v = convert(Math.round(cents), rates[cur], to);
       if (v <= 0 || v > 100000000) throw new HttpError(400, 'bad_rate', { title: name });
-      return Math.round(v * unit * 100) / 100;
+      return v;
     };
     const price = (x, name) => {
-      const p = conv(+x.price, x.currency, name), o = x.old_price ? conv(+x.old_price, x.currency, name) : null;
+      const p = conv(x.price * 100, x.currency, name), o = x.old_price ? conv(x.old_price * 100, x.currency, name) : null;
       return { price: p, old_price: o > p ? o : null, currency: to };
     };
     const pick = (x) => ({ price: +x.price, old_price: x.old_price ? +x.old_price : null, currency: x.currency });
@@ -41,7 +41,7 @@ export default async function (app) {
     if (salaries) {
       const st = (await q.query(`SELECT a.user_id, a.salary_minor, a.salary_currency, u.display_name FROM admin_profiles a JOIN users u ON u.id = a.user_id
         WHERE a.salary_minor > 0 AND a.deleted_at IS NULL AND a.salary_currency = ANY($1) ORDER BY u.display_name, u.id FOR UPDATE OF a`, [from])).rows;
-      for (const s of st) list.push({ staff: s.user_id, name: s.display_name, before: { minor: +s.salary_minor, currency: s.salary_currency }, after: { minor: Math.round(conv(+s.salary_minor, s.salary_currency, s.display_name, 100)), currency: to } });
+      for (const s of st) list.push({ staff: s.user_id, name: s.display_name, before: { minor: +s.salary_minor, currency: s.salary_currency }, after: { minor: Math.round(conv(+s.salary_minor, s.salary_currency, s.display_name) * 100), currency: to } });
     }
     return list;
   }

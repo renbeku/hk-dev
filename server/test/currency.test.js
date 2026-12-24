@@ -3,6 +3,7 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, Client, ENV, Authenticator, cli, tokenFrom } from './helpers.js';
 import { hmac } from '../src/crypto.js';
+import { convert, roundTo } from '../src/currency.js';
 
 let app, db, owner, k1, admin, adminId;
 const U = {}, S = '/api/panel/settings/currency';
@@ -100,4 +101,19 @@ test('смена валюты без курса: прежние суммы ос�
   assert.deepEqual((await admin.get('/api/panel/staff/me')).json.balance, [{ currency: 'AMD', amount: 500000 }, { currency: 'RUB', amount: 60000 }]);
   assert.equal((await owner.post(`/api/panel/staff/${adminId}/entry`, { kind: 'bonus', amountMinor: 550, reason: 'Доли драма' })).json.error, 'bad_amount');
   assert.equal((await preview({ to: 'AMD', rates: { RUB: 0.0000001 } })).error, 'bad_rate');
+});
+
+test('округление: ровно половина всегда идёт вверх', () => {
+  for (const [cents, rate, cur, want] of [[8700, 40, 'USD', 2.18], [8900, 40, 'USD', 2.23], [17400, 80, 'USD', 2.18], [100, 78.5, 'USD', 0.01], [1500000, 78.5, 'USD', 191.08], [218, 0.0026, 'AMD', 838], [250, 1, 'RUB', 3], [249, 1, 'RUB', 2], [100, 0.0000002, 'AMD', 5000000]])
+    assert.equal(convert(cents, rate, cur), want, `${cents} по ${rate}`);
+  // Все цены от 1 до 2000 по ровным курсам, где половина цента встречается часто.
+  for (const rate of [16, 40, 80, 125]) for (let p = 1; p <= 2000; p++) assert.equal(convert(p * 100, rate, 'USD'), Math.floor((p * 200 + rate) / (2 * rate)) / 100, `${p} по ${rate}`);
+  for (const [n, cur, want] of [[2.175, 'USD', 2.18], [1.005, 'USD', 1.01], [8.29, 'EUR', 8.29], [99999999.99, 'USD', 99999999.99], [100000000, 'AMD', 100000000]]) assert.equal(roundTo(n, cur), want, `${n} ${cur}`);
+});
+
+test('87 ₽ по курсу 40: в списке «было и станет» и после перевода одна и та же цена 2,18 $', async () => {
+  const id = await add('Половина цента', 87), b = { to: 'USD', rates: { RUB: 40 } };
+  const p = await preview(b); assert.equal(p.items.find((i) => i.name === 'Половина цента').after, '2,18 $');
+  await owner.stepup(k1); const r = await apply({ ...b, check: p.check }); assert.equal(r.status, 200, JSON.stringify(r.json));
+  const now = (await db.query('SELECT price::float8, currency FROM products WHERE id = $1', [id])).rows[0]; assert.deepEqual(now, { price: 2.18, currency: 'USD' });
 });

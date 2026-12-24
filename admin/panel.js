@@ -2609,7 +2609,7 @@ async function currencyCard() {
   const n = (list, c) => (list.find((x) => x.currency === c) || { n: 0 }).n, last = d.runs.find((r) => !r.reverted_at);
   const other = d.all.filter((c) => c !== d.currency && (n(d.products, c) || n(d.salaries, c)));
   const change = async () => {
-    const to = h('select', {}, d.all.map((c) => h('option', { value: c, selected: c === d.currency }, name(c)))), box = h('div'), sal = h('input', { type: 'checkbox', checked: true });
+    const to = h('select', {}, d.all.map((c) => h('option', { value: c, selected: c === d.currency }, name(c)))), box = h('div'), sal = h('input', { type: 'checkbox' });
     const inp = Object.fromEntries(d.all.map((c) => [c, h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Пусто: оставить в прежней валюте' })]));
     const fill = () => {
       const cs = d.all.filter((c) => c !== to.value && (n(d.products, c) || n(d.salaries, c)));
