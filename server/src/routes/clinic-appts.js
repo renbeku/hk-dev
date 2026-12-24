@@ -5,6 +5,7 @@ import { hmac } from '../crypto.js';
 import { clinicAudit } from '../clinic.js';
 import { ACTIVE, ACTIVE_SQL, apptLog, blocked, secret } from '../clinic-book.js';
 import { notify } from '../notify.js';
+import { closeWaits } from './clinic-waits.js';
 import { AVATAR_URL } from './app-avatar.js';
 import { addDays, localDay, momentOf, validDay } from '../zone.js';
 
@@ -178,6 +179,7 @@ export default async function (app) {
     const a = await apptOf(q, req, id);
     await apptLog(q, cfg, id, { who: req.auth.member.full_name, action: 'create', after: { status: a.status, at: a.starts_at } });
     await clinicAudit(q, { req, action: 'appt.create', target: '№ ' + a.number });
+    await closeWaits(q, { clinic: cid(req), patient: patient.id, doctor: b.doctorId, day: p.day });
     await tell(q, a, 'appt_new', 'Новая запись');
     return { id, number: Number(a.number) };
   }));

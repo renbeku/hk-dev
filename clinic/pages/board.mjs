@@ -123,7 +123,7 @@ export default async function (el, { can, go, arg, alive }) {
   };
   await load();
   if (arg?.appt) run(null, () => openAppt(ctx, arg.appt));
-  if (arg?.patient && data?.doctors.length) start();
+  if (arg?.patient && data?.doctors.length) start(arg.slot);
   const stop = watch(alive, load);
   return () => { stop(); drop(); removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', drop); removeEventListener('keydown', esc); };
 }

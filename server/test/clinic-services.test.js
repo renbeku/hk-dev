@@ -116,3 +116,15 @@ test('прежние услуги со страницы переносятся �
   assert.equal((await list(P)).page.old, 2); assert.equal(good(await P.post(S + '/from-page')).added, 2); bad(await P.post(S + '/from-page'), 409, 'catalog_not_empty');
   assert.equal((await list(P)).items.find((s) => s.name === 'Кровь').price, 500000);
 });
+
+test('загрузка из Excel: известная услуга обновляется, новая добавляется, врачи и свои цены остаются', async () => {
+  const U = S + '/import', was = await of(ecg), row = { category: was.category, subcategory: was.subcategory, name: ' ' + was.name.toUpperCase(), price: 1500000 };
+  const r = good(await O.post(U, { items: [row, { category: 'Файл', name: 'Новая из файла', price: 700000, sale: null, minutes: 45, public: false }] })); assert.deepEqual(r, { added: 1, changed: 1 });
+  const now = await of(ecg); assert.equal(now.price, 1500000); assert.deepEqual([now.prices, now.doctors, now.sale, now.minutes], [was.prices, was.doctors, was.sale, was.minutes]);
+  const n = (await list()).items.find((s) => s.name === 'Новая из файла'); assert.deepEqual([n.price, n.sale, n.minutes, n.public], [700000, null, 45, false]);
+  assert.deepEqual(good(await O.post(U, { items: [{ category: 'Файл', name: 'Новая из файла', price: 700000 }] })), { added: 0, changed: 0 }, 'то же самое ничего не меняет');
+  assert.ok((await db.query('SELECT 1 FROM clinic_service_log WHERE service_id = $1', [ecg])).rowCount > 1);
+  const count = (await list()).items.length, dup = { category: 'Дубль', name: 'Одна', price: 1 };
+  bad(await O.post(U, { items: [dup, dup] }), 400, 'bad_file'); bad(await O.post(U, { items: [dup, { ...dup, name: 'Две', sale: 5 }] }), 400, 'bad_sale'); assert.equal((await list()).items.length, count, 'всё или ничего');
+  bad(await R.post(U, { items: [dup] }), 403);
+});
