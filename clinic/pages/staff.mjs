@@ -1,5 +1,5 @@
 // Сотрудники и наборы прав. Раздел владельца.
-import { $, $$, api, confirmDialog, dialog, draw, empty, get, html, loading, post, putJson, run, tag, toast, when } from '../core.mjs';
+import { $, $$, api, confirmDialog, dialog, draw, empty, get, getBranches, html, loading, post, putJson, run, tag, toast, when } from '../core.mjs';
 import { ADMIN_DEFAULT, PERM, permBoxes, positionOf, readPerms, roleOf } from '../perms.mjs';
 import { afterCut } from '../secure.mjs';
 import { tr } from '../i18n.mjs';
@@ -11,7 +11,7 @@ const day = (d) => d.split('-').reverse().join('.');
 export default async function (el, { alive, go, arg }) {
   draw(el, loading);
   let members = [], roles = [], branches = [];
-  const load = async () => { const [m, r, b] = await Promise.all([get('/app/clinic/members'), get('/app/clinic/roles'), get('/app/clinic/branches')]); if (alive()) { members = m; roles = r; branches = b; render(); } };
+  const load = async () => { const [m, r, b] = await Promise.all([get('/app/clinic/members'), get('/app/clinic/roles'), getBranches()]); if (alive()) { members = m; roles = r; branches = b; render(); } };
   const done = async (text) => { toast(text); await load(); };
   const branchNames = (m) => (m.role === 'owner' || !m.branchIds.length ? tr('Все') : branches.filter((b) => m.branchIds.includes(b.id)).map((b) => b.name).join(', '));
   function render() {

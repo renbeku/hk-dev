@@ -1,7 +1,7 @@
 // Поиск в верхней панели: разделы, пациенты, записи, переписки, врачи, сотрудники, заказы.
 // Данные берутся теми же запросами, что в разделах, поэтому чужого по правам здесь не найти.
 import { $, $$, clock, dayShort, draw, get, html, icon, localDay } from './core.mjs';
-import { tr } from './i18n.mjs';
+import { tr, word } from './i18n.mjs';
 
 const FRESH = 30000, LIMIT = 6;
 const norm = (s) => String(s || '').toLowerCase().replace(/ё/g, '\u0435');   // ё ищется и как е
@@ -19,7 +19,7 @@ export function search(box, { can, go, nav }) {
     data = [
       [tr('Записи'), 'cal', appts.map(({ d, x }) => ({ title: x.appt.patient, sub: `${dayShort(d.day)}, ${clock(x.at)}${x.appt.service ? ', ' + x.appt.service : ''}`, to: ['calendar', d.day] }))],
       [tr('Сообщения'), 'chat', (chats || []).map((c) => ({ title: c.peer.name, sub: c.peer.nick ? '@' + c.peer.nick : '', to: ['chats', c.id] }))],
-      [tr('Врачи'), 'doc', (work?.current || []).map((p) => ({ title: p.name, sub: p.city || '', to: ['doctors'] }))],
+      [tr('Врачи'), 'doc', (work?.current || []).map((p) => ({ title: p.name, sub: word(p.city), to: ['doctors'] }))],
       [tr('Сотрудники'), 'team', (staff || []).map((m) => ({ title: m.name, sub: m.position || '', to: ['staff', m.id] }))],
       [tr('Заказы'), 'bag', (sales?.orders || []).map((o) => ({ title: 'HK ' + o.no, sub: o.peer?.name || '', to: ['orders'] }))],
     ].filter(([, , items]) => items.length && items.some((i) => nav.some((n) => n[0] === i.to[0])));

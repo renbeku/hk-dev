@@ -9,8 +9,14 @@ export const LANG = LANGS[saved] ? saved : LANGS[system] ? system : 'ru';
 export const setLang = (l) => { localStorage.setItem(KEY, l); location.reload(); };
 if (globalThis.document) document.documentElement.lang = LANG;
 
-const dict = new Map();
-if (LANG !== 'ru') { const i = LANG === 'en' ? 1 : 2; for (const row of (await import('./dict.mjs')).default) dict.set(row[0], row[i]); }
+const dict = new Map(), words = new Map();
+if (LANG !== 'ru') {
+  const i = LANG === 'en' ? 1 : 2;
+  for (const row of (await import('./dict.mjs')).default) dict.set(row[0], row[i]);
+  for (const row of (await import('./words-dict.mjs')).default) words.set(row[0], row[i]);
+}
+/** Стандартное слово из данных: специальность, город, «Основной филиал». Своё название остаётся как есть. */
+export const word = (s) => words.get(s) ?? s ?? '';
 
 export const CYR = /[А-Яа-яЁё]/;
 const join = (parts) => parts.reduce((s, p, i) => s + (i ? `{${i}}` : '') + p, '');
