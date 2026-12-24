@@ -12,7 +12,7 @@ export const permsOf = (m) => (m.role === 'owner' ? [...CLINIC_PERMISSIONS] : m.
 
 // Адрес → [право, действие для журнала]. Право null: любой сотрудник; 'owner': только владелец.
 const ROUTES = new Map(Object.entries({
-  'GET /app/me': [null],
+  'GET /app/me': [null], 'POST /app/me/lang': ['owner'],
   'GET /app/me/page': [null], 'GET /app/me/profile-change': [null], 'GET /app/me/entitlements': [null],
   'GET /app/user-avatar/:id': [null], 'GET /app/profile-media/:id': [null], 'GET /app/directory': [null],
   'GET /app/schedule': [null], 'GET /app/doctors/:id/slots': [null], 'GET /app/workplaces': [null],
