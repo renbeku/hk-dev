@@ -40,6 +40,7 @@ const docDate = (s) => { const d = new Date(s), t = new Date(); if (isNaN(d)) re
 /* Документы шифруются на телефоне ключом аккаунта (e2ee.js): на сервере только шифротекст, имя и тип там не видны.
    Открытые файлы расшифровываются в память (blob:) по мере надобности: сначала миниатюры фото, остальное — при открытии. */
 const DOCURL = new Map();   // id -> blob: URL расшифрованного документа
+const DOCBLOB = new Map();  // id -> сам расшифрованный файл: запрос к blob: запрещён правилами сайта (CSP connect-src)
 const docOf = (d) => {
   if (d.enc) {
     const u = DOCURL.get(d.id), m = d.meta, mime = m ? m.mime || '' : '';
@@ -50,19 +51,27 @@ const docOf = (d) => {
 };
 const docSync = () => { if (window.cabSync) window.cabSync(); if (window.attDocsSync) window.attDocsSync(); };
 const e2ee = async () => { try { return window.HKE2EE ? await window.HKE2EE.init() : 'unsupported'; } catch (_) { return 'error'; } };
-/* Расшифровать документ и вернуть blob: URL (для просмотра, скачивания и отправки в переписку). */
+/* Расшифровать документ и вернуть blob: URL (для просмотра и скачивания). */
 window.myDocURL = async (d) => {
-  if (!d.lazy) return d.url;
+  if (!d.lazy && (d.url || !d.enc)) return d.url;
   if (d.locked) throw Object.assign(new Error('locked'), { code: 'e2ee_restore' });
   let u = DOCURL.get(d.id);
   if (!u) {
     const r = await fetch('/api/app/me/documents/' + d.id, { credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } });
     if (!r.ok) throw new Error('http_' + r.status);
-    u = URL.createObjectURL(await window.HKE2EE.openDoc(d.enc, await r.arrayBuffer()));
-    DOCURL.set(d.id, u);
+    const b = await window.HKE2EE.openDoc(d.enc, await r.arrayBuffer());
+    u = URL.createObjectURL(b);
+    DOCBLOB.set(d.id, b); DOCURL.set(d.id, u);
   }
   d.url = u; if (String(d.mime).startsWith('image/')) d.src = u; d.lazy = false;
   return u;
+};
+/* Файл документа для отправки в переписку. */
+window.myDocBlob = async (d) => {
+  if (d.enc) { await window.myDocURL(d); return DOCBLOB.get(d.id); }
+  const r = await fetch(d.url, { credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } });
+  if (!r.ok) throw new Error('http_' + r.status);
+  return r.blob();
 };
 let thumbsRun = false, migRun = false;
 const migDone = new Set();

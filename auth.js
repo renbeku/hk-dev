@@ -30,11 +30,10 @@
     const key = '@' + me.login, old = accts()[key] || {}, w = String(me.name || '').trim().split(/\s+/);
     return { ...old, ...extra, role: me.role || old.role || 'patient', phone: key, last: w[0] || '', first: w[1] || '', mid: w.slice(2).join(' '), birth: me.birth || old.birth || '', sex: me.sex || old.sex || '', country: 'Армения', city: me.city || old.city || '', emailOk: true, server: true, uid: me.id || old.uid || null, photo: me.photo || null, phoneMask: me.phoneMask || null, emailMask: me.emailMask || null };
   };
-  // Своё фото — на сервер (только для входа через сервер). Возвращает адрес фото или null.
-  window.hkUploadAvatar = async dataUrl => {
-    const a = accts()[LS.get('hk_session')]; if (!a || !a.server) return null;
+  // Своё фото — на сервер (только для входа через сервер). blob — файл фото: запрос к адресу data: запрещён правилами сайта (CSP connect-src). Возвращает 'pending' (ушло на проверку), адрес фото или null.
+  window.hkUploadAvatar = async blob => {
+    const a = accts()[LS.get('hk_session')]; if (!blob || !a || !a.server) return null;
     try {
-      const blob = await (await fetch(dataUrl)).blob();
       const r = await fetch('/api/app/me/avatar', { method: 'POST', credentials: 'same-origin', headers: { 'x-hk-csrf': '1', 'content-type': 'application/octet-stream' }, body: blob });
       if (!r.ok) return null; const j = await r.json(); return j.pending ? 'pending' : j.url;
     } catch (_) { return null; }
@@ -627,21 +626,21 @@
     if (reg && reg.getNotifications) (await reg.getNotifications()).forEach(n => n.close());
   };
   // «Недавние» фото при отправке в чат (messenger.js) этого аккаунта. Базы ещё нет: не создаём её.
-  const clearGallery = s => new Promise(ok => {
+  const clearGallery = mine => new Promise(ok => {
     const r = indexedDB.open('hk-gallery');
     r.onupgradeneeded = () => r.transaction.abort(); r.onerror = ok;
     r.onsuccess = () => {
       const t = r.result.transaction('items', 'readwrite'), c = t.objectStore('items').openCursor();
-      c.onsuccess = () => { const x = c.result; if (x) { if (x.value.acct === s) x.delete(); x.continue(); } };
+      c.onsuccess = () => { const x = c.result; if (x) { if (mine.includes(x.value.acct)) x.delete(); x.continue(); } };
       t.oncomplete = t.onerror = t.onabort = ok;
     };
   });
   async function endSession(note, jobs = []) {
     if (leaving) return; cover();
-    const s = LS.get('hk_session');
+    const s = LS.get('hk_session'), mine = [s, '#' + (window.HK_UID || uidOf(s))];   // фото лежат под номером аккаунта, прежние под ником
     if (s) { const all = LS.get('hk_accts', {}); delete all[s]; LS.set('hk_accts', all); }
     try { ['hk_session', 'hk_fid', 'hk_lock', 'hk_lock_try', 'hk_lang_sent'].forEach(k => localStorage.removeItem(k)); if (note) sessionStorage.setItem('hk_bye', note); } catch (_) {}
-    await Promise.race([Promise.allSettled([...jobs, window.hkPushGone && window.hkPushGone(), clearShown(), s && clearGallery(s)]), new Promise(r => setTimeout(r, 1500))]);
+    await Promise.race([Promise.allSettled([...jobs, window.hkPushGone && window.hkPushGone(), clearShown(), s && clearGallery(mine)]), new Promise(r => setTimeout(r, 1500))]);
     restart();
   }
   // Сеанс закрыт на сервере (выход со всех устройств, блокировка, удаление): push этого телефона тоже отвязываем.

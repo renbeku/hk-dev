@@ -151,7 +151,7 @@ window.hkDesktop?.onOpen(openNotice);
 // ---- Вход ----
 function start(user) {
   me = user; seen = null; locked = false; active = Date.now();
-  localStorage.setItem('hk_session', whoKey(me));   // по этому имени e2ee.js хранит ключи переписки
+  localStorage.setItem('hk_session', whoKey(me));   // по этому имени e2ee.js видит, что вошли; ключи лежат под номером аккаунта
   // Язык писем медцентру: какой выбрал владелец (или кто вошёл с общим паролем).
   if (!me.member || me.member.role === 'owner') post('/app/me/lang', { lang: LANG }).catch(() => {});
   shell(); go('home'); poll();
