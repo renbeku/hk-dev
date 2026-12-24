@@ -10,7 +10,7 @@
   const ICO = {
     profile_approved: ['ok', 'M5 12.5l4.5 4.5L19 7.5'], diploma_approved: ['ok', 'M5 12.5l4.5 4.5L19 7.5'], diploma_rejected: ['bad', 'M7 7l10 10M17 7L7 17'], registration_approved: ['ok', 'M5 12.5l4.5 4.5L19 7.5'], verified: ['ok', 'M5 12.5l4.5 4.5L19 7.5'], account_unblocked: ['ok', 'M5 12.5l4.5 4.5L19 7.5'],
     profile_rejected: ['bad', 'M7 7l10 10M17 7L7 17'], registration_rejected: ['bad', 'M7 7l10 10M17 7L7 17'], account_blocked: ['bad', 'M7 7l10 10M17 7L7 17'], comment_hidden: ['bad', 'M7 7l10 10M17 7L7 17'], unverified: ['bad', 'M7 7l10 10M17 7L7 17'],
-    appt_new: ['blue', 'M5 7.5h14v11.5H5zM5 11h14M9 4.5v4M15 4.5v4'], appt_moved: ['blue', 'M5 7.5h14v11.5H5zM5 11h14M9 4.5v4M15 4.5v4'], appt_cancelled: ['bad', 'M5 7.5h14v11.5H5zM5 11h14M9 4.5v4M15 4.5v4'],
+    appt_new: ['blue', 'M5 7.5h14v11.5H5zM5 11h14M9 4.5v4M15 4.5v4'], appt_moved: ['blue', 'M5 7.5h14v11.5H5zM5 11h14M9 4.5v4M15 4.5v4'], appt_free: ['blue', 'M5 7.5h14v11.5H5zM5 11h14M9 4.5v4M15 4.5v4'], appt_cancelled: ['bad', 'M5 7.5h14v11.5H5zM5 11h14M9 4.5v4M15 4.5v4'],
     plan_changed: ['gold', 'M12 4l2.4 5 5.6.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.6-.8z'],
     comment_reply: ['blue', 'M5 6h14v9H10l-4 3.5V15H5z'],
     product_approved: ['ok', 'M5 12.5l4.5 4.5L19 7.5'], product_rejected: ['bad', 'M7 7l10 10M17 7L7 17'], product_blocked: ['bad', 'M7 7l10 10M17 7L7 17'],

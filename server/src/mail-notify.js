@@ -42,7 +42,7 @@ export async function mailAddress(app, to, { subject, text }) {
 export const mailLater = (app, userId, m) => { if (mailEnabled(app.cfg)) setImmediate(() => mailUser(app, userId, m)); };
 
 // Уведомления приложения, которые дублируются письмом: записи, отзывы, решения модерации, безопасность.
-const MAIL_KINDS = new Set(['appt_new', 'appt_cancelled', 'appt_moved', 'review_new', 'review_published', 'review_rejected',
+const MAIL_KINDS = new Set(['appt_new', 'appt_cancelled', 'appt_moved', 'appt_free', 'review_new', 'review_published', 'review_rejected',
   'registration_approved', 'registration_rejected', 'twofa_reset', 'account_unblocked', 'verified', 'diploma_approved', 'diploma_rejected',
   'workplace_invite', 'workplace_request', 'order_new', 'order_cancelled']);
 export const mailForKind = (kind) => MAIL_KINDS.has(kind);

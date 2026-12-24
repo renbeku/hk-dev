@@ -47,32 +47,15 @@ export function patientBody(f, all = false) {
   return Object.fromEntries(Object.entries(v).filter(([k, x]) => x || (all && k !== 'nick')));
 }
 
-/** Новая запись. at: { doctorId, day, time }, patient: уже выбранный пациент. */
-export function newAppt(ctx, br, start, patient = null) {
+/** Выбор пациента в окне: поиск по базе или новый пациент. Место в окне: #who. fresh: можно ли заводить нового. */
+export function patientPicker(d, patient = null, fresh = true) {
   let who = patient, turn = 0, wait = 0;
-  const d = dialog(tr('Новая запись'), html`${ctx.branches.length > 1 && html`<p class="muted">Филиал: ${br.name}</p>`}<div id="who"></div>${slotFields(ctx, br, { minutes: 30, ...start })}
-    <label>Статус<select name="status">${options(['new', 'pending', 'confirmed'].map((id) => ({ id, name: ST[id] })), 'new')}</select></label>
-    <div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn primary" data-k="save">Записать</button></div>`, {
-    onClick: (b, close) => {
-      const k = b.dataset.k;
-      if (k === 'pick') { who = found.find((p) => p.id === b.dataset.id); return pick(); }
-      if (k === 'fresh') { who = { fresh: true, name: $('[name=q]', d).value }; return pick(); }
-      if (k === 'again') { who = null; return pick(); }
-      run(b, async () => {
-        const f = $('form', d);
-        if (!who) { toast(tr('Сначала выберите пациента')); $('[name=q]', d).focus(); return; }
-        if (!f.reportValidity()) return;
-        const body = { ...slotBody(ctx, f, br), status: f.elements.status.value, ...(who.fresh ? { patient: patientBody(f) } : { patientId: who.id }) };
-        await post('/app/clinic/appts', body); close(); toast(tr('Пациент записан')); await ctx.done(f.elements.day.value);
-      });
-    }, onClose: () => { $('#dlg').onchange = null; } });
-  d.onchange = (e) => onService(ctx, $('form', d), br, e.target);
   let found = [];
   function pick() {
     const el = $('#who', d);
     if (who?.fresh) return draw(el, html`<fieldset class="fold"><div class="split"><b>Новый пациент</b><button type="button" class="link" data-k="again">Выбрать из базы</button></div>${patientFields({ name: /\d/.test(who.name) ? '' : who.name, phone: /^[+\d][\d\s()-]+$/.test(who.name) ? who.name : '' })}</fieldset>`);
     if (who) return draw(el, html`<div class="split picked"><div><b>${who.name}</b><small class="muted">${[who.phone, who.nick && '@' + who.nick].filter(Boolean).join(', ')}</small></div><button type="button" class="link" data-k="again">Другой пациент</button></div>`);
-    draw(el, html`<label>Пациент<input name="q" type="search" maxlength="80" autocomplete="off" placeholder="ФИО, телефон или имя в HealKap"></label><div class="hits" id="hits"></div><button type="button" class="link" data-k="fresh">Новый пациент</button>`);
+    draw(el, html`<label>Пациент<input name="q" type="search" maxlength="80" autocomplete="off" placeholder="ФИО, телефон или имя в HealKap"></label><div class="hits" id="hits"></div>${fresh && html`<button type="button" class="link" data-k="fresh">Новый пациент</button>`}`);
     const q = $('[name=q]', el); q.focus();
     q.oninput = () => { clearTimeout(wait); wait = setTimeout(async () => {
       const my = ++turn, s = q.value.trim(), list = s.length < 2 ? [] : await get('/app/clinic/patients?q=' + encodeURIComponent(s)).catch(() => []);
@@ -81,6 +64,37 @@ export function newAppt(ctx, br, start, patient = null) {
     }, 250); };
   }
   pick();
+  const body = (f) => (who.fresh ? { patient: patientBody(f) } : { patientId: who.id });
+  return {
+    body,
+    /** Номер пациента: нового сначала добавляем в базу. */
+    id: async (f) => { if (who.fresh) who = { ...(await post('/app/clinic/patients', patientBody(f))), name: f.elements.name.value.trim() }; return who.id; },
+    ready: () => { if (who) return true; toast(tr('Сначала выберите пациента')); $('[name=q]', d).focus(); return false; },
+    /** true, если нажата кнопка выбора пациента. */
+    click: (b) => {
+      const k = b.dataset.k; if (!['pick', 'fresh', 'again'].includes(k)) return false;
+      who = k === 'pick' ? found.find((p) => p.id === b.dataset.id) : k === 'fresh' ? { fresh: true, name: $('[name=q]', d).value } : null;
+      pick(); return true;
+    } };
+}
+
+/** Новая запись. at: { doctorId, day, time }, patient: уже выбранный пациент. */
+export function newAppt(ctx, br, start, patient = null) {
+  const d = dialog(tr('Новая запись'), html`${ctx.branches.length > 1 && html`<p class="muted">Филиал: ${br.name}</p>`}<div id="who"></div>${slotFields(ctx, br, { minutes: 30, ...start })}
+    <label>Статус<select name="status">${options(['new', 'pending', 'confirmed'].map((id) => ({ id, name: ST[id] })), 'new')}</select></label>
+    <div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn primary" data-k="save">Записать</button></div>`, {
+    onClick: (b, close) => {
+      if (who.click(b)) return;
+      run(b, async () => {
+        const f = $('form', d);
+        if (!who.ready() || !f.reportValidity()) return;
+        const body = { ...slotBody(ctx, f, br), status: f.elements.status.value, ...who.body(f) };
+        await post('/app/clinic/appts', body); close(); toast(tr('Пациент записан')); await ctx.done(f.elements.day.value);
+      });
+    }, onClose: () => { $('#dlg').onchange = null; } });
+  d.onchange = (e) => onService(ctx, $('form', d), br, e.target);
+  const who = patientPicker(d, patient), f = $('form', d);
+  if (start.service) { onService(ctx, f, br, f.elements.service); if (start.minutes) f.elements.minutes.value = start.minutes; }
 }
 
 /** Причина обязательна для отмены и переноса. */
