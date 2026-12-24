@@ -257,7 +257,7 @@
   btns.forEach(b => b.addEventListener('click', open));
   // Раздел, к которому относится уведомление: один список для колокольчика и push. Возвращает false, если раздела нет.
   // «profile» (новый отзыв) — своя страница врача или медцентра, где отзыв виден.
-  const CAB_OF = { personal: 'personal', schedule: 'schedule', appointments: 'appointments', myproducts: 'myproducts', myposts: 'myposts', sales: 'sales', orders: 'orders', mypage: 'mypage', diplomas: 'diplomas', profile: 'mypage' };
+  const CAB_OF = { personal: 'personal', schedule: 'schedule', appointments: 'appointments', myproducts: 'myproducts', myposts: 'myposts', sales: 'sales', orders: 'orders', mypage: 'mypage', diplomas: 'diplomas', subscription: 'subscription', profile: 'mypage' };
   function go(to) {
     if (to === 'feed' && window.show) { window.show('feed'); return true; }
     if (to === 'profile' && !['doctor', 'clinic'].includes(window.HK_ROLE)) return false;

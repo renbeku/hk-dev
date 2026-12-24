@@ -222,6 +222,7 @@
         <h4 class="tg-h set-h">Аккаунт</h4>
         <div class="set-group glass">
           <button class="set-row" data-action="cab" data-cab="personal"><span class="set-ico"><svg><use href="#i-idcard"/></svg></span><b>Изменить данные</b><svg class="row-chev"><use href="#i-chev"/></svg></button>
+          <button class="set-row pro-only" data-action="cab" data-cab="subscription"><span class="set-ico"><svg viewBox="0 0 24 24"><path d="M12 4l2.4 5 5.6.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.6-.8z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg></span><b>Подписка</b><small id="cntSub"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row" data-set="security"><span class="set-ico"><svg><use href="#i-lock"/></svg></span><b>Пароль и безопасность</b><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row" id="lockRow" type="button"><span class="set-ico"><svg><use href="#i-lock"/></svg></span><b>Закрыть экран</b><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row" data-e2ee-info><span class="set-ico"><svg><use href="#i-shield"/></svg></span><b>Шифрование переписки</b><svg class="row-chev"><use href="#i-chev"/></svg></button>
@@ -324,6 +325,17 @@
           <span class="top-actions"><button class="icon-btn glass notif-btn" aria-label="Уведомления"><svg><use href="#i-bell"/></svg><i class="notif-badge" hidden></i></button><button class="icon-btn glass" id="ptAdd" aria-label="Написать пост"><svg><use href="#i-plus"/></svg></button></span>
         </header>
         <div id="ptBody"></div>
+      </div>
+    </section>
+
+    <section class="screen cab" id="screen-subscription" data-screen="subscription">
+      <div class="scroll">
+        <header class="topbar">
+          <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
+          <h1 class="set-title">Подписка</h1>
+          <span class="top-actions"><button class="icon-btn glass notif-btn" aria-label="Уведомления"><svg><use href="#i-bell"/></svg><i class="notif-badge" hidden></i></button></span>
+        </header>
+        <div id="sbBody"></div>
       </div>
     </section>
 
@@ -633,6 +645,7 @@
 <script src="notifs.js"></script>
 <script src="seller.js"></script>
 <script src="posts.js"></script>
+<script src="subs.js"></script>
 <script src="legal.js"></script>
 <script src="auth.js"></script>
 <script src="liquid.js"></script>
