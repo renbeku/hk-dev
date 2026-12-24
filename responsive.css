@@ -2326,6 +2326,14 @@ html:not(.can-post) .post-only{display:none!important}
 .pt-none{text-align:center;padding:40PX 22PX}
 .pt-none b{display:block;font-size:17PX;line-height:22PX}
 .pt-none small{display:block;margin-top:6PX;font-size:14PX;line-height:20PX;color:rgba(255,255,255,.8)}
+/* Ошибки из анализа дизайна (24.12.2026) */
+/* шапка переписки плотная: сообщения уходят под неё и раньше читались сквозь имя собеседника */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6) .chat-head.glass{background:#0b0b0c!important}
+/* «Мои записи»: статус своей строкой под врачом, длинная фамилия и специальность его не задевают */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6) .appt .review-head{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:0.5rem}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6) .appt .review-head b{overflow-wrap:break-word}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6) .appt .review-head small{white-space:normal}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6) .appt .appt-st{grid-column:2;justify-self:start;margin:0}
 /* Строки дипломов растут по тексту: длинное название и причина отказа не наезжают на соседний блок */
 html:not(#_x1):not(#_x2) :is(#screen-diplomas,#screen-education) .row.frost{height:auto;min-height:72PX;padding-top:12PX;padding-bottom:12PX}
 html:not(#_x1):not(#_x2) .dipl-row .row-text :is(b,small){white-space:normal;overflow:visible;overflow-wrap:anywhere;-webkit-line-clamp:none}

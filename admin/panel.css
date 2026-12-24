@@ -1438,3 +1438,8 @@ html:not(#_x1):not(#_x2) .card .row.sp > .row h2 { white-space:normal; }
 html:not(#_x1):not(#_x2) .acc-t b { white-space:normal; overflow:visible; overflow-wrap:anywhere; }
 html:not(#_x1):not(#_x2) .card .row.sp > div:first-child { min-width:0; }
 html:not(#_x1):not(#_x2):is(:lang(hy), :lang(en)) .card .row.sp > div:first-child h2 { white-space:normal; }
+/* Автор поста: фото из API панели, без фото первая буква имени */
+span.fp-ava { display:grid; place-items:center; overflow:hidden; background:rgba(255,255,255,.1); font-weight:600; }
+.fp-ava .avimg { width:100%; height:100%; object-fit:cover; display:block; }
+/* Телефон: заголовок в две строки вместо многоточия (fitTitle видит настоящую ширину слова только у обычного блока) */
+@media (max-width:440px) { html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6) header.top h1 { display:block; white-space:normal; text-overflow:clip; } }

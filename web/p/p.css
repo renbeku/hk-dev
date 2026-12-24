@@ -90,3 +90,8 @@ html:not(#_i1):not(#_i2),html:not(#_i1):not(#_i2) body{background:var(--ios-bg)!
 /* Встроенные style="" на этой странице запрещены её CSP (style-src 'self'), поэтому — классы */
 .p-defs{position:absolute}
 .hf{fill:var(--hf,none)}
+
+/* Карточка врача на странице медцентра: длинная специальность переносится и не уходит за край */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6) .cdoc .who{flex:1 1 0;min-width:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6) .cdoc .who small{white-space:normal;overflow-wrap:anywhere}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6) .cdoc .who b{overflow-wrap:anywhere}
