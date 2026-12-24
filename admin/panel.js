@@ -1413,13 +1413,13 @@ const REC_ST = { new: ['Новая', 'gold'], pending: ['Ожидает подт
 const REC_OPEN = ['new', 'pending', 'confirmed', 'arrived', 'started'];
 async function pgRecords(el) {
   const f = { chip: '', q: '' }, out = h('div');
-  const CH = [['', 'Все'], ['online', 'Онлайн'], ['offline', 'Офлайн'], ['cancelled', 'Отменённые'], ['done', 'Завершённые']];
+  const CH = [['', 'Все'], ['online', 'Онлайн'], ['offline', 'Очно'], ['cancelled', 'Отменённые'], ['done', 'Завершённые']];
   const load = async () => {
     const qs = new URLSearchParams(); if (f.q) qs.set('q', f.q); if (['online', 'offline'].includes(f.chip)) qs.set('kind', f.chip); else if (f.chip) qs.set('status', f.chip);
     const rows = await api('GET', '/records?' + qs);
     out.replaceChildren(rows.length ? h('div', { class: 'cards' }, rows.map((r) => h('div', { class: 'card rec' },
       h('div', { class: 'row sp' }, h('span', { class: 'rc-text' }, h('b', {}, r.doctor_name), h('small', {}, r.specialty || 'Врач')), pill(fmt(r.starts_at))),
-      h('div', { class: 'row sp', style: 'margin-top:8px' }, h('span', { class: 'rc-text' }, h('b', {}, r.patient_name), h('small', {}, `Пациент · ${r.kind === 'online' ? 'онлайн' : 'офлайн'}${Number(r.price_minor) ? ' · ' + money(r.price_minor) : ''}`), r.clinic_name ? h('small', {}, 'Медцентр: ' + r.clinic_name) : null), pill(REC_ST[r.status][0], REC_ST[r.status][1])),
+      h('div', { class: 'row sp', style: 'margin-top:8px' }, h('span', { class: 'rc-text' }, h('b', {}, r.patient_name), h('small', {}, `Пациент · ${r.kind === 'online' ? 'онлайн' : 'очно'}${Number(r.price_minor) ? ' · ' + money(r.price_minor) : ''}`), r.clinic_name ? h('small', {}, 'Медцентр: ' + r.clinic_name) : null), pill(REC_ST[r.status][0], REC_ST[r.status][1])),
       REC_OPEN.includes(r.status) ? h('div', { class: 'row ' + (r.clinic_name ? '' : 'two') },
         r.clinic_name ? null : h('button', { class: 'btn', onclick: async () => { const t = h('input', { type: 'datetime-local' }); const v = await formModal('Перенести запись', [field('Новое время', t)], 'Далее', () => { if (!t.value) throw new Error('Укажите время'); return new Date(t.value).toISOString(); }); if (!v) return; const reason = await askReason('Перенос записи', ''); if (reason) act(() => api('POST', `/records/${r.id}/reschedule`, { startsAt: v, reason }), 'Запись перенесена').then(load); } }, 'Изменить'),
         h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Отмена записи', 'Запись будет отменена. Пациенту и врачу уйдёт уведомление.', { danger: true, okLabel: 'Отменить запись' }); if (reason) act(() => api('POST', `/records/${r.id}/cancel`, { reason }), 'Запись отменена').then(load); } }, 'Отменить')) : null))) : h('p', { class: 'muted' }, 'Записей нет'));
@@ -1429,7 +1429,7 @@ async function pgRecords(el) {
   const bar = chips(CH, f.chip, (k) => { f.chip = k; bar.querySelectorAll('.chip').forEach((c, i) => c.classList.toggle('on', CH[i][0] === k)); load(); }); el.append(bar, out);
   el.append(h('button', { class: 'btn block', onclick: async () => {
     const pick = (role, label) => { const q = h('input', { type: 'search', placeholder: label + ': поиск' }), sel = h('select', {}); const fill = async () => { const r = await api('GET', `/records/participants?role=${role}&q=${encodeURIComponent(q.value)}`); sel.replaceChildren(...r.map((x) => h('option', { value: x.id }, x.display_name))); }; q.addEventListener('input', fill); fill(); return { q, sel }; };
-    const d = pick('doctor', 'Врач'), p = pick('patient', 'Пациент'), when = h('input', { type: 'datetime-local' }), kind = h('select', {}, [['online', 'Онлайн'], ['offline', 'Офлайн']].map(([v, t]) => h('option', { value: v }, t))), svc = h('input', { type: 'text', maxlength: 120, placeholder: 'Услуга' }), price = h('input', { type: 'number', min: 0, step: '0.01', placeholder: 'Цена' });
+    const d = pick('doctor', 'Врач'), p = pick('patient', 'Пациент'), when = h('input', { type: 'datetime-local' }), kind = h('select', {}, [['online', 'Онлайн'], ['offline', 'Очно']].map(([v, t]) => h('option', { value: v }, t))), svc = h('input', { type: 'text', maxlength: 120, placeholder: 'Услуга' }), price = h('input', { type: 'number', min: 0, step: '0.01', placeholder: 'Цена' });
     const v = await formModal('Создать запись', [field('Врач', h('div', {}, d.q, d.sel)), field('Пациент', h('div', {}, p.q, p.sel)), field('Время', when), field('Тип', kind), field('Услуга', svc), field('Цена', price)], 'Далее', () => { if (!d.sel.value || !p.sel.value || !when.value) throw new Error('Заполните врача, пациента и время'); return { doctorId: d.sel.value, patientId: p.sel.value, startsAt: new Date(when.value).toISOString(), kind: kind.value, service: svc.value.trim(), priceMinor: Math.round(Number(price.value || 0) * 100) }; });
     if (!v) return; const reason = await askReason('Создание записи', ''); if (reason) act(() => api('POST', '/records', { ...v, reason }), 'Запись создана').then(load);
   } }, '+ Создать запись'));
@@ -1460,7 +1460,7 @@ async function pgTariffs(el) {
   let chip = '';
   const out = h('div');
   const data = await api('GET', '/tariffs');
-  const KIND = { online: 'Онлайн', offline: 'Офлайн', other: 'Другое' };
+  const KIND = { online: 'Онлайн', offline: 'Очно', other: 'Другое' };
   const draw = () => {
     out.replaceChildren();
     const ts = data.tariffs.filter((t) => chip !== 'active' || t.active), ps = data.promos.filter((p) => chip !== 'active' || p.active);
@@ -1523,7 +1523,7 @@ async function pgStats(el) {
     out.replaceChildren(
       h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Общая выручка (завершённые приёмы)'), h('div', { class: 'big' }, money(s.revenueMinor))),
       h('div', { class: 'grid' },
-        h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Количество консультаций'), h('div', { class: 'big' }, s.consultations), h('div', { class: 'row sp' }, h('span', { class: 'accent' }, 'Онлайн'), h('b', {}, s.online)), h('div', { class: 'row sp' }, h('span', { class: 'accent' }, 'Офлайн'), h('b', {}, s.offline))),
+        h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Количество консультаций'), h('div', { class: 'big' }, s.consultations), h('div', { class: 'row sp' }, h('span', { class: 'accent' }, 'Онлайн'), h('b', {}, s.online)), h('div', { class: 'row sp' }, h('span', { class: 'accent' }, 'Очно'), h('b', {}, s.offline))),
         h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Активные пользователи'), [['doctor', 'Врачи'], ['patient', 'Пациенты'], ['clinic', 'Медцентры']].map(([k, t]) => h('div', { class: 'row sp', style: 'flex-wrap:nowrap' }, h('span', { style: 'min-width:0' }, t), h('b', {}, s.users[k] || 0)))),
         h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Средний чек'), h('div', { class: 'big sum' }, money(s.avgCheckMinor)))),
       h('div', { class: 'card' }, h('h2', {}, 'Популярные специальности'), s.popular.length ? s.popular.map((x) => h('div', { class: 'barrow' }, h('span', {}, x.name), h('span', { class: 'bar' }, h('i', { style: `width:${Math.max(6, (x.n / max) * 100)}%` })), h('b', {}, x.n))) : h('p', { class: 'muted' }, 'Данных пока нет')),
