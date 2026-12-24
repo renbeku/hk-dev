@@ -203,6 +203,7 @@
           <button class="set-row pro-only" data-action="cab" data-cab="mypage"><span class="set-ico"><svg><use href="#i-user"/></svg></span><b>Моя страница</b><small id="cntPage"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row pro-only" data-action="cab" data-cab="schedule"><span class="set-ico"><svg><use href="#i-clock"/></svg></span><b>Мой график</b><small id="cntSched"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row pro-only" data-action="cab" data-cab="diplomas"><span class="set-ico"><svg><use href="#i-docs"/></svg></span><b>Дипломы и сертификаты</b><small id="cntDipl"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
+          <button class="set-row pro-only" data-action="cab" data-cab="myposts"><span class="set-ico"><svg><use href="#i-comment"/></svg></span><b>Мои посты</b><small id="cntPosts"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row pro-only" data-action="cab" data-cab="myproducts"><span class="set-ico"><svg><use href="#i-grid"/></svg></span><b>Мои товары</b><small id="cntMyProd"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row pro-only" data-action="cab" data-cab="sales"><span class="set-ico"><svg><use href="#i-truck"/></svg></span><b>Заказы покупателей</b><small id="cntSales"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
         </div>
@@ -310,6 +311,17 @@
           <button class="icon-btn glass" id="mpAdd" aria-label="Добавить товар"><svg><use href="#i-plus"/></svg></button>
         </header>
         <div id="mpBody"></div>
+      </div>
+    </section>
+
+    <section class="screen cab" id="screen-myposts" data-screen="myposts">
+      <div class="scroll">
+        <header class="topbar">
+          <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
+          <h1 class="set-title">Мои посты</h1>
+          <button class="icon-btn glass" id="ptAdd" aria-label="Написать пост"><svg><use href="#i-plus"/></svg></button>
+        </header>
+        <div id="ptBody"></div>
       </div>
     </section>
 
@@ -613,6 +625,7 @@
 <script src="schedule.js"></script>
 <script src="notifs.js"></script>
 <script src="seller.js"></script>
+<script src="posts.js"></script>
 <script src="legal.js"></script>
 <script src="auth.js"></script>
 <script src="liquid.js"></script>

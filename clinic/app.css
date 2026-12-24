@@ -114,6 +114,7 @@ table.list{width:100%;border-collapse:collapse}.list th,.list td{text-align:left
 /* Страница и заказы */
 .svc,.svc-head{display:grid;grid-template-columns:2fr 2fr 120px 42px;gap:10px;margin-bottom:8px}.svc-head{grid-template-columns:1fr auto 42px;align-items:center}.svc input,.svc-head input{margin:0!important}
 .svc-group{padding-bottom:12px;margin-bottom:14px;border-bottom:1px solid var(--line)}
+.shots{display:flex;flex-wrap:wrap;gap:10px}.shots img{width:84px;height:84px;object-fit:cover;border-radius:12px;display:block}.shot{position:relative}.shot .round{position:absolute;top:4px;right:4px;width:28px;height:28px;padding:5px;background:var(--card)}.shots .file{align-self:center;display:inline-flex}.post-text+.shots{margin-top:2px}.order footer>.muted{flex:1}.post-text{white-space:pre-wrap;overflow-wrap:anywhere}
 .orders{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:16px}.order{display:flex;flex-direction:column;gap:10px}
 .order header,.order footer,.order li{display:flex;justify-content:space-between;align-items:center;gap:10px}.order header small{display:block}.order footer{margin-top:auto}.order footer b{flex:1;font-size:18px}.order p{overflow-wrap:anywhere}
 .score{text-align:center}.score b{display:block;font-size:52px;line-height:1.2}.bars div{display:flex;gap:12px;align-items:center}.bars progress{flex:1;height:6px;-webkit-appearance:none}.bars progress::-webkit-progress-bar{background:rgb(var(--ink)/.12);border-radius:3px}.bars progress::-webkit-progress-value{background:rgb(var(--ink));border-radius:3px}

@@ -649,28 +649,42 @@
 
   /* Посты HealKap «В ленту»: идут первыми в ленте, в том же оформлении, что и официальные посты. */
   // Лента за всё время: первые 20 постов сразу, дальше — порциями, когда человек долистал до конца.
+  // Шапка поста врача или медцентра. Лента может прийти раньше справочника, тогда фото и галочка дорисуются после него (hkAuthorHeads).
+  const postAuthors = {};
+  function authorHead(a) {
+    postAuthors[a.id] = a;
+    const doc = DOCS.find(x => x.uid === a.id), name = esc(a.name || '');
+    return `<span class="ava">${doc ? avaHTML(doc) : a.avatar ? `<img src="${esc(a.avatar)}" alt="">` : `<span class="ini">${esc((a.name || '?').replace(/^Dr /, '').slice(0, 1))}</span>`}</span><span class="who"><b data-no-i18n>${name}${doc ? ' ' + badgeOf(doc) : ''}</b><small>${a.role === 'clinic' ? 'Медцентр' : 'Врач'}</small></span>`;
+  }
+  window.hkAuthorHeads = () => document.querySelectorAll('[data-post-by]').forEach(el => { const a = postAuthors[el.dataset.postBy]; if (a) el.innerHTML = authorHead(a); });
   function hkPostHTML(p) {
       const media = (p.media || []).filter(m => m.kind === 'image' || m.kind === 'video');
       const files = (p.media || []).filter(m => m.kind !== 'image' && m.kind !== 'video');
-      const slide = m => m.kind === 'image' ? `<img src="/api/app/hk/media/${m.id}" alt="Фото HealKap" loading="lazy">`
+      const slide = m => m.kind === 'image' ? `<img src="/api/app/hk/media/${m.id}" alt="Фото" loading="lazy">`
         : `<span class="hk-vbox reel"><video src="/api/app/hk/media/${m.id}#t=0.1" muted playsinline webkit-playsinline preload="metadata" loop></video>${REEL_BTNS}</span>`;
-      const head = `<span class="ava brand"><img src="${HK_AVA}" alt="HealKap"></span><span class="who"><b>HealKap ${badgeOf(null)}</b><small class="blue">Официальный аккаунт</small></span>`;
+      // Автор: HealKap либо врач или медцентр; нажатие открывает его страницу.
+      const a = p.author, name = a ? esc(a.name || '') : 'HealKap';
+      const go = a ? `data-post-by="${a.id}"` : 'data-action="hk-page"';
+      const head = a ? authorHead(a)
+        : `<span class="ava brand"><img src="${HK_AVA}" alt="HealKap"></span><span class="who"><b>HealKap ${badgeOf(null)}</b><small class="blue">Официальный аккаунт</small></span>`;
       const d = new Date(p.created_at);
       return `<article class="post glass hk-post" data-hk-post="${p.id}">
-        ${media.length ? `<div class="media"><div class="slides">${media.map(slide).join('')}</div><div class="media-head" data-action="hk-page">${head}</div></div>
+        ${media.length ? `<div class="media"><div class="slides">${media.map(slide).join('')}</div><div class="media-head" ${go}>${head}</div></div>
         <div class="dots">${media.length > 1 ? media.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('') : ''}</div>`
-        : `<div class="media hk-text"><div class="hk-text-body">${esc(p.body || '')}</div><div class="media-head" data-action="hk-page">${head}</div></div><div class="dots"></div>`}
+        : `<div class="media hk-text"><div class="hk-text-body">${esc(p.body || '')}</div><div class="media-head" ${go}>${head}</div></div><div class="dots"></div>`}
         <div class="post-bar">
           <button class="like hk-like${p.liked ? ' liked' : ''}" data-hk-like="${p.id}" data-likes="${p.likes - (p.liked ? 1 : 0)}" aria-label="Нравится">${icon('heart')}<span>${(p.likes || 0).toLocaleString('en-US')}</span></button>
           <button data-hk-comments="${p.id}" aria-label="Комментарии">${icon('comment')}<span>${p.comments || 0}</span></button>
           <button class="share" data-action="share" aria-label="Поделиться">${icon('share')}</button>
         </div>
-        ${p.body && media.length ? `<p class="caption hk-caption clamp"><b>HealKap</b>${esc(p.body)}</p><button class="cap-more" type="button" hidden>ещё</button>` : ''}
+        ${p.body && media.length ? `<p class="caption hk-caption clamp"><b>${name}</b>${esc(p.body)}</p><button class="cap-more" type="button" hidden>ещё</button>` : ''}
         ${files.map(m => `<a class="m-doc hk-file" href="/api/app/hk/media/${m.id}" download="${esc(m.name || 'Файл')}"><span class="d-ico">${icon('file')}</span><span><b>${esc(m.name || 'Файл')}</b><small>${fmtSize(m.size || 0)}</small></span></a>`).join('')}
         ${p.location ? `<a class="hk-geo" href="https://www.openstreetmap.org/?mlat=${+p.location.lat}&mlon=${+p.location.lng}#map=16/${+p.location.lat}/${+p.location.lng}" target="_blank" rel="noopener">${icon('pin')} ${esc(p.location.label || 'Геолокация')}</a>` : ''}
         <div class="post-meta"><span>${icon('eye')} ${kfmt(p.views || 0)}</span><span>${agoLabel(Math.max(0, Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5)))}</span></div>
       </article>`;
   }
+  window.hkPostHTML = hkPostHTML;
+  window.hkWatchPosts = box => { box.querySelectorAll('[data-hk-post]').forEach(el => hkViewObs && hkViewObs.observe(el)); reelScan(box); };
   var hkFeedEnd = false, hkFeedLast = null, hkFeedBusy = false; // var: loadHKFeed может сработать раньше этих строк
   var hkMoreObs = null;
   function hkTail(box) {

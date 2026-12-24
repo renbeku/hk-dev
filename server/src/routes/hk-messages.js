@@ -7,6 +7,8 @@ import { requireConfirm } from '../guards.js';
 import { endpointAllowed, pushToUsers } from '../push.js';
 import { mailMany } from '../mail-notify.js';
 import { VISIBLE, COUNTS } from './hk-social.js';
+import { AVATAR_URL } from './app-avatar.js';
+import { pubName } from '../names.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const ROLES = ['patient', 'doctor', 'clinic', 'admin'];
@@ -258,7 +260,7 @@ export default async function (app) {
               (SELECT count(*)::int FROM hk_post_comments c WHERE c.post_id = p.id) AS comments,
               (SELECT count(*)::int FROM hk_post_views v WHERE v.post_id = p.id) AS views,
               (h.post_id IS NOT NULL) AS hidden, h.reason AS hidden_reason, h.hidden_at
-         FROM hk_posts p LEFT JOIN hk_post_hidden h ON h.post_id = p.id ORDER BY p.created_at DESC LIMIT 30`)).rows);
+         FROM hk_posts p LEFT JOIN hk_post_hidden h ON h.post_id = p.id WHERE p.author_id IS NULL ORDER BY p.created_at DESC LIMIT 30`)).rows);
 
   // Скрыть официальную публикацию у всех получателей или вернуть её. Сама запись неизменяема и остаётся в базе; действие в журнале с причиной.
   for (const [name, hide] of [['hide', true], ['restore', false]]) {
@@ -268,7 +270,7 @@ export default async function (app) {
     }, async (req) => {
       const reason = requireConfirm({ ...req.body, confirm: true });
       return tx(db, async (q) => {
-        if (!(await q.query('SELECT 1 FROM hk_posts WHERE id = $1', [req.params.id])).rows[0]) throw new HttpError(404, 'not_found');
+        if (!(await q.query('SELECT 1 FROM hk_posts WHERE id = $1 AND author_id IS NULL', [req.params.id])).rows[0]) throw new HttpError(404, 'not_found');
         const r = hide
           ? await q.query('INSERT INTO hk_post_hidden(post_id, hidden_by, reason) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING post_id', [req.params.id, req.auth.user.id, reason])
           : await q.query('DELETE FROM hk_post_hidden WHERE post_id = $1 RETURNING post_id', [req.params.id]);
@@ -287,7 +289,7 @@ export default async function (app) {
   }, async (req) => {
     const reason = requireConfirm({ ...req.body, confirm: true });
     return tx(db, async (q) => {
-      const p = (await q.query('SELECT id, channels, left(body, 300) AS body, created_at FROM hk_posts WHERE id = $1', [req.params.id])).rows[0];
+      const p = (await q.query('SELECT id, channels, left(body, 300) AS body, created_at FROM hk_posts WHERE id = $1 AND author_id IS NULL', [req.params.id])).rows[0];
       if (!p) throw new HttpError(404, 'not_found');
       const n = (await q.query('SELECT hk_delete_post($1) AS n', [p.id])).rows[0].n;
       if (n < 0) throw new HttpError(404, 'not_found');
@@ -301,16 +303,17 @@ export default async function (app) {
       coalesce((SELECT json_agg(json_build_object('id', m.id, 'kind', m.kind, 'mime', m.mime, 'name', m.name, 'size', m.size) ORDER BY pm.pos)
                   FROM hk_post_media pm JOIN hk_media m ON m.id = pm.media_id WHERE pm.post_id = p.id), '[]') AS media
     FROM hk_deliveries d JOIN hk_posts p ON p.id = d.post_id WHERE d.user_id = $1 AND '${channel}' = ANY(p.channels) AND NOT EXISTS (SELECT 1 FROM hk_post_hidden h WHERE h.post_id = p.id) ORDER BY p.created_at DESC LIMIT 50`;
-  const shape = (rows) => rows.map((r) => ({ ...r, sender: SENDER }));
+  const shape = (rows) => rows.map((r) => ({ ...r, sender: r.author ? undefined : SENDER, author: r.author ? { ...r.author, name: pubName(r.author.name, r.author.role) } : undefined }));
   app.get('/app/hk/inbox', { preHandler: auth() }, async (req) => shape((await db.query(postSql('chat'), [req.auth.user.id])).rows));
   // Лента: публикации «всем» видны и тем, кто зарегистрировался позже. С лайками, комментариями и просмотрами.
   // Порциями по 20, от новых к старым; ?before=<время последнего показанного> — следующая порция, и так до самого первого поста.
-  app.get('/app/hk/feed', { preHandler: auth(), schema: { querystring: { type: 'object', properties: { before: { type: 'string', format: 'date-time' }, limit: { type: 'integer', minimum: 1, maximum: 50 } } } } }, async (req) => shape((await db.query(
+  app.get('/app/hk/feed', { preHandler: auth(), schema: { querystring: { type: 'object', properties: { before: { type: 'string', format: 'date-time' }, limit: { type: 'integer', minimum: 1, maximum: 50 }, author: { type: 'string', format: 'uuid' } } } } }, async (req) => shape((await db.query(
     `SELECT p.id, p.channels, p.body, p.location, p.created_at, ${COUNTS('p')},
+       (SELECT json_build_object('id', a.id, 'name', a.display_name, 'role', a.role, 'avatar', ${AVATAR_URL('a')}) FROM users a WHERE a.id = p.author_id) AS author,
        coalesce((SELECT json_agg(json_build_object('id', m.id, 'kind', m.kind, 'mime', m.mime, 'name', m.name, 'size', m.size) ORDER BY pm.pos)
                    FROM hk_post_media pm JOIN hk_media m ON m.id = pm.media_id WHERE pm.post_id = p.id), '[]') AS media
-       FROM hk_posts p WHERE ${VISIBLE('p', '$1')} AND $2::uuid = $1 AND ($3::timestamptz IS NULL OR p.created_at < $3)
-      ORDER BY p.created_at DESC, p.id DESC LIMIT $4`, [req.auth.user.id, req.auth.user.id, req.query.before || null, req.query.limit || 20])).rows));
+       FROM hk_posts p WHERE ${VISIBLE('p', '$1')} AND $2::uuid = $1 AND ($3::timestamptz IS NULL OR p.created_at < $3) AND ($5::uuid IS NULL OR p.author_id = $5)
+      ORDER BY p.created_at DESC, p.id DESC LIMIT $4`, [req.auth.user.id, req.auth.user.id, req.query.before || null, req.query.limit || 20, req.query.author || null])).rows));
   app.post('/app/hk/inbox/:id/read', { preHandler: auth(), ...idParams }, async (req) => {
     await db.query('UPDATE hk_deliveries SET read_at = coalesce(read_at, now()) WHERE post_id = $1 AND user_id = $2', [req.params.id, req.auth.user.id]);
     return { ok: true };
@@ -318,8 +321,8 @@ export default async function (app) {
   app.get('/app/hk/media/:id', { preHandler: auth(), ...idParams }, async (req, reply) => {
     const m = (await db.query(
       `SELECT m.id, m.kind, m.mime, m.name, octet_length(m.data) AS size FROM hk_media m JOIN hk_post_media pm ON pm.media_id = m.id JOIN hk_posts p ON p.id = pm.post_id
-        WHERE m.id = $1 AND NOT EXISTS (SELECT 1 FROM hk_post_hidden h WHERE h.post_id = p.id)
-          AND (EXISTS (SELECT 1 FROM hk_deliveries d WHERE d.post_id = p.id AND d.user_id = $2) OR ${VISIBLE('p', '$2')})`, [req.params.id, req.auth.user.id])).rows[0];
+        WHERE m.id = $1
+          AND ((NOT EXISTS (SELECT 1 FROM hk_post_hidden h WHERE h.post_id = p.id) AND EXISTS (SELECT 1 FROM hk_deliveries d WHERE d.post_id = p.id AND d.user_id = $2)) OR ${VISIBLE('p', '$2')} OR p.author_id = $2)`, [req.params.id, req.auth.user.id])).rows[0];
     if (!m) throw new HttpError(404, 'not_found');
     return send(req, reply, m);
   });
