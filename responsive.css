@@ -311,8 +311,6 @@ html.kbopen,body{overscroll-behavior:none}
   background:radial-gradient(120% 140% at 15% 0%,rgba(255,170,100,.36),rgba(255,122,47,.08) 62%);
   box-shadow:0 0 20PX rgba(255,122,47,.3);color:#fff}
 
-/* кнопки «Назад» убраны: возврат только свайпом от левого края (элемент остаётся скрытым для жеста) */
-[data-action="back"]{visibility:hidden;pointer-events:none}
 
 /* единый размер: чат-кнопки в записях и сердечки в «Избранных врачах» = 2.8125rem */
 .appt-ico,.fav-row .fav,#favList .fav,.cdoc-acts .like{width:2.8125rem;height:2.8125rem;min-width:2.8125rem;border-radius:50%;display:inline-grid!important;place-items:center;padding:0}
@@ -2264,3 +2262,13 @@ html:not(#_o1):not(#_o2):not(#_o3):not(#_o4):not(#_o5):not(#_o6) :focus-visible{
 html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7):not(#_w8) .rvg-stars button:not(.on) svg:not(.ico-keep){color:rgba(255,255,255,.22)}
 .rvg-later{width:100%;min-height:44PX;padding:0 20PX;border:0;border-radius:999PX;background:none;color:#fff;font:inherit;font-size:16PX;font-weight:600;box-shadow:inset 0 0 0 1PX rgba(255,255,255,.22)}
 .rvg-later:active{transform:scale(.98)}
+
+/* ===== Кнопка «Назад» видна на вложенных экранах и в чате; свайп от левого края работает как раньше ===== */
+.chat-head .chat-back{flex:none;align-self:center;width:36PX;height:56PX;margin:0 2PX 0 -4PX;padding:0;border:0;background:none;color:#fff;display:grid;place-items:center}
+.chat-head .chat-back svg{width:28PX;height:28PX}
+/* на телефоне с кнопкой «Назад» фото и кнопки звонка чуть компактнее, чтобы имя помещалось; длинное имя — с многоточием */
+@media (max-width:599px){
+  .chat-head .chat-back{width:30PX;margin:0 0 0 -8PX}
+  .chat-head .chat-peer .chat-ava{width:46PX;height:46PX;min-width:46PX}
+  .chat-head .call-pill .icon-btn{width:44PX!important}
+}
