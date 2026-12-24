@@ -4,6 +4,7 @@ import { hmac, encrypt, sealServer } from '../crypto.js';
 import { audit, tx, HttpError, maskEmail, personSearch, validateReason, PHONE_PATTERN } from '../lib.js';
 import { OPEN_STATUS, clinicAudit } from '../clinic.js';
 import { TZ } from './schedule.js';
+import { PANEL_PHOTO } from './app-avatar.js';
 import { issueKey, revokeKeys } from '../clinic-keys.js';
 import { MEMBERS, clinicNumber, contactFields, cutAccess, listDevices, memberOut, saveContacts, setDevice } from './clinic.js';
 
@@ -50,7 +51,7 @@ export default async function (app) {
   app.get('/', { ...staff(), schema: { querystring: obj({ q: { type: 'string', maxLength: 80 } }) } }, async (req) => {
     const ps = personSearch(cfg.hmacKey, req.query.q, 'u', 1);
     return (await db.query(
-      `SELECT u.id, u.display_name AS name, u.city, c.number, c.status, u.status AS account,
+      `SELECT u.id, u.display_name AS name, u.city, c.number, c.status, u.status AS account, ${PANEL_PHOTO('u')} AS photo,
               (SELECT count(*)::int FROM clinic_members m WHERE m.clinic_id = u.id AND m.status = 'active') AS members,
               (SELECT count(*)::int FROM clinic_members m WHERE m.clinic_id = u.id AND m.status = 'invited') AS waiting
          FROM users u LEFT JOIN clinics c ON c.user_id = u.id
@@ -84,7 +85,7 @@ export default async function (app) {
     const st = (await db.query('SELECT status FROM users WHERE id = $1', [u.id])).rows[0].status, on = !!u.user_id;
     return { id: u.id, name: u.display_name, city: u.city, login: u.login, emailMask: u.email_mask, account: st, connected: on, number: on ? clinicNumber(u.number) : null, status: u.user_id ? u.status : null,
       plan: (await db.query(`SELECT plan_id FROM subscriptions WHERE user_id = $1 AND effective_at <= now() ORDER BY effective_at DESC LIMIT 1`, [u.id])).rows[0]?.plan_id || 'free',
-      photo: (await db.query(`SELECT '/accounts/' || $1::text || '/photo?v=' || v AS url FROM (SELECT coalesce((SELECT id::text FROM profile_media WHERE profile_id = $1::uuid AND kind = 'avatar' ORDER BY pos, created_at LIMIT 1), (SELECT (extract(epoch FROM updated_at) * 1000)::bigint::text FROM user_avatars WHERE user_id = $1::uuid)) AS v) x`, [u.id])).rows[0].url,
+      photo: (await db.query(`SELECT ${PANEL_PHOTO('u')} AS url FROM users u WHERE u.id = $1`, [u.id])).rows[0].url,
       publicPhone: u.public_phone || '', scheduleTz: TZ,
       org: { actualAddress: u.address || '', ...(on ? Object.fromEntries(Object.entries(COL).map(([k, c]) => [k, k === 'licenseUntil' ? u.lic_until : u[c]])) : {}) },
       members: on ? (await db.query(`${MEMBERS} WHERE m.clinic_id = $1 AND m.status <> 'dismissed' ORDER BY m.role = 'owner' DESC, m.full_name`, [u.id])).rows.map((m) => memberOut(cfg, m)) : [],

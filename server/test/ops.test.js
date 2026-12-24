@@ -302,6 +302,30 @@ test('публичные страницы врача и медцентра', asy
   assert.equal((await anon.get(up.json.url)).status, 404, 'фото тоже скрыто');
 });
 
+test('фото аккаунтов в панели: список, карточка, медцентры; без права «accounts» фото закрыто', async () => {
+  const png = Buffer.concat([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'), Buffer.alloc(40)]);
+  const row = async (id) => (await S.owner.get('/api/panel/accounts')).json.find((a) => a.id === id);
+  await db.query('DELETE FROM user_avatars WHERE user_id = $1', [S.patient]);
+  assert.equal((await row(S.patient)).photo, null, 'нет фото — нет адреса');
+  // Фото, которое пациент поставил в приложении.
+  await db.query(`INSERT INTO user_avatars(user_id, mime, data) VALUES($1, 'image/png', $2)`, [S.patient, png]);
+  const url = (await row(S.patient)).photo;
+  assert.match(url, new RegExp(`^/accounts/${S.patient}/photo\\?v=\\d+$`));
+  const img = await S.owner.get('/api/panel' + url); assert.equal(img.status, 200);
+  assert.equal((await S.owner.get(`/api/panel/accounts/${S.patient}/card`)).json.avatar, url, 'в карточке то же фото');
+  assert.equal((await S.owner.get(`/api/panel/accounts/${S.patient}/data`)).json.photo, url);
+  // Новое фото — новый адрес, иначе кэш показал бы прежнее.
+  await db.query(`UPDATE user_avatars SET updated_at = now() + interval '1 second' WHERE user_id = $1`, [S.patient]);
+  assert.notEqual((await row(S.patient)).photo, url);
+  // Главное фото страницы врача важнее фото из приложения.
+  const pm = (await db.query(`INSERT INTO profile_media(profile_id, kind, mime, size, data) VALUES($1, 'avatar', 'image/png', $2, $3) RETURNING id`, [S.doctor, png.length, png])).rows[0].id;
+  assert.equal((await row(S.doctor)).photo, `/accounts/${S.doctor}/photo?v=${pm}`);
+  await db.query('DELETE FROM profile_media WHERE id = $1', [pm]);
+  assert.ok((await S.owner.get('/api/panel/clinics')).json.every((c) => 'photo' in c));
+  assert.equal((await S.admin.get('/api/panel' + url)).status, 403);
+  assert.equal((await new Client(app).get('/api/panel' + url)).status, 401);
+});
+
 test('запись на приём: создание, перенос, отмена; все действия в журнале; чужие права не нужны', async () => {
   const startsAt = new Date(Date.now() + 86400e3).toISOString();
   const c = await S.admin.post('/api/panel/records', { doctorId: S.doctor, patientId: S.patient, startsAt, kind: 'online', service: 'Консультация', priceMinor: 150000, reason: 'по звонку' });
