@@ -92,6 +92,15 @@ export default async function (app) {
       from: { id: c.from_id, name: c.from_name || 'Пользователь', avatar: c.avatar || null } } : {};
   });
 
+  // История звонков для вкладки «Звонки»: последние 200 по всем перепискам. Отклонённый запрос на переписку скрыт, как и в списке чатов.
+  app.get('/app/calls', { preHandler: auth() }, async (req) => {
+    const me = req.auth.user.id;
+    return (await db.query(`SELECT m.id, m.chat_id AS "chatId", m.sender_id = $1 AS me, m.duration, m.call, m.created_at
+        FROM chat_messages m JOIN chats c ON c.id = m.chat_id
+       WHERE m.type = 'call' AND $1 IN (c.starter_id, c.pro_id) AND NOT (c.kind = 'peer' AND c.declined_at IS NOT NULL AND c.pro_id = $1)
+       ORDER BY m.created_at DESC LIMIT 200`, [me])).rows;
+  });
+
   // Состояние звонка; заодно отмечает, что этот участник на связи.
   app.get('/app/calls/:id', { preHandler: auth(), config: { rateLimit: { max: 90, timeWindow: '1 minute' } }, schema: { params: idParams } }, async (req) => {
     const me = req.auth.user.id;

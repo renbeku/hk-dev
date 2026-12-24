@@ -212,7 +212,8 @@ export default async function (app) {
      У каждого устройства свой ключ (ik), подписанный ключом аккаунта (cert): собеседник проверяет подпись сам, серверу не верит.
      Сессия с устройством начинается по его предварительным ключам: подписанному (spk) и одноразовому (opk, выдаётся один раз). */
   const sig = { type: 'string', minLength: 40, maxLength: 200, pattern: B64 };
-  const MAX_DEVICES = 10, MAX_OPK = 200;
+  // Больше 20 нельзя без смены ограничения в базе: конверт сообщения (до 32 000 знаков) содержит ключ для каждого устройства обеих сторон.
+  const maxDevices = (role) => (role === 'clinic' ? 20 : 10), MAX_OPK = 200;
   // Чьи устройства можно видеть: свои и собеседника по переписке.
   const canSee = async (me, uid) => uid === me || (await db.query(`SELECT 1 FROM chats WHERE (starter_id = $1 AND pro_id = $2) OR (starter_id = $2 AND pro_id = $1)`, [me, uid])).rowCount > 0;
 
@@ -230,8 +231,11 @@ export default async function (app) {
         await q.query(`UPDATE e2ee_devices SET place = $2 WHERE id = $1 AND (place IS NULL OR $2 <> 'app')`, [b.id, place]);
         return { ok: true, same: true };
       }
-      const n = (await q.query('SELECT count(*)::int AS n FROM e2ee_devices WHERE user_id = $1 AND revoked_at IS NULL', [me])).rows[0].n;
-      if (n >= MAX_DEVICES) throw new HttpError(409, 'too_many_devices');
+      // Места уволенных сотрудников в счёт не идут: сообщения для них уже не шифруются, а при смене ключа они отключатся.
+      await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['e2ee-dev:' + me]);
+      const n = (await q.query(`SELECT count(*)::int AS n FROM e2ee_devices d WHERE d.user_id = $1 AND d.revoked_at IS NULL AND (d.place IS NULL OR d.place = 'app' OR ${PLACE_LIVE})`, [me])).rows[0].n;
+      const max = maxDevices(req.auth.user.role);
+      if (n >= max) throw new HttpError(409, 'too_many_devices', { max });
       await q.query('INSERT INTO e2ee_devices(id, user_id, ik, cert, name, place) VALUES($1,$2,$3,$4,$5,$6)', [b.id, me, b.ik, b.cert, device(req.headers['user-agent']), place]);
       return { ok: true };
     });

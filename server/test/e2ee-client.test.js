@@ -42,11 +42,10 @@ async function phone(name, disk = { ls: new Map([['hk_session', JSON.stringify('
     window, crypto: webcrypto, indexedDB: disk.idb.indexedDB, IDBRequest: disk.idb.IDBRequest, navigator: {},
     localStorage: { getItem: (k) => disk.ls.get(k) ?? null, setItem: (k, v) => { disk.ls.set(k, String(v)); } },
     fetch: async (url, o) => {
-      const m = { GET: 'get', POST: 'post', PUT: 'put', DELETE: 'del' }[o.method || 'GET'];
-      const r = await c[m](url, o.body === undefined ? undefined : JSON.parse(o.body));
+      const r = await c.req(o.method || 'GET', url, o.body === undefined ? undefined : JSON.parse(o.body));
       return { ok: r.status < 400, status: r.status, json: async () => r.json };
     },
-    TextEncoder, TextDecoder, btoa, atob, structuredClone, setTimeout, clearTimeout, Blob, URL, console,
+    TextEncoder, TextDecoder, btoa, atob, structuredClone, setTimeout: (f, ms) => setTimeout(f, ms).unref(), clearTimeout, Blob, URL, console,
     Uint8Array, ArrayBuffer,
   });
   const E = window.HKE2EE;
@@ -167,4 +166,20 @@ test('подключение нового устройства: код из 20 �
   const [bad] = await old.pendingLinks(); assert.notEqual(bad.code, L.code);
   await db.query('UPDATE e2ee_links SET pub = $2 WHERE id = $1', [l.id, l.pub]);
   await old.approveLink(l); assert.equal(await L.done, true); assert.equal(fresh.state(), 'ready');
+});
+
+test('предел устройств: лишнее знает об этом, а после отключения другого подключается само', async () => {
+  const mine = async () => (await db.query('SELECT count(*)::int n FROM e2ee_devices WHERE user_id = $1 AND revoked_at IS NULL', [U.P.id])).rows[0].n;
+  const spare = [];
+  for (let n = await mine(); n < 10; n++) { const d = id(); spare.push(d); await db.query(`INSERT INTO e2ee_devices(id, user_id, ik, cert, name) VALUES($1,$2,$3,$4,'Телефон')`, [d, U.P.id, pair(), 'c'.repeat(60)]); }
+  assert.equal(U.P.e.deviceFull(), false);
+  const code2 = await U.P.e.makeBackup(), e = await phone('P', undefined, 'restore');
+  await e.restoreWithCode(code2);
+  assert.equal(e.state(), 'ready'); assert.equal(e.deviceFull(), true); assert.equal(await mine(), 10);
+  await e.revokeDevice(spare[0]);
+  assert.equal(e.deviceFull(), false); assert.equal(await mine(), 10);
+  assert.equal((await e.myDevices()).some((d) => d.current), true);
+  const pk = await U.D.e.peerKey(U.P.id, true); if (pk.changed) await U.D.e.trustPeer(U.P.id, pk.key);   // ключ менялся в прежних проверках
+  const m = await send('D', 'P', 'на новое устройство');
+  assert.equal((await e.open(chat, m, U.D.id, id())).p.body, 'на новое устройство');
 });

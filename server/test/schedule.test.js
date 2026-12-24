@@ -70,7 +70,9 @@ test('запись: только пациент; занятое окно вто�
   assert.equal((await P2.get(`/api/app/doctors/${doc}/slots?from=${day}&days=1`)).json.days[0].slots[0].free, false);
   assert.equal((await P2.get(`/api/app/doctors/${doc}/slots?from=${day}&days=1`)).json.days[0].slots[0].appt, undefined, 'другой пациент не видит, кто записан');
 
+  await db.query('UPDATE appointments SET reminded_at = now() WHERE id = $1', [a.json.id]);
   const mv = await P.post(`/api/app/appointments/${a.json.id}/move`, { at: slots[1].at });
+  assert.equal((await db.query('SELECT reminded_at FROM appointments WHERE id = $1', [a.json.id])).rows[0].reminded_at, null, 'о новом времени напомним ещё раз');
   assert.equal(mv.status, 200);
   const list = (await P.get('/api/app/appointments')).json;
   assert.equal(list.length, 1); assert.equal(new Date(list[0].at).toISOString(), slots[1].at); assert.equal(list[0].doctor.name, 'Dr Врач');

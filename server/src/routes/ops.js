@@ -10,12 +10,15 @@ import { requestEmail } from '../request-email.js';
 import { purgeUser, softDeleteUser } from '../purge.js';
 import { notify } from '../notify.js';
 import { apptLog } from '../clinic-book.js';
+import { zoneOf } from '../zone.js';
+import { careName } from '../names.js';
 import { PANEL_PHOTO } from './app-avatar.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const idParams = { type: 'object', properties: { id: uuid } };
 const str = (max, min = 0) => ({ type: 'string', minLength: min, maxLength: max });
 const permsSchema = { type: 'array', maxItems: 20, items: { type: 'string', enum: ADMIN_PERMISSIONS }, uniqueItems: true };
+const when = (d, tz) => new Date(d).toLocaleString('ru-RU', { timeZone: tz, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const like = (s) => `%${String(s || '').replace(/[\\%_]/g, '\\$&')}%`;
 
 /** Расчёт выплаты врачу. Комиссия — % от цены; НДС — % от остатка после комиссии (как в макете: 1500 → 300 → 1200 → 960). */
@@ -293,25 +296,30 @@ export default async function (app) {
   const recAct = (path, action, apply) => app.post(`/records/:id/${path}`, { preHandler: perm('records', { noCooldown: true }), schema: { params: idParams, body: { type: 'object', required: ['reason'], properties: { reason: str(500), startsAt: { type: 'string', format: 'date-time' } } } } }, async (req) => {
     const reason = validateReason(req.body.reason);
     return tx(db, async (q) => {
-      const cur = (await q.query('SELECT status, starts_at, clinic_id, number FROM appointments WHERE id = $1 FOR UPDATE', [req.params.id])).rows[0];
+      const cur = (await q.query(`SELECT a.status, a.starts_at, a.clinic_id, a.number, a.doctor_id, a.patient_id, b.timezone AS branch_tz, d.display_name AS doctor, d.role AS doctor_role, p.display_name AS patient
+        FROM appointments a LEFT JOIN clinic_branches b ON b.id = a.branch_id LEFT JOIN users d ON d.id = a.doctor_id LEFT JOIN users p ON p.id = a.patient_id WHERE a.id = $1 FOR UPDATE OF a`, [req.params.id])).rows[0];
       if (!cur) throw new HttpError(404, 'not_found');
       if (['done', 'cancelled', 'no_show'].includes(cur.status)) throw new HttpError(409, 'bad_transition');
       // Время врача в медцентре задают его смены, поэтому переносит такую запись сам медцентр.
       if (cur.clinic_id && path === 'reschedule') throw new HttpError(409, 'clinic_booking');
       const after = await apply(q, req);
+      const tz = cur.branch_tz || await zoneOf(q, cur.clinic_id || cur.doctor_id), moved = path === 'reschedule';
+      const time = when(cur.starts_at, tz) + (moved ? ` → ${when(after.startsAt, tz)}` : '');
+      const n = moved ? { kind: 'appt_moved', title: 'Запись перенесена' } : { kind: 'appt_cancelled', title: 'HealKap отменил запись' };
+      if (cur.patient_id) await notify(q, app, cur.patient_id, { ...n, body: `${careName(cur.doctor, cur.doctor_role) || 'Врач'} · ${time}`, open: 'appointments' });
+      if (cur.doctor_id) await notify(q, app, cur.doctor_id, { ...n, body: `${cur.patient || 'Пациент'} · ${time}`, open: 'schedule' });
       if (cur.clinic_id) {
-        await q.query('UPDATE appointments SET ver = ver + 1 WHERE id = $1', [req.params.id]);
         await apptLog(q, cfg, req.params.id, { who: 'HealKap', action: 'status', before: { status: cur.status }, after, reason });
-        await notify(q, app, cur.clinic_id, { kind: 'appt_cancelled', title: 'HealKap отменил запись', body: `№ ${cur.number}`, open: 'board' });
+        await notify(q, app, cur.clinic_id, { kind: 'appt_cancelled', title: 'HealKap отменил запись', body: `№ ${cur.number} · ${time}`, open: 'board' });
       }
       await audit(q, { req, action, targetType: 'appointment', targetId: req.params.id, before: { status: cur.status, startsAt: cur.starts_at }, after, reason });
       return { ok: true };
     });
   });
-  recAct('cancel', 'record.cancel', async (q, req) => { await q.query(`UPDATE appointments SET status='cancelled' WHERE id=$1`, [req.params.id]); return { status: 'cancelled' }; });
+  recAct('cancel', 'record.cancel', async (q, req) => { await q.query(`UPDATE appointments SET status='cancelled', ver = ver + 1 WHERE id=$1`, [req.params.id]); return { status: 'cancelled' }; });
   recAct('reschedule', 'record.reschedule', async (q, req) => {
     if (!req.body.startsAt) throw new HttpError(400, 'bad_request');
-    await q.query('UPDATE appointments SET starts_at=$2 WHERE id=$1', [req.params.id, req.body.startsAt]); return { startsAt: req.body.startsAt };
+    await q.query('UPDATE appointments SET starts_at = $2, reminded_at = NULL, ver = ver + 1 WHERE id = $1', [req.params.id, req.body.startsAt]); return { startsAt: req.body.startsAt };
   });
 
   // ============ Тарифы услуг и акции ============

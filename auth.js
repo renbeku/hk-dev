@@ -593,7 +593,7 @@
   lk.addEventListener('touchend', e => e.stopPropagation(), { passive: true });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) LOCK.hiddenAt = Date.now();
-    else if (LOCK.hiddenAt && Date.now() - LOCK.hiddenAt > 60000 && LOCK.on() && lk.hidden && layer.hidden) LOCK.show('unlock');
+    else if (LOCK.hiddenAt && Date.now() - LOCK.hiddenAt > IDLE && LOCK.on() && lk.hidden && layer.hidden) LOCK.show('unlock');
   });
   // Экран закрывается сам через 5 минут без действий, если включён код доступа. Во время звонка не закрываем.
   const IDLE = 5 * 60000, inCall = () => { const c = $('call'); return !!c && c.classList.contains('open'); };

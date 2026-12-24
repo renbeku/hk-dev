@@ -330,9 +330,14 @@ test('запись на приём: создание, перенос, отмен
   const startsAt = new Date(Date.now() + 86400e3).toISOString();
   const c = await S.admin.post('/api/panel/records', { doctorId: S.doctor, patientId: S.patient, startsAt, kind: 'online', service: 'Консультация', priceMinor: 150000, reason: 'по звонку' });
   assert.equal(c.status, 200);
+  await db.query('UPDATE appointments SET reminded_at = now() WHERE id = $1', [c.json.id]);
   assert.equal((await S.admin.post(`/api/panel/records/${c.json.id}/reschedule`, { startsAt: new Date(Date.now() + 2 * 86400e3).toISOString(), reason: 'просьба пациента' })).status, 200);
+  assert.equal((await db.query('SELECT reminded_at FROM appointments WHERE id = $1', [c.json.id])).rows[0].reminded_at, null, 'о новом времени напомним ещё раз');
+  const told = async (kind) => (await db.query(`SELECT user_id, title, body FROM notifications WHERE kind = $1 AND user_id = ANY($2)`, [kind, [S.doctor, S.patient]])).rows;
+  const mv = await told('appt_moved'); assert.deepEqual(mv.map((n) => n.user_id).sort(), [S.doctor, S.patient].sort()); assert.ok(mv.every((n) => n.title === 'Запись перенесена' && n.body.includes(' → ')));
   assert.equal((await S.admin.post(`/api/panel/records/${c.json.id}/cancel`, {})).status, 400, 'причина обязательна');
   assert.equal((await S.admin.post(`/api/panel/records/${c.json.id}/cancel`, { reason: 'врач заболел' })).status, 200);
+  const cn = await told('appt_cancelled'); assert.deepEqual(cn.map((n) => n.user_id).sort(), [S.doctor, S.patient].sort(), 'об отмене узнают пациент и врач'); assert.ok(cn.every((n) => !n.body.includes('врач заболел')), 'причина остаётся в журнале');
   assert.equal((await S.admin.post(`/api/panel/records/${c.json.id}/cancel`, { reason: 'ещё раз' })).status, 409);
   assert.equal((await S.admin.post('/api/panel/records', { doctorId: S.patient, patientId: S.doctor, startsAt, kind: 'online', reason: 'тест' })).status, 400, 'роли перепутаны');
   const list = await S.admin.get('/api/panel/records?status=cancelled');

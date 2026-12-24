@@ -229,7 +229,6 @@ $id('feed').innerHTML = '<div class="empty glass" id="feedEmpty"><b>Пока н�
 
 const DESC = '';
 const ORG_DESC = '';
-const DOC_REVIEW = '';
 const rub = (n, cur) => n.toLocaleString('ru-RU').replace(/\u00a0|\u202f/g, ' ') + ' ' + (cur || '₽');
 
 const UNI = { 'Ереван': 'Ереванский государственный медицинский университет им. М. Гераци', 'Москва': 'Первый МГМУ им. И. М. Сеченова',
@@ -374,13 +373,12 @@ function renderStaff() {
     <article class="review cdoc glass">
       <div class="review-head" data-action="profile" data-doc="${d.id}">
         <span class="ava">${avaHTML(d)}</span>
-        <span class="who"><b>${d.short} ${badgeOf(d)}</b><small>${icon('shield')} ${d.spec}, ${d.city}, стаж ${d.exp} ${yrs(d.exp)}</small></span>
+        <span class="who"><b>${d.short} ${badgeOf(d)}</b><small>${icon('shield')} ${[d.spec, d.city, d.exp && `стаж ${d.exp} ${yrs(d.exp)}`].filter(Boolean).join(', ')}</small></span>
         <button class="more" aria-label="Ещё">${icon('more')}</button>
       </div>
-      <p>${clip(DOC_REVIEW, 196)}</p>
       <div class="review-foot">
         <span class="cdoc-acts"><button class="like${FAV.has(d.id) ? ' liked' : ''}" data-fav="${d.id}" aria-label="В избранное">${icon('heart')}</button><button data-action="share" aria-label="Поделиться">${icon('share')}</button></span>
-        ${stars(4, `Отзывы ${d.reviews.toLocaleString('ru-RU')}:`)}
+        <span class="cdoc-rate">${rateLine(d)}</span>
       </div>
     </article>`).join('')
     : `<div class="empty glass"><b>Никого не нашли</b><small>Измените запрос или специальность</small></div>`;
@@ -617,7 +615,7 @@ document.addEventListener('click', e => {
   }
 
   const set = e.target.closest('[data-set]');
-  if (set && ['lang', 'security', 'devices', 'mfilter', 'region', 'logout', 'delete'].includes(set.dataset.set)) return; // открываются в sheets.js
+  if (set && ['lang', 'security', 'devices', 'mfilter', 'logout', 'delete'].includes(set.dataset.set)) return; // открываются в sheets.js
   if (set) {
     const k = set.dataset.set;
     toast(k === 'delete' ? 'Удаление аккаунта пока недоступно' : `Раздел «${k}» в разработке`);
