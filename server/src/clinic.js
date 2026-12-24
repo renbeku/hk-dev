@@ -30,7 +30,7 @@ const ROUTES = new Map(Object.entries({
   'POST /app/workplaces/:id/accept': ['doctors.manage', 'doctor.accept'], 'POST /app/workplaces/:id/decline': ['doctors.manage', 'doctor.decline'],
   'POST /app/workplaces/:id/cancel': ['doctors.manage', 'doctor.cancel'], 'POST /app/workplaces/remove': ['doctors.manage', 'doctor.remove'],
 
-  'POST /app/me/profile-change': ['profile.edit', 'profile.change'], 'POST /app/me/profile-change/cancel': ['profile.edit', 'profile.cancel'],
+  'POST /app/me/profile-change': ['profile.edit', 'profile.change'], 'POST /app/me/avatar': ['profile.edit', 'profile.change'], 'POST /app/me/profile-change/cancel': ['profile.edit', 'profile.cancel'],
 
   'GET /app/market/my': ['orders'], 'GET /app/sales': ['orders'],
   'POST /app/market/products/:id/hide': ['orders', 'product.hide'], 'POST /app/sales/:id/status': ['orders', 'order.status'],
