@@ -1,4 +1,4 @@
-// Вход сотрудника: Passkey и код, подключение по одноразовому ключу, закрытый экран, подтверждение личности.
+// Вход сотрудника: Passkey, подключение по одноразовому ключу, закрытый экран, подтверждение личности.
 import { $, draw, errText, fail, html, post } from './core.mjs';
 import { tr } from './i18n.mjs';
 import { langLine } from './look.mjs';
@@ -25,7 +25,6 @@ async function confirmPasskey() {
 
 // ---- Общая карточка входа ----
 const logo = html`<img src="/assets/icons/icon-192.png" alt="">`;
-const codeField = html`<label>Код из приложения или резервный код<input name="code" inputmode="text" autocomplete="one-time-code" minlength="6" maxlength="20" required></label>`;
 /** Форма на карточке. submit получает значения полей; ошибка показывается словами под полями. links: { имя: действие }. */
 function card(root, body, submit, links = {}, wide = false) {
   draw(root, html`<div class="login"><form class="card ${wide ? 'wide' : ''}">${body}</form></div>`);
@@ -49,17 +48,18 @@ export function welcome(root, { done, shared, note = '' }) {
     <p class="muted small">Ключ подключения выдаёт HealKap. Он нужен для первого входа и для нового устройства.</p><button type="button" class="link" data-link="shared">Войти с общим логином медцентра</button>${langLine()}`,
   async () => {
     const o = await post('/app/clinic/login/options');
-    second(await post('/app/clinic/login', { challengeId: o.challengeId, response: await passkey('get', o.options) }));
+    const t = await post('/app/clinic/login', { challengeId: o.challengeId, response: await passkey('get', o.options) });
+    if (t.needDevice) newDevice(t); else await finish({ ticket: t.ticket });
   }, { key: () => enterKey(), shared });
 
-  function second(t) {
-    card(root, html`${logo}<h1>${t.name}</h1><p class="muted">Введите код из приложения аутентификатора</p>${codeField}
-      ${t.needDevice && html`<label>Название этого устройства<input name="device" minlength="2" maxlength="60" placeholder="Например: Регистратура 1" required></label><p class="muted small">Это устройство ещё не подключено. Владелец медцентра подтвердит его в разделе «Устройства».</p>`}
-      ${error}<button class="btn primary">Войти</button><button type="button" class="btn" data-link="back">Назад</button>`, async (v) => {
-      try { await post('/app/clinic/login/code', { ticket: t.ticket, code: v.code.trim(), ...(v.device ? { device: v.device.trim() } : {}) }); }
-      catch (e) { if (['device_pending', 'device_blocked', 'ticket_expired'].includes(e.code)) return welcome(root, { done, shared, note: errText(e) }); throw e; }
-      await done();
-    }, { back });
+  const finish = async (body) => {
+    try { await post('/app/clinic/login/finish', body); }
+    catch (e) { if (['device_pending', 'device_blocked', 'ticket_expired'].includes(e.code)) return welcome(root, { done, shared, note: errText(e) }); throw e; }
+    await done();
+  };
+  function newDevice(t) {
+    card(root, html`${logo}<h1>${t.name}</h1><label>Название этого устройства<input name="device" minlength="2" maxlength="60" placeholder="Например: Регистратура 1" required></label><p class="muted small">Это устройство ещё не подключено. Владелец медцентра подтвердит его в разделе «Устройства».</p>
+      ${error}<button class="btn primary">Войти</button><button type="button" class="btn" data-link="back">Назад</button>`, (v) => finish({ ticket: t.ticket, device: v.device.trim() }), { back });
   }
   function enterKey() {
     card(root, html`${logo}<h1>Подключение</h1><p class="muted">Введите одноразовый ключ. Он действует 30 минут</p><label>Ключ<input name="key" class="mono" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="XXXX XXXX XXXX XXXX XXXX" required></label>
@@ -69,36 +69,27 @@ export function welcome(root, { done, shared, note = '' }) {
     const ROLE = { owner: tr('Владелец медцентра'), admin: tr('Администратор') };
     let cred = null;
     card(root, html`<h1>${a.name}</h1><p class="muted">${a.clinic}. ${ROLE[a.role] || a.position || tr('Сотрудник')}</p>
-      ${a.first && html`<div class="qr"><img src="data:image/svg+xml,${encodeURIComponent(a.qr)}" alt="QR код для приложения аутентификатора"><div><b>Приложение аутентификатор</b><p class="muted small">Отсканируйте код в Google Authenticator, Microsoft Authenticator или «Паролях» на iPhone. Или введите ключ вручную:</p><code>${a.secret.match(/.{1,4}/g).join(' ')}</code></div></div>`}
-      <label>${a.first ? tr('Код из приложения') : tr('Код из приложения или резервный код')}<input name="code" autocomplete="one-time-code" minlength="6" maxlength="20" required></label>
       <label>Название этого устройства<input name="device" minlength="2" maxlength="60" placeholder="Например: Кабинет директора" required></label>
       ${a.first && html`<div class="two"><label>Телефон<input name="phone" type="tel" maxlength="20" placeholder="+37477123456" value="${a.phone}"></label><label>Почта<input name="email" type="email" maxlength="120" value="${a.email}"></label></div>
         <label class="check"><input type="checkbox" name="terms" required><span>Я работаю в этом медцентре, согласен с правилами HealKap и не передам свой вход другому человеку</span></label>`}
       <p class="muted small">Дальше компьютер попросит создать Passkey: отпечаток, лицо, PIN код Windows или телефон.</p>${error}<button class="btn primary">Создать Passkey и войти</button><button type="button" class="btn" data-link="back">Назад</button>`, async (v) => {
-      // Passkey уже создан, а код не подошёл: второй раз создавать его не нужно.
+      // Passkey уже создан, а отправить форму не вышло: второй раз создавать его не нужно.
       cred ||= await passkey('create', a.options);
-      let r;
-      try { r = await post('/app/clinic/activate/finish', { ticket: a.ticket, response: cred, code: v.code.trim(), device: v.device.trim(), ...(a.first ? { terms: !!v.terms, phone: v.phone.replace(/[^+\d]/g, ''), email: v.email.trim() } : {}) }); }
+      try { await post('/app/clinic/activate/finish', { ticket: a.ticket, response: cred, device: v.device.trim(), ...(a.first ? { terms: !!v.terms, phone: v.phone.replace(/[^+\d]/g, ''), email: v.email.trim() } : {}) }); }
       catch (e) { if (['bad_key', 'ticket_expired', 'passkey_failed'].includes(e.code)) return welcome(root, { done, shared, note: errText(e) }); throw e; }
-      if (r.backupCodes) codes(r.backupCodes); else await done();
+      await done();
     }, { back }, true);
   }
-  function codes(list) {
-    card(root, html`<h1>Резервные коды</h1><p class="muted">Каждый код заменяет код из приложения один раз. Сохраните их: больше они не показываются</p>${codesBox(list)}
-      <label class="check"><input type="checkbox" required><span>Я сохранил коды в надёжном месте</span></label>${error}<button class="btn primary">Открыть кабинет</button><button type="button" class="btn" data-link="copy">Скопировать</button>`, () => done(), { copy: () => navigator.clipboard.writeText(list.join('\n')) });
-  }
 }
-export const codesBox = (list) => html`<div class="codes">${list.map((c) => html`<code>${c}</code>`)}</div>`;
 
 /** Поле кода экрана: только цифры, шестая сразу отправляет форму. */
 export const pinField = (label, name = 'pin') => html`<label>${label}<input class="pin" name="${name}" type="password" inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" minlength="6" maxlength="6" required></label>`;
 
 /** Экран закрыт. Данных кабинета на странице в это время нет. pin: сотрудник задал код экрана, и он ещё действует. */
 export function lockScreen(root, { name, pin, done, out }) {
-  const links = { key: async () => { await confirmPasskey(); await done(); }, out, other: () => lockScreen(root, { name, done, out }) }, leave = html`<button type="button" class="link" data-link="out">Выйти</button>`;
-  if (!pin) return card(root, html`${logo}<h1>Экран закрыт</h1><p class="muted">${name}</p>${error}<button type="button" class="btn primary" data-link="key">Открыть по Passkey</button>${codeField}<button class="btn">Открыть по коду</button>${leave}`,
-    async (v) => { await post('/app/clinic/unlock', { code: v.code.trim() }); await done(); }, links);
-  const form = card(root, html`${logo}<h1>Экран закрыт</h1><p class="muted">${name}</p>${pinField(tr('Код экрана, 6 цифр'))}${error}<button class="btn primary">Открыть</button><button type="button" class="btn" data-link="other">Открыть другим способом</button>${leave}`,
+  const key = async () => { await confirmPasskey(); await done(); }, links = { key, out }, leave = html`<button type="button" class="link" data-link="out">Выйти</button>`;
+  if (!pin) return card(root, html`${logo}<h1>Экран закрыт</h1><p class="muted">${name}</p>${error}<button class="btn primary">Открыть по Passkey</button>${leave}`, key, links);
+  const form = card(root, html`${logo}<h1>Экран закрыт</h1><p class="muted">${name}</p>${pinField(tr('Код экрана, 6 цифр'))}${error}<button class="btn primary">Открыть</button><button type="button" class="btn" data-link="key">Открыть по Passkey</button>${leave}`,
     async (v) => {
       try { await post('/app/clinic/unlock', { pin: v.pin }); }
       catch (e) { if (e.code === 'pin_blocked') { lockScreen(root, { name, done, out }); $('.error', root).textContent = errText(e); return; } form.reset(); setTimeout(() => $('input', form)?.focus()); throw e; }
@@ -114,9 +105,8 @@ export function confirmIdentity() {
     const d = document.createElement('dialog'); let yes = false;
     document.body.append(d);
     draw(d, html`<div class="dlg"><header><span></span><h2>Подтвердите личность</h2></header><div class="dlg-body"><p class="muted">Это важное действие. После подтверждения 5 минут повторно спрашивать не будем.</p><div id="idn"></div></div></div>`);
-    card($('#idn', d), html`<button type="button" class="btn primary" data-link="key">Подтвердить по Passkey</button>${codeField}${error}<div class="actions"><button type="button" class="btn" data-link="no">Отмена</button><button class="btn">Подтвердить по коду</button></div>`,
-      async (v) => { await post('/app/clinic/unlock', { code: v.code.trim() }); yes = true; d.close(); },
-      { key: async () => { await confirmPasskey(); yes = true; d.close(); }, no: () => d.close() });
+    card($('#idn', d), html`${error}<div class="actions"><button type="button" class="btn" data-link="no">Отмена</button><button class="btn primary">Подтвердить по Passkey</button></div>`,
+      async () => { await confirmPasskey(); yes = true; d.close(); }, { no: () => d.close() });
     d.onclose = () => { d.remove(); asking = null; yes ? ok() : no(fail('cancelled')); };
     d.showModal();
   });

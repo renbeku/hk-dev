@@ -1,11 +1,9 @@
-// Кабинет медцентра: подключение по одноразовому ключу, вход по Passkey и коду, блокировка экрана,
+// Кабинет медцентра: подключение по одноразовому ключу, вход по Passkey, блокировка экрана,
 // сотрудники, наборы прав, устройства, история действий. Права проверяет clinicGuard (src/clinic.js).
-import QRCode from 'qrcode';
 import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } from '@simplewebauthn/server';
 import { hmac, sha256, newToken } from '../crypto.js';
 import { tx, HttpError, PHONE_PATTERN } from '../lib.js';
 import { sealStr, openStr } from '../filekey.js';
-import { newSecret, checkTotp, otpauthUri, sealSecret, openSecret, newBackupCodes, backupHash, normBackup } from '../totp.js';
 import { ADMIN_DEFAULT, CLINIC_COOKIE, CLINIC_PERMISSIONS, DEVICE_COOKIE, OPEN_STATUS, clinicAudit, createClinicSession, endSessions, needStepup, permsOf } from '../clinic.js';
 import { checkKey, takeKey, revokeKeys } from '../clinic-keys.js';
 import { notify } from '../notify.js';
@@ -19,7 +17,6 @@ const email = { anyOf: [{ type: 'string', format: 'email', maxLength: 120 }, { t
 const date = { anyOf: [{ type: 'string', format: 'date' }, { type: 'null' }] };
 const perms = { type: 'array', maxItems: 40, uniqueItems: true, items: { enum: CLINIC_PERMISSIONS } };
 export const contactFields = { phone, email };
-const MAX_FAILS = 10, LOCK_MIN = 15;
 
 /** Телефон и почта сотрудника: в базе только зашифрованными ключом HK_FILE_KEY. */
 export async function saveContacts(q, cfg, id, b) {
@@ -73,25 +70,6 @@ export default async function (app) {
   const staff = (extra = {}) => ({ ...extra, preHandler: [app.appAuth(), async (req) => { if (!req.auth.member) throw new HttpError(403, 'staff_only'); }] });
   const critical = (extra = {}) => { const o = staff(extra); o.preHandler.push(async (req) => needStepup(req)); return o; };
 
-  // ---- Второй шаг: код приложения или резервный. Неверные коды считаются, после десяти вход закрыт на 15 минут. ----
-  async function useCode(memberId, input) {
-    const ok = await tx(db, async (q) => {
-      const m = (await q.query('SELECT totp_secret, totp_last_step, totp_backup, failures, locked_until FROM clinic_members WHERE id = $1 FOR UPDATE', [memberId])).rows[0];
-      if (m.locked_until && m.locked_until > new Date()) throw new HttpError(429, 'login_locked');
-      const code = String(input || '').replace(/\s+/g, '');
-      if (m.totp_secret && /^\d{6}$/.test(code)) {
-        const step = checkTotp(openSecret(m.totp_secret, cfg.hmacKey), code, m.totp_last_step == null ? null : Number(m.totp_last_step));
-        if (step != null) { await q.query('UPDATE clinic_members SET totp_last_step = $2, failures = 0 WHERE id = $1', [memberId, step]); return true; }
-      } else if (normBackup(code).length === 8) {
-        const h = backupHash(cfg.hmacKey, code);
-        if (m.totp_backup.includes(h)) { await q.query('UPDATE clinic_members SET totp_backup = array_remove(totp_backup, $2), failures = 0 WHERE id = $1', [memberId, h]); return true; }
-      }
-      const lock = m.failures + 1 >= MAX_FAILS;
-      await q.query(`UPDATE clinic_members SET failures = $2, locked_until = CASE WHEN $3 THEN now() + make_interval(mins => $4) ELSE locked_until END WHERE id = $1`, [memberId, lock ? 0 : m.failures + 1, lock, LOCK_MIN]);
-      return false;
-    });
-    if (!ok) throw new HttpError(401, 'bad_code');
-  }
   async function checkAssertion(response, challenge, memberId = null) {
     const c = (await db.query('SELECT * FROM clinic_credentials WHERE credential_id = $1 AND revoked_at IS NULL AND ($2::uuid IS NULL OR member_id = $2)', [String(response?.id || ''), memberId])).rows[0];
     if (!c) throw new HttpError(401, 'passkey_failed');
@@ -114,8 +92,8 @@ export default async function (app) {
   async function ticket(memberId, extra = {}) {
     const token = newToken();
     await db.query('DELETE FROM clinic_tickets WHERE expires_at < now()');
-    await db.query(`INSERT INTO clinic_tickets(token_hash, member_id, key_id, challenge, totp_secret, expires_at) VALUES($1,$2,$3,$4,$5, now() + interval '15 minutes')`,
-      [sha256(token), memberId, extra.keyId ?? null, extra.challenge ?? null, extra.secret ?? null]);
+    await db.query(`INSERT INTO clinic_tickets(token_hash, member_id, key_id, challenge, expires_at) VALUES($1,$2,$3,$4, now() + interval '15 minutes')`,
+      [sha256(token), memberId, extra.keyId ?? null, extra.challenge ?? null]);
     return token;
   }
   async function readTicket(token, withKey) {
@@ -138,12 +116,9 @@ export default async function (app) {
     const options = await generateRegistrationOptions({
       rpName: cfg.rpName, rpID: cfg.rpId, userName: `${k.full_name}, ${k.clinic_name}`, userDisplayName: k.full_name, userID: new Uint8Array(Buffer.from(k.id.replace(/-/g, ''), 'hex')),
       attestationType: 'none', excludeCredentials: have.map((c) => ({ id: c.credential_id })), authenticatorSelection: { residentKey: 'required', userVerification: 'required' } });
-    const secret = first ? newSecret() : null;
-    const t = await ticket(k.id, { keyId: k.key_id, challenge: options.challenge, secret: secret && sealSecret(secret, cfg.hmacKey) });
-    return { ticket: t, first, clinic: k.clinic_name, name: k.full_name, role: k.role, position: k.position, phone: contact(cfg, k, 'phone'), email: contact(cfg, k, 'email'), options,
-      ...(first ? { secret, qr: await QRCode.toString(otpauthUri(secret, k.full_name), { type: 'svg', errorCorrectionLevel: 'M', margin: 1, color: { dark: '#000000', light: '#ffffff' } }) } : {}) };
+    return { ticket: await ticket(k.id, { keyId: k.key_id, challenge: options.challenge }), first, clinic: k.clinic_name, name: k.full_name, role: k.role, position: k.position, phone: contact(cfg, k, 'phone'), email: contact(cfg, k, 'email'), options };
   });
-  app.post('/activate/finish', { ...open, schema: { body: obj({ ticket: { type: 'string', maxLength: 100 }, response: { type: 'object' }, code: { type: 'string', minLength: 6, maxLength: 20 }, device: line(60, 2), terms: { type: 'boolean' }, ...contactFields }, ['ticket', 'response', 'code', 'device']) } }, async (req, reply) => {
+  app.post('/activate/finish', { ...open, schema: { body: obj({ ticket: { type: 'string', maxLength: 100 }, response: { type: 'object' }, device: line(60, 2), terms: { type: 'boolean' }, ...contactFields }, ['ticket', 'response', 'device']) } }, async (req, reply) => {
     const b = req.body, t = await readTicket(b.ticket, true);
     let cred;
     try {
@@ -151,18 +126,13 @@ export default async function (app) {
       if (!v.verified) throw new Error('no');
       cred = v.registrationInfo.credential;
     } catch { throw new HttpError(400, 'passkey_failed'); }
-    const first = !!t.totp_secret;
-    if (first && !b.terms) throw new HttpError(400, 'terms_required');
-    let step = null;
-    if (first) { step = checkTotp(openSecret(t.totp_secret, cfg.hmacKey), b.code.replace(/\s+/g, '')); if (step == null) throw new HttpError(401, 'bad_code'); } else await useCode(t.member_id, b.code);
-    const codes = first ? newBackupCodes() : null, dev = deviceToken(req, reply);
+    const dev = deviceToken(req, reply);
     const token = await tx(db, async (q) => {
-      const m = await takeKey(q, t.key_id);
-      if ((m.status === 'invited') !== first) throw new HttpError(400, 'bad_key');
+      const m = await takeKey(q, t.key_id), first = m.status === 'invited';
+      if (first && !b.terms) throw new HttpError(400, 'terms_required');
       await q.query('INSERT INTO clinic_credentials(member_id, credential_id, public_key, counter, transports) VALUES($1,$2,$3,$4,$5)', [m.id, cred.id, Buffer.from(cred.publicKey).toString('base64url'), cred.counter, cred.transports || []]);
       if (first) {
-        await q.query(`UPDATE clinic_members SET status = 'active', totp_secret = $2, totp_last_step = $3, totp_backup = $4, failures = 0, locked_until = NULL, terms_at = now(), activated_at = now(), updated_at = now() WHERE id = $1`,
-          [m.id, t.totp_secret, step, codes.map((c) => backupHash(cfg.hmacKey, c))]);
+        await q.query(`UPDATE clinic_members SET status = 'active', terms_at = now(), activated_at = now(), updated_at = now() WHERE id = $1`, [m.id]);
         await saveContacts(q, cfg, m.id, b);
         // Владелец подключился: медцентр ждёт, когда HealKap проверит его и сделает активным.
         if (m.role === 'owner') await q.query(`UPDATE clinics SET status = 'pending', updated_at = now() WHERE user_id = $1 AND status = 'created'`, [m.clinic_id]);
@@ -174,10 +144,10 @@ export default async function (app) {
     });
     await dropTicket(b.ticket);
     reply.setCookie(CLINIC_COOKIE, token, cookie(cfg.clinicSessionHours));
-    return { ok: true, backupCodes: codes };
+    return { ok: true };
   });
 
-  // ---- Вход: Passkey, затем код. Незнакомое устройство ждёт подтверждения владельца. ----
+  // ---- Вход: Passkey. Незнакомое устройство называет себя и ждёт подтверждения владельца. ----
   app.post('/login/options', open, async () => {
     const options = await generateAuthenticationOptions({ rpID: cfg.rpId, userVerification: 'required', allowCredentials: [] });
     return { options, challengeId: await saveChallenge('clinic-login', options.challenge) };
@@ -196,12 +166,12 @@ export default async function (app) {
     }
     return { ticket: await ticket(m.id), name: m.full_name, needDevice: !(await known(req, m.id)) };
   });
-  app.post('/login/code', { ...open, schema: { body: obj({ ticket: { type: 'string', maxLength: 100 }, code: { type: 'string', minLength: 6, maxLength: 20 }, device: line(60, 2) }, ['ticket', 'code']) } }, async (req, reply) => {
+  // /login/code: прежний адрес для программ версии 1.7.0 и старше. Они ещё присылают код, сервер его не читает: личность уже подтвердил Passkey.
+  for (const path of ['/login/finish', '/login/code']) app.post(path, { ...open, schema: { body: obj({ ticket: { type: 'string', maxLength: 100 }, device: line(60, 2) }, ['ticket']) } }, async (req, reply) => {
     const t = await readTicket(req.body.ticket, false), m = await canWork(t.member_id);
     if (!m) throw new HttpError(403, 'access_closed');
     let d = await known(req, m.id);
     if (!d && !req.body.device) throw new HttpError(400, 'device_required');
-    try { await useCode(m.id, req.body.code); } catch (e) { await clinicAudit(db, { req, member: m, device: d, action: 'login', result: 'failed' }); throw e; }
     await dropTicket(req.body.ticket);
     if (!d) {
       const dev = deviceToken(req, reply);
@@ -226,8 +196,8 @@ export default async function (app) {
   app.get('/state', staff(), async (req) => ({ locked: req.auth.session.locked, pin: req.auth.session.pin && req.auth.session.pinTries < PIN_TRIES, name: req.auth.member.full_name, device: req.auth.device.name }));
   app.get('/me', staff(), async (req) => {
     const { member: m, device: d, session: s, user } = req.auth;
-    const c = (await db.query(`SELECT c.number, c.status, u.login, coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = u.id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') AS plan, (SELECT cardinality(totp_backup) FROM clinic_members WHERE id = $2) AS codes, (SELECT r.name FROM clinic_members x JOIN clinic_roles r ON r.id = x.role_id WHERE x.id = $2) AS role_name FROM clinics c JOIN users u ON u.id = c.user_id WHERE c.user_id = $1`, [user.id, m.id])).rows[0];
-    return { member: { id: m.id, name: m.full_name, position: m.position, role: m.role, roleName: c.role_name, permissions: m.permissions }, device: d, lockMinutes: s.lockMinutes, pin: s.pin, backupLeft: c.codes, clinic: { number: clinicNumber(c.number), status: c.status, plan: c.plan } };
+    const c = (await db.query(`SELECT c.number, c.status, u.login, coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = u.id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') AS plan, (SELECT r.name FROM clinic_members x JOIN clinic_roles r ON r.id = x.role_id WHERE x.id = $2) AS role_name FROM clinics c JOIN users u ON u.id = c.user_id WHERE c.user_id = $1`, [user.id, m.id])).rows[0];
+    return { member: { id: m.id, name: m.full_name, position: m.position, role: m.role, roleName: c.role_name, permissions: m.permissions }, device: d, lockMinutes: s.lockMinutes, pin: s.pin, clinic: { number: clinicNumber(c.number), status: c.status, plan: c.plan } };
   });
   app.post('/logout', staff(), async (req, reply) => {
     await db.query('UPDATE sessions SET revoked_at = now() WHERE id = $1', [req.auth.session.id]);
@@ -267,20 +237,14 @@ export default async function (app) {
     const options = await generateAuthenticationOptions({ rpID: cfg.rpId, userVerification: 'required', allowCredentials: creds.map((c) => ({ id: c.credential_id, transports: c.transports })) });
     return { options, challengeId: await saveChallenge('clinic-unlock', options.challenge, req.auth.session.id) };
   });
-  app.post('/unlock', { ...staff(), config: open.config, schema: { body: obj({ challengeId: uuid, response: { type: 'object' }, code: { type: 'string', minLength: 6, maxLength: 20 }, pin: PIN }) } }, async (req) => {
+  app.post('/unlock', { ...staff(), config: open.config, schema: { body: obj({ challengeId: uuid, response: { type: 'object' }, pin: PIN }) } }, async (req) => {
     const b = req.body, { member: m, session: s } = req.auth;
     if (b.pin) return byPin(req);
-    try {
-      if (b.response && b.challengeId) await checkAssertion(b.response, await takeChallenge(b.challengeId, 'clinic-unlock', s.id), m.id);
-      else await useCode(m.id, b.code);
-    } catch (e) { await clinicAudit(db, { req, action: 'unlock', result: 'failed' }); throw e; }
+    if (!b.response || !b.challengeId) throw new HttpError(400, 'passkey_failed');
+    try { await checkAssertion(b.response, await takeChallenge(b.challengeId, 'clinic-unlock', s.id), m.id); }
+    catch (e) { await clinicAudit(db, { req, action: 'unlock', result: 'failed' }); throw e; }
     await db.query('UPDATE sessions SET locked_at = NULL, pin_tries = 0, last_seen_at = now(), stepup_until = now() + make_interval(mins => $2) WHERE id = $1', [s.id, cfg.stepUpMinutes]);
     return { ok: true };
-  });
-  app.post('/backup', critical(), async (req) => {
-    const codes = newBackupCodes();
-    await db.query('UPDATE clinic_members SET totp_backup = $2 WHERE id = $1', [req.auth.member.id, codes.map((c) => backupHash(cfg.hmacKey, c))]);
-    return { backupCodes: codes };
   });
 
   // ---- Сотрудники. Ключ подключения выдаёт HealKap (панель, раздел «Медцентры»). ----
