@@ -27,7 +27,7 @@ async function openMsg(chatId, peerId, m) {
   return m;
 }
 
-export default async function (el, { arg, alive, refreshCounts }) {
+export default async function (el, { me, arg, alive, refreshCounts }) {
   let list = [], cur = null, turn = 0, busy = false, sending = false, lastTyping = 0;
   const drafts = new Map();   // недописанный текст каждой переписки
   draw(el, html`<div class="chats"><section class="card chat-list"><h1>Сообщения</h1><input type="search" class="search" placeholder="Поиск по имени или нику" aria-label="Поиск"><div id="keybar"></div><div id="list">${loading}</div></section><section class="card thread" id="thread">${empty(tr('Выберите переписку'))}</section></div>`);
@@ -186,9 +186,9 @@ export default async function (el, { arg, alive, refreshCounts }) {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
     if (d.chat) openChat(list.find((c) => c.id === d.chat));
-    if ('restore' in d) restoreDialog(afterKey);
+    if ('restore' in d) restoreDialog(afterKey, me.member?.role === 'owner');
     if ('key' in d) run(b, afterKey);
-    if ('safe' in d) state === 'ready' ? safetyDialog(cur.peer.id, cur.peer.name, afterKey) : state === 'restore' && restoreDialog(afterKey);
+    if ('safe' in d) state === 'ready' ? safetyDialog(cur.peer.id, cur.peer.name, afterKey) : state === 'restore' && restoreDialog(afterKey, me.member?.role === 'owner');
     if ('file' in d) $('.composer input', el).click();
     if (d.pic) viewer(d.pic);
     if (d.reload) { const m = cur.msgs.find((x) => x.id === d.reload); m.fail = false; renderMsgs(false); }

@@ -2,6 +2,7 @@
 // Ключ переписки создаёт и хранит телефон. Сервер видит только открытые ключи и зашифрованные данные:
 // резервная копия зашифрована кодом восстановления, ключ для нового устройства — временным ключом этого устройства.
 import { HttpError, tx } from '../lib.js';
+import { needStepup } from '../clinic.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const B64 = '^[A-Za-z0-9+/=_-]+$';
@@ -60,6 +61,8 @@ export default async function (app) {
     const ex = (await db.query('SELECT enc_pub, sig_pub FROM e2ee_keys WHERE user_id = $1', [me])).rows[0];
     if (ex && ex.enc_pub === b.encPub && ex.sig_pub === b.sigPub) return { ok: true, same: true };
     if (ex && !b.replace) throw new HttpError(409, 'key_exists');
+    // Кабинет медцентра: прежняя переписка закроется на всех рабочих местах. Это делает только владелец (clinicGuard), подтвердив личность.
+    if (ex && req.auth.member) { req.clinicAction = null; needStepup(req); req.clinicAction = 'e2ee.reset'; }
     await tx(db, async (q) => {
       await q.query(`INSERT INTO e2ee_keys(user_id, enc_pub, sig_pub) VALUES($1,$2,$3)
         ON CONFLICT (user_id) DO UPDATE SET enc_pub = EXCLUDED.enc_pub, sig_pub = EXCLUDED.sig_pub, backup = NULL, rotate_at = NULL, updated_at = now()`, [me, b.encPub, b.sigPub]);
@@ -68,6 +71,7 @@ export default async function (app) {
         await q.query('UPDATE e2ee_devices SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [me]);
         await q.query('DELETE FROM e2ee_prekeys p USING e2ee_devices d WHERE d.id = p.device_id AND d.user_id = $1', [me]);
         await q.query('DELETE FROM e2ee_history WHERE user_id = $1', [me]);
+        await q.query('DELETE FROM e2ee_links WHERE user_id = $1', [me]);   // начатые подключения получили бы прежний ключ
         await q.query('DELETE FROM e2ee_rekeys r USING e2ee_devices d WHERE d.id = r.device_id AND d.user_id = $1', [me]);
       }
     });
@@ -159,7 +163,7 @@ export default async function (app) {
     await db.query(`DELETE FROM e2ee_links WHERE user_id = $1 AND created_at < now() - ${LINK_TTL}`, [me]);
     const n = (await db.query('SELECT count(*)::int AS n FROM e2ee_links WHERE user_id = $1', [me])).rows[0].n;
     if (n >= 5) throw new HttpError(429, 'too_many_links');
-    const r = await db.query('INSERT INTO e2ee_links(user_id, pub, agent) VALUES($1,$2,$3) RETURNING id', [me, req.body.pub, device(req.headers['user-agent'])]);
+    const r = await db.query('INSERT INTO e2ee_links(user_id, pub, agent) VALUES($1,$2,$3) RETURNING id', [me, req.body.pub, req.auth.member ? `${req.auth.member.full_name}, ${req.auth.device.name}`.slice(0, 200) : device(req.headers['user-agent'])]);
     return { id: r.rows[0].id };
   });
   // Ожидающие запросы (их видит подключённое устройство и спрашивает человека).

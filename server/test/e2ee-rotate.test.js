@@ -197,3 +197,35 @@ test('сотрудник без переписки на компьютере у�
   await fire('Гость'); await fire('Чат');
   assert.equal((await keyRow()).rotate_at, null);
 });
+
+test('новый ключ из кабинета: только владелец с подтверждением личности, пациент подтверждает смену сам', async () => {
+  const put = (c, extra = {}) => c.put('/clinic/api/app/e2ee/key', { encPub: 'A'.repeat(88), sigPub: 'B'.repeat(88), replace: true, ...extra });
+  const row = await keyRow(), asks = async () => (await db.query('SELECT count(*)::int n FROM e2ee_links WHERE user_id = $1', [clinic])).rows[0].n;
+  const last = async () => (await db.query('SELECT member_name, action, result FROM clinic_audit WHERE clinic_id = $1 ORDER BY id DESC LIMIT 1', [clinic])).rows[0];
+  const no = await put(M['Мария'].c); assert.equal(no.status, 403); assert.equal(no.json.error, 'missing_permission');
+  assert.deepEqual(await last(), { member_name: 'Мария', action: 'e2ee.reset', result: 'denied' });
+  assert.equal((await put(M['Анна'].c)).json.error, 'stepup_required');
+  assert.equal((await put(M['Анна'].c, { replace: false })).json.error, 'key_exists');
+  assert.equal((await keyRow()).enc_pub, row.enc_pub, 'отказы ключ не тронули');
+
+  // Прежних ключей нигде нет: владелец открывает кабинет на чистом компьютере
+  W.owner = place('C', M['Анна'].c, true); assert.equal(await W.owner.init(), 'restore');
+  await assert.rejects(W.owner.resetKey(), code('stepup_required')); assert.equal(W.owner.state(), 'restore');
+  const L = await W.owner.requestLink(), over = assert.rejects(L.done, code('declined')); assert.equal(await asks(), 1);
+  assert.equal((await W.maria.pendingLinks())[0].device, 'Анна, pc-owner', 'в запросе видно, кто и с какого компьютера');
+  await db.query(`UPDATE sessions SET stepup_until = now() + interval '5 minutes' WHERE member_id = $1`, [M['Анна'].id]);
+  await W.owner.resetKey(); assert.equal(W.owner.state(), 'ready'); assert.equal(await asks(), 0); await over;
+  assert.deepEqual(await last(), { member_name: 'Анна', action: 'e2ee.reset', result: 'ok' });
+  const now = await keyRow(); assert.notEqual(now.enc_pub, row.enc_pub); assert.equal(now.backup, null);
+
+  // Пациент: ключ не подписан прежним, сам по себе не принимается
+  assert.equal((await W.P.peerKey(clinic, true)).changed, true);
+  await assert.rejects(toClinic('секрет'), code('peer_key_changed'));
+  const pk = await W.P.peerKey(clinic, true); await W.P.trustPeer(clinic, pk.key);
+  assert.equal(await text(W.owner, await toClinic('после подтверждения'), M.P.id), 'после подтверждения');
+  assert.equal(await text(W.P, await toPatient(W.owner, 'здравствуйте'), clinic), 'здравствуйте');
+
+  // Остальные рабочие места закрылись и подключаются заново по запросу
+  assert.equal(await W.maria.init(true), 'restore'); await link(W.owner, W.maria);
+  assert.equal(await text(W.P, await toPatient(W.maria, 'я снова здесь'), clinic), 'я снова здесь');
+});
