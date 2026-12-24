@@ -19,7 +19,7 @@ let win = null;
 
 // Полоса вверху окна в цвет кабинета. Цвета те же, что --bg и --ink в clinic/app.css; страница присылает только название темы и открыто ли окно поверх неё.
 // dim: цвет полосы под затемнением dialog::backdrop.
-const LOOK = { dark: { color: '#000000', symbolColor: '#ffffff', dim: '#000000' }, light: { color: '#EEF2F8', symbolColor: '#101622', dim: '#4C4D4F' } };
+const LOOK = { dark: { color: '#000000', symbolColor: '#ffffff', dim: '#000000' }, light: { color: '#EEF2F8', symbolColor: '#101622', dim: '#4D4E50' } };
 const BAR = 28;
 // Последняя тема хранится рядом с данными программы, чтобы окно сразу открылось в нужном цвете.
 const lookFile = () => path.join(app.getPath('userData'), 'look');
