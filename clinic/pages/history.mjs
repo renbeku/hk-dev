@@ -5,7 +5,7 @@ import { tr } from '../i18n.mjs';
 
 export const ACT = {
   login: tr('Вход'), logout: tr('Выход'), unlock: tr('Подтверждение личности'), 'key.wrong': tr('Неверный ключ подключения'), 'member.activate': tr('Сотрудник подключился'), 'member.create': tr('Создан сотрудник'), 'member.edit': tr('Данные и права сотрудника изменены'),
-  'member.pin': tr('Задан код экрана'), 'member.pin_off': tr('Код экрана убран'),
+  'member.pin': tr('Задан код экрана'), 'member.pin_off': tr('Код экрана убран'), 'member.photo': tr('Фото сотрудника изменено'), 'member.photo_off': tr('Фото сотрудника убрано'),
   'member.suspend': tr('Доступ сотрудника приостановлен'), 'member.restore': tr('Доступ сотрудника возвращён'), 'member.dismiss': tr('Сотрудник уволен'), 'member.backup': tr('Новые резервные коды'), 'device.add': tr('Подключено устройство'), 'device.request': tr('Устройство просит подключение'),
   'device.approve': tr('Устройство подтверждено'), 'device.end': tr('Сеанс устройства завершён'), 'device.block': tr('Устройство заблокировано'), 'device.unblock': tr('Устройство разблокировано'), 'device.remove': tr('Устройство удалено'), 'device.rename': tr('Устройство переименовано'), 'device.end_all': tr('Завершены все сеансы'),
   'role.create': tr('Создан набор прав'), 'role.edit': tr('Набор прав изменён'), 'role.delete': tr('Набор прав удалён'), 'org.security': tr('Настройки безопасности изменены'), 'access.denied': tr('Отказ в доступе'),

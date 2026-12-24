@@ -4,21 +4,13 @@ name: Desktop
 on:
   workflow_dispatch:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
     paths: ['desktop/**', 'clinic/**', 'e2ee.js', '.github/workflows/desktop.yml']
 
 permissions:
   contents: read
 
-# Новый push в PR останавливает прошлую сборку этого PR.
-concurrency:
-  group: desktop-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
   windows:
-    # Черновики PR не собираем: минуты Windows дороже. Сборка запустится, когда PR станет «готов к проверке».
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: windows-latest
     defaults:
       run:

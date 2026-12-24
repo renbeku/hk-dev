@@ -1,8 +1,9 @@
-import { $, confirmDialog, dialog, draw, empty, get, html, loading, post, putJson, run, systemOf, tag, toast, when } from '../core.mjs';
+import { $, api, avatar, confirmDialog, dialog, draw, empty, get, html, loading, post, putJson, run, systemOf, tag, toast, when } from '../core.mjs';
 import { E2, backupDialog, ready, restoreDialog } from '../secure.mjs';
 import { pinField } from '../access.mjs';
 import { CLINIC, PLAN, ROLE } from '../perms.mjs';
-import { askLogout } from '../main.mjs';
+import { askLogout, drawMe } from '../main.mjs';
+import { photoInput, pickPhoto } from '../photo.mjs';
 import { lookCard } from '../look.mjs';
 import { tr } from '../i18n.mjs';
 
@@ -12,7 +13,7 @@ export default async function (el, { me, can, alive }) {
   draw(el, html`<h1>Настройки</h1><div class="cols"><section class="card" id="acc"></section><section class="card" id="key"></section></div><section class="card">${lookCard()}</section><section class="card" id="ses">${loading}</section>`);
   if (!can('chats')) $('#key', el).remove();
   if (m && !owner) $('#ses', el).remove();
-  if (m) draw($('#acc', el), html`<h2>Вы вошли как</h2><dl><dt>Сотрудник</dt><dd>${m.name}</dd><dt>Роль</dt><dd>${m.roleName || ROLE[m.role]}</dd><dt>Медцентр</dt><dd>${me.name}, ${me.clinic.number}</dd><dt>Статус</dt><dd>${CLINIC[me.clinic.status]}${me.clinic.status !== 'active' && tr('. Пациенты увидят медцентр после подтверждения HealKap')}</dd><dt>Тариф</dt><dd>${PLAN[me.clinic.plan] || me.clinic.plan}</dd><dt>Устройство</dt><dd>${me.device.name}</dd><dt>Код экрана</dt><dd id="pinst">${pinState()}</dd></dl><div class="tools"><button class="btn" data-pin>${me.pin ? tr('Изменить код экрана') : tr('Создать код экрана')}</button><button class="btn danger" data-out>Выйти</button></div>`);
+  if (m) draw($('#acc', el), html`<h2>Вы вошли как</h2><div class="photo own" id="ph"></div><dl><dt>Сотрудник</dt><dd>${m.name}</dd><dt>Роль</dt><dd>${m.roleName || ROLE[m.role]}</dd><dt>Медцентр</dt><dd>${me.name}, ${me.clinic.number}</dd><dt>Статус</dt><dd>${CLINIC[me.clinic.status]}${me.clinic.status !== 'active' && tr('. Пациенты увидят медцентр после подтверждения HealKap')}</dd><dt>Тариф</dt><dd>${PLAN[me.clinic.plan] || me.clinic.plan}</dd><dt>Устройство</dt><dd>${me.device.name}</dd><dt>Код экрана</dt><dd id="pinst">${pinState()}</dd></dl><div class="tools"><button class="btn" data-pin>${me.pin ? tr('Изменить код экрана') : tr('Создать код экрана')}</button><button class="btn danger" data-out>Выйти</button></div>`);
   else draw($('#acc', el), html`<h2>Аккаунт</h2><dl><dt>Медцентр</dt><dd>${me.name}</dd><dt>Логин</dt><dd>${me.login}</dd><dt>Почта</dt><dd>${me.emailMask || tr('Не указана')}</dd></dl><p class="muted small">Пароль, почта и защита входа меняются в приложении на телефоне</p><button class="btn danger" data-out>Выйти</button>`);
 
   async function key() {
@@ -57,6 +58,13 @@ export default async function (el, { me, can, alive }) {
   }
   if (!m) $('#ses', el).onclick = (e) => { const b = e.target.closest('[data-end]'); if (b) confirmDialog(tr('Завершить сеанс?'), tr('На том устройстве нужно будет войти снова.'), tr('Завершить'), async () => { await post(`/app/me/sessions/${b.dataset.end}/revoke`); toast(tr('Сеанс завершён')); await sessions(); }); };
   $('[data-out]', el).onclick = askLogout;
+  const photo = () => {
+    draw($('#ph', el), html`${avatar(m.name, m.photo)}<div><p class="muted small">Ваше фото видят только сотрудники медцентра и HealKap.</p></div><label class="btn small">${m.photo ? tr('Заменить фото') : tr('Добавить фото')}${photoInput}</label>${m.photo && html`<button type="button" class="btn small" data-nophoto>Убрать</button>`}`);
+    const set = (r, text) => { m.photo = r.photo; drawMe(); if (alive()) photo(); toast(text); };
+    pickPhoto($('[name=photo]', el), { title: tr('Новое фото'), note: tr('Пациенты это фото не видят.'), ok: tr('Сохранить'), alive, send: async (pic) => set(await post('/app/clinic/me/photo', pic), tr('Фото сохранено')) });
+    const off = $('[data-nophoto]', el); if (off) off.onclick = () => run(off, async () => set(await api('DELETE', '/app/clinic/me/photo'), tr('Фото убрано')));
+  };
+  if (m) photo();
   if (m) $('[data-pin]', el).onclick = pinDialog;
   await Promise.all([can('chats') && key(), m ? owner && security() : sessions()]);
   const t = setInterval(() => { if (can('chats') && !$('#dlg').open && E2?.state() === 'ready') key().catch(() => {}); }, 10000);

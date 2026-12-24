@@ -191,7 +191,8 @@ input.pin{text-align:center;letter-spacing:.5em;font-size:22px}
 #who{margin-bottom:14px}.picked>div>*,.dlg .split>div>*{display:block}.actions.wrap{flex-wrap:wrap}.actions.wrap .btn{flex:1 1 40%}.log{margin-top:16px}.log summary{cursor:pointer;color:var(--link);margin-bottom:8px}.dlg h3{margin:18px 0 6px}
 .table-wrap{overflow-x:auto}.people{min-width:640px}.people tbody tr{cursor:pointer}.people tbody tr:hover{background:rgb(var(--ink)/.05)}.people .link{margin:0;text-align:left}.people small{display:block}.search+.card{margin-top:14px}
 /* Фото медцентра */
-.photo{display:flex;align-items:center;gap:18px}.photo>div{flex:1;min-width:0}.photo h2{margin-bottom:4px}.photo .ava{width:76px;height:76px;font-size:28px}.photo button{border-radius:50%}.photo button:disabled{opacity:1}.photo label.btn{margin:0;font-size:15px;color:inherit;position:relative;cursor:pointer}.photo input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}.photo label:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.photo{display:flex;align-items:center;gap:18px}.photo>div{flex:1;min-width:0}.photo h2{margin-bottom:4px}.photo .ava{width:76px;height:76px;font-size:28px}.photo button:not(.btn){border-radius:50%}.photo button:disabled{opacity:1}.photo label.btn{margin:0;font-size:15px;color:inherit;position:relative;cursor:pointer}.photo input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}.photo label:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.cols>*{min-width:0}.cols .tools{flex-wrap:wrap}.photo.own{margin-bottom:14px;flex-wrap:wrap;gap:12px}.photo.own>div{flex:1 1 150px}.photo.own .ava{width:56px;height:56px;font-size:22px}
 .crop{display:block;width:min(260px,60vw);aspect-ratio:1;border-radius:50%;object-fit:cover;margin:4px auto 16px}
 
 @media (max-width:1360px){.top{gap:11px;padding:11px 16px}.net span{display:none}.me{max-width:190px}}
@@ -207,7 +208,7 @@ input.pin{text-align:center;letter-spacing:.5em;font-size:22px}
   .top{gap:8px;padding:8px 10px}.top>h2{display:none}.now-at,.top>.round[data-go]{display:none}.net{margin:0 2px}.found{position:fixed;top:60px;left:8px;width:calc(100vw - 16px)}
   .page{padding:14px 12px 30px}.tiles,.cols,.two,.look,.perms,.orders,.devs{grid-template-columns:minmax(0,1fr)}.tiles{grid-template-columns:1fr 1fr;gap:10px}.head{flex-wrap:wrap;gap:10px}.head select{width:100%}.tools{flex-wrap:wrap}
   .grid{min-width:720px}.wd{grid-template-columns:1fr auto}.wd>div{grid-column:1/-1;grid-row:2}.svc{grid-template-columns:1fr 42px}.svc input{grid-column:1}.svc .round{grid-row:1;grid-column:2}.rows>li{flex-wrap:wrap}
-  .bar>.tools{margin-left:0}.bar select{width:100%}.day .doc{flex-basis:160px}.week thead th:first-child,.week tbody th{width:118px;padding:8px}.week .who .ava{display:none}.photo{flex-wrap:wrap}.photo .btn{width:100%}
+  .bar>.tools{margin-left:0}.bar select{width:100%}.day .doc{flex-basis:160px}.week thead th:first-child,.week tbody th{width:118px;padding:8px}.week .who .ava{display:none}.photo{flex-wrap:wrap}.photo .btn{width:100%}.photo.own .btn{width:auto}
   .page-chats{padding:8px}.chats{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(130px,34%) minmax(0,1fr);gap:8px}.chat-list,.thread{padding:12px}.actions,.chips{flex-wrap:wrap}.login{padding:12px}.login .card{width:100%;max-width:400px;margin:auto;padding:24px 18px}
 }
 /* Печать: только список записей выбранного дня */

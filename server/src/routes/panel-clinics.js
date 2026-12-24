@@ -7,6 +7,7 @@ import { validZone } from '../zone.js';
 import { PANEL_PHOTO } from './app-avatar.js';
 import { issueKey, revokeKeys } from '../clinic-keys.js';
 import { MEMBERS, clinicNumber, contactFields, cutAccess, listDevices, memberOut, saveContacts, setDevice } from './clinic.js';
+import { sendPhoto } from './clinic-photos.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const line = (max, min = 0) => ({ type: 'string', minLength: min, maxLength: max, pattern: '^[^<>{}\\[\\]\\\\]*$' });
@@ -94,7 +95,7 @@ export default async function (app) {
       publicPhone: u.public_phone || '', ownerLocked: on && await ownerLocked(db, req, u.id),
       branches: on ? (await db.query('SELECT name, main, address FROM clinic_branches WHERE clinic_id = $1 AND archived_at IS NULL ORDER BY main DESC, number', [u.id])).rows : [],
       org: { actualAddress: u.address || '', ...(on ? Object.fromEntries(Object.entries(COL).map(([k, c]) => [k, k === 'licenseUntil' ? u.lic_until : u[c]])) : {}) },
-      members: on ? (await db.query(`${MEMBERS} WHERE m.clinic_id = $1 AND m.status <> 'dismissed' ORDER BY m.role = 'owner' DESC, m.full_name`, [u.id])).rows.map((m) => memberOut(cfg, m)) : [],
+      members: on ? (await db.query(`${MEMBERS} WHERE m.clinic_id = $1 AND m.status <> 'dismissed' ORDER BY m.role = 'owner' DESC, m.full_name`, [u.id])).rows.map((m) => ({ ...memberOut(cfg, m), photo: m.photo_v ? `/clinics/${u.id}/members/${m.id}/photo?v=${m.photo_v}` : null })) : [],
       devices: on ? await listDevices(db, u.id) : [] };
   });
 
@@ -149,6 +150,7 @@ export default async function (app) {
   };
   // Ключ показывается один раз и живёт 30 минут. Для действующего сотрудника это ключ нового устройства.
   // Первый ключ владельцу выдают только после проверки личности: способ проверки попадает в журнал.
+  app.get('/:id/members/:mid/photo', { ...staff(), schema: params('id', 'mid') }, (req, reply) => sendPhoto(app, reply, req.params.id, req.params.mid));
   app.post('/:id/members/:mid/key', { ...sure(), schema: { ...params('id', 'mid'), body: obj({ identity: { enum: IDENTITY } }) } }, async (req) => tx(db, async (q) => {
     const m = await member(q, req), identity = m.role === 'owner' && m.status === 'invited' ? req.body?.identity : undefined;
     if (m.role === 'owner') await ownerGuard(q, req, m.clinic_id);
