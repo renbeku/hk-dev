@@ -1820,7 +1820,9 @@
 
   /* ---------- Звонок от HealKap ----------
      Владелец звонит из панели. Сервер передаёт только описание соединения; голос и видео идут напрямую (WebRTC). */
-  const HKC = { id: null, pc: null, poll: null };
+  const HKC = { id: null, pc: null, poll: null, taking: false };
+  // Звонят все устройства аккаунта. Ответили на одном — на остальных экран звонка закрывается (taking — здесь уже нажали «Ответить»).
+  const ELSEWHERE = 'Ответили на другом устройстве';
   const hkLogged = () => { try { return String(JSON.parse(localStorage.getItem('hk_session')) || '').startsWith('@'); } catch { return false; } };
   const gathered = pc => pc.iceGatheringState === 'complete' ? Promise.resolve() : new Promise(res => {
     const t = setTimeout(res, 4000);
@@ -1843,11 +1845,12 @@
     try { navigator.vibrate && navigator.vibrate([400, 200, 400]); } catch {}
     tone('ringtone');
     HKC.poll = setInterval(async () => {
-      try { const r = await hkApi('GET', `/app/hk/call/${c.id}`); const s = r.ok ? await r.json() : { status: 'ended' }; if (s.status === 'ended') hkClose(s.endReason === 'limit' ? UC_END.limit : HKC.pc ? 'Звонок завершён' : 'Пропущенный звонок'); } catch {}
+      try { const r = await hkApi('GET', `/app/hk/call/${c.id}`); const s = r.ok ? await r.json() : { status: 'ended' }; if (HKC.id !== c.id) return; if (s.status === 'active' && !HKC.pc && !HKC.taking) return hkClose(ELSEWHERE); if (s.status === 'ended') hkClose(s.endReason === 'limit' ? UC_END.limit : HKC.pc ? 'Звонок завершён' : 'Пропущенный звонок'); } catch {}
     }, 2500);
   }
   async function hkAccept() {
-    if (!HKC.id || HKC.pc) return;
+    if (!HKC.id || HKC.pc || HKC.taking) return;
+    HKC.taking = true;
     remoteReset(); callPrep(!!HKC.video);
     tone('stop'); call.classList.remove('incoming'); $('callState').textContent = 'Соединение…';
     call.querySelector('[data-call=end] small').textContent = 'Завершить';
@@ -1887,7 +1890,7 @@
     try { HKC.pc && HKC.pc.close(); } catch {}
     callStream?.getTracks().forEach(t => t.stop()); callStream = null;
     $('callSelf').srcObject = null; remoteStop();
-    Object.assign(HKC, { id: null, pc: null, poll: null });
+    Object.assign(HKC, { id: null, pc: null, poll: null, taking: false });
     callStart = 0;
     if (msg) { $('callState').textContent = msg; setTimeout(() => { if (!HKC.id) hkHide(); }, 1200); } else hkHide();
   }
@@ -1898,7 +1901,7 @@
   /* ---------- Звонки между людьми (пациент ↔ врач/медцентр) ----------
      Сервер передаёт только описание соединения и состояние звонка; голос и видео идут напрямую (WebRTC).
      Звонящий и принимающий раз в 1,5 с спрашивают состояние: так замечается ответ, отказ и конец разговора. */
-  const UC = { id: null, pc: null, poll: null, dir: null, chat: null, peer: null, video: false, starting: false, remote: false };
+  const UC = { id: null, pc: null, poll: null, dir: null, chat: null, peer: null, video: false, starting: false, taking: false, remote: false };
   const UC_END = { declined: 'Собеседник отклонил ваш вызов', missed: 'Нет ответа', busy: 'Занято', lost: 'Связь прервалась', failed: 'Не удалось соединиться', hangup: 'Звонок завершён', cancelled: 'Звонок отменён', limit: 'Прошёл 1 час, перезвоните' };
   function ucUI(d, state, incoming) {
     $('callAva').innerHTML = avaHTML(d); $('callBg').innerHTML = avaHTML(d);
@@ -1996,6 +1999,7 @@
     let s; try { s = await srvApi('GET', `/app/calls/${id}`); } catch (e) { if (e.status === 404) ucClose(UC_END.hangup); return; }
     if (UC.id !== id) return;
     if (s.status === 'ended') return ucClose(s.endReason === 'missed' && UC.dir === 'in' ? 'Пропущенный звонок' : UC_END[s.endReason] || UC_END.hangup);
+    if (s.status === 'active' && UC.dir === 'in' && !UC.pc && !UC.taking) return ucClose(ELSEWHERE);
     if (s.status === 'active' && UC.dir === 'out' && s.answer && !UC.remote) {
       UC.remote = true; tone('stop'); $('callState').textContent = 'Соединение…';
       try { await UC.pc.setRemoteDescription({ type: 'answer', sdp: s.answer }); } catch { ucHang('failed'); }
@@ -2025,7 +2029,8 @@
     }, RING_MS + 1500);
   }
   async function ucAccept() {
-    if (!UC.id || UC.dir !== 'in' || UC.pc) return;
+    if (!UC.id || UC.dir !== 'in' || UC.pc || UC.taking) return;
+    UC.taking = true;
     remoteReset(); callPrep(!!UC.video);
     tone('stop'); call.classList.remove('incoming'); $('callState').textContent = 'Соединение…';
     call.querySelector('[data-call=end] small').textContent = 'Завершить';
@@ -2053,7 +2058,7 @@
     callStream?.getTracks().forEach(t => t.stop()); callStream = null;
     $('callSelf').srcObject = null; remoteStop();
     UC.preTok = (UC.preTok || 0) + 1;
-    Object.assign(UC, { id: null, pc: null, dc: null, poll: null, dir: null, chat: null, peer: null, starting: false, remote: false, offer: null, chatId: null, pre: null });
+    Object.assign(UC, { id: null, pc: null, dc: null, poll: null, dir: null, chat: null, peer: null, starting: false, taking: false, remote: false, offer: null, chatId: null, pre: null });
     callStart = 0;
     if (msg) { $('callState').textContent = msg; setTimeout(() => { if (!UC.id && !UC.starting && !HKC.id) hkHide(); }, 1500); } else hkHide();
     // Итог звонка сервер записал в переписку: обновляем список и открытый чат.

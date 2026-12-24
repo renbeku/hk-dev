@@ -66,12 +66,14 @@ export default async function (app) {
     return { status: c.status, endReason: c.end_reason };
   });
   app.post('/app/hk/call/:id/answer', { preHandler: auth(), schema: { params: idParams, body: { type: 'object', required: ['answer'], additionalProperties: false, properties: { answer: sdp } } } }, async (req) => {
-    const r = await db.query(`UPDATE hk_calls SET status = 'active', answer = $3, answered_at = now() WHERE id = $1 AND user_id = $2 AND status = 'ringing' RETURNING id`, [req.params.id, req.auth.user.id, req.body.answer]);
+    const r = await db.query(`UPDATE hk_calls SET status = 'active', answer = $3, answered_session = $4, answered_at = now() WHERE id = $1 AND user_id = $2 AND status = 'ringing' RETURNING id`, [req.params.id, req.auth.user.id, req.body.answer, req.auth.session.id]);
     if (!r.rowCount) throw new HttpError(409, 'call_ended');
     return { ok: true };
   });
+  // После ответа завершить разговор может только устройство, которое ответило (см. chat-calls.js).
   app.post('/app/hk/call/:id/end', { preHandler: auth(), schema: { params: idParams, body: { type: 'object', additionalProperties: false, properties: { reason: { enum: ['declined', 'hangup', 'failed', 'limit'] } } } } }, async (req) => {
-    await db.query(`UPDATE hk_calls SET status = 'ended', end_reason = $3, ended_at = now() WHERE id = $1 AND user_id = $2 AND status <> 'ended'`, [req.params.id, req.auth.user.id, req.body?.reason || 'hangup']);
+    await db.query(`UPDATE hk_calls SET status = 'ended', end_reason = $3, ended_at = now() WHERE id = $1 AND user_id = $2
+      AND (status = 'ringing' OR (status = 'active' AND $3 <> 'declined' AND coalesce(answered_session = $4, true)))`, [req.params.id, req.auth.user.id, req.body?.reason || 'hangup', req.auth.session.id]);
     return { ok: true };
   });
 }
