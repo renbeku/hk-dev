@@ -1,0 +1,42 @@
+name: Desktop
+
+# Программа для компьютера: проверка и установщик для Windows. Готовый файл лежит в разделе Artifacts запуска.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['desktop/**', 'clinic/**', 'e2ee.js', '.github/workflows/desktop.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm run dist:win
+      - name: Собранная программа запускается
+        shell: pwsh
+        run: |
+          Start-Process -FilePath "dist/win-unpacked/HealKap.exe"
+          Start-Sleep -Seconds 20
+          $w = Get-Process HealKap -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle }
+          if (-not $w) { throw 'Окно программы не открылось' }
+          Write-Output "Окно: $($w.MainWindowTitle)"
+          Get-Process HealKap | Stop-Process -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HealKap-Windows
+          path: desktop/dist/HealKap-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 30

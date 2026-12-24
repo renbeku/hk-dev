@@ -10,6 +10,7 @@
 | Страница врача или медцентра | `https://домен/ник` (и `/p/ник`) | `web/p/` | одна оболочка, данные из API |
 | Панель суперадмина | `https://домен/garant/` (`HK_PANEL_PATH`) | `admin/` | статика nginx, `/var/www/healkap-admin/garant` |
 | Панель админов | `https://домен/master/` (`HK_ADMIN_PATH`) | тот же `admin/` | статика nginx, `/var/www/healkap-admin/master` |
+| Кабинет медцентра | `https://домен/clinic/` и программа для компьютера | `clinic/`, `desktop/` ([описание](../desktop/README.md), [план](CLINIC_PLAN.md)) | статика nginx, `/var/www/healkap-admin/clinic`; установщик |
 | Backend | `https://домен/api/` | `server/` | Node.js на `127.0.0.1:3100` за nginx |
 | База | локально | `server/migrations/` | PostgreSQL |
 

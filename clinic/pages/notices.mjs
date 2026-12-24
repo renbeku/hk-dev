@@ -1,0 +1,14 @@
+import { confirmDialog, draw, empty, get, html, loading, post, when } from '../core.mjs';
+
+export default async function (el, { alive, openNotice, refreshCounts, go }) {
+  draw(el, loading);
+  const { items, unread } = await get('/app/notifications');
+  if (!alive()) return;
+  draw(el, html`<header class="head"><div><h1>Уведомления</h1></div>${items.length > 0 && html`<button class="btn" data-clear>Очистить</button>`}</header><section class="card">${items.length ? html`<ul class="rows">${items.map((n) => html`<li class="${n.read ? '' : 'new'}"><button data-open="${n.open || ''}"><div><b>${n.title}</b><small>${n.body}</small></div><small>${when(n.at)}</small></button></li>`)}</ul>` : empty('Уведомлений нет')}</section>`);
+  el.onclick = (e) => {
+    const o = e.target.closest('[data-open]');
+    if (o?.dataset.open) openNotice(o.dataset.open);
+    if (e.target.closest('[data-clear]')) confirmDialog('Очистить уведомления?', 'Они исчезнут и в приложении на телефоне.', 'Очистить', async () => { await post('/app/notifications/delete'); refreshCounts(); go('notices'); });
+  };
+  if (unread) { await post('/app/notifications/read'); refreshCounts(); }
+}

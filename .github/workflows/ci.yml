@@ -43,5 +43,7 @@ jobs:
           node-version: 22
       - name: Синтаксис JS
         run: for f in *.js admin/*.js web/p/*.js; do node --check "$f"; done
+      - name: Программа для компьютера
+        run: node desktop/check.mjs
       - name: Собранные CSS и переводы совпадают с исходниками (src/, i18n.js)
         run: python3 build.py && git diff --exit-code -- '*.css' 'i18n-*.js' && test -z "$(git status --porcelain -- 'i18n-*.js')"
