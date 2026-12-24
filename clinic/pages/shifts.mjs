@@ -1,6 +1,6 @@
 // Смены врачей: кто, где и когда принимает. День со шкалой времени или неделя по врачам и кабинетам.
 // Время показано в поясе выбранного филиала. Пересечения проверяет сервер, здесь только вид.
-import { $, addDays, api, avatar, confirmDialog, dayLong, dayShort, dialog, draw, empty, get, html, icon, loading, monday, plural, post, run, timeField, timeOf, toast, weekday } from '../core.mjs';
+import { $, addDays, api, avatar, confirmDialog, dayLong, dayShort, dialog, draw, empty, get, html, icon, loading, monday, plural, post, run, timeField, timeOf, toast, weekday, tzText } from '../core.mjs';
 import { hm, local, min, place as styled } from '../day.mjs';
 import { watch } from '../appts.mjs';
 import { tr } from '../i18n.mjs';
@@ -62,7 +62,7 @@ export default async function (el, { can, go, alive }) {
   function render() {
     const w = $('.grid-wrap,.day-wrap', el), at = w && [w.scrollTop, w.scrollLeft], title = view === 'day' ? dayLong(day) : tr`${dayShort(first())} по ${dayShort(addDays(first(), 6))}`;
     const seg = (name, list, on) => html`<div class="chips">${list.map(([k, t]) => html`<button class="chip ${k === on ? 'on' : ''}" data-${name}="${k}" aria-pressed="${k === on}">${t}</button>`)}</div>`;
-    draw(el, html`<header class="head"><div><h1>Смены врачей</h1><b class="cap">${title}</b><p class="muted small">${branches.length > 1 ? br.name + ', ' : ''}${tr`время ${br.tz}`}</p></div>
+    draw(el, html`<header class="head"><div><h1>Смены врачей</h1><b class="cap">${title}</b><p class="muted small">${branches.length > 1 ? br.name + ', ' : ''}${tr`время ${tzText(br.tz)}`}</p></div>
       <div class="tools"><button class="round" data-nav="-1" aria-label="${view === 'day' ? tr('Прошлый день') : tr('Прошлая неделя')}">${icon('left')}</button><button class="btn" data-nav="0">Сегодня</button><button class="round" data-nav="1" aria-label="${view === 'day' ? tr('Следующий день') : tr('Следующая неделя')}">${icon('right')}</button></div></header>
       <div class="bar">${branches.length > 1 && html`<select name="branch" aria-label="Филиал">${branches.map((b) => html`<option value="${b.id}" ${b.id === br.id ? 'selected' : ''}>${b.name}</option>`)}</select>`}${seg('view', [['day', tr('День')], ['week', tr('Неделя')]], view)}${view === 'week' && seg('by', [['doctors', tr('Врачи')], ['rooms', tr('Кабинеты')]], by)}
         ${edit && data.doctors.length > 0 && html`<div class="tools">${view === 'week' && html`<button class="btn" data-copy>Повторить неделю</button>`}<button class="btn" data-away>Отметить отсутствие</button><button class="btn primary" data-new>Добавить смену</button></div>`}</div>

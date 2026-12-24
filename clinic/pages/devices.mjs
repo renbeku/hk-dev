@@ -4,7 +4,7 @@ import { ROLE } from '../perms.mjs';
 import { afterCut } from '../secure.mjs';
 import { tr } from '../i18n.mjs';
 
-export const ST = { online: [tr('Онлайн'), 'green'], locked: [tr('Экран закрыт'), 'yellow'], offline: [tr('Офлайн'), ''], ended: [tr('Сеанс завершён'), ''], pending: [tr('Ждёт подтверждения'), 'yellow'], blocked: [tr('Заблокировано'), 'red'] };
+export const ST = { online: [tr('Онлайн'), 'green'], locked: [tr('Экран закрыт'), 'blue'], offline: [tr('Офлайн'), ''], ended: [tr('Сеанс завершён'), ''], pending: [tr('Ждёт подтверждения'), 'blue'], blocked: [tr('Заблокировано'), 'red'] };
 
 export default async function (el, { me, alive }) {
   draw(el, loading);

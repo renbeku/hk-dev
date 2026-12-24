@@ -75,13 +75,21 @@ function shell() {
   draw(root, html`<div class="shell ${slim() ? 'slim' : ''}"><aside><div class="brand"><img src="${me.photo ? fileUrl(me.photo) : '/assets/icons/icon-192.png'}" alt=""><div><b>HealKap</b><small title="${me.name}">${me.name}</small></div></div>
     <nav id="nav" aria-label="Разделы">${nav.map(([k, i, t]) => html`<button data-go="${k}" title="${t}">${icon(i)}<span>${t}</span><i class="cnt" data-cnt="${k}" hidden></i></button>`)}</nav>
     <div class="foot"><button data-slim title="Свернуть или развернуть меню">${icon('side')}<span>Свернуть меню</span></button><button data-exit title="Выйти">${icon('out')}<span>Выйти</span></button></div></aside>
-    <div class="work"><header class="top"><h2 id="title"></h2><div class="find" id="find"></div>
+    <div class="work"><header class="top"><button class="round" data-menu aria-label="Меню" aria-expanded="false" aria-controls="nav">${icon('menu')}</button><h2 id="title"></h2><div class="find" id="find"></div>
       <div class="now-at" title="Время медцентра"><b id="time"></b><small id="date"></small></div><div class="net" id="net" role="status"></div>
       ${visible('notices') && html`<button class="round" data-go="notices" aria-label="Уведомления" title="Уведомления">${icon('bell')}<i class="cnt" data-cnt="notices" hidden></i></button>`}${visible('chats') && html`<button class="round" data-go="chats" aria-label="Непрочитанные сообщения" title="Непрочитанные сообщения">${icon('chat')}<i class="cnt" data-cnt="chats" hidden></i></button>`}
       <button class="me" data-go="settings" title="${m ? [m.name, jobOf(m), me.device.name].join(', ') : me.name}">${m ? avatar(m.name) : avatar(me.name, me.photo)}<span><b>${m ? m.name : me.name}</b><small>${m ? jobOf(m) : html`Общий вход`}</small><small>${m ? me.device.name : '@' + me.login}</small></span></button>
       ${m && html`<button class="round" data-lock aria-label="Закрыть экран" title="Закрыть экран">${icon('lock')}</button>`}</header>
-    <main id="view" tabindex="-1"></main></div></div>`);
+    <main id="view" tabindex="-1"></main></div><button class="shade" tabindex="-1" aria-label="Закрыть меню"></button></div>`);
+  // Меню на телефоне: открывается кнопкой, закрывается выбором раздела, нажатием рядом, клавишей Esc или свайпом влево.
+  const menu = (on) => { $('.shell').classList.toggle('menu', on); $('[data-menu]').setAttribute('aria-expanded', on); if (on) $('#nav .on')?.scrollIntoView({ block: 'nearest' }); };
+  let x0 = null;
+  $('.shell').onkeydown = (e) => { if (e.key === 'Escape') menu(false); };
+  $('.shell').ontouchstart = (e) => { x0 = $('.shell').classList.contains('menu') ? e.touches[0].clientX : null; };
+  $('.shell').ontouchend = (e) => { if (x0 !== null && x0 - e.changedTouches[0].clientX > 60) menu(false); x0 = null; };
   $('.shell').onclick = (e) => {
+    if (e.target.closest('[data-menu]')) return menu(true);
+    if (e.target.closest('.shade, aside button')) menu(false);
     const b = e.target.closest('nav [data-go], .top [data-go], [data-slim], [data-exit], [data-lock]'); if (!b) return;
     if (b.dataset.go) go(b.dataset.go);
     if ('slim' in b.dataset) { setSlim(!slim()); $('.shell').classList.toggle('slim', slim()); }
