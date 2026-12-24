@@ -133,6 +133,7 @@ if (window.navigator.standalone || matchMedia("(display-mode: standalone)").matc
     off = (async () => { const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); })().catch(() => {}).finally(() => { off = null; });
     return was;
   };
+  window.hkPushGone = () => off;
   window.hkPushState = () => state().catch(() => {});
   window.hkPushToggle = async () => {
     if (!supported()) {

@@ -790,7 +790,7 @@ const SAVED = (() => {
       const a = all(); if (pending()) a[me] = q; else delete a[me]; put(a);
       const was = snap(); uid = null; clearTimeout(timer); todo = {}; old = []; prices = {}; fill([], []); paint(was);
     }
-    if (!post) return;
+    if (!post) return null;
     const gone = Promise.resolve(post(bodies)).then(ok => {
       const a = all(), x = a[me]; if (!ok || !x || !bodies.length) return;
       if (uid === me) { const q = { todo, old }; bodies.forEach(b => sent(q, b)); old = q.old; write(); return; }   // уже вошли снова
@@ -798,6 +798,7 @@ const SAVED = (() => {
     }).catch(() => {});
     /* следующий вход отправляет свои изменения после этого запроса, чтобы старые не легли поверх новых */
     busy = Promise.race([Promise.allSettled([busy, gone]), new Promise(r => setTimeout(r, 8000))]);
+    return gone;
   }
   addEventListener('hk-role', () => bind(window.HK_UID));
   addEventListener('online', () => sync());
