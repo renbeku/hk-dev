@@ -17,11 +17,11 @@ const byId = { params: obj({ id: uuid }) };
 const LIMIT = 1000;
 
 const FIELDS = { category: text(120, 1), subcategory: text(120), name: text(120, 1), descr: text(200), minutes: { type: 'integer', minimum: 5, maximum: 240 }, price: money, sale: orNull(money),
-  doctors: ids(300), branches: ids(100), parts: ids(30), public: { type: 'boolean' },
+  doctors: ids(300), branches: ids(100), parts: ids(30), public: { type: 'boolean' }, online: { type: 'boolean' }, confirm: { type: 'boolean' },
   prices: { type: 'array', maxItems: 200, items: obj({ doctorId: orNull(uuid), branchId: orNull(uuid), price: money }, ['price']) } };
 const ROW = `SELECT s.*, coalesce((SELECT json_agg(json_build_object('doctorId', p.doctor_id, 'branchId', p.branch_id, 'price', p.price)) FROM clinic_service_prices p WHERE p.service_id = s.id), '[]') AS prices FROM clinic_services s`;
 const shape = (s) => ({ id: s.id, category: s.category, subcategory: s.subcategory, name: s.name, descr: s.descr, minutes: s.minutes, price: Number(s.price), sale: s.sale == null ? null : Number(s.sale),
-  doctors: s.doctors, branches: s.branches, parts: s.parts, public: s.public, archived: !!s.archived_at, prices: s.prices });
+  doctors: s.doctors, branches: s.branches, parts: s.parts, public: s.public, online: s.online, confirm: s.confirm, archived: !!s.archived_at, prices: s.prices });
 const costOf = (s) => ({ price: Number(s.price), sale: s.sale == null ? null : Number(s.sale), prices: s.prices });
 /** Список своих цен в одном порядке: иначе та же цена выглядела бы как изменение. */
 const canon = (c) => JSON.stringify([c.price, c.sale, c.prices.map((p) => [p.doctorId || '', p.branchId || '', p.price].join('|')).sort()]);
@@ -48,6 +48,23 @@ export async function publicServices(q, clinic) {
   return [...groups].map(([title, items]) => ({ title, items }));
 }
 const same = (a, b) => { const n = (x) => JSON.stringify((x || []).map((g) => [g.title, g.items.map((i) => [i.id, i.name, i.note || '', i.price, i.cur, !!i.from, i.old ?? null])])); return n(a) === n(b); };
+
+/** Сколько стоит услуга у врача в филиале: сначала самая точная своя цена, затем общая со скидкой. То же правило в кабинете: clinic/appts.mjs, costOf. */
+export function priceFor(s, doctor, branch) {
+  const p = (d, b) => s.prices.find((x) => (x.doctorId || null) === d && (x.branchId || null) === b), own = p(doctor, branch) || p(doctor, null) || p(null, branch);
+  return own ? { price: own.price, discount: 0 } : { price: Number(s.price), discount: s.sale == null ? 0 : Number(s.price) - Number(s.sale) };
+}
+/**
+ * Услуги, которые пациент может выбрать при записи к врачу в этом медцентре: только те, что прошли проверку и есть на странице.
+ * checked: на странице то же, что в каталоге. Пока новая цена на проверке, пациенту её не показываем.
+ */
+export async function onlineServices(q, clinic, doctor, id = null) {
+  const page = (await q.query('SELECT services FROM profiles WHERE user_id = $1', [clinic])).rows[0]?.services || [], shown = new Map(page.flatMap((g) => g.items).filter((i) => i.id).map((i) => [i.id, i]));
+  if (!shown.size) return [];
+  const now = new Map((await publicServices(q, clinic)).flatMap((g) => g.items).map((i) => [i.id, i])), cut = (i) => i && JSON.stringify([i.price, i.cur, !!i.from, i.old ?? null]);
+  const rows = (await q.query(`${ROW} WHERE s.clinic_id = $1 AND s.public AND s.online AND s.archived_at IS NULL AND (s.doctors = '{}' OR $2 = ANY(s.doctors)) AND ($3::uuid IS NULL OR s.id = $3) ORDER BY s.category, s.subcategory, s.name, s.id`, [clinic, doctor, id])).rows;
+  return rows.filter((s) => shown.has(s.id)).map((s) => ({ ...s, title: shown.get(s.id).name, cur: shown.get(s.id).cur, checked: cut(shown.get(s.id)) === cut(now.get(s.id)) }));
+}
 
 /** Отправить каталог на проверку. Возвращает false, если на странице уже то же самое. */
 async function publish(q, clinic) {
@@ -127,10 +144,10 @@ export default async function (app) {
   async function save(q, clinic, by, b, id) {
     await check(q, clinic, b, id);
     const old = id ? await one(q, clinic, id) : null;
-    const v = [clinic, b.category.trim(), (b.subcategory || '').trim(), b.name.trim(), (b.descr || '').trim(), b.minutes, b.price, b.sale ?? null, b.doctors || [], b.branches || [], b.parts || [], b.public !== false];
+    const v = [clinic, b.category.trim(), (b.subcategory || '').trim(), b.name.trim(), (b.descr || '').trim(), b.minutes, b.price, b.sale ?? null, b.doctors || [], b.branches || [], b.parts || [], b.public !== false, b.online !== false, b.confirm !== false];
     if (!v[1] || !v[3]) throw new HttpError(400, 'bad_request');
-    if (id) await q.query(`UPDATE clinic_services SET category=$2, subcategory=$3, name=$4, descr=$5, minutes=$6, price=$7, sale=$8, doctors=$9, branches=$10, parts=$11, public=$12, updated_at=now() WHERE id=$13 AND clinic_id=$1`, [...v, id]);
-    else id = (await q.query(`INSERT INTO clinic_services(clinic_id, category, subcategory, name, descr, minutes, price, sale, doctors, branches, parts, public) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`, v)).rows[0].id;
+    if (id) await q.query(`UPDATE clinic_services SET category=$2, subcategory=$3, name=$4, descr=$5, minutes=$6, price=$7, sale=$8, doctors=$9, branches=$10, parts=$11, public=$12, online=$13, confirm=$14, updated_at=now() WHERE id=$15 AND clinic_id=$1`, [...v, id]);
+    else id = (await q.query(`INSERT INTO clinic_services(clinic_id, category, subcategory, name, descr, minutes, price, sale, doctors, branches, parts, public, online, confirm) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`, v)).rows[0].id;
     await q.query('DELETE FROM clinic_service_prices WHERE service_id = $1', [id]);
     for (const p of b.prices || []) await q.query('INSERT INTO clinic_service_prices(service_id, doctor_id, branch_id, price) VALUES($1,$2,$3,$4)', [id, p.doctorId || null, p.branchId || null, p.price]);
     const now = costOf(await one(q, clinic, id)), was = old && costOf(old);

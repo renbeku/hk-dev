@@ -12,7 +12,9 @@ import { RESERVED, nickAllowed } from './profiles.js';
 import { AVATAR_URL } from './app-avatar.js';
 import { sendMail, mailEnabled } from '../mail.js';
 import { sealRequest } from '../request-email.js';
-import { mailLater, whenRu, deviceOf } from '../mail-notify.js';
+import { mailLater, deviceOf } from '../mail-notify.js';
+import { langOf } from '../lang.js';
+import { MAIL } from '../mail-texts.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 
@@ -413,14 +415,13 @@ export default async function (app) {
       await q.query('UPDATE users SET pw_hash = $2, login_failures = 0, login_locked_until = NULL WHERE id = $1', [me, pwHash]);
       const r = await q.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'app' AND id <> $2 AND revoked_at IS NULL`, [me, req.auth.session.id]);
       await audit(q, { req, action: 'app.password_change', targetType: 'user', targetId: me, after: { revokedSessions: r.rowCount } });
-      mailLater(app, me, { subject: 'пароль изменён', text: pwMail(req, 'Пароль вашего аккаунта изменён в приложении. Остальные сеансы завершены.') });
+      mailLater(app, me, pwMail(req, 'pwChanged'));
       return { ok: true, revokedSessions: r.rowCount };
     });
   });
 
   // Письмо о смене пароля: где и когда это произошло, и что делать, если это были не вы.
-  const pwMail = (req, what) => `${what}\n\nУстройство: ${deviceOf(String(req.headers['user-agent'] || ''))}\nIP: ${req.ip}\nВремя: ${whenRu(new Date())}\n\n` +
-    'Если это были не вы, восстановите пароль по почте на странице входа и напишите в поддержку HealKap.';
+  const pwMail = (req, kind) => (lang) => MAIL[lang][kind]({ device: deviceOf(String(req.headers['user-agent'] || '')), ip: req.ip });
 
   // ---- Восстановление пароля по почте ----
   // Почта на сервере хранится зашифрованной ключом владельца, прочитать её сервер не может. Поэтому человек сам вводит
@@ -434,7 +435,7 @@ export default async function (app) {
   }, async (req) => {
     if (!mailEnabled(cfg)) throw new HttpError(503, 'mail_off');
     const em = req.body.email.trim().toLowerCase();
-    const u = (await db.query(`SELECT id, login, status, pw_hash IS NOT NULL AS has_pw,
+    const u = (await db.query(`SELECT id, login, status, lang, pw_hash IS NOT NULL AS has_pw,
         (SELECT count(*) FROM password_resets r WHERE r.user_id = users.id AND r.created_at > now() - interval '1 hour')::int AS recent
       FROM users WHERE email_hash = $1`, [hmac(cfg.hmacKey, 'email:' + em)])).rows[0];
     if (u && u.status === 'active' && u.has_pw && u.recent < 3) {
@@ -443,10 +444,8 @@ export default async function (app) {
       // Адрес совпал с сохранённым — запоминаем его копию для писем (у старых аккаунтов её не было).
       await db.query('UPDATE users SET email_owner_enc = $2 WHERE id = $1 AND email_owner_enc IS NULL', [u.id, sealServer(em, cfg.hmacKey, 'users.email')]);
       // Письмо уходит в фоне: время ответа не выдаёт, нашёлся ли аккаунт.
-      sendMail(cfg, { to: em, subject: 'HealKap: восстановление пароля',
-        text: `Здравствуйте!\n\nПоступил запрос (возможно, от вас) на смену пароля аккаунта HealKap @${u.login}.\n` +
-          `Чтобы задать новый пароль, откройте ссылку в течение 30 минут:\n\n${resetLink(token)}\n\n` +
-          'Если это были не вы, ничего не делайте: пароль останется прежним.\n' })
+      const m = MAIL[langOf(u.lang)].resetLink(u.login, resetLink(token));
+      sendMail(cfg, { to: em, subject: 'HealKap: ' + m.subject, text: m.text })
         .then(() => audit(db, { req, action: 'app.password_reset_request', targetType: 'user', targetId: u.id }))
         .catch((e) => { req.log.error({ err: e.message }, 'reset mail failed'); return audit(db, { req, action: 'app.password_reset_request', targetType: 'user', targetId: u.id, reason: 'mail_failed', result: 'failed' }); })
         .catch(() => {});
@@ -473,7 +472,7 @@ export default async function (app) {
       await q.query('UPDATE users SET pw_hash = $2, login_failures = 0, login_locked_until = NULL WHERE id = $1', [r.user_id, pwHash]);
       const rv = await q.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'app' AND revoked_at IS NULL`, [r.user_id]);
       await audit(q, { req, action: 'app.password_reset', targetType: 'user', targetId: r.user_id, after: { revokedSessions: rv.rowCount } });
-      mailLater(app, r.user_id, { subject: 'пароль восстановлен', text: pwMail(req, 'Пароль вашего аккаунта задан заново по ссылке из письма. Все сеансы завершены, войдите с новым паролем.') });
+      mailLater(app, r.user_id, pwMail(req, 'pwReset'));
       return { ok: true };
     });
     if (res.codeRequired) throw new HttpError(400, 'code_required', { twofa: true });
@@ -505,6 +504,11 @@ export default async function (app) {
   app.get('/app/me', auth(), async (req) => {
     const u = (await db.query(`SELECT ${ME_COLS} FROM users WHERE id = $1`, [req.auth.user.id])).rows[0];
     return meOf(u);
+  });
+  // Язык, выбранный в приложении: на нём приходят push, уведомления и письма (lang.js).
+  app.post('/app/me/lang', { ...auth(), schema: { body: { type: 'object', required: ['lang'], additionalProperties: false, properties: { lang: { type: 'string', pattern: '^[a-z]{2}$' } } } } }, async (req) => {
+    await db.query('UPDATE users SET lang = $2 WHERE id = $1 AND lang IS DISTINCT FROM $2', [req.auth.user.id, req.body.lang]);
+    return { ok: true };
   });
   app.post('/app/auth/logout', auth(), async (req, reply) => {
     await db.query('UPDATE sessions SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL', [req.auth.session.id]);

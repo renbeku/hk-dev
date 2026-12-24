@@ -63,15 +63,20 @@
   async function use(stored) {
     const [encPriv, sigPriv] = await loadPriv(stored.cur);
     const olds = [];
-    for (const r of stored.olds || []) { try { olds.push({ rec: r, encPriv: (await loadPriv(r))[0] }); } catch {} }
+    for (const r of stored.olds || []) { try { olds.push({ rec: r, encPriv: await S.importKey('jwk', r.encPriv, EC, false, ['deriveBits']) }); } catch {} }
     K = { rec: stored.cur, encPriv, sigPriv, olds };
   }
+  // Прежние ключи медцентра после смены (rotate) едут вместе с новым в коротком виде: { p: открытый, d: закрытый, s: ключ подписи }.
+  const b64u = u8 => b64(u8).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const prevOpen = x => { const p = unb64(x.p); return { encPub: x.p, sigPub: x.s, encPriv: { kty: 'EC', crv: 'P-256', x: b64u(p.slice(1, 33)), y: b64u(p.slice(33, 65)), d: x.d, ext: true, key_ops: ['deriveBits'] } }; };
   // Сохранить ключ как текущий; прежний (если другой) остаётся для расшифровки старых сообщений.
   async function adopt(rec) {
     const a = acct(), st = (await keyGet(a)) || { olds: [] };
-    const olds = (st.olds || []).filter(r => r.encPub !== rec.encPub);
-    if (st.cur && st.cur.encPub !== rec.encPub) olds.unshift(st.cur);
-    const next = { cur: rec, olds: olds.slice(0, 5) };
+    const olds = [];
+    for (const r of [st.cur, ...(st.olds || []), ...(rec.prev || []).map(prevOpen)]) {
+      if (r && r.encPub !== rec.encPub && !olds.some(x => x.encPub === r.encPub)) olds.push({ encPriv: r.encPriv, encPub: r.encPub, sigPub: r.sigPub });
+    }
+    const next = { cur: rec, olds: olds.slice(0, 15) };
     await keyPut(a, next); await use(next);
   }
 
@@ -91,8 +96,8 @@
         try { await api('PUT', '/app/e2ee/key', { encPub: rec.encPub, sigPub: rec.sigPub }); }
         catch (e) { if (e.code === 'key_exists') { initP = null; return init(true); } throw e; }
         await adopt(rec); srv = { encPub: rec.encPub, sigPub: rec.sigPub, hasBackup: false }; state = 'ready';
-      } else { if (st && st.cur) await use(st); state = 'restore'; }   // ключ аккаунта есть, но на этом устройстве его нет (или он устарел)
-      if (state === 'ready') await ensureDevice().catch(() => {});   // без устройства — прежняя схема, сообщения всё равно шифруются
+      } else { if (st && st.cur) await use(st); state = await takeRekey() ? 'ready' : 'restore'; }   // ключ аккаунта есть, но на этом устройстве его нет (или он устарел)
+      if (state === 'ready') { await ensureDevice().catch(() => {}); if (r.rotate && state === 'ready') await rotate().catch(() => {}); }   // без устройства — прежняя схема, сообщения всё равно шифруются
       emit(); return state;
     })().catch(() => { initP = null; state = 'error'; emit(); return state; });
   }
@@ -112,11 +117,38 @@
   const pinSame = (pin, key) => typeof pin === 'string' ? pin === fpOf(key) : pin.encPub === key.encPub && pin.sigPub === key.sigPub;
   async function peerKey(uid, fresh) {
     let c = peers.get(uid);
-    if (!c || fresh || Date.now() - c.at >= 60e3) { c = { key: (await api('GET', '/app/e2ee/keys/' + uid)).key, at: Date.now() }; peers.set(uid, c); }
+    if (!c || fresh || Date.now() - c.at >= 60e3) {
+      const r = await api('GET', '/app/e2ee/keys/' + uid); c = { key: r.key, at: Date.now() }; peers.set(uid, c);
+      const old = pinOf(uid);
+      if (r.key && old && !pinSame(old, r.key)) await follow(uid, r.key, r.chain);
+    }
     const pin = pinOf(uid);
+    c.rotatedAt = (pin && pin.rotAt) || null;
     if (c.key && (!pin || (typeof pin === 'string' && pinSame(pin, c.key)))) pinSet(uid, { encPub: c.key.encPub, sigPub: c.key.sigPub, olds: [] });
     c.changed = !!(c.key && pin && !pinSame(pin, c.key));
     return c;
+  }
+  // Медцентр сменил ключ (уволен сотрудник) и подписал новый прежним. Цепочку подписей от известного здесь ключа до присланного
+  // проверяет телефон: сошлась — новый ключ принимается сам, нет — решает человек (changed). Прежний ключ больше не действует.
+  const rotBase = (uid, r) => ['hk-rotate', uid, r.oldEnc, r.oldSig, r.newEnc, r.newSig].join('|');
+  async function walk(uid, same, key, chain) {   // ключи подписи, которые сменились по пути, или null
+    const past = []; let hop = null;
+    for (const r of Array.isArray(chain) ? chain : []) {
+      const from = { encPub: r.oldEnc, sigPub: r.oldSig };
+      if (!(hop ? hop.encPub === from.encPub && hop.sigPub === from.sigPub : same(from))) continue;
+      if (!(await verifyStr(r.oldSig, rotBase(uid, r), r.proof))) continue;
+      past.unshift(r.oldSig); hop = { encPub: r.newEnc, sigPub: r.newSig };
+      if (hop.encPub === key.encPub && hop.sigPub === key.sigPub) return past;
+    }
+    return null;
+  }
+  async function follow(uid, key, chain) {
+    const pin = pinOf(uid), past = await walk(uid, k => pinSame(pin, k), key, chain);
+    if (!past) return;
+    const p = typeof pin === 'object' ? pin : {}, add = (a, n) => [...new Set([...past, ...(a || [])])].slice(0, n);
+    // rot — ключи, снятые такой сменой: ими ещё могут быть подписаны сообщения, отправленные до неё.
+    pinSet(uid, { encPub: key.encPub, sigPub: key.sigPub, olds: add(p.olds, 15), rot: add(p.rot, 15), rotAt: Date.now(), ...(p.v2 ? { v2: true } : {}) });
+    devs.delete(uid);
   }
   // Принять новый ключ собеседника. key — тот, для которого человек видел код безопасности: если сервер успел прислать другой, отказ.
   async function trustPeer(uid, key) {
@@ -283,6 +315,7 @@
     return S.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter }, base, { name: 'AES-GCM', length: 256 }, false, [usage]);
   }
   async function makeBackup() {
+    await syncKey();
     if (state !== 'ready') throw new Error('not_ready');
     const firstHk = !K.rec.hk;
     if (firstHk) await adopt({ ...K.rec, hk: b64(rnd(32)) });   // ключ резервной копии истории едет вместе с ключом аккаунта
@@ -382,6 +415,7 @@
     return Promise.all(list.filter(l => !myLinks.has(l.id)).map(async l => ({ ...l, code: await linkCode(l.pub) })));
   }
   async function approveLink(l) {
+    await syncKey(); if (state !== 'ready') throw err('e2ee_restore');
     const eph = await S.generateKey(EC, true, ['deriveBits']), iv = rnd(12), lk = await linkKey(eph.privateKey, l.pub, 'encrypt');
     // сначала переписка этого устройства частями (каждая зашифрована тем же ключом подключения), потом ключ аккаунта
     let parts = 0, cur = [], size = 0;
@@ -529,6 +563,8 @@
     if (DEV && DEV.acctPub !== K.rec.sigPub) DEV = null;   // устройство от прежнего ключа аккаунта
     const list = await api('GET', '/app/e2ee/devices/' + me);
     let mine = DEV && list.find(d => d.id === DEV.id);
+    // сервер ещё не знает, где работает это устройство: без этого при смене ключа медцентра оно осталось бы без нового
+    if (mine && mine.mark) await api('POST', '/app/e2ee/devices', { id: DEV.id, ik: DEV.ik.pub, cert: DEV.cert }).catch(() => {});
     if (!DEV || !mine) {
       if (!DEV) {
         const ik = await genDH(), id = crypto.randomUUID ? crypto.randomUUID() : [8, 4, 4, 4, 12].map(n => [...rnd(n / 2)].map(b => b.toString(16).padStart(2, '0')).join('')).join('-');
@@ -548,6 +584,85 @@
     if (mine.opks < 30) body.opks = await moreOpks(60);
     if (body.spk || body.opks) { await devSave(); await api('PUT', `/app/e2ee/devices/${DEV.id}/prekeys`, body); }
   }
+  /* ---------- смена ключа медцентра без отключения остальных рабочих мест ----------
+     Уволенный сотрудник мог сохранить ключ аккаунта. Рабочее место владельца создаёт новый ключ, подписывает его прежним (proof),
+     заново подписывает новым ключом оставшиеся устройства и шифрует его для каждого из них (ключом устройства ik).
+     Сессии и история не меняются. Коробку с ключом подписывает новый ключ, а сам новый ключ подписан прежним: сервер подставить своё не может. */
+  const signWith = async (priv, str) => b64(await S.sign(SH, priv, te.encode(str)));
+  async function boxKey(priv, pubB64, dev, usage) {
+    const bits = await S.deriveBits({ name: 'ECDH', public: await S.importKey('raw', unb64(pubB64), EC, false, []) }, priv, 256);
+    return S.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: Z32, info: te.encode(`hk-rekey|${me}|${dev}`) }, await S.importKey('raw', bits, 'HKDF', false, ['deriveKey']), { name: 'AES-GCM', length: 256 }, false, [usage]);
+  }
+  const boxBase = (dev, b) => ['hk-rekey', me, dev, b.e, b.iv, b.ct].join('|');
+  // Новый ключ вступает в силу здесь. Сначала запись устройства, потом ключ: если прервётся посередине, коробка откроется ещё раз.
+  async function rekeyed(rec) {
+    const sigPriv = await S.importKey('jwk', rec.sigPriv, SG, false, ['sign']);
+    DEV = { ...DEV, acctPub: rec.sigPub, cert: await signWith(sigPriv, `hk-dev|${me}|${DEV.id}|${DEV.ik.pub}`) };
+    await devSave(); await adopt(rec); devs.clear(); histTried.clear();
+  }
+  // Ключ аккаунта на сервере новее здешнего: забрать свою коробку. true — новый ключ принят.
+  async function takeRekey() {
+    try {
+      // Устройство подписано здешним ключом, либо уже новым: прервались между записью устройства и ключа.
+      const dev = await devLoad(); if (!K || !dev || ![K.rec.sigPub, srv.sigPub].includes(dev.acctPub)) return false;
+      const r = await api('GET', '/app/e2ee/rekey/' + dev.id), key = { encPub: srv.encPub, sigPub: srv.sigPub };
+      if (!(await walk(me, k => k.encPub === K.rec.encPub && k.sigPub === K.rec.sigPub, key, r.chain))) return false;
+      const b = JSON.parse(r.box);
+      if (!(await verifyStr(key.sigPub, boxBase(dev.id, b), b.g))) return false;
+      const bk = await boxKey(await S.importKey('jwk', dev.ik.priv, EC, false, ['deriveBits']), b.e, dev.id, 'decrypt');
+      const rec = JSON.parse(td.decode(await S.decrypt({ name: 'AES-GCM', iv: unb64(b.iv) }, bk, unb64(b.ct))));
+      if (rec.encPub !== key.encPub || rec.sigPub !== key.sigPub) return false;
+      DEV = dev; await rekeyed(rec); return true;
+    } catch { return false; }
+  }
+  // Сверить свой ключ с сервером (его могло сменить другое рабочее место) и при необходимости забрать новый.
+  async function syncKey() {
+    if (!K || state !== 'ready') return;
+    const r = await api('GET', '/app/e2ee/me'); srv = r.key;
+    if (srv && srv.encPub === K.rec.encPub && srv.sigPub === K.rec.sigPub) return;
+    if (!srv || !(await takeRekey())) state = 'restore';
+    emit();
+  }
+  let rotating = null, lostBackup = false;
+  const rotate = () => rotating || (rotating = rotateNow().finally(() => { rotating = null; }));
+  async function rotateNow() {
+    for (let i = 0; i < 4; i++) {
+      const r = await api('GET', '/app/e2ee/rotate');
+      if (r.encPub !== K.rec.encPub) { await syncKey(); return false; }   // уже сменили на другом рабочем месте
+      const cur = K.rec, rec = await genRec(), sigPriv = await S.importKey('jwk', rec.sigPriv, SG, false, ['sign']);
+      rec.prev = [{ p: cur.encPub, d: cur.encPriv.d, s: cur.sigPub }, ...(cur.prev || [])].slice(0, 12);
+      if (cur.hk) { rec.hk = b64(rnd(32)); rec.hks = [cur.hk, ...(cur.hks || [])].slice(0, 12); }
+      const plain = te.encode(JSON.stringify(rec)), devices = [], drop = [];
+      for (const d of r.devices) {
+        // новый ключ получают только места, где ещё работают, и только с верной подписью прежнего ключа
+        const ok = d.keep && d.spk && await verifyStr(cur.sigPub, `hk-dev|${me}|${d.id}|${d.ik}`, d.cert) && await verifyStr(cur.sigPub, `hk-spk|${d.id}|${d.spk.id}|${d.spk.pub}`, d.spk.sig);
+        if (!ok) { drop.push(d.id); continue; }
+        const eph = await S.generateKey(EC, true, ['deriveBits']), iv = rnd(12);
+        const b = { e: b64(await S.exportKey('raw', eph.publicKey)), iv: b64(iv) };
+        b.ct = b64(await S.encrypt({ name: 'AES-GCM', iv }, await boxKey(eph.privateKey, d.ik, d.id, 'encrypt'), plain));
+        b.g = await signWith(sigPriv, boxBase(d.id, b));
+        devices.push({ id: d.id, cert: await signWith(sigPriv, `hk-dev|${me}|${d.id}|${d.ik}`), spk: d.spk.id, spkSig: await signWith(sigPriv, `hk-spk|${d.id}|${d.spk.id}|${d.spk.pub}`), box: JSON.stringify(b) });
+      }
+      if (!DEV || !devices.some(d => d.id === DEV.id)) throw err('e2ee_error');   // себя без ключа не оставляем
+      const proof = await signStr(rotBase(me, { oldEnc: cur.encPub, oldSig: cur.sigPub, newEnc: rec.encPub, newSig: rec.sigPub }));
+      try { await api('POST', '/app/e2ee/rotate', { oldEnc: cur.encPub, encPub: rec.encPub, sigPub: rec.sigPub, proof, devices, drop }); }
+      catch (e) { if (e.code === 'rekey_stale') continue; if (e.code === 'key_changed') { await syncKey(); return false; } throw e; }
+      lostBackup = !!(srv && srv.hasBackup);   // прежний код восстановления больше не подходит
+      await rekeyed(rec); srv = { encPub: rec.encPub, sigPub: rec.sigPub, hasBackup: false }; emit();
+      return true;
+    }
+    throw err('e2ee_error');
+  }
+  // После увольнения: сменить ключ, если сервер это просит. 'done' — сменён, 'later' — сменится, когда владелец откроет здесь переписку, null — не нужно.
+  async function rotateIfDue() {
+    await init();
+    const r = await api('GET', '/app/e2ee/me'); if (!r.rotate) return null;
+    if (state !== 'ready') return 'later';
+    return await rotate() ? 'done' : null;
+  }
+  // Прежний код восстановления перестал действовать после смены ключа (сообщается один раз).
+  const takeLostBackup = () => { const v = lostBackup; lostBackup = false; return v; };
+
   async function revokedHere() {
     // устройство отключили с другого: ключи и сохранённая здесь переписка больше не открываются
     await keyPut(acct(), null); await keyPut(devKey(), null); await keyPut(acct() + '|lk', null);
@@ -557,13 +672,19 @@
   // Устройства пользователя, чья подпись ключом аккаунта проверена здесь (серверу на слово не верим).
   // Список запрашивается перед каждой отправкой: только что подключённое устройство получает и следующее же сообщение.
   const devs = new Map(), verified = new Set();
-  async function devicesOf(uid) {
+  async function devicesOf(uid, again) {
     const list = await api('GET', '/app/e2ee/devices/' + uid);
+    if (uid === me && !K) throw err('e2ee_restore');
     const sigPub = await sigOf(uid);
     const ok = [];
     if (sigPub) for (const d of list) {
       const vk = [sigPub, uid, d.id, d.ik, d.cert, d.spk.id, d.spk.pub, d.spk.sig].join('|');
       if (verified.has(vk) || (await verifyStr(sigPub, `hk-dev|${uid}|${d.id}|${d.ik}`, d.cert) && await verifyStr(sigPub, `hk-spk|${d.id}|${d.spk.id}|${d.spk.pub}`, d.spk.sig) && verified.add(vk))) ok.push(d);
+    }
+    // Подписи не сошлись: возможно, ключ только что сменили (медцентр уволил сотрудника), а здесь ещё прежний.
+    if (!again && ok.length < list.length) {
+      if (uid === me) await syncKey(); else await peerKey(uid, true);
+      if (K && await sigOf(uid) !== sigPub) return devicesOf(uid, true);
     }
     devs.set(uid, { list: ok, at: Date.now() });
     if (uid !== me && ok.length) markV2(uid);
@@ -592,8 +713,12 @@
       x: { ik: DEV.ik.pub, ek: ek.pub, spk: b.spk.id, opk: b.opk ? b.opk.id : null, cert: DEV.cert } };
   }
   async function respSession(x, su, sd) {
-    const sigPub = await sigOf(su, true), cert = pub => verifyStr(pub, `hk-dev|${su}|${sd}|${x.ik}`, x.cert);
-    if (!sigPub || !(await cert(sigPub))) {
+    const cert = pub => verifyStr(pub, `hk-dev|${su}|${sd}|${x.ik}`, x.cert);
+    // Сообщение могли отправить до смены ключа медцентра, а открыть после: тогда устройство подписано прежним ключом.
+    const known = async () => { const pub = await sigOf(su, true), rot = su === me ? (K.rec.prev || []).map(p => p.s) : (pinOf(su) || {}).rot || []; for (const p of [pub, ...rot]) if (p && await cert(p)) return true; return false; };
+    let fine = await known();
+    if (!fine && su === me) { await syncKey(); fine = !!K && await known(); }
+    if (!fine) {
       const c = su === me ? null : await peerKey(su);
       throw err(c && c.changed && await cert(c.key.sigPub) ? 'peer_key_pending' : 'forged');
     }
@@ -609,7 +734,8 @@
   /* ---------- сообщение v2 ---------- */
   const AD2 = (chatId, s) => te.encode(`hk2|${chatId}|${s}`);
   async function seal2(chatId, payload, peerUid, peerDevs) {
-    const mineOther = (await devicesOf(me)).filter(d => d.id !== DEV.id);
+    const mineOther = (await devicesOf(me)).filter(d => DEV && d.id !== DEV.id);
+    if (state !== 'ready' || !DEV) throw err('e2ee_restore');
     const targets = [...peerDevs.map(d => [d, peerUid]), ...mineOther.map(d => [d, me])];
     const k = rnd(32), iv = rnd(12);
     const ct = await S.encrypt({ name: 'AES-GCM', iv, additionalData: AD2(chatId, me) }, await S.importKey('raw', k, 'AES-GCM', false, ['encrypt']), te.encode(JSON.stringify(payload)));
@@ -685,9 +811,10 @@
     if (!K || !K.rec.hk || Date.now() - (histTried.get(sid) || 0) < 20e3) return 0;
     histTried.set(sid, Date.now());
     let rows; try { rows = await api('GET', '/app/e2ee/history?chat=' + encodeURIComponent(sid)); } catch { histTried.delete(sid); return 0; }
-    const key = await hkKey('decrypt'); let n = 0;
+    const keys = []; for (const k of [K.rec.hk, ...(K.rec.hks || [])]) keys.push(await S.importKey('raw', unb64(k), 'AES-GCM', false, ['decrypt']));   // после смены ключа медцентра прежние записи остаются под прежним
+    let n = 0;
     for (const r of rows) {
-      try { const raw = unb64(r.b); const o = JSON.parse(td.decode(await S.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12), additionalData: te.encode(r.m) }, key, raw.slice(12)))); await keep(r.m, o.s, o.p, true, o.f || null); n++; } catch {}
+      for (const key of keys) { try { const raw = unb64(r.b); const o = JSON.parse(td.decode(await S.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12), additionalData: te.encode(r.m) }, key, raw.slice(12)))); await keep(r.m, o.s, o.p, true, o.f || null); n++; break; } catch {} }
     }
     return n;
   }
@@ -723,6 +850,6 @@
     init, state: () => state, me: () => me, server: () => srv, on: f => { listeners.add(f); return () => listeners.delete(f); },
     peerKey, peerReady, trustPeer, seal, open, encFile, fileURL, fileReady, fileSet, safetyCode, sealDoc, docMeta, openDoc,
     makeBackup, restoreWithCode, resetKey, requestLink, pendingLinks, approveLink, declineLink, outbox,
-    encrypt, keep, cached: recGet, histFetch, myDevices, revokeDevice, deviceId: () => DEV && DEV.id,
+    encrypt, keep, cached: recGet, histFetch, rotateIfDue, takeLostBackup, myDevices, revokeDevice, deviceId: () => DEV && DEV.id,
   };
 })();

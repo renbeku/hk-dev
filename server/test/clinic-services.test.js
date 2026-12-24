@@ -2,7 +2,7 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, cli, tokenFrom, Authenticator, Client } from './helpers.js';
-import { applyRule, pricePlansTick } from '../src/routes/clinic-services.js';
+import { applyRule, pricePlansTick, publicServices } from '../src/routes/clinic-services.js';
 import { addDays, dowOf, localDay, momentOf, toMin } from '../src/zone.js';
 
 let app, db, hk, O, R, P, clinic, other, d1, d2, main, north, room, room2, pat, ecg, visit;
@@ -126,4 +126,25 @@ test('загрузка из Excel: известная услуга обновл�
   const count = (await list()).items.length, dup = { category: 'Дубль', name: 'Одна', price: 1 };
   bad(await O.post(U, { items: [dup, dup] }), 400, 'bad_file'); bad(await O.post(U, { items: [dup, { ...dup, name: 'Две', sale: 5 }] }), 400, 'bad_sale'); assert.equal((await list()).items.length, count, 'всё или ничего');
   bad(await R.post(U, { items: [dup] }), 403);
+});
+
+test('запись в приложении по услуге: только проверенные услуги, вся длительность, цена врача, подтверждение', async () => {
+  await db.query(`UPDATE clinics SET status = 'active' WHERE user_id = $1`, [clinic]); await db.query(`INSERT INTO subscriptions(user_id, plan_id, effective_at) SELECT x, 'pro', now() FROM unnest($1::uuid[]) x`, [[clinic, d1]]);
+const M = new Client(app); assert.equal((await M.post('/api/app/auth/sms/verify', { phone: '+37499700077', code: '123456' })).status, 200);
+  const day = addDays(mon, 14); good(await O.post(A + '/shifts', { doctorId: d1, branchId: main.id, from: day, start: '09:00', end: '11:00' }));
+  const id = good(await O.post(S, { category: 'Онлайн', name: 'Долгий приём', minutes: 60, price: 2000000, sale: 1800000, confirm: false, prices: [{ doctorId: d1, price: 2500000 }] })).id;
+  const svc = () => M.get(`/api/app/doctors/${d1}/services?clinic=${clinic}`), slots = async (q = '') => good(await M.get(`/api/app/doctors/${d1}/slots?clinic=${clinic}&from=${day}&days=1${q}`)).days[0].slots.filter((s) => s.free);
+  assert.equal(good(await svc()).some((s) => s.id === id), false, 'не проверено модератором');
+  const page = async () => db.query('UPDATE profiles SET services = $2 WHERE user_id = $1', [clinic, JSON.stringify(await publicServices(db, clinic))]);
+  await page(); const s = good(await svc()).find((x) => x.id === id);
+  assert.deepEqual(s, { id, name: 'Долгий приём', minutes: 60, price: 25000, cur: 'AMD', from: false });
+  assert.deepEqual((await slots()).map((x) => x.t), ['09:00', '09:30', '10:00', '10:30']); const f = await slots('&service=' + id);
+  assert.deepEqual(f.map((x) => x.t), ['09:00', '09:30', '10:00'], 'в 10:30 час уже не поместится'); assert.equal(f[0].price, 25000);
+  const b = good(await M.post('/api/app/appointments', { doctorId: d1, clinicId: clinic, at: at('09:30', day), serviceId: id })), c = await card(b.id);
+  assert.deepEqual([c.status, c.service, c.serviceId, c.minutes, c.price, c.discount], ['confirmed', 'Долгий приём', id, 60, 2500000, 0]);
+  assert.deepEqual((await slots()).map((x) => x.t), ['09:00', '10:30']); assert.deepEqual(await slots('&service=' + id), []);
+  good(await O.post(S + '/prices', { ids: [id], percent: 10 })); const h = good(await svc()).find((x) => x.id === id); assert.equal(h.price, undefined, 'новую цену до проверки не показываем');
+  good(await O.put(`${S}/${id}`, { category: 'Онлайн', name: 'Долгий приём', minutes: 60, price: 2000000, online: false }));
+  assert.equal(good(await svc()).some((x) => x.id === id), false); bad(await M.get(`/api/app/doctors/${d1}/slots?clinic=${clinic}&service=${id}`), 409, 'service_unavailable');
+  bad(await M.post('/api/app/appointments', { doctorId: d1, clinicId: clinic, at: at('10:30', day), serviceId: id }), 409, 'service_unavailable');
 });

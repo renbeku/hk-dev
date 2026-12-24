@@ -3,6 +3,7 @@
 // устройствами (WebRTC, шифрование DTLS-SRTP) и нигде не записываются. В журнал пишется только факт звонка.
 import { audit, tx, HttpError } from '../lib.js';
 import { pushToUsers } from '../push.js';
+import { word } from '../lang.js';
 import { iceFor } from '../ice.js';
 
 const uuid = { type: 'string', format: 'uuid' };
@@ -33,7 +34,7 @@ export default async function (app) {
       await audit(q, { req, action: 'hk.call.start', targetType: 'user', targetId: u.id, after: { call: c.id, video: !!req.body.video }, reason: 'hk_call' });
       return c;
     });
-    pushToUsers(app, [req.body.userId], { title: 'HealKap', body: req.body.video ? 'Входящий видеозвонок' : 'Входящий звонок', tag: 'hk-call-' + call.id, open: 'call' })
+    pushToUsers(app, [req.body.userId], (lang) => ({ title: 'HealKap', body: word(req.body.video ? 'Входящий видеозвонок' : 'Входящий звонок', lang), tag: 'hk-call-' + call.id, open: 'call' }))
       .catch((e) => app.log.warn({ err: e.message }, 'call push'));
     return { id: call.id, ringSeconds: RING_SEC, maxSeconds: MAX_SEC };
   });

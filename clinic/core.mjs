@@ -89,7 +89,7 @@ function openDlg(content, onClick, onClose) {
   if (d.open) { d.close(); finish(); }
   draw(d, content); d.onclick = onClick; dlgDone = onClose || null;
   // Событие close приходит позже: к этому времени здесь уже может быть открыто следующее окно.
-  d.onclose = () => { if (!d.open) { finish(); draw(d, ''); } };
+  d.onclose = () => { if (!d.open) { draw(d, ''); finish(); } };
   d.showModal();
   return d;
 }

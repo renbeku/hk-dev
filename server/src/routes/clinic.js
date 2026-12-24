@@ -4,6 +4,7 @@ import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthen
 import { hmac, sha256, newToken } from '../crypto.js';
 import { tx, HttpError, PHONE_PATTERN } from '../lib.js';
 import { sealStr, openStr } from '../filekey.js';
+import { rotateDue } from './e2ee.js';
 import { ADMIN_DEFAULT, CLINIC_COOKIE, CLINIC_PERMISSIONS, DEVICE_COOKIE, OPEN_STATUS, clinicAudit, createClinicSession, endSessions, needStepup, permsOf } from '../clinic.js';
 import { checkKey, takeKey, revokeKeys } from '../clinic-keys.js';
 import { notify } from '../notify.js';
@@ -47,6 +48,7 @@ export async function setDevice(q, { req, clinicId, id, act }) {
   if (from && d.status !== from) throw new HttpError(409, 'bad_state');
   await q.query('UPDATE clinic_devices SET status = $2 WHERE id = $1', [id, to]);
   if (act !== 'approve' && act !== 'unblock') await endSessions(q, 'device_id', id);
+  if (act === 'remove' && d.status !== 'pending') await rotateDue(q, clinicId, { device: id });
   await clinicAudit(q, { req, clinicId, action: 'device.' + act, target: d.name });
 }
 /** Увольнение: сеансы, ключи, Passkey и устройства перестают действовать сразу; запись о человеке и его история остаются. */
@@ -57,6 +59,8 @@ export async function cutAccess(q, memberId, { devices = true } = {}) {
   if (!devices) return;
   await q.query('UPDATE clinic_credentials SET revoked_at = now() WHERE member_id = $1 AND revoked_at IS NULL', [memberId]);
   await q.query(`UPDATE clinic_devices SET status = 'removed' WHERE member_id = $1`, [memberId]);
+  // На компьютере этого человека остался ключ переписки медцентра: его пора сменить.
+  await rotateDue(q, (await q.query('SELECT clinic_id FROM clinic_members WHERE id = $1', [memberId])).rows[0].clinic_id, { member: memberId });
 }
 
 const PIN = { type: 'string', pattern: '^\\d{6}$' }, PIN_TRIES = 5;

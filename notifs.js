@@ -7,6 +7,14 @@
   const api = (method, url, data) => fetch('/api' + url, { method, credentials: 'same-origin', headers: { 'x-hk-csrf': '1', ...(data ? { 'content-type': 'application/json' } : {}) }, body: data ? JSON.stringify(data) : undefined })
     .then(r => r.ok ? r.json() : Promise.reject(r.status));
   const signedIn = () => { try { return String(JSON.parse(localStorage.getItem('hk_session')) || '').startsWith('@'); } catch (_) { return false; } };
+  // Язык приложения сообщаем серверу: на нём приходят push и письма. Один раз на аккаунт и язык.
+  const LANG = window.HK_LANG || 'ru';
+  async function tellLang() {
+    const k = 'hk_lang_sent', v = LANG + localStorage.getItem('hk_session');
+    if (localStorage.getItem(k) === v) return;
+    localStorage.setItem(k, v);
+    try { await api('POST', '/app/me/lang', { lang: LANG }); } catch (_) { localStorage.removeItem(k); }
+  }
   const ICO = {
     profile_approved: ['ok', 'M5 12.5l4.5 4.5L19 7.5'], diploma_approved: ['ok', 'M5 12.5l4.5 4.5L19 7.5'], diploma_rejected: ['bad', 'M7 7l10 10M17 7L7 17'], registration_approved: ['ok', 'M5 12.5l4.5 4.5L19 7.5'], verified: ['ok', 'M5 12.5l4.5 4.5L19 7.5'], account_unblocked: ['ok', 'M5 12.5l4.5 4.5L19 7.5'],
     profile_rejected: ['bad', 'M7 7l10 10M17 7L7 17'], registration_rejected: ['bad', 'M7 7l10 10M17 7L7 17'], account_blocked: ['bad', 'M7 7l10 10M17 7L7 17'], comment_hidden: ['bad', 'M7 7l10 10M17 7L7 17'], unverified: ['bad', 'M7 7l10 10M17 7L7 17'],
@@ -29,7 +37,8 @@
   };
   let unread = 0, items = [], known = null;
   const tap = k => { try { window.hkHaptic && window.hkHaptic(k); } catch (_) {} };   // Taptic Engine (haptics.js)
-  const sheetOpen = () => document.getElementById('sheet')?.classList.contains('open') && document.getElementById('shTitle')?.textContent === 'Уведомления';
+  // Шестерёнка видна только у этой шторки. Заголовок сравнивать нельзя: на других языках он переведён.
+  const sheetOpen = () => document.getElementById('sheet')?.classList.contains('open') && document.getElementById('shGear')?.hidden === false;
   // Группы, как в Центре уведомлений iOS: «Сегодня», «Вчера», «Ранее».
   const groupOf = t => { const d = new Date(t), today = new Date(); today.setHours(0, 0, 0, 0); return d >= today ? 'Сегодня' : d >= today - 864e5 ? 'Вчера' : 'Ранее'; };
   const paint = () => btns.forEach(btn => { const badge = btn.querySelector('.notif-badge'); badge.hidden = !unread; badge.textContent = unread > 99 ? '99+' : unread || ''; btn.setAttribute('aria-label', unread ? `Уведомления: ${unread} новых` : 'Уведомления'); });
@@ -38,6 +47,7 @@
     try {
       const n = (await api('GET', '/app/notifications/count')).unread;
       const grew = known !== null && n > known;
+      tellLang().catch(() => {});
       unread = n; known = n; paint();
       if (grew && !sheetOpen()) islandLatest();   // пришло новое — показываем «остров» сверху
     } catch (_) {}
@@ -56,7 +66,7 @@
     if (!window.openSheet) return;
     window.openSheet('Уведомления', '<p class="sh-note">Загрузка…</p>', 'notifs');
     if (window.hkSwClear) window.hkSwClear({ tag: 'system' });   // открыли — системные уведомления с экрана телефона убираем
-    try { const r = await api('GET', '/app/notifications'); items = r.items; } catch (_) { document.getElementById('shBody').innerHTML = '<p class="sh-note">Не удалось загрузить. Проверьте интернет.</p>'; return; }
+    try { const r = await api('GET', '/app/notifications?lang=' + LANG); items = r.items; } catch (_) { document.getElementById('shBody').innerHTML = '<p class="sh-note">Не удалось загрузить. Проверьте интернет.</p>'; return; }
     render(true);
     if (items.some(n => !n.read)) { api('POST', '/app/notifications/read', {}).catch(() => {}); unread = 0; known = 0; paint(); }
   }
@@ -237,7 +247,7 @@
   }
   async function islandLatest() {
     try {
-      const r = await api('GET', '/app/notifications');
+      const r = await api('GET', '/app/notifications?lang=' + LANG);
       const n = r.items.find(x => !x.read); if (!n) return;
       island({ ico: icon(n.kind), title: n.title, sub: n.body, onTap: open });
     } catch (_) {}

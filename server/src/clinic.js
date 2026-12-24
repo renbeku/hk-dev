@@ -12,7 +12,7 @@ export const permsOf = (m) => (m.role === 'owner' ? [...CLINIC_PERMISSIONS] : m.
 
 // Адрес → [право, действие для журнала]. Право null: любой сотрудник; 'owner': только владелец.
 const ROUTES = new Map(Object.entries({
-  'GET /app/me': [null],
+  'GET /app/me': [null], 'POST /app/me/lang': ['owner'],
   'GET /app/me/page': [null], 'GET /app/me/profile-change': [null], 'GET /app/me/entitlements': [null],
   'GET /app/user-avatar/:id': [null], 'GET /app/profile-media/:id': [null], 'GET /app/directory': [null],
   'GET /app/schedule': [null], 'GET /app/doctors/:id/slots': [null], 'GET /app/workplaces': [null],
@@ -44,7 +44,7 @@ const ROUTES = new Map(Object.entries({
   'POST /app/chats/:id/messages/:mid/seal': ['chats'], 'POST /app/chats/:id/messages/:mid/heart': ['chats'], 'POST /app/chats/:id/messages/:mid/listened': ['chats'],
   'POST /app/chats/:id/typing': ['chats'], 'POST /app/chats/:id/read': ['chats'],
   'GET /app/blocks': ['chats'], 'POST /app/blocks': ['chats', 'chat.block'], 'DELETE /app/blocks/:id': ['chats', 'chat.unblock'],
-  'GET /app/e2ee/me': ['chats'], 'PUT /app/e2ee/key': ['chats', 'e2ee.key'], 'GET /app/e2ee/backup': ['chats'], 'PUT /app/e2ee/backup': ['owner', 'e2ee.backup'],
+  'GET /app/e2ee/me': ['chats'], 'PUT /app/e2ee/key': ['chats', 'e2ee.key'], 'GET /app/e2ee/rotate': ['owner'], 'POST /app/e2ee/rotate': ['owner', 'e2ee.rotate'], 'GET /app/e2ee/rekey/:id': ['chats'], 'GET /app/e2ee/backup': ['chats'], 'PUT /app/e2ee/backup': ['owner', 'e2ee.backup'],
   'GET /app/e2ee/keys/:id': ['chats'], 'POST /app/e2ee/link': ['chats'], 'GET /app/e2ee/link': ['chats'], 'POST /app/e2ee/link/:id': ['chats', 'e2ee.link'],
   'GET /app/e2ee/link/:id': ['chats'], 'DELETE /app/e2ee/link/:id': ['chats'], 'PUT /app/e2ee/link/:id/part/:seq': ['chats'], 'GET /app/e2ee/link/:id/part/:seq': ['chats'],
   'POST /app/e2ee/devices': ['chats'], 'GET /app/e2ee/devices/:uid': ['chats'], 'PUT /app/e2ee/devices/:id/prekeys': ['chats'], 'POST /app/e2ee/devices/:id/claim': ['chats'],
