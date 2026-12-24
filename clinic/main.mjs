@@ -1,5 +1,5 @@
 // Вход, боковое меню, переключение разделов и опрос новых событий.
-import { $, $$, api, avatar, draw, errText, get, html, icon, post, run, setHooks, setStaff, setTz, toast } from './core.mjs';
+import { $, $$, api, avatar, clock, confirmDialog, dayLong, draw, errText, get, html, icon, localDay, post, run, setHooks, setStaff, setTz, toast } from './core.mjs';
 import { confirmIdentity, lockScreen, welcome } from './access.mjs';
 import { ROLE } from './perms.mjs';
 import home from './pages/home.mjs';
@@ -15,11 +15,14 @@ import settings from './pages/settings.mjs';
 import staff from './pages/staff.mjs';
 import devices from './pages/devices.mjs';
 import history from './pages/history.mjs';
+import { tr } from './i18n.mjs';
+import { langLine, setSlim, slim } from './look.mjs';
+import { search } from './search.mjs';
 
 const PAGES = { home, calendar, hours, chats, doctors, page, orders, reviews, notices, staff, devices, history, settings };
 // Раздел, значок, название, право. staff и owner: раздел только для входа сотрудника или владельца.
-const NAV = [['home', 'home', 'Главная'], ['calendar', 'cal', 'Записи', 'appts.view'], ['hours', 'clock', 'График', 'schedule.edit'], ['chats', 'chat', 'Сообщения', 'chats'], ['doctors', 'doc', 'Врачи', 'doctors.manage'], ['page', 'page', 'Страница', 'profile.edit'], ['orders', 'bag', 'Заказы', 'orders'], ['reviews', 'star', 'Отзывы'], ['notices', 'bell', 'Уведомления', 'notices'],
-  ['staff', 'team', 'Сотрудники', 'owner'], ['devices', 'screen', 'Устройства', 'staff'], ['history', 'log', 'История', 'audit.view'], ['settings', 'gear', 'Настройки']];
+const NAV = [['home', 'home', tr('Главная')], ['calendar', 'cal', tr('Записи'), 'appts.view'], ['hours', 'clock', tr('График'), 'schedule.edit'], ['chats', 'chat', tr('Сообщения'), 'chats'], ['doctors', 'doc', tr('Врачи'), 'doctors.manage'], ['page', 'page', tr('Страница'), 'profile.edit'], ['orders', 'bag', tr('Заказы'), 'orders'], ['reviews', 'star', tr('Отзывы')], ['notices', 'bell', tr('Уведомления'), 'notices'],
+  ['staff', 'team', tr('Сотрудники'), 'owner'], ['devices', 'screen', tr('Устройства'), 'staff'], ['history', 'log', tr('История'), 'audit.view'], ['settings', 'gear', tr('Настройки')]];
 /** Есть ли право. Общий вход медцентра может всё, кроме разделов о сотрудниках. */
 const can = (p) => !p || (p === 'staff' ? !!me.member : p === 'owner' ? me.member?.role === 'owner' : p === 'audit.view' && !me.member ? false : !me.member || me.member.permissions.includes(p));
 const visible = (name) => { const n = NAV.find((x) => x[0] === name); return !!n && can(n[3]); };
@@ -29,6 +32,7 @@ const OPEN = { schedule: 'calendar', appointments: 'calendar', sales: 'orders', 
 const root = $('#root');
 let me = null, cur = null, leave = null, turn = 0, timer = 0, seen = null;
 const counts = { chats: 0, notices: 0 };
+let beat = 0;   // события спрашиваем раз в 20 секунд, а пока связи нет, раз в 5
 
 /** Открыть раздел. arg передаётся разделу (например, день календаря). */
 async function go(name, arg) {
@@ -38,6 +42,7 @@ async function go(name, arg) {
   cur = name;
   const my = ++turn, view = $('#view');
   $$('#nav button').forEach((b) => { const on = b.dataset.go === name; b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
+  $('#title').textContent = NAV.find((x) => x[0] === name)[2];
   const el = document.createElement('section');
   el.className = 'page page-' + name;
   view.replaceChildren(el); view.scrollTop = 0;
@@ -56,14 +61,39 @@ function openNotice(open) {
   go(OPEN[o] || 'notices');
 }
 
+let find = null, online = true;
 function shell() {
-  draw(root, html`<div class="shell"><aside><div class="brand"><img src="/assets/icons/icon-192.png" alt=""><div><b>HealKap</b><small>${me.member ? me.name : 'Медцентр'}</small></div></div>
-    <nav id="nav" aria-label="Разделы">${NAV.filter(([k]) => visible(k)).map(([k, i, t]) => html`<button data-go="${k}">${icon(i)}<span>${t}</span><i class="cnt" data-cnt="${k}" hidden></i></button>`)}</nav>
-    <div class="who">${me.member ? html`${avatar(me.member.name)}<div><b>${me.member.name}</b><small>${me.member.roleName || ROLE[me.member.role]}, ${me.device.name}</small></div><button class="round" data-lock aria-label="Закрыть экран" title="Закрыть экран">${icon('lock')}</button>` : html`${avatar(me.name, me.photo)}<div><b>${me.name}</b><small>@${me.login}</small></div>`}</div></aside>
-    <main id="view" tabindex="-1"></main></div>`);
-  $('#nav').onclick = (e) => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); };
-  if (me.member) $('[data-lock]').onclick = (e) => run(e.currentTarget, lock);
+  const m = me.member, nav = NAV.filter(([k]) => visible(k));
+  draw(root, html`<div class="shell ${slim() ? 'slim' : ''}"><aside><div class="brand"><img src="/assets/icons/icon-192.png" alt=""><div><b>HealKap</b><small title="${me.name}">${me.name}</small></div></div>
+    <nav id="nav" aria-label="Разделы">${nav.map(([k, i, t]) => html`<button data-go="${k}" title="${t}">${icon(i)}<span>${t}</span><i class="cnt" data-cnt="${k}" hidden></i></button>`)}</nav>
+    <div class="foot"><button data-slim title="Свернуть или развернуть меню">${icon('side')}<span>Свернуть меню</span></button><button data-exit title="Выйти">${icon('out')}<span>Выйти</span></button></div></aside>
+    <div class="work"><header class="top"><h2 id="title"></h2><div class="find" id="find"></div>
+      <div class="now-at" title="Время медцентра"><b id="time"></b><small id="date"></small></div><div class="net" id="net" role="status"></div>
+      ${visible('notices') && html`<button class="round" data-go="notices" aria-label="Уведомления" title="Уведомления">${icon('bell')}<i class="cnt" data-cnt="notices" hidden></i></button>`}${visible('chats') && html`<button class="round" data-go="chats" aria-label="Непрочитанные сообщения" title="Непрочитанные сообщения">${icon('chat')}<i class="cnt" data-cnt="chats" hidden></i></button>`}
+      <button class="me" data-go="settings" title="${m ? [m.name, m.position || m.roleName || ROLE[m.role], me.device.name].join(', ') : me.name}">${m ? avatar(m.name) : avatar(me.name, me.photo)}<span><b>${m ? m.name : me.name}</b><small>${m ? m.position || m.roleName || ROLE[m.role] : html`Общий вход`}</small><small>${m ? me.device.name : '@' + me.login}</small></span></button>
+      ${m && html`<button class="round" data-lock aria-label="Закрыть экран" title="Закрыть экран">${icon('lock')}</button>`}</header>
+    <main id="view" tabindex="-1"></main></div></div>`);
+  $('.shell').onclick = (e) => {
+    const b = e.target.closest('nav [data-go], .top [data-go], [data-slim], [data-exit], [data-lock]'); if (!b) return;
+    if (b.dataset.go) go(b.dataset.go);
+    if ('slim' in b.dataset) { setSlim(!slim()); $('.shell').classList.toggle('slim', slim()); }
+    if ('exit' in b.dataset) askLogout();
+    if ('lock' in b.dataset) run(b, lock);
+  };
+  find = search($('#find'), { can, go, nav });
+  tick(); showNet(online); showCounts();
 }
+// Часы идут в поясе медцентра, как и график.
+function tick() { const t = $('#time'); if (t) { t.textContent = clock(new Date()); $('#date').textContent = dayLong(localDay()); } }
+setInterval(tick, 5000);
+function showNet(ok) {
+  const was = online, el = $('#net'); online = ok;
+  if (el && (was !== ok || !el.textContent)) { el.classList.toggle('off', !ok); draw(el, ok ? html`<span>На связи</span>` : html`<span>Нет связи</span>`); el.title = ok ? tr('Связь с сервером есть') : tr('Нет связи с сервером'); }
+}
+addEventListener('offline', () => showNet(false));
+addEventListener('online', () => { poll().catch(() => {}); });
+addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK' && find && $('#find') && !$('#dlg').open) { e.preventDefault(); find.focus(); } });
+export const askLogout = () => confirmDialog(tr('Выйти из кабинета?'), tr('Ключ переписки останется на этом компьютере в защищённом виде. После входа она снова откроется.'), tr('Выйти'), logout);
 
 // ---- Закрытый экран: после простоя или по кнопке. Данные убираем со страницы, сервер их тоже не отдаёт. ----
 let locked = false, active = Date.now();
@@ -80,7 +110,7 @@ function showLock(name = me?.member?.name) {
 
 // ---- Новые события ----
 function showCounts() {
-  for (const k of Object.keys(counts)) { const el = $(`[data-cnt="${k}"]`); if (el) { el.hidden = !counts[k]; el.textContent = counts[k] > 99 ? '99+' : counts[k]; } }
+  for (const k of Object.keys(counts)) { for (const el of $$(`[data-cnt="${k}"]`)) { el.hidden = !counts[k]; el.textContent = counts[k] > 99 ? '99+' : counts[k]; } }
   window.hkDesktop?.badge(counts.chats + counts.notices);
 }
 async function poll() {
@@ -95,7 +125,7 @@ async function poll() {
   if ((!n && can('notices')) || (!list && can('chats'))) return;
   // О том, что было до запуска, не напоминаем. Текста переписки в уведомлении компьютера нет: он медицинский.
   const fresh = new Map([...(n?.items || []).filter((x) => !x.read).map((x) => ['n' + x.id, { title: x.title, body: x.body, page: x.open }]),
-    ...(list || []).filter((c) => c.unread && !c.last.me).map((c) => ['m' + c.last.id, { title: c.peer.name, body: 'Новое сообщение', page: 'chat:' + c.id }])]);
+    ...(list || []).filter((c) => c.unread && !c.last.me).map((c) => ['m' + c.last.id, { title: c.peer.name, body: tr('Новое сообщение'), page: 'chat:' + c.id }])]);
   if (seen) for (const [k, v] of fresh) if (!seen.has(k)) window.hkDesktop?.notify(v.title, v.body, v.page);
   seen = new Set([...(seen || []), ...fresh.keys()].slice(-500));
 }
@@ -106,7 +136,7 @@ function start(user) {
   me = user; seen = null; locked = false; active = Date.now();
   localStorage.setItem('hk_session', JSON.stringify('@' + (me.login || me.id)));   // по этому имени e2ee.js хранит ключи переписки
   shell(); go('home'); poll();
-  clearInterval(timer); timer = setInterval(poll, 20000);
+  clearInterval(timer); timer = setInterval(() => { if (online && ++beat % 4) return; poll().catch(() => {}); }, 5000);
   if (can('chats')) window.HKE2EE?.init();
 }
 function stop() {
@@ -119,7 +149,7 @@ function stop() {
   const wasStaff = staffMode; useStaff(false);
   if (wasStaff) first(); else login();
 }
-setHooks({ logout: stop, lock: () => showLock(), confirm: confirmIdentity });
+setHooks({ logout: stop, lock: () => showLock(), confirm: confirmIdentity, net: showNet });
 export async function logout() { await post(staffMode ? '/app/clinic/logout' : '/app/auth/logout'); stop(); }
 
 // ---- Сотрудник ----
@@ -140,7 +170,7 @@ function first(note = '') {
 async function accept(user) {
   if (user.role === 'clinic') return start(user);
   await post('/app/auth/logout').catch(() => {});
-  login('Этот кабинет для медцентров. Врачи и пациенты пользуются приложением HealKap на телефоне.');
+  login(tr('Этот кабинет для медцентров. Врачи и пациенты пользуются приложением HealKap на телефоне.'));
 }
 
 function login(note = '', captcha = null, name = '') {
@@ -148,7 +178,7 @@ function login(note = '', captcha = null, name = '') {
     <label>Логин<input name="login" autocomplete="username" maxlength="40" value="${name}" required></label>
     <label>Пароль<input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
     ${captcha && html`<img class="captcha" src="${captcha.image}" alt="Код с картинки"><label>Код с картинки<input name="captcha" autocomplete="off" maxlength="12" required></label>`}
-    <p class="error" role="alert">${note}</p><button class="btn primary">Войти</button><p class="muted small">Восстановление пароля: в приложении на healk.site</p><button type="button" class="link" data-staff>Войти как сотрудник</button></form></div>`);
+    <p class="error" role="alert">${note}</p><button class="btn primary">Войти</button><p class="muted small">Восстановление пароля: в приложении на healk.site</p><button type="button" class="link" data-staff>Войти как сотрудник</button>${langLine()}</form></div>`);
   const form = $('form'), btn = $('.primary', form), err = $('.error', form);
   $(name ? '[name=password]' : '[name=login]', form).focus();
   $('[data-staff]', form).onclick = () => first();

@@ -1,5 +1,6 @@
 // Страница медцентра: текст, контакты и услуги. Изменения проверяет модератор.
 import { $, $$, confirmDialog, draw, get, html, icon, loading, post, run, toast } from '../core.mjs';
+import { tr } from '../i18n.mjs';
 
 const item = (i = {}) => html`<div class="svc"><input name="n" placeholder="Услуга" maxlength="160" value="${i.name || ''}" aria-label="Услуга"><input name="c" placeholder="Пояснение" maxlength="200" value="${i.note || ''}" aria-label="Пояснение"><input name="p" type="number" min="0" max="100000000" placeholder="Цена" value="${i.price ?? ''}" aria-label="Цена"><button type="button" class="round" data-del=".svc" aria-label="Убрать услугу">${icon('x')}</button></div>`;
 const group = (g = { items: [{}] }) => html`<div class="svc-group"><div class="svc-head"><input name="t" placeholder="Раздел услуг" maxlength="120" value="${g.title || ''}" aria-label="Раздел услуг"><button type="button" class="btn small" data-add-item>Добавить услугу</button><button type="button" class="round" data-del=".svc-group" aria-label="Убрать раздел">${icon('x')}</button></div><div class="svc-items">${g.items.map(item)}</div></div>`;
@@ -15,7 +16,7 @@ export default async function (el, { me, alive, go }) {
     ${wait && html`<div class="card banner"><span>Изменения на проверке у модератора. Ниже новая версия, пациенты пока видят прежнюю.</span><button class="btn small" data-undo>Отозвать</button></div>`}
     ${no && html`<div class="card banner"><span>Прошлые изменения отклонены${req.request.note ? ': ' + req.request.note : ''}</span></div>`}
     <form id="pg"><section class="card form"><h2>О нас</h2><label>Описание<textarea name="bio" rows="6" maxlength="3000">${p.bio}</textarea></label>
-      <div class="two">${inp('address', 'Адрес', 200)}${inp('publicPhone', 'Телефон для пациентов', 40)}${inp('hours', 'Часы работы (текстом)', 120)}<label>Языки через запятую<input name="languages" maxlength="300" value="${p.languages.join(', ')}"></label></div></section>
+      <div class="two">${inp('address', tr('Адрес'), 200)}${inp('publicPhone', tr('Телефон для пациентов'), 40)}${inp('hours', tr('Часы работы (текстом)'), 120)}<label>Языки через запятую<input name="languages" maxlength="300" value="${p.languages.join(', ')}"></label></div></section>
     <section class="card"><h2>Услуги и цены</h2><div id="svcs">${p.services.map(group)}</div><button type="button" class="btn" data-add-group>Добавить раздел</button></section></form>`);
   const form = $('form', el);
   el.onclick = (e) => {
@@ -24,15 +25,15 @@ export default async function (el, { me, alive, go }) {
     if ('addItem' in b.dataset) append($('.svc-items', b.closest('.svc-group')), item());
     if ('addGroup' in b.dataset) append($('#svcs', el), group());
     if ('open' in b.dataset) window.hkDesktop ? window.hkDesktop.publicPage(me.login) : window.open('/' + me.login, '_blank', 'noopener');
-    if ('undo' in b.dataset) confirmDialog('Отозвать изменения?', 'Новая версия не сохранится, на странице останется прежняя. Если на проверке есть и другие данные профиля, они тоже отзовутся.', 'Отозвать', async () => { await post('/app/me/profile-change/cancel'); go('page'); });
+    if ('undo' in b.dataset) confirmDialog(tr('Отозвать изменения?'), tr('Новая версия не сохранится, на странице останется прежняя. Если на проверке есть и другие данные профиля, они тоже отзовутся.'), tr('Отозвать'), async () => { await post('/app/me/profile-change/cancel'); go('page'); });
   };
   form.onsubmit = (e) => {
     e.preventDefault();
     const v = (n, root = form) => $(`[name=${n}]`, root).value.trim();
     const services = $$('.svc-group', form).map((g) => ({ title: v('t', g), items: $$('.svc', g).map((s) => ({ name: v('n', s), note: v('c', s), price: v('p', s) === '' ? null : Math.round(+v('p', s)) })).filter((i) => i.name) }));
     // Сервер молча отбрасывает раздел без названия или без услуг, поэтому говорим об этом заранее.
-    if (services.some((s) => !s.title || !s.items.length)) return toast('В каждом разделе нужны название и хотя бы одна услуга');
+    if (services.some((s) => !s.title || !s.items.length)) return toast(tr('В каждом разделе нужны название и хотя бы одна услуга'));
     const page = { bio: v('bio'), address: v('address'), publicPhone: v('publicPhone'), hours: v('hours'), languages: v('languages').split(',').map((x) => x.trim().slice(0, 30)).filter(Boolean).slice(0, 10), services };
-    run($('.head .primary', el), async () => { await post('/app/me/profile-change', { page }); toast('Отправлено на проверку'); go('page'); });
+    run($('.head .primary', el), async () => { await post('/app/me/profile-change', { page }); toast(tr('Отправлено на проверку')); go('page'); });
   };
 }
