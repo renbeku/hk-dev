@@ -5,6 +5,7 @@ import rateLimit from '@fastify/rate-limit';
 import { registerGuards, APP_COOKIE } from './guards.js';
 import { registerClinicAudit } from './clinic.js';
 import { sha256 } from './crypto.js';
+import { rateKey } from './rate-key.js';
 import { HttpError } from './lib.js';
 import panelAuth from './routes/panel-auth.js';
 import admins from './routes/admins.js';
@@ -58,7 +59,7 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
 
   await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'none'"] } } });
   await app.register(cookie);
-  await app.register(rateLimit, { max: 300, timeWindow: '1 minute' });
+  await app.register(rateLimit, { max: 300, timeWindow: '1 minute', keyGenerator: rateKey(db) });
   registerMetrics(app);
   registerGuards(app);
   registerClinicAudit(app);

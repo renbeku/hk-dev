@@ -19,6 +19,8 @@
   /* ---------- записи ---------- */
   const nb = t => t.replace(/(д\.|корп\.|ул\.) /g, '$1\u00a0');
   const placeOf = d => { const c = d.org ? d : clinicOf(d); return nb(c ? `${c.full}, ${c.address}` : d.address || `г. ${d.city}, консультация онлайн`); };
+  // Время приёма всегда по часам врача (day и t с сервера), а не по часовому поясу телефона.
+  const apptWhen = a => a.day && a.t ? `${fmtDay(DAYF(a.day))} · ${a.t}` : `${fmtDay(a.when)} · ${hm(a.when)}`;
   let apptId = 0;
   const APPTS = [];
   /* Записи с сервера (вход по логину): врач берётся из справочника по его id на сервере (uid). */
@@ -31,7 +33,7 @@
     APPTS.length = 0; APPTS.push(...keep);
     srvAppts.forEach(a => {
       const i = DOCS.findIndex(d => d.uid === a.doctor.id); if (i < 0) return;
-      APPTS.push({ id: a.id, srv: true, doc: i, when: new Date(a.at), service: a.service || (DOCS[i].org ? 'Приём' : 'Консультация'), status: a.status === 'cancelled' ? 'cancelled' : a.status === 'done' || a.past ? 'done' : 'upcoming',
+      APPTS.push({ id: a.id, srv: true, doc: i, when: new Date(a.at), day: a.day, t: a.t, service: a.service || (DOCS[i].org ? 'Приём' : 'Консультация'), status: a.status === 'cancelled' ? 'cancelled' : a.status === 'done' || a.past ? 'done' : 'upcoming',
         rated: a.review ? a.review.rating : 0, rvWait: !!(a.review && a.review.status === 'pending'), finished: !!a.finished });
     });
     if (window.cabSync) window.cabSync();
@@ -73,7 +75,7 @@
           <span class="appt-st ${cls}">${st}</span>
         </div>
         <div class="appt-info">
-          <span>${icon('calendar')}<b>${fmtDay(a.when)} · ${hm(a.when)}</b></span>
+          <span>${icon('calendar')}<b>${apptWhen(a)}</b></span>
           <span>${icon('pinf')}${placeOf(d)}</span>
           <span>${icon('docs')}${safe(a.service)}</span>
         </div>
@@ -102,7 +104,7 @@
     const ok = $('bkOk');
     if (bk.loading || !bk.days.length) {
       $('bkDays').innerHTML = '';
-      $('bkTimes').innerHTML = `<p class="bk-empty">${bk.loading ? 'Загружаем свободное время…' : 'Свободного времени для записи пока нет'}</p>`;
+      $('bkTimes').innerHTML = `<p class="bk-empty">${bk.loading ? 'Загружаем свободное время…' : bk.off ? 'Онлайн-запись сейчас недоступна' : 'Свободного времени для записи пока нет'}</p>`;
       ok.disabled = true; ok.textContent = 'Выберите время'; return;
     }
     $('bkDays').innerHTML = bk.days.map((d, i) => { const dt = DAYF(d.day), any = d.slots.some(x => x.free);
@@ -118,11 +120,11 @@
     let data = null;
     try { const r = await fetch(`/api/app/doctors/${bk.doc.uid}/slots?days=21`, { credentials: 'same-origin' }); if (r.ok) data = await r.json(); } catch { }
     if (!bk || !bk.srv) return;
-    bk.loading = false;
+    bk.loading = false; bk.off = !!data && data.booking === false;
     bk.days = data ? data.days.filter(d => d.slots.length) : [];
     if (!data) toast('Нет связи с сервером');
     const cur = bk.id && APPTS.find(a => a.id === bk.id);
-    let i = cur ? bk.days.findIndex(d => d.day === dayKeyISO(cur.when)) : -1;
+    let i = cur ? bk.days.findIndex(d => d.day === (cur.day || dayKeyISO(cur.when))) : -1;
     if (i < 0) i = bk.days.findIndex(d => d.slots.some(x => x.free));
     bk.day = Math.max(0, i);
     renderSrvBooking();
@@ -181,7 +183,7 @@
       if (!r) { toast('Нет связи с сервером'); renderSrvBooking(); return; }
       if (!r.ok) {
         const e2 = (await r.json().catch(() => ({}))).error;
-        toast(e2 === 'slot_unavailable' ? 'Это время уже заняли. Выберите другое' : e2 === 'pro_cannot_book' ? 'Врач и медцентр не записываются на приём к другим врачам' : 'Не удалось записаться');
+        toast(e2 === 'booking_off' ? 'Онлайн-запись сейчас недоступна' : e2 === 'slot_unavailable' ? 'Это время уже заняли. Выберите другое' : e2 === 'pro_cannot_book' ? 'Врач и медцентр не записываются на приём к другим врачам' : 'Не удалось записаться');
         bk.at = bk.time = null; bk.loading = true; renderSrvBooking(); loadSrvSlots(); return;
       }
       toast(bk.id ? `Запись перенесена: ${label}` : `Вы записаны: ${label}`);
@@ -670,7 +672,7 @@
       if (k === 'cancel') {
         if (confirmCancel === a.id && a.srv) {
           confirmCancel = 0;
-          window.hkJson('POST', `/app/appointments/${a.id}/cancel`, {}).then(r => { if (r.ok) { toast('Запись отменена'); loadAppts(); } else toast('Не удалось отменить запись'); }).catch(() => toast('Нет связи с сервером'));
+          window.hkJson('POST', `/app/appointments/${a.id}/cancel`, {}).then(r => { toast(r.ok ? 'Запись отменена' : r.status === 409 ? 'Приём уже начался, отменить его нельзя' : 'Не удалось отменить запись'); if (r.ok || r.status === 409) loadAppts(); }).catch(() => toast('Нет связи с сервером'));
         }
         else if (confirmCancel === a.id) { a.status = 'cancelled'; confirmCancel = 0; sync(); toast('Запись отменена'); }
         else { confirmCancel = a.id; renderAppts(); }
@@ -737,7 +739,7 @@
       $('rvgSub').innerHTML = `<b>${safe(rvCur.name)}</b><span>Заказ HK-${rvCur.no}${rvCur.what ? ' · ' + safe(rvCur.what) : ''}</span>`;
     } else {
       $('rvgT').textContent = rvCur.clinic ? 'Как прошёл визит?' : 'Как прошёл приём?';
-      $('rvgSub').innerHTML = `<b>${safe(rvCur.name)}</b><span>${fmtDay(when)} · ${hm(when)}${rvCur.what ? ' · ' + safe(rvCur.what) : ''}</span>`;
+      $('rvgSub').innerHTML = `<b>${safe(rvCur.name)}</b><span>${apptWhen({ day: rvCur.day, t: rvCur.t, when })}${rvCur.what ? ' · ' + safe(rvCur.what) : ''}</span>`;
     }
     rvStars = 0; $('rvgText').value = ''; rvBusy = false; rvSync();
     gate.hidden = false; document.documentElement.classList.add('rvg-on');

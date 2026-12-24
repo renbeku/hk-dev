@@ -1806,12 +1806,13 @@
   });
   setInterval(() => { if (document.visibilityState === 'visible') loadChats(); }, 20000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') window.loadHK(); });
-  // Нажатие на push-уведомление: открыть чат HealKap (или ленту).
+  // Нажатие на push-уведомление: открыть то, к чему оно относится (чат, раздел, звонок).
   const openFromPush = async to => {
     if (to === 'call') { await hkCheckCall(); return ucCheck(); }
     if (/^chat:[0-9a-f-]{36}$/.test(to)) return openSidChat(to.slice(5));
     if (to === 'feed') { if (window.show) show('feed'); return; }
-    if (/^(notifications|personal|schedule|appointments)$/.test(to)) { if (window.hkNotifOpen) window.hkNotifOpen(); return; }
+    if (window.hkNotifGo && window.hkNotifGo(to)) return;
+    if (to !== 'hk') { if (window.hkNotifOpen) window.hkNotifOpen(); return; }
     await loadHK(); if (chatOf('hk')) openChat('hk'); else if (window.show) show('chats');
   };
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'hk-open') openFromPush(e.data.open); });

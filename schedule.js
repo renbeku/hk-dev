@@ -33,7 +33,7 @@
     const n = cal.days.reduce((s, d) => s + d.slots.filter(x => x.status === 'booked').length, 0);
     const c = $('cntSched'); if (c) c.textContent = n ? `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'запись' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'записи' : 'записей'}` : '';
   }
-  const ST = { free: 'Свободно', booked: 'Запись', closed: 'Закрыто', past: 'Прошло', full: 'Лимит дня', later: 'Запись ещё не открыта' };
+  const ST = { free: 'Свободно', booked: 'Запись', closed: 'Закрыто', past: 'Прошло', busy: 'Занято', full: 'Лимит дня', later: 'Запись ещё не открыта' };
   function renderCal() {
     if (!cal) { body.innerHTML = '<div class="empty glass"><small>Загрузка…</small></div>'; return; }
     const d = cal.days[dayI];
@@ -41,7 +41,7 @@
       return `<button class="bk-day chip glass${i === dayI ? ' on' : ''}${x.off ? ' off' : ''}" data-sch-day="${i}"><small>${WD[dt.getDay()]}</small><b>${dt.getDate()}</b>${n ? `<i>${n}</i>` : ''}</button>`; }).join('');
     const booked = d.slots.filter(s => s.status === 'booked');
     const hours = d.special && !d.special.off ? d.special.ranges.map(r => 'с ' + r[0] + ' до ' + r[1]).join(', ') : '';
-    body.innerHTML = `
+    body.innerHTML = `${cal.booking === false ? '<p class="sch-hint">Пациенты сейчас не могут записаться: запись на приём недоступна на вашем тарифе или отключена HealKap</p>' : ''}
       <div class="sch-days">${days}</div>
       <div class="sch-day frost">
         <div class="sch-day-head"><b>${dayTitle(d.day)}</b><small>${d.off ? 'Выходной' : hours ? 'Особые часы: ' + hours : 'По обычному графику'}</small></div>
@@ -52,13 +52,13 @@
         </div>
         ${editHours ? hoursEditor(d) : ''}
         ${d.slots.length ? `<p class="sch-hint">Нажмите на свободное окно, чтобы закрыть его для записи. Нажмите ещё раз, и оно откроется.</p>
-          <div class="sch-grid">${d.slots.map(s => `<button class="sch-slot s-${s.status}" data-sch-at="${s.at}" data-st="${s.status}"${s.status === 'past' || s.status === 'later' ? ' disabled' : ''}><b>${s.t}</b><small>${s.status === 'booked' ? H(s.appt.patient.split(/\s+/).slice(0, 2).join(' ')) : ST[s.status]}</small></button>`).join('')}</div>`
+          <div class="sch-grid">${d.slots.map(s => `<button class="sch-slot s-${s.status}" data-sch-at="${s.at}" data-st="${s.status}"${s.status === 'past' || s.status === 'later' || s.status === 'busy' ? ' disabled' : ''}><b>${s.t}</b><small>${s.status === 'booked' ? H(s.appt.patient.split(/\s+/).slice(0, 2).join(' ')) : ST[s.status]}</small></button>`).join('')}</div>`
           : `<p class="sch-hint">${d.off ? 'В этот день приёма нет.' : 'Нет окон приёма в этот день.'}</p>`}
       </div>
       ${booked.length ? `<p class="bk-label">Записи на этот день</p>${booked.map(s => `
         <div class="sch-appt frost${openAppt === s.appt.id ? ' open' : ''}">
           <button class="sch-appt-main" data-sch-appt="${s.appt.id}"><b>${s.t}</b><span><b>${H(s.appt.patient)}</b><small>${H(s.appt.service || 'Приём')} · ${s.appt.minutes} мин</small></span></button>
-          ${openAppt === s.appt.id ? `<div class="sch-appt-acts"><button class="sch-btn danger" data-sch-cancel="${s.appt.id}">Отменить запись</button></div>` : ''}
+          ${openAppt === s.appt.id && new Date(s.at) > Date.now() ? `<div class="sch-appt-acts"><button class="sch-btn danger" data-sch-cancel="${s.appt.id}">Отменить запись</button></div>` : ''}
         </div>`).join('')}` : ''}`;
     const strip = body.querySelector('.sch-days'), on = strip.querySelector('.on');
     if (on) strip.scrollLeft = Math.max(0, on.offsetLeft - strip.clientWidth / 2 + on.offsetWidth / 2);
@@ -132,7 +132,7 @@
   const run = async (fn, ok) => {
     if (busy) return; busy = true;
     try { await fn(); if (ok) { hap('success'); say(ok); } }
-    catch (e) { hap('error'); say(e.code === 'bad_schedule' ? 'Проверьте время: начало раньше конца, промежутки не пересекаются' : e.code === 'bad_day' ? 'Этот день уже прошёл' : e.message && !/^http_|^[a-z_]+$/.test(e.message) ? e.message : 'Не получилось. Проверьте интернет'); }
+    catch (e) { hap('error'); say(e.code === 'bad_schedule' ? 'Проверьте время: начало раньше конца, промежутки не пересекаются' : e.code === 'already_started' ? 'Приём уже начался, отменить его нельзя' : e.code === 'bad_day' ? 'Этот день уже прошёл' : e.message && !/^http_|^[a-z_]+$/.test(e.message) ? e.message : 'Не получилось. Проверьте интернет'); }
     finally { busy = false; }
   };
   document.addEventListener('click', e => {
