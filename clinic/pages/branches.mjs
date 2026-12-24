@@ -1,5 +1,5 @@
 // Филиалы и кабинеты. Смотреть может любой сотрудник, менять только владелец.
-import { $, api, confirmDialog, dialog, draw, empty, get, html, loading, plural, post, run, tag, toast } from '../core.mjs';
+import { $, api, confirmDialog, dialog, draw, empty, get, html, loading, plural, post, run, tag, toast, tzText } from '../core.mjs';
 import { tr } from '../i18n.mjs';
 
 export default async function (el, { can, go, alive }) {
@@ -11,12 +11,12 @@ export default async function (el, { can, go, alive }) {
   function render() {
     draw(el, html`<header class="head"><div><h1>Филиалы</h1><p class="muted">Адреса медцентра и кабинеты, в которых принимают врачи</p></div>${own && html`<button class="btn primary" data-new>Добавить филиал</button>`}</header>
       <div class="devs">${list.map((b) => html`<article class="card dev"><header><b>${b.name}</b>${b.main && tag(tr('Основной'), 'blue')}</header>
-        <dl><dt>Адрес</dt><dd>${b.address || tr('Не указан')}</dd>${b.phone && html`<dt>Телефон</dt><dd>${b.phone}</dd>`}${b.email && html`<dt>Почта</dt><dd>${b.email}</dd>`}<dt>Часовой пояс</dt><dd>${b.tz}</dd><dt>Врачи</dt><dd>${b.doctors ? plural(b.doctors, tr('врач со сменами'), tr('врача со сменами'), tr('врачей со сменами')) : tr('Смен пока нет')}</dd></dl>
+        <dl><dt>Адрес</dt><dd>${b.address || tr('Не указан')}</dd>${b.phone && html`<dt>Телефон</dt><dd>${b.phone}</dd>`}${b.email && html`<dt>Почта</dt><dd>${b.email}</dd>`}<dt>Часовой пояс</dt><dd>${tzText(b.tz)}</dd><dt>Врачи</dt><dd>${b.doctors ? plural(b.doctors, tr('врач со сменами'), tr('врача со сменами'), tr('врачей со сменами')) : tr('Смен пока нет')}</dd></dl>
         <h3>Кабинеты</h3><div class="rooms">${b.rooms.length ? b.rooms.map((r) => (own ? html`<button class="chip" data-b="${b.id}" data-r="${r.id}">${r.name}</button>` : tag(r.name))) : html`<small>${tr('Пока не добавлены')}</small>`}${own && html`<button class="chip" data-b="${b.id}" data-room>Добавить кабинет</button>`}</div>
         ${own && html`<footer><button class="btn small" data-b="${b.id}" data-edit>Изменить</button></footer>`}</article>`)}</div>${!list.length && empty(tr('Филиалов пока нет'))}`);
   }
   /** Все пояса, которые знает эта программа, и текущий, даже если его в списке нет. */
-  const zones = (on) => [...new Set([on, ...(Intl.supportedValuesOf?.('timeZone') || [])])].sort().map((z) => html`<option ${z === on ? 'selected' : ''}>${z}</option>`);
+  const zones = (on) => [...new Set([on, ...(Intl.supportedValuesOf?.('timeZone') || [])])].sort().map((z) => html`<option value="${z}" ${z === on ? 'selected' : ''}>${z.split('/').pop().replace(/_/g, ' ')}, ${tzText(z)}</option>`);
   function form(b) {
     const main = b?.main;
     dialog(b ? b.name : tr('Новый филиал'), html`<label>Название<input name="name" minlength="2" maxlength="80" value="${b?.name || ''}" required></label>
