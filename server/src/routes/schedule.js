@@ -6,6 +6,7 @@
 // Время графика — местное (HK_TZ, по умолчанию Ереван; у медцентра с кабинетом его пояс из clinics.timezone); в базе и в ответах — моменты времени в ISO.
 import { tx, HttpError } from '../lib.js';
 import { mailLater, whenRu } from '../mail-notify.js';
+import { onlineServices, priceFor } from './clinic-services.js';
 import { closeWaits } from './clinic-waits.js';
 import { notify } from '../notify.js';
 import { ACTIVE, ACTIVE_SQL, apptLog, blocked, placesOf, shiftsOf } from '../clinic-book.js';
@@ -73,9 +74,10 @@ export default async function (app) {
    * base — окна по личному графику; shifts — смены врача в медцентрах, окна идут и по ним.
    * Для врача (own) у занятых окон — кто записан, а время — в его поясе; пациенту время показываем в поясе филиала.
    * except — запись, которую переносят: сама себе она не мешает.
+   * minutes — длительность выбранной услуги: окна начинаются там же, но свободным должно быть всё её время.
    */
-  async function calendar(q, uid, from, days, { own = false, except = null, base = true, shifts = [], away = [] } = {}) {
-    const rules = await rulesOf(q, uid), tz = await zoneOf(q, uid), to = addDays(from, days), len = rules.slot * 60000;
+  async function calendar(q, uid, from, days, { own = false, except = null, base = true, shifts = [], away = [], minutes = null } = {}) {
+    const rules = await rulesOf(q, uid), tz = await zoneOf(q, uid), to = addDays(from, days), step = rules.slot * 60000, len = (minutes || rules.slot) * 60000;
     const t0 = new Date(+momentOf(from, 0, tz) - 864e5), t1 = new Date(+momentOf(to, 0, tz) + 864e5);   // сутки запаса: у филиала может быть другой пояс
     const special = new Map((await q.query(`SELECT to_char(day, 'YYYY-MM-DD') AS day, off, ranges FROM doctor_schedule_days WHERE user_id = $1 AND day >= $2 AND day < $3`, [uid, from, to])).rows.map((r) => [r.day, r]));
     const blocks = new Set((await q.query('SELECT starts_at FROM doctor_slot_blocks WHERE user_id = $1 AND starts_at >= $2 AND starts_at < $3', [uid, t0, t1])).rows.map((r) => +r.starts_at));
@@ -96,7 +98,7 @@ export default async function (app) {
     }
     for (const sh of shifts) {
       const z = own ? tz : sh.tz;
-      for (let at = sh.a; at + len <= sh.b; at += len) {
+      for (let at = sh.a; at + len <= sh.b; at += step) {
         const day = localDay(new Date(at), z);
         if (!special.get(day)?.off) grid.set(at, { day, t: localTime(at, z), sh });
       }
@@ -109,7 +111,7 @@ export default async function (app) {
       const count = (clinic) => appts.filter((a) => (a.clinic_id || null) === clinic && localDay(a.starts_at, tz) === day).length;
       const slots = [...grid].filter(([, g]) => g.day === day).sort((x, y) => x[0] - y[0]).map(([at, g]) => {
         const a = byTime.get(at), room = g.sh?.room_id;
-        const status = a ? 'booked' : hits(appts, at) || (room && hits(taken.filter((x) => x.room_id === room), at)) ? 'busy' : blocks.has(at) ? 'closed' : at < now ? 'past' : day > last ? 'later' : at < soon ? 'past'
+        const status = a ? 'booked' : hits(appts, at) || (room && hits(taken.filter((x) => x.room_id === room), at)) ? 'busy' : blocks.has(at) || (minutes && [...blocks].some((b) => b > at && b < at + len)) ? 'closed' : at < now ? 'past' : day > last ? 'later' : at < soon ? 'past'
           : rules.maxPerDay && count(g.sh?.clinic_id || null) >= rules.maxPerDay ? 'full' : 'free';
         const s = { t: g.t, at: new Date(at).toISOString(), status, sh: g.sh };
         if (own && a) s.appt = { id: a.id, patient: a.patient || 'Пациент', service: a.service, minutes: a.minutes };
@@ -139,7 +141,10 @@ export default async function (app) {
   const openFor = async (q, t) => (await bookingOn(q, t.id)) && (!t.place || (await bookingOn(q, t.place.id)));
   /** Окна для пациента: по сменам в кабинете медцентра или по личному графику врача. */
   async function offer(q, t, from, days, except = null) {
-    if (t.place?.cabinet) return calendar(q, t.id, from, days, { base: false, shifts: await shiftsOf(q, t.id, [t.place.id], ...near(from, days)), except });
+    if (t.place?.cabinet) {
+      const s = t.service, shifts = (await shiftsOf(q, t.id, [t.place.id], ...near(from, days))).filter((x) => !s?.branches.length || s.branches.includes(x.branch_id));
+      return calendar(q, t.id, from, days, { base: false, shifts, except, minutes: s?.minutes });
+    }
     const cabinets = t.place ? (await placesOf(q, t.id)).filter((x) => x.cabinet).map((x) => x.id) : [];
     return calendar(q, t.id, from, days, { except, away: await shiftsOf(q, t.id, cabinets, ...near(from, days)) });
   }
@@ -148,8 +153,14 @@ export default async function (app) {
     const cal = await offer(q, t, addDays(localDay(at, await zoneOf(q, t.id)), -1), 3, except);
     const s = cal.days.flatMap((d) => d.slots).find((x) => +new Date(x.at) === +at);
     if (!s || s.status !== 'free') throw new HttpError(409, 'slot_unavailable');
-    return { minutes: cal.rules.slot, sh: s.sh };
+    return { minutes: t.service?.minutes || cal.rules.slot, sh: s.sh };
   };
+  /** Услуга из каталога медцентра. Её могли убрать, пока пациент выбирал время. */
+  async function pickService(q, t, id) {
+    if (!id) return;
+    t.service = t.place?.cabinet ? (await onlineServices(q, t.place.id, t.id, id))[0] : null;
+    if (!t.service) throw new HttpError(409, 'service_unavailable');
+  }
   const rangeQ = { type: 'object', properties: { from: DAY, days: { type: 'integer', minimum: 1, maximum: 62 } } };
   const startDay = async (from, uid) => { if (!from) return localDay(new Date(), await zoneOf(db, uid)); if (!validDay(from)) throw new HttpError(400, 'bad_day'); return from; };
 
@@ -196,25 +207,39 @@ export default async function (app) {
   });
 
   // ---- Пациент: свободные окна врача и запись ----
-  app.get('/app/doctors/:id/slots', { preHandler: auth(), schema: { params: { type: 'object', properties: { id: uuid } }, querystring: { type: 'object', properties: { ...rangeQ.properties, clinic: uuid } } } }, async (req) => {
+  app.get('/app/doctors/:id/slots', { preHandler: auth(), schema: { params: { type: 'object', properties: { id: uuid } }, querystring: { type: 'object', properties: { ...rangeQ.properties, clinic: uuid, service: uuid } } } }, async (req) => {
     const t = await target(db, req.params.id, req.query.clinic).catch((e) => { if (e.status !== 409) throw e; return { no: e.code }; });
     if (t.no) return { booking: false, reason: t.no, days: [] };   // врач не подключён к медцентру или нужно выбрать врача
     const from = await startDay(req.query.from, t.id);
     if (!(await openFor(db, t))) return { booking: false, days: [] };
+    await pickService(db, t, req.query.service);
     const { rules, days } = await offer(db, t, from, req.query.days || 14);
     // Пациенту — только свободно/занято, без подробностей.
-    return { booking: true, slot: rules.slot, horizon: rules.horizon, days: days.map((d) => ({ day: d.day, dow: d.dow, slots: d.slots.map((s) => ({ t: s.t, at: s.at, free: s.status === 'free', ...(s.sh?.place ? { place: s.sh.place } : {}) })) })) };
+    return { booking: true, slot: rules.slot, horizon: rules.horizon, days: days.map((d) => ({ day: d.day, dow: d.dow, slots: d.slots.map((s) => ({ t: s.t, at: s.at, free: s.status === 'free', ...(s.sh?.place ? { place: s.sh.place } : {}), ...(t.service?.checked ? { price: total(t.service, t.id, s.sh.branch_id) } : {}) })) })) };
+  });
+  const total = (s, doctor, branch) => { const c = priceFor(s, doctor, branch); return (c.price - c.discount) / 100; };
+  // Услуги медцентра, которые можно выбрать при записи к врачу. price: в обычных единицах, from: в филиалах цены разные.
+  app.get('/app/doctors/:id/services', { preHandler: auth(), schema: { params: { type: 'object', properties: { id: uuid } }, querystring: { type: 'object', properties: { clinic: uuid } } } }, async (req) => {
+    const t = await target(db, req.params.id, req.query.clinic).catch((e) => { if (e.status !== 409) throw e; return null; });
+    if (!t?.place?.cabinet || !(await openFor(db, t))) return [];
+    const list = await onlineServices(db, t.place.id, t.id), branches = (await db.query('SELECT id FROM clinic_branches WHERE clinic_id = $1 AND archived_at IS NULL', [t.place.id])).rows.map((b) => b.id);
+    return list.map((s) => {
+      const all = branches.filter((b) => !s.branches.length || s.branches.includes(b)).map((b) => total(s, t.id, b)), min = Math.min(...all);
+      return { id: s.id, name: s.title, minutes: s.minutes, ...(s.checked && all.length ? { price: min, cur: s.cur, from: all.some((x) => x !== min) } : {}) };
+    });
   });
   const patientOnly = (u) => { if (u.role !== 'patient') throw new HttpError(403, isPro(u) ? 'pro_cannot_book' : 'forbidden'); };
   const book = { type: 'object', required: ['at'], additionalProperties: false, properties: { at: { type: 'string', format: 'date-time' }, service: { type: 'string', maxLength: 120 } } };
   app.post('/app/appointments', {
     preHandler: auth(), config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
-    schema: { body: { ...book, required: ['doctorId', 'at'], properties: { ...book.properties, doctorId: uuid, clinicId: uuid } } },
+    schema: { body: { ...book, required: ['doctorId', 'at'], properties: { ...book.properties, doctorId: uuid, clinicId: uuid, serviceId: uuid } } },
   }, async (req) => {
     patientOnly(req.auth.user);
-    const at = new Date(req.body.at), doctorId = req.body.doctorId, me = req.auth.user, service = (req.body.service || '').trim();
+    const at = new Date(req.body.at), doctorId = req.body.doctorId, me = req.auth.user;
     return tx(db, async (q) => {
         const t = await target(q, doctorId, req.body.clinicId), clinic = t.place?.cabinet ? t.place.id : null;
+        await pickService(q, t, req.body.serviceId);
+        const s = t.service, service = s ? s.title : (req.body.service || '').trim(), status = s && !s.confirm ? 'confirmed' : 'new';
         // Порядок замков тот же, что в кабинете: сначала медцентр, затем врач.
         if (clinic) await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['clinic:' + clinic]);
         await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['appt:' + doctorId]);
@@ -225,10 +250,11 @@ export default async function (app) {
           // Пациент попадает в базу медцентра один раз. Имя, которое исправил медцентр, не затираем.
           const pid = (await q.query('SELECT id FROM clinic_patients WHERE clinic_id = $1 AND user_id = $2', [clinic, me.id])).rows[0]?.id
             || (await q.query('INSERT INTO clinic_patients(clinic_id, user_id, name) VALUES($1,$2,$3) RETURNING id', [clinic, me.id, who])).rows[0].id;
-          const a = (await q.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, minutes, service, kind, status, clinic_id, clinic_patient_id, branch_id, room_id, source)
-            VALUES($1,$2,$3,$4,$5,'offline','new',$6,$7,$8,$9,'app') RETURNING id, number`, [doctorId, me.id, at, minutes, service, clinic, pid, sh.branch_id, sh.room_id])).rows[0];
+          const cost = s ? priceFor(s, doctorId, sh.branch_id) : { price: 0, discount: 0 };
+          const a = (await q.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, minutes, service, kind, status, clinic_id, clinic_patient_id, branch_id, room_id, source, service_id, clinic_price, clinic_discount)
+            VALUES($1,$2,$3,$4,$5,'offline',$6,$7,$8,$9,$10,'app',$11,$12,$13) RETURNING id, number`, [doctorId, me.id, at, minutes, service, status, clinic, pid, sh.branch_id, sh.room_id, s?.id ?? null, cost.price, cost.discount])).rows[0];
           id = a.id;
-          await apptLog(q, app.cfg, id, { who: `Пациент ${who}`, action: 'create', after: { status: 'new', at } });
+          await apptLog(q, app.cfg, id, { who: `Пациент ${who}`, action: 'create', after: { status, at } });
           await closeWaits(q, { clinic, patient: pid, doctor: doctorId, day: sh.day });
           await notify(q, app, clinic, { kind: 'appt_new', title: 'Новая запись из приложения', body: `№ ${a.number} · ${when(at, tz)}`, open: 'board' });
         } else {
