@@ -120,6 +120,10 @@
   T.push.apply(T, L === 'en' ? ["Patient booked with a doctor", "Booking changed", "Booking status changed", "Patient added", "Patient details changed", "Book, move and cancel", "Patient list and phone numbers", "New", "Patient arrived", "Visit started", "Visit completed", "No show", "Medical center: {1}", "Patient without an account"]
     : ["Պացիենտը գրանցված է բժշկի մոտ", "Գրանցումը փոփոխված է", "Գրանցման կարգավիճակը փոխված է", "Ավելացվել է պացիենտ", "Պացիենտի տվյալները փոխված են", "Գրանցել, տեղափոխել և չեղարկել", "Պացիենտների բազա և հեռախոսներ", "Նոր", "Պացիենտը եկել է", "Ընդունելությունը սկսվել է", "Ընդունելությունն ավարտվել է", "Պացիենտը չի եկել", "Բժշկական կենտրոն՝ {1}", "Պացիենտ առանց հաշվի"]);
   var CYR = /[А-Яа-яЁё]/;
+  // Автоочистка вложений HealKap (журнал)
+  K.push("Стёрты неиспользованные вложения HealKap");
+  T.push(L === 'en' ? "Unused HealKap attachments erased" : "HealKap-ի չօգտագործված կցորդները ջնջվել են");
+
   var EXACT = new Map(), TRIM = new Map(), PAT = [];
   var esc = function (s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); };
   K.forEach(function (k, i) {
