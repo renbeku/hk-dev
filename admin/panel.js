@@ -32,6 +32,7 @@ const ERR = {
   cooldown: 'Глобальные изменения временно закрыты после смены ключей.', reason_required: 'Укажите причину (не короче 3 символов).', confirm_required: 'Нужно подтверждение.',
   feature_protected: 'Эта возможность защищена от изменений.', clinical_data_forbidden: 'Клинические данные панели недоступны.', preview_mismatch: 'Текст или аудитория изменились. Повторите предпросмотр.',
   gallery_full: 'В галерее уже 60 фото. Удалите ненужные, чтобы загрузить новые.', background_in_use: 'Это фото сейчас стоит фоном. Сначала поставьте другое.', bad_background: 'Фото не найдено. Обновите страницу.',
+  preview_stale: 'Цены изменились, пока окно было открыто. Проверьте список ещё раз.', nothing_to_change: 'Менять нечего: эта валюта уже стоит, цен для перевода нет.', not_last_run: 'Отменить можно только последнюю смену валюты.', bad_rate: 'Курс не подходит: сумма выходит слишком маленькой или слишком большой.', currency_changed: 'Валюта платформы изменилась. Обновите страницу.', bad_amount: 'У драма нет сотых: укажите целую сумму.',
   login_failed: 'Не удалось войти по ключу.', invalid_token: 'Ссылка недействительна или устарела.', stepup_failed: 'Проверка личности не пройдена.', bad_background: 'Недопустимое значение фона.', bad_image: 'Подходят только JPG, PNG или WebP до 3 МБ.',
   bad_transition: 'Этот переход статуса недопустим.', account_not_deletable: 'Этот аккаунт нельзя удалить: он отозван.', phone_exists: 'Этот номер уже зарегистрирован.', name_exists: 'Роль с таким названием уже есть.', role_in_use: 'Роль назначена админам: сначала смените им роль.',
   code_exists: 'Такой промокод уже есть.', bad_participants: 'Выберите активного врача и активного пациента.', role_not_found: 'Роль не найдена.', not_found: 'Не найдено или уже изменено.',
@@ -1300,12 +1301,16 @@ async function pgAdmins(el) {
 }
 
 // ---- Зарплаты и бухгалтерия персонала ----
-const rub = (minor) => new Intl.NumberFormat(LOC, { style: 'currency', currency: 'RUB', minimumFractionDigits: minor % 100 ? 2 : 0, maximumFractionDigits: 2 }).format(minor / 100);
+const CUR = { USD: ['$', 'Доллар США'], EUR: ['€', 'Евро'], RUB: ['₽', 'Российский рубль'], AMD: ['֏', 'Армянский драм'] };
+const cash = (n, cur) => { n = Math.round(n * 100) / 100; return n.toLocaleString(LOC, { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 }) + ' ' + CUR[cur][0]; };
+// Суммы персонала в сотых. Разные валюты показываются рядом и не складываются.
+const rub = (minor, cur) => cash(minor / 100, cur);
+const rubs = (list, key) => list.filter((x) => x[key]).map((x) => rub(x[key], x.currency)).join(' + ') || rub(0, list[0] ? list[0].currency : 'USD');
 const toMinor = (s) => { const n = Number(String(s).replace(/\s/g, '').replace(',', '.')); if (!Number.isFinite(n) || n < 0) throw new Error('Укажите сумму'); return Math.round(n * 100); };
 const LEDGER = { salary: 'Оклад', bonus: 'Премия', fine: 'Штраф', payout: 'Выплата' };
 const ledgerRow = (e, onCancel) => h('div', { class: 'row sp', style: e.cancelled_at ? 'opacity:.5;text-decoration:line-through' : '' },
   h('span', {}, h('b', {}, LEDGER[e.kind] + (e.period ? ' ' + e.period.split('-').reverse().join('.') : '')), h('div', { class: 'muted' }, `${fmt(e.created_at)} · ${e.note || ''}${e.by_name ? ' · ' + e.by_name : ''}`)),
-  h('span', { class: 'row', style: 'flex-wrap:nowrap' }, h('b', { style: 'color:' + (e.amount > 0 ? 'var(--hk-green)' : '#E70D0D') }, (e.amount > 0 ? '+' : '−') + rub(Math.abs(e.amount))),
+  h('span', { class: 'row', style: 'flex-wrap:nowrap' }, h('b', { style: 'color:' + (e.amount > 0 ? 'var(--hk-green)' : '#E70D0D') }, (e.amount > 0 ? '+' : '−') + rub(Math.abs(e.amount), e.currency)),
     onCancel && !e.cancelled_at ? h('button', { class: 'btn sm', onclick: () => onCancel(e) }, 'Отменить') : null));
 async function pgPayroll(el) {
   const month = state.payMonth || new Date().toISOString().slice(0, 7);
@@ -1318,39 +1323,43 @@ async function pgPayroll(el) {
   const pick = h('label', { class: 'month-pill', 'aria-label': 'Месяц' }, h('span', {}, `${MON[+mm - 1]} ${yy}`), mi);
   const t = d.totals;
   el.append(block('Бухгалтерия', { aside: pick },
-    h('div', { class: 'grid' }, [['Фонд окладов', t.payroll], ['Оклады за месяц', t.salary], ['Премии', t.bonus], ['Штрафы', t.fine], ['Выплачено', t.payout], ['К выплате всего', t.balance]].map(([k, v]) => h('div', { class: 'card stat money' }, h('b', {}, rub(v)), h('span', { class: 'muted' }, k)))),
-    h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: async () => { const r = await askReason('Начислить оклады', `Оклад за ${month.split('-').reverse().join('.')} начислится всем, кем вы руководите. Повторно за этот месяц не начисляется.`); if (!r) return; const x = await act(() => api('POST', '/staff/payroll', { month, reason: r })); if (x) { toast(x.people ? `Начислено ${x.people} сотрудникам: ${rub(x.total)}` : 'Всем уже начислено'); reload(); } } }, 'Начислить оклады за месяц')));
+    h('div', { class: 'grid' }, [['Фонд окладов', 'payroll'], ['Оклады за месяц', 'salary'], ['Премии', 'bonus'], ['Штрафы', 'fine'], ['Выплачено', 'payout'], ['К выплате всего', 'balance']].map(([k, v]) => h('div', { class: 'card stat money' }, h('b', {}, rubs(t, v)), h('span', { class: 'muted' }, k)))),
+    h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: async () => { const r = await askReason('Начислить оклады', `Оклад за ${month.split('-').reverse().join('.')} начислится всем, кем вы руководите. Повторно за этот месяц не начисляется.`); if (!r) return; const x = await act(() => api('POST', '/staff/payroll', { month, reason: r })); if (x) { toast(x.people ? `Начислено ${x.people} сотрудникам: ${rubs(x.total, 'amount')}` : 'Всем уже начислено'); reload(); } } }, 'Начислить оклады за месяц')));
   el.append(block('Сотрудники', { desc: 'Нажмите на сотрудника: оклад, премия, штраф, выплата и история.' }, d.staff.length ? h('div', { class: 'cards' }, d.staff.map((s) => {
-    const info = `Оклад ${rub(s.salary_minor)} · за месяц: оклад ${rub(s.m_salary)}, премии ${rub(s.m_bonus)}, штрафы ${rub(s.m_fine)}, выплачено ${rub(s.m_payout)}`;
-    return listRow({ avatar: avatarNode(s.avatar_v ? `${API}/avatar/${s.id}?v=${s.avatar_v}` : null, s.name), title: s.name, sub: (s.head ? 'Главный админ' : s.title || 'Админ') + ' · к выплате ' + rub(s.balance), badge: null,
+    const m = s.money.length ? s.money : [{ currency: d.currency }];
+    const info = `Оклад ${rub(s.salary_minor, s.salary_minor ? s.salary_currency : d.currency)} · за месяц: оклад ${rubs(m, 'salary')}, премии ${rubs(m, 'bonus')}, штрафы ${rubs(m, 'fine')}, выплачено ${rubs(m, 'payout')}`;
+    return listRow({ avatar: avatarNode(s.avatar_v ? `${API}/avatar/${s.id}?v=${s.avatar_v}` : null, s.name), title: s.name, sub: (s.head ? 'Главный админ' : s.title || 'Админ') + ' · к выплате ' + rubs(m, 'balance'), badge: null,
       onclick: () => sheet(s.name, info + (s.can_manage ? '' : '. Зарплату главных админов ведёт супер админ.'), [
         s.can_manage && ['Оклад', () => money1(s, 'salary')], s.can_manage && ['Премия', () => money1(s, 'bonus')], s.can_manage && ['Выплата', () => money1(s, 'payout')],
         ['История', () => history1(s)], s.can_manage && ['Штраф', () => money1(s, 'fine'), 'danger']]) });
   })) : h('p', { class: 'muted' }, 'Пока нет сотрудников')));
   requestAnimationFrame(() => fitRowText(el));
   async function money1(s, kind) {
-    const amt = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Сумма, ₽', value: kind === 'salary' && s.salary_minor ? String(s.salary_minor / 100) : '' });
+    const amt = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Сумма', value: kind === 'salary' && s.salary_minor && s.salary_currency === d.currency ? String(s.salary_minor / 100) : '' });
+    // Оклад и новые начисления в валюте платформы; остаток в прежней валюте выплачивается в ней же.
+    const cs = [...new Set([d.currency, ...s.money.map((x) => x.currency)])];
+    const cur = kind !== 'salary' && cs.length > 1 ? h('select', {}, cs.map((c) => h('option', { value: c }, `${CUR[c][1]}, ${CUR[c][0]}`))) : null, sign = CUR[d.currency][0];
     const why = h('textarea', { rows: 2, placeholder: kind === 'fine' ? 'За что штраф (увидит сотрудник)' : kind === 'salary' ? 'Причина изменения оклада' : 'Комментарий (увидит сотрудник)' });
     const T = { salary: 'Оклад в месяц', bonus: 'Премия', fine: 'Штраф', payout: 'Выплата' }[kind];
-    const v = await formModal(`${T}: ${s.name}`, [field('Сумма, ₽', amt), field(kind === 'fine' ? 'Причина' : 'Комментарий', why)], 'Сохранить', () => {
+    const v = await formModal(`${T}: ${s.name}`, [field(cur ? 'Сумма' : `Сумма, ${sign}`, amt), cur && field('Валюта', cur), field(kind === 'fine' ? 'Причина' : 'Комментарий', why)].filter(Boolean), 'Сохранить', () => {
       const m = toMinor(amt.value); if (!m && kind !== 'salary') throw new Error('Укажите сумму');
       if (why.value.trim().length < 3) throw new Error('Напишите причину'); return { m, r: why.value.trim() };
     });
     if (!v) return;
-    await act(() => (kind === 'salary' ? api('PUT', `/staff/${s.id}/salary`, { salaryMinor: v.m, reason: v.r }) : api('POST', `/staff/${s.id}/entry`, { kind, amountMinor: v.m, reason: v.r })), 'Сохранено');
+    await act(() => (kind === 'salary' ? api('PUT', `/staff/${s.id}/salary`, { salaryMinor: v.m, currency: d.currency, reason: v.r }) : api('POST', `/staff/${s.id}/entry`, { kind, amountMinor: v.m, currency: cur ? cur.value : d.currency, reason: v.r })), 'Сохранено');
     reload();
   }
   async function history1(s) {
     const x = await act(() => api('GET', `/staff/${s.id}/entries`)); if (!x) return;
     await modal((close) => [h('h2', {}, 'История: ' + s.name), x.entries.length ? h('div', { class: 'list' }, x.entries.map((e) => ledgerRow(e, async (en) => {
-      const r = await askReason('Отменить запись', `${LEDGER[en.kind]} ${rub(Math.abs(en.amount))} будет отменена и останется в истории зачёркнутой.`, { danger: true, okLabel: 'Отменить' });
+      const r = await askReason('Отменить запись', `${LEDGER[en.kind]} ${rub(Math.abs(en.amount), en.currency)} будет отменена и останется в истории зачёркнутой.`, { danger: true, okLabel: 'Отменить' });
       if (r && await act(() => api('POST', `/staff/entries/${en.id}/cancel`, { reason: r }), 'Отменено')) { close(true); reload(); }
     }))) : h('p', { class: 'muted' }, 'Записей пока нет'), h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => close(null) }, 'Закрыть'))]);
   }
 }
 async function pgMyPay(el) {
   const d = await api('GET', '/staff/me');
-  el.append(h('div', { class: 'grid' }, [['Оклад в месяц', d.salary_minor], ['К выплате', d.balance]].map(([k, v]) => h('div', { class: 'card stat money' }, h('b', {}, rub(v)), h('span', { class: 'muted' }, k)))));
+  el.append(h('div', { class: 'grid' }, [['Оклад в месяц', rub(d.salary_minor, d.salary_currency)], ['К выплате', rubs(d.balance, 'amount')]].map(([k, v]) => h('div', { class: 'card stat money' }, h('b', {}, v), h('span', { class: 'muted' }, k)))));
   if (d.title || d.head) el.append(h('div', { class: 'card' }, h('b', {}, d.head ? 'Главный админ' : 'Должность'), h('div', { class: 'muted' }, d.title || 'Руководитель персонала')));
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Начисления, штрафы и выплаты'), d.entries.length ? h('div', { class: 'list' }, d.entries.map((e) => ledgerRow(e))) : h('p', { class: 'muted' }, 'Записей пока нет')));
 }
@@ -1652,7 +1661,7 @@ async function pgModeration(el) {
     const d = await api('GET', '/market?status=' + state.mk);
     el.append(h('div', { class: 'tabsub' }, F.map(([id, t]) => h('button', { class: 'chip ' + (state.mk === id ? 'on' : ''), onclick: () => { state.mk = id; reload(); } }, t))));
     el.append(h('details', { class: 'banner' }, h('summary', {}, 'Правила публикации: по ним проверяйте товар'), h('ol', {}, d.rules.map((r) => h('li', {}, r)))));
-    const rub = (n) => (n == null ? '' : Number(n).toLocaleString(LOC) + ' ₽');
+    const rub = (n, cur) => (n == null ? '' : cash(n, cur));
     const photo = (id) => h('img', { src: `${BASE}/api/panel/market/photo/${id}`, alt: 'Фото товара', class: 'mk-ph' });
     const line = (k, v) => (v || v === 0 ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, k), h('span', {}, String(v))) : null);
     const diff = (k, a, b) => (String(a ?? '') !== String(b ?? '') ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, k), h('span', {}, a ? h('s', { class: 'muted' }, String(a)) : null, a ? ' → ' : '', h('b', {}, String(b ?? 'пусто')))) : null);
@@ -1667,11 +1676,11 @@ async function pgModeration(el) {
         !p.sellerCan || p.sellerStatus !== 'active' ? h('div', { class: 'banner' }, 'У продавца сейчас нет права публикации (тариф или блокировка), поэтому товар не виден покупателям, пока право не вернётся.') : null,
         p.complaints ? h('div', { class: 'banner' }, `Открытых жалоб на товар: ${p.complaints}, см. «Жалобы».`) : null,
         h('div', { class: 'mk-phs' }, p.photos.map(photo)),
-        h('div', { class: 'reg-lines' }, line('Тип', p.kind === 'checkup' ? 'Чекап' : 'Товар'), line('Категория', p.category), line('Цена', rub(p.price) + (p.oldPrice ? ` (было ${rub(p.oldPrice)})` : '')),
+        h('div', { class: 'reg-lines' }, line('Тип', p.kind === 'checkup' ? 'Чекап' : 'Товар'), line('Категория', p.category), line('Цена', rub(p.price, p.currency) + (p.oldPrice ? ` (было ${rub(p.oldPrice, p.currency)})` : '')),
           line('Получение', ship(p)), line('Наличие', p.inStock ? 'есть' : 'нет'), line('Описание', p.descr), p.specs.length ? line('Характеристики', p.specs.map(([a, b]) => `${a}: ${b}`).join('; ')) : null,
           p.note ? line(p.status === 'published' ? 'Прошлый отказ' : 'Причина', p.note) : null),
         dr ? h('div', { class: 'card', style: 'margin-top:8px' }, h('b', {}, 'Изменения продавца'),
-          h('div', { class: 'reg-lines' }, diff('Название', p.title, dr.title), diff('Категория', p.category, dr.category), diff('Цена', rub(p.price), rub(dr.price)), diff('Старая цена', rub(p.oldPrice), rub(dr.old_price)),
+          h('div', { class: 'reg-lines' }, diff('Название', p.title, dr.title), diff('Категория', p.category, dr.category), diff('Цена', rub(p.price, p.currency), rub(dr.price, dr.currency)), diff('Старая цена', rub(p.oldPrice, p.currency), rub(dr.old_price, dr.currency)),
             diff('Описание', p.descr, dr.descr), diff('Характеристики', p.specs.map(([a, b]) => `${a}: ${b}`).join('; '), (dr.specs || []).map(([a, b]) => `${a}: ${b}`).join('; ')), diff('Наличие', p.inStock ? 'есть' : 'нет', dr.in_stock ? 'есть' : 'нет'), diff('Получение', ship(p), ship({ ...dr, kind: dr.kind }))),
           JSON.stringify(dr.photos) !== JSON.stringify(p.photos) ? h('div', {}, h('div', { class: 'muted' }, 'Фото после изменений'), h('div', { class: 'mk-phs' }, dr.photos.map(photo))) : null) : null,
         h('div', { class: 'row two' },
@@ -2594,6 +2603,44 @@ async function pgNotes(el) {
 }
 
 async function pgHkPage(el) { el.append(await hkPageCard()); }
+// Валюта маркетплейса и зарплат: выбор, перевод действующих цен по курсу («было и станет») и отмена последней смены.
+async function currencyCard() {
+  const d = await api('GET', '/settings/currency'), name = (c) => `${CUR[c][1]}, ${CUR[c][0]}`;
+  const n = (list, c) => (list.find((x) => x.currency === c) || { n: 0 }).n, last = d.runs.find((r) => !r.reverted_at);
+  const other = d.all.filter((c) => c !== d.currency && (n(d.products, c) || n(d.salaries, c)));
+  const change = async () => {
+    const to = h('select', {}, d.all.map((c) => h('option', { value: c, selected: c === d.currency }, name(c)))), box = h('div'), sal = h('input', { type: 'checkbox' });
+    const inp = Object.fromEntries(d.all.map((c) => [c, h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Пусто: оставить в прежней валюте' })]));
+    const fill = () => {
+      const cs = d.all.filter((c) => c !== to.value && (n(d.products, c) || n(d.salaries, c)));
+      box.replaceChildren(...cs.map((c) => field(`Курс: сколько ${CUR[c][0]} в 1 ${CUR[to.value][0]}`, inp[c])), ...(cs.some((c) => n(d.salaries, c)) ? [h('label', { class: 'chk' }, sal, 'Перевести и оклады')] : []));
+    };
+    to.onchange = fill; fill();
+    const v = await formModal('Валюта маркетплейса и зарплат', [field('Валюта новых товаров и окладов', to), box, h('p', { class: 'muted' }, 'Сами по себе числа не пересчитываются. Чтобы перевести действующие цены, введите курс: дальше покажем, что было и что станет. Оформленные заказы и начисленные зарплаты останутся в прежней валюте.')], 'Далее', () => {
+      const rates = {};
+      for (const c of d.all) { const s = inp[c].value.trim().replace(/\s/g, '').replace(',', '.'); if (c === to.value || !s || !inp[c].isConnected) continue; if (!(+s > 0)) throw new Error('Укажите курс числом'); rates[c] = +s; }
+      return { to: to.value, rates, salaries: sal.isConnected && sal.checked };
+    });
+    if (!v) return;
+    const p = await act(() => api('POST', '/settings/currency/preview', v)); if (!p) return;
+    if (!p.count && v.to === d.currency) { toast('Введите курс, чтобы перевести цены'); return; }
+    const why = h('textarea', { rows: 2, placeholder: 'Причина' });
+    const ok = await formModal('Проверьте, что изменится', [
+      h('p', { class: 'muted' }, `Валюта новых товаров и окладов: ${name(v.to)}`),
+      p.count ? h('div', { class: 'list cur-list' }, p.items.map((x) => h('div', { class: 'row sp', style: 'flex-wrap:nowrap;gap:12px' }, h('span', { style: 'min-width:0;overflow-wrap:anywhere' }, x.kind === 'salary' ? h('span', {}, h('small', { class: 'muted' }, 'Оклад'), ' ') : null, h('b', {}, x.name)), h('span', { style: 'text-align:right;flex-shrink:0' }, h('s', { class: 'muted' }, x.before), h('br'), h('b', {}, x.after)))))
+        : h('p', {}, 'Действующие цены и оклады не меняются и остаются в прежней валюте.'),
+      p.count > p.items.length ? h('p', { class: 'muted' }, `Показаны первые ${p.items.length} из ${p.count}`) : null, field('Причина (попадёт в журнал)', why)].filter(Boolean), 'Подтвердить', () => { if (why.value.trim().length < 3) throw new Error('Укажите причину'); return why.value.trim(); });
+    if (ok && await act(() => api('PUT', '/settings/currency', { ...v, check: p.check, reason: ok }), 'Сохранено')) reload();
+  };
+  return block('Валюта', { desc: 'Маркетплейс и зарплаты персонала. У услуг медцентров и подписок валюта своя.', actions: [btnP(other.length ? 'Сменить или перевести цены' : 'Сменить', change),
+    last ? btnS('Отменить последнюю смену', async () => {
+      const r = await askReason('Отменить последнюю смену', 'Вернутся прежняя валюта и прежние суммы. Цены, которые продавцы успели поправить сами, останутся как есть.', { danger: true, okLabel: 'Отменить смену' });
+      const x = r && await act(() => api('POST', '/settings/currency/revert', { id: last.id, reason: r })); if (x) { toast(x.skipped ? `Возвращено: ${x.items}. Поправлены вручную и не тронуты: ${x.skipped}` : `Возвращено: ${x.items}`); reload(); }
+    }) : null] },
+  h('p', {}, 'Сейчас: ', h('b', {}, name(d.currency))),
+  other.map((c) => h('p', { class: 'muted' }, `Осталось в другой валюте (${CUR[c][0]}): товаров ${n(d.products, c)}, окладов ${n(d.salaries, c)}`)),
+  last ? h('p', { class: 'muted' }, `Последняя смена: ${fmt(last.created_at)}, ${CUR[last.from === last.to ? Object.keys(last.rates)[0] : last.from][0]} → ${CUR[last.to][0]}${Object.entries(last.rates).map(([c, r]) => `, курс ${String(r).replace('.', ',')} ${CUR[c][0]}`).join('')}`) : null);
+}
 async function pgPlatform(el) {
   const s = await api('GET', '/settings');
   // Регистрация новых пользователей в приложении (логин и пароль). Вход уже зарегистрированных не меняется.
@@ -2603,6 +2650,7 @@ async function pgPlatform(el) {
       const r = await askReason(regOn ? 'Закрыть регистрацию' : 'Открыть регистрацию', regOn ? 'Новые пользователи не смогут создать аккаунт.' : 'Новые пользователи снова смогут создать аккаунт.', regOn ? { danger: true, okLabel: 'Закрыть' } : { okLabel: 'Открыть' });
       if (r) act(() => api('PUT', '/settings/auth-methods', { phoneRegistration: !regOn, reason: r }), regOn ? 'Регистрация закрыта' : 'Регистрация открыта').then(reload);
     } }, regOn ? 'Закрыть регистрацию' : 'Открыть регистрацию')));
+  el.append(await currencyCard());
   // Режим обслуживания: текст для экрана, включение/выключение и доступ для своих (тестировщиков).
   el.append(...maintCard(s, reload));
   // Функции платформы: переключатель включён — функция работает, выключен — функция временно отключена для всех.
@@ -2646,7 +2694,7 @@ const ACTION_RU = {
   'profile.recommend': 'Профиль рекомендован к проверке', 'profile.page_update': 'Страница профиля изменена', 'profile.media_add': 'Фото профиля добавлено', 'profile.media_delete': 'Фото профиля удалено', 'profile.staff_update': 'Врачи медцентра изменены',
   'verify.set': 'Отметка проверки выдана', 'verify.unset': 'Отметка проверки снята', 'license.add': 'Добавлена лицензия', 'license.review': 'Лицензия проверена', 'record.create': 'Создана запись на приём', 'record.cancel': 'Запись на приём отменена', 'record.reschedule': 'Запись на приём перенесена',
   'settings.blur': 'Размытие', 'settings.dim': 'Затемнение', 'settings.glint': 'Блики', 'app.password_change': 'Пароль изменён в приложении', 'app.password_reset': 'Пароль восстановлен по почте', 'app.password_reset_request': 'Запрошено восстановление пароля', 'app.session_revoke': 'Сеанс в приложении завершён', 'app.session_revoke_others': 'Завершены другие сеансы в приложении', 'backup.rollback': 'База откатена к резервной копии', 'backup.rollback_start': 'Запущен откат базы к резервной копии', 'panel.push.on': 'Включены уведомления панели', 'review.create': 'Оставлен отзыв', 'review.doc_view': 'Просмотрен документ отзыва', 'staff.change_request': 'Сотрудник запросил изменение своих данных', 'staff.change_approve': 'Изменение данных сотрудника одобрено', 'staff.change_reject': 'Изменение данных сотрудника отклонено', 'staff.change_cancel': 'Сотрудник отменил запрос изменения',
-  'settings.theme': 'Тема', 'settings.features': 'Отключение функций', 'settings.auth_methods': 'Способы регистрации', 'settings.panel_title': 'Заголовок панели', 'settings.panel_background': 'Фон панели', 'settings.scrim': 'Затемнение фона', 'settings.panel_look': 'Вид панели', 'settings.admin_background': 'Фон панели админов', 'settings.background_upload': 'Загружен фон', 'settings.background_delete': 'Фон удалён',
+  'settings.currency': 'Валюта изменена', 'settings.currency_revert': 'Перевод валюты отменён', 'settings.theme': 'Тема', 'settings.features': 'Отключение функций', 'settings.auth_methods': 'Способы регистрации', 'settings.panel_title': 'Заголовок панели', 'settings.panel_background': 'Фон панели', 'settings.scrim': 'Затемнение фона', 'settings.panel_look': 'Вид панели', 'settings.admin_background': 'Фон панели админов', 'settings.background_upload': 'Загружен фон', 'settings.background_delete': 'Фон удалён',
   'maintenance.enable': 'Обслуживание включено', 'maintenance.disable': 'Обслуживание выключено', 'maintenance.allow': 'Доступ во время обслуживания изменён', 'platform.disable': 'Платформа отключена', 'platform.enable': 'Платформа включена', 'emergency.rollback': 'Откат настроек',
   'announcement.publish': 'Объявление опубликовано', 'announcement.archive': 'Объявление снято', 'broadcast.send': 'Рассылка', 'hk.message.send': 'Сообщение от HealKap', 'hk.push.send': 'Push уведомление', 'hk.post.hide': 'Публикация HealKap скрыта', 'hk.post.restore': 'Публикация HealKap возвращена',
   'diploma.submit': 'Диплом отправлен на проверку', 'diploma.approve': 'Диплом одобрен', 'diploma.reject': 'Диплом отклонён', 'diploma.delete': 'Диплом удалён',

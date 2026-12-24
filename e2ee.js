@@ -92,6 +92,10 @@
     await keyPut(a, next); await keyPut('at|' + me, a); await use(next);
   }
 
+  // Новый ключ сначала ложится на устройство (next) и только потом уходит на сервер. Закроют страницу между этими шагами, и он не пропадёт:
+  // при следующем открытии сервер покажет, принят ли он.
+  const stash = async rec => { const a = at(); await keyPut(a, { ...((await keyGet(a)) || { olds: [] }), next: rec }); await keyPut('at|' + me, a); };
+
   // Закрытый ключ в записи и вправду от её открытого ключа.
   async function keyWorks(rec) {
     try {
@@ -187,10 +191,13 @@
       me = r.userId; srv = r.key;
       const name = box || await findBox(); if (initAcct !== a) return state;
       box = name;
-      const st = await keyGet(box);
+      let st = await keyGet(box);
+      const nx = st && st.next;
+      if (nx && srv && srv.encPub === nx.encPub && srv.sigPub === nx.sigPub) { await adopt(nx); st = await keyGet(box); }
       if (st && st.cur && srv && srv.encPub === st.cur.encPub && srv.sigPub === st.cur.sigPub) { await use(st); state = 'ready'; }
       else if (!srv) {
-        const rec = (st && st.cur) || await genRec();
+        const rec = (st && (st.next || st.cur)) || await genRec();
+        if (!st || !st.cur) await stash(rec);
         try { await api('PUT', '/app/e2ee/key', { encPub: rec.encPub, sigPub: rec.sigPub }); }
         catch (e) { if (e.code === 'key_exists') { initP = null; return init(true); } throw e; }
         await adopt(rec); srv = { encPub: rec.encPub, sigPub: rec.sigPub, hasBackup: false }; state = 'ready';
@@ -444,6 +451,7 @@
   // Новый ключ вместо потерянного: прежние сообщения на этом устройстве не откроются, у собеседников появится отметка о смене ключа.
   async function resetKey() {
     const rec = await genRec();
+    await stash(rec);
     await api('PUT', '/app/e2ee/key', { encPub: rec.encPub, sigPub: rec.sigPub, replace: true });
     await adopt(rec); srv = { encPub: rec.encPub, sigPub: rec.sigPub, hasBackup: false }; devs.clear(); state = 'ready';
     await ensureDevice().catch(() => {});
@@ -746,7 +754,7 @@
       try { await api('POST', '/app/e2ee/rotate', { oldEnc: cur.encPub, encPub: rec.encPub, sigPub: rec.sigPub, proof, devices, drop }); }
       catch (e) { if (e.code === 'rekey_stale') continue; if (e.code === 'key_changed') { await syncKey(); return false; } throw e; }
       lostBackup = !!(srv && srv.hasBackup);   // прежний код восстановления больше не подходит
-      await rekeyed(rec); srv = { encPub: rec.encPub, sigPub: rec.sigPub, hasBackup: false }; emit();
+      await rekeyed(rec); srv = { ...srv, encPub: rec.encPub, sigPub: rec.sigPub, hasBackup: false }; emit();
       return true;
     }
     throw err('e2ee_error');

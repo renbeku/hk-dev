@@ -156,7 +156,7 @@ function start(user) {
   if (!me.member || me.member.role === 'owner') post('/app/me/lang', { lang: LANG }).catch(() => {});
   shell(); go('home'); poll();
   clearInterval(timer); timer = setInterval(() => { asks(); if (online && ++beat % 4) return; poll().catch(() => {}); }, 5000);
-  if (can('chats')) window.HKE2EE?.init().then(() => { if (me === user && !locked && !$('#dlg').open) lostBackup(); });
+  if (can('chats')) window.HKE2EE?.init().then(() => (me === user && (!me.member || me.member.role === 'owner') ? window.HKE2EE.rotateIfDue() : null)).catch(() => {}).then(() => { if (me === user && !locked && !$('#dlg').open) lostBackup(); });
 }
 function stop() {
   if (!me && !locked) return;

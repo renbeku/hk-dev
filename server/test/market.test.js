@@ -219,7 +219,7 @@ test('корзина и избранное: в аккаунте, одинако�
   await P.post(url, { items: [{ id: a, qty: 2 }, { id: b, fav: true }] });
   // второе устройство меняет своё и не затирает чужое изменение
   let r = (await P.post(url, { items: [{ id: b, qty: 1 }, { id: ghost, qty: 3 }] })).json;
-  assert.deepEqual(r, { cart: [{ id: a, qty: 2, price: 100 }, { id: b, qty: 1, price: 200 }], fav: [b] }, 'несуществующий товар пропущен');
+  assert.deepEqual(r, { cart: [{ id: a, qty: 2, price: 100, currency: 'RUB' }, { id: b, qty: 1, price: 200, currency: 'RUB' }], fav: [b] }, 'несуществующий товар пропущен');
   assert.deepEqual((await P.get(url)).json, r);
   assert.deepEqual((await F.get(url)).json, { cart: [], fav: [] }, 'у другого аккаунта своя корзина');
   // старый список с устройства: объединение, ничего не теряется

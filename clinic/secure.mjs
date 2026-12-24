@@ -94,7 +94,7 @@ export async function safetyDialog(peerId, name, done) {
 /** Прежний код восстановления после смены ключа не подходит: предложить новый. */
 export function lostBackup() {
   if (!E2?.takeLostBackup()) return;
-  dialog(tr('Нужен новый код восстановления'), html`<p>Ключ переписки сменился, потому что один из сотрудников или устройств больше не работает с медцентром. Прежний код восстановления к новому ключу не подходит.</p><div class="actions"><button type="button" class="btn" data-k="close">Позже</button><button type="button" class="btn primary" data-k="new">Создать новый код</button></div>`,
+  dialog(tr('Нужен новый код восстановления'), html`<p>Ключ переписки медцентра сменился. Прежний код восстановления к нему не подходит.</p><div class="actions"><button type="button" class="btn" data-k="close">Позже</button><button type="button" class="btn primary" data-k="new">Создать новый код</button></div>`,
     { onClick: (b, close) => { close(); backupDialog(); } });
 }
 /** После увольнения или удаления устройства: сменить ключ переписки, остальные рабочие места получат новый сами. */

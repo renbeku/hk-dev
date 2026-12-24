@@ -540,9 +540,9 @@
       <article class="review ord frost" data-ord="${o.id}">
         <div class="ord-head"><span><b>Заказ HK-${o.no}</b><small>${fmtDay(when)} · ${hm(when)}${o.peer ? ' · ' + safe(o.peer.name) : ''}</small></span><span class="appt-st ${cls}">${st}</span></div>
         <div class="ord-thumbs">${o.items.map(x => `<span>${thumb(x)}${x.qty > 1 ? `<i>${x.qty}</i>` : ''}</span>`).join('')}
-          <em>${n} ${plural(n, 'товар', 'товара', 'товаров')}<b>${rub(o.total)}</b></em></div>
+          <em>${n} ${plural(n, 'товар', 'товара', 'товаров')}<b>${rub(o.total, o.currency)}</b></em></div>
         ${open ? `<div class="ord-det">
-          ${o.items.map(x => `<p><span>${safe(x.title)}${x.qty > 1 ? ` × ${x.qty}` : ''}</span><b>${rub(x.price * x.qty)}</b></p>`).join('')}
+          ${o.items.map(x => `<p><span>${safe(x.title)}${x.qty > 1 ? ` × ${x.qty}` : ''}</span><b>${rub(x.price * x.qty, o.currency)}</b></p>`).join('')}
           <p class="ord-meta">${icon('pinf')}<span>${o.ship === 'pickup' ? 'Самовывоз у продавца' : 'Доставка: ' + safe(o.addr || '')}</span></p>
           <p class="ord-meta">${icon('wallet')}<span>Оплата при получении</span></p>
           ${o.comment ? `<p class="ord-meta">${icon('chat')}<span data-no-i18n>${safe(o.comment)}</span></p>` : ''}

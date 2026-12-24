@@ -56,9 +56,10 @@ export async function cutAccess(q, memberId, { devices = true } = {}) {
   await endSessions(q, 'member_id', memberId);
   await revokeKeys(q, memberId);
   await q.query('DELETE FROM clinic_tickets WHERE member_id = $1', [memberId]);
-  if (!devices) return;
-  await q.query('UPDATE clinic_credentials SET revoked_at = now() WHERE member_id = $1 AND revoked_at IS NULL', [memberId]);
-  await q.query(`UPDATE clinic_devices SET status = 'removed' WHERE member_id = $1`, [memberId]);
+  if (devices) {
+    await q.query('UPDATE clinic_credentials SET revoked_at = now() WHERE member_id = $1 AND revoked_at IS NULL', [memberId]);
+    await q.query(`UPDATE clinic_devices SET status = 'removed' WHERE member_id = $1`, [memberId]);
+  }
   // На компьютере этого человека остался ключ переписки медцентра: его пора сменить.
   await rotateDue(q, (await q.query('SELECT clinic_id FROM clinic_members WHERE id = $1', [memberId])).rows[0].clinic_id, { member: memberId });
 }
@@ -290,6 +291,7 @@ export default async function (app) {
   };
   app.patch('/members/:id', critical({ schema: { ...byId, body: { ...obj(memberBody), minProperties: 1 } } }), (req) => tx(db, async (q) => {
     const b = req.body, m = await other(q, req), r = await rights(q, mid(req), b, m);
+    if (m.permissions.includes('chats') && !r.permissions.includes('chats')) await rotateDue(q, mid(req), { member: m.id });   // ключ переписки остался на его компьютере
     await q.query(`UPDATE clinic_members SET role = $2, role_id = $3, permissions = $4, full_name = $5, position = $6, started_on = $7, access_until = CASE WHEN $8 THEN $9::date + 1 ELSE access_until END, updated_at = now() WHERE id = $1`,
       [m.id, r.role, r.roleId, r.permissions, (b.name ?? m.full_name).trim(), (b.position ?? m.position).trim(), b.startedOn === undefined ? m.started_on : b.startedOn, b.accessUntil !== undefined, b.accessUntil ?? null]);
     await saveContacts(q, cfg, m.id, b); await setBranches(q, req, m.id);
@@ -319,6 +321,7 @@ export default async function (app) {
     const r = (await q.query('SELECT * FROM clinic_roles WHERE id = $1 AND clinic_id = $2 FOR UPDATE', [req.params.id, mid(req)])).rows[0];
     if (!r) throw new HttpError(404, 'not_found');
     await q.query('UPDATE clinic_roles SET name = $2, permissions = $3 WHERE id = $1', [r.id, req.body.name.trim(), req.body.permissions]);
+    if (!req.body.permissions.includes('chats')) for (const m of (await q.query(`SELECT id FROM clinic_members WHERE role_id = $1 AND status <> 'dismissed' AND 'chats' = ANY(permissions) FOR UPDATE`, [r.id])).rows) await rotateDue(q, mid(req), { member: m.id });
     await q.query('UPDATE clinic_members SET permissions = $2, updated_at = now() WHERE role_id = $1', [r.id, req.body.permissions]);
     await clinicAudit(q, { req, action: 'role.edit', target: req.body.name, before: { permissions: r.permissions }, after: { permissions: req.body.permissions } });
     return { ok: true };

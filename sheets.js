@@ -294,19 +294,22 @@
   };
   const orderErr = e => (ORDER_ERR[e.code] || 'Не удалось оформить заказ. Проверьте интернет') + (e.data && e.data.title ? `: «${e.data.title}»` : '');
   function totals() {
-    let sum = 0, old = 0;
-    items().forEach(({ p, q }) => { sum += p.price * q; old += (p.oldPrice || p.price) * q; });
-    return { sum, save: old - sum, total: sum };
+    const total = {}, full = {}, save = {};   // по валютам
+    items().forEach(({ p, q }) => { const c = p.currency; total[c] = (total[c] || 0) + p.price * q; full[c] = (full[c] || 0) + (p.oldPrice || p.price) * q; });
+    for (const c in full) if (full[c] - total[c] > .004) save[c] = full[c] - total[c];
+    return { total, full, save: Object.keys(save).length ? save : null };
   }
   // Какие способы получения подходят всем товарам корзины.
   const shipOk = k => items().every(({ p }) => p[k]);
-  const sellersN = () => new Set(items().map(x => x.p.seller.uid)).size;
+  const sellersN = () => new Set(items().map(x => x.p.seller.uid)).size, ordersN = () => new Set(items().map(x => x.p.seller.uid + x.p.currency)).size;
   const sumRows = t => `
     <div class="ct-sum frost">
-      <p><span>Товары (${qtyAll()})</span><b>${rub(t.sum + t.save)}</b></p>
-      ${t.save ? `<p><span>Скидка</span><b class="green">−${rub(t.save)}</b></p>` : ''}
-      <p class="ct-total"><span>Итого</span><b>${rub(t.total)}</b></p>
+      <p><span>Товары (${qtyAll()})</span><b>${rubAll(t.full)}</b></p>
+      ${t.save ? `<p><span>Скидка</span><b class="green">−${rubAll(t.save)}</b></p>` : ''}
+      <p class="ct-total"><span>Итого</span><b>${rubAll(t.total)}</b></p>
     </div>`;
+  // Цена или валюта изменились с тех пор, как товар положили в корзину.
+  const wasPrice = (p, i, q) => { const w = SAVED.was(i); return w && (w.price !== p.price || w.currency !== p.currency) ? `<small class="ct-was">Раньше: ${rub(w.price * q, w.currency)}</small>` : ''; };
   // Витрина ещё грузится или не загрузилась: по hk-market экран перерисуется сам.
   const marketWait = () => window.HK_MARKET_BUSY ? '<div class="sh-empty"><small>Загрузка…</small></div>' : '<div class="sh-empty"><b>Нет связи с сервером</b><button class="appt-btn glass blue ct-go" data-market-retry>Повторить</button></div>';
   function renderCart() {
@@ -317,7 +320,7 @@
         <span class="ct-ok">${icon('shield')}</span>
         <b>Спасибо за заказ!</b>
         <small>${done.map(o => `HK-${o.no}, ${safe(o.seller)}`).join('<br>')}<br>Продавец подтвердит заказ и напишет вам в чат HealKap. Оплата при получении.</small>
-        <p>${rub(done.reduce((s, o) => s + o.total, 0))}</p>
+        <p>${rubAll(done.reduce((s, o) => (s[o.currency] = (s[o.currency] || 0) + o.total, s), {}))}</p>
         <button class="appt-btn glass blue" data-cart-act="orders">Мои заказы</button>
         <button class="appt-btn glass ct-back" data-cart-act="close">Готово</button></div>`;
       return;
@@ -342,7 +345,7 @@
             <p class="ct-title">${safe(p.title)}</p>
             <small>${sellerOf(p).short}</small>
             <div class="ct-row">
-              <b>${rub(p.price * q)}${SAVED.was(i) && SAVED.was(i) !== p.price ? `<small class="ct-was">Раньше: ${rub(SAVED.was(i) * q)}</small>` : ''}</b>
+              <b>${rub(p.price * q, p.currency)}${wasPrice(p, i, q)}</b>
               <span class="ct-step">
                 <button data-cart-q="${i}" data-d="-1" aria-label="Меньше">${q === 1 ? icon('trash') : '−'}</button>
                 <i>${q}</i>
@@ -357,8 +360,8 @@
             <div class="ct-row"><b>Нет в наличии</b><span class="ct-step"><button data-cart-rm="${p.id}" aria-label="Убрать из корзины">${icon('trash')}</button></span></div></div>
         </div>`).join('') + (gone.length ? `<div class="ct-item frost ct-gone"><b>Больше не продаётся: ${gone.length}</b><span class="ct-step"><button data-cart-rm="gone" aria-label="Убрать из корзины">${icon('trash')}</button></span></div>` : '') +
         (!list.length ? '' : sumRows(t) +
-        (sellersN() > 1 ? `<p class="sh-note">Товары от нескольких продавцов. Отдельных заказов: ${sellersN()}.</p>` : '') +
-        `<button class="appt-btn glass blue ct-main" data-cart-act="next">Оформить заказ · ${rub(t.total)}</button>`);
+        (sellersN() > 1 ? `<p class="sh-note">Товары от нескольких продавцов. Отдельных заказов: ${ordersN()}.</p>` : ordersN() > 1 ? `<p class="sh-note">Цены в разных валютах. Отдельных заказов: ${ordersN()}.</p>` : '') +
+        `<button class="appt-btn glass blue ct-main" data-cart-act="next">Оформить заказ · ${rubAll(t.total)}</button>`);
     } else {
       $('shTitle').textContent = 'Оформление';
       const grp = (rows) => `<div class="set-group glass co-group">${rows}</div>`;
@@ -372,9 +375,9 @@
         <h4 class="tg-h">Комментарий продавцу</h4>${grp(`<label class="set-row co-field"><span class="set-ico">${icon('edit')}</span><input id="ctComment" type="text" maxlength="500" placeholder="Например, удобное время" value="${safe(comment)}"></label>`)}
         <h4 class="tg-h">Оплата</h4>${grp(`<div class="set-row co-info"><span class="set-ico">${icon('wallet')}</span><b>При получении наличными или картой продавцу</b></div>`)}
         <h4 class="tg-h">Итого</h4>${grp(`
-          <div class="set-row"><b>Товары (${qtyAll()})</b><small>${rub(t.sum + t.save)}</small></div>
-          ${t.save ? `<div class="set-row"><b>Скидка</b><small class="green">−${rub(t.save)}</small></div>` : ''}
-          <div class="set-row co-total"><b>Итого</b><small>${rub(t.total)}${ship === 'delivery' ? ' + доставка' : ''}</small></div>`)}
+          <div class="set-row"><b>Товары (${qtyAll()})</b><small>${rubAll(t.full)}</small></div>
+          ${t.save ? `<div class="set-row"><b>Скидка</b><small class="green">−${rubAll(t.save)}</small></div>` : ''}
+          <div class="set-row co-total"><b>Итого</b><small>${rubAll(t.total)}${ship === 'delivery' ? ' + доставка' : ''}</small></div>`)}
         <div class="co-btns">
           <button class="appt-btn glass blue ct-main" id="ctConfirm" data-cart-act="confirm"${need || sending ? ' disabled' : ''}>${sending ? 'Отправляем…' : 'Подтвердить заказ'}</button>
           <button class="appt-btn glass ct-back" data-cart-act="back">Назад в корзину</button>
@@ -420,13 +423,13 @@
       sending = true; renderCart();
       const list = items();
       try {
-        const r = await mApi('POST', '/app/orders', { items: list.map(({ p, i, q }) => ({ id: i, qty: q, price: p.price })), ship, addr: ship === 'delivery' ? addr.trim() : undefined, comment: comment.trim() || undefined });
+        const r = await mApi('POST', '/app/orders', { items: list.map(({ p, i, q }) => ({ id: i, qty: q, price: p.price, currency: p.currency })), ship, addr: ship === 'delivery' ? addr.trim() : undefined, comment: comment.trim() || undefined });
         done = r.orders; list.forEach(x => CART.delete(x.i)); comment = ''; step = 'cart'; cartSync();
         try { window.hkHaptic && hkHaptic('success'); } catch (_) {}
         window.dispatchEvent(new Event('hk-orders'));
       } catch (err) {
         toast(orderErr(err));
-        if (err.code === 'price_changed') { step = 'cart'; SAVED.saw(list.filter(x => !SAVED.was(x.i)).map(x => [x.i, x.p.price])); }   // там видны прежняя и новая цена
+        if (err.code === 'price_changed') { step = 'cart'; SAVED.saw(list.filter(x => !SAVED.was(x.i)).map(x => [x.i, { price: x.p.price, currency: x.p.currency }])); }   // там видны прежняя и новая цена
         if (['product_unavailable', 'price_changed', 'out_of_stock', 'no_delivery', 'no_pickup'].includes(err.code) && window.hkLoadMarket) await hkLoadMarket(true);
       }
       sending = false; renderCart();
@@ -440,7 +443,7 @@
     if (!p || !p.inStock) return fav + '<button class="pd-buy" disabled>Нет в наличии</button>';
     return q ? `${fav}<div class="pd-step"><button data-pd-q="${i}" data-d="-1">−</button><b>${q}</b><button data-pd-q="${i}" data-d="1">+</button></div>
       <button class="pd-buy go" data-pd-cart="1">Перейти в корзину</button>`
-    : `${fav}<button class="pd-buy" data-pd-add="${i}">В корзину · ${rub(p.price)}</button>`;
+    : `${fav}<button class="pd-buy" data-pd-add="${i}">В корзину · ${rub(p.price, p.currency)}</button>`;
   }
   let pdI = null;
   function openProduct(i) {
@@ -455,7 +458,7 @@
       <div class="pd">
         <div class="pd-img pd-gal">${p.photos.map((ph, k) => `<img src="${pImg(p, k)}" alt="${safe(p.title)}"${k ? ' loading="lazy"' : ''}>`).join('')}${disc}</div>
         ${p.photos.length > 1 ? `<div class="pd-dots">${p.photos.map((_, k) => `<i${k ? '' : ' class="on"'}></i>`).join('')}</div>` : ''}
-        <div class="pd-price"><b>${rub(p.price)}</b>${p.oldPrice ? `<s>${rub(p.oldPrice)}</s>` : ''}</div>
+        <div class="pd-price"><b>${rub(p.price, p.currency)}</b>${p.oldPrice ? `<s>${rub(p.oldPrice, p.currency)}</s>` : ''}</div>
         <h3 class="pd-title">${safe(p.title)}</h3>
         <div class="pd-meta"><span>${checkup ? 'Чекап' : 'Товар'}</span><span class="pd-stock${p.inStock ? '' : ' off'}">${p.inStock ? 'В наличии' : 'Нет в наличии'}</span><span>${icon('shield')} Проверено модератором</span></div>
         <div class="pd-seller" ${sellerAttrs(sel)}><span class="ava">${avaHTML(sel)}</span><div><small>${checkup ? 'Проводит' : 'Продавец'}</small><b>${sel.full}</b></div>${icon('chev')}</div>
@@ -513,7 +516,7 @@
     return '<div class="fav-list">' + list.map(p => `
       <div class="fav-row" data-fav-open="${p.id}">
         <img src="${pImg(p)}" alt="">
-        <div><b>${rub(p.price)}</b>${p.oldPrice ? `<s>${rub(p.oldPrice)}</s>` : ''}<p>${safe(p.title)}</p></div>
+        <div><b>${rub(p.price, p.currency)}</b>${p.oldPrice ? `<s>${rub(p.oldPrice, p.currency)}</s>` : ''}<p>${safe(p.title)}</p></div>
         <button class="p-fav on" data-fav-rm="${p.id}" aria-label="Убрать">${icon('heart')}</button>
       </div>`).join('') + '</div>';
   }
@@ -651,6 +654,7 @@
       <input type="password" id="pwNew2" placeholder="Повторите новый пароль" autocomplete="new-password">
       <input type="text" id="pwCode" inputmode="numeric" placeholder="Код из приложения или резервный код" autocomplete="one-time-code" maxlength="20" ${TFA && TFA.enabled ? '' : 'hidden'}>
       <button class="st-eye" type="button" id="pwEye">Показать пароли</button>
+      ${((window.HKE2EE && window.HKE2EE.server()) || {}).byPassword ? '<p class="st-note">После смены пароля сменится и ключ переписки медцентра. Прежний код восстановления перестанет действовать, понадобится новый.</p>' : ''}
       <p class="st-err" id="pwErr"></p>
       <button class="st-btn st-blue" type="submit" id="pwSave" disabled>Сохранить пароль</button>
     </form>
@@ -783,6 +787,7 @@
         err.textContent = r.status === 429 ? 'Слишком много попыток, подождите минуту' : PW_ERR[j.error] || 'Не удалось сменить пароль';
         btn.disabled = false; return;
       }
+      if (window.HKE2EE) window.HKE2EE.rotateIfDue().catch(() => {});   // общий вход медцентра: вместе с паролем меняется ключ переписки
       if (!form.isConnected) return;
       form.reset(); err.textContent = ''; err.classList.remove('ok');
       const eye = $('pwEye'); eye.dataset.on = ''; eye.textContent = 'Показать пароли';

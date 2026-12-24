@@ -7,6 +7,7 @@ import { webcrypto, createHash, randomBytes, generateKeyPairSync, sign } from 'n
 import { setup, Client, ENV } from './helpers.js';
 import { hmac } from '../src/crypto.js';
 import { cutAccess, setDevice } from '../src/routes/clinic.js';
+import { hashPassword } from '../src/routes/public.js';
 
 const SRC = readFileSync(new URL('../../e2ee.js', import.meta.url), 'utf8');
 let app, db, chat, clinic;
@@ -38,7 +39,9 @@ function place(acct, c, staff, disk = { ls: new Map([['hk_session', JSON.stringi
       const json = net.tamper ? net.tamper(method, url, r.json) ?? r.json : r.json; net.log.push(method + ' ' + url);
       return { ok: r.status < 400, status: r.status, json: async () => json };
     },
-    TextEncoder, TextDecoder, btoa, atob, structuredClone, setTimeout, clearTimeout, Blob, URL, console, Uint8Array, ArrayBuffer,
+    TextEncoder, TextDecoder, btoa, atob, structuredClone, clearTimeout,
+    setTimeout: (f, ms) => { const t = setTimeout(f, ms); if (ms >= 30e3) t.unref(); return t; },   // повтор сохранения истории не держит процесс теста
+    Blob, URL, console, Uint8Array, ArrayBuffer,
   });
   return Object.assign(window.HKE2EE, { disk, c, net, again: () => place(acct, c, staff, disk) });
 }
@@ -268,4 +271,81 @@ test('первый ключ создают два рабочих места ср
   const both = Promise.all(['B', 'C'].map((n) => c.put('/api/app/e2ee/key', k(n))));
   await new Promise((r) => setTimeout(r, 300)); await q.query('COMMIT'); q.release();
   assert.deepEqual((await both).map((x) => x.status).sort(), [200, 409]);
+});
+
+const sure = () => db.query(`UPDATE sessions SET stepup_until = now() + interval '5 minutes' WHERE member_id = $1`, [M['Анна'].id]);
+const done = async () => { assert.ok((await keyRow()).rotate_at); assert.equal(await W.owner.rotateIfDue(), 'done'); };
+const alive = async (w) => (await db.query('SELECT revoked_at IS NULL AS on FROM e2ee_devices WHERE id = $1', [w.deviceId()])).rows[0].on;
+
+test('у сотрудника забрали право на переписку: ключ сменился, новые сообщения ему не шифруют; остальные правки прав ключ не трогают', async () => {
+  await sure(); const c = M['Анна'].c, edit = (n, permissions) => c.req('PATCH', '/clinic/api/app/clinic/members/' + M[n].id, { permissions });
+  await staff('Лена', 'custom', 'pc-30'); W.lena = place('C', M['Лена'].c, true); await link(W.owner, W.lena);
+  const dev = W.lena.deviceId();
+  assert.equal((await edit('Лена', ['chats', 'orders'])).status, 200); assert.equal((await keyRow()).rotate_at, null);
+  assert.equal((await edit('Лена', ['orders'])).status, 200);
+  assert.equal(JSON.parse(await toClinic('не для Лены')).d[dev], undefined, 'ещё до смены ключа');
+  await done(); assert.equal(await alive({ deviceId: () => dev }), false);
+  assert.equal((await edit('Лена', ['chats'])).status, 200); assert.equal((await keyRow()).rotate_at, null);
+  const w = W.lena.again(); assert.notEqual(await w.init(), 'ready'); await link(W.owner, w);
+});
+
+test('сотрудника приостановили: ключ сменился; после возврата переписку открывают заново', async () => {
+  await sure(); const c = M['Анна'].c, act = (a) => c.post(`/clinic/api/app/clinic/members/${M['Инна'].id}/${a}`);
+  await staff('Инна', 'custom', 'pc-31'); W.inna = place('C', M['Инна'].c, true); await link(W.owner, W.inna); const dev = W.inna.deviceId();
+  assert.equal((await act('suspend')).status, 200); assert.equal(JSON.parse(await toClinic('не для Инны')).d[dev], undefined);
+  await done(); assert.equal(await alive({ deviceId: () => dev }), false);
+  assert.equal((await act('restore')).status, 200); assert.equal((await keyRow()).rotate_at, null);
+  assert.equal((await act('dismiss')).status, 200); assert.equal((await keyRow()).rotate_at, null, 'второй раз повода нет');
+});
+
+test('срок доступа истёк: ключ меняется, когда владелец открывает кабинет, и только один раз; общий компьютер с другим сотрудником не трогаем', async () => {
+  const end = (n) => db.query(`UPDATE clinic_members SET access_until = now() - interval '1 minute' WHERE id = $1`, [M[n].id]);
+  await staff('Ева', 'custom', 'pc-1'); await end('Ева'); assert.equal(await W.owner.rotateIfDue(), null);
+  await staff('Ада', 'custom', 'pc-32'); W.ada = place('C', M['Ада'].c, true); await link(W.owner, W.ada); const dev = W.ada.deviceId();
+  assert.equal(await W.owner.rotateIfDue(), null); await end('Ада');
+  assert.equal(JSON.parse(await toClinic('не для Ады')).d[dev], undefined);
+  assert.equal(await W.owner.rotateIfDue(), 'done'); assert.equal(await alive({ deviceId: () => dev }), false);
+  assert.equal(await W.owner.rotateIfDue(), null);
+});
+
+test('право убрали из набора: ключ сменился один раз для всех, кому набор назначен', async () => {
+  await sure(); const c = M['Анна'].c, put = (permissions) => c.put('/clinic/api/app/clinic/roles/' + role, { name: 'Регистратор', permissions });
+  const role = (await c.post('/clinic/api/app/clinic/roles', { name: 'Регистратор', permissions: ['chats'] })).json.id;
+  for (const n of ['Зоя', 'Яна']) { await staff(n, 'custom', 'pc-' + n); await db.query('UPDATE clinic_members SET role_id = $2 WHERE id = $1', [M[n].id, role]); W[n] = place('C', M[n].c, true); await link(W.owner, W[n]); }
+  assert.equal((await put(['chats', 'orders'])).status, 200); assert.equal((await keyRow()).rotate_at, null);
+  const ids = [W['Зоя'].deviceId(), W['Яна'].deviceId()];
+  assert.equal((await put(['orders'])).status, 200); await done();
+  for (const d of ids) assert.equal(await alive({ deviceId: () => d }), false);
+  assert.equal(await alive(W.owner), true);
+  assert.equal((await put([])).status, 200); assert.equal((await keyRow()).rotate_at, null);
+});
+
+test('новый пароль медцентра: при общем входе ключ сменяется, без него нет', async () => {
+  const set = (on) => db.query('UPDATE clinics SET shared_login = $2 WHERE user_id = $1', [clinic, on]);
+  const change = async (old, password) => assert.equal((await M.D.c.post('/api/app/me/password', { old, password })).status, 200);
+  await db.query('UPDATE users SET pw_hash = $2 WHERE id = $1', [clinic, await hashPassword('Secret12')]);
+  await db.query(`UPDATE sessions SET revoked_at = NULL WHERE user_id = $1 AND kind = 'app'`, [clinic]);
+  await set(true);
+  const phone = place('phone2', M.D.c, false); await link(W.owner, phone);
+  assert.equal((await M.D.c.get('/api/app/e2ee/me')).json.key.byPassword, true);
+  await phone.makeBackup();
+  await change('Secret12', 'Secret13'); assert.ok((await keyRow()).rotate_at);
+  assert.equal(await phone.rotateIfDue(), 'done', 'ключ меняет и сам телефон с новым паролем'); assert.equal(phone.takeLostBackup(), true);
+  assert.equal(await W.owner.init(true), 'ready');
+  assert.equal(await text(phone, await toClinic('после нового пароля'), M.P.id), 'после нового пароля');
+  await set(false); await change('Secret13', 'Secret14'); assert.equal((await keyRow()).rotate_at, null);
+});
+
+test('новый ключ по одному паролю медцентра: нельзя, пока у владельца есть Passkey; после сброса входа тупика нет', async () => {
+  const was = await keyRow(), x = (l) => ({ encPub: l.repeat(88), sigPub: l.repeat(88), replace: true });
+  await db.query(`INSERT INTO clinic_credentials(member_id, credential_id, public_key, counter) VALUES($1,'cred-anna','pk',0)`, [M['Анна'].id]);
+  assert.equal((await M.D.c.get('/api/app/e2ee/me')).json.key.ownerResets, true);
+  const no = await M.D.c.put('/api/app/e2ee/key', x('B')); assert.equal(no.status, 403); assert.equal(no.json.error, 'owner_resets');
+  assert.equal((await keyRow()).enc_pub, was.enc_pub);
+  await tx((q) => cutAccess(q, M['Анна'].id));   // так делает «Сбросить вход» в панели HealKap
+  assert.equal((await M.D.c.get('/api/app/e2ee/me')).json.key.ownerResets, false);
+  assert.equal((await M.D.c.put('/api/app/e2ee/key', x('C'))).status, 200);
+  await db.query(`UPDATE clinic_members SET status = 'dismissed' WHERE id = $1`, [M['Анна'].id]);
+  await staff('Анна', 'owner', 'pc-owner-new'); await sure();   // владелец подключился заново и сам создаёт ключ в кабинете
+  assert.equal((await M['Анна'].c.put('/clinic/api/app/e2ee/key', x('D'))).status, 200);
 });
