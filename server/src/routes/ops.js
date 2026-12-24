@@ -6,6 +6,7 @@ import { hmac, encrypt, sealServer, openServer } from '../crypto.js';
 import { emailOf, mailAddress } from '../mail-notify.js';
 import { purgeUser } from '../purge.js';
 import { notify } from '../notify.js';
+import { PANEL_PHOTO } from './app-avatar.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const idParams = { type: 'object', properties: { id: uuid } };
@@ -34,7 +35,7 @@ export default async function (app) {
   app.get('/accounts', { preHandler: perm('accounts'), schema: { querystring: { type: 'object', properties: { kind: { enum: ['doctor', 'patient', 'clinic'] }, q: str(80), limit: { type: 'integer', minimum: 1, maximum: 200 } } } } }, async (req) => {
     const ps = personSearch(cfg.hmacKey, req.query.q, 'u', 2);
     return (await db.query(
-      `SELECT u.id, u.display_name, u.role, u.status, u.created_at, u.deleted_at, u.purge_at, p.verified, p.verify_status, u.totp_secret IS NOT NULL AS twofa,
+      `SELECT u.id, u.display_name, u.role, u.status, u.created_at, u.deleted_at, u.purge_at, p.verified, p.verify_status, u.totp_secret IS NOT NULL AS twofa, ${PANEL_PHOTO('u')} AS photo,
               (SELECT c.status FROM clinics c WHERE c.user_id = u.id) AS clinic_status,
               CASE WHEN u.role IN ('doctor','clinic') THEN coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = u.id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') END AS plan
          FROM users u LEFT JOIN profiles p ON p.user_id = u.id
@@ -137,23 +138,18 @@ export default async function (app) {
               CASE WHEN u.role IN ('doctor','clinic') THEN coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = u.id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') END AS plan,
               (SELECT round(avg(rating)::numeric, 1) FROM reviews r WHERE r.profile_id = u.id AND r.status = 'published') AS rating,
               (SELECT count(*)::int FROM reviews r WHERE r.profile_id = u.id AND r.status = 'published') AS reviews,
-              (SELECT id FROM profile_media m WHERE m.profile_id = u.id AND m.kind = 'avatar' ORDER BY pos, created_at LIMIT 1) AS avatar_id,
+              ${PANEL_PHOTO('u')} AS avatar,
               (SELECT count(*)::int FROM push_subscriptions ps WHERE ps.user_id = u.id) AS devices
          FROM users u LEFT JOIN profiles p ON p.user_id = u.id WHERE u.id = $1 AND u.role IN ('patient','doctor','clinic')`, [req.params.id])).rows[0];
     if (!u) throw new HttpError(404, 'not_found');
-    const { avatar_id, rating, birth, email_owner_enc, reg_email, ...rest } = u;
+    const { rating, birth, email_owner_enc, reg_email, ...rest } = u;
     // Почта целиком: копия ключом сервера; у старых аккаунтов врачей и медцентров — из анкеты регистрации.
     const email = openServer(email_owner_enc, cfg.hmacKey, 'users.email') || reg_email || null;
     // Служебное для владельца: активные сеансы приложения — когда вошёл, когда был, IP и устройство (последние 10).
     const sessions = (await db.query(
       `SELECT created_at, last_seen_at, ip, user_agent FROM sessions WHERE user_id = $1 AND kind = 'app' AND revoked_at IS NULL AND expires_at > now()
         ORDER BY last_seen_at DESC LIMIT 10`, [req.params.id])).rows;
-    return { ...rest, email, birth: birth ? new Date(birth).toISOString().slice(0, 10) : null, sessions, rating: rating ? Number(rating) : null, avatar: avatar_id ? `/accounts/media/${avatar_id}` : null };
-  });
-  app.get('/accounts/media/:id', { preHandler: owner(), schema: { params: idParams } }, async (req, reply) => {
-    const m = (await db.query(`SELECT mime, data FROM profile_media WHERE id = $1 AND kind = 'avatar'`, [req.params.id])).rows[0];
-    if (!m) throw new HttpError(404, 'not_found');
-    return reply.header('Content-Type', m.mime).header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'private, max-age=300').send(m.data);
+    return { ...rest, email, birth: birth ? new Date(birth).toISOString().slice(0, 10) : null, sessions, rating: rating ? Number(rating) : null };
   });
 
   // ============ Данные аккаунта: исправляет только владелец или админ с правом «accounts» ============
@@ -162,16 +158,16 @@ export default async function (app) {
   // Телефон и почта хранятся зашифрованными: в форме видна только маска (+374 99 *** *09). Пустое поле — «не менять».
   app.get('/accounts/:id/data', { preHandler: perm('accounts'), schema: { params: idParams } }, async (req) => {
     const u = (await db.query(`SELECT u.id, u.role, u.login, u.display_name AS name, u.city, u.birth, u.sex, u.phone_hash IS NOT NULL AS has_phone, u.email_hash IS NOT NULL AS has_email, u.phone_mask, u.email_mask,
-        coalesce((SELECT 'm' FROM profile_media pm WHERE pm.profile_id = u.id AND pm.kind = 'avatar' LIMIT 1), (SELECT 'a' FROM user_avatars a WHERE a.user_id = u.id)) AS photo
+        ${PANEL_PHOTO('u')} AS photo
       FROM users u WHERE u.id = $1 AND u.role IN ('patient','doctor','clinic')`, [req.params.id])).rows[0];
     if (!u) throw new HttpError(404, 'not_found');
-    return { ...u, birth: u.birth ? new Date(u.birth).toISOString().slice(0, 10) : null, photo: u.photo ? `/accounts/${u.id}/photo` : null };
+    return { ...u, birth: u.birth ? new Date(u.birth).toISOString().slice(0, 10) : null };
   });
-  app.get('/accounts/:id/photo', { preHandler: perm('accounts'), schema: { params: idParams } }, async (req, reply) => {
+  app.get('/accounts/:id/photo', { preHandler: perm('accounts'), config: { rateLimit: { max: 600, timeWindow: '1 minute' } }, schema: { params: idParams } }, async (req, reply) => {
     const m = (await db.query(`SELECT mime, data FROM profile_media WHERE profile_id = $1 AND kind = 'avatar' ORDER BY pos, created_at LIMIT 1`, [req.params.id])).rows[0]
       || (await db.query('SELECT mime, data FROM user_avatars WHERE user_id = $1', [req.params.id])).rows[0];
     if (!m) throw new HttpError(404, 'not_found');
-    return reply.header('Content-Type', m.mime).header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'private, no-store').send(m.data);
+    return reply.header('Content-Type', m.mime).header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'private, max-age=300').send(m.data);
   });
   const nameRe = SAFE_TEXT;
   app.post('/accounts/:id/edit', {
