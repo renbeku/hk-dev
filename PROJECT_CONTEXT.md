@@ -66,7 +66,7 @@
   - Единственный шаг сборки — `python3 build.py`: собирает CSS приложения из `src/*.css` в корневые `*.css`,
     переводит `px` в `rem` (макет шириной 439 px). Заглавные `PX` не переводятся (так пишут неизменяемые пиксели).
   - Панель — ES-модуль `admin/panel.js`, стили `admin/panel.css` правятся напрямую (обычные `px`).
-  - PWA: сервис-воркер `sw.js` (кэш оболочки `SHELL = 'hk-shell-vNNN'`, сейчас **v331**), `manifest`, push-уведомления.
+  - PWA: сервис-воркер `sw.js` (кэш оболочки `SHELL = 'hk-shell-vNNN'`, сейчас **v336**), `manifest`, push-уведомления.
   - Сервис-воркер панели `admin/sw.js` только для push, файлы панели не кэширует.
   - Терминал в панели: xterm.js (`admin/vendor/`).
 - **Backend:** Node.js ≥ 22, Fastify 5 (`@fastify/cookie`, `@fastify/helmet`, `@fastify/rate-limit`),
