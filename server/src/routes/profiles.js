@@ -207,7 +207,8 @@ export default async function (app) {
             rv AS (SELECT profile_id, count(*)::int n, round(avg(rating)::numeric, 1)::float avg FROM reviews WHERE status = 'published' GROUP BY profile_id)
        SELECT p.user_id AS id, p.kind, u.display_name AS name, u.city, ${ONLINE('u')} AS online, p.nick, p.specialty, p.specialties_extra, p.experience_years, p.address, p.public_phone, p.hours, p.bio, p.education || ${diplomaEdu('p', '/api/app/diplomas/')} AS education,
               p.verified, p.celebrity, coalesce(cur.plan_id, 'free') AS plan, coalesce(rv.n, 0) AS reviews, coalesce(rv.avg, 0) AS rating,
-              ${AVATAR_URL('u')} AS avatar,
+              ${AVATAR_URL('u')} AS avatar, jsonb_array_length(p.services) > 0 AS has_services,
+              EXISTS (SELECT 1 FROM profile_media m WHERE m.profile_id = p.user_id AND m.kind = 'gallery') AS has_gallery,
               CASE WHEN p.kind = 'clinic' THEN (SELECT coalesce(array_agg(s.doctor_id), '{}') FROM clinic_staff s JOIN users du ON du.id = s.doctor_id AND du.status = 'active' WHERE s.clinic_id = p.user_id) END AS staff
          FROM profiles p JOIN users u ON u.id = p.user_id
          LEFT JOIN cur ON cur.user_id = p.user_id LEFT JOIN rv ON rv.profile_id = p.user_id
@@ -221,7 +222,15 @@ export default async function (app) {
     reply.header('Cache-Control', 'no-store');
     return rows.map((r) => ({ id: r.id, kind: r.kind, name: r.name, city: r.city || '', nick: r.nick || '', specialty: r.specialty || '', specialtiesExtra: r.specialties_extra || [], experience: r.experience_years,
       address: r.address || '', phone: r.kind === 'clinic' ? r.public_phone || '' : '', hours: r.hours || '', bio: r.bio || '', education: r.education || [], verified: r.verified, celebrity: r.celebrity, plan: r.plan,
-      reviews: r.reviews, rating: r.rating, avatar: r.avatar || null, staff: r.staff || [], me: r.id === req.auth.user.id, online: !!r.online }));
+      reviews: r.reviews, rating: r.rating, avatar: r.avatar || null, staff: r.staff || [], hasServices: r.has_services, hasGallery: r.has_gallery, me: r.id === req.auth.user.id, online: !!r.online }));
+  });
+  // Услуги с ценами и галерея одной страницы: в справочнике только отметки, что они есть, само содержимое грузится при открытии профиля.
+  app.get('/app/profiles/:id/page', { preHandler: app.appAuth(), config: { rateLimit: { max: 120, timeWindow: '1 minute' } }, ...params }, async (req, reply) => {
+    const p = (await db.query(`SELECT p.user_id, p.services FROM profiles p JOIN users u ON u.id = p.user_id WHERE p.user_id = $1 AND u.status = 'active' AND u.role IN ('doctor', 'clinic')`, [req.params.id])).rows[0];
+    if (!p) throw new HttpError(404, 'not_found');
+    const gallery = (await media(db, p.user_id)).filter((m) => m.kind === 'gallery').map((m) => `/api/app/profile-media/${m.id}`);
+    reply.header('Cache-Control', 'no-store');
+    return { services: p.services || [], gallery };
   });
   // Фото профиля для приложения: любого активного врача или медцентра, даже если публичная веб-страница выключена.
   app.get('/app/profile-media/:id', { preHandler: app.appAuth(), config: { rateLimit: { max: 600, timeWindow: '1 minute' } }, ...params }, async (req, reply) => {
