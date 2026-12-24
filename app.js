@@ -225,20 +225,11 @@ function post(p) {
 /* Лента: публикации HealKap и аккаунтов приходят с сервера (messenger.js, loadHKFeed). */
 $id('feed').innerHTML = '<div class="empty glass" id="feedEmpty"><b>Пока нет публикаций</b><small>Новости HealKap, врачей и медцентров появятся здесь</small></div>';
 
-const GALLERY = [];
-$id('gallery').innerHTML = GALLERY.map(g => `
-  <div class="g-item${g.v ? ' vid' : ''}">
-    <img src="${A + g.i}.jpg" alt="" loading="lazy">
-    ${g.v ? `<span class="play">${icon('playf')}</span><span class="views">${icon('eye')} ${g.v}</span>` : ''}
-  </div>`).join('');
-
 const DESC = '';
 const ORG_DESC = '';
 const DOC_REVIEW = '';
-const SERVICES = [];
 const rub = n => n.toLocaleString('ru-RU').replace(/\u00a0|\u202f/g, ' ') + ' ₽';
 
-const SERVICES_BY = {};
 const UNI = { 'Ереван': 'Ереванский государственный медицинский университет им. М. Гераци', 'Москва': 'Первый МГМУ им. И. М. Сеченова',
   'Санкт-Петербург': 'ПСПбГМУ им. акад. И. П. Павлова', 'Рига': 'Рижский университет им. П. Страдыня' };
 const FIELD = { 'Стоматолог': 'Стоматология общей практики', 'Ортодонт': 'Ортодонтия', 'Кардиолог': 'Кардиология', 'Терапевт': 'Терапия', 'Хирург': 'Хирургия', 'Дерматолог': 'Дерматовенерология',
@@ -332,6 +323,7 @@ async function loadDirectory(force) {
   let rows;
   try { const r = await fetch('/api/app/directory', { credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } }); if (!r.ok) return; rows = await r.json(); } catch (_) { return; }
   dirAt = Date.now();
+  const first = !DOCS.length;
   const cur = curDoc && curDoc.uid, idx = new Map();
   DOCS.length = 0;
   // Имя, специальность, город и т. п. пишут сами врачи при регистрации: экранируем один раз здесь, в шаблонах — как есть.
@@ -343,7 +335,7 @@ async function loadDirectory(force) {
     DOCS.push({ id: i, uid: x.id, org: clinic, kind: x.kind, full: x.name || 'Без имени', short: clinic ? x.name : (w.length > 1 ? `Dr ${w[1]} ${w[0]}` : w[0] ? `Dr ${w[0]}` : 'Врач'),   // врач везде — «Dr Имя Фамилия», полное ФИО только на его странице
       spec: clinic ? 'Медцентр' : (x.specialty || 'Врач'), specs: clinic ? [] : [x.specialty || 'Врач', ...(x.extra || [])], city: x.city, exp: x.experience || 0, nick: x.nick, plan: PLAN_MAP[x.plan] || 'free',
       rating: x.rating || 0, reviews: x.reviews || 0, address: x.address, phone: x.phone, hours: x.hours, bio: x.bio, education: x.education || [],
-      verified: x.verified, celebrity: x.celebrity, photo: x.avatar, staffU: x.staff || [], staff: [], me: !!x.me, online: !!x.online });
+      verified: x.verified, celebrity: x.celebrity, photo: x.avatar, staffU: x.staff || [], staff: [], hasSvc: !!x.hasServices, hasGal: !!x.hasGallery, me: !!x.me, online: !!x.online });
     idx.set(x.id, i);
   });
   ONLINE_IDS.clear(); DOCS.forEach(d => { if (d.online) ONLINE_IDS.add(d.id); });
@@ -351,6 +343,7 @@ async function loadDirectory(force) {
   ORGS.length = 0; ORGS.push(...DOCS.filter(d => d.org));
   rebuildSpecs(); renderChips(); renderDoctors(); renderStories();
   if (cur) { const d = DOCS.find(x => x.uid === cur); if (d) curDoc = d; }
+  if (first) { renderMarket(); renderPromo(); }   // витрина нарисована до входа, когда фото продавцов ещё закрыты: рисуем заново с фото и отметками
   if (window.hkApptRemap) window.hkApptRemap();
 }
 window.loadDirectory = loadDirectory;
@@ -425,15 +418,17 @@ function fillProfile(d) {
   $id('pVerified').classList.toggle('unverified', !!(d.uid && !d.verified));
   $id('pRating').innerHTML = d.reviews ? `<b>${d.reviews.toLocaleString('en-US')} ${revWord(d.reviews)}</b><small>Средний рейтинг: <em>${d.rating} ${icon('star')}</em></small>` : `<b>Отзывов пока нет</b><small>Отзыв можно оставить после приёма или заказа</small>`;
 
-  const tabs = d.org ? [['posts', 'Посты'], ['gallery', 'Галерея'], ['about', 'О нас'], ['services', 'Услуги'], ['reviews', 'Отзывы']]
-    : [['posts', 'Посты'], ['gallery', 'Галерея'], ['about', 'О враче'], ['reviews', 'Отзывы']];
+  // Сначала «О враче» / «О нас». Услуги, галерея и посты — только когда в них что-то есть: пустых вкладок не показываем.
+  const posts = POSTS.filter(p => p.by === d.id).sort((x, y) => x.days - y.days);
+  const tabs = [['about', d.org ? 'О нас' : 'О враче'], d.hasSvc && ['services', 'Услуги'], d.hasGal && ['gallery', 'Галерея'], posts.length && ['posts', 'Посты'], ['reviews', 'Отзывы']].filter(Boolean);
   const nav = $id('pTabs');
   nav.querySelectorAll('.tab').forEach(t => t.remove());
   nav.insertAdjacentHTML('beforeend', tabs.map(([k, l]) => `<button class="tab" data-tab="${k}" role="tab">${l}</button>`).join(''));
-  setTab('posts');
+  setTab('about');
   requestAnimationFrame(() => { window.dispatchEvent(new Event('resize')); moveThumb(true); });
 
-  $id('profilePosts').innerHTML = POSTS.filter(p => p.by === d.id).sort((x, y) => x.days - y.days).map(post).join('');
+  $id('profilePosts').innerHTML = posts.map(post).join('');
+  loadPage(d);
 
   // Отзывы — настоящие, прошедшие модерацию: их оставляют пациенты и покупатели по окончании приёма или заказа.
   const rvBox = $id('reviews');
@@ -476,12 +471,6 @@ function fillProfile(d) {
       </div>
       <div id="staffList"></div>`;
     renderStaff();
-    $id('servicesPanel').innerHTML = (SERVICES_BY[d.kind] || SERVICES).map(c => `
-      <section class="svc frost">
-        <h3>${c.title}</h3>
-        ${c.items.map(([t, s, p]) => `<div class="svc-item"><span><b>${t}</b>${s ? `<small>${s}</small>` : ''}</span><em>${rub(p)}</em></div>`).join('')}
-        <button class="svc-book glass" data-action="book">Записаться</button>
-      </section>`).join('');
   } else {
     const work = ORGS.filter(c => c.staff.includes(d.id));
     $id('aboutPanel').innerHTML =
@@ -494,9 +483,29 @@ function fillProfile(d) {
         ${icon('chev', 'row-chev')}
       </button>`).join('')) : '') +
       psec('Подробнее', pgrp([row('docs', 'Образование и сертификаты', 'Дипломы и сертификаты', '', `data-sheet="edu"`)]));
-    $id('servicesPanel').innerHTML = '';
   }
 }
+/* Услуги с ценами и галерея: загружаются при открытии профиля, те же данные, что на открытой странице healk.site/ник. */
+async function loadPage(d) {
+  const svc = $id('servicesPanel'), gal = $id('gallery');
+  const say = t => { svc.innerHTML = d.hasSvc ? `<div class="empty glass"><small>${t}</small></div>` : ''; gal.innerHTML = d.hasGal ? `<div class="empty glass"><small>${t}</small></div>` : ''; };
+  say('Загружаем…');
+  if (!d.uid || !(d.hasSvc || d.hasGal)) return;
+  let r = null;
+  try { const res = await fetch(`/api/app/profiles/${d.uid}/page`, { credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } }); if (res.ok) r = await res.json(); } catch (_) {}
+  if (curDoc !== d && !(curDoc && curDoc.uid === d.uid)) return;   // пока грузили, открыли другой профиль
+  if (!r) return say('Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.');
+  const E = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  svc.innerHTML = r.services.map(c => `
+    <section class="svc frost">
+      <h3>${E(c.title)}</h3>
+      ${c.items.map(i => `<div class="svc-item"><span><b>${E(i.name)}</b>${i.note ? `<small>${E(i.note)}</small>` : ''}</span>${i.price == null ? '' : `<em>${i.price === 0 ? 'Бесплатно' : rub(i.price)}</em>`}</div>`).join('')}
+      <button class="svc-book glass" data-action="book">Записаться</button>
+    </section>`).join('');
+  gal.innerHTML = r.gallery.filter(u => /^\/api\/app\/profile-media\/[0-9a-f-]{36}$/.test(u))
+    .map(u => `<button type="button" class="g-item" data-gal="${u}" aria-label="Открыть фото"><img src="${u}" alt="" loading="lazy"></button>`).join('');
+}
+$id('gallery').addEventListener('click', e => { const b = e.target.closest('[data-gal]'); if (b) window.openViewer({ src: b.dataset.gal, cap: $id('pName').textContent.trim(), priv: false }); });
 document.addEventListener('input', e => {
   if (e.target.id === 'staffSearch') { staffQ = e.target.value.trim().toLowerCase(); renderStaff(); }
 });
