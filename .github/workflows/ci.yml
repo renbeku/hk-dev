@@ -1,8 +1,16 @@
 name: CI
 
 on:
+  # На ветки с PR проверка идёт по pull_request; push проверяется только в master, чтобы не запускать CI дважды.
   push:
+    branches: [master]
   pull_request:
+  workflow_dispatch:
+
+# Новый push в PR останавливает прошлую проверку этого PR. Запуски в master не прерываются.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   server-tests:
