@@ -1,6 +1,7 @@
 import { audit, tx, HttpError, validateReason, personSearch } from '../lib.js';
 import { requireConfirm } from '../guards.js';
 import { notify } from '../notify.js';
+import { openRequest } from '../request-email.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 
@@ -95,7 +96,7 @@ export default async function (app) {
   app.get('/registrations', { preHandler: app.panel({ perm: 'verify_review' }), schema: { querystring: { type: 'object', properties: { status: { enum: ['pending', 'approved', 'rejected'] } } } } }, async (req) =>
     (await db.query(`SELECT r.user_id AS id, r.role, r.data, r.status, r.note, r.created_at, r.decided_at, u.login, u.status AS user_status
       FROM registration_requests r JOIN users u ON u.id = r.user_id WHERE r.status = $1 ORDER BY r.created_at ${req.query.status === 'pending' || !req.query.status ? 'ASC' : 'DESC'} LIMIT 200`,
-      [req.query.status || 'pending'])).rows);
+      [req.query.status || 'pending'])).rows.map((r) => ({ ...r, data: openRequest(app.cfg, r.id, r.data) })));
   const decide = (approve) => async (req) => {
     const note = approve ? (req.body?.reason || '').trim().slice(0, 1000) || null : validateReason(req.body?.reason);
     return tx(db, async (q) => {
