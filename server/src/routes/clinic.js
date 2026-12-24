@@ -1,0 +1,373 @@
+// Кабинет медцентра: подключение по одноразовому ключу, вход по Passkey и коду, блокировка экрана,
+// сотрудники, наборы прав, устройства, история действий. Права проверяет clinicGuard (src/clinic.js).
+import QRCode from 'qrcode';
+import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } from '@simplewebauthn/server';
+import { sha256, newToken } from '../crypto.js';
+import { tx, HttpError, PHONE_PATTERN } from '../lib.js';
+import { sealStr, openStr } from '../filekey.js';
+import { newSecret, checkTotp, otpauthUri, sealSecret, openSecret, newBackupCodes, backupHash, normBackup } from '../totp.js';
+import { ADMIN_DEFAULT, CLINIC_COOKIE, CLINIC_PERMISSIONS, DEVICE_COOKIE, OPEN_STATUS, clinicAudit, createClinicSession, endSessions, needStepup, permsOf } from '../clinic.js';
+import { checkKey, takeKey, revokeKeys } from '../clinic-keys.js';
+import { notify } from '../notify.js';
+
+const uuid = { type: 'string', format: 'uuid' };
+const line = (max, min = 0) => ({ type: 'string', minLength: min, maxLength: max, pattern: '^[^<>{}\\[\\]\\\\]*$' });
+const obj = (properties, required = []) => ({ type: 'object', additionalProperties: false, required, properties });
+const byId = { params: obj({ id: uuid }) };
+const phone = { anyOf: [{ type: 'string', pattern: PHONE_PATTERN }, { type: 'string', maxLength: 0 }] };
+const email = { anyOf: [{ type: 'string', format: 'email', maxLength: 120 }, { type: 'string', maxLength: 0 }] };
+const date = { anyOf: [{ type: 'string', format: 'date' }, { type: 'null' }] };
+const perms = { type: 'array', maxItems: 40, uniqueItems: true, items: { enum: CLINIC_PERMISSIONS } };
+export const contactFields = { phone, email };
+const MAX_FAILS = 10, LOCK_MIN = 15;
+
+/** Телефон и почта сотрудника: в базе только зашифрованными ключом HK_FILE_KEY. */
+export async function saveContacts(q, cfg, id, b) {
+  for (const f of ['phone', 'email']) {
+    if (b[f] === undefined) continue;
+    if (b[f] && !cfg.fileKey) throw new HttpError(503, 'file_key_missing');
+    await q.query(`UPDATE clinic_members SET ${f}_enc = $2 WHERE id = $1`, [id, b[f] ? sealStr(cfg.fileKey, b[f], `clinic_member|${id}|${f}`) : null]);
+  }
+}
+const contact = (cfg, m, f) => { if (!m[f + '_enc'] || !cfg.fileKey) return ''; try { return openStr(cfg.fileKey, m[f + '_enc'], `clinic_member|${m.id}|${f}`); } catch { return ''; } };
+export const memberOut = (cfg, m) => ({ id: m.id, name: m.full_name, position: m.position, role: m.role, roleId: m.role_id, roleName: m.role_name ?? null, permissions: permsOf(m), status: m.status, phone: contact(cfg, m, 'phone'), email: contact(cfg, m, 'email'),
+  startedOn: m.started, accessUntil: m.until_day, createdAt: m.created_at, lastSeenAt: m.last_seen ?? null, keyUntil: m.key_until ?? null });
+export const MEMBERS = `SELECT m.*, r.name AS role_name, to_char(m.started_on, 'YYYY-MM-DD') AS started, to_char(m.access_until - interval '1 day', 'YYYY-MM-DD') AS until_day, (SELECT max(last_seen_at) FROM clinic_devices d WHERE d.member_id = m.id) AS last_seen,
+    (SELECT max(expires_at) FROM clinic_keys k WHERE k.member_id = m.id AND k.used_at IS NULL AND k.revoked_at IS NULL AND k.expires_at > now()) AS key_until
+  FROM clinic_members m LEFT JOIN clinic_roles r ON r.id = m.role_id`;
+const DEVICES = `SELECT d.*, m.full_name, m.role, r.name AS role_name, s.id AS sid, s.locked_at, d.last_seen_at > now() - interval '75 seconds' AS fresh
+  FROM clinic_devices d JOIN clinic_members m ON m.id = d.member_id LEFT JOIN clinic_roles r ON r.id = m.role_id
+  LEFT JOIN LATERAL (SELECT id, locked_at FROM sessions s WHERE s.device_id = d.id AND s.revoked_at IS NULL AND s.expires_at > now() ORDER BY created_at DESC LIMIT 1) s ON true
+  WHERE d.status <> 'removed' AND d.clinic_id = $1`;
+export const listDevices = async (db, clinicId, memberId = null) => (await db.query(`${DEVICES} AND ($2::uuid IS NULL OR d.member_id = $2) ORDER BY d.status = 'pending' DESC, d.last_seen_at DESC`, [clinicId, memberId])).rows
+  .map((d) => ({ id: d.id, name: d.name, member: d.full_name, memberId: d.member_id, role: d.role, roleName: d.role_name, ip: d.ip, userAgent: d.user_agent, createdAt: d.created_at, lastSeenAt: d.last_seen_at,
+    status: d.status !== 'active' ? d.status : !d.sid ? 'ended' : d.fresh ? (d.locked_at ? 'locked' : 'online') : 'offline' }));
+
+export async function setDevice(q, { req, clinicId, id, act }) {
+  const d = (await q.query('SELECT * FROM clinic_devices WHERE id = $1 AND clinic_id = $2 AND status <> $3 FOR UPDATE', [id, clinicId, 'removed'])).rows[0];
+  if (!d) throw new HttpError(404, 'not_found');
+  const [from, to] = { approve: ['pending', 'active'], end: [null, d.status], block: [null, 'blocked'], unblock: ['blocked', 'active'], remove: [null, 'removed'] }[act];
+  if (from && d.status !== from) throw new HttpError(409, 'bad_state');
+  await q.query('UPDATE clinic_devices SET status = $2 WHERE id = $1', [id, to]);
+  if (act !== 'approve' && act !== 'unblock') await endSessions(q, 'device_id', id);
+  await clinicAudit(q, { req, clinicId, action: 'device.' + act, target: d.name });
+}
+/** Увольнение: сеансы, ключи, Passkey и устройства перестают действовать сразу; запись о человеке и его история остаются. */
+export async function cutAccess(q, memberId, { devices = true } = {}) {
+  await endSessions(q, 'member_id', memberId);
+  await revokeKeys(q, memberId);
+  await q.query('DELETE FROM clinic_tickets WHERE member_id = $1', [memberId]);
+  if (!devices) return;
+  await q.query('UPDATE clinic_credentials SET revoked_at = now() WHERE member_id = $1 AND revoked_at IS NULL', [memberId]);
+  await q.query(`UPDATE clinic_devices SET status = 'removed' WHERE member_id = $1`, [memberId]);
+}
+
+export default async function (app) {
+  const { db, cfg } = app;
+  const auth = { preHandler: app.appAuth() };
+  const csrf = async (req) => { if (req.headers['x-hk-csrf'] !== '1') throw new HttpError(403, 'csrf'); };
+  const open = { preHandler: csrf, config: { rateLimit: { max: cfg.loginRateMax, timeWindow: '1 minute' } } };
+  const cookie = (hours) => ({ httpOnly: true, secure: cfg.secureCookies, sameSite: 'strict', path: '/clinic/api', maxAge: hours * 3600 });
+  // Маршруты кабинета работают только в сеансе сотрудника: общему входу медцентра они не отвечают.
+  const staff = (extra = {}) => ({ ...extra, preHandler: [app.appAuth(), async (req) => { if (!req.auth.member) throw new HttpError(403, 'staff_only'); }] });
+  const critical = (extra = {}) => { const o = staff(extra); o.preHandler.push(async (req) => needStepup(req)); return o; };
+
+  // ---- Второй шаг: код приложения или резервный. Неверные коды считаются, после десяти вход закрыт на 15 минут. ----
+  async function useCode(memberId, input) {
+    const ok = await tx(db, async (q) => {
+      const m = (await q.query('SELECT totp_secret, totp_last_step, totp_backup, failures, locked_until FROM clinic_members WHERE id = $1 FOR UPDATE', [memberId])).rows[0];
+      if (m.locked_until && m.locked_until > new Date()) throw new HttpError(429, 'login_locked');
+      const code = String(input || '').replace(/\s+/g, '');
+      if (m.totp_secret && /^\d{6}$/.test(code)) {
+        const step = checkTotp(openSecret(m.totp_secret, cfg.hmacKey), code, m.totp_last_step == null ? null : Number(m.totp_last_step));
+        if (step != null) { await q.query('UPDATE clinic_members SET totp_last_step = $2, failures = 0 WHERE id = $1', [memberId, step]); return true; }
+      } else if (normBackup(code).length === 8) {
+        const h = backupHash(cfg.hmacKey, code);
+        if (m.totp_backup.includes(h)) { await q.query('UPDATE clinic_members SET totp_backup = array_remove(totp_backup, $2), failures = 0 WHERE id = $1', [memberId, h]); return true; }
+      }
+      const lock = m.failures + 1 >= MAX_FAILS;
+      await q.query(`UPDATE clinic_members SET failures = $2, locked_until = CASE WHEN $3 THEN now() + make_interval(mins => $4) ELSE locked_until END WHERE id = $1`, [memberId, lock ? 0 : m.failures + 1, lock, LOCK_MIN]);
+      return false;
+    });
+    if (!ok) throw new HttpError(401, 'bad_code');
+  }
+  async function checkAssertion(response, challenge, memberId = null) {
+    const c = (await db.query('SELECT * FROM clinic_credentials WHERE credential_id = $1 AND revoked_at IS NULL AND ($2::uuid IS NULL OR member_id = $2)', [String(response?.id || ''), memberId])).rows[0];
+    if (!c) throw new HttpError(401, 'passkey_failed');
+    let v;
+    try {
+      v = await verifyAuthenticationResponse({ response, expectedChallenge: challenge, expectedOrigin: cfg.origin, expectedRPID: cfg.rpId, requireUserVerification: true,
+        credential: { id: c.credential_id, publicKey: new Uint8Array(Buffer.from(c.public_key, 'base64url')), counter: Number(c.counter), transports: c.transports } });
+    } catch { throw new HttpError(401, 'passkey_failed'); }
+    if (!v.verified) throw new HttpError(401, 'passkey_failed');
+    await db.query('UPDATE clinic_credentials SET counter = $2, last_used_at = now() WHERE id = $1', [c.id, v.authenticationInfo.newCounter]);
+    return c.member_id;
+  }
+  const saveChallenge = async (purpose, challenge, sessionId = null) => (await db.query(
+    `INSERT INTO webauthn_challenges(purpose, challenge, session_id, expires_at) VALUES($1,$2,$3, now() + interval '5 minutes') RETURNING id`, [purpose, challenge, sessionId])).rows[0].id;
+  async function takeChallenge(id, purpose, sessionId = null) {
+    const r = (await db.query('DELETE FROM webauthn_challenges WHERE id = $1 AND purpose = $2 AND session_id IS NOT DISTINCT FROM $3 AND expires_at > now() RETURNING challenge', [id, purpose, sessionId])).rows[0];
+    if (!r) throw new HttpError(400, 'challenge_expired');
+    return r.challenge;
+  }
+  async function ticket(memberId, extra = {}) {
+    const token = newToken();
+    await db.query('DELETE FROM clinic_tickets WHERE expires_at < now()');
+    await db.query(`INSERT INTO clinic_tickets(token_hash, member_id, key_id, challenge, totp_secret, expires_at) VALUES($1,$2,$3,$4,$5, now() + interval '15 minutes')`,
+      [sha256(token), memberId, extra.keyId ?? null, extra.challenge ?? null, extra.secret ?? null]);
+    return token;
+  }
+  async function readTicket(token, withKey) {
+    const t = (await db.query('UPDATE clinic_tickets SET attempts = attempts + 1 WHERE token_hash = $1 AND expires_at > now() AND (key_id IS NOT NULL) = $2 RETURNING *', [sha256(token), withKey])).rows[0];
+    if (!t || t.attempts > 10) { if (t) await dropTicket(token); throw new HttpError(401, 'ticket_expired'); }
+    return t;
+  }
+  const dropTicket = (token) => db.query('DELETE FROM clinic_tickets WHERE token_hash = $1', [sha256(token)]);
+  /** Устройство этого браузера; cookie устройства общая для всех, кто в нём работает. */
+  const deviceToken = (req, reply) => { const t = req.cookies?.[DEVICE_COOKIE] || newToken(); reply.setCookie(DEVICE_COOKIE, t, cookie(400 * 24)); return t; };
+  const addDevice = async (q, req, member, token, name, status) => (await q.query(
+    `INSERT INTO clinic_devices(clinic_id, member_id, token_hash, name, status, ip, user_agent) VALUES($1,$2,$3,$4,$5,$6,$7)
+     ON CONFLICT (token_hash, member_id) WHERE status <> 'removed' DO UPDATE SET name = EXCLUDED.name, status = EXCLUDED.status RETURNING id, name, status, ip`,
+    [member.clinic_id, member.id, sha256(token), name.trim(), status, req.ip, String(req.headers['user-agent'] || '').slice(0, 200)])).rows[0];
+
+  // ---- Подключение по одноразовому ключу: первый вход сотрудника или новое рабочее место ----
+  app.post('/activate', { ...open, schema: { body: obj({ key: { type: 'string', maxLength: 60 } }, ['key']) } }, async (req) => {
+    const k = await checkKey(app, req, req.body.key), first = k.status === 'invited';
+    const have = first ? [] : (await db.query('SELECT credential_id FROM clinic_credentials WHERE member_id = $1 AND revoked_at IS NULL', [k.id])).rows;
+    const options = await generateRegistrationOptions({
+      rpName: cfg.rpName, rpID: cfg.rpId, userName: `${k.full_name}, ${k.clinic_name}`, userDisplayName: k.full_name, userID: new Uint8Array(Buffer.from(k.id.replace(/-/g, ''), 'hex')),
+      attestationType: 'none', excludeCredentials: have.map((c) => ({ id: c.credential_id })), authenticatorSelection: { residentKey: 'required', userVerification: 'required' } });
+    const secret = first ? newSecret() : null;
+    const t = await ticket(k.id, { keyId: k.key_id, challenge: options.challenge, secret: secret && sealSecret(secret, cfg.hmacKey) });
+    return { ticket: t, first, clinic: k.clinic_name, name: k.full_name, role: k.role, position: k.position, phone: contact(cfg, k, 'phone'), email: contact(cfg, k, 'email'), options,
+      ...(first ? { secret, qr: await QRCode.toString(otpauthUri(secret, k.full_name), { type: 'svg', errorCorrectionLevel: 'M', margin: 1, color: { dark: '#000000', light: '#ffffff' } }) } : {}) };
+  });
+  app.post('/activate/finish', { ...open, schema: { body: obj({ ticket: { type: 'string', maxLength: 100 }, response: { type: 'object' }, code: { type: 'string', minLength: 6, maxLength: 20 }, device: line(60, 2), terms: { type: 'boolean' }, ...contactFields }, ['ticket', 'response', 'code', 'device']) } }, async (req, reply) => {
+    const b = req.body, t = await readTicket(b.ticket, true);
+    let cred;
+    try {
+      const v = await verifyRegistrationResponse({ response: b.response, expectedChallenge: t.challenge, expectedOrigin: cfg.origin, expectedRPID: cfg.rpId, requireUserVerification: true });
+      if (!v.verified) throw new Error('no');
+      cred = v.registrationInfo.credential;
+    } catch { throw new HttpError(400, 'passkey_failed'); }
+    const first = !!t.totp_secret;
+    if (first && !b.terms) throw new HttpError(400, 'terms_required');
+    let step = null;
+    if (first) { step = checkTotp(openSecret(t.totp_secret, cfg.hmacKey), b.code.replace(/\s+/g, '')); if (step == null) throw new HttpError(401, 'bad_code'); } else await useCode(t.member_id, b.code);
+    const codes = first ? newBackupCodes() : null, dev = deviceToken(req, reply);
+    const token = await tx(db, async (q) => {
+      const m = await takeKey(q, t.key_id);
+      if ((m.status === 'invited') !== first) throw new HttpError(400, 'bad_key');
+      await q.query('INSERT INTO clinic_credentials(member_id, credential_id, public_key, counter, transports) VALUES($1,$2,$3,$4,$5)', [m.id, cred.id, Buffer.from(cred.publicKey).toString('base64url'), cred.counter, cred.transports || []]);
+      if (first) {
+        await q.query(`UPDATE clinic_members SET status = 'active', totp_secret = $2, totp_last_step = $3, totp_backup = $4, failures = 0, locked_until = NULL, terms_at = now(), activated_at = now(), updated_at = now() WHERE id = $1`,
+          [m.id, t.totp_secret, step, codes.map((c) => backupHash(cfg.hmacKey, c))]);
+        await saveContacts(q, cfg, m.id, b);
+        // Владелец подключился: медцентр ждёт, когда HealKap проверит его и сделает активным.
+        if (m.role === 'owner') await q.query(`UPDATE clinics SET status = 'pending', updated_at = now() WHERE user_id = $1 AND status = 'created'`, [m.clinic_id]);
+      }
+      const d = await addDevice(q, req, m, dev, b.device, 'active');
+      await clinicAudit(q, { req, member: m, device: d, action: first ? 'member.activate' : 'device.add', target: d.name });
+      await notify(q, app, m.clinic_id, { kind: 'account_clinic_device', title: first ? 'Сотрудник подключился к кабинету' : 'Подключено новое устройство', body: `${m.full_name}, ${d.name}`, open: 'devices' });
+      return createClinicSession(q, cfg, req, m, d);
+    });
+    await dropTicket(b.ticket);
+    reply.setCookie(CLINIC_COOKIE, token, cookie(cfg.clinicSessionHours));
+    return { ok: true, backupCodes: codes };
+  });
+
+  // ---- Вход: Passkey, затем код. Незнакомое устройство ждёт подтверждения владельца. ----
+  app.post('/login/options', open, async () => {
+    const options = await generateAuthenticationOptions({ rpID: cfg.rpId, userVerification: 'required', allowCredentials: [] });
+    return { options, challengeId: await saveChallenge('clinic-login', options.challenge) };
+  });
+  const canWork = async (memberId) => (await db.query(
+    `SELECT m.* FROM clinic_members m JOIN clinics c ON c.user_id = m.clinic_id JOIN users u ON u.id = c.user_id
+      WHERE m.id = $1 AND m.status = 'active' AND (m.access_until IS NULL OR m.access_until > now()) AND c.status = ANY($2) AND u.status = 'active'`, [memberId, OPEN_STATUS])).rows[0];
+  const known = async (req, memberId) => (await db.query(`SELECT * FROM clinic_devices WHERE token_hash = $1 AND member_id = $2 AND status <> 'removed'`, [sha256(req.cookies?.[DEVICE_COOKIE] || ''), memberId])).rows[0];
+  app.post('/login', { ...open, schema: { body: obj({ challengeId: uuid, response: { type: 'object' } }, ['challengeId', 'response']) } }, async (req) => {
+    const id = await checkAssertion(req.body.response, await takeChallenge(req.body.challengeId, 'clinic-login'));
+    const m = await canWork(id);
+    if (!m) {
+      const x = (await db.query('SELECT * FROM clinic_members WHERE id = $1', [id])).rows[0];
+      await clinicAudit(db, { req, member: x, action: 'login', result: 'denied' });
+      throw new HttpError(403, 'access_closed');
+    }
+    return { ticket: await ticket(m.id), name: m.full_name, needDevice: !(await known(req, m.id)) };
+  });
+  app.post('/login/code', { ...open, schema: { body: obj({ ticket: { type: 'string', maxLength: 100 }, code: { type: 'string', minLength: 6, maxLength: 20 }, device: line(60, 2) }, ['ticket', 'code']) } }, async (req, reply) => {
+    const t = await readTicket(req.body.ticket, false), m = await canWork(t.member_id);
+    if (!m) throw new HttpError(403, 'access_closed');
+    let d = await known(req, m.id);
+    if (!d && !req.body.device) throw new HttpError(400, 'device_required');
+    try { await useCode(m.id, req.body.code); } catch (e) { await clinicAudit(db, { req, member: m, device: d, action: 'login', result: 'failed' }); throw e; }
+    await dropTicket(req.body.ticket);
+    if (!d) {
+      const dev = deviceToken(req, reply);
+      d = await tx(db, async (q) => {
+        const x = await addDevice(q, req, m, dev, req.body.device, 'pending');
+        await clinicAudit(q, { req, member: m, device: x, action: 'device.request', target: x.name });
+        await notify(q, app, m.clinic_id, { kind: 'account_clinic_device', title: 'Новое устройство ждёт подтверждения', body: `${m.full_name}, ${x.name}`, open: 'devices' });
+        return x;
+      });
+    }
+    if (d.status !== 'active') { reply.code(403); return { error: d.status === 'blocked' ? 'device_blocked' : 'device_pending' }; }
+    const token = await tx(db, async (q) => {
+      if (d.ip && d.ip !== req.ip) await notify(q, app, m.clinic_id, { kind: 'clinic_login', title: 'Вход с нового адреса', body: `${m.full_name}, ${d.name}`, open: 'devices' });
+      await clinicAudit(q, { req, member: m, device: d, action: 'login' });
+      return createClinicSession(q, cfg, req, m, d);
+    });
+    reply.setCookie(CLINIC_COOKIE, token, cookie(cfg.clinicSessionHours));
+    return { ok: true };
+  });
+
+  // ---- Свой сеанс ----
+  app.get('/state', staff(), async (req) => ({ locked: req.auth.session.locked, name: req.auth.member.full_name, device: req.auth.device.name }));
+  app.get('/me', staff(), async (req) => {
+    const { member: m, device: d, session: s, user } = req.auth;
+    const c = (await db.query(`SELECT c.number, c.status, u.login, coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = u.id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') AS plan, (SELECT cardinality(totp_backup) FROM clinic_members WHERE id = $2) AS codes, (SELECT r.name FROM clinic_members x JOIN clinic_roles r ON r.id = x.role_id WHERE x.id = $2) AS role_name FROM clinics c JOIN users u ON u.id = c.user_id WHERE c.user_id = $1`, [user.id, m.id])).rows[0];
+    return { member: { id: m.id, name: m.full_name, position: m.position, role: m.role, roleName: c.role_name, permissions: m.permissions }, device: d, lockMinutes: s.lockMinutes, backupLeft: c.codes, clinic: { number: clinicNumber(c.number), status: c.status, plan: c.plan } };
+  });
+  app.post('/logout', staff(), async (req, reply) => {
+    await db.query('UPDATE sessions SET revoked_at = now() WHERE id = $1', [req.auth.session.id]);
+    await clinicAudit(db, { req, action: 'logout' });
+    reply.clearCookie(CLINIC_COOKIE, { path: '/clinic/api' });
+    return { ok: true };
+  });
+  app.post('/lock', staff(), async (req) => {
+    await db.query('UPDATE sessions SET locked_at = coalesce(locked_at, now()), stepup_until = NULL WHERE id = $1', [req.auth.session.id]);
+    return { ok: true };
+  });
+  // Подтверждение личности: снимает блокировку и на несколько минут разрешает важные действия.
+  app.post('/unlock/options', staff(), async (req) => {
+    const creds = (await db.query('SELECT credential_id, transports FROM clinic_credentials WHERE member_id = $1 AND revoked_at IS NULL', [req.auth.member.id])).rows;
+    const options = await generateAuthenticationOptions({ rpID: cfg.rpId, userVerification: 'required', allowCredentials: creds.map((c) => ({ id: c.credential_id, transports: c.transports })) });
+    return { options, challengeId: await saveChallenge('clinic-unlock', options.challenge, req.auth.session.id) };
+  });
+  app.post('/unlock', { ...staff(), config: open.config, schema: { body: obj({ challengeId: uuid, response: { type: 'object' }, code: { type: 'string', minLength: 6, maxLength: 20 } }) } }, async (req) => {
+    const b = req.body, { member: m, session: s } = req.auth;
+    try {
+      if (b.response && b.challengeId) await checkAssertion(b.response, await takeChallenge(b.challengeId, 'clinic-unlock', s.id), m.id);
+      else await useCode(m.id, b.code);
+    } catch (e) { await clinicAudit(db, { req, action: 'unlock', result: 'failed' }); throw e; }
+    await db.query('UPDATE sessions SET locked_at = NULL, last_seen_at = now(), stepup_until = now() + make_interval(mins => $2) WHERE id = $1', [s.id, cfg.stepUpMinutes]);
+    return { ok: true };
+  });
+  app.post('/backup', critical(), async (req) => {
+    const codes = newBackupCodes();
+    await db.query('UPDATE clinic_members SET totp_backup = $2 WHERE id = $1', [req.auth.member.id, codes.map((c) => backupHash(cfg.hmacKey, c))]);
+    return { backupCodes: codes };
+  });
+
+  // ---- Сотрудники. Ключ подключения выдаёт HealKap (панель, раздел «Медцентры»). ----
+  const mid = (req) => req.auth.member.clinic_id;
+  const memberBody = { name: line(120, 2), position: line(80), role: { enum: ['admin', 'custom'] }, roleId: { anyOf: [uuid, { type: 'null' }] }, permissions: perms, startedOn: date, accessUntil: date, ...contactFields };
+  app.get('/members', staff(), async (req) => (await db.query(`${MEMBERS} WHERE m.clinic_id = $1 ORDER BY m.status = 'dismissed', m.role = 'owner' DESC, m.full_name`, [mid(req)])).rows.map((m) => memberOut(cfg, m)));
+  /** Права: у администратора по умолчанию из ТЗ, у набора из набора; переданный список прав их заменяет. */
+  async function rights(q, clinicId, b, cur = {}) {
+    const role = b.role ?? cur.role, roleId = role === 'custom' ? (b.roleId === undefined ? cur.role_id : b.roleId) ?? null : null;
+    let base = role === 'admin' ? ADMIN_DEFAULT : [];
+    if (roleId) {
+      const r = (await q.query('SELECT permissions FROM clinic_roles WHERE id = $1 AND clinic_id = $2', [roleId, clinicId])).rows[0];
+      if (!r) throw new HttpError(404, 'role_not_found');
+      base = r.permissions;
+    }
+    const changed = role !== cur.role || roleId !== (cur.role_id ?? null);
+    return { role, roleId, permissions: b.permissions ?? (changed ? base : cur.permissions) };
+  }
+  app.post('/members', critical({ schema: { body: obj(memberBody, ['name', 'role']) } }), (req) => tx(db, async (q) => {
+    const b = req.body, r = await rights(q, mid(req), b);
+    const id = (await q.query('INSERT INTO clinic_members(clinic_id, role, role_id, permissions, full_name, position, started_on, access_until) VALUES($1,$2,$3,$4,$5,$6,$7,$8::date + 1) RETURNING id',
+      [mid(req), r.role, r.roleId, r.permissions, b.name.trim(), (b.position || '').trim(), b.startedOn || null, b.accessUntil || null])).rows[0].id;
+    await saveContacts(q, cfg, id, b);
+    await clinicAudit(q, { req, action: 'member.create', target: b.name.trim(), after: { role: r.role, permissions: r.permissions } });
+    return { id };
+  }));
+  const other = async (q, req) => {
+    const m = (await q.query(`SELECT * FROM clinic_members WHERE id = $1 AND clinic_id = $2 AND status <> 'dismissed' FOR UPDATE`, [req.params.id, mid(req)])).rows[0];
+    if (!m) throw new HttpError(404, 'not_found');
+    if (m.role === 'owner') throw new HttpError(403, 'owner_by_healkap');   // владельца меняет только HealKap
+    return m;
+  };
+  app.patch('/members/:id', critical({ schema: { ...byId, body: { ...obj(memberBody), minProperties: 1 } } }), (req) => tx(db, async (q) => {
+    const b = req.body, m = await other(q, req), r = await rights(q, mid(req), b, m);
+    await q.query(`UPDATE clinic_members SET role = $2, role_id = $3, permissions = $4, full_name = $5, position = $6, started_on = $7, access_until = CASE WHEN $8 THEN $9::date + 1 ELSE access_until END, updated_at = now() WHERE id = $1`,
+      [m.id, r.role, r.roleId, r.permissions, (b.name ?? m.full_name).trim(), (b.position ?? m.position).trim(), b.startedOn === undefined ? m.started_on : b.startedOn, b.accessUntil !== undefined, b.accessUntil ?? null]);
+    await saveContacts(q, cfg, m.id, b);
+    await clinicAudit(q, { req, action: 'member.edit', target: m.full_name, before: { role: m.role, permissions: m.permissions, position: m.position }, after: { role: r.role, permissions: r.permissions, position: b.position ?? m.position } });
+    return { ok: true };
+  }));
+  app.post('/members/:id/:act', critical({ schema: { params: obj({ id: uuid, act: { enum: ['suspend', 'restore', 'dismiss'] } }) } }), (req) => tx(db, async (q) => {
+    const m = await other(q, req), { act } = req.params;
+    const to = { suspend: 'suspended', restore: m.activated_at ? 'active' : 'invited', dismiss: 'dismissed' }[act];
+    if ((act === 'restore') !== (m.status === 'suspended') && act !== 'dismiss') throw new HttpError(409, 'bad_state');
+    await q.query('UPDATE clinic_members SET status = $2, updated_at = now() WHERE id = $1', [m.id, to]);
+    if (act !== 'restore') await cutAccess(q, m.id, { devices: act === 'dismiss' });
+    await clinicAudit(q, { req, action: 'member.' + act, target: m.full_name });
+    return { ok: true };
+  }));
+
+  // ---- Наборы прав ----
+  const roleBody = obj({ name: line(60, 2), permissions: perms }, ['name', 'permissions']);
+  app.get('/roles', staff(), async (req) => (await db.query(`SELECT r.id, r.name, r.permissions, (SELECT count(*)::int FROM clinic_members m WHERE m.role_id = r.id AND m.status <> 'dismissed') AS members FROM clinic_roles r WHERE clinic_id = $1 ORDER BY name`, [mid(req)])).rows);
+  app.post('/roles', critical({ schema: { body: roleBody } }), (req) => tx(db, async (q) => {
+    const id = (await q.query('INSERT INTO clinic_roles(clinic_id, name, permissions) VALUES($1,$2,$3) RETURNING id', [mid(req), req.body.name.trim(), req.body.permissions])).rows[0].id;
+    await clinicAudit(q, { req, action: 'role.create', target: req.body.name, after: { permissions: req.body.permissions } });
+    return { id };
+  }));
+  // Новый состав набора сразу действует для всех, кому он назначен.
+  app.put('/roles/:id', critical({ schema: { ...byId, body: roleBody } }), (req) => tx(db, async (q) => {
+    const r = (await q.query('SELECT * FROM clinic_roles WHERE id = $1 AND clinic_id = $2 FOR UPDATE', [req.params.id, mid(req)])).rows[0];
+    if (!r) throw new HttpError(404, 'not_found');
+    await q.query('UPDATE clinic_roles SET name = $2, permissions = $3 WHERE id = $1', [r.id, req.body.name.trim(), req.body.permissions]);
+    await q.query('UPDATE clinic_members SET permissions = $2, updated_at = now() WHERE role_id = $1', [r.id, req.body.permissions]);
+    await clinicAudit(q, { req, action: 'role.edit', target: req.body.name, before: { permissions: r.permissions }, after: { permissions: req.body.permissions } });
+    return { ok: true };
+  }));
+  app.delete('/roles/:id', critical({ schema: byId }), (req) => tx(db, async (q) => {
+    if ((await q.query(`SELECT 1 FROM clinic_members WHERE role_id = $1 AND status <> 'dismissed'`, [req.params.id])).rowCount) throw new HttpError(409, 'role_in_use');
+    const r = (await q.query('DELETE FROM clinic_roles WHERE id = $1 AND clinic_id = $2 RETURNING name', [req.params.id, mid(req)])).rows[0];
+    if (!r) throw new HttpError(404, 'not_found');
+    await clinicAudit(q, { req, action: 'role.delete', target: r.name });
+    return { ok: true };
+  }));
+
+  // ---- Устройства: владелец видит все, сотрудник только свои ----
+  app.get('/devices', staff(), async (req) => (await listDevices(db, mid(req), req.auth.member.role === 'owner' ? null : req.auth.member.id)).map((d) => ({ ...d, current: d.id === req.auth.device.id })));
+  app.patch('/devices/:id', critical({ schema: { ...byId, body: obj({ name: line(60, 2) }, ['name']) } }), (req) => tx(db, async (q) => {
+    const d = (await q.query(`SELECT name FROM clinic_devices WHERE id = $1 AND clinic_id = $2 AND status <> 'removed' FOR UPDATE`, [req.params.id, mid(req)])).rows[0];
+    if (!d) throw new HttpError(404, 'not_found');
+    await q.query('UPDATE clinic_devices SET name = $2 WHERE id = $1', [req.params.id, req.body.name.trim()]);
+    await clinicAudit(q, { req, action: 'device.rename', target: d.name, before: { name: d.name }, after: { name: req.body.name.trim() } });
+    return { ok: true };
+  }));
+  app.post('/devices/:id/:act', critical({ schema: { params: obj({ id: uuid, act: { enum: ['approve', 'end', 'block', 'unblock', 'remove'] } }) } }), (req) => tx(db, async (q) => {
+    if (req.params.id === req.auth.device.id) throw new HttpError(409, 'current_device');
+    await setDevice(q, { req, clinicId: mid(req), id: req.params.id, act: req.params.act });
+    return { ok: true };
+  }));
+  app.post('/devices/end-all', critical(), (req) => tx(db, async (q) => {
+    const r = await q.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'clinic' AND id <> $2 AND revoked_at IS NULL`, [mid(req), req.auth.session.id]);
+    await clinicAudit(q, { req, action: 'device.end_all', after: { ended: r.rowCount } });
+    return { ended: r.rowCount };
+  }));
+
+  // ---- История действий: только чтение ----
+  app.get('/audit', staff({ schema: { querystring: obj({ before: { type: 'integer', minimum: 1 }, member: uuid }) } }), async (req) => (await db.query(
+    `SELECT id, ts, member_name AS name, role, device_name AS device, ip, action, target, before, after, result FROM clinic_audit
+      WHERE clinic_id = $1 AND ($2::bigint IS NULL OR id < $2) AND ($3::uuid IS NULL OR member_id = $3) ORDER BY id DESC LIMIT 50`, [mid(req), req.query.before ?? null, req.query.member ?? null])).rows);
+
+  // ---- Безопасность организации ----
+  const settings = async (id) => (await db.query(`SELECT c.lock_minutes AS "lockMinutes", c.shared_login AS "sharedLogin", u.pw_hash IS NOT NULL AS "hasPassword" FROM clinics c JOIN users u ON u.id = c.user_id WHERE c.user_id = $1`, [id])).rows[0];
+  app.get('/settings', staff(), (req) => settings(mid(req)));
+  app.put('/settings', critical({ schema: { body: obj({ lockMinutes: { type: 'integer', minimum: 1, maximum: 60 }, sharedLogin: { type: 'boolean' } }, ['lockMinutes', 'sharedLogin']) } }), async (req) => {
+    const id = mid(req), before = await settings(id), b = req.body;
+    await tx(db, async (q) => {
+      await q.query('UPDATE clinics SET lock_minutes = $2, shared_login = $3, updated_at = now() WHERE user_id = $1', [id, b.lockMinutes, b.sharedLogin]);
+      if (!b.sharedLogin) await q.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'app' AND revoked_at IS NULL`, [id]);
+      await clinicAudit(q, { req, action: 'org.security', before: { lockMinutes: before.lockMinutes, sharedLogin: before.sharedLogin }, after: b });
+    });
+    return settings(id);
+  });
+}
+export const clinicNumber = (n) => 'HK M ' + String(n).padStart(6, '0');

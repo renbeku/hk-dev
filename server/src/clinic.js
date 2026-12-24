@@ -1,0 +1,142 @@
+// Доступ сотрудников медцентра: права, сеанс, журнал. Сотрудник работает от имени аккаунта медцентра (req.auth.user),
+// но каждый адрес /api/app/… для него закрыт, пока он не назван в ROUTES: новый маршрут сам по себе не откроется.
+import { sha256, newToken } from './crypto.js';
+import { HttpError } from './lib.js';
+
+export const CLINIC_COOKIE = 'hk_clinic', DEVICE_COOKIE = 'hk_clinic_dev';
+// Статусы медцентра, при которых сотрудники могут работать.
+export const OPEN_STATUS = ['created', 'pending', 'review', 'active'];
+export const CLINIC_PERMISSIONS = ['appts.view', 'appts.manage', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'orders', 'audit.view'];
+export const ADMIN_DEFAULT = ['appts.view', 'appts.manage', 'schedule.edit', 'chats', 'notices'];
+export const permsOf = (m) => (m.role === 'owner' ? [...CLINIC_PERMISSIONS] : m.permissions.filter((p) => CLINIC_PERMISSIONS.includes(p)));
+
+// Адрес → [право, действие для журнала]. Право null: любой сотрудник; 'owner': только владелец.
+const ROUTES = new Map(Object.entries({
+  'GET /app/me': [null],
+  'GET /app/me/page': [null], 'GET /app/me/profile-change': [null], 'GET /app/me/entitlements': [null],
+  'GET /app/user-avatar/:id': [null], 'GET /app/profile-media/:id': [null], 'GET /app/directory': [null],
+  'GET /app/schedule': [null], 'GET /app/doctors/:id/slots': [null], 'GET /app/workplaces': [null],
+  'GET /app/market/photo/:id': [null],
+
+  'GET /app/schedule/calendar': ['appts.view'], 'GET /app/appointments': ['appts.view'],
+  'POST /app/appointments/:id/cancel': ['appts.manage', 'appt.cancel'],
+  'PUT /app/schedule/rules': ['schedule.edit', 'schedule.rules'], 'PUT /app/schedule/days/:day': ['schedule.edit', 'schedule.day'],
+  'POST /app/schedule/days/:day/reset': ['schedule.edit', 'schedule.day'], 'POST /app/schedule/blocks': ['schedule.edit', 'schedule.block'],
+
+  'GET /app/notifications': ['notices'], 'GET /app/notifications/count': ['notices'],
+  'POST /app/notifications/read': ['notices'], 'POST /app/notifications/delete': ['notices'],
+
+  'GET /app/workplaces/search': ['doctors.manage'], 'POST /app/workplaces': ['doctors.manage', 'doctor.invite'],
+  'POST /app/workplaces/:id/accept': ['doctors.manage', 'doctor.accept'], 'POST /app/workplaces/:id/decline': ['doctors.manage', 'doctor.decline'],
+  'POST /app/workplaces/:id/cancel': ['doctors.manage', 'doctor.cancel'], 'POST /app/workplaces/remove': ['doctors.manage', 'doctor.remove'],
+
+  'POST /app/me/profile-change': ['profile.edit', 'profile.change'], 'POST /app/me/profile-change/cancel': ['profile.edit', 'profile.cancel'],
+
+  'GET /app/market/my': ['orders'], 'GET /app/sales': ['orders'],
+  'POST /app/market/products/:id/hide': ['orders', 'product.hide'], 'POST /app/sales/:id/status': ['orders', 'order.status'],
+
+  // Переписка. Текст и вложения в журнал не попадают.
+  'GET /app/chats': ['chats'], 'POST /app/chats': ['chats'], 'POST /app/chats/delivered': ['chats'], 'GET /app/users/by-nick': ['chats'],
+  'GET /app/chats/:id/messages': ['chats'], 'POST /app/chats/:id/messages': ['chats'], 'POST /app/chats/:id/media': ['chats'], 'GET /app/chats/media/:id': ['chats'],
+  'POST /app/chats/:id/messages/:mid/seal': ['chats'], 'POST /app/chats/:id/messages/:mid/heart': ['chats'], 'POST /app/chats/:id/messages/:mid/listened': ['chats'],
+  'POST /app/chats/:id/typing': ['chats'], 'POST /app/chats/:id/read': ['chats'],
+  'GET /app/blocks': ['chats'], 'POST /app/blocks': ['chats', 'chat.block'], 'DELETE /app/blocks/:id': ['chats', 'chat.unblock'],
+  'GET /app/e2ee/me': ['chats'], 'PUT /app/e2ee/key': ['chats', 'e2ee.key'], 'GET /app/e2ee/backup': ['chats'], 'PUT /app/e2ee/backup': ['owner', 'e2ee.backup'],
+  'GET /app/e2ee/keys/:id': ['chats'], 'POST /app/e2ee/link': ['chats'], 'GET /app/e2ee/link': ['chats'], 'POST /app/e2ee/link/:id': ['chats', 'e2ee.link'],
+  'GET /app/e2ee/link/:id': ['chats'], 'DELETE /app/e2ee/link/:id': ['chats'], 'PUT /app/e2ee/link/:id/part/:seq': ['chats'], 'GET /app/e2ee/link/:id/part/:seq': ['chats'],
+  'POST /app/e2ee/devices': ['chats'], 'GET /app/e2ee/devices/:uid': ['chats'], 'PUT /app/e2ee/devices/:id/prekeys': ['chats'], 'POST /app/e2ee/devices/:id/claim': ['chats'],
+  'DELETE /app/e2ee/devices/:id': ['owner', 'e2ee.device'], 'PUT /app/e2ee/history': ['chats'], 'GET /app/e2ee/history': ['chats'],
+
+  'GET /app/clinic/me': [null], 'POST /app/clinic/logout': [null], 'POST /app/clinic/backup': [null, 'member.backup'],
+  'GET /app/clinic/devices': [null], 'PATCH /app/clinic/devices/:id': ['owner'], 'POST /app/clinic/devices/:id/:act': ['owner'], 'POST /app/clinic/devices/end-all': ['owner'],
+  'GET /app/clinic/members': ['owner'], 'POST /app/clinic/members': ['owner'], 'PATCH /app/clinic/members/:id': ['owner'], 'POST /app/clinic/members/:id/:act': ['owner'],
+  'GET /app/clinic/roles': ['owner'], 'POST /app/clinic/roles': ['owner'], 'PUT /app/clinic/roles/:id': ['owner'], 'DELETE /app/clinic/roles/:id': ['owner'],
+  'GET /app/clinic/audit': ['audit.view'], 'GET /app/clinic/settings': ['owner'], 'PUT /app/clinic/settings': ['owner'],
+}));
+// Что доступно с закрытого экрана.
+const WHEN_LOCKED = new Set(['POST /app/clinic/lock', 'POST /app/clinic/unlock', 'POST /app/clinic/unlock/options', 'POST /app/clinic/logout', 'GET /app/clinic/state']);
+
+/** Запись в историю действий медцентра. m: { clinic_id, id, full_name, role }, d: { id, name }. */
+export async function clinicAudit(q, { req, clinicId, member, device, action, target, before, after, result = 'ok' }) {
+  const a = req?.auth?.member ? req.auth : null, m = member || a?.member || null, d = device || a?.device || null;
+  await q.query(
+    `INSERT INTO clinic_audit(clinic_id, member_id, member_name, role, device_id, device_name, ip, action, target, before, after, result)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+    [clinicId || m.clinic_id, m?.id ?? null, m?.full_name ?? 'HealKap', m?.role ?? 'healkap', d?.id ?? null, d?.name ?? '', req?.ip ?? null, action, target == null ? null : String(target).slice(0, 200),
+      before === undefined ? null : JSON.stringify(before), after === undefined ? null : JSON.stringify(after), result]);
+}
+
+export async function createClinicSession(q, cfg, req, member, device) {
+  const token = newToken();
+  await q.query(
+    `INSERT INTO sessions(user_id, kind, member_id, device_id, token_hash, expires_at, ip, user_agent) VALUES($1,'clinic',$2,$3,$4, now() + make_interval(hours => $5), $6, $7)`,
+    [member.clinic_id, member.id, device.id, sha256(token), cfg.clinicSessionHours, req.ip, String(req.headers['user-agent'] || '').slice(0, 200)]);
+  await q.query('UPDATE clinic_devices SET last_seen_at = now(), ip = $2, user_agent = $3 WHERE id = $1', [device.id, req.ip, String(req.headers['user-agent'] || '').slice(0, 200)]);
+  return token;
+}
+
+/** Завершает сеансы сотрудника или устройства. */
+export const endSessions = (q, col, id) => {
+  if (!['member_id', 'device_id'].includes(col)) throw new Error('bad column');
+  return q.query(`UPDATE sessions SET revoked_at = now() WHERE ${col} = $1 AND revoked_at IS NULL`, [id]);
+};
+
+async function loadClinic(app, req) {
+  const r = (await app.db.query(
+    `SELECT s.id sid, s.stepup_until, s.locked_at, s.last_seen_at < now() - make_interval(mins => c.lock_minutes) AS idle,
+            u.id uid, u.role urole, u.display_name, c.lock_minutes, d.id did, d.name dname,
+            m.id, m.clinic_id, m.role, m.permissions, m.full_name, m.position
+       FROM sessions s JOIN clinic_members m ON m.id = s.member_id JOIN clinic_devices d ON d.id = s.device_id
+       JOIN clinics c ON c.user_id = m.clinic_id JOIN users u ON u.id = c.user_id
+      WHERE s.token_hash = $1 AND s.kind = 'clinic' AND s.revoked_at IS NULL AND s.expires_at > now()
+        AND m.status = 'active' AND (m.access_until IS NULL OR m.access_until > now()) AND d.status = 'active'
+        AND c.status = ANY($2) AND u.status = 'active'`, [sha256(req.cookies[CLINIC_COOKIE]), OPEN_STATUS])).rows[0];
+  if (!r) return null;
+  return {
+    user: { id: r.uid, role: r.urole, display_name: r.display_name }, perms: [],
+    session: { id: r.sid, stepup_until: r.stepup_until, locked: !!r.locked_at || r.idle, lockMinutes: r.lock_minutes },
+    member: { id: r.id, clinic_id: r.clinic_id, role: r.role, full_name: r.full_name, position: r.position, permissions: permsOf(r) }, device: { id: r.did, name: r.dname },
+  };
+}
+
+/** Проверка запроса сотрудника; вызывается из appAuth, если пришла cookie кабинета. */
+export async function clinicGuard(app, req) {
+  const auth = await loadClinic(app, req);
+  if (!auth) throw new HttpError(401, 'unauthorized');
+  req.auth = auth;
+  const key = `${req.method === 'HEAD' ? 'GET' : req.method} ${req.routeOptions.url.replace(/^\/api/, '')}`;
+  if (auth.session.locked) {
+    // Рабочее место простояло без дела (или страница была закрыта): до подтверждения личности данных не отдаём.
+    await app.db.query('UPDATE sessions SET locked_at = coalesce(locked_at, now()) WHERE id = $1', [auth.session.id]);
+    if (!WHEN_LOCKED.has(key)) throw new HttpError(423, 'locked');
+    return;
+  }
+  if (WHEN_LOCKED.has(key)) return;
+  const [perm, action] = ROUTES.get(key) || ['closed'];
+  if (action) req.clinicAction = action;
+  const allowed = perm === null || (perm === 'owner' ? auth.member.role === 'owner' : auth.member.permissions.includes(perm));
+  if (!allowed) { req.clinicAction = action || 'access.denied'; throw new HttpError(403, 'missing_permission'); }
+  // Новый ключ переписки отключает все рабочие места, поэтому заменить действующий может только владелец.
+  if (key === 'PUT /app/e2ee/key' && req.body?.replace && auth.member.role !== 'owner') throw new HttpError(403, 'missing_permission');
+  await app.db.query('UPDATE sessions SET last_seen_at = now() WHERE id = $1', [auth.session.id]);
+  app.db.query(`UPDATE clinic_devices SET last_seen_at = now(), ip = $2 WHERE id = $1 AND last_seen_at < now() - interval '20 seconds'`, [auth.device.id, req.ip]).catch(() => {});
+}
+
+/** Перед важным действием личность должна быть подтверждена в последние минуты. */
+export function needStepup(req) {
+  const t = req.auth.session.stepup_until;
+  if (!t || new Date(t) <= new Date()) throw new HttpError(403, 'stepup_required');
+}
+
+/** Действия на обычных маршрутах приложения пишутся в историю здесь: маршруты о сотрудниках не знают. */
+export function registerClinicAudit(app) {
+  app.addHook('onSend', async (req, reply, payload) => {
+    const action = req.clinicAction;
+    if (!action) return payload;
+    req.clinicAction = null;
+    const ok = reply.statusCode < 400, p = req.params || {};
+    await clinicAudit(app.db, { req, action, target: action === 'access.denied' ? `${req.method} ${req.routeOptions.url}` : p.id || p.day || req.body?.day || null, after: ok && action === 'order.status' ? { status: req.body?.status } : undefined, result: ok ? 'ok' : reply.statusCode === 403 ? 'denied' : 'failed' })
+      .catch((e) => req.log.error({ err: e.message }, 'clinic audit'));
+    return payload;
+  });
+}

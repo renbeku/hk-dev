@@ -1,5 +1,5 @@
 // Сообщения: список переписок слева, открытая переписка справа. Текст и файлы шифруются на этом компьютере.
-import { $, api, avatar, clock, confirmDialog, dayLong, draw, empty, errText, get, html, icon, loading, localDay, post, run, toast, viewer, when } from '../core.mjs';
+import { $, api, avatar, clock, confirmDialog, dayLong, draw, empty, errText, fileUrl, get, html, icon, loading, localDay, post, run, toast, viewer, when } from '../core.mjs';
 import { E2, ready, restoreDialog, safetyDialog } from '../secure.mjs';
 
 const KIND = { photo: 'Фото', video: 'Видео', voice: 'Голосовое сообщение', doc: 'Документ', geo: 'Место на карте', call: 'Звонок' };
@@ -44,7 +44,7 @@ export default async function (el, { arg, alive, refreshCounts }) {
   // ---- Переписка ----
   function media(m) {
     const id = m.media?.id; if (!id) return null;
-    const src = m.file ? E2.fileReady(id) : '/api/app/chats/media/' + id;
+    const src = m.file ? E2.fileReady(id) : fileUrl('/api/app/chats/media/' + id);
     const name = m.file?.name || m.media.name;
     if (!src) {
       if (m.fail) return html`<button class="btn small" data-reload="${m.id}">Файл не загрузился. Повторить</button>`;

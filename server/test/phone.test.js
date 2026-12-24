@@ -2,11 +2,15 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { setup, Client } from './helpers.js';
+import { setup, cli, tokenFrom, Authenticator, Client } from './helpers.js';
 import { PHONE_CC, PHONE_PATTERN, maskPhone } from '../src/lib.js';
 
-let app, db;
-before(async () => { ({ app, db } = await setup()); });
+let app, db, owner;
+before(async () => {
+  ({ app, db } = await setup());
+  const key = new Authenticator(), spare = new Authenticator(), token = tokenFrom(cli('owner-init', 'Владелец'));
+  owner = new Client(app); await owner.enroll(token, key); await owner.enroll(token, spare); await owner.login(key);
+});
 after(async () => { await app.close(); await db.end(); });
 
 test('таблица кодов в phonecc.js (приложение и панель) совпадает с серверной', () => {
@@ -26,16 +30,11 @@ test('шаблон номера: код страны и длина номера'
 });
 
 test('медцентр с номером другой страны: неверный номер отклоняется, верный становится номером для связи на странице', async () => {
-  const c = new Client(app);
-  const base = { role: 'clinic', password: 'Secret12', city: 'Ереван', clinicName: 'Мед Ру', address: 'Абовяна 2' };
-  assert.equal((await c.post('/api/app/auth/register', { ...base, login: 'ru_clinic', email: 'ru@example.com', phone: '+7916123456' })).status, 400);
-  const r = await c.post('/api/app/auth/register', { ...base, login: 'ru_clinic', email: 'ru@example.com', phone: '+79161234567' });
-  assert.equal(r.status, 200); assert.equal(r.json.pending, true);
-  const row = (await db.query(`SELECT u.phone_hash, p.public_phone FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.login = 'ru_clinic'`)).rows[0];
+  const base = { role: 'clinic', name: 'Мед Ру', email: 'ru@example.com', reason: 'Проверка' };
+  assert.equal((await owner.post('/api/panel/accounts', { ...base, phone: '+7916123456' })).status, 400);
+  const r = await owner.post('/api/panel/accounts', { ...base, phone: '+79161234567' }); assert.equal(r.status, 200);
+  const row = (await db.query(`SELECT u.phone_hash, p.public_phone FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = $1`, [r.json.id])).rows[0];
   assert.deepEqual(row, { phone_hash: null, public_phone: '+79161234567' }, 'номер на странице, не в аккаунте');
-  // пациент с номером: номер не сохраняется
-  const p = await new Client(app).post('/api/app/auth/register', { role: 'patient', password: 'Secret12', last: 'Ivanov', first: 'Ivan', mid: '', birth: '1990-06-05', sex: 'Мужской', city: 'Ереван', login: 'ru_user', email: 'ru2@example.com', phone: '+79161234567' });
-  assert.equal(p.status, 200); assert.equal(p.json.me.phoneMask, null);
 });
 
 test('миграция 053: сохранённые раньше телефоны пациентов и врачей удаляются, номер медцентра на странице остаётся', async () => {

@@ -11,7 +11,7 @@ export default async function (el, { me, alive, go }) {
   if (!alive()) return;
   const p = { ...d.page, ...(d.pending || {}) }, wait = req.request?.status === 'pending', no = req.request?.status === 'rejected';
   const inp = (k, label, max) => html`<label>${label}<input name="${k}" maxlength="${max}" value="${p[k]}"></label>`;
-  draw(el, html`<header class="head"><div><h1>Страница</h1><p class="muted">Так медцентр видят пациенты: healk.site/${me.login}</p></div><div class="tools"><button class="btn" data-open>Открыть страницу</button><button class="btn primary" form="pg">Отправить на проверку</button></div></header>
+  draw(el, html`<header class="head"><div><h1>Страница</h1><p class="muted">Так медцентр видят пациенты${me.login && ': healk.site/' + me.login}</p></div><div class="tools">${me.login && html`<button class="btn" data-open>Открыть страницу</button>`}<button class="btn primary" form="pg">Отправить на проверку</button></div></header>
     ${wait && html`<div class="card banner"><span>Изменения на проверке у модератора. Ниже новая версия, пациенты пока видят прежнюю.</span><button class="btn small" data-undo>Отозвать</button></div>`}
     ${no && html`<div class="card banner"><span>Прошлые изменения отклонены${req.request.note ? ': ' + req.request.note : ''}</span></div>`}
     <form id="pg"><section class="card form"><h2>О нас</h2><label>Описание<textarea name="bio" rows="6" maxlength="3000">${p.bio}</textarea></label>

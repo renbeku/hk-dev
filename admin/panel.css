@@ -1368,3 +1368,10 @@ html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7):not(#
 .ml-to { margin:0 0 16px; color:var(--muted); font-size:15px; overflow-wrap:anywhere; }
 .ml-to b { color:#fff; margin-left:8px; font-weight:600; }
 .ml-text { margin:0; font-size:17px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; -webkit-user-select:text; user-select:text; }
+
+/* Медцентр: шаги подключения */
+.cl-steps { display:grid; gap:8px; margin:8px 14px 14px; }
+.cl-steps div { display:flex; gap:10px; align-items:center; color:rgba(235,235,245,.6); }
+.cl-steps div::before { content:''; flex:none; width:16px; height:16px; border-radius:50%; border:2px solid currentColor; }
+.cl-steps .ok { color:#fff; }
+.cl-steps .ok::before { background:#30D158; border-color:#30D158; }

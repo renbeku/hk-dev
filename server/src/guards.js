@@ -1,5 +1,6 @@
 import { sha256 } from './crypto.js';
 import { audit, HttpError, ADMIN_PERMISSIONS } from './lib.js';
+import { CLINIC_COOKIE, clinicGuard } from './clinic.js';
 
 export const PANEL_COOKIE = 'hk_panel';
 export const APP_COOKIE = 'hk_app';
@@ -84,9 +85,11 @@ export function registerGuards(app) {
     if (!['GET', 'HEAD'].includes(req.method)) {
       if (req.headers['x-hk-csrf'] !== '1') throw new HttpError(403, 'csrf');
     }
-    const auth = await loadAuth(app, req, APP_COOKIE, 'app');
+    if (req.cookies?.[CLINIC_COOKIE]) await clinicGuard(app, req);   // сотрудник в кабинете медцентра: свои права
+    else req.auth = await loadAuth(app, req, APP_COOKIE, 'app');
+    const { auth } = req;
     if (!auth) throw new HttpError(401, 'unauthorized');
-    req.auth = auth;
+    if (auth.session.locked) return;
     // «В сети»: отмечаем не чаще раза в 20 секунд на пользователя, не задерживая ответ.
     const id = auth.user.id, now = Date.now();
     if (now - (seen.get(id) || 0) > 20000) {

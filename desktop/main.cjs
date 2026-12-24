@@ -1,16 +1,16 @@
 // HealKap Медцентр: окно личного кабинета медцентра для Windows, macOS и Linux.
-const { app, BrowserWindow, Menu, Notification, ipcMain, protocol, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, Notification, dialog, ipcMain, session, shell } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { MIME, CSP, apiAllowed, resolveFile, pickHeaders, cleanHeaders } = require('./proxy.cjs');
 
 // Другой сервер (для разработки) можно задать только в неупакованном приложении.
 const SERVER = (!app.isPackaged && process.env.HK_SERVER) || 'https://healk.site';
-const HOME = 'healkap://app/clinic/';
+// Адрес окна настоящий, но файлы берутся из программы, а не из сети: Passkey привязан к healk.site и на другом адресе не сработает.
+const HOST = 'healk.site', HOME = `https://${HOST}/clinic/`;
 // Файлы кабинета те же, что на healk.site/clinic: из репозитория берутся прямо из корня, в сборку кладутся в папку site.
 const SITE = app.isPackaged ? path.join(process.resourcesPath, 'site') : path.join(__dirname, '..');
 
-protocol.registerSchemesAsPrivileged([{ scheme: 'healkap', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 if (!app.isPackaged && process.env.HK_USER_DATA) app.setPath('userData', process.env.HK_USER_DATA);
 app.setAppUserModelId('site.healk.clinic');
 
@@ -30,8 +30,8 @@ async function proxyApi(ses, req, url) {
 
 async function serve(ses, req) {
   const url = new URL(req.url);
-  if (url.host !== 'app') return new Response(null, { status: 404 });
-  if (url.pathname.startsWith('/api/')) return proxyApi(ses, req, url);
+  if (url.host !== HOST) return new Response(null, { status: 404 });
+  if (/^\/(clinic\/)?api\//.test(url.pathname)) return proxyApi(ses, req, url);
   const file = resolveFile(url.pathname, SITE);
   if (!file) return new Response(null, { status: 404 });
   try {
@@ -87,7 +87,14 @@ else {
     ses.setUserAgent(`Mozilla/5.0 (${os}) HealKapDesktop/${app.getVersion()}`);
     ses.setPermissionRequestHandler((_wc, perm, done) => done(perm === 'clipboard-sanitized-write'));
     ses.setPermissionCheckHandler((_wc, perm) => perm === 'clipboard-sanitized-write');
-    ses.protocol.handle('healkap', (req) => serve(ses, req));
+    ses.protocol.handle('https', (req) => serve(ses, req));
+    // На ключе безопасности или телефоне может лежать несколько Passkey: без этого обработчика вход отменяется.
+    ses.on('select-webauthn-account', async (_e, { accounts }, pick) => {
+      let i = 0;
+      try {
+        if (accounts.length > 1) i = (await dialog.showMessageBox(win, { message: 'Кто входит в кабинет?', buttons: [...accounts.map((a) => a.displayName || a.name || 'Сотрудник'), 'Отмена'], cancelId: accounts.length, noLink: true })).response;
+      } finally { pick(accounts[i]?.credentialId); }
+    });
     Menu.setApplicationMenu(menu());
     createWindow();
     app.on('activate', showWindow);
