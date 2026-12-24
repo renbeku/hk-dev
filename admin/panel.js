@@ -843,12 +843,12 @@ const CL_ACT = { login: 'Вход', logout: 'Выход', unlock: 'Подтве�
   'device.approve': 'Устройство подтверждено', 'device.end': 'Сеанс устройства завершён', 'device.block': 'Устройство заблокировано', 'device.unblock': 'Устройство разблокировано', 'device.remove': 'Устройство удалено', 'device.rename': 'Устройство переименовано', 'device.end_all': 'Завершены все сеансы',
   'role.create': 'Создан набор прав', 'role.edit': 'Набор прав изменён', 'role.delete': 'Набор прав удалён', 'org.security': 'Настройки безопасности изменены', 'access.denied': 'Отказ в доступе',
   'appt.create': 'Пациент записан к врачу', 'appt.edit': 'Запись изменена', 'appt.move': 'Запись перенесена', 'appt.status': 'Статус записи изменён', 'patient.create': 'Добавлен пациент', 'patient.edit': 'Данные пациента изменены', 'appt.cancel': 'Запись отменена', 'schedule.rules': 'График изменён', 'schedule.day': 'День в графике изменён', 'schedule.block': 'Окно для записи изменено', 'doctor.invite': 'Приглашён врач', 'doctor.accept': 'Врач принят', 'doctor.decline': 'Врачу отказано', 'doctor.cancel': 'Приглашение врача отменено', 'doctor.remove': 'Врач исключён',
-  'profile.change': 'Изменения страницы отправлены на проверку', 'profile.cancel': 'Заявка на изменения отменена', 'product.hide': 'Продажа товара изменена', 'order.status': 'Статус заказа изменён', 'chat.block': 'Собеседник заблокирован', 'chat.unblock': 'Собеседник разблокирован',
+  'profile.change': 'Изменения страницы отправлены на проверку', 'profile.cancel': 'Заявка на изменения отменена', 'product.hide': 'Продажа товара изменена', 'order.status': 'Статус заказа изменён', 'post.create': 'Пост отправлен на проверку', 'post.edit': 'Пост изменён', 'post.delete': 'Пост удалён', 'chat.block': 'Собеседник заблокирован', 'chat.unblock': 'Собеседник разблокирован',
   'branch.create': 'Создан филиал', 'branch.edit': 'Филиал изменён', 'branch.archive': 'Филиал закрыт', 'room.create': 'Добавлен кабинет', 'room.edit': 'Кабинет переименован', 'room.archive': 'Кабинет убран',
   'shift.create': 'Добавлены смены врача', 'shift.edit': 'Смена врача изменена', 'shift.delete': 'Смена врача удалена', 'shift.copy': 'Неделя смен повторена', 'absence.create': 'Добавлено отсутствие врача', 'absence.delete': 'Отсутствие врача отменено',
   'e2ee.key': 'Создан ключ переписки', 'e2ee.backup': 'Создан код восстановления переписки', 'e2ee.link': 'Переписка открыта на устройстве', 'e2ee.device': 'Устройство отключено от переписки',
   'healkap.create': 'Медцентр создан', 'healkap.connect': 'Кабинет подключён', 'healkap.edit': 'Данные организации изменены', 'healkap.status': 'Статус медцентра изменён', 'healkap.owner': 'Назначен владелец', 'healkap.key': 'Выдан ключ подключения', 'healkap.key_revoke': 'Ключ подключения отозван', 'healkap.reset': 'Вход сотрудника сброшен' };
-const CL_PERM = { 'appts.view': 'Видеть записи пациентов', 'appts.manage': 'Записывать, переносить и отменять', patients: 'База пациентов и телефоны', 'schedule.edit': 'Менять график и окна', chats: 'Переписка с пациентами и врачами', notices: 'Уведомления медцентра', 'doctors.manage': 'Добавлять и исключать врачей', 'profile.edit': 'Страница, услуги и цены', orders: 'Заказы и товары', 'audit.view': 'История действий' };
+const CL_PERM = { 'appts.view': 'Видеть записи пациентов', 'appts.manage': 'Записывать, переносить и отменять', patients: 'База пациентов и телефоны', 'schedule.edit': 'Менять график и окна', chats: 'Переписка с пациентами и врачами', notices: 'Уведомления медцентра', 'doctors.manage': 'Добавлять и исключать врачей', 'profile.edit': 'Страница, услуги и цены', posts: 'Посты в ленте', orders: 'Заказы и товары', 'audit.view': 'История действий' };
 const CL_ID = { document: 'По документу', meeting: 'При личной встрече', video: 'По видеосвязи' };
 const ruDay = (d) => (d ? d.split('-').reverse().join('.') : '');
 const inp = (value = '', attrs = {}) => h('input', { type: 'text', maxlength: 200, value: value || '', ...attrs });
@@ -1533,7 +1533,7 @@ const DEL_ACT = {
 };
 async function pgModeration(el) {
   const owner = state.me.role === 'superadmin', has = (p) => owner || state.me.permissions.includes(p);
-  const tabs = [['registrations', 'Регистрации', 'verify_review'], ['changes', 'Изменения данных', 'verify_review'], ['diplomas', 'Дипломы', 'verify_review'], ['workplaces', 'Место работы', 'verify_review'], ['market', 'Маркетплейс', 'moderate'], ['reviews', 'Отзывы', 'moderate'], ['complaints', 'Жалобы', 'complaints'], ['profiles', 'Профили', 'verify_review'], ['deletion', 'Удаление данных', null]].filter(([, , p]) => (p ? has(p) : owner));
+  const tabs = [['registrations', 'Регистрации', 'verify_review'], ['changes', 'Изменения данных', 'verify_review'], ['diplomas', 'Дипломы', 'verify_review'], ['workplaces', 'Место работы', 'verify_review'], ['posts', 'Посты', 'moderate'], ['market', 'Маркетплейс', 'moderate'], ['reviews', 'Отзывы', 'moderate'], ['complaints', 'Жалобы', 'complaints'], ['profiles', 'Профили', 'verify_review'], ['deletion', 'Удаление данных', null]].filter(([, , p]) => (p ? has(p) : owner));
   if (!tabs.length) { el.append(h('p', { class: 'muted' }, 'У вас нет прав модерации.')); return; }
   state.sub = tabs.find((t) => t[0] === state.sub) ? state.sub : tabs[0][0];
   el.append(h('div', { class: 'tabsub' }, tabs.map(([id, t]) => h('button', { class: 'chip ' + (state.sub === id ? 'on' : ''), onclick: () => { state.sub = id; reload(); } }, t))));
@@ -1631,6 +1631,28 @@ async function pgModeration(el) {
           : p.status === 'published' ? h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Заблокировать товар', 'Товар пропадёт из витрины. Продавец увидит причину и сможет исправить товар, и он снова уйдёт на проверку.', { danger: true, okLabel: 'Заблокировать' }); if (reason) act(() => api('POST', `/market/${p.id}/block`, { reason }), 'Товар заблокирован').then(reload); } }, 'Заблокировать')
           : p.status === 'blocked' ? h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Снять блокировку', 'Товар вернётся в витрину в прежнем виде.', { okLabel: 'Снять блокировку' }); if (reason) act(() => api('POST', `/market/${p.id}/unblock`, { reason }), 'Блокировка снята').then(reload); } }, 'Снять блокировку') : null));
     })) : h('p', { class: 'muted' }, state.mk === 'queue' ? 'Товаров на проверке нет' : 'Пусто'));
+  } else if (state.sub === 'posts') {
+    // Посты врачей и медцентров: в ленту попадают только после одобрения; опубликованный можно снять с причиной.
+    const F = [['pending', 'На проверке'], ['published', 'В ленте'], ['rejected', 'Отклонённые'], ['blocked', 'Снятые']];
+    state.pst = F.find((f) => f[0] === state.pst) ? state.pst : 'pending';
+    const rows = await api('GET', '/posts?status=' + state.pst);
+    el.append(h('div', { class: 'tabsub' }, F.map(([id, t]) => h('button', { class: 'chip ' + (state.pst === id ? 'on' : ''), onclick: () => { state.pst = id; reload(); } }, t))));
+    el.append(note('Проверьте, что в посте нет данных пациентов, рекламы рецептурных лекарств, обещаний гарантированного излечения и чужих фото. Кому доступны посты, задаёт тариф.'));
+    const decide = (r, act_, title, text, ok, danger) => async () => { const reason = await askReason(title, text, { danger, okLabel: ok }); if (reason) act(() => api('POST', `/posts/${r.id}/${act_}`, { reason }), 'Готово').then(reload); };
+    el.append(rows.length ? h('div', { class: 'list reg-list' }, rows.map((r) => h('div', { class: 'card reg-card' },
+      h('div', { class: 'row sp', style: 'flex-wrap:nowrap;gap:10px' },
+        h('span', { style: 'min-width:0' }, h('b', { style: 'display:block;overflow-wrap:anywhere' }, r.name || ''), h('small', { class: 'muted' }, (r.role === 'clinic' ? 'Медцентр' : 'Врач') + (r.login ? ' · @' + r.login : '') + ' · ' + fmt(r.publishedAt || r.submittedAt))),
+        pill(F.find((f) => f[0] === r.status)[1], r.status === 'published' ? 'green' : r.status === 'pending' ? 'gold' : 'red')),
+      !r.active || (r.status === 'pending' && !r.plan) ? h('div', { class: 'banner' }, r.active ? 'Посты в ленте не входят в тариф автора: одобрить нельзя, пока тариф не сменят.' : 'Автор сейчас не активен, поэтому его постов в ленте не видно.') : null,
+      h('p', { style: 'white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0' }, r.body),
+      h('div', { class: 'mk-phs' }, [...r.photos, ...r.media].map((id) => h('a', { href: `${BASE}/api/panel/posts/photo/${id}`, target: '_blank', rel: 'noopener' }, h('img', { src: `${BASE}/api/panel/posts/photo/${id}`, alt: 'Фото поста', class: 'mk-ph' })))),
+      r.note ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, 'Причина'), h('span', {}, r.note)) : null,
+      h('div', { class: 'row two' },
+        r.status === 'pending' ? [
+          h('button', { class: 'btn primary', disabled: !r.plan || !r.active, onclick: async () => { const ok = await confirmModal('Опубликовать пост?', 'Он появится в общей ленте и на странице автора.', 'Опубликовать').catch(() => null); if (ok) act(() => api('POST', `/posts/${r.id}/approve`, {}), 'Опубликовано').then(reload); } }, 'Одобрить'),
+          h('button', { class: 'btn', onclick: decide(r, 'reject', 'Отклонить пост', 'Причину увидит автор. Он сможет исправить пост и отправить его снова.', 'Отклонить', true) }, 'Отклонить')]
+          : r.status === 'published' ? h('button', { class: 'btn', onclick: decide(r, 'block', 'Снять пост', 'Пост пропадёт из ленты, автор увидит причину.', 'Снять', true) }, 'Снять с публикации')
+          : r.status === 'blocked' ? h('button', { class: 'btn', onclick: decide(r, 'unblock', 'Вернуть пост', 'Пост снова появится в ленте.', 'Вернуть', false) }, 'Вернуть в ленту') : null)))) : h('p', { class: 'muted' }, state.pst === 'pending' ? 'Постов на проверке нет' : 'Пусто'));
   } else if (state.sub === 'workplaces') {
     // Врач и медцентр уже согласились друг с другом; модератор проверяет достоверность (например, звонком в медцентр).
     const rows = await api('GET', '/workplaces');
@@ -2527,8 +2549,8 @@ async function pgPlatform(el) {
   el.append(...maintCard(s, reload));
   // Функции платформы: переключатель включён — функция работает, выключен — функция временно отключена для всех.
   // Сохраняется сразу при переключении (без кнопки «Сохранить»); при ошибке переключатель возвращается назад.
-  const FEATURE_RU = { 'marketplace.publish': 'Публикация в маркетплейсе', 'capsule.priority': 'Приоритет в бегущей строке капсул', booking: 'Запись на приём', stats: 'Статистика', 'profile.extended': 'Расширенный профиль' };
-  const feats = ['marketplace.publish', 'capsule.priority', 'booking', 'stats', 'profile.extended'];
+  const FEATURE_RU = { 'feed.publish': 'Посты врачей и медцентров в ленте', 'marketplace.publish': 'Публикация в маркетплейсе', 'capsule.priority': 'Приоритет в бегущей строке капсул', booking: 'Запись на приём', stats: 'Статистика', 'profile.extended': 'Расширенный профиль' };
+  const feats = ['marketplace.publish', 'feed.publish', 'capsule.priority', 'booking', 'stats', 'profile.extended'];
   let offNow = [...s.disabledFeatures];
   const inputs = feats.map((k) => {
     const inp = h('input', { type: 'checkbox', value: k, checked: !offNow.includes(k) });
@@ -2547,7 +2569,7 @@ async function pgPlatform(el) {
 
 // Названия действий журнала по-русски; неизвестные показываются кодом.
 const ACTION_RU = {
-  'market.approve': 'Товар одобрен', 'market.reject': 'Товар отклонён', 'market.block': 'Товар заблокирован', 'market.unblock': 'Блокировка товара снята',
+  'post.approve': 'Пост опубликован', 'post.reject': 'Пост отклонён', 'post.block': 'Пост снят', 'post.unblock': 'Пост возвращён в ленту', 'market.approve': 'Товар одобрен', 'market.reject': 'Товар отклонён', 'market.block': 'Товар заблокирован', 'market.unblock': 'Блокировка товара снята',
   'clinic.create': 'Создан медцентр', 'clinic.connect': 'Кабинет медцентра подключён', 'clinic.edit': 'Данные медцентра изменены', 'clinic.status': 'Статус медцентра изменён', 'clinic.owner': 'Назначен владелец медцентра', 'clinic.key': 'Выдан ключ сотруднику медцентра', 'clinic.key_revoke': 'Ключ сотрудника медцентра отозван', 'clinic.reset': 'Вход сотрудника медцентра сброшен', 'clinic.device': 'Действие с устройством медцентра',
   'panel.login': 'Вход в панель', 'panel.stepup': 'Подтверждение ключом', 'app.login': 'Вход в приложение', 'app.register': 'Регистрация в приложении', 'key.added': 'Добавлен ключ доступа',
   'owner.init': 'Настройка владельца', 'recovery.start': 'Заявка на восстановление', 'recovery.complete': 'Восстановление: ключи заменены', 'recovery.cancel': 'Восстановление отменено', 'recovery.keys_replaced': 'Новые ключи после восстановления',
@@ -2746,7 +2768,7 @@ async function pgProfile(el) {
 
 
 // ---- Раздел 18: бейджи тарифов, мониторинг, журнал безопасности, справочники ----
-const PLAN_BADGE = { free: 'Бронза', light: 'Серебро', pro: 'Золото', premium: 'Платина' };
+const PLAN_BADGE = { free: 'Зелёная', light: 'Серебро', pro: 'Золото', premium: 'Платина' };
 const platformOff = (d) => d.platform?.enabled === false;
 const fmtBytes = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' ГБ' : n >= 1048576 ? Math.round(n / 1048576) + ' МБ' : Math.max(1, Math.round(n / 1024)) + ' КБ');
 const fmtUp = (s) => { const d = Math.floor(s / 86400), hh = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60); return d ? `${d} д ${hh} ч` : hh ? `${hh} ч ${m} мин` : `${m} мин`; };
@@ -2878,7 +2900,9 @@ async function pgFeed(el) {
   const card = (p) => {
     const media = (p.media || []).filter((m) => m.kind === 'image' || m.kind === 'video');
     const files = (p.media || []).filter((m) => m.kind !== 'image' && m.kind !== 'video');
-    const head = h('div', { class: 'fp-head' }, h('img', { class: 'fp-ava', src: hkAva, alt: 'HealKap' }),
+    const a = p.author;   // пост врача или медцентра; снять его можно в «Модерации», раздел «Посты»
+    const head = a ? h('div', { class: 'fp-head' }, a.avatar ? h('img', { class: 'fp-ava', src: a.avatar, alt: '' }) : null, h('div', {}, h('b', {}, a.name || ''), h('small', {}, a.role === 'clinic' ? 'Медцентр' : 'Врач')))
+      : h('div', { class: 'fp-head' }, h('img', { class: 'fp-ava', src: hkAva, alt: 'HealKap' }),
       h('div', {}, h('b', {}, 'HealKap ', h('span', { class: 'fp-tick', title: 'Официальный аккаунт' }, '✓')), h('small', {}, 'Официальный аккаунт')));
     const dots = h('div', { class: 'fp-dots' }, media.length > 1 ? media.map((_, i) => h('i', { class: i ? '' : 'on' })) : []);
     const slides = media.length ? h('div', { class: 'fp-slides' }, media.map((m) => m.kind === 'image'
@@ -2902,10 +2926,11 @@ async function pgFeed(el) {
       try { await navigator.clipboard.writeText(text); toast('Текст поста скопирован'); } catch { toast('Не удалось скопировать'); }
     } }, icon('share', 26));
     const art = h('article', { class: 'card fpost' });
-    const del = h('button', { class: 'fp-btn fp-del', 'aria-label': 'Удалить пост', onclick: async () => {
+    const del = h('button', { class: 'fp-btn fp-del', 'aria-label': a ? 'Снять с публикации' : 'Удалить пост', onclick: async () => {
+      if (a) { state.pst = 'published'; return go('moderation', 'posts'); }
       if (await deleteHkPost(p)) { art.remove(); if (!el.querySelector('.fpost')) el.append(empty()); }
     } }, icon('trash', 24));
-    const body = media.length ? (p.body ? h('p', { class: 'fp-cap' }, h('b', {}, 'HealKap '), p.body) : null) : h('div', { class: 'fp-text' }, p.body || '');
+    const body = media.length ? (p.body ? h('p', { class: 'fp-cap' }, h('b', {}, (a ? a.name || '' : 'HealKap') + ' '), p.body) : null) : h('div', { class: 'fp-text' }, p.body || '');
     art.append(...[
       h('div', { class: 'fp-media' + (media.length ? '' : ' txt') }, slides || body, head), media.length ? dots : null,
       h('div', { class: 'fp-bar' }, like, com, share, h('span', { class: 'fp-sp' }), del),

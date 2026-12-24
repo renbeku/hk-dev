@@ -6,7 +6,7 @@ import { HttpError } from './lib.js';
 export const CLINIC_COOKIE = 'hk_clinic', DEVICE_COOKIE = 'hk_clinic_dev';
 // Статусы медцентра, при которых сотрудники могут работать.
 export const OPEN_STATUS = ['created', 'pending', 'review', 'active'];
-export const CLINIC_PERMISSIONS = ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'orders', 'audit.view'];
+export const CLINIC_PERMISSIONS = ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'posts', 'orders', 'audit.view'];
 export const ADMIN_DEFAULT = ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices'];
 export const permsOf = (m) => (m.role === 'owner' ? [...CLINIC_PERMISSIONS] : m.permissions.filter((p) => CLINIC_PERMISSIONS.includes(p)));
 
@@ -34,6 +34,9 @@ const ROUTES = new Map(Object.entries({
 
   'GET /app/market/my': ['orders'], 'GET /app/sales': ['orders'],
   'POST /app/market/products/:id/hide': ['orders', 'product.hide'], 'POST /app/sales/:id/status': ['orders', 'order.status'],
+
+  'GET /app/posts/my': ['posts'], 'GET /app/posts/photo/:id': ['posts'], 'POST /app/posts/photos': ['posts'], 'GET /app/hk/media/:id': [null],
+  'POST /app/posts': ['posts', 'post.create'], 'PUT /app/posts/:id': ['posts', 'post.edit'], 'POST /app/posts/:id/delete': ['posts', 'post.delete'],
 
   // Переписка. Текст и вложения в журнал не попадают.
   'GET /app/chats': ['chats'], 'POST /app/chats': ['chats'], 'POST /app/chats/delivered': ['chats'], 'GET /app/users/by-nick': ['chats'],

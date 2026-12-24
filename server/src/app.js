@@ -37,6 +37,7 @@ import profileChanges from './routes/profile-changes.js';
 import notifications, { panelPushTick } from './routes/notifications.js';
 import { opsAlertsTick, opsAuditTick, heartbeat, bootReport } from './ops-push.js';
 import market from './routes/market.js';
+import posts from './routes/posts.js';
 import reviews from './routes/reviews.js';
 import workplaces from './routes/workplaces.js';
 import clinicRoutes from './routes/clinic.js';
@@ -156,6 +157,7 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   await app.register(profileChanges, { prefix: '/api' });
   await app.register(notifications, { prefix: '/api' });
   await app.register(market, { prefix: '/api' });
+  await app.register(posts, { prefix: '/api' });
   await app.register(reviews, { prefix: '/api' });
   await app.register(workplaces, { prefix: '/api' });
   await app.register(clinicRoutes, { prefix: '/api/app/clinic' });
