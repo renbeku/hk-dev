@@ -270,7 +270,7 @@
   window.openViewer = openViewer;
   async function openDoc(d) {
     if (d.locked) { toast('Документ зашифрован. Восстановите ключ шифрования в настройках переписки'); return; }
-    if (d.lazy) { try { await window.myDocURL(d); } catch (_) { toast('Не удалось открыть документ'); return; } }
+    if (d.lazy || (d.enc && !d.url)) { try { await window.myDocURL(d); } catch (_) { toast('Не удалось открыть документ'); return; } }
     if (d.src) openViewer({ src: d.src, cap: `${d.name} · ${d.date}` });
     else if (d.url) { const a = document.createElement('a'); a.href = d.url; a.download = d.name; a.click(); }
     else toast('Предпросмотр этого файла недоступен');
@@ -460,11 +460,10 @@
         const c = document.createElement('canvas'); c.width = c.height = 512;
         const k = 512 / SZ, w = img.naturalWidth * base * sc * k, h = img.naturalHeight * base * sc * k;
         c.getContext('2d').drawImage(img, 256 + ox * k - w / 2, 256 + oy * k - h / 2, w, h);
-        draftPhoto = c.toDataURL('image/jpeg', .88);
         // Новое фото видно всем только после проверки модератором (у всех аккаунтов).
-        const photo = draftPhoto; draftPhoto = PATIENT.photo;
+        draftPhoto = PATIENT.photo;
         hideOv(); if (window.show) show('personal');
-        if (window.hkUploadAvatar) window.hkUploadAvatar(photo).then(r => { toast(r === 'pending' ? 'Фото отправлено на проверку модератору' : 'Не удалось отправить фото. Проверьте интернет'); loadChange(); });
+        if (window.hkUploadAvatar) new Promise(ok => c.toBlob(ok, 'image/jpeg', .88)).then(window.hkUploadAvatar).then(r => { toast(r === 'pending' ? 'Фото отправлено на проверку модератору' : 'Не удалось отправить фото. Проверьте интернет'); loadChange(); });
         else toast('Нет связи с сервером');
       };
     };
