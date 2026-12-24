@@ -364,6 +364,7 @@ export default async function (app) {
     await tx(db, async (q) => {
       await q.query('UPDATE clinics SET lock_minutes = $2, shared_login = $3, updated_at = now() WHERE user_id = $1', [id, b.lockMinutes, b.sharedLogin]);
       if (!b.sharedLogin) await q.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'app' AND revoked_at IS NULL`, [id]);
+      if (before.sharedLogin && !b.sharedLogin) await rotateDue(q, id, { app: true });   // на телефонах с общим входом остался ключ переписки
       await clinicAudit(q, { req, action: 'org.security', before: { lockMinutes: before.lockMinutes, sharedLogin: before.sharedLogin }, after: b });
     });
     return settings(id);
