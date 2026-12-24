@@ -202,3 +202,9 @@ test('заказ: по продавцам, снимок цены, способ �
   assert.equal((await D.get('/api/app/sales')).json.orders[0].items[0].title, 'Ирригатор Pro');
   assert.equal((await P.post('/api/app/orders', { items: [{ id: U.p1, qty: 1 }], ship: 'pickup' })).json.error, 'product_unavailable');
 });
+
+test('тариф Premium: у него есть лимит товаров, публикация доступна', async () => {
+  await db.query(`INSERT INTO subscriptions(user_id, plan_id, effective_at) VALUES($1,'premium', now())`, [U['Врач'].id]);
+  const m = (await U['Врач'].c.get('/api/app/market/my')).json;
+  assert.equal(m.can, true); assert.equal(m.limit, 500);
+});

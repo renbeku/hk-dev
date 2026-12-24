@@ -8,6 +8,7 @@
 import { audit, tx, HttpError, validateReason } from '../lib.js';
 import { requireConfirm } from '../guards.js';
 import { notify } from '../notify.js';
+import { localDay, localTime } from './schedule.js';
 import { AVATAR_URL } from './app-avatar.js';
 import { sniff } from './hk-messages.js';
 import { randomUUID } from 'node:crypto';
@@ -71,7 +72,8 @@ export default async function (app) {
      WHERE o.buyer_id = $1 AND o.status = 'done' AND u.status = 'active' AND o.updated_at > now() - interval '${DAYS} days'
        AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.order_id = o.id AND r.status <> 'rejected')
     ORDER BY at`;
-  const dueOut = (r) => ({ type: r.type, id: r.id, profileId: r.profile_id, name: r.name, avatar: r.avatar || null, clinic: r.role === 'clinic', at: r.at, what: r.what || '', no: r.no });
+  const dueOut = (r) => ({ type: r.type, id: r.id, profileId: r.profile_id, name: r.name, avatar: r.avatar || null, clinic: r.role === 'clinic', at: r.at,
+    ...(r.type === 'appointment' ? { day: localDay(r.at), t: localTime(r.at) } : {}), what: r.what || '', no: r.no });   // day и t — время врача
 
   // ---- Приложение ----
   app.get('/app/reviews/due', { preHandler: auth() }, async (req) => ({ items: (await db.query(dueSql, [req.auth.user.id])).rows.map(dueOut) }));
