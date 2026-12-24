@@ -22,7 +22,6 @@ export default async function (el, { me, can, alive }) {
     const { clinic } = await get('/app/clinic/me'); me.clinic = clinic;
     if (alive()) $('#plan', el).textContent = PLAN[clinic.plan] || clinic.plan;
   }
-  const planSoon = () => plan().catch(() => {});
 
   async function key() {
     const st = await ready();
@@ -68,5 +67,5 @@ export default async function (el, { me, can, alive }) {
   if (!m) $('#ses', el).onclick = (e) => { const b = e.target.closest('[data-end]'); if (b) confirmDialog(tr('Завершить сеанс?'), tr('На том устройстве нужно будет войти снова.'), tr('Завершить'), async () => { await post(`/app/me/sessions/${b.dataset.end}/revoke`); toast(tr('Сеанс завершён')); await sessions(); }); };
   $('[data-out]', el).onclick = askLogout;
   if (m) $('[data-pin]', el).onclick = pinDialog;
-  await Promise.all([(!m || owner) && subscriptionCard($('#sub', el), alive, planSoon), planSoon(), can('chats') && key(), m ? owner && security() : sessions()]);
+  await Promise.all([(!m || owner) && subscriptionCard($('#sub', el), alive, plan), plan().catch(() => {}), can('chats') && key(), m ? owner && security() : sessions()]);
 }

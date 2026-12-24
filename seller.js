@@ -31,11 +31,12 @@
   /* ================= Мои товары ================= */
   let MY = null, seq = 0;
   async function loadMy() {
-    if (!isPro()) return;
+    if (!isPro()) return retry.good();
     const my = ++seq;   // ответ, запрошенный до смены подписки, не должен вернуть прежние права
-    try { const r = await api('GET', '/app/market/my'); if (my !== seq) return; MY = r; } catch (e) { if (my !== seq) return; $('mpBody').innerHTML = `<div class="empty glass"><b>Не удалось загрузить товары</b><small>${errText(e)}</small></div>`; return; }
+    try { const r = await api('GET', '/app/market/my'); if (my !== seq) return; MY = r; retry.good(); } catch (e) { if (my !== seq) return; if (e.status !== 403) retry.bad(); $('mpBody').innerHTML = `<div class="empty glass"><b>Не удалось загрузить товары</b><small>${errText(e)}</small></div>`; return; }
     renderMy(); count();
   }
+  const retry = window.hkRetry(loadMy);
   const ST = p => {
     if (!MY.can) return ['Не виден покупателям', 'off', 'Публикация недоступна на вашем тарифе. Товар сохранён и вернётся в витрину, когда она снова станет доступна.'];
     if (p.status === 'pending') return ['На проверке', 'wait', 'Модератор проверит товар. О решении придёт уведомление.'];

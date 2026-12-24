@@ -13,11 +13,24 @@ function features(f) {
     goods > 0 && tr`Товары в маркетплейсе: до ${goods}`, f['capsule.priority'] === true && tr('Приоритет в бегущей строке')].filter(Boolean).map((t, i) => (i ? t[0].toLowerCase() + t.slice(1) : t)).join(', ');
 }
 
-/** changed: подписка могла смениться, обновить её в остальных местах страницы. */
+/** changed: подписка могла смениться, обновить её в остальных местах страницы; при неудаче отклоняется, и попытка повторится. */
 export async function subscriptionCard(el, alive, changed) {
-  let s, months = 1;
-  const load = async () => { s = await get('/app/subscription'); if (alive()) show(); };
+  let s, months = 1, timer = 0, seq = 0, bad = false;
+  const load = async () => { const my = ++seq, r = await get('/app/subscription'); if (!alive() || my !== seq) return; s = r; bad = false; show(); };
+  // Обновление без ошибки на экране: после обрыва связи повторится само.
+  const reload = async () => { const my = seq + 1; try { await Promise.all([load(), changed()]); } catch { if (my === seq) { bad = true; wait(); } } };
+  /** Срок подписки известен: в этот момент карточка обновляется сама, пока «Настройки» открыты. */
+  function wait() {
+    clearTimeout(timer); if (!alive()) return;
+    const left = s.next ? new Date(s.next.at) - Date.now() : null;
+    if (bad || left !== null) timer = setTimeout(() => { if (alive()) reload(); }, bad || left <= 0 ? 15000 : Math.min(left + 1000, 864e5));
+  }
+  const online = () => { if (!alive()) return removeEventListener('online', online); if (bad) reload(); };
+  addEventListener('online', online);
+  // Сервер уже всё сделал: показываем это сразу, даже если следующая загрузка не пройдёт из-за связи.
+  const done = (plan, at) => { seq++; Object.assign(s, { plan, next: at && { plan: 'free', at }, trial: { ...s.trial, active: !!at, endsAt: at, can: false, reason: 'trial_used' } }); if (alive()) show(); reload(); };
   function show() {
+    wait();
     const t = s.trial, terms = [...new Set(s.plans.flatMap((p) => p.prices.map((x) => x.months)))].sort((a, b) => a - b);
     if (terms.length && !terms.includes(months)) months = terms[0];
     const state = t.active ? tr`Пробный период до ${day(t.endsAt)}` : s.plan === 'free' ? tr('Бесплатно, без ограничения срока') : s.next ? tr`Действует до ${day(s.next.at)}` : tr('Подписку назначил HealKap');
@@ -37,9 +50,9 @@ export async function subscriptionCard(el, alive, changed) {
     if (d.plan) {
       const name = PLAN[d.plan], on = s.trial.active;
       confirmDialog(on ? tr`Перейти на «${name}»?` : tr`Начать пробный период: «${name}»?`, on ? tr('Срок пробного периода не изменится.') : tr`Пробный период, дней: ${s.trial.days}. Даётся один раз, карта не нужна. Потом вернётся «Зелёная», данные сохранятся.`, on ? tr('Перейти') : tr('Начать'),
-        async () => { await post('/app/subscription/trial', { plan: d.plan }); toast(on ? tr('Подписка изменена') : tr('Пробный период начался')); await Promise.all([load(), changed()]); }, { danger: false });
+        async () => { const { endsAt } = await post('/app/subscription/trial', { plan: d.plan }); toast(on ? tr('Подписка изменена') : tr('Пробный период начался')); done(d.plan, endsAt); }, { danger: false });
     }
-    if ('end' in d) confirmDialog(tr('Завершить пробный период?'), tr('Вернётся «Зелёная». Начать пробный период ещё раз нельзя.'), tr('Завершить'), async () => { await post('/app/subscription/trial/end'); toast(tr('Пробный период завершён')); await Promise.all([load(), changed()]); });
+    if ('end' in d) confirmDialog(tr('Завершить пробный период?'), tr('Вернётся «Зелёная». Начать пробный период ещё раз нельзя.'), tr('Завершить'), async () => { await post('/app/subscription/trial/end'); toast(tr('Пробный период завершён')); done('free', null); });
   };
   await load();
 }

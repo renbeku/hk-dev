@@ -874,6 +874,14 @@ async function fetchMarket() {
 addEventListener('online', () => { if (!window.HK_MARKET_LOADED) loadMarket(); });
 window.hkLoadMarket = loadMarket;
 addEventListener('screen', e => { if (e.detail === 'market') loadMarket(); });
+/* Повтор загрузки после обрыва связи: сразу, когда телефон снова в сети, и сам через 5, 10, 20, 40, дальше 60 секунд.
+   На скрытом экране не повторяем, ждём возвращения. bad() после неудачи, good() после удачи или когда загрузка больше не нужна. */
+window.hkRetry = run => {
+  let t = 0, n = 0, need = false;
+  const go = () => { if (need && document.visibilityState === 'visible') { clearTimeout(t); run(); } };
+  addEventListener('online', go); document.addEventListener('visibilitychange', go);
+  return { bad() { need = true; clearTimeout(t); t = setTimeout(go, Math.min(5000 * 2 ** n++, 60000)); }, good() { need = false; n = 0; clearTimeout(t); } };
+};
 // Сменилась своя подписка: значок у имени и свои товары в витрине.
 addEventListener('hk-plan', () => { loadDirectory(true); loadMarket(true); });
 renderPromo();

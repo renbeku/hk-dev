@@ -31,12 +31,13 @@
   async function load() {
     const uid = window.HK_UID, my = ++seq;
     if (MY && MY.uid !== uid) { MY = null; $('ptBody').innerHTML = ''; }
-    if (!isPro()) return access();
+    if (!isPro()) { retry.good(); return access(); }
     access(); loadedAt = Date.now();
     try { const r = await api('GET', '/app/posts/my'); if (my !== seq || window.HK_UID !== uid) return; MY = Object.assign(r, { uid }); access(); }
-    catch (e) { if (my !== seq) return; if (!MY) $('ptBody').innerHTML = `<div class="empty glass"><b>Не удалось загрузить посты</b><small>${errText(e)}</small></div>`; return; }
-    render(); $('cntPosts').textContent = MY.items.length || (MY.can ? 'Написать' : '');
+    catch (e) { if (my !== seq) return; if (e.status !== 403) retry.bad(); if (!MY) $('ptBody').innerHTML = `<div class="empty glass"><b>Не удалось загрузить посты</b><small>${errText(e)}</small></div>`; return; }
+    retry.good(); render(); $('cntPosts').textContent = MY.items.length || (MY.can ? 'Написать' : '');
   }
+  const retry = window.hkRetry(load);
   const src = (p, i) => (p.media.length ? '/api/app/hk/media/' + p.media[i] : '/api/app/posts/photo/' + p.photos[i]);
   const pics = p => p.media.length || p.photos.length;
   function render() {

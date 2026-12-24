@@ -10,7 +10,7 @@
   const TERM = { 1: '1 месяц', 3: '3 месяца', 6: '6 месяцев', 12: '1 год' };
   const WHY = { trial_used: 'Пробный период уже использован', has_plan: 'Подписку назначил HealKap', account_inactive: 'Сначала HealKap проверит ваш аккаунт' };
   const day = d => new Date(d).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
-  let S = null, months = 1, arm = '', busy = false, seq = 0, timer = 0;
+  let S = null, months = 1, arm = '', busy = false, seq = 0, timer = 0, missed = false;   // missed: была неудача, остальным местам тоже могло не хватить связи
 
   const api = async (method, url, data) => {
     const r = await fetch('/api/app/subscription' + url, { method, credentials: 'same-origin', headers: { 'x-hk-csrf': '1', ...(data ? { 'content-type': 'application/json' } : {}) }, body: data ? JSON.stringify(data) : undefined });
@@ -21,23 +21,24 @@
   const errText = e => WHY[e.code] || (e.code === 'trial_off' ? 'Пробный период сейчас недоступен' : 'Нет связи с сервером');
 
   async function load() {
-    if (!isPro()) { seq++; clearTimeout(timer); return; }
+    if (!isPro()) { seq++; clearTimeout(timer); retry.good(); return; }
     const uid = window.HK_UID, my = ++seq;
     if (S && S.uid !== uid) { S = null; $('sbBody').innerHTML = ''; $('cntSub').textContent = ''; }
-    try { const r = await api('GET', ''); if (my !== seq || window.HK_UID !== uid) return; const was = S; S = Object.assign(r, { uid }); if (was && was.plan !== S.plan) changed(); }
-    catch (e) { if (my !== seq) return; wait(60000); if (!S) $('sbBody').innerHTML = `<div class="empty glass"><b>Не удалось загрузить подписку</b><small>${errText(e)}</small></div>`; return; }
-    render(); $('cntSub').textContent = NAME[S.plan] || ''; wait();
+    try { const r = await api('GET', ''); if (my !== seq || window.HK_UID !== uid) return; const was = S; S = Object.assign(r, { uid }); if (was && (was.plan !== S.plan || missed)) changed(); missed = false; }
+    catch (e) { if (my !== seq) return; missed = true; if (e.code !== 'not_pro') retry.bad(); if (S) render(); else $('sbBody').innerHTML = `<div class="empty glass"><b>Не удалось загрузить подписку</b><small>${errText(e)}</small></div>`; return; }
+    retry.good(); render(); wait();
   }
+  const retry = window.hkRetry(load);
   // От подписки зависят посты, товары и значок у имени: они обновляются сразу по этому событию (posts.js, seller.js, app.js).
   const changed = () => dispatchEvent(new Event('hk-plan'));
   /** Подписка сменится в известный момент (конец пробного периода, отложенная запись): перечитываем её тогда же. */
-  function wait(ms) {
+  function wait() {
     clearTimeout(timer);
     const at = S && [S.trial.endsAt, S.next && S.next.at].filter(Boolean).map(x => new Date(x).getTime()).sort((a, b) => a - b)[0];
     if (!at) return;
     // Часы телефона могут спешить: если срок по ним вышел, а сервер ещё не сменил подписку, повторяем раз в 15 секунд.
     const left = at - Date.now();
-    timer = setTimeout(load, ms || (left > 0 ? Math.min(left + 1000, 864e5) : 15000));
+    timer = setTimeout(load, left > 0 ? Math.min(left + 1000, 864e5) : 15000);
   }
 
   function feats(f) {
@@ -55,6 +56,7 @@
     return t.can ? `<button class="appt-btn glass blue" data-sb="${p.id}">${on ? 'Точно начать?' : 'Попробовать бесплатно'}</button>` : '';
   }
   function render() {
+    $('cntSub').textContent = NAME[S.plan] || '';
     const t = S.trial, terms = [...new Set(S.plans.flatMap(p => p.prices.map(x => x.months)))].sort((a, b) => a - b);
     if (terms.length && !terms.includes(months)) months = terms[0];
     const state = t.active ? `Пробный период до ${day(t.endsAt)}` : S.plan === 'free' ? 'Бесплатно, без ограничения срока' : S.next ? `Действует до ${day(S.next.at)}` : 'Подписку назначил HealKap';
@@ -83,9 +85,12 @@
     busy = true; b.disabled = true;
     try {
       const was = S.trial.active;
-      await (k === 'end' ? api('POST', '/trial/end') : api('POST', '/trial', { plan: k }));
+      const r = await (k === 'end' ? api('POST', '/trial/end') : api('POST', '/trial', { plan: k }));
       try { window.hkHaptic && window.hkHaptic('ok'); } catch (_) {}
-      S.plan = k === 'end' ? 'free' : k; seq++; changed();
+      // Сервер уже всё сделал: показываем это сразу, даже если следующая загрузка не пройдёт из-за связи.
+      const at = k === 'end' ? null : r.endsAt; seq++;
+      Object.assign(S, { plan: at ? k : 'free', next: at && { plan: 'free', at }, trial: { ...S.trial, active: !!at, endsAt: at, can: false, reason: 'trial_used' } });
+      arm = ''; render(); wait(); changed();
       say(k === 'end' ? 'Пробный период завершён' : was ? 'Подписка изменена' : 'Пробный период начался');
     } catch (err) { say(errText(err)); }
     busy = false; arm = ''; await load();
