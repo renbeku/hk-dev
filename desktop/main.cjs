@@ -70,7 +70,7 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1360, height: 860, minWidth: 980, minHeight: 640, backgroundColor: LOOK[look].color, title: 'HealKap Медцентр', autoHideMenuBar: true, show: false,
     titleBarStyle: 'hidden', titleBarOverlay: overlay(false),
-    icon: path.join(SITE, 'assets/icons/icon-512.png'),
+    icon: path.join(SITE, 'assets/icons', process.platform === 'win32' ? 'clinic.ico' : 'clinic-512.png'),
     webPreferences: { partition: 'persist:healkap', preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, devTools: !app.isPackaged },
   });
   // Окно показываем, когда страница уже в своей теме. Если она не ответила, всё равно показываем.
