@@ -80,6 +80,7 @@ const TITLE = [
   ['Изменения товара одобрены', 'Product changes approved', 'Ապրանքի փոփոխությունները հաստատված են'],
   ['Изменения товара отклонены', 'Product changes declined', 'Ապրանքի փոփոխությունները մերժված են'],
   ['Товар снят модератором', 'Product removed by a moderator', 'Մոդերատորը հանել է ապրանքը'],
+  ['Цены ваших товаров переведены в другую валюту', 'The prices of your products were converted to another currency', 'Ձեր ապրանքների գները փոխարկվել են այլ արժույթի'],
   ['Товар снова в продаже', 'Product is back on sale', 'Ապրանքը կրկին վաճառքում է'],
 ];
 

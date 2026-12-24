@@ -238,7 +238,10 @@ $id('feed').innerHTML = '<div class="empty glass" id="feedEmpty"><b>Пока н�
 
 const DESC = '';
 const ORG_DESC = '';
-const rub = (n, cur) => n.toLocaleString('ru-RU').replace(/\u00a0|\u202f/g, ' ') + ' ' + (cur || '₽');
+const CUR = { RUB: '₽', USD: '$', EUR: '€', AMD: '֏' };   // код валюты маркетплейса → знак; у услуг медцентра знак приходит готовым
+const rub = (n, cur) => (n = Math.round(n * 100) / 100).toLocaleString('ru-RU', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2 }).replace(/\u00a0|\u202f/g, ' ') + ' ' + (CUR[cur] || cur || '₽');
+/* суммы в разных валютах не складываются: «32 100 ₽ + 14,99 $» */
+const rubAll = by => Object.keys(by).filter(c => by[c]).map(c => rub(by[c], c)).join(' + ') || rub(0, Object.keys(by)[0]);
 
 const UNI = { 'Ереван': 'Ереванский государственный медицинский университет им. М. Гераци', 'Москва': 'Первый МГМУ им. И. М. Сеченова',
   'Санкт-Петербург': 'ПСПбГМУ им. акад. И. П. Павлова', 'Рига': 'Рижский университет им. П. Страдыня' };
@@ -684,7 +687,7 @@ function renderPromo() {
   $id('marketStories').innerHTML = list.map(p => `
   <button class="story glass promo" data-promo="${p.id}">
     <span class="s-ava"><img src="${pImg(p)}" alt=""></span>
-    <span><b>${pEsc(p.title.length > 26 ? p.title.slice(0, 25).trim() + '…' : p.title)}</b><small>${sellerOf(p).short}<br><em>${rub(p.price)}</em>${p.oldPrice ? ` <s>${rub(p.oldPrice)}</s>` : ''}</small></span>
+    <span><b>${pEsc(p.title.length > 26 ? p.title.slice(0, 25).trim() + '…' : p.title)}</b><small>${sellerOf(p).short}<br><em>${rub(p.price, p.currency)}</em>${p.oldPrice ? ` <s>${rub(p.oldPrice, p.currency)}</s>` : ''}</small></span>
   </button>`).join('');
 }
 // Категории маркетплейса приходят с сервера (те же, что в форме товара).
@@ -747,7 +750,7 @@ const SAVED = (() => {
         if (pending() && !(r && [401, 403].includes(r.status))) { wait = Math.min(300000, (wait || 5000) * 2); timer = setTimeout(() => { if (!document.hidden) sync(); }, wait); }
         return;
       }
-      const was = snap(); wait = 0; at = Date.now(); prices = Object.fromEntries(j.cart.map(x => [x.id, x.price]));
+      const was = snap(); wait = 0; at = Date.now(); prices = Object.fromEntries(j.cart.map(x => [x.id, { price: x.price, currency: x.currency }]));
       fill(j.cart.map(x => [x.id, x.qty]), j.fav); write(); paint(was);
     }
   }
@@ -755,11 +758,11 @@ const SAVED = (() => {
   function sync(force) { const p = (busy || Promise.resolve()).then(() => send(force)).finally(() => { if (busy === p) busy = null; }); return busy = p; }
   /* вызывается после каждого изменения CART и FAVP: сравнивает с прошлым состоянием и ставит разницу в очередь */
   function save() {
-    let n = 0; const mark = (id, t) => { if (ID.test(id)) { const x = { ...todo[id], ...t }; if (!x.qty) delete x.price; todo[id] = x; n++; } };
+    let n = 0; const mark = (id, t) => { if (ID.test(id)) { const x = { ...todo[id], ...t }; if (!x.qty) { delete x.price; delete x.currency; } todo[id] = x; n++; } };
     for (const id of new Set([...CART.keys(), ...cart0.keys()])) if (CART.get(id) !== cart0.get(id)) {
       const qty = CART.get(id) || 0, p = qty && pById(id);   // вместе с количеством идёт цена, которую человек видел
-      if (p) prices[id] = p.price;
-      mark(id, p ? { qty, price: p.price } : { qty });
+      if (p) prices[id] = { price: p.price, currency: p.currency };
+      mark(id, p ? { qty, ...prices[id] } : { qty });
     }
     for (const id of new Set([...FAVP, ...fav0])) if (FAVP.has(id) !== fav0.has(id)) mark(id, { fav: FAVP.has(id) });
     if (!n) return;
@@ -805,7 +808,7 @@ const SAVED = (() => {
   addEventListener('screen', e => { if (e.detail === 'market') sync(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden ? pending() : pending() || current === 'market') sync(); });
   addEventListener('storage', e => { if (e.key === KEY && uid) { const was = snap(); load(uid); paint(was); } });   // приложение открыто в двух вкладках
-  return { save, sync, out, was: id => prices[id], saw: list => list.forEach(([id, n]) => { prices[id] = n; }) };
+  return { save, sync, out, was: id => prices[id] && (prices[id].price ? prices[id] : { price: prices[id], currency: 'RUB' }), saw: list => list.forEach(([id, n]) => { prices[id] = n; }) };
 })();
 window.hkMarketOut = SAVED.out;
 function cartSync() {
@@ -836,7 +839,7 @@ function renderMarket() {
         ${p.oldPrice ? `<span class="p-sale">−${Math.round((1 - p.price / p.oldPrice) * 100)}%</span>` : p.kind === 'checkup' ? '<span class="p-sale p-kind">Чекап</span>' : ''}
       </div>
       <div class="p-body">
-        <div class="p-price"><b>${rub(p.price)}</b>${p.oldPrice ? `<s>${rub(p.oldPrice)}</s>` : ''}</div>
+        <div class="p-price"><b>${rub(p.price, p.currency)}</b>${p.oldPrice ? `<s>${rub(p.oldPrice, p.currency)}</s>` : ''}</div>
         <p class="p-title">${pEsc(p.title)}</p>
         <div class="p-foot">
           <button class="p-fav${FAVP.has(p.id) ? ' on' : ''}" data-pfav="${p.id}" aria-label="В избранное">${icon('heart')}</button>

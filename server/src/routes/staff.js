@@ -4,10 +4,15 @@
 // Чаты: общий чат команды и чат супер админа с главными админами.
 import { audit, tx, HttpError, validateReason } from '../lib.js';
 import { manageable } from './admins.js';
+import { CURRENCIES, platformCurrency } from '../currency.js';
 
 const MONTH = '^\\d{4}-(0[1-9]|1[0-2])$';
 const money = { type: 'integer', minimum: 1, maximum: 100000000000 };
 const idParams = { params: { type: 'object', properties: { id: { type: 'string', format: 'uuid' } } } };
+const cur = { enum: CURRENCIES };
+const byCur = (first) => (a, b) => (b.currency === first) - (a.currency === first) || a.currency.localeCompare(b.currency);   // валюта платформы первой
+/** Сумма в минимальных единицах подходит валюте: у рубля и доллара есть сотые, у драма только целые. */
+const fits = (minor, c) => { if (c === 'AMD' && minor % 100) throw new HttpError(400, 'bad_amount'); };
 const monthStart = (m) => (m ? m + '-01' : new Date().toISOString().slice(0, 7) + '-01');
 
 export default async function (app) {
@@ -23,44 +28,52 @@ export default async function (app) {
   // Сводка за месяц: оклад, премии, штрафы, выплаты за месяц и общий остаток к выплате.
   app.get('/pay', { preHandler: staff(), schema: { querystring: { type: 'object', properties: { month: { type: 'string', pattern: MONTH } } } } }, async (req) => {
     const p = monthStart(req.query.month);
+    // Суммы считаются отдельно по каждой валюте и между собой не складываются.
     const rows = (await db.query(
-      `SELECT u.id, u.display_name AS name, u.status, a.head, a.title, a.salary_minor,
+      `SELECT u.id, u.display_name AS name, u.status, a.head, a.title, a.salary_minor, a.salary_currency,
               (SELECT extract(epoch FROM updated_at)::bigint FROM admin_avatars av WHERE av.user_id = u.id) AS avatar_v,
-              ($2 OR (NOT a.head AND u.id <> $3)) AS can_manage,
-              coalesce(sum(l.amount_minor) FILTER (WHERE l.kind = 'salary' AND l.period = $1::date), 0)::bigint AS m_salary,
-              coalesce(sum(l.amount_minor) FILTER (WHERE l.kind = 'bonus' AND date_trunc('month', l.created_at) = $1::date), 0)::bigint AS m_bonus,
-              coalesce(-sum(l.amount_minor) FILTER (WHERE l.kind = 'fine' AND date_trunc('month', l.created_at) = $1::date), 0)::bigint AS m_fine,
-              coalesce(-sum(l.amount_minor) FILTER (WHERE l.kind = 'payout' AND date_trunc('month', l.created_at) = $1::date), 0)::bigint AS m_payout,
-              coalesce(sum(l.amount_minor), 0)::bigint AS balance
+              ($1 OR (NOT a.head AND u.id <> $2)) AS can_manage
          FROM users u JOIN admin_profiles a ON a.user_id = u.id
-         LEFT JOIN staff_ledger l ON l.user_id = u.id AND l.cancelled_at IS NULL
-        WHERE u.role = 'admin' AND a.deleted_at IS NULL AND u.status <> 'revoked'
-        GROUP BY u.id, a.user_id ORDER BY a.head DESC, u.display_name`, [p, isOwner(req), req.auth.user.id])).rows;
-    const num = (r) => ({ ...r, salary_minor: +r.salary_minor, m_salary: +r.m_salary, m_bonus: +r.m_bonus, m_fine: +r.m_fine, m_payout: +r.m_payout, balance: +r.balance });
-    const list = rows.map(num);
-    const sum = (k) => list.reduce((s, r) => s + r[k], 0);
-    return { month: p.slice(0, 7), staff: list, totals: { salary: sum('m_salary'), bonus: sum('m_bonus'), fine: sum('m_fine'), payout: sum('m_payout'), balance: sum('balance'), payroll: sum('salary_minor') } };
+        WHERE u.role = 'admin' AND a.deleted_at IS NULL AND u.status <> 'revoked' ORDER BY a.head DESC, u.display_name`, [isOwner(req), req.auth.user.id])).rows;
+    const sums = (await db.query(
+      `SELECT l.user_id, l.currency,
+              coalesce(sum(l.amount_minor) FILTER (WHERE l.kind = 'salary' AND l.period = $1::date), 0)::float8 AS salary,
+              coalesce(sum(l.amount_minor) FILTER (WHERE l.kind = 'bonus' AND date_trunc('month', l.created_at) = $1::date), 0)::float8 AS bonus,
+              coalesce(-sum(l.amount_minor) FILTER (WHERE l.kind = 'fine' AND date_trunc('month', l.created_at) = $1::date), 0)::float8 AS fine,
+              coalesce(-sum(l.amount_minor) FILTER (WHERE l.kind = 'payout' AND date_trunc('month', l.created_at) = $1::date), 0)::float8 AS payout,
+              sum(l.amount_minor)::float8 AS balance
+         FROM staff_ledger l WHERE l.cancelled_at IS NULL AND l.user_id = ANY($2) GROUP BY 1, 2`, [p, rows.map((r) => r.id)])).rows;
+    const currency = await platformCurrency(db), KEYS = ['salary', 'bonus', 'fine', 'payout', 'balance'];
+    const list = rows.map((r) => ({ ...r, salary_minor: +r.salary_minor,
+      money: sums.filter((x) => x.user_id === r.id && KEYS.some((k) => x[k])).map(({ user_id, ...x }) => x).sort(byCur(currency)) }));
+    const T = new Map(), t = (c) => T.get(c) || T.set(c, { currency: c, payroll: 0, ...Object.fromEntries(KEYS.map((k) => [k, 0])) }).get(c);
+    t(currency);
+    for (const r of list) { if (r.salary_minor) t(r.salary_currency).payroll += r.salary_minor; for (const m of r.money) for (const k of KEYS) t(m.currency)[k] += m[k]; }
+    return { month: p.slice(0, 7), currency, staff: list, totals: [...T.values()].sort(byCur(currency)) };
   });
 
   // Оклад в месяц.
-  app.put('/:id/salary', { preHandler: staff({ noCooldown: true }), schema: { ...idParams, body: { type: 'object', required: ['salaryMinor', 'reason'], additionalProperties: false, properties: { salaryMinor: { type: 'integer', minimum: 0, maximum: 100000000000 }, reason: { type: 'string' } } } } }, async (req) => {
+  app.put('/:id/salary', { preHandler: staff({ noCooldown: true }), schema: { ...idParams, body: { type: 'object', required: ['salaryMinor', 'reason'], additionalProperties: false, properties: { salaryMinor: { type: 'integer', minimum: 0, maximum: 100000000000 }, currency: cur, reason: { type: 'string' } } } } }, async (req) => {
     const reason = validateReason(req.body.reason);
     return tx(db, async (q) => {
-      const t = await manageable(q, req, req.params.id);
-      await q.query('UPDATE admin_profiles SET salary_minor = $2, updated_at = now() WHERE user_id = $1', [t.id, req.body.salaryMinor]);
-      await audit(q, { req, action: 'staff.salary', targetType: 'user', targetId: t.id, before: { salary: +t.salary_minor }, after: { salary: req.body.salaryMinor }, reason });
+      const t = await manageable(q, req, req.params.id), currency = await platformCurrency(q);   // новый оклад всегда в валюте платформы
+      if (req.body.currency && req.body.currency !== currency) throw new HttpError(409, 'currency_changed');
+      fits(req.body.salaryMinor, currency);
+      await q.query('UPDATE admin_profiles SET salary_minor = $2, salary_currency = $3, updated_at = now() WHERE user_id = $1', [t.id, req.body.salaryMinor, currency]);
+      await audit(q, { req, action: 'staff.salary', targetType: 'user', targetId: t.id, before: { salary: +t.salary_minor, currency: t.salary_currency }, after: { salary: req.body.salaryMinor, currency }, reason });
       return { ok: true };
     });
   });
 
   // Премия, штраф или выплата. Сумма всегда положительная, знак ставит сервер.
-  app.post('/:id/entry', { preHandler: staff({ noCooldown: true }), schema: { ...idParams, body: { type: 'object', required: ['kind', 'amountMinor', 'reason'], additionalProperties: false, properties: { kind: { type: 'string', enum: ['bonus', 'fine', 'payout'] }, amountMinor: money, reason: { type: 'string' } } } } }, async (req) => {
+  app.post('/:id/entry', { preHandler: staff({ noCooldown: true }), schema: { ...idParams, body: { type: 'object', required: ['kind', 'amountMinor', 'reason'], additionalProperties: false, properties: { kind: { type: 'string', enum: ['bonus', 'fine', 'payout'] }, amountMinor: money, currency: cur, reason: { type: 'string' } } } } }, async (req) => {
     const reason = validateReason(req.body.reason);
     return tx(db, async (q) => {
       const t = await manageable(q, req, req.params.id);
+      const currency = req.body.currency || await platformCurrency(q); fits(req.body.amountMinor, currency);
       const amount = req.body.kind === 'bonus' ? req.body.amountMinor : -req.body.amountMinor;
-      const e = (await q.query('INSERT INTO staff_ledger(user_id, kind, amount_minor, note, created_by) VALUES($1,$2,$3,$4,$5) RETURNING id', [t.id, req.body.kind, amount, reason.slice(0, 500), req.auth.user.id])).rows[0];
-      await audit(q, { req, action: 'staff.' + req.body.kind, targetType: 'user', targetId: t.id, after: { entry: e.id, amount }, reason });
+      const e = (await q.query('INSERT INTO staff_ledger(user_id, kind, amount_minor, note, created_by, currency) VALUES($1,$2,$3,$4,$5,$6) RETURNING id', [t.id, req.body.kind, amount, reason.slice(0, 500), req.auth.user.id, currency])).rows[0];
+      await audit(q, { req, action: 'staff.' + req.body.kind, targetType: 'user', targetId: t.id, after: { entry: e.id, amount, currency }, reason });
       return { id: e.id };
     });
   });
@@ -71,14 +84,15 @@ export default async function (app) {
     const p = monthStart(req.body.month);
     return tx(db, async (q) => {
       const r = await q.query(
-        `INSERT INTO staff_ledger(user_id, kind, amount_minor, period, note, created_by)
-         SELECT u.id, 'salary', a.salary_minor, $1::date, 'Оклад за ' || to_char($1::date, 'MM.YYYY'), $2
+        `INSERT INTO staff_ledger(user_id, kind, amount_minor, period, note, created_by, currency)
+         SELECT u.id, 'salary', a.salary_minor, $1::date, 'Оклад за ' || to_char($1::date, 'MM.YYYY'), $2, a.salary_currency
            FROM users u JOIN admin_profiles a ON a.user_id = u.id
           WHERE u.role = 'admin' AND u.status = 'active' AND a.deleted_at IS NULL AND a.salary_minor > 0
             AND ($3 OR (NOT a.head AND u.id <> $2))
             AND NOT EXISTS (SELECT 1 FROM staff_ledger l WHERE l.user_id = u.id AND l.kind = 'salary' AND l.period = $1::date AND l.cancelled_at IS NULL)
-         RETURNING user_id, amount_minor`, [p, req.auth.user.id, isOwner(req)]);
-      const total = r.rows.reduce((s, x) => s + +x.amount_minor, 0);
+         RETURNING user_id, amount_minor, currency`, [p, req.auth.user.id, isOwner(req)]);
+      const by = {}; for (const x of r.rows) by[x.currency] = (by[x.currency] || 0) + +x.amount_minor;
+      const total = Object.entries(by).map(([currency, amount]) => ({ currency, amount }));
       await audit(q, { req, action: 'staff.payroll', targetType: 'month', targetId: p.slice(0, 7), after: { people: r.rowCount, total }, reason });
       return { people: r.rowCount, total };
     });
@@ -90,7 +104,7 @@ export default async function (app) {
     return { id: t.id, name: t.display_name, entries: await entries(q, t.id) };
   }));
   const entries = async (q, uid) => (await q.query(
-    `SELECT l.id, l.kind, l.amount_minor::bigint AS amount, to_char(l.period, 'YYYY-MM') AS period, l.note, l.created_at, l.cancelled_at,
+    `SELECT l.id, l.kind, l.amount_minor::bigint AS amount, l.currency, to_char(l.period, 'YYYY-MM') AS period, l.note, l.created_at, l.cancelled_at,
             CASE WHEN b.role = 'superadmin' THEN 'Супер админ' ELSE b.display_name END AS by_name
        FROM staff_ledger l LEFT JOIN users b ON b.id = l.created_by WHERE l.user_id = $1 ORDER BY l.created_at DESC LIMIT 200`, [uid])).rows.map((e) => ({ ...e, amount: +e.amount }));
 
@@ -98,11 +112,11 @@ export default async function (app) {
   app.post('/entries/:eid/cancel', { preHandler: staff({ noCooldown: true }), schema: { params: { type: 'object', properties: { eid: { type: 'integer', minimum: 1 } } }, body: { type: 'object', required: ['reason'], additionalProperties: false, properties: { reason: { type: 'string' } } } } }, async (req) => {
     const reason = validateReason(req.body.reason);
     return tx(db, async (q) => {
-      const e = (await q.query('SELECT id, user_id, kind, amount_minor FROM staff_ledger WHERE id = $1 AND cancelled_at IS NULL FOR UPDATE', [req.params.eid])).rows[0];
+      const e = (await q.query('SELECT id, user_id, kind, amount_minor, currency FROM staff_ledger WHERE id = $1 AND cancelled_at IS NULL FOR UPDATE', [req.params.eid])).rows[0];
       if (!e) throw new HttpError(404, 'not_found');
       await manageable(q, req, e.user_id);
       await q.query('UPDATE staff_ledger SET cancelled_at = now(), cancelled_by = $2 WHERE id = $1', [e.id, req.auth.user.id]);
-      await audit(q, { req, action: 'staff.entry_cancel', targetType: 'user', targetId: e.user_id, before: { entry: e.id, kind: e.kind, amount: +e.amount_minor }, reason });
+      await audit(q, { req, action: 'staff.entry_cancel', targetType: 'user', targetId: e.user_id, before: { entry: e.id, kind: e.kind, amount: +e.amount_minor, currency: e.currency }, reason });
       return { ok: true };
     });
   });
@@ -110,9 +124,10 @@ export default async function (app) {
   // Моя зарплата: оклад, остаток к выплате и все начисления и удержания.
   app.get('/me', { preHandler: panel() }, async (req) => {
     adminOnly(req);
-    const a = (await db.query('SELECT title, salary_minor, head FROM admin_profiles WHERE user_id = $1', [req.auth.user.id])).rows[0] || {};
-    const bal = (await db.query('SELECT coalesce(sum(amount_minor), 0)::bigint AS b FROM staff_ledger WHERE user_id = $1 AND cancelled_at IS NULL', [req.auth.user.id])).rows[0].b;
-    return { title: a.title || '', head: !!a.head, salary_minor: +(a.salary_minor || 0), balance: +bal, entries: await entries(db, req.auth.user.id) };
+    const a = (await db.query('SELECT title, salary_minor, salary_currency, head FROM admin_profiles WHERE user_id = $1', [req.auth.user.id])).rows[0] || {};
+    const currency = await platformCurrency(db);
+    const bal = (await db.query('SELECT currency, sum(amount_minor)::float8 AS amount FROM staff_ledger WHERE user_id = $1 AND cancelled_at IS NULL GROUP BY 1 HAVING sum(amount_minor) <> 0', [req.auth.user.id])).rows.sort(byCur(currency));
+    return { title: a.title || '', head: !!a.head, salary_minor: +(a.salary_minor || 0), salary_currency: a.salary_currency || currency, balance: bal.length ? bal : [{ currency, amount: 0 }], entries: await entries(db, req.auth.user.id) };
   });
 
   // ================= Общий чат админов =================

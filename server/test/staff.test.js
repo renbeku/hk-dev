@@ -75,22 +75,23 @@ test('зарплаты и бухгалтерия: оклад, начислени
   assert.equal((await S.Mod.put(`/api/panel/staff/${ID.Mod}/salary`, { salaryMinor: 1, reason: 'Себе' })).status, 403);
   const month = new Date().toISOString().slice(0, 7);
   const pr = (await H.post('/api/panel/staff/payroll', { month, reason: 'Зарплата' })).json;
-  assert.equal(pr.people, 1, 'главный начисляет только подчинённым'); assert.equal(pr.total, 5000000);
+  assert.equal(pr.people, 1, 'главный начисляет только подчинённым'); assert.deepEqual(pr.total, [{ currency: 'USD', amount: 5000000 }]);
   assert.equal((await H.post('/api/panel/staff/payroll', { month, reason: 'Ещё раз' })).json.people, 0, 'повторно не начисляется');
   assert.equal((await S.owner.post('/api/panel/staff/payroll', { month, reason: 'Зарплата' })).json.people, 1, 'супер админ — главному');
   assert.equal((await H.post(`/api/panel/staff/${ID.Mod}/entry`, { kind: 'bonus', amountMinor: 1000000, reason: 'За скорость' })).status, 200);
   const fine = (await H.post(`/api/panel/staff/${ID.Mod}/entry`, { kind: 'fine', amountMinor: 500000, reason: 'Опоздание' })).json.id;
   assert.equal((await H.post(`/api/panel/staff/${ID.Mod}/entry`, { kind: 'payout', amountMinor: 2000000, reason: 'Аванс' })).status, 200);
   let me = (await S.Mod.get('/api/panel/staff/me')).json;
-  assert.equal(me.balance, 5000000 + 1000000 - 500000 - 2000000);
+  assert.deepEqual(me.balance, [{ currency: 'USD', amount: 5000000 + 1000000 - 500000 - 2000000 }]);
   assert.equal(me.entries.length, 4);
   // Отмена ошибочного штрафа.
   assert.equal((await H.post(`/api/panel/staff/entries/${fine}/cancel`, { reason: 'Ошибка' })).status, 200);
   me = (await S.Mod.get('/api/panel/staff/me')).json;
-  assert.equal(me.balance, 4000000);
+  assert.deepEqual(me.balance, [{ currency: 'USD', amount: 4000000 }]);
   const pay = (await H.get('/api/panel/staff/pay?month=' + month)).json;
   const m = pay.staff.find((x) => x.id === ID.Mod);
-  assert.equal(m.m_salary, 5000000); assert.equal(m.m_bonus, 1000000); assert.equal(m.m_fine, 0); assert.equal(m.m_payout, 2000000);
+  assert.deepEqual(m.money, [{ currency: 'USD', salary: 5000000, bonus: 1000000, fine: 0, payout: 2000000, balance: 4000000 }]);
+  assert.equal(pay.totals.length, 1); assert.equal(pay.totals[0].payroll, 14000000);
   assert.equal(pay.staff.find((x) => x.id === ID.Head).can_manage, false);
   assert.equal((await S.Mod.get('/api/panel/staff/pay')).status, 403);
   assert.equal((await S.owner.get('/api/panel/staff/me')).status, 403, 'у супер админа нет зарплаты');
