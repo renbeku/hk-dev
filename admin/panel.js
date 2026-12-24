@@ -838,6 +838,7 @@ const CL_ST = { created: ['Создан', 'gold'], pending: ['Ожидает п�
 const CL_ROLE = { owner: 'Владелец', admin: 'Администратор', custom: 'Свои права', healkap: 'HealKap' };
 const CL_DEV = { online: ['Онлайн', 'green'], locked: ['Экран закрыт', 'gold'], offline: ['Офлайн', ''], ended: ['Сеанс завершён', ''], pending: ['Ждёт подтверждения', 'gold'], blocked: ['Заблокировано', 'red'] };
 const CL_ACT = { login: 'Вход', logout: 'Выход', unlock: 'Подтверждение личности', 'key.wrong': 'Неверный ключ подключения', 'member.activate': 'Сотрудник подключился', 'member.create': 'Создан сотрудник', 'member.edit': 'Данные и права сотрудника изменены',
+  'member.pin': 'Задан код экрана', 'member.pin_off': 'Код экрана убран',
   'member.suspend': 'Доступ сотрудника приостановлен', 'member.restore': 'Доступ сотрудника возвращён', 'member.dismiss': 'Сотрудник уволен', 'member.backup': 'Новые резервные коды', 'device.add': 'Подключено устройство', 'device.request': 'Устройство просит подключение',
   'device.approve': 'Устройство подтверждено', 'device.end': 'Сеанс устройства завершён', 'device.block': 'Устройство заблокировано', 'device.unblock': 'Устройство разблокировано', 'device.remove': 'Устройство удалено', 'device.rename': 'Устройство переименовано', 'device.end_all': 'Завершены все сеансы',
   'role.create': 'Создан набор прав', 'role.edit': 'Набор прав изменён', 'role.delete': 'Набор прав удалён', 'org.security': 'Настройки безопасности изменены', 'access.denied': 'Отказ в доступе',
