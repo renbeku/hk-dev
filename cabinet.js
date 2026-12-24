@@ -705,10 +705,14 @@
       <textarea id="rvgText" maxlength="3000" rows="4" placeholder="Расскажите, что понравилось и что можно улучшить"></textarea>
       <small class="rvg-count" id="rvgCount">Минимум 10 символов</small>
       <button class="au-cta rvg-send" id="rvgSend" type="button" disabled>Отправить отзыв</button>
+      <button class="rvg-later" id="rvgLater" type="button">Позже</button>
       <p class="rvg-note">Оценка и отзыв обязательны. Перед публикацией отзыв проверит модератор.</p>
     </div>`;
   (document.getElementById('phone') || document.body).appendChild(gate);
   let rvQ = [], rvCur = null, rvStars = 0, rvBusy = false, rvLast = 0;
+  // «Позже»: окно само не появляется сутки. Отзыв можно оставить раньше кнопкой в «Моих записях» и «Моих заказах».
+  const LATER_KEY = 'hk_rv_later', LATER_MS = 864e5;
+  const rvLater = () => { try { return Date.now() - Number(localStorage.getItem(LATER_KEY) || 0) < LATER_MS; } catch { return false; } };
   const rvValid = () => rvStars > 0 && $('rvgText').value.trim().length >= 10;
   const rvSync = () => {
     gate.querySelectorAll('[data-rvs]').forEach(b => { const on = +b.dataset.rvs <= rvStars; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(+b.dataset.rvs === rvStars)); });
@@ -738,6 +742,7 @@
   }
   async function rvCheck(focusId) {
     if (!signedIn()) { rvQ = []; rvShow(); return; }
+    if (!focusId && rvLater()) return;
     try {
       const r = await fetch('/api/app/reviews/due', { credentials: 'same-origin' }); if (!r.ok) return;
       rvQ = (await r.json()).items || []; rvLast = Date.now();
@@ -749,6 +754,10 @@
   gate.addEventListener('click', e => {
     const s = e.target.closest('[data-rvs]'); if (!s) return;
     rvStars = +s.dataset.rvs; rvSync(); window.hkHaptic && window.hkHaptic('select');
+  });
+  $('rvgLater').addEventListener('click', () => {
+    try { localStorage.setItem(LATER_KEY, String(Date.now())); } catch { /* без хранилища окно закроется до следующей проверки */ }
+    rvQ = []; rvCur = null; rvShow();
   });
   $('rvgText').addEventListener('input', rvSync);
   $('rvgSend').addEventListener('click', async () => {

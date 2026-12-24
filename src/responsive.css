@@ -1390,7 +1390,7 @@ select.mf-in option{color:#000}
 .spec-add b{font-weight:600}
 .pi-row .spec-add select{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
 
-/* ===== обязательный отзыв: окно поверх приложения, без кнопки закрытия ===== */
+/* ===== просьба об отзыве: окно поверх приложения, «Позже» убирает его на сутки ===== */
 .rvg{position:absolute;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:calc(env(safe-area-inset-top) + 16PX) 16PX calc(env(safe-area-inset-bottom) + 16PX);
   background:rgba(0,0,0,.72);animation:rvgIn .25s ease}
 .rvg[hidden]{display:none}
@@ -2259,3 +2259,8 @@ html:not(#_o1):not(#_o2):not(#_o3):not(#_o4):not(#_o5):not(#_o6) :focus-visible{
 /* ===== «Мои товары»: карточка идёт столбцом (название, пояснение, кнопки). Класс mp-item есть и у строки услуги на «Моей странице»,
    там это ряд, поэтому у карточки товара раскладка задана отдельно. ===== */
 .review.mp-item{display:block;padding:16PX;border-bottom:0}
+
+/* ===== Окно отзыва: пустые звёзды тусклые, пока оценка не выбрана (общее правило иконок красило их в белый); «Позже» — обычная кнопка ===== */
+html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7):not(#_w8) .rvg-stars button:not(.on) svg:not(.ico-keep){color:rgba(255,255,255,.22)}
+.rvg-later{width:100%;min-height:44PX;padding:0 20PX;border:0;border-radius:999PX;background:none;color:#fff;font:inherit;font-size:16PX;font-weight:600;box-shadow:inset 0 0 0 1PX rgba(255,255,255,.22)}
+.rvg-later:active{transform:scale(.98)}
