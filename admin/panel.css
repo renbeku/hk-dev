@@ -1352,3 +1352,7 @@ html:not(#_n1):not(#_n2):not(#_n3):not(#_n4):not(#_n5):not(#_n6):not(#_n7):not(#
 .nt-dots > button { width:44px; }
 .nt-dots i { width:24px; height:24px; border-radius:50%; }
 .nt-dots .on i { box-shadow:0 0 0 2px rgb(28,28,30), 0 0 0 4px #fff; }
+
+/* ---------- Клавиатура открыта (panel.js): окно с полем ввода стоит над ней, кнопки видны ---------- */
+html.kb .modal { padding-top:var(--kb-top); padding-bottom:var(--kb-bot); }
+html.kb:not(#_m1):not(#_m2):not(#_m3):not(#_m4):not(#_m5):not(#_m6):not(#_m7):not(#_m8) .modal > div { max-height:min(calc(var(--kb-h) - 12px), calc(100dvh - env(safe-area-inset-top) - 24px)); padding-bottom:16px; }

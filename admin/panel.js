@@ -122,6 +122,17 @@ function modal(build) {
     m.__close = close; document.body.append(m);
   });
 }
+// Клавиатура телефона закрывает низ экрана: окно с полем ввода встаёт над ней вместе с кнопками (отступы --kb-top и --kb-bot в panel.css).
+if (window.visualViewport) {
+  const vv = window.visualViewport, root = document.documentElement;
+  const fit = () => {
+    const f = document.activeElement, kb = window.innerHeight - vv.height, on = kb > 100 && vv.scale < 1.05 && !!f && /^(INPUT|TEXTAREA)$/.test(f.tagName) && !!f.closest('.modal');
+    root.classList.toggle('kb', on);
+    if (!on) return;
+    root.style.setProperty('--kb-top', Math.max(0, vv.offsetTop) + 'px'); root.style.setProperty('--kb-bot', Math.max(0, kb - vv.offsetTop) + 'px'); root.style.setProperty('--kb-h', vv.height + 'px');
+  };
+  vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); document.addEventListener('focusin', fit);
+}
 const confirmModal = (title, text, okLabel = 'Да', danger = false) => (danger && hap('warning'), modal((close) => [h('h2', {}, title), h('p', {}, text), h('div', { class: 'row' }, h('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), onclick: () => close(true) }, okLabel), h('button', { class: 'btn', onclick: () => close(null) }, 'Отмена'))]).then((v) => { if (!v) throw new Error('Отменено'); return v; }));
 const askReason = (title, text, { danger = false, okLabel = 'Подтвердить', needConfirm = false } = {}) => (danger && hap('warning'), modal((close) => {
   const reason = h('textarea', { rows: 3, placeholder: 'Причина' });

@@ -72,9 +72,11 @@ input,textarea{-webkit-user-select:text;user-select:text}
 @media (max-width:599px){html.standalone .bottom-nav{bottom:max(4PX,calc(env(safe-area-inset-bottom) - 22PX))}html.standalone,html.standalone body{background:#000000}html.standalone .phone{position:fixed;inset:0;height:auto}}
 @media (max-width:599px){html.standalone,html.standalone body,html.standalone .stage{min-height:100lvh;height:100lvh}html.standalone .phone{top:0;bottom:auto;height:100lvh;min-height:100lvh}}
 @media (max-width:599px) and (display-mode:standalone){html,body,.stage{min-height:100lvh;height:100lvh}.phone{top:0;bottom:auto;height:100lvh;min-height:100lvh}}
-.phone.kb{top:var(--vvt,0px);bottom:auto;height:var(--vvh);min-height:0}
+/* клавиатура открыта (app.js): экран ровно до неё. Префикс нужен, чтобы правило было сильнее html.standalone .phone
+   (100lvh) выше: иначе в приложении с экрана «Домой» строка ввода остаётся под клавиатурой */
+html:not(#_k1) .phone.kb{top:var(--vvt,0px);bottom:auto;height:var(--vvh);min-height:0}
 .phone.kb .bottom-nav{transform:translateY(140PX);opacity:0;pointer-events:none}
-.phone.kb .composer{padding-bottom:12PX}
+.phone.kb .composer,.phone.kb .att-send{padding-bottom:12PX}
 .phone.kb,html:has(.phone.kb),html:has(.phone.kb) body{overflow:hidden}
 html.kbopen,body{overscroll-behavior:none}
 /* chat header: roomier like feed cards */
