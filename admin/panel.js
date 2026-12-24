@@ -10,6 +10,7 @@ const NAME_OK = /^[\p{L}][\p{L} .'\-]{0,78}[\p{L}.]$/u;   // как на сер�
 const ccSelect = (iso = 'AM') => h('select', { 'data-no-i18n': '' }, PH.LIST.map((r) => h('option', { value: r[0], selected: r[0] === iso }, PH.label(r[0]))));
 const ccPhone = (cc, input) => { input.placeholder = input.placeholder || PH.hint(cc.value); cc.addEventListener('change', () => { if (!input.dataset.mask) input.placeholder = PH.hint(cc.value); }); return cc; };
 const ERR = {
+  clinic_email_locked: 'Почту медцентра меняет супер админ или главный админ.',
   clinic_owner_locked: 'Владелец уже подключался. Его ключ, сброс входа и передачу прав делает только супер админ.', identity_required: 'Сначала проверьте личность владельца.', owner_contact_required: 'Укажите телефон или почту владельца.', clinic_status_page: 'Статус этого медцентра меняется в разделе «Медцентры».',
   bad_timezone: 'Часовой пояс не найден. Пример: Asia/Yerevan.', clinic_closed: 'Медцентр закрыт: сначала верните ему рабочий статус.', bad_state: 'Состояние уже изменилось. Откройте заново.',
   too_large: 'Файл больше 500 МБ.', too_many: 'Достигнут предел: не больше 100 файлов в заметке и 2000 заметок.', file_key_missing: 'На сервере не задан ключ шифрования файлов (HK_FILE_KEY).', upload_failed: 'Загрузка прервалась. Попробуйте ещё раз.', empty: 'Файл пустой.',
@@ -1022,7 +1023,7 @@ async function editAccountData(a) {
     h('button', { class: 'btn sm', type: 'button', onclick: () => file.click() }, d.photo ? 'Заменить фото' : 'Добавить фото'));
   const nodes = [h('p', { class: 'muted' }, `${ROLE_RU[d.role]}. Изменения применяются сразу, без модерации. Фото можно заменить, удалить нельзя. Если оставить почту пустой, она не изменится. Ник меняет только сам владелец аккаунта.`), photoRow,
     field(d.role === 'clinic' ? 'Название' : 'ФИО', name), d.role !== 'clinic' ? field('Дата рождения', birth) : null, d.role === 'patient' ? field('Пол', sex) : null,
-    field('Город', city), field('Почта', email)].filter(Boolean);
+    field('Город', city), d.role === 'clinic' && !staffOk(state.me) ? h('p', { class: 'muted' }, ERR.clinic_email_locked) : field('Почта', email)].filter(Boolean);
   const v = await formModal('Изменить данные', nodes, 'Далее', () => {
     const b = {};
     if (name.value.trim() && name.value.trim() !== d.name) { if (name.value.trim().length < 2) throw new Error('Имя слишком короткое'); b.name = name.value.trim(); }

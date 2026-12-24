@@ -54,9 +54,9 @@
   T.push.apply(T, L === 'en' ? ["Review", "Approve deletion", "Reject request", "Received", "Due by"]
     : ["Ստուգել", "Հաստատել ջնջումը", "Մերժել հայտը", "Ստացվել է", "Ժամկետը՝ մինչև"]);
   // Доступ владельца медцентра.
-  K.push("Владелец уже подключался. Его ключ, сброс входа и передачу прав делает только супер админ.", "Доступ владельца меняет только супер админ");
-  T.push.apply(T, L === 'en' ? ["The owner has already connected. Only the super admin issues their key, resets their sign in and transfers ownership.", "Only the super admin changes the owner’s access"]
-    : ["Սեփականատերն արդեն միացել է։ Նրա բանալին, մուտքի զրոյացումը և իրավունքների փոխանցումը կատարում է միայն սուպեր ադմինը։", "Սեփականատիրոջ մուտքը փոխում է միայն սուպեր ադմինը"]);
+  K.push("Владелец уже подключался. Его ключ, сброс входа и передачу прав делает только супер админ.", "Доступ владельца меняет только супер админ", "Почту медцентра меняет супер админ или главный админ.");
+  T.push.apply(T, L === 'en' ? ["The owner has already connected. Only the super admin issues their key, resets their sign in and transfers ownership.", "Only the super admin changes the owner’s access", "A medical center’s email is changed by the super admin or the head admin."]
+    : ["Սեփականատերն արդեն միացել է։ Նրա բանալին, մուտքի զրոյացումը և իրավունքների փոխանցումը կատարում է միայն սուպեր ադմինը։", "Սեփականատիրոջ մուտքը փոխում է միայն սուպեր ադմինը", "Կենտրոնի էլ. փոստը փոխում է սուպեր ադմինը կամ գլխավոր ադմինը։"]);
   // «Мониторинг»: почта.
   K.push("Отправка писем", "Подключена", "Не подключена", "Отправитель", "Письма о безопасности, записях, отзывах и важные сообщения HealKap начнут уходить, когда на сервере будет указан почтовый ящик.", "Письмо отправлено", "Почта не подключена на сервере (HK_SMTP_URL).", "Письмо не отправилось: проверьте адрес ящика, пароль приложения и HK_MAIL_FROM.");
   T.push.apply(T, L === 'en' ? ["Sending email", "Connected", "Not connected", "Sender", "Emails about security, appointments, reviews and important HealKap messages will start going out once a mailbox is set on the server.", "Email sent", "Email is not connected on the server (HK_SMTP_URL).", "The email was not sent: check the mailbox address, the app password and HK_MAIL_FROM."]
