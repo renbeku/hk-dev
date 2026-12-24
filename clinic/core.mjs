@@ -1,5 +1,5 @@
 // Общее для всех разделов: разметка без подстановки чужого кода, запросы к серверу, окна, тексты ошибок, даты.
-import { LOCALE, dateText, parts, tr } from './i18n.mjs';
+import { LOCALE, dateText, parts, tr, word } from './i18n.mjs';
 class Raw { constructor(s) { this.s = s; } }
 export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const put = (v) => (v instanceof Raw ? v.s : Array.isArray(v) ? v.map(put).join('') : v == null || v === false ? '' : esc(v));
@@ -39,6 +39,8 @@ export async function api(method, url, body) {
   throw fail(data.error || 'http_' + r.status, r.status, data);
 }
 export const get = (u) => api('GET', u);
+/** Филиалы для списков и подписей. Для правки названия берите исходные через get. */
+export const getBranches = async () => (await get('/app/clinic/branches')).map((b) => ({ ...b, name: word(b.name) }));
 export const post = (u, b = {}) => api('POST', u, b);
 export const putJson = (u, b) => api('PUT', u, b);
 
@@ -130,7 +132,9 @@ export const tzText = (tz) => { try { return new Intl.DateTimeFormat('en', { tim
 export const localDay = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(d));
 export const clock = (d) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: TZ }).format(new Date(d));
 export const when = (d) => (localDay(d) === localDay() ? tr('сегодня, ') : dayShort(localDay(d)) + ', ') + clock(d);
-export const money = (n) => Number(n || 0).toLocaleString(LOCALE).replace(/[\u00a0\u202f]/g, ' ') + ' ₽';
+const CUR = { RUB: '₽', USD: '$', EUR: '€', AMD: '֏' };
+/** Сумма маркетплейса: у каждого товара и заказа своя валюта. */
+export const money = (n, cur) => { n = Math.round((n || 0) * 100) / 100; return n.toLocaleString(LOCALE, { minimumFractionDigits: Number.isInteger(n) ? 0 : 2 }).replace(/[\u00a0\u202f]/g, ' ') + ' ' + CUR[cur]; };
 export { plural } from './i18n.mjs';
 
 // ---- Мелкие части ----

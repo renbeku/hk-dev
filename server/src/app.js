@@ -13,6 +13,7 @@ import staff from './routes/staff.js';
 import moderation from './routes/moderation.js';
 import billing from './routes/billing.js';
 import platform from './routes/platform.js';
+import currency from './routes/currency.js';
 import misc from './routes/misc.js';
 import ops from './routes/ops.js';
 import hkMessages, { purgeUnusedHkMedia } from './routes/hk-messages.js';
@@ -139,6 +140,7 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   await app.register(staff, { prefix: '/api/panel/staff' });
   await app.register(billing, { prefix: '/api/panel/billing' });
   await app.register(platform, { prefix: '/api/panel/settings' });
+  await app.register(currency, { prefix: '/api/panel/settings' });
   await app.register(hkMessages, { prefix: '/api' });
   await app.register(profilePages, { prefix: '/api' });
   await app.register(panelAvatar, { prefix: '/api/panel' });

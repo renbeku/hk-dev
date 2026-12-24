@@ -21,10 +21,10 @@
     not_in_plan: 'Публикация товаров не входит в ваш тариф', items_limit: 'Достигнут лимит товаров вашего тарифа',
     contacts_not_allowed: 'Уберите телефоны, ссылки и мессенджеры: покупатели пишут вам в чат HealKap', bad_old_price: '«Старая цена» должна быть больше цены',
     bad_photos: 'Фото не загрузились, добавьте их заново', bad_media: 'Это не фото (подойдут JPG, PNG, WebP до 2 МБ)', no_ship_option: 'Выберите доставку или самовывоз',
-    too_many_photos: 'Слишком много фото без товара, попробуйте позже', bad_transition: 'Статус заказа уже изменился', reason_required: 'Укажите причину',
+    too_many_photos: 'Слишком много фото без товара, попробуйте позже', bad_transition: 'Статус заказа уже изменился', reason_required: 'Укажите причину', bad_price: 'Укажите цену числом', currency_changed: 'Валюта изменилась. Откройте форму ещё раз',
   };
   const errText = e => ERR[e.code] || (e.status === 413 ? 'Фото слишком большое' : e.status === 400 ? 'Проверьте поля формы' : 'Нет связи с сервером');
-  const rubF = n => (typeof rub === 'function' ? rub(n) : n + ' ₽');
+  const rubF = (n, cur) => rub(n, cur);
   const ico = (id, cls = '') => `<svg class="${cls}"><use href="#i-${id}"/></svg>`;
   const ownImg = id => '/api/app/market/photo/' + id;
 
@@ -56,11 +56,11 @@
     const rules = `<details class="mp-rules glass"><summary>${ico('shield')} Правила публикации</summary><ol>${m.rules.map(r => `<li>${H(r)}</li>`).join('')}</ol></details>`;
     const list = m.products.map(p => {
       const [st, cls, sub] = ST(p), ph = (p.draft && p.draft.photos && p.draft.photos[0]) || p.photos[0];
-      const title = p.draft ? p.draft.title : p.title, price = p.draft ? p.draft.price : p.price;
+      const title = p.draft ? p.draft.title : p.title, price = p.draft ? p.draft.price : p.price, cur = (p.draft && p.draft.currency) || p.currency;
       return `<article class="review mp-item frost" data-mp-id="${p.id}">
         <div class="mp-row">${ph ? `<img src="${ownImg(ph)}" alt="">` : `<span class="ord-ph">${ico('bag')}</span>`}
-          <div><b>${H(title)}</b><small>${p.kind === 'checkup' ? 'Чекап' : H(p.category)} · ${rubF(price)}</small><span class="appt-st ${cls}">${st}</span></div></div>
-        ${sub ? `<p class="mp-sub">${H(sub)}</p>` : ''}
+          <div><b>${H(title)}</b><small>${p.kind === 'checkup' ? 'Чекап' : H(p.category)} · ${rubF(price, cur)}</small><span class="appt-st ${cls}">${st}</span></div></div>
+        ${sub ? `<p class="mp-sub">${H(sub)}</p>` : ''}${m.can && cur !== m.currency ? '<p class="mp-sub">Укажите цену в новой валюте</p>' : ''}
         <div class="appt-acts">
           ${m.can ? `<button class="appt-btn glass" data-mp="edit">Изменить</button>` : ''}
           ${p.draft ? `<button class="appt-btn glass" data-mp="undraft">Отменить изменения</button>` : ''}
@@ -92,10 +92,12 @@
   /* ---------- форма товара ---------- */
   let F = null;   // состояние формы
   const blank = () => ({ id: null, kind: 'product', title: '', category: '', price: '', oldPrice: '', descr: '', specs: [['', '']], inStock: true, delivery: true, pickup: true, photos: [], published: false });
+  // Цена товара в прежней валюте в поле не подставляется: её нужно указать заново в валюте платформы.
+  const priceOf = (d, cur) => { const s = n => (n == null ? '' : String(n).replace('.', ',')); return cur === MY.currency ? { price: s(d.price), oldPrice: s(d.old_price ?? d.oldPrice) } : { price: '', oldPrice: '', was: rubF(d.price, cur) }; };
   function openForm(p) {
     if (!MY || !MY.can) return say(ERR.not_in_plan);
     const d = p ? (p.draft || p) : null;
-    F = p ? { id: p.id, kind: d.kind, title: d.title, category: d.category, price: d.price, oldPrice: d.old_price ?? d.oldPrice ?? '', descr: d.descr || '',
+    F = p ? { id: p.id, kind: d.kind, title: d.title, category: d.category, ...priceOf(d, d.currency || p.currency), descr: d.descr || '',
       specs: (d.specs && d.specs.length ? d.specs : [['', '']]).map(x => [...x]), inStock: d.in_stock ?? d.inStock, delivery: d.delivery, pickup: d.pickup,
       photos: [...(d.photos || [])], published: p.status === 'published' } : blank();
     window.openSheet(p ? 'Изменить товар' : 'Новый товар', formHTML(), 'pform');
@@ -113,9 +115,9 @@
       <input class="mf-in" id="mfTitle" maxlength="120" placeholder="${ch ? 'Например, Чекап «Здоровое сердце»' : 'Например, Ирригатор для полости рта'}" value="${H(F.title)}">
       ${ch ? '' : `<h4 class="st-h">Категория</h4><select class="mf-in" id="mfCat"><option value="">Выберите категорию</option>${MY.categories.filter(c => c !== 'Чекапы').map(c => `<option${F.category === c ? ' selected' : ''}>${H(c)}</option>`).join('')}</select>`}
       <div class="mf-2">
-        <label><h4 class="st-h">Цена, ₽</h4><input class="mf-in" id="mfPrice" inputmode="numeric" maxlength="9" placeholder="0" value="${H(F.price)}"></label>
-        <label><h4 class="st-h">Старая цена</h4><input class="mf-in" id="mfOld" inputmode="numeric" maxlength="9" placeholder="необязательно" value="${H(F.oldPrice)}"></label>
-      </div>
+        <label><h4 class="st-h">Цена, ${CUR[MY.currency]}</h4><input class="mf-in" id="mfPrice" inputmode="decimal" maxlength="12" placeholder="0" value="${H(F.price)}"></label>
+        <label><h4 class="st-h">Старая цена</h4><input class="mf-in" id="mfOld" inputmode="decimal" maxlength="12" placeholder="необязательно" value="${H(F.oldPrice)}"></label>
+      </div>${F.was ? `<p class="mf-note">Сейчас ${F.was}. Укажите цену в новой валюте</p>` : ''}
       <h4 class="st-h">Описание</h4>
       <textarea class="mf-in" id="mfDescr" maxlength="3000" rows="5" placeholder="${ch ? 'Что входит в обследование, как подготовиться, сколько длится' : 'Для чего, как пользоваться, состав'}">${H(F.descr)}</textarea>
       <h4 class="st-h">Характеристики</h4>
@@ -184,17 +186,18 @@
     if (e.target.id !== 'mfForm') return;
     e.preventDefault(); keepInputs();
     const err = m => { $('mfErr').textContent = m; hap('error'); };
-    const num = v => String(v).replace(/\s/g, '');
+    const cents = MY.currency === 'USD' || MY.currency === 'EUR', NUM = cents ? /^\d{1,9}(\.\d{1,2})?$/ : /^\d{1,9}$/;   // сотые только у доллара и евро
+    const num = v => String(v).replace(/\s/g, '').replace(',', '.');
     const ch = F.kind === 'checkup';
     if (!F.photos.length) return err('Добавьте хотя бы одно фото');
     if (F.uploading) return err('Дождитесь загрузки фото');
     if (F.title.trim().length < 3) return err('Название: от 3 символов');
     if (!ch && !F.category) return err('Выберите категорию');
-    if (!/^\d{1,9}$/.test(num(F.price)) || +num(F.price) < 1) return err('Укажите цену числом');
-    if (num(F.oldPrice) && (!/^\d{1,9}$/.test(num(F.oldPrice)) || +num(F.oldPrice) <= +num(F.price))) return err('«Старая цена» должна быть больше цены');
+    if (!NUM.test(num(F.price)) || !(+num(F.price) > 0)) return err('Укажите цену числом');
+    if (num(F.oldPrice) && (!NUM.test(num(F.oldPrice)) || +num(F.oldPrice) <= +num(F.price))) return err('«Старая цена» должна быть больше цены');
     if (!ch && !F.delivery && !F.pickup) return err('Выберите доставку или самовывоз');
     const body = {
-      kind: F.kind, title: F.title.trim(), category: ch ? 'Чекапы' : F.category, price: +num(F.price), oldPrice: num(F.oldPrice) ? +num(F.oldPrice) : null,
+      kind: F.kind, title: F.title.trim(), category: ch ? 'Чекапы' : F.category, currency: MY.currency, price: +num(F.price), oldPrice: num(F.oldPrice) ? +num(F.oldPrice) : null,
       descr: F.descr.trim(), specs: F.specs.map(([a, b]) => [a.trim(), b.trim()]).filter(([a, b]) => a && b),
       inStock: F.inStock, delivery: ch ? false : F.delivery, pickup: ch ? true : F.pickup, photos: F.photos,
     };
@@ -227,8 +230,8 @@
       return `<article class="review ord frost" data-sl="${o.id}">
         <div class="ord-head"><span><b>Заказ HK-${o.no}</b><small>${when(o.createdAt)} · ${H(o.peer ? o.peer.name : 'Аккаунт удалён')}</small></span><span class="appt-st ${cls}">${st}</span></div>
         <div class="ord-det">
-          ${o.items.map(x => `<p><span>${H(x.title)}${x.qty > 1 ? ` × ${x.qty}` : ''}</span><b>${rubF(x.price * x.qty)}</b></p>`).join('')}
-          <p class="ord-total"><span>Итого</span><b>${rubF(o.total)}</b></p>
+          ${o.items.map(x => `<p><span>${H(x.title)}${x.qty > 1 ? ` × ${x.qty}` : ''}</span><b>${rubF(x.price * x.qty, o.currency)}</b></p>`).join('')}
+          <p class="ord-total"><span>Итого</span><b>${rubF(o.total, o.currency)}</b></p>
           <p class="ord-meta">${ico('pinf')}<span>${o.ship === 'pickup' ? 'Самовывоз у вас' : 'Доставка: ' + H(o.addr || '')}</span></p>
           <p class="ord-meta">${ico('docs')}<span>Оплата при получении</span></p>
           ${o.comment ? `<p class="ord-meta">${ico('chat')}<span>${H(o.comment)}</span></p>` : ''}

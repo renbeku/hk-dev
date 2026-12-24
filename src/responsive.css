@@ -561,7 +561,7 @@ html[lang=ar] body *,html[lang=he] body *{unicode-bidi:plaintext}
 .au h1{font-size:30px;line-height:36px;font-weight:700;margin:0}
 .au-sub{margin:10px 0 24px;font-size:15px;line-height:21px;color:var(--sub,rgba(255,255,255,.7))}
 .au-sub b{color:#fff;font-weight:600}
-.au-logo{width:104px;height:104px;margin:0 0 14px -8px;filter:drop-shadow(0 6px 18px rgba(0,0,0,.5))}
+.au-logo{display:block;width:190px;height:auto;margin:0 0 26px}
 .au-err{min-height:20px;margin:10px 4px 0;font-size:13px;line-height:18px;color:var(--hk-danger)}
 .au-foot{padding-top:12px}
 .au-cta{display:block;width:100%;height:56px;border-radius:555px;font-size:17px;font-weight:600;transition:opacity .2s,transform .15s}
@@ -645,7 +645,7 @@ html[lang=ar] body *,html[lang=he] body *{unicode-bidi:plaintext}
 .screen:not(.active) svg.badge,[aria-hidden="true"] svg.badge,.bk:not(.open) svg.badge,.sheet:not(.open) svg.badge{pointer-events:none}
 .lk{z-index:140}
 .lk-body{height:100%;display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top) + 40px) 24px calc(env(safe-area-inset-bottom) + 20px);text-align:center;color:#fff}
-.lk-logo{width:72px;height:72px;margin-bottom:10px;filter:drop-shadow(0 6px 18px rgba(0,0,0,.5))}
+.lk-logo{display:block;width:150px;height:auto;margin:6px 0 14px}
 .lk-body h1{font-size:24px;font-weight:700;margin:6px 0 4px}
 .lk-body .au-sub{min-height:20px;margin:0 0 14px;text-align:center;font-size:14px}
 .lk-dots{display:flex;gap:16px;margin:10px 0 6px}
@@ -660,7 +660,7 @@ html[lang=ar] body *,html[lang=he] body *{unicode-bidi:plaintext}
 .lk-key svg{width:30px;height:30px}
 /* Низкое окно на компьютере: все цифры и «Забыли код?» помещаются без прокрутки. */
 @media (min-width:600px) and (max-height:960px){
-  .lk-body{padding-top:20PX;overflow-y:auto}.lk-logo{width:52PX;height:52PX;margin-bottom:4PX}.lk-body h1{font-size:22PX}
+  .lk-body{padding-top:20PX;overflow-y:auto}.lk-logo{width:130PX;margin:4PX 0 6PX}.lk-body h1{font-size:22PX}
   .lk-pad{grid-template-columns:repeat(3,64PX);gap:10PX 20PX;margin-top:8PX}.lk-key{width:64PX;height:64PX;font-size:24PX}
 }
 .au-lang{position:absolute;right:20px;top:calc(env(safe-area-inset-top) + 14px);z-index:3;height:40px;padding:0 14px;border-radius:20px;display:flex;align-items:center;gap:8px;color:#fff;font-size:15px;font-weight:510;border:0}
@@ -1087,8 +1087,10 @@ html.platform-bg .bg,html.platform-bg .au,html.platform-bg .pv{background-color:
 :is(#screen-chat,#screen-chats,.call,#docView.priv,.priv,[data-priv],#cabDocs,#screen-personal) :is(img,video){-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
 #docView.priv img{-webkit-touch-callout:none!important;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
 #screen-chat .messages,.call{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+/* Сеанс закончился: до перезагрузки приложения на экране ничего не видно */
+html.hk-bye:not(#_x1):not(#_x2) body{display:none}
 /* Приложение ушло в фон — экран закрыт размытием (снимок в списке приложений без переписки) */
-html.hk-shield body::after{content:'';position:fixed;inset:0;z-index:2147483647;background:rgba(10,8,8,.55) url(assets/icons/icon-192.png) center/96PX no-repeat;-webkit-backdrop-filter:blur(40PX) saturate(120%);backdrop-filter:blur(40PX) saturate(120%)}
+html.hk-shield body::after{content:'';position:fixed;inset:0;z-index:2147483647;background:rgba(10,8,8,.55) url(assets/icons/logo.svg) center/180PX no-repeat;-webkit-backdrop-filter:blur(40PX) saturate(120%);backdrop-filter:blur(40PX) saturate(120%)}
 @media print{body *{visibility:hidden!important}body::before{content:'HealKap: печать недоступна';visibility:visible;position:fixed;top:40%;left:0;right:0;text-align:center;font:600 20px system-ui}}
 /* Колокольчик той же высоты, что капсула «Сообщения / Звонки» */
 .notif-btn{width:45px;height:45px;align-self:center}
@@ -2340,6 +2342,14 @@ html:not(#_x1):not(#_x2) #screen-chats .topbar .logo{flex:1 1 0;min-width:0;over
 html:not(#_x1):not(#_x2) #screen-chats .topbar :is(.icon-btn,.call-pill){flex-shrink:0}
 html:not(#_x1):not(#_x2):is(:lang(hy),:lang(ka)) #screen-chats .topbar .logo{font-size:min(18PX,4.6vw)}
 
+/* Логотип: надпись HealKap (assets/icons/logo.svg, правила в docs/BUTTONS.md). Высота картинки вместе с хвостом «p». */
+html:not(#_x1) #screen-feed .topbar .logo{display:flex;align-items:center}
+html:not(#_x1) #screen-feed .topbar .logo img{display:block;width:auto;height:31PX;margin-top:5PX}   /* хвост «p» не поднимает буквы: середина прописных на линии кнопок */
+/* Корзина: товар не в наличии, снятые с продажи и прежняя цена */
+html:not(#_x1):not(#_x2) .ct-off :is(img,.ct-title,.ct-info>small,.ct-row b){opacity:.5}
+html:not(#_x1):not(#_x2) .ct-gone{align-items:center;justify-content:space-between}
+html:not(#_x1):not(#_x2) .ct-gone b{min-width:0;font-size:14px;font-weight:600}
+html:not(#_x1):not(#_x2) .ct-row .ct-was{display:block;font-size:12px;font-weight:400;color:var(--sub)}
 /* ===== Ровные экраны (24.12.2026) ===== */
 /* Шторка «Уведомления»: ✕, заголовок по центру и шестерёнка в одной строке, как у всех шторок. «Очистить» строкой ниже справа */
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) #sheet[data-kind="notifs"] .sh-head{grid-template-columns:44PX minmax(0,1fr) 44PX}

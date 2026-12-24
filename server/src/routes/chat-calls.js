@@ -16,22 +16,29 @@ const LOST_SEC = 20;   // сколько можно не выходить на �
 const MAX_SEC = 3600;  // самый долгий разговор: через час звонок завершается, нужно перезвонить
 const idParams = { type: 'object', properties: { id: uuid } };
 
+/** Завершает звонки (подходящие под условие и ещё не завершённые) и пишет итог в переписку. */
+async function finish(q, where, args, reason) {
+  const rows = (await q.query(`UPDATE chat_calls SET status = 'ended', ended_at = now(),
+      end_reason = ${reason} WHERE status <> 'ended' AND (${where})
+    RETURNING id, chat_id, caller_id, video, answered_at, end_reason, extract(epoch FROM (now() - answered_at))::int AS dur`, args)).rows;
+  for (const c of rows) {
+    await q.query(`INSERT INTO chat_messages(chat_id, sender_id, type, duration, call, created_at) VALUES($1,$2,'call',$3,$4, now())`,
+      [c.chat_id, c.caller_id, c.answered_at ? c.dur : 0, { video: c.video, result: c.answered_at ? 'answered' : c.end_reason }]);
+    await q.query('UPDATE chats SET last_at = now() WHERE id = $1', [c.chat_id]);
+  }
+  return rows;
+}
+/** Человек вышел из аккаунта во время звонка: кладём трубку сразу. Входящий, на который здесь не ответили, звонит дальше на других его устройствах. */
+export async function endOnLogout(q, uid, sid, id) {
+  await finish(q, `id = $1 AND (caller_id = $2 OR (callee_id = $2 AND status = 'active' AND answered_session = $3))`, [id, uid, sid],
+    "CASE WHEN status = 'active' THEN 'hangup' ELSE 'cancelled' END");
+  await q.query(`UPDATE hk_calls SET status = 'ended', end_reason = 'hangup', ended_at = now() WHERE id = $1 AND user_id = $2 AND status = 'active' AND answered_session = $3`, [id, uid, sid]);
+}
+
 export default async function (app) {
   const { db, cfg } = app;
   const auth = () => app.appAuth();
 
-  /** Завершает звонки (подходящие под условие и ещё не завершённые) и пишет итог в переписку. */
-  async function finish(q, where, args, reason) {
-    const rows = (await q.query(`UPDATE chat_calls SET status = 'ended', ended_at = now(),
-        end_reason = ${reason} WHERE status <> 'ended' AND (${where})
-      RETURNING id, chat_id, caller_id, video, answered_at, end_reason, extract(epoch FROM (now() - answered_at))::int AS dur`, args)).rows;
-    for (const c of rows) {
-      await q.query(`INSERT INTO chat_messages(chat_id, sender_id, type, duration, call, created_at) VALUES($1,$2,'call',$3,$4, now())`,
-        [c.chat_id, c.caller_id, c.answered_at ? c.dur : 0, { video: c.video, result: c.answered_at ? 'answered' : c.end_reason }]);
-      await q.query('UPDATE chats SET last_at = now() WHERE id = $1', [c.chat_id]);
-    }
-    return rows;
-  }
   // Не взяли трубку за минуту — пропущенный; участник пропал во время разговора — звонок прерван;
   // разговор длится час — звонок завершается (нужно перезвонить).
   const expire = (q, uid) => finish(q,

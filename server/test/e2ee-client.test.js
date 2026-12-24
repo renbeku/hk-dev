@@ -40,7 +40,7 @@ async function phone(name, disk = { ls: new Map([['hk_session', JSON.stringify('
   const window = { crypto: webcrypto, indexedDB: disk.idb.indexedDB };
   vm.runInNewContext(SRC, {
     window, crypto: webcrypto, indexedDB: disk.idb.indexedDB, IDBRequest: disk.idb.IDBRequest, navigator: {},
-    localStorage: { getItem: (k) => disk.ls.get(k) ?? null, setItem: (k, v) => { disk.ls.set(k, String(v)); } },
+    localStorage: { getItem: (k) => disk.ls.get(k) ?? null, setItem: (k, v) => { disk.ls.set(k, String(v)); }, removeItem: (k) => { disk.ls.delete(k); } },
     fetch: async (url, o) => {
       const r = await c.req(o.method || 'GET', url, o.body === undefined ? undefined : JSON.parse(o.body));
       return { ok: r.status < 400, status: r.status, json: async () => r.json };
@@ -144,7 +144,7 @@ test('собеседник сам создал новый ключ: после �
 });
 
 test('отпечаток в старом формате: совпал — принимается, не совпал — нужен ответ человека', async () => {
-  const key = 'hk_e2ee_pins:@P', k = await keysOf('D'), fp = k.enc_pub.slice(-24) + k.sig_pub.slice(-24), ls = U.P.e.disk.ls;
+  const key = 'hk_e2ee_pins:#' + U.P.id, k = await keysOf('D'), fp = k.enc_pub.slice(-24) + k.sig_pub.slice(-24), ls = U.P.e.disk.ls;
   ls.set(key, JSON.stringify({ [U.D.id]: fp }));
   assert.equal((await U.P.e.peerKey(U.D.id, true)).changed, false);
   assert.equal(JSON.parse(ls.get(key))[U.D.id].sigPub, k.sig_pub);

@@ -24,7 +24,7 @@ async function confirmPasskey() {
 }
 
 // ---- Общая карточка входа ----
-const logo = html`<img src="/assets/icons/icon-192.png" alt="">`;
+const logo = html`<span class="wm" role="img" aria-label="HealKap"></span>`;
 /** Форма на карточке. submit получает значения полей; ошибка показывается словами под полями. links: { имя: действие }. */
 function card(root, body, submit, links = {}, wide = false) {
   draw(root, html`<div class="login"><form class="card ${wide ? 'wide' : ''}">${body}</form></div>`);
@@ -43,7 +43,7 @@ const error = html`<p class="error" role="alert"></p>`;
 /** Начальный экран. done: сеанс сотрудника открыт; shared: показать вход по общему логину медцентра. */
 export function welcome(root, { done, shared, note = '' }) {
   const back = () => welcome(root, { done, shared });
-  card(root, html`${logo}<h1>HealKap Медцентр</h1><p class="muted">Вход для сотрудников медцентра</p><p class="error" role="alert">${note}</p>
+  card(root, html`${logo}<h1>Медцентр</h1><p class="muted">Вход для сотрудников медцентра</p><p class="error" role="alert">${note}</p>
     <button class="btn primary">Войти по Passkey</button><button type="button" class="btn" data-link="key">Подключить по ключу</button>
     <p class="muted small">Ключ подключения выдаёт HealKap. Он нужен для первого входа и для нового устройства.</p><button type="button" class="link" data-link="shared">Войти с общим логином медцентра</button>${langLine()}`,
   async () => {

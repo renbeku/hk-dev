@@ -1,5 +1,5 @@
 // Каталог услуг и цен. Рабочие цены меняются сразу, на странице медцентра они появляются после проверки модератором.
-import { $, $$, confirmDialog, dayShort, dialog, draw, empty, get, html, icon, loading, post, putJson, run, toast, when } from '../core.mjs';
+import { $, $$, confirmDialog, dayShort, dialog, draw, empty, get, getBranches, html, icon, loading, post, putJson, run, toast, when } from '../core.mjs';
 import { money } from '../appts.mjs';
 import { tr } from '../i18n.mjs';
 import { readXlsx, writeXlsx } from '../xlsx.mjs';
@@ -43,7 +43,7 @@ export default async function (el, { alive }) {
   draw(el, loading);
   let d, branches = [], old = false, q = '';
   const cur = (v) => money(v, d.currency), name = (list, id) => list.find((x) => x.id === id)?.name || tr('Уже не работает');
-  const load = async () => { const [s, b] = await Promise.all([get(U), get('/app/clinic/branches')]); if (!alive()) return; d = s; branches = b; render(); };
+  const load = async () => { const [s, b] = await Promise.all([get(U), getBranches()]); if (!alive()) return; d = s; branches = b; render(); };
   const live = () => d.items.filter((s) => !s.archived), found = () => d.items.filter((s) => s.archived === old && (!q || [s.name, s.category, s.subcategory].join(' ').toLowerCase().includes(q)));
   const ruleText = (r) => (r.percent != null ? `${r.percent > 0 ? '+' : ''}${r.percent}%` : `${r.amount > 0 ? '+' : ''}${cur(r.amount)}`);
 
