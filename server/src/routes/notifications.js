@@ -4,6 +4,7 @@ import { audit, tx, HttpError, ADMIN_PERMISSIONS } from '../lib.js';
 import { langOf, localize, userLang } from '../lang.js';
 import { endpointAllowed, pushToUsers } from '../push.js';
 import { OWNER_KINDS } from '../ops-push.js';
+import { panelTr } from '../panel-lang.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 
@@ -56,14 +57,15 @@ export default async function (app) {
   app.get('/panel/push/key', { preHandler: app.panel() }, async () => ({ key: app.cfg.vapidPublicKey || null }));
   const b64 = { type: 'string', minLength: 10, maxLength: 200, pattern: '^[A-Za-z0-9_-]+=*$' };
   app.post('/panel/push/subscribe', { preHandler: app.panel(), config: { rateLimit: { max: 20, timeWindow: '1 minute' } }, schema: { body: { type: 'object', required: ['endpoint', 'keys'], properties: {
+    lang: { enum: ['ru', 'en', 'hy'] },   // язык панели на этом телефоне: на нём придут push
     endpoint: { type: 'string', maxLength: 1000 }, keys: { type: 'object', required: ['p256dh', 'auth'], properties: { p256dh: b64, auth: { ...b64, minLength: 16, maxLength: 64 } } } } } } }, async (req) => {
     if (!endpointAllowed(req.body.endpoint)) throw new HttpError(400, 'bad_endpoint');
     if (Buffer.from(req.body.keys.p256dh, 'base64url').length !== 65) throw new HttpError(400, 'bad_key');
     const uid = req.auth.user.id;
     await tx(db, async (q) => {
-      const fresh = (await q.query(`INSERT INTO panel_push_subscriptions(user_id, endpoint, p256dh, auth) VALUES($1,$2,$3,$4)
-        ON CONFLICT (endpoint) DO UPDATE SET user_id = EXCLUDED.user_id, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth
-        RETURNING (xmax = 0) AS inserted`, [uid, req.body.endpoint, req.body.keys.p256dh, req.body.keys.auth])).rows[0].inserted;
+      const fresh = (await q.query(`INSERT INTO panel_push_subscriptions(user_id, endpoint, p256dh, auth, lang) VALUES($1,$2,$3,$4,$5)
+        ON CONFLICT (endpoint) DO UPDATE SET user_id = EXCLUDED.user_id, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth, lang = EXCLUDED.lang
+        RETURNING (xmax = 0) AS inserted`, [uid, req.body.endpoint, req.body.keys.p256dh, req.body.keys.auth, req.body.lang || null])).rows[0].inserted;
       await q.query(`DELETE FROM panel_push_subscriptions WHERE user_id = $1 AND id NOT IN (SELECT id FROM panel_push_subscriptions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 5)`, [uid]);
       // Панель обновляет подписку при каждом открытии: в журнал пишем только новое устройство.
       if (fresh) await audit(q, { req, action: 'panel.push.on', targetType: 'user', targetId: uid, after: { host: new URL(req.body.endpoint).hostname } });
@@ -91,7 +93,7 @@ export default async function (app) {
     const uid = req.auth.user.id;
     const n = (await db.query('SELECT count(*)::int n FROM panel_push_subscriptions WHERE user_id = $1', [uid])).rows[0].n;
     if (!n) throw new HttpError(409, 'no_subscription');
-    setTimeout(() => pushToUsers(app, [uid], { title: 'Проверка уведомлений', body: 'Push работает: уведомления панели приходят на этот телефон.', tag: 'panel-test', open: 'home', kind: 'panel' }, { table: 'panel_push_subscriptions' }).catch(() => {}), 10e3).unref();
+    setTimeout(() => pushToUsers(app, [uid], (lang) => ({ title: panelTr(lang)('Проверка уведомлений'), body: panelTr(lang)('Push работает: уведомления панели приходят на этот телефон.'), tag: 'panel-test', open: 'home', kind: 'panel' }), { table: 'panel_push_subscriptions' }).catch(() => {}), 10e3).unref();
     return { ok: true, devices: n };
   });
   app.post('/panel/push/unsubscribe', { preHandler: app.panel(), schema: { body: { type: 'object', required: ['endpoint'], properties: { endpoint: { type: 'string', maxLength: 1000 } } } } }, async (req) => {
@@ -185,7 +187,7 @@ export async function panelPushTick(app, onlyUser = null) {
     if (!prev || onlyUser) continue;
     const fresh = items.filter((it) => it.n > (prev[it.key] || 0) && !a.off.includes(it.key));
     for (const it of fresh) {
-      await pushToUsers(app, [a.id], { title: NEW_RU[it.key] || it.title, body: `${it.title}: ${it.n}`, tag: 'panel-' + it.key, open: it.page + (it.sub ? ':' + it.sub : ''), kind: 'panel' }, { table: 'panel_push_subscriptions' });
+      await pushToUsers(app, [a.id], (lang) => ({ title: panelTr(lang)(NEW_RU[it.key] || it.title), body: `${panelTr(lang)(it.title)}: ${it.n}`, tag: 'panel-' + it.key, open: it.page + (it.sub ? ':' + it.sub : ''), kind: 'panel' }), { table: 'panel_push_subscriptions' });
     }
   }
 }

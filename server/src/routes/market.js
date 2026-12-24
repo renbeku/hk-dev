@@ -8,11 +8,14 @@
 // Видимость: товар в витрине, только если он одобрен, не снят продавцом, продавец активен, право публикации у него
 // есть сейчас и товар входит в лимит тарифа. Потерял право (сменился тариф, блокировка) — товары скрываются, не удаляются.
 // Связь продавца и покупателя — только через HealKap: телефоны, ссылки и мессенджеры в товаре не принимаются.
-// Заказ: один продавец — один заказ, позиции хранятся снимком, оплата при получении (онлайн-оплаты на платформе нет).
+// Валюта у каждого товара своя (currency.js): новые в валюте платформы, прежние в той, в которой заведены.
+// Заказ: один продавец и одна валюта — один заказ, позиции хранятся снимком, оплата при получении (онлайн-оплаты на платформе нет).
 import { audit, tx, HttpError, validateReason } from '../lib.js';
 import { notify } from '../notify.js';
 import { sniff } from './hk-messages.js';
 import { AVATAR_URL } from './app-avatar.js';
+import { CURRENCIES, platformCurrency, roundTo } from '../currency.js';
+import { SAVED_BODY, savedApply, savedClean, savedOf } from '../market-saved.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const idParams = { type: 'object', properties: { id: uuid } };
@@ -50,8 +53,9 @@ const productBody = {
     kind: { enum: ['product', 'checkup'] },
     title: { type: 'string', minLength: 3, maxLength: 120 },
     category: { enum: CATEGORIES },
-    price: { type: 'integer', minimum: 1, maximum: 100000000 },
-    oldPrice: { type: ['integer', 'null'], minimum: 2, maximum: 100000000 },
+    price: { type: 'number', minimum: 0.01, maximum: 100000000 },
+    oldPrice: { type: ['number', 'null'], minimum: 0.01, maximum: 100000000 },
+    currency: { enum: CURRENCIES },   // какую валюту видел продавец; прежние версии приложения её не присылают, у них всегда рубли
     descr: { type: 'string', maxLength: 3000 },
     specs: { type: 'array', maxItems: 12, items: { type: 'array', minItems: 2, maxItems: 2, items: { type: 'string', minLength: 1, maxLength: 80 } } },
     inStock: { type: 'boolean' }, delivery: { type: 'boolean' }, pickup: { type: 'boolean' },
@@ -82,13 +86,15 @@ export default async function (app) {
     const kind = b.kind || 'product';
     const d = {
       kind, title: b.title.trim().replace(/\s+/g, ' '), category: kind === 'checkup' ? 'Чекапы' : b.category,
-      price: b.price, old_price: b.oldPrice || null, descr: (b.descr || '').trim(),
+      price: b.price, old_price: b.oldPrice || null, currency: b.currency || 'RUB', descr: (b.descr || '').trim(),
       specs: (b.specs || []).map(([k, v]) => [k.trim(), v.trim()]).filter(([k, v]) => k && v),
       in_stock: b.inStock !== false,
       // Чекап проходят у продавца: только «на месте» (самовывоз), без доставки.
       delivery: kind === 'checkup' ? false : b.delivery !== false, pickup: kind === 'checkup' ? true : b.pickup !== false,
       photos: b.photos,
     };
+    if (b.currency && b.currency !== await platformCurrency(q)) throw new HttpError(409, 'currency_changed');
+    if (d.price !== roundTo(d.price, d.currency) || (d.old_price && d.old_price !== roundTo(d.old_price, d.currency))) throw new HttpError(400, 'bad_price');
     if (d.title.length < 3) throw new HttpError(400, 'bad_title');
     if (d.old_price !== null && d.old_price <= d.price) throw new HttpError(400, 'bad_old_price');
     if (!d.delivery && !d.pickup) throw new HttpError(400, 'no_ship_option');
@@ -97,8 +103,8 @@ export default async function (app) {
     if (own !== d.photos.length) throw new HttpError(400, 'bad_photos');
     return d;
   }
-  const FIELDS = ['kind', 'title', 'category', 'price', 'old_price', 'descr', 'specs', 'in_stock', 'delivery', 'pickup'];
-  const setFields = (q, id, d) => q.query(`UPDATE products SET kind=$2, title=$3, category=$4, price=$5, old_price=$6, descr=$7, specs=$8, in_stock=$9, delivery=$10, pickup=$11, updated_at=now() WHERE id=$1`,
+  const FIELDS = ['kind', 'title', 'category', 'price', 'old_price', 'descr', 'specs', 'in_stock', 'delivery', 'pickup', 'currency'];
+  const setFields = (q, id, d) => q.query(`UPDATE products SET kind=$2, title=$3, category=$4, price=$5, old_price=$6, descr=$7, specs=$8, in_stock=$9, delivery=$10, pickup=$11, currency=coalesce($12, currency), updated_at=now() WHERE id=$1`,
     [id, ...FIELDS.map((k) => (k === 'specs' ? JSON.stringify(d[k]) : d[k]))]);
   /** Привязать фото к товару как текущую версию: лишние стираются, порядок — как в списке. */
   async function setLivePhotos(q, pid, ids) {
@@ -111,7 +117,7 @@ export default async function (app) {
     coalesce(pr.verified, false) AS seller_verified, hk_feature(p.seller_id, 'capsule.priority') = 'true'::jsonb AS promo`;
   const photosOf = (p, live = true) => `coalesce((SELECT json_agg(ph.id ORDER BY ph.pos) FROM product_photos ph WHERE ph.product_id = ${p}.id AND ph.live = ${live}), '[]')`;
   const card = (r) => ({
-    id: r.id, kind: r.kind, title: r.title, category: r.category, price: r.price, oldPrice: r.old_price, descr: r.descr, specs: r.specs,
+    id: r.id, kind: r.kind, title: r.title, category: r.category, price: +r.price, oldPrice: r.old_price && +r.old_price, currency: r.currency, descr: r.descr, specs: r.specs,
     inStock: r.in_stock, delivery: r.delivery, pickup: r.pickup, photos: r.photos, publishedAt: r.published_at,
     seller: { uid: r.seller_uid, name: r.seller_name, login: r.seller_login, avatar: r.seller_avatar, verified: r.seller_verified }, promo: r.promo,
   });
@@ -163,7 +169,7 @@ export default async function (app) {
           AND (p2.published_at, p2.id) < (p.published_at, p.id)) >= $2) AS over_limit
       FROM products p WHERE p.seller_id = $1 ORDER BY p.created_at DESC`, [uid, state.limit])).rows;
     return {
-      ...state, rules: MARKET_RULES, categories: CATEGORIES,
+      ...state, currency: await platformCurrency(db), rules: MARKET_RULES, categories: CATEGORIES,
       products: rows.map((r) => ({
         ...card({ ...r, seller_uid: uid }), status: r.status, hidden: r.hidden, note: r.note, overLimit: r.over_limit, openOrders: r.open_orders,
         draft: r.draft ? { ...r.draft, photos: r.draft.photos || r.draft_photos } : null, submittedAt: r.submitted_at, createdAt: r.created_at,
@@ -232,11 +238,18 @@ export default async function (app) {
     return { ok: true };
   });
 
+  // ---- Корзина и избранные товары: в аккаунте, одинаковы на всех устройствах ----
+  // Приложение присылает только изменения, поэтому два устройства не затирают друг друга. Снятые с продажи товары остаются в списке:
+  // приложение их не показывает, а когда продавец вернёт товар, он снова виден.
+  app.get('/app/market/saved', { preHandler: auth() }, async (req) => savedOf(db, req.auth.user.id));
+  app.post('/app/market/saved', { preHandler: auth(), config: { rateLimit: { max: 120, timeWindow: '1 minute' } }, schema: { body: SAVED_BODY } },
+    async (req) => tx(db, async (q) => { await savedApply(q, req.auth.user.id, req.body); return savedOf(q, req.auth.user.id); }));
+
   // ---- Заказы ----
   const orderBody = {
     type: 'object', additionalProperties: false, required: ['items', 'ship'],
     properties: {
-      items: { type: 'array', minItems: 1, maxItems: 50, items: { type: 'object', additionalProperties: false, required: ['id', 'qty'], properties: { id: uuid, qty: { type: 'integer', minimum: 1, maximum: 9 } } } },
+      items: { type: 'array', minItems: 1, maxItems: 50, items: { type: 'object', additionalProperties: false, required: ['id', 'qty'], properties: { id: uuid, qty: { type: 'integer', minimum: 1, maximum: 9 }, price: { type: 'number' }, currency: { enum: CURRENCIES } } } },
       ship: { enum: ['delivery', 'pickup'] }, addr: { type: 'string', maxLength: 300 }, comment: { type: 'string', maxLength: 500 },
     },
   };
@@ -245,34 +258,39 @@ export default async function (app) {
     const addr = (b.addr || '').trim(), comment = (b.comment || '').trim() || null;
     if (b.ship === 'delivery' && addr.length < 5) throw new HttpError(400, 'addr_required');
     const qty = new Map();
+    const seen = new Map(b.items.filter((it) => it.price !== undefined).map((it) => [it.id, it]));   // цена, которую видел покупатель
     for (const it of b.items) qty.set(it.id, Math.min(9, (qty.get(it.id) || 0) + it.qty));
     return tx(db, async (q) => {
-      const rows = (await q.query(`SELECT p.id, p.title, p.price, p.kind, p.seller_id, p.in_stock, p.delivery, p.pickup, hk_pub_name(u.display_name, u.role) AS seller_name
+      const rows = (await q.query(`SELECT p.id, p.title, p.price::float8, p.currency, p.kind, p.seller_id, p.in_stock, p.delivery, p.pickup, hk_pub_name(u.display_name, u.role) AS seller_name
         FROM products p JOIN users u ON u.id = p.seller_id WHERE p.id = ANY($1) AND ${LIVE()}`, [[...qty.keys()]])).rows;
       if (rows.length !== qty.size) throw new HttpError(409, 'product_unavailable');
       for (const p of rows) {
         if (p.seller_id === uid) throw new HttpError(400, 'own_product', { title: p.title });
         if (!p.in_stock) throw new HttpError(409, 'out_of_stock', { title: p.title });
+        if (seen.has(p.id) && (seen.get(p.id).price !== p.price || (seen.get(p.id).currency || 'RUB') !== p.currency)) throw new HttpError(409, 'price_changed', { title: p.title });
         if (!p[b.ship]) throw new HttpError(409, b.ship === 'delivery' ? 'no_delivery' : 'no_pickup', { title: p.title });
       }
       const bySeller = new Map();
-      for (const p of rows) { if (!bySeller.has(p.seller_id)) bySeller.set(p.seller_id, []); bySeller.get(p.seller_id).push(p); }
+      for (const p of rows) { const k = p.seller_id + p.currency; if (!bySeller.has(k)) bySeller.set(k, []); bySeller.get(k).push(p); }   // разные валюты: отдельные заказы
       const buyer = (await q.query('SELECT display_name FROM users WHERE id = $1', [uid])).rows[0]?.display_name || 'Покупатель';
       const out = [];
-      for (const [sid, ps] of bySeller) {
+      for (const ps of bySeller.values()) {
+        const sid = ps[0].seller_id, currency = ps[0].currency;
         const items = ps.map((p) => ({ id: p.id, title: p.title, kind: p.kind, price: p.price, qty: qty.get(p.id) }));
-        const total = items.reduce((s, x) => s + x.price * x.qty, 0);
-        const o = (await q.query('INSERT INTO orders(buyer_id, seller_id, items, total, ship, addr, comment) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id, no',
-          [uid, sid, JSON.stringify(items), total, b.ship, b.ship === 'delivery' ? addr : null, comment])).rows[0];
+        const total = roundTo(items.reduce((s, x) => s + x.price * x.qty, 0), currency);
+        const o = (await q.query('INSERT INTO orders(buyer_id, seller_id, items, total, ship, addr, comment, currency) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id, no',
+          [uid, sid, JSON.stringify(items), total, b.ship, b.ship === 'delivery' ? addr : null, comment, currency])).rows[0];
         await notify(q, app, sid, { kind: 'order_new', title: `Новый заказ HK-${o.no}`, body: `${buyer}: ${items.map((x) => x.title + (x.qty > 1 ? ' × ' + x.qty : '')).join(', ')}`.slice(0, 300), open: 'sales' });
-        out.push({ id: o.id, no: o.no, total, seller: ps[0].seller_name });
+        out.push({ id: o.id, no: o.no, total, currency, seller: ps[0].seller_name });
       }
+      await q.query('UPDATE market_saved SET qty = 0, price = NULL, currency = NULL, cart_at = NULL WHERE user_id = $1 AND product_id = ANY($2)', [uid, [...qty.keys()]]);
+      await savedClean(q, uid);
       return { orders: out };
     });
   });
-  const ORDER_COLS = (who) => `o.id, o.no, o.items, o.total, o.ship, o.status, o.cancel_reason, o.cancelled_by, o.comment, o.created_at, o.updated_at,
+  const ORDER_COLS = (who) => `o.id, o.no, o.items, o.total::float8, o.currency, o.ship, o.status, o.cancel_reason, o.cancelled_by, o.comment, o.created_at, o.updated_at,
     ${who === 'seller' ? 'o.addr,' : ''} x.id AS peer_id, ${who === 'seller' ? 'hk_care_name' : 'hk_pub_name'}(x.display_name, x.role) AS peer_name, ${AVATAR_URL('x')} AS peer_avatar`;
-  const orderOut = (r) => ({ id: r.id, no: r.no, items: r.items, total: r.total, ship: r.ship, addr: r.addr, comment: r.comment, status: r.status,
+  const orderOut = (r) => ({ id: r.id, no: r.no, items: r.items, total: r.total, currency: r.currency, ship: r.ship, addr: r.addr, comment: r.comment, status: r.status,
     cancelReason: r.cancel_reason, cancelledBy: r.cancelled_by, createdAt: r.created_at, updatedAt: r.updated_at,
     peer: r.peer_id ? { uid: r.peer_id, name: r.peer_name, avatar: r.peer_avatar } : null, ...(r.review !== undefined ? { review: r.review } : {}) });
   app.get('/app/orders', { preHandler: auth() }, async (req) => ({ orders: (await db.query(`SELECT ${ORDER_COLS('buyer')}, o.addr,

@@ -22,7 +22,7 @@
     plan_changed: ['gold', 'M12 4l2.4 5 5.6.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.6-.8z'],
     comment_reply: ['blue', 'M5 6h14v9H10l-4 3.5V15H5z'], post_comment: ['blue', 'M5 6h14v9H10l-4 3.5V15H5z'],
     post_like: ['bad', 'M12 19s-7-4.4-7-9.3A3.7 3.7 0 0 1 12 8a3.7 3.7 0 0 1 7 1.7C19 14.6 12 19 12 19z'],
-    product_approved: ['ok', 'M5 12.5l4.5 4.5L19 7.5'], product_rejected: ['bad', 'M7 7l10 10M17 7L7 17'], product_blocked: ['bad', 'M7 7l10 10M17 7L7 17'],
+    product_currency: ['ok', 'M5 12.5l4.5 4.5L19 7.5'], product_approved: ['ok', 'M5 12.5l4.5 4.5L19 7.5'], product_rejected: ['bad', 'M7 7l10 10M17 7L7 17'], product_blocked: ['bad', 'M7 7l10 10M17 7L7 17'],
     order_new: ['gold', 'M6 8h12l-1 11H7zM9 8V6.5a3 3 0 0 1 6 0V8'], order_status: ['blue', 'M6 8h12l-1 11H7zM9 8V6.5a3 3 0 0 1 6 0V8'], order_cancelled: ['bad', 'M6 8h12l-1 11H7zM9 8V6.5a3 3 0 0 1 6 0V8'],
   };
   const icon = k => { const [c, d] = ICO[k] || ['blue', 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 21h4']; return `<span class="nf-ico ${c}"><svg viewBox="0 0 24 24"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`; };

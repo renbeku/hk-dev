@@ -25,7 +25,7 @@ import history from './pages/history.mjs';
 import { LANG, tr } from './i18n.mjs';
 import { langLine, setSlim, slim } from './look.mjs';
 import { search } from './search.mjs';
-import { lostBackup } from './secure.mjs';
+import { lostBackup, showAsks } from './secure.mjs';
 
 const PAGES = { home, board, patients, calendar, hours, shifts, chats, doctors, branches, page, services, waits, posts, orders, reviews, notices, staff, devices, history, settings };
 // Раздел, значок, название, право, нужен ли вход сотрудника. staff и owner: раздел только для входа сотрудника или владельца.
@@ -72,14 +72,14 @@ function openNotice(open) {
 let find = null, online = true;
 function shell() {
   const m = me.member, nav = NAV.filter(([k]) => visible(k));
-  draw(root, html`<div class="shell ${slim() ? 'slim' : ''}"><aside><div class="brand"><img src="${me.photo ? fileUrl(me.photo) : '/assets/icons/icon-192.png'}" alt=""><div><b>HealKap</b><small title="${me.name}">${me.name}</small></div></div>
+  draw(root, html`<div class="shell ${slim() ? 'slim' : ''}"><aside><div class="brand"><img src="${me.photo ? fileUrl(me.photo) : '/assets/icons/icon-192.png'}" alt=""><div><span class="wm" role="img" aria-label="HealKap"></span><small title="${me.name}">${me.name}</small></div></div>
     <nav id="nav" aria-label="Разделы">${nav.map(([k, i, t]) => html`<button data-go="${k}" title="${t}">${icon(i)}<span>${t}</span><i class="cnt" data-cnt="${k}" hidden></i></button>`)}</nav>
     <div class="foot"><button data-slim title="Свернуть или развернуть меню">${icon('side')}<span>Свернуть меню</span></button><button data-exit title="Выйти">${icon('out')}<span>Выйти</span></button></div></aside>
     <div class="work"><header class="top"><button class="round" data-menu aria-label="Меню" aria-expanded="false" aria-controls="nav">${icon('menu')}</button><h2 id="title"></h2><div class="find" id="find"></div>
       <div class="now-at" title="Время медцентра"><b id="time"></b><small id="date"></small></div><div class="net" id="net" role="status"></div>
       ${visible('notices') && html`<button class="round" data-go="notices" aria-label="Уведомления" title="Уведомления">${icon('bell')}<i class="cnt" data-cnt="notices" hidden></i></button>`}${visible('chats') && html`<button class="round" data-go="chats" aria-label="Непрочитанные сообщения" title="Непрочитанные сообщения">${icon('chat')}<i class="cnt" data-cnt="chats" hidden></i></button>`}
       <button class="me" data-go="settings" title="${m ? [m.name, jobOf(m), me.device.name].join(', ') : me.name}">${m ? avatar(m.name) : avatar(me.name, me.photo)}<span><b>${m ? m.name : me.name}</b><small>${m ? jobOf(m) : html`Общий вход`}</small><small>${m ? me.device.name : '@' + me.login}</small></span></button>
-      ${m && html`<button class="round" data-lock aria-label="Закрыть экран" title="Закрыть экран">${icon('lock')}</button>`}</header>
+      ${m && html`<button class="round" data-lock aria-label="Закрыть экран" title="Закрыть экран">${icon('lock')}</button>`}</header><div id="asks" role="status"></div>
     <main id="view" tabindex="-1"></main></div><button class="shade" tabindex="-1" aria-label="Закрыть меню"></button></div>`);
   // Меню на телефоне: открывается кнопкой, закрывается выбором раздела, нажатием рядом, клавишей Esc или свайпом влево.
   const menu = (on) => { $('.shell').classList.toggle('menu', on); $('[data-menu]').setAttribute('aria-expanded', on); if (on) $('#nav .on')?.scrollIntoView({ block: 'nearest' }); };
@@ -97,8 +97,9 @@ function shell() {
     if ('lock' in b.dataset) run(b, lock);
   };
   find = search($('#find'), { can, go, nav });
-  tick(); showNet(online); showCounts();
+  tick(); showNet(online); showCounts(); asks();
 }
+const asks = () => { const who = me, el = $('#asks'); if (el && can('chats') && !locked) showAsks(el, () => me === who && !locked); };
 // Часы идут в поясе медцентра, как и график.
 function tick() { const t = $('#time'); if (t) { t.textContent = clock(new Date()); $('#date').textContent = dayLong(localDay()); } }
 setInterval(tick, 5000);
@@ -150,23 +151,28 @@ window.hkDesktop?.onOpen(openNotice);
 // ---- Вход ----
 function start(user) {
   me = user; seen = null; locked = false; active = Date.now();
-  localStorage.setItem('hk_session', JSON.stringify('@' + (me.login || me.id)));   // по этому имени e2ee.js хранит ключи переписки
+  localStorage.setItem('hk_session', whoKey(me));   // по этому имени e2ee.js видит, что вошли; ключи лежат под номером аккаунта
   // Язык писем медцентру: какой выбрал владелец (или кто вошёл с общим паролем).
   if (!me.member || me.member.role === 'owner') post('/app/me/lang', { lang: LANG }).catch(() => {});
   shell(); go('home'); poll();
-  clearInterval(timer); timer = setInterval(() => { if (online && ++beat % 4) return; poll().catch(() => {}); }, 5000);
-  if (can('chats')) window.HKE2EE?.init().then(() => { if (me === user && !locked && !$('#dlg').open) lostBackup(); });
+  clearInterval(timer); timer = setInterval(() => { asks(); if (online && ++beat % 4) return; poll().catch(() => {}); }, 5000);
+  if (can('chats')) window.HKE2EE?.init().then(() => (me === user && (!me.member || me.member.role === 'owner') ? window.HKE2EE.rotateIfDue() : null)).catch(() => {}).then(() => { if (me === user && !locked && !$('#dlg').open) lostBackup(); });
 }
 function stop() {
   if (!me && !locked) return;
-  me = null; locked = false; turn++; clearInterval(timer);
-  if (leave) { const f = leave; leave = null; f(); }
-  document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+  me = null; clearInterval(timer);
   counts.chats = counts.notices = 0; showCounts();
   localStorage.removeItem('hk_session');
-  const wasStaff = staffMode; useStaff(false);
-  if (wasStaff) first(); else login();
+  if (!staffMode) sessionStorage.setItem(SHARED, '1');
+  restart();
 }
+// Переписка, записи и карточки пациентов остаются в памяти страницы, поэтому следующий человек всегда начинает с новой.
+const SHARED = 'hk_clinic_shared';   // вышли из общего входа: после перезагрузки открываем его же
+function restart() { root.replaceChildren(); document.querySelectorAll('dialog[open]').forEach((d) => d.close()); location.reload(); }
+// Страницу вернула кнопка «Назад» или в другой вкладке вошёл другой человек.
+addEventListener('pageshow', (e) => { if (e.persisted) restart(); });
+addEventListener('storage', (e) => { if (e.key === 'hk_session' && e.newValue && e.newValue !== 'null' && me && e.newValue !== whoKey(me)) restart(); });
+const whoKey = (u) => JSON.stringify('@' + (u.login || u.id));
 setHooks({ logout: stop, lock: () => showLock(), confirm: confirmIdentity, net: showNet });
 export async function logout() { await post(staffMode ? '/app/clinic/logout' : '/app/auth/logout'); stop(); }
 
@@ -192,7 +198,7 @@ async function accept(user) {
 }
 
 function login(note = '', captcha = null, name = '') {
-  draw(root, html`<div class="login"><form class="card"><img src="/assets/icons/icon-192.png" alt=""><h1>HealKap Медцентр</h1><p class="muted">Общий вход с логином и паролем медцентра</p>
+  draw(root, html`<div class="login"><form class="card"><span class="wm" role="img" aria-label="HealKap"></span><h1>Медцентр</h1><p class="muted">Общий вход с логином и паролем медцентра</p>
     <label>Логин<input name="login" autocomplete="username" maxlength="40" value="${name}" required></label>
     <label>Пароль<input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
     ${captcha && html`<img class="captcha" src="${captcha.image}" alt="Код с картинки"><label>Код с картинки<input name="captcha" autocomplete="off" maxlength="12" required></label>`}
@@ -217,7 +223,7 @@ function login(note = '', captcha = null, name = '') {
   };
 }
 function second(ticket, name) {
-  draw(root, html`<div class="login"><form class="card"><img src="/assets/icons/icon-192.png" alt=""><h1>Подтвердите вход</h1><p class="muted">Введите код из приложения аутентификатора или резервный код</p>
+  draw(root, html`<div class="login"><form class="card"><span class="wm" role="img" aria-label="HealKap"></span><h1>Подтвердите вход</h1><p class="muted">Введите код из приложения аутентификатора или резервный код</p>
     <label>Код<input name="code" autocomplete="one-time-code" minlength="6" maxlength="20" required></label><p class="error" role="alert"></p>
     <button class="btn primary">Войти</button><button type="button" class="btn" data-back>Назад</button></form></div>`);
   const form = $('form'), btn = $('.primary', form);
@@ -230,6 +236,7 @@ function second(ticket, name) {
 }
 
 async function boot() {
+  const shared = sessionStorage.getItem(SHARED); sessionStorage.removeItem(SHARED);
   // Сначала сеанс сотрудника, затем общий вход медцентра.
   useStaff(true);
   try { return await enter(); } catch (e) { if (e.status !== 401) return broken(e); }
@@ -237,15 +244,15 @@ async function boot() {
   try {
     const user = await api('GET', '/app/me');
     // В браузере сеанс общий с приложением HealKap: чужой сеанс не трогаем, пока человек сам не войдёт как медцентр.
-    if (user.role === 'clinic') start(user); else first();
+    if (user.role === 'clinic') start(user); else (shared ? login : first)();
   }
   catch (e) {
-    if (e.status === 401) return first();
+    if (e.status === 401) return shared ? login() : first();
     broken(e);
   }
 }
 function broken(e) {
-  draw(root, html`<div class="login"><div class="card"><h1>HealKap Медцентр</h1><p>${errText(e)}</p><button class="btn primary">Повторить</button></div></div>`);
+  draw(root, html`<div class="login"><div class="card"><span class="wm" role="img" aria-label="HealKap"></span><h1>Медцентр</h1><p>${errText(e)}</p><button class="btn primary">Повторить</button></div></div>`);
   $('button').onclick = (x) => run(x.target, boot);
 }
 // Файл, брошенный мимо переписки, не должен открываться вместо программы.

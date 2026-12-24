@@ -40,6 +40,7 @@ const docDate = (s) => { const d = new Date(s), t = new Date(); if (isNaN(d)) re
 /* Документы шифруются на телефоне ключом аккаунта (e2ee.js): на сервере только шифротекст, имя и тип там не видны.
    Открытые файлы расшифровываются в память (blob:) по мере надобности: сначала миниатюры фото, остальное — при открытии. */
 const DOCURL = new Map();   // id -> blob: URL расшифрованного документа
+const DOCBLOB = new Map();  // id -> сам расшифрованный файл: запрос к blob: запрещён правилами сайта (CSP connect-src)
 const docOf = (d) => {
   if (d.enc) {
     const u = DOCURL.get(d.id), m = d.meta, mime = m ? m.mime || '' : '';
@@ -50,19 +51,27 @@ const docOf = (d) => {
 };
 const docSync = () => { if (window.cabSync) window.cabSync(); if (window.attDocsSync) window.attDocsSync(); };
 const e2ee = async () => { try { return window.HKE2EE ? await window.HKE2EE.init() : 'unsupported'; } catch (_) { return 'error'; } };
-/* Расшифровать документ и вернуть blob: URL (для просмотра, скачивания и отправки в переписку). */
+/* Расшифровать документ и вернуть blob: URL (для просмотра и скачивания). */
 window.myDocURL = async (d) => {
-  if (!d.lazy) return d.url;
+  if (!d.lazy && (d.url || !d.enc)) return d.url;
   if (d.locked) throw Object.assign(new Error('locked'), { code: 'e2ee_restore' });
   let u = DOCURL.get(d.id);
   if (!u) {
     const r = await fetch('/api/app/me/documents/' + d.id, { credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } });
     if (!r.ok) throw new Error('http_' + r.status);
-    u = URL.createObjectURL(await window.HKE2EE.openDoc(d.enc, await r.arrayBuffer()));
-    DOCURL.set(d.id, u);
+    const b = await window.HKE2EE.openDoc(d.enc, await r.arrayBuffer());
+    u = URL.createObjectURL(b);
+    DOCBLOB.set(d.id, b); DOCURL.set(d.id, u);
   }
   d.url = u; if (String(d.mime).startsWith('image/')) d.src = u; d.lazy = false;
   return u;
+};
+/* Файл документа для отправки в переписку. */
+window.myDocBlob = async (d) => {
+  if (d.enc) { await window.myDocURL(d); return DOCBLOB.get(d.id); }
+  const r = await fetch(d.url, { credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } });
+  if (!r.ok) throw new Error('http_' + r.status);
+  return r.blob();
 };
 let thumbsRun = false, migRun = false;
 const migDone = new Set();
@@ -229,7 +238,10 @@ $id('feed').innerHTML = '<div class="empty glass" id="feedEmpty"><b>Пока н�
 
 const DESC = '';
 const ORG_DESC = '';
-const rub = (n, cur) => n.toLocaleString('ru-RU').replace(/\u00a0|\u202f/g, ' ') + ' ' + (cur || '₽');
+const CUR = { RUB: '₽', USD: '$', EUR: '€', AMD: '֏' };   // код валюты маркетплейса → знак; у услуг медцентра знак приходит готовым
+const rub = (n, cur) => (n = Math.round(n * 100) / 100).toLocaleString('ru-RU', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2 }).replace(/\u00a0|\u202f/g, ' ') + ' ' + (CUR[cur] || cur || '₽');
+/* суммы в разных валютах не складываются: «32 100 ₽ + 14,99 $» */
+const rubAll = by => Object.keys(by).filter(c => by[c]).map(c => rub(by[c], c)).join(' + ') || rub(0, Object.keys(by)[0]);
 
 const UNI = { 'Ереван': 'Ереванский государственный медицинский университет им. М. Гераци', 'Москва': 'Первый МГМУ им. И. М. Сеченова',
   'Санкт-Петербург': 'ПСПбГМУ им. акад. И. П. Павлова', 'Рига': 'Рижский университет им. П. Страдыня' };
@@ -675,21 +687,134 @@ function renderPromo() {
   $id('marketStories').innerHTML = list.map(p => `
   <button class="story glass promo" data-promo="${p.id}">
     <span class="s-ava"><img src="${pImg(p)}" alt=""></span>
-    <span><b>${pEsc(p.title.length > 26 ? p.title.slice(0, 25).trim() + '…' : p.title)}</b><small>${sellerOf(p).short}<br><em>${rub(p.price)}</em>${p.oldPrice ? ` <s>${rub(p.oldPrice)}</s>` : ''}</small></span>
+    <span><b>${pEsc(p.title.length > 26 ? p.title.slice(0, 25).trim() + '…' : p.title)}</b><small>${sellerOf(p).short}<br><em>${rub(p.price, p.currency)}</em>${p.oldPrice ? ` <s>${rub(p.oldPrice, p.currency)}</s>` : ''}</small></span>
   </button>`).join('');
 }
 // Категории маркетплейса приходят с сервера (те же, что в форме товара).
 let cats = ['Все', 'Уход за зубами', 'Отбеливание', 'Гигиена', 'Уход за кожей', 'Витамины', 'Ортопедия', 'Приборы', 'Медтехника', 'Чекапы', 'Другое'];
 let activeCat = 'Все';
 const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (_) { return d; } };
-const CART = new Map(lsGet('hk_cart', []));   /* id товара -> количество (сохраняется на устройстве) */
-const FAVP = new Set(lsGet('hk_favp', []));   /* избранные товары */
-const marketSave = () => { try { localStorage.setItem('hk_cart', JSON.stringify([...CART])); localStorage.setItem('hk_favp', JSON.stringify([...FAVP])); } catch (_) {} };
+/* Корзина (id товара -> количество) и избранные товары живут в аккаунте и одинаковы на всех устройствах.
+   На устройстве лежит копия для каждого аккаунта (hk_market) и изменения, которые сервер ещё не получил: без сети ничего не теряется. */
+const CART = new Map(), FAVP = new Set();
+const SAVED = (() => {
+  const KEY = 'hk_market', ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i, FRESH = 10000;
+  let uid = null, todo = {}, old = [], prices = {}, cart0 = new Map(), fav0 = new Set(), busy = null, timer = 0, wait = 0, at = 0;
+  const all = () => { const a = lsGet(KEY, {}); return a && typeof a === 'object' ? a : {}; };
+  const put = a => { try { Object.keys(a).length ? localStorage.setItem(KEY, JSON.stringify(a)) : localStorage.removeItem(KEY); } catch (_) {} };
+  const write = () => { if (uid) put({ ...all(), [uid]: { cart: [...CART], fav: [...FAVP], prices, todo, old } }); };
+  const snap = () => JSON.stringify([[...CART], [...FAVP], prices]);
+  const pending = () => old.length || Object.keys(todo).length;
+  /* список = сохранённое на сервере плюс то, что туда ещё не ушло */
+  const fill = (cart, fav) => {
+    CART.clear(); FAVP.clear();
+    cart.forEach(([id, n]) => CART.set(id, n)); fav.forEach(id => FAVP.add(id));
+    old.forEach(x => { if (x.qty) CART.set(x.id, Math.max(CART.get(x.id) || 0, x.qty)); if (x.fav) FAVP.add(x.id); });
+    for (const id in todo) { const t = todo[id]; if (t.qty !== undefined) t.qty ? CART.set(id, t.qty) : CART.delete(id); if (t.fav !== undefined) t.fav ? FAVP.add(id) : FAVP.delete(id); }
+    cart0 = new Map(CART); fav0 = new Set(FAVP);
+  };
+  const paint = was => {
+    if (was === snap()) return;
+    cartSync(); favSync();
+    document.querySelectorAll('[data-pfav]').forEach(b => b.classList.toggle('on', FAVP.has(b.dataset.pfav)));
+    window.dispatchEvent(new Event('hk-saved'));
+  };
+  const load = id => {
+    const r = all()[id] || {};
+    todo = r.todo || {}; old = r.old || []; prices = r.prices || {};
+    fill(r.cart || [], r.fav || []);
+  };
+  /* отправленное убираем из очереди, если человек не успел изменить это ещё раз */
+  const sent = (r, body) => {
+    if (body.merge) r.old = r.old.slice(body.items.length);
+    else body.items.forEach(({ id, ...t }) => { if (JSON.stringify(r.todo[id]) === JSON.stringify(t)) delete r.todo[id]; });
+  };
+  async function send(force) {
+    const me = uid;
+    if (!me) return;
+    clearTimeout(timer);
+    for (let first = true; uid === me && (pending() || (first && (force || Date.now() - at > FRESH))); first = false) {
+      const body = old.length ? { merge: true, items: old.slice(0, 200) } : { items: Object.keys(todo).slice(0, 200).map(id => ({ id, ...todo[id] })) };
+      let r = null, j = null;
+      try {
+        r = await fetch('/api/app/market/saved', { credentials: 'same-origin', ...(body.items.length ? { method: 'POST', keepalive: true, headers: { 'x-hk-csrf': '1', 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}) });
+        if (r.ok) j = await r.json();
+      } catch (_) { r = null; }
+      if (uid !== me) {   // пока ждали ответ, вошли в другой аккаунт
+        const a = all(), x = a[me]; if (j && x) { sent(x, body); a[me] = x; put(a); }
+        return;
+      }
+      if (j || (r && r.status === 400)) { const q = { todo, old }; sent(q, body); old = q.old; }
+      if (!j) {
+        if (r && r.status === 400) { write(); continue; }
+        if (pending() && !(r && [401, 403].includes(r.status))) { wait = Math.min(300000, (wait || 5000) * 2); timer = setTimeout(() => { if (!document.hidden) sync(); }, wait); }
+        return;
+      }
+      const was = snap(); wait = 0; at = Date.now(); prices = Object.fromEntries(j.cart.map(x => [x.id, { price: x.price, currency: x.currency }]));
+      fill(j.cart.map(x => [x.id, x.qty]), j.fav); write(); paint(was);
+    }
+  }
+  /* запросы идут строго по очереди */
+  function sync(force) { const p = (busy || Promise.resolve()).then(() => send(force)).finally(() => { if (busy === p) busy = null; }); return busy = p; }
+  /* вызывается после каждого изменения CART и FAVP: сравнивает с прошлым состоянием и ставит разницу в очередь */
+  function save() {
+    let n = 0; const mark = (id, t) => { if (ID.test(id)) { const x = { ...todo[id], ...t }; if (!x.qty) { delete x.price; delete x.currency; } todo[id] = x; n++; } };
+    for (const id of new Set([...CART.keys(), ...cart0.keys()])) if (CART.get(id) !== cart0.get(id)) {
+      const qty = CART.get(id) || 0, p = qty && pById(id);   // вместе с количеством идёт цена, которую человек видел
+      if (p) prices[id] = { price: p.price, currency: p.currency };
+      mark(id, p ? { qty, ...prices[id] } : { qty });
+    }
+    for (const id of new Set([...FAVP, ...fav0])) if (FAVP.has(id) !== fav0.has(id)) mark(id, { fav: FAVP.has(id) });
+    if (!n) return;
+    cart0 = new Map(CART); fav0 = new Set(FAVP); write();
+    clearTimeout(timer); timer = setTimeout(sync, 600);
+  }
+  /* вход в аккаунт. Списки, которые прежняя версия хранила на устройстве, добавляются к списку аккаунта, вошедшего первым. */
+  function bind(id) {
+    if (!id || id === uid) return;
+    const early = uid ? {} : todo; uid = id; at = 0; wait = 0;
+    const was = snap(); load(id);
+    const c = lsGet('hk_cart', []), f = lsGet('hk_favp', []), m = new Map();
+    if (Array.isArray(c)) c.forEach(x => { if (Array.isArray(x) && ID.test(x[0]) && x[1] > 0) m.set(x[0], { id: x[0], qty: Math.min(9, Math.round(x[1]) || 1) }); });
+    if (Array.isArray(f)) f.forEach(x => { if (ID.test(x)) m.set(x, { ...m.get(x), id: x, fav: true }); });
+    old = [...old, ...m.values()]; for (const k in early) todo[k] = { ...todo[k], ...early[k] };
+    fill([...CART], [...FAVP]); write(); paint(was);
+    try { if (all()[id]) ['hk_cart', 'hk_favp'].forEach(k => localStorage.removeItem(k)); } catch (_) {}
+    sync(true);
+  }
+  /* выход: копия на устройстве стирается сразу, несохранённые изменения уходят вместе с запросом выхода: post(изменения) → удалось ли.
+     Не удалось: на устройстве остаются только они, до следующего входа в этот аккаунт. */
+  function out(post) {
+    const me = uid, bodies = [];
+    if (me) {
+      const q = { todo, old }, ids = Object.keys(todo).slice(0, 200);
+      if (old.length) bodies.push({ merge: true, items: old.slice(0, 200) });
+      if (ids.length) bodies.push({ items: ids.map(id => ({ id, ...todo[id] })) });
+      const a = all(); if (pending()) a[me] = q; else delete a[me]; put(a);
+      const was = snap(); uid = null; clearTimeout(timer); todo = {}; old = []; prices = {}; fill([], []); paint(was);
+    }
+    if (!post) return null;
+    const gone = Promise.resolve(post(bodies)).then(ok => {
+      const a = all(), x = a[me]; if (!ok || !x || !bodies.length) return;
+      if (uid === me) { const q = { todo, old }; bodies.forEach(b => sent(q, b)); old = q.old; write(); return; }   // уже вошли снова
+      bodies.forEach(b => sent(x, b)); if (x.old.length || Object.keys(x.todo).length) a[me] = x; else delete a[me]; put(a);
+    }).catch(() => {});
+    /* следующий вход отправляет свои изменения после этого запроса, чтобы старые не легли поверх новых */
+    busy = Promise.race([Promise.allSettled([busy, gone]), new Promise(r => setTimeout(r, 8000))]);
+    return gone;
+  }
+  addEventListener('hk-role', () => bind(window.HK_UID));
+  addEventListener('online', () => sync());
+  addEventListener('screen', e => { if (e.detail === 'market') sync(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden ? pending() : pending() || current === 'market') sync(); });
+  addEventListener('storage', e => { if (e.key === KEY && uid) { const was = snap(); load(uid); paint(was); } });   // приложение открыто в двух вкладках
+  return { save, sync, out, was: id => prices[id] && (prices[id].price ? prices[id] : { price: prices[id], currency: 'RUB' }), saw: list => list.forEach(([id, n]) => { prices[id] = n; }) };
+})();
+window.hkMarketOut = SAVED.out;
 function cartSync() {
-  // В корзине остаются только товары, которые сейчас в продаже.
-  if (PRODUCTS.length || window.HK_MARKET_LOADED) for (const id of [...CART.keys()]) { const p = pById(id); if (!p || !p.inStock) CART.delete(id); }
-  marketSave();
-  const n = [...CART.values()].reduce((a, b) => a + b, 0);
+  SAVED.save();
+  // Считаем только то, что можно заказать. Снятые с продажи товары из корзины сами не пропадают: их видно в самой корзине.
+  const n = [...CART].reduce((a, [id, q]) => { const p = pById(id); return a + (p ? (p.inStock ? q : 0) : window.HK_MARKET_LOADED ? 0 : q); }, 0);
   const c = $id('cartCount');
   c.textContent = n; c.classList.toggle('show', n > 0);   // корзина в шапке рядом с избранным, счётчик виден, когда в ней что-то есть
   document.querySelectorAll('.add-cart').forEach(b => {
@@ -699,7 +824,7 @@ function cartSync() {
     b.setAttribute('aria-label', on ? 'Убрать из корзины' : 'В корзину');
   });
 }
-function favSync() { marketSave(); const n = [...FAVP].filter(pById).length, c = $id('favCount'); c.textContent = n; c.classList.toggle('show', n > 0); }
+function favSync() { SAVED.save(); const n = [...FAVP].filter(pById).length, c = $id('favCount'); c.textContent = n; c.classList.toggle('show', n > 0); }
 function renderMarket() {
   { const d = $id('mFilterDot'); if (d) d.classList.toggle('show', activeCat !== 'Все'); }
   document.getElementById('products').innerHTML = PRODUCTS.filter(p => activeCat === 'Все' || p.category === activeCat).map(p => {
@@ -714,7 +839,7 @@ function renderMarket() {
         ${p.oldPrice ? `<span class="p-sale">−${Math.round((1 - p.price / p.oldPrice) * 100)}%</span>` : p.kind === 'checkup' ? '<span class="p-sale p-kind">Чекап</span>' : ''}
       </div>
       <div class="p-body">
-        <div class="p-price"><b>${rub(p.price)}</b>${p.oldPrice ? `<s>${rub(p.oldPrice)}</s>` : ''}</div>
+        <div class="p-price"><b>${rub(p.price, p.currency)}</b>${p.oldPrice ? `<s>${rub(p.oldPrice, p.currency)}</s>` : ''}</div>
         <p class="p-title">${pEsc(p.title)}</p>
         <div class="p-foot">
           <button class="p-fav${FAVP.has(p.id) ? ' on' : ''}" data-pfav="${p.id}" aria-label="В избранное">${icon('heart')}</button>
@@ -726,21 +851,27 @@ function renderMarket() {
     : `<div class="empty glass"><b>В категории «${activeCat}» пока нет товаров</b><small>Выберите другую категорию в фильтрах</small></div>`);
   cartSync(); favSync();
 }
-/* Загрузка витрины: при запуске, при открытии маркетплейса и раз в несколько минут. */
-let marketAt = 0;
-async function loadMarket(force) {
-  if (!force && Date.now() - marketAt < 60000) return;
-  marketAt = Date.now();
+/* Загрузка витрины: при запуске, при открытии маркетплейса и раз в несколько минут. После неудачи повторить можно сразу.
+   hk-market приходит и при удаче, и при неудаче: открытая корзина перерисовывается сама. */
+let marketAt = 0, marketBusy = null;
+function loadMarket(force) {
+  if (marketBusy || (!force && Date.now() - marketAt < 60000)) return marketBusy ? (force ? marketBusy.then(() => loadMarket(true)) : marketBusy) : Promise.resolve();
+  window.HK_MARKET_BUSY = true;
+  return marketBusy = fetchMarket().finally(() => { marketBusy = null; window.HK_MARKET_BUSY = false; window.dispatchEvent(new Event('hk-market')); });
+}
+async function fetchMarket() {
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), 20000);   // зависший запрос не держит корзину на «Загрузка»
   try {
-    const r = await fetch('/api/public/market', { credentials: 'same-origin' });
+    const r = await fetch('/api/public/market', { credentials: 'same-origin', signal: stop.signal });
     if (!r.ok) return;
     const j = await r.json();
     PRODUCTS = j.products || []; window.HK_MARKET_LOADED = true;
     if (j.categories) cats = ['Все', ...j.categories];
+    marketAt = Date.now();
     renderPromo(); renderMarket();
-    window.dispatchEvent(new Event('hk-market'));
-  } catch (_) {}
+  } catch (_) {} finally { clearTimeout(t); }
 }
+addEventListener('online', () => { if (!window.HK_MARKET_LOADED) loadMarket(); });
 window.hkLoadMarket = loadMarket;
 addEventListener('screen', e => { if (e.detail === 'market') loadMarket(); });
 renderPromo();

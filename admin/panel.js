@@ -1,5 +1,6 @@
 // Панель суперадмина HealKap. Без внешних зависимостей, без innerHTML с данными (защита от XSS).
 // Панель открывается по /garant/ (владелец) или /master/ (админы). Запросы идут через тот же префикс: nginx по нему передаёт серверу, откуда пришёл вход.
+import { reasonOf, whoOf, targetOf, routeOf, httpRu, diffOf, codesFor } from './audit-view.js';
 const BASE = '/' + (location.pathname.split('/')[1] || 'garant');
 const API = BASE + '/api/panel';
 const fixU = (v) => (typeof v === 'string' ? (v.startsWith('/api/panel/') ? BASE + v : v)
@@ -31,6 +32,7 @@ const ERR = {
   cooldown: 'Глобальные изменения временно закрыты после смены ключей.', reason_required: 'Укажите причину (не короче 3 символов).', confirm_required: 'Нужно подтверждение.',
   feature_protected: 'Эта возможность защищена от изменений.', clinical_data_forbidden: 'Клинические данные панели недоступны.', preview_mismatch: 'Текст или аудитория изменились. Повторите предпросмотр.',
   gallery_full: 'В галерее уже 60 фото. Удалите ненужные, чтобы загрузить новые.', background_in_use: 'Это фото сейчас стоит фоном. Сначала поставьте другое.', bad_background: 'Фото не найдено. Обновите страницу.',
+  preview_stale: 'Цены изменились, пока окно было открыто. Проверьте список ещё раз.', nothing_to_change: 'Менять нечего: эта валюта уже стоит, цен для перевода нет.', not_last_run: 'Отменить можно только последнюю смену валюты.', bad_rate: 'Курс не подходит: сумма выходит слишком маленькой или слишком большой.', currency_changed: 'Валюта платформы изменилась. Обновите страницу.', bad_amount: 'У драма нет сотых: укажите целую сумму.',
   login_failed: 'Не удалось войти по ключу.', invalid_token: 'Ссылка недействительна или устарела.', stepup_failed: 'Проверка личности не пройдена.', bad_background: 'Недопустимое значение фона.', bad_image: 'Подходят только JPG, PNG или WebP до 3 МБ.',
   bad_transition: 'Этот переход статуса недопустим.', account_not_deletable: 'Этот аккаунт нельзя удалить: он отозван.', phone_exists: 'Этот номер уже зарегистрирован.', name_exists: 'Роль с таким названием уже есть.', role_in_use: 'Роль назначена админам: сначала смените им роль.',
   code_exists: 'Такой промокод уже есть.', bad_participants: 'Выберите активного врача и активного пациента.', role_not_found: 'Роль не найдена.', not_found: 'Не найдено или уже изменено.',
@@ -56,13 +58,20 @@ const b64 = {
   enc: (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''),
 };
 
+// Сеанс закончился: загруженное прошлым человеком остаётся в памяти страницы, поэтому начинаем с новой.
+function endSession() {
+  state.me = null; sessionStorage.clear(); $app.replaceChildren(); document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+  if (location.hash || location.search) history.replaceState(null, '', location.pathname);
+  location.reload();
+}
+window.addEventListener('pageshow', (e) => { if (e.persisted) { $app.replaceChildren(); location.reload(); } });
 async function api(method, path, body, { retry = true } = {}) {
   // content-type только вместе с телом: пустой запрос с пометкой JSON сервер отклоняет (FST_ERR_CTP_EMPTY_JSON_BODY).
   const res = await fetch(API + path, { method, credentials: 'same-origin', headers: { 'x-hk-csrf': '1', ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) });
   const data = fixU(await res.json().catch(() => ({})));
   if (res.ok) return data;
   if (data.error === 'stepup_required' && retry) { await stepUp(); return api(method, path, body, { retry: false }); }
-  if (res.status === 401 && state.me) { state.me = null; renderLogin(); }
+  if (res.status === 401 && state.me) endSession();
   const e = new Error(ERR[data.error] || (data.error === 'bad_request' ? 'Проверьте введённые данные.' : data.error === 'maintenance' ? 'Режим обслуживания.' : 'Ошибка: ' + (data.error || res.status)));
   e.code = data.error; e.data = data; throw e;
 }
@@ -494,9 +503,12 @@ async function openConsole() {
   stream();
 }
 
+// Логотип: надпись HealKap, та же картинка, что в приложении (assets/icons/logo.svg, копирует build.py).
+const logo = (cls = '') => h('img', { class: ('logo ' + cls).trim(), src: 'assets/logo.svg', alt: 'HealKap' });
+
 // ---- Вход и настройка ----
 function renderLogin(msg) {
-  $app.replaceChildren(h('div', { class: 'center' }, h('img', { class: 'logo big', src: 'assets/shield.png', alt: 'HealKap', width: 96, height: 96 }), h('h1', {}, 'HealKap'), h('p', { class: 'muted' }, 'Панель управления платформой. Вход только по ключу доступа.'),
+  $app.replaceChildren(h('div', { class: 'center' }, h('h1', {}, logo('big')), h('p', { class: 'muted' }, 'Панель управления платформой. Вход только по ключу доступа.'),
     msg ? h('p', { class: 'banner red' }, msg) : null,
     h('button', { class: 'btn primary', style: 'width:100%', onclick: async (e) => { e.target.disabled = true; try { await passkeyLogin(); await boot(); } catch (er) { renderLogin(er.name === 'NotAllowedError' ? 'Вход отменён.' : er.message); } } }, 'Войти с Face ID / ключом')));
 }
@@ -584,10 +596,11 @@ const PAGE_DEFS = {
   note: { title: 'Заметка', icon: 'note', ok: own },   // открытая заметка: своя шапка (pgNote), в меню и вкладках её нет
   mailsent: { title: 'Отправленные', icon: 'list', ok: own },   // письма из блока «Почта»: тоже со своей шапкой
   mailview: { title: 'Письмо', icon: 'list', ok: own },
+  event: { title: 'Запись журнала', icon: 'list', ok: own },   // открытая запись журнала: своя шапка (pgEvent)
   profile: { title: 'Мой профиль', icon: 'lock', ok: () => true },
   mypay: { title: 'Моя зарплата', icon: 'finance', ok: (m) => !own(m) },
 };
-const BARE_PAGES = ['note', 'mailsent', 'mailview'];   // страницы со своей шапкой (header.nt-top)
+const BARE_PAGES = ['note', 'mailsent', 'mailview', 'event'];   // страницы со своей шапкой (header.nt-top)
 // Старые адреса (уведомления, ссылки ?open=) ведут на новые страницы.
 const PAGE_ALIAS = { settings: 'platform', security: 'profile' };
 // Нижнее меню. Группы с top: true открываются кнопками в шапке и в меню не показываются.
@@ -621,11 +634,11 @@ function fitTitle() {   // длинный заголовок страницы у
   while ((t.scrollWidth > t.clientWidth + 0.5 || t.scrollHeight > t.clientHeight + 1) && fs > 13) { fs -= 1; t.style.setProperty('font-size', fs + 'px', 'important'); }
   t.style.overflowWrap = t.scrollWidth > t.clientWidth + 0.5 ? 'anywhere' : '';   // слово длиннее строки даже мелким шрифтом (армянский)
 }
-const PAGES = { notes: pgNotes, note: pgNote, mailsent: pgMailSent, mailview: pgMailView, home: pgHome, accounts: pgAccounts, clinics: pgClinics, records: pgRecords, admins: pgAdmins, roles: pgRoles, payroll: pgPayroll, staffchat: pgStaffChat, moderation: pgModeration, licenses: pgLicenses, catalog: pgCatalog, tariffs: pgTariffs, subs: pgSubs, stats: pgStats, platform: pgPlatform, look: pgLook, audit: pgAudit, seclog: pgSecLog, emergency: pgEmergency, hkmsg: pgHkMsg, hkpush: pgHkPush, feed: pgFeed, hkpage: pgHkPage, monitor: pgMonitor, profile: pgProfile, mypay: pgMyPay };
+const PAGES = { notes: pgNotes, note: pgNote, mailsent: pgMailSent, mailview: pgMailView, event: pgEvent, home: pgHome, accounts: pgAccounts, clinics: pgClinics, records: pgRecords, admins: pgAdmins, roles: pgRoles, payroll: pgPayroll, staffchat: pgStaffChat, moderation: pgModeration, licenses: pgLicenses, catalog: pgCatalog, tariffs: pgTariffs, subs: pgSubs, stats: pgStats, platform: pgPlatform, look: pgLook, audit: pgAudit, seclog: pgSecLog, emergency: pgEmergency, hkmsg: pgHkMsg, hkpush: pgHkPush, feed: pgFeed, hkpage: pgHkPage, monitor: pgMonitor, profile: pgProfile, mypay: pgMyPay };
 const visible = (id) => id === 'home' || PAGE_DEFS[id].ok(state.me);
 const groupOf = (page) => GROUPS.find((g) => g.pages.includes(page));
 let depth = 0; // сколько шагов вглубь сделано внутри панели (для «назад»)
-const go = (page, sub = null) => { page = PAGE_ALIAS[page] || page; if (!PAGES[page] || !visible(page)) page = 'home'; if (page !== state.page) { history.pushState({ page }, ''); depth++; } state.page = page; state.sub = sub; render(); window.scrollTo(0, 0); };
+const go = (page, sub = null) => { page = PAGE_ALIAS[page] || page; if (!PAGES[page] || !visible(page)) page = 'home'; if (page !== 'event') evKeep = null; if (page !== state.page) { history.pushState({ page }, ''); depth++; } state.page = page; state.sub = sub; render(); window.scrollTo(0, 0); };
 window.addEventListener('popstate', (e) => { if (!state.me) return; depth = Math.max(0, depth - 1); const pg = PAGE_ALIAS[e.state?.page] || e.state?.page; state.page = pg && PAGES[pg] && visible(pg) ? pg : 'home'; state.sub = null; render(); window.scrollTo(0, 0); });
 // Свайп слева направо = «назад»: закрывает окно, а если окна нет — возвращает на прошлую страницу. Правило для всех страниц.
 (() => {
@@ -671,8 +684,8 @@ async function render() {
   requestAnimationFrame(() => { if ((window.HK_PANEL_LANG || 'ru') !== 'ru') fitTabs(tabs); fitTitle(); });
   const title = state.page === 'home' ? (own(state.me) ? 'Супер админ' : state.me.head ? 'Главный админ' : 'Админ') : PAGE_DEFS[state.page].title;
   const seg = cur.pages.filter(visible);
-  $app.replaceChildren(h('div', { class: 'shell' }, h('aside', { class: 'side' }, tabs, sideActions(groups.length > 5)),
-    h('div', { class: 'col' }, BARE_PAGES.includes(state.page) ? h('header', { class: 'top nt-top' }) : h('header', { class: 'top' }, state.page === 'home' ? h('div', { class: 'owner-name' }, state.me.panelTitle || '') : h('h1', {}, title), own(state.me) ? topActions() : h('div', { class: 'top-acts' }, bellBtn())), main)));
+  $app.replaceChildren(h('div', { class: 'shell' }, h('aside', { class: 'side' }, h('div', { class: 'brand' }, logo()), tabs, sideActions(groups.length > 5)),
+    h('div', { class: 'col' }, BARE_PAGES.includes(state.page) ? h('header', { class: 'top nt-top' }) : h('header', { class: 'top' }, state.page === 'home' ? h('div', { class: 'owner-name' }, state.me.panelTitle || logo('top-logo')) : h('h1', {}, title), own(state.me) ? topActions() : h('div', { class: 'top-acts' }, bellBtn())), main)));
   if (seg.length > 1) {
     // Вкладки раздела листаются вбок; активная всегда видна, у краёв — мягкое затухание.
     const bar = h('div', { class: 'tabsub pages' }, seg.map((p) => h('button', { class: 'chip ' + (state.page === p ? 'on' : ''), onclick: () => go(p) }, PAGE_DEFS[p].title)));
@@ -748,11 +761,11 @@ async function pgAdminHome(el, d) {
   if (d.seriousComplaints?.length && q.complaints !== undefined) el.append(block('Серьёзные жалобы', { actions: [btnS('Открыть жалобы', () => go('moderation', 'complaints'))] }, h('div', { class: 'list' }, d.seriousComplaints.map((c) => h('div', {}, pill(COMPLAINT_RU[c.target_type] || c.target_type, 'red'), ' ', c.text || 'Без текста', h('div', { class: 'muted' }, fmt(c.created_at)))))));
 }
 // Длинный список: в свёрнутом виде видны последние 5 строк, кнопка разворачивает остальное.
-const foldList = (items) => {
-  const list = h('div', { class: 'list' + (items.length > 5 ? ' folded' : '') }, items);
+const foldList = (items, open = false) => {
+  const list = h('div', { class: 'list' + (items.length > 5 && !open ? ' folded' : '') }, items);
   if (items.length <= 5) return list;
   const more = `Показать все (${items.length})`;
-  const btn = h('button', { class: 'btn sm fold-btn', onclick: () => { btn.textContent = list.classList.toggle('folded') ? more : 'Свернуть'; } }, more);
+  const btn = h('button', { class: 'btn sm fold-btn', onclick: () => { btn.textContent = list.classList.toggle('folded') ? more : 'Свернуть'; } }, open ? 'Свернуть' : more);
   return h('div', {}, list, btn);
 };
 async function pgHome(el) {
@@ -776,7 +789,13 @@ async function pgHome(el) {
   el.append(block('Ждёт решения', { desc: 'Нажмите, чтобы открыть.' }, h('div', { class: 'grid g3' }, [['Открытые жалобы', d.stats.openComplaints, 'complaints'], ['Заявки на проверку', d.verificationRequests, 'profiles'], ['Новые регистрации', d.pendingRegistrations, 'registrations'], ['Заявки сотрудников', d.staffChanges ?? 0, '', 'admins']].map(([t, n, sub, page = 'moderation']) =>
     h('button', { class: 'card stat', style: 'text-align:left;cursor:pointer', onclick: () => go(page, sub) }, h('b', {}, n), h('span', { class: 'muted' }, t))))));
   if (d.seriousComplaints.length) el.append(block('Серьёзные жалобы', { actions: [btnS('Открыть жалобы', () => go('moderation', 'complaints'))] }, h('div', { class: 'list' }, d.seriousComplaints.map((c) => h('div', {}, pill(COMPLAINT_RU[c.target_type] || c.target_type, 'red'), ' ', c.text || 'Без текста', h('div', { class: 'muted' }, fmt(c.created_at)))))));
-  if (d.recent) el.append(block('Последние важные изменения', { actions: [btnS('Весь журнал', () => go('audit'))] }, foldList(d.recent.map((r) => h('div', {}, h('b', {}, actionRu(r.action)), ' ', resultPill(r), h('div', { class: 'muted' }, `${fmt(r.ts)} · ${actorRu(r)}`))))));
+  if (d.recent) el.append(block('Последние важные изменения', { actions: [btnS('Весь журнал', () => go('audit'))] }, recentList(d.recent)));
+  evBack('home');
+}
+function recentList(rows) {
+  const keep = evKeep?.page === 'home' ? evKeep : null;
+  const list = foldList(rows.map((r) => evRow(r, () => ({ open: !list.querySelector('.folded') }), 'ev-in')), !!keep?.open);
+  return list;
 }
 
 const ROLE_RU = { doctor: 'Врач', patient: 'Пациент', clinic: 'Медцентр', admin: 'Администратор', superadmin: 'Владелец' };
@@ -875,7 +894,7 @@ const CL_ACT = { login: 'Вход', logout: 'Выход', unlock: 'Подтве�
   'profile.change': 'Изменения страницы отправлены на проверку', 'profile.cancel': 'Заявка на изменения отменена', 'product.hide': 'Продажа товара изменена', 'order.status': 'Статус заказа изменён', 'service.create': 'Добавлена услуга', 'service.edit': 'Услуга изменена', 'service.archive': 'Услуга в архиве', 'service.restore': 'Услуга возвращена', 'service.prices': 'Цены услуг изменены', 'service.plan': 'Назначено изменение цен', 'service.plan_cancel': 'Изменение цен отменено', 'service.publish': 'Каталог услуг отправлен на проверку', 'service.import': 'Услуги перенесены со страницы', 'service.file': 'Услуги загружены из Excel', 'wait.create': 'Пациент добавлен в лист ожидания', 'wait.remove': 'Пациент убран из листа ожидания', 'post.create': 'Пост отправлен на проверку', 'post.edit': 'Пост изменён', 'post.delete': 'Пост удалён', 'chat.block': 'Собеседник заблокирован', 'chat.unblock': 'Собеседник разблокирован',
   'branch.create': 'Создан филиал', 'branch.edit': 'Филиал изменён', 'branch.archive': 'Филиал закрыт', 'room.create': 'Добавлен кабинет', 'room.edit': 'Кабинет переименован', 'room.archive': 'Кабинет убран',
   'shift.create': 'Добавлены смены врача', 'shift.edit': 'Смена врача изменена', 'shift.delete': 'Смена врача удалена', 'shift.copy': 'Неделя смен повторена', 'absence.create': 'Добавлено отсутствие врача', 'absence.delete': 'Отсутствие врача отменено',
-  'e2ee.key': 'Создан ключ переписки', 'e2ee.rotate': 'Ключ переписки сменён, рабочие места остались подключены', 'e2ee.backup': 'Создан код восстановления переписки', 'e2ee.link': 'Переписка открыта на устройстве', 'e2ee.device': 'Устройство отключено от переписки',
+  'e2ee.key': 'Создан ключ переписки', 'e2ee.reset': 'Создан новый ключ переписки, прежняя закрыта', 'e2ee.rotate': 'Ключ переписки сменён, рабочие места остались подключены', 'e2ee.backup': 'Создан код восстановления переписки', 'e2ee.link': 'Переписка открыта на устройстве', 'e2ee.device': 'Устройство отключено от переписки',
   'healkap.create': 'Медцентр создан', 'healkap.connect': 'Кабинет подключён', 'healkap.edit': 'Данные организации изменены', 'healkap.status': 'Статус медцентра изменён', 'healkap.owner': 'Назначен владелец', 'healkap.key': 'Выдан ключ подключения', 'healkap.key_revoke': 'Ключ подключения отозван', 'healkap.reset': 'Вход сотрудника сброшен' };
 const CL_PERM = { 'appts.view': 'Видеть записи пациентов', 'appts.manage': 'Записывать, переносить и отменять', patients: 'База пациентов и телефоны', 'schedule.edit': 'Менять график и окна', chats: 'Переписка с пациентами и врачами', notices: 'Уведомления медцентра', 'doctors.manage': 'Добавлять и исключать врачей', 'profile.edit': 'Страница, услуги и цены', posts: 'Посты в ленте', orders: 'Заказы и товары', 'audit.view': 'История действий' };
 const CL_ID = { document: 'По документу', meeting: 'При личной встрече', video: 'По видеосвязи' };
@@ -1282,12 +1301,16 @@ async function pgAdmins(el) {
 }
 
 // ---- Зарплаты и бухгалтерия персонала ----
-const rub = (minor) => new Intl.NumberFormat(LOC, { style: 'currency', currency: 'RUB', minimumFractionDigits: minor % 100 ? 2 : 0, maximumFractionDigits: 2 }).format(minor / 100);
+const CUR = { USD: ['$', 'Доллар США'], EUR: ['€', 'Евро'], RUB: ['₽', 'Российский рубль'], AMD: ['֏', 'Армянский драм'] };
+const cash = (n, cur) => { n = Math.round(n * 100) / 100; return n.toLocaleString(LOC, { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 }) + ' ' + CUR[cur][0]; };
+// Суммы персонала в сотых. Разные валюты показываются рядом и не складываются.
+const rub = (minor, cur) => cash(minor / 100, cur);
+const rubs = (list, key) => list.filter((x) => x[key]).map((x) => rub(x[key], x.currency)).join(' + ') || rub(0, list[0] ? list[0].currency : 'USD');
 const toMinor = (s) => { const n = Number(String(s).replace(/\s/g, '').replace(',', '.')); if (!Number.isFinite(n) || n < 0) throw new Error('Укажите сумму'); return Math.round(n * 100); };
 const LEDGER = { salary: 'Оклад', bonus: 'Премия', fine: 'Штраф', payout: 'Выплата' };
 const ledgerRow = (e, onCancel) => h('div', { class: 'row sp', style: e.cancelled_at ? 'opacity:.5;text-decoration:line-through' : '' },
   h('span', {}, h('b', {}, LEDGER[e.kind] + (e.period ? ' ' + e.period.split('-').reverse().join('.') : '')), h('div', { class: 'muted' }, `${fmt(e.created_at)} · ${e.note || ''}${e.by_name ? ' · ' + e.by_name : ''}`)),
-  h('span', { class: 'row', style: 'flex-wrap:nowrap' }, h('b', { style: 'color:' + (e.amount > 0 ? 'var(--hk-green)' : '#E70D0D') }, (e.amount > 0 ? '+' : '−') + rub(Math.abs(e.amount))),
+  h('span', { class: 'row', style: 'flex-wrap:nowrap' }, h('b', { style: 'color:' + (e.amount > 0 ? 'var(--hk-green)' : '#E70D0D') }, (e.amount > 0 ? '+' : '−') + rub(Math.abs(e.amount), e.currency)),
     onCancel && !e.cancelled_at ? h('button', { class: 'btn sm', onclick: () => onCancel(e) }, 'Отменить') : null));
 async function pgPayroll(el) {
   const month = state.payMonth || new Date().toISOString().slice(0, 7);
@@ -1300,39 +1323,43 @@ async function pgPayroll(el) {
   const pick = h('label', { class: 'month-pill', 'aria-label': 'Месяц' }, h('span', {}, `${MON[+mm - 1]} ${yy}`), mi);
   const t = d.totals;
   el.append(block('Бухгалтерия', { aside: pick },
-    h('div', { class: 'grid' }, [['Фонд окладов', t.payroll], ['Оклады за месяц', t.salary], ['Премии', t.bonus], ['Штрафы', t.fine], ['Выплачено', t.payout], ['К выплате всего', t.balance]].map(([k, v]) => h('div', { class: 'card stat money' }, h('b', {}, rub(v)), h('span', { class: 'muted' }, k)))),
-    h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: async () => { const r = await askReason('Начислить оклады', `Оклад за ${month.split('-').reverse().join('.')} начислится всем, кем вы руководите. Повторно за этот месяц не начисляется.`); if (!r) return; const x = await act(() => api('POST', '/staff/payroll', { month, reason: r })); if (x) { toast(x.people ? `Начислено ${x.people} сотрудникам: ${rub(x.total)}` : 'Всем уже начислено'); reload(); } } }, 'Начислить оклады за месяц')));
+    h('div', { class: 'grid' }, [['Фонд окладов', 'payroll'], ['Оклады за месяц', 'salary'], ['Премии', 'bonus'], ['Штрафы', 'fine'], ['Выплачено', 'payout'], ['К выплате всего', 'balance']].map(([k, v]) => h('div', { class: 'card stat money' }, h('b', {}, rubs(t, v)), h('span', { class: 'muted' }, k)))),
+    h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: async () => { const r = await askReason('Начислить оклады', `Оклад за ${month.split('-').reverse().join('.')} начислится всем, кем вы руководите. Повторно за этот месяц не начисляется.`); if (!r) return; const x = await act(() => api('POST', '/staff/payroll', { month, reason: r })); if (x) { toast(x.people ? `Начислено ${x.people} сотрудникам: ${rubs(x.total, 'amount')}` : 'Всем уже начислено'); reload(); } } }, 'Начислить оклады за месяц')));
   el.append(block('Сотрудники', { desc: 'Нажмите на сотрудника: оклад, премия, штраф, выплата и история.' }, d.staff.length ? h('div', { class: 'cards' }, d.staff.map((s) => {
-    const info = `Оклад ${rub(s.salary_minor)} · за месяц: оклад ${rub(s.m_salary)}, премии ${rub(s.m_bonus)}, штрафы ${rub(s.m_fine)}, выплачено ${rub(s.m_payout)}`;
-    return listRow({ avatar: avatarNode(s.avatar_v ? `${API}/avatar/${s.id}?v=${s.avatar_v}` : null, s.name), title: s.name, sub: (s.head ? 'Главный админ' : s.title || 'Админ') + ' · к выплате ' + rub(s.balance), badge: null,
+    const m = s.money.length ? s.money : [{ currency: d.currency }];
+    const info = `Оклад ${rub(s.salary_minor, s.salary_minor ? s.salary_currency : d.currency)} · за месяц: оклад ${rubs(m, 'salary')}, премии ${rubs(m, 'bonus')}, штрафы ${rubs(m, 'fine')}, выплачено ${rubs(m, 'payout')}`;
+    return listRow({ avatar: avatarNode(s.avatar_v ? `${API}/avatar/${s.id}?v=${s.avatar_v}` : null, s.name), title: s.name, sub: (s.head ? 'Главный админ' : s.title || 'Админ') + ' · к выплате ' + rubs(m, 'balance'), badge: null,
       onclick: () => sheet(s.name, info + (s.can_manage ? '' : '. Зарплату главных админов ведёт супер админ.'), [
         s.can_manage && ['Оклад', () => money1(s, 'salary')], s.can_manage && ['Премия', () => money1(s, 'bonus')], s.can_manage && ['Выплата', () => money1(s, 'payout')],
         ['История', () => history1(s)], s.can_manage && ['Штраф', () => money1(s, 'fine'), 'danger']]) });
   })) : h('p', { class: 'muted' }, 'Пока нет сотрудников')));
   requestAnimationFrame(() => fitRowText(el));
   async function money1(s, kind) {
-    const amt = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Сумма, ₽', value: kind === 'salary' && s.salary_minor ? String(s.salary_minor / 100) : '' });
+    const amt = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Сумма', value: kind === 'salary' && s.salary_minor && s.salary_currency === d.currency ? String(s.salary_minor / 100) : '' });
+    // Оклад и новые начисления в валюте платформы; остаток в прежней валюте выплачивается в ней же.
+    const cs = [...new Set([d.currency, ...s.money.map((x) => x.currency)])];
+    const cur = kind !== 'salary' && cs.length > 1 ? h('select', {}, cs.map((c) => h('option', { value: c }, `${CUR[c][1]}, ${CUR[c][0]}`))) : null, sign = CUR[d.currency][0];
     const why = h('textarea', { rows: 2, placeholder: kind === 'fine' ? 'За что штраф (увидит сотрудник)' : kind === 'salary' ? 'Причина изменения оклада' : 'Комментарий (увидит сотрудник)' });
     const T = { salary: 'Оклад в месяц', bonus: 'Премия', fine: 'Штраф', payout: 'Выплата' }[kind];
-    const v = await formModal(`${T}: ${s.name}`, [field('Сумма, ₽', amt), field(kind === 'fine' ? 'Причина' : 'Комментарий', why)], 'Сохранить', () => {
+    const v = await formModal(`${T}: ${s.name}`, [field(cur ? 'Сумма' : `Сумма, ${sign}`, amt), cur && field('Валюта', cur), field(kind === 'fine' ? 'Причина' : 'Комментарий', why)].filter(Boolean), 'Сохранить', () => {
       const m = toMinor(amt.value); if (!m && kind !== 'salary') throw new Error('Укажите сумму');
       if (why.value.trim().length < 3) throw new Error('Напишите причину'); return { m, r: why.value.trim() };
     });
     if (!v) return;
-    await act(() => (kind === 'salary' ? api('PUT', `/staff/${s.id}/salary`, { salaryMinor: v.m, reason: v.r }) : api('POST', `/staff/${s.id}/entry`, { kind, amountMinor: v.m, reason: v.r })), 'Сохранено');
+    await act(() => (kind === 'salary' ? api('PUT', `/staff/${s.id}/salary`, { salaryMinor: v.m, currency: d.currency, reason: v.r }) : api('POST', `/staff/${s.id}/entry`, { kind, amountMinor: v.m, currency: cur ? cur.value : d.currency, reason: v.r })), 'Сохранено');
     reload();
   }
   async function history1(s) {
     const x = await act(() => api('GET', `/staff/${s.id}/entries`)); if (!x) return;
     await modal((close) => [h('h2', {}, 'История: ' + s.name), x.entries.length ? h('div', { class: 'list' }, x.entries.map((e) => ledgerRow(e, async (en) => {
-      const r = await askReason('Отменить запись', `${LEDGER[en.kind]} ${rub(Math.abs(en.amount))} будет отменена и останется в истории зачёркнутой.`, { danger: true, okLabel: 'Отменить' });
+      const r = await askReason('Отменить запись', `${LEDGER[en.kind]} ${rub(Math.abs(en.amount), en.currency)} будет отменена и останется в истории зачёркнутой.`, { danger: true, okLabel: 'Отменить' });
       if (r && await act(() => api('POST', `/staff/entries/${en.id}/cancel`, { reason: r }), 'Отменено')) { close(true); reload(); }
     }))) : h('p', { class: 'muted' }, 'Записей пока нет'), h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => close(null) }, 'Закрыть'))]);
   }
 }
 async function pgMyPay(el) {
   const d = await api('GET', '/staff/me');
-  el.append(h('div', { class: 'grid' }, [['Оклад в месяц', d.salary_minor], ['К выплате', d.balance]].map(([k, v]) => h('div', { class: 'card stat money' }, h('b', {}, rub(v)), h('span', { class: 'muted' }, k)))));
+  el.append(h('div', { class: 'grid' }, [['Оклад в месяц', rub(d.salary_minor, d.salary_currency)], ['К выплате', rubs(d.balance, 'amount')]].map(([k, v]) => h('div', { class: 'card stat money' }, h('b', {}, v), h('span', { class: 'muted' }, k)))));
   if (d.title || d.head) el.append(h('div', { class: 'card' }, h('b', {}, d.head ? 'Главный админ' : 'Должность'), h('div', { class: 'muted' }, d.title || 'Руководитель персонала')));
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Начисления, штрафы и выплаты'), d.entries.length ? h('div', { class: 'list' }, d.entries.map((e) => ledgerRow(e))) : h('p', { class: 'muted' }, 'Записей пока нет')));
 }
@@ -1405,13 +1432,13 @@ const REC_ST = { new: ['Новая', 'gold'], pending: ['Ожидает подт
 const REC_OPEN = ['new', 'pending', 'confirmed', 'arrived', 'started'];
 async function pgRecords(el) {
   const f = { chip: '', q: '' }, out = h('div');
-  const CH = [['', 'Все'], ['online', 'Онлайн'], ['offline', 'Офлайн'], ['cancelled', 'Отменённые'], ['done', 'Завершённые']];
+  const CH = [['', 'Все'], ['online', 'Онлайн'], ['offline', 'Очно'], ['cancelled', 'Отменённые'], ['done', 'Завершённые']];
   const load = async () => {
     const qs = new URLSearchParams(); if (f.q) qs.set('q', f.q); if (['online', 'offline'].includes(f.chip)) qs.set('kind', f.chip); else if (f.chip) qs.set('status', f.chip);
     const rows = await api('GET', '/records?' + qs);
     out.replaceChildren(rows.length ? h('div', { class: 'cards' }, rows.map((r) => h('div', { class: 'card rec' },
       h('div', { class: 'row sp' }, h('span', { class: 'rc-text' }, h('b', {}, r.doctor_name), h('small', {}, r.specialty || 'Врач')), pill(fmt(r.starts_at))),
-      h('div', { class: 'row sp', style: 'margin-top:8px' }, h('span', { class: 'rc-text' }, h('b', {}, r.patient_name), h('small', {}, `Пациент · ${r.kind === 'online' ? 'онлайн' : 'офлайн'}${Number(r.price_minor) ? ' · ' + money(r.price_minor) : ''}`), r.clinic_name ? h('small', {}, 'Медцентр: ' + r.clinic_name) : null), pill(REC_ST[r.status][0], REC_ST[r.status][1])),
+      h('div', { class: 'row sp', style: 'margin-top:8px' }, h('span', { class: 'rc-text' }, h('b', {}, r.patient_name), h('small', {}, `Пациент · ${r.kind === 'online' ? 'онлайн' : 'очно'}${Number(r.price_minor) ? ' · ' + money(r.price_minor) : ''}`), r.clinic_name ? h('small', {}, 'Медцентр: ' + r.clinic_name) : null), pill(REC_ST[r.status][0], REC_ST[r.status][1])),
       REC_OPEN.includes(r.status) ? h('div', { class: 'row ' + (r.clinic_name ? '' : 'two') },
         r.clinic_name ? null : h('button', { class: 'btn', onclick: async () => { const t = h('input', { type: 'datetime-local' }); const v = await formModal('Перенести запись', [field('Новое время', t)], 'Далее', () => { if (!t.value) throw new Error('Укажите время'); return new Date(t.value).toISOString(); }); if (!v) return; const reason = await askReason('Перенос записи', ''); if (reason) act(() => api('POST', `/records/${r.id}/reschedule`, { startsAt: v, reason }), 'Запись перенесена').then(load); } }, 'Изменить'),
         h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Отмена записи', 'Запись будет отменена. Пациенту и врачу уйдёт уведомление.', { danger: true, okLabel: 'Отменить запись' }); if (reason) act(() => api('POST', `/records/${r.id}/cancel`, { reason }), 'Запись отменена').then(load); } }, 'Отменить')) : null))) : h('p', { class: 'muted' }, 'Записей нет'));
@@ -1421,7 +1448,7 @@ async function pgRecords(el) {
   const bar = chips(CH, f.chip, (k) => { f.chip = k; bar.querySelectorAll('.chip').forEach((c, i) => c.classList.toggle('on', CH[i][0] === k)); load(); }); el.append(bar, out);
   el.append(h('button', { class: 'btn block', onclick: async () => {
     const pick = (role, label) => { const q = h('input', { type: 'search', placeholder: label + ': поиск' }), sel = h('select', {}); const fill = async () => { const r = await api('GET', `/records/participants?role=${role}&q=${encodeURIComponent(q.value)}`); sel.replaceChildren(...r.map((x) => h('option', { value: x.id }, x.display_name))); }; q.addEventListener('input', fill); fill(); return { q, sel }; };
-    const d = pick('doctor', 'Врач'), p = pick('patient', 'Пациент'), when = h('input', { type: 'datetime-local' }), kind = h('select', {}, [['online', 'Онлайн'], ['offline', 'Офлайн']].map(([v, t]) => h('option', { value: v }, t))), svc = h('input', { type: 'text', maxlength: 120, placeholder: 'Услуга' }), price = h('input', { type: 'number', min: 0, step: '0.01', placeholder: 'Цена' });
+    const d = pick('doctor', 'Врач'), p = pick('patient', 'Пациент'), when = h('input', { type: 'datetime-local' }), kind = h('select', {}, [['online', 'Онлайн'], ['offline', 'Очно']].map(([v, t]) => h('option', { value: v }, t))), svc = h('input', { type: 'text', maxlength: 120, placeholder: 'Услуга' }), price = h('input', { type: 'number', min: 0, step: '0.01', placeholder: 'Цена' });
     const v = await formModal('Создать запись', [field('Врач', h('div', {}, d.q, d.sel)), field('Пациент', h('div', {}, p.q, p.sel)), field('Время', when), field('Тип', kind), field('Услуга', svc), field('Цена', price)], 'Далее', () => { if (!d.sel.value || !p.sel.value || !when.value) throw new Error('Заполните врача, пациента и время'); return { doctorId: d.sel.value, patientId: p.sel.value, startsAt: new Date(when.value).toISOString(), kind: kind.value, service: svc.value.trim(), priceMinor: Math.round(Number(price.value || 0) * 100) }; });
     if (!v) return; const reason = await askReason('Создание записи', ''); if (reason) act(() => api('POST', '/records', { ...v, reason }), 'Запись создана').then(load);
   } }, '+ Создать запись'));
@@ -1452,7 +1479,7 @@ async function pgTariffs(el) {
   let chip = '';
   const out = h('div');
   const data = await api('GET', '/tariffs');
-  const KIND = { online: 'Онлайн', offline: 'Офлайн', other: 'Другое' };
+  const KIND = { online: 'Онлайн', offline: 'Очно', other: 'Другое' };
   const draw = () => {
     out.replaceChildren();
     const ts = data.tariffs.filter((t) => chip !== 'active' || t.active), ps = data.promos.filter((p) => chip !== 'active' || p.active);
@@ -1515,7 +1542,7 @@ async function pgStats(el) {
     out.replaceChildren(
       h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Общая выручка (завершённые приёмы)'), h('div', { class: 'big' }, money(s.revenueMinor))),
       h('div', { class: 'grid' },
-        h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Количество консультаций'), h('div', { class: 'big' }, s.consultations), h('div', { class: 'row sp' }, h('span', { class: 'accent' }, 'Онлайн'), h('b', {}, s.online)), h('div', { class: 'row sp' }, h('span', { class: 'accent' }, 'Офлайн'), h('b', {}, s.offline))),
+        h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Количество консультаций'), h('div', { class: 'big' }, s.consultations), h('div', { class: 'row sp' }, h('span', { class: 'accent' }, 'Онлайн'), h('b', {}, s.online)), h('div', { class: 'row sp' }, h('span', { class: 'accent' }, 'Очно'), h('b', {}, s.offline))),
         h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Активные пользователи'), [['doctor', 'Врачи'], ['patient', 'Пациенты'], ['clinic', 'Медцентры']].map(([k, t]) => h('div', { class: 'row sp', style: 'flex-wrap:nowrap' }, h('span', { style: 'min-width:0' }, t), h('b', {}, s.users[k] || 0)))),
         h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Средний чек'), h('div', { class: 'big sum' }, money(s.avgCheckMinor)))),
       h('div', { class: 'card' }, h('h2', {}, 'Популярные специальности'), s.popular.length ? s.popular.map((x) => h('div', { class: 'barrow' }, h('span', {}, x.name), h('span', { class: 'bar' }, h('i', { style: `width:${Math.max(6, (x.n / max) * 100)}%` })), h('b', {}, x.n))) : h('p', { class: 'muted' }, 'Данных пока нет')),
@@ -1551,7 +1578,8 @@ async function pgEmergency(el) {
     }) }, 'Показать изменения'),
     h('button', { class: 'btn danger', onclick: async () => { if (!at.value) return toast('Выберите дату и время'); const r = await askReason('Откат настроек', 'Настройки вернутся к состоянию на ' + at.value.replace('T', ' ') + '. Нужна повторная проверка.', { danger: true, okLabel: 'Откатить' }); if (r) act(() => api('POST', '/emergency/rollback', { at: new Date(at.value).toISOString(), confirm: true, reason: r }), 'Настройки возвращены').then(reload); } }, 'Откатить')), prev)));
   const log = await api('GET', '/emergency/log');
-  el.append(h('div', { class: 'card' }, h('h2', {}, 'Журнал экстренных действий'), log.length ? h('div', { class: 'list' }, log.map((r) => h('div', {}, h('b', {}, actionRu(r.action)), ' ', resultPill(r), h('div', { class: 'muted' }, `${fmt(r.ts)} · ${actorRu(r)}${r.reason ? ' · ' + r.reason : ''}`)))) : h('p', { class: 'muted' }, 'Записей нет')));
+  el.append(h('div', { class: 'card' }, h('h2', {}, 'Журнал экстренных действий'), log.length ? h('div', { class: 'list' }, log.map((r) => evRow(r, null, 'ev-in'))) : h('p', { class: 'muted' }, 'Записей нет')));
+  evBack('emergency');
 }
 
 // Заявки на удаление аккаунта: статус на карточке; кнопка перехода и пояснение в окне с причиной.
@@ -1633,7 +1661,7 @@ async function pgModeration(el) {
     const d = await api('GET', '/market?status=' + state.mk);
     el.append(h('div', { class: 'tabsub' }, F.map(([id, t]) => h('button', { class: 'chip ' + (state.mk === id ? 'on' : ''), onclick: () => { state.mk = id; reload(); } }, t))));
     el.append(h('details', { class: 'banner' }, h('summary', {}, 'Правила публикации: по ним проверяйте товар'), h('ol', {}, d.rules.map((r) => h('li', {}, r)))));
-    const rub = (n) => (n == null ? '' : Number(n).toLocaleString(LOC) + ' ₽');
+    const rub = (n, cur) => (n == null ? '' : cash(n, cur));
     const photo = (id) => h('img', { src: `${BASE}/api/panel/market/photo/${id}`, alt: 'Фото товара', class: 'mk-ph' });
     const line = (k, v) => (v || v === 0 ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, k), h('span', {}, String(v))) : null);
     const diff = (k, a, b) => (String(a ?? '') !== String(b ?? '') ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, k), h('span', {}, a ? h('s', { class: 'muted' }, String(a)) : null, a ? ' → ' : '', h('b', {}, String(b ?? 'пусто')))) : null);
@@ -1648,11 +1676,11 @@ async function pgModeration(el) {
         !p.sellerCan || p.sellerStatus !== 'active' ? h('div', { class: 'banner' }, 'У продавца сейчас нет права публикации (тариф или блокировка), поэтому товар не виден покупателям, пока право не вернётся.') : null,
         p.complaints ? h('div', { class: 'banner' }, `Открытых жалоб на товар: ${p.complaints}, см. «Жалобы».`) : null,
         h('div', { class: 'mk-phs' }, p.photos.map(photo)),
-        h('div', { class: 'reg-lines' }, line('Тип', p.kind === 'checkup' ? 'Чекап' : 'Товар'), line('Категория', p.category), line('Цена', rub(p.price) + (p.oldPrice ? ` (было ${rub(p.oldPrice)})` : '')),
+        h('div', { class: 'reg-lines' }, line('Тип', p.kind === 'checkup' ? 'Чекап' : 'Товар'), line('Категория', p.category), line('Цена', rub(p.price, p.currency) + (p.oldPrice ? ` (было ${rub(p.oldPrice, p.currency)})` : '')),
           line('Получение', ship(p)), line('Наличие', p.inStock ? 'есть' : 'нет'), line('Описание', p.descr), p.specs.length ? line('Характеристики', p.specs.map(([a, b]) => `${a}: ${b}`).join('; ')) : null,
           p.note ? line(p.status === 'published' ? 'Прошлый отказ' : 'Причина', p.note) : null),
         dr ? h('div', { class: 'card', style: 'margin-top:8px' }, h('b', {}, 'Изменения продавца'),
-          h('div', { class: 'reg-lines' }, diff('Название', p.title, dr.title), diff('Категория', p.category, dr.category), diff('Цена', rub(p.price), rub(dr.price)), diff('Старая цена', rub(p.oldPrice), rub(dr.old_price)),
+          h('div', { class: 'reg-lines' }, diff('Название', p.title, dr.title), diff('Категория', p.category, dr.category), diff('Цена', rub(p.price, p.currency), rub(dr.price, dr.currency)), diff('Старая цена', rub(p.oldPrice, p.currency), rub(dr.old_price, dr.currency)),
             diff('Описание', p.descr, dr.descr), diff('Характеристики', p.specs.map(([a, b]) => `${a}: ${b}`).join('; '), (dr.specs || []).map(([a, b]) => `${a}: ${b}`).join('; ')), diff('Наличие', p.inStock ? 'есть' : 'нет', dr.in_stock ? 'есть' : 'нет'), diff('Получение', ship(p), ship({ ...dr, kind: dr.kind }))),
           JSON.stringify(dr.photos) !== JSON.stringify(p.photos) ? h('div', {}, h('div', { class: 'muted' }, 'Фото после изменений'), h('div', { class: 'mk-phs' }, dr.photos.map(photo))) : null) : null,
         h('div', { class: 'row two' },
@@ -2170,7 +2198,7 @@ function hkPushCard() {
     const p = await act(() => api('POST', '/hk/push/preview', body)); if (!p) return;
     const imp = importanceBox();
     const ok = await modal((close) => [h('h2', {}, 'Проверьте уведомление'),
-      h('div', { class: 'push-pv' }, h('img', { src: 'assets/healkap-ava.jpg', alt: '', width: 38, height: 38 }), h('div', {}, h('b', {}, body.title), h('span', {}, body.body))),
+      h('div', { class: 'push-pv' }, h('img', { src: 'assets/healkap-ava.jpg?v=3', alt: '', width: 38, height: 38 }), h('div', {}, h('b', {}, body.title), h('span', {}, body.body))),
       h('p', {}, h('b', {}, 'Кому: '), `${A.summary()}. Получателей: ${p.recipients}`),
       h('p', {}, h('b', {}, 'Откроет: '), PUSH_OPEN.find(([k]) => k === open)[1]),
       imp.el,
@@ -2238,7 +2266,7 @@ async function hkPageCard() {
     website = inp(p.website, 'https://…', 200, 'url'), hours = inp(p.hours, 'Ежедневно с 9:00 до 21:00', 200);
   // Аватарка HealKap: меняется сразу для всех (лента, чат, комментарии, звонки, страница HealKap).
   let avatar = p.avatar || null;
-  const avaImg = h('img', { class: 'hk-ava-img', alt: 'Аватарка HealKap', src: avatar ? `${API}/hk/media/${avatar}` : `${BASE}/assets/healkap-ava.jpg` });
+  const avaImg = h('img', { class: 'hk-ava-img', alt: 'Аватарка HealKap', src: avatar ? `${API}/hk/media/${avatar}` : `${BASE}/assets/healkap-ava.jpg?v=3` });
   const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none' });
   const avaBtn = h('button', { class: 'btn primary', type: 'button', onclick: () => file.click() }, 'Изменить фото платформы');
   file.addEventListener('change', async () => {
@@ -2575,6 +2603,44 @@ async function pgNotes(el) {
 }
 
 async function pgHkPage(el) { el.append(await hkPageCard()); }
+// Валюта маркетплейса и зарплат: выбор, перевод действующих цен по курсу («было и станет») и отмена последней смены.
+async function currencyCard() {
+  const d = await api('GET', '/settings/currency'), name = (c) => `${CUR[c][1]}, ${CUR[c][0]}`;
+  const n = (list, c) => (list.find((x) => x.currency === c) || { n: 0 }).n, last = d.runs.find((r) => !r.reverted_at);
+  const other = d.all.filter((c) => c !== d.currency && (n(d.products, c) || n(d.salaries, c)));
+  const change = async () => {
+    const to = h('select', {}, d.all.map((c) => h('option', { value: c, selected: c === d.currency }, name(c)))), box = h('div'), sal = h('input', { type: 'checkbox' });
+    const inp = Object.fromEntries(d.all.map((c) => [c, h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Пусто: оставить в прежней валюте' })]));
+    const fill = () => {
+      const cs = d.all.filter((c) => c !== to.value && (n(d.products, c) || n(d.salaries, c)));
+      box.replaceChildren(...cs.map((c) => field(`Курс: сколько ${CUR[c][0]} в 1 ${CUR[to.value][0]}`, inp[c])), ...(cs.some((c) => n(d.salaries, c)) ? [h('label', { class: 'chk' }, sal, 'Перевести и оклады')] : []));
+    };
+    to.onchange = fill; fill();
+    const v = await formModal('Валюта маркетплейса и зарплат', [field('Валюта новых товаров и окладов', to), box, h('p', { class: 'muted' }, 'Сами по себе числа не пересчитываются. Чтобы перевести действующие цены, введите курс: дальше покажем, что было и что станет. Оформленные заказы и начисленные зарплаты останутся в прежней валюте.')], 'Далее', () => {
+      const rates = {};
+      for (const c of d.all) { const s = inp[c].value.trim().replace(/\s/g, '').replace(',', '.'); if (c === to.value || !s || !inp[c].isConnected) continue; if (!(+s > 0)) throw new Error('Укажите курс числом'); rates[c] = +s; }
+      return { to: to.value, rates, salaries: sal.isConnected && sal.checked };
+    });
+    if (!v) return;
+    const p = await act(() => api('POST', '/settings/currency/preview', v)); if (!p) return;
+    if (!p.count && v.to === d.currency) { toast('Введите курс, чтобы перевести цены'); return; }
+    const why = h('textarea', { rows: 2, placeholder: 'Причина' });
+    const ok = await formModal('Проверьте, что изменится', [
+      h('p', { class: 'muted' }, `Валюта новых товаров и окладов: ${name(v.to)}`),
+      p.count ? h('div', { class: 'list cur-list' }, p.items.map((x) => h('div', { class: 'row sp', style: 'flex-wrap:nowrap;gap:12px' }, h('span', { style: 'min-width:0;overflow-wrap:anywhere' }, x.kind === 'salary' ? h('span', {}, h('small', { class: 'muted' }, 'Оклад'), ' ') : null, h('b', {}, x.name)), h('span', { style: 'text-align:right;flex-shrink:0' }, h('s', { class: 'muted' }, x.before), h('br'), h('b', {}, x.after)))))
+        : h('p', {}, 'Действующие цены и оклады не меняются и остаются в прежней валюте.'),
+      p.count > p.items.length ? h('p', { class: 'muted' }, `Показаны первые ${p.items.length} из ${p.count}`) : null, field('Причина (попадёт в журнал)', why)].filter(Boolean), 'Подтвердить', () => { if (why.value.trim().length < 3) throw new Error('Укажите причину'); return why.value.trim(); });
+    if (ok && await act(() => api('PUT', '/settings/currency', { ...v, check: p.check, reason: ok }), 'Сохранено')) reload();
+  };
+  return block('Валюта', { desc: 'Маркетплейс и зарплаты персонала. У услуг медцентров и подписок валюта своя.', actions: [btnP(other.length ? 'Сменить или перевести цены' : 'Сменить', change),
+    last ? btnS('Отменить последнюю смену', async () => {
+      const r = await askReason('Отменить последнюю смену', 'Вернутся прежняя валюта и прежние суммы. Цены, которые продавцы успели поправить сами, останутся как есть.', { danger: true, okLabel: 'Отменить смену' });
+      const x = r && await act(() => api('POST', '/settings/currency/revert', { id: last.id, reason: r })); if (x) { toast(x.skipped ? `Возвращено: ${x.items}. Поправлены вручную и не тронуты: ${x.skipped}` : `Возвращено: ${x.items}`); reload(); }
+    }) : null] },
+  h('p', {}, 'Сейчас: ', h('b', {}, name(d.currency))),
+  other.map((c) => h('p', { class: 'muted' }, `Осталось в другой валюте (${CUR[c][0]}): товаров ${n(d.products, c)}, окладов ${n(d.salaries, c)}`)),
+  last ? h('p', { class: 'muted' }, `Последняя смена: ${fmt(last.created_at)}, ${CUR[last.from === last.to ? Object.keys(last.rates)[0] : last.from][0]} → ${CUR[last.to][0]}${Object.entries(last.rates).map(([c, r]) => `, курс ${String(r).replace('.', ',')} ${CUR[c][0]}`).join('')}`) : null);
+}
 async function pgPlatform(el) {
   const s = await api('GET', '/settings');
   // Регистрация новых пользователей в приложении (логин и пароль). Вход уже зарегистрированных не меняется.
@@ -2584,6 +2650,7 @@ async function pgPlatform(el) {
       const r = await askReason(regOn ? 'Закрыть регистрацию' : 'Открыть регистрацию', regOn ? 'Новые пользователи не смогут создать аккаунт.' : 'Новые пользователи снова смогут создать аккаунт.', regOn ? { danger: true, okLabel: 'Закрыть' } : { okLabel: 'Открыть' });
       if (r) act(() => api('PUT', '/settings/auth-methods', { phoneRegistration: !regOn, reason: r }), regOn ? 'Регистрация закрыта' : 'Регистрация открыта').then(reload);
     } }, regOn ? 'Закрыть регистрацию' : 'Открыть регистрацию')));
+  el.append(await currencyCard());
   // Режим обслуживания: текст для экрана, включение/выключение и доступ для своих (тестировщиков).
   el.append(...maintCard(s, reload));
   // Функции платформы: переключатель включён — функция работает, выключен — функция временно отключена для всех.
@@ -2627,28 +2694,66 @@ const ACTION_RU = {
   'profile.recommend': 'Профиль рекомендован к проверке', 'profile.page_update': 'Страница профиля изменена', 'profile.media_add': 'Фото профиля добавлено', 'profile.media_delete': 'Фото профиля удалено', 'profile.staff_update': 'Врачи медцентра изменены',
   'verify.set': 'Отметка проверки выдана', 'verify.unset': 'Отметка проверки снята', 'license.add': 'Добавлена лицензия', 'license.review': 'Лицензия проверена', 'record.create': 'Создана запись на приём', 'record.cancel': 'Запись на приём отменена', 'record.reschedule': 'Запись на приём перенесена',
   'settings.blur': 'Размытие', 'settings.dim': 'Затемнение', 'settings.glint': 'Блики', 'app.password_change': 'Пароль изменён в приложении', 'app.password_reset': 'Пароль восстановлен по почте', 'app.password_reset_request': 'Запрошено восстановление пароля', 'app.session_revoke': 'Сеанс в приложении завершён', 'app.session_revoke_others': 'Завершены другие сеансы в приложении', 'backup.rollback': 'База откатена к резервной копии', 'backup.rollback_start': 'Запущен откат базы к резервной копии', 'panel.push.on': 'Включены уведомления панели', 'review.create': 'Оставлен отзыв', 'review.doc_view': 'Просмотрен документ отзыва', 'staff.change_request': 'Сотрудник запросил изменение своих данных', 'staff.change_approve': 'Изменение данных сотрудника одобрено', 'staff.change_reject': 'Изменение данных сотрудника отклонено', 'staff.change_cancel': 'Сотрудник отменил запрос изменения',
-  'settings.theme': 'Тема', 'settings.features': 'Отключение функций', 'settings.auth_methods': 'Способы регистрации', 'settings.panel_title': 'Заголовок панели', 'settings.panel_background': 'Фон панели', 'settings.scrim': 'Затемнение фона', 'settings.panel_look': 'Вид панели', 'settings.admin_background': 'Фон панели админов', 'settings.background_upload': 'Загружен фон', 'settings.background_delete': 'Фон удалён',
+  'settings.currency': 'Валюта изменена', 'settings.currency_revert': 'Перевод валюты отменён', 'settings.theme': 'Тема', 'settings.features': 'Отключение функций', 'settings.auth_methods': 'Способы регистрации', 'settings.panel_title': 'Заголовок панели', 'settings.panel_background': 'Фон панели', 'settings.scrim': 'Затемнение фона', 'settings.panel_look': 'Вид панели', 'settings.admin_background': 'Фон панели админов', 'settings.background_upload': 'Загружен фон', 'settings.background_delete': 'Фон удалён',
   'maintenance.enable': 'Обслуживание включено', 'maintenance.disable': 'Обслуживание выключено', 'maintenance.allow': 'Доступ во время обслуживания изменён', 'platform.disable': 'Платформа отключена', 'platform.enable': 'Платформа включена', 'emergency.rollback': 'Откат настроек',
   'announcement.publish': 'Объявление опубликовано', 'announcement.archive': 'Объявление снято', 'broadcast.send': 'Рассылка', 'hk.message.send': 'Сообщение от HealKap', 'hk.push.send': 'Push уведомление', 'hk.post.hide': 'Публикация HealKap скрыта', 'hk.post.restore': 'Публикация HealKap возвращена',
   'diploma.submit': 'Диплом отправлен на проверку', 'diploma.approve': 'Диплом одобрен', 'diploma.reject': 'Диплом отклонён', 'diploma.delete': 'Диплом удалён',
   'profile.change_request': 'Заявка на изменение данных', 'profile.change_approve': 'Изменение данных одобрено', 'profile.change_reject': 'Изменение данных отклонено', 'review.delete': 'Отзыв удалён', 'hk.post.delete': 'Публикация HealKap удалена', 'workplace.request': 'Заявка на место работы', 'workplace.remove': 'Место работы убрано',
   'deletion.received': 'Заявка на удаление данных', 'deletion.transition': 'Статус заявки на удаление', 'stats.report': 'Выгружен отчёт', 'audit.export': 'Выгружен журнал',
 };
-/** Кого или что затронуло действие. */
-const TARGET_RU = { user: 'Аккаунт', profile: 'Страница', review: 'Отзыв', complaint: 'Жалоба', license: 'Документ', product: 'Товар', user_post: 'Пост', hk_post: 'Пост HealKap', hk_comment: 'Комментарий', hk_media: 'Вложение HealKap',
-  announcement: 'Объявление', broadcast: 'Рассылка', push: 'Уведомление', appointment: 'Запись на приём', clinic: 'Медцентр', background: 'Фон', month: 'Месяц', plan: 'Тариф', tariff: 'Тариф', promo: 'Промокод', role: 'Роль', route: 'Раздел панели',
-  server: 'Сервер', session: 'Сеанс', setting: 'Настройка', settings: 'Настройка', deletion_request: 'Заявка на удаление', recovery_request: 'Восстановление доступа', owner_mail: 'Письмо', owner_note: 'Заметка', owner_note_file: 'Файл заметки' };
 const COMPLAINT_RU = { review: 'Отзыв', profile: 'Профиль', message: 'Сообщение', content: 'Публикация', product: 'Товар маркетплейса', user: 'Пользователь' };
-const actorRu = (r) => (r.actor_role ? ROLE_RU[r.actor_role] || r.actor_role : 'система');
 const resultPill = (r) => (r.result === 'ok' ? null : pill(r.result === 'denied' ? 'Отказ' : 'Ошибка', 'red'));
 const actionRu = (a) => ACTION_RU[a] || ACTION_RU[a.replace(/\.[^.]+$/, '')] || a;
+// ---- Запись журнала: строка списка и отдельная страница. Тексты и разбор в audit-view.js ----
+let evCur = null, evKeep = null;   // открытая запись; список, из которого её открыли (фильтры, строки, прокрутка)
+const evOpen = (r, keep = {}) => { evKeep = { page: state.page, y: window.scrollY, ...keep }; evCur = r; go('event'); };
+const evBack = (page) => { const k = evKeep; if (k?.page !== page) return; evKeep = null; requestAnimationFrame(() => window.scrollTo(0, k.y)); };
+// Имя из базы перевод панели не трогает; наши слова лежат отдельными узлами, чтобы переводились каждое само.
+const evItem = (x) => [x.name != null ? h('span', { 'data-no-i18n': '' }, x.name) : x.title, ...[].concat(x.sub || []).filter(Boolean).flatMap((t) => [', ', h('span', {}, t.toLowerCase())])];
+const evTarget = (t) => [...t.items.flatMap((x, i) => [i ? ' · ' : null, ...evItem(x)]), t.at ? [t.items.length ? ' · ' : null, fmt(t.at)] : null].flat().filter((x) => x != null);
+const evLine = (label, val) => h('div', { class: 'ev-l' }, h('span', { class: 'ev-k' }, label), h('span', { class: 'ev-v' }, val));
+const evReason = (x) => (x.human ? h('span', { 'data-no-i18n': '' }, x.text) : x.text);
+function evLines(r) {
+  const t = targetOf(r, ROLE_RU), why = reasonOf(r);
+  return [evLine('Кто', evItem(whoOf(r, ROLE_RU))), t && (t.items.length || t.at) ? evLine(t.label, evTarget(t)) : null, why ? evLine('Причина', evReason(why)) : null,
+    r.result !== 'ok' && r.ip ? evLine('Откуда', ['IP ', h('span', { 'data-no-i18n': '' }, r.ip)]) : null].filter(Boolean);
+}
+const evRow = (r, keep, cls = 'card log', time = fmt(r.ts), extra = null, before = null) => h('button', { type: 'button', class: 'ev-row ' + cls, onclick: () => { before?.(); evOpen(r, keep?.()); } },
+  h('div', { class: 'ev-h' }, h('b', {}, actionRu(r.action)), extra || resultPill(r)), ...evLines(r), h('div', { class: 'muted ev-t' }, time));
+async function pgEvent(el) {
+  bareHead(evKeep?.page || 'audit');
+  const r = evCur, page = h('div', { class: 'nt-page ml-page ev-page' }); el.append(page);
+  if (!r) return page.append(h('h1', {}, 'Запись не выбрана'), h('p', { class: 'muted' }, 'Вернитесь в журнал и откройте запись ещё раз.'));
+  const t = targetOf(r, ROLE_RU, true), why = reasonOf(r);
+  const diff = diffOf(r, { ROLE: ROLE_RU, PERMS, fmt, money, fmtBytes, loc: LOC });
+  const val = (v) => (v.list ? v.list.flatMap((x, i) => [i ? ', ' : null, val(x)]).filter((x) => x != null) : v.name != null ? h('span', { 'data-no-i18n': '' }, v.name) : h('span', {}, v.title));
+  const sect = (title, ...rows) => h('section', { class: 'card ev-box' }, title ? h('h2', {}, title) : null, ...rows.filter(Boolean));
+  page.append(h('div', { class: 'nt-date' }, new Date(r.ts).toLocaleString(LOC, { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })),
+    h('h1', {}, actionRu(r.action)),
+    sect('', evLine('Итог', h('span', { class: r.result === 'ok' ? '' : 'ev-bad' }, r.result === 'ok' ? 'Выполнено' : r.result === 'denied' ? 'Отказ' : 'Ошибка')),
+      evLine('Кто', evItem(whoOf(r, ROLE_RU))), t && (t.items.length || t.at) ? evLine(t.label, evTarget(t)) : null,
+      why ? evLine('Причина', evReason(why)) : null, why?.fault ? evLine('Чья ошибка', why.fault) : null,
+      r.ip ? evLine('Откуда', ['IP ', h('span', { 'data-no-i18n': '' }, r.ip)]) : null,
+      why?.why ? h('p', { class: 'ev-why' }, why.why) : null));
+  if (diff.length) page.append(sect(r.before == null ? 'Подробности' : 'Было и стало', ...diff.map((d) => h('div', { class: 'ev-d' }, h('div', { class: 'ev-k' }, d.label.flatMap((x, i) => [i ? ', ' : null, h('span', {}, x)]).filter((x) => x != null)),
+    d.before ? h('div', { class: 'ev-was' }, h('i', {}, 'Было'), h('span', {}, val(d.before))) : null, d.after ? (r.before == null ? h('div', { class: 'ev-one' }, val(d.after)) : h('div', {}, h('i', {}, 'Стало'), h('span', {}, val(d.after)))) : null))));
+  // Стёртый аккаунт: имя не хранится, показываем, что известно из журнала.
+  const gone = [...(t?.items || []).filter((x) => x.gone), ...(r.actor_erased ? [{ sub: ROLE_RU[r.actor_erased.role || r.actor_role], erased: r.actor_erased.erased }] : [])];
+  for (const g of gone) { const e = g.erased; page.append(sect('Стёртый аккаунт', evLine('Роль', [].concat(g.sub || []).filter(Boolean).at(-1) || 'Неизвестна'),
+    e ? evLine('Кто стёр', e.by_role ? evItem({ ...(e.by ? { name: e.by } : { title: 'Стёртый аккаунт' }), sub: ROLE_RU[e.by_role] }) : 'Система') : null,
+    e?.reason ? evLine('Почему', h('span', { 'data-no-i18n': e.by_role ? '' : null }, e.reason)) : null, e ? evLine('Когда', fmt(e.at)) : null,
+    h('p', { class: 'ev-why' }, e?.auto ? 'Данные стёрты через 30 дней после удаления. Имя не хранится и не восстанавливается.' : 'Имя не хранится и не восстанавливается.'))); }
+  const { target, names, actor_erased, kind, ...raw } = r;
+  page.append(h('details', { class: 'card ev-box ev-tech' }, h('summary', {}, 'Технические сведения'), h('pre', { 'data-no-i18n': '' }, JSON.stringify(raw, null, 1)),
+    h('button', { class: 'btn sm', type: 'button', onclick: () => act(() => navigator.clipboard.writeText(JSON.stringify(raw, null, 1)), 'Скопировано') }, 'Скопировать')));
+}
 const dayStart = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 async function pgAudit(el) {
-  const f = { period: '7d', from: '', to: '', who: '', g: '', q: '' }, out = h('div'), info = h('span', { class: 'muted' }); let last = null, seq = 0;
+  const keep = evKeep?.page === 'audit' ? evKeep : null, f = keep?.f || { period: '7d', from: '', to: '', who: '', g: '', q: '' }, all = [], out = h('div'), info = h('span', { class: 'muted' }); let last = null, seq = 0;
   const PERIODS = [['today', 'Сегодня'], ['7d', '7 дней'], ['30d', '30 дней'], ['all', 'Всё время'], ['custom', 'Период…']];
-  const WHO = [['', 'Все'], ['owner', 'Владелец'], ['admins', 'Админы'], ['users', 'Пользователи'], ['system', 'Система']];
+  const WHO = [['', 'Все'], ['owner', 'Владелец'], ['admins', 'Админы'], ['users', 'Пользователи'], ['unknown', 'Неизвестные'], ['system', 'Система']];
   const GR = [['', 'Все события'], ['logins', 'Входы'], ['changes', 'Изменения'], ['moderation', 'Модерация'], ['deletion', 'Удаление данных'], ['errors', 'Отказы и ошибки']];
   // Границы периода по местному времени, на сервер уходят в ISO.
   const range = () => {
@@ -2662,38 +2767,24 @@ async function pgAudit(el) {
   const params = (extra = {}) => {
     const p = new URLSearchParams(), [from, to] = range();
     if (from) p.set('from', from.toISOString()); if (to) p.set('to', to.toISOString());
-    if (f.who) p.set('who', f.who); if (f.g) p.set('group', f.g); if (f.q) p.set('q', f.q);
+    if (f.who) p.set('who', f.who); if (f.g) p.set('group', f.g); if (f.q) { p.set('q', f.q); const c = codesFor(f.q, ACTION_RU, window.hkTr); if (c.length) p.set('codes', c.join(',')); }
     for (const [k, v] of Object.entries(extra)) if (v != null) p.set(k, v);
     return p;
   };
-  const who = (r) => r.actor_name || (r.actor_role ? ROLE_RU[r.actor_role] || r.actor_role : 'Система');
-  const details = (r) => modal((close) => [h('h2', {}, actionRu(r.action)),
-    h('p', { class: 'muted' }, `№${r.id} · ${new Date(r.ts).toLocaleString(LOC)} · код ${r.action}`),
-    h('div', { class: 'list' },
-      h('div', {}, h('b', {}, 'Кто: '), who(r), r.actor_role ? ` (${ROLE_RU[r.actor_role] || r.actor_role})` : ''),
-      r.target_type || r.target_id ? h('div', {}, h('b', {}, 'Объект: '), `${TARGET_RU[r.target_type] || r.target_type || ''} ${r.target_id || ''}`.trim()) : null,
-      h('div', {}, h('b', {}, 'Результат: '), r.result === 'ok' ? 'выполнено' : r.result === 'denied' ? 'отказ' : 'ошибка'),
-      r.ip ? h('div', {}, h('b', {}, 'IP: '), r.ip) : null,
-      r.reason ? h('div', {}, h('b', {}, 'Причина: '), r.reason) : null),
-    r.before ? h('pre', { class: 'card' }, 'Было: ' + JSON.stringify(r.before, null, 1)) : null,
-    r.after ? h('pre', { class: 'card' }, 'Стало: ' + JSON.stringify(r.after, null, 1)) : null,
-    h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => act(() => navigator.clipboard.writeText(JSON.stringify(r, null, 1)), 'Скопировано') }, 'Скопировать'), h('button', { class: 'btn', onclick: () => close(true) }, 'Закрыть'))]);
   let lastDay = '';
   const row = (r) => {
     const d = new Date(r.ts), day = d.toLocaleDateString(LOC, { day: 'numeric', month: 'long', year: 'numeric' }), nodes = [];
     if (day !== lastDay) { lastDay = day; nodes.push(h('div', { class: 'muted', style: 'margin:14px 4px 6px;font-weight:600' }, day)); }
-    nodes.push(h('button', { class: 'card log', style: 'display:block;width:100%;text-align:left;cursor:pointer', onclick: () => details(r) },
-      h('div', { class: 'row sp' }, h('b', {}, actionRu(r.action)), r.result !== 'ok' ? pill(r.result === 'denied' ? 'Отказ' : 'Ошибка', 'red') : h('span', { class: 'muted' }, d.toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }))),
-      h('div', { class: 'muted' }, [who(r), r.reason, r.ip ? 'IP ' + r.ip : ''].filter(Boolean).join(' · '))));
+    nodes.push(evRow(r, () => ({ f, rows: all, info: info.textContent }), 'card log', d.toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' })));
     return nodes;
   };
   const more = h('button', { class: 'btn block', onclick: () => act(async () => append(await api('GET', '/audit?' + params({ limit: 50, before: last })))) }, 'Показать ещё');
-  const append = (rows) => { out.append(...rows.flatMap(row)); if (rows.length) last = rows[rows.length - 1].id; more.style.display = rows.length < 50 ? 'none' : ''; };
+  const append = (rows) => { all.push(...rows); out.append(...rows.flatMap(row)); if (rows.length) last = rows[rows.length - 1].id; more.style.display = !rows.length || rows.length % 50 ? 'none' : ''; };
   const load = async () => {
     const my = ++seq; lastDay = ''; last = null;
     const [rows, c] = await Promise.all([api('GET', '/audit?' + params({ limit: 50 })), api('GET', '/audit/count?' + params())]);
     if (my !== seq) return; // пришёл ответ на устаревший фильтр
-    out.replaceChildren(); append(rows);
+    out.replaceChildren(); all.length = 0; append(rows);
     info.textContent = `Найдено записей: ${c.total.toLocaleString(LOC)}`;
     if (!rows.length) out.append(h('p', { class: 'muted' }, 'За выбранный период записей нет'));
   };
@@ -2718,9 +2809,11 @@ async function pgAudit(el) {
   const bar = (items, key, after) => { const b = chips(items, f[key], (k) => { f[key] = k; b.querySelectorAll('.chip').forEach((c, i) => c.classList.toggle('on', items[i][0] === k)); after?.(); reloadList(); }); return b; };
   el.append(bar(PERIODS, 'period', () => { custom.style.display = f.period === 'custom' ? 'flex' : 'none'; if (f.period === 'custom' && !fromI.value) { fromI.value = ymd(new Date(Date.now() - 6 * 864e5)); toI.value = ymd(new Date()); f.from = fromI.value; f.to = toI.value; } }), custom);
   el.append(bar(WHO, 'who'), bar(GR, 'g'));
-  el.append(searchBox('Действие, имя, IP или причина', (v) => { f.q = v; reloadList(); }));
-  el.append(h('div', { style: 'margin:4px 4px 0' }, info), out, more);
-  await load();
+  if (f.period === 'custom') { fromI.value = f.from; toI.value = f.to; custom.style.display = 'flex'; }
+  const search = searchBox('Действие, имя, IP или причина', (v) => { f.q = v; reloadList(); }); search.value = f.q;
+  el.append(search, h('div', { style: 'margin:4px 4px 0' }, info), out, more);
+  // Вернулись из открытой записи: тот же список на том же месте.
+  if (keep?.rows) { info.textContent = keep.info; append(keep.rows); evBack('audit'); } else await load();
 }
 
 // Свои данные сотрудника меняются только через заявку: админу одобряет главный админ, главному админу — супер админ.
@@ -2812,7 +2905,7 @@ async function pgProfile(el) {
     const rec = await api('GET', '/recovery/pending');
     if (rec.length) el.append(h('div', { class: 'banner red' }, h('b', {}, 'Заявка на восстановление доступа. '), `Создана ${fmt(rec[0].created_at)}, сработает после ${fmt(rec[0].eligible_at)}. `, h('button', { class: 'btn sm danger', onclick: () => act(() => api('POST', '/recovery/cancel', {}), 'Заявка отменена').then(reload) }, 'Отменить заявку')));
   }
-  el.append(block('Выход', { desc: 'Завершает вход на этом устройстве. Уведомления на этот телефон перестанут приходить.', actions: [btnD('Выйти', async () => { await pushOff().catch(() => {}); await act(() => api('POST', '/auth/logout', {})); state.me = null; renderLogin(); })] }));
+  el.append(block('Выход', { desc: 'Завершает вход на этом устройстве. Уведомления на этот телефон перестанут приходить.', actions: [btnD('Выйти', async () => { await pushOff().catch(() => {}); await act(() => api('POST', '/auth/logout', {})); endSession(); })] }));
 }
 
 
@@ -2845,16 +2938,16 @@ const MON_INFO = {
 // Отчёт по проблемному счётчику: список событий за последний час.
 async function monReport(title, load) {
   const list = h('div', { class: 'list rep-list' }, h('p', { class: 'muted' }, 'Загружаю…'));
-  modal((close) => [h('h2', {}, title), list, h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => close(null) }, 'Закрыть'))]);
+  let shut; modal((close) => { shut = close; return [h('h2', {}, title), list, h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => close(null) }, 'Закрыть'))]; });
   try {
-    const rows = await load();
-    list.replaceChildren(...(rows.length ? rows.map((r) => h('div', { class: 'rep-row' }, h('div', { class: 'row sp' }, h('b', {}, r.title), h('span', { class: 'muted' }, fmt(r.at))), r.sub ? h('div', { class: 'muted' }, r.sub) : null))
+    const rows = await load(() => shut(null));
+    list.replaceChildren(...(rows.length ? rows.map((r) => (r.nodeType ? r : h('div', { class: 'rep-row' }, h('div', { class: 'row sp' }, h('b', {}, r.title), h('span', { class: 'muted' }, fmt(r.at))), r.sub ? h('div', { class: 'muted' }, r.sub) : null)))
       : [h('p', { class: 'muted' }, 'За последний час событий нет.')]));
   } catch (e) { list.replaceChildren(h('p', { class: 'muted' }, e.message)); }
 }
-const reqReport = (title, test) => () => monReport(title, async () => (await api('GET', '/monitor/errors')).items.filter((x) => test(x.status)).map((x) => ({ title: `${x.status} · ${x.method}`, sub: x.route, at: x.at })));
-const secReport = (title, kind) => () => monReport(title, async () => (await api('GET', '/security/events?kind=' + kind + '&limit=100'))
-  .filter((r) => Date.now() - Date.parse(r.ts) < 3600e3).map((r) => ({ title: actionRu(r.action), sub: [r.actor_role ? (ROLE_RU[r.actor_role] || r.actor_role) : '', r.ip ? 'IP ' + r.ip : '', r.reason || ''].filter(Boolean).join(' · '), at: r.ts })));
+const reqReport = (title, test) => () => monReport(title, async () => (await api('GET', '/monitor/errors')).items.filter((x) => test(x.status)).map((x) => { const p = routeOf(`${x.method} ${x.route}`); return { title: httpRu(x.status, x.route), at: x.at, sub: [h('span', {}, p.section), p.change ? [' · ', h('span', {}, 'изменение')] : null, h('details', { class: 'ev-tech' }, h('summary', {}, 'Технические сведения'), h('code', { 'data-no-i18n': '' }, `${x.status} ${x.method} ${x.route}`))].flat().filter(Boolean) }; }));
+const secReport = (title, kind) => () => monReport(title, async (shut) => (await api('GET', '/security/events?kind=' + kind + '&limit=100'))
+  .filter((r) => Date.now() - Date.parse(r.ts) < 3600e3).map((r) => evRow(r, null, 'ev-in', fmt(r.ts), null, () => { monBackY = window.scrollY; shut(); })));
 const pctKind = (p, warn = 85, crit = 95) => (p >= crit ? 'red' : p >= warn ? 'gold' : 'green');
 function bars(rows, key, color) {
   const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), mx = Math.max(1, ...rows.map((x) => x[key])), w = 280 / rows.length;
@@ -2943,7 +3036,7 @@ async function deleteHkPost(p) {
 async function pgFeed(el) {
   const posts = await api('GET', '/hk/feed');
   const pageInfo = await api('GET', '/hk/page').catch(() => ({}));
-  const hkAva = pageInfo.avatar ? `${API}/hk/media/${pageInfo.avatar}` : `${BASE}/assets/healkap-ava.jpg`;
+  const hkAva = pageInfo.avatar ? `${API}/hk/media/${pageInfo.avatar}` : `${BASE}/assets/healkap-ava.jpg?v=3`;
   const ago = (d) => { const n = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5); return n <= 0 ? 'сегодня' : n === 1 ? 'вчера' : `${n} дн. назад`; };
   const num = (n) => Number(n || 0).toLocaleString(LOC);
   const card = (p) => {
@@ -3126,17 +3219,14 @@ async function pgMonitor(el) {
 }
 
 async function pgSecLog(el) {
-  const f = { kind: 'all', ip: '' }, out = h('div'), top = h('div'); let last = null;
+  const keep = evKeep?.page === 'seclog' ? evKeep : null, f = keep?.f || { kind: 'all', ip: '' }, all = [], out = h('div'), top = h('div'); let last = null;
   const KIND = { login_failed: 'Неудачные входы', stepup_failed: 'Неудачные подтверждения', denied: 'Отказы в доступе', keys: 'Ключи и восстановление', admins: 'Админы и роли', sessions: 'Сеансы', platform: 'Платформа и экстренные' };
   const BAD = new Set(['login_failed', 'stepup_failed', 'denied']);
   const qs = (before) => { const p = new URLSearchParams({ limit: '50' }); if (f.kind !== 'all') p.set('kind', f.kind); if (f.ip) p.set('ip', f.ip); if (before) p.set('before', before); return p; };
-  const row = (r) => h('div', { class: 'card log' }, h('div', { class: 'muted' }, fmt(r.ts)),
-    h('div', { class: 'row sp' }, h('b', {}, actionRu(r.action)), pill(KIND[r.kind] || r.kind, BAD.has(r.kind) ? 'red' : '')),
-    h('div', { class: 'muted' }, [r.actor_role ? (ROLE_RU[r.actor_role] || r.actor_role) : '', r.target_type ? TARGET_RU[r.target_type] || '' : '', r.reason || ''].filter(Boolean).join(' · ') || ' '),
-    h('div', { class: 'row sp' }, h('span', { class: 'muted' }, r.ip ? 'IP ' + r.ip : ''), r.result !== 'ok' ? pill(r.result === 'denied' ? 'Отказ' : 'Ошибка', 'red') : null));
+  const row = (r) => evRow(r, () => ({ f, rows: all }), 'card log', fmt(r.ts), pill(KIND[r.kind] || 'Другое', BAD.has(r.kind) ? 'red' : ''));
   const more = h('button', { class: 'btn block', onclick: async () => append(await api('GET', '/security/events?' + qs(last))) }, 'Показать ещё');
-  const append = (rows) => { out.append(...rows.map(row)); if (rows.length) last = rows[rows.length - 1].id; more.style.display = rows.length < 50 ? 'none' : ''; };
-  const load = async () => { out.replaceChildren(); last = null; const rows = await api('GET', '/security/events?' + qs()); append(rows); if (!rows.length) out.append(h('p', { class: 'muted' }, 'Событий нет')); drawTop(); };
+  const append = (rows) => { all.push(...rows); out.append(...rows.map(row)); if (rows.length) last = rows[rows.length - 1].id; more.style.display = !rows.length || rows.length % 50 ? 'none' : ''; };
+  const load = async () => { out.replaceChildren(); all.length = 0; last = null; const rows = await api('GET', '/security/events?' + qs()); append(rows); if (!rows.length) out.append(h('p', { class: 'muted' }, 'Событий нет')); drawTop(); };
   const sum = await api('GET', '/security/summary');
   if (sum.pendingRecovery) el.append(h('div', { class: 'banner red' }, 'Есть заявка на восстановление доступа владельца. Если это не вы, отмените её: Система → Мой профиль.'));
   el.append(h('div', { class: 'card' }, h('h2', {}, 'За последние 24 часа'),
@@ -3150,7 +3240,8 @@ async function pgSecLog(el) {
   const drawBar = () => bar.querySelectorAll('.chip').forEach((c, i) => c.classList.toggle('on', CH[i][0] === f.kind));
   el.append(h('div', { class: 'card row sp' }, h('span', { class: 'muted' }, 'Те же записи, что в «Журнале действий»: их нельзя изменить или удалить.'),
     h('button', { class: 'btn sm', onclick: () => act(() => download('/security/export?' + qs().toString().replace(/limit=\d+&?/, ''), 'healkap-security.csv'), 'Выгружено') }, 'Выгрузить')));
-  el.append(bar, top, out, more); await load();
+  el.append(bar, top, out, more);
+  if (keep?.rows) { append(keep.rows); drawTop(); evBack('seclog'); } else await load();
 }
 
 async function pgCatalog(el) {
@@ -3222,7 +3313,7 @@ function codePad(title, { face, onFace, cancel } = {}) {
     let v = '', err = h('p', { class: 'err' });
     const dots = h('div', { class: 'dots' }, [0, 1, 2, 3, 4, 5].map(() => h('i')));
     const draw = () => [...dots.children].forEach((d, i) => d.classList.toggle('on', i < v.length));
-    const root = h('div', { class: 'lock' }, h('img', { src: 'assets/shield.png', alt: '' }), h('h2', {}, title), dots, err);
+    const root = h('div', { class: 'lock' }, logo('big'), h('h2', {}, title), dots, err);
     const done = (r) => { root.remove(); resolve(r); };
     const key = (d) => { if (v.length >= 6) return; v += d; err.textContent = ''; draw(); if (v.length === 6) { const c = v; v = ''; setTimeout(() => { draw(); done(c); }, 120); } };
     const pad = h('div', { class: 'pad' }, ['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => h('button', { type: 'button', onclick: () => key(d) }, d)),
@@ -3286,7 +3377,7 @@ async function pushOn() {
   const reg = await swReg();
   const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(key) });
   const j = sub.toJSON();
-  await api('POST', '/push/subscribe', { endpoint: j.endpoint, keys: { p256dh: j.keys.p256dh, auth: j.keys.auth } });
+  await api('POST', '/push/subscribe', { endpoint: j.endpoint, keys: { p256dh: j.keys.p256dh, auth: j.keys.auth }, lang: window.HK_PANEL_LANG || 'ru' });
 }
 async function pushOff() {
   const sub = await pushSub(); if (!sub) return;

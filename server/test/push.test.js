@@ -170,6 +170,16 @@ test('push панели: суперадмин получает уведомле�
   assert.ok(!(await inboxItems(db, false, ADMIN_PERMISSIONS, true)).some((i) => i.key === 'deletion'), 'админам не видно, только владельцу');
   assert.ok(!pushKinds(false, ADMIN_PERMISSIONS, true).some((g) => g.items.some(([k]) => k === 'deletion')));
 
+  // Язык панели на этом телефоне: push по словарю панели.
+  assert.equal((await owner.post('/api/panel/push/subscribe', { ...sub, lang: 'xx' })).status, 400);
+  assert.equal((await owner.post('/api/panel/push/subscribe', { ...sub, lang: 'en' })).status, 200);
+  await panelPushTick(app); sentTo.length = 0;
+  await db.query(`INSERT INTO complaints(reporter_id, target_type, target_id, text) VALUES($1, 'profile', 'x', 'y')`, [uid]);
+  await panelPushTick(app);
+  const en = JSON.parse(decrypt(sentTo[0].init.body, ua, auth));
+  assert.equal(en.title, 'New complaint'); assert.match(en.body, /^Open complaints: \d+$/);
+  await owner.post('/api/panel/push/subscribe', { ...sub, lang: 'ru' });
+
   // Отключение на телефоне.
   assert.equal((await owner.post('/api/panel/push/unsubscribe', { endpoint: sub.endpoint })).status, 200);
   assert.equal((await db.query('SELECT count(*)::int n FROM panel_push_subscriptions')).rows[0].n, 0);
@@ -221,6 +231,16 @@ test('push владельцу: сбои и нагрузка, изменения 
   for (let i = 0; i < 5; i++) await audit(db, { actor: { id: adminId, role: 'admin' }, action: 'review.hide', targetType: 'review', targetId: String(i) });
   await opsAuditTick(app);
   assert.deepEqual(got().map((x) => x.title), ['Изменений в панели: 5'], 'много изменений — одним уведомлением');
+
+  // Тот же журнал на армянском: переведены наши слова, имя остаётся.
+  await owner.post('/api/panel/push/subscribe', { ...sub, lang: 'hy' }); await opsAuditTick(app); sentTo.length = 0;
+  await audit(db, { actor: { id: adminId, role: 'admin' }, action: 'account.block', targetType: 'user', targetId: adminId });
+  await audit(db, { action: 'panel.login', result: 'failed' });
+  await opsAuditTick(app);
+  const hy = got();
+  assert.equal(hy[0].title, 'Փոփոխություն վահանակում'); assert.ok(!/[А-Яа-я]/.test(hy[0].body.split(': ').pop()), hy[0].body);
+  assert.equal(hy[1].body, 'Անհաջող փորձ: մուտք վահանակ');
+  await owner.post('/api/panel/push/subscribe', { ...sub, lang: 'ru' });
 
   // Перезапуск: штатный и после падения.
   sentTo.length = 0;

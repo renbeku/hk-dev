@@ -30,11 +30,10 @@
     const key = '@' + me.login, old = accts()[key] || {}, w = String(me.name || '').trim().split(/\s+/);
     return { ...old, ...extra, role: me.role || old.role || 'patient', phone: key, last: w[0] || '', first: w[1] || '', mid: w.slice(2).join(' '), birth: me.birth || old.birth || '', sex: me.sex || old.sex || '', country: 'Армения', city: me.city || old.city || '', emailOk: true, server: true, uid: me.id || old.uid || null, photo: me.photo || null, phoneMask: me.phoneMask || null, emailMask: me.emailMask || null };
   };
-  // Своё фото — на сервер (только для входа через сервер). Возвращает адрес фото или null.
-  window.hkUploadAvatar = async dataUrl => {
-    const a = accts()[LS.get('hk_session')]; if (!a || !a.server) return null;
+  // Своё фото — на сервер (только для входа через сервер). blob — файл фото: запрос к адресу data: запрещён правилами сайта (CSP connect-src). Возвращает 'pending' (ушло на проверку), адрес фото или null.
+  window.hkUploadAvatar = async blob => {
+    const a = accts()[LS.get('hk_session')]; if (!blob || !a || !a.server) return null;
     try {
-      const blob = await (await fetch(dataUrl)).blob();
       const r = await fetch('/api/app/me/avatar', { method: 'POST', credentials: 'same-origin', headers: { 'x-hk-csrf': '1', 'content-type': 'application/octet-stream' }, body: blob });
       if (!r.ok) return null; const j = await r.json(); return j.pending ? 'pending' : j.url;
     } catch (_) { return null; }
@@ -42,7 +41,7 @@
   // Логин сменили (одобрена заявка или правка администрацией): копия профиля и сеанс переезжают под новый логин.
   const moveSession = a => {
     const cur = LS.get('hk_session'); if (!cur || cur === a.phone) return;
-    const all = LS.get('hk_accts', {}); if (all[cur] && String(cur).startsWith('@')) { delete all[cur]; LS.set('hk_accts', all); LS.set('hk_session', a.phone); }
+    const all = LS.get('hk_accts', {}); if (all[cur] && String(cur).startsWith('@')) { delete all[cur]; LS.set('hk_accts', all); LS.set('hk_session', own = a.phone); }
   };
   const telOf = a => String(a.phone).startsWith('@') ? (a.tel ? full(a.tel) : '') : full(a.phone);
   const CITIES = ['Ереван', 'Гюмри', 'Ванадзор', 'Вагаршапат', 'Абовян', 'Капан', 'Раздан', 'Армавир', 'Гавар', 'Артик', 'Чаренцаван', 'Севан', 'Масис', 'Арташат', 'Иджеван', 'Горис', 'Аштарак', 'Дилижан', 'Джермук'];
@@ -98,8 +97,8 @@
   <div class="au-step" data-step="login">
     ${LANGBTN}
     <div class="au-body">
-      <img class="au-logo" src="assets/icons/login-logo.png" alt="HealKap">
-      <h1>Вход в HealKap</h1>
+      <img class="au-logo" src="assets/icons/logo.svg" alt="HealKap">
+      <h1>Вход</h1>
       <p class="au-sub">Введите логин и пароль.</p>
       <form class="pi frost au-form" id="auLoginForm" novalidate>
         <label class="pi-row"><span>Логин</span><input name="login" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Ваш логин"></label>
@@ -314,7 +313,7 @@
       if (r.status === 200) {
         hap('success'); rsToken = null; RF.reset();
         // Сервер закрыл все сеансы аккаунта, этот тоже: входим заново с новым паролем.
-        try { localStorage.removeItem('hk_session'); } catch (_) {}
+        if (own) return endSession('Пароль изменён');
         go('login'); if (typeof toast === 'function') toast('Пароль изменён'); return;
       }
       hap('error');
@@ -531,7 +530,7 @@
   const sha = async str => { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str)); return b64(b); };
   const lk = document.createElement('section'); lk.className = 'au lk'; lk.id = 'lockScr'; lk.hidden = true;
   lk.innerHTML = `<div class="lk-body">
-    <img class="lk-logo" src="assets/icons/login-logo.png" alt="HealKap">
+    <img class="lk-logo" src="assets/icons/logo.svg" alt="HealKap">
     <h1 id="lkTitle">Введите код доступа</h1>
     <p class="au-sub" id="lkSub"></p>
     <div class="lk-dots" id="lkDots"><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -612,9 +611,65 @@
   const lockRow = $('lockRow'); if (lockRow) lockRow.addEventListener('click', LOCK.now);
   window.hkLock = { has: LOCK.has, set: done => LOCK.show('set1', done), remove: done => LOCK.show('confirm', () => { try { localStorage.removeItem('hk_lock'); } catch (_) {} FID.disable(); done && done(); }) };
 
+  /* ---------- конец сеанса ----------
+     Чаты, записи, черновики и документы прошлого аккаунта лежат в памяти страницы, поэтому любой конец сеанса
+     (кнопка «Выйти», сеанс закрыт на сервере, вход другим человеком) сразу закрывает экран и перезагружает приложение.
+     Ключи переписки и сообщения, ждущие отправки, остаются: их видит только их владелец после своего входа. */
+  let own = LS.get('hk_session'), leaving = false;   // чей аккаунт загружен на этой странице
+  const cover = () => { leaving = true; document.documentElement.classList.add('hk-bye'); };
+  const restart = () => { cover(); location.replace(location.pathname); };   // без #… и ?open=…: чужой чат не откроется
+  const uidOf = s => (accts()[s] || {}).uid || null;
+  // Показанные уведомления и число на значке.
+  const clearShown = async () => {
+    try { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (_) {}
+    const reg = 'serviceWorker' in navigator && await navigator.serviceWorker.getRegistration();
+    if (reg && reg.getNotifications) (await reg.getNotifications()).forEach(n => n.close());
+  };
+  // «Недавние» фото при отправке в чат (messenger.js) этого аккаунта. Базы ещё нет: не создаём её.
+  const clearGallery = mine => new Promise(ok => {
+    const r = indexedDB.open('hk-gallery');
+    r.onupgradeneeded = () => r.transaction.abort(); r.onerror = ok;
+    r.onsuccess = () => {
+      const t = r.result.transaction('items', 'readwrite'), c = t.objectStore('items').openCursor();
+      c.onsuccess = () => { const x = c.result; if (x) { if (mine.includes(x.value.acct)) x.delete(); x.continue(); } };
+      t.oncomplete = t.onerror = t.onabort = ok;
+    };
+  });
+  async function endSession(note, jobs = []) {
+    if (leaving) return; cover();
+    const s = LS.get('hk_session'), mine = [s, '#' + (window.HK_UID || uidOf(s))];   // фото лежат под номером аккаунта, прежние под ником
+    if (s) { const all = LS.get('hk_accts', {}); delete all[s]; LS.set('hk_accts', all); }
+    try { ['hk_session', 'hk_fid', 'hk_lock', 'hk_lock_try', 'hk_lang_sent'].forEach(k => localStorage.removeItem(k)); if (note) sessionStorage.setItem('hk_bye', note); } catch (_) {}
+    await Promise.race([Promise.allSettled([...jobs, window.hkPushGone && window.hkPushGone(), clearShown(), s && clearGallery(mine)]), new Promise(r => setTimeout(r, 1500))]);
+    restart();
+  }
+  // Сеанс закрыт на сервере (выход со всех устройств, блокировка, удаление): push этого телефона тоже отвязываем.
+  const closed = () => { if (leaving) return; if (window.hkMarketOut) window.hkMarketOut(); if (window.hkPushForget) window.hkPushForget(); endSession('Войдите в аккаунт заново'); };
+  // Любой ответ 401 посреди работы перепроверяем через /app/me: закрыт ли сеанс на самом деле.
+  const rawFetch = window.fetch; let asked = 0;
+  window.fetch = async function (...a) {
+    const r = await rawFetch.apply(this, a);
+    if (r.status === 401 && !leaving && own && accts()[own] && Date.now() - asked > 5000 && r.url.startsWith(location.origin + '/api/app/')) {
+      asked = Date.now(); const s = own;
+      rawFetch('/api/app/me', { credentials: 'same-origin' }).then(m => { if (m.status === 401 && own === s && LS.get('hk_session') === s) closed(); }, () => {});
+    }
+    return r;
+  };
+  // Аккаунт сменили в другой вкладке или страницу вернула кнопка «Назад»: прошлый аккаунт не показываем.
+  const recheck = () => {
+    const now = LS.get('hk_session');
+    if (leaving || now === own || (!own && !uidOf(now))) return;
+    if (own && now && uidOf(now) && uidOf(now) === window.HK_UID) { own = now; return; }   // тот же человек сменил логин
+    if (!document.hidden) return restart();
+    cover(); document.addEventListener('visibilitychange', () => { if (!document.hidden) restart(); });
+  };
+  addEventListener('storage', e => { if (e.key === 'hk_session' || e.key === null) recheck(); });
+  addEventListener('pageshow', e => { if (e.persisted) leaving ? restart() : recheck(); });
+  try { const n = sessionStorage.getItem('hk_bye'); if (n) { sessionStorage.removeItem('hk_bye'); setTimeout(() => toast(n), 400); } } catch (_) {}
+
   /* ---------- вход / выход ---------- */
   function login(a, fresh) {
-    LS.set('hk_session', a.phone); if (window.HK_AUTO_EN && !localStorage.getItem('hk_lang')) { location.reload(); return; } applyAcct(a);
+    LS.set('hk_session', a.phone); if (own || (window.HK_AUTO_EN && !localStorage.getItem('hk_lang'))) { cover(); location.reload(); return; } own = a.phone; applyAcct(a);
     layer.classList.remove('open'); setTimeout(() => { layer.hidden = true; }, 350);
     if (window.show) show('feed');
     if (window.loadHK) window.loadHK(); // сообщения и посты от HealKap для этого аккаунта
@@ -627,7 +682,17 @@
     LF.reset(); $('auLoginErr').textContent = ''; $('auLCapBox').hidden = true;
     go('login'); requestAnimationFrame(() => layer.classList.add('open'));
   }
-  window.hkLogout = () => { const cur0 = accts()[LS.get('hk_session')]; if (cur0 && cur0.server) (window.hkPushOff ? window.hkPushOff() : Promise.resolve()).finally(() => api('POST', '/app/auth/logout')); /* сначала отвязать уведомления этого устройства, пока вход ещё действует */ const s0 = LS.get('hk_session'); if (s0) { const all = LS.get('hk_accts', {}); delete all[s0]; LS.set('hk_accts', all); } for (const k in MEM) delete MEM[k]; /* после выхода копия профиля на устройстве не остаётся */ try { ['hk_session', 'hk_fid', 'hk_lock'].forEach(k => localStorage.removeItem(k)); } catch (_) {} LOCK.hide(); open(); };
+  /* Кнопка «Выйти»: запрос уходит сразу, со своей кукой и даже если приложение закрыли: следующий вход он не заденет. */
+  window.hkLogout = note => {
+    if (leaving) return;
+    const cur0 = accts()[LS.get('hk_session')], jobs = [];
+    if (cur0 && cur0.server) {
+      const push = window.hkPushForget && window.hkPushForget(), call = window.hkCallId && window.hkCallId();
+      const bye = saved => fetch('/api/app/auth/logout', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'x-hk-csrf': '1', 'content-type': 'application/json' }, body: JSON.stringify({ ...(push ? { push } : {}), ...(call ? { call } : {}), ...(saved.length ? { saved } : {}) }) }).then(r => r.ok ? r.json() : {}).then(j => !!j.saved, () => false);
+      jobs.push(window.hkMarketOut ? window.hkMarketOut(bye) : bye([]));
+    }
+    endSession(note, jobs);
+  };
   document.addEventListener('submit', e => { if (e.target.id === 'piForm') setTimeout(saveFromPatient, 0); });
 
   /* ---------- старт ---------- */
@@ -643,17 +708,18 @@
   // Аккаунт с сервера: проверяем сеанс. Сеанс закрыт (выход на другом устройстве, блокировка) — на экран входа;
   // нет связи — работаем с сохранённой копией. Заодно обновляем профиль данными сервера.
   if (a0 && a0.server) api('GET', '/app/me').then((r) => {
-    if (r.status === 401 || r.status === 403) { try { ['hk_session', 'hk_fid', 'hk_lock'].forEach(k => localStorage.removeItem(k)); } catch (_) {} LOCK.hide(); open(); }
+    if (LS.get('hk_session') !== sess) return;   // пока ждали ответ, вышли или вошли в другой аккаунт
+    if (r.status === 401 || r.status === 403) closed();
     else if (r.status === 200 && r.json.login) {
       const a = fromMe(r.json); moveSession(a); saveAcct(a); applyAcct(a);
     }
   });
   // Копия аккаунта без сервера (прежние демо-аккаунты, созданные на устройстве) — войти заново через сервер.
-  else if (a0) { try { localStorage.removeItem('hk_session'); } catch (_) {} open(); }
+  else if (a0) endSession();
   // Данные с сервера заново (после одобрения изменений модератором или правки администрацией): имя, город, фото.
   window.hkRefreshMe = async () => {
     const s = LS.get('hk_session'), a1 = s && accts()[s]; if (!a1 || !a1.server) return;
     const r = await api('GET', '/app/me');
-    if (r.status === 200 && r.json.login) { const a = fromMe(r.json); moveSession(a); saveAcct(a); applyAcct(a); }
+    if (LS.get('hk_session') === s && r.status === 200 && r.json.login) { const a = fromMe(r.json); moveSession(a); saveAcct(a); applyAcct(a); }
   };
 })();

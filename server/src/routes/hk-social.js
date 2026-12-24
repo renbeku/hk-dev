@@ -149,7 +149,7 @@ export default async function (app) {
   app.get('/public/hk-avatar', { config: { rateLimit: { max: 600, timeWindow: '1 minute' } } }, async (req, reply) => {
     const id = (await page(db)).avatar;
     const m = id ? (await db.query(`SELECT mime, data FROM hk_media WHERE id = $1 AND kind = 'image'`, [id])).rows[0] : null;
-    if (!m) return reply.header('Cache-Control', 'no-cache').redirect('/assets/icons/healkap-ava.jpg');
+    if (!m) return reply.header('Cache-Control', 'no-cache').redirect('/assets/icons/healkap-ava.jpg?v=3');
     const etag = `"${id}"`;
     reply.header('ETag', etag).header('Cache-Control', 'no-cache').header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox");
     if (req.headers['if-none-match'] === etag) return reply.code(304).send();
