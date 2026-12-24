@@ -2264,3 +2264,6 @@ html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7):not(#
   .chat-head .chat-peer .chat-ava{width:46PX;height:46PX;min-width:46PX}
   .chat-head .call-pill .icon-btn{width:44PX!important}
 }
+/* Сообщение без подтверждённого отправителя: подпись под ним. */
+html:not(#_e1):not(#_e2):not(#_e3) #messages .m-unsure{align-self:flex-start;max-width:78%;margin:2PX 0 8PX 14PX;font-size:12PX;line-height:1.35;color:rgba(255,255,255,.62);text-align:left}
+html:not(#_e1):not(#_e2):not(#_e3) #messages .m-unsure.me{align-self:flex-end;margin:2PX 14PX 8PX 0;text-align:right}
