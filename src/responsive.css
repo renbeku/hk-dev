@@ -1388,20 +1388,19 @@ select.mf-in option{color:#000}
 .spec-add b{font-weight:600}
 .pi-row .spec-add select{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
 
-/* ===== просьба об отзыве: окно поверх приложения, «Позже» убирает его на сутки ===== */
-.rvg{position:absolute;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:calc(env(safe-area-inset-top) + 16PX) 16PX calc(env(safe-area-inset-bottom) + 16PX);
-  background:rgba(0,0,0,.72);animation:rvgIn .25s ease}
+/* ===== отзыв: обычная шторка (.bk.sheet) поверх приложения; ✕ и «Позже» убирают просьбу на сутки ===== */
+.rvg{position:absolute;inset:0;z-index:90;background:rgba(0,0,0,.5);animation:rvgIn .25s ease}
 .rvg[hidden]{display:none}
 @keyframes rvgIn{from{opacity:0}to{opacity:1}}
-.rvg-card{position:relative;width:100%;max-width:420PX;max-height:100%;overflow-y:auto;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6PX;
-  padding:26PX 22PX 20PX;border-radius:36PX;color:#fff;scrollbar-width:none;
-  background:radial-gradient(130% 70% at 50% 0%,rgba(255,150,80,.16),rgba(255,255,255,0) 60%),#141416;
-  box-shadow:0 0 0 1PX rgba(255,255,255,.14),0 24PX 60PX rgba(0,0,0,.55);animation:rvgUp .35s cubic-bezier(.22,.7,.3,1)}
-@keyframes rvgUp{from{transform:translateY(24PX) scale(.97);opacity:0}to{transform:none;opacity:1}}
-.rvg-ava{width:72PX;height:72PX;border-radius:50%;overflow:hidden;display:grid;place-items:center;flex:none;background:rgba(255,255,255,.1);box-shadow:0 0 0 2PX rgba(255,200,120,.55)}
+.rvg .rvg-card{max-height:min(92%,calc(100dvh - env(safe-area-inset-top) - 24PX));color:#fff;animation:rvgUp .38s var(--smooth)}
+@keyframes rvgUp{from{transform:translateY(105%)}to{transform:none}}
+.rvg-card .sh-body{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6PX}
+.rvg-card .sh-body>*{flex:none}
+html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) .rvg .sh-foot{flex-direction:row}
+html:not(#_s1):not(#_s2):not(#_s3):not(#_s4):not(#_s5):not(#_s6):not(#_s7):not(#_s8):not(#_s9) .rvg .sh-foot>*{flex:1 1 0;min-width:0;height:50PX;min-height:50PX;padding:0 10PX;font-size:16PX;font-weight:600}
+.rvg-ava{width:72PX;height:72PX;border-radius:50%;overflow:hidden;display:grid;place-items:center;flex:none;background:rgba(255,255,255,.1);}
 .rvg-ava img,.rvg-ava .ava,.rvg-ava>*{width:100%;height:100%;object-fit:cover;border-radius:50%}
 .rvg-ava i{display:grid;place-items:center;font-style:normal;font-size:28PX;font-weight:700}
-.rvg-card h3{margin:8PX 0 0;font-size:22PX;font-weight:700;letter-spacing:-.2PX}
 .rvg-sub{margin:0;font-size:14PX;line-height:1.4;color:rgba(255,255,255,.7);max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .rvg-sub{width:100%}
 .rvg-sub b,.rvg-sub span{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1409,14 +1408,11 @@ select.mf-in option{color:#000}
 .rvg-stars{display:flex;gap:6PX;margin-top:12PX}
 .rvg-stars button{width:50PX;height:50PX;padding:0;border:0;background:none;display:grid;place-items:center;color:rgba(255,255,255,.22)}
 .rvg-stars button svg{width:40PX;height:40PX;fill:currentColor}
-.rvg-stars button.on{color:#ffc53d;filter:drop-shadow(0 0 10PX rgba(255,190,60,.45))}
 .rvg-word{min-height:22PX;font-size:16PX;font-weight:600;color:#ffd27a}
 .rvg-card textarea{width:100%;margin-top:8PX;padding:14PX 16PX;border:0;border-radius:22PX;resize:none;outline:0;font:inherit;font-size:16PX;line-height:1.4;color:#fff;
-  background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1PX rgba(255,255,255,.14)}
-.rvg-card textarea:focus{box-shadow:inset 0 0 0 1.5PX rgba(255,170,90,.7)}
+  background:transparent;box-shadow:inset 0 0 0 1PX rgba(255,255,255,.22)}
 .rvg-count{align-self:flex-end;font-size:12.5PX;color:rgba(255,255,255,.5)}
 .rvg-count.ok{color:rgba(var(--hk-green-rgb),.85)}
-.rvg-send{margin-top:8PX}
 .rvg-send:disabled{opacity:.4}
 .rvg-note{margin:4PX 0 0;font-size:12.5PX;line-height:1.4;color:rgba(255,255,255,.5)}
 .review .ava .rv-ini{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;font-style:normal;font-weight:700;font-size:17PX;color:#fff;background:linear-gradient(135deg,#c2652a,#7a3414)}
@@ -1463,25 +1459,23 @@ select.mf-in option{color:#000}
 .mp-empty{margin:10PX 0;font-size:14PX;line-height:1.4;color:var(--sub)}
 .mp-find .pi-row{border:0}
 /* Отзыв о приёме вне HealKap */
-.rvo-x{position:absolute;top:14PX;right:14PX;width:34PX;height:34PX;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;font-size:22PX;line-height:1;display:grid;place-items:center}
-.rvo-date{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12PX;margin-top:10PX;padding:0 16PX;height:50PX;border-radius:18PX;background:rgba(255,255,255,.07);font-size:15PX}
+.rvo-date{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12PX;margin-top:10PX;padding:0 16PX;height:50PX;border-radius:999PX;box-shadow:inset 0 0 0 1PX rgba(255,255,255,.22);font-size:15PX}
 .rvo-date span{color:rgba(255,255,255,.7)}
 .rvo-date input{flex:1;min-width:0;border:0;background:none;color:#fff;font:inherit;font-size:16PX;text-align:right;color-scheme:dark;outline:0}
-.rvo-docs{width:100%;margin-top:8PX;padding:14PX 16PX;border-radius:22PX;background:rgba(255,255,255,.05);text-align:left;box-shadow:inset 0 0 0 1PX rgba(255,255,255,.08)}
+.rvo-docs{width:100%;margin-top:8PX;padding:14PX 16PX;border-radius:22PX;text-align:left;box-shadow:inset 0 0 0 1PX rgba(255,255,255,.22)}
 .rvo-docs>b{display:block;font-size:15PX;font-weight:600}
 .rvo-docs>small{display:block;margin:4PX 0 6PX;font-size:12.5PX;line-height:1.4;color:rgba(255,255,255,.55)}
 .rvo-file{display:flex;align-items:center;gap:10PX;padding:8PX 0;border-top:1PX solid rgba(255,255,255,.08)}
-.rvo-ic{flex:none;width:36PX;height:36PX;border-radius:10PX;display:grid;place-items:center;font-size:10.5PX;font-weight:700;letter-spacing:.3PX;background:rgba(255,150,80,.18);color:#ffb27a}
+.rvo-ic{flex:none;width:36PX;height:36PX;border-radius:10PX;display:grid;place-items:center;font-size:10.5PX;font-weight:700;letter-spacing:.3PX;background:rgba(255,255,255,.1);color:#fff}
 .rvo-fn{flex:1;min-width:0;font-size:14PX;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rvo-file small{flex:none;font-size:12PX;color:rgba(255,255,255,.5)}
 .rvo-file button{flex:none;width:28PX;height:28PX;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;font-size:17PX;line-height:1;display:grid;place-items:center}
-.rvo-add{display:flex;align-items:center;gap:8PX;height:42PX;color:#ff9a4d;font-size:15PX;font-weight:600;cursor:pointer}
+.rvo-add{display:flex;align-items:center;gap:8PX;height:42PX;font-size:15PX;font-weight:600;cursor:pointer}
 .rvo-add[hidden]{display:none}
 .rvo-add svg{width:20PX;height:20PX}
 .rvo-open{display:block;width:100%;margin:0 0 12PX;padding:14PX 18PX;border:0;border-radius:24PX;text-align:left;color:#fff;font:inherit}
 .rvo-open b{display:block;font-size:15.5PX;font-weight:600}
 .rvo-open small{display:block;margin-top:3PX;font-size:13PX;line-height:1.35;color:var(--sub)}
-.rvo .rvg-card>*{flex:none}
 .rvo .rvg-card textarea{min-height:112PX}
 /* Вход: второй шаг (код из приложения-аутентификатора) */
 .au-code[hidden],.au-form[hidden],.au-cta[hidden]{display:none}
@@ -2258,10 +2252,8 @@ html:not(#_o1):not(#_o2):not(#_o3):not(#_o4):not(#_o5):not(#_o6) :focus-visible{
    там это ряд, поэтому у карточки товара раскладка задана отдельно. ===== */
 .review.mp-item{display:block;padding:16PX;border-bottom:0}
 
-/* ===== Окно отзыва: пустые звёзды тусклые, пока оценка не выбрана (общее правило иконок красило их в белый); «Позже» — обычная кнопка ===== */
+/* ===== Окно отзыва: пустые звёзды тусклые, пока оценка не выбрана (общее правило иконок красило их в белый) ===== */
 html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7):not(#_w8) .rvg-stars button:not(.on) svg:not(.ico-keep){color:rgba(255,255,255,.22)}
-.rvg-later{width:100%;min-height:44PX;padding:0 20PX;border:0;border-radius:999PX;background:none;color:#fff;font:inherit;font-size:16PX;font-weight:600;box-shadow:inset 0 0 0 1PX rgba(255,255,255,.22)}
-.rvg-later:active{transform:scale(.98)}
 
 /* ===== Кнопка «Назад» видна на вложенных экранах и в чате; свайп от левого края работает как раньше ===== */
 .chat-head .chat-back{flex:none;align-self:center;width:36PX;height:56PX;margin:0 2PX 0 -4PX;padding:0;border:0;background:none;color:#fff;display:grid;place-items:center}

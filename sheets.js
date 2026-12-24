@@ -861,13 +861,13 @@
 /* Шторки (комментарии, запись, вложения, настройки): потянуть вниз за полоску или заголовок — шторка уезжает и закрывается,
    как в iOS. Отпустили рано — возвращается на место. */
 (() => {
-  const SHEETS = ['sheet', 'bkSheet', 'attachSheet'];
+  const SHEETS = ['sheet', 'bkSheet', 'attachSheet', 'rvgSheet', 'rvoSheet'];
   const ZONE = '.att-grip,.att-head,.bk-head,.sh-head';
   const SKIP = 'button,input,textarea,select,a,label,[contenteditable]';
   SHEETS.forEach(id => {
     const sheet = document.getElementById(id); if (!sheet) return;
     // именно крестик «Закрыть»: в шапке бывают и другие круглые кнопки (шестерёнка, «+»), их нажимать нельзя
-    const close = document.getElementById({ sheet: 'shClose', bkSheet: 'bkClose', attachSheet: 'attClose' }[id]);
+    const close = document.getElementById({ sheet: 'shClose', bkSheet: 'bkClose', attachSheet: 'attClose', rvgSheet: 'rvgX', rvoSheet: 'rvoX' }[id]);
     const backdrop = sheet.previousElementSibling && /backdrop/.test(sheet.previousElementSibling.className) ? sheet.previousElementSibling : null;
     let d = null;
     sheet.addEventListener('pointerdown', e => {

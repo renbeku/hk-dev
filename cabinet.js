@@ -696,17 +696,19 @@
   const gate = document.createElement('div');
   gate.className = 'rvg'; gate.id = 'rvGate'; gate.hidden = true;
   gate.setAttribute('role', 'dialog'); gate.setAttribute('aria-modal', 'true'); gate.setAttribute('aria-labelledby', 'rvgT');
-  gate.innerHTML = `<div class="rvg-card">
+  gate.innerHTML = `<div class="bk sheet open rvg-card" id="rvgSheet">
+      <div class="att-grip"></div>
+      <div class="sh-head"><button class="att-x" id="rvgX" type="button" aria-label="Закрыть"><svg class="x-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M7.5 7.5l9 9M16.5 7.5l-9 9"/></svg></button><b id="rvgT"></b></div>
+      <div class="sh-body">
       <span class="rvg-ava" id="rvgAva"></span>
-      <h3 id="rvgT"></h3>
       <p class="rvg-sub" id="rvgSub"></p>
       <div class="rvg-stars" id="rvgStars" role="radiogroup" aria-label="Оценка">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="false" data-rvs="${n}" aria-label="${n} из 5, ${RV_WORD[n]}">${icon('star')}</button>`).join('')}</div>
       <b class="rvg-word" id="rvgWord">Нажмите на звезду</b>
       <textarea id="rvgText" maxlength="3000" rows="4" placeholder="Расскажите, что понравилось и что можно улучшить"></textarea>
       <small class="rvg-count" id="rvgCount">Минимум 10 символов</small>
-      <button class="au-cta rvg-send" id="rvgSend" type="button" disabled>Отправить отзыв</button>
-      <button class="rvg-later" id="rvgLater" type="button">Позже</button>
-      <p class="rvg-note">Оценка и отзыв обязательны. Перед публикацией отзыв проверит модератор.</p>
+      <p class="rvg-note">Перед публикацией отзыв проверит модератор.</p>
+      </div>
+      <div class="sh-foot"><button class="pill glass" id="rvgLater" type="button">Позже</button><button class="au-cta rvg-send" id="rvgSend" type="button" disabled>Отправить отзыв</button></div>
     </div>`;
   (document.getElementById('phone') || document.body).appendChild(gate);
   let rvQ = [], rvCur = null, rvStars = 0, rvBusy = false, rvLast = 0;
@@ -755,10 +757,12 @@
     const s = e.target.closest('[data-rvs]'); if (!s) return;
     rvStars = +s.dataset.rvs; rvSync(); window.hkHaptic && window.hkHaptic('select');
   });
-  $('rvgLater').addEventListener('click', () => {
+  const rvPostpone = () => {
     try { localStorage.setItem(LATER_KEY, String(Date.now())); } catch { /* без хранилища окно закроется до следующей проверки */ }
     rvQ = []; rvCur = null; rvShow();
-  });
+  };
+  $('rvgLater').addEventListener('click', rvPostpone);
+  $('rvgX').addEventListener('click', rvPostpone);
   $('rvgText').addEventListener('input', rvSync);
   $('rvgSend').addEventListener('click', async () => {
     if (!rvCur || !rvValid() || rvBusy) return;
@@ -784,10 +788,11 @@
   off.className = 'rvg rvo'; off.id = 'rvOff'; off.hidden = true;
   off.setAttribute('role', 'dialog'); off.setAttribute('aria-modal', 'true'); off.setAttribute('aria-labelledby', 'rvoT');
   const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
-  off.innerHTML = `<div class="rvg-card">
-      <button type="button" class="rvo-x" id="rvoX" aria-label="Закрыть">×</button>
+  off.innerHTML = `<div class="bk sheet open rvg-card" id="rvoSheet">
+      <div class="att-grip"></div>
+      <div class="sh-head"><button class="att-x" id="rvoX" type="button" aria-label="Закрыть"><svg class="x-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M7.5 7.5l9 9M16.5 7.5l-9 9"/></svg></button><b id="rvoT">Отзыв о приёме</b></div>
+      <div class="sh-body">
       <span class="rvg-ava" id="rvoAva"></span>
-      <h3 id="rvoT">Отзыв о приёме</h3>
       <p class="rvg-sub" id="rvoSub"></p>
       <div class="rvg-stars" id="rvoStars" role="radiogroup" aria-label="Оценка">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="false" data-rvo="${n}" aria-label="${n} из 5, ${RV_WORD[n]}">${icon('star')}</button>`).join('')}</div>
       <b class="rvg-word" id="rvoWord">Нажмите на звезду</b>
@@ -800,8 +805,9 @@
         <div id="rvoFiles"></div>
         <label class="rvo-add"><input type="file" id="rvoFile" accept="image/jpeg,image/png,image/webp,application/pdf" multiple hidden>${icon('plus')}<span>Прикрепить документ</span></label>
       </div>
-      <button class="au-cta rvg-send" id="rvoSend" type="button" disabled>Отправить на проверку</button>
       <p class="rvg-note">Отзыв появится после проверки документов. Удалить отправленный отзыв нельзя.</p>
+      </div>
+      <div class="sh-foot"><button class="au-cta rvg-send" id="rvoSend" type="button" disabled>Отправить на проверку</button></div>
     </div>`;
   (document.getElementById('phone') || document.body).appendChild(off);
   let offTo = null, offStars = 0, offFiles = [], offBusy = false;
