@@ -1,6 +1,7 @@
 // Подключённые рабочие места. Владелец видит все, сотрудник только свои.
 import { $, api, confirmDialog, dialog, draw, get, html, loading, post, run, systemOf, tag, toast, when } from '../core.mjs';
 import { ROLE } from '../perms.mjs';
+import { afterCut } from '../secure.mjs';
 import { tr } from '../i18n.mjs';
 
 export const ST = { online: [tr('Онлайн'), 'green'], locked: [tr('Экран закрыт'), 'yellow'], offline: [tr('Офлайн'), ''], ended: [tr('Сеанс завершён'), ''], pending: [tr('Ждёт подтверждения'), 'yellow'], blocked: [tr('Заблокировано'), 'red'] };
@@ -16,7 +17,7 @@ export default async function (el, { me, alive }) {
         ${owner && html`<footer>${d.status === 'pending' ? html`<button class="btn small primary" data-a="approve" data-id="${d.id}">Подтвердить</button><button class="btn small" data-a="remove" data-id="${d.id}">Отклонить</button>` : html`<button class="btn small" data-a="menu" data-id="${d.id}">Управлять</button>`}${d.current && tag(tr('Это устройство'), 'blue')}</footer>`}</section>`)}</div>`);
   };
   const TEXT = { approve: tr('Устройство подключено'), end: tr('Сеанс завершён'), block: tr('Устройство заблокировано'), unblock: tr('Устройство разблокировано'), remove: tr('Подключение удалено') };
-  const act = async (d, a) => { await post(`/app/clinic/devices/${d.id}/${a}`); toast(TEXT[a]); await load(); };
+  const act = async (d, a) => { await post(`/app/clinic/devices/${d.id}/${a}`); toast(TEXT[a]); await load(); if (a === 'remove' && d.status !== 'pending') setTimeout(afterCut, 300); };
   function menu(d) {
     const live = ['online', 'locked', 'offline'].includes(d.status);
     dialog(d.name, html`<label>Название<input name="name" minlength="2" maxlength="60" value="${d.name}" required></label><div class="actions"><button type="button" class="btn primary" data-k="name">Переименовать</button>${live && !d.current && html`<button type="button" class="btn" data-k="end">Завершить сеанс</button>`}</div>
