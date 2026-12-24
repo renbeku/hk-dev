@@ -112,15 +112,42 @@ async function enrollKey(token, label) {
 }
 
 // ---- Модальные окна ----
+// Окно закрывается и жестом, как шторки приложения: потянуть за шапку вниз.
+function dragClose(m, head, close) {
+  let y0 = null, dy = 0;
+  const box = () => m.lastElementChild;
+  head.addEventListener('touchstart', (e) => { y0 = e.touches.length === 1 && window.innerWidth < 860 ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
+  head.addEventListener('touchmove', (e) => {
+    if (y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0);
+    if (dy > 4) { const b = box(); b.style.animation = 'none'; b.style.transition = 'none'; b.style.transform = `translateY(${dy}px)`; }
+  }, { passive: true });
+  const end = () => {
+    if (y0 == null || dy <= 4) { y0 = null; return; } y0 = null; const b = box();
+    b.style.transition = 'transform .26s cubic-bezier(.4,0,.6,1)';
+    if (dy > 90) { b.style.transform = 'translateY(100%)'; close(null); } else b.style.transform = 'none';
+  };
+  head.addEventListener('touchend', end); head.addEventListener('touchcancel', end);
+}
 function modal(build) {
   return new Promise((resolve) => {
     // закрытие плавное: окно уезжает вниз и гаснет, ответ приходит сразу
     const close = (v) => { if (m.classList.contains('closing')) return; m.classList.add('closing'); setTimeout(() => m.remove(), 280); resolve(v); };
     // Как шторки приложения: содержимое листается, а ряд кнопок внизу (Далее / Отмена и т. п.) стоит отдельно, вне прокрутки, всегда виден.
     const scroll = h('div', { class: 'm-scroll' }, build(close)), foot = h('div', { class: 'm-foot' });
+    // Шапка у всех окон одна (docs/BUTTONS.md): ручка, круглый ✕ слева, заголовок по центру, действие справа. Кнопка «Закрыть» внизу не нужна.
+    const first = scroll.firstElementChild, doc = first?.matches('.doc-head');
+    let head = null;
+    if (!doc) {
+      const title = first?.matches('h2') ? first : first?.matches('.modal-head') ? first.querySelector('h2') : null;
+      const side = first?.matches('.modal-head') ? [...first.children].filter((x) => x !== title) : [];
+      if (title) first.remove();
+      head = h('div', { class: 'm-head' }, h('i', { class: 'm-grip' }), h('button', { class: 'top-btn m-x', type: 'button', 'aria-label': 'Закрыть', onclick: () => close(null) }, icon('x', 18)), title || h('span'), h('span', { class: 'm-side' }, side));
+      scroll.querySelectorAll('button.btn:not(.danger)').forEach((b) => { if (b.textContent.trim() === 'Закрыть') { const p = b.parentElement; b.remove(); if (p !== scroll && !p.children.length) p.remove(); } });
+    }
     const last = scroll.lastElementChild;
     if (last && last.matches('.row, .acts') && last.querySelector('button')) foot.append(last);
-    const m = h('div', { class: 'modal', onclick: (e) => { if (e.target === m) close(null); } }, h('div', {}, scroll, foot.children.length ? foot : null));
+    const m = h('div', { class: 'modal', onclick: (e) => { if (e.target === m) close(null); } }, h('div', {}, head, scroll, foot.children.length ? foot : null));
+    if (head) dragClose(m, head, close);
     m.__close = close; document.body.append(m);
   });
 }
@@ -1528,7 +1555,7 @@ async function pgEmergency(el) {
 // Заявки на удаление аккаунта: статус на карточке; кнопка перехода и пояснение в окне с причиной.
 const DEL_ST = { received: 'Новая', verifying: 'На проверке', approved: 'Одобрена', rejected: 'Отклонена', executed: 'Исполнена' };
 const DEL_ACT = {
-  verifying: ['Взять на проверку', 'Заявка перейдёт в статус «На проверке».'],
+  verifying: ['На проверку', 'Заявка перейдёт в статус «На проверке».'],
   approved: ['Одобрить', 'Аккаунт сразу перестанет работать. 30 дней его можно восстановить в разделе «Аккаунты», затем данные сотрутся.'],
   rejected: ['Отклонить', 'Заявка закроется, аккаунт останется. Человек сможет подать новую.'],
   executed: ['Удалить аккаунт', 'Аккаунт сразу перестанет работать. 30 дней его можно восстановить в разделе «Аккаунты», затем данные сотрутся.'],
@@ -1735,8 +1762,16 @@ async function pgModeration(el) {
   } else if (state.sub === 'deletion') {
     const rows = await api('GET', '/deletion-requests');
     el.append(note('«Одобрить» сразу удаляет аккаунт. 30 дней его можно восстановить в разделе «Аккаунты», затем данные сотрутся.'));
-    if (rows.length) el.append(h('div', { class: 'card list' }, rows.map((d) => h('div', {}, h('div', { class: 'row sp' }, h('b', {}, d.display_name || d.user_id.slice(0, 8)), h('span', { class: 'badge ' + (d.overdue ? 'red' : '') }, DEL_ST[d.status] || d.status)), h('div', { class: 'muted' }, `Получен ${fmt(d.received_at)} · срок до ${fmt(d.due_at)}`),
-      h('div', { class: 'row', style: 'margin-top:6px' }, { received: ['verifying', 'rejected'], verifying: ['approved', 'rejected'], approved: ['executed'] }[d.status]?.map((s) => h('button', { class: 'btn sm', onclick: async () => { const [label, hint] = DEL_ACT[s]; const n = await askReason(label, hint, { danger: s !== 'verifying', okLabel: label }); if (n) act(() => api('POST', `/deletion-requests/${d.id}/transition`, { status: s, note: n }), ['approved', 'executed'].includes(s) ? 'Аккаунт удалён. Стирание через 30 дней' : 'Статус записан').then(reload); } }, DEL_ACT[s][0])))))));
+    const step = (d, s) => async () => {
+      const [label, hint] = DEL_ACT[s], n = await askReason({ verifying: 'Взять на проверку', approved: 'Одобрить удаление', rejected: 'Отклонить заявку' }[s] || label, hint, { danger: s !== 'verifying', okLabel: label });
+      if (n) act(() => api('POST', `/deletion-requests/${d.id}/transition`, { status: s, note: n }), ['approved', 'executed'].includes(s) ? 'Аккаунт удалён. Стирание через 30 дней' : 'Статус записан').then(reload);
+    };
+    const next = { received: ['verifying', 'rejected'], verifying: ['approved', 'rejected'], approved: ['executed'] };
+    const kind = { verifying: ' primary', approved: ' danger', executed: ' danger' };
+    if (rows.length) el.append(h('div', { class: 'list reg-list' }, rows.map((d) => h('div', { class: 'card reg-card' },
+      h('div', { class: 'row sp', style: 'flex-wrap:nowrap;gap:10px' }, h('b', { style: 'min-width:0;overflow-wrap:anywhere' }, d.display_name || d.user_id.slice(0, 8)), h('span', { class: 'badge ' + (d.overdue ? 'red' : ''), style: 'flex:none' }, DEL_ST[d.status] || d.status)),
+      h('div', { class: 'reg-lines' }, [['Получена', d.received_at], ['Срок до', d.due_at]].map(([k, v]) => h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, k), h('span', {}, fmt(v))))),
+      next[d.status] ? h('div', { class: 'row' + (next[d.status].length > 1 ? ' two' : ''), style: 'margin-top:0' }, next[d.status].map((s) => h('button', { class: 'btn' + (kind[s] || ''), style: next[d.status].length > 1 ? '' : 'width:100%', onclick: step(d, s) }, DEL_ACT[s][0]))) : null))));
     else el.append(h('p', { class: 'muted' }, 'Запросов нет'));
   }
 }
