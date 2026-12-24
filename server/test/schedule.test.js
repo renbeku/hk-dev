@@ -19,6 +19,24 @@ before(async () => {
   await mk('Пациент2', '+37499700002');
   await mk('Врач', '+37499700003', 'doctor');
   await mk('Врач2', '+37499700004', 'doctor');
+  await mk('Клиника', '+37499700005', 'clinic');
+});
+
+test('к врачу без медцентра не записаться; после подключения запись открывается', async () => {
+  const P = U['Пациент'].c, doc = U['Врач'].id, org = U['Клиника'].id, url = `/api/app/doctors/${doc}/slots?days=7`;
+  assert.deepEqual((await P.get(url)).json, { booking: false, reason: 'not_connected', days: [] });
+  const at = new Date(Date.now() + 3 * 864e5).toISOString();
+  const no = await P.post('/api/app/appointments', { doctorId: doc, at }); assert.equal(no.status, 409); assert.equal(no.json.error, 'not_connected');
+  assert.equal((await P.get(`/api/app/doctors/${org}/slots`)).json.reason, 'not_connected', 'у медцентра нет ни одного врача');
+  assert.equal((await U['Врач'].c.get('/api/app/schedule/calendar')).json.connected, false);
+  await db.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2)', [org, doc]);
+  await db.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2)', [org, U['Врач2'].id]);
+  assert.equal((await P.get(url)).json.booking, true); assert.equal((await P.get(`/api/app/doctors/${org}/slots`)).json.booking, true);
+  assert.equal((await P.get(`${url}&clinic=${U['Пациент2'].id}`)).json.reason, 'not_connected', 'чужой медцентр');
+  const c = (await U['Врач'].c.get('/api/app/schedule/calendar')).json; assert.equal(c.connected, true); assert.equal(c.managed, false);
+  await db.query("UPDATE users SET status = 'suspended' WHERE id = $1", [org]);
+  assert.equal((await P.get(url)).json.reason, 'not_connected', 'медцентр заблокирован');
+  await db.query("UPDATE users SET status = 'active' WHERE id = $1", [org]);
 });
 after(async () => { await app.close(); await db.end(); });
 

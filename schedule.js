@@ -34,6 +34,8 @@
     const c = $('cntSched'); if (c) c.textContent = n ? `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'запись' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'записи' : 'записей'}` : '';
   }
   const ST = { free: 'Свободно', booked: 'Запись', closed: 'Закрыто', past: 'Прошло', busy: 'Занято', full: 'Лимит дня', later: 'Запись ещё не открыта' };
+  // Медцентр с кабинетом сам задаёт время врача сменами: личные часы врача тогда не действуют.
+  const managedHint = () => cal && cal.managed ? '<p class="sch-hint">Часы приёма задаёт медцентр сменами. Здесь можно закрыть отдельные окна или целый день для записи из приложения.</p>' : '';
   function renderCal() {
     if (!cal) { body.innerHTML = '<div class="empty glass"><small>Загрузка…</small></div>'; return; }
     const d = cal.days[dayI];
@@ -42,12 +44,13 @@
     const booked = d.slots.filter(s => s.status === 'booked');
     const hours = d.special && !d.special.off ? d.special.ranges.map(r => 'с ' + r[0] + ' до ' + r[1]).join(', ') : '';
     body.innerHTML = `${cal.booking === false ? '<p class="sch-hint">Пациенты сейчас не могут записаться: запись на приём недоступна на вашем тарифе или отключена HealKap</p>' : ''}
+      ${cal.connected === false ? '<p class="sch-hint">Пациенты записываются к врачу только через медцентр. Укажите место работы на своей странице, и запись откроется.</p>' : ''}${managedHint()}
       <div class="sch-days">${days}</div>
       <div class="sch-day frost">
-        <div class="sch-day-head"><b>${dayTitle(d.day)}</b><small>${d.off ? 'Выходной' : hours ? 'Особые часы: ' + hours : 'По обычному графику'}</small></div>
+        <div class="sch-day-head"><b>${dayTitle(d.day)}</b><small>${d.off ? 'Выходной' : hours ? 'Особые часы: ' + hours : cal.managed ? 'По сменам медцентра' : 'По обычному графику'}</small></div>
         <div class="sch-acts">
           <button class="sch-tg${d.off ? ' on' : ''}" data-sch-off role="switch" aria-checked="${d.off}"><span>Выходной</span><i class="switch${d.off ? ' on' : ''}"></i></button>
-          <button class="sch-btn" data-sch-hours>${hours ? 'Изменить часы' : 'Другие часы'}</button>
+          ${cal.managed ? '' : `<button class="sch-btn" data-sch-hours>${hours ? 'Изменить часы' : 'Другие часы'}</button>`}
           ${d.special ? '<button class="sch-btn" data-sch-reset>Как обычно</button>' : ''}
         </div>
         ${editHours ? hoursEditor(d) : ''}
@@ -91,6 +94,8 @@
           <label class="pi-row"><span>Записаться можно не позже чем за</span>${sel('notice', NOTICE_OPT.includes(rules.notice) ? NOTICE_OPT : [...NOTICE_OPT, rules.notice].sort((a, b) => a - b), rules.notice, o => o ? o + ' ч до приёма' : 'в любое время')}</label>
           <label class="pi-row"><span>Записей в день не больше</span>${sel('maxPerDay', MAX_OPT.includes(rules.maxPerDay) ? MAX_OPT : [...MAX_OPT, rules.maxPerDay].sort((a, b) => a - b), rules.maxPerDay, o => o ? String(o) : 'без ограничения')}</label>
         </div>
+        ${managedHint()}
+        <div${cal && cal.managed ? ' hidden' : ''}>
         <p class="bk-label">Рабочие дни и часы</p>
         <div class="pi frost">${order.map(d => { const r = (rules.week[d] || [])[0]; return `
           <div class="pi-row sch-wd${r ? '' : ' off'}" data-wd="${d}">
@@ -104,6 +109,7 @@
             <button type="button" class="sch-tg${br ? ' on' : ''}" data-wd-tg="br" role="switch" aria-checked="${!!br}"><span>Перерыв каждый день</span><i class="switch${br ? ' on' : ''}"></i></button>
             <span class="sch-wd-t">${timeSel('fbr', br ? br[0] : '13:00')}<em>до</em>${timeSel('tbr', br ? br[1] : '14:00')}</span>
           </div>
+        </div>
         </div>
         <button class="pill glass pi-save" type="submit">Сохранить правила</button>
         <p class="sch-hint">Пациенты видят только свободные окна по этим правилам. Уже сделанные записи сохраняются, даже если правила изменятся.</p>
@@ -176,7 +182,7 @@
     if (e.target.id === 'schRules') {
       e.preventDefault();
       let r; try { r = readRules(e.target); } catch (err) { say(err.message); return; }
-      run(async () => { rules = (await api('PUT', '/app/schedule/rules', { rules: r })).rules; cal = null; }, 'Правила графика сохранены');
+      run(async () => { rules = (await api('PUT', '/app/schedule/rules', { rules: r })).rules; }, 'Правила графика сохранены');
     }
   });
 })();
