@@ -63,11 +63,39 @@ export default async function (app) {
     return { likes: r.likes, liked: !!r.liked };
   };
 
+  // ---- Уведомления автору поста ----
+  // Автор поста (врач или медцентр), пока пост виден ему самому. У постов HealKap автора нет.
+  const authorOf = async (q, postId) => (await q.query(`SELECT p.author_id FROM hk_posts p WHERE p.id = $1 AND p.author_id IS NOT NULL AND ${VISIBLE('p', 'p.author_id')}`, [postId])).rows[0]?.author_id;
+  // Лайки поста собираются в одно уведомление «Анна и ещё 4». Пока оно не прочитано, меняется текст без нового push.
+  // Каждый человек попадает сюда один раз: снял лайк и поставил снова, автора это не беспокоит.
+  const likeNotice = (postId, uid, name) => tx(db, async (q) => {
+    await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['post_like:' + postId]);
+    const to = await authorOf(q, postId);
+    if (!to || to === uid) return;
+    if (!(await q.query('INSERT INTO hk_post_like_notices(post_id, user_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [postId, uid])).rowCount) return;
+    const more = (await q.query(`SELECT (SELECT count(*)::int FROM hk_post_likes WHERE post_id = $1 AND user_id NOT IN ($2, $3)) + (SELECT count(*)::int FROM hk_post_admin_likes WHERE post_id = $1 AND admin_id <> $2) AS n`, [postId, uid, to])).rows[0].n;
+    const body = more ? `${name} и ещё ${more}` : name, open = 'post:' + postId;
+    if ((await q.query(`UPDATE notifications SET body = $3, created_at = now() WHERE user_id = $1 AND kind = 'post_like' AND open = $2 AND read_at IS NULL`, [to, open, body])).rowCount) return;
+    await q.query(`DELETE FROM notifications WHERE user_id = $1 AND kind = 'post_like' AND open = $2`, [to, open]);   // прочитанное прежнее заменяет новое
+    await notify(q, app, to, { kind: 'post_like', title: 'Ваш пост понравился', body, open });
+  });
+  // Новый комментарий: тому, кому ответили, и автору поста. Один человек получает одно уведомление, о своих действиях никто не получает.
+  const commentNotice = async (q, { postId, id, uid, name, body, replyTo }) => {
+    const text = `${name}: ${body.slice(0, 140)}`, open = `post:${postId}:${id}`;
+    const to = replyTo && (await q.query('SELECT user_id FROM hk_post_comments WHERE id = $1 AND NOT from_hk', [replyTo])).rows[0]?.user_id;
+    if (to && to !== uid) await notify(q, app, to, { kind: 'comment_reply', title: 'Ответ на ваш комментарий', body: text, open });
+    const author = await authorOf(q, postId);
+    if (author && author !== uid && author !== to) await notify(q, app, author, { kind: 'post_comment', title: 'Новый комментарий к вашему посту', body: text, open });
+  };
+  const nameOf = (u) => pubName(u.display_name, u.role) || 'Пользователь';
+
   // ---- Приложение ----
   app.post('/app/hk/posts/:id/like', { preHandler: auth(), config: { rateLimit: { max: 60, timeWindow: '1 minute' } }, schema: { ...idParams.schema, body: { type: 'object', required: ['on'], properties: { on: { type: 'boolean' } } } } }, async (req) => {
     const uid = req.auth.user.id;
     if (!(await visible(db, req.params.id, uid))) throw new HttpError(404, 'not_found');
-    if (req.body.on) await db.query('INSERT INTO hk_post_likes(post_id, user_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [req.params.id, uid]);
+    if (req.body.on) {
+      if ((await db.query('INSERT INTO hk_post_likes(post_id, user_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [req.params.id, uid])).rowCount) await likeNotice(req.params.id, uid, nameOf(req.auth.user));
+    }
     else await db.query('DELETE FROM hk_post_likes WHERE post_id = $1 AND user_id = $2', [req.params.id, uid]);
     const c = await counts(db, req.params.id, uid);
     return { likes: c.likes, liked: c.liked };
@@ -88,11 +116,11 @@ export default async function (app) {
     if (!body) throw new HttpError(400, 'empty_comment');
     if (!(await visible(db, req.params.id, uid))) throw new HttpError(404, 'not_found');
     const replyTo = await replyTarget(db, req.params.id, req.body.replyTo);
-    const r = (await db.query('INSERT INTO hk_post_comments(post_id, user_id, body, reply_to) VALUES($1,$2,$3,$4) RETURNING id', [req.params.id, uid, body, replyTo])).rows[0];
-    if (replyTo) {
-      const to = (await db.query('SELECT user_id FROM hk_post_comments WHERE id = $1 AND NOT from_hk', [replyTo])).rows[0]?.user_id;
-      if (to && to !== uid) await notify(db, app, to, { kind: 'comment_reply', title: 'Ответ на ваш комментарий', body: `${pubName(req.auth.user.display_name, req.auth.user.role) || 'Пользователь'}: ${body.slice(0, 140)}`, open: 'feed' });
-    }
+    const r = await tx(db, async (q) => {
+      const c = (await q.query('INSERT INTO hk_post_comments(post_id, user_id, body, reply_to) VALUES($1,$2,$3,$4) RETURNING id', [req.params.id, uid, body, replyTo])).rows[0];
+      await commentNotice(q, { postId: req.params.id, id: c.id, uid, name: nameOf(req.auth.user), body, replyTo });
+      return c;
+    });
     return { id: r.id, comments: (await counts(db, req.params.id, uid)).comments };
   });
   app.post('/app/hk/comments/:id/like', { preHandler: auth(), config: { rateLimit: { max: 60, timeWindow: '1 minute' } }, schema: { ...idParams.schema, body: { type: 'object', required: ['on'], properties: { on: { type: 'boolean' } } } } }, async (req) => {
@@ -175,6 +203,7 @@ export default async function (app) {
       const replyTo = await replyTarget(q, req.params.id, req.body.replyTo);
       const r = (await q.query('INSERT INTO hk_post_comments(post_id, from_hk, body, reply_to) VALUES($1,true,$2,$3) RETURNING id', [req.params.id, body, replyTo])).rows[0];
       await audit(q, { req, action: 'hk.comment.reply', targetType: 'hk_post', targetId: req.params.id, after: { comment: r.id, text: body.slice(0, 300) }, reason: 'hk_comment' });
+      await commentNotice(q, { postId: req.params.id, id: r.id, uid: null, name: 'HealKap', body, replyTo });
       return { id: r.id };
     });
   });
@@ -204,7 +233,9 @@ export default async function (app) {
   app.post('/panel/hk/posts/:id/like', { preHandler: owner(), schema: { ...idParams.schema, body: { type: 'object', required: ['on'], properties: { on: { type: 'boolean' } } } } }, async (req) => {
     const aid = req.auth.user.id;
     if (!(await db.query(`SELECT 1 FROM hk_posts WHERE id = $1 AND 'feed' = ANY(channels)`, [req.params.id])).rowCount) throw new HttpError(404, 'not_found');
-    if (req.body.on) await db.query('INSERT INTO hk_post_admin_likes(post_id, admin_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [req.params.id, aid]);
+    if (req.body.on) {
+      if ((await db.query('INSERT INTO hk_post_admin_likes(post_id, admin_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [req.params.id, aid])).rowCount) await likeNotice(req.params.id, aid, 'HealKap');
+    }
     else await db.query('DELETE FROM hk_post_admin_likes WHERE post_id = $1 AND admin_id = $2', [req.params.id, aid]);
     const c = await adminCounts(db, req.params.id, aid);
     return { likes: c.likes, liked: c.liked_hk };

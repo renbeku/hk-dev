@@ -128,6 +128,20 @@
   }
   window.hkProfilePosts = d => { of = d; last = null; $('profilePosts').innerHTML = ''; if (d.uid && d.hasPosts) more(); };
 
+  /* ---------- один пост: из уведомления о лайке или комментарии ---------- */
+  let one = 0;
+  window.hkOpenPost = async (id, comment) => {
+    const box = $('onePost'), my = ++one, note = (b, s) => `<div class="empty glass"><b>${b}</b>${s ? `<small>${s}</small>` : ''}</div>`;
+    if (current !== 'post') window.hkPostFrom = ['profile', 'chat', 'post'].includes(current) ? 'feed' : current;
+    box.innerHTML = note('Загрузка…'); show('post'); box.closest('.scroll').scrollTop = 0;
+    let p, status = 0;
+    try { p = await api('GET', '/app/hk/posts/' + id); } catch (e) { status = e.status; }
+    if (my !== one || current !== 'post') return;
+    if (!p) { box.innerHTML = status === 404 ? note('Пост недоступен', 'Его удалили или сняли с публикации') : note('Не удалось загрузить. Проверьте интернет.'); return; }
+    box.innerHTML = window.hkPostHTML(p); window.hkWatchPosts(box);
+    if (comment) window.hkOpenComments(id, comment);
+  };
+
   addEventListener('screen', e => { if (e.detail === 'myposts' || (e.detail === 'settings' && isPro())) { delArm = null; load(); } });
   // Подписку могли поменять, пока приложение открыто: в ленте право перепроверяем не чаще раза в минуту.
   const recheck = () => { if (isPro() && Date.now() - loadedAt > 60000) load(); };
