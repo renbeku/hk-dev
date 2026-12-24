@@ -1,6 +1,7 @@
 // Уведомления. Приложение (все роли): список «Уведомлений» у колокольчика — решения модерации, записи, тариф и т. п.
 // Панель (админы и владелец): колокольчик со всем, что ждёт решения по их правам.
 import { audit, tx, HttpError, ADMIN_PERMISSIONS } from '../lib.js';
+import { langOf, localize, userLang } from '../lang.js';
 import { endpointAllowed, pushToUsers } from '../push.js';
 import { OWNER_KINDS } from '../ops-push.js';
 
@@ -10,11 +11,13 @@ export default async function (app) {
   const { db } = app;
   const auth = () => app.appAuth();
 
-  app.get('/app/notifications', { preHandler: auth() }, async (req) => {
+  // lang — язык экрана, с которого смотрят; без него язык человека (старые версии программы медцентра).
+  app.get('/app/notifications', { preHandler: auth(), schema: { querystring: { type: 'object', properties: { lang: { type: 'string', pattern: '^[a-z]{2}$' } } } } }, async (req) => {
     const uid = req.auth.user.id;
     const items = (await db.query(`SELECT id, kind, title, body, open, created_at AS at, read_at IS NOT NULL AS read FROM notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 100`, [uid])).rows;
     const unread = (await db.query('SELECT count(*)::int n FROM notifications WHERE user_id = $1 AND read_at IS NULL', [uid])).rows[0].n;
-    return { items, unread };
+    const lang = req.query.lang ? langOf(req.query.lang) : await userLang(db, uid);
+    return { items: items.map((n) => localize(n, lang)), unread };
   });
   app.get('/app/notifications/count', { preHandler: auth() }, async (req) =>
     ({ unread: (await db.query('SELECT count(*)::int n FROM notifications WHERE user_id = $1 AND read_at IS NULL', [req.auth.user.id])).rows[0].n }));

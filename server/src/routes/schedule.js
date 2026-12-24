@@ -5,7 +5,8 @@
 // из смен врача и запись сразу видна в кабинете; иначе время задаёт личный график врача.
 // Время графика — местное (HK_TZ, по умолчанию Ереван; у медцентра с кабинетом его пояс из clinics.timezone); в базе и в ответах — моменты времени в ISO.
 import { tx, HttpError } from '../lib.js';
-import { mailLater, whenRu } from '../mail-notify.js';
+import { mailLater } from '../mail-notify.js';
+import { MAIL } from '../mail-texts.js';
 import { onlineServices, priceFor } from './clinic-services.js';
 import { closeWaits } from './clinic-waits.js';
 import { notify } from '../notify.js';
@@ -264,9 +265,7 @@ export default async function (app) {
         // Пациенту — письмо-подтверждение (за сутки придёт ещё напоминание).
         const doc = (await q.query('SELECT hk_pub_name(u.display_name, u.role) AS name, p.address FROM users u LEFT JOIN profiles p ON p.user_id = u.id WHERE u.id = $1', [doctorId])).rows[0] || {};
         const address = clinic ? sh.place : doc.address;
-        mailLater(app, me.id, { subject: 'вы записаны на приём',
-          text: `Вы записаны к ${doc.name || 'врачу'} на ${whenRu(at, tz)}.` + (clinic ? `\nМедцентр: ${t.place.name}.` : '') + (service ? `\nУслуга: ${service}.` : '') + (address ? `\nАдрес: ${address}.` : '') +
-            `\n\nЗа сутки до приёма пришлём напоминание. Отменить${clinic ? '' : ' или перенести'} запись можно в приложении (Записи).` });
+        mailLater(app, me.id, (lang) => MAIL[lang].booked({ doctor: doc.name, at, tz, clinic: clinic ? t.place.name : '', service, address }));
         return { id, at: at.toISOString(), minutes };
       });
   });

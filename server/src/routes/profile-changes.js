@@ -4,6 +4,8 @@
 // Дату рождения человек не меняет: она задаётся при регистрации. Исправить её может только владелец или админ с правом «accounts».
 import { hmac, encrypt, sealServer } from '../crypto.js';
 import { emailOf, mailAddress } from '../mail-notify.js';
+import { userLang } from '../lang.js';
+import { MAIL } from '../mail-texts.js';
 import { sealRequest, openRequest, encryptOldRequestEmails } from '../request-email.js';
 import { audit, tx, HttpError, validateReason, maskEmail } from '../lib.js';
 import { RESERVED, nickAllowed, pageBody } from './profiles.js';
@@ -209,8 +211,7 @@ export default async function (app) {
       if ((await q.query('SELECT 1 FROM users WHERE email_hash = $1 AND id <> $2', [eh, uid])).rowCount) throw new HttpError(409, 'email_taken');
       // Письмо о смене почты: на прежний адрес (если он известен) и на новый.
       const was = await emailOf(q, cfg, uid);
-      if (was !== em) setImmediate(() => { const m = { subject: 'почта аккаунта изменена', text: `Почта для входа и восстановления пароля изменена на ${maskEmail(em)}.\n\nЕсли вы этого не делали, срочно напишите в поддержку HealKap.` };
-        if (was) mailAddress(app, was, m); mailAddress(app, em, m); });
+      if (was !== em) { const lang = await userLang(q, uid), m = MAIL[lang].emailChanged(maskEmail(em)); setImmediate(() => { if (was) mailAddress(app, was, m, lang); mailAddress(app, em, m, lang); }); }
       await q.query('UPDATE users SET email_hash = $2, email_enc = $3, email_mask = $4, email_owner_enc = $5 WHERE id = $1', [uid, eh, encrypt(em, cfg.encPublicKey, 'users.email'), maskEmail(em), sealServer(em, cfg.hmacKey, 'users.email')]);
     }
     // Новое фото заменяет прежнее везде: старое фото страницы профиля удаляется, иначе оно показывалось бы вместо нового.

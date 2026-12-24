@@ -4,6 +4,7 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createECDH, createHmac, createDecipheriv, randomBytes } from 'node:crypto';
 import { genVapidKeys } from '../src/push.js';
+import { notify } from '../src/notify.js';
 
 const vapid = genVapidKeys();
 process.env.HK_VAPID_PUBLIC_KEY = vapid.publicKey; process.env.HK_VAPID_PRIVATE_KEY = vapid.privateKey;
@@ -59,6 +60,16 @@ test('подписка на уведомления и push при сообщен
   assert.ok(!init.body.toString().includes('Онлайн'), 'текст зашифрован');
   assert.deepEqual(JSON.parse(decrypt(init.body, ua, auth)), { title: 'HealKap', body: 'Онлайн-запись уже работает', tag: 'hk-' + sent.json.id, open: 'hk', kind: 'chat', group: 'chat-hk' });
   for (let i = 0; i < 50; i++) { if ((await db.query('SELECT last_ok_at FROM push_subscriptions')).rows[0].last_ok_at) break; await new Promise((r) => setTimeout(r, 20)); }
+
+  // Язык человека: наш текст переведён, рядом поле lang для сервис-воркера.
+  sentTo.length = 0;
+  assert.equal((await pat.post('/api/app/me/lang', { lang: 'hy' })).status, 200);
+  const uid = (await db.query(`SELECT id FROM users WHERE login = 'push_user'`)).rows[0].id;
+  await notify(db, app, uid, { kind: 'appt_confirmed', title: 'Запись подтверждена', body: 'Dr A · 24 дек., 14:30', open: 'appointments' });
+  for (let i = 0; i < 50 && !sentTo.length; i++) await new Promise((r) => setTimeout(r, 20));
+  const p = JSON.parse(decrypt(sentTo[0].init.body, ua, auth));
+  assert.equal(p.title, 'Գրանցումը հաստատված է'); assert.equal(p.lang, 'hy'); assert.match(p.body, /^Dr A · 24 դեկ, 14:30$/);
+  await pat.post('/api/app/me/lang', { lang: 'ru' });
 
   // Пост только в ленту уведомление не присылает.
   sentTo.length = 0;

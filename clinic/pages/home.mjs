@@ -1,10 +1,10 @@
 import { $, dayLong, draw, empty, get, html, loading, localDay, plural, setTz, when } from '../core.mjs';
-import { tr } from '../i18n.mjs';
+import { LANG, tr } from '../i18n.mjs';
 
 export default async function (el, { me, can, go, alive, openNotice }) {
   draw(el, loading);
   const s = await get('/app/schedule'); setTz(s.tz);
-  const [cal, chats, sales, links, notes] = await Promise.all([can('appts.view') ? get(`/app/schedule/calendar?from=${s.today}&days=7`) : null, can('chats') ? get('/app/chats') : [], can('orders') ? get('/app/sales') : { orders: [] }, get('/app/workplaces'), can('notices') ? get('/app/notifications') : null]);
+  const [cal, chats, sales, links, notes] = await Promise.all([can('appts.view') ? get(`/app/schedule/calendar?from=${s.today}&days=7`) : null, can('chats') ? get('/app/chats') : [], can('orders') ? get('/app/sales') : { orders: [] }, get('/app/workplaces'), can('notices') ? get('/app/notifications?lang=' + LANG) : null]);
   // Записи к врачам есть только у сотрудников: у общего входа этого раздела нет.
   const docs = me.member && can('appts.view') ? (await get(`/app/clinic/appts?from=${s.today}&days=1`)).appts.filter((a) => localDay(a.at) === s.today && a.status !== 'cancelled').length : null;
   if (!alive()) return;
