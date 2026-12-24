@@ -29,7 +29,16 @@ function reader(sock) {
   };
 }
 
-const enc = (s) => /^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s).toString('base64')}?=`;
+// Заголовок не из ASCII: кодированные слова RFC 2047 не длиннее 75 знаков, каждое на своей строке. Буквы и эмодзи не разрываем.
+const enc = (s) => {
+  if (/^[\x20-\x7e]*$/.test(s)) return s;
+  const parts = [''];
+  for (const ch of s) {
+    if (Buffer.byteLength(parts.at(-1) + ch) > 39) parts.push('');   // 39 байт = 52 знака base64: строка с «Subject: » короче 76
+    parts[parts.length - 1] += ch;
+  }
+  return parts.map((x) => `=?UTF-8?B?${Buffer.from(x).toString('base64')}?=`).join('\r\n ');
+};
 const addr = (s) => (/<([^>]+)>/.exec(s) || [null, s])[1].trim();
 
 /** Письмо одному адресату. Ошибка — исключение (вызывающий решает, что сказать пользователю). */
