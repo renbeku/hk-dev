@@ -2950,7 +2950,7 @@ async function pgFeed(el) {
     const media = (p.media || []).filter((m) => m.kind === 'image' || m.kind === 'video');
     const files = (p.media || []).filter((m) => m.kind !== 'image' && m.kind !== 'video');
     const a = p.author;   // пост врача или медцентра; снять его можно в «Модерации», раздел «Посты»
-    const head = a ? h('div', { class: 'fp-head' }, a.avatar ? h('img', { class: 'fp-ava', src: a.avatar, alt: '' }) : null, h('div', {}, h('b', {}, a.name || ''), h('small', {}, a.role === 'clinic' ? 'Медцентр' : 'Врач')))
+    const head = a ? h('div', { class: 'fp-head' }, accAvatar(a.avatar, a.name, 'fp-ava'), h('div', {}, h('b', {}, a.name || ''), h('small', {}, a.role === 'clinic' ? 'Медцентр' : 'Врач')))
       : h('div', { class: 'fp-head' }, h('img', { class: 'fp-ava', src: hkAva, alt: 'HealKap' }),
       h('div', {}, h('b', {}, 'HealKap ', h('span', { class: 'fp-tick', title: 'Официальный аккаунт' }, '✓')), h('small', {}, 'Официальный аккаунт')));
     const dots = h('div', { class: 'fp-dots' }, media.length > 1 ? media.map((_, i) => h('i', { class: i ? '' : 'on' })) : []);
