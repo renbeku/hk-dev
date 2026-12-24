@@ -40,6 +40,7 @@ import market from './routes/market.js';
 import reviews from './routes/reviews.js';
 import workplaces from './routes/workplaces.js';
 import clinicRoutes from './routes/clinic.js';
+import clinicBranches from './routes/clinic-branches.js';
 import panelClinics from './routes/panel-clinics.js';
 import ownerNotes from './routes/owner-notes.js';
 import ownerMail from './routes/owner-mail.js';
@@ -157,6 +158,7 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   await app.register(reviews, { prefix: '/api' });
   await app.register(workplaces, { prefix: '/api' });
   await app.register(clinicRoutes, { prefix: '/api/app/clinic' });
+  await app.register(clinicBranches, { prefix: '/api/app/clinic' });
   await app.register(panelClinics, { prefix: '/api/panel/clinics' });
   await app.register(ownerNotes, { prefix: '/api/panel' });
   await app.register(ownerMail, { prefix: '/api/panel' });

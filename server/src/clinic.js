@@ -51,6 +51,10 @@ const ROUTES = new Map(Object.entries({
   'GET /app/clinic/devices': [null], 'PATCH /app/clinic/devices/:id': ['owner'], 'POST /app/clinic/devices/:id/:act': ['owner'], 'POST /app/clinic/devices/end-all': ['owner'],
   'GET /app/clinic/members': ['owner'], 'POST /app/clinic/members': ['owner'], 'PATCH /app/clinic/members/:id': ['owner'], 'POST /app/clinic/members/:id/:act': ['owner'],
   'GET /app/clinic/roles': ['owner'], 'POST /app/clinic/roles': ['owner'], 'PUT /app/clinic/roles/:id': ['owner'], 'DELETE /app/clinic/roles/:id': ['owner'],
+  'GET /app/clinic/branches': [null], 'POST /app/clinic/branches': ['owner'], 'PATCH /app/clinic/branches/:id': ['owner'], 'POST /app/clinic/branches/:id/archive': ['owner'],
+  'POST /app/clinic/branches/:id/rooms': ['owner'], 'PATCH /app/clinic/rooms/:id': ['owner'], 'POST /app/clinic/rooms/:id/archive': ['owner'],
+  'GET /app/clinic/shifts': ['appts.view'], 'POST /app/clinic/shifts': ['schedule.edit'], 'PATCH /app/clinic/shifts/:id': ['schedule.edit'], 'DELETE /app/clinic/shifts/:id': ['schedule.edit'], 'POST /app/clinic/shifts/copy': ['schedule.edit'],
+  'POST /app/clinic/absences': ['schedule.edit'], 'DELETE /app/clinic/absences/:id': ['schedule.edit'],
   'GET /app/clinic/audit': ['audit.view'], 'GET /app/clinic/settings': ['owner'], 'PUT /app/clinic/settings': ['owner'],
 }));
 // Что доступно с закрытого экрана.
@@ -85,7 +89,7 @@ async function loadClinic(app, req) {
   const r = (await app.db.query(
     `SELECT s.id sid, s.stepup_until, s.locked_at, s.last_seen_at < now() - make_interval(mins => c.lock_minutes) AS idle,
             u.id uid, u.role urole, u.display_name, c.lock_minutes, d.id did, d.name dname,
-            m.id, m.clinic_id, m.role, m.permissions, m.full_name, m.position
+            m.id, m.clinic_id, m.role, m.permissions, m.full_name, m.position, m.branch_ids
        FROM sessions s JOIN clinic_members m ON m.id = s.member_id JOIN clinic_devices d ON d.id = s.device_id
        JOIN clinics c ON c.user_id = m.clinic_id JOIN users u ON u.id = c.user_id
       WHERE s.token_hash = $1 AND s.kind = 'clinic' AND s.revoked_at IS NULL AND s.expires_at > now()
@@ -95,7 +99,7 @@ async function loadClinic(app, req) {
   return {
     user: { id: r.uid, role: r.urole, display_name: r.display_name }, perms: [],
     session: { id: r.sid, stepup_until: r.stepup_until, locked: !!r.locked_at || r.idle, lockMinutes: r.lock_minutes },
-    member: { id: r.id, clinic_id: r.clinic_id, role: r.role, full_name: r.full_name, position: r.position, permissions: permsOf(r) }, device: { id: r.did, name: r.dname },
+    member: { id: r.id, clinic_id: r.clinic_id, role: r.role, full_name: r.full_name, position: r.position, permissions: permsOf(r), branch_ids: r.branch_ids }, device: { id: r.did, name: r.dname },
   };
 }
 

@@ -3,7 +3,7 @@ import { $, $$, draw, get, html, icon, loading, putJson, run, timeField, timeOf,
 import { tr } from '../i18n.mjs';
 
 const WD = [[1, tr('Понедельник')], [2, tr('Вторник')], [3, tr('Среда')], [4, tr('Четверг')], [5, tr('Пятница')], [6, tr('Суббота')], [0, tr('Воскресенье')]];
-const SLOTS = [10, 15, 20, 30, 40, 45, 60, 90, 120];
+const SLOTS = [5, 10, 15, 20, 30, 40, 45, 60, 90, 120];
 const range = (r) => html`<span class="range">${timeField(r[0], tr('Начало'))}<i>до</i>${timeField(r[1], tr('Конец'))}<button type="button" class="round" data-del aria-label="Убрать промежуток">${icon('x')}</button></span>`;
 const read = (box) => $$('.range', box).map((r) => $$('input', r).map(timeOf));
 
