@@ -97,8 +97,8 @@
   <div class="au-step" data-step="login">
     ${LANGBTN}
     <div class="au-body">
-      <img class="au-logo" src="assets/icons/login-logo.png" alt="HealKap">
-      <h1>Вход в HealKap</h1>
+      <img class="au-logo" src="assets/icons/logo.svg" alt="HealKap">
+      <h1>Вход</h1>
       <p class="au-sub">Введите логин и пароль.</p>
       <form class="pi frost au-form" id="auLoginForm" novalidate>
         <label class="pi-row"><span>Логин</span><input name="login" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Ваш логин"></label>
@@ -530,7 +530,7 @@
   const sha = async str => { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str)); return b64(b); };
   const lk = document.createElement('section'); lk.className = 'au lk'; lk.id = 'lockScr'; lk.hidden = true;
   lk.innerHTML = `<div class="lk-body">
-    <img class="lk-logo" src="assets/icons/login-logo.png" alt="HealKap">
+    <img class="lk-logo" src="assets/icons/logo.svg" alt="HealKap">
     <h1 id="lkTitle">Введите код доступа</h1>
     <p class="au-sub" id="lkSub"></p>
     <div class="lk-dots" id="lkDots"><i></i><i></i><i></i><i></i><i></i><i></i></div>
