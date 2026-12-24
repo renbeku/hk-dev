@@ -106,6 +106,11 @@ export default async function (app) {
       const cur = (await db.query('SELECT * FROM profiles WHERE user_id = $1', [req.auth.user.id])).rows[0];
       if (!cur) throw new HttpError(404, 'not_found');
       const now = pageOf(cur), want = normPage(page);
+      // Каталог услуг ведётся в кабинете: отсюда он не меняется, а не изменённый список просто не считается правкой.
+      if (want.services && (await db.query('SELECT 1 FROM clinic_services WHERE clinic_id = $1 LIMIT 1', [cur.user_id])).rowCount) {
+        if (canon(want.services) !== canon(normPage({ services: now.services }).services)) throw new HttpError(409, 'services_in_catalog');
+        delete want.services;
+      }
       if (req.auth.user.role === 'clinic') delete want.experienceYears;
       else delete want.publicPhone;   // номер для связи есть только у медцентра
       const diff = Object.fromEntries(Object.entries(want).filter(([k, v]) => canon(v) !== canon(now[k])));

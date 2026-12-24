@@ -230,7 +230,7 @@ $id('feed').innerHTML = '<div class="empty glass" id="feedEmpty"><b>Пока н�
 const DESC = '';
 const ORG_DESC = '';
 const DOC_REVIEW = '';
-const rub = n => n.toLocaleString('ru-RU').replace(/\u00a0|\u202f/g, ' ') + ' ₽';
+const rub = (n, cur) => n.toLocaleString('ru-RU').replace(/\u00a0|\u202f/g, ' ') + ' ' + (cur || '₽');
 
 const UNI = { 'Ереван': 'Ереванский государственный медицинский университет им. М. Гераци', 'Москва': 'Первый МГМУ им. И. М. Сеченова',
   'Санкт-Петербург': 'ПСПбГМУ им. акад. И. П. Павлова', 'Рига': 'Рижский университет им. П. Страдыня' };
@@ -501,7 +501,7 @@ async function loadPage(d) {
   svc.innerHTML = r.services.map(c => `
     <section class="svc frost">
       <h3>${E(c.title)}</h3>
-      ${c.items.map(i => `<div class="svc-item"><span><b>${E(i.name)}</b>${i.note ? `<small>${E(i.note)}</small>` : ''}</span>${i.price == null ? '' : `<em>${i.price === 0 ? 'Бесплатно' : rub(i.price)}</em>`}</div>`).join('')}
+      ${c.items.map(i => `<div class="svc-item"><span><b>${E(i.name)}</b>${i.note ? `<small>${E(i.note)}</small>` : ''}</span>${i.price == null ? '' : `<em>${i.old ? `<s>${rub(i.old, E(i.cur))}</s> ` : ''}<span>${i.price === 0 ? 'Бесплатно' : i.from ? `Цена от ${rub(i.price, E(i.cur))}` : rub(i.price, E(i.cur))}</span></em>`}</div>`).join('')}
       ${canBook(d) ? '<button class="svc-book glass" data-action="book">Записаться</button>' : ''}
     </section>`).join('');
   gal.innerHTML = r.gallery.filter(u => /^\/api\/app\/profile-media\/[0-9a-f-]{36}$/.test(u))

@@ -11,7 +11,7 @@ const memo = () => { try { return JSON.parse(localStorage.getItem(MEMO)) || {}; 
 export default async function (el, { can, go, arg, alive }) {
   draw(el, loading);
   const edit = can('appts.manage'), keep = memo();
-  const branches = await get('/app/clinic/branches');
+  const [branches, cat] = await Promise.all([get('/app/clinic/branches'), edit ? get('/app/clinic/services') : null]);
   if (!alive()) return;
   let view = keep.view === 'week' ? 'week' : 'day', br = branches.find((b) => b.id === (arg?.branch || keep.branch)) || branches[0], off = false, data = null, turn = 0, drag = null, skip = false;
   const today = () => local(new Date(), br.tz).day;
@@ -31,7 +31,7 @@ export default async function (el, { can, go, arg, alive }) {
       busy: [...a.busy.map(spot), ...appts.filter((x) => x.branchId !== br.id && OPEN.includes(x.status))] };
     render();
   }
-  const ctx = { branches, can, get doctors() { return data.doctors; }, done: async (d) => { if (d) day = d; await load(); } };
+  const ctx = { branches, can, services: (cat?.items || []).filter((s) => !s.archived), get doctors() { return data.doctors; }, done: async (d) => { if (d) day = d; await load(); } };
   const away = (id, d) => data.absences.find((a) => a.doctorId === id && a.from <= d && a.to >= d);
   const on = (list, id, d) => list.filter((x) => x.doctorId === id && x.day === d);
   const label = (a) => `${hm(a.a)}, ${a.patient}, ${ST[a.status]}`;

@@ -27,7 +27,7 @@ export default async function (el, { me, alive, go }) {
     <section class="card photo"><button type="button" data-view aria-label="Посмотреть фото" ${me.photo ? '' : 'disabled'}>${avatar(me.name, me.photo)}</button><div><h2>Фото медцентра</h2><p class="muted">${wait && req.request.photo ? tr('Новое фото на проверке у модератора.') : tr('Его видят пациенты в поиске, на странице и в чатах. Новое фото появится после проверки модератором.')}</p></div><label class="btn">${me.photo ? tr('Заменить фото') : tr('Добавить фото')}<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label></section>
     <form id="pg"><section class="card form"><h2>О нас</h2><label>Описание<textarea name="bio" rows="6" maxlength="3000">${p.bio}</textarea></label>
       <div class="two">${inp('address', tr('Адрес'), 200)}${inp('publicPhone', tr('Телефон для пациентов'), 40)}${inp('hours', tr('Часы работы (текстом)'), 120)}<label>Языки через запятую<input name="languages" maxlength="300" value="${p.languages.join(', ')}"></label></div></section>
-    <section class="card"><h2>Услуги и цены</h2><div id="svcs">${p.services.map(group)}</div><button type="button" class="btn" data-add-group>Добавить раздел</button></section></form>`);
+    <section class="card"><h2>Услуги и цены</h2>${me.member ? html`<p class="muted">Услуги и цены ведутся в своём разделе. Оттуда они после проверки попадают на эту страницу.</p><button type="button" class="btn" data-services>Открыть «Услуги и цены»</button></section></form>` : html`<div id="svcs">${p.services.map(group)}</div><button type="button" class="btn" data-add-group>Добавить раздел</button></section></form>`}`);
   const form = $('#pg', el);
   $('[name=photo]', el).onchange = (e) => {
     const file = e.target.files[0]; e.target.value = ''; if (!file) return;
@@ -43,6 +43,7 @@ export default async function (el, { me, alive, go }) {
     if (b.dataset.del) b.closest(b.dataset.del).remove();
     if ('addItem' in b.dataset) append($('.svc-items', b.closest('.svc-group')), item());
     if ('addGroup' in b.dataset) append($('#svcs', el), group());
+    if ('services' in b.dataset) go('services');
     if ('view' in b.dataset) viewer(fileUrl(me.photo));
     if ('open' in b.dataset) window.hkDesktop ? window.hkDesktop.publicPage(me.login) : window.open('/' + me.login, '_blank', 'noopener');
     if ('undo' in b.dataset) confirmDialog(tr('Отозвать изменения?'), tr('Новая версия не сохранится, на странице останется прежняя. Если на проверке есть и другие данные профиля, они тоже отзовутся.'), tr('Отозвать'), async () => { await post('/app/me/profile-change/cancel'); go('page'); });
@@ -53,7 +54,7 @@ export default async function (el, { me, alive, go }) {
     const services = $$('.svc-group', form).map((g) => ({ title: v('t', g), items: $$('.svc', g).map((s) => ({ name: v('n', s), note: v('c', s), price: v('p', s) === '' ? null : Math.round(+v('p', s)) })).filter((i) => i.name) }));
     // Сервер молча отбрасывает раздел без названия или без услуг, поэтому говорим об этом заранее.
     if (services.some((s) => !s.title || !s.items.length)) return toast(tr('В каждом разделе нужны название и хотя бы одна услуга'));
-    const page = { bio: v('bio'), address: v('address'), publicPhone: v('publicPhone'), hours: v('hours'), languages: v('languages').split(',').map((x) => x.trim().slice(0, 30)).filter(Boolean).slice(0, 10), services };
+    const page = { bio: v('bio'), address: v('address'), publicPhone: v('publicPhone'), hours: v('hours'), languages: v('languages').split(',').map((x) => x.trim().slice(0, 30)).filter(Boolean).slice(0, 10), ...(me.member ? {} : { services }) };
     run($('.head .primary', el), async () => { await post('/app/me/profile-change', { page }); toast(tr('Отправлено на проверку')); go('page'); });
   };
 }

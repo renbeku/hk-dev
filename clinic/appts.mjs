@@ -17,13 +17,25 @@ const options = (list, on, none) => html`${none && html`<option value="">${none}
 const slotFields = (ctx, br, v, edit) => html`<div class="two"><label>Врач<select name="doctor">${options(ctx.doctors, v.doctorId)}</select></label><label>Кабинет<select name="room">${!edit && html`<option value="shift">${tr('Как в смене врача')}</option>`}${options(br.rooms, v.roomId, tr('Без кабинета'))}</select></label></div>
   <div class="two"><label>День<input type="date" name="day" value="${v.day}" required></label><label>${tr('Начало')}${timeField(v.time, tr('Начало'), 'time')}</label></div>
   <div class="two"><label>Длительность, минут<input type="number" name="minutes" min="5" max="240" step="5" value="${v.minutes}" list="lengths" required></label><datalist id="lengths">${LENGTHS.map((n) => html`<option value="${n}"></option>`)}</datalist><label>Источник записи<select name="source">${options(Object.entries(SRC).filter(([id]) => id !== 'app' || v.source === 'app').map(([id, name]) => ({ id, name })), v.source || 'phone')}</select></label></div>
-  <label>Услуга<input name="service" maxlength="120" value="${v.service || ''}"></label>
+  <label>Услуга<input name="service" maxlength="120" value="${v.service || ''}" list="svc-list" autocomplete="off"></label><datalist id="svc-list">${(ctx.services || []).map((s) => html`<option value="${s.name}">${s.category}</option>`)}</datalist>
   <div class="two"><label>Стоимость<input type="number" name="price" min="0" step="0.01" value="${v.price ? v.price / 100 : ''}"></label><label>Скидка<input type="number" name="discount" min="0" step="0.01" value="${v.discount ? v.discount / 100 : ''}"></label></div>
   <label>Комментарий<textarea name="comment" rows="2" maxlength="1000">${v.comment || ''}</textarea></label>`;
-function slotBody(f, br) {
+/** Сколько стоит услуга у этого врача в этом филиале: сначала самая точная своя цена, затем общая со скидкой. */
+const costOf = (s, doctorId, branchId) => { const p = (d, b) => s.prices.find((x) => (x.doctorId || null) === d && (x.branchId || null) === b), own = p(doctorId, branchId) || p(doctorId, null) || p(null, branchId); return own ? { price: own.price, discount: 0 } : { price: s.price, discount: s.sale == null ? 0 : s.price - s.sale }; };
+/** Услуга из каталога по названию: сначала та, которую оказывает этот врач в этом филиале. */
+const serviceOf = (ctx, f, br) => { const n = f.elements.service.value.trim(), all = (ctx.services || []).filter((s) => s.name === n), doc = f.elements.doctor.value; return all.find((s) => (!s.doctors.length || s.doctors.includes(doc)) && (!s.branches.length || s.branches.includes(br.id))) || all[0]; };
+/** Выбрали услугу: длительность и цена ставятся из каталога, их можно поправить. */
+function onService(ctx, f, br, target) {
+  if (!['service', 'doctor'].includes(target.name)) return;
+  const s = serviceOf(ctx, f, br); if (!s) return;
+  const c = costOf(s, f.elements.doctor.value, br.id);
+  if (target.name === 'service') f.elements.minutes.value = s.minutes;
+  f.elements.price.value = c.price / 100; f.elements.discount.value = c.discount ? c.discount / 100 : '';
+}
+function slotBody(ctx, f, br) {
   const v = Object.fromEntries(new FormData(f));
   return { doctorId: v.doctor, branchId: br.id, ...(v.room === 'shift' ? {} : { roomId: v.room || null }), at: moment(v.day, min(timeOf(f.elements.time)), br.tz), minutes: +v.minutes,
-    source: v.source, service: v.service.trim(), price: Math.round(v.price * 100), discount: Math.round(v.discount * 100), comment: v.comment };
+    source: v.source, service: v.service.trim(), serviceId: serviceOf(ctx, f, br)?.id || null, price: Math.round(v.price * 100), discount: Math.round(v.discount * 100), comment: v.comment };
 }
 
 export const patientFields = (v = {}) => html`<label>ФИО пациента<input name="name" minlength="2" maxlength="120" value="${v.name || ''}" required></label>
@@ -50,10 +62,11 @@ export function newAppt(ctx, br, start, patient = null) {
         const f = $('form', d);
         if (!who) { toast(tr('Сначала выберите пациента')); $('[name=q]', d).focus(); return; }
         if (!f.reportValidity()) return;
-        const body = { ...slotBody(f, br), status: f.elements.status.value, ...(who.fresh ? { patient: patientBody(f) } : { patientId: who.id }) };
+        const body = { ...slotBody(ctx, f, br), status: f.elements.status.value, ...(who.fresh ? { patient: patientBody(f) } : { patientId: who.id }) };
         await post('/app/clinic/appts', body); close(); toast(tr('Пациент записан')); await ctx.done(f.elements.day.value);
       });
-    } });
+    }, onClose: () => { $('#dlg').onchange = null; } });
+  d.onchange = (e) => onService(ctx, $('form', d), br, e.target);
   let found = [];
   function pick() {
     const el = $('#who', d);
@@ -116,16 +129,16 @@ function editAppt(ctx, br, a) {
     <div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn primary" data-k="save">Сохранить</button></div>`, {
     onClick: (b, close) => run(b, async () => {
       const f = $('form', d); moved(); if (!f.reportValidity()) return;
-      const body = slotBody(f, br), day = f.elements.day.value;
+      const body = slotBody(ctx, f, br), day = f.elements.day.value;
       if (body.doctorId !== a.doctorId && body.roomId === a.roomId) delete body.roomId;   // у другого врача кабинет его смены
       await api('PATCH', '/app/clinic/appts/' + a.id, { v: a.v, ...body, ...(f.elements.reason.value.trim() ? { reason: f.elements.reason.value.trim() } : {}) });
       close(); toast(tr('Сохранено')); await ctx.done(day);
-    }), onClose: () => { $('#dlg').oninput = null; } });
+    }), onClose: () => { $('#dlg').oninput = $('#dlg').onchange = null; } });
   function moved() {
     const e = $('form', d).elements, on = e.day.value !== t.day || timeOf(e.time) !== hm(t.min) || e.doctor.value !== a.doctorId;
     $('#why', d).hidden = !on; e.reason.required = on;
   }
-  d.oninput = moved;
+  d.oninput = moved; d.onchange = (e) => onService(ctx, $('form', d), br, e.target);
 }
 /** Следит за изменениями на других рабочих местах: сервер отдаёт номер последнего изменения. */
 export function watch(alive, load) {

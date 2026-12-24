@@ -13,7 +13,8 @@ const line = (max, min = 0) => ({ type: 'string', minLength: min, maxLength: max
 const obj = (properties, required = []) => ({ type: 'object', additionalProperties: false, required, properties });
 const byId = { params: obj({ id: uuid }) };
 const DAY = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' };
-const orNull = (s) => ({ anyOf: [s, { type: 'null' }] });
+// Именно список типов: с anyOf пустое значение превратилось бы в 0 или пустую строку.
+const orNull = (s) => ({ ...s, type: [s.type, 'null'] });
 const phone = { anyOf: [{ type: 'string', pattern: PHONE_PATTERN }, { type: 'string', maxLength: 0 }] };
 const money = { type: 'integer', minimum: 0, maximum: 100000000000 };
 const SOURCES = ['phone', 'visit', 'referral', 'site', 'other'];
@@ -149,18 +150,19 @@ export default async function (app) {
     const a = await apptOf(db, req, req.params.id, false), p = await patientOf(db, req, a.clinic_patient_id), t = fieldOf(p, 'phone');
     const log = (await db.query('SELECT ts, who, action, before, after, reason_enc FROM clinic_appt_log WHERE appt_id = $1 ORDER BY id DESC LIMIT 100', [a.id])).rows;
     return { id: a.id, number: Number(a.number), v: a.ver, status: a.status, at: a.starts_at, minutes: a.minutes, tz: a.tz, doctorId: a.doctor_id, doctor: a.doctor_name, branchId: a.branch_id, roomId: a.room_id,
-      service: a.service, price: Number(a.clinic_price), discount: Number(a.clinic_discount), currency: a.currency, source: a.source, member: a.member_name, createdAt: a.created_at, comment: box.open(a.comment_enc, `appt_comment|${a.id}`),
+      service: a.service, serviceId: a.service_id, price: Number(a.clinic_price), discount: Number(a.clinic_discount), currency: a.currency, source: a.source, member: a.member_name, createdAt: a.created_at, comment: box.open(a.comment_enc, `appt_comment|${a.id}`),
       patient: { id: p.id, number: p.number, name: p.name, nick: p.login || null, phone: may(req, 'patients') ? t : maskPhone(t) || '' },
       log: log.map((l) => ({ ts: l.ts, who: l.who, action: l.action, before: l.before, after: l.after, reason: box.open(l.reason_enc, `appt_reason|${a.id}`) })) };
   });
 
-  const details = { service: { type: 'string', maxLength: 120 }, price: money, discount: money, source: { enum: SOURCES }, comment: { type: 'string', maxLength: 1000 } };
+  const details = { service: { type: 'string', maxLength: 120 }, serviceId: orNull(uuid), price: money, discount: money, source: { enum: SOURCES }, comment: { type: 'string', maxLength: 1000 } };
   const slot = { doctorId: uuid, branchId: uuid, roomId: orNull(uuid), at: { type: 'string', format: 'date-time' }, minutes: { type: 'integer', minimum: 5, maximum: 240 } };
   /** Пациенту с аккаунтом и врачу: уведомление в приложение. */
   async function tell(q, a, kind, title, tail = '') {
     if (a.patient_user) await notify(q, app, a.patient_user, { kind, title, body: `${a.doctor_name} · ${when(a.starts_at, a.tz)}${tail}`, open: 'appointments' });
     await notify(q, app, a.doctor_id, { kind, title, body: `${a.patient_name} · ${when(a.starts_at, a.tz)}${tail}`, open: 'schedule' });
   }
+  const serviceOf = async (q, req, id) => { if (id && !(await q.query('SELECT 1 FROM clinic_services WHERE id = $1 AND clinic_id = $2', [id, cid(req)])).rowCount) throw new HttpError(404, 'service_not_found'); return id || null; };
   app.post('/appts', staff({ schema: { body: obj({ ...slot, ...details, patientId: uuid, patient: newPatient, status: { enum: ['new', 'pending', 'confirmed'] } }, ['doctorId', 'branchId', 'at', 'minutes']) } }), (req) => tx(db, async (q) => {
     const b = req.body, price = b.price || 0, discount = b.discount || 0;
     if (!b.patientId === !b.patient) throw new HttpError(400, 'patient_required');
@@ -170,8 +172,8 @@ export default async function (app) {
     if (p.day < localDay(new Date(), p.tz)) throw new HttpError(400, 'bad_day');
     await free(q, p, b.minutes);
     const patient = await patientOf(q, req, b.patientId || (await addPatient(q, req, b.patient)));
-    const id = (await q.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, minutes, kind, status, service, clinic_id, clinic_patient_id, branch_id, room_id, source, clinic_price, clinic_discount, member_id)
-      VALUES($1,$2,$3,$4,'offline',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`, [b.doctorId, patient.user_id, p.at, b.minutes, b.status || 'new', (b.service || '').trim(), cid(req), patient.id, p.branch, p.room, b.source || 'other', price, discount, req.auth.member.id])).rows[0].id;
+    const id = (await q.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, minutes, kind, status, service, clinic_id, clinic_patient_id, branch_id, room_id, source, clinic_price, clinic_discount, member_id, service_id)
+      VALUES($1,$2,$3,$4,'offline',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`, [b.doctorId, patient.user_id, p.at, b.minutes, b.status || 'new', (b.service || '').trim(), cid(req), patient.id, p.branch, p.room, b.source || 'other', price, discount, req.auth.member.id, await serviceOf(q, req, b.serviceId)])).rows[0].id;
     if (b.comment?.trim()) await q.query('UPDATE appointments SET comment_enc = $2 WHERE id = $1', [id, box.seal(b.comment.trim(), `appt_comment|${id}`)]);
     const a = await apptOf(q, req, id);
     await apptLog(q, cfg, id, { who: req.auth.member.full_name, action: 'create', after: { status: a.status, at: a.starts_at } });
@@ -200,8 +202,8 @@ export default async function (app) {
       if (moved && p.day < localDay(new Date(), p.tz)) throw new HttpError(400, 'bad_day');
       await free(q, p, minutes, a.id); room = p.room;
     }
-    await q.query(`UPDATE appointments SET doctor_id = $2, branch_id = $3, room_id = $4, starts_at = $5, minutes = $6, service = $7, clinic_price = $8, clinic_discount = $9, source = $10,
-        reminded_at = CASE WHEN starts_at = $5 THEN reminded_at END, ver = ver + 1 WHERE id = $1`, [a.id, doctorId, branchId, room, at, minutes, (b.service ?? a.service).trim(), price, discount, b.source || a.source]);
+    await q.query(`UPDATE appointments SET doctor_id = $2, branch_id = $3, room_id = $4, starts_at = $5, minutes = $6, service = $7, clinic_price = $8, clinic_discount = $9, source = $10, service_id = $11,
+        reminded_at = CASE WHEN starts_at = $5 THEN reminded_at END, ver = ver + 1 WHERE id = $1`, [a.id, doctorId, branchId, room, at, minutes, (b.service ?? a.service).trim(), price, discount, b.source || a.source, b.serviceId === undefined ? a.service_id : await serviceOf(q, req, b.serviceId)]);
     if (b.comment !== undefined) await q.query('UPDATE appointments SET comment_enc = $2 WHERE id = $1', [a.id, box.seal(b.comment.trim(), `appt_comment|${a.id}`)]);
     const n = await apptOf(q, req, a.id), pick = (x) => ({ at: x.starts_at, minutes: x.minutes, doctor: x.doctor_name, service: x.service, price: Number(x.clinic_price), discount: Number(x.clinic_discount) });
     const was = pick(a), now = pick(n), diff = Object.keys(was).filter((k) => String(was[k]) !== String(now[k])), only = (x) => Object.fromEntries(diff.map((k) => [k, x[k]]));
