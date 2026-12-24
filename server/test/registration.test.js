@@ -22,7 +22,13 @@ after(async () => { await app.close(); await db.end(); });
 
 const base = { password: 'Secret12', city: 'Ереван' };   // телефона у пациентов и врачей нет
 const doctor = (over = {}) => ({ ...base, role: 'doctor', login: 'dr_house', email: 'dr@example.com', last: 'House', first: 'Greg', mid: '', specialty: 'Терапевт', experience: 12, license: 'AM-123', about: 'Терапия', birth: '1980-04-02', ...over });
-const clinic = (over = {}) => ({ ...base, role: 'clinic', login: 'med_city', email: 'clinic@example.com', phone: '+37499555001', clinicName: 'Мед Сити', address: 'Абовяна 1', contact: 'Анна', ...over });
+// Заявка медцентра, поданная до того, как самостоятельную регистрацию закрыли: её по-прежнему можно рассмотреть.
+async function oldClinicRequest() {
+  assert.equal((await new Client(app).post('/api/app/auth/register', doctor({ login: 'med_city', email: 'clinic@example.com' }))).json.pending, true);
+  const { id } = (await db.query(`UPDATE users SET role = 'clinic', display_name = 'Мед Сити', birth = NULL WHERE login = 'med_city' RETURNING id`)).rows[0];
+  await db.query(`UPDATE profiles SET kind = 'clinic', specialty = '', address = 'Абовяна 1' WHERE user_id = $1`, [id]);
+  await db.query(`UPDATE registration_requests SET role = 'clinic' WHERE user_id = $1`, [id]);
+}
 
 test('капча: картинка PNG, без неё и с неверным ответом регистрации нет, каждая картинка — одна попытка', async () => {
   const { text, png } = makeCaptcha();
@@ -81,8 +87,9 @@ test('врач: заявка на проверке, войти нельзя; о�
 });
 
 test('медцентр: отказ с причиной, человек видит причину при входе; владелец может одобрить позже', async () => {
-  const r = await new Client(app).post('/api/app/auth/register', clinic());
-  assert.equal(r.json.pending, true);
+  const no = await new Client(app).post('/api/app/auth/register', { ...base, role: 'clinic', login: 'med_city', email: 'clinic@example.com' });
+  assert.deepEqual([no.status, no.json.error], [403, 'clinic_by_healkap'], 'медцентр создаёт только HealKap');
+  await oldClinicRequest();
   const u = (await db.query(`SELECT id, role, display_name FROM users WHERE login = 'med_city'`)).rows[0];
   assert.deepEqual([u.role, u.display_name], ['clinic', 'Мед Сити']);
   assert.equal((await db.query('SELECT address FROM profiles WHERE user_id = $1', [u.id])).rows[0].address, 'Абовяна 1');
@@ -253,11 +260,6 @@ test('телефона у пациентов и врачей нет, почта 
   assert.equal((await new Client(app).post('/api/app/auth/register', pat({ phone: '+37477700001' }))).status, 200);
   const row = (await db.query(`SELECT phone_hash, phone_enc, phone_mask FROM users WHERE login = 'no_phone'`)).rows[0];
   assert.deepEqual(row, { phone_hash: null, phone_enc: null, phone_mask: null }, 'телефон пациента не сохранён');
-  assert.equal((await new Client(app).post('/api/app/auth/register', clinic({ login: 'med_noemail', email: undefined }))).status, 400, 'медцентр без почты');
-  // медцентр: телефон становится номером для связи на странице, а не данными аккаунта
-  assert.equal((await new Client(app).post('/api/app/auth/register', clinic({ login: 'med_tel', email: 'medtel@example.com', clinicName: 'Мед Тел', phone: '+37477700002' }))).json.pending, true);
-  const mc = (await db.query(`SELECT u.phone_hash, p.public_phone FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.login = 'med_tel'`)).rows[0];
-  assert.deepEqual(mc, { phone_hash: null, public_phone: '+37477700002' });
   // панель: почта обязательна у всех, телефон только номер для связи медцентра
   for (const role of ['patient', 'doctor', 'clinic']) {
     assert.equal((await S.owner.post('/api/panel/accounts', { role, name: 'Без Почты', reason: 'Проверка' })).status, 400, role + ' без почты');

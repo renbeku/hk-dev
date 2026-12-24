@@ -214,6 +214,7 @@ export default async function (app) {
          LEFT JOIN cur ON cur.user_id = p.user_id LEFT JOIN rv ON rv.profile_id = p.user_id
          LEFT JOIN plans pl ON pl.id = coalesce(cur.plan_id, 'free')
         WHERE u.status = 'active' AND u.role IN ('doctor', 'clinic')
+          AND NOT EXISTS (SELECT 1 FROM clinics hc WHERE hc.user_id = u.id AND hc.status <> 'active')   -- новый медцентр виден после подтверждения HealKap
         -- Порядок в поиске: сам врач (медцентр) — всегда первым у себя; дальше — логика платформы:
         -- выше тариф, отметка «Проверено», «Знаменитость», рейтинг, число отзывов; при равенстве — по имени.
         ORDER BY (p.user_id = $1) DESC, coalesce(pl.rank, 0) DESC, p.verified DESC, p.celebrity DESC,

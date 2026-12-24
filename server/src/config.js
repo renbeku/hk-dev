@@ -25,6 +25,8 @@ export function loadConfig() {
     hmacKey: need('HK_HMAC_KEY'),                       // для поиска по телефону
     fileKey: parseFileKey(env.HK_FILE_KEY),             // шифрование файлов на сервере (документы к отзывам); нет — файлы открыто
     panelSessionHours: int('HK_PANEL_SESSION_HOURS', 12),
+    clinicSessionHours: int('HK_CLINIC_SESSION_HOURS', 12),   // рабочий день сотрудника медцентра
+    clinicKeyMinutes: int('HK_CLINIC_KEY_MINUTES', 30),        // одноразовый ключ подключения
     appSessionDays: int('HK_APP_SESSION_DAYS', 30),
     stepUpMinutes: int('HK_STEPUP_MINUTES', 5),
     recoveryDelayHours: int('HK_RECOVERY_DELAY_HOURS', 24),

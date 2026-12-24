@@ -35,6 +35,7 @@ export default async function (app) {
     const ps = personSearch(cfg.hmacKey, req.query.q, 'u', 2);
     return (await db.query(
       `SELECT u.id, u.display_name, u.role, u.status, u.created_at, u.deleted_at, u.purge_at, p.verified, p.verify_status, u.totp_secret IS NOT NULL AS twofa,
+              (SELECT c.status FROM clinics c WHERE c.user_id = u.id) AS clinic_status,
               CASE WHEN u.role IN ('doctor','clinic') THEN coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = u.id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') END AS plan
          FROM users u LEFT JOIN profiles p ON p.user_id = u.id
         WHERE u.role NOT IN ('superadmin','admin') AND ($1::text IS NULL OR u.role = $1)
@@ -60,6 +61,8 @@ export default async function (app) {
   async function setAccountStatus(req, from, to, action) {
     const reason = validateReason(req.body?.reason);
     return tx(db, async (q) => {
+      // У медцентра с кабинетом один статус на обе страницы панели, и меняют его в «Медцентрах».
+      if ((await q.query('SELECT 1 FROM clinics WHERE user_id = $1', [req.params.id])).rowCount) throw new HttpError(409, 'clinic_status_page');
       const r = await q.query(`UPDATE users SET status = $2 WHERE id = $1 AND role IN ('patient','doctor','clinic') AND status = $3 RETURNING id`, [req.params.id, to, from]);
       if (!r.rows[0]) throw new HttpError(404, 'not_found');
       if (to === 'suspended') await revokeUserSessions(q, req.params.id, 'app');

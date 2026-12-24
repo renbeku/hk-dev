@@ -7,7 +7,7 @@ import { mailLater, whenRu } from '../mail-notify.js';
 import { notify } from '../notify.js';
 import { careName } from '../names.js';
 
-const TZ = process.env.HK_TZ || 'Asia/Yerevan';
+export const TZ = process.env.HK_TZ || 'Asia/Yerevan';
 // «17 дек., 10:00» — для уведомлений.
 const when = (d) => new Date(d).toLocaleString('ru-RU', { timeZone: TZ, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const uuid = { type: 'string', format: 'uuid' };

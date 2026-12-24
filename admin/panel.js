@@ -10,6 +10,8 @@ const NAME_OK = /^[\p{L}][\p{L} .'\-]{0,78}[\p{L}.]$/u;   // как на сер�
 const ccSelect = (iso = 'AM') => h('select', { 'data-no-i18n': '' }, PH.LIST.map((r) => h('option', { value: r[0], selected: r[0] === iso }, PH.label(r[0]))));
 const ccPhone = (cc, input) => { input.placeholder = input.placeholder || PH.hint(cc.value); cc.addEventListener('change', () => { if (!input.dataset.mask) input.placeholder = PH.hint(cc.value); }); return cc; };
 const ERR = {
+  identity_required: 'Сначала проверьте личность владельца.', owner_contact_required: 'Укажите телефон или почту владельца.', clinic_status_page: 'Статус этого медцентра меняется в разделе «Медцентры».',
+  bad_timezone: 'Часовой пояс не найден. Пример: Asia/Yerevan.', clinic_closed: 'Медцентр закрыт: сначала верните ему рабочий статус.', bad_state: 'Состояние уже изменилось. Откройте заново.',
   too_large: 'Файл больше 500 МБ.', too_many: 'Достигнут предел: не больше 100 файлов в заметке и 2000 заметок.', file_key_missing: 'На сервере не задан ключ шифрования файлов (HK_FILE_KEY).', upload_failed: 'Загрузка прервалась. Попробуйте ещё раз.', empty: 'Файл пустой.',
   no_photo: 'Фото ещё не загружено.', owner_title: 'Имя супер админа меняется в поле «Имя в шапке».', no_changes: 'Изменений нет.',
   not_pending: 'Отзыв уже проверен.',
@@ -526,6 +528,7 @@ const staffOk = (m) => own(m) || !!m.head;
 // Каждая функция живёт на одной странице. Страница = набор одинаковых блоков (заголовок, пояснение, содержимое, кнопки внизу).
 const PAGE_DEFS = {
   accounts: { title: 'Аккаунты', icon: 'users', ok: (m) => can(m, 'accounts') },
+  clinics: { title: 'Медцентры', icon: 'doc', ok: staffOk },
   records: { title: 'Записи', icon: 'calendar', ok: (m) => can(m, 'records') },
   admins: { title: 'Сотрудники', icon: 'shield', ok: staffOk },
   roles: { title: 'Роли', icon: 'shield', ok: staffOk },
@@ -560,7 +563,7 @@ const PAGE_ALIAS = { settings: 'platform', security: 'profile' };
 // Нижнее меню. Группы с top: true открываются кнопками в шапке и в меню не показываются.
 const GROUPS = [
   { id: 'home', label: 'Главная', icon: 'home', pages: ['home'] },
-  { id: 'people', label: 'Люди', icon: 'users', pages: ['accounts', 'records'] },
+  { id: 'people', label: 'Люди', icon: 'users', pages: ['accounts', 'clinics', 'records'] },
   { id: 'team', label: 'Команда', icon: 'shield', pages: ['admins', 'roles', 'payroll', 'staffchat'] },
   { id: 'moderation', label: 'Проверка', icon: 'check', pages: ['moderation', 'licenses', 'catalog'] },
   { id: 'finance', label: 'Финансы', icon: 'finance', pages: ['tariffs', 'subs', 'stats'] },
@@ -587,7 +590,7 @@ function fitTitle() {   // длинный заголовок страницы у
   t.style.removeProperty('font-size'); let fs = parseFloat(getComputedStyle(t).fontSize);
   while (t.scrollWidth > t.clientWidth + 0.5 && fs > 16) { fs -= 1; t.style.setProperty('font-size', fs + 'px', 'important'); }
 }
-const PAGES = { notes: pgNotes, note: pgNote, mailsent: pgMailSent, mailview: pgMailView, home: pgHome, accounts: pgAccounts, records: pgRecords, admins: pgAdmins, roles: pgRoles, payroll: pgPayroll, staffchat: pgStaffChat, moderation: pgModeration, licenses: pgLicenses, catalog: pgCatalog, tariffs: pgTariffs, subs: pgSubs, stats: pgStats, platform: pgPlatform, look: pgLook, audit: pgAudit, seclog: pgSecLog, emergency: pgEmergency, hkmsg: pgHkMsg, hkpush: pgHkPush, feed: pgFeed, hkpage: pgHkPage, monitor: pgMonitor, profile: pgProfile, mypay: pgMyPay };
+const PAGES = { notes: pgNotes, note: pgNote, mailsent: pgMailSent, mailview: pgMailView, home: pgHome, accounts: pgAccounts, clinics: pgClinics, records: pgRecords, admins: pgAdmins, roles: pgRoles, payroll: pgPayroll, staffchat: pgStaffChat, moderation: pgModeration, licenses: pgLicenses, catalog: pgCatalog, tariffs: pgTariffs, subs: pgSubs, stats: pgStats, platform: pgPlatform, look: pgLook, audit: pgAudit, seclog: pgSecLog, emergency: pgEmergency, hkmsg: pgHkMsg, hkpush: pgHkPush, feed: pgFeed, hkpage: pgHkPage, monitor: pgMonitor, profile: pgProfile, mypay: pgMyPay };
 const visible = (id) => id === 'home' || PAGE_DEFS[id].ok(state.me);
 const groupOf = (page) => GROUPS.find((g) => g.pages.includes(page));
 let depth = 0; // сколько шагов вглубь сделано внутри панели (для «назад»)
@@ -759,7 +762,7 @@ async function pgAccounts(el) {
   const load = async () => {
     const rows = await api('GET', `/accounts?${f.kind ? 'kind=' + f.kind + '&' : ''}q=${encodeURIComponent(f.q)}`);
     out.replaceChildren(rows.length ? h('div', { class: 'cards' }, rows.map((a) => {
-      const st = a.status === 'deleted' ? ['Удалён', 'red'] : a.status === 'pending' ? ['На модерации', 'gold'] : a.status === 'rejected' ? ['Отклонён', 'red'] : a.status === 'suspended' ? ['Заблокирован', 'red'] : a.status === 'invited' ? ['Приглашён', 'gold'] : ['requested', 'recommended'].includes(a.verify_status) ? ['На проверке', 'gold'] : a.status === 'revoked' ? ['Отозван', 'red'] : ['Активен', 'green'];
+      const st = a.status === 'deleted' ? ['Удалён', 'red'] : a.clinic_status && a.clinic_status !== 'active' ? CL_ST[a.clinic_status] : a.status === 'pending' ? ['На модерации', 'gold'] : a.status === 'rejected' ? ['Отклонён', 'red'] : a.status === 'suspended' ? ['Заблокирован', 'red'] : a.status === 'invited' ? ['Приглашён', 'gold'] : ['requested', 'recommended'].includes(a.verify_status) ? ['На проверке', 'gold'] : a.status === 'revoked' ? ['Отозван', 'red'] : ['Активен', 'green'];
       return h('button', { class: 'row-card', onclick: () => accountModal(a) }, h('span', { class: 'avatar' }, initial(a.display_name)), h('span', { class: 'rc-text' }, h('b', {}, a.display_name || 'Без имени'), h('small', {}, ROLE_RU[a.role], a.plan ? ' · ' + (PLAN_BADGE[a.plan] || a.plan) : '', a.verified ? ' · проверен' : '')), pill(st[0], st[1]));
     })) : h('p', { class: 'muted' }, 'Ничего не найдено'));
     requestAnimationFrame(() => fitRowText(out));
@@ -776,7 +779,9 @@ async function pgAccounts(el) {
     if (own(state.me) && ['patient', 'doctor', 'clinic'].includes(a.role)) {
       if (!deleted) {
         const blocked = a.status === 'suspended';
-        btns.push(btn(blocked ? 'Разблокировать' : 'Заблокировать', blocked ? 'primary' : 'danger', async () => {
+        // У медцентра с кабинетом статус, сотрудники и ключи в одном месте: раздел «Медцентры».
+        if (a.clinic_status) btns.push(btn('Кабинет и статус медцентра', '', () => { closeAll(); clinicView(a.id, load); }));
+        else btns.push(btn(blocked ? 'Разблокировать' : 'Заблокировать', blocked ? 'primary' : 'danger', async () => {
           const r = await askReason(blocked ? 'Разблокировать аккаунт' : 'Заблокировать аккаунт', blocked ? a.display_name : 'Сеансы пользователя завершатся, войти он не сможет.', { danger: !blocked, okLabel: blocked ? 'Разблокировать' : 'Заблокировать' });
           if (r) { closeAll(); act(() => api('POST', `/accounts/${a.id}/${blocked ? 'unblock' : 'block'}`, { reason: r }), blocked ? 'Разблокирован' : 'Заблокирован').then(load); }
         }));
@@ -809,20 +814,146 @@ async function pgAccounts(el) {
   el.append(chips([['', 'Все'], ['doctor', 'Врачи'], ['patient', 'Пациенты'], ['clinic', 'Медцентры']], f.kind, (k) => { f.kind = k; el.querySelectorAll('.tabsub:not(.pages) .chip').forEach((c, i) => c.classList.toggle('on', ['', 'doctor', 'patient', 'clinic'][i] === k)); load(); }));
   el.append(out);
   if (own(state.me)) el.append(h('button', { class: 'btn block', onclick: async () => {
-    const role = h('select', {}, [['patient', 'Пациент'], ['doctor', 'Врач'], ['clinic', 'Медцентр']].map(([v, t]) => h('option', { value: v }, t)));
-    const name = h('input', { type: 'text', maxlength: 80, placeholder: 'Имя или название' }), phone = h('input', { type: 'tel', inputmode: 'tel', placeholder: 'Необязательно' }), cc = ccPhone(ccSelect(), phone), email = h('input', { type: 'email', inputmode: 'email', autocapitalize: 'none', spellcheck: 'false', placeholder: 'name@example.com' }), spec = h('input', { type: 'text', maxlength: 80, placeholder: 'Специальность (для врача)' });
-    // Почта обязательна у всех. Телефона у аккаунтов нет: у медцентра по желанию номер для связи на его странице.
-    const fCc = field('Код страны', cc), fPhone = field('Телефон для пациентов', phone), fSpec = field('Специальность', spec);
-    const byRole = () => { const r = role.value; fCc.hidden = fPhone.hidden = r !== 'clinic'; fSpec.hidden = r !== 'doctor'; };
+    const role = h('select', {}, [['patient', 'Пациент'], ['doctor', 'Врач']].map(([v, t]) => h('option', { value: v }, t)));
+    const name = h('input', { type: 'text', maxlength: 80 }), email = h('input', { type: 'email', inputmode: 'email', autocapitalize: 'none', spellcheck: 'false', placeholder: 'name@example.com' }), spec = h('input', { type: 'text', maxlength: 80, placeholder: 'Специальность (для врача)' });
+    // Почта обязательна у всех, телефона у аккаунтов нет. Медцентр создаётся в разделе «Медцентры»: там реквизиты, владелец и ключ.
+    const fSpec = field('Специальность', spec);
+    const byRole = () => { fSpec.hidden = role.value !== 'doctor'; };
     role.addEventListener('change', byRole); byRole();
-    const v = await formModal('Создать аккаунт', [field('Роль', role), field('Имя', name), field('Почта', email), fSpec, fCc, fPhone], 'Далее', () => {
+    const v = await formModal('Создать аккаунт', [field('Роль', role), field('Имя', name), field('Почта', email), fSpec, h('p', { class: 'muted' }, 'Медцентр создаётся в разделе «Медцентры».')], 'Далее', () => {
       if (name.value.trim().length < 2) throw new Error('Укажите имя');
       const em = email.value.trim(); if (!em) throw new Error('Укажите почту'); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) throw new Error('Проверьте почту');
-      let tel; if (role.value === 'clinic' && phone.value.trim()) { const t = PH.read(cc.value, phone.value); if (t.error) throw new Error('Проверьте телефон'); tel = t.value; }
-      return { role: role.value, name: name.value.trim(), email: em, phone: tel, specialty: role.value === 'doctor' ? spec.value.trim() || undefined : undefined }; });
+      return { role: role.value, name: name.value.trim(), email: em, specialty: role.value === 'doctor' ? spec.value.trim() || undefined : undefined }; });
     if (!v) return; const reason = await askReason('Создание аккаунта', v.name); if (reason) act(() => api('POST', '/accounts', { ...v, reason }), 'Аккаунт создан').then(load);
   } }, '+ Создать аккаунт'));
   load();
+}
+
+// ---- Медцентры: создание, данные организации, владелец, одноразовые ключи сотрудников, устройства, история (супер админ и главный админ) ----
+const CL_ST = { created: ['Создан', 'gold'], pending: ['Ожидает подтверждения', 'gold'], review: ['На проверке', 'gold'], active: ['Активен', 'green'], suspended: ['Приостановлен', 'red'], blocked: ['Заблокирован', 'red'], archived: ['В архиве', 'red'] };
+const CL_ROLE = { owner: 'Владелец', admin: 'Администратор', custom: 'Свои права', healkap: 'HealKap' };
+const CL_DEV = { online: ['Онлайн', 'green'], locked: ['Экран закрыт', 'gold'], offline: ['Офлайн', ''], ended: ['Сеанс завершён', ''], pending: ['Ждёт подтверждения', 'gold'], blocked: ['Заблокировано', 'red'] };
+const CL_ACT = { login: 'Вход', logout: 'Выход', unlock: 'Подтверждение личности', 'key.wrong': 'Неверный ключ подключения', 'member.activate': 'Сотрудник подключился', 'member.create': 'Создан сотрудник', 'member.edit': 'Данные и права сотрудника изменены',
+  'member.suspend': 'Доступ сотрудника приостановлен', 'member.restore': 'Доступ сотрудника возвращён', 'member.dismiss': 'Сотрудник уволен', 'member.backup': 'Новые резервные коды', 'device.add': 'Подключено устройство', 'device.request': 'Устройство просит подключение',
+  'device.approve': 'Устройство подтверждено', 'device.end': 'Сеанс устройства завершён', 'device.block': 'Устройство заблокировано', 'device.unblock': 'Устройство разблокировано', 'device.remove': 'Устройство удалено', 'device.rename': 'Устройство переименовано', 'device.end_all': 'Завершены все сеансы',
+  'role.create': 'Создан набор прав', 'role.edit': 'Набор прав изменён', 'role.delete': 'Набор прав удалён', 'org.security': 'Настройки безопасности изменены', 'access.denied': 'Отказ в доступе',
+  'appt.cancel': 'Запись отменена', 'schedule.rules': 'График изменён', 'schedule.day': 'День в графике изменён', 'schedule.block': 'Окно для записи изменено', 'doctor.invite': 'Приглашён врач', 'doctor.accept': 'Врач принят', 'doctor.decline': 'Врачу отказано', 'doctor.cancel': 'Приглашение врача отменено', 'doctor.remove': 'Врач исключён',
+  'profile.change': 'Изменения страницы отправлены на проверку', 'profile.cancel': 'Заявка на изменения отменена', 'product.hide': 'Продажа товара изменена', 'order.status': 'Статус заказа изменён', 'chat.block': 'Собеседник заблокирован', 'chat.unblock': 'Собеседник разблокирован',
+  'e2ee.key': 'Создан ключ переписки', 'e2ee.backup': 'Создан код восстановления переписки', 'e2ee.link': 'Переписка открыта на устройстве', 'e2ee.device': 'Устройство отключено от переписки',
+  'healkap.create': 'Медцентр создан', 'healkap.connect': 'Кабинет подключён', 'healkap.edit': 'Данные организации изменены', 'healkap.status': 'Статус медцентра изменён', 'healkap.owner': 'Назначен владелец', 'healkap.key': 'Выдан ключ подключения', 'healkap.key_revoke': 'Ключ подключения отозван', 'healkap.reset': 'Вход сотрудника сброшен' };
+const CL_PERM = { 'appts.view': 'Видеть записи пациентов', 'appts.manage': 'Отменять записи', 'schedule.edit': 'Менять график и окна', chats: 'Переписка с пациентами и врачами', notices: 'Уведомления медцентра', 'doctors.manage': 'Добавлять и исключать врачей', 'profile.edit': 'Страница, услуги и цены', orders: 'Заказы и товары', 'audit.view': 'История действий' };
+const CL_ID = { document: 'По документу', meeting: 'При личной встрече', video: 'По видеосвязи' };
+const ruDay = (d) => (d ? d.split('-').reverse().join('.') : '');
+const inp = (value = '', attrs = {}) => h('input', { type: 'text', maxlength: 200, value: value || '', ...attrs });
+/** Поля организации. read() проверяет и возвращает тело запроса. */
+function orgFields(o = {}) {
+  const f = { legalName: inp(o.legalName), country: inp(o.country ?? 'Армения', { maxlength: 80 }), region: inp(o.region, { maxlength: 80 }), legalAddress: inp(o.legalAddress), actualAddress: inp(o.actualAddress), regNo: inp(o.regNo, { maxlength: 60 }), taxNo: inp(o.taxNo, { maxlength: 60 }),
+    licenseNo: inp(o.licenseNo, { maxlength: 80 }), licenseUntil: inp(o.licenseUntil, { type: 'date' }), timezone: inp(o.timezone || 'Asia/Yerevan', { maxlength: 60, autocapitalize: 'none', spellcheck: false }), currency: inp(o.currency || 'AMD', { maxlength: 3, autocapitalize: 'characters' }) };
+  const LABEL = { legalName: 'Полное юридическое наименование', country: 'Страна', region: 'Регион', legalAddress: 'Юридический адрес', actualAddress: 'Фактический адрес', regNo: 'Регистрационный номер', taxNo: 'Налоговый номер', licenseNo: 'Номер медицинской лицензии', licenseUntil: 'Лицензия действует до', timezone: 'Часовой пояс', currency: 'Валюта, три буквы' };
+  return { nodes: Object.entries(f).map(([k, i]) => field(LABEL[k], i)), read: () => {
+    const v = Object.fromEntries(Object.entries(f).map(([k, i]) => [k, i.value.trim()]));
+    if (v.legalName.length < 2) throw new Error('Укажите юридическое наименование');
+    v.currency = v.currency.toUpperCase(); if (!/^[A-Z]{3}$/.test(v.currency)) throw new Error('Валюта: три латинские буквы, например AMD');
+    return { ...v, licenseUntil: v.licenseUntil || null };
+  } };
+}
+function ownerFields() {
+  const name = inp('', { maxlength: 120, placeholder: 'Фамилия и имя' }), phone = h('input', { type: 'tel', inputmode: 'tel', placeholder: 'Телефон или почта' }), cc = ccPhone(ccSelect(), phone), email = inp('', { type: 'email', inputmode: 'email', maxlength: 120, autocapitalize: 'none', placeholder: 'Телефон или почта' });
+  return { nodes: [field('ФИО владельца', name), field('Код страны', cc), field('Телефон владельца', phone), field('Почта владельца', email)], read: () => {
+    if (name.value.trim().length < 2) throw new Error('Укажите ФИО владельца');
+    let tel = ''; if (phone.value.trim()) { const t = PH.read(cc.value, phone.value); if (t.error) throw new Error('Проверьте телефон'); tel = t.value; }
+    if (!tel && !email.value.trim()) throw new Error('Укажите телефон или почту владельца');
+    return { name: name.value.trim(), phone: tel, email: email.value.trim() };
+  } };
+}
+async function pgClinics(el) {
+  let q = '';
+  const out = h('div');
+  const load = async () => {
+    const rows = await api('GET', '/clinics?q=' + encodeURIComponent(q));
+    out.replaceChildren(rows.length ? h('div', { class: 'cards' }, rows.map((c) => {
+      const [t, k] = c.status ? CL_ST[c.status] : ['Не подключён', ''];
+      return listRow({ avatar: avatarNode(null, c.name), title: c.name, sub: [c.number, c.city, c.waiting ? `ждут ключ: ${c.waiting}` : c.members ? `сотрудников: ${c.members}` : ''].filter(Boolean).join(' · '), badge: pill(t, k), onclick: () => clinicView(c.id, load) });
+    })) : h('p', { class: 'muted' }, 'Ничего не найдено'));
+    requestAnimationFrame(() => fitRowText(out));
+  };
+  el.append(note('Кабинет медцентра открывается на healk.site/clinic и в программе для компьютера. Первым входит владелец по одноразовому ключу, затем он добавляет сотрудников, а ключ каждому выдаёте вы.'),
+    searchBox('Название, ID или почта', (v) => { q = v; act(load); }), out, h('button', { class: 'btn block', onclick: create }, '+ Создать медцентр'));
+  await load();
+  async function create() {
+    const name = inp('', { maxlength: 80 }), city = inp('', { maxlength: 80 }), email = inp('', { type: 'email', inputmode: 'email', maxlength: 120, autocapitalize: 'none' }), phone = h('input', { type: 'tel', inputmode: 'tel', placeholder: 'Необязательно' }), cc = ccPhone(ccSelect(), phone);
+    const org = orgFields(), ow = ownerFields();
+    const plans = own(state.me) ? h('select', {}, Object.entries(PLAN_BADGE).map(([v, t]) => h('option', { value: v }, t))) : null;
+    const v = await formModal('Создать медцентр', [field('Публичное название', name), field('Город', city), field('Почта медцентра', email), field('Код страны', cc), field('Телефон для пациентов', phone), ...org.nodes, plans && field('Тариф', plans), ...ow.nodes], 'Создать', () => {
+      if (name.value.trim().length < 2) throw new Error('Укажите название');
+      if (!city.value.trim()) throw new Error('Укажите город');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim())) throw new Error('Проверьте почту');
+      let tel = ''; if (phone.value.trim()) { const t = PH.read(cc.value, phone.value); if (t.error) throw new Error('Проверьте телефон'); tel = t.value; }
+      return { name: name.value.trim(), city: city.value.trim(), email: email.value.trim(), publicPhone: tel, ...org.read(), ...(plans ? { plan: plans.value } : {}), owner: ow.read() };
+    });
+    if (!v) return;
+    const r = await act(() => api('POST', '/clinics', v), 'Медцентр создан'); if (r) { await act(load); clinicView(r.id, load); }
+  }
+}
+async function clinicView(id, changed) {
+  const c = await act(() => api('GET', '/clinics/' + id)); if (!c) return;
+  const U = '/clinics/' + id, again = () => { changed().catch(() => {}); clinicView(id, changed); };
+  const info = (k, v) => (v ? h('div', { class: 'pv-row' }, h('small', {}, k), h('span', {}, v)) : null);
+  const editOrg = async () => { const f = orgFields(c.org || {}); const v = await formModal(c.connected ? 'Данные организации' : 'Подключить кабинет', f.nodes, 'Сохранить', f.read); if (v && await act(() => api('PUT', U, v), 'Сохранено')) again(); };
+  const setOwner = async () => {
+    const f = ownerFields(), cur = c.members.find((m) => m.role === 'owner');
+    const v = await formModal(cur ? 'Передать права владельца' : 'Назначить владельца', [cur && h('p', { class: 'muted' }, `Доступ сотрудника ${cur.name} закроется сразу.`), ...f.nodes].filter(Boolean), 'Далее', f.read); if (!v) return;
+    const reason = await askReason(cur ? 'Передать права владельца' : 'Назначить владельца', v.name, { danger: !!cur }); if (reason && await act(() => api('POST', U + '/owner', { ...v, reason }), 'Владелец назначен')) again();
+  };
+  const setStatus = async (to) => {
+    const sel = h('select', {}, Object.entries(CL_ST).filter(([k]) => k !== c.status).map(([k, [t]]) => h('option', { value: k }, t)));
+    const v = to || await formModal('Статус медцентра', [h('p', { class: 'muted' }, 'Пациенты видят только активный медцентр. У приостановленного, заблокированного и архивного завершаются все сеансы, войти нельзя.'), sel], 'Далее', () => sel.value); if (!v) return;
+    const reason = await askReason('Статус: ' + CL_ST[v][0], c.name, { danger: ['suspended', 'blocked', 'archived'].includes(v) }); if (reason && await act(() => api('POST', U + '/status', { status: v, reason }), 'Статус изменён')) again();
+  };
+  const key = async (m) => {
+    let body = {};
+    if (m.role === 'owner' && m.status === 'invited') {
+      const sel = h('select', {}, h('option', { value: '' }, 'Выберите'), Object.entries(CL_ID).map(([v, t]) => h('option', { value: v }, t)));
+      const v = await formModal('Проверка личности', [h('p', { class: 'muted' }, `Ключ владельца даёт полный доступ к медцентру. Убедитесь, что ${m.name} действительно руководит им. Способ проверки попадёт в журнал.`), field('Как проверили', sel)], 'Личность подтверждена', () => { if (!sel.value) throw new Error('Выберите, как проверили личность'); return { identity: sel.value }; });
+      if (!v) return; body = v;
+    }
+    const k = await act(() => api('POST', `${U}/members/${m.id}/key`, body)); if (!k) return;
+    await modal((close) => [h('h2', {}, 'Ключ подключения'), h('p', { class: 'muted' }, `Передайте лично: ${m.name}. Действует ${k.minutes} мин, один раз. Повторно ключ не показывается.`), h('code', {}, k.code),
+      h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => navigator.clipboard?.writeText(k.code).then(() => toast('Скопировано')) }, 'Копировать'), h('button', { class: 'btn primary', onclick: () => close(true) }, 'Готово'))]);
+    again();
+  };
+  const memberSheet = (m) => sheet(m.name, [m.roleName || CL_ROLE[m.role], m.position !== CL_ROLE[m.role] && m.position, m.phone, m.email, m.role === 'owner' ? 'Все права' : m.permissions.map((p) => CL_PERM[p]).join(', ') || 'Без прав'].filter(Boolean).join(' · '), [
+    ['invited', 'active'].includes(m.status) ? [m.status === 'invited' ? 'Выдать ключ' : 'Ключ для нового устройства', () => key(m), 'primary'] : null,
+    m.keyUntil ? ['Отозвать ключ', () => act(() => api('POST', `${U}/members/${m.id}/key/revoke`), 'Ключ отозван').then(again)] : null,
+    m.status === 'active' ? ['Сбросить вход', async () => { const r = await askReason('Сбросить вход', 'Только если человек потерял Passkey и коды и вы убедились, что это он. Все его устройства отключатся, понадобится новый ключ.', { danger: true, okLabel: 'Сбросить' }); if (r && await act(() => api('POST', `${U}/members/${m.id}/reset`, { reason: r }), 'Вход сброшен')) again(); }, 'danger'] : null]);
+  const dev = (d, a, t) => [t, () => act(() => api('POST', `${U}/devices/${d.id}/${a}`), 'Готово').then((r) => r && again()), a === 'approve' ? 'primary' : ['block', 'remove'].includes(a) ? 'danger' : ''];
+  const deviceSheet = (d) => sheet(d.name, [d.member, d.ip, 'подключено ' + fmt(d.createdAt), 'активность ' + fmt(d.lastSeenAt)].filter(Boolean).join(' · '), [
+    d.status === 'pending' ? dev(d, 'approve', 'Подтвердить') : null, ['online', 'locked', 'offline'].includes(d.status) ? dev(d, 'end', 'Завершить сеанс') : null,
+    d.status === 'blocked' ? dev(d, 'unblock', 'Разблокировать') : dev(d, 'block', 'Заблокировать'), dev(d, 'remove', 'Удалить подключение')]);
+  const history = async () => {
+    const list = h('div', { class: 'list' }), more = btnS('Показать ещё', () => act(load)); let before = '';
+    const load = async () => { const r = await api('GET', `${U}/audit${before ? '?before=' + before : ''}`); before = r.at(-1)?.id; more.hidden = r.length < 50;
+      list.append(...r.map((e) => h('div', {}, h('b', {}, CL_ACT[e.action] || e.action), ' ', e.result === 'ok' ? null : pill(e.result === 'denied' ? 'отказ' : 'неудачно', 'red'), h('div', { class: 'muted' }, [fmt(e.ts), e.name, e.device, e.ip, e.target].filter(Boolean).join(' · '))))); if (!list.children.length) list.append(h('p', { class: 'muted' }, 'Пока пусто')); };
+    if (await act(async () => { await load(); return true; })) modal((close) => [h('h2', {}, 'История действий'), list, more, h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => close(null) }, 'Закрыть'))]);
+  };
+  const go2 = (close, fn) => () => { close(null); fn(); };
+  // Путь подключения из четырёх шагов: видно, что сделано, и одна кнопка для следующего шага.
+  const boss = c.members.find((m) => m.role === 'owner'), joined = boss?.status === 'active', opened = c.status === 'active';
+  const steps = [['Медцентр создан', c.connected], ['Владелец назначен', !!boss], ['Личность проверена, ключ выдан', joined || !!boss?.keyUntil], ['Владелец подключился', joined], ['HealKap подтвердил медцентр', opened]];
+  const closed = ['suspended', 'blocked', 'archived'].includes(c.status);
+  const next = !c.connected || closed ? null : !boss ? ['Назначить владельца', setOwner] : !joined ? [boss.keyUntil ? 'Выдать новый ключ владельцу' : 'Выдать ключ владельцу', () => key(boss)] : !opened ? ['Подтвердить медцентр', () => setStatus('active')] : null;
+  const guide = (close) => (next ? [h('div', { class: 'pv-cap' }, 'Подключение'), h('div', { class: 'cl-steps' }, steps.map(([t, ok]) => h('div', { class: ok ? 'ok' : '' }, t))), btnP(next[0], go2(close, next[1]))] : []);
+  modal((close) => {
+    const mb = (m) => { const [t, k] = m.status === 'active' ? ['Работает', 'green'] : m.status === 'suspended' ? ['Приостановлен', 'red'] : m.keyUntil ? ['Ключ выдан', 'gold'] : ['Ждёт ключ', 'gold']; return listRow({ avatar: avatarNode(null, m.name), title: m.name, sub: [m.roleName || CL_ROLE[m.role], m.position !== CL_ROLE[m.role] && m.position].filter(Boolean).join(' · '), badge: pill(t, k), onclick: go2(close, () => memberSheet(m)) }); };
+    return [h('h2', {}, c.name), h('p', { class: 'muted' }, [c.number, c.city, c.connected ? CL_ST[c.status][0] : 'Кабинет сотрудников не подключён'].filter(Boolean).join(' · ')),
+      ...(c.connected ? [
+        ...guide(close), h('div', { class: 'pv-cap' }, 'Сотрудники'), c.members.length ? h('div', { class: 'cards' }, c.members.map(mb)) : h('p', { class: 'muted' }, 'Владелец ещё не назначен'),
+        h('div', { class: 'pv-cap' }, 'Устройства'), c.devices.length ? h('div', { class: 'cards' }, c.devices.map((d) => listRow({ title: d.name, sub: d.member, badge: pill(...CL_DEV[d.status]), onclick: go2(close, () => deviceSheet(d)) }))) : h('p', { class: 'muted' }, 'Ещё не подключались'),
+        h('div', { class: 'pv-cap' }, 'Организация'), h('div', { class: 'pv-info' }, info('Юридическое наименование', c.org.legalName), info('Регистрационный номер', c.org.regNo), info('Налоговый номер', c.org.taxNo), info('Лицензия', [c.org.licenseNo, c.org.licenseUntil && 'до ' + ruDay(c.org.licenseUntil)].filter(Boolean).join(', ')),
+          info('Юридический адрес', c.org.legalAddress), info('Фактический адрес', c.org.actualAddress), info('Страна и регион', [c.org.country, c.org.region].filter(Boolean).join(', ')), info('Телефон для пациентов', c.publicPhone), info('Почта', c.emailMask), info('Тариф', PLAN_BADGE[c.plan] || c.plan), info('Часовой пояс', c.org.timezone + (c.org.timezone === c.scheduleTz ? '' : `, график пока считается по ${c.scheduleTz}`)), info('Валюта', c.org.currency)),
+      ] : [h('p', {}, 'Заполните данные организации, чтобы владелец и сотрудники входили под своими учётными записями.')]),
+      h('div', { class: 'acc-actions' }, ...(c.connected ? [btnS('Реквизиты', go2(close, editOrg)), can(state.me, 'accounts') ? btnS('Название, город, почта', go2(close, () => editAccountData({ id, display_name: c.name }).then((ok) => ok && again()))) : null, own(state.me) ? btnS('Тариф', go2(close, () => planModal({ id, plan: c.plan, display_name: c.name }).then((ok) => ok && again()))) : null, btnS(c.members.some((m) => m.role === 'owner') ? 'Передать права владельца' : 'Назначить владельца', go2(close, setOwner)), btnS('Изменить статус', go2(close, () => setStatus())), btnS('История действий', history)] : [btnP('Подключить кабинет', go2(close, editOrg))]), btnS('Закрыть', () => close(null)))];
+  });
 }
 
 // ---- Изменить данные аккаунта (владелец и админ с правом «Аккаунты»): ФИО, дата рождения, пол, город, почта, фото ----
@@ -2384,6 +2515,7 @@ async function pgPlatform(el) {
 // Названия действий журнала по-русски; неизвестные показываются кодом.
 const ACTION_RU = {
   'market.approve': 'Товар одобрен', 'market.reject': 'Товар отклонён', 'market.block': 'Товар заблокирован', 'market.unblock': 'Блокировка товара снята',
+  'clinic.create': 'Создан медцентр', 'clinic.connect': 'Кабинет медцентра подключён', 'clinic.edit': 'Данные медцентра изменены', 'clinic.status': 'Статус медцентра изменён', 'clinic.owner': 'Назначен владелец медцентра', 'clinic.key': 'Выдан ключ сотруднику медцентра', 'clinic.key_revoke': 'Ключ сотрудника медцентра отозван', 'clinic.reset': 'Вход сотрудника медцентра сброшен', 'clinic.device': 'Действие с устройством медцентра',
   'panel.login': 'Вход в панель', 'panel.stepup': 'Подтверждение ключом', 'app.login': 'Вход в приложение', 'app.register': 'Регистрация в приложении', 'key.added': 'Добавлен ключ доступа',
   'owner.init': 'Настройка владельца', 'recovery.start': 'Заявка на восстановление', 'recovery.complete': 'Восстановление: ключи заменены', 'recovery.cancel': 'Восстановление отменено', 'recovery.keys_replaced': 'Новые ключи после восстановления',
   'session.revoke': 'Сеанс завершён', 'session.revoke_others': 'Завершены другие сеансы', 'access.denied': 'Отказ в доступе', 'clinical.access_denied': 'Отказ в доступе к записям',

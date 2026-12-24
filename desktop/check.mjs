@@ -12,13 +12,28 @@ const root = path.join(dir, '..'), ui = path.join(root, 'clinic');
 const files = [...['main.cjs', 'preload.cjs', 'proxy.cjs'].map((f) => path.join(dir, f)), ...readdirSync(ui, { recursive: true }).filter((f) => f.endsWith('.mjs')).map((f) => path.join(ui, f))];
 for (const f of files) execFileSync(process.execPath, ['--check', f], { stdio: 'inherit' });
 
-assert.ok(apiAllowed('/api/app/me') && apiAllowed('/api/public/config'));
-for (const p of ['/api/panel/accounts', '/api/health', '/garant/', '/api/app']) assert.ok(!apiAllowed(p), p);
+for (const p of ['/api/app/me', '/api/public/config', '/clinic/api/app/clinic/me']) assert.ok(apiAllowed(p), p);
+for (const p of ['/api/panel/accounts', '/clinic/api/panel/clinics', '/clinic/api/health', '/api/health', '/garant/', '/api/app']) assert.ok(!apiAllowed(p), p);
 assert.equal(resolveFile('/clinic/', root), path.join(ui, 'index.html'));
 assert.equal(resolveFile('/e2ee.js', root), path.join(root, 'e2ee.js'));
 for (const p of ['/', '/app.js', '/server/src/config.js', '/clinic/../server/src/config.js', '/clinic/%2e%2e/admin/panel.js', '/clinic/..%5cadmin%5cpanel.js', '/assets/icons/../../sw.js', '/clinic/%00.css', '/%', '//clinic/../sw.js']) assert.equal(resolveFile(p, root), null, p);
 assert.equal(cleanHeaders(new Headers({ 'set-cookie': 'a=b', 'content-type': 'image/png' })).get('set-cookie'), null);
 assert.deepEqual(pickHeaders(new Headers({ cookie: 'x', 'x-hk-csrf': '1' })), { 'x-hk-csrf': '1' });
+// На Windows git отдаёт строки с \r\n.
+const text = (f) => readFileSync(path.join(root, f), 'utf8').replace(/\r/g, '');
+// Кабинет и панель называют одно и то же одинаково, а права совпадают с сервером.
+const panel = text('admin/panel.js');
+const map = (src, name) => new Function(`return ${new RegExp(`const ${name} = (\\{[\\s\\S]*?\\n?\\});?\\n`).exec(src)[1]}`)();
+const cab = (f) => text('clinic/' + f), first = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]));
+assert.deepEqual(map(cab('perms.mjs'), 'PERM'), map(panel, 'CL_PERM'));
+assert.deepEqual(map(cab('perms.mjs'), 'ROLE'), map(panel, 'CL_ROLE'));
+assert.deepEqual(map(cab('perms.mjs'), 'CLINIC'), first(map(panel, 'CL_ST')));
+assert.deepEqual(map(cab('perms.mjs'), 'PLAN'), map(panel, 'PLAN_BADGE'));
+assert.deepEqual(first(map(cab('pages/devices.mjs'), 'ST')), first(map(panel, 'CL_DEV')));
+assert.deepEqual(map(cab('pages/history.mjs'), 'ACT'), map(panel, 'CL_ACT'));
+const server = text('server/src/clinic.js'), list = (n) => new Function(`return ${new RegExp(`export const ${n} = (\\[[^\\]]*\\])`).exec(server)[1]}`)();
+assert.deepEqual(list('CLINIC_PERMISSIONS').sort(), Object.keys(map(cab('perms.mjs'), 'PERM')).sort());
+assert.deepEqual(list('ADMIN_DEFAULT'), new Function(`return ${/ADMIN_DEFAULT = (\[[^\]]*\])/.exec(cab('perms.mjs'))[1]}`)());
 // В видимых русских текстах нет тире (docs/BUTTONS.md): проверяем строки, не комментарии.
 for (const f of files) readFileSync(f, 'utf8').split('\n').forEach((l, i) => assert.ok(!/[—–]/.test(l.replace(/(^|\s)\/\/.*/, '')), `${path.relative(root, f)}:${i + 1}: тире в тексте`));
 console.log(`Проверено файлов: ${files.length}`);
