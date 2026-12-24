@@ -46,7 +46,7 @@ textarea{height:auto;min-height:42px;padding:10px 16px;resize:vertical;line-heig
 select option{background:var(--pop);color:rgb(var(--ink))}
 input:focus,select:focus,textarea:focus{outline:0;border-color:var(--accent)}
 ::placeholder{color:rgb(var(--ink)/.42)}
-.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px;align-items:end}
 /* Safari на iPhone рисует дату по своей ширине: без сброса вида поле шире колонки и наезжает на соседнее */
 input:is([type=date],[type=time],[type=month],[type=datetime-local]){-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;text-align:left}
 input::-webkit-date-and-time-value{margin:0;text-align:left;line-height:40px}
@@ -213,7 +213,7 @@ input.pin{text-align:center;letter-spacing:.5em;font-size:22px}
   nav button,.foot button{justify-content:center;padding:0;position:relative}nav .cnt{position:absolute;top:0;right:0;min-width:16px;padding:0 4px;font-size:10px;line-height:16px}
   .top{gap:8px;padding:8px 10px}.top>h2{display:none}.now-at,.top>.round[data-go]{display:none}.net{margin:0 2px}.found{position:fixed;top:60px;left:8px;width:calc(100vw - 16px)}
   .page{padding:14px 12px 30px}.tiles,.cols,.two,.look,.perms,.orders,.devs{grid-template-columns:minmax(0,1fr)}.tiles{grid-template-columns:1fr 1fr;gap:10px}.head{flex-wrap:wrap;gap:10px}.head select{width:100%}.tools{flex-wrap:wrap}
-  .grid{min-width:720px}.wd{grid-template-columns:1fr auto}.wd>div{grid-column:1/-1;grid-row:2}.svc{grid-template-columns:1fr 42px}.svc input{grid-column:1}.svc .round{grid-row:1;grid-column:2}.rows>li{flex-wrap:wrap}
+  .grid{min-width:720px}.wd{grid-template-columns:1fr auto}.wd>div{grid-column:1/-1;grid-row:2}.svc{grid-template-columns:1fr 42px}.svc input{grid-column:1}.svc .round{grid-row:1;grid-column:2}.rows>li{flex-wrap:wrap}.rows [data-open]{flex-wrap:wrap}.rows [data-open]>div{flex:1 1 60%}.banner{flex-wrap:wrap}.banner>span{flex:1 1 100%}
   .bar>.tools{margin-left:0}.bar select{width:100%}.day .doc{flex-basis:160px}.week thead th:first-child,.week tbody th{width:118px;padding:8px}.week .who .ava{display:none}.photo{flex-wrap:wrap}.photo .btn{width:100%}
   .page-chats{padding:8px}.chats{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(130px,34%) minmax(0,1fr);gap:8px}.chat-list,.thread{padding:12px}.actions,.chips{flex-wrap:wrap}.login{padding:12px}.login .card{width:100%;max-width:400px;margin:auto;padding:24px 18px}.qr{flex-direction:column;align-items:center}
 }

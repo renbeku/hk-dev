@@ -323,10 +323,10 @@ html.kbopen,body{overscroll-behavior:none}
 .sh-form button:disabled{background:rgba(255,255,255,.1)}
 
 /* профиль врача: запись, звонок, сообщение — одной высоты 45px */
-[data-action="book"].pill,[data-action="call-profile"],[data-action="chat-profile"]{height:45px!important;min-height:45px}
-[data-action="call-profile"],[data-action="chat-profile"]{width:45px!important;min-width:45px;padding:0;border-radius:50%!important;flex:0 0 45px}
+[data-action="book"].pill,[data-action="call-profile"]:not(.row),[data-action="chat-profile"]{height:45px!important;min-height:45px}
+[data-action="call-profile"]:not(.row),[data-action="chat-profile"]{width:45px!important;min-width:45px;padding:0;border-radius:50%!important;flex:0 0 45px}
 [data-action="book"].pill{flex:1;border-radius:555px;padding:0 18px}
-[data-action="call-profile"] svg,[data-action="chat-profile"] svg{width:23px;height:23px}
+[data-action="call-profile"]:not(.row) svg,[data-action="chat-profile"] svg{width:23px;height:23px}
 
 /* дни записи: круглые кнопки */
 .bk-day{flex:0 0 58PX;width:58PX;height:58PX;border-radius:50%;gap:1PX}
