@@ -2335,3 +2335,10 @@ html:not(#_x1):not(#_x2) .p-grp>.row .row-text{flex:1;min-width:0}
 html:not(#_x1):not(#_x2) .p-grp>.row .row-text :is(b,small){white-space:normal;overflow:visible;overflow-wrap:anywhere}
 /* Длинный заголовок шторки в две строки */
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5):not(#_x1) .sh-head>b{white-space:normal;text-wrap:balance}
+/* Чаты: между поиском и первым чатом такой же воздух, как между чатами */
+html:not(#_x1):not(#_x2) #chatList{margin-top:0.75rem}
+
+/* Шапка чатов: длинный заголовок на других языках («Հաղորդագրություններ») сжимается, а переключатель чатов и звонков остаётся на экране. */
+html:not(#_x1):not(#_x2) #screen-chats .topbar .logo{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html:not(#_x1):not(#_x2) #screen-chats .topbar :is(.icon-btn,.call-pill){flex-shrink:0}
+html:not(#_x1):not(#_x2):is(:lang(hy),:lang(ka)) #screen-chats .topbar .logo{font-size:min(18PX,4.6vw)}
