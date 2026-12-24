@@ -102,8 +102,20 @@ main{overflow-y:auto;min-width:0}
 .rows>li>button[data-open]{width:100%}.rows>li>div,.rows>li>button>div{flex:1;min-width:0}.rows div b{overflow-wrap:break-word}.rows div small{display:block;overflow-wrap:anywhere}
 .rows .btn>*{pointer-events:none}.rows .time{width:52px;font-variant-numeric:tabular-nums}.rows .now .time,.rows .now b{color:var(--link)}
 .rows .new b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-right:8px;vertical-align:middle}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px;margin-bottom:16px}:lang(hy) .tiles{grid-template-columns:repeat(auto-fit,minmax(196px,1fr))}:lang(hy) .tile span{font-size:13.5px}
-.tile{display:flex;flex-direction:column;justify-content:flex-start;align-items:flex-start}.tile b{display:block;font-size:34px;line-height:1.1}.tile span{display:block;margin:4px 0 2px}.tile>*{overflow-wrap:break-word}.tile:hover{background:rgb(var(--ink)/.08)}
+/* Карточки с числами: их бывает от одной до пяти (права, разделы, тариф). Ряд всегда заполнен до края: пять в ряд, а где тесно, три и две.
+   Число, подпись и серая строка у карточек одного ряда стоят на одной высоте (subgrid). Ширину меряет .tiles-box, а не окно: рядом бывает меню. */
+.tiles-box{container-type:inline-size;margin-bottom:16px}
+.tiles{display:grid;grid-template-columns:repeat(var(--cols,2),minmax(0,1fr));gap:16px}:lang(hy) .tile span{font-size:13.5px}
+.tile{display:grid;grid-template-rows:subgrid;grid-row:span 3;grid-column:span var(--span,1);row-gap:0;align-items:start;align-content:start}.tile b{display:block;font-size:34px;line-height:1.1}.tile span{display:block;margin:4px 0 2px}.tile>*{overflow-wrap:break-word;min-width:0}
+.tile:last-child:nth-child(odd){grid-column:1/-1}:lang(hy) .tiles{--cols:1}
+@container (min-width:480px){.tiles:not(:lang(hy)):has(>:nth-child(3)):not(:has(>:nth-child(4))){--cols:3}.tiles:not(:lang(hy)):has(>:nth-child(5)){--cols:6;--span:2}.tiles:not(:lang(hy)):has(>:nth-child(5))>.tile:nth-child(n+4){--span:3}.tiles:not(:lang(hy)):has(>:nth-child(3))>.tile:last-child{grid-column:span var(--span,1)}}
+@container (min-width:640px){.tiles:not(:lang(hy)):has(>:nth-child(4):last-child){--cols:4}}
+@container (min-width:900px){.tiles:not(:lang(hy)):has(>:nth-child(5)){--cols:5}.tiles:not(:lang(hy)):has(>:nth-child(5))>.tile:nth-child(n){--span:1}}
+@container (min-width:440px){.tiles:lang(hy){--cols:2}}
+@container (min-width:640px){.tiles:lang(hy):has(>:nth-child(3)):not(:has(>:nth-child(4))){--cols:3}.tiles:lang(hy):has(>:nth-child(5)){--cols:6;--span:2}.tiles:lang(hy):has(>:nth-child(5))>.tile:nth-child(n+4){--span:3}.tiles:lang(hy):has(>:nth-child(3))>.tile:last-child{grid-column:span var(--span,1)}}
+@container (min-width:840px){.tiles:lang(hy):has(>:nth-child(4):last-child){--cols:4}}
+@container (min-width:1060px){.tiles:lang(hy):has(>:nth-child(5)){--cols:5}.tiles:lang(hy):has(>:nth-child(5))>.tile:nth-child(n){--span:1}}
+.tile:hover{background:rgb(var(--ink)/.08)}
 
 /* Календарь */
 .grid-wrap{padding:0;overflow:auto;max-height:calc(100vh - 226px);margin-bottom:12px!important}
@@ -236,7 +248,7 @@ input.pin{text-align:center;letter-spacing:.5em;font-size:22px}
 }
 @media (max-width:760px){
   .top{flex-wrap:wrap}.top>h2{flex:1 1 0}.find{order:9;flex:1 0 100%;max-width:none}.found{width:100%;max-height:60dvh}
-  .cols,.two,.look,.perms,.orders,.devs{grid-template-columns:minmax(0,1fr)}.tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.tile{padding:14px}.tile:last-child:nth-child(odd){grid-column:1/-1}:lang(hy) .tiles{grid-template-columns:minmax(0,1fr)}
+  .cols,.two,.look,.perms,.orders,.devs{grid-template-columns:minmax(0,1fr)}.tiles{gap:10px}.tile{padding:14px}
   /* Главные кнопки раздела во всю ширину, в одну линию с блоками */
   .head{flex-wrap:wrap;gap:12px;margin-bottom:16px;min-height:0}.page-notices .head>div{display:none}.head>div:not(.tools){flex:1 1 100%}.head>.btn,.head select{width:100%}.head>.btn[data-clear]{width:auto;margin-left:auto}
   .tools{flex-wrap:wrap;width:100%}.tools .btn{flex:1 1 auto}.svc-tools{flex-wrap:wrap}
