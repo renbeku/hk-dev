@@ -132,7 +132,9 @@ export const tzText = (tz) => { try { return new Intl.DateTimeFormat('en', { tim
 export const localDay = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(d));
 export const clock = (d) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: TZ }).format(new Date(d));
 export const when = (d) => (localDay(d) === localDay() ? tr('сегодня, ') : dayShort(localDay(d)) + ', ') + clock(d);
-export const money = (n) => Number(n || 0).toLocaleString(LOCALE).replace(/[\u00a0\u202f]/g, ' ') + ' ₽';
+const CUR = { RUB: '₽', USD: '$', EUR: '€', AMD: '֏' };
+/** Сумма маркетплейса: у каждого товара и заказа своя валюта. */
+export const money = (n, cur) => { n = Math.round((n || 0) * 100) / 100; return n.toLocaleString(LOCALE, { minimumFractionDigits: Number.isInteger(n) ? 0 : 2 }).replace(/[\u00a0\u202f]/g, ' ') + ' ' + CUR[cur]; };
 export { plural } from './i18n.mjs';
 
 // ---- Мелкие части ----

@@ -10,7 +10,7 @@ const ID = '11111111-1111-4111-8111-111111111111', tick = (n = 5) => new Promise
 
 function phone(fetch) {
   const store = {}, on = {}, events = [];
-  const w = { fetch, setTimeout, clearTimeout, console, AbortController, Event: class { constructor(type) { this.type = type; } }, PRODUCTS: [{ id: ID, price: 15000, inStock: true }], current: 'market',
+  const w = { fetch, setTimeout, clearTimeout, console, AbortController, Event: class { constructor(type) { this.type = type; } }, PRODUCTS: [{ id: ID, price: 15000, currency: 'RUB', inStock: true }], current: 'market',
     localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } },
     document: { hidden: false, addEventListener() {}, querySelectorAll: () => [], getElementById: () => null },
     addEventListener: (t, f) => { (on[t] ||= []).push(f); }, dispatchEvent: (e) => { events.push(e.type); (on[e.type] || []).forEach((f) => f(e)); } };
@@ -33,11 +33,11 @@ test('выход уходит сразу, даже если сохранение
 });
 
 test('выход без сети: изменения ждут следующего входа в этот же аккаунт', async () => {
-  let net = false; const got = []; const p = phone(async (u, o) => { if (!net) throw new Error('offline'); if (o.body) got.push(JSON.parse(o.body)); return ok({ cart: [{ id: ID, qty: 2, price: 15000 }], fav: [] }); });
+  let net = false; const got = []; const p = phone(async (u, o) => { if (!net) throw new Error('offline'); if (o.body) got.push(JSON.parse(o.body)); return ok({ cart: [{ id: ID, qty: 2, price: 15000, currency: 'RUB' }], fav: [] }); });
   p.as('A'); await tick(); p.w.CART.set(ID, 2); p.w.SAVED.save(); p.w.SAVED.out(() => Promise.resolve(false)); await tick();
-  assert.deepEqual(p.saved(), { A: { todo: { [ID]: { qty: 2, price: 15000 } }, old: [] } });
+  assert.deepEqual(p.saved(), { A: { todo: { [ID]: { qty: 2, price: 15000, currency: 'RUB' } }, old: [] } });
   net = true; p.as('B'); await tick(); assert.equal(got.length, 0, 'чужие изменения не отправляются');
-  p.w.SAVED.out(() => Promise.resolve(true)); await tick(); p.as('A'); await tick(); assert.deepEqual(got, [{ items: [{ id: ID, qty: 2, price: 15000 }] }]);
+  p.w.SAVED.out(() => Promise.resolve(true)); await tick(); p.as('A'); await tick(); assert.deepEqual(got, [{ items: [{ id: ID, qty: 2, price: 15000, currency: 'RUB' }] }]);
 });
 
 test('витрина: после неудачи можно повторить сразу, открытая корзина узнаёт о любом исходе', async () => {
