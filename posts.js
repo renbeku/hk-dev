@@ -25,18 +25,23 @@
     rejected: ['Не прошёл проверку', 'off', 'Исправьте пост, и он снова уйдёт на проверку.'], blocked: ['Снят модератором', 'off', ''],
   };
 
-  let MY = null, delArm = null;
+  let MY = null, delArm = null, loadedAt = 0;
+  // Плюс в ленте и строка «Мои посты» в настройках видны только тому, кто сейчас может публиковать (.post-only в стилях).
+  const access = () => document.documentElement.classList.toggle('can-post', isPro() && !!(MY && MY.can));
   async function load() {
-    if (!isPro()) return;
-    try { MY = await api('GET', '/app/posts/my'); } catch (e) { $('ptBody').innerHTML = `<div class="empty glass"><b>Не удалось загрузить посты</b><small>${errText(e)}</small></div>`; return; }
+    const uid = window.HK_UID;
+    if (MY && MY.uid !== uid) { MY = null; $('ptBody').innerHTML = ''; }
+    if (!isPro()) return access();
+    access(); loadedAt = Date.now();
+    try { const r = await api('GET', '/app/posts/my'); if (window.HK_UID !== uid) return; MY = Object.assign(r, { uid }); access(); }
+    catch (e) { if (!MY) $('ptBody').innerHTML = `<div class="empty glass"><b>Не удалось загрузить посты</b><small>${errText(e)}</small></div>`; return; }
     render(); $('cntPosts').textContent = MY.items.length || (MY.can ? 'Написать' : '');
   }
   const src = (p, i) => (p.media.length ? '/api/app/hk/media/' + p.media[i] : '/api/app/posts/photo/' + p.photos[i]);
   const pics = p => p.media.length || p.photos.length;
   function render() {
-    const head = MY.can
-      ? `<div class="mp-head glass"><div><b>Посты в общей ленте</b><small>Их увидят все пользователи HealKap после проверки</small></div><button class="appt-btn glass blue" data-pt="add">Написать пост</button></div>`
-      : `<div class="mp-head glass off"><div><b>Публикация недоступна</b><small>${ERR[MY.reason] || ''}</small></div></div>`;
+    // Сюда без права на посты можно попасть из уведомления о прежнем посте: тогда вверху причина.
+    const head = MY.can ? '' : `<div class="mp-head glass off"><div><b>Публикация недоступна</b><small>${ERR[MY.reason] || ''}</small></div></div>`;
     $('ptBody').innerHTML = head + (MY.items.map(p => {
       const [st, cls, sub] = ST[p.status], n = pics(p);
       return `<article class="review mp-item frost" data-pt-id="${p.id}">
@@ -46,7 +51,7 @@
         ${p.status === 'published' ? `<div class="post-meta"><span>${icon('heart')} ${p.likes}</span><span>${icon('comment')} ${p.comments}</span><span>${icon('eye')} ${p.views}</span></div>` : ''}
         <div class="appt-acts">${MY.can && (p.status === 'pending' || p.status === 'rejected') ? '<button class="appt-btn glass" data-pt="edit">Изменить</button>' : ''}
           <button class="appt-btn glass danger" data-pt="del">${delArm === p.id ? 'Точно удалить?' : 'Удалить'}</button></div></article>`;
-    }).join('') || `<div class="empty glass"><b>Постов пока нет</b><small>${MY.can ? 'Расскажите пациентам о себе, акции или новости' : ''}</small></div>`);
+    }).join('') || (MY.can ? '<div class="pt-none"><b>Постов пока нет</b><small>Расскажите пациентам о себе, акции или новости</small></div>' : ''));
     $('ptAdd').hidden = !MY.can;
   }
 
@@ -93,7 +98,7 @@
       hap('success'); $('shClose').click(); say('Пост отправлен на проверку'); load();
     } catch (x) { $('ptSave').disabled = false; err(errText(x)); }
   });
-  $('ptAdd').addEventListener('click', () => openForm(null));
+  for (const id of ['ptAdd', 'feedAdd']) $(id).addEventListener('click', () => openForm(null));
   document.addEventListener('click', async e => {
     const rm = e.target.closest('[data-pt-rm]');
     if (rm) { F.photos = F.photos.filter(x => x !== rm.dataset.ptRm); $('ptPhotos').innerHTML = photos(); return; }
@@ -102,7 +107,6 @@
     if (e.target.closest('[data-pt-more]')) return more();
     const b = e.target.closest('[data-pt]'); if (!b) return;
     const act = b.dataset.pt, card = b.closest('[data-pt-id]'), p = card && MY.items.find(x => x.id === card.dataset.ptId);
-    if (act === 'add') return openForm(null);
     if (act === 'edit') return openForm(p);
     if (delArm !== p.id) { delArm = p.id; return render(); }
     delArm = null;
@@ -125,5 +129,9 @@
   window.hkProfilePosts = d => { of = d; last = null; $('profilePosts').innerHTML = ''; if (d.uid && d.hasPosts) more(); };
 
   addEventListener('screen', e => { if (e.detail === 'myposts' || (e.detail === 'settings' && isPro())) { delArm = null; load(); } });
+  // Подписку могли поменять, пока приложение открыто: в ленте право перепроверяем не чаще раза в минуту.
+  const recheck = () => { if (isPro() && Date.now() - loadedAt > 60000) load(); };
+  addEventListener('screen', e => { if (e.detail === 'feed') recheck(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') recheck(); });
   addEventListener('hk-role', load);
 })();
