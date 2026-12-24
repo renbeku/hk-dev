@@ -104,16 +104,19 @@ export default async function (app) {
   });
 
   app.post('/app/calls/:id/answer', { preHandler: auth(), schema: { params: idParams, body: { type: 'object', required: ['answer'], additionalProperties: false, properties: { answer: sdp } } } }, async (req) => {
-    const r = await db.query(`UPDATE chat_calls SET status = 'active', answer = $3, answered_at = now(), callee_seen = now(), caller_seen = now()
-      WHERE id = $1 AND callee_id = $2 AND status = 'ringing' RETURNING id`, [req.params.id, req.auth.user.id, req.body.answer]);
+    const r = await db.query(`UPDATE chat_calls SET status = 'active', answer = $3, answered_session = $4, answered_at = now(), callee_seen = now(), caller_seen = now()
+      WHERE id = $1 AND callee_id = $2 AND status = 'ringing' RETURNING id`, [req.params.id, req.auth.user.id, req.body.answer, req.auth.session.id]);
     if (!r.rowCount) throw new HttpError(409, 'call_ended');
     return { ok: true };
   });
 
   // Завершить: звонящий отменяет, принимающий отклоняет, любой кладёт трубку.
+  // Звонят все устройства принимающего. Когда одно ответило, остальные разговор не завершают: их запрос ничего не меняет.
   app.post('/app/calls/:id/end', { preHandler: auth(), schema: { params: idParams, body: { type: 'object', additionalProperties: false, properties: { reason: { enum: ['declined', 'hangup', 'failed', 'cancelled', 'limit'] } } } } }, async (req) => {
     const me = req.auth.user.id, reason = req.body?.reason || 'hangup';
-    const rows = await tx(db, (q) => finish(q, 'id = $1 AND $2 IN (caller_id, callee_id)', [req.params.id, me, reason],
+    const rows = await tx(db, (q) => finish(q,
+      `id = $1 AND (caller_id = $2 OR (callee_id = $2 AND (status = 'ringing' OR ($3 <> 'declined' AND coalesce(answered_session = $4, true)))))`,
+      [req.params.id, me, reason, req.auth.session.id],
       `CASE WHEN status = 'active' AND $3 = 'limit' AND answered_at < now() - make_interval(secs => ${MAX_SEC - 30}) THEN 'limit'
         WHEN status = 'active' THEN 'hangup' WHEN callee_id = $2 AND $3 = 'declined' THEN 'declined' WHEN caller_id = $2 THEN 'cancelled' ELSE $3 END`));
     if (!rows.length && !(await db.query('SELECT 1 FROM chat_calls WHERE id = $1 AND $2 IN (caller_id, callee_id)', [req.params.id, me])).rowCount) throw new HttpError(404, 'not_found');
