@@ -55,6 +55,9 @@ test('восстановление: письмо со ссылкой, чужая
   assert.deepEqual(r.json, { ok: true }, 'ответ одинаковый');
   const m = await waitMail(1); assert.ok(m, 'письмо ушло'); assert.equal(mails.length, 1, 'на чужую почту письма нет');
   assert.match(m, /^To: forget@example.com$/m);
+  const subj = /^Subject: (.*(?:\n .*)*)/m.exec(m)[1].split('\n ');
+  assert.ok(subj.length > 1 && subj.every((w) => /^=\?UTF-8\?B\?[A-Za-z0-9+/=]+\?=$/.test(w) && w.length <= 75), 'длинная тема разбита по RFC 2047');
+  assert.equal(subj.map((w) => Buffer.from(w.slice(10, -2), 'base64').toString()).join(''), 'HealKap: восстановление пароля');
   const token = tokenOf(m);
   assert.equal((await new Client(app).post('/api/app/auth/reset/complete', { token, password: 'weak' })).status, 400, 'правила пароля те же');
   assert.equal((await new Client(app).post('/api/app/auth/reset/complete', { token: 'x'.repeat(43), password: 'Newpass12' })).json.error, 'reset_expired');
