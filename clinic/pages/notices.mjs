@@ -9,7 +9,7 @@ export default async function (el, { alive, openNotice, refreshCounts, go }) {
   el.onclick = (e) => {
     const o = e.target.closest('[data-open]');
     if (o?.dataset.open) openNotice(o.dataset.open);
-    if (e.target.closest('[data-clear]')) confirmDialog(tr('Очистить уведомления?'), tr('Они исчезнут и в приложении на телефоне.'), tr('Очистить'), async () => { await post('/app/notifications/delete'); refreshCounts(); go('notices'); });
+    if (e.target.closest('[data-clear]')) confirmDialog(tr('Очистить уведомления?'), tr('Они исчезнут на всех компьютерах медцентра.'), tr('Очистить'), async () => { await post('/app/notifications/delete'); refreshCounts(); go('notices'); });
   };
   if (unread) { await post('/app/notifications/read'); refreshCounts(); }
 }

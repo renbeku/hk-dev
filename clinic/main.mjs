@@ -25,7 +25,7 @@ import history from './pages/history.mjs';
 import { LANG, tr } from './i18n.mjs';
 import { langLine, setSlim, slim } from './look.mjs';
 import { search } from './search.mjs';
-import { lostBackup } from './secure.mjs';
+import { lostBackup, showAsks } from './secure.mjs';
 
 const PAGES = { home, board, patients, calendar, hours, shifts, chats, doctors, branches, page, services, waits, posts, orders, reviews, notices, staff, devices, history, settings };
 // Раздел, значок, название, право, нужен ли вход сотрудника. staff и owner: раздел только для входа сотрудника или владельца.
@@ -79,7 +79,7 @@ function shell() {
       <div class="now-at" title="Время медцентра"><b id="time"></b><small id="date"></small></div><div class="net" id="net" role="status"></div>
       ${visible('notices') && html`<button class="round" data-go="notices" aria-label="Уведомления" title="Уведомления">${icon('bell')}<i class="cnt" data-cnt="notices" hidden></i></button>`}${visible('chats') && html`<button class="round" data-go="chats" aria-label="Непрочитанные сообщения" title="Непрочитанные сообщения">${icon('chat')}<i class="cnt" data-cnt="chats" hidden></i></button>`}
       <button class="me" data-go="settings" title="${m ? [m.name, jobOf(m), me.device.name].join(', ') : me.name}">${m ? avatar(m.name) : avatar(me.name, me.photo)}<span><b>${m ? m.name : me.name}</b><small>${m ? jobOf(m) : html`Общий вход`}</small><small>${m ? me.device.name : '@' + me.login}</small></span></button>
-      ${m && html`<button class="round" data-lock aria-label="Закрыть экран" title="Закрыть экран">${icon('lock')}</button>`}</header>
+      ${m && html`<button class="round" data-lock aria-label="Закрыть экран" title="Закрыть экран">${icon('lock')}</button>`}</header><div id="asks" role="status"></div>
     <main id="view" tabindex="-1"></main></div><button class="shade" tabindex="-1" aria-label="Закрыть меню"></button></div>`);
   // Меню на телефоне: открывается кнопкой, закрывается выбором раздела, нажатием рядом, клавишей Esc или свайпом влево.
   const menu = (on) => { $('.shell').classList.toggle('menu', on); $('[data-menu]').setAttribute('aria-expanded', on); if (on) $('#nav .on')?.scrollIntoView({ block: 'nearest' }); };
@@ -97,8 +97,9 @@ function shell() {
     if ('lock' in b.dataset) run(b, lock);
   };
   find = search($('#find'), { can, go, nav });
-  tick(); showNet(online); showCounts();
+  tick(); showNet(online); showCounts(); asks();
 }
+const asks = () => { const who = me, el = $('#asks'); if (el && can('chats') && !locked) showAsks(el, () => me === who && !locked); };
 // Часы идут в поясе медцентра, как и график.
 function tick() { const t = $('#time'); if (t) { t.textContent = clock(new Date()); $('#date').textContent = dayLong(localDay()); } }
 setInterval(tick, 5000);
@@ -154,7 +155,7 @@ function start(user) {
   // Язык писем медцентру: какой выбрал владелец (или кто вошёл с общим паролем).
   if (!me.member || me.member.role === 'owner') post('/app/me/lang', { lang: LANG }).catch(() => {});
   shell(); go('home'); poll();
-  clearInterval(timer); timer = setInterval(() => { if (online && ++beat % 4) return; poll().catch(() => {}); }, 5000);
+  clearInterval(timer); timer = setInterval(() => { asks(); if (online && ++beat % 4) return; poll().catch(() => {}); }, 5000);
   if (can('chats')) window.HKE2EE?.init().then(() => { if (me === user && !locked && !$('#dlg').open) lostBackup(); });
 }
 function stop() {

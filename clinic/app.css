@@ -66,7 +66,8 @@ nav button span,.foot button span{overflow:hidden;text-overflow:ellipsis;white-s
 :lang(hy) nav button span,:lang(hy) .foot button span{white-space:normal;font-size:13.5px;line-height:1.15;text-align:left}:lang(hy) .top>h2{font-size:15.5px}
 @media (min-width:761px){:lang(hy) .shell:not(.slim){grid-template-columns:252px minmax(0,1fr)}}
 .foot{padding-top:8px;margin-top:8px;border-top:1px solid var(--line)}
-.work{display:grid;grid-template-rows:auto minmax(0,1fr);min-width:0;height:100%}
+.ask-key{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;padding:12px 20px;border-bottom:1px solid var(--line)}.ask-key span{flex:1 1 320px}.ask-key .num{white-space:nowrap;font-variant-numeric:tabular-nums}
+.work{display:grid;grid-template-rows:auto auto minmax(0,1fr);min-width:0;height:100%}
 main{overflow-y:auto;min-width:0}
 
 /* Боковое меню, свёрнутое до значков */

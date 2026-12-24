@@ -1,23 +1,44 @@
 // Ключ переписки: открыть её на этом компьютере, код восстановления, подключение других устройств. Само шифрование в e2ee.js (общий с приложением).
 import { $, dialog, draw, errText, get, html, run, toast, when } from './core.mjs';
+import { confirmIdentity } from './access.mjs';
 import { tr } from './i18n.mjs';
 
 export const E2 = window.HKE2EE;
 
+/** Запросы других компьютеров открыть переписку: полоса вверху любого раздела. Не окно, чтобы Enter при наборе текста случайно не отдал ключ. */
+let asked = new Set();
+export async function showAsks(el, alive) {
+  const list = E2?.state() === 'ready' ? await E2.pendingLinks().catch(() => null) : [];
+  if (!list || !alive() || !el.isConnected || el.querySelector('[disabled]')) return;   // во время ответа полосу не перерисовываем
+  const who = (l) => l.device || tr('Новое устройство');
+  const key = list.map((l) => l.id).join();
+  for (const l of list) if (!asked.has(l.id)) { asked.add(l.id); window.hkDesktop?.notify(tr('Запрос на открытие переписки'), who(l), 'chats'); }
+  if (el.dataset.ids === key) return;
+  el.dataset.ids = key;
+  draw(el, html`${list.map((l, i) => html`<div class="ask-key"><span><b>${who(l)}</b> просит открыть переписку медцентра. Откройте, только если там такой же код:</span><b class="num">${l.code}</b><button class="btn small" data-no="${i}">Отклонить</button><button class="btn small primary" data-yes="${i}">Открыть</button></div>`)}`);
+  el.onclick = (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const yes = 'yes' in b.dataset, l = list[yes ? b.dataset.yes : b.dataset.no];
+    run(b, async () => { if (yes) { await E2.approveLink(l); toast(tr('Переписка открыта на новом устройстве')); } else await E2.declineLink(l); }).then(() => showAsks(el, alive));
+  };
+}
+
 /** Состояние ключа: ready, restore, unsupported, error, off. */
 export const ready = () => (E2 ? E2.init() : Promise.resolve('unsupported'));
 
-export function restoreDialog(done) {
+/** owner: вошёл владелец медцентра, ему доступен новый ключ. */
+export function restoreDialog(done, owner = false) {
   const k = E2.server() || {};
   let link = null;
   const ok = (close) => { link = null; close(); toast(tr('Переписка открыта на этом компьютере')); done?.(); };
-  const ask = html`<button type="button" class="btn ${k.hasBackup ? '' : 'primary'}" data-k="link">Запросить с телефона</button>`;
+  const ask = html`<button type="button" class="btn ${k.hasBackup ? '' : 'primary'}" data-k="link">Запросить с другого компьютера</button>`;
   dialog(tr('Открыть переписку'), html`<p class="muted">Переписка зашифрована ключом, который хранится только на ваших устройствах.</p>
-    <h3>С телефона</h3><p class="muted">Откройте HealKap на телефоне, где переписка уже видна, и подтвердите вход.</p><div id="lk">${ask}</div>
+    <h3>С другого компьютера</h3><p class="muted">Откройте кабинет на компьютере медцентра, где переписка уже видна. Там вверху появится запрос с кодом.</p><div id="lk">${ask}</div>
     ${k.hasBackup && html`<h3>Код восстановления</h3><label>Код<input name="code" autocomplete="off" spellcheck="false" placeholder="XXXX XXXX XXXX XXXX XXXX XXXX"></label><p class="error" role="alert"></p><button type="button" class="btn primary" data-k="code">Открыть переписку</button>`}
-    <p class="muted small">Если нет ни телефона, ни кода, новый ключ создаётся в приложении на телефоне.</p>`, {
+    <p class="muted small">Если нет ни такого компьютера, ни кода восстановления, прежнюю переписку открыть нельзя.</p>${owner ? html`<button type="button" class="link" data-k="reset">Создать новый ключ</button>` : html`<p class="muted small">Начать новую может владелец медцентра.</p>`}`, {
     onClose: () => link?.cancel(),
     onClick: (b, close, d) => run(b, async () => {
+      if (b.dataset.k === 'reset') return resetDialog(done);
       if (b.dataset.k === 'code') {
         try { await E2.restoreWithCode($('[name=code]', d).value); ok(close); }
         catch (e) { $('.error', d).textContent = e.code === 'bad_code' ? tr('Код не подходит. Проверьте его') : e.code === 'key_changed' ? tr('Этот код от прежнего ключа') : errText(e); }
@@ -25,16 +46,30 @@ export function restoreDialog(done) {
       if (b.dataset.k === 'link') {
         const L = link = await E2.requestLink(), box = $('#lk', d);
         if (!d.open || !box) return L.cancel();
-        draw(box, html`<p>На телефоне появится вопрос. Проверьте, что там такой же код:</p><div class="code">${L.code}</div><p class="muted">Ждём подтверждения…</p>`);
+        draw(box, html`<p>На другом компьютере вверху появится запрос. Проверьте, что там такой же код, и нажмите «Открыть»:</p><div class="code">${L.code}</div><p class="muted">Ждём подтверждения…</p>`);
         L.done.then(() => { if (link === L) ok(close); }).catch((e) => { if (link !== L) return; link = null; draw(box, html`<p class="error">${errText(e)}</p>${ask}`); });
       }
     }),
   });
 }
 
+/** Крайний случай: ни открытого компьютера, ни кода восстановления. Право и подтверждение по Passkey проверяет сервер. */
+function resetDialog(done) {
+  dialog(tr('Новый ключ переписки'), html`<p class="error">Прежняя переписка больше не откроется ни на одном компьютере медцентра. Вернуть её будет нельзя.</p>
+    <p>Создавайте новый ключ, только если нет ни компьютера, где переписка видна, ни кода восстановления.</p><p class="muted">Остальные компьютеры отключатся от переписки, их нужно будет подключить заново. Пациенты и врачи увидят, что ключ сменился, и подтвердят его сами.</p>
+    <label class="check"><input type="checkbox" name="sure"><span>Понимаю, прежняя переписка пропадёт</span></label><div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn danger" data-k="new">Создать новый ключ</button></div>`, {
+    onClick: (b, close, d) => run(b, async () => {
+      if (!$('[name=sure]', d).checked) return toast(tr('Сначала поставьте галочку'));
+      try { await E2.resetKey(); }
+      catch (e) { if (e.code !== 'stepup_required') throw e; await confirmIdentity(); await E2.resetKey(); }
+      close(); toast(tr('Новый ключ создан')); done?.(); backupDialog(done);
+    }),
+  });
+}
+
 export function backupDialog(done) {
   const has = E2.server()?.hasBackup;
-  dialog(tr('Код восстановления'), html`<p>С этим кодом переписка откроется на новом телефоне или компьютере, даже если старых устройств уже нет.</p>${has && html`<p class="muted">Код уже создан. После создания нового прежний перестанет действовать.</p>`}<div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn primary" data-k="make">Создать код</button></div>`, {
+  dialog(tr('Код восстановления'), html`<p>С этим кодом переписка откроется на новом компьютере, даже если старых уже нет.</p>${has && html`<p class="muted">Код уже создан. После создания нового прежний перестанет действовать.</p>`}<div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn primary" data-k="make">Создать код</button></div>`, {
     onClick: (b, close, d) => run(b, async () => {
       if (b.dataset.k === 'copy') { await navigator.clipboard.writeText($('.code', d).textContent); return toast(tr('Код скопирован')); }
       const code = await E2.makeBackup();
