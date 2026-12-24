@@ -17,9 +17,9 @@ const device = (ua = '') => {
   return br ? `${os}, ${br}` : os;
 };
 
-// Рабочее место сотрудников действует: на нём есть хотя бы один неуволенный сотрудник с неудалённым устройством.
+// Рабочее место сотрудников действует: на нём есть хотя бы один сотрудник с действующим доступом, неудалённым устройством и правом на переписку.
 const PLACE_LIVE = `EXISTS (SELECT 1 FROM clinic_devices cd JOIN clinic_members cm ON cm.id = cd.member_id
-  WHERE cd.clinic_id = d.user_id AND 'c:' || cd.token_hash = d.place AND cd.status <> 'removed' AND cm.status <> 'dismissed')`;
+  WHERE cd.clinic_id = d.user_id AND 'c:' || cd.token_hash = d.place AND cd.status <> 'removed' AND cm.status = 'active' AND (cm.access_until IS NULL OR cm.access_until > now()) AND (cm.role = 'owner' OR 'chats' = ANY(cm.permissions)))`;
 // Кому при смене ключа медцентра можно передать новый: действующим рабочим местам и приложению, пока разрешён общий вход.
 const KEEP = `CASE WHEN d.place = 'app' THEN EXISTS (SELECT 1 FROM clinics c WHERE c.user_id = d.user_id AND c.shared_login) ELSE coalesce(d.place IS NOT NULL AND ${PLACE_LIVE}, false) END`;
 
@@ -34,10 +34,18 @@ function signedByOld(uid, old, b) {
   } catch { return false; }
 }
 
-/** Ключ переписки медцентра пора сменить: его знает рабочее место сотрудника, который больше не работает, или удалённое устройство.
+// Срок доступа истекает сам, без чьего-либо действия: место, где после этого никто не работает, находим, когда владелец открывает кабинет.
+const EXPIRED = `EXISTS (SELECT 1 FROM e2ee_devices d JOIN clinic_devices x ON x.clinic_id = d.user_id AND d.place = 'c:' || x.token_hash JOIN clinic_members m ON m.id = x.member_id
+  WHERE d.user_id = $1 AND m.status = 'active' AND m.access_until <= now() AND NOT ${PLACE_LIVE})`;
+/** Пароль медцентра с общим входом сменили: тот, кто знал прежний, мог открыть переписку на своём телефоне. */
+export const passwordChanged = async (q, uid) => { if ((await q.query('SELECT 1 FROM clinics WHERE user_id = $1 AND shared_login', [uid])).rowCount) await rotateDue(q, uid, { app: true }); };
+// Владелец может войти в кабинет по своему Passkey. Если он его потерял, HealKap сбрасывает вход, и до нового подключения условие не действует.
+const OWNER_IN = `EXISTS (SELECT 1 FROM clinic_members m JOIN clinic_credentials k ON k.member_id = m.id AND k.revoked_at IS NULL WHERE m.clinic_id = c.user_id AND m.role = 'owner' AND m.status = 'active')`;
+
+/** Ключ переписки медцентра пора сменить: его знает рабочее место сотрудника, который больше не работает, приостановлен или потерял право на переписку, или удалённое устройство.
  *  Второе условие для мест, которые не открывались после обновления: где они, сервер ещё не знает, поэтому считаем, что ключ там есть.
  *  Отключённое от переписки место тоже считается: ключ на нём остался. При смене ключа place стирается, и второй раз повода нет.
- *  who: { member } или { device } (id из clinic_devices), { app: true }: выключен общий вход. Меняет ключ рабочее место владельца, сервер этого не может. */
+ *  who: { member } или { device } (id из clinic_devices), { app: true }: общий вход выключен или у него новый пароль. Меняет ключ рабочее место владельца, сервер этого не может. */
 export async function rotateDue(q, clinicId, { member = null, device = null, app = false }) {
   await q.query(`UPDATE e2ee_keys SET rotate_at = now() WHERE user_id = $1 AND (
       EXISTS (SELECT 1 FROM e2ee_devices d JOIN clinic_devices cd ON d.place = 'c:' || cd.token_hash WHERE d.user_id = $1 AND cd.clinic_id = $1 AND (cd.member_id = $2 OR cd.id = $3))
@@ -61,7 +69,8 @@ export default async function (app) {
   app.get('/app/e2ee/me', { preHandler: auth() }, async (req) => {
     const r = (await db.query('SELECT * FROM e2ee_keys WHERE user_id = $1', [req.auth.user.id])).rows[0];
     // Сменить ключ медцентра может владелец (или приложение с общим входом), остальные рабочие места его только получают.
-    return { userId: req.auth.user.id, key: keyOut(r), ...(r?.rotate_at && mayRotate(req) ? { rotate: true } : {}) };
+    const c = !req.auth.member && req.auth.user.role === 'clinic' && (await db.query(`SELECT c.shared_login AS shared, ${OWNER_IN} AS owner FROM clinics c WHERE c.user_id = $1`, [req.auth.user.id])).rows[0];
+    return { userId: req.auth.user.id, key: r && c ? { ...keyOut(r), byPassword: c.shared, ownerResets: c.owner } : keyOut(r), ...(r && mayRotate(req) && (r.rotate_at || (await db.query(`SELECT ${EXPIRED} AS due`, [req.auth.user.id])).rows[0].due) ? { rotate: true } : {}) };
   });
 
   // Опубликовать ключ: первый раз или новый ключ (тогда старые сообщения на устройствах без старого ключа не откроются).
@@ -80,6 +89,8 @@ export default async function (app) {
       if (ex && !b.replace) throw new HttpError(409, 'key_exists');
       // Кабинет медцентра: прежняя переписка закроется на всех рабочих местах. Это делает только владелец (clinicGuard), подтвердив личность.
       if (ex && req.auth.member) { req.clinicAction = null; needStepup(req); req.clinicAction = 'e2ee.reset'; }
+      // Общий вход медцентра: одного пароля мало, чтобы закрыть всем прежнюю переписку. Новый ключ создаёт владелец в кабинете.
+      if (ex && !req.auth.member && (await q.query(`SELECT 1 FROM clinics c WHERE c.user_id = $1 AND ${OWNER_IN}`, [me])).rowCount) throw new HttpError(403, 'owner_resets');
       await q.query(`INSERT INTO e2ee_keys(user_id, enc_pub, sig_pub) VALUES($1,$2,$3)
         ON CONFLICT (user_id) DO UPDATE SET enc_pub = EXCLUDED.enc_pub, sig_pub = EXCLUDED.sig_pub, backup = NULL, rotate_at = NULL, updated_at = now()`, [me, b.encPub, b.sigPub]);
       // Новый ключ аккаунта: устройства, подписанные прежним, отключаются, резервная копия истории (прежним ключом истории) стирается.

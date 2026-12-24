@@ -25,7 +25,7 @@ function fakeIDB() {
 }
 const newDisk = () => ({ ls: new Map(), idb: fakeIDB() });
 /** Приложение на телефоне disk под ником nick; who: чей сеанс. */
-async function open(who, nick, disk, expected = 'ready') {
+async function open(who, nick, disk, expected = 'ready', cut = null) {
   const window = { crypto: webcrypto, indexedDB: disk.idb.indexedDB }, puts = [];
   disk.ls.set('hk_session', JSON.stringify('@' + nick));
   vm.runInNewContext(SRC, {
@@ -33,11 +33,14 @@ async function open(who, nick, disk, expected = 'ready') {
     localStorage: { getItem: (k) => disk.ls.get(k) ?? null, setItem: (k, v) => { disk.ls.set(k, String(v)); }, removeItem: (k) => { disk.ls.delete(k); } },
     fetch: async (url, o) => {
       if (o.method === 'PUT' && url.endsWith('/e2ee/key')) puts.push(url);
+      if (cut === 'before' && puts.length) return new Promise(() => {});
       const r = await U[who].c.req(o.method || 'GET', url, o.body === undefined ? undefined : JSON.parse(o.body));
+      if (cut === 'after' && puts.length) return new Promise(() => {});   // сервер принял, страница закрылась
       return { ok: r.status < 400, status: r.status, json: async () => r.json };
     },
     TextEncoder, TextDecoder, btoa, atob, structuredClone, setTimeout: (f, ms) => setTimeout(f, ms).unref(), clearTimeout, Blob, URL, console, Uint8Array, ArrayBuffer,
   });
+  if (cut && expected === 'cut') { window.HKE2EE.init(); while (!puts.length) await new Promise((r) => setTimeout(r, 5)); return new Promise((r) => setTimeout(r, 100)); }
   const E = window.HKE2EE; assert.equal(await E.init(), expected);
   return Object.assign(E, { disk, puts });
 }
@@ -166,4 +169,21 @@ test('медцентр: смена логина и смена ключа, пок
   assert.equal(await old.rotateIfDue(), 'done');
   await rename('D', 'liniya_new');
   const pc = await open('D', 'liniya_new', side); assert.equal(pc.puts.length, 0); assert.equal(pc.state(), 'ready');
+});
+
+test('страницу закрыли сразу после создания ключа: ключ не теряется, до ответа сервера и после', async () => {
+  for (const [n, cut] of [['F', 'before'], ['G', 'after']]) {
+    const c = new Client(app); assert.equal((await c.post('/api/app/auth/sms/verify', { phone: n === 'F' ? '+37499700005' : '+37499700006', code: '123456' })).status, 200);
+    U[n] = { c, id: (await c.get('/api/app/me')).json.id };
+    const disk = newDisk(); await open(n, 'nick_' + n, disk, 'cut', cut);
+    const sent = (await db.query('SELECT enc_pub FROM e2ee_keys WHERE user_id = $1', [U[n].id])).rows[0]?.enc_pub;
+    assert.equal(!!sent, cut === 'after');
+    const e = await open(n, 'nick_' + n, disk); if (sent) assert.equal(await key(n), sent);
+    // То же, когда человек сам создаёт новый ключ, а страница закрылась до записи.
+    const st = disk.idb.stores.keys.m, box = '#' + U[n].id, old = structuredClone(st.get(box)), was = await key(n);
+    await e.resetKey(); const now = st.get(box); assert.notEqual(await key(n), was);
+    st.set(box, { ...old, next: now.cur });
+    const again = await open(n, 'nick_' + n, disk); assert.equal(again.puts.length, 0);
+    assert.equal(st.get(box).cur.encPub, await key(n)); assert.ok(st.get(box).olds.some((k) => k.encPub === was)); assert.equal(st.get(box).next, undefined);
+  }
 });
