@@ -475,7 +475,9 @@
       c = make ? await navigator.credentials.create({ publicKey: { ...pk, challenge: unu64(pk.challenge), user: { ...pk.user, id: unu64(pk.user.id) }, excludeCredentials: ids(pk.excludeCredentials) } })
         : await navigator.credentials.get({ publicKey: { ...pk, challenge: unu64(pk.challenge), allowCredentials: ids(pk.allowCredentials) } });
     } catch (e) { return { status: 0, json: {}, cancel: true, have: e && e.name === 'InvalidStateError' }; }
-    return api('POST', sendUrl, { challengeId: o.json.challengeId, response: credJSON(c) });
+    const r = await api('POST', sendUrl, { challengeId: o.json.challengeId, response: credJSON(c) });
+    if (make && (r.status === 200 || r.status === 201) && c.authenticatorAttachment === 'platform') LS.set('hk_dev_key', u64(c.rawId));   // этим же ключом потом открываем экран по Face ID
+    return r;
   }
   window.hkKeys = { ok: KEYS_OK, add: () => keyDance('/app/me/passkeys/options', '/app/me/passkeys', true),
     list: () => api('GET', '/app/me/passkeys'), ways: () => api('GET', '/app/me/confirm'), drop: id => fresh(() => api('DELETE', '/app/me/passkeys/' + encodeURIComponent(id))) };
@@ -837,6 +839,9 @@
   FID.disable = () => { try { localStorage.removeItem('hk_fid'); } catch (_) {} syncFace(); };
   FID.enable = async () => {
     const ph = LS.get('hk_session'); if (!FID.supported || !ph) return false;
+    // Ключ входа уже создан на этом телефоне: второй не заводим, только проверяем человека.
+    const dk = LS.get('hk_dev_key');
+    if (dk) { LS.set('hk_fid', { phone: ph, id: b64(unu64(dk)) }); if (await FID.verify()) { syncFace(); return true; } FID.disable(); return false; }
     try {
       const ok = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); if (!ok) { FID.supported = false; return false; }
       const c = await navigator.credentials.create({ publicKey: { challenge: rnd(32), rp: { name: 'HealKap', id: location.hostname }, user: { id: new TextEncoder().encode(ph), name: String(ph).startsWith('@') ? String(ph).slice(1) : '+374' + ph, displayName: 'HealKap' }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' }, timeout: 60000 } });
@@ -867,7 +872,12 @@
       <button type="button" class="lk-key glass" data-k="0">0</button>
       <button type="button" class="lk-key lk-del" id="lkDel" aria-label="Удалить"><svg viewBox="0 0 24 24"><path d="M9 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-6-6 6-6zM12 10l4 4M16 10l-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </div>
+    <div class="lk-offer" id="lkOffer" hidden>
+      <button class="au-cta" id="lkFaceOn" type="button">Включить Face ID</button>
+      <button class="au-link" id="lkFaceLater" type="button">Позже</button>
+    </div>
     <button class="au-link" id="lkForgot" type="button">Забыли код?</button>
+    <button class="au-link" id="lkOut" type="button" hidden>Выйти из аккаунта</button>
     <button class="au-link" id="lkCancel" type="button" hidden>Отмена</button>
   </div>`;
   document.getElementById('phone').appendChild(lk);
@@ -879,16 +889,26 @@
   LOCK.on = () => !!(LS.get('hk_session') && (LOCK.has() || FID.enabled()));
   const dots = () => lk.querySelectorAll('#lkDots i').forEach((d, i) => d.classList.toggle('on', i < LOCK.val.length));
   const setTxt = (t, sub) => { $('lkTitle').textContent = t; $('lkSub').textContent = sub || ''; $('lkErr').textContent = ''; };
-  LOCK.hide = () => { lk.classList.remove('open'); setTimeout(() => { lk.hidden = true; }, 300); };
-  LOCK.show = (mode, done) => {
-    LOCK.mode = mode; LOCK.val = ''; LOCK.first = ''; LOCK.done = done || null; dots();
-    const unl = mode === 'unlock', ask = mode === 'confirm';
-    setTxt(unl || ask ? 'Введите код пароль' : 'Придумайте код пароль', unl || ask ? '' : '6 цифр. Он будет запрашиваться при запуске и после 5 минут без действий.');
-    $('lkForgot').hidden = !unl; $('lkCancel').hidden = unl;
+  let hideT = 0;
+  LOCK.hide = () => { lk.classList.remove('open'); clearTimeout(hideT); hideT = setTimeout(() => { lk.hidden = true; }, 300); };
+  // Слишком простые: одинаковые цифры, подряд вверх или вниз (123456, 987654, 890123), повтор двух или трёх (121212, 123123).
+  const weak = v => /^(\d{1,3})\1+$/.test(v) || [1, 9].some(s => [...v].every((c, i) => !i || (+v[i - 1] + s) % 10 === +c));
+  // kind: must (новый человек, без кода дальше не пройти), change (смена, прежний код уже введён), old (просим прежний код перед сменой).
+  LOCK.show = (mode, done, kind = '') => {
+    clearTimeout(hideT);
+    LOCK.mode = mode; LOCK.kind = kind; LOCK.val = ''; LOCK.first = ''; LOCK.done = done || null; dots();
+    const unl = mode === 'unlock', ask = mode === 'confirm', face = mode === 'face', must = kind === 'must';
+    if (face) setTxt('Открывать по Face ID?', 'Приложение узнает вас по лицу или отпечатку. Код пароль понадобится, если это не сработает.');
+    else if (unl || ask) setTxt(kind === 'old' ? 'Введите нынешний код пароль' : 'Введите код пароль');
+    else first();
+    $('lkForgot').hidden = !(unl || ask); $('lkCancel').hidden = unl || face || must; $('lkOut').hidden = !must || face;
+    $('lkPad').hidden = $('lkDots').hidden = face; $('lkOffer').hidden = !face;
     $('lkFace').style.visibility = unl && FID.enabled() ? 'visible' : 'hidden';
     lk.hidden = false; requestAnimationFrame(() => lk.classList.add('open'));
     if (unl && FID.enabled() && FID.supported) setTimeout(tryFace, 450);
   };
+  const first = () => setTxt(LOCK.kind === 'change' ? 'Придумайте новый код пароль' : 'Создайте код пароль',
+    LOCK.kind ? '6 цифр. Он будет запрашиваться при запуске и после 5 минут без действий.' : '6 цифр при запуске и после 5 минут без действий. Выключить потом нельзя, только сменить.');
   async function tryFace() { if (lk.hidden || LOCK.mode !== 'unlock') return; const a = await FID.verify(); if (a) LOCK.hide(); }
   const bad = async t => { $('lkErr').textContent = t; const d = $('lkDots'); d.classList.remove('shake'); void d.offsetWidth; d.classList.add('shake'); LOCK.val = ''; dots(); };
   async function submit() {
@@ -900,19 +920,28 @@
       if (++LOCK.tries >= 5) { LOCK.tries = 0; LOCK.until = Date.now() + 30000; saveTry(); return bad('Слишком много попыток. Подождите 30 с'); }
       saveTry(); return bad('Неверный код пароль');
     }
+    if (LOCK.mode === 'set1' && weak(v)) return bad('Слишком простой код. Придумайте другой');
     if (LOCK.mode === 'set1') { LOCK.first = v; LOCK.val = ''; LOCK.mode = 'set2'; dots(); setTxt('Повторите код пароль', ''); return; }
     if (LOCK.mode === 'set2') {
-      if (v !== LOCK.first) { LOCK.mode = 'set1'; LOCK.first = ''; setTxt('Придумайте код пароль', ''); return bad('Коды не совпали. Попробуйте ещё раз'); }
+      if (v !== LOCK.first) { LOCK.mode = 'set1'; LOCK.first = ''; first(); return bad('Коды не совпали. Попробуйте ещё раз'); }
       const salt = b64(rnd(12)); LS.set('hk_lock', { salt, hash: await sha(salt + v) });
-      const d = LOCK.done; LOCK.hide(); d && d();
+      const d = LOCK.done, can = !FID.enabled() && FID.supported && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(() => false);
+      if (can) return LOCK.show('face', d);
+      LOCK.hide(); d && d();
     }
   }
-  lk.addEventListener('click', e => {
+  lk.addEventListener('click', async e => {
     const k = e.target.closest('[data-k]');
     if (k && LOCK.val.length < 6) { LOCK.val += k.dataset.k; dots(); if (LOCK.val.length === 6) setTimeout(submit, 120); return; }
     if (e.target.closest('#lkDel')) { LOCK.val = LOCK.val.slice(0, -1); dots(); }
     if (e.target.closest('#lkFace') && LOCK.mode === 'unlock') tryFace();
-    if (e.target.closest('#lkForgot') && confirm((window.HK_T || String)('Выйти из аккаунта? Войти можно будет заново по логину и паролю.'))) window.hkLogout();
+    if (e.target.closest('#lkForgot') && confirm((window.HK_T || String)('Выйти из аккаунта? После входа понадобится создать новый код пароль.'))) window.hkLogout();
+    if (e.target.closest('#lkOut')) window.hkLogout();
+    const on = e.target.closest('#lkFaceOn');
+    if (on || e.target.closest('#lkFaceLater')) {
+      const d = LOCK.done; if (on) { on.disabled = true; const ok = await FID.enable(); on.disabled = false; if (!ok) { $('lkErr').textContent = 'Не удалось подтвердить Face ID'; return; } }
+      LOCK.hide(); d && d();
+    }
     if (e.target.closest('#lkCancel')) { LOCK.hide(); LOCK.done = null; window.dispatchEvent(new Event('hk-lock-cancel')); }
   });
   lk.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
@@ -933,7 +962,15 @@
     if (b) b.click();
     if (b || (!lk.contains(e.target) && !/^F\d/.test(e.key))) { e.preventDefault(); e.stopPropagation(); }
   }, true);
-  window.hkLock = { has: LOCK.has, set: done => LOCK.show('set1', done), remove: done => LOCK.show('confirm', () => { try { localStorage.removeItem('hk_lock'); } catch (_) {} FID.disable(); done && done(); }) };
+  window.hkLock = { has: LOCK.has, set: done => LOCK.show('set1', done), change: done => LOCK.show('confirm', () => LOCK.show('set1', done, 'change'), 'old') };
+  /* Код пароль обязателен тем, кто зарегистрировался по коду из письма (у аккаунта нет пароля, np): его просим сразу
+     после входа на каждом новом телефоне и при каждом запуске, пока код не создан. У остальных это по желанию. */
+  async function knowNp(a) {
+    if (LOCK.has() || typeof a.np === 'boolean' || !a.server) return;
+    const r = await Promise.race([window.hkKeys.ways(), new Promise(ok => setTimeout(ok, 4000, { status: 0 }))]);
+    if (r.status === 200 && r.json.ways) { a.np = !r.json.ways.password; const all = LS.get('hk_accts', {}); if (all[a.phone]) { all[a.phone].np = a.np; LS.set('hk_accts', all); } }
+  }
+  const mustLock = a => { if (!a.np || LOCK.has()) return false; LOCK.show('set1', () => toast('Код пароль создан'), 'must'); return true; };
 
   /* ---------- конец сеанса ----------
      Чаты, записи, черновики и документы прошлого аккаунта лежат в памяти страницы, поэтому любой конец сеанса
@@ -963,7 +1000,7 @@
     if (leaving) return; cover();
     const s = LS.get('hk_session'), mine = [s, '#' + (window.HK_UID || uidOf(s))];   // фото лежат под номером аккаунта, прежние под ником
     if (s) { const all = LS.get('hk_accts', {}); delete all[s]; LS.set('hk_accts', all); }
-    try { ['hk_session', 'hk_fid', 'hk_lock', 'hk_lock_try', 'hk_lang_sent'].forEach(k => localStorage.removeItem(k)); if (note) sessionStorage.setItem('hk_bye', note); } catch (_) {}
+    try { ['hk_session', 'hk_fid', 'hk_lock', 'hk_lock_try', 'hk_dev_key', 'hk_lang_sent'].forEach(k => localStorage.removeItem(k)); if (note) sessionStorage.setItem('hk_bye', note); } catch (_) {}
     await Promise.race([Promise.allSettled([...jobs, window.hkPushGone && window.hkPushGone(), clearShown(), s && clearGallery(mine)]), new Promise(r => setTimeout(r, 1500))]);
     restart();
   }
@@ -992,8 +1029,9 @@
   try { const n = sessionStorage.getItem('hk_bye'); if (n) { sessionStorage.removeItem('hk_bye'); setTimeout(() => toast(n), 400); } } catch (_) {}
 
   /* ---------- вход / выход ---------- */
-  function login(a, fresh) {
-    LS.set('hk_session', a.phone); if (own || (window.HK_AUTO_EN && !localStorage.getItem('hk_lang'))) { cover(); location.reload(); return; } own = a.phone; if (roleAt()) here('/'); applyAcct(a);
+  async function login(a, fresh) {
+    await knowNp(a);
+    LS.set('hk_session', a.phone); if (own || (window.HK_AUTO_EN && !localStorage.getItem('hk_lang'))) { cover(); location.reload(); return; } own = a.phone; if (roleAt()) here('/'); applyAcct(a); mustLock(a);
     layer.classList.remove('open'); setTimeout(() => { layer.hidden = true; }, 350);
     if (window.show) show('feed');
     if (window.loadHK) window.loadHK(); // сообщения и посты от HealKap для этого аккаунта
@@ -1029,7 +1067,7 @@
     setTimeout(() => { layer.hidden = false; go('reset'); requestAnimationFrame(() => layer.classList.add('open')); }, 0);
   }
   const sess = LS.get('hk_session'), a0 = sess && accts()[sess];
-  if (a0) { if (roleAt()) here('/'); applyAcct(a0); if (LOCK.on()) LOCK.show('unlock'); } else { LS.set('hk_session', null); open(); }
+  if (a0) { if (roleAt()) here('/'); applyAcct(a0); if (LOCK.on()) LOCK.show('unlock'); else if (!mustLock(a0)) knowNp(a0).then(() => { if (LS.get('hk_session') === sess) mustLock(a0); }); } else { LS.set('hk_session', null); open(); }
   // Аккаунт с сервера: проверяем сеанс. Сеанс закрыт (выход на другом устройстве, блокировка) — на экран входа;
   // нет связи — работаем с сохранённой копией. Заодно обновляем профиль данными сервера.
   if (a0 && a0.server) api('GET', '/app/me').then((r) => {

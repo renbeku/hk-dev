@@ -672,7 +672,8 @@
     <div class="st-list">
       <div class="st-row" id="tfaRow"><div><b>Двухфакторная защита</b><small>${tfaSmall()}</small></div>${swHTML('twofa', !!(TFA && TFA.enabled))}</div>
       <button class="st-row st-rowbtn" id="tfaMore" data-tfa="regen" ${tfaLow() ? '' : 'hidden'}><div><b>${tfaLowT()}</b><small>Создать новые</small></div></button>
-      <div class="st-row"><div><b>Код пароль</b><small>6 цифр при запуске и после 5 минут без действий</small></div>${swHTML('pass', !!(window.hkLock && hkLock.has()))}</div>
+      ${window.hkLock && hkLock.has() ? '<button class="st-row st-rowbtn" data-pass="1"><div><b>Сменить код пароль</b><small>6 цифр при запуске и после 5 минут без действий</small></div></button>'
+        : '<button class="st-row st-rowbtn" data-pass="1"><div><b>Создать код пароль</b><small>6 цифр при запуске и после 5 минут без действий. Выключить потом нельзя, только сменить.</small></div></button>'}
       <div class="st-row"><div><b>Вход по Face ID</b><small>Разблокировка при запуске</small></div>${swHTML('bio', !!(window.hkFace && hkFace.enabled()))}</div>
     </div>
     <div id="keyBox" ${KEYL ? '' : 'hidden'}>${keysHTML()}</div>
@@ -730,14 +731,14 @@
     if (fc && mode === 'filter') { activeCat = fc.dataset.fcat; renderMarket(); body.innerHTML = filtHTML(); return; }
     if (e.target.closest('[data-fshow]') && mode === 'filter') { close(); return; }
     const sw = e.target.closest('[data-sw]');
-    if (sw && mode === 'security' && sw.dataset.sw === 'pass') {
+    if (mode === 'security' && e.target.closest('[data-pass]')) {
       const L = window.hkLock; if (!L) return; const was = L.has();
-      close(); setTimeout(() => (was ? L.remove(() => toast('Код пароль выключен')) : L.set(() => toast('Код пароль включён'))), 320);
+      close(); setTimeout(() => (was ? L.change(() => toast('Код пароль изменён')) : L.set(() => toast('Код пароль создан'))), 320);
       return;
     }
     if (sw && mode === 'security' && sw.dataset.sw === 'bio') {
       const F = window.hkFace; if (!F) return;
-      if (!F.enabled() && !(window.hkLock && hkLock.has())) { toast('Сначала включите код пароль'); return; }
+      if (!F.enabled() && !(window.hkLock && hkLock.has())) { toast('Сначала создайте код пароль'); return; }
       if (F.enabled()) { F.disable(); sw.classList.remove('on'); toast('Вход по Face ID выключен'); return; }
       F.enable().then(ok => { sw.classList.toggle('on', ok); toast(ok ? 'Вход по Face ID включён' : F.supported ? 'Не удалось подтвердить Face ID' : 'Face ID недоступен на этом устройстве'); });
       return;
