@@ -373,20 +373,15 @@ html.kbopen,body{overscroll-behavior:none}
 /* без подписки — без ободка */
 .s-ava:not(:has(>[data-plan])),.chat-ava:not(:has(>[data-plan])){background:none;padding:0}
 .avatar-xl{width:150PX!important;height:150PX!important;padding:0;background:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;border-radius:50%;box-shadow:0 10PX 36PX rgba(0,0,0,.4)}
-.avatar-xl:has(>[data-plan="premium"]){box-shadow:0 0 26PX rgba(255,196,70,.4),0 10PX 36PX rgba(0,0,0,.4)}
 .avatar-xl>*{width:100%;height:100%;border-radius:50%;box-shadow:none!important}
 .s-ava:has(>[data-plan]),.chat-ava:has(>[data-plan]){background:none;padding:0}
 .chat-ava:has(>[data-plan])>*,.s-ava:has(>[data-plan])>*{border-radius:50%}
 /* ободок золотой у всех с подпиской; уровень подписки показывает цвет галочки */
-:is(.s-ava,.chat-ava,.ava,.doc-ava,.ci-ava,.avatar-xl):has(>[data-plan="standard"]),:is(.s-ava,.chat-ava,.ava,.doc-ava,.ci-ava,.avatar-xl):has(>[data-plan="pro"]),:is(.s-ava,.chat-ava,.ava,.doc-ava,.ci-ava,.avatar-xl):has(>[data-plan="premium"]){--rg:conic-gradient(from 210deg,#ffeaa6,#e3a21f,#fff3c6,#b5731a,#ffeaa6);box-shadow:none}
+:is(.s-ava,.chat-ava,.ava,.doc-ava,.ci-ava,.avatar-xl):has(>[data-plan="standard"]),:is(.s-ava,.chat-ava,.ava,.doc-ava,.ci-ava,.avatar-xl):has(>[data-plan="pro"]){--rg:conic-gradient(from 210deg,#ffeaa6,#e3a21f,#fff3c6,#b5731a,#ffeaa6);box-shadow:none}
 .avatar-xl:has(>[data-plan]){box-shadow:0 10PX 36PX rgba(0,0,0,.4)}
 :is(.s-ava,.chat-ava,.ava,.doc-ava,.ci-ava,.avatar-xl):has(>[data-plan="free"]){--rg:conic-gradient(from 210deg,#ffeaa6,#e3a21f,#fff3c6,#b5731a,#ffeaa6)}
 .avatar-xl:has(>[data-plan="free"]){box-shadow:0 10PX 36PX rgba(0,0,0,.4)!important}
 .s-ava:has(>[data-plan="free"]),.chat-ava:has(>[data-plan="free"]){background:none!important;padding:0!important}
-.profile-nick .plan-free{background:linear-gradient(135deg,#f2b681,#8d4b22);color:#fff}
-.profile-nick .plan-standard{background:linear-gradient(135deg,#f4f6fa,#8e97a6);color:#1b1f27}
-.profile-nick .plan-pro{background:linear-gradient(135deg,#f5c04a,#e0892f);color:#2a1a0e}
-.profile-nick .plan-premium{background:linear-gradient(135deg,#eef1ff,#a9b3dc);color:#20264a}
 
 /* подсказка по галочке */
 svg.badge{cursor:pointer;pointer-events:auto}

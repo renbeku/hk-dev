@@ -4,7 +4,7 @@ import { audit, tx, HttpError } from '../lib.js';
 import { notify } from '../notify.js';
 
 /** Названия подписок для людей: те же, что в приложении и панели. */
-export const PLAN_RU = { free: 'Зелёная', light: 'Серебро', pro: 'Золото', premium: 'Платина' };
+export const PLAN_RU = { free: 'Free', light: 'Light', pro: 'Pro' };
 // Возможности, которые сервер действительно проверяет. Остальные человеку не показываем: обещать то, что не работает, нельзя.
 const SHOWN = ['booking', 'chat.reply', 'feed.publish', 'marketplace.publish', 'marketplace.items', 'capsule.priority'];
 const TZ = () => process.env.HK_TZ || 'Asia/Yerevan';
@@ -20,7 +20,7 @@ async function stateOf(q, userId) {
   return { plan: cur?.plan_id || 'free', source: cur?.source || null, since: cur?.effective_at || null, next, trial, active: cur?.source === 'trial' };
 }
 
-/** Супер админ сменил тариф: окончание пробного периода больше не должно вернуть «Зелёную» поверх его решения. */
+/** Супер админ сменил тариф: окончание пробного периода больше не должно вернуть «Free» поверх его решения. */
 export const dropTrialEnd = (q, userId, from) => q.query(`DELETE FROM subscriptions WHERE user_id = $1 AND source = 'trial_end' AND effective_at > now() AND effective_at >= $2`, [userId, from]);
 
 export default async function (app) {
@@ -104,7 +104,7 @@ export async function trialsTick(app) {
       // Если супер админ уже назначил другую подписку, о пробном периоде не пишем.
       if (t.over ? s.source !== 'trial_end' : !s.active) return;
       await notify(q, app, id, t.over
-        ? { kind: 'plan_changed', title: 'Пробный период закончился', body: 'Теперь у вас «Зелёная». Ваши данные сохранены.', open: 'subscription' }
+        ? { kind: 'plan_changed', title: 'Пробный период закончился', body: 'Теперь у вас «Free». Ваши данные сохранены.', open: 'subscription' }
         : { kind: 'plan_changed', title: 'Пробный период скоро закончится', body: `«${PLAN_RU[s.plan] || s.plan}» действует до ${dayRu(t.ends_at)}.`, open: 'subscription' });
     });
   }

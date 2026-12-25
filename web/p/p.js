@@ -9,15 +9,15 @@ const safeMedia = (u) => (typeof u === 'string' && MEDIA.test(u) ? u : null);
 const rub = (n, cur) => Number(n).toLocaleString('ru-RU').replace(/\u00a0|\u202f/g, ' ') + ' ' + (cur || '₽');
 const yrs = (n) => (n % 10 === 1 && n % 100 !== 11 ? 'год' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'года' : 'лет');
 // Тарифы сервера -> оформление приложения (названия и значки как в приложении пациента)
-const PLAN_UI = { free: ['free', 'Зелёная'], light: ['standard', 'Серебро'], standard: ['standard', 'Серебро'], pro: ['pro', 'Золото'], premium: ['premium', 'Платина'] };
+const PLAN_UI = { free: ['free', 'Free'], light: ['standard', 'Light'], pro: ['pro', 'Pro'] };
 const APP = '/';
 let toastTimer;
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2200); }
 
 const initials = (n) => String(n).replace(/^Dr\s+/i, '').replace(/[«»"]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 const hueOf = (n) => { let h = 0; for (const c of String(n)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
-// Галочка: синяя — медийная личность (назначает суперадмин); по тарифу — серебро, золото, бриллиант; Зелёная без галочки.
-const TICKS = { light: ['silver', 'Серебро'], standard: ['silver', 'Серебро'], pro: ['gold', 'Золото'], premium: ['diamond', 'Платина'] };
+// Галочка: синяя — медийная личность (назначает суперадмин); у проверенных по подписке: Free зелёная, Light серебряная, Pro золотая.
+const TICKS = { free: ['green', 'Free'], light: ['silver', 'Light'], pro: ['gold', 'Pro'] };
 function tickOf(d) { return d.celebrity ? ['blue', 'Медийная личность'] : (d.verified && TICKS[d.plan]) || null; }
 function ava(name, url, org, plan) {
   const u = safeMedia(url), pl = plan ? ` data-plan="${esc(plan)}"` : '';

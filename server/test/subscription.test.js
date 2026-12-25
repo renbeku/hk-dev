@@ -32,18 +32,18 @@ before(async () => {
 });
 after(async () => { await app.close(); await db.end(); });
 
-test('пациенту подписка недоступна, врач на «Зелёной» видит планы и может начать пробный период', async () => {
+test('пациенту подписка недоступна, врач на «Free» видит планы и может начать пробный период', async () => {
   assert.equal((await U['пациент'].c.get('/api/app/subscription')).status, 403);
   assert.equal((await start('пациент', 'pro')).status, 403);
   const v = await view('врач');
   assert.equal(v.plan, 'free'); assert.deepEqual(v.trial, { active: false, endsAt: null, days: 3, can: true, reason: null });
-  assert.deepEqual(v.plans.map((p) => p.id), ['free', 'light', 'pro', 'premium']);
+  assert.deepEqual(v.plans.map((p) => p.id), ['free', 'light', 'pro']);
   assert.equal(v.currency, null); assert.ok(v.plans.every((p) => !p.prices.length));
   assert.ok(!('stats' in v.plans[1].features), 'неработающую возможность не обещаем');
 });
 
 test('пробный период: включается сразу, при переходе срок прежний, второй раз не даётся', async () => {
-  assert.equal((await start('врач', 'free')).status, 400); assert.equal((await start('врач', 'нет')).status, 400);
+  assert.equal((await start('врач', 'free')).status, 400); assert.equal((await start('врач', 'premium')).status, 400);
   assert.equal(await canPost('врач'), false);
   const r = await start('врач', 'light');
   assert.equal(r.status, 200); assert.equal(await canPost('врач'), true);
@@ -64,7 +64,7 @@ test('пробный период: включается сразу, при пе�
 });
 
 test('одновременные нажатия дают один пробный период, закончить его можно раньше', async () => {
-  const rs = await Promise.all([start('второй', 'light'), start('второй', 'pro'), start('второй', 'premium')]);
+  const rs = await Promise.all([start('второй', 'light'), start('второй', 'pro'), start('второй', 'light')]);
   assert.ok(rs.every((r) => r.status === 200));
   assert.equal((await db.query(`SELECT count(*)::int n FROM subscriptions WHERE user_id = $1 AND source = 'trial_end'`, [U['второй'].id])).rows[0].n, 1);
   assert.equal((await U['второй'].c.post('/api/app/subscription/trial/end')).status, 200);
@@ -77,10 +77,10 @@ test('подписку, назначенную супер админом, кон
   assert.equal((await start('третий', 'light')).status, 200);
   const acc = (await S.owner.get('/api/panel/billing/accounts')).json.find((a) => a.user_id === U['третий'].id);
   assert.ok(acc.trial_until);
-  assert.equal((await S.owner.post('/api/panel/billing/subscriptions', { userId: U['третий'].id, planId: 'premium', reason: 'оплачено' })).status, 200);
+  assert.equal((await S.owner.post('/api/panel/billing/subscriptions', { userId: U['третий'].id, planId: 'pro', reason: 'оплачено' })).status, 200);
   await shift('третий', 4); const before = (await notes('третий')).length; await trialsTick(app);
   const v = await view('третий');
-  assert.equal(v.plan, 'premium'); assert.equal(v.trial.active, false); assert.equal((await notes('третий')).length, before);
+  assert.equal(v.plan, 'pro'); assert.equal(v.trial.active, false); assert.equal((await notes('третий')).length, before);
   assert.equal((await start('третий', 'pro')).status, 409);
 });
 

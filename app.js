@@ -12,10 +12,9 @@ const DOCS = [];
 
 /* подписки врачей и центров: чем выше тариф, тем выше и чаще показ в лентах */
 const PLANS = {
-  free:     { name: 'Зелёная',    w: 0, promo: 0,  ring: null },
-  standard: { name: 'Серебро',  w: 1, promo: 1,  ring: null },
-  pro:      { name: 'Золото',   w: 2, promo: 3,  ring: null },
-  premium:  { name: 'Платина',  w: 3, promo: 99, ring: null },
+  free: { name: 'Free', w: 0 },
+  standard: { name: 'Light', w: 1 },
+  pro: { name: 'Pro', w: 2 },
 };
 const planW = d => PLANS[d.plan].w;
 const ORGS = DOCS.filter(d => d.org);
@@ -181,8 +180,9 @@ const yrs = n => n % 10 === 1 && n % 100 !== 11 ? 'год' : (n % 10 >= 2 && n %
 const specsOf = d => (d.specs && d.specs.length ? d.specs : [d.spec]);
 const hasSpec = (d, s) => specsOf(d).includes(s);
 const subOf = d => d.org ? `${d.spec}${d.city ? `, г. ${d.city}` : ''}` : `${specsOf(d).join(', ')}${d.exp ? `, стаж ${d.exp} ${yrs(d.exp)}` : ''}`;
-// Галочка у имени: у врачей и медцентров с сервера — только если документы проверены HealKap (цвет по тарифу) или это медийная личность.
-const badgeOf = d => d && d.uid && !d.verified ? (d.celebrity ? icon('verified-media', 'badge') : '') : icon('verified-' + (d && d.plan ? d.plan : 'media'), 'badge');
+// Галочка у имени: синяя у медийной личности при любой подписке; у остальных врачей и медцентров с сервера только после проверки документов, цвет по подписке.
+const tickOf = d => !d || d.celebrity ? 'media' : d.uid && !d.verified ? '' : d.plan || 'media';
+const badgeOf = d => tickOf(d) && icon('verified-' + tickOf(d), 'badge');
 const stars = (n, label) => `<span class="stars"><span class="lbl">${label}</span>${icon('star').repeat(n)}${icon('star', 'off').repeat(5 - n)}</span>`;
 /* text clipped to n chars with the blue «... ещё» that expands it */
 const esc = t => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -330,7 +330,7 @@ input.addEventListener('input', renderDoctors);
 const revWord = n => n % 10 === 1 && n % 100 !== 11 ? 'отзыв' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'отзыва' : 'отзывов';
 
 /* Справочник с сервера: одобренные врачи и медцентры. Индекс в DOCS — id в интерфейсе, uid — id на сервере. */
-const PLAN_MAP = { free: 'free', light: 'standard', pro: 'pro', premium: 'premium' };
+const PLAN_MAP = { free: 'free', light: 'standard', pro: 'pro' };
 let dirAt = 0;
 async function loadDirectory(force) {
   if (!force && Date.now() - dirAt < 30000) return;
@@ -425,7 +425,7 @@ function fillProfile(d) {
   const words = String(d.full).trim().split(/\s+/), last = words.pop();   // уже экранировано при загрузке справочника
   nm.innerHTML = (words.length ? words.join(' ') + ' ' : '') + `<span class="nm-last">${last}</span>`;
   nm.querySelector('.nm-last').appendChild(pb);
-  $id('pBadge').innerHTML = d.uid && !d.verified ? (d.celebrity ? '<use href="#i-verified-media"/>' : '') : `<use href="#i-verified-${d.plan}"/>`;
+  $id('pBadge').innerHTML = tickOf(d) && `<use href="#i-verified-${tickOf(d)}"/>`;
   $id('pNick').textContent = d.nick ? '@' + d.nick : '';   // без значка тарифа
   $id('pSub').innerHTML = `<span class="sub-spec">${subOf(d)}</span><span class="sub-rate">${rateLine(d)}</span>`;
   $id('pVerified').textContent = d.uid && !d.verified ? 'Документы ещё не проверены HealKap' : d.org ? 'Лицензия проверена!' : 'Документы проверены!';

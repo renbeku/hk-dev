@@ -72,7 +72,7 @@ test('подстановки, даты и чужой текст', () => {
     const d = new Date(Date.UTC(2027, m, 9, 10, 5)), ru = d.toLocaleString('ru-RU', { timeZone: 'UTC', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     for (const l of ['en', 'hy']) assert.ok(!CYR.test(localize({ kind: 'appt_new', title: '', body: ru }, l).body), ru);
   }
-  assert.equal(en('plan_changed', 'Ваш тариф: «Золото» с 01.02.2027.'), 'Your plan: “Gold” from 1 February 2027.');
+  assert.equal(en('plan_changed', 'Ваш тариф: «Pro» с 01.02.2027.'), 'Your plan: “Pro” from 1 February 2027.');
   assert.equal(en('product_rejected', '«A и B». Причина: Фото.\nИ цена'), '“A и B”. Reason: Фото.\nИ цена');
   assert.equal(en('product_blocked', '«A». Причина: x. Исправьте товар, и он снова уйдёт на проверку.'), '“A”. Reason: x. Fix the product and it will be checked again.');
   assert.equal(en('post_approved', 'Причина: мой текст'), 'Причина: мой текст', 'текст поста не наш');

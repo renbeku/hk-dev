@@ -89,7 +89,7 @@ const TITLE = [
 ];
 
 // Тексты уведомлений: вид, русский, английский, армянский. Вид нужен, чтобы не принять за наш текст то, что написал человек.
-// {1} — имя, название или причина, как есть; {p} — название тарифа.
+// {1} — имя, название или причина, как есть; {p} — название тарифа (Free, Light, Pro одинаковы на всех языках).
 const REASON = ['Причина: {1}', 'Reason: {1}', 'Պատճառը՝ {1}'];
 const BODY = [
   [/^(registration_rejected|account_blocked|profile_rejected|comment_hidden|post_rejected|order_)/, ...REASON],
@@ -128,7 +128,6 @@ const BODY = [
   [/^post_like$/, 'Пользователь', 'User', 'Օգտատեր'],
   [/^post_like$/, '{1} и ещё {2}', '{1} and {2} more', '{1} և ևս {2}'],
 ];
-const PLANS = { Зелёная: ['Green', 'Կանաչ'], Серебро: ['Silver', 'Արծաթ'], Золото: ['Gold', 'Ոսկի'], Платина: ['Platinum', 'Պլատին'] };
 const WORDS = { 'Входящий видеозвонок': ['Incoming video call', 'Մուտքային տեսազանգ'], 'Входящий звонок': ['Incoming call', 'Մուտքային զանգ'] };
 
 const col = (lang) => (lang === 'en' ? 0 : 1);
@@ -143,7 +142,7 @@ const day = (s, lang) => { const m = /^(\d\d)\.(\d\d)\.(\d{4})$/.exec(s); return
 
 function apply(row, s, lang) {
   const m = row.re.exec(s); if (!m) return null;
-  const args = Object.fromEntries(row.keys.map((k, i) => [k, k === 'p' ? PLANS[m[i + 1]]?.[col(lang)] || m[i + 1] : day(m[i + 1], lang)]));
+  const args = Object.fromEntries(row.keys.map((k, i) => [k, k === 'p' ? m[i + 1] : day(m[i + 1], lang)]));
   return row.to[col(lang)].replace(/\{(\w)\}/g, (_, k) => args[k]);
 }
 
