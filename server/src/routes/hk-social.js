@@ -75,17 +75,17 @@ export default async function (app) {
     if (!(await q.query('INSERT INTO hk_post_like_notices(post_id, user_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [postId, uid])).rowCount) return;
     const more = (await q.query(`SELECT (SELECT count(*)::int FROM hk_post_likes WHERE post_id = $1 AND user_id NOT IN ($2, $3)) + (SELECT count(*)::int FROM hk_post_admin_likes WHERE post_id = $1 AND admin_id <> $2) AS n`, [postId, uid, to])).rows[0].n;
     const body = more ? `${name} и ещё ${more}` : name, open = 'post:' + postId;
-    if ((await q.query(`UPDATE notifications SET body = $3, created_at = now() WHERE user_id = $1 AND kind = 'post_like' AND open = $2 AND read_at IS NULL`, [to, open, body])).rowCount) return;
+    if ((await q.query(`UPDATE notifications SET body = $3, who = $3, actor_id = $4, created_at = now() WHERE user_id = $1 AND kind = 'post_like' AND open = $2 AND read_at IS NULL`, [to, open, body, name === 'HealKap' ? null : uid])).rowCount) return;
     await q.query(`DELETE FROM notifications WHERE user_id = $1 AND kind = 'post_like' AND open = $2`, [to, open]);   // прочитанное прежнее заменяет новое
-    await notify(q, app, to, { kind: 'post_like', title: 'Ваш пост понравился', body, open });
+    await notify(q, app, to, { kind: 'post_like', title: 'Ваш пост понравился', body, open, actor: name === 'HealKap' ? null : uid, who: body, post: postId });
   });
   // Новый комментарий: тому, кому ответили, и автору поста. Один человек получает одно уведомление, о своих действиях никто не получает.
   const commentNotice = async (q, { postId, id, uid, name, body, replyTo }) => {
     const text = `${name}: ${body.slice(0, 140)}`, open = `post:${postId}:${id}`;
     const to = replyTo && (await q.query('SELECT user_id FROM hk_post_comments WHERE id = $1 AND NOT from_hk', [replyTo])).rows[0]?.user_id;
-    if (to && to !== uid) await notify(q, app, to, { kind: 'comment_reply', title: 'Ответ на ваш комментарий', body: text, open });
+    if (to && to !== uid) await notify(q, app, to, { kind: 'comment_reply', title: 'Ответ на ваш комментарий', body: text, open, actor: uid, who: name, post: postId });
     const author = await authorOf(q, postId);
-    if (author && author !== uid && author !== to) await notify(q, app, author, { kind: 'post_comment', title: 'Новый комментарий к вашему посту', body: text, open });
+    if (author && author !== uid && author !== to) await notify(q, app, author, { kind: 'post_comment', title: 'Новый комментарий к вашему посту', body: text, open, actor: uid, who: name, post: postId });
   };
   const nameOf = (u) => pubName(u.display_name, u.role) || 'Пользователь';
 

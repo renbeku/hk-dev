@@ -184,5 +184,20 @@ export function localize(n, lang) {
   if (n.kind.startsWith('appt_')) body = dates(body, lang);
   return { ...n, title, body };
 }
+// Уведомление одной строкой: «Имя: что случилось. Подробности». Без «(-а)»: род человека мы не знаем.
+const LIKED = { ru: 'нравится ваш пост', en: 'liked your post', hy: 'հավանել է ձեր գրառումը' };
+/**
+ * Части строки «Уведомлений» из уже переведённого уведомления: who жирным, what и rest обычным.
+ * who: null, когда событие от HealKap или имя нельзя отделить от текста: тогда жирным идёт заголовок.
+ */
+export function lineOf(n, lang) {
+  const body = n.body || '', own = { who: null, what: n.title, rest: body };
+  if (n.kind === 'post_like') return body ? { who: body, what: LIKED[lang], rest: '' } : own;
+  if (!n.who) return own;
+  const rest = body.startsWith(n.who) ? body.slice(n.who.length).replace(/^(\s·\s|:\s|\.\s?)/, '') : body;
+  if (/^\s/.test(rest)) return own;   // «Med теперь на вашей странице»: имя внутри фразы
+  const what = /^(HealKap|HK|SMS)/.test(n.title) ? n.title : n.title.charAt(0).toLowerCase() + n.title.slice(1);
+  return { who: n.who, what, rest };
+}
 /** Наше слово в push о звонке. */
 export const word = (ru, lang) => (lang === 'ru' ? ru : WORDS[ru]?.[col(lang)] || ru);
