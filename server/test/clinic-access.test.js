@@ -163,6 +163,28 @@ test('свой набор прав действует сразу', async () => {
   assert.equal((await o.patch(`${A}/members/${S.ownerId}`, { role: 'admin' })).status, 403, 'владельца меняет только HealKap');
 });
 
+test('товары медцентра: добавляет и меняет сотрудник с правом «Заказы и товары», в истории видно название', async () => {
+  const o = S.owner.c, a = S.admin.c, M = '/clinic/api/app/market', U = M + '/products/';
+  const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(64, 1)]);
+  await confirm(S.owner);
+  const role = (await o.post(A + '/roles', { name: 'Без товаров', permissions: ['chats'] })).json.id;
+  await o.patch(`${A}/members/${S.adminId}`, { role: 'custom', roleId: role });
+  assert.equal((await a.upload(M + '/photos', PNG)).status, 403); assert.equal((await a.get(M + '/my')).status, 403);
+  await o.put(`${A}/roles/${role}`, { name: 'Товары', permissions: ['orders'] });
+  const uid = (await db.query('SELECT clinic_id FROM clinic_members WHERE id = $1', [S.adminId])).rows[0].clinic_id;
+  await db.query(`INSERT INTO subscriptions(user_id, plan_id, effective_at) VALUES($1, 'pro', now())`, [uid]);
+  const item = async (over) => ({ title: 'Тонометр', category: 'Приборы', price: 1490, photos: [(await a.upload(M + '/photos', PNG)).json.id], ...over });
+  const r = await a.post(M + '/products', await item()); assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal((await a.put(U + r.json.id, await item({ title: 'Тонометр на плечо' }))).json.status, 'pending');
+  const my = (await a.get(M + '/my')).json; assert.equal(my.products[0].title, 'Тонометр на плечо'); assert.equal(my.checkups, 'Чекапы');
+  assert.equal((await a.post(U + r.json.id + '/hide', { hidden: true })).status, 200);
+  assert.equal((await a.post(U + r.json.id + '/draft/cancel')).status, 404, 'изменений на проверке нет');
+  assert.equal((await a.post(U + r.json.id + '/delete')).status, 200);
+  const log = (await db.query(`SELECT action, target, result FROM clinic_audit WHERE clinic_id = $1 AND action LIKE 'product.%' AND result = 'ok' ORDER BY id`, [uid])).rows;
+  assert.deepEqual(log.map((x) => [x.action, x.target]), [['product.create', 'Тонометр'], ['product.edit', 'Тонометр на плечо'], ['product.hide', 'Тонометр на плечо'], ['product.delete', 'Тонометр на плечо']]);
+  await o.patch(`${A}/members/${S.adminId}`, { role: 'admin' }); await o.req('DELETE', `${A}/roles/${role}`);
+});
+
 test('блокировка экрана: данные закрыты до подтверждения личности', async () => {
   const a = S.admin.c;
   assert.equal((await a.post(A + '/lock')).status, 200);

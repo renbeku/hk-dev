@@ -32,7 +32,7 @@ const PAGES = { home, board, patients, calendar, hours, shifts, chats, doctors, 
 const NAV = [['home', 'home', tr('Главная')], ['board', 'board', tr('Расписание врачей'), 'appts.view', true], ['patients', 'user', tr('Пациенты'), 'patients', true], ['waits', 'queue', tr('Лист ожидания'), 'appts.view', true], ['calendar', 'cal', tr('Записи'), 'general'], ['hours', 'clock', tr('График'), 'general.edit'], ['shifts', 'plan', tr('Смены врачей'), 'appts.view', true], ['chats', 'chat', tr('Сообщения'), 'chats'], ['doctors', 'doc', tr('Врачи'), 'doctors.manage'], ['branches', 'pin', tr('Филиалы'), 'staff'], ['page', 'page', tr('Страница'), 'profile.edit'], ['services', 'price', tr('Услуги и цены'), 'profile.edit', true], ['posts', 'post', tr('Посты'), 'posts'], ['orders', 'bag', tr('Заказы'), 'orders'], ['reviews', 'star', tr('Отзывы')], ['notices', 'bell', tr('Уведомления'), 'notices'],
   ['staff', 'team', tr('Сотрудники'), 'staff.view'], ['devices', 'screen', tr('Устройства'), 'staff'], ['history', 'log', tr('История'), 'audit.view'], ['settings', 'gear', tr('Настройки')]];
 /** Есть ли право. Общий вход медцентра может всё, кроме сотрудников, отделений и истории. general: общий график медцентра, у него нет ни филиала, ни отделения. */
-const can = (p) => !p || (p === 'general' ? can('appts.view') && !me.member?.bounded : p === 'general.edit' ? can('schedule.edit') && (!me.member || me.member.reach === 'clinic') : p === 'staff' ? !!me.member : p === 'owner' ? me.member?.role === 'owner' : !me.member && /^(audit|staff|departments)\./.test(p) ? false : !me.member || me.member.permissions.includes(p));
+const can = (p) => !p || (p === 'general' ? can('appts.view') && !me.member?.bounded : p === 'general.edit' ? can('schedule.edit') && !me.member?.bounded : p === 'staff' ? !!me.member : p === 'owner' ? me.member?.role === 'owner' : !me.member && /^(audit|staff|departments)\./.test(p) ? false : !me.member || me.member.permissions.includes(p));
 const visible = (name) => { const n = NAV.find((x) => x[0] === name); return !!n && can(n[3]) && (!n[4] || !!me.member); };
 // Разделы, на которые ссылаются уведомления сервера.
 const OPEN = { board: 'board', schedule: 'calendar', appointments: 'calendar', sales: 'orders', myproducts: 'orders', myposts: 'posts', services: 'services', waits: 'waits', mypage: 'page', chats: 'chats', profile: 'page', reviews: 'reviews', devices: 'devices', staff: 'staff' };
@@ -228,7 +228,7 @@ function login(note = '', captcha = null, name = '') {
   };
 }
 function second(ticket, name) {
-  draw(root, html`<div class="login"><form class="card"><span class="wm" role="img" aria-label="HealKap"></span><h1>Подтвердите вход</h1><p class="muted">Введите код из приложения аутентификатора или резервный код</p>
+  draw(root, html`<div class="login"><form class="card"><span class="wm" role="img" aria-label="HealKap"></span><h1>Подтвердите вход</h1><p class="muted">Введите код из приложения аутентификатора или запасной код</p>
     <label>Код<input name="code" autocomplete="one-time-code" minlength="6" maxlength="20" required></label><p class="error" role="alert"></p>
     <button class="btn primary">Войти</button><button type="button" class="btn" data-back>Назад</button></form></div>`);
   const form = $('form'), btn = $('.primary', form);
