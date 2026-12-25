@@ -28,7 +28,7 @@ function page(store, { me = 200, reply = () => 200, photos = null } = {}) {
     addEventListener: (t, f) => { (on[t] ||= []).push(f); },
     fetch: async (url, o = {}) => { log.sent.push(url); const status = url.endsWith('/app/me') ? me : reply(url, o); return { url: 'https://x' + url, status, ok: status === 200, json: async () => ({}) }; } };
   w.window = w; vm.createContext(w);
-  vm.runInContext(`const LS = { get: (k) => JSON.parse(localStorage.getItem(k)), set: (k, v) => localStorage.setItem(k, JSON.stringify(v)) }; const accts = () => LS.get('hk_accts') || {};
+  vm.runInContext(`const LS = { get: (k) => JSON.parse(localStorage.getItem(k)), set: (k, v) => localStorage.setItem(k, JSON.stringify(v)) }; const accts = () => LS.get('hk_accts') || {}; const roleAt = () => '';
     ${cut('  let own = LS.get', '  function open() {')}\n${cut('  window.hkLogout = ', "  document.addEventListener('submit'")}\nwindow.login = login;`, w);
   return { w, log, fire: (t, e) => (on[t] || []).forEach((f) => f(e)) };
 }

@@ -1,7 +1,7 @@
 /* HealKap — сервис-воркер: работает офлайн, но код всегда берёт свежим из сети */
-const SHELL = 'hk-shell-v359', RUNTIME = 'hk-runtime-v3';
+const SHELL = 'hk-shell-v360', RUNTIME = 'hk-runtime-v3';
 const FILES = ['./', 'index.html', 'style.css', 'liquid.css', 'figma.css', 'responsive.css', 'i18n-run.js', 'phonecc.js', 'app.js', 'e2ee.js', 'messenger.js', 'cabinet.js', 'mypage.js', 'sheets.js', 'schedule.js', 'notifs.js', 'seller.js', 'posts.js', 'subs.js', 'legal.js', 'auth.js', 'liquid.js', 'pwa.js', 'blur.js', 'maint.js', 'haptics.js', 'callsound.js', 'tapguard.js', 'slide.js',
-  'assets/healkap.webmanifest', 'assets/icons/heart-192.png', 'assets/icons/heart-512.png', 'assets/icons/logo.svg'];
+  'assets/healkap.webmanifest', 'assets/icons/heart-192.png', 'assets/icons/heart-512.png', 'assets/icons/logo.svg', 'assets/icons/heart-live.webp', 'assets/icons/heart-line.webp'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(SHELL).then(c => Promise.all(FILES.map(f => c.add(f).catch(() => {})))).then(() => self.skipWaiting()));
@@ -32,7 +32,7 @@ self.addEventListener('fetch', e => {
   const u = new URL(req.url);
   if (u.origin === location.origin) {
     if (u.pathname.includes('/api/')) return; // ответы API (приложения и панели) не кэшируем: личные данные и всегда свежие
-    if (req.mode === 'navigate' && !/^\/(index\.html)?$/.test(u.pathname)) return; // публичные страницы /ник и панель — мимо приложения
+    if (req.mode === 'navigate' && !/^\/(index\.html|me|dr)?$/.test(u.pathname)) return; // публичные страницы /ник и панель — мимо приложения
     // Только файлы самого приложения (корень сайта и /assets/). Панель (/garant/, /master/) и публичные страницы (/p/app/)
     // этот сервис-воркер не трогает: файлы панели не кэшируются, у публичных страниц свои стили.
     if (!/^\/([^/]*|assets\/.*)$/.test(u.pathname)) return;
