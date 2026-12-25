@@ -5,6 +5,7 @@
 import { audit, tx, HttpError, validateReason } from '../lib.js';
 import { notify } from '../notify.js';
 import { leaveClinic } from '../appt-care.js';
+import { branchScope, seesDoctor } from '../clinic.js';
 import { AVATAR_URL } from './app-avatar.js';
 
 const uuid = { type: 'string', format: 'uuid' };
@@ -92,7 +93,8 @@ export default async function (app) {
     // Записи пациентов не должны потеряться: сначала показываем их, отменяем только с согласия (appts: 'cancel').
     const m = req.auth.member, who = await nameOf(q, me);
     if (m && req.body.appts && !m.permissions.includes('appts.manage')) throw new HttpError(403, 'no_appts_right');
-    const cancelled = await leaveClinic(q, app, { clinic, doctors: [doctor], agreed: req.body.appts === 'cancel', names: !m || m.permissions.includes('appts.view'), req, by: me,
+    const allowed = m && branchScope(req), sees = (a) => !m || (seesDoctor(req, a.doctor_id) && (!allowed || allowed.includes(a.branch_id)));
+    const cancelled = await leaveClinic(q, app, { clinic, doctors: [doctor], agreed: req.body.appts === 'cancel', names: !m || m.permissions.includes('appts.view'), sees, req, by: me,
       who: m ? m.full_name : `${role === 'doctor' ? 'Врач' : 'Медцентр'} ${req.auth.user.display_name || ''}`.trim(), titles: { patient: role === 'doctor' ? 'Запись отменена врачом' : 'Запись отменена медцентром' } });
     const r = await q.query('DELETE FROM clinic_staff WHERE clinic_id = $1 AND doctor_id = $2', [clinic, doctor]);
     if (!r.rowCount) throw new HttpError(404, 'not_found');

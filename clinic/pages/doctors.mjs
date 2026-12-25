@@ -15,12 +15,13 @@ export default async function (el, { alive, can, go }) {
       ${sent.length > 0 && html`<section class="card"><h2>Приглашения</h2><ul class="rows">${sent.map((l) => person(l.peer, l.note || word(l.peer.city), html`${tag(l.status === 'awaiting' || l.status === 'moderation' || l.mine ? ST[l.status][0] : tr('Отклонено'), ST[l.status][1])}${l.mine && ['awaiting', 'moderation'].includes(l.status) && html`<button class="btn small" data-undo="${l.id}">Отозвать</button>`}`))}</ul></section>`}`);
   }
   /** У врача есть будущие записи: показываем их. Перенести можно в расписании, отменить все сразу здесь. */
-  function withAppts(name, { count, appts }, remove) {
-    const see = can('staff') && can('appts.view'), edit = can('appts.manage');
+  function withAppts(name, { count, hidden = 0, appts }, remove) {
+    const see = can('staff') && can('appts.view'), right = can('appts.manage'), edit = right && !hidden;
     dialog(tr('Сначала решите, что с записями'), html`<p class="muted">${tr`${name}: будущих записей ${count}. Перенесите их к другим врачам в расписании или отмените. Пациенты получат уведомление.`}</p>
-      ${see && html`<ul class="rows">${appts.map((a, i) => html`<li><button type="button" data-k="open" data-i="${i}"><div><b>${dayShort(a.day)}, ${a.t}</b><small>${[a.patient, a.service].filter(Boolean).join(', ')}</small></div></button></li>`)}</ul>`}
-      ${!edit && html`<p class="muted">${tr('У вас нет права менять записи. Попросите владельца или администратора.')}</p>`}
-      <div class="actions wrap"><button type="button" class="btn" data-k="close">Назад</button>${see && html`<button type="button" class="btn" data-k="open" data-i="0">Открыть расписание</button>`}${edit && html`<button type="button" class="btn danger" data-k="cancel">Отменить записи и убрать врача</button>`}</div>`, {
+      ${hidden > 0 && html`<p class="muted">${tr`Записей, к которым у вас нет доступа: ${hidden}. Убрать врача сможет владелец или сотрудник с доступом ко всему медцентру.`}</p>`}
+      ${see && appts.length > 0 && html`<ul class="rows">${appts.map((a, i) => html`<li><button type="button" data-k="open" data-i="${i}"><div><b>${dayShort(a.day)}, ${a.t}</b><small>${[a.patient, a.service].filter(Boolean).join(', ')}</small></div></button></li>`)}</ul>`}
+      ${!right && html`<p class="muted">${tr('У вас нет права менять записи. Попросите владельца или администратора.')}</p>`}
+      <div class="actions wrap"><button type="button" class="btn" data-k="close">Назад</button>${see && appts.length > 0 && html`<button type="button" class="btn" data-k="open" data-i="0">Открыть расписание</button>`}${edit && html`<button type="button" class="btn danger" data-k="cancel">Отменить записи и убрать врача</button>`}</div>`, {
       onClick: (b, close) => {
         if (b.dataset.k === 'open') { const a = appts[+b.dataset.i]; close(); go('board', { branch: a.branchId, day: a.day }); }
         if (b.dataset.k === 'cancel') run(b, async () => { await remove({ appts: 'cancel' }); close(); });

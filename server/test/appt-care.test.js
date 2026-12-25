@@ -78,6 +78,30 @@ test('право сотрудника: без ведения записей вр
   bad(await M.get(A + '/appts/lost'), 403);
 });
 
+test('сотрудник с доступом к филиалу или отделению: чужие записи врача только считаются и не отменяются', async () => {
+  const d = await clinicDoctor('Рита Чуж'), p1 = await user('Свой Пациент', 'patient'), p2 = await user('Чужой Пациент', 'patient');
+  const own = await take(p1, d, '10:00'), other = await take(p2, d, '11:00');
+  await unlock(); const b2 = good(await O.post(A + '/branches', { name: 'Второй', tz: T })).id;
+  await db.query('UPDATE appointments SET branch_id = $2 WHERE id = $1', [other, b2]);
+  await unlock();
+  const dep = good(await O.post(A + '/departments', { name: 'Другое отделение', doctorIds: [] })).id;
+  const join = async (name, phone, extra) => {
+    const id = good(await O.post(A + '/members', { name, position: '', role: 'custom', permissions: ['doctors.manage', 'appts.view', 'appts.manage'], branchIds: [], ...extra })).id;
+    const code = good(await hk.post(`/api/panel/clinics/${clinic}/members/${id}/key`, { identity: 'document' })).code, M = new Client(app), k = new Authenticator(), s = good(await M.post(A + '/activate', { key: code }));
+    good(await M.post(A + '/activate/finish', { ticket: s.ticket, response: k.create(s.options), device: name, terms: true, phone })); return M;
+  };
+  const url = '/clinic/api/app/workplaces/remove', M = await join('Филиал', '+37477123458', { branchIds: [branch] }), D = await join('Отделение', '+37477123459', { reach: 'departments', departmentIds: [dep] });
+  const e = bad(await M.post(url, { peerId: d.id }), 409, 'doctor_has_appts');
+  assert.deepEqual([e.count, e.hidden, e.appts.map((a) => a.id)], [2, 1, [own]]); assert.ok(!JSON.stringify(e).includes('Чужой'));
+  bad(await M.post(url, { peerId: d.id, appts: 'cancel' }), 403, 'appts_other_scope');
+  const x = bad(await D.post(url, { peerId: d.id }), 409, 'doctor_has_appts'); assert.deepEqual([x.count, x.hidden, x.appts], [2, 2, []]);
+  bad(await D.post(url, { peerId: d.id, appts: 'cancel' }), 403, 'appts_other_scope');
+  for (const id of [own, other]) assert.equal((await row(id)).status, 'new');
+  // Чужую запись решили другие: дальше сотрудник справляется сам.
+  await db.query(`UPDATE appointments SET status = 'cancelled' WHERE id = $1`, [other]);
+  assert.equal(good(await M.post(url, { peerId: d.id, appts: 'cancel' })).cancelled, 1); assert.equal((await row(own)).status, 'cancelled');
+});
+
 test('список врачей в панели: тот же вопрос; прежние потерянные записи видны и переносятся', async () => {
   const d = await clinicDoctor('Глеб Рой'), d2 = await clinicDoctor('Дина Мак'), p = await user('Нина Ива', 'patient'), a = await take(p, d, '10:00'), b = await take(p, d, '11:00');
   const others = (await db.query('SELECT doctor_id FROM clinic_staff WHERE clinic_id = $1 AND doctor_id <> $2', [clinic, d.id])).rows.map((x) => x.doctor_id);

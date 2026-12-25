@@ -48,13 +48,16 @@ async function cancel(q, app, rows, { who, reason, titles, by = null, req, journ
 
 /**
  * Врачи уходят из медцентра. Есть будущие записи: без agreed отвечаем doctor_has_appts и списком, с agreed отменяем их.
- * names: можно ли показать имена пациентов. Возвращает число отменённых. Вызывать до удаления строк clinic_staff.
+ * names: можно ли показать имена пациентов. sees: какие записи видны сотруднику с доступом не ко всему медцентру: чужие только считаем (hidden),
+ * и отменить их вместе со своими он не может (appts_other_scope). Возвращает число отменённых. Вызывать до удаления строк clinic_staff.
  */
-export async function leaveClinic(q, app, { clinic, doctors, agreed, names = true, ...how }) {
+export async function leaveClinic(q, app, { clinic, doctors, agreed, names = true, sees = () => true, ...how }) {
   await lockAppts(q, [clinic], doctors);
   const rows = await list(q, 'a.clinic_id = $1 AND a.doctor_id = ANY($2::uuid[])', [clinic, doctors]);
+  const seen = rows.filter(sees), hidden = rows.length - seen.length;
+  if (agreed && hidden) throw new HttpError(403, 'appts_other_scope');
   if (rows.length && !agreed) {
-    throw new HttpError(409, 'doctor_has_appts', { count: rows.length, appts: rows.slice(0, 200).map((a) => ({ id: a.id, at: a.starts_at, day: localDay(a.starts_at, a.tz), t: localTime(a.starts_at, a.tz), minutes: a.minutes,
+    throw new HttpError(409, 'doctor_has_appts', { count: rows.length, hidden, appts: seen.slice(0, 200).map((a) => ({ id: a.id, at: a.starts_at, day: localDay(a.starts_at, a.tz), t: localTime(a.starts_at, a.tz), minutes: a.minutes,
       branchId: a.branch_id, doctorId: a.doctor_id, ...(names ? { patient: a.patient, service: a.service } : {}) })) });
   }
   return cancel(q, app, rows, { reason: 'Врач больше не работает в медцентре', ...how });
