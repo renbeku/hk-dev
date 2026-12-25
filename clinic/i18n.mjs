@@ -49,7 +49,12 @@ const cache = new WeakMap();
 export function parts(p) {
   if (LANG === 'ru') return null;
   let r = cache.get(p);
-  if (!r) cache.set(p, r = split(markup(join(p), one)));
+  if (!r) {
+    // Скобки из самой разметки, например pattern="[0-9]{6}", это не подстановки: прячем их на время разбора.
+    r = split(markup(join(p.map((s) => s.replace(/\{(?=\d+\})/g, '\0'))), one));
+    r.parts = r.parts.map((s) => s.replaceAll('\0', '{'));
+    cache.set(p, r);
+  }
   return r;
 }
 /** Перевод строки: tr('Сегодня') или tr`Осталось ${n}`. */

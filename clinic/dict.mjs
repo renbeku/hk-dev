@@ -1319,6 +1319,7 @@ export default [
   ["{1}: все его устройства отключатся, прежний Passkey и код из приложения перестанут действовать. Делайте это, только если человек потерял Passkey или телефон и вы убедились, что это он. Потом выдайте новый ключ.", "{1}: all their devices will be disconnected, the old Passkey and app code will stop working. Do this only if the person has lost the Passkey or phone and you are sure it is them. Then issue a new key.", "{1}․ նրա բոլոր սարքերը կանջատվեն, նախկին Passkey-ը և հավելվածի կոդը կդադարեն գործել։ Արեք դա միայն, եթե մարդը կորցրել է Passkey-ը կամ հեռախոսը, և դուք համոզվել եք, որ դա նա է։ Հետո տվեք նոր բանալի։"],
   ["Добавлен Passkey", "Passkey added", "Ավելացվել է Passkey"],
   ["Вход по коду отключён", "Code sign in turned off", "Կոդով մուտքն անջատվել է"],
+  ["Слишком много неверных кодов. Попробуйте позже или настройте приложение заново", "Too many wrong codes. Try later or set up the app again", "Չափազանց շատ սխալ կոդեր։ Փորձեք ավելի ուշ կամ նորից կարգավորեք հավելվածը"],
   ["Вход по коду закрыт на время", "Code sign in is paused", "Կոդով մուտքը ժամանակավորապես փակվել է"],
   ["Способ входа", "Sign in method", "Մուտքի եղանակ"],
   ["Добавить Passkey", "Add a Passkey", "Ավելացնել Passkey"],

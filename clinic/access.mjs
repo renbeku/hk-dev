@@ -119,7 +119,10 @@ export function welcome(root, { done, shared, note = '' }) {
     function haveApp() {
       const form = six(card(root, html`${logo}<h1>Код из приложения</h1><p class="muted">Приложение у вас уже настроено. Откройте в нём HealKap</p>${codeField(tr('Код из приложения, 6 цифр'))}${onlyHere}${error}
         <button class="btn primary">Войти</button><button type="button" class="btn" data-link="back">Назад</button><button type="button" class="link" data-link="setup">Нет прежнего приложения, настроить заново</button>`,
-      (v) => sendCode(form, () => send({ code: v.code })), { back: ways, setup }));
+      async (v) => {
+        try { await sendCode(form, () => send({ code: v.code })); }
+        catch (e) { if (e.code !== 'code_locked') throw e; $('.error', form).textContent = tr('Слишком много неверных кодов. Попробуйте позже или настройте приложение заново'); }
+      }, { back: ways, setup }));
     }
     async function setup() {
       const n = await post('/app/clinic/activate/code', { ticket: a.ticket });
