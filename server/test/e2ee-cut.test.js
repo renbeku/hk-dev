@@ -52,13 +52,13 @@ const read = async (e, from, m) => (await e.open(chat, m.enc, U[from].id, m.mid)
 
 before(async () => {
   ({ app, db } = await setup());
-  for (const [n, ph, role] of [['P', '+37499700001'], ['D', '+37499700003', 'doctor']]) {
+  for (const [n, ph, role] of [['P', '+37499700001'], ['Q', '+37499700002'], ['D', '+37499700003', 'doctor']]) {
     const c = new Client(app); assert.equal((await c.post('/api/app/auth/sms/verify', { phone: ph, code: '123456', role })).status, 200);
     U[n] = { c, id: (await db.query('SELECT id FROM users WHERE phone_hash = $1', [hmac(ENV.HK_HMAC_KEY, ph)])).rows[0].id };
     await db.query('UPDATE users SET login = $2, pw_hash = $3 WHERE id = $1', [U[n].id, 'user_' + n.toLowerCase(), await hashPassword(PW)]);
   }
   chat = (await U.P.c.post('/api/app/chats', { to: U.D.id })).json.id;
-  U.D.e = await device('D', U.D.c); U.P.main = await device('P', U.P.c);
+  U.D.e = await device('D', U.D.c); U.P.main = await device('P', U.P.c); U.Q.main = await device('Q', U.Q.c);
   U.P.tab = await join('P', U.P.main); U.P.lost = await join('P', U.P.main);
 });
 after(async () => { await app.close(); await db.end(); });
@@ -138,6 +138,41 @@ test('устройство назвалось чужим: вход всё рав
   assert.deepEqual((await db.query('SELECT id FROM e2ee_devices WHERE user_id = $1 AND revoked_at IS NULL AND cut_at IS NOT NULL', [U.P.id])).rows.map((x) => x.id), [dev], 'отмечено оно, а не устройство владельца');
   await sure(main); await main.revokeDevice(); await main.init(true); assert.equal(main.state(), 'ready'); assert.equal(main.server().due, false);
   assert.equal(await (await e.again(await login('P'))).state(), 'restore');
+});
+
+test('крайние случаи входа: устройство без связи с отметкой, с истёкшим входом, второй ключ из того же сеанса', async () => {
+  const { main } = U.Q, status = async (e) => (await e.c.get('/api/app/me')).status, sid = async (e) => (await e.c.get('/api/app/me/sessions')).json.find((s) => s.current).id;
+  const cut = async (e) => { await sure(main); await main.revokeDevice(e.deviceId()); };
+  let own = await join('Q', main);
+  // 1. Связи нет, отметка уже стоит из-за другого завершённого сеанса
+  const x = await join('Q', main), other = await login('Q');
+  const o = (await other.get('/api/app/me/sessions')).json.find((s) => s.current).id; await db.query('DELETE FROM e2ee_device_sessions WHERE device_id = $1', [x.deviceId()]);
+  assert.equal((await main.c.post(`/api/app/me/sessions/${o}/revoke`, {})).json.keyDue, true); assert.equal(await status(x), 200);
+  await cut(x); assert.equal(await status(x), 401);
+  own = await own.again(await login('Q')); assert.equal(own.state(), 'ready');
+  // 2. Известный вход истёк, а новый себя не назвал: закрывается он, вход другого устройства остаётся
+  const y = await join('Q', main), fresh = await login('Q'); await db.query(`UPDATE sessions SET expires_at = now() - interval '1 minute' WHERE id = $1`, [await sid(y)]);
+  await cut(y); assert.equal((await fresh.get('/api/app/me')).status, 401); assert.equal(await status(own), 200);
+  // 3. Из того же сеанса прежним ключом заведено второе устройство
+  const z = await join('Q', main), twin = await device('Q', z.c); await main.approveLink((await twin.requestLink(), (await main.pendingLinks())[0]));
+  for (let i = 0; i < 100 && await twin.init(true) !== 'ready'; i++) await new Promise((r) => setTimeout(r, 100));
+  assert.equal(twin.state(), 'ready'); assert.notEqual(twin.deviceId(), z.deviceId());
+  await cut(z); assert.equal(await status(twin), 401); assert.equal(await status(own), 200); assert.equal(await own.init(true), 'ready');
+  const left = (await db.query('SELECT id FROM e2ee_devices WHERE user_id = $1 AND revoked_at IS NULL', [U.Q.id])).rows.map((r) => r.id);
+  assert.ok(!left.includes(twin.deviceId()) && left.includes(own.deviceId()) && left.includes(main.deviceId()));
+  assert.equal(await (await twin.again(await login('Q'))).state(), 'restore');
+  assert.ok((await db.query(`SELECT count(*)::int n FROM notifications WHERE kind = 'account_e2ee_cut' AND user_id = $1`, [U.Q.id])).rows[0].n > 2);
+  U.Q.tab = own;
+});
+
+test('новый пароль: остальные устройства вышли, ключ пора сменить; большой запрос смены ключа принимается', async () => {
+  const { main, tab } = U.Q; await main.init(true); assert.equal(main.server().due, false);
+  assert.equal((await main.c.post('/api/app/me/password', { old: PW, password: 'Secret34' })).json.keyDue, true);
+  await main.init(true); assert.equal(main.server().due, true);
+  await db.query('UPDATE users SET pw_hash = $2 WHERE id = $1', [U.Q.id, await hashPassword(PW)]);
+  U.Q.tab = await tab.again(await login('Q')); assert.equal(U.Q.tab.state(), 'ready'); await main.init(true); assert.equal(main.server().due, false);
+  const k = 'A'.repeat(88), devices = Array.from({ length: 50 }, () => ({ id: id(), cert: k, spk: 1, spkSig: k, box: 'x'.repeat(24000) }));
+  assert.equal((await main.c.post('/api/app/e2ee/rotate', { oldEnc: k, encPub: k, sigPub: k, proof: k, devices, drop: [] })).json.error, 'stepup_required');
 });
 
 test('ответ сервера потерялся: ключ сменён, устройство забирает его само', async () => {

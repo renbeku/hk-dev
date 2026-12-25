@@ -431,10 +431,11 @@ export default async function (app) {
       }
       await q.query('UPDATE users SET pw_hash = $2, login_failures = 0, login_locked_until = NULL WHERE id = $1', [me, pwHash]);
       await passwordChanged(q, me);
-      const r = await q.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'app' AND id <> $2 AND revoked_at IS NULL`, [me, req.auth.session.id]);
+      const r = await q.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'app' AND id <> $2 AND revoked_at IS NULL RETURNING id`, [me, req.auth.session.id]);
+      const keyDue = await sessionsCut(q, me, r.rows.map((x) => x.id));   // на вышедших устройствах остался ключ переписки
       await audit(q, { req, action: 'app.password_change', targetType: 'user', targetId: me, after: { revokedSessions: r.rowCount } });
       mailLater(app, me, pwMail(req, 'pwChanged'));
-      return { ok: true, revokedSessions: r.rowCount };
+      return { ok: true, revokedSessions: r.rowCount, keyDue };
     });
   });
 
@@ -489,7 +490,8 @@ export default async function (app) {
       await q.query('UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL', [r.user_id]);
       await q.query('UPDATE users SET pw_hash = $2, login_failures = 0, login_locked_until = NULL WHERE id = $1', [r.user_id, pwHash]);
       await passwordChanged(q, r.user_id);
-      const rv = await q.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'app' AND revoked_at IS NULL`, [r.user_id]);
+      const rv = await q.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'app' AND revoked_at IS NULL RETURNING id`, [r.user_id]);
+      await sessionsCut(q, r.user_id, rv.rows.map((x) => x.id));   // своё устройство снимет отметку, когда человек войдёт на нём
       await audit(q, { req, action: 'app.password_reset', targetType: 'user', targetId: r.user_id, after: { revokedSessions: rv.rowCount } });
       mailLater(app, r.user_id, pwMail(req, 'pwReset'));
       return { ok: true };

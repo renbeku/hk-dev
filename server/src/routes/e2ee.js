@@ -76,14 +76,26 @@ export async function sessionsCut(q, uid, ids) {
         AND EXISTS (SELECT 1 FROM unnest($2::uuid[]) s(id) WHERE s.id NOT IN (SELECT session_id FROM gone))))`, [uid, ids]);
   return r.rowCount > 0;
 }
-/** Завершить вход на отключённых устройствах, кроме сеанса keep. Если у отключаемого устройства (cut) нет своего сеанса, мы не знаем,
- *  какой из входов его: закрываем все остальные, на своих устройствах человек войдёт снова. */
-async function closeSessions(q, uid, devices, keep, cut) {
-  const r = await q.query(`UPDATE sessions s SET revoked_at = now() WHERE s.user_id = $1 AND s.kind = 'app' AND s.id <> $3 AND s.revoked_at IS NULL AND (
-      EXISTS (SELECT 1 FROM e2ee_device_sessions x WHERE x.session_id = s.id AND x.device_id = ANY($2))
-      OR ($4::uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM e2ee_device_sessions x WHERE x.device_id = $4)))`, [uid, devices, keep, cut]);
-  return r.rowCount;
+/** Что отключится вместе с устройством cut (null: только с уже отмеченными cut_at) по просьбе из сеанса keep.
+ *  sessions: какие входы закрыть. Входы этих устройств; у устройства нет действующего входа, но прежние известны: ещё и входы без устройства;
+ *  про вход cut неизвестно ничего: все остальные, на своих устройствах человек войдёт снова.
+ *  drop: какие устройства отключить. Кроме названных, те, у которых при этом закрывается последний вход: их ключ завели из закрываемого сеанса.
+ *  Когда закрываются все входы сразу, это не признак, и устройства владельца остаются. */
+async function cutPlan(q, uid, cut, keep) {
+  const r = (await q.query(`WITH
+      dev AS (SELECT id, cut_at IS NOT NULL OR id IS NOT DISTINCT FROM $2::uuid AS cut FROM e2ee_devices WHERE user_id = $1 AND revoked_at IS NULL),
+      live AS (SELECT id FROM sessions WHERE user_id = $1 AND kind = 'app' AND revoked_at IS NULL AND expires_at > now()),
+      lnk AS (SELECT x.device_id, x.session_id, dev.cut, x.session_id IN (SELECT id FROM live) AS live FROM e2ee_device_sessions x JOIN dev ON dev.id = x.device_id),
+      how AS (SELECT EXISTS (SELECT 1 FROM dev WHERE id = $2) AND NOT EXISTS (SELECT 1 FROM lnk WHERE device_id = $2) AS everyone,
+        EXISTS (SELECT 1 FROM dev WHERE cut AND NOT EXISTS (SELECT 1 FROM lnk WHERE device_id = dev.id AND (live OR dev.id IS DISTINCT FROM $2))) AS loose),
+      closing AS (SELECT l.id FROM live l, how WHERE l.id <> $3 AND (how.everyone OR l.id IN (SELECT session_id FROM lnk WHERE cut)
+        OR (how.loose AND l.id NOT IN (SELECT session_id FROM lnk))))
+    SELECT ARRAY(SELECT id FROM closing)::text[] AS sessions,
+      ARRAY(SELECT dev.id FROM dev, how WHERE dev.cut OR (NOT how.everyone AND EXISTS (SELECT 1 FROM lnk WHERE device_id = dev.id AND live)
+        AND NOT EXISTS (SELECT 1 FROM lnk WHERE device_id = dev.id AND live AND session_id NOT IN (SELECT id FROM closing))))::text[] AS drop`, [uid, cut, keep])).rows[0];
+  return { sessions: r.sessions, drop: new Set(r.drop) };
 }
+const closeSessions = async (q, ids) => (await q.query('UPDATE sessions SET revoked_at = now() WHERE id = ANY($1) AND revoked_at IS NULL', [ids])).rowCount;
 
 export default async function (app) {
   const { db } = app;
@@ -152,17 +164,23 @@ export default async function (app) {
   // У медцентра её начинает рабочее место владельца, когда этого требует сервер. У пациента и врача любое его устройство, когда он отключает
   // другое (cut), подтвердив личность: без этого тот, кто держит в руках открытый телефон, отключил бы самого владельца.
   // Устройство само подписывает им оставшиеся устройства и шифрует его для каждого из них.
-  const myDevices = `SELECT d.id, d.ik, d.cert, CASE WHEN (SELECT role FROM users WHERE id = $1) = 'clinic' THEN ${KEEP} ELSE d.cut_at IS NULL AND d.id <> ALL($2::uuid[]) END AS keep, d.cut_at IS NOT NULL AS cut,
+  const devicesSql = `SELECT d.id, d.ik, d.cert, ${KEEP} AS keep,
       (SELECT json_build_object('id', p.key_id, 'pub', p.pub, 'sig', p.sig) FROM e2ee_prekeys p WHERE p.device_id = d.id AND p.kind = 'spk' ORDER BY p.created_at DESC, p.key_id DESC LIMIT 1) AS spk
     FROM e2ee_devices d WHERE d.user_id = $1 AND d.revoked_at IS NULL ORDER BY d.created_at`;
+  /** Устройства для смены ключа. keep: остаётся ли подключённым; список для клиента и проверка его ответа считаются одинаково. */
+  async function myDevices(q, req, cut = null) {
+    const rows = (await q.query(devicesSql, [req.auth.user.id])).rows; if (isClinic(req)) return { rows };
+    const plan = await cutPlan(q, req.auth.user.id, cut, req.auth.session.id);
+    return { plan, rows: rows.map((d) => ({ ...d, keep: !plan.drop.has(d.id) })) };
+  }
   app.get('/app/e2ee/rotate', { preHandler: auth(), schema: { querystring: { type: 'object', additionalProperties: false, properties: { cut: uuid } } } }, async (req) => {
     if (!mayRotate(req)) throw new HttpError(403, 'missing_permission');
     const k = (await db.query('SELECT enc_pub FROM e2ee_keys WHERE user_id = $1', [req.auth.user.id])).rows[0];
-    return { encPub: k?.enc_pub || null, devices: (await db.query(myDevices, [req.auth.user.id, req.query.cut ? [req.query.cut] : []])).rows.map(({ cut, ...d }) => d) };
+    return { encPub: k?.enc_pub || null, devices: (await myDevices(db, req, req.query.cut)).rows };
   });
   const signed = { type: 'string', minLength: 40, maxLength: 200, pattern: B64 };
   app.post('/app/e2ee/rotate', {
-    preHandler: auth(), config: { rateLimit: { max: 20, timeWindow: '10 minutes' } },
+    preHandler: auth(), bodyLimit: 2 * 1024 * 1024, config: { rateLimit: { max: 20, timeWindow: '10 minutes' } },   // до 50 устройств, у каждого свой ключ с прежними
     schema: { body: { type: 'object', required: ['oldEnc', 'encPub', 'sigPub', 'proof', 'devices', 'drop'], additionalProperties: false, properties: {
       oldEnc: pubKey, encPub: pubKey, sigPub: pubKey, proof: signed, cut: uuid, drop: { type: 'array', maxItems: 50, items: uuid },
       devices: { type: 'array', minItems: 1, maxItems: 50, items: { type: 'object', required: ['id', 'cert', 'spk', 'spkSig', 'box'], additionalProperties: false,
@@ -176,15 +194,15 @@ export default async function (app) {
       if (!old || old.enc_pub !== b.oldEnc) throw new HttpError(409, 'key_changed');
       // Список устройств мог измениться, пока владелец готовил ключ: тогда всё повторяется заново.
       await q.query('SELECT 1 FROM e2ee_devices WHERE user_id = $1 AND revoked_at IS NULL FOR UPDATE', [me]);
-      const now = new Map((await q.query(myDevices, [me, b.cut ? [b.cut] : []])).rows.map((d) => [d.id, d])), given = [...b.devices.map((d) => d.id), ...b.drop];
+      const { plan, rows } = await myDevices(q, req, b.cut), now = new Map(rows.map((d) => [d.id, d])), given = [...b.devices.map((d) => d.id), ...b.drop];
       if (new Set(given).size !== given.length || given.length !== now.size || given.some((id) => !now.has(id))
         || b.devices.some((d) => !now.get(d.id).keep || now.get(d.id).spk?.id !== d.spk)) throw new HttpError(409, 'rekey_stale');
       if (!signedByOld(me, old, b)) throw new HttpError(400, 'bad_proof');
       if (!isClinic(req)) {
-        const cut = b.drop.filter((id) => id === b.cut || now.get(id).cut);
-        if (!cut.length) throw new HttpError(409, 'nothing_to_cut');
-        const closed = await closeSessions(q, me, cut, req.auth.session.id, cut.includes(b.cut) && !now.get(b.cut).cut ? b.cut : null);
-        await audit(q, { req, action: 'app.e2ee_cut', targetType: 'user', targetId: me, after: { devices: cut.length, revokedSessions: closed } });
+        if (!plan.drop.size) throw new HttpError(409, 'nothing_to_cut');
+        const closed = await closeSessions(q, plan.sessions);
+        await audit(q, { req, action: 'app.e2ee_cut', targetType: 'user', targetId: me, after: { devices: plan.drop.size, revokedSessions: closed } });
+        await notify(q, app, me, { kind: 'account_e2ee_cut', title: 'Устройство отключено от переписки', body: 'Ключ переписки сменился. Если это были не вы, смените пароль и завершите чужие сеансы в настройках.' });
       }
       await q.query('INSERT INTO e2ee_rotations(user_id, old_enc, old_sig, new_enc, new_sig, proof) VALUES($1,$2,$3,$4,$5,$6)', [me, old.enc_pub, old.sig_pub, b.encPub, b.sigPub, b.proof]);
       // Копия ключа зашифрована прежним кодом восстановления, его мог знать уволенный: нужен новый код. Копия истории остаётся.
@@ -428,10 +446,14 @@ export default async function (app) {
     if (!isClinic(req)) throw new HttpError(409, 'use_rotate');
     const me = req.auth.user.id, id = req.params.id;
     return tx(db, async (q) => {
+      const plan = await cutPlan(q, me, id, req.auth.session.id);
       const r = await q.query('UPDATE e2ee_devices SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL RETURNING place', [id, me]);
       if (!r.rowCount) throw new HttpError(404, 'not_found');
-      await q.query('DELETE FROM e2ee_prekeys WHERE device_id = $1', [id]);
-      if (r.rows[0].place === 'app') await closeSessions(q, me, [id], req.auth.session.id, id);
+      if (r.rows[0].place === 'app') {
+        await closeSessions(q, plan.sessions);
+        await q.query(`UPDATE e2ee_devices SET revoked_at = now() WHERE id = ANY($1) AND place = 'app' AND revoked_at IS NULL`, [[...plan.drop]]);
+      }
+      await q.query('DELETE FROM e2ee_prekeys p USING e2ee_devices d WHERE d.id = p.device_id AND d.user_id = $1 AND d.revoked_at IS NOT NULL', [me]);
       await q.query('UPDATE e2ee_keys SET rotate_at = now() WHERE user_id = $1', [me]);
       return { ok: true };
     });

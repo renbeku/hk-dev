@@ -801,6 +801,7 @@
       const eye = $('pwEye'); eye.dataset.on = ''; eye.textContent = 'Показать пароли';
       ['pwOld', 'pwNew', 'pwNew2'].forEach(id => $(id).type = 'password');
       toast(j.revokedSessions ? 'Пароль изменён, другие устройства вышли из аккаунта' : 'Пароль изменён');
+      if (j.keyDue && window.hkKeyDue) window.hkKeyDue().catch(() => {});
     } catch {
       err.classList.remove('ok'); err.textContent = 'Нет связи с сервером'; btn.disabled = false;
     }
