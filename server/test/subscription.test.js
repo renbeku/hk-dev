@@ -120,6 +120,19 @@ test('запрос, который начался раньше, а выполн�
   assert.equal((await view('д')).plan, 'pro');
 });
 
+test('прошедшая дата в панели значит «сейчас», будущая включается в срок', async () => {
+  const give = (effectiveAt, planId = 'pro') => S.owner.post('/api/panel/billing/subscriptions', { userId: U['а'].id, planId, effectiveAt, reason: 'оплачено' });
+  assert.equal((await view('а')).trial.active, true);
+  const r = await give(new Date(Date.now() - 60e3).toISOString());
+  assert.equal(r.status, 200); assert.ok(Math.abs(new Date(r.json.effectiveAt) - Date.now()) < 5000);
+  let v = await view('а');
+  assert.equal(v.plan, 'pro'); assert.equal(v.trial.active, false);
+  assert.equal((await start('а', 'light')).status, 409);
+  await give(new Date(Date.now() + 2 * 864e5).toISOString(), 'free');
+  v = await view('а'); assert.equal(v.plan, 'pro'); assert.equal(v.next.plan, 'free');
+  await shift('а', 3); assert.equal((await view('а')).plan, 'free');
+});
+
 test('подписку, назначенную супер админом, конец пробного периода не отменяет', async () => {
   assert.equal((await start('третий', 'light')).status, 200);
   const acc = (await S.owner.get('/api/panel/billing/accounts')).json.find((a) => a.user_id === U['третий'].id);

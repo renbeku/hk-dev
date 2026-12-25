@@ -105,7 +105,8 @@ export default async function (app) {
     if (!profile.rows[0]) throw new HttpError(404, 'not_found');
     const newPlan = await db.query('SELECT id FROM plans WHERE id = $1', [planId]);
     if (!newPlan.rows[0]) throw new HttpError(400, 'unknown_plan');
-    const at = effectiveAt ? new Date(effectiveAt) : new Date();
+    // Прошедшая дата значит «сейчас»: запись задним числом оказалась бы старше действующей и ничего бы не изменила.
+    const at = new Date(Math.max(Date.now(), effectiveAt ? new Date(effectiveAt) : 0));
     const cur = await entitlements(db, userId, at);
     const next = await db.query(
       `SELECT f.key, f.title, CASE WHEN f.protected AND f.value_type='bool' THEN 'true'::jsonb ELSE coalesce(o.value, pf.value) END AS value
@@ -121,8 +122,9 @@ export default async function (app) {
     const d = await diff(req.body.userId, req.body.planId, req.body.effectiveAt);
     await tx(db, async (q) => {
       // Врач в эту же секунду может нажать «Начать пробный период»: ждём его и встаём позже, решение супер админа главнее.
-      const at = await lockSubscription(q, req.body.userId), from = req.body.effectiveAt ? d.effectiveAt : at;
-      if (!req.body.effectiveAt) d.effectiveAt = new Date(at).toISOString();
+      const at = await lockSubscription(q, req.body.userId), later = req.body.effectiveAt && new Date(req.body.effectiveAt) > new Date(at);
+      const from = later ? d.effectiveAt : at;
+      if (!later) d.effectiveAt = new Date(at).toISOString();
       await dropTrialEnd(q, req.body.userId, from, at);
       await q.query('INSERT INTO subscriptions(user_id, plan_id, effective_at, created_by) VALUES($1,$2,$3,$4)', [req.body.userId, req.body.planId, from, req.auth.user.id]);
       await audit(q, { req, action: 'subscription.change', targetType: 'user', targetId: req.body.userId, before: { plan: d.currentPlan }, after: { plan: d.newPlan, effectiveAt: d.effectiveAt }, reason });
