@@ -21,6 +21,9 @@ export async function audit(q, { req, actor, action, targetType, targetId, befor
       reason ?? null, result, req?.ip ?? null]);
 }
 
+/** id ключа из ответа браузера. Чужие знаки (например, нулевой) база не принимает, поэтому такой ключ просто не найдётся. */
+export const keyId = (response) => (/^[\w-]{1,1500}$/.test(response?.id) ? response.id : '');
+
 export async function tx(pool, fn) {
   const c = await pool.connect();
   try {

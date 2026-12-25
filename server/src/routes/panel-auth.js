@@ -4,7 +4,7 @@ import {
   generateAuthenticationOptions, verifyAuthenticationResponse,
 } from '@simplewebauthn/server';
 import { sha256, newToken } from '../crypto.js';
-import { audit, tx, HttpError, createSession, revokeUserSessions } from '../lib.js';
+import { audit, tx, HttpError, keyId, createSession, revokeUserSessions } from '../lib.js';
 import { PANEL_COOKIE, checkEntry } from '../guards.js';
 
 const b64u = (b) => Buffer.from(b).toString('base64url');
@@ -120,7 +120,7 @@ export default async function (app) {
     try { ch = await takeChallenge(req.body.challengeId, 'login'); } catch { return fail('challenge_expired'); }
     const { rows } = await db.query(
       `SELECT c.*, u.role, u.status FROM webauthn_credentials c JOIN users u ON u.id = c.user_id
-        WHERE c.credential_id = $1 AND c.revoked_at IS NULL`, [String(req.body.response.id || '')]);
+        WHERE c.credential_id = $1 AND c.revoked_at IS NULL`, [keyId(req.body.response)]);
     const c = rows[0];
     if (!c) return fail('unknown_key');
     const actor = { id: c.user_id, role: c.role };
@@ -161,7 +161,7 @@ export default async function (app) {
   app.post('/auth/stepup/verify', { preHandler: app.panel(), schema: { body: { type: 'object', required: ['challengeId', 'response'], properties: { challengeId: { type: 'string' }, response: { type: 'object' } } } } }, async (req) => {
     const ch = await takeChallenge(req.body.challengeId, 'stepup');
     if (ch.user_id !== req.auth.user.id || ch.session_id !== req.auth.session.id) throw new HttpError(403, 'forbidden');
-    const { rows } = await db.query('SELECT * FROM webauthn_credentials WHERE credential_id = $1 AND user_id = $2 AND revoked_at IS NULL', [String(req.body.response.id || ''), req.auth.user.id]);
+    const { rows } = await db.query('SELECT * FROM webauthn_credentials WHERE credential_id = $1 AND user_id = $2 AND revoked_at IS NULL', [keyId(req.body.response), req.auth.user.id]);
     const c = rows[0];
     if (!c) throw new HttpError(403, 'stepup_failed');
     try {
