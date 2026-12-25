@@ -1,5 +1,5 @@
 // Команда медцентра: дерево подчинения и подсказка владельцу, с чего начать.
-import { html, tag } from './core.mjs';
+import { avatar, html, tag } from './core.mjs';
 import { positionOf, postOf } from './perms.mjs';
 import { status } from './member.mjs';
 import { tr, word } from './i18n.mjs';
@@ -20,8 +20,8 @@ export const teamCard = (steps, later = false) => html`<section class="card team
 /** Дерево: кто кому подчиняется. me: сам смотрящий, его в списке сотрудников нет (кроме владельца). Врачи без входа тоже стоят в своих отделениях. */
 export function tree({ me, members, branches, depts, doctors }) {
   const list = members.filter(on), many = branches.length > 1, by = (p, branch) => list.filter((m) => m.post === p && (!branch || at(m, branch)));
-  const node = (name, sub, extra) => html`<span class="ava">${name.replace(/^Dr /, '').slice(0, 1).toUpperCase()}</span><span class="nm"><b>${name}</b><small>${sub}</small></span>${extra}`;
-  const row = (m) => html`<button class="node" data-m="${m.id}">${node(m.name, [postOf(m), positionOf(m)].filter(Boolean).join(', '), m.role !== 'owner' && m.status !== 'active' && tag(...status(m)))}</button>`;
+  const node = (name, sub, extra, photo) => html`${avatar(name, photo)}<span class="nm"><b>${name}</b><small>${sub}</small></span>${extra}`;
+  const row = (m) => html`<button class="node" data-m="${m.id}">${node(m.name, [postOf(m), positionOf(m)].filter(Boolean).join(', '), m.role !== 'owner' && m.status !== 'active' && tag(...status(m)), m.photo)}</button>`;
   const gap = (text, step) => html`<div class="node gap"><span class="nm"><b>${text}</b></span>${step && html`<button class="btn small" data-step="${step}">Назначить</button>`}</div>`;
   const li = (head, kids = []) => html`<li>${head}${kids.length > 0 && html`<ul>${kids}</ul>`}</li>`;
   const group = (title, sub, kids) => html`<li><details open><summary><b>${title}</b><small>${sub}</small></summary><ul>${kids}</ul></details></li>`;
@@ -36,7 +36,7 @@ export function tree({ me, members, branches, depts, doctors }) {
   const medical = (b) => [...depts.filter((d) => !b || d.branchId === b).map(dept), ...(many ? [] : stray)], desk = (b) => by('reception', b).map((m) => li(row(m)));
   const team = (b) => [...lead(by('chief', b), tr('Главврач не назначен'), 'new:chief:' + b, medical(b)), ...lead(by('admin', b), tr('Администратор не назначен'), 'new:admin:' + b, desk(b))];
   const each = (fn) => (many ? branches.map((b) => group(word(b.name), tr('Филиал'), fn(b.id))) : fn(branches[0]?.id || ''));
-  const self = html`<div class="node">${node(me.name, postOf(me), tag(tr('Это вы')))}</div>`;
+  const self = html`<div class="node">${node(me.name, postOf(me), tag(tr('Это вы')), me.photo)}</div>`;
   if (me.role !== 'owner') return html`<ul class="tree">${li(self, me.post === 'manager' ? each(team) : me.post === 'admin' ? each(desk) : each(medical))}</ul>`;
   const others = by('other').map((m) => li(row(m)));
   return html`<ul class="tree">${li(row(list.find((m) => m.role === 'owner')), [

@@ -8,6 +8,7 @@ import { rotateDue } from './e2ee.js';
 import { CLINIC_COOKIE, CLINIC_PERMISSIONS, DEVICE_COOKIE, OPEN_STATUS, branchScope, clinicAudit, createClinicSession, WHOLE_ONLY, doctorScope, endSessions, fitPost, needStepup, permsOf, rightsOf } from '../clinic.js';
 import { DEPTS, POSTS, POST_REACH, SHARED, SINGLE, UNDER, WIDE, actions, bossOf, over } from '../clinic-posts.js';
 import { checkKey, issueKey, takeKey, revokeKeys } from '../clinic-keys.js';
+import { PHOTO_V, photoUrl } from './clinic-photos.js';
 import { notify } from '../notify.js';
 
 const uuid = { type: 'string', format: 'uuid' };
@@ -31,10 +32,10 @@ export async function saveContacts(q, cfg, id, b) {
 const contact = (cfg, m, f) => { if (!m[f + '_enc'] || !cfg.fileKey) return ''; try { return openStr(cfg.fileKey, m[f + '_enc'], `clinic_member|${m.id}|${f}`); } catch { return ''; } };
 const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 /** all: все сотрудники медцентра, по ним находится руководитель. rightsChanged: права отличаются от прав должности. */
-export const memberOut = (cfg, m, all) => ({ id: m.id, name: m.full_name, position: m.position, role: m.role, post: m.post, roleId: m.role_id, roleName: m.role_name ?? null, branchIds: m.branch_ids, wide: m.wide, reach: m.reach, departmentIds: m.dept_ids, departments: m.dept_names, doctorId: m.doctor_id, boss: bossOf(m, all),
+export const memberOut = (cfg, m, all) => ({ id: m.id, name: m.full_name, photo: photoUrl(m.id, m.photo_v), position: m.position, role: m.role, post: m.post, roleId: m.role_id, roleName: m.role_name ?? null, branchIds: m.branch_ids, wide: m.wide, reach: m.reach, departmentIds: m.dept_ids, departments: m.dept_names, doctorId: m.doctor_id, boss: bossOf(m, all),
   permissions: permsOf(m), rightsChanged: m.role !== 'owner' && m.post !== 'other' && !same(permsOf(m), rightsOf(m.post, m.reach, m.wide)), status: m.status, phone: contact(cfg, m, 'phone'), email: contact(cfg, m, 'email'),
   startedOn: m.started, accessUntil: m.until_day, createdAt: m.created_at, lastSeenAt: m.last_seen ?? null, keyUntil: m.key_until ?? null });
-export const MEMBERS = `SELECT m.*, m.dept_list AS dept_ids, ARRAY(SELECT d.name FROM clinic_departments d WHERE d.id = ANY(m.dept_list) ORDER BY lower(d.name)) AS dept_names, r.name AS role_name, to_char(m.started_on, 'YYYY-MM-DD') AS started, to_char(m.access_until - interval '1 day', 'YYYY-MM-DD') AS until_day, (SELECT max(last_seen_at) FROM clinic_devices d WHERE d.member_id = m.id) AS last_seen,
+export const MEMBERS = `SELECT m.*, m.dept_list AS dept_ids, ARRAY(SELECT d.name FROM clinic_departments d WHERE d.id = ANY(m.dept_list) ORDER BY lower(d.name)) AS dept_names, r.name AS role_name, (SELECT ${PHOTO_V('p.updated_at')} FROM clinic_photos p WHERE p.member_id = m.id) AS photo_v, to_char(m.started_on, 'YYYY-MM-DD') AS started, to_char(m.access_until - interval '1 day', 'YYYY-MM-DD') AS until_day, (SELECT max(last_seen_at) FROM clinic_devices d WHERE d.member_id = m.id) AS last_seen,
     (SELECT max(expires_at) FROM clinic_keys k WHERE k.member_id = m.id AND k.used_at IS NULL AND k.revoked_at IS NULL AND k.expires_at > now()) AS key_until
   FROM (SELECT m.*, ${DEPTS} AS dept_list, ${WIDE} AS wide FROM clinic_members m) m LEFT JOIN clinic_roles r ON r.id = m.role_id`;
 const DEVICES = `SELECT d.*, m.full_name, m.role, m.post, m.position, r.name AS role_name, s.id AS sid, s.locked_at, d.last_seen_at > now() - interval '75 seconds' AS fresh
@@ -64,6 +65,8 @@ export async function cutAccess(q, memberId, { devices = true } = {}) {
     await q.query('UPDATE clinic_credentials SET revoked_at = now() WHERE member_id = $1 AND revoked_at IS NULL', [memberId]);
     await q.query(`UPDATE clinic_devices SET status = 'removed' WHERE member_id = $1`, [memberId]);
   }
+  // Уволенного больше нет в медцентре, хранить его фото незачем.
+  await q.query(`DELETE FROM clinic_photos p USING clinic_members m WHERE p.member_id = $1 AND m.id = p.member_id AND m.status = 'dismissed'`, [memberId]);
   // На компьютере этого человека остался ключ переписки медцентра: его пора сменить.
   await rotateDue(q, (await q.query('SELECT clinic_id FROM clinic_members WHERE id = $1', [memberId])).rows[0].clinic_id, { member: memberId });
 }
@@ -205,8 +208,8 @@ export default async function (app) {
   app.get('/state', staff(), async (req) => ({ locked: req.auth.session.locked, pin: req.auth.session.pin && req.auth.session.pinTries < PIN_TRIES, name: req.auth.member.full_name, device: req.auth.device.name }));
   app.get('/me', staff(), async (req) => {
     const { member: m, device: d, session: s, user } = req.auth;
-    const c = (await db.query(`SELECT c.number, c.status, u.login, coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = u.id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') AS plan, (SELECT r.name FROM clinic_members x JOIN clinic_roles r ON r.id = x.role_id WHERE x.id = $2) AS role_name, (SELECT coalesce(json_agg(d.name ORDER BY d.name), '[]') FROM clinic_members x JOIN clinic_departments d ON d.clinic_id = x.clinic_id AND d.archived_at IS NULL AND (d.id = ANY(x.department_ids) OR d.head_id = x.id) WHERE x.id = $2) AS departments FROM clinics c JOIN users u ON u.id = c.user_id WHERE c.user_id = $1`, [user.id, m.id])).rows[0];
-    return { member: { id: m.id, name: m.full_name, position: m.position, role: m.role, post: m.post, roleName: c.role_name, permissions: m.permissions, reach: m.reach, departments: m.reach === 'departments' ? c.departments : [], departmentIds: m.dept_ids, branchIds: m.branch_ids, wide: m.wide, doctorId: m.doctor_id, bounded: !!(doctorScope(req) || branchScope(req)) }, device: d, lockMinutes: s.lockMinutes, pin: s.pin, clinic: { number: clinicNumber(c.number), status: c.status, plan: c.plan } };
+    const c = (await db.query(`SELECT c.number, c.status, u.login, coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = u.id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') AS plan, (SELECT r.name FROM clinic_members x JOIN clinic_roles r ON r.id = x.role_id WHERE x.id = $2) AS role_name, (SELECT ${PHOTO_V('p.updated_at')} FROM clinic_photos p WHERE p.member_id = $2) AS photo_v, (SELECT coalesce(json_agg(d.name ORDER BY d.name), '[]') FROM clinic_members x JOIN clinic_departments d ON d.clinic_id = x.clinic_id AND d.archived_at IS NULL AND (d.id = ANY(x.department_ids) OR d.head_id = x.id) WHERE x.id = $2) AS departments FROM clinics c JOIN users u ON u.id = c.user_id WHERE c.user_id = $1`, [user.id, m.id])).rows[0];
+    return { member: { id: m.id, name: m.full_name, photo: photoUrl(m.id, c.photo_v), position: m.position, role: m.role, post: m.post, roleName: c.role_name, permissions: m.permissions, reach: m.reach, departments: m.reach === 'departments' ? c.departments : [], departmentIds: m.dept_ids, branchIds: m.branch_ids, wide: m.wide, doctorId: m.doctor_id, bounded: !!(doctorScope(req) || branchScope(req)) }, device: d, lockMinutes: s.lockMinutes, pin: s.pin, clinic: { number: clinicNumber(c.number), status: c.status, plan: c.plan } };
   });
   app.post('/logout', staff(), async (req, reply) => {
     await db.query('UPDATE sessions SET revoked_at = now() WHERE id = $1', [req.auth.session.id]);
