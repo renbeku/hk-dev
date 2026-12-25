@@ -11,11 +11,11 @@
         'HealKap объединяет пациентов, врачей и медицинские центры: запись на приём, переписка, отзывы, публикации и маркетплейс товаров и чекапов.',
         'Регистрируясь в HealKap или пользуясь приложением, вы принимаете эти условия. Если вы с ними не согласны, не пользуйтесь приложением.']],
       ['2. Регистрация и аккаунт', [
-        'Для регистрации нужны логин, пароль и адрес электронной почты. Почта обязательна для всех: пациентов, врачей и медицинских центров, в том числе когда аккаунт создаёт администрация HealKap. Почта должна принадлежать вам и быть действующей, на одну почту можно завести по одному аккаунту каждого вида: пациент, врач, медицинский центр.',
+        'Для регистрации нужны логин и адрес электронной почты, который мы подтверждаем кодом из письма. Войти можно по коду из письма, по ключу входа на вашем устройстве или по паролю, если он у вас есть. Почта обязательна для всех: пациентов, врачей и медицинских центров, в том числе когда аккаунт создаёт администрация HealKap. Почта должна принадлежать вам и быть действующей. На одну почту можно завести по одному аккаунту каждого вида: пациент, врач, медицинский центр.',
         'При регистрации номер телефона у пациентов и врачей не запрашивается. Медицинский центр может сам записать номер своего пациента в своём учёте. Всё общение проходит внутри HealKap: переписка, звонки в приложении, записи и уведомления.',
         'Медицинский центр может указать номер телефона для связи на своей странице. Этот номер публичный, его изменение проходит проверку HealKap. Номер для связи есть также на странице HealKap.',
         'Удалить почту из аккаунта нельзя, её можно заменить на новую в разделе «Изменить данные».',
-        'Вы указываете о себе достоверные данные и сами отвечаете за сохранность логина и пароля. Ник аккаунта меняет только его владелец.']],
+        'Вы указываете о себе достоверные данные и сами отвечаете за сохранность своей почты, пароля и устройств, на которых создан ключ входа. Ник аккаунта меняет только его владелец.']],
       ['3. Врачи и медицинские центры', [
         'Аккаунты врачей и медицинских центров проходят проверку администрацией HealKap. Врач подтверждает квалификацию документами, например дипломом.',
         'Врачи и медицинские центры отвечают за достоверность сведений о себе, об услугах и ценах.']],
@@ -46,11 +46,11 @@
         'HealKap brings patients, doctors and medical centers together: appointments, messaging, reviews, posts and a marketplace of products and checkups.',
         'By signing up for HealKap or using the app you accept these terms. If you do not agree with them, please do not use the app.']],
       ['2. Sign up and account', [
-        'To sign up you need a login, a password and an email address. Email is required for everyone: patients, doctors and medical centers, including when the account is created by the HealKap administration. The email must belong to you and be valid; one email can have one account of each kind: patient, doctor, medical center.',
+        'To sign up you need a login and an email address, which we confirm with a code sent to it. You can sign in with a code from the email, with a sign in key on your device, or with a password if you have one. Email is required for everyone: patients, doctors and medical centers, including when the account is created by the HealKap administration. The email must belong to you and be valid. One email can have one account of each kind: patient, doctor, medical center.',
         'Patients and doctors are not asked for a phone number at sign up. A medical center may enter the number of its patient in its own records. All communication happens inside HealKap: messages, in app calls, appointments and notifications.',
         'A medical center may add a contact phone number to its page. This number is public and changes to it are reviewed by HealKap. The HealKap page also has a contact number.',
         'An email cannot be removed from an account. You can replace it with a new one in Edit details.',
-        'You provide accurate information about yourself and are responsible for keeping your login and password safe. Only the account owner can change the account nickname.']],
+        'You provide accurate information about yourself and are responsible for keeping your email, your password and the devices with your sign in key safe. Only the account owner can change the account nickname.']],
       ['3. Doctors and medical centers', [
         'Doctor and medical center accounts are reviewed by the HealKap administration. A doctor confirms their qualification with documents such as a diploma.',
         'Doctors and medical centers are responsible for the accuracy of information about themselves, their services and prices.']],
@@ -81,11 +81,11 @@
         'HealKap-ը միավորում է պացիենտներին, բժիշկներին և բժշկական կենտրոններին՝ ընդունելության գրանցում, նամակագրություն, կարծիքներ, հրապարակումներ և ապրանքների ու չեկափերի շուկա։',
         'Գրանցվելով HealKap-ում կամ օգտվելով հավելվածից՝ դուք ընդունում եք այս պայմանները։ Եթե համաձայն չեք, մի օգտվեք հավելվածից։']],
       ['2. Գրանցում և հաշիվ', [
-        'Գրանցվելու համար անհրաժեշտ են մուտքանուն, գաղտնաբառ և էլ. փոստի հասցե։ Էլ. փոստը պարտադիր է բոլորի համար՝ պացիենտների, բժիշկների և բժշկական կենտրոնների, այդ թվում, երբ հաշիվը ստեղծում է HealKap-ի ադմինիստրացիան։ Էլ. փոստը պետք է պատկանի ձեզ և լինի գործող, մեկ էլ. փոստով կարելի է ունենալ յուրաքանչյուր տեսակի մեկ հաշիվ՝ պացիենտ, բժիշկ, բժշկական կենտրոն։',
+        'Գրանցվելու համար անհրաժեշտ են մուտքանուն և էլ. փոստի հասցե, որը մենք հաստատում ենք նամակի կոդով։ Մուտք գործել կարելի է նամակի կոդով, ձեր սարքի մուտքի բանալիով կամ գաղտնաբառով, եթե այն ունեք։ Էլ. փոստը պարտադիր է բոլորի համար՝ պացիենտների, բժիշկների և բժշկական կենտրոնների, այդ թվում, երբ հաշիվը ստեղծում է HealKap-ի ադմինիստրացիան։ Էլ. փոստը պետք է պատկանի ձեզ և լինի գործող։ Մեկ էլ. փոստով կարելի է ունենալ յուրաքանչյուր տեսակի մեկ հաշիվ՝ պացիենտ, բժիշկ, բժշկական կենտրոն։',
         'Գրանցվելիս պացիենտներից և բժիշկներից հեռախոսահամար չի պահանջվում։ Բժշկական կենտրոնը կարող է ինքը գրանցել իր պացիենտի համարը իր հաշվառման մեջ։ Ամբողջ հաղորդակցությունը տեղի է ունենում HealKap-ի ներսում՝ նամակագրություն, զանգեր հավելվածում, գրանցումներ և ծանուցումներ։',
         'Բժշկական կենտրոնը կարող է իր էջում նշել կապի հեռախոսահամար։ Այդ համարը հրապարակային է, դրա փոփոխությունը ստուգում է HealKap-ը։ Կապի համար կա նաև HealKap-ի էջում։',
         'Էլ. փոստը հաշվից հեռացնել հնարավոր չէ, այն կարելի է փոխարինել նորով «Փոխել տվյալները» բաժնում։',
-        'Դուք ձեր մասին նշում եք հավաստի տվյալներ և ինքներդ եք պատասխանատու մուտքանվան և գաղտնաբառի պահպանության համար։ Հաշվի մականունը փոխում է միայն դրա տերը։']],
+        'Դուք ձեր մասին նշում եք հավաստի տվյալներ և ինքներդ եք պատասխանատու ձեր էլ. փոստի, գաղտնաբառի և մուտքի բանալի ունեցող սարքերի պահպանության համար։ Հաշվի մականունը փոխում է միայն դրա տերը։']],
       ['3. Բժիշկներ և բժշկական կենտրոններ', [
         'Բժիշկների և բժշկական կենտրոնների հաշիվները ստուգվում են HealKap-ի ադմինիստրացիայի կողմից։ Բժիշկը որակավորումը հաստատում է փաստաթղթերով, օրինակ՝ դիպլոմով։',
         'Բժիշկները և բժշկական կենտրոնները պատասխանատու են իրենց, ծառայությունների և գների մասին տեղեկությունների հավաստիության համար։']],
@@ -116,7 +116,8 @@
   const PRIVACY = {
     ru: { t: 'Политика конфиденциальности', s: [
       ['1. Какие данные мы собираем', [
-        'Обязательно для всех ролей (пациент, врач, медицинский центр): адрес электронной почты, логин и пароль, имя или название, город.',
+        'Обязательно для всех ролей (пациент, врач, медицинский центр): адрес электронной почты, логин, имя или название, город. Пароль есть не у всех: новые пациенты и врачи входят по коду из письма или по ключу.',
+        'Если вы создали ключ входа, мы храним его открытую часть, название устройства, дату создания и последнего входа. Лицо, отпечаток и закрытая часть ключа остаются на вашем устройстве, HealKap их не получает. Ключ можно удалить в «Настройках».',
         'При регистрации номер телефона у пациентов и врачей мы не запрашиваем. Номера, которые указывались в аккаунтах раньше, удалены с сервера. На странице медицинского центра есть публичный номер для связи, если центр его указал.',
         'Медицинский центр ведёт учёт своих пациентов в HealKap. Он может записать имя, телефон, дату рождения и заметку, в том числе о человеке без аккаунта. Телефон, дата рождения и заметка хранятся в зашифрованном виде.',
         'Пациенты также указывают дату рождения и пол. Врачи указывают специальность и загружают документы о квалификации. Медицинские центры указывают сведения об услугах и адресах.',
@@ -146,7 +147,8 @@
     ] },
     en: { t: 'Privacy Policy', s: [
       ['1. Data we collect', [
-        'Required for all roles (patient, doctor, medical center): email address, login and password, name or organization name, city.',
+        'Required for all roles (patient, doctor, medical center): email address, login, name or organization name, city. Not everyone has a password: new patients and doctors sign in with a code from the email or with a key.',
+        'If you create a sign in key, we store its public part, the device name, and the dates of creation and last sign in. Your face, your fingerprint and the private part of the key stay on your device, HealKap never receives them. You can delete the key in Settings.',
         'We do not ask patients and doctors for a phone number at sign up. Numbers added to accounts earlier have been deleted from the server. A medical center has a public contact number on its page, if it added one.',
         'A medical center keeps records of its patients in HealKap. It can enter a name, phone number, date of birth and a note, including for a person without an account. The phone number, date of birth and note are stored encrypted.',
         'Patients also provide date of birth and sex. Doctors provide their specialty and upload qualification documents. Medical centers provide details of their services and addresses.',
@@ -176,7 +178,8 @@
     ] },
     hy: { t: 'Գաղտնիության քաղաքականություն', s: [
       ['1. Ինչ տվյալներ ենք հավաքում', [
-        'Պարտադիր է բոլոր դերերի համար (պացիենտ, բժիշկ, բժշկական կենտրոն)՝ էլ. փոստի հասցե, մուտքանուն և գաղտնաբառ, անուն կամ անվանում, քաղաք։',
+        'Պարտադիր է բոլոր դերերի համար (պացիենտ, բժիշկ, բժշկական կենտրոն)՝ էլ. փոստի հասցե, մուտքանուն, անուն կամ անվանում, քաղաք։ Գաղտնաբառ ոչ բոլորն ունեն՝ նոր պացիենտներն ու բժիշկները մուտք են գործում նամակի կոդով կամ բանալիով։',
+        'Եթե ստեղծել եք մուտքի բանալի, մենք պահում ենք դրա բաց մասը, սարքի անվանումը, ստեղծման և վերջին մուտքի ամսաթվերը։ Դեմքը, մատնահետքը և բանալու փակ մասը մնում են ձեր սարքում, HealKap-ը դրանք չի ստանում։ Բանալին կարելի է ջնջել «Կարգավորումներում»։',
         'Գրանցվելիս մենք պացիենտներից և բժիշկներից հեռախոսահամար չենք պահանջում։ Նախկինում հաշիվներում նշված համարները հեռացված են սերվերից։ Բժշկական կենտրոնի էջում կա հրապարակային կապի համար, եթե կենտրոնն այն նշել է։',
         'Բժշկական կենտրոնը HealKap-ում վարում է իր պացիենտների հաշվառումը։ Այն կարող է գրանցել անունը, հեռախոսահամարը, ծննդյան ամսաթիվը և նշում, այդ թվում՝ հաշիվ չունեցող անձի մասին։ Հեռախոսահամարը, ծննդյան ամսաթիվը և նշումը պահվում են գաղտնագրված։',
         'Պացիենտները նշում են նաև ծննդյան ամսաթիվը և սեռը։ Բժիշկները նշում են մասնագիտությունը և վերբեռնում որակավորման փաստաթղթերը։ Բժշկական կենտրոնները նշում են ծառայությունների և հասցեների մասին տեղեկություններ։',

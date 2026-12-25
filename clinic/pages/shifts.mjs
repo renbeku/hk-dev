@@ -37,6 +37,7 @@ export default async function (el, { me, can, go, alive }) {
   }
   const roomName = (id) => (id ? br.rooms.find((r) => r.id === id)?.name || tr('Кабинет убран') : '');
   const place = (s) => (s.own ? roomName(s.roomId) : branches.find((b) => b.id === s.branchId)?.name || tr('Другой филиал'));
+  const worksHere = (id) => data.doctors.find((d) => d.id === id)?.here !== false;   // отсутствие отмечает тот, в чьём филиале врач работает
   const away = (id, d) => data.absences.find((a) => a.doctorId === id && a.from <= d && a.to >= d);
   const of = (id, d) => data.shifts.filter((s) => s.doctorId === id && s.day === d);
 
@@ -56,7 +57,7 @@ export default async function (el, { me, can, go, alive }) {
     const chip = (s, sub) => html`<button class="pill ${s.id && s.own ? '' : 'other'} ${away(s.doctorId, s.day) ? 'idle' : ''}" ${s.id && s.own ? '' : 'disabled'} data-s="${s.own ? s.id : ''}"><b>${hours(hm(s.a), hm(s.b % 1440 || 1440))}</b>${sub && html`<small>${sub}</small>`}</button>`;
     const add = (d, doctor, room) => edit && d >= t && html`<button class="plus" data-new data-day="${d}" data-doctor="${doctor}" data-room="${room}" aria-label="Добавить смену, ${dayShort(d)}">+</button>`;
     const rows = by === 'doctors'
-      ? data.doctors.map((d) => html`<tr><th><div class="who">${avatar(d.name, d.avatar)}<div><b>${d.name}</b><small>${word(d.specialty)}</small></div></div></th>${days.map((x) => { const a = away(d.id, x); return html`<td class="${x === t ? 'today' : ''}">${a && html`<button class="pill away" data-a="${a.id}" ${edit ? '' : 'disabled'}>${KIND[a.kind]}</button>`}${of(d.id, x).map((s) => chip(s, place(s)))}${add(x, d.id, '')}</td>`; })}</tr>`)
+      ? data.doctors.map((d) => html`<tr><th><div class="who">${avatar(d.name, d.avatar)}<div><b>${d.name}</b><small>${word(d.specialty)}</small></div></div></th>${days.map((x) => { const a = away(d.id, x); return html`<td class="${x === t ? 'today' : ''}">${a && html`<button class="pill away" data-a="${a.id}" ${edit && worksHere(d.id) ? '' : 'disabled'}>${KIND[a.kind]}</button>`}${of(d.id, x).map((s) => chip(s, place(s)))}${add(x, d.id, '')}</td>`; })}</tr>`)
       : [...br.rooms, { id: null, name: tr('Без кабинета') }].map((r) => html`<tr><th><b>${r.name}</b></th>${days.map((x) => html`<td class="${x === t ? 'today' : ''}">${data.shifts.filter((s) => s.own && s.day === x && s.roomId === r.id).map((s) => chip(s, s.id ? [data.doctors.find((d) => d.id === s.doctorId)?.name, KIND[away(s.doctorId, x)?.kind]].filter(Boolean).join(', ') : tr('Занято')))}${add(x, '', r.id || '')}</td>`)}</tr>`);
     return html`<div class="card grid-wrap"><table class="grid week"><thead><tr><th>${by === 'doctors' ? tr('Врач') : tr('Кабинет')}</th>${days.map((d) => html`<th class="${d === t ? 'today' : ''}"><button data-day-open="${d}"><span>${weekday(d)}</span><b>${dayShort(d)}</b></button></th>`)}</tr></thead><tbody>${rows}</tbody></table></div>`;
   }
@@ -66,7 +67,7 @@ export default async function (el, { me, can, go, alive }) {
     draw(el, html`<header class="head"><div><h1>Смены врачей</h1><b class="cap">${title}</b><p class="muted small">${branches.length > 1 ? br.name + ', ' : ''}${tr`время ${tzText(br.tz)}`}</p>${deptLine(me)}</div>
       <div class="tools"><button class="round" data-nav="-1" aria-label="${view === 'day' ? tr('Прошлый день') : tr('Прошлая неделя')}">${icon('left')}</button><button class="btn" data-nav="0">Сегодня</button><button class="round" data-nav="1" aria-label="${view === 'day' ? tr('Следующий день') : tr('Следующая неделя')}">${icon('right')}</button></div></header>
       <div class="bar">${branches.length > 1 && !here() && html`<select name="branch" aria-label="Филиал">${branches.map((b) => html`<option value="${b.id}" ${b.id === br.id ? 'selected' : ''}>${b.name}</option>`)}</select>`}${seg('view', [['day', tr('День')], ['week', tr('Неделя')]], view)}${view === 'week' && seg('by', [['doctors', tr('Врачи')], ['rooms', tr('Кабинеты')]], by)}
-        ${edit && data.doctors.length > 0 && html`<div class="tools">${view === 'week' && html`<button class="btn" data-copy>Повторить неделю</button>`}<button class="btn" data-away>Отметить отсутствие</button><button class="btn primary" data-new>Добавить смену</button></div>`}</div>
+        ${edit && data.doctors.length > 0 && html`<div class="tools">${view === 'week' && html`<button class="btn" data-copy>Повторить неделю</button>`}${data.doctors.some((d) => worksHere(d.id)) && html`<button class="btn" data-away>Отметить отсутствие</button>`}<button class="btn primary" data-new>Добавить смену</button></div>`}</div>
       ${data.doctors.length ? (view === 'day' ? dayView() : weekView()) : html`<section class="card">${empty(me.member?.reach === 'clinic' ? tr('В медцентре пока нет врачей. Сначала пригласите их') : tr('Здесь пока нет ваших врачей. Обратитесь к владельцу медцентра'))}${can('doctors.manage') && html`<div class="actions"><button class="btn" data-doctors>Открыть «Врачи»</button></div>`}</section>`}
       ${data.doctors.length > 0 && html`<p class="muted small">В эти часы пациента можно записать к врачу в разделе «Расписание врачей».</p>`}`);
     styled(el);
@@ -109,7 +110,7 @@ export default async function (el, { me, can, go, alive }) {
   }
   function absent() {
     const from = day < today() ? today() : day;
-    dialog(tr('Отсутствие врача'), html`<div class="two"><label>Врач<select name="doctor">${options(data.doctors)}</select></label><label>Причина<select name="kind">${Object.entries(KIND).map(([k, t]) => html`<option value="${k}">${t}</option>`)}</select></label>
+    dialog(tr('Отсутствие врача'), html`<div class="two"><label>Врач<select name="doctor">${options(data.doctors.filter((d) => worksHere(d.id)))}</select></label><label>Причина<select name="kind">${Object.entries(KIND).map(([k, t]) => html`<option value="${k}">${t}</option>`)}</select></label>
       <label>С какого дня<input type="date" name="from" value="${from}" required></label><label>По какой день<input type="date" name="to" value="${from}" required></label></div><p class="muted small">Смены в эти дни не удаляются. Если отменить отсутствие, они снова будут рабочими.</p>
       <div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn primary" data-k="save">Отметить</button></div>`, {
       onClick: (b, close, d) => run(b, async () => { const f = $('form', d); if (!f.reportValidity()) return; const v = Object.fromEntries(new FormData(f)); const r = await post('/app/clinic/absences', { doctorId: v.doctor, kind: v.kind, from: v.from, to: v.to }); close(); await done(r.appts ? tr`Отсутствие отмечено. Записей, которые нужно перенести: ${r.appts}` : tr('Отсутствие отмечено')); }) });

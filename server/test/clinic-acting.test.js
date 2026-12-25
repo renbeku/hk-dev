@@ -112,6 +112,47 @@ test('врач замещает заведующего: временный вх�
   await unlock(C.owner); bad(await C.owner.post(`${A}/members/${ID.chief}/acting`, { doctorId: dN, until: today }), 409, 'doctor_taken');
 });
 
+test('перенос отделения меняет филиал и у замещающих, показывает это заранее и закрывает то, что стало бы шире', async () => {
+  await unlock(C.owner); await unlock(C.chief); const U = `${A}/departments/${heart}`, place = async (c) => (await me(c)).branchIds;
+  const move = async (branchId, check) => good(await C.owner.patch(U, { branchId, ...(check ? { check } : {}) })), rows = async () => (await db.query('SELECT member_id, branch_ids, ended_at IS NULL AS on FROM clinic_acting ORDER BY id')).rows;
+  good(await end(C.owner, 'head'));
+  // Временный вход врача: филиал меняется и у него, и у заведующего. Проверка ничего не меняет.
+  const t = good(await C.chief.post(`${A}/members/${ID.head}/acting`, { doctorId: dN, until: addDays(today, 3) })); assert.equal(t.id, ID.temp);
+  const o = good(await C.temp.post(A + '/login/options')), l = good(await C.temp.post(A + '/login', { challengeId: o.challengeId, response: C.temp.k.get(o.options) })); good(await C.temp.post(A + '/login/finish', { ticket: l.ticket }));
+  const was = await rows(), seen = await move(north, true);
+  assert.deepEqual([seen.people.map((p) => p.id).sort(), seen.ended], [[ID.head, ID.temp].sort(), []]); assert.deepEqual(await rows(), was); assert.deepEqual(await place(C.head), [main]);
+  await move(north); for (const c of [C.head, C.temp]) assert.deepEqual(await place(c), [north]);
+  assert.equal((await me(C.temp)).post, 'head'); assert.deepEqual((await last('department.edit')).after.people.length, 2);
+  await move(main); for (const c of [C.head, C.temp]) assert.deepEqual(await place(c), [main]);
+  good(await end(C.owner, 'head')); assert.deepEqual((await move(north, true)).people.map((p) => p.id), [ID.head], 'закончившийся временный вход не считается');
+  // Заведующий замещает главврача Главного: с отделением в другом филиале его права главврача открылись бы и там.
+  good(await act(C.owner, 'head', 'chief')); assert.equal((await me(C.head)).post, 'chief');
+  assert.deepEqual((await move(north, true)).ended, ['head']); assert.equal((await me(C.head)).post, 'chief', 'после проверки замещение на месте');
+  await move(north); const m = await me(C.head); assert.deepEqual([m.post, m.acting, m.branchIds], ['head', null, [north]]);
+  assert.deepEqual([(await last('member.acting_end')).target, (await last('member.acting_end')).after.instead], ['head', 'chief']);
+  // Событие двух филиалов видно при выборе любого из них, номера филиалов наружу не уходят.
+  for (const b of [main, north]) { const e = good(await C.owner.get(`${A}/audit?branch=${b}`)).find((x) => x.action === 'department.edit'); assert.ok(e && e.after.people.includes('head') && !e.after.branches, b); }
+  await move(main);
+});
+
+test('график, отсутствия и история считаются по границе на сегодня, вместе с замещением', async () => {
+  await unlock(C.owner); await unlock(C.managerN);
+  const away = (c, doctorId) => c.post(A + '/absences', { doctorId, kind: 'vacation', from: addDays(today, 40), to: addDays(today, 41) }), rules = (c) => c.req('PUT', '/clinic/api/app/schedule/rules', { rules: { slot: 30, week: {}, breaks: [], horizon: 30, notice: 0, maxPerDay: 0 } });
+  const here = async (c) => good(await c.get(`${A}/shifts?from=${mon}`)).doctors.find((d) => d.id === dH)?.here;
+  bad(await away(C.managerN, dH), 409, 'doctor_other_branch'); assert.equal(await here(C.managerN), false); assert.equal((await rules(C.managerN)).status, 403);
+  good(await act(C.owner, 'managerN', 'manager')); await unlock(C.managerN);
+  assert.equal(await here(C.managerN), true); assert.equal((await me(C.managerN)).bounded, false); good(await rules(C.managerN));
+  const id = good(await away(C.managerN, dH)).id;
+  const seen = async (c, b) => good(await c.get(`${A}/audit${b ? '?branch=' + b : ''}`)).filter((e) => e.action === 'absence.create').length;
+  assert.deepEqual([await seen(C.managerN, main), await seen(C.managerN, north), await seen(C.owner, main), await seen(C.owner, north)], [1, 0, 1, 0]);
+  good(await end(C.owner, 'manager')); bad(await C.managerN.req('DELETE', `${A}/absences/${id}`), 409, 'doctor_other_branch'); assert.equal((await rules(C.managerN)).status, 403);
+  // Регистратор вместо администратора своего филиала: права новые, граница прежняя.
+  good(await C.owner.patch(`${A}/members/${ID.admin}`, { permissions: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'staff.view', 'staff.manage'] }));
+  good(await act(C.owner, 'reception', 'admin')); await unlock(C.reception);
+  bad(await away(C.reception, dS), 409, 'doctor_other_branch'); assert.equal((await rules(C.reception)).status, 403); good(await C.reception.req('DELETE', `${A}/absences/${id}`));
+  good(await end(C.owner, 'admin'));
+});
+
 test('смена должности, увольнение и приостановка заканчивают или не расширяют замещение', async () => {
   await unlock(C.owner); good(await act(C.owner, 'chief', 'manager'));
   good(await C.owner.patch(`${A}/members/${ID.chief}`, { branchIds: [north] })); assert.equal((await me(C.chief)).acting, null);

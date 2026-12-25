@@ -105,14 +105,14 @@ const ROUTES = new Map(Object.entries({
   'POST /app/clinic/services/import': ['profile.edit'], 'POST /app/clinic/services/prices': ['profile.edit'], 'POST /app/clinic/services/plans/:id/cancel': ['profile.edit'], 'POST /app/clinic/services/publish': ['profile.edit'], 'POST /app/clinic/services/from-page': ['profile.edit'],
   'GET /app/clinic/audit': ['audit.view'], 'GET /app/clinic/settings': ['owner'], 'PUT /app/clinic/settings': ['owner'],
 }));
-// Общий график медцентра: в нём записи не к врачам, а к самому медцентру, без филиала и отделения.
-const NO_BOUNDS = new Set(['GET /app/schedule/calendar', 'POST /app/appointments/:id/cancel']);
-const NO_DOCTOR_BOUNDS = new Set(['PUT /app/schedule/rules', 'PUT /app/schedule/days/:day', 'POST /app/schedule/days/:day/reset', 'POST /app/schedule/blocks']);
+// Общий график медцентра: в нём записи не к врачам, а к самому медцентру, без филиала и отделения. Он один на все филиалы.
+const NO_BOUNDS = new Set(['GET /app/schedule/calendar', 'POST /app/appointments/:id/cancel', 'PUT /app/schedule/rules', 'PUT /app/schedule/days/:day', 'POST /app/schedule/days/:day/reset', 'POST /app/schedule/blocks']);
 // Что доступно с закрытого экрана.
 const WHEN_LOCKED = new Set(['POST /app/clinic/lock', 'POST /app/clinic/unlock', 'POST /app/clinic/unlock/options', 'POST /app/clinic/logout', 'GET /app/clinic/state']);
 
 /** Запись в историю действий медцентра. m: { clinic_id, id, full_name, role, post }, d: { id, name }. doctor и branch: о каком враче и филиале запись, по ним её видит сотрудник с границей. */
-export async function clinicAudit(q, { req, clinicId, member, device, action, target, doctor, branch, before, after, result = 'ok' }) {
+export async function clinicAudit(q, { req, clinicId, member, device, action, target, doctor, branch, branches, before, after, result = 'ok' }) {
+  if (branches?.length === 1) [branch] = branches; else if (branches?.length) after = { ...after, branches };   // касается нескольких филиалов: историю видят все они
   const a = req?.auth?.member ? req.auth : null, m = member || a?.member || null, d = device || a?.device || null;
   await q.query(
     `INSERT INTO clinic_audit(clinic_id, member_id, member_name, role, device_id, device_name, ip, action, target, before, after, result, doctor_id, branch_id)
@@ -169,7 +169,7 @@ export async function clinicGuard(app, req) {
   if (WHEN_LOCKED.has(key)) return;
   const [perm, action] = ROUTES.get(key) || ['closed'];
   if (action) req.clinicAction = action;
-  const outside = (NO_BOUNDS.has(key) && (branchScope(req) || doctorScope(req))) || (NO_DOCTOR_BOUNDS.has(key) && doctorScope(req));
+  const outside = NO_BOUNDS.has(key) && (branchScope(req) || doctorScope(req));
   const allowed = !outside && (perm === null || (perm === 'owner' ? auth.member.role === 'owner' : auth.member.permissions.includes(perm)));
   if (!allowed) { req.clinicAction = action || 'access.denied'; throw new HttpError(403, 'missing_permission'); }
   // Новый ключ переписки отключает все рабочие места, поэтому заменить действующий может только владелец.

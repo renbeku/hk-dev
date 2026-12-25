@@ -29,6 +29,8 @@ export const WIDE = `(m.role = 'owner' OR m.branch_ids = '{}' OR NOT EXISTS (SEL
 export const ACTS = ['manager', 'chief', 'head', 'admin'];
 /** Действующее замещение: m замещает кого-то (member_id) или замещают его (for_id). */
 export const acting = (col, as) => `LEFT JOIN LATERAL (SELECT * FROM clinic_acting x WHERE x.${col} = m.id AND x.ended_at IS NULL AND x.until > now() ORDER BY x.until DESC LIMIT 1) ${as} ON true`;
+/** Временный вход врача m уже закончился. Запись остаётся, чтобы в следующий раз не выдавать новый ключ, но сотрудником отделения такой врач не считается. */
+export const TEMP_OVER = `(m.access_until <= now() AND EXISTS (SELECT 1 FROM clinic_acting x WHERE x.member_id = m.id AND x.temp))`;
 /** Сотрудник m с учётом замещения: филиалы, отделения и граница своей должности и временной вместе. Лишнего не открывается: за этим следит stands. */
 export const CURRENT = `(SELECT m.id, m.clinic_id, m.role, m.status, m.access_until, m.pin_hash, m.permissions, m.full_name, m.position, m.post, m.doctor_id, m.reach AS own_reach,
     a.post AS act_post, a.reach AS act_reach, a.permissions AS act_permissions,

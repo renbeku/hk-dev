@@ -146,25 +146,15 @@
     document.querySelectorAll('[data-mf-sv]').forEach(el => { F.specs[+el.dataset.mfSv][1] = el.value; });
   };
   const rerender = () => { keepInputs(); const sc = $('shBody').scrollTop; $('shBody').innerHTML = formHTML(); $('shBody').scrollTop = sc; };
-  // Фото уменьшаем на телефоне (до 1600 px, JPEG): быстрее загрузка, меньше 2 МБ.
-  const shrink = file => new Promise(res => {
-    const img = new Image(), url = URL.createObjectURL(file);
-    img.onload = () => {
-      const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas');
-      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
-      c.toBlob(b => res(b || file), 'image/jpeg', 0.86);
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); res(file); };
-    img.src = url;
-  });
   document.addEventListener('change', async e => {
     if (e.target.id !== 'mfFile' || !F) return;
     keepInputs();
-    const files = [...e.target.files].slice(0, 6 - F.photos.length);
+    const f0 = F, files = await hkCrop([...e.target.files].slice(0, 6 - F.photos.length), { size: 1200, bad: () => say('Это не похоже на фото. Подойдёт JPG, PNG или WebP') });
+    if (e.target.isConnected) e.target.value = '';   // то же фото можно выбрать ещё раз
+    if (!files.length || F !== f0) return;
     F.uploading = true; $('mfPhotos').innerHTML = photosHTML();
     for (const f of files) {
-      try { const r = await api('POST', '/app/market/photos', null, await shrink(f)); F.photos.push(r.id); }
+      try { const r = await api('POST', '/app/market/photos', null, f); F.photos.push(r.id); }
       catch (err) { say(errText(err)); }
       $('mfPhotos').innerHTML = photosHTML();
     }

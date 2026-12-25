@@ -8,6 +8,7 @@ import { rotateDue } from './e2ee.js';
 import { CLINIC_COOKIE, CLINIC_PERMISSIONS, DEVICE_COOKIE, OPEN_STATUS, branchScope, clinicAudit, createClinicSession, viewScope, WHOLE_ONLY, doctorScope, endSessions, fitPost, needStepup, permsOf, rightsOf } from '../clinic.js';
 import { DEPTS, POSTS, POST_REACH, SHARED, SINGLE, WIDE, acting, actions, bossOf, over, postNow, stands, under } from '../clinic-posts.js';
 import { checkKey, issueKey, takeKey, revokeKeys } from '../clinic-keys.js';
+import { endActing, keepActing, staffOf } from '../clinic-acting.js';
 import { notify } from '../notify.js';
 import { addDays, localDay, momentOf, validDay } from '../zone.js';
 
@@ -318,14 +319,13 @@ export default async function (app) {
     if (d && !(await q.query('SELECT 1 FROM clinic_staff WHERE clinic_id = $1 AND doctor_id = $2', [mid(req), d])).rowCount) throw new HttpError(404, 'doctor_not_found');
     await q.query('UPDATE clinic_members SET doctor_id = $2 WHERE id = $1', [id, d]);
   }
-  const load = async (q, id) => (await q.query(`SELECT m.*, a.post AS act_post, ${WIDE} AS wide, ${DEPTS} AS dept_ids FROM clinic_members m ${acting('member_id', 'a')} WHERE m.id = $1`, [id])).rows[0];
   /** Управляющий и главврач в филиале один. Все изменения сотрудников идут под одним замком медцентра, поэтому проверки достаточно. */
   async function seat(q, m) {
     if (!SINGLE.includes(m.post) || !['invited', 'active'].includes(m.status)) return;
     if ((await q.query(`SELECT 1 FROM clinic_members WHERE clinic_id = $1 AND post = $2 AND id <> $3 AND status IN ('invited','active') AND (branch_ids && $4 OR branch_ids = '{}' OR $4 = '{}'::uuid[]) LIMIT 1`, [m.clinic_id, m.post, m.id, m.branch_ids])).rowCount) throw new HttpError(409, m.post + '_exists');
   }
   /** Сотрудник после сохранения обязан остаться подчинённым: нельзя назначить равного, старшего или вывести человека за свою границу. */
-  async function still(q, req, id) { const m = await load(q, id); if (!over(req.auth.member, m)) throw new HttpError(403, 'not_subordinate'); await seat(q, m); }
+  async function still(q, req, id) { const m = await staffOf(q, id); if (!over(req.auth.member, m)) throw new HttpError(403, 'not_subordinate'); await seat(q, m); }
   const save = (fn) => tx(db, fn).catch((e) => { throw e.code === '23505' && e.constraint === 'clinic_members_doctor' ? new HttpError(409, 'doctor_taken') : e; });
   const trace = (m) => ({ post: m.post, permissions: m.permissions, position: m.position, reach: m.reach });
   app.post('/members', critical({ schema: { body: obj(memberBody, ['name']) } }), (req) => save(async (q) => {
@@ -343,7 +343,7 @@ export default async function (app) {
   /** Сотрудник, которым можно управлять, под блокировкой. Чужого не показываем даже ошибкой. */
   const other = async (q, req) => {
     await lock(q, req);
-    const m = (await q.query(`SELECT id FROM clinic_members WHERE id = $1 AND clinic_id = $2 AND status <> 'dismissed' FOR UPDATE`, [req.params.id, mid(req)])).rows[0] && await load(q, req.params.id);
+    const m = (await q.query(`SELECT id FROM clinic_members WHERE id = $1 AND clinic_id = $2 AND status <> 'dismissed' FOR UPDATE`, [req.params.id, mid(req)])).rows[0] && await staffOf(q, req.params.id);
     if (m?.role === 'owner' && req.auth.member.role === 'owner') throw new HttpError(403, 'owner_by_healkap');   // владельца меняет только HealKap
     if (!m || !over(req.auth.member, m)) throw new HttpError(404, 'not_found');
     return m;
@@ -354,7 +354,7 @@ export default async function (app) {
     await q.query(`UPDATE clinic_members SET role = $2, role_id = $3, permissions = $4, full_name = $5, position = $6, started_on = $7, access_until = CASE WHEN $8 THEN $9::date + 1 ELSE access_until END, post = $10, updated_at = now() WHERE id = $1`,
       [m.id, r.role, r.roleId, r.permissions, (b.name ?? m.full_name).trim(), (b.position ?? m.position).trim(), b.startedOn === undefined ? m.started_on : b.startedOn, b.accessUntil !== undefined, b.accessUntil ?? null, r.post]);
     await saveContacts(q, cfg, m.id, b); await setPlace(q, m.id, r); await setDoctor(q, req, m.id, r, m.doctor_id);
-    await still(q, req, m.id); await keepActing(q, m.id);
+    await still(q, req, m.id); await keepActing(q, req, m.id);
     await clinicAudit(q, { req, action: 'member.edit', target: m.full_name, before: trace(m), after: { ...trace(r), position: b.position ?? m.position } });
     return { ok: true };
   }));
@@ -372,17 +372,6 @@ export default async function (app) {
     return { ok: true };
   }));
   // ---- Замещение: на срок сотрудник получает должность, границу и права другого. Правила в src/clinic-posts.js (stands). ----
-  /** Закончить замещения, где сотрудник id участвует с любой стороны. Временный вход врача закрывается вместе с замещением. */
-  async function endActing(q, id) {
-    const list = (await q.query('UPDATE clinic_acting SET ended_at = now() WHERE ended_at IS NULL AND until > now() AND (member_id = $1 OR for_id = $1) RETURNING member_id, temp', [id])).rows;
-    for (const a of list) if (a.temp) { await q.query('UPDATE clinic_members SET access_until = now(), updated_at = now() WHERE id = $1', [a.member_id]); await endSessions(q, 'member_id', a.member_id); await revokeKeys(q, a.member_id); }
-    return list.length;
-  }
-  /** Должность или филиал одного из двоих сменились: если замещать по-прежнему нельзя, замещение заканчивается. */
-  async function keepActing(q, id) {
-    const a = (await q.query('SELECT member_id, for_id FROM clinic_acting WHERE ended_at IS NULL AND until > now() AND (member_id = $1 OR for_id = $1)', [id])).rows;
-    for (const x of a) if (!stands(await load(q, x.member_id), await load(q, x.for_id))) await endActing(q, x.member_id);
-  }
   /** Врачу, у которого входа в кабинет нет, создаётся временный. Прежний временный вход открывается снова, и новый ключ не нужен. */
   async function tempEntry(q, req, doctorId, m, until) {
     const d = (await q.query('SELECT hk_pub_name(u.display_name, u.role) AS name FROM clinic_staff s JOIN users u ON u.id = s.doctor_id WHERE s.clinic_id = $1 AND s.doctor_id = $2', [mid(req), doctorId])).rows[0];
@@ -404,7 +393,7 @@ export default async function (app) {
     if (!validDay(b.until) || b.until < today || b.until > addDays(today, 366)) throw new HttpError(400, 'bad_day');
     const until = momentOf(addDays(b.until, 1), 0, tz);
     if ((await q.query('SELECT 1 FROM clinic_acting WHERE ended_at IS NULL AND until > now() AND (for_id = $1 OR member_id = $2)', [m.id, b.memberId ?? null])).rowCount) throw new HttpError(409, 'acting_exists');
-    const id = b.memberId || await tempEntry(q, req, b.doctorId, m, until), x = await load(q, id);
+    const id = b.memberId || await tempEntry(q, req, b.doctorId, m, until), x = await staffOf(q, id);
     if (!x || x.clinic_id !== mid(req) || (b.memberId && !over(me, x))) throw new HttpError(404, 'not_found');
     if (!stands(x, m)) throw new HttpError(409, 'acting_place');
     // Переписку замещение не открывает. Общее для филиалов и то, чего нет у самого назначающего, тоже не передаётся.
@@ -499,8 +488,11 @@ export default async function (app) {
   app.get('/audit', staff({ schema: { querystring: obj({ before: { type: 'integer', minimum: 1 }, member: uuid, branch: uuid }) } }), async (req) => {
     const me = req.auth.member, team = me.wide ? [] : (await db.query(`${MEMBERS} WHERE m.clinic_id = $1`, [mid(req)])).rows.filter((m) => over(me, m)).map((m) => m.id);
     return (await db.query(
-    `SELECT id, ts, member_name AS name, role, device_name AS device, ip, action, target, before, after, result FROM clinic_audit
-      WHERE clinic_id = $1 AND ($2::bigint IS NULL OR id < $2) AND ($3::uuid IS NULL OR member_id = $3) AND (member_id = $5 OR (($4::uuid[] IS NULL OR doctor_id = ANY($4)) AND ($6::uuid[] IS NULL OR branch_id = ANY($6) OR (branch_id IS NULL AND member_id = ANY($7))))) AND ($8::uuid IS NULL OR branch_id IS NULL OR branch_id = $8) ORDER BY id DESC LIMIT 50`,
+    `SELECT id, ts, member_name AS name, role, device_name AS device, ip, action, target, before, after - 'branches' AS after, result,
+        (SELECT array_agg(b.name ORDER BY b.main DESC, b.number) FROM clinic_branches b WHERE b.clinic_id = $1 AND a.action LIKE 'absence.%' AND (b.id = a.branch_id OR a.after->'branches' ? b.id::text) AND ($6::uuid[] IS NULL OR b.id = ANY($6))) AS branches
+      FROM clinic_audit a
+      WHERE clinic_id = $1 AND ($2::bigint IS NULL OR id < $2) AND ($3::uuid IS NULL OR member_id = $3) AND (member_id = $5 OR (($4::uuid[] IS NULL OR doctor_id = ANY($4)) AND ($6::uuid[] IS NULL OR branch_id = ANY($6) OR (branch_id IS NULL AND (member_id = ANY($7) OR after->'branches' ?| $6::text[])))))
+        AND ($8::uuid IS NULL OR branch_id = $8 OR (branch_id IS NULL AND (NOT coalesce(after, '{}') ? 'branches' OR after->'branches' ? $8::text))) ORDER BY id DESC LIMIT 50`,
       [mid(req), req.query.before ?? null, req.query.member ?? null, doctorScope(req), me.id, branchScope(req), team, req.query.branch ? viewScope(req)[0] : null])).rows;
   });
 
