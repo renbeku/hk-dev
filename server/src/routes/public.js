@@ -195,6 +195,8 @@ export default async function (app) {
       birth: { type: 'string', format: 'date' }, sex: { enum: ['Женский', 'Мужской'] }, city: { ...plain(80), minLength: 1 },   // как в форме смены данных: без символов разметки
       // Почта обязательна для всех ролей. Телефона у пациентов и врачей нет: всё общение внутри платформы.
       email: { type: 'string', format: 'email', maxLength: 120 }, phone: { anyOf: [phoneSchema, { type: 'string', maxLength: 0 }] },
+      // Согласие на обработку персональных данных: какую редакцию и на каком языке показали при регистрации.
+      consent: { type: 'object', required: ['version', 'lang'], additionalProperties: false, properties: { version: { type: 'string', format: 'date' }, lang: { enum: ['ru', 'en', 'hy'] } } },
       specialty: plain(80), experience: { type: 'integer', minimum: 0, maximum: 70 }, license: plain(80), about: text(1000), ...captchaFields } } },
   }, async (req, reply) => {
     const b = { ...req.body, login: req.body.login.toLowerCase() }, role = b.role || 'patient', pro = role === 'doctor';
@@ -204,9 +206,10 @@ export default async function (app) {
     const am = (await db.query("SELECT value FROM platform_settings WHERE key = 'auth_methods'")).rows[0]?.value;
     if (am && am.phoneRegistration === false) throw new HttpError(403, 'registration_disabled');
     const need = (ok, code = 'bad_request') => { if (!ok) throw new HttpError(400, code); };
+    need(b.consent && b.consent.version <= new Date(Date.now() + 864e5).toISOString().slice(0, 10), 'consent_required');   // сутки запаса на часовой пояс
     if (role === 'patient') {
       need(b.last && b.first && b.birth && b.sex);
-      const bd = new Date(b.birth + 'T00:00:00Z'), lim = new Date(); lim.setUTCFullYear(lim.getUTCFullYear() - 14);
+      const bd = new Date(b.birth + 'T00:00:00Z'), lim = new Date(); lim.setUTCFullYear(lim.getUTCFullYear() - 16);   // до 16 лет согласие даёт законный представитель, такой регистрации нет
       if (isNaN(bd) || bd > lim || bd.getUTCFullYear() < 1900) throw new HttpError(400, 'bad_birth');
     } else {
       need(b.last && b.first && b.specialty?.trim() && b.birth, 'bad_request');
@@ -228,6 +231,7 @@ export default async function (app) {
          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING ${ME_COLS}`,
         [role, pro ? 'pending' : 'active', name, b.login, pwHash, b.birth, role === 'patient' ? b.sex : null, b.city.trim(),
           eh, encrypt(em, cfg.encPublicKey, 'users.email'), maskEmail(em), sealServer(em, cfg.hmacKey, 'users.email')])).rows[0];
+      await q.query('INSERT INTO user_consents(user_id, version, lang) VALUES($1,$2,$3)', [r.id, b.consent.version, b.consent.lang]);
       if (pro) {
         // «О себе» из анкеты сразу становится описанием в профиле; лицензия только для модератора.
         await q.query('INSERT INTO profiles(user_id, kind, specialty, experience_years, nick, bio) VALUES($1,$2,$3,$4,$5,$6)',
@@ -235,7 +239,7 @@ export default async function (app) {
         const data = { name, city: b.city.trim(), email: em, birth: b.birth, license: (b.license || '').trim(), about: (b.about || '').trim(), specialty: b.specialty.trim(), experience: b.experience ?? null };
         await q.query('INSERT INTO registration_requests(user_id, role, data) VALUES($1,$2,$3)', [r.id, role, JSON.stringify(sealRequest(cfg, r.id, data))]);
       }
-      await audit(q, { req, actor: r.id, action: 'app.register', targetType: 'user', targetId: r.id, after: { login: b.login, method: 'login', role, pending: pro } });
+      await audit(q, { req, actor: r.id, action: 'app.register', targetType: 'user', targetId: r.id, after: { login: b.login, method: 'login', role, pending: pro, consent: b.consent.version, consentLang: b.consent.lang } });
       return r;
     });
     if (pro) return { ok: true, pending: true };   // сеанса нет: войти можно после одобрения
