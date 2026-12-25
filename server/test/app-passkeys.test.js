@@ -144,3 +144,25 @@ test('заблокированный ключом не входит, чужой 
   bad((await login(k))[0], 403, 'account_blocked');
   assert.equal((await at().get(A + '/me/passkeys')).status, 401);
 });
+
+test('новый ключ переписки: вход по Passkey или по коду сам по себе не подтверждает; ключ и код из письма подтверждают один раз', async () => {
+  const K = (x) => x.repeat(88), put = (c, x) => c.req('PUT', A + '/e2ee/key', { encPub: K(x), sigPub: K(x), replace: true });
+  const c = await person('chatkey'), k = await add(c); good(await put(c, 'A'));
+  await db.query('UPDATE users SET pw_hash = NULL WHERE id = $1', [c.id]);   // аккаунт без пароля
+  const [r, d] = await login(k); good(r); bad(await put(d, 'B'), 403, 'stepup_required');
+  assert.deepEqual(good(await d.get(A + '/me/confirm')).ways, { passkey: true, password: false, mail: true, twofa: false });
+  bad(await d.post(A + '/me/confirm', {}), 400, 'bad_request');
+  const o = good(await d.post(A + '/me/confirm/options', {})); good(await d.post(A + '/me/confirm', { challengeId: o.challengeId, response: k.get(o.options) }));
+  bad(await put(c, 'B'), 403, 'stepup_required');   // подтверждён только этот сеанс
+  good(await put(d, 'B')); bad(await put(d, 'C'), 403, 'stepup_required');
+  const { ticket } = good(await d.post(A + '/me/confirm/code', {})), code = /(\d{6})/.exec(await letter('chatkey@example.com', /Ваш код/))[1];
+  bad(await d.post(A + '/me/confirm', { ticket, code: code === '000000' ? '111111' : '000000' }), 401, 'bad_code'); bad(await put(d, 'C'), 403, 'stepup_required');
+  good(await d.post(A + '/me/confirm', { ticket, code })); good(await put(d, 'C'));
+  assert.equal((await db.query('SELECT enc_pub FROM e2ee_keys WHERE user_id = $1', [c.id])).rows[0].enc_pub, K('C'));
+  await letter('chatkey@example.com', /переписк/);
+});
+
+test('общий вход медцентра подтверждает себя паролем, но ключей Passkey приложения не заводит', async () => {
+  const c = await person('centre'); await db.query(`UPDATE users SET role = 'clinic' WHERE id = $1`, [c.id]);
+  good(await c.post(A + '/me/confirm', { password: 'Secret12' })); bad(await c.post(A + '/me/passkeys/options', {}), 403, 'forbidden');
+});

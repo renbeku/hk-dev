@@ -124,7 +124,7 @@
         'У врачей и медицинских центров мы храним, какая подписка действует, её историю и даты пробного периода. Данные банковских карт HealKap не собирает.']],
       ['2. Зачем нужна почта', [
         'Почта обязательна: по ней администрация HealKap связывается с вами по вопросам аккаунта, например при восстановлении доступа. На одну почту можно завести по одному аккаунту каждого вида: пациент, врач, медицинский центр. Это защищает от повторных и поддельных аккаунтов.',
-        'На почту приходят письма о безопасности аккаунта (смена и восстановление пароля, код для входа или регистрации, вход с нового устройства), о записях и заказах, об отзывах и решениях по проверкам, а также важные сообщения от HealKap. Текста личной переписки в письмах нет.',
+        'На почту приходят письма о безопасности аккаунта (смена и восстановление пароля, код для входа или регистрации, вход с нового устройства, новый ключ переписки), о записях и заказах, об отзывах и решениях по проверкам, а также важные сообщения от HealKap. Текста личной переписки в письмах нет.',
         'Когда вы запрашиваете код из письма, мы около суток храним необратимые отпечатки введённой почты или логина, самого кода и IP адреса. Они нужны, чтобы код нельзя было подобрать и чтобы никто не рассылал письма от нашего имени.',
         'Телефон для этого не нужен: всё общение идёт внутри платформы, а уведомления приходят в приложение и на почту.']],
       ['3. Как мы храним данные', [
@@ -140,7 +140,7 @@
         'Другой пользователь может найти вас только по точному нику и видит лишь ник и фото. Ваше имя он увидит, только если вы примете его запрос на переписку. В настройках, в разделе «Конфиденциальность», можно запретить писать вам по нику и посмотреть список заблокированных.']],
       ['5. Ваши права', [
         'Вы можете посмотреть и изменить свои данные в разделе «Изменить данные». Почту можно заменить на новую, но не удалить.',
-        'Вы можете завершить сеансы на других устройствах в настройках и отправить заявку на удаление аккаунта. После её одобрения войти в аккаунт нельзя, 30 дней его можно восстановить через администрацию, затем он и связанные с ним данные стираются. Будущие записи на приём при удалении отменяются, об этом узнают врач и медицинский центр. Записи в учёте медицинского центра, к которому вы записывались, в том числе ваше имя, остаются у центра без связи с вашим аккаунтом.']],
+        'Вы можете завершить сеансы на других устройствах в настройках и отключить устройство от переписки: вход на нём закроется, а ключ переписки сменится. Вы также можете отправить заявку на удаление аккаунта. После её одобрения войти в аккаунт нельзя, 30 дней его можно восстановить через администрацию, затем он и связанные с ним данные стираются. Будущие записи на приём при удалении отменяются, об этом узнают врач и медицинский центр. Записи в учёте медицинского центра, к которому вы записывались, в том числе ваше имя, остаются у центра без связи с вашим аккаунтом.']],
       ['6. Изменения политики', [
         'Мы можем обновлять эту политику. О существенных изменениях сообщим в приложении.']]
     ] },
@@ -154,7 +154,7 @@
         'For doctors and medical centers we keep the current subscription, its history and the trial dates. HealKap does not collect bank card details.']],
       ['2. Why email is required', [
         'Email is required: the HealKap administration uses it to contact you about your account, for example when you regain access. One email can have one account of each kind: patient, doctor, medical center. This protects against duplicate and fake accounts.',
-        'We send emails about account security (password change and recovery, a code to sign in or register, sign in from a new device), appointments and orders, reviews and check results, and important messages from HealKap. Emails never contain the text of your private messages.',
+        'We send emails about account security (password change and recovery, a code to sign in or register, sign in from a new device, a new chat key), appointments and orders, reviews and check results, and important messages from HealKap. Emails never contain the text of your private messages.',
         'When you request a code by email, we keep irreversible fingerprints of the email or login you entered, of the code itself and of the IP address for about a day. They prevent the code from being guessed and stop others from sending emails in our name.',
         'A phone number is not needed for this: all communication happens inside the platform, and notifications arrive in the app and by email.']],
       ['3. How we store data', [
@@ -170,7 +170,7 @@
         'Another user can find you only by your exact nick and sees only your nick and photo. They see your name only if you accept their chat request. In Settings, under Privacy, you can turn off messages by nick and view the people you have blocked.']],
       ['5. Your rights', [
         'You can view and change your data in Edit details. Your email can be replaced with a new one but not removed.',
-        'You can end sessions on other devices in Settings and send a request to delete your account. Once it is approved you can no longer sign in; for 30 days the account can be restored through the administration, then it and its data are erased. Upcoming appointments are cancelled on deletion, and the doctor and the medical center are notified. Entries in the records of a medical center you booked with, including your name, stay with the center without a link to your account.']],
+        'You can end sessions on other devices in Settings and disconnect a device from your chats: it is signed out and the chat key changes. You can also send a request to delete your account. Once it is approved you can no longer sign in; for 30 days the account can be restored through the administration, then it and its data are erased. Upcoming appointments are cancelled on deletion, and the doctor and the medical center are notified. Entries in the records of a medical center you booked with, including your name, stay with the center without a link to your account.']],
       ['6. Changes to this policy', [
         'We may update this policy. We will notify you in the app about significant changes.']]
     ] },
@@ -184,7 +184,7 @@
         'Բժիշկների և բժշկական կենտրոնների համար մենք պահում ենք գործող բաժանորդագրությունը, դրա պատմությունը և փորձաշրջանի ամսաթվերը։ Բանկային քարտերի տվյալներ HealKap-ը չի հավաքում։']],
       ['2. Ինչու է պարտադիր էլ. փոստը', [
         'Էլ. փոստը պարտադիր է՝ դրանով HealKap-ի ադմինիստրացիան կապվում է ձեզ հետ հաշվի հարցերով, օրինակ՝ մուտքը վերականգնելիս։ Մեկ էլ. փոստով կարելի է ունենալ յուրաքանչյուր տեսակի մեկ հաշիվ՝ պացիենտ, բժիշկ, բժշկական կենտրոն։ Սա պաշտպանում է կրկնակի և կեղծ հաշիվներից։',
-        'Էլ. փոստին ուղարկվում են նամակներ հաշվի անվտանգության (գաղտնաբառի փոփոխում և վերականգնում, մուտքի կամ գրանցման կոդ, մուտք նոր սարքից), գրանցումների և պատվերների, կարծիքների և ստուգումների արդյունքների մասին, ինչպես նաև HealKap-ի կարևոր հաղորդագրությունները։ Անձնական նամակագրության տեքստը նամակներում չկա։',
+        'Էլ. փոստին ուղարկվում են նամակներ հաշվի անվտանգության (գաղտնաբառի փոփոխում և վերականգնում, մուտքի կամ գրանցման կոդ, մուտք նոր սարքից, նամակագրության նոր բանալի), գրանցումների և պատվերների, կարծիքների և ստուգումների արդյունքների մասին, ինչպես նաև HealKap-ի կարևոր հաղորդագրությունները։ Անձնական նամակագրության տեքստը նամակներում չկա։',
         'Երբ դուք պահանջում եք կոդ նամակով, մենք մոտ մեկ օր պահում ենք մուտքագրված էլ. փոստի կամ մուտքանունի, հենց կոդի և IP հասցեի անշրջելի հետքերը։ Դրանք պետք են, որպեսզի կոդը հնարավոր չլինի գուշակել, և ոչ ոք մեր անունից նամակներ չուղարկի։',
         'Դրա համար հեռախոս պետք չէ՝ ամբողջ հաղորդակցությունը տեղի է ունենում հարթակի ներսում, իսկ ծանուցումները գալիս են հավելվածում և էլ. փոստին։']],
       ['3. Ինչպես ենք պահում տվյալները', [
@@ -200,7 +200,7 @@
         'Այլ օգտատերը կարող է գտնել ձեզ միայն ճշգրիտ մականունով և տեսնում է միայն մականունը և լուսանկարը։ Ձեր անունը նա կտեսնի, միայն եթե ընդունեք նրա նամակագրության հարցումը։ Կարգավորումներում՝ «Գաղտնիություն» բաժնում, կարող եք արգելել գրել ձեզ մականունով և տեսնել արգելափակվածների ցանկը։']],
       ['5. Ձեր իրավունքները', [
         'Դուք կարող եք դիտել և փոխել ձեր տվյալները «Փոխել տվյալները» բաժնում։ Էլ. փոստը կարելի է փոխարինել նորով, բայց ոչ հեռացնել։',
-        'Կարգավորումներում կարող եք ավարտել այլ սարքերի աշխատաշրջանները և ուղարկել հաշիվը հեռացնելու հայտ։ Հայտի հաստատումից հետո հաշիվ մուտք գործել հնարավոր չէ, 30 օրվա ընթացքում այն կարելի է վերականգնել ադմինիստրացիայի միջոցով, ապա հաշիվը և դրա հետ կապված տվյալները ջնջվում են։ Առաջիկա գրանցումները ջնջման դեպքում չեղարկվում են, և բժիշկն ու բժշկական կենտրոնը տեղեկացվում են։ Այն բժշկական կենտրոնի հաշվառման գրառումները, որտեղ գրանցվել եք, այդ թվում՝ ձեր անունը, մնում են կենտրոնում՝ առանց ձեր հաշվի հետ կապի։']],
+        'Կարգավորումներում կարող եք ավարտել այլ սարքերի աշխատաշրջանները և անջատել սարքը նամակագրությունից՝ դրանից մուտքը կփակվի, իսկ նամակագրության բանալին կփոխվի։ Կարող եք նաև ուղարկել հաշիվը հեռացնելու հայտ։ Հայտի հաստատումից հետո հաշիվ մուտք գործել հնարավոր չէ, 30 օրվա ընթացքում այն կարելի է վերականգնել ադմինիստրացիայի միջոցով, ապա հաշիվը և դրա հետ կապված տվյալները ջնջվում են։ Առաջիկա գրանցումները ջնջման դեպքում չեղարկվում են, և բժիշկն ու բժշկական կենտրոնը տեղեկացվում են։ Այն բժշկական կենտրոնի հաշվառման գրառումները, որտեղ գրանցվել եք, այդ թվում՝ ձեր անունը, մնում են կենտրոնում՝ առանց ձեր հաշվի հետ կապի։']],
       ['6. Քաղաքականության փոփոխություն', [
         'Մենք կարող ենք թարմացնել այս քաղաքականությունը։ Էական փոփոխությունների մասին կտեղեկացնենք հավելվածում։']]
     ] }

@@ -88,7 +88,7 @@
     for (const r of [st.cur, ...(st.olds || []), ...(rec.prev || []).map(prevOpen)]) {
       if (r && r.encPub !== rec.encPub && !olds.some(x => x.encPub === r.encPub)) olds.push({ encPriv: r.encPriv, encPub: r.encPub, sigPub: r.sigPub });
     }
-    const next = { cur: rec, olds: olds.slice(0, 15) };
+    const next = { cur: rec, olds: olds.slice(0, 40) };
     await keyPut(a, next); await keyPut('at|' + me, a); await use(next);
   }
 
@@ -163,7 +163,7 @@
     }
     localStorage.setItem('hk_e2ee_pins:' + to, JSON.stringify(P));
     await txm(['keys', 'msgs', 'sessions', 'outbox'], 'readwrite', s => {
-      s.keys.put(lkTo, to + '|lk'); s.keys.put({ cur: a.cur, olds: olds.slice(0, 15) }, to);
+      s.keys.put(lkTo, to + '|lk'); s.keys.put({ cur: a.cur, olds: olds.slice(0, 40) }, to);
       for (const [k, v] of seen) { s.keys.put(v, to + k.slice(from.length)); s.keys.delete(k); }
       for (const [id, v] of put) s.msgs.put(v, id);
       for (const [id, v] of sessPut) s.sessions.put(v, id);
@@ -454,7 +454,7 @@
     const rec = await genRec();
     await stash(rec);
     await api('PUT', '/app/e2ee/key', { encPub: rec.encPub, sigPub: rec.sigPub, replace: true });
-    await adopt(rec); srv = { encPub: rec.encPub, sigPub: rec.sigPub, hasBackup: false }; devs.clear(); state = 'ready';
+    await adopt(rec); srv = { ...srv, encPub: rec.encPub, sigPub: rec.sigPub, hasBackup: false, due: false }; devs.clear(); state = 'ready';
     await ensureDevice().catch(() => {});
     emit();
   }
@@ -749,7 +749,8 @@
   // Новый ключ вступает в силу здесь. Сначала запись устройства, потом ключ: если прервётся посередине, коробка откроется ещё раз.
   async function rekeyed(rec) {
     const sigPriv = await S.importKey('jwk', rec.sigPriv, SG, false, ['sign']);
-    DEV = { ...DEV, acctPub: rec.sigPub, cert: await signWith(sigPriv, `hk-dev|${me}|${DEV.id}|${DEV.ik.pub}`) };
+    DEV = { ...DEV, acctPub: rec.sigPub, cert: await signWith(sigPriv, `hk-dev|${me}|${DEV.id}|${DEV.ik.pub}`),
+      spk: { ...DEV.spk, sig: await signWith(sigPriv, `hk-spk|${DEV.id}|${DEV.spk.id}|${DEV.spk.pub}`) } };
     await devSave(); await adopt(rec); devs.clear(); histTried.clear(), histNow.clear();
   }
   // Ключ аккаунта на сервере новее здешнего: забрать свою коробку. true — новый ключ принят.
@@ -776,14 +777,14 @@
     emit();
   }
   let rotating = null, lostBackup = false;
-  const rotate = () => rotating || (rotating = rotateNow().finally(() => { rotating = null; }));
-  async function rotateNow() {
+  const rotate = cut => rotating || (rotating = rotateNow(cut).finally(() => { rotating = null; }));
+  async function rotateNow(cut) {
     for (let i = 0; i < 4; i++) {
-      const r = await api('GET', '/app/e2ee/rotate');
+      const r = await api('GET', '/app/e2ee/rotate' + (cut ? '?cut=' + cut : ''));
       if (r.encPub !== K.rec.encPub) { await syncKey(); return false; }   // уже сменили на другом рабочем месте
       const cur = K.rec, rec = await genRec(), sigPriv = await S.importKey('jwk', rec.sigPriv, SG, false, ['sign']);
-      rec.prev = [{ p: cur.encPub, d: cur.encPriv.d, s: cur.sigPub }, ...(cur.prev || [])].slice(0, 12);
-      if (cur.hk) { rec.hk = b64(rnd(32)); rec.hks = [cur.hk, ...(cur.hks || [])].slice(0, 12); }
+      rec.prev = [{ p: cur.encPub, d: cur.encPriv.d, s: cur.sigPub }, ...(cur.prev || [])].slice(0, 40);
+      if (cur.hk) { rec.hk = b64(rnd(32)); rec.hks = [cur.hk, ...(cur.hks || [])].slice(0, 40); }
       const plain = te.encode(JSON.stringify(rec)), devices = [], drop = [];
       for (const d of r.devices) {
         // новый ключ получают только места, где ещё работают, и только с верной подписью прежнего ключа
@@ -795,12 +796,12 @@
         b.g = await signWith(sigPriv, boxBase(d.id, b));
         devices.push({ id: d.id, cert: await signWith(sigPriv, `hk-dev|${me}|${d.id}|${d.ik}`), spk: d.spk.id, spkSig: await signWith(sigPriv, `hk-spk|${d.id}|${d.spk.id}|${d.spk.pub}`), box: JSON.stringify(b) });
       }
-      if (!DEV || !devices.some(d => d.id === DEV.id)) throw err('e2ee_error');   // себя без ключа не оставляем
+      if (!DEV || !(full || devices.some(d => d.id === DEV.id))) throw err('e2ee_error');   // себя без ключа не оставляем
       const proof = await signStr(rotBase(me, { oldEnc: cur.encPub, oldSig: cur.sigPub, newEnc: rec.encPub, newSig: rec.sigPub }));
-      try { await api('POST', '/app/e2ee/rotate', { oldEnc: cur.encPub, encPub: rec.encPub, sigPub: rec.sigPub, proof, devices, drop }); }
+      try { await api('POST', '/app/e2ee/rotate', { oldEnc: cur.encPub, encPub: rec.encPub, sigPub: rec.sigPub, proof, devices, drop, ...(cut ? { cut } : {}) }); }
       catch (e) { if (e.code === 'rekey_stale') continue; if (e.code === 'key_changed') { await syncKey(); return false; } throw e; }
       lostBackup = !!(srv && srv.hasBackup);   // прежний код восстановления больше не подходит
-      await rekeyed(rec); srv = { ...srv, encPub: rec.encPub, sigPub: rec.sigPub, hasBackup: false }; emit();
+      await rekeyed(rec); srv = { ...srv, encPub: rec.encPub, sigPub: rec.sigPub, hasBackup: false, due: false }; emit();
       return true;
     }
     throw err('e2ee_error');
@@ -1055,9 +1056,15 @@
     return list.map(d => ({ id: d.id, name: d.name, created_at: d.created_at, last_seen_at: d.last_seen_at, current: !!DEV && d.id === DEV.id }));
   }
   // Отключили лишнее, а этому не хватало места: подключаем его сразу.
+  // Ключ аккаунта на отключённом устройстве остался бы прежним, поэтому он сменяется. Пациент и врач сначала подтверждают личность
+  // (stepup_required), вход на том устройстве закрывается тем же запросом. id не указан: сменить ключ после завершённого сеанса (server().due).
   async function revokeDevice(id) {
-    await api('DELETE', '/app/e2ee/devices/' + id); devs.delete(me);
+    await syncKey(); if (state !== 'ready') throw err('e2ee_restore');
+    if (srv.confirm) { if (!(await rotate(id))) throw err('key_changed'); }
+    else await api('DELETE', '/app/e2ee/devices/' + id);
+    devs.delete(me);
     if (full) { await ensureDevice().catch(() => {}); emit(); }
+    if (!srv.confirm) await rotateIfDue().catch(() => {});
   }
 
 

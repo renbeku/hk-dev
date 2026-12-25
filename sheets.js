@@ -678,6 +678,8 @@
   const devHTML = () => !DEVS ? `<p class="st-note">${devFail ? 'Не удалось загрузить список устройств' : 'Загрузка…'}</p>` : `
     <div class="st-list">${DEVS.map(d => devRow(d, true)).join('')}</div>
     ${DEVS.length > 1 ? '<button class="st-btn warn" data-dev-all="1">Завершить все другие сеансы</button>' : '<p class="st-note">Других устройств нет.</p>'}`;
+  // На устройстве, где завершили сеанс, остался ключ переписки: предложить сменить его.
+  const keyLeft = async r => { if (r.ok && (await r.json().catch(() => ({}))).keyDue && window.hkKeyDue) window.hkKeyDue().catch(() => {}); };
   const devSync = () => { const v = $('devVal'); if (v) v.textContent = DEVS ? DEVS.length : 1; };
   // Число устройств в строке настроек — сразу после запуска, если есть вход.
   if (localStorage.getItem('hk_session')) setTimeout(devLoad, 1500);
@@ -749,7 +751,7 @@
     if (out && mode === 'devices') {
       out.disabled = true;
       window.hkJson('POST', `/app/me/sessions/${encodeURIComponent(out.dataset.devOut)}/revoke`, {})
-        .then(r => { toast(r.ok || r.status === 404 ? 'Устройство отключено' : 'Не удалось отключить устройство'); devLoad(); })
+        .then(r => { toast(r.ok || r.status === 404 ? 'Устройство отключено' : 'Не удалось отключить устройство'); devLoad(); return keyLeft(r); })
         .catch(() => { out.disabled = false; toast('Нет связи с сервером'); });
       return;
     }
@@ -757,7 +759,7 @@
     if (all && mode === 'devices') {
       all.disabled = true;
       window.hkJson('POST', '/app/me/sessions/revoke-others', {})
-        .then(r => { toast(r.ok ? 'Все другие сеансы завершены' : 'Не удалось завершить сеансы'); devLoad(); })
+        .then(r => { toast(r.ok ? 'Все другие сеансы завершены' : 'Не удалось завершить сеансы'); devLoad(); return keyLeft(r); })
         .catch(() => { all.disabled = false; toast('Нет связи с сервером'); });
     }
   });
@@ -807,6 +809,7 @@
       const eye = $('pwEye'); eye.dataset.on = ''; eye.textContent = 'Показать пароли';
       ['pwOld', 'pwNew', 'pwNew2'].forEach(id => $(id).type = 'password');
       toast(j.revokedSessions ? 'Пароль изменён, другие устройства вышли из аккаунта' : 'Пароль изменён');
+      if (j.keyDue && window.hkKeyDue) window.hkKeyDue().catch(() => {});
     } catch {
       err.classList.remove('ok'); err.textContent = 'Нет связи с сервером'; btn.disabled = false;
     }

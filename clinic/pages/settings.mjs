@@ -1,5 +1,5 @@
 import { $, confirmDialog, dialog, draw, empty, get, html, loading, post, putJson, run, systemOf, tag, toast, when } from '../core.mjs';
-import { afterCut, E2, backupDialog, ready, restoreDialog } from '../secure.mjs';
+import { afterCut, E2, backupDialog, lostBackup, ready, restoreDialog } from '../secure.mjs';
 import { pinField } from '../access.mjs';
 import { CLINIC, PLAN, ROLE } from '../perms.mjs';
 import { askLogout } from '../main.mjs';
@@ -37,7 +37,7 @@ export default async function (el, { me, can, alive }) {
       : st === 'restore' ? html`<p>На этом компьютере переписка ещё закрыта.</p><button class="btn primary" data-restore>Открыть переписку</button>` : html`<p class="muted">Ключ не загрузился. Проверьте интернет.</p><button class="btn" data-again>Повторить</button>`}`);
     $('#key', el).onclick = (e) => {
       const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-      if (d.cut) confirmDialog(tr('Отключить устройство?'), tr('Переписка на нём закроется. Открыть её снова можно кодом восстановления или с другого устройства.'), tr('Отключить'), async () => { await E2.revokeDevice(d.cut); toast(tr('Устройство отключено')); await key(); });
+      if (d.cut) confirmDialog(tr('Отключить устройство?'), tr('Переписка на нём закроется. Открыть её снова можно с другого компьютера. Прежний код восстановления перестанет действовать.'), tr('Отключить'), async () => { await E2.revokeDevice(d.cut); toast(tr('Устройство отключено')); await key(); setTimeout(lostBackup); });
       if ('backup' in d) backupDialog(key);
       if ('restore' in d) restoreDialog(key, owner);
       if ('more' in d) restoreDialog(key, owner, true);
