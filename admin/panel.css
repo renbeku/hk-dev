@@ -1414,7 +1414,7 @@ html:not(#_m1):not(#_m2):not(#_m3):not(#_m4):not(#_m5):not(#_m6):not(#_m7):not(#
    и под окном оставалась чёрная полоса. Поэтому окно и затемнение продолжены на 120 px ниже края, а кнопки стоят над полоской «Домой». */
 @media (max-width:859px) and (not ((orientation:landscape) and (max-height:520px))) {
   html:not(.kb) .modal:not(.doc-modal):not(.hk-call-modal) { bottom:-120px; }
-  html:not(#_m1):not(#_m2):not(#_m3):not(#_m4):not(#_m5):not(#_m6):not(#_m7):not(#_m8):not(#_m9):not(.kb) .modal:not(.doc-modal):not(.hk-call-modal) > div { border-bottom-width:0; padding-bottom:calc(120px + max(24px, env(safe-area-inset-bottom))); max-height:calc(100dvh + 120px - env(safe-area-inset-top) - 24px); }
+  html:not(#_m1):not(#_m2):not(#_m3):not(#_m4):not(#_m5):not(#_m6):not(#_m7):not(#_m8):not(#_m9):not(.kb) .modal:not(.doc-modal):not(.hk-call-modal) > div { border-bottom-width:0; padding-bottom:calc(120px + max(12px, env(safe-area-inset-bottom))); max-height:calc(100dvh + 120px - env(safe-area-inset-top) - 24px); }
 }
 
 /* ===== Панель с фото фона: под заливкой блоков тёмная основа, как у нижнего меню, и текст вне блоков читается на ярком фото ===== */

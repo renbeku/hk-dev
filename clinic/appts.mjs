@@ -105,7 +105,7 @@ function askReason(title, text, label, action, danger) {
 }
 /** Перенос мышью: подтверждение и причина. */
 export const moveAppt = (ctx, br, a, to) => {
-  const name = (id) => ctx.doctors.find((d) => d.id === id)?.name || '', was = at(a.at, br.tz);
+  const name = (id) => ctx.doctors.find((d) => d.id === id)?.name || (id === a.doctorId ? a.doctor : '') || '', was = at(a.at, br.tz);
   askReason(tr('Перенести запись?'), `${a.patient}: ${was.text}${to.doctorId !== a.doctorId ? ', ' + name(a.doctorId) : ''} → ${dayShort(to.day)}, ${hm(to.min)}${to.doctorId !== a.doctorId ? ', ' + name(to.doctorId) : ''}`, tr('Перенести'), async (reason) => {
     await api('PATCH', '/app/clinic/appts/' + a.id, { v: a.v, doctorId: to.doctorId, at: moment(to.day, to.min, br.tz), reason });
     toast(tr('Запись перенесена')); await ctx.done();
@@ -138,6 +138,8 @@ export async function openAppt(ctx, id) {
     } });
 }
 function editAppt(ctx, br, a) {
+  // Врач этой записи мог уйти: он остаётся в списке, чтобы запись не досталась другому врачу сама собой.
+  if (!ctx.doctors.some((d) => d.id === a.doctorId)) ctx = { ...ctx, doctors: [{ id: a.doctorId, name: a.doctor }, ...ctx.doctors] };
   const t = local(a.at, a.tz);
   const d = dialog(tr`Запись № ${a.number}`, html`<p class="muted">${a.patient.name}</p>${slotFields(ctx, br, { ...a, day: t.day, time: hm(t.min) }, true)}<label id="why" hidden>Причина переноса<input name="reason" maxlength="300"></label>
     <div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn primary" data-k="save">Сохранить</button></div>`, {
