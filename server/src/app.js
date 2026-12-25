@@ -27,7 +27,7 @@ import { registerMetrics } from './metrics.js';
 import hkCalls from './routes/hk-calls.js';
 import hkSocial from './routes/hk-social.js';
 import chats, { purgeUnsentMedia } from './routes/chats.js';
-import e2ee from './routes/e2ee.js';
+import e2ee, { purgeLinks } from './routes/e2ee.js';
 import myDocs from './routes/my-docs.js';
 import diplomas from './routes/diplomas.js';
 import chatCalls from './routes/chat-calls.js';
@@ -182,6 +182,7 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
       await purgeOldReviewDocs(app.db).catch((e) => app.log.error({ err: e.message }, 'review docs purge'));
       await purgeUnusedHkMedia(app.db).catch((e) => app.log.error({ err: e.message }, 'hk media purge'));
       await purgeUnsentMedia(app.db).catch((e) => app.log.error({ err: e.message }, 'chat media purge'));
+      await purgeLinks(app.db).catch((e) => app.log.error({ err: e.message }, 'e2ee links purge'));
     };
     let first, timer;
     app.addHook('onReady', async () => { first = setTimeout(run, 60e3); timer = setInterval(run, 3600e3); first.unref(); timer.unref(); });

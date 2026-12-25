@@ -40,7 +40,7 @@ function place(acct, c, staff, disk = { ls: new Map([['hk_session', JSON.stringi
       return { ok: r.status < 400, status: r.status, json: async () => json };
     },
     TextEncoder, TextDecoder, btoa, atob, structuredClone, clearTimeout,
-    setTimeout: (f, ms) => { const t = setTimeout(f, ms); if (ms >= 30e3) t.unref(); return t; },   // повтор сохранения истории не держит процесс теста
+    setTimeout: (f, ms) => { const t = setTimeout(f, ms); if (ms >= 8e3) t.unref(); return t; },   // повтор сохранения истории не держит процесс теста
     Blob, URL, console, Uint8Array, ArrayBuffer,
   });
   return Object.assign(window.HKE2EE, { disk, c, net, again: () => place(acct, c, staff, disk) });
@@ -211,6 +211,7 @@ test('новый ключ из кабинета: только владелец �
   assert.equal((await put(M['Анна'].c, { replace: false })).json.error, 'key_exists');
   assert.equal((await keyRow()).enc_pub, row.enc_pub, 'отказы ключ не тронули');
 
+  const read = id(); await text(W.maria, await toClinic('прочитано до нового ключа'), M.P.id, read);
   // Прежних ключей нигде нет: владелец открывает кабинет на чистом компьютере
   W.owner = place('C', M['Анна'].c, true); assert.equal(await W.owner.init(), 'restore');
   await assert.rejects(W.owner.resetKey(), code('stepup_required')); assert.equal(W.owner.state(), 'restore');
@@ -231,6 +232,8 @@ test('новый ключ из кабинета: только владелец �
   // Остальные рабочие места закрылись и подключаются заново по запросу
   assert.equal(await W.maria.init(true), 'restore'); await link(W.owner, W.maria);
   assert.equal(await text(W.P, await toPatient(W.maria, 'я снова здесь'), clinic), 'я снова здесь');
+  assert.equal((await W.maria.cached(read)).p.body, 'прочитано до нового ключа', 'на своём компьютере прочитанное осталось');
+  assert.equal(await W.owner.cached(read), null, 'на остальных его нет');
 });
 
 test('место сначала отключили от переписки, потом уволили человека: ключ на его компьютере остался, его меняем', async () => {
