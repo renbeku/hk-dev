@@ -1,5 +1,5 @@
 // Тексты писем на трёх языках (выбор языка: lang.js). Каждое письмо: { subject, text } без обращения и подписи, их добавляет letter.
-import { whenLong } from './lang.js';
+import { serviceText, whenLong } from './lang.js';
 
 const lines = (...l) => l.filter(Boolean).join('\n');
 
@@ -27,9 +27,9 @@ const ru = {
 const en = {
   letter: (text, site) => `Hello!\n\n${text}\n\nHealKap · ${site}\nThis is an automatic email, please do not reply.\n`,
   notice: (n) => ({ subject: n.title, text: `${n.title}.\n${n.body}\n\nSee the HealKap app for details.` }),
-  remind: (a) => ({ subject: 'appointment reminder', text: lines(`This is a reminder of your appointment with ${a.doctor} on ${whenLong(a.at, a.tz, 'en')}.`, a.service && `Service: ${a.service}.`, a.address && `Address: ${a.address}.`) +
+  remind: (a) => ({ subject: 'appointment reminder', text: lines(`This is a reminder of your appointment with ${a.doctor} on ${whenLong(a.at, a.tz, 'en')}.`, a.service && `Service: ${serviceText(a.service, 'en')}.`, a.address && `Address: ${a.address}.`) +
     '\n\nIf your plans have changed, cancel or reschedule the appointment in the app so that others can use the time.' }),
-  booked: (a) => ({ subject: 'your appointment is booked', text: lines(`You have an appointment with ${a.doctor || 'the doctor'} on ${whenLong(a.at, a.tz, 'en')}.`, a.clinic && `Medical center: ${a.clinic}.`, a.service && `Service: ${a.service}.`, a.address && `Address: ${a.address}.`) +
+  booked: (a) => ({ subject: 'your appointment is booked', text: lines(`You have an appointment with ${a.doctor || 'the doctor'} on ${whenLong(a.at, a.tz, 'en')}.`, a.clinic && `Medical center: ${a.clinic}.`, a.service && `Service: ${serviceText(a.service, 'en')}.`, a.address && `Address: ${a.address}.`) +
     `\n\nWe will send a reminder the day before. You can cancel${a.clinic ? '' : ' or reschedule'} the appointment in the app (Appointments).` }),
   where: (d) => `Device: ${d.device || 'unknown'}\nIP: ${d.ip}\nTime: ${whenLong(new Date(), undefined, 'en')}`,
   newDevice: (d) => ({ subject: 'sign in from a new device', text: `Someone signed in to your account from a new device.\n\n${en.where(d)}\n\n` +
@@ -48,9 +48,9 @@ const en = {
 const hy = {
   letter: (text, site) => `Բարև ձեզ։\n\n${text}\n\nHealKap · ${site}\nՍա ավտոմատ նամակ է, պատասխանել պետք չէ։\n`,
   notice: (n) => ({ subject: n.title, text: `${n.title}։\n${n.body}\n\nՄանրամասները՝ HealKap հավելվածում։` }),
-  remind: (a) => ({ subject: 'գրանցման հիշեցում', text: lines(`Հիշեցնում ենք ձեր ընդունելության մասին։\nԲժիշկ՝ ${a.doctor}\nԺամանակը՝ ${whenLong(a.at, a.tz, 'hy')}`, a.service && `Ծառայություն՝ ${a.service}`, a.address && `Հասցե՝ ${a.address}`) +
+  remind: (a) => ({ subject: 'գրանցման հիշեցում', text: lines(`Հիշեցնում ենք ձեր ընդունելության մասին։\nԲժիշկ՝ ${a.doctor}\nԺամանակը՝ ${whenLong(a.at, a.tz, 'hy')}`, a.service && `Ծառայություն՝ ${serviceText(a.service, 'hy')}`, a.address && `Հասցե՝ ${a.address}`) +
     '\n\nԵթե ձեր պլանները փոխվել են, չեղարկեք կամ տեղափոխեք գրանցումը հավելվածում, որպեսզի ժամն ազատվի ուրիշների համար։' }),
-  booked: (a) => ({ subject: 'դուք գրանցված եք ընդունելության', text: lines('Դուք գրանցված եք ընդունելության։', a.doctor && `Բժիշկ՝ ${a.doctor}`, `Ժամանակը՝ ${whenLong(a.at, a.tz, 'hy')}`, a.clinic && `Բժշկական կենտրոն՝ ${a.clinic}`, a.service && `Ծառայություն՝ ${a.service}`, a.address && `Հասցե՝ ${a.address}`) +
+  booked: (a) => ({ subject: 'դուք գրանցված եք ընդունելության', text: lines('Դուք գրանցված եք ընդունելության։', a.doctor && `Բժիշկ՝ ${a.doctor}`, `Ժամանակը՝ ${whenLong(a.at, a.tz, 'hy')}`, a.clinic && `Բժշկական կենտրոն՝ ${a.clinic}`, a.service && `Ծառայություն՝ ${serviceText(a.service, 'hy')}`, a.address && `Հասցե՝ ${a.address}`) +
     `\n\nԸնդունելությունից մեկ օր առաջ հիշեցում կուղարկենք։ Գրանցումը կարող եք չեղարկել${a.clinic ? '' : ' կամ տեղափոխել'} հավելվածում (Գրանցումներ)։` }),
   where: (d) => `Սարք՝ ${d.device || 'անհայտ'}\nIP՝ ${d.ip}\nԺամանակը՝ ${whenLong(new Date(), undefined, 'hy')}`,
   newDevice: (d) => ({ subject: 'մուտք նոր սարքից', text: `Ձեր հաշիվ մուտք են գործել նոր սարքից։\n\n${hy.where(d)}\n\n` +

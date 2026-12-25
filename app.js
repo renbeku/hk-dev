@@ -263,6 +263,16 @@ function bioOf(d) {
 }
 
 /* search */
+/* Поиск по имени: слова в любом порядке, с «Dr» и без него. Имена записаны латиницей, а искать их можно русскими и армянскими буквами. */
+const LAT = { а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ё:'e',ж:'zh',з:'z',и:'i',й:'y',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'kh',ц:'ts',ч:'ch',ш:'sh',щ:'shch',ъ:'',ы:'y',ь:'',э:'e',ю:'yu',я:'ya',
+  ա:'a',բ:'b',գ:'g',դ:'d',ե:'e',զ:'z',է:'e',ը:'y',թ:'t',ժ:'zh',ի:'i',լ:'l',խ:'kh',ծ:'ts',կ:'k',հ:'h',ձ:'dz',ղ:'gh',ճ:'ch',մ:'m',յ:'y',ն:'n',շ:'sh',ո:'o',չ:'ch',պ:'p',ջ:'j',ռ:'r',ս:'s',վ:'v',տ:'t',ր:'r',ց:'ts',ւ:'v',փ:'p',ք:'k',և:'ev',օ:'o',ֆ:'f' };
+const fold = s => String(s || '').toLowerCase().replace(/&#39;|['’`ʼ]/g, '').replace(/&[a-z]+;/g, ' ').replace(/ու/g, 'u').replace(/[а-яёա-և]/g, c => LAT[c] ?? c)
+  .normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}@_]+/gu, ' ').trim();
+/** Все слова запроса есть в тексте. */
+const matches = (q, text) => { const t = fold(text); return fold(q).split(' ').every(w => t.includes(w)); };
+const TR = s => (window.HK_T ? window.HK_T(s) : s);
+/** Всё, по чему находится врач или медцентр: имя, как бы его ни показали, специальность и город на языке интерфейса и по-русски. */
+const findable = d => d.find || (d.find = fold([d.org ? '' : 'Dr Doctor Doktor Врач Բժիշկ ' + TR('Врач'), d.full, ...specsOf(d), ...specsOf(d).map(TR), d.city, TR(d.city), '@' + d.nick, d.address || ''].join(' ')));
 const specs = ['Все', 'Клиники', ...new Set(DOCS.filter(d => !d.org).flatMap(specsOf))];
 const rebuildSpecs = () => { specs.length = 0; specs.push('Все', 'Клиники', ...[...new Set(DOCS.filter(d => !d.org).flatMap(specsOf))].sort((a, b) => a.localeCompare(b, 'ru'))); if (!specs.includes(activeSpec)) activeSpec = 'Все'; };
 let activeSpec = 'Все';
@@ -276,7 +286,7 @@ function renderDoctors() {
   // Порядок — как отдал сервер: сам врач (медцентр) первым, дальше по тарифу, проверке, рейтингу и отзывам.
   const list = DOCS.filter(d =>
     (activeSpec === 'Все' || (activeSpec === 'Клиники' ? d.org : hasSpec(d, activeSpec))) &&
-    (!q || `${d.full} ${specsOf(d).join(' ')} ${d.city} @${d.nick} ${d.address || ''}`.toLowerCase().includes(q.replace(/^@/, q.length > 1 ? '@' : ''))));
+    (!q || matches(q, findable(d))));
   $id('searchCount').textContent = list.length ? `Найдено: ${list.length}` : '';
   $id('searchClear').style.visibility = input.value ? 'visible' : 'hidden';
   // Аккаунт, найденный по точному нику: по нажатию — переписка. У пациента (и врача без страницы) только ник и фото,
@@ -387,7 +397,7 @@ const pgrp = (rows) => rows.length ? `<div class="p-grp frost">${rows.join('').r
 let curDoc = null, staffQ = '', staffSpec = '';
 const pStack = [];
 function renderStaff() {
-  const list = ((curDoc && curDoc.org ? curDoc : CLINIC)?.staff || []).map(i => DOCS[i]).filter(Boolean).filter(d => (!staffSpec || hasSpec(d, staffSpec)) && (!staffQ || `${d.full} ${specsOf(d).join(" ")}`.toLowerCase().includes(staffQ)));
+  const list = ((curDoc && curDoc.org ? curDoc : CLINIC)?.staff || []).map(i => DOCS[i]).filter(Boolean).filter(d => (!staffSpec || hasSpec(d, staffSpec)) && (!staffQ || matches(staffQ, findable(d))));
   $id('staffCount').textContent = 'Врачей: ' + list.length;
   $id('staffList').innerHTML = list.length ? list.map((d, i) => `
     <article class="review cdoc glass">

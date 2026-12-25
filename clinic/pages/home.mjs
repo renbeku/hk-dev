@@ -1,5 +1,5 @@
 import { $, clock, dayLong, draw, empty, get, getBranches, html, loading, localDay, plural, setTz, when } from '../core.mjs';
-import { LANG, tr } from '../i18n.mjs';
+import { LANG, serviceText, tr } from '../i18n.mjs';
 import { skipTeam, teamCard, teamSkipped, teamSteps } from '../team.mjs';
 
 export default async function (el, { me, can, go, alive, openNotice }) {
@@ -24,7 +24,7 @@ export default async function (el, { me, can, go, alive, openNotice }) {
   draw(el, html`<header class="head"><div><h1>${me.name}</h1><p class="muted cap">${dayLong(s.today)}</p></div></header>${team.length > 0 && teamCard(team, true)}
     <div class="tiles-box"><div class="tiles">${docs !== null && tile(docs, tr('Записей к врачам сегодня'), tr('Расписание врачей'), 'board')}${cal && tile(list.length, tr('Общий график сегодня'), plural(free, tr('свободное окно'), tr('свободных окна'), tr('свободных окон')), 'calendar')}${cal && tile(week, tr('Общий график за 7 дней'), tr('считая сегодня'), 'calendar')}${can('chats') && tile(unread, tr('Новых сообщений'), plural(chats.length, tr('переписка'), tr('переписки'), tr('переписок')), 'chats')}${can('orders') && tile(fresh, tr('Новых заказов'), tr('ждут подтверждения'), 'orders')}</div></div>
     ${asks > 0 && can('doctors.manage') && html`<button class="card banner" data-go="doctors">${plural(asks, tr('врач указал'), tr('врача указали'), tr('врачей указали'))} ваш медцентр местом работы. Подтвердите или отклоните</button>`}
-    <div class="cols">${(cal || seen) && html`<section class="card"><h2>Сегодня на приёме</h2>${visits.length ? html`<ul class="rows">${visits.map((x) => html`<li class="${x === next ? 'now' : ''}"><b class="time">${x.t}</b><div><b>${x.patient}</b><small>${x.service || tr('Приём')}, ${x.minutes} мин</small>${x.doctor && html`<small>${x.doctor}</small>`}</div></li>`)}</ul>` : empty(cal && today.off && !seen ? tr('Сегодня выходной') : tr('На сегодня записей нет'))}</section>`}
+    <div class="cols">${(cal || seen) && html`<section class="card"><h2>Сегодня на приёме</h2>${visits.length ? html`<ul class="rows">${visits.map((x) => html`<li class="${x === next ? 'now' : ''}"><b class="time">${x.t}</b><div><b>${x.patient}</b><small>${serviceText(x.service) || tr('Приём')}, ${x.minutes} мин</small>${x.doctor && html`<small>${x.doctor}</small>`}</div></li>`)}</ul>` : empty(cal && today.off && !seen ? tr('Сегодня выходной') : tr('На сегодня записей нет'))}</section>`}
     ${notes && html`<section class="card"><h2>Последние события</h2>${notes.items.length ? html`<ul class="rows">${notes.items.slice(0, 7).map((n) => html`<li><button data-open="${n.open || ''}"><div><b>${n.title}</b><small>${n.body}</small></div><small>${when(n.at)}</small></button></li>`)}</ul>` : empty(tr('Событий пока нет'))}</section>`}</div>`);
   el.onclick = (e) => {
     const step = e.target.closest('[data-step]'), later = e.target.closest('[data-later]');

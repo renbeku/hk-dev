@@ -93,7 +93,7 @@ export default async function (app) {
               (SELECT t.ends_at FROM subscription_trials t WHERE t.user_id = p.user_id AND t.ends_at > now()
                  AND (SELECT s.source FROM subscriptions s WHERE s.user_id = p.user_id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1) = 'trial') AS trial_until
          FROM profiles p JOIN users u ON u.id = p.user_id
-        WHERE (${ps.sql} OR ($1::text IS NOT NULL AND p.nick ILIKE ltrim($1, '@') || '%' ESCAPE '\\'))
+        WHERE (${ps.sql} OR ($2::text IS NOT NULL AND p.nick ILIKE ltrim($2, '@') || '%' ESCAPE '\\'))
           AND u.status <> 'deleted' ORDER BY u.display_name LIMIT 100`, ps.args)).rows;
   });
 

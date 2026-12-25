@@ -110,3 +110,11 @@ test('язык аккаунта и список уведомлений', async (
   assert.equal(await title('?lang=hy'), 'Գրանցումը հաստատված է', 'язык экрана важнее');
   assert.equal(await title('?lang=ru'), 'Запись подтверждена');
 });
+
+test('название приёма, которое подставило приложение, на языке человека', async () => {
+  const { serviceText } = await import('../src/lang.js');
+  assert.equal(serviceText('Консультация: терапевт', 'en'), 'Consultation: general practitioner');
+  assert.equal(serviceText('Консультация: терапевт', 'hy'), 'Խորհրդատվություն: թերապևտ');
+  assert.equal(serviceText('Первичный приём', 'en'), 'First visit'); assert.equal(serviceText('Чистка по акции', 'en'), 'Чистка по акции'); assert.equal(serviceText('Приём', 'ru'), 'Приём');
+  assert.equal(localize({ kind: 'appt_new', title: 'Новая запись', body: 'Gor A · 24 дек., 09:00 · Консультация: терапевт' }, 'en').body, 'Gor A · 24 Dec, 09:00 · Consultation: general practitioner');
+});

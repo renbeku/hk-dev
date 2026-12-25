@@ -4,7 +4,7 @@ import { $, addDays, avatar, dayLong, dayShort, draw, empty, get, getBranches, h
 import { OPEN, ST, moveAppt, newAppt, openAppt, watch } from '../appts.mjs';
 import { hm, local, min, place } from '../day.mjs';
 import { deptLine } from '../perms.mjs';
-import { tr, word } from '../i18n.mjs';
+import { serviceText, tr, word } from '../i18n.mjs';
 
 const HOUR = 96, STEP = 5, MEMO = 'hk_clinic_board';
 const memo = () => { try { return JSON.parse(localStorage.getItem(MEMO)) || {}; } catch { return {}; } };
@@ -48,7 +48,7 @@ export default async function (el, { me, can, go, arg, alive }) {
       ${docs.map((d) => { const out = away(d.id, day); return html`<div class="doc"><div class="who">${avatar(d.name, d.avatar)}<div><b title="${d.name}">${d.name}</b><small>${d.off ? OFF[d.off] : out ? tr('Отсутствует') : word(d.specialty)}</small></div></div><div class="col" data-doc="${d.id}" data-lo="${lo}" data-hi="${hi}">
         ${!out && on(data.shifts, d.id, day).map((s) => html`<i class="open" data-css="${size(s)}"></i>`)}
         ${on(data.busy, d.id, day).map((x) => html`<div class="appt busy" data-css="${size(x)}">${tr('Занят в другом месте')}</div>`)}
-        ${on(data.appts, d.id, day).map((a) => html`<button class="appt st-${a.status} ${closed(a) ? 'gone' : ''} ${a.minutes < 20 ? 'tiny' : ''}" data-css="${size(a)}" data-id="${a.id}" title="${label(a)}"><b>${hm(a.a)} ${a.patient}</b><small>${[ST[a.status], a.service].filter(Boolean).join(', ')}</small></button>`)}</div></div>`; })}
+        ${on(data.appts, d.id, day).map((a) => html`<button class="appt st-${a.status} ${closed(a) ? 'gone' : ''} ${a.minutes < 20 ? 'tiny' : ''}" data-css="${size(a)}" data-id="${a.id}" title="${label(a)}"><b>${hm(a.a)} ${a.patient}</b><small>${[ST[a.status], serviceText(a.service)].filter(Boolean).join(', ')}</small></button>`)}</div></div>`; })}
       ${now.day === day && now.min >= lo * 60 && now.min <= hi * 60 && html`<i class="now-line" data-css="top:calc(var(--who) + ${top(now.min)}px)"></i>`}</div></div>`;
   }
   function weekView() {
