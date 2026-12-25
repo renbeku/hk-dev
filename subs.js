@@ -5,8 +5,8 @@
   if (!$('sbBody')) return;
   const say = t => (window.toast ? window.toast(t) : alert(t));
   const isPro = () => window.HK_ROLE === 'doctor' || window.HK_ROLE === 'clinic';
-  const NAME = { free: 'Зелёная', light: 'Серебро', pro: 'Золото', premium: 'Платина' };
-  const BADGE = { free: 'free', light: 'standard', pro: 'pro', premium: 'premium' };
+  const NAME = { free: 'Free', light: 'Light', pro: 'Pro' };
+  const BADGE = { free: 'free', light: 'standard', pro: 'pro' };
   const TERM = { 1: '1 месяц', 3: '3 месяца', 6: '6 месяцев', 12: '1 год' };
   const WHY = { trial_used: 'Пробный период уже использован', has_plan: 'Подписку назначил HealKap', account_inactive: 'Сначала HealKap проверит ваш аккаунт' };
   const day = d => new Date(d).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
@@ -70,7 +70,7 @@
     const past = S.history.length > 1 ? `<h4 class="tg-h set-h">История подписки</h4><div class="sb-hist glass">${S.history.map(x => `<div><b>${NAME[x.plan] || ''}</b><small>${x.source === 'trial' ? '<span>Пробный период</span> ' : ''}<span>${day(x.at)}</span></small></div>`).join('')}</div>` : '';
     $('sbBody').innerHTML = `<div class="mp-head glass"><div><small>Ваша подписка</small><b>${NAME[S.plan] || ''}</b><small>${state}</small></div></div>
       ${terms.length > 1 ? `<nav class="seg glass" id="sbSeg" aria-label="Срок подписки">${terms.map(m => `<button class="seg-btn${m === months ? ' on' : ''}" type="button" data-sb-m="${m}">${TERM[m]}</button>`).join('')}</nav>` : ''}
-      ${t.can ? `<p class="sb-note"><span>Пробный период, дней: ${t.days}</span>. <span>Даётся один раз, карта не нужна. Потом вернётся «Зелёная», ваши данные сохранятся.</span></p>`
+      ${t.can ? `<p class="sb-note"><span>Пробный период, дней: ${t.days}</span>. <span>Даётся один раз, карта не нужна. Потом вернётся «Free», ваши данные сохранятся.</span></p>`
       : `<p class="sb-note">${WHY[t.reason] && !t.active && S.plan === 'free' ? `<span>${WHY[t.reason]}</span>. ` : ''}<span>Оплата пока не подключена. Когда она появится, подписку можно будет продлить здесь.</span></p>`}
       ${cards}${past}`;
     if (window.segSync && $('sbSeg')) window.segSync($('sbSeg'), '.seg-btn');

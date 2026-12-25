@@ -1,5 +1,5 @@
 // Раздел 18 ТЗ: мониторинг, журнал безопасности, справочники, скрытие официальных публикаций,
-// включение и отключение платформы, тариф «Платина».
+// включение и отключение платформы, три подписки.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, Client, Authenticator, cli, tokenFrom } from './helpers.js';
@@ -157,12 +157,12 @@ test('отключение платформы попадает в откат н�
   }
 });
 
-test('тариф «Платина»: есть в списке, набор возможностей как у Pro, можно назначить', async () => {
+test('подписок три: Free, Light и Pro, «Платину» назначить нельзя', async () => {
   const plans = (await S.owner.get('/api/panel/billing/plans')).json;
-  assert.deepEqual(plans.plans.map((p) => p.id), ['free', 'light', 'pro', 'premium']);
-  const val = (plan, key) => plans.values.find((v) => v.plan_id === plan && v.feature_key === key)?.value;
-  assert.equal(val('premium', 'capsule.priority'), true); assert.equal(val('premium', 'chat.reply'), true); assert.equal(val('premium', 'staff.seats'), 100);
+  assert.deepEqual(plans.plans.map((p) => [p.id, p.name]), [['free', 'Free'], ['light', 'Light'], ['pro', 'Pro']]);
+  assert.ok(plans.values.every((v) => v.plan_id !== 'premium'));
   const doc = new Client(app); await doc.post('/api/app/auth/sms/verify', { phone: '+37499000022', code: '123456', role: 'doctor', name: 'Dr Plat' });
   const id = (await db.query(`SELECT id FROM users WHERE display_name = 'Dr Plat'`)).rows[0].id;
-  assert.equal((await S.owner.post('/api/panel/billing/subscriptions', { userId: id, planId: 'premium', reason: 'платина' })).status, 200);
+  const r = await S.owner.post('/api/panel/billing/subscriptions', { userId: id, planId: 'premium', reason: 'платина' });
+  assert.deepEqual([r.status, r.json.error], [400, 'unknown_plan']);
 });

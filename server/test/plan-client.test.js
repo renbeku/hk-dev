@@ -60,7 +60,7 @@ test('обычное открытие экранов событие о смен�
 
 test('связь пропала сразу после начала: экран верный, права появляются, как только связь вернулась', async () => {
   const p = phone(); p.fire('hk-role'); await tick(); p.srv.off = 'get';
-  await p.pick('pro'); assert.equal(p.els.cntSub.textContent, 'Золото'); assert.match(p.els.sbBody.innerHTML, /Завершить пробный период/); assert.doesNotMatch(p.els.sbBody.innerHTML, /Точно начать/);
+  await p.pick('pro'); assert.equal(p.els.cntSub.textContent, 'Pro'); assert.match(p.els.sbBody.innerHTML, /Завершить пробный период/); assert.doesNotMatch(p.els.sbBody.innerHTML, /Точно начать/);
   p.srv.off = null; p.fire('online'); await tick(); assert.deepEqual(p.can(), [true, true]);
 });
 

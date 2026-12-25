@@ -594,7 +594,7 @@
     const ava = $('setAva'); ava.classList.add('avatar-xl');
     if (me && typeof avaHTML === 'function') {
       ava.innerHTML = avaHTML(me) + '<i class="dot-online"></i>';
-      const badge = me.uid && !me.verified ? (me.celebrity ? '<use href="#i-verified-media"/>' : '') : `<use href="#i-verified-${me.plan}"/>`;
+      const badge = tickOf(me) && `<use href="#i-verified-${tickOf(me)}"/>`;
       // Длинное ФИО переносится по словам, а галочка «приклеена» к последнему слову, как на странице профиля.
       const words = String(me.full).trim().split(/\s+/), last = words.pop();   // уже экранировано при загрузке справочника
       $('setName').innerHTML = (words.length ? words.join(' ') + ' ' : '') + `<span class="nm-last">${last}${badge ? `<svg class="badge">${badge}</svg>` : ''}</span>`;

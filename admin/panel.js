@@ -1105,7 +1105,7 @@ async function profileView(a, reloadList) {
   const sub = p.role === 'patient' ? ['Пациент', p.city].filter(Boolean).join(' · ')
     : [p.specialty || (p.role === 'clinic' ? 'Медцентр' : 'Врач'), p.experience_years ? `стаж ${p.experience_years} ${p.experience_years % 10 === 1 && p.experience_years % 100 !== 11 ? 'год' : p.experience_years % 10 >= 2 && p.experience_years % 10 <= 4 && (p.experience_years % 100 < 10 || p.experience_years % 100 >= 20) ? 'года' : 'лет'}` : '', p.city].filter(Boolean).join(' · ');
   const info = (k, v) => (v ? h('div', { class: 'pv-row' }, h('small', {}, k), h('span', {}, v)) : null);
-  const badge = p.verified ? h('img', { class: 'pv-badge', src: `${BASE}/assets/badges/${{ free: 'free', light: 'standard', pro: 'pro', premium: 'premium' }[p.plan] || 'media'}.png?v=4`, alt: 'Проверен', width: 22, height: 22 }) : null;
+  const badge = p.verified || p.celebrity ? h('img', { class: 'pv-badge', src: `${BASE}/assets/badges/${(!p.celebrity && { free: 'free', light: 'standard', pro: 'pro' }[p.plan]) || 'media'}.png?v=5`, alt: 'Проверен', width: 22, height: 22 }) : null;
   await modal((close) => [
     h('div', { class: 'pv-head' }, accAvatar(p.avatar, p.name, 'avatar pv-ava'),
       h('div', {}, h('h2', {}, p.name || 'Без имени', badge), h('p', { class: 'muted' }, sub))),
@@ -2938,7 +2938,7 @@ async function pgProfile(el) {
 
 
 // ---- Раздел 18: бейджи тарифов, мониторинг, журнал безопасности, справочники ----
-const PLAN_BADGE = { free: 'Зелёная', light: 'Серебро', pro: 'Золото', premium: 'Платина' };
+const PLAN_BADGE = { free: 'Free', light: 'Light', pro: 'Pro' };
 const platformOff = (d) => d.platform?.enabled === false;
 const fmtBytes = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' ГБ' : n >= 1048576 ? Math.round(n / 1048576) + ' МБ' : Math.max(1, Math.round(n / 1024)) + ' КБ');
 const fmtUp = (s) => { const d = Math.floor(s / 86400), hh = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60); return d ? `${d} д ${hh} ч` : hh ? `${hh} ч ${m} мин` : `${m} мин`; };

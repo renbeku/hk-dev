@@ -205,12 +205,6 @@ test('заказ: по продавцам, снимок цены, способ �
   assert.equal((await P.post('/api/app/orders', { items: [{ id: U.p1, qty: 1 }], ship: 'pickup' })).json.error, 'product_unavailable');
 });
 
-test('тариф Premium: у него есть лимит товаров, публикация доступна', async () => {
-  await db.query(`INSERT INTO subscriptions(user_id, plan_id, effective_at) VALUES($1,'premium', now())`, [U['Врач'].id]);
-  const m = (await U['Врач'].c.get('/api/app/market/my')).json;
-  assert.equal(m.can, true); assert.equal(m.limit, 1000);
-});
-
 test('корзина и избранное: в аккаунте, одинаковы на всех устройствах, чужие не видны', async () => {
   const P = U['Пациент'].c, F = U['ВрачFree'].c, url = '/api/app/market/saved';
   const mk = async (title, price) => (await db.query(`INSERT INTO products(seller_id, title, category, price, status, published_at) VALUES($1,$2,'Приборы',$3,'published',now()) RETURNING id`, [U['Врач'].id, title, price])).rows[0].id;

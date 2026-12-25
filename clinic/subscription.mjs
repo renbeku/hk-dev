@@ -42,17 +42,17 @@ export async function subscriptionCard(el, alive, changed) {
           : p.id !== 'free' && (t.active || t.can) ? html`<button class="btn small primary" data-plan="${p.id}">${t.active ? tr('Перейти') : tr('Попробовать бесплатно')}</button>` : '';
         return html`<li><div><b>${PLAN[p.id]}${price && html`, ${money(price.amount, s.currency)}, ${TERM[months]}`}</b><small>${features(p.features)}</small></div>${btn}</li>`;
       })}</ul>
-      <p class="muted small">${t.can ? tr`Пробный период, дней: ${t.days}. Даётся один раз, карта не нужна. Потом вернётся «Зелёная», данные сохранятся.` : tr('Оплата пока не подключена. Когда она появится, подписку можно будет продлить здесь.')}${!t.can && !t.active && s.plan === 'free' && WHY[t.reason] ? ' ' + WHY[t.reason] : ''}</p>`);
+      <p class="muted small">${t.can ? tr`Пробный период, дней: ${t.days}. Даётся один раз, карта не нужна. Потом вернётся «Free», данные сохранятся.` : tr('Оплата пока не подключена. Когда она появится, подписку можно будет продлить здесь.')}${!t.can && !t.active && s.plan === 'free' && WHY[t.reason] ? ' ' + WHY[t.reason] : ''}</p>`);
   }
   el.onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
     if (d.m) { months = +d.m; show(); }
     if (d.plan) {
       const name = PLAN[d.plan], on = s.trial.active;
-      confirmDialog(on ? tr`Перейти на «${name}»?` : tr`Начать пробный период: «${name}»?`, on ? tr('Срок пробного периода не изменится.') : tr`Пробный период, дней: ${s.trial.days}. Даётся один раз, карта не нужна. Потом вернётся «Зелёная», данные сохранятся.`, on ? tr('Перейти') : tr('Начать'),
+      confirmDialog(on ? tr`Перейти на «${name}»?` : tr`Начать пробный период: «${name}»?`, on ? tr('Срок пробного периода не изменится.') : tr`Пробный период, дней: ${s.trial.days}. Даётся один раз, карта не нужна. Потом вернётся «Free», данные сохранятся.`, on ? tr('Перейти') : tr('Начать'),
         async () => { const { endsAt } = await post('/app/subscription/trial', { plan: d.plan }); toast(on ? tr('Подписка изменена') : tr('Пробный период начался')); done(d.plan, endsAt); }, { danger: false });
     }
-    if ('end' in d) confirmDialog(tr('Завершить пробный период?'), tr('Вернётся «Зелёная». Начать пробный период ещё раз нельзя.'), tr('Завершить'), async () => { await post('/app/subscription/trial/end'); toast(tr('Пробный период завершён')); done('free', null); });
+    if ('end' in d) confirmDialog(tr('Завершить пробный период?'), tr('Вернётся «Free». Начать пробный период ещё раз нельзя.'), tr('Завершить'), async () => { await post('/app/subscription/trial/end'); toast(tr('Пробный период завершён')); done('free', null); });
   };
   await load();
 }
