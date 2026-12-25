@@ -44,6 +44,7 @@ import reviews from './routes/reviews.js';
 import workplaces from './routes/workplaces.js';
 import clinicRoutes from './routes/clinic.js';
 import clinicBranches from './routes/clinic-branches.js';
+import clinicDepartments from './routes/clinic-departments.js';
 import clinicAppts from './routes/clinic-appts.js';
 import clinicServices, { pricePlansTick } from './routes/clinic-services.js';
 import clinicWaits, { waitsTick } from './routes/clinic-waits.js';
@@ -168,6 +169,7 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   await app.register(workplaces, { prefix: '/api' });
   await app.register(clinicRoutes, { prefix: '/api/app/clinic' });
   await app.register(clinicBranches, { prefix: '/api/app/clinic' });
+  await app.register(clinicDepartments, { prefix: '/api/app/clinic' });
   await app.register(clinicAppts, { prefix: '/api/app/clinic' });
   await app.register(clinicServices, { prefix: '/api/app/clinic' });
   await app.register(clinicWaits, { prefix: '/api/app/clinic' });

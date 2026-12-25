@@ -3,12 +3,13 @@
 import { $, addDays, avatar, dayLong, dayShort, draw, empty, get, getBranches, html, icon, loading, monday, plural, run, weekday, tzText } from '../core.mjs';
 import { OPEN, ST, moveAppt, newAppt, openAppt, watch } from '../appts.mjs';
 import { hm, local, min, place } from '../day.mjs';
+import { deptLine } from '../perms.mjs';
 import { tr, word } from '../i18n.mjs';
 
 const HOUR = 96, STEP = 5, MEMO = 'hk_clinic_board';
 const memo = () => { try { return JSON.parse(localStorage.getItem(MEMO)) || {}; } catch { return {}; } };
 
-export default async function (el, { can, go, arg, alive }) {
+export default async function (el, { me, can, go, arg, alive }) {
   draw(el, loading);
   const edit = can('appts.manage'), keep = memo();
   const [branches, cat] = await Promise.all([getBranches(), edit ? get('/app/clinic/services') : null]);
@@ -55,11 +56,11 @@ export default async function (el, { can, go, arg, alive }) {
   }
   function render() {
     const w = $('.grid-wrap,.day-wrap', el), pos = w && [w.scrollTop, w.scrollLeft], n = data.appts.filter((a) => a.day >= first() && a.day < addDays(first(), span()) && (OPEN.includes(a.status) || a.status === 'done')).length;
-    draw(el, html`<header class="head"><div><h1>Расписание врачей</h1><b class="cap">${view === 'day' ? dayLong(day) : tr`${dayShort(first())} по ${dayShort(addDays(first(), 6))}`}</b><p class="muted small">${branches.length > 1 ? br.name + ', ' : ''}${plural(n, tr('запись'), tr('записи'), tr('записей'))}, ${tr`время ${tzText(br.tz)}`}</p></div>
+    draw(el, html`<header class="head"><div><h1>Расписание врачей</h1><b class="cap">${view === 'day' ? dayLong(day) : tr`${dayShort(first())} по ${dayShort(addDays(first(), 6))}`}</b><p class="muted small">${branches.length > 1 ? br.name + ', ' : ''}${plural(n, tr('запись'), tr('записи'), tr('записей'))}, ${tr`время ${tzText(br.tz)}`}</p>${deptLine(me)}</div>
       <div class="tools"><button class="round" data-nav="-1" aria-label="${view === 'day' ? tr('Прошлый день') : tr('Прошлая неделя')}">${icon('left')}</button><button class="btn" data-nav="0">Сегодня</button><button class="round" data-nav="1" aria-label="${view === 'day' ? tr('Следующий день') : tr('Следующая неделя')}">${icon('right')}</button></div></header>
       <div class="bar">${branches.length > 1 && html`<select name="branch" aria-label="Филиал">${branches.map((b) => html`<option value="${b.id}" ${b.id === br.id ? 'selected' : ''}>${b.name}</option>`)}</select>`}<div class="chips">${[['day', tr('День')], ['week', tr('Неделя')]].map(([k, t]) => html`<button class="chip ${k === view ? 'on' : ''}" data-view="${k}" aria-pressed="${k === view}">${t}</button>`)}</div><input type="date" name="date" value="${day}" aria-label="Выбрать день"><button class="chip ${off ? 'on' : ''}" data-off aria-pressed="${off}">Показать отменённые</button>
         ${edit && data.doctors.length > 0 && html`<div class="tools"><button class="btn primary" data-new>Записать пациента</button></div>`}</div>
-      ${data.doctors.length ? (view === 'day' ? dayView() : weekView()) : html`<section class="card">${empty(tr('В медцентре пока нет врачей. Сначала пригласите их'))}</section>`}
+      ${data.doctors.length ? (view === 'day' ? dayView() : weekView()) : html`<section class="card">${empty(me.member?.reach === 'clinic' ? tr('В медцентре пока нет врачей. Сначала пригласите их') : tr('Здесь пока нет ваших врачей. Обратитесь к владельцу медцентра'))}</section>`}
       ${view === 'day' && data.doctors.length > 0 && html`<p class="muted small">${data.shifts.some((s) => s.day === day) ? edit && tr('Нажмите на свободное время, чтобы записать пациента. Запись можно перетащить мышью на другое время или к другому врачу.') : html`${tr('На этот день смен нет, поэтому записать никого нельзя.')} ${can('schedule.edit') && html`<button class="link" data-shifts>Добавить смены</button>`}`}</p>`}`);
     place(el);
     const x = $('.grid-wrap,.day-wrap', el); if (x && pos) [x.scrollTop, x.scrollLeft] = pos;
