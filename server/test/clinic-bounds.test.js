@@ -65,8 +65,8 @@ test('история: отсутствие и повтор смен видны �
   const absent = async (doctorId, n) => good(await C.owner.post(A + '/absences', { doctorId, kind: 'sick', from: day(n), to: day(n) }));
   await absent(dN, 20); await absent(dBoth, 21); await absent(dNone, 22); good(await C.owner.post(A + '/shifts/copy', { branchId: north, from: day(3), weeks: 1 }));
   const mine = async (c) => (await log(c, 'absence.create')).filter((e) => e.name === 'Хозяин Альфа').map((e) => [e.target, e.branches]), centre = good(await C.owner.get(A + '/branches')).find((b) => b.id === main).name;
-  assert.deepEqual(await mine(C.managerN), [['Dr Обоих Врач', 'Север'], ['Dr Севера Врач', 'Север']]); assert.deepEqual(await mine(C.manager), [['Dr Обоих Врач', centre]]);
-  assert.deepEqual((await mine(C.owner)).slice(0, 3), [['Dr Новый Врач', null], ['Dr Обоих Врач', centre + ', Север'], ['Dr Севера Врач', 'Север']]);
+  assert.deepEqual(await mine(C.managerN), [['Dr Обоих Врач', ['Север']], ['Dr Севера Врач', ['Север']]]); assert.deepEqual(await mine(C.manager), [['Dr Обоих Врач', [centre]]]);
+  assert.deepEqual((await mine(C.owner)).slice(0, 3), [['Dr Новый Врач', null], ['Dr Обоих Врач', [centre, 'Север']], ['Dr Севера Врач', ['Север']]]);
   assert.equal((await log(C.managerN, 'shift.copy')).length, 1); assert.equal((await log(C.manager, 'shift.copy')).length, 0);
   assert.ok(!JSON.stringify(await log(C.manager, 'absence.create')).includes(north), 'номера чужих филиалов не отдаются');
 });

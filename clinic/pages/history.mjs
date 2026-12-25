@@ -1,7 +1,7 @@
 // История действий сотрудников: только чтение, изменить или удалить записи не может никто.
 import { $, draw, empty, get, getBranches, html, loading, run, tag, when } from '../core.mjs';
 import { PERM, POST, ROLE, whoOf } from '../perms.mjs';
-import { tr } from '../i18n.mjs';
+import { tr, word } from '../i18n.mjs';
 
 export const ACT = {
   login: tr('Вход'), logout: tr('Выход'), unlock: tr('Подтверждение личности'), 'key.wrong': tr('Неверный ключ подключения'), 'member.activate': tr('Сотрудник подключился'), 'member.create': tr('Создан сотрудник'), 'member.edit': tr('Данные и права сотрудника изменены'),
@@ -20,7 +20,7 @@ export const ACT = {
 };
 const RES = { denied: [tr('Отказ'), 'red'], failed: [tr('Неудачно'), 'red'] };
 const REACH = { clinic: tr('Весь медцентр'), departments: tr('Только отделения'), own: tr('Только свои записи') };
-const FIELD = { post: [tr('Должность'), (v) => POST[v] || tr('нет')], role: [tr('Роль'), (v) => ROLE[v] || v], permissions: [tr('Права'), (v) => v.map((p) => PERM[p] || p).join(', ') || tr('нет')], position: [tr('Название должности'), (v) => v || tr('нет')], reason: [tr('Причина'), (v) => v], reach: [tr('Доступ'), (v) => REACH[v] || v], name: [tr('Название'), (v) => v], branch: [tr('Филиал'), (v) => v], people: [tr('Сменился филиал у сотрудников'), (v) => v.join(', ')], doctors: [tr('Врачи'), (v) => [v.added.length && tr`пришли: ${v.added.join(', ')}`, v.removed.length && tr`ушли: ${v.removed.join(', ')}`].filter(Boolean).join('; ')], lockMinutes: [tr('Блокировка, минут'), (v) => v], sharedLogin: [tr('Общий вход'), (v) => (v ? tr('включён') : tr('выключен'))] };
+const FIELD = { post: [tr('Должность'), (v) => POST[v] || tr('нет')], role: [tr('Роль'), (v) => ROLE[v] || v], permissions: [tr('Права'), (v) => v.map((p) => PERM[p] || p).join(', ') || tr('нет')], position: [tr('Название должности'), (v) => v || tr('нет')], reason: [tr('Причина'), (v) => v], reach: [tr('Доступ'), (v) => REACH[v] || v], name: [tr('Название'), (v) => v], branch: [tr('Филиал'), word], people: [tr('Сменился филиал у сотрудников'), (v) => v.join(', ')], doctors: [tr('Врачи'), (v) => [v.added.length && tr`пришли: ${v.added.join(', ')}`, v.removed.length && tr`ушли: ${v.removed.join(', ')}`].filter(Boolean).join('; ')], lockMinutes: [tr('Блокировка, минут'), (v) => v], sharedLogin: [tr('Общий вход'), (v) => (v ? tr('включён') : tr('выключен'))] };
 /** Что изменилось: только поля, у которых старое и новое значение разные. */
 const changes = (e) => Object.keys(FIELD).filter((k) => e.after?.[k] !== undefined && JSON.stringify(e.before?.[k]) !== JSON.stringify(e.after[k])).map((k) => { const [t, f] = FIELD[k]; return `${t}: ${e.before?.[k] !== undefined ? f(e.before[k]) + ' → ' : ''}${f(e.after[k])}`; });
 
@@ -33,7 +33,7 @@ export default async function (el, { can, arg, alive }) {
     const r = await get('/app/clinic/audit?' + q); if (!alive()) return;
     items = more ? [...items, ...r] : r; end = r.length < 50; render();
   };
-  const render = () => draw($('#log', el), items.length ? html`<ul class="rows">${items.map((e) => html`<li><div><b>${ACT[e.action] || e.action}</b>${changes(e).map((t) => html`<small>${t}</small>`)}<small>${[e.name, whoOf(e.role) !== e.name && whoOf(e.role), e.device, e.ip].filter(Boolean).join(', ')}</small></div>${e.result !== 'ok' && tag(...RES[e.result])}${e.target && !/^[0-9a-f-]{36}$/.test(e.target) && html`<small>${e.target}</small>`}${many && e.branches && html`<small>${tr`Филиал: ${e.branches}`}</small>`}<small>${when(e.ts)}</small></li>`)}</ul>${!end && html`<button class="btn" data-more>Показать ещё</button>`}` : empty(tr('Действий пока нет')));
+  const render = () => draw($('#log', el), items.length ? html`<ul class="rows">${items.map((e) => html`<li><div><b>${ACT[e.action] || e.action}</b>${changes(e).map((t) => html`<small>${t}</small>`)}<small>${[e.name, whoOf(e.role) !== e.name && whoOf(e.role), e.device, e.ip].filter(Boolean).join(', ')}</small></div>${e.result !== 'ok' && tag(...RES[e.result])}${e.target && !/^[0-9a-f-]{36}$/.test(e.target) && html`<small>${e.target}</small>`}${many && e.branches && html`<small>${tr`Филиал: ${e.branches.map(word).join(', ')}`}</small>`}<small>${when(e.ts)}</small></li>`)}</ul>${!end && html`<button class="btn" data-more>Показать ещё</button>`}` : empty(tr('Действий пока нет')));
   draw(el, html`<header class="head"><div><h1>История действий</h1><p class="muted">Записи нельзя изменить или удалить</p></div>${lead && html`<select aria-label="Сотрудник"><option value="">Все сотрудники</option>${people.map((p) => html`<option value="${p.id}" ${p.id === member ? 'selected' : ''}>${p.name}</option>`)}</select>`}</header><section class="card" id="log">${loading}</section>`);
   el.onchange = (e) => { if (e.target.matches('.head select')) { member = e.target.value; run(null, () => load()); } };
   el.onclick = (e) => { const b = e.target.closest('[data-more]'); if (b) run(b, () => load(true)); };
