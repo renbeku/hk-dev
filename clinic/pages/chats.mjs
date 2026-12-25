@@ -183,7 +183,14 @@ export default async function (el, { me, arg, alive, refreshCounts }) {
   // ---- События ----
   const afterKey = async () => { state = await ready(); if (!alive()) return; keybar(); await loadList(); if (cur) openChat(list.find((c) => c.id === cur.id) || cur); };
   // Прежний компьютер мог ещё не отправить копию последних сообщений: закрытые проверяем ещё два раза.
-  const afterCode = () => { afterKey(); for (const ms of [6e3, 25e3]) setTimeout(() => { if (alive() && cur?.msgs.some((m) => m.locked)) afterKey(); }, ms); };
+  // Обновляются только сообщения: поле ввода не перерисовывается, курсор остаётся на месте.
+  const recheck = async () => {
+    const c = cur, shut = alive() && state === 'ready' && c ? c.msgs.filter((m) => m.locked) : []; if (!shut.length) return;
+    for (const m of shut) await openMsg(c.id, c.peer.id, m);
+    if (!alive() || cur !== c) return;
+    renderMsgs(false); await loadList();
+  };
+  const afterCode = () => { afterKey(); for (const ms of [6e3, 25e3]) setTimeout(() => recheck().catch(() => {}), ms); };
   el.onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
