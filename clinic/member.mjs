@@ -94,18 +94,18 @@ export function memberForm(ctx, m = null, start = {}) {
 /** Одноразовый ключ: первый вход или новое устройство. Выдаёт только владелец медцентра. */
 export async function giveKey(ctx, m) {
   const first = m.status === 'invited';
-  confirmDialog(first ? tr('Выдать ключ?') : tr('Ключ для нового устройства?'), first ? tr`${m.name} войдёт с ним первый раз и создаст свой Passkey. Прежний ключ, если он был, перестанет действовать.` : tr`${m.name} подключит с ним ещё один компьютер. Прежние устройства продолжат работать.`, tr('Выдать ключ'), async () => {
+  confirmDialog(first ? tr('Выдать ключ?') : tr('Ключ для нового устройства?'), first ? tr`${m.name} войдёт с ним первый раз и настроит свой вход. Прежний ключ, если он был, перестанет действовать.` : tr`${m.name} подключит с ним ещё один компьютер. Прежние устройства продолжат работать.`, tr('Выдать ключ'), async () => {
     const k = await post(`${U}/${m.id}/key`);
     setTimeout(() => {
       dialog(tr('Ключ подключения'), html`<p class="muted">${tr`Передайте лично: ${m.name}. Действует ${k.minutes} минут, один раз. Второй раз ключ не показывается.`}</p><p class="code">${k.code}</p>
-        <p class="muted small">Сотрудник открывает кабинет на своём компьютере, нажимает «Подключить по ключу», вводит ключ и создаёт Passkey.</p>
+        <p class="muted small">Сотрудник открывает кабинет на своём компьютере, нажимает «Подключить по ключу», вводит ключ и выбирает, как будет входить: Passkey или код из приложения.</p>
         <div class="actions"><button type="button" class="btn" data-k="copy">Копировать</button><button type="button" class="btn primary" data-k="close">Готово</button></div>`,
       { onClick: (b) => run(b, async () => { await navigator.clipboard.writeText(k.code); toast(tr('Скопировано')); }), onClose: () => ctx.done() });
     }, 0);
   }, { danger: false });
 }
 function resetEntry(ctx, m) {
-  dialog(tr('Сбросить вход?'), html`<p class="muted">${tr`${m.name}: все его устройства отключатся, прежний Passkey перестанет действовать. Делайте это, только если человек потерял Passkey и вы убедились, что это он. Потом выдайте новый ключ.`}</p>${m.permissions.includes('chats') && html`<p class="muted">Ключ переписки медцентра сменится.${codeLost()}</p>`}
+  dialog(tr('Сбросить вход?'), html`<p class="muted">${tr`${m.name}: все его устройства отключатся, прежний Passkey и код из приложения перестанут действовать. Делайте это, только если человек потерял Passkey или телефон и вы убедились, что это он. Потом выдайте новый ключ.`}</p>${m.permissions.includes('chats') && html`<p class="muted">Ключ переписки медцентра сменится.${codeLost()}</p>`}
     <label>Причина<input name="reason" minlength="3" maxlength="300" placeholder="Например: сменил телефон" required></label><div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn danger" data-k="ok">Сбросить вход</button></div>`, {
     onClick: (b, close, d) => run(b, async () => { if (!$('form', d).reportValidity()) return; await post(`${U}/${m.id}/reset`, { reason: $('[name=reason]', d).value.trim() }); close(); await ctx.done(tr('Вход сброшен. Выдайте новый ключ')); setTimeout(afterCut, 300); }) });
 }
