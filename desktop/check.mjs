@@ -16,6 +16,12 @@ for (const p of ['/api/app/me', '/api/public/config', '/clinic/api/app/clinic/me
 for (const p of ['/api/panel/accounts', '/clinic/api/panel/clinics', '/clinic/api/health', '/api/health', '/garant/', '/api/app']) assert.ok(!apiAllowed(p), p);
 assert.equal(resolveFile('/clinic/', root), path.join(ui, 'index.html'));
 assert.equal(resolveFile('/e2ee.js', root), path.join(root, 'e2ee.js'));
+// Картинки, которые просит кабинет, есть на диске, открываются в программе и попадают в установщик.
+const packed = JSON.parse(readFileSync(path.join(dir, 'package.json'))).build.extraResources.map((r) => r.from && path.join(dir, r.from));
+for (const f of ['subscription.mjs', 'main.mjs', 'app.css', 'pages/calendar.mjs']) for (const [, d, n] of readFileSync(path.join(ui, f), 'utf8').matchAll(/(?:\/assets\/(icons|badges)\/|')([a-z0-9-]+\.(?:png|svg))/g)) {
+  const file = path.join(root, 'assets', d || 'badges', n);
+  assert.equal(resolveFile(`/assets/${d || 'badges'}/${n}`, root), file); assert.ok(readFileSync(file).length); assert.ok(packed.includes(file), `${n}: нет в установщике`);
+}
 for (const p of ['/', '/app.js', '/server/src/config.js', '/clinic/../server/src/config.js', '/clinic/%2e%2e/admin/panel.js', '/clinic/..%5cadmin%5cpanel.js', '/assets/icons/../../sw.js', '/clinic/%00.css', '/%', '//clinic/../sw.js']) assert.equal(resolveFile(p, root), null, p);
 assert.equal(cleanHeaders(new Headers({ 'set-cookie': 'a=b', 'content-type': 'image/png' })).get('set-cookie'), null);
 assert.deepEqual(pickHeaders(new Headers({ cookie: 'x', 'x-hk-csrf': '1' })), { 'x-hk-csrf': '1' });
