@@ -80,6 +80,7 @@ const ROUTES = new Map(Object.entries({
   'DELETE /app/e2ee/devices/:id': ['owner', 'e2ee.device'], 'PUT /app/e2ee/history': ['chats'], 'GET /app/e2ee/history': ['chats'], 'GET /app/e2ee/unread': ['chats'], 'POST /app/e2ee/unread': ['chats'],
 
   'GET /app/clinic/me': [null], 'POST /app/clinic/logout': [null], 'PUT /app/clinic/pin': [null, 'member.pin'], 'POST /app/clinic/pin/off': [null, 'member.pin_off'],
+  'GET /app/clinic/photo/:id': [null], 'POST /app/clinic/me/photo': [null], 'DELETE /app/clinic/me/photo': [null], 'POST /app/clinic/members/:id/photo': ['owner'], 'DELETE /app/clinic/members/:id/photo': ['owner'],
   'GET /app/clinic/devices': [null], 'PATCH /app/clinic/devices/:id': ['owner'], 'POST /app/clinic/devices/:id/:act': ['owner'], 'POST /app/clinic/devices/end-all': ['owner'],
   'GET /app/clinic/members': ['staff.view'], 'POST /app/clinic/members': ['staff.manage'], 'PATCH /app/clinic/members/:id': ['staff.manage'], 'POST /app/clinic/members/:id/:act': ['staff.manage'],
   'POST /app/clinic/members/:id/key': ['owner'], 'POST /app/clinic/members/:id/key/revoke': ['owner'], 'POST /app/clinic/members/:id/reset': ['owner'],

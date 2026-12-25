@@ -69,6 +69,9 @@ function openNotice(open) {
   go(OPEN[o] || 'notices');
 }
 
+/** Фото в шапке после замены, без перерисовки раздела. */
+export function drawMe() { const a = $('.top .me .ava'); if (a) { const t = document.createElement('template'); draw(t, avatar(me.member.name, me.member.photo)); a.replaceWith(t.content); } }
+
 let find = null, online = true;
 function shell() {
   const m = me.member, nav = NAV.filter(([k]) => visible(k));
@@ -78,7 +81,7 @@ function shell() {
     <div class="work"><header class="top"><button class="round" data-menu aria-label="Меню" aria-expanded="false" aria-controls="nav">${icon('menu')}</button><h2 id="title"></h2><div class="find" id="find"></div>
       <div class="now-at" title="Время медцентра"><b id="time"></b><small id="date"></small></div><div class="net" id="net" role="status"></div>
       ${visible('notices') && html`<button class="round" data-go="notices" aria-label="Уведомления" title="Уведомления">${icon('bell')}<i class="cnt" data-cnt="notices" hidden></i></button>`}${visible('chats') && html`<button class="round" data-go="chats" aria-label="Непрочитанные сообщения" title="Непрочитанные сообщения">${icon('chat')}<i class="cnt" data-cnt="chats" hidden></i></button>`}
-      <button class="me" data-go="settings" title="${m ? [m.name, jobOf(m), me.device.name].join(', ') : me.name}">${m ? avatar(m.name) : avatar(me.name, me.photo)}<span><b>${m ? m.name : me.name}</b><small>${m ? jobOf(m) : html`Общий вход`}</small><small>${m ? me.device.name : '@' + me.login}</small></span></button>
+      <button class="me" data-go="settings" title="${m ? [m.name, jobOf(m), me.device.name].join(', ') : me.name}">${m ? avatar(m.name, m.photo) : avatar(me.name, me.photo)}<span><b>${m ? m.name : me.name}</b><small>${m ? jobOf(m) : html`Общий вход`}</small><small>${m ? me.device.name : '@' + me.login}</small></span></button>
       ${m && html`<button class="round" data-lock aria-label="Закрыть экран" title="Закрыть экран">${icon('lock')}</button>`}</header><div id="asks" role="status"></div>
     <main id="view" tabindex="-1"></main></div><button class="shade" tabindex="-1" aria-label="Закрыть меню"></button></div>`);
   // Меню на телефоне: открывается кнопкой, закрывается выбором раздела, нажатием рядом, клавишей Esc или свайпом влево.
