@@ -15,33 +15,39 @@ const VERIFY_SQL = `
 export default async function (app) {
   const { db, cfg } = app;
 
-  // Главная: статус, жалобы, заявки, последние важные изменения; аналитика сводная, без личных данных.
+  // Главная: статус, жалобы, заявки, последние важные изменения; аналитика сводная, без личных данных. Админу уходит только разрешённое.
   app.get('/dashboard', { preHandler: app.panel() }, async (req) => {
     const owner = req.auth.user.role === 'superadmin';
     const one = async (sql, args) => (await db.query(sql, args)).rows[0].n;
+    const perms = req.auth.perms || [];
+    const setting = async (key) => (await db.query('SELECT value FROM platform_settings WHERE key = $1', [key])).rows[0]?.value;
+    const maintenance = await setting('maintenance'), platform = await setting('platform');
+    // Общее для всех: только состояние платформы. Всё остальное владельцу целиком, админу по его правам.
     const out = {
-      maintenance: (await db.query(`SELECT value FROM platform_settings WHERE key='maintenance'`)).rows[0].value,
-      platform: (await db.query(`SELECT value FROM platform_settings WHERE key='platform'`)).rows[0]?.value ?? { enabled: true, message: '' },
-      stats: {
+      maintenance: { enabled: !!maintenance?.enabled, message: maintenance?.message || '' },
+      platform: { enabled: platform?.enabled !== false, message: platform?.message || '' },
+    };
+    if (owner || perms.includes('complaints')) {
+      out.seriousComplaints = (await db.query(`SELECT id, target_type, left(text, 200) AS text, created_at FROM complaints WHERE severity='serious' AND status IN ('open','appeal') ORDER BY created_at DESC LIMIT 10`)).rows;
+    }
+    if (owner) {
+      out.stats = {
         newProfiles7d: await one(`SELECT count(*)::int n FROM profiles WHERE created_at > now() - interval '7 days'`),
         publishedReviews: await one(`SELECT count(*)::int n FROM reviews WHERE status = 'published'`),
         openComplaints: await one(`SELECT count(*)::int n FROM complaints WHERE status IN ('open','appeal')`),
-      },
-      seriousComplaints: (await db.query(`SELECT id, target_type, left(text, 200) AS text, created_at FROM complaints WHERE severity='serious' AND status IN ('open','appeal') ORDER BY created_at DESC LIMIT 10`)).rows,
-      verificationRequests: await one(`SELECT count(*)::int n FROM profiles WHERE verify_status IN ('requested','recommended')`),
-      pendingRegistrations: await one(`SELECT count(*)::int n FROM registration_requests WHERE status = 'pending'`),
-    };
-    // Графики работы платформы за 14 дней: только счётчики по дням, без личных данных.
-    const day = async (tbl, col, where = 'true') => (await db.query(
-      `SELECT to_char(d::date, 'YYYY-MM-DD') AS d, coalesce(c.n, 0)::int AS n
-         FROM generate_series(current_date - 13, current_date, interval '1 day') d
-         LEFT JOIN (SELECT ${col}::date AS dd, count(*) n FROM ${tbl} WHERE ${where} AND ${col} >= current_date - 13 GROUP BY 1) c ON c.dd = d::date ORDER BY d`)).rows;
-    out.charts = {
-      profiles: await day('profiles', 'created_at'),
-      appointments: await day('appointments', 'starts_at', `status <> 'cancelled'`),
-      reviews: await day('reviews', 'created_at'),
-    };
-    if (owner) {
+      };
+      out.verificationRequests = await one(`SELECT count(*)::int n FROM profiles WHERE verify_status IN ('requested','recommended')`);
+      out.pendingRegistrations = await one(`SELECT count(*)::int n FROM registration_requests WHERE status = 'pending'`);
+      // Графики работы платформы за 14 дней: только счётчики по дням, без личных данных.
+      const day = async (tbl, col, where = 'true') => (await db.query(
+        `SELECT to_char(d::date, 'YYYY-MM-DD') AS d, coalesce(c.n, 0)::int AS n
+           FROM generate_series(current_date - 13, current_date, interval '1 day') d
+           LEFT JOIN (SELECT ${col}::date AS dd, count(*) n FROM ${tbl} WHERE ${where} AND ${col} >= current_date - 13 GROUP BY 1) c ON c.dd = d::date ORDER BY d`)).rows;
+      out.charts = {
+        profiles: await day('profiles', 'created_at'),
+        appointments: await day('appointments', 'starts_at', `status <> 'cancelled'`),
+        reviews: await day('reviews', 'created_at'),
+      };
       out.recent = await describeAudit(db, (await db.query(
         `SELECT ${AUDIT_COLS} FROM ${AUDIT_FROM}
           WHERE a.action NOT IN ('panel.stepup') AND (a.result <> 'ok' OR a.action ~ '^(admin|maintenance|broadcast|settings|plan|verify|recovery|subscription|review|complaint|account|role|tariff|promo|license|emergency|record|registration)') ORDER BY a.id DESC LIMIT 10`)).rows);
@@ -50,7 +56,6 @@ export default async function (app) {
     }
     if (!owner) {
       // Рабочая очередь админа: только то, что разрешено его правами.
-      const perms = req.auth.perms || [];
       out.queue = {};
       if (perms.includes('complaints')) out.queue.complaints = await one(`SELECT count(*)::int n FROM complaints WHERE status IN ('open','appeal')`);
       if (perms.includes('verify_review')) out.queue.registrations = await one(`SELECT count(*)::int n FROM registration_requests WHERE status = 'pending'`);
