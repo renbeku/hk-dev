@@ -260,7 +260,7 @@
   }
   // Полная история переписки (или только новые сообщения).
   async function fetchMsgs(c, onlyNew) {
-    const last = onlyNew && c.msgs.filter(m => m.id && !m.pending && !String(m.id).includes(':')).at(-1);
+    const last = onlyNew && c.loaded && c.msgs.filter(m => m.id && !m.pending && !String(m.id).includes(':')).at(-1);
     const d = await srvApi('GET', `/app/chats/${c.sid}/messages` + (last ? '?after=' + encodeURIComponent(last.t.toISOString()) : ''));
     await E2.init();
     for (const m of d.messages) await decOne(c.sid, d.peerId, m);
@@ -453,6 +453,8 @@
   }
   /* ---------- Шифрование: окна ---------- */
   const afterKey = () => { chats.forEach(c => { if (c.srv) c.loaded = false; }); loadChats(); if (active && active.srv && current === 'chat') fetchMsgs(active, false).then(() => renderChat(false)).catch(() => {}); };
+  // Прежнее устройство могло ещё не отправить копию последних сообщений: закрытые проверяем ещё два раза.
+  const afterCode = () => { afterKey(); [6e3, 25e3].forEach(ms => setTimeout(() => { if (E2.state() === 'ready' && active && active.srv && current === 'chat' && active.msgs.some(m => m.locked)) afterKey(); }, ms)); };
   let trustAsk = null, linkReq = null, linkAsk = null, linkSeen = new Map(), conf = null;
   async function e2Info(c) {
     const st = await E2.init();
@@ -640,7 +642,7 @@
     if (e.target.id !== 'e2Form') return;
     e.preventDefault();
     const btn = e.target.querySelector('button[type=submit]'), err = $('e2Err'); btn.disabled = true; err.textContent = '';
-    try { await E2.restoreWithCode($('e2Code').value); $('shClose').click(); toast('Переписка открыта'); afterKey(); }
+    try { await E2.restoreWithCode($('e2Code').value); $('shClose').click(); toast('Переписка открыта'); afterCode(); }
     catch (er) { err.textContent = er.code === 'bad_code' ? 'Код не подходит. Проверьте его' : er.code === 'key_changed' ? 'Этот код от прежнего ключа' : 'Не получилось. Проверьте интернет'; btn.disabled = false; }
   });
   // Закрыли окно «Новое устройство», не ответив: спросим снова через минуту, не раньше, чтобы не мешать тому, ради чего его закрыли.

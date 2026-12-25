@@ -311,6 +311,17 @@ test('перенос сорвался раньше: подключённое у�
   await old.revokeDevice(await own(bare));
 });
 
+test('код восстановления: чат, который открывают два раза сразу, получает копию переписки в обоих случаях', async () => {
+  const mid = await post('P', 'D', 'сразу после кода'); await U.D.e.gather(); const c = await U.D.e.makeBackup();
+  for (let i = 0; i < 40 && !(await db.query('SELECT 1 FROM e2ee_history WHERE message_id = $1', [mid])).rowCount; i++) await new Promise((r) => setTimeout(r, 250));
+  const e = await phone('D', undefined, 'restore'); await e.restoreWithCode(c);
+  let asked = 0; const back = wire('D', (m, url) => { if (/\/history/.test(url)) asked++; });
+  const [a, b] = await Promise.all([e.histFetch(chat), e.histFetch(chat)]); back();
+  assert.ok(a > 0); assert.equal(b, a); assert.equal(asked, 1, 'запрос на сервер один');
+  assert.equal((await e.cached(mid)).p.body, 'сразу после кода');
+  await U.D.e.revokeDevice(await own(e));
+});
+
 test('код восстановления ещё раз на подключённом устройстве возвращает переписку', async () => {
   const mid = await post('P', 'D', 'по коду ещё раз'); await U.D.e.gather(); const c = await U.D.e.makeBackup();
   for (let i = 0; i < 40 && !(await db.query('SELECT 1 FROM e2ee_history WHERE message_id = $1', [mid])).rowCount; i++) await new Promise((r) => setTimeout(r, 250));

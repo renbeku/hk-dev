@@ -176,7 +176,7 @@
     localStorage.removeItem('hk_e2ee_pins:' + from);
   }
 
-  const reset = () => { K = null; me = null; srv = null; DEV = null; box = null; LK = null; full = false; lostBackup = false; hq = []; peers.clear(); devs.clear(); mcache.clear(); histTried.clear(); docKeys.clear(); };
+  const reset = () => { K = null; me = null; srv = null; DEV = null; box = null; LK = null; full = false; lostBackup = false; hq = []; peers.clear(); devs.clear(); mcache.clear(); histTried.clear(), histNow.clear(); docKeys.clear(); };
   function init(force) {
     const a = acct();
     if (!a.startsWith('@')) { state = 'off'; initP = null; initAcct = null; reset(); return Promise.resolve(state); }
@@ -445,7 +445,7 @@
   async function finishRestore(rec) {
     const r = await api('GET', '/app/e2ee/me'); srv = r.key;
     if (!srv || srv.encPub !== rec.encPub) throw Object.assign(new Error('key_changed'), { code: 'key_changed' });
-    await adopt(rec); devs.clear(); histTried.clear(); state = 'ready';
+    await adopt(rec); devs.clear(); histTried.clear(), histNow.clear(); state = 'ready';
     await ensureDevice().catch(() => {});
     emit(); return true;
   }
@@ -751,7 +751,7 @@
     const sigPriv = await S.importKey('jwk', rec.sigPriv, SG, false, ['sign']);
     DEV = { ...DEV, acctPub: rec.sigPub, cert: await signWith(sigPriv, `hk-dev|${me}|${DEV.id}|${DEV.ik.pub}`),
       spk: { ...DEV.spk, sig: await signWith(sigPriv, `hk-spk|${DEV.id}|${DEV.spk.id}|${DEV.spk.pub}`) } };
-    await devSave(); await adopt(rec); devs.clear(); histTried.clear();
+    await devSave(); await adopt(rec); devs.clear(); histTried.clear(), histNow.clear();
   }
   // Ключ аккаунта на сервере новее здешнего: забрать свою коробку. true — новый ключ принят.
   async function takeRekey() {
@@ -1011,11 +1011,18 @@
     } catch { hq.unshift(...items); hT = setTimeout(histFlush, 30e3); return; }
     if (hq.length) hT = setTimeout(histFlush, 300);
   }
-  const histTried = new Map();   // переписка -> когда спрашивали (не чаще раза в 20 секунд)
-  async function histFetch(sid) {
-    if (!K || !K.rec.hk || Date.now() - (histTried.get(sid) || 0) < 20e3) return 0;
-    histTried.set(sid, Date.now());
-    let rows; try { rows = await api('GET', '/app/e2ee/history?chat=' + encodeURIComponent(sid)); } catch { histTried.delete(sid); return 0; }
+  const histTried = new Map();   // переписка -> когда спрашивали (не чаще раза в 5 секунд)
+  const histNow = new Map();   // переписка -> идущий запрос: чат могут открывать два раза сразу, и ответа ждут оба
+  function histFetch(sid) {
+    if (histNow.has(sid)) return histNow.get(sid);
+    if (!K || !K.rec.hk || Date.now() - (histTried.get(sid) || 0) < 5e3) return Promise.resolve(0);
+    const p = histLoad(sid).finally(() => { if (histNow.get(sid) === p) histNow.delete(sid); if (K) histTried.set(sid, Date.now()); });
+    histNow.set(sid, p); return p;
+  }
+  async function histLoad(sid) {
+    const own = at();
+    let rows; try { rows = await api('GET', '/app/e2ee/history?chat=' + encodeURIComponent(sid)); } catch { return 0; }
+    if (!K || at() !== own) return 0;   // за это время вышли или сменили аккаунт
     const keys = []; for (const k of [K.rec.hk, ...(K.rec.hks || [])]) keys.push(await S.importKey('raw', unb64(k), 'AES-GCM', false, ['decrypt']));   // после смены ключа медцентра прежние записи остаются под прежним
     let n = 0;
     for (const r of rows) {
