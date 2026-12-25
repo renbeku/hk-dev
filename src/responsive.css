@@ -2602,3 +2602,15 @@ html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .docs-empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:56px 24px;text-align:center}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .docs-empty b{font-size:17px;font-weight:600;color:#fff}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .docs-empty small{font-size:14px;line-height:1.4;color:var(--dim);max-width:280px}
+
+/* Коды двухфакторной защиты: подсказка в поле без разрядки, у текста над полем ровный отступ, пояснение под полем только вместе с ним. */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .tfa-code::placeholder{letter-spacing:0;font-size:17PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet .st-note+.st-form{margin-top:16px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #pwCode+.st-note{margin:0;text-align:start;padding:0 16px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #pwCode[hidden]+.st-note{display:none}
+/* Формы в листах: поле не шире листа (320), пустая строка ошибки не держит место. Строки без значка: линия от текста. */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet .st-form{grid-template-columns:minmax(0,1fr)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet .st-form input{width:100%;min-width:0;box-sizing:border-box}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet .st-form .st-err:empty{display:none}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet .st-form .st-btn[type=submit]{margin-top:8px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet .st-list>.st-row:not(:has(.set-ico))::after{left:18PX;right:18PX}
