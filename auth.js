@@ -421,11 +421,31 @@
   let role = '', specsLoaded = false;
   async function loadSpecs() {
     if (specsLoaded) return; specsLoaded = true;
-    const r = await api('GET', '/public/catalog'), L = lang(), list = (r.json.specialties || []).map(x => (x.names && (x.names[L] || x.names.ru || Object.values(x.names)[0])) || x.slug).filter(Boolean);
+    const r = await api('GET', '/public/catalog'), L = lang(), list = (r.json.specialties || []).map(x => { const n = x.names || {}, ru = n.ru || Object.values(n)[0] || x.slug; return [ru, n[L] || ru]; }).filter(x => x[0]);
     const sel = F.elements.specialty, txt = F.elements.specialtyText;
     if (!list.length) { sel.hidden = true; txt.hidden = false; return; }
-    list.forEach(n => { const o = document.createElement('option'); o.value = o.textContent = n; sel.append(o); });
+    list.forEach(([ru, n]) => { const o = document.createElement('option'); o.value = ru; o.textContent = n; sel.append(o); });   // в анкету идёт название из справочника, на свой язык его переводит каждый экран
   }
+  /* Ошибка стоит под своим полем, экран прокручивается к ней. Без поля (нет связи, регистрация закрыта) она внизу, у кнопки. */
+  let errRow = null;
+  const clearErr = () => { if (!errRow) return; errRow.classList.remove('au-bad'); const m = steps.reg.querySelector('.au-ferr'); m && m.remove(); const f = errRow.querySelector('[aria-invalid]'); f && f.removeAttribute('aria-invalid'); errRow = null; };
+  function regErr(t, el) {
+    clearErr(); $('auRegErr').textContent = el ? '' : t;
+    if (!t) return;
+    hap('error'); if (!el) return;
+    errRow = el.closest('.pi-row,.au-agree');
+    errRow.classList.add('au-bad'); el.setAttribute('aria-invalid', 'true');
+    const m = document.createElement('small'); m.className = 'au-ferr'; m.setAttribute('role', 'alert'); m.textContent = t;
+    if (el === F.elements.login) $('auNickMsg').hidden = true;   // о занятом логине уже сказано здесь
+    errRow.classList.contains('au-agree') ? errRow.after(m) : errRow.append(m);
+    // Человек печатает в этом поле и видит его: экран не двигаем. На iPhone нажатие кнопки не снимает фокус с поля, поэтому проверяем и видимость.
+    if (document.activeElement === el) { const r = errRow.getBoundingClientRect(), box = steps.reg.getBoundingClientRect(); if (r.top >= box.top && r.bottom <= box.bottom) return; }
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && el.type !== 'checkbox') el.focus({ preventScroll: true });
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    errRow.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
+  }
+  ['input', 'change'].forEach(ev => steps.reg.addEventListener(ev, e => { if (errRow && errRow.contains(e.target)) clearErr(); }, true));
+  steps.reg.addEventListener('click', e => { if (errRow && e.target.closest('[data-sex]') && errRow.contains(e.target)) clearErr(); }, true);
   function setRole(r) {
     role = r;
     $('auLoginH').textContent = r === 'doctor' ? 'Вход для врачей' : r ? 'Вход для пациентов' : 'Вход';
@@ -433,7 +453,7 @@
     F.querySelectorAll('[data-for]').forEach(el => { el.hidden = !el.dataset.for.split(' ').includes(r); });
     $('auProNote').hidden = r !== 'doctor';
     $('auReg').textContent = r === 'doctor' ? 'Отправить заявку' : 'Зарегистрироваться';
-    $('auRegErr').textContent = '';
+    regErr('');
     if (r === 'doctor') loadSpecs();
   }
   // Капча: каждая картинка действует на одну попытку, поэтому после любой отправки берётся новая.
@@ -445,8 +465,7 @@
   }
   $('auCapNew').addEventListener('click', newCaptcha);
   $('auCap').addEventListener('input', e => { const c = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c !== e.target.value) e.target.value = c; });
-  function openReg() { $('auRegErr').textContent = ''; steps.reg.scrollTop = 0; newCaptcha(); go('reg'); }
-  function regErr(t, el) { $('auRegErr').textContent = t; if (t) hap('error'); if (el) el.focus && el.focus(); }
+  function openReg() { regErr(''); steps.reg.scrollTop = 0; newCaptcha(); go('reg'); }
   F.elements.login && F.elements.login.addEventListener('input', e => { const c = e.target.value.replace(/[^A-Za-z0-9_]/g, '').slice(0, 16); if (c !== e.target.value) e.target.value = c; checkNick(); });
   /* Свободен ли логин: зелёная галочка — свободен, красный знак — занят. Проверка через 0,4 с после последней буквы. */
   const NICK_OK = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M7.5 12.3l3 3 6-6.3" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -472,7 +491,7 @@
   }
   // Пароль: лишние символы не вводятся, подсказки под полем загораются по мере выполнения правил.
   if (F.elements.pw) {
-    ['pw', 'pw2'].forEach(k => F.elements[k].addEventListener('input', e => { const c = e.target.value.replace(/[^!-~]/g, ''); if (c !== e.target.value) { e.target.value = c; regErr('В пароле можно латинские буквы, цифры и знаки, без пробелов'); } }));
+    ['pw', 'pw2'].forEach(k => F.elements[k].addEventListener('input', e => { const c = e.target.value.replace(/[^!-~]/g, ''); if (c !== e.target.value) { e.target.value = c; regErr('В пароле можно латинские буквы, цифры и знаки, без пробелов', e.target); } }));
     const paintRules = () => { const v = F.elements.pw.value; PW_RULES.forEach(([k, ok]) => $('auPwRules').querySelector(`[data-r=${k}]`).classList.toggle('ok', ok(v))); };
     F.elements.pw.addEventListener('input', paintRules); paintRules();
   }
@@ -491,15 +510,15 @@
     const d = +v('d'), m = +v('m'), y = +v('y');
     const dt = new Date(y, m - 1, d);
     if (role === 'patient') {
-      if (!d || !m || !y || dt.getDate() !== d || dt.getMonth() !== m - 1 || dt > new Date()) return regErr('Проверьте дату рождения');
-      if (!ageOk(dt)) return regErr('Регистрация доступна с 14 лет');
-      if (!sex) return regErr('Выберите пол');
+      if (!d || !m || !y || dt.getDate() !== d || dt.getMonth() !== m - 1 || dt > new Date()) return regErr('Проверьте дату рождения', F.elements.d);
+      if (!ageOk(dt)) return regErr('Регистрация доступна с 14 лет', F.elements.d);
+      if (!sex) return regErr('Выберите пол', F.querySelector('[data-sex]'));
     }
     if (role === 'doctor') {
       // Врач регистрируется только с 18 лет. Дату рождения потом изменить нельзя.
-      if (!d || !m || !y || dt.getDate() !== d || dt.getMonth() !== m - 1 || dt > new Date()) return regErr('Укажите дату рождения');
+      if (!d || !m || !y || dt.getDate() !== d || dt.getMonth() !== m - 1 || dt > new Date()) return regErr('Укажите дату рождения', F.elements.d);
       const lim = new Date(); lim.setFullYear(lim.getFullYear() - 18);
-      if (dt > lim) return regErr('Врач может зарегистрироваться только с 18 лет');
+      if (dt > lim) return regErr('Врач может зарегистрироваться только с 18 лет', F.elements.d);
     }
     const spec = F.elements.specialty.hidden ? v('specialtyText') : v('specialty'), exp = v('experience');
     if (role === 'doctor') {
@@ -508,7 +527,7 @@
     }
     if (!v('city')) return regErr('Выберите город', F.elements.city);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v('email'))) return regErr('Укажите корректную почту', F.elements.email);
-    if (!$('auAgree').checked) return regErr('Нужно согласие на обработку персональных данных');
+    if (!$('auAgree').checked) return regErr('Нужно согласие на обработку персональных данных', $('auAgree'));
     if (!$('auCap').value.trim()) return regErr('Введите символы с картинки', $('auCap'));
     const a = { last: v('last'), first: v('first'), mid: v('mid'), birth: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, sex, country: 'Армения', city: v('city'), email: v('email') };
     if (window.hkPushAsk) window.hkPushAsk(); // новому аккаунту уведомления и виброотклик включены сразу
@@ -531,8 +550,8 @@
       if (e === 'login_reserved') { nickState('taken'); return regErr('Это служебное слово, выберите другой логин', F.elements.login); }
       if (e === 'login_taken') { nickState('taken'); return regErr('Этот логин уже занят', F.elements.login); }
       if (e === 'email_taken') return regErr('Эта почта уже зарегистрирована', F.elements.email);
-      if (e === 'bad_birth') return regErr('Проверьте дату рождения');
-      if (e === 'bad_birth_doctor') return regErr('Врач может зарегистрироваться только с 18 лет');
+      if (e === 'bad_birth') return regErr('Проверьте дату рождения', F.elements.d);
+      if (e === 'bad_birth_doctor') return regErr('Врач может зарегистрироваться только с 18 лет', F.elements.d);
       if (e === 'registration_disabled') return regErr('Регистрация временно закрыта');
       if (r.status === 400) return regErr('Проверьте данные анкеты');
       return regErr(apiErr(r));

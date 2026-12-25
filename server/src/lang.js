@@ -2,10 +2,21 @@
 // человек сменил язык, и прежние уведомления тоже на новом. Языки те же, что у юридических документов и кабинета: ru, en, hy;
 // у остальных языков приложения английский. Новый русский текст в notify(…) нужно добавить сюда: это проверяет test/lang.test.js.
 import { TZ } from './zone.js';
+import DATA_WORDS from '../../clinic/words-dict.mjs';   // специальности и названия приёма: одна таблица с кабинетом медцентра
 
 export const langOf = (code) => (!code || code === 'ru' ? 'ru' : code === 'hy' ? 'hy' : 'en');
 /** Язык пользователя из базы. */
 export const userLang = async (db, userId) => langOf((await db.query('SELECT lang FROM users WHERE id = $1', [userId])).rows[0]?.lang);
+
+const DATA_WORD = new Map(DATA_WORDS.map(([ru, ...to]) => [ru, to]));
+/** Название приёма, которое подставило приложение: «Консультация: терапевт», «Первичный приём». Своё название услуги не меняется. */
+export function serviceText(s, lang) {
+  if (lang === 'ru' || !s) return s;
+  const word = (w) => DATA_WORD.get(w)?.[lang === 'en' ? 0 : 1] ?? w, m = /^Консультация: (.+)$/.exec(s);
+  if (!m) return word(s);
+  const spec = word(m[1][0].toUpperCase() + m[1].slice(1));
+  return `${word('Консультация')}: ${/^\p{L}\p{Lu}/u.test(spec) ? spec : spec[0].toLowerCase() + spec.slice(1)}`;
+}
 
 const LOCALE = { ru: 'ru-RU', en: 'en-GB', hy: 'hy-AM' };
 /** «24 декабря в 14:30» на языке человека (для писем). */
@@ -187,7 +198,7 @@ export function localize(n, lang) {
   let title = n.title, body = n.body || '';
   for (const r of TITLES) { const t = apply(r, title, lang); if (t !== null) { title = t; break; } }
   for (const r of BODIES) if (r.kind.test(n.kind)) { const t = apply(r, body, lang); if (t !== null) { body = t; break; } }
-  if (n.kind.startsWith('appt_')) body = dates(body, lang);
+  if (n.kind.startsWith('appt_')) body = dates(body, lang).split(' · ').map((x, i) => (i > 1 ? serviceText(x, lang) : x)).join(' · ');   // «кто · когда · услуга»
   return { ...n, title, body };
 }
 // Уведомление одной строкой: «Имя: что случилось. Подробности». Без «(-а)»: род человека мы не знаем.
