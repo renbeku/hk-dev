@@ -66,7 +66,7 @@ export default async function (el, { me, arg, alive, refreshCounts }) {
   const callText = (m) => (m.call?.video ? tr('Видеозвонок') : tr('Звонок')) + (m.duration ? ', ' + Math.floor(m.duration / 60) + ':' + String(m.duration % 60).padStart(2, '0') : m.me ? '' : tr(', пропущен'));
   function bubble(m) {
     if (m.type === 'call') return html`<div class="sys">${callText(m)}, ${clock(m.created_at)}</div>`;
-    const body = m.locked ? html`<em>${LOCKED[m.locked] || tr('Зашифрованное сообщение. На этом компьютере нет ключа к нему')}</em>`
+    const body = m.locked ? html`<em>${LOCKED[m.locked] || ((E2.linkNow()?.all ?? null) !== null && tr('Сообщение ещё загружается с другого компьютера')) || tr('Зашифрованное сообщение. На этом компьютере нет ключа к нему')}</em>`
       : html`${m.fwd && html`<small>Пересланное сообщение</small>`}${m.reply && html`<blockquote><b>${m.reply.who}</b>${m.reply.text}</blockquote>`}${media(m)}${m.type === 'geo' && m.location && html`<span>${m.location.label || tr('Место на карте')}<br><small>${m.location.lat}, ${m.location.lng}</small></span>`}${m.body && html`<span class="txt">${m.body}</span>`}${m.unsure && html`<small class="unsure">${UNSURE}</small>`}`;
     const st = !m.me ? '' : m.waiting ? tr('Ожидает собеседника') : cur.readAt && cur.readAt >= m.created_at ? tr('Прочитано') : cur.gotAt && cur.gotAt >= m.created_at ? tr('Доставлено') : tr('Отправлено');
     return html`<div class="msg ${m.me ? 'me' : ''}">${body}<small class="meta">${cur.hearts.has(m.id) && '❤ '}${clock(m.created_at)}${st && ', ' + st}</small></div>`;
