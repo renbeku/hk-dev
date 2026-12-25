@@ -2466,3 +2466,6 @@ html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#
 /* Витрина: цена не рвётся, старая цена уходит на новую строку целиком */
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .product .p-price{flex-wrap:wrap;gap:0 6px}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .product .p-price :is(b,s){white-space:nowrap}
+/* Врач уходит из медцентра: длинные подписи кнопок (армянский и др.) переносятся на новую строку */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .mp-leave .mp-acts{flex-wrap:wrap}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .mp-leave .mp-acts .mp-btn{max-width:100%;height:auto;min-height:34px;white-space:normal}

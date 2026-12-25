@@ -1,9 +1,9 @@
-import { $, avatar, confirmDialog, draw, empty, get, html, loading, post, run, tag, toast } from '../core.mjs';
+import { $, avatar, confirmDialog, dayShort, dialog, draw, empty, get, html, loading, post, run, tag, toast } from '../core.mjs';
 import { tr, word } from '../i18n.mjs';
 
 const ST = { awaiting: [tr('Ждёт ответа врача'), 'blue'], moderation: [tr('На проверке HealKap'), 'blue'], declined: [tr('Врач отклонил'), 'red'], rejected: [tr('Не прошло проверку'), 'red'] };
 
-export default async function (el, { alive }) {
+export default async function (el, { alive, can, go }) {
   draw(el, loading);
   let d = null, found = null, t = 0, turn = 0;
   const load = async () => { const x = await get('/app/workplaces'); if (alive()) { d = x; render(); } };
@@ -13,6 +13,18 @@ export default async function (el, { alive }) {
     draw($('#lists', el), html`${asks.length > 0 && html`<section class="card"><h2>Ждут вашего ответа</h2><ul class="rows">${asks.map((l) => person(l.peer, tr('Указал ваш медцентр местом работы'), html`<button class="btn small" data-no="${l.id}">Отклонить</button><button class="btn small primary" data-yes="${l.id}">Подтвердить</button>`))}</ul></section>`}
       <section class="card"><h2>Врачи медцентра</h2>${d.current.length ? html`<ul class="rows">${d.current.map((p) => person(p, word(p.city), html`<button class="btn small" data-rm="${p.id}">Убрать</button>`))}</ul>` : empty(tr('Пока нет врачей. Найдите врача и отправьте приглашение'))}</section>
       ${sent.length > 0 && html`<section class="card"><h2>Приглашения</h2><ul class="rows">${sent.map((l) => person(l.peer, l.note || word(l.peer.city), html`${tag(l.status === 'awaiting' || l.status === 'moderation' || l.mine ? ST[l.status][0] : tr('Отклонено'), ST[l.status][1])}${l.mine && ['awaiting', 'moderation'].includes(l.status) && html`<button class="btn small" data-undo="${l.id}">Отозвать</button>`}`))}</ul></section>`}`);
+  }
+  /** У врача есть будущие записи: показываем их. Перенести можно в расписании, отменить все сразу здесь. */
+  function withAppts(name, { count, appts }, remove) {
+    const see = can('staff') && can('appts.view'), edit = can('appts.manage');
+    dialog(tr('Сначала решите, что с записями'), html`<p class="muted">${tr`${name}: будущих записей ${count}. Перенесите их к другим врачам в расписании или отмените. Пациенты получат уведомление.`}</p>
+      ${see && html`<ul class="rows">${appts.map((a, i) => html`<li><button type="button" data-k="open" data-i="${i}"><div><b>${dayShort(a.day)}, ${a.t}</b><small>${[a.patient, a.service].filter(Boolean).join(', ')}</small></div></button></li>`)}</ul>`}
+      ${!edit && html`<p class="muted">${tr('У вас нет права менять записи. Попросите владельца или администратора.')}</p>`}
+      <div class="actions wrap"><button type="button" class="btn" data-k="close">Назад</button>${see && html`<button type="button" class="btn" data-k="open" data-i="0">Открыть расписание</button>`}${edit && html`<button type="button" class="btn danger" data-k="cancel">Отменить записи и убрать врача</button>`}</div>`, {
+      onClick: (b, close) => {
+        if (b.dataset.k === 'open') { const a = appts[+b.dataset.i]; close(); go('board', { branch: a.branchId, day: a.day }); }
+        if (b.dataset.k === 'cancel') run(b, async () => { await remove({ appts: 'cancel' }); close(); });
+      } });
   }
   const renderFound = () => {
     const busy = new Set([...d.current.map((p) => p.id), ...d.links.filter((l) => ['awaiting', 'moderation'].includes(l.status)).map((l) => l.peer.id)]);
@@ -33,6 +45,7 @@ export default async function (el, { alive }) {
     if (no) act(`/app/workplaces/${no}/decline`, {}, tr('Отклонено'));
     if (undo) act(`/app/workplaces/${undo}/cancel`, {}, tr('Приглашение отозвано'));
     if (ask) act('/app/workplaces', { peerId: ask }, tr('Приглашение отправлено'));
-    if (rm) confirmDialog(tr('Убрать врача?'), tr`${d.current.find((p) => p.id === rm).name} исчезнет с вашей страницы и получит уведомление.`, tr('Убрать'), async () => { await post('/app/workplaces/remove', { peerId: rm }); toast(tr('Врач убран')); await load(); });
+    const remove = async (body = {}) => { await post('/app/workplaces/remove', { peerId: rm, ...body }); toast(tr('Врач убран')); await load(); };
+    if (rm) confirmDialog(tr('Убрать врача?'), tr`${d.current.find((p) => p.id === rm).name} исчезнет с вашей страницы и получит уведомление.`, tr('Убрать'), () => remove().catch((x) => { if (x.code !== 'doctor_has_appts') throw x; setTimeout(() => withAppts(d.current.find((p) => p.id === rm).name, x.data, remove)); }));
   };
 }
