@@ -402,8 +402,10 @@ export default async function (app) {
   });
 
   // ============ Статистика (сводная, без личных данных) ============
-  // Цена приёма: у записи через медцентр своя (со скидкой, в его валюте), у остальных price_minor в рублях.
-  const PAID = `CASE WHEN a.clinic_id IS NULL THEN a.price_minor ELSE a.clinic_price - a.clinic_discount END AS amount, coalesce(c.currency, 'RUB') AS currency`;
+  // Цена приёма: у записи через медцентр своя (со скидкой, в его валюте). Если медцентр цену не указал или медцентра нет,
+  // берём price_minor: это цена из панели, она в рублях.
+  const OWN = 'a.clinic_id IS NOT NULL AND (a.clinic_price > 0 OR a.price_minor = 0)';
+  const PAID = `CASE WHEN ${OWN} THEN a.clinic_price - a.clinic_discount ELSE a.price_minor END AS amount, CASE WHEN ${OWN} THEN c.currency ELSE 'RUB' END AS currency`;
   const PERIODS = { week: "interval '7 days'", month: "interval '30 days'", year: "interval '365 days'" };
   app.get('/stats', { preHandler: perm('stats'), schema: { querystring: { type: 'object', properties: { period: { enum: ['week', 'month', 'year', 'all'] } } } } }, async (req) => {
     const iv = PERIODS[req.query.period || 'month'] || null; // значения только из белого списка выше

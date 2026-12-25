@@ -407,6 +407,12 @@ test('выручка: приёмы медцентров в их валюте с�
   assert.deepEqual(st.money, [{ currency: 'USD', revenueMinor: 5050, avgMinor: 5050, n: 1 }, { currency: 'AMD', revenueMinor: 1200000, avgMinor: 600000, n: 2 }], 'валюта платформы первой, без цены в средний чек не входит');
   const csv = await app.inject({ method: 'GET', url: '/api/panel/stats/report', headers: { cookie: `hk_panel=${S.owner.jar.hk_panel}`, 'x-hk-csrf': '1' } });
   assert.match(csv.body, /;done;800000;AMD;/); assert.match(csv.body, /;done;5050;USD;/);
+  // Цена, указанная в панели, у записи медцентра без своей цены: в рублях, как её показывает панель. Своя цена медцентра важнее.
+  const panel = (price) => db.query(`INSERT INTO appointments(doctor_id, clinic_id, clinic_patient_id, starts_at, kind, status, clinic_price, price_minor) VALUES($1,$2,$3,now() - interval '1 day','offline','done',$4,1234500)`, [S.doctor, a.id, a.pat, price]);
+  await panel(0); await panel(100000);
+  const st2 = (await S.owner.get('/api/panel/stats?period=month')).json.money;
+  assert.deepEqual(st2.find((m) => m.currency === 'RUB'), { currency: 'RUB', revenueMinor: 1234500, avgMinor: 1234500, n: 1 });
+  assert.equal(st2.find((m) => m.currency === 'AMD').revenueMinor, 1300000);
   await db.query('DELETE FROM appointments WHERE clinic_id = ANY($1)', [[a.id, b.id]]);
 });
 

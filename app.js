@@ -362,6 +362,12 @@ async function loadDirectory(force) {
   if (window.hkApptRemap) window.hkApptRemap();
 }
 window.loadDirectory = loadDirectory;
+function sharePage(d) {
+  const url = d && d.uid && d.nick ? `${location.origin}/${d.nick}` : location.origin + '/';
+  const data = { title: d ? d.full : 'HealKap', url };
+  if (navigator.share) navigator.share(data).catch(() => {});
+  else if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => toast('Ссылка скопирована'), () => toast('Не удалось скопировать ссылку'));
+}
 // Обновляем при входе в приложение, при открытии поиска и ленты.
 window.addEventListener('screen', e => { if (e.detail === 'search' || e.detail === 'feed') loadDirectory(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadDirectory(); });
@@ -622,13 +628,15 @@ document.addEventListener('click', e => {
       // Делимся страницей врача или медцентра: healk.site/ник. В мессенджере у ссылки — фото и имя, их подставляет сервер.
       const d = a === 'share-me' ? myDoc() : current === 'profile' ? curDoc : DOCS[act.closest('article')?.querySelector('[data-doc]')?.dataset.doc];   // карточка поста или врача: его страница
       if (d && d.uid && !d.page) {   // страницу открывает HealKap, до этого ссылка ведёт на «Страница не найдена»
-        toast(d === myDoc() ? 'Ваша страница ещё не опубликована. Ссылка заработает, когда HealKap её откроет' : 'Эта страница ещё не опубликована, поделиться ею пока нельзя');
-        loadDirectory(true); return;
+        // Могли опубликовать, пока приложение открыто: сначала спрашиваем сервер.
+        loadDirectory(true).then(() => {
+          const f = DOCS.find(x => x.uid === d.uid);
+          if (f && f.page) sharePage(f);
+          else toast(d.uid === myDoc()?.uid ? 'Ваша страница ещё не опубликована. Ссылка заработает, когда HealKap её откроет' : 'Эта страница ещё не опубликована, поделиться ею пока нельзя');
+        });
+        return;
       }
-      const url = d && d.uid && d.nick ? `${location.origin}/${d.nick}` : location.origin + '/';
-      const data = { title: d ? d.full : 'HealKap', url };
-      if (navigator.share) navigator.share(data).catch(() => {});
-      else if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => toast('Ссылка скопирована'), () => toast('Не удалось скопировать ссылку'));
+      sharePage(d);
     }
   }
 
