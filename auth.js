@@ -270,8 +270,9 @@
   const more = $('wlMore'), menu = $('wlMenu');
   const menuOpen = on => { menu.hidden = !on; more.setAttribute('aria-expanded', on); };
   more.addEventListener('click', () => menuOpen(menu.hidden));
+  // legal.js забирает нажатие на «Условия» и «Политику» себе, поэтому меню закрываем на том же уровне, что и он.
+  document.addEventListener('click', e => { if (!menu.hidden && !more.contains(e.target)) menuOpen(false); }, true);
   steps.welcome.addEventListener('click', e => {
-    if (!menu.hidden && !more.contains(e.target)) menuOpen(false);
     const t = e.target.closest('[data-as]'); if (!t) return;
     hap('select'); here(PATHS[t.dataset.as], true); route();
   });

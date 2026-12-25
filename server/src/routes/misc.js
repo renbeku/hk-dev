@@ -1,3 +1,4 @@
+import { TODAY_SQL, TZ_SQL } from '../zone.js';
 import { audit, tx, HttpError, validateReason, personSearch } from '../lib.js';
 import { softDeleteUser } from '../purge.js';
 import { AUDIT_COLS, AUDIT_FROM, describeAudit } from '../audit-view.js';
@@ -41,8 +42,8 @@ export default async function (app) {
       // Графики работы платформы за 14 дней: только счётчики по дням, без личных данных.
       const day = async (tbl, col, where = 'true') => (await db.query(
         `SELECT to_char(d::date, 'YYYY-MM-DD') AS d, coalesce(c.n, 0)::int AS n
-           FROM generate_series(current_date - 13, current_date, interval '1 day') d
-           LEFT JOIN (SELECT ${col}::date AS dd, count(*) n FROM ${tbl} WHERE ${where} AND ${col} >= current_date - 13 GROUP BY 1) c ON c.dd = d::date ORDER BY d`)).rows;
+           FROM generate_series(${TODAY_SQL} - 13, ${TODAY_SQL}, interval '1 day') d
+           LEFT JOIN (SELECT (${col} AT TIME ZONE ${TZ_SQL})::date AS dd, count(*) n FROM ${tbl} WHERE ${where} AND ${col} >= now() - interval '15 days' GROUP BY 1) c ON c.dd = d::date ORDER BY d`)).rows;
       out.charts = {
         profiles: await day('profiles', 'created_at'),
         appointments: await day('appointments', 'starts_at', `status <> 'cancelled'`),

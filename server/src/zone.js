@@ -9,6 +9,9 @@ const fmt = (tz) => {
   });
   return f;
 };
+/** Пояс и сегодняшний день платформы для SQL: current_date считает день по поясу базы (обычно UTC). */
+export const TZ_SQL = `'${TZ.replace(/'/g, "''")}'`;
+export const TODAY_SQL = `(now() AT TIME ZONE ${TZ_SQL})::date`;
 export const validZone = (tz) => { try { fmt(tz); return true; } catch { return false; } };
 export const localDay = (d = new Date(), tz = TZ) => fmt(tz).day.format(d);
 /** Время HH:MM в поясе. */

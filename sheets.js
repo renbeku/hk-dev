@@ -560,12 +560,13 @@
   let TFA = null;   // { enabled, backupLeft, needPassword } с сервера
   const tfaSmall = () => !TFA ? 'Проверяем…' : TFA.enabled ? `Включена · запасных кодов: ${TFA.backupLeft}` : 'Код из приложения аутентификатора при входе';
   const tfaLow = () => !!(TFA && TFA.enabled && TFA.backupLeft <= 2);   // строка о запасных кодах видна, только когда их почти не осталось
+  const tfaLowT = () => TFA && !TFA.backupLeft ? 'Запасных кодов не осталось' : 'Осталось мало запасных кодов';
   async function tfaLoad() {
     try { const r = await fetch('/api/app/me/2fa', { credentials: 'same-origin' }); TFA = r.ok ? await r.json() : null; } catch { TFA = null; }
     const row = $('tfaRow'); if (!row || mode !== 'security') return;
     row.querySelector('small').textContent = TFA ? tfaSmall() : 'Доступно после входа в аккаунт';
     const sw = row.querySelector('[data-sw]'); if (sw) sw.classList.toggle('on', !!(TFA && TFA.enabled));
-    const extra = $('tfaMore'); if (extra) extra.hidden = !tfaLow();
+    const extra = $('tfaMore'); if (extra) { extra.hidden = !tfaLow(); extra.querySelector('b').textContent = tfaLowT(); }
     const pc = $('pwCode'); if (pc && TFA) pc.hidden = !TFA.enabled;
   }
   const E2 = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -656,7 +657,7 @@
   const secHTML = () => `
     <div class="st-list">
       <div class="st-row" id="tfaRow"><div><b>Двухфакторная защита</b><small>${tfaSmall()}</small></div>${swHTML('twofa', !!(TFA && TFA.enabled))}</div>
-      <button class="st-row st-rowbtn" id="tfaMore" data-tfa="regen" ${tfaLow() ? '' : 'hidden'}><div><b>Осталось мало запасных кодов</b><small>Создать новые</small></div></button>
+      <button class="st-row st-rowbtn" id="tfaMore" data-tfa="regen" ${tfaLow() ? '' : 'hidden'}><div><b>${tfaLowT()}</b><small>Создать новые</small></div></button>
       <div class="st-row"><div><b>Код пароль</b><small>6 цифр при запуске и после 5 минут без действий</small></div>${swHTML('pass', !!(window.hkLock && hkLock.has()))}</div>
       <div class="st-row"><div><b>Вход по Face ID</b><small>Разблокировка при запуске</small></div>${swHTML('bio', !!(window.hkFace && hkFace.enabled()))}</div>
     </div>
