@@ -775,7 +775,7 @@
         : `<span class="ava brand"><img src="${HK_AVA}" alt="HealKap"></span><span class="who"><b>HealKap ${badgeOf(null)}</b><small class="blue">Официальный аккаунт</small></span>`;
       const d = new Date(p.created_at);
       return `<article class="post glass hk-post" data-hk-post="${p.id}">
-        ${media.length ? `<div class="media"><div class="slides">${media.map(slide).join('')}</div><div class="media-head" ${go}>${head}</div></div>
+        ${media.length ? `<div class="media" style="aspect-ratio:${hkFrame(media)}"><div class="slides">${media.map(slide).join('')}</div><div class="media-head" ${go}>${head}</div></div>
         <div class="dots">${media.length > 1 ? media.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('') : ''}</div>`
         : `<div class="media hk-text"><div class="hk-text-body" data-no-i18n>${esc(p.body || '')}</div><div class="media-head" ${go}>${head}</div></div><div class="dots"></div>`}
         <div class="post-bar">

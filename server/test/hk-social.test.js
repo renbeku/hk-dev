@@ -249,3 +249,21 @@ test('уведомления строками: имя отдельно от те
   n = (await list()).find((x) => x.kind === 'appt_new');
   assert.deepEqual([n.who, n.what, n.rest, n.avatar, n.pic], [null, 'Новая запись', 'Иван · 24 дек., 14:30', null, null]);
 });
+
+test('форма фото: лента знает её до загрузки, поворот из камеры учтён', async () => {
+  const { ratioOf } = await import('../src/image-ratio.js');
+  const sof = (w, h) => Buffer.from([0xff, 0xc0, 0, 17, 8, h >> 8, h & 255, w >> 8, w & 255, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  const exif = (o) => { const t = Buffer.from([0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, o, 0, 0, 0, 0, 0, 0]), n = 8 + t.length; return Buffer.concat([Buffer.from([0xff, 0xe1, n >> 8, n & 255]), Buffer.from('Exif\0\0'), t]); };
+  const jpg = (w, h, o) => Buffer.concat([Buffer.from([0xff, 0xd8]), o ? exif(o) : Buffer.alloc(0), sof(w, h)]);
+  assert.equal(ratioOf(jpg(1600, 900)), 1.778);
+  assert.equal(ratioOf(jpg(1600, 1200, 1)), 1.333);
+  assert.equal(ratioOf(jpg(1600, 1200, 6)), 0.75, 'снимок на боку');
+  for (const b of [Buffer.alloc(0), Buffer.from('не фото'), jpg(1600, 900).subarray(0, 9), jpg(0, 900)]) assert.equal(ratioOf(b), null);
+
+  const id = await send(['feed'], { type: 'all' }, 'С фото'), c = await user('Photo Viewer');
+  const m = (await db.query(`INSERT INTO hk_media(kind, mime, name, size, data) VALUES('image','image/jpeg','f.jpg',1,$1) RETURNING id`, [jpg(1600, 900)])).rows[0].id;
+  await db.query('INSERT INTO hk_post_media(post_id, media_id, pos) VALUES($1,$2,0)', [id, m]);
+  for (let i = 0; i < 2; i++) assert.equal((await c.get('/api/app/hk/feed')).json.find((p) => p.id === id).media[0].ratio, 1.778);
+  assert.equal((await c.get('/api/app/hk/posts/' + id)).json.media[0].ratio, 1.778);
+  assert.equal((await owner.get('/api/panel/hk/feed')).json.find((p) => p.id === id).media[0].ratio, 1.778);
+});
