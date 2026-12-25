@@ -1,5 +1,5 @@
 // Публичные эндпоинты и эндпоинты приложения (сеанс приложения, не панели).
-import { passwordChanged } from './e2ee.js';
+import { passwordChanged, sessionsCut } from './e2ee.js';
 import { scrypt as scryptCb, randomBytes, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { hmac, encrypt, safeEqual, sha256, newToken, sealServer } from '../crypto.js';
@@ -432,10 +432,11 @@ export default async function (app) {
       }
       await q.query('UPDATE users SET pw_hash = $2, login_failures = 0, step_failures = 0, login_locked_until = NULL WHERE id = $1', [me, pwHash]);
       await passwordChanged(q, me);
-      const r = await q.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'app' AND id <> $2 AND revoked_at IS NULL`, [me, req.auth.session.id]);
+      const r = await q.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'app' AND id <> $2 AND revoked_at IS NULL RETURNING id`, [me, req.auth.session.id]);
+      const keyDue = await sessionsCut(q, me, r.rows.map((x) => x.id));   // на вышедших устройствах остался ключ переписки
       await audit(q, { req, action: 'app.password_change', targetType: 'user', targetId: me, after: { revokedSessions: r.rowCount } });
       mailLater(app, me, pwMail(req, 'pwChanged'));
-      return { ok: true, revokedSessions: r.rowCount };
+      return { ok: true, revokedSessions: r.rowCount, keyDue };
     });
   });
 
@@ -491,7 +492,8 @@ export default async function (app) {
       await q.query('UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL', [r.user_id]);
       await q.query('UPDATE users SET pw_hash = $2, login_failures = 0, step_failures = 0, login_locked_until = NULL WHERE id = $1', [r.user_id, pwHash]);
       await passwordChanged(q, r.user_id);
-      const rv = await q.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'app' AND revoked_at IS NULL`, [r.user_id]);
+      const rv = await q.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'app' AND revoked_at IS NULL RETURNING id`, [r.user_id]);
+      await sessionsCut(q, r.user_id, rv.rows.map((x) => x.id));   // своё устройство снимет отметку, когда человек войдёт на нём
       await audit(q, { req, action: 'app.password_reset', targetType: 'user', targetId: r.user_id, after: { revokedSessions: rv.rowCount } });
       mailLater(app, r.user_id, pwMail(req, 'pwReset'));
       return { ok: true };
@@ -511,15 +513,20 @@ export default async function (app) {
   app.post('/app/me/sessions/:id/revoke', { ...auth(), config: { rateLimit: { max: 30, timeWindow: '1 minute' } }, schema: { params: { type: 'object', required: ['id'], properties: { id: { type: 'string', format: 'uuid' } } } } }, async (req) => {
     const me = req.auth.user.id;
     if (req.params.id === req.auth.session.id) throw new HttpError(400, 'current_session');
-    const r = await db.query(`UPDATE sessions SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND kind = 'app' AND revoked_at IS NULL`, [req.params.id, me]);
-    if (!r.rowCount) throw new HttpError(404, 'not_found');
-    await audit(db, { req, action: 'app.session_revoke', targetType: 'session', targetId: req.params.id });
-    return { ok: true };
+    return tx(db, async (q) => {
+      const r = await q.query(`UPDATE sessions SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND kind = 'app' AND revoked_at IS NULL`, [req.params.id, me]);
+      if (!r.rowCount) throw new HttpError(404, 'not_found');
+      await audit(q, { req, action: 'app.session_revoke', targetType: 'session', targetId: req.params.id });
+      return { ok: true, keyDue: await sessionsCut(q, me, [req.params.id]) };   // keyDue: на том устройстве остался ключ переписки
+    });
   });
   app.post('/app/me/sessions/revoke-others', { ...auth(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
-    const r = await db.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'app' AND id <> $2 AND revoked_at IS NULL`, [req.auth.user.id, req.auth.session.id]);
-    await audit(db, { req, action: 'app.session_revoke_others', targetType: 'user', targetId: req.auth.user.id, after: { revoked: r.rowCount } });
-    return { ok: true, revoked: r.rowCount };
+    const me = req.auth.user.id;
+    return tx(db, async (q) => {
+      const r = await q.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'app' AND id <> $2 AND revoked_at IS NULL RETURNING id`, [me, req.auth.session.id]);
+      await audit(q, { req, action: 'app.session_revoke_others', targetType: 'user', targetId: me, after: { revoked: r.rowCount } });
+      return { ok: true, revoked: r.rowCount, keyDue: await sessionsCut(q, me, r.rows.map((x) => x.id)) };
+    });
   });
 
   app.get('/app/me', auth(), async (req) => {

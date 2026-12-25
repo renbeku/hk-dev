@@ -38,7 +38,7 @@ test('у каждого текста уведомления есть перев�
   for (const f of [...readdirSync(dir), '../booking.js', '../appt-care.js']) {
     const src = readFileSync(new URL(f, dir), 'utf8');
     for (const c of calls(src)) for (const part of c.split(/(?=\{ kind)/)) {
-      const kinds = strings(part).map((x) => x.s).filter((s) => /^[a-z]+_[a-z_]+$|^(verified|unverified|twofa_reset)$/.test(s));
+      const kinds = strings(part).map((x) => x.s).filter((s) => /^[a-z]+_[a-z0-9_]+$|^(verified|unverified|twofa_reset)$/.test(s));
       for (const { s, from } of strings(part)) {
         if (!CYR.test(s) || /^(Пациент|Врач|Пользователь)$/.test(s)) continue;
         const before = part.slice(0, from), isBody = /body:/.test(before) && !/title:/.test(before.slice(before.lastIndexOf('body:')));

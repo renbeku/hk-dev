@@ -55,6 +55,8 @@ async function phone(name, disk = { ls: new Map([['hk_session', JSON.stringify('
   });
   const E = window.HKE2EE;
   assert.equal(await E.init(), expected);
+  // Важные действия с ключом сервер принимает после подтверждения личности: в приложении его просит окно, здесь отвечаем сразу.
+  for (const n of ['revokeDevice', 'resetKey']) { const act = E[n]; E[n] = async (...a) => { assert.equal((await c.post('/api/app/me/confirm', {})).status, 200); return act(...a); }; }
   E.disk = disk; return E;
 }
 const code = (c) => (e) => e.code === c;
@@ -182,7 +184,7 @@ test('предел устройств: лишнее знает об этом, а
   await e.restoreWithCode(code2);
   assert.equal(e.state(), 'ready'); assert.equal(e.deviceFull(), true); assert.equal(await mine(), 10);
   await e.revokeDevice(spare[0]);
-  assert.equal(e.deviceFull(), false); assert.equal(await mine(), 10);
+  assert.equal(e.deviceFull(), false); assert.equal(await mine(), 3, 'устройства без верной подписи новый ключ не получили');
   assert.equal((await e.myDevices()).some((d) => d.current), true);
   const pk = await U.D.e.peerKey(U.P.id, true); if (pk.changed) await U.D.e.trustPeer(U.P.id, pk.key);   // ключ менялся в прежних проверках
   const m = await send('D', 'P', 'на новое устройство');
