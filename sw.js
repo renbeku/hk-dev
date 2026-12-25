@@ -1,7 +1,7 @@
 /* HealKap — сервис-воркер: работает офлайн, но код всегда берёт свежим из сети */
-const SHELL = 'hk-shell-v356', RUNTIME = 'hk-runtime-v3';
+const SHELL = 'hk-shell-v357', RUNTIME = 'hk-runtime-v3';
 const FILES = ['./', 'index.html', 'style.css', 'liquid.css', 'figma.css', 'responsive.css', 'i18n-run.js', 'phonecc.js', 'app.js', 'e2ee.js', 'messenger.js', 'cabinet.js', 'mypage.js', 'sheets.js', 'schedule.js', 'notifs.js', 'seller.js', 'posts.js', 'subs.js', 'legal.js', 'auth.js', 'liquid.js', 'pwa.js', 'blur.js', 'maint.js', 'haptics.js', 'callsound.js', 'tapguard.js', 'slide.js',
-  'assets/manifest.webmanifest', 'assets/icons/icon-192.png?v=3', 'assets/icons/icon-512.png?v=3', 'assets/icons/logo.svg'];
+  'assets/healkap.webmanifest', 'assets/icons/heart-192.png', 'assets/icons/heart-512.png', 'assets/icons/logo.svg'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(SHELL).then(c => Promise.all(FILES.map(f => c.add(f).catch(() => {})))).then(() => self.skipWaiting()));
@@ -47,7 +47,7 @@ self.addEventListener('push', e => {
   // Как в iMessage со скрытым текстом: имя (или «HealKap»), под ним «1 сообщение HealKap» / «1 уведомление HealKap».
   // Push от суперадмина (kind admin) показывает свой заголовок и текст целиком.
   // Уведомления одного чата (и все системные) собираются в одно, счётчик растёт: «3 сообщения HealKap».
-  const icon = typeof d.icon === 'string' && /^\/api\/app\/(profile-media|user-avatar)\//.test(d.icon) ? d.icon : 'assets/icons/icon-192.png?v=3';
+  const icon = typeof d.icon === 'string' && /^\/api\/app\/(profile-media|user-avatar)\//.test(d.icon) ? d.icon : 'assets/icons/heart-192.png';
   const word = (n, a, b, c) => n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? b : c;
   // Язык человека приходит в самом push (d.lang); без него русский.
   const count = (n, kind) => d.lang === 'en' ? `${n} HealKap ${kind === 'chat' ? 'message' : 'notification'}${n === 1 ? '' : 's'}`
@@ -60,7 +60,7 @@ self.addEventListener('push', e => {
     const body = grouped ? count(n, d.kind) : d.body || ({ en: 'New message', hy: 'Նոր հաղորդագրություն' }[d.lang] || 'Новое сообщение');
     return self.registration.showNotification(d.title || 'HealKap', {
       body, tag, renotify: true, requireInteraction: open === 'call',
-      icon, badge: 'assets/icons/icon-192.png?v=3', data: { open, count: n }, timestamp: Date.now(),
+      icon, badge: 'assets/icons/heart-192.png', data: { open, count: n }, timestamp: Date.now(),
     });
   })];
   // Уведомление дошло до телефона — у отправителя две серые галочки «Доставлено».
