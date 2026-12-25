@@ -108,12 +108,13 @@ export default async function (app) {
   for (const act of Object.keys(NEED)) app.post(`/panel/posts/:id/${act}`, { preHandler: mod(), schema: dec }, async (req) => {
     const reason = act === 'approve' ? null : validateReason(req.body?.reason), by = req.auth.user.id;
     return tx(db, async (q) => {
+      let post = null;
       const p = (await q.query('SELECT * FROM user_posts WHERE id = $1 FOR UPDATE', [req.params.id])).rows[0];
       if (!p) throw new HttpError(404, 'not_found');
       if (p.status !== NEED[act]) throw new HttpError(409, 'already_decided');
       if (act === 'approve') {
         await allow(q, p.author_id);
-        const post = (await q.query(`INSERT INTO hk_posts(channels, body, audience, recipients, author_id) VALUES('{feed}', $1, '{"type":"all"}', 0, $2) RETURNING id`, [p.body, p.author_id])).rows[0].id;
+        post = (await q.query(`INSERT INTO hk_posts(channels, body, audience, recipients, author_id) VALUES('{feed}', $1, '{"type":"all"}', 0, $2) RETURNING id`, [p.body, p.author_id])).rows[0].id;
         for (const f of (await q.query('SELECT id FROM user_post_photos WHERE post_id = $1 ORDER BY pos', [p.id])).rows) {
           await q.query(`WITH m AS (INSERT INTO hk_media(kind, mime, name, size, data) SELECT 'image', mime, 'photo', octet_length(data), data FROM user_post_photos WHERE id = $1 RETURNING id)
             INSERT INTO hk_post_media(post_id, media_id, pos) SELECT $2, m.id, (SELECT count(*) FROM hk_post_media WHERE post_id = $2) FROM m`, [f.id, post]);
@@ -125,7 +126,7 @@ export default async function (app) {
         if (act === 'block') await q.query('INSERT INTO hk_post_hidden(post_id, hidden_by, reason) VALUES($1,$2,$3) ON CONFLICT DO NOTHING', [p.post_id, by, reason]);
         if (act === 'unblock') await q.query('DELETE FROM hk_post_hidden WHERE post_id = $1', [p.post_id]);
       }
-      await notify(q, app, p.author_id, { kind: act === 'approve' || act === 'unblock' ? 'post_approved' : 'post_rejected', title: TELL[act], body: act === 'reject' || act === 'block' ? 'Причина: ' + reason : p.body.slice(0, 120), open: 'myposts' });
+      await notify(q, app, p.author_id, { kind: act === 'approve' || act === 'unblock' ? 'post_approved' : 'post_rejected', title: TELL[act], body: act === 'reject' || act === 'block' ? 'Причина: ' + reason : p.body.slice(0, 120), open: 'myposts', post: post || p.post_id });
       await audit(q, { req, action: 'post.' + act, targetType: 'user_post', targetId: p.id, reason: reason || undefined });
       return { ok: true };
     });

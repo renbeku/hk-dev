@@ -2,7 +2,7 @@
 import { audit, tx, HttpError, validateReason, personSearch } from '../lib.js';
 import { notify } from '../notify.js';
 import { CURRENCIES, platformCurrency, roundTo } from '../currency.js';
-import { PLAN_RU, dropTrialEnd, selfSettings } from './subscription.js';
+import { PLAN_RU, dropTrialEnd, lockSubscription, selfSettings } from './subscription.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 
@@ -105,7 +105,8 @@ export default async function (app) {
     if (!profile.rows[0]) throw new HttpError(404, 'not_found');
     const newPlan = await db.query('SELECT id FROM plans WHERE id = $1', [planId]);
     if (!newPlan.rows[0]) throw new HttpError(400, 'unknown_plan');
-    const at = effectiveAt ? new Date(effectiveAt) : new Date();
+    // Прошедшая дата значит «сейчас»: запись задним числом оказалась бы старше действующей и ничего бы не изменила.
+    const at = new Date(Math.max(Date.now(), effectiveAt ? new Date(effectiveAt) : 0));
     const cur = await entitlements(db, userId, at);
     const next = await db.query(
       `SELECT f.key, f.title, CASE WHEN f.protected AND f.value_type='bool' THEN 'true'::jsonb ELSE coalesce(o.value, pf.value) END AS value
@@ -120,8 +121,12 @@ export default async function (app) {
     const reason = validateReason(req.body.reason);
     const d = await diff(req.body.userId, req.body.planId, req.body.effectiveAt);
     await tx(db, async (q) => {
-      await dropTrialEnd(q, req.body.userId, d.effectiveAt);
-      await q.query('INSERT INTO subscriptions(user_id, plan_id, effective_at, created_by) VALUES($1,$2,$3,$4)', [req.body.userId, req.body.planId, d.effectiveAt, req.auth.user.id]);
+      // Врач в эту же секунду может нажать «Начать пробный период»: ждём его и встаём позже, решение супер админа главнее.
+      const at = await lockSubscription(q, req.body.userId), later = req.body.effectiveAt && new Date(req.body.effectiveAt) > new Date(at);
+      const from = later ? d.effectiveAt : at;
+      if (!later) d.effectiveAt = new Date(at).toISOString();
+      await dropTrialEnd(q, req.body.userId, from, at);
+      await q.query('INSERT INTO subscriptions(user_id, plan_id, effective_at, created_by) VALUES($1,$2,$3,$4)', [req.body.userId, req.body.planId, from, req.auth.user.id]);
       await audit(q, { req, action: 'subscription.change', targetType: 'user', targetId: req.body.userId, before: { plan: d.currentPlan }, after: { plan: d.newPlan, effectiveAt: d.effectiveAt }, reason });
       const pn = PLAN_RU[d.newPlan] || (await q.query('SELECT name FROM plans WHERE id = $1', [d.newPlan])).rows[0]?.name || d.newPlan, when = new Date(d.effectiveAt);
       await notify(q, app, req.body.userId, { kind: 'plan_changed', title: 'Тариф изменён', body: `Ваш тариф: «${pn}»` + (when > new Date(Date.now() + 60e3) ? ` с ${when.toLocaleDateString('ru-RU', { timeZone: process.env.HK_TZ || 'Asia/Yerevan' })}.` : '.') });

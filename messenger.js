@@ -603,6 +603,12 @@
   const isSrv = () => !!(active && active.srv);
   // Чат с человеком по его id (например, с продавцом или покупателем из маркетплейса).
   // nick — пациент, найденный по нику: до принятия запроса видны только ник и фото.
+  // Запрос на переписку приняли или отклонили в «Уведомлениях»; gone: отклонённый, его убираем из списка сразу.
+  window.hkChatsReload = async gone => {
+    while (chatsBusy) await new Promise(ok => setTimeout(ok, 100));   // начатая загрузка ещё со старым запросом: ждём её
+    const i = gone ? chats.findIndex(c => c.sid === gone) : -1; if (i >= 0) { chats.splice(i, 1); renderList(); }
+    loadChats();
+  };
   window.hkChatWithUser = (uid, name, avatar, nick) => {
     if (!DOCS.find(d => d.uid === uid) && !PEERS[uid]) { const nm = H(nick ? '@' + nick : name || 'Пользователь'); PEERS[uid] = { id: hashId(uid), uid, verified: false, celebrity: false, short: nick ? nm : nm.split(/\s+/).slice(0, 2).join(' ') || nm, full: nm, photo: avatar || undefined, patient: !!nick, nick: nick ? H(nick) : '' }; }
     return openServerChat({ uid });
