@@ -1,7 +1,7 @@
 // Сообщения: список переписок слева, открытая переписка справа. Текст и файлы шифруются на этом компьютере.
 import { $, api, avatar, clock, confirmDialog, dayLong, draw, empty, errText, fileUrl, get, html, icon, loading, localDay, post, run, toast, viewer, when } from '../core.mjs';
 import { E2, ready, restoreDialog, safetyDialog } from '../secure.mjs';
-import { tr } from '../i18n.mjs';
+import { matches, tr } from '../i18n.mjs';
 
 const KIND = { photo: tr('Фото'), video: tr('Видео'), voice: tr('Голосовое сообщение'), doc: tr('Документ'), geo: tr('Место на карте'), call: tr('Звонок') };
 const LIMIT = { image: 10, video: 25, document: 15 };   // МБ, как на сервере
@@ -37,8 +37,8 @@ export default async function (el, { me, arg, alive, refreshCounts }) {
   // ---- Список ----
   const preview = (l) => (l.me ? tr('Вы: ') : '') + (l.type !== 'text' ? KIND[l.type] || tr('Сообщение') : l.locked ? LOCKED[l.locked] || tr('Зашифрованное сообщение') : l.unsure && !l.me ? UNSURE : l.body);
   function renderList() {
-    const q = $('.search', el).value.trim().toLowerCase().replace(/^@/, '');
-    const rows = list.filter((c) => !q || c.peer.name.toLowerCase().includes(q) || (c.peer.nick || '').includes(q));
+    const q = $('.search', el).value;
+    const rows = list.filter((c) => matches(q, `${c.peer.name} @${c.peer.nick || ''}`));
     draw($('#list', el), rows.length ? rows.map((c) => html`<button class="chat ${cur?.id === c.id ? 'on' : ''}" data-chat="${c.id}">${avatar(c.peer.name, c.peer.avatar)}<div><b>${c.peer.name}${c.peer.online && html`<i class="dot" title="В сети"></i>`}</b><small>${c.request ? tr('Запрос на переписку') : preview(c.last)}</small></div><div class="r"><small>${localDay(c.last_at) === localDay() ? clock(c.last_at) : when(c.last_at).split(',')[0]}</small>${c.unread > 0 && html`<i class="cnt">${c.unread}</i>`}</div></button>`) : empty(list.length ? tr('Никого не нашли') : tr('Переписок пока нет')));
   }
   async function loadList() {

@@ -1,7 +1,7 @@
 // Запись к врачу: подписи статусов и источников, карточка, создание, правка, перенос. Правила проверяет сервер (routes/clinic-appts.js).
 import { $, api, confirmDialog, dayLong, dayShort, dialog, draw, get, html, post, run, tag, timeField, timeOf, toast } from './core.mjs';
 import { hm, local, min, moment } from './day.mjs';
-import { tr } from './i18n.mjs';
+import { serviceText, tr } from './i18n.mjs';
 
 export const ST = { new: tr('Новая'), pending: tr('Ожидает подтверждения'), confirmed: tr('Подтверждена'), arrived: tr('Пациент прибыл'), started: tr('Приём начат'), done: tr('Приём завершён'), cancelled: tr('Отменена'), no_show: tr('Пациент не явился') };
 export const SRC = { phone: tr('Телефонный звонок'), visit: tr('Личное обращение'), referral: tr('Направление врача'), site: tr('Сайт'), other: tr('Другой источник'), app: tr('Приложение HealKap') };
@@ -17,13 +17,15 @@ const options = (list, on, none) => html`${none && html`<option value="">${none}
 const slotFields = (ctx, br, v, edit) => html`<div class="two"><label>Врач<select name="doctor">${options(ctx.doctors, v.doctorId)}</select></label><label>Кабинет<select name="room">${!edit && html`<option value="shift">${tr('Как в смене врача')}</option>`}${options(br.rooms, v.roomId, tr('Без кабинета'))}</select></label></div>
   <div class="two"><label>День<input type="date" name="day" value="${v.day}" required></label><label>${tr('Начало')}${timeField(v.time, tr('Начало'), 'time')}</label></div>
   <div class="two"><label>Длительность, минут<input type="number" name="minutes" min="5" max="240" step="5" value="${v.minutes}" list="lengths" required></label><datalist id="lengths">${LENGTHS.map((n) => html`<option value="${n}"></option>`)}</datalist><label>Источник записи<select name="source">${options(Object.entries(SRC).filter(([id]) => id !== 'app' || v.source === 'app').map(([id, name]) => ({ id, name })), v.source || 'phone')}</select></label></div>
-  <label>Услуга<input name="service" maxlength="120" value="${v.service || ''}" list="svc-list" autocomplete="off"></label><datalist id="svc-list">${(ctx.services || []).map((s) => html`<option value="${s.name}">${s.category}</option>`)}</datalist>
+  <label>Услуга<input name="service" maxlength="120" value="${serviceText(v.service)}" data-raw="${v.service || ''}" list="svc-list" autocomplete="off"></label><datalist id="svc-list">${(ctx.services || []).map((s) => html`<option value="${s.name}">${s.category}</option>`)}</datalist>
   <div class="two"><label>Стоимость<input type="number" name="price" min="0" step="0.01" value="${v.price ? v.price / 100 : ''}"></label><label>Скидка<input type="number" name="discount" min="0" step="0.01" value="${v.discount ? v.discount / 100 : ''}"></label></div>
   <label>Комментарий<textarea name="comment" rows="2" maxlength="1000">${v.comment || ''}</textarea></label>`;
 /** Сколько стоит услуга у этого врача в этом филиале: сначала самая точная своя цена, затем общая со скидкой. */
 const costOf = (s, doctorId, branchId) => { const p = (d, b) => s.prices.find((x) => (x.doctorId || null) === d && (x.branchId || null) === b), own = p(doctorId, branchId) || p(doctorId, null) || p(null, branchId); return own ? { price: own.price, discount: 0 } : { price: s.price, discount: s.sale == null ? 0 : s.price - s.sale }; };
 /** Услуга из каталога по названию: сначала та, которую оказывает этот врач в этом филиале. */
-const serviceOf = (ctx, f, br) => { const n = f.elements.service.value.trim(), all = (ctx.services || []).filter((s) => s.name === n), doc = f.elements.doctor.value; return all.find((s) => (!s.doctors.length || s.doctors.includes(doc)) && (!s.branches.length || s.branches.includes(br.id))) || all[0]; };
+/** Услуга из поля: перевод названия, которое подставило приложение, не сохраняем. */
+const rawService = (f) => { const e = f.elements.service, v = e.value.trim(); return v === serviceText(e.dataset.raw) ? e.dataset.raw : v; };
+const serviceOf = (ctx, f, br) => { const n = rawService(f), all = (ctx.services || []).filter((s) => s.name === n), doc = f.elements.doctor.value; return all.find((s) => (!s.doctors.length || s.doctors.includes(doc)) && (!s.branches.length || s.branches.includes(br.id))) || all[0]; };
 /** Выбрали услугу: длительность и цена ставятся из каталога, их можно поправить. */
 function onService(ctx, f, br, target) {
   if (!['service', 'doctor'].includes(target.name)) return;
@@ -35,7 +37,7 @@ function onService(ctx, f, br, target) {
 function slotBody(ctx, f, br) {
   const v = Object.fromEntries(new FormData(f));
   return { doctorId: v.doctor, branchId: br.id, ...(v.room === 'shift' ? {} : { roomId: v.room || null }), at: moment(v.day, min(timeOf(f.elements.time)), br.tz), minutes: +v.minutes,
-    source: v.source, service: v.service.trim(), serviceId: serviceOf(ctx, f, br)?.id || null, price: Math.round(v.price * 100), discount: Math.round(v.discount * 100), comment: v.comment };
+    source: v.source, service: rawService(f), serviceId: serviceOf(ctx, f, br)?.id || null, price: Math.round(v.price * 100), discount: Math.round(v.discount * 100), comment: v.comment };
 }
 
 export const patientFields = (v = {}) => html`<label>ФИО пациента<input name="name" minlength="2" maxlength="120" value="${v.name || ''}" required></label>
@@ -118,14 +120,14 @@ const DID = { create: tr('Запись создана'), edit: tr('Запись 
 export async function openAppt(ctx, id) {
   const a = await get('/app/clinic/appts/' + id), t = at(a.at, a.tz), end = at(new Date(+new Date(a.at) + a.minutes * 60000), a.tz);
   const br = ctx.branches.find((b) => b.id === a.branchId), edit = ctx.can('appts.manage') && !!br, live = OPEN.includes(a.status), next = NEXT[a.status];
-  const show = (k, v) => (v === undefined ? '' : k === 'at' ? at(v, a.tz).text : k === 'status' ? ST[v] : k === 'price' || k === 'discount' ? money(v, a.currency) : k === 'minutes' ? tr`${v} мин` : v || tr('нет'));
+  const show = (k, v) => (v === undefined ? '' : k === 'at' ? at(v, a.tz).text : k === 'status' ? ST[v] : k === 'price' || k === 'discount' ? money(v, a.currency) : k === 'minutes' ? tr`${v} мин` : (k === 'service' ? serviceText(v) : v) || tr('нет'));
   const change = (l) => Object.keys({ ...l.before, ...l.after }).filter((k) => NAMES[k]).map((k) => `${NAMES[k]}: ${l.before?.[k] !== undefined ? show(k, l.before[k]) + ' → ' : ''}${show(k, l.after?.[k])}`);
   const row = (k, v) => v && html`<dt>${k}</dt><dd>${v}</dd>`;
   const set = async (status, reason) => { await post(`/app/clinic/appts/${id}/status`, { v: a.v, status, ...(reason ? { reason } : {}) }); toast(ST[status]); await ctx.done(); };
   // До дня приёма отметить приход нельзя: сервер откажет, поэтому и кнопки нет.
   const step = next && (next[0] === 'confirmed' || local(new Date(), a.tz).day >= t.day) ? next : null;
   dialog(tr`Запись № ${a.number}`, html`<div class="split"><div><b>${a.patient.name}</b><small class="muted">${[a.patient.phone, a.patient.nick && '@' + a.patient.nick].filter(Boolean).join(', ')}</small></div>${statusTag(a.status)}</div>
-    <dl><dt>Когда</dt><dd class="cap">${dayLong(t.day)}, ${tr`${hm(t.min)} до ${hm(end.min)}`}</dd>${row(tr('Врач'), a.doctor)}${ctx.branches.length > 1 && row(tr('Филиал'), br?.name)}${row(tr('Кабинет'), br?.rooms.find((r) => r.id === a.roomId)?.name)}${row(tr('Услуга'), a.service)}
+    <dl><dt>Когда</dt><dd class="cap">${dayLong(t.day)}, ${tr`${hm(t.min)} до ${hm(end.min)}`}</dd>${row(tr('Врач'), a.doctor)}${ctx.branches.length > 1 && row(tr('Филиал'), br?.name)}${row(tr('Кабинет'), br?.rooms.find((r) => r.id === a.roomId)?.name)}${row(tr('Услуга'), serviceText(a.service))}
       ${a.price > 0 && row(tr('Стоимость'), money(a.price, a.currency))}${a.discount > 0 && html`${row(tr('Скидка'), money(a.discount, a.currency))}${row(tr('Итого'), money(a.price - a.discount, a.currency))}`}${row(tr('Источник записи'), SRC[a.source])}${row(tr('Записал'), a.member)}${row(tr('Комментарий'), a.comment)}</dl>
     ${edit && html`<div class="actions wrap">${step && html`<button type="button" class="btn primary" data-k="next">${step[1]}</button>`}${live && html`<button type="button" class="btn" data-k="edit">Изменить или перенести</button>`}${live && new Date(a.at) < new Date() && html`<button type="button" class="btn" data-k="noshow">Не явился</button>`}${live && html`<button type="button" class="btn danger" data-k="cancel">Отменить запись</button>`}</div>`}
     <details class="log"><summary>История записи</summary><ul class="rows">${a.log.map((l) => html`<li><div><b>${DID[l.action]}</b>${change(l).map((x) => html`<small>${x}</small>`)}${l.reason && html`<small>${tr('Причина')}: ${l.reason}</small>`}<small>${l.who}</small></div><small>${at(l.ts, a.tz).text}</small></li>`)}</ul></details>`, {
