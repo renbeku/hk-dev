@@ -397,7 +397,9 @@
   // Отсчёт до повторной отправки идёт только на открытом экране кода.
   function ecTick() {
     clearTimeout(ecT); const left = Math.max(0, Math.ceil((ecEnd - Date.now()) / 1000)), b = $('auEcAgain');
-    b.disabled = left > 0; b.textContent = left ? `Отправить снова через ${Math.floor(left / 60)}:${pad(left % 60)}` : 'Отправить снова';
+    b.disabled = left > 0;
+    if (!left) b.textContent = 'Отправить снова';
+    else { if (!b.children.length) b.innerHTML = '<span>Отправить снова через</span> <span data-no-i18n></span>'; b.lastChild.textContent = `${Math.floor(left / 60)}:${pad(left % 60)}`; }
     if (left && cur === 'ecode') ecT = setTimeout(ecTick, 1000);
   }
   async function sendCode(again) {
@@ -425,7 +427,7 @@
         ecEnd = Date.now() + (r.json.wait || 60) * 1000;
         if (ecTicket && ecId === id && cur !== 'ecode') { go('ecode'); return; }   // код уже отправлен на этот адрес: вводим его
         err.textContent = 'Код уже отправлен. Новый можно запросить через минуту.';
-      } else err.textContent = e === 'code_limit' ? 'Слишком много писем с кодами. Попробуйте через час или войдите по паролю.' : e === 'bad_email' || e === 'bad_login' ? 'Проверьте почту или логин' : e === 'mail_off' ? 'Письма сейчас не отправляются. Войдите по паролю.' : apiErr(r);
+      } else err.textContent = e === 'code_limit' ? 'Слишком много писем с кодами. Попробуйте через час.' : e === 'bad_email' || e === 'bad_login' ? 'Проверьте почту или логин' : e === 'mail_off' ? 'Письма сейчас не отправляются. Войдите по паролю.' : apiErr(r);
     } finally { mailBusy = false; $('auMailGo').disabled = false; ecTick(); }
   }
   async function checkCode() {
@@ -440,10 +442,11 @@
         return;
       }
       hap('error'); $('auEcCells').classList.remove('shake'); void $('auEcCells').offsetWidth; $('auEcCells').classList.add('shake');
-      $('auEcErr').textContent = e === 'bad_code' ? (r.json.left ? `Неверный код. Осталось попыток: ${r.json.left}` : 'Попытки закончились. Запросите новый код.')
+      $('auEcErr').textContent = e === 'bad_code' ? (r.json.left ? 'Неверный код. Осталось попыток:' : 'Попытки закончились. Запросите новый код.')
         : e === 'ticket_expired' ? 'Код больше не действует. Запросите новый.'
         : e === 'pending_review' ? 'Заявка ещё на проверке у HealKap. Войти можно будет после одобрения.'
         : e === 'registration_rejected' ? 'Заявка на регистрацию отклонена' + (r.json.note ? ': ' + r.json.note : '.') : apiErr(r);
+      if (e === 'bad_code' && r.json.left) $('auEcErr').append(' ' + r.json.left);
       $('auEc').value = ''; cells($('auEcCells'), '');
     } finally { ecBusy = false; $('auEc').readOnly = false; }
   }
@@ -479,18 +482,18 @@
 
   /* ---------- «Подтвердите, что это вы»: сервер просит подтвердить важное действие (fresh_required) ---------- */
   // Страница поверх всего: ключом, кодом из письма или паролем. После подтверждения действие повторяется само.
-  const CF_ERR = { passkey_failed: 'Этот ключ не подходит', challenge_expired: 'Время вышло, попробуйте ещё раз', bad_password: 'Неверный пароль', bad_code: 'Неверный код из письма', bad_2fa_code: 'Неверный код из приложения', ticket_expired: 'Код больше не действует. Запросите новый.', code_limit: 'Слишком много писем с кодами. Попробуйте через час.', code_wait: 'Код уже отправлен. Новый можно запросить через минуту.' };
+  const CF_ERR = { passkey_failed: 'Этот ключ не подходит', challenge_expired: 'Время вышло, попробуйте ещё раз', bad_password: 'Неверный пароль', bad_code: 'Неверный код', bad_2fa_code: 'Неверный код из приложения', ticket_expired: 'Код больше не действует. Запросите новый.', code_limit: 'Слишком много писем с кодами. Попробуйте через час.', code_wait: 'Код уже отправлен. Новый можно запросить через минуту.' };
   function askConfirm(ways) {
     return new Promise(done => {
       const el = document.createElement('section'); el.className = 'au cf'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Подтвердите, что это вы');
       const can = { passkey: ways.passkey && KEYS_OK, mail: ways.mail, password: ways.password }, list = Object.keys(can).filter(k => can[k]);
-      const GO = { passkey: 'Подтвердить ключом', mail: 'Получить код на почту', password: 'Подтвердить' }, SW = { passkey: 'Подтвердить ключом', mail: 'Подтвердить кодом из письма', password: 'Подтвердить паролем' };
+      const GO = { passkey: 'Подтвердить ключом', mail: 'Получить код', password: 'Подтвердить' }, SW = { passkey: 'Подтвердить ключом', mail: 'Подтвердить кодом из письма', password: 'Подтвердить паролем' };
       let way = list[0], ticket = null, busy = false;
       el.innerHTML = `<div class="au-step au-scroll on"><button class="au-back round glass" type="button" data-cf="x" aria-label="Закрыть"><svg><use href="#i-back"/></svg></button>
         <div class="au-body"><h1>Подтвердите, что это вы</h1><p class="au-sub"></p>
           <form class="pi frost au-form" novalidate>
             <label class="pi-row" data-f="password"><span>Пароль</span><input name="password" type="password" autocomplete="current-password" placeholder="Пароль от аккаунта"></label>
-            <label class="pi-row" data-f="code"><span>Код из письма</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 цифр"></label>
+            <label class="pi-row" data-f="code"><span>Код из письма</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000"></label>
             <label class="pi-row" data-f="totp"><span>Код из приложения</span><input name="totp" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="12" placeholder="Код из приложения или резервный код"></label>
           </form>
           <p class="au-err" role="alert"></p><button class="au-cta" type="button" data-cf="go"></button><div class="cf-ways"></div></div></div>`;
@@ -551,7 +554,7 @@
       if (r.status === 200 && r.json.me) { hap('success'); const a = fromMe(r.json.me); saveAcct(a); MF.reset(); login(a); return; }
       if (r.cancel) return;
       hap('error');
-      $('auMailErr').textContent = e === 'passkey_failed' ? 'Этот ключ не подходит. Войдите по коду из письма.' : e === 'challenge_expired' ? 'Время вышло, попробуйте ещё раз' : e === 'pending_review' ? 'Заявка ещё на проверке у HealKap. Войти можно будет после одобрения.' : apiErr(r);
+      $('auMailErr').textContent = e === 'passkey_failed' ? 'Этот ключ не подходит' : e === 'challenge_expired' ? 'Время вышло, попробуйте ещё раз' : e === 'pending_review' ? 'Заявка ещё на проверке у HealKap. Войти можно будет после одобрения.' : apiErr(r);
     } finally { keyBusy = false; }
   });
   // После входа по коду предлагаем ключ, если его ещё нет. «Позже» откладывает предложение на 30 дней.
@@ -576,7 +579,7 @@
     try {
       const r = await window.hkKeys.add();
       if (r.status === 200 || r.status === 201 || r.have) { hap('success'); keyDone('Ключ входа создан'); return; }
-      hap('error'); $('auKeyErr').textContent = r.cancel ? 'Ключ не создан. Попробуйте ещё раз или нажмите «Позже».' : apiErr(r);
+      hap('error'); $('auKeyErr').textContent = r.cancel ? 'Ключ не создан. Попробуйте ещё раз.' : apiErr(r);
     } finally { keyBusy = false; $('auKeyMake').disabled = false; }
   });
   $('auForgot').addEventListener('click', () => {

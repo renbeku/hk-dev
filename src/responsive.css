@@ -2637,3 +2637,4 @@ html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#
 /* «Подтвердите, что это вы»: страница поверх листов и настроек */
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .cf{z-index:900}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .cf .au-body{padding-top:56px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .cf .pi-row[hidden]+.pi-row{border-top:0}
