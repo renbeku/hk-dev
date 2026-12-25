@@ -1,0 +1,244 @@
+/* HealKap: «Условия использования» и «Политика конфиденциальности».
+   Тексты на русском, английском и армянском; на остальных языках показывается английский вариант.
+   Открываются по кнопке с атрибутом data-legal="terms" или data-legal="privacy" (экран входа, настройки). */
+(function () {
+  'use strict';
+  const DATE = { ru: 'Редакция от 25 декабря 2026 года', en: 'Version of 25 December 2026', hy: 'Խմբագրություն՝ 2026 թվականի դեկտեմբերի 25' };
+
+  const TERMS = {
+    ru: { t: 'Условия использования', s: [
+      ['1. Общие положения', [
+        'HealKap объединяет пациентов, врачей и медицинские центры: запись на приём, переписка, отзывы, публикации и маркетплейс товаров и чекапов.',
+        'Регистрируясь в HealKap или пользуясь приложением, вы принимаете эти условия. Если вы с ними не согласны, не пользуйтесь приложением.']],
+      ['2. Регистрация и аккаунт', [
+        'Для регистрации нужны логин и адрес электронной почты, который мы подтверждаем кодом из письма. Войти можно по коду из письма, по ключу входа на вашем устройстве или по паролю, если он у вас есть. Почта обязательна для всех: пациентов, врачей и медицинских центров, в том числе когда аккаунт создаёт администрация HealKap. Почта должна принадлежать вам и быть действующей. На одну почту можно завести по одному аккаунту каждого вида: пациент, врач, медицинский центр.',
+        'При регистрации номер телефона у пациентов и врачей не запрашивается. Медицинский центр может сам записать номер своего пациента в своём учёте. Всё общение проходит внутри HealKap: переписка, звонки в приложении, записи и уведомления.',
+        'Медицинский центр может указать номер телефона для связи на своей странице. Этот номер публичный, его изменение проходит проверку HealKap. Номер для связи есть также на странице HealKap.',
+        'Удалить почту из аккаунта нельзя, её можно заменить на новую в разделе «Изменить данные».',
+        'Вы указываете о себе достоверные данные и сами отвечаете за сохранность своей почты, пароля и устройств, на которых создан ключ входа. Ник аккаунта меняет только его владелец.']],
+      ['3. Врачи и медицинские центры', [
+        'Аккаунты врачей и медицинских центров проходят проверку администрацией HealKap. Врач подтверждает квалификацию документами, например дипломом.',
+        'Врачи и медицинские центры отвечают за достоверность сведений о себе, об услугах и ценах.']],
+      ['4. Медицинская помощь', [
+        'HealKap не оказывает медицинских услуг. Услуги оказывают врачи и медицинские центры, и они отвечают за их качество.',
+        'Материалы в приложении не заменяют очной консультации врача. В экстренной ситуации сразу звоните в службу экстренной помощи.']],
+      ['5. Записи и заказы', [
+        'Запись на приём и заказ в маркетплейсе оформляются между вами и врачом, медицинским центром или продавцом. Перенос и отмена проходят по их правилам, указанным в приложении.']],
+      ['6. Подписка врача и медицинского центра', [
+        'Врач и медицинский центр могут выбрать подписку в разделе «Настройки» → «Подписка». Что входит в каждую подписку и цены указаны там же. Пациенты пользуются HealKap без подписки.',
+        'Бесплатный пробный период даётся один раз на аккаунт. Его срок указан в приложении перед началом, карта для него не нужна, и деньги за него не списываются. Закончить его можно раньше в том же разделе.',
+        'После пробного периода подписка сама становится «Free». Ваши данные сохраняются, а возможности, которые в неё не входят, закрываются, пока подписка снова не станет действующей.',
+        'Оплата в приложении пока не подключена. Когда она появится, мы заранее опубликуем здесь порядок оплаты, продления и возврата.']],
+      ['7. Правила поведения', [
+        'Нельзя выдавать себя за другого человека, публиковать ложные сведения, оскорбления, спам и материалы, нарушающие закон или права других людей.',
+        'Отзывы пишутся только о реальном опыте и не содержат чужих личных данных.',
+        'Общение пациентов, врачей и медицинских центров ведётся внутри HealKap. Не публикуйте личные номера телефонов в сообщениях, отзывах и публикациях.',
+        'Любой пользователь HealKap (пациент, врач, медицинский центр) может найти другой аккаунт по точному нику и написать ему. Переписка с врачом или медицинским центром, у которых есть страница, начинается сразу. С остальными первое сообщение приходит как запрос: пока получатель его не принял, отправитель может прислать только одно текстовое сообщение, без вложений и звонков, а имена скрыты, видны лишь ник и фото. После принятия запроса оба могут писать и звонить друг другу. В настройках можно выключить входящие звонки, тогда вам можно только писать; а в меню переписки можно выключить звонки от конкретного собеседника. Любого собеседника можно заблокировать и пожаловаться на него в HealKap.']],
+      ['8. Ограничение доступа', [
+        'При нарушении этих условий администрация HealKap может скрыть материалы, ограничить или заблокировать аккаунт.']],
+      ['9. Удаление аккаунта', [
+        'Чтобы удалить аккаунт, отправьте заявку: «Настройки» → «Удалить аккаунт», или обратитесь в администрацию HealKap. Мы удалим аккаунт и связанные с ним данные, кроме тех, которые обязаны хранить по закону.']],
+      ['10. Изменение условий', [
+        'Мы можем обновлять эти условия. О существенных изменениях сообщим в приложении. Продолжая пользоваться HealKap после обновления, вы принимаете новую редакцию.']]
+    ] },
+    en: { t: 'Terms of Use', s: [
+      ['1. General', [
+        'HealKap brings patients, doctors and medical centers together: appointments, messaging, reviews, posts and a marketplace of products and checkups.',
+        'By signing up for HealKap or using the app you accept these terms. If you do not agree with them, please do not use the app.']],
+      ['2. Sign up and account', [
+        'To sign up you need a login and an email address, which we confirm with a code sent to it. You can sign in with a code from the email, with a sign in key on your device, or with a password if you have one. Email is required for everyone: patients, doctors and medical centers, including when the account is created by the HealKap administration. The email must belong to you and be valid. One email can have one account of each kind: patient, doctor, medical center.',
+        'Patients and doctors are not asked for a phone number at sign up. A medical center may enter the number of its patient in its own records. All communication happens inside HealKap: messages, in app calls, appointments and notifications.',
+        'A medical center may add a contact phone number to its page. This number is public and changes to it are reviewed by HealKap. The HealKap page also has a contact number.',
+        'An email cannot be removed from an account. You can replace it with a new one in Edit details.',
+        'You provide accurate information about yourself and are responsible for keeping your email, your password and the devices with your sign in key safe. Only the account owner can change the account nickname.']],
+      ['3. Doctors and medical centers', [
+        'Doctor and medical center accounts are reviewed by the HealKap administration. A doctor confirms their qualification with documents such as a diploma.',
+        'Doctors and medical centers are responsible for the accuracy of information about themselves, their services and prices.']],
+      ['4. Medical care', [
+        'HealKap does not provide medical services. Services are provided by doctors and medical centers, who are responsible for their quality.',
+        'Content in the app does not replace an in person consultation with a doctor. In an emergency, call emergency services right away.']],
+      ['5. Appointments and orders', [
+        'An appointment or a marketplace order is made between you and the doctor, medical center or seller. Rescheduling and cancellation follow their rules shown in the app.']],
+      ['6. Doctor and medical center subscription', [
+        'A doctor or medical center can choose a subscription in Settings → Subscription. What each subscription includes and its prices are shown there. Patients use HealKap without a subscription.',
+        'The free trial is given once per account. Its length is shown in the app before it starts, no card is needed and no money is charged for it. You can end it early in the same section.',
+        'After the trial the subscription becomes “Free” automatically. Your data is kept, and features that are not included are closed until a subscription is active again.',
+        'Payment in the app is not connected yet. Before it becomes available we will publish the rules for payment, renewal and refunds here.']],
+      ['7. Conduct', [
+        'Do not impersonate other people or post false information, insults, spam or content that breaks the law or the rights of others.',
+        'Reviews must describe real experience and must not contain other people\'s personal data.',
+        'Patients, doctors and medical centers communicate inside HealKap. Do not post personal phone numbers in messages, reviews or posts.',
+        'Any HealKap user (patient, doctor, medical center) can find another account by its exact nick and message it. A chat with a doctor or medical center that has a page starts right away. With everyone else the first message arrives as a request: until the recipient accepts it, the sender can send only one text message, with no attachments or calls, and names are hidden, only the nick and photo are visible. Once the request is accepted, both can message and call each other. In Settings you can turn off incoming calls, so people can only message you, and in the chat menu you can turn off calls from a specific person. Anyone can be blocked and reported to HealKap.']],
+      ['8. Restricting access', [
+        'If these terms are broken, the HealKap administration may hide content, restrict or block the account.']],
+      ['9. Deleting your account', [
+        'To delete your account, send a request in Settings → Delete account, or contact the HealKap administration. We will delete the account and its data, except data we are required to keep by law.']],
+      ['10. Changes to the terms', [
+        'We may update these terms. We will notify you in the app about significant changes. By continuing to use HealKap after an update you accept the new version.']]
+    ] },
+    hy: { t: 'Օգտագործման պայմաններ', s: [
+      ['1. Ընդհանուր դրույթներ', [
+        'HealKap-ը միավորում է պացիենտներին, բժիշկներին և բժշկական կենտրոններին՝ ընդունելության գրանցում, նամակագրություն, կարծիքներ, հրապարակումներ և ապրանքների ու չեկափերի շուկա։',
+        'Գրանցվելով HealKap-ում կամ օգտվելով հավելվածից՝ դուք ընդունում եք այս պայմանները։ Եթե համաձայն չեք, մի օգտվեք հավելվածից։']],
+      ['2. Գրանցում և հաշիվ', [
+        'Գրանցվելու համար անհրաժեշտ են մուտքանուն և էլ. փոստի հասցե, որը մենք հաստատում ենք նամակի կոդով։ Մուտք գործել կարելի է նամակի կոդով, ձեր սարքի մուտքի բանալիով կամ գաղտնաբառով, եթե այն ունեք։ Էլ. փոստը պարտադիր է բոլորի համար՝ պացիենտների, բժիշկների և բժշկական կենտրոնների, այդ թվում, երբ հաշիվը ստեղծում է HealKap-ի ադմինիստրացիան։ Էլ. փոստը պետք է պատկանի ձեզ և լինի գործող։ Մեկ էլ. փոստով կարելի է ունենալ յուրաքանչյուր տեսակի մեկ հաշիվ՝ պացիենտ, բժիշկ, բժշկական կենտրոն։',
+        'Գրանցվելիս պացիենտներից և բժիշկներից հեռախոսահամար չի պահանջվում։ Բժշկական կենտրոնը կարող է ինքը գրանցել իր պացիենտի համարը իր հաշվառման մեջ։ Ամբողջ հաղորդակցությունը տեղի է ունենում HealKap-ի ներսում՝ նամակագրություն, զանգեր հավելվածում, գրանցումներ և ծանուցումներ։',
+        'Բժշկական կենտրոնը կարող է իր էջում նշել կապի հեռախոսահամար։ Այդ համարը հրապարակային է, դրա փոփոխությունը ստուգում է HealKap-ը։ Կապի համար կա նաև HealKap-ի էջում։',
+        'Էլ. փոստը հաշվից հեռացնել հնարավոր չէ, այն կարելի է փոխարինել նորով «Փոխել տվյալները» բաժնում։',
+        'Դուք ձեր մասին նշում եք հավաստի տվյալներ և ինքներդ եք պատասխանատու ձեր էլ. փոստի, գաղտնաբառի և մուտքի բանալի ունեցող սարքերի պահպանության համար։ Հաշվի մականունը փոխում է միայն դրա տերը։']],
+      ['3. Բժիշկներ և բժշկական կենտրոններ', [
+        'Բժիշկների և բժշկական կենտրոնների հաշիվները ստուգվում են HealKap-ի ադմինիստրացիայի կողմից։ Բժիշկը որակավորումը հաստատում է փաստաթղթերով, օրինակ՝ դիպլոմով։',
+        'Բժիշկները և բժշկական կենտրոնները պատասխանատու են իրենց, ծառայությունների և գների մասին տեղեկությունների հավաստիության համար։']],
+      ['4. Բժշկական օգնություն', [
+        'HealKap-ը բժշկական ծառայություններ չի մատուցում։ Ծառայությունները մատուցում են բժիշկները և բժշկական կենտրոնները, և նրանք են պատասխանատու դրանց որակի համար։',
+        'Հավելվածի նյութերը չեն փոխարինում բժշկի առկա խորհրդատվությանը։ Արտակարգ իրավիճակում անմիջապես զանգահարեք շտապ օգնության ծառայություն։']],
+      ['5. Գրանցումներ և պատվերներ', [
+        'Ընդունելության գրանցումը և շուկայի պատվերը ձևակերպվում են ձեր և բժշկի, բժշկական կենտրոնի կամ վաճառողի միջև։ Տեղափոխումը և չեղարկումը կատարվում են նրանց կանոններով, որոնք նշված են հավելվածում։']],
+      ['6. Բժշկի և բժշկական կենտրոնի բաժանորդագրություն', [
+        'Բժիշկն ու բժշկական կենտրոնը կարող են ընտրել բաժանորդագրություն «Կարգավորումներ» → «Բաժանորդագրություն» բաժնում։ Այնտեղ նշված է, թե ինչ է ներառում յուրաքանչյուրը, և գները։ Պացիենտներն օգտվում են HealKap-ից առանց բաժանորդագրության։',
+        'Անվճար փորձաշրջանը տրվում է մեկ անգամ մեկ հաշվի համար։ Դրա ժամկետը նշված է հավելվածում մինչև սկսելը, քարտ պետք չէ, և դրա համար գումար չի գանձվում։ Այն կարելի է ավելի շուտ ավարտել նույն բաժնում։',
+        'Փորձաշրջանից հետո բաժանորդագրությունն ինքնաբերաբար դառնում է «Free»։ Ձեր տվյալները պահպանվում են, իսկ դրանում չներառված հնարավորությունները փակվում են, մինչև բաժանորդագրությունը կրկին գործի։',
+        'Հավելվածում վճարումը դեռ միացված չէ։ Նախքան դրա հայտնվելը մենք այստեղ կհրապարակենք վճարման, երկարաձգման և վերադարձի կարգը։']],
+      ['7. Վարքի կանոններ', [
+        'Արգելվում է ներկայանալ այլ անձի անունից, հրապարակել կեղծ տեղեկություններ, վիրավորանքներ, սպամ և նյութեր, որոնք խախտում են օրենքը կամ այլ մարդկանց իրավունքները։',
+        'Կարծիքները գրվում են միայն իրական փորձի մասին և չեն պարունակում այլ մարդկանց անձնական տվյալներ։',
+        'Պացիենտները, բժիշկները և բժշկական կենտրոնները հաղորդակցվում են HealKap-ի ներսում։ Մի հրապարակեք անձնական հեռախոսահամարներ հաղորդագրություններում, կարծիքներում և հրապարակումներում։',
+        'HealKap-ի ցանկացած օգտատեր (պացիենտ, բժիշկ, բժշկական կենտրոն) կարող է գտնել այլ հաշիվ ճշգրիտ մականունով և գրել նրան։ Էջ ունեցող բժշկի կամ բժշկական կենտրոնի հետ նամակագրությունը սկսվում է անմիջապես։ Մյուսների դեպքում առաջին հաղորդագրությունը գալիս է որպես հարցում. քանի դեռ ստացողը այն չի ընդունել, ուղարկողը կարող է ուղարկել միայն մեկ տեքստային հաղորդագրություն՝ առանց կցորդների և զանգերի, իսկ անունները թաքնված են, տեսանելի են միայն մականունը և լուսանկարը։ Հարցումն ընդունելուց հետո երկուսն էլ կարող են գրել և զանգահարել միմյանց։ Կարգավորումներում կարելի է անջատել մուտքային զանգերը, այդ դեպքում ձեզ կարելի է միայն գրել, իսկ նամակագրության ընտրացանկում կարելի է անջատել կոնկրետ զրուցակցի զանգերը։ Ցանկացած զրուցակցի կարելի է արգելափակել և բողոքել HealKap-ին։']],
+      ['8. Մուտքի սահմանափակում', [
+        'Այս պայմանները խախտելու դեպքում HealKap-ի ադմինիստրացիան կարող է թաքցնել նյութերը, սահմանափակել կամ արգելափակել հաշիվը։']],
+      ['9. Հաշվի հեռացում', [
+        'Հաշիվը հեռացնելու համար ուղարկեք հայտ՝ «Կարգավորումներ» → «Ջնջել հաշիվը», կամ դիմեք HealKap-ի ադմինիստրացիային։ Մենք կհեռացնենք հաշիվը և դրա հետ կապված տվյալները, բացի նրանցից, որոնք պարտավոր ենք պահել օրենքով։']],
+      ['10. Պայմանների փոփոխություն', [
+        'Մենք կարող ենք թարմացնել այս պայմանները։ Էական փոփոխությունների մասին կտեղեկացնենք հավելվածում։ Թարմացումից հետո շարունակելով օգտվել HealKap-ից՝ դուք ընդունում եք նոր խմբագրությունը։']]
+    ] }
+  };
+
+  const PRIVACY = {
+    ru: { t: 'Политика конфиденциальности', s: [
+      ['1. Какие данные мы собираем', [
+        'Обязательно для всех ролей (пациент, врач, медицинский центр): адрес электронной почты, логин, имя или название, город. Пароль есть не у всех: новые пациенты и врачи входят по коду из письма или по ключу.',
+        'Если вы создали ключ входа, мы храним его открытую часть, название устройства, дату создания и последнего входа. Лицо, отпечаток и закрытая часть ключа остаются на вашем устройстве, HealKap их не получает. Ключ можно удалить в «Настройках».',
+        'При регистрации номер телефона у пациентов и врачей мы не запрашиваем. Номера, которые указывались в аккаунтах раньше, удалены с сервера. На странице медицинского центра есть публичный номер для связи, если центр его указал.',
+        'Медицинский центр ведёт учёт своих пациентов в HealKap. Он может записать имя, телефон, дату рождения и заметку, в том числе о человеке без аккаунта. Телефон, дата рождения и заметка хранятся в зашифрованном виде.',
+        'Пациенты также указывают дату рождения и пол. Врачи указывают специальность и загружают документы о квалификации. Медицинские центры указывают сведения об услугах и адресах.',
+        'По желанию: фото профиля, публикации, отзывы. При пользовании приложением появляются записи на приём, заказы, сообщения, а также сведения об устройствах и входах для защиты аккаунта. Корзина и избранные товары маркетплейса хранятся в аккаунте, чтобы они были одинаковыми на всех ваших устройствах. Продавцы их не видят. Мы запоминаем язык, выбранный в приложении, чтобы присылать уведомления и письма на нём.',
+        'У врачей и медицинских центров мы храним, какая подписка действует, её историю и даты пробного периода. Данные банковских карт HealKap не собирает.']],
+      ['2. Зачем нужна почта', [
+        'Почта обязательна: по ней администрация HealKap связывается с вами по вопросам аккаунта, например при восстановлении доступа. На одну почту можно завести по одному аккаунту каждого вида: пациент, врач, медицинский центр. Это защищает от повторных и поддельных аккаунтов.',
+        'На почту приходят письма о безопасности аккаунта (смена и восстановление пароля, код для входа или регистрации, вход с нового устройства), о записях и заказах, об отзывах и решениях по проверкам, а также важные сообщения от HealKap. Текста личной переписки в письмах нет.',
+        'Когда вы запрашиваете код из письма, мы около суток храним необратимые отпечатки введённой почты или логина, самого кода и IP адреса. Они нужны, чтобы код нельзя было подобрать и чтобы никто не рассылал письма от нашего имени.',
+        'Телефон для этого не нужен: всё общение идёт внутри платформы, а уведомления приходят в приложение и на почту.']],
+      ['3. Как мы храним данные', [
+        'Почта аккаунта хранится на сервере в зашифрованном виде в двух копиях. Ключа от первой копии на сервере нет. Вторая зашифрована ключом сервера: она нужна, чтобы отправлять вам письма. Почта в анкете врача или медицинского центра и в заявке на изменение данных тоже зашифрована ключом сервера. Для проверки, что почта не занята, хранится необратимый отпечаток. В приложении показывается её частично скрытый вид.',
+        'Пароль хранится только в виде необратимого хэша, его не видит никто, включая администрацию.',
+        'Переписка защищена сквозным шифрованием: сообщения и вложения видите только вы и собеседник.',
+        'Документы, приложенные к отзыву, хранятся в зашифрованном виде и стираются через 24 месяца после отправки. Сам отзыв остаётся.']],
+      ['4. Кто видит ваши данные', [
+        'Профили врачей и медицинских центров публичны. Почта пациентов и врачей не показывается в профиле и не публикуется. Полный адрес почты аккаунта видит владелец платформы, а почту из анкеты врача или медицинского центра и из заявки на изменение данных видят также администраторы, которые их проверяют.',
+        'Врач или медицинский центр, к которому вы записались, видит сведения, нужные для приёма.',
+        'Под постом в ленте все видят ваш комментарий, имя и фото, а у пациента показывается только имя без фамилии. Если вы поставили посту «Нравится», ваше имя увидит автор поста в уведомлении, остальные видят только число.',
+        'Мы не продаём ваши данные. Письма отправляются через почтовый сервис Apple iCloud: он получает ваш адрес и текст письма. Уведомления доставляют службы Apple, Google и других производителей браузеров, их содержимое передаётся в зашифрованном виде. В остальных случаях передаём данные третьим лицам только по требованию закона.',
+        'Другой пользователь может найти вас только по точному нику и видит лишь ник и фото. Ваше имя он увидит, только если вы примете его запрос на переписку. В настройках, в разделе «Конфиденциальность», можно запретить писать вам по нику и посмотреть список заблокированных.']],
+      ['5. Ваши права', [
+        'Вы можете посмотреть и изменить свои данные в разделе «Изменить данные». Почту можно заменить на новую, но не удалить.',
+        'Вы можете завершить сеансы на других устройствах в настройках и отправить заявку на удаление аккаунта. После её одобрения войти в аккаунт нельзя, 30 дней его можно восстановить через администрацию, затем он и связанные с ним данные стираются. Будущие записи на приём при удалении отменяются, об этом узнают врач и медицинский центр. Записи в учёте медицинского центра, к которому вы записывались, в том числе ваше имя, остаются у центра без связи с вашим аккаунтом.']],
+      ['6. Изменения политики', [
+        'Мы можем обновлять эту политику. О существенных изменениях сообщим в приложении.']]
+    ] },
+    en: { t: 'Privacy Policy', s: [
+      ['1. Data we collect', [
+        'Required for all roles (patient, doctor, medical center): email address, login, name or organization name, city. Not everyone has a password: new patients and doctors sign in with a code from the email or with a key.',
+        'If you create a sign in key, we store its public part, the device name, and the dates of creation and last sign in. Your face, your fingerprint and the private part of the key stay on your device, HealKap never receives them. You can delete the key in Settings.',
+        'We do not ask patients and doctors for a phone number at sign up. Numbers added to accounts earlier have been deleted from the server. A medical center has a public contact number on its page, if it added one.',
+        'A medical center keeps records of its patients in HealKap. It can enter a name, phone number, date of birth and a note, including for a person without an account. The phone number, date of birth and note are stored encrypted.',
+        'Patients also provide date of birth and sex. Doctors provide their specialty and upload qualification documents. Medical centers provide details of their services and addresses.',
+        'Optional: profile photo, posts, reviews. While you use the app, appointments, orders, messages and information about devices and sign ins are created to protect your account. The marketplace cart and favourite products are stored in your account so that they are the same on all your devices. Sellers do not see them. We remember the language chosen in the app so that notifications and emails arrive in it.',
+        'For doctors and medical centers we keep the current subscription, its history and the trial dates. HealKap does not collect bank card details.']],
+      ['2. Why email is required', [
+        'Email is required: the HealKap administration uses it to contact you about your account, for example when you regain access. One email can have one account of each kind: patient, doctor, medical center. This protects against duplicate and fake accounts.',
+        'We send emails about account security (password change and recovery, a code to sign in or register, sign in from a new device), appointments and orders, reviews and check results, and important messages from HealKap. Emails never contain the text of your private messages.',
+        'When you request a code by email, we keep irreversible fingerprints of the email or login you entered, of the code itself and of the IP address for about a day. They prevent the code from being guessed and stop others from sending emails in our name.',
+        'A phone number is not needed for this: all communication happens inside the platform, and notifications arrive in the app and by email.']],
+      ['3. How we store data', [
+        'The account email is stored on the server encrypted, in two copies. The key to the first copy is not kept on the server. The second copy is encrypted with a server key: it is needed to send you emails. The email in the sign up form of a doctor or medical center and in a request to change personal details is also encrypted with a server key. To check that an email is not already taken, an irreversible fingerprint is stored. The app shows it partly hidden.',
+        'Passwords are stored only as an irreversible hash; nobody can see them, including the administration.',
+        'Messages are protected by end to end encryption: only you and the other person can read messages and attachments.',
+        'Documents attached to a review are stored encrypted and erased 24 months after they were sent. The review itself remains.']],
+      ['4. Who sees your data', [
+        'Doctor and medical center profiles are public. The email of patients and doctors is not shown in the profile and is not published. The full account email is visible to the platform owner; the email in a doctor or medical center sign up form and in a request to change personal details is also visible to the administrators who review them.',
+        'The doctor or medical center you book with sees the information needed for the appointment.',
+        'Under a post in the feed everyone sees your comment, name and photo; for a patient only the first name is shown. If you like a post, its author sees your name in a notification, and others see only the number of likes.',
+        'We do not sell your data. Emails are sent through the Apple iCloud mail service, which receives your address and the text of the email. Notifications are delivered by the services of Apple, Google and other browser makers, and their content is sent encrypted. In all other cases we share data with third parties only when required by law.',
+        'Another user can find you only by your exact nick and sees only your nick and photo. They see your name only if you accept their chat request. In Settings, under Privacy, you can turn off messages by nick and view the people you have blocked.']],
+      ['5. Your rights', [
+        'You can view and change your data in Edit details. Your email can be replaced with a new one but not removed.',
+        'You can end sessions on other devices in Settings and send a request to delete your account. Once it is approved you can no longer sign in; for 30 days the account can be restored through the administration, then it and its data are erased. Upcoming appointments are cancelled on deletion, and the doctor and the medical center are notified. Entries in the records of a medical center you booked with, including your name, stay with the center without a link to your account.']],
+      ['6. Changes to this policy', [
+        'We may update this policy. We will notify you in the app about significant changes.']]
+    ] },
+    hy: { t: 'Գաղտնիության քաղաքականություն', s: [
+      ['1. Ինչ տվյալներ ենք հավաքում', [
+        'Պարտադիր է բոլոր դերերի համար (պացիենտ, բժիշկ, բժշկական կենտրոն)՝ էլ. փոստի հասցե, մուտքանուն, անուն կամ անվանում, քաղաք։ Գաղտնաբառ ոչ բոլորն ունեն՝ նոր պացիենտներն ու բժիշկները մուտք են գործում նամակի կոդով կամ բանալիով։',
+        'Եթե ստեղծել եք մուտքի բանալի, մենք պահում ենք դրա բաց մասը, սարքի անվանումը, ստեղծման և վերջին մուտքի ամսաթվերը։ Դեմքը, մատնահետքը և բանալու փակ մասը մնում են ձեր սարքում, HealKap-ը դրանք չի ստանում։ Բանալին կարելի է ջնջել «Կարգավորումներում»։',
+        'Գրանցվելիս մենք պացիենտներից և բժիշկներից հեռախոսահամար չենք պահանջում։ Նախկինում հաշիվներում նշված համարները հեռացված են սերվերից։ Բժշկական կենտրոնի էջում կա հրապարակային կապի համար, եթե կենտրոնն այն նշել է։',
+        'Բժշկական կենտրոնը HealKap-ում վարում է իր պացիենտների հաշվառումը։ Այն կարող է գրանցել անունը, հեռախոսահամարը, ծննդյան ամսաթիվը և նշում, այդ թվում՝ հաշիվ չունեցող անձի մասին։ Հեռախոսահամարը, ծննդյան ամսաթիվը և նշումը պահվում են գաղտնագրված։',
+        'Պացիենտները նշում են նաև ծննդյան ամսաթիվը և սեռը։ Բժիշկները նշում են մասնագիտությունը և վերբեռնում որակավորման փաստաթղթերը։ Բժշկական կենտրոնները նշում են ծառայությունների և հասցեների մասին տեղեկություններ։',
+        'Ըստ ցանկության՝ պրոֆիլի լուսանկար, հրապարակումներ, կարծիքներ։ Հավելվածից օգտվելիս ստեղծվում են ընդունելության գրանցումներ, պատվերներ, հաղորդագրություններ, ինչպես նաև սարքերի և մուտքերի մասին տեղեկություններ՝ հաշիվը պաշտպանելու համար։ Մարքեթփլեյսի զամբյուղը և ընտրված ապրանքները պահվում են հաշվում, որպեսզի նույնը լինեն ձեր բոլոր սարքերում։ Վաճառողները դրանք չեն տեսնում։ Մենք հիշում ենք հավելվածում ընտրված լեզուն՝ ծանուցումներն ու նամակներն այդ լեզվով ուղարկելու համար։',
+        'Բժիշկների և բժշկական կենտրոնների համար մենք պահում ենք գործող բաժանորդագրությունը, դրա պատմությունը և փորձաշրջանի ամսաթվերը։ Բանկային քարտերի տվյալներ HealKap-ը չի հավաքում։']],
+      ['2. Ինչու է պարտադիր էլ. փոստը', [
+        'Էլ. փոստը պարտադիր է՝ դրանով HealKap-ի ադմինիստրացիան կապվում է ձեզ հետ հաշվի հարցերով, օրինակ՝ մուտքը վերականգնելիս։ Մեկ էլ. փոստով կարելի է ունենալ յուրաքանչյուր տեսակի մեկ հաշիվ՝ պացիենտ, բժիշկ, բժշկական կենտրոն։ Սա պաշտպանում է կրկնակի և կեղծ հաշիվներից։',
+        'Էլ. փոստին ուղարկվում են նամակներ հաշվի անվտանգության (գաղտնաբառի փոփոխում և վերականգնում, մուտքի կամ գրանցման կոդ, մուտք նոր սարքից), գրանցումների և պատվերների, կարծիքների և ստուգումների արդյունքների մասին, ինչպես նաև HealKap-ի կարևոր հաղորդագրությունները։ Անձնական նամակագրության տեքստը նամակներում չկա։',
+        'Երբ դուք պահանջում եք կոդ նամակով, մենք մոտ մեկ օր պահում ենք մուտքագրված էլ. փոստի կամ մուտքանունի, հենց կոդի և IP հասցեի անշրջելի հետքերը։ Դրանք պետք են, որպեսզի կոդը հնարավոր չլինի գուշակել, և ոչ ոք մեր անունից նամակներ չուղարկի։',
+        'Դրա համար հեռախոս պետք չէ՝ ամբողջ հաղորդակցությունը տեղի է ունենում հարթակի ներսում, իսկ ծանուցումները գալիս են հավելվածում և էլ. փոստին։']],
+      ['3. Ինչպես ենք պահում տվյալները', [
+        'Հաշվի էլ. փոստը սերվերում պահվում է գաղտնագրված՝ երկու պատճենով։ Առաջին պատճենի բանալին սերվերում չկա։ Երկրորդը գաղտնագրված է սերվերի բանալիով՝ այն անհրաժեշտ է ձեզ նամակներ ուղարկելու համար։ Բժշկի կամ բժշկական կենտրոնի հարցաթերթում և տվյալների փոփոխման հայտում նշված էլ. փոստը նույնպես գաղտնագրված է սերվերի բանալիով։ Ստուգելու համար, որ էլ. փոստը զբաղված չէ, պահվում է անշրջելի հետք։ Հավելվածում այն ցուցադրվում է մասամբ թաքցված։',
+        'Գաղտնաբառը պահվում է միայն անշրջելի հեշի տեսքով, այն ոչ ոք չի տեսնում, այդ թվում՝ ադմինիստրացիան։',
+        'Նամակագրությունը պաշտպանված է ծայրից ծայր գաղտնագրմամբ՝ հաղորդագրությունները և կցորդները տեսնում եք միայն դուք և զրուցակիցը։',
+        'Կարծիքին կցված փաստաթղթերը պահվում են գաղտնագրված և ջնջվում են ուղարկելուց 24 ամիս անց։ Կարծիքն ինքը մնում է։']],
+      ['4. Ով է տեսնում ձեր տվյալները', [
+        'Բժիշկների և բժշկական կենտրոնների պրոֆիլները հրապարակային են։ Պացիենտների և բժիշկների էլ. փոստը պրոֆիլում չի ցուցադրվում և չի հրապարակվում։ Հաշվի էլ. փոստի ամբողջական հասցեն տեսնում է հարթակի սեփականատերը, իսկ բժշկի կամ բժշկական կենտրոնի հարցաթերթում և տվյալների փոփոխման հայտում նշված էլ. փոստը տեսնում են նաև դրանք ստուգող ադմինիստրատորները։',
+        'Բժիշկը կամ բժշկական կենտրոնը, որտեղ գրանցվել եք, տեսնում է ընդունելության համար անհրաժեշտ տեղեկությունները։',
+        'Լրահոսի գրառման տակ բոլորը տեսնում են ձեր մեկնաբանությունը, անունը և լուսանկարը, պացիենտի դեպքում ցուցադրվում է միայն անունը՝ առանց ազգանվան։ Եթե հավանել եք գրառումը, ձեր անունը ծանուցման մեջ կտեսնի գրառման հեղինակը, մյուսները տեսնում են միայն թիվը։',
+        'Մենք չենք վաճառում ձեր տվյալները։ Նամակներն ուղարկվում են Apple iCloud փոստային ծառայության միջոցով, որը ստանում է ձեր հասցեն և նամակի տեքստը։ Ծանուցումները առաքում են Apple-ի, Google-ի և բրաուզերների այլ արտադրողների ծառայությունները, դրանց բովանդակությունը փոխանցվում է գաղտնագրված։ Մնացած դեպքերում տվյալները երրորդ անձանց փոխանցում ենք միայն օրենքի պահանջով։',
+        'Այլ օգտատերը կարող է գտնել ձեզ միայն ճշգրիտ մականունով և տեսնում է միայն մականունը և լուսանկարը։ Ձեր անունը նա կտեսնի, միայն եթե ընդունեք նրա նամակագրության հարցումը։ Կարգավորումներում՝ «Գաղտնիություն» բաժնում, կարող եք արգելել գրել ձեզ մականունով և տեսնել արգելափակվածների ցանկը։']],
+      ['5. Ձեր իրավունքները', [
+        'Դուք կարող եք դիտել և փոխել ձեր տվյալները «Փոխել տվյալները» բաժնում։ Էլ. փոստը կարելի է փոխարինել նորով, բայց ոչ հեռացնել։',
+        'Կարգավորումներում կարող եք ավարտել այլ սարքերի աշխատաշրջանները և ուղարկել հաշիվը հեռացնելու հայտ։ Հայտի հաստատումից հետո հաշիվ մուտք գործել հնարավոր չէ, 30 օրվա ընթացքում այն կարելի է վերականգնել ադմինիստրացիայի միջոցով, ապա հաշիվը և դրա հետ կապված տվյալները ջնջվում են։ Առաջիկա գրանցումները ջնջման դեպքում չեղարկվում են, և բժիշկն ու բժշկական կենտրոնը տեղեկացվում են։ Այն բժշկական կենտրոնի հաշվառման գրառումները, որտեղ գրանցվել եք, այդ թվում՝ ձեր անունը, մնում են կենտրոնում՝ առանց ձեր հաշվի հետ կապի։']],
+      ['6. Քաղաքականության փոփոխություն', [
+        'Մենք կարող ենք թարմացնել այս քաղաքականությունը։ Էական փոփոխությունների մասին կտեղեկացնենք հավելվածում։']]
+    ] }
+  };
+
+  const DOCS = { terms: TERMS, privacy: PRIVACY };
+  const CLOSE = { ru: 'Закрыть', en: 'Close', hy: 'Փակել' };
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const lang = () => { const l = window.HK_LANG || 'ru'; return l === 'ru' || l === 'hy' ? l : 'en'; };
+
+  let box = null, closeT = 0;
+  function close() {
+    if (!box || box.classList.contains('closing')) return;
+    const b = box; b.classList.add('closing'); clearTimeout(closeT);
+    closeT = setTimeout(() => { b.remove(); if (box === b) box = null; }, 280);
+  }
+  function open(kind) {
+    const set = DOCS[kind]; if (!set) return;
+    const L = lang(), d = set[L], X = esc(CLOSE[L]);
+    if (box) box.remove();
+    box = document.createElement('div');
+    box.className = 'hk-legal'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
+    box.setAttribute('data-no-i18n', ''); box.lang = L;
+    box.innerHTML = `<div class="lg-card">
+      <div class="lg-head"><b>${esc(d.t)}</b><button class="lg-x" type="button" aria-label="${X}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
+      <div class="lg-body"><p class="lg-date">${esc(DATE[L])}</p>${d.s.map(([h, ps]) => `<h3>${esc(h)}</h3>${ps.map(p => `<p>${esc(p)}</p>`).join('')}`).join('')}</div>
+      <div class="lg-foot"><button class="st-btn st-blue lg-ok" type="button">${X}</button></div>
+    </div>`;
+    document.body.appendChild(box);
+    box.addEventListener('click', e => { if (e.target === box || e.target.closest('.lg-x,.lg-ok')) close(); });
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-legal]'); if (!b) return;
+    e.preventDefault(); e.stopPropagation(); open(b.dataset.legal);
+  }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && box) close(); });
+  window.hkLegal = open;
+})();

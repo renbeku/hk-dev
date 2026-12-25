@@ -496,7 +496,7 @@
           <form class="pi frost au-form" novalidate>
             <label class="pi-row" data-f="password"><span>Пароль</span><input name="password" type="password" autocomplete="current-password" placeholder="Пароль от аккаунта"></label>
             <label class="pi-row" data-f="code"><span>Код из письма</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000"></label>
-            <label class="pi-row" data-f="totp"><span>Код из приложения</span><input name="totp" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="12" placeholder="Код из приложения или резервный код"></label>
+            <label class="pi-row" data-f="totp"><span>Код</span><input name="totp" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="12" placeholder="Код из приложения"></label>
           </form>
           <p class="au-err" role="alert"></p><button class="au-cta" type="button" data-cf="go"></button><div class="cf-ways"></div></div></div>`;
       const q = x => el.querySelector(x), form = q('form'), err = q('.au-err'), go1 = q('[data-cf=go]');
@@ -523,7 +523,9 @@
           }
           if (r.status === 200) { hap('success'); end(true); return; }
           hap('error'); if (r.json.error === 'ticket_expired') { ticket = null; form.reset(); paint(); }
-          err.textContent = CF_ERR[r.json.error] || apiErr(r);
+          // Неверный код из приложения письмо не гасит: введённый код из письма оставляем и просим только второй.
+          if (r.json.error === 'bad_2fa_code') { form.elements.totp.value = ''; form.elements.totp.focus({ preventScroll: true }); }
+          err.textContent = r.json.error === 'login_locked' ? (can.passkey ? 'Слишком много попыток. Подтвердите ключом или подождите 15 минут.' : 'Слишком много попыток. Подождите 15 минут.') : CF_ERR[r.json.error] || apiErr(r);
         } finally { busy = false; go1.disabled = false; }
       };
       el.addEventListener('click', e => {

@@ -665,6 +665,7 @@
     NOPW = w.status === 200 && !!w.json.ways && !w.json.ways.password;
     const b = $('keyBox'), pw = $('pwBox'); if (!b || mode !== 'security') return;
     b.hidden = !KEYL; b.innerHTML = keysHTML(); if (pw) pw.hidden = NOPW;
+    const pk = $('pwKeys'); if (pk) pk.hidden = !(KEYL && KEYL.length);
   }
   const swHTML = (k, on) => `<i class="switch${on ? ' on' : ''}" data-sw="${k}"></i>`;
   const langHTML = () => `<div class="tg-list">${LANGS.map(([c, n, e]) => tgRow('data-lang', c, n, e, lang === c)).join('')}</div>`;
@@ -684,6 +685,7 @@
       <input type="password" id="pwNew2" placeholder="Повторите новый пароль" autocomplete="new-password">
       <input type="text" id="pwCode" placeholder="Код из приложения" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="20" ${TFA && TFA.enabled ? '' : 'hidden'}><p class="st-note">Подойдёт и запасной код для входа</p>
       <button class="st-eye" type="button" id="pwEye">Показать пароли</button>
+      <div id="pwKeys" ${KEYL && KEYL.length ? '' : 'hidden'}><p class="st-note">Ключи входа после смены пароля продолжат работать.</p><button class="st-eye" type="button" data-key-show="1">Посмотреть ключи входа</button></div>
       ${((window.HKE2EE && window.HKE2EE.server()) || {}).byPassword ? '<p class="st-note">После смены пароля сменится и ключ переписки медцентра.</p>' + (window.HKE2EE.server().hasBackup ? '<p class="st-note">Прежний код восстановления переписки перестанет действовать, понадобится новый.</p>' : '') : ''}
       <p class="st-err" id="pwErr"></p>
       <button class="st-btn st-blue" type="submit" id="pwSave" disabled>Сохранить пароль</button>
@@ -730,6 +732,7 @@
     const fc = e.target.closest('[data-fcat]');
     if (fc && mode === 'filter') { activeCat = fc.dataset.fcat; renderMarket(); body.innerHTML = filtHTML(); return; }
     if (e.target.closest('[data-fshow]') && mode === 'filter') { close(); return; }
+    if (e.target.closest('[data-key-show]')) { $('keyBox').scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'smooth' }); return; }
     const sw = e.target.closest('[data-sw]');
     if (mode === 'security' && e.target.closest('[data-pass]')) {
       const L = window.hkLock; if (!L) return; const was = L.has();
