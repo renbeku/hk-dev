@@ -945,12 +945,14 @@
      Их ключ есть только у этого устройства: новое их уже не откроет, а в резервной копии их нет. Поэтому перед подключением нового
      устройства, перед созданием кода и один раз после запуска они загружаются, расшифровываются и сохраняются здесь.
      Собеседнику ничего не сообщается. Возвращает { failed: не загрузились, pending: ждут подтверждения нового ключа собеседника }. */
-  let gathering = null;
+  let gathering = Promise.resolve();
   const steps = new Set();
+  // Если загрузка уже идёт, после неё нужна ещё одна: её список мог быть получен раньше, чем пришло последнее сообщение.
   function gather(step) {
     if (step) steps.add(step);
-    gathering = gathering || gatherNow((n, all) => steps.forEach(f => { try { f(n, all); } catch {} })).finally(() => { gathering = null; });
-    return gathering.finally(() => steps.delete(step));
+    const run = gathering.then(() => gatherNow((n, all) => steps.forEach(f => { try { f(n, all); } catch {} }))).finally(() => steps.delete(step));
+    gathering = run.catch(() => {});
+    return run;
   }
   // Медленный интернет не должен держать человека у экрана: 20 секунд на запрос, две минуты на всё.
   const slow = (p, ms = 20e3) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(err('timeout')), ms); })]).finally(() => clearTimeout(t)); };
