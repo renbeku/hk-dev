@@ -1,6 +1,6 @@
 import { $, confirmDialog, dialog, draw, empty, get, html, loading, post, putJson, run, systemOf, tag, toast, when } from '../core.mjs';
 import { afterCut, E2, backupDialog, lostBackup, ready, restoreDialog } from '../secure.mjs';
-import { pinField } from '../access.mjs';
+import { passkey, pinField } from '../access.mjs';
 import { CLINIC, PLAN, jobOf } from '../perms.mjs';
 import { askLogout } from '../main.mjs';
 import { staffPhoto } from '../photo.mjs';
@@ -13,10 +13,13 @@ const planName = (id) => html`<span class="plan-in">${badge(id)}${PLAN[id] || id
 export default async function (el, { me, can, alive }) {
   const m = me.member, owner = m?.role === 'owner';
   const pinState = () => (me.pin ? tr('Включён') : tr('Не создан'));
+  const waysText = () => [me.ways?.passkey && 'Passkey', me.ways?.code && tr('код из приложения')].filter(Boolean).join(', ');
+  // Добавить Passkey предлагаем тем, кто входит по коду. Код можно отключить, только когда есть Passkey.
+  const wayButtons = () => html`${me.ways?.code && html`<button class="btn" data-addkey>Добавить Passkey</button>`}${me.ways?.code && me.ways.passkey && html`<button class="btn" data-codeoff>Отключить вход по коду</button>`}`;
   draw(el, html`<h1>Настройки</h1><div class="cols"><section class="card" id="acc"></section><section class="card" id="key"></section></div><section class="card" id="sub">${loading}</section><section class="card">${lookCard()}</section><section class="card" id="ses">${loading}</section>`);
   if (!can('chats')) $('#key', el).remove();
   if (m && !owner) { $('#ses', el).remove(); $('#sub', el).remove(); }
-  if (m) draw($('#acc', el), html`<h2>Вы вошли как</h2><div class="photo own" id="ph"></div><dl><dt>Сотрудник</dt><dd>${m.name}</dd><dt>Должность</dt><dd>${jobOf(m)}</dd><dt>Медцентр</dt><dd>${me.name}, ${me.clinic.number}</dd><dt>Статус</dt><dd>${CLINIC[me.clinic.status]}${me.clinic.status !== 'active' && tr('. Пациенты увидят медцентр после подтверждения HealKap')}</dd><dt>Тариф</dt><dd id="plan">${planName(me.clinic.plan)}</dd><dt>Устройство</dt><dd>${me.device.name}</dd><dt>Код экрана</dt><dd id="pinst">${pinState()}</dd></dl><div class="tools"><button class="btn" data-pin>${me.pin ? tr('Изменить код экрана') : tr('Создать код экрана')}</button><button class="btn danger" data-out>Выйти</button></div>`);
+  if (m) draw($('#acc', el), html`<h2>Вы вошли как</h2><div class="photo own" id="ph"></div><dl><dt>Сотрудник</dt><dd>${m.name}</dd><dt>Должность</dt><dd>${jobOf(m)}</dd><dt>Медцентр</dt><dd>${me.name}, ${me.clinic.number}</dd><dt>Статус</dt><dd>${CLINIC[me.clinic.status]}${me.clinic.status !== 'active' && tr('. Пациенты увидят медцентр после подтверждения HealKap')}</dd><dt>Тариф</dt><dd id="plan">${planName(me.clinic.plan)}</dd><dt>Устройство</dt><dd>${me.device.name}</dd><dt>Способ входа</dt><dd id="ways">${waysText()}</dd><dt>Код экрана</dt><dd id="pinst">${pinState()}</dd></dl><div class="tools"><span id="wayb">${wayButtons()}</span><button class="btn" data-pin>${me.pin ? tr('Изменить код экрана') : tr('Создать код экрана')}</button><button class="btn danger" data-out>Выйти</button></div>`);
   else draw($('#acc', el), html`<h2>Аккаунт</h2><dl><dt>Медцентр</dt><dd>${me.name}</dd><dt>Логин</dt><dd>${me.login}</dd><dt>Почта</dt><dd>${me.emailMask || tr('Не указана')}</dd></dl><p class="muted small">Пароль, почта и защита входа меняются в приложении на телефоне</p><button class="btn danger" data-out>Выйти</button>`);
 
   // me получен при входе, а подписка могла смениться позже.
@@ -64,6 +67,13 @@ export default async function (el, { me, can, alive }) {
     } });
     $('form', box).onkeydown = (e) => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); $('[data-k=save]', box).click(); } };
   };
+  const setWays = (w) => { me.ways = w; if (alive()) { $('#ways', el).textContent = waysText(); draw($('#wayb', el), wayButtons()); } };
+  const codeOff = () => confirmDialog(tr('Отключить вход по коду?'), tr('Дальше входите по Passkey. На ваших компьютерах без Passkey понадобится новый ключ подключения.'), tr('Отключить'), async () => { setWays(await post('/app/clinic/code/off')); toast(tr('Вход по коду отключён')); });
+  async function addKey() {
+    const o = await post('/app/clinic/passkey/options');
+    setWays(await post('/app/clinic/passkey', { challengeId: o.challengeId, response: await passkey('create', o.options) }));
+    toast(tr('Passkey добавлен. Вход по коду тоже работает, отключить его можно здесь'));
+  }
   async function sessions() {
     const list = await get('/app/me/sessions'); if (!alive()) return;
     draw($('#ses', el), html`<h2>Где выполнен вход</h2>${list.length ? html`<ul class="rows">${list.map((s) => html`<li><div><b>${systemOf(s.userAgent)}</b><small>Вход ${when(s.createdAt)}. Активность ${when(s.lastSeenAt)}</small></div>${s.current ? tag(tr('Этот компьютер'), 'green') : html`<button class="btn small" data-end="${s.id}">Завершить</button>`}</li>`)}</ul>` : empty(tr('Нет данных'))}`);
@@ -72,5 +82,6 @@ export default async function (el, { me, can, alive }) {
   $('[data-out]', el).onclick = askLogout;
   if (m) staffPhoto($('#ph', el), m, { me: m });
   if (m) $('[data-pin]', el).onclick = pinDialog;
+  if (m) $('#wayb', el).onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if ('addkey' in b.dataset) run(b, addKey); else codeOff(); };
   await Promise.all([(!m || owner) && subscriptionCard($('#sub', el), alive, plan), plan().catch(() => {}), can('chats') && key(), m ? owner && security() : sessions()]);
 }

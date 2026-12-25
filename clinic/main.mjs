@@ -120,12 +120,12 @@ let locked = false, active = Date.now();
 for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(ev, () => { active = Date.now(); }, { passive: true, capture: true });
 setInterval(() => { if (me?.member && !locked && Date.now() - active > me.lockMinutes * 60000) lock().catch(() => {}); }, 5000);
 async function lock() { showLock(); await post('/app/clinic/lock'); }
-function showLock(name = me?.member?.name, pin = me?.pin) {
+function showLock(name = me?.member?.name, pin = me?.pin, ways = me?.ways) {
   if (locked || !name) return;
   locked = true; turn++;
   if (leave) { const f = leave; leave = null; f(); }
   document.querySelectorAll('dialog[open]').forEach((d) => d.close());
-  lockScreen(root, { name, pin, done: async () => { locked = false; active = Date.now(); if (!me) return enter(); shell(); go(cur); poll(); }, out: logout });
+  lockScreen(root, { name, pin, ways, done: async () => { locked = false; active = Date.now(); if (!me) return enter(); shell(); go(cur); poll(); }, out: logout });
 }
 
 // ---- Новые события ----
@@ -187,7 +187,7 @@ const useStaff = (on) => { staffMode = on; setStaff(on); };
 /** Открыть кабинет сотрудника, если его сеанс действует. */
 async function enter() {
   const s = await get('/app/clinic/state');
-  if (s.locked) return showLock(s.name, s.pin);
+  if (s.locked) return showLock(s.name, s.pin, s.ways);
   const [user, info] = await Promise.all([get('/app/me'), get('/app/clinic/me')]);
   start({ ...user, ...info });
 }
