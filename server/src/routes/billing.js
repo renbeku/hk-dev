@@ -2,7 +2,7 @@
 import { audit, tx, HttpError, validateReason, personSearch } from '../lib.js';
 import { notify } from '../notify.js';
 import { CURRENCIES, platformCurrency, roundTo } from '../currency.js';
-import { PLAN_RU, dropTrialEnd, selfSettings } from './subscription.js';
+import { PLAN_RU, dropTrialEnd, lockSubscription, selfSettings } from './subscription.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 
@@ -120,8 +120,11 @@ export default async function (app) {
     const reason = validateReason(req.body.reason);
     const d = await diff(req.body.userId, req.body.planId, req.body.effectiveAt);
     await tx(db, async (q) => {
-      await dropTrialEnd(q, req.body.userId, d.effectiveAt);
-      await q.query('INSERT INTO subscriptions(user_id, plan_id, effective_at, created_by) VALUES($1,$2,$3,$4)', [req.body.userId, req.body.planId, d.effectiveAt, req.auth.user.id]);
+      // Врач в эту же секунду может нажать «Начать пробный период»: ждём его и встаём позже, решение супер админа главнее.
+      const at = await lockSubscription(q, req.body.userId), from = req.body.effectiveAt ? d.effectiveAt : at;
+      if (!req.body.effectiveAt) d.effectiveAt = new Date(at).toISOString();
+      await dropTrialEnd(q, req.body.userId, from, at);
+      await q.query('INSERT INTO subscriptions(user_id, plan_id, effective_at, created_by) VALUES($1,$2,$3,$4)', [req.body.userId, req.body.planId, from, req.auth.user.id]);
       await audit(q, { req, action: 'subscription.change', targetType: 'user', targetId: req.body.userId, before: { plan: d.currentPlan }, after: { plan: d.newPlan, effectiveAt: d.effectiveAt }, reason });
       const pn = PLAN_RU[d.newPlan] || (await q.query('SELECT name FROM plans WHERE id = $1', [d.newPlan])).rows[0]?.name || d.newPlan, when = new Date(d.effectiveAt);
       await notify(q, app, req.body.userId, { kind: 'plan_changed', title: 'Тариф изменён', body: `Ваш тариф: «${pn}»` + (when > new Date(Date.now() + 60e3) ? ` с ${when.toLocaleDateString('ru-RU', { timeZone: process.env.HK_TZ || 'Asia/Yerevan' })}.` : '.') });

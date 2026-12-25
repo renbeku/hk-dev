@@ -16,9 +16,30 @@ const shift = async (n, days) => {
   await db.query('UPDATE subscription_trials SET started_at = started_at - make_interval(secs => $2 * 86400.0), ends_at = ends_at - make_interval(secs => $2 * 86400.0) WHERE user_id = $1', [U[n].id, days]);
   await db.query('UPDATE subscriptions SET effective_at = effective_at - make_interval(secs => $2 * 86400.0) WHERE user_id = $1', [U[n].id, days]);
 };
+/**
+ * Запрос first начал транзакцию раньше, а до замка дошёл после того, как закончился then. Так бывает при нажатиях в одну секунду.
+ * first останавливаем сразу после его BEGIN, поэтому порядок здесь всегда один и тот же.
+ */
+async function overtaken(first, then) {
+  const real = db.connect; let begun, go;
+  const started = new Promise((r) => { begun = r; }), wait = new Promise((r) => { go = r; });
+  db.connect = function (...a) {
+    if (a.length) return real.apply(this, a);
+    db.connect = real;
+    return real.call(this).then((c) => {
+      const query = c.query;
+      c.query = async (...x) => { c.query = query; const r = await c.query(...x); begun(); await wait; return r; };
+      return c;
+    });
+  };
+  const slow = first();
+  try { await started; await then(); } finally { db.connect = real; go(); }
+  return slow;
+}
 before(async () => {
   ({ app, db } = await setup());
-  const people = [['пациент', '+37499820001'], ['врач', '+37499820002', 'doctor'], ['второй', '+37499820003', 'doctor'], ['третий', '+37499820004', 'doctor'], ['центр', '+37499820005', 'clinic']];
+  const people = [['пациент', '+37499820001'], ['врач', '+37499820002', 'doctor'], ['второй', '+37499820003', 'doctor'], ['третий', '+37499820004', 'doctor'], ['центр', '+37499820005', 'clinic'],
+    ...['а', 'б', 'в', 'г', 'д'].map((n, i) => [n, `+3749982001${i}`, 'doctor'])];
   for (const [name, phone, role] of people) {
     const c = new Client(app);
     assert.equal((await c.post('/api/app/auth/sms/verify', { phone, code: '123456', role })).status, 200);
@@ -71,6 +92,32 @@ test('одновременные нажатия дают один пробный
   const v = await view('второй');
   assert.equal(v.plan, 'free'); assert.equal(v.next, null); assert.equal(v.trial.can, false);
   assert.equal((await U['второй'].c.post('/api/app/subscription/trial/end')).status, 409);
+});
+
+test('запрос, который начался раньше, а выполнился позже, не ломает подписку', async () => {
+  const ok = (r) => assert.equal(r.status, 200, JSON.stringify(r.json)), end = (n) => U[n].c.post('/api/app/subscription/trial/end');
+  const give = (n, planId) => S.owner.post('/api/panel/billing/subscriptions', { userId: U[n].id, planId, reason: 'оплачено' });
+
+  ok(await overtaken(() => start('а', 'pro'), async () => ok(await start('а', 'light'))));
+  assert.equal((await view('а')).plan, 'pro', 'второе нажатие это переход, а не отказ');
+  ok(await overtaken(() => start('а', 'light'), async () => ok(await start('а', 'pro'))));
+  assert.equal((await view('а')).plan, 'light', 'действует последнее выполненное');
+
+  ok(await start('б', 'light'));
+  ok(await overtaken(() => end('б'), async () => ok(await start('б', 'pro'))));
+  await shift('б', 10);
+  assert.equal((await view('б')).plan, 'free', 'бесплатный «Pro» не остаётся навсегда');
+
+  ok(await overtaken(() => end('в'), async () => ok(await start('в', 'light'))));
+  assert.equal((await view('в')).plan, 'free');
+
+  ok(await overtaken(() => give('г', 'pro'), async () => ok(await start('г', 'light'))));
+  assert.equal((await view('г')).plan, 'pro', 'решение супер админа главнее');
+  await shift('г', 4);
+  assert.equal((await view('г')).plan, 'pro');
+
+  assert.equal((await overtaken(() => start('д', 'light'), async () => ok(await give('д', 'pro')))).json.error, 'has_plan');
+  assert.equal((await view('д')).plan, 'pro');
 });
 
 test('подписку, назначенную супер админом, конец пробного периода не отменяет', async () => {
