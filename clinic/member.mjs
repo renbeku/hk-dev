@@ -1,5 +1,5 @@
 // Сотрудник: форма, карточка, ключ подключения и сброс входа. Кто что может, решает сервер (server/src/clinic-posts.js), сюда приходит готовый список m.can.
-import { $, $$, api, confirmDialog, dialog, draw, html, post, run, tag, toast, when } from './core.mjs';
+import { $, $$, addDays, api, confirmDialog, dialog, draw, html, localDay, post, run, tag, toast, when } from './core.mjs';
 import { POST_ABOUT, POST_REACH, PERM, POST, SHARED, appoints, fits, permBoxes, positionOf, postOf, readPerms, rightsOf } from './perms.mjs';
 import { afterCut, codeLost } from './secure.mjs';
 import { tr, word } from './i18n.mjs';
@@ -8,6 +8,8 @@ const U = '/app/clinic/members';
 export const day = (d) => d.split('-').reverse().join('.');
 const ST = { active: [tr('Работает'), 'green'], suspended: [tr('Приостановлен'), 'red'], dismissed: [tr('Уволен'), ''] };
 export const status = (m) => (m.status === 'invited' ? (m.keyUntil ? [tr('Ключ выдан'), 'blue'] : [tr('Ждёт ключ'), 'blue']) : ST[m.status]);
+/** Замещение одной строкой: кого замещает этот человек или кто замещает его. */
+export const standLine = (m) => (m.acting ? tr`замещает: ${m.acting.name}, до ${day(m.acting.until)}` : m.substitute ? tr`его замещает: ${m.substitute.name}, до ${day(m.substitute.until)}` : '');
 const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 
 /** Право на переписку забирают: заранее сказать, что ключ сменится и понадобится новый код. had: право было. */
@@ -109,19 +111,43 @@ function resetEntry(ctx, m) {
     onClick: (b, close, d) => run(b, async () => { if (!$('form', d).reportValidity()) return; await post(`${U}/${m.id}/reset`, { reason: $('[name=reason]', d).value.trim() }); close(); await ctx.done(tr('Вход сброшен. Выдайте новый ключ')); setTimeout(afterCut, 300); }) });
 }
 
+/** Замещение: на время отпуска должность и её права получает другой сотрудник или врач. Подходящих присылает сервер (m.deputies). */
+function actingForm(ctx, m) {
+  const { me, members, doctors, done } = ctx, owner = me.role === 'owner', people = members.filter((x) => m.deputies.includes(x.id)), today = localDay();
+  const free = doctors.filter((d) => !members.some((x) => x.doctorId === d.id && ['active', 'invited', 'suspended'].includes(x.status) && !(x.post === 'other' && x.accessUntil && x.accessUntil < today)));
+  if (!people.length && !free.length) return dialog(tr('Назначить замещение'), html`<p class="muted">Заменить некому: нужен сотрудник этого же филиала или врач без входа в кабинет.</p><div class="actions"><button type="button" class="btn primary" data-k="close">Понятно</button></div>`);
+  const dlg = dialog(tr('Назначить замещение'), html`<p class="muted">${tr`На это время сотрудник получит должность «${postOf(m)}» и её права. Потом всё вернётся само.`}</p>
+    <label>Кто замещает<select name="who">${people.map((x) => html`<option value="m:${x.id}">${x.name}, ${postOf(x)}</option>`)}${free.map((d) => html`<option value="d:${d.id}">${d.name}, ${tr('врач, временный вход')}</option>`)}</select></label>
+    <label>Последний день<input type="date" name="until" min="${today}" max="${addDays(today, 366)}" required></label>
+    <p class="muted small" id="temp">${owner ? tr('Врачу создаётся вход в кабинет на этот срок. После сохранения выдайте ему ключ.') : tr('Врачу создаётся вход в кабинет на этот срок. Ключ выдаст владелец медцентра.')}</p>
+    <p class="muted small">Переписка на время замещения не передаётся: её ключ остался бы на компьютере.</p>
+    <div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn primary" data-k="save">Назначить</button></div>`, {
+    onClick: (b, close, d) => run(b, async () => {
+      const f = $('form', d); if (!f.reportValidity()) return;
+      const [kind, id] = f.elements.who.value.split(':'), name = f.elements.who.selectedOptions[0].textContent.split(',')[0];
+      const r = await post(`${U}/${m.id}/acting`, { [kind === 'm' ? 'memberId' : 'doctorId']: id, until: f.elements.until.value });
+      close(); await done(tr('Замещение назначено'));
+      if (owner && r.status === 'invited') giveKey(ctx, { id: r.id, name, status: 'invited' });
+    }) });
+  const mark = () => { $('#temp', dlg).hidden = !$('[name=who]', dlg).value.startsWith('d:'); };
+  $('[name=who]', dlg).addEventListener('change', mark); mark();
+}
+
 export function memberCard(ctx, m) {
   const { me, branches, done, history } = ctx, owner = me.role === 'owner', can = (a) => m.can.includes(a), act = async (a, text) => { await post(`${U}/${m.id}/${a}`); await done(text); };
   const chats = m.permissions.includes('chats'), seesAll = m.reach === 'clinic', branchNames = !m.branchIds.length ? tr('Все') : branches.filter((b) => m.branchIds.includes(b.id)).map((b) => word(b.name)).join(', ');
   const btn = (k, text, kind = '') => html`<button type="button" class="btn ${kind}" data-k="${k}">${text}</button>`;
-  const lines = [[can('key') && btn('key', m.status === 'invited' ? tr('Выдать ключ') : tr('Ключ для нового устройства'), m.status === 'invited' ? 'primary' : ''), can('key') && m.keyUntil && btn('revoke', tr('Отозвать ключ')), can('edit') && btn('edit', tr('Изменить'), m.status === 'invited' && owner ? '' : 'primary'), history && btn('log', tr('История действий'))],
+  const lines = [[can('key') && btn('key', m.status === 'invited' ? tr('Выдать ключ') : tr('Ключ для нового устройства'), m.status === 'invited' ? 'primary' : ''), can('key') && m.keyUntil && btn('revoke', tr('Отозвать ключ')), can('edit') && btn('edit', tr('Изменить'), m.status === 'invited' && owner ? '' : 'primary'), history && btn('log', tr('История действий')), can('acting') && (m.substitute ? btn('unact', tr('Закончить замещение')) : btn('act', tr('Назначить замещение')))],
     [can('reset') && btn('reset', tr('Сбросить вход')), can('suspend') && btn('suspend', tr('Приостановить')), can('restore') && btn('restore', tr('Вернуть доступ')), can('dismiss') && btn('dismiss', tr('Уволить'), 'danger')]].map((l) => l.filter(Boolean)).filter((l) => l.length);
-  dialog(m.name, html`<dl><dt>Должность</dt><dd>${postOf(m)}${positionOf(m) && html`<small>${positionOf(m)}</small>`}</dd>${m.departments.length > 0 && html`<dt>Отделение</dt><dd>${m.departments.join(', ')}</dd>`}${m.boss && html`<dt>Подчиняется</dt><dd>${m.boss}</dd>`}<dt>Статус</dt><dd>${tag(...status(m))}</dd>
+  dialog(m.name, html`<dl><dt>Должность</dt><dd>${postOf(m)}${positionOf(m) && html`<small>${positionOf(m)}</small>`}</dd>${m.departments.length > 0 && html`<dt>Отделение</dt><dd>${m.departments.join(', ')}</dd>`}${m.boss && html`<dt>Подчиняется</dt><dd>${m.boss}</dd>`}${m.acting && html`<dt>Замещает</dt><dd>${tr`${m.acting.name}, до ${day(m.acting.until)}`}</dd>`}${m.substitute && html`<dt>Его замещает</dt><dd>${tr`${m.substitute.name}, до ${day(m.substitute.until)}`}</dd>`}<dt>Статус</dt><dd>${tag(...status(m))}</dd>
       ${m.phone && html`<dt>Телефон</dt><dd>${m.phone}</dd>`}${m.email && html`<dt>Почта</dt><dd>${m.email}</dd>`}${m.startedOn && html`<dt>Работает с</dt><dd>${day(m.startedOn)}</dd>`}${m.accessUntil && html`<dt>Доступ до</dt><dd>${day(m.accessUntil)}</dd>`}<dt>Был в кабинете</dt><dd>${m.lastSeenAt ? when(m.lastSeenAt) : tr('Ещё не входил')}</dd>${branches.length > 1 && html`<dt>Филиалы</dt><dd>${branchNames}</dd>`}
       ${m.role !== 'owner' && html`<dt>Видит записи</dt><dd>${seesAll ? (m.wide ? tr('Весь медцентр') : tr('Только свои филиалы')) : m.departments.join(', ') || tr('Отделение не назначено')}</dd>`}<dt>Права</dt><dd>${m.rightsChanged && html`<p>${tag(tr('Права изменены'), 'yellow')}</p>`}${m.role === 'owner' ? tr('Все') : m.permissions.map((p) => PERM[p]).join(', ') || tr('Нет')}</dd></dl>
       ${m.role === 'owner' && html`<p class="muted small">Права владельца передаёт HealKap после проверки личности.</p>`}${!owner && m.status === 'invited' && html`<p class="muted small">Ключ первого входа выдаёт владелец медцентра.</p>`}${!owner && m.status === 'suspended' && can('edit') && !can('restore') && html`<p class="muted small">Доступ приостановил ваш руководитель, вернуть его может только он.</p>`}
       ${lines.map((l) => html`<div class="actions wrap">${l}</div>`)}`, {
     onClick: (b, close) => ({
-      edit: () => memberForm(ctx, m), log: () => { close(); history(m.id); }, key: () => giveKey(ctx, m), reset: () => resetEntry(ctx, m),
+      edit: () => memberForm(ctx, m), act: () => actingForm(ctx, m),
+      unact: () => confirmDialog(tr('Закончить замещение?'), tr`${m.substitute.name} сразу потеряет права этой должности.`, tr('Закончить'), async () => { await act('acting/end', tr('Замещение закончено')); }),
+      log: () => { close(); history(m.id); }, key: () => giveKey(ctx, m), reset: () => resetEntry(ctx, m),
       revoke: () => run(b, async () => { await post(`${U}/${m.id}/key/revoke`); close(); await done(tr('Ключ отозван')); }),
       restore: () => run(b, async () => { await act('restore', tr('Доступ возвращён')); close(); }),
       suspend: () => confirmDialog(tr('Приостановить доступ?'), chats ? tr`${m.name}: все сеансы завершатся, ключ переписки сменится. Доступ можно вернуть, переписку нужно будет открыть заново.` + (owner ? codeLost() : '') : tr`${m.name}: все сеансы завершатся. Доступ можно вернуть.`, tr('Приостановить'), async () => { await act('suspend', tr('Доступ приостановлен')); if (owner) setTimeout(afterCut, 300); }),

@@ -1,6 +1,6 @@
 // Названия ролей и прав. Сами права проверяет сервер (server/src/clinic.js), здесь только подписи и скрытие лишнего.
 import { html } from './core.mjs';
-import { tr } from './i18n.mjs';
+import { tr, word } from './i18n.mjs';
 
 export const PERM = { 'appts.view': tr('Видеть записи пациентов'), 'appts.manage': tr('Записывать, переносить и отменять'), patients: tr('База пациентов и телефоны'), 'schedule.edit': tr('Менять график и окна'), chats: tr('Переписка с пациентами и врачами'), notices: tr('Уведомления медцентра'), 'doctors.manage': tr('Добавлять и исключать врачей'), 'profile.edit': tr('Страница, услуги и цены'), posts: tr('Посты в ленте'), orders: tr('Заказы и товары'), 'audit.view': tr('История действий'), 'staff.view': tr('Видеть своих сотрудников'), 'staff.manage': tr('Добавлять и менять своих сотрудников'), 'departments.manage': tr('Создавать и менять отделения') };
 export const ROLE = { owner: tr('Владелец'), admin: tr('Администратор'), custom: tr('Свои права'), healkap: 'HealKap' };
@@ -31,7 +31,7 @@ export const POST_ABOUT = {
 /** Кого может назначать этот человек. */
 export const appoints = (me) => (me.role === 'owner' ? Object.keys(POST) : UNDER[me.post] || []);
 /** Должность словами. У «другой должности» своё название, у владельца должности нет. */
-export const postOf = (m) => (m.role === 'owner' ? ROLE.owner : m.post === 'other' ? m.position || m.roleName || POST.other : POST[m.post] || ROLE[m.role]);
+export const postOf = (m) => (m.role === 'owner' ? ROLE.owner : m.post === 'other' ? word(m.position) || m.roleName || POST.other : POST[m.post] || ROLE[m.role]);
 /** Уточнение к должности, если оно есть и не повторяет её. */
 export const positionOf = (m) => (m.role !== 'owner' && m.post !== 'other' && m.position && m.position !== postOf(m) ? m.position : '');
 export const jobOf = (m) => positionOf(m) || postOf(m);

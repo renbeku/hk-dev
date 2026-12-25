@@ -1,12 +1,12 @@
 // История действий сотрудников: только чтение, изменить или удалить записи не может никто.
-import { $, draw, empty, get, html, loading, run, tag, when } from '../core.mjs';
+import { $, draw, empty, get, html, inPlace, loading, run, tag, when } from '../core.mjs';
 import { PERM, POST, ROLE, whoOf } from '../perms.mjs';
 import { tr } from '../i18n.mjs';
 
 export const ACT = {
   login: tr('Вход'), logout: tr('Выход'), unlock: tr('Подтверждение личности'), 'key.wrong': tr('Неверный ключ подключения'), 'member.activate': tr('Сотрудник подключился'), 'member.create': tr('Создан сотрудник'), 'member.edit': tr('Данные и права сотрудника изменены'),
   'member.pin': tr('Задан код экрана'), 'member.pin_off': tr('Код экрана убран'),
-  'member.suspend': tr('Доступ сотрудника приостановлен'), 'member.restore': tr('Доступ сотрудника возвращён'), 'member.dismiss': tr('Сотрудник уволен'), 'member.backup': tr('Новые резервные коды'), 'member.key': tr('Сотруднику выдан ключ'), 'member.key_revoke': tr('Ключ сотрудника отозван'), 'member.reset': tr('Вход сотрудника сброшен владельцем'), 'device.add': tr('Подключено устройство'), 'device.request': tr('Устройство просит подключение'),
+  'member.suspend': tr('Доступ сотрудника приостановлен'), 'member.restore': tr('Доступ сотрудника возвращён'), 'member.dismiss': tr('Сотрудник уволен'), 'member.backup': tr('Новые резервные коды'), 'member.key': tr('Сотруднику выдан ключ'), 'member.key_revoke': tr('Ключ сотрудника отозван'), 'member.reset': tr('Вход сотрудника сброшен владельцем'), 'member.acting': tr('Назначено замещение'), 'member.acting_end': tr('Замещение закончено'), 'device.add': tr('Подключено устройство'), 'device.request': tr('Устройство просит подключение'),
   'device.approve': tr('Устройство подтверждено'), 'device.end': tr('Сеанс устройства завершён'), 'device.block': tr('Устройство заблокировано'), 'device.unblock': tr('Устройство разблокировано'), 'device.remove': tr('Устройство удалено'), 'device.rename': tr('Устройство переименовано'), 'device.end_all': tr('Завершены все сеансы'),
   'role.create': tr('Создан набор прав'), 'role.edit': tr('Набор прав изменён'), 'role.delete': tr('Набор прав удалён'), 'org.security': tr('Настройки безопасности изменены'), 'access.denied': tr('Отказ в доступе'),
   'appt.create': tr('Пациент записан к врачу'), 'appt.edit': tr('Запись изменена'), 'appt.move': tr('Запись перенесена'), 'appt.status': tr('Статус записи изменён'), 'patient.create': tr('Добавлен пациент'), 'patient.edit': tr('Данные пациента изменены'), 'appt.cancel': tr('Запись отменена'), 'schedule.rules': tr('График изменён'), 'schedule.day': tr('День в графике изменён'), 'schedule.block': tr('Окно для записи изменено'), 'doctor.invite': tr('Приглашён врач'), 'doctor.accept': tr('Врач принят'), 'doctor.decline': tr('Врачу отказано'), 'doctor.cancel': tr('Приглашение врача отменено'), 'doctor.remove': tr('Врач исключён'),
@@ -20,7 +20,7 @@ export const ACT = {
 };
 const RES = { denied: [tr('Отказ'), 'red'], failed: [tr('Неудачно'), 'red'] };
 const REACH = { clinic: tr('Весь медцентр'), departments: tr('Только отделения'), own: tr('Только свои записи') };
-const FIELD = { post: [tr('Должность'), (v) => POST[v] || tr('нет')], role: [tr('Роль'), (v) => ROLE[v] || v], permissions: [tr('Права'), (v) => v.map((p) => PERM[p] || p).join(', ') || tr('нет')], position: [tr('Название должности'), (v) => v || tr('нет')], reason: [tr('Причина'), (v) => v], reach: [tr('Доступ'), (v) => REACH[v] || v], name: [tr('Название'), (v) => v], doctors: [tr('Врачи'), (v) => [v.added.length && tr`пришли: ${v.added.join(', ')}`, v.removed.length && tr`ушли: ${v.removed.join(', ')}`].filter(Boolean).join('; ')], lockMinutes: [tr('Блокировка, минут'), (v) => v], sharedLogin: [tr('Общий вход'), (v) => (v ? tr('включён') : tr('выключен'))] };
+const FIELD = { instead: [tr('Вместо'), (v) => v], until: [tr('Последний день'), (v) => v.split('-').reverse().join('.')], post: [tr('Должность'), (v) => POST[v] || tr('нет')], role: [tr('Роль'), (v) => ROLE[v] || v], permissions: [tr('Права'), (v) => v.map((p) => PERM[p] || p).join(', ') || tr('нет')], position: [tr('Название должности'), (v) => v || tr('нет')], reason: [tr('Причина'), (v) => v], reach: [tr('Доступ'), (v) => REACH[v] || v], name: [tr('Название'), (v) => v], doctors: [tr('Врачи'), (v) => [v.added.length && tr`пришли: ${v.added.join(', ')}`, v.removed.length && tr`ушли: ${v.removed.join(', ')}`].filter(Boolean).join('; ')], lockMinutes: [tr('Блокировка, минут'), (v) => v], sharedLogin: [tr('Общий вход'), (v) => (v ? tr('включён') : tr('выключен'))] };
 /** Что изменилось: только поля, у которых старое и новое значение разные. */
 const changes = (e) => Object.keys(FIELD).filter((k) => e.after?.[k] !== undefined && JSON.stringify(e.before?.[k]) !== JSON.stringify(e.after[k])).map((k) => { const [t, f] = FIELD[k]; return `${t}: ${e.before?.[k] !== undefined ? f(e.before[k]) + ' → ' : ''}${f(e.after[k])}`; });
 
@@ -30,7 +30,7 @@ export default async function (el, { can, arg, alive }) {
   let member = arg || '', items = [], end = false;
   const load = async (more) => {
     const q = new URLSearchParams({ ...(member ? { member } : {}), ...(more ? { before: items.at(-1).id } : {}) });
-    const r = await get('/app/clinic/audit?' + q); if (!alive()) return;
+    const r = await get(inPlace('/app/clinic/audit?' + q)); if (!alive()) return;
     items = more ? [...items, ...r] : r; end = r.length < 50; render();
   };
   const render = () => draw($('#log', el), items.length ? html`<ul class="rows">${items.map((e) => html`<li><div><b>${ACT[e.action] || e.action}</b>${changes(e).map((t) => html`<small>${t}</small>`)}<small>${[e.name, whoOf(e.role) !== e.name && whoOf(e.role), e.device, e.ip].filter(Boolean).join(', ')}</small></div>${e.result !== 'ok' && tag(...RES[e.result])}${e.target && !/^[0-9a-f-]{36}$/.test(e.target) && html`<small>${e.target}</small>`}<small>${when(e.ts)}</small></li>`)}</ul>${!end && html`<button class="btn" data-more>Показать ещё</button>`}` : empty(tr('Действий пока нет')));
