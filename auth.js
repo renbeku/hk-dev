@@ -551,11 +551,18 @@
   }
   $('auKeyIn').hidden = !KEYS_OK;
   let keyBusy = false;
+  /* На телефоне могут лежать ключи обоих аккаунтов человека. Выбрал на странице врачей ключ пациента: говорим, какой аккаунт открыт. */
+  function otherRole(a) {
+    const T = window.HK_T || (x => x), say = () => setTimeout(() => toast(`${T(a.role === 'doctor' ? 'Врач' : 'Пациент')}: ${a.phone}`), 700);
+    if (lk.hidden) return say();
+    const o = new MutationObserver(() => { if (lk.hidden) { o.disconnect(); say(); } }); o.observe(lk, { attributes: true, attributeFilter: ['hidden'] });
+  }
   $('auKeyIn').addEventListener('click', async () => {
     if (keyBusy) return; keyBusy = true; $('auMailErr').textContent = '';
     try {
       const r = await keyDance('/app/auth/passkey/options', '/app/auth/passkey'), e = r.json.error;
-      if (r.status === 200 && r.json.me) { hap('success'); const a = fromMe(r.json.me); saveAcct(a); MF.reset(); login(a); return; }
+      if (r.status === 200 && r.json.me) { hap('success'); const a = fromMe(r.json.me), at = roleAt(); saveAcct(a); MF.reset(); await login(a);
+        if (at && at !== (a.role || 'patient')) otherRole(a); return; }
       if (r.cancel) return;
       hap('error');
       $('auMailErr').textContent = e === 'passkey_failed' ? 'Этот ключ не подходит' : e === 'challenge_expired' ? 'Время вышло, попробуйте ещё раз' : e === 'pending_review' ? 'Заявка ещё на проверке у HealKap. Войти можно будет после одобрения.' : apiErr(r);
@@ -769,7 +776,7 @@
     if (regBusy) return;
     const v = k => F.elements[k].value.trim();
     if (!LOGIN_RE.test(v('login'))) return regErr('Логин: от 3 до 16 символов: латинские буквы, цифры и _, начинается с буквы или цифры', F.elements.login);
-    if (nickTaken) return regErr('Этот логин уже занят', F.elements.login);
+    if (nickTaken) return regErr($('auNickMsg').textContent, F.elements.login);   // занят или служебное слово
     if (!signup && pwProblem(F.elements.pw.value)) return regErr(pwProblem(F.elements.pw.value), F.elements.pw);
     if (!signup && F.elements.pw.value !== F.elements.pw2.value) return regErr('Пароли не совпадают', F.elements.pw2);
     // Телефона у аккаунтов нет: всё общение внутри платформы. Медцентр здесь не регистрируется: его создаёт HealKap в панели.
