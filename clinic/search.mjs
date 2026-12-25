@@ -1,7 +1,7 @@
 // Поиск в верхней панели: разделы, пациенты, записи, переписки, врачи, сотрудники, заказы.
 // Данные берутся теми же запросами, что в разделах, поэтому чужого по правам здесь не найти.
 import { $, $$, clock, dayShort, draw, get, html, icon, localDay } from './core.mjs';
-import { tr, word } from './i18n.mjs';
+import { serviceText, tr, word } from './i18n.mjs';
 
 const FRESH = 30000, LIMIT = 6;
 const norm = (s) => String(s || '').toLowerCase().replace(/ё/g, '\u0435');   // ё ищется и как е
@@ -17,7 +17,7 @@ export function search(box, { can, go, nav }) {
     const [cal, chats, work, staff, sales] = await Promise.all([ask(can('general'), `/app/schedule/calendar?from=${localDay()}&days=31`), ask(can('chats'), '/app/chats'), ask(true, '/app/workplaces'), ask(can('owner'), '/app/clinic/members'), ask(can('orders'), '/app/sales')]);
     const appts = (cal?.days || []).flatMap((d) => d.slots.filter((x) => x.status === 'booked').map((x) => ({ d, x })));
     data = [
-      [tr('Записи'), 'cal', appts.map(({ d, x }) => ({ title: x.appt.patient, sub: `${dayShort(d.day)}, ${clock(x.at)}${x.appt.service ? ', ' + x.appt.service : ''}`, to: ['calendar', d.day] }))],
+      [tr('Записи'), 'cal', appts.map(({ d, x }) => ({ title: x.appt.patient, sub: `${dayShort(d.day)}, ${clock(x.at)}${x.appt.service ? ', ' + serviceText(x.appt.service) : ''}`, to: ['calendar', d.day] }))],
       [tr('Сообщения'), 'chat', (chats || []).map((c) => ({ title: c.peer.name, sub: c.peer.nick ? '@' + c.peer.nick : '', to: ['chats', c.id] }))],
       [tr('Врачи'), 'doc', (work?.current || []).map((p) => ({ title: p.name, sub: word(p.city), to: ['doctors'] }))],
       [tr('Сотрудники'), 'team', (staff || []).map((m) => ({ title: m.name, sub: m.position || '', to: ['staff', m.id] }))],

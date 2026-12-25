@@ -2,7 +2,7 @@
 // Врач указывает медцентр → медцентру уведомление → медцентр принимает или отклоняет → принятое проверяет модератор → врач на странице медцентра.
 // Медцентр приглашает врача → врачу уведомление → врач подтверждает или отклоняет → модератор → то же.
 // Убрать связь может любая из сторон без модерации (вторая сторона получает уведомление).
-import { audit, tx, HttpError, validateReason } from '../lib.js';
+import { audit, tx, HttpError, nameHas, nameWords, validateReason } from '../lib.js';
 import { notify } from '../notify.js';
 import { leaveClinic } from '../appt-care.js';
 import { branchScope, seesDoctor } from '../clinic.js';
@@ -34,8 +34,8 @@ export default async function (app) {
     const role = pro(req), want = role === 'doctor' ? 'clinic' : 'doctor', q = String(req.query.q || '').trim();
     if (q.length < 2) return { items: [] };
     return { items: (await db.query(`SELECT u.id, hk_pub_name(u.display_name, u.role) AS name, u.city, p.specialty, ${AVATAR_URL('u')} AS avatar FROM users u JOIN profiles p ON p.user_id = u.id
-      WHERE u.role = $1 AND u.status = 'active' AND u.id <> $2 AND (u.display_name ILIKE '%' || $3 || '%' OR p.nick ILIKE $3 || '%' OR u.login ILIKE $3 || '%')
-      ORDER BY u.display_name LIMIT 20`, [want, req.auth.user.id, q.replace(/[%_\\]/g, '')])).rows };
+      WHERE u.role = $1 AND u.status = 'active' AND u.id <> $2 AND (${nameHas('u.display_name', '$4')} OR p.nick ILIKE $3 || '%' OR u.login ILIKE $3 || '%')
+      ORDER BY u.display_name LIMIT 20`, [want, req.auth.user.id, q.replace(/^@/, '').replace(/[%_\\]/g, ''), nameWords(q)])).rows };
   });
 
   // Предложить связь.

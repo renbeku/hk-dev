@@ -58,8 +58,22 @@ export function validateReason(reason, min = 3) {
   return reason.trim().slice(0, 1000);
 }
 
+// Имена записаны латиницей, а искать их можно русскими и армянскими буквами. Та же таблица LAT в app.js, сверяет test/names.test.js.
+const LAT = { а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ё:'e',ж:'zh',з:'z',и:'i',й:'y',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'kh',ц:'ts',ч:'ch',ш:'sh',щ:'shch',ъ:'',ы:'y',ь:'',э:'e',ю:'yu',я:'ya',
+  ա:'a',բ:'b',գ:'g',դ:'d',ե:'e',զ:'z',է:'e',ը:'y',թ:'t',ժ:'zh',ի:'i',լ:'l',խ:'kh',ծ:'ts',կ:'k',հ:'h',ձ:'dz',ղ:'gh',ճ:'ch',մ:'m',յ:'y',ն:'n',շ:'sh',ո:'o',չ:'ch',պ:'p',ջ:'j',ռ:'r',ս:'s',վ:'v',տ:'t',ր:'r',ց:'ts',ւ:'v',փ:'p',ք:'k',և:'ev',օ:'o',ֆ:'f' };
+const latin = (w) => w.toLowerCase().replace(/ու/g, 'u').replace(/[а-яёա-և]/g, (c) => LAT[c] ?? c);
+const TITLES = /^(dr|doctor|doktor|др|доктор|врач|բժիշկ|դոկտոր)$/i;
+/** Слова имени для поиска: в любом порядке, без «Dr», с латинским написанием. Каждое слово даёт шаблоны ILIKE через «|». Пустой запрос: null. */
+export function nameWords(rawQ) {
+  const all = String(rawQ ?? '').trim().slice(0, 80).split(/[\s.,|]+/).filter(Boolean).slice(0, 8);
+  const words = all.filter((w) => !TITLES.test(w)), list = words.length ? words : all;
+  return list.length ? list.map((w) => [...new Set([w, latin(w)])].filter(Boolean).map((x) => `%${x.replace(/[\\%_]/g, (c) => '\\' + c)}%`).join('|')) : null;
+}
+/** SQL: в имени (col) есть все слова из параметра nameWords (вида «$1»). */
+export const nameHas = (col, param) => `(SELECT bool_and(${col} ILIKE ANY(string_to_array(w, '|'))) FROM unnest(${param}::text[]) w)`;
+
 /**
- * Единый поиск человека по ФИО, ID (целиком или началом), телефону или почте.
+ * Единый поиск человека по ФИО (слова в любом порядке), ID (целиком или началом), телефону или почте.
  * Телефон и почта хранятся только как HMAC, поэтому ищутся по точному совпадению (телефон — с «+» и кодом страны).
  * Возвращает SQL-условие (для пустого запроса — всегда истинное) и 4 параметра, номера которых начинаются с `from`.
  */
@@ -70,8 +84,8 @@ export function personSearch(hmacKey, rawQ, alias = 'u', from = 1) {
   const email = /^[^@\s]+@[^@\s]+$/.test(q) ? hmac(hmacKey, 'email:' + q.toLowerCase()) : null;
   const n = (i) => `$${from + i}`;
   return {
-    sql: `(${n(0)}::text IS NULL OR ${alias}.display_name ILIKE '%' || ${n(0)} || '%' ESCAPE '\\' OR ${alias}.id::text ILIKE ${n(1)} || '%' ESCAPE '\\' OR ${alias}.phone_hash = ${n(2)} OR ${alias}.email_hash = ${n(3)})`,
-    args: [q ? esc : null, q ? esc : null, phone, email],
+    sql: `(${n(0)}::text[] IS NULL OR ${nameHas(`${alias}.display_name`, n(0))} OR ${alias}.id::text ILIKE ${n(1)} || '%' ESCAPE '\\' OR ${alias}.phone_hash = ${n(2)} OR ${alias}.email_hash = ${n(3)})`,
+    args: [nameWords(q), q ? esc : null, phone, email],
   };
 }
 

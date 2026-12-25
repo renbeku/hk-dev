@@ -808,8 +808,9 @@
     let rows; try { rows = await srvApi('GET', '/app/calls'); } catch { callLogAt = 0; return; }
     callLog = rows; if (listTab === 'calls') renderList();
   }
+  const nameOf = c => { const d = who(c.doc); return `${d.short} ${d.full} ${d.nick || ''}`; };
   function renderCalls(q) {
-    const rows = [], fits = c => !q || who(c.doc).full.toLowerCase().includes(q);
+    const rows = [], fits = c => !q || matches(q, nameOf(c));
     chats.forEach(c => { if (!(callLog && c.srv) && fits(c)) c.msgs.forEach(m => { if (m.type === 'call') rows.push({ c, m }); }); });
     (callLog || []).forEach(x => { const c = chats.find(y => y.sid === x.chatId); if (c && fits(c)) rows.push({ c, m: srvMsg({ ...x, type: 'call' }) }); });
     rows.sort((a, b) => b.m.t - a.m.t);
@@ -846,7 +847,7 @@
     syncUnread();
     const q = $('chatSearch').value.trim().toLowerCase();
     if (listTab === 'calls') return renderCalls(q);
-    const sorted = chats.filter(c => c.msgs.length && (!q || who(c.doc).full.toLowerCase().includes(q)))
+    const sorted = chats.filter(c => c.msgs.length && (!q || matches(q, nameOf(c))))
       .sort((a, b) => (isHK(b) - isHK(a)) || (b.msgs.at(-1).t - a.msgs.at(-1).t));
     $('chatList').innerHTML = sorted.map(c => {
       const d = who(c.doc), last = c.msgs.at(-1);

@@ -1,6 +1,6 @@
 // Сообщения от имени аккаунта HealKap: в чат и/или в ленту, всем / по ролям / выбранным людям, с вложениями.
 // Отправляет только владелец, после предпросмотра и повторной проверки ключом. Каждая отправка пишется в журнал.
-import { audit, tx, HttpError } from '../lib.js';
+import { audit, tx, HttpError, nameHas, nameWords } from '../lib.js';
 import { sendStored } from '../media.js';
 import { hmac, safeEqual } from '../crypto.js';
 import { requireConfirm } from '../guards.js';
@@ -95,9 +95,9 @@ export default async function (app) {
     return (await db.query(
       `SELECT u.id, u.display_name AS name, u.role, u.city, coalesce(p.specialty, '') AS specialty FROM users u LEFT JOIN profiles p ON p.user_id = u.id
         WHERE u.status = 'active' AND u.role = ANY($1::text[])
-          AND (u.display_name ILIKE '%' || $2 || '%' OR u.id::text ILIKE $2 || '%' OR u.phone_hash = $3 OR u.email_hash = $4)
+          AND (${nameHas('u.display_name', '$5')} OR u.id::text ILIKE $2 || '%' OR u.phone_hash = $3 OR u.email_hash = $4)
         ORDER BY u.display_name LIMIT 20`,
-      [req.query.role ? [req.query.role] : ROLES, esc, phone, email])).rows;
+      [req.query.role ? [req.query.role] : ROLES, esc, phone, email, nameWords(q)])).rows;
   });
 
   // Списки для кнопок «Специальность» и «Город».
