@@ -182,14 +182,23 @@ export default async function (el, { me, arg, alive, refreshCounts }) {
 
   // ---- События ----
   const afterKey = async () => { state = await ready(); if (!alive()) return; keybar(); await loadList(); if (cur) openChat(list.find((c) => c.id === cur.id) || cur); };
+  // Прежний компьютер мог ещё не отправить копию последних сообщений: закрытые проверяем ещё два раза.
+  // Обновляются только сообщения: поле ввода не перерисовывается, курсор остаётся на месте.
+  const recheck = async () => {
+    const c = cur, shut = alive() && state === 'ready' && c ? c.msgs.filter((m) => m.locked) : []; if (!shut.length) return;
+    for (const m of shut) await openMsg(c.id, c.peer.id, m);
+    if (!alive() || cur !== c) return;
+    renderMsgs(false); await loadList();
+  };
+  const afterCode = () => { afterKey(); for (const ms of [6e3, 25e3]) setTimeout(() => recheck().catch(() => {}), ms); };
   el.onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
     if ('list' in d) { cur = null; turn++; $('.chats', el).classList.remove('open'); draw($('#thread', el), empty(tr('Выберите переписку'))); renderList(); return; }
     if (d.chat) openChat(list.find((c) => c.id === d.chat));
-    if ('restore' in d) restoreDialog(afterKey, me.member?.role === 'owner');
+    if ('restore' in d) restoreDialog(afterCode, me.member?.role === 'owner');
     if ('key' in d) run(b, afterKey);
-    if ('safe' in d) state === 'ready' ? safetyDialog(cur.peer.id, cur.peer.name, afterKey) : state === 'restore' && restoreDialog(afterKey, me.member?.role === 'owner');
+    if ('safe' in d) state === 'ready' ? safetyDialog(cur.peer.id, cur.peer.name, afterKey) : state === 'restore' && restoreDialog(afterCode, me.member?.role === 'owner');
     if ('file' in d) $('.composer input', el).click();
     if (d.pic) viewer(d.pic);
     if (d.reload) { const m = cur.msgs.find((x) => x.id === d.reload); m.fail = false; renderMsgs(false); }
