@@ -24,6 +24,8 @@ before(async () => {
 });
 after(async () => { await app.close(); await db.end(); });
 
+const sure = async (c) => assert.equal((await c.post('/api/app/me/stepup', {})).status, 200);
+
 test('ключи: публикация, без перезаписи по ошибке, ключ собеседника только при общей переписке, резервная копия', async () => {
   const P = U.P.c, D = U.D.c, X = U.X.c;
   { const me0 = (await P.get('/api/app/e2ee/me')).json; assert.equal(me0.key, null); assert.equal(me0.userId, U.P.id); }
@@ -44,6 +46,9 @@ test('ключи: публикация, без перезаписи по оши�
   assert.equal((await P.get(`/api/app/e2ee/keys/${U.D.id}`)).json.key, null, 'у врача ключа ещё нет');
 
   // новый ключ (replace) — старая резервная копия больше не подходит и стирается
+  assert.equal((await P.put('/api/app/e2ee/key', { encPub: K('c'), sigPub: K('d'), replace: true })).json.error, 'stepup_required');
+  assert.equal((await P.get('/api/app/e2ee/me')).json.key.hasBackup, true, 'без подтверждения ничего не стёрто');
+  await sure(P);
   assert.equal((await P.put('/api/app/e2ee/key', { encPub: K('c'), sigPub: K('d'), replace: true })).status, 200);
   assert.equal((await P.get('/api/app/e2ee/me')).json.key.hasBackup, false);
 });
@@ -148,8 +153,9 @@ test('устройства и предварительные ключи: рег�
   // второе устройство, затем новый ключ аккаунта — все устройства отключаются
   await P.post('/api/app/e2ee/devices', { id: dev2, ik: K('j'), cert: K('t') });
   await P.put(`/api/app/e2ee/devices/${dev2}/prekeys`, { spk: { id: 1, pub: K('q'), sig: K('h') } });
-  assert.equal((await P.req('DELETE', `/api/app/e2ee/devices/${dev2}`)).status, 200);
-  assert.equal((await P.get(`/api/app/e2ee/devices/${U.P.id}`)).json.length, 1);
+  assert.equal((await P.req('DELETE', `/api/app/e2ee/devices/${dev2}`)).json.error, 'use_rotate', 'отключение только вместе со сменой ключа');
+  assert.equal((await P.get(`/api/app/e2ee/devices/${U.P.id}`)).json.length, 2);
+  await sure(P);
   const k = (await P.get('/api/app/e2ee/me')).json.key;
   assert.equal((await P.put('/api/app/e2ee/key', { encPub: K('e'), sigPub: K('f'), replace: true })).status, 200);
   assert.equal((await P.get(`/api/app/e2ee/devices/${U.P.id}`)).json.length, 0, 'новый ключ аккаунта — прежние устройства отключены');

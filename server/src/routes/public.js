@@ -1,5 +1,5 @@
 // Публичные эндпоинты и эндпоинты приложения (сеанс приложения, не панели).
-import { passwordChanged } from './e2ee.js';
+import { passwordChanged, sessionsCut } from './e2ee.js';
 import { scrypt as scryptCb, randomBytes, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { hmac, encrypt, safeEqual, sha256, newToken, sealServer } from '../crypto.js';
@@ -397,6 +397,20 @@ export default async function (app) {
     });
   });
 
+  // Подтвердить личность перед важным действием: пароль, а при двухфакторной защите ещё и код. Действует несколько минут и на одно действие.
+  // У аккаунта без пароля (вход по SMS) подтверждением служит недавний вход.
+  app.post('/app/me/stepup', { ...auth(), config: { rateLimit: { max: 10, timeWindow: '10 minutes' } }, schema: { body: { type: 'object', additionalProperties: false, properties: { password: { type: 'string', maxLength: 128 }, code: { type: 'string', maxLength: 20 } } } } }, async (req) => {
+    if (req.auth.member) throw new HttpError(403, 'missing_permission');   // сотрудники медцентра подтверждают себя по Passkey
+    const me = req.auth.user.id, b = req.body || {};
+    const fail = async (status, code, extra) => { await audit(db, { req, action: 'app.stepup', targetType: 'user', targetId: me, reason: code, result: 'failed' }); throw new HttpError(status, code, extra); };
+    const u = (await db.query(`SELECT u.pw_hash, u.totp_secret IS NOT NULL AS tfa, s.created_at > now() - interval '15 minutes' AS fresh FROM users u JOIN sessions s ON s.id = $2 WHERE u.id = $1`, [me, req.auth.session.id])).rows[0];
+    if (u.pw_hash ? !(b.password && await verifyPassword(b.password, u.pw_hash)) : !u.fresh) return fail(401, u.pw_hash ? 'bad_password' : 'relogin_required');
+    if (u.tfa && !b.code) throw new HttpError(400, 'code_required', { twofa: true });
+    if (u.tfa && !(await tx(db, (q) => useCode(q, me, b.code)))) return fail(400, 'bad_code');
+    await db.query('UPDATE sessions SET stepup_until = now() + make_interval(mins => $2) WHERE id = $1', [req.auth.session.id, cfg.stepUpMinutes]);
+    return { ok: true };
+  });
+
   // Смена пароля: нужен текущий. Новый — по тем же правилам, что при регистрации. Остальные сеансы завершаются, текущий остаётся.
   app.post('/app/me/password', { ...auth(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } }, schema: { body: { type: 'object', required: ['old', 'password'], additionalProperties: false, properties: { old: { type: 'string', maxLength: 128 }, password: pwSchema, code: { type: 'string', maxLength: 20 } } } } }, async (req) => {
     const me = req.auth.user.id;
@@ -495,15 +509,20 @@ export default async function (app) {
   app.post('/app/me/sessions/:id/revoke', { ...auth(), config: { rateLimit: { max: 30, timeWindow: '1 minute' } }, schema: { params: { type: 'object', required: ['id'], properties: { id: { type: 'string', format: 'uuid' } } } } }, async (req) => {
     const me = req.auth.user.id;
     if (req.params.id === req.auth.session.id) throw new HttpError(400, 'current_session');
-    const r = await db.query(`UPDATE sessions SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND kind = 'app' AND revoked_at IS NULL`, [req.params.id, me]);
-    if (!r.rowCount) throw new HttpError(404, 'not_found');
-    await audit(db, { req, action: 'app.session_revoke', targetType: 'session', targetId: req.params.id });
-    return { ok: true };
+    return tx(db, async (q) => {
+      const r = await q.query(`UPDATE sessions SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND kind = 'app' AND revoked_at IS NULL`, [req.params.id, me]);
+      if (!r.rowCount) throw new HttpError(404, 'not_found');
+      await audit(q, { req, action: 'app.session_revoke', targetType: 'session', targetId: req.params.id });
+      return { ok: true, keyDue: await sessionsCut(q, me, [req.params.id]) };   // keyDue: на том устройстве остался ключ переписки
+    });
   });
   app.post('/app/me/sessions/revoke-others', { ...auth(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
-    const r = await db.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'app' AND id <> $2 AND revoked_at IS NULL`, [req.auth.user.id, req.auth.session.id]);
-    await audit(db, { req, action: 'app.session_revoke_others', targetType: 'user', targetId: req.auth.user.id, after: { revoked: r.rowCount } });
-    return { ok: true, revoked: r.rowCount };
+    const me = req.auth.user.id;
+    return tx(db, async (q) => {
+      const r = await q.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'app' AND id <> $2 AND revoked_at IS NULL RETURNING id`, [me, req.auth.session.id]);
+      await audit(q, { req, action: 'app.session_revoke_others', targetType: 'user', targetId: me, after: { revoked: r.rowCount } });
+      return { ok: true, revoked: r.rowCount, keyDue: await sessionsCut(q, me, r.rows.map((x) => x.id)) };
+    });
   });
 
   app.get('/app/me', auth(), async (req) => {

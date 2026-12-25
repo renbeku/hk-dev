@@ -453,7 +453,7 @@
   }
   /* ---------- Шифрование: окна ---------- */
   const afterKey = () => { chats.forEach(c => { if (c.srv) c.loaded = false; }); loadChats(); if (active && active.srv && current === 'chat') fetchMsgs(active, false).then(() => renderChat(false)).catch(() => {}); };
-  let trustAsk = null, linkReq = null, linkAsk = null, linkSeen = new Map(), resetArm = false;
+  let trustAsk = null, linkReq = null, linkAsk = null, linkSeen = new Map(), confAct = null;
   async function e2Info(c) {
     const st = await E2.init();
     if (st === 'restore') return e2Restore();
@@ -476,12 +476,28 @@
     window.openSheet('Шифрование', `<div class="e2-hero">${icon('lock')}<b>Сквозное шифрование</b><small>Сообщения, фото, видео, голосовые и документы шифруются на телефоне. Сервер HealKap хранит их только в зашифрованном виде и прочитать не может.</small></div>${code}
       <h4 class="st-h">Код восстановления</h4><p class="e2-note">${k.hasBackup ? 'Создан. С ним переписка откроется на новом телефоне.' : 'Не создан. Без него на новом телефоне (если старого уже нет) прежняя переписка не откроется.'}</p>
       <button class="st-btn st-blue" type="button" data-e2ee-act="backup">${k.hasBackup ? 'Создать новый код' : 'Создать код восстановления'}</button>
-      <h4 class="st-h">Устройства с перепиской</h4><div class="e2-devs" id="e2Devs"><p class="e2-note">Загрузка…</p></div>
+      <h4 class="st-h">Устройства с перепиской</h4>${k.due ? '<button class="st-btn st-red" type="button" data-e2ee-act="due">Сменить ключ переписки</button>' : ''}<div class="e2-devs" id="e2Devs"><p class="e2-note">Загрузка…</p></div>
       <h4 class="st-h">Не видны прежние сообщения</h4><div id="e2Link"><button class="st-btn" type="button" data-e2ee-act="again">Вернуть переписку</button></div>
       <p class="e2-note">У каждого устройства свои ключи, ключ каждого сообщения одноразовый (прямая секретность): даже если ключи украдут, прежние сообщения с сервера не прочитать.</p>`, 'e2ee');
     if (linkReq) linkDraw();
     e2Devs();
   }
+  // Важное действие с ключом: сервер ждёт пароль (и код, если включена двухфакторная защита). act выполняется после подтверждения.
+  async function e2Confirm(title, notes, label, act, red) {
+    let s; try { const r = await fetch('/api/app/me/2fa', { credentials: 'same-origin' }); if (!r.ok) throw 0; s = await r.json(); } catch { return toast('Нет связи с сервером'); }
+    confAct = act;
+    window.openSheet(title, `${notes.map(t => `<p class="e2-note">${t}</p>`).join('')}
+      <form class="st-form" id="e2Conf" autocomplete="off">${s.needPassword ? '<input type="password" id="e2Pw" placeholder="Пароль от аккаунта" autocomplete="current-password">' : ''}${s.enabled ? '<input id="e2Otp" inputmode="numeric" placeholder="Код из приложения или резервный код" autocomplete="one-time-code" maxlength="20">' : ''}
+      <p class="st-err" id="e2ConfErr"></p><button class="st-btn ${red ? 'st-red' : 'st-blue'}" type="submit">${label}</button></form>
+      ${s.needPassword ? '<p class="e2-note">Если забыли пароль, выйдите из аккаунта и восстановите его по почте.</p>' : ''}`, 'e2ee');
+  }
+  const CONF_ERR = { bad_password: 'Неверный пароль', bad_code: 'Код не подходит. Проверьте его', code_required: 'Введите код', relogin_required: 'Выйдите из аккаунта, войдите снова и повторите.', rate_limited: 'Слишком часто. Попробуйте позже', key_changed: 'Ключ переписки сменился. Попробуйте ещё раз' };
+  const OLD_CODE = 'Прежний код восстановления перестанет действовать, понадобится новый.';
+  const oldCode = () => (E2.server() || {}).hasBackup ? [OLD_CODE] : [];
+  // Сеанс другого устройства завершили («Связанные устройства»), а ключ переписки на нём остался.
+  const keyDue = () => e2Confirm('Сменить ключ переписки', ['Сеанс завершён, но на том устройстве остался ключ переписки. Смените его. Остальные ваши устройства продолжат работать.', ...oldCode()], 'Сменить ключ переписки',
+    async () => { await E2.revokeDevice(); return 'Ключ переписки сменён'; });
+  window.hkKeyDue = async () => { if (await E2.init(true) === 'ready' && (E2.server() || {}).due) keyDue(); };
   async function e2Devs() {
     const el = $('e2Devs'); if (!el) return;
     let list; try { list = await E2.myDevices(); } catch { el.innerHTML = '<p class="e2-note">Не удалось загрузить список</p>'; return; }
@@ -491,7 +507,7 @@
   }
   // again: переписка уже открыта, но часть прежних сообщений сюда не попала.
   function e2Restore(again) {
-    const k = E2.server() || {}; resetArm = false;
+    const k = E2.server() || {};
     window.openSheet('Шифрование', `<div class="e2-hero">${icon('lock')}<b>${again ? 'Вернуть переписку' : 'Откройте переписку на этом устройстве'}</b><small>${again ? 'Загрузите прежние сообщения с другого устройства или по коду восстановления.' : 'Переписка зашифрована ключом, который хранится только на ваших устройствах.'}</small></div>
       ${k.hasBackup ? `<h4 class="st-h">Код восстановления</h4><form class="st-form" id="e2Form" autocomplete="off"><input id="e2Code" placeholder="XXXX XXXX XXXX XXXX XXXX XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false"><p class="st-err" id="e2Err"></p><button class="st-btn st-blue" type="submit">Открыть переписку</button></form>` : ''}
       <h4 class="st-h">С другого устройства</h4><p class="e2-note">Откройте HealKap на телефоне, где переписка уже открыта, и подтвердите вход.</p>
@@ -554,17 +570,20 @@
           <button class="st-btn st-blue" type="button" data-e2ee-act="copy">Скопировать</button>`, 'e2ee');
       }
       if (k === 'revoke') {
+        const dev = a.dataset.dev, off = async () => { await E2.revokeDevice(dev); return 'Устройство отключено'; };
+        if ((E2.server() || {}).confirm) return e2Confirm('Отключить устройство', ['Вход на этом устройстве закроется, ключ переписки сменится. Остальные ваши устройства продолжат работать.', ...oldCode()], 'Отключить', off, true);
         if (a.dataset.arm !== '1') { a.dataset.arm = '1'; a.textContent = 'Точно?'; return; }
-        a.disabled = true; await E2.revokeDevice(a.dataset.dev); toast('Устройство отключено'); e2Devs();
+        a.disabled = true; toast(await off()); e2Devs();
       }
       if (k === 'copy') { await navigator.clipboard.writeText($('e2Rec').textContent); toast('Код скопирован'); }
       if (k === 'link') {
         a.disabled = true; linkFollow(await E2.requestLink());
       }
+      if (k === 'due') keyDue();
       if (k === 'again') e2Restore(true);
       if (k === 'reset') {
-        if (!resetArm) { resetArm = true; a.textContent = 'Точно создать новый ключ?'; return; }
-        a.disabled = true; await E2.resetKey(); $('shClose').click(); toast('Новый ключ создан'); afterKey();
+        e2Confirm('Создать новый ключ', ['Создайте новый ключ: прежние сообщения на этом устройстве не откроются, новые будут работать. Собеседники увидят, что ключ сменился.'], 'Создать новый ключ',
+          async () => { await E2.resetKey(); return 'Новый ключ создан'; }, true);
       }
       if (k === 'approve' && linkAsk) {
         a.disabled = true;
@@ -585,6 +604,20 @@
       a.disabled = false; toast(er.code === 'key_changed' ? 'Ключ переписки сменился. Попробуйте ещё раз' : 'Не получилось. Проверьте интернет'); }
   });
   document.addEventListener('submit', async e => {
+    if (e.target.id === 'e2Conf') {
+      e.preventDefault();
+      const b = e.target.querySelector('button[type=submit]'), er = $('e2ConfErr'), act = confAct; b.disabled = true; er.textContent = '';
+      try {
+        const r = await window.hkJson('POST', '/app/me/stepup', { ...($('e2Pw') ? { password: $('e2Pw').value } : {}), ...($('e2Otp') && $('e2Otp').value.trim() ? { code: $('e2Otp').value.trim() } : {}) });
+        if (!r.ok) throw { code: r.status === 429 ? 'rate_limited' : (await r.json().catch(() => ({}))).error };
+        const said = await act(); if ($('e2Conf')) $('shClose').click();   // могло открыться окно нового кода восстановления
+        toast(said); afterKey();
+      } catch (x) {
+        if (x.code === 'owner_resets') return E2.init(true).then(() => e2Restore());
+        if ($('e2ConfErr')) $('e2ConfErr').textContent = CONF_ERR[x.code] || 'Не получилось. Проверьте интернет'; b.disabled = false;
+      }
+      return;
+    }
     if (e.target.id !== 'e2Form') return;
     e.preventDefault();
     const btn = e.target.querySelector('button[type=submit]'), err = $('e2Err'); btn.disabled = true; err.textContent = '';
@@ -596,7 +629,7 @@
   $('shClose') && $('shClose').addEventListener('click', () => { if (linkAsk) { linkSeen.set(linkAsk.id, Date.now() + 60e3); linkAsk = null; } }, true);
   // Общий вход медцентра: ключ сменился, прежний код восстановления к нему не подходит.
   E2.on(() => {
-    if (E2.takeLostBackup()) window.openSheet('Нужен новый код восстановления', `<p class="e2-note">Ключ переписки медцентра сменился. Прежний код восстановления к нему не подходит.</p>
+    if (E2.takeLostBackup()) window.openSheet('Нужен новый код восстановления', `<p class="e2-note">Ключ переписки сменился. Прежний код восстановления к нему не подходит.</p>
       <button class="st-btn st-blue" type="button" data-e2ee-act="backup">Создать новый код</button>`, 'e2ee');
   });
   E2.on(() => { if (active && active.srv && current === 'chat') renderChat(false); });
