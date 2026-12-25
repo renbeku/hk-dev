@@ -15,12 +15,12 @@ const ERR = {
   clinic_owner_locked: 'Владелец уже подключался. Его ключ, сброс входа и передачу прав делает только супер админ.', identity_required: 'Сначала проверьте личность владельца.', owner_contact_required: 'Укажите телефон или почту владельца.', clinic_status_page: 'Статус этого медцентра меняется в разделе «Медцентры».',
   bad_timezone: 'Часовой пояс не найден. Пример: Asia/Yerevan.', clinic_closed: 'Медцентр закрыт: сначала верните ему рабочий статус.', bad_state: 'Состояние уже изменилось. Откройте заново.',
   too_large: 'Файл больше 500 МБ.', too_many: 'Достигнут предел: не больше 100 файлов в заметке и 2000 заметок.', file_key_missing: 'На сервере не задан ключ шифрования файлов (HK_FILE_KEY).', upload_failed: 'Загрузка прервалась. Попробуйте ещё раз.', empty: 'Файл пустой.',
-  no_photo: 'Фото ещё не загружено.', owner_title: 'Имя супер админа меняется в поле «Имя в шапке».', no_changes: 'Изменений нет.',
+  no_photo: 'Фото ещё не загружено.', future_month: 'Этот месяц ещё не наступил, оклад за него начислить нельзя.', owner_title: 'Имя супер админа меняется в поле «Имя в шапке».', no_changes: 'Изменений нет.',
   not_pending: 'Отзыв уже проверен.',
   staff_only: 'Это может только руководитель персонала.', head_only_owner: 'Главными админами управляет только супер админ.', not_self: 'Себе это изменить нельзя.', head_has_all: 'У главного админа и так все права.', already_head: 'Уже главный админ.', admins_only: 'Только для админов.', chat_disabled: 'Чат команды выключен.', chat_banned: 'Вам запрещено писать в чат.', chat_forbidden: 'Этот чат вам недоступен.',
   nothing_to_approve: 'Товар уже проверен.', nothing_to_reject: 'Товар уже проверен.', not_published: 'Товар не в продаже.', not_blocked: 'Товар не заблокирован.',
   login_taken: 'Этот логин уже занят.', login_reserved: 'Этот логин служебный, его занять нельзя.', bad_login: 'Логин: от 3 до 16 символов, латиница, цифры и _.',
-  phone_taken: 'Этот телефон уже у другого аккаунта.', email_taken: 'Эта почта уже у другого аккаунта.', email_unreadable: 'Почта в заявке не открывается. Отклоните заявку и попросите отправить её снова.', bad_birth: 'Проверьте дату рождения.', nothing_to_change: 'Вы ничего не изменили.', sex_patient_only: 'Пол указывается только у пациента.',
+  phone_taken: 'Этот телефон уже у другого аккаунта.', email_taken: 'Эта почта уже у другого аккаунта с той же ролью.', email_unreadable: 'Почта в заявке не открывается. Отклоните заявку и попросите отправить её снова.', bad_birth: 'Проверьте дату рождения.', nothing_to_change: 'Вы ничего не изменили.', sex_patient_only: 'Пол указывается только у пациента.',
   fs_not_found: 'Файл или папка не найдены.', fs_denied: 'Нет прав на это действие.', fs_exists: 'Файл или папка с таким именем уже есть.', fs_bad_name: 'Недопустимое имя.',
   fs_changed: 'Файл изменили на сервере, пока он был открыт. Закройте его и откройте заново.', fs_no_session: 'Консоль закрыта. Откройте её снова.',
   fs_protected: 'Эту системную папку удалять нельзя.', fs_not_file: 'Это не файл.', fs_not_dir: 'Это не папка.', fs_is_dir: 'Это папка.', fs_os: 'Ошибка файловой системы.', fs_bad_path: 'Неверный путь.',
@@ -840,7 +840,7 @@ async function pgAccounts(el) {
           if (r) { closeAll(); act(() => api('POST', `/accounts/${a.id}/${blocked ? 'unblock' : 'block'}`, { reason: r }), blocked ? 'Разблокирован' : 'Заблокирован').then(load); }
         }));
         if (a.twofa) btns.push(btn('Сбросить 2FA', '', async () => {
-          const r = await askReason('Сбросить двухфакторную защиту', 'Только если человек потерял телефон и резервные коды и вы убедились, что это он. Войти можно будет по одному паролю.', { danger: true, okLabel: 'Сбросить' });
+          const r = await askReason('Сбросить двухфакторную защиту', 'Только если человек потерял телефон и запасные коды и вы убедились, что это он. Войти можно будет по одному паролю.', { danger: true, okLabel: 'Сбросить' });
           if (r) { closeAll(); act(() => api('POST', `/accounts/${a.id}/2fa-reset`, { reason: r }), 'Двухфакторная защита сброшена').then(load); }
         }));
         if (a.role !== 'patient') btns.push(btn('Публичная страница', '', () => { closeAll(); profilePageEditor(a); }));
@@ -886,10 +886,12 @@ async function pgAccounts(el) {
 // ---- Медцентры: создание, данные организации, владелец, одноразовые ключи сотрудников, устройства, история (супер админ и главный админ) ----
 const CL_ST = { created: ['Создан', 'gold'], pending: ['Ожидает подтверждения', 'gold'], review: ['На проверке', 'gold'], active: ['Активен', 'green'], suspended: ['Приостановлен', 'red'], blocked: ['Заблокирован', 'red'], archived: ['В архиве', 'red'] };
 const CL_ROLE = { owner: 'Владелец', admin: 'Администратор', custom: 'Свои права', healkap: 'HealKap' };
+const CL_POST = { manager: 'Управляющий филиалом', chief: 'Главврач', head: 'Заведующий отделением', admin: 'Администратор', reception: 'Регистратор', other: 'Другая должность' };
+const clJob = (m) => (m.role === 'owner' ? CL_ROLE.owner : m.post === 'other' ? m.position || m.roleName || CL_POST.other : CL_POST[m.post]);
 const CL_DEV = { online: ['Онлайн', 'green'], locked: ['Экран закрыт', 'gold'], offline: ['Офлайн', ''], ended: ['Сеанс завершён', ''], pending: ['Ждёт подтверждения', 'gold'], blocked: ['Заблокировано', 'red'] };
 const CL_ACT = { login: 'Вход', logout: 'Выход', unlock: 'Подтверждение личности', 'key.wrong': 'Неверный ключ подключения', 'member.activate': 'Сотрудник подключился', 'member.create': 'Создан сотрудник', 'member.edit': 'Данные и права сотрудника изменены',
   'member.pin': 'Задан код экрана', 'member.pin_off': 'Код экрана убран',
-  'member.suspend': 'Доступ сотрудника приостановлен', 'member.restore': 'Доступ сотрудника возвращён', 'member.dismiss': 'Сотрудник уволен', 'member.backup': 'Новые резервные коды', 'device.add': 'Подключено устройство', 'device.request': 'Устройство просит подключение',
+  'member.suspend': 'Доступ сотрудника приостановлен', 'member.restore': 'Доступ сотрудника возвращён', 'member.dismiss': 'Сотрудник уволен', 'member.backup': 'Новые резервные коды', 'member.key': 'Сотруднику выдан ключ', 'member.key_revoke': 'Ключ сотрудника отозван', 'member.reset': 'Вход сотрудника сброшен владельцем', 'device.add': 'Подключено устройство', 'device.request': 'Устройство просит подключение',
   'device.approve': 'Устройство подтверждено', 'device.end': 'Сеанс устройства завершён', 'device.block': 'Устройство заблокировано', 'device.unblock': 'Устройство разблокировано', 'device.remove': 'Устройство удалено', 'device.rename': 'Устройство переименовано', 'device.end_all': 'Завершены все сеансы',
   'role.create': 'Создан набор прав', 'role.edit': 'Набор прав изменён', 'role.delete': 'Набор прав удалён', 'org.security': 'Настройки безопасности изменены', 'access.denied': 'Отказ в доступе',
   'appt.create': 'Пациент записан к врачу', 'appt.edit': 'Запись изменена', 'appt.move': 'Запись перенесена', 'appt.status': 'Статус записи изменён', 'patient.create': 'Добавлен пациент', 'patient.edit': 'Данные пациента изменены', 'appt.cancel': 'Запись отменена', 'schedule.rules': 'График изменён', 'schedule.day': 'День в графике изменён', 'schedule.block': 'Окно для записи изменено', 'doctor.invite': 'Приглашён врач', 'doctor.accept': 'Врач принят', 'doctor.decline': 'Врачу отказано', 'doctor.cancel': 'Приглашение врача отменено', 'doctor.remove': 'Врач исключён',
@@ -900,7 +902,7 @@ const CL_ACT = { login: 'Вход', logout: 'Выход', unlock: 'Подтве�
   'shift.create': 'Добавлены смены врача', 'shift.edit': 'Смена врача изменена', 'shift.delete': 'Смена врача удалена', 'shift.copy': 'Неделя смен повторена', 'absence.create': 'Добавлено отсутствие врача', 'absence.delete': 'Отсутствие врача отменено',
   'e2ee.key': 'Создан ключ переписки', 'e2ee.reset': 'Создан новый ключ переписки, прежняя закрыта', 'e2ee.rotate': 'Ключ переписки сменён, рабочие места остались подключены', 'e2ee.backup': 'Создан код восстановления переписки', 'e2ee.link': 'Переписка открыта на устройстве', 'e2ee.device': 'Устройство отключено от переписки',
   'healkap.create': 'Медцентр создан', 'healkap.connect': 'Кабинет подключён', 'healkap.edit': 'Данные организации изменены', 'healkap.status': 'Статус медцентра изменён', 'healkap.owner': 'Назначен владелец', 'healkap.key': 'Выдан ключ подключения', 'healkap.key_revoke': 'Ключ подключения отозван', 'healkap.reset': 'Вход сотрудника сброшен' };
-const CL_PERM = { 'appts.view': 'Видеть записи пациентов', 'appts.manage': 'Записывать, переносить и отменять', patients: 'База пациентов и телефоны', 'schedule.edit': 'Менять график и окна', chats: 'Переписка с пациентами и врачами', notices: 'Уведомления медцентра', 'doctors.manage': 'Добавлять и исключать врачей', 'profile.edit': 'Страница, услуги и цены', posts: 'Посты в ленте', orders: 'Заказы и товары', 'audit.view': 'История действий' };
+const CL_PERM = { 'appts.view': 'Видеть записи пациентов', 'appts.manage': 'Записывать, переносить и отменять', patients: 'База пациентов и телефоны', 'schedule.edit': 'Менять график и окна', chats: 'Переписка с пациентами и врачами', notices: 'Уведомления медцентра', 'doctors.manage': 'Добавлять и исключать врачей', 'profile.edit': 'Страница, услуги и цены', posts: 'Посты в ленте', orders: 'Заказы и товары', 'audit.view': 'История действий', 'staff.view': 'Видеть своих сотрудников', 'staff.manage': 'Добавлять и менять своих сотрудников', 'departments.manage': 'Создавать и менять отделения' };
 const CL_ID = { document: 'По документу', meeting: 'При личной встрече', video: 'По видеосвязи' };
 const ruDay = (d) => (d ? d.split('-').reverse().join('.') : '');
 const inp = (value = '', attrs = {}) => h('input', { type: 'text', maxlength: 200, value: value || '', ...attrs });
@@ -932,11 +934,11 @@ async function pgClinics(el) {
     const rows = await api('GET', '/clinics?q=' + encodeURIComponent(q));
     out.replaceChildren(rows.length ? h('div', { class: 'cards' }, rows.map((c) => {
       const [t, k] = c.status ? CL_ST[c.status] : ['Не подключён', ''];
-      return listRow({ avatar: accAvatar(c.photo, c.name), title: c.name, sub: [c.number, c.city, c.waiting ? `ждут ключ: ${c.waiting}` : c.members ? `сотрудников: ${c.members}` : ''].filter(Boolean).join(' · '), badge: pill(t, k), onclick: () => clinicView(c.id, load) });
+      return listRow({ avatar: accAvatar(c.photo, c.name), title: c.name, sub: [c.number, c.city, c.waiting ? 'владелец ждёт ключ' : c.members ? `сотрудников: ${c.members}` : ''].filter(Boolean).join(' · '), badge: pill(t, k), onclick: () => clinicView(c.id, load) });
     })) : h('p', { class: 'muted' }, 'Ничего не найдено'));
     requestAnimationFrame(() => fitRowText(out));
   };
-  el.append(note('Кабинет медцентра открывается на healk.site/clinic и в программе для компьютера. Первым входит владелец по одноразовому ключу, затем он добавляет сотрудников, а ключ каждому выдаёте вы.'),
+  el.append(note('Кабинет медцентра открывается на healk.site/clinic и в программе для компьютера. Первым входит владелец по одноразовому ключу, затем он сам добавляет сотрудников и выдаёт им ключи.'),
     searchBox('Название, ID или почта', (v) => { q = v; act(load); }), out, h('button', { class: 'btn block', onclick: create }, '+ Создать медцентр'));
   await load();
   async function create() {
@@ -982,10 +984,11 @@ async function clinicView(id, changed) {
     again();
   };
   const locked = (m) => m.role === 'owner' && c.ownerLocked;   // доступом подключавшегося владельца распоряжается только супер админ
-  const memberSheet = (m) => sheet(m.name, [m.roleName || CL_ROLE[m.role], m.position !== CL_ROLE[m.role] && m.position, m.phone, m.email, m.role === 'owner' ? 'Все права' : m.permissions.map((p) => CL_PERM[p]).join(', ') || 'Без прав', locked(m) && 'Доступ владельца меняет только супер админ'].filter(Boolean).join(' · '), [
-    ['invited', 'active'].includes(m.status) && !locked(m) ? [m.status === 'invited' ? 'Выдать ключ' : 'Ключ для нового устройства', () => key(m), 'primary'] : null,
+  // Сотрудниками управляет сам медцентр: здесь видно должность, отделение и руководителя, а ключ и сброс входа доступны только для владельца.
+  const memberSheet = (m) => sheet(m.name, [clJob(m), m.post !== 'other' && m.position !== clJob(m) && m.position, m.departments.length && `отделение: ${m.departments.join(', ')}`, m.boss && `подчиняется: ${m.boss}`, m.phone, m.email, m.role === 'owner' ? 'Все права' : m.permissions.map((p) => CL_PERM[p]).join(', ') || 'Без прав', m.rightsChanged && 'Права изменены', m.role !== 'owner' && 'Ключ и сброс входа сотруднику выдаёт владелец медцентра', locked(m) && 'Доступ владельца меняет только супер админ'].filter(Boolean).join(' · '), m.role !== 'owner' || locked(m) ? [] : [
+    ['invited', 'active'].includes(m.status) ? [m.status === 'invited' ? 'Выдать ключ' : 'Ключ для нового устройства', () => key(m), 'primary'] : null,
     m.keyUntil ? ['Отозвать ключ', () => act(() => api('POST', `${U}/members/${m.id}/key/revoke`), 'Ключ отозван').then(again)] : null,
-    m.status === 'active' && !locked(m) ? ['Сбросить вход', async () => { const r = await askReason('Сбросить вход', 'Только если человек потерял Passkey и коды и вы убедились, что это он. Все его устройства отключатся, понадобится новый ключ.', { danger: true, okLabel: 'Сбросить' }); if (r && await act(() => api('POST', `${U}/members/${m.id}/reset`, { reason: r }), 'Вход сброшен')) again(); }, 'danger'] : null]);
+    m.status === 'active' ? ['Сбросить вход', async () => { const r = await askReason('Сбросить вход', 'Только если человек потерял Passkey и коды и вы убедились, что это он. Все его устройства отключатся, понадобится новый ключ.', { danger: true, okLabel: 'Сбросить' }); if (r && await act(() => api('POST', `${U}/members/${m.id}/reset`, { reason: r }), 'Вход сброшен')) again(); }, 'danger'] : null]);
   const dev = (d, a, t) => [t, () => act(() => api('POST', `${U}/devices/${d.id}/${a}`), 'Готово').then((r) => r && again()), a === 'approve' ? 'primary' : ['block', 'remove'].includes(a) ? 'danger' : ''];
   const deviceSheet = (d) => sheet(d.name, [d.member, d.ip, 'подключено ' + fmt(d.createdAt), 'активность ' + fmt(d.lastSeenAt)].filter(Boolean).join(' · '), [
     d.status === 'pending' ? dev(d, 'approve', 'Подтвердить') : null, ['online', 'locked', 'offline'].includes(d.status) ? dev(d, 'end', 'Завершить сеанс') : null,
@@ -1009,7 +1012,7 @@ async function clinicView(id, changed) {
   const next = !c.connected || closed ? null : !joined && c.ownerLocked ? null : !boss ? ['Назначить владельца', setOwner] : !joined ? [boss.keyUntil ? 'Выдать новый ключ владельцу' : 'Выдать ключ владельцу', () => key(boss)] : !opened ? ['Подтвердить медцентр', () => setStatus('active')] : null;
   const guide = (close) => (next ? [h('div', { class: 'pv-cap' }, 'Подключение'), h('div', { class: 'cl-steps' }, steps.map(([t, ok]) => h('div', { class: ok ? 'ok' : '' }, t))), h('button', { class: 'btn primary block', onclick: go2(close, next[1]) }, next[0])] : []);
   modal((close) => {
-    const mb = (m) => { const [t, k] = m.status === 'active' ? ['Работает', 'green'] : m.status === 'suspended' ? ['Приостановлен', 'red'] : m.keyUntil ? ['Ключ выдан', 'gold'] : ['Ждёт ключ', 'gold']; return listRow({ avatar: avatarNode(null, m.name), title: m.name, sub: [m.roleName || CL_ROLE[m.role], m.position !== CL_ROLE[m.role] && m.position].filter(Boolean).join(' · '), badge: pill(t, k), onclick: go2(close, () => memberSheet(m)) }); };
+    const mb = (m) => { const [t, k] = m.status === 'active' ? ['Работает', 'green'] : m.status === 'suspended' ? ['Приостановлен', 'red'] : m.keyUntil ? ['Ключ выдан', 'gold'] : ['Ждёт ключ', 'gold']; return listRow({ avatar: avatarNode(null, m.name), title: m.name, sub: [clJob(m), m.departments.join(', '), m.boss && `подчиняется: ${m.boss}`].filter(Boolean).join(' · '), badge: pill(t, k), onclick: go2(close, () => memberSheet(m)) }); };
     return [h('h2', {}, c.name), h('p', { class: 'muted' }, [c.number, c.city, c.connected ? CL_ST[c.status][0] : 'Кабинет сотрудников не подключён'].filter(Boolean).join(' · ')),
       h('div', { class: 'row', style: 'gap:10px;align-items:center;margin:6px 0 10px' }, ava, acc ? [pic, pickPhoto, savePhoto] : null),
       ...(c.connected ? [
@@ -1317,10 +1320,9 @@ const ledgerRow = (e, onCancel) => h('div', { class: 'row sp', style: e.cancelle
   h('span', { class: 'row', style: 'flex-wrap:nowrap' }, h('b', { style: 'color:' + (e.amount > 0 ? 'var(--hk-green)' : '#E70D0D') }, (e.amount > 0 ? '+' : '−') + rub(Math.abs(e.amount), e.currency)),
     onCancel && !e.cancelled_at ? h('button', { class: 'btn sm', onclick: () => onCancel(e) }, 'Отменить') : null));
 async function pgPayroll(el) {
-  const month = state.payMonth || new Date().toISOString().slice(0, 7);
-  const d = await api('GET', '/staff/pay?month=' + month);
-  const mi = h('input', { type: 'month', value: month, max: new Date().toISOString().slice(0, 7) });
-  mi.addEventListener('change', () => { if (mi.value) { state.payMonth = mi.value; reload(); } });
+  const d = await api('GET', '/staff/pay' + (state.payMonth ? '?month=' + state.payMonth : '')), month = d.month;
+  const mi = h('input', { type: 'month', value: month, max: d.thisMonth });
+  mi.addEventListener('change', () => { if (mi.value) { if (mi.value > d.thisMonth) { mi.value = month; return toast('Этот месяц ещё не наступил'); } state.payMonth = mi.value; reload(); } });
   // Месяц — аккуратная «таблетка» в стиле панели; поверх лежит прозрачный системный выбор месяца.
   const MON = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
   const [yy, mm] = month.split('-');
@@ -1474,7 +1476,7 @@ async function pgRecords(el) {
     const pick = (role, label) => { const q = h('input', { type: 'search', placeholder: 'Поиск' }), sel = h('select', {}); const fill = async () => { const r = await api('GET', `/records/participants?role=${role}&q=${encodeURIComponent(q.value)}`); sel.replaceChildren(...r.map((x) => h('option', { value: x.id }, x.display_name))); sel.dispatchEvent(new Event('change')); }; q.addEventListener('input', fill); fill(); return { q, sel }; };
     const d = pick('doctor', 'Врач'), p = pick('patient', 'Пациент'), when = slotPicker(() => (d.sel.value ? `/records/slots?doctor=${d.sel.value}` : null)), kind = h('select', {}, [['online', 'Онлайн'], ['offline', 'Очно']].map(([v, t]) => h('option', { value: v }, t))), svc = h('input', { type: 'text', maxlength: 120, placeholder: 'Услуга' }), price = h('input', { type: 'number', min: 0, step: '0.01', placeholder: 'Цена' });
     d.sel.addEventListener('change', () => when.load());
-    const v = await formModal('Создать запись', [field('Врач', h('div', {}, d.q, d.sel)), field('Пациент', h('div', {}, p.q, p.sel)), field('Время', when.node), field('Тип', kind), field('Услуга', svc), field('Цена', price)], 'Далее', () => { if (!d.sel.value || !p.sel.value || !when.at) throw new Error('Заполните врача, пациента и время'); return { doctorId: d.sel.value, patientId: p.sel.value, ...(when.clinic ? { clinicId: when.clinic } : {}), startsAt: when.at, kind: kind.value, service: svc.value.trim(), priceMinor: Math.round(Number(price.value || 0) * 100) }; });
+    const v = await formModal('Создать запись', [field('Врач', h('div', {}, d.q, d.sel)), field('Пациент', h('div', {}, p.q, p.sel)), field('Время', when.node), field('Тип', kind), field('Услуга', svc), field('Цена, ₽', price)], 'Далее', () => { if (!d.sel.value || !p.sel.value || !when.at) throw new Error('Заполните врача, пациента и время'); return { doctorId: d.sel.value, patientId: p.sel.value, ...(when.clinic ? { clinicId: when.clinic } : {}), startsAt: when.at, kind: kind.value, service: svc.value.trim(), priceMinor: Math.round(Number(price.value || 0) * 100) }; });
     if (!v) return; const reason = await askReason('Создание записи', 'Врач, пациент и медцентр получат уведомление.'); if (reason) act(() => api('POST', '/records', { ...v, reason }), 'Запись создана').then(load);
   } }, '+ Создать запись'));
   load();
@@ -1565,11 +1567,11 @@ async function pgStats(el) {
     const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'); svg.setAttribute('viewBox', '0 0 300 80'); svg.setAttribute('class', 'spark');
     if (s.series.length > 1) { const pts = s.series.map((x, i) => `${(i / (s.series.length - 1)) * 300},${76 - (x.n / sMax) * 68}`).join(' '); const pl = document.createElementNS(ns, 'polyline'); pl.setAttribute('points', pts); pl.setAttribute('fill', 'none'); pl.setAttribute('stroke', '#0D8AF7'); pl.setAttribute('stroke-width', '2'); svg.append(pl); }
     out.replaceChildren(
-      h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Общая выручка (завершённые приёмы)'), h('div', { class: 'big' }, money(s.revenueMinor))),
+      h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Общая выручка (завершённые приёмы)'), s.money.length ? s.money.map((x) => h('div', { class: 'big' }, rub(x.revenueMinor, x.currency))) : h('div', { class: 'big' }, rub(0, s.currency))),
       h('div', { class: 'grid st-grid' },
         h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Количество консультаций'), h('div', { class: 'big' }, s.consultations), h('div', { class: 'row sp' }, h('span', {}, 'Онлайн'), h('b', {}, s.online)), h('div', { class: 'row sp' }, h('span', {}, 'Очно'), h('b', {}, s.offline))),
         h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Активные пользователи'), [['doctor', 'Врачи'], ['patient', 'Пациенты'], ['clinic', 'Медцентры']].map(([k, t]) => h('div', { class: 'row sp', style: 'flex-wrap:nowrap' }, h('span', { style: 'min-width:0' }, t), h('b', {}, s.users[k] || 0)))),
-        h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Средний чек'), h('div', { class: 'big sum' }, money(s.avgCheckMinor)))),
+        h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Средний чек'), s.money.length ? s.money.map((x) => h('div', { class: 'big sum' }, rub(x.avgMinor, x.currency))) : h('div', { class: 'big sum' }, rub(0, s.currency)))),
       h('div', { class: 'card' }, h('h2', {}, 'Популярные специальности'), s.popular.length ? s.popular.map((x) => h('div', { class: 'barrow' }, h('span', {}, x.name), h('span', { class: 'bar' }, h('i', { style: `width:${Math.max(6, (x.n / max) * 100)}%` })), h('b', {}, x.n))) : h('p', { class: 'muted' }, 'Данных пока нет')),
       h('div', { class: 'card' }, h('h2', {}, 'Приёмы за 30 дней'), svg, s.series.length < 2 ? h('p', { class: 'muted' }, 'Недостаточно данных для графика') : null),
       h('button', { class: 'btn block', onclick: () => act(() => download('/stats/report', 'healkap-report.csv'), 'Отчёт скачан') }, 'Скачать отчёт'));
@@ -2726,7 +2728,7 @@ async function pgPlatform(el) {
 
 // Названия действий журнала по-русски; неизвестные показываются кодом.
 const ACTION_RU = {
-  'app.2fa_enable': 'Второй шаг входа включён', 'app.2fa_disable': 'Второй шаг входа выключен', 'app.2fa_backup_regen': 'Созданы новые резервные коды', 'account.2fa_reset': 'Второй шаг входа сброшен',
+  'app.2fa_enable': 'Второй шаг входа включён', 'app.2fa_disable': 'Второй шаг входа выключен', 'app.2fa_backup_regen': 'Созданы новые запасные коды', 'account.2fa_reset': 'Второй шаг входа сброшен',
   'backup.s3_fetch': 'Копия загружена из S3', 'review.publish': 'Отзыв опубликован', 'review.reject': 'Отзыв отклонён',
   'workplace.accept': 'Место работы принято', 'workplace.decline': 'Место работы отклонено', 'workplace.approve': 'Место работы одобрено', 'workplace.reject': 'Место работы отклонено',
   'post.approve': 'Пост опубликован', 'post.reject': 'Пост отклонён', 'post.block': 'Пост снят', 'post.unblock': 'Пост возвращён в ленту', 'market.approve': 'Товар одобрен', 'market.reject': 'Товар отклонён', 'market.block': 'Товар заблокирован', 'market.unblock': 'Блокировка товара снята',
@@ -2744,7 +2746,7 @@ const ACTION_RU = {
   'review.hide': 'Отзыв скрыт', 'review.restore': 'Отзыв возвращён', 'complaint.decide': 'Решение по жалобе', 'complaint.resolve': 'Жалоба закрыта', 'complaint.escalate': 'Жалоба передана владельцу',
   'profile.recommend': 'Профиль рекомендован к проверке', 'profile.page_update': 'Страница профиля изменена', 'profile.media_add': 'Фото профиля добавлено', 'profile.media_delete': 'Фото профиля удалено', 'profile.staff_update': 'Врачи медцентра изменены',
   'verify.set': 'Отметка проверки выдана', 'verify.unset': 'Отметка проверки снята', 'license.add': 'Добавлена лицензия', 'license.review': 'Лицензия проверена', 'record.create': 'Создана запись на приём', 'record.cancel': 'Запись на приём отменена', 'record.reschedule': 'Запись на приём перенесена',
-  'settings.blur': 'Размытие', 'settings.dim': 'Затемнение', 'settings.glint': 'Блики', 'app.password_change': 'Пароль изменён в приложении', 'app.password_reset': 'Пароль восстановлен по почте', 'app.password_reset_request': 'Запрошено восстановление пароля', 'app.session_revoke': 'Сеанс в приложении завершён', 'app.session_revoke_others': 'Завершены другие сеансы в приложении', 'backup.rollback': 'База откатена к резервной копии', 'backup.rollback_start': 'Запущен откат базы к резервной копии', 'panel.push.on': 'Включены уведомления панели', 'review.create': 'Оставлен отзыв', 'review.doc_view': 'Просмотрен документ отзыва', 'staff.change_request': 'Сотрудник запросил изменение своих данных', 'staff.change_approve': 'Изменение данных сотрудника одобрено', 'staff.change_reject': 'Изменение данных сотрудника отклонено', 'staff.change_cancel': 'Сотрудник отменил запрос изменения',
+  'settings.blur': 'Размытие', 'settings.dim': 'Затемнение', 'settings.glint': 'Блики', 'app.e2ee_reset': 'Создан новый ключ переписки', 'app.e2ee_cut': 'Устройство отключено от переписки, ключ сменён', 'app.password_change': 'Пароль изменён в приложении', 'app.password_reset': 'Пароль восстановлен по почте', 'app.password_reset_request': 'Запрошено восстановление пароля', 'app.code_request': 'Отправлен код на почту', 'app.confirm': 'Подтверждение личности в приложении', 'app.passkey_add': 'Добавлен ключ для входа', 'app.passkey_remove': 'Удалён ключ для входа', 'app.session_revoke': 'Сеанс в приложении завершён', 'app.session_revoke_others': 'Завершены другие сеансы в приложении', 'backup.rollback': 'База откатена к резервной копии', 'backup.rollback_start': 'Запущен откат базы к резервной копии', 'panel.push.on': 'Включены уведомления панели', 'review.create': 'Оставлен отзыв', 'review.doc_view': 'Просмотрен документ отзыва', 'staff.change_request': 'Сотрудник запросил изменение своих данных', 'staff.change_approve': 'Изменение данных сотрудника одобрено', 'staff.change_reject': 'Изменение данных сотрудника отклонено', 'staff.change_cancel': 'Сотрудник отменил запрос изменения',
   'settings.currency': 'Валюта изменена', 'settings.currency_revert': 'Перевод валюты отменён', 'settings.theme': 'Тема', 'settings.features': 'Отключение функций', 'settings.auth_methods': 'Способы регистрации', 'settings.panel_title': 'Заголовок панели', 'settings.panel_background': 'Фон панели', 'settings.scrim': 'Затемнение фона', 'settings.panel_look': 'Вид панели', 'settings.admin_background': 'Фон панели админов', 'settings.background_upload': 'Загружен фон', 'settings.background_delete': 'Фон удалён',
   'maintenance.enable': 'Обслуживание включено', 'maintenance.disable': 'Обслуживание выключено', 'maintenance.allow': 'Доступ во время обслуживания изменён', 'platform.disable': 'Платформа отключена', 'platform.enable': 'Платформа включена', 'emergency.rollback': 'Откат настроек',
   'announcement.publish': 'Объявление опубликовано', 'announcement.archive': 'Объявление снято', 'broadcast.send': 'Рассылка', 'hk.message.send': 'Сообщение от HealKap', 'hk.push.send': 'Push уведомление', 'hk.post.hide': 'Публикация HealKap скрыта', 'hk.post.restore': 'Публикация HealKap возвращена',
@@ -3347,7 +3349,7 @@ const applyPanelBg = (url) => {
 };
 try { localStorage.removeItem('hk_panel_bg_day'); } catch (_) {}
 applyPanelBg();
-// ---- Блокировка приложения: код доступа и Face ID при каждом входе ----
+// ---- Блокировка приложения: код пароль и Face ID при каждом входе ----
 // Код хранится только на этом устройстве (PBKDF2, соль), сеанс сервера не заменяет. Face ID = повторная проверка ключом доступа.
 const LK = { code: 'hk_lock_code', faceid: 'hk_lock_face', tries: 'hk_lock_tries' };
 const lockOn = () => !!localStorage.getItem(LK.code);
@@ -3405,7 +3407,7 @@ function lockCard() {
   const draw = () => {
     const on = lockOn(), face = localStorage.getItem(LK.faceid) === '1';
     box.replaceChildren(...[h('h2', {}, 'Блокировка приложения'), 
-      h('div', { class: 'row sp' }, h('span', {}, 'Код доступа'), on ? h('span', { class: 'row' }, h('button', { class: 'btn sm', onclick: async () => { if (await newCode()) { toast('Код изменён'); draw(); } } }, 'Изменить'),
+      h('div', { class: 'row sp' }, h('span', {}, 'Код пароль'), on ? h('span', { class: 'row' }, h('button', { class: 'btn sm', onclick: async () => { if (await newCode()) { toast('Код изменён'); draw(); } } }, 'Изменить'),
         h('button', { class: 'btn sm danger', onclick: async () => { const c = await codePad('Введите текущий код', { cancel: true }); if (c && await checkLockCode(c)) { localStorage.removeItem(LK.code); localStorage.removeItem(LK.faceid); draw(); } else if (c) toast('Неверный код'); } }, 'Выключить'))
         : h('button', { class: 'btn primary sm', onclick: async () => { if (await newCode()) { localStorage.setItem(LK.faceid, window.PublicKeyCredential ? '1' : '0'); draw(); } } }, 'Включить')),
       on ? h('div', { class: 'row sp', style: 'margin-top:10px' }, h('span', {}, 'Face ID'), h('button', { class: 'btn sm ' + (face ? 'primary' : ''), onclick: () => { localStorage.setItem(LK.faceid, face ? '0' : '1'); draw(); } }, face ? 'Включён' : 'Выключен')) : null].filter(Boolean));

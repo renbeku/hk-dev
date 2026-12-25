@@ -8,6 +8,7 @@ const S = {};
 const A = '/clinic/api/app/clinic';
 const ORG = { legalName: 'ООО Линия', timezone: 'Asia/Yerevan', currency: 'AMD', country: 'Армения', licenseNo: 'Л 1' };
 const panelKey = async (clinic, mid) => { const r = await owner.post(`/api/panel/clinics/${clinic}/members/${mid}/key`, { identity: 'document' }); assert.equal(r.status, 200, JSON.stringify(r.json)); return r.json.code; };
+const staffKey = async (mid) => { const r = await S.owner.c.post(`${A}/members/${mid}/key`); assert.equal(r.status, 200, JSON.stringify(r.json)); return r.json.code; };
 async function activate(clinicKey, device, extra = {}) {
   const c = new Client(app), k = new Authenticator(); c.ip = extra.ip || '10.1.0.' + ++step;
   const s = await c.post(A + '/activate', { key: clinicKey }); if (s.status !== 200) return { c, s };
@@ -85,9 +86,9 @@ test('сотрудник: создаёт владелец, важные дейс
   const m = (await o.get(A + '/members')).json.find((x) => x.id === S.adminId);
   assert.deepEqual([m.status, m.email, m.accessUntil], ['invited', 'm@example.com', '2099-01-31']);
   assert.equal((await o.post(A + '/members', { name: 'Второй Владелец', role: 'owner' })).status, 400, 'владельца так не создать');
-  S.admin = await activate(await panelKey(S.id, S.adminId), 'Регистратура 1'); assert.equal(S.admin.f.status, 200);
-  // Ключ для нового устройства сотруднику выдают и супер админ, и главный админ (решение Gor).
-  assert.equal((await head.post(`/api/panel/clinics/${S.id}/members/${S.adminId}/key`)).status, 200);
+  S.admin = await activate(await staffKey(S.adminId), 'Регистратура 1'); assert.equal(S.admin.f.status, 200);
+  // Ключ сотруднику выдаёт только владелец медцентра: ни супер админ, ни главный админ (решение от 25.12.2026).
+  for (const c of [owner, head]) for (const [act, x] of [['key', {}], ['key/revoke', {}], ['reset', { reason: 'Потерян телефон' }]]) assert.equal((await c.post(`/api/panel/clinics/${S.id}/members/${S.adminId}/${act}`, x)).json.error, 'staff_by_clinic', act);
   // Почта медцентра: через неё задают новый общий пароль. Меняют её супер админ и главный админ, админ с правом «Аккаунты» нет.
   const ed = (c, b2) => c.post(`/api/panel/accounts/${S.id}/edit`, { reason: 'Исправление', ...b2 });
   assert.equal((await ed(plain, { email: 'evil@example.com' })).json.error, 'clinic_email_locked');
@@ -96,7 +97,7 @@ test('сотрудник: создаёт владелец, важные дейс
   assert.equal((await ed(owner, { email: 'line2@example.com', city: 'Ереван' })).status, 200);
   const a = S.admin.c, P = '/clinic/api/app';
   for (const u of ['/schedule', '/schedule/calendar?from=2099-01-01&days=7', '/chats', '/notifications', '/workplaces', '/me/page', '/e2ee/me']) assert.equal((await a.get(P + u)).status, 200, u);
-  for (const u of ['/sales', '/market/my', '/clinic/members', '/clinic/roles', '/clinic/audit', '/clinic/settings', '/me/sessions', '/me/documents', '/me/2fa', '/hk/feed']) assert.equal((await a.get(P + u)).status, 403, u);
+  for (const u of ['/sales', '/market/my', '/clinic/roles', '/clinic/audit', '/clinic/settings', '/me/sessions', '/me/documents', '/me/2fa', '/hk/feed']) assert.equal((await a.get(P + u)).status, 403, u);
   assert.equal((await a.post(P + '/workplaces', { peerId: S.id })).status, 403);
   assert.equal((await a.post(P + '/me/profile-change', { changes: {} })).status, 403);
   assert.equal((await a.post(P + '/me/password', {})).status, 403);
@@ -243,7 +244,7 @@ test('общий вход медцентра выключает владелец
 });
 
 test('увольнение сразу закрывает доступ, история остаётся, менять её нельзя', async () => {
-  await panelKey(S.id, S.adminId);
+  await staffKey(S.adminId);
   await confirm(S.owner);
   assert.equal((await S.owner.c.post(`${A}/members/${S.adminId}/dismiss`)).status, 200);
   assert.equal((await S.admin.c.get(A + '/me')).status, 401);

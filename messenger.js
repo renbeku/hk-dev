@@ -260,7 +260,7 @@
   }
   // Полная история переписки (или только новые сообщения).
   async function fetchMsgs(c, onlyNew) {
-    const last = onlyNew && c.msgs.filter(m => m.id && !m.pending && !String(m.id).includes(':')).at(-1);
+    const last = onlyNew && c.loaded && c.msgs.filter(m => m.id && !m.pending && !String(m.id).includes(':')).at(-1);
     const d = await srvApi('GET', `/app/chats/${c.sid}/messages` + (last ? '?after=' + encodeURIComponent(last.t.toISOString()) : ''));
     await E2.init();
     for (const m of d.messages) await decOne(c.sid, d.peerId, m);
@@ -453,7 +453,9 @@
   }
   /* ---------- Шифрование: окна ---------- */
   const afterKey = () => { chats.forEach(c => { if (c.srv) c.loaded = false; }); loadChats(); if (active && active.srv && current === 'chat') fetchMsgs(active, false).then(() => renderChat(false)).catch(() => {}); };
-  let trustAsk = null, linkReq = null, linkAsk = null, linkSeen = new Map(), resetArm = false;
+  // Прежнее устройство могло ещё не отправить копию последних сообщений: закрытые проверяем ещё два раза.
+  const afterCode = () => { afterKey(); [6e3, 25e3].forEach(ms => setTimeout(() => { if (E2.state() === 'ready' && active && active.srv && current === 'chat' && active.msgs.some(m => m.locked)) afterKey(); }, ms)); };
+  let trustAsk = null, linkReq = null, linkAsk = null, linkSeen = new Map(), conf = null;
   async function e2Info(c) {
     const st = await E2.init();
     if (st === 'restore') return e2Restore();
@@ -474,14 +476,47 @@
         : '<p class="e2-note">Собеседник ещё не открыл обновлённое приложение. Сообщения подождут его ключ и уйдут сами.</p>');
     }
     window.openSheet('Шифрование', `<div class="e2-hero">${icon('lock')}<b>Сквозное шифрование</b><small>Сообщения, фото, видео, голосовые и документы шифруются на телефоне. Сервер HealKap хранит их только в зашифрованном виде и прочитать не может.</small></div>${code}
-      <h4 class="st-h">Код восстановления</h4><p class="e2-note">${k.hasBackup ? 'Создан. С ним переписка откроется на новом телефоне.' : 'Не создан. Без него на новом телефоне (если старого уже нет) прежняя переписка не откроется.'}</p>
+      <h4 class="st-h">Код восстановления переписки</h4><p class="e2-note">${k.hasBackup ? 'Открывает прежнюю переписку на новом телефоне. Для входа в аккаунт не подходит' : 'Не создан. Без него на новом телефоне (если старого уже нет) прежняя переписка не откроется.'}</p>
       <button class="st-btn st-blue" type="button" data-e2ee-act="backup">${k.hasBackup ? 'Создать новый код' : 'Создать код восстановления'}</button>
-      <h4 class="st-h">Устройства с перепиской</h4><div class="e2-devs" id="e2Devs"><p class="e2-note">Загрузка…</p></div>
+      <h4 class="st-h">Устройства с перепиской</h4>${k.due ? '<button class="st-btn st-red" type="button" data-e2ee-act="due">Сменить ключ переписки</button>' : ''}<div class="e2-devs" id="e2Devs"><p class="e2-note">Загрузка…</p></div>
       <h4 class="st-h">Не видны прежние сообщения</h4><div id="e2Link"><button class="st-btn" type="button" data-e2ee-act="again">Вернуть переписку</button></div>
       <p class="e2-note">У каждого устройства свои ключи, ключ каждого сообщения одноразовый (прямая секретность): даже если ключи украдут, прежние сообщения с сервера не прочитать.</p>`, 'e2ee');
     if (linkReq) linkDraw();
     e2Devs();
   }
+  // Важное действие с ключом: сервер ждёт подтверждения личности ключом Passkey, паролем или кодом из письма (POST /app/me/confirm). act выполняется после него.
+  const WAY = { passkey: 'Подтвердить ключом Passkey', password: 'Подтвердить паролем', mail: 'Подтвердить кодом из письма' };
+  async function e2Confirm(title, notes, label, act, red) {
+    let w; try { const r = await fetch('/api/app/me/confirm', { credentials: 'same-origin' }); if (!r.ok) throw 0; w = (await r.json()).ways; } catch { return toast('Нет связи с сервером'); }
+    const list = ['passkey', 'password', 'mail'].filter(k => w[k] && (k !== 'passkey' || (window.PublicKeyCredential && navigator.credentials)));
+    conf = { act, label, red, list, way: list[0] || 'login', twofa: w.twofa, mail: w.mail };
+    window.openSheet(title, `${notes.map(t => `<p class="e2-note">${t}</p>`).join('')}<form class="st-form" id="e2Conf" autocomplete="off"></form>`, 'e2ee');
+    confDraw();
+  }
+  function confDraw() {
+    const f = $('e2Conf'), c = conf; if (!f || !c) return;
+    const ask = c.way === 'mail' && !c.ticket;   // письмо ещё не запрошено
+    f.innerHTML = `${c.way === 'password' ? '<input type="password" id="e2Pw" placeholder="Пароль от аккаунта" autocomplete="current-password">' : ''}${c.way === 'mail' && c.ticket ? '<p class="e2-note">Код отправлен на почту аккаунта.</p><input id="e2Mail" inputmode="numeric" placeholder="Код из письма" autocomplete="one-time-code" maxlength="12">' : ''}${c.twofa && c.way !== 'passkey' && !ask ? '<input id="e2Otp" inputmode="numeric" placeholder="Код из приложения аутентификатора" autocomplete="one-time-code" maxlength="20">' : ''}
+      <p class="st-err" id="e2ConfErr"></p><button class="st-btn ${c.red && !ask ? 'st-red' : 'st-blue'}" type="submit">${ask ? 'Получить код на почту' : c.label}</button>
+      ${c.list.filter(k => k !== c.way).map(k => `<button class="st-btn" type="button" data-e2ee-act="way" data-way="${k}">${WAY[k]}</button>`).join('')}
+      ${c.way === 'password' && !c.mail ? '<p class="e2-note">Если забыли пароль, выйдите из аккаунта и восстановите его по почте.</p>' : ''}`;
+  }
+  const confSend = async (url, body) => { const r = await window.hkJson('POST', '/app/me/confirm' + url, body), j = await r.json().catch(() => ({})); if (!r.ok) throw { code: j.error || (r.status === 429 ? 'rate_limited' : '') }; return j; };
+  const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), x => x.charCodeAt(0));
+  async function confKey() {
+    const { options: o, challengeId } = await confSend('/options', {});
+    let c; try { c = await navigator.credentials.get({ publicKey: { ...o, challenge: unb64u(o.challenge), allowCredentials: (o.allowCredentials || []).map(k => ({ ...k, id: unb64u(k.id) })) } }); } catch { throw { code: 'passkey_failed' }; }
+    const response = {}; for (const n of ['clientDataJSON', 'authenticatorData', 'signature', 'userHandle']) if (c.response[n]) response[n] = b64u(c.response[n]);
+    return { challengeId, response: { id: c.id, rawId: b64u(c.rawId), type: c.type, clientExtensionResults: {}, response } };
+  }
+  const CONF_ERR = { bad_password: 'Неверный пароль', bad_code: 'Код не подходит. Проверьте его', bad_2fa_code: 'Код не подходит. Проверьте его', code_required: 'Введите код', relogin_required: 'Выйдите из аккаунта, войдите снова и повторите.', rate_limited: 'Слишком часто. Попробуйте позже',
+    code_limit: 'Слишком часто. Попробуйте позже', code_wait: 'Слишком часто. Попробуйте через минуту', login_locked: 'Слишком много попыток. Попробуйте через 15 минут.', ticket_expired: 'Этот код больше не действует. Получите новый', passkey_failed: 'Не удалось подтвердить ключом Passkey', key_changed: 'Ключ переписки сменился. Попробуйте ещё раз' };
+  const OLD_CODE = 'Прежний код восстановления перестанет действовать, понадобится новый.';
+  const oldCode = () => (E2.server() || {}).hasBackup ? [OLD_CODE] : [];
+  // Сеанс другого устройства завершили («Связанные устройства»), а ключ переписки на нём остался.
+  const keyDue = () => e2Confirm('Сменить ключ переписки', ['Сеанс завершён, но на том устройстве остался ключ переписки. Смените его. Остальные ваши устройства продолжат работать.', ...oldCode()], 'Сменить ключ переписки',
+    async () => { await E2.revokeDevice(); return 'Ключ переписки сменён'; });
+  window.hkKeyDue = async () => { if (await E2.init(true) === 'ready' && (E2.server() || {}).due) keyDue(); };
   async function e2Devs() {
     const el = $('e2Devs'); if (!el) return;
     let list; try { list = await E2.myDevices(); } catch { el.innerHTML = '<p class="e2-note">Не удалось загрузить список</p>'; return; }
@@ -491,9 +526,9 @@
   }
   // again: переписка уже открыта, но часть прежних сообщений сюда не попала.
   function e2Restore(again) {
-    const k = E2.server() || {}; resetArm = false;
+    const k = E2.server() || {};
     window.openSheet('Шифрование', `<div class="e2-hero">${icon('lock')}<b>${again ? 'Вернуть переписку' : 'Откройте переписку на этом устройстве'}</b><small>${again ? 'Загрузите прежние сообщения с другого устройства или по коду восстановления.' : 'Переписка зашифрована ключом, который хранится только на ваших устройствах.'}</small></div>
-      ${k.hasBackup ? `<h4 class="st-h">Код восстановления</h4><form class="st-form" id="e2Form" autocomplete="off"><input id="e2Code" placeholder="XXXX XXXX XXXX XXXX XXXX XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false"><p class="st-err" id="e2Err"></p><button class="st-btn st-blue" type="submit">Открыть переписку</button></form>` : ''}
+      ${k.hasBackup ? `<h4 class="st-h">Код восстановления переписки</h4><p class="e2-note">Открывает прежнюю переписку на новом телефоне. Для входа в аккаунт не подходит</p><form class="st-form" id="e2Form" autocomplete="off"><input id="e2Code" placeholder="XXXX XXXX XXXX XXXX XXXX XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false"><p class="st-err" id="e2Err"></p><button class="st-btn st-blue" type="submit">Открыть переписку</button></form>` : ''}
       <h4 class="st-h">С другого устройства</h4><p class="e2-note">Откройте HealKap на телефоне, где переписка уже открыта, и подтвердите вход.</p>
       <div id="e2Link"><button class="st-btn${k.hasBackup ? '' : ' st-blue'}" type="button" data-e2ee-act="link">Запросить с другого устройства</button></div>
       ${again ? '' : `<div id="e2New"><h4 class="st-h">Нет доступа к прежним устройствам</h4>${k.ownerResets ? '<p class="e2-note">Новый ключ создаёт владелец медцентра в кабинете. Если он потерял ключ входа, напишите в HealKap: мы сбросим вход, и он подключится заново.</p>' : `<p class="e2-note">Создайте новый ключ: прежние сообщения на этом устройстве не откроются, новые будут работать. Собеседники увидят, что ключ сменился.</p>
@@ -549,22 +584,26 @@
     try {
       if (k === 'backup') {
         a.disabled = true; const g = await e2Gather(a).catch(() => null), code = await E2.makeBackup();   // в копию должно попасть и то, что ещё не открывали
-        window.openSheet('Код восстановления', `<div class="e2-hero">${icon('lock')}<b>Сохраните этот код</b><small>Он показывается один раз. HealKap его не хранит и восстановить не сможет.</small></div>
+        window.openSheet('Код восстановления переписки', `<div class="e2-hero">${icon('lock')}<b>Сохраните этот код</b><small>Он показывается один раз. HealKap его не хранит и восстановить не сможет.</small></div>
           <div class="e2-recovery" id="e2Rec">${code}</div><p class="e2-note">Запишите код или сохраните в менеджере паролей. С ним переписка откроется на новом телефоне. Прежний код больше не действует.</p>${!g || g.failed + g.pending ? '<p class="e2-note">Часть новых сообщений ещё не загрузилась. Откройте их на этом устройстве, и они добавятся в копию.</p>' : ''}
           <button class="st-btn st-blue" type="button" data-e2ee-act="copy">Скопировать</button>`, 'e2ee');
       }
       if (k === 'revoke') {
+        const dev = a.dataset.dev, off = async () => { await E2.revokeDevice(dev); return 'Устройство отключено'; };
+        if ((E2.server() || {}).confirm) return e2Confirm('Отключить устройство', ['Вход на этом устройстве закроется, ключ переписки сменится. Остальные ваши устройства продолжат работать.', ...oldCode()], 'Отключить', off, true);
         if (a.dataset.arm !== '1') { a.dataset.arm = '1'; a.textContent = 'Точно?'; return; }
-        a.disabled = true; await E2.revokeDevice(a.dataset.dev); toast('Устройство отключено'); e2Devs();
+        a.disabled = true; toast(await off()); e2Devs();
       }
       if (k === 'copy') { await navigator.clipboard.writeText($('e2Rec').textContent); toast('Код скопирован'); }
       if (k === 'link') {
         a.disabled = true; linkFollow(await E2.requestLink());
       }
+      if (k === 'due') keyDue();
+      if (k === 'way' && conf) { conf.way = a.dataset.way; confDraw(); }
       if (k === 'again') e2Restore(true);
       if (k === 'reset') {
-        if (!resetArm) { resetArm = true; a.textContent = 'Точно создать новый ключ?'; return; }
-        a.disabled = true; await E2.resetKey(); $('shClose').click(); toast('Новый ключ создан'); afterKey();
+        e2Confirm('Создать новый ключ', ['Создайте новый ключ: прежние сообщения на этом устройстве не откроются, новые будут работать. Собеседники увидят, что ключ сменился.'], 'Создать новый ключ',
+          async () => { await E2.resetKey(); return 'Новый ключ создан'; }, true);
       }
       if (k === 'approve' && linkAsk) {
         a.disabled = true;
@@ -585,10 +624,25 @@
       a.disabled = false; toast(er.code === 'key_changed' ? 'Ключ переписки сменился. Попробуйте ещё раз' : 'Не получилось. Проверьте интернет'); }
   });
   document.addEventListener('submit', async e => {
+    if (e.target.id === 'e2Conf') {
+      e.preventDefault();
+      const b = e.target.querySelector('button[type=submit]'), er = $('e2ConfErr'), c = conf, act = c.act, val = id => ($(id) ? $(id).value.trim() : ''); b.disabled = true; er.textContent = '';
+      try {
+        if (c.way === 'mail' && !c.ticket) { c.ticket = (await confSend('/code', {})).ticket; if (conf === c) confDraw(); return; }
+        await confSend('', c.way === 'passkey' ? await confKey() : { ...(c.way === 'password' ? { password: $('e2Pw').value } : c.way === 'mail' ? { ticket: c.ticket, code: val('e2Mail') } : {}), ...(val('e2Otp') ? { totp: val('e2Otp') } : {}) });
+        const said = await act(); if ($('e2Conf')) $('shClose').click();   // могло открыться окно нового кода восстановления
+        toast(said); afterKey();
+      } catch (x) {
+        if (x.code === 'owner_resets') return E2.init(true).then(() => e2Restore());
+        if (x.code === 'ticket_expired' && conf === c) { c.ticket = null; confDraw(); }
+        if ($('e2ConfErr')) $('e2ConfErr').textContent = CONF_ERR[x.code] || 'Не получилось. Проверьте интернет'; b.disabled = false;
+      }
+      return;
+    }
     if (e.target.id !== 'e2Form') return;
     e.preventDefault();
     const btn = e.target.querySelector('button[type=submit]'), err = $('e2Err'); btn.disabled = true; err.textContent = '';
-    try { await E2.restoreWithCode($('e2Code').value); $('shClose').click(); toast('Переписка открыта'); afterKey(); }
+    try { await E2.restoreWithCode($('e2Code').value); $('shClose').click(); toast('Переписка открыта'); afterCode(); }
     catch (er) { err.textContent = er.code === 'bad_code' ? 'Код не подходит. Проверьте его' : er.code === 'key_changed' ? 'Этот код от прежнего ключа' : 'Не получилось. Проверьте интернет'; btn.disabled = false; }
   });
   // Закрыли окно «Новое устройство», не ответив: спросим снова через минуту, не раньше, чтобы не мешать тому, ради чего его закрыли.
@@ -596,13 +650,19 @@
   $('shClose') && $('shClose').addEventListener('click', () => { if (linkAsk) { linkSeen.set(linkAsk.id, Date.now() + 60e3); linkAsk = null; } }, true);
   // Общий вход медцентра: ключ сменился, прежний код восстановления к нему не подходит.
   E2.on(() => {
-    if (E2.takeLostBackup()) window.openSheet('Нужен новый код восстановления', `<p class="e2-note">Ключ переписки медцентра сменился. Прежний код восстановления к нему не подходит.</p>
+    if (E2.takeLostBackup()) window.openSheet('Нужен новый код восстановления переписки', `<p class="e2-note">Ключ переписки сменился. Прежний код восстановления к нему не подходит.</p>
       <button class="st-btn st-blue" type="button" data-e2ee-act="backup">Создать новый код</button>`, 'e2ee');
   });
   E2.on(() => { if (active && active.srv && current === 'chat') renderChat(false); });
   const isSrv = () => !!(active && active.srv);
   // Чат с человеком по его id (например, с продавцом или покупателем из маркетплейса).
   // nick — пациент, найденный по нику: до принятия запроса видны только ник и фото.
+  // Запрос на переписку приняли или отклонили в «Уведомлениях»; gone: отклонённый, его убираем из списка сразу.
+  window.hkChatsReload = async gone => {
+    while (chatsBusy) await new Promise(ok => setTimeout(ok, 100));   // начатая загрузка ещё со старым запросом: ждём её
+    const i = gone ? chats.findIndex(c => c.sid === gone) : -1; if (i >= 0) { chats.splice(i, 1); renderList(); }
+    loadChats();
+  };
   window.hkChatWithUser = (uid, name, avatar, nick) => {
     if (!DOCS.find(d => d.uid === uid) && !PEERS[uid]) { const nm = H(nick ? '@' + nick : name || 'Пользователь'); PEERS[uid] = { id: hashId(uid), uid, verified: false, celebrity: false, short: nick ? nm : nm.split(/\s+/).slice(0, 2).join(' ') || nm, full: nm, photo: avatar || undefined, patient: !!nick, nick: nick ? H(nick) : '' }; }
     return openServerChat({ uid });
@@ -802,8 +862,9 @@
     let rows; try { rows = await srvApi('GET', '/app/calls'); } catch { callLogAt = 0; return; }
     callLog = rows; if (listTab === 'calls') renderList();
   }
+  const nameOf = c => { const d = who(c.doc); return `${d.short} ${d.full} ${d.nick || ''}`; };
   function renderCalls(q) {
-    const rows = [], fits = c => !q || who(c.doc).full.toLowerCase().includes(q);
+    const rows = [], fits = c => !q || matches(q, nameOf(c));
     chats.forEach(c => { if (!(callLog && c.srv) && fits(c)) c.msgs.forEach(m => { if (m.type === 'call') rows.push({ c, m }); }); });
     (callLog || []).forEach(x => { const c = chats.find(y => y.sid === x.chatId); if (c && fits(c)) rows.push({ c, m: srvMsg({ ...x, type: 'call' }) }); });
     rows.sort((a, b) => b.m.t - a.m.t);
@@ -840,7 +901,7 @@
     syncUnread();
     const q = $('chatSearch').value.trim().toLowerCase();
     if (listTab === 'calls') return renderCalls(q);
-    const sorted = chats.filter(c => c.msgs.length && (!q || who(c.doc).full.toLowerCase().includes(q)))
+    const sorted = chats.filter(c => c.msgs.length && (!q || matches(q, nameOf(c))))
       .sort((a, b) => (isHK(b) - isHK(a)) || (b.msgs.at(-1).t - a.msgs.at(-1).t));
     $('chatList').innerHTML = sorted.map(c => {
       const d = who(c.doc), last = c.msgs.at(-1);
@@ -1345,6 +1406,7 @@
     $('attTitle').innerHTML = esc(t[0]) + (tab === 'gallery' ? icon('chevd') : ''); $('attSub').textContent = t[1];
     sheet.classList.toggle('on-gallery', tab === 'gallery');
     $('attDevice').style.visibility = tab === 'geo' || tab === 'gallery' ? 'hidden' : 'visible';
+    $('attDevice').setAttribute('aria-label', tab === 'mydocs' ? 'Добавить документ' : 'Добавить с устройства');
     if (tab === 'gallery') camTileOn(); else camTileOff();
     if (tab !== 'gallery' && tab !== 'mydocs') { selected = []; }
     if (tab === 'gallery') renderGallery();
@@ -1454,7 +1516,7 @@
     $('docChips').innerHTML = f.map(([k, l]) => `<button class="chip glass${docFilter === k ? ' on' : ''}" data-docf="${k}">${l}<small>${k === 'all' ? MYDOCS.length : MYDOCS.filter(d => d.kind === k).length}</small></button>`).join('');
     segSync($('docChips'), '.chip');
     const list = MYDOCS.map((d, i) => ({ d, i })).filter(({ d }) => docFilter === 'all' || d.kind === docFilter);
-    $('attDocs').innerHTML = `<button class="att-row upload" data-pick="upload"><span class="ar-ico" style="--c:#0D8AF7">${icon('upload')}</span><span><b>Загрузить в мои документы</b><small>Снимок, фото или файл</small></span></button>` +
+    $('attDocs').innerHTML = !list.length ? window.docsEmpty(docFilter) :
       list.map(({ d, i }) => `<button class="doc-item${selIdx('d', i) >= 0 ? ' picked' : ''}" data-sel="d:${i}">
         <span class="di-thumb ${d.kind}">${d.src ? `<img src="${d.src}" alt="">` : icon('file')}</span>
         <span class="di-main"><b>${esc(d.name)}</b><small><em class="k-${d.kind}">${kindLabel[d.kind]}</em> ${d.date} · ${fmtSize(d.size)}</small></span>
@@ -1565,7 +1627,6 @@
       if (k === 'camera-shot') { camTileOff(); $('fileCamera').click(); }
       if (k === 'doc') $('fileDoc').click();
       if (k === 'media-file') $('fileMediaDoc').click();
-      if (k === 'upload') $('fileUpload').click();
       return; }
     const r = e.target.closest('[data-recent]'); if (r) { const f2 = RECENT[+r.dataset.recent]; if (isSrv()) return toast('Выберите файл заново: «Файл» → на устройстве'); push({ me: true, type: 'doc', name: f2.name, size: f2.size }); return closeSheet(); }
     const pl = e.target.closest('[data-place]'); if (pl) { const p2 = PLACES[+pl.dataset.place]; push({ me: true, type: 'geo', lat: p2.lat, lng: p2.lng, label: `${p2.name}, ${p2.addr}` }); return closeSheet(); }

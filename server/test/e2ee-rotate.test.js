@@ -187,7 +187,7 @@ test('одновременно два владельческих места: к�
   assert.equal((await c.post('/clinic/api/app/e2ee/rotate', { ...body, devices: dev.slice(1) })).json.error, 'rekey_stale', 'пропущенное устройство не отключается молча');
   assert.equal((await c.post('/clinic/api/app/e2ee/rotate', { ...body, devices: dev.map((d) => ({ ...d, spk: d.spk + 1 })) })).json.error, 'rekey_stale');
   assert.equal((await c.post('/clinic/api/app/e2ee/rotate', { ...body, oldEnc: x })).json.error, 'key_changed');
-  assert.equal((await M.P.c.get('/api/app/e2ee/rotate')).status, 403, 'у пациента такой смены нет');
+  assert.equal((await M.P.c.post('/api/app/e2ee/rotate', body)).json.error, 'stepup_required', 'пациент сначала подтверждает личность');
   const before = (await db.query('SELECT count(*)::int n FROM e2ee_rotations')).rows[0].n;
   await db.query('UPDATE e2ee_keys SET rotate_at = now() WHERE user_id = $1', [clinic]);
   await Promise.all([W.owner.rotateIfDue(), W.owner.rotateIfDue()]);
@@ -236,12 +236,13 @@ test('новый ключ из кабинета: только владелец �
   assert.equal(await W.owner.cached(read), null, 'на остальных его нет');
 });
 
-test('место сначала отключили от переписки, потом уволили человека: ключ на его компьютере остался, его меняем', async () => {
+test('место отключили от переписки: ключ сменился сразу, увольнение второй раз его не меняет', async () => {
   await staff('Рита', 'custom', 'pc-20'); W.rita = place('C', M['Рита'].c, true); await link(W.owner, W.rita);
+  const was = await keyRow();
   await W.owner.revokeDevice(W.rita.deviceId());
-  assert.equal((await keyRow()).rotate_at, null);
-  await fire('Рита');
-  assert.ok((await keyRow()).rotate_at); assert.equal(await W.owner.rotateIfDue(), 'done');
+  assert.notEqual((await keyRow()).enc_pub, was.enc_pub, 'отключили место: ключ сменился сразу'); assert.equal((await keyRow()).rotate_at, null);
+  assert.equal(await W.rita.init(true), 'restore'); assert.equal((await W.maria.init(true)), 'ready');
+  await fire('Рита'); assert.equal((await keyRow()).rotate_at, null, 'второй раз менять незачем');
   await db.query(`UPDATE clinic_members SET status = 'active' WHERE id = $1`, [M['Рита'].id]);
   await fire('Рита'); assert.equal((await keyRow()).rotate_at, null, 'прежние места после смены ключа повода уже не дают');
 });
@@ -347,6 +348,8 @@ test('новый ключ по одному паролю медцентра: н�
   assert.equal((await keyRow()).enc_pub, was.enc_pub);
   await tx((q) => cutAccess(q, M['Анна'].id));   // так делает «Сбросить вход» в панели HealKap
   assert.equal((await M.D.c.get('/api/app/e2ee/me')).json.key.ownerResets, false);
+  assert.equal((await M.D.c.put('/api/app/e2ee/key', x('C'))).json.error, 'stepup_required', 'нужен пароль медцентра');
+  assert.equal((await M.D.c.post('/api/app/me/confirm', { password: 'Secret14' })).status, 200);
   assert.equal((await M.D.c.put('/api/app/e2ee/key', x('C'))).status, 200);
   await db.query(`UPDATE clinic_members SET status = 'dismissed' WHERE id = $1`, [M['Анна'].id]);
   await staff('Анна', 'owner', 'pc-owner-new'); await sure();   // владелец подключился заново и сам создаёт ключ в кабинете

@@ -21,7 +21,7 @@ const str = (max, min = 0) => ({ ...txt(max, min), pattern: '^[^<>{}\\[\\]\\\\]*
 const NICK = /^[a-z0-9][a-z0-9_.]{2,29}$/;
 // Ник занимает адрес healk.site/ник, поэтому служебные слова и имена файлов запрещены.
 // Те же правила продублированы в регулярном выражении nginx (server/deploy/install.sh): меняйте вместе.
-export const RESERVED = new Set(['api', 'garant', 'master', 'admin', 'clinic', 'assets', 'p', 'index', 'sw', 'app', 'login', 'static', 'robots', 'favicon', 'manifest', 'healkap', 'support', 'help', 'www', 'root', 'null', 'undefined']);
+export const RESERVED = new Set(['api', 'garant', 'master', 'admin', 'clinic', 'assets', 'p', 'index', 'sw', 'app', 'login', 'static', 'robots', 'favicon', 'manifest', 'healkap', 'me', 'dr', 'support', 'help', 'www', 'root', 'null', 'undefined']);
 const FILE_LIKE = /\.(js|css|html?|json|png|jpe?g|gif|webp|svg|ico|txt|xml|map|webmanifest|woff2?)$/i;
 export const nickAllowed = (n) => NICK.test(n) && !RESERVED.has(n) && !FILE_LIKE.test(n);
 const MAX_IMG = 5 * 1024 * 1024, MAX_GALLERY = 24;
@@ -209,7 +209,7 @@ export default async function (app) {
     const rows = (await db.query(
       `WITH cur AS (SELECT DISTINCT ON (user_id) user_id, plan_id FROM subscriptions WHERE effective_at <= now() ORDER BY user_id, effective_at DESC),
             rv AS (SELECT profile_id, count(*)::int n, round(avg(rating)::numeric, 1)::float avg FROM reviews WHERE status = 'published' GROUP BY profile_id)
-       SELECT p.user_id AS id, p.kind, u.display_name AS name, u.city, ${ONLINE('u')} AS online, p.nick, p.specialty, p.specialties_extra, p.experience_years, p.address, p.public_phone, p.hours, p.bio, p.education || ${diplomaEdu('p', '/api/app/diplomas/')} AS education,
+       SELECT p.user_id AS id, p.kind, u.display_name AS name, u.city, ${ONLINE('u')} AS online, p.nick, p.published, p.specialty, p.specialties_extra, p.experience_years, p.address, p.public_phone, p.hours, p.bio, p.education || ${diplomaEdu('p', '/api/app/diplomas/')} AS education,
               p.verified, p.celebrity, coalesce(cur.plan_id, 'free') AS plan, coalesce(rv.n, 0) AS reviews, coalesce(rv.avg, 0) AS rating,
               ${AVATAR_URL('u')} AS avatar, jsonb_array_length(p.services) > 0 AS has_services,
               EXISTS (SELECT 1 FROM profile_media m WHERE m.profile_id = p.user_id AND m.kind = 'gallery') AS has_gallery,
@@ -226,7 +226,7 @@ export default async function (app) {
         ORDER BY (p.user_id = $1) DESC, coalesce(pl.rank, 0) DESC, p.verified DESC, p.celebrity DESC,
                  coalesce(rv.avg, 0) DESC, coalesce(rv.n, 0) DESC, u.display_name LIMIT 2000`, [req.auth.user.id])).rows;
     reply.header('Cache-Control', 'no-store');
-    return rows.map((r) => ({ id: r.id, kind: r.kind, name: r.name, city: r.city || '', nick: r.nick || '', specialty: r.specialty || '', specialtiesExtra: r.specialties_extra || [], experience: r.experience_years,
+    return rows.map((r) => ({ id: r.id, kind: r.kind, name: r.name, city: r.city || '', nick: r.nick || '', page: !!(r.published && r.nick), specialty: r.specialty || '', specialtiesExtra: r.specialties_extra || [], experience: r.experience_years,
       address: r.address || '', phone: r.kind === 'clinic' ? r.public_phone || '' : '', hours: r.hours || '', bio: r.bio || '', education: r.education || [], verified: r.verified, celebrity: r.celebrity, plan: r.plan,
       reviews: r.reviews, rating: r.rating, avatar: r.avatar || null, staff: r.staff || [], cabinet: r.cabinet, hasPosts: r.has_posts, hasServices: r.has_services, hasGallery: r.has_gallery, me: r.id === req.auth.user.id, online: !!r.online }));
   });

@@ -3,7 +3,7 @@ import { $, addDays, confirmDialog, dayShort, dialog, draw, empty, get, getBranc
 import { patientPicker, watch } from '../appts.mjs';
 import { hm, local, min } from '../day.mjs';
 import { deptLine } from '../perms.mjs';
-import { tr } from '../i18n.mjs';
+import { serviceText, tr } from '../i18n.mjs';
 
 const U = '/app/clinic/waits';
 export default async function (el, { me, can, go, arg, alive }) {
@@ -14,7 +14,7 @@ export default async function (el, { me, can, go, arg, alive }) {
   const services = cat.items.filter((s) => !s.archived), today = () => local(new Date(), branches[0].tz).day;
   let list = [];
   const load = async () => { const r = await get(U); if (!alive()) return; list = r; render(); };
-  const wish = (w) => [w.doctor || tr('Любой врач'), branches.length > 1 && (branches.find((b) => b.id === w.branchId)?.name || tr('Любой филиал')), w.service, tr`${w.minutes} мин`].filter(Boolean).join(', ');
+  const wish = (w) => [w.doctor || tr('Любой врач'), branches.length > 1 && (branches.find((b) => b.id === w.branchId)?.name || tr('Любой филиал')), serviceText(w.service), tr`${w.minutes} мин`].filter(Boolean).join(', ');
   const dates = (w) => (w.from === w.till ? dayShort(w.from) : tr`${dayShort(w.from)} по ${dayShort(w.till)}`) + (w.fromMin > 0 || w.toMin < 1440 ? ', ' + tr`${hm(w.fromMin)} до ${hm(w.toMin)}` : '');
   const spot = (o) => { const l = local(o.at, o.tz); return { ...l, text: `${dayShort(l.day)}, ${hm(l.min)}, ${o.doctor}` }; };
   function row(w) {

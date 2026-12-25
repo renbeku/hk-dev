@@ -2,18 +2,20 @@
 // Ведут супер админ (всем) и главный админ (обычным админам и модераторам; себе и другим главным — нет).
 // Каждый админ видит свою зарплату, начисления и штрафы («Моя зарплата»).
 // Чаты: общий чат команды и чат супер админа с главными админами.
+import { TZ_SQL, localDay } from '../zone.js';
 import { audit, tx, HttpError, validateReason } from '../lib.js';
 import { manageable } from './admins.js';
-import { CURRENCIES, platformCurrency } from '../currency.js';
+import { byCur, CURRENCIES, platformCurrency } from '../currency.js';
 
 const MONTH = '^\\d{4}-(0[1-9]|1[0-2])$';
 const money = { type: 'integer', minimum: 1, maximum: 100000000000 };
 const idParams = { params: { type: 'object', properties: { id: { type: 'string', format: 'uuid' } } } };
 const cur = { enum: CURRENCIES };
-const byCur = (first) => (a, b) => (b.currency === first) - (a.currency === first) || a.currency.localeCompare(b.currency);   // валюта платформы первой
 /** Сумма в минимальных единицах подходит валюте: у рубля и доллара есть сотые, у драма только целые. */
 const fits = (minor, c) => { if (c === 'AMD' && minor % 100) throw new HttpError(400, 'bad_amount'); };
-const monthStart = (m) => (m ? m + '-01' : new Date().toISOString().slice(0, 7) + '-01');
+const thisMonth = () => localDay().slice(0, 7);   // по поясу платформы
+const monthStart = (m) => (m || thisMonth()) + '-01';
+const IN_MONTH = `date_trunc('month', l.created_at AT TIME ZONE ${TZ_SQL}) = $1::date`;
 
 export default async function (app) {
   const { db } = app;
@@ -38,9 +40,9 @@ export default async function (app) {
     const sums = (await db.query(
       `SELECT l.user_id, l.currency,
               coalesce(sum(l.amount_minor) FILTER (WHERE l.kind = 'salary' AND l.period = $1::date), 0)::float8 AS salary,
-              coalesce(sum(l.amount_minor) FILTER (WHERE l.kind = 'bonus' AND date_trunc('month', l.created_at) = $1::date), 0)::float8 AS bonus,
-              coalesce(-sum(l.amount_minor) FILTER (WHERE l.kind = 'fine' AND date_trunc('month', l.created_at) = $1::date), 0)::float8 AS fine,
-              coalesce(-sum(l.amount_minor) FILTER (WHERE l.kind = 'payout' AND date_trunc('month', l.created_at) = $1::date), 0)::float8 AS payout,
+              coalesce(sum(l.amount_minor) FILTER (WHERE l.kind = 'bonus' AND ${IN_MONTH}), 0)::float8 AS bonus,
+              coalesce(-sum(l.amount_minor) FILTER (WHERE l.kind = 'fine' AND ${IN_MONTH}), 0)::float8 AS fine,
+              coalesce(-sum(l.amount_minor) FILTER (WHERE l.kind = 'payout' AND ${IN_MONTH}), 0)::float8 AS payout,
               sum(l.amount_minor)::float8 AS balance
          FROM staff_ledger l WHERE l.cancelled_at IS NULL AND l.user_id = ANY($2) GROUP BY 1, 2`, [p, rows.map((r) => r.id)])).rows;
     const currency = await platformCurrency(db), KEYS = ['salary', 'bonus', 'fine', 'payout', 'balance'];
@@ -49,7 +51,7 @@ export default async function (app) {
     const T = new Map(), t = (c) => T.get(c) || T.set(c, { currency: c, payroll: 0, ...Object.fromEntries(KEYS.map((k) => [k, 0])) }).get(c);
     t(currency);
     for (const r of list) { if (r.salary_minor) t(r.salary_currency).payroll += r.salary_minor; for (const m of r.money) for (const k of KEYS) t(m.currency)[k] += m[k]; }
-    return { month: p.slice(0, 7), currency, staff: list, totals: [...T.values()].sort(byCur(currency)) };
+    return { month: p.slice(0, 7), thisMonth: thisMonth(), currency, staff: list, totals: [...T.values()].sort(byCur(currency)) };
   });
 
   // Оклад в месяц.
@@ -81,6 +83,7 @@ export default async function (app) {
   // Начислить оклад за месяц всем, кем руководит текущий пользователь (повторно за тот же месяц не начисляется).
   app.post('/payroll', { preHandler: staff({ noCooldown: true }), schema: { body: { type: 'object', required: ['month', 'reason'], additionalProperties: false, properties: { month: { type: 'string', pattern: MONTH }, reason: { type: 'string' } } } } }, async (req) => {
     const reason = validateReason(req.body.reason);
+    if (req.body.month > thisMonth()) throw new HttpError(400, 'future_month');
     const p = monthStart(req.body.month);
     return tx(db, async (q) => {
       const r = await q.query(

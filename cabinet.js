@@ -172,12 +172,14 @@
     ok.disabled = !bk.time;
     ok.textContent = !bk.time ? 'Выберите время' : `${bk.id ? 'Перенести' : 'Записаться'} на ${fmtDay(day).toLowerCase()}, ${bk.time}`;
   }
+  // Аббревиатура в названии специальности остаётся заглавной: «отоларинголог (ЛОР)».
+  const consult = d => { const s = String(d.spec || ''); return 'Консультация: ' + s.charAt(0).toLowerCase() + s.slice(1); };
   function openBooking({ doc, service, id }) {
     if (proRole()) { toast('Врач и медцентр не записываются на приём к другим врачам'); return; }
     if (doc.uid && srvOn()) {
       const pick = pickList(doc, id);
       if (!pick.length) { toast('К этому врачу сейчас нельзя записаться: он не подключён к медцентру'); return; }
-      bk = { doc, id, srv: true, pick, to: !doc.org || pick.length === 1 ? pick[0] : null, loading: true, service: service || (doc.org ? 'Первичный приём' : `Консультация: ${String(doc.spec || '').toLowerCase()}`), days: [], day: 0, time: null, at: null };
+      bk = { doc, id, srv: true, pick, to: !doc.org || pick.length === 1 ? pick[0] : null, loading: true, service: service || (doc.org ? 'Первичный приём' : consult(doc)), days: [], day: 0, time: null, at: null };
       $('bkAva').innerHTML = avaHTML(doc);
       $('bkName').innerHTML = `${doc.org ? doc.full : doc.short} ${badgeOf(doc)}`;
       $('bkSub').textContent = bk.service;
@@ -188,7 +190,7 @@
     $('bkPick').hidden = $('bkSvc').hidden = true; $('bkDays').previousElementSibling.hidden = false;
     const days = [];
     for (let i = 0; days.length < 10; i++) { const d = at(i, 0); if (d.getDay() !== 0) days.push(d); }
-    bk = { doc, id, service: service || (doc.org ? 'Первичный приём' : `Консультация: ${doc.spec.toLowerCase()}`), days, day: 0, time: null };
+    bk = { doc, id, service: service || (doc.org ? 'Первичный приём' : consult(doc)), days, day: 0, time: null };
     const cur = id && APPTS.find(a => a.id === id);
     if (cur) { const i = days.findIndex(d => dayKey(d) === dayKey(cur.when)); if (i >= 0) bk.day = i; }
     if (!days.slice(bk.day, bk.day + 1).some(d => SLOTS.some(t => !busy(d, t)))) bk.day = Math.min(bk.day + 1, days.length - 1);
@@ -245,6 +247,9 @@
 
   /* ---------- документы ---------- */
   let docF = 'all';
+  // Пустые «Мои документы» здесь и под скрепкой в чате: добавляет только плюс вверху, поэтому вместо строки загрузки текст.
+  const NO_DOCS = { all: 'Документов пока нет', xray: 'Рентгеновских снимков пока нет', photo: 'Фото пока нет', file: 'Файлов пока нет' };
+  window.docsEmpty = k => `<div class="docs-empty"><b>${NO_DOCS[k] || NO_DOCS.all}</b><small>Нажмите плюс, чтобы добавить снимок, фото или файл</small></div>`;
   function renderDocs() {
     const f = [['all', 'Все'], ['xray', 'Рентген'], ['photo', 'Фото'], ['file', 'Файлы']];
     $('cabDocChips').innerHTML = f.map(([k, l]) => `<button class="chip glass${docF === k ? ' on' : ''}" data-cdocf="${k}">${l}<small>${k === 'all' ? MYDOCS.length : MYDOCS.filter(d => d.kind === k).length}</small></button>`).join('');
@@ -256,7 +261,7 @@
         <span class="row-text"><b>${safe(d.name)}</b><small><em class="k-${d.kind}">${kindLabel[d.kind]}</em>${d.date} · ${fmtSize(d.size)}</small></span>
         ${icon('chev', 'row-chev')}
       </button>`).join('')
-      : `<div class="empty glass"><b>В этой категории пусто</b><small>Добавьте снимок, фото или файл кнопкой «+»</small></div>`;
+      : window.docsEmpty(docF);
   }
   const view = $('docView');
   function openViewer({ src, html, cap, priv = true }) {

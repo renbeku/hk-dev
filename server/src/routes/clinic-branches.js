@@ -28,7 +28,7 @@ export default async function (app) {
   const BRANCHES = `SELECT b.id, b.number::int AS number, b.main, b.name, coalesce(b.timezone, c.timezone) AS tz,
       CASE WHEN b.main THEN coalesce(p.address, '') ELSE b.address END AS address, CASE WHEN b.main THEN coalesce(p.public_phone, '') ELSE b.phone END AS phone, b.email,
       coalesce((SELECT json_agg(json_build_object('id', r.id, 'name', r.name) ORDER BY r.name) FROM clinic_rooms r WHERE r.branch_id = b.id AND r.archived_at IS NULL), '[]') AS rooms,
-      (SELECT count(DISTINCT s.doctor_id)::int FROM clinic_shifts s WHERE s.branch_id = b.id AND s.day >= current_date) AS doctors
+      (SELECT count(DISTINCT s.doctor_id)::int FROM clinic_shifts s WHERE s.branch_id = b.id AND s.day >= (now() AT TIME ZONE coalesce(b.timezone, c.timezone))::date) AS doctors
     FROM clinic_branches b JOIN clinics c ON c.user_id = b.clinic_id LEFT JOIN profiles p ON p.user_id = b.clinic_id
     WHERE b.clinic_id = $1 AND b.archived_at IS NULL`;
   const branch = async (q, req, id) => {
@@ -66,6 +66,7 @@ export default async function (app) {
     if (b.doctors) throw new HttpError(409, 'branch_in_use');
     // Сотрудник только этого филиала иначе остался бы с пустым списком, то есть с доступом ко всем.
     if ((await q.query(`SELECT 1 FROM clinic_members WHERE clinic_id = $1 AND status <> 'dismissed' AND $2 = ANY(branch_ids) LIMIT 1`, [cid(req), b.id])).rowCount) throw new HttpError(409, 'branch_has_staff');
+    if ((await q.query('SELECT 1 FROM clinic_departments WHERE branch_id = $1 AND archived_at IS NULL LIMIT 1', [b.id])).rowCount) throw new HttpError(409, 'branch_has_departments');
     await q.query('UPDATE clinic_branches SET archived_at = now(), updated_at = now() WHERE id = $1', [b.id]);
     await clinicAudit(q, { req, action: 'branch.archive', target: b.name });
     return { ok: true };
@@ -92,7 +93,7 @@ export default async function (app) {
   app.post('/rooms/:id/archive', staff({ schema: byId }), (req) => tx(db, async (q) => {
     await lock(q, cid(req));
     const r = await room(q, req, req.params.id);
-    if ((await q.query('SELECT 1 FROM clinic_shifts WHERE room_id = $1 AND day >= current_date LIMIT 1', [r.id])).rowCount
+    if ((await q.query('SELECT 1 FROM clinic_shifts WHERE room_id = $1 AND day >= $2::date LIMIT 1', [r.id, localDay(new Date(), (await branch(q, req, r.branch_id)).tz)])).rowCount
       || (await q.query(`SELECT 1 FROM appointments WHERE room_id = $1 AND status IN ${ACTIVE_SQL} AND starts_at > now() LIMIT 1`, [r.id])).rowCount) throw new HttpError(409, 'room_in_use');
     await q.query('UPDATE clinic_rooms SET archived_at = now() WHERE id = $1', [r.id]);
     await clinicAudit(q, { req, action: 'room.archive', target: r.name });
@@ -159,7 +160,7 @@ export default async function (app) {
     if (fresh.length > MAX_NEW) throw new HttpError(400, 'too_many');
     for (const s of fresh) { const c = clash(s, list); if (c) throw new HttpError(409, c, { day: s.day }); }
     for (const s of fresh) await insert(q, req, s);
-    await clinicAudit(q, { req, action: 'shift.create', target: d.name, doctor: d.id, after: { from: first, to: last, count: fresh.length } });
+    await clinicAudit(q, { req, action: 'shift.create', target: d.name, doctor: d.id, branch: b.branchId, after: { from: first, to: last, count: fresh.length } });
     return { created: fresh.length };
   }));
   app.patch('/shifts/:id', staff({ schema: { ...byId, body: obj({ start: HM, end: HM, roomId }, ['start', 'end']) } }), (req) => tx(db, async (q) => {
@@ -169,7 +170,7 @@ export default async function (app) {
     const c = clash(next, await taken(q, req, s.day, s.day)); if (c) throw new HttpError(409, c, { day: s.day });
     await q.query('UPDATE clinic_shifts SET from_min = $2, to_min = $3, room_id = $4, updated_at = now() WHERE id = $1', [s.id, a, b, next.room_id]);
     await keepAppts(q, req, s);
-    await clinicAudit(q, { req, action: 'shift.edit', target: s.day, doctor: s.doctor_id, before: { time: `${hmOf(s.from_min)} ${hmOf(s.to_min)}` }, after: { time: `${hmOf(a)} ${hmOf(b)}` } });
+    await clinicAudit(q, { req, action: 'shift.edit', target: s.day, doctor: s.doctor_id, branch: s.branch_id, before: { time: `${hmOf(s.from_min)} ${hmOf(s.to_min)}` }, after: { time: `${hmOf(a)} ${hmOf(b)}` } });
     return { ok: true };
   }));
   app.delete('/shifts/:id', staff({ schema: byId }), (req) => tx(db, async (q) => {
@@ -177,7 +178,7 @@ export default async function (app) {
     const s = await shiftOf(q, req);
     await q.query('DELETE FROM clinic_shifts WHERE id = $1', [s.id]);
     await keepAppts(q, req, s);
-    await clinicAudit(q, { req, action: 'shift.delete', target: s.day, doctor: s.doctor_id, before: { time: `${hmOf(s.from_min)} ${hmOf(s.to_min)}` } });
+    await clinicAudit(q, { req, action: 'shift.delete', target: s.day, doctor: s.doctor_id, branch: s.branch_id, before: { time: `${hmOf(s.from_min)} ${hmOf(s.to_min)}` } });
     return { ok: true };
   }));
   // Повторить неделю филиала на следующие. Занятые места пропускаются, их число возвращается.

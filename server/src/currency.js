@@ -14,3 +14,4 @@ export function convert(cents, rate, to) {
 }
 export const fmtMoney = (n, cur) => Number(n).toLocaleString('ru-RU', { minimumFractionDigits: Number.isInteger(+n) ? 0 : 2, maximumFractionDigits: 2 }).replace(/[\u00a0\u202f]/g, ' ') + ' ' + SIGN[cur];
 export const platformCurrency = async (q) => (await q.query(`SELECT value->>'code' AS c FROM platform_settings WHERE key = 'currency'`)).rows[0]?.c || 'USD';
+export const byCur = (first) => (a, b) => (b.currency === first) - (a.currency === first) || a.currency.localeCompare(b.currency);   // валюта платформы первой

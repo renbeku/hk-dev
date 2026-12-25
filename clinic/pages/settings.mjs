@@ -1,7 +1,7 @@
 import { $, confirmDialog, dialog, draw, empty, get, html, loading, post, putJson, run, systemOf, tag, toast, when } from '../core.mjs';
-import { afterCut, E2, backupDialog, ready, restoreDialog } from '../secure.mjs';
+import { afterCut, E2, backupDialog, lostBackup, ready, restoreDialog } from '../secure.mjs';
 import { pinField } from '../access.mjs';
-import { CLINIC, PLAN, ROLE } from '../perms.mjs';
+import { CLINIC, PLAN, jobOf } from '../perms.mjs';
 import { askLogout } from '../main.mjs';
 import { lookCard } from '../look.mjs';
 import { badge, subscriptionCard } from '../subscription.mjs';
@@ -15,7 +15,7 @@ export default async function (el, { me, can, alive }) {
   draw(el, html`<h1>Настройки</h1><div class="cols"><section class="card" id="acc"></section><section class="card" id="key"></section></div><section class="card" id="sub">${loading}</section><section class="card">${lookCard()}</section><section class="card" id="ses">${loading}</section>`);
   if (!can('chats')) $('#key', el).remove();
   if (m && !owner) { $('#ses', el).remove(); $('#sub', el).remove(); }
-  if (m) draw($('#acc', el), html`<h2>Вы вошли как</h2><dl><dt>Сотрудник</dt><dd>${m.name}</dd><dt>Роль</dt><dd>${m.roleName || ROLE[m.role]}</dd><dt>Медцентр</dt><dd>${me.name}, ${me.clinic.number}</dd><dt>Статус</dt><dd>${CLINIC[me.clinic.status]}${me.clinic.status !== 'active' && tr('. Пациенты увидят медцентр после подтверждения HealKap')}</dd><dt>Тариф</dt><dd id="plan">${planName(me.clinic.plan)}</dd><dt>Устройство</dt><dd>${me.device.name}</dd><dt>Код экрана</dt><dd id="pinst">${pinState()}</dd></dl><div class="tools"><button class="btn" data-pin>${me.pin ? tr('Изменить код экрана') : tr('Создать код экрана')}</button><button class="btn danger" data-out>Выйти</button></div>`);
+  if (m) draw($('#acc', el), html`<h2>Вы вошли как</h2><dl><dt>Сотрудник</dt><dd>${m.name}</dd><dt>Должность</dt><dd>${jobOf(m)}</dd><dt>Медцентр</dt><dd>${me.name}, ${me.clinic.number}</dd><dt>Статус</dt><dd>${CLINIC[me.clinic.status]}${me.clinic.status !== 'active' && tr('. Пациенты увидят медцентр после подтверждения HealKap')}</dd><dt>Тариф</dt><dd id="plan">${planName(me.clinic.plan)}</dd><dt>Устройство</dt><dd>${me.device.name}</dd><dt>Код экрана</dt><dd id="pinst">${pinState()}</dd></dl><div class="tools"><button class="btn" data-pin>${me.pin ? tr('Изменить код экрана') : tr('Создать код экрана')}</button><button class="btn danger" data-out>Выйти</button></div>`);
   else draw($('#acc', el), html`<h2>Аккаунт</h2><dl><dt>Медцентр</dt><dd>${me.name}</dd><dt>Логин</dt><dd>${me.login}</dd><dt>Почта</dt><dd>${me.emailMask || tr('Не указана')}</dd></dl><p class="muted small">Пароль, почта и защита входа меняются в приложении на телефоне</p><button class="btn danger" data-out>Выйти</button>`);
 
   // me получен при входе, а подписка могла смениться позже.
@@ -37,7 +37,7 @@ export default async function (el, { me, can, alive }) {
       : st === 'restore' ? html`<p>На этом компьютере переписка ещё закрыта.</p><button class="btn primary" data-restore>Открыть переписку</button>` : html`<p class="muted">Ключ не загрузился. Проверьте интернет.</p><button class="btn" data-again>Повторить</button>`}`);
     $('#key', el).onclick = (e) => {
       const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-      if (d.cut) confirmDialog(tr('Отключить устройство?'), tr('Переписка на нём закроется. Открыть её снова можно кодом восстановления или с другого устройства.'), tr('Отключить'), async () => { await E2.revokeDevice(d.cut); toast(tr('Устройство отключено')); await key(); });
+      if (d.cut) confirmDialog(tr('Отключить устройство?'), tr('Переписка на нём закроется. Открыть её снова можно с другого компьютера. Прежний код восстановления перестанет действовать.'), tr('Отключить'), async () => { await E2.revokeDevice(d.cut); toast(tr('Устройство отключено')); await key(); setTimeout(lostBackup); });
       if ('backup' in d) backupDialog(key);
       if ('restore' in d) restoreDialog(key, owner);
       if ('more' in d) restoreDialog(key, owner, true);
