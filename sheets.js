@@ -654,7 +654,7 @@
   }
   // Ключи входа (passkey). KEYL: ключи с сервера; NOPW: у аккаунта нет пароля, менять нечего.
   let KEYL = null, keyMax = 0, NOPW = false;
-  const keyDay = t => new Date(t).toLocaleDateString(document.documentElement.lang || 'ru', { day: 'numeric', month: 'long', year: 'numeric' });
+  const keyDay = t => new Date(t).toLocaleDateString('ru', { day: '2-digit', month: '2-digit', year: 'numeric' });
   const keysHTML = () => !KEYL ? '' : `<h4 class="st-h">Ключи входа</h4>
     ${KEYL.length ? `<div class="st-list">${KEYL.map(k => `<div class="st-row"><div><b>${E2(k.label || 'HealKap')}</b><small><span>${k.usedAt ? 'Последний вход' : 'Создан'}</span> <span data-no-i18n>${E2(keyDay(k.usedAt || k.createdAt))}</span></small></div><button class="st-out" data-key-del="${E2(k.id)}">Удалить</button></div>`).join('')}</div>` : '<p class="st-note">В следующий раз войдёте по лицу или отпечатку, без кода из письма.</p>'}
     ${window.hkKeys && hkKeys.ok && KEYL.length < keyMax ? '<button class="st-btn st-blue" type="button" data-key-add="1">Создать ключ</button>' : ''}`;
