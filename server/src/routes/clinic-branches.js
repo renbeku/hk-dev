@@ -2,7 +2,7 @@
 // Пересечения проверяет сервер внутри транзакции под одним замком на медцентр: два администратора не займут одного врача или кабинет.
 import { tx, HttpError, PHONE_PATTERN } from '../lib.js';
 import { branchScope as scope, clinicAudit, doctorScope, seesDoctor } from '../clinic.js';
-import { ACTIVE_SQL, stranded } from '../clinic-book.js';
+import { ACTIVE_SQL, AWAY_SQL, stranded } from '../clinic-book.js';
 import { AVATAR_URL } from './app-avatar.js';
 import { addDays, dowOf, hmOf, localDay, momentOf, toMin, validDay, validZone } from '../zone.js';
 
@@ -128,7 +128,11 @@ export default async function (app) {
   app.get('/shifts', staff({ schema: { querystring: obj({ from: DAY, days: { type: 'integer', minimum: 1, maximum: 42 } }, ['from']) } }), async (req) => {
     const from = day(req.query.from), to = addDays(from, (req.query.days || 7) - 1), allowed = scope(req);
     const [docs, rows, away] = await Promise.all([
-      db.query(`SELECT u.id, hk_pub_name(u.display_name, u.role) AS name, coalesce(p.specialty, '') AS specialty, ${AVATAR_URL('u')} AS avatar FROM clinic_staff s JOIN users u ON u.id = s.doctor_id LEFT JOIN profiles p ON p.user_id = u.id WHERE s.clinic_id = $1 ORDER BY u.display_name`, [cid(req)]),
+      // off: врач ушёл из медцентра (left) или его аккаунт не работает (away). Ушедший виден, пока на этих днях есть его записи: иначе пациенты потерялись бы.
+      db.query(`SELECT u.id, hk_pub_name(u.display_name, u.role) AS name, coalesce(p.specialty, '') AS specialty, ${AVATAR_URL('u')} AS avatar, CASE WHEN s.doctor_id IS NULL THEN 'left' WHEN u.status IN ${AWAY_SQL} THEN 'away' END AS off
+        FROM users u LEFT JOIN clinic_staff s ON s.doctor_id = u.id AND s.clinic_id = $1 LEFT JOIN profiles p ON p.user_id = u.id
+        WHERE s.doctor_id IS NOT NULL OR u.id IN (SELECT a.doctor_id FROM appointments a WHERE a.clinic_id = $1 AND (a.status = 'done' OR a.status IN ${ACTIVE_SQL}) AND a.starts_at >= $2::date - 1 AND a.starts_at < $3::date + 2)
+        ORDER BY s.doctor_id IS NULL, u.display_name`, [cid(req), from, to]),
       db.query(`${SHIFT} WHERE s.clinic_id = $1 AND s.day BETWEEN $2 AND $3 ORDER BY s.day, s.from_min`, [cid(req), from, to]),
       db.query(`SELECT id, doctor_id AS "doctorId", kind, to_char(from_day, 'YYYY-MM-DD') AS "from", to_char(to_day, 'YYYY-MM-DD') AS "to" FROM clinic_absences WHERE clinic_id = $1 AND from_day <= $3 AND to_day >= $2`, [cid(req), from, to]),
     ]);
