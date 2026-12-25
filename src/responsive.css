@@ -2544,3 +2544,55 @@ html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet[data-kind="notifs"] .sh-head>.sh-clear:not([hidden]){padding:7PX 10PX;font-size:13PX}}
 /* Меню долгого нажатия стоит поверх строк: фон плотный, иначе буквы накладываются. */
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-peek .nf-menu{background:#1c1c1e!important}
+
+/* Первый экран: сердце, приветствие и две плитки. Меню «…» непрозрачное, стоит поверх сердца. */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl{overflow-y:auto}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-top{position:relative;z-index:2;display:flex;align-items:center;gap:10px;flex:none}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-logo{flex:0 1 128px;min-width:0;width:128px;height:auto;margin:0 auto 0 0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-top .au-lang{position:relative;inset:auto;flex:none;margin:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-more{flex:none;display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:50%;color:#fff}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-more svg{width:20px;height:20px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-menu{position:absolute;right:0;top:calc(100% + 10px);width:286px;max-width:100%;overflow:hidden;border-radius:22px;background:#161618;border:1PX solid rgba(255,255,255,.16)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-menu>*{display:flex;align-items:center;gap:12px;width:100%;box-sizing:border-box;padding:14px 16px;border:0;border-radius:0;background:none;color:#fff;text-align:start;text-decoration:none}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-menu>*+*{border-top:1PX solid rgba(255,255,255,.1)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-menu svg{flex:none;width:26px;height:26px;color:var(--hk-accent)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-menu b{display:block;font-size:16px;line-height:21px;font-weight:500}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-menu small{display:block;margin-top:2px;font-size:13px;line-height:17px;color:rgba(255,255,255,.62)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-mid{flex:1 0 auto;display:grid;place-items:center;padding:20px 0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-low{flex:none;width:100%;max-width:440px;margin:0 auto}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-low h1{font-size:32px;line-height:38px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-low .au-sub{margin:6px 0 20px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-tile{display:grid;grid-template-rows:auto auto 1fr;justify-items:start;align-content:start;margin:0;padding:18px 16px;border-radius:26px;text-align:start;color:#fff}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-tile i{display:grid;place-items:center;width:48px;height:48px;margin-bottom:16px;border-radius:50%;background:rgba(var(--hk-accent-rgb),.16);color:var(--hk-accent)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-tile svg{width:26px;height:26px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-tile b{max-width:100%;font-size:18px;line-height:23px;font-weight:600;overflow-wrap:break-word}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-tile small{max-width:100%;margin-top:3px;font-size:13.5px;line-height:18px;color:rgba(255,255,255,.62);overflow-wrap:break-word}
+@media (min-width:600px){
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-low :is(h1,.au-sub){text-align:center}
+}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-step[data-step=login] .au-back{position:absolute;inset:auto;left:20px;top:calc(env(safe-area-inset-top) + 14px);z-index:3;width:40px;height:40px;margin:0}
+
+/* Живое сердце: два слоя картинки (верх и низ) и вспышка вдоль синей линии. Двойной удар и пауза, 60 в минуту.
+   Меняются только transform и opacity; на скрытом экране и при «уменьшении движения» всё стоит. */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .hb{position:relative;width:min(270px,32vh);aspect-ratio:720/627}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .hb>*{position:absolute;inset:0;width:100%;height:100%;transform-origin:50% 43.7%}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .hb-top{-webkit-mask-image:linear-gradient(#000 38%,transparent 47%);mask-image:linear-gradient(#000 38%,transparent 47%)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .hb-line{-webkit-mask:url(assets/icons/heart-line.webp) 0 0/100% 100% no-repeat;mask:url(assets/icons/heart-line.webp) 0 0/100% 100% no-repeat}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .hb-line i{position:absolute;inset:0;opacity:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .hb-line i::before{content:'';position:absolute;left:-9%;top:-10.3%;width:18%;height:20.7%;border-radius:50%;background:radial-gradient(closest-side,#fff,rgba(150,215,255,.85) 38%,rgba(90,180,255,0))}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .hb-line i:nth-child(2)::before{opacity:.6}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .hb-line i:nth-child(3)::before{opacity:.38}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .hb-line i:nth-child(4)::before{opacity:.2}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl.on :is(.hb-low,.hb-line){animation:hbLow 1s linear infinite}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl.on .hb-top{animation:hbTop 1s linear infinite}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl.on .hb-line i{animation:hbRun 1s linear infinite}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl.on .hb-line i:nth-child(2){animation-delay:.022s}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl.on .hb-line i:nth-child(3){animation-delay:.044s}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl.on .hb-line i:nth-child(4){animation-delay:.066s}
+@media (prefers-reduced-motion:reduce){
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl.on .hb :is(img,div,i){animation:none}
+}
+@keyframes hbTop{0%,100%{transform:none;animation-timing-function:ease-in}7%{transform:scale(.978,.965);animation-timing-function:cubic-bezier(.2,.7,.3,1)}15%{transform:scale(1.075,1.105);animation-timing-function:ease-in-out}28%{transform:scale(.996,.99);animation-timing-function:cubic-bezier(.3,.6,.4,1)}37%{transform:scale(1.03,1.045);animation-timing-function:ease-in-out}56%{transform:none}}
+@keyframes hbLow{0%,100%{transform:none;animation-timing-function:ease-in}9%{transform:scale(.982,.95) rotate(-.6deg);animation-timing-function:cubic-bezier(.2,.7,.3,1)}18%{transform:scale(1.06,1.05) rotate(1.100deg);animation-timing-function:ease-in-out}31%{transform:scale(.997,.988);animation-timing-function:cubic-bezier(.3,.6,.4,1)}40%{transform:scale(1.022,1.022) rotate(.4deg);animation-timing-function:ease-in-out}60%{transform:none}}
+@keyframes hbRun{0%{transform:translate(0,43.7%);opacity:0}3%{opacity:1}13%{transform:translate(34.5%,43.7%)}18%{transform:translate(41.8%,23.5%)}27%{transform:translate(51.5%,62%)}32%{transform:translate(60%,43.7%)}44%{transform:translate(92%,43.7%);opacity:1}47%,100%{transform:translate(100%,43.7%);opacity:0}}
