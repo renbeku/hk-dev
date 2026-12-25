@@ -2,6 +2,7 @@
 import { $, draw, errText, fail, html, post } from './core.mjs';
 import { tr } from './i18n.mjs';
 import { langLine } from './look.mjs';
+import { jobOf } from './perms.mjs';
 
 // ---- Passkey ----
 const dec = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
@@ -45,7 +46,7 @@ export function welcome(root, { done, shared, note = '' }) {
   const back = () => welcome(root, { done, shared });
   card(root, html`${logo}<h1>Медцентр</h1><p class="muted">Вход для сотрудников медцентра</p><p class="error" role="alert">${note}</p>
     <button class="btn primary">Войти по Passkey</button><button type="button" class="btn" data-link="key">Подключить по ключу</button>
-    <p class="muted small">Ключ подключения выдаёт HealKap. Он нужен для первого входа и для нового устройства.</p><button type="button" class="link" data-link="shared">Войти с общим логином медцентра</button>${langLine()}`,
+    <p class="muted small">Ключ подключения выдаёт владелец медцентра, а ему самому HealKap. Он нужен для первого входа и для нового устройства.</p><button type="button" class="link" data-link="shared">Войти с общим логином медцентра</button>${langLine()}`,
   async () => {
     const o = await post('/app/clinic/login/options');
     const t = await post('/app/clinic/login', { challengeId: o.challengeId, response: await passkey('get', o.options) });
@@ -66,9 +67,8 @@ export function welcome(root, { done, shared, note = '' }) {
       ${error}<button class="btn primary">Далее</button><button type="button" class="btn" data-link="back">Назад</button>`, async (v) => join(await post('/app/clinic/activate', { key: v.key })), { back });
   }
   function join(a) {
-    const ROLE = { owner: tr('Владелец медцентра'), admin: tr('Администратор') };
     let cred = null;
-    card(root, html`<h1>${a.name}</h1><p class="muted">${a.clinic}. ${ROLE[a.role] || a.position || tr('Сотрудник')}</p>
+    card(root, html`<h1>${a.name}</h1><p class="muted">${a.clinic}. ${jobOf(a)}</p>
       <label>Название этого устройства<input name="device" minlength="2" maxlength="60" placeholder="Например: Кабинет директора" required></label>
       ${a.first && html`<div class="two"><label>Телефон<input name="phone" type="tel" maxlength="20" placeholder="+37477123456" value="${a.phone}"></label><label>Почта<input name="email" type="email" maxlength="120" value="${a.email}"></label></div>
         <label class="check"><input type="checkbox" name="terms" required><span>Я работаю в этом медцентре, согласен с правилами HealKap и не передам свой вход другому человеку</span></label>`}

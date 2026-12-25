@@ -1,6 +1,6 @@
 // Подключённые рабочие места. Владелец видит все, сотрудник только свои.
 import { $, api, confirmDialog, dialog, draw, get, html, loading, post, run, systemOf, tag, toast, when } from '../core.mjs';
-import { ROLE } from '../perms.mjs';
+import { jobOf } from '../perms.mjs';
 import { afterCut } from '../secure.mjs';
 import { tr } from '../i18n.mjs';
 
@@ -13,7 +13,7 @@ export default async function (el, { me, alive }) {
   const load = async () => {
     const r = await get('/app/clinic/devices'); if (!alive()) return; list = r;
     draw(el, html`<header class="head"><div><h1>Устройства</h1><p class="muted">${owner ? tr('Где сотрудники вошли в кабинет') : tr('Где вы вошли в кабинет')}</p></div>${owner && html`<button class="btn" data-all>Завершить все сеансы</button>`}</header>
-      <div class="devs">${list.map((d) => html`<section class="card dev"><header><b>${d.name}</b>${tag(...ST[d.status])}</header><dl><dt>Сотрудник</dt><dd>${d.member}</dd><dt>Роль</dt><dd>${d.roleName || ROLE[d.role]}</dd><dt>Система</dt><dd>${systemOf(d.userAgent)}</dd><dt>Адрес</dt><dd>${d.ip || tr('Неизвестен')}</dd><dt>Подключено</dt><dd>${when(d.createdAt)}</dd><dt>Активность</dt><dd>${when(d.lastSeenAt)}</dd><dt>Номер</dt><dd>${d.id.slice(0, 8)}</dd></dl>
+      <div class="devs">${list.map((d) => html`<section class="card dev"><header><b>${d.name}</b>${tag(...ST[d.status])}</header><dl><dt>Сотрудник</dt><dd>${d.member}</dd><dt>Должность</dt><dd>${jobOf(d)}</dd><dt>Система</dt><dd>${systemOf(d.userAgent)}</dd><dt>Адрес</dt><dd>${d.ip || tr('Неизвестен')}</dd><dt>Подключено</dt><dd>${when(d.createdAt)}</dd><dt>Активность</dt><dd>${when(d.lastSeenAt)}</dd><dt>Номер</dt><dd>${d.id.slice(0, 8)}</dd></dl>
         ${owner && html`<footer>${d.status === 'pending' ? html`<button class="btn small primary" data-a="approve" data-id="${d.id}">Подтвердить</button><button class="btn small" data-a="remove" data-id="${d.id}">Отклонить</button>` : html`<button class="btn small" data-a="menu" data-id="${d.id}">Управлять</button>`}${d.current && tag(tr('Это устройство'), 'blue')}</footer>`}</section>`)}</div>`);
   };
   const TEXT = { approve: tr('Устройство подключено'), end: tr('Сеанс завершён'), block: tr('Устройство заблокировано'), unblock: tr('Устройство разблокировано'), remove: tr('Подключение удалено') };

@@ -12,8 +12,8 @@ const today = localDay(new Date(), T), mon = addDays(today, 7 + ((8 - dowOf(toda
 const at = (hm, day = mon) => momentOf(day, toMin(hm), T).toISOString();
 const book = (c, doctorId, hm, x = {}) => c.post(A + '/appts', { doctorId, branchId: main, at: at(hm), minutes: 30, ...x });
 const row = async (id) => (await db.query('SELECT * FROM clinic_members WHERE id = $1', [id])).rows[0];
-async function join(cid, mid, device) {
-  const key = (await hk.post(`/api/panel/clinics/${cid}/members/${mid}/key`, { identity: 'document' })).json.code, c = new Client(app), k = new Authenticator();
+async function join(cid, mid, device, by) {   // by: владелец медцентра, он выдаёт ключ сотруднику; самому владельцу его выдаёт HealKap
+  const key = good(by ? await by.post(`${A}/members/${mid}/key`) : await hk.post(`/api/panel/clinics/${cid}/members/${mid}/key`, { identity: 'document' })).code, c = new Client(app), k = new Authenticator();
   const s = (await c.post(A + '/activate', { key })).json;
   good(await c.post(A + '/activate/finish', { ticket: s.ticket, response: k.create(s.options), device, terms: true, phone: '+37477123456' }));
   c.k = k; return c;
@@ -58,7 +58,7 @@ test('сотрудник отделения: без отделения не со
   bad(await O.post(A + '/members', { ...m, reach: 'own' }), 400);
   hId = good(await O.post(A + '/members', { ...m, reach: 'departments', departmentIds: [heart] })).id;
   assert.deepEqual((await row(hId)).permissions.filter((p) => ['chats', 'notices'].includes(p)), []);
-  H = await join(clinic, hId, 'Кардиология');
+  H = await join(clinic, hId, 'Кардиология', O);
   const me = good(await H.get(A + '/me')).member; assert.deepEqual([me.reach, me.departments, me.bounded], ['departments', ['Кардиология'], true]);
   await db.query(`UPDATE clinic_members SET permissions = $2 WHERE id = $1`, [hId, ALL]);   // даже если право попало в базу мимо проверки
   for (const u of ['/chats', '/notifications', '/schedule/calendar', '/clinic/departments', '/clinic/members']) bad(await H.get('/clinic/api/app' + u), 403, 'missing_permission');
@@ -131,7 +131,7 @@ test('граница складывается с филиалом и меняе�
 test('граница «только свои»: врач видит свои записи, после ухода из медцентра ничего', async () => {
   wId = good(await O.post(A + '/members', { name: 'Врач', role: 'custom', permissions: ['appts.view', 'patients'] })).id;
   await db.query(`UPDATE clinic_members SET reach = 'own', doctor_id = $2 WHERE id = $1`, [wId, dS]);
-  W = await join(clinic, wId, 'Врач'); assert.deepEqual([...new Set(good(await W.get(`${A}/appts?from=${mon}`)).appts.map((a) => a.doctorId))], [dS]); bad(await W.get(`${A}/appts/${aH}`), 404);
+  W = await join(clinic, wId, 'Врач', O); assert.deepEqual([...new Set(good(await W.get(`${A}/appts?from=${mon}`)).appts.map((a) => a.doctorId))], [dS]); bad(await W.get(`${A}/appts/${aH}`), 404);
   await db.query('DELETE FROM clinic_staff WHERE clinic_id = $1 AND doctor_id = $2', [clinic, dS]);
   assert.equal((await row(wId)).doctor_id, null); assert.deepEqual(good(await W.get(`${A}/appts?from=${mon}`)).appts, []); assert.deepEqual(good(await W.get(A + '/patients')), []);
   await db.query('INSERT INTO clinic_staff(clinic_id, doctor_id, department_id) VALUES($1,$2,$3)', [clinic, dS, surg]);
@@ -151,7 +151,7 @@ test('смена границы: переписку забирают вмест�
 });
 
 test('филиальная граница: общий график медцентра закрыт, остальное как раньше; без границы всё открыто', async () => {
-  const id = good(await O.post(A + '/members', { name: 'Стойка', role: 'admin', branchIds: [main] })).id, R = await join(clinic, id, 'Стойка');
+  const id = good(await O.post(A + '/members', { name: 'Стойка', role: 'admin', branchIds: [main] })).id, R = await join(clinic, id, 'Стойка', O);
   assert.equal((await row(id)).post, 'admin'); assert.ok((await row(id)).permissions.includes('chats'));
   bad(await R.get('/clinic/api/app/schedule/calendar'), 403); good(await R.get('/clinic/api/app/notifications')); good(await R.get(`${A}/appts/${aS}`));
   good(await O.patch(`${A}/members/${id}`, { branchIds: [] })); good(await R.get('/clinic/api/app/schedule/calendar'));

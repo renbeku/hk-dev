@@ -30,12 +30,14 @@ export default async function (app) {
     return rows.length ? { added: names(true), removed: names(false) } : null;
   }
 
+  /** Владелец и главврач видят все отделения, заведующий только свои. */
   app.get('/departments', staff(), async (req) => {
+    const m = req.auth.member, mine = m.role === 'owner' || m.post === 'chief' ? null : m.dept_ids;
     const [list, doctors] = await Promise.all([
-      db.query(`SELECT d.id, d.name, h.full_name AS head,
-          coalesce((SELECT json_agg(json_build_object('id', m.id, 'name', m.full_name) ORDER BY m.full_name) FROM clinic_members m WHERE m.clinic_id = d.clinic_id AND m.status <> 'dismissed' AND m.reach = 'departments' AND d.id = ANY(m.department_ids)), '[]') AS members
-        FROM clinic_departments d LEFT JOIN clinic_members h ON h.id = d.head_id WHERE d.clinic_id = $1 AND d.archived_at IS NULL ORDER BY lower(d.name)`, [cid(req)]),
-      db.query(`SELECT u.id, hk_pub_name(u.display_name, u.role) AS name, coalesce(p.specialty, '') AS specialty, s.department_id AS "departmentId" FROM clinic_staff s JOIN users u ON u.id = s.doctor_id LEFT JOIN profiles p ON p.user_id = u.id WHERE s.clinic_id = $1 ORDER BY u.display_name`, [cid(req)]),
+      db.query(`SELECT d.id, d.name, h.id AS "headId", h.full_name AS head,
+          coalesce((SELECT json_agg(json_build_object('id', m.id, 'name', m.full_name, 'post', m.post) ORDER BY m.full_name) FROM clinic_members m WHERE m.clinic_id = d.clinic_id AND m.status <> 'dismissed' AND m.reach = 'departments' AND d.id = ANY(m.department_ids)), '[]') AS members
+        FROM clinic_departments d LEFT JOIN clinic_members h ON h.id = d.head_id WHERE d.clinic_id = $1 AND d.archived_at IS NULL AND ($2::uuid[] IS NULL OR d.id = ANY($2)) ORDER BY lower(d.name)`, [cid(req), mine]),
+      db.query(`SELECT u.id, hk_pub_name(u.display_name, u.role) AS name, coalesce(p.specialty, '') AS specialty, s.department_id AS "departmentId" FROM clinic_staff s JOIN users u ON u.id = s.doctor_id LEFT JOIN profiles p ON p.user_id = u.id WHERE s.clinic_id = $1 AND ($2::uuid[] IS NULL OR s.department_id = ANY($2)) ORDER BY u.display_name`, [cid(req), mine]),
     ]);
     return { departments: list.rows, doctors: doctors.rows };
   });

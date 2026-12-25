@@ -15,8 +15,8 @@ const at = (hm, day = mon) => momentOf(day, toMin(hm), T).toISOString();
 const book = (c, hm, x = {}) => c.post(A + '/appts', { doctorId: d1, branchId: main.id, at: at(hm), minutes: 30, patientId: pat, ...x });
 const card = async (id, c = O) => good(await c.get(`${A}/appts/${id}`));
 const status = async (id, s, x = {}, c = O) => c.post(`${A}/appts/${id}/status`, { v: (await card(id)).v, status: s, ...x });
-async function join(cid, mid, device) {
-  const key = (await hk.post(`/api/panel/clinics/${cid}/members/${mid}/key`, { identity: 'document' })).json.code, c = new Client(app), k = new Authenticator();
+async function join(cid, mid, device, by) {   // by: владелец медцентра, он выдаёт ключ сотруднику; самому владельцу его выдаёт HealKap
+  const key = good(by ? await by.post(`${A}/members/${mid}/key`) : await hk.post(`/api/panel/clinics/${cid}/members/${mid}/key`, { identity: 'document' })).code, c = new Client(app), k = new Authenticator();
   const s = (await c.post(A + '/activate', { key })).json;
   const f = await c.post(A + '/activate/finish', { ticket: s.ticket, response: k.create(s.options), device, terms: true, phone: '+37477123456' });
   assert.equal(f.status, 200, JSON.stringify(f.json));
@@ -42,7 +42,7 @@ before(async () => {
   for (const [doctorId, r] of [[d1, room], [d2, room2]]) good(await O.post(A + '/shifts', { doctorId, branchId: main.id, roomId: r, from: mon, start: '09:00', end: '18:00', breakStart: '13:00', breakEnd: '14:00' }));
   await unlock(O);
   const m = await O.post(A + '/members', { name: 'Регистратор', position: '', role: 'custom', permissions: ['appts.view', 'appts.manage'], branchIds: [north] });
-  rId = good(m).id; R = await join(clinic, rId, 'Стойка');
+  rId = good(m).id; R = await join(clinic, rId, 'Стойка', O);
 });
 after(async () => { await app.close(); await db.end(); });
 

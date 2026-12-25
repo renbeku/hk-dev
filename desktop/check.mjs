@@ -33,6 +33,7 @@ const map = (src, name) => new Function('tr', `return ${new RegExp(`const ${name
 const cab = (f) => text('clinic/' + f), first = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]));
 assert.deepEqual(map(cab('perms.mjs'), 'PERM'), map(panel, 'CL_PERM'));
 assert.deepEqual(map(cab('perms.mjs'), 'ROLE'), map(panel, 'CL_ROLE'));
+assert.deepEqual(map(cab('perms.mjs'), 'POST'), map(panel, 'CL_POST'));
 assert.deepEqual(map(cab('perms.mjs'), 'CLINIC'), first(map(panel, 'CL_ST')));
 assert.deepEqual(map(cab('perms.mjs'), 'PLAN'), map(panel, 'PLAN_BADGE'));
 assert.deepEqual(first(map(cab('pages/devices.mjs'), 'ST')), first(map(panel, 'CL_DEV')));
@@ -40,7 +41,10 @@ assert.deepEqual(map(cab('pages/history.mjs'), 'ACT'), map(panel, 'CL_ACT'));
 assert.deepEqual(map(cab('appts.mjs'), 'ST'), first(map(panel, 'REC_ST')));
 const server = text('server/src/clinic.js'), list = (n) => new Function(`return ${new RegExp(`export const ${n} = (\\[[^\\]]*\\])`).exec(server)[1]}`)();
 assert.deepEqual(list('CLINIC_PERMISSIONS').sort(), Object.keys(map(cab('perms.mjs'), 'PERM')).sort());
-assert.deepEqual(list('ADMIN_DEFAULT'), new Function(`return ${/ADMIN_DEFAULT = (\[[^\]]*\])/.exec(cab('perms.mjs'))[1]}`)());
+// Должности: права, граница и подчинение в кабинете те же, что на сервере.
+const posts = text('server/src/clinic-posts.js');
+for (const n of ['POST_RIGHTS', 'POST_REACH', 'LEAD_ONLY', 'UNDER']) assert.deepEqual(map(cab('perms.mjs'), n), map(posts, n), n);
+assert.deepEqual(Object.keys(map(cab('perms.mjs'), 'POST')), Object.keys(map(posts, 'POST_RIGHTS')));
 // Полоса окна программы одного цвета с кабинетом.
 const look = new Function(`return ${/const LOOK = (\{.*\});/.exec(text('desktop/main.cjs'))[1]}`)(), css = cab('app.css');
 assert.equal(look.dark.color, '#000000'); assert.match(css, /:root\{[^}]*--bg:#000;/);
