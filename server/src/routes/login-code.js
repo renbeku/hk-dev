@@ -78,19 +78,22 @@ export function codeRoutes(app, { csrf, captchaFields, checkCaptcha, statusGate,
     return { ok: true, ticket: token, wait: WAIT_SEC, minutes: CODE_MIN };
   });
 
-  /** Верный код гасит билет и возвращает его строку. Неверный: ошибка, попытка засчитана. userId: билет должен быть этого человека. */
-  async function take(req, ticket, entered, purpose, userId = null) {
+  /** Верный код: строка билета, погасить её нужно через use(). Неверный: ошибка, попытка засчитана. userId: билет этого человека, и почта у него всё ещё та же. */
+  async function check(req, ticket, entered, purpose, userId = null) {
     const th = sha256(ticket), code = entered.replace(/\s+/g, '');
     // Попытка считается до проверки: одновременные запросы больше пяти раз не угадают.
-    const c = (await db.query(`UPDATE email_codes SET attempts = attempts + 1 WHERE token_hash = $1 AND purpose = $3 AND ($4::uuid IS NULL OR user_id = $4) AND used_at IS NULL AND attempts < $2 AND expires_at > now() RETURNING *`,
+    const c = (await db.query(`UPDATE email_codes SET attempts = attempts + 1 WHERE token_hash = $1 AND purpose = $3 AND ($4::uuid IS NULL OR (user_id = $4 AND email_hash IS NOT DISTINCT FROM (SELECT u.email_hash FROM users u WHERE u.id = $4))) AND used_at IS NULL AND attempts < $2 AND expires_at > now() RETURNING *`,
       [th, TRIES, purpose, userId])).rows[0];
     if (!c) throw new HttpError(401, 'ticket_expired');
     if (!c.code_hash || !safeEqual(c.code_hash, codeHash(ticket, code))) {
       if (c.user_id) audit(db, { req, action: purpose === 'login' ? 'app.login' : 'app.confirm', targetType: 'user', targetId: c.user_id, reason: 'bad_mail_code', result: 'failed' }).catch(() => {});   // не ждём: время ответа не выдаёт аккаунт
       throw new HttpError(401, 'bad_code', { left: TRIES - c.attempts });
     }
-    if (!(await db.query('UPDATE email_codes SET used_at = now() WHERE token_hash = $1 AND used_at IS NULL', [th])).rowCount) throw new HttpError(401, 'ticket_expired');
     return c;
+  }
+  /** Гасит билет: второй раз тем же кодом не войти, в том числе одновременными запросами. */
+  async function use(c) {
+    if (!(await db.query('UPDATE email_codes SET used_at = now() WHERE token_hash = $1 AND used_at IS NULL', [c.token_hash])).rowCount) throw new HttpError(401, 'ticket_expired');
   }
 
   /** Код на почту вошедшего человека: подтвердить опасное действие, когда на устройстве нет ключа. */
@@ -104,7 +107,7 @@ export function codeRoutes(app, { csrf, captchaFields, checkCaptcha, statusGate,
       if (old.n >= PER_TARGET) throw new HttpError(429, 'code_limit');
       const addr = await emailOf(q, cfg, me);
       if (!addr) throw new HttpError(409, 'no_email');
-      await q.query(`INSERT INTO email_codes(token_hash, target, ip_hash, user_id, code_hash, purpose, expires_at) VALUES($1,$2,$3,$4,$5,'confirm', now() + make_interval(mins => $6))`,
+      await q.query(`INSERT INTO email_codes(token_hash, target, ip_hash, user_id, email_hash, code_hash, purpose, expires_at) SELECT $1,$2,$3,$4, u.email_hash, $5,'confirm', now() + make_interval(mins => $6) FROM users u WHERE u.id = $4`,
         [sha256(token), hash('code-confirm', me), hash('code-ip', req.ip), me, codeHash(token, code), CODE_MIN]);
       return { addr, user: me, lang: await userLang(q, me) };
     });
@@ -116,7 +119,8 @@ export function codeRoutes(app, { csrf, captchaFields, checkCaptcha, statusGate,
     preHandler: csrf, config: { rateLimit: { max: cfg.loginRateMax, timeWindow: '1 minute' } },
     schema: { body: { type: 'object', required: ['ticket', 'code'], additionalProperties: false, properties: { ticket: { type: 'string', maxLength: 100 }, code: { type: 'string', minLength: 6, maxLength: 12 } } } },
   }, async (req, reply) => {
-    const c = await take(req, req.body.ticket, req.body.code, 'login'), th = c.token_hash;
+    const c = await check(req, req.body.ticket, req.body.code, 'login'), th = c.token_hash;
+    await use(c);
     // Аккаунт ищем заново: пока письмо шло, его могли создать, удалить или сменить почту. Код из прежнего ящика не впускает.
     const byLogin = c.via === 'login';
     const u = (await db.query(`SELECT ${ME_COLS} FROM users WHERE email_hash = $1 AND ${byLogin ? 'id = $2' : 'role = $2'}`, [c.email_hash, byLogin ? c.user_id : c.role])).rows[0];
@@ -134,5 +138,5 @@ export function codeRoutes(app, { csrf, captchaFields, checkCaptcha, statusGate,
     return { ok: true, me: meOf(u) };
   });
 
-  return { take, confirmCode };
+  return { check, use, confirmCode };
 }

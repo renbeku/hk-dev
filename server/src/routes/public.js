@@ -287,7 +287,7 @@ export default async function (app) {
   });
 
   const codes = codeRoutes(app, { csrf, captchaFields, checkCaptcha, statusGate, secondStep, appCookie, meOf, ME_COLS });
-  passkeyRoutes(app, { csrf, statusGate, useCode, verifyPassword, appCookie, meOf, ME_COLS, codes });
+  passkeyRoutes(app, { csrf, statusGate, useCode, countFail, verifyPassword, appCookie, meOf, ME_COLS, codes });
 
   // ---- Двухфакторная защита (приложение-аутентификатор) ----
   // Второй шаг входа: одноразовый билет на 5 минут и 5 попыток. Неверный код считается неудачей входа (та же блокировка, что и для пароля).
@@ -316,6 +316,12 @@ export default async function (app) {
     await q.query('UPDATE users SET totp_backup = array_remove(totp_backup, $2) WHERE id = $1', [userId, h]);
     return 'backup';
   }
+  /** Неудача на шаге кода 2FA или при подтверждении личности. После LOGIN_MAX_FAILS подряд оба шага закрыты на LOGIN_LOCK_MIN минут; вход паролем и ключом открыт. */
+  function countFail(userId) {
+    return db.query(`UPDATE users SET
+      login_locked_until = CASE WHEN login_failures + 1 >= $2 THEN now() + make_interval(mins => $3) ELSE login_locked_until END,
+      login_failures = CASE WHEN login_failures + 1 >= $2 THEN 0 ELSE login_failures + 1 END WHERE id = $1`, [userId, LOGIN_MAX_FAILS, LOGIN_LOCK_MIN]);
+  }
   const codeSchema = { type: 'string', minLength: 6, maxLength: 20 };
   app.post('/app/auth/login/2fa', {
     preHandler: csrf, config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
@@ -329,9 +335,7 @@ export default async function (app) {
     await statusGate(u);
     const how = await tx(db, (q) => useCode(q, u.id, req.body.code));
     if (!how) {
-      await db.query(`UPDATE users SET
-        login_locked_until = CASE WHEN login_failures + 1 >= $2 THEN now() + make_interval(mins => $3) ELSE login_locked_until END,
-        login_failures = CASE WHEN login_failures + 1 >= $2 THEN 0 ELSE login_failures + 1 END WHERE id = $1`, [u.id, LOGIN_MAX_FAILS, LOGIN_LOCK_MIN]);
+      await countFail(u.id);
       await audit(db, { req, actor: u, action: 'app.login', targetType: 'user', targetId: u.id, reason: 'bad_2fa_code', result: 'failed' });
       throw new HttpError(401, 'bad_code', { left: Math.max(0, 5 - t.attempts) });
     }

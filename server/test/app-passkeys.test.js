@@ -100,6 +100,43 @@ test('без пароля: удаление аккаунта, почта и 2FA 
   bad(await c.del(A + '/me/passkeys/' + good(await c.get(A + '/me/passkeys')).keys[0].id), 409, 'last_key');
 });
 
+test('подбор при подтверждении: после 10 неудач закрыто на 15 минут, ключ работает; ошибка в 2FA не сжигает письмо', async () => {
+  const c = await person('guess'), k = await add(c), locked = async () => (await db.query('SELECT login_locked_until > now() AS l, login_failures AS n FROM users WHERE id = $1', [c.id])).rows[0];
+  for (let i = 0; i < 9; i++) { c.ip = '10.41.0.' + i; bad(await c.post(A + '/me/confirm', { password: 'Wrong123' }), 401, 'bad_password'); }
+  assert.equal((await locked()).n, 9); good(await c.post(A + '/me/confirm', { password: 'Secret12' })); assert.equal((await locked()).n, 0);
+  for (let i = 0; i < 10; i++) { c.ip = '10.42.0.' + i; bad(await c.post(A + '/me/confirm', { password: 'Wrong123' }), 401, 'bad_password'); }
+  assert.equal((await locked()).l, true); bad(await c.post(A + '/me/confirm', { password: 'Secret12' }), 429, 'login_locked');
+  const o = good(await c.post(A + '/me/confirm/options', {})); good(await c.post(A + '/me/confirm', { challengeId: o.challengeId, response: k.get(o.options) }));
+  await db.query('UPDATE users SET login_locked_until = NULL WHERE id = $1', [c.id]);
+  const secret = good(await c.post(A + '/me/2fa/setup', { password: 'Secret12' })).secret.replace(/ /g, ''); good(await c.post(A + '/me/2fa/enable', { code: hotp(secret, stepNow()) }));
+  const { ticket } = good(await c.post(A + '/me/confirm/code', {})), code = /(\d{6})/.exec(await letter('guess@example.com', /Ваш код/))[1];
+  bad(await c.post(A + '/me/confirm', { ticket, code, totp: '000000' }), 401, 'bad_2fa_code'); assert.equal((await locked()).n, 1);
+  await db.query('UPDATE users SET totp_last_step = NULL WHERE id = $1', [c.id]);
+  good(await c.post(A + '/me/confirm', { ticket, code, totp: hotp(secret, stepNow()) }));
+});
+
+test('код из прежнего ящика не подтверждает; нулевой знак в ключе это просто неизвестный ключ', async () => {
+  const c = await person('moved'), { ticket } = good(await c.post(A + '/me/confirm/code', {})), code = /(\d{6})/.exec(await letter('moved@example.com', /Ваш код/))[1];
+  await db.query(`UPDATE users SET email_hash = 'другая' WHERE id = $1`, [c.id]);
+  bad(await c.post(A + '/me/confirm', { ticket, code }), 401, 'ticket_expired');
+  for (const [url, error, body] of [[A + '/auth/passkey', 'passkey_failed', {}], ['/api/panel/auth/login', 'login_failed', {}]]) {
+    const e = at(), o = good(await e.post(url + '/options', body));
+    bad(await e.post(url + (url.includes('panel') ? '/verify' : ''), { challengeId: o.challengeId, response: { id: 'a\u0000b' } }), 401, error);
+  }
+});
+
+test('обслуживание: человек из списка входит ключом и кодом из письма, остальные нет', async () => {
+  const c = await person('allowed'), k = await add(c), d = await person('stranger'), kd = await add(d);
+  await db.query(`INSERT INTO platform_settings(key, value) VALUES('maintenance', $1) ON CONFLICT (key) DO UPDATE SET value = $1`, [JSON.stringify({ enabled: true, message: '', allow: [c.id] })]);
+  await new Promise((r) => setTimeout(r, 3100));   // настройка обслуживания помнится 3 секунды
+  try {
+    good((await login(k))[0]); bad((await login(kd))[0], 503, 'maintenance');
+    const e = at(), { ticket } = good(await e.post(A + '/auth/code/request', { id: 'allowed', role: 'patient' })), code = /(\d{6})/.exec(await letter('allowed@example.com', /вход или регистрацию/))[1];
+    good(await e.post(A + '/auth/code/verify', { ticket, code })); good(await e.get(A + '/me/passkeys'));
+    bad(await d.get(A + '/me/passkeys'), 503, 'maintenance');
+  } finally { await db.query(`UPDATE platform_settings SET value = '{"enabled":false}' WHERE key = 'maintenance'`); await new Promise((r) => setTimeout(r, 3100)); }
+});
+
 test('заблокированный ключом не входит, чужой роли ключи недоступны', async () => {
   const c = await person('blocked'), k = await add(c); await db.query(`UPDATE users SET status = 'suspended' WHERE id = $1`, [c.id]);
   bad((await login(k))[0], 403, 'account_blocked');

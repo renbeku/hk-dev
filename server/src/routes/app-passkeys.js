@@ -1,7 +1,7 @@
 // Ключи доступа (Passkey) пациентов и врачей: вход, список, создание и удаление; подтверждение опасных действий.
 // Опасное действие проходит, если человек вошёл или подтвердил себя не больше FRESH_MIN минут назад: украденного открытого сеанса мало.
 import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse } from '@simplewebauthn/server';
-import { audit, createSession, HttpError, tx } from '../lib.js';
+import { audit, createSession, HttpError, keyId, tx } from '../lib.js';
 import { APP_COOKIE } from '../guards.js';
 import { FRESH_MIN, isFresh, needFresh, waysOf } from '../fresh.js';
 import { deviceOf, mailLater } from '../mail-notify.js';
@@ -12,7 +12,7 @@ const MAX_KEYS = 10;
 const uuid = { type: 'string', format: 'uuid' };
 const assertion = { challengeId: uuid, response: { type: 'object' } };
 
-export function passkeyRoutes(app, { csrf, statusGate, useCode, verifyPassword, appCookie, meOf, ME_COLS, codes }) {
+export function passkeyRoutes(app, { csrf, statusGate, useCode, countFail, verifyPassword, appCookie, meOf, ME_COLS, codes }) {
   const { db, cfg } = app;
   const limit = { rateLimit: { max: cfg.loginRateMax, timeWindow: '1 minute' } };
   const person = [app.appAuth(), async (req) => { if (!['patient', 'doctor'].includes(req.auth.user.role)) throw new HttpError(403, 'forbidden'); }];
@@ -28,7 +28,7 @@ export function passkeyRoutes(app, { csrf, statusGate, useCode, verifyPassword, 
   const keysOf = async (q, userId) => (await q.query('SELECT id, credential_id, transports, label, created_at, last_used_at FROM app_credentials WHERE user_id = $1 AND revoked_at IS NULL ORDER BY created_at', [userId])).rows;
   /** Подпись ключа верна: строка ключа. Иначе null. */
   async function checkKey(response, challenge, userId = null) {
-    const c = (await db.query('SELECT * FROM app_credentials WHERE credential_id = $1 AND revoked_at IS NULL AND ($2::uuid IS NULL OR user_id = $2)', [String(response?.id || ''), userId])).rows[0];
+    const c = (await db.query('SELECT * FROM app_credentials WHERE credential_id = $1 AND revoked_at IS NULL AND ($2::uuid IS NULL OR user_id = $2)', [keyId(response), userId])).rows[0];
     if (!c) return null;
     try {
       const v = await verifyAuthenticationResponse({ response, expectedChallenge: challenge, expectedOrigin: cfg.origin, expectedRPID: cfg.rpId, requireUserVerification: true,
@@ -74,7 +74,7 @@ export function passkeyRoutes(app, { csrf, statusGate, useCode, verifyPassword, 
     const b = req.body, me = req.auth.user.id;
     const fail = async (reason, error = reason) => { await audit(db, { req, action: 'app.confirm', targetType: 'user', targetId: me, reason, result: 'failed' }); throw new HttpError(401, error); };
     const u = (await db.query('SELECT pw_hash, totp_secret IS NOT NULL AS twofa, login_locked_until > now() AS locked FROM users WHERE id = $1', [me])).rows[0];
-    let method;
+    let method, mail;
     if (b.response) {
       const c = await checkKey(b.response, await takeChallenge(b.challengeId, 'app-confirm', req), me);
       if (!c || c.bad) return fail('bad_signature', 'passkey_failed');
@@ -84,10 +84,12 @@ export function passkeyRoutes(app, { csrf, statusGate, useCode, verifyPassword, 
       if (u.locked) throw new HttpError(429, 'login_locked');
       if (b.password) {
         if (!u.pw_hash) throw new HttpError(409, 'no_password');
-        if (!(await verifyPassword(b.password, u.pw_hash))) return fail('bad_password');
+        if (!(await verifyPassword(b.password, u.pw_hash))) { await countFail(me); return fail('bad_password'); }
         method = 'password';
-      } else if (b.ticket && b.code) { await codes.take(req, b.ticket, b.code, 'confirm', me); method = 'mail_code'; } else throw new HttpError(400, 'bad_request');
-      if (u.twofa && !(await tx(db, (q) => useCode(q, me, b.totp)))) return fail('bad_2fa_code');
+      } else if (b.ticket && b.code) { mail = await codes.check(req, b.ticket, b.code, 'confirm', me); method = 'mail_code'; } else throw new HttpError(400, 'bad_request');
+      if (u.twofa && !(await tx(db, (q) => useCode(q, me, b.totp)))) { await countFail(me); return fail('bad_2fa_code'); }
+      if (mail) await codes.use(mail);   // письмо гасим последним: ошибка в коде 2FA не заставит ждать новое
+      await db.query('UPDATE users SET login_failures = 0, login_locked_until = NULL WHERE id = $1', [me]);
     }
     await db.query(`UPDATE sessions SET stepup_until = now() + make_interval(mins => $2) WHERE id = $1`, [req.auth.session.id, FRESH_MIN]);
     await audit(db, { req, action: 'app.confirm', targetType: 'user', targetId: me, after: { method } });
