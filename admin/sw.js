@@ -7,7 +7,7 @@ self.addEventListener('push', e => {
   const open = /^[a-z]+(:[a-z]+)?$/.test(d.open || '') ? d.open : 'home';
   e.waitUntil(self.registration.showNotification(d.title || 'HealKap', {
     body: d.body || '', tag: d.tag || 'panel', renotify: true,
-    icon: 'assets/icon-192.png?v=5', badge: 'assets/icon-192.png?v=5', data: { open }, timestamp: Date.now(),
+    icon: 'assets/panel-192.png', badge: 'assets/panel-192.png', data: { open }, timestamp: Date.now(),
   }));
 });
 /* Нажатие: открываем панель (или переходим в уже открытую) сразу на нужной странице. */

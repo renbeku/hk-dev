@@ -46,6 +46,9 @@ else
   echo 'server_tokens off;' > /etc/nginx/conf.d/healkap-security.conf
 fi
 
+# Тип файла манифеста: в списке nginx его нет, без этой строки он уходит как обычный двоичный файл.
+echo 'types { application/manifest+json webmanifest; }' > /etc/nginx/conf.d/healkap-mime.conf
+
 SITE=/etc/nginx/sites-available/healkap
 if [ ! -f "$SITE" ]; then
 cat > "$SITE" <<CONF

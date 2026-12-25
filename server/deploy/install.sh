@@ -323,9 +323,9 @@ for P in "$HK_PANEL_PATH" "$HK_ADMIN_PATH"; do
   # Панель владельца на экране «Домой»: свой значок (щит, те же имена файлов) и имя Super Admin вместо Admin.
   if [ "$P" = "$HK_PANEL_PATH" ]; then
     cp "$HK_APP_DIR"/admin/assets/owner/*.png "$HK_WEB_ADMIN_DIR/$P/assets/"
-    sed -i -e 's#"Admin"#"Super Admin"#g' -e 's#<title>Admin<#<title>Super Admin<#' "$HK_WEB_ADMIN_DIR/$P/index.html" "$HK_WEB_ADMIN_DIR/$P/manifest.webmanifest"
+    sed -i -e 's#"Admin"#"Super Admin"#g' -e 's#<title>Admin<#<title>Super Admin<#' "$HK_WEB_ADMIN_DIR/$P/index.html" "$HK_WEB_ADMIN_DIR/$P"/*.webmanifest
   fi
-  sed -i "s#\"/admin/\"#\"/$P/\"#g" "$HK_WEB_ADMIN_DIR/$P/manifest.webmanifest"
+  sed -i "s#\"/admin/\"#\"/$P/\"#g" "$HK_WEB_ADMIN_DIR/$P"/*.webmanifest
 done
 # Публичные страницы врачей и медцентров (/p/<ник>): своя оболочка + стили и картинки приложения пациента
 mkdir -p "$HK_WEB_ADMIN_DIR/p/app"
@@ -440,6 +440,22 @@ location ^~ /clinic/ {
   add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; manifest-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
   add_header X-Content-Type-Options nosniff always;
   add_header Referrer-Policy no-referrer always;
+  include snippets/healkap-hsts.conf;
+  add_header Cache-Control "no-cache" always;
+}
+# Манифест приложения (имя и значок на экране «Домой») каждый раз сверяется с сервером: с недельным кэшем iPhone предлагал старый значок.
+location ~ ^/assets/[a-z]+\.webmanifest\$ {
+  include snippets/healkap-hsts.conf;
+  add_header Cache-Control "no-cache" always;
+}
+# Значки, которые iPhone и браузеры ищут в корне сайта сами. Без этих правил приходила страница приложения вместо картинки.
+location ~ ^/apple-touch-icon(-[0-9]+x[0-9]+)?(-precomposed)?\.png\$ {
+  try_files /assets/icons/heart-180.png =404;
+  include snippets/healkap-hsts.conf;
+  add_header Cache-Control "no-cache" always;
+}
+location = /favicon.ico {
+  try_files /assets/icons/heart.ico =404;
   include snippets/healkap-hsts.conf;
   add_header Cache-Control "no-cache" always;
 }
