@@ -2477,3 +2477,19 @@ html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .s-txt :is(b,small){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .s-txt b{font-size:15px;line-height:19px;font-weight:600}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .s-txt small{font-size:13px;line-height:16px;color:var(--sub)}
+
+/* Низ шторок и страниц: фон до самого края, без нижней линии и пустого места. --end это запас под последней кнопкой:
+   безопасная зона iPhone без добавки, где её нет, 12 точек */
+html{--end:max(12PX,env(safe-area-inset-bottom))}
+.phone.kb{--end:12PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(.bk,.sheet)::before,html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(.bk,.sheet)::after,html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .att::before{
+  -webkit-mask:linear-gradient(#000 35%,transparent),linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:source-in,xor;
+  mask:linear-gradient(#000 35%,transparent) intersect,linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .bk{padding-bottom:var(--end)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sheet{padding-bottom:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sheet>.sh-body{padding-bottom:calc(12PX + var(--end))}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sheet:has(>:is(.sh-foot,.sh-form):not([hidden]))>.sh-body{padding-bottom:16PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sheet>.sh-foot{padding-bottom:var(--end)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sheet>.sh-form{margin-bottom:var(--end)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(.lg-foot,.att-send,.composer,.au-step,.au-lg-card,.pv){padding-bottom:var(--end)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .att-tabs{bottom:var(--end)}
