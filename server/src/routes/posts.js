@@ -104,7 +104,7 @@ export default async function (app) {
   });
   const dec = { ...byId, body: { type: 'object', additionalProperties: false, properties: { reason: { type: 'string', maxLength: 1000 } } } };
   const NEED = { approve: 'pending', reject: 'pending', block: 'published', unblock: 'blocked' };
-  const TELL = { approve: 'Пост опубликован в ленте', reject: 'Пост не прошёл проверку', block: 'Пост снят модератором', unblock: 'Пост снова в ленте' };
+  const TELL = { approve: 'Пост опубликован в ленте', reject: 'Пост не прошёл проверку', block: 'HealKap снял пост', unblock: 'Пост снова в ленте' };
   for (const act of Object.keys(NEED)) app.post(`/panel/posts/:id/${act}`, { preHandler: mod(), schema: dec }, async (req) => {
     const reason = act === 'approve' ? null : validateReason(req.body?.reason), by = req.auth.user.id;
     return tx(db, async (q) => {

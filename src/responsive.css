@@ -2417,3 +2417,52 @@ html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#
 /* Комментарий, к которому привело уведомление */
 html:not(#_x1):not(#_x2) .cm.cm-focus{margin:0 -10px;padding-right:10px;border-radius:18PX;background:rgba(var(--hk-accent-rgb),.16)}
 html:not(#_x1):not(#_x2) .cm.cm-focus:not(.cm-reply){padding-left:10px}
+
+/* Карточка товара: фото, цена со скидкой, название, наличие и «Проверено HealKap», продавец, получение и оплата одинаковыми блоками */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) #sheet[data-kind=product]{height:min(92dvh,900PX);max-height:92dvh}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) #sheet .pd-img.pd-gal{aspect-ratio:1;max-height:44vh;width:100%}
+@media (max-height:700px){html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) #sheet .pd-img.pd-gal{max-height:36vh}}
+@media (orientation:landscape) and (max-height:500px){
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) #sheet .pd-media{float:inline-start;width:168PX;margin-inline-end:20PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) #sheet .pd-img.pd-gal{max-height:none;border-radius:24PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .pd-price{margin-top:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .pd-media~:is(.pd-group,h4){clear:both}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) #sheet .co-btns{display:flex;flex-direction:row-reverse;gap:10PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) #sheet .co-btns>.appt-btn{flex:1;margin:0}
+}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .pd-price{flex-wrap:wrap;align-items:center;gap:4PX 10PX;margin-top:16PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .pd-price b{line-height:34PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .pd-off{padding:0 8PX;border-radius:11PX;background:var(--hk-danger);color:#fff;font-size:13PX;line-height:22PX;font-weight:700}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .pd-title{margin-top:6PX;overflow-wrap:anywhere}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .pd-meta{gap:6PX 16PX;margin-top:10PX;font-size:14PX;line-height:20PX;color:rgba(255,255,255,.72)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .pd-meta>span{display:inline-flex;align-items:center;gap:6PX;margin:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .pd-meta svg{flex:none;width:16PX;height:16PX;vertical-align:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .pd-meta .pd-stock{color:var(--hk-green)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .pd-meta .pd-stock.off{color:var(--hk-danger)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .pd-group{margin:16PX 0 0;padding:0 14PX;overflow:hidden}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .pd-group+.pd-group{margin-top:12PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .pd-row{display:flex;align-items:center;gap:12PX;width:100%;min-height:64PX;padding:10PX 0;text-align:start;color:#fff;background:none;border:0;border-radius:0;box-shadow:none}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .pd-row+.pd-row{border-top:1PX solid rgba(255,255,255,.1)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .pd-row:is(button,[role=button]){cursor:pointer}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .pd-row :is(.ava,.set-ico){flex:none;width:40PX;height:40PX;margin:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .pd-row .ava{border-radius:50%;overflow:hidden}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .pd-row .ava img{width:100%;height:100%;object-fit:cover}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .pd-row>svg{flex:none;width:16PX;height:16PX;color:var(--dim)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .pd-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .pd-t b{font-size:15PX;line-height:20PX;font-weight:600;overflow-wrap:anywhere}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .pd-t small{font-size:13PX;line-height:18PX;color:var(--sub)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .pd h4{margin:24PX 0 8PX;font-size:17PX;line-height:22PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .pd-desc{font-size:15PX;line-height:22PX;white-space:pre-line;overflow-wrap:anywhere}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .pd-specs>div{font-size:14PX;line-height:20PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .pd-specs>div:last-child{border-bottom:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .pd-specs :is(dt,dd){min-width:0;overflow-wrap:anywhere}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .pd-report{min-height:44PX;margin:16PX auto 0;font-size:14PX}
+/* Избранное: название в две строки, видно, что товара нет в наличии */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .fav-list>.fav-row p{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .fav-list>.fav-row small{flex-basis:100%;font-size:12PX;line-height:16PX;color:var(--hk-danger)}
+/* Оформление: у выбранного способа получения галочка */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .co-on{flex:none;margin-inline-start:auto;display:grid;place-items:center;width:24PX;height:24PX;color:var(--hk-accent)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .co-on svg{width:20PX;height:20PX}
+/* Витрина: цена не рвётся, старая цена уходит на новую строку целиком */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .product .p-price{flex-wrap:wrap;gap:0 6px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .product .p-price :is(b,s){white-space:nowrap}

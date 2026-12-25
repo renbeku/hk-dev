@@ -1,5 +1,5 @@
 /* Посты врача и медцентра: экран «Мои посты» (написать, исправить, удалить) и вкладка «Посты» на странице автора.
-   Правила те же, что на сервере: публиковать можно, если это позволяет подписка; каждый пост сначала проверяет модератор. */
+   Правила те же, что на сервере: публиковать можно, если это позволяет подписка; каждый пост сначала проверяет HealKap. */
 (() => {
   const $ = id => document.getElementById(id);
   if (!$('ptBody')) return;
@@ -17,12 +17,12 @@
   };
   const ERR = {
     not_in_plan: 'Посты в ленте не входят в вашу подписку', account_inactive: 'Аккаунт не активен, публикация недоступна', empty_post: 'Напишите текст или добавьте фото',
-    bad_media: 'Это не фото (подойдут JPG, PNG, WebP до 2 МБ)', too_many_waiting: 'На проверке уже 5 постов. Дождитесь решения модератора', already_published: 'Пост уже опубликован, изменить его нельзя',
+    bad_media: 'Это не фото (подойдут JPG, PNG, WebP до 2 МБ)', too_many_waiting: 'На проверке уже 5 постов. Дождитесь решения HealKap', already_published: 'Пост уже опубликован, изменить его нельзя',
   };
   const errText = e => ERR[e.code] || (e.status === 413 ? 'Фото слишком большое' : e.status === 429 ? 'Слишком много попыток, попробуйте позже' : 'Нет связи с сервером');
   const ST = {
-    pending: ['На проверке', 'wait', 'Модератор проверит пост. О решении придёт уведомление.'], published: ['В ленте', 'done', ''],
-    rejected: ['Не прошёл проверку', 'off', 'Исправьте пост, и он снова уйдёт на проверку.'], blocked: ['Снят модератором', 'off', ''],
+    pending: ['На проверке', 'wait', 'HealKap проверит пост. О решении придёт уведомление.'], published: ['В ленте', 'done', ''],
+    rejected: ['Не прошёл проверку', 'off', 'Исправьте пост, и он снова уйдёт на проверку.'], blocked: ['Снят HealKap', 'off', ''],
   };
 
   let MY = null, delArm = null, loadedAt = 0, seq = 0;
@@ -63,7 +63,7 @@
     if (!MY || !MY.can) return say(ERR.not_in_plan);
     F = { id: p ? p.id : null, photos: p ? [...p.photos] : [], busy: false };
     window.openSheet(p ? 'Изменить' : 'Новый пост', `<form class="mf" id="ptForm" autocomplete="off" novalidate>
-      <p class="mf-note">Пост появится в ленте после проверки модератором. Не публикуйте данные пациентов без их согласия.</p>
+      <p class="mf-note">Пост появится в ленте после проверки HealKap. Не публикуйте данные пациентов без их согласия.</p>
       <textarea class="mf-in" id="ptText" maxlength="2000" rows="8" placeholder="О чём хотите рассказать?">${p ? H(p.body) : ''}</textarea>
       <h4 class="st-h">Фото</h4><div class="mf-photos" id="ptPhotos">${photos()}</div>
       <p class="st-err" id="ptErr"></p><button class="st-btn st-blue" type="submit" id="ptSave">Отправить на проверку</button></form>`, 'pform');

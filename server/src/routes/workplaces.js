@@ -69,7 +69,7 @@ export default async function (app) {
     await q.query(`UPDATE clinic_links SET status = $2, responded_at = now(), decided_at = CASE WHEN $2 = 'declined' THEN now() ELSE NULL END WHERE id = $1`, [l.id, accept ? 'moderation' : 'declined']);
     const who = await nameOf(q, me);
     await notify(q, app, peer, accept
-      ? { kind: 'workplace_accepted', title: role === 'clinic' ? 'Медцентр подтвердил место работы' : 'Врач принял приглашение', body: `${who}. Осталась проверка модератором HealKap.`, open: OPEN }
+      ? { kind: 'workplace_accepted', title: role === 'clinic' ? 'Медцентр подтвердил место работы' : 'Врач принял приглашение', body: `${who}. Осталась проверка HealKap.`, open: OPEN }
       : { kind: 'workplace_declined', title: role === 'clinic' ? 'Медцентр отклонил место работы' : 'Врач отклонил приглашение', body: who, open: OPEN });
     await audit(q, { req, action: accept ? 'workplace.accept' : 'workplace.decline', targetType: 'user', targetId: peer });
     return { ok: true, status: accept ? 'moderation' : 'declined' };
@@ -115,7 +115,7 @@ export default async function (app) {
         await notify(q, app, l.doctor_id, { kind: 'workplace_approved', title: 'Место работы подтверждено', body: `${cn} теперь на вашей странице, а вы на странице медцентра.`, open: OPEN });
         await notify(q, app, l.clinic_id, { kind: 'workplace_approved', title: 'Врач добавлен в медцентр', body: `${dn} теперь на странице медцентра.`, open: OPEN });
       } else {
-        for (const u of [l.doctor_id, l.clinic_id]) await notify(q, app, u, { kind: 'workplace_rejected', title: 'Место работы не подтверждено модератором', body: `${dn} и ${cn}. Причина: ${reason}`, open: OPEN });
+        for (const u of [l.doctor_id, l.clinic_id]) await notify(q, app, u, { kind: 'workplace_rejected', title: 'HealKap не подтвердил место работы', body: `${dn} и ${cn}. Причина: ${reason}`, open: OPEN });
       }
       await audit(q, { req, action: ok ? 'workplace.approve' : 'workplace.reject', targetType: 'user', targetId: l.doctor_id, after: { clinic: l.clinic_id, doctor: l.doctor_id }, reason });
       return { ok: true };

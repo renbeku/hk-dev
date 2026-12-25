@@ -174,7 +174,7 @@
       if (a === 'decline') { await srvApi('POST', `/app/chats/${c.sid}/decline`, {}); toast('Запрос отклонён'); chats.splice(chats.indexOf(c), 1); show('chats'); renderList(); return; }
       if (a === 'block') { await srvApi('POST', '/app/blocks', { userId: uid }); toast('Пользователь заблокирован'); }
       if (a === 'unblock') { await srvApi('DELETE', `/app/blocks/${uid}`); toast('Пользователь разблокирован'); }
-      if (a === 'report') { await srvApi('POST', '/app/complaints', { targetType: 'user', targetId: uid, text: 'Жалоба на собеседника в переписке' }); toast('Жалоба отправлена модератору'); }
+      if (a === 'report') { await srvApi('POST', '/app/complaints', { targetType: 'user', targetId: uid, text: 'Жалоба на собеседника в переписке' }); toast('Жалоба отправлена в HealKap'); }
     } catch (e) { toast(errText(e)); return; }
     if ($('sheet').classList.contains('open')) $('shClose').click();
     await fetchMsgs(c, false).catch(() => {}); await loadChats();

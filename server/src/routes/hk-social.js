@@ -213,7 +213,7 @@ export default async function (app) {
       return tx(db, async (q) => {
         const r = (await q.query('UPDATE hk_post_comments SET hidden = $2 WHERE id = $1 RETURNING post_id, user_id, from_hk', [req.params.id, hidden])).rows[0];
         if (!r) throw new HttpError(404, 'not_found');
-        if (hidden && r.user_id && !r.from_hk) await notify(q, app, r.user_id, { kind: 'comment_hidden', title: 'Комментарий скрыт модератором', body: 'Причина: ' + reason, open: 'feed' });
+        if (hidden && r.user_id && !r.from_hk) await notify(q, app, r.user_id, { kind: 'comment_hidden', title: 'HealKap скрыл комментарий', body: 'Причина: ' + reason, open: 'feed' });
         await audit(q, { req, action: `hk.comment.${name}`, targetType: 'hk_comment', targetId: req.params.id, reason });
         return { ok: true };
       });

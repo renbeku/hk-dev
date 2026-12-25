@@ -58,7 +58,7 @@ const TITLE = [
   ['Медцентр убрал вас из своих врачей', 'The medical center removed you from its doctors', 'Բժշկական կենտրոնը հեռացրել է ձեզ իր բժիշկների ցանկից'],
   ['Место работы подтверждено', 'Workplace confirmed', 'Աշխատավայրը հաստատված է'],
   ['Врач добавлен в медцентр', 'Doctor added to the medical center', 'Բժիշկն ավելացվել է բժշկական կենտրոնում'],
-  ['Место работы не подтверждено модератором', 'The moderator did not confirm the workplace', 'Մոդերատորը չի հաստատել աշխատավայրը'],
+  ['HealKap не подтвердил место работы', 'HealKap did not confirm the workplace', 'HealKap-ը չի հաստատել աշխատավայրը'],
   // Отзывы, комментарии, посты
   ['Отзыв опубликован', 'Review published', 'Կարծիքը հրապարակված է'],
   ['Новый отзыв', 'New review', 'Նոր կարծիք'],
@@ -66,10 +66,10 @@ const TITLE = [
   ['Ответ на ваш комментарий', 'Reply to your comment', 'Պատասխան ձեր մեկնաբանությանը'],
   ['Новый комментарий к вашему посту', 'New comment on your post', 'Նոր մեկնաբանություն ձեր գրառմանը'],
   ['Ваш пост понравился', 'Your post was liked', 'Ձեր գրառումը հավանել են'],
-  ['Комментарий скрыт модератором', 'Comment hidden by a moderator', 'Մոդերատորը թաքցրել է մեկնաբանությունը'],
+  ['HealKap скрыл комментарий', 'Comment hidden by HealKap', 'HealKap-ը թաքցրել է մեկնաբանությունը'],
   ['Пост опубликован в ленте', 'Post published in the feed', 'Գրառումը հրապարակված է լրահոսում'],
   ['Пост не прошёл проверку', 'Post not approved', 'Գրառումը չի անցել ստուգումը'],
-  ['Пост снят модератором', 'Post removed by a moderator', 'Մոդերատորը հանել է գրառումը'],
+  ['HealKap снял пост', 'Post removed by HealKap', 'HealKap-ը հանել է գրառումը'],
   ['Пост снова в ленте', 'The post is back in the feed', 'Գրառումը կրկին լրահոսում է'],
   // Маркетплейс
   ['Новый заказ HK-{1}', 'New order HK-{1}', 'Նոր պատվեր HK-{1}'],
@@ -83,7 +83,7 @@ const TITLE = [
   ['Товар не прошёл проверку', 'Product not approved', 'Ապրանքը չի անցել ստուգումը'],
   ['Изменения товара одобрены', 'Product changes approved', 'Ապրանքի փոփոխությունները հաստատված են'],
   ['Изменения товара отклонены', 'Product changes declined', 'Ապրանքի փոփոխությունները մերժված են'],
-  ['Товар снят модератором', 'Product removed by a moderator', 'Մոդերատորը հանել է ապրանքը'],
+  ['HealKap снял товар', 'Product removed by HealKap', 'HealKap-ը հանել է ապրանքը'],
   ['Цены ваших товаров переведены в другую валюту', 'The prices of your products were converted to another currency', 'Ձեր ապրանքների գները փոխարկվել են այլ արժույթի'],
   ['Товар снова в продаже', 'Product is back on sale', 'Ապրանքը կրկին վաճառքում է'],
 ];
@@ -100,9 +100,9 @@ const BODY = [
   [/^twofa_reset$/, 'Администрация HealKap сбросила защиту по вашей просьбе. Включите её снова в разделе «Пароль и безопасность».', 'The HealKap administration reset the protection at your request. Turn it on again in “Password & security”.', 'HealKap-ի ադմինիստրացիան անջատել է պաշտպանությունը ձեր խնդրանքով։ Կրկին միացրեք այն «Գաղտնաբառ և անվտանգություն» բաժնում։'],
   [/^verified$/, 'Рядом с вашим именем теперь стоит отметка «Проверено».', 'Your name now has the “Verified” mark next to it.', 'Ձեր անվան կողքին այժմ կա «Ստուգված է» նշանը։'],
   [/^unverified$/, 'Если есть вопросы, напишите в поддержку HealKap.', 'If you have questions, write to HealKap support.', 'Հարցերի դեպքում գրեք HealKap-ի աջակցությանը։'],
-  [/^profile_approved$/, 'Модератор проверил и применил новые данные и фото.', 'The moderator checked and applied your new details and photo.', 'Մոդերատորը ստուգել և կիրառել է նոր տվյալները և լուսանկարը։'],
-  [/^profile_approved$/, 'Модератор проверил и применил новое фото.', 'The moderator checked and applied your new photo.', 'Մոդերատորը ստուգել և կիրառել է նոր լուսանկարը։'],
-  [/^profile_approved$/, 'Модератор проверил и применил новые данные.', 'The moderator checked and applied your new details.', 'Մոդերատորը ստուգել և կիրառել է նոր տվյալները։'],
+  [/^profile_approved$/, 'HealKap проверил и применил новые данные и фото.', 'HealKap checked and applied your new details and photo.', 'HealKap-ը ստուգել և կիրառել է նոր տվյալները և լուսանկարը։'],
+  [/^profile_approved$/, 'HealKap проверил и применил новое фото.', 'HealKap checked and applied your new photo.', 'HealKap-ը ստուգել և կիրառել է նոր լուսանկարը։'],
+  [/^profile_approved$/, 'HealKap проверил и применил новые данные.', 'HealKap checked and applied your new details.', 'HealKap-ը ստուգել և կիրառել է նոր տվյալները։'],
   [/^profile_approved$/, 'Администрация HealKap обновила данные вашего профиля.', 'The HealKap administration updated your profile details.', 'HealKap-ի ադմինիստրացիան թարմացրել է ձեր պրոֆիլի տվյալները։'],
   [/^plan_changed$/, 'Теперь у вас «{p}». Ваши данные сохранены.', 'You are now on “{p}”. Your data is saved.', 'Այժմ ձեզ մոտ «{p}» է։ Ձեր տվյալները պահպանված են։'],
   [/^plan_changed$/, '«{p}» действует до {1}.', '“{p}” is active until {1}.', '«{p}»-ը գործում է մինչև {1}։'],
@@ -112,7 +112,7 @@ const BODY = [
   [/^(diploma_rejected|product_rejected)$/, '«{1}». Причина: {2}', '“{1}”. Reason: {2}', '«{1}»։ Պատճառը՝ {2}'],
   [/^clinic_prices$/, 'Новые цены уже действуют в записях. На странице медцентра они появятся после проверки.', 'The new prices already apply to appointments. They will appear on the medical center page after a check.', 'Նոր գներն արդեն գործում են գրանցումներում։ Բժշկական կենտրոնի էջում դրանք կհայտնվեն ստուգումից հետո։'],
   [/^workplace_(request|invite)$/, '{1}. Подтвердите или отклоните в разделе «Моя страница».', '{1}. Confirm or decline in “My page”.', '{1}։ Հաստատեք կամ մերժեք «Իմ էջը» բաժնում։'],
-  [/^workplace_accepted$/, '{1}. Осталась проверка модератором HealKap.', '{1}. The HealKap moderator check is the last step.', '{1}։ Մնացել է HealKap-ի մոդերատորի ստուգումը։'],
+  [/^workplace_accepted$/, '{1}. Осталась проверка HealKap.', '{1}. The HealKap check is the last step.', '{1}։ Մնացել է HealKap-ի ստուգումը։'],
   [/^workplace_approved$/, '{1} теперь на вашей странице, а вы на странице медцентра.', '{1} is now on your page, and you are on the medical center page.', '{1} այժմ ձեր էջում է, իսկ դուք՝ բժշկական կենտրոնի էջում։'],
   [/^workplace_approved$/, '{1} теперь на странице медцентра.', '{1} is now on the medical center page.', '{1} այժմ բժշկական կենտրոնի էջում է։'],
   [/^workplace_rejected$/, '{1} и {2}. Причина: {3}', '{1} and {2}. Reason: {3}', '{1} և {2}։ Պատճառը՝ {3}'],
@@ -146,8 +146,18 @@ function apply(row, s, lang) {
   return row.to[col(lang)].replace(/\{(\w)\}/g, (_, k) => args[k]);
 }
 
+// Уведомления, которые лежат в базе с прежними словами: людям показываем HealKap вместо «модератор».
+const WAS = [
+  [/^Комментарий скрыт модератором$/, 'HealKap скрыл комментарий'], [/^Пост снят модератором$/, 'HealKap снял пост'], [/^Товар снят модератором$/, 'HealKap снял товар'],
+  [/^Место работы не подтверждено модератором$/, 'HealKap не подтвердил место работы'], [/^Модератор проверил и применил /, 'HealKap проверил и применил '],
+  [/Осталась проверка модератором HealKap\.$/, 'Осталась проверка HealKap.'],
+];
+const fresh = (s) => WAS.reduce((a, [re, to]) => a.replace(re, to), s || '');
+const OWN = /^(comment_hidden|post_|product_|workplace_|profile_approved)/;
+
 /** Уведомление { kind, title, body } на языке человека. То, что написали люди (и сам HealKap, kind system), не переводится. */
 export function localize(n, lang) {
+  if (OWN.test(n.kind)) n = { ...n, title: fresh(n.title), body: fresh(n.body) };
   if (lang === 'ru' || n.kind === 'system') return n;
   let title = n.title, body = n.body || '';
   for (const r of TITLES) { const t = apply(r, title, lang); if (t !== null) { title = t; break; } }

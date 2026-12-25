@@ -1,7 +1,7 @@
 /* «Моя страница» врача или медцентра.
-   Описание, стаж, адрес, телефон, график, языки, услуги и цены человек заполняет сам — изменения проверяет модератор,
+   Описание, стаж, адрес, телефон, график, языки, услуги и цены человек заполняет сам — изменения проверяет HealKap,
    до одобрения пациенты видят прежнее. Место работы: врач указывает медцентр (или медцентр приглашает врача),
-   вторая сторона подтверждает, затем проверяет модератор. */
+   вторая сторона подтверждает, затем проверяет HealKap. */
 (() => {
   const $ = id => document.getElementById(id);
   const E = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -72,8 +72,8 @@
     n.className = 'pi-note' + (pending ? ' wait' : '');
     const L = { bio: 'Описание', experienceYears: 'Стаж', address: 'Адрес', publicPhone: 'Телефон', hours: 'График', languages: 'Языки', services: 'Услуги и цены' };
     n.innerHTML = pending
-      ? `<div class="pn-head"><span class="pn-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span><span class="pn-t"><b>Изменения на проверке</b><small>${E(Object.keys(pending).map(k => L[k] || k).join(', '))}. Пока модератор проверяет, пациенты видят прежнее.</small></span></div>`
-      : `<div class="pn-head"><span class="pn-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v5M12 8h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="pn-t"><b>Эту страницу видят пациенты</b><small>Изменения появятся после проверки модератором HealKap.</small></span></div>`;
+      ? `<div class="pn-head"><span class="pn-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span><span class="pn-t"><b>Изменения на проверке</b><small>${E(Object.keys(pending).map(k => L[k] || k).join(', '))}. Пока HealKap проверяет, пациенты видят прежнее.</small></span></div>`
+      : `<div class="pn-head"><span class="pn-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v5M12 8h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="pn-t"><b>Эту страницу видят пациенты</b><small>Изменения появятся после проверки HealKap.</small></span></div>`;
   }
   async function load() {
     if (!isPro()) return;
@@ -94,7 +94,7 @@
     b.disabled = true;
     try {
       await api('POST', '/app/me/profile-change', { page });
-      tap('success'); toastMsg('Изменения отправлены на проверку модератору'); load();
+      tap('success'); toastMsg('Изменения отправлены на проверку в HealKap'); load();
     } catch (e) {
       toastMsg(e.code === 'nothing_to_change' ? 'Вы ничего не изменили' : e.status === 429 ? 'Слишком часто. Попробуйте позже' : e.status === 400 ? 'Проверьте поля: некоторые заполнены неверно' : 'Не удалось отправить');
     } finally { b.disabled = false; }
@@ -102,7 +102,7 @@
 
   /* ---------- место работы / врачи медцентра ---------- */
   const ava = p => p.avatar ? `<img src="${E(p.avatar)}" alt="">` : `<i>${E((p.name || '?').trim()[0] || '?')}</i>`;
-  const ST = { awaiting: ['Ждёт ответа', 'wait'], moderation: ['На проверке HealKap', 'wait'], declined: ['Отклонено', 'off'], rejected: ['Не подтверждено модератором', 'off'] };
+  const ST = { awaiting: ['Ждёт ответа', 'wait'], moderation: ['На проверке HealKap', 'wait'], declined: ['Отклонено', 'off'], rejected: ['Не подтверждено HealKap', 'off'] };
   function drawWork() {
     const w = WORK; if (!w) return;
     const clinic = w.role === 'clinic', peerWord = clinic ? 'врача' : 'медцентр';
@@ -141,7 +141,7 @@
     const b = e.target.closest('button'); if (!b) return;
     const run = async (fn, ok) => { b.disabled = true; try { await fn(); tap('success'); toastMsg(ok); } catch (err) { toastMsg({ already_requested: 'Предложение уже отправлено', already_linked: 'Вы уже связаны', bad_state: 'Уже неактуально' }[err.code] || 'Не получилось. Попробуйте ещё раз'); } loadWork(); };
     if (b.dataset.wkAdd) run(() => api('POST', '/app/workplaces', { peerId: b.dataset.wkAdd }), WORK.role === 'clinic' ? 'Приглашение отправлено врачу' : 'Запрос отправлен медцентру');
-    else if (b.dataset.wkAcc) run(() => api('POST', `/app/workplaces/${b.dataset.wkAcc}/accept`), 'Принято. Осталась проверка модератором');
+    else if (b.dataset.wkAcc) run(() => api('POST', `/app/workplaces/${b.dataset.wkAcc}/accept`), 'Принято. Осталась проверка HealKap');
     else if (b.dataset.wkDec) run(() => api('POST', `/app/workplaces/${b.dataset.wkDec}/decline`), 'Отклонено');
     else if (b.dataset.wkCancel) run(() => api('POST', `/app/workplaces/${b.dataset.wkCancel}/cancel`), 'Отозвано');
     else if (b.dataset.wkRm) {
