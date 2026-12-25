@@ -236,7 +236,7 @@ function post(p) {
   </article>`;
 }
 /* Лента: публикации HealKap и аккаунтов приходят с сервера (messenger.js, loadHKFeed). */
-$id('feed').innerHTML = '<div class="empty glass" id="feedEmpty"><b>Пока нет публикаций</b><small>Новости HealKap, врачей и медцентров появятся здесь</small></div>';
+$id('feed').innerHTML = '<div class="feed-more" id="feedEmpty"><i></i><i></i><i></i></div>';
 
 const DESC = '';
 const ORG_DESC = '';
@@ -272,7 +272,7 @@ const fold = s => String(s || '').toLowerCase().replace(/&#39;|['’`ʼ]/g, '').
 const matches = (q, text) => { const t = fold(text); return fold(q).split(' ').every(w => t.includes(w)); };
 const TR = s => (window.HK_T ? window.HK_T(s) : s);
 /** Всё, по чему находится врач или медцентр: имя, как бы его ни показали, специальность и город на языке интерфейса и по-русски. */
-const findable = d => d.find || (d.find = fold([d.org ? '' : 'Dr Doctor Doktor Врач Բժիշկ ' + TR('Врач'), d.full, ...specsOf(d), ...specsOf(d).map(TR), d.city, TR(d.city), '@' + d.nick, d.address || ''].join(' ')));
+const findable = d => d.find || (d.find = fold([d.org ? 'Клиника Медцентр Медицинский центр Clinic Medical center Բժշկական կենտրոն ' + TR('Медцентр') : 'Dr Doctor Doktor Врач Բժիշկ ' + TR('Врач'), d.full, ...specsOf(d), ...specsOf(d).map(TR), d.city, TR(d.city), /^Е/.test(d.city || '') ? 'Y' + d.city : '', '@' + d.nick, d.address || ''].join(' ')));
 const specs = ['Все', 'Клиники', ...new Set(DOCS.filter(d => !d.org).flatMap(specsOf))];
 const rebuildSpecs = () => { specs.length = 0; specs.push('Все', 'Клиники', ...[...new Set(DOCS.filter(d => !d.org).flatMap(specsOf))].sort((a, b) => a.localeCompare(b, 'ru'))); if (!specs.includes(activeSpec)) activeSpec = 'Все'; };
 let activeSpec = 'Все';
