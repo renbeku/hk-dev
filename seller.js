@@ -29,12 +29,14 @@
   const ownImg = id => '/api/app/market/photo/' + id;
 
   /* ================= Мои товары ================= */
-  let MY = null;
+  let MY = null, seq = 0;
   async function loadMy() {
-    if (!isPro()) return;
-    try { MY = await api('GET', '/app/market/my'); } catch (e) { $('mpBody').innerHTML = `<div class="empty glass"><b>Не удалось загрузить товары</b><small>${errText(e)}</small></div>`; return; }
+    if (!isPro()) return retry.good();
+    const my = ++seq;   // ответ, запрошенный до смены подписки, не должен вернуть прежние права
+    try { const r = await api('GET', '/app/market/my'); if (my !== seq) return; MY = r; retry.good(); } catch (e) { if (my !== seq) return; if (e.status !== 403) retry.bad(); $('mpBody').innerHTML = `<div class="empty glass"><b>Не удалось загрузить товары</b><small>${errText(e)}</small></div>`; return; }
     renderMy(); count();
   }
+  const retry = window.hkRetry(loadMy);
   const ST = p => {
     if (!MY.can) return ['Не виден покупателям', 'off', 'Публикация недоступна на вашем тарифе. Товар сохранён и вернётся в витрину, когда она снова станет доступна.'];
     if (p.status === 'pending') return ['На проверке', 'wait', 'Модератор проверит товар. О решении придёт уведомление.'];
@@ -274,4 +276,5 @@
     if (e.detail === 'settings' && isPro()) { loadMy(); loadSales(); }
   });
   addEventListener('hk-role', () => { if (isPro()) { loadMy(); loadSales(); } });
+  addEventListener('hk-plan', loadMy);
 })();
