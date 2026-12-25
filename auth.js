@@ -569,9 +569,9 @@
       const list = r && r.status === 200 && r.json.keys;
       if (list && !list.length) { keyFor = { a, fresh }; $('auKeyErr').textContent = ''; go('key'); return; }
     }
-    login(a, fresh); if (fresh) toast('Добро пожаловать в HealKap');
+    login(a, fresh, 'Добро пожаловать в HealKap');
   }
-  function keyDone(msg) { const { a, fresh } = keyFor; keyFor = null; login(a, true); toast(msg || (fresh ? 'Добро пожаловать в HealKap' : 'С возвращением, ' + (a.first || ''))); }
+  function keyDone(msg) { const { a, fresh } = keyFor; keyFor = null; login(a, true, msg || (fresh ? 'Добро пожаловать в HealKap' : 'С возвращением, ' + (a.first || ''))); }
   $('auKeyLater').addEventListener('click', () => {
     if (!keyFor) return;
     LS.set('hk_key_later', { ...(LS.get('hk_key_later') || {}), [keyFor.a.uid || keyFor.a.phone]: Date.now() }); keyDone();
@@ -825,7 +825,7 @@
       return regErr(apiErr(r));
     }
     F.elements.pw.value = F.elements.pw2.value = '';
-    hap('success'); const s2 = fromMe(r.json.me, { email: a.email }); saveAcct(s2); if (signup) { signup = null; offerKey(s2, true); return; } login(s2, true); toast('Добро пожаловать в HealKap'); return;
+    hap('success'); const s2 = fromMe(r.json.me, { email: a.email }); saveAcct(s2); if (signup) { signup = null; offerKey(s2, true); return; } login(s2, true, 'Добро пожаловать в HealKap'); return;
   });
 
 
@@ -872,7 +872,7 @@
       <button type="button" class="lk-key glass" data-k="0">0</button>
       <button type="button" class="lk-key lk-del" id="lkDel" aria-label="Удалить"><svg viewBox="0 0 24 24"><path d="M9 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-6-6 6-6zM12 10l4 4M16 10l-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </div>
-    <div class="lk-offer" id="lkOffer" hidden>
+    <div class="lk-offer" id="lkOffer" hidden><span class="au-mail au-face">${ic(FACE)}</span>
       <button class="au-cta" id="lkFaceOn" type="button">Включить Face ID</button>
       <button class="au-link" id="lkFaceLater" type="button">Позже</button>
     </div>
@@ -1029,7 +1029,7 @@
   try { const n = sessionStorage.getItem('hk_bye'); if (n) { sessionStorage.removeItem('hk_bye'); setTimeout(() => toast(n), 400); } } catch (_) {}
 
   /* ---------- вход / выход ---------- */
-  async function login(a, fresh) {
+  async function login(a, fresh, hello) {
     await knowNp(a);
     LS.set('hk_session', a.phone); if (own || (window.HK_AUTO_EN && !localStorage.getItem('hk_lang'))) { cover(); location.reload(); return; } own = a.phone; if (roleAt()) here('/'); applyAcct(a); mustLock(a);
     layer.classList.remove('open'); setTimeout(() => { layer.hidden = true; }, 350);
@@ -1037,7 +1037,7 @@
     if (window.loadHK) window.loadHK(); // сообщения и посты от HealKap для этого аккаунта
     if (window.loadDirectory) window.loadDirectory(true); // врачи и медцентры для поиска
     if (window.hkPushSync) window.hkPushSync(); // уведомления уже разрешены — привязать устройство к этому аккаунту
-    if (!fresh) setTimeout(() => toast('С возвращением, ' + (a.first || '')), 500);
+    if (lk.hidden) setTimeout(() => toast(fresh && hello || 'С возвращением, ' + (a.first || '')), 500);   // на экране кода пароля подсказка закрыла бы цифры
   }
   function open() {
     layer.hidden = false;

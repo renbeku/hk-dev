@@ -2640,4 +2640,6 @@ html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .cf .pi-row[hidden]+.pi-row{border-top:0}
 
 /* Код пароль: предложение Face ID после создания. */
-html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .lk-offer{width:100%;max-width:440px;margin:auto 0 8px;display:grid;gap:8px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .lk-offer{width:100%;max-width:440px;flex:1;display:flex;flex-direction:column;align-items:center;gap:8px;padding-bottom:8px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .lk-offer .au-mail{margin:auto}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .lk-offer .au-cta{margin:0}
