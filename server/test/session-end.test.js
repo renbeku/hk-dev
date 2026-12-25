@@ -28,7 +28,7 @@ function page(store, { me = 200, reply = () => 200, photos = null } = {}) {
     addEventListener: (t, f) => { (on[t] ||= []).push(f); },
     fetch: async (url, o = {}) => { log.sent.push(url); const status = url.endsWith('/app/me') ? me : reply(url, o); return { url: 'https://x' + url, status, ok: status === 200, json: async () => ({}) }; } };
   w.window = w; vm.createContext(w);
-  vm.runInContext(`const LS = { get: (k) => JSON.parse(localStorage.getItem(k)), set: (k, v) => localStorage.setItem(k, JSON.stringify(v)) }; const accts = () => LS.get('hk_accts') || {}; const roleAt = () => '';
+  vm.runInContext(`const LS = { get: (k) => JSON.parse(localStorage.getItem(k)), set: (k, v) => localStorage.setItem(k, JSON.stringify(v)) }; const accts = () => LS.get('hk_accts') || {}; const roleAt = () => ''; const lk = { hidden: true }, knowNp = async () => {}, mustLock = () => false, keepCode = () => {};
     ${cut('  let own = LS.get', '  function open() {')}\n${cut('  window.hkLogout = ', "  document.addEventListener('submit'")}\nwindow.login = login;`, w);
   return { w, log, fire: (t, e) => (on[t] || []).forEach((f) => f(e)) };
 }
@@ -41,7 +41,7 @@ test('кнопка «Выйти»: экран закрыт сразу, запр�
   assert.ok(p.log.cover, 'закрыт в тот же миг'); assert.deepEqual(p.log.sent, ['/api/app/auth/logout']); left(store);
   p.w.hkLogout(); await tick();
   assert.equal(p.log.reload, 1); assert.equal(p.log.sent.length, 1, 'второе нажатие ничего не делает'); assert.equal(p.log.closed, 1, 'показанные уведомления убраны');
-  const q = page(store); store.hk_accts = JSON.stringify({ '@john': B }); q.w.login(B, true);
+  const q = page(store); store.hk_accts = JSON.stringify({ '@john': B }); await q.w.login(B, true);
   assert.equal(q.log.reload, 0); assert.equal(store.hk_session, '"@john"'); assert.equal(q.w.HK_UID, 'B');
 });
 
@@ -79,4 +79,10 @@ test('другая вкладка и кнопка «Назад»: чужой а�
   store.hk_accts = JSON.stringify({ '@maria2': { ...A, phone: '@maria2' } }); store.hk_session = '"@maria2"'; p.fire('storage', { key: 'hk_session' }); assert.equal(p.log.reload, 0, 'тот же человек');
   store.hk_accts = JSON.stringify({ '@john': B }); store.hk_session = '"@john"'; p.w.document.hidden = true; p.fire('storage', { key: 'hk_session' });
   assert.ok(p.log.cover, 'скрытая вкладка закрыта'); assert.equal(p.log.reload, 0); p.w.document.hidden = false; p.fire('visibilitychange'); assert.equal(p.log.reload, 1);
+});
+
+test('код пароль: простые коды не принимаются, обычные проходят', () => {
+  const w = {}; vm.createContext(w); vm.runInContext(cut('  const weak = ', '\n') + '\nthis.weak = weak;', w);
+  for (const v of ['111111', '000000', '123456', '654321', '890123', '321098', '121212', '123123']) assert.equal(w.weak(v), true, v);
+  for (const v of ['482915', '112233', '100000', '135790', '123457']) assert.equal(w.weak(v), false, v);
 });

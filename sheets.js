@@ -652,26 +652,44 @@
     if (mode === 'devices') body.innerHTML = devHTML();
     const last = $('secDevs'); if (last && mode === 'security') last.innerHTML = lastHTML();
   }
+  // Ключи входа (passkey). KEYL: ключи с сервера; NOPW: у аккаунта нет пароля, менять нечего.
+  let KEYL = null, keyMax = 0, NOPW = false;
+  const keyDay = t => new Date(t).toLocaleDateString('ru', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const keysHTML = () => !KEYL ? '' : `<h4 class="st-h">Ключи входа</h4>
+    ${KEYL.length ? `<div class="st-list">${KEYL.map(k => `<div class="st-row"><div><b>${E2(k.label || 'HealKap')}</b><small><span>${k.usedAt ? 'Последний вход' : 'Создан'}</span> <span data-no-i18n>${E2(keyDay(k.usedAt || k.createdAt))}</span></small></div><button class="st-out" data-key-del="${E2(k.id)}">Удалить</button></div>`).join('')}</div>` : '<p class="st-note">В следующий раз войдёте по лицу или отпечатку, без кода из письма.</p>'}
+    ${window.hkKeys && hkKeys.ok && KEYL.length < keyMax ? '<button class="st-btn st-blue" type="button" data-key-add="1">Создать ключ</button>' : ''}`;
+  async function keyLoad() {
+    if (!window.hkKeys) return;
+    const [r, w] = await Promise.all([hkKeys.list(), hkKeys.ways()]);
+    if (r.status === 200 && r.json.keys) { KEYL = r.json.keys; keyMax = r.json.max || 10; } else KEYL = null;
+    NOPW = w.status === 200 && !!w.json.ways && !w.json.ways.password;
+    const b = $('keyBox'), pw = $('pwBox'); if (!b || mode !== 'security') return;
+    b.hidden = !KEYL; b.innerHTML = keysHTML(); if (pw) pw.hidden = NOPW;
+    const pk = $('pwKeys'); if (pk) pk.hidden = !(KEYL && KEYL.length);
+  }
   const swHTML = (k, on) => `<i class="switch${on ? ' on' : ''}" data-sw="${k}"></i>`;
   const langHTML = () => `<div class="tg-list">${LANGS.map(([c, n, e]) => tgRow('data-lang', c, n, e, lang === c)).join('')}</div>`;
   const secHTML = () => `
     <div class="st-list">
       <div class="st-row" id="tfaRow"><div><b>Двухфакторная защита</b><small>${tfaSmall()}</small></div>${swHTML('twofa', !!(TFA && TFA.enabled))}</div>
       <button class="st-row st-rowbtn" id="tfaMore" data-tfa="regen" ${tfaLow() ? '' : 'hidden'}><div><b>${tfaLowT()}</b><small>Создать новые</small></div></button>
-      <div class="st-row"><div><b>Код пароль</b><small>6 цифр при запуске и после 5 минут без действий</small></div>${swHTML('pass', !!(window.hkLock && hkLock.has()))}</div>
+      ${window.hkLock && hkLock.has() ? '<button class="st-row st-rowbtn" data-pass="1"><div><b>Сменить код пароль</b><small>6 цифр при запуске и после 5 минут без действий</small></div></button>'
+        : '<button class="st-row st-rowbtn" data-pass="1"><div><b>Создать код пароль</b><small>6 цифр при запуске и после 5 минут без действий. Выключить потом нельзя, только сменить.</small></div></button>'}
       <div class="st-row"><div><b>Вход по Face ID</b><small>Разблокировка при запуске</small></div>${swHTML('bio', !!(window.hkFace && hkFace.enabled()))}</div>
     </div>
-    <h4 class="st-h">Сменить пароль</h4>
+    <div id="keyBox" ${KEYL ? '' : 'hidden'}>${keysHTML()}</div>
+    <div id="pwBox" ${NOPW ? 'hidden' : ''}><h4 class="st-h">Сменить пароль</h4>
     <form class="st-form" id="pwForm" autocomplete="off">
       <input type="password" id="pwOld" placeholder="Текущий пароль" autocomplete="current-password">
       <input type="password" id="pwNew" placeholder="Новый пароль (от 8 символов)" autocomplete="new-password">
       <input type="password" id="pwNew2" placeholder="Повторите новый пароль" autocomplete="new-password">
       <input type="text" id="pwCode" placeholder="Код из приложения" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="20" ${TFA && TFA.enabled ? '' : 'hidden'}><p class="st-note">Подойдёт и запасной код для входа</p>
       <button class="st-eye" type="button" id="pwEye">Показать пароли</button>
+      <div id="pwKeys" ${KEYL && KEYL.length ? '' : 'hidden'}><p class="st-note">Ключи входа после смены пароля продолжат работать.</p><button class="st-eye" type="button" data-key-show="1">Посмотреть ключи входа</button></div>
       ${((window.HKE2EE && window.HKE2EE.server()) || {}).byPassword ? '<p class="st-note">После смены пароля сменится и ключ переписки медцентра.</p>' + (window.HKE2EE.server().hasBackup ? '<p class="st-note">Прежний код восстановления переписки перестанет действовать, понадобится новый.</p>' : '') : ''}
       <p class="st-err" id="pwErr"></p>
       <button class="st-btn st-blue" type="submit" id="pwSave" disabled>Сохранить пароль</button>
-    </form>
+    </form></div>
     <h4 class="st-h">Последние входы</h4>
     <div class="st-list" id="secDevs">${lastHTML()}</div>`;
   const lastHTML = () => DEVS ? DEVS.slice(0, 3).map(d => devRow(d, false)).join('') : `<div class="st-row"><div><b>${devName}</b><small>Это устройство</small></div></div>`;
@@ -689,10 +707,10 @@
       const k = set.dataset.set;
       if (k === 'lang') open('Язык', langHTML(), 'lang');
       else if (k === 'mfilter') open('Фильтры', filtHTML(), 'filter');
-      else if (k === 'security') { open('Пароль и безопасность', secHTML(), 'security'); tfaLoad(); devLoad(); }
+      else if (k === 'security') { open('Пароль и безопасность', secHTML(), 'security'); tfaLoad(); devLoad(); keyLoad(); }
       else if (k === 'devices') { open('Связанные устройства', devHTML(), 'devices'); devLoad(); }
       else if (k === 'delete') open('Удалить аккаунт', '<p class="st-note">Заявку рассмотрит администрация HealKap и исполнит её в течение 30 дней. После удаления аккаунт ещё 30 дней можно восстановить по обращению, затем данные стираются.</p><button class="st-btn warn" data-confirm="delete">Отправить заявку на удаление</button><button class="st-btn" data-confirm="cancel">Отмена</button>', 'confirm');
-      else if (k === 'logout') open('Выйти из аккаунта', '<p class="st-note">Вы сможете войти снова по логину и паролю.</p><button class="st-btn st-blue" data-confirm="logout">Выйти</button><button class="st-btn" data-confirm="cancel">Отмена</button>', 'confirm');
+      else if (k === 'logout') open('Выйти из аккаунта', '<p class="st-note">Вы сможете войти снова в любое время.</p><button class="st-btn st-blue" data-confirm="logout">Выйти</button><button class="st-btn" data-confirm="cancel">Отмена</button>', 'confirm');
       return;
     }
     if (!e.target.closest('#sheet')) return;
@@ -716,15 +734,19 @@
     const fc = e.target.closest('[data-fcat]');
     if (fc && mode === 'filter') { activeCat = fc.dataset.fcat; renderMarket(); body.innerHTML = filtHTML(); return; }
     if (e.target.closest('[data-fshow]') && mode === 'filter') { close(); return; }
+    if (e.target.closest('[data-key-show]')) {   // прокручиваем только лист: scrollIntoView сдвинул бы и страницу под ним
+      const k = $('keyBox'); let b = k.parentElement; while (b && b.scrollHeight <= b.clientHeight + 2) b = b.parentElement;
+      if (b) b.scrollBy({ top: k.getBoundingClientRect().top - b.getBoundingClientRect().top - 90, behavior: 'smooth' }); return;
+    }
     const sw = e.target.closest('[data-sw]');
-    if (sw && mode === 'security' && sw.dataset.sw === 'pass') {
+    if (mode === 'security' && e.target.closest('[data-pass]')) {
       const L = window.hkLock; if (!L) return; const was = L.has();
-      close(); setTimeout(() => (was ? L.remove(() => toast('Код пароль выключен')) : L.set(() => toast('Код пароль включён'))), 320);
+      close(); setTimeout(() => (was ? L.change(() => toast('Код пароль изменён')) : L.set(() => toast('Код пароль создан'))), 320);
       return;
     }
     if (sw && mode === 'security' && sw.dataset.sw === 'bio') {
       const F = window.hkFace; if (!F) return;
-      if (!F.enabled() && !(window.hkLock && hkLock.has())) { toast('Сначала включите код пароль'); return; }
+      if (!F.enabled() && !(window.hkLock && hkLock.has())) { toast('Сначала создайте код пароль'); return; }
       if (F.enabled()) { F.disable(); sw.classList.remove('on'); toast('Вход по Face ID выключен'); return; }
       F.enable().then(ok => { sw.classList.toggle('on', ok); toast(ok ? 'Вход по Face ID включён' : F.supported ? 'Не удалось подтвердить Face ID' : 'Face ID недоступен на этом устройстве'); });
       return;
@@ -747,6 +769,20 @@
       return;
     }
     if (sw && mode === 'security') { const k = sw.dataset.sw; SEC[k] = !SEC[k]; sw.classList.toggle('on', SEC[k]); toast((k === 'twofa' ? 'Двухфакторная защита' : 'Вход по Face ID') + (SEC[k] ? ' включён' : ' выключен')); return; }
+    const ka = e.target.closest('[data-key-add]'), kd = e.target.closest('[data-key-del]');
+    if (ka && mode === 'security') {
+      ka.disabled = true;
+      hkKeys.add().then(r => {
+        if (r.status === 200) { window.hkHaptic && hkHaptic('success'); toast('Ключ входа создан'); } else if (r.have) toast('На этом устройстве ключ уже есть'); else if (!r.cancel) toast('Ключ не создан. Попробуйте ещё раз.');
+      }).finally(() => { ka.disabled = false; keyLoad(); });
+      return;
+    }
+    if (kd && mode === 'security') {
+      if (kd.dataset.sure !== '1') { kd.dataset.sure = '1'; kd.textContent = 'Точно удалить?'; setTimeout(() => { if (kd.isConnected) { kd.dataset.sure = ''; kd.textContent = 'Удалить'; } }, 4000); return; }
+      kd.disabled = true;
+      hkKeys.drop(kd.dataset.keyDel).then(r => { if (!r.cancel) toast(r.status === 200 ? 'Ключ удалён' : r.json.error === 'last_key' ? 'Это единственный способ войти, удалить его нельзя' : 'Не удалось удалить ключ'); keyLoad(); });
+      return;
+    }
     const out = e.target.closest('[data-dev-out]');
     if (out && mode === 'devices') {
       out.disabled = true;
