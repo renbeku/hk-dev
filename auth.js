@@ -496,7 +496,7 @@
           <form class="pi frost au-form" novalidate>
             <label class="pi-row" data-f="password"><span>Пароль</span><input name="password" type="password" autocomplete="current-password" placeholder="Пароль от аккаунта"></label>
             <label class="pi-row" data-f="code"><span>Код из письма</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000"></label>
-            <label class="pi-row" data-f="totp"><span>Код</span><input name="totp" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="12" placeholder="Код из приложения"></label>
+            <label class="pi-row" data-f="totp"><span>Код из приложения</span><input name="totp" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="12" placeholder="6 цифр"></label>
           </form>
           <p class="au-err" role="alert"></p><button class="au-cta" type="button" data-cf="go"></button><div class="cf-ways"></div></div></div>`;
       const q = x => el.querySelector(x), form = q('form'), err = q('.au-err'), go1 = q('[data-cf=go]');
