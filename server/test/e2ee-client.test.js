@@ -34,6 +34,11 @@ function fakeIDB() {
   };
   return { IDBRequest, stores, indexedDB: { open: () => { const r = { result: conn }; setTimeout(() => { if (!Object.keys(stores).length) r.onupgradeneeded(); r.onsuccess(); }); return r; } } };
 }
+/** Таймеры телефона. Фоновую загрузку новых сообщений (gather, один раз через 8 секунд после запуска) не запускаем:
+    на медленной машине она забирает сообщение раньше теста. Остальные таймеры настоящие. */
+const SWEEP = 8000;
+assert.equal(SRC.split(`gather().catch(() => {}); }, ${SWEEP});`).length, 2, 'в e2ee.js изменился таймер фоновой загрузки: поправьте SWEEP');
+const later = (f, ms) => (ms === SWEEP ? setTimeout(() => {}, 0) : setTimeout(f, ms)).unref();
 /** Телефон пользователя. disk — память прежнего запуска (перезапуск приложения). */
 async function phone(name, disk = { ls: new Map([['hk_session', JSON.stringify('@' + name)]]), idb: fakeIDB() }, expected = 'ready') {
   const { c } = U[name];
@@ -45,7 +50,7 @@ async function phone(name, disk = { ls: new Map([['hk_session', JSON.stringify('
       const r = await c.req(o.method || 'GET', url, o.body === undefined ? undefined : JSON.parse(o.body));
       return { ok: r.status < 400, status: r.status, json: async () => r.json };
     },
-    TextEncoder, TextDecoder, btoa, atob, structuredClone, setTimeout: (f, ms) => setTimeout(f, ms).unref(), clearTimeout, Blob, URL, console,
+    TextEncoder, TextDecoder, btoa, atob, structuredClone, setTimeout: later, clearTimeout, Blob, URL, console,
     Uint8Array, ArrayBuffer,
   });
   const E = window.HKE2EE;

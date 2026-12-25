@@ -10,7 +10,7 @@ export const positionOf = (m) => (m.position && m.position !== roleOf(m) && !(m.
 export const jobOf = (m) => positionOf(m) || roleOf(m);
 /** Статус медцентра и тариф: те же слова, что в панели HealKap (сверяет desktop/check.mjs). */
 export const CLINIC = { created: tr('Создан'), pending: tr('Ожидает подтверждения'), review: tr('На проверке'), active: tr('Активен'), suspended: tr('Приостановлен'), blocked: tr('Заблокирован'), archived: tr('В архиве') };
-export const PLAN = { free: tr('Зелёная'), light: tr('Серебро'), pro: tr('Золото'), premium: tr('Платина') };
+export const PLAN = { free: 'Free', light: 'Light', pro: 'Pro' };
 export const ADMIN_DEFAULT = ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices'];
 export const permBoxes = (on) => html`<fieldset class="perms"><legend>Права</legend>${Object.entries(PERM).map(([k, t]) => html`<label class="check"><input type="checkbox" name="perm" value="${k}" ${on.includes(k) ? 'checked' : ''}><span>${t}</span></label>`)}</fieldset>`;
 export const readPerms = (root) => [...root.querySelectorAll('[name=perm]:checked')].map((i) => i.value);

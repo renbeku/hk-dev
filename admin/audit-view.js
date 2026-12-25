@@ -92,7 +92,8 @@ export const TARGET = { user: 'Аккаунт', profile: 'Страница', rev
   server: 'Сервер', session: 'Сеанс', setting: 'Настройка', settings: 'Настройка', deletion_request: 'Заявка на удаление', recovery_request: 'Восстановление доступа', owner_mail: 'Письмо', owner_note: 'Заметка', owner_note_file: 'Файл заметки', specialty: 'Специальность', category: 'Категория' };
 const SETTING = { theme: 'Тема', maintenance: 'Режим обслуживания', platform: 'Работа платформы', disabled_features: 'Отключение функций', auth_methods: 'Способы регистрации', blur: 'Размытие', dim: 'Затемнение', glint: 'Блики', scrim: 'Затемнение фона',
   panel_look: 'Вид панели', panel_bg: 'Фон панели', admin_panel_bg: 'Фон панели админов', panel_title: 'Заголовок панели', hk_page: 'Страница HealKap', staff_chat: 'Чат команды' };
-const PLAN = { free: 'Зелёная', light: 'Серебро', pro: 'Золото', premium: 'Платина' };
+// Платины больше нет (миграция 086), но прежние записи журнала о ней остались.
+const PLAN = { free: 'Free', light: 'Light', pro: 'Pro', premium: 'Платина' };
 const AS = { user: '', owner: 'чей', about: 'о ком', author: 'автор', seller: 'продавец', doctor: 'врач', patient: 'пациент', clinic: 'медцентр' };
 
 /** С кем или с чем: { label, items: [{ title | name, sub, erased }] } или null, если это сам автор или объекта нет. */

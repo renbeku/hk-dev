@@ -18,7 +18,7 @@ for shared in ('haptics.js', 'callsound.js', 'blur.js', 'tapguard.js', 'slide.js
     (root / 'admin' / shared).write_text((root / shared).read_text())
     print('copied', shared, '-> admin/')
 # Галочки «Проверено» — одни и те же картинки в приложении и панели.
-for badge in ('free', 'standard', 'pro', 'premium', 'media'):
+for badge in ('free', 'standard', 'pro', 'media'):
     (root / 'admin' / 'assets' / 'badges' / (badge + '.png')).write_bytes((root / 'assets' / 'badges' / (badge + '.png')).read_bytes())
 print('copied badges -> admin/assets/badges/')
 # Логотип (надпись HealKap): один файл на приложение и панель.
