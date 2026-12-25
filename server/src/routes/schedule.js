@@ -144,8 +144,8 @@ export default async function (app) {
     await q.query(`UPDATE appointments SET status = 'cancelled', cancelled_by = $2, ver = ver + 1 WHERE id = $1`, [a.id, req.auth.user.id]);
     const tz = await zoneOf(q, a.clinic_id || a.doctor_id), byDoc = a.doctor_id === req.auth.user.id;
     await notify(q, app, byDoc ? a.patient_id : a.doctor_id, byDoc
-      ? { kind: 'appt_cancelled', title: 'Запись отменена врачом', body: `${careName(req.auth.user.display_name, req.auth.user.role) || 'Врач'} · ${when(a.starts_at, tz)}`, open: 'appointments' }
-      : { kind: 'appt_cancelled', title: 'Пациент отменил запись', body: `${req.auth.user.display_name || 'Пациент'} · ${when(a.starts_at, tz)}`, open: 'schedule' });
+      ? { kind: 'appt_cancelled', title: 'Запись отменена врачом', body: `${careName(req.auth.user.display_name, req.auth.user.role) || 'Врач'} · ${when(a.starts_at, tz)}`, open: 'appointments', actor: req.auth.user.id, who: careName(req.auth.user.display_name, req.auth.user.role) }
+      : { kind: 'appt_cancelled', title: 'Пациент отменил запись', body: `${req.auth.user.display_name || 'Пациент'} · ${when(a.starts_at, tz)}`, open: 'schedule', actor: req.auth.user.id, who: req.auth.user.display_name });
     if (a.clinic_id) {
       const who = `${byDoc ? 'Врач' : 'Пациент'} ${req.auth.user.display_name || ''}`.trim();
       await apptLog(q, app.cfg, a.id, { who, action: 'status', before: { status: a.status }, after: { status: 'cancelled' } });
@@ -162,7 +162,7 @@ export default async function (app) {
         if (a.clinic_id) throw new HttpError(409, 'clinic_booking');   // время врача в медцентре задают смены: переносит медцентр
         if (!ACTIVE.includes(a.status) || a.patient_id !== req.auth.user.id) throw new HttpError(409, 'not_booked');
         const minutes = await moveTime(q, a, at), tz = await zoneOf(q, a.doctor_id);
-        await notify(q, app, a.doctor_id, { kind: 'appt_moved', title: 'Запись перенесена', body: `${req.auth.user.display_name || 'Пациент'} · ${when(a.starts_at, tz)} → ${when(at, tz)}`, open: 'schedule' });
+        await notify(q, app, a.doctor_id, { kind: 'appt_moved', title: 'Запись перенесена', body: `${req.auth.user.display_name || 'Пациент'} · ${when(a.starts_at, tz)} → ${when(at, tz)}`, open: 'schedule', actor: req.auth.user.id, who: req.auth.user.display_name });
         return { id: a.id, at: at.toISOString(), minutes };
       });
   });

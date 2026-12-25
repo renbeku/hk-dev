@@ -1,4 +1,4 @@
-/* HealKap — вход по логину и паролю, второй шаг (2FA), регистрация, Face ID и код доступа. Аккаунты — на сервере. */
+/* HealKap — вход по логину и паролю, второй шаг (2FA), регистрация, Face ID и код пароль. Аккаунты — на сервере. */
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -92,13 +92,38 @@
   /* ---------- разметка ---------- */
   const layer = document.createElement('section');
   layer.className = 'au'; layer.id = 'auth'; layer.hidden = true;
-  const LANGBTN = '<button class="au-lang glass" id="auLang" type="button" aria-label="Language"><svg><use href="#i-globe"/></svg><span id="auLangName" data-no-i18n></span></button>';
+  const LANGBTN = '<button class="au-lang glass" data-lang type="button" aria-label="Language"><svg><use href="#i-globe"/></svg><span class="au-lang-n" data-no-i18n></span></button>';
+  const BACK = '<button class="au-back round glass" type="button" data-au="home" aria-label="Назад"><svg><use href="#i-back"/></svg></button>';
+  const ic = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  // Первый экран: пациент или врач. Дальше адрес /me или /dr, по нему открывается вход и регистрация для этой роли.
+  const TILES = [
+    ['patient', 'Пациент', 'Записаться к врачу', '<circle cx="12" cy="8" r="3.8"/><path d="M4.8 20c.6-3.9 3.500-6 7.200-6s6.600 2.100 7.200 6"/>'],
+    ['doctor', 'Врач', 'Принимать пациентов', '<path d="M6 3.500H4.800v5a4.700 4.700 0 0 0 9.400 0v-5H13"/><path d="M9.500 13.200v2.300a4.700 4.700 0 0 0 9.400 0v-2"/><circle cx="18.900" cy="11.300" r="2.200"/>'],
+  ];
   layer.innerHTML = `
+  <div class="au-step wl" data-step="welcome">
+    <div class="wl-top">
+      <img class="wl-logo" src="assets/icons/logo.svg" alt="HealKap">
+      ${LANGBTN}
+      <button class="wl-more glass" type="button" id="wlMore" aria-label="Меню" aria-haspopup="true" aria-expanded="false" aria-controls="wlMenu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></button>
+      <div class="wl-menu" id="wlMenu" hidden>
+        <a href="/clinic/">${ic('<path d="M5 20.500V6.500A2 2 0 0 1 7 4.500h10a2 2 0 0 1 2 2v14M3 20.500h18"/><path d="M12 8v5M9.500 10.500h5M10 20.500v-3.500h4v3.500"/>')}<span><b>Вход для медцентров</b><small>Медцентр подключает HealKap</small></span></a>
+        <button type="button" data-legal="terms"><b>Условия использования</b></button>
+        <button type="button" data-legal="privacy"><b>Политика конфиденциальности</b></button>
+      </div>
+    </div>
+    <div class="wl-mid"><div class="hb" aria-hidden="true"><img class="hb-low" src="assets/icons/heart-live.webp" alt=""><img class="hb-top" src="assets/icons/heart-live.webp" alt=""><div class="hb-line"><i></i><i></i><i></i><i></i></div></div></div>
+    <div class="wl-low">
+      <h1>Добро пожаловать</h1>
+      <p class="au-sub">Выберите, как вы войдёте</p>
+      <div class="wl-tiles">${TILES.map(([r, t, d, i]) => `<button class="pi frost wl-tile" type="button" data-as="${r}"><i>${ic(i)}</i><b>${t}</b><small>${d}</small></button>`).join('')}</div>
+    </div>
+  </div>
   <div class="au-step" data-step="login">
-    ${LANGBTN}
+    ${BACK}${LANGBTN}
     <div class="au-body">
       <img class="au-logo" src="assets/icons/logo.svg" alt="HealKap">
-      <h1>Вход</h1>
+      <h1 id="auLoginH">Вход</h1>
       <p class="au-sub">Введите логин и пароль.</p>
       <form class="pi frost au-form" id="auLoginForm" novalidate>
         <label class="pi-row"><span>Логин</span><input name="login" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Ваш логин"></label>
@@ -136,7 +161,7 @@
       <form class="pi frost au-form" id="auRsForm" novalidate>
         <label class="pi-row"><span>Пароль</span><input name="pw" type="password" autocomplete="new-password" placeholder="Новый пароль (от 8 символов)"></label>
         <label class="pi-row"><span>Ещё раз</span><input name="pw2" type="password" autocomplete="new-password" placeholder="Повторите пароль"></label>
-        <label class="pi-row" id="auRsCodeRow" hidden><span>Код</span><input name="code" inputmode="numeric" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="20" placeholder="Код из приложения или резервный код"></label>
+        <label class="pi-row" id="auRsCodeRow" hidden><span>Код</span><input name="code" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="20" placeholder="Код из приложения"></label>
       </form>
       <p class="au-err" id="auRsErr" role="alert"></p>
       <button class="au-cta" id="auRsGo">Сохранить пароль</button>
@@ -148,18 +173,17 @@
       <h1>Подтвердите вход</h1>
       <p class="au-sub" id="auTfSub">Введите шестизначный код из приложения аутентификатора</p>
       <div class="au-code" id="auTfCells">${'<i class="glass"></i>'.repeat(6)}<input id="auTf" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Код из приложения аутентификатора"></div>
-      <form class="pi frost au-form" id="auTfBkForm" hidden novalidate><label class="pi-row"><span>Резервный код</span><input id="auTfBk" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="12" placeholder="xxxx xxxx"></label></form>
+      <form class="pi frost au-form" id="auTfBkForm" hidden novalidate><label class="pi-row"><span>Запасной код</span><input id="auTfBk" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="12" placeholder="xxxx xxxx"></label></form>
       <p class="au-err" id="auTfErr" role="alert"></p>
       <button class="au-cta" id="auTfGo" hidden>Войти</button>
-      <button class="au-link" id="auTfMode">Нет доступа к приложению? Резервный код</button>
+      <button class="au-link" id="auTfMode">Нет доступа к приложению? Запасной код</button>
       <button class="au-link" data-au="toLogin">Отмена</button>
     </div>
   </div>
   <div class="au-step au-scroll" data-step="reg">
     <div class="au-body">
-      <h1>Регистрация</h1>
+      <h1 id="auRegH">Регистрация</h1>
       <p class="au-sub" id="auRegSub">Придумайте логин и пароль и расскажите немного о себе.</p>
-      <div class="au-seg au-role" role="radiogroup" aria-label="Тип аккаунта"><button type="button" data-role="patient" class="on">Пациент</button><button type="button" data-role="doctor">Врач</button></div>
       <form class="pi frost au-form" id="auForm" novalidate>
         <label class="pi-row pi-nick"><span>Логин</span><input name="login" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Латиница, цифры и _, от 3 до 16 символов" maxlength="16"><i class="au-nick" id="auNick" hidden></i><small class="au-nick-msg" id="auNickMsg" hidden>Этот логин уже занят</small></label>
         <label class="pi-row"><span>Пароль</span><input name="pw" type="password" autocomplete="new-password" placeholder="Латиница, цифры и знаки" maxlength="64"><span class="au-rules" id="auPwRules"><i data-r="len">8+ символов</i><i data-r="up">Заглавная буква</i><i data-r="dig">Цифра</i></span></label>
@@ -204,11 +228,11 @@
   /* ---------- язык на экране входа (по умолчанию — язык системы телефона) ---------- */
   const LG = window.HK_LANGS || [['en', 'English', 'English']];
   const curL = LG.find(x => x[0] === (window.HK_LANG || 'en')) || LG[0];
-  $('auLangName').textContent = curL[1];
+  layer.querySelectorAll('.au-lang-n').forEach(n => { n.textContent = curL[1]; });
   const lgBox = document.createElement('div'); lgBox.className = 'au-langs'; lgBox.hidden = true; lgBox.setAttribute('data-no-i18n', '');
   lgBox.innerHTML = '<div class="au-lg-card"><div class="tg-list">' + LG.map(([c, n, e]) => `<button class="tg-row" data-lg="${c}" type="button"><div><b>${n}</b>${e !== n ? `<small>${e}</small>` : ''}</div>${c === curL[0] ? '<svg class="tg-check" viewBox="0 0 24 24"><path d="M4.5 12.8l4.6 4.6L19.5 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}</button>`).join('') + '</div></div>';
   layer.appendChild(lgBox);
-  $('auLang').addEventListener('click', () => { lgBox.hidden = false; });
+  layer.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => { lgBox.hidden = false; }));
   lgBox.addEventListener('click', e => {
     const b = e.target.closest('[data-lg]');
     if (!b) { lgBox.hidden = true; return; }
@@ -223,7 +247,7 @@
     inp.classList.add('has-eye'); inp.insertAdjacentElement('afterend', b); inp.parentElement.classList.add('pi-pw');
   });
   const steps = {}; layer.querySelectorAll('.au-step').forEach(s => steps[s.dataset.step] = s);
-  let cur = 'login';
+  let cur = 'welcome';
   function go(n) { cur = n; Object.entries(steps).forEach(([k, el]) => el.classList.toggle('on', k === n)); if (n === 'login') setTimeout(() => $('auLoginForm').elements.login.focus({ preventScroll: true }), 360); }
 
   let sw0 = null;
@@ -231,9 +255,28 @@
   layer.addEventListener('touchend', e => { if (!sw0) return; const t = e.changedTouches[0]; const dx = t.clientX - sw0.x, dy = Math.abs(t.clientY - sw0.y); sw0 = null; if (dx > 70 && dy < 60 && cur === 'reg') go('login'); }, { passive: true });
   layer.addEventListener('click', e => {
     const b = e.target.closest('[data-au]'); if (!b) return;
-    if (b.dataset.au === 'toReg') openReg();
+    if (b.dataset.au === 'toReg') role ? openReg() : home();   // роль ещё не выбрана (пришли по ссылке из письма): сначала первый экран
     else if (b.dataset.au === 'toLogin') go('login');
+    else if (b.dataset.au === 'home') home();
   });
+
+  /* ---------- первый экран и адреса /me (пациент) и /dr (врач) ---------- */
+  const PATHS = { patient: '/me', doctor: '/dr' };
+  const roleAt = () => Object.keys(PATHS).find(r => PATHS[r] === location.pathname.toLowerCase().replace(/\/$/, '')) || '';
+  const here = (path, push) => { try { history[push ? 'pushState' : 'replaceState'](push ? { au: 1 } : null, '', path); } catch (_) {} };
+  function route() { const r = roleAt(); setRole(r); go(r ? 'login' : 'welcome'); }
+  function home() { if (history.state && history.state.au) history.back(); else { here('/'); route(); } }   // «Назад» на экране и в браузере ведут в одно место
+  addEventListener('popstate', () => { if (!layer.hidden) route(); });
+  const more = $('wlMore'), menu = $('wlMenu');
+  const menuOpen = on => { menu.hidden = !on; more.setAttribute('aria-expanded', on); };
+  more.addEventListener('click', () => menuOpen(menu.hidden));
+  // legal.js забирает нажатие на «Условия» и «Политику» себе, поэтому меню закрываем на том же уровне, что и он.
+  document.addEventListener('click', e => { if (!menu.hidden && !more.contains(e.target)) menuOpen(false); }, true);
+  steps.welcome.addEventListener('click', e => {
+    const t = e.target.closest('[data-as]'); if (!t) return;
+    hap('select'); here(PATHS[t.dataset.as], true); route();
+  });
+  steps.welcome.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { menuOpen(false); more.focus(); } });
 
   /* ---------- вход по логину и паролю ---------- */
   const LF = $('auLoginForm');
@@ -317,7 +360,7 @@
         go('login'); if (typeof toast === 'function') toast('Пароль изменён'); return;
       }
       hap('error');
-      if (r.json.error === 'code_required') { $('auRsCodeRow').hidden = false; $('auRsErr').textContent = 'Включена двухфакторная защита: введите код из приложения или резервный код'; RF.elements.code.focus(); }
+      if (r.json.error === 'code_required') { $('auRsCodeRow').hidden = false; $('auRsErr').textContent = 'Включена двухфакторная защита: введите код из приложения или запасной код'; RF.elements.code.focus(); }
       else if (r.json.error === 'bad_code') { rsToken = null; $('auRsErr').textContent = 'Неверный код. Ссылка больше не действует: запросите новую'; }
       else if (r.json.error === 'reset_expired') { rsToken = null; $('auRsErr').textContent = 'Ссылка устарела или уже использована. Запросите новую'; }
       else $('auRsErr').textContent = r.status === 429 ? 'Слишком много попыток. Подождите минуту и попробуйте снова.' : apiErr(r);
@@ -326,7 +369,7 @@
   $('auRsGo').addEventListener('click', doReset);
   RF.addEventListener('submit', e => { e.preventDefault(); doReset(); });
 
-  /* ---------- второй шаг: код из приложения аутентификатора или резервный код ---------- */
+  /* ---------- второй шаг: код из приложения аутентификатора или запасной код ---------- */
   let tfTicket = null, tfBk = false, tfBusy = false;
   function tfPaint() {
     const v = $('auTf').value, cs = $('auTfCells').children;
@@ -334,8 +377,8 @@
   }
   function tfMode(bk) {
     tfBk = bk; $('auTfCells').hidden = bk; $('auTfBkForm').hidden = !bk; $('auTfGo').hidden = !bk; $('auTfErr').textContent = '';
-    $('auTfSub').textContent = bk ? 'Введите один из резервных кодов, которые вы сохранили при включении защиты. Каждый код срабатывает один раз.' : 'Введите шестизначный код из приложения аутентификатора';
-    $('auTfMode').textContent = bk ? 'Ввести код из приложения' : 'Нет доступа к приложению? Резервный код';
+    $('auTfSub').textContent = bk ? 'Введите один из запасных кодов для входа, которые вы сохранили при включении защиты. Каждый код срабатывает один раз.' : 'Введите шестизначный код из приложения аутентификатора';
+    $('auTfMode').textContent = bk ? 'Ввести код из приложения' : 'Нет доступа к приложению? Запасной код';
     setTimeout(() => (bk ? $('auTfBk') : $('auTf')).focus({ preventScroll: true }), 300);
   }
   function openTfa(ticket) { tfTicket = ticket; $('auTf').value = ''; $('auTfBk').value = ''; tfPaint(); tfMode(false); go('tfa'); }
@@ -345,7 +388,7 @@
       const r = await api('POST', '/app/auth/login/2fa', { ticket: tfTicket, code });
       if (r.status === 200 && r.json.me) {
         hap('success'); tfTicket = null; const a = fromMe(r.json.me); saveAcct(a); LF.reset(); login(a);
-        if (r.json.backupLeft != null && typeof toast === 'function') setTimeout(() => toast(r.json.backupLeft ? `Резервных кодов осталось: ${r.json.backupLeft}` : 'Резервные коды закончились. Создайте новые в «Пароль и безопасность»'), 600);
+        if (r.json.backupLeft != null && typeof toast === 'function') setTimeout(() => toast(r.json.backupLeft ? `Запасных кодов осталось: ${r.json.backupLeft}` : 'Запасные коды закончились. Создайте новые в «Пароль и безопасность»'), 600);
         return;
       }
       hap('error'); $('auTfCells').classList.remove('shake'); void $('auTfCells').offsetWidth; $('auTfCells').classList.add('shake');
@@ -360,7 +403,7 @@
     if (e.target.value.length === 6) setTimeout(() => tfSend(e.target.value), 120);
   });
   $('auTfMode').addEventListener('click', () => tfMode(!tfBk));
-  $('auTfGo').addEventListener('click', () => { const v = $('auTfBk').value.trim(); if (v.replace(/[^a-z0-9]/gi, '').length !== 8) { $('auTfErr').textContent = 'Резервный код состоит из 8 символов, например k7m2 x9pq'; return; } tfSend(v); });
+  $('auTfGo').addEventListener('click', () => { const v = $('auTfBk').value.trim(); if (v.replace(/[^a-z0-9]/gi, '').length !== 8) { $('auTfErr').textContent = 'Запасной код состоит из 8 символов, например k7m2 x9pq'; return; } tfSend(v); });
   $('auTfBkForm').addEventListener('submit', e => { e.preventDefault(); $('auTfGo').click(); });
   LF.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doLogin(); } });
 
@@ -375,7 +418,7 @@
   })();
   F.querySelectorAll('[data-sex]').forEach(b => b.addEventListener('click', () => { sex = b.dataset.sex; F.querySelectorAll('[data-sex]').forEach(x => x.classList.toggle('on', x === b)); }));
   /* Тип аккаунта: пациент входит сразу, врач — после проверки модератором. */
-  let role = 'patient', specsLoaded = false;
+  let role = '', specsLoaded = false;
   async function loadSpecs() {
     if (specsLoaded) return; specsLoaded = true;
     const r = await api('GET', '/public/catalog'), L = lang(), list = (r.json.specialties || []).map(x => (x.names && (x.names[L] || x.names.ru || Object.values(x.names)[0])) || x.slug).filter(Boolean);
@@ -385,15 +428,14 @@
   }
   function setRole(r) {
     role = r;
-    layer.querySelectorAll('[data-role]').forEach(b => b.classList.toggle('on', b.dataset.role === r));
+    $('auLoginH').textContent = r === 'doctor' ? 'Вход для врачей' : r ? 'Вход для пациентов' : 'Вход';
+    $('auRegH').textContent = r === 'doctor' ? 'Регистрация врача' : 'Регистрация пациента';
     F.querySelectorAll('[data-for]').forEach(el => { el.hidden = !el.dataset.for.split(' ').includes(r); });
-    $('auProNote').hidden = r === 'patient';
-    $('auReg').textContent = r === 'patient' ? 'Зарегистрироваться' : 'Отправить заявку';
+    $('auProNote').hidden = r !== 'doctor';
+    $('auReg').textContent = r === 'doctor' ? 'Отправить заявку' : 'Зарегистрироваться';
     $('auRegErr').textContent = '';
     if (r === 'doctor') loadSpecs();
   }
-  layer.querySelectorAll('[data-role]').forEach(b => b.addEventListener('click', () => setRole(b.dataset.role)));
-  setRole('patient');
   // Капча: каждая картинка действует на одну попытку, поэтому после любой отправки берётся новая.
   let capId = null;
   async function newCaptcha() {
@@ -526,12 +568,12 @@
   window.hkFace = FID;
   function syncFace() {}
 
-  /* ---------- блокировка при запуске: Face ID и код доступа (6 цифр) ---------- */
+  /* ---------- блокировка при запуске: Face ID и код пароль (6 цифр) ---------- */
   const sha = async str => { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str)); return b64(b); };
   const lk = document.createElement('section'); lk.className = 'au lk'; lk.id = 'lockScr'; lk.hidden = true;
   lk.innerHTML = `<div class="lk-body">
     <img class="lk-logo" src="assets/icons/logo.svg" alt="HealKap">
-    <h1 id="lkTitle">Введите код доступа</h1>
+    <h1 id="lkTitle">Введите код пароль</h1>
     <p class="au-sub" id="lkSub"></p>
     <div class="lk-dots" id="lkDots"><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <p class="au-err" id="lkErr" role="alert"></p>
@@ -556,7 +598,7 @@
   LOCK.show = (mode, done) => {
     LOCK.mode = mode; LOCK.val = ''; LOCK.first = ''; LOCK.done = done || null; dots();
     const unl = mode === 'unlock', ask = mode === 'confirm';
-    setTxt(unl || ask ? 'Введите код доступа' : 'Придумайте код доступа', unl || ask ? '' : '6 цифр. Он будет запрашиваться при запуске и после 5 минут без действий.');
+    setTxt(unl || ask ? 'Введите код пароль' : 'Придумайте код пароль', unl || ask ? '' : '6 цифр. Он будет запрашиваться при запуске и после 5 минут без действий.');
     $('lkForgot').hidden = !unl; $('lkCancel').hidden = unl;
     $('lkFace').style.visibility = unl && FID.enabled() ? 'visible' : 'hidden';
     lk.hidden = false; requestAnimationFrame(() => lk.classList.add('open'));
@@ -571,11 +613,11 @@
       const o = LS.get('hk_lock'); const ok = o && (await sha(o.salt + v)) === o.hash;
       if (ok) { LOCK.tries = 0; saveTry(); const d = LOCK.done; LOCK.hide(); d && d(); return; }
       if (++LOCK.tries >= 5) { LOCK.tries = 0; LOCK.until = Date.now() + 30000; saveTry(); return bad('Слишком много попыток. Подождите 30 с'); }
-      saveTry(); return bad('Неверный код доступа');
+      saveTry(); return bad('Неверный код пароль');
     }
-    if (LOCK.mode === 'set1') { LOCK.first = v; LOCK.val = ''; LOCK.mode = 'set2'; dots(); setTxt('Повторите код доступа', ''); return; }
+    if (LOCK.mode === 'set1') { LOCK.first = v; LOCK.val = ''; LOCK.mode = 'set2'; dots(); setTxt('Повторите код пароль', ''); return; }
     if (LOCK.mode === 'set2') {
-      if (v !== LOCK.first) { LOCK.mode = 'set1'; LOCK.first = ''; setTxt('Придумайте код доступа', ''); return bad('Коды не совпали. Попробуйте ещё раз'); }
+      if (v !== LOCK.first) { LOCK.mode = 'set1'; LOCK.first = ''; setTxt('Придумайте код пароль', ''); return bad('Коды не совпали. Попробуйте ещё раз'); }
       const salt = b64(rnd(12)); LS.set('hk_lock', { salt, hash: await sha(salt + v) });
       const d = LOCK.done; LOCK.hide(); d && d();
     }
@@ -594,7 +636,7 @@
     if (document.hidden) LOCK.hiddenAt = Date.now();
     else if (LOCK.hiddenAt && Date.now() - LOCK.hiddenAt > IDLE && LOCK.on() && lk.hidden && layer.hidden) LOCK.show('unlock');
   });
-  // Экран закрывается сам через 5 минут без действий, если включён код доступа. Во время звонка не закрываем.
+  // Экран закрывается сам через 5 минут без действий, если включён код пароль. Во время звонка не закрываем.
   const IDLE = 5 * 60000, inCall = () => { const c = $('call'); return !!c && c.classList.contains('open'); };
   let act = Date.now();
   for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, () => { act = Date.now(); }, { passive: true, capture: true });
@@ -606,9 +648,6 @@
     if (b) b.click();
     if (b || (!lk.contains(e.target) && !/^F\d/.test(e.key))) { e.preventDefault(); e.stopPropagation(); }
   }, true);
-  // «Закрыть экран» в настройках: кода ещё нет — сначала создаём его.
-  LOCK.now = () => { if (document.activeElement) document.activeElement.blur(); if (LOCK.on()) LOCK.show('unlock'); else LOCK.show('set1', () => { if (window.toast) window.toast('Код доступа включён'); }); };
-  const lockRow = $('lockRow'); if (lockRow) lockRow.addEventListener('click', LOCK.now);
   window.hkLock = { has: LOCK.has, set: done => LOCK.show('set1', done), remove: done => LOCK.show('confirm', () => { try { localStorage.removeItem('hk_lock'); } catch (_) {} FID.disable(); done && done(); }) };
 
   /* ---------- конец сеанса ----------
@@ -669,7 +708,7 @@
 
   /* ---------- вход / выход ---------- */
   function login(a, fresh) {
-    LS.set('hk_session', a.phone); if (own || (window.HK_AUTO_EN && !localStorage.getItem('hk_lang'))) { cover(); location.reload(); return; } own = a.phone; applyAcct(a);
+    LS.set('hk_session', a.phone); if (own || (window.HK_AUTO_EN && !localStorage.getItem('hk_lang'))) { cover(); location.reload(); return; } own = a.phone; if (roleAt()) here('/'); applyAcct(a);
     layer.classList.remove('open'); setTimeout(() => { layer.hidden = true; }, 350);
     if (window.show) show('feed');
     if (window.loadHK) window.loadHK(); // сообщения и посты от HealKap для этого аккаунта
@@ -680,7 +719,7 @@
   function open() {
     layer.hidden = false;
     LF.reset(); $('auLoginErr').textContent = ''; $('auLCapBox').hidden = true;
-    go('login'); requestAnimationFrame(() => layer.classList.add('open'));
+    route(); requestAnimationFrame(() => layer.classList.add('open'));
   }
   /* Кнопка «Выйти»: запрос уходит сразу, со своей кукой и даже если приложение закрыли: следующий вход он не заденет. */
   window.hkLogout = note => {
@@ -704,7 +743,7 @@
     setTimeout(() => { layer.hidden = false; go('reset'); requestAnimationFrame(() => layer.classList.add('open')); }, 0);
   }
   const sess = LS.get('hk_session'), a0 = sess && accts()[sess];
-  if (a0) { applyAcct(a0); if (LOCK.on()) LOCK.show('unlock'); } else { LS.set('hk_session', null); open(); }
+  if (a0) { if (roleAt()) here('/'); applyAcct(a0); if (LOCK.on()) LOCK.show('unlock'); } else { LS.set('hk_session', null); open(); }
   // Аккаунт с сервера: проверяем сеанс. Сеанс закрыт (выход на другом устройстве, блокировка) — на экран входа;
   // нет связи — работаем с сохранённой копией. Заодно обновляем профиль данными сервера.
   if (a0 && a0.server) api('GET', '/app/me').then((r) => {

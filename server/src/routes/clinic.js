@@ -2,7 +2,7 @@
 // сотрудники, наборы прав, устройства, история действий. Права проверяет clinicGuard (src/clinic.js).
 import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } from '@simplewebauthn/server';
 import { hmac, sha256, newToken } from '../crypto.js';
-import { tx, HttpError, PHONE_PATTERN, validateReason } from '../lib.js';
+import { tx, HttpError, keyId, PHONE_PATTERN, validateReason } from '../lib.js';
 import { sealStr, openStr } from '../filekey.js';
 import { rotateDue } from './e2ee.js';
 import { CLINIC_COOKIE, CLINIC_PERMISSIONS, DEVICE_COOKIE, OPEN_STATUS, branchScope, clinicAudit, createClinicSession, WHOLE_ONLY, doctorScope, endSessions, fitPost, needStepup, permsOf, rightsOf } from '../clinic.js';
@@ -80,7 +80,7 @@ export default async function (app) {
   const critical = (extra = {}) => { const o = staff(extra); o.preHandler.push(async (req) => needStepup(req)); return o; };
 
   async function checkAssertion(response, challenge, memberId = null) {
-    const c = (await db.query('SELECT * FROM clinic_credentials WHERE credential_id = $1 AND revoked_at IS NULL AND ($2::uuid IS NULL OR member_id = $2)', [String(response?.id || ''), memberId])).rows[0];
+    const c = (await db.query('SELECT * FROM clinic_credentials WHERE credential_id = $1 AND revoked_at IS NULL AND ($2::uuid IS NULL OR member_id = $2)', [keyId(response), memberId])).rows[0];
     if (!c) throw new HttpError(401, 'passkey_failed');
     let v;
     try {

@@ -52,8 +52,8 @@ async function refresh(q, app, w, { now, quiet = false } = {}) {
   const i = (await q.query(`SELECT cp.name, cp.user_id, hk_pub_name(d.display_name, d.role) AS doctor, hk_pub_name(c.display_name, c.role) AS clinic, k.status
       FROM clinic_patients cp, users d, users c JOIN clinics k ON k.user_id = c.id WHERE cp.id = $1 AND d.id = $2 AND c.id = $3`, [w.clinic_patient_id, p.doctor, w.clinic_id])).rows[0];
   if (!i) return;
-  if (i.user_id && i.status === 'active') await notify(q, app, i.user_id, { kind: 'appt_free', title: 'Освободилось время для записи', body: `${i.clinic} · ${i.doctor} · ${when(p.at, p.tz)}`, open: 'appointments' });
-  await notify(q, app, w.clinic_id, { kind: 'appt_free', title: 'Есть время для пациента из листа ожидания', body: `${i.name} · ${i.doctor} · ${when(p.at, p.tz)}`, open: 'waits' });
+  if (i.user_id && i.status === 'active') await notify(q, app, i.user_id, { kind: 'appt_free', title: 'Освободилось время для записи', body: `${i.clinic} · ${i.doctor} · ${when(p.at, p.tz)}`, open: 'appointments', actor: w.clinic_id, who: i.clinic });
+  await notify(q, app, w.clinic_id, { kind: 'appt_free', title: 'Есть время для пациента из листа ожидания', body: `${i.name} · ${i.doctor} · ${when(p.at, p.tz)}`, open: 'waits', actor: i.user_id, who: i.name });
 }
 
 /** Пациента записали: подходящее ожидание закрывается само, откуда бы ни пришла запись. */

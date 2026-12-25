@@ -54,6 +54,7 @@ const TITLE = [
   ['Тариф изменён', 'Plan changed', 'Սակագինը փոխվել է'],
   ['Диплом одобрен', 'Diploma approved', 'Դիպլոմը հաստատված է'],
   ['Диплом отклонён', 'Diploma declined', 'Դիպլոմը մերժված է'],
+  ['Добавлен ключ для входа', 'Sign in key added', 'Ավելացվել է մուտքի բանալի'],
   // Кабинет медцентра
   ['Сотрудник подключился к кабинету', 'A staff member connected to the workspace', 'Աշխատակիցը միացել է աշխատատարածքին'],
   ['Сотрудник ждёт ключ', 'A staff member is waiting for a key', 'Աշխատակիցը սպասում է բանալու'],
@@ -111,6 +112,7 @@ const BODY = [
   [/^review_published$/, 'Спасибо! Ваш отзыв прошёл проверку и виден всем.', 'Thank you! Your review passed the check and is visible to everyone.', 'Շնորհակալություն։ Ձեր կարծիքն անցել է ստուգումը և տեսանելի է բոլորին։'],
   [/^registration_approved$/, 'Добро пожаловать в HealKap! Ваш профиль проверен и виден пациентам.', 'Welcome to HealKap! Your profile is verified and visible to patients.', 'Բարի գալուստ HealKap։ Ձեր պրոֆիլը ստուգված է և տեսանելի է պացիենտներին։'],
   [/^account_unblocked$/, 'Вы снова можете пользоваться HealKap.', 'You can use HealKap again.', 'Դուք կրկին կարող եք օգտվել HealKap-ից։'],
+  [/^account_passkey$/, '{1}. Если это были не вы, удалите ключ в настройках.', '{1}. If this was not you, delete the key in Settings.', '{1}։ Եթե դա դուք չէիք, ջնջեք բանալին կարգավորումներում։'],
   [/^twofa_reset$/, 'Администрация HealKap сбросила защиту по вашей просьбе. Включите её снова в разделе «Пароль и безопасность».', 'The HealKap administration reset the protection at your request. Turn it on again in “Password & security”.', 'HealKap-ի ադմինիստրացիան անջատել է պաշտպանությունը ձեր խնդրանքով։ Կրկին միացրեք այն «Գաղտնաբառ և անվտանգություն» բաժնում։'],
   [/^verified$/, 'Рядом с вашим именем теперь стоит отметка «Проверено».', 'Your name now has the “Verified” mark next to it.', 'Ձեր անվան կողքին այժմ կա «Ստուգված է» նշանը։'],
   [/^unverified$/, 'Если есть вопросы, напишите в поддержку HealKap.', 'If you have questions, write to HealKap support.', 'Հարցերի դեպքում գրեք HealKap-ի աջակցությանը։'],
@@ -184,6 +186,21 @@ export function localize(n, lang) {
   for (const r of BODIES) if (r.kind.test(n.kind)) { const t = apply(r, body, lang); if (t !== null) { body = t; break; } }
   if (n.kind.startsWith('appt_')) body = dates(body, lang);
   return { ...n, title, body };
+}
+// Уведомление одной строкой: «Имя: что случилось. Подробности». Без «(-а)»: род человека мы не знаем.
+const LIKED = { ru: 'нравится ваш пост', en: 'liked your post', hy: 'հավանել է ձեր գրառումը' };
+/**
+ * Части строки «Уведомлений» из уже переведённого уведомления: who жирным, what и rest обычным.
+ * who: null, когда событие от HealKap или имя нельзя отделить от текста: тогда жирным идёт заголовок.
+ */
+export function lineOf(n, lang) {
+  const body = n.body || '', own = { who: null, what: n.title, rest: body };
+  if (n.kind === 'post_like') return body ? { who: body, what: LIKED[lang], rest: '' } : own;
+  if (!n.who) return own;
+  const rest = body.startsWith(n.who) ? body.slice(n.who.length).replace(/^(\s·\s|:\s|\.\s?)/, '') : body;
+  if (/^\s/.test(rest)) return own;   // «Med теперь на вашей странице»: имя внутри фразы
+  const what = /^(HealKap|HK|SMS)/.test(n.title) ? n.title : n.title.charAt(0).toLowerCase() + n.title.slice(1);
+  return { who: n.who, what, rest };
 }
 /** Наше слово в push о звонке. */
 export const word = (ru, lang) => (lang === 'ru' ? ru : WORDS[ru]?.[col(lang)] || ru);

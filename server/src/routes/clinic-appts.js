@@ -169,8 +169,8 @@ export default async function (app) {
   const slot = { doctorId: uuid, branchId: uuid, roomId: orNull(uuid), at: { type: 'string', format: 'date-time' }, minutes: { type: 'integer', minimum: 5, maximum: 240 } };
   /** Пациенту с аккаунтом и врачу: уведомление в приложение. */
   async function tell(q, a, kind, title, tail = '') {
-    if (a.patient_user) await notify(q, app, a.patient_user, { kind, title, body: `${a.doctor_name} · ${when(a.starts_at, a.tz)}${tail}`, open: 'appointments' });
-    await notify(q, app, a.doctor_id, { kind, title, body: `${a.patient_name} · ${when(a.starts_at, a.tz)}${tail}`, open: 'schedule' });
+    if (a.patient_user) await notify(q, app, a.patient_user, { kind, title, body: `${a.doctor_name} · ${when(a.starts_at, a.tz)}${tail}`, open: 'appointments', actor: a.doctor_id, who: a.doctor_name });
+    await notify(q, app, a.doctor_id, { kind, title, body: `${a.patient_name} · ${when(a.starts_at, a.tz)}${tail}`, open: 'schedule', actor: a.patient_user, who: a.patient_name });
   }
   const serviceOf = async (q, req, id) => { if (id && !(await q.query('SELECT 1 FROM clinic_services WHERE id = $1 AND clinic_id = $2', [id, cid(req)])).rowCount) throw new HttpError(404, 'service_not_found'); return id || null; };
   app.post('/appts', staff({ schema: { body: obj({ ...slot, ...details, patientId: uuid, patient: newPatient, status: { enum: ['new', 'pending', 'confirmed'] } }, ['doctorId', 'branchId', 'at', 'minutes']) } }), (req) => tx(db, async (q) => {
@@ -222,7 +222,7 @@ export default async function (app) {
     await clinicAudit(q, { req, action: moved ? 'appt.move' : 'appt.edit', target: '№ ' + a.number, doctor: n.doctor_id, branch: n.branch_id });
     if (moved) {
       if (n.doctor_id !== a.doctor_id) {   // прежнему врачу: запись ушла, новому: появилась
-        await notify(q, app, a.doctor_id, { kind: 'appt_moved', title: 'Запись передана другому врачу', body: `${a.patient_name} · ${when(a.starts_at, a.tz)}`, open: 'schedule' });
+        await notify(q, app, a.doctor_id, { kind: 'appt_moved', title: 'Запись передана другому врачу', body: `${a.patient_name} · ${when(a.starts_at, a.tz)}`, open: 'schedule', actor: a.patient_user, who: a.patient_name });
       }
       await tell(q, n, 'appt_moved', 'Запись перенесена');
     }
@@ -247,7 +247,7 @@ export default async function (app) {
     await apptLog(q, cfg, a.id, { who: req.auth.member.full_name, action: 'status', before: { status: a.status }, after: { status: b.status }, reason: b.reason?.trim() });
     await clinicAudit(q, { req, action: b.status === 'cancelled' ? 'appt.cancel' : 'appt.status', target: '№ ' + a.number, doctor: a.doctor_id, branch: a.branch_id });
     if (b.status === 'cancelled') await tell(q, a, 'appt_cancelled', 'Запись отменена медцентром');
-    if (b.status === 'confirmed' && a.patient_user) await notify(q, app, a.patient_user, { kind: 'appt_confirmed', title: 'Запись подтверждена', body: `${a.doctor_name} · ${when(a.starts_at, a.tz)}`, open: 'appointments' });
+    if (b.status === 'confirmed' && a.patient_user) await notify(q, app, a.patient_user, { kind: 'appt_confirmed', title: 'Запись подтверждена', body: `${a.doctor_name} · ${when(a.starts_at, a.tz)}`, open: 'appointments', actor: a.doctor_id, who: a.doctor_name });
     return { v: a.ver + 1 };
   }));
 }

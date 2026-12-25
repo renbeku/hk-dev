@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import { hmac, encrypt, safeEqual, sha256, newToken, sealServer } from '../crypto.js';
 import QRCode from 'qrcode';
 import { newSecret, checkTotp, otpauthUri, sealSecret, openSecret, newBackupCodes, backupHash, normBackup } from '../totp.js';
-import { audit, tx, HttpError, createSession , maskPhone, maskEmail, PHONE_PATTERN } from '../lib.js';
+import { audit, tx, HttpError, createSession , maskPhone, maskEmail, PHONE_PATTERN, claimEmail } from '../lib.js';
 import { APP_COOKIE } from '../guards.js';
 import { entitlements } from './billing.js';
 import { makeCaptcha, captchaHash } from '../captcha.js';
@@ -18,6 +18,9 @@ import { langOf } from '../lang.js';
 import { MAIL } from '../mail-texts.js';
 import { SAVED_BODY, savedApply } from '../market-saved.js';
 import { endOnLogout } from './chat-calls.js';
+import { checkSignup, codeRoutes, takeSignup } from './login-code.js';
+import { passkeyRoutes } from './app-passkeys.js';
+import { freshIfNoPw } from '../fresh.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 
@@ -62,7 +65,7 @@ export default async function (app) {
   app.get('/public/config', async () => {
     const s = Object.fromEntries((await db.query('SELECT key, value FROM platform_settings')).rows.map((r) => [r.key, r.value]));
     const ann = (await db.query('SELECT id, title, body, created_at FROM announcements WHERE active ORDER BY created_at DESC LIMIT 5')).rows;
-    return { passwordReset: mailEnabled(cfg), maintenance: { enabled: !!s.maintenance?.enabled, message: s.maintenance?.message || '' }, platform: s.platform ?? { enabled: true, message: '' }, disabledFeatures: s.disabled_features, authMethods: s.auth_methods ?? { phoneRegistration: true }, theme: s.theme, scrim: s.scrim?.pct ?? null, blur: Number(s.blur?.px) || 0, dim: s.dim?.pct ?? 58, glint: s.glint?.pct ?? 100, announcements: ann };
+    return { passwordReset: mailEnabled(cfg), emailCode: mailEnabled(cfg), maintenance: { enabled: !!s.maintenance?.enabled, message: s.maintenance?.message || '' }, platform: s.platform ?? { enabled: true, message: '' }, disabledFeatures: s.disabled_features, authMethods: s.auth_methods ?? { phoneRegistration: true }, theme: s.theme, scrim: s.scrim?.pct ?? null, blur: Number(s.blur?.px) || 0, dim: s.dim?.pct ?? 58, glint: s.glint?.pct ?? 100, announcements: ann };
   });
 
   // Фоновое изображение платформы (то, что загружено в панели). Адрес содержит случайный id, поэтому кэш безопасен.
@@ -189,13 +192,13 @@ export default async function (app) {
   app.post('/app/auth/register', {
     preHandler: csrf,
     config: { rateLimit: { max: Math.max(5, Math.floor(cfg.loginRateMax / 2)), timeWindow: '1 minute' } },   // 5 в минуту при обычных настройках
-    schema: { body: { type: 'object', required: ['login', 'password', 'city', 'email'], additionalProperties: false, properties: {
+    schema: { body: { type: 'object', required: ['login', 'city', 'email'], additionalProperties: false, properties: {
       role: { enum: ['patient', 'doctor', 'clinic'] },
       login: loginSchema, password: pwSchema, last: nameSchema, first: nameSchema, mid: { anyOf: [nameSchema, { type: 'string', maxLength: 0 }] },
       birth: { type: 'string', format: 'date' }, sex: { enum: ['Женский', 'Мужской'] }, city: { ...plain(80), minLength: 1 },   // как в форме смены данных: без символов разметки
       // Почта обязательна для всех ролей. Телефона у пациентов и врачей нет: всё общение внутри платформы.
       email: { type: 'string', format: 'email', maxLength: 120 }, phone: { anyOf: [phoneSchema, { type: 'string', maxLength: 0 }] },
-      specialty: plain(80), experience: { type: 'integer', minimum: 0, maximum: 70 }, license: plain(80), about: text(1000), ...captchaFields } } },
+      specialty: plain(80), experience: { type: 'integer', minimum: 0, maximum: 70 }, license: plain(80), about: text(1000), signup: { type: 'string', maxLength: 100 }, ...captchaFields } } },
   }, async (req, reply) => {
     const b = { ...req.body, login: req.body.login.toLowerCase() }, role = b.role || 'patient', pro = role === 'doctor';
     // Медцентр создаёт HealKap в панели, раздел «Медцентры»: владелец получает одноразовый ключ (routes/panel-clinics.js).
@@ -214,14 +217,18 @@ export default async function (app) {
       const bd = new Date(b.birth + 'T00:00:00Z'), lim = new Date(); lim.setUTCFullYear(lim.getUTCFullYear() - 18);
       if (isNaN(bd) || bd > lim || bd.getUTCFullYear() < 1900) throw new HttpError(400, 'bad_birth_doctor');
     }
-    await checkCaptcha(b);
     const em = b.email.trim().toLowerCase(), eh = hmac(cfg.hmacKey, 'email:' + em);
-    const pwHash = await hashPassword(b.password);
+    // Без пароля входят кодом из письма и ключом. Почта не подтверждена или письма выключены: такой человек потом не вошёл бы.
+    if (!b.password && !b.signup) throw new HttpError(400, 'password_required');
+    if (!b.password && !mailEnabled(cfg)) throw new HttpError(503, 'mail_off');
+    if (b.signup) await checkSignup(db, b.signup, eh, role); else await checkCaptcha(b);   // почта подтверждена кодом: человек уже прошёл проверку
+    const pwHash = b.password ? await hashPassword(b.password) : null;
     const u = await tx(db, async (q) => {
       await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['app-register']);
       if (RESERVED.has(b.login)) throw new HttpError(400, 'login_reserved');
       if (await loginBusy(q, b.login)) throw new HttpError(409, 'login_taken');
-      if ((await q.query('SELECT 1 FROM users WHERE email_hash = $1', [eh])).rows[0]) throw new HttpError(409, 'email_taken');
+      await claimEmail(q, eh, role);
+      if (b.signup) await takeSignup(q, b.signup, eh, role);
       const name = [b.last, b.first, b.mid].filter(Boolean).join(' ');
       const r = (await q.query(
         `INSERT INTO users(role, status, display_name, login, pw_hash, birth, sex, city, email_hash, email_enc, email_mask, email_owner_enc)
@@ -247,7 +254,7 @@ export default async function (app) {
   app.post('/app/auth/login', {
     preHandler: csrf,
     config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
-    schema: { body: { type: 'object', required: ['login', 'password'], additionalProperties: false, properties: { login: { type: 'string', maxLength: 40 }, password: { type: 'string', maxLength: 128 }, ...captchaFields } } },
+    schema: { body: { type: 'object', required: ['login', 'password'], additionalProperties: false, properties: { login: { type: 'string', maxLength: 40, pattern: '^[^\\u0000]*$' }, password: { type: 'string', maxLength: 128 }, ...captchaFields } } },
   }, async (req, reply) => {
     const login = req.body.login.trim().toLowerCase();
     const u = (await db.query(`SELECT ${ME_COLS}, pw_hash, login_failures FROM users WHERE login = $1`, [login])).rows[0];
@@ -275,12 +282,15 @@ export default async function (app) {
     if (u.role === 'clinic' && (await db.query('SELECT 1 FROM clinics WHERE user_id = $1 AND NOT shared_login', [u.id])).rowCount) throw new HttpError(403, 'clinic_staff_login');
     // Включена двухфакторная защита — сеанса пока нет: нужен код из приложения аутентификатора (счётчик неудач не сбрасываем).
     const t2 = await secondStep(u.id, 'login'); if (t2) return t2;
-    await db.query('UPDATE users SET login_failures = 0, login_locked_until = NULL WHERE id = $1', [u.id]); ipFails.delete(k);
+    await db.query('UPDATE users SET login_failures = 0, step_failures = 0, login_locked_until = NULL WHERE id = $1', [u.id]); ipFails.delete(k);
     await audit(db, { req, actor: u, action: 'app.login', targetType: 'user', targetId: u.id, after: { method: 'login' } });
     const s = await createSession(db, cfg, req, u.id, 'app');
     reply.setCookie(APP_COOKIE, s.token, appCookie());
     return { ok: true, me: meOf(u) };
   });
+
+  const codes = codeRoutes(app, { csrf, captchaFields, checkCaptcha, statusGate, secondStep, appCookie, meOf, ME_COLS });
+  passkeyRoutes(app, { csrf, statusGate, useCode, countFail, verifyPassword, appCookie, meOf, ME_COLS, codes });
 
   // ---- Двухфакторная защита (приложение-аутентификатор) ----
   // Второй шаг входа: одноразовый билет на 5 минут и 5 попыток. Неверный код считается неудачей входа (та же блокировка, что и для пароля).
@@ -309,6 +319,12 @@ export default async function (app) {
     await q.query('UPDATE users SET totp_backup = array_remove(totp_backup, $2) WHERE id = $1', [userId, h]);
     return 'backup';
   }
+  /** Неудача на шаге кода 2FA или при подтверждении личности. После LOGIN_MAX_FAILS подряд оба шага закрыты на LOGIN_LOCK_MIN минут; вход паролем и ключом открыт. Счёт отдельный от неверных паролей на входе: их может вводить кто угодно, зная только логин. */
+  function countFail(userId) {
+    return db.query(`UPDATE users SET
+      login_locked_until = CASE WHEN step_failures + 1 >= $2 THEN now() + make_interval(mins => $3) ELSE login_locked_until END,
+      step_failures = CASE WHEN step_failures + 1 >= $2 THEN 0 ELSE step_failures + 1 END WHERE id = $1`, [userId, LOGIN_MAX_FAILS, LOGIN_LOCK_MIN]);
+  }
   const codeSchema = { type: 'string', minLength: 6, maxLength: 20 };
   app.post('/app/auth/login/2fa', {
     preHandler: csrf, config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
@@ -322,14 +338,12 @@ export default async function (app) {
     await statusGate(u);
     const how = await tx(db, (q) => useCode(q, u.id, req.body.code));
     if (!how) {
-      await db.query(`UPDATE users SET
-        login_locked_until = CASE WHEN login_failures + 1 >= $2 THEN now() + make_interval(mins => $3) ELSE login_locked_until END,
-        login_failures = CASE WHEN login_failures + 1 >= $2 THEN 0 ELSE login_failures + 1 END WHERE id = $1`, [u.id, LOGIN_MAX_FAILS, LOGIN_LOCK_MIN]);
+      await countFail(u.id);
       await audit(db, { req, actor: u, action: 'app.login', targetType: 'user', targetId: u.id, reason: 'bad_2fa_code', result: 'failed' });
       throw new HttpError(401, 'bad_code', { left: Math.max(0, 5 - t.attempts) });
     }
     await db.query('DELETE FROM mfa_tickets WHERE token_hash = $1', [th]);
-    await db.query('UPDATE users SET login_failures = 0, login_locked_until = NULL WHERE id = $1', [u.id]);
+    await db.query('UPDATE users SET login_failures = 0, step_failures = 0, login_locked_until = NULL WHERE id = $1', [u.id]);
     await audit(db, { req, actor: u, action: 'app.login', targetType: 'user', targetId: u.id, after: { method: t.method, second: how } });
     const s = await createSession(db, cfg, req, u.id, 'app');
     reply.setCookie(APP_COOKIE, s.token, appCookie());
@@ -338,10 +352,11 @@ export default async function (app) {
   });
 
   const auth = () => ({ preHandler: app.appAuth() });
-  // Пароль подтверждает включение и выключение защиты (у кого он есть: аккаунт по SMS пароля не имеет).
-  const checkPw = async (userId, pw) => {
-    const h = (await db.query('SELECT pw_hash FROM users WHERE id = $1', [userId])).rows[0]?.pw_hash;
-    if (h && !(pw && await verifyPassword(pw, h))) throw new HttpError(401, 'bad_password');
+  // Опасное действие подтверждает пароль. У кого пароля нет, тот должен был недавно войти или подтвердить себя ключом либо кодом из письма.
+  const checkPw = async (req, pw) => {
+    const h = (await db.query('SELECT pw_hash FROM users WHERE id = $1', [req.auth.user.id])).rows[0]?.pw_hash;
+    if (!h) return freshIfNoPw(app, req);
+    if (!(pw && await verifyPassword(pw, h))) throw new HttpError(401, 'bad_password');
   };
   app.get('/app/me/2fa', auth(), async (req) => {
     const u = (await db.query('SELECT totp_secret IS NOT NULL AS on, totp_enabled_at, cardinality(totp_backup) AS left, pw_hash IS NOT NULL AS has_pw FROM users WHERE id = $1', [req.auth.user.id])).rows[0];
@@ -350,7 +365,7 @@ export default async function (app) {
   // Шаг 1: новый секрет и QR код для приложения аутентификатора. Защита включится только после верного кода.
   app.post('/app/me/2fa/setup', { ...auth(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } }, schema: { body: { type: 'object', additionalProperties: false, properties: { password: { type: 'string', maxLength: 128 } } } } }, async (req) => {
     const me = req.auth.user.id;
-    await checkPw(me, req.body?.password);
+    await checkPw(req, req.body?.password);
     const u = (await db.query('SELECT login, totp_secret FROM users WHERE id = $1', [me])).rows[0];
     if (u.totp_secret) throw new HttpError(409, 'already_enabled');
     const secret = newSecret(), uri = otpauthUri(secret, u.login || 'account');
@@ -388,7 +403,7 @@ export default async function (app) {
   // Выключить: пароль и код (из приложения или резервный).
   app.post('/app/me/2fa/disable', { ...auth(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } }, schema: { body: { type: 'object', required: ['code'], additionalProperties: false, properties: { code: codeSchema, password: { type: 'string', maxLength: 128 } } } } }, async (req) => {
     const me = req.auth.user.id;
-    await checkPw(me, req.body.password);
+    await checkPw(req, req.body.password);
     return tx(db, async (q) => {
       if (!(await useCode(q, me, req.body.code))) throw new HttpError(400, 'bad_code');
       await q.query(`UPDATE users SET totp_secret = NULL, totp_pending = NULL, totp_enabled_at = NULL, totp_last_step = NULL, totp_backup = '{}' WHERE id = $1`, [me]);
@@ -415,7 +430,7 @@ export default async function (app) {
         if (!req.body.code) throw new HttpError(400, 'code_required', { twofa: true });
         if (!(await useCode(q, me, req.body.code))) throw new HttpError(400, 'bad_code');
       }
-      await q.query('UPDATE users SET pw_hash = $2, login_failures = 0, login_locked_until = NULL WHERE id = $1', [me, pwHash]);
+      await q.query('UPDATE users SET pw_hash = $2, login_failures = 0, step_failures = 0, login_locked_until = NULL WHERE id = $1', [me, pwHash]);
       await passwordChanged(q, me);
       const r = await q.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'app' AND id <> $2 AND revoked_at IS NULL`, [me, req.auth.session.id]);
       await audit(q, { req, action: 'app.password_change', targetType: 'user', targetId: me, after: { revokedSessions: r.rowCount } });
@@ -439,10 +454,11 @@ export default async function (app) {
   }, async (req) => {
     if (!mailEnabled(cfg)) throw new HttpError(503, 'mail_off');
     const em = req.body.email.trim().toLowerCase();
-    const u = (await db.query(`SELECT id, login, status, lang, pw_hash IS NOT NULL AS has_pw,
+    // На одной почте могут быть пациент, врач и медцентр: каждому своё письмо, в нём указан логин.
+    const us = (await db.query(`SELECT id, login, status, lang, pw_hash IS NOT NULL AS has_pw,
         (SELECT count(*) FROM password_resets r WHERE r.user_id = users.id AND r.created_at > now() - interval '1 hour')::int AS recent
-      FROM users WHERE email_hash = $1`, [hmac(cfg.hmacKey, 'email:' + em)])).rows[0];
-    if (u && u.status === 'active' && u.has_pw && u.recent < 3) {
+      FROM users WHERE email_hash = $1`, [hmac(cfg.hmacKey, 'email:' + em)])).rows;
+    for (const u of us) if (u.status === 'active' && u.has_pw && u.recent < 3) {
       const token = newToken(32);
       await db.query(`INSERT INTO password_resets(user_id, token_hash, expires_at) VALUES($1, $2, now() + interval '30 minutes')`, [u.id, sha256(token)]);
       // Адрес совпал с сохранённым — запоминаем его копию для писем (у старых аккаунтов её не было).
@@ -473,7 +489,7 @@ export default async function (app) {
       }
       // Ссылка одна на все: использованная гасит и остальные непросроченные.
       await q.query('UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL', [r.user_id]);
-      await q.query('UPDATE users SET pw_hash = $2, login_failures = 0, login_locked_until = NULL WHERE id = $1', [r.user_id, pwHash]);
+      await q.query('UPDATE users SET pw_hash = $2, login_failures = 0, step_failures = 0, login_locked_until = NULL WHERE id = $1', [r.user_id, pwHash]);
       await passwordChanged(q, r.user_id);
       const rv = await q.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'app' AND revoked_at IS NULL`, [r.user_id]);
       await audit(q, { req, action: 'app.password_reset', targetType: 'user', targetId: r.user_id, after: { revokedSessions: rv.rowCount } });
@@ -542,6 +558,7 @@ export default async function (app) {
     return { ok: !!r.rows[0] };
   });
   app.post('/app/me/deletion-request', auth(), async (req) => {
+    await freshIfNoPw(app, req);
     // Пока прежняя заявка не закрыта (отклонена или исполнена), новая не создаётся: возвращается действующая.
     return tx(db, async (q) => {
       await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`deletion:${req.auth.user.id}`]);

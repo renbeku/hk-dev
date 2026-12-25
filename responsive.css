@@ -243,7 +243,6 @@ html.kbopen,body{overscroll-behavior:none}
 :is(#attDocs,#recentFiles,#geoPlaces,#cabDocs,#favList,.st-list,.fav-list)>*::before{display:none!important}
 :is(#attDocs,#recentFiles,#geoPlaces,#cabDocs,#favList,.st-list,.fav-list)>*+*::after{
   content:'';display:block;position:absolute;top:0;left:72PX;right:18PX;height:1PX;width:auto;background:rgba(255,255,255,.1)}
-#attDocs>.upload+*::after{left:72PX}
 #attDocs>*,#recentFiles>*,#geoPlaces>*{padding-left:14PX;padding-top:10PX;padding-bottom:10PX}
 #attDocs>.doc-item{padding-right:52PX!important}
 #attDocs>.doc-item .sel-dot{right:16PX}
@@ -1796,9 +1795,7 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5):not(#_b1) #screen-chat .m
 /* Надпись «HealKap» вверху ленты — крупнее */
 #screen-feed .topbar .logo{font-size:34PX;line-height:40PX;letter-spacing:-.4PX}
 
-/* Шестерёнка в «Уведомлениях» и «Настройки уведомлений»: переключатели видов; обязательные — приглушены и не выключаются. */
-.sh-head .sh-gear{margin-left:auto;flex:none}
-.sh-head .sh-clear:not([hidden])+.sh-gear{margin-left:0}
+/* «Настройки уведомлений»: переключатели видов; обязательные — приглушены и не выключаются. */
 .ns{padding-bottom:24PX}
 .ns .set-group{padding:2PX 0;margin-bottom:12PX}
 .ns .set-row{height:auto;min-height:48PX;padding:10PX 16PX}
@@ -1826,7 +1823,7 @@ html:not(#_c1):not(#_c2) .att-send em{color:var(--hk-accent)}
 html:not(#_c1):not(#_c2) .me-tag{color:#fff;background:rgba(var(--hk-accent-rgb),.35)}
 
 /* Шапка шторки: скрытые кнопки (шестерёнка, «Очистить») не показываются, несмотря на display у .att-x */
-.sh-head .sh-gear[hidden],.sh-head .sh-clear[hidden]{display:none!important}
+.sh-head .sh-clear[hidden]{display:none!important}
 /* Настройки уведомлений: при выключенных уведомлениях на телефон список видов плавно сворачивается (как в iOS) */
 .ns-kinds{display:grid;grid-template-rows:1fr;opacity:1;transition:grid-template-rows .35s cubic-bezier(.32,.72,0,1),opacity .25s}
 .ns-kinds>div{min-height:0;overflow:hidden}
@@ -2368,11 +2365,6 @@ html:not(#_x1):not(#_x2) .ct-row .ct-was{display:block;font-size:0.75rem;font-we
 .sb-hist b{font-size:15PX}
 .sb-hist small{font-size:13PX;color:var(--sub);text-align:right}
 /* ===== Ровные экраны (24.12.2026) ===== */
-/* Шторка «Уведомления»: ✕, заголовок по центру и шестерёнка в одной строке, как у всех шторок. «Очистить» строкой ниже справа */
-html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) #sheet[data-kind="notifs"] .sh-head{grid-template-columns:44PX minmax(0,1fr) 44PX}
-html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) #sheet[data-kind="notifs"] .sh-head>b{grid-column:2;grid-row:1;text-align:center}
-html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) #sheet[data-kind="notifs"] .sh-head>.sh-gear{grid-column:3;grid-row:1;justify-self:end;margin:0}
-html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) #sheet[data-kind="notifs"] .sh-head>.sh-clear:not([hidden]){grid-column:1/4;grid-row:2;justify-self:end;margin:0}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) #sheet[data-kind="notifs"] .nf-empty{padding:26PX 20PX 34PX}
 /* Врач в списке медцентра: текст заканчивается до кнопки «Ещё», длинная специальность переносится */
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) .review-head{align-items:center}
@@ -2500,3 +2492,125 @@ html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#
 /* Врач уходит из медцентра: длинные подписи кнопок (армянский и др.) переносятся на новую строку */
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .mp-leave .mp-acts{flex-wrap:wrap}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .mp-leave .mp-acts .mp-btn{max-width:100%;height:auto;min-height:2.125rem;white-space:normal}
+
+/* «Уведомления» лёгкими строками: фото, текст с именем жирным и временем в конце, справа картинка поста или товара.
+   ✕, заголовок по центру и «Очистить» в одной строке */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet[data-kind="notifs"] .sh-head{grid-template-columns:minmax(44PX,1fr) minmax(0,auto) minmax(max-content,1fr);gap:8PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet[data-kind="notifs"] .sh-head>b{grid-column:2;grid-row:1;min-width:0;text-align:center}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet[data-kind="notifs"] .sh-head>.sh-clear:not([hidden]){grid-column:3;grid-row:1;justify-self:end;margin:0;padding:7PX 12PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-list{gap:0;margin:0 -8PX;padding-bottom:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-group{margin:18PX 8PX 4PX;font-size:17PX;line-height:22PX;font-weight:700;letter-spacing:0;color:#fff}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-list>.nf-group:first-child{margin-top:4PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-item{border-radius:20PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-item.gone{margin-top:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-item .nf-row,html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-peek-card .nf-row{align-items:center;gap:12PX;min-height:64PX;padding:9PX 8PX;background:none;box-shadow:none}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-item.swiping .nf-row{background:var(--g-sheet)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-peek-card .nf-row{background:rgba(40,40,44,.96);padding:12PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-item .nf-row::before,html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-row.new::after{display:none}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-item .nf-row.new .nf-line::before{content:'';display:inline-block;width:8PX;height:8PX;margin-right:6PX;border-radius:50%;background:var(--hk-accent);vertical-align:1PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-row :is(.nf-ava,.nf-ico){width:46PX;height:46PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-row .nf-ico svg{width:23PX;height:23PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-ava{position:relative;flex:none;display:grid;place-items:center;width:46PX;height:46PX;border-radius:50%;overflow:hidden;background:linear-gradient(180deg,#5a5a60,#3a3a3e);color:#fff}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-ava i{font-style:normal;font-size:18PX;font-weight:600}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-ava img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-row .nf-txt{padding:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-line{display:block;font-size:15PX;line-height:20PX;color:rgba(255,255,255,.88);overflow-wrap:anywhere}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-line b{display:inline;font-size:inherit;line-height:inherit;font-weight:700;color:#fff}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-line i{font-style:normal}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-line em{display:inline;margin:0;font-size:14PX;line-height:inherit;white-space:nowrap;color:rgba(255,255,255,.5)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-pic{flex:none;width:46PX;height:46PX;border-radius:12PX;object-fit:cover;background:rgba(255,255,255,.08)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-req{position:relative;display:flex;align-items:center;gap:12PX;width:calc(100% + 16PX);margin:0 -8PX 4PX;padding:9PX 8PX 13PX;border:0;background:none;color:#fff;text-align:left}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-req::after{content:'';position:absolute;left:8PX;right:8PX;bottom:0;height:1PX;background:rgba(255,255,255,.12)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-req .nf-txt b,html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-ask .nf-txt b{font-size:16PX;line-height:21PX;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-req .nf-txt small,html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-ask .nf-txt small{font-size:14PX;line-height:18PX;margin-top:1PX;color:rgba(255,255,255,.6);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-req .nf-txt{padding:0}
+.nf-faces{position:relative;flex:none;width:46PX;height:46PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-faces.two .nf-ava{position:absolute;width:33PX;height:33PX;right:0;bottom:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-faces.two .nf-ava:last-child{right:auto;bottom:auto;left:0;top:0;outline:2PX solid #0c0c0e}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-faces.two .nf-ava i{font-size:14PX}
+.nf-num{flex:none;min-width:22PX;height:22PX;padding:0 7PX;border-radius:99PX;background:var(--hk-accent);color:#fff;font-style:normal;font-size:13PX;line-height:22PX;font-weight:600;text-align:center}
+.nf-go{flex:none;width:18PX;height:18PX;margin-left:-4PX;color:rgba(255,255,255,.45)}
+.nf-ask{padding:10PX 0 14PX;border-bottom:1PX solid rgba(255,255,255,.1)}
+.nf-ask:last-child{border-bottom:0}
+.nf-ask-who{display:flex;align-items:center;gap:12PX;width:100%;padding:0;border:0;background:none;color:#fff;text-align:left}
+.nf-ask small i{font-style:normal}
+.nf-ask-btns{display:flex;gap:10PX;margin-top:12PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-ask-btns .pill{flex:1 1 0;min-width:0;height:44PX;padding:0 10PX;font-size:15PX;font-weight:600;color:#fff}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-ask-btns .pill.ok{background:var(--hk-accent)!important}
+.nf-ask-btns .pill:disabled{opacity:.5}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .isl-in .nf-ava{width:2.875rem;height:2.875rem}
+@media (max-width:350PX){html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet[data-kind="notifs"] .sh-head>b{font-size:15PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet[data-kind="notifs"] .sh-head>.sh-clear:not([hidden]){padding:7PX 10PX;font-size:13PX}}
+/* Меню долгого нажатия стоит поверх строк: фон плотный, иначе буквы накладываются. */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-peek .nf-menu{background:#1c1c1e!important}
+
+/* Первый экран: сердце, приветствие и две плитки. Меню «…» непрозрачное, стоит поверх сердца. */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl{overflow-y:auto}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-top{position:relative;z-index:2;display:flex;align-items:center;gap:0.625rem;flex:none}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-logo{flex:0 1 8rem;min-width:0;width:8rem;height:auto;margin:0 auto 0 0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-top .au-lang{position:relative;inset:auto;flex:none;margin:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-more{flex:none;display:grid;place-items:center;width:2.5rem;height:2.5rem;padding:0;border:0;border-radius:50%;color:#fff}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-more svg{width:1.25rem;height:1.25rem}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-menu{position:absolute;right:0;top:calc(100% + 0.625rem);width:17.875rem;max-width:100%;overflow:hidden;border-radius:1.375rem;background:#161618;border:1PX solid rgba(255,255,255,.16)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-menu>*{display:flex;align-items:center;gap:0.75rem;width:100%;box-sizing:border-box;padding:0.875rem 1rem;border:0;border-radius:0;background:none;color:#fff;text-align:start;text-decoration:none}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-menu>*+*{border-top:1PX solid rgba(255,255,255,.1)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-menu svg{flex:none;width:1.625rem;height:1.625rem;color:var(--hk-accent)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-menu b{display:block;font-size:1rem;line-height:1.3125rem;font-weight:500}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-menu small{display:block;margin-top:0.125rem;font-size:0.8125rem;line-height:1.0625rem;color:rgba(255,255,255,.62)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-mid{flex:1 0 auto;display:grid;place-items:center;padding:1.25rem 0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-low{flex:none;width:100%;max-width:27.5rem;margin:0 auto}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-low h1{font-size:2rem;line-height:2.375rem}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-low .au-sub{margin:0.375rem 0 1.25rem}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.75rem}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-tile{display:grid;grid-template-rows:auto auto 1fr;justify-items:start;align-content:start;margin:0;padding:1.125rem 1rem;border-radius:1.625rem;text-align:start;color:#fff}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-tile i{display:grid;place-items:center;width:3rem;height:3rem;margin-bottom:1rem;border-radius:50%;background:rgba(var(--hk-accent-rgb),.16);color:var(--hk-accent)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-tile svg{width:1.625rem;height:1.625rem}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-tile b{max-width:100%;font-size:1.125rem;line-height:1.4375rem;font-weight:600;overflow-wrap:break-word}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-tile small{max-width:100%;margin-top:0.1875rem;font-size:0.8438rem;line-height:1.125rem;color:rgba(255,255,255,.62);overflow-wrap:break-word}
+@media (min-width:600px){
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-low :is(h1,.au-sub){text-align:center}
+}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-step[data-step=login] .au-back{position:absolute;inset:auto;left:1.25rem;top:calc(env(safe-area-inset-top) + 0.875rem);z-index:3;width:2.5rem;height:2.5rem;margin:0}
+
+/* Живое сердце: два слоя картинки (верх и низ) и вспышка вдоль синей линии. Двойной удар и пауза, 60 в минуту.
+   Меняются только transform и opacity; на скрытом экране и при «уменьшении движения» всё стоит. */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .hb{position:relative;width:min(16.875rem,32vh);aspect-ratio:720/627}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .hb>*{position:absolute;inset:0;width:100%;height:100%;transform-origin:50% 43.7%}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .hb-top{-webkit-mask-image:linear-gradient(#000 38%,transparent 47%);mask-image:linear-gradient(#000 38%,transparent 47%)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .hb-line{-webkit-mask:url(assets/icons/heart-line.webp) 0 0/100% 100% no-repeat;mask:url(assets/icons/heart-line.webp) 0 0/100% 100% no-repeat}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .hb-line i{position:absolute;inset:0;opacity:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .hb-line i::before{content:'';position:absolute;left:-9%;top:-10.3%;width:18%;height:20.7%;border-radius:50%;background:radial-gradient(closest-side,#fff,rgba(150,215,255,.85) 38%,rgba(90,180,255,0))}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .hb-line i:nth-child(2)::before{opacity:.6}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .hb-line i:nth-child(3)::before{opacity:.38}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .hb-line i:nth-child(4)::before{opacity:.2}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl.on :is(.hb-low,.hb-line){animation:hbLow 1s linear infinite}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl.on .hb-top{animation:hbTop 1s linear infinite}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl.on .hb-line i{animation:hbRun 1s linear infinite}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl.on .hb-line i:nth-child(2){animation-delay:.022s}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl.on .hb-line i:nth-child(3){animation-delay:.044s}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl.on .hb-line i:nth-child(4){animation-delay:.066s}
+@media (prefers-reduced-motion:reduce){
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl.on .hb :is(img,div,i){animation:none}
+}
+@keyframes hbTop{0%,100%{transform:none;animation-timing-function:ease-in}7%{transform:scale(.978,.965);animation-timing-function:cubic-bezier(.2,.7,.3,1)}15%{transform:scale(1.075,1.105);animation-timing-function:ease-in-out}28%{transform:scale(.996,.99);animation-timing-function:cubic-bezier(.3,.6,.4,1)}37%{transform:scale(1.03,1.045);animation-timing-function:ease-in-out}56%{transform:none}}
+@keyframes hbLow{0%,100%{transform:none;animation-timing-function:ease-in}9%{transform:scale(.982,.95) rotate(-.6deg);animation-timing-function:cubic-bezier(.2,.7,.3,1)}18%{transform:scale(1.06,1.05) rotate(1.100deg);animation-timing-function:ease-in-out}31%{transform:scale(.997,.988);animation-timing-function:cubic-bezier(.3,.6,.4,1)}40%{transform:scale(1.022,1.022) rotate(.4deg);animation-timing-function:ease-in-out}60%{transform:none}}
+@keyframes hbRun{0%{transform:translate(0,43.7%);opacity:0}3%{opacity:1}13%{transform:translate(34.5%,43.7%)}18%{transform:translate(41.8%,23.5%)}27%{transform:translate(51.5%,62%)}32%{transform:translate(60%,43.7%)}44%{transform:translate(92%,43.7%);opacity:1}47%,100%{transform:translate(100%,43.7%);opacity:0}}
+
+/* Пустые «Мои документы»: спокойный текст по центру без блока. Добавляет плюс вверху, строки загрузки в списке нет. */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(#attDocs,#cabDocs):has(>.docs-empty){background:none!important;border:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(#attDocs,#cabDocs):has(>.docs-empty)::before{display:none}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .docs-empty{display:flex;flex-direction:column;align-items:center;gap:0.375rem;padding:3.5rem 1.5rem;text-align:center}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .docs-empty b{font-size:1.0625rem;font-weight:600;color:#fff}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .docs-empty small{font-size:0.875rem;line-height:1.4;color:var(--dim);max-width:17.5rem}
+
+/* Коды двухфакторной защиты: подсказка в поле без разрядки, у текста над полем ровный отступ, пояснение под полем только вместе с ним. */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .tfa-code::placeholder{letter-spacing:0;font-size:17PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet .st-note+.st-form{margin-top:1rem}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #pwCode+.st-note{margin:0;text-align:start;padding:0 1rem}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #pwCode[hidden]+.st-note{display:none}
+/* Формы в листах: поле не шире листа (320), пустая строка ошибки не держит место. Строки без значка: линия от текста. */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet .st-form{grid-template-columns:minmax(0,1fr)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet .st-form input{width:100%;min-width:0;box-sizing:border-box}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet .st-form .st-err:empty{display:none}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet .st-form .st-btn[type=submit]{margin-top:0.5rem}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet .st-list>.st-row:not(:has(.set-ico))::after{left:18PX;right:18PX}

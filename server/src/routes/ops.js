@@ -1,6 +1,6 @@
 // Этап 2: аккаунты, роли админов, записи, тарифы услуг и акции, статистика, лицензии, экстренные действия.
 // Все права проверяются на сервере при каждом запросе (app.panel). Содержимого приёмов, чатов и файлов здесь нет.
-import { audit, tx, HttpError, ADMIN_PERMISSIONS, revokeUserSessions, validateReason, personSearch, maskEmail, PHONE_PATTERN } from '../lib.js';
+import { audit, tx, HttpError, ADMIN_PERMISSIONS, revokeUserSessions, validateReason, personSearch, maskEmail, PHONE_PATTERN, claimEmail } from '../lib.js';
 import { requireConfirm } from '../guards.js';
 import { hmac, encrypt, sealServer, openServer } from '../crypto.js';
 import { emailOf, mailAddress } from '../mail-notify.js';
@@ -12,7 +12,8 @@ import { notify } from '../notify.js';
 import { apptLog, lockAppt, placesOf } from '../clinic-book.js';
 import { createAppt, moveTime, offer, openFor, target, when } from '../booking.js';
 import { lockUserAppts, pauseAppts, resumeAppts } from '../appt-care.js';
-import { localDay, validDay, zoneOf } from '../zone.js';
+import { localDay, TODAY_SQL, TZ_SQL, validDay, zoneOf } from '../zone.js';
+import { byCur, platformCurrency } from '../currency.js';
 import { AUDIT_COLS, AUDIT_FROM, describeAudit } from '../audit-view.js';
 import { careName } from '../names.js';
 import { PANEL_PHOTO } from './app-avatar.js';
@@ -60,7 +61,7 @@ export default async function (app) {
       // Почта обязательна для всех. Телефона у аккаунтов нет; у медцентра phone — номер для связи на его странице.
       if (req.body.phone && req.body.role !== 'clinic') throw new HttpError(400, 'phone_clinic_only');
       const em = req.body.email.trim().toLowerCase();
-      if ((await q.query('SELECT 1 FROM users WHERE email_hash = $1', [hmac(cfg.hmacKey, 'email:' + em)])).rowCount) throw new HttpError(409, 'email_taken');
+      await claimEmail(q, hmac(cfg.hmacKey, 'email:' + em), req.body.role);
       const u = (await q.query('INSERT INTO users(role, display_name, email_hash, email_enc, city, email_mask, email_owner_enc) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id', [req.body.role, req.body.name, hmac(cfg.hmacKey, 'email:' + em), encrypt(em, cfg.encPublicKey, 'users.email'), (req.body.city || '').trim(), maskEmail(em), sealServer(em, cfg.hmacKey, 'users.email')])).rows[0];
       if (req.body.role !== 'patient') await q.query('INSERT INTO profiles(user_id, kind, specialty, public_phone) VALUES($1,$2,$3,$4)', [u.id, req.body.role, req.body.specialty || '', req.body.role === 'clinic' ? req.body.phone || '' : '']);
       await audit(q, { req, action: 'account.create', targetType: 'user', targetId: u.id, after: { role: req.body.role, name: req.body.name }, reason });
@@ -209,7 +210,7 @@ export default async function (app) {
       if (b.sex && b.sex !== u.sex) { await q.query('UPDATE users SET sex = $2 WHERE id = $1', [uid, b.sex]); changed.push('sex'); }
       if (b.email) {
         const em = b.email.trim().toLowerCase(), eh = hmac(cfg.hmacKey, 'email:' + em);
-        if ((await q.query('SELECT 1 FROM users WHERE email_hash = $1 AND id <> $2', [eh, uid])).rowCount) throw new HttpError(409, 'email_taken');
+        await claimEmail(q, eh, u.role, uid);
         // Письмо о смене почты: на прежний адрес (если он известен) и на новый.
         const was = await emailOf(q, cfg, uid);
         if (was !== em) { const lang = await userLang(q, uid), m = MAIL[lang].emailChanged(maskEmail(em)); setImmediate(() => { if (was) mailAddress(app, was, m, lang); mailAddress(app, em, m, lang); }); }
@@ -326,8 +327,8 @@ export default async function (app) {
       const tz = cur.branch_tz || await zoneOf(q, cur.clinic_id || cur.doctor_id), moved = path === 'reschedule';
       const time = when(cur.starts_at, tz) + (moved ? ` → ${when(after.startsAt, tz)}` : '');
       const n = moved ? { kind: 'appt_moved', title: 'Запись перенесена' } : { kind: 'appt_cancelled', title: 'HealKap отменил запись' };
-      if (cur.patient_id) await notify(q, app, cur.patient_id, { ...n, body: `${careName(cur.doctor, cur.doctor_role) || 'Врач'} · ${time}`, open: 'appointments' });
-      if (cur.doctor_id) await notify(q, app, cur.doctor_id, { ...n, body: `${cur.patient || 'Пациент'} · ${time}`, open: 'schedule' });
+      if (cur.patient_id) await notify(q, app, cur.patient_id, { ...n, body: `${careName(cur.doctor, cur.doctor_role) || 'Врач'} · ${time}`, open: 'appointments', actor: cur.doctor_id, who: careName(cur.doctor, cur.doctor_role) });
+      if (cur.doctor_id) await notify(q, app, cur.doctor_id, { ...n, body: `${cur.patient || 'Пациент'} · ${time}`, open: 'schedule', actor: cur.patient_id, who: cur.patient });
       if (cur.clinic_id) {
         await apptLog(q, cfg, req.params.id, { who: 'HealKap', action: 'status', before: { status: cur.status }, after, reason });
         await notify(q, app, cur.clinic_id, { kind: 'appt_cancelled', title: 'HealKap отменил запись', body: `№ ${cur.number} · ${time}`, open: 'board' });
@@ -401,28 +402,34 @@ export default async function (app) {
   });
 
   // ============ Статистика (сводная, без личных данных) ============
+  // Цена приёма: у записи через медцентр своя (со скидкой, в его валюте). Если медцентр цену не указал или медцентра нет,
+  // берём price_minor: это цена из панели, она в рублях.
+  const OWN = 'a.clinic_id IS NOT NULL AND (a.clinic_price > 0 OR a.price_minor = 0)';
+  const PAID = `CASE WHEN ${OWN} THEN a.clinic_price - a.clinic_discount ELSE a.price_minor END AS amount, CASE WHEN ${OWN} THEN c.currency ELSE 'RUB' END AS currency`;
   const PERIODS = { week: "interval '7 days'", month: "interval '30 days'", year: "interval '365 days'" };
   app.get('/stats', { preHandler: perm('stats'), schema: { querystring: { type: 'object', properties: { period: { enum: ['week', 'month', 'year', 'all'] } } } } }, async (req) => {
     const iv = PERIODS[req.query.period || 'month'] || null; // значения только из белого списка выше
     const w = `a.status IN ('confirmed','arrived','started','done') ${iv ? `AND a.starts_at >= now() - ${iv}` : ''}`;
-    const tot = (await db.query(`SELECT count(*)::int n, coalesce(sum(price_minor) FILTER (WHERE status = 'done'),0)::bigint revenue,
-        count(*) FILTER (WHERE kind='online')::int online, count(*) FILTER (WHERE kind='offline')::int offline,
-        coalesce(avg(price_minor) FILTER (WHERE status = 'done'),0)::bigint avg_check FROM appointments a WHERE ${w}`)).rows[0];
+    const tot = (await db.query(`SELECT count(*)::int n, count(*) FILTER (WHERE kind='online')::int online, count(*) FILTER (WHERE kind='offline')::int offline FROM appointments a WHERE ${w}`)).rows[0];
+    // Выручка и средний чек отдельно по каждой валюте: разные валюты не складываются. Приёмы без цены в средний чек не входят.
+    const currency = await platformCurrency(db);
+    const money = (await db.query(`SELECT currency, sum(amount)::float8 AS "revenueMinor", round(avg(amount))::float8 AS "avgMinor", count(*)::int AS n
+        FROM (SELECT ${PAID} FROM appointments a LEFT JOIN clinics c ON c.user_id = a.clinic_id WHERE ${w} AND a.status = 'done') x WHERE amount > 0 GROUP BY 1`)).rows.sort(byCur(currency));
     const users = (await db.query(`SELECT role, count(*)::int n FROM users WHERE status = 'active' AND role IN ('patient','doctor','clinic') GROUP BY role`)).rows;
     const popular = (await db.query(`SELECT coalesce(nullif(p.specialty,''),'Без специальности') name, count(*)::int n FROM appointments a JOIN profiles p ON p.user_id = a.doctor_id WHERE ${w} GROUP BY 1 ORDER BY n DESC LIMIT 5`)).rows;
-    const series = (await db.query(`SELECT to_char(date_trunc('day', starts_at), 'YYYY-MM-DD') AS day, count(*)::int n FROM appointments a WHERE a.status IN ('confirmed','arrived','started','done') AND starts_at >= now() - interval '30 days' GROUP BY 1 ORDER BY 1`)).rows;
-    return { revenueMinor: Number(tot.revenue), consultations: tot.n, online: tot.online, offline: tot.offline, avgCheckMinor: Number(tot.avg_check), users: Object.fromEntries(users.map((u) => [u.role, u.n])), popular, series };
+    const series = (await db.query(`SELECT to_char(starts_at AT TIME ZONE ${TZ_SQL}, 'YYYY-MM-DD') AS day, count(*)::int n FROM appointments a WHERE a.status IN ('confirmed','arrived','started','done') AND starts_at >= now() - interval '30 days' GROUP BY 1 ORDER BY 1`)).rows;
+    return { money, currency, consultations: tot.n, online: tot.online, offline: tot.offline, users: Object.fromEntries(users.map((u) => [u.role, u.n])), popular, series };
   });
   app.get('/stats/report', { preHandler: perm('stats') }, async (req, reply) => {
-    const rows = (await db.query(`SELECT to_char(a.starts_at,'YYYY-MM-DD HH24:MI') starts, a.kind, a.status, a.price_minor, coalesce(p.specialty,'') specialty FROM appointments a JOIN profiles p ON p.user_id = a.doctor_id ORDER BY a.starts_at DESC LIMIT 5000`)).rows;
+    const rows = (await db.query(`SELECT to_char(a.starts_at AT TIME ZONE ${TZ_SQL},'YYYY-MM-DD HH24:MI') starts, a.kind, a.status, ${PAID}, coalesce(p.specialty,'') specialty FROM appointments a JOIN profiles p ON p.user_id = a.doctor_id LEFT JOIN clinics c ON c.user_id = a.clinic_id ORDER BY a.starts_at DESC LIMIT 5000`)).rows;
     await audit(db, { req, action: 'stats.report', reason: 'export' });
     reply.header('content-type', 'text/csv; charset=utf-8').header('content-disposition', 'attachment; filename="healkap-report.csv"');
-    return ['Дата;Тип;Статус;Цена (мин. ед.);Специальность', ...rows.map((r) => [r.starts, r.kind, r.status, r.price_minor, csvSafe(r.specialty)].join(';'))].join('\n');
+    return ['Дата;Тип;Статус;Цена (в сотых);Валюта;Специальность', ...rows.map((r) => [r.starts, r.kind, r.status, r.amount, r.currency, csvSafe(r.specialty)].join(';'))].join('\n');
   });
 
   // ============ Лицензии и юридические данные (без файлов: только реквизиты) ============
   const licSel = `SELECT id, holder_id, holder_name, doc_type, number, valid_until, review_note, created_at,
-      CASE WHEN status = 'valid' AND valid_until < current_date THEN 'expired' ELSE status END AS status FROM license_docs`;
+      CASE WHEN status = 'valid' AND valid_until < ${TODAY_SQL} THEN 'expired' ELSE status END AS status FROM license_docs`;
   app.get('/licenses', { preHandler: perm('licenses'), schema: { querystring: { type: 'object', properties: { status: { enum: ['valid', 'expired', 'pending', 'rejected'] }, q: str(80) } } } }, async (req) => {
     const ps = personSearch(cfg.hmacKey, req.query.q, 'u', 3), like2 = req.query.q ? like(req.query.q) : null;
     return (await db.query(`SELECT * FROM (${licSel}) l WHERE ($1::text IS NULL OR status = $1)

@@ -28,7 +28,7 @@ export default async function (app) {
   const BRANCHES = `SELECT b.id, b.number::int AS number, b.main, b.name, coalesce(b.timezone, c.timezone) AS tz,
       CASE WHEN b.main THEN coalesce(p.address, '') ELSE b.address END AS address, CASE WHEN b.main THEN coalesce(p.public_phone, '') ELSE b.phone END AS phone, b.email,
       coalesce((SELECT json_agg(json_build_object('id', r.id, 'name', r.name) ORDER BY r.name) FROM clinic_rooms r WHERE r.branch_id = b.id AND r.archived_at IS NULL), '[]') AS rooms,
-      (SELECT count(DISTINCT s.doctor_id)::int FROM clinic_shifts s WHERE s.branch_id = b.id AND s.day >= current_date) AS doctors
+      (SELECT count(DISTINCT s.doctor_id)::int FROM clinic_shifts s WHERE s.branch_id = b.id AND s.day >= (now() AT TIME ZONE coalesce(b.timezone, c.timezone))::date) AS doctors
     FROM clinic_branches b JOIN clinics c ON c.user_id = b.clinic_id LEFT JOIN profiles p ON p.user_id = b.clinic_id
     WHERE b.clinic_id = $1 AND b.archived_at IS NULL`;
   const branch = async (q, req, id) => {
@@ -93,7 +93,7 @@ export default async function (app) {
   app.post('/rooms/:id/archive', staff({ schema: byId }), (req) => tx(db, async (q) => {
     await lock(q, cid(req));
     const r = await room(q, req, req.params.id);
-    if ((await q.query('SELECT 1 FROM clinic_shifts WHERE room_id = $1 AND day >= current_date LIMIT 1', [r.id])).rowCount
+    if ((await q.query('SELECT 1 FROM clinic_shifts WHERE room_id = $1 AND day >= $2::date LIMIT 1', [r.id, localDay(new Date(), (await branch(q, req, r.branch_id)).tz)])).rowCount
       || (await q.query(`SELECT 1 FROM appointments WHERE room_id = $1 AND status IN ${ACTIVE_SQL} AND starts_at > now() LIMIT 1`, [r.id])).rowCount) throw new HttpError(409, 'room_in_use');
     await q.query('UPDATE clinic_rooms SET archived_at = now() WHERE id = $1', [r.id]);
     await clinicAudit(q, { req, action: 'room.archive', target: r.name });

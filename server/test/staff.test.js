@@ -1,6 +1,7 @@
 // Главный админ, названия, зарплаты и штрафы, общий чат команды.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { addDays, localDay } from '../src/zone.js';
 import { setup, Client, Authenticator, cli, tokenFrom } from './helpers.js';
 
 let app, db;
@@ -73,7 +74,9 @@ test('зарплаты и бухгалтерия: оклад, начислени
   assert.equal((await H.put(`/api/panel/staff/${ID.Head}/salary`, { salaryMinor: 99900000, reason: 'Себе' })).status, 403, 'себе — нет');
   assert.equal((await S.owner.put(`/api/panel/staff/${ID.Head}/salary`, { salaryMinor: 9000000, reason: 'Оклад главного' })).status, 200);
   assert.equal((await S.Mod.put(`/api/panel/staff/${ID.Mod}/salary`, { salaryMinor: 1, reason: 'Себе' })).status, 403);
-  const month = new Date().toISOString().slice(0, 7);
+  const month = localDay().slice(0, 7), next = addDays(month + '-28', 7).slice(0, 7);
+  for (const m of [next, '2030-05']) assert.equal((await S.owner.post('/api/panel/staff/payroll', { month: m, reason: 'Зарплата' })).json.error, 'future_month', m);
+  assert.equal((await H.get('/api/panel/staff/pay')).json.thisMonth, month);
   const pr = (await H.post('/api/panel/staff/payroll', { month, reason: 'Зарплата' })).json;
   assert.equal(pr.people, 1, 'главный начисляет только подчинённым'); assert.deepEqual(pr.total, [{ currency: 'USD', amount: 5000000 }]);
   assert.equal((await H.post('/api/panel/staff/payroll', { month, reason: 'Ещё раз' })).json.people, 0, 'повторно не начисляется');
