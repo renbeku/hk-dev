@@ -442,8 +442,10 @@ export default async function (app) {
   app.get('/audit', staff({ schema: { querystring: obj({ before: { type: 'integer', minimum: 1 }, member: uuid }) } }), async (req) => {
     const me = req.auth.member, team = me.wide ? [] : (await db.query(`${MEMBERS} WHERE m.clinic_id = $1`, [mid(req)])).rows.filter((m) => over(me, m)).map((m) => m.id);
     return (await db.query(
-    `SELECT id, ts, member_name AS name, role, device_name AS device, ip, action, target, before, after, result FROM clinic_audit
-      WHERE clinic_id = $1 AND ($2::bigint IS NULL OR id < $2) AND ($3::uuid IS NULL OR member_id = $3) AND (member_id = $5 OR (($4::uuid[] IS NULL OR doctor_id = ANY($4)) AND ($6::uuid[] IS NULL OR branch_id = ANY($6) OR (branch_id IS NULL AND member_id = ANY($7))))) ORDER BY id DESC LIMIT 50`,
+    `SELECT id, ts, member_name AS name, role, device_name AS device, ip, action, target, before, after - 'branches' AS after, result,
+        (SELECT array_agg(b.name ORDER BY b.main DESC, b.number) FROM clinic_branches b WHERE b.clinic_id = $1 AND a.action LIKE 'absence.%' AND (b.id = a.branch_id OR a.after->'branches' ? b.id::text) AND ($6::uuid[] IS NULL OR b.id = ANY($6))) AS branches
+      FROM clinic_audit a
+      WHERE clinic_id = $1 AND ($2::bigint IS NULL OR id < $2) AND ($3::uuid IS NULL OR member_id = $3) AND (member_id = $5 OR (($4::uuid[] IS NULL OR doctor_id = ANY($4)) AND ($6::uuid[] IS NULL OR branch_id = ANY($6) OR (branch_id IS NULL AND (member_id = ANY($7) OR after->'branches' ?| $6::text[]))))) ORDER BY id DESC LIMIT 50`,
       [mid(req), req.query.before ?? null, req.query.member ?? null, doctorScope(req), me.id, branchScope(req), team])).rows;
   });
 
