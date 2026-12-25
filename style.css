@@ -350,7 +350,6 @@ img{display:block}
 .att-row:hover{background:rgba(255,255,255,.05)}
 .att-row b{display:block;font-size:0.9498rem;font-weight:500}
 .att-row small{display:block;font-size:0.7739rem;color:var(--muted);margin-top:0.1407rem}
-.att-row.upload{border:1px dashed rgba(255,170,100,.4);margin-bottom:0.5628rem}
 .ar-ico{width:2.9548rem;height:2.9548rem;border-radius:50%;display:grid;place-items:center;background:var(--c);flex-shrink:0}
 .ar-ico.file{background:rgba(var(--hk-accent-rgb),.18);color:var(--hk-accent);border-radius:0.8442rem}
 .ar-ico svg{width:1.4071rem;height:1.4071rem}

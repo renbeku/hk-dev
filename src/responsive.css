@@ -243,7 +243,6 @@ html.kbopen,body{overscroll-behavior:none}
 :is(#attDocs,#recentFiles,#geoPlaces,#cabDocs,#favList,.st-list,.fav-list)>*::before{display:none!important}
 :is(#attDocs,#recentFiles,#geoPlaces,#cabDocs,#favList,.st-list,.fav-list)>*+*::after{
   content:'';display:block;position:absolute;top:0;left:72PX;right:18PX;height:1PX;width:auto;background:rgba(255,255,255,.1)}
-#attDocs>.upload+*::after{left:72PX}
 #attDocs>*,#recentFiles>*,#geoPlaces>*{padding-left:14PX;padding-top:10PX;padding-bottom:10PX}
 #attDocs>.doc-item{padding-right:52PX!important}
 #attDocs>.doc-item .sel-dot{right:16PX}
@@ -2596,3 +2595,10 @@ html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#
 @keyframes hbTop{0%,100%{transform:none;animation-timing-function:ease-in}7%{transform:scale(.978,.965);animation-timing-function:cubic-bezier(.2,.7,.3,1)}15%{transform:scale(1.075,1.105);animation-timing-function:ease-in-out}28%{transform:scale(.996,.99);animation-timing-function:cubic-bezier(.3,.6,.4,1)}37%{transform:scale(1.03,1.045);animation-timing-function:ease-in-out}56%{transform:none}}
 @keyframes hbLow{0%,100%{transform:none;animation-timing-function:ease-in}9%{transform:scale(.982,.95) rotate(-.6deg);animation-timing-function:cubic-bezier(.2,.7,.3,1)}18%{transform:scale(1.06,1.05) rotate(1.100deg);animation-timing-function:ease-in-out}31%{transform:scale(.997,.988);animation-timing-function:cubic-bezier(.3,.6,.4,1)}40%{transform:scale(1.022,1.022) rotate(.4deg);animation-timing-function:ease-in-out}60%{transform:none}}
 @keyframes hbRun{0%{transform:translate(0,43.7%);opacity:0}3%{opacity:1}13%{transform:translate(34.5%,43.7%)}18%{transform:translate(41.8%,23.5%)}27%{transform:translate(51.5%,62%)}32%{transform:translate(60%,43.7%)}44%{transform:translate(92%,43.7%);opacity:1}47%,100%{transform:translate(100%,43.7%);opacity:0}}
+
+/* Пустые «Мои документы»: спокойный текст по центру без блока. Добавляет плюс вверху, строки загрузки в списке нет. */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(#attDocs,#cabDocs):has(>.docs-empty){background:none!important;border:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(#attDocs,#cabDocs):has(>.docs-empty)::before{display:none}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .docs-empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:56px 24px;text-align:center}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .docs-empty b{font-size:17px;font-weight:600;color:#fff}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .docs-empty small{font-size:14px;line-height:1.4;color:var(--dim);max-width:280px}

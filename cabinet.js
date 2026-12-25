@@ -245,6 +245,9 @@
 
   /* ---------- документы ---------- */
   let docF = 'all';
+  // Пустые «Мои документы» здесь и под скрепкой в чате: добавляет только плюс вверху, поэтому вместо строки загрузки текст.
+  const NO_DOCS = { all: 'Документов пока нет', xray: 'Рентгеновских снимков пока нет', photo: 'Фото пока нет', file: 'Файлов пока нет' };
+  window.docsEmpty = k => `<div class="docs-empty"><b>${NO_DOCS[k] || NO_DOCS.all}</b><small>Нажмите плюс, чтобы добавить снимок, фото или файл</small></div>`;
   function renderDocs() {
     const f = [['all', 'Все'], ['xray', 'Рентген'], ['photo', 'Фото'], ['file', 'Файлы']];
     $('cabDocChips').innerHTML = f.map(([k, l]) => `<button class="chip glass${docF === k ? ' on' : ''}" data-cdocf="${k}">${l}<small>${k === 'all' ? MYDOCS.length : MYDOCS.filter(d => d.kind === k).length}</small></button>`).join('');
@@ -256,7 +259,7 @@
         <span class="row-text"><b>${safe(d.name)}</b><small><em class="k-${d.kind}">${kindLabel[d.kind]}</em>${d.date} · ${fmtSize(d.size)}</small></span>
         ${icon('chev', 'row-chev')}
       </button>`).join('')
-      : `<div class="empty glass"><b>В этой категории пусто</b><small>Добавьте снимок, фото или файл кнопкой «+»</small></div>`;
+      : window.docsEmpty(docF);
   }
   const view = $('docView');
   function openViewer({ src, html, cap, priv = true }) {
