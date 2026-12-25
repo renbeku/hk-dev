@@ -16,6 +16,8 @@ export function passkeyRoutes(app, { csrf, statusGate, useCode, countFail, verif
   const { db, cfg } = app;
   const limit = { rateLimit: { max: cfg.loginRateMax, timeWindow: '1 minute' } };
   const person = [app.appAuth(), async (req) => { if (!['patient', 'doctor'].includes(req.auth.user.role)) throw new HttpError(403, 'forbidden'); }];
+  // Подтвердить себя может и медцентр с общим входом: от этого зависит новый ключ переписки. Сотрудники подтверждают себя в кабинете.
+  const self = [app.appAuth(), async (req) => { if (req.auth.member || !['patient', 'doctor', 'clinic'].includes(req.auth.user.role)) throw new HttpError(403, 'forbidden'); }];
   const ua = (req) => deviceOf(String(req.headers['user-agent'] || '')) || 'HealKap';
 
   const saveChallenge = async (purpose, challenge, req) => (await db.query(`INSERT INTO webauthn_challenges(user_id, purpose, challenge, session_id, expires_at) VALUES($1,$2,$3,$4, now() + interval '5 minutes') RETURNING id`,
@@ -60,16 +62,16 @@ export function passkeyRoutes(app, { csrf, statusGate, useCode, countFail, verif
   });
 
   // ---- Подтверждение личности внутри приложения ----
-  app.get('/app/me/confirm', { preHandler: person }, async (req) => ({ fresh: await isFresh(app, req), ways: await waysOf(app, req.auth.user.id) }));
-  app.post('/app/me/confirm/options', { preHandler: person, config: limit }, async (req) => {
+  app.get('/app/me/confirm', { preHandler: self }, async (req) => ({ fresh: await isFresh(app, req), ways: await waysOf(app, req.auth.user.id) }));
+  app.post('/app/me/confirm/options', { preHandler: self, config: limit }, async (req) => {
     const keys = await keysOf(db, req.auth.user.id);
     if (!keys.length) throw new HttpError(409, 'no_passkey');
     const options = await generateAuthenticationOptions({ rpID: cfg.rpId, userVerification: 'required', allowCredentials: keys.map((c) => ({ id: c.credential_id, transports: c.transports })) });
     return { options, challengeId: await saveChallenge('app-confirm', options.challenge, req) };
   });
-  app.post('/app/me/confirm/code', { preHandler: person, config: limit }, async (req) => codes.confirmCode(req));
+  app.post('/app/me/confirm/code', { preHandler: self, config: limit }, async (req) => codes.confirmCode(req));
   // Ключом; паролем; кодом из письма. При включённой 2FA паролю и письму нужен ещё код из приложения аутентификатора (totp).
-  app.post('/app/me/confirm', { preHandler: person, config: limit, schema: { body: { type: 'object', additionalProperties: false, properties: {
+  app.post('/app/me/confirm', { preHandler: self, config: limit, schema: { body: { type: 'object', additionalProperties: false, properties: {
     ...assertion, password: { type: 'string', maxLength: 128 }, ticket: { type: 'string', maxLength: 100 }, code: { type: 'string', maxLength: 12 }, totp: { type: 'string', maxLength: 20 } } } } }, async (req) => {
     const b = req.body, me = req.auth.user.id;
     const fail = async (reason, error = reason) => { await audit(db, { req, action: 'app.confirm', targetType: 'user', targetId: me, reason, result: 'failed' }); throw new HttpError(401, error); };
@@ -86,7 +88,12 @@ export function passkeyRoutes(app, { csrf, statusGate, useCode, countFail, verif
         if (!u.pw_hash) throw new HttpError(409, 'no_password');
         if (!(await verifyPassword(b.password, u.pw_hash))) { await countFail(me); return fail('bad_password'); }
         method = 'password';
-      } else if (b.ticket && b.code) { mail = await codes.check(req, b.ticket, b.code, 'confirm', me); method = 'mail_code'; } else throw new HttpError(400, 'bad_request');
+      } else if (b.ticket && b.code) { mail = await codes.check(req, b.ticket, b.code, 'confirm', me); method = 'mail_code'; } else {
+        // Нет ни ключа, ни пароля, ни почты: подтверждением служит только что выполненный вход.
+        const w = await waysOf(app, me); if (w.passkey || w.password || w.mail) throw new HttpError(400, 'bad_request');
+        if (!(await db.query('SELECT 1 FROM sessions WHERE id = $1 AND created_at > now() - make_interval(mins => $2)', [req.auth.session.id, FRESH_MIN])).rowCount) return fail('relogin_required');
+        method = 'login';
+      }
       if (u.twofa && !(await tx(db, (q) => useCode(q, me, b.totp)))) { await countFail(me); return fail('bad_2fa_code'); }
       if (mail) await codes.use(mail);   // письмо гасим последним: ошибка в коде 2FA не заставит ждать новое
       await db.query('UPDATE users SET login_failures = 0, step_failures = 0, login_locked_until = NULL WHERE id = $1', [me]);
