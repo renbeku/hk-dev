@@ -1,6 +1,6 @@
 {
-  "name": "HealKap — панель",
-  "short_name": "HealKap",
+  "name": "Admin",
+  "short_name": "Admin",
   "start_url": "/admin/",
   "scope": "/admin/",
   "display": "standalone",
