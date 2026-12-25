@@ -18,6 +18,7 @@ import { langOf } from '../lang.js';
 import { MAIL } from '../mail-texts.js';
 import { SAVED_BODY, savedApply } from '../market-saved.js';
 import { endOnLogout } from './chat-calls.js';
+import { codeRoutes, takeSignup } from './login-code.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 
@@ -62,7 +63,7 @@ export default async function (app) {
   app.get('/public/config', async () => {
     const s = Object.fromEntries((await db.query('SELECT key, value FROM platform_settings')).rows.map((r) => [r.key, r.value]));
     const ann = (await db.query('SELECT id, title, body, created_at FROM announcements WHERE active ORDER BY created_at DESC LIMIT 5')).rows;
-    return { passwordReset: mailEnabled(cfg), maintenance: { enabled: !!s.maintenance?.enabled, message: s.maintenance?.message || '' }, platform: s.platform ?? { enabled: true, message: '' }, disabledFeatures: s.disabled_features, authMethods: s.auth_methods ?? { phoneRegistration: true }, theme: s.theme, scrim: s.scrim?.pct ?? null, blur: Number(s.blur?.px) || 0, dim: s.dim?.pct ?? 58, glint: s.glint?.pct ?? 100, announcements: ann };
+    return { passwordReset: mailEnabled(cfg), emailCode: mailEnabled(cfg), maintenance: { enabled: !!s.maintenance?.enabled, message: s.maintenance?.message || '' }, platform: s.platform ?? { enabled: true, message: '' }, disabledFeatures: s.disabled_features, authMethods: s.auth_methods ?? { phoneRegistration: true }, theme: s.theme, scrim: s.scrim?.pct ?? null, blur: Number(s.blur?.px) || 0, dim: s.dim?.pct ?? 58, glint: s.glint?.pct ?? 100, announcements: ann };
   });
 
   // Фоновое изображение платформы (то, что загружено в панели). Адрес содержит случайный id, поэтому кэш безопасен.
@@ -195,7 +196,7 @@ export default async function (app) {
       birth: { type: 'string', format: 'date' }, sex: { enum: ['Женский', 'Мужской'] }, city: { ...plain(80), minLength: 1 },   // как в форме смены данных: без символов разметки
       // Почта обязательна для всех ролей. Телефона у пациентов и врачей нет: всё общение внутри платформы.
       email: { type: 'string', format: 'email', maxLength: 120 }, phone: { anyOf: [phoneSchema, { type: 'string', maxLength: 0 }] },
-      specialty: plain(80), experience: { type: 'integer', minimum: 0, maximum: 70 }, license: plain(80), about: text(1000), ...captchaFields } } },
+      specialty: plain(80), experience: { type: 'integer', minimum: 0, maximum: 70 }, license: plain(80), about: text(1000), signup: { type: 'string', maxLength: 100 }, ...captchaFields } } },
   }, async (req, reply) => {
     const b = { ...req.body, login: req.body.login.toLowerCase() }, role = b.role || 'patient', pro = role === 'doctor';
     // Медцентр создаёт HealKap в панели, раздел «Медцентры»: владелец получает одноразовый ключ (routes/panel-clinics.js).
@@ -214,7 +215,7 @@ export default async function (app) {
       const bd = new Date(b.birth + 'T00:00:00Z'), lim = new Date(); lim.setUTCFullYear(lim.getUTCFullYear() - 18);
       if (isNaN(bd) || bd > lim || bd.getUTCFullYear() < 1900) throw new HttpError(400, 'bad_birth_doctor');
     }
-    await checkCaptcha(b);
+    if (!b.signup) await checkCaptcha(b);   // почта подтверждена кодом: человек уже прошёл проверку
     const em = b.email.trim().toLowerCase(), eh = hmac(cfg.hmacKey, 'email:' + em);
     const pwHash = await hashPassword(b.password);
     const u = await tx(db, async (q) => {
@@ -222,6 +223,7 @@ export default async function (app) {
       if (RESERVED.has(b.login)) throw new HttpError(400, 'login_reserved');
       if (await loginBusy(q, b.login)) throw new HttpError(409, 'login_taken');
       if ((await q.query('SELECT 1 FROM users WHERE email_hash = $1', [eh])).rows[0]) throw new HttpError(409, 'email_taken');
+      if (b.signup) await takeSignup(q, b.signup, eh, role);
       const name = [b.last, b.first, b.mid].filter(Boolean).join(' ');
       const r = (await q.query(
         `INSERT INTO users(role, status, display_name, login, pw_hash, birth, sex, city, email_hash, email_enc, email_mask, email_owner_enc)
@@ -281,6 +283,8 @@ export default async function (app) {
     reply.setCookie(APP_COOKIE, s.token, appCookie());
     return { ok: true, me: meOf(u) };
   });
+
+  codeRoutes(app, { csrf, captchaFields, checkCaptcha, statusGate, secondStep, appCookie, meOf, ME_COLS });
 
   // ---- Двухфакторная защита (приложение-аутентификатор) ----
   // Второй шаг входа: одноразовый билет на 5 минут и 5 попыток. Неверный код считается неудачей входа (та же блокировка, что и для пароля).
