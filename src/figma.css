@@ -31,7 +31,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 
 /* --- common --- */
 .scroll{padding:0 14px calc(env(safe-area-inset-bottom) + 112px)}
-.topbar{padding:calc(env(safe-area-inset-top) + 16px) 0 0;margin-bottom:16px}
+.topbar{padding:calc(var(--st) + 16px) 0 0;margin-bottom:16px}
 @media (min-width:600px){.topbar{padding-top:51px}}
 .logo{font-size:25px;line-height:30px;font-weight:700;letter-spacing:-.2px}
 .badge{flex-shrink:0}
@@ -333,7 +333,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 .dv.open{opacity:1;visibility:visible;transition:opacity .25s}
 .dv img{max-width:100%;max-height:100%;min-height:0;border-radius:18px;object-fit:contain}
 .dv p{font-size:13px;line-height:18px;font-weight:510;color:rgba(255,255,255,.7);text-align:center}
-.dv .att-x{position:absolute;right:20px;top:calc(env(safe-area-inset-top) + 16px)}
+.dv .att-x{position:absolute;right:20px;top:calc(var(--st) + 16px)}
 .bk .chip.on{background:linear-gradient(180deg,rgba(255,255,255,.34),rgba(255,255,255,.18));box-shadow:inset 0 0 0 1px rgba(255,255,255,.6),0 4px 14px rgba(0,0,0,.2);color:#fff}
 
 /* --- рейтинг: жёлтый со звездой --- */

@@ -1,17 +1,10 @@
 // Посты медцентра в общей ленте HealKap. Каждый пост сначала проверяет модератор; право публикации даёт подписка.
-import { $, confirmDialog, dialog, draw, empty, errText, fileUrl, get, html, icon, loading, post, putJson, run, tag, toast, viewer, when } from '../core.mjs';
+import { $, confirmDialog, crop, dialog, draw, empty, errText, fileUrl, get, html, icon, loading, post, putJson, run, tag, toast, viewer, when } from '../core.mjs';
 import { tr } from '../i18n.mjs';
 
 const ST = { pending: [tr('На проверке'), 'blue'], published: [tr('В ленте'), 'green'], rejected: [tr('Отклонён'), 'red'], blocked: [tr('Снят HealKap'), 'red'] };
 const WHY = { not_in_plan: tr('Посты в ленте не входят в подписку медцентра. Подписку выбирает владелец в «Настройках».'), account_inactive: tr('Медцентр не активен, поэтому публиковать посты нельзя.') };
 
-/** Фото уменьшаем до 1600 точек: сервер принимает файлы до 2 МБ. */
-async function shrink(file) {
-  const img = await createImageBitmap(file).catch(() => null); if (!img) return null;
-  const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = Object.assign(document.createElement('canvas'), { width: Math.round(img.width * k), height: Math.round(img.height * k) }), g = c.getContext('2d');
-  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
-  return new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.86));
-}
 const own = (id) => fileUrl('/api/app/posts/photo/' + id);
 
 export default async function (el, { alive }) {
@@ -42,9 +35,12 @@ export default async function (el, { alive }) {
       } });
     const shots = $('[data-shots]', dl);
     shots.onchange = async (e) => {
-      const files = [...e.target.files].slice(0, d.maxPhotos - ids.length); busy = true; draw(shots, box());
+      const files = await crop([...e.target.files].slice(0, d.maxPhotos - ids.length), { ratios: [0.8, 1, 0], size: 1600 });
+      if (e.target.isConnected) e.target.value = '';
+      if (!files.length || !shots.isConnected) return;
+      busy = true; draw(shots, box());
       for (const f of files) {
-        try { const pic = await shrink(f); if (!pic) { toast(tr('Это не похоже на фото. Подойдёт JPG, PNG или WebP')); continue; } ids.push((await post('/app/posts/photos', pic)).id); } catch (x) { toast(errText(x)); }
+        try { ids.push((await post('/app/posts/photos', f)).id); } catch (x) { toast(errText(x)); }
         if (shots.isConnected) draw(shots, box());
       }
       busy = false; if (shots.isConnected) draw(shots, box());

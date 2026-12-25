@@ -29,6 +29,8 @@
     "extraResources": [
       { "from": "../clinic", "to": "site/clinic" },
       { "from": "../e2ee.js", "to": "site/e2ee.js" },
+      { "from": "../crop.js", "to": "site/crop.js" },
+      { "from": "../crop.css", "to": "site/crop.css" },
       { "from": "../assets/badges/free.png", "to": "site/assets/badges/free.png" },
       { "from": "../assets/badges/standard.png", "to": "site/assets/badges/standard.png" },
       { "from": "../assets/badges/pro.png", "to": "site/assets/badges/pro.png" },

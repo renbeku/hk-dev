@@ -775,7 +775,7 @@
         : `<span class="ava brand"><img src="${HK_AVA}" alt="HealKap"></span><span class="who"><b>HealKap ${badgeOf(null)}</b><small class="blue">Официальный аккаунт</small></span>`;
       const d = new Date(p.created_at);
       return `<article class="post glass hk-post" data-hk-post="${p.id}">
-        ${media.length ? `<div class="media"><div class="slides">${media.map(slide).join('')}</div><div class="media-head" ${go}>${head}</div></div>
+        ${media.length ? `<div class="media" style="aspect-ratio:${hkFrame(media)}"><div class="slides">${media.map(slide).join('')}</div><div class="media-head" ${go}>${head}</div></div>
         <div class="dots">${media.length > 1 ? media.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('') : ''}</div>`
         : `<div class="media hk-text"><div class="hk-text-body" data-no-i18n>${esc(p.body || '')}</div><div class="media-head" ${go}>${head}</div></div><div class="dots"></div>`}
         <div class="post-bar">
@@ -812,10 +812,16 @@
       reelScan(box); hkTail(box);
     } catch { } finally { hkFeedBusy = false; }
   }
+  const feedAgain = () => { const e = $('feedEmpty'); if (!e || !e.querySelector('[data-feed-again]')) return; e.className = 'feed-more'; e.innerHTML = '<i></i><i></i><i></i>'; loadHKFeed(); };
+  document.addEventListener('click', e => { if (e.target.closest('[data-feed-again]')) feedAgain(); });
+  window.addEventListener('online', feedAgain);
   async function loadHKFeed() {
     const feed = $('feed'); if (!feed) return;
-    let r; try { r = await hkApi('GET', '/app/hk/feed'); } catch { return; }
-    if (!r.ok) return;
+    let r; try { r = await hkApi('GET', '/app/hk/feed'); } catch {}
+    if (!r || !r.ok) {   // ленты ещё нет: вместо загрузки говорим, что связи нет; уже показанную ленту не трогаем
+      const e = $('feedEmpty'); if (e) { e.className = 'empty glass'; e.innerHTML = '<b>Нет связи с сервером</b><button class="st-btn st-blue" type="button" data-feed-again>Повторить</button>'; }
+      return;
+    }
     const posts = await r.json().catch(() => []);
     hkFeedEnd = posts.length < 20; hkFeedLast = posts.length ? posts[posts.length - 1].created_at : null;
     let box = $('hkFeed');

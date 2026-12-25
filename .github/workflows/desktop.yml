@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths: ['desktop/**', 'clinic/**', 'e2ee.js', '.github/workflows/desktop.yml']
+    paths: ['desktop/**', 'clinic/**', 'e2ee.js', 'crop.js', 'crop.css', '.github/workflows/desktop.yml']
 
 permissions:
   contents: read

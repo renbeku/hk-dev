@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" class="hk-boot">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
@@ -28,10 +28,13 @@
 <meta name="twitter:image" content="https://healk.site/assets/icons/heart-share.jpg">
 <link rel="image_src" href="assets/icons/heart-512.png">
 <title>HealKap</title>
+<script src="boot.js"></script>
+<link rel="preload" as="image" href="assets/icons/heart-live.webp">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="liquid.css">
 <link rel="stylesheet" href="figma.css">
 <link rel="stylesheet" href="responsive.css">
+<link rel="stylesheet" href="crop.css">
 <script src="blur.js"></script>
 <script src="tapguard.js"></script>
 <script src="slide.js"></script>
@@ -120,6 +123,11 @@
 
 <div class="stage">
   <main class="phone" id="phone">
+    <div class="boot" id="boot" role="status" aria-label="HealKap">
+      <div class="boot-top"></div>
+      <div class="wl-mid"><div class="hb" aria-hidden="true"><img class="hb-low" src="assets/icons/heart-live.webp" alt=""><img class="hb-top" src="assets/icons/heart-live.webp" alt=""><div class="hb-line"><i></i><i></i><i></i><i></i></div></div></div>
+      <div class="boot-low"></div>
+    </div>
     <div class="bg" aria-hidden="true"></div>
 
     <!-- FEED -->
@@ -644,6 +652,7 @@
 <script src="callsound.js"></script>
 <script src="i18n-run.js"></script>
 <script src="phonecc.js"></script>
+<script src="crop.js"></script>
 <script src="app.js"></script>
 <script src="e2ee.js"></script>
 <script src="messenger.js"></script>
