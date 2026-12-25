@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import { hmac, encrypt, safeEqual, sha256, newToken, sealServer } from '../crypto.js';
 import QRCode from 'qrcode';
 import { newSecret, checkTotp, otpauthUri, sealSecret, openSecret, newBackupCodes, backupHash, normBackup } from '../totp.js';
-import { audit, tx, HttpError, createSession , maskPhone, maskEmail, PHONE_PATTERN } from '../lib.js';
+import { audit, tx, HttpError, createSession , maskPhone, maskEmail, PHONE_PATTERN, claimEmail } from '../lib.js';
 import { APP_COOKIE } from '../guards.js';
 import { entitlements } from './billing.js';
 import { makeCaptcha, captchaHash } from '../captcha.js';
@@ -192,7 +192,7 @@ export default async function (app) {
   app.post('/app/auth/register', {
     preHandler: csrf,
     config: { rateLimit: { max: Math.max(5, Math.floor(cfg.loginRateMax / 2)), timeWindow: '1 minute' } },   // 5 в минуту при обычных настройках
-    schema: { body: { type: 'object', required: ['login', 'password', 'city', 'email'], additionalProperties: false, properties: {
+    schema: { body: { type: 'object', required: ['login', 'city', 'email'], additionalProperties: false, properties: {
       role: { enum: ['patient', 'doctor', 'clinic'] },
       login: loginSchema, password: pwSchema, last: nameSchema, first: nameSchema, mid: { anyOf: [nameSchema, { type: 'string', maxLength: 0 }] },
       birth: { type: 'string', format: 'date' }, sex: { enum: ['Женский', 'Мужской'] }, city: { ...plain(80), minLength: 1 },   // как в форме смены данных: без символов разметки
@@ -218,13 +218,16 @@ export default async function (app) {
       if (isNaN(bd) || bd > lim || bd.getUTCFullYear() < 1900) throw new HttpError(400, 'bad_birth_doctor');
     }
     const em = b.email.trim().toLowerCase(), eh = hmac(cfg.hmacKey, 'email:' + em);
+    // Без пароля входят кодом из письма и ключом. Почта не подтверждена или письма выключены: такой человек потом не вошёл бы.
+    if (!b.password && !b.signup) throw new HttpError(400, 'password_required');
+    if (!b.password && !mailEnabled(cfg)) throw new HttpError(503, 'mail_off');
     if (b.signup) await checkSignup(db, b.signup, eh, role); else await checkCaptcha(b);   // почта подтверждена кодом: человек уже прошёл проверку
-    const pwHash = await hashPassword(b.password);
+    const pwHash = b.password ? await hashPassword(b.password) : null;
     const u = await tx(db, async (q) => {
       await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['app-register']);
       if (RESERVED.has(b.login)) throw new HttpError(400, 'login_reserved');
       if (await loginBusy(q, b.login)) throw new HttpError(409, 'login_taken');
-      if ((await q.query('SELECT 1 FROM users WHERE email_hash = $1', [eh])).rows[0]) throw new HttpError(409, 'email_taken');
+      await claimEmail(q, eh, role);
       if (b.signup) await takeSignup(q, b.signup, eh, role);
       const name = [b.last, b.first, b.mid].filter(Boolean).join(' ');
       const r = (await q.query(
@@ -451,10 +454,11 @@ export default async function (app) {
   }, async (req) => {
     if (!mailEnabled(cfg)) throw new HttpError(503, 'mail_off');
     const em = req.body.email.trim().toLowerCase();
-    const u = (await db.query(`SELECT id, login, status, lang, pw_hash IS NOT NULL AS has_pw,
+    // На одной почте могут быть пациент, врач и медцентр: каждому своё письмо, в нём указан логин.
+    const us = (await db.query(`SELECT id, login, status, lang, pw_hash IS NOT NULL AS has_pw,
         (SELECT count(*) FROM password_resets r WHERE r.user_id = users.id AND r.created_at > now() - interval '1 hour')::int AS recent
-      FROM users WHERE email_hash = $1`, [hmac(cfg.hmacKey, 'email:' + em)])).rows[0];
-    if (u && u.status === 'active' && u.has_pw && u.recent < 3) {
+      FROM users WHERE email_hash = $1`, [hmac(cfg.hmacKey, 'email:' + em)])).rows;
+    for (const u of us) if (u.status === 'active' && u.has_pw && u.recent < 3) {
       const token = newToken(32);
       await db.query(`INSERT INTO password_resets(user_id, token_hash, expires_at) VALUES($1, $2, now() + interval '30 minutes')`, [u.id, sha256(token)]);
       // Адрес совпал с сохранённым — запоминаем его копию для писем (у старых аккаунтов её не было).

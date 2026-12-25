@@ -2,7 +2,7 @@
 // Доступ: супер админ и главный админ. Если владелец уже подключался, сменить его, сбросить ему вход и выдать ключ может только супер админ. Переписки и пациентов здесь нет.
 import { lockUserAppts, pauseAppts, resumeAppts } from '../appt-care.js';
 import { hmac, encrypt, sealServer } from '../crypto.js';
-import { audit, tx, HttpError, maskEmail, personSearch, validateReason, PHONE_PATTERN } from '../lib.js';
+import { audit, tx, HttpError, maskEmail, personSearch, validateReason, PHONE_PATTERN, claimEmail } from '../lib.js';
 import { OPEN_STATUS, clinicAudit } from '../clinic.js';
 import { validZone } from '../zone.js';
 import { PANEL_PHOTO } from './app-avatar.js';
@@ -69,7 +69,7 @@ export default async function (app) {
     owner: obj({ name: line(120, 2), ...contactFields }, ['name']) }, [...ORG_REQ, 'name', 'city', 'email', 'owner']) } }, async (req) => tx(db, async (q) => {
     const b = req.body, em = b.email.trim().toLowerCase(), eh = hmac(cfg.hmacKey, 'email:' + em);
     reachable(b.owner);
-    if ((await q.query('SELECT 1 FROM users WHERE email_hash = $1', [eh])).rowCount) throw new HttpError(409, 'email_taken');
+    await claimEmail(q, eh, 'clinic');
     const id = (await q.query(`INSERT INTO users(role, display_name, city, email_hash, email_enc, email_mask, email_owner_enc) VALUES('clinic',$1,$2,$3,$4,$5,$6) RETURNING id`,
       [b.name.trim(), b.city.trim(), eh, encrypt(em, cfg.encPublicKey, 'users.email'), maskEmail(em), sealServer(em, cfg.hmacKey, 'users.email')])).rows[0].id;
     await q.query(`INSERT INTO profiles(user_id, kind, address, public_phone) VALUES($1,'clinic',$2,$3)`, [id, (b.actualAddress || '').trim(), b.publicPhone || '']);

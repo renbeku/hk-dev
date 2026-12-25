@@ -110,6 +110,30 @@ test('новая почта: билет регистрации вместо ка
   assert.equal((await db.query('SELECT count(*)::int n FROM email_codes WHERE signup_hash IS NOT NULL')).rows[0].n, 0);
 });
 
+test('без пароля: только с подтверждённой почтой; на одну почту по аккаунту на роль; пароль восстанавливается у каждого', async () => {
+  await db.query('DELETE FROM email_codes');
+  const { password, ...free } = person, to = 'family@example.com', doc = { role: 'doctor', specialty: 'Терапевт' };
+  bad(await at().post('/api/app/auth/register', { ...free, login: 'nopw0', email: to }), 400, 'password_required');
+  const join = async (login, role, extra) => { const c = at(), seen = codes(to).length, a = good(await ask(c, to, { role })), v = good(await enter(c, a.ticket, await codeFor(to, seen))); return [c, v, v.signup && await c.post('/api/app/auth/register', { ...free, login, email: to, signup: v.signup, ...extra })]; };
+  const [c, , p] = await join('nopw1', 'patient'); assert.equal(good(p).me.login, 'nopw1');
+  assert.equal((await db.query(`SELECT pw_hash FROM users WHERE login = 'nopw1'`)).rows[0].pw_hash, null);
+  assert.deepEqual(good(await c.get('/api/app/me/confirm')), { fresh: true, ways: { passkey: false, password: false, mail: true, twofa: false } });
+  bad(await at().post('/api/app/auth/login', { login: 'nopw1', password: 'Secret12' }), 401, 'bad_credentials');
+  const [, , d] = await join('nopw2', 'doctor', doc); assert.equal(good(d).pending, true);
+  assert.equal((await join('nopw3', 'patient'))[1].me.login, 'nopw1', 'второй пациент на ту же почту не заводится, код впускает в прежний аккаунт');
+  bad(await at().post('/api/app/auth/register', { ...person, ...doc, login: 'nopw4', email: to }), 409, 'email_taken');
+  await db.query('DELETE FROM email_codes');
+  // Врача одобрили: код открывает врача или пациента, смотря какую страницу открыл человек.
+  await db.query(`UPDATE users SET status = 'active' WHERE login = 'nopw2'`); assert.equal((await join('x', 'doctor'))[1].me.login, 'nopw2');
+  // Одновременная регистрация той же роли на одну почту даёт один аккаунт.
+  const two = await Promise.all(['same1', 'same2'].map((login) => at().post('/api/app/auth/register', { ...person, login, email: 'same@example.com' }))); assert.deepEqual(two.map((r) => r.status).sort(), [200, 409]);
+  // Восстановление пароля: по письму каждому, у кого он есть.
+  good(await at().post('/api/app/auth/register', { ...person, ...doc, login: 'same3', email: 'same@example.com' })); await db.query(`UPDATE users SET status = 'active' WHERE login = 'same3'`);
+  good(await at().post('/api/app/auth/reset/request', { email: 'same@example.com' })); good(await at().post('/api/app/auth/reset/request', { email: to }));
+  const links = () => mails.filter((m) => /#reset=/.test(textOf(m))); for (let i = 0; i < 60 && links().length < 2; i++) await new Promise((r) => setTimeout(r, 50));
+  await new Promise((r) => setTimeout(r, 200)); assert.deepEqual(links().map((m) => /@(same\d)/.exec(textOf(m))[1]).filter((x) => x === 'same3').length, 1); assert.equal(links().length, 2);
+});
+
 test('2FA остаётся вторым шагом, заблокированный аккаунт не входит', async () => {
   await db.query('DELETE FROM email_codes');
   const p = at(); good(await p.post('/api/app/auth/login', { login: 'fresh1', password: 'Secret12' }));
