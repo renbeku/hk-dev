@@ -652,6 +652,20 @@
     if (mode === 'devices') body.innerHTML = devHTML();
     const last = $('secDevs'); if (last && mode === 'security') last.innerHTML = lastHTML();
   }
+  // Ключи входа (passkey). KEYL: ключи с сервера; NOPW: у аккаунта нет пароля, менять нечего.
+  let KEYL = null, keyMax = 0, NOPW = false;
+  const keyDay = t => new Date(t).toLocaleDateString(document.documentElement.lang || 'ru', { day: 'numeric', month: 'long', year: 'numeric' });
+  const keysHTML = () => !KEYL ? '' : `<h4 class="st-h">Ключи входа</h4>
+    ${KEYL.length ? `<div class="st-list">${KEYL.map(k => `<div class="st-row"><div><b>${E2(k.label || 'HealKap')}</b><small><span>${k.usedAt ? 'Последний вход' : 'Создан'}</span> <span data-no-i18n>${E2(keyDay(k.usedAt || k.createdAt))}</span></small></div><button class="st-out" data-key-del="${E2(k.id)}">Удалить</button></div>`).join('')}</div>` : '<p class="st-note">Ключ позволяет входить по лицу, отпечатку или коду телефона, без кода из письма.</p>'}
+    ${window.hkKeys && hkKeys.ok && KEYL.length < keyMax ? '<button class="st-btn st-blue" type="button" data-key-add="1">Создать ключ на этом устройстве</button>' : ''}`;
+  async function keyLoad() {
+    if (!window.hkKeys) return;
+    const [r, w] = await Promise.all([hkKeys.list(), hkKeys.ways()]);
+    if (r.status === 200 && r.json.keys) { KEYL = r.json.keys; keyMax = r.json.max || 10; } else KEYL = null;
+    NOPW = w.status === 200 && !!w.json.ways && !w.json.ways.password;
+    const b = $('keyBox'), pw = $('pwBox'); if (!b || mode !== 'security') return;
+    b.hidden = !KEYL; b.innerHTML = keysHTML(); if (pw) pw.hidden = NOPW;
+  }
   const swHTML = (k, on) => `<i class="switch${on ? ' on' : ''}" data-sw="${k}"></i>`;
   const langHTML = () => `<div class="tg-list">${LANGS.map(([c, n, e]) => tgRow('data-lang', c, n, e, lang === c)).join('')}</div>`;
   const secHTML = () => `
@@ -661,7 +675,8 @@
       <div class="st-row"><div><b>Код пароль</b><small>6 цифр при запуске и после 5 минут без действий</small></div>${swHTML('pass', !!(window.hkLock && hkLock.has()))}</div>
       <div class="st-row"><div><b>Вход по Face ID</b><small>Разблокировка при запуске</small></div>${swHTML('bio', !!(window.hkFace && hkFace.enabled()))}</div>
     </div>
-    <h4 class="st-h">Сменить пароль</h4>
+    <div id="keyBox" ${KEYL ? '' : 'hidden'}>${keysHTML()}</div>
+    <div id="pwBox" ${NOPW ? 'hidden' : ''}><h4 class="st-h">Сменить пароль</h4>
     <form class="st-form" id="pwForm" autocomplete="off">
       <input type="password" id="pwOld" placeholder="Текущий пароль" autocomplete="current-password">
       <input type="password" id="pwNew" placeholder="Новый пароль (от 8 символов)" autocomplete="new-password">
@@ -671,7 +686,7 @@
       ${((window.HKE2EE && window.HKE2EE.server()) || {}).byPassword ? '<p class="st-note">После смены пароля сменится и ключ переписки медцентра.</p>' + (window.HKE2EE.server().hasBackup ? '<p class="st-note">Прежний код восстановления переписки перестанет действовать, понадобится новый.</p>' : '') : ''}
       <p class="st-err" id="pwErr"></p>
       <button class="st-btn st-blue" type="submit" id="pwSave" disabled>Сохранить пароль</button>
-    </form>
+    </form></div>
     <h4 class="st-h">Последние входы</h4>
     <div class="st-list" id="secDevs">${lastHTML()}</div>`;
   const lastHTML = () => DEVS ? DEVS.slice(0, 3).map(d => devRow(d, false)).join('') : `<div class="st-row"><div><b>${devName}</b><small>Это устройство</small></div></div>`;
@@ -687,10 +702,10 @@
       const k = set.dataset.set;
       if (k === 'lang') open('Язык', langHTML(), 'lang');
       else if (k === 'mfilter') open('Фильтры', filtHTML(), 'filter');
-      else if (k === 'security') { open('Пароль и безопасность', secHTML(), 'security'); tfaLoad(); devLoad(); }
+      else if (k === 'security') { open('Пароль и безопасность', secHTML(), 'security'); tfaLoad(); devLoad(); keyLoad(); }
       else if (k === 'devices') { open('Связанные устройства', devHTML(), 'devices'); devLoad(); }
       else if (k === 'delete') open('Удалить аккаунт', '<p class="st-note">Заявку рассмотрит администрация HealKap и исполнит её в течение 30 дней. После удаления аккаунт ещё 30 дней можно восстановить по обращению, затем данные стираются.</p><button class="st-btn warn" data-confirm="delete">Отправить заявку на удаление</button><button class="st-btn" data-confirm="cancel">Отмена</button>', 'confirm');
-      else if (k === 'logout') open('Выйти из аккаунта', '<p class="st-note">Вы сможете войти снова по логину и паролю.</p><button class="st-btn st-blue" data-confirm="logout">Выйти</button><button class="st-btn" data-confirm="cancel">Отмена</button>', 'confirm');
+      else if (k === 'logout') open('Выйти из аккаунта', '<p class="st-note">Вы сможете войти снова в любое время.</p><button class="st-btn st-blue" data-confirm="logout">Выйти</button><button class="st-btn" data-confirm="cancel">Отмена</button>', 'confirm');
       return;
     }
     if (!e.target.closest('#sheet')) return;
@@ -745,6 +760,20 @@
       return;
     }
     if (sw && mode === 'security') { const k = sw.dataset.sw; SEC[k] = !SEC[k]; sw.classList.toggle('on', SEC[k]); toast((k === 'twofa' ? 'Двухфакторная защита' : 'Вход по Face ID') + (SEC[k] ? ' включён' : ' выключен')); return; }
+    const ka = e.target.closest('[data-key-add]'), kd = e.target.closest('[data-key-del]');
+    if (ka && mode === 'security') {
+      ka.disabled = true;
+      hkKeys.add().then(r => {
+        if (r.status === 200) { window.hkHaptic && hkHaptic('success'); toast('Ключ входа создан'); } else if (r.have) toast('На этом устройстве ключ уже есть'); else if (!r.cancel) toast('Не удалось создать ключ');
+      }).finally(() => { ka.disabled = false; keyLoad(); });
+      return;
+    }
+    if (kd && mode === 'security') {
+      if (kd.dataset.sure !== '1') { kd.dataset.sure = '1'; kd.textContent = 'Точно удалить?'; setTimeout(() => { if (kd.isConnected) { kd.dataset.sure = ''; kd.textContent = 'Удалить'; } }, 4000); return; }
+      kd.disabled = true;
+      hkKeys.drop(kd.dataset.keyDel).then(r => { if (!r.cancel) toast(r.status === 200 ? 'Ключ удалён' : r.json.error === 'last_key' ? 'Это единственный способ войти, удалить его нельзя' : 'Не удалось удалить ключ'); keyLoad(); });
+      return;
+    }
     const out = e.target.closest('[data-dev-out]');
     if (out && mode === 'devices') {
       out.disabled = true;

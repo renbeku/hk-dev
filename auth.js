@@ -466,7 +466,7 @@
   const ids = l => (l || []).map(x => ({ ...x, id: unu64(x.id) }));
   /** Ответ на запрос ключа: options и verify с сервера. Человек закрыл окно: { cancel: true }. */
   async function keyDance(optUrl, sendUrl, make) {
-    const o = await api('POST', optUrl, {}); if (o.status !== 200) return o;
+    const o = make ? await fresh(() => api('POST', optUrl, {})) : await api('POST', optUrl, {}); if (o.status !== 200) return o;
     const pk = o.json.options || o.json; let c;
     try {
       c = make ? await navigator.credentials.create({ publicKey: { ...pk, challenge: unu64(pk.challenge), user: { ...pk.user, id: unu64(pk.user.id) }, excludeCredentials: ids(pk.excludeCredentials) } })
@@ -474,7 +474,74 @@
     } catch (e) { return { status: 0, json: {}, cancel: true, have: e && e.name === 'InvalidStateError' }; }
     return api('POST', sendUrl, { challengeId: o.json.challengeId, response: credJSON(c) });
   }
-  window.hkKeys = { ok: KEYS_OK, add: () => keyDance('/app/me/passkeys/options', '/app/me/passkeys', true), confirm: () => keyDance('/app/me/confirm/options', '/app/me/confirm') };
+  window.hkKeys = { ok: KEYS_OK, add: () => keyDance('/app/me/passkeys/options', '/app/me/passkeys', true),
+    list: () => api('GET', '/app/me/passkeys'), ways: () => api('GET', '/app/me/confirm'), drop: id => fresh(() => api('DELETE', '/app/me/passkeys/' + encodeURIComponent(id))) };
+
+  /* ---------- «Подтвердите, что это вы»: сервер просит подтвердить важное действие (fresh_required) ---------- */
+  // Страница поверх всего: ключом, кодом из письма или паролем. После подтверждения действие повторяется само.
+  const CF_ERR = { passkey_failed: 'Этот ключ не подходит', challenge_expired: 'Время вышло, попробуйте ещё раз', bad_password: 'Неверный пароль', bad_code: 'Неверный код из письма', bad_2fa_code: 'Неверный код из приложения', ticket_expired: 'Код больше не действует. Запросите новый.', code_limit: 'Слишком много писем с кодами. Попробуйте через час.', code_wait: 'Код уже отправлен. Новый можно запросить через минуту.' };
+  function askConfirm(ways) {
+    return new Promise(done => {
+      const el = document.createElement('section'); el.className = 'au cf'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Подтвердите, что это вы');
+      const can = { passkey: ways.passkey && KEYS_OK, mail: ways.mail, password: ways.password }, list = Object.keys(can).filter(k => can[k]);
+      const GO = { passkey: 'Подтвердить ключом', mail: 'Получить код на почту', password: 'Подтвердить' }, SW = { passkey: 'Подтвердить ключом', mail: 'Подтвердить кодом из письма', password: 'Подтвердить паролем' };
+      let way = list[0], ticket = null, busy = false;
+      el.innerHTML = `<div class="au-step au-scroll on"><button class="au-back round glass" type="button" data-cf="x" aria-label="Закрыть"><svg><use href="#i-back"/></svg></button>
+        <div class="au-body"><h1>Подтвердите, что это вы</h1><p class="au-sub"></p>
+          <form class="pi frost au-form" novalidate>
+            <label class="pi-row" data-f="password"><span>Пароль</span><input name="password" type="password" autocomplete="current-password" placeholder="Пароль от аккаунта"></label>
+            <label class="pi-row" data-f="code"><span>Код из письма</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 цифр"></label>
+            <label class="pi-row" data-f="totp"><span>Код из приложения</span><input name="totp" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="12" placeholder="Код из приложения или резервный код"></label>
+          </form>
+          <p class="au-err" role="alert"></p><button class="au-cta" type="button" data-cf="go"></button><div class="cf-ways"></div></div></div>`;
+      const q = x => el.querySelector(x), form = q('form'), err = q('.au-err'), go1 = q('[data-cf=go]');
+      const paint = () => {
+        const on = { password: way === 'password', code: way === 'mail' && !!ticket, totp: !!ways.twofa && (way === 'password' || (way === 'mail' && !!ticket)) };
+        form.querySelectorAll('[data-f]').forEach(l => { l.hidden = !on[l.dataset.f]; }); form.hidden = !Object.values(on).some(Boolean);
+        q('.au-sub').textContent = !list.length ? 'Выйдите из аккаунта и войдите снова, тогда действие станет доступно.' : way === 'mail' && ticket ? 'Мы отправили 6 цифр на почту аккаунта. Нет письма? Проверьте папку «Спам».' : 'Это важное действие. Мы проверяем, что телефон в ваших руках.';
+        go1.hidden = !list.length; go1.textContent = way === 'mail' && ticket ? 'Подтвердить' : GO[way] || ''; err.textContent = '';
+        q('.cf-ways').innerHTML = list.filter(k => k !== way).map(k => `<button class="au-link" type="button" data-way="${k}">${SW[k]}</button>`).join('');
+        const f = form.querySelector('[data-f]:not([hidden]) input'); if (f) setTimeout(() => f.focus({ preventScroll: true }), 60);
+      };
+      const key = e => { if (e.key === 'Escape') { e.stopImmediatePropagation(); end(false); } };
+      const end = ok => { document.removeEventListener('keydown', key, true); el.classList.remove('open'); setTimeout(() => el.remove(), 350); done(ok); };
+      const send = async () => {
+        if (busy || !way) return; busy = true; go1.disabled = true; err.textContent = '';
+        try {
+          let r;
+          if (way === 'passkey') { r = await keyDance('/app/me/confirm/options', '/app/me/confirm'); if (r.cancel) return; }
+          else if (way === 'mail' && !ticket) { r = await api('POST', '/app/me/confirm/code', {}); if (r.status === 200) { ticket = r.json.ticket; paint(); return; } }
+          else {
+            const v = k => form.elements[k].value.trim(), b = way === 'password' ? { password: form.elements.password.value } : { ticket, code: v('code') };
+            if (!(b.password || b.code) || (ways.twofa && !v('totp'))) { err.textContent = way === 'password' && !b.password ? 'Введите пароль' : 'Введите код'; return; }
+            r = await api('POST', '/app/me/confirm', { ...b, ...(ways.twofa ? { totp: v('totp') } : {}) });
+          }
+          if (r.status === 200) { hap('success'); end(true); return; }
+          hap('error'); if (r.json.error === 'ticket_expired') { ticket = null; form.reset(); paint(); }
+          err.textContent = CF_ERR[r.json.error] || apiErr(r);
+        } finally { busy = false; go1.disabled = false; }
+      };
+      el.addEventListener('click', e => {
+        const w = e.target.closest('[data-way]'), b = e.target.closest('[data-cf]');
+        if (w && !busy) { way = w.dataset.way; ticket = null; form.reset(); paint(); } else if (b) b.dataset.cf === 'x' ? end(false) : send();
+      });
+      form.addEventListener('submit', e => { e.preventDefault(); send(); });
+      form.elements.code.addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); });
+      ['touchstart', 'touchend'].forEach(t => el.addEventListener(t, e => e.stopPropagation(), { passive: true }));
+      document.addEventListener('keydown', key, true);
+      document.getElementById('phone').appendChild(el); paint(); requestAnimationFrame(() => el.classList.add('open'));
+    });
+  }
+  async function fresh(run) { const r = await run(); return r.status === 403 && r.json.error === 'fresh_required' ? (await askConfirm(r.json.ways || {}) ? run() : { status: 0, json: {}, cancel: true }) : r; }
+  // Общий запрос приложения: то же подтверждение и повтор. Человек передумал: приходит прежний отказ сервера.
+  if (window.hkJson) {
+    const raw = window.hkJson;
+    window.hkJson = async (...a) => {
+      const r = await raw(...a); if (r.status !== 403) return r;
+      const j = await r.clone().json().catch(() => ({}));
+      return j.error === 'fresh_required' && await askConfirm(j.ways || {}) ? raw(...a) : r;
+    };
+  }
   $('auKeyIn').hidden = !KEYS_OK;
   let keyBusy = false;
   $('auKeyIn').addEventListener('click', async () => {
@@ -494,7 +561,7 @@
     if (KEYS_OK && !(wait && Date.now() - wait < 30 * 864e5)) {
       const can = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(() => false);
       const r = can && await api('GET', '/app/me/passkeys');
-      const list = r && r.status === 200 && (Array.isArray(r.json) ? r.json : r.json.passkeys);
+      const list = r && r.status === 200 && r.json.keys;
       if (list && !list.length) { keyFor = { a, fresh }; $('auKeyErr').textContent = ''; go('key'); return; }
     }
     login(a, fresh); if (fresh) toast('Добро пожаловать в HealKap');
