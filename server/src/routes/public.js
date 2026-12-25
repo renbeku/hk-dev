@@ -19,6 +19,8 @@ import { MAIL } from '../mail-texts.js';
 import { SAVED_BODY, savedApply } from '../market-saved.js';
 import { endOnLogout } from './chat-calls.js';
 import { checkSignup, codeRoutes, takeSignup } from './login-code.js';
+import { passkeyRoutes } from './app-passkeys.js';
+import { freshIfNoPw } from '../fresh.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 
@@ -284,7 +286,8 @@ export default async function (app) {
     return { ok: true, me: meOf(u) };
   });
 
-  codeRoutes(app, { csrf, captchaFields, checkCaptcha, statusGate, secondStep, appCookie, meOf, ME_COLS });
+  const codes = codeRoutes(app, { csrf, captchaFields, checkCaptcha, statusGate, secondStep, appCookie, meOf, ME_COLS });
+  passkeyRoutes(app, { csrf, statusGate, useCode, verifyPassword, appCookie, meOf, ME_COLS, codes });
 
   // ---- Двухфакторная защита (приложение-аутентификатор) ----
   // Второй шаг входа: одноразовый билет на 5 минут и 5 попыток. Неверный код считается неудачей входа (та же блокировка, что и для пароля).
@@ -342,10 +345,11 @@ export default async function (app) {
   });
 
   const auth = () => ({ preHandler: app.appAuth() });
-  // Пароль подтверждает включение и выключение защиты (у кого он есть: аккаунт по SMS пароля не имеет).
-  const checkPw = async (userId, pw) => {
-    const h = (await db.query('SELECT pw_hash FROM users WHERE id = $1', [userId])).rows[0]?.pw_hash;
-    if (h && !(pw && await verifyPassword(pw, h))) throw new HttpError(401, 'bad_password');
+  // Опасное действие подтверждает пароль. У кого пароля нет, тот должен был недавно войти или подтвердить себя ключом либо кодом из письма.
+  const checkPw = async (req, pw) => {
+    const h = (await db.query('SELECT pw_hash FROM users WHERE id = $1', [req.auth.user.id])).rows[0]?.pw_hash;
+    if (!h) return freshIfNoPw(app, req);
+    if (!(pw && await verifyPassword(pw, h))) throw new HttpError(401, 'bad_password');
   };
   app.get('/app/me/2fa', auth(), async (req) => {
     const u = (await db.query('SELECT totp_secret IS NOT NULL AS on, totp_enabled_at, cardinality(totp_backup) AS left, pw_hash IS NOT NULL AS has_pw FROM users WHERE id = $1', [req.auth.user.id])).rows[0];
@@ -354,7 +358,7 @@ export default async function (app) {
   // Шаг 1: новый секрет и QR код для приложения аутентификатора. Защита включится только после верного кода.
   app.post('/app/me/2fa/setup', { ...auth(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } }, schema: { body: { type: 'object', additionalProperties: false, properties: { password: { type: 'string', maxLength: 128 } } } } }, async (req) => {
     const me = req.auth.user.id;
-    await checkPw(me, req.body?.password);
+    await checkPw(req, req.body?.password);
     const u = (await db.query('SELECT login, totp_secret FROM users WHERE id = $1', [me])).rows[0];
     if (u.totp_secret) throw new HttpError(409, 'already_enabled');
     const secret = newSecret(), uri = otpauthUri(secret, u.login || 'account');
@@ -392,7 +396,7 @@ export default async function (app) {
   // Выключить: пароль и код (из приложения или резервный).
   app.post('/app/me/2fa/disable', { ...auth(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } }, schema: { body: { type: 'object', required: ['code'], additionalProperties: false, properties: { code: codeSchema, password: { type: 'string', maxLength: 128 } } } } }, async (req) => {
     const me = req.auth.user.id;
-    await checkPw(me, req.body.password);
+    await checkPw(req, req.body.password);
     return tx(db, async (q) => {
       if (!(await useCode(q, me, req.body.code))) throw new HttpError(400, 'bad_code');
       await q.query(`UPDATE users SET totp_secret = NULL, totp_pending = NULL, totp_enabled_at = NULL, totp_last_step = NULL, totp_backup = '{}' WHERE id = $1`, [me]);
@@ -546,6 +550,7 @@ export default async function (app) {
     return { ok: !!r.rows[0] };
   });
   app.post('/app/me/deletion-request', auth(), async (req) => {
+    await freshIfNoPw(app, req);
     // Пока прежняя заявка не закрыта (отклонена или исполнена), новая не создаётся: возвращается действующая.
     return tx(db, async (q) => {
       await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`deletion:${req.auth.user.id}`]);
