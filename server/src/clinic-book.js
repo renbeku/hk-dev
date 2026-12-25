@@ -7,6 +7,9 @@ import { momentOf } from './zone.js';
 export const ACTIVE = ['new', 'pending', 'confirmed', 'arrived', 'started'];
 export const ACTIVE_SQL = `('${ACTIVE.join("','")}')`;
 
+/** Статусы аккаунта врача, при которых записать к нему нельзя. */
+export const AWAY_SQL = `('suspended','deleted','revoked')`;
+
 const seal = (cfg, s, aad) => { if (!s) return null; if (!cfg.fileKey) throw new HttpError(503, 'file_key_missing'); return sealStr(cfg.fileKey, s, aad); };
 const open = (cfg, s, aad) => { if (!s || !cfg.fileKey) return ''; try { return openStr(cfg.fileKey, s, aad); } catch { return ''; } };
 export const secret = (cfg) => ({ seal: (s, aad) => seal(cfg, s, aad), open: (s, aad) => open(cfg, s, aad) });
@@ -15,6 +18,19 @@ export const secret = (cfg) => ({ seal: (s, aad) => seal(cfg, s, aad), open: (s,
 export const apptLog = (q, cfg, id, { who, action, before, after, reason }) => q.query(
   'INSERT INTO clinic_appt_log(appt_id, who, action, before, after, reason_enc) VALUES($1,$2,$3,$4,$5,$6)',
   [id, who, action, before ? JSON.stringify(before) : null, after ? JSON.stringify(after) : null, seal(cfg, reason, `appt_reason|${id}`)]);
+
+/**
+ * Замки на время врачей. Порядок один для всех: сначала медцентры, затем врачи, и только потом строки записей и людей.
+ * Иначе два действия ждали бы друг друга.
+ */
+export async function lockAppts(q, clinics = [], doctors = []) {
+  for (const [p, list] of [['clinic:', clinics], ['appt:', doctors]]) for (const id of [...new Set(list.filter(Boolean))].sort()) await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', [p + id]);
+}
+/** То же для одной записи по её id. */
+export async function lockAppt(q, id) {
+  const a = (await q.query('SELECT clinic_id, doctor_id FROM appointments WHERE id = $1', [id])).rows[0];
+  if (a) await lockAppts(q, [a.clinic_id], [a.doctor_id]);
+}
 
 /** Рабочее время врача в филиале вокруг момента: смены без дней отсутствия, соседние склеены. */
 async function working(q, { clinic, doctor, branch, tz, day }) {

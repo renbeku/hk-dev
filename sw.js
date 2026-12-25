@@ -1,5 +1,5 @@
 /* HealKap — сервис-воркер: работает офлайн, но код всегда берёт свежим из сети */
-const SHELL = 'hk-shell-v353', RUNTIME = 'hk-runtime-v3';
+const SHELL = 'hk-shell-v355', RUNTIME = 'hk-runtime-v3';
 const FILES = ['./', 'index.html', 'style.css', 'liquid.css', 'figma.css', 'responsive.css', 'i18n-run.js', 'phonecc.js', 'app.js', 'e2ee.js', 'messenger.js', 'cabinet.js', 'mypage.js', 'sheets.js', 'schedule.js', 'notifs.js', 'seller.js', 'posts.js', 'subs.js', 'legal.js', 'auth.js', 'liquid.js', 'pwa.js', 'blur.js', 'maint.js', 'haptics.js', 'callsound.js', 'tapguard.js', 'slide.js',
   'assets/manifest.webmanifest', 'assets/icons/icon-192.png?v=3', 'assets/icons/icon-512.png?v=3', 'assets/icons/logo.svg'];
 

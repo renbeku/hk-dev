@@ -64,7 +64,7 @@ export default async function (app) {
       // Заявки обычных админов на смену своих данных решает главный админ.
       if (req.auth.head) out.queue.staffChanges = await one(`SELECT count(*)::int n FROM staff_changes c JOIN users u ON u.id = c.user_id JOIN admin_profiles a ON a.user_id = c.user_id
          WHERE c.status = 'pending' AND u.role = 'admin' AND NOT a.head AND c.user_id <> $1`, [req.auth.user.id]);
-      if (perms.includes('records')) out.queue.pendingRecords = await one(`SELECT count(*)::int n FROM appointments WHERE status = 'pending' AND starts_at >= now()`);
+      if (perms.includes('records')) out.queue.pendingRecords = await one(`SELECT count(*)::int n FROM appointments WHERE status IN ('new', 'pending') AND starts_at >= now()`);
     }
     return out;
   });
@@ -154,7 +154,7 @@ export default async function (app) {
       const approve = ['approved', 'executed'].includes(req.body.status), status = approve ? 'executed' : req.body.status;
       let purgeAt = null;
       if (approve) {
-        purgeAt = await softDeleteUser(q, req, cur.user_id, note)
+        purgeAt = await softDeleteUser(q, app, req, cur.user_id, note)
           || (await q.query(`SELECT purge_at FROM users WHERE id = $1 AND status = 'deleted'`, [cur.user_id])).rows[0]?.purge_at; // уже удалён в «Аккаунтах»
         if (!purgeAt) throw new HttpError(409, 'account_not_deletable');
       }

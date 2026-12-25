@@ -4,6 +4,8 @@
 // Убрать связь может любая из сторон без модерации (вторая сторона получает уведомление).
 import { audit, tx, HttpError, validateReason } from '../lib.js';
 import { notify } from '../notify.js';
+import { leaveClinic } from '../appt-care.js';
+import { branchScope, seesDoctor } from '../clinic.js';
 import { AVATAR_URL } from './app-avatar.js';
 
 const uuid = { type: 'string', format: 'uuid' };
@@ -84,16 +86,22 @@ export default async function (app) {
     return { ok: true };
   }));
   // Убрать действующую связь (любая сторона).
-  app.post('/app/workplaces/remove', { preHandler: auth(), schema: { body: { type: 'object', required: ['peerId'], additionalProperties: false, properties: { peerId: uuid } } } }, async (req) => tx(db, async (q) => {
+  app.post('/app/workplaces/remove', { preHandler: auth(), schema: { body: { type: 'object', required: ['peerId'], additionalProperties: false, properties: { peerId: uuid, appts: { enum: ['cancel'] } } } } }, async (req) => tx(db, async (q) => {
     const role = pro(req), me = req.auth.user.id, peer = req.body.peerId;
     const clinic = role === 'clinic' ? me : peer, doctor = role === 'doctor' ? me : peer;
+    if (!(await q.query('SELECT 1 FROM clinic_staff WHERE clinic_id = $1 AND doctor_id = $2', [clinic, doctor])).rowCount) throw new HttpError(404, 'not_found');
+    // Записи пациентов не должны потеряться: сначала показываем их, отменяем только с согласия (appts: 'cancel').
+    const m = req.auth.member, who = await nameOf(q, me);
+    if (m && req.body.appts && !m.permissions.includes('appts.manage')) throw new HttpError(403, 'no_appts_right');
+    const allowed = m && branchScope(req), sees = (a) => !m || (seesDoctor(req, a.doctor_id) && (!allowed || allowed.includes(a.branch_id)));
+    const cancelled = await leaveClinic(q, app, { clinic, doctors: [doctor], agreed: req.body.appts === 'cancel', names: !m || m.permissions.includes('appts.view'), sees, req, by: me,
+      who: m ? m.full_name : `${role === 'doctor' ? 'Врач' : 'Медцентр'} ${req.auth.user.display_name || ''}`.trim(), titles: { patient: role === 'doctor' ? 'Запись отменена врачом' : 'Запись отменена медцентром' } });
     const r = await q.query('DELETE FROM clinic_staff WHERE clinic_id = $1 AND doctor_id = $2', [clinic, doctor]);
     if (!r.rowCount) throw new HttpError(404, 'not_found');
     await q.query(`UPDATE clinic_links SET status = 'removed', decided_at = now() WHERE clinic_id = $1 AND doctor_id = $2 AND status = 'approved'`, [clinic, doctor]);
-    const who = await nameOf(q, me);
-    await notify(q, app, peer, { kind: 'workplace_removed', title: role === 'doctor' ? 'Врач больше не работает в вашем медцентре' : 'Медцентр убрал вас из своих врачей', body: who, open: OPEN });
-    await audit(q, { req, action: 'workplace.remove', targetType: 'user', targetId: peer });
-    return { ok: true };
+    await notify(q, app, peer, { kind: 'workplace_removed', title: role === 'doctor' ? 'Врач больше не работает в вашем медцентре' : 'Медцентр убрал вас из своих врачей', body: cancelled ? `${who}. Отменено записей: ${cancelled}` : who, open: OPEN });
+    await audit(q, { req, action: 'workplace.remove', targetType: 'user', targetId: peer, ...(cancelled ? { after: { cancelled } } : {}) });
+    return { ok: true, cancelled };
   }));
 
   // ---- Панель: модератор проверяет достоверность ----

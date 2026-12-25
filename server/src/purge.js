@@ -2,6 +2,7 @@
 // (профиль, фото, отзывы, записи, сеансы, доставки сообщений и т.д.). Журнал действий не трогается.
 // Связи берутся из самой базы (внешние ключи), поэтому новые таблицы не нужно добавлять сюда вручную.
 import { audit, tx, revokeUserSessions } from './lib.js';
+import { dropAppts, lockUserAppts } from './appt-care.js';
 
 const ident = (s) => { if (!/^[a-z_][a-z0-9_]*$/.test(s)) throw new Error('bad identifier ' + s); return `"${s}"`; };
 
@@ -36,9 +37,11 @@ async function del(q, fks, table, col, ids, depth = 0) {
 }
 
 /** Стирает аккаунт (только пациент, врач или медцентр) в рамках переданной транзакции. Возвращает true, если было что удалять. */
-export async function purgeUser(q, userId) {
+export async function purgeUser(q, userId, app, req) {
+  await lockUserAppts(q, userId);
   const u = (await q.query(`SELECT id FROM users WHERE id = $1 AND role IN ('patient','doctor','clinic') FOR UPDATE`, [userId])).rows[0];
   if (!u) return false;
+  await dropAppts(q, app, userId, req);   // вторая сторона и медцентр узнают об отмене, время освобождается
   // Записи медцентра остаются в его учёте уже без связи с аккаунтом, личные записи пациента стираются.
   await q.query('DELETE FROM appointments WHERE patient_id = $1 AND clinic_id IS NULL', [userId]);
   await q.query('SELECT hk_delete_post(id) FROM hk_posts WHERE author_id = $1', [userId]);   // свои посты в ленте: таблица только для добавления, удаляет функция
@@ -48,13 +51,16 @@ export async function purgeUser(q, userId) {
 
 /**
  * Мягкое удаление: аккаунт сразу перестаёт работать, через 30 дней purgeExpired стирает его; до этого его можно восстановить.
+ * Будущие записи отменяются сразу, вторая сторона и медцентр получают уведомление. После восстановления записи не возвращаются.
  * Возвращает дату стирания или null, если удалять нечего (нет такого аккаунта, уже удалён, отозван).
  */
-export async function softDeleteUser(q, req, userId, reason) {
+export async function softDeleteUser(q, app, req, userId, reason) {
+  await lockUserAppts(q, userId);
   const r = (await q.query(`UPDATE users u SET status_before_delete = u.status, status = 'deleted', deleted_at = now(), purge_at = now() + interval '30 days'
     FROM (SELECT id, status AS old FROM users WHERE id = $1 FOR UPDATE) o
     WHERE u.id = o.id AND u.role IN ('patient','doctor','clinic') AND u.status IN ('active','suspended','invited') RETURNING o.old, u.purge_at`, [userId])).rows[0];
   if (!r) return null;
+  await dropAppts(q, app, userId, req);
   await revokeUserSessions(q, userId);
   await q.query('DELETE FROM push_subscriptions WHERE user_id = $1', [userId]);
   await q.query(`UPDATE hk_calls SET status = 'ended', end_reason = 'deleted', ended_at = now() WHERE user_id = $1 AND status <> 'ended'`, [userId]);
@@ -69,7 +75,7 @@ export async function purgeExpired(app) {
     try {
       await tx(app.db, async (q) => {
         const role = (await q.query('SELECT role FROM users WHERE id = $1', [id])).rows[0]?.role;   // роль остаётся в журнале, имя нет
-        if (await purgeUser(q, id)) await audit(q, { action: 'account.purge_auto', targetType: 'user', targetId: id, before: { role }, reason: 'Истёк срок 30 дней после удаления' });
+        if (await purgeUser(q, id, app)) await audit(q, { action: 'account.purge_auto', targetType: 'user', targetId: id, before: { role }, reason: 'Истёк срок 30 дней после удаления' });
       });
     } catch (e) { app.log.error({ err: e.message, id }, 'purge failed'); }
   }
