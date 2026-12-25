@@ -348,7 +348,7 @@ async function loadDirectory(force) {
   rows.forEach((x, i) => {
     const w = String(x.name || '').trim().split(/\s+/), clinic = x.kind === 'clinic';
     DOCS.push({ id: i, uid: x.id, org: clinic, kind: x.kind, full: x.name || 'Без имени', short: clinic ? x.name : (w.length > 1 ? `Dr ${w[1]} ${w[0]}` : w[0] ? `Dr ${w[0]}` : 'Врач'),   // врач везде — «Dr Имя Фамилия», полное ФИО только на его странице
-      spec: clinic ? 'Медцентр' : (x.specialty || 'Врач'), specs: clinic ? [] : [x.specialty || 'Врач', ...(x.extra || [])], city: x.city, exp: x.experience || 0, nick: x.nick, plan: PLAN_MAP[x.plan] || 'free',
+      spec: clinic ? 'Медцентр' : (x.specialty || 'Врач'), specs: clinic ? [] : [x.specialty || 'Врач', ...(x.extra || [])], city: x.city, exp: x.experience || 0, nick: x.nick, page: x.page, plan: PLAN_MAP[x.plan] || 'free',
       rating: x.rating || 0, reviews: x.reviews || 0, address: x.address, phone: x.phone, hours: x.hours, bio: x.bio, education: x.education || [],
       verified: x.verified, celebrity: x.celebrity, photo: x.avatar, staffU: x.staff || [], staff: [], cabinet: !!x.cabinet, hasPosts: !!x.hasPosts, hasSvc: !!x.hasServices, hasGal: !!x.hasGallery, me: !!x.me, online: !!x.online });
     idx.set(x.id, i);
@@ -621,6 +621,10 @@ document.addEventListener('click', e => {
     if (a === 'share' || a === 'share-me') {
       // Делимся страницей врача или медцентра: healk.site/ник. В мессенджере у ссылки — фото и имя, их подставляет сервер.
       const d = a === 'share-me' ? myDoc() : current === 'profile' ? curDoc : DOCS[act.closest('article')?.querySelector('[data-doc]')?.dataset.doc];   // карточка поста или врача: его страница
+      if (d && d.uid && !d.page) {   // страницу открывает HealKap, до этого ссылка ведёт на «Страница не найдена»
+        toast(d === myDoc() ? 'Ваша страница ещё не опубликована. Ссылка заработает, когда HealKap её откроет' : 'Эта страница ещё не опубликована, поделиться ею пока нельзя');
+        loadDirectory(true); return;
+      }
       const url = d && d.uid && d.nick ? `${location.origin}/${d.nick}` : location.origin + '/';
       const data = { title: d ? d.full : 'HealKap', url };
       if (navigator.share) navigator.share(data).catch(() => {});

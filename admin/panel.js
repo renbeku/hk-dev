@@ -15,7 +15,7 @@ const ERR = {
   clinic_owner_locked: 'Владелец уже подключался. Его ключ, сброс входа и передачу прав делает только супер админ.', identity_required: 'Сначала проверьте личность владельца.', owner_contact_required: 'Укажите телефон или почту владельца.', clinic_status_page: 'Статус этого медцентра меняется в разделе «Медцентры».',
   bad_timezone: 'Часовой пояс не найден. Пример: Asia/Yerevan.', clinic_closed: 'Медцентр закрыт: сначала верните ему рабочий статус.', bad_state: 'Состояние уже изменилось. Откройте заново.',
   too_large: 'Файл больше 500 МБ.', too_many: 'Достигнут предел: не больше 100 файлов в заметке и 2000 заметок.', file_key_missing: 'На сервере не задан ключ шифрования файлов (HK_FILE_KEY).', upload_failed: 'Загрузка прервалась. Попробуйте ещё раз.', empty: 'Файл пустой.',
-  no_photo: 'Фото ещё не загружено.', owner_title: 'Имя супер админа меняется в поле «Имя в шапке».', no_changes: 'Изменений нет.',
+  no_photo: 'Фото ещё не загружено.', future_month: 'Этот месяц ещё не наступил, оклад за него начислить нельзя.', owner_title: 'Имя супер админа меняется в поле «Имя в шапке».', no_changes: 'Изменений нет.',
   not_pending: 'Отзыв уже проверен.',
   staff_only: 'Это может только руководитель персонала.', head_only_owner: 'Главными админами управляет только супер админ.', not_self: 'Себе это изменить нельзя.', head_has_all: 'У главного админа и так все права.', already_head: 'Уже главный админ.', admins_only: 'Только для админов.', chat_disabled: 'Чат команды выключен.', chat_banned: 'Вам запрещено писать в чат.', chat_forbidden: 'Этот чат вам недоступен.',
   nothing_to_approve: 'Товар уже проверен.', nothing_to_reject: 'Товар уже проверен.', not_published: 'Товар не в продаже.', not_blocked: 'Товар не заблокирован.',
@@ -1317,10 +1317,9 @@ const ledgerRow = (e, onCancel) => h('div', { class: 'row sp', style: e.cancelle
   h('span', { class: 'row', style: 'flex-wrap:nowrap' }, h('b', { style: 'color:' + (e.amount > 0 ? 'var(--hk-green)' : '#E70D0D') }, (e.amount > 0 ? '+' : '−') + rub(Math.abs(e.amount), e.currency)),
     onCancel && !e.cancelled_at ? h('button', { class: 'btn sm', onclick: () => onCancel(e) }, 'Отменить') : null));
 async function pgPayroll(el) {
-  const month = state.payMonth || new Date().toISOString().slice(0, 7);
-  const d = await api('GET', '/staff/pay?month=' + month);
-  const mi = h('input', { type: 'month', value: month, max: new Date().toISOString().slice(0, 7) });
-  mi.addEventListener('change', () => { if (mi.value) { state.payMonth = mi.value; reload(); } });
+  const d = await api('GET', '/staff/pay' + (state.payMonth ? '?month=' + state.payMonth : '')), month = d.month;
+  const mi = h('input', { type: 'month', value: month, max: d.thisMonth });
+  mi.addEventListener('change', () => { if (mi.value) { if (mi.value > d.thisMonth) { mi.value = month; return toast('Этот месяц ещё не наступил'); } state.payMonth = mi.value; reload(); } });
   // Месяц — аккуратная «таблетка» в стиле панели; поверх лежит прозрачный системный выбор месяца.
   const MON = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
   const [yy, mm] = month.split('-');
@@ -1565,11 +1564,11 @@ async function pgStats(el) {
     const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'); svg.setAttribute('viewBox', '0 0 300 80'); svg.setAttribute('class', 'spark');
     if (s.series.length > 1) { const pts = s.series.map((x, i) => `${(i / (s.series.length - 1)) * 300},${76 - (x.n / sMax) * 68}`).join(' '); const pl = document.createElementNS(ns, 'polyline'); pl.setAttribute('points', pts); pl.setAttribute('fill', 'none'); pl.setAttribute('stroke', '#0D8AF7'); pl.setAttribute('stroke-width', '2'); svg.append(pl); }
     out.replaceChildren(
-      h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Общая выручка (завершённые приёмы)'), h('div', { class: 'big' }, money(s.revenueMinor))),
+      h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Общая выручка (завершённые приёмы)'), s.money.length ? s.money.map((x) => h('div', { class: 'big' }, rub(x.revenueMinor, x.currency))) : h('div', { class: 'big' }, rub(0, s.currency))),
       h('div', { class: 'grid st-grid' },
         h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Количество консультаций'), h('div', { class: 'big' }, s.consultations), h('div', { class: 'row sp' }, h('span', {}, 'Онлайн'), h('b', {}, s.online)), h('div', { class: 'row sp' }, h('span', {}, 'Очно'), h('b', {}, s.offline))),
         h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Активные пользователи'), [['doctor', 'Врачи'], ['patient', 'Пациенты'], ['clinic', 'Медцентры']].map(([k, t]) => h('div', { class: 'row sp', style: 'flex-wrap:nowrap' }, h('span', { style: 'min-width:0' }, t), h('b', {}, s.users[k] || 0)))),
-        h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Средний чек'), h('div', { class: 'big sum' }, money(s.avgCheckMinor)))),
+        h('div', { class: 'card' }, h('div', { class: 'muted' }, 'Средний чек'), s.money.length ? s.money.map((x) => h('div', { class: 'big sum' }, rub(x.avgMinor, x.currency))) : h('div', { class: 'big sum' }, rub(0, s.currency)))),
       h('div', { class: 'card' }, h('h2', {}, 'Популярные специальности'), s.popular.length ? s.popular.map((x) => h('div', { class: 'barrow' }, h('span', {}, x.name), h('span', { class: 'bar' }, h('i', { style: `width:${Math.max(6, (x.n / max) * 100)}%` })), h('b', {}, x.n))) : h('p', { class: 'muted' }, 'Данных пока нет')),
       h('div', { class: 'card' }, h('h2', {}, 'Приёмы за 30 дней'), svg, s.series.length < 2 ? h('p', { class: 'muted' }, 'Недостаточно данных для графика') : null),
       h('button', { class: 'btn block', onclick: () => act(() => download('/stats/report', 'healkap-report.csv'), 'Отчёт скачан') }, 'Скачать отчёт'));
