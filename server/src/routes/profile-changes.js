@@ -4,6 +4,7 @@
 // Дату рождения человек не меняет: она задаётся при регистрации. Исправить её может только владелец или админ с правом «accounts».
 import { hmac, encrypt, sealServer } from '../crypto.js';
 import { emailOf, mailAddress } from '../mail-notify.js';
+import { freshIfNoPw } from '../fresh.js';
 import { userLang } from '../lang.js';
 import { MAIL } from '../mail-texts.js';
 import { sealRequest, openRequest, encryptOldRequestEmails } from '../request-email.js';
@@ -134,6 +135,7 @@ export default async function (app) {
       if (list.join('\n') !== cur.join('\n')) patch.specialties = list;
     }
     if (!Object.keys(patch).length) throw new HttpError(400, 'nothing_to_change');
+    if (patch.email) await freshIfNoPw(app, req);   // на почту приходит код для входа
     if (patch.login) {
       patch.login = patch.login.toLowerCase();
       const own = (await db.query('SELECT login FROM users WHERE id = $1', [req.auth.user.id])).rows[0]?.login;
