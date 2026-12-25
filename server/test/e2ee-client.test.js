@@ -218,8 +218,7 @@ test('новое устройство получает и ещё не откры
 test('не открытые сообщения: обрыв связи и неподтверждённый ключ посчитаны и берутся в следующий раз', async () => {
   const mid = await post('P', 'D', 'при плохой связи'), req = U.D.c.req;
   U.D.c.req = function (m, url, ...a) { if (m === 'POST' && url.endsWith('/unread')) throw new TypeError('fetch failed'); return req.call(this, m, url, ...a); };
-  assert.deepEqual({ ...await U.D.e.gather() }, { failed: 1, pending: 0 });
-  U.D.c.req = req;
+  try { assert.deepEqual({ ...await U.D.e.gather() }, { failed: 1, pending: 0 }); } finally { U.D.c.req = req; }
   const again = await phone('D', U.D.e.disk); assert.equal(await again.cached(mid), null);
   assert.deepEqual({ ...await again.gather() }, { failed: 0, pending: 0 });
   assert.equal((await again.cached(mid)).p.body, 'при плохой связи');
@@ -237,6 +236,21 @@ test('код восстановления: в копию попадают и е�
   for (let i = 0; i < 40 && !(await db.query('SELECT 1 FROM e2ee_history WHERE message_id = $1', [mid])).rowCount; i++) await new Promise((r) => setTimeout(r, 250));
   const e = await phone('D', undefined, 'restore'); await e.restoreWithCode(code1); await e.histFetch(chat);
   assert.equal((await e.cached(mid)).p.body, 'не открыто до потери телефона');
+});
+
+test('не открытые сообщения: пришедшее во время загрузки тоже попадает на устройство', async () => {
+  const { c } = U.D, req = c.req; let late = null;
+  c.req = async function (m, url, ...a) { const r = await req.call(this, m, url, ...a); if (!late && m === 'GET' && url.includes('/unread')) late = await post('P', 'D', 'пришло во время загрузки'); return r; };
+  try { const first = U.D.e.gather(), second = U.D.e.gather(); await first; assert.deepEqual({ ...await second }, { failed: 0, pending: 0 }); } finally { c.req = req; }
+  assert.equal((await U.D.e.cached(late)).p.body, 'пришло во время загрузки');
+});
+
+test('не открытые сообщения: часы сервера отошли назад, первые сообщения не пропущены', async () => {
+  const mid = await post('P', 'D', 'раньше устройства'), dev = (await U.D.e.myDevices()).find((d) => d.current).id;
+  const was = (await db.query('SELECT created_at FROM e2ee_devices WHERE id = $1', [dev])).rows[0].created_at;
+  await db.query(`UPDATE e2ee_devices SET created_at = (SELECT created_at FROM chat_messages WHERE id = $2) + interval '1 minute' WHERE id = $1`, [dev, mid]);
+  try { assert.ok((await U.D.c.get('/api/app/e2ee/unread?device=' + dev)).json.items.some((i) => i.id === mid)); }
+  finally { await db.query('UPDATE e2ee_devices SET created_at = $2 WHERE id = $1', [dev, was]); }
 });
 
 test('не открытые сообщения: только свои и только со своего устройства', async () => {
@@ -272,7 +286,7 @@ test('перенос переписки: приложение закрыли п�
   const e = await phone('D', undefined, 'restore'), L = await e.requestLink(); let done = false; L.done.then(() => { done = true; });
   const [l] = await old.pendingLinks(); await old.approveLink(l);
   for (let i = 0; i < 40 && L.now.all === null; i++) await new Promise((r) => setTimeout(r, 200));
-  for (let i = 0; i < 40 && e.state() !== 'ready'; i++) await new Promise((r) => setTimeout(r, 100));
+  for (let i = 0; i < 40 && !(e.state() === 'ready' && (await e.myDevices()).some((d) => d.current)); i++) await new Promise((r) => setTimeout(r, 100));
   assert.equal(e.state(), 'ready'); assert.equal(done, false, 'переписка ещё не перенесена'); assert.equal(await e.cached(mid), null);
   const fresh = await post('P', 'D', 'пока загружалось');
   await db.query(`UPDATE e2ee_links SET created_at = now() - interval '3 hours' WHERE box IS NOT NULL`);   // после ответа переписка ждёт сутки
