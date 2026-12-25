@@ -37,7 +37,7 @@ export const memberOut = (cfg, m, all) => ({ id: m.id, name: m.full_name, positi
   permissions: permsOf(m), rightsChanged: m.role !== 'owner' && m.post !== 'other' && !same(permsOf(m), rightsOf(m.post, m.reach, m.wide)), status: m.status, phone: contact(cfg, m, 'phone'), email: contact(cfg, m, 'email'),
   startedOn: m.started, accessUntil: m.until_day, createdAt: m.created_at, lastSeenAt: m.last_seen ?? null, keyUntil: m.key_until ?? null,
   acting: m.act_for ? { name: m.act_for, post: m.act_post, until: m.act_until } : null, substitute: m.sub_name ? { name: m.sub_name, until: m.sub_until } : null });
-export const MEMBERS = `SELECT m.*, m.dept_list AS dept_ids, ARRAY(SELECT d.name FROM clinic_departments d WHERE d.id = ANY(m.dept_list) ORDER BY lower(d.name)) AS dept_names, r.name AS role_name, to_char(m.started_on, 'YYYY-MM-DD') AS started, to_char(m.access_until - interval '1 day', 'YYYY-MM-DD') AS until_day, (SELECT max(last_seen_at) FROM clinic_devices d WHERE d.member_id = m.id) AS last_seen,
+export const MEMBERS = `SELECT m.*, m.dept_list AS dept_ids, ARRAY(SELECT d.name FROM clinic_departments d WHERE d.id = ANY(m.dept_list) ORDER BY lower(d.name)) AS dept_names, r.name AS role_name, to_char(m.started_on, 'YYYY-MM-DD') AS started, to_char(CASE WHEN EXISTS (SELECT 1 FROM clinic_acting x WHERE x.member_id = m.id AND x.temp) THEN m.access_until AT TIME ZONE c.timezone ELSE m.access_until::timestamp END - interval '1 day', 'YYYY-MM-DD') AS until_day, (SELECT max(last_seen_at) FROM clinic_devices d WHERE d.member_id = m.id) AS last_seen,
     a.post AS act_post, af.full_name AS act_for, to_char(a.until AT TIME ZONE c.timezone - interval '1 day', 'YYYY-MM-DD') AS act_until, sb.full_name AS sub_name, to_char(s.until AT TIME ZONE c.timezone - interval '1 day', 'YYYY-MM-DD') AS sub_until,
     (SELECT max(expires_at) FROM clinic_keys k WHERE k.member_id = m.id AND k.used_at IS NULL AND k.revoked_at IS NULL AND k.expires_at > now()) AS key_until
   FROM (SELECT m.*, ${DEPTS} AS dept_list, ${WIDE} AS wide FROM clinic_members m) m JOIN clinics c ON c.user_id = m.clinic_id LEFT JOIN clinic_roles r ON r.id = m.role_id
@@ -495,11 +495,12 @@ export default async function (app) {
   }));
 
   // ---- История действий: только чтение. С границей видно действия о своих врачах и филиалах, своих подчинённых и собственные. ----
+  // С выбранным филиалом скрыты действия других филиалов; общие, без филиала, остаются.
   app.get('/audit', staff({ schema: { querystring: obj({ before: { type: 'integer', minimum: 1 }, member: uuid, branch: uuid }) } }), async (req) => {
     const me = req.auth.member, team = me.wide ? [] : (await db.query(`${MEMBERS} WHERE m.clinic_id = $1`, [mid(req)])).rows.filter((m) => over(me, m)).map((m) => m.id);
     return (await db.query(
     `SELECT id, ts, member_name AS name, role, device_name AS device, ip, action, target, before, after, result FROM clinic_audit
-      WHERE clinic_id = $1 AND ($2::bigint IS NULL OR id < $2) AND ($3::uuid IS NULL OR member_id = $3) AND (member_id = $5 OR (($4::uuid[] IS NULL OR doctor_id = ANY($4)) AND ($6::uuid[] IS NULL OR branch_id = ANY($6) OR (branch_id IS NULL AND member_id = ANY($7))))) AND ($8::uuid IS NULL OR branch_id = $8) ORDER BY id DESC LIMIT 50`,
+      WHERE clinic_id = $1 AND ($2::bigint IS NULL OR id < $2) AND ($3::uuid IS NULL OR member_id = $3) AND (member_id = $5 OR (($4::uuid[] IS NULL OR doctor_id = ANY($4)) AND ($6::uuid[] IS NULL OR branch_id = ANY($6) OR (branch_id IS NULL AND member_id = ANY($7))))) AND ($8::uuid IS NULL OR branch_id IS NULL OR branch_id = $8) ORDER BY id DESC LIMIT 50`,
       [mid(req), req.query.before ?? null, req.query.member ?? null, doctorScope(req), me.id, branchScope(req), team, req.query.branch ? viewScope(req)[0] : null])).rows;
   });
 

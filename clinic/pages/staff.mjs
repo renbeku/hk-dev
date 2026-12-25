@@ -5,7 +5,7 @@ import { cutNote, day, lost, memberCard, memberForm, standLine, status, warnKey 
 import { PERM, POST, appoints, permBoxes, positionOf, postOf, readPerms } from '../perms.mjs';
 import { afterCut } from '../secure.mjs';
 import { teamCard, teamSteps, tree } from '../team.mjs';
-import { tr, word } from '../i18n.mjs';
+import { tr } from '../i18n.mjs';
 
 const STATUS = { work: tr('Кроме уволенных'), active: tr('Работают'), invited: tr('Ждут ключ'), suspended: tr('Приостановлены'), dismissed: tr('Уволены') };
 
@@ -35,7 +35,7 @@ export default async function (el, { me: { member: me }, alive, go, can, arg }) 
       return draw(el, html`${top()}${steps.some((s) => !s[2]) && teamCard(steps)}<section class="card">${tree(place() ? { ...ctx, branches: ctx.branches.filter((b) => b.id === place()), depts: ctx.depts.filter((d) => d.branchId === place()), members: ctx.members.filter((m) => !m.branchIds.length || m.branchIds.includes(place())) } : ctx)}</section>`);
     }
     const pick = (name, label, all, items) => html`<select data-f="${name}" aria-label="${label}"><option value="">${all}</option>${items.map(([k, t]) => html`<option value="${k}" ${want[name] === k ? 'selected' : ''}>${t}</option>`)}</select>`;
-    draw(el, html`${top()}<div class="bar filters"><input type="search" data-f="q" value="${want.q}" placeholder="Поиск по имени" aria-label="Поиск по имени" maxlength="80">${ctx.branches.length > 1 && !place() && pick('branch', tr('Филиал'), tr('Все филиалы'), ctx.branches.map((b) => [b.id, word(b.name)]))}${pick('post', tr('Должность'), tr('Все должности'), Object.entries(POST).filter(([k]) => owner || appoints(me).includes(k)))}
+    draw(el, html`${top()}<div class="bar filters"><input type="search" data-f="q" value="${want.q}" placeholder="Поиск по имени" aria-label="Поиск по имени" maxlength="80">${pick('post', tr('Должность'), tr('Все должности'), Object.entries(POST).filter(([k]) => owner || appoints(me).includes(k)))}
         ${ctx.depts.length > 0 && pick('dept', tr('Отделение'), tr('Все отделения'), ctx.depts.map((d) => [d.id, d.name]))}<select data-f="status" aria-label="Статус">${Object.entries(STATUS).map(([k, t]) => html`<option value="${k}" ${want.status === k ? 'selected' : ''}>${t}</option>`)}</select></div>
       <section class="card" id="people"></section>
       ${owner && html`<section class="card"><div class="split"><h2>Наборы прав</h2><button class="btn small" data-newrole>Создать набор</button></div><p class="muted">Готовые права для других должностей: бухгалтера, маркетолога и так далее</p>${ctx.roles.length ? html`<ul class="rows">${ctx.roles.map((r) => html`<li><button data-open data-r="${r.id}"><div><b>${r.name}</b><small>${r.permissions.map((p) => PERM[p]).join(', ') || tr('Без прав')}</small></div>${tag(tr('Назначен: ') + r.members)}</button></li>`)}</ul>` : empty(tr('Например: «Бухгалтер» или «Менеджер». Набор можно назначить нескольким сотрудникам'))}</section>`}`);
@@ -43,7 +43,7 @@ export default async function (el, { me: { member: me }, alive, go, can, arg }) 
   }
   function people() {
     const q = want.q.trim().toLowerCase(), list = ctx.members.filter((m) => (want.status === 'work' ? ['active', 'invited', 'suspended'].includes(m.status) : m.status === want.status) && (!want.branch || !m.branchIds.length || m.branchIds.includes(want.branch)) && (!want.post || m.post === want.post) && (!want.dept || m.departmentIds.includes(want.dept)) && (!q || m.name.toLowerCase().includes(q)));
-    draw($('#people', el), list.length ? html`<ul class="rows">${list.map((m) => html`<li><button data-open data-m="${m.id}"><span class="ava">${m.name.slice(0, 1).toUpperCase()}</span><div><b>${m.name}</b><small>${[postOf(m), positionOf(m), m.departments.join(', '), m.accessUntil && tr('доступ до ') + day(m.accessUntil)].filter(Boolean).join(', ')}</small>${m.boss && html`<small>${tr`Подчиняется: ${m.boss}`}</small>`}${standLine(m) && html`<small>${standLine(m)}</small>`}</div>${m.rightsChanged && tag(tr('Права изменены'), 'yellow')}${tag(...status(m))}</button></li>`)}</ul>` : empty(ctx.members.length ? tr('Никого не нашли') : tr('Подчинённых пока нет')));
+    draw($('#people', el), list.length ? html`<ul class="rows">${list.map((m) => html`<li><button data-open data-m="${m.id}"><span class="ava">${m.name.slice(0, 1).toUpperCase()}</span><div><b>${m.name}</b><small>${[postOf(m), positionOf(m), m.departments.join(', '), m.accessUntil && tr('доступ до ') + day(m.accessUntil)].filter(Boolean).join(', ')}</small>${m.boss && html`<small>${tr`Подчиняется: ${m.boss}`}</small>`}${standLine(m) && html`<small class="cap">${standLine(m)}</small>`}</div>${m.rightsChanged && tag(tr('Права изменены'), 'yellow')}${tag(...status(m))}</button></li>`)}</ul>` : empty(ctx.members.length ? tr('Никого не нашли') : tr('Подчинённых пока нет')));
   }
   function roleForm(r) {
     const had = r?.members > 0 && r.permissions.includes('chats');

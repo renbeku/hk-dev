@@ -887,7 +887,7 @@ async function pgAccounts(el) {
 const CL_ST = { created: ['Создан', 'gold'], pending: ['Ожидает подтверждения', 'gold'], review: ['На проверке', 'gold'], active: ['Активен', 'green'], suspended: ['Приостановлен', 'red'], blocked: ['Заблокирован', 'red'], archived: ['В архиве', 'red'] };
 const CL_ROLE = { owner: 'Владелец', admin: 'Администратор', custom: 'Свои права', healkap: 'HealKap' };
 const CL_POST = { manager: 'Управляющий филиалом', chief: 'Главврач', head: 'Заведующий отделением', admin: 'Администратор', reception: 'Регистратор', other: 'Другая должность' };
-const clStand = (m) => { const d = (x) => x.split('-').reverse().join('.'); return m.acting ? `замещает: ${m.acting.name}, до ${d(m.acting.until)}` : m.substitute && `его замещает: ${m.substitute.name}, до ${d(m.substitute.until)}`; };
+const clStand = (m) => { const d = (x) => x.split('-').reverse().join('.'); return m.acting ? `замещает: ${m.acting.name}, до ${d(m.acting.until)}` : m.substitute && `замещающий: ${m.substitute.name}, до ${d(m.substitute.until)}`; };
 const clJob = (m) => (m.role === 'owner' ? CL_ROLE.owner : m.post === 'other' ? m.position || m.roleName || CL_POST.other : CL_POST[m.post]);
 const CL_DEV = { online: ['Онлайн', 'green'], locked: ['Экран закрыт', 'gold'], offline: ['Офлайн', ''], ended: ['Сеанс завершён', ''], pending: ['Ждёт подтверждения', 'gold'], blocked: ['Заблокировано', 'red'] };
 const CL_ACT = { login: 'Вход', logout: 'Выход', unlock: 'Подтверждение личности', 'key.wrong': 'Неверный ключ подключения', 'member.activate': 'Сотрудник подключился', 'member.create': 'Создан сотрудник', 'member.edit': 'Данные и права сотрудника изменены',

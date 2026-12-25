@@ -94,14 +94,15 @@ test('управляющий ведёт второй филиал, пока та
   good(await end(C.owner, 'manager')); assert.deepEqual(await list(), ['Пациент Севера']);
   for (const u of ['patients', 'waits', 'audit']) bad(await C.managerN.get(`${A}/${u}?branch=${main}`), 404, 'branch_not_found');
   assert.deepEqual(good(await C.owner.get(`${A}/patients?branch=${north}`)).map((x) => x.name), ['Пациент Севера']);
-  const log = good(await C.owner.get(`${A}/audit?branch=${north}`)); assert.ok(log.length && log.every((e) => e.action !== 'member.create'));
+  const log = good(await C.owner.get(`${A}/audit?branch=${north}`)); const at = new Set((await db.query('SELECT DISTINCT branch_id FROM clinic_audit WHERE id = ANY($1)', [log.map((e) => e.id)])).rows.map((r) => r.branch_id));
+  assert.ok(at.has(north) && at.has(null) && !at.has(main), 'свой филиал и общее, без чужого филиала');
   assert.deepEqual(good(await C.owner.get(`${A}/patients?branch=${clinic}`)), []);
 });
 
 test('врач замещает заведующего: временный вход, только его отделение, в срок закрывается, второй раз без нового ключа', async () => {
   await unlock(C.owner); await unlock(C.chief);
   bad(await C.chief.post(`${A}/members/${ID.head}/acting`, { doctorId: clinic, until: today }), 404, 'doctor_not_found');
-  const r = good(await C.chief.post(`${A}/members/${ID.head}/acting`, { doctorId: dN, until: addDays(today, 3) })); assert.equal(r.status, 'invited');
+  const r = good(await C.chief.post(`${A}/members/${ID.head}/acting`, { doctorId: dN, until: addDays(today, 3) })); assert.equal(r.status, 'invited'); assert.equal(good(await C.owner.get(A + '/members')).find((x) => x.id === r.id).accessUntil, addDays(today, 3));
   bad(await C.chief.post(`${A}/members/${r.id}/key`), 403); ID.temp = r.id; await unlock(C.owner);
   C.temp = await enter(good(await C.owner.post(`${A}/members/${r.id}/key`)).code, 'Врач');
   const m = await me(C.temp); assert.equal(m.post, 'head'); assert.deepEqual(m.departments, ['Кардиология']);
