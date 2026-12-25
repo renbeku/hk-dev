@@ -236,7 +236,7 @@ function post(p) {
   </article>`;
 }
 /* Лента: публикации HealKap и аккаунтов приходят с сервера (messenger.js, loadHKFeed). */
-$id('feed').innerHTML = '<div class="empty glass" id="feedEmpty"><b>Пока нет публикаций</b><small>Новости HealKap, врачей и медцентров появятся здесь</small></div>';
+$id('feed').innerHTML = '<div class="feed-more" id="feedEmpty"><i></i><i></i><i></i></div>';
 
 const DESC = '';
 const ORG_DESC = '';

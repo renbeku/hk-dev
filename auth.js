@@ -1069,23 +1069,31 @@
   document.addEventListener('submit', e => { if (e.target.id === 'piForm') setTimeout(saveFromPatient, 0); });
 
   /* ---------- старт ---------- */
+  // Заставка с сердцем закрывает приложение, пока не готов нужный экран. Без входа под ней сразу первый экран.
+  const boot = window.hkBoot || { done() {}, beat() {} };
   // Ссылка из письма восстановления: #reset=… — токен убираем из адреса сразу (не останется в истории и закладках).
   const rsHash = /[#&]reset=([A-Za-z0-9_-]{20,100})/.exec(location.hash);
   if (rsHash) {
     try { history.replaceState(null, '', location.pathname + location.search); } catch (_) {}
     rsToken = rsHash[1]; RF.reset(); $('auRsCodeRow').hidden = true; $('auRsErr').textContent = '';
-    setTimeout(() => { layer.hidden = false; go('reset'); requestAnimationFrame(() => layer.classList.add('open')); }, 0);
+    setTimeout(() => { layer.hidden = false; go('reset'); requestAnimationFrame(() => layer.classList.add('open')); boot.done(); }, 0);
   }
+  let np0 = null;
   const sess = LS.get('hk_session'), a0 = sess && accts()[sess];
-  if (a0) { if (roleAt()) here('/'); applyAcct(a0); if (LOCK.on()) LOCK.show('unlock'); else if (!mustLock(a0)) knowNp(a0).then(() => { if (LS.get('hk_session') === sess) mustLock(a0); }); } else { LS.set('hk_session', null); open(); }
+  if (a0) { if (roleAt()) here('/'); applyAcct(a0); 
+    // Код пароль уже закрывает приложение. Иначе ждём ответа о сеансе: он мог закончиться, тогда ленту показывать нельзя. Без сети ответ об ошибке приходит сразу.
+    if (LOCK.on()) { LOCK.show('unlock'); boot.done(); } else if (mustLock(a0)) boot.done();
+    else if (a0.server) { setTimeout(boot.done, 3500); np0 = knowNp(a0).then(() => { if (LS.get('hk_session') === sess) mustLock(a0); }); }
+  } else { LS.set('hk_session', null); open(); boot.beat(steps.welcome); if (!rsHash) boot.done(); }
   // Аккаунт с сервера: проверяем сеанс. Сеанс закрыт (выход на другом устройстве, блокировка) — на экран входа;
   // нет связи — работаем с сохранённой копией. Заодно обновляем профиль данными сервера.
-  if (a0 && a0.server) api('GET', '/app/me').then((r) => {
+  if (a0 && a0.server) api('GET', '/app/me').then(async (r) => {
     if (LS.get('hk_session') !== sess) return;   // пока ждали ответ, вышли или вошли в другой аккаунт
     if (r.status === 401 || r.status === 403) closed();
     else if (r.status === 200 && r.json.login) {
       const a = fromMe(r.json); moveSession(a); saveAcct(a); applyAcct(a);
     }
+    if (!leaving) { await np0; boot.done(); }
   });
   // Копия аккаунта без сервера (прежние демо-аккаунты, созданные на устройстве) — войти заново через сервер.
   else if (a0) endSession();
