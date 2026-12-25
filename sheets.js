@@ -659,7 +659,7 @@
       <input type="password" id="pwNew2" placeholder="Повторите новый пароль" autocomplete="new-password">
       <input type="text" id="pwCode" inputmode="numeric" placeholder="Код из приложения или резервный код" autocomplete="one-time-code" maxlength="20" ${TFA && TFA.enabled ? '' : 'hidden'}>
       <button class="st-eye" type="button" id="pwEye">Показать пароли</button>
-      ${((window.HKE2EE && window.HKE2EE.server()) || {}).byPassword ? '<p class="st-note">После смены пароля сменится и ключ переписки медцентра. Прежний код восстановления перестанет действовать, понадобится новый.</p>' : ''}
+      ${((window.HKE2EE && window.HKE2EE.server()) || {}).byPassword ? '<p class="st-note">После смены пароля сменится и ключ переписки медцентра.</p>' + (window.HKE2EE.server().hasBackup ? '<p class="st-note">Прежний код восстановления перестанет действовать, понадобится новый.</p>' : '') : ''}
       <p class="st-err" id="pwErr"></p>
       <button class="st-btn st-blue" type="submit" id="pwSave" disabled>Сохранить пароль</button>
     </form>
