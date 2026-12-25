@@ -320,8 +320,11 @@ done
 for P in "$HK_PANEL_PATH" "$HK_ADMIN_PATH"; do
   mkdir -p "$HK_WEB_ADMIN_DIR/$P"
   rsync -a --delete --exclude=/assets/owner "$HK_APP_DIR/admin/" "$HK_WEB_ADMIN_DIR/$P/"
-  # Значок панели владельца свой (щит): те же имена файлов, поэтому ссылки в index.html, manifest и sw.js общие.
-  if [ "$P" = "$HK_PANEL_PATH" ]; then cp "$HK_APP_DIR"/admin/assets/owner/*.png "$HK_WEB_ADMIN_DIR/$P/assets/"; fi
+  # Панель владельца на экране «Домой»: свой значок (щит, те же имена файлов) и имя Super Admin вместо Admin.
+  if [ "$P" = "$HK_PANEL_PATH" ]; then
+    cp "$HK_APP_DIR"/admin/assets/owner/*.png "$HK_WEB_ADMIN_DIR/$P/assets/"
+    sed -i -e 's#"Admin"#"Super Admin"#g' -e 's#<title>Admin<#<title>Super Admin<#' "$HK_WEB_ADMIN_DIR/$P/index.html" "$HK_WEB_ADMIN_DIR/$P/manifest.webmanifest"
+  fi
   sed -i "s#\"/admin/\"#\"/$P/\"#g" "$HK_WEB_ADMIN_DIR/$P/manifest.webmanifest"
 done
 # Публичные страницы врачей и медцентров (/p/<ник>): своя оболочка + стили и картинки приложения пациента
@@ -433,8 +436,8 @@ location ^~ /clinic/api/ {
 location ^~ /clinic/ {
   root $HK_WEB_ADMIN_DIR;
   index index.html;
-  types { text/html html; text/css css; text/javascript mjs js; }
-  add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+  types { text/html html; text/css css; text/javascript mjs js; application/manifest+json webmanifest; }
+  add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; manifest-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
   add_header X-Content-Type-Options nosniff always;
   add_header Referrer-Policy no-referrer always;
   include snippets/healkap-hsts.conf;
