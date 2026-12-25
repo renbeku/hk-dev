@@ -52,7 +52,8 @@ function linkDraw() {
 }
 function linkFollow(j) {
   if (link === j) return;
-  link = j; j.on = linkDraw; linkDraw();
+  link = j; let seen = false; linkDraw();
+  j.on = () => { linkDraw(); if (!seen && j.now.all !== null && E2.state() === 'ready') { seen = true; dispatchEvent(new Event('hk-moved')); } };   // открытый чат: «ещё загружается» вместо «нет ключа»
   setTimeout(() => { if (link === j && j.now.all === null) { j.late = true; linkDraw(); } }, 30e3);
   j.done.then(() => { const f = onMoved; if (link === j) link = null; toast(tr('Переписка открыта на этом компьютере')); if (document.getElementById('lk')) $('#dlg').close(); if (f) f(); else dispatchEvent(new Event('hk-moved')); })
     .catch((e) => {
