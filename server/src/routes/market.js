@@ -169,7 +169,7 @@ export default async function (app) {
           AND (p2.published_at, p2.id) < (p.published_at, p.id)) >= $2) AS over_limit
       FROM products p WHERE p.seller_id = $1 ORDER BY p.created_at DESC`, [uid, state.limit])).rows;
     return {
-      ...state, currency: await platformCurrency(db), rules: MARKET_RULES, categories: CATEGORIES,
+      ...state, currency: await platformCurrency(db), rules: MARKET_RULES, categories: CATEGORIES, checkups: 'Чекапы',
       products: rows.map((r) => ({
         ...card({ ...r, seller_uid: uid }), status: r.status, hidden: r.hidden, note: r.note, overLimit: r.over_limit, openOrders: r.open_orders,
         draft: r.draft ? { ...r.draft, photos: r.draft.photos || r.draft_photos } : null, submittedAt: r.submitted_at, createdAt: r.created_at,
@@ -189,6 +189,7 @@ export default async function (app) {
       const id = (await q.query('INSERT INTO products(seller_id, title, category, price) VALUES($1,$2,$3,$4) RETURNING id', [uid, d.title, d.category, d.price])).rows[0].id;
       await setFields(q, id, d);
       await setLivePhotos(q, id, d.photos);
+      req.clinicTarget = d.title;
       return { id, status: 'pending' };
     });
   });
@@ -202,7 +203,7 @@ export default async function (app) {
       if (!p) throw new HttpError(404, 'not_found');
       const s = await sellerState(q, uid);
       if (!s.can) throw new HttpError(403, s.reason);
-      const d = await clean(q, uid, req.body);
+      const d = await clean(q, uid, req.body); req.clinicTarget = d.title;
       if ((await q.query('SELECT 1 FROM product_photos WHERE id = ANY($1) AND product_id IS NOT NULL AND product_id <> $2', [d.photos, p.id])).rowCount) throw new HttpError(400, 'bad_photos');
       if (p.status === 'published') {
         // Фото новой версии: уже текущие остаются, новые привязываются как «на проверке».
@@ -220,21 +221,24 @@ export default async function (app) {
   });
   // Снять с продажи / вернуть в продажу (без новой проверки: товар не менялся).
   app.post('/app/market/products/:id/hide', { preHandler: auth(), schema: { params: idParams, body: { type: 'object', required: ['hidden'], additionalProperties: false, properties: { hidden: { type: 'boolean' } } } } }, async (req) => {
-    const r = await db.query('UPDATE products SET hidden = $3, updated_at = now() WHERE id = $1 AND seller_id = $2 RETURNING id', [req.params.id, req.auth.user.id, req.body.hidden]);
+    const r = await db.query('UPDATE products SET hidden = $3, updated_at = now() WHERE id = $1 AND seller_id = $2 RETURNING title', [req.params.id, req.auth.user.id, req.body.hidden]);
     if (!r.rowCount) throw new HttpError(404, 'not_found');
+    req.clinicTarget = r.rows[0].title;
     return { ok: true };
   });
   // Отменить изменения на проверке — остаётся опубликованная версия.
   app.post('/app/market/products/:id/draft/cancel', { preHandler: auth(), schema: { params: idParams } }, async (req) => tx(db, async (q) => {
-    const r = await q.query('UPDATE products SET draft = NULL WHERE id = $1 AND seller_id = $2 AND draft IS NOT NULL RETURNING id', [req.params.id, req.auth.user.id]);
+    const r = await q.query('UPDATE products SET draft = NULL WHERE id = $1 AND seller_id = $2 AND draft IS NOT NULL RETURNING title', [req.params.id, req.auth.user.id]);
     if (!r.rowCount) throw new HttpError(404, 'not_found');
+    req.clinicTarget = r.rows[0].title;
     await q.query('DELETE FROM product_photos WHERE product_id = $1 AND NOT live', [req.params.id]);
     return { ok: true };
   }));
   // Удалить товар. Заказы остаются: в них снимок названия и цены.
   app.post('/app/market/products/:id/delete', { preHandler: auth(), schema: { params: idParams } }, async (req) => {
-    const r = await db.query('DELETE FROM products WHERE id = $1 AND seller_id = $2 RETURNING id', [req.params.id, req.auth.user.id]);
+    const r = await db.query('DELETE FROM products WHERE id = $1 AND seller_id = $2 RETURNING title', [req.params.id, req.auth.user.id]);
     if (!r.rowCount) throw new HttpError(404, 'not_found');
+    req.clinicTarget = r.rows[0].title;
     return { ok: true };
   });
 

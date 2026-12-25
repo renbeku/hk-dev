@@ -15,7 +15,7 @@ export function serviceText(s, lang) {
   const word = (w) => DATA_WORD.get(w)?.[lang === 'en' ? 0 : 1] ?? w, m = /^Консультация: (.+)$/.exec(s);
   if (!m) return word(s);
   const spec = word(m[1][0].toUpperCase() + m[1].slice(1));
-  return `${word('Консультация')}: ${/^\p{L}\p{Lu}/u.test(spec) ? spec : spec[0].toLowerCase() + spec.slice(1)}`;
+  return `${word('Консультация')}${lang === 'hy' ? '՝' : ':'} ${/^\p{L}\p{Lu}/u.test(spec) ? spec : spec[0].toLowerCase() + spec.slice(1)}`;
 }
 
 const LOCALE = { ru: 'ru-RU', en: 'en-GB', hy: 'hy-AM' };

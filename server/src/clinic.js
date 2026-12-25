@@ -59,6 +59,7 @@ const ROUTES = new Map(Object.entries({
   'POST /app/me/profile-change': ['profile.edit', 'profile.change'], 'POST /app/me/avatar': ['profile.edit', 'profile.change'], 'POST /app/me/profile-change/cancel': ['profile.edit', 'profile.cancel'],
 
   'GET /app/market/my': ['orders'], 'GET /app/sales': ['orders'],
+  'POST /app/market/photos': ['orders'], 'POST /app/market/products': ['orders', 'product.create'], 'PUT /app/market/products/:id': ['orders', 'product.edit'], 'POST /app/market/products/:id/draft/cancel': ['orders', 'product.undo'], 'POST /app/market/products/:id/delete': ['orders', 'product.delete'],
   'POST /app/market/products/:id/hide': ['orders', 'product.hide'], 'POST /app/sales/:id/status': ['orders', 'order.status'],
 
   'GET /app/subscription': ['owner'], 'POST /app/subscription/trial': ['owner', 'plan.trial'], 'POST /app/subscription/trial/end': ['owner', 'plan.trial_end'],
@@ -174,14 +175,14 @@ export function needStepup(req) {
   if (!t || new Date(t) <= new Date()) throw new HttpError(403, 'stepup_required');
 }
 
-/** Действия на обычных маршрутах приложения пишутся в историю здесь: маршруты о сотрудниках не знают. */
+/** Действия на обычных маршрутах приложения пишутся в историю здесь: маршруты о сотрудниках не знают. req.clinicTarget: понятное название вместо номера. */
 export function registerClinicAudit(app) {
   app.addHook('onSend', async (req, reply, payload) => {
     const action = req.clinicAction;
     if (!action) return payload;
     req.clinicAction = null;
     const ok = reply.statusCode < 400, p = req.params || {};
-    await clinicAudit(app.db, { req, action, target: action === 'access.denied' ? `${req.method} ${req.routeOptions.url}` : p.id || p.day || req.body?.day || null, after: ok && action === 'order.status' ? { status: req.body?.status } : undefined, result: ok ? 'ok' : reply.statusCode === 403 ? 'denied' : 'failed' })
+    await clinicAudit(app.db, { req, action, target: action === 'access.denied' ? `${req.method} ${req.routeOptions.url}` : req.clinicTarget || p.id || p.day || req.body?.day || null, after: ok && action === 'order.status' ? { status: req.body?.status } : undefined, result: ok ? 'ok' : reply.statusCode === 403 ? 'denied' : 'failed' })
       .catch((e) => req.log.error({ err: e.message }, 'clinic audit'));
     return payload;
   });

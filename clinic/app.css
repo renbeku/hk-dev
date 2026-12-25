@@ -289,3 +289,12 @@ input.pin{text-align:center;letter-spacing:.5em;font-size:22px}
   .print-only{display:block;margin-bottom:12px}.print-logo{width:120px;height:auto}.list th,.list td{color:#000;border-color:#999}
 }
 .form>.btn{margin-top:14px}
+/* Товары медцентра: список и страница товара */
+.goods header>div{flex:1;min-width:0}.goods header b{display:block;overflow-wrap:anywhere}.goods footer{flex-wrap:wrap;justify-content:flex-start}.goods .thumb{width:56px;height:56px}
+.banner-row{display:flex;align-items:center;gap:16px}.banner-row>div{flex:1}.banner-row small{display:block}
+.goods-form .head{justify-content:flex-start}.shot .round{background:rgba(0,0,0,.72);color:#fff;border-color:rgba(255,255,255,.35)}.goods-form .head h2{margin:0}.goods-form h3:first-child{margin-top:0}.goods-form .cols>div>.card{margin-bottom:16px}.goods-form .shots{margin:10px 0 18px}
+.goods-form .shots img{width:104px;height:104px}.shot .pick{display:block;border-radius:12px}.shot.cover img{outline:2px solid var(--accent);outline-offset:-2px}.shot em{position:absolute;left:6px;bottom:6px;padding:1px 8px;border-radius:9px;background:var(--accent);color:#fff;font-size:12px;font-style:normal;pointer-events:none}
+.goods-form .check{margin:0;padding:12px 0;border-top:1px solid var(--line);font-size:15px}.goods-form .check[hidden]{display:none}.goods-form .check small{display:block;color:var(--muted)}.goods-form .check~p{margin:12px 0 0}
+.spec{display:grid;grid-template-columns:1fr 1fr 40px;gap:8px;align-items:center;margin-bottom:10px}.spec input:not([type=file],[type=checkbox],[type=radio]){margin:0}
+.goods-form .wide{width:100%}.goods-form .error:empty{display:none}.goods-form details{margin-top:14px;font-size:14px;color:var(--muted)}.goods-form summary{cursor:pointer}.goods-form ol{margin:10px 0 0;padding-left:20px}.goods-form ol li{margin-bottom:8px}
+@media (max-width:760px){.goods-form .cols{grid-template-columns:1fr}.goods-form .head{flex-direction:row;flex-wrap:nowrap}.goods-form .head .btn{width:auto;flex:none}.banner-row{flex-wrap:wrap}.banner-row .btn{width:100%}}
