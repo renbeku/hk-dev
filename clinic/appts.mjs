@@ -60,7 +60,7 @@ export function patientPicker(d, patient = null, fresh = true) {
     draw(el, html`<label>Пациент<input name="q" type="search" maxlength="80" autocomplete="off" placeholder="ФИО, телефон или имя в HealKap"></label><div class="hits" id="hits"></div>${fresh && html`<button type="button" class="link" data-k="fresh">Новый пациент</button>`}`);
     const q = $('[name=q]', el); q.focus();
     q.oninput = () => { clearTimeout(wait); wait = setTimeout(async () => {
-      const my = ++turn, s = q.value.trim(), list = s.length < 2 ? [] : await get('/app/clinic/patients?q=' + encodeURIComponent(s)).catch(() => []);
+      const my = ++turn, s = q.value.trim(), list = s.length < 2 ? [] : await get('/app/clinic/patients?book=true&q=' + encodeURIComponent(s)).catch(() => []);
       if (my !== turn || !q.isConnected) return;
       found = list; draw($('#hits', el), s.length < 2 ? '' : list.length ? html`${list.slice(0, 6).map((p) => html`<button type="button" data-k="pick" data-id="${p.id}"><b>${p.name}</b><small>${[p.phone, p.nick && '@' + p.nick].filter(Boolean).join(', ')}</small></button>`)}` : html`<p class="muted small">Такого пациента в базе нет</p>`);
     }, 250); };

@@ -59,7 +59,7 @@ export default async function (app) {
     return (await db.query(
       `SELECT u.id, u.display_name AS name, u.city, c.number, c.status, u.status AS account, ${PANEL_PHOTO('u')} AS photo,
               (SELECT count(*)::int FROM clinic_members m WHERE m.clinic_id = u.id AND m.status = 'active') AS members,
-              (SELECT count(*)::int FROM clinic_members m WHERE m.clinic_id = u.id AND m.status = 'invited') AS waiting
+              (SELECT count(*)::int FROM clinic_members m WHERE m.clinic_id = u.id AND m.role = 'owner' AND m.status = 'invited') AS waiting
          FROM users u LEFT JOIN clinics c ON c.user_id = u.id
         WHERE u.role = 'clinic' AND u.status IN ('active','suspended') AND ${ps.sql} ORDER BY coalesce(c.status IN ('pending','review'), false) DESC, waiting DESC, u.created_at DESC LIMIT 200`, ps.args)).rows
       .map((r) => ({ ...r, number: r.number && clinicNumber(r.number) }));
@@ -95,7 +95,7 @@ export default async function (app) {
       publicPhone: u.public_phone || '', ownerLocked: on && await ownerLocked(db, req, u.id),
       branches: on ? (await db.query('SELECT name, main, address FROM clinic_branches WHERE clinic_id = $1 AND archived_at IS NULL ORDER BY main DESC, number', [u.id])).rows : [],
       org: { actualAddress: u.address || '', ...(on ? Object.fromEntries(Object.entries(COL).map(([k, c]) => [k, k === 'licenseUntil' ? u.lic_until : u[c]])) : {}) },
-      members: on ? (await db.query(`${MEMBERS} WHERE m.clinic_id = $1 AND m.status <> 'dismissed' ORDER BY m.role = 'owner' DESC, m.full_name`, [u.id])).rows.map((m) => memberOut(cfg, m)) : [],
+      members: on ? (await db.query(`${MEMBERS} WHERE m.clinic_id = $1 AND m.status <> 'dismissed' ORDER BY m.role = 'owner' DESC, m.full_name`, [u.id])).rows.map((m, i, all) => memberOut(cfg, m, all)) : [],
       devices: on ? await listDevices(db, u.id) : [] };
   });
 
@@ -145,18 +145,20 @@ export default async function (app) {
     });
   });
 
+  // Сотрудникам ключ и сброс входа выдаёт владелец медцентра в кабинете (решение владельца HealKap от 25.12.2026). Здесь только сам владелец.
   const member = async (q, req) => {
     const c = await clinicRow(q, req.params.id);
     const m = (await q.query(`SELECT * FROM clinic_members WHERE id = $1 AND clinic_id = $2 AND status IN ('invited','active') FOR UPDATE`, [req.params.mid, c.user_id])).rows[0];
     if (!m) throw new HttpError(404, 'not_found');
+    if (m.role !== 'owner') throw new HttpError(403, 'staff_by_clinic');
+    await ownerGuard(q, req, m.clinic_id);
     return m;
   };
-  // Ключ показывается один раз и живёт 30 минут. Для действующего сотрудника это ключ нового устройства.
+  // Ключ показывается один раз и живёт 30 минут. Подключившемуся владельцу это ключ нового устройства.
   // Первый ключ владельцу выдают только после проверки личности: способ проверки попадает в журнал.
   app.post('/:id/members/:mid/key', { ...sure(), schema: { ...params('id', 'mid'), body: obj({ identity: { enum: IDENTITY } }) } }, async (req) => tx(db, async (q) => {
-    const m = await member(q, req), identity = m.role === 'owner' && m.status === 'invited' ? req.body?.identity : undefined;
-    if (m.role === 'owner') await ownerGuard(q, req, m.clinic_id);
-    if (m.role === 'owner' && m.status === 'invited' && !identity) throw new HttpError(400, 'identity_required');
+    const m = await member(q, req), identity = m.status === 'invited' ? req.body?.identity : undefined;
+    if (m.status === 'invited' && !identity) throw new HttpError(400, 'identity_required');
     if (!OPEN_STATUS.includes((await clinicRow(q, req.params.id)).status)) throw new HttpError(409, 'clinic_closed');
     const k = await issueKey(q, cfg, m, req.auth.user.id);
     await log(q, req, m.clinic_id, 'key', { target: m.full_name, after: identity && { identity } });
@@ -173,7 +175,6 @@ export default async function (app) {
     const why = validateReason(req.body.reason);
     return tx(db, async (q) => {
       const m = await member(q, req);
-      if (m.role === 'owner') await ownerGuard(q, req, m.clinic_id);
       await cutAccess(q, m.id);
       await q.query(`UPDATE clinic_members SET status = 'invited', pin_hash = NULL WHERE id = $1`, [m.id]);
       await log(q, req, m.clinic_id, 'reset', { target: m.full_name, reason: why });
