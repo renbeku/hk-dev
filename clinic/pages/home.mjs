@@ -1,5 +1,6 @@
-import { $, clock, dayLong, draw, empty, get, html, loading, localDay, plural, setTz, when } from '../core.mjs';
+import { $, clock, dayLong, draw, empty, get, getBranches, html, loading, localDay, plural, setTz, when } from '../core.mjs';
 import { LANG, serviceText, tr } from '../i18n.mjs';
+import { skipTeam, teamCard, teamSkipped, teamSteps } from '../team.mjs';
 
 export default async function (el, { me, can, go, alive, openNotice }) {
   draw(el, loading);
@@ -7,6 +8,9 @@ export default async function (el, { me, can, go, alive, openNotice }) {
   const [cal, chats, sales, links, notes] = await Promise.all([can('general') ? get(`/app/schedule/calendar?from=${s.today}&days=7`) : null, can('chats') ? get('/app/chats') : [], can('orders') ? get('/app/sales') : { orders: [] }, get('/app/workplaces'), can('notices') ? get('/app/notifications?lang=' + LANG) : null]);
   // Записи к врачам есть только у сотрудников: у общего входа этого раздела нет.
   const seen = me.member && can('appts.view') ? (await get(`/app/clinic/appts?from=${s.today}&days=1`)).appts.filter((a) => localDay(a.at) === s.today && a.status !== 'cancelled') : null, docs = seen && seen.length;
+  // Владельцу, пока команда не собрана: с чего начать. Отложить можно, те же шаги остаются в «Сотрудниках».
+  const team = me.member?.role === 'owner' && !teamSkipped() ? teamSteps(...await Promise.all([get('/app/clinic/members'), get('/app/clinic/departments').then((d) => d.departments), getBranches()])) : [];
+  if (team.length && team.every((x) => x[2])) { skipTeam(); team.length = 0; }
   if (!alive()) return;
   const today = cal?.days[0] || { slots: [] }, appts = (d) => d.slots.filter((x) => x.status === 'booked');
   const now = Date.now(), list = appts(today);
@@ -17,12 +21,14 @@ export default async function (el, { me, can, go, alive, openNotice }) {
   const unread = chats.reduce((n, c) => n + c.unread, 0), fresh = sales.orders.filter((o) => o.status === 'new').length;
   const asks = links.links.filter((l) => l.status === 'awaiting' && !l.mine).length;
   const tile = (n, t, sub, to) => html`<button class="card tile" data-go="${to}"><b>${n}</b><span>${t}</span><small>${sub}</small></button>`;
-  draw(el, html`<header class="head"><div><h1>${me.name}</h1><p class="muted cap">${dayLong(s.today)}</p></div></header>
+  draw(el, html`<header class="head"><div><h1>${me.name}</h1><p class="muted cap">${dayLong(s.today)}</p></div></header>${team.length > 0 && teamCard(team, true)}
     <div class="tiles-box"><div class="tiles">${docs !== null && tile(docs, tr('Записей к врачам сегодня'), tr('Расписание врачей'), 'board')}${cal && tile(list.length, tr('Общий график сегодня'), plural(free, tr('свободное окно'), tr('свободных окна'), tr('свободных окон')), 'calendar')}${cal && tile(week, tr('Общий график за 7 дней'), tr('считая сегодня'), 'calendar')}${can('chats') && tile(unread, tr('Новых сообщений'), plural(chats.length, tr('переписка'), tr('переписки'), tr('переписок')), 'chats')}${can('orders') && tile(fresh, tr('Новых заказов'), tr('ждут подтверждения'), 'orders')}</div></div>
     ${asks > 0 && can('doctors.manage') && html`<button class="card banner" data-go="doctors">${plural(asks, tr('врач указал'), tr('врача указали'), tr('врачей указали'))} ваш медцентр местом работы. Подтвердите или отклоните</button>`}
     <div class="cols">${(cal || seen) && html`<section class="card"><h2>Сегодня на приёме</h2>${visits.length ? html`<ul class="rows">${visits.map((x) => html`<li class="${x === next ? 'now' : ''}"><b class="time">${x.t}</b><div><b>${x.patient}</b><small>${serviceText(x.service) || tr('Приём')}, ${x.minutes} мин</small>${x.doctor && html`<small>${x.doctor}</small>`}</div></li>`)}</ul>` : empty(cal && today.off && !seen ? tr('Сегодня выходной') : tr('На сегодня записей нет'))}</section>`}
     ${notes && html`<section class="card"><h2>Последние события</h2>${notes.items.length ? html`<ul class="rows">${notes.items.slice(0, 7).map((n) => html`<li><button data-open="${n.open || ''}"><div><b>${n.title}</b><small>${n.body}</small></div><small>${when(n.at)}</small></button></li>`)}</ul>` : empty(tr('Событий пока нет'))}</section>`}</div>`);
   el.onclick = (e) => {
+    const step = e.target.closest('[data-step]'), later = e.target.closest('[data-later]');
+    if (step) return go('staff', step.dataset.step); if (later) { skipTeam(); return later.closest('.team').remove(); }
     const b = e.target.closest('[data-go]'), o = e.target.closest('[data-open]');
     if (b) go(b.dataset.go); else if (o) openNotice(o.dataset.open);
   };

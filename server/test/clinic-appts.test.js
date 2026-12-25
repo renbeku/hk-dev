@@ -15,8 +15,8 @@ const at = (hm, day = mon) => momentOf(day, toMin(hm), T).toISOString();
 const book = (c, hm, x = {}) => c.post(A + '/appts', { doctorId: d1, branchId: main.id, at: at(hm), minutes: 30, patientId: pat, ...x });
 const card = async (id, c = O) => good(await c.get(`${A}/appts/${id}`));
 const status = async (id, s, x = {}, c = O) => c.post(`${A}/appts/${id}/status`, { v: (await card(id)).v, status: s, ...x });
-async function join(cid, mid, device) {
-  const key = (await hk.post(`/api/panel/clinics/${cid}/members/${mid}/key`, { identity: 'document' })).json.code, c = new Client(app), k = new Authenticator();
+async function join(cid, mid, device, by) {   // by: владелец медцентра, он выдаёт ключ сотруднику; самому владельцу его выдаёт HealKap
+  const key = good(by ? await by.post(`${A}/members/${mid}/key`) : await hk.post(`/api/panel/clinics/${cid}/members/${mid}/key`, { identity: 'document' })).code, c = new Client(app), k = new Authenticator();
   const s = (await c.post(A + '/activate', { key })).json;
   const f = await c.post(A + '/activate/finish', { ticket: s.ticket, response: k.create(s.options), device, terms: true, phone: '+37477123456' });
   assert.equal(f.status, 200, JSON.stringify(f.json));
@@ -42,7 +42,7 @@ before(async () => {
   for (const [doctorId, r] of [[d1, room], [d2, room2]]) good(await O.post(A + '/shifts', { doctorId, branchId: main.id, roomId: r, from: mon, start: '09:00', end: '18:00', breakStart: '13:00', breakEnd: '14:00' }));
   await unlock(O);
   const m = await O.post(A + '/members', { name: 'Регистратор', position: '', role: 'custom', permissions: ['appts.view', 'appts.manage'], branchIds: [north] });
-  rId = good(m).id; R = await join(clinic, rId, 'Стойка');
+  rId = good(m).id; R = await join(clinic, rId, 'Стойка', O);
 });
 after(async () => { await app.close(); await db.end(); });
 
@@ -105,7 +105,10 @@ test('права: филиал, телефон и чужой медцентр', 
   assert.ok(good(await R.get(`${A}/appts?from=${mon}&days=1`)).busy.every((x) => Object.keys(x).sort().join() === 'at,doctorId,minutes'));
   bad(await book(R, '11:30'), 404, 'branch_not_found'); bad(await R.get(`${A}/appts/${first}`), 404);
   bad(await R.get(`${A}/patients/${pat}`), 403, 'missing_permission'); assert.deepEqual(good(await R.get(A + '/patients')), []);
-  const hit = good(await R.get(`${A}/patients?q=${encodeURIComponent('Петров')}`))[0]; assert.ok(hit.phone.includes('*') && hit.visits === undefined);
+  // Пациент другого филиала: по фамилии не виден, при записи находится по целому телефону, номер скрыт.
+  const find = async (s) => good(await R.get(`${A}/patients?q=${encodeURIComponent(s)}`));
+  assert.deepEqual([await find('Петров'), await find(PHONE)], [[], []]); assert.deepEqual(good(await R.get(`${A}/patients?book=true&q=${encodeURIComponent('Петров')}`)), []);
+  const hit = good(await R.get(`${A}/patients?book=true&q=${encodeURIComponent(PHONE)}`))[0]; assert.ok(hit.id === pat && hit.phone.includes('*') && hit.visits === undefined);
   bad(await P.get(`${A}/appts/${first}`), 404); bad(await P.post(A + '/appts', { doctorId: d1, branchId: main.id, at: at('11:30'), minutes: 30, patientId: pat }), 404);
   const pb = good(await P.get(A + '/branches'))[0].id;
   good(await P.post(A + '/shifts', { doctorId: d1, branchId: pb, from: mon, start: '09:00', end: '18:00' }));

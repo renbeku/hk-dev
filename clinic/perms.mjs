@@ -2,12 +2,41 @@
 import { html } from './core.mjs';
 import { tr } from './i18n.mjs';
 
-export const PERM = { 'appts.view': tr('Видеть записи пациентов'), 'appts.manage': tr('Записывать, переносить и отменять'), patients: tr('База пациентов и телефоны'), 'schedule.edit': tr('Менять график и окна'), chats: tr('Переписка с пациентами и врачами'), notices: tr('Уведомления медцентра'), 'doctors.manage': tr('Добавлять и исключать врачей'), 'profile.edit': tr('Страница, услуги и цены'), posts: tr('Посты в ленте'), orders: tr('Заказы и товары'), 'audit.view': tr('История действий') };
+export const PERM = { 'appts.view': tr('Видеть записи пациентов'), 'appts.manage': tr('Записывать, переносить и отменять'), patients: tr('База пациентов и телефоны'), 'schedule.edit': tr('Менять график и окна'), chats: tr('Переписка с пациентами и врачами'), notices: tr('Уведомления медцентра'), 'doctors.manage': tr('Добавлять и исключать врачей'), 'profile.edit': tr('Страница, услуги и цены'), posts: tr('Посты в ленте'), orders: tr('Заказы и товары'), 'audit.view': tr('История действий'), 'staff.view': tr('Видеть своих сотрудников'), 'staff.manage': tr('Добавлять и менять своих сотрудников'), 'departments.manage': tr('Создавать и менять отделения') };
 export const ROLE = { owner: tr('Владелец'), admin: tr('Администратор'), custom: tr('Свои права'), healkap: 'HealKap' };
-/** Роль словами и должность, если она говорит больше роли. Владельцу «Владелец» пишет панель, это та же роль. */
-export const roleOf = (m) => m.roleName || ROLE[m.role];
-export const positionOf = (m) => (m.position && m.position !== roleOf(m) && !(m.role === 'owner' && /^Владелец$/.test(m.position)) ? m.position : '');
-export const jobOf = (m) => positionOf(m) || roleOf(m);
+// Должности, их права и подчинение: то же, что в server/src/clinic-posts.js (сверяет desktop/check.mjs).
+export const POST = { manager: tr('Управляющий филиалом'), chief: tr('Главврач'), head: tr('Заведующий отделением'), admin: tr('Администратор'), reception: tr('Регистратор'), other: tr('Другая должность') };
+export const POST_RIGHTS = {
+  manager: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage'],
+  chief: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage'],
+  head: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'audit.view', 'staff.view'],
+  admin: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'staff.view', 'staff.manage'],
+  reception: ['appts.view', 'appts.manage', 'patients', 'notices'],
+  other: [],
+};
+export const POST_REACH = { manager: 'clinic', chief: 'clinic', head: 'departments' };
+export const LEAD_ONLY = { 'staff.view': ['manager', 'chief', 'head', 'admin'], 'staff.manage': ['manager', 'chief', 'admin'], 'departments.manage': ['manager', 'chief'] };
+/** Общее для всех филиалов: тому, кому открыты не все филиалы, эти права даёт только владелец. */
+export const SHARED = ['chats', 'notices', 'doctors.manage', 'profile.edit'];
+export const UNDER = { manager: ['chief', 'head', 'admin', 'reception'], chief: ['head'], admin: ['reception'] };
+/** Что человек сможет на этой должности: строка под выбором должности. */
+export const POST_ABOUT = {
+  manager: tr('Руководит филиалом: ведёт записи, назначает главврача, заведующих, администраторов и регистраторов. Управляющий в филиале один.'),
+  chief: tr('Видит весь филиал, ведёт записи, управляет отделениями и заведующими. Главврач в филиале один.'),
+  head: tr('Видит записи, пациентов и историю только своего отделения, меняет смены его врачей.'),
+  admin: tr('Ведёт записи и расписание филиала, добавляет регистраторов.'),
+  reception: tr('Записывает, переносит и отменяет, видит пациентов. Расписание врачей не меняет, переписку не видит.'),
+  other: tr('Для бухгалтера, маркетолога и других. Права выбираете вы.'),
+};
+/** Кого может назначать этот человек. */
+export const appoints = (me) => (me.role === 'owner' ? Object.keys(POST) : UNDER[me.post] || []);
+/** Должность словами. У «другой должности» своё название, у владельца должности нет. */
+export const postOf = (m) => (m.role === 'owner' ? ROLE.owner : m.post === 'other' ? m.position || m.roleName || POST.other : POST[m.post] || ROLE[m.role]);
+/** Уточнение к должности, если оно есть и не повторяет её. */
+export const positionOf = (m) => (m.role !== 'owner' && m.post !== 'other' && m.position && m.position !== postOf(m) ? m.position : '');
+export const jobOf = (m) => positionOf(m) || postOf(m);
+/** Кем был человек в строке истории: должность, а в прежних строках роль. */
+export const whoOf = (r) => POST[r] || ROLE[r] || '';
 /** Права, которые не разделить по отделениям: сервер закрывает их сотруднику отделения (WHOLE_ONLY в server/src/clinic.js). */
 export const WHOLE_ONLY = ['chats', 'notices'];
 /** Чьи записи перед сотрудником: строка в шапке раздела. Без границы по отделению пусто. */
@@ -15,6 +44,10 @@ export const deptLine = (me) => me.member?.reach === 'departments' && html`<p cl
 /** Статус медцентра и тариф: те же слова, что в панели HealKap (сверяет desktop/check.mjs). */
 export const CLINIC = { created: tr('Создан'), pending: tr('Ожидает подтверждения'), review: tr('На проверке'), active: tr('Активен'), suspended: tr('Приостановлен'), blocked: tr('Заблокирован'), archived: tr('В архиве') };
 export const PLAN = { free: 'Free', light: 'Light', pro: 'Pro' };
-export const ADMIN_DEFAULT = ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices'];
-export const permBoxes = (on, whole = true) => html`<fieldset class="perms"><legend>Права</legend>${Object.entries(PERM).filter(([k]) => whole || !WHOLE_ONLY.includes(k)).map(([k, t]) => html`<label class="check"><input type="checkbox" name="perm" value="${k}" ${on.includes(k) ? 'checked' : ''}><span>${t}</span></label>`)}</fieldset>`;
+/** Права, которые возможны при этой должности и границе: остальные сервер не даст. */
+export const fits = (post, whole) => Object.keys(PERM).filter((k) => (whole || !WHOLE_ONLY.includes(k)) && (!LEAD_ONLY[k] || LEAD_ONLY[k].includes(post)));
+/** Права должности. wide: открыты все филиалы. */
+export const rightsOf = (post, wide) => POST_RIGHTS[post].filter((k) => wide || !SHARED.includes(k));
+/** Галочки прав. mine: права, которые может дать тот, кто назначает; остальных он не даёт и не забирает, поэтому такие галочки только показаны. */
+export const permBoxes = (on, { post = 'other', whole = true, mine = null } = {}) => html`<fieldset class="perms"><legend>Права</legend>${fits(post, whole).map((k) => html`<label class="check"><input type="checkbox" name="perm" value="${k}" ${on.includes(k) ? 'checked' : ''} ${mine && !mine.includes(k) ? 'disabled' : ''}><span>${PERM[k]}</span></label>`)}</fieldset>`;
 export const readPerms = (root) => [...root.querySelectorAll('[name=perm]:checked')].map((i) => i.value);
