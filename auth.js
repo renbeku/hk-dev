@@ -299,13 +299,13 @@
 
   let sw0 = null;
   layer.addEventListener('touchstart', e => { e.stopPropagation(); const t = e.touches[0]; sw0 = t.clientX - layer.getBoundingClientRect().left < 44 ? { x: t.clientX, y: t.clientY } : null; }, { passive: true });
-  layer.addEventListener('touchend', e => { if (!sw0) return; const t = e.changedTouches[0]; const dx = t.clientX - sw0.x, dy = Math.abs(t.clientY - sw0.y); sw0 = null; if (dx > 70 && dy < 60 && cur === 'reg') { signup = null; go(entry()); } }, { passive: true });
+  layer.addEventListener('touchend', e => { if (!sw0) return; const t = e.changedTouches[0]; const dx = t.clientX - sw0.x, dy = Math.abs(t.clientY - sw0.y); sw0 = null; if (dx > 70 && dy < 60 && cur === 'reg') { signup = null; keepCode(null); go(entry()); } }, { passive: true });
   layer.addEventListener('click', e => {
     const b = e.target.closest('[data-au]'); if (!b) return;
     const to = b.dataset.au;
     if (to === 'toReg') role ? openReg() : home();   // роль ещё не выбрана (пришли по ссылке из письма): сначала первый экран
-    else if (to === 'toLogin') { signup = null; go(entry()); }
-    else if (to === 'toMail' || to === 'byCode') { byPw = false; role ? go('mail') : home(); }
+    else if (to === 'toLogin') { signup = null; keepCode(null); go(entry()); }
+    else if (to === 'toMail' || to === 'byCode') { byPw = false; if (cur === 'ecode') keepCode(null); role ? go('mail') : home(); }
     else if (to === 'byPw') { byPw = true; go('login'); }
     else if (to === 'home') home();
   });
@@ -315,9 +315,9 @@
   const roleAt = () => Object.keys(PATHS).find(r => PATHS[r] === location.pathname.toLowerCase().replace(/\/$/, '')) || '';
   const here = (path, push) => { try { history[push ? 'pushState' : 'replaceState'](push ? { au: 1 } : null, '', path); } catch (_) {} };
   // Вход по коду из письма, если на сервере настроена почта (emailCode); иначе прежний, по паролю.
-  let codeOn = false, byPw = false, signup = null;
+  let codeOn = LS.get('hk_mail_on') === true, cfgOk = false, byPw = false, signup = null;   // пока сервер не ответил, верим прошлому ответу
   const entry = () => codeOn && role && !byPw ? 'mail' : 'login';
-  function route() { const r = roleAt(); setRole(r); byPw = false; signup = null; go(r ? entry() : 'welcome'); }
+  function route() { if (!cfgOk) loadCfg(); const r = roleAt(); setRole(r); byPw = false; signup = null; go(r ? entry() : 'welcome'); }
   function home() { if (history.state && history.state.au) history.back(); else { here('/'); route(); } }   // «Назад» на экране и в браузере ведут в одно место
   addEventListener('popstate', () => { if (!layer.hidden) route(); });
   const more = $('wlMore'), menu = $('wlMenu');
@@ -375,14 +375,21 @@
 
   /* ---------- восстановление пароля по почте ---------- */
   // Ссылка «Забыли пароль?» видна, только если на сервере настроена почта (HK_SMTP_URL).
-  api('GET', '/public/config').then(r => {
-    if (r.status !== 200) return;
-    $('auForgot').hidden = !r.json.passwordReset;
-    codeOn = !!r.json.emailCode;
+  // Без сети ответа нет: спрашиваем снова, когда связь вернулась или человек выбрал роль.
+  function codeUi() {
     layer.querySelector('[data-au=byCode]').hidden = !codeOn;
     layer.querySelector('[data-au=toReg]').hidden = codeOn;   // новый аккаунт начинается с того же кода из письма
-    if (codeOn && role && cur === 'login' && !LF.elements.login.value && !LF.elements.pw.value) go('mail');
-  });
+  }
+  let cfgBusy = false;
+  async function loadCfg() {
+    if (cfgOk || cfgBusy) return; cfgBusy = true;
+    const r = await api('GET', '/public/config'); cfgBusy = false; if (r.status !== 200) return;
+    cfgOk = true; codeOn = !!r.json.emailCode; LS.set('hk_mail_on', codeOn);
+    $('auForgot').hidden = !r.json.passwordReset; codeUi();
+    if (codeOn && role && cur === 'login' && !byPw && !LF.elements.login.value && !LF.elements.pw.value) go('mail');
+    if (!codeOn && cur === 'mail') go('login');
+  }
+  codeUi(); loadCfg(); addEventListener('online', loadCfg);
 
   /* ---------- вход и регистрация по коду из письма ---------- */
   const MF = $('auMailForm');
@@ -391,6 +398,20 @@
     mcapId = null; $('auMCap').value = ''; $('auMCapImg').removeAttribute('src'); $('auMCapBox').hidden = false;
     const r = await api('GET', '/app/auth/captcha');
     if (r.status === 200 && r.json.id) { mcapId = r.json.id; $('auMCapImg').src = r.json.image; }
+  }
+  // За кодом человек уходит в почту, и iOS может выгрузить приложение. Пока код действует, запрос (без самого кода) лежит на телефоне: вернулся, и снова тот же экран. Стираем после входа, отмены и срока.
+  const keepCode = o => { if (o) LS.set('hk_code', o); else try { localStorage.removeItem('hk_code'); } catch (_) {} };
+  function backToCode() {
+    const c = LS.get('hk_code'); if (!c) return;
+    const at = roleAt();
+    if (!(c.till > Date.now()) || !PATHS[c.role]) return keepCode(null);
+    if (at && at !== c.role) return;
+    if (!at) here(PATHS[c.role]);
+    setRole(c.role); byPw = false; ecId = c.id;
+    if (c.signup) { signup = c.signup; openReg(); return; }   // почта уже подтверждена, осталась анкета
+    ecTicket = c.ticket; ecEnd = c.end; MF.elements.id.value = c.id;
+    $('auEcTo').textContent = c.id.includes('@') ? c.id : '@' + c.id; $('auEc').value = ''; cells($('auEcCells'), ''); $('auEcErr').textContent = '';
+    go('ecode'); ecTick();
   }
   const cells = (box, v) => { const cs = box.children; for (let i = 0; i < 6; i++) { cs[i].textContent = v[i] || ''; cs[i].classList.toggle('act', i === Math.min(v.length, 5)); cs[i].classList.toggle('full', !!v[i]); } };
   const pad = n => String(n).padStart(2, '0');
@@ -413,6 +434,7 @@
       const r = await api('POST', '/app/auth/code/request', { id, role, lang: window.HK_LANG || 'ru', ...(!again && capOn && mcapId ? { captchaId: mcapId, captchaAnswer: cap } : {}) }), e = r.json.error;
       if (r.status === 200 && r.json.ticket) {
         hap('success'); ecTicket = r.json.ticket; ecId = id; ecEnd = Date.now() + (r.json.wait || 60) * 1000; $('auMCapBox').hidden = true; mcapId = null;
+        keepCode({ ticket: ecTicket, id, role, end: ecEnd, till: Date.now() + (r.json.minutes || 10) * 60000 });
         $('auEcTo').textContent = mail ? id : '@' + id; $('auEc').value = ''; cells($('auEcCells'), ''); $('auEcErr').textContent = '';
         if (cur !== 'ecode') { go('ecode'); setTimeout(() => $('auEc').focus({ preventScroll: true }), 360); } else toast('Новый код отправлен');
         return;
@@ -435,12 +457,13 @@
     try {
       const r = await api('POST', '/app/auth/code/verify', { ticket: ecTicket, code: $('auEc').value }), e = r.json.error;
       if (r.status === 200) {
-        hap('success'); ecTicket = null; clearTimeout(ecT);
+        hap('success'); ecTicket = null; keepCode(null); clearTimeout(ecT);
         if (r.json.twofa) openTfa(r.json.ticket);
-        else if (r.json.signup) { signup = r.json.signup; openReg(); }
+        else if (r.json.signup) { signup = r.json.signup; keepCode({ signup, id: ecId, role, till: Date.now() + 36e5 }); openReg(); }
         else if (r.json.me) { const a = fromMe(r.json.me); saveAcct(a); MF.reset(); offerKey(a); }
         return;
       }
+      if (e === 'ticket_expired' || (e === 'bad_code' && !r.json.left)) keepCode(null);
       hap('error'); $('auEcCells').classList.remove('shake'); void $('auEcCells').offsetWidth; $('auEcCells').classList.add('shake');
       $('auEcErr').textContent = e === 'bad_code' ? (r.json.left ? 'Неверный код. Осталось попыток:' : 'Попытки закончились. Запросите новый код.')
         : e === 'ticket_expired' ? 'Код больше не действует. Запросите новый.'
@@ -565,7 +588,8 @@
         if (at && at !== (a.role || 'patient')) otherRole(a); return; }
       if (r.cancel) return;
       hap('error');
-      $('auMailErr').textContent = e === 'passkey_failed' ? 'Этот ключ не подходит' : e === 'challenge_expired' ? 'Время вышло, попробуйте ещё раз' : e === 'pending_review' ? 'Заявка ещё на проверке у HealKap. Войти можно будет после одобрения.' : apiErr(r);
+      $('auMailErr').textContent = e === 'passkey_failed' ? 'Этот ключ не подходит' : e === 'challenge_expired' ? 'Время вышло, попробуйте ещё раз' : e === 'pending_review' ? 'Заявка ещё на проверке у HealKap. Войти можно будет после одобрения.'
+        : e === 'registration_rejected' ? 'Заявка на регистрацию отклонена' + (r.json.note ? ': ' + r.json.note : '.') : apiErr(r);
     } finally { keyBusy = false; }
   });
   // После входа по коду предлагаем ключ, если его ещё нет. «Позже» откладывает предложение на 30 дней.
@@ -816,12 +840,13 @@
     finally { regBusy = false; $('auReg').disabled = false; }
     if (r.status === 200 && r.json.pending) {
       F.elements.pw.value = F.elements.pw2.value = ''; if (!signup) newCaptcha();
+      keepCode(null);
       $('auWaitSub').textContent = signup ? 'Заявка врача передана в HealKap. После проверки вы сможете войти по коду из письма.' : 'Заявка врача передана в HealKap. После проверки вы сможете войти с логином «' + body.login + '» и своим паролем.';
       hap('success'); go('wait'); return;
     }
     if (r.status !== 200 || !r.json.me) {
       const e = r.json.error;
-      if (e === 'signup_expired') { signup = null; go('mail'); $('auMailErr').textContent = 'Время вышло. Подтвердите почту ещё раз, анкета сохранится.'; return; }
+      if (e === 'signup_expired') { signup = null; keepCode(null); go('mail'); $('auMailErr').textContent = 'Время вышло. Подтвердите почту ещё раз, анкета сохранится.'; return; }
       if (!signup) newCaptcha();
       if (e === 'captcha_failed' || e === 'captcha_required') return regErr('Неверные символы с картинки. Введите символы с новой картинки', $('auCap'));
       if (e === 'login_reserved') { nickState('taken'); return regErr('Это служебное слово, выберите другой логин', F.elements.login); }
@@ -834,7 +859,7 @@
       return regErr(apiErr(r));
     }
     F.elements.pw.value = F.elements.pw2.value = '';
-    hap('success'); const s2 = fromMe(r.json.me, { email: a.email }); saveAcct(s2); if (signup) { signup = null; offerKey(s2, true); return; } login(s2, true, 'Добро пожаловать в HealKap'); return;
+    hap('success'); const s2 = fromMe(r.json.me, { email: a.email }); saveAcct(s2); if (signup) { signup = null; keepCode(null); offerKey(s2, true); return; } login(s2, true, 'Добро пожаловать в HealKap'); return;
   });
 
 
@@ -1039,6 +1064,7 @@
 
   /* ---------- вход / выход ---------- */
   async function login(a, fresh, hello) {
+    keepCode(null);
     LS.set('hk_session', a.phone); if (own || (window.HK_AUTO_EN && !localStorage.getItem('hk_lang'))) { cover(); location.reload(); return; }
     await knowNp(a);   // экран входа ещё закрывает приложение: сначала узнаём, обязателен ли код пароль
     own = a.phone; if (roleAt()) here('/'); applyAcct(a); mustLock(a);
@@ -1084,7 +1110,7 @@
     // Код пароль уже закрывает приложение. Иначе ждём ответа о сеансе: он мог закончиться, тогда ленту показывать нельзя. Без сети ответ об ошибке приходит сразу.
     if (LOCK.on()) { LOCK.show('unlock'); boot.done(); } else if (mustLock(a0)) boot.done();
     else if (a0.server) { setTimeout(boot.done, 3500); np0 = knowNp(a0).then(() => { if (LS.get('hk_session') === sess) mustLock(a0); }); }
-  } else { LS.set('hk_session', null); open(); boot.beat(steps.welcome); if (!rsHash) boot.done(); }
+  } else { LS.set('hk_session', null); open(); if (!rsHash) backToCode(); boot.beat(steps.welcome); if (!rsHash) boot.done(); }
   // Аккаунт с сервера: проверяем сеанс. Сеанс закрыт (выход на другом устройстве, блокировка) — на экран входа;
   // нет связи — работаем с сохранённой копией. Заодно обновляем профиль данными сервера.
   if (a0 && a0.server) api('GET', '/app/me').then(async (r) => {

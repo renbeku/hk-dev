@@ -511,7 +511,8 @@
     if (!Object.keys(body).length) { toast('Вы ничего не изменили'); return; }
     try {
       const r = await window.hkJson('POST', '/app/me/profile-change', body);
-      if (!r.ok) { const j = await r.json().catch(() => ({})); toast(r.status === 429 ? 'Слишком часто. Попробуйте позже' : j.error === 'login_taken' ? 'Этот логин уже занят' : j.error === 'login_reserved' ? 'Этот логин нельзя занять' : j.error === 'bad_specialty' ? 'Выберите специальность из списка' : 'Проверьте данные'); return; }
+      if (!r.ok) { const j = await r.json().catch(() => ({})); if (j.error === 'fresh_required') return;   // человек сам закрыл «Подтвердите, что это вы»
+        toast(r.status === 429 ? 'Слишком часто. Попробуйте позже' : j.error === 'login_taken' ? 'Этот логин уже занят' : j.error === 'login_reserved' ? 'Этот логин нельзя занять' : j.error === 'bad_specialty' ? 'Выберите специальность из списка' : 'Проверьте данные'); return; }
       toast('Изменения отправлены на проверку в HealKap'); fillPersonal(false);
     } catch { toast('Нет связи с сервером'); }
   });
