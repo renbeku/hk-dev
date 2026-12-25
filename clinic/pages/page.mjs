@@ -1,19 +1,10 @@
 // Страница медцентра: текст, контакты и услуги. Изменения проверяет модератор.
-import { $, $$, avatar, confirmDialog, dialog, draw, fileUrl, get, html, icon, loading, post, run, toast, viewer } from '../core.mjs';
+import { $, $$, avatar, confirmDialog, crop, dialog, draw, fileUrl, get, html, icon, loading, post, run, toast, viewer } from '../core.mjs';
 import { tr } from '../i18n.mjs';
 
 const item = (i = {}) => html`<div class="svc"><input name="n" placeholder="Услуга" maxlength="160" value="${i.name || ''}" aria-label="Услуга"><input name="c" placeholder="Пояснение" maxlength="200" value="${i.note || ''}" aria-label="Пояснение"><input name="p" type="number" min="0" max="100000000" placeholder="Цена" value="${i.price ?? ''}" aria-label="Цена"><button type="button" class="round" data-del=".svc" aria-label="Убрать услугу">${icon('x')}</button></div>`;
 const group = (g = { items: [{}] }) => html`<div class="svc-group"><div class="svc-head"><input name="t" placeholder="Раздел услуг" maxlength="120" value="${g.title || ''}" aria-label="Раздел услуг"><button type="button" class="btn small" data-add-item>Добавить услугу</button><button type="button" class="round" data-del=".svc-group" aria-label="Убрать раздел">${icon('x')}</button></div><div class="svc-items">${g.items.map(item)}</div></div>`;
 const append = (box, raw) => { const t = document.createElement('template'); draw(t, raw); box.append(t.content); box.lastElementChild.querySelector('input').focus(); };
-
-/** Фото с телефона весит много: оставляем квадрат из середины и уменьшаем, чтобы сервер принял файл. */
-async function square(file) {
-  const img = await createImageBitmap(file).catch(() => null); if (!img) return null;
-  const s = Math.min(img.width, img.height), size = Math.min(s, 800), c = Object.assign(document.createElement('canvas'), { width: size, height: size }), g = c.getContext('2d');
-  g.fillStyle = '#fff'; g.fillRect(0, 0, size, size);   // у прозрачного логотипа фон белый, а не чёрный
-  g.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, size, size);
-  return new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.9));
-}
 
 export default async function (el, { me, alive, go }) {
   draw(el, loading);
@@ -30,9 +21,9 @@ export default async function (el, { me, alive, go }) {
     <section class="card"><h2>Услуги и цены</h2>${me.member ? html`<p class="muted">Услуги и цены ведутся в своём разделе. Оттуда они после проверки попадают на эту страницу.</p><button type="button" class="btn" data-services>Открыть «Услуги и цены»</button></section></form>` : html`<div id="svcs">${p.services.map(group)}</div><button type="button" class="btn" data-add-group>Добавить раздел</button></section></form>`}`);
   const form = $('#pg', el);
   $('[name=photo]', el).onchange = (e) => {
-    const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+    const files = [...e.target.files]; e.target.value = '';
     run(null, async () => {
-      const pic = await square(file); if (!alive()) return; if (!pic) return toast(tr('Это не похоже на фото. Подойдёт JPG, PNG или WebP'));
+      const [pic] = await crop(files, { circle: true, size: 800 }); if (!pic || !alive()) return;
       const src = URL.createObjectURL(pic);
       dialog(tr('Новое фото медцентра'), html`<img class="crop" src="${src}" alt="Новое фото"><p class="muted">Так фото увидят пациенты после проверки HealKap.</p><div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn primary" data-k="ok">Отправить на проверку</button></div>`,
         { onClose: () => URL.revokeObjectURL(src), onClick: (b, close) => run(b, async () => { await post('/app/me/avatar', pic); close(); toast(tr('Фото отправлено на проверку')); go('page'); }) });

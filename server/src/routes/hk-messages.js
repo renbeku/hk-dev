@@ -2,6 +2,7 @@
 // Отправляет только владелец, после предпросмотра и повторной проверки ключом. Каждая отправка пишется в журнал.
 import { audit, tx, HttpError, nameHas, nameWords } from '../lib.js';
 import { sendStored } from '../media.js';
+import { withRatio } from '../image-ratio.js';
 import { hmac, safeEqual } from '../crypto.js';
 import { requireConfirm } from '../guards.js';
 import { endpointAllowed, pushToUsers } from '../push.js';
@@ -327,12 +328,12 @@ export default async function (app) {
        coalesce((SELECT json_agg(json_build_object('id', m.id, 'kind', m.kind, 'mime', m.mime, 'name', m.name, 'size', m.size) ORDER BY pm.pos)
                    FROM hk_post_media pm JOIN hk_media m ON m.id = pm.media_id WHERE pm.post_id = p.id), '[]') AS media
        FROM hk_posts p WHERE ${VISIBLE('p', '$1')} AND $2::uuid = $1`;
-  app.get('/app/hk/feed', { preHandler: auth(), schema: { querystring: { type: 'object', properties: { before: { type: 'string', format: 'date-time' }, limit: { type: 'integer', minimum: 1, maximum: 50 }, author: { type: 'string', format: 'uuid' } } } } }, async (req) => shape((await db.query(
+  app.get('/app/hk/feed', { preHandler: auth(), schema: { querystring: { type: 'object', properties: { before: { type: 'string', format: 'date-time' }, limit: { type: 'integer', minimum: 1, maximum: 50 }, author: { type: 'string', format: 'uuid' } } } } }, async (req) => shape(await withRatio(db, (await db.query(
     `${POST} AND ($3::timestamptz IS NULL OR p.created_at < $3) AND ($5::uuid IS NULL OR p.author_id = $5)
-      ORDER BY p.created_at DESC, p.id DESC LIMIT $4`, [req.auth.user.id, req.auth.user.id, req.query.before || null, req.query.limit || 20, req.query.author || null])).rows));
+      ORDER BY p.created_at DESC, p.id DESC LIMIT $4`, [req.auth.user.id, req.auth.user.id, req.query.before || null, req.query.limit || 20, req.query.author || null])).rows)));
   // Один пост: сюда ведёт уведомление о лайке или комментарии.
   app.get('/app/hk/posts/:id', { preHandler: auth(), ...idParams }, async (req) => {
-    const [p] = shape((await db.query(`${POST} AND p.id = $3`, [req.auth.user.id, req.auth.user.id, req.params.id])).rows);
+    const [p] = shape(await withRatio(db, (await db.query(`${POST} AND p.id = $3`, [req.auth.user.id, req.auth.user.id, req.params.id])).rows));
     if (!p) throw new HttpError(404, 'not_found');
     return p;
   });

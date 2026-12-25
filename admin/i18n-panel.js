@@ -322,6 +322,10 @@
   K.push("Этот месяц ещё не наступил", "Этот месяц ещё не наступил, оклад за него начислить нельзя.", "Без специальности", "Цена, ₽");
   T.push.apply(T, L === 'en' ? ["This month has not started yet", "This month has not started yet, so its salary cannot be accrued.", "No specialty", "Price, ₽"]
     : ["Այս ամիսը դեռ չի սկսվել", "Այս ամիսը դեռ չի սկսվել, դրա աշխատավարձը հնարավոր չէ հաշվարկել։", "Առանց մասնագիտության", "Գին, ₽"]);
+  // Кадрирование фото (crop.js)
+  K.push("Кадрирование", "Переместите и увеличьте", "Масштаб", "Повернуть", "Оригинал", "Компьютер", "Это не похоже на фото. Подойдёт JPG, PNG или WebP");
+  T.push.apply(T, L === 'en' ? ["Crop photo", "Drag and zoom", "Zoom", "Rotate", "Original", "Computer", "This does not look like a photo. Use JPG, PNG or WebP"]
+    : ["Լուսանկարի կտրում", "Տեղաշարժեք և մեծացրեք", "Մասշտաբ", "Պտտել", "Բնօրինակ", "Համակարգիչ", "Սա լուսանկարի նման չէ։ Հարմար է JPG, PNG կամ WebP"]);
   var EXACT = new Map(), TRIM = new Map(), PAT = [];
   var esc = function (s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); };
   K.forEach(function (k, i) {
