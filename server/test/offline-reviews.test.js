@@ -1,5 +1,5 @@
 // Отзыв о приёме вне платформы: с подтверждающими документами, на модерации; документы видит только супер админ.
-import test, { before, after } from 'node:test';
+import test, { before, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, Client, Authenticator, cli, tokenFrom } from './helpers.js';
 
@@ -26,6 +26,20 @@ before(async () => {
   ID.doc = (await S.doc.get('/api/app/me')).json.id;
 });
 after(async () => { await app.close(); await db.end(); });
+
+test('дата приёма сверяется с днём врача, а не с UTC', async () => {
+  // 21:30 UTC: в Ереване уже следующий день.
+  const utc = day(0), local = day(1);
+  const pat = await login('+37499200009'), up = await pat.upload('/api/app/reviews/docs?name=n.pdf', PDF);
+  mock.timers.enable({ apis: ['Date'], now: new Date(utc + 'T21:30:00Z') });
+  try {
+    const send = (visitDate) => pat.post('/api/app/reviews', { profileId: ID.doc, rating: 5, body: 'Очень внимательный врач, всё объяснил.', visitDate, docIds: [up.json.id] });
+    assert.equal((await send(day(2))).json.error, 'bad_visit_date', 'завтрашний день не принимается');
+    const r = await send(local);
+    assert.equal(r.status, 200, 'сегодня по Еревану принимается');
+    await db.query('DELETE FROM reviews WHERE id = $1', [r.json.id]);
+  } finally { mock.timers.reset(); }
+});
 
 test('отзыв вне платформы: нужны документ и дата приёма; документы видят только модератор и супер админ', async () => {
   assert.equal((await S.pat.upload('/api/app/reviews/docs?name=x.html', Buffer.from('<html><script>alert(1)</script></html>'))).json.error, 'bad_doc');
