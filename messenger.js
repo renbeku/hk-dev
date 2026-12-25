@@ -474,7 +474,7 @@
         : '<p class="e2-note">Собеседник ещё не открыл обновлённое приложение. Сообщения подождут его ключ и уйдут сами.</p>');
     }
     window.openSheet('Шифрование', `<div class="e2-hero">${icon('lock')}<b>Сквозное шифрование</b><small>Сообщения, фото, видео, голосовые и документы шифруются на телефоне. Сервер HealKap хранит их только в зашифрованном виде и прочитать не может.</small></div>${code}
-      <h4 class="st-h">Код восстановления</h4><p class="e2-note">${k.hasBackup ? 'Создан. С ним переписка откроется на новом телефоне.' : 'Не создан. Без него на новом телефоне (если старого уже нет) прежняя переписка не откроется.'}</p>
+      <h4 class="st-h">Код восстановления переписки</h4><p class="e2-note">${k.hasBackup ? 'Открывает прежнюю переписку на новом телефоне. Для входа в аккаунт не подходит' : 'Не создан. Без него на новом телефоне (если старого уже нет) прежняя переписка не откроется.'}</p>
       <button class="st-btn st-blue" type="button" data-e2ee-act="backup">${k.hasBackup ? 'Создать новый код' : 'Создать код восстановления'}</button>
       <h4 class="st-h">Устройства с перепиской</h4><div class="e2-devs" id="e2Devs"><p class="e2-note">Загрузка…</p></div>
       <h4 class="st-h">Не видны прежние сообщения</h4><div id="e2Link"><button class="st-btn" type="button" data-e2ee-act="again">Вернуть переписку</button></div>
@@ -493,7 +493,7 @@
   function e2Restore(again) {
     const k = E2.server() || {}; resetArm = false;
     window.openSheet('Шифрование', `<div class="e2-hero">${icon('lock')}<b>${again ? 'Вернуть переписку' : 'Откройте переписку на этом устройстве'}</b><small>${again ? 'Загрузите прежние сообщения с другого устройства или по коду восстановления.' : 'Переписка зашифрована ключом, который хранится только на ваших устройствах.'}</small></div>
-      ${k.hasBackup ? `<h4 class="st-h">Код восстановления</h4><form class="st-form" id="e2Form" autocomplete="off"><input id="e2Code" placeholder="XXXX XXXX XXXX XXXX XXXX XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false"><p class="st-err" id="e2Err"></p><button class="st-btn st-blue" type="submit">Открыть переписку</button></form>` : ''}
+      ${k.hasBackup ? `<h4 class="st-h">Код восстановления переписки</h4><p class="e2-note">Открывает прежнюю переписку на новом телефоне. Для входа в аккаунт не подходит</p><form class="st-form" id="e2Form" autocomplete="off"><input id="e2Code" placeholder="XXXX XXXX XXXX XXXX XXXX XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false"><p class="st-err" id="e2Err"></p><button class="st-btn st-blue" type="submit">Открыть переписку</button></form>` : ''}
       <h4 class="st-h">С другого устройства</h4><p class="e2-note">Откройте HealKap на телефоне, где переписка уже открыта, и подтвердите вход.</p>
       <div id="e2Link"><button class="st-btn${k.hasBackup ? '' : ' st-blue'}" type="button" data-e2ee-act="link">Запросить с другого устройства</button></div>
       ${again ? '' : `<div id="e2New"><h4 class="st-h">Нет доступа к прежним устройствам</h4>${k.ownerResets ? '<p class="e2-note">Новый ключ создаёт владелец медцентра в кабинете. Если он потерял ключ входа, напишите в HealKap: мы сбросим вход, и он подключится заново.</p>' : `<p class="e2-note">Создайте новый ключ: прежние сообщения на этом устройстве не откроются, новые будут работать. Собеседники увидят, что ключ сменился.</p>
@@ -549,7 +549,7 @@
     try {
       if (k === 'backup') {
         a.disabled = true; const g = await e2Gather(a).catch(() => null), code = await E2.makeBackup();   // в копию должно попасть и то, что ещё не открывали
-        window.openSheet('Код восстановления', `<div class="e2-hero">${icon('lock')}<b>Сохраните этот код</b><small>Он показывается один раз. HealKap его не хранит и восстановить не сможет.</small></div>
+        window.openSheet('Код восстановления переписки', `<div class="e2-hero">${icon('lock')}<b>Сохраните этот код</b><small>Он показывается один раз. HealKap его не хранит и восстановить не сможет.</small></div>
           <div class="e2-recovery" id="e2Rec">${code}</div><p class="e2-note">Запишите код или сохраните в менеджере паролей. С ним переписка откроется на новом телефоне. Прежний код больше не действует.</p>${!g || g.failed + g.pending ? '<p class="e2-note">Часть новых сообщений ещё не загрузилась. Откройте их на этом устройстве, и они добавятся в копию.</p>' : ''}
           <button class="st-btn st-blue" type="button" data-e2ee-act="copy">Скопировать</button>`, 'e2ee');
       }
@@ -596,7 +596,7 @@
   $('shClose') && $('shClose').addEventListener('click', () => { if (linkAsk) { linkSeen.set(linkAsk.id, Date.now() + 60e3); linkAsk = null; } }, true);
   // Общий вход медцентра: ключ сменился, прежний код восстановления к нему не подходит.
   E2.on(() => {
-    if (E2.takeLostBackup()) window.openSheet('Нужен новый код восстановления', `<p class="e2-note">Ключ переписки медцентра сменился. Прежний код восстановления к нему не подходит.</p>
+    if (E2.takeLostBackup()) window.openSheet('Нужен новый код восстановления переписки', `<p class="e2-note">Ключ переписки медцентра сменился. Прежний код восстановления к нему не подходит.</p>
       <button class="st-btn st-blue" type="button" data-e2ee-act="backup">Создать новый код</button>`, 'e2ee');
   });
   E2.on(() => { if (active && active.srv && current === 'chat') renderChat(false); });
@@ -1351,6 +1351,7 @@
     $('attTitle').innerHTML = esc(t[0]) + (tab === 'gallery' ? icon('chevd') : ''); $('attSub').textContent = t[1];
     sheet.classList.toggle('on-gallery', tab === 'gallery');
     $('attDevice').style.visibility = tab === 'geo' || tab === 'gallery' ? 'hidden' : 'visible';
+    $('attDevice').setAttribute('aria-label', tab === 'mydocs' ? 'Добавить документ' : 'Добавить с устройства');
     if (tab === 'gallery') camTileOn(); else camTileOff();
     if (tab !== 'gallery' && tab !== 'mydocs') { selected = []; }
     if (tab === 'gallery') renderGallery();
@@ -1460,7 +1461,7 @@
     $('docChips').innerHTML = f.map(([k, l]) => `<button class="chip glass${docFilter === k ? ' on' : ''}" data-docf="${k}">${l}<small>${k === 'all' ? MYDOCS.length : MYDOCS.filter(d => d.kind === k).length}</small></button>`).join('');
     segSync($('docChips'), '.chip');
     const list = MYDOCS.map((d, i) => ({ d, i })).filter(({ d }) => docFilter === 'all' || d.kind === docFilter);
-    $('attDocs').innerHTML = `<button class="att-row upload" data-pick="upload"><span class="ar-ico" style="--c:#0D8AF7">${icon('upload')}</span><span><b>Загрузить в мои документы</b><small>Снимок, фото или файл</small></span></button>` +
+    $('attDocs').innerHTML = !list.length ? window.docsEmpty(docFilter) :
       list.map(({ d, i }) => `<button class="doc-item${selIdx('d', i) >= 0 ? ' picked' : ''}" data-sel="d:${i}">
         <span class="di-thumb ${d.kind}">${d.src ? `<img src="${d.src}" alt="">` : icon('file')}</span>
         <span class="di-main"><b>${esc(d.name)}</b><small><em class="k-${d.kind}">${kindLabel[d.kind]}</em> ${d.date} · ${fmtSize(d.size)}</small></span>
@@ -1571,7 +1572,6 @@
       if (k === 'camera-shot') { camTileOff(); $('fileCamera').click(); }
       if (k === 'doc') $('fileDoc').click();
       if (k === 'media-file') $('fileMediaDoc').click();
-      if (k === 'upload') $('fileUpload').click();
       return; }
     const r = e.target.closest('[data-recent]'); if (r) { const f2 = RECENT[+r.dataset.recent]; if (isSrv()) return toast('Выберите файл заново: «Файл» → на устройстве'); push({ me: true, type: 'doc', name: f2.name, size: f2.size }); return closeSheet(); }
     const pl = e.target.closest('[data-place]'); if (pl) { const p2 = PLACES[+pl.dataset.place]; push({ me: true, type: 'geo', lat: p2.lat, lng: p2.lng, label: `${p2.name}, ${p2.addr}` }); return closeSheet(); }

@@ -840,7 +840,7 @@ async function pgAccounts(el) {
           if (r) { closeAll(); act(() => api('POST', `/accounts/${a.id}/${blocked ? 'unblock' : 'block'}`, { reason: r }), blocked ? 'Разблокирован' : 'Заблокирован').then(load); }
         }));
         if (a.twofa) btns.push(btn('Сбросить 2FA', '', async () => {
-          const r = await askReason('Сбросить двухфакторную защиту', 'Только если человек потерял телефон и резервные коды и вы убедились, что это он. Войти можно будет по одному паролю.', { danger: true, okLabel: 'Сбросить' });
+          const r = await askReason('Сбросить двухфакторную защиту', 'Только если человек потерял телефон и запасные коды и вы убедились, что это он. Войти можно будет по одному паролю.', { danger: true, okLabel: 'Сбросить' });
           if (r) { closeAll(); act(() => api('POST', `/accounts/${a.id}/2fa-reset`, { reason: r }), 'Двухфакторная защита сброшена').then(load); }
         }));
         if (a.role !== 'patient') btns.push(btn('Публичная страница', '', () => { closeAll(); profilePageEditor(a); }));
@@ -2725,7 +2725,7 @@ async function pgPlatform(el) {
 
 // Названия действий журнала по-русски; неизвестные показываются кодом.
 const ACTION_RU = {
-  'app.2fa_enable': 'Второй шаг входа включён', 'app.2fa_disable': 'Второй шаг входа выключен', 'app.2fa_backup_regen': 'Созданы новые резервные коды', 'account.2fa_reset': 'Второй шаг входа сброшен',
+  'app.2fa_enable': 'Второй шаг входа включён', 'app.2fa_disable': 'Второй шаг входа выключен', 'app.2fa_backup_regen': 'Созданы новые запасные коды', 'account.2fa_reset': 'Второй шаг входа сброшен',
   'backup.s3_fetch': 'Копия загружена из S3', 'review.publish': 'Отзыв опубликован', 'review.reject': 'Отзыв отклонён',
   'workplace.accept': 'Место работы принято', 'workplace.decline': 'Место работы отклонено', 'workplace.approve': 'Место работы одобрено', 'workplace.reject': 'Место работы отклонено',
   'post.approve': 'Пост опубликован', 'post.reject': 'Пост отклонён', 'post.block': 'Пост снят', 'post.unblock': 'Пост возвращён в ленту', 'market.approve': 'Товар одобрен', 'market.reject': 'Товар отклонён', 'market.block': 'Товар заблокирован', 'market.unblock': 'Блокировка товара снята',
@@ -3346,7 +3346,7 @@ const applyPanelBg = (url) => {
 };
 try { localStorage.removeItem('hk_panel_bg_day'); } catch (_) {}
 applyPanelBg();
-// ---- Блокировка приложения: код доступа и Face ID при каждом входе ----
+// ---- Блокировка приложения: код пароль и Face ID при каждом входе ----
 // Код хранится только на этом устройстве (PBKDF2, соль), сеанс сервера не заменяет. Face ID = повторная проверка ключом доступа.
 const LK = { code: 'hk_lock_code', faceid: 'hk_lock_face', tries: 'hk_lock_tries' };
 const lockOn = () => !!localStorage.getItem(LK.code);
@@ -3404,7 +3404,7 @@ function lockCard() {
   const draw = () => {
     const on = lockOn(), face = localStorage.getItem(LK.faceid) === '1';
     box.replaceChildren(...[h('h2', {}, 'Блокировка приложения'), 
-      h('div', { class: 'row sp' }, h('span', {}, 'Код доступа'), on ? h('span', { class: 'row' }, h('button', { class: 'btn sm', onclick: async () => { if (await newCode()) { toast('Код изменён'); draw(); } } }, 'Изменить'),
+      h('div', { class: 'row sp' }, h('span', {}, 'Код пароль'), on ? h('span', { class: 'row' }, h('button', { class: 'btn sm', onclick: async () => { if (await newCode()) { toast('Код изменён'); draw(); } } }, 'Изменить'),
         h('button', { class: 'btn sm danger', onclick: async () => { const c = await codePad('Введите текущий код', { cancel: true }); if (c && await checkLockCode(c)) { localStorage.removeItem(LK.code); localStorage.removeItem(LK.faceid); draw(); } else if (c) toast('Неверный код'); } }, 'Выключить'))
         : h('button', { class: 'btn primary sm', onclick: async () => { if (await newCode()) { localStorage.setItem(LK.faceid, window.PublicKeyCredential ? '1' : '0'); draw(); } } }, 'Включить')),
       on ? h('div', { class: 'row sp', style: 'margin-top:10px' }, h('span', {}, 'Face ID'), h('button', { class: 'btn sm ' + (face ? 'primary' : ''), onclick: () => { localStorage.setItem(LK.faceid, face ? '0' : '1'); draw(); } }, face ? 'Включён' : 'Выключен')) : null].filter(Boolean));
