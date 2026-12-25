@@ -46,7 +46,7 @@ export async function mailAddress(app, to, { subject, text }, lang = 'ru') {
 export const mailLater = (app, userId, m) => { if (mailEnabled(app.cfg)) setImmediate(() => mailUser(app, userId, m)); };
 
 // Уведомления приложения, которые дублируются письмом: записи, отзывы, решения модерации, безопасность.
-const MAIL_KINDS = new Set(['appt_new', 'appt_cancelled', 'appt_moved', 'appt_free', 'review_new', 'review_published', 'review_rejected',
+const MAIL_KINDS = new Set(['appt_new', 'appt_cancelled', 'appt_moved', 'appt_free', 'appt_paused', 'appt_resumed', 'review_new', 'review_published', 'review_rejected',
   'registration_approved', 'registration_rejected', 'twofa_reset', 'account_e2ee_reset', 'account_e2ee_cut', 'account_unblocked', 'verified', 'diploma_approved', 'diploma_rejected',
   'workplace_invite', 'workplace_request', 'order_new', 'order_cancelled']);
 export const mailForKind = (kind) => MAIL_KINDS.has(kind);
@@ -65,6 +65,7 @@ export async function remindTick(app) {
   const { db } = app;
   const r = (await db.query(`UPDATE appointments a SET reminded_at = now()
       WHERE a.status = 'confirmed' AND a.patient_id IS NOT NULL AND a.reminded_at IS NULL AND a.starts_at BETWEEN now() + interval '2 hours' AND now() + interval '24 hours'
+        AND EXISTS (SELECT 1 FROM users d WHERE d.id = a.doctor_id AND d.status = 'active')   -- врач заблокирован: пациента уже предупредили
       RETURNING a.patient_id, a.starts_at, a.service, (SELECT hk_pub_name(u.display_name, u.role) FROM users u WHERE u.id = a.doctor_id) AS doctor,
         coalesce((SELECT b.address FROM clinic_branches b WHERE b.id = a.branch_id AND NOT b.main), (SELECT p.address FROM profiles p WHERE p.user_id = coalesce(a.clinic_id, a.doctor_id))) AS address,
         coalesce((SELECT b.timezone FROM clinic_branches b WHERE b.id = a.branch_id), (SELECT c.timezone FROM clinics c WHERE c.user_id = coalesce(a.clinic_id, a.doctor_id))) AS tz`)).rows;

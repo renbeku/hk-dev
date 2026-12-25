@@ -1,5 +1,6 @@
 // Публичные страницы врачей и медцентров: поля страницы, фото и галерея, врачи медцентра.
 // Сейчас страницу заполняет владелец платформы в панели; позже эти же методы вызовет кабинет самого врача или медцентра.
+import { leaveClinic } from '../appt-care.js';
 import { diplomaEdu } from './diplomas.js';
 import { audit, tx, HttpError, validateReason, ONLINE } from '../lib.js';
 import { sniff } from './hk-messages.js';
@@ -113,7 +114,7 @@ export default async function (app) {
     }));
 
   // Врачи медцентра.
-  app.put('/panel/profiles/:id/staff', { preHandler: owner(), schema: { params: params.schema.params, body: { type: 'object', additionalProperties: false, required: ['doctorIds', 'reason'], properties: { reason: txt(500), doctorIds: { type: 'array', maxItems: 200, uniqueItems: true, items: uuid } } } } }, async (req) => {
+  app.put('/panel/profiles/:id/staff', { preHandler: owner(), schema: { params: params.schema.params, body: { type: 'object', additionalProperties: false, required: ['doctorIds', 'reason'], properties: { reason: txt(500), appts: { enum: ['cancel'] }, doctorIds: { type: 'array', maxItems: 200, uniqueItems: true, items: uuid } } } } }, async (req) => {
     const reason = validateReason(req.body.reason);
     return tx(db, async (q) => {
       const c = await loadProfile(q, req.params.id);
@@ -121,6 +122,8 @@ export default async function (app) {
       const ok = (await q.query(`SELECT count(*)::int n FROM profiles WHERE kind = 'doctor' AND user_id = ANY($1::uuid[])`, [req.body.doctorIds])).rows[0].n;
       if (ok !== req.body.doctorIds.length) throw new HttpError(400, 'bad_staff');
       // Только тех, кого убрали: у остальных остаются отделение и будущие смены.
+      const gone = (await q.query('SELECT doctor_id FROM clinic_staff WHERE clinic_id = $1 AND doctor_id <> ALL($2::uuid[])', [c.user_id, req.body.doctorIds])).rows.map((x) => x.doctor_id);
+      if (gone.length) await leaveClinic(q, app, { clinic: c.user_id, doctors: gone, agreed: req.body.appts === 'cancel', req, journal: true, who: 'HealKap', titles: { patient: 'HealKap отменил запись', doctor: 'HealKap отменил запись', clinic: 'HealKap отменил запись' } });
       await q.query('DELETE FROM clinic_staff WHERE clinic_id = $1 AND doctor_id <> ALL($2::uuid[])', [c.user_id, req.body.doctorIds]);
       for (const d of req.body.doctorIds) await q.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [c.user_id, d]);
       await audit(q, { req, action: 'profile.staff_update', targetType: 'profile', targetId: c.user_id, after: { doctors: req.body.doctorIds.length }, reason });
@@ -177,7 +180,7 @@ export default async function (app) {
     const url = `${app.cfg.origin}/${p.nick}`;
     // Та же аватарка, что в приложении: фото страницы профиля, иначе фото, которое человек поставил себе в приложении.
     const img = p.avatar_id ? `${app.cfg.origin}/api/public/profile-media/${p.avatar_id}`
-      : p.ua_v ? `${app.cfg.origin}/api/public/user-avatar/${p.uid}?v=${p.ua_v}` : `${app.cfg.origin}/p/app/assets/icons/icon-512.png?v=3`;
+      : p.ua_v ? `${app.cfg.origin}/api/public/user-avatar/${p.uid}?v=${p.ua_v}` : `${app.cfg.origin}/p/app/assets/icons/heart-share.jpg`;
     const meta = [
       `<meta name="description" content="${attr(desc)}">`,
       `<meta property="og:type" content="profile">`, `<meta property="og:site_name" content="HealKap">`,
