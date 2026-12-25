@@ -2570,7 +2570,7 @@ html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#
 @media (min-width:600px){
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-low :is(h1,.au-sub){text-align:center}
 }
-html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-step[data-step=login] .au-back{position:absolute;inset:auto;left:20px;top:calc(env(safe-area-inset-top) + 14px);z-index:3;width:40px;height:40px;margin:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-step .au-back{position:absolute;inset:auto;left:20px;top:calc(env(safe-area-inset-top) + 14px);z-index:3;width:40px;height:40px;margin:0}
 
 /* Живое сердце: два слоя картинки (верх и низ) и вспышка вдоль синей линии. Двойной удар и пауза, 60 в минуту.
    Меняются только transform и opacity; на скрытом экране и при «уменьшении движения» всё стоит. */
@@ -2619,3 +2619,17 @@ html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-agree+.au-ferr{margin:8px 4px 0}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-agree.au-bad i{border-color:var(--hk-danger)}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .pi-row.au-bad>span:first-child{color:var(--hk-danger)}
+
+/* Вход по коду из письма и ключ входа */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-step:is([data-step=mail],[data-step=ecode]) .au-body{padding-top:56px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-key{display:flex;align-items:center;justify-content:center;gap:10px;flex:none;width:100%;min-height:56px;margin:12px 0 0;padding:8px 18px;border:0;border-radius:555px;font-size:17px;font-weight:600;color:#fff}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-key svg{flex:none;width:24px;height:24px;color:var(--hk-accent)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-step[data-step=ecode] .au-link{margin-top:14px;font-variant-numeric:tabular-nums}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-step[data-step=ecode] .au-link+.au-link{margin-top:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-step[data-step=ecode] .au-sub b{overflow-wrap:anywhere}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-face{box-shadow:none;border-radius:32px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-why{width:100%;max-width:440px;box-sizing:border-box;margin:0;padding:6px 18px;list-style:none;text-align:start}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-why li{display:flex;align-items:center;gap:12px;padding:12px 0;font-size:15.5px;line-height:21px;color:rgba(255,255,255,.9)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-why li+li{border-top:1PX solid rgba(255,255,255,.1)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-why svg{flex:none;width:21px;height:21px;color:var(--hk-green)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-step[data-step=key] .au-foot{width:100%}

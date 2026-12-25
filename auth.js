@@ -95,6 +95,7 @@
   const LANGBTN = '<button class="au-lang glass" data-lang type="button" aria-label="Language"><svg><use href="#i-globe"/></svg><span class="au-lang-n" data-no-i18n></span></button>';
   const BACK = '<button class="au-back round glass" type="button" data-au="home" aria-label="Назад"><svg><use href="#i-back"/></svg></button>';
   const ic = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const FACE = '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M9 9v1.500M15 9v1.500M12 9v3.500h-1M9 15.200c1.800 1.500 4.200 1.500 6 0"/>';
   // Первый экран: пациент или врач. Дальше адрес /me или /dr, по нему открывается вход и регистрация для этой роли.
   const TILES = [
     ['patient', 'Пациент', 'Записаться к врачу', '<circle cx="12" cy="8" r="3.8"/><path d="M4.8 20c.6-3.9 3.500-6 7.200-6s6.600 2.100 7.200 6"/>'],
@@ -119,6 +120,51 @@
       <div class="wl-tiles">${TILES.map(([r, t, d, i]) => `<button class="pi frost wl-tile" type="button" data-as="${r}"><i>${ic(i)}</i><b>${t}</b><small>${d}</small></button>`).join('')}</div>
     </div>
   </div>
+  <div class="au-step au-scroll" data-step="mail">
+    ${BACK}${LANGBTN}
+    <div class="au-body">
+      <img class="au-logo" src="assets/icons/logo.svg" alt="HealKap">
+      <h1 id="auMailH">Вход</h1>
+      <p class="au-sub">Пришлём код на почту. Если аккаунта ещё нет, поможем его создать.</p>
+      <form class="pi frost au-form" id="auMailForm" novalidate>
+        <label class="pi-row"><span>Почта или логин</span><input name="id" inputmode="email" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="120" placeholder="name@example.com"></label>
+      </form>
+      <div class="pi frost au-cap" id="auMCapBox" hidden>
+        <div class="au-cap-row"><img id="auMCapImg" alt="Символы для проверки" width="220" height="76"><button type="button" class="au-cap-new" id="auMCapNew" aria-label="Другая картинка"><svg viewBox="0 0 24 24"><path d="M20 11.5A8 8 0 1 0 17.6 17M20 5v6.5h-6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+        <label class="pi-row"><span>Символы с картинки</span><input id="auMCap" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="12" placeholder="Проверка, что вы не робот"></label>
+      </div>
+      <p class="au-err" id="auMailErr" role="alert"></p>
+      <button class="au-cta" id="auMailGo">Получить код</button>
+      <button class="au-key glass" id="auKeyIn" type="button" hidden>${ic(FACE)}<span>Войти с ключом</span></button>
+      <button class="au-link" type="button" data-au="byPw">Войти по паролю</button>
+    </div>
+    <div class="au-foot">
+      <p class="au-fine">Продолжая, вы соглашаетесь с условиями использования и политикой конфиденциальности.</p>
+      <p class="au-legal"><button type="button" data-legal="terms">Условия использования</button><button type="button" data-legal="privacy">Политика конфиденциальности</button></p>
+    </div>
+  </div>
+  <div class="au-step au-scroll" data-step="ecode">
+    <button class="au-back round glass" type="button" data-au="toMail" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
+    <div class="au-body">
+      <h1>Введите код из письма</h1>
+      <p class="au-sub"><span>Мы отправили 6 цифр на</span> <b id="auEcTo" data-no-i18n></b>. <span>Код действует 10 минут.</span></p>
+      <div class="au-code" id="auEcCells">${'<i class="glass"></i>'.repeat(6)}<input id="auEc" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Код из письма"></div>
+      <p class="au-err" id="auEcErr" role="alert"></p>
+      <button class="au-link" id="auEcAgain" type="button" disabled></button>
+      <button class="au-link" type="button" data-au="toMail">Другая почта</button>
+      <p class="au-fine">Письма нет? Проверьте папку «Спам» и нет ли опечатки в почте или логине.</p>
+    </div>
+  </div>
+  <div class="au-step au-scroll" data-step="key">
+    <div class="au-body au-center">
+      <span class="au-mail au-face">${ic(FACE)}</span>
+      <h1>Создайте ключ входа</h1>
+      <p class="au-sub">В следующий раз войдёте по лицу или отпечатку, без кода из письма.</p>
+      <ul class="pi frost au-why">${['Подойдёт Face ID, отпечаток или код телефона', 'Лицо и отпечаток не покидают телефон', 'Ключ нельзя подсмотреть или подобрать'].map(t => `<li>${ic('<path d="M5 12.500l4.500 4.500L19 7.500"/>')}<span>${t}</span></li>`).join('')}</ul>
+      <p class="au-err" id="auKeyErr" role="alert"></p>
+    </div>
+    <div class="au-foot"><button class="au-cta" id="auKeyMake">Создать ключ</button><button class="au-link" id="auKeyLater" type="button">Позже</button></div>
+  </div>
   <div class="au-step" data-step="login">
     ${BACK}${LANGBTN}
     <div class="au-body">
@@ -136,6 +182,7 @@
       <p class="au-err" id="auLoginErr" role="alert"></p>
       <button class="au-cta" id="auLoginGo">Войти</button>
       <button class="au-link" data-au="toReg">Нет аккаунта? Зарегистрироваться</button>
+      <button class="au-link" type="button" data-au="byCode" hidden>Войти по коду из письма</button>
       <button class="au-link" id="auForgot" type="button" hidden>Забыли пароль?</button>
     </div>
     <div class="au-foot">
@@ -248,23 +295,29 @@
   });
   const steps = {}; layer.querySelectorAll('.au-step').forEach(s => steps[s.dataset.step] = s);
   let cur = 'welcome';
-  function go(n) { cur = n; Object.entries(steps).forEach(([k, el]) => el.classList.toggle('on', k === n)); if (n === 'login') setTimeout(() => $('auLoginForm').elements.login.focus({ preventScroll: true }), 360); }
+  function go(n) { cur = n; Object.entries(steps).forEach(([k, el]) => el.classList.toggle('on', k === n)); if (n === 'login' || n === 'mail') setTimeout(() => { if (cur === n) (n === 'login' ? $('auLoginForm').elements.login : $('auMailForm').elements.id).focus({ preventScroll: true }); }, 360); }
 
   let sw0 = null;
   layer.addEventListener('touchstart', e => { e.stopPropagation(); const t = e.touches[0]; sw0 = t.clientX - layer.getBoundingClientRect().left < 44 ? { x: t.clientX, y: t.clientY } : null; }, { passive: true });
-  layer.addEventListener('touchend', e => { if (!sw0) return; const t = e.changedTouches[0]; const dx = t.clientX - sw0.x, dy = Math.abs(t.clientY - sw0.y); sw0 = null; if (dx > 70 && dy < 60 && cur === 'reg') go('login'); }, { passive: true });
+  layer.addEventListener('touchend', e => { if (!sw0) return; const t = e.changedTouches[0]; const dx = t.clientX - sw0.x, dy = Math.abs(t.clientY - sw0.y); sw0 = null; if (dx > 70 && dy < 60 && cur === 'reg') { signup = null; go(entry()); } }, { passive: true });
   layer.addEventListener('click', e => {
     const b = e.target.closest('[data-au]'); if (!b) return;
-    if (b.dataset.au === 'toReg') role ? openReg() : home();   // роль ещё не выбрана (пришли по ссылке из письма): сначала первый экран
-    else if (b.dataset.au === 'toLogin') go('login');
-    else if (b.dataset.au === 'home') home();
+    const to = b.dataset.au;
+    if (to === 'toReg') role ? openReg() : home();   // роль ещё не выбрана (пришли по ссылке из письма): сначала первый экран
+    else if (to === 'toLogin') { signup = null; go(entry()); }
+    else if (to === 'toMail' || to === 'byCode') { byPw = false; role ? go('mail') : home(); }
+    else if (to === 'byPw') { byPw = true; go('login'); }
+    else if (to === 'home') home();
   });
 
   /* ---------- первый экран и адреса /me (пациент) и /dr (врач) ---------- */
   const PATHS = { patient: '/me', doctor: '/dr' };
   const roleAt = () => Object.keys(PATHS).find(r => PATHS[r] === location.pathname.toLowerCase().replace(/\/$/, '')) || '';
   const here = (path, push) => { try { history[push ? 'pushState' : 'replaceState'](push ? { au: 1 } : null, '', path); } catch (_) {} };
-  function route() { const r = roleAt(); setRole(r); go(r ? 'login' : 'welcome'); }
+  // Вход по коду из письма, если на сервере настроена почта (emailCode); иначе прежний, по паролю.
+  let codeOn = false, byPw = false, signup = null;
+  const entry = () => codeOn && role && !byPw ? 'mail' : 'login';
+  function route() { const r = roleAt(); setRole(r); byPw = false; signup = null; go(r ? entry() : 'welcome'); }
   function home() { if (history.state && history.state.au) history.back(); else { here('/'); route(); } }   // «Назад» на экране и в браузере ведут в одно место
   addEventListener('popstate', () => { if (!layer.hidden) route(); });
   const more = $('wlMore'), menu = $('wlMenu');
@@ -322,7 +375,143 @@
 
   /* ---------- восстановление пароля по почте ---------- */
   // Ссылка «Забыли пароль?» видна, только если на сервере настроена почта (HK_SMTP_URL).
-  api('GET', '/public/config').then(r => { if (r.status === 200 && r.json.passwordReset) $('auForgot').hidden = false; });
+  api('GET', '/public/config').then(r => {
+    if (r.status !== 200) return;
+    $('auForgot').hidden = !r.json.passwordReset;
+    codeOn = !!r.json.emailCode;
+    layer.querySelector('[data-au=byCode]').hidden = !codeOn;
+    layer.querySelector('[data-au=toReg]').hidden = codeOn;   // новый аккаунт начинается с того же кода из письма
+    if (codeOn && role && cur === 'login' && !LF.elements.login.value && !LF.elements.pw.value) go('mail');
+  });
+
+  /* ---------- вход и регистрация по коду из письма ---------- */
+  const MF = $('auMailForm');
+  let ecTicket = null, ecId = '', ecT = 0, ecEnd = 0, mcapId = null, mailBusy = false, ecBusy = false;
+  async function newMailCaptcha() {
+    mcapId = null; $('auMCap').value = ''; $('auMCapImg').removeAttribute('src'); $('auMCapBox').hidden = false;
+    const r = await api('GET', '/app/auth/captcha');
+    if (r.status === 200 && r.json.id) { mcapId = r.json.id; $('auMCapImg').src = r.json.image; }
+  }
+  const cells = (box, v) => { const cs = box.children; for (let i = 0; i < 6; i++) { cs[i].textContent = v[i] || ''; cs[i].classList.toggle('act', i === Math.min(v.length, 5)); cs[i].classList.toggle('full', !!v[i]); } };
+  const pad = n => String(n).padStart(2, '0');
+  // Отсчёт до повторной отправки идёт только на открытом экране кода.
+  function ecTick() {
+    clearTimeout(ecT); const left = Math.max(0, Math.ceil((ecEnd - Date.now()) / 1000)), b = $('auEcAgain');
+    b.disabled = left > 0; b.textContent = left ? `Отправить снова через ${Math.floor(left / 60)}:${pad(left % 60)}` : 'Отправить снова';
+    if (left && cur === 'ecode') ecT = setTimeout(ecTick, 1000);
+  }
+  async function sendCode(again) {
+    if (mailBusy) return;
+    const id = again ? ecId : MF.elements.id.value.trim().toLowerCase().replace(/^@/, ''), mail = id.includes('@'), err = $(again ? 'auEcErr' : 'auMailErr');
+    if (mail ? !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(id) : !/^[a-z0-9._]{3,20}$/.test(id)) { hap('error'); err.textContent = 'Проверьте почту или логин'; return; }
+    const capOn = !$('auMCapBox').hidden, cap = $('auMCap').value.trim();
+    if (!again && capOn && !cap) { err.textContent = 'Введите символы с картинки'; $('auMCap').focus(); return; }
+    mailBusy = true; $('auMailGo').disabled = $('auEcAgain').disabled = true; err.textContent = '';
+    try {
+      const r = await api('POST', '/app/auth/code/request', { id, role, lang: window.HK_LANG || 'ru', ...(!again && capOn && mcapId ? { captchaId: mcapId, captchaAnswer: cap } : {}) }), e = r.json.error;
+      if (r.status === 200 && r.json.ticket) {
+        hap('success'); ecTicket = r.json.ticket; ecId = id; ecEnd = Date.now() + (r.json.wait || 60) * 1000; $('auMCapBox').hidden = true; mcapId = null;
+        $('auEcTo').textContent = mail ? id : '@' + id; $('auEc').value = ''; cells($('auEcCells'), ''); $('auEcErr').textContent = '';
+        if (cur !== 'ecode') { go('ecode'); setTimeout(() => $('auEc').focus({ preventScroll: true }), 360); } else toast('Новый код отправлен');
+        return;
+      }
+      hap('error');
+      if (e === 'captcha_required' || e === 'captcha_failed') {
+        if (again) { MF.elements.id.value = id; go('mail'); }
+        newMailCaptcha(); $('auMailErr').textContent = e === 'captcha_failed' ? 'Неверные символы с картинки. Введите символы с новой картинки' : 'Введите символы с картинки'; return;
+      }
+      if (capOn) newMailCaptcha();   // картинка одноразовая
+      if (e === 'code_wait') {
+        ecEnd = Date.now() + (r.json.wait || 60) * 1000;
+        if (ecTicket && ecId === id && cur !== 'ecode') { go('ecode'); return; }   // код уже отправлен на этот адрес: вводим его
+        err.textContent = 'Код уже отправлен. Новый можно запросить через минуту.';
+      } else err.textContent = e === 'code_limit' ? 'Слишком много писем с кодами. Попробуйте через час или войдите по паролю.' : e === 'bad_email' || e === 'bad_login' ? 'Проверьте почту или логин' : e === 'mail_off' ? 'Письма сейчас не отправляются. Войдите по паролю.' : apiErr(r);
+    } finally { mailBusy = false; $('auMailGo').disabled = false; ecTick(); }
+  }
+  async function checkCode() {
+    if (ecBusy || !ecTicket) return; ecBusy = true; $('auEc').readOnly = true;
+    try {
+      const r = await api('POST', '/app/auth/code/verify', { ticket: ecTicket, code: $('auEc').value }), e = r.json.error;
+      if (r.status === 200) {
+        hap('success'); ecTicket = null; clearTimeout(ecT);
+        if (r.json.twofa) openTfa(r.json.ticket);
+        else if (r.json.signup) { signup = r.json.signup; openReg(); }
+        else if (r.json.me) { const a = fromMe(r.json.me); saveAcct(a); MF.reset(); offerKey(a); }
+        return;
+      }
+      hap('error'); $('auEcCells').classList.remove('shake'); void $('auEcCells').offsetWidth; $('auEcCells').classList.add('shake');
+      $('auEcErr').textContent = e === 'bad_code' ? (r.json.left ? `Неверный код. Осталось попыток: ${r.json.left}` : 'Попытки закончились. Запросите новый код.')
+        : e === 'ticket_expired' ? 'Код больше не действует. Запросите новый.'
+        : e === 'pending_review' ? 'Заявка ещё на проверке у HealKap. Войти можно будет после одобрения.'
+        : e === 'registration_rejected' ? 'Заявка на регистрацию отклонена' + (r.json.note ? ': ' + r.json.note : '.') : apiErr(r);
+      $('auEc').value = ''; cells($('auEcCells'), '');
+    } finally { ecBusy = false; $('auEc').readOnly = false; }
+  }
+  MF.addEventListener('input', () => { $('auMailErr').textContent = ''; });
+  MF.addEventListener('submit', e => { e.preventDefault(); sendCode(); });
+  $('auMailGo').addEventListener('click', () => sendCode());
+  $('auMCapNew').addEventListener('click', newMailCaptcha);
+  $('auMCap').addEventListener('input', e => { const c = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c !== e.target.value) e.target.value = c; $('auMailErr').textContent = ''; });
+  $('auEcAgain').addEventListener('click', () => sendCode(true));
+  $('auEc').addEventListener('input', e => {
+    e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); cells($('auEcCells'), e.target.value); $('auEcErr').textContent = '';
+    if (e.target.value.length === 6) setTimeout(checkCode, 120);
+  });
+
+  /* ---------- ключ входа (passkey) ---------- */
+  const KEYS_OK = !!(window.PublicKeyCredential && navigator.credentials && window.isSecureContext);
+  const u64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const unu64 = t => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  const credJSON = c => ({ id: c.id, rawId: u64(c.rawId), type: c.type, clientExtensionResults: c.getClientExtensionResults(), response: Object.fromEntries(['clientDataJSON', 'attestationObject', 'authenticatorData', 'signature', 'userHandle'].filter(k => c.response[k]).map(k => [k, u64(c.response[k])]).concat(c.response.getTransports ? [['transports', c.response.getTransports()]] : [])) });
+  const ids = l => (l || []).map(x => ({ ...x, id: unu64(x.id) }));
+  /** Ответ на запрос ключа: options и verify с сервера. Человек закрыл окно: { cancel: true }. */
+  async function keyDance(optUrl, sendUrl, make) {
+    const o = await api('POST', optUrl, {}); if (o.status !== 200) return o;
+    const pk = o.json.options || o.json; let c;
+    try {
+      c = make ? await navigator.credentials.create({ publicKey: { ...pk, challenge: unu64(pk.challenge), user: { ...pk.user, id: unu64(pk.user.id) }, excludeCredentials: ids(pk.excludeCredentials) } })
+        : await navigator.credentials.get({ publicKey: { ...pk, challenge: unu64(pk.challenge), allowCredentials: ids(pk.allowCredentials) } });
+    } catch (e) { return { status: 0, json: {}, cancel: true, have: e && e.name === 'InvalidStateError' }; }
+    return api('POST', sendUrl, { challengeId: o.json.challengeId, response: credJSON(c) });
+  }
+  window.hkKeys = { ok: KEYS_OK, add: () => keyDance('/app/me/passkeys/options', '/app/me/passkeys', true), confirm: () => keyDance('/app/me/confirm/options', '/app/me/confirm') };
+  $('auKeyIn').hidden = !KEYS_OK;
+  let keyBusy = false;
+  $('auKeyIn').addEventListener('click', async () => {
+    if (keyBusy) return; keyBusy = true; $('auMailErr').textContent = '';
+    try {
+      const r = await keyDance('/app/auth/passkey/options', '/app/auth/passkey'), e = r.json.error;
+      if (r.status === 200 && r.json.me) { hap('success'); const a = fromMe(r.json.me); saveAcct(a); MF.reset(); login(a); return; }
+      if (r.cancel) return;
+      hap('error');
+      $('auMailErr').textContent = e === 'passkey_failed' ? 'Этот ключ не подходит. Войдите по коду из письма.' : e === 'challenge_expired' ? 'Время вышло, попробуйте ещё раз' : e === 'pending_review' ? 'Заявка ещё на проверке у HealKap. Войти можно будет после одобрения.' : apiErr(r);
+    } finally { keyBusy = false; }
+  });
+  // После входа по коду предлагаем ключ, если его ещё нет. «Позже» откладывает предложение на 30 дней.
+  let keyFor = null;
+  async function offerKey(a, fresh) {
+    const later = LS.get('hk_key_later') || {}, wait = later[a.uid || a.phone];
+    if (KEYS_OK && !(wait && Date.now() - wait < 30 * 864e5)) {
+      const can = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(() => false);
+      const r = can && await api('GET', '/app/me/passkeys');
+      const list = r && r.status === 200 && (Array.isArray(r.json) ? r.json : r.json.passkeys);
+      if (list && !list.length) { keyFor = { a, fresh }; $('auKeyErr').textContent = ''; go('key'); return; }
+    }
+    login(a, fresh); if (fresh) toast('Добро пожаловать в HealKap');
+  }
+  function keyDone(msg) { const { a, fresh } = keyFor; keyFor = null; login(a, true); toast(msg || (fresh ? 'Добро пожаловать в HealKap' : 'С возвращением, ' + (a.first || ''))); }
+  $('auKeyLater').addEventListener('click', () => {
+    if (!keyFor) return;
+    LS.set('hk_key_later', { ...(LS.get('hk_key_later') || {}), [keyFor.a.uid || keyFor.a.phone]: Date.now() }); keyDone();
+  });
+  $('auKeyMake').addEventListener('click', async () => {
+    if (keyBusy || !keyFor) return; keyBusy = true; $('auKeyMake').disabled = true; $('auKeyErr').textContent = '';
+    try {
+      const r = await window.hkKeys.add();
+      if (r.status === 200 || r.status === 201 || r.have) { hap('success'); keyDone('Ключ входа создан'); return; }
+      hap('error'); $('auKeyErr').textContent = r.cancel ? 'Ключ не создан. Попробуйте ещё раз или нажмите «Позже».' : apiErr(r);
+    } finally { keyBusy = false; $('auKeyMake').disabled = false; }
+  });
   $('auForgot').addEventListener('click', () => {
     $('auFgErr').textContent = ''; $('auFgGo').hidden = false; $('auFgForm').hidden = false;
     $('auFgSub').textContent = 'Введите почту, указанную при регистрации. Мы пришлём ссылку, по которой можно задать новый пароль.';
@@ -392,7 +581,7 @@
         return;
       }
       hap('error'); $('auTfCells').classList.remove('shake'); void $('auTfCells').offsetWidth; $('auTfCells').classList.add('shake');
-      if (r.json.error === 'ticket_expired') { $('auTfErr').textContent = 'Время или попытки вышли. Войдите заново.'; setTimeout(() => go('login'), 1600); }
+      if (r.json.error === 'ticket_expired') { $('auTfErr').textContent = 'Время или попытки вышли. Войдите заново.'; setTimeout(() => go(entry()), 1600); }
       else if (r.json.error === 'bad_code') $('auTfErr').textContent = 'Код не подходит' + (r.json.left ? ` · попыток осталось: ${r.json.left}` : '');
       else $('auTfErr').textContent = apiErr(r);
       $('auTf').value = ''; tfPaint();
@@ -448,7 +637,7 @@
   steps.reg.addEventListener('click', e => { if (errRow && e.target.closest('[data-sex]') && errRow.contains(e.target)) clearErr(); }, true);
   function setRole(r) {
     role = r;
-    $('auLoginH').textContent = r === 'doctor' ? 'Вход для врачей' : r ? 'Вход для пациентов' : 'Вход';
+    $('auLoginH').textContent = $('auMailH').textContent = r === 'doctor' ? 'Вход для врачей' : r ? 'Вход для пациентов' : 'Вход';
     $('auRegH').textContent = r === 'doctor' ? 'Регистрация врача' : 'Регистрация пациента';
     F.querySelectorAll('[data-for]').forEach(el => { el.hidden = !el.dataset.for.split(' ').includes(r); });
     $('auProNote').hidden = r !== 'doctor';
@@ -465,7 +654,13 @@
   }
   $('auCapNew').addEventListener('click', newCaptcha);
   $('auCap').addEventListener('input', e => { const c = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c !== e.target.value) e.target.value = c; });
-  function openReg() { regErr(''); steps.reg.scrollTop = 0; newCaptcha(); go('reg'); }
+  function openReg() {
+    // Почта подтверждена кодом: пароль и картинка не нужны, почту здесь не меняют.
+    [F.elements.pw, F.elements.pw2].forEach(i => { i.closest('.pi-row').hidden = !!signup; }); $('auCap').closest('.au-cap').hidden = !!signup;
+    F.elements.email.readOnly = !!signup; if (signup) F.elements.email.value = ecId;
+    $('auRegSub').textContent = signup ? 'Почта подтверждена. Придумайте логин и расскажите немного о себе.' : 'Придумайте логин и пароль и расскажите немного о себе.';
+    regErr(''); steps.reg.scrollTop = 0; if (!signup) newCaptcha(); go('reg');
+  }
   F.elements.login && F.elements.login.addEventListener('input', e => { const c = e.target.value.replace(/[^A-Za-z0-9_]/g, '').slice(0, 16); if (c !== e.target.value) e.target.value = c; checkNick(); });
   /* Свободен ли логин: зелёная галочка — свободен, красный знак — занят. Проверка через 0,4 с после последней буквы. */
   const NICK_OK = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M7.5 12.3l3 3 6-6.3" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -501,8 +696,8 @@
     const v = k => F.elements[k].value.trim();
     if (!LOGIN_RE.test(v('login'))) return regErr('Логин: от 3 до 16 символов: латинские буквы, цифры и _, начинается с буквы или цифры', F.elements.login);
     if (nickTaken) return regErr('Этот логин уже занят', F.elements.login);
-    if (pwProblem(F.elements.pw.value)) return regErr(pwProblem(F.elements.pw.value), F.elements.pw);
-    if (F.elements.pw.value !== F.elements.pw2.value) return regErr('Пароли не совпадают', F.elements.pw2);
+    if (!signup && pwProblem(F.elements.pw.value)) return regErr(pwProblem(F.elements.pw.value), F.elements.pw);
+    if (!signup && F.elements.pw.value !== F.elements.pw2.value) return regErr('Пароли не совпадают', F.elements.pw2);
     // Телефона у аккаунтов нет: всё общение внутри платформы. Медцентр здесь не регистрируется: его создаёт HealKap в панели.
     if (v('last').length < 2) return regErr('Укажите фамилию', F.elements.last);
     if (v('first').length < 2) return regErr('Укажите имя', F.elements.first);
@@ -528,24 +723,25 @@
     if (!v('city')) return regErr('Выберите город', F.elements.city);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v('email'))) return regErr('Укажите корректную почту', F.elements.email);
     if (!$('auAgree').checked) return regErr('Нужно согласие на обработку персональных данных', $('auAgree'));
-    if (!$('auCap').value.trim()) return regErr('Введите символы с картинки', $('auCap'));
+    if (!signup && !$('auCap').value.trim()) return regErr('Введите символы с картинки', $('auCap'));
     const a = { last: v('last'), first: v('first'), mid: v('mid'), birth: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, sex, country: 'Армения', city: v('city'), email: v('email') };
     if (window.hkPushAsk) window.hkPushAsk(); // новому аккаунту уведомления и виброотклик включены сразу
     try { localStorage.setItem('hk_haptics', '1'); } catch (_) {}
     regBusy = true; $('auReg').disabled = true; let r;
-    const body = { role, login: v('login'), password: F.elements.pw.value, city: a.city, email: a.email, captchaId: capId || undefined, captchaAnswer: $('auCap').value.trim() || undefined };
+    const body = { role, login: v('login'), city: a.city, email: a.email, ...(signup ? { signup } : { password: F.elements.pw.value, captchaId: capId || undefined, captchaAnswer: $('auCap').value.trim() || undefined }) };
     if (role === 'patient') Object.assign(body, { last: a.last, first: a.first, mid: a.mid, birth: a.birth, sex });
     else Object.assign(body, { last: a.last, first: a.first, mid: a.mid, birth: a.birth, specialty: spec, ...(exp ? { experience: +exp } : {}), license: v('license'), about: v('about') });
     try { r = await api('POST', '/app/auth/register', body); }
     finally { regBusy = false; $('auReg').disabled = false; }
     if (r.status === 200 && r.json.pending) {
-      F.elements.pw.value = F.elements.pw2.value = ''; newCaptcha();
-      $('auWaitSub').textContent = 'Заявка врача передана в HealKap. После проверки вы сможете войти с логином «' + body.login + '» и своим паролем.';
+      F.elements.pw.value = F.elements.pw2.value = ''; if (!signup) newCaptcha();
+      $('auWaitSub').textContent = signup ? 'Заявка врача передана в HealKap. После проверки вы сможете войти по коду из письма.' : 'Заявка врача передана в HealKap. После проверки вы сможете войти с логином «' + body.login + '» и своим паролем.';
       hap('success'); go('wait'); return;
     }
     if (r.status !== 200 || !r.json.me) {
       const e = r.json.error;
-      newCaptcha();
+      if (e === 'signup_expired') { signup = null; go('mail'); $('auMailErr').textContent = 'Время вышло. Подтвердите почту ещё раз, анкета сохранится.'; return; }
+      if (!signup) newCaptcha();
       if (e === 'captcha_failed' || e === 'captcha_required') return regErr('Неверные символы с картинки. Введите символы с новой картинки', $('auCap'));
       if (e === 'login_reserved') { nickState('taken'); return regErr('Это служебное слово, выберите другой логин', F.elements.login); }
       if (e === 'login_taken') { nickState('taken'); return regErr('Этот логин уже занят', F.elements.login); }
@@ -557,7 +753,7 @@
       return regErr(apiErr(r));
     }
     F.elements.pw.value = F.elements.pw2.value = '';
-    hap('success'); const s2 = fromMe(r.json.me, { email: a.email }); saveAcct(s2); login(s2, true); toast('Добро пожаловать в HealKap'); return;
+    hap('success'); const s2 = fromMe(r.json.me, { email: a.email }); saveAcct(s2); if (signup) { signup = null; offerKey(s2, true); return; } login(s2, true); toast('Добро пожаловать в HealKap'); return;
   });
 
 
@@ -738,6 +934,7 @@
   function open() {
     layer.hidden = false;
     LF.reset(); $('auLoginErr').textContent = ''; $('auLCapBox').hidden = true;
+    MF.reset(); $('auMailErr').textContent = ''; $('auMCapBox').hidden = true;
     route(); requestAnimationFrame(() => layer.classList.add('open'));
   }
   /* Кнопка «Выйти»: запрос уходит сразу, со своей кукой и даже если приложение закрыли: следующий вход он не заденет. */
