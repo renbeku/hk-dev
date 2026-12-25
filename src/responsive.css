@@ -2487,7 +2487,11 @@ html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#
   mask:linear-gradient(#000 35%,transparent) intersect,linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .bk{padding-bottom:var(--end)}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sheet{padding-bottom:0}
-html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sheet>.sh-body{padding-bottom:calc(12PX + var(--end))}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sheet>.sh-body{padding-bottom:var(--end)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sh-body>:is(.mf,.ns,.nf-list):last-child{padding-bottom:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sh-body:has(>.mf){display:flex;flex-direction:column}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sh-body>.mf{flex:1 0 auto}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet .sh-body>.mf>.st-btn:last-child{margin:auto 0 0}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sheet:has(>:is(.sh-foot,.sh-form):not([hidden]))>.sh-body{padding-bottom:16PX}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sheet>.sh-foot{padding-bottom:var(--end)}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sheet>.sh-form{margin-bottom:var(--end)}
