@@ -51,8 +51,8 @@ export default async function (el, { alive }) {
     const p = d.page;
     if (p.old) return html`<div class="card banner"><span>${tr`На странице медцентра уже есть услуги: ${p.old}. Перенесите их в каталог, чтобы вести цены здесь.`}</span><button class="btn small primary" data-import>Перенести</button></div>`;
     if (!d.items.length) return '';
-    if (p.differs) return html`<div class="card banner"><span>${p.rejected != null ? tr`Модератор отклонил изменения: ${p.rejected || tr('причина не указана')}` : tr('Каталог отличается от страницы медцентра. Пациенты пока видят прежние услуги и цены.')}</span><button class="btn small primary" data-publish>Отправить на проверку</button></div>`;
-    return p.waiting ? html`<div class="card banner"><span>Услуги и цены на проверке у модератора. До решения пациенты видят прежние.</span></div>` : '';
+    if (p.differs) return html`<div class="card banner"><span>${p.rejected != null ? tr`HealKap отклонил изменения: ${p.rejected || tr('причина не указана')}` : tr('Каталог отличается от страницы медцентра. Пациенты пока видят прежние услуги и цены.')}</span><button class="btn small primary" data-publish>Отправить на проверку</button></div>`;
+    return p.waiting ? html`<div class="card banner"><span>Услуги и цены на проверке у HealKap. До решения пациенты видят прежние.</span></div>` : '';
   }
   function rows() {
     const list = found(); if (!list.length) return empty(q ? tr('Ничего не найдено') : old ? tr('В архиве пусто') : tr('Добавьте первую услугу'));

@@ -13,7 +13,7 @@
       ['2. Регистрация и аккаунт', [
         'Для регистрации нужны логин, пароль и адрес электронной почты. Почта обязательна для всех: пациентов, врачей и медицинских центров, в том числе когда аккаунт создаёт администрация HealKap. Почта должна принадлежать вам и быть действующей, одна почта привязывается только к одному аккаунту.',
         'При регистрации номер телефона у пациентов и врачей не запрашивается. Медицинский центр может сам записать номер своего пациента в своём учёте. Всё общение проходит внутри HealKap: переписка, звонки в приложении, записи и уведомления.',
-        'Медицинский центр может указать номер телефона для связи на своей странице. Этот номер публичный, его изменение проходит проверку модератором. Номер для связи есть также на странице HealKap.',
+        'Медицинский центр может указать номер телефона для связи на своей странице. Этот номер публичный, его изменение проходит проверку HealKap. Номер для связи есть также на странице HealKap.',
         'Удалить почту из аккаунта нельзя, её можно заменить на новую в разделе «Изменить данные».',
         'Вы указываете о себе достоверные данные и сами отвечаете за сохранность логина и пароля. Ник аккаунта меняет только его владелец.']],
       ['3. Врачи и медицинские центры', [
@@ -33,7 +33,7 @@
         'Нельзя выдавать себя за другого человека, публиковать ложные сведения, оскорбления, спам и материалы, нарушающие закон или права других людей.',
         'Отзывы пишутся только о реальном опыте и не содержат чужих личных данных.',
         'Общение пациентов, врачей и медицинских центров ведётся внутри HealKap. Не публикуйте личные номера телефонов в сообщениях, отзывах и публикациях.',
-        'Любой пользователь HealKap (пациент, врач, медицинский центр) может найти другой аккаунт по точному нику и написать ему. Переписка с врачом или медицинским центром, у которых есть страница, начинается сразу. С остальными первое сообщение приходит как запрос: пока получатель его не принял, отправитель может прислать только одно текстовое сообщение, без вложений и звонков, а имена скрыты, видны лишь ник и фото. После принятия запроса оба могут писать и звонить друг другу. В настройках можно выключить входящие звонки, тогда вам можно только писать; а в меню переписки можно выключить звонки от конкретного собеседника. Любого собеседника можно заблокировать и пожаловаться на него модератору.']],
+        'Любой пользователь HealKap (пациент, врач, медицинский центр) может найти другой аккаунт по точному нику и написать ему. Переписка с врачом или медицинским центром, у которых есть страница, начинается сразу. С остальными первое сообщение приходит как запрос: пока получатель его не принял, отправитель может прислать только одно текстовое сообщение, без вложений и звонков, а имена скрыты, видны лишь ник и фото. После принятия запроса оба могут писать и звонить друг другу. В настройках можно выключить входящие звонки, тогда вам можно только писать; а в меню переписки можно выключить звонки от конкретного собеседника. Любого собеседника можно заблокировать и пожаловаться на него в HealKap.']],
       ['8. Ограничение доступа', [
         'При нарушении этих условий администрация HealKap может скрыть материалы, ограничить или заблокировать аккаунт.']],
       ['9. Удаление аккаунта', [
@@ -48,7 +48,7 @@
       ['2. Sign up and account', [
         'To sign up you need a login, a password and an email address. Email is required for everyone: patients, doctors and medical centers, including when the account is created by the HealKap administration. The email must belong to you and be valid; one email can be linked to only one account.',
         'Patients and doctors are not asked for a phone number at sign up. A medical center may enter the number of its patient in its own records. All communication happens inside HealKap: messages, in app calls, appointments and notifications.',
-        'A medical center may add a contact phone number to its page. This number is public and changes to it are reviewed by a moderator. The HealKap page also has a contact number.',
+        'A medical center may add a contact phone number to its page. This number is public and changes to it are reviewed by HealKap. The HealKap page also has a contact number.',
         'An email cannot be removed from an account. You can replace it with a new one in Edit details.',
         'You provide accurate information about yourself and are responsible for keeping your login and password safe. Only the account owner can change the account nickname.']],
       ['3. Doctors and medical centers', [
@@ -68,7 +68,7 @@
         'Do not impersonate other people or post false information, insults, spam or content that breaks the law or the rights of others.',
         'Reviews must describe real experience and must not contain other people\'s personal data.',
         'Patients, doctors and medical centers communicate inside HealKap. Do not post personal phone numbers in messages, reviews or posts.',
-        'Any HealKap user (patient, doctor, medical center) can find another account by its exact nick and message it. A chat with a doctor or medical center that has a page starts right away. With everyone else the first message arrives as a request: until the recipient accepts it, the sender can send only one text message, with no attachments or calls, and names are hidden, only the nick and photo are visible. Once the request is accepted, both can message and call each other. In Settings you can turn off incoming calls, so people can only message you, and in the chat menu you can turn off calls from a specific person. Anyone can be blocked and reported to a moderator.']],
+        'Any HealKap user (patient, doctor, medical center) can find another account by its exact nick and message it. A chat with a doctor or medical center that has a page starts right away. With everyone else the first message arrives as a request: until the recipient accepts it, the sender can send only one text message, with no attachments or calls, and names are hidden, only the nick and photo are visible. Once the request is accepted, both can message and call each other. In Settings you can turn off incoming calls, so people can only message you, and in the chat menu you can turn off calls from a specific person. Anyone can be blocked and reported to HealKap.']],
       ['8. Restricting access', [
         'If these terms are broken, the HealKap administration may hide content, restrict or block the account.']],
       ['9. Deleting your account', [
@@ -83,7 +83,7 @@
       ['2. Գրանցում և հաշիվ', [
         'Գրանցվելու համար անհրաժեշտ են մուտքանուն, գաղտնաբառ և էլ. փոստի հասցե։ Էլ. փոստը պարտադիր է բոլորի համար՝ պացիենտների, բժիշկների և բժշկական կենտրոնների, այդ թվում, երբ հաշիվը ստեղծում է HealKap-ի ադմինիստրացիան։ Էլ. փոստը պետք է պատկանի ձեզ և լինի գործող, մեկ էլ. փոստը կապվում է միայն մեկ հաշվի հետ։',
         'Գրանցվելիս պացիենտներից և բժիշկներից հեռախոսահամար չի պահանջվում։ Բժշկական կենտրոնը կարող է ինքը գրանցել իր պացիենտի համարը իր հաշվառման մեջ։ Ամբողջ հաղորդակցությունը տեղի է ունենում HealKap-ի ներսում՝ նամակագրություն, զանգեր հավելվածում, գրանցումներ և ծանուցումներ։',
-        'Բժշկական կենտրոնը կարող է իր էջում նշել կապի հեռախոսահամար։ Այդ համարը հրապարակային է, դրա փոփոխությունը ստուգում է մոդերատորը։ Կապի համար կա նաև HealKap-ի էջում։',
+        'Բժշկական կենտրոնը կարող է իր էջում նշել կապի հեռախոսահամար։ Այդ համարը հրապարակային է, դրա փոփոխությունը ստուգում է HealKap-ը։ Կապի համար կա նաև HealKap-ի էջում։',
         'Էլ. փոստը հաշվից հեռացնել հնարավոր չէ, այն կարելի է փոխարինել նորով «Փոխել տվյալները» բաժնում։',
         'Դուք ձեր մասին նշում եք հավաստի տվյալներ և ինքներդ եք պատասխանատու մուտքանվան և գաղտնաբառի պահպանության համար։ Հաշվի մականունը փոխում է միայն դրա տերը։']],
       ['3. Բժիշկներ և բժշկական կենտրոններ', [
@@ -103,7 +103,7 @@
         'Արգելվում է ներկայանալ այլ անձի անունից, հրապարակել կեղծ տեղեկություններ, վիրավորանքներ, սպամ և նյութեր, որոնք խախտում են օրենքը կամ այլ մարդկանց իրավունքները։',
         'Կարծիքները գրվում են միայն իրական փորձի մասին և չեն պարունակում այլ մարդկանց անձնական տվյալներ։',
         'Պացիենտները, բժիշկները և բժշկական կենտրոնները հաղորդակցվում են HealKap-ի ներսում։ Մի հրապարակեք անձնական հեռախոսահամարներ հաղորդագրություններում, կարծիքներում և հրապարակումներում։',
-        'HealKap-ի ցանկացած օգտատեր (պացիենտ, բժիշկ, բժշկական կենտրոն) կարող է գտնել այլ հաշիվ ճշգրիտ մականունով և գրել նրան։ Էջ ունեցող բժշկի կամ բժշկական կենտրոնի հետ նամակագրությունը սկսվում է անմիջապես։ Մյուսների դեպքում առաջին հաղորդագրությունը գալիս է որպես հարցում. քանի դեռ ստացողը այն չի ընդունել, ուղարկողը կարող է ուղարկել միայն մեկ տեքստային հաղորդագրություն՝ առանց կցորդների և զանգերի, իսկ անունները թաքնված են, տեսանելի են միայն մականունը և լուսանկարը։ Հարցումն ընդունելուց հետո երկուսն էլ կարող են գրել և զանգահարել միմյանց։ Կարգավորումներում կարելի է անջատել մուտքային զանգերը, այդ դեպքում ձեզ կարելի է միայն գրել, իսկ նամակագրության ընտրացանկում կարելի է անջատել կոնկրետ զրուցակցի զանգերը։ Ցանկացած զրուցակցի կարելի է արգելափակել և բողոքել մոդերատորին։']],
+        'HealKap-ի ցանկացած օգտատեր (պացիենտ, բժիշկ, բժշկական կենտրոն) կարող է գտնել այլ հաշիվ ճշգրիտ մականունով և գրել նրան։ Էջ ունեցող բժշկի կամ բժշկական կենտրոնի հետ նամակագրությունը սկսվում է անմիջապես։ Մյուսների դեպքում առաջին հաղորդագրությունը գալիս է որպես հարցում. քանի դեռ ստացողը այն չի ընդունել, ուղարկողը կարող է ուղարկել միայն մեկ տեքստային հաղորդագրություն՝ առանց կցորդների և զանգերի, իսկ անունները թաքնված են, տեսանելի են միայն մականունը և լուսանկարը։ Հարցումն ընդունելուց հետո երկուսն էլ կարող են գրել և զանգահարել միմյանց։ Կարգավորումներում կարելի է անջատել մուտքային զանգերը, այդ դեպքում ձեզ կարելի է միայն գրել, իսկ նամակագրության ընտրացանկում կարելի է անջատել կոնկրետ զրուցակցի զանգերը։ Ցանկացած զրուցակցի կարելի է արգելափակել և բողոքել HealKap-ին։']],
       ['8. Մուտքի սահմանափակում', [
         'Այս պայմանները խախտելու դեպքում HealKap-ի ադմինիստրացիան կարող է թաքցնել նյութերը, սահմանափակել կամ արգելափակել հաշիվը։']],
       ['9. Հաշվի հեռացում', [
@@ -124,7 +124,7 @@
         'У врачей и медицинских центров мы храним, какая подписка действует, её историю и даты пробного периода. Данные банковских карт HealKap не собирает.']],
       ['2. Зачем нужна почта', [
         'Почта обязательна: по ней администрация HealKap связывается с вами по вопросам аккаунта, например при восстановлении доступа. Одна почта привязывается только к одному аккаунту, это защищает от повторных и поддельных аккаунтов.',
-        'На почту приходят письма о безопасности аккаунта (смена и восстановление пароля, вход с нового устройства), о записях и заказах, об отзывах и решениях модерации, а также важные сообщения от HealKap. Текста личной переписки в письмах нет.',
+        'На почту приходят письма о безопасности аккаунта (смена и восстановление пароля, вход с нового устройства), о записях и заказах, об отзывах и решениях по проверкам, а также важные сообщения от HealKap. Текста личной переписки в письмах нет.',
         'Телефон для этого не нужен: всё общение идёт внутри платформы, а уведомления приходят в приложение и на почту.']],
       ['3. Как мы храним данные', [
         'Почта аккаунта хранится на сервере в зашифрованном виде в двух копиях. Ключа от первой копии на сервере нет. Вторая зашифрована ключом сервера: она нужна, чтобы отправлять вам письма. Почта в анкете врача или медицинского центра и в заявке на изменение данных тоже зашифрована ключом сервера. Для проверки, что почта не занята, хранится необратимый отпечаток. В приложении показывается её частично скрытый вид.',
@@ -153,7 +153,7 @@
         'For doctors and medical centers we keep the current subscription, its history and the trial dates. HealKap does not collect bank card details.']],
       ['2. Why email is required', [
         'Email is required: the HealKap administration uses it to contact you about your account, for example when you regain access. One email can be linked to only one account, which protects against duplicate and fake accounts.',
-        'We send emails about account security (password change and recovery, sign in from a new device), appointments and orders, reviews and moderation decisions, and important messages from HealKap. Emails never contain the text of your private messages.',
+        'We send emails about account security (password change and recovery, sign in from a new device), appointments and orders, reviews and check results, and important messages from HealKap. Emails never contain the text of your private messages.',
         'A phone number is not needed for this: all communication happens inside the platform, and notifications arrive in the app and by email.']],
       ['3. How we store data', [
         'The account email is stored on the server encrypted, in two copies. The key to the first copy is not kept on the server. The second copy is encrypted with a server key: it is needed to send you emails. The email in the sign up form of a doctor or medical center and in a request to change personal details is also encrypted with a server key. To check that an email is not already taken, an irreversible fingerprint is stored. The app shows it partly hidden.',
@@ -182,7 +182,7 @@
         'Բժիշկների և բժշկական կենտրոնների համար մենք պահում ենք գործող բաժանորդագրությունը, դրա պատմությունը և փորձաշրջանի ամսաթվերը։ Բանկային քարտերի տվյալներ HealKap-ը չի հավաքում։']],
       ['2. Ինչու է պարտադիր էլ. փոստը', [
         'Էլ. փոստը պարտադիր է՝ դրանով HealKap-ի ադմինիստրացիան կապվում է ձեզ հետ հաշվի հարցերով, օրինակ՝ մուտքը վերականգնելիս։ Մեկ էլ. փոստը կապվում է միայն մեկ հաշվի հետ, ինչը պաշտպանում է կրկնակի և կեղծ հաշիվներից։',
-        'Էլ. փոստին ուղարկվում են նամակներ հաշվի անվտանգության (գաղտնաբառի փոփոխում և վերականգնում, մուտք նոր սարքից), գրանցումների և պատվերների, կարծիքների և մոդերացիայի որոշումների մասին, ինչպես նաև HealKap-ի կարևոր հաղորդագրությունները։ Անձնական նամակագրության տեքստը նամակներում չկա։',
+        'Էլ. փոստին ուղարկվում են նամակներ հաշվի անվտանգության (գաղտնաբառի փոփոխում և վերականգնում, մուտք նոր սարքից), գրանցումների և պատվերների, կարծիքների և ստուգումների արդյունքների մասին, ինչպես նաև HealKap-ի կարևոր հաղորդագրությունները։ Անձնական նամակագրության տեքստը նամակներում չկա։',
         'Դրա համար հեռախոս պետք չէ՝ ամբողջ հաղորդակցությունը տեղի է ունենում հարթակի ներսում, իսկ ծանուցումները գալիս են հավելվածում և էլ. փոստին։']],
       ['3. Ինչպես ենք պահում տվյալները', [
         'Հաշվի էլ. փոստը սերվերում պահվում է գաղտնագրված՝ երկու պատճենով։ Առաջին պատճենի բանալին սերվերում չկա։ Երկրորդը գաղտնագրված է սերվերի բանալիով՝ այն անհրաժեշտ է ձեզ նամակներ ուղարկելու համար։ Բժշկի կամ բժշկական կենտրոնի հարցաթերթում և տվյալների փոփոխման հայտում նշված էլ. փոստը նույնպես գաղտնագրված է սերվերի բանալիով։ Ստուգելու համար, որ էլ. փոստը զբաղված չէ, պահվում է անշրջելի հետք։ Հավելվածում այն ցուցադրվում է մասամբ թաքցված։',

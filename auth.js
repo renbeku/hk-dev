@@ -179,7 +179,7 @@
         <label class="pi-row" data-for="doctor"><span>О себе</span><textarea name="about" rows="3" maxlength="1000" placeholder="Образование, опыт, услуги"></textarea></label>
         <label class="pi-row"><span>Email</span><input name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" placeholder="name@example.com"></label>
       </form>
-      <p class="au-note" id="auProNote" hidden>Аккаунты врачей и медцентров проверяет модератор HealKap. Войти можно будет после одобрения заявки.</p>
+      <p class="au-note" id="auProNote" hidden>Аккаунты врачей и медцентров проверяет HealKap. Войти можно будет после одобрения заявки.</p>
       <div class="pi frost au-cap">
         <div class="au-cap-row"><img id="auCapImg" alt="Символы для проверки" width="220" height="76"><button type="button" class="au-cap-new" id="auCapNew" aria-label="Другая картинка"><svg viewBox="0 0 24 24"><path d="M20 11.5A8 8 0 1 0 17.6 17M20 5v6.5h-6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
         <label class="pi-row"><span>Символы с картинки</span><input id="auCap" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="12" placeholder="Проверка, что вы не робот"></label>
@@ -270,7 +270,7 @@
       const ok = r.status === 200 && r.json.me; hap(ok ? 'success' : 'error');
       if (ok) { const a = fromMe(r.json.me); saveAcct(a); LF.reset(); $('auLCapBox').hidden = true; login(a); }
       else if (r.status === 401) { $('auLoginErr').textContent = 'Неверный логин или пароль'; LF.elements.pw.value = ''; LF.elements.pw.focus(); }
-      else if (r.json.error === 'pending_review') $('auLoginErr').textContent = 'Заявка ещё на проверке у модератора HealKap. Войти можно будет после одобрения.';
+      else if (r.json.error === 'pending_review') $('auLoginErr').textContent = 'Заявка ещё на проверке у HealKap. Войти можно будет после одобрения.';
       else if (r.json.error === 'registration_rejected') $('auLoginErr').textContent = 'Заявка на регистрацию отклонена' + (r.json.note ? ': ' + r.json.note : '.');
       else $('auLoginErr').textContent = apiErr(r);
     } finally { loginBusy = false; $('auLoginGo').disabled = false; }
@@ -479,7 +479,7 @@
     finally { regBusy = false; $('auReg').disabled = false; }
     if (r.status === 200 && r.json.pending) {
       F.elements.pw.value = F.elements.pw2.value = ''; newCaptcha();
-      $('auWaitSub').textContent = 'Заявка врача передана модератору HealKap. После проверки вы сможете войти с логином «' + body.login + '» и своим паролем.';
+      $('auWaitSub').textContent = 'Заявка врача передана в HealKap. После проверки вы сможете войти с логином «' + body.login + '» и своим паролем.';
       hap('success'); go('wait'); return;
     }
     if (r.status !== 200 || !r.json.me) {

@@ -219,7 +219,7 @@ export default async function (app) {
     if (r.photo) await q.query(`INSERT INTO user_avatars(user_id, mime, data) VALUES($1,$2,$3) ON CONFLICT (user_id) DO UPDATE SET mime = EXCLUDED.mime, data = EXCLUDED.data, updated_at = now()`, [uid, r.photo_mime, r.photo]);
     else if (r.remove_photo) await q.query('DELETE FROM user_avatars WHERE user_id = $1', [uid]);
     await q.query(`UPDATE profile_change_requests SET status = 'approved', decided_at = now(), decided_by = $2, photo = NULL WHERE id = $1`, [r.id, req.auth.user.id]);
-    await notify(q, app, uid, { kind: 'profile_approved', title: 'Изменения одобрены', body: r.photo || r.remove_photo ? (Object.keys(d).length ? 'Модератор проверил и применил новые данные и фото.' : 'Модератор проверил и применил новое фото.') : 'Модератор проверил и применил новые данные.', open: 'personal' });
+    await notify(q, app, uid, { kind: 'profile_approved', title: 'Изменения одобрены', body: r.photo || r.remove_photo ? (Object.keys(d).length ? 'HealKap проверил и применил новые данные и фото.' : 'HealKap проверил и применил новое фото.') : 'HealKap проверил и применил новые данные.', open: 'personal' });
     await audit(q, { req, action: 'profile.change_approve', targetType: 'user', targetId: uid, before: { login: before?.login, name: before?.display_name, city: before?.city, sex: before?.sex, specialties: specsBefore || undefined },
       after: { login: d.login, name: d.name, city: d.city, sex: d.sex, specialties: d.specialties, page: d.page ? Object.keys(d.page) : undefined, email: d.email ? 'изменена' : undefined, photo: r.photo ? 'новое' : r.remove_photo ? 'убрано' : undefined } });
     return { ok: true };

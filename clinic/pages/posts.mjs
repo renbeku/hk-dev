@@ -2,7 +2,7 @@
 import { $, confirmDialog, dialog, draw, empty, errText, fileUrl, get, html, icon, loading, post, putJson, run, tag, toast, viewer, when } from '../core.mjs';
 import { tr } from '../i18n.mjs';
 
-const ST = { pending: [tr('На проверке'), 'blue'], published: [tr('В ленте'), 'green'], rejected: [tr('Отклонён'), 'red'], blocked: [tr('Снят модератором'), 'red'] };
+const ST = { pending: [tr('На проверке'), 'blue'], published: [tr('В ленте'), 'green'], rejected: [tr('Отклонён'), 'red'], blocked: [tr('Снят HealKap'), 'red'] };
 const WHY = { not_in_plan: tr('Посты в ленте не входят в подписку медцентра. Подписку выбирает владелец в «Настройках».'), account_inactive: tr('Медцентр не активен, поэтому публиковать посты нельзя.') };
 
 /** Фото уменьшаем до 1600 точек: сервер принимает файлы до 2 МБ. */
@@ -32,7 +32,7 @@ export default async function (el, { alive }) {
     const ids = p ? [...p.photos] : []; let busy = false;
     const box = () => html`${ids.map((id) => html`<span class="shot"><img src="${own(id)}" alt=""><button type="button" class="round" data-k="rm" data-id="${id}" aria-label="Убрать фото">${icon('x')}</button></span>`)}${ids.length < d.maxPhotos && html`<label class="btn small file">${busy ? tr('Загружаем…') : tr('Добавить фото')}<input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden></label>`}`;
     const dl = dialog(p ? tr('Изменить пост') : tr('Новый пост'), html`<label>Текст<textarea name="body" rows="8" maxlength="2000" autofocus>${p?.body || ''}</textarea></label><div class="shots" data-shots>${box()}</div>
-      <p class="muted">Пост появится в ленте после проверки модератором. Не публикуйте данные пациентов без их согласия.</p><div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn primary" data-k="ok">Отправить на проверку</button></div>`,
+      <p class="muted">Пост появится в ленте после проверки HealKap. Не публикуйте данные пациентов без их согласия.</p><div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn primary" data-k="ok">Отправить на проверку</button></div>`,
       { onClick: async (b, close, dd) => {
         if (b.dataset.k === 'rm') { ids.splice(ids.indexOf(b.dataset.id), 1); return draw($('[data-shots]', dd), box()); }
         const body = $('textarea', dd).value.trim();
