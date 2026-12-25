@@ -84,6 +84,18 @@ test('капча: третий запрос с одного адреса', async
   bad(await ask(c, 'three@example.com'), 400, 'captcha_required');
 });
 
+test('капчу не обойти одновременными запросами и выдуманным билетом; почта сменилась, код не впускает; нулевой знак', async () => {
+  await db.query('DELETE FROM email_codes');
+  const c = at(), all = await Promise.all(Array.from({ length: 9 }, (_, i) => ask(c, `burst${i}@example.com`)));
+  assert.equal(all.filter((r) => r.status === 200).length, 2); assert.ok(all.filter((r) => r.status !== 200).every((r) => r.json.error === 'captcha_required'));
+  for (const email of ['coded@example.com', 'free@example.com']) for (const login of ['coded', 'freelogin']) bad(await at().post('/api/app/auth/register', { ...person, login, email, signup: 'fake', noCaptcha: true }), 400, 'signup_expired');
+  const seen = codes('coded@example.com').length, d = at(), a = good(await ask(d, 'coded')), code = await codeFor('coded@example.com', seen), was = (await db.query(`SELECT email_hash FROM users WHERE login = 'coded'`)).rows[0].email_hash;
+  await db.query(`UPDATE users SET email_hash = 'other' WHERE login = 'coded'`); bad(await enter(d, a.ticket, code), 401, 'ticket_expired');
+  await db.query(`UPDATE users SET email_hash = $1 WHERE login = 'coded'`, [was]);
+  bad(await ask(at(), 'cod\u0000ed'), 400, 'bad_login'); bad(await ask(at(), 'co\u0000ded@example.com'), 400, 'bad_email');
+  assert.equal((await at().post('/api/app/auth/login', { login: 'co\u0000ded', password: 'Secret12' })).status, 400);
+});
+
 test('новая почта: билет регистрации вместо капчи, только для этой почты и роли, один раз', async () => {
   await db.query('DELETE FROM email_codes');
   const c = at(), a = good(await ask(c, 'fresh@example.com', { lang: 'en' })), code = await codeFor('fresh@example.com');
@@ -94,7 +106,7 @@ test('новая почта: билет регистрации вместо ка
   bad(await reg({ role: 'doctor', specialty: 'Терапевт' }), 400, 'signup_expired');
   bad(await reg({ login: 'coded' }), 409, 'login_taken');
   assert.equal(good(await reg()).me.login, 'fresh1');
-  bad(await reg({ login: 'fresh2' }), 409, 'email_taken');
+  bad(await reg({ login: 'fresh2' }), 400, 'signup_expired');
   assert.equal((await db.query('SELECT count(*)::int n FROM email_codes WHERE signup_hash IS NOT NULL')).rows[0].n, 0);
 });
 

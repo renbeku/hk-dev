@@ -17,11 +17,17 @@ const PER_TARGET = 5, PER_USER = 8;
 const IP_FREE = 2, RUSH = 40;
 // Медцентр сюда не входит: его сотрудники подключаются в кабинете по ключу.
 const ROLES = ['patient', 'doctor'];
-const EMAIL = /^[^\s@<>()"',;:\\[\]]+@[^\s@<>()"',;:\\[\]]+\.[^\s@<>()"',;:\\[\]]+$/;
+const LOGIN = /^[a-z0-9_.]{3,40}$/;
+const EMAIL = /^[^\s\u0000-\u001f@<>()"',;:\\[\]]+@[^\s@<>()"',;:\\[\]]+\.[^\s@<>()"',;:\\[\]]+$/;
 
+const SIGNUP = 'signup_hash = $1 AND email_hash = $2 AND role = $3 AND expires_at > now()';
+/** Билет регистрации настоящий? Не гасит его. Проверять до ответов «логин занят» и «почта занята»: билет заменяет капчу. */
+export async function checkSignup(q, token, emailHash, role) {
+  if (!(await q.query(`SELECT 1 FROM email_codes WHERE ${SIGNUP}`, [sha256(token), emailHash, role])).rowCount) throw new HttpError(400, 'signup_expired');
+}
 /** Билет «почта подтверждена» для регистрации: одноразовый, только для этой почты и роли. Вызывать внутри транзакции регистрации. */
 export async function takeSignup(q, token, emailHash, role) {
-  const r = await q.query(`UPDATE email_codes SET signup_hash = NULL WHERE signup_hash = $1 AND email_hash = $2 AND role = $3 AND expires_at > now()`, [sha256(token), emailHash, role]);
+  const r = await q.query(`UPDATE email_codes SET signup_hash = NULL WHERE ${SIGNUP}`, [sha256(token), emailHash, role]);
   if (!r.rowCount) throw new HttpError(400, 'signup_expired');
 }
 
@@ -37,35 +43,33 @@ export function codeRoutes(app, { csrf, captchaFields, checkCaptcha, statusGate,
   }, async (req) => {
     if (!mailEnabled(cfg)) throw new HttpError(503, 'mail_off');
     const id = req.body.id.trim().toLowerCase().replace(/^@/, ''), role = req.body.role, mail = id.includes('@');
-    if (mail && !EMAIL.test(id)) throw new HttpError(400, 'bad_email');
+    if (mail ? !EMAIL.test(id) : !LOGIN.test(id)) throw new HttpError(400, mail ? 'bad_email' : 'bad_login');
     const eh = mail ? hash('email', id) : null, target = mail ? hash('code-email', role + ':' + id) : hash('code-login', id), ip = hash('code-ip', req.ip);
-    const n = (await db.query(`SELECT count(*) FILTER (WHERE ip_hash = $1 AND created_at > now() - interval '30 minutes')::int AS ip, count(*) FILTER (WHERE created_at > now() - interval '10 minutes')::int AS rush
-      FROM email_codes WHERE created_at > now() - interval '30 minutes'`, [ip])).rows[0];
-    if (n.ip >= IP_FREE || n.rush >= RUSH) await checkCaptcha(req.body);
-    const token = newToken(), code = String(randomInt(1e6)).padStart(6, '0');
+    // Присланную капчу проверяем сразу, а нужна ли она, решаем под замком: одновременные запросы её не обойдут.
+    const human = !!req.body.captchaId; if (human) await checkCaptcha(req.body);
+    const token = newToken(), code = String(randomInt(1e6)).padStart(6, '0'), ch = codeHash(token, code);
     const to = await tx(db, async (q) => {
-      await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['email-code:' + target]);
-      await q.query(`DELETE FROM email_codes WHERE created_at < now() - interval '1 day'`);
+      await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['email-code']);
+      const n = (await q.query(`SELECT count(*) FILTER (WHERE ip_hash = $1)::int AS ip, count(*) FILTER (WHERE created_at > now() - interval '10 minutes')::int AS rush FROM email_codes WHERE created_at > now() - interval '30 minutes'`, [ip])).rows[0];
+      if (!human && (n.ip >= IP_FREE || n.rush >= RUSH)) throw new HttpError(400, 'captcha_required');
       const old = (await q.query(`SELECT count(*)::int AS n, ceil(extract(epoch FROM max(created_at) FILTER (WHERE ip_hash = $2) + make_interval(secs => $3) - now()))::int AS wait
         FROM email_codes WHERE target = $1 AND created_at > now() - interval '1 hour'`, [target, ip, WAIT_SEC])).rows[0];
       if (old.wait > 0) throw new HttpError(429, 'code_wait', { wait: old.wait });
       if (old.n >= PER_TARGET) throw new HttpError(429, 'code_limit');
-      const u = (await q.query(`SELECT id, lang, status FROM users WHERE ${mail ? 'email_hash = $1 AND role = $2' : 'login = $1 AND role = ANY($2)'}`, [mail ? eh : id, mail ? role : ROLES])).rows[0];
-      let addr = mail ? id : u ? await emailOf(q, cfg, u.id) : null;
-      if (u) {
-        if (!['active', 'pending', 'rejected'].includes(u.status)) addr = null;
-        const sent = (await q.query(`SELECT count(*)::int AS n FROM email_codes WHERE user_id = $1 AND created_at > now() - interval '1 hour'`, [u.id])).rows[0].n;
-        if (sent >= PER_USER) addr = null;
-        // Почта совпала с сохранённой: запоминаем её копию для писем (у старых аккаунтов её не было).
-        if (mail) await q.query('UPDATE users SET email_owner_enc = $2 WHERE id = $1 AND email_owner_enc IS NULL', [u.id, sealServer(id, cfg.hmacKey, 'users.email')]);
-      }
-      await q.query(`INSERT INTO email_codes(token_hash, target, ip_hash, user_id, email_hash, role, code_hash, expires_at) VALUES($1,$2,$3,$4,$5,$6,$7, now() + make_interval(mins => $8))`,
-        [sha256(token), target, ip, u?.id ?? null, eh, role, addr ? codeHash(token, code) : null, CODE_MIN]);
-      return addr && { addr, user: u?.id ?? null, lang: langOf(u?.lang || req.body.lang) };
+      // Запросы к базе одни и те же, есть аккаунт или нет: время ответа его не выдаёт.
+      const u = (await q.query(`SELECT id, lang, status, email_hash FROM users WHERE ${mail ? 'email_hash = $1 AND role = $2' : 'login = $1 AND role = ANY($2)'}`, [mail ? eh : id, mail ? role : ROLES])).rows[0], uid = u?.id ?? null;
+      const saved = await emailOf(q, cfg, uid), sent = (await q.query(`SELECT count(*)::int AS n FROM email_codes WHERE user_id = $1 AND created_at > now() - interval '1 hour'`, [uid])).rows[0].n;
+      let addr = mail ? id : saved && hash('email', saved) === u.email_hash ? saved : null;
+      if (u && (!['active', 'pending', 'rejected'].includes(u.status) || sent >= PER_USER)) addr = null;
+      await q.query(`INSERT INTO email_codes(token_hash, target, ip_hash, user_id, via, email_hash, role, code_hash, expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8, now() + make_interval(mins => $9))`,
+        [sha256(token), target, ip, uid, mail ? 'email' : 'login', mail ? eh : u?.email_hash ?? null, role, addr ? ch : null, CODE_MIN]);
+      return addr && { addr, user: uid, lang: langOf(u?.lang || req.body.lang), keep: mail && uid && !saved };
     });
     // Письмо уходит в фоне: время ответа не выдаёт, нашёлся ли аккаунт.
     if (to) {
       const m = MAIL[to.lang].loginCode(code, CODE_MIN), note = (extra) => audit(db, { req, action: 'app.code_request', targetType: 'user', targetId: to.user, ...extra });
+      // Почта совпала с сохранённой: запоминаем её копию для писем (у старых аккаунтов её не было).
+      if (to.keep) db.query('UPDATE users SET email_owner_enc = $2 WHERE id = $1 AND email_owner_enc IS NULL', [to.user, sealServer(to.addr, cfg.hmacKey, 'users.email')]).catch(() => {});
       sendMail(cfg, { to: to.addr, subject: 'HealKap: ' + m.subject, text: MAIL[to.lang].letter(m.text, `https://${cfg.domain}/`) }).then(() => note({}))
         .catch((e) => { req.log.error({ err: e.message }, 'code mail failed'); return note({ reason: 'mail_failed', result: 'failed' }); }).catch(() => {});
     }
@@ -81,14 +85,15 @@ export function codeRoutes(app, { csrf, captchaFields, checkCaptcha, statusGate,
     const c = (await db.query('UPDATE email_codes SET attempts = attempts + 1 WHERE token_hash = $1 AND used_at IS NULL AND attempts < $2 AND expires_at > now() RETURNING *', [th, TRIES])).rows[0];
     if (!c) throw new HttpError(401, 'ticket_expired');
     if (!c.code_hash || !safeEqual(c.code_hash, codeHash(req.body.ticket, code))) {
-      if (c.user_id) await audit(db, { req, action: 'app.login', targetType: 'user', targetId: c.user_id, reason: 'bad_mail_code', result: 'failed' });
+      if (c.user_id) audit(db, { req, action: 'app.login', targetType: 'user', targetId: c.user_id, reason: 'bad_mail_code', result: 'failed' }).catch(() => {});   // не ждём: время ответа не выдаёт аккаунт
       throw new HttpError(401, 'bad_code', { left: TRIES - c.attempts });
     }
     if (!(await db.query('UPDATE email_codes SET used_at = now() WHERE token_hash = $1 AND used_at IS NULL', [th])).rowCount) throw new HttpError(401, 'ticket_expired');
-    // Аккаунт ищем заново: пока письмо шло, его могли создать, удалить или сменить почту.
-    const u = (await db.query(`SELECT ${ME_COLS} FROM users WHERE ${c.email_hash ? 'email_hash = $1 AND role = $2' : 'id = $1 AND $2::text IS NOT NULL'}`, [c.email_hash || c.user_id, c.role])).rows[0];
+    // Аккаунт ищем заново: пока письмо шло, его могли создать, удалить или сменить почту. Код из прежнего ящика не впускает.
+    const byLogin = c.via === 'login';
+    const u = (await db.query(`SELECT ${ME_COLS} FROM users WHERE email_hash = $1 AND ${byLogin ? 'id = $2' : 'role = $2'}`, [c.email_hash, byLogin ? c.user_id : c.role])).rows[0];
     if (!u) {
-      if (!c.email_hash) throw new HttpError(401, 'ticket_expired');
+      if (byLogin) throw new HttpError(401, 'ticket_expired');
       const signup = newToken();
       await db.query(`UPDATE email_codes SET signup_hash = $2, expires_at = now() + interval '1 hour' WHERE token_hash = $1`, [th, sha256(signup)]);
       return { ok: true, signup };

@@ -18,7 +18,7 @@ import { langOf } from '../lang.js';
 import { MAIL } from '../mail-texts.js';
 import { SAVED_BODY, savedApply } from '../market-saved.js';
 import { endOnLogout } from './chat-calls.js';
-import { codeRoutes, takeSignup } from './login-code.js';
+import { checkSignup, codeRoutes, takeSignup } from './login-code.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 
@@ -215,8 +215,8 @@ export default async function (app) {
       const bd = new Date(b.birth + 'T00:00:00Z'), lim = new Date(); lim.setUTCFullYear(lim.getUTCFullYear() - 18);
       if (isNaN(bd) || bd > lim || bd.getUTCFullYear() < 1900) throw new HttpError(400, 'bad_birth_doctor');
     }
-    if (!b.signup) await checkCaptcha(b);   // почта подтверждена кодом: человек уже прошёл проверку
     const em = b.email.trim().toLowerCase(), eh = hmac(cfg.hmacKey, 'email:' + em);
+    if (b.signup) await checkSignup(db, b.signup, eh, role); else await checkCaptcha(b);   // почта подтверждена кодом: человек уже прошёл проверку
     const pwHash = await hashPassword(b.password);
     const u = await tx(db, async (q) => {
       await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['app-register']);
@@ -249,7 +249,7 @@ export default async function (app) {
   app.post('/app/auth/login', {
     preHandler: csrf,
     config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
-    schema: { body: { type: 'object', required: ['login', 'password'], additionalProperties: false, properties: { login: { type: 'string', maxLength: 40 }, password: { type: 'string', maxLength: 128 }, ...captchaFields } } },
+    schema: { body: { type: 'object', required: ['login', 'password'], additionalProperties: false, properties: { login: { type: 'string', maxLength: 40, pattern: '^[^\\u0000]*$' }, password: { type: 'string', maxLength: 128 }, ...captchaFields } } },
   }, async (req, reply) => {
     const login = req.body.login.trim().toLowerCase();
     const u = (await db.query(`SELECT ${ME_COLS}, pw_hash, login_failures FROM users WHERE login = $1`, [login])).rows[0];
