@@ -56,5 +56,16 @@ npm run check
 npm run dist:win
 ```
 
-Установщик для Windows собирает GitHub Actions (`Desktop`): файл `HealKap-Setup-….exe` лежит в Artifacts запуска. Для macOS: `npm run dist:mac` на Mac.
+Установщик для Windows собирает GitHub Actions (`Desktop`). Из PR файл `HealKap-Setup-….exe` лежит в Artifacts запуска, скачать его может только вошедший в GitHub.
+
+После слияния в `master` новая версия сама выходит в Releases: тег `desktop-v<версия>`, файл `HealKap-Setup.exe`, контрольная сумма SHA-256 в описании. Постоянная ссылка на последнюю версию, вход не нужен:
+
+```
+https://github.com/renbeku/hk-dev/releases/latest/download/HealKap-Setup.exe
+```
+
+Чтобы вышла новая версия, поднимите номер в `package.json` и `package-lock.json`. Если такой релиз уже есть, сборка в `master` пропускается. Релиз не выходит, если не прошла любая проверка, в том числе установка и запуск программы.
+Имя файла не менять: на нём держится ссылка. Если запуск сорвался, его можно повторить: Run workflow на `master`.
+
+Для macOS: `npm run dist:mac` на Mac.
 Сборка не подписана сертификатом, поэтому Windows при первом запуске показывает предупреждение SmartScreen. Автообновления нет: новую версию ставят поверх старой.
