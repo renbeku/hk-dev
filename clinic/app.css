@@ -231,6 +231,13 @@ input.pin{text-align:center;letter-spacing:.5em;font-size:22px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 /* Вид кабинета и язык на экране входа */
 .look{display:grid;grid-template-columns:1fr 1fr;gap:16px}.look .chips{margin:6px 0 0;flex-wrap:wrap}.langs{display:flex;justify-content:center;gap:16px;margin-top:18px;font-size:13px;color:var(--muted)}.langs button:hover,.langs .on{color:var(--link)}
+/* Подписка: какая сейчас и три одинаковых блока с галочкой, ценой и списком возможностей; кнопки на одной линии */
+.badge{width:24px;height:24px;flex:none;display:block}.plan-in{display:inline-flex;align-items:center;gap:6px}.plan-in .badge{width:18px;height:18px}
+.plan-now{display:flex;align-items:center;gap:12px;margin-bottom:12px}.plan-now .badge{width:40px;height:40px}.plan-now>div{min-width:0}.plan-now b{display:block;font-size:20px;line-height:1.25}
+.plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}.plans>li{display:flex;flex-direction:column;min-width:0;padding:16px;border:1px solid var(--line);border-radius:18px;background:rgb(var(--ink)/.025)}.plans>li.on{border-color:var(--accent)}
+.plan-head{display:flex;align-items:center;gap:9px;min-height:28px}.plan-head b{flex:1;min-width:0;font-size:18px}.plan-price{margin-top:8px}.plan-price b{font-size:20px}
+.plan-list{display:grid;gap:8px;margin-top:12px}.plan-list li{display:flex;align-items:flex-start;gap:9px}.plan-list svg{width:18px;height:18px;margin-top:2px;stroke-width:2.2;color:var(--green)}.plan-list span{min-width:0;overflow-wrap:break-word}
+.plans .btn{width:100%;height:auto;margin-top:auto;padding:8px 14px;white-space:normal;text-align:center}.plans>li:has(.btn) .plan-list{margin-bottom:16px}
 /* Телефон, в том числе повёрнутый набок: меню открывается кнопкой поверх раздела, с подписями. */
 .shade,.top [data-menu]{display:none}
 @media (max-width:760px),(max-height:480px){
@@ -250,7 +257,7 @@ input.pin{text-align:center;letter-spacing:.5em;font-size:22px}
 }
 @media (max-width:760px){
   .top{flex-wrap:wrap}.top>h2{flex:1 1 0}.find{order:9;flex:1 0 100%;max-width:none}.found{width:100%;max-height:60dvh}
-  .cols,.two,.look,.perms,.orders,.devs{grid-template-columns:minmax(0,1fr)}.tiles{gap:10px}.tile{padding:14px}
+  .cols,.two,.look,.perms,.orders,.devs,.plans{grid-template-columns:minmax(0,1fr)}.terms{display:grid;grid-template-columns:1fr 1fr}.tiles{gap:10px}.tile{padding:14px}
   /* Главные кнопки раздела во всю ширину, в одну линию с блоками */
   .head{flex-wrap:wrap;gap:12px;margin-bottom:16px;min-height:0}.page-notices .head>div{display:none}.head>div:not(.tools){flex:1 1 100%}.head>.btn,.head select{width:100%}.head>.btn[data-clear]{width:auto;margin-left:auto}
   .tools{flex-wrap:wrap;width:100%}.tools .btn{flex:1 1 auto}.svc-tools{flex-wrap:wrap}
