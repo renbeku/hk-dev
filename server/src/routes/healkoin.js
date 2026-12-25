@@ -1,7 +1,7 @@
 // HealKoin. Приложение: баланс, история и приглашение (пациент и врач). Панель, только супер админ: правила, проверка приглашений, история и исправления.
 import { audit, tx, HttpError, validateReason, personSearch } from '../lib.js';
 import { notify } from '../notify.js';
-import { addCoins, balanceOf, codeOf, coinRules, DEFAULTS } from '../healkoin.js';
+import { addCoins, balanceOf, codeOf, coinRules, DEFAULTS, gate } from '../healkoin.js';
 
 const idParams = { type: 'object', properties: { id: { type: 'string', format: 'uuid' } } };
 const int = (minimum, maximum) => ({ type: 'integer', minimum, maximum });
@@ -26,7 +26,7 @@ export default async function (app) {
   const change = () => owner({ stepup: true, noCooldown: true });
 
   app.get('/', { preHandler: owner() }, async () => ({
-    rules: await coinRules(db),
+    rules: await coinRules(db), legalReady: gate.legal,
     totals: (await db.query(`SELECT coalesce(sum(amount), 0)::text AS balance, count(DISTINCT user_id)::int AS people FROM healkoin_ledger`)).rows[0],
     waiting: (await db.query(`SELECT count(*)::int AS n FROM healkoin_invites WHERE status = 'waiting'`)).rows[0].n,
     // same_ip: пригласивший и новый аккаунт входили с одного адреса. Это повод посмотреть, а не доказательство: семья сидит в одной сети.
@@ -40,6 +40,7 @@ export default async function (app) {
   app.put('/', { preHandler: change(), schema: { body: { type: 'object', additionalProperties: false, required: [...Object.keys(DEFAULTS), 'reason'], properties: { ...RULES, reason: { type: 'string' } } } } }, async (req) => {
     const { reason: why, ...after } = req.body, reason = validateReason(why);
     if (after.perDay > after.perMonth) throw new HttpError(400, 'coin_limits');
+    if (after.enabled && !gate.legal) throw new HttpError(409, 'coin_no_legal');
     return tx(db, async (q) => {
       const before = await coinRules(q);
       await q.query(`INSERT INTO platform_settings(key, value, updated_by) VALUES('healkoin', $1, $2)

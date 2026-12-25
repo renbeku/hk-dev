@@ -5,6 +5,10 @@ import { randomInt } from 'node:crypto';
 import { tx } from './lib.js';
 import { notify } from './notify.js';
 
+// Правил о монетах в legal.js ещё нет: без них сервер не даёт включить HealKoin. Когда раздел появится на ru, en и hy, поставить true
+// (test/healkoin.test.js проверяет, что значение совпадает с документами).
+export const LEGAL_READY = false;
+export const gate = { legal: LEGAL_READY };   // меняют только тесты
 export const DEFAULTS = { enabled: false, inviter: 100, invitee: 50, holdHours: 72, perDay: 10, perMonth: 50 };
 export const coinRules = async (q) => ({ ...DEFAULTS, ...(await q.query(`SELECT value FROM platform_settings WHERE key = 'healkoin'`)).rows[0]?.value });
 

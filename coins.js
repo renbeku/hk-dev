@@ -24,10 +24,10 @@
     const r = S.rules, n = S.invites;
     body.innerHTML = `<div class="mp-head glass"><div><small>Ваш баланс</small><b class="cn-sum" data-no-i18n>${S.balance}</b></div></div>
       <article class="review sb-card glass"><div class="sb-head"><b>Пригласите друзей</b></div>
-        <p class="cn-text">Вам ${r.inviter} HealKoin, другу ${r.invitee}. Монеты придут через ${r.holdHours} ч после его регистрации, если HealKap подтвердит приглашение.</p>
+        <p class="cn-text">Вам ${r.inviter} HealKoin, другу ${r.invitee}. Монеты придут через ${r.holdHours} ч после его регистрации, если HealKap не отклонит приглашение.</p>
         ${n.waiting || n.paid ? `<p class="cn-text"><span>Проверяется: ${n.waiting}</span><br><span>Начислено: ${n.paid}</span></p>` : ''}
         <div class="appt-acts"><button class="appt-btn glass blue" type="button" id="cnShare">Поделиться ссылкой</button></div></article>
-      <p class="sb-note">Не больше ${r.perDay} приглашений в сутки и ${r.perMonth} в месяц. Монеты не сгорают. Их нельзя купить, передать другому или вывести деньгами.</p>
+      <p class="sb-note">Не больше ${r.perDay} приглашений в сутки и ${r.perMonth} за 30 дней. Монеты не сгорают. Их нельзя купить, передать другому или вывести деньгами.</p>
       <h4 class="tg-h set-h">История</h4>
       ${S.history.length ? `<div class="sb-hist glass">${S.history.map(x => `<div><span class="cn-why"><b>${WHY[x.kind] || ''}</b>${x.reason ? `<small data-no-i18n>${esc(x.reason)}</small>` : ''}<small>${day(x.at)}</small></span><b class="cn-n${x.amount > 0 ? ' up' : ''}" data-no-i18n>${x.amount > 0 ? '+' : '−'}${Math.abs(x.amount)}</b></div>`).join('')}</div>`
         : '<div class="empty glass"><b>Монет пока нет</b><small>Здесь появятся начисления</small></div>'}`;

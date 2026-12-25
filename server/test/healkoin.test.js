@@ -2,8 +2,9 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { setup, Client, Authenticator, cli, tokenFrom } from './helpers.js';
-import { coinsTick, balanceOf, addCoins } from '../src/healkoin.js';
+import { coinsTick, balanceOf, addCoins, gate, LEGAL_READY } from '../src/healkoin.js';
 import { purgeUser } from '../src/purge.js';
 import { tx } from '../src/lib.js';
 
@@ -29,6 +30,7 @@ before(async () => {
   admin = new Client(app); await admin.enroll(tokenFrom(i.json.inviteLink), k); await admin.login(k);
   A = await reg();
 });
+const legalText = readFileSync(new URL('../../legal.js', import.meta.url), 'utf8');
 after(async () => { await app.close(); await db.end(); });
 
 test('выключено: приложение о монетах молчит, приглашения и начисления не записываются', async () => {
@@ -42,6 +44,14 @@ test('выключено: приложение о монетах молчит, �
   assert.equal((await db.query('SELECT count(*)::int n FROM healkoin_ledger')).rows[0].n, 0);
 });
 
+test('без правил о монетах в документах включить нельзя', async () => {
+  assert.equal(LEGAL_READY, (legalText.match(/HealKoin/g) || []).length >= 3, 'LEGAL_READY должен совпадать с legal.js (ru, en, hy)');
+  assert.equal((await rules()).json.error, 'coin_no_legal'); assert.equal((await owner.get(P)).json.legalReady, false);
+  assert.equal((await rules({ enabled: false })).status, 200, 'правила можно готовить и до включения');
+  assert.equal((await A.c.get('/api/public/config')).json.coins, undefined);
+  gate.legal = true;
+});
+
 test('правила меняет только супер админ, с ключом и причиной', async () => {
   for (const m of ['get', 'put']) assert.equal((await admin[m](P, m === 'put' ? { ...RULES, reason: 'Проверка' } : undefined)).json.error, 'owner_only');
   assert.equal((await A.c.get(P)).status, 401);
@@ -49,7 +59,7 @@ test('правила меняет только супер админ, с клю�
   assert.equal((await owner.put(P, { ...RULES, reason: '' })).json.error, 'reason_required');
   assert.equal((await rules({ inviter: -1 })).status, 400);
   assert.equal((await rules()).status, 200);
-  assert.equal((await db.query(`SELECT count(*)::int n FROM audit_log WHERE action = 'settings.healkoin'`)).rows[0].n, 1);
+  assert.equal((await db.query(`SELECT count(*)::int n FROM audit_log WHERE action = 'settings.healkoin'`)).rows[0].n, 2);
   assert.equal((await A.c.get('/api/public/config')).json.coins, true);
   const r = (await A.c.get('/api/app/coins')).json; code = r.code;
   assert.equal(r.on, true); assert.equal(r.balance, 0); assert.equal(code, 'ABCD2345');
