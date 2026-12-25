@@ -177,7 +177,7 @@ export default async function (app) {
     const url = `${app.cfg.origin}/${p.nick}`;
     // Та же аватарка, что в приложении: фото страницы профиля, иначе фото, которое человек поставил себе в приложении.
     const img = p.avatar_id ? `${app.cfg.origin}/api/public/profile-media/${p.avatar_id}`
-      : p.ua_v ? `${app.cfg.origin}/api/public/user-avatar/${p.uid}?v=${p.ua_v}` : `${app.cfg.origin}/p/app/assets/icons/icon-512.png?v=3`;
+      : p.ua_v ? `${app.cfg.origin}/api/public/user-avatar/${p.uid}?v=${p.ua_v}` : `${app.cfg.origin}/p/app/assets/icons/heart-share.jpg`;
     const meta = [
       `<meta name="description" content="${attr(desc)}">`,
       `<meta property="og:type" content="profile">`, `<meta property="og:site_name" content="HealKap">`,
