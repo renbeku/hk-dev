@@ -534,6 +534,7 @@
       // Сначала ключ: с этой минуты новые сообщения шифруют и для этого устройства. Открытой переписка считается, когда перенесено всё.
       if (state !== 'ready') await keepTrying(() => finishRestore(rec), 120e3);
       else if (rec.encPub === K.rec.encPub && rec.hk && !K.rec.hk) await adopt({ ...K.rec, hk: rec.hk, hks: rec.hks });
+      show({});   // ключ уже действует: открытый чат может показать, что письма ещё загружаются
       // переписка со старого устройства (её уже не расшифровать с сервера: ключи сообщений одноразовые)
       while (L.n < L.all) {
         const i = L.n, raw = unb64((await keepTrying(() => api('GET', `${url}/part/${i}`), 120e3)).blob); here();
