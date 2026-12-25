@@ -128,14 +128,13 @@ test('граница складывается с филиалом и меняе�
   assert.equal(good(await O.get(A + '/departments')).doctors.find((d) => d.id === dH).departmentId, heart); assert.ok((await db.query('SELECT 1 FROM clinic_shifts WHERE doctor_id = $1', [dH])).rowCount);
 });
 
-test('граница «только свои»: врач видит свои записи, после ухода из медцентра ничего', async () => {
-  wId = good(await O.post(A + '/members', { name: 'Врач', role: 'custom', permissions: ['appts.view', 'patients'] })).id;
-  await db.query(`UPDATE clinic_members SET reach = 'own', doctor_id = $2 WHERE id = $1`, [wId, dS]);
-  W = await join(clinic, wId, 'Врач', O); assert.deepEqual([...new Set(good(await W.get(`${A}/appts?from=${mon}`)).appts.map((a) => a.doctorId))], [dS]); bad(await W.get(`${A}/appts/${aH}`), 404);
+test('врач ушёл из медцентра: вместе с ним исчезает место в отделении и связь с кабинетом, само не возвращается', async () => {
+  const id = good(await O.post(A + '/members', { name: 'Зав Хирургией', post: 'head', departmentIds: [surg], doctorId: dS })).id; W = await join(clinic, id, 'Хирургия', O);
+  assert.deepEqual([...new Set(good(await W.get(`${A}/appts?from=${mon}`)).appts.map((a) => a.doctorId))], [dS]); bad(await W.get(`${A}/appts/${aH}`), 404);
   await db.query('DELETE FROM clinic_staff WHERE clinic_id = $1 AND doctor_id = $2', [clinic, dS]);
-  assert.equal((await row(wId)).doctor_id, null); assert.deepEqual(good(await W.get(`${A}/appts?from=${mon}`)).appts, []); assert.deepEqual(good(await W.get(A + '/patients')), []);
-  await db.query('INSERT INTO clinic_staff(clinic_id, doctor_id, department_id) VALUES($1,$2,$3)', [clinic, dS, surg]);
-  assert.deepEqual(good(await W.get(`${A}/appts?from=${mon}`)).appts, [], 'сам по себе доступ не возвращается');
+  assert.equal((await row(id)).doctor_id, null); assert.deepEqual(good(await W.get(`${A}/appts?from=${mon}`)).appts, []); assert.deepEqual(good(await W.get(A + '/patients')), []);
+  await db.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2)', [clinic, dS]); assert.deepEqual(good(await W.get(`${A}/appts?from=${mon}`)).appts, []);
+  good(await O.post(`${A}/members/${id}/dismiss`)); good(await O.patch(`${A}/departments/${surg}`, { doctorIds: [dS] }));
 });
 
 test('смена границы: переписку забирают вместе с ключом, набор прав её не возвращает, архив только пустой', async () => {
@@ -152,7 +151,8 @@ test('смена границы: переписку забирают вмест�
 
 test('филиальная граница: общий график медцентра закрыт, остальное как раньше; без границы всё открыто', async () => {
   const id = good(await O.post(A + '/members', { name: 'Стойка', role: 'admin', branchIds: [main] })).id, R = await join(clinic, id, 'Стойка', O);
-  assert.equal((await row(id)).post, 'admin'); assert.ok((await row(id)).permissions.includes('chats'));
-  bad(await R.get('/clinic/api/app/schedule/calendar'), 403); good(await R.get('/clinic/api/app/notifications')); good(await R.get(`${A}/appts/${aS}`));
-  good(await O.patch(`${A}/members/${id}`, { branchIds: [] })); good(await R.get('/clinic/api/app/schedule/calendar'));
+  assert.equal((await row(id)).post, 'admin'); assert.ok(!(await row(id)).permissions.includes('chats'), 'переписка общая для филиалов, сама она не открывается');
+  good(await O.patch(`${A}/members/${id}`, { permissions: ALL })); bad(await R.get('/clinic/api/app/schedule/calendar'), 403); good(await R.get('/clinic/api/app/notifications')); good(await R.get(`${A}/appts/${aS}`));
+  bad(await O.patch(`${A}/members/${id}`, { branchIds: [] }), 400, 'branch_required'); good(await O.patch(`${A}/members/${id}`, { branchIds: [main, north] })); good(await R.get('/clinic/api/app/schedule/calendar'));
+  await db.query(`UPDATE clinic_members SET branch_ids = '{}' WHERE id = $1`, [id]); good(await O.patch(`${A}/members/${id}`, { name: 'Стойка 2', branchIds: [] })); good(await R.get('/clinic/api/app/schedule/calendar'));   // прежний администратор всех филиалов
 });

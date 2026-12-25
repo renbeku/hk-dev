@@ -105,7 +105,10 @@ test('права: филиал, телефон и чужой медцентр', 
   assert.ok(good(await R.get(`${A}/appts?from=${mon}&days=1`)).busy.every((x) => Object.keys(x).sort().join() === 'at,doctorId,minutes'));
   bad(await book(R, '11:30'), 404, 'branch_not_found'); bad(await R.get(`${A}/appts/${first}`), 404);
   bad(await R.get(`${A}/patients/${pat}`), 403, 'missing_permission'); assert.deepEqual(good(await R.get(A + '/patients')), []);
-  const hit = good(await R.get(`${A}/patients?q=${encodeURIComponent('Петров')}`))[0]; assert.ok(hit.phone.includes('*') && hit.visits === undefined);
+  // Пациент другого филиала: по фамилии не виден, при записи находится по целому телефону, номер скрыт.
+  const find = async (s) => good(await R.get(`${A}/patients?q=${encodeURIComponent(s)}`));
+  assert.deepEqual([await find('Петров'), await find(PHONE)], [[], []]); assert.deepEqual(good(await R.get(`${A}/patients?book=true&q=${encodeURIComponent('Петров')}`)), []);
+  const hit = good(await R.get(`${A}/patients?book=true&q=${encodeURIComponent(PHONE)}`))[0]; assert.ok(hit.id === pat && hit.phone.includes('*') && hit.visits === undefined);
   bad(await P.get(`${A}/appts/${first}`), 404); bad(await P.post(A + '/appts', { doctorId: d1, branchId: main.id, at: at('11:30'), minutes: 30, patientId: pat }), 404);
   const pb = good(await P.get(A + '/branches'))[0].id;
   good(await P.post(A + '/shifts', { doctorId: d1, branchId: pb, from: mon, start: '09:00', end: '18:00' }));

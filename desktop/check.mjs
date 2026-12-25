@@ -45,6 +45,8 @@ assert.deepEqual(list('CLINIC_PERMISSIONS').sort(), Object.keys(map(cab('perms.m
 const posts = text('server/src/clinic-posts.js');
 for (const n of ['POST_RIGHTS', 'POST_REACH', 'LEAD_ONLY', 'UNDER']) assert.deepEqual(map(cab('perms.mjs'), n), map(posts, n), n);
 assert.deepEqual(Object.keys(map(cab('perms.mjs'), 'POST')), Object.keys(map(posts, 'POST_RIGHTS')));
+const shared = (src) => /export const SHARED = (.*?\])/.exec(src)[1];
+assert.equal(shared(cab('perms.mjs')), shared(posts), 'SHARED');
 // Полоса окна программы одного цвета с кабинетом.
 const look = new Function(`return ${/const LOOK = (\{.*\});/.exec(text('desktop/main.cjs'))[1]}`)(), css = cab('app.css');
 assert.equal(look.dark.color, '#000000'); assert.match(css, /:root\{[^}]*--bg:#000;/);

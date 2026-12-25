@@ -1,5 +1,6 @@
 // Медцентры в панели: создание, данные организации, статус, владелец, одноразовые ключи, устройства, история действий.
 // Доступ: супер админ и главный админ. Если владелец уже подключался, сменить его, сбросить ему вход и выдать ключ может только супер админ. Переписки и пациентов здесь нет.
+import { lockUserAppts, pauseAppts, resumeAppts } from '../appt-care.js';
 import { hmac, encrypt, sealServer } from '../crypto.js';
 import { audit, tx, HttpError, maskEmail, personSearch, validateReason, PHONE_PATTERN } from '../lib.js';
 import { OPEN_STATUS, clinicAudit } from '../clinic.js';
@@ -114,10 +115,13 @@ export default async function (app) {
     return tx(db, async (q) => {
       const c = await clinicRow(q, req.params.id, true), open = OPEN_STATUS.includes(status);
       if (c.status === status) throw new HttpError(409, 'bad_transition');
+      const was = OPEN_STATUS.includes(c.status);
+      if (was !== open) await lockUserAppts(q, c.user_id);
       await q.query('UPDATE clinics SET status = $2, updated_at = now() WHERE user_id = $1', [c.user_id, status]);
       // Закрытый медцентр не виден пациентам и не может войти ни одним способом.
       await q.query('UPDATE users SET status = $2 WHERE id = $1', [c.user_id, open ? 'active' : 'suspended']);
       if (!open) await q.query('UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [c.user_id]);
+      if (was && !open) await pauseAppts(q, app, c.user_id, req); else if (!was && open) await resumeAppts(q, app, c.user_id);   // пациенты и врачи с будущими записями
       await log(q, req, c.user_id, 'status', { before: { status: c.status }, after: { status }, reason: why });
       return { ok: true };
     });
