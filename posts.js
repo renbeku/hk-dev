@@ -69,22 +69,13 @@
       <p class="st-err" id="ptErr"></p><button class="st-btn st-blue" type="submit" id="ptSave">Отправить на проверку</button></form>`, 'pform');
     $('sheet').classList.add('tall');
   }
-  // Фото уменьшаем на устройстве до 1600 точек: быстрее загрузка и меньше 2 МБ.
-  const shrink = file => new Promise(res => {
-    const img = new Image(), url = URL.createObjectURL(file);
-    img.onload = () => {
-      const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas');
-      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); c.toBlob(b => res(b || file), 'image/jpeg', 0.86);
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); res(file); };
-    img.src = url;
-  });
   document.addEventListener('change', async e => {
     if (e.target.id !== 'ptFile' || !F) return;
-    const f0 = F, draw = () => { if (F === f0 && $('ptPhotos')) $('ptPhotos').innerHTML = photos(); }, files = [...e.target.files].slice(0, MY.maxPhotos - F.photos.length);
+    const f0 = F, draw = () => { if (F === f0 && $('ptPhotos')) $('ptPhotos').innerHTML = photos(); }, files = await hkCrop([...e.target.files].slice(0, MY.maxPhotos - F.photos.length), { ratios: [0.8, 1, 0], size: 1600, bad: () => say('Это не похоже на фото. Подойдёт JPG, PNG или WebP') });
+    if (e.target.isConnected) e.target.value = '';   // то же фото можно выбрать ещё раз
+    if (!files.length || F !== f0) return;
     f0.busy = true; $('ptErr').textContent = ''; draw();
-    for (const f of files) { try { f0.photos.push((await api('POST', '/app/posts/photos', await shrink(f))).id); } catch (err) { say(errText(err)); } draw(); }
+    for (const f of files) { try { f0.photos.push((await api('POST', '/app/posts/photos', f)).id); } catch (err) { say(errText(err)); } draw(); }
     f0.busy = false; draw();
   });
   document.addEventListener('submit', async e => {

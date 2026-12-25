@@ -622,15 +622,10 @@ html[lang=ar] body *,html[lang=he] body *{unicode-bidi:plaintext}
 .pv{position:absolute;inset:0;z-index:110;display:flex;flex-direction:column;align-items:center;background:linear-gradient(rgba(0,0,0,.72),rgba(0,0,0,.72)),#0b0b0d center top/cover no-repeat;padding:calc(env(safe-area-inset-top) + 14px) 20px calc(env(safe-area-inset-bottom) + 22px)}
 .pv[hidden]{display:none}
 .pv-top{align-self:stretch;display:flex;align-items:center;gap:14px;color:#fff;font-size:20px}
-.pv-stage{flex:1;width:100%;display:flex;align-items:center;justify-content:center;touch-action:none;min-height:0}
+.pv-stage{flex:1;width:100%;display:flex;align-items:center;justify-content:center;min-height:0}
 .pv-stage.view img{width:min(86vw,360px);aspect-ratio:1;border-radius:50%;object-fit:cover}
 .pv-ini{width:min(70vw,300px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font-size:84px;font-weight:700;color:#fff;background:rgba(255,255,255,.1)}
-.pv-circle{position:relative;width:min(80vw,320px);aspect-ratio:1;border-radius:50%;overflow:hidden;box-shadow:0 0 0 2px rgba(255,255,255,.35)}
-.pv-img{position:absolute;left:50%;top:50%;max-width:none;user-select:none;-webkit-user-drag:none;pointer-events:none}
-.pv-hint{color:rgba(255,255,255,.65);font-size:14px;margin:6px 0 10px}
-.pv-zoom{width:min(80vw,320px);margin-bottom:18px;accent-color:var(--blue)}
 .pv-bar{width:100%;display:flex;flex-direction:column;gap:10px}
-.pv-sec{background:rgba(255,255,255,.12);backdrop-filter:blur(4px)}
 .au-code i{height:auto;aspect-ratio:1;border-radius:50%}
 .au-code{gap:10px}
 .au-step[data-step=code] .au-body{padding-top:56px}

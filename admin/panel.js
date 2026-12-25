@@ -1001,7 +1001,7 @@ async function clinicView(id, changed) {
   let photo = null;
   const savePhoto = h('button', { class: 'btn primary sm', type: 'button', hidden: true, onclick: async () => { if (await act(() => api('POST', `/accounts/${id}/edit`, { photo, reason: 'Фото медцентра' }), 'Фото сохранено')) { savePhoto.hidden = true; pickPhoto.textContent = 'Заменить фото'; changed().catch(() => {}); } } }, 'Сохранить фото');
   const pickPhoto = h('button', { class: 'btn sm', type: 'button', onclick: () => pic.click() }, c.photo ? 'Заменить фото' : 'Добавить фото');
-  pic.addEventListener('change', () => act(async () => { const f = pic.files[0]; pic.value = ''; if (!f) return; photo = await photoData(f); ava.replaceChildren(h('img', { src: photo, alt: '', class: 'avimg' })); savePhoto.hidden = false; }));
+  pic.addEventListener('change', () => act(async () => { const f = await cropFace(pic); if (!f) return; photo = await photoData(f); ava.replaceChildren(h('img', { src: photo, alt: '', class: 'avimg' })); savePhoto.hidden = false; }));
   // Путь подключения из четырёх шагов: видно, что сделано, и одна кнопка для следующего шага.
   const boss = c.members.find((m) => m.role === 'owner'), joined = boss?.status === 'active', opened = c.status === 'active';
   const steps = [['Медцентр создан', c.connected], ['Владелец назначен', !!boss], ['Личность проверена, ключ выдан', joined || !!boss?.keyUntil], ['Владелец подключился', joined], ['HealKap подтвердил медцентр', opened]];
@@ -1024,9 +1024,11 @@ async function clinicView(id, changed) {
 
 // ---- Изменить данные аккаунта (владелец и админ с правом «Аккаунты»): ФИО, дата рождения, пол, город, почта, фото ----
 // Сами люди меняют эти данные только через модерацию, а дату рождения — никогда; здесь изменения применяются сразу.
-// Снимок с телефона весит больше 2 МБ, которые принимает сервер: уменьшаем его здесь, человеку об этом думать не нужно.
-async function photoData(file) {
-  const blob = await toJpegBlob(file, 1024);
+// Окно кадрирования (crop.js) открывается перед каждой публикацией фото: оно же уменьшает снимок и убирает из файла место съёмки.
+const cropPhotos = (files, o) => window.hkCrop(files, { ...o, bad: () => toast('Это не похоже на фото. Подойдёт JPG, PNG или WebP') });
+const cropFace = async (inp) => { const fs = [...inp.files]; inp.value = ''; return (await cropPhotos(fs, { circle: true, size: 800 }))[0]; };
+const POST_FORMS = { ratios: [0.8, 1, 0], size: 1600 };
+async function photoData(blob) {
   return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('Не удалось прочитать файл.')); r.readAsDataURL(blob); });
 }
 async function editAccountData(a) {
@@ -1040,7 +1042,7 @@ async function editAccountData(a) {
   let photo = null;
   const ava = accAvatar(d.photo, d.name, 'avatar pv-ava');
   const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', hidden: true, onchange: () => act(async () => {
-    const f = file.files[0]; file.value = ''; if (!f) return;
+    const f = await cropFace(file); if (!f) return;
     photo = await photoData(f); ava.replaceChildren(h('img', { src: photo, alt: '', class: 'avimg' }));
   }) });
   const photoRow = h('div', { class: 'row', style: 'gap:10px;align-items:center;margin:6px 0 10px' }, ava, file,
@@ -1183,8 +1185,7 @@ const eduToLines = (e) => e.map((x) => [x.title, x.place, x.year || ''].join(' |
 const svcPrice = (i) => (i.price == null ? '' : ' · ' + (i.from ? 'цена от ' : '') + i.price + (i.cur ? ' ' + i.cur : '') + (i.old ? ` (было ${i.old})` : ''));
 // Услуги: строка «# Категория» начинает раздел, остальные строки «Название | примечание | цена».
 const servicesToText = (sv) => sv.map((c) => `# ${c.title}\n` + c.items.map((i) => [i.name, i.note, i.price ?? ''].join(' | ').replace(/( \| )+$/, '')).join('\n')).join('\n');
-async function uploadProfileImage(id, kind, file) {
-  const blob = await toJpegBlob(file, 1800);
+async function uploadProfileImage(id, kind, blob) {
   const res = await fetch(`${API}/profiles/${id}/media?kind=${kind}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/octet-stream', 'x-hk-csrf': '1' }, body: blob });
   const d = fixU(await res.json().catch(() => ({})));
   if (!res.ok) throw new Error(ERR[d.error] || 'Не удалось загрузить фото');
@@ -1205,7 +1206,7 @@ async function profilePageEditor(a) {
   const photos = h('div', { class: 'att-list' });
   const drawPhotos = () => photos.replaceChildren(...p.media.map((m) => h('div', { class: 'att' }, h('img', { src: m.url, alt: '', width: 40, height: 40 }), h('div', { class: 'att-t' }, h('b', {}, m.kind === 'avatar' ? 'Главное фото' : 'Галерея')),
     h('button', { class: 'btn sm', onclick: async () => { if (await act(() => api('POST', `/profiles/${a.id}/media/${m.id}/delete`, {}))) { p.media = p.media.filter((x) => x.id !== m.id); drawPhotos(); } } }, 'Убрать'))));
-  const pickPhoto = (label, kind) => { const f = h('input', { type: 'file', accept: 'image/*', style: 'display:none' }); f.addEventListener('change', async () => { const file = f.files[0]; f.value = ''; if (!file) return; const r = await act(() => uploadProfileImage(a.id, kind, file)); if (r) { if (kind === 'avatar') p.media = p.media.filter((x) => x.kind !== 'avatar'); p.media.push({ id: r.id, kind, url: r.url }); drawPhotos(); } }); return h('span', {}, h('button', { class: 'btn sm', type: 'button', onclick: () => f.click() }, label), f); };
+  const pickPhoto = (label, kind) => { const f = h('input', { type: 'file', accept: 'image/*', style: 'display:none' }); f.addEventListener('change', async () => { const fs = [...f.files], file = kind === 'avatar' ? await cropFace(f) : (await cropPhotos(fs, POST_FORMS))[0]; f.value = ''; if (!file) return; const r = await act(() => uploadProfileImage(a.id, kind, file)); if (r) { if (kind === 'avatar') p.media = p.media.filter((x) => x.kind !== 'avatar'); p.media.push({ id: r.id, kind, url: r.url }); drawPhotos(); } }); return h('span', {}, h('button', { class: 'btn sm', type: 'button', onclick: () => f.click() }, label), f); };
   drawPhotos();
   // Содержимое страницы заполняет сам врач или медцентр в приложении (через модерацию «Изменения данных»),
   // врачи медцентра — по согласию сторон через модерацию «Место работы». Здесь — только просмотр.
@@ -1913,16 +1914,6 @@ async function pgSubs(el) {
   loadAccounts();
 }
 
-const prepareImage = async (file) => {
-  // Читаем файл как data:-адрес: политика безопасности страницы разрешает data:, но не blob:.
-  const src = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => rej(new Error('Не удалось прочитать файл.')); fr.readAsDataURL(file); });
-  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Не удалось прочитать изображение. Выберите JPG, PNG или WebP.')); i.src = src; });
-  const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
-  c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
-  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', 0.85).split(',')[1];
-};
-
 // «Фон и блоки» — всё оформление фона в одной карточке (только суперадмин).
 // Сверху выбирается, чей фон меняем: панель (своя), панель администраторов или приложение (все экраны и профили
 // всех ролей, публичные страницы). Фон один для дневной и ночной темы: поверх фото кладётся подложка по его яркости, чтобы
@@ -1992,11 +1983,12 @@ function lookCard(s) {
     if (r && await act(() => api('POST', `/settings/backgrounds/${b.id}/delete`, { reason: r }), 'Фото удалено')) { items = items.filter((x) => x.id !== b.id); drawGal(); }
   };
   file.addEventListener('change', async () => {
-    const fs = [...file.files]; file.value = ''; if (!fs.length) return;
+    const raw = [...file.files]; file.value = '';
+    const fs = await cropPhotos(raw, { ratios: [[9 / 19.5, 'Телефон'], [16 / 10, 'Компьютер'], [0, 'Оригинал']], size: 2000 }); if (!fs.length) return;
     addTile.disabled = true; let n = 0;
     for (const f of fs) {
       addTile.lastChild.textContent = `${n + 1} из ${fs.length}…`;
-      const up = await act(async () => api('POST', '/settings/background', { data: await prepareImage(f) }));
+      const up = await act(async () => api('POST', '/settings/background', { data: (await photoData(f)).split(',')[1] }));
       if (!up) break; n++; items.unshift({ id: up.id, url: up.url });
     }
     addTile.disabled = false; addTile.lastChild.textContent = 'Загрузить'; drawGal();
@@ -2074,16 +2066,8 @@ function lookCard(s) {
 // ---- Сообщения от имени HealKap: текст, фото, видео, документ, аудио, геолокация; в чат и/или в ленту; всем или выбранным ----
 const fmtSize = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' МБ' : Math.max(1, Math.round(n / 1024)) + ' КБ');
 const KIND_RU = { image: 'Фото', video: 'Видео', audio: 'Аудио', document: 'Документ' };
-async function toJpegBlob(file, max = 2000) {
-  const src = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => rej(new Error('Не удалось прочитать файл.')); fr.readAsDataURL(file); });
-  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Не удалось открыть изображение.')); i.src = src; });
-  const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
-  c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Не удалось подготовить фото.'))), 'image/jpeg', 0.85));
-}
-async function uploadMedia(file) {
-  let blob = file, name = file.name || 'file';
-  if (file.type.startsWith('image/') && file.type !== 'image/gif') { blob = await toJpegBlob(file); name = name.replace(/\.[^.]+$/, '') + '.jpg'; }
+async function uploadMedia(blob) {
+  const name = blob.name || 'Фото.jpg';   // у фото из окна кадрирования имени нет
   const res = await fetch(API + '/hk/media?name=' + encodeURIComponent(name), { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/octet-stream', 'x-hk-csrf': '1' }, body: blob });
   const data = fixU(await res.json().catch(() => ({})));
   if (!res.ok) throw new Error(data.error === 'bad_media' ? 'Файл не подходит. Допустимы фото, видео до 25 МБ, аудио и документы до 15 МБ (PDF, Word, Excel).' : res.status === 413 ? 'Файл слишком большой.' : 'Не удалось загрузить файл.');
@@ -2176,7 +2160,12 @@ function hkComposerCard(preset = null) {
     const inp = h('input', { type: 'file', accept, multiple: true, style: 'display:none' });
     const btn = h('button', { class: 'btn sm', type: 'button', onclick: () => inp.click() }, label);
     inp.addEventListener('change', async () => {
-      const files = [...inp.files]; inp.value = ''; if (!files.length) return;
+      let files = [...inp.files]; inp.value = '';
+      if (accept === 'image/*') {   // GIF остаётся как есть: после кадрирования он перестал бы двигаться
+        const gif = (f) => f.type === 'image/gif';
+        files = [...await cropPhotos(files.filter((f) => !gif(f)).slice(0, 10 - st.media.length), POST_FORMS), ...files.filter(gif)];
+      }
+      if (!files.length) return;
       btn.disabled = true;
       for (const f of files) {
         if (st.media.length >= 10) { toast('Не больше 10 вложений'); break; }
@@ -2320,7 +2309,7 @@ async function hkPageCard() {
   const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none' });
   const avaBtn = h('button', { class: 'btn primary', type: 'button', onclick: () => file.click() }, 'Изменить фото платформы');
   file.addEventListener('change', async () => {
-    const f = file.files[0]; file.value = ''; if (!f) return;
+    const f = await cropFace(file); if (!f) return;
     avaBtn.disabled = true; avaBtn.textContent = 'Загружаю…';
     const m = await act(() => uploadMedia(f));
     if (m && m.kind === 'image') {
@@ -2905,9 +2894,8 @@ async function pgProfile(el) {
   const me = state.me, big = avatarNode(me.avatarUrl, me.name, 'avatar big');
   const file = h('input', { type: 'file', accept: 'image/*', style: 'display:none' });
   file.addEventListener('change', async () => {
-    const f = file.files[0]; file.value = ''; if (!f) return;
+    const blob = await cropFace(file); if (!blob) return;
     const r = await act(async () => {
-      const blob = await toJpegBlob(f, 640);
       const res = await fetch(`${API}/me/avatar`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/octet-stream', 'x-hk-csrf': '1' }, body: blob });
       const d = fixU(await res.json().catch(() => ({})));
       if (!res.ok) throw new Error(ERR[d.error] || 'Не удалось сохранить фото');

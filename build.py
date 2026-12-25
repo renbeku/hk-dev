@@ -14,7 +14,7 @@ for name, f in (('style.css', 439 / 390), ('liquid.css', 439 / 390), ('figma.css
     (root / name).write_text(conv((root / 'src' / name).read_text(), f))
     print('built', name)
 # Тактильный отклик — один файл для приложения и панели (панель обслуживается из admin/).
-for shared in ('haptics.js', 'callsound.js', 'blur.js', 'tapguard.js', 'slide.js', 'phonecc.js'):   # общие файлы приложения и панели
+for shared in ('haptics.js', 'callsound.js', 'blur.js', 'tapguard.js', 'slide.js', 'phonecc.js', 'crop.js', 'crop.css'):   # общие файлы приложения и панели
     (root / 'admin' / shared).write_text((root / shared).read_text())
     print('copied', shared, '-> admin/')
 # Галочки «Проверено» — одни и те же картинки в приложении и панели.

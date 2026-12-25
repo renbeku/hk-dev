@@ -416,76 +416,37 @@
         ? head(ICO_BAD, 'Изменения отклонены', r.note ? 'Причина: ' + safe(r.note) : '')
       : head(ICO_INFO, 'Изменения проверяет HealKap', 'Новые данные и фото появятся после проверки.');
   }
-  /* ---------- просмотр и кадрирование фото ---------- */
+  /* ---------- просмотр и смена фото (кадрирование: crop.js) ---------- */
   const phone = document.getElementById('phone') || document.body;
   const ov = document.createElement('div');
   ov.className = 'pv'; ov.hidden = true;
   ov.innerHTML = `<div class="pv-top"><button class="icon-btn glass" id="pvBack" type="button" aria-label="Назад"><svg><use href="#i-back"/></svg></button><b id="pvTitle">Фото профиля</b></div>
-    <div class="pv-stage" id="pvStage"></div>
-    <p class="pv-hint" id="pvHint">Переместите и увеличьте</p>
-    <input class="pv-zoom" id="pvZoom" type="range" min="1" max="4" step="0.01" value="1" aria-label="Масштаб">
+    <div class="pv-stage view" id="pvStage"></div>
     <div class="pv-bar" id="pvBar"></div>`;
   phone.appendChild(ov);
   const pv = id => ov.querySelector('#' + id);
-  let pvMode = 'view', img = null, sc = 1, ox = 0, oy = 0, base = 1, SZ = 280;
   const hideOv = () => { ov.hidden = true; pv('pvStage').innerHTML = ''; };
   pv('pvBack').addEventListener('click', hideOv);
   const bar = html => { pv('pvBar').innerHTML = html; };
   function showView() {
-    pvMode = 'view'; pv('pvTitle').textContent = 'Фото профиля';
-    pv('pvHint').hidden = true; pv('pvZoom').hidden = true;
-    pv('pvStage').className = 'pv-stage view';
     pv('pvStage').innerHTML = PATIENT.photo ? `<img src="${PATIENT.photo}" alt="">` : `<div class="pv-ini">${safe(patIni())}</div>`;
     bar('<button class="au-cta" type="button" id="pvChange">Изменить фото</button>');
     ov.hidden = false;
     pv('pvChange').onclick = () => $('piFile').click();
   }
-  const place = () => {
-    const im = pv('pvStage').querySelector('img.pv-img'); if (!im) return;
-    const w = img.naturalWidth * base * sc, h = img.naturalHeight * base * sc;
-    ox = Math.min(Math.max(ox, -(w - SZ) / 2), (w - SZ) / 2);
-    oy = Math.min(Math.max(oy, -(h - SZ) / 2), (h - SZ) / 2);
-    im.style.width = w + 'px'; im.style.height = h + 'px';
-    im.style.transform = `translate(calc(-50% + ${ox}px),calc(-50% + ${oy}px))`;
-  };
-  function showCrop(url) {
-    img = new Image();
-    img.onload = () => {
-      pvMode = 'crop'; pv('pvTitle').textContent = 'Изменить фото';
-      pv('pvHint').hidden = false; pv('pvZoom').hidden = false; pv('pvZoom').value = 1;
-      const st = pv('pvStage'); st.className = 'pv-stage crop';
-      st.innerHTML = '<div class="pv-circle"><img class="pv-img" alt=""></div>';
-      st.querySelector('img').src = url;
-      ov.hidden = false;
-      SZ = st.querySelector('.pv-circle').getBoundingClientRect().width || 280;
-      base = Math.max(SZ / img.naturalWidth, SZ / img.naturalHeight); sc = 1; ox = oy = 0; place();
-      bar('<button class="au-cta" type="button" id="pvOk">Готово</button><button class="au-cta pv-sec" type="button" id="pvCancel">Отмена</button>');
-      pv('pvCancel').onclick = showView;
-      pv('pvOk').onclick = () => {
-        const c = document.createElement('canvas'); c.width = c.height = 512;
-        const k = 512 / SZ, w = img.naturalWidth * base * sc * k, h = img.naturalHeight * base * sc * k;
-        c.getContext('2d').drawImage(img, 256 + ox * k - w / 2, 256 + oy * k - h / 2, w, h);
-        // Новое фото видно всем только после проверки модератором (у всех аккаунтов).
-        draftPhoto = PATIENT.photo;
-        hideOv(); if (window.show) show('personal');
-        if (window.hkUploadAvatar) new Promise(ok => c.toBlob(ok, 'image/jpeg', .88)).then(window.hkUploadAvatar).then(r => { toast(r === 'pending' ? 'Фото отправлено на проверку в HealKap' : 'Не удалось отправить фото. Проверьте интернет'); loadChange(); });
-        else toast('Нет связи с сервером');
-      };
-    };
-    img.src = url;
-  }
-  pv('pvZoom').addEventListener('input', e => { sc = +e.target.value; place(); });
-  let drag = null;
-  pv('pvStage').addEventListener('pointerdown', e => { if (pvMode !== 'crop') return; drag = { x: e.clientX - ox, y: e.clientY - oy }; e.currentTarget.setPointerCapture(e.pointerId); });
-  pv('pvStage').addEventListener('pointermove', e => { if (!drag) return; ox = e.clientX - drag.x; oy = e.clientY - drag.y; place(); });
-  ['pointerup', 'pointercancel'].forEach(t => pv('pvStage').addEventListener(t, () => { drag = null; }));
   $('setAva').addEventListener('click', showView);
   $('piAva').addEventListener('click', showView);
   $('piPhoto').addEventListener('click', () => $('piFile').click());
-  $('piFile').addEventListener('change', e => {
-    const f = e.target.files[0]; e.target.value = '';
-    if (!f || !f.type.startsWith('image')) return;
-    showCrop(URL.createObjectURL(f));
+  $('piFile').addEventListener('change', async e => {
+    const files = [...e.target.files]; e.target.value = '';
+    const [photo] = await hkCrop(files, { circle: true, size: 800, bad: () => toast('Это не похоже на фото. Подойдёт JPG, PNG или WebP') });
+    if (!photo) return;
+    // Новое фото видно всем только после проверки модератором (у всех аккаунтов).
+    draftPhoto = PATIENT.photo;
+    hideOv(); if (window.show) show('personal');
+    if (!window.hkUploadAvatar) return toast('Нет связи с сервером');
+    toast(await window.hkUploadAvatar(photo) === 'pending' ? 'Фото отправлено на проверку в HealKap' : 'Не удалось отправить фото. Проверьте интернет');
+    loadChange();
   });
   form.elements.login.addEventListener('input', e => { const c = e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''); if (c !== e.target.value) e.target.value = c; });
   form.elements.name.addEventListener('input', e => { const c = e.target.value.replace(/[^A-Za-z '\-]/g, ''); if (c !== e.target.value) e.target.value = c; });
