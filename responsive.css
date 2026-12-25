@@ -1796,9 +1796,7 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5):not(#_b1) #screen-chat .m
 /* Надпись «HealKap» вверху ленты — крупнее */
 #screen-feed .topbar .logo{font-size:34PX;line-height:40PX;letter-spacing:-.4PX}
 
-/* Шестерёнка в «Уведомлениях» и «Настройки уведомлений»: переключатели видов; обязательные — приглушены и не выключаются. */
-.sh-head .sh-gear{margin-left:auto;flex:none}
-.sh-head .sh-clear:not([hidden])+.sh-gear{margin-left:0}
+/* «Настройки уведомлений»: переключатели видов; обязательные — приглушены и не выключаются. */
 .ns{padding-bottom:24PX}
 .ns .set-group{padding:2PX 0;margin-bottom:12PX}
 .ns .set-row{height:auto;min-height:48PX;padding:10PX 16PX}
@@ -1826,7 +1824,7 @@ html:not(#_c1):not(#_c2) .att-send em{color:var(--hk-accent)}
 html:not(#_c1):not(#_c2) .me-tag{color:#fff;background:rgba(var(--hk-accent-rgb),.35)}
 
 /* Шапка шторки: скрытые кнопки (шестерёнка, «Очистить») не показываются, несмотря на display у .att-x */
-.sh-head .sh-gear[hidden],.sh-head .sh-clear[hidden]{display:none!important}
+.sh-head .sh-clear[hidden]{display:none!important}
 /* Настройки уведомлений: при выключенных уведомлениях на телефон список видов плавно сворачивается (как в iOS) */
 .ns-kinds{display:grid;grid-template-rows:1fr;opacity:1;transition:grid-template-rows .35s cubic-bezier(.32,.72,0,1),opacity .25s}
 .ns-kinds>div{min-height:0;overflow:hidden}
@@ -2368,11 +2366,6 @@ html:not(#_x1):not(#_x2) .ct-row .ct-was{display:block;font-size:0.75rem;font-we
 .sb-hist b{font-size:15PX}
 .sb-hist small{font-size:13PX;color:var(--sub);text-align:right}
 /* ===== Ровные экраны (24.12.2026) ===== */
-/* Шторка «Уведомления»: ✕, заголовок по центру и шестерёнка в одной строке, как у всех шторок. «Очистить» строкой ниже справа */
-html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) #sheet[data-kind="notifs"] .sh-head{grid-template-columns:44PX minmax(0,1fr) 44PX}
-html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) #sheet[data-kind="notifs"] .sh-head>b{grid-column:2;grid-row:1;text-align:center}
-html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) #sheet[data-kind="notifs"] .sh-head>.sh-gear{grid-column:3;grid-row:1;justify-self:end;margin:0}
-html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) #sheet[data-kind="notifs"] .sh-head>.sh-clear:not([hidden]){grid-column:1/4;grid-row:2;justify-self:end;margin:0}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) #sheet[data-kind="notifs"] .nf-empty{padding:26PX 20PX 34PX}
 /* Врач в списке медцентра: текст заканчивается до кнопки «Ещё», длинная специальность переносится */
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) .review-head{align-items:center}
@@ -2497,3 +2490,50 @@ html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sheet>.sh-form{margin-bottom:var(--end)}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(.lg-foot,.att-send,.composer,.au-step,.au-lg-card,.pv){padding-bottom:var(--end)}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .att-tabs{bottom:var(--end)}
+
+/* «Уведомления» лёгкими строками: фото, текст с именем жирным и временем в конце, справа картинка поста или товара.
+   ✕, заголовок по центру и «Очистить» в одной строке */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet[data-kind="notifs"] .sh-head{grid-template-columns:minmax(44PX,1fr) auto minmax(44PX,1fr);gap:8PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet[data-kind="notifs"] .sh-head>b{grid-column:2;grid-row:1;min-width:0;text-align:center}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet[data-kind="notifs"] .sh-head>.sh-clear:not([hidden]){grid-column:3;grid-row:1;justify-self:end;margin:0;padding:7PX 12PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-list{gap:0;margin:0 -8PX;padding-bottom:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-group{margin:18PX 8PX 4PX;font-size:17PX;line-height:22PX;font-weight:700;letter-spacing:0;color:#fff}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-list>.nf-group:first-child{margin-top:4PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-item{border-radius:20PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-item.gone{margin-top:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-item .nf-row,html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-peek-card .nf-row{align-items:center;gap:12PX;min-height:64PX;padding:9PX 8PX;background:none;box-shadow:none}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-item.swiping .nf-row{background:var(--g-sheet)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-peek-card .nf-row{background:rgba(40,40,44,.96);padding:12PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-item .nf-row::before,html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-row.new::after{display:none}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-item .nf-row.new .nf-line::before{content:'';display:inline-block;width:8PX;height:8PX;margin-right:6PX;border-radius:50%;background:var(--hk-accent);vertical-align:1PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-row :is(.nf-ava,.nf-ico){width:46PX;height:46PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-row .nf-ico svg{width:23PX;height:23PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-ava{position:relative;flex:none;display:grid;place-items:center;width:46PX;height:46PX;border-radius:50%;overflow:hidden;background:linear-gradient(180deg,#5a5a60,#3a3a3e);color:#fff}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-ava i{font-style:normal;font-size:18PX;font-weight:600}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-ava img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-row .nf-txt{padding:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-line{display:block;font-size:15PX;line-height:20PX;color:rgba(255,255,255,.88);overflow-wrap:anywhere}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-line b{display:inline;font-size:inherit;line-height:inherit;font-weight:700;color:#fff}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-line i{font-style:normal}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-line em{display:inline;margin:0;font-size:14PX;line-height:inherit;white-space:nowrap;color:rgba(255,255,255,.5)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-pic{flex:none;width:46PX;height:46PX;border-radius:12PX;object-fit:cover;background:rgba(255,255,255,.08)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-req{position:relative;display:flex;align-items:center;gap:12PX;width:calc(100% + 16PX);margin:0 -8PX 4PX;padding:9PX 8PX 13PX;border:0;background:none;color:#fff;text-align:left}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-req::after{content:'';position:absolute;left:8PX;right:8PX;bottom:0;height:1PX;background:rgba(255,255,255,.12)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-req .nf-txt b,html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-ask .nf-txt b{font-size:16PX;line-height:21PX;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-req .nf-txt small,html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-ask .nf-txt small{font-size:14PX;line-height:18PX;margin-top:1PX;color:rgba(255,255,255,.6);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-req .nf-txt{padding:0}
+.nf-faces{position:relative;flex:none;width:46PX;height:46PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-faces.two .nf-ava{position:absolute;width:33PX;height:33PX;right:0;bottom:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-faces.two .nf-ava:last-child{right:auto;bottom:auto;left:0;top:0;outline:2PX solid #0c0c0e}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-faces.two .nf-ava i{font-size:14PX}
+.nf-num{flex:none;min-width:22PX;height:22PX;padding:0 7PX;border-radius:99PX;background:var(--hk-accent);color:#fff;font-style:normal;font-size:13PX;line-height:22PX;font-weight:600;text-align:center}
+.nf-go{flex:none;width:18PX;height:18PX;margin-left:-4PX;color:rgba(255,255,255,.45)}
+.nf-ask{padding:10PX 0 14PX;border-bottom:1PX solid rgba(255,255,255,.1)}
+.nf-ask:last-child{border-bottom:0}
+.nf-ask-who{display:flex;align-items:center;gap:12PX;width:100%;padding:0;border:0;background:none;color:#fff;text-align:left}
+.nf-ask small i{font-style:normal}
+.nf-ask-btns{display:flex;gap:10PX;margin-top:12PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-ask-btns .pill{flex:1 1 0;min-width:0;height:44PX;padding:0 10PX;font-size:15PX;font-weight:600;color:#fff}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-ask-btns .pill.ok{background:var(--hk-accent)!important}
+.nf-ask-btns .pill:disabled{opacity:.5}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .isl-in .nf-ava{width:2.875rem;height:2.875rem}

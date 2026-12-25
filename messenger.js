@@ -603,6 +603,7 @@
   const isSrv = () => !!(active && active.srv);
   // Чат с человеком по его id (например, с продавцом или покупателем из маркетплейса).
   // nick — пациент, найденный по нику: до принятия запроса видны только ник и фото.
+  window.hkChatsReload = () => loadChats();   // запрос на переписку приняли или отклонили в «Уведомлениях»
   window.hkChatWithUser = (uid, name, avatar, nick) => {
     if (!DOCS.find(d => d.uid === uid) && !PEERS[uid]) { const nm = H(nick ? '@' + nick : name || 'Пользователь'); PEERS[uid] = { id: hashId(uid), uid, verified: false, celebrity: false, short: nick ? nm : nm.split(/\s+/).slice(0, 2).join(' ') || nm, full: nm, photo: avatar || undefined, patient: !!nick, nick: nick ? H(nick) : '' }; }
     return openServerChat({ uid });

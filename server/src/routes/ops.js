@@ -307,8 +307,8 @@ export default async function (app) {
       const tz = cur.branch_tz || await zoneOf(q, cur.clinic_id || cur.doctor_id), moved = path === 'reschedule';
       const time = when(cur.starts_at, tz) + (moved ? ` → ${when(after.startsAt, tz)}` : '');
       const n = moved ? { kind: 'appt_moved', title: 'Запись перенесена' } : { kind: 'appt_cancelled', title: 'HealKap отменил запись' };
-      if (cur.patient_id) await notify(q, app, cur.patient_id, { ...n, body: `${careName(cur.doctor, cur.doctor_role) || 'Врач'} · ${time}`, open: 'appointments' });
-      if (cur.doctor_id) await notify(q, app, cur.doctor_id, { ...n, body: `${cur.patient || 'Пациент'} · ${time}`, open: 'schedule' });
+      if (cur.patient_id) await notify(q, app, cur.patient_id, { ...n, body: `${careName(cur.doctor, cur.doctor_role) || 'Врач'} · ${time}`, open: 'appointments', actor: cur.doctor_id, who: careName(cur.doctor, cur.doctor_role) });
+      if (cur.doctor_id) await notify(q, app, cur.doctor_id, { ...n, body: `${cur.patient || 'Пациент'} · ${time}`, open: 'schedule', actor: cur.patient_id, who: cur.patient });
       if (cur.clinic_id) {
         await apptLog(q, cfg, req.params.id, { who: 'HealKap', action: 'status', before: { status: cur.status }, after, reason });
         await notify(q, app, cur.clinic_id, { kind: 'appt_cancelled', title: 'HealKap отменил запись', body: `№ ${cur.number} · ${time}`, open: 'board' });

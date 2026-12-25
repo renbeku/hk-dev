@@ -49,8 +49,8 @@ export default async function (app) {
       catch (e) { if (e.code === '23505') throw new HttpError(409, 'already_requested'); throw e; }
       const who = await nameOf(q, me);
       await notify(q, app, peer, role === 'doctor'
-        ? { kind: 'workplace_request', title: 'Врач указал ваш медцентр местом работы', body: `${who}. Подтвердите или отклоните в разделе «Моя страница».`, open: OPEN }
-        : { kind: 'workplace_invite', title: 'Медцентр приглашает вас в свои врачи', body: `${who}. Подтвердите или отклоните в разделе «Моя страница».`, open: OPEN });
+        ? { kind: 'workplace_request', title: 'Врач указал ваш медцентр местом работы', body: `${who}. Подтвердите или отклоните в разделе «Моя страница».`, open: OPEN, actor: me, who }
+        : { kind: 'workplace_invite', title: 'Медцентр приглашает вас в свои врачи', body: `${who}. Подтвердите или отклоните в разделе «Моя страница».`, open: OPEN, actor: me, who });
       await audit(q, { req, action: 'workplace.request', targetType: 'user', targetId: peer, after: { clinic, doctor, by: role } });
       return { id, status: 'awaiting' };
     });
@@ -69,8 +69,8 @@ export default async function (app) {
     await q.query(`UPDATE clinic_links SET status = $2, responded_at = now(), decided_at = CASE WHEN $2 = 'declined' THEN now() ELSE NULL END WHERE id = $1`, [l.id, accept ? 'moderation' : 'declined']);
     const who = await nameOf(q, me);
     await notify(q, app, peer, accept
-      ? { kind: 'workplace_accepted', title: role === 'clinic' ? 'Медцентр подтвердил место работы' : 'Врач принял приглашение', body: `${who}. Осталась проверка HealKap.`, open: OPEN }
-      : { kind: 'workplace_declined', title: role === 'clinic' ? 'Медцентр отклонил место работы' : 'Врач отклонил приглашение', body: who, open: OPEN });
+      ? { kind: 'workplace_accepted', title: role === 'clinic' ? 'Медцентр подтвердил место работы' : 'Врач принял приглашение', body: `${who}. Осталась проверка HealKap.`, open: OPEN, actor: me, who }
+      : { kind: 'workplace_declined', title: role === 'clinic' ? 'Медцентр отклонил место работы' : 'Врач отклонил приглашение', body: who, open: OPEN, actor: me, who });
     await audit(q, { req, action: accept ? 'workplace.accept' : 'workplace.decline', targetType: 'user', targetId: peer });
     return { ok: true, status: accept ? 'moderation' : 'declined' };
   });
@@ -91,7 +91,7 @@ export default async function (app) {
     if (!r.rowCount) throw new HttpError(404, 'not_found');
     await q.query(`UPDATE clinic_links SET status = 'removed', decided_at = now() WHERE clinic_id = $1 AND doctor_id = $2 AND status = 'approved'`, [clinic, doctor]);
     const who = await nameOf(q, me);
-    await notify(q, app, peer, { kind: 'workplace_removed', title: role === 'doctor' ? 'Врач больше не работает в вашем медцентре' : 'Медцентр убрал вас из своих врачей', body: who, open: OPEN });
+    await notify(q, app, peer, { kind: 'workplace_removed', title: role === 'doctor' ? 'Врач больше не работает в вашем медцентре' : 'Медцентр убрал вас из своих врачей', body: who, open: OPEN, actor: me, who });
     await audit(q, { req, action: 'workplace.remove', targetType: 'user', targetId: peer });
     return { ok: true };
   }));
@@ -112,8 +112,8 @@ export default async function (app) {
       if (ok) await q.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [l.clinic_id, l.doctor_id]);
       const [cn, dn] = [await nameOf(q, l.clinic_id), await nameOf(q, l.doctor_id)];
       if (ok) {
-        await notify(q, app, l.doctor_id, { kind: 'workplace_approved', title: 'Место работы подтверждено', body: `${cn} теперь на вашей странице, а вы на странице медцентра.`, open: OPEN });
-        await notify(q, app, l.clinic_id, { kind: 'workplace_approved', title: 'Врач добавлен в медцентр', body: `${dn} теперь на странице медцентра.`, open: OPEN });
+        await notify(q, app, l.doctor_id, { kind: 'workplace_approved', title: 'Место работы подтверждено', body: `${cn} теперь на вашей странице, а вы на странице медцентра.`, open: OPEN, actor: l.clinic_id });
+        await notify(q, app, l.clinic_id, { kind: 'workplace_approved', title: 'Врач добавлен в медцентр', body: `${dn} теперь на странице медцентра.`, open: OPEN, actor: l.doctor_id });
       } else {
         for (const u of [l.doctor_id, l.clinic_id]) await notify(q, app, u, { kind: 'workplace_rejected', title: 'HealKap не подтвердил место работы', body: `${dn} и ${cn}. Причина: ${reason}`, open: OPEN });
       }
