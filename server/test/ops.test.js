@@ -327,11 +327,15 @@ test('фото аккаунтов в панели: список, карточк�
 });
 
 test('запись на приём: создание, перенос, отмена; все действия в журнале; чужие права не нужны', async () => {
-  const startsAt = new Date(Date.now() + 86400e3).toISOString();
+  // Правила те же, что в приложении: врач подключён к медцентру, время из его свободных окон.
+  const org = (await db.query(`INSERT INTO users(role, status, display_name) VALUES('clinic','active','Медцентр записи') RETURNING id`)).rows[0].id;
+  await db.query(`INSERT INTO profiles(user_id, kind) VALUES($1,'clinic')`, [org]); await db.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2)', [org, S.doctor]);
+  const free = (await S.admin.get(`/api/panel/records/slots?doctor=${S.doctor}`)).json.days.flatMap((d) => d.slots).map((x) => x.at);
+  const startsAt = free[0], later = free.at(-1);
   const c = await S.admin.post('/api/panel/records', { doctorId: S.doctor, patientId: S.patient, startsAt, kind: 'online', service: 'Консультация', priceMinor: 150000, reason: 'по звонку' });
   assert.equal(c.status, 200);
   await db.query('UPDATE appointments SET reminded_at = now() WHERE id = $1', [c.json.id]);
-  assert.equal((await S.admin.post(`/api/panel/records/${c.json.id}/reschedule`, { startsAt: new Date(Date.now() + 2 * 86400e3).toISOString(), reason: 'просьба пациента' })).status, 200);
+  assert.equal((await S.admin.post(`/api/panel/records/${c.json.id}/reschedule`, { startsAt: later, reason: 'просьба пациента' })).status, 200);
   assert.equal((await db.query('SELECT reminded_at FROM appointments WHERE id = $1', [c.json.id])).rows[0].reminded_at, null, 'о новом времени напомним ещё раз');
   const told = async (kind) => (await db.query(`SELECT user_id, title, body FROM notifications WHERE kind = $1 AND user_id = ANY($2)`, [kind, [S.doctor, S.patient]])).rows;
   const mv = await told('appt_moved'); assert.deepEqual(mv.map((n) => n.user_id).sort(), [S.doctor, S.patient].sort()); assert.ok(mv.every((n) => n.title === 'Запись перенесена' && n.body.includes(' → ')));

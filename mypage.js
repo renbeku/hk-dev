@@ -11,11 +11,11 @@
   const api = async (method, url, body) => {
     const r = method === 'GET' ? await fetch('/api' + url, { credentials: 'same-origin' }) : await window.hkJson(method, url, body || {});
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw Object.assign(new Error(j.error || 'http'), { code: j.error, status: r.status });
+    if (!r.ok) throw Object.assign(new Error(j.error || 'http'), { code: j.error, status: r.status, data: j });
     return j;
   };
   const form = $('mpForm');
-  let PAGE = null, SVC = [], WORK = null, searchT = 0;
+  let PAGE = null, SVC = [], WORK = null, LEAVE = null, searchT = 0;   // LEAVE: у врача, которого убирают, остались записи
 
   /* ---------- услуги и цены: разделы, в каждом — услуги с ценой ---------- */
   function drawSvc() {
@@ -103,6 +103,13 @@
   /* ---------- место работы / врачи медцентра ---------- */
   const ava = p => p.avatar ? `<img src="${E(p.avatar)}" alt="">` : `<i>${E((p.name || '?').trim()[0] || '?')}</i>`;
   const ST = { awaiting: ['Ждёт ответа', 'wait'], moderation: ['На проверке HealKap', 'wait'], declined: ['Отклонено', 'off'], rejected: ['Не подтверждено HealKap', 'off'] };
+  const WD = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'], MON = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+  const dayText = d => { const x = new Date(d + 'T12:00:00'); return `${WD[x.getDay()]}, ${x.getDate()} ${MON[x.getMonth()]}`; };
+  /** Будущие записи: пока врач их не отменит или медцентр не перенесёт, уйти нельзя. */
+  const leaveBox = () => `<div class="mp-leave"><p class="mp-cap">У вас есть будущие записи в этом медцентре</p>
+    ${LEAVE.appts.map(a => `<div class="mp-peer"><span class="mp-pt"><b>${E(a.patient)}</b><small>${dayText(a.day)} · ${a.t}</small></span></div>`).join('')}
+    <p class="mp-empty">Перенести их к другому врачу может медцентр. Если уйти сейчас, записи отменятся, а пациенты получат уведомление.</p>
+    <span class="mp-acts"><button type="button" class="mp-btn" data-wk-stay>Назад</button><button type="button" class="mp-btn danger" data-wk-leave="${LEAVE.id}">Отменить записи и уйти</button></span></div>`;
   function drawWork() {
     const w = WORK; if (!w) return;
     const clinic = w.role === 'clinic', peerWord = clinic ? 'врача' : 'медцентр';
@@ -111,7 +118,7 @@
     $('mpWork').innerHTML =
       (incoming.length ? `<div class="pi frost mp-grp"><p class="mp-cap">${clinic ? 'Врачи указали ваш медцентр местом работы' : 'Вас приглашают в медцентр'}</p>${incoming.map(l => row(l.peer,
         `<span class="mp-acts"><button type="button" class="mp-btn ok" data-wk-acc="${l.id}">Принять</button><button type="button" class="mp-btn" data-wk-dec="${l.id}">Отклонить</button></span>`, E(l.peer.city || ''), ' inc')).join('')}</div>` : '') +
-      (w.current.length || other.length ? `<div class="pi frost mp-grp">${w.current.length ? w.current.map(p => row(p, `<button type="button" class="mp-btn" data-wk-rm="${p.id}" data-name="${E(p.name)}">Убрать</button>`, E(p.city || ''))).join('')
+      (w.current.length || other.length ? `<div class="pi frost mp-grp">${w.current.length ? w.current.map(p => row(p, `<button type="button" class="mp-btn" data-wk-rm="${p.id}" data-name="${E(p.name)}">Убрать</button>`, E(p.city || '')) + (LEAVE && LEAVE.id === p.id ? leaveBox() : '')).join('')
         : ''}
         ${other.map(l => row(l.peer, l.mine && ['awaiting', 'moderation'].includes(l.status) ? `<button type="button" class="mp-btn" data-wk-cancel="${l.id}">Отозвать</button>` : '',
           `<em class="mp-st ${ST[l.status][1]}">${ST[l.status][0]}</em>${l.note ? ' · ' + E(l.note) : ''}`)).join('')}
@@ -146,9 +153,14 @@
     else if (b.dataset.wkCancel) run(() => api('POST', `/app/workplaces/${b.dataset.wkCancel}/cancel`), 'Отозвано');
     else if (b.dataset.wkRm) {
       if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Точно убрать?'; b.classList.add('danger'); tap('warning'); return; }
-      run(() => api('POST', '/app/workplaces/remove', { peerId: b.dataset.wkRm }), 'Связь убрана');
+      b.disabled = true; LEAVE = null;
+      try { await api('POST', '/app/workplaces/remove', { peerId: b.dataset.wkRm }); tap('success'); toastMsg('Связь убрана'); }
+      catch (err) { if (err.code === 'doctor_has_appts' && WORK.role === 'clinic') toastMsg('Сначала перенесите или отмените записи к этому врачу в кабинете медцентра'); else if (err.code === 'doctor_has_appts') { LEAVE = { id: b.dataset.wkRm, ...err.data }; tap('warning'); } else toastMsg('Не получилось. Попробуйте ещё раз'); }
+      loadWork();
     }
+    else if ('wkStay' in b.dataset) { LEAVE = null; drawWork(); }
+    else if (b.dataset.wkLeave) { LEAVE = null; run(() => api('POST', '/app/workplaces/remove', { peerId: b.dataset.wkLeave, appts: 'cancel' }), 'Связь убрана'); }
   });
 
-  window.addEventListener('screen', e => { if (e.detail === 'mypage') load(); });
+  window.addEventListener('screen', e => { if (e.detail === 'mypage') { LEAVE = null; load(); } });
 })();

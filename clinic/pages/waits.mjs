@@ -28,7 +28,7 @@ export default async function (el, { me, can, go, arg, alive }) {
       ${free > 0 && html`<p class="muted">${tr`Можно записать сейчас: ${free}`}</p>`}<section class="card">${list.length ? html`<ul class="rows waits">${[...list].sort((a, b) => !!b.offer - !!a.offer).map(row)}</ul>` : empty(tr('Никто не ждёт времени'))}</section>`);
   }
   async function add(patient) {
-    const { doctors } = await get(`/app/clinic/shifts?from=${today()}&days=1`);
+    const doctors = (await get(`/app/clinic/shifts?from=${today()}&days=1`)).doctors.filter((x) => !x.off);
     const opts = (l, none) => html`${none && html`<option value="">${none}</option>`}${l.map((x) => html`<option value="${x.id}">${x.name}</option>`)}`;
     const d = dialog(tr('В лист ожидания'), html`<div id="who"></div>
       <div class="two"><label>Врач<select name="doctor">${opts(doctors, me.member.reach === 'clinic' && tr('Любой врач'))}</select></label>${branches.length > 1 && html`<label>Филиал<select name="branch">${opts(branches, tr('Любой филиал'))}</select></label>`}</div>

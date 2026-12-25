@@ -35,7 +35,7 @@ function calls(src) {
 
 test('у каждого текста уведомления есть перевод', () => {
   const dir = new URL('../src/routes/', import.meta.url), titles = new Set(); let bodies = 0;
-  for (const f of readdirSync(dir)) {
+  for (const f of [...readdirSync(dir), '../booking.js', '../appt-care.js']) {
     const src = readFileSync(new URL(f, dir), 'utf8');
     for (const c of calls(src)) for (const part of c.split(/(?=\{ kind)/)) {
       const kinds = strings(part).map((x) => x.s).filter((s) => /^[a-z]+_[a-z_]+$|^(verified|unverified|twofa_reset)$/.test(s));
@@ -51,6 +51,8 @@ test('у каждого текста уведомления есть перев�
     }
   }
   // Заголовки, которые собираются из таблиц.
+  for (const { s } of strings(readFileSync(new URL('../appt-care.js', dir), 'utf8')).filter((x) => /(запись отменена|отменил запись)$/.test(x.s))) for (const who of ['Врач', 'Медцентр']) titles.add(s.replace(/^X/, who));
+  for (const s of [...titles].filter((x) => x.startsWith('X временно'))) { titles.delete(s); for (const who of ['Врач', 'Медцентр']) titles.add(s.replace('X', who)); }
   for (const s of ['Пост опубликован в ленте', 'Пост не прошёл проверку', 'HealKap снял пост', 'Пост снова в ленте', ...['принят продавцом', 'отправлен', 'готов к получению', 'выполнен', 'отменён продавцом'].map((x) => `Заказ HK-12 ${x}`)]) titles.add(s);
   titles.delete('Заказ HK-X X');
   for (const title of titles) for (const l of ['en', 'hy']) assert.ok(!CYR.test(localize({ kind: 'x', title }, l).title), `нет перевода заголовка в lang.js: «${title}»`);

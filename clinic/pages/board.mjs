@@ -23,18 +23,20 @@ export default async function (el, { me, can, go, arg, alive }) {
 
   async function load() {
     const my = ++turn, q = `from=${addDays(first(), -1)}&days=${span() + 2}`;
-    const [s, a] = await Promise.all([get('/app/clinic/shifts?' + q), get('/app/clinic/appts?' + q)]);
+    const [s, a, lost] = await Promise.all([get('/app/clinic/shifts?' + q), get('/app/clinic/appts?' + q), get('/app/clinic/appts/lost')]);
     if (!alive() || my !== turn || drag) return;
     const spot = (x) => { const l = local(x.at, br.tz); return { ...x, day: l.day, a: l.min, b: l.min + x.minutes }; };
     const appts = a.appts.map(spot);
-    data = { doctors: s.doctors, absences: s.absences, shifts: s.shifts.filter((x) => x.branchId === br.id).map((x) => ({ ...x, a: min(x.from), b: min(x.to) })),
+    data = { lost, doctors: s.doctors, absences: s.absences, shifts: s.shifts.filter((x) => x.branchId === br.id).map((x) => ({ ...x, a: min(x.from), b: min(x.to) })),
       appts: appts.filter((x) => x.branchId === br.id && (off || OPEN.includes(x.status) || x.status === 'done')),
       busy: [...a.busy.map(spot), ...appts.filter((x) => x.branchId !== br.id && OPEN.includes(x.status))] };
     render();
   }
-  const ctx = { branches, can, services: (cat?.items || []).filter((s) => !s.archived), get doctors() { return data.doctors; }, done: async (d) => { if (d) day = d; await load(); } };
+  const ctx = { branches, can, services: (cat?.items || []).filter((s) => !s.archived), get doctors() { return data.doctors.filter((d) => !d.off); }, done: async (d) => { if (d) day = d; await load(); } };
   const away = (id, d) => data.absences.find((a) => a.doctorId === id && a.from <= d && a.to >= d);
   const on = (list, id, d) => list.filter((x) => x.doctorId === id && x.day === d);
+  // Врач ушёл из медцентра или его аккаунт не работает: новых записей к нему нет, а прежние видны, пока их не перенесут.
+  const OFF = { left: tr('Больше не работает в медцентре'), away: tr('Временно недоступен') };
   const label = (a) => `${hm(a.a)}, ${a.patient}, ${ST[a.status]}`;
 
   function dayView() {
@@ -43,7 +45,7 @@ export default async function (el, { me, can, go, arg, alive }) {
     const top = (m) => ((Math.min(Math.max(m, lo * 60), hi * 60) - lo * 60) / 60) * HOUR, size = (x) => `top:${top(x.a)}px;height:${Math.max(top(x.b) - top(x.a), 20)}px`, now = local(new Date(), br.tz);
     const closed = (a) => !OPEN.includes(a.status) && a.status !== 'done';
     return html`<div class="card day-wrap"><div class="day board" data-css="--h:${(hi - lo) * HOUR}px;--hour:${HOUR}px"><div class="hours-col"><div class="who"></div><div class="col">${Array.from({ length: hi - lo }, (_, i) => html`<span data-css="top:${i * HOUR}px">${hm((lo + i) * 60)}</span>`)}</div></div>
-      ${docs.map((d) => { const out = away(d.id, day); return html`<div class="doc"><div class="who">${avatar(d.name, d.avatar)}<div><b title="${d.name}">${d.name}</b><small>${out ? tr('Отсутствует') : word(d.specialty)}</small></div></div><div class="col" data-doc="${d.id}" data-lo="${lo}" data-hi="${hi}">
+      ${docs.map((d) => { const out = away(d.id, day); return html`<div class="doc"><div class="who">${avatar(d.name, d.avatar)}<div><b title="${d.name}">${d.name}</b><small>${d.off ? OFF[d.off] : out ? tr('Отсутствует') : word(d.specialty)}</small></div></div><div class="col" data-doc="${d.id}" data-lo="${lo}" data-hi="${hi}">
         ${!out && on(data.shifts, d.id, day).map((s) => html`<i class="open" data-css="${size(s)}"></i>`)}
         ${on(data.busy, d.id, day).map((x) => html`<div class="appt busy" data-css="${size(x)}">${tr('Занят в другом месте')}</div>`)}
         ${on(data.appts, d.id, day).map((a) => html`<button class="appt st-${a.status} ${closed(a) ? 'gone' : ''} ${a.minutes < 20 ? 'tiny' : ''}" data-css="${size(a)}" data-id="${a.id}" title="${label(a)}"><b>${hm(a.a)} ${a.patient}</b><small>${[ST[a.status], a.service].filter(Boolean).join(', ')}</small></button>`)}</div></div>`; })}
@@ -52,14 +54,15 @@ export default async function (el, { me, can, go, arg, alive }) {
   function weekView() {
     const days = Array.from({ length: 7 }, (_, i) => addDays(first(), i)), t = today();
     return html`<div class="card grid-wrap"><table class="grid week"><thead><tr><th>${tr('Врач')}</th>${days.map((d) => html`<th class="${d === t ? 'today' : ''}"><button data-day="${d}"><span>${weekday(d)}</span><b>${dayShort(d)}</b></button></th>`)}</tr></thead><tbody>
-      ${data.doctors.map((d) => html`<tr><th><div class="who">${avatar(d.name, d.avatar)}<div><b>${d.name}</b><small>${word(d.specialty)}</small></div></div></th>${days.map((x) => html`<td class="${x === t ? 'today' : ''}">${away(d.id, x) ? html`<p class="muted small">${tr('Отсутствует')}</p>` : !on(data.shifts, d.id, x).length && html`<p class="muted small">${tr('Нет смены')}</p>`}${on(data.appts, d.id, x).map((a) => html`<button class="pill appt st-${a.status}" data-id="${a.id}" title="${label(a)}"><b>${hm(a.a)} ${a.patient}</b><small>${ST[a.status]}</small></button>`)}</td>`)}</tr>`)}</tbody></table></div>`;
+      ${data.doctors.map((d) => html`<tr><th><div class="who">${avatar(d.name, d.avatar)}<div><b>${d.name}</b><small>${d.off ? OFF[d.off] : word(d.specialty)}</small></div></div></th>${days.map((x) => html`<td class="${x === t ? 'today' : ''}">${away(d.id, x) ? html`<p class="muted small">${tr('Отсутствует')}</p>` : !on(data.shifts, d.id, x).length && html`<p class="muted small">${tr('Нет смены')}</p>`}${on(data.appts, d.id, x).map((a) => html`<button class="pill appt st-${a.status}" data-id="${a.id}" title="${label(a)}"><b>${hm(a.a)} ${a.patient}</b><small>${ST[a.status]}</small></button>`)}</td>`)}</tr>`)}</tbody></table></div>`;
   }
   function render() {
     const w = $('.grid-wrap,.day-wrap', el), pos = w && [w.scrollTop, w.scrollLeft], n = data.appts.filter((a) => a.day >= first() && a.day < addDays(first(), span()) && (OPEN.includes(a.status) || a.status === 'done')).length;
     draw(el, html`<header class="head"><div><h1>Расписание врачей</h1><b class="cap">${view === 'day' ? dayLong(day) : tr`${dayShort(first())} по ${dayShort(addDays(first(), 6))}`}</b><p class="muted small">${branches.length > 1 ? br.name + ', ' : ''}${plural(n, tr('запись'), tr('записи'), tr('записей'))}, ${tr`время ${tzText(br.tz)}`}</p>${deptLine(me)}</div>
       <div class="tools"><button class="round" data-nav="-1" aria-label="${view === 'day' ? tr('Прошлый день') : tr('Прошлая неделя')}">${icon('left')}</button><button class="btn" data-nav="0">Сегодня</button><button class="round" data-nav="1" aria-label="${view === 'day' ? tr('Следующий день') : tr('Следующая неделя')}">${icon('right')}</button></div></header>
       <div class="bar">${branches.length > 1 && html`<select name="branch" aria-label="Филиал">${branches.map((b) => html`<option value="${b.id}" ${b.id === br.id ? 'selected' : ''}>${b.name}</option>`)}</select>`}<div class="chips">${[['day', tr('День')], ['week', tr('Неделя')]].map(([k, t]) => html`<button class="chip ${k === view ? 'on' : ''}" data-view="${k}" aria-pressed="${k === view}">${t}</button>`)}</div><input type="date" name="date" value="${day}" aria-label="Выбрать день"><button class="chip ${off ? 'on' : ''}" data-off aria-pressed="${off}">Показать отменённые</button>
-        ${edit && data.doctors.length > 0 && html`<div class="tools"><button class="btn primary" data-new>Записать пациента</button></div>`}</div>
+        ${edit && ctx.doctors.length > 0 && html`<div class="tools"><button class="btn primary" data-new>Записать пациента</button></div>`}</div>
+      ${data.lost.length > 0 && html`<section class="card lost"><h2>${tr('Записи без врача')}</h2><p class="muted small">${edit ? tr('Врач не сможет принять этих пациентов. Откройте запись, чтобы перенести её к другому врачу или отменить. Пациент получит уведомление.') : tr('Врач не сможет принять этих пациентов. Попросите администратора перенести или отменить записи.')}</p><ul class="rows">${data.lost.map((x) => { const l = local(x.at, x.tz); return html`<li><button data-id="${x.id}"><div><b>${dayShort(l.day)}, ${hm(l.min)}, ${x.patient}</b><small>${x.doctor}: ${OFF[x.off].toLowerCase()}</small></div></button></li>`; })}</ul></section>`}
       ${data.doctors.length ? (view === 'day' ? dayView() : weekView()) : html`<section class="card">${empty(me.member?.reach === 'clinic' ? tr('В медцентре пока нет врачей. Сначала пригласите их') : tr('Здесь пока нет ваших врачей. Обратитесь к владельцу медцентра'))}</section>`}
       ${view === 'day' && data.doctors.length > 0 && html`<p class="muted small">${data.shifts.some((s) => s.day === day) ? edit && tr('Нажмите на свободное время, чтобы записать пациента. Запись можно перетащить мышью на другое время или к другому врачу.') : html`${tr('На этот день смен нет, поэтому записать никого нельзя.')} ${can('schedule.edit') && html`<button class="link" data-shifts>Добавить смены</button>`}`}</p>`}`);
     place(el);
@@ -102,7 +105,7 @@ export default async function (el, { me, can, go, arg, alive }) {
   const esc = (e) => { if (e.key === 'Escape' && drag) { drop(); skip = true; } };
   addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', drop); addEventListener('keydown', esc);
 
-  const start = (x = {}) => newAppt(ctx, br, { doctorId: data.doctors[0].id, day: day < today() ? today() : day, time: '09:00', ...x }, arg?.patient);
+  const start = (x = {}) => newAppt(ctx, br, { doctorId: ctx.doctors[0]?.id, day: day < today() ? today() : day, time: '09:00', ...x }, arg?.patient);
   el.onchange = (e) => {
     if (e.target.name === 'branch') { br = branches.find((b) => b.id === e.target.value); save(); run(null, load); }
     if (e.target.name === 'date' && e.target.value) { day = e.target.value; run(null, load); }
@@ -111,7 +114,7 @@ export default async function (el, { me, can, go, arg, alive }) {
     if (skip) { skip = false; return; }
     const b = e.target.closest('button'), d = b?.dataset;
     if (!b) {
-      const col = e.target.closest('.board .col[data-doc]'); if (!col || !edit || day < today() || e.target.closest('.busy')) return;
+      const col = e.target.closest('.board .col[data-doc]'); if (!col || !edit || day < today() || e.target.closest('.busy') || !ctx.doctors.some((d) => d.id === col.dataset.doc)) return;
       const m = Math.floor(((e.clientY - col.getBoundingClientRect().top) / HOUR) * 4) * 15 + col.dataset.lo * 60;
       return start({ doctorId: col.dataset.doc, time: hm(m) });
     }
@@ -125,7 +128,7 @@ export default async function (el, { me, can, go, arg, alive }) {
   };
   await load();
   if (arg?.appt) run(null, () => openAppt(ctx, arg.appt));
-  if (arg?.patient && data?.doctors.length) start(arg.slot);
+  if (arg?.patient && data && ctx.doctors.length) start(arg.slot);
   const stop = watch(alive, load);
   return () => { stop(); drop(); removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', drop); removeEventListener('keydown', esc); };
 }
