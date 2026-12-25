@@ -812,10 +812,16 @@
       reelScan(box); hkTail(box);
     } catch { } finally { hkFeedBusy = false; }
   }
+  const feedAgain = () => { const e = $('feedEmpty'); if (!e || !e.querySelector('[data-feed-again]')) return; e.className = 'feed-more'; e.innerHTML = '<i></i><i></i><i></i>'; loadHKFeed(); };
+  document.addEventListener('click', e => { if (e.target.closest('[data-feed-again]')) feedAgain(); });
+  window.addEventListener('online', feedAgain);
   async function loadHKFeed() {
     const feed = $('feed'); if (!feed) return;
-    let r; try { r = await hkApi('GET', '/app/hk/feed'); } catch { return; }
-    if (!r.ok) return;
+    let r; try { r = await hkApi('GET', '/app/hk/feed'); } catch {}
+    if (!r || !r.ok) {   // ленты ещё нет: вместо загрузки говорим, что связи нет; уже показанную ленту не трогаем
+      const e = $('feedEmpty'); if (e) { e.className = 'empty glass'; e.innerHTML = '<b>Нет связи с сервером</b><button class="st-btn st-blue" type="button" data-feed-again>Повторить</button>'; }
+      return;
+    }
     const posts = await r.json().catch(() => []);
     hkFeedEnd = posts.length < 20; hkFeedLast = posts.length ? posts[posts.length - 1].created_at : null;
     let box = $('hkFeed');
