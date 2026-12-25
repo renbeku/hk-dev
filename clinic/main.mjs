@@ -30,12 +30,12 @@ import { linkResume, lostBackup, showAsks } from './secure.mjs';
 const PAGES = { home, board, patients, calendar, hours, shifts, chats, doctors, branches, page, services, waits, posts, orders, reviews, notices, staff, devices, history, settings };
 // Раздел, значок, название, право, нужен ли вход сотрудника. staff и owner: раздел только для входа сотрудника или владельца.
 const NAV = [['home', 'home', tr('Главная')], ['board', 'board', tr('Расписание врачей'), 'appts.view', true], ['patients', 'user', tr('Пациенты'), 'patients', true], ['waits', 'queue', tr('Лист ожидания'), 'appts.view', true], ['calendar', 'cal', tr('Записи'), 'general'], ['hours', 'clock', tr('График'), 'general.edit'], ['shifts', 'plan', tr('Смены врачей'), 'appts.view', true], ['chats', 'chat', tr('Сообщения'), 'chats'], ['doctors', 'doc', tr('Врачи'), 'doctors.manage'], ['branches', 'pin', tr('Филиалы'), 'staff'], ['page', 'page', tr('Страница'), 'profile.edit'], ['services', 'price', tr('Услуги и цены'), 'profile.edit', true], ['posts', 'post', tr('Посты'), 'posts'], ['orders', 'bag', tr('Заказы'), 'orders'], ['reviews', 'star', tr('Отзывы')], ['notices', 'bell', tr('Уведомления'), 'notices'],
-  ['staff', 'team', tr('Сотрудники'), 'owner'], ['devices', 'screen', tr('Устройства'), 'staff'], ['history', 'log', tr('История'), 'audit.view'], ['settings', 'gear', tr('Настройки')]];
-/** Есть ли право. Общий вход медцентра может всё, кроме разделов о сотрудниках. general: общий график медцентра, у него нет ни филиала, ни отделения. */
-const can = (p) => !p || (p === 'general' ? can('appts.view') && !me.member?.bounded : p === 'general.edit' ? can('schedule.edit') && (!me.member || me.member.reach === 'clinic') : p === 'staff' ? !!me.member : p === 'owner' ? me.member?.role === 'owner' : p === 'audit.view' && !me.member ? false : !me.member || me.member.permissions.includes(p));
+  ['staff', 'team', tr('Сотрудники'), 'staff.view'], ['devices', 'screen', tr('Устройства'), 'staff'], ['history', 'log', tr('История'), 'audit.view'], ['settings', 'gear', tr('Настройки')]];
+/** Есть ли право. Общий вход медцентра может всё, кроме сотрудников, отделений и истории. general: общий график медцентра, у него нет ни филиала, ни отделения. */
+const can = (p) => !p || (p === 'general' ? can('appts.view') && !me.member?.bounded : p === 'general.edit' ? can('schedule.edit') && (!me.member || me.member.reach === 'clinic') : p === 'staff' ? !!me.member : p === 'owner' ? me.member?.role === 'owner' : !me.member && /^(audit|staff|departments)\./.test(p) ? false : !me.member || me.member.permissions.includes(p));
 const visible = (name) => { const n = NAV.find((x) => x[0] === name); return !!n && can(n[3]) && (!n[4] || !!me.member); };
 // Разделы, на которые ссылаются уведомления сервера.
-const OPEN = { board: 'board', schedule: 'calendar', appointments: 'calendar', sales: 'orders', myproducts: 'orders', myposts: 'posts', services: 'services', waits: 'waits', mypage: 'page', chats: 'chats', profile: 'page', reviews: 'reviews', devices: 'devices' };
+const OPEN = { board: 'board', schedule: 'calendar', appointments: 'calendar', sales: 'orders', myproducts: 'orders', myposts: 'posts', services: 'services', waits: 'waits', mypage: 'page', chats: 'chats', profile: 'page', reviews: 'reviews', devices: 'devices', staff: 'staff' };
 
 const root = $('#root');
 let me = null, cur = null, leave = null, turn = 0, timer = 0, seen = null;
@@ -155,9 +155,11 @@ function start(user) {
   // Язык писем медцентру: какой выбрал владелец (или кто вошёл с общим паролем).
   if (!me.member || me.member.role === 'owner') post('/app/me/lang', { lang: LANG }).catch(() => {});
   shell(); go('home'); poll();
-  clearInterval(timer); timer = setInterval(() => { asks(); if (online && ++beat % 4) return; poll().catch(() => {}); }, 5000);
-  if (can('chats')) window.HKE2EE?.init().then(() => { if (me === user) linkResume(); return (me === user && (!me.member || me.member.role === 'owner') ? window.HKE2EE.rotateIfDue() : null); }).catch(() => {}).then(() => { if (me === user && !locked && !$('#dlg').open) lostBackup(); });
+  clearInterval(timer); let n = 0; timer = setInterval(() => { asks(); if (++n % 36 === 0 && !locked) rekey(user); if (online && ++beat % 4) return; poll().catch(() => {}); }, 5000);
+  if (can('chats')) window.HKE2EE?.init().then(() => { if (me === user) linkResume(); return rekey(user); }).catch(() => {});
 }
+/** Ключ переписки меняет рабочее место владельца. Уволить сотрудника может и главврач, поэтому проверяем и пока кабинет открыт. */
+const rekey = (user) => Promise.resolve(me === user && can('chats') && (!me.member || me.member.role === 'owner') ? window.HKE2EE?.rotateIfDue() : null).catch(() => {}).then(() => { if (me === user && !locked && !$('#dlg').open) lostBackup(); });
 function stop() {
   if (!me && !locked) return;
   me = null; clearInterval(timer);

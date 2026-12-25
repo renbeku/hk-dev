@@ -36,7 +36,7 @@ async function cancel(q, app, rows, { who, reason, titles, by = null, req, journ
   for (const a of rows) {
     await q.query(`UPDATE appointments SET status = 'cancelled', cancelled_by = $2, ver = ver + 1 WHERE id = $1`, [a.id, by]);
     if (a.clinic_id) await apptLog(q, app?.cfg, a.id, { who, action: 'status', before: { status: a.status }, after: { status: 'cancelled' }, reason: app?.cfg?.fileKey ? reason : null });
-    if (a.clinic_id && req?.auth?.member) await clinicAudit(q, { req, action: 'appt.cancel', target: '№ ' + a.number, doctor: a.doctor_id });
+    if (a.clinic_id && req?.auth?.member) await clinicAudit(q, { req, action: 'appt.cancel', target: '№ ' + a.number, doctor: a.doctor_id, branch: a.branch_id });
     if (journal) await audit(q, { req, action: 'record.cancel', targetType: 'appointment', targetId: a.id, before: { status: a.status, startsAt: a.starts_at }, after: { status: 'cancelled' }, reason });
     const kind = 'appt_cancelled';
     if (titles.patient && a.patient_id) await notify(q, app, a.patient_id, { kind, title: typeof titles.patient === 'function' ? titles.patient(a) : titles.patient, body: `${doctorOf(a)} · ${time(a)}`, open: 'appointments', actor: a.doctor_id, who: doctorOf(a) });
