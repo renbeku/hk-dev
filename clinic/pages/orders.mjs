@@ -1,6 +1,6 @@
 import { $, dialog, draw, empty, get, html, loading, money, post, run, tag, toast, when } from '../core.mjs';
 import { tr } from '../i18n.mjs';
-import { goodsClick, goodsForm, goodsList } from './goods.mjs';
+import { goodsClick, goodsForm, goodsKept, goodsList } from './goods.mjs';
 
 const ST = { new: [tr('Новый'), 'blue'], accepted: [tr('Принят'), 'blue'], sent: [tr('Отправлен'), 'blue'], ready: [tr('Готов к получению'), 'blue'], done: [tr('Выполнен'), 'green'], cancelled: [tr('Отменён'), 'red'] };
 
@@ -31,7 +31,8 @@ export default async function (el, { alive }) {
     if (cancel) dialog(tr('Отменить заказ'), html`<label>Причина отмены<textarea name="reason" rows="3" maxlength="500" autofocus></textarea></label><p class="muted">Покупатель увидит причину</p><div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn danger" data-k="ok">Отменить заказ</button></div>`,
       { onClick: async (x, close, d) => { if (await run(x, async () => { await post(`/app/sales/${cancel}/status`, { status: 'cancelled', reason: $('textarea', d).value.trim() }); await load(); })) { close(); toast(tr('Заказ отменён')); } } });
   };
-  await load();
+  await load(); if (!alive()) return;
+  const back = goodsKept(my); if (back) { tab = 'goods'; open(back.p); }   // товар, который не успели отправить
   const t = setInterval(() => { if (!$('#dlg').open && !document.hidden) load().catch(() => {}); }, 60000);
   return () => clearInterval(t);
 }

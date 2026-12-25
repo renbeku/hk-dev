@@ -41,12 +41,22 @@ export function goodsClick(b, my, load, open) {
   if (del) confirmDialog(tr('Удалить товар?'), find(del).openOrders ? tr('Он пропадёт из маркетплейса. Заказы, которые уже есть, останутся.') : tr('Он пропадёт из маркетплейса. Вернуть его нельзя.'), tr('Удалить'), async () => { await post(U + del + '/delete'); toast(tr('Товар удалён')); await load(); });
 }
 
+// Несохранённый товар: если уйти в другой раздел или закроется экран, «Заказы» откроют его снова. Только в памяти: после выхода страница начинается заново.
+let kept = null;
+/** Есть что продолжить: { p } (p: null у нового товара) или null. */
+export function goodsKept(my) {
+  const p = kept?.id ? my.products.find((x) => x.id === kept.id) : null;
+  if (kept && (!my.can || (kept.id && !p))) kept = null;
+  return kept && { p };
+}
+
 /** Страница товара. p: товар или null для нового. close(изменилось) возвращает к списку. */
-export function goodsForm(el, my, p, close) {
+export function goodsForm(el, my, p, done) {
+  const from = kept, close = (changed) => { kept = null; done(changed); };
   const d = p ? p.draft || p : null, was = d && (d.currency || p.currency) !== my.currency ? money(d.price, d.currency || p.currency) : '';
   const text = (n) => (n == null || was ? '' : String(n).replace('.', ','));   // цену в прежней валюте не подставляем
-  const f = { kind: d?.kind || 'product', photos: [...(d?.photos || [])], specs: (d?.specs || []).map((x) => [...x]) };
-  let busy = false, dirty = false;
+  const f = from?.f || { kind: d?.kind || 'product', photos: [...(d?.photos || [])], specs: (d?.specs || []).map((x) => [...x]) };
+  let busy = false, dirty = !!from;
   const box = () => html`${f.photos.map((id, i) => html`<span class="shot ${i ? '' : 'cover'}"><button type="button" class="pick" data-cover="${id}" title="Сделать обложкой" aria-label="Сделать обложкой"><img src="${own(id)}" alt=""></button>${!i && html`<em>обложка</em>`}<button type="button" class="round" data-rm="${id}" aria-label="Убрать фото">${icon('x')}</button></span>`)}${f.photos.length < MAX && html`<label class="btn small file">${busy ? tr('Загружаем…') : tr('Добавить фото')}<input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden></label>`}`;
   const specs = () => html`${f.specs.map(([k, v], i) => html`<div class="spec"><input data-sk="${i}" maxlength="80" placeholder="Параметр" aria-label="Параметр" value="${k}"><input data-sv="${i}" maxlength="80" placeholder="Значение" aria-label="Значение" value="${v}"><button type="button" class="round" data-spec-rm="${i}" aria-label="Убрать">${icon('x')}</button></div>`)}${f.specs.length < 12 && html`<button type="button" class="btn small" data-spec-add>Добавить характеристику</button>`}`;
   const on = (v) => (v === false ? '' : 'checked'), live = p?.status === 'published';
@@ -75,13 +85,16 @@ export function goodsForm(el, my, p, close) {
     e.descr.placeholder = ch ? tr('Что входит в обследование, как подготовиться, сколько длится') : tr('Для чего, как пользоваться, состав');
   };
   const keep = () => { $$('[data-sk]', list).forEach((x) => { f.specs[x.dataset.sk][0] = x.value; }); $$('[data-sv]', list).forEach((x) => { f.specs[x.dataset.sv][1] = x.value; }); };
+  const FIELDS = ['title', 'category', 'descr', 'price', 'old', 'stock', 'delivery', 'pickup'], prop = (n) => (e[n].type === 'checkbox' ? 'checked' : 'value');
+  const stash = () => { dirty = true; keep(); kept = { id: p?.id, f, v: FIELDS.map((n) => e[n][prop(n)]) }; };
+  if (from) FIELDS.forEach((n, i) => { e[n][prop(n)] = from.v[i]; });
   draw(shots, box()); draw(list, specs()); kind();
-  form.oninput = () => { dirty = true; err.textContent = ''; };
+  form.oninput = () => { stash(); err.textContent = ''; };
   shots.onchange = async (x) => {
     const files = await crop([...x.target.files].slice(0, MAX - f.photos.length), { size: 1200 });
     if (x.target.isConnected) x.target.value = '';   // то же фото можно выбрать ещё раз
     if (!files.length || !shots.isConnected) return;
-    busy = dirty = true; draw(shots, box());
+    busy = true; stash(); draw(shots, box());
     for (const pic of files) {
       try { f.photos.push((await post('/app/market/photos', pic)).id); } catch (z) { toast(errText(z)); }
       if (shots.isConnected) draw(shots, box());
@@ -92,7 +105,7 @@ export function goodsForm(el, my, p, close) {
     const b = x.target.closest('button[type=button]'); if (!b) return;
     const v = b.dataset;
     if ('back' in v) return dirty ? confirmDialog(tr('Выйти без сохранения?'), tr('Изменения в этом товаре пропадут.'), tr('Выйти'), async () => close(false)) : close(false);
-    dirty = true; keep();
+    stash();
     if (v.kind) { f.kind = v.kind; kind(); }
     if (v.rm) f.photos = f.photos.filter((id) => id !== v.rm);
     if (v.cover) f.photos = [v.cover, ...f.photos.filter((id) => id !== v.cover)];
