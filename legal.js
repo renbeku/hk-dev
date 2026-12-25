@@ -124,7 +124,8 @@
         'У врачей и медицинских центров мы храним, какая подписка действует, её историю и даты пробного периода. Данные банковских карт HealKap не собирает.']],
       ['2. Зачем нужна почта', [
         'Почта обязательна: по ней администрация HealKap связывается с вами по вопросам аккаунта, например при восстановлении доступа. Одна почта привязывается только к одному аккаунту, это защищает от повторных и поддельных аккаунтов.',
-        'На почту приходят письма о безопасности аккаунта (смена и восстановление пароля, вход с нового устройства), о записях и заказах, об отзывах и решениях по проверкам, а также важные сообщения от HealKap. Текста личной переписки в письмах нет.',
+        'На почту приходят письма о безопасности аккаунта (смена и восстановление пароля, код для входа или регистрации, вход с нового устройства), о записях и заказах, об отзывах и решениях по проверкам, а также важные сообщения от HealKap. Текста личной переписки в письмах нет.',
+        'Когда вы запрашиваете код из письма, мы около суток храним необратимые отпечатки введённой почты или логина, самого кода и IP адреса. Они нужны, чтобы код нельзя было подобрать и чтобы никто не рассылал письма от нашего имени.',
         'Телефон для этого не нужен: всё общение идёт внутри платформы, а уведомления приходят в приложение и на почту.']],
       ['3. Как мы храним данные', [
         'Почта аккаунта хранится на сервере в зашифрованном виде в двух копиях. Ключа от первой копии на сервере нет. Вторая зашифрована ключом сервера: она нужна, чтобы отправлять вам письма. Почта в анкете врача или медицинского центра и в заявке на изменение данных тоже зашифрована ключом сервера. Для проверки, что почта не занята, хранится необратимый отпечаток. В приложении показывается её частично скрытый вид.',
@@ -153,7 +154,8 @@
         'For doctors and medical centers we keep the current subscription, its history and the trial dates. HealKap does not collect bank card details.']],
       ['2. Why email is required', [
         'Email is required: the HealKap administration uses it to contact you about your account, for example when you regain access. One email can be linked to only one account, which protects against duplicate and fake accounts.',
-        'We send emails about account security (password change and recovery, sign in from a new device), appointments and orders, reviews and check results, and important messages from HealKap. Emails never contain the text of your private messages.',
+        'We send emails about account security (password change and recovery, a code to sign in or register, sign in from a new device), appointments and orders, reviews and check results, and important messages from HealKap. Emails never contain the text of your private messages.',
+        'When you request a code by email, we keep irreversible fingerprints of the email or login you entered, of the code itself and of the IP address for about a day. They prevent the code from being guessed and stop others from sending emails in our name.',
         'A phone number is not needed for this: all communication happens inside the platform, and notifications arrive in the app and by email.']],
       ['3. How we store data', [
         'The account email is stored on the server encrypted, in two copies. The key to the first copy is not kept on the server. The second copy is encrypted with a server key: it is needed to send you emails. The email in the sign up form of a doctor or medical center and in a request to change personal details is also encrypted with a server key. To check that an email is not already taken, an irreversible fingerprint is stored. The app shows it partly hidden.',
@@ -182,7 +184,8 @@
         'Բժիշկների և բժշկական կենտրոնների համար մենք պահում ենք գործող բաժանորդագրությունը, դրա պատմությունը և փորձաշրջանի ամսաթվերը։ Բանկային քարտերի տվյալներ HealKap-ը չի հավաքում։']],
       ['2. Ինչու է պարտադիր էլ. փոստը', [
         'Էլ. փոստը պարտադիր է՝ դրանով HealKap-ի ադմինիստրացիան կապվում է ձեզ հետ հաշվի հարցերով, օրինակ՝ մուտքը վերականգնելիս։ Մեկ էլ. փոստը կապվում է միայն մեկ հաշվի հետ, ինչը պաշտպանում է կրկնակի և կեղծ հաշիվներից։',
-        'Էլ. փոստին ուղարկվում են նամակներ հաշվի անվտանգության (գաղտնաբառի փոփոխում և վերականգնում, մուտք նոր սարքից), գրանցումների և պատվերների, կարծիքների և ստուգումների արդյունքների մասին, ինչպես նաև HealKap-ի կարևոր հաղորդագրությունները։ Անձնական նամակագրության տեքստը նամակներում չկա։',
+        'Էլ. փոստին ուղարկվում են նամակներ հաշվի անվտանգության (գաղտնաբառի փոփոխում և վերականգնում, մուտքի կամ գրանցման կոդ, մուտք նոր սարքից), գրանցումների և պատվերների, կարծիքների և ստուգումների արդյունքների մասին, ինչպես նաև HealKap-ի կարևոր հաղորդագրությունները։ Անձնական նամակագրության տեքստը նամակներում չկա։',
+        'Երբ դուք պահանջում եք կոդ նամակով, մենք մոտ մեկ օր պահում ենք մուտքագրված էլ. փոստի կամ մուտքանունի, հենց կոդի և IP հասցեի անշրջելի հետքերը։ Դրանք պետք են, որպեսզի կոդը հնարավոր չլինի գուշակել, և ոչ ոք մեր անունից նամակներ չուղարկի։',
         'Դրա համար հեռախոս պետք չէ՝ ամբողջ հաղորդակցությունը տեղի է ունենում հարթակի ներսում, իսկ ծանուցումները գալիս են հավելվածում և էլ. փոստին։']],
       ['3. Ինչպես ենք պահում տվյալները', [
         'Հաշվի էլ. փոստը սերվերում պահվում է գաղտնագրված՝ երկու պատճենով։ Առաջին պատճենի բանալին սերվերում չկա։ Երկրորդը գաղտնագրված է սերվերի բանալիով՝ այն անհրաժեշտ է ձեզ նամակներ ուղարկելու համար։ Բժշկի կամ բժշկական կենտրոնի հարցաթերթում և տվյալների փոփոխման հայտում նշված էլ. փոստը նույնպես գաղտնագրված է սերվերի բանալիով։ Ստուգելու համար, որ էլ. փոստը զբաղված չէ, պահվում է անշրջելի հետք։ Հավելվածում այն ցուցադրվում է մասամբ թաքցված։',
