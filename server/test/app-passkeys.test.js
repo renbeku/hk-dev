@@ -101,7 +101,9 @@ test('без пароля: удаление аккаунта, почта и 2FA 
 });
 
 test('подбор при подтверждении: после 10 неудач закрыто на 15 минут, ключ работает; ошибка в 2FA не сжигает письмо', async () => {
-  const c = await person('guess'), k = await add(c), locked = async () => (await db.query('SELECT login_locked_until > now() AS l, login_failures AS n FROM users WHERE id = $1', [c.id])).rows[0];
+  const c = await person('guess'), k = await add(c), locked = async () => (await db.query('SELECT login_locked_until > now() AS l, step_failures AS n FROM users WHERE id = $1', [c.id])).rows[0];
+  // Чужие неверные пароли на входе не приближают замок.
+  await db.query('UPDATE users SET login_failures = 15 WHERE id = $1', [c.id]); bad(await c.post(A + '/me/confirm', { password: 'Wrong123' }), 401, 'bad_password'); assert.equal((await locked()).l, null); good(await c.post(A + '/me/confirm', { password: 'Secret12' }));
   for (let i = 0; i < 9; i++) { c.ip = '10.41.0.' + i; bad(await c.post(A + '/me/confirm', { password: 'Wrong123' }), 401, 'bad_password'); }
   assert.equal((await locked()).n, 9); good(await c.post(A + '/me/confirm', { password: 'Secret12' })); assert.equal((await locked()).n, 0);
   for (let i = 0; i < 10; i++) { c.ip = '10.42.0.' + i; bad(await c.post(A + '/me/confirm', { password: 'Wrong123' }), 401, 'bad_password'); }

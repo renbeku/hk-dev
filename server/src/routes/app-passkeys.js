@@ -53,7 +53,7 @@ export function passkeyRoutes(app, { csrf, statusGate, useCode, countFail, verif
     const u = (await db.query(`SELECT ${ME_COLS} FROM users WHERE id = $1`, [c.user_id])).rows[0];
     await statusGate(u);
     const s = await createSession(db, cfg, req, u.id, 'app');
-    await db.query('UPDATE users SET login_failures = 0, login_locked_until = NULL WHERE id = $1', [u.id]);
+    await db.query('UPDATE users SET login_failures = 0, step_failures = 0, login_locked_until = NULL WHERE id = $1', [u.id]);
     await audit(db, { req, actor: u, action: 'app.login', targetType: 'user', targetId: u.id, after: { method: 'passkey' } });
     reply.setCookie(APP_COOKIE, s.token, appCookie());
     return { ok: true, me: meOf(u) };
@@ -89,7 +89,7 @@ export function passkeyRoutes(app, { csrf, statusGate, useCode, countFail, verif
       } else if (b.ticket && b.code) { mail = await codes.check(req, b.ticket, b.code, 'confirm', me); method = 'mail_code'; } else throw new HttpError(400, 'bad_request');
       if (u.twofa && !(await tx(db, (q) => useCode(q, me, b.totp)))) { await countFail(me); return fail('bad_2fa_code'); }
       if (mail) await codes.use(mail);   // письмо гасим последним: ошибка в коде 2FA не заставит ждать новое
-      await db.query('UPDATE users SET login_failures = 0, login_locked_until = NULL WHERE id = $1', [me]);
+      await db.query('UPDATE users SET login_failures = 0, step_failures = 0, login_locked_until = NULL WHERE id = $1', [me]);
     }
     await db.query(`UPDATE sessions SET stepup_until = now() + make_interval(mins => $2) WHERE id = $1`, [req.auth.session.id, FRESH_MIN]);
     await audit(db, { req, action: 'app.confirm', targetType: 'user', targetId: me, after: { method } });

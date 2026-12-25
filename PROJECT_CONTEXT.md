@@ -460,7 +460,7 @@ scripts/backup.sh, restore.sh  резервная копия и перенос
 | 087_clinic_departments | clinic_departments (отделения, `head_id` заведующий), clinic_staff.department_id, clinic_members: `post`, `reach`, `department_ids`, `doctor_id`; clinic_audit.doctor_id, clinic_patients.member_id |
 | 094_notice_actor | notifications: `actor_id`, `who`, `product_id`, `post_id` (от кого событие и чья картинка; у старых пусто) |
 | 095_email_codes | email_codes: коды входа и регистрации из письма, только отпечатки (почта, логин, адрес, код), строки живут сутки |
-| 096_app_passkeys | app_credentials: ключи Passkey пациентов и врачей; email_codes.purpose: код для входа или для подтверждения личности |
+| 096_app_passkeys | app_credentials: ключи Passkey пациентов и врачей; users.step_failures: неудачи подряд на 2FA и подтверждении; email_codes.purpose: код для входа или для подтверждения личности |
 
 Особенности хранения:
 - Телефон: E.164 по таблице стран (`PHONE_CC` / `PHONE_PATTERN` в `lib.js`, 55 стран, Армения первой); в форме — «Код страны»

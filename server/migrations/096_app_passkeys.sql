@@ -14,3 +14,5 @@ CREATE TABLE app_credentials (
 CREATE INDEX app_credentials_user ON app_credentials(user_id) WHERE revoked_at IS NULL;
 -- Код из письма подтверждает ещё и опасные действия вошедшего человека: таким кодом войти нельзя, и наоборот.
 ALTER TABLE email_codes ADD COLUMN purpose text NOT NULL DEFAULT 'login' CHECK (purpose IN ('login', 'confirm'));
+-- Неудачи подряд на шаге кода 2FA и при подтверждении личности: отдельно от login_failures, которые копит любой, кто знает логин.
+ALTER TABLE users ADD COLUMN step_failures integer NOT NULL DEFAULT 0;

@@ -279,7 +279,7 @@ export default async function (app) {
     if (u.role === 'clinic' && (await db.query('SELECT 1 FROM clinics WHERE user_id = $1 AND NOT shared_login', [u.id])).rowCount) throw new HttpError(403, 'clinic_staff_login');
     // Включена двухфакторная защита — сеанса пока нет: нужен код из приложения аутентификатора (счётчик неудач не сбрасываем).
     const t2 = await secondStep(u.id, 'login'); if (t2) return t2;
-    await db.query('UPDATE users SET login_failures = 0, login_locked_until = NULL WHERE id = $1', [u.id]); ipFails.delete(k);
+    await db.query('UPDATE users SET login_failures = 0, step_failures = 0, login_locked_until = NULL WHERE id = $1', [u.id]); ipFails.delete(k);
     await audit(db, { req, actor: u, action: 'app.login', targetType: 'user', targetId: u.id, after: { method: 'login' } });
     const s = await createSession(db, cfg, req, u.id, 'app');
     reply.setCookie(APP_COOKIE, s.token, appCookie());
@@ -316,11 +316,11 @@ export default async function (app) {
     await q.query('UPDATE users SET totp_backup = array_remove(totp_backup, $2) WHERE id = $1', [userId, h]);
     return 'backup';
   }
-  /** Неудача на шаге кода 2FA или при подтверждении личности. После LOGIN_MAX_FAILS подряд оба шага закрыты на LOGIN_LOCK_MIN минут; вход паролем и ключом открыт. */
+  /** Неудача на шаге кода 2FA или при подтверждении личности. После LOGIN_MAX_FAILS подряд оба шага закрыты на LOGIN_LOCK_MIN минут; вход паролем и ключом открыт. Счёт отдельный от неверных паролей на входе: их может вводить кто угодно, зная только логин. */
   function countFail(userId) {
     return db.query(`UPDATE users SET
-      login_locked_until = CASE WHEN login_failures + 1 >= $2 THEN now() + make_interval(mins => $3) ELSE login_locked_until END,
-      login_failures = CASE WHEN login_failures + 1 >= $2 THEN 0 ELSE login_failures + 1 END WHERE id = $1`, [userId, LOGIN_MAX_FAILS, LOGIN_LOCK_MIN]);
+      login_locked_until = CASE WHEN step_failures + 1 >= $2 THEN now() + make_interval(mins => $3) ELSE login_locked_until END,
+      step_failures = CASE WHEN step_failures + 1 >= $2 THEN 0 ELSE step_failures + 1 END WHERE id = $1`, [userId, LOGIN_MAX_FAILS, LOGIN_LOCK_MIN]);
   }
   const codeSchema = { type: 'string', minLength: 6, maxLength: 20 };
   app.post('/app/auth/login/2fa', {
@@ -340,7 +340,7 @@ export default async function (app) {
       throw new HttpError(401, 'bad_code', { left: Math.max(0, 5 - t.attempts) });
     }
     await db.query('DELETE FROM mfa_tickets WHERE token_hash = $1', [th]);
-    await db.query('UPDATE users SET login_failures = 0, login_locked_until = NULL WHERE id = $1', [u.id]);
+    await db.query('UPDATE users SET login_failures = 0, step_failures = 0, login_locked_until = NULL WHERE id = $1', [u.id]);
     await audit(db, { req, actor: u, action: 'app.login', targetType: 'user', targetId: u.id, after: { method: t.method, second: how } });
     const s = await createSession(db, cfg, req, u.id, 'app');
     reply.setCookie(APP_COOKIE, s.token, appCookie());
@@ -427,7 +427,7 @@ export default async function (app) {
         if (!req.body.code) throw new HttpError(400, 'code_required', { twofa: true });
         if (!(await useCode(q, me, req.body.code))) throw new HttpError(400, 'bad_code');
       }
-      await q.query('UPDATE users SET pw_hash = $2, login_failures = 0, login_locked_until = NULL WHERE id = $1', [me, pwHash]);
+      await q.query('UPDATE users SET pw_hash = $2, login_failures = 0, step_failures = 0, login_locked_until = NULL WHERE id = $1', [me, pwHash]);
       await passwordChanged(q, me);
       const r = await q.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'app' AND id <> $2 AND revoked_at IS NULL`, [me, req.auth.session.id]);
       await audit(q, { req, action: 'app.password_change', targetType: 'user', targetId: me, after: { revokedSessions: r.rowCount } });
@@ -485,7 +485,7 @@ export default async function (app) {
       }
       // Ссылка одна на все: использованная гасит и остальные непросроченные.
       await q.query('UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL', [r.user_id]);
-      await q.query('UPDATE users SET pw_hash = $2, login_failures = 0, login_locked_until = NULL WHERE id = $1', [r.user_id, pwHash]);
+      await q.query('UPDATE users SET pw_hash = $2, login_failures = 0, step_failures = 0, login_locked_until = NULL WHERE id = $1', [r.user_id, pwHash]);
       await passwordChanged(q, r.user_id);
       const rv = await q.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'app' AND revoked_at IS NULL`, [r.user_id]);
       await audit(q, { req, action: 'app.password_reset', targetType: 'user', targetId: r.user_id, after: { revokedSessions: rv.rowCount } });
