@@ -137,7 +137,7 @@ export default async function (app) {
       if (ex && req.auth.member) { req.clinicAction = null; needStepup(req); req.clinicAction = 'e2ee.reset'; }
       // Общий вход медцентра: одного пароля мало, чтобы закрыть всем прежнюю переписку. Новый ключ создаёт владелец в кабинете.
       if (ex && !req.auth.member && (await q.query(`SELECT 1 FROM clinics c WHERE c.user_id = $1 AND ${OWNER_IN}`, [me])).rowCount) throw new HttpError(403, 'owner_resets');
-      // Прежняя переписка закроется на всех устройствах: одного открытого приложения мало, личность подтверждают паролем (POST /app/me/stepup).
+      // Прежняя переписка закроется на всех устройствах: одного открытого приложения мало, личность подтверждают ключом Passkey, паролем или кодом из письма (POST /app/me/confirm).
       if (ex && !req.auth.member) await spendStepup(q, req);
       await q.query(`INSERT INTO e2ee_keys(user_id, enc_pub, sig_pub) VALUES($1,$2,$3)
         ON CONFLICT (user_id) DO UPDATE SET enc_pub = EXCLUDED.enc_pub, sig_pub = EXCLUDED.sig_pub, backup = NULL, rotate_at = NULL, updated_at = now()`, [me, b.encPub, b.sigPub]);

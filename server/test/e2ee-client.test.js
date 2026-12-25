@@ -56,7 +56,7 @@ async function phone(name, disk = { ls: new Map([['hk_session', JSON.stringify('
   const E = window.HKE2EE;
   assert.equal(await E.init(), expected);
   // Важные действия с ключом сервер принимает после подтверждения личности: в приложении его просит окно, здесь отвечаем сразу.
-  for (const n of ['revokeDevice', 'resetKey']) { const act = E[n]; E[n] = async (...a) => { assert.equal((await c.post('/api/app/me/stepup', {})).status, 200); return act(...a); }; }
+  for (const n of ['revokeDevice', 'resetKey']) { const act = E[n]; E[n] = async (...a) => { assert.equal((await c.post('/api/app/me/confirm', {})).status, 200); return act(...a); }; }
   E.disk = disk; return E;
 }
 const code = (c) => (e) => e.code === c;

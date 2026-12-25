@@ -21,6 +21,9 @@ export async function audit(q, { req, actor, action, targetType, targetId, befor
       reason ?? null, result, req?.ip ?? null]);
 }
 
+/** id ключа из ответа браузера. Чужие знаки (например, нулевой) база не принимает, поэтому такой ключ просто не найдётся. */
+export const keyId = (response) => (/^[\w-]{1,1500}$/.test(response?.id) ? response.id : '');
+
 export async function tx(pool, fn) {
   const c = await pool.connect();
   try {
@@ -109,4 +112,10 @@ export function maskEmail(email) {
   const e = String(email || '').trim().toLowerCase(), at = e.lastIndexOf('@'); if (at < 1) return null;
   const u = e.slice(0, at), dom = e.slice(at + 1);
   return (u.length <= 2 ? u[0] + '*' : u[0] + '***' + u[u.length - 1]) + '@' + dom;
+}
+
+/** На одну почту один аккаунт каждой роли: пациент, врач, медцентр. Занята той же ролью: ошибка. Замок держится до конца транзакции. */
+export async function claimEmail(q, emailHash, role, userId = null) {
+  await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['email:' + emailHash]);
+  if ((await q.query('SELECT 1 FROM users WHERE email_hash = $1 AND role = $2 AND ($3::uuid IS NULL OR id <> $3)', [emailHash, role, userId])).rowCount) throw new HttpError(409, 'email_taken');
 }

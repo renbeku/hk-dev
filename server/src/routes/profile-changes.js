@@ -4,10 +4,11 @@
 // Дату рождения человек не меняет: она задаётся при регистрации. Исправить её может только владелец или админ с правом «accounts».
 import { hmac, encrypt, sealServer } from '../crypto.js';
 import { emailOf, mailAddress } from '../mail-notify.js';
+import { freshIfNoPw } from '../fresh.js';
 import { userLang } from '../lang.js';
 import { MAIL } from '../mail-texts.js';
 import { sealRequest, openRequest, encryptOldRequestEmails } from '../request-email.js';
-import { audit, tx, HttpError, validateReason, maskEmail } from '../lib.js';
+import { audit, tx, HttpError, validateReason, maskEmail, claimEmail } from '../lib.js';
 import { RESERVED, nickAllowed, pageBody } from './profiles.js';
 import { notify } from '../notify.js';
 import { PANEL_PHOTO } from './app-avatar.js';
@@ -134,6 +135,7 @@ export default async function (app) {
       if (list.join('\n') !== cur.join('\n')) patch.specialties = list;
     }
     if (!Object.keys(patch).length) throw new HttpError(400, 'nothing_to_change');
+    if (patch.email) await freshIfNoPw(app, req);   // на почту приходит код для входа
     if (patch.login) {
       patch.login = patch.login.toLowerCase();
       const own = (await db.query('SELECT login FROM users WHERE id = $1', [req.auth.user.id])).rows[0]?.login;
@@ -208,7 +210,7 @@ export default async function (app) {
     }
     if (d.email) {
       const em = d.email.toLowerCase(), eh = hmac(cfg.hmacKey, 'email:' + em);
-      if ((await q.query('SELECT 1 FROM users WHERE email_hash = $1 AND id <> $2', [eh, uid])).rowCount) throw new HttpError(409, 'email_taken');
+      await claimEmail(q, eh, (await q.query('SELECT role FROM users WHERE id = $1', [uid])).rows[0]?.role, uid);
       // Письмо о смене почты: на прежний адрес (если он известен) и на новый.
       const was = await emailOf(q, cfg, uid);
       if (was !== em) { const lang = await userLang(q, uid), m = MAIL[lang].emailChanged(maskEmail(em)); setImmediate(() => { if (was) mailAddress(app, was, m, lang); mailAddress(app, em, m, lang); }); }

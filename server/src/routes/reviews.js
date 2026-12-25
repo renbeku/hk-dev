@@ -8,7 +8,7 @@
 import { audit, tx, HttpError, validateReason } from '../lib.js';
 import { requireConfirm } from '../guards.js';
 import { notify } from '../notify.js';
-import { localDay, localTime, TZ } from '../zone.js';
+import { addDays, localDay, localTime, TZ, zoneOf } from '../zone.js';
 import { AVATAR_URL } from './app-avatar.js';
 import { sniff } from './hk-messages.js';
 import { randomUUID } from 'node:crypto';
@@ -128,7 +128,7 @@ export default async function (app) {
     const { visitDate } = req.body, docIds = req.body.docIds || [];
     if (!docIds.length) throw new HttpError(400, 'docs_required');
     if (profileId === me) throw new HttpError(400, 'bad_target');
-    const today = new Date().toISOString().slice(0, 10), min = new Date(Date.now() - 3 * 365 * 864e5).toISOString().slice(0, 10);
+    const today = localDay(new Date(), await zoneOf(db, profileId)), min = addDays(today, -3 * 365);   // день у врача, а не по UTC
     if (!visitDate || visitDate > today || visitDate < min) throw new HttpError(400, 'bad_visit_date');
     return tx(db, async (q) => {
       const pro = (await q.query(`SELECT 1 FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = $1 AND u.role IN ('doctor','clinic') AND u.status = 'active'`, [profileId])).rows[0];

@@ -349,7 +349,7 @@ test('новый ключ по одному паролю медцентра: н�
   await tx((q) => cutAccess(q, M['Анна'].id));   // так делает «Сбросить вход» в панели HealKap
   assert.equal((await M.D.c.get('/api/app/e2ee/me')).json.key.ownerResets, false);
   assert.equal((await M.D.c.put('/api/app/e2ee/key', x('C'))).json.error, 'stepup_required', 'нужен пароль медцентра');
-  assert.equal((await M.D.c.post('/api/app/me/stepup', { password: 'Secret14' })).status, 200);
+  assert.equal((await M.D.c.post('/api/app/me/confirm', { password: 'Secret14' })).status, 200);
   assert.equal((await M.D.c.put('/api/app/e2ee/key', x('C'))).status, 200);
   await db.query(`UPDATE clinic_members SET status = 'dismissed' WHERE id = $1`, [M['Анна'].id]);
   await staff('Анна', 'owner', 'pc-owner-new'); await sure();   // владелец подключился заново и сам создаёт ключ в кабинете

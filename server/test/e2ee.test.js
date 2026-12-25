@@ -24,7 +24,7 @@ before(async () => {
 });
 after(async () => { await app.close(); await db.end(); });
 
-const sure = async (c) => assert.equal((await c.post('/api/app/me/stepup', {})).status, 200);
+const sure = async (c) => assert.equal((await c.post('/api/app/me/confirm', {})).status, 200);
 
 test('ключи: публикация, без перезаписи по ошибке, ключ собеседника только при общей переписке, резервная копия', async () => {
   const P = U.P.c, D = U.D.c, X = U.X.c;

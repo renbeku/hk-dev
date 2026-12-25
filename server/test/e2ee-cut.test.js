@@ -40,7 +40,7 @@ async function device(who, c, disk = { ls: new Map([['hk_session', JSON.stringif
 }
 let nLogin = 0;
 const login = async (who) => { const c = new Client(app); c.ip = `10.7.0.${++nLogin}`; assert.equal((await c.post('/api/app/auth/login', { login: 'user_' + who.toLowerCase(), password: PW })).status, 200); return c; };
-const sure = async (e, body = { password: PW }) => assert.equal((await e.c.post('/api/app/me/stepup', body)).status, 200);
+const sure = async (e, body = { password: PW }) => assert.equal((await e.c.post('/api/app/me/confirm', body)).status, 200);
 /** Подключить новое устройство аккаунта с открытого. */
 async function join(who, from) {
   const e = await device(who, await login(who)); assert.equal(e.state(), 'restore');
@@ -94,11 +94,11 @@ test('отключённый не может сменить ключ и откл
   const { main, lost } = U.P, was = await keyRow('P');
   await assert.rejects(lost.revokeDevice(main.deviceId()), code('stepup_required'));
   await assert.rejects(lost.resetKey(), code('stepup_required'));
-  assert.equal((await lost.c.post('/api/app/me/stepup', { password: 'Wrong123' })).json.error, 'bad_password');
-  assert.equal((await lost.c.post('/api/app/me/stepup', {})).json.error, 'bad_password');
+  assert.equal((await lost.c.post('/api/app/me/confirm', { password: 'Wrong123' })).json.error, 'bad_password');
+  assert.equal((await lost.c.post('/api/app/me/confirm', {})).json.error, 'bad_request');
   await assert.rejects(lost.resetKey(), code('stepup_required'));
   assert.deepEqual(await keyRow('P'), was); assert.equal((await main.c.get('/api/app/me')).status, 200);
-  assert.equal((await db.query(`SELECT count(*)::int n FROM audit_log WHERE action = 'app.stepup' AND result = 'failed'`)).rows[0].n, 2);
+  assert.equal((await db.query(`SELECT count(*)::int n FROM audit_log WHERE action = 'app.confirm' AND result = 'failed'`)).rows[0].n, 1);
 });
 
 test('сеанс завершён в «Связанных устройствах»: ключ пора сменить, новый вход на том устройстве отметку снимает', async () => {
@@ -197,15 +197,15 @@ test('много смен подряд: «Мои документы» и пре�
 test('новый ключ: пароль, при двухфакторной защите ещё и код; запись в журнале и уведомление; тупика нет', async () => {
   const e = await device('D', U.D.c), secret = newSecret(), was = await keyRow('D'); assert.equal(e.state(), 'restore', 'прежних устройств под рукой нет');
   await db.query('UPDATE users SET totp_secret = $2, totp_enabled_at = now() WHERE id = $1', [U.D.id, sealSecret(secret, ENV.HK_HMAC_KEY)]);
-  assert.equal((await e.c.post('/api/app/me/stepup', { password: PW })).json.error, 'code_required');
-  assert.equal((await e.c.post('/api/app/me/stepup', { password: PW, code: '000000' })).json.error, 'bad_code');
+  assert.equal((await e.c.post('/api/app/me/confirm', { password: PW })).json.error, 'code_required');
+  assert.equal((await e.c.post('/api/app/me/confirm', { password: PW, totp: '000000' })).json.error, 'bad_2fa_code');
   await assert.rejects(e.resetKey(), code('stepup_required')); assert.deepEqual(await keyRow('D'), was);
-  await sure(e, { password: PW, code: hotp(secret, stepNow()) }); await e.resetKey(); assert.equal(e.state(), 'ready');
+  await sure(e, { password: PW, totp: hotp(secret, stepNow()) }); await e.resetKey(); assert.equal(e.state(), 'ready');
   assert.equal((await db.query(`SELECT count(*)::int n FROM audit_log WHERE action = 'app.e2ee_reset' AND target_id = $1::text`, [U.D.id])).rows[0].n, 1);
   assert.equal((await db.query(`SELECT count(*)::int n FROM notifications WHERE kind = 'account_e2ee_reset' AND user_id = $1`, [U.D.id])).rows[0].n, 1);
   assert.equal(await U.D.e.init(true), 'restore'); assert.equal((await U.P.main.peerKey(U.D.id, true)).changed, true, 'такой ключ собеседник подтверждает сам');
   // Аккаунт без пароля: подтверждает недавний вход, старый просят повторить
   await db.query('UPDATE users SET pw_hash = NULL, totp_secret = NULL WHERE id = $1', [U.D.id]); await sure(e, {});
   await db.query(`UPDATE sessions SET created_at = now() - interval '1 day' WHERE user_id = $1`, [U.D.id]);
-  assert.equal((await e.c.post('/api/app/me/stepup', {})).json.error, 'relogin_required');
+  assert.equal((await e.c.post('/api/app/me/confirm', {})).json.error, 'relogin_required');
 });

@@ -1,7 +1,8 @@
 // Уведомления. Приложение (все роли): список «Уведомлений» у колокольчика — решения модерации, записи, тариф и т. п.
 // Панель (админы и владелец): колокольчик со всем, что ждёт решения по их правам.
 import { audit, tx, HttpError, ADMIN_PERMISSIONS } from '../lib.js';
-import { langOf, localize, userLang } from '../lang.js';
+import { langOf, lineOf, localize, userLang } from '../lang.js';
+import { AVATAR_URL } from './app-avatar.js';
 import { endpointAllowed, pushToUsers } from '../push.js';
 import { OWNER_KINDS } from '../ops-push.js';
 import { panelTr } from '../panel-lang.js';
@@ -15,10 +16,20 @@ export default async function (app) {
   // lang — язык экрана, с которого смотрят; без него язык человека (старые версии программы медцентра).
   app.get('/app/notifications', { preHandler: auth(), schema: { querystring: { type: 'object', properties: { lang: { type: 'string', pattern: '^[a-z]{2}$' } } } } }, async (req) => {
     const uid = req.auth.user.id;
-    const items = (await db.query(`SELECT id, kind, title, body, open, created_at AS at, read_at IS NOT NULL AS read FROM notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 100`, [uid])).rows;
+    // Фото автора видит лишь тот, кому оно и так видно: врач и медцентр показаны всем, фото под комментарием видно всем под постом,
+    // стороны заказа видят друг друга, остальные только в принятой переписке. Иначе фото нет, приложение рисует букву.
+    const items = (await db.query(`SELECT n.id, n.kind, n.title, n.body, n.open, n.who, n.created_at AS at, n.read_at IS NOT NULL AS read,
+        CASE WHEN a.status = 'active' AND (a.role IN ('doctor','clinic') OR n.kind IN ('post_comment','comment_reply') OR n.kind LIKE 'order%'
+          OR EXISTS (SELECT 1 FROM chats c WHERE n.user_id IN (c.starter_id, c.pro_id) AND a.id IN (c.starter_id, c.pro_id) AND (c.kind <> 'peer' OR c.accepted_at IS NOT NULL)))
+          THEN ${AVATAR_URL('a')} END AS avatar,
+        coalesce(
+          (SELECT '/api/public/market/photo/' || ph.id FROM product_photos ph JOIN products p ON p.id = ph.product_id WHERE p.id = n.product_id AND ph.live AND p.status = 'published' ORDER BY ph.pos LIMIT 1),
+          (SELECT '/api/app/market/photo/' || ph.id FROM product_photos ph WHERE ph.product_id = n.product_id AND ph.owner_id = n.user_id ORDER BY ph.live DESC, ph.pos LIMIT 1),
+          (SELECT '/api/app/hk/media/' || m.id FROM hk_post_media pm JOIN hk_media m ON m.id = pm.media_id WHERE pm.post_id = coalesce(n.post_id, CASE WHEN n.open ~ '^post:[0-9a-f-]{36}' THEN substr(n.open, 6, 36)::uuid END) AND m.kind = 'image' ORDER BY pm.pos LIMIT 1)) AS pic
+      FROM notifications n LEFT JOIN users a ON a.id = n.actor_id WHERE n.user_id = $1 ORDER BY n.created_at DESC LIMIT 100`, [uid])).rows;
     const unread = (await db.query('SELECT count(*)::int n FROM notifications WHERE user_id = $1 AND read_at IS NULL', [uid])).rows[0].n;
     const lang = req.query.lang ? langOf(req.query.lang) : await userLang(db, uid);
-    return { items: items.map((n) => localize(n, lang)), unread };
+    return { items: items.map((n) => { const t = localize(n, lang); return { ...t, ...lineOf(t, lang) }; }), unread };
   });
   app.get('/app/notifications/count', { preHandler: auth() }, async (req) =>
     ({ unread: (await db.query('SELECT count(*)::int n FROM notifications WHERE user_id = $1 AND read_at IS NULL', [req.auth.user.id])).rows[0].n }));
@@ -34,7 +45,7 @@ export default async function (app) {
     return { ok: true, removed: r.rowCount };
   });
 
-  // Настройки уведомлений в приложении (шестерёнка в «Уведомлениях»): что можно выключить и что приходит всегда.
+  // Настройки уведомлений в приложении («Настройки», «Уведомления»): что можно выключить и что приходит всегда.
   app.get('/app/push/prefs', { preHandler: auth() }, async (req) => {
     const off = (await db.query('SELECT off FROM user_push_prefs WHERE user_id = $1', [req.auth.user.id])).rows[0]?.off || [];
     return { groups: appPushKinds(req.auth.user.role).map((g) => ({ title: g.title, locked: g.locked, items: g.items.map(([key, label, hint]) => ({ key, label, hint, locked: g.locked, on: g.locked || !off.includes(key) })) })) };

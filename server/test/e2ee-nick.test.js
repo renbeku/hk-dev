@@ -43,7 +43,7 @@ async function open(who, nick, disk, expected = 'ready', cut = null) {
   if (cut && expected === 'cut') { window.HKE2EE.init(); while (!puts.length) await new Promise((r) => setTimeout(r, 5)); return new Promise((r) => setTimeout(r, 100)); }
   const E = window.HKE2EE; assert.equal(await E.init(), expected);
   // Важные действия с ключом сервер принимает после подтверждения личности: в приложении его просит окно, здесь отвечаем сразу.
-  for (const n of ['revokeDevice', 'resetKey']) { const act = E[n]; E[n] = async (...a) => { assert.equal((await U[who].c.post('/api/app/me/stepup', {})).status, 200); return act(...a); }; }
+  for (const n of ['revokeDevice', 'resetKey']) { const act = E[n]; E[n] = async (...a) => { assert.equal((await U[who].c.post('/api/app/me/confirm', {})).status, 200); return act(...a); }; }
   return Object.assign(E, { disk, puts });
 }
 /** Память телефона, какой её оставляли прежние версии: всё под «@ником», привязки к номеру аккаунта нет. */
