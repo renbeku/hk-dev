@@ -121,12 +121,14 @@
     return out;
   };
 
-  // Лента: фото, заметно шире или выше рамки 4:5 (квадрат, «Оригинал»), видно целиком на чёрном, остальные заполняют рамку.
-  // Сама рамка не меняется, поэтому лента при загрузке не прыгает. Квадрат стоит внизу рамки, имя автора над ним.
+  // Лента: высота блока по самому высокому фото поста, от 4:5 до широкого. Форму фото присылает сервер, поэтому место
+  // занято до загрузки и лента не прыгает. Видео и фото без размера занимают 4:5.
+  window.hkFrame = media => Math.min(2, Math.max(0.8, Math.min(...media.map(m => (m.kind === 'image' && m.ratio) || 0.8))));
+  // Фото другой формы, чем блок (рядом с более высоким, очень высокое или очень широкое), видно целиком на чёрном.
   document.addEventListener('load', e => {
     const i = e.target;
     if (i.tagName !== 'IMG' || !i.closest('.slides,.fp-slides')) return;
-    const r = i.naturalWidth / i.naturalHeight, whole = r > 0.9 || r < 0.7;
-    i.classList.toggle('hk-whole', whole); i.classList.toggle('hk-low', whole && r > 0.9 && r < 1.2);
+    const k = i.naturalWidth / i.naturalHeight / (i.clientWidth / i.clientHeight);
+    i.classList.toggle('hk-whole', k > 1.12 || k < 0.88);
   }, true);
 })();

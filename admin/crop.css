@@ -32,6 +32,5 @@ dialog.hkc::backdrop{background:#000}
 .hkc-btn:disabled{opacity:.5}
 .hkc :is(button,input):focus-visible{outline:2px solid #fff;outline-offset:2px}
 @media (max-height:520px){dialog.hkc[open]{gap:8px}.hkc-hint{display:none}}
-/* Фото поста другой формы в ленте (класс ставит crop.js). */
+/* Фото поста другой формы, чем блок в ленте (класс ставит crop.js). */
 html:not(#_x1) :is(.slides,.fp-slides) img.hk-whole{object-fit:contain}
-html:not(#_x1) :is(.slides,.fp-slides) img.hk-low{object-position:50% 100%}

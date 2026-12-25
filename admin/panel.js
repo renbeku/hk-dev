@@ -3085,7 +3085,7 @@ async function pgFeed(el) {
       : h('div', { class: 'fp-head' }, h('img', { class: 'fp-ava', src: hkAva, alt: 'HealKap' }),
       h('div', {}, h('b', {}, 'HealKap ', h('span', { class: 'fp-tick', title: 'Официальный аккаунт' }, '✓')), h('small', {}, 'Официальный аккаунт')));
     const dots = h('div', { class: 'fp-dots' }, media.length > 1 ? media.map((_, i) => h('i', { class: i ? '' : 'on' })) : []);
-    const slides = media.length ? h('div', { class: 'fp-slides' }, media.map((m) => m.kind === 'image'
+    const slides = media.length ? h('div', { class: 'fp-slides', style: `--r:${window.hkFrame(media)}` }, media.map((m) => m.kind === 'image'
       ? h('img', { src: `${API}/hk/media/${m.id}`, alt: 'Фото', loading: 'lazy' })
       : h('video', { src: `${API}/hk/media/${m.id}`, controls: true, playsinline: true, preload: 'metadata' }))) : null;
     if (slides) slides.addEventListener('scroll', () => { const i = Math.round(slides.scrollLeft / slides.clientWidth); dots.querySelectorAll('i').forEach((d, k) => d.classList.toggle('on', k === i)); }, { passive: true });

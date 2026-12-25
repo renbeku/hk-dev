@@ -570,7 +570,7 @@ input.ro { opacity:.75; cursor:default; }
 .fp-media { position:relative; background:#000; }
 .fp-slides { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none; }
 .fp-slides::-webkit-scrollbar { display:none; }
-.fp-slides > * { flex:0 0 100%; width:100%; aspect-ratio:4/5; object-fit:cover; scroll-snap-align:start; display:block; background:#000; }
+.fp-slides > * { flex:0 0 100%; width:100%; aspect-ratio:var(--r,.8); object-fit:cover; scroll-snap-align:start; display:block; background:#000; }
 .fp-media.txt { background:linear-gradient(160deg,#1d2b44,#0d121b); }
 .fp-text { padding:78px 20px 24px; font-size:17px; line-height:1.45; white-space:pre-wrap; word-break:break-word; }
 .fp-head { position:absolute; left:12px; top:12px; right:12px; display:flex; align-items:center; gap:10px; padding:6px 14px 6px 6px; border-radius:999px; width:max-content; max-width:calc(100% - 24px);
