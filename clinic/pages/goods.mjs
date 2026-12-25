@@ -52,12 +52,12 @@ export function goodsKept(my) {
 
 /** Страница товара. p: товар или null для нового. close(изменилось) возвращает к списку. */
 export function goodsForm(el, my, p, done) {
-  const from = kept, close = (changed) => { kept = null; done(changed); };
+  const from = kept, close = (changed) => { if (kept?.f === f) kept = null; done(changed); };
   const d = p ? p.draft || p : null, was = d && (d.currency || p.currency) !== my.currency ? money(d.price, d.currency || p.currency) : '';
   const text = (n) => (n == null || was ? '' : String(n).replace('.', ','));   // цену в прежней валюте не подставляем
   const f = from?.f || { kind: d?.kind || 'product', photos: [...(d?.photos || [])], specs: (d?.specs || []).map((x) => [...x]) };
-  let busy = false, dirty = !!from;
-  const box = () => html`${f.photos.map((id, i) => html`<span class="shot ${i ? '' : 'cover'}"><button type="button" class="pick" data-cover="${id}" title="Сделать обложкой" aria-label="Сделать обложкой"><img src="${own(id)}" alt=""></button>${!i && html`<em>обложка</em>`}<button type="button" class="round" data-rm="${id}" aria-label="Убрать фото">${icon('x')}</button></span>`)}${f.photos.length < MAX && html`<label class="btn small file">${busy ? tr('Загружаем…') : tr('Добавить фото')}<input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden></label>`}`;
+  let dirty = !!from;   // f.busy: идёт загрузка фото, f.sending: ждём ответа. Лежат в f, потому что ответ может прийти, когда страница товара уже открыта заново
+  const box = () => html`${f.photos.map((id, i) => html`<span class="shot ${i ? '' : 'cover'}"><button type="button" class="pick" data-cover="${id}" title="Сделать обложкой" aria-label="Сделать обложкой"><img src="${own(id)}" alt=""></button>${!i && html`<em>обложка</em>`}<button type="button" class="round" data-rm="${id}" aria-label="Убрать фото">${icon('x')}</button></span>`)}${f.photos.length < MAX && html`<label class="btn small file">${f.busy ? tr('Загружаем…') : tr('Добавить фото')}<input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden></label>`}`;
   const specs = () => html`${f.specs.map(([k, v], i) => html`<div class="spec"><input data-sk="${i}" maxlength="80" placeholder="Параметр" aria-label="Параметр" value="${k}"><input data-sv="${i}" maxlength="80" placeholder="Значение" aria-label="Значение" value="${v}"><button type="button" class="round" data-spec-rm="${i}" aria-label="Убрать">${icon('x')}</button></div>`)}${f.specs.length < 12 && html`<button type="button" class="btn small" data-spec-add>Добавить характеристику</button>`}`;
   const on = (v) => (v === false ? '' : 'checked'), live = p?.status === 'published';
   draw(el, html`<form class="goods-form" novalidate><header class="head"><button type="button" class="btn" data-back>Назад</button><h2>${p ? tr('Изменить товар') : tr('Новый товар')}</h2></header>
@@ -94,12 +94,12 @@ export function goodsForm(el, my, p, done) {
     const files = await crop([...x.target.files].slice(0, MAX - f.photos.length), { size: 1200 });
     if (x.target.isConnected) x.target.value = '';   // то же фото можно выбрать ещё раз
     if (!files.length || !shots.isConnected) return;
-    busy = true; stash(); draw(shots, box());
+    f.busy = true; stash(); f.shots();
     for (const pic of files) {
       try { f.photos.push((await post('/app/market/photos', pic)).id); } catch (z) { toast(errText(z)); }
-      if (shots.isConnected) draw(shots, box());
+      f.shots();
     }
-    busy = false; if (shots.isConnected) draw(shots, box());
+    f.busy = false; f.shots();
   };
   form.onclick = (x) => {
     const b = x.target.closest('button[type=button]'); if (!b) return;
@@ -114,12 +114,14 @@ export function goodsForm(el, my, p, done) {
     if ('specAdd' in v) f.specs.push(['', '']);
     if (v.specRm || 'specAdd' in v) { draw(list, specs()); if ('specAdd' in v) $$('[data-sk]', list).at(-1).focus(); }
   };
+  const btn = $('.wide', form); btn.disabled = !!f.sending;
+  Object.assign(f, { shots: () => { if (shots.isConnected) draw(shots, box()); }, close, failed: (z) => { btn.disabled = false; err.textContent = errText(z); } });
   form.onsubmit = (x) => {
     x.preventDefault(); keep();
     const ch = f.kind === 'checkup', num = (s) => s.replace(/\s/g, '').replace(',', '.'), price = num(e.price.value), old = num(e.old.value);
     const NUM = ['USD', 'EUR'].includes(my.currency) ? /^\d{1,9}(\.\d{1,2})?$/ : /^\d{1,9}$/;   // сотые только у доллара и евро
     const bad = (t, at) => { err.textContent = t; at?.focus(); };
-    if (busy) return bad(tr('Дождитесь загрузки фото'));
+    if (f.busy) return bad(tr('Дождитесь загрузки фото'));
     if (!f.photos.length) return bad(tr('Добавьте хотя бы одно фото'));
     if (e.title.value.trim().length < 3) return bad(tr('Название: от 3 символов'), e.title);
     if (!ch && !e.category.value) return bad(tr('Выберите категорию'), e.category);
@@ -128,9 +130,9 @@ export function goodsForm(el, my, p, done) {
     if (!ch && !e.delivery.checked && !e.pickup.checked) return bad(tr('Выберите доставку или самовывоз'), e.delivery);
     const body = { kind: f.kind, title: e.title.value.trim(), category: ch ? my.checkups : e.category.value, currency: my.currency, price: +price, oldPrice: old ? +old : null, descr: e.descr.value.trim(),
       specs: f.specs.map(([a, b]) => [a.trim(), b.trim()]).filter(([a, b]) => a && b), inStock: e.stock.checked, delivery: !ch && e.delivery.checked, pickup: ch || e.pickup.checked, photos: f.photos };
-    const btn = $('.wide', form); if (btn.disabled) return; btn.disabled = true; err.textContent = '';
+    if (f.sending) return; f.sending = btn.disabled = true; err.textContent = '';
     (p ? putJson('/app/market/products/' + p.id, body) : post('/app/market/products', body))
-      .then((r) => { toast(r.draft ? tr('Изменения отправлены на проверку') : tr('Товар отправлен на проверку в HealKap')); close(true); })
-      .catch((z) => { btn.disabled = false; bad(errText(z)); });
+      .then((r) => { toast(r.draft ? tr('Изменения отправлены на проверку') : tr('Товар отправлен на проверку в HealKap')); f.close(true); })
+      .catch((z) => { f.sending = false; f.failed(z); });
   };
 }
