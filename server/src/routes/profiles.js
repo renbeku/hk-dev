@@ -120,8 +120,9 @@ export default async function (app) {
       if (c.kind !== 'clinic') throw new HttpError(400, 'not_clinic');
       const ok = (await q.query(`SELECT count(*)::int n FROM profiles WHERE kind = 'doctor' AND user_id = ANY($1::uuid[])`, [req.body.doctorIds])).rows[0].n;
       if (ok !== req.body.doctorIds.length) throw new HttpError(400, 'bad_staff');
-      await q.query('DELETE FROM clinic_staff WHERE clinic_id = $1', [c.user_id]);
-      for (const d of req.body.doctorIds) await q.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2)', [c.user_id, d]);
+      // Только тех, кого убрали: у остальных остаются отделение и будущие смены.
+      await q.query('DELETE FROM clinic_staff WHERE clinic_id = $1 AND doctor_id <> ALL($2::uuid[])', [c.user_id, req.body.doctorIds]);
+      for (const d of req.body.doctorIds) await q.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [c.user_id, d]);
       await audit(q, { req, action: 'profile.staff_update', targetType: 'profile', targetId: c.user_id, after: { doctors: req.body.doctorIds.length }, reason });
       return { ok: true };
     });
