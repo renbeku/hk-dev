@@ -255,12 +255,13 @@ export default async function (app) {
   }, async (req) => {
     const me = req.auth.user.id, { device: dev, after } = req.query;
     // Две минуты запаса: сообщение, которое записывается прямо сейчас, получило время раньше, чем стало видно.
-    const d = (await db.query(`SELECT created_at, now() - interval '2 minutes' AS now FROM e2ee_devices WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL`, [dev, me])).rows[0];
+    // Для начала тот же запас: часы сервера могли отойти назад сразу после подключения устройства.
+    const d = (await db.query(`SELECT created_at - interval '2 minutes' AS since, now() - interval '2 minutes' AS now FROM e2ee_devices WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL`, [dev, me])).rows[0];
     if (!d) throw new HttpError(404, 'not_found');
     const rows = (await db.query(
       `SELECT m.id, m.created_at FROM chat_messages m JOIN chats c ON c.id = m.chat_id
         WHERE ${MY_CHAT} AND m.created_at >= $2 AND m.enc IS NOT NULL AND strpos(m.enc, $3) > 0 ORDER BY m.created_at, m.id LIMIT ${UNREAD_MAX}`,
-      [me, after ? new Date(after) : d.created_at, dev])).rows;
+      [me, after ? new Date(after) : d.since, dev])).rows;
     return { items: rows.map((r) => ({ id: r.id, at: r.created_at })), more: rows.length === UNREAD_MAX, now: d.now };
   });
   app.post('/app/e2ee/unread', {
