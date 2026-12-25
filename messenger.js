@@ -510,7 +510,8 @@
   }
   function linkFollow(j) {
     if (linkReq === j) return;
-    linkReq = j; j.on = linkDraw; linkDraw();
+    linkReq = j; let seen = false; linkDraw();
+    j.on = () => { linkDraw(); if (!seen && j.now.all !== null && E2.state() === 'ready') { seen = true; afterKey(); } };   // открытый чат: «ещё загружается» вместо «нет ключа»
     setTimeout(() => { if (linkReq === j && j.now.all === null) { j.late = true; linkDraw(); } }, 30e3);
     j.done.then(() => { if (linkReq === j) linkReq = null; if ($('e2Link')) $('shClose').click(); toast('Переписка открыта'); afterKey(); })
       .catch(er => {
