@@ -28,7 +28,7 @@ export const MARKET_RULES = [
   'Фото: только настоящие фото товара, без чужих логотипов, водяных знаков и контактов.',
   'В названии и описании нет телефонов, ссылок и мессенджеров: покупатель пишет вам в чат HealKap.',
   'Цена: настоящая. «Старая цена» указывается, только если товар действительно продавался дороже.',
-  'Каждый новый товар и каждое изменение проверяет модератор. Пока изменения на проверке, покупатели видят прежнюю версию.',
+  'Каждый новый товар и каждое изменение проверяет HealKap. Пока изменения на проверке, покупатели видят прежнюю версию.',
 ];
 
 // Контакты в тексте товара: ссылки, почта, телефоны, мессенджеры.
@@ -389,7 +389,7 @@ export default async function (app) {
       if (p.status !== 'published') throw new HttpError(409, 'not_published');
       await q.query(`UPDATE products SET status = 'blocked', draft = NULL, note = $2, decided_at = now(), decided_by = $3 WHERE id = $1`, [p.id, reason, req.auth.user.id]);
       await q.query('DELETE FROM product_photos WHERE product_id = $1 AND NOT live', [p.id]);
-      await notify(q, app, p.seller_id, { kind: 'product_blocked', title: 'Товар снят модератором', body: `«${p.title}». Причина: ${reason}. Исправьте товар, и он снова уйдёт на проверку.`, open: 'myproducts' });
+      await notify(q, app, p.seller_id, { kind: 'product_blocked', title: 'HealKap снял товар', body: `«${p.title}». Причина: ${reason}. Исправьте товар, и он снова уйдёт на проверку.`, open: 'myproducts' });
       await audit(q, { req, action: 'market.block', targetType: 'product', targetId: p.id, reason });
       return { ok: true };
     });

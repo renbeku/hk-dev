@@ -62,7 +62,7 @@
             <span class="nf-txt"><b>${H(n.title)}</b>${n.body ? `<small>${H(n.body)}</small>` : ''}<em>${ago(n.at)}</em></span>
           </button>
         </div>`).join('')}</div>`
-    : `<div class="nf-empty"><span class="nf-ico big"><svg><use href="#i-bell"/></svg></span><b>Уведомлений пока нет</b><small>Здесь появятся решения модерации, записи на приём и другие новости от HealKap</small></div>`;
+    : `<div class="nf-empty"><span class="nf-ico big"><svg><use href="#i-bell"/></svg></span><b>Уведомлений пока нет</b><small>Здесь появятся решения по проверкам, записи на приём и другие новости от HealKap</small></div>`;
   async function open() {
     if (!window.openSheet) return;
     window.openSheet('Уведомления', '<p class="sh-note">Загрузка…</p>', 'notifs');

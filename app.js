@@ -464,7 +464,7 @@ function fillProfile(d) {
       </div>
       <p data-no-i18n>${E(r.body).replace(/\n/g, '<br>')}</p>
       <div class="review-foot"><span>${ago(r.created_at)}</span>${stars(r.rating, 'Оценка:')}</div>
-    </article>`).join('') : `<div class="empty glass"><b>Отзывов пока нет</b><small>Отзыв появится после приёма или заказа и проверки модератором</small></div>`);
+    </article>`).join('') : `<div class="empty glass"><b>Отзывов пока нет</b><small>Отзыв появится после приёма или заказа и проверки HealKap</small></div>`);
     // Фото автора не загрузилось — вместо него первая буква имени.
     rvBox.querySelectorAll('.review-head .ava img').forEach(img => img.addEventListener('error', () => { img.nextElementSibling.hidden = false; img.remove(); }, { once: true }));
     const ob = $id('rvoOpen'); if (ob) ob.onclick = () => window.hkOfflineReview.open(d);
@@ -847,7 +847,7 @@ function renderMarket() {
         </div>
       </div>
     </article>`;
-  }).join('') || (activeCat === 'Все' ? `<div class="empty glass"><b>Пока нет товаров</b><small>Здесь появятся товары и чекапы врачей и медцентров. Каждый проверен модератором HealKap</small></div>`
+  }).join('') || (activeCat === 'Все' ? `<div class="empty glass"><b>Пока нет товаров</b><small>Здесь появятся товары и чекапы врачей и медцентров. Каждый проверен HealKap</small></div>`
     : `<div class="empty glass"><b>В категории «${activeCat}» пока нет товаров</b><small>Выберите другую категорию в фильтрах</small></div>`);
   cartSync(); favSync();
 }

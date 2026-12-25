@@ -51,10 +51,18 @@ test('у каждого текста уведомления есть перев�
     }
   }
   // Заголовки, которые собираются из таблиц.
-  for (const s of ['Пост опубликован в ленте', 'Пост не прошёл проверку', 'Пост снят модератором', 'Пост снова в ленте', ...['принят продавцом', 'отправлен', 'готов к получению', 'выполнен', 'отменён продавцом'].map((x) => `Заказ HK-12 ${x}`)]) titles.add(s);
+  for (const s of ['Пост опубликован в ленте', 'Пост не прошёл проверку', 'HealKap снял пост', 'Пост снова в ленте', ...['принят продавцом', 'отправлен', 'готов к получению', 'выполнен', 'отменён продавцом'].map((x) => `Заказ HK-12 ${x}`)]) titles.add(s);
   titles.delete('Заказ HK-X X');
   for (const title of titles) for (const l of ['en', 'hy']) assert.ok(!CYR.test(localize({ kind: 'x', title }, l).title), `нет перевода заголовка в lang.js: «${title}»`);
   assert.ok(titles.size > 55 && bodies > 25, `найдено заголовков ${titles.size}, текстов ${bodies}`);
+});
+
+test('прежние уведомления: HealKap вместо модератора', () => {
+  assert.equal(localize({ kind: 'product_blocked', title: 'Товар снят модератором', body: '' }, 'ru').title, 'HealKap снял товар');
+  assert.equal(localize({ kind: 'product_blocked', title: 'Товар снят модератором', body: '' }, 'en').title, 'Product removed by HealKap');
+  assert.equal(localize({ kind: 'profile_approved', title: 'Изменения одобрены', body: 'Модератор проверил и применил новое фото.' }, 'ru').body, 'HealKap проверил и применил новое фото.');
+  assert.equal(localize({ kind: 'workplace_accepted', title: 'x', body: 'Лев. Осталась проверка модератором HealKap.' }, 'en').body, 'Лев. The HealKap check is the last step.');
+  assert.equal(localize({ kind: 'system', title: 'Модератор проверил и применил ', body: '' }, 'ru').title, 'Модератор проверил и применил ');
 });
 
 test('подстановки, даты и чужой текст', () => {

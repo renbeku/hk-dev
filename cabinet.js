@@ -405,11 +405,11 @@
     const ICO_INFO = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v5M12 8h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
     const head = (ico, t, sub) => `<div class="pn-head"><span class="pn-ico">${ico}</span><span class="pn-t"><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</span></div>`;
     note.innerHTML = r && r.status === 'pending'
-      ? head(ICO_WAIT, 'Изменения на проверке', 'Пока модератор проверяет, везде видны прежние данные')
+      ? head(ICO_WAIT, 'Изменения на проверке', 'Пока HealKap проверяет, везде видны прежние данные')
         + (rows.length ? `<div class="pn-rows">${rows.map(([k, v]) => `<div class="pn-row"><span>${safe(k)}</span><b>${safe(v)}</b></div>`).join('')}</div>` : '')
       : r && r.status === 'rejected' && Date.now() - new Date(r.decidedAt) < 7 * 864e5
         ? head(ICO_BAD, 'Изменения отклонены', r.note ? 'Причина: ' + safe(r.note) : '')
-      : head(ICO_INFO, 'Изменения проверяет модератор', 'Новые данные и фото появятся после проверки.');
+      : head(ICO_INFO, 'Изменения проверяет HealKap', 'Новые данные и фото появятся после проверки.');
   }
   /* ---------- просмотр и кадрирование фото ---------- */
   const phone = document.getElementById('phone') || document.body;
@@ -463,7 +463,7 @@
         // Новое фото видно всем только после проверки модератором (у всех аккаунтов).
         draftPhoto = PATIENT.photo;
         hideOv(); if (window.show) show('personal');
-        if (window.hkUploadAvatar) new Promise(ok => c.toBlob(ok, 'image/jpeg', .88)).then(window.hkUploadAvatar).then(r => { toast(r === 'pending' ? 'Фото отправлено на проверку модератору' : 'Не удалось отправить фото. Проверьте интернет'); loadChange(); });
+        if (window.hkUploadAvatar) new Promise(ok => c.toBlob(ok, 'image/jpeg', .88)).then(window.hkUploadAvatar).then(r => { toast(r === 'pending' ? 'Фото отправлено на проверку в HealKap' : 'Не удалось отправить фото. Проверьте интернет'); loadChange(); });
         else toast('Нет связи с сервером');
       };
     };
@@ -507,7 +507,7 @@
     try {
       const r = await window.hkJson('POST', '/app/me/profile-change', body);
       if (!r.ok) { const j = await r.json().catch(() => ({})); toast(r.status === 429 ? 'Слишком часто. Попробуйте позже' : j.error === 'login_taken' ? 'Этот логин уже занят' : j.error === 'login_reserved' ? 'Этот логин нельзя занять' : j.error === 'bad_specialty' ? 'Выберите специальность из списка' : 'Проверьте данные'); return; }
-      toast('Изменения отправлены на проверку модератору'); fillPersonal(false);
+      toast('Изменения отправлены на проверку в HealKap'); fillPersonal(false);
     } catch { toast('Нет связи с сервером'); }
   });
 
@@ -626,7 +626,7 @@
   }
   /* ---------- дипломы и сертификаты врача (то, что видят пациенты на странице) ----------
      Врач сам добавляет диплом: «+» → фото или PDF → название, где выдан, год → «Отправить на проверку».
-     Модератор HealKap проверяет; одобренный диплом появляется на странице врача. Записи, которые внёс HealKap, — тоже здесь. */
+     HealKap проверяет; одобренный диплом появляется на странице врача. Записи, которые внёс HealKap, — тоже здесь. */
   const DST = { pending: ['На проверке', 'wait'], approved: ['Одобрен, виден пациентам', 'ok'], rejected: ['Отклонён', 'bad'] };
   let MYDIPL = [];
   async function loadDiplomas() {
@@ -660,7 +660,7 @@
         <label class="pi-row"><span>Год</span><input name="year" inputmode="numeric" maxlength="4" placeholder="Например, 2015"></label>
       </form>
       <div class="dipl-btns"><button class="pill glass" type="button" id="diplCancel">Отмена</button><button class="pill glass primary" type="submit" form="diplForm">Отправить</button></div>
-      <p class="sh-note">Диплом проверит модератор HealKap. После одобрения он появится на вашей странице вместе с фото.</p>`;
+      <p class="sh-note">Диплом проверит HealKap. После одобрения он появится на вашей странице вместе с фото.</p>`;
     box.scrollIntoView({ block: 'start' });
   }
   const diplClose = () => { const b = $('diplNew'); b.hidden = true; b.innerHTML = ''; diplPick = null; };
@@ -754,7 +754,7 @@
       <b class="rvg-word" id="rvgWord">Нажмите на звезду</b>
       <textarea id="rvgText" maxlength="3000" rows="4" placeholder="Расскажите, что понравилось и что можно улучшить"></textarea>
       <small class="rvg-count" id="rvgCount">Минимум 10 символов</small>
-      <p class="rvg-note">Перед публикацией отзыв проверит модератор.</p>
+      <p class="rvg-note">Перед публикацией отзыв проверит HealKap.</p>
       </div>
       <div class="sh-foot"><button class="pill glass" id="rvgLater" type="button">Позже</button><button class="au-cta rvg-send" id="rvgSend" type="button" disabled>Отправить отзыв</button></div>
     </div>`;
@@ -831,7 +831,7 @@
   });
   /* ---------- отзыв о приёме вне HealKap ----------
      Был у врача или в медцентре не через приложение — можно оставить отзыв, приложив консультативный лист или другой
-     документ о приёме. Отзыв проверяется; документы видят только модераторы HealKap при проверке, публично они не показываются. */
+     документ о приёме. Отзыв проверяется; документы видит только HealKap при проверке, публично они не показываются. */
   const off = document.createElement('div');
   off.className = 'rvg rvo'; off.id = 'rvOff'; off.hidden = true;
   off.setAttribute('role', 'dialog'); off.setAttribute('aria-modal', 'true'); off.setAttribute('aria-labelledby', 'rvoT');
@@ -849,7 +849,7 @@
       <small class="rvg-count" id="rvoCount">Минимум 10 символов</small>
       <div class="rvo-docs">
         <b>Подтверждение приёма</b>
-        <small>Консультативный лист, заключение, чек или направление: фото или PDF, до 5 файлов. Документы увидят только модераторы HealKap при проверке, публично они не показываются.</small>
+        <small>Консультативный лист, заключение, чек или направление: фото или PDF, до 5 файлов. Документы увидит только HealKap при проверке, публично они не показываются.</small>
         <div id="rvoFiles"></div>
         <label class="rvo-add"><input type="file" id="rvoFile" accept="image/jpeg,image/png,image/webp,application/pdf" multiple hidden>${icon('plus')}<span>Прикрепить документ</span></label>
       </div>

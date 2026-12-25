@@ -370,7 +370,7 @@
     } else {
       $('shTitle').textContent = 'Оформление';
       const grp = (rows) => `<div class="set-group glass co-group">${rows}</div>`;
-      const opt = (k, ico, l, ok) => `<button class="set-row${ship === k ? ' on' : ''}${ok ? '' : ' off'}" data-seg-set="ship:${k}"${ok ? '' : ' disabled'}><span class="set-ico">${icon(ico)}</span><b>${l}</b>${ok ? '' : '<small>недоступно для товаров в корзине</small>'}</button>`;
+      const opt = (k, ico, l, ok) => `<button class="set-row${ship === k ? ' on' : ''}${ok ? '' : ' off'}" data-seg-set="ship:${k}"${ok ? '' : ' disabled'}><span class="set-ico">${icon(ico)}</span><b>${l}</b>${ok ? (ship === k ? `<span class="co-on">${icon('check1')}</span>` : '') : '<small>недоступно для товаров в корзине</small>'}</button>`;
       const need = ship === 'delivery' && addr.trim().length < 5;
       body.innerHTML = `<h4 class="tg-h">Получение</h4>${grp(opt('delivery', 'truck', 'Доставка', shipOk('delivery')) + opt('pickup', 'pin', 'Самовывоз у продавца', shipOk('pickup')) +
         (ship === 'delivery'
@@ -455,23 +455,24 @@
     const p = pById(i); if (!p) { toast('Товар больше не продаётся'); return; }
     pdI = i;
     const sel = sellerOf(p), checkup = p.kind === 'checkup';
-    const disc = p.oldPrice ? `<span class="pd-sale">−${Math.round((1 - p.price / p.oldPrice) * 100)}%</span>` : '';
-    const ships = checkup ? `<div>${icon('pin')}<span>Проходится у продавца</span><small>время согласуете в чате</small></div>`
-      : (p.delivery ? `<div>${icon('bag')}<span>Доставка</span><small>стоимость уточните в чате с продавцом</small></div>` : '') +
-        (p.pickup ? `<div>${icon('pin')}<span>Самовывоз у продавца</span><small>бесплатно</small></div>` : '');
+    const fact = (ico, l, sub) => `<div class="pd-row"><span class="set-ico">${icon(ico)}</span><span class="pd-t"><b>${l}</b><small>${sub}</small></span></div>`;
+    const ships = (checkup ? fact('pin', 'Проходится у продавца', 'время согласуете в чате')
+      : (p.delivery ? fact('truck', 'Доставка', 'стоимость уточните в чате с продавцом') : '') + (p.pickup ? fact('pin', 'Самовывоз у продавца', 'бесплатно') : '')) +
+      fact('wallet', 'Оплата', 'При получении наличными или картой продавцу');
     open(p.category, `
       <div class="pd">
-        <div class="pd-img pd-gal">${p.photos.map((ph, k) => `<img src="${pImg(p, k)}" alt="${safe(p.title)}"${k ? ' loading="lazy"' : ''}>`).join('')}${disc}</div>
-        ${p.photos.length > 1 ? `<div class="pd-dots">${p.photos.map((_, k) => `<i${k ? '' : ' class="on"'}></i>`).join('')}</div>` : ''}
-        <div class="pd-price"><b>${rub(p.price, p.currency)}</b>${p.oldPrice ? `<s>${rub(p.oldPrice, p.currency)}</s>` : ''}</div>
+        <div class="pd-media"><div class="pd-img pd-gal">${p.photos.map((ph, k) => `<img src="${pImg(p, k)}" alt="${safe(p.title)}"${k ? ' loading="lazy"' : ''}>`).join('')}</div>
+        ${p.photos.length > 1 ? `<div class="pd-dots">${p.photos.map((_, k) => `<i${k ? '' : ' class="on"'}></i>`).join('')}</div>` : ''}</div>
+        <div class="pd-price"><b>${rub(p.price, p.currency)}</b>${p.oldPrice ? `<s>${rub(p.oldPrice, p.currency)}</s><span class="pd-off">−${Math.round((1 - p.price / p.oldPrice) * 100)}%</span>` : ''}</div>
         <h3 class="pd-title">${safe(p.title)}</h3>
-        <div class="pd-meta"><span>${checkup ? 'Чекап' : 'Товар'}</span><span class="pd-stock${p.inStock ? '' : ' off'}">${p.inStock ? 'В наличии' : 'Нет в наличии'}</span><span>${icon('shield')} Проверено модератором</span></div>
-        <div class="pd-seller" ${sellerAttrs(sel)}><span class="ava">${avaHTML(sel)}</span><div><small>${checkup ? 'Проводит' : 'Продавец'}</small><b>${sel.full}</b></div>${icon('chev')}</div>
-        <button class="appt-btn glass pd-chat" data-pd-chat="${p.seller.uid}">${icon('chat')} Написать продавцу</button>
-        <div class="pd-ship">${ships}</div>
+        <div class="pd-meta"><span class="pd-stock${p.inStock ? '' : ' off'}">${p.inStock ? icon('check1') : ''}<span>${!p.inStock ? 'Нет в наличии' : checkup ? 'Можно записаться' : 'В наличии'}</span></span><span>${icon('shield')}<span>Проверено HealKap</span></span></div>
+        <div class="set-group glass pd-group">
+          <div class="pd-row" role="button" ${sellerAttrs(sel)}><span class="ava">${avaHTML(sel)}</span><span class="pd-t"><small>${checkup ? 'Проводит' : 'Продавец'}</small><b>${sel.full}</b>${sel.reviews ? `<small>${rateLine(sel)}</small>` : ''}</span>${icon('chev')}</div>
+          <button class="pd-row" type="button" data-pd-chat="${p.seller.uid}"><span class="set-ico">${icon('chat')}</span><span class="pd-t"><b>Написать продавцу</b></span>${icon('chev')}</button>
+        </div>
+        <div class="set-group glass pd-group">${ships}</div>
         ${p.descr ? `<h4>Описание</h4><p class="pd-desc" data-no-i18n>${safe(p.descr)}</p>` : ''}
         ${p.specs && p.specs.length ? `<h4>Характеристики</h4><dl class="pd-specs">${p.specs.map(([k, v]) => `<div><dt>${safe(k)}</dt><dd>${safe(v)}</dd></div>`).join('')}</dl>` : ''}
-        <p class="pd-pay">Оплата при получении. Вопросы по товару, доставке и времени пишите в чат с продавцом.</p>
         <button class="pd-report" data-pd-report="${p.id}">Пожаловаться на товар</button>
       </div>
       <div class="pd-bar" id="pdBar">${pdBar(i)}</div>`, 'product');
@@ -507,8 +508,8 @@
     const rp = e.target.closest('[data-pd-report]');
     if (rp) {
       if (!signed()) { toast('Войдите в аккаунт, чтобы пожаловаться'); return; }
-      if (rp.dataset.armed !== '1') { rp.dataset.armed = '1'; rp.textContent = 'Отправить жалобу модератору?'; return; }
-      try { await mApi('POST', '/app/complaints', { targetType: 'product', targetId: rp.dataset.pdReport, text: 'Жалоба на товар из маркетплейса' }); rp.textContent = 'Жалоба отправлена модератору'; rp.disabled = true; }
+      if (rp.dataset.armed !== '1') { rp.dataset.armed = '1'; rp.textContent = 'Отправить жалобу в HealKap?'; return; }
+      try { await mApi('POST', '/app/complaints', { targetType: 'product', targetId: rp.dataset.pdReport, text: 'Жалоба на товар из маркетплейса' }); rp.textContent = 'Жалоба отправлена в HealKap'; rp.disabled = true; }
       catch (_) { toast('Не удалось отправить жалобу'); }
     }
   });
@@ -521,7 +522,7 @@
     return '<div class="fav-list">' + list.map(p => `
       <div class="fav-row" data-fav-open="${p.id}">
         <img src="${pImg(p)}" alt="">
-        <div><b>${rub(p.price, p.currency)}</b>${p.oldPrice ? `<s>${rub(p.oldPrice, p.currency)}</s>` : ''}<p>${safe(p.title)}</p></div>
+        <div><b>${rub(p.price, p.currency)}</b>${p.oldPrice ? `<s>${rub(p.oldPrice, p.currency)}</s>` : ''}<p>${safe(p.title)}</p>${p.inStock ? '' : '<small>Нет в наличии</small>'}</div>
         <button class="p-fav on" data-fav-rm="${p.id}" aria-label="Убрать">${icon('heart')}</button>
       </div>`).join('') + '</div>';
   }
@@ -819,10 +820,10 @@
     const b = e.target.closest('[data-doc-report]'); if (!b || !uid) return;
     const say = t => { b.querySelector('b').textContent = t; };
     if (!window.HK_UID) { toast('Войдите в аккаунт, чтобы пожаловаться'); return; }
-    if (b.dataset.armed !== '1') { b.dataset.armed = '1'; say('Отправить жалобу модератору?'); return; }
+    if (b.dataset.armed !== '1') { b.dataset.armed = '1'; say('Отправить жалобу в HealKap?'); return; }
     b.disabled = true;
     const r = await hkJson('POST', '/app/complaints', { targetType: 'profile', targetId: uid, text: `Жалоба на врача: ${name}` }).catch(() => null);
-    if (r && r.ok) say('Жалоба отправлена модератору'); else { b.disabled = false; toast('Не удалось отправить жалобу'); }
+    if (r && r.ok) say('Жалоба отправлена в HealKap'); else { b.disabled = false; toast('Не удалось отправить жалобу'); }
   });
 })();
 

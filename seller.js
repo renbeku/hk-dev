@@ -1,6 +1,6 @@
 /* Маркетплейс для врача и медцентра: «Мои товары» (добавить, изменить, снять с продажи, удалить) и «Заказы покупателей».
    Правила те же, что на сервере: публикация — на тарифах Light, Pro и Premium в пределах лимита, каждый новый товар и каждое
-   изменение проверяет модератор; пока изменения на проверке, покупатели видят прежнюю версию товара. */
+   изменение проверяет HealKap; пока изменения на проверке, покупатели видят прежнюю версию товара. */
 (() => {
   const $ = id => document.getElementById(id);
   if (!$('mpBody')) return;
@@ -39,12 +39,12 @@
   const retry = window.hkRetry(loadMy);
   const ST = p => {
     if (!MY.can) return ['Не виден покупателям', 'off', 'Публикация недоступна на вашем тарифе. Товар сохранён и вернётся в витрину, когда она снова станет доступна.'];
-    if (p.status === 'pending') return ['На проверке', 'wait', 'Модератор проверит товар. О решении придёт уведомление.'];
+    if (p.status === 'pending') return ['На проверке', 'wait', 'HealKap проверит товар. О решении придёт уведомление.'];
     if (p.status === 'rejected') return ['Не прошёл проверку', 'off', p.note ? 'Причина: ' + p.note + '. Исправьте товар, и он снова уйдёт на проверку.' : ''];
-    if (p.status === 'blocked') return ['Снят модератором', 'off', p.note ? 'Причина: ' + p.note + '. Исправьте товар, и он снова уйдёт на проверку.' : ''];
+    if (p.status === 'blocked') return ['Снят HealKap', 'off', p.note ? 'Причина: ' + p.note + '. Исправьте товар, и он снова уйдёт на проверку.' : ''];
     if (p.hidden) return ['Снят с продажи', 'off', 'Покупатели его не видят. Верните в продажу, когда будете готовы.'];
     if (p.overLimit) return ['Сверх лимита тарифа', 'off', `Лимит витрины на вашем тарифе: ${MY.limit}. Этот товар не виден.`];
-    if (p.draft) return ['В продаже · изменения на проверке', 'wait', 'Покупатели видят прежнюю версию, пока модератор не одобрит изменения.'];
+    if (p.draft) return ['В продаже · изменения на проверке', 'wait', 'Покупатели видят прежнюю версию, пока HealKap не одобрит изменения.'];
     if (p.note) return ['В продаже', 'done', 'Изменения отклонены: ' + p.note];
     return ['В продаже', 'done', ''];
   };
@@ -109,7 +109,7 @@
   function formHTML() {
     const ch = F.kind === 'checkup';
     return `<form class="mf" id="mfForm" autocomplete="off" novalidate>
-      ${F.published ? '<p class="mf-note">Изменения увидят покупатели после проверки модератором. До этого в витрине остаётся текущая версия.</p>' : '<p class="mf-note">После отправки товар проверит модератор. О решении придёт уведомление.</p>'}
+      ${F.published ? '<p class="mf-note">Изменения увидят покупатели после проверки HealKap. До этого в витрине остаётся текущая версия.</p>' : '<p class="mf-note">После отправки товар проверит HealKap. О решении придёт уведомление.</p>'}
       <div class="ct-seg mf-kind"><button type="button" class="${ch ? '' : 'on'}" data-mf-kind="product">Товар</button><button type="button" class="${ch ? 'on' : ''}" data-mf-kind="checkup">Чекап</button></div>
       <h4 class="st-h">Фото <small>до 6, первое станет обложкой</small></h4>
       <div class="mf-photos" id="mfPhotos">${photosHTML()}</div>
@@ -207,7 +207,7 @@
     try {
       const r = F.id ? await api('PUT', `/app/market/products/${F.id}`, body) : await api('POST', '/app/market/products', body);
       hap('success'); $('shClose').click();
-      say(r.draft ? 'Изменения отправлены на проверку' : 'Товар отправлен на проверку модератору');
+      say(r.draft ? 'Изменения отправлены на проверку' : 'Товар отправлен на проверку в HealKap');
       loadMy();
     } catch (x) { $('mfSave').disabled = false; err(errText(x)); }
   });
