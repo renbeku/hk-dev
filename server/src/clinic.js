@@ -103,6 +103,7 @@ const ROUTES = new Map(Object.entries({
   'POST /app/clinic/absences': ['schedule.edit'], 'DELETE /app/clinic/absences/:id': ['schedule.edit'],
   'GET /app/clinic/rev': [null], 'GET /app/clinic/appts': ['appts.view'], 'GET /app/clinic/appts/lost': ['appts.view'], 'GET /app/clinic/appts/:id': ['appts.view'], 'POST /app/clinic/appts': ['appts.manage'], 'PATCH /app/clinic/appts/:id': ['appts.manage'], 'POST /app/clinic/appts/:id/status': ['appts.manage'],
   'GET /app/clinic/patients': ['appts.view'], 'POST /app/clinic/patients': ['patients'], 'GET /app/clinic/patients/:id': ['patients'], 'PATCH /app/clinic/patients/:id': ['patients'],
+  'GET /app/clinic/asks': ['appts.view'], 'POST /app/clinic/asks/:id/close': ['appts.manage'],
   'GET /app/clinic/waits': ['appts.view'], 'POST /app/clinic/waits': ['appts.manage'], 'POST /app/clinic/waits/:id/remove': ['appts.manage'],
   'GET /app/clinic/services': [null], 'POST /app/clinic/services': ['profile.edit'], 'PUT /app/clinic/services/:id': ['profile.edit'], 'POST /app/clinic/services/:id/archive': ['profile.edit'], 'GET /app/clinic/services/:id/history': ['profile.edit'],
   'POST /app/clinic/services/import': ['profile.edit'], 'POST /app/clinic/services/prices': ['profile.edit'], 'POST /app/clinic/services/plans/:id/cancel': ['profile.edit'], 'POST /app/clinic/services/publish': ['profile.edit'], 'POST /app/clinic/services/from-page': ['profile.edit'],

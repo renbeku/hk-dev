@@ -2657,3 +2657,22 @@ html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .boot-help b{font-size:17px;line-height:23px;font-weight:600}
 html.hk-boot:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(.au,.au-step){transition:none}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #feedEmpty [data-feed-again]{margin-top:14px}
+
+/* График врача: место приёма, статус записи, просьба перенести, прошедшие приёмы */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(.sch-places,.sch-ask-days){display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(.sch-places,.sch-ask-days)::-webkit-scrollbar{display:none}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sch-places{margin:16px -20px 0;padding:0 20px 2px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(.sch-places,.sch-ask-days) .chip{flex:none;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sch-where{margin-top:12px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sch-where p{display:flex;gap:10px;margin:4px 0 0;font-size:13px;line-height:18px;font-weight:510;color:var(--sub)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sch-where b{flex:none;color:#fff;font-weight:600;font-variant-numeric:tabular-nums}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sch-where span{min-width:0;overflow-wrap:anywhere}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sch-appt-main span small{overflow-wrap:anywhere}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sch-appt-main .sch-ok{color:var(--hk-green)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sch-appt-main .sch-wait{color:var(--hk-accent)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sch-appt-main .sch-miss{color:var(--hk-danger)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sch-appt-main:not(button)>b{flex:none}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sch-appt-acts{display:flex;flex-wrap:wrap;gap:8px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sch-appt-acts>:not(.sch-btn){flex:1 1 100%;min-width:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sch-appt-acts .sch-hint{margin:4px 2px 0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sch-more{display:block;width:100%;margin-top:14px}

@@ -78,6 +78,7 @@ main{overflow-y:auto;min-width:0}
 .slim{grid-template-columns:68px minmax(0,1fr)}.slim .brand{padding:0 3px}.slim .brand>div,.slim nav button span,.slim .foot button span{display:none}
 .slim nav button,.slim .foot button{justify-content:center;padding:0;position:relative}.slim nav .cnt{position:absolute;top:1px;right:1px;min-width:18px;padding:0 4px;font-size:11px;line-height:18px}.slim [data-slim] svg{transform:scaleX(-1)}
 
+nav button[data-go=board] span{white-space:normal;line-height:1.15}
 /* Верхняя панель */
 .top{display:flex;align-items:center;gap:14px;padding:11px 28px;border-bottom:1px solid var(--line);min-width:0}
 .top>h2{margin:0;font-size:20px;line-height:1.15;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;text-overflow:ellipsis;flex:0 1 200px;min-width:90px}

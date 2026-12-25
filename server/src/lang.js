@@ -49,6 +49,10 @@ const TITLE = [
   ['Запись подтверждена', 'Appointment confirmed', 'Գրանցումը հաստատված է'],
   ['Освободилось время для записи', 'A time slot is available', 'Գրանցման համար ժամ է ազատվել'],
   ['Есть время для пациента из листа ожидания', 'A slot is available for a patient on the waiting list', 'Սպասման ցուցակի պացիենտի համար ազատ ժամ կա'],
+  ['Врач просит перенести запись', 'The doctor asks to reschedule an appointment', 'Բժիշկը խնդրում է տեղափոխել գրանցումը'],
+  ['Врач закрыл время для записи', 'The doctor closed a time slot', 'Բժիշկը փակել է գրանցման ժամը'],
+  ['Врач закрыл день для записи', 'The doctor closed a day for booking', 'Բժիշկը փակել է գրանցման օրը'],
+  ['Медцентр оставил прежнее время записи', 'The medical center kept the original time', 'Բժշկական կենտրոնը թողել է նախկին ժամը'],
   // Аккаунт и профиль
   ['Регистрация одобрена', 'Registration approved', 'Հաշվի գրանցումը հաստատված է'],
   ['Регистрация отклонена', 'Registration declined', 'Հաշվի գրանցումը մերժված է'],

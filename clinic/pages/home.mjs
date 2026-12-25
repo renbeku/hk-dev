@@ -1,5 +1,6 @@
 import { $, clock, dayLong, draw, empty, get, html, loading, localDay, place, plural, setTz, when } from '../core.mjs';
 import { LANG, serviceText, tr } from '../i18n.mjs';
+import { askCount, loadAsks } from '../asks.mjs';
 import { day } from '../member.mjs';
 import { skipTeam, teamCard, teamSkipped, teamSteps } from '../team.mjs';
 
@@ -9,7 +10,7 @@ export default async function (el, { me, can, go, alive, openNotice }) {
   const branches = me.branches || [], one = place();
   const [cal, chats, sales, links, notes] = await Promise.all([can('general') ? get(`/app/schedule/calendar?from=${s.today}&days=7`) : null, can('chats') ? get('/app/chats') : [], can('orders') ? get('/app/sales') : { orders: [] }, get('/app/workplaces'), can('notices') ? get('/app/notifications?lang=' + LANG) : null]);
   // Записи к врачам есть только у сотрудников: у общего входа этого раздела нет.
-  const seen = me.member && can('appts.view') ? (await get(`/app/clinic/appts?from=${s.today}&days=1`)).appts.filter((a) => localDay(a.at) === s.today && a.status !== 'cancelled' && (!one || a.branchId === one)) : null, docs = seen && seen.length;
+  const seen = me.member && can('appts.view') ? (await get(`/app/clinic/appts?from=${s.today}&days=1`)).appts.filter((a) => localDay(a.at) === s.today && a.status !== 'cancelled' && (!one || a.branchId === one)) : null, docs = seen && seen.length, asked = seen ? (await loadAsks()).length : 0;
   // Владельцу, пока команда не собрана: с чего начать. Отложить можно, те же шаги остаются в «Сотрудниках».
   const team = me.member?.role === 'owner' && !teamSkipped() ? teamSteps(...await Promise.all([get('/app/clinic/members'), get('/app/clinic/departments').then((d) => d.departments), branches])) : [];
   if (team.length && team.every((x) => x[2])) { skipTeam(); team.length = 0; }
@@ -25,6 +26,7 @@ export default async function (el, { me, can, go, alive, openNotice }) {
   const tile = (n, t, sub, to) => html`<button class="card tile" data-go="${to}"><b>${n}</b><span>${t}</span><small>${sub}</small></button>`;
   draw(el, html`<header class="head"><div><h1>${me.name}</h1><p class="muted cap">${dayLong(s.today)}</p>${me.member?.acting && html`<p class="muted small">${tr`Вы замещаете: ${me.member.acting.name}, до ${day(me.member.acting.until)} включительно`}</p>`}</div></header>${team.length > 0 && teamCard(team, true)}
     <div class="tiles-box"><div class="tiles">${docs !== null && tile(docs, tr('Записей к врачам сегодня'), tr('Расписание врачей'), 'board')}${cal && tile(list.length, tr('Общий график сегодня'), plural(free, tr('свободное окно'), tr('свободных окна'), tr('свободных окон')), 'calendar')}${cal && tile(week, tr('Общий график за 7 дней'), tr('считая сегодня'), 'calendar')}${can('chats') && tile(unread, tr('Новых сообщений'), plural(chats.length, tr('переписка'), tr('переписки'), tr('переписок')), 'chats')}${can('orders') && tile(fresh, tr('Новых заказов'), tr('ждут подтверждения'), 'orders')}</div></div>
+    ${asked > 0 && html`<button class="card banner" data-go="board">${askCount(asked)}</button>`}
     ${asks > 0 && can('doctors.manage') && html`<button class="card banner" data-go="doctors">${plural(asks, tr('врач указал'), tr('врача указали'), tr('врачей указали'))} ваш медцентр местом работы. Подтвердите или отклоните</button>`}
     ${seen && branches.length > 1 && !one && html`<section class="card"><h2>Филиалы сегодня</h2><ul class="rows">${branches.map((b) => { const n = seen.filter((a) => a.branchId === b.id); return html`<li><button data-open data-branch="${b.id}"><div><b>${b.name}</b><small>${tr`Врачей с записями: ${new Set(n.map((a) => a.doctorId)).size}`}</small></div><span class="tag">${plural(n.length, tr('запись'), tr('записи'), tr('записей'))}</span></button></li>`; })}</ul></section>`}
     <div class="cols">${(cal || seen) && html`<section class="card"><h2>Сегодня на приёме</h2>${visits.length ? html`<ul class="rows">${visits.map((x) => html`<li class="${x === next ? 'now' : ''}"><b class="time">${x.t}</b><div><b>${x.patient}</b><small>${serviceText(x.service) || tr('Приём')}, ${x.minutes} мин</small>${x.doctor && html`<small>${x.doctor}</small>`}</div></li>`)}</ul>` : empty(cal && today.off && !seen ? tr('Сегодня выходной') : tr('На сегодня записей нет'))}</section>`}

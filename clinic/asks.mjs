@@ -1,0 +1,24 @@
+// Просьбы врачей к администратору филиала: перенести запись; врач закрыл окно или день в приложении.
+import { api, confirmDialog, dayShort, get, html, inPlace, plural, post, toast } from './core.mjs';
+import { hm, local } from './day.mjs';
+import { tr } from './i18n.mjs';
+
+export const loadAsks = () => get(inPlace('/app/clinic/asks'));
+const at = (iso, tz) => { const l = local(iso, tz); return `${dayShort(l.day)}, ${hm(l.min)}`; };
+const what = (k) => (k.kind === 'move' ? tr`${k.appt.patient}: ${at(k.appt.at, k.tz)}. Просит перенести на ${at(k.at, k.tz)}` : k.kind === 'window' ? tr`Закрыто время: ${at(k.at, k.tz)}` : tr`Закрыт день: ${dayShort(k.day)}`);
+/** Карточка с просьбами. Кнопки только у того, кто ведёт записи. */
+export const asksCard = (list, branches, edit) => list.length > 0 && html`<section class="card asks"><h2>Просьбы врачей</h2><p class="muted small">Закрытое время пациенты в приложении не видят. Записи на него сами не отменяются</p><ul class="rows waits">${list.map((k) => html`<li><div><b>${k.doctor}</b><small>${what(k)}</small>${branches.length > 1 && html`<small>${branches.find((b) => b.id === k.branchId)?.name}</small>`}${k.left > 0 && html`<span class="tag red">${tr`Осталось записей: ${k.left}`}</span>`}</div>
+  ${edit && html`<div class="acts">${k.kind === 'move' ? html`<button class="btn small primary" data-ask="${k.id}" data-do="move">Перенести</button><button class="btn small" data-ask="${k.id}" data-do="keep">Оставить как есть</button>` : html`<button class="btn small" data-ask="${k.id}" data-do="day">Открыть день</button><button class="btn small" data-ask="${k.id}" data-do="seen">Понятно</button>`}</div>`}</li>`)}</ul></section>`;
+/** Нажатие в карточке. show(day, branchId) открывает день в расписании, done перечитывает раздел. */
+export async function onAsk(list, d, { show, done }) {
+  const k = list.find((x) => x.id === d.ask); if (!k) return;
+  const close = async (text) => { await post(`/app/clinic/asks/${k.id}/close`); toast(text); await done(); };
+  if (d.do === 'day') return show(k.day, k.branchId);
+  if (d.do === 'seen') return close(tr('Убрано из списка'));
+  if (d.do === 'keep') return confirmDialog(tr('Оставить прежнее время?'), tr`${k.doctor} получит уведомление, что запись не перенесена.`, tr('Оставить'), () => close(tr('Время записи прежнее')), { danger: false });
+  confirmDialog(tr('Перенести запись?'), `${k.appt.patient}, ${k.doctor}: ${at(k.appt.at, k.tz)} → ${at(k.at, k.tz)}. ${tr('Пациент с аккаунтом HealKap получит уведомление.')}`, tr('Перенести'), async () => {
+    await api('PATCH', '/app/clinic/appts/' + k.appt.id, { v: k.appt.v, at: k.at, ...(k.branchId === k.appt.branchId ? {} : { branchId: k.branchId }), reason: tr('Просьба врача') });
+    toast(tr('Запись перенесена')); await done();
+  }, { danger: false });
+}
+export const askCount = (n) => plural(n, tr('просьба врача'), tr('просьбы врачей'), tr('просьб врачей'));
