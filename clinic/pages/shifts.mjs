@@ -26,7 +26,7 @@ export default async function (el, { me, can, go, alive }) {
 
   async function load() {
     // Сутки запаса с обеих сторон: в филиале другого пояса смена может попасть на соседний день.
-    const my = ++turn, d = await get(`/app/clinic/shifts?from=${addDays(first(), -1)}&days=${span() + 2}`);
+    const my = ++turn, d = await get(`/app/clinic/shifts?from=${addDays(first(), -1)}&days=${span() + 2}`); d.doctors = d.doctors.filter((x) => x.off !== 'left');
     if (!alive() || my !== turn) return;
     data = d;
     for (const s of data.shifts) {

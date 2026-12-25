@@ -188,14 +188,16 @@ const stars = (n, label) => `<span class="stars"><span class="lbl">${label}</spa
 const esc = t => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 const clip = (t, n) => t.length <= n ? t : `<span data-full="${esc(t)}">${t.slice(0, n).trim()} <span class="more-link">... ещё</span></span>`;
 
-/* stories */
+/* Бегущие капсулы: фото, имя и под ним специальность; у медцентра город. Вид в docs/BUTTONS.md */
 function renderStories() {
-  $id('stories').innerHTML = DOCS.filter(d => planW(d) > 0).sort((x, y) => planW(y) - planW(x) || x.id - y.id).map(d => `
+  // Два ряда: сверху медцентры, под ними врачи. Внутри ряда порядок по тарифу. Пустой ряд скрыт (.stories:empty).
+  const row = org => DOCS.filter(d => !!d.org === org && planW(d) > 0).sort((x, y) => planW(y) - planW(x) || x.id - y.id).map(d => `
   <button class="story glass" data-action="profile" data-doc="${d.id}">
     <span class="s-ava">${avaHTML(d)}</span>
-    <span><b>${d.org ? d.full : d.short}</b><small>${d.org ? `${d.spec}${d.city ? `<br>г. ${d.city}` : ''}` : `${d.spec}${d.exp ? `<br>стаж ${d.exp} ${yrs(d.exp)}` : ''}`}<br>${rate(d)}</small></span>
+    <span class="s-txt"><b>${org ? d.full : d.short}</b><small>${org ? d.city || d.spec : d.spec}</small></span>
   </button>`).join('');
-  const ch = $id('chips'); if (ch) ch.innerHTML = $id('stories').innerHTML;
+  $id('stories').innerHTML = $id('chips').innerHTML = row(true);
+  $id('storiesDoc').innerHTML = $id('chipsDoc').innerHTML = row(false);
 }
 renderStories();
 
@@ -265,7 +267,6 @@ const specs = ['Все', 'Клиники', ...new Set(DOCS.filter(d => !d.org).f
 const rebuildSpecs = () => { specs.length = 0; specs.push('Все', 'Клиники', ...[...new Set(DOCS.filter(d => !d.org).flatMap(specsOf))].sort((a, b) => a.localeCompare(b, 'ru'))); if (!specs.includes(activeSpec)) activeSpec = 'Все'; };
 let activeSpec = 'Все';
 const chipsEl = $id('specChips');
-$id('chips').innerHTML = $id('stories').innerHTML;
 const input = $id('searchInput');
 function renderChips() {
   chipsEl.innerHTML = specs.map((s, i) => `<button class="chip glass${s === activeSpec ? ' on' : ''}" data-spec="${i}">${s}</button>`).join('');   // по номеру: названия уже экранированы
@@ -687,7 +688,7 @@ function renderPromo() {
   $id('marketStories').innerHTML = list.map(p => `
   <button class="story glass promo" data-promo="${p.id}">
     <span class="s-ava"><img src="${pImg(p)}" alt=""></span>
-    <span><b>${pEsc(p.title.length > 26 ? p.title.slice(0, 25).trim() + '…' : p.title)}</b><small>${sellerOf(p).short}<br><em>${rub(p.price, p.currency)}</em>${p.oldPrice ? ` <s>${rub(p.oldPrice, p.currency)}</s>` : ''}</small></span>
+    <span class="s-txt"><b>${pEsc(p.title)}</b><small><em>${rub(p.price, p.currency)}</em>${p.oldPrice ? ` <s>${rub(p.oldPrice, p.currency)}</s>` : ''}</small></span>
   </button>`).join('');
 }
 // Категории маркетплейса приходят с сервера (те же, что в форме товара).
@@ -988,14 +989,14 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
   vv.addEventListener('resize', () => { apply(); if (isField(document.activeElement)) watch(); }); vv.addEventListener('scroll', apply);
 })();
 
-/* авто-прокрутка капсул справа налево (бесконечная лента) */
+/* Бегущие капсулы: ряд едет сам и повторяется без шва. Медцентры и товары плывут влево, врачи вправо. */
 (function(){
-  const ids=['stories','chips','marketStories'];
+  const ids=['stories','storiesDoc','chips','chipsDoc','marketStories'];
   const SPEED=36; // px/сек
   const st=[];
   ids.forEach(id=>{
     const el=document.getElementById(id); if(!el) return;
-    const s={el,pos:0,paused:false,loop:0,busy:false};
+    const s={el,pos:0,dir:id.endsWith('Doc')?-1:1,paused:false,loop:0,busy:false};
     st.push(s);
     function build(){
       s.busy=true;
@@ -1011,9 +1012,13 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
           el.querySelectorAll('[data-clone]').forEach(n=>n.remove()); s.loop=0;
         }
       }
+      orig.forEach(n=>ro.observe(n));
       setTimeout(()=>{s.busy=false},0);
     }
-    new MutationObserver(()=>{ if(!s.busy) build(); }).observe(el,{childList:true});
+    // Ширина у капсул разная: после перевода, загрузки шрифта и поворота экрана длину ряда меряем заново.
+    const ro=new ResizeObserver(()=>build());
+    ro.observe(el);
+    new MutationObserver(()=>{ if(!s.busy){ ro.disconnect(); ro.observe(el); build(); } }).observe(el,{childList:true});
     el.addEventListener('click',e=>{
       const c=e.target.closest('[data-clone]'); if(!c||e.__fwd) return;
       const idx=[...el.children].indexOf(c)%s.n, o=el.children[idx];
@@ -1031,6 +1036,7 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
     // на случай, если рендер был позже
     setTimeout(()=>{if(!el.querySelector('[data-clone]'))build()},800);
   });
+  const calm=matchMedia('(prefers-reduced-motion: reduce)');   // «Уменьшение движения»: лента стоит, листают её пальцем
   let last=performance.now();
   function tick(now){
     const dt=Math.min(.05,(now-last)/1000);last=now;
@@ -1039,23 +1045,21 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
       if(!el.offsetParent||s.busy||!el.closest('.screen.active')) continue;   // лента на скрытом экране стоит
       if(s.paused){ // во время ручной прокрутки держим бесшовность
         if(s.loop&&el.scrollLeft>=s.loop) el.scrollLeft-=s.loop;
+        else if(s.loop&&s.dir<0&&el.scrollLeft<=0) el.scrollLeft=s.loop;
         continue;
       }
-      const max=el.scrollWidth-el.clientWidth;
-      if(max<=4) continue;
-      s.pos+=dt*SPEED;
-      if(s.loop){ if(s.pos>=s.loop) s.pos-=s.loop; }
-      else if(s.pos>=max) s.pos=0;
+      if(!s.loop) continue;   // ряд короче экрана стоит: одинаковых капсул рядом нет
+      s.pos=(s.pos+dt*SPEED*s.dir+s.loop)%s.loop;
       el.scrollLeft=s.pos;
     }
     // Цикл кадров крутится, только пока лента на экране и приложение открыто. Иначе он стоял бы всегда
     // (60 раз в секунду на любом экране), съедая процессор и батарею. Проверяем раз в полсекунды без кадров.
-    if (document.hidden || !st.some(s => s.el.offsetParent && s.el.closest('.screen.active') && s.el.scrollWidth - s.el.clientWidth > 4)) { running = false; idle(); return; }
+    if (document.hidden || calm.matches || !st.some(s => s.el.offsetParent && s.el.closest('.screen.active') && s.loop)) { running = false; idle(); return; }
     requestAnimationFrame(tick);
   }
   let running = false, wait = 0;
   function idle() { clearTimeout(wait); wait = setTimeout(start, 500); }
-  function start() { if (running) return; if (document.hidden) return idle(); running = true; last = performance.now(); requestAnimationFrame(tick); }
+  function start() { if (running) return; if (document.hidden || calm.matches) return idle(); running = true; last = performance.now(); requestAnimationFrame(tick); }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) start(); });
   start();
 })();

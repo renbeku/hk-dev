@@ -36,6 +36,7 @@ const ERR = {
   coin_no_legal: 'Включить нельзя: в документах приложения ещё нет правил о монетах.', coin_limits: 'Лимит в сутки не может быть больше лимита за 30 дней.', coin_off: 'HealKoin выключен.', coin_invite_decided: 'Это приглашение уже проверено.', coin_low_balance: 'У человека меньше монет, чем вы хотите списать.',
   login_failed: 'Не удалось войти по ключу.', invalid_token: 'Ссылка недействительна или устарела.', stepup_failed: 'Проверка личности не пройдена.', bad_background: 'Недопустимое значение фона.', bad_image: 'Подходят только JPG, PNG или WebP до 3 МБ.',
   bad_transition: 'Этот переход статуса недопустим.', account_not_deletable: 'Этот аккаунт нельзя удалить: он отозван.', phone_exists: 'Этот номер уже зарегистрирован.', name_exists: 'Роль с таким названием уже есть.', role_in_use: 'Роль назначена админам: сначала смените им роль.',
+  slot_unavailable: 'Это время уже занято или прошло. Выберите другое.', not_connected: 'К этому врачу нельзя записать: он не подключён к медцентру.', booking_off: 'Запись к этому врачу выключена в его подписке или настройках.', clinic_booking: 'Эту запись переносит сам медцентр в своём расписании.', doctor_has_appts: 'У врача есть будущие записи в этом медцентре. Сначала перенесите или отмените их.',
   code_exists: 'Такой промокод уже есть.', bad_participants: 'Выберите активного врача и активного пациента.', role_not_found: 'Роль не найдена.', not_found: 'Не найдено или уже изменено.',
 };
 const $app = document.getElementById('app');
@@ -752,7 +753,7 @@ async function pgAdminHome(el, d) {
     ['complaints', 'Открытые жалобы', q.complaints, 'moderation', 'complaints'],
     ['verify_review', 'Заявки на проверку', q.verification, 'moderation', 'profiles'],
     ['moderate', 'Отзывы на проверку', q.hiddenReviews, 'moderation', 'reviews'],
-    ['records', 'Ближайшие приёмы в ожидании', q.pendingRecords, 'records'],
+    ['records', 'Ближайшие приёмы в ожидании', q.pendingRecords, 'records', 'waiting'],
     ['', 'Заявки сотрудников', q.staffChanges, 'admins'],
   ].filter(([, , n]) => n !== undefined);
   el.append(h('div', { class: 'card' }, h('div', { class: 'row sp me-row', style: 'flex-wrap:nowrap;gap:12px' },
@@ -837,7 +838,7 @@ async function pgAccounts(el) {
         // У медцентра с кабинетом статус, сотрудники и ключи в одном месте: раздел «Медцентры».
         if (a.clinic_status) btns.push(btn('Кабинет и статус медцентра', '', () => { closeAll(); clinicView(a.id, load); }));
         else btns.push(btn(blocked ? 'Разблокировать' : 'Заблокировать', blocked ? 'primary' : 'danger', async () => {
-          const r = await askReason(blocked ? 'Разблокировать аккаунт' : 'Заблокировать аккаунт', blocked ? a.display_name : 'Сеансы пользователя завершатся, войти он не сможет.', { danger: !blocked, okLabel: blocked ? 'Разблокировать' : 'Заблокировать' });
+          const r = await askReason(blocked ? 'Разблокировать аккаунт' : 'Заблокировать аккаунт', blocked ? a.display_name : a.role === 'patient' ? 'Сеансы пользователя завершатся, войти он не сможет. Его будущие записи останутся, врачи и медцентры получат предупреждение.' : 'Сеансы пользователя завершатся, войти он не сможет. Будущие записи останутся, пациенты и медцентр получат предупреждение. Запись без кабинета медцентра отменится сама за сутки до приёма, если доступ не вернуть.', { danger: !blocked, okLabel: blocked ? 'Разблокировать' : 'Заблокировать' });
           if (r) { closeAll(); act(() => api('POST', `/accounts/${a.id}/${blocked ? 'unblock' : 'block'}`, { reason: r }), blocked ? 'Разблокирован' : 'Заблокирован').then(load); }
         }));
         if (a.twofa) btns.push(btn('Сбросить 2FA', '', async () => {
@@ -847,7 +848,7 @@ async function pgAccounts(el) {
         if (a.role !== 'patient') btns.push(btn('Публичная страница', '', () => { closeAll(); profilePageEditor(a); }));
         if (a.role !== 'patient') btns.push(btn('Тариф' + (a.plan ? ' · ' + (PLAN_BADGE[a.plan] || a.plan) : ''), '', () => { closeAll(); planModal(a).then((ok) => ok && load()); }));
         btns.push(btn('Удалить аккаунт', 'danger', async () => {
-          const r = await askReason('Удалить аккаунт', 'Аккаунт сразу перестанет работать и пропадёт из приложения. Через 30 дней он будет стёрт вместе со всеми данными. До этого срока его можно восстановить.', { danger: true, okLabel: 'Удалить' });
+          const r = await askReason('Удалить аккаунт', 'Аккаунт сразу перестанет работать и пропадёт из приложения. Через 30 дней он будет стёрт вместе со всеми данными. До этого срока его можно восстановить. Будущие записи на приём отменятся сразу, все участники получат уведомление. После восстановления записи не вернутся.', { danger: true, okLabel: 'Удалить' });
           if (r) { closeAll(); act(() => api('POST', `/accounts/${a.id}/delete`, { reason: r }), 'Аккаунт удалён. Стирание через 30 дней').then(load); }
         }));
       } else {
@@ -857,7 +858,7 @@ async function pgAccounts(el) {
         }));
       }
       btns.push(btn('Удалить безвозвратно', 'danger', async () => {
-        const r = await askReason('Удалить безвозвратно', 'Аккаунт и все его данные (профиль, фото, отзывы, записи, сообщения) будут стёрты сразу. Восстановить будет невозможно. В журнале останется только запись об удалении.', { danger: true, okLabel: 'Далее' });
+        const r = await askReason('Удалить безвозвратно', 'Аккаунт и все его данные (профиль, фото, отзывы, записи, сообщения) будут стёрты сразу. Восстановить будет невозможно. Будущие записи на приём отменятся, участники получат уведомление. В журнале останется только запись об удалении.', { danger: true, okLabel: 'Далее' });
         if (!r) return;
         const sure = await confirmModal('Стереть без возврата?', `«${a.display_name || 'Аккаунт'}» будет удалён навсегда. Это действие нельзя отменить.`, 'Стереть навсегда', true);
         if (sure) { closeAll(); act(() => api('POST', `/accounts/${a.id}/purge`, { reason: r, confirm: true }), 'Аккаунт стёрт безвозвратно').then(load); }
@@ -1435,9 +1436,29 @@ async function pgStaffChat(el) {
 
 const REC_ST = { new: ['Новая', 'gold'], pending: ['Ожидает подтверждения', 'gold'], confirmed: ['Подтверждена', 'green'], arrived: ['Пациент прибыл', 'green'], started: ['Приём начат', 'green'], done: ['Приём завершён', ''], cancelled: ['Отменена', 'red'], no_show: ['Пациент не явился', ''] };
 const REC_OPEN = ['new', 'pending', 'confirmed', 'arrived', 'started'];
+/** Выбор времени из свободных окон врача: тех же, что видит пациент в приложении. src(): адрес запроса без from или null. */
+function slotPicker(src) {
+  const place = h('select', { style: 'display:none' }), day = h('select', {}), time = h('select', {}), hint = h('p', { class: 'muted', style: 'margin:6px 0 0' });
+  let days = [], turn = 0;
+  const dayName = (d) => new Date(d + 'T12:00:00').toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'short' });
+  const times = () => time.replaceChildren(...(days.find((d) => d.day === day.value)?.slots || []).map((s) => h('option', { value: s.at }, s.place ? `${s.t} · ${s.place}` : s.t)));
+  const load = async (keep = false) => {
+    const my = ++turn, u = src(); days = []; day.replaceChildren(); time.replaceChildren(); hint.textContent = '';
+    if (!keep) { place.replaceChildren(); place.style.display = 'none'; }
+    if (!u) return;
+    try {
+      const r = await api('GET', u + (keep && place.value ? '&clinic=' + place.value : '')); if (my !== turn) return;
+      if (!keep && r.places.length > 1) { place.replaceChildren(...r.places.map((p) => h('option', { value: p.id }, p.name))); place.value = r.place; place.style.display = ''; }
+      days = r.days; day.replaceChildren(...days.map((d) => h('option', { value: d.day }, dayName(d.day)))); times();
+      if (!days.length) hint.textContent = 'Свободного времени на ближайший месяц нет.';
+    } catch (e) { if (my === turn) hint.textContent = e.message; }
+  };
+  place.addEventListener('change', () => load(true)); day.addEventListener('change', times);
+  return { load, get at() { return time.value; }, get clinic() { return place.style.display ? null : place.value; }, node: h('div', {}, place, h('div', { class: 'row two' }, day, time), hint, h('p', { class: 'muted', style: 'margin:6px 0 0' }, 'Время врача. Показаны только свободные окна.')) };
+}
 async function pgRecords(el) {
-  const f = { chip: '', q: '' }, out = h('div');
-  const CH = [['', 'Все'], ['online', 'Онлайн'], ['offline', 'Очно'], ['cancelled', 'Отменённые'], ['done', 'Завершённые']];
+  const f = { chip: state.sub === 'waiting' ? 'waiting' : '', q: '' }, out = h('div');
+  const CH = [['', 'Все'], ['waiting', 'Ждут подтверждения'], ['online', 'Онлайн'], ['offline', 'Очно'], ['cancelled', 'Отменённые'], ['done', 'Завершённые']];
   const load = async () => {
     const qs = new URLSearchParams(); if (f.q) qs.set('q', f.q); if (['online', 'offline'].includes(f.chip)) qs.set('kind', f.chip); else if (f.chip) qs.set('status', f.chip);
     const rows = await api('GET', '/records?' + qs);
@@ -1445,17 +1466,18 @@ async function pgRecords(el) {
       h('div', { class: 'row sp' }, h('span', { class: 'rc-text' }, h('b', {}, r.doctor_name), h('small', {}, r.specialty || 'Врач')), pill(fmt(r.starts_at))),
       h('div', { class: 'row sp', style: 'margin-top:8px' }, h('span', { class: 'rc-text' }, h('b', {}, r.patient_name), h('small', {}, `Пациент · ${r.kind === 'online' ? 'онлайн' : 'очно'}${Number(r.price_minor) ? ' · ' + money(r.price_minor) : ''}`), r.clinic_name ? h('small', {}, 'Медцентр: ' + r.clinic_name) : null), pill(REC_ST[r.status][0], REC_ST[r.status][1])),
       REC_OPEN.includes(r.status) ? h('div', { class: 'row ' + (r.clinic_name ? '' : 'two') },
-        r.clinic_name ? null : h('button', { class: 'btn', onclick: async () => { const t = h('input', { type: 'datetime-local' }); const v = await formModal('Перенести запись', [field('Новое время', t)], 'Далее', () => { if (!t.value) throw new Error('Укажите время'); return new Date(t.value).toISOString(); }); if (!v) return; const reason = await askReason('Перенос записи', ''); if (reason) act(() => api('POST', `/records/${r.id}/reschedule`, { startsAt: v, reason }), 'Запись перенесена').then(load); } }, 'Изменить'),
+        r.clinic_name ? null : h('button', { class: 'btn', onclick: async () => { const t = slotPicker(() => `/records/slots?record=${r.id}`); t.load(); const v = await formModal('Перенести запись', [field('Новое время', t.node)], 'Далее', () => { if (!t.at) throw new Error('Укажите время'); return t.at; }); if (!v) return; const reason = await askReason('Перенос записи', 'Врач и пациент получат уведомление.'); if (reason) act(() => api('POST', `/records/${r.id}/reschedule`, { startsAt: v, reason }), 'Запись перенесена').then(load); } }, 'Изменить'),
         h('button', { class: 'btn fill', onclick: async () => { const reason = await askReason('Отмена записи', 'Запись будет отменена. Пациенту и врачу уйдёт уведомление.', { danger: true, okLabel: 'Отменить запись' }); if (reason) act(() => api('POST', `/records/${r.id}/cancel`, { reason }), 'Запись отменена').then(load); } }, 'Отменить')) : null))) : h('p', { class: 'muted' }, 'Записей нет'));
   };
   el.append(note('Здесь только факт приёма: кто, когда, тип и статус. Чаты, файлы и медданные панели недоступны.'));
   el.append(searchBox('ФИО, ID или почта', (v) => { f.q = v; load(); }));
   const bar = chips(CH, f.chip, (k) => { f.chip = k; bar.querySelectorAll('.chip').forEach((c, i) => c.classList.toggle('on', CH[i][0] === k)); load(); }); el.append(bar, out);
   el.append(h('button', { class: 'btn block', onclick: async () => {
-    const pick = (role, label) => { const q = h('input', { type: 'search', placeholder: label + ': поиск' }), sel = h('select', {}); const fill = async () => { const r = await api('GET', `/records/participants?role=${role}&q=${encodeURIComponent(q.value)}`); sel.replaceChildren(...r.map((x) => h('option', { value: x.id }, x.display_name))); }; q.addEventListener('input', fill); fill(); return { q, sel }; };
-    const d = pick('doctor', 'Врач'), p = pick('patient', 'Пациент'), when = h('input', { type: 'datetime-local' }), kind = h('select', {}, [['online', 'Онлайн'], ['offline', 'Очно']].map(([v, t]) => h('option', { value: v }, t))), svc = h('input', { type: 'text', maxlength: 120, placeholder: 'Услуга' }), price = h('input', { type: 'number', min: 0, step: '0.01', placeholder: 'Цена' });
-    const v = await formModal('Создать запись', [field('Врач', h('div', {}, d.q, d.sel)), field('Пациент', h('div', {}, p.q, p.sel)), field('Время', when), field('Тип', kind), field('Услуга', svc), field('Цена', price)], 'Далее', () => { if (!d.sel.value || !p.sel.value || !when.value) throw new Error('Заполните врача, пациента и время'); return { doctorId: d.sel.value, patientId: p.sel.value, startsAt: new Date(when.value).toISOString(), kind: kind.value, service: svc.value.trim(), priceMinor: Math.round(Number(price.value || 0) * 100) }; });
-    if (!v) return; const reason = await askReason('Создание записи', ''); if (reason) act(() => api('POST', '/records', { ...v, reason }), 'Запись создана').then(load);
+    const pick = (role, label) => { const q = h('input', { type: 'search', placeholder: 'Поиск' }), sel = h('select', {}); const fill = async () => { const r = await api('GET', `/records/participants?role=${role}&q=${encodeURIComponent(q.value)}`); sel.replaceChildren(...r.map((x) => h('option', { value: x.id }, x.display_name))); sel.dispatchEvent(new Event('change')); }; q.addEventListener('input', fill); fill(); return { q, sel }; };
+    const d = pick('doctor', 'Врач'), p = pick('patient', 'Пациент'), when = slotPicker(() => (d.sel.value ? `/records/slots?doctor=${d.sel.value}` : null)), kind = h('select', {}, [['online', 'Онлайн'], ['offline', 'Очно']].map(([v, t]) => h('option', { value: v }, t))), svc = h('input', { type: 'text', maxlength: 120, placeholder: 'Услуга' }), price = h('input', { type: 'number', min: 0, step: '0.01', placeholder: 'Цена' });
+    d.sel.addEventListener('change', () => when.load());
+    const v = await formModal('Создать запись', [field('Врач', h('div', {}, d.q, d.sel)), field('Пациент', h('div', {}, p.q, p.sel)), field('Время', when.node), field('Тип', kind), field('Услуга', svc), field('Цена', price)], 'Далее', () => { if (!d.sel.value || !p.sel.value || !when.at) throw new Error('Заполните врача, пациента и время'); return { doctorId: d.sel.value, patientId: p.sel.value, ...(when.clinic ? { clinicId: when.clinic } : {}), startsAt: when.at, kind: kind.value, service: svc.value.trim(), priceMinor: Math.round(Number(price.value || 0) * 100) }; });
+    if (!v) return; const reason = await askReason('Создание записи', 'Врач, пациент и медцентр получат уведомление.'); if (reason) act(() => api('POST', '/records', { ...v, reason }), 'Запись создана').then(load);
   } }, '+ Создать запись'));
   load();
 }

@@ -9,8 +9,10 @@ import { MAIL } from '../mail-texts.js';
 import { requestEmail } from '../request-email.js';
 import { purgeUser, softDeleteUser } from '../purge.js';
 import { notify } from '../notify.js';
-import { apptLog } from '../clinic-book.js';
-import { zoneOf } from '../zone.js';
+import { apptLog, lockAppt, placesOf } from '../clinic-book.js';
+import { createAppt, moveTime, offer, openFor, target, when } from '../booking.js';
+import { lockUserAppts, pauseAppts, resumeAppts } from '../appt-care.js';
+import { localDay, validDay, zoneOf } from '../zone.js';
 import { AUDIT_COLS, AUDIT_FROM, describeAudit } from '../audit-view.js';
 import { careName } from '../names.js';
 import { PANEL_PHOTO } from './app-avatar.js';
@@ -19,7 +21,6 @@ const uuid = { type: 'string', format: 'uuid' };
 const idParams = { type: 'object', properties: { id: uuid } };
 const str = (max, min = 0) => ({ type: 'string', minLength: min, maxLength: max });
 const permsSchema = { type: 'array', maxItems: 20, items: { type: 'string', enum: ADMIN_PERMISSIONS }, uniqueItems: true };
-const when = (d, tz) => new Date(d).toLocaleString('ru-RU', { timeZone: tz, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const like = (s) => `%${String(s || '').replace(/[\\%_]/g, '\\$&')}%`;
 
 /** Расчёт выплаты врачу. Комиссия — % от цены; НДС — % от остатка после комиссии (как в макете: 1500 → 300 → 1200 → 960). */
@@ -72,6 +73,7 @@ export default async function (app) {
     return tx(db, async (q) => {
       // У медцентра с кабинетом один статус на обе страницы панели, и меняют его в «Медцентрах».
       if ((await q.query('SELECT 1 FROM clinics WHERE user_id = $1', [req.params.id])).rowCount) throw new HttpError(409, 'clinic_status_page');
+      await lockUserAppts(q, req.params.id);
       const r = await q.query(`UPDATE users SET status = $2 WHERE id = $1 AND role IN ('patient','doctor','clinic') AND status = $3 RETURNING id`, [req.params.id, to, from]);
       if (!r.rows[0]) throw new HttpError(404, 'not_found');
       if (to === 'suspended') await revokeUserSessions(q, req.params.id, 'app');
@@ -79,7 +81,9 @@ export default async function (app) {
       await notify(q, app, req.params.id, to === 'suspended'
         ? { kind: 'account_blocked', title: 'Аккаунт заблокирован', body: 'Причина: ' + reason }
         : { kind: 'account_unblocked', title: 'Аккаунт разблокирован', body: 'Вы снова можете пользоваться HealKap.' });
-      return { ok: true };
+      // Блокировка бывает временной: записи остаются, а тех, кто записан, предупреждаем.
+      if (to === 'active') { await resumeAppts(q, app, req.params.id); return { ok: true }; }
+      return { ok: true, appts: await pauseAppts(q, app, req.params.id, req) };
     });
   }
   const accSchema = { params: idParams, body: { type: 'object', required: ['reason'], properties: { reason: str(500) } } };
@@ -104,7 +108,7 @@ export default async function (app) {
   app.post('/accounts/:id/delete', { preHandler: owner({ stepup: true }), schema: accSchema }, async (req) => {
     const reason = validateReason(req.body?.reason);
     return tx(db, async (q) => {
-      const purgeAt = await softDeleteUser(q, req, req.params.id, reason);
+      const purgeAt = await softDeleteUser(q, app, req, req.params.id, reason);
       if (!purgeAt) throw new HttpError(404, 'not_found');
       return { ok: true, purgeAt };
     });
@@ -126,7 +130,7 @@ export default async function (app) {
     return tx(db, async (q) => {
       const u = (await q.query(`SELECT role, status, display_name FROM users WHERE id = $1 AND role IN ('patient','doctor','clinic')`, [req.params.id])).rows[0];
       if (!u) throw new HttpError(404, 'not_found');
-      await purgeUser(q, req.params.id);
+      await purgeUser(q, req.params.id, app, req);
       await audit(q, { req, action: 'account.purge', targetType: 'user', targetId: req.params.id, before: { role: u.role, status: u.status }, after: { erased: true }, reason });
       return { ok: true };
     });
@@ -274,9 +278,9 @@ export default async function (app) {
   const recSel = `SELECT a.id, a.starts_at, a.kind, a.status, a.service, a.price_minor,
       d.id doctor_id, d.display_name doctor_name, coalesce(p.specialty,'') specialty, pt.id patient_id, coalesce(pt.display_name, 'Пациент без аккаунта') patient_name, (SELECT display_name FROM users WHERE id = a.clinic_id) clinic_name
     FROM appointments a JOIN users d ON d.id = a.doctor_id LEFT JOIN profiles p ON p.user_id = d.id LEFT JOIN users pt ON pt.id = a.patient_id`;
-  app.get('/records', { preHandler: perm('records'), schema: { querystring: { type: 'object', properties: { kind: { enum: ['online', 'offline'] }, status: { enum: ['new', 'pending', 'confirmed', 'arrived', 'started', 'done', 'cancelled', 'no_show'] }, q: str(80), limit: { type: 'integer', minimum: 1, maximum: 200 } } } } }, async (req) => {
+  app.get('/records', { preHandler: perm('records'), schema: { querystring: { type: 'object', properties: { kind: { enum: ['online', 'offline'] }, status: { enum: ['waiting', 'new', 'pending', 'confirmed', 'arrived', 'started', 'done', 'cancelled', 'no_show'] }, q: str(80), limit: { type: 'integer', minimum: 1, maximum: 200 } } } } }, async (req) => {
     const pd = personSearch(cfg.hmacKey, req.query.q, 'd', 3), pp = personSearch(cfg.hmacKey, req.query.q, 'pt', 7);
-    return (await db.query(`${recSel} WHERE ($1::text IS NULL OR a.kind = $1) AND ($2::text IS NULL OR a.status = $2) AND (${pd.sql} OR ${pp.sql}) ORDER BY a.starts_at DESC LIMIT $11`,
+    return (await db.query(`${recSel} WHERE ($1::text IS NULL OR a.kind = $1) AND ($2::text IS NULL OR CASE WHEN $2 = 'waiting' THEN a.status IN ('new', 'pending') AND a.starts_at >= now() ELSE a.status = $2 END) AND (${pd.sql} OR ${pp.sql}) ORDER BY a.starts_at DESC LIMIT $11`,
       [req.query.kind ?? null, req.query.status ?? null, ...pd.args, ...pp.args, req.query.limit ?? 100])).rows;
   });
   // Выбор участников для новой записи: только имена и id активных врачей и пациентов.
@@ -284,26 +288,41 @@ export default async function (app) {
     const ps = personSearch(cfg.hmacKey, req.query.q, 'u', 2);
     return (await db.query(`SELECT u.id, u.display_name FROM users u WHERE u.role = $1 AND u.status = 'active' AND ${ps.sql} ORDER BY u.display_name LIMIT 30`, [req.query.role, ...ps.args])).rows;
   });
-  app.post('/records', { preHandler: perm('records', { noCooldown: true }), schema: { body: { type: 'object', required: ['doctorId', 'patientId', 'startsAt', 'kind', 'reason'], additionalProperties: false, properties: { doctorId: uuid, patientId: uuid, startsAt: { type: 'string', format: 'date-time' }, kind: { enum: ['online', 'offline'] }, service: str(120), priceMinor: { type: 'integer', minimum: 0, maximum: 100000000 }, reason: str(500) } } } }, async (req) => {
+  // Свободное время для записи (doctor) или переноса (record): те же окна, что видит пациент в приложении.
+  app.get('/records/slots', { preHandler: perm('records'), schema: { querystring: { type: 'object', properties: { doctor: uuid, clinic: uuid, record: uuid, from: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' } } } } }, async (req) => {
+    const { record, clinic, from } = req.query;
+    const a = record && (await db.query('SELECT doctor_id, clinic_id FROM appointments WHERE id = $1', [record])).rows[0], doctor = a ? a.doctor_id : req.query.doctor;
+    if (!doctor || (record && !a)) throw new HttpError(404, 'not_found');
+    const t = await target(db, doctor, clinic), tz = await zoneOf(db, t.id);
+    if (a && (a.clinic_id || t.place?.cabinet)) throw new HttpError(409, 'clinic_booking');
+    if (from && !validDay(from)) throw new HttpError(400, 'bad_day');
+    if (!(await openFor(db, t))) throw new HttpError(403, 'booking_off');
+    const { days } = await offer(db, t, from || localDay(new Date(), tz), 31, record);
+    return { places: a ? [] : (await placesOf(db, doctor)).map((p) => ({ id: p.id, name: p.name })), place: t.place?.id || null,
+      days: days.map((d) => ({ day: d.day, slots: d.slots.filter((s) => s.status === 'free').map((s) => ({ t: s.t, at: s.at, ...(s.sh?.place ? { place: s.sh.place } : {}) })) })).filter((d) => d.slots.length) };
+  });
+  app.post('/records', { preHandler: perm('records', { noCooldown: true }), schema: { body: { type: 'object', required: ['doctorId', 'patientId', 'startsAt', 'kind', 'reason'], additionalProperties: false, properties: { doctorId: uuid, patientId: uuid, clinicId: uuid, startsAt: { type: 'string', format: 'date-time' }, kind: { enum: ['online', 'offline'] }, service: str(120), priceMinor: { type: 'integer', minimum: 0, maximum: 100000000 }, reason: str(500) } } } }, async (req) => {
     const reason = validateReason(req.body.reason);
     return tx(db, async (q) => {
-      const ok = (await q.query(`SELECT (SELECT count(*) FROM users WHERE id=$1 AND role='doctor' AND status='active') d, (SELECT count(*) FROM users WHERE id=$2 AND role='patient' AND status='active') p`, [req.body.doctorId, req.body.patientId])).rows[0];
-      if (!Number(ok.d) || !Number(ok.p)) throw new HttpError(400, 'bad_participants');
-      const r = (await q.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, kind, status, service, price_minor) VALUES($1,$2,$3,$4,'confirmed',$5,$6) RETURNING id`, [req.body.doctorId, req.body.patientId, req.body.startsAt, req.body.kind, req.body.service || '', req.body.priceMinor || 0])).rows[0];
-      await audit(q, { req, action: 'record.create', targetType: 'appointment', targetId: r.id, after: { startsAt: req.body.startsAt, kind: req.body.kind }, reason });
+      const b = req.body, people = (await q.query(`SELECT id, role, display_name AS name FROM users WHERE id = ANY($1::uuid[]) AND status = 'active'`, [[b.doctorId, b.patientId]])).rows;
+      const patient = people.find((u) => u.id === b.patientId && u.role === 'patient');
+      if (!patient || !people.some((u) => u.id === b.doctorId && u.role === 'doctor')) throw new HttpError(400, 'bad_participants');
+      const r = await createAppt(q, app, { patient, doctorId: b.doctorId, clinicId: b.clinicId, at: new Date(b.startsAt), service: b.service, kind: b.kind, price: b.priceMinor || 0, by: 'panel' });
+      await audit(q, { req, action: 'record.create', targetType: 'appointment', targetId: r.id, after: { startsAt: b.startsAt, kind: b.kind }, reason });
       return { id: r.id };
     });
   });
   const recAct = (path, action, apply) => app.post(`/records/:id/${path}`, { preHandler: perm('records', { noCooldown: true }), schema: { params: idParams, body: { type: 'object', required: ['reason'], properties: { reason: str(500), startsAt: { type: 'string', format: 'date-time' } } } } }, async (req) => {
     const reason = validateReason(req.body.reason);
     return tx(db, async (q) => {
-      const cur = (await q.query(`SELECT a.status, a.starts_at, a.clinic_id, a.number, a.doctor_id, a.patient_id, b.timezone AS branch_tz, d.display_name AS doctor, d.role AS doctor_role, p.display_name AS patient
+      await lockAppt(q, req.params.id);
+      const cur = (await q.query(`SELECT a.id, a.status, a.starts_at, a.clinic_id, a.number, a.doctor_id, a.patient_id, b.timezone AS branch_tz, d.display_name AS doctor, d.role AS doctor_role, p.display_name AS patient
         FROM appointments a LEFT JOIN clinic_branches b ON b.id = a.branch_id LEFT JOIN users d ON d.id = a.doctor_id LEFT JOIN users p ON p.id = a.patient_id WHERE a.id = $1 FOR UPDATE OF a`, [req.params.id])).rows[0];
       if (!cur) throw new HttpError(404, 'not_found');
       if (['done', 'cancelled', 'no_show'].includes(cur.status)) throw new HttpError(409, 'bad_transition');
       // Время врача в медцентре задают его смены, поэтому переносит такую запись сам медцентр.
       if (cur.clinic_id && path === 'reschedule') throw new HttpError(409, 'clinic_booking');
-      const after = await apply(q, req);
+      const after = await apply(q, req, cur);
       const tz = cur.branch_tz || await zoneOf(q, cur.clinic_id || cur.doctor_id), moved = path === 'reschedule';
       const time = when(cur.starts_at, tz) + (moved ? ` → ${when(after.startsAt, tz)}` : '');
       const n = moved ? { kind: 'appt_moved', title: 'Запись перенесена' } : { kind: 'appt_cancelled', title: 'HealKap отменил запись' };
@@ -318,9 +337,9 @@ export default async function (app) {
     });
   });
   recAct('cancel', 'record.cancel', async (q, req) => { await q.query(`UPDATE appointments SET status='cancelled', ver = ver + 1 WHERE id=$1`, [req.params.id]); return { status: 'cancelled' }; });
-  recAct('reschedule', 'record.reschedule', async (q, req) => {
+  recAct('reschedule', 'record.reschedule', async (q, req, cur) => {
     if (!req.body.startsAt) throw new HttpError(400, 'bad_request');
-    await q.query('UPDATE appointments SET starts_at = $2, reminded_at = NULL, ver = ver + 1 WHERE id = $1', [req.params.id, req.body.startsAt]); return { startsAt: req.body.startsAt };
+    await moveTime(q, cur, new Date(req.body.startsAt)); return { startsAt: req.body.startsAt };
   });
 
   // ============ Тарифы услуг и акции ============

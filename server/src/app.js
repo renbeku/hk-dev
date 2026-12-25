@@ -54,6 +54,7 @@ import panelClinics from './routes/panel-clinics.js';
 import ownerNotes from './routes/owner-notes.js';
 import ownerMail from './routes/owner-mail.js';
 import { purgeExpired } from './purge.js';
+import { apptCareTick } from './appt-care.js';
 import { remindTick } from './mail-notify.js';
 import { purgeOldReviewDocs } from './routes/reviews.js';
 
@@ -214,6 +215,13 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
     const run = () => coinsTick(app).catch((e) => app.log.error({ err: e.message }, 'healkoin'));
     app.addHook('onReady', async () => { timer = setInterval(run, 600e3); timer.unref(); });
     app.addHook('onClose', async () => clearInterval(timer));
+  }
+  // Записи к удалённым аккаунтам и к заблокированным врачам: раз в 10 минут.
+  if (cfg.apptCareJob !== false) {
+    let first, timer;
+    const run = () => apptCareTick(app).catch((e) => app.log.error({ err: e.message }, 'appointment care'));
+    app.addHook('onReady', async () => { first = setTimeout(run, 60e3); timer = setInterval(run, 600e3); first.unref(); timer.unref(); });
+    app.addHook('onClose', async () => { clearTimeout(first); clearInterval(timer); });
   }
   // Лист ожидания медцентров: раз в минуту ищем свободное время.
   if (cfg.waitsJob !== false) {
