@@ -732,7 +732,10 @@
     const fc = e.target.closest('[data-fcat]');
     if (fc && mode === 'filter') { activeCat = fc.dataset.fcat; renderMarket(); body.innerHTML = filtHTML(); return; }
     if (e.target.closest('[data-fshow]') && mode === 'filter') { close(); return; }
-    if (e.target.closest('[data-key-show]')) { $('keyBox').scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'smooth' }); return; }
+    if (e.target.closest('[data-key-show]')) {   // прокручиваем только лист: scrollIntoView сдвинул бы и страницу под ним
+      const k = $('keyBox'); let b = k.parentElement; while (b && b.scrollHeight <= b.clientHeight + 2) b = b.parentElement;
+      if (b) b.scrollBy({ top: k.getBoundingClientRect().top - b.getBoundingClientRect().top - 90, behavior: 'smooth' }); return;
+    }
     const sw = e.target.closest('[data-sw]');
     if (mode === 'security' && e.target.closest('[data-pass]')) {
       const L = window.hkLock; if (!L) return; const was = L.has();
