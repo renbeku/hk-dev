@@ -181,6 +181,7 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   // Раз в час стираем аккаунты, у которых прошло 30 дней после удаления, документы к отзывам старше 24 месяцев неиспользованные вложения HealKap и неотправленные файлы переписки (и один раз вскоре после запуска).
   if (cfg.purgeJob !== false) {
     const run = async () => {
+      await app.db.query(`DELETE FROM email_codes WHERE created_at < now() - interval '1 day'`).catch((e) => app.log.error({ err: e.message }, 'email codes'));
       await purgeExpired(app).catch((e) => app.log.error({ err: e.message }, 'purge job'));
       await purgeOldReviewDocs(app.db).catch((e) => app.log.error({ err: e.message }, 'review docs purge'));
       await purgeUnusedHkMedia(app.db).catch((e) => app.log.error({ err: e.message }, 'hk media purge'));
