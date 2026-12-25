@@ -2466,6 +2466,37 @@ html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#
 /* Витрина: цена не рвётся, старая цена уходит на новую строку целиком */
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .product .p-price{flex-wrap:wrap;gap:0 6px}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .product .p-price :is(b,s){white-space:nowrap}
+/* Бегущие капсулы: фото, имя и под ним специальность (у медцентра город, у товара цена). Высота равна зоне нажатия,
+   ширина по содержимому, не больше 80% ряда. Два ряда: медцентры, под ними врачи */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .stories{gap:8px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .stories:not(:empty)+.stories{margin-top:8px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .story{max-width:80%;height:max(44PX,46px);padding-block:0;padding-inline:max(6PX,6px) max(16PX,17px);gap:max(8PX,9px)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .story .s-ava{width:max(32PX,34px);height:max(32PX,34px);--rw:2PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .story .s-ava :is(img,.ini){width:100%;height:100%;font-size:12px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .s-txt{min-width:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .s-txt :is(b,small){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .s-txt b{font-size:15px;line-height:19px;font-weight:600}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .s-txt small{font-size:13px;line-height:16px;color:var(--sub)}
+
+/* Низ шторок и страниц: фон до самого края, без нижней линии и пустого места. --end это запас под последней кнопкой:
+   безопасная зона iPhone без добавки, где её нет, 12 точек */
+html{--end:max(12PX,env(safe-area-inset-bottom))}
+.phone.kb{--end:12PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(.bk,.sheet)::before,html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(.bk,.sheet)::after,html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .att::before{
+  -webkit-mask:linear-gradient(#000 35%,transparent),linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:source-in,xor;
+  mask:linear-gradient(#000 35%,transparent) intersect,linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .bk{padding-bottom:var(--end)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sheet{padding-bottom:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sheet>.sh-body{padding-bottom:var(--end)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sh-body>:is(.mf,.ns,.nf-list):last-child{padding-bottom:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sh-body:has(>.mf){display:flex;flex-direction:column}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sh-body>.mf{flex:1 0 auto}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet .sh-body>.mf>.st-btn:last-child{margin:auto 0 0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sheet:has(>:is(.sh-foot,.sh-form):not([hidden]))>.sh-body{padding-bottom:16PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sheet>.sh-foot{padding-bottom:var(--end)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sheet>.sh-form{margin-bottom:var(--end)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(.lg-foot,.att-send,.composer,.au-step,.au-lg-card,.pv){padding-bottom:var(--end)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .att-tabs{bottom:var(--end)}
 /* Врач уходит из медцентра: длинные подписи кнопок (армянский и др.) переносятся на новую строку */
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .mp-leave .mp-acts{flex-wrap:wrap}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .mp-leave .mp-acts .mp-btn{max-width:100%;height:auto;min-height:34px;white-space:normal}
