@@ -35,6 +35,7 @@ export async function migrate({ migrateUrl, appRole }) {
       REVOKE UPDATE, DELETE, TRUNCATE ON settings_history FROM ${appRole};
       REVOKE UPDATE, DELETE, TRUNCATE ON hk_posts FROM ${appRole};
       REVOKE UPDATE, DELETE, TRUNCATE ON hk_post_media FROM ${appRole};
+      REVOKE UPDATE, DELETE, TRUNCATE ON healkoin_ledger FROM ${appRole};
       REVOKE ALL ON schema_migrations FROM ${appRole};
       GRANT EXECUTE ON FUNCTION hk_delete_post(uuid) TO ${appRole};
       GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${appRole};`);

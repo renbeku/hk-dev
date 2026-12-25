@@ -33,6 +33,7 @@ const ERR = {
   feature_protected: 'Эта возможность защищена от изменений.', clinical_data_forbidden: 'Клинические данные панели недоступны.', preview_mismatch: 'Текст или аудитория изменились. Повторите предпросмотр.',
   gallery_full: 'В галерее уже 60 фото. Удалите ненужные, чтобы загрузить новые.', background_in_use: 'Это фото сейчас стоит фоном. Сначала поставьте другое.', bad_background: 'Фото не найдено. Обновите страницу.',
   preview_stale: 'Цены изменились, пока окно было открыто. Проверьте список ещё раз.', nothing_to_change: 'Менять нечего: эта валюта уже стоит, цен для перевода нет.', not_last_run: 'Отменить можно только последнюю смену валюты.', bad_rate: 'Курс не подходит: сумма выходит слишком маленькой или слишком большой.', currency_changed: 'Валюта платформы изменилась. Обновите страницу.', bad_amount: 'У драма нет сотых: укажите целую сумму.',
+  coin_limits: 'Лимит в сутки не может быть больше лимита за 30 дней.', coin_off: 'HealKoin выключен.', coin_invite_decided: 'Это приглашение уже проверено.', coin_low_balance: 'У человека меньше монет, чем вы хотите списать.',
   login_failed: 'Не удалось войти по ключу.', invalid_token: 'Ссылка недействительна или устарела.', stepup_failed: 'Проверка личности не пройдена.', bad_background: 'Недопустимое значение фона.', bad_image: 'Подходят только JPG, PNG или WebP до 3 МБ.',
   bad_transition: 'Этот переход статуса недопустим.', account_not_deletable: 'Этот аккаунт нельзя удалить: он отозван.', phone_exists: 'Этот номер уже зарегистрирован.', name_exists: 'Роль с таким названием уже есть.', role_in_use: 'Роль назначена админам: сначала смените им роль.',
   code_exists: 'Такой промокод уже есть.', bad_participants: 'Выберите активного врача и активного пациента.', role_not_found: 'Роль не найдена.', not_found: 'Не найдено или уже изменено.',
@@ -582,6 +583,7 @@ const PAGE_DEFS = {
   catalog: { title: 'Справочники', icon: 'list', ok: own },
   tariffs: { title: 'Тарифы и акции', icon: 'tag', ok: own },
   subs: { title: 'Подписки', icon: 'star', ok: own },
+  coins: { title: 'HealKoin', icon: 'finance', ok: own },
   stats: { title: 'Статистика', icon: 'bars', ok: (m) => can(m, 'stats') },
   platform: { title: 'Платформа', icon: 'gear', ok: own },
   look: { title: 'Оформление', icon: 'gear', ok: own },
@@ -610,7 +612,7 @@ const GROUPS = [
   { id: 'people', label: 'Люди', icon: 'users', pages: ['accounts', 'clinics', 'records'] },
   { id: 'team', label: 'Команда', icon: 'shield', pages: ['admins', 'roles', 'payroll', 'staffchat'] },
   { id: 'moderation', label: 'Проверка', icon: 'check', pages: ['moderation', 'licenses', 'catalog'] },
-  { id: 'finance', label: 'Финансы', icon: 'finance', pages: ['tariffs', 'subs', 'stats'] },
+  { id: 'finance', label: 'Финансы', icon: 'finance', pages: ['tariffs', 'subs', 'coins', 'stats'] },
   { id: 'system', label: 'Система', icon: 'gear', pages: ['platform', 'look', 'audit', 'seclog', 'emergency', 'profile', 'mypay'] },
   { id: 'hk', label: 'HealKap', icon: 'feed', pages: ['hkmsg', 'hkpush', 'feed', 'hkpage'], top: true },
   { id: 'monitor', label: 'Мониторинг', icon: 'pulse', pages: ['monitor'], top: true },
@@ -635,7 +637,7 @@ function fitTitle() {   // длинный заголовок страницы у
   while ((t.scrollWidth > t.clientWidth + 0.5 || t.scrollHeight > t.clientHeight + 1) && fs > 13) { fs -= 1; t.style.setProperty('font-size', fs + 'px', 'important'); }
   t.style.overflowWrap = t.scrollWidth > t.clientWidth + 0.5 ? 'anywhere' : '';   // слово длиннее строки даже мелким шрифтом (армянский)
 }
-const PAGES = { notes: pgNotes, note: pgNote, mailsent: pgMailSent, mailview: pgMailView, event: pgEvent, home: pgHome, accounts: pgAccounts, clinics: pgClinics, records: pgRecords, admins: pgAdmins, roles: pgRoles, payroll: pgPayroll, staffchat: pgStaffChat, moderation: pgModeration, licenses: pgLicenses, catalog: pgCatalog, tariffs: pgTariffs, subs: pgSubs, stats: pgStats, platform: pgPlatform, look: pgLook, audit: pgAudit, seclog: pgSecLog, emergency: pgEmergency, hkmsg: pgHkMsg, hkpush: pgHkPush, feed: pgFeed, hkpage: pgHkPage, monitor: pgMonitor, profile: pgProfile, mypay: pgMyPay };
+const PAGES = { notes: pgNotes, note: pgNote, mailsent: pgMailSent, mailview: pgMailView, event: pgEvent, home: pgHome, accounts: pgAccounts, clinics: pgClinics, records: pgRecords, admins: pgAdmins, roles: pgRoles, payroll: pgPayroll, staffchat: pgStaffChat, moderation: pgModeration, licenses: pgLicenses, catalog: pgCatalog, tariffs: pgTariffs, subs: pgSubs, coins: pgCoins, stats: pgStats, platform: pgPlatform, look: pgLook, audit: pgAudit, seclog: pgSecLog, emergency: pgEmergency, hkmsg: pgHkMsg, hkpush: pgHkPush, feed: pgFeed, hkpage: pgHkPage, monitor: pgMonitor, profile: pgProfile, mypay: pgMyPay };
 const visible = (id) => id === 'home' || PAGE_DEFS[id].ok(state.me);
 const groupOf = (page) => GROUPS.find((g) => g.pages.includes(page));
 let depth = 0; // сколько шагов вглубь сделано внутри панели (для «назад»)
@@ -2702,6 +2704,68 @@ async function pgPlatform(el) {
   el.append(block('Отключение функций', { desc: 'Выключенная функция временно не работает ни у кого, независимо от тарифа. Сохраняется сразу.' }, h('div', {}, inputs.map((inp) => h('label', { class: 'chk' }, inp, FEATURE_RU[inp.value])))));
 }
 
+// HealKoin: правила, проверка приглашений, исправления и журнал монет. Сам баланс не меняет никто: исправление добавляет запись в журнал.
+async function pgCoins(el) {
+  const d = await api('GET', '/healkoin'), R = d.rules;
+  const ST = { waiting: ['Проверяется', ''], paid: ['Начислено', 'green'], rejected: ['Отклонено', 'red'], over_limit: ['Сверх лимита', ''] };
+  const KIND = { inviter: 'За приглашение', invitee: 'За регистрацию по приглашению', adjust: 'Исправление' };
+  const who = (n) => (n ? h('span', { 'data-no-i18n': '' }, n) : h('span', {}, 'Стёртый аккаунт'));
+  const save = async (over, title, text, danger) => { const r = await askReason(title, text, danger ? { danger: true, okLabel: 'Выключить' } : { okLabel: over.enabled === undefined ? 'Сохранить' : 'Включить' }); if (r && await act(() => api('PUT', '/healkoin', { ...R, ...over, reason: r }), 'Сохранено')) reload(); };
+  el.append(block('HealKoin', { aside: pill(R.enabled ? 'Включено' : 'Выключено', R.enabled ? 'green' : ''),
+    desc: R.enabled ? 'Пациенты и врачи видят свой баланс и приглашают людей по ссылке.' : 'Сейчас в приложении нет ни слова о монетах, и ничего не начисляется.',
+    actions: [R.enabled ? btnD('Выключить', () => save({ enabled: false }, 'Выключить HealKoin', 'Монеты исчезнут из приложения, начисления остановятся. Журнал и балансы сохранятся.', true))
+      : btnP('Включить', () => save({ enabled: true }, 'Включить HealKoin', 'До включения нужны: решение, на что тратить монеты, проверка юристом и бухгалтером, правила в документах приложения. Почта новых аккаунтов пока не подтверждается письмом.'))] },
+  h('div', { class: 'grid' }, [['Монет у людей', d.totals.balance], ['Людей с монетами', d.totals.people], ['Ждут проверки', d.waiting]].map(([k, v]) => h('div', { class: 'card stat' }, h('b', {}, String(v)), h('span', { class: 'muted' }, k))))));
+
+  const F = [['inviter', 'Пригласившему, монет', 0, 10000], ['invitee', 'Приглашённому, монет', 0, 10000], ['holdHours', 'Срок проверки, часов', 1, 720], ['perDay', 'Приглашений в сутки, не больше', 1, 1000], ['perMonth', 'Приглашений за 30 дней, не больше', 1, 10000]];
+  el.append(block('Правила', { desc: 'Новые правила действуют для следующих регистраций. Уже полученные приглашения сохраняют прежние суммы и срок.', actions: [btnP('Изменить правила', async () => {
+    const inp = Object.fromEntries(F.map(([k]) => [k, h('input', { type: 'text', inputmode: 'numeric', maxlength: 5, value: String(R[k]) })]));
+    const v = await formModal('Правила HealKoin', F.map(([k, label]) => field(label, inp[k])), 'Далее', () => {
+      const o = {};
+      for (const [k, label, a, b] of F) { const s = inp[k].value.trim(); if (!/^\d+$/.test(s) || +s < a || +s > b) throw new Error(`${label}: от ${a} до ${b}`); o[k] = +s; }
+      if (o.perDay > o.perMonth) throw new Error('Лимит в сутки не может быть больше лимита за 30 дней.');
+      return o;
+    });
+    if (v) save(v, 'Сохранить правила HealKoin', 'Правила начнут действовать сразу.');
+  })] }, h('div', { class: 'reg-lines' }, F.map(([k, label]) => h('div', { class: 'row sp', style: 'flex-wrap:nowrap;gap:12px' }, h('span', { class: 'muted' }, label), h('b', {}, String(R[k])))))));
+
+  el.append(block('Приглашения', { desc: 'Пока идёт проверка, приглашение можно отклонить. Потом монеты начислятся сами.' }, d.invites.length ? h('div', { class: 'list' }, d.invites.map((i) => h('div', { class: 'card coin-inv' },
+    h('div', { class: 'row sp', style: 'flex-wrap:nowrap;gap:12px' }, h('b', { style: 'min-width:0;overflow-wrap:anywhere' }, who(i.invitee)), pill(...ST[i.status])),
+    h('div', { class: 'muted' }, h('span', {}, 'Пригласил:'), ' ', who(i.inviter)),
+    h('div', { class: 'muted' }, h('span', {}, `Регистрация: ${fmt(i.at)}`)),
+    i.status === 'waiting' ? h('div', { class: 'muted' }, h('span', {}, `Начисление: ${fmt(i.due)}`)) : null,
+    i.status === 'waiting' && i.inviteeStatus !== 'active' ? h('div', { class: 'muted' }, 'Аккаунт ещё не активен, монеты подождут') : null,
+    i.sameIp ? h('div', { style: 'color:#E70D0D' }, 'Оба входили с одного адреса') : null,
+    i.reason ? h('div', { class: 'muted' }, h('span', {}, 'Причина:'), ' ', h('span', {}, i.reason)) : null,
+    i.status === 'waiting' ? acts(btnD('Отклонить', async () => {
+      const r = await askReason('Отклонить приглашение', 'Монеты не получит ни один из двоих. Вернуть приглашение нельзя.', { danger: true, okLabel: 'Отклонить' });
+      if (r && await act(() => api('POST', `/healkoin/invites/${i.id}/reject`, { reason: r }), 'Отклонено')) reload();
+    }, 'sm')) : null))) : h('p', { class: 'muted' }, 'Приглашений пока нет.')));
+
+  if (R.enabled) {
+    const out = h('div', { class: 'list' });
+    const adjust = async (u) => {
+      const amt = h('input', { type: 'text', inputmode: 'numeric', maxlength: 5, placeholder: 'Сколько монет' }), sign = h('select', {}, h('option', { value: '1' }, 'Добавить'), h('option', { value: '-1' }, 'Списать')), why = h('textarea', { rows: 2, placeholder: 'Причина' });
+      const v = await formModal('Исправить баланс', [h('p', { class: 'muted' }, who(u.name)), field('Действие', sign), field('Монеты', amt), field('Причина: её увидит человек, и она попадёт в журнал', why)], 'Записать', () => {
+        const s = amt.value.trim(); if (!/^\d+$/.test(s) || +s < 1 || +s > 10000) throw new Error('Укажите число от 1 до 10000'); if (why.value.trim().length < 3) throw new Error('Укажите причину');
+        return { opId: crypto.randomUUID(), amount: +s * +sign.value, reason: why.value.trim() };
+      });
+      if (v && await act(() => api('POST', `/healkoin/users/${u.id}/adjust`, v), 'Записано')) reload();
+    };
+    let seq = 0;
+    const find = searchBox('Имя, номер аккаунта или почта', async (q) => {
+      const my = ++seq; if (q.length < 2) return out.replaceChildren();
+      const us = await act(() => api('GET', '/healkoin/users?q=' + encodeURIComponent(q))); if (!us || my !== seq) return;
+      out.replaceChildren(...(us.length ? us.map((u) => listRow({ avatar: accAvatar(null, u.name), title: who(u.name), sub: ROLE_RU[u.role], badge: pill(String(u.balance)), onclick: () => adjust(u) })) : [h('p', { class: 'muted' }, 'Никого не нашли.')]));
+    });
+    el.append(block('Исправить баланс', { desc: 'Исправление добавляет в журнал новую запись. Прежние записи изменить или удалить нельзя.' }, find, out));
+  }
+
+  el.append(block('Журнал монет', { desc: 'Последние 100 операций.' }, d.history.length ? h('div', { class: 'list' }, d.history.map((x) => h('div', { class: 'row sp', style: 'flex-wrap:nowrap;gap:12px' },
+    h('span', { style: 'min-width:0;overflow-wrap:anywhere' }, h('b', {}, who(x.name)), h('div', { class: 'muted' }, h('span', {}, KIND[x.kind])), x.reason ? h('div', { class: 'muted', 'data-no-i18n': '' }, x.reason) : null, h('div', { class: 'muted', 'data-no-i18n': '' }, fmt(x.at))),
+    h('b', { style: 'flex-shrink:0;color:' + (x.amount > 0 ? 'var(--hk-green)' : '#E70D0D') }, (x.amount > 0 ? '+' : '−') + Math.abs(x.amount))))) : h('p', { class: 'muted' }, 'Операций пока нет.')));
+}
+
 // Названия действий журнала по-русски; неизвестные показываются кодом.
 const ACTION_RU = {
   'app.2fa_enable': 'Второй шаг входа включён', 'app.2fa_disable': 'Второй шаг входа выключен', 'app.2fa_backup_regen': 'Созданы новые резервные коды', 'account.2fa_reset': 'Второй шаг входа сброшен',
@@ -2723,6 +2787,7 @@ const ACTION_RU = {
   'profile.recommend': 'Профиль рекомендован к проверке', 'profile.page_update': 'Страница профиля изменена', 'profile.media_add': 'Фото профиля добавлено', 'profile.media_delete': 'Фото профиля удалено', 'profile.staff_update': 'Врачи медцентра изменены',
   'verify.set': 'Отметка проверки выдана', 'verify.unset': 'Отметка проверки снята', 'license.add': 'Добавлена лицензия', 'license.review': 'Лицензия проверена', 'record.create': 'Создана запись на приём', 'record.cancel': 'Запись на приём отменена', 'record.reschedule': 'Запись на приём перенесена',
   'settings.blur': 'Размытие', 'settings.dim': 'Затемнение', 'settings.glint': 'Блики', 'app.password_change': 'Пароль изменён в приложении', 'app.password_reset': 'Пароль восстановлен по почте', 'app.password_reset_request': 'Запрошено восстановление пароля', 'app.session_revoke': 'Сеанс в приложении завершён', 'app.session_revoke_others': 'Завершены другие сеансы в приложении', 'backup.rollback': 'База откатена к резервной копии', 'backup.rollback_start': 'Запущен откат базы к резервной копии', 'panel.push.on': 'Включены уведомления панели', 'review.create': 'Оставлен отзыв', 'review.doc_view': 'Просмотрен документ отзыва', 'staff.change_request': 'Сотрудник запросил изменение своих данных', 'staff.change_approve': 'Изменение данных сотрудника одобрено', 'staff.change_reject': 'Изменение данных сотрудника отклонено', 'staff.change_cancel': 'Сотрудник отменил запрос изменения',
+  'settings.healkoin': 'Правила HealKoin изменены', 'coin.adjust': 'Исправлен баланс HealKoin', 'coin.invite_reject': 'Приглашение HealKoin отклонено',
   'settings.currency': 'Валюта изменена', 'settings.currency_revert': 'Перевод валюты отменён', 'settings.theme': 'Тема', 'settings.features': 'Отключение функций', 'settings.auth_methods': 'Способы регистрации', 'settings.panel_title': 'Заголовок панели', 'settings.panel_background': 'Фон панели', 'settings.scrim': 'Затемнение фона', 'settings.panel_look': 'Вид панели', 'settings.admin_background': 'Фон панели админов', 'settings.background_upload': 'Загружен фон', 'settings.background_delete': 'Фон удалён',
   'maintenance.enable': 'Обслуживание включено', 'maintenance.disable': 'Обслуживание выключено', 'maintenance.allow': 'Доступ во время обслуживания изменён', 'platform.disable': 'Платформа отключена', 'platform.enable': 'Платформа включена', 'emergency.rollback': 'Откат настроек',
   'announcement.publish': 'Объявление опубликовано', 'announcement.archive': 'Объявление снято', 'broadcast.send': 'Рассылка', 'hk.message.send': 'Сообщение от HealKap', 'hk.push.send': 'Push уведомление', 'hk.post.hide': 'Публикация HealKap скрыта', 'hk.post.restore': 'Публикация HealKap возвращена',

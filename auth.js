@@ -179,6 +179,7 @@
         <label class="pi-row" data-for="doctor"><span>О себе</span><textarea name="about" rows="3" maxlength="1000" placeholder="Образование, опыт, услуги"></textarea></label>
         <label class="pi-row"><span>Email</span><input name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" placeholder="name@example.com"></label>
       </form>
+      <p class="au-note" id="auRef" hidden>Вы регистрируетесь по приглашению</p>
       <p class="au-note" id="auProNote" hidden>Аккаунты врачей и медцентров проверяет HealKap. Войти можно будет после одобрения заявки.</p>
       <div class="pi frost au-cap">
         <div class="au-cap-row"><img id="auCapImg" alt="Символы для проверки" width="220" height="76"><button type="button" class="au-cap-new" id="auCapNew" aria-label="Другая картинка"><svg viewBox="0 0 24 24"><path d="M20 11.5A8 8 0 1 0 17.6 17M20 5v6.5h-6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
@@ -278,8 +279,15 @@
   $('auLoginGo').addEventListener('click', doLogin);
 
   /* ---------- восстановление пароля по почте ---------- */
+  // Ссылка приглашения: /?ref=КОД. Код убираем из адреса и помним до закрытия вкладки; если HealKoin выключен, он не нужен.
+  let ref = '';
+  { const q = new URLSearchParams(location.search), c = q.get('ref');
+    try {
+      if (c !== null) { q.delete('ref'); history.replaceState(null, '', location.pathname + (q.size ? '?' + q : '') + location.hash); if (/^[A-Za-z0-9]{4,20}$/.test(c)) sessionStorage.setItem('hk_ref', c); }
+      ref = sessionStorage.getItem('hk_ref') || '';
+    } catch (_) {} }
   // Ссылка «Забыли пароль?» видна, только если на сервере настроена почта (HK_SMTP_URL).
-  api('GET', '/public/config').then(r => { if (r.status === 200 && r.json.passwordReset) $('auForgot').hidden = false; });
+  api('GET', '/public/config').then(r => { if (r.status === 200 && r.json.passwordReset) $('auForgot').hidden = false; if (r.status === 200) { if (!r.json.coins) ref = ''; $('auRef').hidden = !ref; } });
   $('auForgot').addEventListener('click', () => {
     $('auFgErr').textContent = ''; $('auFgGo').hidden = false; $('auFgForm').hidden = false;
     $('auFgSub').textContent = 'Введите почту, указанную при регистрации. Мы пришлём ссылку, по которой можно задать новый пароль.';
@@ -472,11 +480,12 @@
     if (window.hkPushAsk) window.hkPushAsk(); // новому аккаунту уведомления и виброотклик включены сразу
     try { localStorage.setItem('hk_haptics', '1'); } catch (_) {}
     regBusy = true; $('auReg').disabled = true; let r;
-    const body = { role, consent: { version: window.HK_LEGAL.version, lang: window.HK_LEGAL.lang() }, login: v('login'), password: F.elements.pw.value, city: a.city, email: a.email, captchaId: capId || undefined, captchaAnswer: $('auCap').value.trim() || undefined };
+    const body = { role, consent: { version: window.HK_LEGAL.version, lang: window.HK_LEGAL.lang() }, login: v('login'), password: F.elements.pw.value, city: a.city, email: a.email, captchaId: capId || undefined, captchaAnswer: $('auCap').value.trim() || undefined, ref: ref || undefined };
     if (role === 'patient') Object.assign(body, { last: a.last, first: a.first, mid: a.mid, birth: a.birth, sex });
     else Object.assign(body, { last: a.last, first: a.first, mid: a.mid, birth: a.birth, specialty: spec, ...(exp ? { experience: +exp } : {}), license: v('license'), about: v('about') });
     try { r = await api('POST', '/app/auth/register', body); }
     finally { regBusy = false; $('auReg').disabled = false; }
+    if (r.status === 200) { ref = ''; $('auRef').hidden = true; try { sessionStorage.removeItem('hk_ref'); } catch (_) {} }   // код нужен один раз
     if (r.status === 200 && r.json.pending) {
       F.elements.pw.value = F.elements.pw2.value = ''; newCaptcha();
       $('auWaitSub').textContent = 'Заявка врача передана в HealKap. После проверки вы сможете войти с логином «' + body.login + '» и своим паролем.';

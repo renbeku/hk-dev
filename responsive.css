@@ -2466,3 +2466,11 @@ html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#
 /* Витрина: цена не рвётся, старая цена уходит на новую строку целиком */
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .product .p-price{flex-wrap:wrap;gap:0 0.375rem}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .product .p-price :is(b,s){white-space:nowrap}
+/* HealKoin: баланс, приглашение, история */
+html:not(#_x1) .cn-sum{font-size:32PX;line-height:38PX;font-weight:700;font-variant-numeric:tabular-nums}
+html:not(#_x1) .cn-text{margin:8PX 0 0;font-size:15PX;line-height:20PX}
+html:not(#_x1) .cn-why{flex:1;min-width:0}
+html:not(#_x1) .cn-why b,html:not(#_x1) .cn-why small{display:block;text-align:left;overflow-wrap:anywhere}
+html:not(#_x1) .cn-why small{margin-top:2PX;line-height:17PX}
+html:not(#_x1) .cn-n{flex:none;font-size:17PX;font-variant-numeric:tabular-nums}
+html:not(#_x1) .cn-n.up{color:var(--hk-green)}
