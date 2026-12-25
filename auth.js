@@ -1032,8 +1032,9 @@
 
   /* ---------- вход / выход ---------- */
   async function login(a, fresh, hello) {
-    await knowNp(a);
-    LS.set('hk_session', a.phone); if (own || (window.HK_AUTO_EN && !localStorage.getItem('hk_lang'))) { cover(); location.reload(); return; } own = a.phone; if (roleAt()) here('/'); applyAcct(a); mustLock(a);
+    LS.set('hk_session', a.phone); if (own || (window.HK_AUTO_EN && !localStorage.getItem('hk_lang'))) { cover(); location.reload(); return; }
+    await knowNp(a);   // экран входа ещё закрывает приложение: сначала узнаём, обязателен ли код пароль
+    own = a.phone; if (roleAt()) here('/'); applyAcct(a); mustLock(a);
     layer.classList.remove('open'); setTimeout(() => { layer.hidden = true; }, 350);
     if (window.show) show('feed');
     if (window.loadHK) window.loadHK(); // сообщения и посты от HealKap для этого аккаунта
