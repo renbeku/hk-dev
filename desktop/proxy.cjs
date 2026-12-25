@@ -14,7 +14,7 @@ const DROP = new Set(['set-cookie', 'content-encoding', 'content-length', 'trans
 const apiAllowed = (pathname) => API.some((p) => pathname.startsWith(p));
 
 // Адреса те же, что на сайте: кабинет в /clinic/, общие с приложением e2ee.js и значки в корне.
-const SITE = [/^\/clinic\//, /^\/e2ee\.js$/, /^\/assets\/icons\/[a-z0-9-]+\.(png|svg)$/];
+const SITE = [/^\/clinic\//, /^\/e2ee\.js$/, /^\/assets\/(icons|badges)\/[a-z0-9-]+\.(png|svg)$/];
 
 /** Файл сайта по адресу; null: такого адреса нет или он не для кабинета. root: корень репозитория или папка site в сборке. */
 function resolveFile(pathname, root) {
