@@ -225,7 +225,7 @@ function login(note = '', captcha = null, name = '') {
   };
 }
 function second(ticket, name) {
-  draw(root, html`<div class="login"><form class="card"><span class="wm" role="img" aria-label="HealKap"></span><h1>Подтвердите вход</h1><p class="muted">Введите код из приложения аутентификатора или резервный код</p>
+  draw(root, html`<div class="login"><form class="card"><span class="wm" role="img" aria-label="HealKap"></span><h1>Подтвердите вход</h1><p class="muted">Введите код из приложения аутентификатора или запасной код</p>
     <label>Код<input name="code" autocomplete="one-time-code" minlength="6" maxlength="20" required></label><p class="error" role="alert"></p>
     <button class="btn primary">Войти</button><button type="button" class="btn" data-back>Назад</button></form></div>`);
   const form = $('form'), btn = $('.primary', form);
