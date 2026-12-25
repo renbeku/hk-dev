@@ -2,11 +2,12 @@
 import { $, api, dayShort, dialog, draw, empty, get, html, loading, post, run, toast } from '../core.mjs';
 import { patientBody, patientFields, statusTag, watch } from '../appts.mjs';
 import { hm, local } from '../day.mjs';
+import { deptLine } from '../perms.mjs';
 import { tr } from '../i18n.mjs';
 
 const PAGE = 50;
-export default async function (el, { can, go, arg, alive }) {
-  draw(el, html`<header class="head"><div><h1>Пациенты</h1><p class="muted">Только этот медцентр. Телефоны и заметки на сервере зашифрованы</p></div><div class="tools"><button class="btn primary" data-new>Добавить пациента</button></div></header>
+export default async function (el, { me, can, go, arg, alive }) {
+  draw(el, html`<header class="head"><div><h1>Пациенты</h1><p class="muted">Только этот медцентр. Телефоны и заметки на сервере зашифрованы</p>${deptLine(me)}</div><div class="tools"><button class="btn primary" data-new>Добавить пациента</button></div></header>
     <input class="search" type="search" maxlength="80" placeholder="ФИО, телефон, номер или имя в HealKap" aria-label="Поиск пациента"><section class="card table-wrap" id="base">${loading}</section>`);
   const input = $('.search', el), box = $('#base', el), tz = (await get('/app/schedule')).tz;
   let list = [], end = false, turn = 0, wait = 0;

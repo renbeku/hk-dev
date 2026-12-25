@@ -3,6 +3,7 @@
 import { $, addDays, api, avatar, confirmDialog, dayLong, dayShort, dialog, draw, empty, get, getBranches, html, icon, loading, monday, plural, post, run, timeField, timeOf, toast, weekday, tzText } from '../core.mjs';
 import { hm, local, min, place as styled } from '../day.mjs';
 import { watch } from '../appts.mjs';
+import { deptLine } from '../perms.mjs';
 import { tr, word } from '../i18n.mjs';
 
 const KIND = { off: tr('Выходной'), vacation: tr('Отпуск'), sick: tr('Больничный') };
@@ -11,7 +12,7 @@ const HOUR = 52, MEMO = 'hk_clinic_shifts';   // высота часа в точ
 const hours = (a, b) => tr`${a} до ${b}`;
 const memo = () => { try { return JSON.parse(localStorage.getItem(MEMO)) || {}; } catch { return {}; } };
 
-export default async function (el, { can, go, alive }) {
+export default async function (el, { me, can, go, alive }) {
   draw(el, loading);
   const edit = can('schedule.edit'), keep = memo();
   let branches = await getBranches(), data = null, turn = 0;
@@ -52,21 +53,21 @@ export default async function (el, { can, go, alive }) {
   // ---- Неделя: строки врачи или кабинеты, столбцы дни ----
   function weekView() {
     const days = Array.from({ length: 7 }, (_, i) => addDays(first(), i)), t = today();
-    const chip = (s, sub) => html`<button class="pill ${s.own ? '' : 'other'} ${away(s.doctorId, s.day) ? 'idle' : ''}" ${s.own ? '' : 'disabled'} data-s="${s.own ? s.id : ''}"><b>${hours(hm(s.a), hm(s.b % 1440 || 1440))}</b>${sub && html`<small>${sub}</small>`}</button>`;
+    const chip = (s, sub) => html`<button class="pill ${s.id && s.own ? '' : 'other'} ${away(s.doctorId, s.day) ? 'idle' : ''}" ${s.id && s.own ? '' : 'disabled'} data-s="${s.own ? s.id : ''}"><b>${hours(hm(s.a), hm(s.b % 1440 || 1440))}</b>${sub && html`<small>${sub}</small>`}</button>`;
     const add = (d, doctor, room) => edit && d >= t && html`<button class="plus" data-new data-day="${d}" data-doctor="${doctor}" data-room="${room}" aria-label="Добавить смену, ${dayShort(d)}">+</button>`;
     const rows = by === 'doctors'
       ? data.doctors.map((d) => html`<tr><th><div class="who">${avatar(d.name, d.avatar)}<div><b>${d.name}</b><small>${word(d.specialty)}</small></div></div></th>${days.map((x) => { const a = away(d.id, x); return html`<td class="${x === t ? 'today' : ''}">${a && html`<button class="pill away" data-a="${a.id}" ${edit ? '' : 'disabled'}>${KIND[a.kind]}</button>`}${of(d.id, x).map((s) => chip(s, place(s)))}${add(x, d.id, '')}</td>`; })}</tr>`)
-      : [...br.rooms, { id: null, name: tr('Без кабинета') }].map((r) => html`<tr><th><b>${r.name}</b></th>${days.map((x) => html`<td class="${x === t ? 'today' : ''}">${data.shifts.filter((s) => s.own && s.day === x && s.roomId === r.id).map((s) => chip(s, [data.doctors.find((d) => d.id === s.doctorId)?.name, KIND[away(s.doctorId, x)?.kind]].filter(Boolean).join(', ')))}${add(x, '', r.id || '')}</td>`)}</tr>`);
+      : [...br.rooms, { id: null, name: tr('Без кабинета') }].map((r) => html`<tr><th><b>${r.name}</b></th>${days.map((x) => html`<td class="${x === t ? 'today' : ''}">${data.shifts.filter((s) => s.own && s.day === x && s.roomId === r.id).map((s) => chip(s, s.id ? [data.doctors.find((d) => d.id === s.doctorId)?.name, KIND[away(s.doctorId, x)?.kind]].filter(Boolean).join(', ') : tr('Занято')))}${add(x, '', r.id || '')}</td>`)}</tr>`);
     return html`<div class="card grid-wrap"><table class="grid week"><thead><tr><th>${by === 'doctors' ? tr('Врач') : tr('Кабинет')}</th>${days.map((d) => html`<th class="${d === t ? 'today' : ''}"><button data-day-open="${d}"><span>${weekday(d)}</span><b>${dayShort(d)}</b></button></th>`)}</tr></thead><tbody>${rows}</tbody></table></div>`;
   }
   function render() {
     const w = $('.grid-wrap,.day-wrap', el), at = w && [w.scrollTop, w.scrollLeft], title = view === 'day' ? dayLong(day) : tr`${dayShort(first())} по ${dayShort(addDays(first(), 6))}`;
     const seg = (name, list, on) => html`<div class="chips">${list.map(([k, t]) => html`<button class="chip ${k === on ? 'on' : ''}" data-${name}="${k}" aria-pressed="${k === on}">${t}</button>`)}</div>`;
-    draw(el, html`<header class="head"><div><h1>Смены врачей</h1><b class="cap">${title}</b><p class="muted small">${branches.length > 1 ? br.name + ', ' : ''}${tr`время ${tzText(br.tz)}`}</p></div>
+    draw(el, html`<header class="head"><div><h1>Смены врачей</h1><b class="cap">${title}</b><p class="muted small">${branches.length > 1 ? br.name + ', ' : ''}${tr`время ${tzText(br.tz)}`}</p>${deptLine(me)}</div>
       <div class="tools"><button class="round" data-nav="-1" aria-label="${view === 'day' ? tr('Прошлый день') : tr('Прошлая неделя')}">${icon('left')}</button><button class="btn" data-nav="0">Сегодня</button><button class="round" data-nav="1" aria-label="${view === 'day' ? tr('Следующий день') : tr('Следующая неделя')}">${icon('right')}</button></div></header>
       <div class="bar">${branches.length > 1 && html`<select name="branch" aria-label="Филиал">${branches.map((b) => html`<option value="${b.id}" ${b.id === br.id ? 'selected' : ''}>${b.name}</option>`)}</select>`}${seg('view', [['day', tr('День')], ['week', tr('Неделя')]], view)}${view === 'week' && seg('by', [['doctors', tr('Врачи')], ['rooms', tr('Кабинеты')]], by)}
         ${edit && data.doctors.length > 0 && html`<div class="tools">${view === 'week' && html`<button class="btn" data-copy>Повторить неделю</button>`}<button class="btn" data-away>Отметить отсутствие</button><button class="btn primary" data-new>Добавить смену</button></div>`}</div>
-      ${data.doctors.length ? (view === 'day' ? dayView() : weekView()) : html`<section class="card">${empty(tr('В медцентре пока нет врачей. Сначала пригласите их'))}${can('doctors.manage') && html`<div class="actions"><button class="btn" data-doctors>Открыть «Врачи»</button></div>`}</section>`}
+      ${data.doctors.length ? (view === 'day' ? dayView() : weekView()) : html`<section class="card">${empty(me.member?.reach === 'clinic' ? tr('В медцентре пока нет врачей. Сначала пригласите их') : tr('Здесь пока нет ваших врачей. Обратитесь к владельцу медцентра'))}${can('doctors.manage') && html`<div class="actions"><button class="btn" data-doctors>Открыть «Врачи»</button></div>`}</section>`}
       ${data.doctors.length > 0 && html`<p class="muted small">В эти часы пациента можно записать к врачу в разделе «Расписание врачей».</p>`}`);
     styled(el);
     const x = $('.grid-wrap,.day-wrap', el); if (x && at) [x.scrollTop, x.scrollLeft] = at;

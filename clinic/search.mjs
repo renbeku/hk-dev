@@ -14,7 +14,7 @@ export function search(box, { can, go, nav }) {
 
   async function load() {
     const ask = (ok, url) => (ok ? get(url).catch(() => null) : null);
-    const [cal, chats, work, staff, sales] = await Promise.all([ask(can('appts.view'), `/app/schedule/calendar?from=${localDay()}&days=31`), ask(can('chats'), '/app/chats'), ask(true, '/app/workplaces'), ask(can('owner'), '/app/clinic/members'), ask(can('orders'), '/app/sales')]);
+    const [cal, chats, work, staff, sales] = await Promise.all([ask(can('general'), `/app/schedule/calendar?from=${localDay()}&days=31`), ask(can('chats'), '/app/chats'), ask(true, '/app/workplaces'), ask(can('owner'), '/app/clinic/members'), ask(can('orders'), '/app/sales')]);
     const appts = (cal?.days || []).flatMap((d) => d.slots.filter((x) => x.status === 'booked').map((x) => ({ d, x })));
     data = [
       [tr('Записи'), 'cal', appts.map(({ d, x }) => ({ title: x.appt.patient, sub: `${dayShort(d.day)}, ${clock(x.at)}${x.appt.service ? ', ' + x.appt.service : ''}`, to: ['calendar', d.day] }))],

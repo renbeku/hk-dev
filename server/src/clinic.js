@@ -8,7 +8,27 @@ export const CLINIC_COOKIE = 'hk_clinic', DEVICE_COOKIE = 'hk_clinic_dev';
 export const OPEN_STATUS = ['created', 'pending', 'review', 'active'];
 export const CLINIC_PERMISSIONS = ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'posts', 'orders', 'audit.view'];
 export const ADMIN_DEFAULT = ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices'];
-export const permsOf = (m) => (m.role === 'owner' ? [...CLINIC_PERMISSIONS] : m.permissions.filter((p) => CLINIC_PERMISSIONS.includes(p)));
+// Переписка и уведомления у медцентра общие, по отделениям их не разделить: сотруднику с границей они закрыты.
+export const WHOLE_ONLY = ['chats', 'notices'];
+export const fitReach = (perms, reach) => (reach === 'clinic' ? perms : perms.filter((p) => !WHOLE_ONLY.includes(p)));
+export const permsOf = (m) => (m.role === 'owner' ? [...CLINIC_PERMISSIONS] : fitReach(m.permissions.filter((p) => CLINIC_PERMISSIONS.includes(p)), m.reach));
+
+/**
+ * Граница доступа. Филиалы и врачи, которых видит сотрудник: null означает всех, пустой список никого.
+ * Каждый адрес, который отдаёт записи, пациентов, смены или историю, обязан учитывать обе. Они складываются: видно то, что разрешено обеими.
+ */
+export const branchScope = (req) => (req.auth.member.role === 'owner' || !req.auth.member.branch_ids.length ? null : req.auth.member.branch_ids);
+export const doctorScope = (req) => req.auth.member.doctors;
+export const seesDoctor = (req, id) => { const d = doctorScope(req); return !d || d.includes(id); };
+/** Сотрудник с границей видит пациентов своих врачей: тех, кто к ним записан или ждёт времени, и тех, кого только что добавил сам.
+ * sql: условие для clinic_patients p, его значения args занимают номера с n. */
+export const patientScope = (req, n) => ({ args: [doctorScope(req), branchScope(req), req.auth.member.id], sql: `($${n}::uuid[] IS NULL
+    OR EXISTS (SELECT 1 FROM appointments x WHERE x.clinic_patient_id = p.id AND x.clinic_id = p.clinic_id AND x.doctor_id = ANY($${n}) AND ($${n + 1}::uuid[] IS NULL OR x.branch_id = ANY($${n + 1})))
+    OR EXISTS (SELECT 1 FROM clinic_waits x WHERE x.clinic_patient_id = p.id AND x.status = 'waiting' AND x.doctor_id = ANY($${n}) AND ($${n + 1}::uuid[] IS NULL OR x.branch_id IS NULL OR x.branch_id = ANY($${n + 1})))
+    OR (p.member_id = $${n + 2} AND NOT EXISTS (SELECT 1 FROM appointments x WHERE x.clinic_patient_id = p.id)))` });
+/** Врачи сотрудника m. Считается при каждом запросе: перевели врача в другое отделение, и доступ сменился сразу. */
+const DOCTORS = `CASE WHEN m.role = 'owner' OR m.reach = 'clinic' THEN NULL ELSE ARRAY(SELECT x.doctor_id FROM clinic_staff x LEFT JOIN clinic_departments d ON d.id = x.department_id AND d.archived_at IS NULL
+    WHERE x.clinic_id = m.clinic_id AND CASE m.reach WHEN 'own' THEN x.doctor_id = m.doctor_id ELSE d.id = ANY(m.department_ids) OR d.head_id = m.id END) END`;
 
 // Адрес → [право, действие для журнала]. Право null: любой сотрудник; 'owner': только владелец.
 const ROUTES = new Map(Object.entries({
@@ -56,6 +76,7 @@ const ROUTES = new Map(Object.entries({
   'GET /app/clinic/devices': [null], 'PATCH /app/clinic/devices/:id': ['owner'], 'POST /app/clinic/devices/:id/:act': ['owner'], 'POST /app/clinic/devices/end-all': ['owner'],
   'GET /app/clinic/members': ['owner'], 'POST /app/clinic/members': ['owner'], 'PATCH /app/clinic/members/:id': ['owner'], 'POST /app/clinic/members/:id/:act': ['owner'],
   'GET /app/clinic/roles': ['owner'], 'POST /app/clinic/roles': ['owner'], 'PUT /app/clinic/roles/:id': ['owner'], 'DELETE /app/clinic/roles/:id': ['owner'],
+  'GET /app/clinic/departments': ['owner'], 'POST /app/clinic/departments': ['owner'], 'PATCH /app/clinic/departments/:id': ['owner'], 'POST /app/clinic/departments/:id/archive': ['owner'],
   'GET /app/clinic/branches': [null], 'POST /app/clinic/branches': ['owner'], 'PATCH /app/clinic/branches/:id': ['owner'], 'POST /app/clinic/branches/:id/archive': ['owner'],
   'POST /app/clinic/branches/:id/rooms': ['owner'], 'PATCH /app/clinic/rooms/:id': ['owner'], 'POST /app/clinic/rooms/:id/archive': ['owner'],
   'GET /app/clinic/shifts': ['appts.view'], 'POST /app/clinic/shifts': ['schedule.edit'], 'PATCH /app/clinic/shifts/:id': ['schedule.edit'], 'DELETE /app/clinic/shifts/:id': ['schedule.edit'], 'POST /app/clinic/shifts/copy': ['schedule.edit'],
@@ -67,17 +88,20 @@ const ROUTES = new Map(Object.entries({
   'POST /app/clinic/services/import': ['profile.edit'], 'POST /app/clinic/services/prices': ['profile.edit'], 'POST /app/clinic/services/plans/:id/cancel': ['profile.edit'], 'POST /app/clinic/services/publish': ['profile.edit'], 'POST /app/clinic/services/from-page': ['profile.edit'],
   'GET /app/clinic/audit': ['audit.view'], 'GET /app/clinic/settings': ['owner'], 'PUT /app/clinic/settings': ['owner'],
 }));
+// Общий график медцентра: в нём записи не к врачам, а к самому медцентру, без филиала и отделения.
+const NO_BOUNDS = new Set(['GET /app/schedule/calendar', 'POST /app/appointments/:id/cancel']);
+const NO_DOCTOR_BOUNDS = new Set(['PUT /app/schedule/rules', 'PUT /app/schedule/days/:day', 'POST /app/schedule/days/:day/reset', 'POST /app/schedule/blocks']);
 // Что доступно с закрытого экрана.
 const WHEN_LOCKED = new Set(['POST /app/clinic/lock', 'POST /app/clinic/unlock', 'POST /app/clinic/unlock/options', 'POST /app/clinic/logout', 'GET /app/clinic/state']);
 
-/** Запись в историю действий медцентра. m: { clinic_id, id, full_name, role }, d: { id, name }. */
-export async function clinicAudit(q, { req, clinicId, member, device, action, target, before, after, result = 'ok' }) {
+/** Запись в историю действий медцентра. m: { clinic_id, id, full_name, role }, d: { id, name }. doctor: о каком враче запись, по нему её видит сотрудник с границей. */
+export async function clinicAudit(q, { req, clinicId, member, device, action, target, doctor, before, after, result = 'ok' }) {
   const a = req?.auth?.member ? req.auth : null, m = member || a?.member || null, d = device || a?.device || null;
   await q.query(
-    `INSERT INTO clinic_audit(clinic_id, member_id, member_name, role, device_id, device_name, ip, action, target, before, after, result)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+    `INSERT INTO clinic_audit(clinic_id, member_id, member_name, role, device_id, device_name, ip, action, target, before, after, result, doctor_id)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
     [clinicId || m.clinic_id, m?.id ?? null, m?.full_name ?? 'HealKap', m?.role ?? 'healkap', d?.id ?? null, d?.name ?? '', req?.ip ?? null, action, target == null ? null : String(target).slice(0, 200),
-      before === undefined ? null : JSON.stringify(before), after === undefined ? null : JSON.stringify(after), result]);
+      before === undefined ? null : JSON.stringify(before), after === undefined ? null : JSON.stringify(after), result, doctor ?? null]);
 }
 
 export async function createClinicSession(q, cfg, req, member, device) {
@@ -99,7 +123,7 @@ async function loadClinic(app, req) {
   const r = (await app.db.query(
     `SELECT s.id sid, s.stepup_until, s.locked_at, m.pin_hash IS NOT NULL AS pin, s.pin_tries, s.last_seen_at < now() - make_interval(mins => c.lock_minutes) AS idle,
             u.id uid, u.role urole, u.display_name, c.lock_minutes, d.id did, d.name dname,
-            m.id, m.clinic_id, m.role, m.permissions, m.full_name, m.position, m.branch_ids
+            m.id, m.clinic_id, m.role, m.permissions, m.full_name, m.position, m.branch_ids, m.reach, ${DOCTORS} AS doctors
        FROM sessions s JOIN clinic_members m ON m.id = s.member_id JOIN clinic_devices d ON d.id = s.device_id
        JOIN clinics c ON c.user_id = m.clinic_id JOIN users u ON u.id = c.user_id
       WHERE s.token_hash = $1 AND s.kind = 'clinic' AND s.revoked_at IS NULL AND s.expires_at > now()
@@ -109,7 +133,7 @@ async function loadClinic(app, req) {
   return {
     user: { id: r.uid, role: r.urole, display_name: r.display_name }, perms: [],
     session: { id: r.sid, stepup_until: r.stepup_until, locked: !!r.locked_at || r.idle, lockMinutes: r.lock_minutes, pin: r.pin, pinTries: r.pin_tries },
-    member: { id: r.id, clinic_id: r.clinic_id, role: r.role, full_name: r.full_name, position: r.position, permissions: permsOf(r), branch_ids: r.branch_ids }, device: { id: r.did, name: r.dname },
+    member: { id: r.id, clinic_id: r.clinic_id, role: r.role, full_name: r.full_name, position: r.position, permissions: permsOf(r), branch_ids: r.branch_ids, reach: r.reach, doctors: r.doctors }, device: { id: r.did, name: r.dname },
   };
 }
 
@@ -128,7 +152,8 @@ export async function clinicGuard(app, req) {
   if (WHEN_LOCKED.has(key)) return;
   const [perm, action] = ROUTES.get(key) || ['closed'];
   if (action) req.clinicAction = action;
-  const allowed = perm === null || (perm === 'owner' ? auth.member.role === 'owner' : auth.member.permissions.includes(perm));
+  const outside = (NO_BOUNDS.has(key) && (branchScope(req) || doctorScope(req))) || (NO_DOCTOR_BOUNDS.has(key) && doctorScope(req));
+  const allowed = !outside && (perm === null || (perm === 'owner' ? auth.member.role === 'owner' : auth.member.permissions.includes(perm)));
   if (!allowed) { req.clinicAction = action || 'access.denied'; throw new HttpError(403, 'missing_permission'); }
   // Новый ключ переписки отключает все рабочие места, поэтому заменить действующий может только владелец.
   if (key === 'PUT /app/e2ee/key' && req.body?.replace && auth.member.role !== 'owner') { req.clinicAction = 'e2ee.reset'; throw new HttpError(403, 'missing_permission'); }

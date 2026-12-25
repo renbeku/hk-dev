@@ -1,7 +1,7 @@
 // Лист ожидания медцентра. Раз в минуту сервер ищет каждому ожидающему ближайшее свободное время по сменам врачей,
 // поэтому неважно, как оно освободилось: отменили запись, перенесли её или врачу добавили смену.
 import { tx, HttpError, maskPhone } from '../lib.js';
-import { clinicAudit } from '../clinic.js';
+import { branchScope as scope, clinicAudit, doctorScope, patientScope, seesDoctor } from '../clinic.js';
 import { ACTIVE_SQL, blocked, secret, shiftsOf } from '../clinic-book.js';
 import { notify } from '../notify.js';
 import { addDays, localDay, momentOf, validDay } from '../zone.js';
@@ -74,7 +74,6 @@ export default async function (app) {
   const { db, cfg } = app, box = secret(cfg);
   const staff = (extra = {}) => ({ ...extra, preHandler: [app.appAuth(), async (req) => { if (!req.auth.member) throw new HttpError(403, 'staff_only'); }] });
   const cid = (req) => req.auth.member.clinic_id;
-  const scope = (req) => (req.auth.member.role === 'owner' || !req.auth.member.branch_ids.length ? null : req.auth.member.branch_ids);
   const byId = { params: obj({ id: uuid }) };
   const body = obj({ patientId: uuid, doctorId: { type: ['string', 'null'], format: 'uuid' }, branchId: { type: ['string', 'null'], format: 'uuid' }, service: { type: 'string', maxLength: 120 },
     minutes: { type: 'integer', minimum: 5, maximum: 240 }, from: DAY, till: DAY, fromMin: minute, toMin: minute }, ['patientId', 'minutes', 'from', 'till']);
@@ -84,7 +83,7 @@ export default async function (app) {
     const rows = (await db.query(`SELECT x.*, cp.name, cp.phone_enc, u.login, hk_pub_name(d.display_name, d.role) AS doctor, hk_pub_name(o.display_name, o.role) AS offer_name, coalesce(b.timezone, c.timezone) AS tz
       FROM (${ROW} WHERE w.clinic_id = $1 AND w.status = 'waiting') x JOIN clinics c ON c.user_id = x.clinic_id JOIN clinic_patients cp ON cp.id = x.clinic_patient_id
       LEFT JOIN users u ON u.id = cp.user_id AND u.status = 'active' LEFT JOIN users d ON d.id = x.doctor_id LEFT JOIN users o ON o.id = x.offer_doctor LEFT JOIN clinic_branches b ON b.id = x.offer_branch
-      WHERE $2::uuid[] IS NULL OR x.branch_id IS NULL OR x.branch_id = ANY($2) ORDER BY x.created_at, x.id`, [cid(req), allowed])).rows;
+      WHERE ($2::uuid[] IS NULL OR x.branch_id IS NULL OR x.branch_id = ANY($2)) AND ($3::uuid[] IS NULL OR x.doctor_id = ANY($3)) ORDER BY x.created_at, x.id`, [cid(req), allowed, doctorScope(req)])).rows;
     return rows.map((w) => {
       const t = box.open(w.phone_enc, `clinic_patient|${w.clinic_patient_id}|phone`), offer = w.offer_at && w.offer_at > new Date() && (!allowed || allowed.includes(w.offer_branch));
       return { id: w.id, patient: { id: w.clinic_patient_id, name: w.name, nick: w.login || null, phone: full ? t : maskPhone(t) || '' }, doctorId: w.doctor_id, doctor: w.doctor, branchId: w.branch_id, service: w.service, minutes: w.minutes,
@@ -98,7 +97,10 @@ export default async function (app) {
     if (!validDay(b.from) || !validDay(b.till) || b.from > b.till || b.till < today) throw new HttpError(400, 'bad_day');
     if (b.till > addDays(today, HORIZON)) throw new HttpError(400, 'wait_too_far');
     if (toMin - fromMin < b.minutes) throw new HttpError(400, 'bad_wait_hours');
-    if (!(await q.query('SELECT 1 FROM clinic_patients WHERE id = $1 AND clinic_id = $2', [b.patientId, clinic])).rowCount) throw new HttpError(404, 'patient_not_found');
+    const seen = patientScope(req, 3);
+    if (!(await q.query(`SELECT 1 FROM clinic_patients p WHERE p.id = $1 AND p.clinic_id = $2 AND ${seen.sql}`, [b.patientId, clinic, ...seen.args])).rowCount) throw new HttpError(404, 'patient_not_found');
+    if (!b.doctorId && doctorScope(req)) throw new HttpError(400, 'doctor_required');   // «любой врач» это весь медцентр
+    if (b.doctorId && !seesDoctor(req, b.doctorId)) throw new HttpError(404, 'doctor_not_found');
     if (b.doctorId && !(await q.query('SELECT 1 FROM clinic_staff WHERE clinic_id = $1 AND doctor_id = $2', [clinic, b.doctorId])).rowCount) throw new HttpError(404, 'doctor_not_found');
     if (b.branchId ? (allowed && !allowed.includes(b.branchId)) || !(await q.query('SELECT 1 FROM clinic_branches WHERE id = $1 AND clinic_id = $2 AND archived_at IS NULL', [b.branchId, clinic])).rowCount : allowed) throw new HttpError(404, 'branch_not_found');
     const have = (await q.query(`SELECT count(*)::int AS n, count(*) FILTER (WHERE clinic_patient_id = $2 AND doctor_id IS NOT DISTINCT FROM $3)::int AS same FROM clinic_waits WHERE clinic_id = $1 AND status = 'waiting'`, [clinic, b.patientId, b.doctorId ?? null])).rows[0];
@@ -107,13 +109,13 @@ export default async function (app) {
     const id = (await q.query(`INSERT INTO clinic_waits(clinic_id, clinic_patient_id, doctor_id, branch_id, service, minutes, from_day, till_day, from_min, to_min, member_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
       [clinic, b.patientId, b.doctorId ?? null, b.branchId ?? null, (b.service || '').trim(), b.minutes, b.from, b.till, fromMin, toMin, req.auth.member.id])).rows[0].id;
     await refresh(q, app, (await q.query(`${ROW} WHERE w.id = $1`, [id])).rows[0], { now: new Date(), quiet: true });
-    await clinicAudit(q, { req, action: 'wait.create', target: id });
+    await clinicAudit(q, { req, action: 'wait.create', target: id, doctor: b.doctorId });
     return { id };
   }));
   app.post('/waits/:id/remove', staff({ schema: byId }), (req) => tx(db, async (q) => {
-    const r = await q.query(`UPDATE clinic_waits SET status = 'removed' WHERE id = $1 AND clinic_id = $2 AND status = 'waiting' AND ($3::uuid[] IS NULL OR branch_id IS NULL OR branch_id = ANY($3))`, [req.params.id, cid(req), scope(req)]);
+    const r = await q.query(`UPDATE clinic_waits SET status = 'removed' WHERE id = $1 AND clinic_id = $2 AND status = 'waiting' AND ($3::uuid[] IS NULL OR branch_id IS NULL OR branch_id = ANY($3)) AND ($4::uuid[] IS NULL OR doctor_id = ANY($4)) RETURNING doctor_id`, [req.params.id, cid(req), scope(req), doctorScope(req)]);
     if (!r.rowCount) throw new HttpError(404, 'wait_not_found');
-    await clinicAudit(q, { req, action: 'wait.remove', target: req.params.id });
+    await clinicAudit(q, { req, action: 'wait.remove', target: req.params.id, doctor: r.rows[0].doctor_id });
     return { ok: true };
   }));
 }
