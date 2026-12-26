@@ -1,6 +1,7 @@
 // Филиалы и кабинеты. Смотреть может любой сотрудник, филиалы меняет владелец, кабинеты ещё управляющий и главврач филиала.
 import { $, api, confirmDialog, dialog, draw, empty, get, html, loading, plural, post, run, tag, toast, tzText } from '../core.mjs';
 import { tr, word } from '../i18n.mjs';
+import { newBranchNote } from '../subscription.mjs';
 
 export default async function (el, { can, go, alive }) {
   draw(el, loading);
@@ -17,12 +18,12 @@ export default async function (el, { can, go, alive }) {
   }
   /** Все пояса, которые знает эта программа, и текущий, даже если его в списке нет. */
   const zones = (on) => [...new Set([on, ...(Intl.supportedValuesOf?.('timeZone') || [])])].sort().map((z) => html`<option value="${z}" ${z === on ? 'selected' : ''}>${z.split('/').pop().replace(/_/g, ' ')}, ${tzText(z)}</option>`);
-  function form(b) {
+  function form(b, note) {
     const main = b?.main;
     dialog(b ? word(b.name) : tr('Новый филиал'), html`<label>Название<input name="name" minlength="2" maxlength="80" value="${word(b?.name)}" required></label>
       ${main ? html`<p class="muted small">Адрес и телефон основного филиала меняются в разделе «Страница», часовой пояс меняет HealKap: это данные самого медцентра.</p>` : html`<label>Адрес<input name="address" maxlength="200" value="${b?.address || ''}"></label><div class="two"><label>Телефон<input name="phone" type="tel" maxlength="20" placeholder="+37477123456" value="${b?.phone || ''}"></label><label>Часовой пояс<select name="tz">${zones(b?.tz || list.find((x) => x.main)?.tz || 'Asia/Yerevan')}</select></label></div>`}
       <label>Почта<input name="email" type="email" maxlength="120" value="${b?.email || ''}"></label>
-      ${!b && html`<p class="muted small">Сотрудникам, у которых выбраны прежние филиалы, новый сам не откроется. Но переписка, уведомления и страница общие: у кого они открыты, те увидят и новый филиал.</p>`}
+      ${!b && html`<p class="muted small">Сотрудникам, у которых выбраны прежние филиалы, новый сам не откроется. Но переписка, уведомления и страница общие: у кого они открыты, те увидят и новый филиал.</p>`}${note && html`<p class="note">${note}</p>`}
       <div class="actions">${b && !main && html`<button type="button" class="btn danger" data-k="end">Закрыть филиал</button>`}${main && html`<button type="button" class="btn" data-k="page">Открыть «Страница»</button>`}<button type="button" class="btn primary" data-k="save">Сохранить</button></div>`, {
       onClick: (x, close, d) => {
         if (x.dataset.k === 'page') { close(); return go('page'); }
@@ -46,7 +47,7 @@ export default async function (el, { can, go, alive }) {
   }
   el.onclick = (e) => {
     const x = e.target.closest('button'); if (!x) return; const d = x.dataset, b = list.find((y) => y.id === d.b);
-    if ('new' in d) form(); if ('edit' in d) form(b); if ('room' in d) room(b); if (d.r) room(b, b.rooms.find((r) => r.id === d.r));
+    if ('new' in d) run(x, async () => { const note = await get('/app/subscription').then(newBranchNote, () => ''); if (alive()) form(null, note); }); if ('edit' in d) form(b); if ('room' in d) room(b); if (d.r) room(b, b.rooms.find((r) => r.id === d.r));
   };
   await load();
 }

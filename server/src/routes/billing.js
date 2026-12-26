@@ -35,7 +35,7 @@ export default async function (app) {
     const plans = (await db.query('SELECT * FROM plans ORDER BY rank')).rows;
     const features = (await db.query('SELECT * FROM features ORDER BY key')).rows;
     const pf = (await db.query('SELECT * FROM plan_features')).rows;
-    return { plans, features, values: pf, self: await selfSettings(db), platformCurrency: await platformCurrency(db), prices: (await db.query('SELECT plan_id, months, amount::float8 AS amount FROM plan_prices ORDER BY plan_id, months')).rows };
+    return { plans, features, values: pf, self: await selfSettings(db), platformCurrency: await platformCurrency(db), prices: (await db.query('SELECT plan_id, months, branches, amount::float8 AS amount FROM plan_prices ORDER BY plan_id, branches, months')).rows };
   });
 
   // Изменение возможностей тарифа — глобальное изменение: повторная проверка, причина, запрет в период «охлаждения».
@@ -62,23 +62,30 @@ export default async function (app) {
   });
 
   // Выбор подписки в приложении: пробный период, валюта и цены за срок. Список цен заменяется целиком.
+  // branches: 0 цена врача; 1, 2 и 3 цена медцентра по числу филиалов, где 3 это «три и больше».
   app.put('/self', {
     preHandler: owner({ stepup: true, noCooldown: true }),
     schema: { body: { type: 'object', additionalProperties: false, required: ['trialOn', 'trialDays', 'currency', 'prices', 'reason'], properties: {
       trialOn: { type: 'boolean' }, trialDays: { type: 'integer', minimum: 1, maximum: 60 }, currency: { enum: [...CURRENCIES, null] }, reason: { type: 'string' },
-      prices: { type: 'array', maxItems: 40, items: { type: 'object', additionalProperties: false, required: ['plan', 'months', 'amount'], properties: { plan: { type: 'string', maxLength: 20 }, months: { enum: [1, 3, 6, 12] }, amount: { type: 'number', exclusiveMinimum: 0, maximum: 100000000 } } } } } } },
+      prices: { type: 'array', maxItems: 100, items: { type: 'object', additionalProperties: false, required: ['plan', 'months', 'branches', 'amount'], properties: { plan: { type: 'string', maxLength: 20 }, months: { enum: [1, 3, 6, 12] }, branches: { enum: [0, 1, 2, 3] }, amount: { type: 'number', exclusiveMinimum: 0, maximum: 100000000 } } } } } } },
   }, async (req) => {
     const { trialOn, trialDays, currency, prices } = req.body, reason = validateReason(req.body.reason);
     if (prices.length && !currency) throw new HttpError(400, 'currency_required');
     if (prices.some((p) => p.amount !== roundTo(p.amount, currency))) throw new HttpError(400, 'bad_value');
-    if (new Set(prices.map((p) => `${p.plan}|${p.months}`)).size !== prices.length) throw new HttpError(400, 'bad_value');
+    const at = new Map(prices.map((p) => [`${p.plan}|${p.months}|${p.branches}`, p.amount]));
+    if (at.size !== prices.length) throw new HttpError(400, 'bad_value');
+    // Медцентру нужны все три цены на срок, и с числом филиалов цена не падает: иначе второй филиал остался бы без цены или стоил дешевле одного.
+    for (const p of prices.filter((x) => x.branches)) {
+      const [a, b, c] = [1, 2, 3].map((n) => at.get(`${p.plan}|${p.months}|${n}`));
+      if (!(a <= b && b <= c)) throw new HttpError(400, 'branch_prices');
+    }
     return tx(db, async (q) => {
       const paid = new Set((await q.query('SELECT id FROM plans WHERE rank > 0')).rows.map((r) => r.id));
       if (prices.some((p) => !paid.has(p.plan))) throw new HttpError(400, 'unknown_plan');
-      const list = async () => (await q.query('SELECT plan_id AS plan, months, amount::float8 AS amount FROM plan_prices ORDER BY plan_id, months')).rows;
+      const list = async () => (await q.query('SELECT plan_id AS plan, months, branches, amount::float8 AS amount FROM plan_prices ORDER BY plan_id, branches, months')).rows;
       const before = { ...await selfSettings(q), prices: await list() }, value = { trialOn, trialDays, currency };
       await q.query('DELETE FROM plan_prices');
-      for (const p of prices) await q.query('INSERT INTO plan_prices(plan_id, months, amount) VALUES($1,$2,$3)', [p.plan, p.months, p.amount]);
+      for (const p of prices) await q.query('INSERT INTO plan_prices(plan_id, months, branches, amount) VALUES($1,$2,$3,$4)', [p.plan, p.months, p.branches, p.amount]);
       await q.query(`INSERT INTO platform_settings(key, value, updated_by, updated_at) VALUES('self_subscription', $1, $2, now()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`, [JSON.stringify(value), req.auth.user.id]);
       await audit(q, { req, action: 'plan.self', targetType: 'plan', before, after: { ...value, prices: await list() }, reason });
       return { ok: true };

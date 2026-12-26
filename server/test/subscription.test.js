@@ -144,17 +144,20 @@ test('подписку, назначенную супер админом, кон
   assert.equal((await start('третий', 'pro')).status, 409);
 });
 
+/** Одна цена врачу и медцентру при любом числе филиалов. */
+const all = (months, amount, plan = 'pro') => [0, 1, 2, 3].map((branches) => ({ plan, months, branches, amount }));
+
 test('медцентр на проверке пробный период не начинает; цены и пробный период меняет только супер админ', async () => {
-  const body = { trialOn: true, trialDays: 5, currency: 'AMD', prices: [{ plan: 'pro', months: 1, amount: 9900 }, { plan: 'pro', months: 12, amount: 99000 }], reason: 'первые цены' };
+  const body = { trialOn: true, trialDays: 5, currency: 'AMD', prices: [...all(1, 9900), ...all(12, 99000)], reason: 'первые цены' };
   assert.equal((await S.admin.put('/api/panel/billing/self', body)).status, 403);
-  assert.equal((await S.owner.put('/api/panel/billing/self', { ...body, prices: [{ plan: 'pro', months: 1, amount: 9.99 }] })).json.error, 'bad_value', 'у драма сотых нет');
+  assert.equal((await S.owner.put('/api/panel/billing/self', { ...body, prices: all(1, 9.99) })).json.error, 'bad_value', 'у драма сотых нет');
   assert.equal((await S.owner.put('/api/panel/billing/self', { ...body, currency: null })).json.error, 'currency_required');
-  assert.equal((await S.owner.put('/api/panel/billing/self', { ...body, prices: [{ plan: 'free', months: 1, amount: 5 }] })).status, 400);
+  assert.equal((await S.owner.put('/api/panel/billing/self', { ...body, prices: all(1, 5, 'free') })).status, 400);
   assert.equal((await S.owner.put('/api/panel/billing/self', body)).status, 200);
   const v = await view('центр');
   assert.equal(v.currency, 'AMD'); assert.equal(v.trial.days, 5);
   assert.deepEqual(v.plans.find((p) => p.id === 'pro').prices, [{ months: 1, amount: 9900 }, { months: 12, amount: 99000 }]);
-  assert.equal((await S.owner.put('/api/panel/billing/self', { ...body, currency: 'USD', prices: [{ plan: 'pro', months: 1, amount: 9.99 }] })).status, 200);
+  assert.equal((await S.owner.put('/api/panel/billing/self', { ...body, currency: 'USD', prices: all(1, 9.99) })).status, 200);
   assert.deepEqual((await view('центр')).plans.find((p) => p.id === 'pro').prices, [{ months: 1, amount: 9.99 }]);
   assert.equal((await S.owner.get('/api/panel/billing/plans')).json.prices[0].amount, 9.99);
   assert.equal((await S.owner.put('/api/panel/billing/self', { ...body, trialOn: false, prices: [] })).status, 200);
@@ -164,4 +167,29 @@ test('медцентр на проверке пробный период не н
   assert.deepEqual([(await start('центр', 'pro')).status, (await view('центр')).trial.reason], [403, 'account_inactive']);
   await db.query(`UPDATE clinics SET status = 'active' WHERE user_id = $1`, [U['центр'].id]);
   assert.equal((await start('центр', 'pro')).status, 200);
+});
+
+test('цена медцентра зависит от числа открытых филиалов, у врача своя; филиалы ничего не ограничивает', async () => {
+  const set = (prices) => S.owner.put('/api/panel/billing/self', { trialOn: true, trialDays: 3, currency: 'USD', prices, reason: 'цены по филиалам' });
+  const row = (branches, amount, months = 1) => ({ plan: 'pro', months, branches, amount });
+  const good = [row(0, 5), row(1, 10), row(2, 18), row(3, 25)];
+  assert.equal((await set(good.slice(0, 3))).json.error, 'branch_prices', 'без цены за 3 и больше нельзя');
+  assert.equal((await set([row(1, 10), row(2, 9), row(3, 25)])).json.error, 'branch_prices', 'два филиала не дешевле одного');
+  assert.equal((await set([{ plan: 'pro', months: 1, amount: 10 }])).status, 400, 'открытая старая панель не сотрёт цены медцентров');
+  assert.equal((await set([...good, row(2, 20)])).status, 400);
+  assert.equal((await set([...good, row(0, 50, 12)])).status, 200, 'цену только врачу задать можно');
+
+  const pro = (v) => v.plans.find((p) => p.id === 'pro'), id = U['центр'].id;
+  const add = (n) => db.query(`INSERT INTO clinic_branches(clinic_id, name, timezone) VALUES($1, $2, 'Asia/Yerevan')`, [id, n]);
+  const doc = await view('врач');
+  assert.deepEqual(pro(doc).prices, [{ months: 1, amount: 5 }, { months: 12, amount: 50 }]);
+  assert.ok(!('tiers' in pro(doc)) && !('branches' in doc), 'врачу цены медцентров не показываем');
+
+  let v = await view('центр');
+  assert.deepEqual([v.branches, v.tier, pro(v).prices], [1, 1, [{ months: 1, amount: 10 }]]);
+  assert.deepEqual(pro(v).tiers, [10, 18, 25].map((amount, i) => ({ months: 1, branches: i + 1, amount })));
+  await add('Север'); v = await view('центр'); assert.deepEqual([v.branches, v.tier, pro(v).prices[0].amount], [2, 2, 18]);
+  await add('Юг'); await add('Запад'); v = await view('центр'); assert.deepEqual([v.branches, v.tier, pro(v).prices[0].amount], [4, 3, 25], 'дальше цена не растёт');
+  await db.query(`UPDATE clinic_branches SET archived_at = now() WHERE clinic_id = $1 AND NOT main`, [id]);
+  assert.equal((await view('центр')).tier, 1, 'закрытые филиалы не считаются');
 });

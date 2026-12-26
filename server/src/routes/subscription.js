@@ -51,14 +51,19 @@ export default async function (app) {
     const off = (await db.query(`SELECT value FROM platform_settings WHERE key = 'disabled_features'`)).rows[0]?.value || [];
     const plans = (await db.query('SELECT id FROM plans ORDER BY rank')).rows;
     const values = (await db.query('SELECT plan_id, feature_key, value FROM plan_features WHERE feature_key = ANY($1)', [SHOWN.filter((k) => !off.includes(k))])).rows;
-    const prices = set.currency ? (await db.query('SELECT plan_id, months, amount::float8 AS amount FROM plan_prices ORDER BY months')).rows : [];
+    // У медцентра цена зависит от числа открытых филиалов: tier 1, 2 или 3 («три и больше»). У врача своя цена, tier 0.
+    const clinic = req.auth.user.role === 'clinic', open = clinic ? (await db.query('SELECT count(*)::int AS n FROM clinic_branches WHERE clinic_id = $1 AND archived_at IS NULL', [id])).rows[0].n : 0;
+    const tier = clinic ? Math.min(Math.max(open, 1), 3) : 0;
+    const all = set.currency ? (await db.query('SELECT plan_id, months, branches, amount::float8 AS amount FROM plan_prices WHERE (branches > 0) = $1 ORDER BY months, branches', [clinic])).rows : [];
+    const prices = all.filter((x) => x.branches === tier);
     const history = (await db.query('SELECT plan_id AS plan, source, effective_at AS at FROM subscriptions WHERE user_id = $1 AND effective_at <= now() ORDER BY effective_at DESC LIMIT 20', [id])).rows;
     const why = trialBlock(s, set, inactive);
     return {
       plan: s.plan, source: s.source, since: s.since, next: s.next && { plan: s.next.plan_id, at: s.next.effective_at },
       trial: { active: s.active, endsAt: s.active ? s.trial?.ends_at || null : null, days: set.trialDays, can: !why, reason: why },
-      currency: set.currency,
-      plans: plans.map((p) => ({ id: p.id, prices: prices.filter((x) => x.plan_id === p.id).map(({ months, amount }) => ({ months, amount })), features: Object.fromEntries(values.filter((v) => v.plan_id === p.id).map((v) => [v.feature_key, v.value])) })),
+      currency: set.currency, ...(clinic && { branches: open, tier }),
+      plans: plans.map((p) => ({ id: p.id, prices: prices.filter((x) => x.plan_id === p.id).map(({ months, amount }) => ({ months, amount })),
+        ...(clinic && { tiers: all.filter((x) => x.plan_id === p.id).map(({ months, branches, amount }) => ({ months, branches, amount })) }), features: Object.fromEntries(values.filter((v) => v.plan_id === p.id).map((v) => [v.feature_key, v.value])) })),
       history,
     };
   });
