@@ -249,7 +249,7 @@ export default async function (app) {
     await db.query('UPDATE sessions SET locked_at = coalesce(locked_at, now()), stepup_until = NULL WHERE id = $1', [req.auth.session.id]);
     return { ok: true };
   });
-  // Код экрана из 6 цифр: только открывает закрытый экран. Важные действия он не подтверждает.
+  // Код пароль из 6 цифр: только открывает закрытый экран. Важные действия он не подтверждает.
   const pinHash = (id, pin) => hmac(cfg.hmacKey, `clinic_pin|${id}|${pin}`);
   const easy = (p) => /^(\d)\1{5}$/.test(p) || '01234567890'.includes(p) || '09876543210'.includes(p);
   app.put('/pin', critical({ schema: { body: obj({ pin: PIN }, ['pin']) } }), async (req) => {
