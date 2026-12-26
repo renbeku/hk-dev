@@ -46,6 +46,13 @@ test('первое подключение: способ включается т�
   Object.assign(O, { c, secret: n.secret, id: ownerId });
 });
 
+test('старой программе приходит одна подсказка обновиться, новой и браузеру нет', async () => {
+  const n = async () => (await db.query("SELECT 1 FROM notifications WHERE user_id = $1 AND kind = 'program_old'", [clinic])).rowCount;
+  const as = async (ua) => { O.c.ua = ua; good(await O.c.get(A + '/me')); delete O.c.ua; return n(); }, WIN = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)';
+  assert.equal(await as(WIN + ' Chrome/140'), 0); assert.equal(await as(WIN + ' HealKapDesktop/1.0.21 SelfUpdate'), 0);
+  assert.equal(await as(WIN + ' HealKapDesktop/1.32.0'), 1); assert.equal(await as(WIN + ' HealKapDesktop/1.0.20'), 1);
+});
+
 test('важное действие требует свежий код, использованный второй раз не проходит', async () => {
   const add = () => O.c.post(A + '/members', { name: 'Регистратор', post: 'reception' });
   bad(await add(), 403, 'stepup_required');

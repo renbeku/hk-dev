@@ -75,6 +75,8 @@ const TITLE = [
   ['Новое устройство ждёт подтверждения', 'A new device is waiting for approval', 'Նոր սարքը սպասում է հաստատման'],
   ['Вход с нового адреса', 'Sign in from a new address', 'Մուտք նոր հասցեից'],
   ['Вход по коду закрыт на время', 'Code sign in is paused', 'Կոդով մուտքը ժամանակավորապես փակվել է'],
+  ['Обновите программу на компьютере', 'Update the computer program', 'Թարմացրեք համակարգչի ծրագիրը'],
+  ['Откройте healk.site/clinic в браузере, войдите, выберите «Настройки» и нажмите «Скачать для Windows». Новую версию ставьте поверх, дальше программа сама сообщит об обновлениях.', 'Open healk.site/clinic in a browser, sign in, choose “Settings” and press “Download for Windows”. Install the new version over the old one, after that the program will tell you about updates itself.', 'Բրաուզերում բացեք healk.site/clinic, մուտք գործեք, ընտրեք «Կարգավորումներ» և սեղմեք «Ներբեռնել Windows-ի համար»։ Նոր տարբերակը տեղադրեք հնի վրա, այնուհետև ծրագիրն ինքը կտեղեկացնի թարմացումների մասին։'],
   ['Цены изменены по плану', 'Scheduled prices are now in effect', 'Գները փոխվել են ըստ պլանի'],
   // Место работы
   ['Врач указал ваш медцентр местом работы', 'A doctor listed your medical center as a workplace', 'Բժիշկը նշել է ձեր բժշկական կենտրոնը որպես աշխատավայր'],

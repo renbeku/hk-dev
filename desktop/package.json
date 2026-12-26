@@ -1,7 +1,7 @@
 {
   "name": "healkap-desktop",
   "productName": "HealKap Медцентр",
-  "version": "1.0.20",
+  "version": "1.0.21",
   "description": "Личный кабинет медцентра HealKap для компьютера",
   "author": "HealKap",
   "homepage": "https://healk.site",
@@ -14,6 +14,9 @@
     "dist:mac": "electron-builder --mac --publish never",
     "dist:linux": "electron-builder --linux AppImage --x64 --publish never"
   },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
   "devDependencies": {
     "acorn": "^8.19.2",
     "electron": "45.8.2",
@@ -25,7 +28,8 @@
     "executableName": "HealKap",
     "asar": true,
     "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["main.cjs", "preload.cjs", "proxy.cjs"],
+    "files": ["main.cjs", "preload.cjs", "proxy.cjs", "update.cjs"],
+    "publish": { "provider": "generic", "url": "https://github.com/renbeku/hk-dev/releases/latest/download/" },
     "extraResources": [
       { "from": "../clinic", "to": "site/clinic" },
       { "from": "../e2ee.js", "to": "site/e2ee.js" },
@@ -55,8 +59,9 @@
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
-      "artifactName": "HealKap-Setup-${version}.${ext}",
+      "artifactName": "HealKap-Setup.${ext}",
       "shortcutName": "HealKap Медцентр",
+      "differentialPackage": false,
       "language": "1049"
     },
     "mac": { "target": ["dmg"], "category": "public.app-category.medical", "icon": "../assets/icons/clinic-512.png", "artifactName": "HealKap-${version}-${arch}.${ext}" },
