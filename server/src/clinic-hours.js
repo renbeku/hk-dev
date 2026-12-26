@@ -1,8 +1,8 @@
 // График врача в медцентре. Обычные часы по дням недели (clinic_doctor_hours) превращаются в смены на HORIZON дней вперёд,
 // отдельный день можно поменять (clinic_doctor_days). Записи, расписание и свободное время по-прежнему считаются по сменам.
-// Часы врача всегда внутри графика медцентра: его рабочих часов, особых дней и перерывов. Время местное для филиала.
+// Часы врача всегда внутри графика своего филиала (branch-hours.js): его рабочих часов, особых дней и перерывов. Время местное для филиала.
 import { tx, HttpError } from './lib.js';
-import { DEFAULT_RULES } from './booking.js';
+import { daysOf, weekOf } from './branch-hours.js';
 import { ACTIVE_SQL } from './clinic-book.js';
 import { branchScope, seesDoctor } from './clinic.js';
 import { addDays, dowOf, hmOf, localDay, localTime, momentOf, toMin } from './zone.js';
@@ -10,10 +10,9 @@ import { addDays, dowOf, hmOf, localDay, localTime, momentOf, toMin } from './zo
 export const HORIZON = 90;
 const mins = (list) => (list || []).map(([a, b]) => [toMin(a), toMin(b)]);
 
-/** Рабочее время медцентра с from по to: open(day) часы без вычета перерывов, breaks перерывы. */
-export async function clinicHours(q, clinic, from, to) {
-  const rules = (await q.query('SELECT rules FROM doctor_schedules WHERE user_id = $1', [clinic])).rows[0]?.rules || DEFAULT_RULES;
-  const special = new Map((await q.query(`SELECT to_char(day, 'YYYY-MM-DD') AS day, off, ranges FROM doctor_schedule_days WHERE user_id = $1 AND day BETWEEN $2 AND $3`, [clinic, from, to])).rows.map((r) => [r.day, r]));
+/** Рабочее время филиала с from по to: open(day) часы без вычета перерывов, breaks перерывы. br: { id, clinic_id, main }. */
+export async function branchHours(q, br, from, to) {
+  const rules = await weekOf(q, br), special = new Map((await daysOf(q, br, from, to)).map((r) => [r.day, r]));
   const week = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, join(mins(rules.week[d]))]));
   return { week, breaks: mins(rules.breaks), open: (day) => { const s = special.get(day); return s ? (s.off ? [] : join(mins(s.ranges))) : week[dowOf(day)]; } };
 }
@@ -32,7 +31,7 @@ export function cut(list, open, breaks) {
 }
 
 /** Филиал: пояс и действующие кабинеты. */
-export const branchOf = async (q, id) => (await q.query(`SELECT b.id, b.clinic_id, b.name, coalesce(b.timezone, c.timezone) AS tz, ARRAY(SELECT r.id FROM clinic_rooms r WHERE r.branch_id = b.id AND r.archived_at IS NULL) AS rooms
+export const branchOf = async (q, id) => (await q.query(`SELECT b.id, b.clinic_id, b.main, b.name, coalesce(b.timezone, c.timezone) AS tz, ARRAY(SELECT r.id FROM clinic_rooms r WHERE r.branch_id = b.id AND r.archived_at IS NULL) AS rooms
   FROM clinic_branches b JOIN clinics c ON c.user_id = b.clinic_id WHERE b.id = $1`, [id])).rows[0];
 /** Кабинет обязателен, если они в филиале есть: иначе двух врачей можно посадить в один. */
 export function needRoom(br, room) {
@@ -85,7 +84,7 @@ export const pin = async (q, { clinic, doctor, branch, day }) => {
  */
 export async function applyHours(q, h, { from, to, skip = false, hours, req }) {
   const clinic = h.clinic_id, doctor = h.doctor_id, br = await branchOf(q, h.branch_id), rooms = new Set(br.rooms);
-  hours ||= await clinicHours(q, clinic, from, to);
+  hours ||= await branchHours(q, br, from, to);
   let list = await taken(q, clinic, from, to);
   const mine = list.filter((s) => s.doctor_id === doctor && s.branch_id === br.id), appts = await booked(q, { clinic, doctor, br, from, to });
   const pinned = new Set((await q.query(`SELECT to_char(day, 'YYYY-MM-DD') AS day FROM clinic_doctor_days WHERE clinic_id = $1 AND doctor_id = $2 AND branch_id = $3 AND day BETWEEN $4 AND $5`, [clinic, doctor, br.id, from, to])).rows.map((r) => r.day));
@@ -111,16 +110,17 @@ export async function applyHours(q, h, { from, to, skip = false, hours, req }) {
   return { kept, skipped: busy.map((x) => x.day) };
 }
 
-/** Медцентр изменил свой график: обычные часы врачей подстраиваются сами, а то, что поставлено руками или с записями, остаётся. Возвращает, сколько такого вне нового графика. */
-export async function clinicChanged(q, clinic) {
-  const all = (await q.query('SELECT h.*, coalesce(b.timezone, c.timezone) AS tz FROM clinic_doctor_hours h JOIN clinic_branches b ON b.id = h.branch_id AND b.archived_at IS NULL JOIN clinics c ON c.user_id = h.clinic_id WHERE h.clinic_id = $1 ORDER BY h.doctor_id, h.branch_id', [clinic])).rows;
+/** Изменились часы филиалов: обычные часы врачей в них подстраиваются сами, а то, что поставлено руками или с записями, остаётся. Возвращает, сколько такого вне нового графика. */
+export async function clinicChanged(q, clinic, branches) {
+  const all = (await q.query('SELECT h.*, coalesce(b.timezone, c.timezone) AS tz FROM clinic_doctor_hours h JOIN clinic_branches b ON b.id = h.branch_id AND b.archived_at IS NULL JOIN clinics c ON c.user_id = h.clinic_id WHERE h.clinic_id = $1 AND h.branch_id = ANY($2) ORDER BY h.doctor_id, h.branch_id', [clinic, branches])).rows;
   for (const h of all) { const today = localDay(new Date(), h.tz); await applyHours(q, h, { from: today, to: addDays(today, HORIZON), skip: true }); }
-  return outside(q, clinic);
+  return outside(q, clinic, branches);
 }
-/** Будущие смены вне графика медцентра и записи в них. */
-export async function outside(q, clinic) {
-  const today = localDay(), list = (await taken(q, clinic, today, addDays(today, 370))).filter((s) => s.day >= localDay(new Date(), s.tz)), hours = await clinicHours(q, clinic, today, addDays(today, 371));
-  const out = list.filter((s) => !within(hours.open(s.day), s.from_min, s.to_min));
+/** Будущие смены вне часов этих филиалов и записи в них. */
+export async function outside(q, clinic, branches) {
+  const from = addDays(localDay(), -1), to = addDays(from, 372), hours = new Map();   // день запаса: у филиалов бывают разные пояса
+  for (const id of branches) hours.set(id, await branchHours(q, await branchOf(q, id), from, to));
+  const out = (await taken(q, clinic, from, to)).filter((s) => hours.has(s.branch_id) && s.day >= localDay(new Date(), s.tz) && !within(hours.get(s.branch_id).open(s.day), s.from_min, s.to_min));
   if (!out.length) return { shifts: 0, appts: 0 };
   const n = (await q.query(`SELECT count(*)::int AS n FROM appointments a WHERE a.clinic_id = $1 AND a.status IN ${ACTIVE_SQL} AND a.starts_at > now() AND EXISTS (
       SELECT 1 FROM json_to_recordset($2::json) AS x(doctor_id uuid, branch_id uuid, a timestamptz, b timestamptz) WHERE x.doctor_id = a.doctor_id AND x.branch_id = a.branch_id AND a.starts_at >= x.a AND a.starts_at < x.b)`,

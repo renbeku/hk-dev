@@ -137,6 +137,9 @@ export class Client {
   }
 }
 export const tokenFrom = (out) => /#enroll=(\S+)/.exec(out)[1];
-/** Медцентр открыт круглосуточно и без перерыва: для тестов, где график медцентра ни при чём. */
-export const openAlways = (db, ...clinics) => Promise.all(clinics.map((id) => db.query('INSERT INTO doctor_schedules(user_id, rules) VALUES($1,$2) ON CONFLICT (user_id) DO UPDATE SET rules = EXCLUDED.rules',
-  [id, JSON.stringify({ slot: 30, week: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, [['00:00', '24:00']]])), breaks: [], horizon: 30, notice: 2, maxPerDay: 0 })])));
+/** Медцентр открыт круглосуточно и без перерыва во всех филиалах: для тестов, где часы работы ни при чём. */
+export const openAlways = (db, ...clinics) => Promise.all(clinics.map(async (id) => {
+  const week = JSON.stringify(Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, [['00:00', '24:00']]])));
+  await db.query('INSERT INTO doctor_schedules(user_id, rules) VALUES($1,$2) ON CONFLICT (user_id) DO UPDATE SET rules = EXCLUDED.rules', [id, JSON.stringify({ slot: 30, week: JSON.parse(week), breaks: [], horizon: 30, notice: 2, maxPerDay: 0 })]);
+  await db.query('INSERT INTO clinic_branch_hours(branch_id, clinic_id, week) SELECT id, clinic_id, $2 FROM clinic_branches WHERE clinic_id = $1 AND NOT main ON CONFLICT (branch_id) DO UPDATE SET week = EXCLUDED.week, breaks = EXCLUDED.breaks', [id, week]);
+}));

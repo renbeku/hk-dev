@@ -101,6 +101,7 @@ const ROUTES = new Map(Object.entries({
   'GET /app/clinic/departments': ['staff.view'], 'POST /app/clinic/departments': ['departments.manage'], 'PATCH /app/clinic/departments/:id': ['departments.manage'], 'POST /app/clinic/departments/:id/archive': ['departments.manage'],
   'GET /app/clinic/branches': [null], 'POST /app/clinic/branches': ['owner'], 'PATCH /app/clinic/branches/:id': ['owner'], 'POST /app/clinic/branches/:id/archive': ['owner'],
   'POST /app/clinic/branches/:id/rooms': ['rooms'], 'PATCH /app/clinic/rooms/:id': ['rooms'], 'POST /app/clinic/rooms/:id/archive': ['rooms'],
+  'GET /app/clinic/branch-hours': ['appts.view'], 'PUT /app/clinic/branch-hours/:id': ['schedule.edit'], 'PUT /app/clinic/branch-days/:day': ['schedule.edit'],
   'GET /app/clinic/shifts': ['appts.view'], 'POST /app/clinic/shifts': ['schedule.edit'], 'PATCH /app/clinic/shifts/:id': ['schedule.edit'], 'DELETE /app/clinic/shifts/:id': ['schedule.edit'], 'POST /app/clinic/shifts/copy': ['schedule.edit'],
   'GET /app/clinic/doctors': ['appts.view'], 'GET /app/clinic/doctors/:id/hours': ['appts.view'], 'PUT /app/clinic/doctors/:id/hours': ['schedule.edit'], 'PUT /app/clinic/doctors/:id/days/:day': ['schedule.edit'], 'POST /app/clinic/doctors/:id/days/:day/reset': ['schedule.edit'],
   'POST /app/clinic/absences': ['schedule.edit'], 'DELETE /app/clinic/absences/:id': ['schedule.edit'],
