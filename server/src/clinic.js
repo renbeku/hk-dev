@@ -35,12 +35,13 @@ export const viewScope = (req) => {
 };
 export const doctorScope = (req) => req.auth.member.doctors;
 export const seesDoctor = (req, id) => { const d = doctorScope(req); return !d || d.includes(id); };
-/** Сотрудник с границей видит пациентов своих врачей и филиалов: тех, кто к ним записан или ждёт времени, и тех, кого только что добавил сам.
+/** Сотрудник с границей видит пациентов своих врачей и филиалов: тех, кто к ним записан или ждёт времени, чью карточку завели в его филиале, и тех, кого только что добавил сам.
  * sql: условие для clinic_patients p, его значения args занимают номера с n. */
 export const patientScope = (req, n, branches = branchScope(req)) => ({ args: [doctorScope(req), branches, req.auth.member.id], sql: `(($${n}::uuid[] IS NULL AND $${n + 1}::uuid[] IS NULL)
     OR EXISTS (SELECT 1 FROM appointments x WHERE x.clinic_patient_id = p.id AND x.clinic_id = p.clinic_id AND ($${n}::uuid[] IS NULL OR x.doctor_id = ANY($${n})) AND ($${n + 1}::uuid[] IS NULL OR x.branch_id = ANY($${n + 1})))
     OR EXISTS (SELECT 1 FROM clinic_waits x WHERE x.clinic_patient_id = p.id AND x.status = 'waiting' AND ($${n}::uuid[] IS NULL OR x.doctor_id = ANY($${n})) AND ($${n + 1}::uuid[] IS NULL OR x.branch_id IS NULL OR x.branch_id = ANY($${n + 1})))
-    OR (p.member_id = $${n + 2} AND NOT EXISTS (SELECT 1 FROM appointments x WHERE x.clinic_patient_id = p.id)))` });
+    OR ($${n}::uuid[] IS NULL AND p.branch_id = ANY($${n + 1}))
+    OR (p.member_id = $${n + 2} AND ($${n + 1}::uuid[] IS NULL OR p.branch_id = ANY($${n + 1})) AND NOT EXISTS (SELECT 1 FROM appointments x WHERE x.clinic_patient_id = p.id)))` });
 /** Карточка пациента одна на все филиалы: сотрудник филиала записывает и того, кто раньше был в другом, если назвал его телефон или ник целиком. Заведующему чужие закрыты. */
 export const booksAny = (req) => !doctorScope(req);
 /** Врачи сотрудника m. Считается при каждом запросе: перевели врача в другое отделение, и доступ сменился сразу. */

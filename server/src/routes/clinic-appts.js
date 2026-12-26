@@ -83,19 +83,27 @@ export default async function (app) {
   }
   const newPatient = obj({ name: line(120, 2), phone, birth: DAY, sex, city: line(80), nick: line(40) }, ['name']);
   const checkBirth = (d) => { if (d && (!validDay(d) || d > localDay() || d < '1900-01-01')) throw new HttpError(400, 'bad_birth'); };
-  async function addPatient(q, req, b) {
+  /** Филиал новой карточки: выбранный, а если не выбран, первый из доступных: основной стоит в начале. */
+  async function homeOf(q, req, id) {
+    const open = (await q.query('SELECT id FROM clinic_branches WHERE clinic_id = $1 AND archived_at IS NULL AND ($2::uuid[] IS NULL OR id = ANY($2)) ORDER BY main DESC, number', [cid(req), scope(req)])).rows.map((r) => r.id);
+    if (id && !open.includes(id)) throw new HttpError(404, 'branch_not_found');
+    return id || open[0] || null;
+  }
+  async function addPatient(q, req, b, branch) {
     checkBirth(b.birth);
     const user = b.nick ? await account(q, req, b.nick) : null;
-    const id = (await q.query('INSERT INTO clinic_patients(clinic_id, user_id, name, member_id) VALUES($1,$2,$3,$4) RETURNING id', [cid(req), user, b.name.trim(), req.auth.member.id])).rows[0].id;
+    const id = (await q.query('INSERT INTO clinic_patients(clinic_id, user_id, name, member_id, branch_id) VALUES($1,$2,$3,$4,$5) RETURNING id', [cid(req), user, b.name.trim(), req.auth.member.id, await homeOf(q, req, branch)])).rows[0].id;
     await savePatient(q, req, id, { phone: b.phone || undefined, birth: b.birth, sex: b.sex || undefined, city: b.city?.trim() || undefined });
     await clinicAudit(q, { req, action: 'patient.create', target: id });
     return id;
   }
   const patientOf = async (q, req, id, booking = false) => {
-    const s = patientScope(req, 3), p = (await q.query(`SELECT p.*, p.number::int AS number, u.login, u.id AS account, ${ACCOUNT} FROM clinic_patients p LEFT JOIN users u ON u.id = p.user_id AND u.status = 'active' WHERE p.id = $1 AND p.clinic_id = $2 AND ($6 OR ${s.sql})`, [id, cid(req), ...s.args, booking && booksAny(req)])).rows[0];
+    const s = patientScope(req, 3), p = (await q.query(`SELECT p.*, p.number::int AS number, u.login, u.id AS account, ${ACCOUNT}, ${homes(7)} FROM clinic_patients p LEFT JOIN users u ON u.id = p.user_id AND u.status = 'active' WHERE p.id = $1 AND p.clinic_id = $2 AND ($6 OR ${s.sql})`, [id, cid(req), ...s.args, booking && booksAny(req), scope(req)])).rows[0];
     if (!p) throw new HttpError(404, 'patient_not_found');
     return p;
   };
+  /** Филиалы пациента: где завели карточку и куда записывался. Сотрудник видит из них только свои. n: номер значения с границей по филиалам. */
+  const homes = (n) => `ARRAY(SELECT b.name FROM clinic_branches b WHERE b.clinic_id = p.clinic_id AND ($${n}::uuid[] IS NULL OR b.id = ANY($${n})) AND (b.id = p.branch_id OR EXISTS (SELECT 1 FROM appointments a WHERE a.clinic_patient_id = p.id AND a.branch_id = b.id)) ORDER BY b.main DESC, b.number) AS branches`;
   const like = (s) => '%' + s.toLowerCase().replace(/[\\%_]/g, '\\$&') + '%';
   // С правом «База пациентов» видно всех и телефон. Без него доступен только подбор пациента для записи: имя и скрытый номер.
   const LIST = { q: { type: 'string', maxLength: 80 }, before: { type: 'integer', minimum: 1 } };
@@ -104,15 +112,15 @@ export default async function (app) {
     const s = (f.q || '').trim(), full = may(req, 'patients'), strict = filtering(f);
     if (!full && s.length < 2) return [];
     const mine = patientScope(req, 9, viewScope(req)), own = '($9::uuid[] IS NULL OR a.doctor_id = ANY($9)) AND ($10::uuid[] IS NULL OR a.branch_id = ANY($10))';
-    const tel = s.replace(/[^\d+]/g, ''), rows = (await db.query(`SELECT p.*, p.number::int AS number, u.login, ${ACCOUNT}, ${mine.sql} AS mine,
+    const tel = s.replace(/[^\d+]/g, ''), rows = (await db.query(`SELECT p.*, p.number::int AS number, u.login, ${ACCOUNT}, ${homes(14)}, ${mine.sql} AS mine,
         (SELECT max(a.starts_at) FROM appointments a WHERE a.clinic_patient_id = p.id AND a.status = 'done' AND ${own}) AS last,
         (SELECT min(a.starts_at) FROM appointments a WHERE a.clinic_patient_id = p.id AND a.status IN ${ACTIVE_SQL} AND a.starts_at > now() AND ${own}) AS next,
         (SELECT count(*)::int FROM appointments a WHERE a.clinic_patient_id = p.id AND a.status = 'done' AND ${own}) AS visits
       FROM clinic_patients p LEFT JOIN users u ON u.id = p.user_id AND u.status = 'active'
       WHERE p.clinic_id = $1 AND ($2 = '' OR lower(p.name) LIKE $3 OR p.phone_hash = $4 OR u.login = $5 OR p.number::text = $6) AND ($7::bigint IS NULL OR p.number < $7) AND (${mine.sql} OR ($12 AND (p.phone_hash = $4 OR u.login = $5)))
         AND ($13::uuid IS NULL OR EXISTS (SELECT 1 FROM appointments a WHERE a.clinic_patient_id = p.id AND a.doctor_id = $13 AND (a.status = 'done' OR a.status IN ${ACTIVE_SQL}) AND ${own}))
-      ORDER BY p.number DESC LIMIT $8`, [cid(req), s, like(s), tel.length > 6 ? phoneHash(cid(req), tel.startsWith('+') ? tel : '+' + tel) : null, s.replace(/^@/, '').toLowerCase(), s.replace(/^№?\s*/, ''), f.before ?? null, strict ? null : full ? 50 : 10, ...mine.args, !!f.book && booksAny(req), f.doctor || null])).rows;
-    const out = rows.map((p) => { const t = fieldOf(p, 'phone'); return { id: p.id, number: p.number, name: p.name, nick: p.login || null, phone: full && p.mine ? t : maskPhone(t) || '', ...(full ? { last: p.last, next: p.next, visits: p.visits, ...(p.mine ? person(p) : {}) } : {}) }; });
+      ORDER BY p.number DESC LIMIT $8`, [cid(req), s, like(s), tel.length > 6 ? phoneHash(cid(req), tel.startsWith('+') ? tel : '+' + tel) : null, s.replace(/^@/, '').toLowerCase(), s.replace(/^№?\s*/, ''), f.before ?? null, strict ? null : full ? 50 : 10, ...mine.args, !!f.book && booksAny(req), f.doctor || null, scope(req)])).rows;
+    const out = rows.map((p) => { const t = fieldOf(p, 'phone'); return { id: p.id, number: p.number, name: p.name, nick: p.login || null, phone: full && p.mine ? t : maskPhone(t) || '', ...(full ? { last: p.last, next: p.next, visits: p.visits, ...(p.mine ? { ...person(p), branches: p.branches } : {}) } : {}) }; });
     return strict ? out.filter(matcher(f, await today(req))).slice(0, 50) : out;
   }
   app.get('/patients', staff({ schema: { querystring: obj({ ...LIST, book: { type: 'boolean' }, branch: uuid }) } }), (req) => patients(req, req.query));
@@ -126,11 +134,11 @@ export default async function (app) {
     for (const p of rows) { const c = (fieldOf(p, 'city') || p.account_data?.city || '').trim(), k = c.toLowerCase(); if (c) seen.set(k, { name: seen.get(k)?.name || c, count: (seen.get(k)?.count || 0) + 1 }); }
     return [...seen.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'ru'));
   });
-  app.post('/patients', staff({ schema: { body: newPatient } }), (req) => tx(db, async (q) => { await lock(q, cid(req)); return { id: await addPatient(q, req, req.body) }; }));
+  app.post('/patients', staff({ schema: { body: { ...newPatient, properties: { ...newPatient.properties, branchId: uuid } } } }), (req) => tx(db, async (q) => { await lock(q, cid(req)); return { id: await addPatient(q, req, req.body, req.body.branchId) }; }));
   app.get('/patients/:id', staff({ schema: byId }), async (req) => {
     const p = await patientOf(db, req, req.params.id), allowed = scope(req);
     const list = (await db.query(`${APPT} WHERE a.clinic_patient_id = $1 AND a.clinic_id = $2 AND ($3::uuid[] IS NULL OR a.branch_id = ANY($3)) AND ($4::uuid[] IS NULL OR a.doctor_id = ANY($4)) ORDER BY a.starts_at DESC LIMIT 200`, [p.id, cid(req), allowed, doctorScope(req)])).rows;
-    return { id: p.id, number: p.number, name: p.name, nick: p.login || null, phone: fieldOf(p, 'phone'), ...person(p), note: fieldOf(p, 'note'), createdAt: p.created_at,
+    return { id: p.id, number: p.number, name: p.name, nick: p.login || null, phone: fieldOf(p, 'phone'), ...person(p), branches: p.branches, note: fieldOf(p, 'note'), createdAt: p.created_at,
       appts: list.map((a) => ({ id: a.id, at: a.starts_at, day: localDay(a.starts_at, a.tz), tz: a.tz, status: a.status, doctor: a.doctor_name, service: a.service })) };
   });
   app.patch('/patients/:id', staff({ schema: { ...byId, body: { ...obj({ name: line(120, 2), phone, birth: { anyOf: [DAY, { type: 'string', maxLength: 0 }] }, sex, city: line(80), note: { type: 'string', maxLength: 2000 }, nick: line(40, 1) }), minProperties: 1 } } }), (req) => tx(db, async (q) => {
@@ -260,7 +268,7 @@ export default async function (app) {
     const p = await place(q, req, { ...b, at: new Date(b.at) });
     if (p.day < localDay(new Date(), p.tz)) throw new HttpError(400, 'bad_day');
     await free(q, req, p, b.minutes);
-    const patient = await patientOf(q, req, b.patientId || (await addPatient(q, req, b.patient)), true);
+    const patient = await patientOf(q, req, b.patientId || (await addPatient(q, req, b.patient, b.branchId)), true);
     const id = (await q.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, minutes, kind, status, service, clinic_id, clinic_patient_id, branch_id, room_id, source, clinic_price, clinic_discount, member_id, service_id)
       VALUES($1,$2,$3,$4,'offline',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`, [b.doctorId, patient.account, p.at, b.minutes, b.status || 'new', (b.service || '').trim(), cid(req), patient.id, p.branch, p.room, b.source || 'other', price, discount, req.auth.member.id, await serviceOf(q, req, b.serviceId)])).rows[0].id;
     if (b.comment?.trim()) await q.query('UPDATE appointments SET comment_enc = $2 WHERE id = $1', [id, box.seal(b.comment.trim(), `appt_comment|${id}`)]);

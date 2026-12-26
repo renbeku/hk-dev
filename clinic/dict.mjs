@@ -801,7 +801,6 @@ export default [
   ["Данные пациента изменены", "Patient details changed", "Պացիենտի տվյալները փոխված են"],
   ["ФИО, телефон, номер или имя в HealKap", "Full name, phone, number or HealKap username", "Անուն ազգանուն, հեռախոս, համար կամ HealKap-ի անուն"],
   ["Поиск пациента", "Find a patient", "Պացիենտի որոնում"],
-  ["Только этот медцентр. Телефоны и заметки на сервере зашифрованы", "This medical center only. Phone numbers and notes are encrypted on the server", "Միայն այս բժշկական կենտրոնը։ Հեռախոսներն ու նշումները սերվերում գաղտնագրված են"],
   ["Добавить пациента", "Add a patient", "Ավելացնել պացիենտ"],
   ["Пациентов пока нет. Они появятся после первой записи", "No patients yet. They will appear after the first booking", "Պացիենտներ դեռ չկան։ Նրանք կհայտնվեն առաջին գրանցումից հետո"],
   ["Аккаунт HealKap пациенту не создаётся.", "No HealKap account is created for the patient.", "Պացիենտի համար HealKap հաշիվ չի ստեղծվում։"],
@@ -1722,4 +1721,5 @@ export default [
   ["пол", "sex", "սեռ"],
   ["город", "city", "քաղաք"],
   ["Из аккаунта пациента: {1}", "From the patient’s account: {1}", "Պացիենտի հաշվից՝ {1}"],
+  ["База всего медцентра. Телефоны и заметки на сервере зашифрованы", "Database of the whole center. Phone numbers and notes are encrypted on the server", "Ամբողջ կենտրոնի բազան։ Հեռախոսահամարներն ու նշումները սերվերում գաղտնագրված են"],
 ];

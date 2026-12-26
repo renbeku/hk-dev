@@ -83,7 +83,7 @@ export function patientPicker(d, patient = null, fresh = true) {
   return {
     body,
     /** Номер пациента: нового сначала добавляем в базу. */
-    id: async (f) => { if (who.fresh) who = { ...(await post('/app/clinic/patients', patientBody(f))), name: f.elements.name.value.trim() }; return who.id; },
+    id: async (f) => { if (who.fresh) who = { ...(await post('/app/clinic/patients', { ...patientBody(f), ...(f.elements.branch?.value ? { branchId: f.elements.branch.value } : {}) })), name: f.elements.name.value.trim() }; return who.id; },
     ready: () => { if (who) return true; toast(tr('Сначала выберите пациента')); $('[name=q]', d).focus(); return false; },
     /** true, если нажата кнопка выбора пациента. */
     click: (b) => {

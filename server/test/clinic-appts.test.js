@@ -257,3 +257,19 @@ test('день рождения 29 февраля в обычный год пр�
   const on = (day, birth) => matcher({ birthday: 'today' }, day)({ birth });
   assert.ok(on('2027-02-28', '2000-02-29') && !on('2028-02-28', '2000-02-29') && on('2028-02-29', '2000-02-29') && !on('2027-03-01', '2000-02-29'));
 });
+
+test('база одна на медцентр: филиал карточки, филиалы из записей, граница сотрудника', async () => {
+  const add = async (name, x = {}) => good(await O.post(A + '/patients', { name, ...x })).id, find = async (c, q, b = '') => good(await c.post(A + '/patients/search' + (b && '?branch=' + b), { q }));
+  const id = await add('База Север', { branchId: north }), free = await add('База Общая');   // филиал не выбран: основной
+  assert.deepEqual((await find(O, 'База Север'))[0].branches, ['Север']); assert.deepEqual((await find(O, 'База Общая'))[0].branches, [main.name]);
+  bad(await O.post(A + '/patients', { name: 'Чужой филиал', branchId: '00000000-0000-4000-8000-000000000001' }), 404, 'branch_not_found');
+  const m = good(await O.post(A + '/members', { name: 'Админ Севера', post: 'admin', branchIds: [north] })).id, N = await join(clinic, m, 'Север', O);
+  // Карточку завели в его филиале: видит и без записей. Общую и основного филиала нет.
+  assert.deepEqual((await find(N, 'База')).map((p) => p.id), [id]); bad(await N.get(`${A}/patients/${free}`), 404);
+  const mine = good(await N.post(A + '/patients', { name: 'База Админа' })).id; assert.deepEqual(good(await N.get(`${A}/patients/${mine}`)).branches, ['Север'], 'филиал один, подставился сам');
+  // Пациента записали в другой филиал: владелец видит оба, сотрудник севера только свой.
+  await db.query("INSERT INTO appointments(doctor_id, starts_at, minutes, kind, status, clinic_id, clinic_patient_id, branch_id) VALUES($1, now() - interval '900 days', 30, 'offline', 'done', $2, $3, $4)", [d1, clinic, id, main.id]);
+  assert.deepEqual((await find(O, 'База Север'))[0].branches, [main.name, 'Север']); assert.deepEqual((await find(N, 'База Север'))[0].branches, ['Север']);
+  assert.deepEqual((await find(O, 'База', main.id)).map((p) => p.id).sort(), [id, free].sort(), 'отбор по филиалу'); assert.equal((await find(O, 'База', north)).length, 2);
+  bad(await N.post(A + '/patients/search?branch=' + main.id, {}), 404, 'branch_not_found');
+});

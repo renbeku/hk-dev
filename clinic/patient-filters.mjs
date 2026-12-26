@@ -17,7 +17,8 @@ const NAMES = { birth: tr('дата рождения'), sex: tr('пол'), city:
 export const accountNote = (v) => v.fromAccount?.length > 0 && html`<p class="muted small">${tr`Из аккаунта пациента: ${v.fromAccount.map((k) => NAMES[k]).join(', ')}`}</p>`;
 
 const select = (name, label, list) => html`<label>${label}<select name="${name}"><option value="">${tr('Не важно')}</option>${list.map(([v, t]) => html`<option value="${v}">${t}</option>`)}</select></label>`;
-export const filterForm = (cities, doctors) => html`<div class="pgrid">
+export const filterForm = (cities, doctors, branches) => html`<div class="pgrid">
+    ${branches.length > 1 && select('branch', tr('Филиал'), branches.map((b) => [b.id, b.name]))}
     ${select('birthday', tr('День рождения'), [['today', tr('Сегодня')], ['week', tr('Ближайшие 7 дней')], ...MONTHS.map((m, i) => [i + 1, m])])}
     ${select('sex', tr('Пол'), SEX.map((s) => [s, word(s)]))}
     <div class="two"><label>Возраст от<input type="number" name="ageFrom" min="0" max="130"></label><label>Возраст до<input type="number" name="ageTo" min="0" max="130"></label></div>

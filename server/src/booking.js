@@ -145,7 +145,7 @@ export async function createAppt(q, app, { patient, doctorId, clinicId, at, serv
     if (await blocked(q, { clinic, doctor: doctorId, branch: sh.branch_id, tz, day: sh.day, room, at, minutes })) throw new HttpError(409, 'slot_unavailable');
     // Пациент попадает в базу медцентра один раз. Имя, которое исправил медцентр, не затираем.
     const pid = (await q.query('SELECT id FROM clinic_patients WHERE clinic_id = $1 AND user_id = $2', [clinic, patient.id])).rows[0]?.id
-      || (await q.query('INSERT INTO clinic_patients(clinic_id, user_id, name) VALUES($1,$2,$3) RETURNING id', [clinic, patient.id, who])).rows[0].id;
+      || (await q.query('INSERT INTO clinic_patients(clinic_id, user_id, name, branch_id) VALUES($1,$2,$3,$4) RETURNING id', [clinic, patient.id, who, sh.branch_id])).rows[0].id;
     const a = (await q.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, minutes, service, kind, status, clinic_id, clinic_patient_id, branch_id, room_id, source, price_minor)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id, number`, [doctorId, patient.id, at, minutes, service, kind, status, clinic, pid, sh.branch_id, room, own ? 'app' : 'other', price])).rows[0];
     id = a.id;
