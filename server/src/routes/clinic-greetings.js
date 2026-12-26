@@ -49,12 +49,12 @@ export default async function (app) {
       WHERE p.clinic_id = $1 AND x.greeting_id = $2 AND ${SHARED('p.clinic_id')} AND ${s.sql} ORDER BY lower(p.name), p.number`, [cid(req), req.params.id, ...s.args])).rows };
   });
 
-  app.post('/greetings', staff({ schema: { body: obj({ occasion: { enum: Object.keys(OCCASIONS) } }, ['occasion']) } }), (req) => tx(db, async (q) => {
-    const { occasion } = req.body;
+  app.post('/greetings', staff({ schema: { body: obj({ occasion: { enum: Object.keys(OCCASIONS) }, patientId: uuid }, ['occasion']) } }), (req) => tx(db, async (q) => {
+    const { occasion, patientId } = req.body;
     await lockAppts(q, [cid(req)], []);   // двойное нажатие и второй сотрудник ждут здесь и уже видят отправленное
     const { name, day } = await clinicOf(q, req);
     if (!isOpen(occasion, day)) throw new HttpError(409, 'greet_closed');
-    const to = (await people(q, req, day)).filter(([p, x]) => verdict(p, occasion, day, x) === 'to').map(([p]) => p);
+    const to = (await people(q, req, day)).filter(([p, x]) => verdict(p, occasion, day, x) === 'to' && (!patientId || (p.id === patientId && p.shared))).map(([p]) => p);   // одного поздравляют из карточки: только того, кто разрешил показывать данные аккаунта
     if (!to.length) throw new HttpError(409, 'greet_nobody');
     const m = messageOf(occasion, name), year = yearOf(occasion, day);
     const id = (await q.query(`INSERT INTO clinic_greetings(clinic_id, occasion, year, day, title, body, member_id, member_name, sent) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,

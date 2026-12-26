@@ -99,7 +99,7 @@ export default async function (app) {
     if (b.till > addDays(today, HORIZON)) throw new HttpError(400, 'wait_too_far');
     if (toMin - fromMin < b.minutes) throw new HttpError(400, 'bad_wait_hours');
     const seen = patientScope(req, 3);
-    if (!(await q.query(`SELECT 1 FROM clinic_patients p WHERE p.id = $1 AND p.clinic_id = $2 AND ($6 OR ${seen.sql})`, [b.patientId, clinic, ...seen.args, booksAny(req)])).rowCount) throw new HttpError(404, 'patient_not_found');
+    if (!(await q.query(`SELECT 1 FROM clinic_patients p WHERE p.id = $1 AND p.clinic_id = $2 AND p.closed_at IS NULL AND ($6 OR ${seen.sql})`, [b.patientId, clinic, ...seen.args, booksAny(req)])).rowCount) throw new HttpError(404, 'patient_not_found');
     if (!b.doctorId && doctorScope(req)) throw new HttpError(400, 'doctor_required');   // «любой врач» это весь медцентр
     if (b.doctorId && !seesDoctor(req, b.doctorId)) throw new HttpError(404, 'doctor_not_found');
     if (b.doctorId && !(await q.query('SELECT 1 FROM clinic_staff WHERE clinic_id = $1 AND doctor_id = $2', [clinic, b.doctorId])).rowCount) throw new HttpError(404, 'doctor_not_found');
