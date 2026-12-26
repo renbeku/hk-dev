@@ -18,7 +18,7 @@ export function search(box, { can, go, nav }) {
     const [cal, chats, work, staff, sales, crew] = await Promise.all([ask(can('general'), `/app/schedule/calendar?from=${localDay()}&days=31`), ask(can('chats'), '/app/chats'), ask(true, '/app/workplaces'), ask(can('staff.view'), '/app/clinic/members'), ask(can('orders'), '/app/sales'), ask(can('staff.view'), '/app/clinic/people')]);
     const appts = (cal?.days || []).flatMap((d) => d.slots.filter((x) => x.status === 'booked').map((x) => ({ d, x })));
     data = [
-      [tr('Записи'), 'cal', appts.map(({ d, x }) => ({ title: x.appt.patient, sub: `${dayShort(d.day)}, ${clock(x.at)}${x.appt.service ? ', ' + serviceText(x.appt.service) : ''}`, to: ['calendar', d.day] }))],
+      [tr('Записи'), 'cal', appts.map(({ d, x }) => ({ title: x.appt.patient, sub: `${dayShort(d.day)}, ${clock(x.at)}${x.appt.service ? ', ' + serviceText(x.appt.service) : ''}`, to: ['board', { day: d.day }] }))],
       [tr('Сообщения'), 'chat', (chats || []).map((c) => ({ title: c.peer.name, sub: c.peer.nick ? '@' + c.peer.nick : '', to: ['chats', c.id] }))],
       [tr('Врачи'), 'doc', (work?.current || []).map((p) => ({ title: p.name, sub: word(p.city), to: ['doctors'] }))],
       [tr('Персонал'), 'team', [...(staff || []).map((m) => ({ title: m.name, sub: jobOf(m), to: ['staff', m.id] })), ...(crew || []).filter((p) => p.kind === 'plain').map((p) => ({ title: p.name, sub: workOf(p), to: ['staff', { person: p.key }] }))]],

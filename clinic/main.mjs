@@ -29,15 +29,16 @@ import './update.mjs';
 import { offerPin } from './pin.mjs';
 import { linkResume, lostBackup, showAsks } from './secure.mjs';
 
-const PAGES = { home, board, patients, calendar, hours, shifts, chats, doctors, branches, page, services, waits, posts, orders, reviews, notices, staff, devices, history, settings };
+// «Запись» у сотрудника это записи по врачам; у общего входа, которому они закрыты, общий график медцентра.
+const PAGES = { home, board: (el, ctx) => (me.member ? board : calendar)(el, ctx), patients, hours, shifts, chats, doctors, branches, page, services, waits, posts, orders, reviews, notices, staff, devices, history, settings };
 // Раздел, значок, название, право, нужен ли вход сотрудника. staff и owner: раздел только для входа сотрудника или владельца.
-const NAV = [['home', 'home', tr('Главная')], ['board', 'board', tr('Расписание врачей'), 'appts.view', true], ['patients', 'user', tr('Пациенты'), 'patients', true], ['waits', 'queue', tr('Лист ожидания'), 'appts.view', true], ['calendar', 'cal', tr('Записи'), 'general'], ['hours', 'clock', tr('График'), 'general.edit'], ['shifts', 'plan', tr('Смены врачей'), 'appts.view', true], ['chats', 'chat', tr('Сообщения'), 'chats'], ['doctors', 'doc', tr('Врачи'), 'doctors'], ['branches', 'pin', tr('Филиалы'), 'staff'], ['page', 'page', tr('Страница'), 'profile.edit'], ['services', 'price', tr('Услуги и цены'), 'profile.edit', true], ['posts', 'post', tr('Посты'), 'posts'], ['orders', 'bag', tr('Заказы'), 'orders'], ['reviews', 'star', tr('Отзывы')], ['notices', 'bell', tr('Уведомления'), 'notices'],
+const NAV = [['home', 'home', tr('Главная')], ['board', 'board', tr('Запись'), 'appts.view'], ['patients', 'user', tr('Пациенты'), 'patients', true], ['waits', 'queue', tr('Лист ожидания'), 'appts.view', true], ['hours', 'clock', tr('График'), 'general.edit'], ['shifts', 'plan', tr('Смены врачей'), 'appts.view', true], ['chats', 'chat', tr('Сообщения'), 'chats'], ['doctors', 'doc', tr('Врачи'), 'doctors'], ['branches', 'pin', tr('Филиалы'), 'staff'], ['page', 'page', tr('Страница'), 'profile.edit'], ['services', 'price', tr('Услуги и цены'), 'profile.edit', true], ['posts', 'post', tr('Посты'), 'posts'], ['orders', 'bag', tr('Заказы'), 'orders'], ['reviews', 'star', tr('Отзывы')], ['notices', 'bell', tr('Уведомления'), 'notices'],
   ['staff', 'team', tr('Персонал'), 'staff.view'], ['devices', 'screen', tr('Устройства'), 'staff'], ['history', 'log', tr('История'), 'audit.view'], ['settings', 'gear', tr('Настройки')]];
 /** Есть ли право. Общий вход медцентра может всё, кроме сотрудников, отделений и истории. general: общий график медцентра, у него нет ни филиала, ни отделения. */
 const can = (p) => !p || (p === 'general' ? can('appts.view') && !me.member?.bounded : p === 'general.edit' ? can('schedule.edit') && !me.member?.bounded : p === 'doctors' ? (!!me.member && can('appts.view')) || can('doctors.manage') : p === 'staff' ? !!me.member : p === 'owner' ? me.member?.role === 'owner' : p === 'rooms' ? me.member?.role === 'owner' || ['manager', 'chief'].includes(me.member?.post) : !me.member && /^(audit|staff|departments)\.|^pay$/.test(p) ? false : !me.member || me.member.permissions.includes(p));
 const visible = (name) => { const n = NAV.find((x) => x[0] === name); return !!n && can(n[3]) && (!n[4] || !!me.member); };
 // Разделы, на которые ссылаются уведомления сервера.
-const OPEN = { board: 'board', schedule: 'calendar', appointments: 'calendar', sales: 'orders', myproducts: 'orders', myposts: 'posts', services: 'services', waits: 'waits', mypage: 'page', chats: 'chats', profile: 'page', reviews: 'reviews', devices: 'devices', staff: 'staff' };
+const OPEN = { board: 'board', schedule: 'board', appointments: 'board', sales: 'orders', myproducts: 'orders', myposts: 'posts', services: 'services', waits: 'waits', mypage: 'page', chats: 'chats', profile: 'page', reviews: 'reviews', devices: 'devices', staff: 'staff' };
 
 const root = $('#root');
 let me = null, cur = null, leave = null, turn = 0, timer = 0, seen = null;
@@ -49,7 +50,7 @@ async function go(name, arg) {
   if (!me || locked) return;
   if (!visible(name)) name = 'home';
   if (leave) { const f = leave; leave = null; f(); }
-  if (place() && arg?.branch && arg.branch !== place()) { setPlace(arg.branch); $('#place').value = arg.branch; }   // открывают запись другого филиала
+  if ((place() || arg?.open) && arg?.branch && arg.branch !== place() && $('#place')) { setPlace(arg.branch); $('#place').value = arg.branch; }   // открывают другой филиал или его запись
   cur = name;
   const my = ++turn, view = $('#view');
   $$('#nav button').forEach((b) => { const on = b.dataset.go === name; b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });

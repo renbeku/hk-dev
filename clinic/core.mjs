@@ -128,8 +128,8 @@ export const viewer = (src) => { const d = openDlg(html`<img class="big" src="${
 export const crop = (files, o) => window.hkCrop(files, { ...o, bad: () => toast(tr('Это не похоже на фото. Подойдёт JPG, PNG или WebP')),
   words: { title: tr('Кадрирование'), hint: tr('Переместите и увеличьте'), zoom: tr('Масштаб'), rotate: tr('Повернуть'), original: tr('Оригинал'), cancel: tr('Отмена'), done: tr('Готово') } });
 /** Показать окно. onClick(кнопка с data-k, закрыть, окно) обрабатывает нажатия. onClose вызывается при любом закрытии. */
-export function dialog(title, body, { onClick, onClose } = {}) {
-  const d = openDlg(html`<form class="dlg"><header><button type="button" class="round" data-k="close" aria-label="Закрыть">${icon('x')}</button><h2>${title}</h2></header><div class="dlg-body">${body}</div></form>`, (e) => {
+export function dialog(title, body, { onClick, onClose, wide } = {}) {
+  const d = openDlg(html`<form class="dlg ${wide ? 'wide' : ''}"><header><button type="button" class="round" data-k="close" aria-label="Закрыть">${icon('x')}</button><h2>${title}</h2></header><div class="dlg-body">${body}</div></form>`, (e) => {
     if (e.target === d) return d.close();
     const b = e.target.closest('[data-k]'); if (!b) return;
     if (b.dataset.k === 'close') return d.close();
