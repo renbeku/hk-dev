@@ -7,7 +7,7 @@ import { CURRENT, DEPTS, LEAD_ONLY, POST_RIGHTS, SHARED, WIDE, postNow } from '.
 export const CLINIC_COOKIE = 'hk_clinic', DEVICE_COOKIE = 'hk_clinic_dev';
 // Статусы медцентра, при которых сотрудники могут работать.
 export const OPEN_STATUS = ['created', 'pending', 'review', 'active'];
-export const CLINIC_PERMISSIONS = ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'posts', 'orders', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage'];
+export const CLINIC_PERMISSIONS = ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'posts', 'orders', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage', 'pay'];
 // Переписка и уведомления у медцентра общие, по отделениям их не разделить: сотруднику с границей они закрыты.
 export const WHOLE_ONLY = ['chats', 'notices'];
 export const fitReach = (perms, reach) => (reach === 'clinic' ? perms : perms.filter((p) => !WHOLE_ONLY.includes(p)));
@@ -110,6 +110,10 @@ const ROUTES = new Map(Object.entries({
   'GET /app/clinic/waits': ['appts.view'], 'POST /app/clinic/waits': ['appts.manage'], 'POST /app/clinic/waits/:id/remove': ['appts.manage'],
   'GET /app/clinic/services': [null], 'POST /app/clinic/services': ['profile.edit'], 'PUT /app/clinic/services/:id': ['profile.edit'], 'POST /app/clinic/services/:id/archive': ['profile.edit'], 'GET /app/clinic/services/:id/history': ['profile.edit'],
   'POST /app/clinic/services/import': ['profile.edit'], 'POST /app/clinic/services/prices': ['profile.edit'], 'POST /app/clinic/services/plans/:id/cancel': ['profile.edit'], 'POST /app/clinic/services/publish': ['profile.edit'], 'POST /app/clinic/services/from-page': ['profile.edit'],
+  // Персонал и расходы. Суммы видят владелец и управляющий, остальным эти адреса закрыты.
+  'GET /app/clinic/people': ['staff.view'], 'POST /app/clinic/people': ['staff.manage'], 'PATCH /app/clinic/people/:id': ['staff.manage'], 'POST /app/clinic/people/:id/:act': ['staff.manage'], 'POST /app/clinic/people/from-member': ['owner'], 'POST /app/clinic/people/erase': ['owner'],
+  'GET /app/clinic/pay': ['pay'], 'GET /app/clinic/pay/report': ['pay'], 'GET /app/clinic/pay/person/:key': ['pay'],
+  'POST /app/clinic/pay/rates': ['pay'], 'POST /app/clinic/pay/accrue': ['pay'], 'POST /app/clinic/pay/entries': ['pay'], 'POST /app/clinic/pay/entries/:id/reverse': ['pay'],
   'GET /app/clinic/audit': ['audit.view'], 'GET /app/clinic/settings': ['owner'], 'PUT /app/clinic/settings': ['owner'],
 }));
 // Общий график медцентра: в нём записи не к врачам, а к самому медцентру, без филиала и отделения. Он один на все филиалы.

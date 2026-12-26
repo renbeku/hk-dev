@@ -74,4 +74,14 @@ export default [
   ["В названии и описании нет телефонов, ссылок и мессенджеров: покупатель пишет вам в чат HealKap.", "No phone numbers, links or messengers in the title and description: buyers write to you in the HealKap chat.", "Անվանման և նկարագրության մեջ հեռախոսներ, հղումներ և մեսենջերներ չպետք է լինեն. գնորդը գրում է ձեզ HealKap-ի չաթում։"],
   ["Цена: настоящая. «Старая цена» указывается, только если товар действительно продавался дороже.", "Price: the real one. The “old price” is shown only if the product was really sold for more.", "Գինը՝ իրական։ «Հին գինը» նշվում է միայն, եթե ապրանքն իսկապես ավելի թանկ է վաճառվել։"],
   ["Каждый новый товар и каждое изменение проверяет HealKap. Пока изменения на проверке, покупатели видят прежнюю версию.", "HealKap checks every new product and every change. While changes are being checked, buyers see the previous version.", "Յուրաքանչյուր նոր ապրանք և փոփոխություն ստուգում է HealKap-ը։ Քանի դեռ փոփոխությունները ստուգվում են, գնորդները տեսնում են նախկին տարբերակը։"],
+  // Должности персонала без входа
+  ["Медсестра", "Nurse", "Բուժքույր"],
+  ["Санитар", "Orderly", "Սանիտար"],
+  ["Лаборант", "Lab assistant", "Լաբորանտ"],
+  ["Уборщик", "Cleaner", "Հավաքարար"],
+  ["Охранник", "Security guard", "Պահակ"],
+  ["Водитель", "Driver", "Վարորդ"],
+  ["Бухгалтер", "Accountant", "Հաշվապահ"],
+  ["Техник", "Technician", "Տեխնիկ"],
+  ["Сотрудник", "Staff member", "Աշխատակից"],
 ];

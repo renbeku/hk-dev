@@ -76,6 +76,12 @@ export function dateText(d, o) {
   const day = o.month && `${HY.month[o.month][d.getUTCMonth()]} ${d.getUTCDate()}`, w = o.weekday && HY.weekday[o.weekday][d.getUTCDay()];
   return [w, day].filter(Boolean).join(', ');
 }
+/** Месяц с годом: «декабрь 2026». month в виде «2026-12». */
+export function monthText(month) {
+  const d = new Date(month + '-15T12:00:00Z');
+  if (LANG === 'hy') return `${HY.month.long[d.getUTCMonth()].replace(/ի$/, '')} ${d.getUTCFullYear()}`;
+  return new Intl.DateTimeFormat(LOCALE, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(d).replace(/\s*г\.$/, '');
+}
 /** Число со словом. Формы для русского: 1 запись, 2 записи, 5 записей. В английском две формы, в армянском после числа одна. */
 export function plural(n, one_, few, many) {
   if (LANG === 'ru') { const a = n % 10, b = n % 100; return n + ' ' + (a === 1 && b !== 11 ? one_ : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many); }

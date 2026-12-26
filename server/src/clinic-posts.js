@@ -2,7 +2,7 @@
 // Врачи работают в приложении на телефоне, у медсестёр входа нет: здесь только те, кто входит в кабинет.
 export const POSTS = ['manager', 'chief', 'head', 'admin', 'reception', 'other'];
 export const POST_RIGHTS = {
-  manager: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'profile.edit', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage'],
+  manager: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'profile.edit', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage', 'pay'],
   chief: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage'],
   head: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'audit.view', 'staff.view'],
   admin: ['appts.view', 'appts.manage', 'patients', 'chats', 'notices', 'staff.view', 'staff.manage'],
@@ -12,7 +12,7 @@ export const POST_RIGHTS = {
 /** Чьи записи видит должность. Остальным границу выбирает тот, кто ими управляет. */
 export const POST_REACH = { manager: 'clinic', chief: 'clinic', head: 'departments' };
 /** Права, которые имеют смысл только у руководителей: остальным сервер их не даёт, даже если они записаны в базе. */
-export const LEAD_ONLY = { 'doctors.manage': ['chief'], 'schedule.edit': ['manager', 'chief', 'head'], 'staff.view': ['manager', 'chief', 'head', 'admin'], 'staff.manage': ['manager', 'chief', 'admin'], 'departments.manage': ['manager', 'chief'] };
+export const LEAD_ONLY = { 'doctors.manage': ['chief'], 'schedule.edit': ['manager', 'chief', 'head'], 'staff.view': ['manager', 'chief', 'head', 'admin'], 'staff.manage': ['manager', 'chief', 'admin'], 'departments.manage': ['manager', 'chief'], pay: ['manager'] };
 /** Общее для всех филиалов, по филиалам его не разделить. Тому, кому открыты не все филиалы, эти права даёт только владелец. */
 export const SHARED = ['chats', 'notices', 'profile.edit'];
 /** Право, которое даёт сама должность: врачей принимает только главврач. Назначить главврача или замещающего может и тот, у кого этого права нет. */

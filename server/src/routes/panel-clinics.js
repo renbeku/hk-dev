@@ -191,5 +191,5 @@ export default async function (app) {
   }));
 
   app.get('/:id/audit', { ...staff(), schema: { ...params('id'), querystring: obj({ before: { type: 'integer', minimum: 1 } }) } }, async (req) => (await db.query(
-    `SELECT id, ts, member_name AS name, role, device_name AS device, ip, action, target, result FROM clinic_audit WHERE clinic_id = $1 AND ($2::bigint IS NULL OR id < $2) ORDER BY id DESC LIMIT 50`, [req.params.id, req.query.before ?? null])).rows);
+    `SELECT id, ts, member_name AS name, role, device_name AS device, ip, action, target, result FROM clinic_audit WHERE clinic_id = $1 AND action NOT LIKE 'pay.%' AND ($2::bigint IS NULL OR id < $2) ORDER BY id DESC LIMIT 50`, [req.params.id, req.query.before ?? null])).rows);
 }

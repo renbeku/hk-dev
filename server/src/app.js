@@ -47,6 +47,8 @@ import workplaces from './routes/workplaces.js';
 import clinicRoutes from './routes/clinic.js';
 import clinicBranches from './routes/clinic-branches.js';
 import clinicDoctorHours from './routes/clinic-doctor-hours.js';
+import clinicPeople from './routes/clinic-people.js';
+import clinicPay from './routes/clinic-pay.js';
 import { hoursTick } from './clinic-hours.js';
 import { unconfirmedTick } from './booking.js';
 import clinicDepartments from './routes/clinic-departments.js';
@@ -176,6 +178,8 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   await app.register(workplaces, { prefix: '/api' });
   await app.register(clinicRoutes, { prefix: '/api/app/clinic' });
   await app.register(clinicDoctorHours, { prefix: '/api/app/clinic' });
+  await app.register(clinicPeople, { prefix: '/api/app/clinic' });
+  await app.register(clinicPay, { prefix: '/api/app/clinic' });
   await app.register(clinicBranches, { prefix: '/api/app/clinic' });
   await app.register(clinicDepartments, { prefix: '/api/app/clinic' });
   await app.register(clinicAppts, { prefix: '/api/app/clinic' });
