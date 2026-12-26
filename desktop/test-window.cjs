@@ -76,9 +76,10 @@ async function layout(name) {
 }
 
 async function main() {
-  await wait(3500);
-  win = BrowserWindow.getAllWindows()[0];
-  check('окно показано', win.isVisible());
+  // Медленная машина открывает окно дольше, поэтому ждём его появления, но не больше 20 секунд.
+  for (let i = 0; i < 80 && !(win = BrowserWindow.getAllWindows()[0])?.isVisible(); i++) await wait(250);
+  await wait(1000);
+  check('окно показано', !!win?.isVisible());
   win.setBounds({ x: 40, y: 30, width: 1100, height: 660 }); await wait(500);
   await js(`localStorage.setItem('hk_clinic_lang', 'ru')`); win.webContents.reload(); await wait(1500);
   await layout('вход'); await colour('login-dark', '#000000');
