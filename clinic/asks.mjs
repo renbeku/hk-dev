@@ -1,5 +1,5 @@
 // Что ждёт ответа филиала: записи пациентов из приложения и просьбы врачей (перенести запись; окна и дни, которые врач закрыл раньше).
-import { api, confirmDialog, dayShort, get, html, inPlace, plural, post, run, toast } from './core.mjs';
+import { api, confirmDialog, dayShort, get, html, inPlace, plural, post, toast } from './core.mjs';
 import { hm, local } from './day.mjs';
 import { serviceText, tr } from './i18n.mjs';
 
@@ -25,9 +25,5 @@ export const askCount = (n) => plural(n, tr('просьба врача'), tr('п
 
 /** Записи из приложения: пока их не подтвердили, время занято, а врач о них не знает. */
 export const loadWaiting = () => get(inPlace('/app/clinic/appts/waiting'));
-export const waitingCard = (list, branches, edit) => list.length > 0 && html`<section class="card asks"><h2>Ждут подтверждения</h2><p class="muted small">Время уже занято. Врач увидит запись после подтверждения, пациент получит уведомление. Без ответа запись отменится через 15 минут после начала приёма</p><ul class="rows waits">${list.map((a) => html`<li><div><b>${at(a.at, a.tz)}, ${a.patient}</b><small>${[a.doctor, serviceText(a.service)].filter(Boolean).join(', ')}</small>${branches.length > 1 && html`<small>${branches.find((b) => b.id === a.branchId)?.name}</small>`}</div>
+export const waitingCard = (list, branches, edit) => list.length > 0 && html`<section class="card asks"><h2>Ждут подтверждения</h2><p class="muted small">Время уже занято. Нажмите «Подтвердить» и выберите кабинет: врач увидит запись, пациент получит уведомление</p><ul class="rows waits">${list.map((a) => html`<li><div><b>${at(a.at, a.tz)}, ${a.patient}</b><small>${[a.doctor, serviceText(a.service)].filter(Boolean).join(', ')}</small>${branches.length > 1 && html`<small>${branches.find((b) => b.id === a.branchId)?.name}</small>`}${new Date(a.at) < new Date() && html`<span class="tag red">${tr('Время прошло')}</span>`}</div>
   ${edit && html`<div class="acts"><button class="btn small primary" data-yes="${a.id}">Подтвердить</button><button class="btn small" data-id="${a.id}">Открыть</button></div>`}</li>`)}</ul></section>`;
-export const confirmWait = (b, list, done) => run(b, async () => {
-  const a = list.find((x) => x.id === b.dataset.yes);
-  try { await post(`/app/clinic/appts/${a.id}/status`, { v: a.v, status: 'confirmed' }); toast(tr('Запись подтверждена')); } finally { await done(); }
-});

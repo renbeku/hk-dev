@@ -49,23 +49,6 @@ export async function publicServices(q, clinic) {
 }
 const same = (a, b) => { const n = (x) => JSON.stringify((x || []).map((g) => [g.title, g.items.map((i) => [i.id, i.name, i.note || '', i.price, i.cur, !!i.from, i.old ?? null])])); return n(a) === n(b); };
 
-/** Сколько стоит услуга у врача в филиале: сначала самая точная своя цена, затем общая со скидкой. То же правило в кабинете: clinic/appts.mjs, costOf. */
-export function priceFor(s, doctor, branch) {
-  const p = (d, b) => s.prices.find((x) => (x.doctorId || null) === d && (x.branchId || null) === b), own = p(doctor, branch) || p(doctor, null) || p(null, branch);
-  return own ? { price: own.price, discount: 0 } : { price: Number(s.price), discount: s.sale == null ? 0 : Number(s.price) - Number(s.sale) };
-}
-/**
- * Услуги, которые пациент может выбрать при записи к врачу в этом медцентре: только те, что прошли проверку и есть на странице.
- * checked: на странице то же, что в каталоге. Пока новая цена на проверке, пациенту её не показываем.
- */
-export async function onlineServices(q, clinic, doctor, id = null) {
-  const page = (await q.query('SELECT services FROM profiles WHERE user_id = $1', [clinic])).rows[0]?.services || [], shown = new Map(page.flatMap((g) => g.items).filter((i) => i.id).map((i) => [i.id, i]));
-  if (!shown.size) return [];
-  const now = new Map((await publicServices(q, clinic)).flatMap((g) => g.items).map((i) => [i.id, i])), cut = (i) => i && JSON.stringify([i.price, i.cur, !!i.from, i.old ?? null]);
-  const rows = (await q.query(`${ROW} WHERE s.clinic_id = $1 AND s.public AND s.online AND s.archived_at IS NULL AND (s.doctors = '{}' OR $2 = ANY(s.doctors)) AND ($3::uuid IS NULL OR s.id = $3) ORDER BY s.category, s.subcategory, s.name, s.id`, [clinic, doctor, id])).rows;
-  return rows.filter((s) => shown.has(s.id)).map((s) => ({ ...s, title: shown.get(s.id).name, cur: shown.get(s.id).cur, checked: cut(shown.get(s.id)) === cut(now.get(s.id)) }));
-}
-
 /** Отправить каталог на проверку. Возвращает false, если на странице уже то же самое. */
 async function publish(q, clinic) {
   const now = await publicServices(q, clinic);

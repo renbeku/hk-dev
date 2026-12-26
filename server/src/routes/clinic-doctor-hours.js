@@ -2,7 +2,7 @@
 // Меняют их владелец, управляющий, главврач и заведующий, каждый для своих врачей и филиалов. Сами правила в ../clinic-hours.js.
 import { tx, HttpError } from '../lib.js';
 import { branchScope, clinicAudit, seesDoctor } from '../clinic.js';
-import { ACTIVE_SQL, AWAY_SQL, stranded } from '../clinic-book.js';
+import { ACTIVE_SQL, AWAY_SQL, CONSULT, stranded } from '../clinic-book.js';
 import { rulesOf } from '../booking.js';
 import { HORIZON, applyHours, branchOf, clash, clinicHours, cut, insertShifts, needRoom, pin, refuse, taken, text, within } from '../clinic-hours.js';
 import { AVATAR_URL } from './app-avatar.js';
@@ -62,12 +62,12 @@ export default async function (app) {
         away: away.find((a) => a.a <= day && a.b >= day)?.kind || null, other: mine.some((s) => s.day === day && s.branch_id !== br.id),
         ...(usual && !list.length && day <= addDays(today, HORIZON) ? { missing: true } : {}) });   // обычные часы есть, но в этот день был занят врач или кабинет
     }
-    return { doctor: d, today, tz: br.tz, set: !!h, week: Object.fromEntries(WD.map((k) => [k, show(h?.week[k] || [])])), rules: h ? { slot: h.slot, notice: h.notice, horizon: h.horizon, maxPerDay: h.max_per_day } : { slot: own.slot, notice: own.notice, horizon: Math.min(own.horizon, HORIZON), maxPerDay: own.maxPerDay || 0 },
+    return { doctor: d, today, tz: br.tz, set: !!h, week: Object.fromEntries(WD.map((k) => [k, show(h?.week[k] || [])])), rules: h ? { slot: CONSULT.minutes, notice: h.notice, horizon: h.horizon, maxPerDay: h.max_per_day } : { slot: CONSULT.minutes, notice: own.notice, horizon: Math.min(own.horizon, HORIZON), maxPerDay: own.maxPerDay || 0 },
       clinic: { week: Object.fromEntries(WD.map((k) => [k, clinic.week[k].map((r) => r.map(hmOf))])), breaks: clinic.breaks.map((r) => r.map(hmOf)) }, days };
   });
 
-  // Обычные часы и правила записи. skip: дни, где занят врач или кабинет, оставить как есть.
-  app.put('/doctors/:id/hours', staff({ schema: { params: one, body: obj({ branchId: uuid, week: obj(Object.fromEntries(WD.map((k) => [k, RANGES]))), rules: obj({ slot: int(5, 120), notice: int(0, 72), horizon: int(1, HORIZON), maxPerDay: int(0, 100) }, ['slot', 'notice', 'horizon', 'maxPerDay']), skip: { type: 'boolean' } }, ['branchId', 'week', 'rules']) } }), (req) => tx(db, async (q) => {
+  // Обычные часы и правила записи. Окно для записи всегда равно консультации, slot от прежних версий программы не действует. skip: дни, где занят врач или кабинет, оставить как есть.
+  app.put('/doctors/:id/hours', staff({ schema: { params: one, body: obj({ branchId: uuid, week: obj(Object.fromEntries(WD.map((k) => [k, RANGES]))), rules: obj({ slot: int(5, 120), notice: int(0, 72), horizon: int(1, HORIZON), maxPerDay: int(0, 100) }, ['notice', 'horizon', 'maxPerDay']), skip: { type: 'boolean' } }, ['branchId', 'week', 'rules']) } }), (req) => tx(db, async (q) => {
     const b = req.body, r = b.rules;
     await lock(q, cid(req));
     const d = await doctorOf(q, req), br = await place(q, req, b.branchId), today = localDay(new Date(), br.tz), to = addDays(today, HORIZON), hours = await clinicHours(q, cid(req), today, to);
@@ -76,7 +76,7 @@ export default async function (app) {
     const was = (await q.query('SELECT week FROM clinic_doctor_hours WHERE clinic_id = $1 AND doctor_id = $2 AND branch_id = $3', [cid(req), d.id, br.id])).rows[0]?.week;
     const h = (await q.query(`INSERT INTO clinic_doctor_hours(clinic_id, doctor_id, branch_id, week, slot, notice, horizon, max_per_day, made_till) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
       ON CONFLICT (clinic_id, doctor_id, branch_id) DO UPDATE SET week = EXCLUDED.week, slot = EXCLUDED.slot, notice = EXCLUDED.notice, horizon = EXCLUDED.horizon, max_per_day = EXCLUDED.max_per_day, made_till = EXCLUDED.made_till, updated_at = now() RETURNING *`,
-    [cid(req), d.id, br.id, JSON.stringify(week), r.slot, r.notice, r.horizon, r.maxPerDay, to])).rows[0];
+    [cid(req), d.id, br.id, JSON.stringify(week), CONSULT.minutes, r.notice, r.horizon, r.maxPerDay, to])).rows[0];
     const out = await applyHours(q, h, { from: today, to, skip: !!b.skip, hours, req });
     const words = (w) => (w ? WD.map((k) => [k, (w[k] || []).map(text).join(', ')]).filter((x) => x[1]) : []);
     await clinicAudit(q, { req, action: 'hours.edit', target: d.name, doctor: d.id, branch: br.id, before: { hours: words(was) }, after: { hours: words(week) } });

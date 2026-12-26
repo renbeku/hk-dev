@@ -34,7 +34,7 @@
     APPTS.length = 0; APPTS.push(...keep);
     srvAppts.forEach(a => {
       const i = DOCS.findIndex(d => d.uid === a.doctor.id); if (i < 0) return;
-      APPTS.push({ id: a.id, srv: true, doc: i, when: new Date(a.at), day: a.day, t: a.t, service: a.service || (DOCS[i].org ? 'Приём' : 'Консультация'), status: a.status === 'cancelled' ? 'cancelled' : a.status === 'done' || a.past ? 'done' : 'upcoming',
+      APPTS.push({ id: a.id, srv: true, doc: i, when: new Date(a.at), day: a.day, t: a.t, service: a.service || (DOCS[i].org ? 'Приём' : 'Консультация'), status: a.status === 'cancelled' ? 'cancelled' : a.status === 'done' || (a.past && !a.wait) ? 'done' : 'upcoming',
         rated: a.review ? a.review.rating : 0, rvWait: !!(a.review && a.review.status === 'pending'), finished: !!a.finished, clinic: a.clinic || '', address: a.address || '', wait: !!a.wait, movable: a.movable !== false });
     });
     if (window.cabSync) window.cabSync();
@@ -106,7 +106,7 @@
   const whyText = more => `<p class="bk-empty">${bk.why.code === 'late' ? `Записаться можно не позже чем за ${bk.why.hours} ч до приёма` : bk.why.code === 'later' ? 'Запись на эти дни ещё не открыта' : 'На ближайшие дни все места заняты'}<br>${more}</p>`;
   function renderSrvBooking() {
     const ok = $('bkOk');
-    renderPick(); renderSvc(); $('bkDays').previousElementSibling.hidden = !bk.to;
+    renderPick(); $('bkDays').previousElementSibling.hidden = !bk.to;
     if (bk.loading || !bk.days.length) {
       $('bkDays').innerHTML = '';
       $('bkTimes').innerHTML = bk.to && !bk.loading && !bk.off && bk.why ? whyText('Свободного времени для записи пока нет') : `<p class="bk-empty">${!bk.to ? 'Выберите врача' : bk.loading ? 'Загружаем свободное время…' : bk.off ? 'Запись онлайн сейчас недоступна' : 'Свободного времени для записи пока нет'}</p>`;
@@ -117,7 +117,7 @@
     const d = bk.days[bk.day];
     if (bk.at && !d.slots.some(x => x.at === bk.at && x.free)) bk.at = bk.time = null;
     const sl = d.slots.find(x => x.at === bk.at), spot = sl?.place;   // филиал, где врач принимает в это время
-    $('bkSub').textContent = [bk.svc ? bk.svc.name : bk.service, sl && sl.price != null && (sl.price === 0 ? 'Бесплатно' : cost(sl.price, bk.svc.cur)), spot].filter(Boolean).join(' · ');
+    $('bkSub').textContent = [bk.service, bk.slot && `${bk.slot} мин`, spot].filter(Boolean).join(' · ');
     $('bkTimes').innerHTML = (bk.why && !bk.day ? whyText(`Ближайший свободный день: ${fmtNear(d.day)}`) : '') + d.slots.map(x => `<button class="bk-time chip glass${x.at === bk.at ? ' on' : ''}" data-bk-at="${x.at}" data-t="${x.t}"${x.free ? '' : ' disabled'}>${x.t}</button>`).join('');
     ok.disabled = !bk.at;
     ok.textContent = !bk.at ? 'Выберите время' : `${bk.id ? 'Перенести' : 'Записаться'} на ${fmtDay(DAYF(d.day)).toLowerCase()}, ${bk.time}`;
@@ -135,27 +135,13 @@
     $('bkPickL').textContent = bk.doc.org ? 'Врач' : 'Медцентр';
     $('bkPickList').innerHTML = bk.pick.map((p, i) => `<button class="bk-who chip glass${bk.to === p ? ' on' : ''}" data-bk-pick="${i}" aria-pressed="${bk.to === p}"><span class="ava">${avaHTML(p.ava)}</span><span><b>${p.name}</b>${p.sub ? `<small>${p.sub}</small>` : ''}</span></button>`).join('');
   }
-  /* Услуги медцентра: выбирать необязательно. С услугой показывается время, в которое она помещается целиком. */
-  const cost = (n, cur) => n.toLocaleString('ru-RU').replace(/\u00a0|\u202f/g, ' ') + ' ' + (cur || '₽');
-  function renderSvc() {
-    const list = (bk.to && bk.svcs) || [];
-    $('bkSvc').hidden = !list.length;
-    $('bkSvcList').innerHTML = list.map((s, i) => `<button class="bk-who svc chip glass${bk.svc === s ? ' on' : ''}" data-bk-svc="${i}" aria-pressed="${bk.svc === s}"><span><b>${safe(s.name)}</b><small><span>${s.minutes} мин</span>${s.price == null ? '' : ` · <span>${s.price === 0 ? 'Бесплатно' : s.from ? `Цена от ${cost(s.price, safe(s.cur))}` : cost(s.price, safe(s.cur))}</span>`}</small></span></button>`).join('');
-  }
-  async function loadSvcs() {
-    const to = bk.to; bk.svcs = []; bk.svc = null;
-    if (!to || bk.id || !to.clinic) return;
-    let list = []; try { const r = await fetch(`/api/app/doctors/${to.doc.uid}/services?clinic=${to.clinic}`, { credentials: 'same-origin' }); if (r.ok) list = await r.json(); } catch { }
-    if (!bk || !bk.srv || bk.to !== to) return;
-    bk.svcs = list; renderSvc();
-  }
   async function loadSrvSlots() {
-    const to = bk.to, svc = bk.svc; if (!to) return;
+    const to = bk.to; if (!to) return;
     let data = null;
-    try { const r = await fetch(`/api/app/doctors/${to.doc.uid}/slots?days=21${to.clinic ? '&clinic=' + to.clinic : ''}${svc ? '&service=' + svc.id : ''}`, { credentials: 'same-origin' }); if (r.ok) data = await r.json(); else if (r.status === 409 && svc && bk && bk.svc === svc) { toast('Эту услугу сейчас нельзя выбрать'); loadSvcs(); loadSrvSlots(); return; } } catch { }
-    if (!bk || !bk.srv || bk.to !== to || bk.svc !== svc) return;   // пока грузили, выбрали другого
+    try { const r = await fetch(`/api/app/doctors/${to.doc.uid}/slots?days=21${to.clinic ? '&clinic=' + to.clinic : ''}`, { credentials: 'same-origin' }); if (r.ok) data = await r.json(); } catch { }
+    if (!bk || !bk.srv || bk.to !== to) return;   // пока грузили, выбрали другого
     bk.loading = false; bk.off = !!data && data.booking === false;
-    bk.days = data ? data.days.filter(d => d.slots.length) : []; bk.why = data && data.why;
+    bk.days = data ? data.days.filter(d => d.slots.length) : []; bk.why = data && data.why; bk.slot = data && data.slot;
     if (!data) toast('Нет связи с сервером');
     const cur = bk.id && APPTS.find(a => a.id === bk.id);
     let i = cur ? bk.days.findIndex(d => d.day === (cur.day || dayKeyISO(cur.when))) : -1;
@@ -181,15 +167,15 @@
     if (doc.uid && srvOn()) {
       const pick = pickList(doc, id);
       if (!pick.length) { toast('К этому врачу сейчас нельзя записаться: он не подключён к медцентру'); return; }
-      bk = { doc, id, srv: true, pick, to: !doc.org || pick.length === 1 ? pick[0] : null, loading: true, service: service || (doc.org ? 'Первичный приём' : consult(doc)), days: [], day: 0, time: null, at: null };
+      bk = { doc, id, srv: true, pick, to: !doc.org || pick.length === 1 ? pick[0] : null, loading: true, service: (id && service) || (doc.org ? 'Консультация' : consult(doc)), days: [], day: 0, time: null, at: null };
       $('bkAva').innerHTML = avaHTML(doc);
       $('bkName').innerHTML = `${doc.org ? doc.full : doc.short} ${badgeOf(doc)}`;
       $('bkSub').textContent = bk.service;
       renderSrvBooking();
       sheet.classList.add('open'); backdrop.classList.add('open'); sheet.setAttribute('aria-hidden', 'false');
-      loadSvcs(); loadSrvSlots(); return;
+      loadSrvSlots(); return;
     }
-    $('bkPick').hidden = $('bkSvc').hidden = true; $('bkDays').previousElementSibling.hidden = false;
+    $('bkPick').hidden = true; $('bkDays').previousElementSibling.hidden = false;
     const days = [];
     for (let i = 0; days.length < 10; i++) { const d = at(i, 0); if (d.getDay() !== 0) days.push(d); }
     bk = { doc, id, service: service || (doc.org ? 'Первичный приём' : consult(doc)), days, day: 0, time: null };
@@ -211,13 +197,7 @@
     const p = e.target.closest('[data-bk-pick]');
     if (p && !bk.busy) {
       const x = $('bkPickList').scrollLeft; bk.to = bk.pick[+p.dataset.bkPick]; bk.at = bk.time = null; bk.days = []; bk.loading = true;
-      bk.svcs = []; bk.svc = null;
-      $('bkSub').textContent = bk.service; renderSrvBooking(); $('bkPickList').scrollLeft = x; loadSvcs(); loadSrvSlots(); return;
-    }
-    const v = e.target.closest('[data-bk-svc]');
-    if (v && !bk.busy) {   // второе нажатие снимает выбор
-      const x = $('bkSvcList').scrollLeft, s = bk.svcs[+v.dataset.bkSvc]; bk.svc = bk.svc === s ? null : s; bk.at = bk.time = null; bk.days = []; bk.loading = true;
-      $('bkSub').textContent = bk.svc ? bk.svc.name : bk.service; renderSrvBooking(); $('bkSvcList').scrollLeft = x; loadSrvSlots(); return;
+      $('bkSub').textContent = bk.service; renderSrvBooking(); $('bkPickList').scrollLeft = x; loadSrvSlots(); return;
     }
     const d = e.target.closest('[data-bk-day]'); if (d) { bk.day = +d.dataset.bkDay; renderBooking(); return; }
     const t = e.target.closest('[data-bk-time]'); if (t && !t.disabled) { bk.time = t.dataset.bkTime; renderBooking(); }
@@ -228,13 +208,13 @@
       if (!bk.at || bk.busy) return;
       bk.busy = true; $('bkOk').disabled = true;
       const day = bk.days[bk.day], label = `${fmtDay(DAYF(day.day)).toLowerCase()}, ${bk.time}`;
-      let r = null; try { r = bk.id ? await window.hkJson('POST', `/app/appointments/${bk.id}/move`, { at: bk.at }) : await window.hkJson('POST', '/app/appointments', { doctorId: bk.to.doc.uid, ...(bk.to.clinic ? { clinicId: bk.to.clinic } : {}), at: bk.at, ...(bk.svc ? { serviceId: bk.svc.id } : { service: bk.service }) }); } catch { }
+      let r = null; try { r = bk.id ? await window.hkJson('POST', `/app/appointments/${bk.id}/move`, { at: bk.at }) : await window.hkJson('POST', '/app/appointments', { doctorId: bk.to.doc.uid, ...(bk.to.clinic ? { clinicId: bk.to.clinic } : {}), at: bk.at, service: bk.service }); } catch { }
       bk.busy = false;
       if (!r) { toast('Нет связи с сервером'); renderSrvBooking(); return; }
       if (!r.ok) {
         const e2 = (await r.json().catch(() => ({}))).error;
-        toast(e2 === 'not_connected' ? 'К этому врачу сейчас нельзя записаться: он не подключён к медцентру' : e2 === 'booking_off' ? 'Запись онлайн сейчас недоступна' : e2 === 'service_unavailable' ? 'Эту услугу сейчас нельзя выбрать' : e2 === 'slot_unavailable' ? 'Это время уже заняли. Выберите другое' : e2 === 'pro_cannot_book' ? 'Врач и медцентр не записываются на приём к другим врачам' : 'Не удалось записаться');
-        bk.at = bk.time = null; bk.loading = true; if (e2 === 'service_unavailable') loadSvcs(); renderSrvBooking(); loadSrvSlots(); return;
+        toast(e2 === 'not_connected' ? 'К этому врачу сейчас нельзя записаться: он не подключён к медцентру' : e2 === 'booking_off' ? 'Запись онлайн сейчас недоступна' : e2 === 'slot_unavailable' ? 'Это время уже заняли. Выберите другое' : e2 === 'pro_cannot_book' ? 'Врач и медцентр не записываются на приём к другим врачам' : 'Не удалось записаться');
+        bk.at = bk.time = null; bk.loading = true; renderSrvBooking(); loadSrvSlots(); return;
       }
       const sent = await r.json().catch(() => ({}));   // wait: запись ждёт подтверждения медцентра
       toast(sent.wait ? `Заявка отправлена: ${label}. Медцентр её подтвердит` : bk.id ? `Запись перенесена: ${label}` : `Вы записаны: ${label}`);

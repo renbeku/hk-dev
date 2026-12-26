@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { setup, cli, tokenFrom, Authenticator, Client, ENV } from './helpers.js';
 import { hmac } from '../src/crypto.js';
 import { HORIZON, hoursTick } from '../src/clinic-hours.js';
-import { unconfirmedTick } from '../src/booking.js';
 import { addDays, dowOf, localDay, momentOf, toMin } from '../src/zone.js';
 
 let app, db, hk, P, P2, D, clinic, d1, d2, main, north, r1, r2, pid; const C = {}, ID = {};
@@ -105,10 +104,30 @@ test('запись пациента ждёт подтверждения: вре�
   good(await status(b.id, 'confirmed', C.reception)); assert.equal((await told(d1, 'appt_new')).at(-1), 'Новая запись'); assert.equal((await told(pid, 'appt_confirmed')).length, 1); s = await mine('10:00'); assert.equal(s.appt.patient, 'Арам'); assert.deepEqual(good(await C.owner.get(A + '/appts/waiting')), []);
   // Не подтвердили: пациент узнаёт, врача не беспокоим.
   const c = good(await book('11:00')), m = (await told(d1, 'appt_cancelled')).length; good(await status(c.id, 'cancelled')); assert.equal((await told(d1, 'appt_cancelled')).length, m); assert.equal((await told(pid, 'appt_cancelled')).length, 1);
-  // Время прошло, а ответа нет: отменяется само. Запись, созданная сотрудником, остаётся.
-  const late = good(await book('11:30')), own = good(await C.owner.post(A + '/appts', { doctorId: d1, branchId: main, at: at('12:00'), minutes: 30, patient: { name: 'По телефону' } })).id;
-  await db.query("UPDATE appointments SET starts_at = now() - interval '20 minutes' WHERE id = ANY($1)", [[late.id, own]]); await unconfirmedTick(app); await unconfirmedTick(app);
-  assert.deepEqual([(await appt(late.id)).status, (await appt(own)).status], ['cancelled', 'new']); assert.equal((await told(pid, 'appt_cancelled')).at(-1), 'Медцентр не подтвердил вашу запись'); await db.query('DELETE FROM appointments WHERE id = $1', [own]);
+  // Время прошло, а ответа нет: запись остаётся в ожидании, медцентр её переносит, а пациент может отменить сам. Подтверждённую после начала пациент не отменит.
+  const late = good(await book('11:30')); await db.query("UPDATE appointments SET starts_at = now() - interval '20 minutes' WHERE id = $1", [late.id]);
+  assert.deepEqual(good(await C.reception.get(A + '/appts/waiting')).map((x) => x.id), [late.id]); let x = good(await P.get('/api/app/appointments')).find((y) => y.id === late.id); assert.deepEqual([x.wait, x.past, x.status], [true, true, 'booked']);
+  await db.query("UPDATE appointments SET status = 'confirmed' WHERE id = $1", [late.id]); bad(await P.post(`/api/app/appointments/${late.id}/cancel`), 409, 'already_started');
+  await db.query("UPDATE appointments SET status = 'new' WHERE id = $1", [late.id]); good(await P.post(`/api/app/appointments/${late.id}/cancel`)); assert.equal((await appt(late.id)).status, 'cancelled');
+});
+
+test('подтверждение: сотрудник выбирает кабинет и длительность, врач и кабинет после этого заняты', async () => {
+  const b = good(await book('11:00')), id = b.id, card = await appt(id); assert.deepEqual([card.service, card.minutes, card.roomId, b.minutes], ['Консультация', 30, r1, 30]);
+  const rooms = async (c = C.reception, n = 30) => good(await c.get(`${A}/appts/${id}/rooms?minutes=${n}`)), confirm = (x, c = C.reception, v = 1) => c.post(`${A}/appts/${id}/status`, { v, status: 'confirmed', ...x });
+  let r = await rooms(); assert.deepEqual(r.rooms.map((x) => [x.id, !!x.busy]).sort(), [[r1, false], [r2, false]].sort()); assert.equal(r.stop, undefined);
+  // Соседний кабинет занят другим врачом: его видно в списке, и поставить туда нельзя.
+  const other = (await db.query(`INSERT INTO appointments(doctor_id, starts_at, minutes, kind, status, service, clinic_id, clinic_patient_id, branch_id, room_id, member_id) SELECT $1, $2, 60, 'offline', 'confirmed', '', clinic_id, clinic_patient_id, branch_id, $3, (SELECT id FROM clinic_members WHERE clinic_id = a.clinic_id LIMIT 1) FROM appointments a WHERE id = $4 RETURNING id`, [d2, at('10:30'), r2, id])).rows[0].id;
+  r = await rooms(); const held = r.rooms.find((x) => x.id === r2).busy; assert.deepEqual([held.from, held.to], ['10:30', '11:30']); bad(await confirm({ roomId: r2 }), 409, 'room_busy');
+  bad(await confirm({ roomId: ID.owner }), 400, 'room_not_found'); await db.query('DELETE FROM appointments WHERE id = $1', [other]);
+  // Следующего пациента длинная запись не сдвигает: сервер отвечает, когда врач занят.
+  const next = good(await book('12:30', mon, P2)).id; r = await rooms(C.reception, 120); assert.deepEqual([r.stop, r.busy], ['doctor_busy', { from: '12:30', to: '13:00' }]);
+  assert.deepEqual(bad(await confirm({ minutes: 120 }), 409, 'doctor_busy').busy, { from: '12:30', to: '13:00' }); assert.equal((await appt(id)).status, 'new');
+  good(await confirm({ roomId: r2, minutes: 90 })); const done = await appt(id); assert.deepEqual([done.status, done.roomId, done.minutes], ['confirmed', r2, 90]);
+  const log = done.log.find((x) => x.action === 'status'); assert.deepEqual([log.before.room, log.after.room, log.before.minutes, log.after.minutes], ['1', '2', 30, 90]);
+  const free = good(await P2.get(`/api/app/doctors/${d1}/slots?from=${mon}&days=1`)).days.filter((d) => d.day === mon).flatMap((d) => d.slots.map((s) => s.t)); for (const t of ['11:00', '11:30', '12:00', '12:30']) assert.ok(!free.includes(t), t);
+  // Из переписки видно записи этого человека, и только в своём филиале.
+  assert.deepEqual(good(await C.reception.get(`${A}/appts/peer/${pid}`)).map((x) => x.id).includes(id), true); assert.deepEqual(good(await C.managerN.get(`${A}/appts/peer/${pid}`)), []);
+  for (const x of [id, next]) good(await C.owner.post(`${A}/appts/${x}/status`, { v: (await appt(x)).v, status: 'cancelled', reason: 'тест' }));
 });
 
 test('день с записями не теряет их: новые часы оставляют его прежним, сам день не убрать', async () => {

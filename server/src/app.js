@@ -50,7 +50,6 @@ import clinicDoctorHours from './routes/clinic-doctor-hours.js';
 import clinicPeople from './routes/clinic-people.js';
 import clinicPay from './routes/clinic-pay.js';
 import { hoursTick } from './clinic-hours.js';
-import { unconfirmedTick } from './booking.js';
 import clinicDepartments from './routes/clinic-departments.js';
 import clinicAppts from './routes/clinic-appts.js';
 import clinicServices, { pricePlansTick } from './routes/clinic-services.js';
@@ -242,10 +241,10 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
     app.addHook('onReady', async () => { timer = setInterval(run, 60e3); timer.unref(); });
     app.addHook('onClose', async () => clearInterval(timer));
   }
-  // Обычные часы врачей продлеваются вперёд, а записи, которые медцентр не подтвердил до приёма, отменяются: раз в 5 минут.
+  // Обычные часы врачей продлеваются вперёд: раз в 5 минут.
   if (cfg.doctorHoursJob !== false) {
     let first, timer, busy = false;
-    const run = async () => { if (busy) return; busy = true; try { await hoursTick(app); await unconfirmedTick(app); } catch (e) { app.log.error({ err: e.message }, 'doctor hours'); } finally { busy = false; } };
+    const run = async () => { if (busy) return; busy = true; try { await hoursTick(app); } catch (e) { app.log.error({ err: e.message }, 'doctor hours'); } finally { busy = false; } };
     app.addHook('onReady', async () => { first = setTimeout(run, 60e3); timer = setInterval(run, 300e3); first.unref(); timer.unref(); });
     app.addHook('onClose', async () => { clearTimeout(first); clearInterval(timer); });
   }

@@ -3,9 +3,9 @@
 import { tx, HttpError, PHONE_PATTERN, maskPhone } from '../lib.js';
 import { hmac } from '../crypto.js';
 import { booksAny, branchScope as scope, clinicAudit, doctorScope, patientScope, seesDoctor, viewScope } from '../clinic.js';
-import { ACTIVE, ACTIVE_SQL, AWAY_SQL, apptLog, blocked, lockAppts, roomHeld, secret, unconfirmed } from '../clinic-book.js';
+import { ACTIVE, ACTIVE_SQL, AWAY_SQL, apptLog, blocked, doctorHeld, lockAppts, roomHeld, secret, unconfirmed } from '../clinic-book.js';
 import { onConfirmed } from '../booking.js';
-import { branchOf, needRoom, refuse } from '../clinic-hours.js';
+import { branchOf, heldBy, needRoom, refuse } from '../clinic-hours.js';
 import { notify } from '../notify.js';
 import { closeWaits } from './clinic-waits.js';
 import { AVATAR_URL } from './app-avatar.js';
@@ -20,12 +20,13 @@ const DAY = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' };
 const orNull = (s) => ({ ...s, type: [s.type, 'null'] });
 const phone = { anyOf: [{ type: 'string', pattern: PHONE_PATTERN }, { type: 'string', maxLength: 0 }] };
 const money = { type: 'integer', minimum: 0, maximum: 100000000000 };
+const len = { type: 'integer', minimum: 5, maximum: 240 };   // длительность записи, минут
 const SOURCES = ['phone', 'visit', 'referral', 'site', 'other'];
 const NEXT = { arrived: 1, started: 1, done: 1 };   // эти статусы ставятся только в день приёма или позже
 const when = (d, tz) => new Date(d).toLocaleString('ru-RU', { timeZone: tz, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 const APPT = `SELECT a.*, coalesce(b.timezone, c.timezone) AS tz, cp.name AS patient_name, cp.user_id AS patient_user, c.currency,
-    hk_pub_name(d.display_name, d.role) AS doctor_name, m.full_name AS member_name
+    hk_pub_name(d.display_name, d.role) AS doctor_name, m.full_name AS member_name, (SELECT name FROM clinic_rooms WHERE id = a.room_id) AS room_name
   FROM appointments a JOIN clinics c ON c.user_id = a.clinic_id JOIN clinic_patients cp ON cp.id = a.clinic_patient_id JOIN users d ON d.id = a.doctor_id
   LEFT JOIN clinic_branches b ON b.id = a.branch_id LEFT JOIN clinic_members m ON m.id = a.member_id`;
 
@@ -60,7 +61,7 @@ export default async function (app) {
   const free = async (q, req, p, minutes, except) => {
     const c = await blocked(q, { ...p, minutes, except }), by = (!c || c === 'room_busy') && (await roomHeld(q, { ...p, minutes, except }));
     if (by) await refuse(q, req, { code: 'room_busy', by }, { day: p.day });
-    if (c) throw new HttpError(409, c, { day: p.day });
+    if (c) throw new HttpError(409, c, { day: p.day, ...(c === 'doctor_busy' ? { busy: await doctorHeld(q, { ...p, minutes, except }) } : {}) });
   };
 
   // ---- Пациенты ----
@@ -150,10 +151,10 @@ export default async function (app) {
     return { appts: own.rows.filter(mine).map((x) => ({ id: x.id, number: Number(x.number), v: x.ver, doctorId: x.doctor_id, branchId: x.branch_id, roomId: x.room_id, at: x.starts_at, minutes: x.minutes, status: x.status, patient: x.patient_name, doctor: x.doctor_name, service: x.service })),
       busy: [...other.rows, ...own.rows.filter((x) => !mine(x) && ACTIVE.includes(x.status)).map((x) => ({ doctorId: x.doctor_id, at: x.starts_at, minutes: x.minutes }))] };
   });
-  // Записи пациентов из приложения, которые ждут подтверждения медцентра.
+  // Записи пациентов из приложения, которые ждут подтверждения медцентра. Сами они не отменяются: если время прошло, медцентр их переносит или отменяет.
   app.get('/appts/waiting', staff({ schema: { querystring: obj({ branch: uuid }) } }), async (req) => {
     const s = viewScope(req);
-    return (await db.query(`${APPT} WHERE a.clinic_id = $1 AND a.member_id IS NULL AND a.status IN ('new','pending') AND a.starts_at > now() - interval '15 minutes' AND ($2::uuid[] IS NULL OR a.branch_id = ANY($2)) AND ($3::uuid[] IS NULL OR a.doctor_id = ANY($3)) ORDER BY a.starts_at LIMIT 100`, [cid(req), s, doctorScope(req)])).rows
+    return (await db.query(`${APPT} WHERE a.clinic_id = $1 AND a.member_id IS NULL AND a.status IN ('new','pending') AND ($2::uuid[] IS NULL OR a.branch_id = ANY($2)) AND ($3::uuid[] IS NULL OR a.doctor_id = ANY($3)) ORDER BY a.starts_at < now(), a.starts_at LIMIT 200`, [cid(req), s, doctorScope(req)])).rows
       .map((x) => ({ id: x.id, v: x.ver, number: Number(x.number), at: x.starts_at, tz: x.tz, minutes: x.minutes, branchId: x.branch_id, doctor: x.doctor_name, patient: x.patient_name, service: x.service }));
   });
   // Записи без врача: он ушёл из медцентра или его аккаунт не работает. Их переносят к другому врачу или отменяют.
@@ -208,8 +209,24 @@ export default async function (app) {
       log: log.map((l) => ({ ts: l.ts, who: l.who, action: l.action, before: l.before, after: l.after, reason: box.open(l.reason_enc, `appt_reason|${a.id}`) })) };
   });
 
+  // Кабинеты филиала на время записи: свободен или кем занят. stop: почему столько времени врач принять не может.
+  app.get('/appts/:id/rooms', staff({ schema: { ...byId, querystring: obj({ minutes: len }) } }), async (req) => {
+    const a = await apptOf(db, req, req.params.id, false), minutes = req.query.minutes || a.minutes, rooms = [];
+    const p = { clinic: a.clinic_id, doctor: a.doctor_id, branch: a.branch_id, tz: a.tz, day: localDay(a.starts_at, a.tz), at: a.starts_at, minutes, except: a.id };
+    for (const r of (await db.query('SELECT id, name FROM clinic_rooms WHERE branch_id = $1 AND archived_at IS NULL ORDER BY name, id', [a.branch_id])).rows) {
+      const by = await roomHeld(db, { ...p, room: r.id });
+      rooms.push({ ...r, ...(by ? { busy: (await heldBy(db, req, by)).busy || {} } : {}) });
+    }
+    const stop = await blocked(db, { ...p, room: null });
+    return { rooms, ...(stop ? { stop, day: p.day, ...(stop === 'doctor_busy' ? { busy: await doctorHeld(db, p) } : {}) } : {}) };
+  });
+  // Записи собеседника из переписки: чтобы открыть нужную, не уходя искать её в расписании.
+  app.get('/appts/peer/:id', staff({ schema: byId }), async (req) => (await db.query(`${APPT} WHERE a.clinic_id = $1 AND cp.user_id = $2 AND a.status IN ${ACTIVE_SQL} AND ($3::uuid[] IS NULL OR a.branch_id = ANY($3)) AND ($4::uuid[] IS NULL OR a.doctor_id = ANY($4))
+      AND (a.starts_at > now() - interval '1 day' OR (a.member_id IS NULL AND a.status IN ('new','pending'))) ORDER BY a.starts_at LIMIT 50`, [cid(req), req.params.id, scope(req), doctorScope(req)])).rows
+    .map((x) => ({ id: x.id, at: x.starts_at, day: localDay(x.starts_at, x.tz), tz: x.tz, minutes: x.minutes, branchId: x.branch_id, room: x.room_name || '', doctor: x.doctor_name, service: x.service, status: x.status })));
+
   const details = { service: { type: 'string', maxLength: 120 }, serviceId: orNull(uuid), price: money, discount: money, source: { enum: SOURCES }, comment: { type: 'string', maxLength: 1000 } };
-  const slot = { doctorId: uuid, branchId: uuid, roomId: orNull(uuid), at: { type: 'string', format: 'date-time' }, minutes: { type: 'integer', minimum: 5, maximum: 240 } };
+  const slot = { doctorId: uuid, branchId: uuid, roomId: orNull(uuid), at: { type: 'string', format: 'date-time' }, minutes: len };
   /** Пациенту с аккаунтом и врачу: уведомление в приложение. О записи, которую ещё не подтвердили, врач не знает. */
   async function tell(q, a, kind, title, tail = '') {
     if (a.patient_user) await notify(q, app, a.patient_user, { kind, title, body: `${a.doctor_name} · ${when(a.starts_at, a.tz)}${tail}`, open: 'appointments', actor: a.doctor_id, who: a.doctor_name });
@@ -259,7 +276,7 @@ export default async function (app) {
     await q.query(`UPDATE appointments SET doctor_id = $2, branch_id = $3, room_id = $4, starts_at = $5, minutes = $6, service = $7, clinic_price = $8, clinic_discount = $9, source = $10, service_id = $11,
         reminded_at = CASE WHEN starts_at = $5 THEN reminded_at END, ver = ver + 1 WHERE id = $1`, [a.id, doctorId, branchId, room, at, minutes, (b.service ?? a.service).trim(), price, discount, b.source || a.source, b.serviceId === undefined ? a.service_id : await serviceOf(q, req, b.serviceId)]);
     if (b.comment !== undefined) await q.query('UPDATE appointments SET comment_enc = $2 WHERE id = $1', [a.id, box.seal(b.comment.trim(), `appt_comment|${a.id}`)]);
-    const n = await apptOf(q, req, a.id), pick = (x) => ({ at: x.starts_at, minutes: x.minutes, doctor: x.doctor_name, service: x.service, price: Number(x.clinic_price), discount: Number(x.clinic_discount) });
+    const n = await apptOf(q, req, a.id), pick = (x) => ({ at: x.starts_at, minutes: x.minutes, doctor: x.doctor_name, room: x.room_name || '', service: x.service, price: Number(x.clinic_price), discount: Number(x.clinic_discount) });
     const was = pick(a), now = pick(n), diff = Object.keys(was).filter((k) => String(was[k]) !== String(now[k])), only = (x) => Object.fromEntries(diff.map((k) => [k, x[k]]));
     await apptLog(q, cfg, a.id, { who: req.auth.member.full_name, action: moved ? 'move' : 'edit', before: only(was), after: only(now), reason: b.reason?.trim() });
     await clinicAudit(q, { req, action: moved ? 'appt.move' : 'appt.edit', target: '№ ' + a.number, doctor: n.doctor_id, branch: n.branch_id });
@@ -271,7 +288,8 @@ export default async function (app) {
     }
     return { v: n.ver };
   }));
-  app.post('/appts/:id/status', staff({ schema: { ...byId, body: obj({ v: { type: 'integer' }, status: { enum: [...ACTIVE.slice(1), 'done', 'cancelled', 'no_show'] }, reason: { type: 'string', maxLength: 300 } }, ['v', 'status']) } }), (req) => tx(db, async (q) => {
+  // roomId и minutes: кабинет и длительность, которые сотрудник ставит, подтверждая запись. С этого времени врач и кабинет заняты.
+  app.post('/appts/:id/status', staff({ schema: { ...byId, body: obj({ v: { type: 'integer' }, status: { enum: [...ACTIVE.slice(1), 'done', 'cancelled', 'no_show'] }, roomId: uuid, minutes: len, reason: { type: 'string', maxLength: 300 } }, ['v', 'status']) } }), (req) => tx(db, async (q) => {
     const b = req.body, doctor = (await apptOf(q, req, req.params.id, false)).doctor_id;
     await lock(q, cid(req), [doctor]);
     const a = await apptOf(q, req, req.params.id), today = localDay(new Date(), a.tz);
@@ -286,8 +304,18 @@ export default async function (app) {
       const hit = (await q.query(`SELECT 1 FROM appointments WHERE doctor_id = $1 AND id <> $2 AND status IN ${ACTIVE_SQL} AND starts_at < $3::timestamptz + make_interval(mins => $4) AND starts_at + make_interval(mins => minutes) > $3 LIMIT 1`, [a.doctor_id, a.id, a.starts_at, a.minutes])).rowCount;
       if (hit) throw new HttpError(409, 'doctor_busy', { day: localDay(a.starts_at, a.tz) });
     }
-    await q.query('UPDATE appointments SET status = $2, ver = ver + 1, cancelled_by = CASE WHEN $2 = $3 THEN clinic_id ELSE cancelled_by END WHERE id = $1', [a.id, b.status, 'cancelled']);
-    await apptLog(q, cfg, a.id, { who: req.auth.member.full_name, action: 'status', before: { status: a.status }, after: { status: b.status }, reason: b.reason?.trim() });
+    let room = a.room_id, minutes = a.minutes;
+    if (b.status === 'confirmed') {
+      if (a.branch_id) needRoom(await branchOf(q, a.branch_id), b.roomId || room);
+      if ((b.roomId && b.roomId !== room) || (b.minutes && b.minutes !== minutes)) {
+        const p = await place(q, req, { doctorId: a.doctor_id, branchId: a.branch_id, roomId: b.roomId || room, at: a.starts_at });
+        minutes = b.minutes || minutes; await free(q, req, p, minutes, a.id); room = p.room;
+      }
+    }
+    await q.query('UPDATE appointments SET status = $2, room_id = $4, minutes = $5, ver = ver + 1, cancelled_by = CASE WHEN $2 = $3 THEN clinic_id ELSE cancelled_by END WHERE id = $1', [a.id, b.status, 'cancelled', room, minutes]);
+    const now = room === a.room_id ? a.room_name : (await q.query('SELECT name FROM clinic_rooms WHERE id = $1', [room])).rows[0].name;
+    await apptLog(q, cfg, a.id, { who: req.auth.member.full_name, action: 'status', before: { status: a.status, ...(now !== a.room_name ? { room: a.room_name || '' } : {}), ...(minutes !== a.minutes ? { minutes: a.minutes } : {}) },
+      after: { status: b.status, ...(b.status === 'confirmed' && now ? { room: now } : {}), ...(minutes !== a.minutes ? { minutes } : {}) }, reason: b.reason?.trim() });
     await clinicAudit(q, { req, action: b.status === 'cancelled' ? 'appt.cancel' : 'appt.status', target: '№ ' + a.number, doctor: a.doctor_id, branch: a.branch_id });
     if (b.status === 'cancelled') await tell(q, a, 'appt_cancelled', 'Запись отменена медцентром');
     if (unconfirmed(a) && ACTIVE.includes(b.status)) await onConfirmed(q, app, a);

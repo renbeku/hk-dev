@@ -3,6 +3,9 @@ import { HttpError } from './lib.js';
 import { sealStr, openStr } from './filekey.js';
 import { localDay, localTime, momentOf, toMin } from './zone.js';
 
+/** Пациент через медцентр записывается только на консультацию, и она всегда длится полчаса. Услугу и длительность дальше меняет медцентр. */
+export const CONSULT = { service: 'Консультация', minutes: 30 };
+
 /** Записи, которые занимают время врача и кабинета. */
 export const ACTIVE = ['new', 'pending', 'confirmed', 'arrived', 'started'];
 export const ACTIVE_SQL = `('${ACTIVE.join("','")}')`;
@@ -54,6 +57,13 @@ export async function blocked(q, { clinic, doctor, branch, tz, day, room, at, mi
      WHERE status IN ${ACTIVE_SQL} AND (doctor_id = $1 OR room_id = $2) AND ($3::uuid IS NULL OR id <> $3)
        AND starts_at < $5 AND starts_at > $4::timestamptz - interval '1 day' AND starts_at + make_interval(mins => minutes) > $4`, [doctor, room, except, new Date(a), new Date(b)])).rows[0];
   return hit.doctor === null ? null : hit.doctor ? 'doctor_busy' : 'room_busy';
+}
+
+/** Когда врач занят другой записью: с какого по какое время. Чья она, не раскрываем. null, если свободен. */
+export async function doctorHeld(q, { doctor, tz, at, minutes, except = null }) {
+  const x = (await q.query(`SELECT min(starts_at) AS a, max(starts_at + make_interval(mins => minutes)) AS b FROM appointments WHERE status IN ${ACTIVE_SQL} AND doctor_id = $1 AND ($2::uuid IS NULL OR id <> $2)
+      AND starts_at < $4 AND starts_at > $3::timestamptz - interval '1 day' AND starts_at + make_interval(mins => minutes) > $3`, [doctor, except, new Date(at), new Date(+at + minutes * 60000)])).rows[0];
+  return x.a && { from: localTime(x.a, tz), to: localTime(x.b, tz) };
 }
 
 /** Кем занят кабинет: запись к другому врачу или его часы приёма в этом кабинете. null, если свободен. */
