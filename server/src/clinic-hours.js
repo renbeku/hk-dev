@@ -30,6 +30,16 @@ export function cut(list, open, breaks) {
   return out.filter((s) => s.to - s.from >= 5);
 }
 
+/** Смены внутри нынешних часов своих филиалов, без перерывов. shifts: строки по возрастанию дня с branch_id, clinic_id и main. */
+export async function openShifts(q, shifts) {
+  const hours = new Map();
+  for (const s of shifts) if (!hours.has(s.branch_id)) hours.set(s.branch_id, await branchHours(q, { id: s.branch_id, clinic_id: s.clinic_id, main: s.main }, shifts[0].day, shifts.at(-1).day));
+  return shifts.flatMap((s) => {
+    const h = hours.get(s.branch_id);
+    return cut([{ from: s.from_min, to: s.to_min }], h.open(s.day), h.breaks).map((x) => ({ ...s, from_min: x.from, to_min: x.to }));
+  });
+}
+
 /** Филиал: пояс и действующие кабинеты. */
 export const branchOf = async (q, id) => (await q.query(`SELECT b.id, b.clinic_id, b.main, b.name, coalesce(b.timezone, c.timezone) AS tz, ARRAY(SELECT r.id FROM clinic_rooms r WHERE r.branch_id = b.id AND r.archived_at IS NULL) AS rooms
   FROM clinic_branches b JOIN clinics c ON c.user_id = b.clinic_id WHERE b.id = $1`, [id])).rows[0];

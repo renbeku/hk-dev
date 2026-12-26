@@ -640,7 +640,10 @@
   document.addEventListener('submit', async e => {
     if (e.target.id === 'e2Conf') {
       e.preventDefault();
-      const b = e.target.querySelector('button[type=submit]'), er = $('e2ConfErr'), c = conf, act = c.act, val = id => ($(id) ? $(id).value.trim() : ''); b.disabled = true; er.textContent = '';
+      const b = e.target.querySelector('button[type=submit]'), er = $('e2ConfErr'), c = conf, act = c.act, val = id => ($(id) ? $(id).value.trim() : '');
+      if (c.way === 'password' && !$('e2Pw').value) { er.textContent = 'Введите пароль'; $('e2Pw').focus(); return; }
+      if (($('e2Mail') && !val('e2Mail')) || ($('e2Otp') && !val('e2Otp'))) { er.textContent = 'Введите код'; return; }
+      b.disabled = true; er.textContent = '';
       try {
         if (c.way === 'mail' && !c.ticket) { c.ticket = (await confSend('/code', {})).ticket; if (conf === c) confDraw(); return; }
         await confSend('', c.way === 'passkey' ? await confKey() : { ...(c.way === 'password' ? { password: $('e2Pw').value } : c.way === 'mail' ? { ticket: c.ticket, code: val('e2Mail') } : {}), ...(val('e2Otp') ? { totp: val('e2Otp') } : {}) });

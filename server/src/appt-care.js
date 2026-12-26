@@ -23,6 +23,7 @@ const doctorOf = (a) => careName(a.doctor, a.doctor_role) || 'Врач';
 // Медцентр без кабинета сотрудников принимает сам: в записи он стоит на месте врача.
 const side = (a) => (a.doctor_role === 'clinic' ? 'Медцентр' : 'Врач');
 const time = (a) => when(a.starts_at, a.tz);
+const docTime = (a) => when(a.starts_at, TZ);   // врачу время в поясе его графика, а не филиала
 
 /** Замки на всё, что связано с будущими записями человека. Брать до изменения его строки в users. */
 export async function lockUserAppts(q, id) {
@@ -40,7 +41,7 @@ async function cancel(q, app, rows, { who, reason, titles, by = null, req, journ
     if (journal) await audit(q, { req, action: 'record.cancel', targetType: 'appointment', targetId: a.id, before: { status: a.status, startsAt: a.starts_at }, after: { status: 'cancelled' }, reason });
     const kind = 'appt_cancelled';
     if (titles.patient && a.patient_id) await notify(q, app, a.patient_id, { kind, title: typeof titles.patient === 'function' ? titles.patient(a) : titles.patient, body: `${doctorOf(a)} · ${time(a)}`, open: 'appointments', actor: a.doctor_id, who: doctorOf(a) });
-    if (titles.doctor && !unconfirmed(a)) await notify(q, app, a.doctor_id, { kind, title: titles.doctor, body: `${a.patient} · ${time(a)}`, open: 'schedule', actor: a.patient_id, who: a.patient });
+    if (titles.doctor && !unconfirmed(a)) await notify(q, app, a.doctor_id, { kind, title: titles.doctor, body: `${a.patient} · ${docTime(a)}`, open: 'schedule', actor: a.patient_id, who: a.patient });
     if (titles.clinic && a.clinic_id) await notify(q, app, a.clinic_id, { kind, title: titles.clinic, body: `№ ${a.number} · ${time(a)}`, open: 'board' });
   }
   return rows.length;
@@ -84,11 +85,11 @@ export async function pauseAppts(q, app, id, req) {
       await notify(q, app, a.patient_id, { kind: 'appt_paused', title: `${side(a)} временно недоступен в HealKap`, body: a.clinic_id ? `${doctorOf(a)} · ${t}. Запись пока в силе. Если время или врач изменятся, медцентр сообщит.` : `${doctorOf(a)} · ${t}. Запись пока в силе. Если доступ не вернётся за сутки до приёма, она отменится сама.`, open: 'appointments', actor: a.doctor_id, who: doctorOf(a) });
       await notify(q, app, a.clinic_id, { kind: 'appt_paused', title: 'Врач временно недоступен в HealKap', body: `№ ${a.number} · ${t}. Запись в силе. Перенесите её к другому врачу или отмените, если приёма не будет.`, open: 'board' });
     } else if (a.patient_id === id) {
-      if (!unconfirmed(a)) await notify(q, app, a.doctor_id, { kind: 'appt_paused', title: 'Аккаунт пациента временно недоступен', body: `${a.patient} · ${t}. Запись остаётся в силе.`, open: 'schedule', actor: a.patient_id, who: a.patient });
+      if (!unconfirmed(a)) await notify(q, app, a.doctor_id, { kind: 'appt_paused', title: 'Аккаунт пациента временно недоступен', body: `${a.patient} · ${docTime(a)}. Запись остаётся в силе.`, open: 'schedule', actor: a.patient_id, who: a.patient });
       await notify(q, app, a.clinic_id, { kind: 'appt_paused', title: 'Аккаунт пациента временно недоступен', body: `№ ${a.number} · ${t}. Запись остаётся в силе.`, open: 'board' });
     } else {
       await notify(q, app, a.patient_id, { kind: 'appt_paused', title: 'Медцентр временно недоступен в HealKap', body: `${a.clinic} · ${t}. Уточните приём в медцентре.`, open: 'appointments', actor: a.clinic_id, who: a.clinic });
-      if (!unconfirmed(a)) await notify(q, app, a.doctor_id, { kind: 'appt_paused', title: 'Медцентр временно недоступен в HealKap', body: `${a.patient} · ${t}. Уточните приём в медцентре.`, open: 'schedule' });
+      if (!unconfirmed(a)) await notify(q, app, a.doctor_id, { kind: 'appt_paused', title: 'Медцентр временно недоступен в HealKap', body: `${a.patient} · ${docTime(a)}. Уточните приём в медцентре.`, open: 'schedule' });
     }
   }
   return { kept: rows.length - soon.length, cancelled: soon.length };
@@ -98,7 +99,7 @@ export async function resumeAppts(q, app, id) {
   for (const a of await list(q, MINE, [id])) {
     const n = { kind: 'appt_resumed', title: 'Запись остаётся в силе' }, t = time(a);
     if (a.patient_id !== id) await notify(q, app, a.patient_id, { ...n, body: `${doctorOf(a)} · ${t}`, open: 'appointments', actor: a.doctor_id, who: doctorOf(a) });
-    if (a.doctor_id !== id && !unconfirmed(a)) await notify(q, app, a.doctor_id, { ...n, body: `${a.patient} · ${t}`, open: 'schedule', actor: a.patient_id, who: a.patient });
+    if (a.doctor_id !== id && !unconfirmed(a)) await notify(q, app, a.doctor_id, { ...n, body: `${a.patient} · ${docTime(a)}`, open: 'schedule', actor: a.patient_id, who: a.patient });
     if (a.clinic_id !== id) await notify(q, app, a.clinic_id, { ...n, body: `№ ${a.number} · ${t}`, open: 'board' });
   }
 }
