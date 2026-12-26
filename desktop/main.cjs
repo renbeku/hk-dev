@@ -4,6 +4,7 @@ const fs = require('node:fs/promises');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const { MIME, CSP, apiAllowed, resolveFile, pickHeaders, cleanHeaders } = require('./proxy.cjs');
+const update = require('./update.cjs');
 
 // Другой сервер (для разработки) можно задать только в неупакованном приложении.
 const SERVER = (!app.isPackaged && process.env.HK_SERVER) || 'https://healk.site';
@@ -110,16 +111,19 @@ ipcMain.on('badge', (e, n) => { if (own(e)) app.setBadgeCount(Math.max(0, Math.m
 ipcMain.on('look', (e, v, dim) => { if (own(e) && isLook(v)) setLook(v, dim === true); });
 ipcMain.on('public-page', (e, nick) => { if (own(e) && /^[A-Za-z0-9][A-Za-z0-9_.]{1,29}$/.test(String(nick))) shell.openExternal(SERVER + '/' + nick); });
 
+ipcMain.handle('update', (e, act) => (own(e) ? update.act(act) : null));
+
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', showWindow);
   app.whenReady().then(() => {
     const ses = session.fromPartition('persist:healkap');
     const os = { win32: 'Windows NT 10.0; Win64; x64', darwin: 'Macintosh', linux: 'X11; Linux' }[process.platform] || process.platform;
-    ses.setUserAgent(`Mozilla/5.0 (${os}) HealKapDesktop/${app.getVersion()}`);
+    ses.setUserAgent(`Mozilla/5.0 (${os}) HealKapDesktop/${app.getVersion()} SelfUpdate`);   // без «SelfUpdate» сервер один раз подскажет, что программу пора обновить вручную
     ses.setPermissionRequestHandler((_wc, perm, done) => done(perm === 'clipboard-sanitized-write'));
     ses.setPermissionCheckHandler((_wc, perm) => perm === 'clipboard-sanitized-write');
     ses.protocol.handle('https', (req) => serve(ses, req));
+    update.start((s) => win?.webContents.send('update', s));
     // На ключе безопасности или телефоне может лежать несколько Passkey: без этого обработчика вход отменяется.
     ses.on('select-webauthn-account', async (_e, { accounts }, pick) => {
       let i = 0;

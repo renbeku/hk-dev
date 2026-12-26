@@ -2,6 +2,7 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, Client } from './helpers.js';
+import { rateKey } from '../src/rate-key.js';
 
 let app, db;
 const C = [];
@@ -32,4 +33,10 @@ test('поддельная cookie и вход считаются по IP', async
   const rs = [];
   for (let i = 0; i < 6; i++) rs.push((await C[i % 2].post('/api/app/auth/reset/request', { email: 'a@example.com' })).status);
   assert.notEqual(rs[4], 429); assert.equal(rs[5], 429);
+});
+
+test('вход сотрудника медцентра считается по IP даже с действующим сеансом', async () => {
+  const key = rateKey(db), req = (url) => ({ url: '/api/app/' + url, ip: '10.9.6.6', cookies: C[0].jar });
+  assert.match(await key(req('calls/incoming')), /^u:/, 'сеанс действующий');
+  for (const url of ['clinic/activate', 'clinic/activate/code', 'clinic/login/options', 'clinic/code/people', 'clinic/code/login']) assert.equal(await key(req(url)), '10.9.6.6', url);
 });

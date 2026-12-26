@@ -36,7 +36,9 @@ export async function codeOf(q, userId) {
 export async function recordInvite(q, inviteeId, code) {
   const r = code ? await coinRules(q) : null;
   if (!r?.enabled) return;
-  const by = (await q.query(`SELECT u.id FROM healkoin_codes c JOIN users u ON u.id = c.user_id WHERE c.code = $1 AND u.status = 'active' AND u.role IN ('patient','doctor')`, [code.trim().toUpperCase()])).rows[0]?.id;
+  // На одну почту бывает и пациент, и врач: сам себя человек не приглашает.
+  const by = (await q.query(`SELECT u.id FROM healkoin_codes c JOIN users u ON u.id = c.user_id WHERE c.code = $1 AND u.status = 'active' AND u.role IN ('patient','doctor')
+    AND NOT EXISTS (SELECT 1 FROM users e WHERE e.id = $2 AND e.email_hash = u.email_hash)`, [code.trim().toUpperCase(), inviteeId])).rows[0]?.id;
   if (!by) return;
   const n = (await q.query(`SELECT count(*) FILTER (WHERE created_at > now() - interval '1 day')::int AS day, count(*)::int AS month
     FROM healkoin_invites WHERE inviter_id = $1 AND status <> 'over_limit' AND created_at > now() - interval '30 days'`, [by])).rows[0];

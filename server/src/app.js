@@ -49,6 +49,7 @@ import clinicBranches from './routes/clinic-branches.js';
 import clinicDepartments from './routes/clinic-departments.js';
 import clinicAppts from './routes/clinic-appts.js';
 import clinicServices, { pricePlansTick } from './routes/clinic-services.js';
+import clinicPhotos from './routes/clinic-photos.js';
 import clinicWaits, { waitsTick } from './routes/clinic-waits.js';
 import panelClinics from './routes/panel-clinics.js';
 import ownerNotes from './routes/owner-notes.js';
@@ -96,8 +97,8 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
     const st = await gateSettings();
     if (st.platform?.enabled === false && !PUBLIC_OPEN.some((p) => u.startsWith(p))) throw new HttpError(503, 'platform_disabled', { message: st.platform.message });
     if ((isApp || u.startsWith('/api/public/profiles') || u.startsWith('/api/public/capsules')) && st.maintenance?.enabled) {
-      // Вход по логину (и выход) открыт: сам вход пропускает только аккаунты из списка доступа (createSession).
-      if (/^\/api\/app\/auth\/(login(\/2fa)?|logout|captcha|sms\/verify)(\?|$)/.test(u)) return;
+      // Вход паролем, кодом из письма и ключом (и выход) открыт: сам вход пропускает только аккаунты из списка доступа (createSession).
+      if (/^\/api\/app\/auth\/(login(\/2fa)?|code\/(request|verify)|passkey(\/options)?|logout|captcha|sms\/verify)(\?|$)/.test(u)) return;
       // Аккаунты из списка «Доступ во время обслуживания» пользуются платформой как обычно.
       const allow = st.maintenance.allow || [], tok = req.cookies?.[APP_COOKIE];
       if (allow.length && tok) {
@@ -176,6 +177,7 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   await app.register(clinicAppts, { prefix: '/api/app/clinic' });
   await app.register(clinicServices, { prefix: '/api/app/clinic' });
   await app.register(clinicWaits, { prefix: '/api/app/clinic' });
+  await app.register(clinicPhotos, { prefix: '/api/app/clinic' });
   await app.register(panelClinics, { prefix: '/api/panel/clinics' });
   await app.register(ownerNotes, { prefix: '/api/panel' });
   await app.register(ownerMail, { prefix: '/api/panel' });
@@ -185,6 +187,8 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   // Раз в час стираем аккаунты, у которых прошло 30 дней после удаления, документы к отзывам старше 24 месяцев неиспользованные вложения HealKap и неотправленные файлы переписки (и один раз вскоре после запуска).
   if (cfg.purgeJob !== false) {
     const run = async () => {
+      await app.db.query(`DELETE FROM email_codes WHERE created_at < now() - interval '1 day'`).catch((e) => app.log.error({ err: e.message }, 'email codes'));
+      await app.db.query('DELETE FROM webauthn_challenges WHERE expires_at < now()').catch((e) => app.log.error({ err: e.message }, 'webauthn challenges'));
       await purgeExpired(app).catch((e) => app.log.error({ err: e.message }, 'purge job'));
       await purgeOldReviewDocs(app.db).catch((e) => app.log.error({ err: e.message }, 'review docs purge'));
       await purgeUnusedHkMedia(app.db).catch((e) => app.log.error({ err: e.message }, 'hk media purge'));

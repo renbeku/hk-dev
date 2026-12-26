@@ -5,10 +5,11 @@ import fs from 'node:fs';
 import { setup, Client } from './helpers.js';
 import { purgeUser } from '../src/purge.js';
 import { tx } from '../src/lib.js';
+import { hmac, sha256 } from '../src/crypto.js';
 
-let app, db;
-before(async () => { ({ app, db } = await setup()); });
-after(async () => { await app.close(); await db.end(); });
+let app, db, cfg;
+before(async () => { process.env.HK_SMTP_URL = 'smtp://u:p@127.0.0.1:9'; ({ app, db, cfg } = await setup()); });   // без почты регистрации без пароля нет
+after(async () => { delete process.env.HK_SMTP_URL; await app.close(); await db.end(); });
 
 let n = 0;
 const reg = (over = {}) => new Client(app).post('/api/app/auth/register', { login: `cons_${++n}`, password: 'Secret12', last: 'Con', first: 'Sent', birth: '1990-01-01', sex: 'Мужской', city: 'Ереван', email: `cons${n}@example.com`, ...over });
@@ -37,6 +38,17 @@ test('согласие пациента и врача сохраняется, п
   assert.equal((await db.query('SELECT 1 FROM user_consents WHERE user_id = $1', [id])).rowCount, 0);
   const log = (await db.query(`SELECT after FROM audit_log WHERE action = 'app.register' AND target_id = $1`, [id])).rows[0].after;
   assert.deepEqual([log.consent, log.consentLang], ['2026-12-25', 'hy']);
+});
+
+test('регистрация без пароля: возраст и согласие обязательны, отказ не тратит билет', async () => {
+  const email = 'nopw@example.com', signup = 'signup-ticket';
+  await db.query(`INSERT INTO email_codes(token_hash, target, ip_hash, email_hash, role, signup_hash, expires_at) VALUES('t','t','i',$1,'patient',$2, now() + interval '1 hour')`, [hmac(cfg.hmacKey, 'email:' + email), sha256(signup)]);
+  const free = (over) => reg({ login: 'cons_free', email, password: undefined, signup, captchaId: undefined, ...over });
+  assert.equal((await free({ birth: born(15) })).json.error, 'bad_birth');
+  assert.equal((await free({ consent: undefined })).json.error, 'consent_required');
+  assert.equal((await free({ consent: { version: '2026-12-25', lang: 'en' } })).json.me?.login, 'cons_free');
+  const row = (await db.query(`SELECT u.pw_hash, c.version::text, c.lang FROM users u JOIN user_consents c ON c.user_id = u.id WHERE u.login = 'cons_free'`)).rows;
+  assert.deepEqual(row, [{ pw_hash: null, version: '2026-12-25', lang: 'en' }]);
 });
 
 test('редакция документов совпадает с датой, которую видит человек', () => {

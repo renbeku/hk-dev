@@ -1,5 +1,5 @@
 import { $, avatar, confirmDialog, dayShort, dialog, draw, empty, get, html, loading, post, run, tag, toast } from '../core.mjs';
-import { tr, word } from '../i18n.mjs';
+import { serviceText, tr, word } from '../i18n.mjs';
 
 const ST = { awaiting: [tr('Ждёт ответа врача'), 'blue'], moderation: [tr('На проверке HealKap'), 'blue'], declined: [tr('Врач отклонил'), 'red'], rejected: [tr('Не прошло проверку'), 'red'] };
 
@@ -19,7 +19,7 @@ export default async function (el, { alive, can, go }) {
     const see = can('staff') && can('appts.view'), right = can('appts.manage'), edit = right && !hidden;
     dialog(tr('Сначала решите, что с записями'), html`<p class="muted">${tr`${name}: будущих записей ${count}. Перенесите их к другим врачам в расписании или отмените. Пациенты получат уведомление.`}</p>
       ${hidden > 0 && html`<p class="muted">${tr`Записей, к которым у вас нет доступа: ${hidden}. Убрать врача сможет владелец или сотрудник с доступом ко всему медцентру.`}</p>`}
-      ${see && appts.length > 0 && html`<ul class="rows">${appts.map((a, i) => html`<li><button type="button" data-k="open" data-i="${i}"><div><b>${dayShort(a.day)}, ${a.t}</b><small>${[a.patient, a.service].filter(Boolean).join(', ')}</small></div></button></li>`)}</ul>`}
+      ${see && appts.length > 0 && html`<ul class="rows">${appts.map((a, i) => html`<li><button type="button" data-k="open" data-i="${i}"><div><b>${dayShort(a.day)}, ${a.t}</b><small>${[a.patient, serviceText(a.service)].filter(Boolean).join(', ')}</small></div></button></li>`)}</ul>`}
       ${!right && html`<p class="muted">${tr('У вас нет права менять записи. Попросите владельца или администратора.')}</p>`}
       <div class="actions wrap"><button type="button" class="btn" data-k="close">Назад</button>${see && appts.length > 0 && html`<button type="button" class="btn" data-k="open" data-i="0">Открыть расписание</button>`}${edit && html`<button type="button" class="btn danger" data-k="cancel">Отменить записи и убрать врача</button>`}</div>`, {
       onClick: (b, close) => {

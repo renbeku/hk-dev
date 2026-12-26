@@ -55,6 +55,8 @@ async function phone(name, disk = { ls: new Map([['hk_session', JSON.stringify('
   });
   const E = window.HKE2EE;
   assert.equal(await E.init(), expected);
+  // Важные действия с ключом сервер принимает после подтверждения личности: в приложении его просит окно, здесь отвечаем сразу.
+  for (const n of ['revokeDevice', 'resetKey']) { const act = E[n]; E[n] = async (...a) => { assert.equal((await c.post('/api/app/me/confirm', {})).status, 200); return act(...a); }; }
   E.disk = disk; return E;
 }
 const code = (c) => (e) => e.code === c;
@@ -182,7 +184,7 @@ test('предел устройств: лишнее знает об этом, а
   await e.restoreWithCode(code2);
   assert.equal(e.state(), 'ready'); assert.equal(e.deviceFull(), true); assert.equal(await mine(), 10);
   await e.revokeDevice(spare[0]);
-  assert.equal(e.deviceFull(), false); assert.equal(await mine(), 10);
+  assert.equal(e.deviceFull(), false); assert.equal(await mine(), 3, 'устройства без верной подписи новый ключ не получили');
   assert.equal((await e.myDevices()).some((d) => d.current), true);
   const pk = await U.D.e.peerKey(U.P.id, true); if (pk.changed) await U.D.e.trustPeer(U.P.id, pk.key);   // ключ менялся в прежних проверках
   const m = await send('D', 'P', 'на новое устройство');
@@ -307,6 +309,17 @@ test('перенос сорвался раньше: подключённое у�
   L = await bare.requestLink(); [l] = await old.pendingLinks(); await old.approveLink(l); assert.equal(await L.done, true);
   assert.equal((await bare.cached(mid)).p.body, 'потерялось');
   await old.revokeDevice(await own(bare));
+});
+
+test('код восстановления: чат, который открывают два раза сразу, получает копию переписки в обоих случаях', async () => {
+  const mid = await post('P', 'D', 'сразу после кода'); await U.D.e.gather(); const c = await U.D.e.makeBackup();
+  for (let i = 0; i < 40 && !(await db.query('SELECT 1 FROM e2ee_history WHERE message_id = $1', [mid])).rowCount; i++) await new Promise((r) => setTimeout(r, 250));
+  const e = await phone('D', undefined, 'restore'); await e.restoreWithCode(c);
+  let asked = 0; const back = wire('D', (m, url) => { if (/\/history/.test(url)) asked++; });
+  const [a, b] = await Promise.all([e.histFetch(chat), e.histFetch(chat)]); back();
+  assert.ok(a > 0); assert.equal(b, a); assert.equal(asked, 1, 'запрос на сервер один');
+  assert.equal((await e.cached(mid)).p.body, 'сразу после кода');
+  await U.D.e.revokeDevice(await own(e));
 });
 
 test('код восстановления ещё раз на подключённом устройстве возвращает переписку', async () => {

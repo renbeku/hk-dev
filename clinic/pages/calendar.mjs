@@ -1,6 +1,6 @@
 // Записи: неделя сеткой. Строки это время, столбцы дни.
 import { $, addDays, confirmDialog, dayLong, dayShort, dialog, draw, empty, get, html, icon, loading, monday, plural, post, putJson, run, setTz, timeField, timeOf, toast, weekday } from '../core.mjs';
-import { tr } from '../i18n.mjs';
+import { serviceText, tr } from '../i18n.mjs';
 
 const ST = { free: tr('Свободно'), closed: tr('Закрыто'), past: '', busy: tr('Занято'), full: tr('Лимит дня'), later: tr('Ещё не открыто') };
 
@@ -17,7 +17,7 @@ export default async function (el, { me, arg, can, alive }) {
   function cell(d, t) {
     const x = d.slots.find((y) => y.t === t);
     if (!x) return html`<td></td>`;
-    if (x.status === 'booked') return html`<td><button class="slot booked" data-at="${x.at}"><b>${x.appt.patient}</b><small>${x.appt.service || tr('Приём')}</small></button></td>`;
+    if (x.status === 'booked') return html`<td><button class="slot booked" data-at="${x.at}"><b>${x.appt.patient}</b><small>${serviceText(x.appt.service) || tr('Приём')}</small></button></td>`;
     const open = can('schedule.edit') && (x.status === 'free' || x.status === 'closed');
     return html`<td><button class="slot ${x.status}" data-at="${x.at}" ${open ? '' : 'disabled'} aria-label="${t}, ${ST[x.status] || tr('Прошло')}">${ST[x.status]}</button></td>`;
   }
@@ -41,14 +41,14 @@ export default async function (el, { me, arg, can, alive }) {
       return run(null, async () => { await post('/app/schedule/blocks', { at: x.at, on: close }); await load(); toast(close ? tr`Окно ${x.t} закрыто для записи` : tr`Окно ${x.t} снова открыто`); });
     }
     const past = +new Date(x.at) < Date.now();
-    dialog(tr('Запись на приём'), html`<dl><dt>Пациент</dt><dd>${x.appt.patient}</dd><dt>Когда</dt><dd class="cap">${dayLong(day)}, ${x.t}</dd><dt>Длительность</dt><dd>${x.appt.minutes} мин</dd><dt>Услуга</dt><dd>${x.appt.service || tr('Приём')}</dd></dl>
+    dialog(tr('Запись на приём'), html`<dl><dt>Пациент</dt><dd>${x.appt.patient}</dd><dt>Когда</dt><dd class="cap">${dayLong(day)}, ${x.t}</dd><dt>Длительность</dt><dd>${x.appt.minutes} мин</dd><dt>Услуга</dt><dd>${serviceText(x.appt.service) || tr('Приём')}</dd></dl>
       <div class="actions"><button type="button" class="btn" data-k="close">Закрыть</button>${!past && can('appts.manage') && html`<button type="button" class="btn danger" data-k="cancel">Отменить запись</button>`}</div>`,
     { onClick: () => confirmDialog(tr('Отменить запись?'), tr`${x.appt.patient}, ${dayShort(day)}, ${x.t}. Пациент получит уведомление. Вернуть запись сможет только он сам.`, tr('Отменить запись'),
       async () => { await post(`/app/appointments/${x.appt.id}/cancel`); toast(tr('Запись отменена')); await load(); }) });
   }
   function openDay(d) {
     const list = d.slots.filter((x) => x.status === 'booked'), past = d.day < s.today || !can('schedule.edit');
-    dialog(dayLong(d.day), html`<div id="print"><img class="print-only print-logo" src="/assets/icons/logo-dark.svg" alt="HealKap"><h2 class="print-only">${dayLong(d.day)}</h2>${list.length ? html`<table class="list"><thead><tr><th>Время</th><th>Пациент</th><th>Услуга</th></tr></thead><tbody>${list.map((x) => html`<tr><td>${x.t}</td><td>${x.appt.patient}</td><td>${x.appt.service || tr('Приём')}</td></tr>`)}</tbody></table>` : empty(d.off ? tr('Выходной') : tr('Записей нет'))}</div>
+    dialog(dayLong(d.day), html`<div id="print"><img class="print-only print-logo" src="/assets/icons/logo-dark.svg" alt="HealKap"><h2 class="print-only">${dayLong(d.day)}</h2>${list.length ? html`<table class="list"><thead><tr><th>Время</th><th>Пациент</th><th>Услуга</th></tr></thead><tbody>${list.map((x) => html`<tr><td>${x.t}</td><td>${x.appt.patient}</td><td>${serviceText(x.appt.service) || tr('Приём')}</td></tr>`)}</tbody></table>` : empty(d.off ? tr('Выходной') : tr('Записей нет'))}</div>
       ${!past && html`<fieldset class="hours"><legend>Часы в этот день</legend><label>С${timeField(d.special?.ranges?.[0]?.[0] || '09:00', tr('Начало'), 'a')}</label><label>До${timeField(d.special?.ranges?.at(-1)?.[1] || '18:00', tr('Конец'), 'b')}</label><button type="button" class="btn" data-k="hours">Задать часы</button></fieldset>`}
       <div class="actions">${list.length > 0 && html`<button type="button" class="btn" data-k="print">${icon('print')}Печать</button>`}${!past && d.special && html`<button type="button" class="btn" data-k="reset">Как обычно</button>`}${!past && !d.off && html`<button type="button" class="btn primary" data-k="off">Сделать выходным</button>`}</div>`,
     { onClick: (b, close, dlg) => {

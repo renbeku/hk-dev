@@ -1,7 +1,7 @@
 // Лист ожидания медцентра. Раз в минуту сервер ищет каждому ожидающему ближайшее свободное время по сменам врачей,
 // поэтому неважно, как оно освободилось: отменили запись, перенесли её или врачу добавили смену.
 import { tx, HttpError, maskPhone } from '../lib.js';
-import { branchScope as scope, clinicAudit, doctorScope, patientScope, seesDoctor } from '../clinic.js';
+import { booksAny, branchScope as scope, clinicAudit, doctorScope, patientScope, seesDoctor } from '../clinic.js';
 import { ACTIVE_SQL, blocked, secret, shiftsOf } from '../clinic-book.js';
 import { notify } from '../notify.js';
 import { addDays, localDay, momentOf, validDay } from '../zone.js';
@@ -52,8 +52,8 @@ async function refresh(q, app, w, { now, quiet = false } = {}) {
   const i = (await q.query(`SELECT cp.name, cp.user_id, hk_pub_name(d.display_name, d.role) AS doctor, hk_pub_name(c.display_name, c.role) AS clinic, k.status
       FROM clinic_patients cp, users d, users c JOIN clinics k ON k.user_id = c.id WHERE cp.id = $1 AND d.id = $2 AND c.id = $3`, [w.clinic_patient_id, p.doctor, w.clinic_id])).rows[0];
   if (!i) return;
-  if (i.user_id && i.status === 'active') await notify(q, app, i.user_id, { kind: 'appt_free', title: 'Освободилось время для записи', body: `${i.clinic} · ${i.doctor} · ${when(p.at, p.tz)}`, open: 'appointments' });
-  await notify(q, app, w.clinic_id, { kind: 'appt_free', title: 'Есть время для пациента из листа ожидания', body: `${i.name} · ${i.doctor} · ${when(p.at, p.tz)}`, open: 'waits' });
+  if (i.user_id && i.status === 'active') await notify(q, app, i.user_id, { kind: 'appt_free', title: 'Освободилось время для записи', body: `${i.clinic} · ${i.doctor} · ${when(p.at, p.tz)}`, open: 'appointments', actor: w.clinic_id, who: i.clinic });
+  await notify(q, app, w.clinic_id, { kind: 'appt_free', title: 'Есть время для пациента из листа ожидания', body: `${i.name} · ${i.doctor} · ${when(p.at, p.tz)}`, open: 'waits', actor: i.user_id, who: i.name });
 }
 
 /** Пациента записали: подходящее ожидание закрывается само, откуда бы ни пришла запись. */
@@ -98,7 +98,7 @@ export default async function (app) {
     if (b.till > addDays(today, HORIZON)) throw new HttpError(400, 'wait_too_far');
     if (toMin - fromMin < b.minutes) throw new HttpError(400, 'bad_wait_hours');
     const seen = patientScope(req, 3);
-    if (!(await q.query(`SELECT 1 FROM clinic_patients p WHERE p.id = $1 AND p.clinic_id = $2 AND ${seen.sql}`, [b.patientId, clinic, ...seen.args])).rowCount) throw new HttpError(404, 'patient_not_found');
+    if (!(await q.query(`SELECT 1 FROM clinic_patients p WHERE p.id = $1 AND p.clinic_id = $2 AND ($6 OR ${seen.sql})`, [b.patientId, clinic, ...seen.args, booksAny(req)])).rowCount) throw new HttpError(404, 'patient_not_found');
     if (!b.doctorId && doctorScope(req)) throw new HttpError(400, 'doctor_required');   // «любой врач» это весь медцентр
     if (b.doctorId && !seesDoctor(req, b.doctorId)) throw new HttpError(404, 'doctor_not_found');
     if (b.doctorId && !(await q.query('SELECT 1 FROM clinic_staff WHERE clinic_id = $1 AND doctor_id = $2', [clinic, b.doctorId])).rowCount) throw new HttpError(404, 'doctor_not_found');
@@ -109,13 +109,13 @@ export default async function (app) {
     const id = (await q.query(`INSERT INTO clinic_waits(clinic_id, clinic_patient_id, doctor_id, branch_id, service, minutes, from_day, till_day, from_min, to_min, member_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
       [clinic, b.patientId, b.doctorId ?? null, b.branchId ?? null, (b.service || '').trim(), b.minutes, b.from, b.till, fromMin, toMin, req.auth.member.id])).rows[0].id;
     await refresh(q, app, (await q.query(`${ROW} WHERE w.id = $1`, [id])).rows[0], { now: new Date(), quiet: true });
-    await clinicAudit(q, { req, action: 'wait.create', target: id, doctor: b.doctorId });
+    await clinicAudit(q, { req, action: 'wait.create', target: id, doctor: b.doctorId, branch: b.branchId });
     return { id };
   }));
   app.post('/waits/:id/remove', staff({ schema: byId }), (req) => tx(db, async (q) => {
-    const r = await q.query(`UPDATE clinic_waits SET status = 'removed' WHERE id = $1 AND clinic_id = $2 AND status = 'waiting' AND ($3::uuid[] IS NULL OR branch_id IS NULL OR branch_id = ANY($3)) AND ($4::uuid[] IS NULL OR doctor_id = ANY($4)) RETURNING doctor_id`, [req.params.id, cid(req), scope(req), doctorScope(req)]);
+    const r = await q.query(`UPDATE clinic_waits SET status = 'removed' WHERE id = $1 AND clinic_id = $2 AND status = 'waiting' AND ($3::uuid[] IS NULL OR branch_id IS NULL OR branch_id = ANY($3)) AND ($4::uuid[] IS NULL OR doctor_id = ANY($4)) RETURNING doctor_id, branch_id`, [req.params.id, cid(req), scope(req), doctorScope(req)]);
     if (!r.rowCount) throw new HttpError(404, 'wait_not_found');
-    await clinicAudit(q, { req, action: 'wait.remove', target: req.params.id, doctor: r.rows[0].doctor_id });
+    await clinicAudit(q, { req, action: 'wait.remove', target: req.params.id, doctor: r.rows[0].doctor_id, branch: r.rows[0].branch_id });
     return { ok: true };
   }));
 }

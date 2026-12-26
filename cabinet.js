@@ -172,12 +172,14 @@
     ok.disabled = !bk.time;
     ok.textContent = !bk.time ? 'Выберите время' : `${bk.id ? 'Перенести' : 'Записаться'} на ${fmtDay(day).toLowerCase()}, ${bk.time}`;
   }
+  // Аббревиатура в названии специальности остаётся заглавной: «отоларинголог (ЛОР)».
+  const consult = d => { const s = String(d.spec || ''); return 'Консультация: ' + s.charAt(0).toLowerCase() + s.slice(1); };
   function openBooking({ doc, service, id }) {
     if (proRole()) { toast('Врач и медцентр не записываются на приём к другим врачам'); return; }
     if (doc.uid && srvOn()) {
       const pick = pickList(doc, id);
       if (!pick.length) { toast('К этому врачу сейчас нельзя записаться: он не подключён к медцентру'); return; }
-      bk = { doc, id, srv: true, pick, to: !doc.org || pick.length === 1 ? pick[0] : null, loading: true, service: service || (doc.org ? 'Первичный приём' : `Консультация: ${String(doc.spec || '').toLowerCase()}`), days: [], day: 0, time: null, at: null };
+      bk = { doc, id, srv: true, pick, to: !doc.org || pick.length === 1 ? pick[0] : null, loading: true, service: service || (doc.org ? 'Первичный приём' : consult(doc)), days: [], day: 0, time: null, at: null };
       $('bkAva').innerHTML = avaHTML(doc);
       $('bkName').innerHTML = `${doc.org ? doc.full : doc.short} ${badgeOf(doc)}`;
       $('bkSub').textContent = bk.service;
@@ -188,7 +190,7 @@
     $('bkPick').hidden = $('bkSvc').hidden = true; $('bkDays').previousElementSibling.hidden = false;
     const days = [];
     for (let i = 0; days.length < 10; i++) { const d = at(i, 0); if (d.getDay() !== 0) days.push(d); }
-    bk = { doc, id, service: service || (doc.org ? 'Первичный приём' : `Консультация: ${doc.spec.toLowerCase()}`), days, day: 0, time: null };
+    bk = { doc, id, service: service || (doc.org ? 'Первичный приём' : consult(doc)), days, day: 0, time: null };
     const cur = id && APPTS.find(a => a.id === id);
     if (cur) { const i = days.findIndex(d => dayKey(d) === dayKey(cur.when)); if (i >= 0) bk.day = i; }
     if (!days.slice(bk.day, bk.day + 1).some(d => SLOTS.some(t => !busy(d, t)))) bk.day = Math.min(bk.day + 1, days.length - 1);
@@ -245,6 +247,9 @@
 
   /* ---------- документы ---------- */
   let docF = 'all';
+  // Пустые «Мои документы» здесь и под скрепкой в чате: добавляет только плюс вверху, поэтому вместо строки загрузки текст.
+  const NO_DOCS = { all: 'Документов пока нет', xray: 'Рентгеновских снимков пока нет', photo: 'Фото пока нет', file: 'Файлов пока нет' };
+  window.docsEmpty = k => `<div class="docs-empty"><b>${NO_DOCS[k] || NO_DOCS.all}</b><small>Нажмите плюс, чтобы добавить снимок, фото или файл</small></div>`;
   function renderDocs() {
     const f = [['all', 'Все'], ['xray', 'Рентген'], ['photo', 'Фото'], ['file', 'Файлы']];
     $('cabDocChips').innerHTML = f.map(([k, l]) => `<button class="chip glass${docF === k ? ' on' : ''}" data-cdocf="${k}">${l}<small>${k === 'all' ? MYDOCS.length : MYDOCS.filter(d => d.kind === k).length}</small></button>`).join('');
@@ -256,7 +261,7 @@
         <span class="row-text"><b>${safe(d.name)}</b><small><em class="k-${d.kind}">${kindLabel[d.kind]}</em>${d.date} · ${fmtSize(d.size)}</small></span>
         ${icon('chev', 'row-chev')}
       </button>`).join('')
-      : `<div class="empty glass"><b>В этой категории пусто</b><small>Добавьте снимок, фото или файл кнопкой «+»</small></div>`;
+      : window.docsEmpty(docF);
   }
   const view = $('docView');
   function openViewer({ src, html, cap, priv = true }) {
@@ -411,76 +416,37 @@
         ? head(ICO_BAD, 'Изменения отклонены', r.note ? 'Причина: ' + safe(r.note) : '')
       : head(ICO_INFO, 'Изменения проверяет HealKap', 'Новые данные и фото появятся после проверки.');
   }
-  /* ---------- просмотр и кадрирование фото ---------- */
+  /* ---------- просмотр и смена фото (кадрирование: crop.js) ---------- */
   const phone = document.getElementById('phone') || document.body;
   const ov = document.createElement('div');
   ov.className = 'pv'; ov.hidden = true;
   ov.innerHTML = `<div class="pv-top"><button class="icon-btn glass" id="pvBack" type="button" aria-label="Назад"><svg><use href="#i-back"/></svg></button><b id="pvTitle">Фото профиля</b></div>
-    <div class="pv-stage" id="pvStage"></div>
-    <p class="pv-hint" id="pvHint">Переместите и увеличьте</p>
-    <input class="pv-zoom" id="pvZoom" type="range" min="1" max="4" step="0.01" value="1" aria-label="Масштаб">
+    <div class="pv-stage view" id="pvStage"></div>
     <div class="pv-bar" id="pvBar"></div>`;
   phone.appendChild(ov);
   const pv = id => ov.querySelector('#' + id);
-  let pvMode = 'view', img = null, sc = 1, ox = 0, oy = 0, base = 1, SZ = 280;
   const hideOv = () => { ov.hidden = true; pv('pvStage').innerHTML = ''; };
   pv('pvBack').addEventListener('click', hideOv);
   const bar = html => { pv('pvBar').innerHTML = html; };
   function showView() {
-    pvMode = 'view'; pv('pvTitle').textContent = 'Фото профиля';
-    pv('pvHint').hidden = true; pv('pvZoom').hidden = true;
-    pv('pvStage').className = 'pv-stage view';
     pv('pvStage').innerHTML = PATIENT.photo ? `<img src="${PATIENT.photo}" alt="">` : `<div class="pv-ini">${safe(patIni())}</div>`;
     bar('<button class="au-cta" type="button" id="pvChange">Изменить фото</button>');
     ov.hidden = false;
     pv('pvChange').onclick = () => $('piFile').click();
   }
-  const place = () => {
-    const im = pv('pvStage').querySelector('img.pv-img'); if (!im) return;
-    const w = img.naturalWidth * base * sc, h = img.naturalHeight * base * sc;
-    ox = Math.min(Math.max(ox, -(w - SZ) / 2), (w - SZ) / 2);
-    oy = Math.min(Math.max(oy, -(h - SZ) / 2), (h - SZ) / 2);
-    im.style.width = w + 'px'; im.style.height = h + 'px';
-    im.style.transform = `translate(calc(-50% + ${ox}px),calc(-50% + ${oy}px))`;
-  };
-  function showCrop(url) {
-    img = new Image();
-    img.onload = () => {
-      pvMode = 'crop'; pv('pvTitle').textContent = 'Изменить фото';
-      pv('pvHint').hidden = false; pv('pvZoom').hidden = false; pv('pvZoom').value = 1;
-      const st = pv('pvStage'); st.className = 'pv-stage crop';
-      st.innerHTML = '<div class="pv-circle"><img class="pv-img" alt=""></div>';
-      st.querySelector('img').src = url;
-      ov.hidden = false;
-      SZ = st.querySelector('.pv-circle').getBoundingClientRect().width || 280;
-      base = Math.max(SZ / img.naturalWidth, SZ / img.naturalHeight); sc = 1; ox = oy = 0; place();
-      bar('<button class="au-cta" type="button" id="pvOk">Готово</button><button class="au-cta pv-sec" type="button" id="pvCancel">Отмена</button>');
-      pv('pvCancel').onclick = showView;
-      pv('pvOk').onclick = () => {
-        const c = document.createElement('canvas'); c.width = c.height = 512;
-        const k = 512 / SZ, w = img.naturalWidth * base * sc * k, h = img.naturalHeight * base * sc * k;
-        c.getContext('2d').drawImage(img, 256 + ox * k - w / 2, 256 + oy * k - h / 2, w, h);
-        // Новое фото видно всем только после проверки модератором (у всех аккаунтов).
-        draftPhoto = PATIENT.photo;
-        hideOv(); if (window.show) show('personal');
-        if (window.hkUploadAvatar) new Promise(ok => c.toBlob(ok, 'image/jpeg', .88)).then(window.hkUploadAvatar).then(r => { toast(r === 'pending' ? 'Фото отправлено на проверку в HealKap' : 'Не удалось отправить фото. Проверьте интернет'); loadChange(); });
-        else toast('Нет связи с сервером');
-      };
-    };
-    img.src = url;
-  }
-  pv('pvZoom').addEventListener('input', e => { sc = +e.target.value; place(); });
-  let drag = null;
-  pv('pvStage').addEventListener('pointerdown', e => { if (pvMode !== 'crop') return; drag = { x: e.clientX - ox, y: e.clientY - oy }; e.currentTarget.setPointerCapture(e.pointerId); });
-  pv('pvStage').addEventListener('pointermove', e => { if (!drag) return; ox = e.clientX - drag.x; oy = e.clientY - drag.y; place(); });
-  ['pointerup', 'pointercancel'].forEach(t => pv('pvStage').addEventListener(t, () => { drag = null; }));
   $('setAva').addEventListener('click', showView);
   $('piAva').addEventListener('click', showView);
   $('piPhoto').addEventListener('click', () => $('piFile').click());
-  $('piFile').addEventListener('change', e => {
-    const f = e.target.files[0]; e.target.value = '';
-    if (!f || !f.type.startsWith('image')) return;
-    showCrop(URL.createObjectURL(f));
+  $('piFile').addEventListener('change', async e => {
+    const files = [...e.target.files]; e.target.value = '';
+    const [photo] = await hkCrop(files, { circle: true, size: 800, bad: () => toast('Это не похоже на фото. Подойдёт JPG, PNG или WebP') });
+    if (!photo) return;
+    // Новое фото видно всем только после проверки модератором (у всех аккаунтов).
+    draftPhoto = PATIENT.photo;
+    hideOv(); if (window.show) show('personal');
+    if (!window.hkUploadAvatar) return toast('Нет связи с сервером');
+    toast(await window.hkUploadAvatar(photo) === 'pending' ? 'Фото отправлено на проверку в HealKap' : 'Не удалось отправить фото. Проверьте интернет');
+    loadChange();
   });
   form.elements.login.addEventListener('input', e => { const c = e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''); if (c !== e.target.value) e.target.value = c; });
   form.elements.name.addEventListener('input', e => { const c = e.target.value.replace(/[^A-Za-z '\-]/g, ''); if (c !== e.target.value) e.target.value = c; });
@@ -506,7 +472,8 @@
     if (!Object.keys(body).length) { toast('Вы ничего не изменили'); return; }
     try {
       const r = await window.hkJson('POST', '/app/me/profile-change', body);
-      if (!r.ok) { const j = await r.json().catch(() => ({})); toast(r.status === 429 ? 'Слишком часто. Попробуйте позже' : j.error === 'login_taken' ? 'Этот логин уже занят' : j.error === 'login_reserved' ? 'Этот логин нельзя занять' : j.error === 'bad_specialty' ? 'Выберите специальность из списка' : 'Проверьте данные'); return; }
+      if (!r.ok) { const j = await r.json().catch(() => ({})); if (j.error === 'fresh_required') return;   // человек сам закрыл «Подтвердите, что это вы»
+        toast(r.status === 429 ? 'Слишком часто. Попробуйте позже' : j.error === 'login_taken' ? 'Этот логин уже занят' : j.error === 'login_reserved' ? 'Этот логин нельзя занять' : j.error === 'bad_specialty' ? 'Выберите специальность из списка' : 'Проверьте данные'); return; }
       toast('Изменения отправлены на проверку в HealKap'); fillPersonal(false);
     } catch { toast('Нет связи с сервером'); }
   });

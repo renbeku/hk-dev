@@ -236,7 +236,7 @@ function post(p) {
   </article>`;
 }
 /* Лента: публикации HealKap и аккаунтов приходят с сервера (messenger.js, loadHKFeed). */
-$id('feed').innerHTML = '<div class="empty glass" id="feedEmpty"><b>Пока нет публикаций</b><small>Новости HealKap, врачей и медцентров появятся здесь</small></div>';
+$id('feed').innerHTML = '<div class="feed-more" id="feedEmpty"><i></i><i></i><i></i></div>';
 
 const DESC = '';
 const ORG_DESC = '';
@@ -263,6 +263,16 @@ function bioOf(d) {
 }
 
 /* search */
+/* Поиск по имени: слова в любом порядке, с «Dr» и без него. Имена записаны латиницей, а искать их можно русскими и армянскими буквами. */
+const LAT = { а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ё:'e',ж:'zh',з:'z',и:'i',й:'y',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'kh',ц:'ts',ч:'ch',ш:'sh',щ:'shch',ъ:'',ы:'y',ь:'',э:'e',ю:'yu',я:'ya',
+  ա:'a',բ:'b',գ:'g',դ:'d',ե:'e',զ:'z',է:'e',ը:'y',թ:'t',ժ:'zh',ի:'i',լ:'l',խ:'kh',ծ:'ts',կ:'k',հ:'h',ձ:'dz',ղ:'gh',ճ:'ch',մ:'m',յ:'y',ն:'n',շ:'sh',ո:'o',չ:'ch',պ:'p',ջ:'j',ռ:'r',ս:'s',վ:'v',տ:'t',ր:'r',ց:'ts',ւ:'v',փ:'p',ք:'k',և:'ev',օ:'o',ֆ:'f' };
+const fold = s => String(s || '').toLowerCase().replace(/&#39;|['’`ʼ]/g, '').replace(/&[a-z]+;/g, ' ').replace(/ու/g, 'u').replace(/[а-яёա-և]/g, c => LAT[c] ?? c)
+  .normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}@_]+/gu, ' ').trim();
+/** Все слова запроса есть в тексте. */
+const matches = (q, text) => { const t = fold(text); return fold(q).split(' ').every(w => t.includes(w)); };
+const TR = s => (window.HK_T ? window.HK_T(s) : s);
+/** Всё, по чему находится врач или медцентр: имя, как бы его ни показали, специальность и город на языке интерфейса и по-русски. */
+const findable = d => d.find || (d.find = fold([d.org ? 'Клиника Медцентр Медицинский центр Clinic Medical center Բժշկական կենտրոն ' + TR('Медцентр') : 'Dr Doctor Doktor Врач Բժիշկ ' + TR('Врач'), d.full, ...specsOf(d), ...specsOf(d).map(TR), d.city, TR(d.city), /^Е/.test(d.city || '') ? 'Y' + d.city : '', '@' + d.nick, d.address || ''].join(' ')));
 const specs = ['Все', 'Клиники', ...new Set(DOCS.filter(d => !d.org).flatMap(specsOf))];
 const rebuildSpecs = () => { specs.length = 0; specs.push('Все', 'Клиники', ...[...new Set(DOCS.filter(d => !d.org).flatMap(specsOf))].sort((a, b) => a.localeCompare(b, 'ru'))); if (!specs.includes(activeSpec)) activeSpec = 'Все'; };
 let activeSpec = 'Все';
@@ -276,7 +286,7 @@ function renderDoctors() {
   // Порядок — как отдал сервер: сам врач (медцентр) первым, дальше по тарифу, проверке, рейтингу и отзывам.
   const list = DOCS.filter(d =>
     (activeSpec === 'Все' || (activeSpec === 'Клиники' ? d.org : hasSpec(d, activeSpec))) &&
-    (!q || `${d.full} ${specsOf(d).join(' ')} ${d.city} @${d.nick} ${d.address || ''}`.toLowerCase().includes(q.replace(/^@/, q.length > 1 ? '@' : ''))));
+    (!q || matches(q, findable(d))));
   $id('searchCount').textContent = list.length ? `Найдено: ${list.length}` : '';
   $id('searchClear').style.visibility = input.value ? 'visible' : 'hidden';
   // Аккаунт, найденный по точному нику: по нажатию — переписка. У пациента (и врача без страницы) только ник и фото,
@@ -348,7 +358,7 @@ async function loadDirectory(force) {
   rows.forEach((x, i) => {
     const w = String(x.name || '').trim().split(/\s+/), clinic = x.kind === 'clinic';
     DOCS.push({ id: i, uid: x.id, org: clinic, kind: x.kind, full: x.name || 'Без имени', short: clinic ? x.name : (w.length > 1 ? `Dr ${w[1]} ${w[0]}` : w[0] ? `Dr ${w[0]}` : 'Врач'),   // врач везде — «Dr Имя Фамилия», полное ФИО только на его странице
-      spec: clinic ? 'Медцентр' : (x.specialty || 'Врач'), specs: clinic ? [] : [x.specialty || 'Врач', ...(x.extra || [])], city: x.city, exp: x.experience || 0, nick: x.nick, plan: PLAN_MAP[x.plan] || 'free',
+      spec: clinic ? 'Медцентр' : (x.specialty || 'Врач'), specs: clinic ? [] : [x.specialty || 'Врач', ...(x.extra || [])], city: x.city, exp: x.experience || 0, nick: x.nick, page: x.page, plan: PLAN_MAP[x.plan] || 'free',
       rating: x.rating || 0, reviews: x.reviews || 0, address: x.address, phone: x.phone, hours: x.hours, bio: x.bio, education: x.education || [],
       verified: x.verified, celebrity: x.celebrity, photo: x.avatar, staffU: x.staff || [], staff: [], cabinet: !!x.cabinet, hasPosts: !!x.hasPosts, hasSvc: !!x.hasServices, hasGal: !!x.hasGallery, me: !!x.me, online: !!x.online });
     idx.set(x.id, i);
@@ -362,6 +372,12 @@ async function loadDirectory(force) {
   if (window.hkApptRemap) window.hkApptRemap();
 }
 window.loadDirectory = loadDirectory;
+function sharePage(d) {
+  const url = d && d.uid && d.nick ? `${location.origin}/${d.nick}` : location.origin + '/';
+  const data = { title: d ? d.full : 'HealKap', url };
+  if (navigator.share) navigator.share(data).catch(() => {});
+  else if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => toast('Ссылка скопирована'), () => toast('Не удалось скопировать ссылку'));
+}
 // Обновляем при входе в приложение, при открытии поиска и ленты.
 window.addEventListener('screen', e => { if (e.detail === 'search' || e.detail === 'feed') loadDirectory(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadDirectory(); });
@@ -381,7 +397,7 @@ const pgrp = (rows) => rows.length ? `<div class="p-grp frost">${rows.join('').r
 let curDoc = null, staffQ = '', staffSpec = '';
 const pStack = [];
 function renderStaff() {
-  const list = ((curDoc && curDoc.org ? curDoc : CLINIC)?.staff || []).map(i => DOCS[i]).filter(Boolean).filter(d => (!staffSpec || hasSpec(d, staffSpec)) && (!staffQ || `${d.full} ${specsOf(d).join(" ")}`.toLowerCase().includes(staffQ)));
+  const list = ((curDoc && curDoc.org ? curDoc : CLINIC)?.staff || []).map(i => DOCS[i]).filter(Boolean).filter(d => (!staffSpec || hasSpec(d, staffSpec)) && (!staffQ || matches(staffQ, findable(d))));
   $id('staffCount').textContent = 'Врачей: ' + list.length;
   $id('staffList').innerHTML = list.length ? list.map((d, i) => `
     <article class="review cdoc glass">
@@ -621,10 +637,16 @@ document.addEventListener('click', e => {
     if (a === 'share' || a === 'share-me') {
       // Делимся страницей врача или медцентра: healk.site/ник. В мессенджере у ссылки — фото и имя, их подставляет сервер.
       const d = a === 'share-me' ? myDoc() : current === 'profile' ? curDoc : DOCS[act.closest('article')?.querySelector('[data-doc]')?.dataset.doc];   // карточка поста или врача: его страница
-      const url = d && d.uid && d.nick ? `${location.origin}/${d.nick}` : location.origin + '/';
-      const data = { title: d ? d.full : 'HealKap', url };
-      if (navigator.share) navigator.share(data).catch(() => {});
-      else if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => toast('Ссылка скопирована'), () => toast('Не удалось скопировать ссылку'));
+      if (d && d.uid && !d.page) {   // страницу открывает HealKap, до этого ссылка ведёт на «Страница не найдена»
+        // Могли опубликовать, пока приложение открыто: сначала спрашиваем сервер.
+        loadDirectory(true).then(() => {
+          const f = DOCS.find(x => x.uid === d.uid);
+          if (f && f.page) sharePage(f);
+          else toast(d.uid === myDoc()?.uid ? 'Ваша страница ещё не опубликована. Ссылка заработает, когда HealKap её откроет' : 'Эта страница ещё не опубликована, поделиться ею пока нельзя');
+        });
+        return;
+      }
+      sharePage(d);
     }
   }
 

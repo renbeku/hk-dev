@@ -7,8 +7,9 @@ import { setup, Client, Authenticator, cli, tokenFrom } from './helpers.js';
 import { coinsTick, balanceOf, addCoins, gate, LEGAL_READY } from '../src/healkoin.js';
 import { purgeUser } from '../src/purge.js';
 import { tx } from '../src/lib.js';
+import { hmac, sha256 } from '../src/crypto.js';
 
-let app, db, owner, key, admin, A, code, n = 0;
+let app, db, cfg, owner, key, admin, A, code, n = 0;
 const P = '/api/panel/healkoin';
 const RULES = { enabled: true, inviter: 100, invitee: 50, holdHours: 72, perDay: 10, perMonth: 50 };
 async function reg(ref, over = {}) {
@@ -22,7 +23,7 @@ const due = () => db.query(`UPDATE healkoin_invites SET due_at = now() - interva
 const rules = async (over = {}) => { await owner.stepup(key); return owner.put(P, { ...RULES, ...over, reason: 'Проверка правил' }); };
 
 before(async () => {
-  ({ app, db } = await setup());
+  process.env.HK_SMTP_URL = 'smtp://u:p@127.0.0.1:9'; ({ app, db, cfg } = await setup());   // без почты регистрации без пароля нет
   const token = tokenFrom(cli('owner-init', 'Gor')); key = new Authenticator();
   const c = new Client(app); await c.enroll(token, key); await c.enroll(token, new Authenticator());
   owner = new Client(app); await owner.login(key); await owner.stepup(key);
@@ -31,7 +32,7 @@ before(async () => {
   A = await reg();
 });
 const legalText = readFileSync(new URL('../../legal.js', import.meta.url), 'utf8');
-after(async () => { await app.close(); await db.end(); });
+after(async () => { delete process.env.HK_SMTP_URL; await app.close(); await db.end(); });
 
 test('выключено: приложение о монетах молчит, приглашения и начисления не записываются', async () => {
   assert.deepEqual((await A.c.get('/api/app/coins')).json, { on: false });
@@ -106,6 +107,18 @@ test('лимит приглашений: регистрация проходит
   await db.query(`UPDATE healkoin_invites SET created_at = now() - interval '2 days' WHERE inviter_id = $1`, [L.id]);
   assert.equal((await inv((await reg(c)).id)).status, 'over_limit', 'лимит за 30 дней');
   await rules();
+});
+
+test('приглашение работает при регистрации по коду из письма; сам себя с той же почтой не пригласишь', async () => {
+  const L = await reg(), c = (await L.c.get('/api/app/coins')).json.code;
+  const ticket = async (email, role) => {
+    const signup = randomUUID();
+    await db.query(`INSERT INTO email_codes(token_hash, target, ip_hash, email_hash, role, signup_hash, expires_at) VALUES($1,'t','i',$2,$3,$4, now() + interval '1 hour')`, [signup, hmac(cfg.hmacKey, 'email:' + email), role, sha256(signup)]);
+    return { email, signup, role, password: undefined };
+  };
+  const a = await reg(c, await ticket('bycode@example.com', 'patient')); assert.equal((await inv(a.id)).status, 'waiting');
+  const own = (await db.query('SELECT login FROM users WHERE id = $1', [L.id])).rows[0].login;
+  const d = await reg(c, { ...await ticket(`${own}@example.com`, 'doctor'), sex: undefined, specialty: 'Терапевт' }); assert.equal(await inv(d.id), undefined);
 });
 
 test('исправление: запись с причиной, без повторов и без минуса; журнал не изменить', async () => {

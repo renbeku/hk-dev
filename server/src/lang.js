@@ -2,10 +2,21 @@
 // человек сменил язык, и прежние уведомления тоже на новом. Языки те же, что у юридических документов и кабинета: ru, en, hy;
 // у остальных языков приложения английский. Новый русский текст в notify(…) нужно добавить сюда: это проверяет test/lang.test.js.
 import { TZ } from './zone.js';
+import DATA_WORDS from '../../clinic/words-dict.mjs';   // специальности и названия приёма: одна таблица с кабинетом медцентра
 
 export const langOf = (code) => (!code || code === 'ru' ? 'ru' : code === 'hy' ? 'hy' : 'en');
 /** Язык пользователя из базы. */
 export const userLang = async (db, userId) => langOf((await db.query('SELECT lang FROM users WHERE id = $1', [userId])).rows[0]?.lang);
+
+const DATA_WORD = new Map(DATA_WORDS.map(([ru, ...to]) => [ru, to]));
+/** Название приёма, которое подставило приложение: «Консультация: терапевт», «Первичный приём». Своё название услуги не меняется. */
+export function serviceText(s, lang) {
+  if (lang === 'ru' || !s) return s;
+  const word = (w) => DATA_WORD.get(w)?.[lang === 'en' ? 0 : 1] ?? w, m = /^Консультация: (.+)$/.exec(s);
+  if (!m) return word(s);
+  const spec = word(m[1][0].toUpperCase() + m[1].slice(1));
+  return `${word('Консультация')}${lang === 'hy' ? '՝' : ':'} ${/^\p{L}\p{Lu}/u.test(spec) ? spec : spec[0].toLowerCase() + spec.slice(1)}`;
+}
 
 const LOCALE = { ru: 'ru-RU', en: 'en-GB', hy: 'hy-AM' };
 /** «24 декабря в 14:30» на языке человека (для писем). */
@@ -43,6 +54,8 @@ const TITLE = [
   ['Регистрация отклонена', 'Registration declined', 'Հաշվի գրանցումը մերժված է'],
   ['Аккаунт заблокирован', 'Account blocked', 'Հաշիվն արգելափակված է'],
   ['Аккаунт разблокирован', 'Account unblocked', 'Հաշիվն ապաարգելափակված է'],
+  ['Устройство отключено от переписки', 'Device disconnected from chats', 'Սարքն անջատվել է նամակագրությունից'],
+  ['Создан новый ключ переписки', 'New chat key created', 'Ստեղծվել է նամակագրության նոր բանալի'],
   ['Двухфакторная защита выключена', 'Two-factor protection is off', 'Երկգործոն պաշտպանությունն անջատված է'],
   ['Профиль проверен HealKap', 'Profile verified by HealKap', 'Պրոֆիլը ստուգված է HealKap-ի կողմից'],
   ['Отметка «Проверено» снята', 'The “Verified” mark was removed', '«Ստուգված է» նշանը հանվել է'],
@@ -56,11 +69,15 @@ const TITLE = [
   ['Баланс HealKoin изменён', 'Your HealKoin balance changed', 'Ձեր HealKoin մնացորդը փոխվել է'],
   ['Диплом одобрен', 'Diploma approved', 'Դիպլոմը հաստատված է'],
   ['Диплом отклонён', 'Diploma declined', 'Դիպլոմը մերժված է'],
+  ['Добавлен ключ для входа', 'Sign in key added', 'Ավելացվել է մուտքի բանալի'],
   // Кабинет медцентра
   ['Сотрудник подключился к кабинету', 'A staff member connected to the workspace', 'Աշխատակիցը միացել է աշխատատարածքին'],
+  ['Сотрудник ждёт ключ', 'A staff member is waiting for a key', 'Աշխատակիցը սպասում է բանալու'],
   ['Подключено новое устройство', 'New device connected', 'Նոր սարք է միացվել'],
   ['Новое устройство ждёт подтверждения', 'A new device is waiting for approval', 'Նոր սարքը սպասում է հաստատման'],
   ['Вход с нового адреса', 'Sign in from a new address', 'Մուտք նոր հասցեից'],
+  ['Вход по коду закрыт на время', 'Code sign in is paused', 'Կոդով մուտքը ժամանակավորապես փակվել է'],
+  ['Обновите программу на компьютере', 'Update the computer program', 'Թարմացրեք համակարգչի ծրագիրը'],
   ['Цены изменены по плану', 'Scheduled prices are now in effect', 'Գները փոխվել են ըստ պլանի'],
   // Место работы
   ['Врач указал ваш медцентр местом работы', 'A doctor listed your medical center as a workplace', 'Բժիշկը նշել է ձեր բժշկական կենտրոնը որպես աշխատավայր'],
@@ -112,6 +129,9 @@ const BODY = [
   [/^review_published$/, 'Спасибо! Ваш отзыв прошёл проверку и виден всем.', 'Thank you! Your review passed the check and is visible to everyone.', 'Շնորհակալություն։ Ձեր կարծիքն անցել է ստուգումը և տեսանելի է բոլորին։'],
   [/^registration_approved$/, 'Добро пожаловать в HealKap! Ваш профиль проверен и виден пациентам.', 'Welcome to HealKap! Your profile is verified and visible to patients.', 'Բարի գալուստ HealKap։ Ձեր պրոֆիլը ստուգված է և տեսանելի է պացիենտներին։'],
   [/^account_unblocked$/, 'Вы снова можете пользоваться HealKap.', 'You can use HealKap again.', 'Դուք կրկին կարող եք օգտվել HealKap-ից։'],
+  [/^account_e2ee_cut$/, 'Ключ переписки сменился. Если это были не вы, смените пароль и завершите чужие сеансы в настройках.', 'The chat key has changed. If this was not you, change your password and end unknown sessions in Settings.', 'Նամակագրության բանալին փոխվել է։ Եթե դա դուք չէիք, փոխեք գաղտնաբառը և ավարտեք օտար սեանսները կարգավորումներում։'],
+  [/^account_e2ee_reset$/, 'На остальных ваших устройствах переписка закрылась. Если это были не вы, смените пароль и завершите чужие сеансы в настройках.', 'Chats have closed on your other devices. If this was not you, change your password and end unknown sessions in Settings.', 'Ձեր մյուս սարքերում նամակագրությունը փակվել է։ Եթե դա դուք չէիք, փոխեք գաղտնաբառը և ավարտեք օտար սեանսները կարգավորումներում։'],
+  [/^account_passkey$/, '{1}. Если это были не вы, удалите ключ в настройках.', '{1}. If this was not you, delete the key in Settings.', '{1}։ Եթե դա դուք չէիք, ջնջեք բանալին կարգավորումներում։'],
   [/^twofa_reset$/, 'Администрация HealKap сбросила защиту по вашей просьбе. Включите её снова в разделе «Пароль и безопасность».', 'The HealKap administration reset the protection at your request. Turn it on again in “Password & security”.', 'HealKap-ի ադմինիստրացիան անջատել է պաշտպանությունը ձեր խնդրանքով։ Կրկին միացրեք այն «Գաղտնաբառ և անվտանգություն» բաժնում։'],
   [/^verified$/, 'Рядом с вашим именем теперь стоит отметка «Проверено».', 'Your name now has the “Verified” mark next to it.', 'Ձեր անվան կողքին այժմ կա «Ստուգված է» նշանը։'],
   [/^unverified$/, 'Если есть вопросы, напишите в поддержку HealKap.', 'If you have questions, write to HealKap support.', 'Հարցերի դեպքում գրեք HealKap-ի աջակցությանը։'],
@@ -143,6 +163,7 @@ const BODY = [
   [/^appt_paused$/, '{1}. Запись в силе. Перенесите её к другому врачу или отмените, если приёма не будет.', '{1}. The appointment still stands. Move it to another doctor, or cancel it if the visit will not take place.', '{1}։ Գրանցումն ուժի մեջ է։ Տեղափոխեք այն այլ բժշկի մոտ կամ չեղարկեք, եթե ընդունելություն չի լինի։'],
   [/^appt_paused$/, '{1}. Запись остаётся в силе.', '{1}. The appointment still stands.', '{1}։ Գրանցումը մնում է ուժի մեջ։'],
   [/^appt_paused$/, '{1}. Уточните приём в медцентре.', '{1}. Please check the visit with the medical center.', '{1}։ Ճշտեք ընդունելությունը բժշկական կենտրոնում։'],
+  [/^program_old$/, 'Откройте healk.site/clinic в браузере, войдите, выберите «Настройки» и нажмите «Скачать для Windows». Новую версию ставьте поверх, дальше программа сама сообщит об обновлениях.', 'Open healk.site/clinic in a browser, sign in, choose “Settings” and press “Download for Windows”. Install the new version over the old one, after that the program will tell you about updates itself.', 'Բրաուզերում բացեք healk.site/clinic, մուտք գործեք, ընտրեք «Կարգավորումներ» և սեղմեք «Ներբեռնել Windows-ի համար»։ Նոր տարբերակը տեղադրեք հնի վրա, այնուհետև ծրագիրն ինքը կտեղեկացնի թարմացումների մասին։'],
   [/^workplace_removed$/, '{1}. Отменено записей: {2}', '{1}. Appointments cancelled: {2}', '{1}։ Չեղարկված գրանցումներ՝ {2}'],
   // Имя не указано: вместо него стоит наше слово.
   [/^appt_/, 'Пациент · {1}', 'Patient · {1}', 'Պացիենտ · {1}'],
@@ -186,8 +207,23 @@ export function localize(n, lang) {
   let title = n.title, body = n.body || '';
   for (const r of TITLES) { const t = apply(r, title, lang); if (t !== null) { title = t; break; } }
   for (const r of BODIES) if (r.kind.test(n.kind)) { const t = apply(r, body, lang); if (t !== null) { body = t; break; } }
-  if (n.kind.startsWith('appt_')) body = dates(body, lang);
+  if (n.kind.startsWith('appt_')) body = dates(body, lang).split(' · ').map((x, i) => (i > 1 ? serviceText(x, lang) : x)).join(' · ');   // «кто · когда · услуга»
   return { ...n, title, body };
+}
+// Уведомление одной строкой: «Имя: что случилось. Подробности». Без «(-а)»: род человека мы не знаем.
+const LIKED = { ru: 'нравится ваш пост', en: 'liked your post', hy: 'հավանել է ձեր գրառումը' };
+/**
+ * Части строки «Уведомлений» из уже переведённого уведомления: who жирным, what и rest обычным.
+ * who: null, когда событие от HealKap или имя нельзя отделить от текста: тогда жирным идёт заголовок.
+ */
+export function lineOf(n, lang) {
+  const body = n.body || '', own = { who: null, what: n.title, rest: body };
+  if (n.kind === 'post_like') return body ? { who: body, what: LIKED[lang], rest: '' } : own;
+  if (!n.who) return own;
+  const rest = body.startsWith(n.who) ? body.slice(n.who.length).replace(/^(\s·\s|:\s|\.\s?)/, '') : body;
+  if (/^\s/.test(rest)) return own;   // «Med теперь на вашей странице»: имя внутри фразы
+  const what = /^(HealKap|HK|SMS)/.test(n.title) ? n.title : n.title.charAt(0).toLowerCase() + n.title.slice(1);
+  return { who: n.who, what, rest };
 }
 /** Наше слово в push о звонке. */
 export const word = (ru, lang) => (lang === 'ru' ? ru : WORDS[ru]?.[col(lang)] || ru);

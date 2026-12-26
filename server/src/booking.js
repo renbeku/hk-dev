@@ -162,12 +162,12 @@ export async function createAppt(q, app, { patient, doctorId, clinicId, at, serv
   } else {
     id = (await q.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, minutes, service, kind, status, price_minor) VALUES($1,$2,$3,$4,$5,$6,'confirmed',$7) RETURNING id`, [doctorId, patient.id, at, minutes, service, kind, price])).rows[0].id;
   }
-  await notify(q, app, doctorId, { kind: 'appt_new', title: 'Новая запись', body: `${who} · ${when(at, tz)}${service ? ' · ' + service.slice(0, 80) : ''}`, open: 'schedule' });
+  await notify(q, app, doctorId, { kind: 'appt_new', title: 'Новая запись', body: `${who} · ${when(at, tz)}${service ? ' · ' + service.slice(0, 80) : ''}`, open: 'schedule', actor: patient.id, who });
   const doc = (await q.query('SELECT u.display_name, u.role, hk_pub_name(u.display_name, u.role) AS name, p.address FROM users u LEFT JOIN profiles p ON p.user_id = u.id WHERE u.id = $1', [doctorId])).rows[0] || {};
   if (own) {   // Пациенту письмо с подтверждением (за сутки придёт ещё напоминание).
     const address = clinic ? sh.place : doc.address;
     mailLater(app, patient.id, (lang) => MAIL[lang].booked({ doctor: doc.name, at, tz, clinic: clinic ? t.place.name : '', service, address }));
-  } else await notify(q, app, patient.id, { kind: 'appt_new', title: 'HealKap записал вас на приём', body: `${careName(doc.display_name, doc.role) || 'Врач'} · ${when(at, tz)}`, open: 'appointments' });
+  } else await notify(q, app, patient.id, { kind: 'appt_new', title: 'HealKap записал вас на приём', body: `${careName(doc.display_name, doc.role) || 'Врач'} · ${when(at, tz)}`, open: 'appointments', actor: doctorId, who: careName(doc.display_name, doc.role) });
   return { id, minutes };
 }
 

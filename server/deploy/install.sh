@@ -491,6 +491,8 @@ location ~ ^/p/(?<hknick>[A-Za-z0-9_.]+)/?\$ {
   include snippets/healkap-hsts.conf;
   add_header Cache-Control "no-cache" always;
 }
+# Вход для пациентов и врачей: /me и /dr отдают приложение. Со слешем в конце сломались бы относительные адреса файлов.
+location ~* ^/(me|dr)/\$ { return 301 /\$1; }
 # healk.site/ник: страница профиля. Служебные адреса (и адреса панелей из настроек) и имена файлов сюда не попадают.
 # Панели объявлены через ^~, поэтому их адреса выигрывают у этого правила, даже если похожи на ник.
 location ~ "^/(?!(?:api|$HK_PANEL_PATH|$HK_ADMIN_PATH|admin|clinic|assets|p|index|sw|app)(?:/|\$))(?![A-Za-z0-9_.]*\.(?:js|css|html?|json|png|jpe?g|gif|webp|svg|ico|txt|xml|map|webmanifest|woff2?)/?\$)(?<hknick>[A-Za-z0-9][A-Za-z0-9_.]{2,29})/?\$" {

@@ -3,6 +3,7 @@
 import { audit, tx, HttpError, validateReason } from '../lib.js';
 import { AVATAR_URL, PANEL_PHOTO } from './app-avatar.js';
 import { notify } from '../notify.js';
+import { withRatio } from '../image-ratio.js';
 import { pubName } from '../names.js';
 
 const uuid = { type: 'string', format: 'uuid' };
@@ -75,17 +76,17 @@ export default async function (app) {
     if (!(await q.query('INSERT INTO hk_post_like_notices(post_id, user_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [postId, uid])).rowCount) return;
     const more = (await q.query(`SELECT (SELECT count(*)::int FROM hk_post_likes WHERE post_id = $1 AND user_id NOT IN ($2, $3)) + (SELECT count(*)::int FROM hk_post_admin_likes WHERE post_id = $1 AND admin_id <> $2) AS n`, [postId, uid, to])).rows[0].n;
     const body = more ? `${name} и ещё ${more}` : name, open = 'post:' + postId;
-    if ((await q.query(`UPDATE notifications SET body = $3, created_at = now() WHERE user_id = $1 AND kind = 'post_like' AND open = $2 AND read_at IS NULL`, [to, open, body])).rowCount) return;
+    if ((await q.query(`UPDATE notifications SET body = $3, who = $3, actor_id = $4, created_at = now() WHERE user_id = $1 AND kind = 'post_like' AND open = $2 AND read_at IS NULL`, [to, open, body, name === 'HealKap' ? null : uid])).rowCount) return;
     await q.query(`DELETE FROM notifications WHERE user_id = $1 AND kind = 'post_like' AND open = $2`, [to, open]);   // прочитанное прежнее заменяет новое
-    await notify(q, app, to, { kind: 'post_like', title: 'Ваш пост понравился', body, open });
+    await notify(q, app, to, { kind: 'post_like', title: 'Ваш пост понравился', body, open, actor: name === 'HealKap' ? null : uid, who: body, post: postId });
   });
   // Новый комментарий: тому, кому ответили, и автору поста. Один человек получает одно уведомление, о своих действиях никто не получает.
   const commentNotice = async (q, { postId, id, uid, name, body, replyTo }) => {
     const text = `${name}: ${body.slice(0, 140)}`, open = `post:${postId}:${id}`;
     const to = replyTo && (await q.query('SELECT user_id FROM hk_post_comments WHERE id = $1 AND NOT from_hk', [replyTo])).rows[0]?.user_id;
-    if (to && to !== uid) await notify(q, app, to, { kind: 'comment_reply', title: 'Ответ на ваш комментарий', body: text, open });
+    if (to && to !== uid) await notify(q, app, to, { kind: 'comment_reply', title: 'Ответ на ваш комментарий', body: text, open, actor: uid, who: name, post: postId });
     const author = await authorOf(q, postId);
-    if (author && author !== uid && author !== to) await notify(q, app, author, { kind: 'post_comment', title: 'Новый комментарий к вашему посту', body: text, open });
+    if (author && author !== uid && author !== to) await notify(q, app, author, { kind: 'post_comment', title: 'Новый комментарий к вашему посту', body: text, open, actor: uid, who: name, post: postId });
   };
   const nameOf = (u) => pubName(u.display_name, u.role) || 'Пользователь';
 
@@ -223,13 +224,13 @@ export default async function (app) {
   const adminCounts = async (q, postId, adminId) => (await q.query(
     `SELECT ${COUNTS('p').replace('AND l.user_id = $2', 'AND false')}, EXISTS (SELECT 1 FROM hk_post_admin_likes a WHERE a.post_id = p.id AND a.admin_id = $2) AS liked_hk
        FROM hk_posts p WHERE p.id = $1`, [postId, adminId])).rows[0];
-  app.get('/panel/hk/feed', { preHandler: owner() }, async (req) => (await db.query(
+  app.get('/panel/hk/feed', { preHandler: owner() }, async (req) => (await withRatio(db, (await db.query(
     `SELECT p.id, p.body, p.location, p.created_at, p.audience->>'type' AS audience, (SELECT json_build_object('id', a.id, 'name', a.display_name, 'role', a.role, 'avatar', ${PANEL_PHOTO('a')}) FROM users a WHERE a.id = p.author_id) AS author, ${COUNTS('p').replace('AND l.user_id = $2', 'AND false')},
             EXISTS (SELECT 1 FROM hk_post_admin_likes a WHERE a.post_id = p.id AND a.admin_id = $1) AS liked_hk,
             coalesce((SELECT json_agg(json_build_object('id', m.id, 'kind', m.kind, 'mime', m.mime, 'name', m.name, 'size', m.size) ORDER BY pm.pos)
                         FROM hk_post_media pm JOIN hk_media m ON m.id = pm.media_id WHERE pm.post_id = p.id), '[]') AS media
        FROM hk_posts p WHERE 'feed' = ANY(p.channels) AND NOT EXISTS (SELECT 1 FROM hk_post_hidden h WHERE h.post_id = p.id) 
-      ORDER BY p.created_at DESC LIMIT 50`, [req.auth.user.id])).rows.map(({ liked, ...r }) => r));
+      ORDER BY p.created_at DESC LIMIT 50`, [req.auth.user.id])).rows)).map(({ liked, ...r }) => r));
   app.post('/panel/hk/posts/:id/like', { preHandler: owner(), schema: { ...idParams.schema, body: { type: 'object', required: ['on'], properties: { on: { type: 'boolean' } } } } }, async (req) => {
     const aid = req.auth.user.id;
     if (!(await db.query(`SELECT 1 FROM hk_posts WHERE id = $1 AND 'feed' = ANY(channels)`, [req.params.id])).rowCount) throw new HttpError(404, 'not_found');

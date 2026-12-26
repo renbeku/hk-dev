@@ -67,7 +67,7 @@ test('билет: не больше 5 попыток', async () => {
   const { c, r } = await loginStep1('10.9.0.5');
   for (let i = 0; i < 5; i++) assert.equal((await c.post('/api/app/auth/login/2fa', { ticket: r.json.ticket, code: '000001' })).json.error, 'bad_code');
   assert.equal((await c.post('/api/app/auth/login/2fa', { ticket: r.json.ticket, code: code(1) })).json.error, 'ticket_expired');
-  await db.query(`UPDATE users SET login_failures = 0 WHERE login = 'two_fa'`);
+  await db.query(`UPDATE users SET step_failures = 0 WHERE login = 'two_fa'`);
 });
 
 test('выключение — пароль и код; сброс супер админом', async () => {

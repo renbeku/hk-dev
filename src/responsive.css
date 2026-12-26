@@ -22,7 +22,7 @@ input,textarea{-webkit-user-select:text;user-select:text}
   .phone{width:100%;max-width:none;height:100dvh;border-radius:0;box-shadow:none}
   .bg{inset:0;left:0;top:0;width:100%;height:100%;background:linear-gradient(rgba(0,0,0,.58),rgba(0,0,0,.58)),#0b0b0d center top/cover no-repeat}
   .screen{inset:0 auto 0 var(--colx);width:var(--col);border-left:1PX solid rgba(255,255,255,.06);border-right:1PX solid rgba(255,255,255,.06)}
-  .topbar{padding-top:calc(env(safe-area-inset-top) + 16px)}
+  .topbar{padding-top:calc(var(--st) + 16px)}
   .bottom-nav{left:calc(var(--colx) + 34PX);right:auto;width:calc(var(--col) - 68PX)}
   .bk{left:var(--colx);right:auto;width:var(--col)}
   .toast{left:calc(var(--rail) + (100% - var(--rail)) / 2)}
@@ -59,11 +59,11 @@ input,textarea{-webkit-user-select:text;user-select:text}
   .stage{display:block;position:fixed;inset:0;padding:0}
   .phone{position:fixed;inset:0;width:100%;max-width:none;height:auto;border-radius:0;border:0;box-shadow:none}
 }
-#screen-feed .topbar{padding-top:calc(env(safe-area-inset-top) + 14PX);margin-bottom:6PX}
+#screen-feed .topbar{padding-top:calc(var(--st) + 14PX);margin-bottom:6PX}
 #screen-feed .fixhead{padding-bottom:8PX}
-#screen-search .topbar{padding-top:calc(env(safe-area-inset-top) + 18PX);margin-bottom:0}
+#screen-search .topbar{padding-top:calc(var(--st) + 18PX);margin-bottom:0}
 #screen-chats .topbar{margin-bottom:10PX}
-#screen-search .topbar{padding-top:calc(env(safe-area-inset-top) + 6PX)}
+#screen-search .topbar{padding-top:calc(var(--st) + 6PX)}
 #screen-search .fixhead .search-row{margin-top:24PX}
   #screen-search .fixhead .chips{margin-top:8PX}
 /* lower bottom nav, edge-to-edge */
@@ -80,7 +80,7 @@ html:not(#_k1) .phone.kb{top:var(--vvt,0px);bottom:auto;height:var(--vvh);min-he
 .phone.kb,html:has(.phone.kb),html:has(.phone.kb) body{overflow:hidden}
 html.kbopen,body{overscroll-behavior:none}
 /* chat header: roomier like feed cards */
-.chat-head{margin:calc(env(safe-area-inset-top) + 10PX) 12PX 0;border-radius:40PX}
+.chat-head{margin:calc(var(--st) + 10PX) 12PX 0;border-radius:40PX}
 .chat-peer small{font-size:13PX;margin-top:2PX}
 .chat-peer>span:last-child{min-width:0;flex:1;overflow:hidden}
 .chat-head{gap:4PX}
@@ -103,7 +103,7 @@ html.kbopen,body{overscroll-behavior:none}
 .call-actions .ca.off svg{border-color:transparent}
 .call-actions .ca.end svg{border-color:rgba(var(--hk-danger-rgb),.6)}
 /* чат: сообщения идут под прозрачные шапку и поле ввода, без обрезки */
-#screen-chat .messages{position:absolute;inset:0;z-index:1;padding-top:calc(env(safe-area-inset-top) + 112PX);padding-bottom:calc(env(safe-area-inset-bottom) + 92PX)}
+#screen-chat .messages{position:absolute;inset:0;z-index:1;padding-top:calc(var(--st) + 112PX);padding-bottom:calc(env(safe-area-inset-bottom) + 92PX)}
 #screen-chat .phone.kb .messages,.phone.kb #screen-chat .messages{padding-bottom:84PX}
 #screen-chat .chat-head,#screen-chat .composer{z-index:6}
 #screen-chat .composer{position:relative;margin-top:auto}
@@ -243,7 +243,6 @@ html.kbopen,body{overscroll-behavior:none}
 :is(#attDocs,#recentFiles,#geoPlaces,#cabDocs,#favList,.st-list,.fav-list)>*::before{display:none!important}
 :is(#attDocs,#recentFiles,#geoPlaces,#cabDocs,#favList,.st-list,.fav-list)>*+*::after{
   content:'';display:block;position:absolute;top:0;left:72PX;right:18PX;height:1PX;width:auto;background:rgba(255,255,255,.1)}
-#attDocs>.upload+*::after{left:72PX}
 #attDocs>*,#recentFiles>*,#geoPlaces>*{padding-left:14PX;padding-top:10PX;padding-bottom:10PX}
 #attDocs>.doc-item{padding-right:52PX!important}
 #attDocs>.doc-item .sel-dot{right:16PX}
@@ -548,7 +547,7 @@ html[lang=ar] body *,html[lang=he] body *{unicode-bidi:plaintext}
 /* ---------- вход и регистрация ---------- */
 .au{position:absolute;inset:0;z-index:120;background:linear-gradient(rgba(0,0,0,.58),rgba(0,0,0,.58)),#0b0b0d center top/cover no-repeat;opacity:0;transition:opacity .35s;overflow:hidden}
 .au.open{opacity:1}
-.au-step{position:absolute;inset:0;display:flex;flex-direction:column;opacity:0;pointer-events:none;transform:translateX(24px);transition:opacity .3s,transform .35s var(--smooth,ease);padding:calc(env(safe-area-inset-top) + 24px) 20px calc(env(safe-area-inset-bottom) + 22px)}
+.au-step{position:absolute;inset:0;display:flex;flex-direction:column;opacity:0;pointer-events:none;transform:translateX(24px);transition:opacity .3s,transform .35s var(--smooth,ease);padding:calc(var(--st) + 24px) 20px calc(env(safe-area-inset-bottom) + 22px)}
 .au-step.on{opacity:1;pointer-events:auto;transform:none}
 .au-scroll{overflow-y:auto;-webkit-overflow-scrolling:touch}
 .au-body{flex:1;display:flex;flex-direction:column;padding-top:56px}
@@ -562,7 +561,7 @@ html[lang=ar] body *,html[lang=he] body *{unicode-bidi:plaintext}
 .au-cta{display:block;width:100%;height:56px;border-radius:555px;font-size:17px;font-weight:600;transition:opacity .2s,transform .15s}
 .au-cta:disabled{opacity:.4}
 .au-fine{margin:12px 8px 0;text-align:center;font-size:12px;line-height:16px;color:var(--sub,rgba(255,255,255,.55))}
-.au-back{position:absolute;left:20px;top:calc(env(safe-area-inset-top) + 16px)}
+.au-back{position:absolute;left:20px;top:calc(var(--st) + 16px)}
 .au-code{position:relative;display:grid;grid-template-columns:repeat(6,1fr)}
 .au-code i{display:grid;place-items:center;font-style:normal;font-size:26px;font-weight:700;transition:box-shadow .2s}
 .au-code i.act{box-shadow:0 0 0 1.5px var(--blue),0 0 18px rgba(var(--hk-accent-rgb),.4)}
@@ -620,18 +619,13 @@ html[lang=ar] body *,html[lang=he] body *{unicode-bidi:plaintext}
 .au-body>.au-cta{margin-top:14px;flex:none}
 .au-code{grid-template-columns:repeat(6,minmax(0,1fr))}
 .set-ava{border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.pv{position:absolute;inset:0;z-index:110;display:flex;flex-direction:column;align-items:center;background:linear-gradient(rgba(0,0,0,.72),rgba(0,0,0,.72)),#0b0b0d center top/cover no-repeat;padding:calc(env(safe-area-inset-top) + 14px) 20px calc(env(safe-area-inset-bottom) + 22px)}
+.pv{position:absolute;inset:0;z-index:110;display:flex;flex-direction:column;align-items:center;background:linear-gradient(rgba(0,0,0,.72),rgba(0,0,0,.72)),#0b0b0d center top/cover no-repeat;padding:calc(var(--st) + 14px) 20px calc(env(safe-area-inset-bottom) + 22px)}
 .pv[hidden]{display:none}
 .pv-top{align-self:stretch;display:flex;align-items:center;gap:14px;color:#fff;font-size:20px}
-.pv-stage{flex:1;width:100%;display:flex;align-items:center;justify-content:center;touch-action:none;min-height:0}
+.pv-stage{flex:1;width:100%;display:flex;align-items:center;justify-content:center;min-height:0}
 .pv-stage.view img{width:min(86vw,360px);aspect-ratio:1;border-radius:50%;object-fit:cover}
 .pv-ini{width:min(70vw,300px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font-size:84px;font-weight:700;color:#fff;background:rgba(255,255,255,.1)}
-.pv-circle{position:relative;width:min(80vw,320px);aspect-ratio:1;border-radius:50%;overflow:hidden;box-shadow:0 0 0 2px rgba(255,255,255,.35)}
-.pv-img{position:absolute;left:50%;top:50%;max-width:none;user-select:none;-webkit-user-drag:none;pointer-events:none}
-.pv-hint{color:rgba(255,255,255,.65);font-size:14px;margin:6px 0 10px}
-.pv-zoom{width:min(80vw,320px);margin-bottom:18px;accent-color:var(--blue)}
 .pv-bar{width:100%;display:flex;flex-direction:column;gap:10px}
-.pv-sec{background:rgba(255,255,255,.12);backdrop-filter:blur(4px)}
 .au-code i{height:auto;aspect-ratio:1;border-radius:50%}
 .au-code{gap:10px}
 .au-step[data-step=code] .au-body{padding-top:56px}
@@ -639,7 +633,7 @@ html[lang=ar] body *,html[lang=he] body *{unicode-bidi:plaintext}
 #auFace[hidden]{display:none}
 .screen:not(.active) svg.badge,[aria-hidden="true"] svg.badge,.bk:not(.open) svg.badge,.sheet:not(.open) svg.badge{pointer-events:none}
 .lk{z-index:140}
-.lk-body{height:100%;display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top) + 40px) 24px calc(env(safe-area-inset-bottom) + 20px);text-align:center;color:#fff}
+.lk-body{height:100%;display:flex;flex-direction:column;align-items:center;padding:calc(var(--st) + 40px) 24px calc(env(safe-area-inset-bottom) + 20px);text-align:center;color:#fff}
 .lk-logo{display:block;width:150px;height:auto;margin:6px 0 14px}
 .lk-body h1{font-size:24px;font-weight:700;margin:6px 0 4px}
 .lk-body .au-sub{min-height:20px;margin:0 0 14px;text-align:center;font-size:14px}
@@ -658,7 +652,7 @@ html[lang=ar] body *,html[lang=he] body *{unicode-bidi:plaintext}
   .lk-body{padding-top:20PX;overflow-y:auto}.lk-logo{width:130PX;margin:4PX 0 6PX}.lk-body h1{font-size:22PX}
   .lk-pad{grid-template-columns:repeat(3,64PX);gap:10PX 20PX;margin-top:8PX}.lk-key{width:64PX;height:64PX;font-size:24PX}
 }
-.au-lang{position:absolute;right:20px;top:calc(env(safe-area-inset-top) + 14px);z-index:3;height:40px;padding:0 14px;border-radius:20px;display:flex;align-items:center;gap:8px;color:#fff;font-size:15px;font-weight:510;border:0}
+.au-lang{position:absolute;right:20px;top:calc(var(--st) + 14px);z-index:3;height:40px;padding:0 14px;border-radius:20px;display:flex;align-items:center;gap:8px;color:#fff;font-size:15px;font-weight:510;border:0}
 .au-lang svg{width:18px;height:18px}
 .au-langs{position:absolute;inset:0;z-index:20;background:rgba(0,0,0,.55);display:flex;align-items:flex-end}
 .au-langs[hidden]{display:none}
@@ -712,7 +706,7 @@ html[lang=ar] body *,html[lang=he] body *{unicode-bidi:plaintext}
   -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 
 /* Телефон в Safari: шапка не заходит под часы, даже если Safari отдаёт нулевой отступ (как на публичной странице). */
-@media (hover:none) and (pointer:coarse) and (orientation:portrait){.topbar{padding-top:max(calc(env(safe-area-inset-top) + 1rem),3.4rem)}}
+@media (hover:none) and (pointer:coarse) and (orientation:portrait){.topbar{padding-top:max(calc(var(--st) + 1rem),3.4rem)}}
 
 /* Всплывающие уведомления (приложение и публичные страницы): стеклянный блок с золотистой рамкой, как в панели.
    Поверх всех слоёв (в том числе экрана входа), чтобы было видно на любой странице.
@@ -1351,7 +1345,7 @@ select.mf-in option{color:#000}
 .call.ui-hidden .call-top,.call.ui-hidden .call-flip{opacity:0;pointer-events:none}
 #callAudio{display:none}
 /* Смена камеры (передняя ↔ задняя): круглая кнопка вверху справа, видна, когда моя камера включена */
-.call-flip{position:absolute;top:calc(env(safe-area-inset-top) + 18PX);right:16PX;z-index:3;width:44PX;height:44PX;border-radius:50%;display:none;place-items:center;color:#fff;
+.call-flip{position:absolute;top:calc(var(--st) + 18PX);right:16PX;z-index:3;width:44PX;height:44PX;border-radius:50%;display:none;place-items:center;color:#fff;
   background:rgba(11,11,13,.42);-webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%);box-shadow:inset 0 0 0 1PX rgba(255,255,255,.14);transition:opacity .3s ease}
 .call-flip svg{width:23PX;height:23PX}
 .call.has-self .call-flip{display:grid}
@@ -1363,7 +1357,7 @@ select.mf-in option{color:#000}
 /* Картинка в картинке: свёрнутый звонок — маленькое окно поверх приложения. Размер видео не анимируется (iPhone). */
 .call{touch-action:none}
 .call.open{transition:opacity .3s ease,transform .3s ease}
-.call.open.mini{inset:auto;top:calc(env(safe-area-inset-top) + 104PX);right:12PX;width:112PX;height:160PX;padding:0;border-radius:22PX;justify-content:center;
+.call.open.mini{inset:auto;top:calc(var(--st) + 104PX);right:12PX;width:112PX;height:160PX;padding:0;border-radius:22PX;justify-content:center;
   transform:translate3d(var(--mx,0px),var(--my,0px),0);transition:transform .28s cubic-bezier(.2,.8,.2,1);z-index:70;cursor:pointer;
   box-shadow:0 12PX 34PX rgba(0,0,0,.55),0 0 0 1PX rgba(255,255,255,.16)}
 .call.open.mini .call-actions,.call.open.mini .call-flip,.call.open.mini.remote-video .call-top,.call.open.mini .call-top h2{display:none!important}
@@ -1580,7 +1574,7 @@ html:not(#_m1):not(#_m2) :is(.chip,.pill,.c-btn).glass:not(.on):not(.active):not
 .maint-login{display:block;margin:22PX auto 0;padding:10PX 20PX;min-height:42PX;border-radius:999PX;font:inherit;font-size:14PX;color:#fff;cursor:pointer;
   background:rgba(255,255,255,.08);border:1PX solid rgba(255,255,255,.16);box-shadow:0 4PX 14PX rgba(0,0,0,.18)}
 .maint-login[hidden]{display:none}
-.maint-badge{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 6PX);z-index:1500;pointer-events:none;
+.maint-badge{position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--st) + 6PX);z-index:1500;pointer-events:none;
   padding:5PX 12PX;border-radius:999PX;font-size:12PX;font-weight:600;color:#ffd18a;white-space:nowrap;
   background:rgba(8,10,14,.82);border:1PX solid rgba(240,180,106,.45)}
 .maint-badge[hidden]{display:none}
@@ -1796,9 +1790,7 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5):not(#_b1) #screen-chat .m
 /* Надпись «HealKap» вверху ленты — крупнее */
 #screen-feed .topbar .logo{font-size:34PX;line-height:40PX;letter-spacing:-.4PX}
 
-/* Шестерёнка в «Уведомлениях» и «Настройки уведомлений»: переключатели видов; обязательные — приглушены и не выключаются. */
-.sh-head .sh-gear{margin-left:auto;flex:none}
-.sh-head .sh-clear:not([hidden])+.sh-gear{margin-left:0}
+/* «Настройки уведомлений»: переключатели видов; обязательные — приглушены и не выключаются. */
 .ns{padding-bottom:24PX}
 .ns .set-group{padding:2PX 0;margin-bottom:12PX}
 .ns .set-row{height:auto;min-height:48PX;padding:10PX 16PX}
@@ -1826,7 +1818,7 @@ html:not(#_c1):not(#_c2) .att-send em{color:var(--hk-accent)}
 html:not(#_c1):not(#_c2) .me-tag{color:#fff;background:rgba(var(--hk-accent-rgb),.35)}
 
 /* Шапка шторки: скрытые кнопки (шестерёнка, «Очистить») не показываются, несмотря на display у .att-x */
-.sh-head .sh-gear[hidden],.sh-head .sh-clear[hidden]{display:none!important}
+.sh-head .sh-clear[hidden]{display:none!important}
 /* Настройки уведомлений: при выключенных уведомлениях на телефон список видов плавно сворачивается (как в iOS) */
 .ns-kinds{display:grid;grid-template-rows:1fr;opacity:1;transition:grid-template-rows .35s cubic-bezier(.32,.72,0,1),opacity .25s}
 .ns-kinds>div{min-height:0;overflow:hidden}
@@ -1909,7 +1901,7 @@ html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) .call
 html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) :is(.call.connected:not(.swap):not(.mini) .call-self,.call.connected.swap.remote-video.has-self:not(.mini) .call-remote){
   pointer-events:auto;touch-action:none;cursor:grab}
 html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) :is(.call.connected[data-pip^="t"]:not(.swap):not(.mini) .call-self,.call.connected[data-pip^="t"].swap.remote-video.has-self:not(.mini) .call-remote){
-  top:calc(env(safe-area-inset-top) + 72PX)!important;bottom:auto!important}
+  top:calc(var(--st) + 72PX)!important;bottom:auto!important}
 html:not(#_c1):not(#_c2):not(#_c3):not(#_c4):not(#_c5):not(#_c6):not(#_c7) :is(.call.connected[data-pip$="l"]:not(.swap):not(.mini) .call-self,.call.connected[data-pip$="l"].swap.remote-video.has-self:not(.mini) .call-remote){
   left:16PX!important;right:auto!important}
 .call-pip{right:auto;left:16PX;display:none!important}
@@ -2368,11 +2360,6 @@ html:not(#_x1):not(#_x2) .ct-row .ct-was{display:block;font-size:12px;font-weigh
 .sb-hist b{font-size:15PX}
 .sb-hist small{font-size:13PX;color:var(--sub);text-align:right}
 /* ===== Ровные экраны (24.12.2026) ===== */
-/* Шторка «Уведомления»: ✕, заголовок по центру и шестерёнка в одной строке, как у всех шторок. «Очистить» строкой ниже справа */
-html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) #sheet[data-kind="notifs"] .sh-head{grid-template-columns:44PX minmax(0,1fr) 44PX}
-html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) #sheet[data-kind="notifs"] .sh-head>b{grid-column:2;grid-row:1;text-align:center}
-html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) #sheet[data-kind="notifs"] .sh-head>.sh-gear{grid-column:3;grid-row:1;justify-self:end;margin:0}
-html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) #sheet[data-kind="notifs"] .sh-head>.sh-clear:not([hidden]){grid-column:1/4;grid-row:2;justify-self:end;margin:0}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) #sheet[data-kind="notifs"] .nf-empty{padding:26PX 20PX 34PX}
 /* Врач в списке медцентра: текст заканчивается до кнопки «Ещё», длинная специальность переносится */
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) .review-head{align-items:center}
@@ -2500,6 +2487,177 @@ html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#
 /* Врач уходит из медцентра: длинные подписи кнопок (армянский и др.) переносятся на новую строку */
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .mp-leave .mp-acts{flex-wrap:wrap}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9) .mp-leave .mp-acts .mp-btn{max-width:100%;height:auto;min-height:34px;white-space:normal}
+
+/* «Уведомления» лёгкими строками: фото, текст с именем жирным и временем в конце, справа картинка поста или товара.
+   ✕, заголовок по центру и «Очистить» в одной строке */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet[data-kind="notifs"] .sh-head{grid-template-columns:minmax(44PX,1fr) minmax(0,auto) minmax(max-content,1fr);gap:8PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet[data-kind="notifs"] .sh-head>b{grid-column:2;grid-row:1;min-width:0;text-align:center}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet[data-kind="notifs"] .sh-head>.sh-clear:not([hidden]){grid-column:3;grid-row:1;justify-self:end;margin:0;padding:7PX 12PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-list{gap:0;margin:0 -8PX;padding-bottom:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-group{margin:18PX 8PX 4PX;font-size:17PX;line-height:22PX;font-weight:700;letter-spacing:0;color:#fff}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-list>.nf-group:first-child{margin-top:4PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-item{border-radius:20PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-item.gone{margin-top:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-item .nf-row,html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-peek-card .nf-row{align-items:center;gap:12PX;min-height:64PX;padding:9PX 8PX;background:none;box-shadow:none}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-item.swiping .nf-row{background:var(--g-sheet)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-peek-card .nf-row{background:rgba(40,40,44,.96);padding:12PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-item .nf-row::before,html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-row.new::after{display:none}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-item .nf-row.new .nf-line::before{content:'';display:inline-block;width:8PX;height:8PX;margin-right:6PX;border-radius:50%;background:var(--hk-accent);vertical-align:1PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-row :is(.nf-ava,.nf-ico){width:46PX;height:46PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-row .nf-ico svg{width:23PX;height:23PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-ava{position:relative;flex:none;display:grid;place-items:center;width:46PX;height:46PX;border-radius:50%;overflow:hidden;background:linear-gradient(180deg,#5a5a60,#3a3a3e);color:#fff}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-ava i{font-style:normal;font-size:18PX;font-weight:600}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-ava img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-row .nf-txt{padding:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-line{display:block;font-size:15PX;line-height:20PX;color:rgba(255,255,255,.88);overflow-wrap:anywhere}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-line b{display:inline;font-size:inherit;line-height:inherit;font-weight:700;color:#fff}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-line i{font-style:normal}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-line em{display:inline;margin:0;font-size:14PX;line-height:inherit;white-space:nowrap;color:rgba(255,255,255,.5)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-pic{flex:none;width:46PX;height:46PX;border-radius:12PX;object-fit:cover;background:rgba(255,255,255,.08)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-req{position:relative;display:flex;align-items:center;gap:12PX;width:calc(100% + 16PX);margin:0 -8PX 4PX;padding:9PX 8PX 13PX;border:0;background:none;color:#fff;text-align:left}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-req::after{content:'';position:absolute;left:8PX;right:8PX;bottom:0;height:1PX;background:rgba(255,255,255,.12)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-req .nf-txt b,html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-ask .nf-txt b{font-size:16PX;line-height:21PX;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-req .nf-txt small,html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-ask .nf-txt small{font-size:14PX;line-height:18PX;margin-top:1PX;color:rgba(255,255,255,.6);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-req .nf-txt{padding:0}
+.nf-faces{position:relative;flex:none;width:46PX;height:46PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-faces.two .nf-ava{position:absolute;width:33PX;height:33PX;right:0;bottom:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-faces.two .nf-ava:last-child{right:auto;bottom:auto;left:0;top:0;outline:2PX solid #0c0c0e}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-faces.two .nf-ava i{font-size:14PX}
+.nf-num{flex:none;min-width:22PX;height:22PX;padding:0 7PX;border-radius:99PX;background:var(--hk-accent);color:#fff;font-style:normal;font-size:13PX;line-height:22PX;font-weight:600;text-align:center}
+.nf-go{flex:none;width:18PX;height:18PX;margin-left:-4PX;color:rgba(255,255,255,.45)}
+.nf-ask{padding:10PX 0 14PX;border-bottom:1PX solid rgba(255,255,255,.1)}
+.nf-ask:last-child{border-bottom:0}
+.nf-ask-who{display:flex;align-items:center;gap:12PX;width:100%;padding:0;border:0;background:none;color:#fff;text-align:left}
+.nf-ask small i{font-style:normal}
+.nf-ask-btns{display:flex;gap:10PX;margin-top:12PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-ask-btns .pill{flex:1 1 0;min-width:0;height:44PX;padding:0 10PX;font-size:15PX;font-weight:600;color:#fff}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-ask-btns .pill.ok{background:var(--hk-accent)!important}
+.nf-ask-btns .pill:disabled{opacity:.5}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .isl-in .nf-ava{width:46px;height:46px}
+@media (max-width:350PX){html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet[data-kind="notifs"] .sh-head>b{font-size:15PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet[data-kind="notifs"] .sh-head>.sh-clear:not([hidden]){padding:7PX 10PX;font-size:13PX}}
+/* Меню долгого нажатия стоит поверх строк: фон плотный, иначе буквы накладываются. */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-peek .nf-menu{background:#1c1c1e!important}
+
+/* Первый экран: сердце, приветствие и две плитки. Меню «…» непрозрачное, стоит поверх сердца. */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl{overflow-y:auto}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-top{position:relative;z-index:2;display:flex;align-items:center;gap:10px;flex:none}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-logo{flex:0 1 128px;min-width:0;width:128px;height:auto;margin:0 auto 0 0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-top .au-lang{position:relative;inset:auto;flex:none;margin:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-more{flex:none;display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:50%;color:#fff}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-more svg{width:20px;height:20px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-menu{position:absolute;right:0;top:calc(100% + 10px);width:286px;max-width:100%;overflow:hidden;border-radius:22px;background:#161618;border:1PX solid rgba(255,255,255,.16)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-menu>*{display:flex;align-items:center;gap:12px;width:100%;box-sizing:border-box;padding:14px 16px;border:0;border-radius:0;background:none;color:#fff;text-align:start;text-decoration:none}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-menu>*+*{border-top:1PX solid rgba(255,255,255,.1)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-menu svg{flex:none;width:26px;height:26px;color:var(--hk-accent)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-menu b{display:block;font-size:16px;line-height:21px;font-weight:500}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-menu small{display:block;margin-top:2px;font-size:13px;line-height:17px;color:rgba(255,255,255,.62)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-mid{flex:1 0 auto;display:grid;place-items:center;padding:20px 0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-low{flex:none;width:100%;max-width:440px;margin:0 auto}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-low h1{font-size:32px;line-height:38px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-low .au-sub{margin:6px 0 20px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-tile{display:grid;grid-template-rows:auto auto 1fr;justify-items:start;align-content:start;margin:0;padding:18px 16px;border-radius:26px;text-align:start;color:#fff}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-tile i{display:grid;place-items:center;width:48px;height:48px;margin-bottom:16px;border-radius:50%;background:rgba(var(--hk-accent-rgb),.16);color:var(--hk-accent)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-tile svg{width:26px;height:26px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-tile b{max-width:100%;font-size:18px;line-height:23px;font-weight:600;overflow-wrap:break-word}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-tile small{max-width:100%;margin-top:3px;font-size:13.5px;line-height:18px;color:rgba(255,255,255,.62);overflow-wrap:break-word}
+@media (min-width:600px){
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .wl-low :is(h1,.au-sub){text-align:center}
+}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-step .au-back{position:absolute;inset:auto;left:20px;top:calc(var(--st) + 14px);z-index:3;width:40px;height:40px;margin:0}
+
+/* Живое сердце: два слоя картинки (верх и низ) и вспышка вдоль синей линии. Двойной удар и пауза, 60 в минуту.
+   Меняются только transform и opacity; на скрытом экране и при «уменьшении движения» всё стоит. */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .hb{position:relative;width:min(270px,32vh);aspect-ratio:720/627}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .hb>*{position:absolute;inset:0;width:100%;height:100%;transform-origin:50% 43.7%}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .hb-top{-webkit-mask-image:linear-gradient(#000 38%,transparent 47%);mask-image:linear-gradient(#000 38%,transparent 47%)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .hb-line{-webkit-mask:url(assets/icons/heart-line.webp) 0 0/100% 100% no-repeat;mask:url(assets/icons/heart-line.webp) 0 0/100% 100% no-repeat}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .hb-line i{position:absolute;inset:0;opacity:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .hb-line i::before{content:'';position:absolute;left:-9%;top:-10.3%;width:18%;height:20.7%;border-radius:50%;background:radial-gradient(closest-side,#fff,rgba(150,215,255,.85) 38%,rgba(90,180,255,0))}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .hb-line i:nth-child(2)::before{opacity:.6}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .hb-line i:nth-child(3)::before{opacity:.38}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .hb-line i:nth-child(4)::before{opacity:.2}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(.wl.on,.boot) :is(.hb-low,.hb-line){animation:hbLow 1s linear infinite}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(.wl.on,.boot) .hb-top{animation:hbTop 1s linear infinite}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(.wl.on,.boot) .hb-line i{animation:hbRun 1s linear infinite}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(.wl.on,.boot) .hb-line i:nth-child(2){animation-delay:.022s}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(.wl.on,.boot) .hb-line i:nth-child(3){animation-delay:.044s}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(.wl.on,.boot) .hb-line i:nth-child(4){animation-delay:.066s}
+@media (prefers-reduced-motion:reduce){
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(.wl.on,.boot) .hb :is(img,div,i){animation:none}
+}
+@keyframes hbTop{0%,100%{transform:none;animation-timing-function:ease-in}7%{transform:scale(.978,.965);animation-timing-function:cubic-bezier(.2,.7,.3,1)}15%{transform:scale(1.075,1.105);animation-timing-function:ease-in-out}28%{transform:scale(.996,.99);animation-timing-function:cubic-bezier(.3,.6,.4,1)}37%{transform:scale(1.03,1.045);animation-timing-function:ease-in-out}56%{transform:none}}
+@keyframes hbLow{0%,100%{transform:none;animation-timing-function:ease-in}9%{transform:scale(.982,.95) rotate(-.6deg);animation-timing-function:cubic-bezier(.2,.7,.3,1)}18%{transform:scale(1.06,1.05) rotate(1.100deg);animation-timing-function:ease-in-out}31%{transform:scale(.997,.988);animation-timing-function:cubic-bezier(.3,.6,.4,1)}40%{transform:scale(1.022,1.022) rotate(.4deg);animation-timing-function:ease-in-out}60%{transform:none}}
+@keyframes hbRun{0%{transform:translate(0,43.7%);opacity:0}3%{opacity:1}13%{transform:translate(34.5%,43.7%)}18%{transform:translate(41.8%,23.5%)}27%{transform:translate(51.5%,62%)}32%{transform:translate(60%,43.7%)}44%{transform:translate(92%,43.7%);opacity:1}47%,100%{transform:translate(100%,43.7%);opacity:0}}
+
+/* Пустые «Мои документы»: спокойный текст по центру без блока. Добавляет плюс вверху, строки загрузки в списке нет. */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(#attDocs,#cabDocs):has(>.docs-empty){background:none!important;border:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(#attDocs,#cabDocs):has(>.docs-empty)::before{display:none}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .docs-empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:56px 24px;text-align:center}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .docs-empty b{font-size:17px;font-weight:600;color:#fff}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .docs-empty small{font-size:14px;line-height:1.4;color:var(--dim);max-width:280px}
+
+/* Коды двухфакторной защиты: подсказка в поле без разрядки, у текста над полем ровный отступ, пояснение под полем только вместе с ним. */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .tfa-code::placeholder{letter-spacing:0;font-size:17PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet .st-note+.st-form{margin-top:16px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #pwCode+.st-note{margin:0;text-align:start;padding:0 16px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #pwCode[hidden]+.st-note{display:none}
+/* Формы в листах: поле не шире листа (320), пустая строка ошибки не держит место. Строки без значка: линия от текста. */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet .st-form{grid-template-columns:minmax(0,1fr)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet .st-form input{width:100%;min-width:0;box-sizing:border-box}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet .st-form .st-err:empty{display:none}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet .st-form .st-btn[type=submit]{margin-top:8px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #sheet .st-list>.st-row:not(:has(.set-ico))::after{left:18PX;right:18PX}
+/* Регистрация: ошибка под своим полем */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-ferr{display:block;margin-top:6px;font-size:13px;line-height:18px;font-weight:510;color:var(--hk-danger);overflow-wrap:anywhere}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-agree+.au-ferr{margin:8px 4px 0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-agree.au-bad i{border-color:var(--hk-danger)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .pi-row.au-bad>span:first-child{color:var(--hk-danger)}
+
+/* Вход по коду из письма и ключ входа */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-step:is([data-step=mail],[data-step=ecode]) .au-body{padding-top:56px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-key{display:flex;align-items:center;justify-content:center;gap:10px;flex:none;width:100%;min-height:56px;margin:12px 0 0;padding:8px 18px;border:0;border-radius:555px;font-size:17px;font-weight:600;color:#fff}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-key svg{flex:none;width:24px;height:24px;color:var(--hk-accent)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-step[data-step=ecode] .au-link{margin-top:14px;font-variant-numeric:tabular-nums}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-step[data-step=ecode] .au-link+.au-link{margin-top:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-step[data-step=ecode] .au-sub b{overflow-wrap:anywhere}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-face{box-shadow:none;border-radius:32px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-why{width:100%;max-width:440px;box-sizing:border-box;margin:0;padding:6px 18px;list-style:none;text-align:start}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-why li{display:flex;align-items:center;gap:12px;padding:12px 0;font-size:15.5px;line-height:21px;color:rgba(255,255,255,.9)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-why li+li{border-top:1PX solid rgba(255,255,255,.1)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-why svg{flex:none;width:21px;height:21px;color:var(--hk-green)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-step[data-step=key] .au-foot{width:100%}
+
+/* «Подтвердите, что это вы»: страница поверх листов и настроек */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .cf{z-index:900}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .cf .au-body{padding-top:56px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .cf .pi-row[hidden]+.pi-row{border-top:0}
+
+/* Код пароль: предложение Face ID после создания. */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .lk-offer{width:100%;max-width:440px;flex:1;display:flex;flex-direction:column;align-items:center;gap:8px;padding-bottom:8px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .lk-offer .au-mail{margin:auto}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .lk-offer .au-cta{margin:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #pwKeys .st-note{margin:4px 0;padding:0 2PX;text-align:start}
+
+/* Верхний край шапок. На iPhone приложение с экрана «Домой» стоит под часами, и iOS сама размывает полосу под ними
+   (ещё около 40 px ниже выреза). Отключить её страница не может, поэтому в таком приложении шапки стоят ниже полосы. */
+:root{--st:env(safe-area-inset-top,0px)}
+html.ios-app{--st:calc(env(safe-area-inset-top,0px) + 24PX)}
+html.ios-app:not(#_x1):not(#_x2):not(#_x3) .chat-head{margin-top:calc(var(--st) + 20PX)}
+html.ios-app:not(#_x1):not(#_x2):not(#_x3) #screen-chat .messages{padding-top:calc(var(--st) + 122PX)}
+html.ios-app:not(#_x1):not(#_x2):not(#_x3) #screen-search .topbar{padding-top:calc(var(--st) + 18PX)}
+
+/* Заставка запуска (boot.js): сердце на том же месте, что на первом экране. Пока она на экране, под ней всё встаёт на место без анимаций. */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .boot{position:absolute;inset:0;z-index:130;display:flex;flex-direction:column;box-sizing:border-box;padding:calc(var(--st) + 24px) 20px calc(env(safe-area-inset-bottom,0px) + 24px);background:linear-gradient(rgba(0,0,0,.58),rgba(0,0,0,.58)),#0b0b0d;transition:opacity .24s}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .boot.out{opacity:0;pointer-events:none}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .boot-top{flex:none;height:40px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .boot-low{flex:none;height:214px;display:grid;align-content:center;justify-items:center}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .boot-help{display:grid;gap:16px;width:min(320px,100%);text-align:center;color:#fff}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .boot-help b{font-size:17px;line-height:23px;font-weight:600}
+html.hk-boot:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(.au,.au-step){transition:none}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #feedEmpty [data-feed-again]{margin-top:14px}
+
 /* HealKoin: баланс, приглашение, история */
 html:not(#_x1) .cn-sum{font-size:32PX;line-height:38PX;font-weight:700;font-variant-numeric:tabular-nums}
 html:not(#_x1) .cn-text{margin:8PX 0 0;font-size:15PX;line-height:20PX}

@@ -1,4 +1,3 @@
-if (window.navigator.standalone || matchMedia("(display-mode: standalone)").matches) document.documentElement.classList.add("standalone");
 /* Установка как приложение: сервис-воркер, подсказка установки, режим standalone */
 (() => {
   const root = document.documentElement;
@@ -87,7 +86,7 @@ if (window.navigator.standalone || matchMedia("(display-mode: standalone)").matc
   const signedIn = () => { try { return String(JSON.parse(localStorage.getItem('hk_session')) || '').startsWith('@'); } catch (_) { return false; } };
   const api = (url, body) => fetch('/api' + url, { method: body ? 'POST' : 'GET', credentials: 'same-origin', headers: { 'x-hk-csrf': '1', ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const keyBytes = k => { const s = atob(k.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((k.length + 3) % 4)); return Uint8Array.from(s, c => c.charCodeAt(0)); };
-  // Переключатель «Уведомления на этот телефон» в «Настройках уведомлений» (шестерёнка в «Уведомлениях»).
+  // Переключатель «Уведомления на этот телефон» в «Настройках уведомлений» («Настройки», «Уведомления»).
   const show = (t, on) => {
     const r2 = document.getElementById('nsPush');
     // Как в iOS: уведомления на телефон выключены — список видов уведомлений сворачивается.

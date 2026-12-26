@@ -70,7 +70,7 @@ test('право сотрудника: без ведения записей вр
   const d = await clinicDoctor('Вера Лис'), p = await user('Пётр Сом', 'patient'); await take(p, d, '10:00');
   await unlock();
   const id = good(await O.post(A + '/members', { name: 'Кадры', position: '', role: 'custom', permissions: ['doctors.manage'], branchIds: [] })).id;
-  const code = good(await hk.post(`/api/panel/clinics/${clinic}/members/${id}/key`, { identity: 'document' })).code, M = new Client(app), k = new Authenticator();
+  const code = (await unlock(), good(await O.post(`${A}/members/${id}/key`))).code, M = new Client(app), k = new Authenticator();
   const s = good(await M.post(A + '/activate', { key: code })); good(await M.post(A + '/activate/finish', { ticket: s.ticket, response: k.create(s.options), device: 'Кадры', terms: true, phone: '+37477123457' }));
   const e = bad(await M.post('/clinic/api/app/workplaces/remove', { peerId: d.id }), 409, 'doctor_has_appts');
   assert.equal(e.count, 1); assert.equal(e.appts[0].patient, undefined);
@@ -87,7 +87,7 @@ test('сотрудник с доступом к филиалу или отдел
   const dep = good(await O.post(A + '/departments', { name: 'Другое отделение', doctorIds: [] })).id;
   const join = async (name, phone, extra) => {
     const id = good(await O.post(A + '/members', { name, position: '', role: 'custom', permissions: ['doctors.manage', 'appts.view', 'appts.manage'], branchIds: [], ...extra })).id;
-    const code = good(await hk.post(`/api/panel/clinics/${clinic}/members/${id}/key`, { identity: 'document' })).code, M = new Client(app), k = new Authenticator(), s = good(await M.post(A + '/activate', { key: code }));
+    const code = (await unlock(), good(await O.post(`${A}/members/${id}/key`))).code, M = new Client(app), k = new Authenticator(), s = good(await M.post(A + '/activate', { key: code }));
     good(await M.post(A + '/activate/finish', { ticket: s.ticket, response: k.create(s.options), device: name, terms: true, phone })); return M;
   };
   const url = '/clinic/api/app/workplaces/remove', M = await join('Филиал', '+37477123458', { branchIds: [branch] }), D = await join('Отделение', '+37477123459', { reach: 'departments', departmentIds: [dep] });

@@ -18,6 +18,21 @@ if (LANG !== 'ru') {
 /** Стандартное слово из данных: специальность, город, «Основной филиал». Своё название остаётся как есть. */
 export const word = (s) => words.get(s) ?? s ?? '';
 
+/** Название приёма, которое подставляет приложение: «Консультация: терапевт», «Первичный приём». Своё название услуги не меняется. */
+export function serviceText(s) {
+  const m = LANG !== 'ru' && /^Консультация: (.+)$/.exec(s || '');
+  if (!m) return word(s);
+  const spec = word(m[1][0].toUpperCase() + m[1].slice(1));
+  return `${word('Консультация')}${LANG === 'hy' ? '՝' : ':'} ${/^\p{L}\p{Lu}/u.test(spec) ? spec : spec[0].toLowerCase() + spec.slice(1)}`;
+}
+
+// Поиск по имени: слова в любом порядке, с «Dr» и без него, имя латиницей находится русскими и армянскими буквами (та же таблица в app.js).
+const LAT = { а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ё:'e',ж:'zh',з:'z',и:'i',й:'y',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'kh',ц:'ts',ч:'ch',ш:'sh',щ:'shch',ъ:'',ы:'y',ь:'',э:'e',ю:'yu',я:'ya',
+  ա:'a',բ:'b',գ:'g',դ:'d',ե:'e',զ:'z',է:'e',ը:'y',թ:'t',ժ:'zh',ի:'i',լ:'l',խ:'kh',ծ:'ts',կ:'k',հ:'h',ձ:'dz',ղ:'gh',ճ:'ch',մ:'m',յ:'y',ն:'n',շ:'sh',ո:'o',չ:'ch',պ:'p',ջ:'j',ռ:'r',ս:'s',վ:'v',տ:'t',ր:'r',ց:'ts',ւ:'v',փ:'p',ք:'k',և:'ev',օ:'o',ֆ:'f' };
+const fold = (s) => String(s || '').toLowerCase().replace(/['’`ʼ]/g, '').replace(/ու/g, 'u').replace(/[а-яёա-և]/g, (c) => LAT[c] ?? c).normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}@_]+/gu, ' ').trim();
+/** Все слова запроса есть в тексте. */
+export const matches = (q, text) => { const t = fold(text), all = fold(q).split(' '), words = all.filter((w) => !/^(dr|doctor|doktor|vrach|bzhishk)$/.test(w)); return (words.length ? words : all).every((w) => t.includes(w)); };
+
 export const CYR = /[А-Яа-яЁё]/;
 const join = (parts) => parts.reduce((s, p, i) => s + (i ? `{${i}}` : '') + p, '');
 /** Разобрать «Осталось {1}» обратно на части и порядок подстановок: в переводе он бывает другим. */
@@ -34,7 +49,12 @@ const cache = new WeakMap();
 export function parts(p) {
   if (LANG === 'ru') return null;
   let r = cache.get(p);
-  if (!r) cache.set(p, r = split(markup(join(p), one)));
+  if (!r) {
+    // Скобки из самой разметки, например pattern="[0-9]{6}", это не подстановки: прячем их на время разбора.
+    r = split(markup(join(p.map((s) => s.replace(/\{(?=\d+\})/g, '\0'))), one));
+    r.parts = r.parts.map((s) => s.replaceAll('\0', '{'));
+    cache.set(p, r);
+  }
   return r;
 }
 /** Перевод строки: tr('Сегодня') или tr`Осталось ${n}`. */

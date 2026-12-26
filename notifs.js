@@ -26,22 +26,19 @@
     order_new: ['gold', 'M6 8h12l-1 11H7zM9 8V6.5a3 3 0 0 1 6 0V8'], order_status: ['blue', 'M6 8h12l-1 11H7zM9 8V6.5a3 3 0 0 1 6 0V8'], order_cancelled: ['bad', 'M6 8h12l-1 11H7zM9 8V6.5a3 3 0 0 1 6 0V8'],
   };
   const icon = k => { const [c, d] = ICO[k] || ['blue', 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 21h4']; return `<span class="nf-ico ${c}"><svg viewBox="0 0 24 24"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`; };
+  // Время в конце строки, как в iOS: «5 мин», «2 ч», «3 дн.». На язык приложения его переводит i18n.js.
   const ago = t => {
-    const d = new Date(t), s = (Date.now() - d) / 1000;
-    if (s < 60) return 'сейчас';
-    if (s < 3600) return Math.floor(s / 60) + ' мин назад';
-    const today = new Date(); today.setHours(0, 0, 0, 0);
-    const hm = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-    if (d >= today) return 'сегодня, ' + hm;
-    if (d >= today - 864e5) return 'вчера, ' + hm;
-    return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) + ', ' + hm;
+    const m = Math.floor((Date.now() - new Date(t)) / 6e4);
+    return m < 1 ? 'сейчас' : m < 60 ? m + ' мин' : m < 1440 ? Math.floor(m / 60) + ' ч' : Math.floor(m / 1440) + ' дн.';
   };
-  let unread = 0, items = [], known = null;
+  let unread = 0, items = [], reqs = [], known = null;   // reqs: запросы на переписку, которые ждут ответа
   const tap = k => { try { window.hkHaptic && window.hkHaptic(k); } catch (_) {} };   // Taptic Engine (haptics.js)
-  // Шестерёнка видна только у этой шторки. Заголовок сравнивать нельзя: на других языках он переведён.
-  const sheetOpen = () => document.getElementById('sheet')?.classList.contains('open') && document.getElementById('shGear')?.hidden === false;
-  // Группы, как в Центре уведомлений iOS: «Сегодня», «Вчера», «Ранее».
-  const groupOf = t => { const d = new Date(t), today = new Date(); today.setHours(0, 0, 0, 0); return d >= today ? 'Сегодня' : d >= today - 864e5 ? 'Вчера' : 'Ранее'; };
+  const sheetIs = kind => { const s = document.getElementById('sheet'); return !!s && s.classList.contains('open') && s.dataset.kind === kind; };
+  const sheetOpen = () => sheetIs('notifs') || sheetIs('requests');
+  const groupOf = t => {
+    const d = new Date(t), today = new Date(); today.setHours(0, 0, 0, 0);
+    return d >= today ? 'Сегодня' : d >= today - 864e5 ? 'Вчера' : d >= today - 6 * 864e5 ? 'Последние 7 дней' : 'Раньше';
+  };
   const paint = () => btns.forEach(btn => { const badge = btn.querySelector('.notif-badge'); badge.hidden = !unread; badge.textContent = unread > 99 ? '99+' : unread || ''; btn.setAttribute('aria-label', unread ? `Уведомления: ${unread} новых` : 'Уведомления'); });
   async function count() {
     if (!signedIn()) { unread = 0; known = null; return paint(); }
@@ -53,27 +50,66 @@
       if (grew && !sheetOpen()) islandLatest();   // пришло новое — показываем «остров» сверху
     } catch (_) {}
   }
+  // Круг слева: фото того, от кого событие, без фото буква имени; события от HealKap со значком вида.
+  const face = (img, name) => `<span class="nf-ava"><i>${H((name.replace(/^(@|Dr\s+)/, '').trim()[0] || '?').toUpperCase())}</i>${img ? `<img src="${H(img)}" alt="" data-nf-img>` : ''}</span>`;
+  // Строка: «Имя: что случилось. Подробности 5 мин». Сервер (lang.js, lineOf) уже отделил имя и перевёл текст.
+  // Длинный текст укорачиваем сами, иначе вместе с ним обрежется и время.
+  const cut = t => (t.length > 110 ? t.slice(0, 105).replace(/\s+\S*$/, '') + '…' : t).replace(/HK-(?=\d)/g, 'HK\u2011');
+  const line = n => {
+    const rest = n.rest ? (n.who && /^(post_comment|comment_reply)$/.test(n.kind) ? `: ${n.rest}` : `${/[.!?…]$/.test(n.what) ? '' : '.'} ${n.rest}`) : '';
+    return n.who ? `<b>${H(n.who)}</b>: ${H(cut(n.what))}${H(cut(rest))}` : `<b>${H(cut(n.what || n.title))}</b>${H(cut(rest))}`;
+  };
+  const reqRow = () => reqs.length ? `<button class="nf-req" type="button" data-nf-reqs>
+      <span class="nf-faces${reqs.length > 1 ? ' two' : ''}">${reqs.slice(0, 2).reverse().map(c => face(c.peer.avatar, c.peer.name)).join('')}</span>
+      <span class="nf-txt"><b>Запросы на переписку</b><small data-no-i18n>${H(reqs[0].peer.name)}${reqs.length > 1 ? ` +${reqs.length - 1}` : ''}</small></span>
+      <em class="nf-num">${reqs.length > 99 ? '99+' : reqs.length}</em><svg class="nf-go" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : '';
   // Каждое уведомление можно смахнуть влево (как на iOS): за ним кнопка «Удалить», длинный свайп удаляет сразу.
-  const listHTML = () => items.length
+  const listHTML = () => reqRow() + (items.length
     ? `<div class="nf-list">${items.map((n, i) => `${i === 0 || groupOf(items[i - 1].at) !== groupOf(n.at) ? `<h4 class="nf-group">${groupOf(n.at)}</h4>` : ''}
         <div class="nf-item" style="--i:${Math.min(i, 12)}" data-nf-item="${H(n.id)}">
           <button class="nf-del" data-nf-del="${H(n.id)}" tabindex="-1" aria-label="Удалить уведомление"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Удалить</span></button>
-          <button class="nf-row${n.read ? '' : ' new'}" data-nf="${i}">${icon(n.kind)}
-            <span class="nf-txt"><b>${H(n.title)}</b>${n.body ? `<small>${H(n.body)}</small>` : ''}<em>${ago(n.at)}</em></span>
+          <button class="nf-row${n.read ? '' : ' new'}" data-nf="${i}">${n.avatar || n.who && n.who !== 'HealKap' && !/^order_/.test(n.kind) ? face(n.avatar, n.who || n.rest || n.title) : icon(n.kind)}
+            <span class="nf-txt"><span class="nf-line"><span data-no-i18n>${line(n)}</span> <em>${ago(n.at)}</em></span></span>${n.pic ? `<img class="nf-pic" src="${H(n.pic)}" alt="" data-nf-img>` : ''}
           </button>
         </div>`).join('')}</div>`
-    : `<div class="nf-empty"><span class="nf-ico big"><svg><use href="#i-bell"/></svg></span><b>Уведомлений пока нет</b><small>Здесь появятся решения по проверкам, записи на приём и другие новости от HealKap</small></div>`;
+    : `<div class="nf-empty"><span class="nf-ico big"><svg><use href="#i-bell"/></svg></span><b>Уведомлений пока нет</b><small>Здесь появятся решения по проверкам, записи на приём и другие новости от HealKap</small></div>`);
+  // Фото удалено или больше не видно: остаётся буква, картинка справа исчезает.
+  document.addEventListener('error', e => { if (e.target.matches && e.target.matches('[data-nf-img]')) e.target.remove(); }, true);
+  const loadReqs = async () => { try { reqs = (await api('GET', '/app/chats')).filter(c => c.request && !c.blocked); } catch (_) { reqs = []; } };
   async function open() {
     if (!window.openSheet) return;
     window.openSheet('Уведомления', '<p class="sh-note">Загрузка…</p>', 'notifs');
     if (window.hkSwClear) window.hkSwClear({ tag: 'system' });   // открыли — системные уведомления с экрана телефона убираем
-    try { const r = await api('GET', '/app/notifications?lang=' + LANG); items = r.items; } catch (_) { document.getElementById('shBody').innerHTML = '<p class="sh-note">Не удалось загрузить. Проверьте интернет.</p>'; return; }
+    try { const [r] = await Promise.all([api('GET', '/app/notifications?lang=' + LANG), loadReqs()]); items = r.items; } catch (_) { document.getElementById('shBody').innerHTML = '<p class="sh-note">Не удалось загрузить. Проверьте интернет.</p>'; return; }
     render(true);
     if (items.some(n => !n.read)) { api('POST', '/app/notifications/read', {}).catch(() => {}); unread = 0; known = 0; paint(); }
   }
   const clearBtn = document.getElementById('shClear');
-  // ---- Настройки уведомлений (шестерёнка): push на этот телефон и какие уведомления приходят. ----
-  const gearBtn = document.getElementById('shGear');
+  // ---- Запросы на переписку: ник и фото, имя видно только после «Принять». Касание открывает сам чат с первым сообщением. ----
+  function openReqs() {
+    window.openSheet('Запросы на переписку', reqs.map(c => `<div class="nf-ask" data-ask="${H(c.id)}">
+        <button class="nf-ask-who" type="button" data-ask-open>${face(c.peer.avatar, c.peer.name)}<span class="nf-txt"><b data-no-i18n>${H(c.peer.name)}</b><small>${ago(c.last_at)}</small></span></button>
+        <span class="nf-ask-btns"><button class="pill glass ok" type="button" data-ask-do="accept">Принять</button><button class="pill glass" type="button" data-ask-do="decline">Отклонить</button></span></div>`).join(''), 'requests');
+  }
+  document.addEventListener('click', async e => {
+    if (e.target.closest('[data-nf-reqs]')) { tap('selection'); return openReqs(); }
+    const ask = e.target.closest('[data-ask]'); if (!ask) return;
+    const c = reqs.find(x => x.id === ask.dataset.ask); if (!c) return;
+    if (e.target.closest('[data-ask-open]')) { document.getElementById('shClose')?.click(); document.getElementById('shClose')?.click(); setTimeout(() => window.hkChatWithUser && window.hkChatWithUser(c.peer.id, c.peer.name, c.peer.avatar, c.peer.nick), 250); return; }
+    const b = e.target.closest('[data-ask-do]'); if (!b || b.disabled) return;
+    const yes = b.dataset.askDo === 'accept';
+    ask.querySelectorAll('[data-ask-do]').forEach(x => { x.disabled = true; });
+    try { await api('POST', `/app/chats/${c.id}/${b.dataset.askDo}`, {}); }
+    catch (err) { if (err !== 404) { ask.querySelectorAll('[data-ask-do]').forEach(x => { x.disabled = false; }); window.toast && toast('Нет связи с сервером'); return; } }   // 404: ответили с другого устройства
+    tap(yes ? 'success' : 'medium'); window.toast && toast(yes ? 'Запрос принят' : 'Запрос отклонён');
+    reqs = reqs.filter(x => x !== c); ask.remove();
+    if (window.hkChatsReload) window.hkChatsReload(yes ? null : c.id);
+    if (!reqs.length && sheetIs('requests')) back();
+  });
+  const back = () => { window.openSheet('Уведомления', '', 'notifs'); render(); };
+  // Крестик в «Запросах» возвращает в «Уведомления», второй раз закрывает шторку.
+  document.getElementById('shClose')?.addEventListener('click', e => { if (sheetIs('requests')) { e.stopImmediatePropagation(); back(); } }, true);
+  // ---- Настройки уведомлений: push на этот телефон и какие уведомления приходят. ----
   const nsRow = (it) => `<button class="set-row ns-row${it.locked ? ' locked' : ''}" role="switch" aria-checked="${it.on}" ${it.locked ? 'aria-disabled="true"' : `data-ns="${H(it.key)}"`}>
       <span class="ns-txt"><b>${H(it.label)}</b>${it.hint ? `<small>${H(it.hint)}</small>` : ''}</span><span class="switch${it.on ? ' on' : ''}"></span></button>`;
   async function openSettings() {
@@ -95,12 +131,11 @@
       }
     }));
   }
-  if (gearBtn) gearBtn.addEventListener('click', () => { tap('selection'); openSettings(); });
-  // «Настройки» → «Уведомления»: те же настройки, что и шестерёнка в колокольчике.
+  // Открываются из «Настройки», «Уведомления».
   document.getElementById('notifRow')?.addEventListener('click', () => { tap('selection'); openSettings(); });
   function render(first) {
     const body = document.getElementById('shBody');
-    if (!body || !sheetOpen()) return;
+    if (!body || !sheetIs('notifs')) return;
     body.innerHTML = listHTML();
     body.classList.toggle('nf-enter', !!first);   // при открытии — плавное появление по одному, как в iOS
     if (clearBtn) { clearBtn.hidden = !items.length; armClear(false); }
@@ -200,11 +235,13 @@
     lpT = setTimeout(() => { if (!drag || !drag.on) { drag = null; peek(item); } }, 480);
   });
   document.addEventListener('pointermove', e => { if (lpXY && Math.hypot(e.clientX - lpXY[0], e.clientY - lpXY[1]) > 8) clearTimeout(lpT); });
-  ['pointerup', 'pointercancel', 'scroll'].forEach(t => document.addEventListener(t, () => clearTimeout(lpT), true));
+  ['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, () => clearTimeout(lpT), true));
+  document.addEventListener('scroll', e => { if (e.target.closest && e.target.closest('#sheet')) clearTimeout(lpT); }, true);   // едут и капсулы ленты под шторкой, они не мешают
   document.addEventListener('contextmenu', e => { if (rowOf(e.target)) e.preventDefault(); });
   function peek(item) {
     const id = item.dataset.nfItem, i = items.findIndex(n => n.id === id); if (i < 0) return;
-    tap('medium'); swiped = true; setTimeout(() => { swiped = false; }, 400);
+    tap('medium'); swiped = true;   // пока палец не отпущен: само отпускание не должно открыть уведомление
+    ['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, () => setTimeout(() => { swiped = false; }, 60), { once: true }));
     const r = item.getBoundingClientRect(), n = items[i];
     const ov = document.createElement('div');
     ov.className = 'nf-peek';
@@ -218,7 +255,7 @@
     requestAnimationFrame(() => ov.classList.add('on'));
     const close = () => { ov.classList.remove('on'); setTimeout(() => ov.remove(), 220); };
     ov.addEventListener('click', e => {
-      const b = e.target.closest('[data-peek]'); e.stopPropagation();
+      const b = e.target.closest('[data-peek]'); e.stopPropagation(); if (swiped) return;
       close();
       if (!b) return;
       if (b.dataset.peek === 'del') remove([id]);
@@ -250,7 +287,7 @@
     try {
       const r = await api('GET', '/app/notifications?lang=' + LANG);
       const n = r.items.find(x => !x.read); if (!n) return;
-      island({ ico: icon(n.kind), title: n.title, sub: n.body, onTap: open });
+      island({ ico: n.avatar ? face(n.avatar, n.who || n.title) : icon(n.kind), title: n.title, sub: n.body, onTap: open });
     } catch (_) {}
   }
 

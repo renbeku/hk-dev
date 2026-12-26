@@ -12,8 +12,8 @@ const user = async (role, name) => {
   await db.query('INSERT INTO profiles(user_id, kind, published) VALUES($1,$2,true)', [id, role]);
   return id;
 };
-async function join(cid, mid, device) {
-  const key = (await hk.post(`/api/panel/clinics/${cid}/members/${mid}/key`, { identity: 'document' })).json.code, c = new Client(app), k = new Authenticator();
+async function join(cid, mid, device, by) {   // by: владелец медцентра, он выдаёт ключ сотруднику; самому владельцу его выдаёт HealKap
+  const key = good(by ? await by.post(`${A}/members/${mid}/key`) : await hk.post(`/api/panel/clinics/${cid}/members/${mid}/key`, { identity: 'document' })).code, c = new Client(app), k = new Authenticator();
   const s = (await c.post(A + '/activate', { key })).json;
   const f = await c.post(A + '/activate/finish', { ticket: s.ticket, response: k.create(s.options), device, terms: true, phone: '+37477123456' });
   assert.equal(f.status, 200, JSON.stringify(f.json));
@@ -102,7 +102,7 @@ test('сотрудник видит и меняет только свои фил
   await unlock(O);
   const mid = good(await O.post(A + '/members', { name: 'Регистратор Севера', role: 'custom', permissions: ['appts.view', 'schedule.edit'], branchIds: [north.id] })).id;
   bad(await O.post(A + '/members', { name: 'Чужой', role: 'admin', branchIds: [other] }), 404, 'branch_not_found');
-  R = await join(clinic, mid, 'Север');
+  R = await join(clinic, mid, 'Север', O);
   assert.deepEqual(good(await R.get(A + '/branches')).map((b) => b.name), ['Север']);
   const list = await shifts(R), hidden = list.filter((s) => !s.branchId);
   assert.ok(hidden.length && hidden.every((s) => s.id === null && s.roomId === null), 'о других филиалах известно только, что врач занят');
