@@ -124,3 +124,41 @@ test('тексты на трёх языках, без цен, ссылок и р
     assert.ok(!/[а-яё]/i.test(localize({ kind: 'clinic_greeting', title: 'Вас поздравляют в HealKap', body: '' }, l).title));
   }
 });
+
+test('из карточки: поздравить одного, только с его разрешения', async () => {
+  const c = await person('one_p', born(1988)), d = await person('two_p', born(1989)), url = `${A}/patients/${c.card}`, one = (who, x) => who.post(A + '/greetings', { occasion: 'birthday', patientId: x.card });
+  assert.deepEqual(good(await O.get(url)).greet, []); bad(await one(O, c), 409, 'greet_nobody');
+  await db.query("INSERT INTO clinic_consents(user_id, clinic_id, version, lang) VALUES($1,$2,'2026-12-28','ru')", [c.id, clinic]);
+  assert.ok(good(await O.get(url)).greet.includes('birthday'));
+  bad(await one(S, c), 403, 'missing_permission'); bad(await one(N, c), 409, 'greet_nobody'); bad(await one(P, c), 409, 'greet_nobody');
+  good(await one(O, c)); assert.equal((await got(c)).length, 1); assert.equal((await got(d)).length, 0, 'остальным не ушло');
+  assert.ok(!good(await O.get(url)).greet.length, 'сегодня уже поздравили'); bad(await one(O, c), 409, 'greet_nobody');
+});
+
+test('карточка по просьбе пациента: без приёмов стирается, с приёмами закрывается; только владелец', async () => {
+  const c = await person('close_p', born(1987)), e = await person('empty_p', born(1986), { self: false }), rm = (who, id) => who.post(`${A}/patients/${id}/remove`), end = (who, id, b = { termOver: true }) => who.post(`${A}/patients/${id}/erase`, b);
+  const row = async (x) => (await db.query('SELECT closed_at, closed_by FROM clinic_patients WHERE id = $1', [x.card])).rows[0], names = async (who = O) => good(await who.post(A + '/patients/search', {})).map((p) => p.name);
+  const book = async (x, status) => (await db.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, minutes, kind, status, clinic_id, clinic_patient_id, branch_id, source) VALUES($1,$2, now() + interval '3 days', 30, 'offline', $3, $4, $5, $6, 'app') RETURNING id, number`, [doc, x.id, status, clinic, x.card, main.id])).rows[0];
+  await db.query("INSERT INTO clinic_consents(user_id, clinic_id, version, lang) VALUES($1,$2,'2026-12-28','ru')", [c.id, clinic]);
+  await db.query('UPDATE clinic_sessions SET stepup_until = NULL').catch(() => db.query('UPDATE sessions SET stepup_until = NULL'));
+  for (const w of [N, S]) { bad(await rm(w, c.card), 403); bad(await end(w, c.card), 403); bad(await w.get(A + '/patients/closed'), 403); }
+  bad(await rm(O, c.card), 403, 'stepup_required'); bad(await end(O, c.card), 403, 'stepup_required'); await unlock(O); await unlock(P);
+  bad(await rm(P, c.card), 404, 'patient_not_found'); bad(await end(O, c.card), 404, 'patient_not_found');
+  // Есть предстоящая запись: сначала её отменяют.
+  const a = await book(e, 'pending'); bad(await rm(O, e.card), 409, 'patient_booked'); await db.query("UPDATE appointments SET status = 'cancelled' WHERE id = $1", [a.id]);
+  await db.query("INSERT INTO notifications(user_id, kind, title, body) VALUES($1,'appt_new','Запись',$2), ($1,'appt_new','Запись',$3)", [clinic, `№ ${a.number} · empty_p`, `№ ${a.number}1 · other_p`]);
+  assert.deepEqual(good(await rm(O, e.card)), { closed: false }); assert.equal(await row(e), undefined);
+  assert.equal((await db.query('SELECT 1 FROM appointments WHERE id = $1', [a.id])).rowCount, 0); assert.deepEqual((await db.query("SELECT body FROM notifications WHERE user_id = $1 AND title = 'Запись'", [clinic])).rows.map((r) => r.body), [`№ ${a.number}1 · other_p`]);
+  assert.equal((await db.query('SELECT 1 FROM users WHERE id = $1', [e.id])).rowCount, 1, 'аккаунт пациента не тронут');
+  // Приёмы были: карточка закрыта, её нет ни в списке, ни в поиске, ни в поздравлениях, разрешение отозвано.
+  const before = (await count()).to; assert.deepEqual(good(await rm(O, c.card)), { closed: true }); assert.ok((await row(c)).closed_at && (await row(c)).closed_by);
+  assert.ok(!(await names()).includes('close_p')); bad(await O.get(`${A}/patients/${c.card}`), 404); bad(await O.req('PATCH', `${A}/patients/${c.card}`, { city: 'Гюмри' }), 404); bad(await rm(O, c.card), 404);
+  bad(await O.post(A + '/patients', { name: 'Close', nick: 'close_p' }), 409, 'patient_closed'); bad(await O.post(A + '/greetings', { occasion: 'birthday', patientId: c.card }), 409, 'greet_nobody');
+  assert.equal((await db.query('SELECT 1 FROM clinic_consents WHERE user_id = $1 AND revoked_at IS NULL', [c.id])).rowCount, 0);
+  if (before > 1) { good(await O.post(A + '/greetings', { occasion: 'birthday' })); } assert.equal((await got(c)).length, 0, 'общее поздравление закрытому не уходит');
+  const list1 = good(await O.get(A + '/patients/closed')); assert.deepEqual(list1.map((p) => p.name), ['close_p']); assert.ok(list1[0].last); assert.equal(good(await P.get(A + '/patients/closed')).length, 0);
+  // Стереть закрытую можно только с подтверждением, что срок закончился.
+  bad(await end(O, c.card, {}), 400); bad(await end(O, c.card, { termOver: false }), 400); bad(await end(P, c.card), 404); good(await end(O, c.card)); assert.equal(await row(c), undefined);
+  const log = (await db.query("SELECT action, target FROM clinic_audit WHERE action IN ('patient.close','patient.erase') AND result = 'ok' ORDER BY id")).rows;
+  assert.deepEqual(log.map((r) => r.action), ['patient.erase', 'patient.close', 'patient.erase']); assert.ok(log.every((r) => /^№ \d+$/.test(r.target)), 'без имени');
+});
