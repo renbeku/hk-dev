@@ -3,6 +3,7 @@
 import { $, addDays, api, avatar, confirmDialog, dayLong, dayShort, dialog, draw, empty, get, getBranches, html, icon, loading, monday, place as here, plural, post, run, timeField, timeOf, toast, weekday, tzText } from '../core.mjs';
 import { hm, local, min, place as styled } from '../day.mjs';
 import { watch } from '../appts.mjs';
+import { roomSelect } from '../doctor-hours.mjs';
 import { deptLine } from '../perms.mjs';
 import { tr, word } from '../i18n.mjs';
 
@@ -46,7 +47,7 @@ export default async function (el, { me, can, go, alive }) {
     const list = data.shifts.filter((s) => s.day === day);
     const lo = Math.floor(Math.min(480, ...list.map((s) => s.a)) / 60), hi = Math.min(24, Math.ceil(Math.max(1200, ...list.map((s) => s.b)) / 60));
     const top = (m) => ((Math.max(m, lo * 60) - lo * 60) / 60) * HOUR, now = local(new Date(), br.tz);
-    const block = (s) => { const b = Math.min(s.b, hi * 60); return html`<button class="shift ${s.own ? '' : 'other'}" data-css="top:${top(s.a)}px;height:${Math.max(top(b) - top(s.a), 16)}px" ${s.own ? '' : 'disabled'} data-s="${s.own ? s.id : ''}"><b>${hours(hm(s.a), hm(s.b % 1440 || 1440))}</b><small>${place(s)}</small></button>`; };
+    const block = (s) => { const b = Math.min(s.b, hi * 60); return html`<button class="shift ${s.own ? '' : 'other'} ${s.outside ? 'out' : ''}" data-css="top:${top(s.a)}px;height:${Math.max(top(b) - top(s.a), 16)}px" ${s.own ? '' : 'disabled'} data-s="${s.own ? s.id : ''}"><b>${hours(hm(s.a), hm(s.b % 1440 || 1440))}</b><small>${place(s)}${s.outside && ', ' + tr('вне графика')}</small></button>`; };
     return html`<div class="card day-wrap"><div class="day" data-css="--h:${(hi - lo) * HOUR}px;--hour:${HOUR}px"><div class="hours-col"><div class="who"></div><div class="col">${Array.from({ length: hi - lo }, (_, i) => html`<span data-css="top:${i * HOUR}px">${hm((lo + i) * 60)}</span>`)}</div></div>
       ${data.doctors.map((d) => { const a = away(d.id, day); return html`<div class="doc"><div class="who">${avatar(d.name, d.avatar)}<div><b title="${d.name}">${d.name}</b><small>${a ? KIND[a.kind] : word(d.specialty)}</small></div></div><div class="col ${a ? 'away' : ''}" data-doc="${d.id}" data-lo="${lo}">${of(d.id, day).map(block)}</div></div>`; })}
       ${now.day === day && now.min >= lo * 60 && now.min <= hi * 60 && html`<i class="now-line" data-css="top:calc(var(--who) + ${top(now.min)}px)"></i>`}</div></div>`;
@@ -54,11 +55,11 @@ export default async function (el, { me, can, go, alive }) {
   // ---- Неделя: строки врачи или кабинеты, столбцы дни ----
   function weekView() {
     const days = Array.from({ length: 7 }, (_, i) => addDays(first(), i)), t = today();
-    const chip = (s, sub) => html`<button class="pill ${s.id && s.own ? '' : 'other'} ${away(s.doctorId, s.day) ? 'idle' : ''}" ${s.id && s.own ? '' : 'disabled'} data-s="${s.own ? s.id : ''}"><b>${hours(hm(s.a), hm(s.b % 1440 || 1440))}</b>${sub && html`<small>${sub}</small>`}</button>`;
+    const chip = (s, sub) => html`<button class="pill ${s.id && s.own ? '' : 'other'} ${away(s.doctorId, s.day) ? 'idle' : ''} ${s.outside ? 'out' : ''}" ${s.id && s.own ? '' : 'disabled'} data-s="${s.own ? s.id : ''}"><b>${hours(hm(s.a), hm(s.b % 1440 || 1440))}</b>${sub && html`<small>${sub}</small>`}${s.outside && html`<small>${tr('Вне графика')}</small>`}</button>`;
     const add = (d, doctor, room) => edit && d >= t && html`<button class="plus" data-new data-day="${d}" data-doctor="${doctor}" data-room="${room}" aria-label="Добавить смену, ${dayShort(d)}">+</button>`;
     const rows = by === 'doctors'
       ? data.doctors.map((d) => html`<tr><th><div class="who">${avatar(d.name, d.avatar)}<div><b>${d.name}</b><small>${word(d.specialty)}</small></div></div></th>${days.map((x) => { const a = away(d.id, x); return html`<td class="${x === t ? 'today' : ''}">${a && html`<button class="pill away" data-a="${a.id}" ${edit && worksHere(d.id) ? '' : 'disabled'}>${KIND[a.kind]}</button>`}${of(d.id, x).map((s) => chip(s, place(s)))}${add(x, d.id, '')}</td>`; })}</tr>`)
-      : [...br.rooms, { id: null, name: tr('Без кабинета') }].map((r) => html`<tr><th><b>${r.name}</b></th>${days.map((x) => html`<td class="${x === t ? 'today' : ''}">${data.shifts.filter((s) => s.own && s.day === x && s.roomId === r.id).map((s) => chip(s, s.id ? [data.doctors.find((d) => d.id === s.doctorId)?.name, KIND[away(s.doctorId, x)?.kind]].filter(Boolean).join(', ') : tr('Занято')))}${add(x, '', r.id || '')}</td>`)}</tr>`);
+      : [...br.rooms, ...(!br.rooms.length || data.shifts.some((s) => s.own && !s.roomId) ? [{ id: null, name: tr('Без кабинета') }] : [])].map((r) => html`<tr><th><b>${r.name}</b></th>${days.map((x) => html`<td class="${x === t ? 'today' : ''}">${data.shifts.filter((s) => s.own && s.day === x && s.roomId === r.id).map((s) => chip(s, s.id ? [data.doctors.find((d) => d.id === s.doctorId)?.name, KIND[away(s.doctorId, x)?.kind]].filter(Boolean).join(', ') : tr('Занято')))}${add(x, '', r.id || '')}</td>`)}</tr>`);
     return html`<div class="card grid-wrap"><table class="grid week"><thead><tr><th>${by === 'doctors' ? tr('Врач') : tr('Кабинет')}</th>${days.map((d) => html`<th class="${d === t ? 'today' : ''}"><button data-day-open="${d}"><span>${weekday(d)}</span><b>${dayShort(d)}</b></button></th>`)}</tr></thead><tbody>${rows}</tbody></table></div>`;
   }
   function render() {
@@ -69,14 +70,14 @@ export default async function (el, { me, can, go, alive }) {
       <div class="bar">${branches.length > 1 && !here() && html`<select name="branch" aria-label="Филиал">${branches.map((b) => html`<option value="${b.id}" ${b.id === br.id ? 'selected' : ''}>${b.name}</option>`)}</select>`}${seg('view', [['day', tr('День')], ['week', tr('Неделя')]], view)}${view === 'week' && seg('by', [['doctors', tr('Врачи')], ['rooms', tr('Кабинеты')]], by)}
         ${edit && data.doctors.length > 0 && html`<div class="tools">${view === 'week' && html`<button class="btn" data-copy>Повторить неделю</button>`}${data.doctors.some((d) => worksHere(d.id)) && html`<button class="btn" data-away>Отметить отсутствие</button>`}<button class="btn primary" data-new>Добавить смену</button></div>`}</div>
       ${data.doctors.length ? (view === 'day' ? dayView() : weekView()) : html`<section class="card">${empty(me.member?.reach === 'clinic' ? tr('В медцентре пока нет врачей. Сначала пригласите их') : tr('Здесь пока нет ваших врачей. Обратитесь к владельцу медцентра'))}${can('doctors.manage') && html`<div class="actions"><button class="btn" data-doctors>Открыть «Врачи»</button></div>`}</section>`}
-      ${data.doctors.length > 0 && html`<p class="muted small">В эти часы пациента можно записать к врачу в разделе «Расписание врачей».</p>`}`);
+      ${data.doctors.length > 0 && html`<p class="muted small">В эти часы пациенты могут записаться к врачу. Обычные часы на каждую неделю задаются в разделе «Врачи».</p>`}`);
     styled(el);
     const x = $('.grid-wrap,.day-wrap', el); if (x && at) [x.scrollTop, x.scrollLeft] = at;
   }
 
   // ---- Окна ----
   const options = (list, on, none) => html`${none && html`<option value="">${none}</option>`}${list.map((o) => html`<option value="${o.id}" ${o.id === on ? 'selected' : ''}>${o.name}</option>`)}`;
-  const rooms = (on) => html`<label>Кабинет<select name="room">${options(br.rooms, on, tr('Без кабинета'))}</select></label>`;
+  const rooms = (on) => html`<label>${tr('Кабинет')}${roomSelect(br, on)}</label>`;
   const times = (a, b, x, y) => html`<label>С${timeField(a, tr('Начало'), x)}</label><label>До${timeField(b, tr('Конец'), y)}</label>`;
   const done = async (text) => { toast(text); await load(); };
   // Поля внутри выключенного блока не проверяются и не отправляются.
@@ -101,7 +102,7 @@ export default async function (el, { me, can, go, alive }) {
   }
   function open(s) {
     const doc = data.doctors.find((x) => x.id === s.doctorId), past = s.day < today() || !edit;
-    dialog(doc?.name || tr('Смена'), html`<p class="muted cap">${dayLong(s.day)}</p>${past ? html`<dl><dt>Время</dt><dd>${hours(s.from, s.to)}</dd><dt>Кабинет</dt><dd>${roomName(s.roomId) || tr('Без кабинета')}</dd></dl>` : html`<div class="two">${times(s.from, s.to, 'start', 'end')}</div>${rooms(s.roomId)}
+    dialog(doc?.name || tr('Смена'), html`<p class="muted cap">${dayLong(s.day)}</p>${s.outside && html`<p class="muted">Эти часы вне графика медцентра. Записаться на них можно, пока вы их не измените.</p>`}${past ? html`<dl><dt>Время</dt><dd>${hours(s.from, s.to)}</dd><dt>Кабинет</dt><dd>${roomName(s.roomId) || tr('Без кабинета')}</dd></dl>` : html`<div class="two">${times(s.from, s.to, 'start', 'end')}</div>${rooms(s.roomId)}
       <div class="actions"><button type="button" class="btn danger" data-k="del">Удалить смену</button><button type="button" class="btn primary" data-k="save">Сохранить</button></div>`}`, {
       onClick: (b, close, d) => {
         if (b.dataset.k === 'del') return confirmDialog(tr('Удалить смену?'), `${doc?.name || ''}, ${dayShort(s.day)}, ${s.from}`, tr('Удалить смену'), async () => { await api('DELETE', '/app/clinic/shifts/' + s.id); await done(tr('Смена удалена')); });

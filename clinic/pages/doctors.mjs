@@ -1,17 +1,26 @@
-import { $, avatar, confirmDialog, dayShort, dialog, draw, empty, get, html, loading, post, run, tag, toast } from '../core.mjs';
-import { serviceText, tr, word } from '../i18n.mjs';
+import { $, avatar, confirmDialog, dayShort, dialog, draw, empty, get, html, loading, plural, post, run, tag, toast } from '../core.mjs';
+import { matches, serviceText, tr, word } from '../i18n.mjs';
+import doctorPage from './doctor.mjs';
 
 const ST = { awaiting: [tr('Ждёт ответа врача'), 'blue'], moderation: [tr('На проверке HealKap'), 'blue'], declined: [tr('Врач отклонил'), 'red'], rejected: [tr('Не прошло проверку'), 'red'] };
 
-export default async function (el, { alive, can, go }) {
+export default async function (el, ctx) {
+  const { me, alive, can, go, arg } = ctx, invites = can('doctors.manage');
+  if (arg?.doctor && me.member) return doctorPage(el, ctx);
   draw(el, loading);
-  let d = null, found = null, t = 0, turn = 0;
-  const load = async () => { const x = await get('/app/workplaces'); if (alive()) { d = x; render(); } };
+  let d = null, own = null, q = '', found = null, t = 0, turn = 0;
+  const load = async () => { const [x, y] = await Promise.all([invites ? get('/app/workplaces') : { current: [], links: [] }, me.member ? get('/app/clinic/doctors') : null]); if (alive()) { d = x; own = y; render(); } };
   const person = (p, sub, right) => html`<li>${avatar(p.name, p.avatar)}<div><b>${p.name}</b><small>${sub}</small></div>${right}</li>`;
+  /** Свои врачи: открываются на своей странице с графиком. У общего входа медцентра графика врачей нет, там только список. */
+  function mine() {
+    const rm = (p) => invites && d.current.some((x) => x.id === p.id) && html`<button class="btn small" data-rm="${p.id}">Убрать</button>`, all = own || d.current, list = all.filter((p) => !q || matches(q, [p.name, p.full, p.nick, word(p.specialty)].filter(Boolean).join(' ')));
+    const item = (p) => (own ? html`<li><button data-open data-doctor="${p.id}">${avatar(p.name, p.avatar)}<div><b>${p.name}</b><small>${[word(p.specialty), p.nick && '@' + p.nick].filter(Boolean).join(', ')}</small></div>${p.off ? tag(tr('Временно недоступен'), 'red') : p.days ? tag(tr`Приём: ${plural(p.days, tr('день'), tr('дня'), tr('дней'))} из 14`) : tag(tr('Часы не заданы'), 'red')}</button>${rm(p)}</li>` : person(p, word(p.city), rm(p)));
+    return html`<section class="card"><h2>Врачи медцентра</h2>${list.length ? html`<ul class="rows docs">${list.map(item)}</ul>` : empty(all.length ? tr('Среди ваших врачей таких нет') : invites ? tr('Пока нет врачей. Найдите врача и отправьте приглашение') : tr('Здесь пока нет ваших врачей. Обратитесь к владельцу медцентра'))}</section>`;
+  }
   function render() {
     const asks = d.links.filter((l) => l.status === 'awaiting' && !l.mine), sent = d.links.filter((l) => !asks.includes(l));
     draw($('#lists', el), html`${asks.length > 0 && html`<section class="card"><h2>Ждут вашего ответа</h2><ul class="rows">${asks.map((l) => person(l.peer, tr('Указал ваш медцентр местом работы'), html`<button class="btn small" data-no="${l.id}">Отклонить</button><button class="btn small primary" data-yes="${l.id}">Подтвердить</button>`))}</ul></section>`}
-      <section class="card"><h2>Врачи медцентра</h2>${d.current.length ? html`<ul class="rows">${d.current.map((p) => person(p, word(p.city), html`<button class="btn small" data-rm="${p.id}">Убрать</button>`))}</ul>` : empty(tr('Пока нет врачей. Найдите врача и отправьте приглашение'))}</section>
+      ${mine()}
       ${sent.length > 0 && html`<section class="card"><h2>Приглашения</h2><ul class="rows">${sent.map((l) => person(l.peer, l.note || word(l.peer.city), html`${tag(l.status === 'awaiting' || l.status === 'moderation' || l.mine ? ST[l.status][0] : tr('Отклонено'), ST[l.status][1])}${l.mine && ['awaiting', 'moderation'].includes(l.status) && html`<button class="btn small" data-undo="${l.id}">Отозвать</button>`}`))}</ul></section>`}`);
   }
   /** У врача есть будущие записи: показываем их. Перенести можно в расписании, отменить все сразу здесь. */
@@ -28,19 +37,22 @@ export default async function (el, { alive, can, go }) {
       } });
   }
   const renderFound = () => {
-    const busy = new Set([...d.current.map((p) => p.id), ...d.links.filter((l) => ['awaiting', 'moderation'].includes(l.status)).map((l) => l.peer.id)]);
-    draw($('#found', el), found && (found.length ? html`<ul class="rows">${found.map((p) => person(p, [word(p.specialty), word(p.city)].filter(Boolean).join(', '), busy.has(p.id) ? tag(tr('Уже в списке')) : html`<button class="btn small primary" data-ask="${p.id}">Пригласить</button>`))}</ul>` : empty(tr('Никого не нашли'))));
+    // Свои врачи уже показаны выше, в приглашениях их не повторяем.
+    const mineIds = d.current.map((p) => p.id), list = found?.filter((p) => !mineIds.includes(p.id)), busy = new Set(d.links.filter((l) => ['awaiting', 'moderation'].includes(l.status)).map((l) => l.peer.id));
+    draw($('#found', el), found && (list.length || !found.length) && html`<section class="card"><h2>Пригласить из HealKap</h2>${list.length ? html`<ul class="rows">${list.map((p) => person(p, [word(p.specialty), word(p.city)].filter(Boolean).join(', '), busy.has(p.id) ? tag(tr('Уже в списке')) : html`<button class="btn small primary" data-ask="${p.id}">Пригласить</button>`))}</ul>` : empty(tr('Никого не нашли'))}</section>`);
   };
-  draw(el, html`<header class="head"><div><h1>Врачи</h1><p class="muted">После согласия врача и проверки HealKap он появится на вашей странице</p></div></header>
-    <section class="card"><input type="search" class="search" placeholder="Найти врача по ФИО или нику" maxlength="80" aria-label="Найти врача"><div id="found"></div></section><div id="lists">${loading}</div>`);
+  draw(el, html`<header class="head"><div><h1>Врачи</h1><p class="muted">${me.member ? tr('Нажмите на врача, чтобы настроить дни, часы приёма и кабинет') : tr('После согласия врача и проверки HealKap он появится на вашей странице')}</p></div></header>
+    <input type="search" class="search" placeholder="Найти врача по ФИО или нику" maxlength="80" aria-label="Найти врача"><div id="lists">${loading}</div><div id="found"></div>`);
   await load();
   $('.search', el).oninput = (e) => {
-    clearTimeout(t); const q = e.target.value.trim().replace(/^@/, ''), my = ++turn;
+    clearTimeout(t); q = e.target.value.trim().replace(/^@/, ''); const my = ++turn;
+    render(); if (!invites) return;
     t = setTimeout(() => run(null, async () => { const r = q.length < 2 ? null : (await get('/app/workplaces/search?q=' + encodeURIComponent(q))).items; if (alive() && my === turn) { found = r; renderFound(); } }), 300);
   };
   el.onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return;
-    const { yes, no, undo, ask, rm } = b.dataset;
+    const { yes, no, undo, ask, rm, doctor } = b.dataset;
+    if (doctor) return go('doctors', { doctor });
     const act = (url, body, text) => run(b, async () => { await post(url, body); toast(text); await load(); renderFound(); });
     if (yes) act(`/app/workplaces/${yes}/accept`, {}, tr('Подтверждено. Осталась проверка HealKap'));
     if (no) act(`/app/workplaces/${no}/decline`, {}, tr('Отклонено'));

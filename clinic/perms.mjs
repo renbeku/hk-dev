@@ -10,22 +10,22 @@ export const POST_RIGHTS = {
   manager: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage'],
   chief: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage'],
   head: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'audit.view', 'staff.view'],
-  admin: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'staff.view', 'staff.manage'],
+  admin: ['appts.view', 'appts.manage', 'patients', 'chats', 'notices', 'staff.view', 'staff.manage'],
   reception: ['appts.view', 'appts.manage', 'patients', 'notices'],
   other: [],
 };
 export const POST_REACH = { manager: 'clinic', chief: 'clinic', head: 'departments' };
-export const LEAD_ONLY = { 'staff.view': ['manager', 'chief', 'head', 'admin'], 'staff.manage': ['manager', 'chief', 'admin'], 'departments.manage': ['manager', 'chief'] };
+export const LEAD_ONLY = { 'schedule.edit': ['manager', 'chief', 'head'], 'staff.view': ['manager', 'chief', 'head', 'admin'], 'staff.manage': ['manager', 'chief', 'admin'], 'departments.manage': ['manager', 'chief'] };
 /** Общее для всех филиалов: тому, кому открыты не все филиалы, эти права даёт только владелец. */
 export const SHARED = ['chats', 'notices', 'doctors.manage', 'profile.edit'];
 export const UNDER = { manager: ['chief', 'head', 'admin', 'reception'], chief: ['head'], admin: ['reception'] };
 /** Что человек сможет на этой должности: строка под выбором должности. */
 export const POST_ABOUT = {
-  manager: tr('Руководит филиалом: ведёт записи, назначает главврача, заведующих, администраторов и регистраторов. Управляющий в филиале один.'),
-  chief: tr('Видит весь филиал, ведёт записи, управляет отделениями и заведующими. Главврач в филиале один.'),
-  head: tr('Видит записи, пациентов и историю только своего отделения, меняет смены его врачей.'),
-  admin: tr('Ведёт записи и расписание филиала, добавляет регистраторов.'),
-  reception: tr('Записывает, переносит и отменяет, видит пациентов. Расписание врачей не меняет, переписку не видит.'),
+  manager: tr('Руководит филиалом: ведёт записи и график врачей, назначает главврача, заведующих, администраторов и регистраторов. Управляющий в филиале один.'),
+  chief: tr('Видит весь филиал, ведёт записи и график врачей, управляет отделениями и заведующими. Главврач в филиале один.'),
+  head: tr('Видит записи, пациентов и историю только своего отделения, меняет график его врачей.'),
+  admin: tr('Ведёт записи филиала, подтверждает их и добавляет регистраторов. График врачей не меняет.'),
+  reception: tr('Подтверждает, переносит и отменяет записи, видит пациентов. График врачей не меняет, переписку не видит.'),
   other: tr('Для бухгалтера, маркетолога и других. Права выбираете вы.'),
 };
 /** Кого может назначать этот человек. */

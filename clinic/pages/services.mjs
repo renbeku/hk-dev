@@ -70,7 +70,7 @@ export default async function (el, { alive }) {
   const opts = (list, on, none) => html`<option value="">${none}</option>${list.map((x) => html`<option value="${x.id}" ${x.id === on ? 'selected' : ''}>${x.name}</option>`)}`;
   const own = (p = {}) => html`<div class="own"><select aria-label="Врач">${opts(d.doctors, p.doctorId, tr('Любой врач'))}</select><select aria-label="Филиал">${opts(branches, p.branchId, tr('Любой филиал'))}</select><input type="number" min="0" step="0.01" value="${major(p.price)}" placeholder="Цена" aria-label="Цена"><button type="button" class="round" data-k="drop" aria-label="Убрать">${icon('x')}</button></div>`;
   function form(s) {
-    const v = s || { minutes: 30, doctors: [], branches: [], parts: [], prices: [], public: true, online: true, confirm: true }, cats = (k) => [...new Set(d.items.map((x) => x[k]).filter(Boolean))], simple = live().filter((x) => !x.parts.length && x.id !== s?.id);
+    const v = s || { minutes: 30, doctors: [], branches: [], parts: [], prices: [], public: true, online: true }, cats = (k) => [...new Set(d.items.map((x) => x[k]).filter(Boolean))], simple = live().filter((x) => !x.parts.length && x.id !== s?.id);
     const list = (id, items) => html`<datalist id="${id}">${items.map((x) => html`<option value="${x}"></option>`)}</datalist>`;
     dialog(s ? s.name : tr('Новая услуга'), html`<label>Название<input name="name" maxlength="120" value="${v.name || ''}" required></label>
       <div class="two"><label>Категория<input name="category" maxlength="120" value="${v.category || ''}" list="cats" required></label><label>Подкатегория<input name="subcategory" maxlength="120" value="${v.subcategory || ''}" list="subs"></label></div>${list('cats', cats('category'))}${list('subs', cats('subcategory'))}
@@ -83,7 +83,6 @@ export default async function (el, { alive }) {
       ${simple.length > 0 && html`<details class="log" ${v.parts.length ? 'open' : ''}><summary>Комплексная услуга</summary><p class="muted small">Отметьте, что в неё входит. Цена комплекса своя</p>${pick('parts', simple, v.parts)}</details>`}
       <label class="check"><input type="checkbox" name="public" ${v.public ? 'checked' : ''}><span>Показывать на странице медцентра</span></label>
       <label class="check"><input type="checkbox" name="online" ${v.online ? 'checked' : ''}><span>Пациент может выбрать её при записи в приложении</span></label>
-      <label class="check"><input type="checkbox" name="confirm" ${v.confirm ? 'checked' : ''}><span>Запись из приложения сначала подтверждает медцентр</span></label>
       <p class="muted small">В приложении услуга появляется, когда страница медцентра прошла проверку</p>
       <div class="actions wrap">${s && html`<button type="button" class="btn" data-k="history">История цены</button><button type="button" class="btn" data-k="arch">${s.archived ? tr('Вернуть из архива') : tr('В архив')}</button>`}<button type="button" class="btn primary" data-k="save">Сохранить</button></div>`, {
       onClick: (b, close, dl) => {
@@ -98,7 +97,7 @@ export default async function (el, { alive }) {
           const prices = $$('.own', f).map((r) => { const [doc, br] = $$('select', r), p = $('input', r).value; return { doctorId: doc.value || null, branchId: br.value || null, price: p === '' ? null : minor(p) }; });
           if (prices.some((p) => p.price == null || (!p.doctorId && !p.branchId))) return toast(tr('В своей цене выберите врача или филиал и укажите сумму'));
           const body = { name: field(f, 'name'), category: field(f, 'category'), subcategory: field(f, 'subcategory'), descr: field(f, 'descr'), minutes: +field(f, 'minutes'), price: minor(field(f, 'price')), sale: field(f, 'sale') === '' ? null : minor(field(f, 'sale')),
-            doctors: on('doctors'), branches: on('branches'), parts: on('parts'), public: f.elements.public.checked, online: f.elements.online.checked, confirm: f.elements.confirm.checked, prices };
+            doctors: on('doctors'), branches: on('branches'), parts: on('parts'), public: f.elements.public.checked, online: f.elements.online.checked, prices };
           await (s ? putJson(`${U}/${s.id}`, body) : post(U, body)); close(); toast(tr('Сохранено')); await load();
         });
       } });
