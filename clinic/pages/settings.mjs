@@ -1,6 +1,7 @@
-import { $, confirmDialog, dialog, draw, empty, get, html, loading, post, putJson, run, systemOf, tag, toast, when } from '../core.mjs';
+import { $, confirmDialog, draw, empty, get, html, loading, post, putJson, run, systemOf, tag, toast, when } from '../core.mjs';
 import { afterCut, E2, backupDialog, lostBackup, ready, restoreDialog } from '../secure.mjs';
-import { passkey, pinField } from '../access.mjs';
+import { passkey } from '../access.mjs';
+import { pinDialog } from '../pin.mjs';
 import { CLINIC, PLAN, jobOf } from '../perms.mjs';
 import { askLogout } from '../main.mjs';
 import { staffPhoto } from '../photo.mjs';
@@ -21,7 +22,7 @@ export default async function (el, { me, can, alive }) {
   programCard($('#prog', el));
   if (!can('chats')) $('#key', el).remove();
   if (m && !owner) { $('#ses', el).remove(); $('#sub', el).remove(); }
-  if (m) draw($('#acc', el), html`<h2>Вы вошли как</h2><div class="photo own" id="ph"></div><dl><dt>Сотрудник</dt><dd>${m.name}</dd><dt>Должность</dt><dd>${jobOf(m)}</dd><dt>Медцентр</dt><dd>${me.name}, ${me.clinic.number}</dd><dt>Статус</dt><dd>${CLINIC[me.clinic.status]}${me.clinic.status !== 'active' && tr('. Пациенты увидят медцентр после подтверждения HealKap')}</dd><dt>Тариф</dt><dd id="plan">${planName(me.clinic.plan)}</dd><dt>Устройство</dt><dd>${me.device.name}</dd><dt>Способ входа</dt><dd id="ways">${waysText()}</dd><dt>Код экрана</dt><dd id="pinst">${pinState()}</dd></dl><div class="tools"><span id="wayb">${wayButtons()}</span><button class="btn" data-pin>${me.pin ? tr('Изменить код экрана') : tr('Создать код экрана')}</button><button class="btn danger" data-out>Выйти</button></div>`);
+  if (m) draw($('#acc', el), html`<h2>Вы вошли как</h2><div class="photo own" id="ph"></div><dl><dt>Сотрудник</dt><dd>${m.name}</dd><dt>Должность</dt><dd>${jobOf(m)}</dd><dt>Медцентр</dt><dd>${me.name}, ${me.clinic.number}</dd><dt>Статус</dt><dd>${CLINIC[me.clinic.status]}${me.clinic.status !== 'active' && tr('. Пациенты увидят медцентр после подтверждения HealKap')}</dd><dt>Тариф</dt><dd id="plan">${planName(me.clinic.plan)}</dd><dt>Устройство</dt><dd>${me.device.name}</dd><dt>Способ входа</dt><dd id="ways">${waysText()}</dd><dt>Код пароль</dt><dd id="pinst">${pinState()}</dd></dl><div class="tools"><span id="wayb">${wayButtons()}</span><button class="btn" data-pin>${me.pin ? tr('Изменить код пароль') : tr('Создать код пароль')}</button><button class="btn danger" data-out>Выйти</button></div>`);
   else draw($('#acc', el), html`<h2>Аккаунт</h2><dl><dt>Медцентр</dt><dd>${me.name}</dd><dt>Логин</dt><dd>${me.login}</dd><dt>Почта</dt><dd>${me.emailMask || tr('Не указана')}</dd></dl><p class="muted small">Пароль, почта и защита входа меняются в приложении на телефоне</p><button class="btn danger" data-out>Выйти</button>`);
 
   // me получен при входе, а подписка могла смениться позже.
@@ -56,19 +57,7 @@ export default async function (el, { me, can, alive }) {
       <label class="check"><input type="checkbox" name="shared" ${s.sharedLogin ? 'checked' : ''}><span>Разрешить общий вход по логину и паролю медцентра</span></label><p class="muted small">${s.hasPassword ? tr('По общему логину видно всё, кто именно работал, неизвестно. Когда все сотрудники подключатся, выключите его. Приложение на телефоне тоже выйдет из аккаунта медцентра.') : tr('У этого медцентра нет общего пароля, вход возможен только для сотрудников.')}</p><button class="btn primary">Сохранить</button></form>`);
     $('#ses form', el).onsubmit = (e) => { e.preventDefault(); const f = e.target; run($('.primary', f), async () => { const r = await putJson('/app/clinic/settings', { lockMinutes: +f.lock.value, sharedLogin: f.shared.checked }); me.lockMinutes = r.lockMinutes; toast(tr('Сохранено')); if (s.sharedLogin && !r.sharedLogin && can('chats')) setTimeout(afterCut, 300); s.sharedLogin = r.sharedLogin; }); };
   }
-  const pinDialog = () => {
-    const set = (on) => { me.pin = on; if (!alive()) return; $('#pinst', el).textContent = pinState(); $('[data-pin]', el).textContent = on ? tr('Изменить код экрана') : tr('Создать код экрана'); };
-    const box = dialog(tr('Код экрана'), html`<p class="muted">Шесть цифр открывают закрытый экран. Он закрывается через ${me.lockMinutes} мин без действий или кнопкой с замком вверху. Для входа и важных действий код экрана не подходит.</p>
-      <div class="form">${pinField(tr('Новый код, 6 цифр'))}${pinField(tr('Повторите код'), 'again')}</div><p class="error" role="alert"></p>
-      <div class="actions">${me.pin && html`<button type="button" class="btn danger" data-k="off">Убрать код</button>`}<button type="button" class="btn primary" data-k="save">Сохранить</button></div>`,
-    { onClick: (b, close, d) => {
-      if (b.dataset.k === 'off') return run(b, async () => { await post('/app/clinic/pin/off'); set(false); close(); toast(tr('Код экрана убран')); });
-      const f = $('form', d), pin = f.elements.pin.value, no = !/^\d{6}$/.test(pin) ? tr('Нужно ровно 6 цифр') : pin !== f.elements.again.value ? tr('Коды не совпали') : '';
-      $('.error', d).textContent = no; if (no) return;
-      return run(b, async () => { await putJson('/app/clinic/pin', { pin }); set(true); close(); toast(tr('Код экрана сохранён')); });
-    } });
-    $('form', box).onkeydown = (e) => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); $('[data-k=save]', box).click(); } };
-  };
+  const pinSet = (on) => { if (!alive()) return; $('#pinst', el).textContent = pinState(); $('[data-pin]', el).textContent = on ? tr('Изменить код пароль') : tr('Создать код пароль'); };
   const setWays = (w) => { me.ways = w; if (alive()) { $('#ways', el).textContent = waysText(); draw($('#wayb', el), wayButtons()); } };
   const codeOff = () => confirmDialog(tr('Отключить вход по коду?'), tr('Дальше входите по Passkey. На ваших компьютерах без Passkey понадобится новый ключ подключения.'), tr('Отключить'), async () => { setWays(await post('/app/clinic/code/off')); toast(tr('Вход по коду отключён')); });
   async function addKey() {
@@ -83,7 +72,7 @@ export default async function (el, { me, can, alive }) {
   if (!m) $('#ses', el).onclick = (e) => { const b = e.target.closest('[data-end]'); if (b) confirmDialog(tr('Завершить сеанс?'), tr('На том устройстве нужно будет войти снова.'), tr('Завершить'), async () => { await post(`/app/me/sessions/${b.dataset.end}/revoke`); toast(tr('Сеанс завершён')); await sessions(); }); };
   $('[data-out]', el).onclick = askLogout;
   if (m) staffPhoto($('#ph', el), m, { me: m });
-  if (m) $('[data-pin]', el).onclick = pinDialog;
+  if (m) $('[data-pin]', el).onclick = () => pinDialog(me, pinSet);
   if (m) $('#wayb', el).onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if ('addkey' in b.dataset) run(b, addKey); else codeOff(); };
   await Promise.all([(!m || owner) && subscriptionCard($('#sub', el), alive, plan), plan().catch(() => {}), can('chats') && key(), m ? owner && security() : sessions()]);
 }

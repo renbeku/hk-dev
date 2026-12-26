@@ -15,7 +15,7 @@ app.commandLine.appendSwitch('force-device-scale-factor', String(SCALE));
 const DATA = {
   'clinic/state': { locked: false, pin: false, name: 'Test Owner', device: 'Test PC' },
   me: { id: '1', login: null, name: 'Test Clinic', city: 'Ереван', role: 'clinic', photo: null },
-  'clinic/me': { member: { id: '1', name: 'Test Owner', position: 'Владелец', role: 'owner', permissions: ['appts.view', 'patients', 'schedule.edit', 'notices'] }, device: { id: '1', name: 'Test PC' }, lockMinutes: 60, pin: false, clinic: { number: 'HK M 000001', status: 'active', plan: 'free' } },
+  'clinic/me': { member: { id: '1', name: 'Test Owner', position: 'Владелец', role: 'owner', permissions: ['appts.view', 'patients', 'schedule.edit', 'notices'] }, device: { id: '1', name: 'Test PC' }, lockMinutes: 60, pin: true, clinic: { number: 'HK M 000001', status: 'active', plan: 'free' } },
   'clinic/settings': { lockMinutes: 60, sharedLogin: false, hasPassword: false }, 'clinic/appts': { appts: [], busy: [] }, 'clinic/lock': { ok: true }, 'clinic/patients': [], 'clinic/branches': [],
   schedule: { rules: { slot: 30, week: {}, breaks: [], horizon: 30, notice: 2, maxPerDay: 0 }, special: [], tz: 'Asia/Yerevan', today: '2026-12-24' },
   'schedule/calendar': { days: [] }, notifications: { items: [], unread: 0 }, workplaces: { role: 'clinic', current: [], links: [] }, sales: { orders: [] }, chats: [],

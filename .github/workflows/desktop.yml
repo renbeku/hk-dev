@@ -90,16 +90,27 @@ jobs:
           if (-not $w) { throw 'Окно программы не открылось' }
           Write-Output "Окно: $($w.MainWindowTitle)"
           Get-Process HealKap | Stop-Process -Force
+      - name: Закрыли и открыли снова, программа просит код пароль
+        run: node test-reopen.mjs
       - name: Прежняя версия сама обновляется до новой
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          # Та же программа с номером 1.0.0, которая ищет новую версию на этом компьютере, а не в Releases.
-          npx electron-builder --win --x64 --publish never '-c.extraMetadata.version=1.0.0' '-c.publish.url=http://localhost:8099/' '-c.directories.output=old'
-          if ($LASTEXITCODE -ne 0) { throw 'Прежняя версия не собралась' }
+          # Настоящая прежняя версия из Releases. Меняем только адрес, где она ищет новую: этот компьютер вместо Releases.
+          $new = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $tag = (gh release list --json tagName --limit 30 | ConvertFrom-Json).tagName | Where-Object { $_ -like 'desktop-v*' -and $_ -ne "desktop-v$new" } | Sort-Object { [version]($_ -replace 'desktop-v') } | Select-Object -Last 1
+          if (-not $tag -or [version]($tag -replace 'desktop-v') -lt [version]'1.0.21') { throw "Нет прежней версии, которая умеет обновляться: $tag" }
+          gh release download $tag --pattern HealKap-Setup.exe --dir old
+          if ($LASTEXITCODE -ne 0) { throw 'Прежняя версия не скачалась' }
           $setup = Start-Process -FilePath (Get-Item old/HealKap-Setup.exe).FullName -ArgumentList '/S', '/D=C:\hk-setup' -PassThru
           if (-not $setup.WaitForExit(180000) -or $setup.ExitCode -ne 0) { throw 'Прежняя версия не установилась' }
           $exe = (Get-ChildItem C:\hk-setup -Recurse -Filter HealKap.exe | Select-Object -First 1).FullName
-          node test-update.mjs dist $exe (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $feed = Join-Path (Split-Path $exe) 'resources/app-update.yml'
+          (Get-Content $feed -Raw) -replace 'https://github\.com/\S+', 'http://localhost:8099/' | Set-Content $feed
+          if (-not (Select-String -Path $feed -Pattern 'localhost:8099' -Quiet)) { throw 'Адрес обновлений не заменился' }
+          node test-update.mjs dist $exe $new
           if ($LASTEXITCODE -ne 0) { throw 'Обновление не прошло' }
           Get-Process HealKap -ErrorAction SilentlyContinue | Stop-Process -Force
       - uses: actions/upload-artifact@v4

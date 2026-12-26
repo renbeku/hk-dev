@@ -26,6 +26,7 @@ import { LANG, tr } from './i18n.mjs';
 import { langLine, setSlim, slim } from './look.mjs';
 import { search } from './search.mjs';
 import './update.mjs';
+import { offerPin } from './pin.mjs';
 import { linkResume, lostBackup, showAsks } from './secure.mjs';
 
 const PAGES = { home, board, patients, calendar, hours, shifts, chats, doctors, branches, page, services, waits, posts, orders, reviews, notices, staff, devices, history, settings };
@@ -118,15 +119,50 @@ export const askLogout = () => confirmDialog(tr('Выйти из кабинет�
 
 // ---- Закрытый экран: после простоя или по кнопке. Данные убираем со страницы, сервер их тоже не отдаёт. ----
 let locked = false, active = Date.now();
-for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(ev, () => { active = Date.now(); }, { passive: true, capture: true });
-setInterval(() => { if (me?.member && !locked && Date.now() - active > me.lockMinutes * 60000) lock().catch(() => {}); }, 5000);
-async function lock() { showLock(); await post('/app/clinic/lock'); }
+/** Время без действий вышло: закрываем. Проверяем и по часам, и при первом движении: после сна компьютера часы страницы отстают. */
+const idle = () => { if (!me?.lockMinutes || locked || Date.now() - active <= me.lockMinutes * 60000) return false; (me.member ? lock() : lockShared()).catch(() => {}); return true; };
+for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(ev, () => { if (!idle()) active = Date.now(); }, { passive: true, capture: true });
+for (const ev of ['focus', 'pageshow']) addEventListener(ev, idle);
+document.addEventListener('visibilitychange', idle);
+setInterval(idle, 5000);
+// Сервер мог не узнать о блокировке (нет связи): отметка остаётся, и после перезагрузки страница сначала закроет сеанс, а потом спросит данные.
+const LOCKED = 'hk_clinic_locked';
+const cut = () => post(staffMode ? '/app/clinic/lock' : '/app/auth/logout').catch((e) => { if (e.status !== 401) throw e; });
+async function lock() { showLock(); await cut(); }
+
+// Начатая форма: если в ней что то ввели, раздел и окно снимаются со страницы как есть и вернутся после входа того же человека.
+let typed = null, kept = null;
+document.addEventListener('input', (e) => { const f = !locked && e.target.closest('#view form, #dlg form'); if (f) typed = f; }, true);
+function hide() {
+  const d = $('#dlg'), keep = typed?.isConnected && !locked;
+  document.querySelectorAll('dialog[open]').forEach((x) => { if (x !== d || !keep) x.close(); });
+  if (!keep) { kept = null; turn++; if (leave) { const f = leave; leave = null; f(); } return root.replaceChildren(); }
+  kept = { d: d.open ? d : null, top: [...document.querySelectorAll('#view, #dlg .dlg-body')].map((x) => [x, x.scrollTop]) };
+  if (kept.d) { const empty = document.createElement('dialog'); empty.id = 'dlg'; d.replaceWith(empty); empty.dispatchEvent(new Event('toggle')); }   // событие: полоса окна программы больше не затемнена
+  kept.nodes = [...root.childNodes]; root.replaceChildren();
+}
+/** Экран снова открыт: вернуть начатое или открыть тот же раздел заново. */
+function reveal() {
+  locked = false; active = Date.now(); localStorage.removeItem(LOCKED);
+  const k = kept; kept = null;
+  if (!k) { shell(); go(cur); } else {
+    root.replaceChildren(...k.nodes);
+    if (k.d) { $('#dlg').replaceWith(k.d); if (k.d.open) { k.d.removeAttribute('open'); k.d.showModal(); } }
+    k.top.forEach(([x, y]) => { x.scrollTop = y; });
+    tick(); showCounts(); asks();
+  }
+  poll();
+}
+/** Общий вход: сеанс на сервере закрываем, дальше снова пароль медцентра. */
+async function lockShared() {
+  const was = me; hide(); locked = true; localStorage.setItem(LOCKED, '1');
+  login(tr('Кабинет закрыт. Введите пароль снова'), null, was.login || '');
+  await cut();
+}
 function showLock(name = me?.member?.name, pin = me?.pin, ways = me?.ways) {
   if (locked || !name) return;
-  locked = true; turn++;
-  if (leave) { const f = leave; leave = null; f(); }
-  document.querySelectorAll('dialog[open]').forEach((d) => d.close());
-  lockScreen(root, { name, pin, ways, done: async () => { locked = false; active = Date.now(); if (!me) return enter(); shell(); go(cur); poll(); }, out: logout });
+  hide(); locked = true; localStorage.setItem(LOCKED, '1');
+  lockScreen(root, { name, pin, ways, done: async () => { if (me) return reveal(); locked = false; localStorage.removeItem(LOCKED); await enter(); }, out: logout });
 }
 
 // ---- Новые события ----
@@ -154,11 +190,12 @@ window.hkDesktop?.onOpen(openNotice);
 
 // ---- Вход ----
 function start(user) {
-  me = user; seen = null; locked = false; active = Date.now();
+  me = user; seen = null; locked = false; active = Date.now(); localStorage.removeItem(LOCKED);
+  me.member ? localStorage.removeItem(NAME) : localStorage.setItem(NAME, me.login || '');
   localStorage.setItem('hk_session', whoKey(me));   // по этому имени e2ee.js видит, что вошли; ключи лежат под номером аккаунта
   // Язык писем медцентру: какой выбрал владелец (или кто вошёл с общим паролем).
   if (!me.member || me.member.role === 'owner') post('/app/me/lang', { lang: LANG }).catch(() => {});
-  shell(); go('home'); poll();
+  shell(); go('home'); poll(); offerPin(user, () => me === user && !locked);
   clearInterval(timer); let n = 0; timer = setInterval(() => { asks(); if (++n % 36 === 0 && !locked) rekey(user); if (online && ++beat % 4) return; poll().catch(() => {}); }, 5000);
   if (can('chats')) window.HKE2EE?.init().then(() => { if (me === user) linkResume(); return rekey(user); }).catch(() => {});
 }
@@ -168,18 +205,20 @@ function stop() {
   if (!me && !locked) return;
   me = null; clearInterval(timer);
   counts.chats = counts.notices = 0; showCounts();
-  localStorage.removeItem('hk_session');
+  localStorage.removeItem('hk_session'); localStorage.removeItem(LOCKED); localStorage.removeItem(NAME);
   if (!staffMode) sessionStorage.setItem(SHARED, '1');
   restart();
 }
 // Переписка, записи и карточки пациентов остаются в памяти страницы, поэтому следующий человек всегда начинает с новой.
+const NAME = 'hk_clinic_shared_name';   // последним работал общий вход: программа откроется с его паролем
 const SHARED = 'hk_clinic_shared';   // вышли из общего входа: после перезагрузки открываем его же
 function restart() { root.replaceChildren(); document.querySelectorAll('dialog[open]').forEach((d) => d.close()); location.reload(); }
 // Страницу вернула кнопка «Назад» или в другой вкладке вошёл другой человек.
 addEventListener('pageshow', (e) => { if (e.persisted) restart(); });
 addEventListener('storage', (e) => { if (e.key === 'hk_session' && e.newValue && e.newValue !== 'null' && me && e.newValue !== whoKey(me)) restart(); });
 const whoKey = (u) => JSON.stringify('@' + (u.login || u.id));
-setHooks({ logout: stop, lock: () => showLock(), confirm: confirmIdentity, net: showNet });
+// Сеанс закрыли. Общий вход при этом мог закрыть себя сам: тогда на экране уже стоит вопрос о пароле.
+setHooks({ logout: () => { if (!locked || staffMode) stop(); }, lock: () => showLock(), confirm: confirmIdentity, net: showNet, idle: () => locked || Date.now() - active > 30000 });
 export async function logout() { await post(staffMode ? '/app/clinic/logout' : '/app/auth/logout'); stop(); }
 
 // ---- Сотрудник ----
@@ -198,7 +237,11 @@ function first(note = '') {
 }
 
 async function accept(user) {
-  if (user.role === 'clinic') return start(user);
+  if (user.role === 'clinic') {
+    if (!locked || !me) return start(await api('GET', '/app/me'));   // в ответе на вход нет минут до блокировки
+    if (user.id !== me.id) return restart();   // вошёл другой медцентр: начинаем с чистой страницы
+    return reveal();
+  }
   await post('/app/auth/logout').catch(() => {});
   login(tr('Этот кабинет для медцентров. Врачи и пациенты пользуются приложением HealKap на телефоне.'));
 }
@@ -211,7 +254,7 @@ function login(note = '', captcha = null, name = '') {
     <p class="error" role="alert">${note}</p><button class="btn primary">Войти</button><p class="muted small">Восстановление пароля: в приложении на healk.site</p><button type="button" class="link" data-staff>Войти как сотрудник</button>${langLine()}</form></div>`);
   const form = $('form'), btn = $('.primary', form), err = $('.error', form);
   $(name ? '[name=password]' : '[name=login]', form).focus();
-  $('[data-staff]', form).onclick = () => first();
+  $('[data-staff]', form).onclick = () => (locked ? cut().then(() => { localStorage.removeItem(LOCKED); localStorage.removeItem(NAME); restart(); }, (e) => { err.textContent = errText(e); }) : first());
   form.onsubmit = async (e) => {
     e.preventDefault(); if (btn.disabled) return;
     btn.disabled = true; err.textContent = '';
@@ -244,16 +287,18 @@ function second(ticket, name) {
 async function boot() {
   const shared = sessionStorage.getItem(SHARED); sessionStorage.removeItem(SHARED);
   // Сначала сеанс сотрудника, затем общий вход медцентра.
+  const mark = !!localStorage.getItem(LOCKED), name = localStorage.getItem(NAME);
   useStaff(true);
-  try { return await enter(); } catch (e) { if (e.status !== 401) return broken(e); }
+  try { if (mark && name === null) await cut(); return await enter(); } catch (e) { if (e.status !== 401) return broken(e); }
   useStaff(false);
   try {
+    if (mark && name !== null) await cut();
     const user = await api('GET', '/app/me');
     // В браузере сеанс общий с приложением HealKap: чужой сеанс не трогаем, пока человек сам не войдёт как медцентр.
-    if (user.role === 'clinic') start(user); else (shared ? login : first)();
+    if (user.role === 'clinic') start(user); else (shared || name !== null ? login() : first());
   }
   catch (e) {
-    if (e.status === 401) return shared ? login() : first();
+    if (e.status === 401) return name ? login(tr('Кабинет закрыт. Введите пароль снова'), null, name) : shared ? login() : first();
     broken(e);
   }
 }

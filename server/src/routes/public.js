@@ -531,7 +531,9 @@ export default async function (app) {
 
   app.get('/app/me', auth(), async (req) => {
     const u = (await db.query(`SELECT ${ME_COLS} FROM users WHERE id = $1`, [req.auth.user.id])).rows[0];
-    return meOf(u);
+    // Общий вход медцентра в кабинете закрывается через столько же минут, что и у сотрудников.
+    if (u.role !== 'clinic') return meOf(u);
+    return { ...meOf(u), lockMinutes: (await db.query('SELECT lock_minutes FROM clinics WHERE user_id = $1', [u.id])).rows[0]?.lock_minutes ?? 5 };
   });
   // Язык, выбранный в приложении: на нём приходят push, уведомления и письма (lang.js).
   app.post('/app/me/lang', { ...auth(), schema: { body: { type: 'object', required: ['lang'], additionalProperties: false, properties: { lang: { type: 'string', pattern: '^[a-z]{2}$' } } } } }, async (req) => {
