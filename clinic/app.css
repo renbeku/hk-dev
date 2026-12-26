@@ -335,3 +335,4 @@ body:has(>#upd>*) .login{align-items:flex-start;padding:76px 0 16px}body:has(>#u
 .muted.tier-note{margin-top:12px}
 /* Поздравления */
 .greets{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;align-items:start;margin-bottom:16px}.greet blockquote{margin:0 0 14px;padding-left:12px;border-left:3px solid var(--accent);font-size:16px;line-height:1.45}.greet summary{cursor:pointer;color:var(--link)}.greet details .rows{margin-top:10px}.page-greetings .card+.card{margin-top:16px}.page-greetings .greets>.card{margin:0}.page-greetings .rows+.muted{margin-top:12px}
+.head>.tools:has([data-closed]){flex-wrap:wrap;justify-content:flex-end}

@@ -56,7 +56,7 @@ export default async function (el, { me, can, go, arg, alive }) {
     const rows = await get('/app/clinic/patients/closed'); if (!alive()) return;
     const back = () => go('patients');
     const page = html`<header class="head"><div class="doc-head"><button class="round" data-back aria-label="Назад к пациентам">${icon('left')}</button><div><h2>Закрытые карточки</h2><p class="muted small">Закрыты по просьбе пациентов. Сами не стираются</p></div></div></header>
-      <section class="card">${rows.length ? html`<ul class="rows">${rows.map((p) => html`<li><div><b>${p.name}</b><small>${[`№ ${p.number}`, tr`Закрыта ${day(p.closedAt)}`, p.last && tr`Последний приём ${numeric(local(p.last, tz).day)}`].filter(Boolean).join(', ')}</small></div><button class="btn small" data-erase="${p.id}">Стереть</button></li>`)}</ul>` : empty(tr('Закрытых карточек нет'))}</section>`;
+      <section class="card">${rows.length ? html`<ul class="rows">${rows.map((p) => html`<li><div><b>${p.name}</b><small>${[`№ ${p.number}`, tr`Закрыта ${day(p.closedAt)}`, p.last && tr`Последний приём ${numeric(local(p.last, tz).day)}`].filter(Boolean).join(' · ')}</small></div><button class="btn small" data-erase="${p.id}">Стереть</button></li>`)}</ul>` : empty(tr('Закрытых карточек нет'))}</section>`;
     stop(); draw(el, page);
     el.onclick = (e) => {
       const b = e.target.closest('button'); if (!b) return;
