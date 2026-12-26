@@ -7,7 +7,7 @@ import { CURRENT, DEPTS, LEAD_ONLY, POST_RIGHTS, SHARED, WIDE, postNow } from '.
 export const CLINIC_COOKIE = 'hk_clinic', DEVICE_COOKIE = 'hk_clinic_dev';
 // Статусы медцентра, при которых сотрудники могут работать.
 export const OPEN_STATUS = ['created', 'pending', 'review', 'active'];
-export const CLINIC_PERMISSIONS = ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'posts', 'orders', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage', 'pay'];
+export const CLINIC_PERMISSIONS = ['appts.view', 'appts.manage', 'patients', 'greet', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'posts', 'orders', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage', 'pay'];
 // Переписка и уведомления у медцентра общие, по отделениям их не разделить: сотруднику с границей они закрыты.
 export const WHOLE_ONLY = ['chats', 'notices'];
 export const fitReach = (perms, reach) => (reach === 'clinic' ? perms : perms.filter((p) => !WHOLE_ONLY.includes(p)));
@@ -109,6 +109,7 @@ const ROUTES = new Map(Object.entries({
   'GET /app/clinic/rooms': ['appts.view'], 'POST /app/clinic/rooms/:id/blocks': ['appts.manage'], 'POST /app/clinic/rooms/blocks/:id/remove': ['appts.manage'],
   'GET /app/clinic/rev': [null], 'GET /app/clinic/appts': ['appts.view'], 'GET /app/clinic/appts/lost': ['appts.view'], 'GET /app/clinic/appts/waiting': ['appts.view'], 'GET /app/clinic/appts/:id': ['appts.view'], 'GET /app/clinic/appts/:id/rooms': ['appts.manage'], 'GET /app/clinic/appts/peer/:id': ['appts.view'], 'POST /app/clinic/appts': ['appts.manage'], 'PATCH /app/clinic/appts/:id': ['appts.manage'], 'POST /app/clinic/appts/:id/status': ['appts.manage'],
   'GET /app/clinic/patients': ['appts.view'], 'GET /app/clinic/patients/cities': ['patients'], 'POST /app/clinic/patients/search': ['patients'], 'POST /app/clinic/patients': ['patients'], 'GET /app/clinic/patients/:id': ['patients'], 'PATCH /app/clinic/patients/:id': ['patients'],
+  'GET /app/clinic/greetings': ['greet'], 'GET /app/clinic/greetings/:id': ['greet'], 'POST /app/clinic/greetings': ['greet'],
   'GET /app/clinic/asks': ['appts.view'], 'POST /app/clinic/asks/:id/close': ['appts.manage'],
   'GET /app/clinic/waits': ['appts.view'], 'POST /app/clinic/waits': ['appts.manage'], 'POST /app/clinic/waits/:id/remove': ['appts.manage'],
   'GET /app/clinic/services': [null], 'POST /app/clinic/services': ['profile.edit'], 'PUT /app/clinic/services/:id': ['profile.edit'], 'POST /app/clinic/services/:id/archive': ['profile.edit'], 'GET /app/clinic/services/:id/history': ['profile.edit'],

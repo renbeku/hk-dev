@@ -19,6 +19,7 @@ export default async function (app) {
     // Фото автора видит лишь тот, кому оно и так видно: врач и медцентр показаны всем, фото под комментарием видно всем под постом,
     // стороны заказа видят друг друга, остальные только в принятой переписке. Иначе фото нет, приложение рисует букву.
     const items = (await db.query(`SELECT n.id, n.kind, n.title, n.body, n.open, n.who, n.created_at AS at, n.read_at IS NOT NULL AS read,
+        CASE WHEN n.kind = 'clinic_greeting' THEN json_build_object('id', n.actor_id, 'off', EXISTS (SELECT 1 FROM clinic_greeting_offs o WHERE o.user_id = n.user_id AND o.clinic_id = n.actor_id)) END AS clinic,
         CASE WHEN a.status = 'active' AND (a.role IN ('doctor','clinic') OR n.kind IN ('post_comment','comment_reply') OR n.kind LIKE 'order%'
           OR EXISTS (SELECT 1 FROM chats c WHERE n.user_id IN (c.starter_id, c.pro_id) AND a.id IN (c.starter_id, c.pro_id) AND (c.kind <> 'peer' OR c.accepted_at IS NOT NULL)))
           THEN ${AVATAR_URL('a')} END AS avatar,
@@ -149,6 +150,7 @@ export function appPushKinds(role) {
       pro ? ['comments', 'Комментарии', 'Новые комментарии к вашим постам и ответы на ваши.'] : ['comments', 'Ответы на комментарии', ''],
       ...(pro ? [['likes', 'Лайки', 'Когда понравился ваш пост.']] : []),
       ['reviews', 'Отзывы', pro ? 'Новые отзывы о вас и решения по вашим отзывам.' : 'Решения HealKap по вашим отзывам.'],
+      ...(pro ? [] : [['greetings', 'Поздравления от медцентров', 'С днём рождения и праздниками.']]),
       ['moderation', 'Решения HealKap', pro ? 'Данные, фото, дипломы, товары, место работы, отметка проверки.' : 'Изменения данных и фото, скрытые комментарии.'],
     ] },
     { title: 'Приходят всегда', locked: true, items: [

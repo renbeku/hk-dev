@@ -1,8 +1,9 @@
 // Пациенты этого медцентра. Посещений в других местах здесь нет и быть не может: сервер отдаёт только свои записи.
-import { $, $$, api, dayShort, dialog, draw, empty, get, getBranches, html, icon, loading, place, plural, post, run, toast } from '../core.mjs';
+import { $, $$, api, dayShort, dialog, draw, empty, get, getBranches, html, icon, loading, place, plural, post, run, toast, when } from '../core.mjs';
 import { patientBody, patientFields, statusTag, watch } from '../appts.mjs';
 import { hm, local } from '../day.mjs';
 import { deptLine } from '../perms.mjs';
+import { OCCASION } from './greetings.mjs';
 import { ageText, filterForm, numeric } from '../patient-filters.mjs';
 import { serviceText, tr, word } from '../i18n.mjs';
 
@@ -29,6 +30,7 @@ export default async function (el, { me, can, go, arg, alive }) {
     const p = await get('/app/clinic/patients/' + id);
     dialog(tr`Пациент № ${p.number}`, html`${patientFields(p)}${many && p.branches.length > 0 && html`<p class="muted small">${tr`Филиал: ${p.branches.map(word).join(', ')}`}</p>`}<label>Заметка администратора<textarea name="note" rows="2" maxlength="2000">${p.note}</textarea></label>
       <div class="actions">${can('appts.manage') && html`<button type="button" class="btn" data-k="book">Записать к врачу</button><button type="button" class="btn" data-k="wait">В лист ожидания</button>`}<button type="button" class="btn primary" data-k="save">Сохранить</button></div>
+      ${p.greetings.length > 0 && html`<h3>Поздравления</h3><ul class="rows">${p.greetings.map((g) => html`<li><div><b>${OCCASION[g.occasion] || g.occasion}</b><small>${when(g.at)}</small></div></li>`)}</ul>`}
       <h3>Записи</h3>${p.appts.length ? html`<ul class="rows">${p.appts.map((a) => { const t = local(a.at, a.tz); return html`<li><button type="button" data-k="appt" data-id="${a.id}" data-day="${a.day}"><div><b>${dayShort(t.day)}, ${hm(t.min)}</b><small>${[a.doctor, serviceText(a.service)].filter(Boolean).join(', ')}</small></div>${statusTag(a.status)}</button></li>`; })}</ul>` : empty(tr('Записей нет'))}`, {
       onClick: (b, close, d) => {
         const k = b.dataset.k;

@@ -57,6 +57,7 @@ import clinicAppts from './routes/clinic-appts.js';
 import clinicRooms from './routes/clinic-rooms.js';
 import clinicServices, { pricePlansTick } from './routes/clinic-services.js';
 import clinicPhotos from './routes/clinic-photos.js';
+import clinicGreetings from './routes/clinic-greetings.js';
 import clinicWaits, { waitsTick } from './routes/clinic-waits.js';
 import panelClinics from './routes/panel-clinics.js';
 import ownerNotes from './routes/owner-notes.js';
@@ -190,6 +191,7 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   await app.register(clinicRooms, { prefix: '/api/app/clinic' });
   await app.register(clinicServices, { prefix: '/api/app/clinic' });
   await app.register(clinicWaits, { prefix: '/api/app/clinic' });
+  await app.register(clinicGreetings, { prefix: '/api/app/clinic' });
   await app.register(clinicPhotos, { prefix: '/api/app/clinic' });
   await app.register(panelClinics, { prefix: '/api/panel/clinics' });
   await app.register(ownerNotes, { prefix: '/api/panel' });

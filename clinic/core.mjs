@@ -76,6 +76,7 @@ const ERR = {
   doctor_other_branch: tr('Этот врач не работает в вашем филиале'), nothing_to_copy: tr('На этой неделе нет смен, повторять нечего'), absence_exists: tr('На эти дни отсутствие уже отмечено'), bad_timezone: tr('Часовой пояс не найден'),
   already_linked: tr('Этот врач уже в вашем медцентре'), already_requested: tr('Приглашение этому врачу уже отправлено'), bad_state: tr('Состояние уже изменилось. Обновите раздел'),
   not_in_plan: tr('Это не входит в подписку медцентра'), too_many_waiting: tr('На проверке уже 5 постов. Дождитесь решения HealKap'), already_published: tr('Пост уже опубликован, изменить его нельзя'), empty_post: tr('Напишите текст или добавьте фото'),
+  greet_nobody: tr('Отправлять некому: все уже получили поздравление'), greet_closed: tr('Сегодня это поздравление отправить нельзя'),
   wait_not_found: tr('Этого пациента уже нет в листе ожидания. Обновите раздел'), wait_too_far: tr('Ждать можно не дольше 90 дней'), bad_wait_hours: tr('В эти часы приём не поместится'), already_waiting: tr('Пациент уже ждёт этого врача'), waits_full: tr('В листе ожидания слишком много пациентов'),
   bad_file: tr('Проверьте файл: услуги в нём повторяются'),
   service_exists: tr('Такая услуга в этой категории уже есть. Измените название или исправьте прежнюю'),
@@ -152,6 +153,7 @@ export const setTz = (tz) => { TZ = tz || TZ; };
 const noon = (day) => new Date(day + 'T12:00:00Z');
 export const dayLong = (day) => dateText(noon(day), { weekday: 'long', day: 'numeric', month: 'long' });
 export const dayShort = (day) => dateText(noon(day), { day: 'numeric', month: 'short' }).replace('.', '');
+export const dayMonth = (day) => dateText(noon(day), { day: 'numeric', month: 'long' });
 export const weekday = (day) => dateText(noon(day), { weekday: 'short' });
 export const addDays = (day, n) => { const d = noon(day); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 export const monday = (day) => addDays(day, -((noon(day).getUTCDay() + 6) % 7));
@@ -167,7 +169,7 @@ export { plural } from './i18n.mjs';
 
 // ---- Мелкие части ----
 const IC = {
-  filter: 'M4 7h16M7 12h10M10 17h4', door: 'M6 21V4h12v17M3 21h18M14 12h.01', down: 'M6 9l6 6 6-6', load: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+  filter: 'M4 7h16M7 12h10M10 17h4', gift: 'M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7C9 7 7 5.500 8 4s4 0 4 3c0-3 3-4.500 4-3s-1 3-4 3', door: 'M6 21V4h12v17M3 21h18M14 12h.01', down: 'M6 9l6 6 6-6', load: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   board: 'M4 5h16v15H4zM4 10h16M9 10v10M15 10v10M8 3v4M16 3v4', user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-5 3-7 8-7s8 2 8 7',
   plan: 'M4 4h5v16H4zM9 4h6v10H9zM15 4h5v13h-5z', pin: 'M12 21c5-6 7-9 7-12a7 7 0 10-14 0c0 3 2 6 7 12zM12 11a2 2 0 100-4 2 2 0 000 4z', home: 'M3 11l9-8 9 8M5 10v10h14V10', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', clock: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 2', chat: 'M4 5h16v11H9l-5 4z', doc: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M19 15c2 1 3 3 3 6',
   post: 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5', queue: 'M4 6h10M4 12h7M4 18h7M17 11a5 5 0 100 10 5 5 0 000-10zM17 13.500V16l1.500 1.500', price: 'M3 12V4h8l10 10-8 8zM7.500 8.500h.01', page: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7', bag: 'M5 8h14l1 13H4zM8 8a4 4 0 018 0', star: 'M12 3l2.7 5.8 6.3.8-4.600 4.300 1.200 6.200L12 17l-5.600 3.100 1.200-6.200L3 9.600l6.300-.8z', gear: 'M12 9a3 3 0 100 6 3 3 0 000-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',

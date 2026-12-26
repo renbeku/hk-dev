@@ -112,6 +112,12 @@ const TITLE = [
   ['Пост не прошёл проверку', 'Post not approved', 'Գրառումը չի անցել ստուգումը'],
   ['HealKap снял пост', 'Post removed by HealKap', 'HealKap-ը հանել է գրառումը'],
   ['Пост снова в ленте', 'The post is back in the feed', 'Գրառումը կրկին լրահոսում է'],
+  // Поздравления от медцентра (greetings.js)
+  ['Вас поздравляют в HealKap', 'You have a greeting in HealKap', 'Ձեզ շնորհավորում են HealKap-ում'],
+  ['С днём рождения!', 'Happy birthday!', 'Շնորհավոր ծննդյան օրը։'],
+  ['С Новым годом!', 'Happy New Year!', 'Շնորհավոր Նոր տարի։'],
+  ['С 8 Марта!', 'Happy International Women’s Day!', 'Շնորհավոր մարտի 8։'],
+  ['С Всемирным днём здоровья!', 'Happy World Health Day!', 'Շնորհավոր Առողջության համաշխարհային օրը։'],
   // Маркетплейс
   ['Новый заказ HK-{1}', 'New order HK-{1}', 'Նոր պատվեր HK-{1}'],
   ['Заказ HK-{1} отменён покупателем', 'Order HK-{1} cancelled by the buyer', 'Գնորդը չեղարկել է HK-{1} պատվերը'],
@@ -174,6 +180,10 @@ const BODY = [
   [/^appt_paused$/, '{1}. Уточните приём в медцентре.', '{1}. Please check the visit with the medical center.', '{1}։ Ճշտեք ընդունելությունը բժշկական կենտրոնում։'],
   [/^program_old$/, 'Откройте healk.site/clinic в браузере, войдите, выберите «Настройки» и нажмите «Скачать для Windows». Новую версию ставьте поверх, дальше программа сама сообщит об обновлениях.', 'Open healk.site/clinic in a browser, sign in, choose “Settings” and press “Download for Windows”. Install the new version over the old one, after that the program will tell you about updates itself.', 'Բրաուզերում բացեք healk.site/clinic, մուտք գործեք, ընտրեք «Կարգավորումներ» և սեղմեք «Ներբեռնել Windows-ի համար»։ Նոր տարբերակը տեղադրեք հնի վրա, այնուհետև ծրագիրն ինքը կտեղեկացնի թարմացումների մասին։'],
   [/^workplace_removed$/, '{1}. Отменено записей: {2}', '{1}. Appointments cancelled: {2}', '{1}։ Չեղարկված գրանցումներ՝ {2}'],
+  [/^clinic_greeting$/, '{1}. Желаем вам крепкого здоровья, радости и добрых дней.', '{1}. We wish you good health, joy and happy days.', '{1}։ Մաղթում ենք ձեզ ամուր առողջություն, ուրախություն և բարի օրեր։'],
+  [/^clinic_greeting$/, '{1}. Пусть новый год принесёт вам здоровье, спокойствие и радость.', '{1}. May the new year bring you health, peace and joy.', '{1}։ Թող նոր տարին ձեզ առողջություն, խաղաղություն և ուրախություն բերի։'],
+  [/^clinic_greeting$/, '{1}. Желаем вам здоровья, тепла и весеннего настроения.', '{1}. We wish you health, warmth and a bright spring mood.', '{1}։ Մաղթում ենք ձեզ առողջություն, ջերմություն և գարնանային տրամադրություն։'],
+  [/^clinic_greeting$/, '{1}. Берегите себя и своих близких. Желаем вам крепкого здоровья.', '{1}. Take care of yourself and your loved ones. We wish you good health.', '{1}։ Հոգ տարեք ձեր և ձեր հարազատների մասին։ Մաղթում ենք ձեզ ամուր առողջություն։'],
   // Имя не указано: вместо него стоит наше слово.
   [/^appt_/, 'Пациент · {1}', 'Patient · {1}', 'Պացիենտ · {1}'],
   [/^appt_/, 'Врач · {1}', 'Doctor · {1}', 'Բժիշկ · {1}'],
@@ -229,9 +239,9 @@ export function lineOf(n, lang) {
   const body = n.body || '', own = { who: null, what: n.title, rest: body };
   if (n.kind === 'post_like') return body ? { who: body, what: LIKED[lang], rest: '' } : own;
   if (!n.who) return own;
-  const rest = body.startsWith(n.who) ? body.slice(n.who.length).replace(/^(\s·\s|:\s|\.\s?)/, '') : body;
+  const rest = body.startsWith(n.who) ? body.slice(n.who.length).replace(/^(\s·\s|:\s|[.։]\s?)/, '') : body;
   if (/^\s/.test(rest)) return own;   // «Med теперь на вашей странице»: имя внутри фразы
-  const what = /^(HealKap|HK|SMS)/.test(n.title) ? n.title : n.title.charAt(0).toLowerCase() + n.title.slice(1);
+  const what = /^(HealKap|HK|SMS)/.test(n.title) || n.kind === 'clinic_greeting' ? n.title : n.title.charAt(0).toLowerCase() + n.title.slice(1);
   return { who: n.who, what, rest };
 }
 /** Наше слово в push о звонке. */

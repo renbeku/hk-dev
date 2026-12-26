@@ -2,6 +2,7 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { validConsent } from '../src/clinic-consent.js';
 import { setup, Client } from './helpers.js';
 import { purgeUser } from '../src/purge.js';
 import { tx } from '../src/lib.js';
@@ -55,5 +56,7 @@ test('редакция документов совпадает с датой, к
   const s = fs.readFileSync(new URL('../../legal.js', import.meta.url), 'utf8');
   const [y, m, d] = s.match(/const VERSION = '(\d{4})-(\d\d)-(\d\d)'/).slice(1).map(Number);
   const months = 'января февраля марта апреля мая июня июля августа сентября октября ноября декабря'.split(' ');
+  assert.ok(validConsent({ version: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` }), 'действующая редакция принимается, даже если датирована вперёд');
+  assert.ok(!validConsent({ version: `${y + 1}-01-01` }));
   assert.ok(s.includes(`ru: 'Редакция от ${d} ${months[m - 1]} ${y} года'`), 'VERSION и DATE в legal.js меняются вместе');
 });

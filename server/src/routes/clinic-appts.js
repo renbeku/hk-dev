@@ -144,7 +144,9 @@ export default async function (app) {
   app.get('/patients/:id', staff({ schema: byId }), async (req) => {
     const p = await patientOf(db, req, req.params.id), allowed = scope(req);
     const list = (await db.query(`${APPT} WHERE a.clinic_patient_id = $1 AND a.clinic_id = $2 AND ($3::uuid[] IS NULL OR a.branch_id = ANY($3)) AND ($4::uuid[] IS NULL OR a.doctor_id = ANY($4)) ORDER BY a.starts_at DESC LIMIT 200`, [p.id, cid(req), allowed, doctorScope(req)])).rows;
+    const greetings = p.account_data ? (await db.query('SELECT g.occasion, g.created_at AS at FROM clinic_greeting_people x JOIN clinic_greetings g ON g.id = x.greeting_id WHERE x.patient_id = $1 ORDER BY g.created_at DESC LIMIT 50', [p.id])).rows : [];
     return { id: p.id, number: p.number, name: p.name, nick: p.login || null, phone: fieldOf(p, 'phone'), ...person(p), branches: p.branches, note: fieldOf(p, 'note'), createdAt: p.created_at,
+      greetings,
       appts: list.map((a) => ({ id: a.id, at: a.starts_at, day: localDay(a.starts_at, a.tz), tz: a.tz, status: a.status, doctor: a.doctor_name, service: a.service })) };
   });
   app.patch('/patients/:id', staff({ schema: { ...byId, body: { ...obj({ name: line(120, 2), phone, birth: { anyOf: [DAY, { type: 'string', maxLength: 0 }] }, sex, city: line(80), note: { type: 'string', maxLength: 2000 }, nick: line(40, 1) }), minProperties: 1 } } }), (req) => tx(db, async (q) => {
