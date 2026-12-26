@@ -94,7 +94,7 @@ jobs:
         shell: pwsh
         run: |
           # Та же программа с номером 1.0.0, которая ищет новую версию на этом компьютере, а не в Releases.
-          npx electron-builder --win --x64 --publish never -c.extraMetadata.version=1.0.0 -c.publish.url=http://localhost:8099/ -c.directories.output=old
+          npx electron-builder --win --x64 --publish never '-c.extraMetadata.version=1.0.0' '-c.publish.url=http://localhost:8099/' '-c.directories.output=old'
           if ($LASTEXITCODE -ne 0) { throw 'Прежняя версия не собралась' }
           $setup = Start-Process -FilePath (Get-Item old/HealKap-Setup.exe).FullName -ArgumentList '/S', '/D=C:\hk-setup' -PassThru
           if (-not $setup.WaitForExit(180000) -or $setup.ExitCode -ne 0) { throw 'Прежняя версия не установилась' }
