@@ -93,7 +93,11 @@ export default async function (app) {
     // Записи пациентов не должны потеряться: сначала показываем их, отменяем только с согласия (appts: 'cancel').
     const m = req.auth.member, who = await nameOf(q, me);
     if (m && req.body.appts && !m.permissions.includes('appts.manage')) throw new HttpError(403, 'no_appts_right');
-    const allowed = m && branchScope(req), sees = (a) => !m || (seesDoctor(req, a.doctor_id) && (!allowed || allowed.includes(a.branch_id)));
+    const allowed = m && branchScope(req);
+    // Связь с медцентром одна на все филиалы: врача, который работает и в чужом филиале, руководитель филиала не убирает.
+    if (allowed && (await q.query(`SELECT 1 FROM clinic_doctor_hours WHERE clinic_id = $1 AND doctor_id = $2 AND branch_id <> ALL($3) UNION ALL SELECT 1 FROM clinic_shifts WHERE clinic_id = $1 AND doctor_id = $2 AND branch_id <> ALL($3) AND day >= current_date
+      UNION ALL SELECT 1 FROM clinic_staff_departments x JOIN clinic_departments d ON d.id = x.department_id AND d.archived_at IS NULL WHERE x.clinic_id = $1 AND x.doctor_id = $2 AND d.branch_id <> ALL($3) LIMIT 1`, [clinic, doctor, allowed])).rowCount) throw new HttpError(403, 'doctor_elsewhere');
+    const sees = (a) => !m || (seesDoctor(req, a.doctor_id) && (!allowed || allowed.includes(a.branch_id)));
     const cancelled = await leaveClinic(q, app, { clinic, doctors: [doctor], agreed: req.body.appts === 'cancel', names: !m || m.permissions.includes('appts.view'), sees, req, by: me,
       who: m ? m.full_name : `${role === 'doctor' ? 'Врач' : 'Медцентр'} ${req.auth.user.display_name || ''}`.trim(), titles: { patient: role === 'doctor' ? 'Запись отменена врачом' : 'Запись отменена медцентром' } });
     const r = await q.query('DELETE FROM clinic_staff WHERE clinic_id = $1 AND doctor_id = $2', [clinic, doctor]);

@@ -22,7 +22,7 @@ export default async function (el, { can, go, alive }) {
     dialog(b ? word(b.name) : tr('Новый филиал'), html`<label>Название<input name="name" minlength="2" maxlength="80" value="${word(b?.name)}" required></label>
       ${main ? html`<p class="muted small">Адрес и телефон основного филиала меняются в разделе «Страница», часовой пояс меняет HealKap: это данные самого медцентра.</p>` : html`<label>Адрес<input name="address" maxlength="200" value="${b?.address || ''}"></label><div class="two"><label>Телефон<input name="phone" type="tel" maxlength="20" placeholder="+37477123456" value="${b?.phone || ''}"></label><label>Часовой пояс<select name="tz">${zones(b?.tz || list.find((x) => x.main)?.tz || 'Asia/Yerevan')}</select></label></div>`}
       <label>Почта<input name="email" type="email" maxlength="120" value="${b?.email || ''}"></label>
-      ${!b && html`<p class="muted small">Сотрудникам, у которых выбраны прежние филиалы, новый сам не откроется. Но переписка, уведомления, список врачей и страница общие: у кого они открыты, те увидят и новый филиал.</p>`}
+      ${!b && html`<p class="muted small">Сотрудникам, у которых выбраны прежние филиалы, новый сам не откроется. Но переписка, уведомления и страница общие: у кого они открыты, те увидят и новый филиал.</p>`}
       <div class="actions">${b && !main && html`<button type="button" class="btn danger" data-k="end">Закрыть филиал</button>`}${main && html`<button type="button" class="btn" data-k="page">Открыть «Страница»</button>`}<button type="button" class="btn primary" data-k="save">Сохранить</button></div>`, {
       onClick: (x, close, d) => {
         if (x.dataset.k === 'page') { close(); return go('page'); }

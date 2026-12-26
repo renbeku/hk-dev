@@ -69,13 +69,13 @@ test('врач уходит сам: тот же порядок; без запи�
 test('право сотрудника: без ведения записей врача с записями не убрать, имена не видны', async () => {
   const d = await clinicDoctor('Вера Лис'), p = await user('Пётр Сом', 'patient'); await take(p, d, '10:00');
   await unlock();
-  const id = good(await O.post(A + '/members', { name: 'Кадры', position: '', role: 'custom', permissions: ['doctors.manage'], branchIds: [] })).id;
+  const id = good(await O.post(A + '/members', { name: 'Кадры', post: 'chief', permissions: ['doctors.manage'], branchIds: [] })).id;
   const code = (await unlock(), good(await O.post(`${A}/members/${id}/key`))).code, M = new Client(app), k = new Authenticator();
   const s = good(await M.post(A + '/activate', { key: code })); good(await M.post(A + '/activate/finish', { ticket: s.ticket, response: k.create(s.options), device: 'Кадры', terms: true, phone: '+37477123457' }));
   const e = bad(await M.post('/clinic/api/app/workplaces/remove', { peerId: d.id }), 409, 'doctor_has_appts');
   assert.equal(e.count, 1); assert.equal(e.appts[0].patient, undefined);
   bad(await M.post('/clinic/api/app/workplaces/remove', { peerId: d.id, appts: 'cancel' }), 403, 'no_appts_right');
-  bad(await M.get(A + '/appts/lost'), 403);
+  bad(await M.get(A + '/appts/lost'), 403); await unlock(); good(await O.post(`${A}/members/${id}/dismiss`));
 });
 
 test('сотрудник с доступом к филиалу или отделению: чужие записи врача только считаются и не отменяются', async () => {
@@ -86,16 +86,15 @@ test('сотрудник с доступом к филиалу или отдел
   await unlock();
   const dep = good(await O.post(A + '/departments', { name: 'Другое отделение', doctorIds: [] })).id;
   const join = async (name, phone, extra) => {
-    const id = good(await O.post(A + '/members', { name, position: '', role: 'custom', permissions: ['doctors.manage', 'appts.view', 'appts.manage'], branchIds: [], ...extra })).id;
+    const id = good(await O.post(A + '/members', { name, permissions: ['doctors.manage', 'appts.view', 'appts.manage'], ...extra })).id;
     const code = (await unlock(), good(await O.post(`${A}/members/${id}/key`))).code, M = new Client(app), k = new Authenticator(), s = good(await M.post(A + '/activate', { key: code }));
     good(await M.post(A + '/activate/finish', { ticket: s.ticket, response: k.create(s.options), device: name, terms: true, phone })); return M;
   };
-  const url = '/clinic/api/app/workplaces/remove', M = await join('Филиал', '+37477123458', { branchIds: [branch] }), D = await join('Отделение', '+37477123459', { reach: 'departments', departmentIds: [dep] });
+  const url = '/clinic/api/app/workplaces/remove', M = await join('Филиал', '+37477123458', { post: 'chief', branchIds: [branch] }), D = await join('Отделение', '+37477123459', { post: 'other', reach: 'departments', departmentIds: [dep] });
   const e = bad(await M.post(url, { peerId: d.id }), 409, 'doctor_has_appts');
   assert.deepEqual([e.count, e.hidden, e.appts.map((a) => a.id)], [2, 1, [own]]); assert.ok(!JSON.stringify(e).includes('Чужой'));
   bad(await M.post(url, { peerId: d.id, appts: 'cancel' }), 403, 'appts_other_scope');
-  const x = bad(await D.post(url, { peerId: d.id }), 409, 'doctor_has_appts'); assert.deepEqual([x.count, x.hidden, x.appts], [2, 2, []]);
-  bad(await D.post(url, { peerId: d.id, appts: 'cancel' }), 403, 'appts_other_scope');
+  bad(await D.post(url, { peerId: d.id }), 403, 'missing_permission');   // врачей принимают и убирают только главврач и владелец
   for (const id of [own, other]) assert.equal((await row(id)).status, 'new');
   // Чужую запись решили другие: дальше сотрудник справляется сам.
   await db.query(`UPDATE appointments SET status = 'cancelled' WHERE id = $1`, [other]);
