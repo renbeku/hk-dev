@@ -1871,19 +1871,25 @@ function selfSubCard(plans, self, prices, pc) {
   const on = h('input', { type: 'checkbox', checked: self.trialOn }), days = h('input', { type: 'number', inputmode: 'numeric', min: 1, max: 60, value: self.trialDays });
   const cur = h('select', {}, [h('option', { value: '' }, 'Не выбрана'), ...Object.keys(CUR).map((c) => h('option', { value: c, selected: c === (self.currency || pc) }, `${CUR[c][1]}, ${CUR[c][0]}`))]);
   const paid = plans.filter((p) => p.rank > 0);
-  const grid = h('div', { class: 'fgrid', style: '--n:' + paid.length },
+  // Цена врача одна, у медцентра три: за один филиал, за два, за три и больше.
+  const WHO = [[0, 'Врач'], [1, 'Медцентр, 1 филиал'], [2, 'Медцентр, 2 филиала'], [3, 'Медцентр, 3 филиала и больше']];
+  const grid = h('div', {}, WHO.flatMap(([n, who]) => [h('h3', { style: 'margin:18px 0 0' }, who), h('div', { class: 'fgrid', style: '--n:' + paid.length },
     h('div', { class: 'frow fhead' }, h('div', { class: 'ft' }, 'Срок'), paid.map((p) => h('div', { class: 'fc' }, PLAN_BADGE[p.id] || p.name))),
     TERM.map(([m, t]) => h('div', { class: 'frow' }, h('div', { class: 'ft' }, t), paid.map((p) => h('label', { class: 'fc' }, h('span', { class: 'fp' }, PLAN_BADGE[p.id] || p.name),
-      h('input', { type: 'text', inputmode: 'decimal', maxlength: 14, value: prices.find((x) => x.plan_id === p.id && x.months === m)?.amount ?? '', 'data-plan': p.id, 'data-m': m, 'aria-label': t + ', ' + (PLAN_BADGE[p.id] || p.name) }))))));
+      h('input', { type: 'text', inputmode: 'decimal', maxlength: 14, value: prices.find((x) => x.plan_id === p.id && x.months === m && x.branches === n)?.amount ?? '', 'data-plan': p.id, 'data-m': m, 'data-n': n, 'aria-label': [who, t, PLAN_BADGE[p.id] || p.name].join(', ') }))))))]));
   return h('div', { class: 'card' }, h('h2', {}, 'Выбор подписки в приложении'),
-    h('p', { class: 'muted' }, 'Врач и медцентр видят это в «Настройки», «Подписка». Оплата пока не подключена: работает только пробный период, цены показываются для сведения.'),
+    h('p', { class: 'muted' }, 'Врач и медцентр видят это в «Настройки», «Подписка». Оплата пока не подключена: работает только пробный период, цены показываются для сведения, число филиалов ничего не ограничивает.'),
     h('label', { class: 'row', style: 'margin:10px 0;flex-wrap:nowrap' }, on, h('span', {}, 'Давать бесплатный пробный период')),
     h('div', { class: 'form' }, h('label', {}, 'Сколько дней', days), h('label', {}, 'Валюта цен', cur)),
     h('p', { class: 'muted', style: 'margin-top:12px' }, 'Цена за весь срок. Пустое поле: такого срока в приложении не будет. При смене валюты числа не пересчитываются.'), grid,
     h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: async () => {
-      const list = [...grid.querySelectorAll('input')].filter((i) => i.value.trim() !== '').map((i) => ({ plan: i.dataset.plan, months: +i.dataset.m, amount: Number(i.value.replace(/\s/g, '').replace(',', '.')) }));
+      const list = [...grid.querySelectorAll('input')].filter((i) => i.value.trim() !== '').map((i) => ({ plan: i.dataset.plan, months: +i.dataset.m, branches: +i.dataset.n, amount: Number(i.value.replace(/\s/g, '').replace(',', '.')) }));
       const cents = cur.value === 'USD' || cur.value === 'EUR' ? 100 : 1;
       if (list.some((p) => !(p.amount > 0 && p.amount <= 1e8) || Math.round(p.amount * cents) / cents !== p.amount)) return toast(cents > 1 ? 'Цена: число больше нуля, не больше двух знаков после запятой.' : 'Цена указывается целым числом больше нуля.');
+      const cost = (p, n) => list.find((x) => x.plan === p.plan && x.months === p.months && x.branches === n)?.amount;
+      const centre = list.filter((p) => p.branches);
+      if (centre.some((p) => [1, 2, 3].some((n) => cost(p, n) === undefined))) return toast('Для медцентра на каждый срок нужны все три цены: за 1 филиал, за 2 и за 3 и больше.');
+      if (centre.some((p) => cost(p, 1) > cost(p, 2) || cost(p, 2) > cost(p, 3))) return toast('Цена за большее число филиалов не может быть ниже, чем за меньшее.');
       const d = Number(days.value); if (!Number.isInteger(d) || d < 1 || d > 60) return toast('Пробный период: от 1 до 60 дней.');
       if (list.length && !cur.value) return toast('Выберите валюту цен.');
       const r = await askReason('Изменить цены и пробный период', 'Изменения сразу увидят все врачи и медцентры.'); if (!r) return;
