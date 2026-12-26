@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), PORT = 9444, PIN = '482915';
+const VERSION = createRequire(import.meta.url)('./package.json').version;
 const S = { staff: true, locked: false, shared: false, broken: false }; let log = [];
 const ME = { id: '1', login: 'clinic1', name: 'Test Clinic', city: 'Ереван', role: 'clinic', photo: null };
 const MEMBER = { id: '1', name: 'Test Owner', position: 'Владелец', role: 'owner', permissions: ['appts.view', 'patients'] };
@@ -53,6 +54,7 @@ async function open() {
   await new Promise((ok) => { ws.onopen = ok; });
   ws.onmessage = (m) => { const d = JSON.parse(m.data); calls.get(d.id)?.(d.result ?? {}); };
 }
+const mark = async (version) => { child = spawn(electron, [...(process.platform === 'linux' ? ['--no-sandbox'] : []), 'test-mark.cjs', env.HK_USER_DATA, version], { cwd: here, env, stdio: 'ignore' }); await gone(); };
 const gone = () => new Promise((ok) => { child.exitCode === null && child.signalCode === null ? child.once('exit', ok) : ok(); });
 const close = async () => { send('Page.close'); await gone(); await wait(1000); };           // как крестик: окно закрылось, программа вышла
 const crash = async () => { child.kill('SIGKILL'); await gone(); await wait(1500); };
@@ -69,6 +71,18 @@ try {
   await close(); assert.equal(S.locked, false);
   await open(); await until('после закрытия и открытия снова просит код', LOCK); quiet('и данные не запрашивались');
   await type('.login .pin', PIN); await until('код открывает кабинет', HOME);
+  // Обновление: программа сама закрылась и открылась. Код не просит один раз и только на той версии, на которую обновлялась. На Linux без хранилища ключей отметки нет.
+  if (process.platform !== 'linux') {
+    await close(); await mark(VERSION);
+    await open(); await until('после обновления кабинет открыт без кода', HOME); assert.ok(!log.some((x) => x.includes('/clinic/lock')), log.join());
+    await close(); await open(); await until('следующее открытие снова просит код', LOCK); quiet('и данные не запрашивались');
+    await type('.login .pin', PIN); await until('код открывает кабинет', HOME);
+    await close(); await mark('0.0.1');
+    await open(); await until('отметка другой версии не действует', LOCK);
+    await close(); assert.equal(S.locked, true); await mark(VERSION);
+    await open(); await until('экран, закрытый до обновления, остаётся закрытым', LOCK);
+    await type('.login .pin', PIN); await until('код открывает кабинет', HOME);
+  }
   await crash(); S.broken = true;
   await open(); await until('после сбоя, сервер не подтвердил блокировку: данных нет', "document.querySelectorAll('.login .btn').length === 1"); quiet('и не запрашивались'); assert.equal(await js(HOME), false);
   S.broken = false; await js("document.querySelector('.login .btn').click()"); await until('сервер ответил: просит код', LOCK);
