@@ -1,29 +1,41 @@
 // Новая версия программы для Windows: плашка над кабинетом и блок «О программе» в настройках. В браузере только ссылка на программу.
-import { $, confirmDialog, draw, html } from './core.mjs';
+import { $, confirmDialog, dialog, draw, html, icon, toast } from './core.mjs';
 import { tr } from './i18n.mjs';
 
-const app = window.hkDesktop?.update ? window.hkDesktop : null, LATER = 'hk_clinic_upd_later', TOLD = 'hk_clinic_upd_told', DAY = 864e5;
+const app = window.hkDesktop?.update ? window.hkDesktop : null, LATER = 'hk_clinic_upd_later', TOLD = 'hk_clinic_upd_told', LAST = 'hk_clinic_version', HOUR = 36e5;
 const SETUP = 'https://github.com/renbeku/hk-dev/releases/latest/download/HealKap-Setup.exe';
 let s = null, card = null;
 const bar = document.createElement('div'); bar.id = 'upd'; bar.setAttribute('role', 'status');
 
-/** «Позже» прячет плашку этой версии на сутки. Начатое скачивание видно всегда. */
-const later = () => { const [v, at] = (localStorage.getItem(LATER) || '').split(' '); return v === s.next && Date.now() - at < DAY; };
+/** Окно с новой версией после «Позже» вернётся: завтра, а если версия уже скачана, через час. Яркая полоса вверху видна всё время. */
+const later = () => { const [v, st, at] = (localStorage.getItem(LATER) || '').split(' '); return v === s.next && st === s.status && Date.now() - at < (st === 'ready' ? HOUR : 24 * HOUR); };
 const failed = { check: tr('Не получилось проверить. Проверьте интернет и попробуйте ещё раз.'), download: tr('Не получилось скачать. Проверьте интернет и попробуйте ещё раз.'), install: tr('Не получилось установить. Попробуйте ещё раз.') };
 const text = () => ({ available: tr`Вышла версия ${s.next}`, loading: tr`Скачиваем версию ${s.next}: ${s.percent}%`, ready: tr`Версия ${s.next} скачана`, installing: tr('Устанавливаем, программа откроется снова') })[s.status];
 const button = () => ({ available: html`<button class="btn small primary" data-upd="download">Обновить</button>`, ready: html`<button class="btn small primary" data-upd="install">Перезапустить и обновить</button>` })[s.status];
 
 function show() {
   if (!s) return;
-  const line = text(), hide = !line || (s.status === 'available' && later());
-  draw(bar, !hide && html`<div class="ask-key"><span><b>${line}</b>${s.error && html` ${failed[s.error]}`}</span>${s.status === 'available' && html`<button class="btn small" data-upd="later">Позже</button>`}${button()}</div>`);
+  const line = text();
+  draw(bar, line && html`<div class="ask-key">${icon('load')}<span><b>${line}</b>${s.error && html` ${failed[s.error]}`}</span>${button()}</div>`);
   if (card?.isConnected) drawCard();
   if (s.status === 'available' && localStorage.getItem(TOLD) !== s.next) { localStorage.setItem(TOLD, s.next); window.hkDesktop.notify(tr('Обновление HealKap'), line, 'settings'); }
+  pop();
+}
+/** Окно посреди экрана. Не мешаем тому, кто печатает, и не показываем поверх другого окна, на входе и на закрытом экране: дождёмся удобной минуты. */
+function pop() {
+  if (!s || !$('#nav') || document.querySelector('dialog[open]') || document.activeElement?.closest('input, textarea, select, [contenteditable]')) return;
+  const was = localStorage.getItem(LAST); localStorage.setItem(LAST, s.version);
+  if (was && was !== s.version) toast(tr`Программа обновлена до версии ${s.version}`);
+  if (!['available', 'ready'].includes(s.status) || s.error || later()) return;
+  const ready = s.status === 'ready', put = () => localStorage.setItem(LATER, `${s.next} ${ready ? 'ready' : 'available'} ${Date.now()}`);
+  put();
+  dialog(ready ? tr('Обновление скачано') : tr('Вышло обновление HealKap'), html`<div class="upd-pop">${icon('load')}<b>${text()}</b><p class="muted">${ready ? tr('Программа закроется и сама откроется снова меньше чем через минуту. Код пароль вводить не нужно. Сначала сохраните то, что начали заполнять.') : tr('Нажмите «Обновить»: программа скачает новую версию, а вы можете работать дальше.')}</p></div>
+    <div class="actions"><button type="button" class="btn" data-k="close">Позже</button><button type="button" class="btn primary" data-k="go">${ready ? tr('Перезапустить и обновить') : tr('Обновить')}</button></div>`, {
+    onClick: (_b, close) => { close(); app.update(ready ? 'install' : 'download'); } });
 }
 function press(e) {
   const act = e.target.closest('[data-upd]')?.dataset.upd; if (!act) return;
-  if (act === 'later') { localStorage.setItem(LATER, `${s.next} ${Date.now()}`); return show(); }
-  if (act === 'install') return confirmDialog(tr('Перезапустить программу?'), tr('Она закроется и откроется снова меньше чем через минуту. Сначала сохраните то, что начали заполнять.'), tr('Перезапустить'), () => app.update('install'), { danger: false });
+  if (act === 'install') return confirmDialog(tr('Перезапустить программу?'), tr('Программа закроется и сама откроется снова меньше чем через минуту. Код пароль вводить не нужно. Сначала сохраните то, что начали заполнять.'), tr('Перезапустить'), () => app.update('install'), { danger: false });
   app.update(act);
 }
 bar.onclick = press;
@@ -45,4 +57,5 @@ if (app) {
   new MutationObserver(place).observe(root, { childList: true }); place();
   app.onUpdate((x) => { s = x; show(); });
   app.update('state').then((x) => { s = x; show(); });
+  setInterval(pop, 5000);
 }
