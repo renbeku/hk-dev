@@ -3,6 +3,7 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, cli, tokenFrom, Authenticator, Client, ENV, openAlways } from './helpers.js';
 import { hmac } from '../src/crypto.js';
+import { matcher } from '../src/patient-filter.js';
 import { purgeUser } from '../src/purge.js';
 import { addDays, dowOf, localDay, momentOf, toMin } from '../src/zone.js';
 
@@ -195,4 +196,64 @@ test('запись из приложения: пациент выбирает в
   await db.query("DELETE FROM account_feature_overrides WHERE user_id = $1", [clinic]); assert.equal((await get(d2)).booking, true);
   await db.query('DELETE FROM clinic_staff WHERE clinic_id = $1 AND doctor_id = $2', [clinic, d2]);
   assert.equal((await get(d2)).reason, 'not_connected'); assert.equal(good(await A1.c.get('/api/app/appointments')).filter((x) => x.status === 'booked').length, 2);
+});
+
+test('данные аккаунта: только с разрешения пациента при записи, с 16 лет, отзыв закрывает сразу', async () => {
+  const VER = '2026-12-28', yes = { version: VER, lang: 'ru' }, day = addDays(mon, 15);
+  await db.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [clinic, d2]);
+  good(await O.post(A + '/shifts', { doctorId: d2, branchId: main.id, roomId: room2, from: day, start: '09:00', end: '18:00' }));
+  const mk = async (phone, login, birth) => { const c = new Client(app); good(await c.post('/api/app/auth/sms/verify', { phone, code: '123456' }));
+    const id = (await db.query(`UPDATE users SET login = $2, display_name = $2, dm_policy = 'all', birth = $3, sex = 'Женский', city = 'Гюмри' WHERE phone_hash = $1 RETURNING id`, [hmac(ENV.HK_HMAC_KEY, phone), login, birth])).rows[0].id; return { c, id }; };
+  const N = await mk('+37499700301', 'nare', '1990-03-05'), K = await mk('+37499700302', 'karen', addDays(today, -15 * 365)), S = await mk('+37499700303', 'sona', '1985-07-07');
+  const row = async (login) => good(await O.post(A + '/patients/search', { q: login }))[0], slots = async (c) => good(await c.get(`/api/app/doctors/${d2}/slots?from=${day}&days=1`));
+  const reserve = (c, hm, x = {}) => c.post('/api/app/appointments', { doctorId: d2, at: at(hm, day), ...x });
+
+  // Сотрудник сам привязал аккаунт по нику: ни в карточке, ни в списке, ни в отборе данных нет.
+  const linked = good(await O.post(A + '/patients', { name: 'Сона', nick: 'sona' })).id;
+  const s1 = good(await O.get(`${A}/patients/${linked}`)); assert.deepEqual([s1.birth, s1.sex, s1.city, s1.fromAccount], ['', '', '', []]);
+  assert.equal(good(await O.post(A + '/patients/search', { birthday: '7' })).length, 0);
+  assert.ok(!good(await O.get(A + '/patients/cities')).some((x) => x.name === 'Гюмри'));
+
+  // Записался без галочки: запись есть, данных нет. С галочкой: видно и помечено, что из аккаунта.
+  assert.equal((await slots(N.c)).share, 'Альфа'); good(await reserve(N.c, '09:00')); assert.equal((await row('nare')).birth, '');
+  bad(await reserve(N.c, '09:30', { share: { version: addDays(today, 9), lang: 'ru' } }), 400, 'consent_required');
+  good(await reserve(N.c, '09:30', { share: yes }));
+  const n = await row('nare'); assert.deepEqual([n.birth, n.sex, n.city, n.fromAccount], ['1990-03-05', 'Женский', 'Гюмри', ['birth', 'sex', 'city']]);
+  assert.equal((await slots(N.c)).share, undefined, 'второй раз не спрашиваем');
+  assert.equal(good(await P.post(A + '/patients/search', {})).length, 0, 'другой медцентр не видит');
+  const kept = (await db.query('SELECT version::text, lang FROM clinic_consents WHERE user_id = $1', [N.id])).rows; assert.deepEqual(kept, [{ version: VER, lang: 'ru' }]);
+  // Форма вернула значения аккаунта как есть: себе медцентр их не копирует. Своё значение важнее.
+  good(await O.patch(`${A}/patients/${n.id}`, { birth: n.birth, sex: n.sex, city: 'Севан' }));
+  const raw = (await db.query('SELECT birth_enc, sex_enc, city_enc FROM clinic_patients WHERE id = $1', [n.id])).rows[0]; assert.ok(!raw.birth_enc && !raw.sex_enc && /^fk1\./.test(raw.city_enc));
+  assert.deepEqual([(await row('nare')).city, (await row('nare')).fromAccount], ['Севан', ['birth', 'sex']]);
+
+  // До 16 лет не спрашиваем и не отдаём, даже если приложение прислало разрешение.
+  assert.equal((await slots(K.c)).share, undefined); good(await reserve(K.c, '10:00', { share: yes })); assert.equal((await row('karen')).birth, '');
+  await db.query('INSERT INTO clinic_consents(user_id, clinic_id, version, lang) VALUES($1,$2,$3,$4)', [K.id, clinic, VER, 'ru']); assert.equal((await row('karen')).birth, '');
+
+  // Отзыв в «Конфиденциальности»: своё у медцентра остаётся, из аккаунта пропадает сразу; можно разрешить снова.
+  assert.deepEqual(good(await N.c.get('/api/app/me/clinic-access')).map((x) => x.name), ['Альфа']);
+  bad(await S.c.req('DELETE', '/api/app/me/clinic-access/' + clinic), 404, 'not_found');
+  good(await N.c.req('DELETE', '/api/app/me/clinic-access/' + clinic));
+  const off = await row('nare'); assert.deepEqual([off.birth, off.sex, off.city, off.fromAccount], ['', '', 'Севан', []]);
+  assert.equal((await slots(N.c)).share, 'Альфа'); good(await reserve(N.c, '11:00', { share: yes }));
+  assert.equal((await db.query('SELECT count(*)::int n FROM clinic_consents WHERE user_id = $1', [N.id])).rows[0].n, 2, 'история согласия остаётся');
+});
+
+test('фильтры пациентов: строгие, все сразу, только с правом «Пациенты»', async () => {
+  const md = today.slice(4), add = async (name, x) => good(await O.post(A + '/patients', { name, ...x })).id;
+  await add('Фильтр А', { birth: '1990' + (md === '-02-29' ? '-02-28' : md), sex: 'Мужской', city: 'Капан' }); await add('Фильтр Б', { birth: addDays(today, 5).replace(/^\d{4}/, '1960').replace('-02-29', '-02-28'), sex: 'Женский', city: 'капан' }); await add('Фильтр В', {});
+  const seek = async (f) => good(await O.post(A + '/patients/search', { q: 'Фильтр', ...f })).map((p) => p.name.at(-1)).sort().join('');
+  assert.equal(await seek({}), 'АБВ'); assert.equal(await seek({ birthday: 'today' }), 'А'); assert.equal(await seek({ birthday: 'week' }), 'АБ'); assert.equal(await seek({ birthday: String(+today.slice(5, 7)) }).then((s) => s.includes('А')), true);
+  assert.equal(await seek({ sex: 'Женский' }), 'Б'); assert.equal(await seek({ city: 'Капан' }), 'АБ'); assert.equal(await seek({ city: 'Капан', sex: 'Мужской' }), 'А'); assert.equal(await seek({ ageFrom: 50 }), 'Б'); assert.equal(await seek({ ageTo: 50 }), 'А');
+  assert.equal(await seek({ visit: 'never', booked: 'no', account: 'no' }), 'АБВ'); assert.equal(await seek({ visit: 'month' }), ''); assert.equal(await seek({ doctor: d1 }), '');
+  assert.ok(good(await O.post(A + '/patients/search', { booked: 'yes', doctor: d2 })).every((p) => p.next || p.last));
+  bad(await O.post(A + '/patients/search', { ageFrom: 40, ageTo: 20 }), 400, 'bad_age');
+  assert.deepEqual(good(await O.get(A + '/patients/cities')).filter((x) => x.name.toLowerCase() === 'капан').map((x) => x.count), [2]);
+  bad(await R.post(A + '/patients/search', { sex: 'Женский' }), 403); bad(await R.get(A + '/patients/cities'), 403);
+});
+
+test('день рождения 29 февраля в обычный год приходится на 28 февраля', () => {
+  const on = (day, birth) => matcher({ birthday: 'today' }, day)({ birth });
+  assert.ok(on('2027-02-28', '2000-02-29') && !on('2028-02-28', '2000-02-29') && on('2028-02-29', '2000-02-29') && !on('2027-03-01', '2000-02-29'));
 });

@@ -1,13 +1,14 @@
 // Пациенты медцентра: дата рождения, пол и город и отбор по ним.
-// Сначала берём то, что внёс медцентр. Если он не заполнил, а пациент сам записался сюда из приложения, берём из его аккаунта.
-// Пациента, которого сотрудник привязал по нику, это не касается: иначе по чужому нику можно было бы узнать возраст и пол.
+// Сначала берём то, что внёс медцентр. Если он не заполнил, а пациент при записи разрешил, берём из его аккаунта (clinic-consent.js).
+// Привязка по нику, которую сделал сотрудник, ничего не открывает: иначе по чужому нику можно было бы узнать возраст и пол.
 // В базе медцентра эти поля зашифрованы, поэтому отбор идёт здесь, а не в SQL.
+import { SHARED } from './clinic-consent.js';
 import { HttpError } from './lib.js';
 import { addDays } from './zone.js';
 
 export const SEX = ['Женский', 'Мужской'];
-/** Данные аккаунта u для пациента p, если он сам записывался в этот медцентр. */
-export const ACCOUNT = `CASE WHEN u.id IS NOT NULL AND EXISTS (SELECT 1 FROM appointments x WHERE x.clinic_patient_id = p.id AND x.patient_id = u.id AND x.source = 'app' AND x.member_id IS NULL)
+/** Данные аккаунта u для пациента p, если он разрешил это медцентру. */
+export const ACCOUNT = `CASE WHEN ${SHARED('p.clinic_id')}
   THEN json_build_object('birth', to_char(u.birth, 'YYYY-MM-DD'), 'sex', u.sex, 'city', nullif(u.city, '')) END AS account_data`;
 const FIELDS = ['birth', 'sex', 'city'];
 /** own: расшифрованные поля медцентра. fromAccount: что взято из аккаунта пациента. */
