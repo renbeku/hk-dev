@@ -7,6 +7,7 @@ import { ACTIVE, ACTIVE_SQL, AWAY_SQL, apptLog, blocked, doctorHeld, lockAppts, 
 import { onConfirmed } from '../booking.js';
 import { branchHours, branchOf, heldBy, needRoom, refuse, within } from '../clinic-hours.js';
 import { notify } from '../notify.js';
+import { ACCOUNT, FILTERS, SEX, filtering, matcher, personOf } from '../patient-filter.js';
 import { closeWaits } from './clinic-waits.js';
 import { AVATAR_URL } from './app-avatar.js';
 import { TZ, addDays, localDay, localTime, momentOf, toMin, validDay } from '../zone.js';
@@ -18,6 +19,7 @@ const byId = { params: obj({ id: uuid }) };
 const DAY = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' };
 // Именно список типов: с anyOf пустое значение превратилось бы в 0 или пустую строку.
 const orNull = (s) => ({ ...s, type: [s.type, 'null'] });
+const sex = { enum: [...SEX, ''] };
 const phone = { anyOf: [{ type: 'string', pattern: PHONE_PATTERN }, { type: 'string', maxLength: 0 }] };
 const money = { type: 'integer', minimum: 0, maximum: 100000000000 };
 const len = { type: 'integer', minimum: 5, maximum: 240 };   // длительность записи, минут
@@ -39,6 +41,7 @@ export default async function (app) {
   const lock = (q, id, doctors = []) => lockAppts(q, [id], doctors);
   const phoneHash = (clinic, p) => (p ? hmac(cfg.hmacKey, `clinic_patient|${clinic}|${p}`) : null);
   const fieldOf = (p, f) => box.open(p[f + '_enc'], `clinic_patient|${p.id}|${f}`);
+  const person = (p) => personOf({ birth: fieldOf(p, 'birth'), sex: fieldOf(p, 'sex'), city: fieldOf(p, 'city') }, p.account_data);
 
   // ---- Место приёма ----
   async function place(q, req, { doctorId, branchId, roomId, at }) {
@@ -72,7 +75,7 @@ export default async function (app) {
 
   // ---- Пациенты ----
   async function savePatient(q, req, id, b) {
-    for (const [f, v] of [['phone', b.phone], ['birth', b.birth], ['note', b.note]]) if (v !== undefined) await q.query(`UPDATE clinic_patients SET ${f}_enc = $2, updated_at = now() WHERE id = $1`, [id, box.seal(v, `clinic_patient|${id}|${f}`)]);
+    for (const [f, v] of [['phone', b.phone], ['birth', b.birth], ['sex', b.sex], ['city', b.city?.trim()], ['note', b.note]]) if (v !== undefined) await q.query(`UPDATE clinic_patients SET ${f}_enc = $2, updated_at = now() WHERE id = $1`, [id, box.seal(v, `clinic_patient|${id}|${f}`)]);
     if (b.phone !== undefined) await q.query('UPDATE clinic_patients SET phone_hash = $2 WHERE id = $1', [id, phoneHash(cid(req), b.phone)]);
   }
   /** Аккаунт по точному имени в HealKap. Тех, кто закрыл аккаунт от сообщений или заблокировал медцентр, не находим. */
@@ -84,45 +87,67 @@ export default async function (app) {
     if (known) throw new HttpError(409, known.mine ? 'patient_exists' : booksAny(req) ? 'patient_in_clinic' : 'patient_elsewhere');
     return u.id;
   }
-  const newPatient = obj({ name: line(120, 2), phone, birth: DAY, nick: line(40) }, ['name']);
+  const newPatient = obj({ name: line(120, 2), phone, birth: DAY, sex, city: line(80), nick: line(40) }, ['name']);
   const checkBirth = (d) => { if (d && (!validDay(d) || d > localDay() || d < '1900-01-01')) throw new HttpError(400, 'bad_birth'); };
-  async function addPatient(q, req, b) {
+  /** Филиал новой карточки: выбранный, а если не выбран, первый из доступных: основной стоит в начале. */
+  async function homeOf(q, req, id) {
+    const open = (await q.query('SELECT id FROM clinic_branches WHERE clinic_id = $1 AND archived_at IS NULL AND ($2::uuid[] IS NULL OR id = ANY($2)) ORDER BY main DESC, number', [cid(req), scope(req)])).rows.map((r) => r.id);
+    if (id && !open.includes(id)) throw new HttpError(404, 'branch_not_found');
+    return id || open[0] || null;
+  }
+  async function addPatient(q, req, b, branch) {
     checkBirth(b.birth);
     const user = b.nick ? await account(q, req, b.nick) : null;
-    const id = (await q.query('INSERT INTO clinic_patients(clinic_id, user_id, name, member_id) VALUES($1,$2,$3,$4) RETURNING id', [cid(req), user, b.name.trim(), req.auth.member.id])).rows[0].id;
-    await savePatient(q, req, id, { phone: b.phone || undefined, birth: b.birth });
+    const id = (await q.query('INSERT INTO clinic_patients(clinic_id, user_id, name, member_id, branch_id) VALUES($1,$2,$3,$4,$5) RETURNING id', [cid(req), user, b.name.trim(), req.auth.member.id, await homeOf(q, req, branch)])).rows[0].id;
+    await savePatient(q, req, id, { phone: b.phone || undefined, birth: b.birth, sex: b.sex || undefined, city: b.city?.trim() || undefined });
     await clinicAudit(q, { req, action: 'patient.create', target: id });
     return id;
   }
   const patientOf = async (q, req, id, booking = false) => {
-    const s = patientScope(req, 3), p = (await q.query(`SELECT p.*, p.number::int AS number, u.login, u.id AS account FROM clinic_patients p LEFT JOIN users u ON u.id = p.user_id AND u.status = 'active' WHERE p.id = $1 AND p.clinic_id = $2 AND ($6 OR ${s.sql})`, [id, cid(req), ...s.args, booking && booksAny(req)])).rows[0];
+    const s = patientScope(req, 3), p = (await q.query(`SELECT p.*, p.number::int AS number, u.login, u.id AS account, ${ACCOUNT}, ${homes(7)} FROM clinic_patients p LEFT JOIN users u ON u.id = p.user_id AND u.status = 'active' WHERE p.id = $1 AND p.clinic_id = $2 AND ($6 OR ${s.sql})`, [id, cid(req), ...s.args, booking && booksAny(req), scope(req)])).rows[0];
     if (!p) throw new HttpError(404, 'patient_not_found');
     return p;
   };
+  /** Филиалы пациента: где завели карточку и куда записывался. Сотрудник видит из них только свои. n: номер значения с границей по филиалам. */
+  const homes = (n) => `ARRAY(SELECT b.name FROM clinic_branches b WHERE b.clinic_id = p.clinic_id AND ($${n}::uuid[] IS NULL OR b.id = ANY($${n})) AND (b.id = p.branch_id OR EXISTS (SELECT 1 FROM appointments a WHERE a.clinic_patient_id = p.id AND a.branch_id = b.id)) ORDER BY b.main DESC, b.number) AS branches`;
   const like = (s) => '%' + s.toLowerCase().replace(/[\\%_]/g, '\\$&') + '%';
   // С правом «База пациентов» видно всех и телефон. Без него доступен только подбор пациента для записи: имя и скрытый номер.
-  app.get('/patients', staff({ schema: { querystring: obj({ q: { type: 'string', maxLength: 80 }, before: { type: 'integer', minimum: 1 }, book: { type: 'boolean' }, branch: uuid }) } }), async (req) => {
+  const LIST = { q: { type: 'string', maxLength: 80 }, before: { type: 'integer', minimum: 1 } };
+  async function patients(req, f) {
     // book: поиск из окна записи, находит и пациента другого филиала, но только по целому телефону или нику.
-    const s = (req.query.q || '').trim(), full = may(req, 'patients');
+    const s = (f.q || '').trim(), full = may(req, 'patients'), strict = filtering(f);
     if (!full && s.length < 2) return [];
     const mine = patientScope(req, 9, viewScope(req)), own = '($9::uuid[] IS NULL OR a.doctor_id = ANY($9)) AND ($10::uuid[] IS NULL OR a.branch_id = ANY($10))';
-    const tel = s.replace(/[^\d+]/g, ''), rows = (await db.query(`SELECT p.*, p.number::int AS number, u.login, ${mine.sql} AS mine,
+    const tel = s.replace(/[^\d+]/g, ''), rows = (await db.query(`SELECT p.*, p.number::int AS number, u.login, ${ACCOUNT}, ${homes(14)}, ${mine.sql} AS mine,
         (SELECT max(a.starts_at) FROM appointments a WHERE a.clinic_patient_id = p.id AND a.status = 'done' AND ${own}) AS last,
         (SELECT min(a.starts_at) FROM appointments a WHERE a.clinic_patient_id = p.id AND a.status IN ${ACTIVE_SQL} AND a.starts_at > now() AND ${own}) AS next,
         (SELECT count(*)::int FROM appointments a WHERE a.clinic_patient_id = p.id AND a.status = 'done' AND ${own}) AS visits
       FROM clinic_patients p LEFT JOIN users u ON u.id = p.user_id AND u.status = 'active'
       WHERE p.clinic_id = $1 AND ($2 = '' OR lower(p.name) LIKE $3 OR p.phone_hash = $4 OR u.login = $5 OR p.number::text = $6) AND ($7::bigint IS NULL OR p.number < $7) AND (${mine.sql} OR ($12 AND (p.phone_hash = $4 OR u.login = $5)))
-      ORDER BY p.number DESC LIMIT $8`, [cid(req), s, like(s), tel.length > 6 ? phoneHash(cid(req), tel.startsWith('+') ? tel : '+' + tel) : null, s.replace(/^@/, '').toLowerCase(), s.replace(/^№?\s*/, ''), req.query.before ?? null, full ? 50 : 10, ...mine.args, !!req.query.book && booksAny(req)])).rows;
-    return rows.map((p) => { const t = fieldOf(p, 'phone'); return { id: p.id, number: p.number, name: p.name, nick: p.login || null, phone: full && p.mine ? t : maskPhone(t) || '', ...(full ? { last: p.last, next: p.next, visits: p.visits } : {}) }; });
+        AND ($13::uuid IS NULL OR EXISTS (SELECT 1 FROM appointments a WHERE a.clinic_patient_id = p.id AND a.doctor_id = $13 AND (a.status = 'done' OR a.status IN ${ACTIVE_SQL}) AND ${own}))
+      ORDER BY p.number DESC LIMIT $8`, [cid(req), s, like(s), tel.length > 6 ? phoneHash(cid(req), tel.startsWith('+') ? tel : '+' + tel) : null, s.replace(/^@/, '').toLowerCase(), s.replace(/^№?\s*/, ''), f.before ?? null, strict ? null : full ? 50 : 10, ...mine.args, !!f.book && booksAny(req), f.doctor || null, scope(req)])).rows;
+    const out = rows.map((p) => { const t = fieldOf(p, 'phone'); return { id: p.id, number: p.number, name: p.name, nick: p.login || null, phone: full && p.mine ? t : maskPhone(t) || '', ...(full ? { last: p.last, next: p.next, visits: p.visits, ...(p.mine ? { ...person(p), branches: p.branches } : {}) } : {}) }; });
+    return strict ? out.filter(matcher(f, await today(req))).slice(0, 50) : out;
+  }
+  app.get('/patients', staff({ schema: { querystring: obj({ ...LIST, book: { type: 'boolean' }, branch: uuid }) } }), (req) => patients(req, req.query));
+  // Список с фильтрами. Условия приходят в теле, а не в адресе: адреса запросов попадают в журнал сервера.
+  app.post('/patients/search', staff({ schema: { querystring: obj({ branch: uuid }), body: obj({ ...LIST, ...FILTERS }) } }), (req) => patients(req, req.body));
+  /** Сегодня в медцентре: от него считаются возраст и дни рождения. */
+  const today = async (req) => localDay(new Date(), (await db.query('SELECT timezone FROM clinics WHERE user_id = $1', [cid(req)])).rows[0].timezone);
+  // Города пациентов, которых видит сотрудник: для выбора в фильтре.
+  app.get('/patients/cities', staff({ schema: { querystring: obj({ branch: uuid }) } }), async (req) => {
+    const s = patientScope(req, 2, viewScope(req)), rows = (await db.query(`SELECT p.id, p.city_enc, ${ACCOUNT} FROM clinic_patients p LEFT JOIN users u ON u.id = p.user_id AND u.status = 'active' WHERE p.clinic_id = $1 AND ${s.sql}`, [cid(req), ...s.args])).rows, seen = new Map();
+    for (const p of rows) { const c = (fieldOf(p, 'city') || p.account_data?.city || '').trim(), k = c.toLowerCase(); if (c) seen.set(k, { name: seen.get(k)?.name || c, count: (seen.get(k)?.count || 0) + 1 }); }
+    return [...seen.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'ru'));
   });
-  app.post('/patients', staff({ schema: { body: newPatient } }), (req) => tx(db, async (q) => { await lock(q, cid(req)); return { id: await addPatient(q, req, req.body) }; }));
+  app.post('/patients', staff({ schema: { body: { ...newPatient, properties: { ...newPatient.properties, branchId: uuid } } } }), (req) => tx(db, async (q) => { await lock(q, cid(req)); return { id: await addPatient(q, req, req.body, req.body.branchId) }; }));
   app.get('/patients/:id', staff({ schema: byId }), async (req) => {
     const p = await patientOf(db, req, req.params.id), allowed = scope(req);
     const list = (await db.query(`${APPT} WHERE a.clinic_patient_id = $1 AND a.clinic_id = $2 AND ($3::uuid[] IS NULL OR a.branch_id = ANY($3)) AND ($4::uuid[] IS NULL OR a.doctor_id = ANY($4)) ORDER BY a.starts_at DESC LIMIT 200`, [p.id, cid(req), allowed, doctorScope(req)])).rows;
-    return { id: p.id, number: p.number, name: p.name, nick: p.login || null, phone: fieldOf(p, 'phone'), birth: fieldOf(p, 'birth'), note: fieldOf(p, 'note'), createdAt: p.created_at,
+    return { id: p.id, number: p.number, name: p.name, nick: p.login || null, phone: fieldOf(p, 'phone'), ...person(p), branches: p.branches, note: fieldOf(p, 'note'), createdAt: p.created_at,
       appts: list.map((a) => ({ id: a.id, at: a.starts_at, day: localDay(a.starts_at, a.tz), tz: a.tz, status: a.status, doctor: a.doctor_name, service: a.service })) };
   });
-  app.patch('/patients/:id', staff({ schema: { ...byId, body: { ...obj({ name: line(120, 2), phone, birth: { anyOf: [DAY, { type: 'string', maxLength: 0 }] }, note: { type: 'string', maxLength: 2000 }, nick: line(40, 1) }), minProperties: 1 } } }), (req) => tx(db, async (q) => {
+  app.patch('/patients/:id', staff({ schema: { ...byId, body: { ...obj({ name: line(120, 2), phone, birth: { anyOf: [DAY, { type: 'string', maxLength: 0 }] }, sex, city: line(80), note: { type: 'string', maxLength: 2000 }, nick: line(40, 1) }), minProperties: 1 } } }), (req) => tx(db, async (q) => {
     const b = req.body, p = await patientOf(q, req, req.params.id);
     checkBirth(b.birth);
     if (b.nick) {
@@ -134,7 +159,9 @@ export default async function (app) {
       await q.query(`UPDATE appointments SET patient_id = $2 WHERE clinic_patient_id = $1 AND status IN ${ACTIVE_SQL} AND starts_at > now()`, [p.id, u]);
     }
     if (b.name) await q.query('UPDATE clinic_patients SET name = $2, updated_at = now() WHERE id = $1', [p.id, b.name.trim()]);
-    await savePatient(q, req, p.id, b);
+    // Форма присылает и то, что взято из аккаунта: эти поля себе не переписываем, пусть обновляются вместе с аккаунтом.
+    const seen = { ...b }; for (const k of ['birth', 'sex', 'city']) if (p.account_data?.[k] && b[k] === p.account_data[k] && !fieldOf(p, k)) delete seen[k];
+    await savePatient(q, req, p.id, seen);
     await clinicAudit(q, { req, action: 'patient.edit', target: p.id });   // какие именно данные, в журнал не попадает
     return { ok: true };
   }));
@@ -248,7 +275,7 @@ export default async function (app) {
     const p = await place(q, req, { ...b, at: new Date(b.at) });
     if (p.day < localDay(new Date(), p.tz)) throw new HttpError(400, 'bad_day');
     await free(q, req, p, b.minutes); await inHours(q, p, b.minutes);
-    const patient = await patientOf(q, req, b.patientId || (await addPatient(q, req, b.patient)), true);
+    const patient = await patientOf(q, req, b.patientId || (await addPatient(q, req, b.patient, b.branchId)), true);
     const id = (await q.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, minutes, kind, status, service, clinic_id, clinic_patient_id, branch_id, room_id, source, clinic_price, clinic_discount, member_id, service_id)
       VALUES($1,$2,$3,$4,'offline',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`, [b.doctorId, patient.account, p.at, b.minutes, b.status || 'new', (b.service || '').trim(), cid(req), patient.id, p.branch, p.room, b.source || 'other', price, discount, req.auth.member.id, await serviceOf(q, req, b.serviceId)])).rows[0].id;
     if (b.comment?.trim()) await q.query('UPDATE appointments SET comment_enc = $2 WHERE id = $1', [id, box.seal(b.comment.trim(), `appt_comment|${id}`)]);

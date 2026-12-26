@@ -35,12 +35,13 @@ export const viewScope = (req) => {
 };
 export const doctorScope = (req) => req.auth.member.doctors;
 export const seesDoctor = (req, id) => { const d = doctorScope(req); return !d || d.includes(id); };
-/** Сотрудник с границей видит пациентов своих врачей и филиалов: тех, кто к ним записан или ждёт времени, и тех, кого только что добавил сам.
+/** Сотрудник с границей видит пациентов своих врачей и филиалов: тех, кто к ним записан или ждёт времени, чью карточку завели в его филиале, и тех, кого только что добавил сам.
  * sql: условие для clinic_patients p, его значения args занимают номера с n. */
 export const patientScope = (req, n, branches = branchScope(req)) => ({ args: [doctorScope(req), branches, req.auth.member.id], sql: `(($${n}::uuid[] IS NULL AND $${n + 1}::uuid[] IS NULL)
     OR EXISTS (SELECT 1 FROM appointments x WHERE x.clinic_patient_id = p.id AND x.clinic_id = p.clinic_id AND ($${n}::uuid[] IS NULL OR x.doctor_id = ANY($${n})) AND ($${n + 1}::uuid[] IS NULL OR x.branch_id = ANY($${n + 1})))
     OR EXISTS (SELECT 1 FROM clinic_waits x WHERE x.clinic_patient_id = p.id AND x.status = 'waiting' AND ($${n}::uuid[] IS NULL OR x.doctor_id = ANY($${n})) AND ($${n + 1}::uuid[] IS NULL OR x.branch_id IS NULL OR x.branch_id = ANY($${n + 1})))
-    OR (p.member_id = $${n + 2} AND NOT EXISTS (SELECT 1 FROM appointments x WHERE x.clinic_patient_id = p.id)))` });
+    OR ($${n}::uuid[] IS NULL AND p.branch_id = ANY($${n + 1}))
+    OR (p.member_id = $${n + 2} AND ($${n + 1}::uuid[] IS NULL OR p.branch_id = ANY($${n + 1})) AND NOT EXISTS (SELECT 1 FROM appointments x WHERE x.clinic_patient_id = p.id)))` });
 /** Карточка пациента одна на все филиалы: сотрудник филиала записывает и того, кто раньше был в другом, если назвал его телефон или ник целиком. Заведующему чужие закрыты. */
 export const booksAny = (req) => !doctorScope(req);
 /** Врачи сотрудника m. Считается при каждом запросе: перевели врача в другое отделение, и доступ сменился сразу. */
@@ -107,7 +108,7 @@ const ROUTES = new Map(Object.entries({
   'POST /app/clinic/absences': ['schedule.edit'], 'DELETE /app/clinic/absences/:id': ['schedule.edit'],
   'GET /app/clinic/rooms': ['appts.view'], 'POST /app/clinic/rooms/:id/blocks': ['appts.manage'], 'POST /app/clinic/rooms/blocks/:id/remove': ['appts.manage'],
   'GET /app/clinic/rev': [null], 'GET /app/clinic/appts': ['appts.view'], 'GET /app/clinic/appts/lost': ['appts.view'], 'GET /app/clinic/appts/waiting': ['appts.view'], 'GET /app/clinic/appts/:id': ['appts.view'], 'GET /app/clinic/appts/:id/rooms': ['appts.manage'], 'GET /app/clinic/appts/peer/:id': ['appts.view'], 'POST /app/clinic/appts': ['appts.manage'], 'PATCH /app/clinic/appts/:id': ['appts.manage'], 'POST /app/clinic/appts/:id/status': ['appts.manage'],
-  'GET /app/clinic/patients': ['appts.view'], 'POST /app/clinic/patients': ['patients'], 'GET /app/clinic/patients/:id': ['patients'], 'PATCH /app/clinic/patients/:id': ['patients'],
+  'GET /app/clinic/patients': ['appts.view'], 'GET /app/clinic/patients/cities': ['patients'], 'POST /app/clinic/patients/search': ['patients'], 'POST /app/clinic/patients': ['patients'], 'GET /app/clinic/patients/:id': ['patients'], 'PATCH /app/clinic/patients/:id': ['patients'],
   'GET /app/clinic/asks': ['appts.view'], 'POST /app/clinic/asks/:id/close': ['appts.manage'],
   'GET /app/clinic/waits': ['appts.view'], 'POST /app/clinic/waits': ['appts.manage'], 'POST /app/clinic/waits/:id/remove': ['appts.manage'],
   'GET /app/clinic/services': [null], 'POST /app/clinic/services': ['profile.edit'], 'PUT /app/clinic/services/:id': ['profile.edit'], 'POST /app/clinic/services/:id/archive': ['profile.edit'], 'GET /app/clinic/services/:id/history': ['profile.edit'],

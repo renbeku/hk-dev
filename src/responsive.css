@@ -2687,3 +2687,11 @@ html:not(#_x1) .cn-n.up{color:var(--hk-green)}
 /* «Мой график»: время, которое задаёт медцентр, врач только смотрит. Кнопка выключена, но текст читается. */
 html:not(#_x1) .sch-slot.ro:disabled{opacity:1}
 html:not(#_x1) .sch-slot.ro:is(.s-busy,.s-later,.s-full):disabled{opacity:.6}
+
+/* Запись на приём: разрешение медцентру видеть данные из аккаунта */
+html:not(#_x1) #bkShare .au-agree{margin:20PX 2PX 0;overflow-wrap:anywhere}
+html:not(#_x1) .bk-note{margin:8PX 2PX 0 34PX;font-size:13PX;line-height:18PX;color:var(--sub)}
+html:not(#_x1) .bk-pol{display:block;margin:0 0 0 26PX;min-height:36PX;padding:0 8PX;border:0;background:none;font:inherit;font-size:13PX;font-weight:500;color:var(--hk-accent)}
+/* Окно записи: с галочкой для медцентра на маленьком экране остаются видны хотя бы два ряда времени, не поместившееся листается вместе с окном. */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #bkSheet>.bk-times{min-height:96PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #bkSheet{overflow-y:auto;scrollbar-width:none}

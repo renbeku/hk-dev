@@ -298,7 +298,7 @@ export default async function (app) {
 
   // ---- Сотрудники. Кто кем управляет, решает src/clinic-posts.js. Ключ и сброс входа выдаёт владелец, самому владельцу HealKap (панель, раздел «Медцентры»). ----
   const mid = (req) => req.auth.member.clinic_id, lock = (q, req) => q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['clinic:' + mid(req)]);   // тот же замок, что при закрытии филиала и отделения
-  const memberBody = { name: line(120, 2), position: line(80), post: { enum: POSTS }, role: { enum: ['admin', 'custom'] }, roleId: { anyOf: [uuid, { type: 'null' }] }, permissions: perms, branchIds: { type: 'array', maxItems: 50, uniqueItems: true, items: uuid }, reach: { enum: ['clinic', 'departments'] }, departmentIds: { type: 'array', maxItems: 50, uniqueItems: true, items: uuid }, doctorId: { anyOf: [uuid, { type: 'null' }] }, startedOn: date, accessUntil: date, ...contactFields };
+  const memberBody = { name: line(120, 2), position: line(80), post: { enum: POSTS }, role: { enum: ['admin', 'custom'] }, roleId: { anyOf: [uuid, { type: 'null' }] }, permissions: perms, branchIds: { type: 'array', maxItems: 50, uniqueItems: true, items: uuid }, everyBranch: { type: 'boolean' }, reach: { enum: ['clinic', 'departments'] }, departmentIds: { type: 'array', maxItems: 50, uniqueItems: true, items: uuid }, doctorId: { anyOf: [uuid, { type: 'null' }] }, startedOn: date, accessUntil: date, ...contactFields };
   /** Каждый видит только своих подчинённых, владелец видит всех и себя. can: что с человеком можно сделать. */
   app.get('/members', staff(), async (req) => {
     const me = req.auth.member, all = (await db.query(`${MEMBERS} WHERE m.clinic_id = $1 ORDER BY m.status = 'dismissed', m.role = 'owner' DESC, m.full_name`, [mid(req)])).rows;
@@ -325,7 +325,8 @@ export default async function (app) {
     return { role: post === 'admin' ? 'admin' : 'custom', roleId, post, reach, ...place, permissions: fitPost(b.permissions ?? (changed ? base.filter(may) : had), post, reach) };
   }
   /** Филиалы и отделения сотрудника. Пустой список филиалов означает все, такое бывает у «другой должности» и у прежних сотрудников:
-   * остальным филиал назначают всегда, чтобы новый филиал не открылся им сам. У заведующего филиалы те, где его отделения. */
+   * остальным филиал назначают всегда, чтобы новый филиал не открылся им сам. Администратору владелец может открыть все филиалы вместе с будущими,
+   * но только явно (everyBranch): пустой список без этого выбора отклоняется. У заведующего филиалы те, где его отделения. */
   async function placeOf(q, req, b, cur, post, reach) {
     const active = (await q.query('SELECT id FROM clinic_branches WHERE clinic_id = $1 AND archived_at IS NULL', [mid(req)])).rows.map((r) => r.id), me = req.auth.member;
     const departmentIds = reach === 'departments' ? b.departmentIds ?? cur.dept_ids ?? [] : [];
@@ -335,7 +336,10 @@ export default async function (app) {
     if (post === 'head' && depts.some((d) => d.head_id && d.head_id !== cur.id)) throw new HttpError(409, 'department_has_head');
     let branchIds = post === 'head' ? [...new Set(depts.map((d) => d.branch_id))] : b.branchIds ?? cur.branch_ids ?? (me.wide ? [] : me.branch_ids);
     if (b.branchIds && post !== 'head' && !branchIds.every((x) => active.includes(x))) throw new HttpError(404, 'branch_not_found');
-    if (!branchIds.length && post !== 'other' && !(post === cur.post && !cur.branch_ids.length)) {
+    if (b.everyBranch) {
+      if (post !== 'admin' || me.role !== 'owner') throw new HttpError(403, 'rights_exceed');
+      branchIds = [];
+    } else if (!branchIds.length && post !== 'other' && !(post === cur.post && !cur.branch_ids.length)) {
       if (active.length > 1) throw new HttpError(400, 'branch_required');
       branchIds = active;
     }
@@ -361,7 +365,7 @@ export default async function (app) {
   /** Сотрудник после сохранения обязан остаться подчинённым: нельзя назначить равного, старшего или вывести человека за свою границу. */
   async function still(q, req, id) { const m = await staffOf(q, id); if (!over(req.auth.member, m)) throw new HttpError(403, 'not_subordinate'); await seat(q, m); }
   const save = (fn) => tx(db, fn).catch((e) => { throw e.code === '23505' && e.constraint === 'clinic_members_doctor' ? new HttpError(409, 'doctor_taken') : e; });
-  const trace = (m) => ({ post: m.post, permissions: m.permissions, position: m.position, reach: m.reach });
+  const trace = (m) => ({ post: m.post, permissions: m.permissions, position: m.position, reach: m.reach, ...(m.post === 'admin' ? { everyBranch: !(m.branch_ids ?? m.branchIds).length } : {}) });
   app.post('/members', critical({ schema: { body: obj(memberBody, ['name']) } }), (req) => save(async (q) => {
     await lock(q, req);
     const b = req.body, me = req.auth.member;
@@ -371,7 +375,7 @@ export default async function (app) {
       [mid(req), r.role, r.roleId, r.permissions, b.name.trim(), (b.position || '').trim(), b.startedOn || null, b.accessUntil || null, r.post])).rows[0].id;
     await saveContacts(q, cfg, id, b); await setPlace(q, id, r); await setDoctor(q, req, id, r);
     await still(q, req, id);
-    await clinicAudit(q, { req, action: 'member.create', target: b.name.trim(), after: { post: r.post, permissions: r.permissions, reach: r.reach } });
+    await clinicAudit(q, { req, action: 'member.create', target: b.name.trim(), after: { post: r.post, permissions: r.permissions, reach: r.reach, ...(r.post === 'admin' && !r.branchIds.length ? { everyBranch: true } : {}) } });
     // Ключ выдаёт только владелец, поэтому о новом человеке он должен узнать.
     if (me.role !== 'owner') await notify(q, app, mid(req), { kind: 'account_clinic_device', title: 'Сотрудник ждёт ключ', body: b.name.trim(), open: 'staff' });
     return { id };
