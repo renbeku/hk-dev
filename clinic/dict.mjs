@@ -1614,4 +1614,5 @@ export default [
   ["Печать списка", "Print the list", "Տպել ցանկը"],
   ["Записи в медцентр, не к врачу", "Bookings with the center, not with a doctor", "Գրանցումներ կենտրոնում, ոչ բժշկի մոտ"],
   ["Часы и выходной действуют во всех филиалах", "The hours and the day off apply to all branches", "Ժամերն ու հանգստյան օրը գործում են բոլոր մասնաճյուղերում"],
+  ["Новых записей на этот день не будет.", "There will be no new appointments on this day.", "Այս օրվա համար նոր գրանցումներ չեն լինի։"],
 ];

@@ -1,6 +1,6 @@
 // «Запись»: записи пациентов по врачам. День со шкалой времени и переносом мышью или неделя. Отсюда же выходной и часы медцентра в отдельный день и печать.
 // Время показано в поясе выбранного филиала. Пересечения и смены проверяет сервер.
-import { $, addDays, avatar, dayLong, dayShort, draw, empty, get, getBranches, html, icon, loading, monday, place as here, plural, run, weekday, tzText } from '../core.mjs';
+import { $, $$, addDays, avatar, dayLong, dayShort, draw, empty, get, getBranches, html, icon, loading, monday, place as here, plural, run, weekday, tzText } from '../core.mjs';
 import { OPEN, ST, moveAppt, newAppt, openAppt, watch } from '../appts.mjs';
 import { asksCard, confirmWait, loadAsks, loadWaiting, onAsk, waitingCard } from '../asks.mjs';
 import { hm, local, min, place } from '../day.mjs';
@@ -16,7 +16,7 @@ export default async function (el, { me, can, go, arg, alive, refreshCounts }) {
   const edit = can('appts.manage'), keep = memo();
   const [branches, cat] = await Promise.all([getBranches(), edit ? get('/app/clinic/services') : null]);
   if (!alive()) return;
-  let view = keep.view === 'week' ? 'week' : 'day', br = branches.find((b) => b.id === (arg?.branch || here() || keep.branch)) || branches[0], off = false, data = null, turn = 0, drag = null, skip = false;
+  let view = keep.view === 'week' ? 'week' : 'day', br = branches.find((b) => b.id === (arg?.branch || here() || keep.branch)) || branches[0], off = false, data = null, turn = 0, shown = '', drag = null, skip = false;
   // Сверху «Все филиалы»: показываем их вместе. Если пояса у филиалов разные, общей шкалы времени нет, и филиал выбирают здесь.
   const all = branches.length > 1 && !here() && branches.every((b) => b.tz === br.tz), pick = branches.length > 1 && !here() && !all;
   const nameOf = (id) => (all && branches.find((b) => b.id === id)?.name) || '';
@@ -36,7 +36,7 @@ export default async function (el, { me, can, go, arg, alive, refreshCounts }) {
     const appts = a.appts.map(spot);
     const days = cal?.days || [];
     // own: записи в сам медцентр, без врача; hours: выходные и особые часы.
-    data = { shut: cal?.booking === false, hours: new Map(days.map((d) => [d.day, d])), own: days.flatMap((d) => d.slots.filter((x) => x.status === 'booked').map((x) => ({ ...x, day: d.day }))), asks, waiting, lost: here() ? lost.filter((x) => x.branchId === here()) : lost, doctors: s.doctors, absences: s.absences, shifts: s.shifts.filter((x) => all || x.branchId === br.id).map((x) => ({ ...x, a: min(x.from), b: min(x.to) })),
+    data = { total: appts, shut: cal?.booking === false, hours: new Map(days.map((d) => [d.day, d])), own: days.flatMap((d) => d.slots.filter((x) => x.status === 'booked').map((x) => ({ ...x, day: d.day }))), asks, waiting, lost: here() ? lost.filter((x) => x.branchId === here()) : lost, doctors: s.doctors, absences: s.absences, shifts: s.shifts.filter((x) => all || x.branchId === br.id).map((x) => ({ ...x, a: min(x.from), b: min(x.to) })),
       appts: appts.filter((x) => (all || x.branchId === br.id) && (off || OPEN.includes(x.status) || x.status === 'done')),
       busy: [...a.busy.map(spot), ...appts.filter((x) => !all && x.branchId !== br.id && OPEN.includes(x.status))] };
     render();
@@ -71,7 +71,7 @@ export default async function (el, { me, can, go, arg, alive, refreshCounts }) {
   function dayList() {
     const list = [...data.appts.filter((a) => a.day === day && (OPEN.includes(a.status) || a.status === 'done')).map((a) => ({ m: a.a, t: hm(a.a), patient: a.patient, service: a.service, doctor: data.doctors.find((d) => d.id === a.doctorId)?.name || a.doctor || '', place: nameOf(a.branchId) })),
       ...data.own.filter((x) => x.day === day).map((x) => ({ m: min(x.t), t: x.t, patient: x.appt.patient, service: x.appt.service, doctor: tr('Медцентр') }))].sort((x, y) => x.m - y.m);
-    openDay(data.hours.get(day) || { day }, list, { edit: dayEdit(), go, load, note: branches.length > 1 ? tr('Часы и выходной действуют во всех филиалах') : '' });
+    openDay(data.hours.get(day) || { day }, list, { edit: dayEdit(), go, load, count: data.own.filter((x) => x.day === day).length + data.total.filter((a) => a.day === day && (OPEN.includes(a.status) || a.status === 'done')).length, note: branches.length > 1 ? tr('Часы и выходной действуют во всех филиалах') : '' });
   }
   function render() {
     const w = $('.grid-wrap,.day-wrap', el), pos = w && [w.scrollTop, w.scrollLeft], n = data.appts.filter((a) => a.day >= first() && a.day < addDays(first(), span()) && (OPEN.includes(a.status) || a.status === 'done')).length + data.own.length, mark = view === 'day' && dayTag(day);
@@ -87,8 +87,15 @@ export default async function (el, { me, can, go, arg, alive, refreshCounts }) {
       ${data.doctors.length ? (view === 'day' ? dayView() : weekView()) : html`<section class="card">${empty(me.member?.reach === 'clinic' ? tr('В медцентре пока нет врачей. Сначала пригласите их') : tr('Здесь пока нет ваших врачей. Врачей принимает главврач или владелец медцентра'))}</section>`}
       ${view === 'day' && data.doctors.length > 0 && html`<p class="muted small">${data.shifts.some((s) => s.day === day) ? edit && tr('Нажмите на свободное время, чтобы записать пациента. Запись можно перетащить мышью на другое время или к другому врачу.') : html`${tr('На этот день смен нет, поэтому записать никого нельзя.')} ${can('schedule.edit') && html`<button class="link" data-shifts>Задать часы врачей</button>`}`}</p>`}`);
     place(el);
-    const x = $('.grid-wrap,.day-wrap', el); if (x && pos) [x.scrollTop, x.scrollLeft] = pos;
-    else { const line = x && $('.now-line', x); if (line) x.scrollTop = Math.max(0, line.offsetTop - x.clientHeight / 3); }
+    // Обновление того же дня место не меняет. Сегодня открываем у текущего времени, другой день с первой записи или начала работы.
+    const x = $('.grid-wrap,.day-wrap', el), now = [view, day, br.id].join(), same = now === shown;
+    if (x) shown = now;
+    if (x && pos && same) [x.scrollTop, x.scrollLeft] = pos;
+    else if (x && view === 'day') {
+      const line = $('.now-line', x), appts = $$('.board .appt[data-id]', x), from = appts.length ? appts : $$('.board .open', x);
+      if (line) x.scrollTop = Math.max(0, line.offsetTop - x.clientHeight / 3);
+      else x.scrollTop = from.length ? Math.max(0, Math.min(...from.map((n) => n.offsetTop)) - 24) : 0;
+    }
   }
 
   // ---- Перенос мышью. На телефоне запись переносят в карточке: пальцем здесь листают расписание. ----
