@@ -244,7 +244,8 @@ test('данные аккаунта: только с разрешения пац
 
   // Карточку закрыли по просьбе пациента: новая запись из приложения открывает её снова.
   await db.query('UPDATE clinic_patients SET closed_at = now() WHERE id = $1', [n.id]); assert.equal(await row('nare'), undefined);
-  await db.query("UPDATE appointments SET status = 'cancelled' WHERE patient_id = $1", [N.id]); good(await reserve(N.c, '12:00')); assert.equal((await row('nare')).id, n.id);
+  await db.query("UPDATE appointments SET status = 'cancelled' WHERE patient_id = $1", [N.id]); bad(await hk.post('/api/panel/records', { doctorId: d2, patientId: N.id, startsAt: at('12:00', day), kind: 'offline', reason: 'Просьба пациента' }), 409, 'patient_closed');
+  good(await reserve(N.c, '12:00')); assert.equal((await row('nare')).id, n.id);
 });
 
 test('фильтры пациентов: строгие, все сразу, только с правом «Пациенты»', async () => {
