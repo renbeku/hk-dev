@@ -628,7 +628,7 @@
       </form>
       <div class="dipl-btns"><button class="pill glass" type="button" id="diplCancel">Отмена</button><button class="pill glass primary" type="submit" form="diplForm">Отправить</button></div>
       <p class="sh-note">Диплом проверит HealKap. После одобрения он появится на вашей странице вместе с фото.</p>`;
-    box.scrollIntoView({ block: 'start' });
+    const list = box.closest('.scroll'); list.scrollTop += box.getBoundingClientRect().top - list.getBoundingClientRect().top;   // не scrollIntoView: он сдвигает и сам экран
   }
   const diplClose = () => { const b = $('diplNew'); b.hidden = true; b.innerHTML = ''; diplPick = null; };
   $('diplAdd')?.addEventListener('click', () => $('diplFile').click());

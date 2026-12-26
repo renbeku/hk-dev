@@ -2,7 +2,7 @@
 // Записи лежат в общей таблице appointments, поэтому врач, пациент с аккаунтом и панель видят их сразу.
 import { tx, HttpError, PHONE_PATTERN, maskPhone } from '../lib.js';
 import { hmac } from '../crypto.js';
-import { booksAny, branchScope as scope, clinicAudit, doctorScope, patientScope, seesDoctor } from '../clinic.js';
+import { booksAny, branchScope as scope, clinicAudit, doctorScope, patientScope, seesDoctor, viewScope } from '../clinic.js';
 import { ACTIVE, ACTIVE_SQL, AWAY_SQL, apptLog, blocked, lockAppts, secret } from '../clinic-book.js';
 import { notify } from '../notify.js';
 import { closeWaits } from './clinic-waits.js';
@@ -87,11 +87,11 @@ export default async function (app) {
   };
   const like = (s) => '%' + s.toLowerCase().replace(/[\\%_]/g, '\\$&') + '%';
   // С правом «База пациентов» видно всех и телефон. Без него доступен только подбор пациента для записи: имя и скрытый номер.
-  app.get('/patients', staff({ schema: { querystring: obj({ q: { type: 'string', maxLength: 80 }, before: { type: 'integer', minimum: 1 }, book: { type: 'boolean' } }) } }), async (req) => {
+  app.get('/patients', staff({ schema: { querystring: obj({ q: { type: 'string', maxLength: 80 }, before: { type: 'integer', minimum: 1 }, book: { type: 'boolean' }, branch: uuid }) } }), async (req) => {
     // book: поиск из окна записи, находит и пациента другого филиала, но только по целому телефону или нику.
     const s = (req.query.q || '').trim(), full = may(req, 'patients');
     if (!full && s.length < 2) return [];
-    const mine = patientScope(req, 9), own = '($9::uuid[] IS NULL OR a.doctor_id = ANY($9)) AND ($10::uuid[] IS NULL OR a.branch_id = ANY($10))';
+    const mine = patientScope(req, 9, viewScope(req)), own = '($9::uuid[] IS NULL OR a.doctor_id = ANY($9)) AND ($10::uuid[] IS NULL OR a.branch_id = ANY($10))';
     const tel = s.replace(/[^\d+]/g, ''), rows = (await db.query(`SELECT p.*, p.number::int AS number, u.login, ${mine.sql} AS mine,
         (SELECT max(a.starts_at) FROM appointments a WHERE a.clinic_patient_id = p.id AND a.status = 'done' AND ${own}) AS last,
         (SELECT min(a.starts_at) FROM appointments a WHERE a.clinic_patient_id = p.id AND a.status IN ${ACTIVE_SQL} AND a.starts_at > now() AND ${own}) AS next,
@@ -151,6 +151,36 @@ export default async function (app) {
       .filter((x) => seesDoctor(req, x.doctor_id) && (!allowed || allowed.includes(x.branch_id)))
       .map((x) => ({ id: x.id, at: x.starts_at, tz: x.tz, branchId: x.branch_id, doctor: x.doctor_name, patient: x.patient_name, off: x.gone ? 'left' : 'away' }));
   });
+  // ---- Просьбы врачей: перенести запись; врач закрыл окно или день ----
+  const ASK = `SELECT k.*, to_char(k.day, 'YYYY-MM-DD') AS d, coalesce(b.timezone, c.timezone) AS tz, hk_pub_name(u.display_name, u.role) AS doctor, a.number, a.ver, a.starts_at, a.minutes, cp.name AS patient, a.branch_id AS appt_branch
+    FROM clinic_asks k JOIN clinics c ON c.user_id = k.clinic_id JOIN clinic_branches b ON b.id = k.branch_id JOIN users u ON u.id = k.doctor_id JOIN clinic_staff s ON s.clinic_id = k.clinic_id AND s.doctor_id = k.doctor_id
+    LEFT JOIN appointments a ON a.id = k.appt_id LEFT JOIN clinic_patients cp ON cp.id = a.clinic_patient_id
+    WHERE k.clinic_id = $1 AND k.done_at IS NULL AND (k.kind = 'day' OR k.at > now()) AND k.day >= (now() AT TIME ZONE coalesce(b.timezone, c.timezone))::date`;
+  // Просьбу видит тот, кому открыты врач и филиал. При переносе в другой филиал нужны оба: иначе перенести он не сможет.
+  const seesAsk = (req, k, allowed) => seesDoctor(req, k.doctor_id) && (!allowed || (allowed.includes(k.branch_id) && (!k.appt_branch || allowed.includes(k.appt_branch))));
+  app.get('/asks', staff({ schema: { querystring: obj({ branch: uuid }) } }), async (req) => {
+    const all = scope(req), one = viewScope(req), list = (await db.query(`${ASK} ORDER BY k.day, k.at NULLS FIRST LIMIT 200`, [cid(req)])).rows
+      .filter((k) => seesAsk(req, k, all) && (!one || one.includes(k.branch_id) || one.includes(k.appt_branch)));
+    const out = [];
+    for (const k of list) {
+      const from = k.at || momentOf(k.d, 0, k.tz), to = k.kind === 'day' ? momentOf(k.d, 1440, k.tz) : new Date(+from + 60000);
+      // Записи на закрытое время не отменяются сами: администратор должен о них знать.
+      const left = k.kind === 'move' ? 0 : (await db.query(`SELECT count(*)::int AS n FROM appointments WHERE clinic_id = $1 AND doctor_id = $2 AND branch_id = $3 AND status IN ${ACTIVE_SQL} AND starts_at >= now() AND starts_at < $5 AND starts_at + make_interval(mins => minutes) > $4`, [cid(req), k.doctor_id, k.branch_id, from, to])).rows[0].n;
+      out.push({ id: k.id, kind: k.kind, branchId: k.branch_id, doctorId: k.doctor_id, doctor: k.doctor, day: k.d, at: k.at, tz: k.tz, left, ...(k.kind === 'move' ? { appt: { id: k.appt_id, v: k.ver, number: Number(k.number), at: k.starts_at, minutes: k.minutes, patient: k.patient, branchId: k.appt_branch } } : {}) });
+    }
+    return out;
+  });
+  // Прочитано или не переносим. Сам перенос идёт обычной правкой записи, просьба после него закрывается сама.
+  app.post('/asks/:id/close', staff({ schema: byId }), (req) => tx(db, async (q) => {
+    const k = (await q.query(`${ASK} AND k.id = $2 FOR UPDATE OF k`, [cid(req), req.params.id])).rows[0];
+    if (!k || !seesAsk(req, k, scope(req))) throw new HttpError(404, 'ask_not_found');
+    await q.query('UPDATE clinic_asks SET done_at = now() WHERE id = $1', [k.id]);
+    if (k.kind === 'move') {
+      await apptLog(q, cfg, k.appt_id, { who: req.auth.member.full_name, action: 'ask_no', after: { at: k.at } });
+      await notify(q, app, k.doctor_id, { kind: 'appt_ask', title: 'Медцентр оставил прежнее время записи', body: `${k.patient} · ${when(k.starts_at, k.tz)}`, open: 'schedule' });
+    }
+    return { ok: true };
+  }));
   const apptOf = async (q, req, id, forUpdate = true) => {
     const a = (await q.query(`${APPT} WHERE a.id = $1 AND a.clinic_id = $2 ${forUpdate ? 'FOR UPDATE OF a' : ''}`, [id, cid(req)])).rows[0], allowed = scope(req);
     if (!a || !seesDoctor(req, a.doctor_id) || (allowed && !allowed.includes(a.branch_id))) throw new HttpError(404, 'appt_not_found');

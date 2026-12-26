@@ -1,5 +1,5 @@
 // Обновление на настоящей Windows: node test-update.mjs <папка с новой версией> <установленный HealKap.exe> <новая версия>
-// Прежняя версия собрана с адресом http://localhost:8099/, а ставит она тот самый установщик и latest.yml, которые уйдут в Releases.
+// Прежняя версия настоящая, из Releases, в её app-update.yml вписан адрес http://localhost:8099/. Ставит она тот самый установщик и latest.yml, которые уйдут в Releases.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createReadStream, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';

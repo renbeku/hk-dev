@@ -13,15 +13,19 @@ export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
 // ---- Сервер ----
-const hooks = { logout() {}, lock() {}, net() {}, confirm: null };
-/** logout: сеанс закончился; lock: экран закрыт; confirm: подтвердить личность перед важным действием; net: есть ли связь с сервером. */
+const hooks = { logout() {}, lock() {}, net() {}, confirm: null, idle: () => false };
+/** logout: сеанс закончился; lock: экран закрыт; confirm: подтвердить личность перед важным действием; idle: за компьютером никого; net: есть ли связь с сервером. */
 export const setHooks = (h) => Object.assign(hooks, h);
 // Сотрудник ходит через /clinic/api/: там действует его сеанс. Общий e2ee.js об этом не знает, поэтому адрес меняем здесь.
 let staff = false;
 export const setStaff = (on) => { staff = on; };
 export const fileUrl = (u) => (staff && String(u).startsWith('/api/') ? '/clinic' + u : u);
 const send = window.fetch.bind(window);
-window.fetch = (u, o) => send(typeof u === 'string' ? fileUrl(u) : u, o);
+// Фоновые запросы (новые события, часы) работой не считаются: с этой пометкой сервер не продлевает время до блокировки.
+window.fetch = (u, o) => {
+  if (staff && hooks.idle()) { const headers = new Headers(o?.headers); headers.set('x-hk-idle', '1'); o = { ...o, headers }; }
+  return send(typeof u === 'string' ? fileUrl(u) : u, o);
+};
 export const fail = (code, status = 0, data = {}) => Object.assign(new Error(code), { code, status, data });
 export async function api(method, url, body) {
   const bin = body instanceof Blob;
@@ -41,6 +45,13 @@ export async function api(method, url, body) {
 export const get = (u) => api('GET', u);
 /** Филиалы для списков и подписей. Для правки названия берите исходные через get. */
 export const getBranches = async () => (await get('/app/clinic/branches')).map((b) => ({ ...b, name: word(b.name) }));
+// Филиал, выбранный сверху. Пусто: все филиалы. Выбор помнит этот компьютер, у каждого сотрудника свой.
+let here = '', hereKey = '';
+export const place = () => here;
+export const setPlace = (id) => { here = id; localStorage.setItem(hereKey, id); };
+export const loadPlace = (member, branches) => { hereKey = 'hk_clinic_place_' + member; const id = localStorage.getItem(hereKey); here = branches.length > 1 && branches.some((b) => b.id === id) ? id : ''; };
+/** Адрес списка с выбранным филиалом. */
+export const inPlace = (u) => (here ? u + (u.includes('?') ? '&' : '?') + 'branch=' + here : u);
 export const post = (u, b = {}) => api('POST', u, b);
 export const putJson = (u, b) => api('PUT', u, b);
 
@@ -51,12 +62,12 @@ const ERR = {
   owner_by_healkap: tr('Данные владельца меняет HealKap'), role_in_use: tr('Набор назначен сотрудникам. Сначала смените им роль'), conflict: tr('Такое название уже есть'), terms_required: tr('Подтвердите согласие с правилами'),
   offline: tr('Нет связи с сервером. Проверьте интернет'), unauthorized: tr('Войдите снова'), maintenance: tr('Идут технические работы. Попробуйте позже'), platform_disabled: tr('HealKap временно недоступен'),
   bad_credentials: tr('Неверный логин или пароль'), captcha_required: tr('Введите код с картинки'), captcha_failed: tr('Код с картинки введён неверно'), login_locked: tr('Слишком много попыток. Подождите 15 минут'),
-  bad_code: tr('Неверный код'), bad_pin: tr('Неверный код экрана'), pin_blocked: tr('Код экрана введён неверно 5 раз. Подтвердите личность другим способом'), code_used: tr('Этот код уже использован. Дождитесь следующего'), code_locked: tr('Слишком много неверных кодов. Попробуйте позже или попросите новый ключ подключения'), code_no_device: tr('На этом компьютере вход по коду не подключён. Нажмите «Подключить по ключу»'), passkey_first: tr('Сначала добавьте Passkey'), easy_pin: tr('Слишком простой код. Придумайте другой'), ticket_expired: tr('Время вышло. Войдите ещё раз'), pending_review: tr('Заявка ещё на проверке у HealKap. Войти можно будет после одобрения'), registration_rejected: tr('Заявка на регистрацию отклонена'), account_blocked: tr('Аккаунт заблокирован'),
+  bad_code: tr('Неверный код'), bad_pin: tr('Неверный код пароль'), pin_blocked: tr('Код пароль введён неверно 5 раз. Подтвердите личность другим способом'), code_used: tr('Этот код уже использован. Дождитесь следующего'), code_locked: tr('Слишком много неверных кодов. Попробуйте позже или попросите новый ключ подключения'), code_no_device: tr('На этом компьютере вход по коду не подключён. Нажмите «Подключить по ключу»'), passkey_first: tr('Сначала добавьте Passkey'), easy_pin: tr('Слишком простой код. Придумайте другой'), ticket_expired: tr('Время вышло. Войдите ещё раз'), pending_review: tr('Заявка ещё на проверке у HealKap. Войти можно будет после одобрения'), registration_rejected: tr('Заявка на регистрацию отклонена'), account_blocked: tr('Аккаунт заблокирован'),
   out_of_shift: tr('Врач в это время не работает в этом филиале. Проверьте смены'), shift_has_appts: tr('В этой смене есть записи пациентов. Сначала перенесите или отмените их'), changed: tr('Запись только что изменили на другом рабочем месте. Откройте её ещё раз'), appt_closed: tr('Запись уже закрыта, изменить её нельзя'), doctor_away: tr('Врач временно недоступен. Выберите другого врача'), appts_other_scope: tr('У врача есть записи, к которым у вас нет доступа. Попросите владельца.'), no_appts_right: tr('У вас нет права менять записи. Попросите владельца или администратора.'), appt_not_found: tr('Запись не найдена. Обновите раздел'), too_early: tr('Отметить это можно только в день приёма'),
   bad_discount: tr('Скидка больше стоимости'), bad_birth: tr('Проверьте дату рождения'), patient_exists: tr('Пациент с этим аккаунтом уже есть в базе. Найдите его поиском'), patient_linked: tr('К этому пациенту уже подключён аккаунт'), patient_not_found: tr('Пациент не найден'), user_not_found: tr('Пациент с таким именем не найден в HealKap или закрыл свой аккаунт от сообщений'),
   already_started: tr('Приём уже начался, отменить его нельзя'), bad_schedule: tr('Проверьте время: начало раньше конца, промежутки не пересекаются'), bad_day: tr('Этот день уже прошёл'),
   branch_not_found: tr('Филиал не найден. Обновите раздел'), room_not_found: tr('Кабинет не найден. Обновите раздел'), doctor_not_found: tr('Врача уже нет в медцентре. Обновите раздел'), main_branch: tr('Основной филиал закрыть нельзя, его адрес и телефон меняются в разделе «Страница»'),
-  not_subordinate: tr('Этот сотрудник или такая должность вам не подчиняются'), rights_exceed: tr('Нельзя дать право, которого нет у вас'), manager_exists: tr('В этом филиале управляющий уже есть. Сначала смените ему должность или приостановите доступ'), chief_exists: tr('В этом филиале главврач уже есть. Сначала смените ему должность или приостановите доступ'), branch_required: tr('Выберите хотя бы один филиал'), department_has_head: tr('У отделения уже есть заведующий. Сначала смените ему отделение'), doctor_taken: tr('У этого врача уже есть вход в кабинет'), dismiss_by_chief: tr('Уволить может главврач, управляющий или владелец. Вы можете приостановить доступ'), suspended_above: tr('Доступ приостановил руководитель выше, вернуть его может только он'),
+  not_subordinate: tr('Этот сотрудник или такая должность вам не подчиняются'), rights_exceed: tr('Нельзя дать право, которого нет у вас'), manager_exists: tr('В этом филиале управляющий уже есть. Сначала смените ему должность или приостановите доступ'), chief_exists: tr('В этом филиале главврач уже есть. Сначала смените ему должность или приостановите доступ'), acting_who: tr('Выберите, кто будет замещать'), acting_exists: tr('Замещение уже назначено. Сначала закончите прежнее'), acting_place: tr('Этот сотрудник видит другой филиал или больше отделений, поэтому заменить не может. Выберите другого'), branch_required: tr('Выберите хотя бы один филиал'), department_has_head: tr('У отделения уже есть заведующий. Сначала смените ему отделение'), doctor_taken: tr('У этого врача уже есть вход в кабинет'), dismiss_by_chief: tr('Уволить может главврач, управляющий или владелец. Вы можете приостановить доступ'), suspended_above: tr('Доступ приостановил руководитель выше, вернуть его может только он'),
   department_not_found: tr('Отделение не найдено. Обновите раздел'), department_required: tr('Выберите хотя бы одно отделение'), department_in_use: tr('В отделении есть врачи или сотрудники. Сначала переведите их'), doctor_required: tr('Выберите врача'), patient_elsewhere: tr('Этот пациент уже есть в базе медцентра, но не записан к вашим врачам. Попросите администратора записать его'), patient_in_clinic: tr('Этот пациент уже был в другом филиале. Выберите его из базы: введите его телефон или имя в HealKap целиком'),
   branch_in_use: tr('В этом филиале есть будущие смены. Сначала уберите их'), branch_has_departments: tr('В этом филиале есть отделения. Сначала перенесите их в другой филиал или уберите в архив'), branch_has_staff: tr('Есть сотрудники с доступом к этому филиалу. Сначала измените им доступ'), room_in_use: tr('В этом кабинете есть будущие смены. Сначала уберите их'), too_many: tr('Слишком много за один раз. Уменьшите срок'), no_days: tr('В этот срок не попал ни один выбранный день'),
   doctor_other_branch: tr('Этот врач не работает в вашем филиале'), nothing_to_copy: tr('На этой неделе нет смен, повторять нечего'), absence_exists: tr('На эти дни отсутствие уже отмечено'), bad_timezone: tr('Часовой пояс не найден'),

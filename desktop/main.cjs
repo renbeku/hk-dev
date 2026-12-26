@@ -37,8 +37,25 @@ function setLook(v, dim) {
   fs.writeFile(lookFile(), v).catch(() => {});
 }
 
+// Окно только что открыли: пока сервер не закрыл прежние сеансы, страница не получит от него ничего. Поэтому данные не мелькнут ни после сбоя, ни без связи.
+// Сеанс сотрудника закрывается до кода пароля, общий вход медцентра заканчивается. 401: закрывать нечего.
+let cold = true, closing = null;
+const CLOSE = ['/clinic/api/app/clinic/lock', '/api/app/auth/logout'];
+async function closeSessions(ses) {
+  for (const p of CLOSE) {
+    const r = await ses.fetch(SERVER + p, { method: 'POST', headers: { 'x-hk-csrf': '1', 'content-type': 'application/json' }, body: '{}', credentials: 'include', redirect: 'error', cache: 'no-store', bypassCustomProtocolHandlers: true });
+    if (r.status !== 200 && r.status !== 401) return Response.json(await r.json().catch(() => ({})), { status: r.status });
+  }
+  cold = false; return null;
+}
+
 async function proxyApi(ses, req, url) {
   if (!apiAllowed(url.pathname)) return Response.json({ error: 'not_found' }, { status: 404 });
+  if (cold) {
+    closing ||= closeSessions(ses).catch(() => Response.json({ error: 'offline' }, { status: 502 })).finally(() => { closing = null; });
+    const no = await closing;
+    if (no) return no.clone();
+  }
   const init = { method: req.method, headers: pickHeaders(req.headers), credentials: 'include', redirect: 'error', cache: 'no-store', bypassCustomProtocolHandlers: true };
   if (!['GET', 'HEAD'].includes(req.method)) init.body = Buffer.from(await req.arrayBuffer());
   try {
@@ -67,6 +84,7 @@ function showWindow() {
 }
 
 function createWindow() {
+  cold = true;
   try { const v = readFileSync(lookFile(), 'utf8'); if (isLook(v)) look = v; } catch { /* первый запуск */ }
   win = new BrowserWindow({
     width: 1360, height: 860, minWidth: 980, minHeight: 640, backgroundColor: LOOK[look].color, title: 'HealKap Медцентр', autoHideMenuBar: true, show: false,

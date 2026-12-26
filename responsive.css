@@ -2658,6 +2658,24 @@ html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#
 html.hk-boot:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(.au,.au-step){transition:none}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #feedEmpty [data-feed-again]{margin-top:0.875rem}
 
+/* График врача: место приёма, статус записи, просьба перенести, прошедшие приёмы */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(.sch-places,.sch-ask-days){display:flex;gap:0.5rem;overflow-x:auto;scrollbar-width:none}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(.sch-places,.sch-ask-days)::-webkit-scrollbar{display:none}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sch-places{margin:1rem -1.25rem 0;padding:0 1.25rem 0.125rem}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(.sch-places,.sch-ask-days) .chip{flex:none;max-width:15rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sch-where{margin-top:0.75rem}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sch-where p{display:flex;gap:0.625rem;margin:0.25rem 0 0;font-size:0.8125rem;line-height:1.125rem;font-weight:510;color:var(--sub)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sch-where b{flex:none;color:#fff;font-weight:600;font-variant-numeric:tabular-nums}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sch-where span{min-width:0;overflow-wrap:anywhere}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sch-appt-main span small{overflow-wrap:anywhere}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sch-appt-main .sch-ok{color:var(--hk-green)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sch-appt-main .sch-wait{color:var(--hk-accent)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sch-appt-main .sch-miss{color:var(--hk-danger)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sch-appt-main:not(button)>b{flex:none}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sch-appt-acts{display:flex;flex-wrap:wrap;gap:0.5rem}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sch-appt-acts>:not(.sch-btn){flex:1 1 100%;min-width:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sch-appt-acts .sch-hint{margin:0.25rem 0.125rem 0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .sch-more{display:block;width:100%;margin-top:0.875rem}
 /* HealKoin: баланс, приглашение, история */
 html:not(#_x1) .cn-sum{font-size:32PX;line-height:38PX;font-weight:700;font-variant-numeric:tabular-nums}
 html:not(#_x1) .cn-text{margin:8PX 0 0;font-size:15PX;line-height:20PX}

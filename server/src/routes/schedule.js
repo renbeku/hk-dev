@@ -8,13 +8,14 @@ import { tx, HttpError } from '../lib.js';
 import { onlineServices, priceFor } from './clinic-services.js';
 import { notify } from '../notify.js';
 import { DEFAULT_RULES, bookingOn, calendar, createAppt, moveTime, near, offer, openFor, pickService, rulesOf, target, when } from '../booking.js';
-import { ACTIVE, apptLog, lockAppt, placesOf, shiftsOf } from '../clinic-book.js';
+import { ACTIVE, PLACE, apptLog, blocked, lockAppt, placesOf, shiftsOf } from '../clinic-book.js';
 import { careName } from '../names.js';
 import { addDays, localDay, localTime, toMin, TZ, validDay, zoneOf } from '../zone.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const DAY = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' };
 const HM = /^(([01]\d|2[0-3]):[0-5]\d|24:00)$/;
+const dayText = (d) => new Date(d + 'T12:00:00Z').toLocaleString('ru-RU', { timeZone: 'UTC', day: 'numeric', month: 'short' });
 const SLOTS = [5, 10, 15, 20, 30, 40, 45, 60, 90, 120];
 
 // ---- Проверка правил ----
@@ -61,19 +62,29 @@ export default async function (app) {
     const { day } = req.params; if (!validDay(day) || day < localDay(new Date(), await zoneOf(db, req.auth.user.id))) throw new HttpError(400, 'bad_day');
     const rs = req.body.off ? null : ranges(req.body.ranges || []);
     if (!req.body.off && !rs.length) throw bad();
-    await db.query(`INSERT INTO doctor_schedule_days(user_id, day, off, ranges) VALUES($1,$2,$3,$4) ON CONFLICT (user_id, day) DO UPDATE SET off = EXCLUDED.off, ranges = EXCLUDED.ranges`,
-      [req.auth.user.id, day, req.body.off, rs ? JSON.stringify(rs) : null]);
+    await tx(db, async (q) => {
+      await q.query(`INSERT INTO doctor_schedule_days(user_id, day, off, ranges) VALUES($1,$2,$3,$4) ON CONFLICT (user_id, day) DO UPDATE SET off = EXCLUDED.off, ranges = EXCLUDED.ranges`,
+        [req.auth.user.id, day, req.body.off, rs ? JSON.stringify(rs) : null]);
+      await closure(q, req.auth.user, req.body.off, { day });
+    });
     return { day, off: req.body.off, ranges: rs || [] };
   });
   app.post('/app/schedule/days/:day/reset', { preHandler: [auth(), pro()], schema: { params: { type: 'object', properties: { day: DAY } } } }, async (req) => {
-    await db.query('DELETE FROM doctor_schedule_days WHERE user_id = $1 AND day = $2::date', [req.auth.user.id, req.params.day]);
+    if (!validDay(req.params.day)) throw new HttpError(400, 'bad_day');
+    await tx(db, async (q) => {
+      await q.query('DELETE FROM doctor_schedule_days WHERE user_id = $1 AND day = $2::date', [req.auth.user.id, req.params.day]);
+      await closure(q, req.auth.user, false, { day: req.params.day });
+    });
     return { ok: true };
   });
   // Закрыть или открыть отдельное окно приёма.
   app.post('/app/schedule/blocks', { preHandler: [auth(), pro()], schema: { body: { type: 'object', required: ['at', 'on'], properties: { at: { type: 'string', format: 'date-time' }, on: { type: 'boolean' } } } } }, async (req) => {
     const at = new Date(req.body.at);
-    if (req.body.on) await db.query('INSERT INTO doctor_slot_blocks(user_id, starts_at) VALUES($1,$2) ON CONFLICT DO NOTHING', [req.auth.user.id, at]);
-    else await db.query('DELETE FROM doctor_slot_blocks WHERE user_id = $1 AND starts_at = $2', [req.auth.user.id, at]);
+    await tx(db, async (q) => {
+      if (req.body.on) await q.query('INSERT INTO doctor_slot_blocks(user_id, starts_at) VALUES($1,$2) ON CONFLICT DO NOTHING', [req.auth.user.id, at]);
+      else await q.query('DELETE FROM doctor_slot_blocks WHERE user_id = $1 AND starts_at = $2', [req.auth.user.id, at]);
+      await closure(q, req.auth.user, req.body.on, { at });
+    });
     return { at: at.toISOString(), closed: req.body.on };
   });
   app.get('/app/schedule/calendar', { preHandler: [auth(), pro()], schema: { querystring: rangeQ } }, async (req) => {
@@ -84,7 +95,33 @@ export default async function (app) {
     const cal = await calendar(db, uid, from, days, { own: true, base: !managed, shifts, away: shifts });
     for (const d of cal.days) for (const s of d.slots) delete s.sh;
     // managed: часы приёма задают смены в медцентрах, личные часы врача не действуют.
-    return { ...cal, booking: await bookingOn(db, uid), connected: !doctor || places.length > 0, managed, clinics: cabinets.map((x) => x.name) };
+    return { ...cal, booking: await bookingOn(db, uid), connected: !doctor || places.length > 0, managed, clinics: cabinets.map((x) => ({ id: x.id, name: x.name })) };
+  });
+  /** Врач закрыл окно (at) или день (day), где у него смена в медцентре: администратор филиала узнаёт об этом. Открыл снова: сообщение снимается. */
+  async function closure(q, u, on, { at = null, day = null }) {
+    if (u.role !== 'doctor') return;
+    const kind = at ? 'window' : 'day', tz = await zoneOf(q, u.id), around = day || localDay(at, tz);
+    if (!on) return q.query('UPDATE clinic_asks SET done_at = now() WHERE doctor_id = $1 AND kind = $2 AND done_at IS NULL AND (at = $3 OR ($3::timestamptz IS NULL AND day = $4))', [u.id, kind, at, around]);
+    if (at && +at <= Date.now()) return;
+    const seen = new Set(), list = await shiftsOf(q, u.id, (await placesOf(q, u.id)).filter((x) => x.cabinet).map((x) => x.id), ...near(around, 1));
+    for (const s of list.filter((x) => (at ? x.a <= +at && +at < x.b : localDay(new Date(x.a), tz) === day))) {
+      if (seen.has(s.branch_id)) continue; seen.add(s.branch_id);
+      // О первом закрытом окне дня медцентр получает уведомление, остальные видны в списке: иначе их пришло бы десять подряд.
+      const told = (await q.query('SELECT 1 FROM clinic_asks WHERE doctor_id = $1 AND branch_id = $2 AND day = $3 AND kind = $4 AND done_at IS NULL LIMIT 1', [u.id, s.branch_id, s.day, kind])).rowCount;
+      const n = await q.query('INSERT INTO clinic_asks(clinic_id, branch_id, doctor_id, kind, at, day) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING', [s.clinic_id, s.branch_id, u.id, kind, at, s.day]);
+      if (n.rowCount && !told) await notify(q, app, s.clinic_id, { kind: 'appt_ask', title: at ? 'Врач закрыл время для записи' : 'Врач закрыл день для записи', body: `${careName(u.display_name, u.role) || 'Врач'} · ${at ? when(at, s.tz) : dayText(day)}`, open: 'board', actor: u.id, who: careName(u.display_name, u.role) });
+    }
+  }
+  // ---- Прошедшие приёмы врача. После ухода из медцентра его прошлые записи врачу не видны. Телефона пациента здесь нет. ----
+  app.get('/app/schedule/past', { preHandler: [auth(), pro()], schema: { querystring: { type: 'object', additionalProperties: false, properties: { before: { type: 'string', format: 'date-time' }, clinic: uuid } } } }, async (req) => {
+    const rows = (await db.query(`SELECT a.id, a.starts_at, a.minutes, a.service, a.status, a.clinic_id, coalesce(cp.name, p.display_name) AS patient, ${PLACE} AS place, (SELECT name FROM clinic_rooms WHERE id = a.room_id) AS room, cl.display_name AS clinic,
+        coalesce(b.timezone, (SELECT timezone FROM clinics WHERE user_id = coalesce(a.clinic_id, a.doctor_id))) AS tz
+      FROM appointments a LEFT JOIN clinic_branches b ON b.id = a.branch_id LEFT JOIN clinic_patients cp ON cp.id = a.clinic_patient_id LEFT JOIN users p ON p.id = a.patient_id LEFT JOIN users cl ON cl.id = a.clinic_id
+     WHERE a.doctor_id = $1 AND a.status <> 'cancelled' AND a.starts_at < least(now(), $2::timestamptz) AND ($3::uuid IS NULL OR a.clinic_id = $3)
+       AND (a.status IN ('done','no_show') OR a.starts_at + make_interval(mins => a.minutes) <= now())
+       AND (a.clinic_id IS NULL OR EXISTS (SELECT 1 FROM clinic_staff s WHERE s.clinic_id = a.clinic_id AND s.doctor_id = a.doctor_id))
+     ORDER BY a.starts_at DESC LIMIT 31`, [req.auth.user.id, req.query.before || new Date(), req.query.clinic || null])).rows;
+    return { more: rows.length > 30, items: rows.slice(0, 30).map((a) => ({ id: a.id, at: a.starts_at, day: localDay(a.starts_at, a.tz || TZ), t: localTime(a.starts_at, a.tz || TZ), minutes: a.minutes, service: a.service, patient: a.patient || 'Пациент', missed: a.status === 'no_show', clinic: a.clinic || '', place: a.place || '', room: a.room || '' })) };
   });
 
   // ---- Пациент: свободные окна врача и запись ----
@@ -151,6 +188,35 @@ export default async function (app) {
       await apptLog(q, app.cfg, a.id, { who, action: 'status', before: { status: a.status }, after: { status: 'cancelled' } });
       await notify(q, app, a.clinic_id, { kind: 'appt_cancelled', title: byDoc ? 'Врач отменил запись' : 'Пациент отменил запись', body: `№ ${a.number} · ${when(a.starts_at, tz)}`, open: 'board' });
     }
+    return { ok: true };
+  }));
+  // ---- Врач просит перенести запись через медцентр. Время там задают смены, поэтому переносит администратор филиала. ----
+  const one = { params: { type: 'object', properties: { id: uuid } } };
+  const docAppt = async (q, req) => {
+    const a = await mine(q, req.params.id, req.auth.user);
+    if (a.doctor_id !== req.auth.user.id) throw new HttpError(403, 'pro_only');
+    if (!a.clinic_id) throw new HttpError(409, 'not_clinic_booking');
+    return a;
+  };
+  app.post('/app/appointments/:id/ask-move', { preHandler: [auth(), pro()], config: { rateLimit: { max: 20, timeWindow: '1 minute' } }, schema: { ...one, body: { type: 'object', required: ['at'], additionalProperties: false, properties: { at: { type: 'string', format: 'date-time' } } } } }, async (req) => {
+    const at = new Date(req.body.at), u = req.auth.user;
+    return tx(db, async (q) => {
+      const a = await docAppt(q, req);
+      if (!['new', 'pending', 'confirmed'].includes(a.status) || +a.starts_at <= Date.now()) throw new HttpError(409, 'not_booked');
+      if (+at <= Date.now() || +at === +a.starts_at) throw new HttpError(409, 'slot_unavailable');
+      const s = (await shiftsOf(q, u.id, [a.clinic_id], ...near(localDay(at, await zoneOf(q, u.id)), 1))).find((x) => x.a <= +at && +at + a.minutes * 60000 <= x.b);
+      if (!s || (await blocked(q, { clinic: a.clinic_id, doctor: u.id, branch: s.branch_id, tz: s.tz, day: s.day, room: s.room_id, at, minutes: a.minutes, except: a.id }))) throw new HttpError(409, 'slot_unavailable');
+      await q.query('UPDATE clinic_asks SET done_at = now() WHERE appt_id = $1 AND done_at IS NULL', [a.id]);
+      await q.query(`INSERT INTO clinic_asks(clinic_id, branch_id, doctor_id, kind, appt_id, at, day) VALUES($1,$2,$3,'move',$4,$5,$6)`, [a.clinic_id, s.branch_id, u.id, a.id, at, localDay(at, s.tz)]);
+      const who = careName(u.display_name, u.role);
+      await apptLog(q, app.cfg, a.id, { who: `Врач ${u.display_name || ''}`.trim(), action: 'ask', before: { at: a.starts_at }, after: { at } });
+      await notify(q, app, a.clinic_id, { kind: 'appt_ask', title: 'Врач просит перенести запись', body: `${who || 'Врач'} · ${when(a.starts_at, s.tz)} → ${when(at, s.tz)}`, open: 'board', actor: u.id, who });
+      return { id: a.id, ask: at.toISOString() };
+    });
+  });
+  app.post('/app/appointments/:id/ask-move/cancel', { preHandler: [auth(), pro()], schema: one }, (req) => tx(db, async (q) => {
+    const a = await docAppt(q, req);
+    await q.query('UPDATE clinic_asks SET done_at = now() WHERE appt_id = $1 AND done_at IS NULL', [a.id]);
     return { ok: true };
   }));
   // Перенос — только пациентом, на свободное окно того же врача.

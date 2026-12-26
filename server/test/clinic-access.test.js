@@ -202,6 +202,17 @@ test('блокировка экрана: данные закрыты до под
   await confirm(S.admin);
 });
 
+test('фоновые запросы не продлевают время до блокировки', async () => {
+  const c = S.owner.c, back = (min) => db.query(`UPDATE sessions SET last_seen_at = now() - make_interval(mins => $1) WHERE kind = 'clinic' AND revoked_at IS NULL`, [min]);
+  const seen = async () => (await db.query(`SELECT max(last_seen_at) > now() - interval '1 minute' AS ok FROM sessions WHERE kind = 'clinic' AND revoked_at IS NULL`)).rows[0].ok;
+  const open = () => db.query(`UPDATE sessions SET locked_at = NULL, last_seen_at = now() WHERE kind = 'clinic' AND revoked_at IS NULL`);
+  await open();
+  await back(3); assert.equal((await c.req('GET', A + '/me', undefined, undefined, { 'x-hk-idle': '1' })).status, 200); assert.equal(await seen(), false, 'за компьютером никого');
+  assert.equal((await c.get(A + '/me')).status, 200); assert.equal(await seen(), true, 'человек работает');
+  await back(120); assert.equal((await c.req('GET', A + '/me', undefined, undefined, { 'x-hk-idle': '1' })).status, 423);
+  await open();
+});
+
 test('код экрана: 6 цифр открывают экран, важные действия не подтверждают, после пяти ошибок не действует', async () => {
   const a = S.admin.c;
   await db.query('UPDATE sessions SET stepup_until = NULL WHERE member_id = $1', [S.adminId]);
@@ -283,6 +294,7 @@ test('общий вход медцентра выключает владелец
   const c = new Client(app); c.ip = '10.1.0.220';
   assert.equal((await c.post('/api/app/auth/login', { login: 'line_med', password: 'Secret12' })).status, 200);
   assert.equal((await c.get('/api/app/clinic/members')).status, 403);
+  assert.ok((await c.get('/api/app/me')).json.lockMinutes >= 1, 'через сколько минут снова просить пароль');
   await confirm(S.owner);
   assert.equal((await S.owner.c.put(A + '/settings', { lockMinutes: 5, sharedLogin: false })).json.sharedLogin, false);
   assert.equal((await c.get('/api/app/me')).status, 401, 'прежние общие сеансы завершены');

@@ -115,7 +115,7 @@ export const moveAppt = (ctx, br, a, to) => {
 };
 
 const NAMES = { at: tr('Время'), minutes: tr('Длительность'), doctor: tr('Врач'), service: tr('Услуга'), price: tr('Стоимость'), discount: tr('Скидка'), status: tr('Статус') };
-const DID = { create: tr('Запись создана'), edit: tr('Запись изменена'), move: tr('Запись перенесена'), status: tr('Статус изменён') };
+const DID = { create: tr('Запись создана'), edit: tr('Запись изменена'), move: tr('Запись перенесена'), ask: tr('Врач просит перенести'), ask_no: tr('Запись оставлена на прежнее время'), status: tr('Статус изменён') };
 /** Карточка записи. */
 export async function openAppt(ctx, id) {
   const a = await get('/app/clinic/appts/' + id), t = at(a.at, a.tz), end = at(new Date(+new Date(a.at) + a.minutes * 60000), a.tz);
