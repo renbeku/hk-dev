@@ -32,6 +32,7 @@ export async function migrate({ migrateUrl, appRole }) {
       GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ${appRole};
       REVOKE UPDATE, DELETE, TRUNCATE ON audit_log FROM ${appRole};
       REVOKE UPDATE, DELETE, TRUNCATE ON clinic_audit FROM ${appRole};
+      REVOKE UPDATE, DELETE, TRUNCATE ON clinic_rates, clinic_pay FROM ${appRole};
       REVOKE UPDATE, DELETE, TRUNCATE ON settings_history FROM ${appRole};
       REVOKE UPDATE, DELETE, TRUNCATE ON hk_posts FROM ${appRole};
       REVOKE UPDATE, DELETE, TRUNCATE ON hk_post_media FROM ${appRole};

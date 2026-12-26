@@ -2,7 +2,7 @@
 // Данные берутся теми же запросами, что в разделах, поэтому чужого по правам здесь не найти.
 import { $, $$, clock, dayShort, draw, get, html, icon, localDay } from './core.mjs';
 import { serviceText, tr, word } from './i18n.mjs';
-import { jobOf } from './perms.mjs';
+import { jobOf, workOf } from './perms.mjs';
 
 const FRESH = 30000, LIMIT = 6;
 const norm = (s) => String(s || '').toLowerCase().replace(/ё/g, '\u0435');   // ё ищется и как е
@@ -15,13 +15,13 @@ export function search(box, { can, go, nav }) {
 
   async function load() {
     const ask = (ok, url) => (ok ? get(url).catch(() => null) : null);
-    const [cal, chats, work, staff, sales] = await Promise.all([ask(can('general'), `/app/schedule/calendar?from=${localDay()}&days=31`), ask(can('chats'), '/app/chats'), ask(true, '/app/workplaces'), ask(can('staff.view'), '/app/clinic/members'), ask(can('orders'), '/app/sales')]);
+    const [cal, chats, work, staff, sales, crew] = await Promise.all([ask(can('general'), `/app/schedule/calendar?from=${localDay()}&days=31`), ask(can('chats'), '/app/chats'), ask(true, '/app/workplaces'), ask(can('staff.view'), '/app/clinic/members'), ask(can('orders'), '/app/sales'), ask(can('staff.view'), '/app/clinic/people')]);
     const appts = (cal?.days || []).flatMap((d) => d.slots.filter((x) => x.status === 'booked').map((x) => ({ d, x })));
     data = [
       [tr('Записи'), 'cal', appts.map(({ d, x }) => ({ title: x.appt.patient, sub: `${dayShort(d.day)}, ${clock(x.at)}${x.appt.service ? ', ' + serviceText(x.appt.service) : ''}`, to: ['calendar', d.day] }))],
       [tr('Сообщения'), 'chat', (chats || []).map((c) => ({ title: c.peer.name, sub: c.peer.nick ? '@' + c.peer.nick : '', to: ['chats', c.id] }))],
       [tr('Врачи'), 'doc', (work?.current || []).map((p) => ({ title: p.name, sub: word(p.city), to: ['doctors'] }))],
-      [tr('Сотрудники'), 'team', (staff || []).map((m) => ({ title: m.name, sub: jobOf(m), to: ['staff', m.id] }))],
+      [tr('Персонал'), 'team', [...(staff || []).map((m) => ({ title: m.name, sub: jobOf(m), to: ['staff', m.id] })), ...(crew || []).filter((p) => p.kind === 'plain').map((p) => ({ title: p.name, sub: workOf(p), to: ['staff', { person: p.key }] }))]],
       [tr('Заказы'), 'bag', (sales?.orders || []).map((o) => ({ title: 'HK ' + o.no, sub: o.peer?.name || '', to: ['orders'] }))],
     ].filter(([, , items]) => items.length && items.some((i) => nav.some((n) => n[0] === i.to[0])));
     at = Date.now();

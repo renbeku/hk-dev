@@ -112,6 +112,11 @@ function resetEntry(ctx, m) {
     onClick: (b, close, d) => run(b, async () => { if (!$('form', d).reportValidity()) return; await post(`${U}/${m.id}/reset`, { reason: $('[name=reason]', d).value.trim() }); close(); await ctx.done(tr('Вход сброшен. Выдайте новый ключ')); setTimeout(afterCut, 300); }) });
 }
 
+/** Перевести в персонал без входа, например медсестру, которой раньше дали «свои права». Только владелец. */
+export const unlogin = (m, done) => confirmDialog(tr('Оставить без входа?'), tr`${m.name}: вход в кабинет, ключи и устройства отключатся сразу. Человек останется в персонале, его оклад и начисления сохранятся.` + (m.permissions.includes('chats') ? ' ' + tr('Ключ переписки медцентра сменится.') + codeLost() : ''), tr('Оставить без входа'), async () => {
+  await post('/app/clinic/people/from-member', { memberId: m.id }); await done(tr('Переведён в персонал без входа')); setTimeout(() => afterCut({ dismissed: true }), 300);
+});
+
 /** Замещение: на время отпуска должность и её права получает другой сотрудник или врач. Подходящих присылает сервер (m.deputies). */
 function actingForm(ctx, m) {
   const { me, members, doctors, done } = ctx, owner = me.role === 'owner', people = members.filter((x) => m.deputies.includes(x.id)), today = localDay();
@@ -137,9 +142,11 @@ function actingForm(ctx, m) {
 export function memberCard(ctx, m) {
   const { me, branches, done, history } = ctx, owner = me.role === 'owner', can = (a) => m.can.includes(a), act = async (a, text) => { await post(`${U}/${m.id}/${a}`); await done(text); };
   const chats = m.permissions.includes('chats'), seesAll = m.reach === 'clinic', branchNames = !m.branchIds.length ? tr('Все') : branches.filter((b) => m.branchIds.includes(b.id)).map((b) => word(b.name)).join(', ');
+  // Вход нужен не всем: «другую должность» владелец может перевести в персонал без входа, человек и его начисления останутся.
+  const plain = owner && m.post === 'other' && !m.doctorId && m.status !== 'dismissed', erase = owner && m.status === 'dismissed' && (m.phone || m.email), pays = ctx.pay && m.status !== 'dismissed' && (owner || (m.post !== 'manager' && m.id !== me.id));
   const btn = (k, text, kind = '') => html`<button type="button" class="btn ${kind}" data-k="${k}">${text}</button>`;
-  const lines = [[can('key') && btn('key', m.status === 'invited' ? tr('Выдать ключ') : tr('Ключ для нового устройства'), m.status === 'invited' ? 'primary' : ''), can('key') && m.keyUntil && btn('revoke', tr('Отозвать ключ')), can('edit') && btn('edit', tr('Изменить'), m.status === 'invited' && owner ? '' : 'primary'), history && btn('log', tr('История действий')), can('acting') && (m.substitute ? btn('unact', tr('Закончить замещение')) : btn('act', tr('Назначить замещение')))],
-    [can('reset') && btn('reset', tr('Сбросить вход')), can('suspend') && btn('suspend', tr('Приостановить')), can('restore') && btn('restore', tr('Вернуть доступ')), can('dismiss') && btn('dismiss', tr('Уволить'), 'danger')]].map((l) => l.filter(Boolean)).filter((l) => l.length);
+  const lines = [[can('key') && btn('key', m.status === 'invited' ? tr('Выдать ключ') : tr('Ключ для нового устройства'), m.status === 'invited' ? 'primary' : ''), can('key') && m.keyUntil && btn('revoke', tr('Отозвать ключ')), can('edit') && btn('edit', tr('Изменить'), m.status === 'invited' && owner ? '' : 'primary'), pays && btn('pay', tr('Зарплата')), history && btn('log', tr('История действий')), can('acting') && (m.substitute ? btn('unact', tr('Закончить замещение')) : btn('act', tr('Назначить замещение')))],
+    [can('reset') && btn('reset', tr('Сбросить вход')), can('suspend') && btn('suspend', tr('Приостановить')), can('restore') && btn('restore', tr('Вернуть доступ')), plain && btn('plain', tr('Оставить без входа')), erase && btn('erase', tr('Стереть контакты')), can('dismiss') && btn('dismiss', tr('Уволить'), 'danger')]].map((l) => l.filter(Boolean)).filter((l) => l.length);
   const dlg = dialog(m.name, html`<div class="photo own"></div><dl><dt>Должность</dt><dd>${postOf(m)}${positionOf(m) && html`<small>${positionOf(m)}</small>`}</dd>${m.departments.length > 0 && html`<dt>Отделение</dt><dd>${m.departments.join(', ')}</dd>`}${m.boss && html`<dt>Подчиняется</dt><dd>${m.boss}</dd>`}${m.acting && html`<dt>Замещает</dt><dd>${tr`${m.acting.name}, до ${day(m.acting.until)}`}</dd>`}${m.substitute && html`<dt>Замещающий</dt><dd>${tr`${m.substitute.name}, до ${day(m.substitute.until)}`}</dd>`}<dt>Статус</dt><dd>${tag(...status(m))}</dd>
       ${m.phone && html`<dt>Телефон</dt><dd>${m.phone}</dd>`}${m.email && html`<dt>Почта</dt><dd>${m.email}</dd>`}${m.startedOn && html`<dt>Работает с</dt><dd>${day(m.startedOn)}</dd>`}${m.accessUntil && html`<dt>Доступ до</dt><dd>${day(m.accessUntil)}</dd>`}<dt>Был в кабинете</dt><dd>${m.lastSeenAt ? when(m.lastSeenAt) : tr('Ещё не входил')}</dd>${branches.length > 1 && html`<dt>Филиалы</dt><dd>${branchNames}</dd>`}
       ${m.role !== 'owner' && html`<dt>Видит записи</dt><dd>${seesAll ? (m.wide ? tr('Весь медцентр') : tr('Только свои филиалы')) : m.departments.join(', ') || tr('Отделение не назначено')}</dd>`}<dt>Права</dt><dd>${m.rightsChanged && html`<p>${tag(tr('Права изменены'), 'yellow')}</p>`}${m.role === 'owner' ? tr('Все') : m.permissions.map((p) => PERM[p]).join(', ') || tr('Нет')}</dd></dl>
@@ -148,6 +155,8 @@ export function memberCard(ctx, m) {
     onClick: (b, close) => ({
       edit: () => memberForm(ctx, m), act: () => actingForm(ctx, m),
       unact: () => confirmDialog(tr('Закончить замещение?'), tr`${m.substitute.name} сразу потеряет права этой должности.`, tr('Закончить'), async () => { await act('acting/end', tr('Замещение закончено')); }),
+      pay: () => { close(); ctx.pay('m:' + m.id); }, plain: () => unlogin(m, done),
+      erase: () => confirmDialog(tr('Стереть телефон и почту?'), tr`${m.name}: контакты удалятся навсегда. Имя, начисления и история действий останутся для учёта.`, tr('Стереть'), async () => { await post('/app/clinic/people/erase', { key: 'm:' + m.id }); await done(tr('Контакты стёрты')); }),
       log: () => { close(); history(m.id); }, key: () => giveKey(ctx, m), reset: () => resetEntry(ctx, m),
       revoke: () => run(b, async () => { await post(`${U}/${m.id}/key/revoke`); close(); await done(tr('Ключ отозван')); }),
       restore: () => run(b, async () => { await act('restore', tr('Доступ возвращён')); close(); }),

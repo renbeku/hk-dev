@@ -2,12 +2,12 @@
 import { html } from './core.mjs';
 import { tr, word } from './i18n.mjs';
 
-export const PERM = { 'appts.view': tr('Видеть записи пациентов'), 'appts.manage': tr('Записывать, переносить и отменять'), patients: tr('База пациентов и телефоны'), 'schedule.edit': tr('Менять график и окна'), chats: tr('Переписка с пациентами и врачами'), notices: tr('Уведомления медцентра'), 'doctors.manage': tr('Добавлять и исключать врачей'), 'profile.edit': tr('Страница, услуги и цены'), posts: tr('Посты в ленте'), orders: tr('Заказы и товары'), 'audit.view': tr('История действий'), 'staff.view': tr('Видеть своих сотрудников'), 'staff.manage': tr('Добавлять и менять своих сотрудников'), 'departments.manage': tr('Создавать и менять отделения') };
+export const PERM = { 'appts.view': tr('Видеть записи пациентов'), 'appts.manage': tr('Записывать, переносить и отменять'), patients: tr('База пациентов и телефоны'), 'schedule.edit': tr('Менять график и окна'), chats: tr('Переписка с пациентами и врачами'), notices: tr('Уведомления медцентра'), 'doctors.manage': tr('Добавлять и исключать врачей'), 'profile.edit': tr('Страница, услуги и цены'), posts: tr('Посты в ленте'), orders: tr('Заказы и товары'), 'audit.view': tr('История действий'), 'staff.view': tr('Видеть своих сотрудников'), 'staff.manage': tr('Добавлять и менять своих сотрудников'), 'departments.manage': tr('Создавать и менять отделения'), pay: tr('Зарплаты и расходы') };
 export const ROLE = { owner: tr('Владелец'), admin: tr('Администратор'), custom: tr('Свои права'), healkap: 'HealKap' };
 // Должности, их права и подчинение: то же, что в server/src/clinic-posts.js (сверяет desktop/check.mjs).
 export const POST = { manager: tr('Управляющий филиалом'), chief: tr('Главврач'), head: tr('Заведующий отделением'), admin: tr('Администратор'), reception: tr('Регистратор'), other: tr('Другая должность') };
 export const POST_RIGHTS = {
-  manager: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'profile.edit', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage'],
+  manager: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'profile.edit', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage', 'pay'],
   chief: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage'],
   head: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'audit.view', 'staff.view'],
   admin: ['appts.view', 'appts.manage', 'patients', 'chats', 'notices', 'staff.view', 'staff.manage'],
@@ -15,7 +15,7 @@ export const POST_RIGHTS = {
   other: [],
 };
 export const POST_REACH = { manager: 'clinic', chief: 'clinic', head: 'departments' };
-export const LEAD_ONLY = { 'doctors.manage': ['chief'], 'schedule.edit': ['manager', 'chief', 'head'], 'staff.view': ['manager', 'chief', 'head', 'admin'], 'staff.manage': ['manager', 'chief', 'admin'], 'departments.manage': ['manager', 'chief'] };
+export const LEAD_ONLY = { 'doctors.manage': ['chief'], 'schedule.edit': ['manager', 'chief', 'head'], 'staff.view': ['manager', 'chief', 'head', 'admin'], 'staff.manage': ['manager', 'chief', 'admin'], 'departments.manage': ['manager', 'chief'], pay: ['manager'] };
 /** Общее для всех филиалов: тому, кому открыты не все филиалы, эти права даёт только владелец. */
 export const SHARED = ['chats', 'notices', 'profile.edit'];
 export const BY_POST = ['doctors.manage'];
@@ -51,6 +51,8 @@ export const PLAN = { free: 'Free', light: 'Light', pro: 'Pro' };
 export const fits = (post, whole) => Object.keys(PERM).filter((k) => (whole || !WHOLE_ONLY.includes(k)) && (!LEAD_ONLY[k] || LEAD_ONLY[k].includes(post)));
 /** Права должности. wide: открыты все филиалы. */
 export const rightsOf = (post, wide) => POST_RIGHTS[post].filter((k) => wide || !SHARED.includes(k));
+/** Должность человека из персонала (/app/clinic/people): у сотрудника с входом из списка, у врача специальность, у остальных как записали. */
+export const workOf = (p) => (p.kind === 'login' ? jobOf(p) : p.kind === 'doctor' ? word(p.specialty) || tr('Врач') : word(p.position));
 /** Галочки прав. mine: права, которые может дать тот, кто назначает; остальных он не даёт и не забирает, поэтому такие галочки только показаны. */
 export const permBoxes = (on, { post = 'other', whole = true, mine = null } = {}) => html`<fieldset class="perms"><legend>Права</legend>${fits(post, whole).map((k) => html`<label class="check"><input type="checkbox" name="perm" value="${k}" ${on.includes(k) ? 'checked' : ''} ${mine && !mine.includes(k) ? 'disabled' : ''}><span>${PERM[k]}</span></label>`)}</fieldset>`;
 export const readPerms = (root) => [...root.querySelectorAll('[name=perm]:checked')].map((i) => i.value);
