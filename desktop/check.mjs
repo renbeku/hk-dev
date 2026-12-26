@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const { apiAllowed, resolveFile, cleanHeaders, pickHeaders } = createRequire(import.meta.url)('./proxy.cjs');
 const root = path.join(dir, '..'), ui = path.join(root, 'clinic');
-const files = [...['main.cjs', 'preload.cjs', 'proxy.cjs', 'update.cjs', 'test-window.cjs', 'test-update.mjs'].map((f) => path.join(dir, f)), ...readdirSync(ui, { recursive: true }).filter((f) => f.endsWith('.mjs')).map((f) => path.join(ui, f))];
+const files = [...['main.cjs', 'preload.cjs', 'proxy.cjs', 'update.cjs', 'test-window.cjs', 'test-update.mjs', 'test-reopen.mjs'].map((f) => path.join(dir, f)), ...readdirSync(ui, { recursive: true }).filter((f) => f.endsWith('.mjs')).map((f) => path.join(ui, f))];
 for (const f of files) execFileSync(process.execPath, ['--check', f], { stdio: 'inherit' });
 
 for (const p of ['/api/app/me', '/api/public/config', '/clinic/api/app/clinic/me']) assert.ok(apiAllowed(p), p);

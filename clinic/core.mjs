@@ -13,15 +13,19 @@ export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
 // ---- Сервер ----
-const hooks = { logout() {}, lock() {}, net() {}, confirm: null };
-/** logout: сеанс закончился; lock: экран закрыт; confirm: подтвердить личность перед важным действием; net: есть ли связь с сервером. */
+const hooks = { logout() {}, lock() {}, net() {}, confirm: null, idle: () => false };
+/** logout: сеанс закончился; lock: экран закрыт; confirm: подтвердить личность перед важным действием; idle: за компьютером никого; net: есть ли связь с сервером. */
 export const setHooks = (h) => Object.assign(hooks, h);
 // Сотрудник ходит через /clinic/api/: там действует его сеанс. Общий e2ee.js об этом не знает, поэтому адрес меняем здесь.
 let staff = false;
 export const setStaff = (on) => { staff = on; };
 export const fileUrl = (u) => (staff && String(u).startsWith('/api/') ? '/clinic' + u : u);
 const send = window.fetch.bind(window);
-window.fetch = (u, o) => send(typeof u === 'string' ? fileUrl(u) : u, o);
+// Фоновые запросы (новые события, часы) работой не считаются: с этой пометкой сервер не продлевает время до блокировки.
+window.fetch = (u, o) => {
+  if (staff && hooks.idle()) { const headers = new Headers(o?.headers); headers.set('x-hk-idle', '1'); o = { ...o, headers }; }
+  return send(typeof u === 'string' ? fileUrl(u) : u, o);
+};
 export const fail = (code, status = 0, data = {}) => Object.assign(new Error(code), { code, status, data });
 export async function api(method, url, body) {
   const bin = body instanceof Blob;
@@ -58,7 +62,7 @@ const ERR = {
   owner_by_healkap: tr('Данные владельца меняет HealKap'), role_in_use: tr('Набор назначен сотрудникам. Сначала смените им роль'), conflict: tr('Такое название уже есть'), terms_required: tr('Подтвердите согласие с правилами'),
   offline: tr('Нет связи с сервером. Проверьте интернет'), unauthorized: tr('Войдите снова'), maintenance: tr('Идут технические работы. Попробуйте позже'), platform_disabled: tr('HealKap временно недоступен'),
   bad_credentials: tr('Неверный логин или пароль'), captcha_required: tr('Введите код с картинки'), captcha_failed: tr('Код с картинки введён неверно'), login_locked: tr('Слишком много попыток. Подождите 15 минут'),
-  bad_code: tr('Неверный код'), bad_pin: tr('Неверный код экрана'), pin_blocked: tr('Код экрана введён неверно 5 раз. Подтвердите личность другим способом'), code_used: tr('Этот код уже использован. Дождитесь следующего'), code_locked: tr('Слишком много неверных кодов. Попробуйте позже или попросите новый ключ подключения'), code_no_device: tr('На этом компьютере вход по коду не подключён. Нажмите «Подключить по ключу»'), passkey_first: tr('Сначала добавьте Passkey'), easy_pin: tr('Слишком простой код. Придумайте другой'), ticket_expired: tr('Время вышло. Войдите ещё раз'), pending_review: tr('Заявка ещё на проверке у HealKap. Войти можно будет после одобрения'), registration_rejected: tr('Заявка на регистрацию отклонена'), account_blocked: tr('Аккаунт заблокирован'),
+  bad_code: tr('Неверный код'), bad_pin: tr('Неверный код пароль'), pin_blocked: tr('Код пароль введён неверно 5 раз. Подтвердите личность другим способом'), code_used: tr('Этот код уже использован. Дождитесь следующего'), code_locked: tr('Слишком много неверных кодов. Попробуйте позже или попросите новый ключ подключения'), code_no_device: tr('На этом компьютере вход по коду не подключён. Нажмите «Подключить по ключу»'), passkey_first: tr('Сначала добавьте Passkey'), easy_pin: tr('Слишком простой код. Придумайте другой'), ticket_expired: tr('Время вышло. Войдите ещё раз'), pending_review: tr('Заявка ещё на проверке у HealKap. Войти можно будет после одобрения'), registration_rejected: tr('Заявка на регистрацию отклонена'), account_blocked: tr('Аккаунт заблокирован'),
   out_of_shift: tr('Врач в это время не работает в этом филиале. Проверьте смены'), shift_has_appts: tr('В этой смене есть записи пациентов. Сначала перенесите или отмените их'), changed: tr('Запись только что изменили на другом рабочем месте. Откройте её ещё раз'), appt_closed: tr('Запись уже закрыта, изменить её нельзя'), doctor_away: tr('Врач временно недоступен. Выберите другого врача'), appts_other_scope: tr('У врача есть записи, к которым у вас нет доступа. Попросите владельца.'), no_appts_right: tr('У вас нет права менять записи. Попросите владельца или администратора.'), appt_not_found: tr('Запись не найдена. Обновите раздел'), too_early: tr('Отметить это можно только в день приёма'),
   bad_discount: tr('Скидка больше стоимости'), bad_birth: tr('Проверьте дату рождения'), patient_exists: tr('Пациент с этим аккаунтом уже есть в базе. Найдите его поиском'), patient_linked: tr('К этому пациенту уже подключён аккаунт'), patient_not_found: tr('Пациент не найден'), user_not_found: tr('Пациент с таким именем не найден в HealKap или закрыл свой аккаунт от сообщений'),
   already_started: tr('Приём уже начался, отменить его нельзя'), bad_schedule: tr('Проверьте время: начало раньше конца, промежутки не пересекаются'), bad_day: tr('Этот день уже прошёл'),

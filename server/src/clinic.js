@@ -178,7 +178,8 @@ export async function clinicGuard(app, req) {
   if (!allowed) { req.clinicAction = action || 'access.denied'; throw new HttpError(403, 'missing_permission'); }
   // Новый ключ переписки отключает все рабочие места, поэтому заменить действующий может только владелец.
   if (key === 'PUT /app/e2ee/key' && req.body?.replace && auth.member.role !== 'owner') { req.clinicAction = 'e2ee.reset'; throw new HttpError(403, 'missing_permission'); }
-  await app.db.query('UPDATE sessions SET last_seen_at = now() WHERE id = $1', [auth.session.id]);
+  // Фоновый запрос, пока за компьютером никого (x-hk-idle), время до блокировки не продлевает.
+  if (!req.headers['x-hk-idle']) await app.db.query('UPDATE sessions SET last_seen_at = now() WHERE id = $1', [auth.session.id]);
   app.db.query(`UPDATE clinic_devices SET last_seen_at = now(), ip = $2 WHERE id = $1 AND last_seen_at < now() - interval '20 seconds'`, [auth.device.id, req.ip]).catch(() => {});
 }
 
