@@ -20,14 +20,8 @@ async function enter(key) {
 async function add(name, body) { await unlock(C.owner); ID[name] = good(await C.owner.post(A + '/members', { name, ...body })).id; C[name] = await enter(good(await C.owner.post(`${A}/members/${ID[name]}/key`)).code); }
 const w = (from, to, roomId = r1) => [{ from, to, roomId }], week = (list, days = [1, 2, 3, 4, 5]) => Object.fromEntries(days.map((d) => [d, list]));
 const save = (c, d, wk, x = {}) => c.put(`${A}/doctors/${d}/hours`, { branchId: main, week: wk, rules: RULES, ...x });
-const day = (c, d, on, ranges, branchId = main) => c.put(`${A}/doctors/${d}/days/${on}`, { branchId, ranges });
 const view = async (d, on = mon, branch = main, c = C.owner) => good(await c.get(`${A}/doctors/${d}/hours?branch=${branch}&from=${on}&days=1`)).days[0];
 const times = (x) => x.ranges.map((r) => `${r.from} ${r.to}`);
-const free = async (q = '', c = P) => good(await c.get(`/api/app/doctors/${d1}/slots?clinic=${clinic}${q}`));
-const book = (hm, on = mon, c = P) => c.post('/api/app/appointments', { doctorId: d1, clinicId: clinic, at: at(hm, on) });
-const appt = async (id) => good(await C.owner.get(`${A}/appts/${id}`));
-const status = async (id, s, c = C.owner) => c.post(`${A}/appts/${id}/status`, { v: (await appt(id)).v, status: s, ...(s === 'cancelled' ? { reason: 'Врач занят' } : {}) });
-const told = async (id, kind) => (await db.query('SELECT title FROM notifications WHERE user_id = $1 AND kind = $2 ORDER BY created_at', [id, kind])).rows.map((x) => x.title);
 
 before(async () => {
   ({ app, db } = await setup());
@@ -104,6 +98,12 @@ test('часы основного филиала одни и те же в каб
   const s = good(await C.owner.get(OLD)); assert.deepEqual(s.rules, { ...rules, week: all(NINE), breaks: [['13:00', '14:00']] }, 'остальные правила не потерялись'); assert.deepEqual(s.special, [{ day: mon, off: true, ranges: null }]);
   good(await C.owner.post(`${OLD}/days/${mon}/reset`)); assert.deepEqual((await hours())[main].special, []);
   assert.equal((await db.query('SELECT count(*)::int AS n FROM clinic_branch_hours WHERE branch_id = $1', [main])).rows[0].n, 0, 'второй копии нет');
+});
+
+test('список врачей по филиалу: кто здесь принимает и сколько дней', async () => {
+  const list = async (q = '') => good(await C.owner.get(A + '/doctors' + q)).map((d) => [d.id, d.here, d.days > 0]);
+  assert.deepEqual((await list()).sort(), [[d1, true, true], [d2, true, true]].sort()); assert.deepEqual((await list('?branch=' + main)).sort(), [[d1, true, true], [d2, false, false]].sort()); assert.deepEqual((await list('?branch=' + north)).sort(), [[d1, false, false], [d2, true, true]].sort());
+  bad(await C.manager.get(`${A}/doctors?branch=${north}`), 404, 'branch_not_found');
 });
 
 test('права: управляющий и главврач в своём филиале, заведующий и администратор нет', async () => {
