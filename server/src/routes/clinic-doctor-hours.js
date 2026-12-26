@@ -4,7 +4,7 @@ import { tx, HttpError } from '../lib.js';
 import { branchScope, clinicAudit, seesDoctor } from '../clinic.js';
 import { ACTIVE_SQL, AWAY_SQL, stranded } from '../clinic-book.js';
 import { rulesOf } from '../booking.js';
-import { HORIZON, applyHours, branchOf, clash, clinicHours, cut, insertShifts, needRoom, pin, taken, text, within } from '../clinic-hours.js';
+import { HORIZON, applyHours, branchOf, clash, clinicHours, cut, insertShifts, needRoom, pin, refuse, taken, text, within } from '../clinic-hours.js';
 import { AVATAR_URL } from './app-avatar.js';
 import { addDays, dowOf, hmOf, localDay, momentOf, toMin, validDay } from '../zone.js';
 
@@ -77,7 +77,7 @@ export default async function (app) {
     const h = (await q.query(`INSERT INTO clinic_doctor_hours(clinic_id, doctor_id, branch_id, week, slot, notice, horizon, max_per_day, made_till) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
       ON CONFLICT (clinic_id, doctor_id, branch_id) DO UPDATE SET week = EXCLUDED.week, slot = EXCLUDED.slot, notice = EXCLUDED.notice, horizon = EXCLUDED.horizon, max_per_day = EXCLUDED.max_per_day, made_till = EXCLUDED.made_till, updated_at = now() RETURNING *`,
     [cid(req), d.id, br.id, JSON.stringify(week), r.slot, r.notice, r.horizon, r.maxPerDay, to])).rows[0];
-    const out = await applyHours(q, h, { from: today, to, skip: !!b.skip, hours });
+    const out = await applyHours(q, h, { from: today, to, skip: !!b.skip, hours, req });
     const words = (w) => (w ? WD.map((k) => [k, (w[k] || []).map(text).join(', ')]).filter((x) => x[1]) : []);
     await clinicAudit(q, { req, action: 'hours.edit', target: d.name, doctor: d.id, branch: br.id, before: { hours: words(was) }, after: { hours: words(week) } });
     return out;
@@ -98,7 +98,7 @@ export default async function (app) {
     const old = (r) => x.old.some((s) => s.from_min === r.from && s.to_min === r.to);
     if (want.some((r) => !old(r) && !within(hours.open(x.day), r.from, r.to))) throw new HttpError(409, 'outside_hours', { day: x.day });
     const list = want.flatMap((r) => (old(r) ? [r] : cut([r], hours.open(x.day), hours.breaks))), rows = list.map((r) => ({ doctor_id: x.d.id, branch_id: x.br.id, room_id: r.room, day: x.day, from_min: r.from, to_min: r.to, tz: x.br.tz }));
-    const rest = (await taken(q, cid(req), x.day, x.day)).filter((s) => !x.old.some((o) => o.id === s.id)), why = rows.map((s) => clash(s, rest)).find(Boolean); if (why) throw new HttpError(409, why, { day: x.day });
+    const rest = (await taken(q, cid(req), x.day, x.day)).filter((s) => !x.old.some((o) => o.id === s.id)), hit = rows.map((s) => clash(s, rest)).find(Boolean); if (hit) await refuse(q, req, hit, { day: x.day });
     await q.query('DELETE FROM clinic_shifts WHERE id = ANY($1)', [x.old.map((s) => s.id)]);
     await insertShifts(q, cid(req), rows);
     const n = await stranded(q, { ...x.key, tz: x.br.tz }); if (n) throw new HttpError(409, 'shift_has_appts', { count: n });
@@ -112,7 +112,7 @@ export default async function (app) {
     if (!h) throw new HttpError(409, 'no_usual_hours');
     await q.query('DELETE FROM clinic_doctor_days WHERE clinic_id = $1 AND doctor_id = $2 AND branch_id = $3 AND day = $4', [cid(req), x.d.id, x.br.id, x.day]);
     await q.query('DELETE FROM clinic_shifts WHERE id = ANY($1)', [x.old.map((s) => s.id)]);
-    await applyHours(q, h, { from: x.day, to: x.day });
+    await applyHours(q, h, { from: x.day, to: x.day, req });
     const n = await stranded(q, { ...x.key, tz: x.br.tz }); if (n) throw new HttpError(409, 'shift_has_appts', { count: n });
     await log(q, req, x, (await taken(q, cid(req), x.day, x.day)).filter((s) => s.day === x.day && s.doctor_id === x.d.id && s.branch_id === x.br.id).map((s) => ({ from: s.from_min, to: s.to_min })));
     return { ok: true };

@@ -3,7 +3,7 @@
 import { tx, HttpError, PHONE_PATTERN } from '../lib.js';
 import { branchScope as scope, clinicAudit, doctorScope, seesDoctor } from '../clinic.js';
 import { ACTIVE_SQL, AWAY_SQL, stranded } from '../clinic-book.js';
-import { clash, clinicHours, cut, insertShifts, needRoom, pin, span, taken, within } from '../clinic-hours.js';
+import { clash, clinicHours, cut, insertShifts, needRoom, pin, refuse, span, taken, within } from '../clinic-hours.js';
 import { AVATAR_URL } from './app-avatar.js';
 import { addDays, dowOf, hmOf, localDay, momentOf, toMin, validDay, validZone } from '../zone.js';
 
@@ -76,7 +76,7 @@ export default async function (app) {
 
   const room = async (q, req, id) => {
     const r = (await q.query(`SELECT r.id, r.name, r.branch_id FROM clinic_rooms r JOIN clinic_branches b ON b.id = r.branch_id WHERE r.id = $1 AND b.clinic_id = $2 AND r.archived_at IS NULL`, [id, cid(req)])).rows[0];
-    if (!r) throw new HttpError(404, 'room_not_found');
+    if (!r || (scope(req) && !scope(req).includes(r.branch_id))) throw new HttpError(404, 'room_not_found');
     return r;
   };
   app.post('/branches/:id/rooms', staff({ schema: { ...byId, body: obj({ name: line(60, 1) }, ['name']) } }), (req) => tx(db, async (q) => {
@@ -176,7 +176,7 @@ export default async function (app) {
     for (let k = first; k <= last; k = addDays(k, 1)) if (first === last || ((b.dows || []).includes(dowOf(k)) && open.open(k).length)) for (const s of fit(open, k, parts.map(([from, to]) => ({ from, to })))) fresh.push({ doctor_id: d.id, branch_id: br.id, room_id: rid, day: k, from_min: s.from, to_min: s.to, tz: br.tz });
     if (!fresh.length) throw new HttpError(400, 'no_days');
     if (fresh.length > MAX_NEW) throw new HttpError(400, 'too_many');
-    for (const s of fresh) { const c = clash(s, list); if (c) throw new HttpError(409, c, { day: s.day }); }
+    for (const s of fresh) { const c = clash(s, list); if (c) await refuse(q, req, c, { day: s.day }); }
     await insertShifts(q, cid(req), fresh.map(row));
     await clinicAudit(q, { req, action: 'shift.create', target: d.name, doctor: d.id, branch: b.branchId, after: { from: first, to: last, count: fresh.length } });
     return { created: fresh.length };
@@ -188,7 +188,7 @@ export default async function (app) {
     // Перерыв медцентра делит смену: первая часть остаётся этой сменой, остальные добавляются.
     const parts = fit(await clinicHours(q, cid(req), s.day, s.day), s.day, [{ from: a, to: b }]).map((x, i) => ({ ...next, ...(i ? { id: undefined } : {}), from_min: x.from, to_min: x.to }));
     if (!parts.length) throw new HttpError(409, 'outside_hours', { day: s.day });
-    const list = (await taken(q, cid(req), s.day, s.day)).filter((x) => x.id !== s.id), c = parts.map((x) => clash(x, list)).find(Boolean); if (c) throw new HttpError(409, c, { day: s.day });
+    const list = (await taken(q, cid(req), s.day, s.day)).filter((x) => x.id !== s.id), c = parts.map((x) => clash(x, list)).find(Boolean); if (c) await refuse(q, req, c, { day: s.day });
     await q.query('UPDATE clinic_shifts SET from_min = $2, to_min = $3, room_id = $4, updated_at = now() WHERE id = $1', [s.id, parts[0].from_min, parts[0].to_min, next.room_id]);
     await insertShifts(q, cid(req), parts.slice(1).map(row));
     await pin(q, { clinic: cid(req), doctor: s.doctor_id, branch: s.branch_id, day: s.day });

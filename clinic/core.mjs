@@ -83,7 +83,13 @@ const ERR = {
   recipient_not_found: tr('Этот собеседник сейчас недоступен для переписки'), key_changed: tr('Ключ переписки сменился. Попробуйте ещё раз'), declined: tr('Запрос отклонён на другом устройстве'), timeout: tr('Время ожидания вышло. Попробуйте ещё раз'),
 };
 const BUSY = { doctor_busy: tr('Врач в это время уже занят'), room_busy: tr('Кабинет в это время уже занят') };
-export const errText = (e) => (BUSY[e?.code] ? BUSY[e.code] + (e.data?.day ? ': ' + dayShort(e.data.day) : '') : ERR[e?.code]) || (e?.status === 413 ? tr('Файл слишком большой') : e?.status === 429 ? tr('Слишком много запросов. Подождите минуту') : e?.status === 400 ? tr('Проверьте заполненные поля') : e?.status === 404 ? tr('Не найдено. Обновите раздел') : tr('Не получилось. Попробуйте ещё раз'));
+/** Чем и до скольки занято: сервер называет врача, только если сотруднику он открыт. */
+const busyText = ({ code, data = {} }) => {
+  const x = data.busy, day = data.day && dayShort(data.day); if (!x) return BUSY[code] + (day ? ': ' + day : '');
+  const time = (day ? day + ', ' : '') + tr`с ${x.from} до ${x.to}`;
+  return code === 'doctor_busy' ? `${BUSY[code]}: ${time}` : x.name ? tr`Кабинет занят. ${time} в нём принимает ${x.name}` : tr`Кабинет занят. ${time} в нём принимает другой врач`;
+};
+export const errText = (e) => (BUSY[e?.code] ? busyText(e) : ERR[e?.code]) || (e?.status === 413 ? tr('Файл слишком большой') : e?.status === 429 ? tr('Слишком много запросов. Подождите минуту') : e?.status === 400 ? tr('Проверьте заполненные поля') : e?.status === 404 ? tr('Не найдено. Обновите раздел') : tr('Не получилось. Попробуйте ещё раз'));
 
 let toastT = 0;
 export function toast(text) {

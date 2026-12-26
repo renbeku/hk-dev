@@ -117,6 +117,49 @@ test('день с записями не теряет их: новые часы �
   bad(await C.owner.post(`${A}/doctors/${d1}/days/${mon}/reset`, { branchId: main }), 409, 'shift_has_appts'); assert.deepEqual(times(await view(d1)), ['10:00 13:00', '14:00 17:00']);
 });
 
+test('кабинеты ведут владелец, управляющий и главврач своего филиала', async () => {
+  const add1 = (c, b, name) => c.post(`${A}/branches/${b}/rooms`, { name });
+  for (const c of ['manager', 'chief']) {
+    const id = good(await add1(C[c], main, 'Новый ' + c)).id; good(await C[c].patch(`${A}/rooms/${id}`, { name: 'Процедурный ' + c })); good(await C[c].post(`${A}/rooms/${id}/archive`));
+    bad(await add1(C[c], north, 'Чужой'), 404, 'branch_not_found');
+  }
+  const far = good(await add1(C.managerN, north, '1')).id; bad(await C.manager.patch(`${A}/rooms/${far}`, { name: 'Чужой' }), 404, 'room_not_found'); bad(await C.chief.post(`${A}/rooms/${far}/archive`), 404, 'room_not_found'); good(await C.managerN.post(`${A}/rooms/${far}/archive`));
+  for (const c of ['head', 'admin', 'reception']) { bad(await add1(C[c], main, 'Нет'), 403); bad(await C[c].patch(`${A}/rooms/${r2}`, { name: 'Нет' }), 403); bad(await C[c].post(`${A}/rooms/${r2}/archive`), 403); }
+});
+
+test('занятый кабинет: видно кем и на какое время, чужого врача по имени не раскрываем', async () => {
+  const on = addDays(mon, 3); good(await day(C.owner, d1, on, w('09:00', '12:00', r1))); good(await day(C.owner, d2, on, w('14:00', '16:00', r2)));
+  const x = bad(await day(C.owner, d2, on, w('11:00', '13:00', r1)), 409, 'room_busy'); assert.equal(x.day, on); assert.deepEqual([x.busy.from, x.busy.to], ['09:00', '12:00']); assert.match(x.busy.name, /Анна/);
+  const y = bad(await day(C.head, d1, on, w('15:00', '17:00', r2)), 409, 'room_busy'); assert.deepEqual(y.busy, { from: '14:00', to: '16:00' });   // этот врач не из отделения заведующего
+  const z = bad(await C.owner.post(A + '/shifts', { doctorId: d2, branchId: main, roomId: r1, from: on, start: '10:00', end: '11:00' }), 409, 'room_busy'); assert.match(z.busy.name, /Анна/);
+  const north2 = bad(await day(C.managerN, d1, on, w('11:00', '13:00', null), north), 409, 'doctor_busy'); assert.equal(north2.busy, undefined);   // где врач занят в другом филиале, управляющему не сообщаем
+  // Запись в кабинет, где в это время принимает другой врач.
+  const put = (c, d, hm, roomId) => c.post(A + '/appts', { doctorId: d, branchId: main, ...(roomId ? { roomId } : {}), at: at(hm, on), minutes: 30, patient: { name: 'Гость' } });
+  good(await day(C.owner, d2, on, w('09:00', '12:00', r2))); assert.match(bad(await put(C.reception, d2, '09:30', r1), 409, 'room_busy').busy.name, /Анна/);
+  good(await day(C.owner, d1, on, [])); good(await day(C.owner, d2, on, []));
+});
+
+test('администратор и регистратор: только записи в свободное окно, отмена, перенос, подтверждение и приход', async () => {
+  const on = addDays(mon, 4), t = (hm) => at(hm, on), title = (id) => told(id, 'appt_cancelled'); good(await day(C.owner, d1, on, w('09:00', '12:00', r1)));
+  for (const c of [C.admin, C.reception]) {
+    const abs = { doctorId: d1, kind: 'off', from: on, to: on }, shift = good(await C.owner.get(`${A}/shifts?from=${on}&days=1`)).shifts.find((s) => s.doctorId === d1);
+    bad(await save(c, d1, week(w('09:00', '12:00'))), 403); bad(await day(c, d1, on, []), 403); bad(await c.post(`${A}/doctors/${d1}/days/${on}/reset`, { branchId: main }), 403); bad(await c.post(A + '/absences', abs), 403);
+    bad(await c.post(A + '/shifts', { doctorId: d1, branchId: main, roomId: r2, from: on, start: '13:00', end: '14:00' }), 403); bad(await c.patch(`${A}/shifts/${shift.id}`, { start: '09:00', end: '13:00' }), 403); bad(await c.req("DELETE", `${A}/shifts/${shift.id}`), 403); bad(await c.post(A + '/shifts/copy', { branchId: main, from: on, weeks: 1 }), 403);
+    bad(await c.put('/clinic/api/app/schedule/rules', { rules: { slot: 30, week: {}, breaks: [], horizon: 30, notice: 2, maxPerDay: 0 } }), 403);
+    const put = (hm) => c.post(A + '/appts', { doctorId: d1, branchId: main, at: t(hm), minutes: 30, patient: { name: 'По телефону' } });
+    bad(await put('15:00'), 409, 'out_of_shift'); const own = good(await put('09:00')).id; bad(await put('09:00'), 409, 'doctor_busy');
+    bad(await C.owner.post(`${A}/appts/${own}/status`, { v: (await appt(own)).v, status: 'cancelled' }), 400, 'reason_required'); good(await status(own, 'cancelled', c)); const again = good(await put('09:00')).id; good(await status(again, 'cancelled', c));   // окно свободно сразу
+    // Запись пациента: подтвердить, перенести, удалить. Пациент и врач узнают, в истории остаётся кто и почему.
+    const id = good(await book('10:00', on)).id; good(await status(id, 'confirmed', c));
+    bad(await c.patch(`${A}/appts/${id}`, { v: (await appt(id)).v, at: t('13:00'), reason: 'Просьба пациента' }), 409, 'out_of_shift'); good(await c.patch(`${A}/appts/${id}`, { v: (await appt(id)).v, at: t('11:00'), reason: 'Просьба пациента' }));
+    const n = [(await title(pid)).length, (await title(d1)).length]; good(await status(id, 'cancelled', c)); assert.deepEqual([(await title(pid)).length, (await title(d1)).length], [n[0] + 1, n[1] + 1]);
+    const last = (await appt(id)).log[0]; assert.deepEqual([last.after.status, last.reason, last.who], ['cancelled', 'Врач занят', c === C.admin ? 'admin' : 'reception']);
+    // Приход отмечают в день приёма.
+    const now = good(await put('10:30')).id; await db.query("UPDATE appointments SET starts_at = now() - interval '1 minute' WHERE id = $1", [now]); good(await status(now, 'arrived', c)); await db.query('DELETE FROM appointments WHERE id = $1', [now]);
+  }
+  good(await day(C.owner, d1, on, [])); good(await C.owner.post(`${A}/doctors/${d1}/days/${on}/reset`, { branchId: main }));
+});
+
 test('медцентр сузил график: обычные часы подстроились, день с записью остался и отмечен; вернул график, вернулись и часы', async () => {
   const put = (days, x = {}) => C.owner.put('/clinic/api/app/schedule/rules', { rules: { slot: 30, week: week([['11:00', '16:00']], days), breaks: [], horizon: 30, notice: 2, maxPerDay: 0, ...x } });
   const on = addDays(mon, 7), r = good(await put([1, 2, 3, 4])); assert.equal(r.outside.appts, 2); assert.ok(r.outside.shifts >= 1);

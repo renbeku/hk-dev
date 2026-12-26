@@ -1,7 +1,7 @@
 // Запись к врачу медцентра: общие правила. Ими пользуются записи (routes/clinic-appts.js) и смены (routes/clinic-branches.js).
 import { HttpError } from './lib.js';
 import { sealStr, openStr } from './filekey.js';
-import { momentOf } from './zone.js';
+import { localDay, localTime, momentOf, toMin } from './zone.js';
 
 /** Записи, которые занимают время врача и кабинета. */
 export const ACTIVE = ['new', 'pending', 'confirmed', 'arrived', 'started'];
@@ -54,6 +54,18 @@ export async function blocked(q, { clinic, doctor, branch, tz, day, room, at, mi
      WHERE status IN ${ACTIVE_SQL} AND (doctor_id = $1 OR room_id = $2) AND ($3::uuid IS NULL OR id <> $3)
        AND starts_at < $5 AND starts_at > $4::timestamptz - interval '1 day' AND starts_at + make_interval(mins => minutes) > $4`, [doctor, room, except, new Date(a), new Date(b)])).rows[0];
   return hit.doctor === null ? null : hit.doctor ? 'doctor_busy' : 'room_busy';
+}
+
+/** Кем занят кабинет: запись к другому врачу или его часы приёма в этом кабинете. null, если свободен. */
+export async function roomHeld(q, { clinic, doctor, branch, tz, room, at, minutes, except = null }) {
+  if (!room) return null;
+  const a = +at, b = a + minutes * 60000;
+  const x = (await q.query(`SELECT doctor_id, starts_at, minutes FROM appointments WHERE status IN ${ACTIVE_SQL} AND room_id = $1 AND doctor_id <> $2 AND ($3::uuid IS NULL OR id <> $3)
+      AND starts_at < $5 AND starts_at > $4::timestamptz - interval '1 day' AND starts_at + make_interval(mins => minutes) > $4 ORDER BY starts_at LIMIT 1`, [room, doctor, except, new Date(a), new Date(b)])).rows[0];
+  if (x) { const from = toMin(localTime(x.starts_at, tz)); return { doctor_id: x.doctor_id, branch_id: branch, from_min: from, to_min: (from + x.minutes) % 1440 || 1440 }; }
+  const list = (await q.query(`SELECT s.doctor_id, s.branch_id, to_char(s.day, 'YYYY-MM-DD') AS day, s.from_min, s.to_min FROM clinic_shifts s WHERE s.clinic_id = $1 AND s.room_id = $2 AND s.doctor_id <> $3
+      AND s.day BETWEEN $4::date - 1 AND $4::date + 1 AND NOT EXISTS (SELECT 1 FROM clinic_absences z WHERE z.clinic_id = s.clinic_id AND z.doctor_id = s.doctor_id AND s.day BETWEEN z.from_day AND z.to_day)`, [clinic, room, doctor, localDay(at, tz)])).rows;
+  return list.find((s) => +momentOf(s.day, s.from_min, tz) < b && a < +momentOf(s.day, s.to_min, tz)) || null;
 }
 
 /** Будущие записи врача, которые больше не попадают в его смены (после правки или удаления смены). */

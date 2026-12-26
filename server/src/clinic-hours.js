@@ -4,6 +4,7 @@
 import { tx, HttpError } from './lib.js';
 import { DEFAULT_RULES } from './booking.js';
 import { ACTIVE_SQL } from './clinic-book.js';
+import { branchScope, seesDoctor } from './clinic.js';
 import { addDays, dowOf, hmOf, localDay, localTime, momentOf, toMin } from './zone.js';
 
 export const HORIZON = 90;
@@ -44,11 +45,20 @@ export const span = (s) => ({ a: +momentOf(s.day, s.from_min, s.tz), b: +momentO
 /** Всё, что может пересечься со сменами с from по to. Соседние дни нужны: у филиалов бывают разные пояса. */
 export const taken = async (q, clinic, from, to) => (await q.query(`SELECT s.id, s.doctor_id, s.branch_id, s.room_id, to_char(s.day, 'YYYY-MM-DD') AS day, s.from_min, s.to_min, s.auto, coalesce(b.timezone, c.timezone) AS tz
   FROM clinic_shifts s JOIN clinic_branches b ON b.id = s.branch_id JOIN clinics c ON c.user_id = s.clinic_id WHERE s.clinic_id = $1 AND s.day BETWEEN $2::date - 1 AND $3::date + 1`, [clinic, from, to])).rows.map((s) => ({ ...s, ...span(s) }));
-/** Почему смену поставить нельзя: врач или кабинет уже заняты. */
+/** Почему смену поставить нельзя: врач или кабинет уже заняты. by: смена, которая мешает. */
 export function clash(s, list) {
-  const x = span(s), hit = (y) => y.id !== s.id && x.a < y.b && y.a < x.b;
-  return list.some((y) => y.doctor_id === s.doctor_id && hit(y)) ? 'doctor_busy' : s.room_id && list.some((y) => y.room_id === s.room_id && hit(y)) ? 'room_busy' : null;
+  const x = span(s), hits = list.filter((y) => y.id !== s.id && x.a < y.b && y.a < x.b);
+  const own = hits.find((y) => y.doctor_id === s.doctor_id), by = own || (s.room_id && hits.find((y) => y.room_id === s.room_id));
+  return by ? { code: own ? 'doctor_busy' : 'room_busy', by } : null;
 }
+/** Кем и на какое время занято. Имя врача, которого сотрудник не видит, и время в чужом филиале не раскрываем. */
+export async function heldBy(q, req, by) {
+  const all = branchScope(req); if (all && !all.includes(by.branch_id)) return {};
+  const name = seesDoctor(req, by.doctor_id) && (await q.query('SELECT hk_pub_name(display_name, role) AS name FROM users WHERE id = $1', [by.doctor_id])).rows[0]?.name;
+  return { busy: { from: hmOf(by.from_min), to: hmOf(by.to_min), ...(name ? { name } : {}) } };
+}
+/** Ошибка для сотрудника: место занято. */
+export const refuse = async (q, req, hit, extra) => { throw new HttpError(409, hit.code, { ...extra, ...(await heldBy(q, req, hit.by)) }); };
 export async function insertShifts(q, clinic, list, auto = false) {
   if (list.length) await q.query(`INSERT INTO clinic_shifts(clinic_id, doctor_id, branch_id, room_id, day, from_min, to_min, auto)
     SELECT $1::uuid, x.doctor_id, x.branch_id, x.room_id, x.day, x.from_min, x.to_min, $2::boolean FROM json_to_recordset($3::json) AS x(doctor_id uuid, branch_id uuid, room_id uuid, day date, from_min int, to_min int)`, [clinic, auto, JSON.stringify(list)]);
@@ -70,9 +80,9 @@ export const pin = async (q, { clinic, doctor, branch, day }) => {
  * Поставить смены по обычным часам с from по to. Дни, изменённые отдельно, не трогаем.
  * День, где по новым часам осталась бы запись без врача, остаётся прежним (kept).
  * skip: день, где занят врач или кабинет, пропустить и вернуть в skipped; иначе ошибка с первым таким днём.
- * Замок медцентра должен быть уже взят.
+ * Замок медцентра должен быть уже взят. req: сотрудник, которому объяснить, кем занято; без skip он нужен.
  */
-export async function applyHours(q, h, { from, to, skip = false, hours }) {
+export async function applyHours(q, h, { from, to, skip = false, hours, req }) {
   const clinic = h.clinic_id, doctor = h.doctor_id, br = await branchOf(q, h.branch_id), rooms = new Set(br.rooms);
   hours ||= await clinicHours(q, clinic, from, to);
   let list = await taken(q, clinic, from, to);
@@ -88,12 +98,12 @@ export async function applyHours(q, h, { from, to, skip = false, hours }) {
     if (same(was.map((s) => ({ from: s.from_min, to: s.to_min, room: s.room_id })), want)) continue;
     if (!covered(appts.filter((a) => a.day === day), want)) { kept.push(day); continue; }
     const fresh = want.map((s) => ({ doctor_id: doctor, branch_id: br.id, room_id: s.room || null, day, from_min: s.from, to_min: s.to, tz: br.tz })), rest = list.filter((s) => !was.includes(s));
-    const why = fresh.map((s) => clash(s, rest)).find(Boolean);
-    if (why) { busy.push({ day, why }); continue; }
+    const hit = fresh.map((s) => clash(s, rest)).find(Boolean);
+    if (hit) { busy.push({ day, hit }); continue; }
     drop.push(...was.map((s) => s.id)); add.push(...fresh);
     list = [...rest, ...fresh.map((s) => ({ ...s, ...span(s) }))];
   }
-  if (busy.length && !skip) throw new HttpError(409, busy[0].why, { day: busy[0].day, count: busy.length, skippable: true });
+  if (busy.length && !skip) await refuse(q, req, busy[0].hit, { day: busy[0].day, count: busy.length, skippable: true });
   if (drop.length) await q.query('DELETE FROM clinic_shifts WHERE id = ANY($1)', [drop]);
   await insertShifts(q, clinic, add, true);
   for (const day of kept) await pin(q, { clinic, doctor, branch: br.id, day });

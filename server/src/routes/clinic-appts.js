@@ -3,9 +3,9 @@
 import { tx, HttpError, PHONE_PATTERN, maskPhone } from '../lib.js';
 import { hmac } from '../crypto.js';
 import { booksAny, branchScope as scope, clinicAudit, doctorScope, patientScope, seesDoctor, viewScope } from '../clinic.js';
-import { ACTIVE, ACTIVE_SQL, AWAY_SQL, apptLog, blocked, lockAppts, secret, unconfirmed } from '../clinic-book.js';
+import { ACTIVE, ACTIVE_SQL, AWAY_SQL, apptLog, blocked, lockAppts, roomHeld, secret, unconfirmed } from '../clinic-book.js';
 import { onConfirmed } from '../booking.js';
-import { branchOf, needRoom } from '../clinic-hours.js';
+import { branchOf, needRoom, refuse } from '../clinic-hours.js';
 import { notify } from '../notify.js';
 import { closeWaits } from './clinic-waits.js';
 import { AVATAR_URL } from './app-avatar.js';
@@ -57,7 +57,11 @@ export default async function (app) {
     needRoom(await branchOf(q, b.id), roomId);
     return { clinic: cid(req), doctor: doctorId, branch: b.id, tz: b.tz, day, room: roomId || null, at };
   }
-  const free = async (q, p, minutes, except) => { const c = await blocked(q, { ...p, minutes, except }); if (c) throw new HttpError(409, c, { day: p.day }); };
+  const free = async (q, req, p, minutes, except) => {
+    const c = await blocked(q, { ...p, minutes, except }), by = (!c || c === 'room_busy') && (await roomHeld(q, { ...p, minutes, except }));
+    if (by) await refuse(q, req, { code: 'room_busy', by }, { day: p.day });
+    if (c) throw new HttpError(409, c, { day: p.day });
+  };
 
   // ---- Пациенты ----
   async function savePatient(q, req, id, b) {
@@ -219,7 +223,7 @@ export default async function (app) {
     await lock(q, cid(req), [b.doctorId]);
     const p = await place(q, req, { ...b, at: new Date(b.at) });
     if (p.day < localDay(new Date(), p.tz)) throw new HttpError(400, 'bad_day');
-    await free(q, p, b.minutes);
+    await free(q, req, p, b.minutes);
     const patient = await patientOf(q, req, b.patientId || (await addPatient(q, req, b.patient)), true);
     const id = (await q.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, minutes, kind, status, service, clinic_id, clinic_patient_id, branch_id, room_id, source, clinic_price, clinic_discount, member_id, service_id)
       VALUES($1,$2,$3,$4,'offline',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`, [b.doctorId, patient.account, p.at, b.minutes, b.status || 'new', (b.service || '').trim(), cid(req), patient.id, p.branch, p.room, b.source || 'other', price, discount, req.auth.member.id, await serviceOf(q, req, b.serviceId)])).rows[0].id;
@@ -250,7 +254,7 @@ export default async function (app) {
     if (moved || minutes !== a.minutes || roomId !== a.room_id) {
       const p = await place(q, req, { doctorId, branchId, roomId, at });
       if (moved && p.day < localDay(new Date(), p.tz)) throw new HttpError(400, 'bad_day');
-      await free(q, p, minutes, a.id); room = p.room;
+      await free(q, req, p, minutes, a.id); room = p.room;
     }
     await q.query(`UPDATE appointments SET doctor_id = $2, branch_id = $3, room_id = $4, starts_at = $5, minutes = $6, service = $7, clinic_price = $8, clinic_discount = $9, source = $10, service_id = $11,
         reminded_at = CASE WHEN starts_at = $5 THEN reminded_at END, ver = ver + 1 WHERE id = $1`, [a.id, doctorId, branchId, room, at, minutes, (b.service ?? a.service).trim(), price, discount, b.source || a.source, b.serviceId === undefined ? a.service_id : await serviceOf(q, req, b.serviceId)]);

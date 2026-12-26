@@ -17,6 +17,8 @@ export const fitPost = (perms, post, reach) => fitReach(perms, reach).filter((p)
 export const rightsOf = (post, reach, wide) => fitPost(POST_RIGHTS[post].filter((p) => wide || !SHARED.includes(p)), post, reach);
 const known = (perms) => perms.filter((p) => CLINIC_PERMISSIONS.includes(p));
 export const permsOf = (m) => (m.role === 'owner' ? [...CLINIC_PERMISSIONS] : fitPost(known(m.permissions), m.post, m.reach));
+/** Список кабинетов ведут владелец, управляющий и главврач, в том числе замещающие: каждый в своих филиалах. */
+export const keepsRooms = (m) => m.role === 'owner' || ['manager', 'chief'].includes(postNow(m));
 /** Права сегодня: свои и временные, каждые по своей должности. m: строка CURRENT. */
 const permsNow = (m) => (m.act_post ? [...new Set([...permsOf({ ...m, reach: m.own_reach }), ...fitPost(known(m.act_permissions), m.act_post, m.act_reach)])] : permsOf(m));
 
@@ -45,7 +47,7 @@ export const booksAny = (req) => !doctorScope(req);
 const DOCTORS = `CASE WHEN m.role = 'owner' OR m.reach = 'clinic' THEN NULL ELSE ARRAY(SELECT DISTINCT x.doctor_id FROM clinic_staff_departments x JOIN clinic_departments d ON d.id = x.department_id AND d.archived_at IS NULL
     WHERE x.clinic_id = m.clinic_id AND (d.id = ANY(m.department_ids) OR d.head_id = m.id)) END`;
 
-// Адрес → [право, действие для журнала]. Право null: любой сотрудник; 'owner': только владелец.
+// Адрес → [право, действие для журнала]. Право null: любой сотрудник; 'owner': только владелец; 'rooms': кто ведёт кабинеты филиала.
 const ROUTES = new Map(Object.entries({
   'GET /app/me': [null], 'POST /app/me/lang': ['owner'],
   'GET /app/me/page': [null], 'GET /app/me/profile-change': [null], 'GET /app/me/entitlements': [null],
@@ -98,7 +100,7 @@ const ROUTES = new Map(Object.entries({
   'GET /app/clinic/roles': ['owner'], 'POST /app/clinic/roles': ['owner'], 'PUT /app/clinic/roles/:id': ['owner'], 'DELETE /app/clinic/roles/:id': ['owner'],
   'GET /app/clinic/departments': ['staff.view'], 'POST /app/clinic/departments': ['departments.manage'], 'PATCH /app/clinic/departments/:id': ['departments.manage'], 'POST /app/clinic/departments/:id/archive': ['departments.manage'],
   'GET /app/clinic/branches': [null], 'POST /app/clinic/branches': ['owner'], 'PATCH /app/clinic/branches/:id': ['owner'], 'POST /app/clinic/branches/:id/archive': ['owner'],
-  'POST /app/clinic/branches/:id/rooms': ['owner'], 'PATCH /app/clinic/rooms/:id': ['owner'], 'POST /app/clinic/rooms/:id/archive': ['owner'],
+  'POST /app/clinic/branches/:id/rooms': ['rooms'], 'PATCH /app/clinic/rooms/:id': ['rooms'], 'POST /app/clinic/rooms/:id/archive': ['rooms'],
   'GET /app/clinic/shifts': ['appts.view'], 'POST /app/clinic/shifts': ['schedule.edit'], 'PATCH /app/clinic/shifts/:id': ['schedule.edit'], 'DELETE /app/clinic/shifts/:id': ['schedule.edit'], 'POST /app/clinic/shifts/copy': ['schedule.edit'],
   'GET /app/clinic/doctors': ['appts.view'], 'GET /app/clinic/doctors/:id/hours': ['appts.view'], 'PUT /app/clinic/doctors/:id/hours': ['schedule.edit'], 'PUT /app/clinic/doctors/:id/days/:day': ['schedule.edit'], 'POST /app/clinic/doctors/:id/days/:day/reset': ['schedule.edit'],
   'POST /app/clinic/absences': ['schedule.edit'], 'DELETE /app/clinic/absences/:id': ['schedule.edit'],
@@ -175,7 +177,7 @@ export async function clinicGuard(app, req) {
   const [perm, action] = ROUTES.get(key) || ['closed'];
   if (action) req.clinicAction = action;
   const outside = NO_BOUNDS.has(key) && (branchScope(req) || doctorScope(req));
-  const allowed = !outside && (perm === null || (perm === 'owner' ? auth.member.role === 'owner' : auth.member.permissions.includes(perm)));
+  const allowed = !outside && (perm === null || (perm === 'owner' ? auth.member.role === 'owner' : perm === 'rooms' ? keepsRooms(auth.member) : auth.member.permissions.includes(perm)));
   if (!allowed) { req.clinicAction = action || 'access.denied'; throw new HttpError(403, 'missing_permission'); }
   // Новый ключ переписки отключает все рабочие места, поэтому заменить действующий может только владелец.
   if (key === 'PUT /app/e2ee/key' && req.body?.replace && auth.member.role !== 'owner') { req.clinicAction = 'e2ee.reset'; throw new HttpError(403, 'missing_permission'); }
