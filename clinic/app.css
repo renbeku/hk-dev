@@ -82,6 +82,7 @@ main{overflow-y:auto;min-width:0}
 .top{display:flex;align-items:center;gap:14px;padding:11px 28px;border-bottom:1px solid var(--line);min-width:0}
 .top>h2{margin:0;font-size:20px;line-height:1.15;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;text-overflow:ellipsis;flex:0 1 200px;min-width:90px}
 .find{position:relative;flex:1 1 320px;max-width:460px;min-width:120px}.find input:not([type=file]){margin:0;padding-left:42px}.find>svg{position:absolute;left:14px;top:11px;color:var(--muted);pointer-events:none}
+.top>.place{flex:0 1 210px;min-width:150px;width:auto;margin:0;text-overflow:ellipsis}.top:has(.place)>h2{flex:0 1 auto}.top:has(.place)>.find{margin-right:auto}.top:has(.place) .now-at{margin-left:0}
 .found{position:absolute;z-index:6;top:50px;left:0;width:max(100%,420px);max-height:min(560px,calc(100vh - 90px - var(--bar)));overflow-y:auto;padding:8px;background:var(--pop);border:1px solid rgb(var(--ink)/.2);border-radius:22px;box-shadow:var(--shadow)}
 .found h3{margin:8px 12px 4px;font-size:13px;font-weight:400;color:var(--muted)}.found button{display:flex;align-items:center;gap:12px;width:100%;min-height:42px;padding:6px 12px;border-radius:14px}.found button.on,.found button:hover{background:rgb(var(--ink)/.08)}.found button div{flex:1;min-width:0}.found b,.found small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .now-at{margin-left:auto;text-align:right;line-height:1.25;white-space:nowrap}.now-at b{display:block;font-variant-numeric:tabular-nums}
@@ -235,7 +236,9 @@ input.pin{text-align:center;letter-spacing:.5em;font-size:22px}
 .crop{display:block;width:min(260px,60vw);aspect-ratio:1;border-radius:50%;object-fit:cover;margin:4px auto 16px}
 
 @media (max-width:1360px){.top{gap:11px;padding:11px 28px}.net span{display:none}.top>h2{flex-shrink:0}.me{max-width:190px;flex:none}}
-@media (max-width:1120px){.now-at small{display:none}.me>span:last-child{display:none}.me{padding:0;flex:none}.page-hours .cols,.page-settings .cols{grid-template-columns:1fr}.chats{grid-template-columns:270px 1fr}}
+@media (max-width:1360px){.top:has(.place) .now-at small,.top:has(.place) .me>span:last-child{display:none}.top:has(.place) .me{padding:0;flex:none}}
+@media (max-width:900px){.top:has(.place){flex-wrap:wrap}.top:has(.place)>h2{flex:1 1 0}.top>.place{order:8;flex:0 0 200px}.top:has(.place)>.find{order:9;max-width:none}}
+@media (max-width:1120px){.top:has(.place) .now-at{display:none}.now-at small{display:none}.me>span:last-child{display:none}.me{padding:0;flex:none}.page-hours .cols,.page-settings .cols{grid-template-columns:1fr}.chats{grid-template-columns:270px 1fr}}
 .print-only{display:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 /* Вид кабинета и язык на экране входа */
@@ -265,7 +268,7 @@ input.pin{text-align:center;letter-spacing:.5em;font-size:22px}
   .grid-wrap,.day-wrap{max-height:max(300px,calc(100dvh - 210px - var(--bar)))}
 }
 @media (max-width:760px){
-  .top{flex-wrap:wrap}.top>h2{flex:1 1 0}.find{order:9;flex:1 0 100%;max-width:none}.found{width:100%;max-height:60dvh}
+  .top{flex-wrap:wrap}.top>h2{flex:1 1 0}.top>.place{order:8;flex:1 0 100%}.find{order:9;flex:1 0 100%;max-width:none}.found{width:100%;max-height:60dvh}
   .cols,.two,.look,.perms,.orders,.devs,.plans{grid-template-columns:minmax(0,1fr)}.terms{display:grid;grid-template-columns:1fr 1fr}.tiles{gap:10px}.tile{padding:14px}
   /* Главные кнопки раздела во всю ширину, в одну линию с блоками */
   .head{flex-wrap:wrap;gap:12px;margin-bottom:16px;min-height:0}.page-notices .head>div{display:none}.head>div:not(.tools){flex:1 1 100%}.head>.btn,.head select{width:100%}.head>.btn[data-clear]{width:auto;margin-left:auto}

@@ -65,7 +65,7 @@ test('владелец назначает управляющего, тот гл�
   const boss = Object.fromEntries(good(await C.owner.get(A + '/members')).map((m) => [m.name, m.boss]));
   assert.deepEqual([boss['Управляющий'], boss['Главврач'], boss['Администратор'], boss['Зав Кардио'], boss['Регистратор'], boss['Бухгалтер'], boss['Хозяин Альфа']], ['Хозяин Альфа', 'Управляющий', 'Управляющий', 'Главврач', 'Администратор', 'Хозяин Альфа', null]);
   assert.deepEqual(await names(C.manager), ['Администратор', 'Главврач', 'Зав Кардио', 'Зав Хирургией', 'Регистратор']); assert.deepEqual(await names(C.chief), ['Зав Кардио', 'Зав Хирургией']); assert.deepEqual(await names(C.admin), ['Регистратор']); assert.deepEqual(await names(C.head), []); assert.deepEqual(await names(C.managerN), []);
-  assert.deepEqual([(await card(C.admin, ID.reception)).can, (await card(C.chief, ID.head)).can, (await card(C.manager, ID.admin)).can, (await card(C.owner, ID.admin)).can], [['edit', 'suspend'], ['edit', 'suspend', 'dismiss'], ['edit', 'suspend', 'dismiss'], ['edit', 'suspend', 'dismiss', 'key', 'reset']]);
+  assert.deepEqual([(await card(C.admin, ID.reception)).can, (await card(C.chief, ID.head)).can, (await card(C.manager, ID.admin)).can, (await card(C.owner, ID.admin)).can], [['edit', 'suspend'], ['edit', 'suspend', 'dismiss', 'acting'], ['edit', 'suspend', 'dismiss', 'acting'], ['edit', 'suspend', 'dismiss', 'acting', 'key', 'reset']]);
 });
 
 test('в филиале один управляющий и один главврач, один человек может вести несколько филиалов', async () => {
