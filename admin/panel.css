@@ -1269,7 +1269,7 @@ html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top::after { content:''; dis
   background:linear-gradient(180deg, rgba(0,0,0,.95) 0%, rgba(0,0,0,.85) 72%, rgba(0,0,0,0) 100%); opacity:0; transition:opacity .25s ease; }
 html:not(#_t1):not(#_t2):not(#_t3):not(#_t4) header.top.hk-stuck::after { opacity:1; }
 
-/* ---------- Заметки владельца (HealKap Secure) ---------- */
+/* ---------- Заметки владельца (HKS) ---------- */
 .nt-banner { display:flex; gap:10px; align-items:flex-start; padding:12px 14px; margin-bottom:12px; border-radius:var(--r-sm); background:var(--glass); color:var(--muted); font-size:14px; line-height:1.4; }
 .nt-banner svg { flex:none; margin-top:1px; color:var(--hk-green); }
 .nt-banner b { color:#fff; margin-right:4px; }
@@ -1525,7 +1525,7 @@ html:not(#_x1):not(#_x2) .st-grid > .card > .row.sp { flex-wrap:nowrap; }
 .mod-head small { min-width:0; line-height:1.25; }
 /* Плитки и список стоят от заголовка блока на одном расстоянии */
 html:not(#_x1):not(#_x2) .card.blk > .blk-head + :is(.grid, .cards, .list) { margin-top:14px; }
-/* Полоса «HealKap Secure» такая же, как остальные блоки */
+/* Полоса «HKS» такая же, как остальные блоки */
 html:not(#_x1):not(#_x2) .nt-banner { background:var(--g-fill); border:1px solid var(--g-line); border-radius:26px; padding:12px 18px; }
 /* Метки ползунков и «Авто»: удобно попасть пальцем */
 html:not(#_x1):not(#_x2) .lk-auto { min-height:36px; padding:6px 14px; }

@@ -1,4 +1,4 @@
-// «Заметки» владельца (HealKap Secure): только владелец, всё зашифровано, файлы по частям, отдача по Range, удаление.
+// «Заметки» владельца (HKS): только владелец, всё зашифровано, файлы по частям, отдача по Range, удаление.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';

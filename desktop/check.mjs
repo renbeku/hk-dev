@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const { apiAllowed, resolveFile, cleanHeaders, pickHeaders } = createRequire(import.meta.url)('./proxy.cjs');
 const root = path.join(dir, '..'), ui = path.join(root, 'clinic');
-const files = [...['main.cjs', 'preload.cjs', 'proxy.cjs', 'test-window.cjs'].map((f) => path.join(dir, f)), ...readdirSync(ui, { recursive: true }).filter((f) => f.endsWith('.mjs')).map((f) => path.join(ui, f))];
+const files = [...['main.cjs', 'preload.cjs', 'proxy.cjs', 'update.cjs', 'test-window.cjs', 'test-update.mjs'].map((f) => path.join(dir, f)), ...readdirSync(ui, { recursive: true }).filter((f) => f.endsWith('.mjs')).map((f) => path.join(ui, f))];
 for (const f of files) execFileSync(process.execPath, ['--check', f], { stdio: 'inherit' });
 
 for (const p of ['/api/app/me', '/api/public/config', '/clinic/api/app/clinic/me']) assert.ok(apiAllowed(p), p);
@@ -26,6 +26,11 @@ for (const f of ['subscription.mjs', 'main.mjs', 'app.css', 'pages/calendar.mjs'
 for (const p of ['/', '/app.js', '/server/src/config.js', '/clinic/../server/src/config.js', '/clinic/%2e%2e/admin/panel.js', '/clinic/..%5cadmin%5cpanel.js', '/assets/icons/../../sw.js', '/clinic/%00.css', '/%', '//clinic/../sw.js']) assert.equal(resolveFile(p, root), null, p);
 assert.equal(cleanHeaders(new Headers({ 'set-cookie': 'a=b', 'content-type': 'image/png' })).get('set-cookie'), null);
 assert.deepEqual(pickHeaders(new Headers({ cookie: 'x', 'x-hk-csrf': '1' })), { 'x-hk-csrf': '1' });
+// Новые версии программа берёт только из Releases этого репозитория по https; имя файла постоянное.
+const build = JSON.parse(readFileSync(path.join(dir, 'package.json'))).build;
+assert.deepEqual(build.publish, { provider: 'generic', url: 'https://github.com/renbeku/hk-dev/releases/latest/download/' });
+assert.equal(build.nsis.artifactName, 'HealKap-Setup.${ext}');
+assert.ok(build.files.includes('update.cjs'));
 // На Windows git отдаёт строки с \r\n.
 const text = (f) => readFileSync(path.join(root, f), 'utf8').replace(/\r/g, '');
 // Кабинет и панель называют одно и то же одинаково, а права совпадают с сервером.

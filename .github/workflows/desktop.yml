@@ -78,7 +78,7 @@ jobs:
       - name: Установщик ставит программу, и она запускается
         shell: pwsh
         run: |
-          $setup = Start-Process -FilePath (Get-Item dist/HealKap-Setup-*.exe).FullName -ArgumentList '/S', '/D=C:\hk-setup' -PassThru
+          $setup = Start-Process -FilePath (Get-Item dist/HealKap-Setup.exe).FullName -ArgumentList '/S', '/D=C:\hk-setup' -PassThru
           if (-not $setup.WaitForExit(180000)) { throw 'Установка не закончилась за 3 минуты' }
           if ($setup.ExitCode -ne 0) { throw "Установщик вернул код $($setup.ExitCode)" }
           $exe = Get-ChildItem C:\hk-setup -Recurse -Filter HealKap.exe | Select-Object -First 1
@@ -90,10 +90,31 @@ jobs:
           if (-not $w) { throw 'Окно программы не открылось' }
           Write-Output "Окно: $($w.MainWindowTitle)"
           Get-Process HealKap | Stop-Process -Force
+      - name: Прежняя версия сама обновляется до новой
+        shell: pwsh
+        run: |
+          # Та же программа с номером 1.0.0, которая ищет новую версию на этом компьютере, а не в Releases.
+          npx electron-builder --win --x64 --publish never '-c.extraMetadata.version=1.0.0' '-c.publish.url=http://localhost:8099/' '-c.directories.output=old'
+          if ($LASTEXITCODE -ne 0) { throw 'Прежняя версия не собралась' }
+          $setup = Start-Process -FilePath (Get-Item old/HealKap-Setup.exe).FullName -ArgumentList '/S', '/D=C:\hk-setup' -PassThru
+          if (-not $setup.WaitForExit(180000) -or $setup.ExitCode -ne 0) { throw 'Прежняя версия не установилась' }
+          $exe = (Get-ChildItem C:\hk-setup -Recurse -Filter HealKap.exe | Select-Object -First 1).FullName
+          node test-update.mjs dist $exe (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($LASTEXITCODE -ne 0) { throw 'Обновление не прошло' }
+          Get-Process HealKap -ErrorAction SilentlyContinue | Stop-Process -Force
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: HealKap-Windows-update
+          path: desktop/shots/update-*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: HealKap-Windows
-          path: desktop/dist/HealKap-Setup-*.exe
+          path: |
+            desktop/dist/HealKap-Setup.exe
+            desktop/dist/latest.yml
           if-no-files-found: error
           retention-days: 30
 
@@ -121,17 +142,20 @@ jobs:
             if [ "$draft" = false ]; then echo "Версия $VERSION уже выложена"; exit 0; fi
             gh release delete "$tag" --yes
           elif ! grep -q 'release not found' err.txt; then cat err.txt; exit 1; fi
-          mv "out/HealKap-Setup-$VERSION.exe" HealKap-Setup.exe   # имя всегда одно: на нём держится постоянная ссылка
+          mv out/HealKap-Setup.exe out/latest.yml .   # имена всегда одни: на них держатся постоянная ссылка и обновление из программы
+          sha512=$(openssl dgst -sha512 -binary HealKap-Setup.exe | base64 -w0)
+          grep -qx "version: $VERSION" latest.yml && grep -qF "sha512: $sha512" latest.yml || { echo '::error::latest.yml не от этого установщика'; cat latest.yml; exit 1; }
           sum=$(sha256sum HealKap-Setup.exe | cut -d' ' -f1)
           cat >notes.md <<EOF
           Программа HealKap для медцентра, Windows 10 и 11 (64 бита).
 
           1. Скачайте файл \`HealKap-Setup.exe\` ниже и откройте его.
           2. Windows может показать предупреждение «Система Windows защитила ваш компьютер»: у установщика пока нет подписи издателя. Нажмите «Подробнее», затем «Выполнить в любом случае».
-          3. Новую версию ставьте поверх старой, удалять старую не нужно.
+          3. Новую версию ставьте поверх старой, удалять старую не нужно. Начиная с 1.0.21 программа сама сообщает о новой версии и ставит её по кнопке.
+          4. Файл \`latest.yml\` нужен программе для проверки обновлений, скачивать его не нужно.
 
           Контрольная сумма SHA-256 файла \`HealKap-Setup.exe\`:
 
           \`$sum\`
           EOF
-          gh release create "$tag" HealKap-Setup.exe --target "$GITHUB_SHA" --title "HealKap для Windows $VERSION" --notes-file notes.md --latest
+          gh release create "$tag" HealKap-Setup.exe latest.yml --target "$GITHUB_SHA" --title "HealKap для Windows $VERSION" --notes-file notes.md --latest
