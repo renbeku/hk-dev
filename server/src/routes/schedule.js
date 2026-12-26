@@ -94,7 +94,7 @@ export default async function (app) {
     const places = doctor ? await placesOf(db, uid) : [], cabinets = places.filter((x) => x.cabinet), managed = cabinets.length > 0 && cabinets.length === places.length;
     const shifts = await shiftsOf(db, uid, cabinets.map((x) => x.id), ...near(from, days));
     const cal = await calendar(db, uid, from, days, { own: true, base: !managed, shifts, away: shifts });
-    for (const d of cal.days) for (const s of d.slots) delete s.sh;
+    for (const d of cal.days) for (const s of d.slots) { delete s.sh; delete s.roomId; }
     // managed: часы приёма задают смены в медцентрах, личные часы врача не действуют.
     return { ...cal, booking: await bookingOn(db, uid), connected: !doctor || places.length > 0, managed, clinics: cabinets.map((x) => ({ id: x.id, name: x.name })) };
   });

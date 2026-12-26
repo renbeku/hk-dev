@@ -310,6 +310,9 @@ export default async function (app) {
       if ((b.roomId && b.roomId !== room) || (b.minutes && b.minutes !== minutes)) {
         const p = await place(q, req, { doctorId: a.doctor_id, branchId: a.branch_id, roomId: b.roomId || room, at: a.starts_at });
         minutes = b.minutes || minutes; await free(q, req, p, minutes, a.id); room = p.room;
+      } else if (room) {   // кабинет закрыли, пока запись ждала
+        const by = await roomHeld(q, { clinic: a.clinic_id, doctor: a.doctor_id, branch: a.branch_id, tz: a.tz, room, at: a.starts_at, minutes, except: a.id });
+        if (by?.closed) await refuse(q, req, { code: 'room_busy', by }, { day: localDay(a.starts_at, a.tz) });
       }
     }
     await q.query('UPDATE appointments SET status = $2, room_id = $4, minutes = $5, ver = ver + 1, cancelled_by = CASE WHEN $2 = $3 THEN clinic_id ELSE cancelled_by END WHERE id = $1', [a.id, b.status, 'cancelled', room, minutes]);

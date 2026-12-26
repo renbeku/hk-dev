@@ -30,7 +30,8 @@ export async function findPlace(q, w, now = new Date()) {
   for (const s of list) {
     if (best && s.a >= best.at) break;   // смены по порядку: раньше найденного уже не будет
     const busy = (await q.query(`SELECT starts_at, minutes FROM appointments WHERE status IN ${ACTIVE_SQL} AND (doctor_id = $1 OR room_id = $2)
-        AND starts_at < $4 AND starts_at > $3::timestamptz - interval '1 day' AND starts_at + make_interval(mins => minutes) > $3 ORDER BY starts_at`, [s.doctor, s.room, new Date(s.a), new Date(s.b)])).rows;
+        AND starts_at < $4 AND starts_at > $3::timestamptz - interval '1 day' AND starts_at + make_interval(mins => minutes) > $3
+      UNION ALL SELECT starts_at, (extract(epoch FROM ends_at - starts_at) / 60)::int FROM clinic_room_blocks WHERE room_id = $2 AND starts_at < $4 AND ends_at > $3 ORDER BY 1`, [s.doctor, s.room, new Date(s.a), new Date(s.b)])).rows;
     let t = s.a;
     for (const x of busy) { if (+x.starts_at - Math.ceil(t / STEP) * STEP >= w.minutes * 60000) break; t = Math.max(t, +x.starts_at + x.minutes * 60000); }
     t = Math.ceil(t / STEP) * STEP;

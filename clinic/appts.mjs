@@ -182,7 +182,7 @@ export async function confirmAppt(ctx, id) {
     const f = $('form', d), el = f.elements.minutes, my = ++turn; if (!el.checkValidity()) return;
     const n = +el.value, r = await get(`/app/clinic/appts/${id}/rooms?minutes=${n}`); if (my !== turn || !f.isConnected) return;
     $('#when', d).textContent = tr`${hm(t.min)} до ${hm(at(new Date(+new Date(a.at) + n * 60000), a.tz).min)}`;
-    const free = r.rooms.some((x) => x.id === room && !x.busy) ? room : null, why = (x) => (x.from ? tr`занят с ${x.from} до ${x.to}` + (x.name ? ', ' + x.name : '') : tr('занят'));
+    const free = r.rooms.some((x) => x.id === room && !x.busy) ? room : null, why = (x) => (x.closed ? tr`закрыт с ${x.from} до ${x.to}` : x.from ? tr`занят с ${x.from} до ${x.to}` + (x.name ? ', ' + x.name : '') : tr('занят'));
     draw($('#rooms', d), r.rooms.length ? html`<label>Кабинет<select name="room" required>${!free && html`<option value="">${tr('Выберите кабинет')}</option>`}${r.rooms.map((x) => html`<option value="${x.id}" ${x.id === free ? 'selected' : ''} ${x.busy ? 'disabled' : ''}>${x.name}${x.busy ? ', ' + why(x.busy) : ''}</option>`)}</select></label>`
       : html`<p class="muted small">В филиале нет кабинетов. Добавьте их в разделе «Филиалы», и программа не даст двум врачам занять один кабинет.</p>`);
     const stop = $('#stop', d); stop.hidden = !r.stop; stop.textContent = r.stop ? errText({ code: r.stop, data: r }) : '';

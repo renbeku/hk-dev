@@ -54,6 +54,7 @@ export function clash(s, list) {
 /** Кем и на какое время занято. Имя врача, которого сотрудник не видит, и время в чужом филиале не раскрываем. */
 export async function heldBy(q, req, by) {
   const all = branchScope(req); if (all && !all.includes(by.branch_id)) return {};
+  if (by.closed) return { busy: { from: hmOf(by.from_min), to: hmOf(by.to_min), closed: true } };
   const name = seesDoctor(req, by.doctor_id) && (await q.query('SELECT hk_pub_name(display_name, role) AS name FROM users WHERE id = $1', [by.doctor_id])).rows[0]?.name;
   return { busy: { from: hmOf(by.from_min), to: hmOf(by.to_min), ...(name ? { name } : {}) } };
 }

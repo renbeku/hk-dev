@@ -48,7 +48,10 @@ async function working(q, { clinic, doctor, branch, tz, day }) {
   return out;
 }
 
-/** Почему это время занять нельзя: врач не работает, занят или занят кабинет. null, если можно. */
+/** Закрыт ли кабинет в это время: с какого и до какого момента. */
+const closedAt = async (q, room, at, minutes) => (await q.query('SELECT starts_at, ends_at FROM clinic_room_blocks WHERE room_id = $1 AND starts_at < $3 AND ends_at > $2 ORDER BY starts_at LIMIT 1', [room, new Date(at), new Date(+at + minutes * 60000)])).rows[0];
+
+/** Почему это время занять нельзя: врач не работает, занят, занят или закрыт кабинет. null, если можно. */
 export async function blocked(q, { clinic, doctor, branch, tz, day, room, at, minutes, except = null }) {
   const a = +at, b = a + minutes * 60000;
   if (!(await working(q, { clinic, doctor, branch, tz, day })).some(([x, y]) => x <= a && b <= y)) return 'out_of_shift';
@@ -56,7 +59,8 @@ export async function blocked(q, { clinic, doctor, branch, tz, day, room, at, mi
   const hit = (await q.query(`SELECT bool_or(doctor_id = $1) AS doctor FROM appointments
      WHERE status IN ${ACTIVE_SQL} AND (doctor_id = $1 OR room_id = $2) AND ($3::uuid IS NULL OR id <> $3)
        AND starts_at < $5 AND starts_at > $4::timestamptz - interval '1 day' AND starts_at + make_interval(mins => minutes) > $4`, [doctor, room, except, new Date(a), new Date(b)])).rows[0];
-  return hit.doctor === null ? null : hit.doctor ? 'doctor_busy' : 'room_busy';
+  if (hit.doctor !== null) return hit.doctor ? 'doctor_busy' : 'room_busy';
+  return room && (await closedAt(q, room, at, minutes)) ? 'room_busy' : null;
 }
 
 /** Когда врач занят другой записью: с какого по какое время. Чья она, не раскрываем. null, если свободен. */
@@ -66,16 +70,41 @@ export async function doctorHeld(q, { doctor, tz, at, minutes, except = null }) 
   return x.a && { from: localTime(x.a, tz), to: localTime(x.b, tz) };
 }
 
-/** Кем занят кабинет: запись к другому врачу или его часы приёма в этом кабинете. null, если свободен. */
+/** Кем занят кабинет: он закрыт, в нём запись к другому врачу или его часы приёма. null, если свободен. */
 export async function roomHeld(q, { clinic, doctor, branch, tz, room, at, minutes, except = null }) {
   if (!room) return null;
-  const a = +at, b = a + minutes * 60000;
+  const a = +at, b = a + minutes * 60000, shut = await closedAt(q, room, at, minutes);
+  if (shut) {   // закрыт на несколько дней: показываем часть, которая приходится на этот день
+    const day = localDay(at, tz), min = (d, edge) => (localDay(d, tz) === day ? toMin(localTime(d, tz)) : edge);
+    return { closed: true, branch_id: branch, from_min: min(shut.starts_at, 0), to_min: min(shut.ends_at, 1440) };
+  }
   const x = (await q.query(`SELECT doctor_id, starts_at, minutes FROM appointments WHERE status IN ${ACTIVE_SQL} AND room_id = $1 AND doctor_id <> $2 AND ($3::uuid IS NULL OR id <> $3)
       AND starts_at < $5 AND starts_at > $4::timestamptz - interval '1 day' AND starts_at + make_interval(mins => minutes) > $4 ORDER BY starts_at LIMIT 1`, [room, doctor, except, new Date(a), new Date(b)])).rows[0];
   if (x) { const from = toMin(localTime(x.starts_at, tz)); return { doctor_id: x.doctor_id, branch_id: branch, from_min: from, to_min: (from + x.minutes) % 1440 || 1440 }; }
   const list = (await q.query(`SELECT s.doctor_id, s.branch_id, to_char(s.day, 'YYYY-MM-DD') AS day, s.from_min, s.to_min FROM clinic_shifts s WHERE s.clinic_id = $1 AND s.room_id = $2 AND s.doctor_id <> $3
       AND s.day BETWEEN $4::date - 1 AND $4::date + 1 AND NOT EXISTS (SELECT 1 FROM clinic_absences z WHERE z.clinic_id = s.clinic_id AND z.doctor_id = s.doctor_id AND s.day BETWEEN z.from_day AND z.to_day)`, [clinic, room, doctor, localDay(at, tz)])).rows;
   return list.find((s) => +momentOf(s.day, s.from_min, tz) < b && a < +momentOf(s.day, s.to_min, tz)) || null;
+}
+
+/**
+ * Свободный кабинет филиала для врача: сначала кабинет его смены, а если он занят или закрыт, любой другой. Нужный кабинет сотрудник выбирает при подтверждении.
+ * Возвращает pick(shift, at, ms): id кабинета, null, если в филиале их нет, и undefined, если все заняты.
+ */
+export async function roomPicker(q, doctor, shifts, except = null) {
+  const branches = [...new Set(shifts.map((s) => s.branch_id))]; if (!branches.length) return () => null;
+  const rooms = (await q.query('SELECT id, branch_id FROM clinic_rooms WHERE branch_id = ANY($1) AND archived_at IS NULL ORDER BY name, id', [branches])).rows, ids = [...new Set([...rooms.map((r) => r.id), ...shifts.map((s) => s.room_id).filter(Boolean)])];
+  const from = new Date(Math.min(...shifts.map((s) => s.a))), to = new Date(Math.max(...shifts.map((s) => s.b))), held = new Map(ids.map((id) => [id, []]));
+  const add = (rows) => { for (const x of rows) held.get(x.room_id).push([+x.a, +x.b]); };
+  add((await q.query(`SELECT room_id, starts_at AS a, starts_at + make_interval(mins => minutes) AS b FROM appointments WHERE room_id = ANY($1) AND status IN ${ACTIVE_SQL} AND starts_at > $2::timestamptz - interval '1 day' AND starts_at < $3 AND ($4::uuid IS NULL OR id <> $4)`, [ids, from, to, except])).rows);
+  add((await q.query('SELECT room_id, starts_at AS a, ends_at AS b FROM clinic_room_blocks WHERE room_id = ANY($1) AND starts_at < $3 AND ends_at > $2', [ids, from, to])).rows);
+  add((await q.query(`SELECT s.room_id, to_char(s.day, 'YYYY-MM-DD') AS day, s.from_min, s.to_min, coalesce(b.timezone, c.timezone) AS tz FROM clinic_shifts s JOIN clinic_branches b ON b.id = s.branch_id JOIN clinics c ON c.user_id = s.clinic_id
+     WHERE s.room_id = ANY($1) AND s.doctor_id <> $2 AND s.day BETWEEN $3::date - 1 AND $4::date + 1 AND NOT EXISTS (SELECT 1 FROM clinic_absences z WHERE z.clinic_id = s.clinic_id AND z.doctor_id = s.doctor_id AND s.day BETWEEN z.from_day AND z.to_day)`, [ids, doctor, from, to])).rows
+    .map((s) => ({ room_id: s.room_id, a: momentOf(s.day, s.from_min, s.tz), b: momentOf(s.day, s.to_min, s.tz) })));
+  const free = (id, at, ms) => !held.get(id).some(([a, b]) => a < at + ms && at < b);
+  return (s, at, ms) => {
+    if (s.room_id ? free(s.room_id, at, ms) : !rooms.some((r) => r.branch_id === s.branch_id)) return s.room_id;
+    return rooms.find((r) => r.branch_id === s.branch_id && free(r.id, at, ms))?.id;
+  };
 }
 
 /** Будущие записи врача, которые больше не попадают в его смены (после правки или удаления смены). */

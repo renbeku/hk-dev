@@ -1,5 +1,5 @@
 // Вход, боковое меню, переключение разделов и опрос новых событий.
-import { $, $$, api, avatar, clock, confirmDialog, dayLong, draw, errText, fileUrl, get, getBranches, html, icon, loadPlace, localDay, place, post, run, setPlace, setHooks, setStaff, setTz, toast } from './core.mjs';
+import { $, $$, api, avatar, clock, confirmDialog, dayLong, dialog, draw, errText, fileUrl, get, getBranches, html, icon, loadPlace, localDay, place, post, run, setPlace, setHooks, setStaff, setTz, toast } from './core.mjs';
 import { confirmIdentity, lockScreen, welcome } from './access.mjs';
 import { jobOf } from './perms.mjs';
 import home from './pages/home.mjs';
@@ -8,6 +8,7 @@ import hours from './pages/hours.mjs';
 import chats from './pages/chats.mjs';
 import doctors from './pages/doctors.mjs';
 import shifts from './pages/shifts.mjs';
+import rooms from './pages/rooms.mjs';
 import board from './pages/board.mjs';
 import patients from './pages/patients.mjs';
 import branches from './pages/branches.mjs';
@@ -30,9 +31,9 @@ import { offerPin } from './pin.mjs';
 import { linkResume, lostBackup, showAsks } from './secure.mjs';
 
 // «Запись» у сотрудника это записи по врачам; у общего входа, которому они закрыты, общий график медцентра.
-const PAGES = { home, board: (el, ctx) => (me.member ? board : calendar)(el, ctx), patients, hours, shifts, chats, doctors, branches, page, services, waits, posts, orders, reviews, notices, staff, devices, history, settings };
+const PAGES = { home, rooms, board: (el, ctx) => (me.member ? board : calendar)(el, ctx), patients, hours, shifts, chats, doctors, branches, page, services, waits, posts, orders, reviews, notices, staff, devices, history, settings };
 // Раздел, значок, название, право, нужен ли вход сотрудника. staff и owner: раздел только для входа сотрудника или владельца.
-const NAV = [['home', 'home', tr('Главная')], ['board', 'board', tr('Запись'), 'appts.view'], ['patients', 'user', tr('Пациенты'), 'patients', true], ['waits', 'queue', tr('Лист ожидания'), 'appts.view', true], ['hours', 'clock', tr('График'), 'general.edit'], ['shifts', 'plan', tr('Смены врачей'), 'appts.view', true], ['chats', 'chat', tr('Сообщения'), 'chats'], ['doctors', 'doc', tr('Врачи'), 'doctors'], ['branches', 'pin', tr('Филиалы'), 'staff'], ['page', 'page', tr('Страница'), 'profile.edit'], ['services', 'price', tr('Услуги и цены'), 'profile.edit', true], ['posts', 'post', tr('Посты'), 'posts'], ['orders', 'bag', tr('Заказы'), 'orders'], ['reviews', 'star', tr('Отзывы')], ['notices', 'bell', tr('Уведомления'), 'notices'],
+const NAV = [['home', 'home', tr('Главная')], ['board', 'board', tr('Запись'), 'appts.view'], ['rooms', 'door', tr('Кабинеты'), 'appts.view', true], ['patients', 'user', tr('Пациенты'), 'patients', true], ['waits', 'queue', tr('Лист ожидания'), 'appts.view', true], ['hours', 'clock', tr('График'), 'general.edit'], ['shifts', 'plan', tr('Смены врачей'), 'appts.view', true], ['chats', 'chat', tr('Сообщения'), 'chats'], ['doctors', 'doc', tr('Врачи'), 'doctors'], ['branches', 'pin', tr('Филиалы'), 'staff'], ['page', 'page', tr('Страница'), 'profile.edit'], ['services', 'price', tr('Услуги и цены'), 'profile.edit', true], ['posts', 'post', tr('Посты'), 'posts'], ['orders', 'bag', tr('Заказы'), 'orders'], ['reviews', 'star', tr('Отзывы')], ['notices', 'bell', tr('Уведомления'), 'notices'],
   ['staff', 'team', tr('Персонал'), 'staff.view'], ['devices', 'screen', tr('Устройства'), 'staff'], ['history', 'log', tr('История'), 'audit.view'], ['settings', 'gear', tr('Настройки')]];
 /** Есть ли право. Общий вход медцентра может всё, кроме сотрудников, отделений и истории. general: общий график медцентра, у него нет ни филиала, ни отделения. */
 const can = (p) => !p || (p === 'general' ? can('appts.view') && !me.member?.bounded : p === 'general.edit' ? can('schedule.edit') && !me.member?.bounded : p === 'doctors' ? (!!me.member && can('appts.view')) || can('doctors.manage') : p === 'staff' ? !!me.member : p === 'owner' ? me.member?.role === 'owner' : p === 'rooms' ? me.member?.role === 'owner' || ['manager', 'chief'].includes(me.member?.post) : !me.member && /^(audit|staff|departments)\.|^pay$/.test(p) ? false : !me.member || me.member.permissions.includes(p));
@@ -45,12 +46,22 @@ let me = null, cur = null, leave = null, turn = 0, timer = 0, seen = null;
 const counts = { chats: 0, notices: 0, board: 0 };   // board: просьбы врачей и записи, которые ждут подтверждения
 let beat = 0;   // события спрашиваем раз в 20 секунд, а пока связи нет, раз в 5
 
+/** Филиал слева вверху. Выбирает только владелец, у остальных там их филиалы. */
+const picks = () => can('owner') && me.branches?.length > 1;
+const placeName = () => (!picks() ? me.branches?.map((b) => b.name).join(', ') : me.branches.find((b) => b.id === place())?.name || tr('Все филиалы'));
+function drawPlace() { const b = $('#place b'); if (b) { b.textContent = placeName(); $('#place').title = `${tr('Филиал')}: ${placeName()}`; } }
+function choosePlace() {
+  const item = (id, name, note) => html`<li><button type="button" data-k="pick" data-id="${id}" aria-pressed="${id === place()}"><div><b>${name}</b>${note && html`<small>${note}</small>`}</div>${id === place() && icon('ok')}</button></li>`;
+  dialog(tr('Выберите филиал'), html`<ul class="rows places">${me.branches.map((b) => item(b.id, b.name, b.address))}${item('', tr('Все филиалы'), tr('Записи, врачи и кабинеты всех филиалов вместе'))}</ul>`, {
+    onClick: (b, close) => { setPlace(b.dataset.id); close(); drawPlace(); go(cur); } });
+}
+
 /** Открыть раздел. arg передаётся разделу (например, день календаря). */
 async function go(name, arg) {
   if (!me || locked) return;
   if (!visible(name)) name = 'home';
   if (leave) { const f = leave; leave = null; f(); }
-  if ((place() || arg?.open) && arg?.branch && arg.branch !== place() && $('#place')) { setPlace(arg.branch); $('#place').value = arg.branch; }   // открывают другой филиал или его запись
+  if ((place() || arg?.open) && arg?.branch && arg.branch !== place() && picks()) { setPlace(arg.branch); drawPlace(); }   // открывают другой филиал или его запись
   cur = name;
   const my = ++turn, view = $('#view');
   $$('#nav button').forEach((b) => { const on = b.dataset.go === name; b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
@@ -80,9 +91,10 @@ let find = null, online = true;
 function shell() {
   const m = me.member, nav = NAV.filter(([k]) => visible(k));
   draw(root, html`<div class="shell ${slim() ? 'slim' : ''}"><aside><div class="brand"><img src="${me.photo ? fileUrl(me.photo) : '/assets/icons/clinic-192.png?v=1'}" alt=""><div><span class="wm" role="img" aria-label="HealKap"></span><small title="${me.name}">${me.name}</small></div></div>
+    ${me.branches?.length > 0 && (picks() ? html`<button class="place" id="place" title="${tr('Филиал')}: ${placeName()}">${icon('pin')}<span><small>Филиал</small><b>${placeName()}</b></span>${icon('down')}</button>` : html`<div class="place" id="place" title="${tr('Филиал')}: ${placeName()}">${icon('pin')}<span><small>Филиал</small><b>${placeName()}</b></span></div>`)}
     <nav id="nav" aria-label="Разделы">${nav.map(([k, i, t]) => html`<button data-go="${k}" title="${t}">${icon(i)}<span>${t}</span><i class="cnt" data-cnt="${k}" hidden></i></button>`)}</nav>
     <div class="foot"><button data-slim title="Свернуть или развернуть меню">${icon('side')}<span>Свернуть меню</span></button><button data-exit title="Выйти">${icon('out')}<span>Выйти</span></button></div></aside>
-    <div class="work"><header class="top"><button class="round" data-menu aria-label="Меню" aria-expanded="false" aria-controls="nav">${icon('menu')}</button><h2 id="title"></h2>${me.branches?.length > 1 && html`<select class="place" id="place" aria-label="Филиал" title="Филиал"><option value="">Все филиалы</option>${me.branches.map((b) => html`<option value="${b.id}" ${b.id === place() ? 'selected' : ''}>${b.name}</option>`)}</select>`}<div class="find" id="find"></div>
+    <div class="work"><header class="top"><button class="round" data-menu aria-label="Меню" aria-expanded="false" aria-controls="nav">${icon('menu')}</button><h2 id="title"></h2><div class="find" id="find"></div>
       <div class="now-at" title="Время медцентра"><b id="time"></b><small id="date"></small></div><div class="net" id="net" role="status"></div>
       ${visible('notices') && html`<button class="round" data-go="notices" aria-label="Уведомления" title="Уведомления">${icon('bell')}<i class="cnt" data-cnt="notices" hidden></i></button>`}${visible('chats') && html`<button class="round" data-go="chats" aria-label="Непрочитанные сообщения" title="Непрочитанные сообщения">${icon('chat')}<i class="cnt" data-cnt="chats" hidden></i></button>`}
       <button class="me" data-go="settings" title="${m ? [m.name, jobOf(m), me.device.name].join(', ') : me.name}">${m ? avatar(m.name, m.photo) : avatar(me.name, me.photo)}<span><b>${m ? m.name : me.name}</b><small>${m ? jobOf(m) : html`Общий вход`}</small><small>${m ? me.device.name : '@' + me.login}</small></span></button>
@@ -94,10 +106,10 @@ function shell() {
   $('.shell').onkeydown = (e) => { if (e.key === 'Escape') menu(false); };
   $('.shell').ontouchstart = (e) => { x0 = $('.shell').classList.contains('menu') ? e.touches[0].clientX : null; };
   $('.shell').ontouchend = (e) => { if (x0 !== null && x0 - e.changedTouches[0].clientX > 60) menu(false); x0 = null; };
-  $('.shell').onchange = (e) => { if (e.target.id === 'place') { setPlace(e.target.value); go(cur); } };
   $('.shell').onclick = (e) => {
     if (e.target.closest('[data-menu]')) return menu(true);
     if (e.target.closest('.shade, aside button')) menu(false);
+    if (e.target.closest('button#place')) return choosePlace();
     const b = e.target.closest('nav [data-go], .top [data-go], [data-slim], [data-exit], [data-lock]'); if (!b) return;
     if (b.dataset.go) go(b.dataset.go);
     if ('slim' in b.dataset) { setSlim(!slim()); $('.shell').classList.toggle('slim', slim()); }
@@ -254,7 +266,7 @@ async function enter() {
   const s = await get('/app/clinic/state');
   if (s.locked) return showLock(s.name, s.pin, s.ways);
   const [user, info, branches] = await Promise.all([get('/app/me'), get('/app/clinic/me'), getBranches()]);
-  loadPlace(info.member.id, branches);
+  loadPlace(info.member.id, branches, info.member.role === 'owner');
   start({ ...user, ...info, branches });
 }
 function first(note = '') {

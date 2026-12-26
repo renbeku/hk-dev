@@ -4,7 +4,7 @@ import { mailLater } from './mail-notify.js';
 import { MAIL } from './mail-texts.js';
 import { closeWaits } from './routes/clinic-waits.js';
 import { notify } from './notify.js';
-import { ACTIVE_SQL, CONSULT, PLACE, apptLog, blocked, lockAppts, placesOf, shiftsOf, unconfirmed } from './clinic-book.js';
+import { ACTIVE_SQL, CONSULT, PLACE, apptLog, blocked, lockAppts, placesOf, roomPicker, shiftsOf, unconfirmed } from './clinic-book.js';
 import { careName } from './names.js';
 import { addDays, dowOf, hmOf, localDay, localTime, momentOf, toMin, zoneOf } from './zone.js';
 
@@ -36,7 +36,7 @@ export const rulesOf = async (q, uid) => (await q.query('SELECT rules FROM docto
 
 /**
  * Календарь врача на days дней с from: каждое окно — free (свободно), booked (занято), closed (закрыто врачом),
- * busy (пересекается с записью на другое время или занят кабинет),
+ * busy (пересекается с записью на другое время или в филиале нет свободного кабинета),
  * past (время прошло или уже поздно записываться), full (достигнут предел записей за день), later (запись ещё не открыта).
  * base — окна по личному графику; shifts — смены врача в медцентрах, окна идут и по ним. Правила записи у смены свои (их задаёт медцентр),
  * а выходные и окна, которые врач закрыл в личном графике, на смены не действуют.
@@ -53,9 +53,9 @@ export async function calendar(q, uid, from, days, { own = false, except = null,
         (SELECT k.at FROM clinic_asks k WHERE k.appt_id = a.id AND k.done_at IS NULL) AS ask,
         a.clinic_id IS NOT NULL AND a.starts_at < now() AND NOT EXISTS (SELECT 1 FROM clinic_staff s WHERE s.clinic_id = a.clinic_id AND s.doctor_id = a.doctor_id) AS gone
       FROM appointments a LEFT JOIN clinic_branches b ON b.id = a.branch_id LEFT JOIN users u ON u.id = a.patient_id LEFT JOIN clinic_patients cp ON cp.id = a.clinic_patient_id
-     WHERE (a.doctor_id = $1 OR a.room_id = ANY($5)) AND a.status IN ${ACTIVE_SQL} AND a.starts_at >= $2 AND a.starts_at < $3
-       AND ($4::uuid IS NULL OR a.id <> $4)`, [uid, t0, t1, except, shifts.map((s) => s.room_id).filter(Boolean)])).rows;
-  const appts = taken.filter((a) => a.doctor_id === uid && !(own && a.gone)), seen = own ? appts.filter((a) => !unconfirmed(a)) : appts, byTime = new Map(seen.map((a) => [+a.starts_at, a]));
+     WHERE a.doctor_id = $1 AND a.status IN ${ACTIVE_SQL} AND a.starts_at >= $2 AND a.starts_at < $3
+       AND ($4::uuid IS NULL OR a.id <> $4)`, [uid, t0, t1, except])).rows, roomAt = await roomPicker(q, uid, shifts, except);
+  const appts = taken.filter((a) => !(own && a.gone)), seen = own ? appts.filter((a) => !unconfirmed(a)) : appts, byTime = new Map(seen.map((a) => [+a.starts_at, a]));
   const hits = (list, at, len) => list.some((a) => +a.starts_at < at + len && +a.starts_at + a.minutes * 60000 > at);
   const now = Date.now();
   const grid = new Map();   // начало окна -> { day, t, sh: смена }
@@ -77,10 +77,10 @@ export async function calendar(q, uid, from, days, { own = false, except = null,
     const day = addDays(from, i), sp = (base && special.get(day)) || null;
     const count = (clinic) => appts.filter((a) => (a.clinic_id || null) === clinic && localDay(a.starts_at, tz) === day).length;
     const slots = [...grid].filter(([, g]) => g.day === day).sort((x, y) => x[0] - y[0]).map(([at, g]) => {
-      const a = byTime.get(at), room = g.sh?.room_id, r = rulesAt(g.sh), len = lenAt(g.sh);
-      const status = a ? 'booked' : hits(appts, at, len) || (room && hits(taken.filter((x) => x.room_id === room), at, len)) ? 'busy' : !g.sh && blocks.has(at) ? 'closed' : at < now ? 'past' : day > localDay(new Date(now + r.horizon * 864e5), tz) ? 'later' : at < now + r.notice * 3600e3 ? 'past'
+      const a = byTime.get(at), r = rulesAt(g.sh), len = lenAt(g.sh), room = g.sh ? roomAt(g.sh, at, len) : null;
+      const status = a ? 'booked' : hits(appts, at, len) || room === undefined ? 'busy' : !g.sh && blocks.has(at) ? 'closed' : at < now ? 'past' : day > localDay(new Date(now + r.horizon * 864e5), tz) ? 'later' : at < now + r.notice * 3600e3 ? 'past'
         : r.maxPerDay && count(g.sh?.clinic_id || null) >= r.maxPerDay ? 'full' : 'free';
-      const s = { t: g.t, at: new Date(at).toISOString(), status, sh: g.sh };
+      const s = { t: g.t, at: new Date(at).toISOString(), status, sh: g.sh, roomId: room };
       if (own && a) s.appt = { id: a.id, patient: a.patient || 'Пациент', service: a.service, minutes: a.minutes, wait: ['new', 'pending'].includes(a.status), ...(a.ask ? { ask: a.ask } : {}) };
       const at0 = a || g.sh;
       if (own && at0?.clinic_id) Object.assign(s, { clinic: at0.clinic_id, place: at0.place || '', room: at0.room || '', step: CONSULT.minutes });
@@ -121,7 +121,7 @@ export const freeAt = async (q, t, at, except = null) => {
   const cal = await offer(q, t, addDays(localDay(at, await zoneOf(q, t.id)), -1), 3, except);
   const s = cal.days.flatMap((d) => d.slots).find((x) => +new Date(x.at) === +at);
   if (!s || s.status !== 'free') throw new HttpError(409, 'slot_unavailable');
-  return { minutes: s.sh ? CONSULT.minutes : cal.rules.slot, sh: s.sh };
+  return { minutes: s.sh ? CONSULT.minutes : cal.rules.slot, sh: s.sh, room: s.roomId ?? null };
 };
 
 /**
@@ -139,15 +139,15 @@ export async function createAppt(q, app, { patient, doctorId, clinicId, at, serv
   if (!(await q.query(`SELECT 1 FROM users WHERE id = $1 AND status = 'active' FOR KEY SHARE`, [patient.id])).rowCount) throw new HttpError(400, 'bad_participants');
   // Через медцентр пациент записывается на консультацию, и запись ждёт подтверждения. HealKap может записать и на другое.
   const service = clinic && own ? CONSULT.service : text.trim() || (clinic ? CONSULT.service : ''), status = 'new';
-  const { minutes, sh } = await freeAt(q, t, at), tz = sh?.tz || (await zoneOf(q, doctorId)), who = patient.name || 'Пациент';
+  const { minutes, sh, room } = await freeAt(q, t, at), tz = sh?.tz || (await zoneOf(q, doctorId)), who = patient.name || 'Пациент';
   let id;
   if (clinic) {
-    if (await blocked(q, { clinic, doctor: doctorId, branch: sh.branch_id, tz, day: sh.day, room: sh.room_id, at, minutes })) throw new HttpError(409, 'slot_unavailable');
+    if (await blocked(q, { clinic, doctor: doctorId, branch: sh.branch_id, tz, day: sh.day, room, at, minutes })) throw new HttpError(409, 'slot_unavailable');
     // Пациент попадает в базу медцентра один раз. Имя, которое исправил медцентр, не затираем.
     const pid = (await q.query('SELECT id FROM clinic_patients WHERE clinic_id = $1 AND user_id = $2', [clinic, patient.id])).rows[0]?.id
       || (await q.query('INSERT INTO clinic_patients(clinic_id, user_id, name) VALUES($1,$2,$3) RETURNING id', [clinic, patient.id, who])).rows[0].id;
     const a = (await q.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, minutes, service, kind, status, clinic_id, clinic_patient_id, branch_id, room_id, source, price_minor)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id, number`, [doctorId, patient.id, at, minutes, service, kind, status, clinic, pid, sh.branch_id, sh.room_id, own ? 'app' : 'other', price])).rows[0];
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id, number`, [doctorId, patient.id, at, minutes, service, kind, status, clinic, pid, sh.branch_id, room, own ? 'app' : 'other', price])).rows[0];
     id = a.id;
     await apptLog(q, app.cfg, id, { who: own ? `Пациент ${who}` : 'HealKap', action: 'create', after: { status, at } });
     await closeWaits(q, { clinic, patient: pid, doctor: doctorId, day: sh.day });

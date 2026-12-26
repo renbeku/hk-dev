@@ -76,7 +76,7 @@ nav button span,.foot button span{overflow:hidden;text-overflow:ellipsis;white-s
 main{overflow-y:auto;min-width:0}
 
 /* Боковое меню, свёрнутое до значков */
-.slim{grid-template-columns:68px minmax(0,1fr)}.slim .brand{padding:0 3px}.slim .brand>div,.slim nav button span,.slim .foot button span{display:none}
+.slim{grid-template-columns:68px minmax(0,1fr)}.slim .brand{padding:0 3px}.slim .brand>div,.slim nav button span,.slim .foot button span,.slim .place>span,.slim .place>svg+span+svg{display:none}.slim .place{justify-content:center;padding:0}
 .slim nav button,.slim .foot button{justify-content:center;padding:0;position:relative}.slim nav .cnt{position:absolute;top:1px;right:1px;min-width:18px;padding:0 4px;font-size:11px;line-height:18px}.slim [data-slim] svg{transform:scaleX(-1)}
 
 nav button[data-go=board] span{white-space:normal;line-height:1.15}
@@ -84,7 +84,9 @@ nav button[data-go=board] span{white-space:normal;line-height:1.15}
 .top{display:flex;align-items:center;gap:14px;padding:11px 28px;border-bottom:1px solid var(--line);min-width:0}
 .top>h2{margin:0;font-size:20px;line-height:1.15;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;text-overflow:ellipsis;flex:0 1 200px;min-width:90px}
 .find{position:relative;flex:1 1 320px;max-width:460px;min-width:120px}.find input:not([type=file]){margin:0;padding-left:42px}.find>svg{position:absolute;left:14px;top:11px;color:var(--muted);pointer-events:none}
-.top>.place{flex:0 1 210px;min-width:150px;width:auto;margin:0;text-overflow:ellipsis}.top:has(.place)>h2{flex:0 1 auto}.top:has(.place)>.find{margin-right:auto}.top:has(.place) .now-at{margin-left:0}
+/* Филиал слева вверху: у владельца это кнопка, у остальных подпись. */
+.place{display:flex;align-items:center;gap:7px;width:100%;min-height:46px;margin:-6px 0 14px;padding:5px 11px;border-radius:23px;text-align:left}button.place{border:1px solid rgb(var(--ink)/.2)}button.place:hover{background:rgb(var(--ink)/.06)}
+.place>svg{flex:none;width:18px;height:18px}.place>span{flex:1;min-width:0}.place b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;font-size:14px;line-height:1.2}.place small{display:block;font-size:12px;color:var(--muted);line-height:1.2}.places button{display:flex;width:100%;align-items:center;gap:12px}.places button>div{flex:1;min-width:0}.places button svg{flex:none;width:20px;height:20px;color:#0D8AF7}
 .found{position:absolute;z-index:6;top:50px;left:0;width:max(100%,420px);max-height:min(560px,calc(100vh - 90px - var(--bar)));overflow-y:auto;padding:8px;background:var(--pop);border:1px solid rgb(var(--ink)/.2);border-radius:22px;box-shadow:var(--shadow)}
 .found h3{margin:8px 12px 4px;font-size:13px;font-weight:400;color:var(--muted)}.found button{display:flex;align-items:center;gap:12px;width:100%;min-height:42px;padding:6px 12px;border-radius:14px}.found button.on,.found button:hover{background:rgb(var(--ink)/.08)}.found button div{flex:1;min-width:0}.found b,.found small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .now-at{margin-left:auto;text-align:right;line-height:1.25;white-space:nowrap}.now-at b{display:block;font-variant-numeric:tabular-nums}
@@ -236,6 +238,8 @@ input.pin{text-align:center;letter-spacing:.5em;font-size:22px}
 .board .open{position:absolute;left:0;right:0;background:repeating-linear-gradient(rgb(var(--ink)/.12) 0 1px,transparent 1px calc(var(--hour)/2)),var(--pane)}.board .hours-col .col{background:none}
 .appt{border:1px solid rgb(var(--st));background:linear-gradient(rgb(var(--st)/.22),rgb(var(--st)/.22)),var(--pane)}.day .appt{position:absolute;left:4px;right:4px;overflow:hidden;padding:3px 9px;border-left-width:4px;border-radius:9px;text-align:left;line-height:1.3;font-size:13px;z-index:1}
 .appt b,.appt small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.appt.tiny{padding:0 9px}.appt.tiny small{display:none}.appt[data-id]:hover{filter:brightness(1.1)}.day .appt.gone{left:55%;opacity:.75;z-index:0}.appt.lifted{opacity:.4}
+.rooms-day .col{background:repeating-linear-gradient(rgb(var(--ink)/.12) 0 1px,transparent 1px calc(var(--hour)/2))}.rooms-day .col[data-room]{cursor:pointer}.rooms-day .rota{position:absolute;left:0;right:0;border-left:3px solid rgb(13 138 247/.6);background:rgb(13 138 247/.1)}
+.rooms-day .appt{display:flex;flex-direction:column;justify-content:flex-start}.rooms-day .appt.shut{--st:231 13 13;background:repeating-linear-gradient(135deg,rgb(var(--st)/.2) 0 6px,transparent 6px 12px),var(--pane);z-index:2}
 .appt.busy{border:0;background:rgb(var(--ink)/.2);color:var(--muted);cursor:default}.appt.ghost{--st:13 138 247;pointer-events:none;z-index:5;border-style:dashed;box-shadow:var(--shadow)}.pill.appt{border-left-width:4px}
 .bar input[type=date]{width:160px;margin:0}.hits button{display:flex;justify-content:space-between;gap:12px;width:100%;padding:9px 12px;border-radius:12px;text-align:left}.hits button:hover,.hits button:focus-visible{background:rgb(var(--ink)/.08)}.hits{margin-bottom:6px}
 #who{margin-bottom:14px}.picked .link{flex:none;white-space:nowrap;margin:0}.picked>div>*,.dlg .split>div>*{display:block}.actions.wrap{flex-wrap:wrap}.actions.wrap .btn{flex:1 1 40%}.log{margin-top:16px}.log summary{cursor:pointer;color:var(--link);margin-bottom:8px}.dlg h3{margin:18px 0 6px}
@@ -246,9 +250,7 @@ input.pin{text-align:center;letter-spacing:.5em;font-size:22px}
 .crop{display:block;width:min(260px,60vw);aspect-ratio:1;border-radius:50%;object-fit:cover;margin:4px auto 16px}
 
 @media (max-width:1360px){.top{gap:11px;padding:11px 28px}.net span{display:none}.top>h2{flex-shrink:0}.me{max-width:190px;flex:none}}
-@media (max-width:1360px){.top:has(.place) .now-at small,.top:has(.place) .me>span:last-child{display:none}.top:has(.place) .me{padding:0;flex:none}}
-@media (max-width:900px){.top:has(.place){flex-wrap:wrap}.top:has(.place)>h2{flex:1 1 0}.top>.place{order:8;flex:0 0 200px}.top:has(.place)>.find{order:9;max-width:none}}
-@media (max-width:1120px){.top:has(.place) .now-at{display:none}.now-at small{display:none}.me>span:last-child{display:none}.me{padding:0;flex:none}.page-hours .cols,.page-settings .cols,.page-doctors .cols{grid-template-columns:minmax(0,1fr)}.chats{grid-template-columns:270px 1fr}}
+@media (max-width:1120px){.now-at small{display:none}.me>span:last-child{display:none}.me{padding:0;flex:none}.page-hours .cols,.page-settings .cols,.page-doctors .cols{grid-template-columns:minmax(0,1fr)}.chats{grid-template-columns:270px 1fr}}
 .print-only{display:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 /* Вид кабинета и язык на экране входа */
@@ -261,6 +263,7 @@ input.pin{text-align:center;letter-spacing:.5em;font-size:22px}
 dl.plan-tiers{display:block;margin:10px 0 0;font-size:14px}.plan-tiers>div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--line)}.plan-tiers dt{min-width:0;color:var(--muted)}.plan-tiers dd{margin:0;white-space:nowrap}.plan-tiers .on dt,.plan-tiers .on dd{color:var(--text);font-weight:600}.plan-list{display:grid;gap:8px;margin-top:12px}.plan-list li{display:flex;align-items:flex-start;gap:9px}.plan-list svg{width:18px;height:18px;margin-top:2px;stroke-width:2.2;color:var(--green)}.plan-list span{min-width:0;overflow-wrap:break-word}
 .plans .btn{width:100%;height:auto;margin-top:auto;padding:8px 14px;white-space:normal;text-align:center}.plans>li:has(.btn) .plan-list{margin-bottom:16px}
 /* Телефон, в том числе повёрнутый набок: меню открывается кнопкой поверх раздела, с подписями. */
+@media (max-width:900px){.top>h2{flex:0 1 auto}.now-at{display:none}}
 .shade,.top [data-menu]{display:none}
 @media (max-width:760px),(max-height:480px){
   .shell,.slim,:lang(hy) .shell:not(.slim){grid-template-columns:minmax(0,1fr)}
@@ -268,7 +271,7 @@ dl.plan-tiers{display:block;margin:10px 0 0;font-size:14px}.plan-tiers>div{displ
   .menu aside{visibility:visible;transform:none;transition:transform .22s ease-out}
   .shade{display:block;position:fixed;z-index:7;inset:var(--bar) 0 0;width:100%;background:rgb(0 0 0/.6);opacity:0;pointer-events:none;transition:opacity .22s}.menu .shade{opacity:1;pointer-events:auto}
   nav{flex:none;overflow:visible}nav button,.foot button{height:46px;border-radius:23px}.foot [data-slim]{display:none}
-  .slim .brand{padding:0 10px}.slim .brand>div{display:block}.slim nav button,.slim .foot button{justify-content:flex-start;padding:0 13px}.slim nav button span,.slim .foot button span{display:inline}.slim nav .cnt{position:static;min-width:20px;padding:0 6px;font-size:12px;line-height:20px}
+  .slim .brand{padding:0 10px}.slim .brand>div,.slim .place>span,.slim .place>svg+span+svg{display:block}.slim .place{justify-content:flex-start;padding:5px 11px}.slim nav button,.slim .foot button{justify-content:flex-start;padding:0 13px}.slim nav button span,.slim .foot button span{display:inline}.slim nav .cnt{position:static;min-width:20px;padding:0 6px;font-size:12px;line-height:20px}
   .top{gap:10px;padding:calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 8px calc(12px + env(safe-area-inset-left))}
   .top [data-menu]{display:inline-flex}.top>h2{flex:1 0 200px;font-size:18px}:lang(hy) .top>h2{font-size:15.5px}.now-at,.top>.round[data-go]{display:none}.net{margin:0 2px}
   .page{padding:16px calc(12px + env(safe-area-inset-right)) calc(30px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))}
@@ -278,7 +281,7 @@ dl.plan-tiers{display:block;margin:10px 0 0;font-size:14px}.plan-tiers>div{displ
   .grid-wrap,.day-wrap{max-height:max(300px,calc(100dvh - 210px - var(--bar)))}
 }
 @media (max-width:760px){
-  .top{flex-wrap:wrap}.top>h2{flex:1 1 0}.top>.place{order:8;flex:1 0 100%}.find{order:9;flex:1 0 100%;max-width:none}.found{width:100%;max-height:60dvh}
+  .top{flex-wrap:wrap}.top>h2{flex:1 1 0}.find{order:9;flex:1 0 100%;max-width:none}.found{width:100%;max-height:60dvh}
   .cols,.two,.look,.perms,.orders,.devs,.plans{grid-template-columns:minmax(0,1fr)}.terms{display:grid;grid-template-columns:1fr 1fr}.tiles{gap:10px}.tile{padding:14px}
   /* Главные кнопки раздела во всю ширину, в одну линию с блоками */
   .head{flex-wrap:wrap;gap:12px;margin-bottom:16px;min-height:0}.page-notices .head>div{display:none}.head>div:not(.tools){flex:1 1 100%}.head>.btn,.head select{width:100%}.head>.btn[data-clear]{width:auto;margin-left:auto}
