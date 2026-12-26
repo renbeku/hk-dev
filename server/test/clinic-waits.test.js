@@ -1,7 +1,7 @@
 // Лист ожидания: поиск свободного времени, уведомления, автоматическое закрытие, права и филиалы.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { setup, cli, tokenFrom, Authenticator, Client } from './helpers.js';
+import { setup, cli, tokenFrom, Authenticator, Client, openAlways } from './helpers.js';
 import { waitsTick } from '../src/routes/clinic-waits.js';
 import { addDays, dowOf, localDay, momentOf, toMin } from '../src/zone.js';
 
@@ -26,7 +26,7 @@ before(async () => {
   const k1 = new Authenticator(), k2 = new Authenticator(), token = tokenFrom(cli('owner-init', 'Владелец'));
   hk = new Client(app); await hk.enroll(token, k1); await hk.enroll(token, k2); await hk.login(k1); await hk.stepup(k1);
   const mk = async (name, email) => good(await hk.post('/api/panel/clinics', { legalName: name, name, city: 'Ереван', email, timezone: T, currency: 'AMD', owner: { name: 'Владелец ' + name, phone: '+37499111111' } })).id;
-  clinic = await mk('Альфа', 'a@clinic.am'); other = await mk('Бета', 'b@clinic.am');
+  clinic = await mk('Альфа', 'a@clinic.am'); other = await mk('Бета', 'b@clinic.am'); await openAlways(db, clinic, other);
   const own = async (cid) => join(cid, good(await hk.get('/api/panel/clinics/' + cid)).members[0].id, 'Главный');
   O = await own(clinic); P = await own(other);
   const user = async (name) => { const id = (await db.query(`INSERT INTO users(role, status, display_name, login, city) VALUES('doctor','active',$1,$2,'Ереван') RETURNING id`, [name, 'u' + Math.random().toString(36).slice(2, 10)])).rows[0].id; await db.query(`INSERT INTO profiles(user_id, kind, published) VALUES($1,'doctor',true)`, [id]); return id; };
@@ -87,7 +87,7 @@ test('отмена записи: время найдено, пациент и м
 });
 
 test('запись пациента закрывает ожидание, запись на другой день нет', async () => {
-  const other1 = good(await O.post(A + '/shifts', { doctorId: d1, branchId: main.id, from: addDays(mon, 1), start: '09:00', end: '12:00' }));
+  const other1 = good(await O.post(A + '/shifts', { doctorId: d1, branchId: main.id, roomId: room, from: addDays(mon, 1), start: '09:00', end: '12:00' }));
   assert.ok(other1); good(await book(O, '09:00', { at: at('09:00', addDays(mon, 1)) })); assert.ok(await one(w1));
   good(await book(O, '10:00')); assert.equal(await one(w1), undefined);
   assert.equal((await db.query('SELECT status FROM clinic_waits WHERE id = $1', [w1])).rows[0].status, 'booked');

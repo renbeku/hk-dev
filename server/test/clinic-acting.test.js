@@ -1,7 +1,7 @@
 // Кабинет медцентра: исполняющий обязанности и выбранный филиал.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { setup, cli, tokenFrom, Authenticator, Client } from './helpers.js';
+import { setup, cli, tokenFrom, Authenticator, Client, openAlways } from './helpers.js';
 import { hotp, stepNow } from '../src/totp.js';
 import { addDays, dowOf, localDay, momentOf } from '../src/zone.js';
 
@@ -38,6 +38,7 @@ before(async () => {
   await add('manager', C.owner, { post: 'manager', branchIds: [main] }); await add('managerN', C.owner, { post: 'manager', branchIds: [north] });
   await add('chief', C.manager, { post: 'chief', branchIds: [main] }); await add('admin', C.manager, { post: 'admin', branchIds: [main] }); await add('reception', C.admin, { post: 'reception', branchIds: [main] });
   await add('head', C.chief, { post: 'head', departmentIds: [heart] }); await add('both', C.owner, { post: 'reception', branchIds: [main, north] });
+  await openAlways(db, clinic);
   const pat = async (name, d, b, hm) => { good(await C.owner.post(A + '/shifts', { doctorId: d, branchId: b, roomId: rooms[b], from: mon, start: '09:00', end: '18:00' })); await unlock(C.owner); return good(await C.owner.post(A + '/appts', { doctorId: d, branchId: b, at: momentOf(mon, hm, T).toISOString(), minutes: 30, patient: { name } })); };
   await pat('Пациент Главного', dH, main, 600); await pat('Пациент Севера', dS, north, 600);
 });
@@ -71,8 +72,8 @@ test('кого нельзя: себя, старшего над младшим, �
   bad(await act(C.owner, 'chief', 'manager', addDays(today, -1)), 400, 'bad_day'); bad(await act(C.owner, 'chief', 'manager', addDays(today, 400)), 400, 'bad_day');
   bad(await C.owner.post(`${A}/members/${ID.manager}/acting`, { until: today }), 400, 'acting_who');
   good(await act(C.manager, 'reception', 'admin')); bad(await act(C.manager, 'chief', 'admin'), 409); bad(await act(C.owner, 'reception', 'chief'), 409, 'acting_exists');
-  assert.ok((await me(C.reception)).permissions.includes('schedule.edit'));
-  good(await end(C.manager, 'admin')); assert.ok(!(await me(C.reception)).permissions.includes('schedule.edit')); bad(await end(C.manager, 'admin'), 409, 'bad_state');
+  assert.ok((await me(C.reception)).permissions.includes('staff.manage')); assert.ok(!(await me(C.reception)).permissions.includes('schedule.edit'), 'график врачей администратор не меняет');
+  good(await end(C.manager, 'admin')); assert.ok(!(await me(C.reception)).permissions.includes('staff.manage')); bad(await end(C.manager, 'admin'), 409, 'bad_state');
   assert.equal((await last('member.acting_end')).target, 'reception');
 });
 
@@ -174,7 +175,7 @@ test('график, отсутствия и история считаются п
   // Регистратор вместо администратора своего филиала: права новые, граница прежняя.
   good(await C.owner.patch(`${A}/members/${ID.admin}`, { permissions: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'staff.view', 'staff.manage'] }));
   good(await act(C.owner, 'reception', 'admin')); await unlock(C.reception);
-  bad(await away(C.reception, dS), 409, 'doctor_other_branch'); assert.equal((await rules(C.reception)).status, 403); good(await C.reception.req('DELETE', `${A}/absences/${id}`));
+  bad(await away(C.reception, dS), 403, 'missing_permission'); assert.equal((await rules(C.reception)).status, 403); good(await C.owner.req('DELETE', `${A}/absences/${id}`));
   good(await end(C.owner, 'admin'));
 });
 

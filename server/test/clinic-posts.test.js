@@ -1,7 +1,7 @@
 // Кабинет медцентра: должности, филиалы, подчинение и ключи сотрудников, которые выдаёт владелец.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { setup, cli, tokenFrom, Authenticator, Client } from './helpers.js';
+import { setup, cli, tokenFrom, Authenticator, Client, openAlways } from './helpers.js';
 import { POSTS, POST_RIGHTS } from '../src/clinic-posts.js';
 
 let app, db, hk, clinic, other, heart, surg, cardioN, dH, dS, main, north;
@@ -124,6 +124,7 @@ test('отделения по филиалам: чужих не видно и н
 });
 
 test('управляющий видит записи, пациентов и историю только своего филиала, заведующий тоже', async () => {
+  await openAlways(db, clinic);
   const day = new Date(Date.now() + 9 * 864e5).toISOString().slice(0, 10), on = (t) => `${day}T${t}:00.000Z`;
   for (const branchId of [main, north]) good(await C.owner.post(A + '/shifts', { doctorId: dH, branchId, from: day, start: branchId === main ? '09:00' : '15:00', end: branchId === main ? '14:00' : '20:00' }));
   const book = async (c, branchId, t, name) => good(await c.post(A + '/appts', { doctorId: dH, branchId, at: on(t), minutes: 30, patient: { name } })).id, aM = await book(C.manager, main, '06:00', 'Главный Пациент'), aN = await book(C.managerN, north, '12:00', 'Северный Пациент');

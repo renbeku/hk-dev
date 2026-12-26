@@ -1,7 +1,7 @@
 // Кабинет медцентра, этап 2: филиалы, кабинеты, смены, отсутствия, часовой пояс, доступ по филиалам, фото медцентра.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { setup, cli, tokenFrom, Authenticator, Client, ENV } from './helpers.js';
+import { setup, cli, tokenFrom, Authenticator, Client, ENV, openAlways } from './helpers.js';
 import { hmac } from '../src/crypto.js';
 import { addDays, dowOf, localDay, momentOf, toMin } from '../src/zone.js';
 
@@ -30,7 +30,7 @@ before(async () => {
   const k1 = new Authenticator(), k2 = new Authenticator(), token = tokenFrom(cli('owner-init', 'Владелец'));
   hk = new Client(app); await hk.enroll(token, k1); await hk.enroll(token, k2); await hk.login(k1); await hk.stepup(k1);
   const mk = async (name, email) => good(await hk.post('/api/panel/clinics', { legalName: name, name, city: 'Ереван', email, timezone: T, currency: 'AMD', owner: { name: 'Владелец ' + name, phone: '+37499111111' } })).id;
-  clinic = await mk('Линия', 'a@example.com'); other = await mk('Соседи', 'b@example.com');
+  clinic = await mk('Линия', 'a@example.com'); other = await mk('Соседи', 'b@example.com'); await openAlways(db, clinic, other);
   O = await join(clinic, (await hk.get('/api/panel/clinics/' + clinic)).json.members[0].id, 'Кабинет директора');
   d1 = await user('doctor', 'Иван Соколов'); d2 = await user('doctor', 'Елена Орлова');
   for (const d of [d1, d2]) await db.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2)', [clinic, d]);
@@ -57,21 +57,22 @@ test('смены: повтор по дням, перерыв, врач и каб
   const body = { doctorId: d1, branchId: main.id, roomId: room, from: mon, until: addDays(mon, 6), dows: [1, 3], start: '09:00', end: '18:00', breakStart: '13:00', breakEnd: '14:00' };
   assert.equal(good(await O.post(A + '/shifts', body)).created, 4);
   assert.deepEqual((await shifts(O)).map((s) => [s.day, s.from, s.to]), [[mon, '09:00', '13:00'], [mon, '14:00', '18:00'], [addDays(mon, 2), '09:00', '13:00'], [addDays(mon, 2), '14:00', '18:00']]);
-  const one = { doctorId: d1, branchId: main.id, from: mon };
+  const one = { doctorId: d1, branchId: main.id, roomId: room, from: mon }, room2 = good(await O.post(`${A}/branches/${main.id}/rooms`, { name: '102' })).id;
+  bad(await O.post(A + '/shifts', { ...one, roomId: null, start: '20:00', end: '21:00' }), 400, 'room_required');
   assert.equal(bad(await O.post(A + '/shifts', { ...one, start: '12:00', end: '12:30' }), 409, 'doctor_busy').day, mon);
   good(await O.post(A + '/shifts', { ...one, start: '13:00', end: '14:00' }));   // встык можно
   bad(await O.post(A + '/shifts', { ...one, doctorId: d2, roomId: room, start: '10:00', end: '11:00' }), 409, 'room_busy');
-  good(await O.post(A + '/shifts', { ...one, doctorId: d2, start: '10:00', end: '11:00' }));
+  good(await O.post(A + '/shifts', { ...one, doctorId: d2, roomId: room2, start: '10:00', end: '11:00' }));
   // Север живёт по Москве: 17:00 там это 18:00 в Ереване, а 16:00 ещё занято.
-  bad(await O.post(A + '/shifts', { ...one, branchId: north.id, start: '16:00', end: '17:00' }), 409, 'doctor_busy');
-  good(await O.post(A + '/shifts', { ...one, branchId: north.id, start: '17:00', end: '19:00' }));
+  bad(await O.post(A + '/shifts', { ...one, branchId: north.id, roomId: null, start: '16:00', end: '17:00' }), 409, 'doctor_busy');
+  good(await O.post(A + '/shifts', { ...one, branchId: north.id, roomId: null, start: '17:00', end: '19:00' }));
   bad(await O.post(A + '/shifts', { ...one, start: '11:00', end: '10:00' }), 400, 'bad_schedule');
   bad(await O.post(A + '/shifts', { ...one, from: addDays(today, -1), start: '10:00', end: '11:00' }), 400, 'bad_day');
   bad(await O.post(A + '/shifts', { ...one, branchId: north.id, roomId: room, start: '20:00', end: '21:00' }), 400, 'room_not_found');
 });
 
 test('два администратора одновременно: место достаётся одному', async () => {
-  const day = addDays(mon, 4), b = { doctorId: d2, branchId: main.id, from: day, start: '09:00', end: '12:00' };
+  const day = addDays(mon, 4), b = { doctorId: d2, branchId: main.id, roomId: room, from: day, start: '09:00', end: '12:00' };
   const r = await Promise.all(Array.from({ length: 6 }, () => O.post(A + '/shifts', b)));
   assert.deepEqual(r.map((x) => x.status).sort(), [200, 409, 409, 409, 409, 409]);
 });
@@ -100,7 +101,7 @@ test('отпуск не удаляет смены и не ставится дв�
 
 test('сотрудник видит и меняет только свои филиалы', async () => {
   await unlock(O);
-  const mid = good(await O.post(A + '/members', { name: 'Регистратор Севера', role: 'custom', permissions: ['appts.view', 'schedule.edit'], branchIds: [north.id] })).id;
+  const mid = good(await O.post(A + '/members', { name: 'Главврач Севера', post: 'chief', branchIds: [north.id] })).id;
   bad(await O.post(A + '/members', { name: 'Чужой', role: 'admin', branchIds: [other] }), 404, 'branch_not_found');
   R = await join(clinic, mid, 'Север', O);
   assert.deepEqual(good(await R.get(A + '/branches')).map((b) => b.name), ['Север']);
@@ -127,6 +128,7 @@ test('чужой медцентр закрыт; ушедший врач теря
 });
 
 test('график считается в поясе медцентра, журнал ведётся', async () => {
+  await db.query('DELETE FROM doctor_schedules WHERE user_id = $1', [clinic]);   // обычные часы: с 9 до 18
   await db.query(`UPDATE clinics SET timezone = 'Asia/Tokyo' WHERE user_id = $1`, [clinic]);
   const r = good(await O.get('/clinic/api/app/schedule')); assert.equal(r.tz, 'Asia/Tokyo'); assert.equal(r.today, localDay(new Date(), 'Asia/Tokyo'));
   const slot = good(await O.get(`/clinic/api/app/schedule/calendar?from=${mon}&days=1`)).days[0].slots[0];

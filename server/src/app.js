@@ -44,6 +44,9 @@ import reviews from './routes/reviews.js';
 import workplaces from './routes/workplaces.js';
 import clinicRoutes from './routes/clinic.js';
 import clinicBranches from './routes/clinic-branches.js';
+import clinicDoctorHours from './routes/clinic-doctor-hours.js';
+import { hoursTick } from './clinic-hours.js';
+import { unconfirmedTick } from './booking.js';
 import clinicDepartments from './routes/clinic-departments.js';
 import clinicAppts from './routes/clinic-appts.js';
 import clinicServices, { pricePlansTick } from './routes/clinic-services.js';
@@ -170,6 +173,7 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   await app.register(reviews, { prefix: '/api' });
   await app.register(workplaces, { prefix: '/api' });
   await app.register(clinicRoutes, { prefix: '/api/app/clinic' });
+  await app.register(clinicDoctorHours, { prefix: '/api/app/clinic' });
   await app.register(clinicBranches, { prefix: '/api/app/clinic' });
   await app.register(clinicDepartments, { prefix: '/api/app/clinic' });
   await app.register(clinicAppts, { prefix: '/api/app/clinic' });
@@ -222,6 +226,13 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
     const run = async () => { if (busy) return; busy = true; try { await waitsTick(app); } catch (e) { app.log.error({ err: e.message }, 'waits'); } finally { busy = false; } };
     app.addHook('onReady', async () => { timer = setInterval(run, 60e3); timer.unref(); });
     app.addHook('onClose', async () => clearInterval(timer));
+  }
+  // Обычные часы врачей продлеваются вперёд, а записи, которые медцентр не подтвердил до приёма, отменяются: раз в 5 минут.
+  if (cfg.doctorHoursJob !== false) {
+    let first, timer, busy = false;
+    const run = async () => { if (busy) return; busy = true; try { await hoursTick(app); await unconfirmedTick(app); } catch (e) { app.log.error({ err: e.message }, 'doctor hours'); } finally { busy = false; } };
+    app.addHook('onReady', async () => { first = setTimeout(run, 60e3); timer = setInterval(run, 300e3); first.unref(); timer.unref(); });
+    app.addHook('onClose', async () => { clearTimeout(first); clearInterval(timer); });
   }
   // Напоминания пациентам о записи за сутки — письмом (раз в 10 минут, только если почта настроена).
   if (cfg.remindJob !== false && cfg.smtpUrl) {

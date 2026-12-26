@@ -67,7 +67,7 @@ test('запись: только пациент; занятое окно вто�
   assert.equal((await P2.post('/api/app/appointments', { doctorId: doc, at: new Date(Date.parse(slots[0].at) + 15 * 60000).toISOString() })).status, 409, 'не по сетке графика');
   const cal = (await D.get(`/api/app/schedule/calendar?from=${day}&days=1`)).json.days[0].slots;
   assert.equal(cal[0].status, 'booked'); assert.equal(cal[0].appt.patient, 'Пациент');
-  assert.equal((await P2.get(`/api/app/doctors/${doc}/slots?from=${day}&days=1`)).json.days[0].slots[0].free, false);
+  assert.equal((await P2.get(`/api/app/doctors/${doc}/slots?from=${day}&days=1`)).json.days[0].slots.some((x) => x.at === slots[0].at), false, 'занятое окно не показываем');
   assert.equal((await P2.get(`/api/app/doctors/${doc}/slots?from=${day}&days=1`)).json.days[0].slots[0].appt, undefined, 'другой пациент не видит, кто записан');
 
   await db.query('UPDATE appointments SET reminded_at = now() WHERE id = $1', [a.json.id]);
@@ -104,19 +104,19 @@ test('выходной день, другие часы и закрытое ок�
   const D = U['Врач'].c, P = U['Пациент'].c, doc = U['Врач'].id, day = tomorrow();
   const next = new Date(Date.parse(day + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10);
   assert.equal((await D.put(`/api/app/schedule/days/${day}`, { off: true })).status, 200);
-  assert.equal((await P.get(`/api/app/doctors/${doc}/slots?from=${day}&days=1`)).json.days[0].slots.length, 0);
+  assert.equal((await P.get(`/api/app/doctors/${doc}/slots?from=${day}&days=1`)).json.days.some((d) => d.day === day), false);
   assert.equal((await D.put(`/api/app/schedule/days/${day}`, { off: false, ranges: [['15:00', '17:00']] })).status, 200);
   assert.deepEqual((await P.get(`/api/app/doctors/${doc}/slots?from=${day}&days=1`)).json.days[0].slots.map((x) => x.t), ['15:00', '16:00']);
   assert.equal((await D.post(`/api/app/schedule/days/${day}/reset`)).status, 200);
   const s = (await P.get(`/api/app/doctors/${doc}/slots?from=${next}&days=1`)).json.days[0].slots;
   assert.equal((await D.post('/api/app/schedule/blocks', { at: s[0].at, on: true })).status, 200);
-  assert.equal((await P.get(`/api/app/doctors/${doc}/slots?from=${next}&days=1`)).json.days[0].slots[0].free, false);
+  assert.equal((await P.get(`/api/app/doctors/${doc}/slots?from=${next}&days=1`)).json.days[0].slots.some((x) => x.at === s[0].at), false);
   assert.equal((await D.get(`/api/app/schedule/calendar?from=${next}&days=1`)).json.days[0].slots[0].status, 'closed');
   assert.equal((await P.post('/api/app/appointments', { doctorId: doc, at: s[0].at })).status, 409, 'на закрытое окно не записаться');
   // Предел записей в день и горизонт записи.
   await D.put('/api/app/schedule/rules', { rules: { ...rules, maxPerDay: 1, horizon: 1 } });
   const far = new Date(Date.parse(day + 'T00:00:00Z') + 5 * 864e5).toISOString().slice(0, 10);
-  assert.ok((await P.get(`/api/app/doctors/${doc}/slots?from=${far}&days=1`)).json.days[0].slots.every((x) => !x.free), 'дальше горизонта запись закрыта');
+  assert.ok((await P.get(`/api/app/doctors/${doc}/slots?from=${far}&days=1`)).json.days.length === 0, 'дальше горизонта запись закрыта');
 });
 
 test('в поиске врач всегда первым видит себя, дальше — по логике платформы', async () => {
@@ -138,18 +138,18 @@ test('смена длительности приёма: окно, которое
   const a = await P.post('/api/app/appointments', { doctorId: doc, at: s30['10:30'].at });
   assert.equal(a.status, 200);
   await D.put('/api/app/schedule/rules', { rules: { ...rules, slot: 60, breaks: [] } });
-  const s60 = await slots();
-  assert.equal(s60['10:00'].free, false, '10:00–11:00 пересекается с записью 10:30–11:00');
+  const s60 = await slots(), ten = s30['10:00'].at;
+  assert.equal(s60['10:00'], undefined, '10:00–11:00 пересекается с записью 10:30–11:00');
   assert.equal(s60['11:00'].free, true, 'соседнее окно свободно');
-  assert.equal((await P2.post('/api/app/appointments', { doctorId: doc, at: s60['10:00'].at })).status, 409);
+  assert.equal((await P2.post('/api/app/appointments', { doctorId: doc, at: ten })).status, 409);
   const cal = (await D.get(`/api/app/schedule/calendar?from=${day}&days=1`)).json.days[0].slots;
   assert.deepEqual(cal.slice(0, 2).map((s) => [s.t, s.status]), [['10:00', 'busy'], ['10:30', 'booked']]);
   // Та же запись переносится на 10:00: пересекается только сама с собой.
-  assert.equal((await P.post(`/api/app/appointments/${a.json.id}/move`, { at: s60['10:00'].at })).status, 200);
+  assert.equal((await P.post(`/api/app/appointments/${a.json.id}/move`, { at: ten })).status, 200);
   // Приём стал короче: запись на час закрывает оба получасовых окна.
   await D.put('/api/app/schedule/rules', { rules: { ...rules, slot: 30, breaks: [] } });
   const back = await slots();
-  assert.equal(back['10:30'].free, false); assert.equal(back['11:00'].free, true);
+  assert.equal(back['10:30'], undefined); assert.equal(back['11:00'].free, true);
   await P.post(`/api/app/appointments/${a.json.id}/cancel`);
 });
 

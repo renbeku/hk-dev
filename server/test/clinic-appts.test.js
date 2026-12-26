@@ -1,7 +1,7 @@
 // Кабинет медцентра, этап 2, часть 2: записи к врачам по сменам, пациенты без аккаунта, история, права, связь с приложением и панелью.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { setup, cli, tokenFrom, Authenticator, Client, ENV } from './helpers.js';
+import { setup, cli, tokenFrom, Authenticator, Client, ENV, openAlways } from './helpers.js';
 import { hmac } from '../src/crypto.js';
 import { purgeUser } from '../src/purge.js';
 import { addDays, dowOf, localDay, momentOf, toMin } from '../src/zone.js';
@@ -28,7 +28,7 @@ before(async () => {
   const k1 = new Authenticator(), k2 = new Authenticator(), token = tokenFrom(cli('owner-init', 'Владелец'));
   hk = new Client(app); await hk.enroll(token, k1); await hk.enroll(token, k2); await hk.login(k1); await hk.stepup(k1);
   const mk = async (name, email) => good(await hk.post('/api/panel/clinics', { legalName: name, name, city: 'Ереван', email, timezone: T, currency: 'AMD', owner: { name: 'Владелец ' + name, phone: '+37499111111' } })).id;
-  clinic = await mk('Альфа', 'a@clinic.am'); other = await mk('Бета', 'b@clinic.am');
+  clinic = await mk('Альфа', 'a@clinic.am'); other = await mk('Бета', 'b@clinic.am'); await openAlways(db, clinic, other);
   const own = async (cid) => join(cid, good(await hk.get('/api/panel/clinics/' + cid)).members[0].id, 'Главный');
   O = await own(clinic); P = await own(other);
   const user = async (name) => { const id = (await db.query(`INSERT INTO users(role, status, display_name, login, city) VALUES('doctor','active',$1,$2,'Ереван') RETURNING id`, [name, 'u' + Math.random().toString(36).slice(2, 10)])).rows[0].id; await db.query(`INSERT INTO profiles(user_id, kind, published) VALUES($1,'doctor',true)`, [id]); return id; };
@@ -68,7 +68,7 @@ test('запись только в смену, без пересечений в�
   bad(await book(O, '08:30'), 409, 'out_of_shift'); bad(await book(O, '12:45'), 409, 'out_of_shift'); bad(await book(O, '17:45'), 409, 'out_of_shift');
   bad(await book(O, '10:00', { doctorId: d2, roomId: room }), 409, 'room_busy');
   good(await book(O, '10:30')); good(await book(O, '10:00', { doctorId: d2 }));
-  bad(await book(O, '11:00', { price: 1, discount: 2 }), 400, 'bad_discount'); bad(await book(O, '10:00', { at: at('10:00', addDays(today, -1)) }), 400, 'bad_day');
+  bad(await book(O, '11:00', { price: 1, discount: 2 }), 400, 'bad_discount'); bad(await book(O, '10:00', { at: at('10:00', addDays(today, -1)), roomId: room }), 400, 'bad_day');
   bad(await O.post(A + '/appts', { doctorId: d1, branchId: main.id, at: at('11:00'), minutes: 30 }), 400, 'patient_required');
 });
 
@@ -179,13 +179,13 @@ test('запись из приложения: пациент выбирает в
   const id = good(await A1.c.post('/api/app/appointments', { doctorId: d2, clinicId: clinic, at: at('10:00', day), service: 'Осмотр' })).id;
   bad(await A2.c.post('/api/app/appointments', { doctorId: d2, at: at('10:00', day) }), 409, 'slot_unavailable');
   const c = await card(id); assert.deepEqual([c.source, c.status, c.patient.name, c.service, c.roomId], ['app', 'new', 'Арам', 'Осмотр', room]);
-  good(await book(O, '11:30', { at: at('11:30', day), roomId: room })); assert.equal((await get(d2)).days[0].slots.find((x) => x.t === '11:30').free, false, 'кабинет занят другим врачом');
+  good(await book(O, '11:30', { at: at('11:30', day), roomId: room })); assert.ok(!(await get(d2)).days[0].slots.some((x) => x.t === '11:30'), 'кабинет занят другим врачом');
   const own = good(await A1.c.get('/api/app/appointments'))[0]; assert.deepEqual([own.clinic, own.movable, own.status], ['Альфа', false, 'booked']);
   good(await A1.c.post('/api/app/appointments', { doctorId: d2, at: at('11:00', day) }));
   assert.equal((await db.query('SELECT count(*)::int n FROM clinic_patients WHERE clinic_id = $1 AND user_id = $2', [clinic, A1.id])).rows[0].n, 1, 'пациент в базе один раз');
   assert.ok(good(await O.get(`${A}/appts?from=${day}`)).appts.some((x) => x.id === id));
   good(await O.patch(`${A}/appts/${id}`, { v: c.v, source: 'app', service: 'Приём' }));
-  const n = await db.query("SELECT count(*)::int n FROM notifications WHERE user_id = $1 AND title = 'Новая запись из приложения'", [clinic]); assert.equal(n.rows[0].n, 2);
+  const n = await db.query("SELECT count(*)::int n FROM notifications WHERE user_id = $1 AND title = 'Новая запись ждёт подтверждения'", [clinic]); assert.equal(n.rows[0].n, 2);
 
   // Медцентр выключил запись или врача отключили: новых записей нет, прежние остаются.
   await db.query("INSERT INTO account_feature_overrides(user_id, feature_key, value) VALUES($1,'booking','false')", [clinic]);

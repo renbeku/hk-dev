@@ -1,7 +1,7 @@
 // Будущие записи не теряются: врач уходит из медцентра, врача, пациента или медцентр блокируют и удаляют. Запись и перенос из панели по правилам приложения.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { setup, cli, tokenFrom, Authenticator, Client } from './helpers.js';
+import { setup, cli, tokenFrom, Authenticator, Client, openAlways } from './helpers.js';
 import { apptCareTick } from '../src/appt-care.js';
 import { sha256, newToken } from '../src/crypto.js';
 import { addDays, localDay, momentOf, toMin } from '../src/zone.js';
@@ -41,7 +41,7 @@ before(async () => {
   O = new Client(app); key = new Authenticator();
   const s = good(await O.post(A + '/activate', { key: code }));
   good(await O.post(A + '/activate/finish', { ticket: s.ticket, response: key.create(s.options), device: 'Стойка', terms: true, phone: '+37477123456' }));
-  branch = good(await O.get(A + '/branches'))[0].id;
+  branch = good(await O.get(A + '/branches'))[0].id; await openAlways(db, clinic);
   plain = await user('Без кабинета', 'clinic');
 });
 after(async () => { await app.close(); await db.end(); });
@@ -137,6 +137,7 @@ test('аккаунт врача удалён: записи отменены, в�
 
 test('аккаунт пациента удалён по заявке: врач и медцентр узнают; медцентр может записать его снова без аккаунта', async () => {
   const d = await clinicDoctor('Жанна Рис'), o = await ownDoctor('Зоя Мир'), p = await user('Кира Клён', 'patient'), a = await take(p, d, '10:00'), b = await take(p, o, '10:00');
+  good(await O.post(`${A}/appts/${a}/status`, { v: good(await O.get(`${A}/appts/${a}`)).v, status: 'confirmed' }));   // о неподтверждённой записи врач не знает
   await p.post('/api/app/me/deletion-request');
   const rq = (await db.query('SELECT id FROM deletion_requests WHERE user_id = $1', [p.id])).rows[0].id;
   good(await hk.post(`/api/panel/deletion-requests/${rq}/transition`, { status: 'verifying', note: why })); good(await hk.post(`/api/panel/deletion-requests/${rq}/transition`, { status: 'approved', note: why }));
@@ -196,18 +197,19 @@ test('панель: запись к врачу кабинета идёт по с
   const d = await clinicDoctor('Фая Бук'), p = await user('Эмма Кук', 'patient'), body = { doctorId: d.id, patientId: p.id, kind: 'offline', reason: why };
   bad(await hk.post('/api/panel/records', { ...body, startsAt: at('19:00') }), 409, 'slot_unavailable');
   const id = good(await hk.post('/api/panel/records', { ...body, startsAt: at('16:00') })).id;
-  assert.equal(good(await O.get(`${A}/appts/${id}`)).status, 'new'); assert.equal((await told(clinic, 'appt_new'))[0].title, 'HealKap записал пациента');
+  assert.equal(good(await O.get(`${A}/appts/${id}`)).status, 'new'); assert.equal((await told(clinic, 'appt_new'))[0].title, 'HealKap записал пациента, подтвердите запись');
   bad(await hk.get(`/api/panel/records/slots?record=${id}`), 409, 'clinic_booking');
   const waiting = good(await hk.get('/api/panel/records?status=waiting')); assert.ok(waiting.some((x) => x.id === id)); assert.ok(waiting.every((x) => ['new', 'pending'].includes(x.status)));
 });
 
 test('блокировка пациента и закрытие медцентра: записи в силе, стороны предупреждены', async () => {
   const d = await clinicDoctor('Ольга Кит'), p = await user('Рим Сад', 'patient'), a = await take(p, d, '10:00');
+  const ok = (id) => O.get(`${A}/appts/${id}`).then((r) => O.post(`${A}/appts/${id}/status`, { v: good(r).v, status: 'confirmed' })); good(await ok(a));
   good(await hk.post(`/api/panel/accounts/${p.id}/block`, { reason: why }));
   assert.equal((await told(d.id, 'appt_paused'))[0].title, 'Аккаунт пациента временно недоступен'); assert.equal((await told(clinic, 'appt_paused'))[0].title, 'Аккаунт пациента временно недоступен');
   good(await hk.post(`/api/panel/accounts/${p.id}/unblock`, { reason: why }));
   good(await hk.post(`/api/panel/clinics/${clinic}/status`, { status: 'suspended', reason: why }));
   assert.equal((await told(p.id, 'appt_paused'))[0].title, 'Медцентр временно недоступен в HealKap');
   good(await hk.post(`/api/panel/clinics/${clinic}/status`, { status: 'active', reason: why }));
-  assert.equal((await told(p.id, 'appt_resumed'))[0].title, 'Запись остаётся в силе'); assert.equal((await row(a)).status, 'new');
+  assert.equal((await told(p.id, 'appt_resumed'))[0].title, 'Запись остаётся в силе'); assert.equal((await row(a)).status, 'confirmed');
 });

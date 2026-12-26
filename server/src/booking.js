@@ -1,11 +1,11 @@
 // Запись на приём: свободное время врача и сама запись. Правила одни для приложения (routes/schedule.js) и панели (routes/ops.js).
-import { HttpError } from './lib.js';
+import { HttpError, tx } from './lib.js';
 import { mailLater } from './mail-notify.js';
 import { MAIL } from './mail-texts.js';
 import { onlineServices, priceFor } from './routes/clinic-services.js';
 import { closeWaits } from './routes/clinic-waits.js';
 import { notify } from './notify.js';
-import { ACTIVE_SQL, PLACE, apptLog, blocked, lockAppts, placesOf, shiftsOf } from './clinic-book.js';
+import { ACTIVE_SQL, PLACE, apptLog, blocked, lockAppt, lockAppts, placesOf, shiftsOf, unconfirmed } from './clinic-book.js';
 import { careName } from './names.js';
 import { addDays, dowOf, hmOf, localDay, localTime, momentOf, toMin, zoneOf } from './zone.js';
 
@@ -39,50 +39,48 @@ export const rulesOf = async (q, uid) => (await q.query('SELECT rules FROM docto
  * Календарь врача на days дней с from: каждое окно — free (свободно), booked (занято), closed (закрыто врачом),
  * busy (пересекается с записью на другое время или занят кабинет),
  * past (время прошло или уже поздно записываться), full (достигнут предел записей за день), later (запись ещё не открыта).
- * base — окна по личному графику; shifts — смены врача в медцентрах, окна идут и по ним.
+ * base — окна по личному графику; shifts — смены врача в медцентрах, окна идут и по ним. Правила записи у смены свои (их задаёт медцентр),
+ * а выходные и окна, которые врач закрыл в личном графике, на смены не действуют.
  * Для врача (own) у занятых окон — кто записан, а время — в его поясе; пациенту время показываем в поясе филиала.
  * except — запись, которую переносят: сама себе она не мешает.
  * minutes — длительность выбранной услуги: окна начинаются там же, но свободным должно быть всё её время.
  */
 export async function calendar(q, uid, from, days, { own = false, except = null, base = true, shifts = [], away = [], minutes = null } = {}) {
-  const rules = await rulesOf(q, uid), tz = await zoneOf(q, uid), to = addDays(from, days), step = rules.slot * 60000, len = (minutes || rules.slot) * 60000;
+  const rules = await rulesOf(q, uid), tz = await zoneOf(q, uid), to = addDays(from, days), rulesAt = (sh) => (sh?.slot ? sh : rules), lenAt = (sh) => (minutes || rulesAt(sh).slot) * 60000;
   const t0 = new Date(+momentOf(from, 0, tz) - 864e5), t1 = new Date(+momentOf(to, 0, tz) + 864e5);   // сутки запаса: у филиала может быть другой пояс
   const special = new Map((await q.query(`SELECT to_char(day, 'YYYY-MM-DD') AS day, off, ranges FROM doctor_schedule_days WHERE user_id = $1 AND day >= $2 AND day < $3`, [uid, from, to])).rows.map((r) => [r.day, r]));
   const blocks = new Set((await q.query('SELECT starts_at FROM doctor_slot_blocks WHERE user_id = $1 AND starts_at >= $2 AND starts_at < $3', [uid, t0, t1])).rows.map((r) => +r.starts_at));
-  const taken = (await q.query(`SELECT a.id, a.doctor_id, a.room_id, a.starts_at, a.minutes, a.service, a.clinic_id, a.status, coalesce(cp.name, u.display_name) AS patient, a.branch_id, b.id IS NOT NULL AS placed, ${PLACE} AS place, (SELECT name FROM clinic_rooms WHERE id = a.room_id) AS room,
+  const taken = (await q.query(`SELECT a.id, a.doctor_id, a.room_id, a.starts_at, a.minutes, a.service, a.clinic_id, a.member_id, a.status, coalesce(cp.name, u.display_name) AS patient, a.branch_id, b.id IS NOT NULL AS placed, ${PLACE} AS place, (SELECT name FROM clinic_rooms WHERE id = a.room_id) AS room,
         (SELECT k.at FROM clinic_asks k WHERE k.appt_id = a.id AND k.done_at IS NULL) AS ask,
         a.clinic_id IS NOT NULL AND a.starts_at < now() AND NOT EXISTS (SELECT 1 FROM clinic_staff s WHERE s.clinic_id = a.clinic_id AND s.doctor_id = a.doctor_id) AS gone
       FROM appointments a LEFT JOIN clinic_branches b ON b.id = a.branch_id LEFT JOIN users u ON u.id = a.patient_id LEFT JOIN clinic_patients cp ON cp.id = a.clinic_patient_id
      WHERE (a.doctor_id = $1 OR a.room_id = ANY($5)) AND a.status IN ${ACTIVE_SQL} AND a.starts_at >= $2 AND a.starts_at < $3
        AND ($4::uuid IS NULL OR a.id <> $4)`, [uid, t0, t1, except, shifts.map((s) => s.room_id).filter(Boolean)])).rows;
-  const appts = taken.filter((a) => a.doctor_id === uid && !(own && a.gone)), byTime = new Map(appts.map((a) => [+a.starts_at, a]));
-  const hits = (list, at) => list.some((a) => +a.starts_at < at + len && +a.starts_at + a.minutes * 60000 > at);
-  const now = Date.now(), soon = now + rules.notice * 3600e3;
+  const appts = taken.filter((a) => a.doctor_id === uid && !(own && a.gone)), seen = own ? appts.filter((a) => !unconfirmed(a)) : appts, byTime = new Map(seen.map((a) => [+a.starts_at, a]));
+  const hits = (list, at, len) => list.some((a) => +a.starts_at < at + len && +a.starts_at + a.minutes * 60000 > at);
+  const now = Date.now();
   const grid = new Map();   // начало окна -> { day, t, sh: смена }
   if (base) for (let i = 0; i < days; i++) {
     const day = addDays(from, i);
     for (const m of dayTimes(rules, day, special.get(day))) {
       const at = +momentOf(day, m, tz);
-      if (!away.some((s) => s.a < at + len && s.b > at)) grid.set(at, { day, t: hmOf(m) });   // в это время врач на смене в медцентре
+      if (!away.some((s) => s.a < at + lenAt() && s.b > at)) grid.set(at, { day, t: hmOf(m) });   // в это время врач на смене в медцентре
     }
   }
   for (const sh of shifts) {
-    const z = own ? tz : sh.tz;
-    for (let at = sh.a; at + len <= sh.b; at += step) {
-      const day = localDay(new Date(at), z);
-      if (!special.get(day)?.off) grid.set(at, { day, t: localTime(at, z), sh });
-    }
+    const z = own ? tz : sh.tz, step = rulesAt(sh).slot * 60000;
+    for (let at = sh.a; at + lenAt(sh) <= sh.b; at += step) grid.set(at, { day: localDay(new Date(at), z), t: localTime(at, z), sh });
   }
   // Запись, сделанная до смены правил, остаётся видна врачу в своё время.
-  if (own || base) for (const a of appts) if (!grid.has(+a.starts_at)) grid.set(+a.starts_at, { day: localDay(a.starts_at, tz), t: localTime(a.starts_at, tz) });
-  const last = localDay(new Date(now + rules.horizon * 864e5), tz), out = [];
+  if (own || base) for (const a of seen) if (!grid.has(+a.starts_at)) grid.set(+a.starts_at, { day: localDay(a.starts_at, tz), t: localTime(a.starts_at, tz) });
+  const out = [];
   for (let i = 0; i < days; i++) {
-    const day = addDays(from, i), sp = special.get(day) || null;
+    const day = addDays(from, i), sp = (base && special.get(day)) || null;
     const count = (clinic) => appts.filter((a) => (a.clinic_id || null) === clinic && localDay(a.starts_at, tz) === day).length;
     const slots = [...grid].filter(([, g]) => g.day === day).sort((x, y) => x[0] - y[0]).map(([at, g]) => {
-      const a = byTime.get(at), room = g.sh?.room_id;
-      const status = a ? 'booked' : hits(appts, at) || (room && hits(taken.filter((x) => x.room_id === room), at)) ? 'busy' : blocks.has(at) || (minutes && [...blocks].some((b) => b > at && b < at + len)) ? 'closed' : at < now ? 'past' : day > last ? 'later' : at < soon ? 'past'
-        : rules.maxPerDay && count(g.sh?.clinic_id || null) >= rules.maxPerDay ? 'full' : 'free';
+      const a = byTime.get(at), room = g.sh?.room_id, r = rulesAt(g.sh), len = lenAt(g.sh);
+      const status = a ? 'booked' : hits(appts, at, len) || (room && hits(taken.filter((x) => x.room_id === room), at, len)) ? 'busy' : !g.sh && blocks.has(at) ? 'closed' : at < now ? 'past' : day > localDay(new Date(now + r.horizon * 864e5), tz) ? 'later' : at < now + r.notice * 3600e3 ? 'past'
+        : r.maxPerDay && count(g.sh?.clinic_id || null) >= r.maxPerDay ? 'full' : 'free';
       const s = { t: g.t, at: new Date(at).toISOString(), status, sh: g.sh };
       if (own && a) s.appt = { id: a.id, patient: a.patient || 'Пациент', service: a.service, minutes: a.minutes, wait: ['new', 'pending'].includes(a.status), ...(a.ask ? { ask: a.ask } : {}) };
       const at0 = a || g.sh;
@@ -90,7 +88,7 @@ export async function calendar(q, uid, from, days, { own = false, except = null,
       return s;
     });
     const works = (base && (rules.week[dowOf(day)] || []).length > 0) || slots.some((s) => s.sh);
-    out.push({ day, dow: dowOf(day), off: sp ? sp.off : !works, special: sp ? { off: sp.off, ranges: sp.ranges || [] } : null, slots });
+    out.push({ day, dow: dowOf(day), off: sp ? sp.off && !slots.some((s) => s.sh) : !works, special: sp ? { off: sp.off, ranges: sp.ranges || [] } : null, slots });
   }
   return { rules, days: out };
 }
@@ -125,7 +123,7 @@ export const freeAt = async (q, t, at, except = null) => {
   const cal = await offer(q, t, addDays(localDay(at, await zoneOf(q, t.id)), -1), 3, except);
   const s = cal.days.flatMap((d) => d.slots).find((x) => +new Date(x.at) === +at);
   if (!s || s.status !== 'free') throw new HttpError(409, 'slot_unavailable');
-  return { minutes: t.service?.minutes || cal.rules.slot, sh: s.sh };
+  return { minutes: t.service?.minutes || s.sh?.slot || cal.rules.slot, sh: s.sh };
 };
 /** Услуга из каталога медцентра. Её могли убрать, пока пациент выбирал время. */
 export async function pickService(q, t, id) {
@@ -148,7 +146,7 @@ export async function createAppt(q, app, { patient, doctorId, clinicId, at, serv
   if ((t.place?.cabinet ? t.place.id : null) !== clinic) throw new HttpError(409, 'slot_unavailable');
   if (!(await q.query(`SELECT 1 FROM users WHERE id = $1 AND status = 'active' FOR KEY SHARE`, [patient.id])).rowCount) throw new HttpError(400, 'bad_participants');
   await pickService(q, t, serviceId);
-  const s = t.service, service = s ? s.title : text.trim(), status = s && !s.confirm ? 'confirmed' : 'new';
+  const s = t.service, service = s ? s.title : text.trim(), status = 'new';   // запись через медцентр всегда ждёт его подтверждения
   const { minutes, sh } = await freeAt(q, t, at), tz = sh?.tz || (await zoneOf(q, doctorId)), who = patient.name || 'Пациент';
   let id;
   if (clinic) {
@@ -162,17 +160,39 @@ export async function createAppt(q, app, { patient, doctorId, clinicId, at, serv
     id = a.id;
     await apptLog(q, app.cfg, id, { who: own ? `Пациент ${who}` : 'HealKap', action: 'create', after: { status, at } });
     await closeWaits(q, { clinic, patient: pid, doctor: doctorId, day: sh.day });
-    await notify(q, app, clinic, { kind: 'appt_new', title: own ? 'Новая запись из приложения' : 'HealKap записал пациента', body: `№ ${a.number} · ${when(at, tz)}`, open: 'board' });
+    await notify(q, app, clinic, { kind: 'appt_new', title: own ? 'Новая запись ждёт подтверждения' : 'HealKap записал пациента, подтвердите запись', body: `№ ${a.number} · ${who} · ${when(at, tz)}`, open: 'board' });
   } else {
     id = (await q.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, minutes, service, kind, status, price_minor) VALUES($1,$2,$3,$4,$5,$6,'confirmed',$7) RETURNING id`, [doctorId, patient.id, at, minutes, service, kind, price])).rows[0].id;
   }
-  await notify(q, app, doctorId, { kind: 'appt_new', title: 'Новая запись', body: `${who} · ${when(at, tz)}${service ? ' · ' + service.slice(0, 80) : ''}`, open: 'schedule', actor: patient.id, who });
+  // Врач узнает о записи, когда медцентр её подтвердит.
+  if (!clinic) await notify(q, app, doctorId, { kind: 'appt_new', title: 'Новая запись', body: `${who} · ${when(at, tz)}${service ? ' · ' + service.slice(0, 80) : ''}`, open: 'schedule', actor: patient.id, who });
   const doc = (await q.query('SELECT u.display_name, u.role, hk_pub_name(u.display_name, u.role) AS name, p.address FROM users u LEFT JOIN profiles p ON p.user_id = u.id WHERE u.id = $1', [doctorId])).rows[0] || {};
-  if (own) {   // Пациенту письмо с подтверждением (за сутки придёт ещё напоминание).
-    const address = clinic ? sh.place : doc.address;
-    mailLater(app, patient.id, (lang) => MAIL[lang].booked({ doctor: doc.name, at, tz, clinic: clinic ? t.place.name : '', service, address }));
-  } else await notify(q, app, patient.id, { kind: 'appt_new', title: 'HealKap записал вас на приём', body: `${careName(doc.display_name, doc.role) || 'Врач'} · ${when(at, tz)}`, open: 'appointments', actor: doctorId, who: careName(doc.display_name, doc.role) });
-  return { id, minutes };
+  // Пациенту письмо с подтверждением (за сутки придёт ещё напоминание). Из медцентра оно уходит, когда запись подтвердят.
+  if (own) { if (!clinic) mailLater(app, patient.id, (lang) => MAIL[lang].booked({ doctor: doc.name, at, tz, clinic: '', service, address: doc.address })); }
+  else await notify(q, app, patient.id, { kind: 'appt_new', title: clinic ? 'HealKap отправил вашу запись в медцентр' : 'HealKap записал вас на приём', body: `${careName(doc.display_name, doc.role) || 'Врач'} · ${when(at, tz)}`, open: 'appointments', actor: doctorId, who: careName(doc.display_name, doc.role) });
+  return { id, minutes, wait: !!clinic };
+}
+
+/** Медцентр подтвердил запись пациента: врач узнаёт о ней, пациенту уходит письмо. a: строка записи с patient_name, patient_user, doctor_name и tz. */
+export async function onConfirmed(q, app, a) {
+  await notify(q, app, a.doctor_id, { kind: 'appt_new', title: 'Новая запись', body: `${a.patient_name} · ${when(a.starts_at, a.tz)}${a.service ? ' · ' + a.service.slice(0, 80) : ''}`, open: 'schedule', actor: a.patient_user, who: a.patient_name });
+  if (!a.patient_user) return;
+  await notify(q, app, a.patient_user, { kind: 'appt_confirmed', title: 'Запись подтверждена', body: `${a.doctor_name} · ${when(a.starts_at, a.tz)}`, open: 'appointments', actor: a.doctor_id, who: a.doctor_name });
+  const p = (await q.query(`SELECT (SELECT display_name FROM users WHERE id = b.clinic_id) AS clinic, ${PLACE} AS address FROM clinic_branches b WHERE b.id = $1`, [a.branch_id])).rows[0] || {};
+  mailLater(app, a.patient_user, (lang) => MAIL[lang].booked({ doctor: a.doctor_name, at: a.starts_at, tz: a.tz, clinic: p.clinic || '', service: a.service, address: p.address }));
+}
+/** Запись не подтвердили до приёма: через четверть часа после начала она отменяется сама, пациент и медцентр узнают об этом. Старые записи не трогаем. */
+export async function unconfirmedTick(app) {
+  const due = (await app.db.query(`SELECT id FROM appointments WHERE clinic_id IS NOT NULL AND member_id IS NULL AND status IN ('new','pending') AND starts_at BETWEEN now() - interval '6 hours' AND now() - interval '15 minutes' LIMIT 200`)).rows;
+  for (const { id } of due) await tx(app.db, async (q) => {
+    await lockAppt(q, id);
+    const a = (await q.query(`SELECT a.*, coalesce(b.timezone, c.timezone) AS tz, hk_pub_name(d.display_name, d.role) AS doctor FROM appointments a JOIN clinics c ON c.user_id = a.clinic_id JOIN users d ON d.id = a.doctor_id LEFT JOIN clinic_branches b ON b.id = a.branch_id WHERE a.id = $1 FOR UPDATE OF a`, [id])).rows[0];
+    if (!a || !unconfirmed(a)) return;
+    await q.query(`UPDATE appointments SET status = 'cancelled', ver = ver + 1 WHERE id = $1`, [id]);
+    await apptLog(q, app.cfg, id, { who: 'HealKap', action: 'status', before: { status: a.status }, after: { status: 'cancelled' } });
+    if (a.patient_id) await notify(q, app, a.patient_id, { kind: 'appt_cancelled', title: 'Медцентр не подтвердил вашу запись', body: `${a.doctor} · ${when(a.starts_at, a.tz)}`, open: 'appointments', actor: a.doctor_id, who: a.doctor });
+    await notify(q, app, a.clinic_id, { kind: 'appt_cancelled', title: 'Запись отменена: её не подтвердили вовремя', body: `№ ${a.number} · ${when(a.starts_at, a.tz)}`, open: 'board' });
+  }).catch((e) => app.log.error({ err: e.message }, 'unconfirmed appointment'));
 }
 
 /** Новое время для записи к тому же врачу по его личному графику. Записи через кабинет переносит сам медцентр. a: строка appointments, замок врача уже взят (lockAppt). */
