@@ -1,6 +1,8 @@
 // Новая версия программы: проверка, скачивание и установка. Только Windows и только собранная программа.
 // Адрес в package.json (build.publish): наши Releases по https. Файл latest.yml несёт номер версии и сумму SHA-512, electron-updater сверяет её до запуска установщика.
-const { app } = require('electron');
+const { app, safeStorage } = require('electron');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const HOUR = 3600e3, EVERY = 4 * HOUR, FILE = 'HealKap-Setup.exe';
 const on = app.isPackaged && process.platform === 'win32';
@@ -53,10 +55,19 @@ async function download() {
   catch { set({ status: 'available', error: 'download' }); }
 }
 
+// Программа закрылась ради обновления и сама открылась снова: код пароль второй раз не просим. Отметка зашифрована ключом Windows, действует один раз,
+// только для той версии, на которую обновлялись, и не дольше 5 минут, как и экран без действий. Закрытый до обновления экран она не открывает: это помнит сервер.
+const SOON = 5 * 60e3, markFile = () => path.join(app.getPath('userData'), 'updated');
+async function mark(next) { try { fs.writeFileSync(markFile(), await safeStorage.encryptStringAsync(JSON.stringify({ next, at: Date.now() }))); } catch { /* после обновления программа попросит код */ } }
+async function resumed(version = app.getVersion()) {
+  let raw; try { raw = fs.readFileSync(markFile()); fs.unlinkSync(markFile()); } catch { return false; }
+  try { const { next, at } = JSON.parse((await safeStorage.decryptStringAsync(raw)).result), ago = Date.now() - at; return next === version && ago >= 0 && ago < SOON; } catch { return false; }
+}
+
 function install() {
   if (state.status !== 'ready') return;
   set({ status: 'installing', error: null });
-  setImmediate(() => updater.quitAndInstall(true, true));   // без окон установщика, потом программа откроется снова
+  mark(state.next).then(() => updater.quitAndInstall(true, true));   // без окон установщика, потом программа откроется снова
 }
 
 /** Просьба страницы. Ответ: состояние. */
@@ -65,4 +76,4 @@ function act(name) {
   return state;
 }
 
-module.exports = { start, act };
+module.exports = { start, act, mark, resumed };

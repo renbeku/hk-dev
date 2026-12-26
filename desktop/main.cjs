@@ -83,8 +83,8 @@ function showWindow() {
   win.show(); win.focus();
 }
 
-function createWindow() {
-  cold = true;
+function createWindow(resume = false) {
+  cold = !resume;
   try { const v = readFileSync(lookFile(), 'utf8'); if (isLook(v)) look = v; } catch { /* первый запуск */ }
   win = new BrowserWindow({
     width: 1360, height: 860, minWidth: 980, minHeight: 640, backgroundColor: LOOK[look].color, title: 'HealKap Медцентр', autoHideMenuBar: true, show: false,
@@ -150,8 +150,7 @@ else {
       } finally { pick(accounts[i]?.credentialId); }
     });
     Menu.setApplicationMenu(menu());
-    createWindow();
-    app.on('activate', showWindow);
+    update.resumed().then((yes) => { if (!win) createWindow(yes); app.on('activate', showWindow); });
   });
   app.on('window-all-closed', () => app.quit());
 }
