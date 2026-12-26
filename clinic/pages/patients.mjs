@@ -30,14 +30,15 @@ export default async function (el, { me, can, go, arg, alive }) {
     const p = await get('/app/clinic/patients/' + id);
     dialog(tr`Пациент № ${p.number}`, html`${patientFields(p)}${many && p.branches.length > 0 && html`<p class="muted small">${tr`Филиал: ${p.branches.map(word).join(', ')}`}</p>`}<label>Заметка администратора<textarea name="note" rows="2" maxlength="2000">${p.note}</textarea></label>
       <div class="actions">${can('appts.manage') && html`<button type="button" class="btn" data-k="book">Записать к врачу</button><button type="button" class="btn" data-k="wait">В лист ожидания</button>`}<button type="button" class="btn primary" data-k="save">Сохранить</button></div>
-      ${(p.greet.length > 0 || can('owner')) && html`<div class="actions wrap">${p.greet.map((k) => html`<button type="button" class="btn" data-k="greet" data-id="${k}">${tr`Поздравить: ${OCCASION[k]}`}</button>`)}${can('owner') && html`<button type="button" class="btn" data-k="remove">Стереть по просьбе пациента</button>`}</div>`}
+      ${p.greet.length > 0 && html`<div class="actions wrap">${p.greet.map((k) => html`<button type="button" class="btn" data-k="greet" data-id="${k}">${tr`Поздравить: ${OCCASION[k]}`}</button>`)}</div>`}
       ${p.greetings.length > 0 && html`<h3>Поздравления</h3><ul class="rows">${p.greetings.map((g) => html`<li><div><b>${OCCASION[g.occasion] || g.occasion}</b><small>${when(g.at)}</small></div></li>`)}</ul>`}
-      <h3>Записи</h3>${p.appts.length ? html`<ul class="rows">${p.appts.map((a) => { const t = local(a.at, a.tz); return html`<li><button type="button" data-k="appt" data-id="${a.id}" data-day="${a.day}"><div><b>${dayShort(t.day)}, ${hm(t.min)}</b><small>${[a.doctor, serviceText(a.service)].filter(Boolean).join(', ')}</small></div>${statusTag(a.status)}</button></li>`; })}</ul>` : empty(tr('Записей нет'))}`, {
+      <h3>Записи</h3>${p.appts.length ? html`<ul class="rows">${p.appts.map((a) => { const t = local(a.at, a.tz); return html`<li><button type="button" data-k="appt" data-id="${a.id}" data-day="${a.day}"><div><b>${dayShort(t.day)}, ${hm(t.min)}</b><small>${[a.doctor, serviceText(a.service)].filter(Boolean).join(', ')}</small></div>${statusTag(a.status)}</button></li>`; })}</ul>` : empty(tr('Записей нет'))}
+      ${can('owner') && html`<div class="actions erase"><button type="button" class="btn" data-k="remove">Стереть по просьбе пациента</button></div>`}`, {
       onClick: (b, close, d) => {
         const k = b.dataset.k;
         if (k === 'book') { close(); return go('board', { patient: p }); }
         if (k === 'wait') { close(); return go('waits', { patient: p }); }
-        if (k === 'greet') return run(b, async () => { await post('/app/clinic/greetings', { occasion: b.dataset.id, patientId: id }); close(); toast(tr('Поздравление отправлено')); });
+        if (k === 'greet') { close(); return confirmDialog(OCCASION[b.dataset.id], tr`Поздравление получит ${p.name}. Отменить отправку нельзя.`, tr('Отправить'), async () => { await post('/app/clinic/greetings', { occasion: b.dataset.id, patientId: id }); toast(tr('Поздравление отправлено')); }, { danger: false }); }
         if (k === 'remove') { close(); return remove(p); }
         if (k === 'appt') { close(); return go('board', { day: b.dataset.day, appt: b.dataset.id }); }
         run(b, async () => { const f = $('form', d); if (!f.reportValidity()) return; // Только изменённое: иначе данные из аккаунта, доступ к которым пациент отозвал при открытой карточке, записались бы в учёт медцентра.

@@ -6,6 +6,7 @@ import { secret } from '../src/clinic-book.js';
 import { OCCASIONS, PEOPLE, isOpen, verdict, yearOf } from '../src/greetings.js';
 import { lineOf, localize } from '../src/lang.js';
 import { addDays, localDay } from '../src/zone.js';
+import { when } from '../src/booking.js';
 
 let app, db, hk, O, P, S, N, clinic, other, doc, main, north;
 const A = '/clinic/api/app/clinic', T = 'Asia/Yerevan', today = localDay(new Date(), T);
@@ -127,12 +128,14 @@ test('тексты на трёх языках, без цен, ссылок и р
 
 test('из карточки: поздравить одного, только с его разрешения', async () => {
   const c = await person('one_p', born(1988)), d = await person('two_p', born(1989)), url = `${A}/patients/${c.card}`, one = (who, x) => who.post(A + '/greetings', { occasion: 'birthday', patientId: x.card });
-  assert.deepEqual(good(await O.get(url)).greet, []); bad(await one(O, c), 409, 'greet_nobody');
+  assert.deepEqual(good(await O.get(url)).greet, []); bad(await one(O, c), 409, 'greet_not_now');
   await db.query("INSERT INTO clinic_consents(user_id, clinic_id, version, lang) VALUES($1,$2,'2026-12-28','ru')", [c.id, clinic]);
   assert.ok(good(await O.get(url)).greet.includes('birthday'));
-  bad(await one(S, c), 403, 'missing_permission'); bad(await one(N, c), 409, 'greet_nobody'); bad(await one(P, c), 409, 'greet_nobody');
+  bad(await one(S, c), 403, 'missing_permission'); bad(await one(N, c), 409, 'greet_not_now'); bad(await one(P, c), 409, 'greet_not_now');
+  // Отказался: кнопка на месте, ответ общий.
+  good(await c.req('PUT', '/api/app/me/greetings/' + clinic, { on: false })); assert.ok(good(await O.get(url)).greet.includes('birthday')); bad(await one(O, c), 409, 'greet_not_now'); good(await c.req('PUT', '/api/app/me/greetings/' + clinic, { on: true }));
   good(await one(O, c)); assert.equal((await got(c)).length, 1); assert.equal((await got(d)).length, 0, 'остальным не ушло');
-  assert.ok(!good(await O.get(url)).greet.length, 'сегодня уже поздравили'); bad(await one(O, c), 409, 'greet_nobody');
+  assert.ok(!good(await O.get(url)).greet.length, 'сегодня уже поздравили'); bad(await one(O, c), 409, 'greet_not_now');
 });
 
 test('карточка по просьбе пациента: без приёмов стирается, с приёмами закрывается; только владелец', async () => {
@@ -153,12 +156,19 @@ test('карточка по просьбе пациента: без приёмо
   // Приёмы были: карточка закрыта, её нет ни в списке, ни в поиске, ни в поздравлениях, разрешение отозвано.
   const before = (await count()).to; assert.deepEqual(good(await rm(O, c.card)), { closed: true }); assert.ok((await row(c)).closed_at && (await row(c)).closed_by);
   assert.ok(!(await names()).includes('close_p')); bad(await O.get(`${A}/patients/${c.card}`), 404); bad(await O.req('PATCH', `${A}/patients/${c.card}`, { city: 'Гюмри' }), 404); bad(await rm(O, c.card), 404);
-  bad(await O.post(A + '/patients', { name: 'Close', nick: 'close_p' }), 409, 'patient_closed'); bad(await O.post(A + '/greetings', { occasion: 'birthday', patientId: c.card }), 409, 'greet_nobody');
+  bad(await O.post(A + '/patients', { name: 'Close', nick: 'close_p' }), 409, 'patient_closed'); bad(await O.post(A + '/greetings', { occasion: 'birthday', patientId: c.card }), 409, 'greet_not_now');
   assert.equal((await db.query('SELECT 1 FROM clinic_consents WHERE user_id = $1 AND revoked_at IS NULL', [c.id])).rowCount, 0);
   if (before > 1) { good(await O.post(A + '/greetings', { occasion: 'birthday' })); } assert.equal((await got(c)).length, 0, 'общее поздравление закрытому не уходит');
   const list1 = good(await O.get(A + '/patients/closed')); assert.deepEqual(list1.map((p) => p.name), ['close_p']); assert.ok(list1[0].last); assert.equal(good(await P.get(A + '/patients/closed')).length, 0);
+  // Уведомления врача: стираются этого пациента, нынешнее и прежнее время, а у полного тёзки остаются.
+  const past = (await db.query("SELECT id, starts_at FROM appointments WHERE clinic_patient_id = $1 AND status = 'done'", [c.card])).rows[0], old = new Date(+past.starts_at - 864e5), alien = new Date(+past.starts_at - 5 * 864e5);
+  await db.query("INSERT INTO clinic_appt_log(appt_id, who, action, before, after) VALUES($1,'x','move',$2,$3)", [past.id, { at: old }, { at: past.starts_at }]);
+  await db.query("INSERT INTO clinic_patients(clinic_id, name) VALUES($1,'close_p')", [clinic]);
+  for (const at of [past.starts_at, old, alien]) await db.query("INSERT INTO notifications(user_id, kind, title, body) VALUES($1,'appt_moved','Врачу',$2)", [doc, `close_p · ${when(at, T)}`]);
+  await db.query("INSERT INTO notifications(user_id, kind, title, body, actor_id) VALUES($1,'appt_free','Лист',$2,$3), ($1,'appt_free','Лист',$2,NULL)", [clinic, 'close_p · Анна', c.id]);
   // Стереть закрытую можно только с подтверждением, что срок закончился.
   bad(await end(O, c.card, {}), 400); bad(await end(O, c.card, { termOver: false }), 400); bad(await end(P, c.card), 404); good(await end(O, c.card)); assert.equal(await row(c), undefined);
+  assert.deepEqual((await db.query("SELECT body FROM notifications WHERE title = 'Врачу'")).rows.map((r) => r.body), [`close_p · ${when(alien, T)}`]); assert.equal((await db.query("SELECT 1 FROM notifications WHERE title = 'Лист'")).rowCount, 1, 'тёзку из листа ожидания не трогаем');
   const log = (await db.query("SELECT action, target FROM clinic_audit WHERE action IN ('patient.close','patient.erase') AND result = 'ok' ORDER BY id")).rows;
   assert.deepEqual(log.map((r) => r.action), ['patient.erase', 'patient.close', 'patient.erase']); assert.ok(log.every((r) => /^№ \d+$/.test(r.target)), 'без имени');
 });

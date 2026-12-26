@@ -141,15 +141,24 @@ export default async function (app) {
     for (const p of rows) { const c = (fieldOf(p, 'city') || p.account_data?.city || '').trim(), k = c.toLowerCase(); if (c) seen.set(k, { name: seen.get(k)?.name || c, count: (seen.get(k)?.count || 0) + 1 }); }
     return [...seen.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'ru'));
   });
-  /** С чем его можно поздравить сегодня. Спрашиваем только о том, кто разрешил показывать данные аккаунта. */
-  const canGreet = async (p, day) => { const x = (await db.query(`${PEOPLE} AND p.id = $3`, [p.clinic_id, day, p.id])).rows[0]; return Object.keys(OCCASIONS).filter((k) => isOpen(k, day) && verdict(x, k, day, {}) === 'to'); };
+  /** С чем его можно поздравить сегодня. Спрашиваем только о том, кто разрешил показывать данные аккаунта. Отказ кнопку не прячет, иначе её отсутствие его выдало бы: при отправке ответ общий. */
+  const canGreet = async (p, day) => { const x = (await db.query(`${PEOPLE} AND p.id = $3`, [p.clinic_id, day, p.id])).rows[0]; return Object.keys(OCCASIONS).filter((k) => isOpen(k, day) && ['to', 'off'].includes(verdict(x, k, day, {}))); };
 
   // ---- Стирание по просьбе пациента: только владелец и со свежей проверкой личности ----
   const owned = (extra) => { const o = staff(extra); return { ...o, preHandler: [...o.preHandler, async (req) => needStepup(req)] }; };
   /** Карточка со всем, что к ней относится: записи, лист ожидания и уведомления, где стоит имя. */
   async function erase(q, p) {
-    const rows = (await q.query('SELECT number, doctor_id FROM appointments WHERE clinic_patient_id = $1', [p.id])).rows, no = rows.map((r) => `№ ${r.number} · %`);
-    await q.query("DELETE FROM notifications WHERE kind LIKE 'appt%' AND ((user_id = $1 AND body LIKE ANY($2)) OR (user_id = ANY($3) AND $4 <> '' AND starts_with(body, $4 || ' · ')))", [p.clinic_id, no, rows.map((r) => r.doctor_id), p.name]);
+    const rows = (await q.query(`SELECT a.number, a.doctor_id, b.timezone AS tz, array_remove(array_agg(DISTINCT l.at) || a.starts_at, NULL) AS times
+      FROM appointments a LEFT JOIN clinic_branches b ON b.id = a.branch_id LEFT JOIN LATERAL (SELECT unnest(ARRAY[x.before->>'at', x.after->>'at'])::timestamptz AS at FROM clinic_appt_log x WHERE x.appt_id = a.id) l ON true
+      WHERE a.clinic_patient_id = $1 GROUP BY a.id, b.timezone`, [p.id])).rows;
+    // Уведомления врача без номера записи: сверяем имя и время, нынешнее и прежние. У однофамильца время другое, его уведомления остаются.
+    for (const r of rows) {
+      const times = [...new Set(r.times.flatMap((at) => [when(at, TZ), when(at, r.tz || TZ)]))];
+      await q.query(`DELETE FROM notifications WHERE user_id = $1 AND kind LIKE 'appt%' AND EXISTS (SELECT 1 FROM unnest($2::text[]) t WHERE starts_with(body, $3 || ' · ' || t) OR (actor_id = $4 AND strpos(body, ' · ' || t) > 0))`, [r.doctor_id, times, p.name, p.user_id]);
+    }
+    // Уведомления медцентра: по номеру записи, а из листа ожидания, где номера нет, по аккаунту или имени, если оно в медцентре одно.
+    await q.query(`DELETE FROM notifications WHERE user_id = $1 AND kind LIKE 'appt%' AND (body LIKE ANY($2) OR (kind = 'appt_free' AND (actor_id = $3 OR (starts_with(body, $4 || ' · ') AND NOT EXISTS (SELECT 1 FROM clinic_patients o WHERE o.clinic_id = $1 AND o.name = $4 AND o.id <> $5)))))`,
+      [p.clinic_id, rows.map((r) => `№ ${r.number} · %`), p.user_id, p.name, p.id]);
     await q.query('DELETE FROM clinic_patients WHERE id = $1', [p.id]);
   }
   app.get('/patients/closed', staff(), async (req) => (await db.query(`SELECT p.id, p.number::int AS number, p.name, p.closed_at AS "closedAt", p.closed_by AS by, (SELECT max(a.starts_at) FROM appointments a WHERE a.clinic_patient_id = p.id AND a.status = 'done') AS last

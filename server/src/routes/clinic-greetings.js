@@ -55,7 +55,7 @@ export default async function (app) {
     const { name, day } = await clinicOf(q, req);
     if (!isOpen(occasion, day)) throw new HttpError(409, 'greet_closed');
     const to = (await people(q, req, day)).filter(([p, x]) => verdict(p, occasion, day, x) === 'to' && (!patientId || (p.id === patientId && p.shared))).map(([p]) => p);   // одного поздравляют из карточки: только того, кто разрешил показывать данные аккаунта
-    if (!to.length) throw new HttpError(409, 'greet_nobody');
+    if (!to.length) throw new HttpError(409, patientId ? 'greet_not_now' : 'greet_nobody');
     const m = messageOf(occasion, name), year = yearOf(occasion, day);
     const id = (await q.query(`INSERT INTO clinic_greetings(clinic_id, occasion, year, day, title, body, member_id, member_name, sent) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
       [cid(req), occasion, year, day, m.title, m.body, req.auth.member.id, req.auth.member.full_name, to.length])).rows[0].id;
