@@ -27,16 +27,21 @@
   /* ---------- Календарь ---------- */
   async function loadCal(keep) {
     try { cal = await api('GET', '/app/schedule/calendar?days=21'); } catch (e) { body.innerHTML = `<div class="empty glass"><b>Не удалось загрузить график</b><small>${e.status === 403 ? 'График есть только у врача и медцентра' : 'Проверьте интернет'}</small></div>`; return; }
-    rules = cal.rules;
+    rules = cal.rules; lockRules();
     if (only && only !== 'own' && !cal.clinics.some(c => c.id === only)) only = '';
     if (!keep) dayI = 0;
     renderCal();
     const n = cal.days.reduce((s, d) => s + d.slots.filter(x => x.status === 'booked').length, 0);
     const c = $('cntSched'); if (c) c.textContent = n ? `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'запись' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'записи' : 'записей'}` : '';
   }
+  /** «Правила» есть только у того, кто сам ведёт свой график. */
+  function lockRules() {
+    const b = document.querySelector('#schSeg [data-sch-seg="rules"]'); if (!b || b.hidden === !!cal.managed) return;
+    b.hidden = !!cal.managed; if (window.segSync) window.segSync($('schSeg'), '.seg-btn');
+  }
   const ST = { free: 'Свободно', booked: 'Запись', closed: 'Закрыто', past: 'Прошло', busy: 'Занято', full: 'Лимит дня', later: 'Запись ещё не открыта' };
-  // Медцентр с кабинетом сам задаёт время врача сменами: личные часы врача тогда не действуют.
-  const managedHint = () => cal && cal.managed ? '<p class="sch-hint">Часы приёма задаёт медцентр сменами. Здесь можно закрыть отдельные окна или целый день для записи из приложения.</p>' : '';
+  // Врач медцентра свой график только видит: часы, дни и правила задаёт медцентр в своём кабинете.
+  const managedHint = () => cal && cal.managed ? '<p class="sch-hint">Часы приёма задаёт медцентр. Чтобы изменить их, напишите администратору.</p>' : '';
   // Врач принимает в разных местах: сверху «Все» или одно. «own»: приём по личному графику, не через кабинет медцентра.
   const placeChips = () => {
     const list = cal ? cal.clinics || [] : []; if (list.length + (cal && !cal.managed ? 1 : 0) < 2) return '';
@@ -57,7 +62,7 @@
   // Время в медцентре задают смены: врач предлагает свободное окно того же медцентра, переносит администратор.
   function askPick(s) {
     // Приём должен поместиться целиком: свободны и следующие окна этой же смены. Своё прежнее время не мешает.
-    const step = rules.slot * 60000, at = new Map(cal.days.flatMap(d => d.slots).map(x => [+new Date(x.at), x]));
+    const step = (s.step || rules.slot) * 60000, at = new Map(cal.days.flatMap(d => d.slots).map(x => [+new Date(x.at), x]));
     const ok = x => { for (let t = +new Date(x.at), e = t + s.appt.minutes * 60000; t < e; t += step) { const y = at.get(t); if (!y || y.place !== x.place || y.clinic !== s.clinic || !(y.status === 'free' || y.at === s.at || (y.status === 'busy' && t > +new Date(s.at) && t < +new Date(s.at) + s.appt.minutes * 60000))) return false; } return x.at !== s.at; };
     const days = cal.days.map((d, i) => [i, d, d.slots.filter(x => x.status === 'free' && x.clinic === s.clinic && ok(x))]).filter(x => x[2].length), many = new Set(days.flatMap(x => x[2].map(y => y.place))).size > 1;
     if (!days.length) return '<p class="sch-hint">Нет свободных окон</p>';
@@ -98,15 +103,15 @@
       <div class="sch-days">${days}</div>
       <div class="sch-day frost">
         <div class="sch-day-head"><b>${dayTitle(d.day)}</b><small>${d.off ? 'Выходной' : hours ? 'Особые часы: ' + hours : cal.managed ? 'По сменам медцентра' : 'По обычному графику'}</small></div>
-        <div class="sch-acts">
+        ${cal.managed ? '' : `<div class="sch-acts">
           <button class="sch-tg${d.off ? ' on' : ''}" data-sch-off role="switch" aria-checked="${d.off}"><span>Выходной</span><i class="switch${d.off ? ' on' : ''}"></i></button>
-          ${cal.managed ? '' : `<button class="sch-btn" data-sch-hours>${hours ? 'Изменить часы' : 'Другие часы'}</button>`}
+          <button class="sch-btn" data-sch-hours>${hours ? 'Изменить часы' : 'Другие часы'}</button>
           ${d.special ? '<button class="sch-btn" data-sch-reset>Как обычно</button>' : ''}
-        </div>
+        </div>`}
         ${editHours ? hoursEditor(d) : ''}
         ${shiftLines(d.slots.filter(inPlace))}
-        ${slots.length ? `<p class="sch-hint">Нажмите на свободное окно, чтобы закрыть его для записи. Нажмите ещё раз, и оно откроется.</p>${slots.some(s => s.clinic) ? '<p class="sch-hint">Если вы закроете время, администратор медцентра узнает об этом</p>' : ''}
-          <div class="sch-grid">${slots.map(s => `<button class="sch-slot s-${s.status}" data-sch-at="${s.at}" data-st="${s.status}"${s.status === 'later' || s.status === 'busy' ? ' disabled' : ''}><b>${s.t}</b><small>${s.status === 'booked' ? H(s.appt.patient.split(/\s+/).slice(0, 2).join(' ')) : ST[s.status]}</small></button>`).join('')}</div>`
+        ${slots.length ? `${slots.some(s => !s.clinic && s.status !== 'booked') ? '<p class="sch-hint">Нажмите на свободное окно, чтобы закрыть его для записи. Нажмите ещё раз, и оно откроется.</p>' : ''}
+          <div class="sch-grid">${slots.map(s => `<button class="sch-slot s-${s.status}${s.clinic ? ' ro' : ''}" data-sch-at="${s.at}" data-st="${s.status}"${s.status !== 'booked' && (s.clinic || s.status === 'later' || s.status === 'busy') ? ' disabled' : ''}><b>${s.t}</b><small>${s.status === 'booked' ? H(s.appt.patient.split(/\s+/).slice(0, 2).join(' ')) : ST[s.status]}</small></button>`).join('')}</div>`
           : `<p class="sch-hint">${d.off ? 'В этот день приёма нет.' : 'Нет окон приёма в этот день.'}</p>`}
       </div>
       ${booked.length ? `<p class="bk-label">Записи на этот день</p>${booked.map(s => `
@@ -145,8 +150,7 @@
           <label class="pi-row"><span>Записаться можно не позже чем за</span>${sel('notice', NOTICE_OPT.includes(rules.notice) ? NOTICE_OPT : [...NOTICE_OPT, rules.notice].sort((a, b) => a - b), rules.notice, o => o ? o + ' ч до приёма' : 'в любое время')}</label>
           <label class="pi-row"><span>Записей в день не больше</span>${sel('maxPerDay', MAX_OPT.includes(rules.maxPerDay) ? MAX_OPT : [...MAX_OPT, rules.maxPerDay].sort((a, b) => a - b), rules.maxPerDay, o => o ? String(o) : 'без ограничения')}</label>
         </div>
-        ${managedHint()}
-        <div${cal && cal.managed ? ' hidden' : ''}>
+        <div>
         <p class="bk-label">Рабочие дни и часы</p>
         <div class="pi frost">${order.map(d => { const r = (rules.week[d] || [])[0]; return `
           <div class="pi-row sch-wd${r ? '' : ' off'}" data-wd="${d}">
@@ -181,6 +185,7 @@
   function render() {
     document.querySelectorAll('#schSeg .seg-btn').forEach(b => b.classList.toggle('on', b.dataset.schSeg === seg));
     if (window.segSync) window.segSync($('schSeg'), '.seg-btn');
+    if (seg === 'rules' && cal && cal.managed) { seg = 'cal'; return render(); }
     if (seg === 'cal') { renderCal(); loadCal(true); } else if (seg === 'past') { if (past) renderPast(); else body.innerHTML = '<div class="empty glass"><small>Загрузка…</small></div>'; loadPast(); } else { body.innerHTML = '<div class="empty glass"><small>Загрузка…</small></div>'; loadRules(); }
   }
   window.addEventListener('screen', e => { if (e.detail === 'schedule') { editHours = false; openAppt = askI = null; render(); } });
@@ -189,7 +194,7 @@
   const run = async (fn, ok) => {
     if (busy) return; busy = true;
     try { await fn(); if (ok) { hap('success'); say(ok); } }
-    catch (e) { hap('error'); say(e.code === 'bad_schedule' ? 'Проверьте время: начало раньше конца, промежутки не пересекаются' : e.code === 'already_started' ? 'Приём уже начался, отменить его нельзя' : e.code === 'slot_unavailable' ? 'Это время уже занято. Выберите другое' : e.code === 'bad_day' ? 'Этот день уже прошёл' : e.message && !/^http_|^[a-z_]+$/.test(e.message) ? e.message : 'Не получилось. Проверьте интернет'); }
+    catch (e) { hap('error'); say(e.code === 'bad_schedule' ? 'Проверьте время: начало раньше конца, промежутки не пересекаются' : e.code === 'already_started' ? 'Приём уже начался, отменить его нельзя' : e.code === 'slot_unavailable' ? 'Это время уже занято. Выберите другое' : e.code === 'clinic_schedule' ? 'Часы приёма задаёт медцентр. Чтобы изменить их, напишите администратору.' : e.code === 'bad_day' ? 'Этот день уже прошёл' : e.message && !/^http_|^[a-z_]+$/.test(e.message) ? e.message : 'Не получилось. Проверьте интернет'); }
     finally { busy = false; }
   };
   /** Показать запись посередине списка. Не scrollIntoView: он сдвигает и сам экран вместе с нижним меню. */

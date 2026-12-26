@@ -84,7 +84,7 @@ export async function calendar(q, uid, from, days, { own = false, except = null,
       const s = { t: g.t, at: new Date(at).toISOString(), status, sh: g.sh };
       if (own && a) s.appt = { id: a.id, patient: a.patient || 'Пациент', service: a.service, minutes: a.minutes, wait: ['new', 'pending'].includes(a.status), ...(a.ask ? { ask: a.ask } : {}) };
       const at0 = a || g.sh;
-      if (own && at0?.clinic_id) Object.assign(s, { clinic: at0.clinic_id, place: at0.place || '', room: at0.room || '' });
+      if (own && at0?.clinic_id) Object.assign(s, { clinic: at0.clinic_id, place: at0.place || '', room: at0.room || '', step: r.slot });
       return s;
     });
     const works = (base && (rules.week[dowOf(day)] || []).length > 0) || slots.some((s) => s.sh);
