@@ -56,7 +56,7 @@ export function seesPerson(req, p) {
   if (p.member?.role === 'owner' || !crosses(p.branchIds, a.wide ? null : a.branch_ids)) return false;
   return !doctorScope(req) || p.departmentIds.some((d) => a.dept_ids.includes(d));
 }
-/** Человека без входа ведут владелец и управляющий: управляющий, если тот работает только в его филиалах. */
+/** Человека без входа ведут владелец, управляющий и главврач: последние двое, если тот работает только в их филиалах. */
 export function runsPerson(req, p) {
   const a = req.auth.member;
   if (p.kind !== 'plain') return false;
