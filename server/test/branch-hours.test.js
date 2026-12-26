@@ -52,7 +52,7 @@ const special = (c, on, branchIds, x) => c.put(`${A}/branch-days/${on}`, { branc
 const OLD = '/clinic/api/app/schedule';   // этим адресом пользуются общий вход и программы прежних версий
 
 test('обновление копирует прежние часы и особые дни во все филиалы', async () => {
-  const own = new pg.Pool({ connectionString: ENV.HK_MIGRATE_DATABASE_URL }), c = await own.connect(), sql = readFileSync(new URL('../migrations/106_branch_hours.sql', import.meta.url), 'utf8');
+  const own = new pg.Pool({ connectionString: ENV.HK_MIGRATE_DATABASE_URL }), c = await own.connect(), sql = readFileSync(new URL('../migrations/107_branch_hours.sql', import.meta.url), 'utf8');
   try {
     for (const saved of [false, true]) {
       await c.query('BEGIN'); await c.query('DROP TABLE clinic_branch_hours, clinic_branch_days');
