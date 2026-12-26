@@ -7,7 +7,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=u
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 // /clinic/api/: сеанс сотрудника, /api/: общий вход медцентра.
 const API = ['/api/app/', '/api/public/', '/clinic/api/app/', '/clinic/api/public/'];
-const SEND = ['x-hk-csrf', 'content-type', 'accept', 'range'];
+const SEND = ['x-hk-csrf', 'content-type', 'accept', 'range', 'x-hk-idle'];
 // Тело ответа приходит уже распакованным, а cookie остаётся в главном процессе.
 const DROP = new Set(['set-cookie', 'content-encoding', 'content-length', 'transfer-encoding', 'connection', 'strict-transport-security']);
 

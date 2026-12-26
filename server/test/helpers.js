@@ -99,12 +99,14 @@ export class Client {
   }
   get(u) { return this.req('GET', u); }
   upload(u, buf) { return this.req('POST', u, buf, 'application/octet-stream'); }
+  // Согласие при регистрации добавляется само; без него: consent: undefined.
   // Регистрация в тестах: капча решается сама (ответ подменяется в базе), если тест не передал свою или noCaptcha.
   // Врач и медцентр через тестовый SMS-вход сразу не создаются (сервер разрешает только пациента), поэтому
   // тестовый клиент заводит пациента и переводит его в нужную роль, как будто заявка уже одобрена.
   async post(u, b = {}) {
     if (/\/api\/app\/auth\/(register|sms\/verify)$/.test(u) && b && typeof b === 'object') {
       if (b.noCaptcha) { const { noCaptcha, ...rest } = b; b = rest; } else if (!('captchaId' in b)) b = { ...b, ...(await solveCaptcha(this.app)) };
+      if (u.endsWith('/register') && !('consent' in b)) b = { ...b, consent: { version: '2026-12-25', lang: 'ru' } };
       if (u.endsWith('/sms/verify') && ['doctor', 'clinic'].includes(b.role)) {
         const { role, specialty, ...rest } = b;
         const r = await this.req('POST', u, { ...rest, role: 'patient' });

@@ -135,19 +135,20 @@ export function welcome(root, { done, shared, note = '' }) {
   }
 }
 
-/** Поле кода экрана: только цифры, шестая сразу отправляет форму. */
+/** Поле кода пароля: только цифры, шестая сразу отправляет форму. */
 export const pinField = (label, name = 'pin') => html`<label>${label}<input class="pin" name="${name}" type="password" inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" minlength="6" maxlength="6" required></label>`;
 
-/** Экран закрыт. Данных кабинета на странице в это время нет. pin: сотрудник задал код экрана, и он ещё действует. ways: чем он подтверждает личность. */
+/** Экран закрыт. Данных кабинета на странице в это время нет. pin: сотрудник создал код пароль, и он ещё действует. ways: чем он подтверждает личность. */
 export function lockScreen(root, { name, pin, ways, done, out }) {
   const way = ways || { passkey: true }, title = html`${logo}<h1>Экран закрыт</h1><p class="muted">${name}</p>`, leave = html`<button type="button" class="link" data-link="out">Выйти</button>`;
   const key = async () => { await confirmPasskey(); await done(); }, code = () => byCode(), links = { key, code, out };
   function byCode() {
-    const form = six(card(root, html`${title}${codeField(tr('Код из приложения, 6 цифр'))}${onlyHere}${error}<button class="btn primary">Открыть</button>${way.passkey && html`<button type="button" class="btn" data-link="key">Открыть по Passkey</button>`}${pin && html`<button type="button" class="btn" data-link="pin">Открыть кодом экрана</button>`}${leave}`,
+    const form = six(card(root, html`${title}${codeField(tr('Код из приложения, 6 цифр'))}${onlyHere}${error}<button class="btn primary">Открыть</button>${way.passkey && html`<button type="button" class="btn" data-link="key">Открыть по Passkey</button>`}${pin && html`<button type="button" class="btn" data-link="pin">Ввести код пароль</button>`}${leave}`,
       (v) => sendCode(form, async () => { await confirmCode(v.code); await done(); }), { ...links, pin: () => lockScreen(root, { name, pin, ways, done, out }) }));
   }
-  if (!pin) return way.passkey ? card(root, html`${title}${error}<button class="btn primary">Открыть по Passkey</button>${way.code && html`<button type="button" class="btn" data-link="code">Открыть кодом из приложения</button>`}${leave}`, key, links) : byCode();
-  const form = six(card(root, html`${title}${pinField(tr('Код экрана, 6 цифр'))}${error}<button class="btn primary">Открыть</button>${way.passkey && html`<button type="button" class="btn" data-link="key">Открыть по Passkey</button>`}${way.code && html`<button type="button" class="btn" data-link="code">Открыть кодом из приложения</button>`}${leave}`,
+  // Порядок: код пароль, без него код из приложения, без него Passkey. Остальные способы кнопками ниже.
+  if (!pin) return way.code ? byCode() : card(root, html`${title}${error}<button class="btn primary">Открыть по Passkey</button>${leave}`, key, links);
+  const form = six(card(root, html`${title}${pinField(tr('Код пароль, 6 цифр'))}${error}<button class="btn primary">Открыть</button>${way.passkey && html`<button type="button" class="btn" data-link="key">Открыть по Passkey</button>`}${way.code && html`<button type="button" class="btn" data-link="code">Открыть кодом из приложения</button>`}${leave}`,
     async (v) => {
       try { await sendCode(form, () => post('/app/clinic/unlock', { pin: v.pin })); }
       catch (e) { if (e.code === 'pin_blocked') { lockScreen(root, { name, ways, done, out }); $('.error', root).textContent = errText(e); return; } throw e; }
