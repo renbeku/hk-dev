@@ -197,3 +197,15 @@ test('прежняя программа без должностей: роль «
   good(await C.owner.patch(`${A}/members/${id}`, { role: 'admin', branchIds: [main] })); assert.equal((await row(id)).post, 'admin'); good(await C.owner.patch(`${A}/members/${ID.chief}`, { role: 'custom', roleId: null, name: 'Главврач' })); assert.equal((await row(ID.chief)).post, 'chief');
   const c = good(await hk.get('/api/panel/clinics/' + clinic)).members.find((m) => m.id === ID.head); assert.deepEqual([c.post, c.departments, c.boss], ['head', ['Кардиология'], 'Главврач']);
 });
+
+test('администратор всех филиалов: ставит только владелец и только явно, новый филиал открывается сам', async () => {
+  const id = good(await add(C.owner, { name: 'Общий', post: 'admin', branchIds: [north] })).id, c = await enter(await key(id), 'Общий');
+  bad(await C.owner.patch(`${A}/members/${id}`, { branchIds: [] }), 400, 'branch_required');
+  bad(await C.owner.patch(`${A}/members/${ID.chief}`, { everyBranch: true }), 403, 'rights_exceed'); bad(await C.manager.patch(`${A}/members/${ID.admin}`, { everyBranch: true }), 403, 'rights_exceed');
+  assert.equal(good(await c.get(A + '/branches')).length, 1);
+  good(await C.owner.patch(`${A}/members/${id}`, { everyBranch: true })); assert.deepEqual((await row(id)).branch_ids, []);
+  const fresh = good(await C.owner.post(A + '/branches', { name: 'Новый', tz: T })).id; assert.ok(good(await c.get(A + '/branches')).some((b) => b.id === fresh));
+  const log = (await db.query("SELECT before, after FROM clinic_audit WHERE clinic_id = $1 AND action = 'member.edit' ORDER BY id DESC LIMIT 1", [clinic])).rows[0]; assert.deepEqual([log.before.everyBranch, log.after.everyBranch], [false, true]);
+  assert.notEqual((await c.patch(`${A}/members/${ID.manager}`, { name: 'Чужой' })).status, 200, 'выше управляющего он не стал');
+  good(await C.owner.patch(`${A}/members/${id}`, { branchIds: [north] })); assert.equal(good(await c.get(A + '/branches')).length, 1);
+});

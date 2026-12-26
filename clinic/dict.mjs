@@ -1722,4 +1722,6 @@ export default [
   ["город", "city", "քաղաք"],
   ["Из аккаунта пациента: {1}", "From the patient’s account: {1}", "Պացիենտի հաշվից՝ {1}"],
   ["База всего медцентра. Телефоны и заметки на сервере зашифрованы", "Database of the whole center. Phone numbers and notes are encrypted on the server", "Ամբողջ կենտրոնի բազան։ Հեռախոսահամարներն ու նշումները սերվերում գաղտնագրված են"],
+  ["Все филиалы, и новые тоже", "All branches, including new ones", "Բոլոր մասնաճյուղերը, նաև նորերը"],
+  ["Пациенты ваших филиалов и врачей. Телефоны и заметки на сервере зашифрованы", "Patients of your branches and doctors. Phone numbers and notes are encrypted on the server", "Ձեր մասնաճյուղերի և բժիշկների պացիենտները։ Հեռախոսահամարներն ու նշումները սերվերում գաղտնագրված են"],
 ];

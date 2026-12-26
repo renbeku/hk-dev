@@ -37,9 +37,9 @@ export function memberForm(ctx, m = null, start = {}) {
         const f = $('form', d); if (!f.reportValidity()) return;
         const v = Object.fromEntries(new FormData(f)), free = $('#reach', d), dept = $('#mine', d) && !$('#mine', d).hidden;
         const body = { name: v.name.trim(), post: v.post, position: (v.position ?? m?.position ?? '').trim(), permissions: readPerms(d), phone: v.phone.replace(/[^+\d]/g, ''), email: v.email.trim(), startedOn: v.startedOn || null, accessUntil: v.accessUntil || null,
-          ...(many && v.post !== 'head' ? { branchIds: chosen() } : {}), ...(v.post === 'other' ? { roleId: v.roleId || null } : {}), ...('doctorId' in v ? { doctorId: v.doctorId || null } : {}),
+          ...(every() ? { everyBranch: true } : many && v.post !== 'head' ? { branchIds: chosen() } : {}), ...(v.post === 'other' ? { roleId: v.roleId || null } : {}), ...('doctorId' in v ? { doctorId: v.doctorId || null } : {}),
           ...(free ? { reach: v.reach } : !POST_REACH[v.post] ? { reach: 'departments' } : {}), ...(dept ? { departmentIds: $$('[name=dept]:checked', d).map((i) => i.value) } : {}) };
-        if (many && !['head', 'other'].includes(v.post) && !$$('[name=branch]:checked', d).length) return toast(tr('Выберите хотя бы один филиал'));
+        if (many && !['head', 'other'].includes(v.post) && !every() && !$$('[name=branch]:checked', d).length) return toast(tr('Выберите хотя бы один филиал'));
         const r = await (m ? api('PATCH', `${U}/${m.id}`, body) : post(U, body));
         close(); await done(m ? tr('Сохранено') : tr('Сотрудник добавлен'));
         if (m && owner) return setTimeout(afterCut, 300);   // забрали переписку или закончился срок доступа
@@ -47,12 +47,14 @@ export function memberForm(ctx, m = null, start = {}) {
       });
     } });
   /** Отмеченные филиалы. Прежнему сотруднику «всех филиалов» отметки стоят везде, список остаётся пустым: новые филиалы ему тоже откроются. */
-  const chosen = () => { const on = $$('[name=branch]:checked', dlg).map((i) => i.value); return m && !m.branchIds.length && now() === m.post && on.length === branches.length ? [] : on; };
+  const chosen = () => { const on = $$('[name=branch]:checked', dlg).map((i) => i.value); return m && !$('[name=every]', dlg) && !m.branchIds.length && now() === m.post && on.length === branches.length ? [] : on; };
+  /** Администратору владелец может открыть все филиалы сразу, вместе с будущими. */
+  const every = () => !!$('[name=every]', dlg)?.checked;
   /** Открыты ли все филиалы. У заведующего филиалы те, где его отделения. */
   const wide = () => {
     if (!many) return me.wide;
     const on = now() === 'head' ? depts.filter((d) => $(`[name=dept][value="${d.id}"]`, dlg)?.checked).map((d) => d.branchId) : $$('[name=branch]:checked', dlg).map((i) => i.value);
-    return me.wide && ((now() === 'other' && !on.length) || branches.every((b) => on.includes(b.id)));
+    return me.wide && (every() || (now() === 'other' && !on.length) || branches.every((b) => on.includes(b.id)));
   };
   const mine = () => [...me.permissions.filter((k) => wide() || !SHARED.includes(k)), ...BY_POST];
   const now = () => $('[name=post]', dlg).value, whole = () => { const p = now(), i = $('[name=reach]:checked', dlg); return POST_REACH[p] ? POST_REACH[p] === 'clinic' : !!i && i.value === 'clinic'; };
@@ -74,15 +76,18 @@ export function memberForm(ctx, m = null, start = {}) {
     $('#about', dlg).textContent = POST_ABOUT[p];
     draw($('#extra', dlg), html`${(p === 'other' || (keep && m.position)) && html`<label>Название должности<input name="position" maxlength="80" value="${m?.position || ''}" placeholder="Например: Бухгалтер" ${p === 'other' ? 'required' : ''}></label>`}
       ${p === 'other' && roles.length > 0 && html`<label>Набор прав<select name="roleId"><option value="">Без набора</option>${roles.map((r) => html`<option value="${r.id}" ${m?.roleId === r.id ? 'selected' : ''}>${r.name}</option>`)}</select></label>`}
-      ${many && p !== 'head' && html`<fieldset class="perms"><legend>${p === 'other' && me.wide ? tr('Филиалы. Если не выбрать ни одного, доступны все') : tr('Филиалы сотрудника')}</legend>${branches.map((b) => html`<label class="check"><input type="checkbox" name="branch" value="${b.id}" ${ticked(b.id) ? 'checked' : ''}><span>${word(b.name)}</span></label>`)}</fieldset>`}
+      ${many && p !== 'head' && html`<fieldset class="perms"><legend>${p === 'other' && me.wide ? tr('Филиалы. Если не выбрать ни одного, доступны все') : tr('Филиалы сотрудника')}</legend>${owner && p === 'admin' && html`<label class="check"><input type="checkbox" name="every" ${keep && !m.branchIds.length ? 'checked' : ''}><span>${tr('Все филиалы, и новые тоже')}</span></label>`}${branches.map((b) => html`<label class="check"><input type="checkbox" name="branch" value="${b.id}" ${ticked(b.id) ? 'checked' : ''}><span>${word(b.name)}</span></label>`)}</fieldset>`}
       ${POST_REACH[p] && doctors.length > 0 && html`<label>${tr('Если сам принимает пациентов, выберите его среди врачей')}<select name="doctorId"><option value="">${tr('Не принимает')}</option>${doctors.map(doc)}</select></label>`}
       ${!POST_REACH[p] && me.reach === 'clinic' && html`<fieldset class="perms" id="reach"><legend>Чьи записи и пациентов видит</legend>${[['clinic', many ? tr('Все записи своих филиалов') : tr('Весь медцентр')], ['departments', tr('Только свои отделения')]].map(([k, t]) => html`<label class="check"><input type="radio" name="reach" value="${k}" ${reach === k ? 'checked' : ''} ${k === 'departments' && !depts.length ? 'disabled' : ''}><span>${t}</span></label>`)}</fieldset>`}
       ${POST_REACH[p] !== 'clinic' && html`<fieldset class="perms" id="mine" ${POST_REACH[p] || reach === 'departments' ? '' : 'hidden'}><legend>${p === 'head' ? tr('Какими отделениями руководит') : tr('Отделения сотрудника')}</legend>${depts.map((d) => html`<label class="check"><input type="checkbox" name="dept" value="${d.id}" ${picked.includes(d.id) && !(p === 'head' && heads.get(d.id)) ? 'checked' : ''} ${p === 'head' && heads.get(d.id) ? 'disabled' : ''}><span>${place(d)}${p === 'head' && heads.get(d.id) && html`<small class="muted">${tr`уже есть заведующий: ${heads.get(d.id)}`}</small>`}</span></label>`)}
         ${!depts.length && html`<p class="muted small">Отделений пока нет. Сначала создайте отделение на вкладке «Отделения».</p>`}<p class="muted small">Чужие записи, пациенты и история закрыты. Переписка и уведомления у медцентра общие, поэтому недоступны.</p></fieldset>`}`);
+    if (every()) $$('[name=branch]', dlg).forEach((i) => { i.disabled = true; });
     showPerms(on || byPost()); pristine = same(readPerms(dlg), base());
     $('#rights', dlg).open = p === 'other';
   }
+  const lockBranches = () => $$('[name=branch]', dlg).forEach((i) => { i.disabled = every(); if (every()) i.checked = true; });
   $('form', dlg).addEventListener('change', (e) => {
+    if (e.target.name === 'every') lockBranches();
     const n = e.target.name;
     if (n === 'post') showPost(now() === m?.post ? m.permissions : null);
     else if (n === 'roleId') showPerms(byPost());

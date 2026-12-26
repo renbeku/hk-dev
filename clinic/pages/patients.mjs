@@ -8,7 +8,7 @@ import { serviceText, tr, word } from '../i18n.mjs';
 
 const PAGE = 50;
 export default async function (el, { me, can, go, arg, alive }) {
-  draw(el, html`<header class="head"><div><h1>Пациенты</h1><p class="muted">База всего медцентра. Телефоны и заметки на сервере зашифрованы</p>${deptLine(me)}</div><div class="tools"><button class="btn primary" data-new>Добавить пациента</button></div></header>
+  draw(el, html`<header class="head"><div><h1>Пациенты</h1><p class="muted">${me.member?.bounded ? tr('Пациенты ваших филиалов и врачей. Телефоны и заметки на сервере зашифрованы') : tr('База всего медцентра. Телефоны и заметки на сервере зашифрованы')}</p>${deptLine(me)}</div><div class="tools"><button class="btn primary" data-new>Добавить пациента</button></div></header>
     <div class="tools svc-tools"><input class="search" type="search" maxlength="80" placeholder="ФИО, телефон, номер или имя в HealKap" aria-label="Поиск пациента"><button class="chip" data-filters aria-expanded="false">${icon('filter')}<span>Фильтры</span></button></div><form class="card pfilters" id="filters" hidden></form><section class="card table-wrap" id="base">${loading}</section>`);
   const input = $('.search', el), box = $('#base', el), [{ tz, today }, branches] = await Promise.all([get('/app/schedule'), getBranches()]), many = branches.length > 1;
   let list = [], end = false, turn = 0, wait = 0, filters = {};
