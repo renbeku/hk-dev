@@ -75,6 +75,7 @@ const TITLE = [
   ['Новое устройство ждёт подтверждения', 'A new device is waiting for approval', 'Նոր սարքը սպասում է հաստատման'],
   ['Вход с нового адреса', 'Sign in from a new address', 'Մուտք նոր հասցեից'],
   ['Вход по коду закрыт на время', 'Code sign in is paused', 'Կոդով մուտքը ժամանակավորապես փակվել է'],
+  ['Обновите программу на компьютере', 'Update the computer program', 'Թարմացրեք համակարգչի ծրագիրը'],
   ['Цены изменены по плану', 'Scheduled prices are now in effect', 'Գները փոխվել են ըստ պլանի'],
   // Место работы
   ['Врач указал ваш медцентр местом работы', 'A doctor listed your medical center as a workplace', 'Բժիշկը նշել է ձեր բժշկական կենտրոնը որպես աշխատավայր'],
@@ -157,6 +158,7 @@ const BODY = [
   [/^appt_paused$/, '{1}. Запись в силе. Перенесите её к другому врачу или отмените, если приёма не будет.', '{1}. The appointment still stands. Move it to another doctor, or cancel it if the visit will not take place.', '{1}։ Գրանցումն ուժի մեջ է։ Տեղափոխեք այն այլ բժշկի մոտ կամ չեղարկեք, եթե ընդունելություն չի լինի։'],
   [/^appt_paused$/, '{1}. Запись остаётся в силе.', '{1}. The appointment still stands.', '{1}։ Գրանցումը մնում է ուժի մեջ։'],
   [/^appt_paused$/, '{1}. Уточните приём в медцентре.', '{1}. Please check the visit with the medical center.', '{1}։ Ճշտեք ընդունելությունը բժշկական կենտրոնում։'],
+  [/^program_old$/, 'Откройте healk.site/clinic в браузере, войдите, выберите «Настройки» и нажмите «Скачать для Windows». Новую версию ставьте поверх, дальше программа сама сообщит об обновлениях.', 'Open healk.site/clinic in a browser, sign in, choose “Settings” and press “Download for Windows”. Install the new version over the old one, after that the program will tell you about updates itself.', 'Բրաուզերում բացեք healk.site/clinic, մուտք գործեք, ընտրեք «Կարգավորումներ» և սեղմեք «Ներբեռնել Windows-ի համար»։ Նոր տարբերակը տեղադրեք հնի վրա, այնուհետև ծրագիրն ինքը կտեղեկացնի թարմացումների մասին։'],
   [/^workplace_removed$/, '{1}. Отменено записей: {2}', '{1}. Appointments cancelled: {2}', '{1}։ Չեղարկված գրանցումներ՝ {2}'],
   // Имя не указано: вместо него стоит наше слово.
   [/^appt_/, 'Пациент · {1}', 'Patient · {1}', 'Պացիենտ · {1}'],

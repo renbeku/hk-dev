@@ -5,6 +5,7 @@ import { CLINIC, PLAN, jobOf } from '../perms.mjs';
 import { askLogout } from '../main.mjs';
 import { staffPhoto } from '../photo.mjs';
 import { lookCard } from '../look.mjs';
+import { programCard } from '../update.mjs';
 import { badge, subscriptionCard } from '../subscription.mjs';
 import { tr } from '../i18n.mjs';
 
@@ -16,7 +17,8 @@ export default async function (el, { me, can, alive }) {
   const waysText = () => [me.ways?.passkey && 'Passkey', me.ways?.code && tr('код из приложения')].filter(Boolean).join(', ');
   // Добавить Passkey предлагаем тем, кто входит по коду. Код можно отключить, только когда есть Passkey.
   const wayButtons = () => html`${me.ways?.code && html`<button class="btn" data-addkey>Добавить Passkey</button>`}${me.ways?.code && me.ways.passkey && html`<button class="btn" data-codeoff>Отключить вход по коду</button>`}`;
-  draw(el, html`<h1>Настройки</h1><div class="cols"><section class="card" id="acc"></section><section class="card" id="key"></section></div><section class="card" id="sub">${loading}</section><section class="card">${lookCard()}</section><section class="card" id="ses">${loading}</section>`);
+  draw(el, html`<h1>Настройки</h1><div class="cols"><section class="card" id="acc"></section><section class="card" id="key"></section></div><section class="card" id="sub">${loading}</section><section class="card">${lookCard()}</section><section class="card" id="prog"></section><section class="card" id="ses">${loading}</section>`);
+  programCard($('#prog', el));
   if (!can('chats')) $('#key', el).remove();
   if (m && !owner) { $('#ses', el).remove(); $('#sub', el).remove(); }
   if (m) draw($('#acc', el), html`<h2>Вы вошли как</h2><div class="photo own" id="ph"></div><dl><dt>Сотрудник</dt><dd>${m.name}</dd><dt>Должность</dt><dd>${jobOf(m)}</dd><dt>Медцентр</dt><dd>${me.name}, ${me.clinic.number}</dd><dt>Статус</dt><dd>${CLINIC[me.clinic.status]}${me.clinic.status !== 'active' && tr('. Пациенты увидят медцентр после подтверждения HealKap')}</dd><dt>Тариф</dt><dd id="plan">${planName(me.clinic.plan)}</dd><dt>Устройство</dt><dd>${me.device.name}</dd><dt>Способ входа</dt><dd id="ways">${waysText()}</dd><dt>Код экрана</dt><dd id="pinst">${pinState()}</dd></dl><div class="tools"><span id="wayb">${wayButtons()}</span><button class="btn" data-pin>${me.pin ? tr('Изменить код экрана') : tr('Создать код экрана')}</button><button class="btn danger" data-out>Выйти</button></div>`);

@@ -25,6 +25,7 @@ import history from './pages/history.mjs';
 import { LANG, tr } from './i18n.mjs';
 import { langLine, setSlim, slim } from './look.mjs';
 import { search } from './search.mjs';
+import './update.mjs';
 import { linkResume, lostBackup, showAsks } from './secure.mjs';
 
 const PAGES = { home, board, patients, calendar, hours, shifts, chats, doctors, branches, page, services, waits, posts, orders, reviews, notices, staff, devices, history, settings };

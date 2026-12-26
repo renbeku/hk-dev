@@ -222,8 +222,20 @@ export default async function (app) {
 
   // ---- Свой сеанс ----
   app.get('/state', staff(), async (req) => ({ ways: await waysOf(db, req.auth.member.id), locked: req.auth.session.locked, pin: req.auth.session.pin && req.auth.session.pinTries < PIN_TRIES, name: req.auth.member.full_name, device: req.auth.device.name }));
+  // Программа до 1.0.21 сама о новых версиях не знает (в её User-Agent нет «SelfUpdate»): медцентру приходит одна подсказка.
+  const oldProgram = async (req) => {
+    const ua = String(req.headers['user-agent'] || '');
+    if (!ua.includes('HealKapDesktop/') || ua.includes('SelfUpdate')) return;
+    const told = async (q) => (await q.query("SELECT 1 FROM notifications WHERE user_id = $1 AND kind = 'program_old' LIMIT 1", [req.auth.user.id])).rowCount > 0;
+    if (await told(db)) return;
+    await tx(db, async (q) => {
+      await q.query("SELECT pg_advisory_xact_lock(hashtext('program_old:' || $1))", [req.auth.user.id]);   // несколько компьютеров открылись разом
+      if (!await told(q)) await notify(q, app, req.auth.user.id, { kind: 'program_old', title: 'Обновите программу на компьютере', body: 'Откройте healk.site/clinic в браузере, войдите, выберите «Настройки» и нажмите «Скачать для Windows». Новую версию ставьте поверх, дальше программа сама сообщит об обновлениях.', open: 'devices' });
+    });
+  };
   app.get('/me', staff(), async (req) => {
     const { member: m, device: d, session: s, user } = req.auth;
+    await oldProgram(req);
     const c = (await db.query(`SELECT c.number, c.status, u.login, coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = u.id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') AS plan, (SELECT r.name FROM clinic_members x JOIN clinic_roles r ON r.id = x.role_id WHERE x.id = $2) AS role_name, (SELECT ${PHOTO_V('p.updated_at')} FROM clinic_photos p WHERE p.member_id = $2) AS photo_v, (SELECT coalesce(json_agg(d.name ORDER BY d.name), '[]') FROM clinic_members x JOIN clinic_departments d ON d.clinic_id = x.clinic_id AND d.archived_at IS NULL AND (d.id = ANY(x.department_ids) OR d.head_id = x.id) WHERE x.id = $2) AS departments FROM clinics c JOIN users u ON u.id = c.user_id WHERE c.user_id = $1`, [user.id, m.id])).rows[0];
     return { member: { id: m.id, name: m.full_name, photo: photoUrl(m.id, c.photo_v), position: m.position, role: m.role, post: m.post, roleName: c.role_name, permissions: m.permissions, reach: m.reach, departments: m.reach === 'departments' ? c.departments : [], departmentIds: m.dept_ids, branchIds: m.branch_ids, wide: m.wide, doctorId: m.doctor_id, bounded: !!(doctorScope(req) || branchScope(req)) }, device: d, lockMinutes: s.lockMinutes, pin: s.pin, ways: await waysOf(db, m.id), clinic: { number: clinicNumber(c.number), status: c.status, plan: c.plan } };
   });
