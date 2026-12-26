@@ -20,7 +20,7 @@ const SLOTS = [5, 10, 15, 20, 30, 40, 45, 60, 90, 120];
 
 // ---- Проверка правил ----
 const bad = () => new HttpError(400, 'bad_schedule');
-function ranges(list, max = 6) {
+export function ranges(list, max = 6) {
   if (!Array.isArray(list) || list.length > max) throw bad();
   const out = list.map((r) => {
     if (!Array.isArray(r) || r.length !== 2 || !HM.test(r[0]) || !HM.test(r[1]) || toMin(r[0]) >= toMin(r[1])) throw bad();
@@ -46,12 +46,12 @@ export default async function (app) {
   /** Врач, все места работы которого ведут кабинет, свой график не меняет: это делает медцентр. */
   const editor = () => async (req) => { const u = req.auth.user; if (!isPro(u)) throw new HttpError(403, 'pro_only'); if (u.role === 'doctor' && (await managed(db, u.id))) throw new HttpError(403, 'clinic_schedule'); };
   const managed = async (q, uid) => { const l = await placesOf(q, uid); return l.length > 0 && l.every((x) => x.cabinet); };
-  /** Изменить график. У медцентра с кабинетом вслед за ним подстраиваются часы врачей; outside: сколько смен и записей осталось вне графика. */
+  /** Изменить график. У медцентра с кабинетом это часы основного филиала (branch-hours.js), вслед за ними подстраиваются часы его врачей; outside: сколько смен и записей осталось вне графика. */
   const change = (u, fn) => tx(db, async (q) => {
-    const cabinet = u.role === 'clinic' && (await q.query('SELECT 1 FROM clinics WHERE user_id = $1', [u.id])).rowCount;
-    if (cabinet) await lockAppts(q, [u.id]);
+    const main = u.role === 'clinic' && (await q.query('SELECT id FROM clinic_branches WHERE clinic_id = $1 AND main', [u.id])).rows[0]?.id;
+    if (main) await lockAppts(q, [u.id]);
     await fn(q);
-    return cabinet ? { outside: await clinicChanged(q, u.id) } : {};
+    return main ? { outside: await clinicChanged(q, u.id, [main]) } : {};
   });
   const rangeQ = { type: 'object', properties: { from: DAY, days: { type: 'integer', minimum: 1, maximum: 62 } } };
   const startDay = async (from, uid) => { if (!from) return localDay(new Date(), await zoneOf(db, uid)); if (!validDay(from)) throw new HttpError(400, 'bad_day'); return from; };

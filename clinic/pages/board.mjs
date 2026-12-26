@@ -4,7 +4,7 @@ import { $, $$, addDays, avatar, dayLong, dayShort, draw, empty, get, getBranche
 import { OPEN, ST, confirmAppt, moveAppt, newAppt, openAppt, watch } from '../appts.mjs';
 import { asksCard, loadAsks, loadWaiting, onAsk, waitingCard } from '../asks.mjs';
 import { hm, local, min, place } from '../day.mjs';
-import { openDay, openOwn } from '../day-hours.mjs';
+import { dayIn, openDay, openOwn } from '../day-hours.mjs';
 import { deptLine } from '../perms.mjs';
 import { serviceText, tr, word } from '../i18n.mjs';
 
@@ -31,13 +31,13 @@ export default async function (el, { me, can, go, arg, alive, refreshCounts }) {
 
   async function load() {
     const my = ++turn, q = `from=${addDays(first(), -1)}&days=${span() + 2}`;
-    const [s, a, lost, asks, waiting, cal] = await Promise.all([get('/app/clinic/shifts?' + q), get('/app/clinic/appts?' + q), get('/app/clinic/appts/lost'), loadAsks(), loadWaiting(), can('general') ? get(`/app/schedule/calendar?from=${first()}&days=${span()}`) : null]);
+    const [s, a, lost, asks, waiting, cal, open] = await Promise.all([get('/app/clinic/shifts?' + q), get('/app/clinic/appts?' + q), get('/app/clinic/appts/lost'), loadAsks(), loadWaiting(), can('general') ? get(`/app/schedule/calendar?from=${first()}&days=${span()}`) : null, get(`/app/clinic/branch-hours?from=${first()}&days=${span()}`)]);
     if (!alive() || my !== turn || drag) return;
     const spot = (x) => { const l = local(x.at, br.tz); return { ...x, day: l.day, a: l.min, b: l.min + x.minutes }; };
     const appts = a.appts.map(spot);
     const days = cal?.days || [];
-    // own: записи в сам медцентр, без врача; hours: выходные и особые часы.
-    data = { total: appts, shut: cal?.booking === false, hours: new Map(days.map((d) => [d.day, d])), own: days.flatMap((d) => d.slots.filter((x) => x.status === 'booked').map((x) => ({ ...x, day: d.day }))), asks, waiting, lost: here() ? lost.filter((x) => x.branchId === here()) : lost, doctors: s.doctors, absences: s.absences, shifts: s.shifts.filter((x) => all || x.branchId === br.id).map((x) => ({ ...x, a: min(x.from), b: min(x.to) })),
+    // own: записи в сам медцентр, без врача; open: часы филиалов, которые сейчас на экране.
+    data = { total: appts, shut: cal?.booking === false, open: open.filter((b) => all || b.id === br.id).map((b) => ({ ...b, name: branches.find((x) => x.id === b.id)?.name || b.name })), own: days.flatMap((d) => d.slots.filter((x) => x.status === 'booked').map((x) => ({ ...x, day: d.day }))), asks, waiting, lost: here() ? lost.filter((x) => x.branchId === here()) : lost, doctors: s.doctors, absences: s.absences, shifts: s.shifts.filter((x) => all || x.branchId === br.id).map((x) => ({ ...x, a: min(x.from), b: min(x.to) })),
       appts: appts.filter((x) => (all || x.branchId === br.id) && (off || OPEN.includes(x.status) || x.status === 'done')),
       busy: [...a.busy.map(spot), ...appts.filter((x) => !all && x.branchId !== br.id && OPEN.includes(x.status))] };
     render();
@@ -47,7 +47,7 @@ export default async function (el, { me, can, go, arg, alive, refreshCounts }) {
   const on = (list, id, d) => list.filter((x) => x.doctorId === id && x.day === d);
   // Врач ушёл из медцентра или его аккаунт не работает: новых записей к нему нет, а прежние видны, пока их не перенесут.
   const OFF = { left: tr('Больше не работает в медцентре'), away: tr('Временно недоступен') };
-  const dayTag = (d) => { const x = data.hours.get(d); return x?.off ? tr('Выходной') : x?.special ? tr('Особые часы') : ''; };
+  const dayTag = (d) => { const x = dayIn(data.open, d), off = x.filter((b) => b.off).length; return !x.length ? '' : off === x.length ? tr('Выходной') : x.some((b) => b.off && b.special) ? tr('Выходной не везде') : x.some((b) => b.special) ? tr('Особые часы') : ''; };
   const label = (a) => [hm(a.a), a.patient, ST[a.status], roomOf(a), nameOf(a.branchId)].filter(Boolean).join(', ');
 
   function dayView() {
@@ -67,12 +67,13 @@ export default async function (el, { me, can, go, arg, alive, refreshCounts }) {
     return html`<div class="card grid-wrap"><table class="grid week"><thead><tr><th>${tr('Врач')}</th>${days.map((d) => html`<th class="${d === t ? 'today' : ''}"><button data-day="${d}"><span>${weekday(d)}</span><b>${dayShort(d)}</b><small>${dayTag(d)}</small></button></th>`)}</tr></thead><tbody>
       ${data.doctors.map((d) => html`<tr><th><div class="who">${avatar(d.name, d.avatar)}<div><b>${d.name}</b><small>${d.off ? OFF[d.off] : word(d.specialty)}</small></div></div></th>${days.map((x) => html`<td class="${x === t ? 'today' : ''}">${away(d.id, x) ? html`<p class="muted small">${tr('Отсутствует')}</p>` : !on(data.shifts, d.id, x).length && html`<p class="muted small">${tr('Нет смены')}</p>`}${on(data.appts, d.id, x).map((a) => html`<button class="pill appt st-${a.status}" data-id="${a.id}" title="${label(a)}"><b>${hm(a.a)} ${a.patient}</b><small>${ST[a.status]}</small></button>`)}</td>`)}</tr>`)}</tbody></table></div>`;
   }
-  const dayEdit = () => can('general.edit') && data.hours.has(day) && day >= today();
+  const dayEdit = () => can('branch.hours') && data.open.length > 0 && day >= today();
   /** Список дня: печать, а тем, кто ведёт график медцентра, ещё выходной и часы. */
   function dayList() {
     const list = [...data.appts.filter((a) => a.day === day && (OPEN.includes(a.status) || a.status === 'done')).map((a) => ({ m: a.a, t: hm(a.a), patient: a.patient, service: a.service, doctor: data.doctors.find((d) => d.id === a.doctorId)?.name || a.doctor || '', place: nameOf(a.branchId) })),
       ...data.own.filter((x) => x.day === day).map((x) => ({ m: min(x.t), t: x.t, patient: x.appt.patient, service: x.appt.service, doctor: tr('Медцентр') }))].sort((x, y) => x.m - y.m);
-    openDay(data.hours.get(day) || { day }, list, { edit: dayEdit(), go, load, count: data.own.filter((x) => x.day === day).length + data.total.filter((a) => a.day === day && (OPEN.includes(a.status) || a.status === 'done')).length, note: branches.length > 1 ? tr('Часы и выходной действуют во всех филиалах') : '' });
+    const open = dayIn(data.open, day);
+    openDay({ day, special: open.find((b) => b.special)?.special, off: open.length > 0 && open.every((b) => b.off) }, list, { edit: dayEdit(), go, load, count: data.own.filter((x) => x.day === day).length + data.total.filter((a) => a.day === day && (OPEN.includes(a.status) || a.status === 'done')).length, branches: open });
   }
   function render() {
     const w = $('.grid-wrap,.day-wrap', el), pos = w && [w.scrollTop, w.scrollLeft], n = data.appts.filter((a) => a.day >= first() && a.day < addDays(first(), span()) && (OPEN.includes(a.status) || a.status === 'done')).length + data.own.length, mark = view === 'day' && dayTag(day);

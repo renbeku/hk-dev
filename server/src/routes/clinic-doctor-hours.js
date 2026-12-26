@@ -1,10 +1,10 @@
 // Кабинет медцентра: врачи и график каждого. Обычные часы по дням недели, правила записи и часы отдельного дня.
 // Меняют их владелец, управляющий, главврач и заведующий, каждый для своих врачей и филиалов. Сами правила в ../clinic-hours.js.
 import { tx, HttpError } from '../lib.js';
-import { branchScope, clinicAudit, seesDoctor } from '../clinic.js';
+import { branchScope, clinicAudit, seesDoctor, viewScope } from '../clinic.js';
 import { ACTIVE_SQL, AWAY_SQL, CONSULT, stranded } from '../clinic-book.js';
 import { rulesOf } from '../booking.js';
-import { HORIZON, applyHours, branchOf, clash, clinicHours, cut, insertShifts, needRoom, pin, refuse, taken, text, within } from '../clinic-hours.js';
+import { HORIZON, applyHours, branchOf, clash, branchHours, cut, insertShifts, needRoom, pin, refuse, taken, text, within } from '../clinic-hours.js';
 import { AVATAR_URL } from './app-avatar.js';
 import { addDays, dowOf, hmOf, localDay, momentOf, toMin, validDay } from '../zone.js';
 
@@ -39,16 +39,18 @@ export default async function (app) {
   }
   const show = (list) => list.map((r) => ({ from: hmOf(r.from), to: hmOf(r.to), roomId: r.room || null }));
 
-  // Врачи сотрудника. days: на сколько из ближайших 14 дней стоят часы приёма; ноль значит, что записаться к врачу нельзя.
-  app.get('/doctors', staff(), async (req) => (await db.query(`SELECT u.id, hk_pub_name(u.display_name, u.role) AS name, u.display_name AS full, coalesce(p.specialty, '') AS specialty, coalesce(nullif(p.nick, ''), u.login, '') AS nick, ${AVATAR_URL('u')} AS avatar,
-      u.status IN ${AWAY_SQL} AS off, (SELECT count(DISTINCT s.day)::int FROM clinic_shifts s WHERE s.clinic_id = x.clinic_id AND s.doctor_id = u.id AND s.day >= current_date AND s.day < current_date + 14 AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2))) AS days
-    FROM clinic_staff x JOIN users u ON u.id = x.doctor_id LEFT JOIN profiles p ON p.user_id = u.id WHERE x.clinic_id = $1 ORDER BY u.display_name, u.id`, [cid(req), branchScope(req)])).rows.filter((d) => seesDoctor(req, d.id)));
+  // Врачи сотрудника. here: врач работает в этих филиалах: там его отделение, часы или смены. days: на сколько из ближайших 14 дней стоят часы приёма; ноль значит, что записаться к врачу нельзя.
+  app.get('/doctors', staff({ schema: { querystring: obj({ branch: uuid }) } }), async (req) => (await db.query(`SELECT u.id, hk_pub_name(u.display_name, u.role) AS name, u.display_name AS full, coalesce(p.specialty, '') AS specialty, coalesce(nullif(p.nick, ''), u.login, '') AS nick, ${AVATAR_URL('u')} AS avatar,
+      u.status IN ${AWAY_SQL} AS off, (SELECT count(DISTINCT s.day)::int FROM clinic_shifts s WHERE s.clinic_id = x.clinic_id AND s.doctor_id = u.id AND s.day >= current_date AND s.day < current_date + 14 AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2))) AS days,
+      ($2::uuid[] IS NULL OR EXISTS (SELECT 1 FROM clinic_staff_departments s WHERE s.clinic_id = x.clinic_id AND s.doctor_id = u.id AND s.branch_id = ANY($2)) OR EXISTS (SELECT 1 FROM clinic_doctor_hours s WHERE s.clinic_id = x.clinic_id AND s.doctor_id = u.id AND s.branch_id = ANY($2) AND s.week::text LIKE '%from%')
+        OR EXISTS (SELECT 1 FROM clinic_shifts s WHERE s.clinic_id = x.clinic_id AND s.doctor_id = u.id AND s.branch_id = ANY($2) AND s.day >= current_date)) AS here
+    FROM clinic_staff x JOIN users u ON u.id = x.doctor_id LEFT JOIN profiles p ON p.user_id = u.id WHERE x.clinic_id = $1 ORDER BY u.display_name, u.id`, [cid(req), viewScope(req)])).rows.filter((d) => seesDoctor(req, d.id)));
 
   app.get('/doctors/:id/hours', staff({ schema: { params: one, querystring: obj({ branch: uuid, from: DAY, days: int(1, 62) }, ['branch']) } }), async (req) => {
     const d = await doctorOf(db, req), br = await place(db, req, req.query.branch), today = localDay(new Date(), br.tz), from = req.query.from || today, to = addDays(from, (req.query.days || 35) - 1);
     if (!validDay(from)) throw new HttpError(400, 'bad_day');
     const [h, own, clinic, all, marks, away, appts] = [
-      (await db.query('SELECT * FROM clinic_doctor_hours WHERE clinic_id = $1 AND doctor_id = $2 AND branch_id = $3', [cid(req), d.id, br.id])).rows[0], await rulesOf(db, d.id), await clinicHours(db, cid(req), from, to), await taken(db, cid(req), from, to),
+      (await db.query('SELECT * FROM clinic_doctor_hours WHERE clinic_id = $1 AND doctor_id = $2 AND branch_id = $3', [cid(req), d.id, br.id])).rows[0], await rulesOf(db, d.id), await branchHours(db, br, from, to), await taken(db, cid(req), from, to),
       new Set((await db.query(`SELECT to_char(day, 'YYYY-MM-DD') AS day FROM clinic_doctor_days WHERE clinic_id = $1 AND doctor_id = $2 AND branch_id = $3 AND day BETWEEN $4 AND $5`, [cid(req), d.id, br.id, from, to])).rows.map((r) => r.day)),
       (await db.query(`SELECT kind, to_char(from_day, 'YYYY-MM-DD') AS a, to_char(to_day, 'YYYY-MM-DD') AS b FROM clinic_absences WHERE clinic_id = $1 AND doctor_id = $2 AND from_day <= $4 AND to_day >= $3`, [cid(req), d.id, from, to])).rows,
       new Map((await db.query(`SELECT to_char(starts_at AT TIME ZONE $4, 'YYYY-MM-DD') AS day, count(*)::int AS n FROM appointments WHERE clinic_id = $1 AND doctor_id = $2 AND branch_id = $3 AND status IN ${ACTIVE_SQL} AND starts_at >= $5 AND starts_at < $6 GROUP BY 1`,
@@ -70,7 +72,7 @@ export default async function (app) {
   app.put('/doctors/:id/hours', staff({ schema: { params: one, body: obj({ branchId: uuid, week: obj(Object.fromEntries(WD.map((k) => [k, RANGES]))), rules: obj({ slot: int(5, 120), notice: int(0, 72), horizon: int(1, HORIZON), maxPerDay: int(0, 100) }, ['notice', 'horizon', 'maxPerDay']), skip: { type: 'boolean' } }, ['branchId', 'week', 'rules']) } }), (req) => tx(db, async (q) => {
     const b = req.body, r = b.rules;
     await lock(q, cid(req));
-    const d = await doctorOf(q, req), br = await place(q, req, b.branchId), today = localDay(new Date(), br.tz), to = addDays(today, HORIZON), hours = await clinicHours(q, cid(req), today, to);
+    const d = await doctorOf(q, req), br = await place(q, req, b.branchId), today = localDay(new Date(), br.tz), to = addDays(today, HORIZON), hours = await branchHours(q, br, today, to);
     const week = Object.fromEntries(WD.map((k) => [k, ranges(br, b.week[k] || [])]));
     for (const k of WD) if (week[k].some((x) => !within(hours.week[k], x.from, x.to))) throw new HttpError(409, 'outside_hours', { dow: k });
     const was = (await q.query('SELECT week FROM clinic_doctor_hours WHERE clinic_id = $1 AND doctor_id = $2 AND branch_id = $3', [cid(req), d.id, br.id])).rows[0]?.week;
@@ -93,7 +95,7 @@ export default async function (app) {
   const log = (q, req, x, list) => clinicAudit(q, { req, action: 'hours.day', target: `${x.d.name}, ${x.day.split('-').reverse().join('.')}`, doctor: x.d.id, branch: x.br.id, before: { time: x.old.map((s) => text({ from: s.from_min, to: s.to_min })).join(', ') }, after: { time: list.map(text).join(', ') } });
   // Часы одного дня. Пустой список: в этот день приёма нет. День с записями вне новых часов сначала освобождают.
   app.put('/doctors/:id/days/:day', staff({ schema: { params: oneDay, body: obj({ branchId: uuid, ranges: RANGES }, ['branchId', 'ranges']) } }), (req) => tx(db, async (q) => {
-    const x = await dayOf(q, req), hours = await clinicHours(q, cid(req), x.day, x.day), want = ranges(x.br, req.body.ranges);
+    const x = await dayOf(q, req), hours = await branchHours(q, x.br, x.day, x.day), want = ranges(x.br, req.body.ranges);
     // Прежние часы вне графика медцентра можно оставить как были, новые ставить нельзя.
     const old = (r) => x.old.some((s) => s.from_min === r.from && s.to_min === r.to);
     if (want.some((r) => !old(r) && !within(hours.open(x.day), r.from, r.to))) throw new HttpError(409, 'outside_hours', { day: x.day });

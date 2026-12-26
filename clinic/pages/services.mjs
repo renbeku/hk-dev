@@ -1,5 +1,5 @@
 // Каталог услуг и цен. Рабочие цены меняются сразу, на странице медцентра они появляются после проверки модератором.
-import { $, $$, confirmDialog, dayShort, dialog, draw, empty, get, getBranches, html, icon, loading, post, putJson, run, toast, when } from '../core.mjs';
+import { $, $$, confirmDialog, dayShort, dialog, draw, empty, get, getBranches, html, icon, loading, place, post, putJson, run, toast, when } from '../core.mjs';
 import { money } from '../appts.mjs';
 import { tr } from '../i18n.mjs';
 import { readXlsx, writeXlsx } from '../xlsx.mjs';
@@ -44,7 +44,10 @@ export default async function (el, { alive }) {
   let d, branches = [], old = false, q = '';
   const cur = (v) => money(v, d.currency), name = (list, id) => list.find((x) => x.id === id)?.name || tr('Уже не работает');
   const load = async () => { const [s, b] = await Promise.all([get(U), getBranches()]); if (!alive()) return; d = s; branches = b; render(); };
-  const live = () => d.items.filter((s) => !s.archived), found = () => d.items.filter((s) => s.archived === old && (!q || [s.name, s.category, s.subcategory].join(' ').toLowerCase().includes(q)));
+  // Сверху выбран филиал: показываем его услуги и его цены. Каталог при этом один на весь медцентр.
+  const at = () => branches.length > 1 && branches.find((b) => b.id === place()), isOwn = (p, b) => !p.doctorId && p.branchId === b.id;
+  const ownAt = (s) => { const b = at(); return b ? s.prices.find((p) => isOwn(p, b)) : null; }, isHere = (s) => { const b = at(); return !b || !s.branches.length || s.branches.includes(b.id); };
+  const live = () => d.items.filter((s) => !s.archived), found = () => d.items.filter((s) => s.archived === old && isHere(s) && (!q || [s.name, s.category, s.subcategory].join(' ').toLowerCase().includes(q)));
   const ruleText = (r) => (r.percent != null ? `${r.percent > 0 ? '+' : ''}${r.percent}%` : `${r.amount > 0 ? '+' : ''}${cur(r.amount)}`);
 
   function state() {
@@ -57,10 +60,10 @@ export default async function (el, { alive }) {
   function rows() {
     const list = found(); if (!list.length) return empty(q ? tr('Ничего не найдено') : old ? tr('В архиве пусто') : tr('Добавьте первую услугу'));
     const groups = [...new Set(list.map((s) => [s.category, s.subcategory].filter(Boolean).join(': ')))];
-    return groups.map((g) => html`<section class="card"><h2>${g}</h2><ul class="rows">${list.filter((s) => [s.category, s.subcategory].filter(Boolean).join(': ') === g).map((s) => html`<li><button type="button" data-open="${s.id}"><div><b>${s.name}</b><small>${[tr`${s.minutes} мин`, s.parts.length && tr('Комплекс'), s.prices.length && tr('Есть свои цены'), !s.public && tr('Не на странице')].filter(Boolean).join(', ')}</small></div><span class="cost">${s.sale != null && html`<s class="muted">${cur(s.price)}</s> `}<b>${cur(s.sale ?? s.price)}</b></span></button></li>`)}</ul></section>`);
+    return groups.map((g) => html`<section class="card"><h2>${g}</h2><ul class="rows">${list.filter((s) => [s.category, s.subcategory].filter(Boolean).join(': ') === g).map((s) => html`<li><button type="button" data-open="${s.id}"><div><b>${s.name}</b><small>${[tr`${s.minutes} мин`, s.parts.length && tr('Комплекс'), ownAt(s) ? tr('Своя цена филиала') : s.prices.length && tr('Есть свои цены'), !s.public && tr('Не на странице')].filter(Boolean).join(', ')}</small></div><span class="cost">${ownAt(s) ? html`<b>${cur(ownAt(s).price)}</b>` : html`${s.sale != null && html`<s class="muted">${cur(s.price)}</s> `}<b>${cur(s.sale ?? s.price)}</b>`}</span></button></li>`)}</ul></section>`);
   }
   function render() {
-    draw(el, html`<header class="head"><div><h1>Услуги и цены</h1><p class="muted">Из каталога услуга выбирается в записи к врачу</p></div><div class="tools"><button class="btn" data-excel>Excel</button>${live().length > 0 && html`<button class="btn" data-mass>Изменить цены</button>`}<button class="btn primary" data-new>Добавить услугу</button></div></header>
+    draw(el, html`<header class="head"><div><h1>Услуги и цены</h1><p class="muted">${at() ? tr`${at().name}. Где своя цена не указана, действует общая` : tr('Из каталога услуга выбирается в записи к врачу')}</p></div><div class="tools"><button class="btn" data-excel>Excel</button>${live().length > 0 && html`<button class="btn" data-mass>Изменить цены</button>`}<button class="btn primary" data-new>Добавить услугу</button></div></header>
       ${state()}${d.plans.map((p) => html`<div class="card banner"><span>${tr`${dayShort(p.day)}: ${ruleText(p.rule)}, услуг: ${p.rule.ids.length}. Назначил ${p.who}`}</span><button class="btn small" data-unplan="${p.id}">Отменить</button></div>`)}
       <div class="tools svc-tools"><input class="search" type="search" maxlength="80" placeholder="Название или категория" aria-label="Поиск услуги" value="${q}"><button class="chip ${old ? 'on' : ''}" data-old aria-pressed="${old}">${tr`Архив ${d.items.length - live().length}`}</button></div><div id="svcs">${rows()}</div>`);
     $('.search', el).oninput = (e) => { q = e.target.value.trim().toLowerCase(); draw($('#svcs', el), rows()); };
@@ -70,14 +73,15 @@ export default async function (el, { alive }) {
   const opts = (list, on, none) => html`<option value="">${none}</option>${list.map((x) => html`<option value="${x.id}" ${x.id === on ? 'selected' : ''}>${x.name}</option>`)}`;
   const own = (p = {}) => html`<div class="own"><select aria-label="Врач">${opts(d.doctors, p.doctorId, tr('Любой врач'))}</select><select aria-label="Филиал">${opts(branches, p.branchId, tr('Любой филиал'))}</select><input type="number" min="0" step="0.01" value="${major(p.price)}" placeholder="Цена" aria-label="Цена"><button type="button" class="round" data-k="drop" aria-label="Убрать">${icon('x')}</button></div>`;
   function form(s) {
-    const v = s || { minutes: 30, doctors: [], branches: [], parts: [], prices: [], public: true }, cats = (k) => [...new Set(d.items.map((x) => x[k]).filter(Boolean))], simple = live().filter((x) => !x.parts.length && x.id !== s?.id);
+    const v = s || { minutes: 30, doctors: [], branches: [], parts: [], prices: [], public: true }, cats = (k) => [...new Set(d.items.map((x) => x[k]).filter(Boolean))], simple = live().filter((x) => !x.parts.length && x.id !== s?.id), here = at(), rest = v.prices.filter((p) => !here || !isOwn(p, here));
     const list = (id, items) => html`<datalist id="${id}">${items.map((x) => html`<option value="${x}"></option>`)}</datalist>`;
     dialog(s ? s.name : tr('Новая услуга'), html`<label>Название<input name="name" maxlength="120" value="${v.name || ''}" required></label>
       <div class="two"><label>Категория<input name="category" maxlength="120" value="${v.category || ''}" list="cats" required></label><label>Подкатегория<input name="subcategory" maxlength="120" value="${v.subcategory || ''}" list="subs"></label></div>${list('cats', cats('category'))}${list('subs', cats('subcategory'))}
       <label>Описание<input name="descr" maxlength="200" value="${v.descr || ''}"></label>
       <div class="two"><label>${tr`Цена, ${d.currency}`}<input name="price" type="number" min="0" step="0.01" value="${major(v.price)}" required></label><label>Цена со скидкой<input name="sale" type="number" min="0" step="0.01" value="${major(v.sale)}"></label></div>
+      ${here && html`<label>${tr`Своя цена, ${here.name}, ${d.currency}`}<input name="here" type="number" min="0" step="0.01" value="${major(v.prices.find((p) => isOwn(p, here))?.price)}" placeholder="${tr('Как общая')}"></label>`}
       <label>Длительность, минут<input type="number" name="minutes" min="5" max="240" step="5" value="${v.minutes}" required></label>
-      <details class="log" ${v.prices.length ? 'open' : ''}><summary>Свои цены врачей и филиалов</summary><div id="own">${v.prices.map(own)}</div><button type="button" class="btn small" data-k="own">Добавить цену</button></details>
+      <details class="log" ${rest.length ? 'open' : ''}><summary>Свои цены врачей и филиалов</summary><div id="own">${rest.map(own)}</div><button type="button" class="btn small" data-k="own">Добавить цену</button></details>
       ${d.doctors.length > 0 && html`<details class="log"><summary>Кто оказывает</summary><p class="muted small">Если никто не отмечен, услугу оказывают все врачи</p>${pick('doctors', d.doctors, v.doctors)}</details>`}
       ${branches.length > 1 && html`<details class="log"><summary>Где оказывают</summary><p class="muted small">Если ничего не отмечено, услуга есть во всех филиалах</p>${pick('branches', branches, v.branches)}</details>`}
       ${simple.length > 0 && html`<details class="log" ${v.parts.length ? 'open' : ''}><summary>Комплексная услуга</summary><p class="muted small">Отметьте, что в неё входит. Цена комплекса своя</p>${pick('parts', simple, v.parts)}</details>`}
@@ -95,6 +99,7 @@ export default async function (el, { alive }) {
           const on = (n) => $$(`[name=${n}]:checked`, f).map((i) => i.value);
           const prices = $$('.own', f).map((r) => { const [doc, br] = $$('select', r), p = $('input', r).value; return { doctorId: doc.value || null, branchId: br.value || null, price: p === '' ? null : minor(p) }; });
           if (prices.some((p) => p.price == null || (!p.doctorId && !p.branchId))) return toast(tr('В своей цене выберите врача или филиал и укажите сумму'));
+          if (here && field(f, 'here') !== '') prices.push({ doctorId: null, branchId: here.id, price: minor(field(f, 'here')) });
           const body = { name: field(f, 'name'), category: field(f, 'category'), subcategory: field(f, 'subcategory'), descr: field(f, 'descr'), minutes: +field(f, 'minutes'), price: minor(field(f, 'price')), sale: field(f, 'sale') === '' ? null : minor(field(f, 'sale')),
             doctors: on('doctors'), branches: on('branches'), parts: on('parts'), public: f.elements.public.checked, prices };
           await (s ? putJson(`${U}/${s.id}`, body) : post(U, body)); close(); toast(tr('Сохранено')); await load();
