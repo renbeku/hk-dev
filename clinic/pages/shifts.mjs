@@ -65,12 +65,12 @@ export default async function (el, { me, can, go, alive }) {
   function render() {
     const w = $('.grid-wrap,.day-wrap', el), at = w && [w.scrollTop, w.scrollLeft], title = view === 'day' ? dayLong(day) : tr`${dayShort(first())} по ${dayShort(addDays(first(), 6))}`;
     const seg = (name, list, on) => html`<div class="chips">${list.map(([k, t]) => html`<button class="chip ${k === on ? 'on' : ''}" data-${name}="${k}" aria-pressed="${k === on}">${t}</button>`)}</div>`;
-    draw(el, html`<header class="head"><div><h1>Смены врачей</h1><b class="cap">${title}</b><p class="muted small">${branches.length > 1 ? br.name + ', ' : ''}${tr`время ${tzText(br.tz)}`}</p>${deptLine(me)}</div>
+    draw(el, html`<header class="head"><div><h1>Смены</h1><b class="cap">${title}</b><p class="muted small">${branches.length > 1 ? br.name + ', ' : ''}${tr`время ${tzText(br.tz)}`}</p>${deptLine(me)}</div>
       <div class="tools"><button class="round" data-nav="-1" aria-label="${view === 'day' ? tr('Прошлый день') : tr('Прошлая неделя')}">${icon('left')}</button><button class="btn" data-nav="0">Сегодня</button><button class="round" data-nav="1" aria-label="${view === 'day' ? tr('Следующий день') : tr('Следующая неделя')}">${icon('right')}</button></div></header>
       <div class="bar">${branches.length > 1 && !here() && html`<select name="branch" aria-label="Филиал">${branches.map((b) => html`<option value="${b.id}" ${b.id === br.id ? 'selected' : ''}>${b.name}</option>`)}</select>`}${seg('view', [['day', tr('День')], ['week', tr('Неделя')]], view)}${view === 'week' && seg('by', [['doctors', tr('Врачи')], ['rooms', tr('Кабинеты')]], by)}
         ${edit && data.doctors.length > 0 && html`<div class="tools">${view === 'week' && html`<button class="btn" data-copy>Повторить неделю</button>`}${data.doctors.some((d) => worksHere(d.id)) && html`<button class="btn" data-away>Отметить отсутствие</button>`}<button class="btn primary" data-new>Добавить смену</button></div>`}</div>
       ${data.doctors.length ? (view === 'day' ? dayView() : weekView()) : html`<section class="card">${empty(me.member?.reach === 'clinic' ? tr('В медцентре пока нет врачей. Сначала пригласите их') : tr('Здесь пока нет ваших врачей. Врачей принимает управляющий, главврач или владелец медцентра'))}${can('doctors.manage') && html`<div class="actions"><button class="btn" data-doctors>Открыть «Врачи»</button></div>`}</section>`}
-      ${data.doctors.length > 0 && html`<p class="muted small">В эти часы пациенты могут записаться к врачу. Обычные часы на каждую неделю задаются в разделе «Врачи».</p>`}`);
+      ${data.doctors.length > 0 && html`<p class="muted small">В эти часы пациенты могут записаться к врачу. Обычные часы на каждую неделю задаются на вкладке «Врачи».</p>`}`);
     styled(el);
     const x = $('.grid-wrap,.day-wrap', el); if (x && at) [x.scrollTop, x.scrollLeft] = at;
   }

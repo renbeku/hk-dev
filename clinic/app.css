@@ -42,7 +42,7 @@ ul{list-style:none}
 .round:hover{background:rgb(var(--ink)/.08)}
 .tag{display:inline-block;border:1px solid rgb(var(--ink)/.3);border-radius:14px;padding:3px 11px;font-size:13px;white-space:nowrap}
 .tag.blue{color:var(--link);border-color:var(--accent)}.tag.green{color:var(--green);border-color:var(--green)}.tag.yellow{color:var(--yellow);border-color:var(--yellow)}.tag.red{color:var(--err);border-color:var(--red)}
-.chips{display:flex;gap:8px;margin-bottom:16px}.chip{text-align:center;min-height:36px;padding:0 16px;border-radius:18px;border:1px solid rgb(var(--ink)/.2)}.chip.on{border-color:var(--accent);color:var(--link)}
+.chips{display:flex;gap:8px;margin-bottom:16px}.tabs{flex-wrap:wrap;max-width:1240px;margin:0 auto -4px;padding:20px 28px 0}.chip{text-align:center;min-height:36px;padding:0 16px;border-radius:18px;border:1px solid rgb(var(--ink)/.2)}.chip.on{border-color:var(--accent);color:var(--link)}
 .cnt{font-style:normal;color:#fff;background:var(--btn-red);border-radius:10px;min-width:20px;padding:0 6px;font-size:12px;line-height:20px;text-align:center;font-weight:600}
 
 /* Поля */
@@ -97,7 +97,7 @@ nav button[data-go=board] span{white-space:normal;line-height:1.15}
 /* Название раздела стоит в верхней панели; в разделе оно остаётся для программ чтения с экрана. */
 .page:not(.page-home) h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .head{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:20px;min-height:42px}.tools{display:flex;gap:10px}
-.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start;margin-bottom:16px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start;margin-bottom:16px}.page-hours .cols{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
 .page>.card,#lists>.card,#pg>.card{margin-bottom:16px}
 .empty,.fail{padding:26px 10px;text-align:center;color:var(--muted)}.fail p{margin-bottom:16px}
 .banner{display:flex;align-items:center;gap:12px;width:100%;color:var(--link);margin-bottom:16px}.banner span{flex:1}.banner .btn:not(.primary){color:rgb(var(--ink))}
@@ -274,6 +274,7 @@ dl.plan-tiers{display:block;margin:10px 0 0;font-size:14px}.plan-tiers>div{displ
   .slim .brand{padding:0 10px}.slim .brand>div,.slim .place>span,.slim .place>svg+span+svg{display:block}.slim .place{justify-content:flex-start;padding:5px 11px}.slim nav button,.slim .foot button{justify-content:flex-start;padding:0 13px}.slim nav button span,.slim .foot button span{display:inline}.slim nav .cnt{position:static;min-width:20px;padding:0 6px;font-size:12px;line-height:20px}
   .top{gap:10px;padding:calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 8px calc(12px + env(safe-area-inset-left))}
   .top [data-menu]{display:inline-flex}.top>h2{flex:1 0 200px;font-size:18px}:lang(hy) .top>h2{font-size:15.5px}.now-at,.top>.round[data-go]{display:none}.net{margin:0 2px}
+  .tabs{padding:14px 12px 0}.tabs .chip{flex:1 1 auto;min-height:42px;border-radius:21px}
   .page{padding:16px calc(12px + env(safe-area-inset-right)) calc(30px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))}
   /* Окно встаёт над клавиатурой и не заходит под строку состояния: --vt и --vh ставит core.mjs */
   dialog:not(:has(.big)){position:fixed;inset:calc(var(--bar) + var(--vt,0px) + max(8px,env(safe-area-inset-top))) 0 auto;margin:0 auto}

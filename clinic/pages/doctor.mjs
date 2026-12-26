@@ -61,7 +61,7 @@ export default async function (el, { arg, can, go, alive }) {
   function dayCard() {
     const x = d.days.find((y) => y.day === day), box = $('#day', el);
     box.hidden = !x || x.day < d.today; if (box.hidden) return;
-    const note = [x.away && tr`${AWAY[x.away]}: записаться в этот день нельзя. Отсутствие отменяется в разделе «Смены врачей».`, x.missing && tr('По обычным часам врач принимает, но в этот день он или кабинет были заняты. Поставьте другое время или кабинет.'), x.ranges.some((r) => r.outside) && tr('Часть часов вне графика медцентра. Записаться на них можно, пока вы их не измените.'), x.other && tr('В этот день врач принимает и в другом филиале.')].filter(Boolean);
+    const note = [x.away && tr`${AWAY[x.away]}: записаться в этот день нельзя. Отсутствие отменяется на вкладке «Смены».`, x.missing && tr('По обычным часам врач принимает, но в этот день он или кабинет были заняты. Поставьте другое время или кабинет.'), x.ranges.some((r) => r.outside) && tr('Часть часов вне графика медцентра. Записаться на них можно, пока вы их не измените.'), x.other && tr('В этот день врач принимает и в другом филиале.')].filter(Boolean);
     draw(box, html`<div class="split"><h2 class="cap">${dayLong(day)}</h2>${x.own && tag(tr('Свои часы'), 'blue')}</div><p class="muted small">${clinicLine(x.open)}</p>${note.map((t) => html`<p class="note">${t}</p>`)}
       <div id="ranges">${edit ? x.ranges.map(range) : x.ranges.map((r) => html`<p>${line(r)}</p>`)}</div>${!x.ranges.length && html`<p class="muted" id="none">В этот день приёма нет</p>`}
       ${x.appts > 0 && html`<p class="muted small">${tr`Записано пациентов: ${x.appts}`} <button type="button" class="link" data-board>Открыть записи</button></p>`}
