@@ -36,6 +36,7 @@ import chatCalls from './routes/chat-calls.js';
 import appAvatar from './routes/app-avatar.js';
 import consoleRoutes from './routes/console.js';
 import schedule from './routes/schedule.js';
+import clinicConsents from './routes/clinic-consents.js';
 import profileChanges from './routes/profile-changes.js';
 import notifications, { panelPushTick } from './routes/notifications.js';
 import { opsAlertsTick, opsAuditTick, heartbeat, bootReport } from './ops-push.js';
@@ -170,6 +171,7 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   await app.register(chatCalls, { prefix: '/api' });
   await app.register(appAvatar, { prefix: '/api' });
   await app.register(schedule, { prefix: '/api' });
+  await app.register(clinicConsents, { prefix: '/api' });
   await app.register(profileChanges, { prefix: '/api' });
   await app.register(notifications, { prefix: '/api' });
   await app.register(market, { prefix: '/api' });

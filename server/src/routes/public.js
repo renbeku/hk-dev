@@ -1,4 +1,5 @@
 // Публичные эндпоинты и эндпоинты приложения (сеанс приложения, не панели).
+import { CONSENT, validConsent } from '../clinic-consent.js';
 import { passwordChanged, sessionsCut } from './e2ee.js';
 import { scrypt as scryptCb, randomBytes, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -200,7 +201,7 @@ export default async function (app) {
       // Почта обязательна для всех ролей. Телефона у пациентов и врачей нет: всё общение внутри платформы.
       email: { type: 'string', format: 'email', maxLength: 120 }, phone: { anyOf: [phoneSchema, { type: 'string', maxLength: 0 }] },
       // Согласие на обработку персональных данных: какую редакцию и на каком языке показали при регистрации.
-      consent: { type: 'object', required: ['version', 'lang'], additionalProperties: false, properties: { version: { type: 'string', format: 'date' }, lang: { enum: ['ru', 'en', 'hy'] } } },
+      consent: CONSENT,
       specialty: plain(80), experience: { type: 'integer', minimum: 0, maximum: 70 }, license: plain(80), about: text(1000), ref: { type: 'string', maxLength: 20 }, signup: { type: 'string', maxLength: 100 }, ...captchaFields } } },
   }, async (req, reply) => {
     const b = { ...req.body, login: req.body.login.toLowerCase() }, role = b.role || 'patient', pro = role === 'doctor';
@@ -210,7 +211,7 @@ export default async function (app) {
     const am = (await db.query("SELECT value FROM platform_settings WHERE key = 'auth_methods'")).rows[0]?.value;
     if (am && am.phoneRegistration === false) throw new HttpError(403, 'registration_disabled');
     const need = (ok, code = 'bad_request') => { if (!ok) throw new HttpError(400, code); };
-    need(b.consent && b.consent.version <= new Date(Date.now() + 864e5).toISOString().slice(0, 10), 'consent_required');   // сутки запаса на часовой пояс
+    need(validConsent(b.consent), 'consent_required');
     if (role === 'patient') {
       need(b.last && b.first && b.birth && b.sex);
       const bd = new Date(b.birth + 'T00:00:00Z'), lim = new Date(); lim.setUTCFullYear(lim.getUTCFullYear() - 16);   // до 16 лет согласие даёт законный представитель, такой регистрации нет

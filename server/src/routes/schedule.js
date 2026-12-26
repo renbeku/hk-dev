@@ -9,6 +9,7 @@ import { tx, HttpError } from '../lib.js';
 import { notify } from '../notify.js';
 import { DEFAULT_RULES, bookingOn, calendar, createAppt, moveTime, near, offer, openFor, rulesOf, target, when } from '../booking.js';
 import { ACTIVE, CONSULT, PLACE, apptLog, blocked, lockAppt, lockAppts, placesOf, shiftsOf, unconfirmed } from '../clinic-book.js';
+import { SHARE, askShare, grantShare } from '../clinic-consent.js';
 import { clinicChanged } from '../clinic-hours.js';
 import { careName } from '../names.js';
 import { addDays, localDay, localTime, toMin, TZ, validDay, zoneOf } from '../zone.js';
@@ -122,7 +123,9 @@ export default async function (app) {
     // Ближайшие недели заняты: ищем дальше, пока открыта запись, чтобы сразу показать первый свободный день.
     for (let next = days; !list.length && next < 90; next += 31) list = open(await offer(db, t, addDays(from, next), 31));
     // Пациенту только дни со свободным временем и только свободные окна: занятые он всё равно выбрать не может.
-    return { booking: true, slot: t.place?.cabinet ? CONSULT.minutes : cal.rules.slot, horizon: cal.rules.horizon, ...(why ? { why } : {}),
+    // share: медцентр, которому пациент ещё не разрешал видеть дату рождения, пол и город. Приложение покажет галочку.
+    const share = t.place?.cabinet && req.auth.user.role === 'patient' && await askShare(db, req.auth.user.id, t.place.id) ? { share: { id: t.place.id, name: (await db.query('SELECT display_name FROM users WHERE id = $1', [t.place.id])).rows[0].display_name } } : {};
+    return { booking: true, ...share, slot: t.place?.cabinet ? CONSULT.minutes : cal.rules.slot, horizon: cal.rules.horizon, ...(why ? { why } : {}),
       days: list.map((d) => ({ day: d.day, dow: d.dow, slots: d.slots.filter((s) => s.status === 'free').map((s) => ({ t: s.t, at: s.at, free: true, ...(s.sh?.place ? { place: s.sh.place } : {}) })) })) };
   });
   /** Почему раньше первого свободного дня записаться нельзя: на сегодня запись уже закрыта (notice: за сколько часов) или всё занято. first: этот день, если он есть. */
@@ -136,12 +139,14 @@ export default async function (app) {
   const book = { type: 'object', required: ['at'], additionalProperties: false, properties: { at: { type: 'string', format: 'date-time' }, service: { type: 'string', maxLength: 120 } } };
   app.post('/app/appointments', {
     preHandler: auth(), config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
-    schema: { body: { ...book, required: ['doctorId', 'at'], properties: { ...book.properties, doctorId: uuid, clinicId: uuid } } },
+    schema: { body: { ...book, required: ['doctorId', 'at'], properties: { ...book.properties, doctorId: uuid, clinicId: uuid, share: SHARE } } },
   }, async (req) => {
     patientOnly(req.auth.user);
     const at = new Date(req.body.at), doctorId = req.body.doctorId, me = req.auth.user;
     return tx(db, async (q) => {
       const r = await createAppt(q, app, { patient: { id: me.id, name: me.display_name }, doctorId, clinicId: req.body.clinicId, service: req.body.service, at });
+      // Врач мог за это время перейти в другой медцентр: разрешение получает только тот, чьё название человек видел.
+      if (req.body.share) { const { place } = await target(q, doctorId, req.body.clinicId); if (place?.cabinet && place.id === req.body.share.clinicId) await grantShare(q, me.id, place.id, req.body.share); }
       return { ...r, at: at.toISOString() };
     });
   });
