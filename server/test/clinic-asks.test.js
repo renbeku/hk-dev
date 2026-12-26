@@ -1,7 +1,7 @@
 // Врач на телефоне: где приём, прошедшие приёмы, просьба перенести запись, закрытое окно или день видит администратор филиала.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { setup, cli, tokenFrom, Authenticator, Client, ENV } from './helpers.js';
+import { setup, cli, tokenFrom, Authenticator, Client, ENV, openAlways } from './helpers.js';
 import { hmac } from '../src/crypto.js';
 import { addDays, dowOf, localDay, momentOf, toMin } from '../src/zone.js';
 
@@ -25,7 +25,7 @@ before(async () => {
   const k1 = new Authenticator(), k2 = new Authenticator(), token = tokenFrom(cli('owner-init', 'Владелец'));
   hk = new Client(app); await hk.enroll(token, k1); await hk.enroll(token, k2); await hk.login(k1); await hk.stepup(k1);
   const mk = async (name, email) => good(await hk.post('/api/panel/clinics', { legalName: name, name, city: 'Ереван', email, timezone: T, currency: 'AMD', owner: { name: 'Владелец ' + name, phone: '+37499111111' } })).id;
-  clinic = await mk('Альфа', 'a@clinic.am'); other = await mk('Бета', 'b@clinic.am');
+  clinic = await mk('Альфа', 'a@clinic.am'); other = await mk('Бета', 'b@clinic.am'); await openAlways(db, clinic, other);
   const own = async (cid) => join(cid, good(await hk.get('/api/panel/clinics/' + cid)).members[0].id);
   O = await own(clinic); P = await own(other);
   for (const id of [clinic, other]) { await db.query("UPDATE clinics SET status = 'active' WHERE user_id = $1", [id]); await db.query("UPDATE users SET status = 'active' WHERE id = $1", [id]); }
@@ -34,9 +34,9 @@ before(async () => {
   for (const [c, d] of [[clinic, d1], [clinic, d2], [other, d1]]) await db.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2)', [c, d]);
   main = good(await O.get(A + '/branches'))[0].id; await unlock(O);
   north = good(await O.post(A + '/branches', { name: 'Север', address: 'Северная, 1', tz: T })).id;
-  room = good(await O.post(`${A}/branches/${main}/rooms`, { name: '101' })).id;
+  room = good(await O.post(`${A}/branches/${main}/rooms`, { name: '101' })).id; const second = good(await O.post(`${A}/branches/${main}/rooms`, { name: '102' })).id;
   const shift = (doctorId, branchId, day, start, end, roomId) => O.post(A + '/shifts', { doctorId, branchId, from: day, start, end, ...(roomId ? { roomId } : {}) });
-  good(await shift(d1, main, mon, '09:00', '13:00', room)); good(await shift(d1, north, mon, '14:00', '18:00')); good(await shift(d2, main, mon, '09:00', '13:00'));
+  good(await shift(d1, main, mon, '09:00', '13:00', room)); good(await shift(d1, north, mon, '14:00', '18:00')); good(await shift(d2, main, mon, '09:00', '13:00', second));
   await unlock(O);
   const id = good(await O.post(A + '/members', { name: 'Стойка', post: 'reception', branchIds: [north] })).id; R = await join(clinic, id, O);
   pat = good(await O.post(A + '/patients', { name: 'Иван Петров', phone: '+37499700088' })).id;
@@ -77,16 +77,15 @@ test('отказ врач видит, перенос закрывает прос
   assert.deepEqual(good(await O.get(`${A}/appts/${appt}`)).log.map((l) => l.action).filter((x) => /ask|move/.test(x)), ['move', 'ask', 'ask_no', 'ask', 'ask', 'ask']);
 });
 
-test('закрытое окно и день: администратор филиала видит, сколько записей осталось; открыл снова, сообщения нет', async () => {
-  const n = (await told(clinic)).length;
-  good(await D.post('/api/app/schedule/blocks', { at: at('14:00'), on: true })); good(await D.post('/api/app/schedule/blocks', { at: at('14:30'), on: true })); good(await D.post('/api/app/schedule/blocks', { at: at('14:30'), on: true }));
-  let l = await asks(R); assert.deepEqual(l.map((x) => [x.kind, x.left]), [['window', 0], ['window', 0]]); assert.equal((await told(clinic)).length, n + 1, 'о первом окне дня одно уведомление');
-  good(await D.post('/api/app/schedule/blocks', { at: at('14:00'), on: false })); assert.equal((await asks(R)).length, 1);
-  good(await R.post(`${A}/asks/${(await asks(R))[0].id}/close`)); assert.deepEqual(await asks(R), []);
-  good(await D.req('PUT', `/api/app/schedule/days/${mon}`, { off: true }));
-  l = await asks(); assert.deepEqual(l.map((x) => [x.kind, x.day, x.left]).sort((a, b) => a[2] - b[2]), [['day', mon, 0], ['day', mon, 1]], 'в каждом филиале своё сообщение'); assert.equal((await asks(R)).length, 1); assert.deepEqual(await asks(P), []);
-  good(await D.post(`/api/app/schedule/days/${mon}/reset`)); assert.deepEqual(await asks(), []);
-  bad(await D.post('/api/app/schedule/days/2026-02-31/reset'), 400, 'bad_day');
+test('врач медцентра свой график только видит; прежние закрытия не прячут часы, медцентр видит их как просьбы', async () => {
+  for (const r of [D.put('/api/app/schedule/rules', { rules: {} }), D.put(`/api/app/schedule/days/${mon}`, { off: true }), D.post(`/api/app/schedule/days/${mon}/reset`), D.post('/api/app/schedule/blocks', { at: at('14:00'), on: true })]) bad(await r, 403, 'clinic_schedule');
+  good(await D.get('/api/app/schedule'));
+  await db.query('INSERT INTO doctor_schedule_days(user_id, day, off) VALUES($1,$2,true)', [d1, mon]); await db.query('INSERT INTO doctor_slot_blocks(user_id, starts_at) VALUES($1,$2)', [d1, at('14:00')]);
+  assert.equal((await slot('14:00')).status, 'free'); assert.equal((await cal()).days[0].off, false);
+  const add = (branch, kind, x = null) => db.query('INSERT INTO clinic_asks(clinic_id, branch_id, doctor_id, kind, at, day) VALUES($1,$2,$3,$4,$5,$6)', [clinic, branch, d1, kind, x, mon]);
+  await add(north, 'window', at('14:00')); await add(north, 'day'); await add(main, 'day');
+  assert.deepEqual((await asks()).map((x) => [x.kind, x.left]).sort(), [['day', 0], ['day', 1], ['window', 0]]); assert.equal((await asks(R)).length, 2); assert.deepEqual(await asks(P), []);
+  for (const k of await asks()) good(await O.post(`${A}/asks/${k.id}/close`)); assert.deepEqual(await asks(), []);
 });
 
 test('прошедшие приёмы: свои, по страницам, без отменённых; после ухода из медцентра их нет', async () => {

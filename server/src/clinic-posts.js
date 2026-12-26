@@ -5,14 +5,14 @@ export const POST_RIGHTS = {
   manager: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage'],
   chief: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage'],
   head: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'audit.view', 'staff.view'],
-  admin: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'staff.view', 'staff.manage'],
+  admin: ['appts.view', 'appts.manage', 'patients', 'chats', 'notices', 'staff.view', 'staff.manage'],
   reception: ['appts.view', 'appts.manage', 'patients', 'notices'],
   other: [],
 };
 /** Чьи записи видит должность. Остальным границу выбирает тот, кто ими управляет. */
 export const POST_REACH = { manager: 'clinic', chief: 'clinic', head: 'departments' };
 /** Права, которые имеют смысл только у руководителей: остальным сервер их не даёт, даже если они записаны в базе. */
-export const LEAD_ONLY = { 'staff.view': ['manager', 'chief', 'head', 'admin'], 'staff.manage': ['manager', 'chief', 'admin'], 'departments.manage': ['manager', 'chief'] };
+export const LEAD_ONLY = { 'schedule.edit': ['manager', 'chief', 'head'], 'staff.view': ['manager', 'chief', 'head', 'admin'], 'staff.manage': ['manager', 'chief', 'admin'], 'departments.manage': ['manager', 'chief'] };
 /** Общее для всех филиалов, по филиалам его не разделить. Тому, кому открыты не все филиалы, эти права даёт только владелец. */
 export const SHARED = ['chats', 'notices', 'doctors.manage', 'profile.edit'];
 /** Кого добавляет, меняет и приостанавливает каждая должность. Управляющего и «другую должность» назначает только владелец. */

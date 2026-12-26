@@ -31,17 +31,17 @@ import { linkResume, lostBackup, showAsks } from './secure.mjs';
 
 const PAGES = { home, board, patients, calendar, hours, shifts, chats, doctors, branches, page, services, waits, posts, orders, reviews, notices, staff, devices, history, settings };
 // Раздел, значок, название, право, нужен ли вход сотрудника. staff и owner: раздел только для входа сотрудника или владельца.
-const NAV = [['home', 'home', tr('Главная')], ['board', 'board', tr('Расписание врачей'), 'appts.view', true], ['patients', 'user', tr('Пациенты'), 'patients', true], ['waits', 'queue', tr('Лист ожидания'), 'appts.view', true], ['calendar', 'cal', tr('Записи'), 'general'], ['hours', 'clock', tr('График'), 'general.edit'], ['shifts', 'plan', tr('Смены врачей'), 'appts.view', true], ['chats', 'chat', tr('Сообщения'), 'chats'], ['doctors', 'doc', tr('Врачи'), 'doctors.manage'], ['branches', 'pin', tr('Филиалы'), 'staff'], ['page', 'page', tr('Страница'), 'profile.edit'], ['services', 'price', tr('Услуги и цены'), 'profile.edit', true], ['posts', 'post', tr('Посты'), 'posts'], ['orders', 'bag', tr('Заказы'), 'orders'], ['reviews', 'star', tr('Отзывы')], ['notices', 'bell', tr('Уведомления'), 'notices'],
+const NAV = [['home', 'home', tr('Главная')], ['board', 'board', tr('Расписание врачей'), 'appts.view', true], ['patients', 'user', tr('Пациенты'), 'patients', true], ['waits', 'queue', tr('Лист ожидания'), 'appts.view', true], ['calendar', 'cal', tr('Записи'), 'general'], ['hours', 'clock', tr('График'), 'general.edit'], ['shifts', 'plan', tr('Смены врачей'), 'appts.view', true], ['chats', 'chat', tr('Сообщения'), 'chats'], ['doctors', 'doc', tr('Врачи'), 'doctors'], ['branches', 'pin', tr('Филиалы'), 'staff'], ['page', 'page', tr('Страница'), 'profile.edit'], ['services', 'price', tr('Услуги и цены'), 'profile.edit', true], ['posts', 'post', tr('Посты'), 'posts'], ['orders', 'bag', tr('Заказы'), 'orders'], ['reviews', 'star', tr('Отзывы')], ['notices', 'bell', tr('Уведомления'), 'notices'],
   ['staff', 'team', tr('Сотрудники'), 'staff.view'], ['devices', 'screen', tr('Устройства'), 'staff'], ['history', 'log', tr('История'), 'audit.view'], ['settings', 'gear', tr('Настройки')]];
 /** Есть ли право. Общий вход медцентра может всё, кроме сотрудников, отделений и истории. general: общий график медцентра, у него нет ни филиала, ни отделения. */
-const can = (p) => !p || (p === 'general' ? can('appts.view') && !me.member?.bounded : p === 'general.edit' ? can('schedule.edit') && !me.member?.bounded : p === 'staff' ? !!me.member : p === 'owner' ? me.member?.role === 'owner' : !me.member && /^(audit|staff|departments)\./.test(p) ? false : !me.member || me.member.permissions.includes(p));
+const can = (p) => !p || (p === 'general' ? can('appts.view') && !me.member?.bounded : p === 'general.edit' ? can('schedule.edit') && !me.member?.bounded : p === 'doctors' ? (!!me.member && can('appts.view')) || can('doctors.manage') : p === 'staff' ? !!me.member : p === 'owner' ? me.member?.role === 'owner' : p === 'rooms' ? me.member?.role === 'owner' || ['manager', 'chief'].includes(me.member?.post) : !me.member && /^(audit|staff|departments)\./.test(p) ? false : !me.member || me.member.permissions.includes(p));
 const visible = (name) => { const n = NAV.find((x) => x[0] === name); return !!n && can(n[3]) && (!n[4] || !!me.member); };
 // Разделы, на которые ссылаются уведомления сервера.
 const OPEN = { board: 'board', schedule: 'calendar', appointments: 'calendar', sales: 'orders', myproducts: 'orders', myposts: 'posts', services: 'services', waits: 'waits', mypage: 'page', chats: 'chats', profile: 'page', reviews: 'reviews', devices: 'devices', staff: 'staff' };
 
 const root = $('#root');
 let me = null, cur = null, leave = null, turn = 0, timer = 0, seen = null;
-const counts = { chats: 0, notices: 0, board: 0 };   // board: просьбы врачей
+const counts = { chats: 0, notices: 0, board: 0 };   // board: просьбы врачей и записи, которые ждут подтверждения
 let beat = 0;   // события спрашиваем раз в 20 секунд, а пока связи нет, раз в 5
 
 /** Открыть раздел. arg передаётся разделу (например, день календаря). */
@@ -190,9 +190,10 @@ function showCounts() {
 async function poll() {
   if (!me || locked) return;
   const who = me;
-  const [n, list, asked] = await Promise.all([can('notices') ? get('/app/notifications?lang=' + LANG).catch(() => null) : null, can('chats') ? get('/app/chats').catch(() => null) : null, me.member && can('appts.view') ? get('/app/clinic/asks').catch(() => null) : null]);
+  const watching = me.member && can('appts.view');
+  const [n, list, asked, wait] = await Promise.all([can('notices') ? get('/app/notifications?lang=' + LANG).catch(() => null) : null, can('chats') ? get('/app/chats').catch(() => null) : null, watching ? get('/app/clinic/asks').catch(() => null) : null, watching && can('appts.manage') ? get('/app/clinic/appts/waiting').catch(() => null) : null]);
   if (me !== who) return;
-  if (asked) counts.board = asked.length;
+  if (asked) counts.board = asked.length + (wait || []).length;
   if (n) counts.notices = n.unread;
   if (list) counts.chats = list.reduce((s, c) => s + c.unread, 0);
   showCounts();
@@ -201,8 +202,9 @@ async function poll() {
   // О том, что было до запуска, не напоминаем. Текста переписки в уведомлении компьютера нет: он медицинский.
   const fresh = new Map([...(n?.items || []).filter((x) => !x.read).map((x) => ['n' + x.id, { title: x.title, body: x.body, page: x.open }]),
     ...(list || []).filter((c) => c.unread && !c.last.me).map((c) => ['m' + c.last.id, { title: c.peer.name, body: tr('Новое сообщение'), page: 'chat:' + c.id }]),
-    // У кого раздела «Уведомления» нет, тот узнаёт о просьбе врача отсюда.
-    ...(can('notices') ? [] : asked || []).map((k) => ['a' + k.id, { title: tr('Просьба врача'), body: k.doctor, page: 'board' }])]);
+    // У кого раздела «Уведомления» нет, тот узнаёт о просьбе врача и о новой записи отсюда.
+    ...(can('notices') ? [] : asked || []).map((k) => ['a' + k.id, { title: tr('Просьба врача'), body: k.doctor, page: 'board' }]),
+    ...(can('notices') ? [] : wait || []).map((a) => ['w' + a.id, { title: tr('Новая запись ждёт подтверждения'), body: a.doctor, page: 'board' }])]);
   if (seen) for (const [k, v] of fresh) if (!seen.has(k)) window.hkDesktop?.notify(v.title, v.body, v.page);
   seen = new Set([...(seen || []), ...fresh.keys()].slice(-500));
 }

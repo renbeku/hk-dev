@@ -3,7 +3,7 @@
 // Блокировка бывает временной, поэтому записи остаются и всех предупреждаем. Запись вне кабинета медцентра перенести некому:
 // если врач не вернулся за сутки до приёма, она отменяется сама (apptCareTick).
 import { audit, tx, HttpError } from './lib.js';
-import { ACTIVE_SQL, apptLog, lockAppts } from './clinic-book.js';
+import { ACTIVE_SQL, apptLog, lockAppts, unconfirmed } from './clinic-book.js';
 import { clinicAudit } from './clinic.js';
 import { when } from './booking.js';
 import { careName } from './names.js';
@@ -14,7 +14,7 @@ const FUTURE = `a.status IN ${ACTIVE_SQL} AND a.starts_at > now()`;
 const MINE = '$1::uuid IN (a.doctor_id, a.patient_id, a.clinic_id)';
 const DAY = 864e5;
 
-const list = async (q, where, args) => (await q.query(`SELECT a.id, a.number, a.ver, a.status, a.starts_at, a.minutes, a.service, a.clinic_id, a.branch_id, a.doctor_id, a.patient_id,
+const list = async (q, where, args) => (await q.query(`SELECT a.id, a.number, a.ver, a.status, a.starts_at, a.minutes, a.service, a.clinic_id, a.member_id, a.branch_id, a.doctor_id, a.patient_id,
     coalesce(b.timezone, c.timezone, '${TZ}') AS tz, d.display_name AS doctor, d.role AS doctor_role, coalesce(cp.name, p.display_name, 'Пациент') AS patient, o.display_name AS clinic
   FROM appointments a JOIN users d ON d.id = a.doctor_id LEFT JOIN users p ON p.id = a.patient_id LEFT JOIN users o ON o.id = a.clinic_id LEFT JOIN clinic_patients cp ON cp.id = a.clinic_patient_id
   LEFT JOIN clinic_branches b ON b.id = a.branch_id LEFT JOIN clinics c ON c.user_id = coalesce(a.clinic_id, a.doctor_id)
@@ -40,7 +40,7 @@ async function cancel(q, app, rows, { who, reason, titles, by = null, req, journ
     if (journal) await audit(q, { req, action: 'record.cancel', targetType: 'appointment', targetId: a.id, before: { status: a.status, startsAt: a.starts_at }, after: { status: 'cancelled' }, reason });
     const kind = 'appt_cancelled';
     if (titles.patient && a.patient_id) await notify(q, app, a.patient_id, { kind, title: typeof titles.patient === 'function' ? titles.patient(a) : titles.patient, body: `${doctorOf(a)} · ${time(a)}`, open: 'appointments', actor: a.doctor_id, who: doctorOf(a) });
-    if (titles.doctor) await notify(q, app, a.doctor_id, { kind, title: titles.doctor, body: `${a.patient} · ${time(a)}`, open: 'schedule', actor: a.patient_id, who: a.patient });
+    if (titles.doctor && !unconfirmed(a)) await notify(q, app, a.doctor_id, { kind, title: titles.doctor, body: `${a.patient} · ${time(a)}`, open: 'schedule', actor: a.patient_id, who: a.patient });
     if (titles.clinic && a.clinic_id) await notify(q, app, a.clinic_id, { kind, title: titles.clinic, body: `№ ${a.number} · ${time(a)}`, open: 'board' });
   }
   return rows.length;
@@ -84,11 +84,11 @@ export async function pauseAppts(q, app, id, req) {
       await notify(q, app, a.patient_id, { kind: 'appt_paused', title: `${side(a)} временно недоступен в HealKap`, body: a.clinic_id ? `${doctorOf(a)} · ${t}. Запись пока в силе. Если время или врач изменятся, медцентр сообщит.` : `${doctorOf(a)} · ${t}. Запись пока в силе. Если доступ не вернётся за сутки до приёма, она отменится сама.`, open: 'appointments', actor: a.doctor_id, who: doctorOf(a) });
       await notify(q, app, a.clinic_id, { kind: 'appt_paused', title: 'Врач временно недоступен в HealKap', body: `№ ${a.number} · ${t}. Запись в силе. Перенесите её к другому врачу или отмените, если приёма не будет.`, open: 'board' });
     } else if (a.patient_id === id) {
-      await notify(q, app, a.doctor_id, { kind: 'appt_paused', title: 'Аккаунт пациента временно недоступен', body: `${a.patient} · ${t}. Запись остаётся в силе.`, open: 'schedule', actor: a.patient_id, who: a.patient });
+      if (!unconfirmed(a)) await notify(q, app, a.doctor_id, { kind: 'appt_paused', title: 'Аккаунт пациента временно недоступен', body: `${a.patient} · ${t}. Запись остаётся в силе.`, open: 'schedule', actor: a.patient_id, who: a.patient });
       await notify(q, app, a.clinic_id, { kind: 'appt_paused', title: 'Аккаунт пациента временно недоступен', body: `№ ${a.number} · ${t}. Запись остаётся в силе.`, open: 'board' });
     } else {
       await notify(q, app, a.patient_id, { kind: 'appt_paused', title: 'Медцентр временно недоступен в HealKap', body: `${a.clinic} · ${t}. Уточните приём в медцентре.`, open: 'appointments', actor: a.clinic_id, who: a.clinic });
-      await notify(q, app, a.doctor_id, { kind: 'appt_paused', title: 'Медцентр временно недоступен в HealKap', body: `${a.patient} · ${t}. Уточните приём в медцентре.`, open: 'schedule' });
+      if (!unconfirmed(a)) await notify(q, app, a.doctor_id, { kind: 'appt_paused', title: 'Медцентр временно недоступен в HealKap', body: `${a.patient} · ${t}. Уточните приём в медцентре.`, open: 'schedule' });
     }
   }
   return { kept: rows.length - soon.length, cancelled: soon.length };
@@ -98,7 +98,7 @@ export async function resumeAppts(q, app, id) {
   for (const a of await list(q, MINE, [id])) {
     const n = { kind: 'appt_resumed', title: 'Запись остаётся в силе' }, t = time(a);
     if (a.patient_id !== id) await notify(q, app, a.patient_id, { ...n, body: `${doctorOf(a)} · ${t}`, open: 'appointments', actor: a.doctor_id, who: doctorOf(a) });
-    if (a.doctor_id !== id) await notify(q, app, a.doctor_id, { ...n, body: `${a.patient} · ${t}`, open: 'schedule', actor: a.patient_id, who: a.patient });
+    if (a.doctor_id !== id && !unconfirmed(a)) await notify(q, app, a.doctor_id, { ...n, body: `${a.patient} · ${t}`, open: 'schedule', actor: a.patient_id, who: a.patient });
     if (a.clinic_id !== id) await notify(q, app, a.clinic_id, { ...n, body: `№ ${a.number} · ${t}`, open: 'board' });
   }
 }

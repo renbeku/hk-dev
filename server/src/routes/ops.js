@@ -9,7 +9,7 @@ import { MAIL } from '../mail-texts.js';
 import { requestEmail } from '../request-email.js';
 import { purgeUser, softDeleteUser } from '../purge.js';
 import { notify } from '../notify.js';
-import { apptLog, lockAppt, placesOf } from '../clinic-book.js';
+import { apptLog, lockAppt, placesOf, unconfirmed } from '../clinic-book.js';
 import { createAppt, moveTime, offer, openFor, target, when } from '../booking.js';
 import { lockUserAppts, pauseAppts, resumeAppts } from '../appt-care.js';
 import { localDay, TODAY_SQL, TZ_SQL, validDay, zoneOf } from '../zone.js';
@@ -317,7 +317,7 @@ export default async function (app) {
     const reason = validateReason(req.body.reason);
     return tx(db, async (q) => {
       await lockAppt(q, req.params.id);
-      const cur = (await q.query(`SELECT a.id, a.status, a.starts_at, a.clinic_id, a.number, a.doctor_id, a.patient_id, b.timezone AS branch_tz, d.display_name AS doctor, d.role AS doctor_role, p.display_name AS patient
+      const cur = (await q.query(`SELECT a.id, a.status, a.starts_at, a.clinic_id, a.member_id, a.number, a.doctor_id, a.patient_id, b.timezone AS branch_tz, d.display_name AS doctor, d.role AS doctor_role, p.display_name AS patient
         FROM appointments a LEFT JOIN clinic_branches b ON b.id = a.branch_id LEFT JOIN users d ON d.id = a.doctor_id LEFT JOIN users p ON p.id = a.patient_id WHERE a.id = $1 FOR UPDATE OF a`, [req.params.id])).rows[0];
       if (!cur) throw new HttpError(404, 'not_found');
       if (['done', 'cancelled', 'no_show'].includes(cur.status)) throw new HttpError(409, 'bad_transition');
@@ -328,7 +328,7 @@ export default async function (app) {
       const time = when(cur.starts_at, tz) + (moved ? ` → ${when(after.startsAt, tz)}` : '');
       const n = moved ? { kind: 'appt_moved', title: 'Запись перенесена' } : { kind: 'appt_cancelled', title: 'HealKap отменил запись' };
       if (cur.patient_id) await notify(q, app, cur.patient_id, { ...n, body: `${careName(cur.doctor, cur.doctor_role) || 'Врач'} · ${time}`, open: 'appointments', actor: cur.doctor_id, who: careName(cur.doctor, cur.doctor_role) });
-      if (cur.doctor_id) await notify(q, app, cur.doctor_id, { ...n, body: `${cur.patient || 'Пациент'} · ${time}`, open: 'schedule', actor: cur.patient_id, who: cur.patient });
+      if (cur.doctor_id && !unconfirmed(cur)) await notify(q, app, cur.doctor_id, { ...n, body: `${cur.patient || 'Пациент'} · ${time}`, open: 'schedule', actor: cur.patient_id, who: cur.patient });
       if (cur.clinic_id) {
         await apptLog(q, cfg, req.params.id, { who: 'HealKap', action: 'status', before: { status: cur.status }, after, reason });
         await notify(q, app, cur.clinic_id, { kind: 'appt_cancelled', title: 'HealKap отменил запись', body: `№ ${cur.number} · ${time}`, open: 'board' });

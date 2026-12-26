@@ -1,10 +1,11 @@
 // Записи: неделя сеткой. Строки это время, столбцы дни.
 import { $, addDays, confirmDialog, dayLong, dayShort, dialog, draw, empty, get, html, icon, loading, monday, plural, post, putJson, run, setTz, timeField, timeOf, toast, weekday } from '../core.mjs';
+import { warnOutside } from '../doctor-hours.mjs';
 import { serviceText, tr } from '../i18n.mjs';
 
 const ST = { free: tr('Свободно'), closed: tr('Закрыто'), past: '', busy: tr('Занято'), full: tr('Лимит дня'), later: tr('Ещё не открыто') };
 
-export default async function (el, { me, arg, can, alive }) {
+export default async function (el, { me, arg, can, alive, go }) {
   draw(el, loading);
   const s = await get('/app/schedule'); setTz(s.tz);
   let from = monday(arg || s.today), data = null, turn = 0;
@@ -54,12 +55,12 @@ export default async function (el, { me, arg, can, alive }) {
     { onClick: (b, close, dlg) => {
       const k = b.dataset.k;
       if (k === 'print') return window.print();
-      const save = (fn, text) => run(b, async () => { await fn(); await load(); close(); toast(text); });
+      const save = (fn, text) => run(b, async () => { const r = await fn(); await load(); close(); toast(text); warnOutside(r, can('staff') && go); });
       if (k === 'reset') return save(() => post(`/app/schedule/days/${d.day}/reset`), tr('День снова по обычному графику'));
       if (k === 'hours') return save(() => putJson(`/app/schedule/days/${d.day}`, { off: false, ranges: [[timeOf($('[name=a]', dlg)), timeOf($('[name=b]', dlg))]] }), tr('Часы на этот день сохранены'));
       const off = () => putJson(`/app/schedule/days/${d.day}`, { off: true });
       if (!list.length) return save(off, tr('День стал выходным'));
-      confirmDialog(tr('Сделать день выходным?'), tr`На этот день уже есть ${plural(list.length, tr('запись'), tr('записи'), tr('записей'))}. Они останутся, отменить их нужно отдельно. Новых записей не будет.`, tr('Сделать выходным'), async () => { await off(); await load(); toast(tr('День стал выходным')); }, { danger: false });
+      confirmDialog(tr('Сделать день выходным?'), tr`На этот день уже есть ${plural(list.length, tr('запись'), tr('записи'), tr('записей'))}. Они останутся, отменить их нужно отдельно. Новых записей не будет.`, tr('Сделать выходным'), async () => { const r = await off(); await load(); toast(tr('День стал выходным')); setTimeout(() => warnOutside(r, can('staff') && go)); }, { danger: false });
     } });
   }
   el.onclick = (e) => {

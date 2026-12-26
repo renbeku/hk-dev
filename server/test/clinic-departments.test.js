@@ -1,7 +1,7 @@
 // Кабинет медцентра: отделения и граница доступа. Заведующий кардиологией не видит хирургию ни одним запросом.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { setup, cli, tokenFrom, Authenticator, Client } from './helpers.js';
+import { setup, cli, tokenFrom, Authenticator, Client, openAlways } from './helpers.js';
 import { addDays, dowOf, localDay, momentOf, toMin } from '../src/zone.js';
 
 let app, db, hk, O, H, W, clinic, heart, surg, dH, dS, dN, main, north, room, pH, pS, aH, aS, hId, wId, roleId, doctors;
@@ -30,8 +30,8 @@ before(async () => {
   const user = async (name) => { const id = (await db.query(`INSERT INTO users(role, status, display_name, login, city) VALUES('doctor','active',$1,$2,'Ереван') RETURNING id`, [name, 'u' + Math.random().toString(36).slice(2, 10)])).rows[0].id; await db.query(`INSERT INTO profiles(user_id, kind, published) VALUES($1,'doctor',true)`, [id]); await db.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2)', [clinic, id]); return id; };
   dH = await user('Кардиолог'); dS = await user('Хирург'); dN = await user('Новый'); doctors = [dH, dS, dN];
   main = good(await O.get(A + '/branches'))[0].id; north = good(await O.post(A + '/branches', { name: 'Север', tz: T })).id;
-  room = good(await O.post(`${A}/branches/${main}/rooms`, { name: '101' })).id;
-  for (const [doctorId, roomId] of [[dH, null], [dS, room]]) good(await O.post(A + '/shifts', { doctorId, branchId: main, roomId, from: mon, start: '09:00', end: '18:00' }));
+  room = good(await O.post(`${A}/branches/${main}/rooms`, { name: '101' })).id; const free = good(await O.post(`${A}/branches/${main}/rooms`, { name: '102' })).id; await openAlways(db, clinic);
+  for (const [doctorId, roomId] of [[dH, free], [dS, room]]) good(await O.post(A + '/shifts', { doctorId, branchId: main, roomId, from: mon, start: '09:00', end: '18:00' }));
   pH = good(await O.post(A + '/patients', { name: 'Сердечный Пациент', phone: '+37499000001' })).id; pS = good(await O.post(A + '/patients', { name: 'Хирургический Пациент', phone: '+37499000002' })).id;
   aH = good(await book(O, dH, '10:00', { patientId: pH })).id; aS = good(await book(O, dS, '11:00', { patientId: pS })).id;
 });
@@ -57,6 +57,7 @@ test('сотрудник отделения: без отделения не со
   bad(await O.post(A + '/members', { ...m, reach: 'departments', departmentIds: [clinic] }), 404, 'department_not_found');
   bad(await O.post(A + '/members', { ...m, reach: 'own' }), 400);
   hId = good(await O.post(A + '/members', { ...m, reach: 'departments', departmentIds: [heart] })).id;
+  await db.query("UPDATE clinic_members SET post = 'head' WHERE id = $1", [hId]);   // график врачей меняет заведующий, а не «другая должность»
   assert.deepEqual((await row(hId)).permissions.filter((p) => ['chats', 'notices'].includes(p)), []);
   H = await join(clinic, hId, 'Кардиология', O);
   const me = good(await H.get(A + '/me')).member; assert.deepEqual([me.reach, me.departments, me.bounded], ['departments', ['Кардиология'], true]);
@@ -117,11 +118,12 @@ test('лист ожидания и история: только свои вра�
 
 test('граница складывается с филиалом и меняется сразу вместе с составом отделения', async () => {
   await unlock(O);
+  const post = (x) => db.query('UPDATE clinic_members SET post = $2 WHERE id = $1', [hId, x]); await post('other');   // филиал заведующего задаёт его отделение, здесь проверяем саму границу
   good(await O.patch(`${A}/members/${hId}`, { branchIds: [north] })); assert.deepEqual(good(await H.get(`${A}/appts?from=${mon}`)).appts, []); assert.deepEqual(good(await H.get(A + '/patients')), []);
   good(await O.patch(`${A}/members/${hId}`, { branchIds: [] }));
   good(await O.patch(`${A}/departments/${heart}`, { doctorIds: [dH, dS] })); good(await H.get(`${A}/appts/${aS}`));
   good(await O.patch(`${A}/departments/${heart}`, { doctorIds: [] })); assert.deepEqual(good(await H.get(`${A}/appts?from=${mon}`)).appts, [], 'пустое отделение значит никого, а не всех');
-  bad(await H.get(`${A}/appts/${aH}`), 404); bad(await H.post(A + '/shifts/copy', { branchId: main, from: mon, weeks: 1 }), 400, 'nothing_to_copy');
+  bad(await H.get(`${A}/appts/${aH}`), 404); await post('head'); await db.query("UPDATE clinic_members SET permissions = array_append(array_remove(permissions, 'schedule.edit'), 'schedule.edit') WHERE id = $1", [hId]); bad(await H.post(A + '/shifts/copy', { branchId: main, from: mon, weeks: 1 }), 400, 'nothing_to_copy');
   good(await O.patch(`${A}/departments/${heart}`, { doctorIds: [dH] })); good(await O.patch(`${A}/departments/${surg}`, { doctorIds: [dS] }));
   // Панель HealKap меняет список врачей: отделение и будущие смены остальных не теряются.
   good(await hk.put(`/api/panel/profiles/${clinic}/staff`, { doctorIds: [dH, dS], reason: 'Новый ушёл из медцентра' }));

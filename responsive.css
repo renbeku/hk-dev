@@ -2684,3 +2684,7 @@ html:not(#_x1) .cn-why b,html:not(#_x1) .cn-why small{display:block;text-align:l
 html:not(#_x1) .cn-why small{margin-top:2PX;line-height:17PX}
 html:not(#_x1) .cn-n{flex:none;font-size:17PX;font-variant-numeric:tabular-nums}
 html:not(#_x1) .cn-n.up{color:var(--hk-green)}
+
+/* «Мой график»: время, которое задаёт медцентр, врач только смотрит. Кнопка выключена, но текст читается. */
+html:not(#_x1) .sch-slot.ro:disabled{opacity:1}
+html:not(#_x1) .sch-slot.ro:is(.s-busy,.s-later,.s-full):disabled{opacity:.6}

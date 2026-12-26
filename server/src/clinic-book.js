@@ -1,11 +1,14 @@
 // Запись к врачу медцентра: общие правила. Ими пользуются записи (routes/clinic-appts.js) и смены (routes/clinic-branches.js).
 import { HttpError } from './lib.js';
 import { sealStr, openStr } from './filekey.js';
-import { momentOf } from './zone.js';
+import { localDay, localTime, momentOf, toMin } from './zone.js';
 
 /** Записи, которые занимают время врача и кабинета. */
 export const ACTIVE = ['new', 'pending', 'confirmed', 'arrived', 'started'];
 export const ACTIVE_SQL = `('${ACTIVE.join("','")}')`;
+
+/** Запись, которую создал сам пациент (или HealKap), а медцентр ещё не подтвердил. Время она держит, но врачу её пока не показываем. a: строка appointments. */
+export const unconfirmed = (a) => !!a.clinic_id && !a.member_id && ['new', 'pending'].includes(a.status);
 
 /** Статусы аккаунта врача, при которых записать к нему нельзя. */
 export const AWAY_SQL = `('suspended','deleted','revoked')`;
@@ -53,6 +56,18 @@ export async function blocked(q, { clinic, doctor, branch, tz, day, room, at, mi
   return hit.doctor === null ? null : hit.doctor ? 'doctor_busy' : 'room_busy';
 }
 
+/** Кем занят кабинет: запись к другому врачу или его часы приёма в этом кабинете. null, если свободен. */
+export async function roomHeld(q, { clinic, doctor, branch, tz, room, at, minutes, except = null }) {
+  if (!room) return null;
+  const a = +at, b = a + minutes * 60000;
+  const x = (await q.query(`SELECT doctor_id, starts_at, minutes FROM appointments WHERE status IN ${ACTIVE_SQL} AND room_id = $1 AND doctor_id <> $2 AND ($3::uuid IS NULL OR id <> $3)
+      AND starts_at < $5 AND starts_at > $4::timestamptz - interval '1 day' AND starts_at + make_interval(mins => minutes) > $4 ORDER BY starts_at LIMIT 1`, [room, doctor, except, new Date(a), new Date(b)])).rows[0];
+  if (x) { const from = toMin(localTime(x.starts_at, tz)); return { doctor_id: x.doctor_id, branch_id: branch, from_min: from, to_min: (from + x.minutes) % 1440 || 1440 }; }
+  const list = (await q.query(`SELECT s.doctor_id, s.branch_id, to_char(s.day, 'YYYY-MM-DD') AS day, s.from_min, s.to_min FROM clinic_shifts s WHERE s.clinic_id = $1 AND s.room_id = $2 AND s.doctor_id <> $3
+      AND s.day BETWEEN $4::date - 1 AND $4::date + 1 AND NOT EXISTS (SELECT 1 FROM clinic_absences z WHERE z.clinic_id = s.clinic_id AND z.doctor_id = s.doctor_id AND s.day BETWEEN z.from_day AND z.to_day)`, [clinic, room, doctor, localDay(at, tz)])).rows;
+  return list.find((s) => +momentOf(s.day, s.from_min, tz) < b && a < +momentOf(s.day, s.to_min, tz)) || null;
+}
+
 /** Будущие записи врача, которые больше не попадают в его смены (после правки или удаления смены). */
 export async function stranded(q, { clinic, doctor, branch, tz, day }) {
   const list = (await q.query(`SELECT starts_at, minutes FROM appointments WHERE clinic_id = $1 AND doctor_id = $2 AND branch_id = $3 AND status IN ${ACTIVE_SQL} AND starts_at + make_interval(mins => minutes) > now()
@@ -73,9 +88,10 @@ export const placesOf = async (q, doctor) => (await q.query(`SELECT u.id, u.disp
 /** Где это: филиал, если их несколько, и адрес. b: строка clinic_branches. */
 export const PLACE = `concat_ws(', ', CASE WHEN (SELECT count(*) FROM clinic_branches x WHERE x.clinic_id = b.clinic_id AND x.archived_at IS NULL) > 1 THEN b.name END, nullif(CASE WHEN b.main THEN (SELECT address FROM profiles WHERE user_id = b.clinic_id) ELSE b.address END, ''))`;
 /** Смены врача с day по to (не включая to), кроме дней отсутствия. */
-export const shiftsOf = async (q, doctor, clinics, from, to) => (!clinics.length ? [] : (await q.query(`SELECT to_char(s.day, 'YYYY-MM-DD') AS day, s.from_min, s.to_min, s.clinic_id, s.branch_id, s.room_id,
+export const shiftsOf = async (q, doctor, clinics, from, to) => (!clinics.length ? [] : (await q.query(`SELECT to_char(s.day, 'YYYY-MM-DD') AS day, s.from_min, s.to_min, s.clinic_id, s.branch_id, s.room_id, h.slot, h.notice, h.horizon, h.max_per_day AS "maxPerDay",
       coalesce(b.timezone, c.timezone) AS tz, ${PLACE} AS place, (SELECT name FROM clinic_rooms WHERE id = s.room_id) AS room
     FROM clinic_shifts s JOIN clinic_branches b ON b.id = s.branch_id AND b.archived_at IS NULL JOIN clinics c ON c.user_id = s.clinic_id
+      LEFT JOIN clinic_doctor_hours h ON h.clinic_id = s.clinic_id AND h.doctor_id = s.doctor_id AND h.branch_id = s.branch_id
    WHERE s.doctor_id = $1 AND s.clinic_id = ANY($2) AND s.day >= $3 AND s.day < $4
      AND NOT EXISTS (SELECT 1 FROM clinic_absences a WHERE a.clinic_id = s.clinic_id AND a.doctor_id = s.doctor_id AND s.day BETWEEN a.from_day AND a.to_day)
    ORDER BY s.day, s.from_min`, [doctor, clinics, from, to])).rows).map((s) => ({ ...s, a: +momentOf(s.day, s.from_min, s.tz), b: +momentOf(s.day, s.to_min, s.tz) }));
