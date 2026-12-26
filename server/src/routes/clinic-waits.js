@@ -1,7 +1,7 @@
 // Лист ожидания медцентра. Раз в минуту сервер ищет каждому ожидающему ближайшее свободное время по сменам врачей,
 // поэтому неважно, как оно освободилось: отменили запись, перенесли её или врачу добавили смену.
 import { tx, HttpError, maskPhone } from '../lib.js';
-import { booksAny, branchScope as scope, clinicAudit, doctorScope, patientScope, seesDoctor } from '../clinic.js';
+import { booksAny, branchScope as scope, clinicAudit, doctorScope, patientScope, seesDoctor, viewScope } from '../clinic.js';
 import { ACTIVE_SQL, blocked, secret, shiftsOf } from '../clinic-book.js';
 import { notify } from '../notify.js';
 import { addDays, localDay, momentOf, validDay } from '../zone.js';
@@ -78,8 +78,8 @@ export default async function (app) {
   const body = obj({ patientId: uuid, doctorId: { type: ['string', 'null'], format: 'uuid' }, branchId: { type: ['string', 'null'], format: 'uuid' }, service: { type: 'string', maxLength: 120 },
     minutes: { type: 'integer', minimum: 5, maximum: 240 }, from: DAY, till: DAY, fromMin: minute, toMin: minute }, ['patientId', 'minutes', 'from', 'till']);
 
-  app.get('/waits', staff(), async (req) => {
-    const allowed = scope(req), full = req.auth.member.permissions.includes('patients');
+  app.get('/waits', staff({ schema: { querystring: obj({ branch: uuid }) } }), async (req) => {
+    const allowed = viewScope(req), full = req.auth.member.permissions.includes('patients');
     const rows = (await db.query(`SELECT x.*, cp.name, cp.phone_enc, u.login, hk_pub_name(d.display_name, d.role) AS doctor, hk_pub_name(o.display_name, o.role) AS offer_name, coalesce(b.timezone, c.timezone) AS tz
       FROM (${ROW} WHERE w.clinic_id = $1 AND w.status = 'waiting') x JOIN clinics c ON c.user_id = x.clinic_id JOIN clinic_patients cp ON cp.id = x.clinic_patient_id
       LEFT JOIN users u ON u.id = cp.user_id AND u.status = 'active' LEFT JOIN users d ON d.id = x.doctor_id LEFT JOIN users o ON o.id = x.offer_doctor LEFT JOIN clinic_branches b ON b.id = x.offer_branch

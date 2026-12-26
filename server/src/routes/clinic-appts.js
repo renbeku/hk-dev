@@ -2,7 +2,7 @@
 // Записи лежат в общей таблице appointments, поэтому врач, пациент с аккаунтом и панель видят их сразу.
 import { tx, HttpError, PHONE_PATTERN, maskPhone } from '../lib.js';
 import { hmac } from '../crypto.js';
-import { booksAny, branchScope as scope, clinicAudit, doctorScope, patientScope, seesDoctor } from '../clinic.js';
+import { booksAny, branchScope as scope, clinicAudit, doctorScope, patientScope, seesDoctor, viewScope } from '../clinic.js';
 import { ACTIVE, ACTIVE_SQL, AWAY_SQL, apptLog, blocked, lockAppts, secret } from '../clinic-book.js';
 import { notify } from '../notify.js';
 import { closeWaits } from './clinic-waits.js';
@@ -87,11 +87,11 @@ export default async function (app) {
   };
   const like = (s) => '%' + s.toLowerCase().replace(/[\\%_]/g, '\\$&') + '%';
   // С правом «База пациентов» видно всех и телефон. Без него доступен только подбор пациента для записи: имя и скрытый номер.
-  app.get('/patients', staff({ schema: { querystring: obj({ q: { type: 'string', maxLength: 80 }, before: { type: 'integer', minimum: 1 }, book: { type: 'boolean' } }) } }), async (req) => {
+  app.get('/patients', staff({ schema: { querystring: obj({ q: { type: 'string', maxLength: 80 }, before: { type: 'integer', minimum: 1 }, book: { type: 'boolean' }, branch: uuid }) } }), async (req) => {
     // book: поиск из окна записи, находит и пациента другого филиала, но только по целому телефону или нику.
     const s = (req.query.q || '').trim(), full = may(req, 'patients');
     if (!full && s.length < 2) return [];
-    const mine = patientScope(req, 9), own = '($9::uuid[] IS NULL OR a.doctor_id = ANY($9)) AND ($10::uuid[] IS NULL OR a.branch_id = ANY($10))';
+    const mine = patientScope(req, 9, viewScope(req)), own = '($9::uuid[] IS NULL OR a.doctor_id = ANY($9)) AND ($10::uuid[] IS NULL OR a.branch_id = ANY($10))';
     const tel = s.replace(/[^\d+]/g, ''), rows = (await db.query(`SELECT p.*, p.number::int AS number, u.login, ${mine.sql} AS mine,
         (SELECT max(a.starts_at) FROM appointments a WHERE a.clinic_patient_id = p.id AND a.status = 'done' AND ${own}) AS last,
         (SELECT min(a.starts_at) FROM appointments a WHERE a.clinic_patient_id = p.id AND a.status IN ${ACTIVE_SQL} AND a.starts_at > now() AND ${own}) AS next,

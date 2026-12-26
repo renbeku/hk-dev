@@ -1,5 +1,5 @@
 // Лист ожидания: кому нужно время, которого пока нет. Свободное место ищет сервер, здесь его остаётся занять.
-import { $, addDays, confirmDialog, dayShort, dialog, draw, empty, get, getBranches, html, loading, post, run, timeField, timeOf, toast } from '../core.mjs';
+import { $, addDays, confirmDialog, dayShort, dialog, draw, empty, get, getBranches, html, inPlace, loading, place, post, run, timeField, timeOf, toast } from '../core.mjs';
 import { patientPicker, watch } from '../appts.mjs';
 import { hm, local, min } from '../day.mjs';
 import { deptLine } from '../perms.mjs';
@@ -13,7 +13,7 @@ export default async function (el, { me, can, go, arg, alive }) {
   if (!alive()) return;
   const services = cat.items.filter((s) => !s.archived), today = () => local(new Date(), branches[0].tz).day;
   let list = [];
-  const load = async () => { const r = await get(U); if (!alive()) return; list = r; render(); };
+  const load = async () => { const r = await get(inPlace(U)); if (!alive()) return; list = r; render(); };
   const wish = (w) => [w.doctor || tr('Любой врач'), branches.length > 1 && (branches.find((b) => b.id === w.branchId)?.name || tr('Любой филиал')), serviceText(w.service), tr`${w.minutes} мин`].filter(Boolean).join(', ');
   const dates = (w) => (w.from === w.till ? dayShort(w.from) : tr`${dayShort(w.from)} по ${dayShort(w.till)}`) + (w.fromMin > 0 || w.toMin < 1440 ? ', ' + tr`${hm(w.fromMin)} до ${hm(w.toMin)}` : '');
   const spot = (o) => { const l = local(o.at, o.tz); return { ...l, text: `${dayShort(l.day)}, ${hm(l.min)}, ${o.doctor}` }; };
@@ -29,9 +29,9 @@ export default async function (el, { me, can, go, arg, alive }) {
   }
   async function add(patient) {
     const doctors = (await get(`/app/clinic/shifts?from=${today()}&days=1`)).doctors.filter((x) => !x.off);
-    const opts = (l, none) => html`${none && html`<option value="">${none}</option>`}${l.map((x) => html`<option value="${x.id}">${x.name}</option>`)}`;
+    const opts = (l, none, on) => html`${none && html`<option value="">${none}</option>`}${l.map((x) => html`<option value="${x.id}" ${x.id === on ? 'selected' : ''}>${x.name}</option>`)}`;
     const d = dialog(tr('В лист ожидания'), html`<div id="who"></div>
-      <div class="two"><label>Врач<select name="doctor">${opts(doctors, me.member.reach === 'clinic' && tr('Любой врач'))}</select></label>${branches.length > 1 && html`<label>Филиал<select name="branch">${opts(branches, tr('Любой филиал'))}</select></label>`}</div>
+      <div class="two"><label>Врач<select name="doctor">${opts(doctors, me.member.reach === 'clinic' && tr('Любой врач'))}</select></label>${branches.length > 1 && html`<label>Филиал<select name="branch">${opts(branches, tr('Любой филиал'), place())}</select></label>`}</div>
       <label>Услуга<input name="service" maxlength="120" list="svc-list" autocomplete="off"></label><datalist id="svc-list">${services.map((s) => html`<option value="${s.name}">${s.category}</option>`)}</datalist>
       <div class="two"><label>С какого дня<input name="from" type="date" min="${today()}" value="${today()}" required></label><label>По какой день<input name="till" type="date" min="${today()}" value="${addDays(today(), 14)}" required></label></div>
       <label class="check"><input type="checkbox" name="hours"><span>Удобны только определённые часы</span></label>

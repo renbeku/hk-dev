@@ -2,6 +2,8 @@
 // поэтому состав отделения меняется только после подтверждения личности.
 import { tx, HttpError } from '../lib.js';
 import { branchScope as scope, clinicAudit, needStepup } from '../clinic.js';
+import { TEMP_OVER } from '../clinic-posts.js';
+import { keepActing, movedActing } from '../clinic-acting.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const obj = (properties, required = []) => ({ type: 'object', additionalProperties: false, required, properties });
@@ -45,7 +47,7 @@ export default async function (app) {
     const m = req.auth.member, mine = m.role === 'owner' || m.permissions.includes('departments.manage') ? null : m.dept_ids, allowed = scope(req), args = [cid(req), mine, allowed];
     const [list, doctors] = await Promise.all([
       db.query(`SELECT d.id, d.name, d.branch_id AS "branchId", h.id AS "headId", h.full_name AS head,
-          coalesce((SELECT json_agg(json_build_object('id', m.id, 'name', m.full_name, 'post', m.post) ORDER BY m.full_name) FROM clinic_members m WHERE m.clinic_id = d.clinic_id AND m.status <> 'dismissed' AND m.reach = 'departments' AND d.id = ANY(m.department_ids)), '[]') AS members
+          coalesce((SELECT json_agg(json_build_object('id', m.id, 'name', m.full_name, 'post', m.post) ORDER BY m.full_name) FROM clinic_members m WHERE m.clinic_id = d.clinic_id AND m.status <> 'dismissed' AND m.reach = 'departments' AND d.id = ANY(m.department_ids) AND NOT ${TEMP_OVER}), '[]') AS members
         FROM clinic_departments d LEFT JOIN clinic_members h ON h.id = d.head_id WHERE d.clinic_id = $1 AND d.archived_at IS NULL AND ($2::uuid[] IS NULL OR d.id = ANY($2)) AND ($3::uuid[] IS NULL OR d.branch_id = ANY($3)) ORDER BY lower(d.name)`, args),
       db.query(`SELECT u.id, hk_pub_name(u.display_name, u.role) AS name, coalesce(p.specialty, '') AS specialty, x.ids AS "departmentIds" FROM clinic_staff s JOIN users u ON u.id = s.doctor_id LEFT JOIN profiles p ON p.user_id = u.id
           CROSS JOIN LATERAL (SELECT ARRAY(SELECT e.department_id FROM clinic_staff_departments e WHERE e.clinic_id = s.clinic_id AND e.doctor_id = s.doctor_id AND ($2::uuid[] IS NULL OR e.department_id = ANY($2)) AND ($3::uuid[] IS NULL OR e.branch_id = ANY($3))) AS ids) x
@@ -67,20 +69,29 @@ export default async function (app) {
    * Кому открыты все филиалы (список пуст), у тех ничего не меняется. */
   const movedMembers = async (q, d, branch) => (await q.query(`SELECT m.id, m.full_name AS name, m.post, m.branch_ids AS was, ARRAY(SELECT DISTINCT x FROM unnest(m.branch_ids || $3::uuid) x WHERE x = $3 OR x <> $4
         OR EXISTS (SELECT 1 FROM clinic_departments o WHERE o.clinic_id = m.clinic_id AND o.archived_at IS NULL AND o.id <> $1 AND o.branch_id = $4 AND (o.head_id = m.id OR o.id = ANY(m.department_ids)))) AS now
-      FROM clinic_members m WHERE m.clinic_id = $2 AND m.status <> 'dismissed' AND m.reach = 'departments' AND m.branch_ids <> '{}' AND (m.id = $5 OR $1 = ANY(m.department_ids)) ORDER BY m.full_name`, [d.id, d.clinic_id, branch, d.branch_id, d.head_id])).rows
+      FROM clinic_members m WHERE m.clinic_id = $2 AND m.status <> 'dismissed' AND m.reach = 'departments' AND m.branch_ids <> '{}' AND NOT ${TEMP_OVER} AND (m.id = $5 OR $1 = ANY(m.department_ids)) ORDER BY m.full_name`, [d.id, d.clinic_id, branch, d.branch_id, d.head_id])).rows
     .filter((m) => m.was.length !== m.now.length || m.now.some((x) => !m.was.includes(x)));
-  // check: ничего не менять, а показать, у кого сменятся филиалы.
+  /** Сменить филиалы сотрудникам и тем, кто их замещает. people: у кого сменились, ended: кому после этого замещать нельзя, их замещение закончено. */
+  async function movePeople(q, req, d, branch) {
+    const members = await movedMembers(q, d, branch), subs = await movedActing(q, d, branch), ended = [];
+    for (const m of members) await q.query('UPDATE clinic_members SET branch_ids = $2, updated_at = now() WHERE id = $1', [m.id, m.now]);
+    for (const a of subs) await q.query('UPDATE clinic_acting SET branch_ids = $2 WHERE id = $1', [a.actingId, a.now]);
+    const people = [...new Map([...members, ...subs].map((m) => [m.id, { id: m.id, name: m.name, post: m.post }])).values()].sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+    for (const m of people) ended.push(...await keepActing(q, req, m.id));
+    return { people, ended };
+  }
+  // check: ничего не менять, а показать, у кого сменятся филиалы и закончится замещение. Проверка делает перенос по-настоящему и отменяет его: так показанное всегда совпадает со сделанным.
   app.patch('/departments/:id', critical({ schema: { ...byId, body: { ...obj({ ...body, check: { type: 'boolean' } }), minProperties: 1 } } }), (req) => tx(db, async (q) => {
     await lock(q, req);
     const d = await one(q, req), name = (req.body.name ?? d.name).trim(), branch = req.body.branchId ? await branchOf(q, req, req.body.branchId) : d.branch_id, from = d.branch_id;
-    const people = branch === from ? [] : await movedMembers(q, d, branch);
-    if (req.body.check) return { people };
+    if (req.body.check) await q.query('SAVEPOINT preview');
+    const { people, ended } = branch === from ? { people: [], ended: [] } : await movePeople(q, req, d, branch);
+    if (req.body.check) { await q.query('ROLLBACK TO SAVEPOINT preview'); return { people, ended }; }
     if (branch !== from) {
       // Вместе с отделением в другой филиал переходят его врачи и сотрудники, которым открыто только оно. Врач, у которого там уже есть отделение, остаётся в том.
       await q.query('DELETE FROM clinic_staff_departments x USING clinic_staff_departments y WHERE x.department_id = $1 AND y.clinic_id = x.clinic_id AND y.doctor_id = x.doctor_id AND y.branch_id = $2', [d.id, branch]);
     }
     await q.query('UPDATE clinic_departments SET name = $2, branch_id = $3, updated_at = now() WHERE id = $1', [d.id, name, branch]).catch(sameName);
-    for (const m of people) await q.query('UPDATE clinic_members SET branch_ids = $2, updated_at = now() WHERE id = $1', [m.id, m.now]);
     d.branch_id = branch;
     const moved = req.body.doctorIds ? await setDoctors(q, req, d, req.body.doctorIds) : null;
     await clinicAudit(q, { req, action: 'department.edit', target: d.name, branches: [...new Set([from, branch])],
@@ -92,7 +103,7 @@ export default async function (app) {
     await lock(q, req);
     const d = await one(q, req);
     if (d.head_id || (await q.query('SELECT 1 FROM clinic_staff_departments WHERE department_id = $1 LIMIT 1', [d.id])).rowCount
-      || (await q.query(`SELECT 1 FROM clinic_members WHERE clinic_id = $1 AND status <> 'dismissed' AND $2 = ANY(department_ids) LIMIT 1`, [cid(req), d.id])).rowCount) throw new HttpError(409, 'department_in_use');
+      || (await q.query(`SELECT 1 FROM clinic_members m WHERE m.clinic_id = $1 AND m.status <> 'dismissed' AND $2 = ANY(m.department_ids) AND NOT ${TEMP_OVER} LIMIT 1`, [cid(req), d.id])).rowCount) throw new HttpError(409, 'department_in_use');
     await q.query('UPDATE clinic_departments SET archived_at = now(), updated_at = now() WHERE id = $1', [d.id]);
     await clinicAudit(q, { req, action: 'department.archive', target: d.name, branch: d.branch_id });
     return { ok: true };

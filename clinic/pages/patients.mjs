@@ -1,5 +1,5 @@
 // Пациенты этого медцентра. Посещений в других местах здесь нет и быть не может: сервер отдаёт только свои записи.
-import { $, api, dayShort, dialog, draw, empty, get, html, loading, post, run, toast } from '../core.mjs';
+import { $, api, dayShort, dialog, draw, empty, get, html, inPlace, loading, post, run, toast } from '../core.mjs';
 import { patientBody, patientFields, statusTag, watch } from '../appts.mjs';
 import { hm, local } from '../day.mjs';
 import { deptLine } from '../perms.mjs';
@@ -13,7 +13,7 @@ export default async function (el, { me, can, go, arg, alive }) {
   let list = [], end = false, turn = 0, wait = 0;
   const day = (d) => (d ? dayShort(local(d, tz).day) : '');
   async function load(more) {
-    const my = ++turn, q = new URLSearchParams({ q: input.value.trim(), ...(more ? { before: list.at(-1).number } : {}) }), r = await get('/app/clinic/patients?' + q);
+    const my = ++turn, q = new URLSearchParams({ q: input.value.trim(), ...(more ? { before: list.at(-1).number } : {}) }), r = await get(inPlace('/app/clinic/patients?' + q));
     if (!alive() || my !== turn) return;
     list = more ? [...list, ...r] : r; end = r.length < PAGE;
     draw(box, list.length ? html`<table class="list people"><thead><tr><th>№</th><th>ФИО</th><th>Телефон</th><th>Был</th><th>Записан</th><th>Посещений</th></tr></thead><tbody>${list.map((p) => html`<tr data-id="${p.id}"><td>${p.number}</td><td><button class="link" data-id="${p.id}">${p.name}</button>${p.nick && html`<small class="muted">@${p.nick}</small>`}</td><td>${p.phone}</td><td data-t="${tr('Был')}">${day(p.last)}</td><td data-t="${tr('Записан')}">${day(p.next)}</td><td data-t="${tr('Посещений')}">${p.visits}</td></tr>`)}</tbody></table>${!end && html`<button class="btn" data-more>Показать ещё</button>`}` : empty(input.value.trim() ? tr('Никого не нашли') : tr('Пациентов пока нет. Они появятся после первой записи')));
