@@ -124,11 +124,19 @@ export default async function (app) {
     if ((b.parts || []).includes(id) || !(await has(`SELECT count(*)::int n FROM clinic_services WHERE clinic_id = $1 AND id = ANY($2) AND parts = '{}'`, b.parts || []))) throw new HttpError(400, 'bad_parts');
     if (id && b.parts?.length && (await q.query('SELECT 1 FROM clinic_services WHERE clinic_id = $1 AND $2 = ANY(parts)', [clinic, id])).rowCount) throw new HttpError(400, 'bad_parts');
   }
-  async function save(q, clinic, by, b, id) {
+  const keyOf = (s) => [s.category, s.subcategory || '', s.name].map((x) => x.trim().toLowerCase()).join('\n');
+  /** В одной категории не бывает двух услуг с одним названием: в прайсе и при записи их не различить. */
+  async function unique(q, clinic, s, id = null) {
+    const list = (await q.query('SELECT category, subcategory, name FROM clinic_services WHERE clinic_id = $1 AND archived_at IS NULL AND ($2::uuid IS NULL OR id <> $2)', [clinic, id])).rows;
+    if (list.some((x) => keyOf(x) === keyOf(s))) throw new HttpError(409, 'service_exists');
+  }
+  // single: услугу правит человек, второе такое же название не принимаем. Строки файла и прежней страницы сверяются отдельно.
+  async function save(q, clinic, by, b, id, single = false) {
     await check(q, clinic, b, id);
     const old = id ? await one(q, clinic, id) : null;
     const v = [clinic, b.category.trim(), (b.subcategory || '').trim(), b.name.trim(), (b.descr || '').trim(), b.minutes, b.price, b.sale ?? null, b.doctors || [], b.branches || [], b.parts || [], b.public !== false, b.online !== false, b.confirm !== false];
     if (!v[1] || !v[3]) throw new HttpError(400, 'bad_request');
+    if (single && (!old || (!old.archived_at && keyOf(old) !== keyOf(b)))) await unique(q, clinic, b, id);   // прежние одинаковые услуги править можно
     if (id) await q.query(`UPDATE clinic_services SET category=$2, subcategory=$3, name=$4, descr=$5, minutes=$6, price=$7, sale=$8, doctors=$9, branches=$10, parts=$11, public=$12, online=$13, confirm=$14, updated_at=now() WHERE id=$15 AND clinic_id=$1`, [...v, id]);
     else id = (await q.query(`INSERT INTO clinic_services(clinic_id, category, subcategory, name, descr, minutes, price, sale, doctors, branches, parts, public, online, confirm) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`, v)).rows[0].id;
     await q.query('DELETE FROM clinic_service_prices WHERE service_id = $1', [id]);
@@ -141,12 +149,12 @@ export default async function (app) {
   const body = obj(FIELDS, ['category', 'name', 'minutes', 'price']);
   app.post('/services', staff({ schema: { body } }), (req) => tx(db, async (q) => {
     await lock(q, cid(req)); await full(q, cid(req), 1);
-    const id = await save(q, cid(req), who(req), req.body);
+    const id = await save(q, cid(req), who(req), req.body, null, true);
     await clinicAudit(q, { req, action: 'service.create', target: req.body.name.trim() });
     return { id };
   }));
   app.put('/services/:id', staff({ schema: { ...byId, body } }), (req) => tx(db, async (q) => {
-    await lock(q, cid(req)); await save(q, cid(req), who(req), req.body, req.params.id);
+    await lock(q, cid(req)); await save(q, cid(req), who(req), req.body, req.params.id, true);
     await clinicAudit(q, { req, action: 'service.edit', target: req.body.name.trim() });
     return { ok: true };
   }));
@@ -155,6 +163,7 @@ export default async function (app) {
     await lock(q, cid(req));
     const s = await one(q, cid(req), req.params.id), on = req.body.on;
     if (on && (await q.query('SELECT 1 FROM clinic_services WHERE clinic_id = $1 AND $2 = ANY(parts) AND archived_at IS NULL', [cid(req), s.id])).rowCount) throw new HttpError(409, 'service_in_complex');
+    if (!on && s.archived_at) await unique(q, cid(req), s, s.id);
     await q.query('UPDATE clinic_services SET archived_at = CASE WHEN $2 THEN coalesce(archived_at, now()) END, updated_at = now() WHERE id = $1', [s.id, on]);
     await clinicAudit(q, { req, action: on ? 'service.archive' : 'service.restore', target: s.name });
     return { ok: true };
@@ -168,7 +177,7 @@ export default async function (app) {
   // Чего в файле нет (врачи, филиалы, свои цены, состав комплекса), то остаётся как было. Всё или ничего.
   const fileRow = obj(Object.fromEntries(['category', 'subcategory', 'name', 'descr', 'minutes', 'price', 'sale', 'public'].map((k) => [k, FIELDS[k]])), ['category', 'name', 'price']);
   app.post('/services/import', staff({ bodyLimit: 2 * 1024 * 1024, schema: { body: obj({ items: { type: 'array', minItems: 1, maxItems: LIMIT, items: fileRow } }, ['items']) } }), (req) => tx(db, async (q) => {
-    const c = cid(req), key = (s) => [s.category, s.subcategory || '', s.name].map((x) => x.trim().toLowerCase()).join('\n'); await lock(q, c);
+    const c = cid(req), key = keyOf; await lock(q, c);
     const known = new Map((await q.query(`${ROW} WHERE s.clinic_id = $1 AND s.archived_at IS NULL`, [c])).rows.map((s) => [key(s), shape(s)])), seen = new Set();
     let added = 0, changed = 0;
     await full(q, c, req.body.items.filter((i) => !known.has(key(i))).length);

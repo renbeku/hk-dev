@@ -6,7 +6,7 @@ import { hmac } from '../src/crypto.js';
 import { HORIZON, hoursTick } from '../src/clinic-hours.js';
 import { addDays, dowOf, localDay, momentOf, toMin } from '../src/zone.js';
 
-let app, db, hk, P, P2, D, clinic, d1, d2, main, north, r1, r2, pid; const C = {}, ID = {};
+let app, db, hk, P, P2, D, clinic, d1, d2, main, north, r1, r2, pid, P3, pid3; const C = {}, ID = {};
 const A = '/clinic/api/app/clinic', T = 'Asia/Yerevan', RULES = { slot: 30, notice: 2, horizon: 60, maxPerDay: 0 };
 const good = (r) => { assert.equal(r.status, 200, JSON.stringify(r.json)); return r.json; };
 const bad = (r, status, error) => { assert.equal(r.status, status, JSON.stringify(r.json)); if (error) assert.equal(r.json.error, error); return r.json; };
@@ -37,7 +37,7 @@ before(async () => {
   C.owner = await enter(good(await hk.post(`/api/panel/clinics/${clinic}/members/${ID.owner}/key`, { identity: 'document' })).code);
   await db.query("UPDATE clinics SET status = 'active' WHERE user_id = $1", [clinic]); await db.query("UPDATE users SET status = 'active' WHERE id = $1", [clinic]);
   const person = async (name, phone, role) => { const c = new Client(app); good(await c.post('/api/app/auth/sms/verify', { phone, code: '123456', ...(role ? { role } : {}) })); const id = (await db.query('SELECT id FROM users WHERE phone_hash = $1', [hmac(ENV.HK_HMAC_KEY, phone)])).rows[0].id; await db.query('UPDATE users SET display_name = $2 WHERE id = $1', [id, name]); return [c, id]; };
-  [D, d1] = await person('Анна Соколова', '+37499700021', 'doctor'); [, d2] = await person('Борис Орлов', '+37499700022', 'doctor'); [P, pid] = await person('Арам', '+37499700023'); [P2] = await person('Лилит', '+37499700024');
+  [D, d1] = await person('Анна Соколова', '+37499700021', 'doctor'); [, d2] = await person('Борис Орлов', '+37499700022', 'doctor'); [P, pid] = await person('Арам', '+37499700023'); [P2] = await person('Лилит', '+37499700024'); [P3, pid3] = await person('Мариам', '+37499700025');
   for (const d of [d1, d2]) await db.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2)', [clinic, d]);
   await db.query("UPDATE profiles SET nick = 'anna' WHERE user_id = $1", [d1]);
   main = good(await C.owner.get(A + '/branches'))[0].id; await unlock(C.owner); north = good(await C.owner.post(A + '/branches', { name: 'Север', tz: T })).id;
@@ -103,16 +103,16 @@ test('запись пациента ждёт подтверждения: вре�
   assert.deepEqual(good(await C.reception.get(A + '/appts/waiting')).map((x) => x.id), [b.id]); assert.deepEqual(good(await C.managerN.get(A + '/appts/waiting')), []);
   good(await status(b.id, 'confirmed', C.reception)); assert.equal((await told(d1, 'appt_new')).at(-1), 'Новая запись'); assert.equal((await told(pid, 'appt_confirmed')).length, 1); s = await mine('10:00'); assert.equal(s.appt.patient, 'Арам'); assert.deepEqual(good(await C.owner.get(A + '/appts/waiting')), []);
   // Не подтвердили: пациент узнаёт, врача не беспокоим.
-  const c = good(await book('11:00')), m = (await told(d1, 'appt_cancelled')).length; good(await status(c.id, 'cancelled')); assert.equal((await told(d1, 'appt_cancelled')).length, m); assert.equal((await told(pid, 'appt_cancelled')).length, 1);
+  bad(await book('11:00'), 409, 'already_booked'); const c = good(await book('11:00', mon, P3)), m = (await told(d1, 'appt_cancelled')).length; good(await status(c.id, 'cancelled')); assert.equal((await told(d1, 'appt_cancelled')).length, m); assert.equal((await told(pid3, 'appt_cancelled')).length, 1);
   // Время прошло, а ответа нет: запись остаётся в ожидании, медцентр её переносит, а пациент может отменить сам. Подтверждённую после начала пациент не отменит.
-  const late = good(await book('11:30')); await db.query("UPDATE appointments SET starts_at = now() - interval '20 minutes' WHERE id = $1", [late.id]);
-  assert.deepEqual(good(await C.reception.get(A + '/appts/waiting')).map((x) => x.id), [late.id]); let x = good(await P.get('/api/app/appointments')).find((y) => y.id === late.id); assert.deepEqual([x.wait, x.past, x.status], [true, true, 'booked']);
-  await db.query("UPDATE appointments SET status = 'confirmed' WHERE id = $1", [late.id]); bad(await P.post(`/api/app/appointments/${late.id}/cancel`), 409, 'already_started');
-  await db.query("UPDATE appointments SET status = 'new' WHERE id = $1", [late.id]); good(await P.post(`/api/app/appointments/${late.id}/cancel`)); assert.equal((await appt(late.id)).status, 'cancelled');
+  const late = good(await book('11:30', mon, P3)); await db.query("UPDATE appointments SET starts_at = now() - interval '20 minutes' WHERE id = $1", [late.id]);
+  assert.deepEqual(good(await C.reception.get(A + '/appts/waiting')).map((x) => x.id), [late.id]); let x = good(await P3.get('/api/app/appointments')).find((y) => y.id === late.id); assert.deepEqual([x.wait, x.past, x.status], [true, true, 'booked']);
+  await db.query("UPDATE appointments SET status = 'confirmed' WHERE id = $1", [late.id]); bad(await P3.post(`/api/app/appointments/${late.id}/cancel`), 409, 'already_started');
+  await db.query("UPDATE appointments SET status = 'new' WHERE id = $1", [late.id]); good(await P3.post(`/api/app/appointments/${late.id}/cancel`)); assert.equal((await appt(late.id)).status, 'cancelled');
 });
 
 test('подтверждение: сотрудник выбирает кабинет и длительность, врач и кабинет после этого заняты', async () => {
-  const b = good(await book('11:00')), id = b.id, card = await appt(id); assert.deepEqual([card.service, card.minutes, card.roomId, b.minutes], ['Консультация', 30, r1, 30]);
+  const b = good(await book('11:00', mon, P3)), id = b.id, card = await appt(id); assert.deepEqual([card.service, card.minutes, card.roomId, b.minutes], ['Консультация', 30, r1, 30]);
   const rooms = async (c = C.reception, n = 30) => good(await c.get(`${A}/appts/${id}/rooms?minutes=${n}`)), confirm = (x, c = C.reception, v = 1) => c.post(`${A}/appts/${id}/status`, { v, status: 'confirmed', ...x });
   let r = await rooms(); assert.deepEqual(r.rooms.map((x) => [x.id, !!x.busy]).sort(), [[r1, false], [r2, false]].sort()); assert.equal(r.stop, undefined);
   // Соседний кабинет занят другим врачом: его видно в списке, и поставить туда нельзя.
@@ -126,7 +126,7 @@ test('подтверждение: сотрудник выбирает кабин
   const log = done.log.find((x) => x.action === 'status'); assert.deepEqual([log.before.room, log.after.room, log.before.minutes, log.after.minutes], ['1', '2', 30, 90]);
   const free = good(await P2.get(`/api/app/doctors/${d1}/slots?from=${mon}&days=1`)).days.filter((d) => d.day === mon).flatMap((d) => d.slots.map((s) => s.t)); for (const t of ['11:00', '11:30', '12:00', '12:30']) assert.ok(!free.includes(t), t);
   // Из переписки видно записи этого человека, и только в своём филиале.
-  assert.deepEqual(good(await C.reception.get(`${A}/appts/peer/${pid}`)).map((x) => x.id).includes(id), true); assert.deepEqual(good(await C.managerN.get(`${A}/appts/peer/${pid}`)), []);
+  assert.deepEqual(good(await C.reception.get(`${A}/appts/peer/${pid3}`)).map((x) => x.id).includes(id), true); assert.deepEqual(good(await C.managerN.get(`${A}/appts/peer/${pid3}`)), []);
   for (const x of [id, next]) good(await C.owner.post(`${A}/appts/${x}/status`, { v: (await appt(x)).v, status: 'cancelled', reason: 'тест' }));
 });
 
@@ -169,9 +169,9 @@ test('администратор и регистратор: только зап�
     bad(await put('15:00'), 409, 'out_of_shift'); const own = good(await put('09:00')).id; bad(await put('09:00'), 409, 'doctor_busy');
     bad(await C.owner.post(`${A}/appts/${own}/status`, { v: (await appt(own)).v, status: 'cancelled' }), 400, 'reason_required'); good(await status(own, 'cancelled', c)); const again = good(await put('09:00')).id; good(await status(again, 'cancelled', c));   // окно свободно сразу
     // Запись пациента: подтвердить, перенести, удалить. Пациент и врач узнают, в истории остаётся кто и почему.
-    const id = good(await book('10:00', on)).id; good(await status(id, 'confirmed', c));
+    const id = good(await book('10:00', on, P3)).id; good(await status(id, 'confirmed', c));
     bad(await c.patch(`${A}/appts/${id}`, { v: (await appt(id)).v, at: t('13:00'), reason: 'Просьба пациента' }), 409, 'out_of_shift'); good(await c.patch(`${A}/appts/${id}`, { v: (await appt(id)).v, at: t('11:00'), reason: 'Просьба пациента' }));
-    const n = [(await title(pid)).length, (await title(d1)).length]; good(await status(id, 'cancelled', c)); assert.deepEqual([(await title(pid)).length, (await title(d1)).length], [n[0] + 1, n[1] + 1]);
+    const n = [(await title(pid3)).length, (await title(d1)).length]; good(await status(id, 'cancelled', c)); assert.deepEqual([(await title(pid3)).length, (await title(d1)).length], [n[0] + 1, n[1] + 1]);
     const last = (await appt(id)).log[0]; assert.deepEqual([last.after.status, last.reason, last.who], ['cancelled', 'Врач занят', c === C.admin ? 'admin' : 'reception']);
     // Приход отмечают в день приёма.
     const now = good(await put('10:30')).id; await db.query("UPDATE appointments SET starts_at = now() - interval '1 minute' WHERE id = $1", [now]); good(await status(now, 'arrived', c)); await db.query('DELETE FROM appointments WHERE id = $1', [now]);
@@ -193,6 +193,7 @@ test('пациенту показываем только свободные дн
   await db.query('DELETE FROM clinic_shifts WHERE doctor_id = $1 AND day < $2', [d1, mon]); const now = localDay(new Date(), T);
   const span = new Date(+new Date() + 30 * 60000), m = toMin(new Intl.DateTimeFormat('en-GB', { timeZone: T, hour: '2-digit', minute: '2-digit' }).format(span));
   if (localDay(span, T) === now && m + 60 < 1440) {
+    await db.query(`INSERT INTO doctor_schedule_days(user_id, day, off, ranges) VALUES($1,$2,false,'[["00:00","24:00"]]') ON CONFLICT (user_id, day) DO UPDATE SET off = false, ranges = excluded.ranges`, [clinic, now]);
     await db.query('INSERT INTO clinic_shifts(clinic_id, doctor_id, branch_id, room_id, day, from_min, to_min) VALUES($1,$2,$3,$4,$5,$6,$7)', [clinic, d1, main, r1, now, m - (m % 5), m - (m % 5) + 60]);
     const r = await free(); assert.deepEqual(r.why, { code: 'late', day: now, hours: 2 }); assert.equal(r.days[0].day, mon);
   }

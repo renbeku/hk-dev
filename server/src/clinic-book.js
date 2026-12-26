@@ -1,6 +1,7 @@
 // Запись к врачу медцентра: общие правила. Ими пользуются записи (routes/clinic-appts.js) и смены (routes/clinic-branches.js).
 import { HttpError } from './lib.js';
 import { sealStr, openStr } from './filekey.js';
+import { openShifts } from './clinic-hours.js';
 import { localDay, localTime, momentOf, toMin } from './zone.js';
 
 /** Пациент через медцентр записывается только на консультацию, и она всегда длится полчаса. Услугу и длительность дальше меняет медцентр. */
@@ -26,16 +27,16 @@ export const apptLog = (q, cfg, id, { who, action, before, after, reason }) => q
   [id, who, action, before ? JSON.stringify(before) : null, after ? JSON.stringify(after) : null, seal(cfg, reason, `appt_reason|${id}`)]);
 
 /**
- * Замки на время врачей. Порядок один для всех: сначала медцентры, затем врачи, и только потом строки записей и людей.
+ * Замки на время врачей и пациентов из приложения. Порядок один для всех: сначала медцентры, затем врачи, и только потом строки записей и людей.
  * Иначе два действия ждали бы друг друга.
  */
 export async function lockAppts(q, clinics = [], doctors = []) {
   for (const [p, list] of [['clinic:', clinics], ['appt:', doctors]]) for (const id of [...new Set(list.filter(Boolean))].sort()) await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', [p + id]);
 }
-/** То же для одной записи по её id. */
+/** То же для одной записи по её id. Пациент тоже под замком: перенос не должен разойтись с его новой записью. */
 export async function lockAppt(q, id) {
-  const a = (await q.query('SELECT clinic_id, doctor_id FROM appointments WHERE id = $1', [id])).rows[0];
-  if (a) await lockAppts(q, [a.clinic_id], [a.doctor_id]);
+  const a = (await q.query('SELECT clinic_id, doctor_id, patient_id FROM appointments WHERE id = $1', [id])).rows[0];
+  if (a) await lockAppts(q, [a.clinic_id], [a.doctor_id, a.patient_id]);
 }
 
 /** Рабочее время врача в филиале вокруг момента: смены без дней отсутствия, соседние склеены. */
@@ -126,11 +127,14 @@ export const placesOf = async (q, doctor) => (await q.query(`SELECT u.id, u.disp
 
 /** Где это: филиал, если их несколько, и адрес. b: строка clinic_branches. */
 export const PLACE = `concat_ws(', ', CASE WHEN (SELECT count(*) FROM clinic_branches x WHERE x.clinic_id = b.clinic_id AND x.archived_at IS NULL) > 1 THEN b.name END, nullif(CASE WHEN b.main THEN (SELECT address FROM profiles WHERE user_id = b.clinic_id) ELSE b.address END, ''))`;
-/** Смены врача с day по to (не включая to), кроме дней отсутствия. */
-export const shiftsOf = async (q, doctor, clinics, from, to) => (!clinics.length ? [] : (await q.query(`SELECT to_char(s.day, 'YYYY-MM-DD') AS day, s.from_min, s.to_min, s.clinic_id, s.branch_id, s.room_id, h.slot, h.notice, h.horizon, h.max_per_day AS "maxPerDay",
+/**
+ * Смены врача с day по to (не включая to), кроме дней отсутствия. Только внутри нынешних часов филиала: в выходной, который поставили позже,
+ * смена с записями остаётся на месте, но свободного времени в ней уже нет.
+ */
+export const shiftsOf = async (q, doctor, clinics, from, to) => (!clinics.length ? [] : await openShifts(q, (await q.query(`SELECT to_char(s.day, 'YYYY-MM-DD') AS day, s.from_min, s.to_min, s.clinic_id, s.branch_id, b.main, s.room_id, h.slot, h.notice, h.horizon, h.max_per_day AS "maxPerDay",
       coalesce(b.timezone, c.timezone) AS tz, ${PLACE} AS place, (SELECT name FROM clinic_rooms WHERE id = s.room_id) AS room
     FROM clinic_shifts s JOIN clinic_branches b ON b.id = s.branch_id AND b.archived_at IS NULL JOIN clinics c ON c.user_id = s.clinic_id
       LEFT JOIN clinic_doctor_hours h ON h.clinic_id = s.clinic_id AND h.doctor_id = s.doctor_id AND h.branch_id = s.branch_id
    WHERE s.doctor_id = $1 AND s.clinic_id = ANY($2) AND s.day >= $3 AND s.day < $4
      AND NOT EXISTS (SELECT 1 FROM clinic_absences a WHERE a.clinic_id = s.clinic_id AND a.doctor_id = s.doctor_id AND s.day BETWEEN a.from_day AND a.to_day)
-   ORDER BY s.day, s.from_min`, [doctor, clinics, from, to])).rows).map((s) => ({ ...s, a: +momentOf(s.day, s.from_min, s.tz), b: +momentOf(s.day, s.to_min, s.tz) }));
+   ORDER BY s.day, s.from_min`, [doctor, clinics, from, to])).rows)).map((s) => ({ ...s, a: +momentOf(s.day, s.from_min, s.tz), b: +momentOf(s.day, s.to_min, s.tz) }));

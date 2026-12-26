@@ -332,3 +332,4 @@ body:has(>#upd>*) .login{align-items:flex-start;padding:76px 0 16px}body:has(>#u
 /* Зарплаты и страница человека */
 .sum{display:block;white-space:nowrap}.money td{font-variant-numeric:tabular-nums}.page-staff .cols>div>.card,#pay>.card{margin-bottom:16px}.rows .gone b,.rows .gone small{color:var(--muted);font-weight:400}
 .tile b .sum:nth-child(n){font-size:inherit}#pay>p{margin-bottom:12px}
+.muted.tier-note{margin-top:12px}

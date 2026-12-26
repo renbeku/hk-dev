@@ -7,7 +7,7 @@
 // Время графика — местное (HK_TZ, по умолчанию Ереван; у медцентра с кабинетом его пояс из clinics.timezone); в базе и в ответах — моменты времени в ISO.
 import { tx, HttpError } from '../lib.js';
 import { notify } from '../notify.js';
-import { DEFAULT_RULES, bookingOn, calendar, createAppt, moveTime, near, offer, openFor, rulesOf, target, when } from '../booking.js';
+import { DEFAULT_RULES, bookedTo, bookingOn, calendar, createAppt, moveTime, near, offer, openFor, rulesOf, target, when } from '../booking.js';
 import { ACTIVE, CONSULT, PLACE, apptLog, blocked, lockAppt, lockAppts, placesOf, shiftsOf, unconfirmed } from '../clinic-book.js';
 import { SHARE, askShare, grantShare } from '../clinic-consent.js';
 import { clinicChanged } from '../clinic-hours.js';
@@ -99,16 +99,15 @@ export default async function (app) {
     // managed: часы приёма задают смены в медцентрах, личные часы врача не действуют.
     return { ...cal, booking: await bookingOn(db, uid), connected: !doctor || places.length > 0, managed, clinics: cabinets.map((x) => ({ id: x.id, name: x.name })) };
   });
-  // ---- Прошедшие приёмы врача. После ухода из медцентра его прошлые записи врачу не видны. Телефона пациента здесь нет. ----
+  // ---- Прошедшие приёмы врача, время в том же поясе, что и в календаре. После ухода из медцентра его прошлые записи врачу не видны. Телефона пациента здесь нет. ----
   app.get('/app/schedule/past', { preHandler: [auth(), pro()], schema: { querystring: { type: 'object', additionalProperties: false, properties: { before: { type: 'string', format: 'date-time' }, clinic: uuid } } } }, async (req) => {
-    const rows = (await db.query(`SELECT a.id, a.starts_at, a.minutes, a.service, a.status, a.clinic_id, coalesce(cp.name, p.display_name) AS patient, ${PLACE} AS place, (SELECT name FROM clinic_rooms WHERE id = a.room_id) AS room, cl.display_name AS clinic,
-        coalesce(b.timezone, (SELECT timezone FROM clinics WHERE user_id = coalesce(a.clinic_id, a.doctor_id))) AS tz
+    const rows = (await db.query(`SELECT a.id, a.starts_at, a.minutes, a.service, a.status, a.clinic_id, coalesce(cp.name, p.display_name) AS patient, ${PLACE} AS place, (SELECT name FROM clinic_rooms WHERE id = a.room_id) AS room, cl.display_name AS clinic
       FROM appointments a LEFT JOIN clinic_branches b ON b.id = a.branch_id LEFT JOIN clinic_patients cp ON cp.id = a.clinic_patient_id LEFT JOIN users p ON p.id = a.patient_id LEFT JOIN users cl ON cl.id = a.clinic_id
      WHERE a.doctor_id = $1 AND a.status <> 'cancelled' AND NOT (a.clinic_id IS NOT NULL AND a.member_id IS NULL AND a.status IN ('new','pending')) AND a.starts_at < least(now(), $2::timestamptz) AND ($3::uuid IS NULL OR a.clinic_id = $3)
        AND (a.status IN ('done','no_show') OR a.starts_at + make_interval(mins => a.minutes) <= now())
        AND (a.clinic_id IS NULL OR EXISTS (SELECT 1 FROM clinic_staff s WHERE s.clinic_id = a.clinic_id AND s.doctor_id = a.doctor_id))
-     ORDER BY a.starts_at DESC LIMIT 31`, [req.auth.user.id, req.query.before || new Date(), req.query.clinic || null])).rows;
-    return { more: rows.length > 30, items: rows.slice(0, 30).map((a) => ({ id: a.id, at: a.starts_at, day: localDay(a.starts_at, a.tz || TZ), t: localTime(a.starts_at, a.tz || TZ), minutes: a.minutes, service: a.service, patient: a.patient || 'Пациент', missed: a.status === 'no_show', clinic: a.clinic || '', place: a.place || '', room: a.room || '' })) };
+     ORDER BY a.starts_at DESC LIMIT 31`, [req.auth.user.id, req.query.before || new Date(), req.query.clinic || null])).rows, tz = await zoneOf(db, req.auth.user.id);
+    return { more: rows.length > 30, items: rows.slice(0, 30).map((a) => ({ id: a.id, at: a.starts_at, day: localDay(a.starts_at, tz), t: localTime(a.starts_at, tz), minutes: a.minutes, service: a.service, patient: a.patient || 'Пациент', missed: a.status === 'no_show', clinic: a.clinic || '', place: a.place || '', room: a.room || '' })) };
   });
 
   // ---- Пациент: свободные окна врача и запись ----
@@ -120,12 +119,13 @@ export default async function (app) {
     const days = req.query.days || 14, open = (c) => c.days.filter((d) => d.slots.some((s) => s.status === 'free'));
     let cal = await offer(db, t, from, days), list = open(cal);
     const why = reason(cal.days, list[0]?.day, cal.rules);
+    const booked = req.auth.user.role === 'patient' && (await bookedTo(db, req.auth.user.id, t.id));   // к одному врачу одна предстоящая запись
     // Ближайшие недели заняты: ищем дальше, пока открыта запись, чтобы сразу показать первый свободный день.
     for (let next = days; !list.length && next < 90; next += 31) list = open(await offer(db, t, addDays(from, next), 31));
     // Пациенту только дни со свободным временем и только свободные окна: занятые он всё равно выбрать не может.
     // share: медцентр, которому пациент ещё не разрешал видеть дату рождения, пол и город. Приложение покажет галочку.
     const share = t.place?.cabinet && req.auth.user.role === 'patient' && await askShare(db, req.auth.user.id, t.place.id) ? { share: { id: t.place.id, name: (await db.query('SELECT display_name FROM users WHERE id = $1', [t.place.id])).rows[0].display_name } } : {};
-    return { booking: true, ...share, slot: t.place?.cabinet ? CONSULT.minutes : cal.rules.slot, horizon: cal.rules.horizon, ...(why ? { why } : {}),
+    return { booking: true, ...share, slot: t.place?.cabinet ? CONSULT.minutes : cal.rules.slot, horizon: cal.rules.horizon, ...(why ? { why } : {}), ...(booked ? { booked: booked.starts_at } : {}),
       days: list.map((d) => ({ day: d.day, dow: d.dow, slots: d.slots.filter((s) => s.status === 'free').map((s) => ({ t: s.t, at: s.at, free: true, ...(s.sh?.place ? { place: s.sh.place } : {}) })) })) };
   });
   /** Почему раньше первого свободного дня записаться нельзя: на сегодня запись уже закрыта (notice: за сколько часов) или всё занято. first: этот день, если он есть. */
@@ -171,10 +171,10 @@ export default async function (app) {
     if (!ACTIVE.includes(a.status)) return { ok: true };
     if (+a.starts_at <= Date.now() && !unconfirmed(a)) throw new HttpError(409, 'already_started');
     await q.query(`UPDATE appointments SET status = 'cancelled', cancelled_by = $2, ver = ver + 1 WHERE id = $1`, [a.id, req.auth.user.id]);
-    const tz = await zoneOf(q, a.clinic_id || a.doctor_id), byDoc = a.doctor_id === req.auth.user.id;
+    const own = await zoneOf(q, a.doctor_id), tz = (a.branch_id && (await q.query('SELECT timezone FROM clinic_branches WHERE id = $1', [a.branch_id])).rows[0]?.timezone) || (await zoneOf(q, a.clinic_id || a.doctor_id)), byDoc = a.doctor_id === req.auth.user.id;
     if (!unconfirmed(a)) await notify(q, app, byDoc ? a.patient_id : a.doctor_id, byDoc
       ? { kind: 'appt_cancelled', title: 'Запись отменена врачом', body: `${careName(req.auth.user.display_name, req.auth.user.role) || 'Врач'} · ${when(a.starts_at, tz)}`, open: 'appointments', actor: req.auth.user.id, who: careName(req.auth.user.display_name, req.auth.user.role) }
-      : { kind: 'appt_cancelled', title: 'Пациент отменил запись', body: `${req.auth.user.display_name || 'Пациент'} · ${when(a.starts_at, tz)}`, open: 'schedule', actor: req.auth.user.id, who: req.auth.user.display_name });
+      : { kind: 'appt_cancelled', title: 'Пациент отменил запись', body: `${req.auth.user.display_name || 'Пациент'} · ${when(a.starts_at, own)}`, open: 'schedule', actor: req.auth.user.id, who: req.auth.user.display_name });
     if (a.clinic_id) {
       const who = `${byDoc ? 'Врач' : 'Пациент'} ${req.auth.user.display_name || ''}`.trim();
       await apptLog(q, app.cfg, a.id, { who, action: 'status', before: { status: a.status }, after: { status: 'cancelled' } });

@@ -70,6 +70,8 @@ export default async function (app) {
     if (b.doctors) throw new HttpError(409, 'branch_in_use');
     // Сотрудник только этого филиала иначе остался бы с пустым списком, то есть с доступом ко всем.
     if ((await q.query(`SELECT 1 FROM clinic_members WHERE clinic_id = $1 AND status <> 'dismissed' AND $2 = ANY(branch_ids) LIMIT 1`, [cid(req), b.id])).rowCount) throw new HttpError(409, 'branch_has_staff');
+    // Человек без входа тоже числится в филиале, даже если он там не один: иначе он остался бы в закрытом.
+    if ((await q.query('SELECT 1 FROM clinic_people WHERE clinic_id = $1 AND plain AND ended_on IS NULL AND $2 = ANY(branch_ids) LIMIT 1', [cid(req), b.id])).rowCount) throw new HttpError(409, 'branch_has_staff');
     if ((await q.query('SELECT 1 FROM clinic_departments WHERE branch_id = $1 AND archived_at IS NULL LIMIT 1', [b.id])).rowCount) throw new HttpError(409, 'branch_has_departments');
     await q.query('DELETE FROM clinic_doctor_hours WHERE branch_id = $1', [b.id]);
     await q.query('UPDATE clinic_branches SET archived_at = now(), updated_at = now() WHERE id = $1', [b.id]);
