@@ -70,9 +70,11 @@ export const placesOf = async (q, doctor) => (await q.query(`SELECT u.id, u.disp
     FROM clinic_staff s JOIN users u ON u.id = s.clinic_id AND u.status = 'active' AND u.role = 'clinic' LEFT JOIN clinics c ON c.user_id = u.id
    WHERE s.doctor_id = $1 AND (c.user_id IS NULL OR c.status = 'active') ORDER BY c.user_id IS NOT NULL, u.display_name, u.id`, [doctor])).rows;
 
+/** Где это: филиал, если их несколько, и адрес. b: строка clinic_branches. */
+export const PLACE = `concat_ws(', ', CASE WHEN (SELECT count(*) FROM clinic_branches x WHERE x.clinic_id = b.clinic_id AND x.archived_at IS NULL) > 1 THEN b.name END, nullif(CASE WHEN b.main THEN (SELECT address FROM profiles WHERE user_id = b.clinic_id) ELSE b.address END, ''))`;
 /** Смены врача с day по to (не включая to), кроме дней отсутствия. */
 export const shiftsOf = async (q, doctor, clinics, from, to) => (!clinics.length ? [] : (await q.query(`SELECT to_char(s.day, 'YYYY-MM-DD') AS day, s.from_min, s.to_min, s.clinic_id, s.branch_id, s.room_id,
-      coalesce(b.timezone, c.timezone) AS tz, concat_ws(', ', CASE WHEN (SELECT count(*) FROM clinic_branches x WHERE x.clinic_id = b.clinic_id AND x.archived_at IS NULL) > 1 THEN b.name END, nullif(CASE WHEN b.main THEN (SELECT address FROM profiles WHERE user_id = b.clinic_id) ELSE b.address END, '')) AS place
+      coalesce(b.timezone, c.timezone) AS tz, ${PLACE} AS place, (SELECT name FROM clinic_rooms WHERE id = s.room_id) AS room
     FROM clinic_shifts s JOIN clinic_branches b ON b.id = s.branch_id AND b.archived_at IS NULL JOIN clinics c ON c.user_id = s.clinic_id
    WHERE s.doctor_id = $1 AND s.clinic_id = ANY($2) AND s.day >= $3 AND s.day < $4
      AND NOT EXISTS (SELECT 1 FROM clinic_absences a WHERE a.clinic_id = s.clinic_id AND a.doctor_id = s.doctor_id AND s.day BETWEEN a.from_day AND a.to_day)

@@ -5,7 +5,7 @@ import { MAIL } from './mail-texts.js';
 import { onlineServices, priceFor } from './routes/clinic-services.js';
 import { closeWaits } from './routes/clinic-waits.js';
 import { notify } from './notify.js';
-import { ACTIVE_SQL, apptLog, blocked, lockAppts, placesOf, shiftsOf } from './clinic-book.js';
+import { ACTIVE_SQL, PLACE, apptLog, blocked, lockAppts, placesOf, shiftsOf } from './clinic-book.js';
 import { careName } from './names.js';
 import { addDays, dowOf, hmOf, localDay, localTime, momentOf, toMin, zoneOf } from './zone.js';
 
@@ -49,11 +49,13 @@ export async function calendar(q, uid, from, days, { own = false, except = null,
   const t0 = new Date(+momentOf(from, 0, tz) - 864e5), t1 = new Date(+momentOf(to, 0, tz) + 864e5);   // сутки запаса: у филиала может быть другой пояс
   const special = new Map((await q.query(`SELECT to_char(day, 'YYYY-MM-DD') AS day, off, ranges FROM doctor_schedule_days WHERE user_id = $1 AND day >= $2 AND day < $3`, [uid, from, to])).rows.map((r) => [r.day, r]));
   const blocks = new Set((await q.query('SELECT starts_at FROM doctor_slot_blocks WHERE user_id = $1 AND starts_at >= $2 AND starts_at < $3', [uid, t0, t1])).rows.map((r) => +r.starts_at));
-  const taken = (await q.query(`SELECT a.id, a.doctor_id, a.room_id, a.starts_at, a.minutes, a.service, a.clinic_id, coalesce(cp.name, u.display_name) AS patient
-      FROM appointments a LEFT JOIN users u ON u.id = a.patient_id LEFT JOIN clinic_patients cp ON cp.id = a.clinic_patient_id
+  const taken = (await q.query(`SELECT a.id, a.doctor_id, a.room_id, a.starts_at, a.minutes, a.service, a.clinic_id, a.status, coalesce(cp.name, u.display_name) AS patient, a.branch_id, b.id IS NOT NULL AS placed, ${PLACE} AS place, (SELECT name FROM clinic_rooms WHERE id = a.room_id) AS room,
+        (SELECT k.at FROM clinic_asks k WHERE k.appt_id = a.id AND k.done_at IS NULL) AS ask,
+        a.clinic_id IS NOT NULL AND a.starts_at < now() AND NOT EXISTS (SELECT 1 FROM clinic_staff s WHERE s.clinic_id = a.clinic_id AND s.doctor_id = a.doctor_id) AS gone
+      FROM appointments a LEFT JOIN clinic_branches b ON b.id = a.branch_id LEFT JOIN users u ON u.id = a.patient_id LEFT JOIN clinic_patients cp ON cp.id = a.clinic_patient_id
      WHERE (a.doctor_id = $1 OR a.room_id = ANY($5)) AND a.status IN ${ACTIVE_SQL} AND a.starts_at >= $2 AND a.starts_at < $3
        AND ($4::uuid IS NULL OR a.id <> $4)`, [uid, t0, t1, except, shifts.map((s) => s.room_id).filter(Boolean)])).rows;
-  const appts = taken.filter((a) => a.doctor_id === uid), byTime = new Map(appts.map((a) => [+a.starts_at, a]));
+  const appts = taken.filter((a) => a.doctor_id === uid && !(own && a.gone)), byTime = new Map(appts.map((a) => [+a.starts_at, a]));
   const hits = (list, at) => list.some((a) => +a.starts_at < at + len && +a.starts_at + a.minutes * 60000 > at);
   const now = Date.now(), soon = now + rules.notice * 3600e3;
   const grid = new Map();   // начало окна -> { day, t, sh: смена }
@@ -82,7 +84,9 @@ export async function calendar(q, uid, from, days, { own = false, except = null,
       const status = a ? 'booked' : hits(appts, at) || (room && hits(taken.filter((x) => x.room_id === room), at)) ? 'busy' : blocks.has(at) || (minutes && [...blocks].some((b) => b > at && b < at + len)) ? 'closed' : at < now ? 'past' : day > last ? 'later' : at < soon ? 'past'
         : rules.maxPerDay && count(g.sh?.clinic_id || null) >= rules.maxPerDay ? 'full' : 'free';
       const s = { t: g.t, at: new Date(at).toISOString(), status, sh: g.sh };
-      if (own && a) s.appt = { id: a.id, patient: a.patient || 'Пациент', service: a.service, minutes: a.minutes };
+      if (own && a) s.appt = { id: a.id, patient: a.patient || 'Пациент', service: a.service, minutes: a.minutes, wait: ['new', 'pending'].includes(a.status), ...(a.ask ? { ask: a.ask } : {}) };
+      const at0 = a || g.sh;
+      if (own && at0?.clinic_id) Object.assign(s, { clinic: at0.clinic_id, place: at0.place || '', room: at0.room || '' });
       return s;
     });
     const works = (base && (rules.week[dowOf(day)] || []).length > 0) || slots.some((s) => s.sh);

@@ -41,7 +41,7 @@ const OPEN = { board: 'board', schedule: 'calendar', appointments: 'calendar', s
 
 const root = $('#root');
 let me = null, cur = null, leave = null, turn = 0, timer = 0, seen = null;
-const counts = { chats: 0, notices: 0 };
+const counts = { chats: 0, notices: 0, board: 0 };   // board: просьбы врачей
 let beat = 0;   // события спрашиваем раз в 20 секунд, а пока связи нет, раз в 5
 
 /** Открыть раздел. arg передаётся разделу (например, день календаря). */
@@ -190,16 +190,19 @@ function showCounts() {
 async function poll() {
   if (!me || locked) return;
   const who = me;
-  const [n, list] = await Promise.all([can('notices') ? get('/app/notifications?lang=' + LANG).catch(() => null) : null, can('chats') ? get('/app/chats').catch(() => null) : null]);
+  const [n, list, asked] = await Promise.all([can('notices') ? get('/app/notifications?lang=' + LANG).catch(() => null) : null, can('chats') ? get('/app/chats').catch(() => null) : null, me.member && can('appts.view') ? get('/app/clinic/asks').catch(() => null) : null]);
   if (me !== who) return;
+  if (asked) counts.board = asked.length;
   if (n) counts.notices = n.unread;
   if (list) counts.chats = list.reduce((s, c) => s + c.unread, 0);
   showCounts();
-  if (me.member && !n && !list) await get('/app/clinic/me').catch(() => {});   // сеанс живёт, пока кабинет открыт
+  if (me.member && !n && !list && !asked) await get('/app/clinic/me').catch(() => {});   // сеанс живёт, пока кабинет открыт
   if ((!n && can('notices')) || (!list && can('chats'))) return;
   // О том, что было до запуска, не напоминаем. Текста переписки в уведомлении компьютера нет: он медицинский.
   const fresh = new Map([...(n?.items || []).filter((x) => !x.read).map((x) => ['n' + x.id, { title: x.title, body: x.body, page: x.open }]),
-    ...(list || []).filter((c) => c.unread && !c.last.me).map((c) => ['m' + c.last.id, { title: c.peer.name, body: tr('Новое сообщение'), page: 'chat:' + c.id }])]);
+    ...(list || []).filter((c) => c.unread && !c.last.me).map((c) => ['m' + c.last.id, { title: c.peer.name, body: tr('Новое сообщение'), page: 'chat:' + c.id }]),
+    // У кого раздела «Уведомления» нет, тот узнаёт о просьбе врача отсюда.
+    ...(can('notices') ? [] : asked || []).map((k) => ['a' + k.id, { title: tr('Просьба врача'), body: k.doctor, page: 'board' }])]);
   if (seen) for (const [k, v] of fresh) if (!seen.has(k)) window.hkDesktop?.notify(v.title, v.body, v.page);
   seen = new Set([...(seen || []), ...fresh.keys()].slice(-500));
 }
