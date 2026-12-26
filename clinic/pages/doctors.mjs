@@ -1,4 +1,4 @@
-import { $, avatar, confirmDialog, dayShort, dialog, draw, empty, get, html, loading, plural, post, run, tag, toast } from '../core.mjs';
+import { $, avatar, confirmDialog, dayShort, dialog, draw, empty, get, html, inPlace, loading, place, plural, post, run, tag, toast } from '../core.mjs';
 import { matches, serviceText, tr, word } from '../i18n.mjs';
 import doctorPage from './doctor.mjs';
 
@@ -9,12 +9,15 @@ export default async function (el, ctx) {
   if (arg?.doctor && me.member) return doctorPage(el, ctx);
   draw(el, loading);
   let d = null, own = null, q = '', found = null, t = 0, turn = 0;
-  const load = async () => { const [x, y] = await Promise.all([invites ? get('/app/workplaces') : { current: [], links: [] }, me.member ? get('/app/clinic/doctors') : null]); if (alive()) { d = x; own = y; render(); } };
+  const load = async () => { const [x, y] = await Promise.all([invites ? get('/app/workplaces') : { current: [], links: [] }, me.member ? get(inPlace('/app/clinic/doctors')) : null]); if (alive()) { d = x; own = y; render(); } };
   const person = (p, sub, right) => html`<li>${avatar(p.name, p.avatar)}<div><b>${p.name}</b><small>${sub}</small></div>${right}</li>`;
   /** Свои врачи: открываются на своей странице с графиком. У общего входа медцентра графика врачей нет, там только список. */
   function mine() {
     const rm = (p) => invites && d.current.some((x) => x.id === p.id) && html`<button class="btn small" data-rm="${p.id}">Убрать</button>`, all = own || d.current, list = all.filter((p) => !q || matches(q, [p.name, p.full, p.nick, word(p.specialty)].filter(Boolean).join(' ')));
-    const item = (p) => (own ? html`<li><button data-open data-doctor="${p.id}">${avatar(p.name, p.avatar)}<div><b>${p.name}</b><small>${[word(p.specialty), p.nick && '@' + p.nick].filter(Boolean).join(', ')}</small></div>${p.off ? tag(tr('Временно недоступен'), 'red') : p.days ? tag(tr`Приём: ${plural(p.days, tr('день'), tr('дня'), tr('дней'))} из 14`) : tag(tr('Часы не заданы'), 'red')}</button>${rm(p)}</li>` : person(p, word(p.city), rm(p)));
+    const item = (p) => (own ? html`<li><button data-open data-doctor="${p.id}">${avatar(p.name, p.avatar)}<div><b>${p.name}</b><small>${[word(p.specialty), p.nick && '@' + p.nick].filter(Boolean).join(', ')}</small></div>${p.off ? tag(tr('Временно недоступен'), 'red') : !p.here && !p.days ? tag(tr('Здесь не принимает')) : p.days ? tag(tr`Приём: ${plural(p.days, tr('день'), tr('дня'), tr('дней'))} из 14`) : tag(tr('Часы не заданы'), 'red')}</button>${rm(p)}</li>` : person(p, word(p.city), rm(p)));
+    // Сверху выбран филиал: сначала его врачи. Остальные рядом: любому можно поставить часы и здесь.
+    const br = own && place() && me.branches.find((b) => b.id === place()), here = list.filter((p) => p.here), other = list.filter((p) => !p.here);
+    if (br) return html`<section class="card"><h2>${tr`Врачи филиала ${br.name}`}</h2>${here.length ? html`<ul class="rows docs">${here.map(item)}</ul>` : empty(tr('В этом филиале пока никто не принимает'))}</section>${other.length > 0 && html`<section class="card"><h2>Остальные врачи медцентра</h2><p class="muted small">Чтобы врач принимал и в этом филиале, откройте его и поставьте часы</p><ul class="rows docs">${other.map(item)}</ul></section>`}`;
     return html`<section class="card"><h2>Врачи медцентра</h2>${list.length ? html`<ul class="rows docs">${list.map(item)}</ul>` : empty(all.length ? tr('Среди ваших врачей таких нет') : invites ? tr('Пока нет врачей. Найдите врача и отправьте приглашение') : tr('Здесь пока нет ваших врачей. Врачей принимает главврач или владелец медцентра'))}</section>`;
   }
   function render() {
