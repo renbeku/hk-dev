@@ -2397,7 +2397,7 @@ async function pgLook(el) {
 }
 async function pgHkMsg(el) { el.append(hkComposerCard()); el.append(await hkHistoryCard()); }
 async function pgHkPush(el) { el.append(hkPushCard()); }
-// ---- Заметки владельца (HealKap Secure) ----
+// ---- Заметки владельца (HKS) ----
 // Личное облако супер админа: текст, фото, видео и документы. Сервер хранит всё зашифрованным (routes/owner-notes.js).
 // Заметка открывается отдельной страницей (pgNote). Текст сохраняется сам: через секунду после ввода и при уходе со страницы; файлы загружаются сразу, до 500 МБ каждый.
 const NOTE_FILE_MAX = 500 * 1024 * 1024;
@@ -2638,7 +2638,7 @@ async function pgNotes(el) {
     }) : [h('div', { class: 'card nt-empty' }, h('b', {}, all.length ? 'Ничего не найдено' : 'Заметок пока нет'), h('p', { class: 'muted' }, all.length ? 'Попробуйте другой запрос.' : 'Сохраняйте сюда тексты, фото, видео и документы. Видны они только вам.'))]));
   };
   const find = searchBox('Поиск по заметкам', (v) => { q = v; draw(); }); find.value = q;
-  el.append(h('div', { class: 'nt-secure nt-banner' }, icon('shield', 18), h('span', {}, h('b', {}, 'HealKap Secure'), ' Заметки и файлы хранятся зашифрованными. Открыть их может только владелец в этой панели.')),
+  el.append(h('div', { class: 'nt-secure nt-banner' }, icon('shield', 18), h('span', {}, h('b', {}, 'HKS'), ' Заметки и файлы хранятся зашифрованными. Открыть их может только владелец в этой панели.')),
     h('div', { class: 'row nt-bar' }, find, h('button', { class: 'btn primary nt-new', 'aria-label': 'Новая заметка', title: 'Новая заметка', onclick: () => noteOpen(null, q) }, icon('compose', 22))), list);
   draw();
   if (view?.y) window.scrollTo(0, view.y);

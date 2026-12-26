@@ -226,8 +226,12 @@ export default async function (app) {
   const oldProgram = async (req) => {
     const ua = String(req.headers['user-agent'] || '');
     if (!ua.includes('HealKapDesktop/') || ua.includes('SelfUpdate')) return;
-    if ((await db.query("SELECT 1 FROM notifications WHERE user_id = $1 AND kind = 'program_old' LIMIT 1", [req.auth.user.id])).rowCount) return;
-    await notify(db, app, req.auth.user.id, { kind: 'program_old', title: 'Обновите программу на компьютере', body: 'Откройте healk.site/clinic в браузере, войдите, выберите «Настройки» и нажмите «Скачать для Windows». Новую версию ставьте поверх, дальше программа сама сообщит об обновлениях.', open: 'devices' });
+    const told = async (q) => (await q.query("SELECT 1 FROM notifications WHERE user_id = $1 AND kind = 'program_old' LIMIT 1", [req.auth.user.id])).rowCount > 0;
+    if (await told(db)) return;
+    await tx(db, async (q) => {
+      await q.query("SELECT pg_advisory_xact_lock(hashtext('program_old:' || $1))", [req.auth.user.id]);   // несколько компьютеров открылись разом
+      if (!await told(q)) await notify(q, app, req.auth.user.id, { kind: 'program_old', title: 'Обновите программу на компьютере', body: 'Откройте healk.site/clinic в браузере, войдите, выберите «Настройки» и нажмите «Скачать для Windows». Новую версию ставьте поверх, дальше программа сама сообщит об обновлениях.', open: 'devices' });
+    });
   };
   app.get('/me', staff(), async (req) => {
     const { member: m, device: d, session: s, user } = req.auth;

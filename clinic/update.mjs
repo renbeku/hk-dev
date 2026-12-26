@@ -15,7 +15,7 @@ const button = () => ({ available: html`<button class="btn small primary" data-u
 
 function show() {
   if (!s) return;
-  const line = text(), hide = !line || (s.status === 'available' && !s.error && later());
+  const line = text(), hide = !line || (s.status === 'available' && later());
   draw(bar, !hide && html`<div class="ask-key"><span><b>${line}</b>${s.error && html` ${failed[s.error]}`}</span>${s.status === 'available' && html`<button class="btn small" data-upd="later">Позже</button>`}${button()}</div>`);
   if (card?.isConnected) drawCard();
   if (s.status === 'available' && localStorage.getItem(TOLD) !== s.next) { localStorage.setItem(TOLD, s.next); window.hkDesktop.notify(tr('Обновление HealKap'), line, 'settings'); }

@@ -6,7 +6,7 @@ const HOUR = 3600e3, EVERY = 4 * HOUR, FILE = 'HealKap-Setup.exe';
 const on = app.isPackaged && process.platform === 'win32';
 // status: off (на этой системе обновления нет), idle, checking, latest, available, loading, ready, installing. error: check, download или install.
 let state = { status: on ? 'idle' : 'off', version: app.getVersion(), next: null, percent: 0, error: null };
-let updater = null, busy = false, tell = () => {};
+let updater = null, running = null, tell = () => {};
 const set = (s) => { state = { ...state, ...s }; tell(state); };
 
 function start(fn) {
@@ -27,10 +27,13 @@ function start(fn) {
 }
 
 /** Есть ли новая версия. Сама по себе проверка при ошибке молчит, ошибку видит только тот, кто нажал кнопку. */
-async function check(loud = false) {
+function check(loud = false) {
+  if (!running) running = look(loud).finally(() => { running = null; });
+  return running;
+}
+async function look(loud) {
   const before = state.status;
-  if (busy || !['idle', 'latest', 'available'].includes(before)) return;
-  busy = true;
+  if (!['idle', 'latest', 'available'].includes(before)) return;
   if (before !== 'available') set({ status: 'checking', error: null });   // уже найденная версия с экрана не пропадает
   try {
     const r = await updater.checkForUpdates();
@@ -39,12 +42,13 @@ async function check(loud = false) {
     if (!r?.isUpdateAvailable) return set({ status: 'latest', next: null });
     if (files.length !== 1 || files[0].url !== FILE || !files[0].sha512) throw new Error('feed');   // чужой адрес файла не берём
     set({ status: 'available', next: r.updateInfo.version });
-  } catch { if (state.status === 'checking') set({ status: before, error: loud ? 'check' : null }); } finally { busy = false; }
+  } catch { if (state.status === 'checking') set({ status: before, error: loud ? 'check' : null }); }
 }
 
 async function download() {
-  if (busy || state.status !== 'available') return;
+  if (state.status !== 'available') return;
   set({ status: 'loading', percent: 0, error: null });
+  await running;   // нажали во время фоновой проверки: сначала она закончится
   try { await updater.downloadUpdate(); set({ status: 'ready', percent: 100 }); }
   catch { set({ status: 'available', error: 'download' }); }
 }
