@@ -35,7 +35,9 @@ export default async function (el, { me, can, go, arg, alive }) {
         if (k === 'book') { close(); return go('board', { patient: p }); }
         if (k === 'wait') { close(); return go('waits', { patient: p }); }
         if (k === 'appt') { close(); return go('board', { day: b.dataset.day, appt: b.dataset.id }); }
-        run(b, async () => { const f = $('form', d); if (!f.reportValidity()) return; await api('PATCH', '/app/clinic/patients/' + id, { ...patientBody(f, true), note: f.elements.note.value.trim() }); close(); toast(tr('Сохранено')); await load(); });
+        run(b, async () => { const f = $('form', d); if (!f.reportValidity()) return; // Только изменённое: иначе данные из аккаунта, доступ к которым пациент отозвал при открытой карточке, записались бы в учёт медцентра.
+          const body = Object.fromEntries(Object.entries({ ...patientBody(f, true), note: f.elements.note.value.trim() }).filter(([k, v]) => v !== (p[k] || '')));
+          if (Object.keys(body).length) await api('PATCH', '/app/clinic/patients/' + id, body); close(); toast(tr('Сохранено')); await load(); });
       } });
   }
   // ---- Фильтры: действуют сразу и все вместе. Выбор нигде не сохраняется. ----

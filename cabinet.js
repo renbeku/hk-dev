@@ -106,7 +106,7 @@
   const whyText = more => `<p class="bk-empty">${bk.why.code === 'late' ? `Записаться можно не позже чем за ${bk.why.hours} ч до приёма` : bk.why.code === 'later' ? 'Запись на эти дни ещё не открыта' : 'На ближайшие дни все места заняты'}<br>${more}</p>`;
   /* Галочка для медцентра: дата рождения, пол и город из аккаунта. Изначально снята, на запись не влияет; сервер присылает название, пока разрешения нет. */
   function renderShare() {
-    const name = bk.srv && !bk.id && !bk.loading && bk.days.length ? bk.share : '';
+    const name = bk.srv && !bk.id && !bk.loading && bk.days.length && bk.share ? bk.share.name : '';
     $('bkShare').hidden = !name;
     if (name) $('bkShareT').textContent = `Разрешаю медцентру «${name}» видеть мои дату рождения, пол и город из аккаунта HealKap`;
   }
@@ -148,7 +148,7 @@
     try { const r = await fetch(`/api/app/doctors/${to.doc.uid}/slots?days=21${to.clinic ? '&clinic=' + to.clinic : ''}`, { credentials: 'same-origin' }); if (r.ok) data = await r.json(); } catch { }
     if (!bk || !bk.srv || bk.to !== to) return;   // пока грузили, выбрали другого
     bk.loading = false; bk.off = !!data && data.booking === false;
-    bk.days = data ? data.days.filter(d => d.slots.length) : []; bk.why = data && data.why; bk.slot = data && data.slot; bk.share = data && data.share || ''; $('bkShareOn').checked = false;
+    bk.days = data ? data.days.filter(d => d.slots.length) : []; bk.why = data && data.why; bk.slot = data && data.slot; bk.share = data && data.share || null; $('bkShareOn').checked = false;
     if (!data) toast('Нет связи с сервером');
     const cur = bk.id && APPTS.find(a => a.id === bk.id);
     let i = cur ? bk.days.findIndex(d => d.day === (cur.day || dayKeyISO(cur.when))) : -1;
@@ -215,7 +215,7 @@
       if (!bk.at || bk.busy) return;
       bk.busy = true; $('bkOk').disabled = true;
       const day = bk.days[bk.day], label = `${fmtDay(DAYF(day.day)).toLowerCase()}, ${bk.time}`;
-      let r = null; try { r = bk.id ? await window.hkJson('POST', `/app/appointments/${bk.id}/move`, { at: bk.at }) : await window.hkJson('POST', '/app/appointments', { doctorId: bk.to.doc.uid, ...(bk.to.clinic ? { clinicId: bk.to.clinic } : {}), at: bk.at, service: bk.service, ...(!$('bkShare').hidden && $('bkShareOn').checked ? { share: { version: window.HK_LEGAL.version, lang: window.HK_LEGAL.lang() } } : {}) }); } catch { }
+      let r = null; try { r = bk.id ? await window.hkJson('POST', `/app/appointments/${bk.id}/move`, { at: bk.at }) : await window.hkJson('POST', '/app/appointments', { doctorId: bk.to.doc.uid, ...(bk.to.clinic ? { clinicId: bk.to.clinic } : {}), at: bk.at, service: bk.service, ...(!$('bkShare').hidden && $('bkShareOn').checked ? { share: { clinicId: bk.share.id, version: window.HK_LEGAL.version, lang: window.HK_LEGAL.lang() } } : {}) }); } catch { }
       bk.busy = false;
       if (!r) { toast('Нет связи с сервером'); renderSrvBooking(); return; }
       if (!r.ok) {

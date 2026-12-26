@@ -199,7 +199,7 @@ test('запись из приложения: пациент выбирает в
 });
 
 test('данные аккаунта: только с разрешения пациента при записи, с 16 лет, отзыв закрывает сразу', async () => {
-  const VER = '2026-12-28', yes = { version: VER, lang: 'ru' }, day = addDays(mon, 15);
+  const VER = '2026-12-28', yes = { clinicId: clinic, version: VER, lang: 'ru' }, day = addDays(mon, 15);
   await db.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [clinic, d2]);
   good(await O.post(A + '/shifts', { doctorId: d2, branchId: main.id, roomId: room2, from: day, start: '09:00', end: '18:00' }));
   const mk = async (phone, login, birth) => { const c = new Client(app); good(await c.post('/api/app/auth/sms/verify', { phone, code: '123456' }));
@@ -215,8 +215,9 @@ test('данные аккаунта: только с разрешения пац
   assert.ok(!good(await O.get(A + '/patients/cities')).some((x) => x.name === 'Гюмри'));
 
   // Записался без галочки: запись есть, данных нет. С галочкой: видно и помечено, что из аккаунта.
-  assert.equal((await slots(N.c)).share, 'Альфа'); good(await reserve(N.c, '09:00')); assert.equal((await row('nare')).birth, '');
-  bad(await reserve(N.c, '09:30', { share: { version: addDays(today, 9), lang: 'ru' } }), 400, 'consent_required');
+  assert.equal((await slots(N.c)).share.name, 'Альфа'); good(await reserve(N.c, '09:00')); assert.equal((await row('nare')).birth, '');
+  bad(await reserve(N.c, '09:30', { share: { ...yes, version: addDays(today, 9) } }), 400, 'consent_required');
+  good(await reserve(S.c, '14:30', { share: { ...yes, clinicId: other } })); assert.equal((await row('sona')).birth, '', 'галочка была для другого медцентра');
   good(await reserve(N.c, '09:30', { share: yes }));
   const n = await row('nare'); assert.deepEqual([n.birth, n.sex, n.city, n.fromAccount], ['1990-03-05', 'Женский', 'Гюмри', ['birth', 'sex', 'city']]);
   assert.equal((await slots(N.c)).share, undefined, 'второй раз не спрашиваем');
@@ -236,7 +237,7 @@ test('данные аккаунта: только с разрешения пац
   bad(await S.c.req('DELETE', '/api/app/me/clinic-access/' + clinic), 404, 'not_found');
   good(await N.c.req('DELETE', '/api/app/me/clinic-access/' + clinic));
   const off = await row('nare'); assert.deepEqual([off.birth, off.sex, off.city, off.fromAccount], ['', '', 'Севан', []]);
-  assert.equal((await slots(N.c)).share, 'Альфа'); good(await reserve(N.c, '11:00', { share: yes }));
+  assert.equal((await slots(N.c)).share.name, 'Альфа'); good(await reserve(N.c, '11:00', { share: yes }));
   assert.equal((await db.query('SELECT count(*)::int n FROM clinic_consents WHERE user_id = $1', [N.id])).rows[0].n, 2, 'история согласия остаётся');
 });
 

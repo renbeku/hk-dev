@@ -11,6 +11,8 @@ export const ADULT = `u.birth <= ${TODAY_SQL} - interval '16 years'`;
 /** Условие SQL: пациент u разрешил медцентру видеть данные аккаунта. clinic: выражение с id медцентра. */
 export const SHARED = (clinic) => `(${ADULT} AND EXISTS (SELECT 1 FROM clinic_consents x WHERE x.user_id = u.id AND x.clinic_id = ${clinic} AND x.revoked_at IS NULL))`;
 
+/** Разрешение вместе с записью: для какого медцентра человек поставил галочку. */
+export const SHARE = { ...CONSENT, required: [...CONSENT.required, 'clinicId'], properties: { ...CONSENT.properties, clinicId: { type: 'string', format: 'uuid' } } };
 /** Спросить ли разрешение при записи в этот медцентр. */
 export const askShare = async (q, user, clinic) => (await q.query(`SELECT ${ADULT} AND NOT ${SHARED('$2')} AS ask FROM users u WHERE u.id = $1`, [user, clinic])).rows[0]?.ask === true;
 export async function grantShare(q, user, clinic, c) {
