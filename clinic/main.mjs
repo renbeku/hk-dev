@@ -17,6 +17,7 @@ import orders from './pages/orders.mjs';
 import posts from './pages/posts.mjs';
 import services from './pages/services.mjs';
 import waits from './pages/waits.mjs';
+import greetings from './pages/greetings.mjs';
 import reviews from './pages/reviews.mjs';
 import notices from './pages/notices.mjs';
 import settings from './pages/settings.mjs';
@@ -31,15 +32,15 @@ import { offerPin } from './pin.mjs';
 import { linkResume, lostBackup, showAsks } from './secure.mjs';
 
 // «Запись» у сотрудника это записи по врачам; у общего входа, которому они закрыты, общий график медцентра.
-const PAGES = { home, rooms, board: (el, ctx) => (me.member ? board : calendar)(el, ctx), patients, hours, shifts, chats, doctors, branches, page, services, waits, posts, orders, reviews, notices, staff, devices, history, settings };
+const PAGES = { home, rooms, board: (el, ctx) => (me.member ? board : calendar)(el, ctx), patients, hours, shifts, chats, doctors, branches, page, services, waits, greetings, posts, orders, reviews, notices, staff, devices, history, settings };
 // Раздел, значок, название, право, нужен ли вход сотрудника. staff и owner: раздел только для входа сотрудника или владельца.
-const NAV = [['home', 'home', tr('Главная')], ['board', 'board', tr('Запись'), 'appts.view'], ['rooms', 'door', tr('Кабинеты'), 'appts.view', true], ['patients', 'user', tr('Пациенты'), 'patients', true], ['waits', 'queue', tr('Лист ожидания'), 'appts.view', true], ['hours', 'clock', tr('График'), 'branch.hours'], ['shifts', 'plan', tr('Смены'), 'appts.view', true], ['chats', 'chat', tr('Сообщения'), 'chats'], ['doctors', 'doc', tr('Врачи'), 'doctors'], ['branches', 'pin', tr('Филиалы'), 'staff'], ['page', 'page', tr('Страница'), 'profile.edit'], ['services', 'price', tr('Услуги и цены'), 'profile.edit', true], ['posts', 'post', tr('Посты'), 'posts'], ['orders', 'bag', tr('Заказы'), 'orders'], ['reviews', 'star', tr('Отзывы')], ['notices', 'bell', tr('Уведомления'), 'notices'],
+const NAV = [['home', 'home', tr('Главная')], ['board', 'board', tr('Запись'), 'appts.view'], ['rooms', 'door', tr('Кабинеты'), 'appts.view', true], ['patients', 'user', tr('Пациенты'), 'patients', true], ['waits', 'queue', tr('Лист ожидания'), 'appts.view', true], ['greetings', 'gift', tr('Поздравления'), 'greet', true], ['hours', 'clock', tr('График'), 'branch.hours'], ['shifts', 'plan', tr('Смены'), 'appts.view', true], ['chats', 'chat', tr('Сообщения'), 'chats'], ['doctors', 'doc', tr('Врачи'), 'doctors'], ['branches', 'pin', tr('Филиалы'), 'staff'], ['page', 'page', tr('Страница'), 'profile.edit'], ['services', 'price', tr('Услуги и цены'), 'profile.edit', true], ['posts', 'post', tr('Посты'), 'posts'], ['orders', 'bag', tr('Заказы'), 'orders'], ['reviews', 'star', tr('Отзывы')], ['notices', 'bell', tr('Уведомления'), 'notices'],
   ['staff', 'team', tr('Персонал'), 'staff.view'], ['devices', 'screen', tr('Устройства'), 'staff'], ['history', 'log', tr('История'), 'audit.view'], ['settings', 'gear', tr('Настройки')]];
 /** Есть ли право. Общий вход медцентра может всё, кроме сотрудников, отделений и истории. general: записи в сам медцентр, у них нет ни филиала, ни отделения. branch.hours: часы своего филиала, заведующему они закрыты. */
 const can = (p) => !p || (p === 'general' ? can('appts.view') && !me.member?.bounded : p === 'branch.hours' ? can('schedule.edit') && me.member?.reach !== 'departments' : p === 'doctors' ? (!!me.member && can('appts.view')) || can('doctors.manage') : p === 'staff' ? !!me.member : p === 'owner' ? me.member?.role === 'owner' : p === 'rooms' ? me.member?.role === 'owner' || ['manager', 'chief'].includes(me.member?.post) : !me.member && /^(audit|staff|departments)\.|^pay$/.test(p) ? false : !me.member || me.member.permissions.includes(p));
 const visible = (name) => { const n = NAV.find((x) => x[0] === name); return !!n && can(n[3]) && (!n[4] || !!me.member); };
 // Разделы с вкладками: в меню один пункт, у каждой вкладки своё право.
-const TABS = { patients: ['patients', 'waits'], doctors: ['doctors', 'shifts'], branches: ['branches', 'hours'], page: ['page', 'posts', 'reviews'] };
+const TABS = { patients: ['patients', 'waits', 'greetings'], doctors: ['doctors', 'shifts'], branches: ['branches', 'hours'], page: ['page', 'posts', 'reviews'] };
 const titleOf = (name) => NAV.find((x) => x[0] === name)[2];
 const groupOf = (name) => Object.keys(TABS).find((g) => TABS[g].includes(name)) || name;
 /** Вкладки раздела, открытые этому человеку. У раздела без вкладок он сам. */

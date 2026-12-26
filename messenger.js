@@ -194,8 +194,8 @@
 
   // Настройки → Конфиденциальность: кто может написать мне по нику и кого я заблокировал(а).
   async function privacySheet() {
-    let pol = 'all', list = [], cpol = 'all', open = [];
-    try { [pol, list, cpol, open] = await Promise.all([srvApi('GET', '/app/me/dm-policy').then(x => x.policy), srvApi('GET', '/app/blocks'), srvApi('GET', '/app/me/calls-policy').then(x => x.policy), window.HK_ROLE === 'patient' ? srvApi('GET', '/app/me/clinic-access') : null]); } catch (e) { toast(errText(e)); return; }
+    let pol = 'all', list = [], cpol = 'all', open = [], quiet = [];
+    try { [pol, list, cpol, open, quiet] = await Promise.all([srvApi('GET', '/app/me/dm-policy').then(x => x.policy), srvApi('GET', '/app/blocks'), srvApi('GET', '/app/me/calls-policy').then(x => x.policy), window.HK_ROLE === 'patient' ? srvApi('GET', '/app/me/clinic-access') : null, srvApi('GET', '/app/me/greetings')]); } catch (e) { toast(errText(e)); return; }
     const isPat = true;   // поиск по нику и переписка — у всех аккаунтов приложения
     window.openSheet('Конфиденциальность', `<div class="st-list">
       ${isPat ? `<div class="st-row"><div><b>Писать мне по нику</b></div><i class="switch${pol === 'all' ? ' on' : ''}" data-dm-sw></i></div>
@@ -204,6 +204,8 @@
       ${open ? `<h4 class="st-h">Доступ медцентров к моим данным</h4>
       <div class="st-list">${open.length ? open.map(c => `<div class="st-row"><div><b data-no-i18n>${H(c.name)}</b><small>Видит дату рождения, пол и город</small></div><button class="st-out" data-unshare="${H(c.id)}" data-name="${H(c.name)}">Отозвать</button></div>`).join('')
         : '<div class="st-row"><div><small>Вы никому не открыли эти данные</small></div></div>'}</div>` : ''}
+      ${quiet.length ? `<h4 class="st-h">Поздравления от медцентров</h4>
+      <div class="st-list">${quiet.map(c => `<div class="st-row"><div><b data-no-i18n>${H(c.name)}</b><small>Вы отказались от поздравлений</small></div><button class="st-out" data-greet-on="${H(c.id)}">Снова получать</button></div>`).join('')}</div>` : ''}
       <h4 class="st-h">Заблокированные</h4>
       <div class="st-list">${list.length ? list.map(u => `<div class="st-row"><span class="set-ico bl-ava">${u.avatar ? `<img src="${H(u.avatar)}" alt="">` : icon('user')}</span><div><b>${u.nick ? '@' + H(u.nick) : 'Пользователь'}</b></div><button class="st-out" data-unblock="${H(u.id)}">Разблокировать</button></div>`).join('')
         : '<div class="st-row"><div><small>Никого нет. Заблокировать собеседника можно в переписке, нажав на его имя</small></div></div>'}</div>`, 'privacy');
@@ -231,6 +233,8 @@
       catch (er) { toast(errText(er)); }
       return;
     }
+    const gr = e.target.closest('[data-greet-on]');
+    if (gr) { try { await srvApi('PUT', '/app/me/greetings/' + gr.dataset.greetOn, { on: true }); toast('Поздравления снова включены'); privacySheet(); } catch (er) { toast(errText(er)); } return; }
     const us = e.target.closest('[data-unshare]');
     if (us) {
       window.openSheet('Отозвать доступ', `<p class="sh-note">Медцентр «${H(us.dataset.name)}» больше не увидит дату рождения, пол и город из вашего аккаунта. Записи на приём останутся.</p>

@@ -2695,3 +2695,7 @@ html:not(#_x1) .bk-pol{display:block;margin:0 0 0 26PX;min-height:36PX;padding:0
 /* Окно записи: с галочкой для медцентра на маленьком экране остаются видны хотя бы два ряда времени, не поместившееся листается вместе с окном. */
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #bkSheet>.bk-times{min-height:96PX}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #bkSheet{overflow-y:auto;scrollbar-width:none}
+/* Уведомления: «Не получать» под поздравлением медцентра. Пока строку смахивают, кнопка скрыта. */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-off{display:block;min-height:36PX;margin:0 0 2PX 64PX;padding:0 2PX;border:0;background:none;font:inherit;font-size:13PX;font-weight:500;text-align:left;color:var(--hk-accent)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-off:disabled{opacity:.5}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-item.swiping .nf-off,html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .nf-item.gone .nf-off{visibility:hidden}

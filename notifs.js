@@ -19,6 +19,7 @@
     profile_approved: ['ok', 'M5 12.5l4.5 4.5L19 7.5'], diploma_approved: ['ok', 'M5 12.5l4.5 4.5L19 7.5'], diploma_rejected: ['bad', 'M7 7l10 10M17 7L7 17'], registration_approved: ['ok', 'M5 12.5l4.5 4.5L19 7.5'], verified: ['ok', 'M5 12.5l4.5 4.5L19 7.5'], account_unblocked: ['ok', 'M5 12.5l4.5 4.5L19 7.5'],
     profile_rejected: ['bad', 'M7 7l10 10M17 7L7 17'], registration_rejected: ['bad', 'M7 7l10 10M17 7L7 17'], account_blocked: ['bad', 'M7 7l10 10M17 7L7 17'], comment_hidden: ['bad', 'M7 7l10 10M17 7L7 17'], unverified: ['bad', 'M7 7l10 10M17 7L7 17'],
     appt_new: ['blue', 'M5 7.5h14v11.5H5zM5 11h14M9 4.5v4M15 4.5v4'], appt_ask: ['blue', 'M5 7.5h14v11.5H5zM5 11h14M9 4.5v4M15 4.5v4'], appt_moved: ['blue', 'M5 7.5h14v11.5H5zM5 11h14M9 4.5v4M15 4.5v4'], appt_free: ['blue', 'M5 7.5h14v11.5H5zM5 11h14M9 4.5v4M15 4.5v4'], appt_cancelled: ['bad', 'M5 7.5h14v11.5H5zM5 11h14M9 4.5v4M15 4.5v4'],
+    clinic_greeting: ['blue', 'M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7C9 7 7 5.500 8 4s4 0 4 3c0-3 3-4.500 4-3s-1 3-4 3'],
     plan_changed: ['gold', 'M12 4l2.4 5 5.6.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.6-.8z'],
     comment_reply: ['blue', 'M5 6h14v9H10l-4 3.5V15H5z'], post_comment: ['blue', 'M5 6h14v9H10l-4 3.5V15H5z'],
     post_like: ['bad', 'M12 19s-7-4.4-7-9.3A3.7 3.7 0 0 1 12 8a3.7 3.7 0 0 1 7 1.7C19 14.6 12 19 12 19z'],
@@ -63,6 +64,8 @@
       <span class="nf-faces${reqs.length > 1 ? ' two' : ''}">${reqs.slice(0, 2).reverse().map(c => face(c.peer.avatar, c.peer.name)).join('')}</span>
       <span class="nf-txt"><b>Запросы на переписку</b><small data-no-i18n>${H(reqs[0].peer.name)}${reqs.length > 1 ? ` +${reqs.length - 1}` : ''}</small></span>
       <em class="nf-num">${reqs.length > 99 ? '99+' : reqs.length}</em><svg class="nf-go" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : '';
+  // Под поздравлением медцентра кнопка отказа: действует сразу и только для этого медцентра.
+  const offBtn = n => `<button class="nf-off" type="button" data-nf-off="${H(n.clinic.id)}">${n.clinic.off ? 'Снова получать' : 'Не получать'}</button>`;
   // Каждое уведомление можно смахнуть влево (как на iOS): за ним кнопка «Удалить», длинный свайп удаляет сразу.
   const listHTML = () => reqRow() + (items.length
     ? `<div class="nf-list">${items.map((n, i) => `${i === 0 || groupOf(items[i - 1].at) !== groupOf(n.at) ? `<h4 class="nf-group">${groupOf(n.at)}</h4>` : ''}
@@ -70,7 +73,7 @@
           <button class="nf-del" data-nf-del="${H(n.id)}" tabindex="-1" aria-label="Удалить уведомление"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Удалить</span></button>
           <button class="nf-row${n.read ? '' : ' new'}" data-nf="${i}">${n.avatar || n.who && n.who !== 'HealKap' && !/^order_/.test(n.kind) ? face(n.avatar, n.who || n.rest || n.title) : icon(n.kind)}
             <span class="nf-txt"><span class="nf-line"><span data-no-i18n>${line(n)}</span> <em>${ago(n.at)}</em></span></span>${n.pic ? `<img class="nf-pic" src="${H(n.pic)}" alt="" data-nf-img>` : ''}
-          </button>
+          </button>${n.clinic && n.clinic.id ? offBtn(n) : ''}
         </div>`).join('')}</div>`
     : `<div class="nf-empty"><span class="nf-ico big"><svg><use href="#i-bell"/></svg></span><b>Уведомлений пока нет</b><small>Здесь появятся решения по проверкам, записи на приём и другие новости от HealKap</small></div>`);
   // Фото удалено или больше не видно: остаётся буква, картинка справа исчезает.
@@ -109,6 +112,16 @@
   const back = () => { window.openSheet('Уведомления', '', 'notifs'); render(); };
   // Крестик в «Запросах» возвращает в «Уведомления», второй раз закрывает шторку.
   document.getElementById('shClose')?.addEventListener('click', e => { if (sheetIs('requests')) { e.stopImmediatePropagation(); back(); } }, true);
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-nf-off]'); if (!b || b.disabled) return;
+    const id = b.dataset.nfOff, mine = items.filter(n => n.clinic && n.clinic.id === id), on = !!(mine[0] && mine[0].clinic.off);
+    b.disabled = true;
+    try { await api('PUT', '/app/me/greetings/' + id, { on }); }
+    catch (_) { b.disabled = false; window.toast && toast('Нет связи с сервером'); return; }
+    mine.forEach(n => { n.clinic.off = !on; }); tap('success');
+    document.querySelectorAll(`[data-nf-off="${id}"]`).forEach(x => { x.disabled = false; x.textContent = on ? 'Не получать' : 'Снова получать'; });
+    window.toast && toast(on ? 'Поздравления снова включены' : 'Этот медцентр больше не будет вас поздравлять');
+  });
   // ---- Настройки уведомлений: push на этот телефон и какие уведомления приходят. ----
   const nsRow = (it) => `<button class="set-row ns-row${it.locked ? ' locked' : ''}" role="switch" aria-checked="${it.on}" ${it.locked ? 'aria-disabled="true"' : `data-ns="${H(it.key)}"`}>
       <span class="ns-txt"><b>${H(it.label)}</b>${it.hint ? `<small>${H(it.hint)}</small>` : ''}</span><span class="switch${it.on ? ' on' : ''}"></span></button>`;
