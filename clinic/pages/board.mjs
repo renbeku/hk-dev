@@ -1,9 +1,10 @@
-// Расписание врачей: записи пациентов по врачам. День со шкалой времени и переносом мышью или неделя.
+// «Запись»: записи пациентов по врачам. День со шкалой времени и переносом мышью или неделя. Отсюда же выходной и часы медцентра в отдельный день и печать.
 // Время показано в поясе выбранного филиала. Пересечения и смены проверяет сервер.
 import { $, addDays, avatar, dayLong, dayShort, draw, empty, get, getBranches, html, icon, loading, monday, place as here, plural, run, weekday, tzText } from '../core.mjs';
 import { OPEN, ST, moveAppt, newAppt, openAppt, watch } from '../appts.mjs';
 import { asksCard, confirmWait, loadAsks, loadWaiting, onAsk, waitingCard } from '../asks.mjs';
 import { hm, local, min, place } from '../day.mjs';
+import { openDay, openOwn } from '../day-hours.mjs';
 import { deptLine } from '../perms.mjs';
 import { serviceText, tr, word } from '../i18n.mjs';
 
@@ -24,11 +25,13 @@ export default async function (el, { me, can, go, arg, alive, refreshCounts }) {
 
   async function load() {
     const my = ++turn, q = `from=${addDays(first(), -1)}&days=${span() + 2}`;
-    const [s, a, lost, asks, waiting] = await Promise.all([get('/app/clinic/shifts?' + q), get('/app/clinic/appts?' + q), get('/app/clinic/appts/lost'), loadAsks(), loadWaiting()]);
+    const [s, a, lost, asks, waiting, cal] = await Promise.all([get('/app/clinic/shifts?' + q), get('/app/clinic/appts?' + q), get('/app/clinic/appts/lost'), loadAsks(), loadWaiting(), can('general') ? get(`/app/schedule/calendar?from=${first()}&days=${span()}`) : null]);
     if (!alive() || my !== turn || drag) return;
     const spot = (x) => { const l = local(x.at, br.tz); return { ...x, day: l.day, a: l.min, b: l.min + x.minutes }; };
     const appts = a.appts.map(spot);
-    data = { asks, waiting, lost: here() ? lost.filter((x) => x.branchId === here()) : lost, doctors: s.doctors, absences: s.absences, shifts: s.shifts.filter((x) => x.branchId === br.id).map((x) => ({ ...x, a: min(x.from), b: min(x.to) })),
+    const days = cal?.days || [];
+    // own: записи в сам медцентр, без врача; hours: выходные и особые часы.
+    data = { shut: cal?.booking === false, hours: new Map(days.map((d) => [d.day, d])), own: days.flatMap((d) => d.slots.filter((x) => x.status === 'booked').map((x) => ({ ...x, day: d.day }))), asks, waiting, lost: here() ? lost.filter((x) => x.branchId === here()) : lost, doctors: s.doctors, absences: s.absences, shifts: s.shifts.filter((x) => x.branchId === br.id).map((x) => ({ ...x, a: min(x.from), b: min(x.to) })),
       appts: appts.filter((x) => x.branchId === br.id && (off || OPEN.includes(x.status) || x.status === 'done')),
       busy: [...a.busy.map(spot), ...appts.filter((x) => x.branchId !== br.id && OPEN.includes(x.status))] };
     render();
@@ -38,6 +41,7 @@ export default async function (el, { me, can, go, arg, alive, refreshCounts }) {
   const on = (list, id, d) => list.filter((x) => x.doctorId === id && x.day === d);
   // Врач ушёл из медцентра или его аккаунт не работает: новых записей к нему нет, а прежние видны, пока их не перенесут.
   const OFF = { left: tr('Больше не работает в медцентре'), away: tr('Временно недоступен') };
+  const dayTag = (d) => { const x = data.hours.get(d); return x?.off ? tr('Выходной') : x?.special ? tr('Особые часы') : ''; };
   const label = (a) => `${hm(a.a)}, ${a.patient}, ${ST[a.status]}`;
 
   function dayView() {
@@ -54,18 +58,27 @@ export default async function (el, { me, can, go, arg, alive, refreshCounts }) {
   }
   function weekView() {
     const days = Array.from({ length: 7 }, (_, i) => addDays(first(), i)), t = today();
-    return html`<div class="card grid-wrap"><table class="grid week"><thead><tr><th>${tr('Врач')}</th>${days.map((d) => html`<th class="${d === t ? 'today' : ''}"><button data-day="${d}"><span>${weekday(d)}</span><b>${dayShort(d)}</b></button></th>`)}</tr></thead><tbody>
+    return html`<div class="card grid-wrap"><table class="grid week"><thead><tr><th>${tr('Врач')}</th>${days.map((d) => html`<th class="${d === t ? 'today' : ''}"><button data-day="${d}"><span>${weekday(d)}</span><b>${dayShort(d)}</b><small>${dayTag(d)}</small></button></th>`)}</tr></thead><tbody>
       ${data.doctors.map((d) => html`<tr><th><div class="who">${avatar(d.name, d.avatar)}<div><b>${d.name}</b><small>${d.off ? OFF[d.off] : word(d.specialty)}</small></div></div></th>${days.map((x) => html`<td class="${x === t ? 'today' : ''}">${away(d.id, x) ? html`<p class="muted small">${tr('Отсутствует')}</p>` : !on(data.shifts, d.id, x).length && html`<p class="muted small">${tr('Нет смены')}</p>`}${on(data.appts, d.id, x).map((a) => html`<button class="pill appt st-${a.status}" data-id="${a.id}" title="${label(a)}"><b>${hm(a.a)} ${a.patient}</b><small>${ST[a.status]}</small></button>`)}</td>`)}</tr>`)}</tbody></table></div>`;
   }
+  const dayEdit = () => can('general.edit') && data.hours.has(day) && day >= today();
+  /** Список дня: печать, а тем, кто ведёт график медцентра, ещё выходной и часы. */
+  function dayList() {
+    const list = [...data.appts.filter((a) => a.day === day && (OPEN.includes(a.status) || a.status === 'done')).map((a) => ({ m: a.a, t: hm(a.a), patient: a.patient, service: a.service, doctor: data.doctors.find((d) => d.id === a.doctorId)?.name || a.doctor || '' })),
+      ...data.own.filter((x) => x.day === day).map((x) => ({ m: min(x.t), t: x.t, patient: x.appt.patient, service: x.appt.service, doctor: '' }))].sort((x, y) => x.m - y.m);
+    openDay(data.hours.get(day) || { day }, list, { edit: dayEdit(), go, load, note: branches.length > 1 ? tr('Часы и выходной действуют во всех филиалах') : '' });
+  }
   function render() {
-    const w = $('.grid-wrap,.day-wrap', el), pos = w && [w.scrollTop, w.scrollLeft], n = data.appts.filter((a) => a.day >= first() && a.day < addDays(first(), span()) && (OPEN.includes(a.status) || a.status === 'done')).length;
-    draw(el, html`<header class="head"><div><h1>Расписание врачей</h1><b class="cap">${view === 'day' ? dayLong(day) : tr`${dayShort(first())} по ${dayShort(addDays(first(), 6))}`}</b><p class="muted small">${branches.length > 1 ? br.name + ', ' : ''}${plural(n, tr('запись'), tr('записи'), tr('записей'))}, ${tr`время ${tzText(br.tz)}`}</p>${deptLine(me)}</div>
-      <div class="tools"><button class="round" data-nav="-1" aria-label="${view === 'day' ? tr('Прошлый день') : tr('Прошлая неделя')}">${icon('left')}</button><button class="btn" data-nav="0">Сегодня</button><button class="round" data-nav="1" aria-label="${view === 'day' ? tr('Следующий день') : tr('Следующая неделя')}">${icon('right')}</button></div></header>
+    const w = $('.grid-wrap,.day-wrap', el), pos = w && [w.scrollTop, w.scrollLeft], n = data.appts.filter((a) => a.day >= first() && a.day < addDays(first(), span()) && (OPEN.includes(a.status) || a.status === 'done')).length + data.own.length, mark = view === 'day' && dayTag(day);
+    draw(el, html`<header class="head"><div><h1>Запись</h1><b class="cap">${view === 'day' ? dayLong(day) : tr`${dayShort(first())} по ${dayShort(addDays(first(), 6))}`}</b><p class="muted small">${branches.length > 1 ? br.name + ', ' : ''}${plural(n, tr('запись'), tr('записи'), tr('записей'))}, ${tr`время ${tzText(br.tz)}`}${mark && ', ' + mark.toLowerCase()}</p>${deptLine(me)}</div>
+      <div class="tools">${view === 'day' && html`<button class="btn" data-list>${dayEdit() ? tr('Часы дня и печать') : tr('Печать списка')}</button>`}<button class="round" data-nav="-1" aria-label="${view === 'day' ? tr('Прошлый день') : tr('Прошлая неделя')}">${icon('left')}</button><button class="btn" data-nav="0">Сегодня</button><button class="round" data-nav="1" aria-label="${view === 'day' ? tr('Следующий день') : tr('Следующая неделя')}">${icon('right')}</button></div></header>
       <div class="bar">${branches.length > 1 && !here() && html`<select name="branch" aria-label="Филиал">${branches.map((b) => html`<option value="${b.id}" ${b.id === br.id ? 'selected' : ''}>${b.name}</option>`)}</select>`}<div class="chips">${[['day', tr('День')], ['week', tr('Неделя')]].map(([k, t]) => html`<button class="chip ${k === view ? 'on' : ''}" data-view="${k}" aria-pressed="${k === view}">${t}</button>`)}</div><input type="date" name="date" value="${day}" aria-label="Выбрать день"><button class="chip ${off ? 'on' : ''}" data-off aria-pressed="${off}">Показать отменённые</button>
         ${edit && ctx.doctors.length > 0 && html`<div class="tools"><button class="btn primary" data-new>Записать пациента</button></div>`}</div>
+      ${data.shut && html`<p class="muted">${tr('Пациенты сейчас не могут записаться: запись на приём недоступна на вашем тарифе или отключена HealKap.')}</p>`}
       ${waitingCard(data.waiting, branches, edit)}
       ${asksCard(data.asks, branches, edit)}
       ${data.lost.length > 0 && html`<section class="card lost"><h2>${tr('Записи без врача')}</h2><p class="muted small">${edit ? tr('Врач не сможет принять этих пациентов. Откройте запись, чтобы перенести её к другому врачу или отменить. Пациент получит уведомление.') : tr('Врач не сможет принять этих пациентов. Попросите администратора перенести или отменить записи.')}</p><ul class="rows">${data.lost.map((x) => { const l = local(x.at, x.tz); return html`<li><button data-id="${x.id}"><div><b>${dayShort(l.day)}, ${hm(l.min)}, ${x.patient}</b><small>${x.doctor}: ${OFF[x.off].toLowerCase()}</small></div></button></li>`; })}</ul></section>`}
+      ${data.own.length > 0 && html`<section class="card"><h2>${tr('Записи в медцентр, не к врачу')}</h2><ul class="rows">${data.own.map((x, i) => html`<li><button data-own="${i}"><div><b>${dayShort(x.day)}, ${x.t}, ${x.appt.patient}</b><small>${serviceText(x.appt.service) || tr('Приём')}</small></div></button></li>`)}</ul></section>`}
       ${data.doctors.length ? (view === 'day' ? dayView() : weekView()) : html`<section class="card">${empty(me.member?.reach === 'clinic' ? tr('В медцентре пока нет врачей. Сначала пригласите их') : tr('Здесь пока нет ваших врачей. Врачей принимает главврач или владелец медцентра'))}</section>`}
       ${view === 'day' && data.doctors.length > 0 && html`<p class="muted small">${data.shifts.some((s) => s.day === day) ? edit && tr('Нажмите на свободное время, чтобы записать пациента. Запись можно перетащить мышью на другое время или к другому врачу.') : html`${tr('На этот день смен нет, поэтому записать никого нельзя.')} ${can('schedule.edit') && html`<button class="link" data-shifts>Задать часы врачей</button>`}`}</p>`}`);
     place(el);
@@ -128,6 +141,8 @@ export default async function (el, { me, can, go, arg, alive, refreshCounts }) {
     if (d.day) { day = d.day; view = 'day'; save(); run(null, load); }
     if ('off' in d) { off = !off; run(null, load); }
     if ('new' in d) start();
+    if ('list' in d) dayList();
+    if (d.own) { const x = data.own[d.own]; openOwn(x.day, x, { manage: edit, load }); }
     if ('shifts' in d) go('doctors');
     if (d.id) run(null, () => openAppt(ctx, d.id));
   };

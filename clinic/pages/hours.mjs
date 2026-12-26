@@ -13,7 +13,7 @@ export default async function (el, { alive, go, can }) {
   const { rules } = await get('/app/schedule');
   if (!alive()) return;
   const num = (name, label, v, min, max) => html`<label>${label}<input type="number" name="${name}" value="${v}" min="${min}" max="${max}" required></label>`;
-  draw(el, html`<header class="head"><div><h1>График</h1><p class="muted">Часы работы медцентра. Врачи принимают только в эти часы, график каждого врача в разделе «Врачи». Отдельный день меняется в разделе «Записи»</p></div><button class="btn primary" form="hours">Сохранить</button></header>
+  draw(el, html`<header class="head"><div><h1>График</h1><p class="muted">Часы работы медцентра. Врачи принимают только в эти часы, график каждого врача в разделе «Врачи». Отдельный день меняется в разделе «Запись»</p></div><button class="btn primary" form="hours">Сохранить</button></header>
     <form id="hours" class="cols"><section class="card"><h2>Часы работы</h2>${WD.map(([d, t]) => html`<div class="wd"><b>${t}</b><div data-wd="${d}">${(rules.week[d] || []).map(range)}</div><button type="button" class="btn small" data-add="${d}">Добавить часы</button></div>`)}
       <div class="wd"><b>Перерывы</b><div data-wd="breaks">${rules.breaks.map(range)}</div><button type="button" class="btn small" data-add="breaks">Добавить перерыв</button></div></section>
     <section class="card form"><h2>Правила записи</h2><label>Длительность приёма<select name="slot">${SLOTS.map((n) => html`<option value="${n}" ${n === rules.slot ? 'selected' : ''}>${n} минут</option>`)}</select></label>
