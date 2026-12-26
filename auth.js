@@ -46,7 +46,7 @@
   const telOf = a => String(a.phone).startsWith('@') ? (a.tel ? full(a.tel) : '') : full(a.phone);
   const CITIES = ['Ереван', 'Гюмри', 'Ванадзор', 'Вагаршапат', 'Абовян', 'Капан', 'Раздан', 'Армавир', 'Гавар', 'Артик', 'Чаренцаван', 'Севан', 'Масис', 'Арташат', 'Иджеван', 'Горис', 'Аштарак', 'Дилижан', 'Джермук'];
   const NAME_RE = /^[A-Za-z]+(?:[ '\-][A-Za-z]+)*$/;
-  const ageOk = dt => { const lim = new Date(); lim.setFullYear(lim.getFullYear() - 14); return dt <= lim; };
+  const ageOk = dt => { const lim = new Date(); lim.setFullYear(lim.getFullYear() - 16); return dt <= lim; };
   // Личные данные (почта, телефон, дата рождения) на устройство не пишем: они только в памяти до перезапуска,
   // дату рождения сервер отдаёт в /app/me, почту и телефон показываем маской. В hk_accts — имя, город, роль, фото.
   const PRIV = ['email', 'tel', 'birth'], MEM = {};
@@ -708,7 +708,7 @@
     const d = F.elements.d, m = F.elements.m, y = F.elements.y;
     for (let i = 1; i <= 31; i++) d.insertAdjacentHTML('beforeend', `<option value="${i}">${i}</option>`);
     months().forEach((n, i) => m.insertAdjacentHTML('beforeend', `<option value="${i + 1}">${n}</option>`));
-    for (let i = new Date().getFullYear() - 14; i >= 1920; i--) y.insertAdjacentHTML('beforeend', `<option>${i}</option>`);
+    for (let i = new Date().getFullYear() - 16; i >= 1920; i--) y.insertAdjacentHTML('beforeend', `<option>${i}</option>`);
   })();
   F.querySelectorAll('[data-sex]').forEach(b => b.addEventListener('click', () => { sex = b.dataset.sex; F.querySelectorAll('[data-sex]').forEach(x => x.classList.toggle('on', x === b)); }));
   /* Тип аккаунта: пациент входит сразу, врач — после проверки модератором. */
@@ -811,7 +811,7 @@
     const dt = new Date(y, m - 1, d);
     if (role === 'patient') {
       if (!d || !m || !y || dt.getDate() !== d || dt.getMonth() !== m - 1 || dt > new Date()) return regErr('Проверьте дату рождения', F.elements.d);
-      if (!ageOk(dt)) return regErr('Регистрация доступна с 14 лет', F.elements.d);
+      if (!ageOk(dt)) return regErr('Регистрация доступна с 16 лет', F.elements.d);
       if (!sex) return regErr('Выберите пол', F.querySelector('[data-sex]'));
     }
     if (role === 'doctor') {
@@ -833,7 +833,7 @@
     if (window.hkPushAsk) window.hkPushAsk(); // новому аккаунту уведомления и виброотклик включены сразу
     try { localStorage.setItem('hk_haptics', '1'); } catch (_) {}
     regBusy = true; $('auReg').disabled = true; let r;
-    const body = { role, login: v('login'), city: a.city, email: a.email, ...(signup ? { signup } : { password: F.elements.pw.value, captchaId: capId || undefined, captchaAnswer: $('auCap').value.trim() || undefined }) };
+    const body = { role, consent: { version: window.HK_LEGAL.version, lang: window.HK_LEGAL.lang() }, login: v('login'), city: a.city, email: a.email, ...(signup ? { signup } : { password: F.elements.pw.value, captchaId: capId || undefined, captchaAnswer: $('auCap').value.trim() || undefined }) };
     if (role === 'patient') Object.assign(body, { last: a.last, first: a.first, mid: a.mid, birth: a.birth, sex });
     else Object.assign(body, { last: a.last, first: a.first, mid: a.mid, birth: a.birth, specialty: spec, ...(exp ? { experience: +exp } : {}), license: v('license'), about: v('about') });
     try { r = await api('POST', '/app/auth/register', body); }
