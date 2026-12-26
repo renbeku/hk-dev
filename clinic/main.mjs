@@ -50,7 +50,7 @@ async function go(name, arg) {
   if (!me || locked) return;
   if (!visible(name)) name = 'home';
   if (leave) { const f = leave; leave = null; f(); }
-  if (place() && arg?.branch && arg.branch !== place()) { setPlace(arg.branch); $('#place').value = arg.branch; }   // открывают запись другого филиала
+  if ((place() || arg?.open) && arg?.branch && arg.branch !== place() && $('#place')) { setPlace(arg.branch); $('#place').value = arg.branch; }   // открывают другой филиал или его запись
   cur = name;
   const my = ++turn, view = $('#view');
   $$('#nav button').forEach((b) => { const on = b.dataset.go === name; b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });

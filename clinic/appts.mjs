@@ -13,8 +13,9 @@ export const money = (v, cur) => (v / 100).toLocaleString('ru-RU', { maximumFrac
 const at = (iso, tz) => { const l = local(iso, tz); return { ...l, text: `${dayShort(l.day)}, ${hm(l.min)}` }; };
 const options = (list, on, none) => html`${none && html`<option value="">${none}</option>`}${list.map((o) => html`<option value="${o.id}" ${o.id === on ? 'selected' : ''}>${o.name}</option>`)}`;
 
+const roomField = (br, v, edit) => html`<label>Кабинет<select name="room" ${br.rooms.length ? 'required' : ''}>${!edit && html`<option value="shift">${tr('Как в смене врача')}</option>`}${options(br.rooms, v.roomId, br.rooms.length ? edit && !v.roomId && tr('Выберите кабинет') : tr('Без кабинета'))}</select></label>`;
 /** ctx: { branches, doctors, can, done }. done(day) перечитывает раздел после изменения. */
-const slotFields = (ctx, br, v, edit) => html`<div class="two"><label>Врач<select name="doctor">${options(ctx.doctors, v.doctorId)}</select></label><label>Кабинет<select name="room" ${br.rooms.length ? 'required' : ''}>${!edit && html`<option value="shift">${tr('Как в смене врача')}</option>`}${options(br.rooms, v.roomId, br.rooms.length ? edit && !v.roomId && tr('Выберите кабинет') : tr('Без кабинета'))}</select></label></div>
+const slotFields = (ctx, br, v, edit) => html`<div class="two"><label>Врач<select name="doctor">${options(ctx.doctors, v.doctorId)}</select></label>${roomField(br, v, edit)}</div>
   <div class="two"><label>День<input type="date" name="day" value="${v.day}" required></label><label>${tr('Начало')}${timeField(v.time, tr('Начало'), 'time')}</label></div>
   <div class="two"><label>Длительность, минут<input type="number" name="minutes" min="5" max="240" step="5" value="${v.minutes}" list="lengths" required></label><datalist id="lengths">${LENGTHS.map((n) => html`<option value="${n}"></option>`)}</datalist><label>Источник записи<select name="source">${options(Object.entries(SRC).filter(([id]) => id !== 'app' || v.source === 'app').map(([id, name]) => ({ id, name })), v.source || 'phone')}</select></label></div>
   <label>Услуга<input name="service" maxlength="120" value="${serviceText(v.service)}" data-raw="${v.service || ''}" list="svc-list" autocomplete="off"></label><datalist id="svc-list">${(ctx.services || []).map((s) => html`<option value="${s.name}">${s.category}</option>`)}</datalist>
@@ -80,9 +81,9 @@ export function patientPicker(d, patient = null, fresh = true) {
     } };
 }
 
-/** Новая запись. at: { doctorId, day, time }, patient: уже выбранный пациент. */
+/** Новая запись. at: { doctorId, day, time }, patient: уже выбранный пациент. ctx.where(врач, день, минуты): филиал, где врач тогда принимает; есть, только когда открыты все филиалы, тогда филиал можно выбрать и здесь. */
 export function newAppt(ctx, br, start, patient = null) {
-  const d = dialog(tr('Новая запись'), html`${ctx.branches.length > 1 && html`<p class="muted">Филиал: ${br.name}</p>`}<div id="who"></div>${slotFields(ctx, br, { minutes: 30, ...start })}
+  const d = dialog(tr('Новая запись'), html`${ctx.where ? html`<label>Филиал<select name="branch">${options(ctx.branches, br.id)}</select></label>` : ctx.branches.length > 1 && html`<p class="muted">Филиал: ${br.name}</p>`}<div id="who"></div>${slotFields(ctx, br, { minutes: 30, ...start })}
     <label>Статус<select name="status">${options(['new', 'pending', 'confirmed'].map((id) => ({ id, name: ST[id] })), 'new')}</select></label>
     <div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn primary" data-k="save">Записать</button></div>`, {
     onClick: (b, close) => {
@@ -94,7 +95,13 @@ export function newAppt(ctx, br, start, patient = null) {
         await post('/app/clinic/appts', body); close(); toast(tr('Пациент записан')); await ctx.done(f.elements.day.value);
       });
     }, onClose: () => { $('#dlg').onchange = null; } });
-  d.onchange = (e) => onService(ctx, $('form', d), br, e.target);
+  d.onchange = (e) => {
+    const f = $('form', d), n = e.target.name, el = f.elements;
+    // Сменили врача или день: филиал тот, где врач в это время принимает. Кабинеты у филиала свои.
+    const to = n === 'branch' ? e.target.value : ctx.where && (n === 'doctor' || n === 'day') ? ctx.where(el.doctor.value, el.day.value, min(timeOf(el.time)))?.id : null, b = to && ctx.branches.find((x) => x.id === to);
+    if (b && b !== br) { br = b; el.branch.value = b.id; const t = document.createElement('template'); draw(t, roomField(br, {})); el.room.closest('label').replaceWith(t.content); }
+    onService(ctx, f, br, n === 'branch' ? el.doctor : e.target);
+  };
   const who = patientPicker(d, patient), f = $('form', d);
   if (start.service) { onService(ctx, f, br, f.elements.service); if (start.minutes) f.elements.minutes.value = start.minutes; }
 }
@@ -107,9 +114,10 @@ function askReason(title, text, label, action, danger) {
 }
 /** Перенос мышью: подтверждение и причина. */
 export const moveAppt = (ctx, br, a, to) => {
+  const place = to.branchId && to.branchId !== a.branchId ? ctx.branches.find((b) => b.id === to.branchId) : null;
   const name = (id) => ctx.doctors.find((d) => d.id === id)?.name || (id === a.doctorId ? a.doctor : '') || '', was = at(a.at, br.tz);
-  askReason(tr('Перенести запись?'), `${a.patient}: ${was.text}${to.doctorId !== a.doctorId ? ', ' + name(a.doctorId) : ''} → ${dayShort(to.day)}, ${hm(to.min)}${to.doctorId !== a.doctorId ? ', ' + name(to.doctorId) : ''}`, tr('Перенести'), async (reason) => {
-    await api('PATCH', '/app/clinic/appts/' + a.id, { v: a.v, doctorId: to.doctorId, at: moment(to.day, to.min, br.tz), reason });
+  askReason(tr('Перенести запись?'), `${a.patient}: ${was.text}${to.doctorId !== a.doctorId ? ', ' + name(a.doctorId) : ''} → ${dayShort(to.day)}, ${hm(to.min)}${to.doctorId !== a.doctorId ? ', ' + name(to.doctorId) : ''}${place ? ', ' + place.name : ''}`, tr('Перенести'), async (reason) => {
+    await api('PATCH', '/app/clinic/appts/' + a.id, { v: a.v, doctorId: to.doctorId, at: moment(to.day, to.min, br.tz), ...(place ? { branchId: place.id } : {}), reason });
     toast(tr('Запись перенесена')); await ctx.done();
   });
 };

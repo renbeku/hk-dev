@@ -138,7 +138,8 @@ nav button[data-go=board] span{white-space:normal;line-height:1.15}
 .slot.free:hover{background:rgb(var(--ink)/.08);color:inherit}.slot.closed{background:repeating-linear-gradient(135deg,rgb(var(--ink)/.07) 0 6px,transparent 6px 12px);color:var(--muted)}
 .slot.booked{color:inherit;background:rgba(13,138,247,.24);border:1px solid var(--accent);line-height:1.25}.slot.booked b,.slot.booked small{display:block;overflow:hidden;text-overflow:ellipsis;font-size:12px}
 .slot:disabled{opacity:1}
-table.list{width:100%;border-collapse:collapse}.list th,.list td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}.list th{color:var(--muted);font-weight:400;font-size:13px}
+table.list{width:100%;border-collapse:collapse}.list th,.list td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}.list td{vertical-align:top}.list td:first-child{white-space:nowrap}.list td small{display:block;color:var(--muted)}.dlg.wide{width:min(820px,92vw)}.dlg.wide .hours{max-width:480px}
+.list th{color:var(--muted);font-weight:400;font-size:13px}
 
 /* График */
 .wd{display:grid;grid-template-columns:120px 1fr auto;gap:12px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}.wd:first-of-type{border-top:0}
@@ -256,7 +257,7 @@ input.pin{text-align:center;letter-spacing:.5em;font-size:22px}
 .plan-now{display:flex;align-items:center;gap:12px;margin-bottom:12px}.plan-now .badge{width:40px;height:40px}.plan-now>div{min-width:0}.plan-now b{display:block;font-size:20px;line-height:1.25}
 .plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}.plans>li{display:flex;flex-direction:column;min-width:0;padding:16px;border:1px solid var(--line);border-radius:18px;background:rgb(var(--ink)/.025)}.plans>li.on{border-color:var(--accent)}
 .plan-head{display:flex;align-items:center;gap:9px;min-height:28px}.plan-head b{flex:1;min-width:0;font-size:18px}.plan-price{margin-top:8px}.plan-price b{font-size:20px}
-.list td{overflow-wrap:anywhere}.list td:first-child{overflow-wrap:normal;white-space:nowrap}dl.plan-tiers{display:block;margin:10px 0 0;font-size:14px}.plan-tiers>div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--line)}.plan-tiers dt{min-width:0;color:var(--muted)}.plan-tiers dd{margin:0;white-space:nowrap}.plan-tiers .on dt,.plan-tiers .on dd{color:var(--text);font-weight:600}.plan-list{display:grid;gap:8px;margin-top:12px}.plan-list li{display:flex;align-items:flex-start;gap:9px}.plan-list svg{width:18px;height:18px;margin-top:2px;stroke-width:2.2;color:var(--green)}.plan-list span{min-width:0;overflow-wrap:break-word}
+dl.plan-tiers{display:block;margin:10px 0 0;font-size:14px}.plan-tiers>div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--line)}.plan-tiers dt{min-width:0;color:var(--muted)}.plan-tiers dd{margin:0;white-space:nowrap}.plan-tiers .on dt,.plan-tiers .on dd{color:var(--text);font-weight:600}.plan-list{display:grid;gap:8px;margin-top:12px}.plan-list li{display:flex;align-items:flex-start;gap:9px}.plan-list svg{width:18px;height:18px;margin-top:2px;stroke-width:2.2;color:var(--green)}.plan-list span{min-width:0;overflow-wrap:break-word}
 .plans .btn{width:100%;height:auto;margin-top:auto;padding:8px 14px;white-space:normal;text-align:center}.plans>li:has(.btn) .plan-list{margin-bottom:16px}
 /* Телефон, в том числе повёрнутый набок: меню открывается кнопкой поверх раздела, с подписями. */
 .shade,.top [data-menu]{display:none}
@@ -299,9 +300,11 @@ input.pin{text-align:center;letter-spacing:.5em;font-size:22px}
 @media print{
   :root{--bar:0px}
   body{overflow:visible;background:#fff}
-  #root,#toast,.dlg header,.actions,.hours,dialog::backdrop{display:none!important}
+  #root,#toast,.dlg header,.actions,.hours,.hours+p,dialog::backdrop{display:none!important}
+  .list tr{break-inside:avoid}
+  dialog{inset:0 0 auto;margin:0;height:auto}
   dialog,.dlg,.dlg-body{position:static;display:block;width:auto;max-height:none;overflow:visible;background:#fff;border:0;color:#000}
-  .print-only{display:block;margin-bottom:12px}.print-logo{width:120px;height:auto}.list th,.list td{color:#000;border-color:#999}
+  .print-only{display:block;margin-bottom:12px}.print-logo{width:120px;height:auto}.list th,.list td,.list td small{color:#000;border-color:#999}.dlg.wide{width:auto}
 }
 .form>.btn{margin-top:14px}
 /* Товары медцентра: список и страница товара */
