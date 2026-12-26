@@ -25,6 +25,7 @@ function answer(method, url, body) {
   if (staff && S.locked) return [423, { error: 'locked' }];
   if (key === 'me') return [200, { ...ME, lockMinutes: 5 }];
   if (key === 'clinic/me') return [200, { member: MEMBER, device: { id: '1', name: 'PC' }, lockMinutes: 5, pin: true, ways, clinic: { number: 'HK M 000001', status: 'active', plan: 'free' } }];
+  if (key === 'clinic/branches') return [200, []];
   if (key === 'notifications') return [200, { items: [], unread: 0 }];
   return [404, { error: 'not_found' }];
 }
