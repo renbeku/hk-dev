@@ -1,4 +1,4 @@
-// Кабинет медцентра: подключение по одноразовому ключу, вход по Passkey, блокировка экрана,
+// Кабинет медцентра: подключение по одноразовому ключу, вход по Passkey (по коду из приложения: clinic-code.js), блокировка экрана,
 // сотрудники, наборы прав, устройства, история действий. Права проверяет clinicGuard (src/clinic.js).
 import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } from '@simplewebauthn/server';
 import { hmac, sha256, newToken } from '../crypto.js';
@@ -9,6 +9,9 @@ import { CLINIC_COOKIE, CLINIC_PERMISSIONS, DEVICE_COOKIE, OPEN_STATUS, branchSc
 import { DEPTS, POSTS, POST_REACH, SHARED, SINGLE, WIDE, acting, actions, bossOf, over, postNow, stands, under } from '../clinic-posts.js';
 import { checkKey, issueKey, takeKey, revokeKeys } from '../clinic-keys.js';
 import { endActing, keepActing, staffOf } from '../clinic-acting.js';
+import { CODE, saveCode, useCode, waysOf } from '../clinic-code.js';
+import clinicCode from './clinic-code.js';
+import { PHOTO_V, photoUrl } from './clinic-photos.js';
 import { notify } from '../notify.js';
 import { addDays, localDay, momentOf, validDay } from '../zone.js';
 
@@ -34,11 +37,11 @@ export async function saveContacts(q, cfg, id, b) {
 const contact = (cfg, m, f) => { if (!m[f + '_enc'] || !cfg.fileKey) return ''; try { return openStr(cfg.fileKey, m[f + '_enc'], `clinic_member|${m.id}|${f}`); } catch { return ''; } };
 const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 /** all: все сотрудники медцентра, по ним находится руководитель. rightsChanged: права отличаются от прав должности. */
-export const memberOut = (cfg, m, all) => ({ id: m.id, name: m.full_name, position: m.position, role: m.role, post: m.post, roleId: m.role_id, roleName: m.role_name ?? null, branchIds: m.branch_ids, wide: m.wide, reach: m.reach, departmentIds: m.dept_ids, departments: m.dept_names, doctorId: m.doctor_id, boss: bossOf(m, all),
+export const memberOut = (cfg, m, all) => ({ id: m.id, name: m.full_name, photo: photoUrl(m.id, m.photo_v), position: m.position, role: m.role, post: m.post, roleId: m.role_id, roleName: m.role_name ?? null, branchIds: m.branch_ids, wide: m.wide, reach: m.reach, departmentIds: m.dept_ids, departments: m.dept_names, doctorId: m.doctor_id, boss: bossOf(m, all),
   permissions: permsOf(m), rightsChanged: m.role !== 'owner' && m.post !== 'other' && !same(permsOf(m), rightsOf(m.post, m.reach, m.wide)), status: m.status, phone: contact(cfg, m, 'phone'), email: contact(cfg, m, 'email'),
   startedOn: m.started, accessUntil: m.until_day, createdAt: m.created_at, lastSeenAt: m.last_seen ?? null, keyUntil: m.key_until ?? null,
   acting: m.act_for ? { name: m.act_for, post: m.act_post, until: m.act_until } : null, substitute: m.sub_name ? { name: m.sub_name, until: m.sub_until } : null });
-export const MEMBERS = `SELECT m.*, m.dept_list AS dept_ids, ARRAY(SELECT d.name FROM clinic_departments d WHERE d.id = ANY(m.dept_list) ORDER BY lower(d.name)) AS dept_names, r.name AS role_name, to_char(m.started_on, 'YYYY-MM-DD') AS started, to_char(CASE WHEN EXISTS (SELECT 1 FROM clinic_acting x WHERE x.member_id = m.id AND x.temp) THEN m.access_until AT TIME ZONE c.timezone ELSE m.access_until::timestamp END - interval '1 day', 'YYYY-MM-DD') AS until_day, (SELECT max(last_seen_at) FROM clinic_devices d WHERE d.member_id = m.id) AS last_seen,
+export const MEMBERS = `SELECT m.*, m.dept_list AS dept_ids, ARRAY(SELECT d.name FROM clinic_departments d WHERE d.id = ANY(m.dept_list) ORDER BY lower(d.name)) AS dept_names, r.name AS role_name, (SELECT ${PHOTO_V('p.updated_at')} FROM clinic_photos p WHERE p.member_id = m.id) AS photo_v, to_char(m.started_on, 'YYYY-MM-DD') AS started, to_char(CASE WHEN EXISTS (SELECT 1 FROM clinic_acting x WHERE x.member_id = m.id AND x.temp) THEN m.access_until AT TIME ZONE c.timezone ELSE m.access_until::timestamp END - interval '1 day', 'YYYY-MM-DD') AS until_day, (SELECT max(last_seen_at) FROM clinic_devices d WHERE d.member_id = m.id) AS last_seen,
     a.post AS act_post, af.full_name AS act_for, to_char(a.until AT TIME ZONE c.timezone - interval '1 day', 'YYYY-MM-DD') AS act_until, sb.full_name AS sub_name, to_char(s.until AT TIME ZONE c.timezone - interval '1 day', 'YYYY-MM-DD') AS sub_until,
     (SELECT max(expires_at) FROM clinic_keys k WHERE k.member_id = m.id AND k.used_at IS NULL AND k.revoked_at IS NULL AND k.expires_at > now()) AS key_until
   FROM (SELECT m.*, ${DEPTS} AS dept_list, ${WIDE} AS wide FROM clinic_members m) m JOIN clinics c ON c.user_id = m.clinic_id LEFT JOIN clinic_roles r ON r.id = m.role_id
@@ -61,15 +64,18 @@ export async function setDevice(q, { req, clinicId, id, act }) {
   if (act === 'remove' && d.status !== 'pending') await rotateDue(q, clinicId, { device: id });
   await clinicAudit(q, { req, clinicId, action: 'device.' + act, target: d.name });
 }
-/** Увольнение: сеансы, ключи, Passkey и устройства перестают действовать сразу; запись о человеке и его история остаются. */
+/** Увольнение и сброс входа: сеансы, ключи, Passkey, код из приложения и устройства перестают действовать сразу; запись о человеке и его история остаются. */
 export async function cutAccess(q, memberId, { devices = true } = {}) {
   await endSessions(q, 'member_id', memberId);
   await revokeKeys(q, memberId);
   await q.query('DELETE FROM clinic_tickets WHERE member_id = $1', [memberId]);
   if (devices) {
     await q.query('UPDATE clinic_credentials SET revoked_at = now() WHERE member_id = $1 AND revoked_at IS NULL', [memberId]);
+    await q.query('DELETE FROM clinic_codes WHERE member_id = $1', [memberId]);
     await q.query(`UPDATE clinic_devices SET status = 'removed' WHERE member_id = $1`, [memberId]);
   }
+  // Уволенного больше нет в медцентре, хранить его фото незачем.
+  await q.query(`DELETE FROM clinic_photos p USING clinic_members m WHERE p.member_id = $1 AND m.id = p.member_id AND m.status = 'dismissed'`, [memberId]);
   // На компьютере этого человека остался ключ переписки медцентра: его пора сменить.
   await rotateDue(q, (await q.query('SELECT clinic_id FROM clinic_members WHERE id = $1', [memberId])).rows[0].clinic_id, { member: memberId });
 }
@@ -124,28 +130,46 @@ export default async function (app) {
      ON CONFLICT (token_hash, member_id) WHERE status <> 'removed' DO UPDATE SET name = EXCLUDED.name, status = EXCLUDED.status RETURNING id, name, status, ip`,
     [member.clinic_id, member.id, sha256(token), name.trim(), status, req.ip, String(req.headers['user-agent'] || '').slice(0, 200)])).rows[0];
 
+  /** Создание Passkey: параметры для браузера и проверка его ответа. */
+  async function regOptions(id, name, clinic) {
+    const have = (await db.query('SELECT credential_id FROM clinic_credentials WHERE member_id = $1 AND revoked_at IS NULL', [id])).rows;
+    return generateRegistrationOptions({
+      rpName: cfg.rpName, rpID: cfg.rpId, userName: `${name}, ${clinic}`, userDisplayName: name, userID: new Uint8Array(Buffer.from(id.replace(/-/g, ''), 'hex')),
+      attestationType: 'none', excludeCredentials: have.map((c) => ({ id: c.credential_id })), authenticatorSelection: { residentKey: 'required', userVerification: 'required' } });
+  }
+  async function newKey(response, challenge) {
+    let c;
+    try {
+      const v = await verifyRegistrationResponse({ response, expectedChallenge: challenge, expectedOrigin: cfg.origin, expectedRPID: cfg.rpId, requireUserVerification: true });
+      if (!v.verified) throw new Error('no');
+      c = v.registrationInfo.credential;
+    } catch { throw new HttpError(400, 'passkey_failed'); }
+    return { save: (q, memberId) => q.query('INSERT INTO clinic_credentials(member_id, credential_id, public_key, counter, transports) VALUES($1,$2,$3,$4,$5)', [memberId, c.id, Buffer.from(c.publicKey).toString('base64url'), c.counter, c.transports || []]) };
+  }
+  /** Открыть сеанс на подключённом устройстве: запись в истории, cookie, а с нового адреса и уведомление. */
+  async function signIn(req, reply, m, d) {
+    const token = await tx(db, async (q) => {
+      if (d.ip && d.ip !== req.ip) await notify(q, app, m.clinic_id, { kind: 'clinic_login', title: 'Вход с нового адреса', body: `${m.full_name}, ${d.name}`, open: 'devices' });
+      await clinicAudit(q, { req, member: m, device: d, action: 'login' });
+      return createClinicSession(q, cfg, req, m, d);
+    });
+    reply.setCookie(CLINIC_COOKIE, token, cookie(cfg.clinicSessionHours));
+  }
+
   // ---- Подключение по одноразовому ключу: первый вход сотрудника или новое рабочее место ----
   app.post('/activate', { ...open, schema: { body: obj({ key: { type: 'string', maxLength: 60 } }, ['key']) } }, async (req) => {
-    const k = await checkKey(app, req, req.body.key), first = k.status === 'invited';
-    const have = first ? [] : (await db.query('SELECT credential_id FROM clinic_credentials WHERE member_id = $1 AND revoked_at IS NULL', [k.id])).rows;
-    const options = await generateRegistrationOptions({
-      rpName: cfg.rpName, rpID: cfg.rpId, userName: `${k.full_name}, ${k.clinic_name}`, userDisplayName: k.full_name, userID: new Uint8Array(Buffer.from(k.id.replace(/-/g, ''), 'hex')),
-      attestationType: 'none', excludeCredentials: have.map((c) => ({ id: c.credential_id })), authenticatorSelection: { residentKey: 'required', userVerification: 'required' } });
-    return { ticket: await ticket(k.id, { keyId: k.key_id, challenge: options.challenge }), first, clinic: k.clinic_name, name: k.full_name, role: k.role, post: k.post, position: k.position, phone: contact(cfg, k, 'phone'), email: contact(cfg, k, 'email'), options };
+    const k = await checkKey(app, req, req.body.key), first = k.status === 'invited', options = await regOptions(k.id, k.full_name, k.clinic_name);
+    return { ticket: await ticket(k.id, { keyId: k.key_id, challenge: options.challenge }), first, clinic: k.clinic_name, name: k.full_name, role: k.role, post: k.post, position: k.position, phone: contact(cfg, k, 'phone'), email: contact(cfg, k, 'email'), code: (await waysOf(db, k.id)).code, options };
   });
-  app.post('/activate/finish', { ...open, schema: { body: obj({ ticket: { type: 'string', maxLength: 100 }, response: { type: 'object' }, device: line(60, 2), terms: { type: 'boolean' }, ...contactFields }, ['ticket', 'response', 'device']) } }, async (req, reply) => {
-    const b = req.body, t = await readTicket(b.ticket, true);
-    let cred;
-    try {
-      const v = await verifyRegistrationResponse({ response: b.response, expectedChallenge: t.challenge, expectedOrigin: cfg.origin, expectedRPID: cfg.rpId, requireUserVerification: true });
-      if (!v.verified) throw new Error('no');
-      cred = v.registrationInfo.credential;
-    } catch { throw new HttpError(400, 'passkey_failed'); }
+  app.post('/activate/finish', { ...open, schema: { body: obj({ ticket: { type: 'string', maxLength: 100 }, response: { type: 'object' }, code: CODE, device: line(60, 2), terms: { type: 'boolean' }, ...contactFields }, ['ticket', 'device']) } }, async (req, reply) => {
+    // Способ входа на выбор: Passkey (response) или код из приложения (code). Код бывает первым с новым секретом или из уже настроенного приложения.
+    const b = req.body, t = await readTicket(b.ticket, true), cred = b.code ? null : await newKey(b.response, t.challenge);
+    if (b.code && !t.code_secret) await useCode(app, req, (await db.query('SELECT * FROM clinic_members WHERE id = $1', [t.member_id])).rows[0], b.code, 'device.add');
     const dev = deviceToken(req, reply);
     const token = await tx(db, async (q) => {
       const m = await takeKey(q, t.key_id), first = m.status === 'invited';
       if (first && !b.terms) throw new HttpError(400, 'terms_required');
-      await q.query('INSERT INTO clinic_credentials(member_id, credential_id, public_key, counter, transports) VALUES($1,$2,$3,$4,$5)', [m.id, cred.id, Buffer.from(cred.publicKey).toString('base64url'), cred.counter, cred.transports || []]);
+      if (cred) await cred.save(q, m.id); else if (t.code_secret) await saveCode(q, cfg, m.id, t.code_secret, b.code);
       if (first) {
         await q.query(`UPDATE clinic_members SET status = 'active', terms_at = now(), activated_at = now(), updated_at = now() WHERE id = $1`, [m.id]);
         await saveContacts(q, cfg, m.id, b);
@@ -153,7 +177,7 @@ export default async function (app) {
         if (m.role === 'owner') await q.query(`UPDATE clinics SET status = 'pending', updated_at = now() WHERE user_id = $1 AND status = 'created'`, [m.clinic_id]);
       }
       const d = await addDevice(q, req, m, dev, b.device, 'active');
-      await clinicAudit(q, { req, member: m, device: d, action: first ? 'member.activate' : 'device.add', target: d.name });
+      await clinicAudit(q, { req, member: m, device: d, action: first ? 'member.activate' : 'device.add', target: d.name, after: { way: cred ? 'passkey' : 'code' } });
       await notify(q, app, m.clinic_id, { kind: 'account_clinic_device', title: first ? 'Сотрудник подключился к кабинету' : 'Подключено новое устройство', body: `${m.full_name}, ${d.name}`, open: 'devices' });
       return createClinicSession(q, cfg, req, m, d);
     });
@@ -198,21 +222,16 @@ export default async function (app) {
       });
     }
     if (d.status !== 'active') { reply.code(403); return { error: d.status === 'blocked' ? 'device_blocked' : 'device_pending' }; }
-    const token = await tx(db, async (q) => {
-      if (d.ip && d.ip !== req.ip) await notify(q, app, m.clinic_id, { kind: 'clinic_login', title: 'Вход с нового адреса', body: `${m.full_name}, ${d.name}`, open: 'devices' });
-      await clinicAudit(q, { req, member: m, device: d, action: 'login' });
-      return createClinicSession(q, cfg, req, m, d);
-    });
-    reply.setCookie(CLINIC_COOKIE, token, cookie(cfg.clinicSessionHours));
+    await signIn(req, reply, m, d);
     return { ok: true };
   });
 
   // ---- Свой сеанс ----
-  app.get('/state', staff(), async (req) => ({ locked: req.auth.session.locked, pin: req.auth.session.pin && req.auth.session.pinTries < PIN_TRIES, name: req.auth.member.full_name, device: req.auth.device.name }));
+  app.get('/state', staff(), async (req) => ({ ways: await waysOf(db, req.auth.member.id), locked: req.auth.session.locked, pin: req.auth.session.pin && req.auth.session.pinTries < PIN_TRIES, name: req.auth.member.full_name, device: req.auth.device.name }));
   app.get('/me', staff(), async (req) => {
     const { member: m, device: d, session: s, user } = req.auth;
-    const c = (await db.query(`SELECT c.number, c.status, u.login, coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = u.id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') AS plan, (SELECT r.name FROM clinic_members x JOIN clinic_roles r ON r.id = x.role_id WHERE x.id = $2) AS role_name, (SELECT json_build_object('name', f.full_name, 'until', to_char(a.until AT TIME ZONE c.timezone - interval '1 day', 'YYYY-MM-DD')) FROM clinic_members m ${acting('member_id', 'a')} JOIN clinic_members f ON f.id = a.for_id WHERE m.id = $2) AS acting, (SELECT coalesce(json_agg(d.name ORDER BY d.name), '[]') FROM clinic_departments d WHERE d.id = ANY($3)) AS departments FROM clinics c JOIN users u ON u.id = c.user_id WHERE c.user_id = $1`, [user.id, m.id, m.dept_ids])).rows[0];
-    return { member: { id: m.id, name: m.full_name, position: m.position, role: m.role, post: postNow(m), acting: c.acting, roleName: c.role_name, permissions: m.permissions, reach: m.reach, departments: m.reach === 'departments' ? c.departments : [], departmentIds: m.dept_ids, branchIds: m.branch_ids, wide: m.wide, doctorId: m.doctor_id, bounded: !!(doctorScope(req) || branchScope(req)) }, device: d, lockMinutes: s.lockMinutes, pin: s.pin, clinic: { number: clinicNumber(c.number), status: c.status, plan: c.plan } };
+    const c = (await db.query(`SELECT c.number, c.status, u.login, coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = u.id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') AS plan, (SELECT r.name FROM clinic_members x JOIN clinic_roles r ON r.id = x.role_id WHERE x.id = $2) AS role_name, (SELECT ${PHOTO_V('p.updated_at')} FROM clinic_photos p WHERE p.member_id = $2) AS photo_v, (SELECT json_build_object('name', f.full_name, 'until', to_char(a.until AT TIME ZONE c.timezone - interval '1 day', 'YYYY-MM-DD')) FROM clinic_members m ${acting('member_id', 'a')} JOIN clinic_members f ON f.id = a.for_id WHERE m.id = $2) AS acting, (SELECT coalesce(json_agg(d.name ORDER BY d.name), '[]') FROM clinic_departments d WHERE d.id = ANY($3)) AS departments FROM clinics c JOIN users u ON u.id = c.user_id WHERE c.user_id = $1`, [user.id, m.id, m.dept_ids])).rows[0];
+    return { member: { id: m.id, name: m.full_name, photo: photoUrl(m.id, c.photo_v), position: m.position, role: m.role, post: postNow(m), acting: c.acting, roleName: c.role_name, permissions: m.permissions, reach: m.reach, departments: m.reach === 'departments' ? c.departments : [], departmentIds: m.dept_ids, branchIds: m.branch_ids, wide: m.wide, doctorId: m.doctor_id, bounded: !!(doctorScope(req) || branchScope(req)) }, device: d, lockMinutes: s.lockMinutes, pin: s.pin, ways: await waysOf(db, m.id), clinic: { number: clinicNumber(c.number), status: c.status, plan: c.plan } };
   });
   app.post('/logout', staff(), async (req, reply) => {
     await db.query('UPDATE sessions SET revoked_at = now() WHERE id = $1', [req.auth.session.id]);
@@ -252,15 +271,18 @@ export default async function (app) {
     const options = await generateAuthenticationOptions({ rpID: cfg.rpId, userVerification: 'required', allowCredentials: creds.map((c) => ({ id: c.credential_id, transports: c.transports })) });
     return { options, challengeId: await saveChallenge('clinic-unlock', options.challenge, req.auth.session.id) };
   });
-  app.post('/unlock', { ...staff(), config: open.config, schema: { body: obj({ challengeId: uuid, response: { type: 'object' }, pin: PIN }) } }, async (req) => {
+  app.post('/unlock', { ...staff(), config: open.config, schema: { body: obj({ challengeId: uuid, response: { type: 'object' }, pin: PIN, code: CODE }) } }, async (req) => {
     const b = req.body, { member: m, session: s } = req.auth;
     if (b.pin) return byPin(req);
-    if (!b.response || !b.challengeId) throw new HttpError(400, 'passkey_failed');
-    try { await checkAssertion(b.response, await takeChallenge(b.challengeId, 'clinic-unlock', s.id), m.id); }
+    if (b.code) await useCode(app, req, m, b.code, 'unlock');
+    else if (!b.response || !b.challengeId) throw new HttpError(400, 'passkey_failed');
+    else try { await checkAssertion(b.response, await takeChallenge(b.challengeId, 'clinic-unlock', s.id), m.id); }
     catch (e) { await clinicAudit(db, { req, action: 'unlock', result: 'failed' }); throw e; }
     await db.query('UPDATE sessions SET locked_at = NULL, pin_tries = 0, last_seen_at = now(), stepup_until = now() + make_interval(mins => $2) WHERE id = $1', [s.id, cfg.stepUpMinutes]);
     return { ok: true };
   });
+
+  clinicCode(app, { open, critical, uuid, obj, signIn, readTicket, clinicNumber, regOptions, newKey, saveChallenge, takeChallenge });
 
   // ---- Сотрудники. Кто кем управляет, решает src/clinic-posts.js. Ключ и сброс входа выдаёт владелец, самому владельцу HealKap (панель, раздел «Медцентры»). ----
   const mid = (req) => req.auth.member.clinic_id, lock = (q, req) => q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['clinic:' + mid(req)]);   // тот же замок, что при закрытии филиала и отделения
@@ -424,7 +446,7 @@ export default async function (app) {
     await clinicAudit(q, { req, action: 'member.key_revoke', target: m.full_name });
     return { ok: true };
   }));
-  // Сотрудник потерял Passkey: прежние ключи, сеансы и устройства отключаются, подключается он заново по новому ключу.
+  // Сотрудник потерял Passkey или телефон с кодами: прежние ключи, сеансы и устройства отключаются, подключается он заново по новому ключу.
   app.post('/members/:id/reset', critical({ schema: { ...byId, body: obj({ reason: { type: 'string', maxLength: 500 } }, ['reason']) } }), (req) => {
     const reason = validateReason(req.body.reason);
     return tx(db, async (q) => {

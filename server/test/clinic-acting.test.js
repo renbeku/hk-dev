@@ -2,6 +2,7 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, cli, tokenFrom, Authenticator, Client } from './helpers.js';
+import { hotp, stepNow } from '../src/totp.js';
 import { addDays, dowOf, localDay, momentOf } from '../src/zone.js';
 
 let app, db, hk, clinic, heart, cardioN, dH, dS, dN, main, north, rooms = {};
@@ -110,6 +111,30 @@ test('врач замещает заведующего: временный вх�
   await unlock(C.chief); good(await end(C.chief, 'head')); bad(await C.temp.get(A + '/me'), 401);
   const again = good(await C.chief.post(`${A}/members/${ID.head}/acting`, { doctorId: dN, until: today })); assert.deepEqual(again, { id: r.id, status: 'active' });
   await unlock(C.owner); bad(await C.owner.post(`${A}/members/${ID.chief}/acting`, { doctorId: dN, until: today }), 409, 'doctor_taken');
+});
+
+test('временный вход врача по коду из приложения: ключ даёт владелец, в срок закрыты код, Passkey, открытый сеанс и новый ключ', async () => {
+  await unlock(C.owner); await unlock(C.chief); good(await end(C.chief, 'head'));
+  const dC = (await db.query(`INSERT INTO users(role, status, display_name, login, city) VALUES('doctor','active','Врач Кодов','kodov','Ереван') RETURNING id`)).rows[0].id;
+  await db.query(`INSERT INTO profiles(user_id, kind, published) VALUES($1,'doctor',true)`, [dC]); await db.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2)', [clinic, dC]);
+  const stand = async () => good(await C.chief.post(`${A}/members/${ID.head}/acting`, { doctorId: dC, until: addDays(today, 3) })), key = async () => good(await C.owner.post(`${A}/members/${id}/key`)).code;
+  const { id } = await stand(); bad(await C.chief.post(`${A}/members/${id}/key`), 403);
+  const c = new Client(app), k = new Authenticator(), t = good(await c.post(A + '/activate', { key: await key() })), n = good(await c.post(A + '/activate/code', { ticket: t.ticket })), secret = n.secret.replace(/ /g, '');
+  const code = async () => { await db.query('UPDATE clinic_codes SET last_step = $2 WHERE member_id = $1', [id, stepNow() - 5]); return hotp(secret, stepNow()); };
+  good(await c.post(A + '/activate/finish', { ticket: t.ticket, code: hotp(secret, stepNow()), device: 'Врач', terms: true, phone: '+37477123456' }));
+  let m = await me(c); assert.deepEqual([m.post, m.departments], ['head', ['Кардиология']]);
+  good(await c.post(A + '/unlock', { code: await code() })); const p = good(await c.post(A + '/passkey/options')); good(await c.post(A + '/passkey', { challengeId: p.challengeId, response: k.create(p.options) }));
+  // Ключ выдан и даже введён, но подключение не закончено: в срок закрывается и оно.
+  const spare = new Client(app), half = good(await spare.post(A + '/activate', { key: await key() })), late = await key();
+  const shut = async () => {
+    bad(await c.get(A + '/me'), 401); bad(await c.post(A + '/unlock', { code: await code() }), 401); assert.deepEqual(good(await c.post(A + '/code/people')), []); bad(await c.post(A + '/code/login', { member: id, code: await code() }), 401, 'code_no_device');
+    const o = good(await c.post(A + '/login/options')); bad(await c.post(A + '/login', { challengeId: o.challengeId, response: k.get(o.options) }), 403, 'access_closed');
+    bad(await spare.post(A + '/activate/finish', { ticket: half.ticket, response: k.create(half.options), device: 'Второй' }), 400); bad(await new Client(app).post(A + '/activate', { key: late }), 400, 'bad_key');
+  };
+  await db.query(`UPDATE clinic_members SET access_until = now() - interval '1 second' WHERE id = $1`, [id]); await db.query(`UPDATE clinic_acting SET until = now() - interval '1 second' WHERE member_id = $1`, [id]); await shut();
+  // Следующий срок: тот же вход и тот же код, новый ключ не нужен. Закончили раньше срока: закрыто сразу.
+  assert.deepEqual(await stand(), { id, status: 'active' }); assert.equal(good(await c.post(A + '/code/people')).length, 1); good(await c.post(A + '/code/login', { member: id, code: await code() })); m = await me(c); assert.equal(m.post, 'head');
+  good(await end(C.chief, 'head')); await shut(); await stand();
 });
 
 test('перенос отделения меняет филиал и у замещающих, показывает это заранее и закрывает то, что стало бы шире', async () => {

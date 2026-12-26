@@ -68,6 +68,7 @@ const ROUTES = new Map(Object.entries({
   'POST /app/me/profile-change': ['profile.edit', 'profile.change'], 'POST /app/me/avatar': ['profile.edit', 'profile.change'], 'POST /app/me/profile-change/cancel': ['profile.edit', 'profile.cancel'],
 
   'GET /app/market/my': ['orders'], 'GET /app/sales': ['orders'],
+  'POST /app/market/photos': ['orders'], 'POST /app/market/products': ['orders', 'product.create'], 'PUT /app/market/products/:id': ['orders', 'product.edit'], 'POST /app/market/products/:id/draft/cancel': ['orders', 'product.undo'], 'POST /app/market/products/:id/delete': ['orders', 'product.delete'],
   'POST /app/market/products/:id/hide': ['orders', 'product.hide'], 'POST /app/sales/:id/status': ['orders', 'order.status'],
 
   'GET /app/subscription': ['owner'], 'POST /app/subscription/trial': ['owner', 'plan.trial'], 'POST /app/subscription/trial/end': ['owner', 'plan.trial_end'],
@@ -88,6 +89,8 @@ const ROUTES = new Map(Object.entries({
   'DELETE /app/e2ee/devices/:id': ['owner', 'e2ee.device'], 'PUT /app/e2ee/history': ['chats'], 'GET /app/e2ee/history': ['chats'], 'GET /app/e2ee/unread': ['chats'], 'POST /app/e2ee/unread': ['chats'],
 
   'GET /app/clinic/me': [null], 'POST /app/clinic/logout': [null], 'PUT /app/clinic/pin': [null, 'member.pin'], 'POST /app/clinic/pin/off': [null, 'member.pin_off'],
+  'POST /app/clinic/passkey/options': [null], 'POST /app/clinic/passkey': [null], 'POST /app/clinic/code/off': [null],
+  'GET /app/clinic/photo/:id': [null], 'POST /app/clinic/me/photo': [null], 'DELETE /app/clinic/me/photo': [null], 'POST /app/clinic/members/:id/photo': ['owner'], 'DELETE /app/clinic/members/:id/photo': ['owner'],
   'GET /app/clinic/devices': [null], 'PATCH /app/clinic/devices/:id': ['owner'], 'POST /app/clinic/devices/:id/:act': ['owner'], 'POST /app/clinic/devices/end-all': ['owner'],
   'GET /app/clinic/members': ['staff.view'], 'POST /app/clinic/members': ['staff.manage'], 'PATCH /app/clinic/members/:id': ['staff.manage'], 'POST /app/clinic/members/:id/:act': ['staff.manage'],
   'POST /app/clinic/members/:id/acting': ['staff.manage'], 'POST /app/clinic/members/:id/acting/end': ['staff.manage'],
@@ -184,14 +187,14 @@ export function needStepup(req) {
   if (!t || new Date(t) <= new Date()) throw new HttpError(403, 'stepup_required');
 }
 
-/** Действия на обычных маршрутах приложения пишутся в историю здесь: маршруты о сотрудниках не знают. */
+/** Действия на обычных маршрутах приложения пишутся в историю здесь: маршруты о сотрудниках не знают. req.clinicTarget: понятное название вместо номера. */
 export function registerClinicAudit(app) {
   app.addHook('onSend', async (req, reply, payload) => {
     const action = req.clinicAction;
     if (!action) return payload;
     req.clinicAction = null;
     const ok = reply.statusCode < 400, p = req.params || {};
-    await clinicAudit(app.db, { req, action, target: action === 'access.denied' ? `${req.method} ${req.routeOptions.url}` : p.id || p.day || req.body?.day || null, after: ok && action === 'order.status' ? { status: req.body?.status } : undefined, result: ok ? 'ok' : reply.statusCode === 403 ? 'denied' : 'failed' })
+    await clinicAudit(app.db, { req, action, target: action === 'access.denied' ? `${req.method} ${req.routeOptions.url}` : req.clinicTarget || p.id || p.day || req.body?.day || null, after: ok && action === 'order.status' ? { status: req.body?.status } : undefined, result: ok ? 'ok' : reply.statusCode === 403 ? 'denied' : 'failed' })
       .catch((e) => req.log.error({ err: e.message }, 'clinic audit'));
     return payload;
   });

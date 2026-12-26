@@ -133,9 +133,19 @@ class Session:
             self.sub = None; self.detached_at = time.monotonic()
 
     def kill(self):
-        for fn in (lambda: os.killpg(os.getpgid(self.pid), signal.SIGHUP), lambda: os.kill(self.pid, signal.SIGHUP)):
+        # Группа bash — его собственный pid. getpgid сразу после запуска вернул бы группу самой службы, и сигнал завершил бы её.
+        for fn in (lambda: os.killpg(self.pid, signal.SIGHUP), lambda: os.kill(self.pid, signal.SIGHUP)):
             try:
                 fn()
+            except OSError:
+                pass
+        # bash, который ещё запускается, может пропустить SIGHUP: тогда закрытая консоль осталась бы работать. Через 2 секунды завершаем принудительно.
+        asyncio.get_running_loop().call_later(2, self.force)
+
+    def force(self):
+        if self.token in sessions:   # сеанс не завершён, значит, процесс ещё наш: finish() забирает его и убирает сеанс
+            try:
+                os.kill(self.pid, signal.SIGKILL)
             except OSError:
                 pass
 

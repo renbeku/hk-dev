@@ -71,7 +71,7 @@ export function restoreDialog(done, owner = false, again = false) {
   const k = E2.server() || {}; onMoved = done;
   dialog(again ? tr('Вернуть переписку') : tr('Открыть переписку'), html`<p class="muted">${again ? tr('Загрузите прежние сообщения с другого компьютера или по коду восстановления.') : tr('Переписка зашифрована ключом, который хранится только на ваших устройствах.')}</p>
     <h3>С другого компьютера</h3><p class="muted">Откройте кабинет на компьютере медцентра, где переписка уже видна. Там вверху появится запрос с кодом.</p><div id="lk"><button type="button" class="btn ${k.hasBackup ? '' : 'primary'}" data-k="link">Запросить с другого компьютера</button></div>
-    ${k.hasBackup && html`<h3>Код восстановления</h3><label>Код<input name="code" autocomplete="off" spellcheck="false" placeholder="XXXX XXXX XXXX XXXX XXXX XXXX"></label><p class="error" role="alert"></p><button type="button" class="btn primary" data-k="code">Открыть переписку</button>`}
+    ${k.hasBackup && html`<h3>Код восстановления переписки</h3><label>Код<input name="code" autocomplete="off" spellcheck="false" placeholder="XXXX XXXX XXXX XXXX XXXX XXXX"></label><p class="error" role="alert"></p><button type="button" class="btn primary" data-k="code">Открыть переписку</button>`}
     ${!again && html`<div id="lknew"><p class="muted small">Если нет ни такого компьютера, ни кода восстановления, прежнюю переписку открыть нельзя.</p>${owner ? html`<button type="button" class="link" data-k="reset">Создать новый ключ</button>` : html`<p class="muted small">Начать новую может владелец медцентра.</p>`}</div>`}`, {
     onClose: () => { if (link && link.now.all === null) { link.cancel(); link = null; } onMoved = null; },
     onClick: (b, close, d) => run(b, async () => {
@@ -102,7 +102,7 @@ function resetDialog(done) {
 
 export function backupDialog(done) {
   const has = E2.server()?.hasBackup;
-  dialog(tr('Код восстановления'), html`<p>С этим кодом переписка откроется на новом компьютере, даже если старых уже нет.</p>${has && html`<p class="muted">Код уже создан. После создания нового прежний перестанет действовать.</p>`}<div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn primary" data-k="make">Создать код</button></div>`, {
+  dialog(tr('Код восстановления переписки'), html`<p>С этим кодом переписка откроется на новом компьютере, даже если старых уже нет.</p>${has && html`<p class="muted">Код уже создан. После создания нового прежний перестанет действовать.</p>`}<div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn primary" data-k="make">Создать код</button></div>`, {
     onClick: (b, close, d) => run(b, async () => {
       if (b.dataset.k === 'copy') { await navigator.clipboard.writeText($('.code', d).textContent); return toast(tr('Код скопирован')); }
       const g = await gather(b).catch(() => null), code = await E2.makeBackup();   // в копию должно попасть и то, что ещё не открывали

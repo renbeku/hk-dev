@@ -1,11 +1,16 @@
 name: Desktop
 
-# Программа для компьютера: проверка и установщик для Windows. Готовый файл лежит в разделе Artifacts запуска.
+# Программа для компьютера: проверка и установщик для Windows. Из PR готовый файл лежит в разделе Artifacts запуска.
+# После слияния в master новая версия (desktop/package.json) сама выходит в Releases, ссылка на последнюю не меняется:
+# https://github.com/renbeku/hk-dev/releases/latest/download/HealKap-Setup.exe
 on:
   workflow_dispatch:
+  push:
+    branches: [master]
+    paths: &paths ['desktop/**', 'clinic/**', 'e2ee.js', 'crop.js', 'crop.css', '.github/workflows/desktop.yml']
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths: ['desktop/**', 'clinic/**', 'e2ee.js', 'crop.js', 'crop.css', '.github/workflows/desktop.yml']
+    paths: *paths
 
 permissions:
   contents: read
@@ -16,9 +21,31 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  windows:
+  version:
     # Черновики PR не собираем: минуты Windows дороже. Сборка запустится, когда PR станет «готов к проверке».
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      fresh: ${{ steps.v.outputs.fresh }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Есть ли уже релиз этой версии
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version desktop/package.json)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Непонятный номер версии: $version"; exit 1; }
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/desktop-v$version" >/dev/null 2>err.txt; then
+            fresh=false; echo "::warning::Программа $version уже выпущена. Чтобы изменения попали к людям, поднимите версию в desktop/package.json"
+          elif grep -q 'HTTP 404' err.txt; then fresh=true; else cat err.txt; exit 1; fi
+          echo "version=$version" >>"$GITHUB_OUTPUT"; echo "fresh=$fresh" >>"$GITHUB_OUTPUT"
+
+  windows:
+    needs: version
+    # В master собираем только ту версию, которой ещё нет в Releases.
+    if: github.event_name != 'push' || needs.version.outputs.fresh == 'true'
     runs-on: windows-latest
     defaults:
       run:
@@ -48,10 +75,16 @@ jobs:
           path: desktop/shots
           retention-days: 7
       - run: npm run dist:win
-      - name: Собранная программа запускается
+      - name: Установщик ставит программу, и она запускается
         shell: pwsh
         run: |
-          Start-Process -FilePath "dist/win-unpacked/HealKap.exe"
+          $setup = Start-Process -FilePath (Get-Item dist/HealKap-Setup-*.exe).FullName -ArgumentList '/S', '/D=C:\hk-setup' -PassThru
+          if (-not $setup.WaitForExit(180000)) { throw 'Установка не закончилась за 3 минуты' }
+          if ($setup.ExitCode -ne 0) { throw "Установщик вернул код $($setup.ExitCode)" }
+          $exe = Get-ChildItem C:\hk-setup -Recurse -Filter HealKap.exe | Select-Object -First 1
+          if (-not $exe) { throw 'После установки программы нет на месте' }
+          Get-Process HealKap -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Process -FilePath $exe.FullName
           Start-Sleep -Seconds 20
           $w = Get-Process HealKap -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle }
           if (-not $w) { throw 'Окно программы не открылось' }
@@ -63,3 +96,42 @@ jobs:
           path: desktop/dist/HealKap-Setup-*.exe
           if-no-files-found: error
           retention-days: 30
+
+  release:
+    # Только master и только после всех проверок выше. Право записи есть у одного этого шага, код репозитория он не запускает.
+    needs: [version, windows]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master' && needs.version.outputs.fresh == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: HealKap-Windows
+          path: out
+      - name: Выложить новую версию в Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          tag="desktop-v$VERSION"
+          # Повторный запуск: вышедшую версию не трогаем, недоделанный черновик убираем и выкладываем заново.
+          if draft=$(gh release view "$tag" --json isDraft -q .isDraft 2>err.txt); then
+            if [ "$draft" = false ]; then echo "Версия $VERSION уже выложена"; exit 0; fi
+            gh release delete "$tag" --yes
+          elif ! grep -q 'release not found' err.txt; then cat err.txt; exit 1; fi
+          mv "out/HealKap-Setup-$VERSION.exe" HealKap-Setup.exe   # имя всегда одно: на нём держится постоянная ссылка
+          sum=$(sha256sum HealKap-Setup.exe | cut -d' ' -f1)
+          cat >notes.md <<EOF
+          Программа HealKap для медцентра, Windows 10 и 11 (64 бита).
+
+          1. Скачайте файл \`HealKap-Setup.exe\` ниже и откройте его.
+          2. Windows может показать предупреждение «Система Windows защитила ваш компьютер»: у установщика пока нет подписи издателя. Нажмите «Подробнее», затем «Выполнить в любом случае».
+          3. Новую версию ставьте поверх старой, удалять старую не нужно.
+
+          Контрольная сумма SHA-256 файла \`HealKap-Setup.exe\`:
+
+          \`$sum\`
+          EOF
+          gh release create "$tag" HealKap-Setup.exe --target "$GITHUB_SHA" --title "HealKap для Windows $VERSION" --notes-file notes.md --latest
