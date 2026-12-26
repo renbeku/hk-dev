@@ -220,7 +220,7 @@ test('данные аккаунта: только с разрешения пац
   good(await N.c.post(`/api/app/appointments/${plain}/cancel`));   // к одному врачу одна предстоящая запись
   bad(await reserve(N.c, '09:30', { share: { ...yes, version: addDays(today, 9) } }), 400, 'consent_required');
   good(await reserve(S.c, '14:30', { share: { ...yes, clinicId: other } })); assert.equal((await row('sona')).birth, '', 'галочка была для другого медцентра');
-  good(await reserve(N.c, '09:30', { share: yes }));
+  const shared = good(await reserve(N.c, '09:30', { share: yes })).id;
   const n = await row('nare'); assert.deepEqual([n.birth, n.sex, n.city, n.fromAccount], ['1990-03-05', 'Женский', 'Гюмри', ['birth', 'sex', 'city']]);
   assert.equal((await slots(N.c)).share, undefined, 'второй раз не спрашиваем');
   assert.equal(good(await P.post(A + '/patients/search', {})).length, 0, 'другой медцентр не видит');
@@ -239,7 +239,7 @@ test('данные аккаунта: только с разрешения пац
   bad(await S.c.req('DELETE', '/api/app/me/clinic-access/' + clinic), 404, 'not_found');
   good(await N.c.req('DELETE', '/api/app/me/clinic-access/' + clinic));
   const off = await row('nare'); assert.deepEqual([off.birth, off.sex, off.city, off.fromAccount], ['', '', 'Севан', []]);
-  assert.equal((await slots(N.c)).share.name, 'Альфа'); good(await reserve(N.c, '11:00', { share: yes }));
+  assert.equal((await slots(N.c)).share.name, 'Альфа'); good(await N.c.post(`/api/app/appointments/${shared}/cancel`)); good(await reserve(N.c, '11:00', { share: yes }));
   assert.equal((await db.query('SELECT count(*)::int n FROM clinic_consents WHERE user_id = $1', [N.id])).rows[0].n, 2, 'история согласия остаётся');
 });
 
