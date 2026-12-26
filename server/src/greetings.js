@@ -24,8 +24,11 @@ export const yearOf = (occasion, day) => +day.slice(0, 4) + (occasion === 'new_y
 
 /** Подходит ли человек под повод. person: { birth, sex }. */
 const suits = (occasion, person, day) => (occasion === 'birthday' ? matcher({ birthday: 'today' }, day)(person) : occasion === 'women' ? person.sex === WOMAN : true);
-/** Можно ли показать медцентру имя получателя: день рождения и пол из аккаунта он видит только с разрешения пациента. person: то, что медцентр и так видит. */
-export const namedFor = suits;
+/**
+ * Число для медцентра. Меньше пяти точно не называем: по одному человеку можно было бы понять, у кого день рождения или кто отказался.
+ * Имя получателя видно, только если он разрешил медцентру видеть данные аккаунта (SHARED в clinic-consent.js).
+ */
+export const roughly = (n) => (n && n < 5 ? 'few' : n);
 
 /** Пациенты p со всем, что нужно для решения. $1: медцентр, $2: день по времени медцентра; условие границы сотрудника добавляет вызывающий. */
 export const PEOPLE = `SELECT p.id, p.birth_enc, p.sex_enc, p.city_enc, u.id AS user_id, u.birth IS NOT NULL AND ${ADULT} AS adult,

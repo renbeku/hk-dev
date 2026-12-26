@@ -2,7 +2,8 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, cli, tokenFrom, Authenticator, Client, openAlways } from './helpers.js';
-import { OCCASIONS, isOpen, verdict, yearOf } from '../src/greetings.js';
+import { secret } from '../src/clinic-book.js';
+import { OCCASIONS, PEOPLE, isOpen, verdict, yearOf } from '../src/greetings.js';
 import { lineOf, localize } from '../src/lang.js';
 import { addDays, localDay } from '../src/zone.js';
 
@@ -29,7 +30,9 @@ async function person(login, birth, { sex = 'Женский', self = true, branc
 }
 let shift = 0;
 const visit = (c, cid = clinic, branch = main.id) => db.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, minutes, kind, status, clinic_id, clinic_patient_id, branch_id, source) VALUES($1,$2, now() - make_interval(days => $3), 30, 'offline', 'done', $4, $5, $6, 'app')`, [doc, c.id, 100 + shift++, cid, c.card, cid === clinic ? branch : null]);
-const list = async (c = O, q = '') => good(await c.get(A + '/greetings' + q)), bday = async (c = O) => (await list(c)).occasions.find((x) => x.key === 'birthday');
+const list = async (c = O, q = '') => good(await c.get(A + '/greetings' + q)), bday = async (c = O) => { const { to, rest } = (await list(c)).occasions.find((x) => x.key === 'birthday'); return [to, rest]; };
+/** Точный разбор по причинам, которого кабинет не показывает. */
+const count = async () => { const out = {}; for (const p of (await db.query(PEOPLE, [clinic, today])).rows) { const v = verdict(p, 'birthday', today, { birth: secret(app.cfg).open(p.birth_enc, `clinic_patient|${p.id}|birth`) }); if (v) out[v] = (out[v] || 0) + 1; } return out; };
 const got = async (c) => good(await c.get('/api/app/notifications')).items.filter((n) => n.kind === 'clinic_greeting');
 
 before(async () => {
@@ -63,31 +66,31 @@ test('кто получает: сам записался, есть 16 лет, н
   const no = await person('no_p', born(1980)), far = await person('far_p', addDays(today, -40).replace(/^\d{4}/, '1990')), up = await person('up_p', born(1970), { branch: north });
   await person('alien_p', born(1990), { cid: other });
   // Аккаунт привязал сотрудник: о дне рождения медцентр не узнаёт даже по числу. Внесённая им самим дата считается.
-  assert.deepEqual((await bday()).count, { to: 3, young: 1 });
-  good(await O.req('PATCH', `${A}/patients/${nick.card}`, { birth: born(1985) })); assert.deepEqual((await bday()).count, { to: 3, young: 1, account: 1 });
-  good(await no.req('PUT', '/api/app/me/greetings/' + clinic, { on: false })); assert.deepEqual((await bday()).count, { to: 2, young: 1, account: 1, off: 1 });
-  assert.deepEqual((await bday(N)).count, { to: 1 }, 'администратор филиала видит своих');
+  assert.deepEqual(await bday(), ['few', 'few']);
+  good(await O.req('PATCH', `${A}/patients/${nick.card}`, { birth: born(1985) })); assert.deepEqual(await count(), { to: 3, young: 1, account: 1 });
+  good(await no.req('PUT', '/api/app/me/greetings/' + clinic, { on: false })); assert.deepEqual(await count(), { to: 2, young: 1, account: 1, off: 1 });
+  assert.deepEqual(await bday(N), ['few', 0], 'администратор филиала видит своих');
   // Двойное нажатие: уходит один раз.
   const two = await Promise.all([1, 2].map(() => O.post(A + '/greetings', { occasion: 'birthday' })));
-  assert.deepEqual(two.map((r) => r.status).sort(), [200, 409]); assert.equal(two.find((r) => r.status === 200).json.sent, 2);
-  assert.deepEqual((await bday()).count, { sent: 2, young: 1, account: 1, off: 1 }); bad(await N.post(A + '/greetings', { occasion: 'birthday' }), 409, 'greet_nobody');
+  assert.deepEqual(two.map((r) => r.status).sort(), [200, 409]); assert.equal((await db.query('SELECT sent FROM clinic_greetings')).rows[0].sent, 2);
+  assert.deepEqual(await count(), { sent: 2, young: 1, account: 1, off: 1 }); assert.deepEqual(await bday(), [0, 5]); bad(await N.post(A + '/greetings', { occasion: 'birthday' }), 409, 'greet_nobody');
   for (const [c, n] of [[anna, 1], [up, 1], [kid, 0], [nick, 0], [no, 0], [far, 0]]) assert.equal((await got(c)).length, n);
   const n = (await got(anna))[0]; assert.deepEqual([n.who, n.what, n.rest, n.clinic], ['Альфа', 'С днём рождения!', OCCASIONS.birthday.text, { id: clinic, off: false }]);
   assert.equal((await db.query("SELECT count(*)::int n FROM chats")).rows[0].n, 0, 'в переписку не попадает');
 });
 
 test('история: число полное, имена только с разрешения показывать дату рождения', async () => {
-  const h = (await list()).history; assert.equal(h.length, 1); assert.deepEqual([h[0].sent, h[0].by, h[0].title], [2, 'Владелец Альфа', 'С днём рождения!']);
+  const h = (await list()).history; assert.equal(h.length, 1); assert.deepEqual([h[0].sent, h[0].by, h[0].title], ['few', 'Владелец Альфа', 'С днём рождения!']);
   const open = async (c = O) => good(await c.get(`${A}/greetings/${h[0].id}`)), id = async (l) => (await db.query('SELECT p.id, p.user_id FROM clinic_patients p JOIN users u ON u.id = p.user_id WHERE u.login = $1', [l])).rows[0];
-  assert.deepEqual(await open(), { people: [], hidden: 2 });
+  assert.deepEqual(await open(), { people: [] });
   const a = await id('anna_p'), up = await id('up_p'), card = async (x) => good(await O.get(`${A}/patients/${x.id}`)).greetings.map((g) => g.occasion);
   assert.deepEqual(await card(a), [], 'карточка тоже не выдаёт день рождения');
   await db.query("INSERT INTO clinic_consents(user_id, clinic_id, version, lang) VALUES($1,$2,'2026-12-28','ru')", [a.user_id, clinic]);
   good(await O.req('PATCH', `${A}/patients/${up.id}`, { birth: born(1970) }));
-  assert.deepEqual((await open()).people.map((p) => p.name), ['anna_p', 'up_p']); assert.deepEqual(await card(a), ['birthday']);
-  assert.deepEqual((await open(N)).people.map((p) => p.name), ['up_p'], 'чужой филиал без имён');
+  assert.deepEqual((await open()).people.map((p) => p.name), ['anna_p']); assert.deepEqual(await card(a), ['birthday']);
+  assert.deepEqual((await open(N)).people, [], 'чужой филиал без имён');
   bad(await P.get(`${A}/greetings/${h[0].id}`), 404); assert.equal((await list(P)).history.length, 0);
-  const log = (await db.query("SELECT after FROM clinic_audit WHERE action = 'greet.send' AND result = 'ok'")).rows; assert.deepEqual(log.map((r) => r.after), [{ greeting: 'birthday', count: 2 }]);
+  const log = (await db.query("SELECT after FROM clinic_audit WHERE action = 'greet.send' AND result = 'ok'")).rows; assert.deepEqual(log.map((r) => r.after), [{ greeting: 'birthday' }]);
   assert.ok(!JSON.stringify((await db.query('SELECT * FROM clinic_greetings')).rows).includes('anna_p'), 'имён в истории нет');
 });
 
@@ -98,9 +101,9 @@ test('«Не получать» действует сразу, для одног
   assert.deepEqual(good(await c.get('/api/app/me/greetings')), [{ id: clinic, name: 'Альфа' }]);
   await visit(c); bad(await O.post(A + '/greetings', { occasion: 'birthday' }), 409, 'greet_nobody');
   good(await P.post(A + '/greetings', { occasion: 'birthday' })); assert.equal((await got(c)).length, 1, 'другой медцентр поздравил');
-  good(await c.req('PUT', '/api/app/me/greetings/' + clinic, { on: true })); assert.equal(good(await O.post(A + '/greetings', { occasion: 'birthday' })).sent, 1);
+  good(await c.req('PUT', '/api/app/me/greetings/' + clinic, { on: true })); good(await O.post(A + '/greetings', { occasion: 'birthday' })); assert.equal((await got(c)).length, 2);
   await db.query('INSERT INTO user_blocks(blocker_id, blocked_id) VALUES($1,$2)', [c.id, clinic]);
-  assert.equal((await bday()).count.to, undefined); bad(await new Client(app).get('/api/app/me/greetings'), 401);
+  assert.equal((await bday())[0], 0); bad(await new Client(app).get('/api/app/me/greetings'), 401);
   bad(await O.get('/clinic/api/app/me/greetings'), 403);
 });
 
