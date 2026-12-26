@@ -600,7 +600,7 @@
       const can = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(() => false);
       const r = can && await api('GET', '/app/me/passkeys');
       const list = r && r.status === 200 && r.json.keys;
-      if (list && !list.length) { keyFor = { a, fresh }; $('auKeyErr').textContent = ''; go('key'); return; }
+      if (list && !list.length) { LS.set('hk_session', a.phone); keyFor = { a, fresh }; $('auKeyErr').textContent = ''; go('key'); return; }
     }
     login(a, fresh, 'Добро пожаловать в HealKap');
   }

@@ -23,7 +23,7 @@ export function serviceText(s) {
   const m = LANG !== 'ru' && /^Консультация: (.+)$/.exec(s || '');
   if (!m) return word(s);
   const spec = word(m[1][0].toUpperCase() + m[1].slice(1));
-  return `${word('Консультация')}: ${/^\p{L}\p{Lu}/u.test(spec) ? spec : spec[0].toLowerCase() + spec.slice(1)}`;
+  return `${word('Консультация')}${LANG === 'hy' ? '՝' : ':'} ${/^\p{L}\p{Lu}/u.test(spec) ? spec : spec[0].toLowerCase() + spec.slice(1)}`;
 }
 
 // Поиск по имени: слова в любом порядке, с «Dr» и без него, имя латиницей находится русскими и армянскими буквами (та же таблица в app.js).
@@ -49,7 +49,12 @@ const cache = new WeakMap();
 export function parts(p) {
   if (LANG === 'ru') return null;
   let r = cache.get(p);
-  if (!r) cache.set(p, r = split(markup(join(p), one)));
+  if (!r) {
+    // Скобки из самой разметки, например pattern="[0-9]{6}", это не подстановки: прячем их на время разбора.
+    r = split(markup(join(p.map((s) => s.replace(/\{(?=\d+\})/g, '\0'))), one));
+    r.parts = r.parts.map((s) => s.replaceAll('\0', '{'));
+    cache.set(p, r);
+  }
   return r;
 }
 /** Перевод строки: tr('Сегодня') или tr`Осталось ${n}`. */

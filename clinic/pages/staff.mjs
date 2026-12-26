@@ -1,5 +1,5 @@
 // Сотрудники: структура, список и отделения. Владелец видит всех, остальные только своих подчинённых. Наборы прав у владельца.
-import { $, api, dialog, draw, empty, get, getBranches, html, loading, post, putJson, run, tag, toast } from '../core.mjs';
+import { $, api, avatar, dialog, draw, empty, get, getBranches, html, loading, post, putJson, run, tag, toast } from '../core.mjs';
 import { departments } from './departments.mjs';
 import { cutNote, day, lost, memberCard, memberForm, status, warnKey } from '../member.mjs';
 import { PERM, POST, appoints, permBoxes, positionOf, postOf, readPerms } from '../perms.mjs';
@@ -43,7 +43,7 @@ export default async function (el, { me: { member: me }, alive, go, can, arg }) 
   }
   function people() {
     const q = want.q.trim().toLowerCase(), list = ctx.members.filter((m) => (want.status === 'work' ? ['active', 'invited', 'suspended'].includes(m.status) : m.status === want.status) && (!want.branch || !m.branchIds.length || m.branchIds.includes(want.branch)) && (!want.post || m.post === want.post) && (!want.dept || m.departmentIds.includes(want.dept)) && (!q || m.name.toLowerCase().includes(q)));
-    draw($('#people', el), list.length ? html`<ul class="rows">${list.map((m) => html`<li><button data-open data-m="${m.id}"><span class="ava">${m.name.slice(0, 1).toUpperCase()}</span><div><b>${m.name}</b><small>${[postOf(m), positionOf(m), m.departments.join(', '), m.accessUntil && tr('доступ до ') + day(m.accessUntil)].filter(Boolean).join(', ')}</small>${m.boss && html`<small>${tr`Подчиняется: ${m.boss}`}</small>`}</div>${m.rightsChanged && tag(tr('Права изменены'), 'yellow')}${tag(...status(m))}</button></li>`)}</ul>` : empty(ctx.members.length ? tr('Никого не нашли') : tr('Подчинённых пока нет')));
+    draw($('#people', el), list.length ? html`<ul class="rows">${list.map((m) => html`<li><button data-open data-m="${m.id}">${avatar(m.name, m.photo)}<div><b>${m.name}</b><small>${[postOf(m), positionOf(m), m.departments.join(', '), m.accessUntil && tr('доступ до ') + day(m.accessUntil)].filter(Boolean).join(', ')}</small>${m.boss && html`<small>${tr`Подчиняется: ${m.boss}`}</small>`}</div>${m.rightsChanged && tag(tr('Права изменены'), 'yellow')}${tag(...status(m))}</button></li>`)}</ul>` : empty(ctx.members.length ? tr('Никого не нашли') : tr('Подчинённых пока нет')));
   }
   function roleForm(r) {
     const had = r?.members > 0 && r.permissions.includes('chats');

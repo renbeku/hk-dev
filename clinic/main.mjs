@@ -32,7 +32,7 @@ const PAGES = { home, board, patients, calendar, hours, shifts, chats, doctors, 
 const NAV = [['home', 'home', tr('Главная')], ['board', 'board', tr('Расписание врачей'), 'appts.view', true], ['patients', 'user', tr('Пациенты'), 'patients', true], ['waits', 'queue', tr('Лист ожидания'), 'appts.view', true], ['calendar', 'cal', tr('Записи'), 'general'], ['hours', 'clock', tr('График'), 'general.edit'], ['shifts', 'plan', tr('Смены врачей'), 'appts.view', true], ['chats', 'chat', tr('Сообщения'), 'chats'], ['doctors', 'doc', tr('Врачи'), 'doctors.manage'], ['branches', 'pin', tr('Филиалы'), 'staff'], ['page', 'page', tr('Страница'), 'profile.edit'], ['services', 'price', tr('Услуги и цены'), 'profile.edit', true], ['posts', 'post', tr('Посты'), 'posts'], ['orders', 'bag', tr('Заказы'), 'orders'], ['reviews', 'star', tr('Отзывы')], ['notices', 'bell', tr('Уведомления'), 'notices'],
   ['staff', 'team', tr('Сотрудники'), 'staff.view'], ['devices', 'screen', tr('Устройства'), 'staff'], ['history', 'log', tr('История'), 'audit.view'], ['settings', 'gear', tr('Настройки')]];
 /** Есть ли право. Общий вход медцентра может всё, кроме сотрудников, отделений и истории. general: общий график медцентра, у него нет ни филиала, ни отделения. */
-const can = (p) => !p || (p === 'general' ? can('appts.view') && !me.member?.bounded : p === 'general.edit' ? can('schedule.edit') && (!me.member || me.member.reach === 'clinic') : p === 'staff' ? !!me.member : p === 'owner' ? me.member?.role === 'owner' : !me.member && /^(audit|staff|departments)\./.test(p) ? false : !me.member || me.member.permissions.includes(p));
+const can = (p) => !p || (p === 'general' ? can('appts.view') && !me.member?.bounded : p === 'general.edit' ? can('schedule.edit') && !me.member?.bounded : p === 'staff' ? !!me.member : p === 'owner' ? me.member?.role === 'owner' : !me.member && /^(audit|staff|departments)\./.test(p) ? false : !me.member || me.member.permissions.includes(p));
 const visible = (name) => { const n = NAV.find((x) => x[0] === name); return !!n && can(n[3]) && (!n[4] || !!me.member); };
 // Разделы, на которые ссылаются уведомления сервера.
 const OPEN = { board: 'board', schedule: 'calendar', appointments: 'calendar', sales: 'orders', myproducts: 'orders', myposts: 'posts', services: 'services', waits: 'waits', mypage: 'page', chats: 'chats', profile: 'page', reviews: 'reviews', devices: 'devices', staff: 'staff' };
@@ -69,6 +69,9 @@ function openNotice(open) {
   go(OPEN[o] || 'notices');
 }
 
+/** Фото в шапке после замены, без перерисовки раздела. */
+export function drawMe() { const a = $('.top .me .ava'); if (a) { const t = document.createElement('template'); draw(t, avatar(me.member.name, me.member.photo)); a.replaceWith(t.content); } }
+
 let find = null, online = true;
 function shell() {
   const m = me.member, nav = NAV.filter(([k]) => visible(k));
@@ -78,7 +81,7 @@ function shell() {
     <div class="work"><header class="top"><button class="round" data-menu aria-label="Меню" aria-expanded="false" aria-controls="nav">${icon('menu')}</button><h2 id="title"></h2><div class="find" id="find"></div>
       <div class="now-at" title="Время медцентра"><b id="time"></b><small id="date"></small></div><div class="net" id="net" role="status"></div>
       ${visible('notices') && html`<button class="round" data-go="notices" aria-label="Уведомления" title="Уведомления">${icon('bell')}<i class="cnt" data-cnt="notices" hidden></i></button>`}${visible('chats') && html`<button class="round" data-go="chats" aria-label="Непрочитанные сообщения" title="Непрочитанные сообщения">${icon('chat')}<i class="cnt" data-cnt="chats" hidden></i></button>`}
-      <button class="me" data-go="settings" title="${m ? [m.name, jobOf(m), me.device.name].join(', ') : me.name}">${m ? avatar(m.name) : avatar(me.name, me.photo)}<span><b>${m ? m.name : me.name}</b><small>${m ? jobOf(m) : html`Общий вход`}</small><small>${m ? me.device.name : '@' + me.login}</small></span></button>
+      <button class="me" data-go="settings" title="${m ? [m.name, jobOf(m), me.device.name].join(', ') : me.name}">${m ? avatar(m.name, m.photo) : avatar(me.name, me.photo)}<span><b>${m ? m.name : me.name}</b><small>${m ? jobOf(m) : html`Общий вход`}</small><small>${m ? me.device.name : '@' + me.login}</small></span></button>
       ${m && html`<button class="round" data-lock aria-label="Закрыть экран" title="Закрыть экран">${icon('lock')}</button>`}</header><div id="asks" role="status"></div>
     <main id="view" tabindex="-1"></main></div><button class="shade" tabindex="-1" aria-label="Закрыть меню"></button></div>`);
   // Меню на телефоне: открывается кнопкой, закрывается выбором раздела, нажатием рядом, клавишей Esc или свайпом влево.
@@ -117,12 +120,12 @@ let locked = false, active = Date.now();
 for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(ev, () => { active = Date.now(); }, { passive: true, capture: true });
 setInterval(() => { if (me?.member && !locked && Date.now() - active > me.lockMinutes * 60000) lock().catch(() => {}); }, 5000);
 async function lock() { showLock(); await post('/app/clinic/lock'); }
-function showLock(name = me?.member?.name, pin = me?.pin) {
+function showLock(name = me?.member?.name, pin = me?.pin, ways = me?.ways) {
   if (locked || !name) return;
   locked = true; turn++;
   if (leave) { const f = leave; leave = null; f(); }
   document.querySelectorAll('dialog[open]').forEach((d) => d.close());
-  lockScreen(root, { name, pin, done: async () => { locked = false; active = Date.now(); if (!me) return enter(); shell(); go(cur); poll(); }, out: logout });
+  lockScreen(root, { name, pin, ways, done: async () => { locked = false; active = Date.now(); if (!me) return enter(); shell(); go(cur); poll(); }, out: logout });
 }
 
 // ---- Новые события ----
@@ -184,7 +187,7 @@ const useStaff = (on) => { staffMode = on; setStaff(on); };
 /** Открыть кабинет сотрудника, если его сеанс действует. */
 async function enter() {
   const s = await get('/app/clinic/state');
-  if (s.locked) return showLock(s.name, s.pin);
+  if (s.locked) return showLock(s.name, s.pin, s.ways);
   const [user, info] = await Promise.all([get('/app/me'), get('/app/clinic/me')]);
   start({ ...user, ...info });
 }
@@ -225,7 +228,7 @@ function login(note = '', captcha = null, name = '') {
   };
 }
 function second(ticket, name) {
-  draw(root, html`<div class="login"><form class="card"><span class="wm" role="img" aria-label="HealKap"></span><h1>Подтвердите вход</h1><p class="muted">Введите код из приложения аутентификатора или резервный код</p>
+  draw(root, html`<div class="login"><form class="card"><span class="wm" role="img" aria-label="HealKap"></span><h1>Подтвердите вход</h1><p class="muted">Введите код из приложения аутентификатора или запасной код</p>
     <label>Код<input name="code" autocomplete="one-time-code" minlength="6" maxlength="20" required></label><p class="error" role="alert"></p>
     <button class="btn primary">Войти</button><button type="button" class="btn" data-back>Назад</button></form></div>`);
   const form = $('form'), btn = $('.primary', form);

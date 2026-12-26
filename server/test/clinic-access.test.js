@@ -119,6 +119,26 @@ test('фото медцентра: из кабинета через провер
   assert.equal((await owner.get('/api/panel' + url)).status, 200);
 });
 
+test('фото сотрудника: своё меняет сам, чужое владелец, в базе зашифровано, чужим не видно', async () => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), a = S.admin.c, o = S.owner.c;
+  assert.equal((await a.get(A + '/me')).json.member.photo, null);
+  const r = await a.upload(A + '/me/photo', png); assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal((await a.get(A + '/me')).json.member.photo, r.json.photo);
+  assert.equal((await o.get(A + '/members')).json.find((x) => x.id === S.adminId).photo, r.json.photo);
+  for (const c of [a, o]) assert.equal((await c.get('/clinic' + r.json.photo)).status, 200);
+  const row = (await db.query('SELECT data_enc FROM clinic_photos WHERE member_id = $1', [S.adminId])).rows[0].data_enc;
+  assert.ok(!row.includes(png.subarray(0, 8)), 'снимок в базе зашифрован');
+  assert.equal((await a.upload(A + `/members/${S.ownerId}/photo`, png)).status, 403, 'чужое меняет только владелец');
+  assert.equal((await a.upload(A + '/me/photo', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'))).status, 400);
+  assert.equal((await o.upload(A + `/members/${S.adminId}/photo`, png)).status, 200);
+  const p = (await owner.get('/api/panel/clinics/' + S.id)).json.members.find((x) => x.id === S.adminId).photo;
+  assert.equal((await owner.get('/api/panel' + p)).status, 200, 'панель показывает то же фото');
+  assert.equal((await new Client(app).get('/clinic' + r.json.photo)).status, 401);
+  assert.equal((await o.req('DELETE', A + `/members/${S.adminId}/photo`)).status, 200);
+  assert.equal((await a.get('/clinic' + r.json.photo)).status, 404);
+  assert.deepEqual((await db.query(`SELECT action FROM clinic_audit WHERE action LIKE 'member.photo%' AND result = 'ok' ORDER BY id`)).rows.map((x) => x.action), ['member.photo', 'member.photo', 'member.photo_off']);
+});
+
 test('все маршруты приложения для сотрудника закрыты, пока не названы явно', async () => {
   const src = (await import('node:fs')).readFileSync(new URL('../src/clinic.js', import.meta.url), 'utf8');
   const listed = [...src.matchAll(/'((?:GET|POST|PUT|PATCH|DELETE) \/app\/[^']+)'/g)].map((m) => m[1]);
@@ -141,6 +161,28 @@ test('свой набор прав действует сразу', async () => {
   assert.equal((await o.patch(`${A}/members/${S.adminId}`, { role: 'admin' })).status, 200);
   assert.equal((await o.req('DELETE', `${A}/roles/${role}`)).status, 200);
   assert.equal((await o.patch(`${A}/members/${S.ownerId}`, { role: 'admin' })).status, 403, 'владельца меняет только HealKap');
+});
+
+test('товары медцентра: добавляет и меняет сотрудник с правом «Заказы и товары», в истории видно название', async () => {
+  const o = S.owner.c, a = S.admin.c, M = '/clinic/api/app/market', U = M + '/products/';
+  const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(64, 1)]);
+  await confirm(S.owner);
+  const role = (await o.post(A + '/roles', { name: 'Без товаров', permissions: ['chats'] })).json.id;
+  await o.patch(`${A}/members/${S.adminId}`, { role: 'custom', roleId: role });
+  assert.equal((await a.upload(M + '/photos', PNG)).status, 403); assert.equal((await a.get(M + '/my')).status, 403);
+  await o.put(`${A}/roles/${role}`, { name: 'Товары', permissions: ['orders'] });
+  const uid = (await db.query('SELECT clinic_id FROM clinic_members WHERE id = $1', [S.adminId])).rows[0].clinic_id;
+  await db.query(`INSERT INTO subscriptions(user_id, plan_id, effective_at) VALUES($1, 'pro', now())`, [uid]);
+  const item = async (over) => ({ title: 'Тонометр', category: 'Приборы', price: 1490, photos: [(await a.upload(M + '/photos', PNG)).json.id], ...over });
+  const r = await a.post(M + '/products', await item()); assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal((await a.put(U + r.json.id, await item({ title: 'Тонометр на плечо' }))).json.status, 'pending');
+  const my = (await a.get(M + '/my')).json; assert.equal(my.products[0].title, 'Тонометр на плечо'); assert.equal(my.checkups, 'Чекапы');
+  assert.equal((await a.post(U + r.json.id + '/hide', { hidden: true })).status, 200);
+  assert.equal((await a.post(U + r.json.id + '/draft/cancel')).status, 404, 'изменений на проверке нет');
+  assert.equal((await a.post(U + r.json.id + '/delete')).status, 200);
+  const log = (await db.query(`SELECT action, target, result FROM clinic_audit WHERE clinic_id = $1 AND action LIKE 'product.%' AND result = 'ok' ORDER BY id`, [uid])).rows;
+  assert.deepEqual(log.map((x) => [x.action, x.target]), [['product.create', 'Тонометр'], ['product.edit', 'Тонометр на плечо'], ['product.hide', 'Тонометр на плечо'], ['product.delete', 'Тонометр на плечо']]);
+  await o.patch(`${A}/members/${S.adminId}`, { role: 'admin' }); await o.req('DELETE', `${A}/roles/${role}`);
 });
 
 test('блокировка экрана: данные закрыты до подтверждения личности', async () => {
@@ -225,6 +267,10 @@ test('другая организация недоступна', async () => {
   const x = await activate(await panelKey(r.json.id, mid), 'Чужой ПК'); await confirm(x);
   assert.equal((await x.c.patch(`${A}/members/${S.adminId}`, { position: 'x' })).status, 404);
   assert.equal((await x.c.post(`${A}/members/${S.adminId}/dismiss`)).status, 404);
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  assert.equal((await S.admin.c.upload(A + '/me/photo', png)).status, 200);
+  assert.equal((await x.c.get(`${A}/photo/${S.adminId}`)).status, 404, 'фото сотрудников другого медцентра не отдаётся');
+  assert.equal((await x.c.upload(`${A}/members/${S.adminId}/photo`, png)).status, 404);
   const dev = (await S.owner.c.get(A + '/devices')).json[0].id;
   assert.equal((await x.c.post(`${A}/devices/${dev}/block`)).status, 404);
   assert.ok((await x.c.get(A + '/audit')).json.every((e) => !/Мария|Линия/.test(JSON.stringify(e))));
@@ -247,6 +293,7 @@ test('увольнение сразу закрывает доступ, исто�
   await staffKey(S.adminId);
   await confirm(S.owner);
   assert.equal((await S.owner.c.post(`${A}/members/${S.adminId}/dismiss`)).status, 200);
+  assert.equal((await db.query('SELECT 1 FROM clinic_photos WHERE member_id = $1', [S.adminId])).rowCount, 0, 'фото уволенного стёрто');
   assert.equal((await S.admin.c.get(A + '/me')).status, 401);
   assert.equal((await passkey(new Client(app), S.admin.k)).status, 401);
   assert.equal((await db.query('SELECT 1 FROM clinic_keys WHERE member_id = $1 AND used_at IS NULL AND revoked_at IS NULL', [S.adminId])).rowCount, 0);

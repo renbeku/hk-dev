@@ -2,6 +2,7 @@
 import { $, $$, api, confirmDialog, dialog, draw, html, post, run, tag, toast, when } from './core.mjs';
 import { POST_ABOUT, POST_REACH, PERM, POST, SHARED, appoints, fits, permBoxes, positionOf, postOf, readPerms, rightsOf } from './perms.mjs';
 import { afterCut, codeLost } from './secure.mjs';
+import { staffPhoto } from './photo.mjs';
 import { tr, word } from './i18n.mjs';
 
 const U = '/app/clinic/members';
@@ -93,18 +94,18 @@ export function memberForm(ctx, m = null, start = {}) {
 /** Одноразовый ключ: первый вход или новое устройство. Выдаёт только владелец медцентра. */
 export async function giveKey(ctx, m) {
   const first = m.status === 'invited';
-  confirmDialog(first ? tr('Выдать ключ?') : tr('Ключ для нового устройства?'), first ? tr`${m.name} войдёт с ним первый раз и создаст свой Passkey. Прежний ключ, если он был, перестанет действовать.` : tr`${m.name} подключит с ним ещё один компьютер. Прежние устройства продолжат работать.`, tr('Выдать ключ'), async () => {
+  confirmDialog(first ? tr('Выдать ключ?') : tr('Ключ для нового устройства?'), first ? tr`${m.name} войдёт с ним первый раз и настроит свой вход. Прежний ключ, если он был, перестанет действовать.` : tr`${m.name} подключит с ним ещё один компьютер. Прежние устройства продолжат работать.`, tr('Выдать ключ'), async () => {
     const k = await post(`${U}/${m.id}/key`);
     setTimeout(() => {
       dialog(tr('Ключ подключения'), html`<p class="muted">${tr`Передайте лично: ${m.name}. Действует ${k.minutes} минут, один раз. Второй раз ключ не показывается.`}</p><p class="code">${k.code}</p>
-        <p class="muted small">Сотрудник открывает кабинет на своём компьютере, нажимает «Подключить по ключу», вводит ключ и создаёт Passkey.</p>
+        <p class="muted small">Сотрудник открывает кабинет на своём компьютере, нажимает «Подключить по ключу», вводит ключ и выбирает, как будет входить: Passkey или код из приложения.</p>
         <div class="actions"><button type="button" class="btn" data-k="copy">Копировать</button><button type="button" class="btn primary" data-k="close">Готово</button></div>`,
       { onClick: (b) => run(b, async () => { await navigator.clipboard.writeText(k.code); toast(tr('Скопировано')); }), onClose: () => ctx.done() });
     }, 0);
   }, { danger: false });
 }
 function resetEntry(ctx, m) {
-  dialog(tr('Сбросить вход?'), html`<p class="muted">${tr`${m.name}: все его устройства отключатся, прежний Passkey перестанет действовать. Делайте это, только если человек потерял Passkey и вы убедились, что это он. Потом выдайте новый ключ.`}</p>${m.permissions.includes('chats') && html`<p class="muted">Ключ переписки медцентра сменится.${codeLost()}</p>`}
+  dialog(tr('Сбросить вход?'), html`<p class="muted">${tr`${m.name}: все его устройства отключатся, прежний Passkey и код из приложения перестанут действовать. Делайте это, только если человек потерял Passkey или телефон и вы убедились, что это он. Потом выдайте новый ключ.`}</p>${m.permissions.includes('chats') && html`<p class="muted">Ключ переписки медцентра сменится.${codeLost()}</p>`}
     <label>Причина<input name="reason" minlength="3" maxlength="300" placeholder="Например: сменил телефон" required></label><div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn danger" data-k="ok">Сбросить вход</button></div>`, {
     onClick: (b, close, d) => run(b, async () => { if (!$('form', d).reportValidity()) return; await post(`${U}/${m.id}/reset`, { reason: $('[name=reason]', d).value.trim() }); close(); await ctx.done(tr('Вход сброшен. Выдайте новый ключ')); setTimeout(afterCut, 300); }) });
 }
@@ -115,7 +116,7 @@ export function memberCard(ctx, m) {
   const btn = (k, text, kind = '') => html`<button type="button" class="btn ${kind}" data-k="${k}">${text}</button>`;
   const lines = [[can('key') && btn('key', m.status === 'invited' ? tr('Выдать ключ') : tr('Ключ для нового устройства'), m.status === 'invited' ? 'primary' : ''), can('key') && m.keyUntil && btn('revoke', tr('Отозвать ключ')), can('edit') && btn('edit', tr('Изменить'), m.status === 'invited' && owner ? '' : 'primary'), history && btn('log', tr('История действий'))],
     [can('reset') && btn('reset', tr('Сбросить вход')), can('suspend') && btn('suspend', tr('Приостановить')), can('restore') && btn('restore', tr('Вернуть доступ')), can('dismiss') && btn('dismiss', tr('Уволить'), 'danger')]].map((l) => l.filter(Boolean)).filter((l) => l.length);
-  dialog(m.name, html`<dl><dt>Должность</dt><dd>${postOf(m)}${positionOf(m) && html`<small>${positionOf(m)}</small>`}</dd>${m.departments.length > 0 && html`<dt>Отделение</dt><dd>${m.departments.join(', ')}</dd>`}${m.boss && html`<dt>Подчиняется</dt><dd>${m.boss}</dd>`}<dt>Статус</dt><dd>${tag(...status(m))}</dd>
+  const dlg = dialog(m.name, html`<div class="photo own"></div><dl><dt>Должность</dt><dd>${postOf(m)}${positionOf(m) && html`<small>${positionOf(m)}</small>`}</dd>${m.departments.length > 0 && html`<dt>Отделение</dt><dd>${m.departments.join(', ')}</dd>`}${m.boss && html`<dt>Подчиняется</dt><dd>${m.boss}</dd>`}<dt>Статус</dt><dd>${tag(...status(m))}</dd>
       ${m.phone && html`<dt>Телефон</dt><dd>${m.phone}</dd>`}${m.email && html`<dt>Почта</dt><dd>${m.email}</dd>`}${m.startedOn && html`<dt>Работает с</dt><dd>${day(m.startedOn)}</dd>`}${m.accessUntil && html`<dt>Доступ до</dt><dd>${day(m.accessUntil)}</dd>`}<dt>Был в кабинете</dt><dd>${m.lastSeenAt ? when(m.lastSeenAt) : tr('Ещё не входил')}</dd>${branches.length > 1 && html`<dt>Филиалы</dt><dd>${branchNames}</dd>`}
       ${m.role !== 'owner' && html`<dt>Видит записи</dt><dd>${seesAll ? (m.wide ? tr('Весь медцентр') : tr('Только свои филиалы')) : m.departments.join(', ') || tr('Отделение не назначено')}</dd>`}<dt>Права</dt><dd>${m.rightsChanged && html`<p>${tag(tr('Права изменены'), 'yellow')}</p>`}${m.role === 'owner' ? tr('Все') : m.permissions.map((p) => PERM[p]).join(', ') || tr('Нет')}</dd></dl>
       ${m.role === 'owner' && html`<p class="muted small">Права владельца передаёт HealKap после проверки личности.</p>`}${!owner && m.status === 'invited' && html`<p class="muted small">Ключ первого входа выдаёт владелец медцентра.</p>`}${!owner && m.status === 'suspended' && can('edit') && !can('restore') && html`<p class="muted small">Доступ приостановил ваш руководитель, вернуть его может только он.</p>`}
@@ -128,4 +129,5 @@ export function memberCard(ctx, m) {
       dismiss: () => confirmDialog(tr('Уволить сотрудника?'), (chats ? tr`${m.name}: сеансы, ключи и устройства отключатся сразу и навсегда, ключ переписки сменится. История действий останется.` : tr`${m.name}: сеансы, ключи и устройства отключатся сразу и навсегда. История действий останется.`) + (m.post === 'head' ? ' ' + tr('Отделение останется без заведующего.') : ''), tr('Уволить'), async () => { await act('dismiss', tr('Сотрудник уволен')); if (owner) setTimeout(() => afterCut({ dismissed: true }), 300); }),
     })[b.dataset.k]?.(),
   });
+  staffPhoto($('.photo.own', dlg), m, { me, done });
 }

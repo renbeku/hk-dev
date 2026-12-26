@@ -44,8 +44,9 @@ const EXPIRED = `EXISTS (SELECT 1 FROM e2ee_devices d JOIN clinic_devices x ON x
   WHERE d.user_id = $1 AND m.status = 'active' AND m.access_until <= now() AND NOT ${PLACE_LIVE})`;
 /** Пароль медцентра с общим входом сменили: тот, кто знал прежний, мог открыть переписку на своём телефоне. */
 export const passwordChanged = async (q, uid) => { if ((await q.query('SELECT 1 FROM clinics WHERE user_id = $1 AND shared_login', [uid])).rowCount) await rotateDue(q, uid, { app: true }); };
-// Владелец может войти в кабинет по своему Passkey. Если он его потерял, HealKap сбрасывает вход, и до нового подключения условие не действует.
-const OWNER_IN = `EXISTS (SELECT 1 FROM clinic_members m JOIN clinic_credentials k ON k.member_id = m.id AND k.revoked_at IS NULL WHERE m.clinic_id = c.user_id AND m.role = 'owner' AND m.status = 'active')`;
+// Владелец может войти в кабинет по своему Passkey или коду из приложения. Если он их потерял, HealKap сбрасывает вход, и до нового подключения условие не действует.
+const OWNER_IN = `EXISTS (SELECT 1 FROM clinic_members m WHERE m.clinic_id = c.user_id AND m.role = 'owner' AND m.status = 'active'
+  AND (EXISTS (SELECT 1 FROM clinic_credentials k WHERE k.member_id = m.id AND k.revoked_at IS NULL) OR EXISTS (SELECT 1 FROM clinic_codes k WHERE k.member_id = m.id)))`;
 
 /** Ключ переписки медцентра пора сменить: его знает рабочее место сотрудника, который больше не работает, приостановлен или потерял право на переписку, или удалённое устройство.
  *  Второе условие для мест, которые не открывались после обновления: где они, сервер ещё не знает, поэтому считаем, что ключ там есть.

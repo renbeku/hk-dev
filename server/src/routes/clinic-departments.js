@@ -28,6 +28,7 @@ export default async function (app) {
     if (!b) throw id ? new HttpError(404, 'branch_not_found') : new HttpError(400, 'branch_required');
     return b.id;
   }
+  const branchName = async (q, id) => (await q.query('SELECT name FROM clinic_branches WHERE id = $1', [id])).rows[0].name;
   /** Врачи отделения d: список целиком. Врач из другого отделения того же филиала переходит в это. Возвращает имена тех, кто пришёл и ушёл. */
   async function setDoctors(q, req, d, list) {
     if ((await q.query('SELECT count(*)::int AS n FROM clinic_staff WHERE clinic_id = $1 AND doctor_id = ANY($2)', [cid(req), list])).rows[0].n !== list.length) throw new HttpError(404, 'doctor_not_found');
@@ -62,18 +63,28 @@ export default async function (app) {
     await clinicAudit(q, { req, action: 'department.create', target: name, branch: d.branch_id, after: moved ? { doctors: moved } : undefined });
     return { id: d.id };
   }));
-  app.patch('/departments/:id', critical({ schema: { ...byId, body: { ...obj(body), minProperties: 1 } } }), (req) => tx(db, async (q) => {
+  /** Кого коснётся перенос отделения d в филиал branch: заведующий и все, кто ограничен этим отделением. Новый филиал добавляется, прежний остаётся, только если там есть другое их отделение.
+   * Кому открыты все филиалы (список пуст), у тех ничего не меняется. */
+  const movedMembers = async (q, d, branch) => (await q.query(`SELECT m.id, m.full_name AS name, m.post, m.branch_ids AS was, ARRAY(SELECT DISTINCT x FROM unnest(m.branch_ids || $3::uuid) x WHERE x = $3 OR x <> $4
+        OR EXISTS (SELECT 1 FROM clinic_departments o WHERE o.clinic_id = m.clinic_id AND o.archived_at IS NULL AND o.id <> $1 AND o.branch_id = $4 AND (o.head_id = m.id OR o.id = ANY(m.department_ids)))) AS now
+      FROM clinic_members m WHERE m.clinic_id = $2 AND m.status <> 'dismissed' AND m.reach = 'departments' AND m.branch_ids <> '{}' AND (m.id = $5 OR $1 = ANY(m.department_ids)) ORDER BY m.full_name`, [d.id, d.clinic_id, branch, d.branch_id, d.head_id])).rows
+    .filter((m) => m.was.length !== m.now.length || m.now.some((x) => !m.was.includes(x)));
+  // check: ничего не менять, а показать, у кого сменятся филиалы.
+  app.patch('/departments/:id', critical({ schema: { ...byId, body: { ...obj({ ...body, check: { type: 'boolean' } }), minProperties: 1 } } }), (req) => tx(db, async (q) => {
     await lock(q, req);
-    const d = await one(q, req), name = (req.body.name ?? d.name).trim(), branch = req.body.branchId ? await branchOf(q, req, req.body.branchId) : d.branch_id;
-    if (branch !== d.branch_id) {
-      // Вместе с отделением в другой филиал переходят его врачи и заведующий. Врач, у которого там уже есть отделение, остаётся в том.
+    const d = await one(q, req), name = (req.body.name ?? d.name).trim(), branch = req.body.branchId ? await branchOf(q, req, req.body.branchId) : d.branch_id, from = d.branch_id;
+    const people = branch === from ? [] : await movedMembers(q, d, branch);
+    if (req.body.check) return { people };
+    if (branch !== from) {
+      // Вместе с отделением в другой филиал переходят его врачи и сотрудники, которым открыто только оно. Врач, у которого там уже есть отделение, остаётся в том.
       await q.query('DELETE FROM clinic_staff_departments x USING clinic_staff_departments y WHERE x.department_id = $1 AND y.clinic_id = x.clinic_id AND y.doctor_id = x.doctor_id AND y.branch_id = $2', [d.id, branch]);
     }
     await q.query('UPDATE clinic_departments SET name = $2, branch_id = $3, updated_at = now() WHERE id = $1', [d.id, name, branch]).catch(sameName);
-    if (branch !== d.branch_id && d.head_id) await q.query('UPDATE clinic_members SET branch_ids = ARRAY(SELECT DISTINCT branch_id FROM clinic_departments WHERE head_id = $1 AND archived_at IS NULL), updated_at = now() WHERE id = $1', [d.head_id]);
+    for (const m of people) await q.query('UPDATE clinic_members SET branch_ids = $2, updated_at = now() WHERE id = $1', [m.id, m.now]);
     d.branch_id = branch;
     const moved = req.body.doctorIds ? await setDoctors(q, req, d, req.body.doctorIds) : null;
-    await clinicAudit(q, { req, action: 'department.edit', target: d.name, branch, before: { name: d.name }, after: { name, ...(moved ? { doctors: moved } : {}) } });
+    await clinicAudit(q, { req, action: 'department.edit', target: d.name, branches: [...new Set([from, branch])],
+      before: { name: d.name, ...(branch !== from ? { branch: await branchName(q, from) } : {}) }, after: { name, ...(branch !== from ? { branch: await branchName(q, branch) } : {}), ...(people.length ? { people: people.map((m) => m.name) } : {}), ...(moved ? { doctors: moved } : {}) } });
     return { ok: true };
   }));
   // Отделение с людьми в архив не уходит: сначала их переводят.

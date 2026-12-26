@@ -15,7 +15,7 @@ export function serviceText(s, lang) {
   const word = (w) => DATA_WORD.get(w)?.[lang === 'en' ? 0 : 1] ?? w, m = /^Консультация: (.+)$/.exec(s);
   if (!m) return word(s);
   const spec = word(m[1][0].toUpperCase() + m[1].slice(1));
-  return `${word('Консультация')}: ${/^\p{L}\p{Lu}/u.test(spec) ? spec : spec[0].toLowerCase() + spec.slice(1)}`;
+  return `${word('Консультация')}${lang === 'hy' ? '՝' : ':'} ${/^\p{L}\p{Lu}/u.test(spec) ? spec : spec[0].toLowerCase() + spec.slice(1)}`;
 }
 
 const LOCALE = { ru: 'ru-RU', en: 'en-GB', hy: 'hy-AM' };
@@ -74,6 +74,7 @@ const TITLE = [
   ['Подключено новое устройство', 'New device connected', 'Նոր սարք է միացվել'],
   ['Новое устройство ждёт подтверждения', 'A new device is waiting for approval', 'Նոր սարքը սպասում է հաստատման'],
   ['Вход с нового адреса', 'Sign in from a new address', 'Մուտք նոր հասցեից'],
+  ['Вход по коду закрыт на время', 'Code sign in is paused', 'Կոդով մուտքը ժամանակավորապես փակվել է'],
   ['Цены изменены по плану', 'Scheduled prices are now in effect', 'Գները փոխվել են ըստ պլանի'],
   // Место работы
   ['Врач указал ваш медцентр местом работы', 'A doctor listed your medical center as a workplace', 'Բժիշկը նշել է ձեր բժշկական կենտրոնը որպես աշխատավայր'],

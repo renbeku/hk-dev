@@ -5,7 +5,7 @@ import { APP_COOKIE } from './guards.js';
 import { CLINIC_COOKIE } from './clinic.js';
 
 // Вход, регистрация, восстановление пароля и подключение сотрудника всегда по IP: иначе лимит попыток обходился бы своим сеансом.
-const BY_IP = /^\/api\/app\/(auth|clinic\/(activate|login))(\/|\?|$)/;
+const BY_IP = /^\/api\/app\/(auth|clinic\/(activate|login|code\/(login|people)))(\/|\?|$)/;
 const TTL = 60e3, MAX = 20000;
 
 export function rateKey(db) {
