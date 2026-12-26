@@ -250,6 +250,7 @@
         <label class="pi-row" data-for="doctor"><span>О себе</span><textarea name="about" rows="3" maxlength="1000" placeholder="Образование, опыт, услуги"></textarea></label>
         <label class="pi-row"><span>Email</span><input name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" placeholder="name@example.com"></label>
       </form>
+      <p class="au-note" id="auRef" hidden>Вы регистрируетесь по приглашению</p>
       <p class="au-note" id="auProNote" hidden>Аккаунты врачей и медцентров проверяет HealKap. Войти можно будет после одобрения заявки.</p>
       <div class="pi frost au-cap">
         <div class="au-cap-row"><img id="auCapImg" alt="Символы для проверки" width="220" height="76"><button type="button" class="au-cap-new" id="auCapNew" aria-label="Другая картинка"><svg viewBox="0 0 24 24"><path d="M20 11.5A8 8 0 1 0 17.6 17M20 5v6.5h-6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
@@ -380,11 +381,17 @@
     layer.querySelector('[data-au=byCode]').hidden = !codeOn;
     layer.querySelector('[data-au=toReg]').hidden = codeOn;   // новый аккаунт начинается с того же кода из письма
   }
+  // Ссылка приглашения: /?ref=КОД. Код убираем из адреса и помним на телефоне 7 дней: за кодом из письма уходят из приложения, и iOS может его выгрузить. Если HealKoin выключен, код стираем.
+  let ref = '';
+  const keepRef = c => { ref = c || ''; if (c) LS.set('hk_ref', { c, till: Date.now() + 6048e5 }); else try { localStorage.removeItem('hk_ref'); } catch (_) {} };
+  { const q = new URLSearchParams(location.search), c = q.get('ref'), o = LS.get('hk_ref');
+    if (o) { if (o.till > Date.now()) ref = o.c; else keepRef(''); }
+    if (c !== null) { q.delete('ref'); here(location.pathname + (String(q) ? '?' + q : '') + location.hash); if (/^[A-Za-z0-9]{4,20}$/.test(c)) keepRef(c); } }
   let cfgBusy = false;
   async function loadCfg() {
     if (cfgOk || cfgBusy) return; cfgBusy = true;
     const r = await api('GET', '/public/config'); cfgBusy = false; if (r.status !== 200) return;
-    cfgOk = true; codeOn = !!r.json.emailCode; LS.set('hk_mail_on', codeOn);
+    cfgOk = true; codeOn = !!r.json.emailCode; if (!r.json.coins) keepRef(''); $('auRef').hidden = !ref; LS.set('hk_mail_on', codeOn);
     $('auForgot').hidden = !r.json.passwordReset; codeUi();
     if (codeOn && role && cur === 'login' && !byPw && !LF.elements.login.value && !LF.elements.pw.value) go('mail');
     if (!codeOn && cur === 'mail') go('login');
@@ -833,11 +840,12 @@
     if (window.hkPushAsk) window.hkPushAsk(); // новому аккаунту уведомления и виброотклик включены сразу
     try { localStorage.setItem('hk_haptics', '1'); } catch (_) {}
     regBusy = true; $('auReg').disabled = true; let r;
-    const body = { role, consent: { version: window.HK_LEGAL.version, lang: window.HK_LEGAL.lang() }, login: v('login'), city: a.city, email: a.email, ...(signup ? { signup } : { password: F.elements.pw.value, captchaId: capId || undefined, captchaAnswer: $('auCap').value.trim() || undefined }) };
+    const body = { role, ref: ref || undefined, consent: { version: window.HK_LEGAL.version, lang: window.HK_LEGAL.lang() }, login: v('login'), city: a.city, email: a.email, ...(signup ? { signup } : { password: F.elements.pw.value, captchaId: capId || undefined, captchaAnswer: $('auCap').value.trim() || undefined }) };
     if (role === 'patient') Object.assign(body, { last: a.last, first: a.first, mid: a.mid, birth: a.birth, sex });
     else Object.assign(body, { last: a.last, first: a.first, mid: a.mid, birth: a.birth, specialty: spec, ...(exp ? { experience: +exp } : {}), license: v('license'), about: v('about') });
     try { r = await api('POST', '/app/auth/register', body); }
     finally { regBusy = false; $('auReg').disabled = false; }
+    if (r.status === 200) { keepRef(''); $('auRef').hidden = true; }   // код нужен один раз
     if (r.status === 200 && r.json.pending) {
       F.elements.pw.value = F.elements.pw2.value = ''; if (!signup) newCaptcha();
       keepCode(null);

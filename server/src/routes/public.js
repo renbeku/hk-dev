@@ -18,6 +18,7 @@ import { langOf } from '../lang.js';
 import { MAIL } from '../mail-texts.js';
 import { SAVED_BODY, savedApply } from '../market-saved.js';
 import { endOnLogout } from './chat-calls.js';
+import { recordInvite } from '../healkoin.js';
 import { checkSignup, codeRoutes, takeSignup } from './login-code.js';
 import { passkeyRoutes } from './app-passkeys.js';
 import { freshIfNoPw } from '../fresh.js';
@@ -65,7 +66,7 @@ export default async function (app) {
   app.get('/public/config', async () => {
     const s = Object.fromEntries((await db.query('SELECT key, value FROM platform_settings')).rows.map((r) => [r.key, r.value]));
     const ann = (await db.query('SELECT id, title, body, created_at FROM announcements WHERE active ORDER BY created_at DESC LIMIT 5')).rows;
-    return { passwordReset: mailEnabled(cfg), emailCode: mailEnabled(cfg), maintenance: { enabled: !!s.maintenance?.enabled, message: s.maintenance?.message || '' }, platform: s.platform ?? { enabled: true, message: '' }, disabledFeatures: s.disabled_features, authMethods: s.auth_methods ?? { phoneRegistration: true }, theme: s.theme, scrim: s.scrim?.pct ?? null, blur: Number(s.blur?.px) || 0, dim: s.dim?.pct ?? 58, glint: s.glint?.pct ?? 100, announcements: ann };
+    return { ...(s.healkoin?.enabled ? { coins: true } : {}), passwordReset: mailEnabled(cfg), emailCode: mailEnabled(cfg), maintenance: { enabled: !!s.maintenance?.enabled, message: s.maintenance?.message || '' }, platform: s.platform ?? { enabled: true, message: '' }, disabledFeatures: s.disabled_features, authMethods: s.auth_methods ?? { phoneRegistration: true }, theme: s.theme, scrim: s.scrim?.pct ?? null, blur: Number(s.blur?.px) || 0, dim: s.dim?.pct ?? 58, glint: s.glint?.pct ?? 100, announcements: ann };
   });
 
   // Фоновое изображение платформы (то, что загружено в панели). Адрес содержит случайный id, поэтому кэш безопасен.
@@ -200,7 +201,7 @@ export default async function (app) {
       email: { type: 'string', format: 'email', maxLength: 120 }, phone: { anyOf: [phoneSchema, { type: 'string', maxLength: 0 }] },
       // Согласие на обработку персональных данных: какую редакцию и на каком языке показали при регистрации.
       consent: { type: 'object', required: ['version', 'lang'], additionalProperties: false, properties: { version: { type: 'string', format: 'date' }, lang: { enum: ['ru', 'en', 'hy'] } } },
-      specialty: plain(80), experience: { type: 'integer', minimum: 0, maximum: 70 }, license: plain(80), about: text(1000), signup: { type: 'string', maxLength: 100 }, ...captchaFields } } },
+      specialty: plain(80), experience: { type: 'integer', minimum: 0, maximum: 70 }, license: plain(80), about: text(1000), ref: { type: 'string', maxLength: 20 }, signup: { type: 'string', maxLength: 100 }, ...captchaFields } } },
   }, async (req, reply) => {
     const b = { ...req.body, login: req.body.login.toLowerCase() }, role = b.role || 'patient', pro = role === 'doctor';
     // Медцентр создаёт HealKap в панели, раздел «Медцентры»: владелец получает одноразовый ключ (routes/panel-clinics.js).
@@ -239,6 +240,7 @@ export default async function (app) {
         [role, pro ? 'pending' : 'active', name, b.login, pwHash, b.birth, role === 'patient' ? b.sex : null, b.city.trim(),
           eh, encrypt(em, cfg.encPublicKey, 'users.email'), maskEmail(em), sealServer(em, cfg.hmacKey, 'users.email')])).rows[0];
       await q.query('INSERT INTO user_consents(user_id, version, lang) VALUES($1,$2,$3)', [r.id, b.consent.version, b.consent.lang]);
+      await recordInvite(q, r.id, b.ref);   // пришёл по приглашению: HealKoin, если функция включена
       if (pro) {
         // «О себе» из анкеты сразу становится описанием в профиле; лицензия только для модератора.
         await q.query('INSERT INTO profiles(user_id, kind, specialty, experience_years, nick, bio) VALUES($1,$2,$3,$4,$5,$6)',

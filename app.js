@@ -156,7 +156,7 @@ window.uploadMyDocs = async (files) => {
 };
 window.addEventListener('screen', (e) => { if (e.detail === 'mydocs' || e.detail === 'settings') window.loadMyDocs(); });
 const FAV = new Set();
-const CAB = ['appointments', 'mydocs', 'diplomas', 'orders', 'favorites', 'personal', 'schedule', 'myproducts', 'myposts', 'sales', 'mypage', 'subscription'];
+const CAB = ['appointments', 'mydocs', 'diplomas', 'orders', 'favorites', 'personal', 'schedule', 'myproducts', 'myposts', 'sales', 'mypage', 'subscription', 'coins'];
 function toggleFav(id) {
   // У врача и медцентра избранных врачей нет.
   if (window.HK_ROLE === 'doctor' || window.HK_ROLE === 'clinic') { toast('Избранные врачи есть только у пациентов'); return false; }
