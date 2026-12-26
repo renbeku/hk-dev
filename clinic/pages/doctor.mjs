@@ -5,7 +5,7 @@ import { roomSelect } from '../doctor-hours.mjs';
 import { tr, word } from '../i18n.mjs';
 
 const WD = [[1, tr('Понедельник')], [2, tr('Вторник')], [3, tr('Среда')], [4, tr('Четверг')], [5, tr('Пятница')], [6, tr('Суббота')], [0, tr('Воскресенье')]];
-const SLOTS = [5, 10, 15, 20, 30, 40, 45, 60, 90, 120], WEEKS = 5;
+const WEEKS = 5;
 const AWAY = { off: tr('Выходной'), vacation: tr('Отпуск'), sick: tr('Больничный') };
 const hours = (a, b) => tr`${a} до ${b}`;
 const minutes = (t) => +t.slice(0, 2) * 60 + +t.slice(3);
@@ -41,9 +41,9 @@ export default async function (el, { arg, can, go, alive }) {
         ${WD.map(([k, t]) => { const open = d.clinic.week[k], list = d.week[k]; return html`<div class="wd"><div><b>${t}</b><small>${clinicLine(open)}</small></div><div data-wd="${k}">${edit ? list.map(range) : list.length ? list.map((x) => html`<p>${line(x)}</p>`) : html`<p class="muted">Нет приёма</p>`}</div>${edit && html`<button type="button" class="btn small" data-add="${k}" ${open.length ? '' : 'disabled'}>Добавить часы</button>`}</div>`; })}
         ${d.clinic.breaks.length > 0 && html`<p class="muted small">${tr`Перерыв медцентра ${d.clinic.breaks.map((x) => hours(...x)).join(', ')} вычитается сам.`}</p>`}
         ${edit && !br.rooms.length && html`<p class="muted small">В филиале нет кабинетов. Добавьте их в разделе «Филиалы», и программа не даст двум врачам занять один кабинет.</p>`}</section>`;
-    const rules = html`<section class="card form"><h2>Правила записи</h2>${edit ? html`<label>Длительность приёма<select name="slot">${[...new Set([...SLOTS, r.slot])].sort((a, b) => a - b).map((n) => html`<option value="${n}" ${n === r.slot ? 'selected' : ''}>${n} минут</option>`)}</select></label>
+    const rules = html`<section class="card form"><h2>Правила записи</h2>${edit ? html`<p class="muted small">Пациент записывается на консультацию, это всегда 30 минут. Длительность можно изменить в самой записи.</p>
         ${num('horizon', tr('На сколько дней вперёд открыта запись'), r.horizon, 1, 90)}${num('notice', tr('За сколько часов до приёма закрывается запись'), r.notice, 0, 72)}${num('maxPerDay', tr('Предел записей в день (0: без предела)'), r.maxPerDay, 0, 100)}`
-      : html`<dl><dt>Длительность приёма</dt><dd>${r.slot} мин</dd><dt>На сколько дней вперёд открыта запись</dt><dd>${r.horizon}</dd><dt>За сколько часов до приёма закрывается запись</dt><dd>${r.notice}</dd></dl>`}</section>`;
+      : html`<dl><dt>Консультация</dt><dd>${tr`${r.slot} мин`}</dd><dt>На сколько дней вперёд открыта запись</dt><dd>${r.horizon}</dd><dt>За сколько часов до приёма закрывается запись</dt><dd>${r.notice}</dd></dl>`}</section>`;
     draw(el, html`<header class="head"><div class="doc-head"><button class="round" data-back aria-label="Назад к врачам">${icon('left')}</button>${avatar(p.name, p.avatar)}<div><h2>${p.name}</h2><p class="muted small">${[word(p.specialty), p.nick && '@' + p.nick].filter(Boolean).join(', ')}</p></div></div>
       <div class="tools">${branches.length > 1 && !here() && html`<select name="branch" aria-label="Филиал">${branches.map((b) => html`<option value="${b.id}" ${b.id === br.id ? 'selected' : ''}>${b.name}</option>`)}</select>`}${edit && html`<button class="btn primary" form="week">Сохранить</button>`}</div></header>
       <div class="cols">${edit ? html`<form id="week">${week}${rules}</form>` : html`<div id="week">${week}${rules}</div>`}<div><section class="card" id="cal"></section><form class="card" id="day"></form></div></div>`);
@@ -79,7 +79,7 @@ export default async function (el, { arg, can, go, alive }) {
     const f = $('#week', el), v = Object.fromEntries(new FormData(f));
     let r;
     try {
-      r = await putJson(url + '/hours', { branchId: br.id, week: Object.fromEntries(WD.map(([k]) => [k, read($(`[data-wd="${k}"]`, f))])), rules: { slot: +v.slot, horizon: +v.horizon, notice: +v.notice, maxPerDay: +v.maxPerDay }, ...(skip ? { skip } : {}) });
+      r = await putJson(url + '/hours', { branchId: br.id, week: Object.fromEntries(WD.map(([k]) => [k, read($(`[data-wd="${k}"]`, f))])), rules: { horizon: +v.horizon, notice: +v.notice, maxPerDay: +v.maxPerDay }, ...(skip ? { skip } : {}) });
     } catch (e) {
       if (skip || !e.data.skippable) return toast(why(e));
       return confirmDialog(errText(e), tr`Дней, когда это мешает: ${e.data.count}. Сохранить часы без этих дней? Их можно поставить отдельно в календаре.`, tr('Сохранить без этих дней'), () => saveWeek(true), { danger: false });

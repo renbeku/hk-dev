@@ -1,5 +1,5 @@
 // Запись к врачу: подписи статусов и источников, карточка, создание, правка, перенос. Правила проверяет сервер (routes/clinic-appts.js).
-import { $, api, confirmDialog, dayLong, dayShort, dialog, draw, get, html, post, run, tag, timeField, timeOf, toast } from './core.mjs';
+import { $, api, confirmDialog, dayLong, dayShort, dialog, draw, errText, get, html, post, run, tag, timeField, timeOf, toast } from './core.mjs';
 import { hm, local, min, moment } from './day.mjs';
 import { serviceText, tr } from './i18n.mjs';
 
@@ -14,11 +14,21 @@ const at = (iso, tz) => { const l = local(iso, tz); return { ...l, text: `${dayS
 const options = (list, on, none) => html`${none && html`<option value="">${none}</option>`}${list.map((o) => html`<option value="${o.id}" ${o.id === on ? 'selected' : ''}>${o.name}</option>`)}`;
 
 const roomField = (br, v, edit) => html`<label>Кабинет<select name="room" ${br.rooms.length ? 'required' : ''}>${!edit && html`<option value="shift">${tr('Как в смене врача')}</option>`}${options(br.rooms, v.roomId, br.rooms.length ? edit && !v.roomId && tr('Выберите кабинет') : tr('Без кабинета'))}</select></label>`;
+/** Длительность: число или кнопкой прибавить полчаса и час. Следующих пациентов сервер подвинуть не даст: занятое время он не отдаёт. */
+const MAX = 240;
+const lengthField = (minutes) => html`<label>Длительность, минут<span class="longer"><input type="number" name="minutes" min="5" max="${MAX}" step="5" value="${minutes}" list="lengths" required><button type="button" class="btn small" data-k="more" data-n="30">${tr('+30 мин')}</button><button type="button" class="btn small" data-k="more" data-n="60">${tr('+1 час')}</button></span></label><datalist id="lengths">${LENGTHS.map((n) => html`<option value="${n}"></option>`)}</datalist>`;
+/** true, если нажата кнопка длительности. */
+function longer(b) {
+  if (b.dataset.k !== 'more') return false;
+  const el = b.parentNode.querySelector('input');
+  el.value = Math.min(MAX, (+el.value || 0) + +b.dataset.n); el.dispatchEvent(new Event('change', { bubbles: true }));
+  return true;
+}
 /** ctx: { branches, doctors, can, done }. done(day) перечитывает раздел после изменения. */
 const slotFields = (ctx, br, v, edit) => html`<div class="two"><label>Врач<select name="doctor">${options(ctx.doctors, v.doctorId)}</select></label>${roomField(br, v, edit)}</div>
   <div class="two"><label>День<input type="date" name="day" value="${v.day}" required></label><label>${tr('Начало')}${timeField(v.time, tr('Начало'), 'time')}</label></div>
-  <div class="two"><label>Длительность, минут<input type="number" name="minutes" min="5" max="240" step="5" value="${v.minutes}" list="lengths" required></label><datalist id="lengths">${LENGTHS.map((n) => html`<option value="${n}"></option>`)}</datalist><label>Источник записи<select name="source">${options(Object.entries(SRC).filter(([id]) => id !== 'app' || v.source === 'app').map(([id, name]) => ({ id, name })), v.source || 'phone')}</select></label></div>
-  <label>Услуга<input name="service" maxlength="120" value="${serviceText(v.service)}" data-raw="${v.service || ''}" list="svc-list" autocomplete="off"></label><datalist id="svc-list">${(ctx.services || []).map((s) => html`<option value="${s.name}">${s.category}</option>`)}</datalist>
+  ${lengthField(v.minutes)}
+  <div class="two"><label>Источник записи<select name="source">${options(Object.entries(SRC).filter(([id]) => id !== 'app' || v.source === 'app').map(([id, name]) => ({ id, name })), v.source || 'phone')}</select></label><label>Услуга<input name="service" maxlength="120" value="${serviceText(v.service)}" data-raw="${v.service || ''}" list="svc-list" autocomplete="off"></label><datalist id="svc-list">${(ctx.services || []).map((s) => html`<option value="${s.name}">${s.category}</option>`)}</datalist></div>
   <div class="two"><label>Стоимость<input type="number" name="price" min="0" step="0.01" value="${v.price ? v.price / 100 : ''}"></label><label>Скидка<input type="number" name="discount" min="0" step="0.01" value="${v.discount ? v.discount / 100 : ''}"></label></div>
   <label>Комментарий<textarea name="comment" rows="2" maxlength="1000">${v.comment || ''}</textarea></label>`;
 /** Сколько стоит услуга у этого врача в этом филиале: сначала самая точная своя цена, затем общая со скидкой. */
@@ -87,7 +97,7 @@ export function newAppt(ctx, br, start, patient = null) {
     <label>Статус<select name="status">${options(['new', 'pending', 'confirmed'].map((id) => ({ id, name: ST[id] })), 'new')}</select></label>
     <div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn primary" data-k="save">Записать</button></div>`, {
     onClick: (b, close) => {
-      if (who.click(b)) return;
+      if (longer(b) || who.click(b)) return;
       run(b, async () => {
         const f = $('form', d);
         if (!who.ready() || !f.reportValidity()) return;
@@ -122,7 +132,7 @@ export const moveAppt = (ctx, br, a, to) => {
   });
 };
 
-const NAMES = { at: tr('Время'), minutes: tr('Длительность'), doctor: tr('Врач'), service: tr('Услуга'), price: tr('Стоимость'), discount: tr('Скидка'), status: tr('Статус') };
+const NAMES = { at: tr('Время'), minutes: tr('Длительность'), doctor: tr('Врач'), room: tr('Кабинет'), service: tr('Услуга'), price: tr('Стоимость'), discount: tr('Скидка'), status: tr('Статус') };
 const DID = { create: tr('Запись создана'), edit: tr('Запись изменена'), move: tr('Запись перенесена'), ask: tr('Врач просит перенести'), ask_no: tr('Запись оставлена на прежнее время'), status: tr('Статус изменён') };
 /** Карточка записи. */
 export async function openAppt(ctx, id) {
@@ -141,11 +151,46 @@ export async function openAppt(ctx, id) {
     <details class="log"><summary>История записи</summary><ul class="rows">${a.log.map((l) => html`<li><div><b>${DID[l.action]}</b>${change(l).map((x) => html`<small>${x}</small>`)}${l.reason && html`<small>${tr('Причина')}: ${l.reason}</small>`}<small>${l.who}</small></div><small>${at(l.ts, a.tz).text}</small></li>`)}</ul></details>`, {
     onClick: (b, close) => {
       const k = b.dataset.k;
+      if (k === 'next' && step[0] === 'confirmed') return run(b, () => confirmAppt(ctx, id));
       if (k === 'next') run(b, async () => { await set(step[0]); close(); });
       if (k === 'noshow') confirmDialog(tr('Пациент не явился?'), `${a.patient.name}, ${t.text}`, tr('Не явился'), () => set('no_show'));
       if (k === 'cancel') askReason(tr('Отменить запись?'), `${a.patient.name}, ${t.text}. ${tr('Вернуть отменённую запись нельзя, можно создать новую.')}`, tr('Отменить запись'), (r) => set('cancelled', r), true);
       if (k === 'edit') editAppt(ctx, br, a);
     } });
+}
+/** Подтверждение: сотрудник выбирает кабинет и, если нужно, длительность. С этого времени врач и кабинет заняты, врач видит запись. */
+export async function confirmAppt(ctx, id) {
+  const a = await get('/app/clinic/appts/' + id), br = ctx.branches.find((b) => b.id === a.branchId), t = at(a.at, a.tz), late = new Date(a.at) < new Date();
+  if (!br || !['new', 'pending'].includes(a.status)) { toast(ST[a.status]); return ctx.done(); }   // уже подтвердили на другом месте
+  let turn = 0, wait = 0, room = a.roomId;
+  const d = dialog(tr('Подтвердить запись'), html`<div class="split"><div><b>${a.patient.name}</b><small class="muted">${[a.patient.phone, a.patient.nick && '@' + a.patient.nick].filter(Boolean).join(', ')}</small></div>${statusTag(a.status)}</div>
+    <dl><dt>Когда</dt><dd class="cap">${dayLong(t.day)}, <span id="when"></span></dd><dt>Врач</dt><dd>${a.doctor}</dd>${ctx.branches.length > 1 && html`<dt>Филиал</dt><dd>${br.name}</dd>`}${a.service && html`<dt>Услуга</dt><dd>${serviceText(a.service)}</dd>`}</dl>
+    ${late && html`<p class="note">${tr('Это время уже прошло. Перенесите запись или отмените её.')}</p>`}
+    ${lengthField(a.minutes)}<div id="rooms"></div><p class="note" id="stop" hidden></p>
+    <div class="actions"><button type="button" class="btn" data-k="edit">Другое время</button><button type="button" class="btn primary" data-k="ok">Подтвердить</button></div>`, {
+    onClick: (b, close) => {
+      if (longer(b)) return;
+      if (b.dataset.k === 'edit') return editAppt(ctx, br, a);
+      run(b, async () => {
+        const f = $('form', d); if (!f.reportValidity()) return;
+        try { await post(`/app/clinic/appts/${id}/status`, { v: a.v, status: 'confirmed', minutes: +f.elements.minutes.value, ...(f.elements.room?.value ? { roomId: f.elements.room.value } : {}) }); }
+        catch (e) { if (e.code === 'changed') { close(); await ctx.done(); } else await rooms(); throw e; }
+        close(); toast(tr('Запись подтверждена')); await ctx.done(); ctx.counts?.();
+      });
+    }, onClose: () => { clearTimeout(wait); $('#dlg').onchange = $('#dlg').oninput = null; } });
+  async function rooms() {
+    const f = $('form', d), el = f.elements.minutes, my = ++turn; if (!el.checkValidity()) return;
+    const n = +el.value, r = await get(`/app/clinic/appts/${id}/rooms?minutes=${n}`); if (my !== turn || !f.isConnected) return;
+    $('#when', d).textContent = tr`${hm(t.min)} до ${hm(at(new Date(+new Date(a.at) + n * 60000), a.tz).min)}`;
+    const free = r.rooms.some((x) => x.id === room && !x.busy) ? room : null, why = (x) => (x.from ? tr`занят с ${x.from} до ${x.to}` + (x.name ? ', ' + x.name : '') : tr('занят'));
+    draw($('#rooms', d), r.rooms.length ? html`<label>Кабинет<select name="room" required>${!free && html`<option value="">${tr('Выберите кабинет')}</option>`}${r.rooms.map((x) => html`<option value="${x.id}" ${x.id === free ? 'selected' : ''} ${x.busy ? 'disabled' : ''}>${x.name}${x.busy ? ', ' + why(x.busy) : ''}</option>`)}</select></label>`
+      : html`<p class="muted small">В филиале нет кабинетов. Добавьте их в разделе «Филиалы», и программа не даст двум врачам занять один кабинет.</p>`);
+    const stop = $('#stop', d); stop.hidden = !r.stop; stop.textContent = r.stop ? errText({ code: r.stop, data: r }) : '';
+    $('[data-k=ok]', d).disabled = !!r.stop && n !== a.minutes;
+  }
+  d.onchange = (e) => { if (e.target.name === 'room') room = e.target.value; if (e.target.name === 'minutes') run(null, rooms); };
+  d.oninput = (e) => { if (e.target.name !== 'minutes') return; clearTimeout(wait); wait = setTimeout(() => run(null, rooms), 400); };
+  await rooms();
 }
 function editAppt(ctx, br, a) {
   // Врач этой записи мог уйти: он остаётся в списке, чтобы запись не досталась другому врачу сама собой.
@@ -153,7 +198,7 @@ function editAppt(ctx, br, a) {
   const t = local(a.at, a.tz);
   const d = dialog(tr`Запись № ${a.number}`, html`<p class="muted">${a.patient.name}</p>${slotFields(ctx, br, { ...a, day: t.day, time: hm(t.min) }, true)}<label id="why" hidden>Причина переноса<input name="reason" maxlength="300"></label>
     <div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn primary" data-k="save">Сохранить</button></div>`, {
-    onClick: (b, close) => run(b, async () => {
+    onClick: (b, close) => longer(b) || run(b, async () => {
       const f = $('form', d); moved(); if (!f.reportValidity()) return;
       const body = slotBody(ctx, f, br), day = f.elements.day.value;
       if (body.doctorId !== a.doctorId && body.roomId === a.roomId) delete body.roomId;   // у другого врача кабинет его смены

@@ -1,8 +1,8 @@
 // «Запись»: записи пациентов по врачам. День со шкалой времени и переносом мышью или неделя. Отсюда же выходной и часы медцентра в отдельный день и печать.
 // Время показано в поясе выбранного филиала. Пересечения и смены проверяет сервер.
 import { $, $$, addDays, avatar, dayLong, dayShort, draw, empty, get, getBranches, html, icon, loading, monday, place as here, plural, run, weekday, tzText } from '../core.mjs';
-import { OPEN, ST, moveAppt, newAppt, openAppt, watch } from '../appts.mjs';
-import { asksCard, confirmWait, loadAsks, loadWaiting, onAsk, waitingCard } from '../asks.mjs';
+import { OPEN, ST, confirmAppt, moveAppt, newAppt, openAppt, watch } from '../appts.mjs';
+import { asksCard, loadAsks, loadWaiting, onAsk, waitingCard } from '../asks.mjs';
 import { hm, local, min, place } from '../day.mjs';
 import { openDay, openOwn } from '../day-hours.mjs';
 import { deptLine } from '../perms.mjs';
@@ -20,6 +20,7 @@ export default async function (el, { me, can, go, arg, alive, refreshCounts }) {
   // Сверху «Все филиалы»: показываем их вместе. Если пояса у филиалов разные, общей шкалы времени нет, и филиал выбирают здесь.
   const all = branches.length > 1 && !here() && branches.every((b) => b.tz === br.tz), pick = branches.length > 1 && !here() && !all;
   const nameOf = (id) => (all && branches.find((b) => b.id === id)?.name) || '';
+  const roomOf = (a) => branches.find((b) => b.id === a.branchId)?.rooms.find((r) => r.id === a.roomId)?.name || '';
   /** Филиал, где врач в это время принимает: точно в это время или хотя бы в этот день. */
   const where = (doctorId, d, m) => { const list = data.shifts.filter((x) => x.doctorId === doctorId && x.day === d), s = list.find((x) => x.a <= m && m < x.b) || list[0]; return s && branches.find((b) => b.id === s.branchId); };
   const today = () => local(new Date(), br.tz).day;
@@ -41,13 +42,13 @@ export default async function (el, { me, can, go, arg, alive, refreshCounts }) {
       busy: [...a.busy.map(spot), ...appts.filter((x) => !all && x.branchId !== br.id && OPEN.includes(x.status))] };
     render();
   }
-  const ctx = { branches, can, ...(all && { where }), services: (cat?.items || []).filter((s) => !s.archived), get doctors() { return data.doctors.filter((d) => !d.off); }, done: async (d) => { if (d) day = d; await load(); } };
+  const ctx = { branches, can, ...(all && { where }), services: (cat?.items || []).filter((s) => !s.archived), get doctors() { return data.doctors.filter((d) => !d.off); }, done: async (d) => { if (d) day = d; await load(); }, counts: refreshCounts };
   const away = (id, d) => data.absences.find((a) => a.doctorId === id && a.from <= d && a.to >= d);
   const on = (list, id, d) => list.filter((x) => x.doctorId === id && x.day === d);
   // Врач ушёл из медцентра или его аккаунт не работает: новых записей к нему нет, а прежние видны, пока их не перенесут.
   const OFF = { left: tr('Больше не работает в медцентре'), away: tr('Временно недоступен') };
   const dayTag = (d) => { const x = data.hours.get(d); return x?.off ? tr('Выходной') : x?.special ? tr('Особые часы') : ''; };
-  const label = (a) => [hm(a.a), a.patient, ST[a.status], nameOf(a.branchId)].filter(Boolean).join(', ');
+  const label = (a) => [hm(a.a), a.patient, ST[a.status], roomOf(a), nameOf(a.branchId)].filter(Boolean).join(', ');
 
   function dayView() {
     const all = [...data.shifts, ...data.appts].filter((x) => x.day === day), docs = data.doctors;
@@ -58,7 +59,7 @@ export default async function (el, { me, can, go, arg, alive, refreshCounts }) {
       ${docs.map((d) => { const out = away(d.id, day); return html`<div class="doc"><div class="who">${avatar(d.name, d.avatar)}<div><b title="${d.name}">${d.name}</b><small>${d.off ? OFF[d.off] : out ? tr('Отсутствует') : word(d.specialty)}</small></div></div><div class="col" data-doc="${d.id}" data-lo="${lo}" data-hi="${hi}">
         ${!out && on(data.shifts, d.id, day).map((s) => html`<i class="open" data-css="${size(s)}"></i>`)}
         ${on(data.busy, d.id, day).map((x) => html`<div class="appt busy" data-css="${size(x)}">${tr('Занят в другом месте')}</div>`)}
-        ${on(data.appts, d.id, day).map((a) => html`<button class="appt st-${a.status} ${closed(a) ? 'gone' : ''} ${a.minutes < 20 ? 'tiny' : ''}" data-css="${size(a)}" data-id="${a.id}" title="${label(a)}"><b>${hm(a.a)} ${a.patient}</b><small>${[ST[a.status], serviceText(a.service), nameOf(a.branchId)].filter(Boolean).join(', ')}</small></button>`)}</div></div>`; })}
+        ${on(data.appts, d.id, day).map((a) => html`<button class="appt st-${a.status} ${closed(a) ? 'gone' : ''} ${a.minutes < 20 ? 'tiny' : ''}" data-css="${size(a)}" data-id="${a.id}" title="${label(a)}"><b>${hm(a.a)} ${a.patient}</b><small>${[ST[a.status], roomOf(a), serviceText(a.service), nameOf(a.branchId)].filter(Boolean).join(', ')}</small></button>`)}</div></div>`; })}
       ${now.day === day && now.min >= lo * 60 && now.min <= hi * 60 && html`<i class="now-line" data-css="top:calc(var(--who) + ${top(now.min)}px)"></i>`}</div></div>`;
   }
   function weekView() {
@@ -147,7 +148,7 @@ export default async function (el, { me, can, go, arg, alive, refreshCounts }) {
       return start({ doctorId: col.dataset.doc, time: hm(m) });
     }
     if (d.ask) return onAsk(data.asks, d, { show: (x, id) => { br = branches.find((y) => y.id === id) || br; day = x; view = 'day'; save(); run(null, load); }, done: async () => { await load(); refreshCounts(); } });
-    if (d.yes) return confirmWait(b, data.waiting, async () => { await load(); refreshCounts(); });
+    if (d.yes) return run(b, () => confirmAppt(ctx, d.yes));
     if (d.nav) { day = +d.nav ? addDays(day, d.nav * span()) : today(); run(null, load); }
     if (d.view) { view = d.view; save(); run(null, load); }
     if (d.day) { day = d.day; view = 'day'; save(); run(null, load); }

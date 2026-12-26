@@ -178,7 +178,7 @@ test('запись из приложения: пациент выбирает в
   bad(await A1.c.post('/api/app/appointments', { doctorId: d2, clinicId: other, at: at('10:00', day) }), 409, 'not_connected');
   const id = good(await A1.c.post('/api/app/appointments', { doctorId: d2, clinicId: clinic, at: at('10:00', day), service: 'Осмотр' })).id;
   bad(await A2.c.post('/api/app/appointments', { doctorId: d2, at: at('10:00', day) }), 409, 'slot_unavailable');
-  const c = await card(id); assert.deepEqual([c.source, c.status, c.patient.name, c.service, c.roomId], ['app', 'new', 'Арам', 'Осмотр', room]);
+  const c = await card(id); assert.deepEqual([c.source, c.status, c.patient.name, c.service, c.roomId], ['app', 'new', 'Арам', 'Консультация', room]);
   bad(await book(O, '11:30', { at: at('11:30', day), roomId: room }), 409, 'room_busy');   // в этом кабинете в это время принимает другой врач
   await db.query('UPDATE appointments SET room_id = $2 WHERE id = $1', [good(await book(O, '11:30', { at: at('11:30', day), roomId: room2 })).id, room]);   // такая запись могла остаться с прежних времён
   assert.ok(!(await get(d2)).days[0].slots.some((x) => x.t === '11:30'), 'кабинет занят другим врачом');

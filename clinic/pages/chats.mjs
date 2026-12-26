@@ -1,7 +1,9 @@
 // Сообщения: список переписок слева, открытая переписка справа. Текст и файлы шифруются на этом компьютере.
-import { $, api, avatar, clock, confirmDialog, dayLong, draw, empty, errText, fileUrl, get, html, icon, loading, localDay, post, run, toast, viewer, when } from '../core.mjs';
+import { $, api, avatar, clock, confirmDialog, dayLong, dayShort, dialog, draw, empty, errText, fileUrl, get, html, icon, loading, localDay, post, run, toast, viewer, when } from '../core.mjs';
 import { E2, ready, restoreDialog, safetyDialog } from '../secure.mjs';
-import { matches, tr } from '../i18n.mjs';
+import { statusTag } from '../appts.mjs';
+import { hm, local } from '../day.mjs';
+import { matches, serviceText, tr } from '../i18n.mjs';
 
 const KIND = { photo: tr('Фото'), video: tr('Видео'), voice: tr('Голосовое сообщение'), doc: tr('Документ'), geo: tr('Место на карте'), call: tr('Звонок') };
 const LIMIT = { image: 10, video: 25, document: 15 };   // МБ, как на сервере
@@ -27,7 +29,7 @@ async function openMsg(chatId, peerId, m) {
   return m;
 }
 
-export default async function (el, { me, arg, alive, refreshCounts }) {
+export default async function (el, { me, can, go, arg, alive, refreshCounts }) {
   let list = [], cur = null, turn = 0, busy = false, sending = false, lastTyping = 0;
   const drafts = new Map();   // недописанный текст каждой переписки
   draw(el, html`<div class="chats"><section class="card chat-list"><h1>Сообщения</h1><input type="search" class="search" placeholder="Поиск по имени или нику" aria-label="Поиск"><div id="keybar"></div><div id="list">${loading}</div></section><section class="card thread" id="thread">${empty(tr('Выберите переписку'))}</section></div>`);
@@ -83,11 +85,11 @@ export default async function (el, { me, arg, alive, refreshCounts }) {
   }
   const seenText = (d) => (d.peerTyping ? (d.peerTypingKind === 'voice' ? tr('записывает голосовое…') : tr('печатает…')) : d.peerOnline ? tr('в сети') : d.peerLastSeen ? tr('был(а) ') + when(d.peerLastSeen) : '');
   function renderThread(c) {
-    const can = state === 'ready' && !c.request && !c.blocked;
-    draw($('#thread', el), html`<header><button class="round" data-list aria-label="${tr('Назад')}">${icon('left')}</button>${avatar(c.peer.name, c.peer.avatar)}<div><b>${c.peer.name}</b><small id="seen"></small></div><button class="round" data-safe aria-label="Шифрование переписки">${icon('lock')}</button></header><div id="keych"></div><div id="msgs">${loading}</div>
-      ${c.request ? html`<div class="ask"><p>Человек просит разрешения написать вам. Имя откроется, когда вы примете запрос.</p><button class="btn" data-req="decline">Отклонить</button><button class="btn primary" data-req="accept">Принять</button></div>` : can ? html`<form class="composer"><button type="button" class="round" data-file aria-label="Прикрепить файл">${icon('clip')}</button><textarea rows="1" maxlength="4000" placeholder="Сообщение" aria-label="Сообщение">${drafts.get(c.id) || ''}</textarea><button class="round send" aria-label="Отправить">${icon('send')}</button><input type="file" multiple hidden></form>`
+    const write = state === 'ready' && !c.request && !c.blocked;
+    draw($('#thread', el), html`<header><button class="round" data-list aria-label="${tr('Назад')}">${icon('left')}</button>${avatar(c.peer.name, c.peer.avatar)}<div><b>${c.peer.name}</b><small id="seen"></small></div>${me.member && can('appts.view') && !c.request && html`<button class="round" data-appts aria-label="Записи пациента" title="Записи пациента">${icon('board')}</button>`}<button class="round" data-safe aria-label="Шифрование переписки">${icon('lock')}</button></header><div id="keych"></div><div id="msgs">${loading}</div>
+      ${c.request ? html`<div class="ask"><p>Человек просит разрешения написать вам. Имя откроется, когда вы примете запрос.</p><button class="btn" data-req="decline">Отклонить</button><button class="btn primary" data-req="accept">Принять</button></div>` : write ? html`<form class="composer"><button type="button" class="round" data-file aria-label="Прикрепить файл">${icon('clip')}</button><textarea rows="1" maxlength="4000" placeholder="Сообщение" aria-label="Сообщение">${drafts.get(c.id) || ''}</textarea><button class="round send" aria-label="Отправить">${icon('send')}</button><input type="file" multiple hidden></form>`
         : html`<p class="empty">${c.blocked ? tr('Вы заблокировали этого собеседника') : tr('Чтобы писать, откройте переписку на этом компьютере')}</p>`}`);
-    if (can) { grow(); if (matchMedia('(pointer:fine)').matches) $('textarea', el).focus(); }   // на телефоне клавиатуру открывает сам человек
+    if (write) { grow(); if (matchMedia('(pointer:fine)').matches) $('textarea', el).focus(); }   // на телефоне клавиатуру открывает сам человек
   }
   // Ключ собеседника сменился: плашка над перепиской, пока новый не подтвердят.
   const keyBanner = (c) => { if (cur === c && $('#keych', el)) draw($('#keych', el), c.keyChanged ? html`<button class="banner" data-safe>${icon('lock')}Ключ шифрования собеседника сменился. Нажмите, чтобы сверить код безопасности</button>` : null); };
@@ -180,6 +182,13 @@ export default async function (el, { me, arg, alive, refreshCounts }) {
     }
   }
 
+  /** Записи этого пациента: во время разговора их можно открыть, перенести или продлить. */
+  async function appts(peer) {
+    const list = await get('/app/clinic/appts/peer/' + peer.id);
+    dialog(tr('Записи пациента'), html`<p class="muted">${peer.name}</p>${list.length ? html`<ul class="rows">${list.map((a, i) => { const l = local(a.at, a.tz); return html`<li><button type="button" data-k="${i}"><div><b>${dayShort(l.day)}, ${hm(l.min)}, ${a.doctor}</b><small>${[tr`${a.minutes} мин`, a.room, serviceText(a.service)].filter(Boolean).join(', ')}</small></div>${statusTag(a.status)}</button></li>`; })}</ul>` : empty(tr('Предстоящих записей нет'))}`, {
+      onClick: (b, close) => { const a = list[b.dataset.k]; close(); go('board', { branch: a.branchId, day: a.day, appt: a.id }); } });
+  }
+
   // ---- События ----
   const afterKey = async () => { state = await ready(); if (!alive()) return; keybar(); await loadList(); if (cur) openChat(list.find((c) => c.id === cur.id) || cur); };
   // Прежний компьютер мог ещё не отправить копию последних сообщений: закрытые проверяем ещё два раза.
@@ -199,6 +208,7 @@ export default async function (el, { me, arg, alive, refreshCounts }) {
     if ('restore' in d) restoreDialog(afterCode, me.member?.role === 'owner');
     if ('key' in d) run(b, afterKey);
     if ('safe' in d) state === 'ready' ? safetyDialog(cur.peer.id, cur.peer.name, afterKey) : state === 'restore' && restoreDialog(afterCode, me.member?.role === 'owner');
+    if ('appts' in d) run(b, () => appts(cur.peer));
     if ('file' in d) $('.composer input', el).click();
     if (d.pic) viewer(d.pic);
     if (d.reload) { const m = cur.msgs.find((x) => x.id === d.reload); m.fail = false; renderMsgs(false); }
