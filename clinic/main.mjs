@@ -33,11 +33,21 @@ import { linkResume, lostBackup, showAsks } from './secure.mjs';
 // «Запись» у сотрудника это записи по врачам; у общего входа, которому они закрыты, общий график медцентра.
 const PAGES = { home, rooms, board: (el, ctx) => (me.member ? board : calendar)(el, ctx), patients, hours, shifts, chats, doctors, branches, page, services, waits, posts, orders, reviews, notices, staff, devices, history, settings };
 // Раздел, значок, название, право, нужен ли вход сотрудника. staff и owner: раздел только для входа сотрудника или владельца.
-const NAV = [['home', 'home', tr('Главная')], ['board', 'board', tr('Запись'), 'appts.view'], ['rooms', 'door', tr('Кабинеты'), 'appts.view', true], ['patients', 'user', tr('Пациенты'), 'patients', true], ['waits', 'queue', tr('Лист ожидания'), 'appts.view', true], ['hours', 'clock', tr('График'), 'general.edit'], ['shifts', 'plan', tr('Смены врачей'), 'appts.view', true], ['chats', 'chat', tr('Сообщения'), 'chats'], ['doctors', 'doc', tr('Врачи'), 'doctors'], ['branches', 'pin', tr('Филиалы'), 'staff'], ['page', 'page', tr('Страница'), 'profile.edit'], ['services', 'price', tr('Услуги и цены'), 'profile.edit', true], ['posts', 'post', tr('Посты'), 'posts'], ['orders', 'bag', tr('Заказы'), 'orders'], ['reviews', 'star', tr('Отзывы')], ['notices', 'bell', tr('Уведомления'), 'notices'],
+const NAV = [['home', 'home', tr('Главная')], ['board', 'board', tr('Запись'), 'appts.view'], ['rooms', 'door', tr('Кабинеты'), 'appts.view', true], ['patients', 'user', tr('Пациенты'), 'patients', true], ['waits', 'queue', tr('Лист ожидания'), 'appts.view', true], ['hours', 'clock', tr('График'), 'general.edit'], ['shifts', 'plan', tr('Смены'), 'appts.view', true], ['chats', 'chat', tr('Сообщения'), 'chats'], ['doctors', 'doc', tr('Врачи'), 'doctors'], ['branches', 'pin', tr('Филиалы'), 'staff'], ['page', 'page', tr('Страница'), 'profile.edit'], ['services', 'price', tr('Услуги и цены'), 'profile.edit', true], ['posts', 'post', tr('Посты'), 'posts'], ['orders', 'bag', tr('Заказы'), 'orders'], ['reviews', 'star', tr('Отзывы')], ['notices', 'bell', tr('Уведомления'), 'notices'],
   ['staff', 'team', tr('Персонал'), 'staff.view'], ['devices', 'screen', tr('Устройства'), 'staff'], ['history', 'log', tr('История'), 'audit.view'], ['settings', 'gear', tr('Настройки')]];
 /** Есть ли право. Общий вход медцентра может всё, кроме сотрудников, отделений и истории. general: общий график медцентра, у него нет ни филиала, ни отделения. */
 const can = (p) => !p || (p === 'general' ? can('appts.view') && !me.member?.bounded : p === 'general.edit' ? can('schedule.edit') && !me.member?.bounded : p === 'doctors' ? (!!me.member && can('appts.view')) || can('doctors.manage') : p === 'staff' ? !!me.member : p === 'owner' ? me.member?.role === 'owner' : p === 'rooms' ? me.member?.role === 'owner' || ['manager', 'chief'].includes(me.member?.post) : !me.member && /^(audit|staff|departments)\.|^pay$/.test(p) ? false : !me.member || me.member.permissions.includes(p));
 const visible = (name) => { const n = NAV.find((x) => x[0] === name); return !!n && can(n[3]) && (!n[4] || !!me.member); };
+// Разделы с вкладками: в меню один пункт, у каждой вкладки своё право.
+const TABS = { patients: ['patients', 'waits'], doctors: ['doctors', 'shifts'], branches: ['branches', 'hours'], page: ['page', 'posts', 'reviews'] };
+const titleOf = (name) => NAV.find((x) => x[0] === name)[2];
+const groupOf = (name) => Object.keys(TABS).find((g) => TABS[g].includes(name)) || name;
+/** Вкладки раздела, открытые этому человеку. У раздела без вкладок он сам. */
+const tabsOf = (name) => (TABS[groupOf(name)] || [name]).filter(visible);
+/** Чей пункт меню: если открыта одна вкладка, пункт называется как она. */
+const itemOf = (name) => (tabsOf(name).length > 1 ? groupOf(name) : name);
+/** Меню: [первая открытая вкладка, значок, название]. */
+const menuOf = () => NAV.filter(([k]) => tabsOf(k)[0] === k).map(([k]) => [k, NAV.find((x) => x[0] === itemOf(k))[1], titleOf(itemOf(k))]);
 // Разделы, на которые ссылаются уведомления сервера.
 const OPEN = { board: 'board', schedule: 'board', appointments: 'board', sales: 'orders', myproducts: 'orders', myposts: 'posts', services: 'services', waits: 'waits', mypage: 'page', chats: 'chats', profile: 'page', reviews: 'reviews', devices: 'devices', staff: 'staff' };
 
@@ -63,12 +73,14 @@ async function go(name, arg) {
   if (leave) { const f = leave; leave = null; f(); }
   if ((place() || arg?.open) && arg?.branch && arg.branch !== place() && picks()) { setPlace(arg.branch); drawPlace(); }   // открывают другой филиал или его запись
   cur = name;
-  const my = ++turn, view = $('#view');
-  $$('#nav button').forEach((b) => { const on = b.dataset.go === name; b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
-  $('#title').textContent = NAV.find((x) => x[0] === name)[2];
+  const my = ++turn, view = $('#view'), tabs = tabsOf(name);
+  $$('#nav button').forEach((b) => { const on = b.dataset.go === tabs[0]; b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
+  $('#title').textContent = titleOf(itemOf(name));
   const el = document.createElement('section');
   el.className = 'page page-' + name;
-  view.replaceChildren(el); view.scrollTop = 0;
+  const bar = document.createElement('div');
+  if (tabs.length > 1) { bar.className = 'chips tabs'; draw(bar, tabs.map((k) => html`<button class="chip ${k === name ? 'on' : ''}" data-go="${k}" aria-pressed="${k === name}">${titleOf(k)}</button>`)); }
+  view.replaceChildren(...(tabs.length > 1 ? [bar, el] : [el])); view.scrollTop = 0;
   // alive: раздел ещё открыт; медленный ответ сервера не рисует поверх другого раздела.
   const ctx = { me, can, go, arg, alive: () => my === turn, refreshCounts: poll, openNotice };
   try { const off = await PAGES[name](el, ctx); if (my === turn) leave = off || null; else off?.(); }
@@ -89,7 +101,7 @@ export function drawMe() { const a = $('.top .me .ava'); if (a) { const t = docu
 
 let find = null, online = true;
 function shell() {
-  const m = me.member, nav = NAV.filter(([k]) => visible(k));
+  const m = me.member, nav = menuOf();
   draw(root, html`<div class="shell ${slim() ? 'slim' : ''}"><aside><div class="brand"><img src="${me.photo ? fileUrl(me.photo) : '/assets/icons/clinic-192.png?v=1'}" alt=""><div><span class="wm" role="img" aria-label="HealKap"></span><small title="${me.name}">${me.name}</small></div></div>
     ${me.branches?.length > 0 && (picks() ? html`<button class="place" id="place" title="${tr('Филиал')}: ${placeName()}">${icon('pin')}<span><small>Филиал</small><b>${placeName()}</b></span>${icon('down')}</button>` : html`<div class="place" id="place" title="${tr('Филиал')}: ${placeName()}">${icon('pin')}<span><small>Филиал</small><b>${placeName()}</b></span></div>`)}
     <nav id="nav" aria-label="Разделы">${nav.map(([k, i, t]) => html`<button data-go="${k}" title="${t}">${icon(i)}<span>${t}</span><i class="cnt" data-cnt="${k}" hidden></i></button>`)}</nav>
@@ -110,13 +122,13 @@ function shell() {
     if (e.target.closest('[data-menu]')) return menu(true);
     if (e.target.closest('.shade, aside button')) menu(false);
     if (e.target.closest('button#place')) return choosePlace();
-    const b = e.target.closest('nav [data-go], .top [data-go], [data-slim], [data-exit], [data-lock]'); if (!b) return;
+    const b = e.target.closest('nav [data-go], .top [data-go], .tabs [data-go], [data-slim], [data-exit], [data-lock]'); if (!b) return;
     if (b.dataset.go) go(b.dataset.go);
     if ('slim' in b.dataset) { setSlim(!slim()); $('.shell').classList.toggle('slim', slim()); }
     if ('exit' in b.dataset) askLogout();
     if ('lock' in b.dataset) run(b, lock);
   };
-  find = search($('#find'), { can, go, nav });
+  find = search($('#find'), { can, go, nav: NAV.filter(([k]) => visible(k)) });
   tick(); showNet(online); showCounts(); asks();
 }
 const asks = () => { const who = me, el = $('#asks'); if (el && can('chats') && !locked) showAsks(el, () => me === who && !locked); };
