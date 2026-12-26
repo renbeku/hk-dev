@@ -183,7 +183,8 @@ test('запись из приложения: пациент выбирает в
   await db.query('UPDATE appointments SET room_id = $2 WHERE id = $1', [good(await book(O, '11:30', { at: at('11:30', day), roomId: room2 })).id, room]);   // такая запись могла остаться с прежних времён
   assert.ok(!(await get(d2)).days[0].slots.some((x) => x.t === '11:30'), 'кабинет занят другим врачом');
   const own = good(await A1.c.get('/api/app/appointments'))[0]; assert.deepEqual([own.clinic, own.movable, own.status], ['Альфа', false, 'booked']);
-  good(await A1.c.post('/api/app/appointments', { doctorId: d2, at: at('11:00', day) }));
+  bad(await A1.c.post('/api/app/appointments', { doctorId: d2, at: at('11:00', day) }), 409, 'already_booked');   // к одному врачу одна предстоящая запись
+  good(await A2.c.post('/api/app/appointments', { doctorId: d2, at: at('11:00', day) }));
   assert.equal((await db.query('SELECT count(*)::int n FROM clinic_patients WHERE clinic_id = $1 AND user_id = $2', [clinic, A1.id])).rows[0].n, 1, 'пациент в базе один раз');
   assert.ok(good(await O.get(`${A}/appts?from=${day}`)).appts.some((x) => x.id === id));
   good(await O.patch(`${A}/appts/${id}`, { v: c.v, source: 'app', service: 'Приём' }));
@@ -194,5 +195,5 @@ test('запись из приложения: пациент выбирает в
   assert.equal((await get(d2)).booking, false); bad(await A2.c.post('/api/app/appointments', { doctorId: d2, at: at('09:00', day) }), 403, 'booking_off');
   await db.query("DELETE FROM account_feature_overrides WHERE user_id = $1", [clinic]); assert.equal((await get(d2)).booking, true);
   await db.query('DELETE FROM clinic_staff WHERE clinic_id = $1 AND doctor_id = $2', [clinic, d2]);
-  assert.equal((await get(d2)).reason, 'not_connected'); assert.equal(good(await A1.c.get('/api/app/appointments')).filter((x) => x.status === 'booked').length, 2);
+  assert.equal((await get(d2)).reason, 'not_connected'); assert.equal(good(await A1.c.get('/api/app/appointments')).filter((x) => x.status === 'booked').length, 1);
 });

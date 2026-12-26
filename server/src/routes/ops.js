@@ -12,7 +12,7 @@ import { notify } from '../notify.js';
 import { apptLog, lockAppt, placesOf, unconfirmed } from '../clinic-book.js';
 import { createAppt, moveTime, offer, openFor, target, when } from '../booking.js';
 import { lockUserAppts, pauseAppts, resumeAppts } from '../appt-care.js';
-import { localDay, TODAY_SQL, TZ_SQL, validDay, zoneOf } from '../zone.js';
+import { localDay, TODAY_SQL, TZ, TZ_SQL, validDay, zoneOf } from '../zone.js';
 import { byCur, platformCurrency } from '../currency.js';
 import { AUDIT_COLS, AUDIT_FROM, describeAudit } from '../audit-view.js';
 import { careName } from '../names.js';
@@ -325,10 +325,10 @@ export default async function (app) {
       if (cur.clinic_id && path === 'reschedule') throw new HttpError(409, 'clinic_booking');
       const after = await apply(q, req, cur);
       const tz = cur.branch_tz || await zoneOf(q, cur.clinic_id || cur.doctor_id), moved = path === 'reschedule';
-      const time = when(cur.starts_at, tz) + (moved ? ` → ${when(after.startsAt, tz)}` : '');
+      const timeIn = (z) => when(cur.starts_at, z) + (moved ? ` → ${when(after.startsAt, z)}` : ''), time = timeIn(tz);   // врачу время в поясе его графика
       const n = moved ? { kind: 'appt_moved', title: 'Запись перенесена' } : { kind: 'appt_cancelled', title: 'HealKap отменил запись' };
       if (cur.patient_id) await notify(q, app, cur.patient_id, { ...n, body: `${careName(cur.doctor, cur.doctor_role) || 'Врач'} · ${time}`, open: 'appointments', actor: cur.doctor_id, who: careName(cur.doctor, cur.doctor_role) });
-      if (cur.doctor_id && !unconfirmed(cur)) await notify(q, app, cur.doctor_id, { ...n, body: `${cur.patient || 'Пациент'} · ${time}`, open: 'schedule', actor: cur.patient_id, who: cur.patient });
+      if (cur.doctor_id && !unconfirmed(cur)) await notify(q, app, cur.doctor_id, { ...n, body: `${cur.patient || 'Пациент'} · ${timeIn(TZ)}`, open: 'schedule', actor: cur.patient_id, who: cur.patient });
       if (cur.clinic_id) {
         await apptLog(q, cfg, req.params.id, { who: 'HealKap', action: 'status', before: { status: cur.status }, after, reason });
         await notify(q, app, cur.clinic_id, { kind: 'appt_cancelled', title: 'HealKap отменил запись', body: `№ ${cur.number} · ${time}`, open: 'board' });

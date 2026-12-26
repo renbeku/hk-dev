@@ -5,11 +5,11 @@ import { hmac } from '../crypto.js';
 import { booksAny, branchScope as scope, clinicAudit, doctorScope, patientScope, seesDoctor, viewScope } from '../clinic.js';
 import { ACTIVE, ACTIVE_SQL, AWAY_SQL, apptLog, blocked, doctorHeld, lockAppts, roomHeld, secret, unconfirmed } from '../clinic-book.js';
 import { onConfirmed } from '../booking.js';
-import { branchOf, heldBy, needRoom, refuse } from '../clinic-hours.js';
+import { branchHours, branchOf, heldBy, needRoom, refuse, within } from '../clinic-hours.js';
 import { notify } from '../notify.js';
 import { closeWaits } from './clinic-waits.js';
 import { AVATAR_URL } from './app-avatar.js';
-import { addDays, localDay, momentOf, validDay } from '../zone.js';
+import { TZ, addDays, localDay, localTime, momentOf, toMin, validDay } from '../zone.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const line = (max, min = 0) => ({ type: 'string', minLength: min, maxLength: max, pattern: '^[^<>{}\\[\\]\\\\]*$' });
@@ -62,6 +62,12 @@ export default async function (app) {
     const c = await blocked(q, { ...p, minutes, except }), by = (!c || c === 'room_busy') && (await roomHeld(q, { ...p, minutes, except }));
     if (by) await refuse(q, req, { code: 'room_busy', by }, { day: p.day });
     if (c) throw new HttpError(409, c, { day: p.day, ...(c === 'doctor_busy' ? { busy: await doctorHeld(q, { ...p, minutes, except }) } : {}) });
+  };
+
+  /** Новое время только в часы филиала. Прежняя запись в день, который позже закрыли, остаётся: её подтверждают, переносят или отменяют. */
+  const inHours = async (q, p, minutes) => {
+    const from = toMin(localTime(p.at, p.tz)), h = await branchHours(q, await branchOf(q, p.branch), p.day, addDays(p.day, 1)), late = from + minutes - 1440;
+    if (!within(h.open(p.day), from, Math.min(from + minutes, 1440)) || (late > 0 && !within(h.open(addDays(p.day, 1)), 0, late))) throw new HttpError(409, 'outside_hours', { day: p.day });
   };
 
   // ---- Пациенты ----
@@ -191,7 +197,7 @@ export default async function (app) {
     await q.query('UPDATE clinic_asks SET done_at = now() WHERE id = $1', [k.id]);
     if (k.kind === 'move') {
       await apptLog(q, cfg, k.appt_id, { who: req.auth.member.full_name, action: 'ask_no', after: { at: k.at } });
-      await notify(q, app, k.doctor_id, { kind: 'appt_ask', title: 'Медцентр оставил прежнее время записи', body: `${k.patient} · ${when(k.starts_at, k.tz)}`, open: 'schedule' });
+      await notify(q, app, k.doctor_id, { kind: 'appt_ask', title: 'Медцентр оставил прежнее время записи', body: `${k.patient} · ${when(k.starts_at, TZ)}`, open: 'schedule' });
     }
     return { ok: true };
   }));
@@ -217,7 +223,8 @@ export default async function (app) {
       const by = await roomHeld(db, { ...p, room: r.id });
       rooms.push({ ...r, ...(by ? { busy: (await heldBy(db, req, by)).busy || {} } : {}) });
     }
-    const stop = await blocked(db, { ...p, room: null });
+    const stop = +a.starts_at <= Date.now() ? 'appt_past' : (await db.query(`SELECT CASE WHEN u.status IN ${AWAY_SQL} THEN 'doctor_away' WHEN s.doctor_id IS NULL THEN 'doctor_not_found' END AS stop
+      FROM users u LEFT JOIN clinic_staff s ON s.doctor_id = u.id AND s.clinic_id = $2 WHERE u.id = $1`, [a.doctor_id, a.clinic_id])).rows[0].stop || (await blocked(db, { ...p, room: null }));
     return { rooms, ...(stop ? { stop, day: p.day, ...(stop === 'doctor_busy' ? { busy: await doctorHeld(db, p) } : {}) } : {}) };
   });
   // Записи собеседника из переписки: чтобы открыть нужную, не уходя искать её в расписании.
@@ -227,10 +234,10 @@ export default async function (app) {
 
   const details = { service: { type: 'string', maxLength: 120 }, serviceId: orNull(uuid), price: money, discount: money, source: { enum: SOURCES }, comment: { type: 'string', maxLength: 1000 } };
   const slot = { doctorId: uuid, branchId: uuid, roomId: orNull(uuid), at: { type: 'string', format: 'date-time' }, minutes: len };
-  /** Пациенту с аккаунтом и врачу: уведомление в приложение. О записи, которую ещё не подтвердили, врач не знает. */
+  /** Пациенту с аккаунтом (время филиала) и врачу (время его графика): уведомление в приложение. О записи, которую ещё не подтвердили, врач не знает. */
   async function tell(q, a, kind, title, tail = '') {
     if (a.patient_user) await notify(q, app, a.patient_user, { kind, title, body: `${a.doctor_name} · ${when(a.starts_at, a.tz)}${tail}`, open: 'appointments', actor: a.doctor_id, who: a.doctor_name });
-    if (!unconfirmed(a)) await notify(q, app, a.doctor_id, { kind, title, body: `${a.patient_name} · ${when(a.starts_at, a.tz)}${tail}`, open: 'schedule', actor: a.patient_user, who: a.patient_name });
+    if (!unconfirmed(a)) await notify(q, app, a.doctor_id, { kind, title, body: `${a.patient_name} · ${when(a.starts_at, TZ)}${tail}`, open: 'schedule', actor: a.patient_user, who: a.patient_name });
   }
   const serviceOf = async (q, req, id) => { if (id && !(await q.query('SELECT 1 FROM clinic_services WHERE id = $1 AND clinic_id = $2', [id, cid(req)])).rowCount) throw new HttpError(404, 'service_not_found'); return id || null; };
   app.post('/appts', staff({ schema: { body: obj({ ...slot, ...details, patientId: uuid, patient: newPatient, status: { enum: ['new', 'pending', 'confirmed'] } }, ['doctorId', 'branchId', 'at', 'minutes']) } }), (req) => tx(db, async (q) => {
@@ -240,7 +247,7 @@ export default async function (app) {
     await lock(q, cid(req), [b.doctorId]);
     const p = await place(q, req, { ...b, at: new Date(b.at) });
     if (p.day < localDay(new Date(), p.tz)) throw new HttpError(400, 'bad_day');
-    await free(q, req, p, b.minutes);
+    await free(q, req, p, b.minutes); await inHours(q, p, b.minutes);
     const patient = await patientOf(q, req, b.patientId || (await addPatient(q, req, b.patient)), true);
     const id = (await q.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, minutes, kind, status, service, clinic_id, clinic_patient_id, branch_id, room_id, source, clinic_price, clinic_discount, member_id, service_id)
       VALUES($1,$2,$3,$4,'offline',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`, [b.doctorId, patient.account, p.at, b.minutes, b.status || 'new', (b.service || '').trim(), cid(req), patient.id, p.branch, p.room, b.source || 'other', price, discount, req.auth.member.id, await serviceOf(q, req, b.serviceId)])).rows[0].id;
@@ -271,7 +278,7 @@ export default async function (app) {
     if (moved || minutes !== a.minutes || roomId !== a.room_id) {
       const p = await place(q, req, { doctorId, branchId, roomId, at });
       if (moved && p.day < localDay(new Date(), p.tz)) throw new HttpError(400, 'bad_day');
-      await free(q, req, p, minutes, a.id); room = p.room;
+      await free(q, req, p, minutes, a.id); if (moved) await inHours(q, p, minutes); room = p.room;
     }
     await q.query(`UPDATE appointments SET doctor_id = $2, branch_id = $3, room_id = $4, starts_at = $5, minutes = $6, service = $7, clinic_price = $8, clinic_discount = $9, source = $10, service_id = $11,
         reminded_at = CASE WHEN starts_at = $5 THEN reminded_at END, ver = ver + 1 WHERE id = $1`, [a.id, doctorId, branchId, room, at, minutes, (b.service ?? a.service).trim(), price, discount, b.source || a.source, b.serviceId === undefined ? a.service_id : await serviceOf(q, req, b.serviceId)]);
@@ -282,7 +289,7 @@ export default async function (app) {
     await clinicAudit(q, { req, action: moved ? 'appt.move' : 'appt.edit', target: '№ ' + a.number, doctor: n.doctor_id, branch: n.branch_id });
     if (moved) {
       if (n.doctor_id !== a.doctor_id && !unconfirmed(a)) {   // прежнему врачу: запись ушла, новому: появилась
-        await notify(q, app, a.doctor_id, { kind: 'appt_moved', title: 'Запись передана другому врачу', body: `${a.patient_name} · ${when(a.starts_at, a.tz)}`, open: 'schedule', actor: a.patient_user, who: a.patient_name });
+        await notify(q, app, a.doctor_id, { kind: 'appt_moved', title: 'Запись передана другому врачу', body: `${a.patient_name} · ${when(a.starts_at, TZ)}`, open: 'schedule', actor: a.patient_user, who: a.patient_name });
       }
       await tell(q, n, 'appt_moved', 'Запись перенесена');
     }
@@ -307,7 +314,10 @@ export default async function (app) {
     let room = a.room_id, minutes = a.minutes;
     if (b.status === 'confirmed') {
       if (a.branch_id) needRoom(await branchOf(q, a.branch_id), b.roomId || room);
-      if ((b.roomId && b.roomId !== room) || (b.minutes && b.minutes !== minutes)) {
+      // Подтвердить можно только приём, который состоится: время не прошло, врач работает и свободен.
+      const first = ['new', 'pending'].includes(a.status);
+      if (first && +a.starts_at <= Date.now()) throw new HttpError(409, 'appt_past');
+      if (first || (b.roomId && b.roomId !== room) || (b.minutes && b.minutes !== minutes)) {
         const p = await place(q, req, { doctorId: a.doctor_id, branchId: a.branch_id, roomId: b.roomId || room, at: a.starts_at });
         minutes = b.minutes || minutes; await free(q, req, p, minutes, a.id); room = p.room;
       } else if (room) {   // кабинет закрыли, пока запись ждала
