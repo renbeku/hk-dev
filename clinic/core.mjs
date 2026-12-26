@@ -45,11 +45,11 @@ export async function api(method, url, body) {
 export const get = (u) => api('GET', u);
 /** Филиалы для списков и подписей. Для правки названия берите исходные через get. */
 export const getBranches = async () => (await get('/app/clinic/branches')).map((b) => ({ ...b, name: word(b.name) }));
-// Филиал, выбранный сверху. Пусто: все филиалы. Выбор помнит этот компьютер, у каждого сотрудника свой.
+// Филиал, выбранный слева вверху. Пусто: все филиалы. Выбирает только владелец, остальные видят свои филиалы. Выбор помнит этот компьютер.
 let here = '', hereKey = '';
 export const place = () => here;
 export const setPlace = (id) => { here = id; localStorage.setItem(hereKey, id); };
-export const loadPlace = (member, branches) => { hereKey = 'hk_clinic_place_' + member; const id = localStorage.getItem(hereKey); here = branches.length > 1 && branches.some((b) => b.id === id) ? id : ''; };
+export const loadPlace = (member, branches, free) => { hereKey = 'hk_clinic_place_' + member; if (!free) { here = ''; return; } const id = localStorage.getItem(hereKey); here = branches.length > 1 && branches.some((b) => b.id === id) ? id : ''; };
 /** Адрес списка с выбранным филиалом. */
 export const inPlace = (u) => (here ? u + (u.includes('?') ? '&' : '?') + 'branch=' + here : u);
 export const post = (u, b = {}) => api('POST', u, b);
@@ -62,6 +62,7 @@ const ERR = {
   owner_by_healkap: tr('Данные владельца меняет HealKap'), role_in_use: tr('Набор назначен сотрудникам. Сначала смените им роль'), conflict: tr('Такое название уже есть'), terms_required: tr('Подтвердите согласие с правилами'),
   offline: tr('Нет связи с сервером. Проверьте интернет'), unauthorized: tr('Войдите снова'), maintenance: tr('Идут технические работы. Попробуйте позже'), platform_disabled: tr('HealKap временно недоступен'),
   bad_credentials: tr('Неверный логин или пароль'), captcha_required: tr('Введите код с картинки'), captcha_failed: tr('Код с картинки введён неверно'), login_locked: tr('Слишком много попыток. Подождите 15 минут'),
+  bad_room_time: tr('Проверьте время: конец должен быть позже начала и не в прошлом'), room_closed: tr('Кабинет в это время уже закрыт'), block_not_found: tr('Кабинет уже открыт'),
   bad_code: tr('Неверный код'), bad_pin: tr('Неверный код пароль'), pin_blocked: tr('Код пароль введён неверно 5 раз. Подтвердите личность другим способом'), code_used: tr('Этот код уже использован. Дождитесь следующего'), code_locked: tr('Слишком много неверных кодов. Попробуйте позже или попросите новый ключ подключения'), code_no_device: tr('На этом компьютере вход по коду не подключён. Нажмите «Подключить по ключу»'), passkey_first: tr('Сначала добавьте Passkey'), easy_pin: tr('Слишком простой код. Придумайте другой'), ticket_expired: tr('Время вышло. Войдите ещё раз'), pending_review: tr('Заявка ещё на проверке у HealKap. Войти можно будет после одобрения'), registration_rejected: tr('Заявка на регистрацию отклонена'), account_blocked: tr('Аккаунт заблокирован'),
   out_of_shift: tr('Врач в это время не работает в этом филиале. Проверьте смены'), shift_has_appts: tr('В это время записаны пациенты. Сначала перенесите или отмените их записи'), changed: tr('Запись только что изменили на другом рабочем месте. Откройте её ещё раз'), appt_closed: tr('Запись уже закрыта, изменить её нельзя'), outside_hours: tr('Эти часы вне графика медцентра. Врач принимает только в часы работы медцентра'), room_required: tr('Выберите кабинет'), no_usual_hours: tr('Обычные часы врача ещё не заданы'), doctor_away: tr('Врач временно недоступен. Выберите другого врача'), appts_other_scope: tr('У врача есть записи, к которым у вас нет доступа. Попросите владельца.'), no_appts_right: tr('У вас нет права менять записи. Попросите владельца или администратора.'), appt_not_found: tr('Запись не найдена. Обновите раздел'), too_early: tr('Отметить это можно только в день приёма'),
   bad_discount: tr('Скидка больше стоимости'), bad_birth: tr('Проверьте дату рождения'), patient_exists: tr('Пациент с этим аккаунтом уже есть в базе. Найдите его поиском'), patient_linked: tr('К этому пациенту уже подключён аккаунт'), patient_not_found: tr('Пациент не найден'), user_not_found: tr('Пациент с таким именем не найден в HealKap или закрыл свой аккаунт от сообщений'),
@@ -89,6 +90,7 @@ const BUSY = { doctor_busy: tr('Врач в это время уже занят'
 const busyText = ({ code, data = {} }) => {
   const x = data.busy, day = data.day && dayShort(data.day); if (!x) return BUSY[code] + (day ? ': ' + day : '');
   const time = (day ? day + ', ' : '') + tr`с ${x.from} до ${x.to}`;
+  if (x.closed) return tr`Кабинет закрыт. ${time}`;
   return code === 'doctor_busy' ? `${BUSY[code]}: ${time}` : x.name ? tr`Кабинет занят. ${time} в нём принимает ${x.name}` : tr`Кабинет занят. ${time} в нём принимает другой врач`;
 };
 export const errText = (e) => (BUSY[e?.code] ? busyText(e) : ERR[e?.code]) || (e?.status === 413 ? tr('Файл слишком большой') : e?.status === 429 ? tr('Слишком много запросов. Подождите минуту') : e?.status === 400 ? tr('Проверьте заполненные поля') : e?.status === 404 ? tr('Не найдено. Обновите раздел') : tr('Не получилось. Попробуйте ещё раз'));
@@ -164,6 +166,7 @@ export { plural } from './i18n.mjs';
 
 // ---- Мелкие части ----
 const IC = {
+  door: 'M6 21V4h12v17M3 21h18M14 12h.01', down: 'M6 9l6 6 6-6',
   board: 'M4 5h16v15H4zM4 10h16M9 10v10M15 10v10M8 3v4M16 3v4', user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-5 3-7 8-7s8 2 8 7',
   plan: 'M4 4h5v16H4zM9 4h6v10H9zM15 4h5v13h-5z', pin: 'M12 21c5-6 7-9 7-12a7 7 0 10-14 0c0 3 2 6 7 12zM12 11a2 2 0 100-4 2 2 0 000 4z', home: 'M3 11l9-8 9 8M5 10v10h14V10', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', clock: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 2', chat: 'M4 5h16v11H9l-5 4z', doc: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M19 15c2 1 3 3 3 6',
   post: 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5', queue: 'M4 6h10M4 12h7M4 18h7M17 11a5 5 0 100 10 5 5 0 000-10zM17 13.500V16l1.500 1.500', price: 'M3 12V4h8l10 10-8 8zM7.500 8.500h.01', page: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7', bag: 'M5 8h14l1 13H4zM8 8a4 4 0 018 0', star: 'M12 3l2.7 5.8 6.3.8-4.600 4.300 1.200 6.200L12 17l-5.600 3.100 1.200-6.200L3 9.600l6.300-.8z', gear: 'M12 9a3 3 0 100 6 3 3 0 000-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',

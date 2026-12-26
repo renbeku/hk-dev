@@ -104,6 +104,7 @@ const ROUTES = new Map(Object.entries({
   'GET /app/clinic/shifts': ['appts.view'], 'POST /app/clinic/shifts': ['schedule.edit'], 'PATCH /app/clinic/shifts/:id': ['schedule.edit'], 'DELETE /app/clinic/shifts/:id': ['schedule.edit'], 'POST /app/clinic/shifts/copy': ['schedule.edit'],
   'GET /app/clinic/doctors': ['appts.view'], 'GET /app/clinic/doctors/:id/hours': ['appts.view'], 'PUT /app/clinic/doctors/:id/hours': ['schedule.edit'], 'PUT /app/clinic/doctors/:id/days/:day': ['schedule.edit'], 'POST /app/clinic/doctors/:id/days/:day/reset': ['schedule.edit'],
   'POST /app/clinic/absences': ['schedule.edit'], 'DELETE /app/clinic/absences/:id': ['schedule.edit'],
+  'GET /app/clinic/rooms': ['appts.view'], 'POST /app/clinic/rooms/:id/blocks': ['appts.manage'], 'POST /app/clinic/rooms/blocks/:id/remove': ['appts.manage'],
   'GET /app/clinic/rev': [null], 'GET /app/clinic/appts': ['appts.view'], 'GET /app/clinic/appts/lost': ['appts.view'], 'GET /app/clinic/appts/waiting': ['appts.view'], 'GET /app/clinic/appts/:id': ['appts.view'], 'GET /app/clinic/appts/:id/rooms': ['appts.manage'], 'GET /app/clinic/appts/peer/:id': ['appts.view'], 'POST /app/clinic/appts': ['appts.manage'], 'PATCH /app/clinic/appts/:id': ['appts.manage'], 'POST /app/clinic/appts/:id/status': ['appts.manage'],
   'GET /app/clinic/patients': ['appts.view'], 'POST /app/clinic/patients': ['patients'], 'GET /app/clinic/patients/:id': ['patients'], 'PATCH /app/clinic/patients/:id': ['patients'],
   'GET /app/clinic/asks': ['appts.view'], 'POST /app/clinic/asks/:id/close': ['appts.manage'],
