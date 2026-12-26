@@ -1,11 +1,14 @@
 // Разрешение пациента медцентру видеть дату рождения, пол и город из его аккаунта. Даёт его только сам пациент при записи, отзывает в «Конфиденциальности».
 // До 16 лет разрешения не спрашиваем и данные не отдаём; если дата рождения неизвестна, тоже.
+import { readFileSync } from 'node:fs';
 import { HttpError } from './lib.js';
 import { TODAY_SQL } from './zone.js';
 
 export const CONSENT = { type: 'object', required: ['version', 'lang'], additionalProperties: false, properties: { version: { type: 'string', format: 'date' }, lang: { enum: ['ru', 'en', 'hy'] } } };
-/** Редакция документов из приложения: далёкой будущей быть не может. Два дня запаса: на часовой пояс и на редакцию, датированную завтрашним днём. */
-export const validConsent = (c) => !!c && c.version <= new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10);
+/** Действующая редакция документов: та, что лежит рядом с сервером и показывается в приложении. */
+const EDITION = readFileSync(new URL('../../legal.js', import.meta.url), 'utf8').match(/const VERSION = '([\d-]+)'/)[1];
+/** Редакция из приложения: действующая или прежняя; сутки запаса на часовой пояс. */
+export const validConsent = (c) => !!c && (c.version <= EDITION || c.version <= new Date(Date.now() + 864e5).toISOString().slice(0, 10));
 /** Условие SQL: аккаунту u уже есть 16 лет. */
 export const ADULT = `u.birth <= ${TODAY_SQL} - interval '16 years'`;
 /** Условие SQL: пациент u разрешил медцентру видеть данные аккаунта. clinic: выражение с id медцентра. */

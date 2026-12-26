@@ -4,8 +4,8 @@
 (function () {
   'use strict';
   // Редакция документов: сервер хранит её вместе с согласием. Меняется вместе с DATE при каждой правке текстов.
-  const VERSION = '2026-12-28';
-  const DATE = { ru: 'Редакция от 28 декабря 2026 года', en: 'Version of 28 December 2026', hy: 'Խմբագրություն՝ 2026 թվականի դեկտեմբերի 28' };
+  const VERSION = '2026-12-29';
+  const DATE = { ru: 'Редакция от 29 декабря 2026 года', en: 'Version of 29 December 2026', hy: 'Խմբագրություն՝ 2026 թվականի դեկտեմբերի 29' };
 
   const TERMS = {
     ru: { t: 'Условия использования', s: [
@@ -21,7 +21,8 @@
         'Вы указываете о себе достоверные данные и сами отвечаете за сохранность своей почты, пароля и устройств, на которых создан ключ входа. Ник аккаунта меняет только его владелец.']],
       ['3. Врачи и медицинские центры', [
         'Аккаунты врачей и медицинских центров проходят проверку администрацией HealKap. Врач подтверждает квалификацию документами, например дипломом.',
-        'Врачи и медицинские центры отвечают за достоверность сведений о себе, об услугах и ценах.']],
+        'Врачи и медицинские центры отвечают за достоверность сведений о себе, об услугах и ценах.',
+        'Медицинский центр может поздравлять своих пациентов с днём рождения и праздниками. Рекламы, цен и предложений в поздравлениях быть не должно. Пациент может отказаться от них в любой момент, и центр не вправе обходить отказ.']],
       ['4. Медицинская помощь', [
         'HealKap не оказывает медицинских услуг. Услуги оказывают врачи и медицинские центры, и они отвечают за их качество.',
         'Материалы в приложении не заменяют очной консультации врача. В экстренной ситуации сразу звоните в службу экстренной помощи.']],
@@ -57,7 +58,8 @@
         'You provide accurate information about yourself and are responsible for keeping your email, your password and the devices with your sign in key safe. Only the account owner can change the account nickname.']],
       ['3. Doctors and medical centers', [
         'Doctor and medical center accounts are reviewed by the HealKap administration. A doctor confirms their qualification with documents such as a diploma.',
-        'Doctors and medical centers are responsible for the accuracy of information about themselves, their services and prices.']],
+        'Doctors and medical centers are responsible for the accuracy of information about themselves, their services and prices.',
+        'A medical center may send its patients greetings on their birthday and on holidays. Greetings must not contain advertising, prices or offers. A patient can refuse them at any time, and the center may not get around the refusal.']],
       ['4. Medical care', [
         'HealKap does not provide medical services. Services are provided by doctors and medical centers, who are responsible for their quality.',
         'Content in the app does not replace an in person consultation with a doctor. In an emergency, call emergency services right away.']],
@@ -93,7 +95,8 @@
         'Դուք ձեր մասին նշում եք հավաստի տվյալներ և ինքներդ եք պատասխանատու ձեր էլ. փոստի, գաղտնաբառի և մուտքի բանալի ունեցող սարքերի պահպանության համար։ Հաշվի մականունը փոխում է միայն դրա տերը։']],
       ['3. Բժիշկներ և բժշկական կենտրոններ', [
         'Բժիշկների և բժշկական կենտրոնների հաշիվները ստուգվում են HealKap-ի ադմինիստրացիայի կողմից։ Բժիշկը որակավորումը հաստատում է փաստաթղթերով, օրինակ՝ դիպլոմով։',
-        'Բժիշկները և բժշկական կենտրոնները պատասխանատու են իրենց, ծառայությունների և գների մասին տեղեկությունների հավաստիության համար։']],
+        'Բժիշկները և բժշկական կենտրոնները պատասխանատու են իրենց, ծառայությունների և գների մասին տեղեկությունների հավաստիության համար։',
+        'Բժշկական կենտրոնը կարող է շնորհավորել իր պացիենտներին ծննդյան օրվա և տոների առթիվ։ Շնորհավորանքներում չպետք է լինեն գովազդ, գներ և առաջարկներ։ Պացիենտը կարող է ցանկացած պահի հրաժարվել դրանցից, և կենտրոնն իրավունք չունի շրջանցելու հրաժարումը։']],
       ['4. Բժշկական օգնություն', [
         'HealKap-ը բժշկական ծառայություններ չի մատուցում։ Ծառայությունները մատուցում են բժիշկները և բժշկական կենտրոնները, և նրանք են պատասխանատու դրանց որակի համար։',
         'Հավելվածի նյութերը չեն փոխարինում բժշկի առկա խորհրդատվությանը։ Արտակարգ իրավիճակում անմիջապես զանգահարեք շտապ օգնության ծառայություն։']],
@@ -145,6 +148,7 @@
         'Профили врачей и медицинских центров публичны. Почта пациентов и врачей не показывается в профиле и не публикуется. Полный адрес почты аккаунта видит владелец платформы, а почту из анкеты врача или медицинского центра и из заявки на изменение данных видят также администраторы, которые их проверяют.',
         'Врач или медицинский центр, к которому вы записались, видит сведения, нужные для приёма.',
         'Когда вы записываетесь к медицинскому центру, он видит ваше имя и ник. Дату рождения, пол и город из вашего аккаунта он видит, только если вы разрешили это при записи. Разрешение даётся каждому центру отдельно и для записи не обязательно, мы храним даты разрешения и отзыва, язык и редакцию этой политики. Отозвать его можно в настройках, в разделе «Конфиденциальность»: центр сразу перестанет видеть эти данные из аккаунта. То, что центр сам записал в своём учёте, остаётся у него. До 16 лет эти данные центру не передаются.',
+        'Медицинский центр, к которому вы записывались, может поздравлять вас в приложении с днём рождения и праздниками. Отдельного разрешения мы для этого не спрашиваем. Для поздравления с днём рождения HealKap использует дату рождения из вашего аккаунта, самому центру она при этом не показывается. Отказаться можно в любой момент кнопкой «Не получать» под поздравлением, тогда этот центр больше не сможет вас поздравлять. До 16 лет поздравления не приходят. Мы храним ваш отказ и историю отправленных поздравлений.',
         'Под постом в ленте все видят ваш комментарий, имя и фото, а у пациента показывается только имя без фамилии. Если вы поставили посту «Нравится», ваше имя увидит автор поста в уведомлении, остальные видят только число.',
         'Мы не продаём ваши данные. Письма отправляются через почтовый сервис Apple iCloud: он получает ваш адрес и текст письма. Уведомления доставляют службы Apple, Google и других производителей браузеров, их содержимое передаётся в зашифрованном виде. Программа для Windows узнаёт о новых версиях и скачивает их с GitHub: этот сервис видит IP адрес компьютера, данные кабинета ему не передаются. В остальных случаях передаём данные третьим лицам только по требованию закона.',
         'Другой пользователь может найти вас только по точному нику и видит лишь ник и фото. Ваше имя он увидит, только если вы примете его запрос на переписку. В настройках, в разделе «Конфиденциальность», можно запретить писать вам по нику и посмотреть список заблокированных.']],
@@ -181,6 +185,7 @@
         'Doctor and medical center profiles are public. The email of patients and doctors is not shown in the profile and is not published. The full account email is visible to the platform owner; the email in a doctor or medical center sign up form and in a request to change personal details is also visible to the administrators who review them.',
         'The doctor or medical center you book with sees the information needed for the appointment.',
         'When you book with a medical center, it sees your name and nickname. It sees the date of birth, sex and city from your account only if you allowed this when booking. Permission is given to each center separately and is not required for booking, we store the dates of the permission and of its withdrawal, the language and the version of this policy. You can withdraw it in Settings, under Privacy: the center will immediately stop seeing this data from your account. What the center itself entered in its records stays with it. For people under 16 this data is not passed to the center.',
+        'A medical center where you have booked can send you greetings in the app on your birthday and on holidays. We do not ask for separate permission for this. For a birthday greeting HealKap uses the date of birth from your account, and the center itself does not see it. You can refuse at any time with the “Stop receiving” button under a greeting, and this center will no longer be able to send you greetings. Greetings are not sent to anyone under 16. We store your refusal and the history of greetings sent.',
         'Under a post in the feed everyone sees your comment, name and photo; for a patient only the first name is shown. If you like a post, its author sees your name in a notification, and others see only the number of likes.',
         'We do not sell your data. Emails are sent through the Apple iCloud mail service, which receives your address and the text of the email. Notifications are delivered by the services of Apple, Google and other browser makers, and their content is sent encrypted. The Windows program checks for new versions and downloads them from GitHub: this service sees the IP address of the computer, no workspace data is sent to it. In all other cases we share data with third parties only when required by law.',
         'Another user can find you only by your exact nick and sees only your nick and photo. They see your name only if you accept their chat request. In Settings, under Privacy, you can turn off messages by nick and view the people you have blocked.']],
@@ -217,6 +222,7 @@
         'Բժիշկների և բժշկական կենտրոնների պրոֆիլները հրապարակային են։ Պացիենտների և բժիշկների էլ. փոստը պրոֆիլում չի ցուցադրվում և չի հրապարակվում։ Հաշվի էլ. փոստի ամբողջական հասցեն տեսնում է հարթակի սեփականատերը, իսկ բժշկի կամ բժշկական կենտրոնի հարցաթերթում և տվյալների փոփոխման հայտում նշված էլ. փոստը տեսնում են նաև դրանք ստուգող ադմինիստրատորները։',
         'Բժիշկը կամ բժշկական կենտրոնը, որտեղ գրանցվել եք, տեսնում է ընդունելության համար անհրաժեշտ տեղեկությունները։',
         'Երբ դուք գրանցվում եք բժշկական կենտրոնի ընդունելության, այն տեսնում է ձեր անունը և մականունը։ Ծննդյան ամսաթիվը, սեռը և քաղաքը ձեր հաշվից այն տեսնում է միայն այն դեպքում, եթե դուք դա թույլատրել եք ընդունելության գրանցվելիս։ Թույլտվությունը տրվում է յուրաքանչյուր կենտրոնին առանձին և ընդունելության գրանցվելու համար պարտադիր չէ, մենք պահում ենք թույլտվության և հետկանչի ամսաթվերը, լեզուն և այս քաղաքականության խմբագրությունը։ Այն կարելի է հետ կանչել կարգավորումներում՝ «Գաղտնիություն» բաժնում․ կենտրոնն անմիջապես կդադարի տեսնել այդ տվյալները ձեր հաշվից։ Այն, ինչ կենտրոնն ինքն է գրանցել իր հաշվառման մեջ, մնում է նրա մոտ։ Մինչև 16 տարեկանների այս տվյալները կենտրոնին չեն փոխանցվում։',
+        'Բժշկական կենտրոնը, որտեղ դուք գրանցվել եք ընդունելության, կարող է հավելվածում շնորհավորել ձեզ ծննդյան օրվա և տոների առթիվ։ Դրա համար առանձին թույլտվություն չենք խնդրում։ Ծննդյան օրվա շնորհավորանքի համար HealKap-ն օգտագործում է ձեր հաշվի ծննդյան ամսաթիվը, իսկ կենտրոնն այն չի տեսնում։ Ցանկացած պահի կարող եք հրաժարվել շնորհավորանքի տակ գտնվող «Չստանալ» կոճակով, և այդ կենտրոնն այլևս չի կարողանա շնորհավորել ձեզ։ Մինչև 16 տարեկանները շնորհավորանքներ չեն ստանում։ Մենք պահում ենք ձեր հրաժարումը և ուղարկված շնորհավորանքների պատմությունը։',
         'Լրահոսի գրառման տակ բոլորը տեսնում են ձեր մեկնաբանությունը, անունը և լուսանկարը, պացիենտի դեպքում ցուցադրվում է միայն անունը՝ առանց ազգանվան։ Եթե հավանել եք գրառումը, ձեր անունը ծանուցման մեջ կտեսնի գրառման հեղինակը, մյուսները տեսնում են միայն թիվը։',
         'Մենք չենք վաճառում ձեր տվյալները։ Նամակներն ուղարկվում են Apple iCloud փոստային ծառայության միջոցով, որը ստանում է ձեր հասցեն և նամակի տեքստը։ Ծանուցումները առաքում են Apple-ի, Google-ի և բրաուզերների այլ արտադրողների ծառայությունները, դրանց բովանդակությունը փոխանցվում է գաղտնագրված։ Windows-ի ծրագիրը նոր տարբերակները ստուգում և ներբեռնում է GitHub-ից. այս ծառայությունը տեսնում է համակարգչի IP հասցեն, աշխատասենյակի տվյալները նրան չեն փոխանցվում։ Մնացած դեպքերում տվյալները երրորդ անձանց փոխանցում ենք միայն օրենքի պահանջով։',
         'Այլ օգտատերը կարող է գտնել ձեզ միայն ճշգրիտ մականունով և տեսնում է միայն մականունը և լուսանկարը։ Ձեր անունը նա կտեսնի, միայն եթե ընդունեք նրա նամակագրության հարցումը։ Կարգավորումներում՝ «Գաղտնիություն» բաժնում, կարող եք արգելել գրել ձեզ մականունով և տեսնել արգելափակվածների ցանկը։']],

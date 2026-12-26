@@ -1,6 +1,6 @@
 // Поздравления пациентов: готовые тексты, сколько человек получат, отправка по кнопке и история.
 // Кому можно отправить, решает сервер (server/src/greetings.js). Уходят всегда от имени медцентра.
-import { confirmDialog, dayShort, draw, empty, get, html, icon, loading, plural, post, run, toast, when } from '../core.mjs';
+import { confirmDialog, dayMonth, draw, empty, get, html, icon, loading, plural, post, run, toast, when } from '../core.mjs';
 import { LANG, tr } from '../i18n.mjs';
 
 const U = '/app/clinic/greetings';
@@ -12,7 +12,7 @@ export default async function (el, { can, go, arg, alive }) {
   draw(el, loading);
   let data = null, list = [];
   /** Ближайший день повода «ММ-ДД» с годом, чтобы показать его словами. */
-  const near = (md) => { const y = +data.day.slice(0, 4); return dayShort(`${md >= data.day.slice(5) ? y : y + 1}-${md}`); };
+  const near = (md) => { const y = +data.day.slice(0, 4); return dayMonth(`${md >= data.day.slice(5) ? y : y + 1}-${md}`); };
   async function load(more) {
     const r = await get(`${U}?lang=${LANG}${more ? '&before=' + encodeURIComponent(list.at(-1).at) : ''}`);
     if (!alive()) return;

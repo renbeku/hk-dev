@@ -57,7 +57,7 @@
   // Длинный текст укорачиваем сами, иначе вместе с ним обрежется и время.
   const cut = t => (t.length > 110 ? t.slice(0, 105).replace(/\s+\S*$/, '') + '…' : t).replace(/HK-(?=\d)/g, 'HK\u2011');
   const line = n => {
-    const rest = n.rest ? (n.who && /^(post_comment|comment_reply)$/.test(n.kind) ? `: ${n.rest}` : `${/[.!?…]$/.test(n.what) ? '' : '.'} ${n.rest}`) : '';
+    const rest = n.rest ? (n.who && /^(post_comment|comment_reply)$/.test(n.kind) ? `: ${n.rest}` : `${/[.!?…։]$/.test(n.what) ? '' : '.'} ${n.rest}`) : '';
     return n.who ? `<b>${H(n.who)}</b>: ${H(cut(n.what))}${H(cut(rest))}` : `<b>${H(cut(n.what || n.title))}</b>${H(cut(rest))}`;
   };
   const reqRow = () => reqs.length ? `<button class="nf-req" type="button" data-nf-reqs>
