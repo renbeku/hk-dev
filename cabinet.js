@@ -106,7 +106,7 @@
   const whyText = more => `<p class="bk-empty">${bk.why.code === 'late' ? `Записаться можно не позже чем за ${bk.why.hours} ч до приёма` : bk.why.code === 'later' ? 'Запись на эти дни ещё не открыта' : 'На ближайшие дни все места заняты'}<br>${more}</p>`;
   /* Галочка для медцентра: дата рождения, пол и город из аккаунта. Изначально снята, на запись не влияет; сервер присылает название, пока разрешения нет. */
   function renderShare() {
-    const name = bk.srv && !bk.id && !bk.loading && bk.days.length && bk.share ? bk.share.name : '';
+    const name = bk.srv && !bk.id && !bk.loading && !bk.booked && bk.days.length && bk.share ? bk.share.name : '';
     $('bkShare').hidden = !name;
     if (name) $('bkShareT').textContent = `Разрешаю медцентру «${name}» видеть мои дату рождения, пол и город из аккаунта HealKap`;
   }
@@ -114,9 +114,9 @@
     const ok = $('bkOk');
     renderShare();
     renderPick(); $('bkDays').previousElementSibling.hidden = !bk.to;
-    if (bk.loading || !bk.days.length) {
+    if (bk.loading || bk.booked || !bk.days.length) {
       $('bkDays').innerHTML = '';
-      $('bkTimes').innerHTML = bk.to && !bk.loading && !bk.off && bk.why ? whyText('Свободного времени для записи пока нет') : `<p class="bk-empty">${!bk.to ? 'Выберите врача' : bk.loading ? 'Загружаем свободное время…' : bk.off ? 'Запись онлайн сейчас недоступна' : 'Свободного времени для записи пока нет'}</p>`;
+      $('bkTimes').innerHTML = bk.booked && !bk.loading ? '<p class="bk-empty">У вас уже есть запись к этому врачу. Сначала отмените её</p>' : bk.to && !bk.loading && !bk.off && bk.why ? whyText('Свободного времени для записи пока нет') : `<p class="bk-empty">${!bk.to ? 'Выберите врача' : bk.loading ? 'Загружаем свободное время…' : bk.off ? 'Запись онлайн сейчас недоступна' : 'Свободного времени для записи пока нет'}</p>`;
       ok.disabled = true; ok.textContent = bk.to ? 'Выберите время' : 'Выберите врача'; return;
     }
     $('bkDays').innerHTML = bk.days.map((d, i) => { const dt = DAYF(d.day), any = d.slots.some(x => x.free);
@@ -149,6 +149,7 @@
     if (!bk || !bk.srv || bk.to !== to) return;   // пока грузили, выбрали другого
     bk.loading = false; bk.off = !!data && data.booking === false;
     bk.days = data ? data.days.filter(d => d.slots.length) : []; bk.why = data && data.why; bk.slot = data && data.slot; bk.share = data && data.share || null; $('bkShareOn').checked = false;
+    bk.booked = !bk.id && !!data && !!data.booked;   // к одному врачу одна предстоящая запись
     if (!data) toast('Нет связи с сервером');
     const cur = bk.id && APPTS.find(a => a.id === bk.id);
     let i = cur ? bk.days.findIndex(d => d.day === (cur.day || dayKeyISO(cur.when))) : -1;
@@ -220,7 +221,7 @@
       if (!r) { toast('Нет связи с сервером'); renderSrvBooking(); return; }
       if (!r.ok) {
         const e2 = (await r.json().catch(() => ({}))).error;
-        toast(e2 === 'not_connected' ? 'К этому врачу сейчас нельзя записаться: он не подключён к медцентру' : e2 === 'booking_off' ? 'Запись онлайн сейчас недоступна' : e2 === 'slot_unavailable' ? 'Это время уже заняли. Выберите другое' : e2 === 'pro_cannot_book' ? 'Врач и медцентр не записываются на приём к другим врачам' : 'Не удалось записаться');
+        toast(e2 === 'not_connected' ? 'К этому врачу сейчас нельзя записаться: он не подключён к медцентру' : e2 === 'booking_off' ? 'Запись онлайн сейчас недоступна' : e2 === 'slot_unavailable' ? 'Это время уже заняли. Выберите другое' : e2 === 'already_booked' ? 'У вас уже есть запись к этому врачу. Сначала отмените её' : e2 === 'patient_busy' ? 'На это время вы уже записаны к другому врачу' : e2 === 'pro_cannot_book' ? 'Врач и медцентр не записываются на приём к другим врачам' : 'Не удалось записаться');
         bk.at = bk.time = null; bk.loading = true; renderSrvBooking(); loadSrvSlots(); return;
       }
       const sent = await r.json().catch(() => ({}));   // wait: запись ждёт подтверждения медцентра

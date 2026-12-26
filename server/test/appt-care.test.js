@@ -102,7 +102,7 @@ test('сотрудник с доступом к филиалу или отдел
 });
 
 test('список врачей в панели: тот же вопрос; прежние потерянные записи видны и переносятся', async () => {
-  const d = await clinicDoctor('Глеб Рой'), d2 = await clinicDoctor('Дина Мак'), p = await user('Нина Ива', 'patient'), a = await take(p, d, '10:00'), b = await take(p, d, '11:00');
+  const d = await clinicDoctor('Глеб Рой'), d2 = await clinicDoctor('Дина Мак'), p = await user('Нина Ива', 'patient'), a = await take(p, d, '10:00'), b = await take(await user('Олег Ива', 'patient'), d, '11:00');
   const others = (await db.query('SELECT doctor_id FROM clinic_staff WHERE clinic_id = $1 AND doctor_id <> $2', [clinic, d.id])).rows.map((x) => x.doctor_id);
   assert.equal(bad(await hk.put(`/api/panel/profiles/${clinic}/staff`, { doctorIds: others, reason: why }), 409, 'doctor_has_appts').count, 2);
   // Так врач уходил до этого правила: строка связи исчезла, записи остались.
@@ -135,7 +135,9 @@ test('аккаунт врача удалён: записи отменены, в�
 });
 
 test('аккаунт пациента удалён по заявке: врач и медцентр узнают; медцентр может записать его снова без аккаунта', async () => {
-  const d = await clinicDoctor('Жанна Рис'), o = await ownDoctor('Зоя Мир'), p = await user('Кира Клён', 'patient'), a = await take(p, d, '10:00'), b = await take(p, o, '10:00');
+  const d = await clinicDoctor('Жанна Рис'), o = await ownDoctor('Зоя Мир'), p = await user('Кира Клён', 'patient'), a = await take(p, d, '10:00');
+  bad(await p.post('/api/app/appointments', { doctorId: o.id, at: at('10:00') }), 409, 'patient_busy');   // у двух врачей сразу быть нельзя
+  const b = await take(p, o, '10:30');
   good(await O.post(`${A}/appts/${a}/status`, { v: good(await O.get(`${A}/appts/${a}`)).v, status: 'confirmed' }));   // о неподтверждённой записи врач не знает
   await p.post('/api/app/me/deletion-request');
   const rq = (await db.query('SELECT id FROM deletion_requests WHERE user_id = $1', [p.id])).rows[0].id;

@@ -124,6 +124,9 @@ function askReason(title, text, label, action, danger) {
     onClick: (b, close, d) => run(b, async () => { const f = $('form', d); if (!f.reportValidity()) return; await action(f.elements.reason.value.trim()); close(); }) });
   $('#dlg [name=reason]').focus();
 }
+const askCancel = (ctx, a) => askReason(tr('Отменить запись?'), `${a.patient.name}, ${at(a.at, a.tz).text}. ${tr('Вернуть отменённую запись нельзя, можно создать новую.')}`, tr('Отменить запись'), async (reason) => {
+  await post(`/app/clinic/appts/${a.id}/status`, { v: a.v, status: 'cancelled', reason }); toast(ST.cancelled); await ctx.done(); ctx.counts?.();
+}, true);
 /** Перенос мышью: подтверждение и причина. */
 export const moveAppt = (ctx, br, a, to) => {
   const place = to.branchId && to.branchId !== a.branchId ? ctx.branches.find((b) => b.id === to.branchId) : null;
@@ -144,8 +147,8 @@ export async function openAppt(ctx, id) {
   const change = (l) => Object.keys({ ...l.before, ...l.after }).filter((k) => NAMES[k]).map((k) => `${NAMES[k]}: ${l.before?.[k] !== undefined ? show(k, l.before[k]) + ' → ' : ''}${show(k, l.after?.[k])}`);
   const row = (k, v) => v && html`<dt>${k}</dt><dd>${v}</dd>`;
   const set = async (status, reason) => { await post(`/app/clinic/appts/${id}/status`, { v: a.v, status, ...(reason ? { reason } : {}) }); toast(ST[status]); await ctx.done(); };
-  // До дня приёма отметить приход нельзя: сервер откажет, поэтому и кнопки нет.
-  const step = next && (next[0] === 'confirmed' || local(new Date(), a.tz).day >= t.day) ? next : null;
+  // До дня приёма отметить приход нельзя, а подтвердить можно только будущее время: сервер откажет, поэтому и кнопки нет.
+  const step = next && (next[0] === 'confirmed' ? new Date(a.at) > new Date() : local(new Date(), a.tz).day >= t.day) ? next : null;
   dialog(tr`Запись № ${a.number}`, html`<div class="split"><div><b>${a.patient.name}</b><small class="muted">${[a.patient.phone, a.patient.nick && '@' + a.patient.nick].filter(Boolean).join(', ')}</small></div>${statusTag(a.status)}</div>
     <dl><dt>Когда</dt><dd class="cap">${dayLong(t.day)}, ${tr`${hm(t.min)} до ${hm(end.min)}`}</dd>${row(tr('Врач'), a.doctor)}${ctx.branches.length > 1 && row(tr('Филиал'), br?.name)}${row(tr('Кабинет'), br?.rooms.find((r) => r.id === a.roomId)?.name)}${row(tr('Услуга'), serviceText(a.service))}
       ${a.price > 0 && row(tr('Стоимость'), money(a.price, a.currency))}${a.discount > 0 && html`${row(tr('Скидка'), money(a.discount, a.currency))}${row(tr('Итого'), money(a.price - a.discount, a.currency))}`}${row(tr('Источник записи'), SRC[a.source])}${row(tr('Записал'), a.member)}${row(tr('Комментарий'), a.comment)}</dl>
@@ -156,23 +159,23 @@ export async function openAppt(ctx, id) {
       if (k === 'next' && step[0] === 'confirmed') return run(b, () => confirmAppt(ctx, id));
       if (k === 'next') run(b, async () => { await set(step[0]); close(); });
       if (k === 'noshow') confirmDialog(tr('Пациент не явился?'), `${a.patient.name}, ${t.text}`, tr('Не явился'), () => set('no_show'));
-      if (k === 'cancel') askReason(tr('Отменить запись?'), `${a.patient.name}, ${t.text}. ${tr('Вернуть отменённую запись нельзя, можно создать новую.')}`, tr('Отменить запись'), (r) => set('cancelled', r), true);
+      if (k === 'cancel') askCancel(ctx, a);
       if (k === 'edit') editAppt(ctx, br, a);
     } });
 }
 /** Подтверждение: сотрудник выбирает кабинет и, если нужно, длительность. С этого времени врач и кабинет заняты, врач видит запись. */
 export async function confirmAppt(ctx, id) {
-  const a = await get('/app/clinic/appts/' + id), br = ctx.branches.find((b) => b.id === a.branchId), t = at(a.at, a.tz), late = new Date(a.at) < new Date();
+  const a = await get('/app/clinic/appts/' + id), br = ctx.branches.find((b) => b.id === a.branchId), t = at(a.at, a.tz), late = new Date(a.at) <= new Date();
   if (!br || !['new', 'pending'].includes(a.status)) { toast(ST[a.status]); return ctx.done(); }   // уже подтвердили на другом месте
   let turn = 0, wait = 0, room = a.roomId;
   const d = dialog(tr('Подтвердить запись'), html`<div class="split"><div><b>${a.patient.name}</b><small class="muted">${[a.patient.phone, a.patient.nick && '@' + a.patient.nick].filter(Boolean).join(', ')}</small></div>${statusTag(a.status)}</div>
     <dl><dt>Когда</dt><dd class="cap">${dayLong(t.day)}, <span id="when"></span></dd><dt>Врач</dt><dd>${a.doctor}</dd>${ctx.branches.length > 1 && html`<dt>Филиал</dt><dd>${br.name}</dd>`}${a.service && html`<dt>Услуга</dt><dd>${serviceText(a.service)}</dd>`}</dl>
-    ${late && html`<p class="note">${tr('Это время уже прошло. Перенесите запись или отмените её.')}</p>`}
     ${lengthField(a.minutes)}<div id="rooms"></div><p class="note" id="stop" hidden></p>
-    <div class="actions"><button type="button" class="btn" data-k="edit">Другое время</button><button type="button" class="btn primary" data-k="ok">Подтвердить</button></div>`, {
+    <div class="actions"><button type="button" class="btn" data-k="edit">Другое время</button>${late ? html`<button type="button" class="btn danger" data-k="cancel">Отменить запись</button>` : html`<button type="button" class="btn primary" data-k="ok">Подтвердить</button>`}</div>`, {
     onClick: (b, close) => {
       if (longer(b)) return;
       if (b.dataset.k === 'edit') return editAppt(ctx, br, a);
+      if (b.dataset.k === 'cancel') return askCancel(ctx, a);
       run(b, async () => {
         const f = $('form', d); if (!f.reportValidity()) return;
         try { await post(`/app/clinic/appts/${id}/status`, { v: a.v, status: 'confirmed', minutes: +f.elements.minutes.value, ...(f.elements.room?.value ? { roomId: f.elements.room.value } : {}) }); }
@@ -188,7 +191,7 @@ export async function confirmAppt(ctx, id) {
     draw($('#rooms', d), r.rooms.length ? html`<label>Кабинет<select name="room" required>${!free && html`<option value="">${tr('Выберите кабинет')}</option>`}${r.rooms.map((x) => html`<option value="${x.id}" ${x.id === free ? 'selected' : ''} ${x.busy ? 'disabled' : ''}>${x.name}${x.busy ? ', ' + why(x.busy) : ''}</option>`)}</select></label>`
       : html`<p class="muted small">В филиале нет кабинетов. Добавьте их в разделе «Филиалы», и программа не даст двум врачам занять один кабинет.</p>`);
     const stop = $('#stop', d); stop.hidden = !r.stop; stop.textContent = r.stop ? errText({ code: r.stop, data: r }) : '';
-    $('[data-k=ok]', d).disabled = !!r.stop && n !== a.minutes;
+    if (!late) $('[data-k=ok]', d).disabled = !!r.stop;
   }
   d.onchange = (e) => { if (e.target.name === 'room') room = e.target.value; if (e.target.name === 'minutes') run(null, rooms); };
   d.oninput = (e) => { if (e.target.name !== 'minutes') return; clearTimeout(wait); wait = setTimeout(() => run(null, rooms), 400); };

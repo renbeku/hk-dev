@@ -52,7 +52,7 @@ export async function subscriptionCard(el, alive, changed) {
     draw(el, html`<h2>Подписка</h2><div class="plan-now">${badge(s.plan)}<div><b>${PLAN[s.plan]}</b><small>${state}</small></div></div>
       <p class="muted small">${note}</p>
       ${terms.length > 1 && html`<div class="chips terms">${terms.map((m) => html`<button type="button" class="chip ${m === months ? 'on' : ''}" data-m="${m}" aria-pressed="${m === months}">${TERM[m]}</button>`)}</div>`}
-      ${s.tier && terms.length > 0 && html`<p class="muted small" style="margin-top:12px">${tr`Одна подписка действует на весь медцентр, цена зависит от числа филиалов. Сейчас открыто: ${s.branches}. Пока оплата не подключена, их число ничем не ограничено.`}</p>`}
+      ${s.tier && terms.length > 0 && html`<p class="muted small tier-note">${tr`Одна подписка действует на весь медцентр, цена зависит от числа филиалов. Сейчас открыто: ${s.branches}. Пока оплата не подключена, их число ничем не ограничено.`}</p>`}
       <ul class="plans">${s.plans.map((p) => {
         const price = p.prices.find((x) => x.months === months), tiers = (p.tiers || []).filter((x) => x.months === months);
         const btn = p.id === s.plan ? (t.active ? html`<button class="btn danger" data-end>Завершить пробный период</button>` : '')

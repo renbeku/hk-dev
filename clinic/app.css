@@ -332,5 +332,6 @@ body:has(>#upd>*) .login{align-items:flex-start;padding:76px 0 16px}body:has(>#u
 /* Зарплаты и страница человека */
 .sum{display:block;white-space:nowrap}.money td{font-variant-numeric:tabular-nums}.page-staff .cols>div>.card,#pay>.card{margin-bottom:16px}.rows .gone b,.rows .gone small{color:var(--muted);font-weight:400}
 .tile b .sum:nth-child(n){font-size:inherit}#pay>p{margin-bottom:12px}
+.muted.tier-note{margin-top:12px}
 /* Поздравления */
 .greets{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;align-items:start;margin-bottom:16px}.greet blockquote{margin:0 0 14px;padding-left:12px;border-left:3px solid var(--accent);font-size:16px;line-height:1.45}.greet summary{cursor:pointer;color:var(--link)}.greet details .rows{margin-top:10px}.page-greetings .card+.card{margin-top:16px}.page-greetings .greets>.card{margin:0}.page-greetings .rows+.muted{margin-top:12px}
