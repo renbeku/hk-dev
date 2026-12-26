@@ -1551,3 +1551,6 @@ html:lang(hy):not(#_x1):not(#_x2) .reg-line { grid-template-columns:minmax(146px
 /* Плитки «Мониторинга»: число видно всегда, сокращается подпись */
 html:not(#_x1):not(#_x2):not(#_x3) .mon-tile-foot b { flex:none; }
 html:not(#_x1):not(#_x2):not(#_x3) .mon-tile-foot > :first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+/* HealKoin: приглашение внутри блока со своими полями */
+html:not(#_x1):not(#_x2) .blk .card.coin-inv { padding:14px 18px; }
+html:not(#_x1):not(#_x2) .blk .card.coin-inv .acts { margin-top:10px; }

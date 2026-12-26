@@ -14,6 +14,8 @@ import moderation from './routes/moderation.js';
 import billing from './routes/billing.js';
 import platform from './routes/platform.js';
 import currency from './routes/currency.js';
+import healkoin, { appHealkoin } from './routes/healkoin.js';
+import { coinsTick } from './healkoin.js';
 import misc from './routes/misc.js';
 import ops from './routes/ops.js';
 import hkMessages, { purgeUnusedHkMedia } from './routes/hk-messages.js';
@@ -179,6 +181,8 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   await app.register(panelClinics, { prefix: '/api/panel/clinics' });
   await app.register(ownerNotes, { prefix: '/api/panel' });
   await app.register(ownerMail, { prefix: '/api/panel' });
+  await app.register(healkoin, { prefix: '/api/panel/healkoin' });
+  await app.register(appHealkoin, { prefix: '/api' });
 
   // Раз в час стираем аккаунты, у которых прошло 30 дней после удаления, документы к отзывам старше 24 месяцев неиспользованные вложения HealKap и неотправленные файлы переписки (и один раз вскоре после запуска).
   if (cfg.purgeJob !== false) {
@@ -206,6 +210,13 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   if (cfg.trialsJob !== false) {
     let timer;
     const run = () => trialsTick(app).catch((e) => app.log.error({ err: e.message }, 'trials'));
+    app.addHook('onReady', async () => { timer = setInterval(run, 600e3); timer.unref(); });
+    app.addHook('onClose', async () => clearInterval(timer));
+  }
+  // HealKoin: раз в 10 минут начисляем монеты за приглашения, у которых вышел срок проверки (если функция включена).
+  if (cfg.coinsJob !== false) {
+    let timer;
+    const run = () => coinsTick(app).catch((e) => app.log.error({ err: e.message }, 'healkoin'));
     app.addHook('onReady', async () => { timer = setInterval(run, 600e3); timer.unref(); });
     app.addHook('onClose', async () => clearInterval(timer));
   }
