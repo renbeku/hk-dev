@@ -1,22 +1,25 @@
 // Пациенты этого медцентра. Посещений в других местах здесь нет и быть не может: сервер отдаёт только свои записи.
-import { $, api, dayShort, dialog, draw, empty, get, html, inPlace, loading, post, run, toast } from '../core.mjs';
+import { $, $$, api, dayShort, dialog, draw, empty, get, html, icon, inPlace, loading, plural, post, run, toast } from '../core.mjs';
 import { patientBody, patientFields, statusTag, watch } from '../appts.mjs';
 import { hm, local } from '../day.mjs';
 import { deptLine } from '../perms.mjs';
-import { serviceText, tr } from '../i18n.mjs';
+import { ageText, filterForm, numeric } from '../patient-filters.mjs';
+import { serviceText, tr, word } from '../i18n.mjs';
 
 const PAGE = 50;
 export default async function (el, { me, can, go, arg, alive }) {
   draw(el, html`<header class="head"><div><h1>Пациенты</h1><p class="muted">Только этот медцентр. Телефоны и заметки на сервере зашифрованы</p>${deptLine(me)}</div><div class="tools"><button class="btn primary" data-new>Добавить пациента</button></div></header>
-    <input class="search" type="search" maxlength="80" placeholder="ФИО, телефон, номер или имя в HealKap" aria-label="Поиск пациента"><section class="card table-wrap" id="base">${loading}</section>`);
-  const input = $('.search', el), box = $('#base', el), tz = (await get('/app/schedule')).tz;
-  let list = [], end = false, turn = 0, wait = 0;
+    <div class="tools svc-tools"><input class="search" type="search" maxlength="80" placeholder="ФИО, телефон, номер или имя в HealKap" aria-label="Поиск пациента"><button class="chip" data-filters aria-expanded="false">${icon('filter')}<span>Фильтры</span></button></div><form class="card pfilters" id="filters" hidden></form><section class="card table-wrap" id="base">${loading}</section>`);
+  const input = $('.search', el), box = $('#base', el), { tz, today } = await get('/app/schedule');
+  let list = [], end = false, turn = 0, wait = 0, filters = {};
+  const names = () => Object.keys(filters).length;
   const day = (d) => (d ? dayShort(local(d, tz).day) : '');
   async function load(more) {
-    const my = ++turn, q = new URLSearchParams({ q: input.value.trim(), ...(more ? { before: list.at(-1).number } : {}) }), r = await get(inPlace('/app/clinic/patients?' + q));
+    const my = ++turn, r = await post(inPlace('/app/clinic/patients/search'), { q: input.value.trim(), ...filters, ...(more ? { before: list.at(-1).number } : {}) });
     if (!alive() || my !== turn) return;
     list = more ? [...list, ...r] : r; end = r.length < PAGE;
-    draw(box, list.length ? html`<table class="list people"><thead><tr><th>№</th><th>ФИО</th><th>Телефон</th><th>Был</th><th>Записан</th><th>Посещений</th></tr></thead><tbody>${list.map((p) => html`<tr data-id="${p.id}"><td>${p.number}</td><td><button class="link" data-id="${p.id}">${p.name}</button>${p.nick && html`<small class="muted">@${p.nick}</small>`}</td><td>${p.phone}</td><td data-t="${tr('Был')}">${day(p.last)}</td><td data-t="${tr('Записан')}">${day(p.next)}</td><td data-t="${tr('Посещений')}">${p.visits}</td></tr>`)}</tbody></table>${!end && html`<button class="btn" data-more>Показать ещё</button>`}` : empty(input.value.trim() ? tr('Никого не нашли') : tr('Пациентов пока нет. Они появятся после первой записи')));
+    draw(box, list.length ? html`<table class="list people"><thead><tr><th>№</th><th>ФИО</th><th>Ник</th><th>Город</th><th>Телефон</th><th>Дата рождения</th><th>Пол</th><th>Посещения</th></tr></thead><tbody>${list.map((p) => html`<tr data-id="${p.id}"><td>${p.number}</td><td><button class="link" data-id="${p.id}">${p.name}</button></td><td>${p.nick && '@' + p.nick}</td><td>${word(p.city)}</td><td class="nowrap">${p.phone}</td><td class="nowrap">${p.birth && html`${numeric(p.birth)}<small>${ageText(p.birth, today)}</small>`}</td><td>${word(p.sex)}</td>
+      <td class="nowrap">${p.visits > 0 && html`${plural(p.visits, tr('раз'), tr('раза'), tr('раз'))}<small>${tr`Был ${day(p.last)}`}</small>`}${p.next && html`<small>${tr`Записан на ${day(p.next)}`}</small>`}</td></tr>`)}</tbody></table>${!end && html`<button class="btn" data-more>Показать ещё</button>`}` : empty(input.value.trim() || names() ? tr('Никого не нашли') : tr('Пациентов пока нет. Они появятся после первой записи')));
   }
   function add() {
     dialog(tr('Новый пациент'), html`${patientFields()}<p class="muted small">Аккаунт HealKap пациенту не создаётся.</p><div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn primary" data-k="save">Добавить</button></div>`, {
@@ -35,9 +38,22 @@ export default async function (el, { me, can, go, arg, alive }) {
         run(b, async () => { const f = $('form', d); if (!f.reportValidity()) return; await api('PATCH', '/app/clinic/patients/' + id, { ...patientBody(f, true), note: f.elements.note.value.trim() }); close(); toast(tr('Сохранено')); await load(); });
       } });
   }
+  // ---- Фильтры: действуют сразу и все вместе. Выбор нигде не сохраняется. ----
+  const panel = $('#filters', el), toggle = $('[data-filters]', el);
+  const showCount = () => { toggle.classList.toggle('on', names() > 0); $('span', toggle).textContent = names() ? tr`Фильтры: ${names()}` : tr('Фильтры'); };
+  async function openFilters() {
+    const on = panel.hidden;
+    if (on && !panel.childElementCount) { const [cities, doctors] = await Promise.all([get(inPlace('/app/clinic/patients/cities')), get(inPlace('/app/clinic/doctors'))]); draw(panel, filterForm(cities, doctors)); }
+    panel.hidden = !on; toggle.setAttribute('aria-expanded', on);
+  }
+  const apply = () => { filters = Object.fromEntries([...new FormData(panel)].filter(([, v]) => v !== '').map(([k, v]) => [k, k.startsWith('age') ? +v : v])); showCount(); return run(null, () => load()); };
+  panel.onsubmit = (e) => e.preventDefault();
+  panel.oninput = (e) => { clearTimeout(wait); if (!panel.checkValidity()) return; wait = setTimeout(apply, e.target.type === 'number' ? 400 : 0); };
   input.oninput = () => { clearTimeout(wait); wait = setTimeout(() => run(null, () => load()), 250); };
   el.onclick = (e) => {
     const b = e.target.closest('button,tr[data-id]'); if (!b) return;
+    if ('filters' in b.dataset) return run(b, openFilters);
+    if ('reset' in b.dataset) { $$('select,input', panel).forEach((i) => { i.value = ''; }); return apply(); }
     if ('new' in b.dataset) add(); else if ('more' in b.dataset) run(b, () => load(true)); else if (b.dataset.id) run(null, () => open(b.dataset.id));
   };
   await load();

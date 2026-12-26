@@ -1,4 +1,5 @@
 // Запись к врачу: подписи статусов и источников, карточка, создание, правка, перенос. Правила проверяет сервер (routes/clinic-appts.js).
+import { accountNote, cityField, cityOf, sexField } from './patient-filters.mjs';
 import { $, api, confirmDialog, dayLong, dayShort, dialog, draw, errText, get, html, post, run, tag, timeField, timeOf, toast } from './core.mjs';
 import { hm, local, min, moment } from './day.mjs';
 import { serviceText, tr } from './i18n.mjs';
@@ -53,10 +54,11 @@ function slotBody(ctx, f, br) {
 
 export const patientFields = (v = {}) => html`<label>ФИО пациента<input name="name" minlength="2" maxlength="120" value="${v.name || ''}" required></label>
   <div class="two"><label>Телефон<input name="phone" type="tel" maxlength="20" placeholder="+374 77 123456" value="${v.phone || ''}"></label><label>Дата рождения<input name="birth" type="date" value="${v.birth || ''}"></label></div>
+  <div class="two">${sexField(v.sex)}${cityField(v.city)}</div>${accountNote(v)}
   ${v.nick ? html`<p class="muted small">${tr`Аккаунт HealKap: @${v.nick}`}</p>` : html`<label>Имя пациента в HealKap, если есть аккаунт<input name="nick" maxlength="40" placeholder="@imya"></label>`}`;
 /** Поля пациента. all: пустые значения тоже отправляются, чтобы их можно было стереть. */
 export function patientBody(f, all = false) {
-  const e = f.elements, v = { name: e.name.value.trim(), phone: e.phone.value.replace(/[\s()-]/g, ''), birth: e.birth.value, nick: e.nick?.value.trim() };
+  const e = f.elements, v = { name: e.name.value.trim(), phone: e.phone.value.replace(/[\s()-]/g, ''), birth: e.birth.value, sex: e.sex.value, city: cityOf(e.city), nick: e.nick?.value.trim() };
   return Object.fromEntries(Object.entries(v).filter(([k, x]) => x || (all && k !== 'nick')));
 }
 
