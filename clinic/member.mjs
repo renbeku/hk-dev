@@ -1,6 +1,6 @@
 // Сотрудник: форма, карточка, ключ подключения и сброс входа. Кто что может, решает сервер (server/src/clinic-posts.js), сюда приходит готовый список m.can.
 import { $, $$, addDays, api, confirmDialog, dialog, draw, html, localDay, post, run, tag, toast, when } from './core.mjs';
-import { POST_ABOUT, POST_REACH, PERM, POST, SHARED, appoints, fits, permBoxes, positionOf, postOf, readPerms, rightsOf } from './perms.mjs';
+import { POST_ABOUT, POST_REACH, PERM, POST, SHARED, BY_POST, appoints, fits, hires, permBoxes, positionOf, postOf, readPerms, rightsOf } from './perms.mjs';
 import { afterCut, codeLost } from './secure.mjs';
 import { staffPhoto } from './photo.mjs';
 import { tr, word } from './i18n.mjs';
@@ -20,7 +20,7 @@ export const cutNote = () => html`<p class="muted" data-warn hidden>Без пр�
 
 /** ctx: { me: кто назначает, members, roles, branches, depts, doctors, done(текст): показать и обновить раздел, history(id) или null } */
 export function memberForm(ctx, m = null, start = {}) {
-  const { me, roles, branches, depts, doctors, done } = ctx, owner = me.role === 'owner', posts = appoints(me), first = m?.post || start.post || posts.find((p) => p !== 'manager' && (p !== 'chief' || !ctx.members.some((x) => x.post === 'chief' && x.status !== 'dismissed')));
+  const { me, roles, branches, depts, doctors, done } = ctx, owner = me.role === 'owner', posts = m ? appoints(me) : hires(me), first = m?.post || start.post || posts.find((p) => p !== 'manager' && (p !== 'chief' || !ctx.members.some((x) => x.post === 'chief' && x.status !== 'dismissed')));
   const heads = new Map(depts.map((d) => [d.id, d.headId && d.headId !== m?.id ? d.head : '']));
   const many = branches.length > 1, place = (d) => (many ? `${d.name}, ${word(branches.find((b) => b.id === d.branchId)?.name)}` : d.name);   // сервер отдаёт только доступные филиалы
   const dlg = dialog(m ? m.name : tr('Новый сотрудник'), html`<label>ФИО<input name="name" minlength="2" maxlength="120" value="${m?.name || ''}" required></label>
@@ -28,7 +28,7 @@ export function memberForm(ctx, m = null, start = {}) {
       <div id="extra"></div>
       <div class="two"><label>Телефон<input name="phone" type="tel" maxlength="20" placeholder="+37477123456" value="${m?.phone || ''}"></label><label>Почта<input name="email" type="email" maxlength="120" value="${m?.email || ''}"></label>
       <label>Начало работы<input name="startedOn" type="date" value="${m?.startedOn || ''}"></label><label>Доступ до, если временный<input name="accessUntil" type="date" value="${m?.accessUntil || ''}"></label></div>
-      <details class="log" id="rights"><summary></summary><div id="perms"></div><p class="muted small" id="shared" hidden>${owner ? tr('Переписка, уведомления, список врачей и страница общие для всех филиалов. Если открыть их, сотрудник увидит и другие филиалы.') : tr('Переписка, уведомления, список врачей и страница общие для всех филиалов, их открывает только владелец.')}</p><button type="button" class="link" data-k="reset" hidden>Вернуть права должности</button></details>${cutNote()}
+      <details class="log" id="rights"><summary></summary><div id="perms"></div><p class="muted small" id="shared" hidden>${owner ? tr('Переписка, уведомления и страница общие для всех филиалов. Если открыть их, сотрудник увидит и другие филиалы.') : tr('Переписка, уведомления и страница общие для всех филиалов, их открывает только владелец.')}</p><button type="button" class="link" data-k="reset" hidden>Вернуть права должности</button></details>${cutNote()}
       ${!m && (owner ? html`<p class="muted small">После сохранения выдайте сотруднику ключ: с ним он войдёт первый раз.</p>` : html`<p class="muted small">Ключ первого входа сотруднику выдаст владелец медцентра. Он получит уведомление.</p>`)}
       <div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn primary" data-k="save">Сохранить</button></div>`, {
     onClick: (b, close, d) => {
@@ -54,7 +54,7 @@ export function memberForm(ctx, m = null, start = {}) {
     const on = now() === 'head' ? depts.filter((d) => $(`[name=dept][value="${d.id}"]`, dlg)?.checked).map((d) => d.branchId) : $$('[name=branch]:checked', dlg).map((i) => i.value);
     return me.wide && ((now() === 'other' && !on.length) || branches.every((b) => on.includes(b.id)));
   };
-  const mine = () => me.permissions.filter((k) => wide() || !SHARED.includes(k));
+  const mine = () => [...me.permissions.filter((k) => wide() || !SHARED.includes(k)), ...BY_POST];
   const now = () => $('[name=post]', dlg).value, whole = () => { const p = now(), i = $('[name=reach]:checked', dlg); return POST_REACH[p] ? POST_REACH[p] === 'clinic' : !!i && i.value === 'clinic'; };
   const byPost = () => { const p = now(), set = p === 'other' && roles.find((r) => r.id === $('[name=roleId]', dlg)?.value); return (set ? set.permissions : rightsOf(p, wide())).filter((k) => owner || mine().includes(k)); };
   const base = () => byPost().filter((k) => fits(now(), whole()).includes(k));

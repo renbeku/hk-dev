@@ -49,7 +49,7 @@ const server = text('server/src/clinic.js'), list = (n) => new Function(`return 
 assert.deepEqual(list('CLINIC_PERMISSIONS').sort(), Object.keys(map(cab('perms.mjs'), 'PERM')).sort());
 // Должности: права, граница и подчинение в кабинете те же, что на сервере.
 const posts = text('server/src/clinic-posts.js');
-for (const n of ['POST_RIGHTS', 'POST_REACH', 'LEAD_ONLY', 'UNDER']) assert.deepEqual(map(cab('perms.mjs'), n), map(posts, n), n);
+for (const n of ['POST_RIGHTS', 'POST_REACH', 'LEAD_ONLY', 'UNDER', 'HIRES']) assert.deepEqual(map(cab('perms.mjs'), n), map(posts, n), n);
 assert.deepEqual(Object.keys(map(cab('perms.mjs'), 'POST')), Object.keys(map(posts, 'POST_RIGHTS')));
 const shared = (src) => /export const SHARED = (.*?\])/.exec(src)[1];
 assert.equal(shared(cab('perms.mjs')), shared(posts), 'SHARED');

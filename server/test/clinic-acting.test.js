@@ -36,8 +36,8 @@ before(async () => {
   for (const b of [main, north]) rooms[b] = good(await C.owner.post(`${A}/branches/${b}/rooms`, { name: '1' })).id;
   heart = good(await C.owner.post(A + '/departments', { name: 'Кардиология', doctorIds: [dH] })).id; cardioN = good(await C.owner.post(A + '/departments', { name: 'Хирургия', branchId: north, doctorIds: [dS] })).id;
   await add('manager', C.owner, { post: 'manager', branchIds: [main] }); await add('managerN', C.owner, { post: 'manager', branchIds: [north] });
-  await add('chief', C.manager, { post: 'chief', branchIds: [main] }); await add('admin', C.manager, { post: 'admin', branchIds: [main] }); await add('reception', C.admin, { post: 'reception', branchIds: [main] });
-  await add('head', C.chief, { post: 'head', departmentIds: [heart] }); await add('both', C.owner, { post: 'reception', branchIds: [main, north] });
+  await add('chief', C.manager, { post: 'chief', branchIds: [main] }); await add('admin', C.manager, { post: 'admin', branchIds: [main] }); await add('reception', C.manager, { post: 'reception', branchIds: [main] });
+  await add('head', C.manager, { post: 'head', departmentIds: [heart] }); await add('both', C.owner, { post: 'reception', branchIds: [main, north] });
   await openAlways(db, clinic);
   const pat = async (name, d, b, hm) => { good(await C.owner.post(A + '/shifts', { doctorId: d, branchId: b, roomId: rooms[b], from: mon, start: '09:00', end: '18:00' })); await unlock(C.owner); return good(await C.owner.post(A + '/appts', { doctorId: d, branchId: b, at: momentOf(mon, hm, T).toISOString(), minutes: 30, patient: { name } })); };
   await pat('Пациент Главного', dH, main, 600); await pat('Пациент Севера', dS, north, 600);
@@ -61,6 +61,14 @@ test('главврач на время становится управляющи
   await db.query(`UPDATE clinic_acting SET until = now() - interval '1 second'`);
   assert.equal((await me(C.chief)).post, 'chief'); assert.equal((await me(C.chief)).acting, null); assert.deepEqual(await names(C.chief), ['head']);
   bad(await C.chief.post(A + '/members', { name: 'Ещё', post: 'admin', branchIds: [main] }), 403, 'not_subordinate');
+});
+
+test('врачей принимает тот, кто сейчас замещает главврача, даже если назначил управляющий без этого права', async () => {
+  await unlock(C.owner); await unlock(C.manager); const see = (c) => c.get('/clinic/api/app/workplaces/search?q=анна');
+  assert.ok(!(await me(C.manager)).permissions.includes('doctors.manage')); bad(await see(C.manager), 403); bad(await see(C.head), 403); good(await see(C.chief));
+  good(await act(C.manager, 'head', 'chief')); assert.ok((await me(C.head)).permissions.includes('doctors.manage')); good(await see(C.head));
+  bad(await C.head.post(A + '/members', { name: 'Ещё', post: 'reception', branchIds: [main] }), 403, 'not_subordinate');
+  good(await end(C.manager, 'chief')); bad(await see(C.head), 403);
 });
 
 test('кого нельзя: себя, старшего над младшим, чужой филиал, шире границы, двоих сразу; срок не в прошлом', async () => {

@@ -2,7 +2,7 @@
 import { $, api, avatar, dialog, draw, empty, get, getBranches, html, loading, place, post, putJson, run, tag, toast } from '../core.mjs';
 import { departments } from './departments.mjs';
 import { cutNote, day, lost, memberCard, memberForm, standLine, status, warnKey } from '../member.mjs';
-import { PERM, POST, appoints, permBoxes, positionOf, postOf, readPerms } from '../perms.mjs';
+import { PERM, POST, appoints, hires, permBoxes, positionOf, postOf, readPerms } from '../perms.mjs';
 import { afterCut } from '../secure.mjs';
 import { teamCard, teamSteps, tree } from '../team.mjs';
 import { tr } from '../i18n.mjs';
@@ -11,7 +11,7 @@ const STATUS = { work: tr('Кроме уволенных'), active: tr('Рабо
 
 export default async function (el, { me: { member: me }, alive, go, can, arg }) {
   draw(el, loading);
-  const owner = me.role === 'owner', edits = can('staff.manage') && appoints(me).length > 0, builds = can('departments.manage');
+  const owner = me.role === 'owner', edits = can('staff.manage') && hires(me).length > 0, builds = can('departments.manage');
   const ctx = { me, members: [], roles: [], branches: [], depts: [], doctors: [], done: async (text) => { if (text) toast(text); await load(); }, history: can('audit.view') ? (id) => go('history', id) : null };
   const TABS = [['tree', tr('Структура')], ...(me.post === 'head' ? [] : [['list', tr('Список')]]), ...(me.post === 'admin' ? [] : [['departments', tr('Отделения')]])], want = { q: '', branch: place(), post: '', dept: '', status: 'work' };
   let tab = 'tree', box = null;
@@ -21,7 +21,7 @@ export default async function (el, { me: { member: me }, alive, go, can, arg }) 
     Object.assign(ctx, { members, roles, branches, depts: d.departments, doctors: d.doctors });
     if (tab !== 'departments') render();
   }
-  const top = () => html`<header class="head"><div><h1>Сотрудники</h1><p class="muted">${owner ? tr('У каждого свой вход, свои права и своя история действий') : me.post === 'head' ? tr('Ваше отделение и его врачи') : tr('Здесь ваши подчинённые')}</p></div>${tab === 'departments' ? builds && html`<button class="btn primary" data-newdept>Создать отделение</button>` : edits && html`<button class="btn primary" data-new>Добавить сотрудника</button>`}</header>
+  const top = () => html`<header class="head"><div><h1>Сотрудники</h1><p class="muted">${owner ? tr('У каждого свой вход, свои права и своя история действий') : me.post === 'head' ? tr('Ваше отделение и его врачи') : edits ? tr('Здесь ваши подчинённые') : tr('Здесь ваши подчинённые. Новых сотрудников принимает управляющий или владелец')}</p></div>${tab === 'departments' ? builds && html`<button class="btn primary" data-newdept>Создать отделение</button>` : edits && html`<button class="btn primary" data-new>Добавить сотрудника</button>`}</header>
       <div class="bar"><div class="chips">${TABS.map(([k, t]) => html`<button class="chip ${k === tab ? 'on' : ''}" data-tab="${k}" aria-pressed="${k === tab}">${t}</button>`)}</div></div>`;
   async function show(k) {
     tab = k; box = null;

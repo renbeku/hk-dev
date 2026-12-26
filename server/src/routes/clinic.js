@@ -6,7 +6,7 @@ import { tx, HttpError, keyId, PHONE_PATTERN, validateReason } from '../lib.js';
 import { sealStr, openStr } from '../filekey.js';
 import { rotateDue } from './e2ee.js';
 import { CLINIC_COOKIE, CLINIC_PERMISSIONS, DEVICE_COOKIE, OPEN_STATUS, branchScope, clinicAudit, createClinicSession, viewScope, WHOLE_ONLY, doctorScope, endSessions, fitPost, needStepup, permsOf, rightsOf } from '../clinic.js';
-import { DEPTS, POSTS, POST_REACH, SHARED, SINGLE, WIDE, acting, actions, bossOf, over, postNow, stands, under } from '../clinic-posts.js';
+import { BY_POST, DEPTS, POSTS, POST_REACH, SHARED, SINGLE, WIDE, acting, actions, bossOf, hires, over, postNow, stands, under } from '../clinic-posts.js';
 import { checkKey, issueKey, takeKey, revokeKeys } from '../clinic-keys.js';
 import { endActing, keepActing, staffOf } from '../clinic-acting.js';
 import { CODE, saveCode, useCode, waysOf } from '../clinic-code.js';
@@ -319,7 +319,7 @@ export default async function (app) {
       base = r.permissions;
     }
     // Общее для всех филиалов (переписка и подобное) тому, кому открыты не все, даёт только владелец.
-    const had = cur.permissions || [], may = (p) => owner || had.includes(p) || (me.permissions.includes(p) && (place.wide || !SHARED.includes(p)));
+    const had = cur.permissions || [], may = (p) => owner || had.includes(p) || BY_POST.includes(p) || (me.permissions.includes(p) && (place.wide || !SHARED.includes(p)));
     if (b.permissions && !b.permissions.every(may)) throw new HttpError(403, 'rights_exceed');
     const changed = post !== cur.post || roleId !== (cur.role_id ?? null);
     return { role: post === 'admin' ? 'admin' : 'custom', roleId, post, reach, ...place, permissions: fitPost(b.permissions ?? (changed ? base.filter(may) : had), post, reach) };
@@ -364,7 +364,9 @@ export default async function (app) {
   const trace = (m) => ({ post: m.post, permissions: m.permissions, position: m.position, reach: m.reach });
   app.post('/members', critical({ schema: { body: obj(memberBody, ['name']) } }), (req) => save(async (q) => {
     await lock(q, req);
-    const b = req.body, me = req.auth.member, r = await rights(q, req, b);
+    const b = req.body, me = req.auth.member;
+    const r = await rights(q, req, b);
+    if (me.role !== 'owner' && !hires(me).includes(r.post)) throw new HttpError(403, 'hire_by_manager');
     const id = (await q.query('INSERT INTO clinic_members(clinic_id, role, role_id, permissions, full_name, position, started_on, access_until, post) VALUES($1,$2,$3,$4,$5,$6,$7,$8::date + 1,$9) RETURNING id',
       [mid(req), r.role, r.roleId, r.permissions, b.name.trim(), (b.position || '').trim(), b.startedOn || null, b.accessUntil || null, r.post])).rows[0].id;
     await saveContacts(q, cfg, id, b); await setPlace(q, id, r); await setDoctor(q, req, id, r);
@@ -431,7 +433,7 @@ export default async function (app) {
     if (!x || x.clinic_id !== mid(req) || (b.memberId && !over(me, x))) throw new HttpError(404, 'not_found');
     if (!stands(x, m)) throw new HttpError(409, 'acting_place');
     // Переписку замещение не открывает. Общее для филиалов и то, чего нет у самого назначающего, тоже не передаётся.
-    const permissions = permsOf(m).filter((p) => p !== 'chats' && (owner || (me.permissions.includes(p) && (m.wide || !SHARED.includes(p)))));
+    const permissions = permsOf(m).filter((p) => p !== 'chats' && (owner || BY_POST.includes(p) || (me.permissions.includes(p) && (m.wide || !SHARED.includes(p)))));
     await q.query('INSERT INTO clinic_acting(clinic_id, member_id, for_id, post, reach, branch_ids, department_ids, permissions, temp, until) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)', [mid(req), id, m.id, m.post, m.reach, m.branch_ids, m.reach === 'departments' ? m.dept_ids : [], permissions, !b.memberId, until]);
     await clinicAudit(q, { req, action: 'member.acting', target: x.full_name, after: { post: m.post, instead: m.full_name, until: b.until } });
     return { id, status: x.status };

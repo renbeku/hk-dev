@@ -7,7 +7,7 @@ export const ROLE = { owner: tr('Владелец'), admin: tr('Админист
 // Должности, их права и подчинение: то же, что в server/src/clinic-posts.js (сверяет desktop/check.mjs).
 export const POST = { manager: tr('Управляющий филиалом'), chief: tr('Главврач'), head: tr('Заведующий отделением'), admin: tr('Администратор'), reception: tr('Регистратор'), other: tr('Другая должность') };
 export const POST_RIGHTS = {
-  manager: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage'],
+  manager: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'profile.edit', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage'],
   chief: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage'],
   head: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'audit.view', 'staff.view'],
   admin: ['appts.view', 'appts.manage', 'patients', 'chats', 'notices', 'staff.view', 'staff.manage'],
@@ -15,21 +15,24 @@ export const POST_RIGHTS = {
   other: [],
 };
 export const POST_REACH = { manager: 'clinic', chief: 'clinic', head: 'departments' };
-export const LEAD_ONLY = { 'schedule.edit': ['manager', 'chief', 'head'], 'staff.view': ['manager', 'chief', 'head', 'admin'], 'staff.manage': ['manager', 'chief', 'admin'], 'departments.manage': ['manager', 'chief'] };
+export const LEAD_ONLY = { 'doctors.manage': ['chief'], 'schedule.edit': ['manager', 'chief', 'head'], 'staff.view': ['manager', 'chief', 'head', 'admin'], 'staff.manage': ['manager', 'chief', 'admin'], 'departments.manage': ['manager', 'chief'] };
 /** Общее для всех филиалов: тому, кому открыты не все филиалы, эти права даёт только владелец. */
-export const SHARED = ['chats', 'notices', 'doctors.manage', 'profile.edit'];
+export const SHARED = ['chats', 'notices', 'profile.edit'];
+export const BY_POST = ['doctors.manage'];
+export const HIRES = { manager: ['chief', 'head', 'admin', 'reception'] };
 export const UNDER = { manager: ['chief', 'head', 'admin', 'reception'], chief: ['head'], admin: ['reception'] };
 /** Что человек сможет на этой должности: строка под выбором должности. */
 export const POST_ABOUT = {
-  manager: tr('Руководит филиалом: ведёт записи и график врачей, назначает главврача, заведующих, администраторов и регистраторов. Управляющий в филиале один.'),
-  chief: tr('Видит весь филиал, ведёт записи и график врачей, управляет отделениями и заведующими. Главврач в филиале один.'),
+  manager: tr('Руководит филиалом: ведёт записи и график врачей, принимает главврача, заведующих, администраторов и регистраторов. Управляющий в филиале один.'),
+  chief: tr('Видит весь филиал, принимает врачей, ведёт записи и график, управляет отделениями и заведующими. Главврач в филиале один.'),
   head: tr('Видит записи, пациентов и историю только своего отделения, меняет график его врачей.'),
-  admin: tr('Ведёт записи филиала, подтверждает их и добавляет регистраторов. График врачей не меняет.'),
+  admin: tr('Ведёт записи филиала, подтверждает их и управляет регистраторами. График врачей не меняет.'),
   reception: tr('Подтверждает, переносит и отменяет записи, видит пациентов. График врачей не меняет, переписку не видит.'),
   other: tr('Для бухгалтера, маркетолога и других. Права выбираете вы.'),
 };
-/** Кого может назначать этот человек. */
+/** Кем управляет этот человек и кого он может принять. */
 export const appoints = (me) => (me.role === 'owner' ? Object.keys(POST) : UNDER[me.post] || []);
+export const hires = (me) => (me.role === 'owner' ? Object.keys(POST) : HIRES[me.post] || []);
 /** Должность словами. У «другой должности» своё название, у владельца должности нет. */
 export const postOf = (m) => (m.role === 'owner' ? ROLE.owner : m.post === 'other' ? word(m.position) || m.roleName || POST.other : POST[m.post] || ROLE[m.role]);
 /** Уточнение к должности, если оно есть и не повторяет её. */

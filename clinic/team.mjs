@@ -1,6 +1,6 @@
 // Команда медцентра: дерево подчинения и подсказка владельцу, с чего начать.
 import { avatar, html, tag } from './core.mjs';
-import { positionOf, postOf } from './perms.mjs';
+import { positionOf, postOf, hires } from './perms.mjs';
 import { standLine, status } from './member.mjs';
 import { tr, word } from './i18n.mjs';
 
@@ -14,7 +14,7 @@ export function teamSteps(members, depts, branches) {
   return [['departments', tr('Создать отделения'), depts.length > 0], ...(branches.length > 1 ? [['new:manager:' + (empty?.id || ''), tr('Назначить управляющих'), !empty]] : []), ['new:chief', tr('Назначить главврача'), has('chief')], ['new:admin', tr('Назначить администратора'), has('admin')]];
 }
 /** Карточка «Соберите команду». Кнопки с data-step открывает раздел «Сотрудники», later: показать «Позже». */
-export const teamCard = (steps, later = false) => html`<section class="card team"><div class="split"><h2>Соберите команду</h2>${later && html`<button class="btn small" data-later>Позже</button>`}</div><p class="muted">Главврач назначит заведующих, администратор добавит регистраторов. Если филиалов несколько, начните с управляющих. Врачам вход на компьютере не нужен: они видят свои записи в приложении HealKap. Ключ первого входа каждому выдаёте вы.</p>
+export const teamCard = (steps, later = false) => html`<section class="card team"><div class="split"><h2>Соберите команду</h2>${later && html`<button class="btn small" data-later>Позже</button>`}</div><p class="muted">Управляющий примет главврача, заведующих, администраторов и регистраторов, а главврач примет врачей. Если филиалов несколько, начните с управляющих. Врачам вход на компьютере не нужен: они видят свои записи в приложении HealKap. Ключ первого входа каждому выдаёте вы.</p>
   <div class="steps">${steps.map(([k, t, ok]) => (ok ? html`<span class="tag green">✓ ${t}</span>` : html`<button class="btn small" data-step="${k}">${t}</button>`))}</div></section>`;
 
 /** Дерево: кто кому подчиняется. me: сам смотрящий, его в списке сотрудников нет (кроме владельца). Врачи без входа тоже стоят в своих отделениях. */
@@ -22,7 +22,7 @@ export function tree({ me, members, branches, depts, doctors }) {
   const list = members.filter(on), many = branches.length > 1, by = (p, branch) => list.filter((m) => m.post === p && (!branch || at(m, branch)));
   const node = (name, sub, extra, photo) => html`${avatar(name, photo)}<span class="nm"><b>${name}</b><small>${sub}</small></span>${extra}`;
   const row = (m) => html`<button class="node" data-m="${m.id}">${node(m.name, [postOf(m), positionOf(m), standLine(m)].filter(Boolean).join(', '), m.role !== 'owner' && m.status !== 'active' && tag(...status(m)), m.photo)}</button>`;
-  const gap = (text, step) => html`<div class="node gap"><span class="nm"><b>${text}</b></span>${step && html`<button class="btn small" data-step="${step}">Назначить</button>`}</div>`;
+  const gap = (text, step) => html`<div class="node gap"><span class="nm"><b>${text}</b></span>${step && hires(me).includes(step.split(':')[1]) && html`<button class="btn small" data-step="${step}">Назначить</button>`}</div>`;
   const li = (head, kids = []) => html`<li>${head}${kids.length > 0 && html`<ul>${kids}</ul>`}</li>`;
   const group = (title, sub, kids) => html`<li><details open><summary><b>${title}</b><small>${sub}</small></summary><ul>${kids}</ul></details></li>`;
   const doctor = (d) => li(html`<div class="node">${node(d.name, [tr('Врач'), word(d.specialty)].filter(Boolean).join(', '))}</div>`);
