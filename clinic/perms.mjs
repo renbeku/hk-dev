@@ -7,7 +7,7 @@ export const ROLE = { owner: tr('Владелец'), admin: tr('Админист
 // Должности, их права и подчинение: то же, что в server/src/clinic-posts.js (сверяет desktop/check.mjs).
 export const POST = { manager: tr('Управляющий филиалом'), chief: tr('Главврач'), head: tr('Заведующий отделением'), admin: tr('Администратор'), reception: tr('Регистратор'), other: tr('Другая должность') };
 export const POST_RIGHTS = {
-  manager: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'profile.edit', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage', 'pay'],
+  manager: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage', 'pay'],
   chief: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage'],
   head: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'audit.view', 'staff.view'],
   admin: ['appts.view', 'appts.manage', 'patients', 'chats', 'notices', 'staff.view', 'staff.manage'],
@@ -15,16 +15,16 @@ export const POST_RIGHTS = {
   other: [],
 };
 export const POST_REACH = { manager: 'clinic', chief: 'clinic', head: 'departments' };
-export const LEAD_ONLY = { 'doctors.manage': ['chief'], 'schedule.edit': ['manager', 'chief', 'head'], 'staff.view': ['manager', 'chief', 'head', 'admin'], 'staff.manage': ['manager', 'chief', 'admin'], 'departments.manage': ['manager', 'chief'], pay: ['manager'] };
+export const LEAD_ONLY = { 'doctors.manage': ['manager', 'chief'], 'schedule.edit': ['manager', 'chief', 'head'], 'staff.view': ['manager', 'chief', 'head', 'admin'], 'staff.manage': ['manager', 'chief', 'admin'], 'departments.manage': ['manager', 'chief'], pay: ['manager'] };
 /** Общее для всех филиалов: тому, кому открыты не все филиалы, эти права даёт только владелец. */
 export const SHARED = ['chats', 'notices', 'profile.edit'];
 export const BY_POST = ['doctors.manage'];
-export const HIRES = { manager: ['chief', 'head', 'admin', 'reception'] };
-export const UNDER = { manager: ['chief', 'head', 'admin', 'reception'], chief: ['head'], admin: ['reception'] };
+export const HIRES = { manager: ['chief', 'head', 'admin', 'reception'], chief: ['head', 'admin', 'reception'] };
+export const UNDER = { manager: ['chief', 'head', 'admin', 'reception'], chief: ['head', 'admin', 'reception'], admin: ['reception'] };
 /** Что человек сможет на этой должности: строка под выбором должности. */
 export const POST_ABOUT = {
-  manager: tr('Руководит филиалом: ведёт записи и график врачей, принимает главврача, заведующих, администраторов и регистраторов. Управляющий в филиале один.'),
-  chief: tr('Видит весь филиал, принимает врачей, ведёт записи и график, управляет отделениями и заведующими. Главврач в филиале один.'),
+  manager: tr('Руководит всем филиалом: принимает и увольняет врачей и сотрудников, ведёт записи, график и зарплаты. Управляющий в филиале один.'),
+  chief: tr('Видит весь филиал, принимает и увольняет врачей и сотрудников, ведёт записи, график и отделения. Главврач в филиале один.'),
   head: tr('Видит записи, пациентов и историю только своего отделения, меняет график его врачей.'),
   admin: tr('Ведёт записи филиала, подтверждает их и управляет регистраторами. График врачей не меняет.'),
   reception: tr('Подтверждает, переносит и отменяет записи, видит пациентов. График врачей не меняет, переписку не видит.'),
