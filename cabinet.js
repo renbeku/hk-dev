@@ -102,6 +102,8 @@
   // Запись к врачу с сервера: свободное время берётся из его графика.
   const DAYF = s => new Date(s + 'T12:00:00');
   const fmtNear = s => { const d = DAYF(s); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
+  // Дни идут до конца открытой записи, поэтому перед первым днём нового месяца стоит его название.
+  const monName = d => { const f = l => new Intl.DateTimeFormat(l, { month: 'long' }).format(d), s = f(window.HK_LANG || 'ru'); return /M\d/.test(s) ? f('en') : s; };
   /* Почему нельзя записаться раньше: сервер отдаёт только дни со свободным временем и причину. */
   const whyText = more => `<p class="bk-empty">${bk.why.code === 'late' ? `Записаться можно не позже чем за ${bk.why.hours} ч до приёма` : bk.why.code === 'later' ? 'Запись на эти дни ещё не открыта' : 'На ближайшие дни все места заняты'}<br>${more}</p>`;
   /* Галочка для медцентра: дата рождения, пол и город из аккаунта. Изначально снята, на запись не влияет; сервер присылает название, пока разрешения нет. */
@@ -119,8 +121,9 @@
       $('bkTimes').innerHTML = bk.booked && !bk.loading ? '<p class="bk-empty">У вас уже есть запись к этому врачу. Сначала отмените её</p>' : bk.to && !bk.loading && !bk.off && bk.why ? whyText('Свободного времени для записи пока нет') : `<p class="bk-empty">${!bk.to ? 'Выберите врача' : bk.loading ? 'Загружаем свободное время…' : bk.off ? 'Запись онлайн сейчас недоступна' : 'Свободного времени для записи пока нет'}</p>`;
       ok.disabled = true; ok.textContent = bk.to ? 'Выберите время' : 'Выберите врача'; return;
     }
-    $('bkDays').innerHTML = bk.days.map((d, i) => { const dt = DAYF(d.day), any = d.slots.some(x => x.free);
-      return `<button class="bk-day chip glass${i === bk.day ? ' on' : ''}${any ? '' : ' none'}" data-bk-day="${i}"><small>${WD[dt.getDay()]}</small><b>${dt.getDate()}</b></button>`; }).join('');
+    let mon = new Date().getMonth();
+    $('bkDays').innerHTML = bk.days.map((d, i) => { const dt = DAYF(d.day), any = d.slots.some(x => x.free), m = dt.getMonth(), head = m === mon ? '' : `<span class="bk-mon">${monName(dt)}</span>`; mon = m;
+      return head + `<button class="bk-day chip glass${i === bk.day ? ' on' : ''}${any ? '' : ' none'}" data-bk-day="${i}"><small>${WD[dt.getDay()]}</small><b>${dt.getDate()}</b></button>`; }).join('');
     const d = bk.days[bk.day];
     if (bk.at && !d.slots.some(x => x.at === bk.at && x.free)) bk.at = bk.time = null;
     const sl = d.slots.find(x => x.at === bk.at), spot = sl?.place;   // филиал, где врач принимает в это время
@@ -145,7 +148,7 @@
   async function loadSrvSlots() {
     const to = bk.to; if (!to) return;
     let data = null;
-    try { const r = await fetch(`/api/app/doctors/${to.doc.uid}/slots?days=21${to.clinic ? '&clinic=' + to.clinic : ''}`, { credentials: 'same-origin' }); if (r.ok) data = await r.json(); } catch { }
+    try { const r = await fetch(`/api/app/doctors/${to.doc.uid}/slots?days=181${to.clinic ? '&clinic=' + to.clinic : ''}`, { credentials: 'same-origin' }); if (r.ok) data = await r.json(); } catch { }
     if (!bk || !bk.srv || bk.to !== to) return;   // пока грузили, выбрали другого
     bk.loading = false; bk.off = !!data && data.booking === false;
     bk.days = data ? data.days.filter(d => d.slots.length) : []; bk.why = data && data.why; bk.slot = data && data.slot; bk.share = data && data.share || null; $('bkShareOn').checked = false;

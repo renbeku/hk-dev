@@ -7,8 +7,10 @@ import { TODAY_SQL } from './zone.js';
 export const CONSENT = { type: 'object', required: ['version', 'lang'], additionalProperties: false, properties: { version: { type: 'string', format: 'date' }, lang: { enum: ['ru', 'en', 'hy'] } } };
 /** Действующая редакция документов: та, что лежит рядом с сервером и показывается в приложении. */
 const EDITION = readFileSync(new URL('../../legal.js', import.meta.url), 'utf8').match(/const VERSION = '([\d-]+)'/)[1];
-/** Редакция из приложения: действующая или прежняя; сутки запаса на часовой пояс. */
-export const validConsent = (c) => !!c && (c.version <= EDITION || c.version <= new Date(Date.now() + 864e5).toISOString().slice(0, 10));
+/** Все редакции, которые выходили с тех пор, как приложение присылает согласие. Новую добавлять вместе с VERSION в legal.js (сверяет test/consent.test.js). */
+export const EDITIONS = ['2026-12-25', '2026-12-26', '2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31'];
+/** Редакция из приложения: действующая или одна из прежних (приложение могло быть открыто давно). */
+export const validConsent = (c) => !!c && (c.version === EDITION || EDITIONS.includes(c.version));
 /** Условие SQL: аккаунту u уже есть 16 лет. */
 export const ADULT = `u.birth <= ${TODAY_SQL} - interval '16 years'`;
 /** Условие SQL: пациент u разрешил медцентру видеть данные аккаунта. clinic: выражение с id медцентра. */

@@ -56,7 +56,10 @@ export async function calendar(q, uid, from, days, { own = false, except = null,
      WHERE a.doctor_id = $1 AND a.status IN ${ACTIVE_SQL} AND a.starts_at >= $2 AND a.starts_at < $3
        AND ($4::uuid IS NULL OR a.id <> $4)`, [uid, t0, t1, except])).rows, roomAt = await roomPicker(q, uid, shifts, except);
   const appts = taken.filter((a) => !(own && a.gone)), seen = own ? appts.filter((a) => !unconfirmed(a)) : appts, byTime = new Map(seen.map((a) => [+a.starts_at, a]));
-  const hits = (list, at, len) => list.some((a) => +a.starts_at < at + len && +a.starts_at + a.minutes * 60000 > at);
+  // Записи разложены по суткам UTC, поэтому окно сверяется только с соседними, а не со всеми за полгода.
+  const near24 = new Map();
+  for (const a of appts) for (let k = Math.floor(+a.starts_at / 864e5); k * 864e5 < +a.starts_at + a.minutes * 60000; k++) near24.set(k, [...(near24.get(k) || []), a]);
+  const hits = (at, len) => { for (let k = Math.floor(at / 864e5); k * 864e5 < at + len; k++) if (near24.get(k)?.some((a) => +a.starts_at < at + len && +a.starts_at + a.minutes * 60000 > at)) return true; return false; };
   const now = Date.now();
   const grid = new Map();   // начало окна -> { day, t, sh: смена }
   if (base) for (let i = 0; i < days; i++) {
@@ -72,13 +75,17 @@ export async function calendar(q, uid, from, days, { own = false, except = null,
   }
   // Запись, сделанная до смены правил, остаётся видна врачу в своё время.
   if (own || base) for (const a of seen) if (!grid.has(+a.starts_at)) grid.set(+a.starts_at, { day: localDay(a.starts_at, tz), t: localTime(a.starts_at, tz) });
-  const out = [];
+  // Местный день считается один раз на запись и на срок, а не на каждое окно: дней может быть до 181.
+  const out = [], busyOn = new Map(), byDay = new Map(), lastDay = new Map();
+  for (const a of appts) { const k = `${a.clinic_id || ''} ${localDay(a.starts_at, tz)}`; busyOn.set(k, (busyOn.get(k) || 0) + 1); }
+  for (const e of grid) { const l = byDay.get(e[1].day); if (l) l.push(e); else byDay.set(e[1].day, [e]); }
+  const until = (horizon) => { if (!lastDay.has(horizon)) lastDay.set(horizon, localDay(new Date(now + horizon * 864e5), tz)); return lastDay.get(horizon); };
   for (let i = 0; i < days; i++) {
     const day = addDays(from, i), sp = (base && special.get(day)) || null;
-    const count = (clinic) => appts.filter((a) => (a.clinic_id || null) === clinic && localDay(a.starts_at, tz) === day).length;
-    const slots = [...grid].filter(([, g]) => g.day === day).sort((x, y) => x[0] - y[0]).map(([at, g]) => {
+    const count = (clinic) => busyOn.get(`${clinic || ''} ${day}`) || 0;
+    const slots = (byDay.get(day) || []).sort((x, y) => x[0] - y[0]).map(([at, g]) => {
       const a = byTime.get(at), r = rulesAt(g.sh), len = lenAt(g.sh), room = g.sh ? roomAt(g.sh, at, len) : null;
-      const status = a ? 'booked' : hits(appts, at, len) || room === undefined ? 'busy' : !g.sh && blocks.has(at) ? 'closed' : at < now ? 'past' : day > localDay(new Date(now + r.horizon * 864e5), tz) ? 'later' : at < now + r.notice * 3600e3 ? 'past'
+      const status = a ? 'booked' : hits(at, len) || room === undefined ? 'busy' : !g.sh && blocks.has(at) ? 'closed' : at < now ? 'past' : day > until(r.horizon) ? 'later' : at < now + r.notice * 3600e3 ? 'past'
         : r.maxPerDay && count(g.sh?.clinic_id || null) >= r.maxPerDay ? 'full' : 'free';
       const s = { t: g.t, at: new Date(at).toISOString(), status, sh: g.sh, roomId: room };
       if (own && a) s.appt = { id: a.id, patient: a.patient || 'Пациент', service: a.service, minutes: a.minutes, wait: ['new', 'pending'].includes(a.status), ...(a.ask ? { ask: a.ask } : {}) };
@@ -172,7 +179,7 @@ export async function createAppt(q, app, { patient, doctorId, clinicId, at, serv
   if (!clinic) await notify(q, app, doctorId, { kind: 'appt_new', title: 'Новая запись', body: `${who} · ${when(at, tz)}${service ? ' · ' + service.slice(0, 80) : ''}`, open: 'schedule', actor: patient.id, who });
   const doc = (await q.query('SELECT u.display_name, u.role, hk_pub_name(u.display_name, u.role) AS name, p.address FROM users u LEFT JOIN profiles p ON p.user_id = u.id WHERE u.id = $1', [doctorId])).rows[0] || {};
   // Пациенту письмо с подтверждением (за сутки придёт ещё напоминание). Из медцентра оно уходит, когда запись подтвердят.
-  if (own) { if (!clinic) mailLater(app, patient.id, (lang) => MAIL[lang].booked({ doctor: doc.name, at, tz, clinic: '', service, address: doc.address })); }
+  if (own) { if (!clinic) mailLater(q, app, patient.id, (lang) => MAIL[lang].booked({ doctor: doc.name, at, tz, clinic: '', service, address: doc.address })); }
   else await notify(q, app, patient.id, { kind: 'appt_new', title: clinic ? 'HealKap отправил вашу запись в медцентр' : 'HealKap записал вас на приём', body: `${careName(doc.display_name, doc.role) || 'Врач'} · ${when(at, tz)}`, open: 'appointments', actor: doctorId, who: careName(doc.display_name, doc.role) });
   return { id, minutes, wait: !!clinic };
 }
@@ -183,7 +190,7 @@ export async function onConfirmed(q, app, a) {
   if (!a.patient_user) return;
   await notify(q, app, a.patient_user, { kind: 'appt_confirmed', title: 'Запись подтверждена', body: `${a.doctor_name} · ${when(a.starts_at, a.tz)}`, open: 'appointments', actor: a.doctor_id, who: a.doctor_name });
   const p = (await q.query(`SELECT (SELECT display_name FROM users WHERE id = b.clinic_id) AS clinic, ${PLACE} AS address FROM clinic_branches b WHERE b.id = $1`, [a.branch_id])).rows[0] || {};
-  mailLater(app, a.patient_user, (lang) => MAIL[lang].booked({ doctor: a.doctor_name, at: a.starts_at, tz: a.tz, clinic: p.clinic || '', service: a.service, address: p.address }));
+  mailLater(q, app, a.patient_user, (lang) => MAIL[lang].booked({ doctor: a.doctor_name, at: a.starts_at, tz: a.tz, clinic: p.clinic || '', service: a.service, address: p.address }));
 }
 /** Новое время для записи к тому же врачу по его личному графику. Записи через кабинет переносит сам медцентр. a: строка appointments, замок врача уже взят (lockAppt). */
 export async function moveTime(q, a, at) {
@@ -192,6 +199,6 @@ export async function moveTime(q, a, at) {
   if (t.place?.cabinet) throw new HttpError(409, 'clinic_booking');   // врач теперь принимает по сменам медцентра
   const { minutes } = await freeAt(q, t, at, a.id);
   if (a.patient_id) await patientFree(q, a.patient_id, at, minutes, a.id);
-  await q.query('UPDATE appointments SET starts_at = $2, minutes = $3, reminded_at = CASE WHEN starts_at = $2 THEN reminded_at END, ver = ver + 1 WHERE id = $1', [a.id, at, minutes]);
+  await q.query('UPDATE appointments SET starts_at = $2, minutes = $3, reminded_at = CASE WHEN starts_at = $2 THEN reminded_at END, remind_tries = CASE WHEN starts_at = $2 THEN remind_tries ELSE 0 END, remind_next_at = CASE WHEN starts_at = $2 THEN remind_next_at END, ver = ver + 1 WHERE id = $1', [a.id, at, minutes]);
   return minutes;
 }

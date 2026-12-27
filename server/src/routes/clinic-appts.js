@@ -356,7 +356,7 @@ export default async function (app) {
       await free(q, req, p, minutes, a.id); if (moved) await inHours(q, p, minutes); room = p.room;
     }
     await q.query(`UPDATE appointments SET doctor_id = $2::uuid, ex_doctor_id = CASE WHEN $2::uuid IS NULL THEN ex_doctor_id END, branch_id = $3, room_id = $4, starts_at = $5, minutes = $6, service = $7, clinic_price = $8, clinic_discount = $9, source = $10, service_id = $11,
-        reminded_at = CASE WHEN starts_at = $5 THEN reminded_at END, ver = ver + 1 WHERE id = $1`, [a.id, doctorId, branchId, room, at, minutes, (b.service ?? a.service).trim(), price, discount, b.source || a.source, b.serviceId === undefined ? a.service_id : await serviceOf(q, req, b.serviceId)]);
+        reminded_at = CASE WHEN starts_at = $5 THEN reminded_at END, remind_tries = CASE WHEN starts_at = $5 THEN remind_tries ELSE 0 END, remind_next_at = CASE WHEN starts_at = $5 THEN remind_next_at END, ver = ver + 1 WHERE id = $1`, [a.id, doctorId, branchId, room, at, minutes, (b.service ?? a.service).trim(), price, discount, b.source || a.source, b.serviceId === undefined ? a.service_id : await serviceOf(q, req, b.serviceId)]);
     if (b.comment !== undefined) await q.query('UPDATE appointments SET comment_enc = $2 WHERE id = $1', [a.id, box.seal(b.comment.trim(), `appt_comment|${a.id}`)]);
     const n = await apptOf(q, req, a.id), pick = (x) => ({ at: x.starts_at, minutes: x.minutes, doctor: x.doctor_name, room: x.room_name || '', service: x.service, price: Number(x.clinic_price), discount: Number(x.clinic_discount) });
     const was = pick(a), now = pick(n), diff = Object.keys(was).filter((k) => String(was[k]) !== String(now[k])), only = (x) => Object.fromEntries(diff.map((k) => [k, x[k]]));

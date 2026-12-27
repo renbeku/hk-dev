@@ -442,7 +442,7 @@ export default async function (app) {
       const r = await q.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'app' AND id <> $2 AND revoked_at IS NULL RETURNING id`, [me, req.auth.session.id]);
       const keyDue = await sessionsCut(q, me, r.rows.map((x) => x.id));   // на вышедших устройствах остался ключ переписки
       await audit(q, { req, action: 'app.password_change', targetType: 'user', targetId: me, after: { revokedSessions: r.rowCount } });
-      mailLater(app, me, pwMail(req, 'pwChanged'));
+      mailLater(q, app, me, pwMail(req, 'pwChanged'));
       return { ok: true, revokedSessions: r.rowCount, keyDue };
     });
   });
@@ -502,7 +502,7 @@ export default async function (app) {
       const rv = await q.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'app' AND revoked_at IS NULL RETURNING id`, [r.user_id]);
       await sessionsCut(q, r.user_id, rv.rows.map((x) => x.id));   // своё устройство снимет отметку, когда человек войдёт на нём
       await audit(q, { req, action: 'app.password_reset', targetType: 'user', targetId: r.user_id, after: { revokedSessions: rv.rowCount } });
-      mailLater(app, r.user_id, pwMail(req, 'pwReset'));
+      mailLater(q, app, r.user_id, pwMail(req, 'pwReset'));
       return { ok: true };
     });
     if (res.codeRequired) throw new HttpError(400, 'code_required', { twofa: true });
