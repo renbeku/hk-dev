@@ -6,6 +6,7 @@ import { ACTIVE_SQL, AWAY_SQL, CONSULT, stranded } from '../clinic-book.js';
 import { rulesOf } from '../booking.js';
 import { HORIZON, applyHours, branchOf, clash, branchHours, cut, insertShifts, needRoom, pin, refuse, taken, text, within } from '../clinic-hours.js';
 import { AVATAR_URL } from './app-avatar.js';
+import { scheduleChanged } from '../schedule-notice.js';
 import { addDays, dowOf, hmOf, localDay, momentOf, toMin, validDay } from '../zone.js';
 
 const uuid = { type: 'string', format: 'uuid' };
@@ -79,7 +80,8 @@ export default async function (app) {
     const h = (await q.query(`INSERT INTO clinic_doctor_hours(clinic_id, doctor_id, branch_id, week, slot, notice, horizon, max_per_day, made_till) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
       ON CONFLICT (clinic_id, doctor_id, branch_id) DO UPDATE SET week = EXCLUDED.week, slot = EXCLUDED.slot, notice = EXCLUDED.notice, horizon = EXCLUDED.horizon, max_per_day = EXCLUDED.max_per_day, made_till = EXCLUDED.made_till, updated_at = now() RETURNING *`,
     [cid(req), d.id, br.id, JSON.stringify(week), CONSULT.minutes, r.notice, r.horizon, r.maxPerDay, to])).rows[0];
-    const out = await applyHours(q, h, { from: today, to, skip: !!b.skip, hours, req });
+    const { changed, ...out } = await applyHours(q, h, { from: today, to, skip: !!b.skip, hours, req });
+    if (changed) await scheduleChanged(q, cid(req), [d.id]);
     const words = (w) => (w ? WD.map((k) => [k, (w[k] || []).map(text).join(', ')]).filter((x) => x[1]) : []);
     await clinicAudit(q, { req, action: 'hours.edit', target: d.name, doctor: d.id, branch: br.id, before: { hours: words(was) }, after: { hours: words(week) } });
     return out;
@@ -104,7 +106,7 @@ export default async function (app) {
     await q.query('DELETE FROM clinic_shifts WHERE id = ANY($1)', [x.old.map((s) => s.id)]);
     await insertShifts(q, cid(req), rows);
     const n = await stranded(q, { ...x.key, tz: x.br.tz }); if (n) throw new HttpError(409, 'shift_has_appts', { count: n });
-    await pin(q, x.key);
+    await pin(q, x.key); await scheduleChanged(q, cid(req), [x.d.id]);
     await log(q, req, x, list);
     return { ranges: show(list) };
   }));
@@ -116,6 +118,7 @@ export default async function (app) {
     await q.query('DELETE FROM clinic_shifts WHERE id = ANY($1)', [x.old.map((s) => s.id)]);
     await applyHours(q, h, { from: x.day, to: x.day, req });
     const n = await stranded(q, { ...x.key, tz: x.br.tz }); if (n) throw new HttpError(409, 'shift_has_appts', { count: n });
+    await scheduleChanged(q, cid(req), [x.d.id]);
     await log(q, req, x, (await taken(q, cid(req), x.day, x.day)).filter((s) => s.day === x.day && s.doctor_id === x.d.id && s.branch_id === x.br.id).map((s) => ({ from: s.from_min, to: s.to_min })));
     return { ok: true };
   }));

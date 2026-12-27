@@ -99,7 +99,11 @@ export default async function (el, { arg, can, go, alive }) {
     if (e.target.id === 'week') run($('.head .primary', el), () => saveWeek());
     if (e.target.id === 'day') { const list = read($('#ranges', el)); saveDay($('.primary', e.target), list, list.length ? tr('Часы на этот день сохранены') : tr('В этот день приёма нет')); }
   };
-  el.onchange = (e) => { if (e.target.name === 'branch') { br = branches.find((b) => b.id === e.target.value); from = day = null; run(null, async () => { if (await load()) render(); }); } };
+  el.onchange = (e) => {
+    // Кабинет выбрали в одном дне: в остальные дни, где он ещё не выбран, ставим его же.
+    if (e.target.name === 'room' && e.target.value) for (const x of e.target.form.querySelectorAll('[name=room]')) if (!x.value) x.value = e.target.value;
+    if (e.target.name === 'branch') { br = branches.find((b) => b.id === e.target.value); from = day = null; run(null, async () => { if (await load()) render(); }); }
+  };
   el.onclick = (e) => {
     const b = e.target.closest('button'), x = b?.dataset; if (!b) return;
     if ('back' in x) go('doctors');
