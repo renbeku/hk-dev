@@ -58,9 +58,9 @@ test('оклад за неполный месяц считается по дня
   assert.equal(lastDay('2028-02'), '2028-02-29'); assert.equal(shift('2026-01', -1), '2025-12');
 });
 
-test('людей без входа ведут владелец, управляющий и главврач, каждый в своих филиалах; остальные видят персонал без контактов', async () => {
+test('людей без входа ведут владелец и управляющий, каждый в своих филиалах; остальные видят персонал без контактов', async () => {
   const body = { name: 'Санитарка Ольга', position: 'Санитарка', phone: '+37477000001', email: 'o@x.am', departmentIds: [dept], startedOn: old + '-01' };
-  bad(await C.admin.post(A + '/people', { ...body, branchIds: [main] }), 403, 'hire_by_manager');
+  bad(await C.chief.post(A + '/people', { ...body, branchIds: [main] }), 403, 'hire_by_manager'); bad(await C.admin.post(A + '/people', { ...body, branchIds: [main] }), 403, 'hire_by_manager');
   bad(await C.head.post(A + '/people', { ...body, branchIds: [main] }), 403); bad(await C.reception.get(A + '/people'), 403);
   bad(await C.manager.post(A + '/people', { ...body, branchIds: [north], departmentIds: [] }), 404, 'branch_not_found');
   bad(await C.owner.post(A + '/people', { ...body, branchIds: [north] }), 404, 'department_not_found'); bad(await C.owner.post(A + '/people', { ...body, departmentIds: [] }), 400, 'branch_required');
@@ -72,16 +72,13 @@ test('людей без входа ведут владелец, управляю
   assert.deepEqual(await names(C.owner), ['chief', 'admin', 'head', 'manager', 'managerN', 'nurse', 'reception', 'Dr Анна Кардиолог', 'Охранник Пётр', 'Санитарка Ольга', 'Уборщик Север', 'Хозяин'].sort());
   assert.deepEqual(await names(C.head), ['head', 'Dr Анна Кардиолог', 'Санитарка Ольга'].sort());
   assert.ok((await names(C.managerN)).includes('Уборщик Север') && !(await names(C.managerN)).includes('Санитарка Ольга') && !(await names(C.managerN)).includes('Хозяин'));
-  const seen = (await people(C.admin)).find((p) => p.key === P.olga); assert.equal(seen.edit, false); assert.equal(seen.phone, undefined); assert.equal(seen.position, 'Санитарка');
+  const seen = (await people(C.chief)).find((p) => p.key === P.olga); assert.equal(seen.edit, false); assert.equal(seen.phone, undefined); assert.equal(seen.position, 'Санитарка');
   const mine = (await people(C.manager)).find((p) => p.key === P.olga); assert.equal(mine.edit, true); assert.equal(mine.phone, '+37477000001');
   // Человек двух филиалов: управляющий его видит, а карточку меняет владелец.
   assert.equal((await people(C.manager)).find((p) => p.key === P.guard).edit, false); bad(await C.manager.patch(`${A}/people/${P.guard.slice(2)}`, { position: 'x1' }), 404);
   good(await C.manager.patch(`${A}/people/${P.olga.slice(2)}`, { position: 'Старшая санитарка', phone: '' })); assert.equal((await people(C.manager)).find((p) => p.key === P.olga).phone, '');
   assert.deepEqual((await audit('person.edit')).after, { position: 'Старшая санитарка' });
   bad(await C.managerN.patch(`${A}/people/${P.olga.slice(2)}`, { position: 'x1' }), 404);
-  // Главврач вносит и увольняет людей своего филиала, но сумм не видит.
-  const t = good(await C.chief.post(A + '/people', { name: 'Временный', position: 'Санитар' })).key.slice(2); good(await C.chief.post(`${A}/people/${t}/dismiss`, {})); bad(await C.chief.patch(`${A}/people/${P.guard.slice(2)}`, { position: 'x1' }), 404); bad(await C.chief.get(A + '/pay'), 403);
-  await db.query('DELETE FROM clinic_people WHERE id = $1', [t]);
 });
 
 test('зарплаты открыты владельцу и управляющему: он не видит своего оклада, владельца, других управляющих и чужой филиал', async () => {

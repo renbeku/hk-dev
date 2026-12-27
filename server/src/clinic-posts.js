@@ -2,7 +2,7 @@
 // Врачи работают в приложении на телефоне, у медсестёр входа нет: здесь только те, кто входит в кабинет.
 export const POSTS = ['manager', 'chief', 'head', 'admin', 'reception', 'other'];
 export const POST_RIGHTS = {
-  manager: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage', 'pay'],
+  manager: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'profile.edit', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage', 'pay'],
   chief: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage'],
   head: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'audit.view', 'staff.view'],
   admin: ['appts.view', 'appts.manage', 'patients', 'greet', 'chats', 'notices', 'staff.view', 'staff.manage'],
@@ -12,15 +12,15 @@ export const POST_RIGHTS = {
 /** Чьи записи видит должность. Остальным границу выбирает тот, кто ими управляет. */
 export const POST_REACH = { manager: 'clinic', chief: 'clinic', head: 'departments' };
 /** Права, которые имеют смысл только у руководителей: остальным сервер их не даёт, даже если они записаны в базе. */
-export const LEAD_ONLY = { greet: ['admin'], 'doctors.manage': ['manager', 'chief'], 'schedule.edit': ['manager', 'chief', 'head'], 'staff.view': ['manager', 'chief', 'head', 'admin'], 'staff.manage': ['manager', 'chief', 'admin'], 'departments.manage': ['manager', 'chief'], pay: ['manager'] };
+export const LEAD_ONLY = { greet: ['admin'], 'doctors.manage': ['chief'], 'schedule.edit': ['manager', 'chief', 'head'], 'staff.view': ['manager', 'chief', 'head', 'admin'], 'staff.manage': ['manager', 'chief', 'admin'], 'departments.manage': ['manager', 'chief'], pay: ['manager'] };
 /** Общее для всех филиалов, по филиалам его не разделить. Тому, кому открыты не все филиалы, эти права даёт только владелец. */
 export const SHARED = ['chats', 'notices', 'profile.edit'];
-/** Права, которые даёт сама должность: врачей принимают управляющий и главврач, пациентов поздравляет администратор. Назначить на неё может и тот, у кого этого права нет. */
+/** Права, которые даёт сама должность: врачей принимает только главврач, пациентов поздравляет администратор. Назначить на неё или замещающим может и тот, у кого этого права нет. */
 export const BY_POST = ['doctors.manage', 'greet'];
-/** Кого принимает на работу каждая должность. Весь персонал филиала, вместе с врачами (doctors.manage), вносят и удаляют только управляющий, главврач и владелец. */
-export const HIRES = { manager: ['chief', 'head', 'admin', 'reception'], chief: ['head', 'admin', 'reception'] };
+/** Кого принимает на работу каждая должность. Врачей принимают главврач и владелец (doctors.manage), остальных управляющий и владелец. */
+export const HIRES = { manager: ['chief', 'head', 'admin', 'reception'] };
 /** Кого меняет и приостанавливает каждая должность. Управляющего и «другую должность» назначает только владелец. */
-export const UNDER = { manager: ['chief', 'head', 'admin', 'reception'], chief: ['head', 'admin', 'reception'], admin: ['reception'] };
+export const UNDER = { manager: ['chief', 'head', 'admin', 'reception'], chief: ['head'], admin: ['reception'] };
 /** В филиале такой сотрудник один. Приостановленный место не занимает: на время его отсутствия можно назначить другого. */
 export const SINGLE = ['manager', 'chief'];
 

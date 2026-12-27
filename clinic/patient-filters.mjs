@@ -16,7 +16,7 @@ const NAMES = { birth: tr('дата рождения'), sex: tr('пол'), city:
 /** Что в карточке взято из аккаунта пациента, а не внесено медцентром. */
 export const accountNote = (v) => v.fromAccount?.length > 0 && html`<p class="muted small">${tr`Из аккаунта пациента: ${v.fromAccount.map((k) => NAMES[k]).join(', ')}`}</p>`;
 
-const select = (name, label, list) => html`<label>${label}<select name="${name}"><option value="">${tr('Не важно')}</option>${list.map(([v, t]) => html`<option value="${v}">${t}</option>`)}</select></label>`;
+const select = (name, label, list) => html`<label>${label}<select name="${name}"><option value="">${tr('Не выбрано')}</option>${list.map(([v, t]) => html`<option value="${v}">${t}</option>`)}</select></label>`;
 export const filterForm = (cities, doctors, branches) => html`<div class="pgrid">
     ${branches.length > 1 && select('branch', tr('Филиал'), branches.map((b) => [b.id, b.name]))}
     ${select('birthday', tr('День рождения'), [['today', tr('Сегодня')], ['week', tr('Ближайшие 7 дней')], ...MONTHS.map((m, i) => [i + 1, m])])}
