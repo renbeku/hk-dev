@@ -61,12 +61,12 @@ const ACT_BOUNDS = BOUNDS('NULL::uuid AS id, m.clinic_id, m.role, m.act_branch_i
 const within = (a, b) => (b.wide || (!a.wide && a.branch_ids.every((x) => b.branch_ids.includes(x)))) && (b.reach === 'clinic' || (a.reach === 'departments' && a.dept_ids.every((x) => b.dept_ids.includes(x))));
 /** Сотрудник на время одного запроса, которому нужно право perm. Замещающий действует либо по своей должности в своих границах, либо по временной в границах того, кого замещает.
  * Если право есть в обоих наборах, границы складываются, но остальные права остаются только те, что действуют в обеих. */
-function forRight(m, perm) {
+export function forRight(m, perm) {
   if (!m.act || !perm || perm === 'owner') return m;
   const has = (x) => (perm === 'rooms' ? keepsRooms(x) : x.permissions.includes(perm)), as = (x) => ({ ...m, ...x, every: m.wide || m.branch_ids });
   const own = has(m.own) && as(m.own), act = has(m.act) && as(m.act);
   if (!own || !act) return own || act || m;
-  if (within(own, act)) return act;
+  if (within(own, act)) return within(act, own) ? { ...act, permissions: m.permissions } : act;   // границы одинаковые: права просто складываются
   if (within(act, own)) return own;
   // Управлять людьми и кабинетами по старшей должности можно только в её границах.
   if (m.own.post !== m.act.post && ['staff.manage', 'rooms'].includes(perm)) return act;

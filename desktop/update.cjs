@@ -33,17 +33,21 @@ function check(loud = false) {
   if (!running) running = look(loud).finally(() => { running = null; });
   return running;
 }
+/** Номер новой версии из Releases или null, если новее ничего нет. */
+async function find() {
+  const r = await updater.checkForUpdates(), files = r?.updateInfo.files || [];
+  if (!r?.isUpdateAvailable) return null;
+  if (files.length !== 1 || files[0].url !== FILE || !files[0].sha512) throw new Error('feed');   // чужой адрес файла не берём
+  return r.updateInfo.version;
+}
 async function look(loud) {
   const before = state.status;
   if (!['idle', 'latest', 'available'].includes(before)) return;
   if (before !== 'available') set({ status: 'checking', error: null });   // уже найденная версия с экрана не пропадает
   try {
-    const r = await updater.checkForUpdates();
+    const next = await find();
     if (before === 'available' && state.status !== before) return;         // пока проверяли, человек начал скачивать
-    const files = r?.updateInfo.files || [];
-    if (!r?.isUpdateAvailable) return set({ status: 'latest', next: null });
-    if (files.length !== 1 || files[0].url !== FILE || !files[0].sha512) throw new Error('feed');   // чужой адрес файла не берём
-    set({ status: 'available', next: r.updateInfo.version });
+    set({ status: next ? 'available' : 'latest', next });
   } catch { if (state.status === 'checking') set({ status: before, error: loud ? 'check' : null }); }
 }
 
@@ -51,8 +55,13 @@ async function download() {
   if (state.status !== 'available') return;
   set({ status: 'loading', percent: 0, error: null });
   await running;   // нажали во время фоновой проверки: сначала она закончится
-  try { await updater.downloadUpdate(); set({ status: 'ready', percent: 100 }); }
-  catch { set({ status: 'available', error: 'download' }); }
+  try {
+    // Адрес файла всегда ведёт на последний выпуск. Если после проверки вышла ещё одна версия, прежняя сумма к файлу не подойдёт, поэтому перед скачиванием спрашиваем заново.
+    const next = await find();
+    if (!next) return set({ status: 'latest', next: null });
+    set({ next });
+    await updater.downloadUpdate(); set({ status: 'ready', percent: 100 });
+  } catch { set({ status: 'available', error: 'download' }); }
 }
 
 // Программа закрылась ради обновления и сама открылась снова: код пароль второй раз не просим. Отметка зашифрована ключом Windows, действует один раз,
