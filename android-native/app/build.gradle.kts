@@ -31,7 +31,7 @@ android {
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     packaging { resources.excludes += setOf("META-INF/{AL2.0,LGPL2.1}", "META-INF/versions/9/OSGI-INF/MANIFEST.MF") }
     lint { abortOnError = true; checkDependencies = false; disable += "UnusedResources" }   // значки собираются из сайта все сразу, лишние убирает сборка релиза
-    testOptions { unitTests { isIncludeAndroidResources = true; all { it.maxHeapSize = "3g"; it.systemProperty("robolectric.pixelCopyRenderMode", "hardware"); it.environment("HK_TEST_URL", System.getenv("HK_TEST_URL") ?: "http://127.0.0.1:8787") } } }
+    testOptions { unitTests { isIncludeAndroidResources = true; all { it.maxHeapSize = "3g"; it.systemProperty("robolectric.pixelCopyRenderMode", "hardware"); it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2"); it.environment("HK_TEST_URL", System.getenv("HK_TEST_URL") ?: "http://127.0.0.1:8787") } } }
 }
 
 dependencies {
