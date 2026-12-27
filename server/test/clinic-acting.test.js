@@ -46,7 +46,7 @@ after(async () => { await app.close(); await db.end(); });
 
 test('главврач на время становится управляющим: права и подчинённые меняются сразу, в срок возвращаются сами', async () => {
   bad(await act(C.chief, 'head', 'manager'), 404); bad(await act(C.managerN, 'chief', 'manager'), 404);
-  assert.deepEqual(await names(C.chief), ['admin', 'head', 'reception']);
+  assert.deepEqual(await names(C.chief), ['head']);
   assert.equal(good(await act(C.owner, 'chief', 'manager')).status, 'active');
   const m = await me(C.chief); assert.equal(m.post, 'manager'); assert.deepEqual(m.acting, { name: 'manager', until: addDays(today, 5) });
   assert.deepEqual(await names(C.chief), ['admin', 'head', 'reception']);
@@ -59,17 +59,16 @@ test('главврач на время становится управляющи
   bad(await C.chief.post(A + '/members', { name: 'Ещё', post: 'manager', branchIds: [north] }), 403, 'not_subordinate');
   const log = await last('member.acting'); assert.deepEqual([log.target, log.after.instead, log.after.post], ['chief', 'manager', 'manager']);
   await db.query(`UPDATE clinic_acting SET until = now() - interval '1 second'`);
-  assert.equal((await me(C.chief)).post, 'chief'); assert.equal((await me(C.chief)).acting, null); assert.deepEqual(await names(C.chief), ['admin', 'head', 'reception', 'Новый']);
-  bad(await C.chief.post(A + '/members', { name: 'Ещё', post: 'chief', branchIds: [main] }), 403, 'not_subordinate');
+  assert.equal((await me(C.chief)).post, 'chief'); assert.equal((await me(C.chief)).acting, null); assert.deepEqual(await names(C.chief), ['head']);
+  bad(await C.chief.post(A + '/members', { name: 'Ещё', post: 'admin', branchIds: [main] }), 403, 'not_subordinate');
 });
 
-test('врачей принимает тот, кто сейчас замещает главврача, даже если у назначившего управляющего владелец это право забрал', async () => {
+test('врачей принимает тот, кто сейчас замещает главврача, даже если назначил управляющий без этого права', async () => {
   await unlock(C.owner); await unlock(C.manager); const see = (c) => c.get('/clinic/api/app/workplaces/search?q=анна');
-  const all = (await me(C.manager)).permissions; assert.ok(all.includes('doctors.manage')); good(await see(C.manager)); good(await C.owner.patch(`${A}/members/${ID.manager}`, { permissions: all.filter((p) => p !== 'doctors.manage') })); bad(await see(C.manager), 403); bad(await see(C.head), 403); good(await see(C.chief));
+  assert.ok(!(await me(C.manager)).permissions.includes('doctors.manage')); bad(await see(C.manager), 403); bad(await see(C.head), 403); good(await see(C.chief));
   good(await act(C.manager, 'head', 'chief')); assert.ok((await me(C.head)).permissions.includes('doctors.manage')); good(await see(C.head));
-  await unlock(C.head); const id = good(await C.head.post(A + '/members', { name: 'Ещё', post: 'reception', branchIds: [main] })).id; good(await C.head.post(`${A}/members/${id}/dismiss`));   // замещающий принимает и увольняет, как сам главврач
-  good(await end(C.manager, 'chief')); bad(await see(C.head), 403); bad(await C.head.post(A + '/members', { name: 'Ещё', post: 'reception', branchIds: [main] }), 403);
-  good(await C.owner.patch(`${A}/members/${ID.manager}`, { permissions: all }));
+  bad(await C.head.post(A + '/members', { name: 'Ещё', post: 'reception', branchIds: [main] }), 403, 'not_subordinate');
+  good(await end(C.manager, 'chief')); bad(await see(C.head), 403);
 });
 
 test('кого нельзя: себя, старшего над младшим, чужой филиал, шире границы, двоих сразу; срок не в прошлом', async () => {
