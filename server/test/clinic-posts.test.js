@@ -64,7 +64,7 @@ test('владелец назначает управляющего, тот гл�
   for (const p of ['manager', 'chief', 'admin', 'reception', 'head']) { const m = await card(C.owner, ID[p]); assert.deepEqual([[...m.permissions].sort(), m.rightsChanged, m.branchIds, m.wide], [own(p), false, [main], false], p); }
   const boss = Object.fromEntries(good(await C.owner.get(A + '/members')).map((m) => [m.name, m.boss]));
   assert.deepEqual([boss['Управляющий'], boss['Главврач'], boss['Администратор'], boss['Зав Кардио'], boss['Регистратор'], boss['Бухгалтер'], boss['Хозяин Альфа']], ['Хозяин Альфа', 'Управляющий', 'Управляющий', 'Главврач', 'Администратор', 'Хозяин Альфа', null]);
-  assert.deepEqual(await names(C.manager), ['Администратор', 'Главврач', 'Зав Кардио', 'Зав Хирургией', 'Регистратор']); assert.deepEqual(await names(C.chief), ['Администратор', 'Зав Кардио', 'Зав Хирургией', 'Регистратор']); assert.deepEqual(await names(C.admin), ['Регистратор']); assert.deepEqual(await names(C.head), []); assert.deepEqual(await names(C.managerN), []);
+  assert.deepEqual(await names(C.manager), ['Администратор', 'Главврач', 'Зав Кардио', 'Зав Хирургией', 'Регистратор']); assert.deepEqual(await names(C.chief), ['Зав Кардио', 'Зав Хирургией']); assert.deepEqual(await names(C.admin), ['Регистратор']); assert.deepEqual(await names(C.head), []); assert.deepEqual(await names(C.managerN), []);
   assert.deepEqual([(await card(C.admin, ID.reception)).can, (await card(C.chief, ID.head)).can, (await card(C.manager, ID.admin)).can, (await card(C.owner, ID.admin)).can], [['edit', 'suspend'], ['edit', 'suspend', 'dismiss', 'acting'], ['edit', 'suspend', 'dismiss', 'acting'], ['edit', 'suspend', 'dismiss', 'acting', 'key', 'reset']]);
 });
 
@@ -77,13 +77,13 @@ test('в филиале один управляющий и один главвр
 });
 
 test('никто не назначает равных и старших, не меняет себя, чужих и другой филиал', async () => {
-  const NO = { manager: ['manager', 'other'], chief: ['manager', 'chief', 'other'], admin: ['manager', 'chief', 'head', 'admin', 'other'] };
+  const NO = { manager: ['manager', 'other'], chief: ['manager', 'chief', 'admin', 'reception', 'other'], admin: ['manager', 'chief', 'head', 'admin', 'other'] };
   for (const [who, list] of Object.entries(NO)) for (const post of list) bad(await add(C[who], { post, departmentIds: [heart] }), 403, 'not_subordinate');
-  // Администратор своих регистраторов меняет, но новых людей принимают управляющий, главврач или владелец.
-  bad(await add(C.chief, { post: 'head', departmentIds: [surg] }), 409, 'department_has_head'); bad(await add(C.chief, { post: 'admin', branchIds: [north] }), 403, 'not_subordinate');
+  // Своих подчинённых главврач и администратор меняют, но новых людей принимает управляющий или владелец.
+  bad(await add(C.chief, { post: 'head', departmentIds: [surg] }), 409, 'department_has_head'); bad(await add(C.chief, { post: 'head', departmentIds: [(await db.query("INSERT INTO clinic_departments(clinic_id, branch_id, name) VALUES($1,$2,'Пустое') RETURNING id", [clinic, main])).rows[0].id] }), 403, 'hire_by_manager'); await db.query("UPDATE clinic_departments SET archived_at = now() WHERE name = 'Пустое'");
   bad(await add(C.admin, { post: 'reception' }), 403, 'hire_by_manager'); bad(await add(C.manager, { post: 'head', departmentIds: [heart] }), 409, 'department_has_head'); bad(await add(C.manager, { post: 'head', departmentIds: [cardioN] }), 403, 'not_subordinate');
   for (const post of ['chief', 'admin', 'reception']) bad(await add(C.manager, { post, branchIds: [north] }), 403, 'not_subordinate'); bad(await add(C.manager, { post: 'admin', branchIds: [main, north] }), 403, 'not_subordinate');
-  const ALIEN = { manager: ['owner', 'manager', 'managerN', 'other'], managerN: ['owner', 'manager', 'chief', 'admin', 'head', 'reception'], chief: ['owner', 'manager', 'managerN', 'chief', 'other'], admin: ['owner', 'manager', 'chief', 'admin', 'head', 'other'] };
+  const ALIEN = { manager: ['owner', 'manager', 'managerN', 'other'], managerN: ['owner', 'manager', 'chief', 'admin', 'head', 'reception'], chief: ['owner', 'manager', 'chief', 'admin', 'reception', 'other'], admin: ['owner', 'manager', 'chief', 'admin', 'head', 'other'] };
   for (const [who, list] of Object.entries(ALIEN)) for (const t of list) { bad(await C[who].patch(`${A}/members/${ID[t]}`, { name: 'Другой' }), 404, 'not_found'); bad(await C[who].post(`${A}/members/${ID[t]}/suspend`), 404, 'not_found'); }
   for (const p of ['head', 'reception', 'other']) { bad(await add(C[p], { post: 'reception' }), 403, 'missing_permission'); bad(await C[p].patch(`${A}/members/${ID.reception}`, { name: 'Другой' }), 403, 'missing_permission'); }
   bad(await C.manager.patch(`${A}/members/${ID.admin}`, { post: 'manager' }), 403, 'not_subordinate'); bad(await C.admin.patch(`${A}/members/${ID.reception}`, { branchIds: [north] }), 403, 'not_subordinate'); assert.deepEqual((await row(ID.reception)).branch_ids, [main], 'отказ ничего не сохраняет');
@@ -107,29 +107,18 @@ test('больше своих прав никто не даёт, общее дл
   good(await C.owner.patch(`${A}/members/${ID.manager}`, { permissions: own('manager') }));
 });
 
-test('врачей принимают и убирают управляющий, главврач и владелец, врача из другого филиала убирает владелец', async () => {
+test('врачей принимает и убирает только главврач и владелец, врача из другого филиала убирает владелец', async () => {
   const W = '/clinic/api/app/workplaces', fresh = async (name) => { const id = (await db.query(`INSERT INTO users(role, status, display_name, login, city) VALUES('doctor','active',$1,$2,'Ереван') RETURNING id`, [name, 'w' + Math.random().toString(36).slice(2, 10)])).rows[0].id; await db.query(`INSERT INTO profiles(user_id, kind, published) VALUES($1,'doctor',true)`, [id]); return id; };
   const a = await fresh('Новый Врач'), b = await fresh('Просит Врач');
-  // Даже если право записали в базу администратору, сервер его не даёт.
-  await db.query("UPDATE clinic_members SET permissions = array_append(permissions, 'doctors.manage') WHERE id = $1", [ID.admin]);
-  for (const p of ['admin', 'reception', 'head', 'other']) { bad(await C[p].get(W + '/search?q=Новый'), 403, 'missing_permission'); bad(await C[p].post(W, { peerId: a }), 403, 'missing_permission'); bad(await C[p].post(W + '/remove', { peerId: dH }), 403, 'missing_permission'); }
-  await db.query("UPDATE clinic_members SET permissions = array_remove(permissions, 'doctors.manage') WHERE id = $1", [ID.admin]);
+  // Даже если право записали в базу управляющему, сервер его не даёт.
+  await db.query("UPDATE clinic_members SET permissions = array_append(permissions, 'doctors.manage') WHERE id = $1", [ID.manager]);
+  for (const p of ['manager', 'admin', 'reception', 'head', 'other']) { bad(await C[p].get(W + '/search?q=Новый'), 403, 'missing_permission'); bad(await C[p].post(W, { peerId: a }), 403, 'missing_permission'); bad(await C[p].post(W + '/remove', { peerId: dH }), 403, 'missing_permission'); }
+  await db.query("UPDATE clinic_members SET permissions = array_remove(permissions, 'doctors.manage') WHERE id = $1", [ID.manager]);
   const ask = async (d) => (await db.query("INSERT INTO clinic_links(clinic_id, doctor_id, initiated_by) VALUES($1,$2,'doctor') RETURNING id", [clinic, d])).rows[0].id, id = await ask(b);
-  bad(await C.admin.post(`${W}/${id}/accept`), 403, 'missing_permission'); assert.equal(good(await C.manager.post(`${W}/${id}/accept`)).status, 'moderation');
+  bad(await C.manager.post(`${W}/${id}/accept`), 403, 'missing_permission'); assert.equal(good(await C.chief.post(`${W}/${id}/accept`)).status, 'moderation');
   good(await C.chief.post(W, { peerId: a })); good(await C.chief.post(`${W}/${good(await C.chief.get(W)).links.find((l) => l.peer.id === a).id}/cancel`));
   // dH работает и в отделении другого филиала, новый врач только в этом.
-  for (const p of ['manager', 'chief']) { bad(await C[p].post(W + '/remove', { peerId: dH }), 403, 'doctor_elsewhere'); await db.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2)', [clinic, a]); good(await C[p].post(W + '/remove', { peerId: a })); }
-});
-
-test('главврач принимает, меняет и увольняет весь персонал филиала, кроме управляющего', async () => {
-  const dep = good(await C.chief.post(A + '/departments', { name: 'Новое' })).id;
-  for (const [post, extra] of [['admin'], ['reception'], ['head', { departmentIds: [dep] }]]) {
-    const id = good(await add(C.chief, { name: 'Принят ' + post, post, ...extra })).id; assert.deepEqual((await row(id)).branch_ids, [main]); assert.deepEqual([...(await row(id)).permissions].sort(), own(post));
-    good(await C.chief.patch(`${A}/members/${id}`, { name: 'Изменён ' + post })); assert.deepEqual((await card(C.chief, id)).can.slice(0, 3), ['edit', 'suspend', 'dismiss']); good(await C.chief.post(`${A}/members/${id}/dismiss`)); assert.equal((await row(id)).status, 'dismissed');
-  }
-  // Того, кого приостановил управляющий, главврач не возвращает.
-  good(await C.manager.post(`${A}/members/${ID.admin}/suspend`)); bad(await C.chief.post(`${A}/members/${ID.admin}/restore`), 403, 'suspended_above'); good(await C.manager.post(`${A}/members/${ID.admin}/restore`)); C.admin = await enter(await key(ID.admin), 'admin');
-  bad(await C.chief.post(`${A}/members/${ID.manager}/dismiss`), 404, 'not_found'); good(await C.chief.post(`${A}/departments/${dep}/archive`));
+  bad(await C.chief.post(W + '/remove', { peerId: dH }), 403, 'doctor_elsewhere'); await db.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2)', [clinic, a]); good(await C.chief.post(W + '/remove', { peerId: a }));
 });
 
 test('каждая должность видит только своё', async () => {
@@ -146,7 +135,7 @@ test('отделения по филиалам: чужих не видно и н
   const id = good(await C.managerN.post(A + '/departments', { name: 'Лор' })).id; assert.equal((await db.query('SELECT branch_id FROM clinic_departments WHERE id = $1', [id])).rows[0].branch_id, north); bad(await C.owner.post(`${A}/branches/${north}/archive`), 409);
   // Отделение переносят в другой филиал: заведующий переходит с ним, врач со своим отделением там остаётся в своём.
   bad(await C.owner.patch(`${A}/departments/${heart}`, { branchId: north }), 409, 'conflict'); good(await C.owner.patch(`${A}/departments/${heart}`, { branchId: north, name: 'Сердце' }));
-  assert.deepEqual((await row(ID.head)).branch_ids, [north]); assert.deepEqual(good(await C.owner.get(A + '/departments')).doctors.find((x) => x.id === dH).departmentIds, [cardioN]); assert.deepEqual(await names(C.chief), ['Администратор', 'Зав Хирургией', 'Регистратор']);
+  assert.deepEqual((await row(ID.head)).branch_ids, [north]); assert.deepEqual(good(await C.owner.get(A + '/departments')).doctors.find((x) => x.id === dH).departmentIds, [cardioN]); assert.deepEqual(await names(C.chief), ['Зав Хирургией']);
   good(await C.owner.patch(`${A}/departments/${heart}`, { branchId: main, name: 'Кардиология', doctorIds: [dH] })); assert.deepEqual((await row(ID.head)).branch_ids, [main]); good(await C.managerN.post(`${A}/departments/${id}/archive`));
 });
 

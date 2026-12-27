@@ -14,7 +14,7 @@ export function teamSteps(members, depts, branches) {
   return [['departments', tr('Создать отделения'), depts.length > 0], ...(branches.length > 1 ? [['new:manager:' + (empty?.id || ''), tr('Назначить управляющих'), !empty]] : []), ['new:chief', tr('Назначить главврача'), has('chief')], ['new:admin', tr('Назначить администратора'), has('admin')]];
 }
 /** Карточка «Соберите команду». Кнопки с data-step открывает раздел «Сотрудники», later: показать «Позже». */
-export const teamCard = (steps, later = false) => html`<section class="card team"><div class="split"><h2>Соберите команду</h2>${later && html`<button class="btn small" data-later>Позже</button>`}</div><p class="muted">Управляющий и главврач сами примут врачей и сотрудников своего филиала. Если филиалов несколько, начните с управляющих. Врачам вход на компьютере не нужен: они видят свои записи в приложении HealKap. Ключ первого входа каждому выдаёте вы.</p>
+export const teamCard = (steps, later = false) => html`<section class="card team"><div class="split"><h2>Соберите команду</h2>${later && html`<button class="btn small" data-later>Позже</button>`}</div><p class="muted">Управляющий примет главврача, заведующих, администраторов и регистраторов, а главврач примет врачей. Если филиалов несколько, начните с управляющих. Врачам вход на компьютере не нужен: они видят свои записи в приложении HealKap. Ключ первого входа каждому выдаёте вы.</p>
   <div class="steps">${steps.map(([k, t, ok]) => (ok ? html`<span class="tag green">✓ ${t}</span>` : html`<button class="btn small" data-step="${k}">${t}</button>`))}</div></section>`;
 
 /** Дерево: кто кому подчиняется. me: сам смотрящий, его в списке сотрудников нет (кроме владельца). Врачи без входа тоже стоят в своих отделениях. */
@@ -37,7 +37,7 @@ export function tree({ me, members, branches, depts, doctors }) {
   const team = (b) => [...lead(by('chief', b), tr('Главврач не назначен'), 'new:chief:' + b, medical(b)), ...lead(by('admin', b), tr('Администратор не назначен'), 'new:admin:' + b, desk(b))];
   const each = (fn) => (many ? branches.map((b) => group(word(b.name), tr('Филиал'), fn(b.id))) : fn(branches[0]?.id || ''));
   const self = html`<div class="node">${node(me.name, postOf(me), tag(tr('Это вы')), me.photo)}</div>`;
-  if (me.role !== 'owner') return html`<ul class="tree">${li(self, me.post === 'manager' ? each(team) : me.post === 'admin' ? each(desk) : me.post === 'chief' ? each((b) => [...medical(b), ...lead(by('admin', b), tr('Администратор не назначен'), 'new:admin:' + b, desk(b))]) : each(medical))}</ul>`;
+  if (me.role !== 'owner') return html`<ul class="tree">${li(self, me.post === 'manager' ? each(team) : me.post === 'admin' ? each(desk) : each(medical))}</ul>`;
   const others = by('other').map((m) => li(row(m)));
   return html`<ul class="tree">${li(row(list.find((m) => m.role === 'owner')), [
     // Управляющий нужен, когда филиалов несколько. Пока его нет, филиалом управляет сам владелец.
