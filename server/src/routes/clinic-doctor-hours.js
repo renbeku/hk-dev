@@ -95,6 +95,11 @@ export default async function (app) {
     return { d, br, day, old, key: { clinic: cid(req), doctor: d.id, branch: br.id, day } };
   };
   const log = (q, req, x, list) => clinicAudit(q, { req, action: 'hours.day', target: `${x.d.name}, ${x.day.split('-').reverse().join('.')}`, doctor: x.d.id, branch: x.br.id, before: { time: x.old.map((s) => text({ from: s.from_min, to: s.to_min })).join(', ') }, after: { time: list.map(text).join(', ') } });
+  /** Врачу пишем, только если день на самом деле стал другим. */
+  const tell = async (q, req, x) => {
+    const view = (l) => l.map((s) => [s.from_min, s.to_min, s.room_id].join()).sort().join(';'), now = (await taken(q, cid(req), x.day, x.day)).filter((s) => s.day === x.day && s.doctor_id === x.d.id && s.branch_id === x.br.id);
+    if (view(now) !== view(x.old)) await scheduleChanged(q, cid(req), [x.d.id]);
+  };
   // Часы одного дня. Пустой список: в этот день приёма нет. День с записями вне новых часов сначала освобождают.
   app.put('/doctors/:id/days/:day', staff({ schema: { params: oneDay, body: obj({ branchId: uuid, ranges: RANGES }, ['branchId', 'ranges']) } }), (req) => tx(db, async (q) => {
     const x = await dayOf(q, req), hours = await branchHours(q, x.br, x.day, x.day), want = ranges(x.br, req.body.ranges);
@@ -106,7 +111,7 @@ export default async function (app) {
     await q.query('DELETE FROM clinic_shifts WHERE id = ANY($1)', [x.old.map((s) => s.id)]);
     await insertShifts(q, cid(req), rows);
     const n = await stranded(q, { ...x.key, tz: x.br.tz }); if (n) throw new HttpError(409, 'shift_has_appts', { count: n });
-    await pin(q, x.key); await scheduleChanged(q, cid(req), [x.d.id]);
+    await pin(q, x.key); await tell(q, req, x);
     await log(q, req, x, list);
     return { ranges: show(list) };
   }));
@@ -118,7 +123,7 @@ export default async function (app) {
     await q.query('DELETE FROM clinic_shifts WHERE id = ANY($1)', [x.old.map((s) => s.id)]);
     await applyHours(q, h, { from: x.day, to: x.day, req });
     const n = await stranded(q, { ...x.key, tz: x.br.tz }); if (n) throw new HttpError(409, 'shift_has_appts', { count: n });
-    await scheduleChanged(q, cid(req), [x.d.id]);
+    await tell(q, req, x);
     await log(q, req, x, (await taken(q, cid(req), x.day, x.day)).filter((s) => s.day === x.day && s.doctor_id === x.d.id && s.branch_id === x.br.id).map((s) => ({ from: s.from_min, to: s.to_min })));
     return { ok: true };
   }));
