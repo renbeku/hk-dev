@@ -3,11 +3,12 @@
 import { sha256 } from '../crypto.js';
 import { tx, HttpError } from '../lib.js';
 import { DEVICE_COOKIE, OPEN_STATUS, clinicAudit } from '../clinic.js';
+import { ENTRY } from '../clinic-posts.js';
 import { CODE, newCode, useCode, waysOf } from '../clinic-code.js';
 
 // Кто может войти по коду на этом компьютере: подключённое место, действующий сотрудник, код настроен.
 const PEOPLE = `SELECT m.*, d.id AS device_id, d.name AS device_name, d.ip AS device_ip FROM clinic_devices d JOIN clinic_members m ON m.id = d.member_id JOIN clinic_codes k ON k.member_id = m.id JOIN clinics c ON c.user_id = m.clinic_id JOIN users u ON u.id = c.user_id
-  WHERE d.token_hash = $1 AND d.status = 'active' AND m.status = 'active' AND (m.access_until IS NULL OR m.access_until > now()) AND c.status = ANY($2) AND u.status = 'active'`;
+  WHERE d.token_hash = $1 AND d.status = 'active' AND m.status = 'active' AND ${ENTRY} AND c.status = ANY($2) AND u.status = 'active'`;
 
 export default function clinicCode(app, { open, critical, uuid, obj, signIn, readTicket, clinicNumber, regOptions, newKey, saveChallenge, takeChallenge }) {
   const { db, cfg } = app;

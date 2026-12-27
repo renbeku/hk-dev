@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { setup, cli, tokenFrom, Authenticator, Client, ENV } from './helpers.js';
 import { hmac } from '../src/crypto.js';
 import { HORIZON, hoursTick } from '../src/clinic-hours.js';
+import { scheduleTick } from '../src/schedule-notice.js';
 import { addDays, dowOf, localDay, momentOf, toMin } from '../src/zone.js';
 
 let app, db, hk, P, P2, D, clinic, d1, d2, main, north, r1, r2, pid, P3, pid3; const C = {}, ID = {};
@@ -206,4 +207,19 @@ test('обычные часы продлеваются каждый день, у
   await hoursTick(app); assert.equal(await last(), was); await hoursTick(app, new Date(Date.now() + 7 * 864e5)); assert.equal(await last(), addDays(was, 7));
   await db.query('DELETE FROM clinic_staff WHERE clinic_id = $1 AND doctor_id = $2', [clinic, d1]);
   assert.equal((await db.query('SELECT 1 FROM clinic_doctor_hours WHERE doctor_id = $1', [d1])).rowCount, 0); assert.equal((await db.query('SELECT 1 FROM clinic_doctor_days WHERE doctor_id = $1', [d1])).rowCount, 0); await hoursTick(app);
+});
+
+test('график изменили: врачу одно уведомление обо всех правках, через пять минут тишины', async () => {
+  const pass = () => db.query("UPDATE clinic_staff SET schedule_changed_at = schedule_changed_at - interval '6 minutes'"), n = async (id) => (await told(id, 'schedule_changed')).length;
+  for (const d of [d1, d2]) await db.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [clinic, d]);   // прежние проверки убирали врача
+  await pass(); await scheduleTick(app);
+  const [a, b] = [await n(d1), await n(d2)], on = addDays(mon, 21), next = addDays(on, 1);
+  good(await day(C.owner, d1, on, w('10:00', '12:00'))); good(await day(C.owner, d1, on, w('10:00', '11:00'))); good(await day(C.owner, d1, next, []));
+  await scheduleTick(app); assert.equal(await n(d1), a, 'сразу не пишем: правки ещё идут');
+  await pass(); await scheduleTick(app); await scheduleTick(app);
+  assert.deepEqual([await n(d1), await n(d2)], [a + 1, b]);
+  const x = good(await D.get('/api/app/notifications?lang=en')).items[0]; assert.deepEqual([x.title, x.body, x.open], ['The medical center changed your schedule', 'Альфа', 'schedule']);
+  await day(C.owner, d1, on, w('07:00', '08:00')); await pass(); await scheduleTick(app); assert.equal(await n(d1), a + 1, 'отклонённая правка не считается');
+  const id = good(await C.owner.post(A + '/absences', { doctorId: d2, kind: 'off', from: on, to: on })).id; good(await C.owner.req('DELETE', `${A}/absences/${id}`));
+  await pass(); await scheduleTick(app); assert.equal(await n(d2), b + 1);
 });

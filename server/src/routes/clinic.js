@@ -6,7 +6,7 @@ import { tx, HttpError, keyId, PHONE_PATTERN, validateReason } from '../lib.js';
 import { sealStr, openStr } from '../filekey.js';
 import { rotateDue } from './e2ee.js';
 import { CLINIC_COOKIE, CLINIC_PERMISSIONS, DEVICE_COOKIE, OPEN_STATUS, branchScope, clinicAudit, createClinicSession, viewScope, WHOLE_ONLY, doctorScope, endSessions, fitPost, needStepup, permsOf, rightsOf } from '../clinic.js';
-import { BY_POST, DEPTS, POSTS, POST_REACH, SHARED, SINGLE, WIDE, acting, actions, bossOf, hires, over, postNow, stands, under } from '../clinic-posts.js';
+import { BY_POST, DEPTS, POSTS, POST_REACH, SHARED, SINGLE, WIDE, acting, actions, bossOf, hires, over, postNow, stands, under, ENTRY } from '../clinic-posts.js';
 import { checkKey, issueKey, takeKey, revokeKeys } from '../clinic-keys.js';
 import { endActing, keepActing, staffOf } from '../clinic-acting.js';
 import { CODE, saveCode, useCode, waysOf } from '../clinic-code.js';
@@ -193,7 +193,7 @@ export default async function (app) {
   });
   const canWork = async (memberId) => (await db.query(
     `SELECT m.* FROM clinic_members m JOIN clinics c ON c.user_id = m.clinic_id JOIN users u ON u.id = c.user_id
-      WHERE m.id = $1 AND m.status = 'active' AND (m.access_until IS NULL OR m.access_until > now()) AND c.status = ANY($2) AND u.status = 'active'`, [memberId, OPEN_STATUS])).rows[0];
+      WHERE m.id = $1 AND m.status = 'active' AND ${ENTRY} AND c.status = ANY($2) AND u.status = 'active'`, [memberId, OPEN_STATUS])).rows[0];
   const known = async (req, memberId) => (await db.query(`SELECT * FROM clinic_devices WHERE token_hash = $1 AND member_id = $2 AND status <> 'removed'`, [sha256(req.cookies?.[DEVICE_COOKIE] || ''), memberId])).rows[0];
   app.post('/login', { ...open, schema: { body: obj({ challengeId: uuid, response: { type: 'object' } }, ['challengeId', 'response']) } }, async (req) => {
     const id = await checkAssertion(req.body.response, await takeChallenge(req.body.challengeId, 'clinic-login'));
@@ -432,6 +432,7 @@ export default async function (app) {
     const tz = (await q.query('SELECT timezone FROM clinics WHERE user_id = $1', [mid(req)])).rows[0].timezone, today = localDay(new Date(), tz);
     if (!validDay(b.until) || b.until < today || b.until > addDays(today, 366)) throw new HttpError(400, 'bad_day');
     const until = momentOf(addDays(b.until, 1), 0, tz);
+    for (const x of [m.id, b.memberId]) if (x) await keepActing(q, req, x);   // прежнее уже не в силе: новому не мешает
     if ((await q.query('SELECT 1 FROM clinic_acting WHERE ended_at IS NULL AND until > now() AND (for_id = $1 OR member_id = $2)', [m.id, b.memberId ?? null])).rowCount) throw new HttpError(409, 'acting_exists');
     const id = b.memberId || await tempEntry(q, req, b.doctorId, m, until), x = await staffOf(q, id);
     if (!x || x.clinic_id !== mid(req) || (b.memberId && !over(me, x))) throw new HttpError(404, 'not_found');
