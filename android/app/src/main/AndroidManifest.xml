@@ -9,6 +9,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:manageSpaceActivity="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity"
         android:theme="@style/App">
 
         <!-- Сайт, которому доверяет приложение. Обратное подтверждение лежит на сайте: /.well-known/assetlinks.json. -->
@@ -40,6 +41,13 @@
                 <data android:path="/" />
                 <data android:path="/me" />
             </intent-filter>
+        </activity>
+
+        <!-- «Управление местом» в настройках телефона открывает данные сайта в Chrome. Без неё библиотека падает при запуске. -->
+        <activity
+            android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity"
+            android:exported="false">
+            <meta-data android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL" android:value="@string/start_url" />
         </activity>
 
         <service

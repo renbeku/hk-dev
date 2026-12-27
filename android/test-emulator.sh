@@ -24,6 +24,7 @@ adb shell am set-debug-app --persistent com.android.chrome
 adb install -r "$APK"
 seen() {   # ждём текст на экране, до минуты
   for _ in $(seq 20); do
+    adb shell pidof "$PKG" >/dev/null || { echo "Приложение закрылось"; adb logcat -d -s AndroidRuntime:E | tail -40; exit 1; }
     adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/u.xml >shots/ui.xml && grep -qiE "$1" shots/ui.xml && return 0
     sleep 3
   done
@@ -33,8 +34,7 @@ adb shell am start -W -n "$PKG/site.healk.patient.MainActivity"
 sleep 2; adb exec-out screencap -p >shots/1-start.png
 # Android спрашивает разрешение на уведомления: приложение показывает их само.
 if seen 'permission_allow_button'; then adb exec-out screencap -p >shots/2-ask.png; adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS; adb shell input keyevent BACK; fi
-ok=1; seen 'Patient sign in|Вход для пациентов|sign in for patients|patient' || ok=0
+ok=1; seen '"(Sign in for patients|Вход для пациентов)"' || ok=0
 adb exec-out screencap -p >shots/3-login.png
-adb shell pidof "$PKG" >/dev/null || { echo "Приложение закрылось"; exit 1; }
 [ $ok = 1 ] || { echo "Вход пациента не открылся, см. shots/"; exit 1; }
 echo "Вход пациента открылся"
