@@ -5,11 +5,17 @@ set -euo pipefail
 APK="$1"; PKG=site.healk.patient.test; IMG='system-images;android-36;google_apis;x86_64'
 PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 mkdir -p shots
-(yes || true) | sdkmanager "$IMG" emulator platform-tools >/dev/null
+export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"   # avdmanager и emulator по умолчанию ищут в разных папках
+(yes 2>/dev/null || true) | sdkmanager "$IMG" emulator platform-tools >/dev/null
 avdmanager create avd -n hk -k "$IMG" -d pixel_6 --force </dev/null
 emulator -avd hk -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >shots/emulator.log 2>&1 &
-EMU=$!; trap 'adb logcat -d >shots/logcat.txt 2>/dev/null || true; kill $EMU 2>/dev/null || true' EXIT
-timeout 300 adb wait-for-device shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 2; done'
+EMU=$!; trap 'timeout 20 adb logcat -d >shots/logcat.txt 2>/dev/null || true; kill $EMU 2>/dev/null || true' EXIT
+for i in $(seq 100); do
+  kill -0 $EMU 2>/dev/null || { cat shots/emulator.log; echo "Эмулятор не запустился"; exit 1; }
+  [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
+  [ "$i" -lt 100 ] || { echo "Эмулятор не загрузился"; exit 1; }
+  sleep 3
+done
 adb shell settings put global window_animation_scale 0
 # Без окон первого запуска Chrome. Тестовая сборка подписана временным ключом, сайт его не знает, поэтому эту проверку Chrome отключаем:
 # так видно приложение, каким оно будет с настоящим ключом.
