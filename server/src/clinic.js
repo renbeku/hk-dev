@@ -19,14 +19,9 @@ const known = (perms) => perms.filter((p) => CLINIC_PERMISSIONS.includes(p));
 export const permsOf = (m) => (m.role === 'owner' ? [...CLINIC_PERMISSIONS] : fitPost(known(m.permissions), m.post, m.reach));
 /** Список кабинетов ведут владелец, управляющий и главврач, в том числе замещающие: каждый в своих филиалах. */
 export const keepsRooms = (m) => m.role === 'owner' || ['manager', 'chief'].includes(postNow(m));
-/** Права сегодня: свои и временные, каждые по своей должности. m: строка CURRENT. */
-function permsNow(m) {
-  if (!m.act_post) return permsOf(m);
-  // Граница на время замещения одна на все права. Поэтому право, которое у замещаемой должности обычно есть, а у этого человека забрано, не действует и у замещающего: иначе он видел бы больше того, кого замещает.
-  // Зарплаты замещение не передаёт никому, их границу проверяет сам раздел зарплат: своё право на них остаётся.
-  const act = fitPost(known(m.act_permissions), m.act_post, m.act_reach), taken = POST_RIGHTS[m.act_post].filter((p) => !SHARED.includes(p) && p !== 'pay' && !act.includes(p));
-  return [...new Set([...permsOf({ ...m, reach: m.own_reach }).filter((p) => !taken.includes(p)), ...act])];
-}
+/** Права сотрудника сегодня. На время замещения их два набора, у каждого своя граница: свои права действуют в своих филиалах и отделениях, временные в границах того, кого он замещает. m: строка CURRENT. */
+const ownPerms = (m) => permsOf({ ...m, reach: m.own_reach ?? m.reach });
+const actPerms = (m) => (m.act_post ? fitPost(known(m.act_permissions), m.act_post, m.act_reach) : []);
 
 /**
  * Граница доступа. Филиалы и врачи, которых видит сотрудник: null означает всех, пустой список никого.
@@ -36,7 +31,10 @@ export const branchScope = (req) => (req.auth.member.wide ? null : req.auth.memb
 /** Филиал, выбранный сверху в кабинете. Сужает список, открыть чужой филиал не может. */
 export const viewScope = (req) => {
   const b = req.query.branch, all = branchScope(req);
-  if (b && all && !all.includes(b)) throw new HttpError(404, 'branch_not_found');
+  if (b && all && !all.includes(b)) {
+    if (req.auth.member.every === true || req.auth.member.every?.includes(b)) return [];   // филиал сотруднику открыт, но право, которое нужно этому адресу, там не действует: показывать нечего
+    throw new HttpError(404, 'branch_not_found');
+  }
   return b ? [b] : all;
 };
 export const doctorScope = (req) => req.auth.member.doctors;
@@ -55,6 +53,25 @@ export const booksAny = (req) => !doctorScope(req);
 /** Врачи сотрудника m. Считается при каждом запросе: перевели врача в другое отделение, и доступ сменился сразу. */
 const DOCTORS = `CASE WHEN m.role = 'owner' OR m.reach = 'clinic' THEN NULL ELSE ARRAY(SELECT DISTINCT x.doctor_id FROM clinic_staff_departments x JOIN clinic_departments d ON d.id = x.department_id AND d.archived_at IS NULL
     WHERE x.clinic_id = m.clinic_id AND (d.id = ANY(m.department_ids) OR d.head_id = m.id)) END`;
+
+/** Граница одной строкой: открыты ли все филиалы, отделения и врачи. from: откуда взять строку m. */
+const BOUNDS = (from) => `(SELECT json_build_object('wide', ${WIDE}, 'branch_ids', m.branch_ids, 'reach', m.reach, 'dept_ids', ${DEPTS}, 'doctors', ${DOCTORS}) FROM (SELECT ${from}) m)`;
+const OWN_BOUNDS = BOUNDS('m.id, m.clinic_id, m.role, m.own_branch_ids AS branch_ids, m.own_reach AS reach, m.own_department_ids AS department_ids');
+const ACT_BOUNDS = BOUNDS('NULL::uuid AS id, m.clinic_id, m.role, m.act_branch_ids AS branch_ids, m.act_reach AS reach, m.act_department_ids AS department_ids');
+const within = (a, b) => (b.wide || (!a.wide && a.branch_ids.every((x) => b.branch_ids.includes(x)))) && (b.reach === 'clinic' || (a.reach === 'departments' && a.dept_ids.every((x) => b.dept_ids.includes(x))));
+/** Сотрудник на время одного запроса, которому нужно право perm. Замещающий действует либо по своей должности в своих границах, либо по временной в границах того, кого замещает.
+ * Если право есть в обоих наборах, границы складываются, но остальные права остаются только те, что действуют в обеих. */
+function forRight(m, perm) {
+  if (!m.act || !perm || perm === 'owner') return m;
+  const has = (x) => (perm === 'rooms' ? keepsRooms(x) : x.permissions.includes(perm)), as = (x) => ({ ...m, ...x, every: m.wide || m.branch_ids });
+  const own = has(m.own) && as(m.own), act = has(m.act) && as(m.act);
+  if (!own || !act) return own || act || m;
+  if (within(own, act)) return act;
+  if (within(act, own)) return own;
+  // Управлять людьми и кабинетами по старшей должности можно только в её границах.
+  if (m.own.post !== m.act.post && ['staff.manage', 'rooms'].includes(perm)) return act;
+  return { ...m, permissions: own.permissions.filter((p) => act.permissions.includes(p)) };
+}
 
 // Адрес → [право, действие для журнала]. Право null: любой сотрудник; 'owner': только владелец; 'rooms': кто ведёт кабинеты филиала.
 const ROUTES = new Map(Object.entries({
@@ -164,17 +181,19 @@ async function loadClinic(app, req) {
   const r = (await app.db.query(
     `SELECT s.id sid, s.stepup_until, s.locked_at, m.pin_hash IS NOT NULL AS pin, s.pin_tries, s.last_seen_at < now() - make_interval(mins => c.lock_minutes) AS idle,
             u.id uid, u.role urole, u.display_name, c.lock_minutes, d.id did, d.name dname,
-            m.id, m.clinic_id, m.role, m.permissions, m.full_name, m.position, m.post, m.act_post, m.act_reach, m.act_permissions, m.own_reach, m.doctor_id, m.branch_ids, m.reach, ${WIDE} AS wide, ${DEPTS} AS dept_ids, ${DOCTORS} AS doctors
+            m.id, m.clinic_id, m.role, m.permissions, m.full_name, m.position, m.post, m.act_post, m.act_reach, m.act_permissions, m.own_reach, CASE WHEN m.act_post IS NOT NULL THEN ${OWN_BOUNDS} END AS own_bounds, CASE WHEN m.act_post IS NOT NULL THEN ${ACT_BOUNDS} END AS act_bounds, m.doctor_id, m.branch_ids, m.reach, ${WIDE} AS wide, ${DEPTS} AS dept_ids, ${DOCTORS} AS doctors
        FROM sessions s JOIN ${CURRENT} m ON m.id = s.member_id JOIN clinic_devices d ON d.id = s.device_id
        JOIN clinics c ON c.user_id = m.clinic_id JOIN users u ON u.id = c.user_id
       WHERE s.token_hash = $1 AND s.kind = 'clinic' AND s.revoked_at IS NULL AND s.expires_at > now()
         AND m.status = 'active' AND ${ENTRY} AND d.status = 'active'
         AND c.status = ANY($2) AND u.status = 'active'`, [sha256(req.cookies[CLINIC_COOKIE]), OPEN_STATUS])).rows[0];
   if (!r) return null;
+  const own = ownPerms(r), act = actPerms(r);
   return {
     user: { id: r.uid, role: r.urole, display_name: r.display_name }, perms: [],
     session: { id: r.sid, stepup_until: r.stepup_until, locked: !!r.locked_at || r.idle, lockMinutes: r.lock_minutes, pin: r.pin, pinTries: r.pin_tries },
-    member: { id: r.id, clinic_id: r.clinic_id, role: r.role, full_name: r.full_name, position: r.position, permissions: permsNow(r), branch_ids: r.branch_ids, wide: r.wide, post: r.post, act_post: r.act_post, doctor_id: r.doctor_id, reach: r.reach, dept_ids: r.dept_ids, doctors: r.doctors }, device: { id: r.did, name: r.dname },
+    member: { id: r.id, clinic_id: r.clinic_id, role: r.role, full_name: r.full_name, position: r.position, permissions: [...new Set([...own, ...act])], branch_ids: r.branch_ids, wide: r.wide, post: r.post, act_post: r.act_post, doctor_id: r.doctor_id, reach: r.reach, dept_ids: r.dept_ids, doctors: r.doctors,
+      own: r.act_post && { ...r.own_bounds, permissions: own, post: r.post, act_post: null }, act: r.act_post && { ...r.act_bounds, permissions: act, post: r.post, act_post: r.act_post } }, device: { id: r.did, name: r.dname },
   };
 }
 
@@ -193,6 +212,7 @@ export async function clinicGuard(app, req) {
   if (WHEN_LOCKED.has(key)) return;
   const [perm, action] = ROUTES.get(key) || ['closed'];
   if (action) req.clinicAction = action;
+  auth.member = forRight(auth.member, perm);
   const outside = NO_BOUNDS.has(key) && (branchScope(req) || doctorScope(req));
   const allowed = !outside && (perm === null || (perm === 'owner' ? auth.member.role === 'owner' : perm === 'rooms' ? keepsRooms(auth.member) : auth.member.permissions.includes(perm)));
   if (!allowed) { req.clinicAction = action || 'access.denied'; throw new HttpError(403, 'missing_permission'); }

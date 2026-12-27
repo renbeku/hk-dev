@@ -49,8 +49,8 @@ const NOW_ACT = `LEFT JOIN LATERAL (SELECT CASE WHEN a.branch_ids = '{}' THEN f.
     FROM (SELECT m.branch_ids, m.reach, m.permissions, ${DEPTS} AS depts FROM clinic_members m WHERE m.id = a.for_id) f) n ON true`;
 /** Сотрудник m с учётом замещения: филиалы, отделения и граница своей должности и временной вместе. Лишнего не открывается: за этим следит stands.
  * У временного входа своего нет ничего, вся его граница взята из замещения. */
-export const CURRENT = `(SELECT m.id, m.clinic_id, m.role, m.status, m.access_until, m.pin_hash, m.permissions, m.full_name, m.position, m.post, m.doctor_id, m.reach AS own_reach,
-    a.post AS act_post, n.reach AS act_reach, n.permissions AS act_permissions,
+export const CURRENT = `(SELECT m.id, m.clinic_id, m.role, m.status, m.access_until, m.pin_hash, m.permissions, m.full_name, m.position, m.post, m.doctor_id, m.reach AS own_reach, m.branch_ids AS own_branch_ids, m.department_ids AS own_department_ids,
+    a.post AS act_post, n.reach AS act_reach, n.branch_ids AS act_branch_ids, n.department_ids AS act_department_ids, n.permissions AS act_permissions,
     CASE WHEN a.id IS NULL THEN m.branch_ids WHEN a.temp THEN n.branch_ids WHEN m.branch_ids = '{}' OR n.branch_ids = '{}' THEN '{}' ELSE ARRAY(SELECT DISTINCT unnest(m.branch_ids || n.branch_ids)) END AS branch_ids,
     CASE WHEN a.temp OR n.reach = 'clinic' THEN n.reach ELSE m.reach END AS reach, CASE WHEN a.temp THEN n.department_ids ELSE m.department_ids || coalesce(n.department_ids, '{}') END AS department_ids
   FROM clinic_members m ${acting('member_id', 'a')} ${NOW_ACT})`;
