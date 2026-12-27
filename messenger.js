@@ -131,7 +131,7 @@
     if (!r.ok) throw Object.assign(new Error(d.error || 'http_' + r.status), { status: r.status, code: d.error });
     return d;
   };
-  const ERR = { e2ee_restore: 'Сначала откройте ключ переписки на этом устройстве', enc_required: 'Собеседник ещё не включил шифрование', peer_key_changed: 'Ключ собеседника сменился. Откройте чат и подтвердите новый ключ', e2ee_error: 'Не удалось зашифровать. Проверьте интернет', reply_not_in_plan: 'Ответы пациентам недоступны на вашем тарифе', peer_unavailable: 'Собеседник сейчас недоступен',
+  const ERR = { e2ee_unsupported: 'Этот браузер не поддерживает шифрование. Обновите браузер, чтобы отправлять сообщения', e2ee_restore: 'Сначала откройте ключ переписки на этом устройстве', enc_required: 'Собеседник ещё не включил шифрование', peer_key_changed: 'Ключ собеседника сменился. Откройте чат и подтвердите новый ключ', e2ee_error: 'Не удалось зашифровать. Проверьте интернет', reply_not_in_plan: 'Ответы пациентам недоступны на вашем тарифе', peer_unavailable: 'Собеседник сейчас недоступен',
     recipient_not_found: 'Этот собеседник сейчас недоступен для переписки', blocked: 'Переписка недоступна: один из вас заблокировал другого',
     request_pending: 'Пока собеседник не принял запрос, можно отправить одно текстовое сообщение', calls_off: 'Собеседник ограничил входящие звонки. Можно только писать', bad_media: 'Такой файл отправить нельзя', unauthorized: 'Войдите в аккаунт' };
   const errText = e => ERR[e.code] || (e.status === 413 ? 'Файл слишком большой' : 'Не удалось отправить. Проверьте интернет');
@@ -356,29 +356,24 @@
       if (c.ready) await c.ready;
       if (!c.sid) throw Object.assign(new Error('no_chat'), { code: 'recipient_not_found' });
       const st = await E2.init();
-      let plain = null, body = payload;
-      if (st === 'restore') throw Object.assign(new Error('e2ee'), { code: 'e2ee_restore' });
-      if (st === 'error' || st === 'loading') throw Object.assign(new Error('e2ee'), { code: 'e2ee_error' });
-      if (st === 'ready') {
-        const peer = peerOf(c), pk = await E2.peerReady(peer, !!fromBox);
-        if (pk.changed) { c.keyChanged = true; throw Object.assign(new Error('e2ee'), { code: 'peer_key_changed' }); }
-        if (pk.wait) {
-          if (!fromBox) { await E2.outbox.add({ id: local.id, sid: c.sid, payload, upload: upload ? { file: upload.file, name: upload.name } : null, local: localMeta(local), at: Date.now() }); local.waiting = true; }
-          if (active === c && current === 'chat') renderChat(); renderList(); return;
-        }
-        plain = { body: payload.body || '', reply: payload.reply || null, location: payload.location || null };
-        body = { type: payload.type };
-        if (payload.duration != null) body.duration = payload.duration;
-        if (upload) { const ef = await E2.encFile(upload.file); const up = await uploadMedia(c, ef.blob, '', kindOf(payload.type, upload.file)); body.mediaId = up.id; plain.media = { ...ef.info, name: upload.name || 'file' }; }
-        body.enc = await E2.encrypt(c.sid, plain, peer);
-        if (!body.enc) throw Object.assign(new Error('e2ee'), { code: 'e2ee_error' });
-      } else if (upload) { const up = await uploadMedia(c, upload.file, upload.name); body.mediaId = up.id; }   // браузер без WebCrypto
-      const m = await srvApi('POST', `/app/chats/${c.sid}/messages`, body);
-      if (plain) {
-        E2.keep(m.id, c.sid, plain).catch(() => {});   // своё сообщение с сервера на этом устройстве уже не расшифровать
-        Object.assign(m, { body: plain.body, reply: plain.reply, location: plain.location, encMedia: plain.media || null, plain });
-        if (m.media && upload) E2.fileSet(m.media.id, local.src && local.src.startsWith('blob:') ? local.src : URL.createObjectURL(upload.file));
+      // Без шифрования ничего не уходит: ни текст, ни файл. Текст возвращается в строку ввода, человек видит причину.
+      if (st !== 'ready') throw Object.assign(new Error('e2ee'), { code: st === 'restore' ? 'e2ee_restore' : st === 'unsupported' ? 'e2ee_unsupported' : 'e2ee_error' });
+      const peer = peerOf(c), pk = await E2.peerReady(peer, !!fromBox);
+      if (pk.changed) { c.keyChanged = true; throw Object.assign(new Error('e2ee'), { code: 'peer_key_changed' }); }
+      if (pk.wait) {
+        if (!fromBox) { await E2.outbox.add({ id: local.id, sid: c.sid, payload, upload: upload ? { file: upload.file, name: upload.name } : null, local: localMeta(local), at: Date.now() }); local.waiting = true; }
+        if (active === c && current === 'chat') renderChat(); renderList(); return;
       }
+      const plain = { body: payload.body || '', reply: payload.reply || null, location: payload.location || null };
+      const body = { type: payload.type };
+      if (payload.duration != null) body.duration = payload.duration;
+      if (upload) { const ef = await E2.encFile(upload.file); const up = await uploadMedia(c, ef.blob, '', kindOf(payload.type, upload.file)); body.mediaId = up.id; plain.media = { ...ef.info, name: upload.name || 'file' }; }
+      body.enc = await E2.encrypt(c.sid, plain, peer);
+      if (!body.enc) throw Object.assign(new Error('e2ee'), { code: 'e2ee_error' });
+      const m = await srvApi('POST', `/app/chats/${c.sid}/messages`, body);
+      E2.keep(m.id, c.sid, plain).catch(() => {});   // своё сообщение с сервера на этом устройстве уже не расшифровать
+      Object.assign(m, { body: plain.body, reply: plain.reply, location: plain.location, encMedia: plain.media || null, plain });
+      if (m.media && upload) E2.fileSet(m.media.id, local.src && local.src.startsWith('blob:') ? local.src : URL.createObjectURL(upload.file));
       if (fromBox) E2.outbox.remove(local.id).catch(() => {});
       const i = c.msgs.indexOf(local), real = srvMsg(m);
       if (local.src && local.src.startsWith('blob:')) real.localSrc = local.src;
@@ -1216,16 +1211,17 @@
     let r; try {
       const req = { to: [...st.to] };
       // Зашифрованное сообщение пересылается так: телефон шифрует его заново для каждого получателя (вложение — тем же ключом файла).
-      if (st.o.enc) {
-        if (E2.state() !== 'ready' || !st.o.plain) throw Object.assign(new Error('e2ee'), { code: 'e2ee_restore' });
-        req.enc = {};
-        for (const sid of st.to) {
-          const tc = chats.find(k => k.sid === sid), pu = peerOf(tc); if (!pu) continue;
-          const pk = await E2.peerKey(pu); if (!pk.key) continue;
-          const p = { ...st.o.plain, reply: null, location: st.o.plain.location ? { ...st.o.plain.location, live: false } : null };
-          const env = await E2.encrypt(sid, p, pu); if (!env) continue;
-          req.enc[sid] = env; (req.plains = req.plains || {})[sid] = p;
-        }
+      // Прежнее открытое сообщение тоже уходит уже зашифрованным; открытый файл сначала шифруется в своём чате (sealOld).
+      const es = await E2.init(), src = st.o.enc ? st.o.plain : { body: st.o.text || '', location: st.o.type === 'geo' ? { lat: st.o.lat, lng: st.o.lng, label: st.o.label || '' } : null };
+      if (es !== 'ready' || !src) throw Object.assign(new Error('e2ee'), { code: es === 'unsupported' ? 'e2ee_unsupported' : es === 'ready' || es === 'restore' ? 'e2ee_restore' : 'e2ee_error' });
+      if (!st.o.enc && !['text', 'geo'].includes(st.o.type)) throw Object.assign(new Error('e2ee'), { code: 'enc_required' });
+      req.enc = {};
+      for (const sid of st.to) {
+        const tc = chats.find(k => k.sid === sid), pu = peerOf(tc); if (!pu) continue;
+        const pk = await E2.peerKey(pu); if (!pk.key) continue;
+        const p = { ...src, reply: null, location: src.location ? { ...src.location, live: false } : null };
+        const env = await E2.encrypt(sid, p, pu); if (!env) continue;
+        req.enc[sid] = env; (req.plains = req.plains || {})[sid] = p;
       }
       const plains = req.plains || {}; delete req.plains;
       r = await srvApi('POST', `/app/chats/${st.c.sid}/messages/${st.o.id}/forward`, req);

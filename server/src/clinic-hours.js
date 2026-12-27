@@ -52,7 +52,7 @@ export function needRoom(br, room) {
 
 export const span = (s) => ({ a: +momentOf(s.day, s.from_min, s.tz), b: +momentOf(s.day, s.to_min, s.tz) });
 /** Всё, что может пересечься со сменами с from по to. Соседние дни нужны: у филиалов бывают разные пояса. */
-export const taken = async (q, clinic, from, to) => (await q.query(`SELECT s.id, s.doctor_id, s.branch_id, s.room_id, to_char(s.day, 'YYYY-MM-DD') AS day, s.from_min, s.to_min, s.auto, coalesce(b.timezone, c.timezone) AS tz
+export const taken = async (q, clinic, from, to) => (await q.query(`SELECT s.id, s.doctor_id, s.ex_doctor_id, s.branch_id, s.room_id, to_char(s.day, 'YYYY-MM-DD') AS day, s.from_min, s.to_min, s.auto, coalesce(b.timezone, c.timezone) AS tz
   FROM clinic_shifts s JOIN clinic_branches b ON b.id = s.branch_id JOIN clinics c ON c.user_id = s.clinic_id WHERE s.clinic_id = $1 AND s.day BETWEEN $2::date - 1 AND $3::date + 1`, [clinic, from, to])).rows.map((s) => ({ ...s, ...span(s) }));
 /** Почему смену поставить нельзя: врач или кабинет уже заняты. by: смена, которая мешает. */
 export function clash(s, list) {
