@@ -4,6 +4,8 @@
 (function () {
   var SLOW = 10000, TEXT = /*TEXT*/{}/*TEXT*/, root = document.documentElement, over = false, failed = false, timer = 0;
   if (navigator.standalone === true || matchMedia('(display-mode: standalone)').matches) root.classList.add('standalone');
+  // Приложение пациента для Android (android/): вход сразу для пациента, без выбора роли. Помним, пока открыто окно: выход из аккаунта убирает метку из адреса.
+  try { if (/[?&]source=android(&|$)/.test(location.search)) sessionStorage.setItem('hk_app', 'patient'); if (sessionStorage.getItem('hk_app') === 'patient') root.classList.add('patient-app'); } catch (_) {}
   // iOS размывает верх приложений с экрана «Домой» под часами и ещё около 40 px ниже. Отключить это нельзя, поэтому шапки стоят ниже (--st в стилях).
   if (navigator.standalone === true) root.classList.add('ios-app');
   function lang() {

@@ -21,6 +21,7 @@ apt-get update -y && apt-get install -y nginx rsync certbot python3-certbot-ngin
 mkdir -p "$HK_WEB_DIR"
 rsync -a --delete "$SRC/index.html" "$SRC"/*.css "$SRC"/*.js "$SRC/assets" "$HK_WEB_DIR/"
 chmod -R a+rX "$HK_WEB_DIR"   # nginx читает файлы сайта
+bash "$SRC/scripts/android-key.sh" links || echo "Подтверждение для приложения Android не записано: bash $SRC/scripts/android-key.sh links"
 # Ссылки для превью (og:url, og:image) в index.html написаны для healk.site — подставляем свой домен.
 sed -i "s#https://healk\.site/#https://$HK_DOMAIN/#g" "$HK_WEB_DIR/index.html"
 

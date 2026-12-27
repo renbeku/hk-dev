@@ -1,0 +1,27 @@
+plugins { id 'com.android.application' }
+
+// Номер версии один на всё: android/version.txt. 1.2.3 превращается в versionCode 10203.
+def ver = rootProject.file('version.txt').text.trim()
+def (a, b, c) = ver.tokenize('.')*.toInteger()
+
+android {
+    namespace = 'site.healk.patient'
+    compileSdk = 36
+    defaultConfig {
+        applicationId = 'site.healk.patient'   // не менять: с другим именем телефон считает приложение новым
+        minSdk = 26
+        targetSdk = 36
+        versionCode = a * 10000 + b * 100 + c
+        versionName = ver
+    }
+    buildTypes {
+        // Тестовая сборка ставится рядом с настоящей и подписана временным ключом.
+        debug { applicationIdSuffix = '.test' }
+        // Настоящую подписывает только шаг release в .github/workflows/android.yml.
+        release { minifyEnabled = true; shrinkResources = true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt') }
+    }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    lint { abortOnError = true }
+}
+
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0' }
