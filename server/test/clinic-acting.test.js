@@ -273,8 +273,17 @@ test('свои права замещающего действуют в его г
   await set('ruler', all); assert.deepEqual(await list(C.cardio), whole); good(await C.cardio.get(`${A}/patients/${other}`));
   // Второй филиал: своё право там не действует, временное не действует в своём.
   await unlock(C.owner); good(await end(C.owner, 'ruler')); const north0 = (await me(C.rulerN)).permissions; good(await act(C.owner, 'rulerN', 'ruler')); await set('ruler', all.filter((p) => p !== 'patients'));
-  assert.deepEqual((await me(C.rulerN)).branchIds.sort(), [main, north].sort()); assert.deepEqual(await list(C.rulerN), ['Пациент Севера']); assert.deepEqual(await list(C.rulerN, '?branch=' + main), []); bad(await C.rulerN.get(`${A}/patients/${own}`), 404);
+  assert.deepEqual((await me(C.rulerN)).branchIds.sort(), [main, north].sort()); assert.deepEqual(await list(C.rulerN), ['Пациент Севера']); { const x = await me(C.rulerN); assert.deepEqual([x.bounded, x.somePatients], [false, true]); } assert.deepEqual(await list(C.rulerN, '?branch=' + main), []); bad(await C.rulerN.get(`${A}/patients/${own}`), 404);
   await set('ruler', all); await set('rulerN', north0.filter((p) => p !== 'patients'));
   const now = await list(C.rulerN); assert.ok(now.includes('Пациент Главного') && !now.includes('Пациент Севера')); await set('rulerN', north0); assert.ok((await list(C.rulerN)).includes('Пациент Севера'));
+  await unlock(C.owner); good(await end(C.owner, 'ruler'));
+  // Границы одинаковые: регистратор того же филиала видит телефон в окне приёма, как и до замещения.
+  await db.query('UPDATE clinic_members SET branch_ids = $2 WHERE id = $1', [ID.clerk, [main]]); const visit = good(await C.clerk.get(`${A}/appts?from=${mon}`)).appts.find((x) => x.patient === 'Пациент Главного').id, tel = async () => good(await C.clerk.get(`${A}/appts/${visit}`)).patient.phone;
+  await unlock(C.owner); good(await C.owner.patch(`${A}/patients/${own}`, { phone: '+37491123456' })); const was = await tel(); assert.equal(was, '+37491123456');
+  await set('ruler', all.filter((p) => p !== 'patients')); await unlock(C.owner); good(await act(C.owner, 'clerk', 'ruler')); assert.equal((await me(C.clerk)).post, 'manager'); assert.equal(await tel(), was);
+  // Права, которое у управляющего забрали, замещающий его главврач никому не раздаёт, хотя сам его имеет.
+  await unlock(C.owner); good(await end(C.owner, 'ruler')); good(await act(C.owner, 'chief', 'ruler')); await unlock(C.chief);
+  assert.ok((await me(C.chief)).permissions.includes('patients')); const hire = (permissions) => C.chief.post(A + '/members', { name: 'Стойка Вторая', post: 'reception', branchIds: [main], permissions });
+  bad(await hire(['appts.view', 'patients']), 403, 'rights_exceed'); const { id } = good(await hire(['appts.view'])); bad(await C.chief.patch(`${A}/members/${id}`, { permissions: ['appts.view', 'patients'] }), 403, 'rights_exceed');
   await unlock(C.owner); good(await end(C.owner, 'ruler'));
 });
