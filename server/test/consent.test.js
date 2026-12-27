@@ -2,7 +2,7 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { validConsent } from '../src/clinic-consent.js';
+import { EDITIONS, validConsent } from '../src/clinic-consent.js';
 import { setup, Client } from './helpers.js';
 import { purgeUser } from '../src/purge.js';
 import { tx } from '../src/lib.js';
@@ -59,4 +59,13 @@ test('редакция документов совпадает с датой, к
   assert.ok(validConsent({ version: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` }), 'действующая редакция принимается, даже если датирована вперёд');
   assert.ok(!validConsent({ version: `${y + 1}-01-01` }));
   assert.ok(s.includes(`ru: 'Редакция от ${d} ${months[m - 1]} ${y} года'`), 'VERSION и DATE в legal.js меняются вместе');
+});
+
+test('согласие только с вышедшей редакцией: действующая и прежние годятся, выдуманная дата нет', async () => {
+  const now = fs.readFileSync(new URL('../../legal.js', import.meta.url), 'utf8').match(/const VERSION = '([\d-]+)'/)[1];
+  assert.ok(EDITIONS.includes(now), 'новую редакцию добавьте в EDITIONS (clinic-consent.js)');
+  for (const version of EDITIONS) assert.ok(validConsent({ version }), version);
+  for (const version of ['1900-01-01', '2026-12-20', '2027-06-01', new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10)]) assert.ok(!validConsent({ version }), version);
+  assert.equal((await reg({ login: 'cons_old', consent: { version: '1900-01-01', lang: 'ru' } })).json.error, 'consent_required');
+  assert.equal((await reg({ login: 'cons_old', consent: { version: '2026-12-28', lang: 'ru' } })).status, 200, 'приложение открыто с прошлой редакцией');
 });

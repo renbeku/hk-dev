@@ -172,7 +172,7 @@ export async function createAppt(q, app, { patient, doctorId, clinicId, at, serv
   if (!clinic) await notify(q, app, doctorId, { kind: 'appt_new', title: 'Новая запись', body: `${who} · ${when(at, tz)}${service ? ' · ' + service.slice(0, 80) : ''}`, open: 'schedule', actor: patient.id, who });
   const doc = (await q.query('SELECT u.display_name, u.role, hk_pub_name(u.display_name, u.role) AS name, p.address FROM users u LEFT JOIN profiles p ON p.user_id = u.id WHERE u.id = $1', [doctorId])).rows[0] || {};
   // Пациенту письмо с подтверждением (за сутки придёт ещё напоминание). Из медцентра оно уходит, когда запись подтвердят.
-  if (own) { if (!clinic) mailLater(app, patient.id, (lang) => MAIL[lang].booked({ doctor: doc.name, at, tz, clinic: '', service, address: doc.address })); }
+  if (own) { if (!clinic) mailLater(q, app, patient.id, (lang) => MAIL[lang].booked({ doctor: doc.name, at, tz, clinic: '', service, address: doc.address })); }
   else await notify(q, app, patient.id, { kind: 'appt_new', title: clinic ? 'HealKap отправил вашу запись в медцентр' : 'HealKap записал вас на приём', body: `${careName(doc.display_name, doc.role) || 'Врач'} · ${when(at, tz)}`, open: 'appointments', actor: doctorId, who: careName(doc.display_name, doc.role) });
   return { id, minutes, wait: !!clinic };
 }
@@ -183,7 +183,7 @@ export async function onConfirmed(q, app, a) {
   if (!a.patient_user) return;
   await notify(q, app, a.patient_user, { kind: 'appt_confirmed', title: 'Запись подтверждена', body: `${a.doctor_name} · ${when(a.starts_at, a.tz)}`, open: 'appointments', actor: a.doctor_id, who: a.doctor_name });
   const p = (await q.query(`SELECT (SELECT display_name FROM users WHERE id = b.clinic_id) AS clinic, ${PLACE} AS address FROM clinic_branches b WHERE b.id = $1`, [a.branch_id])).rows[0] || {};
-  mailLater(app, a.patient_user, (lang) => MAIL[lang].booked({ doctor: a.doctor_name, at: a.starts_at, tz: a.tz, clinic: p.clinic || '', service: a.service, address: p.address }));
+  mailLater(q, app, a.patient_user, (lang) => MAIL[lang].booked({ doctor: a.doctor_name, at: a.starts_at, tz: a.tz, clinic: p.clinic || '', service: a.service, address: p.address }));
 }
 /** Новое время для записи к тому же врачу по его личному графику. Записи через кабинет переносит сам медцентр. a: строка appointments, замок врача уже взят (lockAppt). */
 export async function moveTime(q, a, at) {
@@ -192,6 +192,6 @@ export async function moveTime(q, a, at) {
   if (t.place?.cabinet) throw new HttpError(409, 'clinic_booking');   // врач теперь принимает по сменам медцентра
   const { minutes } = await freeAt(q, t, at, a.id);
   if (a.patient_id) await patientFree(q, a.patient_id, at, minutes, a.id);
-  await q.query('UPDATE appointments SET starts_at = $2, minutes = $3, reminded_at = CASE WHEN starts_at = $2 THEN reminded_at END, ver = ver + 1 WHERE id = $1', [a.id, at, minutes]);
+  await q.query('UPDATE appointments SET starts_at = $2, minutes = $3, reminded_at = CASE WHEN starts_at = $2 THEN reminded_at END, remind_tries = CASE WHEN starts_at = $2 THEN remind_tries ELSE 0 END, remind_next_at = CASE WHEN starts_at = $2 THEN remind_next_at END, ver = ver + 1 WHERE id = $1', [a.id, at, minutes]);
   return minutes;
 }

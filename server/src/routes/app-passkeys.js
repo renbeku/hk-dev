@@ -134,7 +134,7 @@ export function passkeyRoutes(app, { csrf, statusGate, useCode, countFail, verif
       await notify(q, app, me, { kind: 'account_passkey', title: 'Добавлен ключ для входа', body: `${ua(req)}. Если это были не вы, удалите ключ в настройках.`, open: 'settings' });
       return r.rows[0].id;
     });
-    mailLater(app, me, (lang) => MAIL[lang].newPasskey({ device: ua(req), ip: req.ip }));
+    mailLater(db, app, me, (lang) => MAIL[lang].newPasskey({ device: ua(req), ip: req.ip }));
     return { ok: true, id };
   });
   app.delete('/app/me/passkeys/:id', { preHandler: person, config: limit, schema: { params: { type: 'object', required: ['id'], properties: { id: uuid } } } }, async (req) => {
