@@ -21,5 +21,5 @@ adb install -r "$APK"; adb install -r "$TEST"
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS   # окно Android закрыло бы экран посреди проверки
 timeout 600 adb shell am instrument -w $PKG.test/androidx.test.runner.AndroidJUnitRunner | tee shots/result.txt || true
 adb pull "/sdcard/Android/data/$PKG/files/screens/." shots/ || true
-grep -q '^OK (' shots/result.txt || { adb logcat -d -s AndroidRuntime:E | tail -40; echo "Путь пациента не пройден, см. shots/"; exit 1; }
+grep -q '^OK (' shots/result.txt || { adb logcat -d -s ComposeInternal:E AndroidRuntime:E TestRunner:E | grep -vE "^-" | cut -c1-300 | head -60; echo "Путь пациента не пройден, см. shots/"; exit 1; }
 echo "Путь пациента пройден"

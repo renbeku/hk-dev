@@ -38,6 +38,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.Alignment
@@ -108,6 +109,8 @@ class MainActivity : FragmentActivity() {
         while (true) { runCatching { Hk.chats.refresh(); Hk.chats.flush(); Hk.unreadNotes = Hk.api.get("/app/notifications/count").int("unread") ?: 0 }; delay(20_000) }
     } }
     LaunchedEffect(owner) { owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { runCatching { Calls.check() }; delay(4000) } } }
+    // Ушли на другую страницу или вкладку: клавиатура прошлой закрывается.
+    val focus = LocalFocusManager.current; LaunchedEffect(Nav.tab, Nav.stack.toList()) { focus.clearFocus() }
     AskNotifications(); LinkLayer(); ConfirmLayer()
     Box(Modifier.fillMaxSize()) {
         // Пока поверх открыта страница, вкладки под ней не видны и для чтения с экрана.
@@ -126,7 +129,7 @@ class MainActivity : FragmentActivity() {
             (if (fwd) slideInHorizontally(tween(260)) { it / 3 } + fadeIn(tween(200)) togetherWith fadeOut(tween(200)) else fadeIn(tween(160)) togetherWith slideOutHorizontally(tween(240)) { it / 3 } + fadeOut(tween(200))).apply { targetContentZIndex = targetState.size.toFloat() }
         }, contentKey = { it.size to it.lastOrNull() }, label = "pages") { st ->
             val r = st.lastOrNull()
-            if (r != null) Box(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { }) { key(r) { keep.SaveableStateProvider("$r") { Screen(r) } } } else Box(Modifier)
+            if (r != null) Box(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { }) { key(r) { keep.SaveableStateProvider("${st.size} $r") { Screen(r) } } } else Box(Modifier)
         }
         BackHandler(Nav.stack.isNotEmpty()) { Nav.back() }
     }
