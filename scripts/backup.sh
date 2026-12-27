@@ -32,8 +32,9 @@ cp /etc/healkap/healkap.env "$T/healkap.env"
 FILES=(db.dump healkap.env)
 [ -f /etc/healkap/migrate.env ] && { cp /etc/healkap/migrate.env "$T/migrate.env"; FILES+=(migrate.env); }
 [ -f /etc/healkap/s3.env ] && { cp /etc/healkap/s3.env "$T/s3.env"; FILES+=(s3.env); }   # после переезда копии сами пойдут в то же хранилище
+[ -f /etc/healkap/android-release.p12 ] && { cp /etc/healkap/android-release.p12 "$T/android-release.p12"; FILES+=(android-release.p12); }   # без этого ключа приложение для Android не обновить
 tar -C "$T" -czf "$T/backup.tar.gz" "${FILES[@]}"
-rm -f "$T/db.dump" "$T/healkap.env" "$T/migrate.env" "$T/s3.env"
+rm -f "$T/db.dump" "$T/healkap.env" "$T/migrate.env" "$T/s3.env" "$T/android-release.p12"
 node "$SRC/server/src/filecrypt.js" encrypt "$T/backup.tar.gz" "$OUT.part"
 mv "$OUT.part" "$OUT"   # в папке появляется только готовый файл
 # Ротация: только при записи в папку копий по умолчанию. Старые незашифрованные копии тоже уходят по очереди.

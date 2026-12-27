@@ -5,5 +5,8 @@ desktop/dist/
 !.env.example
 *.key
 *.pem
+*.p12
+*.keystore
+*.jks
 __pycache__/
 desktop/shots/

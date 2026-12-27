@@ -313,7 +313,7 @@
 
   /* ---------- первый экран и адреса /me (пациент) и /dr (врач) ---------- */
   const PATHS = { patient: '/me', doctor: '/dr' };
-  const roleAt = () => Object.keys(PATHS).find(r => PATHS[r] === location.pathname.toLowerCase().replace(/\/$/, '')) || '';
+  const roleAt = () => Object.keys(PATHS).find(r => PATHS[r] === location.pathname.toLowerCase().replace(/\/$/, '')) || (document.documentElement.classList.contains('patient-app') ? 'patient' : '');
   const here = (path, push) => { try { history[push ? 'pushState' : 'replaceState'](push ? { au: 1 } : null, '', path); } catch (_) {} };
   // Вход по коду из письма, если на сервере настроена почта (emailCode); иначе прежний, по паролю.
   let codeOn = LS.get('hk_mail_on') === true, cfgOk = false, byPw = false, signup = null;   // пока сервер не ответил, верим прошлому ответу
