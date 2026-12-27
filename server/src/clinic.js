@@ -2,7 +2,7 @@
 // но каждый адрес /api/app/… для него закрыт, пока он не назван в ROUTES: новый маршрут сам по себе не откроется.
 import { sha256, newToken } from './crypto.js';
 import { HttpError } from './lib.js';
-import { CURRENT, DEPTS, LEAD_ONLY, POST_RIGHTS, SHARED, WIDE, postNow } from './clinic-posts.js';
+import { CURRENT, DEPTS, ENTRY, LEAD_ONLY, POST_RIGHTS, SHARED, WIDE, postNow } from './clinic-posts.js';
 
 export const CLINIC_COOKIE = 'hk_clinic', DEVICE_COOKIE = 'hk_clinic_dev';
 // Статусы медцентра, при которых сотрудники могут работать.
@@ -160,7 +160,7 @@ async function loadClinic(app, req) {
        FROM sessions s JOIN ${CURRENT} m ON m.id = s.member_id JOIN clinic_devices d ON d.id = s.device_id
        JOIN clinics c ON c.user_id = m.clinic_id JOIN users u ON u.id = c.user_id
       WHERE s.token_hash = $1 AND s.kind = 'clinic' AND s.revoked_at IS NULL AND s.expires_at > now()
-        AND m.status = 'active' AND (m.access_until IS NULL OR m.access_until > now()) AND d.status = 'active'
+        AND m.status = 'active' AND ${ENTRY} AND d.status = 'active'
         AND c.status = ANY($2) AND u.status = 'active'`, [sha256(req.cookies[CLINIC_COOKIE]), OPEN_STATUS])).rows[0];
   if (!r) return null;
   return {

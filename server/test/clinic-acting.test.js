@@ -195,3 +195,61 @@ test('смена должности, увольнение и приостано�
   good(await C.owner.post(`${A}/members/${ID.manager}/suspend`)); assert.equal((await me(C.chief)).post, 'manager', 'на время отпуска вход управляющего можно закрыть');
   good(await C.owner.post(`${A}/members/${ID.manager}/dismiss`)); assert.equal((await me(C.chief)).post, 'chief');
 });
+
+/** Новый врач медцентра замещает заведующего и уже вошёл по временному входу. */
+async function tempDoctor(login) {
+  const d = (await db.query(`INSERT INTO users(role, status, display_name, login, city) VALUES('doctor','active',$1,$1,'Ереван') RETURNING id`, [login])).rows[0].id;
+  await db.query(`INSERT INTO profiles(user_id, kind, published) VALUES($1,'doctor',true)`, [d]); await db.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2)', [clinic, d]);
+  await unlock(C.owner); const key = async (id) => good(await C.owner.post(`${A}/members/${id}/key`)).code;
+  const { id } = good(await C.owner.post(`${A}/members/${ID.head}/acting`, { doctorId: d, until: addDays(today, 3) })), c = await enter(await key(id), login);
+  assert.equal((await me(c)).post, 'head'); return { d, id, c, spare: await key(id) };
+}
+const free = async () => (await db.query('UPDATE clinic_acting SET ended_at = now() WHERE ended_at IS NULL')) && db.query(`UPDATE clinic_members m SET access_until = now() WHERE EXISTS (SELECT 1 FROM clinic_acting a WHERE a.member_id = m.id AND a.temp)`);
+const shut = async (x) => {
+  bad(await x.c.get(A + '/me'), 401); bad(await x.c.get(A + '/patients'), 401); bad(await new Client(app).post(A + '/activate', { key: x.spare }), 400, 'bad_key');
+  const o = good(await x.c.post(A + '/login/options')); bad(await x.c.post(A + '/login', { challengeId: o.challengeId, response: x.c.k.get(o.options) }), 403, 'access_closed');
+};
+
+test('врач ушёл из медцентра или его аккаунт закрыт: временный вход и замещение заканчиваются сразу', async () => {
+  await free(); await unlock(C.owner); const over = async (x) => (await db.query('SELECT ended_at IS NOT NULL AS over FROM clinic_acting WHERE member_id = $1 ORDER BY created_at DESC LIMIT 1', [x.id])).rows[0].over;
+  // Исключил медцентр, ушёл сам, поправили состав в панели, заблокировали аккаунт, удалили аккаунт.
+  const ways = {
+    kicked: async () => good(await C.owner.post('/clinic/api/app/workplaces/remove', { peerId: ways.d })),
+    panel: async () => good(await hk.req('PUT', `/api/panel/profiles/${clinic}/staff`, { reason: 'Состав врачей изменён', doctorIds: (await db.query('SELECT doctor_id FROM clinic_staff WHERE clinic_id = $1 AND doctor_id <> $2', [clinic, ways.d])).rows.map((r) => r.doctor_id) })),
+    blocked: async () => { good(await hk.post(`/api/panel/accounts/${ways.d}/block`, { reason: 'Проверка аккаунта' })); },
+    raw_staff: () => db.query('DELETE FROM clinic_staff WHERE doctor_id = $1', [ways.d]),        // мимо кода: держит проверка при запросе
+    raw_status: () => db.query(`UPDATE users SET status = 'deleted' WHERE id = $1`, [ways.d]),
+  };
+  for (const w of ['kicked', 'panel', 'blocked', 'raw_staff', 'raw_status']) {
+    const x = await tempDoctor(w); ways.d = x.d; await ways[w](); await shut(x);
+    if (!w.startsWith('raw')) { assert.equal(await over(x), true, w); const e = await last('member.acting_end'); assert.deepEqual([e.target, e.after.instead], [(await db.query('SELECT full_name FROM clinic_members WHERE id = $1', [x.id])).rows[0].full_name, 'head']); }
+    // Прежнее не мешает назначить другого.
+    await unlock(C.owner); const next = await C.owner.post(`${A}/members/${ID.head}/acting`, { doctorId: dN, until: today }); assert.equal(next.status, 200, w + JSON.stringify(next.json)); await free();
+  }
+});
+
+test('у замещающего не больше прав, чем сейчас у того, кого замещают', async () => {
+  await free(); await unlock(C.owner);
+  await add('boss', C.owner, { post: 'manager', branchIds: [main] }); await add('clerk', C.owner, { post: 'reception', branchIds: [main] });
+  const stand = async () => { await unlock(C.owner); good(await act(C.owner, 'clerk', 'boss')); assert.equal((await me(C.clerk)).post, 'manager'); }, edit = async (who, b) => { await unlock(C.owner); return good(await C.owner.patch(`${A}/members/${ID[who]}`, b)); };
+  // Забрали одно право: у замещающего его тоже нет, вернули: снова есть.
+  await stand(); const all = (await me(C.boss)).permissions; assert.ok((await me(C.clerk)).permissions.includes('schedule.edit'));
+  await edit('boss', { permissions: all.filter((p) => p !== 'schedule.edit') }); assert.ok(!(await me(C.clerk)).permissions.includes('schedule.edit')); assert.equal((await me(C.clerk)).post, 'manager');
+  await edit('boss', { permissions: all }); assert.ok((await me(C.clerk)).permissions.includes('schedule.edit'));
+  // Понизили: замещение закончилось и не оживает, когда должность вернули.
+  await edit('boss', { post: 'admin' }); let m = await me(C.clerk); assert.deepEqual([m.post, m.acting], ['reception', null]); assert.ok(!m.permissions.includes('staff.manage'));
+  await unlock(C.clerk); bad(await C.clerk.post(`${A}/members/${ID.head}/suspend`), 403); await edit('boss', { post: 'manager' }); assert.equal((await me(C.clerk)).post, 'reception');
+  // Перевели в другой филиал: свои записи замещающего там не нужны, замещение закончилось.
+  await stand(); await C.owner.post(`${A}/members/${ID.managerN}/suspend`); await edit('boss', { branchIds: [north] }); m = await me(C.clerk); assert.deepEqual([m.post, m.branchIds], ['reception', [main]]); await edit('boss', { branchIds: [main] });
+  // Срок доступа того, кого замещают, вышел: держит проверка при запросе.
+  await stand(); await db.query(`UPDATE clinic_members SET access_until = now() - interval '1 second' WHERE id = $1`, [ID.boss]); assert.equal((await me(C.clerk)).post, 'reception'); await db.query('UPDATE clinic_members SET access_until = NULL WHERE id = $1', [ID.boss]);
+  assert.equal((await me(C.clerk)).post, 'manager'); await edit('boss', { post: 'admin' });
+});
+
+test('временный вход врача сужается вместе с тем, кого он замещает; закончившийся не мешает закрыть филиал', async () => {
+  await free(); await unlock(C.owner); const eyes = good(await C.owner.post(A + '/departments', { name: 'Глазное', doctorIds: [dN] })).id, both = good(await C.owner.patch(`${A}/members/${ID.head}`, { departmentIds: [heart, eyes] })); assert.ok(both);
+  const x = await tempDoctor('narrow'); assert.deepEqual((await me(x.c)).departments.sort(), ['Глазное', 'Кардиология']);
+  await unlock(C.owner); good(await C.owner.patch(`${A}/members/${ID.head}`, { departmentIds: [heart] })); let m = await me(x.c); assert.deepEqual([m.post, m.departments], ['head', ['Кардиология']]);
+  good(await C.owner.post(`${A}/members/${ID.head}/dismiss`)); await shut(x);
+  const spare = good(await C.owner.post(A + '/branches', { name: 'Запасной', tz: T })).id; await db.query('UPDATE clinic_members SET branch_ids = $2 WHERE id = $1', [x.id, [spare]]); await unlock(C.owner); good(await C.owner.post(`${A}/branches/${spare}/archive`));
+});

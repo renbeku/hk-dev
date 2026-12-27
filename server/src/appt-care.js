@@ -5,6 +5,7 @@
 import { audit, tx, HttpError } from './lib.js';
 import { ACTIVE_SQL, apptLog, lockAppts, unconfirmed } from './clinic-book.js';
 import { clinicAudit } from './clinic.js';
+import { endDoctors } from './clinic-acting.js';
 import { when } from './booking.js';
 import { careName } from './names.js';
 import { notify } from './notify.js';
@@ -61,11 +62,13 @@ export async function leaveClinic(q, app, { clinic, doctors, agreed, names = tru
     throw new HttpError(409, 'doctor_has_appts', { count: rows.length, hidden, appts: seen.slice(0, 200).map((a) => ({ id: a.id, at: a.starts_at, day: localDay(a.starts_at, a.tz), t: localTime(a.starts_at, a.tz), minutes: a.minutes,
       branchId: a.branch_id, doctorId: a.doctor_id, ...(names ? { patient: a.patient, service: a.service } : {}) })) });
   }
+  await endDoctors(q, { doctors, clinic, req: how.req, who: how.who });
   return cancel(q, app, rows, { reason: 'Врач больше не работает в медцентре', ...how });
 }
 
 /** Аккаунт удалён: все его будущие записи отменяются. Обратно они не возвращаются и после восстановления: время могли занять. */
 export async function dropAppts(q, app, id, req) {
+  await endDoctors(q, { doctors: [id], req });
   const rows = await list(q, MINE, [id]), of = (key) => rows.filter((a) => a[key] === id), how = { who: 'HealKap', req, journal: true };
   await cancel(q, app, of('doctor_id'), { ...how, reason: 'Аккаунт врача удалён', titles: { patient: (a) => `${side(a)} больше не принимает в HealKap, запись отменена`, clinic: 'Аккаунт врача удалён, запись отменена' } });
   await cancel(q, app, of('patient_id').filter((a) => a.doctor_id !== id), { ...how, reason: 'Аккаунт пациента удалён', titles: { doctor: 'Аккаунт пациента удалён, запись отменена', clinic: 'Аккаунт пациента удалён, запись отменена' } });
@@ -76,6 +79,7 @@ export async function dropAppts(q, app, id, req) {
 const cancelStale = (q, app, rows, req) => cancel(q, app, rows, { who: 'HealKap', req, journal: true, reason: 'Врач недоступен за сутки до приёма', titles: { patient: (a) => `${side(a)} недоступен, запись отменена`, doctor: 'Аккаунт заблокирован, запись отменена' } });
 /** Аккаунт заблокирован: записи остаются, вторую сторону и медцентр предупреждаем. Возвращает, сколько записей осталось и сколько отменено. */
 export async function pauseAppts(q, app, id, req) {
+  await endDoctors(q, { doctors: [id], req });
   const rows = await list(q, MINE, [id]), soon = rows.filter((a) => a.doctor_id === id && !a.clinic_id && a.starts_at - Date.now() < DAY);
   await cancelStale(q, app, soon, req);
   for (const a of rows) {
