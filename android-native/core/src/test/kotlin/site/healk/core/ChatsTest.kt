@@ -26,6 +26,12 @@ class ChatsTest {
         assertTrue(phone.store.rows("outbox", "").isEmpty() && phone.store.rows("outfile", "").isEmpty())
     }
 
+    /** Быстро написанные подряд сообщения ждут и уходят в том же порядке. */
+    @Test fun waitingKeepsOrder() = runBlocking {
+        val id = chats.start(doc.id); chats.open(id); val words = List(30) { "Строка $it" }; words.forEach { chats.send("text", it) }
+        val again = Chats(phone.api, phone.store, E2ee(phone.api, phone.store, this)); again.open(id); assertEquals(words, again.room.value!!.msgs.map { it.text })
+    }
+
     @Test fun talk() = runBlocking {
         tool("state", "login" to doc.login); val id = chats.start(doc.id); chats.open(id); chats.send("text", "Вопрос")
         tool("send", "from" to doc.login, "to" to anna.login, "body" to "Ответ"); chats.poll()

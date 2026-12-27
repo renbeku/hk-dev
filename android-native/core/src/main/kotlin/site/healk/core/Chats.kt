@@ -144,10 +144,14 @@ class Chats(private val api: Api, private val store: Store, private val e2ee: E2
     suspend fun send(type: String, text: String = "", reply: Reply? = null, place: JsonObject? = null, bytes: ByteArray? = null, mime: String = "", name: String = "", seconds: Int? = null) {
         val r = _room.value ?: return
         val payload = obj("body" to text, "reply" to reply?.let { obj("who" to it.who, "text" to it.text) }, "location" to place)
-        val w = Waiting("p" + UUID.randomUUID(), r.id, r.peer, type, payload, seconds, bytes?.let { mime }, bytes?.let { name }, System.currentTimeMillis())
+        val w = Waiting("p" + UUID.randomUUID(), r.id, r.peer, type, payload, seconds, bytes?.let { mime }, bytes?.let { name }, moment())
         put(shownWaiting(w, bytes, Msg.Status.SENDING))
         try { sending.withLock { deliver(w, bytes, false) } } catch (e: Exception) { drop(w.id); if (e is HkError && e.code == "peer_key_changed") checkKey(); throw e }
     }
+
+    private val lastMoment = java.util.concurrent.atomic.AtomicLong()
+    /** Время отправки, у каждого сообщения своё: по нему ждущие сообщения уходят по порядку. */
+    private fun moment() = lastMoment.updateAndGet { maxOf(it + 1, System.currentTimeMillis()) }
 
     private fun shownWaiting(w: Waiting, bytes: ByteArray?, s: Msg.Status) = shown(Msg(w.id, true, w.type, Instant.ofEpochMilli(w.at), seconds = w.seconds ?: 0, status = s, local = bytes), w.payload)
         .copy(file = w.mime?.let { obj("mime" to it, "name" to w.name, "size" to (bytes?.size ?: 0)) })
