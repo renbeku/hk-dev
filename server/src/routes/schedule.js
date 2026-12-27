@@ -111,17 +111,18 @@ export default async function (app) {
   });
 
   // ---- Пациент: свободные окна врача и запись ----
-  app.get('/app/doctors/:id/slots', { preHandler: auth(), schema: { params: { type: 'object', properties: { id: uuid } }, querystring: { type: 'object', properties: { ...rangeQ.properties, clinic: uuid } } } }, async (req) => {
+  app.get('/app/doctors/:id/slots', { preHandler: auth(), schema: { params: { type: 'object', properties: { id: uuid } }, querystring: { type: 'object', properties: { ...rangeQ.properties, days: { type: 'integer', minimum: 1, maximum: 181 }, clinic: uuid } } } }, async (req) => {
     const t = await target(db, req.params.id, req.query.clinic).catch((e) => { if (e.status !== 409) throw e; return { no: e.code }; });
     if (t.no) return { booking: false, reason: t.no, days: [] };   // врач не подключён к медцентру или нужно выбрать врача
     const from = await startDay(req.query.from, t.id);
     if (!(await openFor(db, t))) return { booking: false, days: [] };
-    const days = req.query.days || 14, open = (c) => c.days.filter((d) => d.slots.some((s) => s.status === 'free'));
+    // Приложение просит дни с запасом, считаем не дальше, чем открыта запись: у медцентра до 90 дней, у личного графика сколько поставил врач.
+    const most = Math.max(90, (await rulesOf(db, t.id)).horizon) + 1, days = Math.min(req.query.days || 14, most), open = (c) => c.days.filter((d) => d.slots.some((s) => s.status === 'free'));
     let cal = await offer(db, t, from, days), list = open(cal);
     const why = reason(cal.days, list[0]?.day, cal.rules);
     const booked = req.auth.user.role === 'patient' && (await bookedTo(db, req.auth.user.id, t.id));   // к одному врачу одна предстоящая запись
     // Ближайшие недели заняты: ищем дальше, пока открыта запись, чтобы сразу показать первый свободный день.
-    for (let next = days; !list.length && next < 90; next += 31) list = open(await offer(db, t, addDays(from, next), 31));
+    for (let next = days; !list.length && next < most; next += 31) list = open(await offer(db, t, addDays(from, next), 31));
     // Пациенту только дни со свободным временем и только свободные окна: занятые он всё равно выбрать не может.
     // share: медцентр, которому пациент ещё не разрешал видеть дату рождения, пол и город. Приложение покажет галочку.
     const share = t.place?.cabinet && req.auth.user.role === 'patient' && await askShare(db, req.auth.user.id, t.place.id) ? { share: { id: t.place.id, name: (await db.query('SELECT display_name FROM users WHERE id = $1', [t.place.id])).rows[0].display_name } } : {};

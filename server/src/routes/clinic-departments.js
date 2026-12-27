@@ -1,6 +1,6 @@
 // Кабинет медцентра: отделения филиалов и врачи в них. По отделению врача сервер решает, чьи записи видит сотрудник с границей (doctorScope в src/clinic.js),
 // поэтому состав отделения меняется только после подтверждения личности.
-import { tx, HttpError } from '../lib.js';
+import { forgetLater, tx, HttpError } from '../lib.js';
 import { branchScope as scope, clinicAudit, needStepup } from '../clinic.js';
 import { TEMP_OVER } from '../clinic-posts.js';
 import { keepActing, movedActing } from '../clinic-acting.js';
@@ -86,7 +86,7 @@ export default async function (app) {
     const d = await one(q, req), name = (req.body.name ?? d.name).trim(), branch = req.body.branchId ? await branchOf(q, req, req.body.branchId) : d.branch_id, from = d.branch_id;
     if (req.body.check) await q.query('SAVEPOINT preview');
     const { people, ended } = branch === from ? { people: [], ended: [] } : await movePeople(q, req, d, branch);
-    if (req.body.check) { await q.query('ROLLBACK TO SAVEPOINT preview'); return { people, ended }; }
+    if (req.body.check) { await q.query('ROLLBACK TO SAVEPOINT preview'); forgetLater(q); return { people, ended }; }
     if (branch !== from) {
       // Вместе с отделением в другой филиал переходят его врачи и сотрудники, которым открыто только оно. Врач, у которого там уже есть отделение, остаётся в том.
       await q.query('DELETE FROM clinic_staff_departments x USING clinic_staff_departments y WHERE x.department_id = $1 AND y.clinic_id = x.clinic_id AND y.doctor_id = x.doctor_id AND y.branch_id = $2', [d.id, branch]);

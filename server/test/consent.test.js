@@ -2,7 +2,7 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { validConsent } from '../src/clinic-consent.js';
+import { EDITIONS, validConsent } from '../src/clinic-consent.js';
 import { setup, Client } from './helpers.js';
 import { purgeUser } from '../src/purge.js';
 import { tx } from '../src/lib.js';
@@ -23,7 +23,8 @@ test('пациент регистрируется с 16 лет: в день ро
 });
 
 test('без согласия аккаунта нет; редакция не может быть из будущего', async () => {
-  assert.equal((await reg({ login: 'no_cons', consent: undefined })).json.error, 'consent_required');
+  const old = await reg({ login: 'no_cons', consent: undefined });   // старое приложение показывает message только при 503
+  assert.deepEqual([old.status, old.json.error, old.json.message], [503, 'app_old', 'Обновите приложение: закройте его полностью и откройте снова.']);
   assert.equal((await reg({ login: 'no_cons', consent: { version: '2999-01-01', lang: 'ru' } })).json.error, 'consent_required');
   assert.equal((await reg({ login: 'no_cons', consent: { version: '2026-12-25', lang: 'xx' } })).status, 400);
   assert.equal((await db.query(`SELECT 1 FROM users WHERE login = 'no_cons'`)).rowCount, 0);
@@ -46,7 +47,7 @@ test('регистрация без пароля: возраст и соглас
   await db.query(`INSERT INTO email_codes(token_hash, target, ip_hash, email_hash, role, signup_hash, expires_at) VALUES('t','t','i',$1,'patient',$2, now() + interval '1 hour')`, [hmac(cfg.hmacKey, 'email:' + email), sha256(signup)]);
   const free = (over) => reg({ login: 'cons_free', email, password: undefined, signup, captchaId: undefined, ...over });
   assert.equal((await free({ birth: born(15) })).json.error, 'bad_birth');
-  assert.equal((await free({ consent: undefined })).json.error, 'consent_required');
+  assert.equal((await free({ consent: undefined })).json.error, 'app_old');
   assert.equal((await free({ consent: { version: '2026-12-25', lang: 'en' } })).json.me?.login, 'cons_free');
   const row = (await db.query(`SELECT u.pw_hash, c.version::text, c.lang FROM users u JOIN user_consents c ON c.user_id = u.id WHERE u.login = 'cons_free'`)).rows;
   assert.deepEqual(row, [{ pw_hash: null, version: '2026-12-25', lang: 'en' }]);
@@ -59,4 +60,13 @@ test('редакция документов совпадает с датой, к
   assert.ok(validConsent({ version: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` }), 'действующая редакция принимается, даже если датирована вперёд');
   assert.ok(!validConsent({ version: `${y + 1}-01-01` }));
   assert.ok(s.includes(`ru: 'Редакция от ${d} ${months[m - 1]} ${y} года'`), 'VERSION и DATE в legal.js меняются вместе');
+});
+
+test('согласие только с вышедшей редакцией: действующая и прежние годятся, выдуманная дата нет', async () => {
+  const now = fs.readFileSync(new URL('../../legal.js', import.meta.url), 'utf8').match(/const VERSION = '([\d-]+)'/)[1];
+  assert.ok(EDITIONS.includes(now), 'новую редакцию добавьте в EDITIONS (clinic-consent.js)');
+  for (const version of EDITIONS) assert.ok(validConsent({ version }), version);
+  for (const version of ['1900-01-01', '2026-12-20', '2027-06-01', new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10)]) assert.ok(!validConsent({ version }), version);
+  assert.equal((await reg({ login: 'cons_old', consent: { version: '1900-01-01', lang: 'ru' } })).json.error, 'consent_required');
+  assert.equal((await reg({ login: 'cons_old', consent: { version: '2026-12-28', lang: 'ru' } })).status, 200, 'приложение открыто с прошлой редакцией');
 });

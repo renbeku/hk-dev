@@ -25,14 +25,21 @@ export async function audit(q, { req, actor, action, targetType, targetId, befor
 export const keyId = (response) => (/^[\w-]{1,1500}$/.test(response?.id) ? response.id : '');
 
 export async function tx(pool, fn) {
-  const c = await pool.connect();
+  const c = await pool.connect(), later = [];
+  waiting.set(c, later);
   try {
     await c.query('BEGIN');
     const r = await fn(c);
-    await c.query('COMMIT');
+    // Сломанную транзакцию COMMIT молча отменяет и отвечает «ROLLBACK»: тогда сохранять было нечего и сообщать не о чем.
+    if ((await c.query('COMMIT')).command === 'COMMIT') later.forEach((f) => setImmediate(f));
     return r;
-  } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; } finally { c.release(); }
+  } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; } finally { waiting.delete(c); c.release(); }
 }
+const waiting = new WeakMap();   // соединение с открытой транзакцией -> что сделать после её сохранения
+/** Сделать после сохранения (push, письмо): операция отменилась, значит ничего не уходит. q: соединение из tx или пул, вне транзакции сразу. */
+export function afterCommit(q, fn) { const later = waiting.get(q); if (later) later.push(fn); else setImmediate(fn); }
+/** Забыть всё, что ждёт сохранения (вместе с ROLLBACK TO SAVEPOINT). */
+export const forgetLater = (q) => { const later = waiting.get(q); if (later) later.length = 0; };
 
 export async function createSession(pool, cfg, req, userId, kind) {
   // Режим обслуживания: войти в приложение могут только аккаунты из списка «Доступ во время обслуживания».

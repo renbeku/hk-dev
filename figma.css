@@ -319,6 +319,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display'
 .bk-days::-webkit-scrollbar{display:none}
 .bk-day{padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .bk-day small{font-weight:510;color:var(--sub)}
+.bk-mon{flex:none;align-self:center;font-size:0.8125rem;line-height:1.125rem;font-weight:510;color:var(--sub)}
 .bk-day b{font-weight:700}
 .bk-day.on small{color:#fff}
 .bk-times{display:grid;grid-template-columns:repeat(4,1fr);gap:0.5rem}

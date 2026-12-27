@@ -126,8 +126,11 @@ function askReason(title, text, label, action, danger) {
     onClick: (b, close, d) => run(b, async () => { const f = $('form', d); if (!f.reportValidity()) return; await action(f.elements.reason.value.trim()); close(); }) });
   $('#dlg [name=reason]').focus();
 }
-const askCancel = (ctx, a) => askReason(tr('Отменить запись?'), `${a.patient.name}, ${at(a.at, a.tz).text}. ${tr('Вернуть отменённую запись нельзя, можно создать новую.')}`, tr('Отменить запись'), async (reason) => {
-  await post(`/app/clinic/appts/${a.id}/status`, { v: a.v, status: 'cancelled', reason }); toast(ST.cancelled); await ctx.done(); ctx.counts?.();
+// Администратор и регистратор не составляют график: для них запись удаляется, окно снова свободно. На сервере это та же отмена, след остаётся в истории.
+const drops = (ctx) => !ctx.can('schedule.edit');
+const cancelText = (ctx) => (drops(ctx) ? tr('Удалить запись') : tr('Отменить запись'));
+const askCancel = (ctx, a) => askReason(drops(ctx) ? tr('Удалить запись?') : tr('Отменить запись?'), `${a.patient.name}, ${at(a.at, a.tz).text}. ${drops(ctx) ? tr('Окно снова станет свободным, пациент получит уведомление. Причина останется в истории записи.') : tr('Вернуть отменённую запись нельзя, можно создать новую.')}`, cancelText(ctx), async (reason) => {
+  await post(`/app/clinic/appts/${a.id}/status`, { v: a.v, status: 'cancelled', reason }); toast(drops(ctx) ? tr('Запись удалена') : ST.cancelled); await ctx.done(); ctx.counts?.();
 }, true);
 /** Перенос мышью: подтверждение и причина. */
 export const moveAppt = (ctx, br, a, to) => {
@@ -156,7 +159,7 @@ export async function openAppt(ctx, id) {
   dialog(tr`Запись № ${a.number}`, html`<div class="split"><div>${who}</div>${statusTag(a.status)}</div>
     <dl><dt>Когда</dt><dd class="cap">${dayLong(t.day)}, ${tr`${hm(t.min)} до ${hm(end.min)}`}</dd>${row(tr('Врач'), a.doctor)}${ctx.branches.length > 1 && row(tr('Филиал'), br?.name)}${row(tr('Кабинет'), br?.rooms.find((r) => r.id === a.roomId)?.name)}${row(tr('Услуга'), serviceText(a.service))}
       ${a.price > 0 && row(tr('Стоимость'), money(a.price, a.currency))}${a.discount > 0 && html`${row(tr('Скидка'), money(a.discount, a.currency))}${row(tr('Итого'), money(a.price - a.discount, a.currency))}`}${row(tr('Источник записи'), SRC[a.source])}${row(tr('Записал'), a.member)}${row(tr('Комментарий'), a.comment)}</dl>
-    ${edit && html`<div class="actions wrap">${step && html`<button type="button" class="btn primary" data-k="next">${step[1]}</button>`}${live && html`<button type="button" class="btn" data-k="edit">Изменить или перенести</button>`}${live && new Date(a.at) < new Date() && html`<button type="button" class="btn" data-k="noshow">Не явился</button>`}${live && html`<button type="button" class="btn danger" data-k="cancel">Отменить запись</button>`}</div>`}
+    ${edit && html`<div class="actions wrap">${step && html`<button type="button" class="btn primary" data-k="next">${step[1]}</button>`}${live && html`<button type="button" class="btn" data-k="edit">Изменить или перенести</button>`}${live && new Date(a.at) < new Date() && html`<button type="button" class="btn" data-k="noshow">Не явился</button>`}${live && html`<button type="button" class="btn danger" data-k="cancel">${cancelText(ctx)}</button>`}</div>`}
     <details class="log"><summary>История записи</summary><ul class="rows">${a.log.map((l) => html`<li><div><b>${DID[l.action]}</b>${change(l).map((x) => html`<small>${x}</small>`)}${l.reason && html`<small>${tr('Причина')}: ${l.reason}</small>`}<small>${word(l.who)}</small></div><small>${at(l.ts, a.tz).text}</small></li>`)}</ul></details>`, {
     onClick: (b, close) => {
       const k = b.dataset.k;
@@ -175,7 +178,7 @@ export async function confirmAppt(ctx, id) {
   const d = dialog(tr('Подтвердить запись'), html`<div class="split"><div><b>${a.patient.name}</b><small class="muted">${[a.patient.phone, a.patient.nick && '@' + a.patient.nick].filter(Boolean).join(', ')}</small></div>${statusTag(a.status)}</div>
     <dl><dt>Когда</dt><dd class="cap">${dayLong(t.day)}, <span id="when"></span></dd><dt>Врач</dt><dd>${a.doctor}</dd>${ctx.branches.length > 1 && html`<dt>Филиал</dt><dd>${br.name}</dd>`}${a.service && html`<dt>Услуга</dt><dd>${serviceText(a.service)}</dd>`}</dl>
     ${lengthField(a.minutes)}<div id="rooms"></div><p class="note" id="stop" hidden></p>
-    <div class="actions"><button type="button" class="btn" data-k="edit">Другое время</button>${late ? html`<button type="button" class="btn danger" data-k="cancel">Отменить запись</button>` : html`<button type="button" class="btn primary" data-k="ok">Подтвердить</button>`}</div>`, {
+    <div class="actions"><button type="button" class="btn" data-k="edit">Другое время</button>${late ? html`<button type="button" class="btn danger" data-k="cancel">${cancelText(ctx)}</button>` : html`<button type="button" class="btn primary" data-k="ok">Подтвердить</button>`}</div>`, {
     onClick: (b, close) => {
       if (longer(b)) return;
       if (b.dataset.k === 'edit') return editAppt(ctx, br, a);

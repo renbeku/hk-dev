@@ -7,6 +7,7 @@ import { ACTIVE_SQL, AWAY_SQL, stranded } from '../clinic-book.js';
 import { branchHours, clash, cut, insertShifts, needRoom, pin, refuse, span, taken, within } from '../clinic-hours.js';
 import { copyHours } from '../branch-hours.js';
 import { AVATAR_URL } from './app-avatar.js';
+import { scheduleChanged } from '../schedule-notice.js';
 import { addDays, dowOf, hmOf, localDay, momentOf, toMin, validDay, validZone } from '../zone.js';
 
 const uuid = { type: 'string', format: 'uuid' };
@@ -187,6 +188,7 @@ export default async function (app) {
     if (fresh.length > MAX_NEW) throw new HttpError(400, 'too_many');
     for (const s of fresh) { const c = clash(s, list); if (c) await refuse(q, req, c, { day: s.day }); }
     await insertShifts(q, cid(req), fresh.map(row));
+    await scheduleChanged(q, cid(req), [d.id]);
     await clinicAudit(q, { req, action: 'shift.create', target: d.name, doctor: d.id, branch: b.branchId, after: { from: first, to: last, count: fresh.length } });
     return { created: fresh.length };
   }));
@@ -202,6 +204,7 @@ export default async function (app) {
     await insertShifts(q, cid(req), parts.slice(1).map(row));
     await pin(q, { clinic: cid(req), doctor: s.doctor_id, branch: s.branch_id, day: s.day });
     await keepAppts(q, req, s);
+    await scheduleChanged(q, cid(req), [s.doctor_id]);
     await clinicAudit(q, { req, action: 'shift.edit', target: s.day, doctor: s.doctor_id, branch: s.branch_id, before: { time: `${hmOf(s.from_min)} ${hmOf(s.to_min)}` }, after: { time: `${hmOf(a)} ${hmOf(b)}` } });
     return { ok: true };
   }));
@@ -211,6 +214,7 @@ export default async function (app) {
     await q.query('DELETE FROM clinic_shifts WHERE id = $1', [s.id]);
     await pin(q, { clinic: cid(req), doctor: s.doctor_id, branch: s.branch_id, day: s.day });
     await keepAppts(q, req, s);
+    await scheduleChanged(q, cid(req), [s.doctor_id]);
     await clinicAudit(q, { req, action: 'shift.delete', target: s.day, doctor: s.doctor_id, branch: s.branch_id, before: { time: `${hmOf(s.from_min)} ${hmOf(s.to_min)}` } });
     return { ok: true };
   }));
@@ -230,6 +234,7 @@ export default async function (app) {
       for (const x of parts) { fresh.push(row(x)); list.push({ ...x, ...span(x) }); created++; }
     }
     await insertShifts(q, cid(req), fresh);
+    await scheduleChanged(q, cid(req), fresh.map((s) => s.doctor_id));
     await clinicAudit(q, { req, action: 'shift.copy', target: br.name, branch: br.id, after: { from, weeks, count: created } });
     return { created, skipped };
   }));
@@ -242,6 +247,7 @@ export default async function (app) {
     const d = await doctor(q, req, b.doctorId), branches = await placed(q, req, d.id);
     if ((await q.query('SELECT 1 FROM clinic_absences WHERE clinic_id = $1 AND doctor_id = $2 AND from_day <= $4 AND to_day >= $3', [cid(req), d.id, b.from, b.to])).rowCount) throw new HttpError(409, 'absence_exists');
     const id = (await q.query('INSERT INTO clinic_absences(clinic_id, doctor_id, kind, from_day, to_day) VALUES($1,$2,$3,$4,$5) RETURNING id', [cid(req), d.id, b.kind, b.from, b.to])).rows[0].id;
+    await scheduleChanged(q, cid(req), [d.id]);
     await clinicAudit(q, { req, action: 'absence.create', target: d.name, doctor: d.id, branches, after: { from: b.from, to: b.to } });
     // Больничный записей не ждёт: отсутствие ставится всегда, а сколько записей нужно перенести, говорим сразу.
     const appts = (await q.query(`SELECT count(*)::int AS n FROM appointments a LEFT JOIN clinic_branches b ON b.id = a.branch_id JOIN clinics c ON c.user_id = a.clinic_id
@@ -251,6 +257,7 @@ export default async function (app) {
   app.delete('/absences/:id', staff({ schema: byId }), (req) => tx(db, async (q) => {
     const a = (await q.query(`DELETE FROM clinic_absences a USING users u WHERE a.id = $1 AND a.clinic_id = $2 AND u.id = a.doctor_id AND ($3::uuid[] IS NULL OR a.doctor_id = ANY($3)) RETURNING a.doctor_id, hk_pub_name(u.display_name, u.role) AS name`, [req.params.id, cid(req), doctorScope(req)])).rows[0];
     if (!a) throw new HttpError(404, 'not_found');
+    await scheduleChanged(q, cid(req), [a.doctor_id]);
     await clinicAudit(q, { req, action: 'absence.delete', target: a.name, doctor: a.doctor_id, branches: await placed(q, req, a.doctor_id) });   // чужой филиал: ошибка отменит и удаление
     return { ok: true };
   }));

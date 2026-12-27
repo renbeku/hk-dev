@@ -337,3 +337,4 @@ body:has(>#upd>*) .login{align-items:flex-start;padding:76px 0 16px}body:has(>#u
 .greets{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;align-items:start;margin-bottom:16px}.greet blockquote{margin:0 0 14px;padding-left:12px;border-left:3px solid var(--accent);font-size:16px;line-height:1.45}.greet summary{cursor:pointer;color:var(--link)}.greet details .rows{margin-top:10px}.page-greetings .card+.card{margin-top:16px}.page-greetings .greets>.card{margin:0}.page-greetings .rows+.muted{margin-top:12px}
 .head>.tools:has([data-closed]){flex-wrap:wrap;justify-content:flex-end}
 #dlg .actions.actions.erase{position:static;margin:24px 0 0;padding:0 0 20px;background:none}.erase .btn{color:var(--err)}
+@media (max-width:360px){.actions.wrap .btn{flex:1 1 auto;max-width:100%;padding:8px 12px;white-space:normal;line-height:1.2}}   /* длинные армянские подписи переносятся, а не выходят за край */
