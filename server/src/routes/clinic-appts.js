@@ -28,9 +28,10 @@ const SOURCES = ['phone', 'visit', 'referral', 'site', 'other'];
 const NEXT = { arrived: 1, started: 1, done: 1 };   // эти статусы ставятся только в день приёма или позже
 const when = (d, tz) => new Date(d).toLocaleString('ru-RU', { timeZone: tz, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
+// Аккаунт врача могли стереть: тогда doctor_id пуст, имя берётся из clinic_ex_doctors. doctor_key: номер врача для экрана, он есть всегда.
 const APPT = `SELECT a.*, coalesce(b.timezone, c.timezone) AS tz, cp.name AS patient_name, cp.user_id AS patient_user, c.currency,
-    hk_pub_name(d.display_name, d.role) AS doctor_name, m.full_name AS member_name, (SELECT name FROM clinic_rooms WHERE id = a.room_id) AS room_name
-  FROM appointments a JOIN clinics c ON c.user_id = a.clinic_id JOIN clinic_patients cp ON cp.id = a.clinic_patient_id JOIN users d ON d.id = a.doctor_id
+    hk_pub_name(coalesce(d.display_name, e.name), coalesce(d.role, 'doctor')) AS doctor_name, coalesce(a.doctor_id, a.ex_doctor_id) AS doctor_key, m.full_name AS member_name, (SELECT name FROM clinic_rooms WHERE id = a.room_id) AS room_name
+  FROM appointments a JOIN clinics c ON c.user_id = a.clinic_id JOIN clinic_patients cp ON cp.id = a.clinic_patient_id LEFT JOIN users d ON d.id = a.doctor_id LEFT JOIN clinic_ex_doctors e ON e.id = a.ex_doctor_id
   LEFT JOIN clinic_branches b ON b.id = a.branch_id LEFT JOIN clinic_members m ON m.id = a.member_id`;
 
 export default async function (app) {
@@ -228,7 +229,7 @@ export default async function (app) {
     // Чужого отделения здесь нет вовсе; у своего врача чужой филиал и другой медцентр видны только как занятое время.
     own.rows = own.rows.filter((x) => seesDoctor(req, x.doctor_id)); other.rows = other.rows.filter((x) => seesDoctor(req, x.doctorId));
     const mine = (x) => !allowed || allowed.includes(x.branch_id);
-    return { appts: own.rows.filter(mine).map((x) => ({ id: x.id, number: Number(x.number), v: x.ver, doctorId: x.doctor_id, branchId: x.branch_id, roomId: x.room_id, at: x.starts_at, minutes: x.minutes, status: x.status, patient: x.patient_name, doctor: x.doctor_name, service: x.service })),
+    return { appts: own.rows.filter(mine).map((x) => ({ id: x.id, number: Number(x.number), v: x.ver, doctorId: x.doctor_key, branchId: x.branch_id, roomId: x.room_id, at: x.starts_at, minutes: x.minutes, status: x.status, patient: x.patient_name, doctor: x.doctor_name, service: x.service })),
       busy: [...other.rows, ...own.rows.filter((x) => !mine(x) && ACTIVE.includes(x.status)).map((x) => ({ doctorId: x.doctor_id, at: x.starts_at, minutes: x.minutes }))] };
   });
   // Записи пациентов из приложения, которые ждут подтверждения медцентра. Сами они не отменяются: если время прошло, медцентр их переносит или отменяет.
@@ -283,7 +284,7 @@ export default async function (app) {
   app.get('/appts/:id', staff({ schema: byId }), async (req) => {
     const a = await apptOf(db, req, req.params.id, false), p = await patientOf(db, req, a.clinic_patient_id), t = fieldOf(p, 'phone');
     const log = (await db.query('SELECT ts, who, action, before, after, reason_enc FROM clinic_appt_log WHERE appt_id = $1 ORDER BY id DESC LIMIT 100', [a.id])).rows;
-    return { id: a.id, number: Number(a.number), v: a.ver, status: a.status, at: a.starts_at, minutes: a.minutes, tz: a.tz, doctorId: a.doctor_id, doctor: a.doctor_name, branchId: a.branch_id, roomId: a.room_id,
+    return { id: a.id, number: Number(a.number), v: a.ver, status: a.status, at: a.starts_at, minutes: a.minutes, tz: a.tz, doctorId: a.doctor_key, doctor: a.doctor_name, branchId: a.branch_id, roomId: a.room_id,
       service: a.service, serviceId: a.service_id, price: Number(a.clinic_price), discount: Number(a.clinic_discount), currency: a.currency, source: a.source, member: a.member_name, createdAt: a.created_at, comment: box.open(a.comment_enc, `appt_comment|${a.id}`),
       patient: { id: p.id, number: p.number, name: p.name, nick: p.login || null, phone: may(req, 'patients') ? t : maskPhone(t) || '' },
       log: log.map((l) => ({ ts: l.ts, who: l.who, action: l.action, before: l.before, after: l.after, reason: box.open(l.reason_enc, `appt_reason|${a.id}`) })) };
@@ -297,7 +298,7 @@ export default async function (app) {
       const by = await roomHeld(db, { ...p, room: r.id });
       rooms.push({ ...r, ...(by ? { busy: (await heldBy(db, req, by)).busy || {} } : {}) });
     }
-    const stop = +a.starts_at <= Date.now() ? 'appt_past' : (await db.query(`SELECT CASE WHEN u.status IN ${AWAY_SQL} THEN 'doctor_away' WHEN s.doctor_id IS NULL THEN 'doctor_not_found' END AS stop
+    const stop = +a.starts_at <= Date.now() ? 'appt_past' : !a.doctor_id ? 'doctor_not_found' : (await db.query(`SELECT CASE WHEN u.status IN ${AWAY_SQL} THEN 'doctor_away' WHEN s.doctor_id IS NULL THEN 'doctor_not_found' END AS stop
       FROM users u LEFT JOIN clinic_staff s ON s.doctor_id = u.id AND s.clinic_id = $2 WHERE u.id = $1`, [a.doctor_id, a.clinic_id])).rows[0].stop || (await blocked(db, { ...p, room: null }));
     return { rooms, ...(stop ? { stop, day: p.day, ...(stop === 'doctor_busy' ? { busy: await doctorHeld(db, p) } : {}) } : {}) };
   });
@@ -344,7 +345,7 @@ export default async function (app) {
     if (b.source === 'app' && a.source !== 'app') throw new HttpError(400, 'bad_source');   // этот источник ставит только само приложение
     const price = b.price ?? Number(a.clinic_price), discount = b.discount ?? Number(a.clinic_discount);
     if (discount > price) throw new HttpError(400, 'bad_discount');
-    const at = b.at ? new Date(b.at) : a.starts_at, minutes = b.minutes ?? a.minutes, doctorId = b.doctorId || a.doctor_id, branchId = b.branchId || a.branch_id;
+    const at = b.at ? new Date(b.at) : a.starts_at, minutes = b.minutes ?? a.minutes, doctorId = b.doctorId && b.doctorId !== a.doctor_key ? b.doctorId : a.doctor_id, branchId = b.branchId || a.branch_id;
     const moved = +at !== +a.starts_at || doctorId !== a.doctor_id || branchId !== a.branch_id;
     const roomId = b.roomId !== undefined ? b.roomId : moved && (doctorId !== a.doctor_id || branchId !== a.branch_id) ? undefined : a.room_id;
     if (moved && !b.reason?.trim()) throw new HttpError(400, 'reason_required');
@@ -354,8 +355,8 @@ export default async function (app) {
       if (moved && p.day < localDay(new Date(), p.tz)) throw new HttpError(400, 'bad_day');
       await free(q, req, p, minutes, a.id); if (moved) await inHours(q, p, minutes); room = p.room;
     }
-    await q.query(`UPDATE appointments SET doctor_id = $2, branch_id = $3, room_id = $4, starts_at = $5, minutes = $6, service = $7, clinic_price = $8, clinic_discount = $9, source = $10, service_id = $11,
-        reminded_at = CASE WHEN starts_at = $5 THEN reminded_at END, ver = ver + 1 WHERE id = $1`, [a.id, doctorId, branchId, room, at, minutes, (b.service ?? a.service).trim(), price, discount, b.source || a.source, b.serviceId === undefined ? a.service_id : await serviceOf(q, req, b.serviceId)]);
+    await q.query(`UPDATE appointments SET doctor_id = $2::uuid, ex_doctor_id = CASE WHEN $2::uuid IS NULL THEN ex_doctor_id END, branch_id = $3, room_id = $4, starts_at = $5, minutes = $6, service = $7, clinic_price = $8, clinic_discount = $9, source = $10, service_id = $11,
+        reminded_at = CASE WHEN starts_at = $5 THEN reminded_at END, remind_tries = CASE WHEN starts_at = $5 THEN remind_tries ELSE 0 END, remind_next_at = CASE WHEN starts_at = $5 THEN remind_next_at END, ver = ver + 1 WHERE id = $1`, [a.id, doctorId, branchId, room, at, minutes, (b.service ?? a.service).trim(), price, discount, b.source || a.source, b.serviceId === undefined ? a.service_id : await serviceOf(q, req, b.serviceId)]);
     if (b.comment !== undefined) await q.query('UPDATE appointments SET comment_enc = $2 WHERE id = $1', [a.id, box.seal(b.comment.trim(), `appt_comment|${a.id}`)]);
     const n = await apptOf(q, req, a.id), pick = (x) => ({ at: x.starts_at, minutes: x.minutes, doctor: x.doctor_name, room: x.room_name || '', service: x.service, price: Number(x.clinic_price), discount: Number(x.clinic_discount) });
     const was = pick(a), now = pick(n), diff = Object.keys(was).filter((k) => String(was[k]) !== String(now[k])), only = (x) => Object.fromEntries(diff.map((k) => [k, x[k]]));

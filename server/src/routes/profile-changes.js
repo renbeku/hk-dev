@@ -8,7 +8,7 @@ import { freshIfNoPw } from '../fresh.js';
 import { userLang } from '../lang.js';
 import { MAIL } from '../mail-texts.js';
 import { sealRequest, openRequest, encryptOldRequestEmails } from '../request-email.js';
-import { audit, tx, HttpError, validateReason, maskEmail, claimEmail } from '../lib.js';
+import { afterCommit, audit, tx, HttpError, validateReason, maskEmail, claimEmail } from '../lib.js';
 import { RESERVED, nickAllowed, pageBody } from './profiles.js';
 import { notify } from '../notify.js';
 import { PANEL_PHOTO } from './app-avatar.js';
@@ -213,7 +213,7 @@ export default async function (app) {
       await claimEmail(q, eh, (await q.query('SELECT role FROM users WHERE id = $1', [uid])).rows[0]?.role, uid);
       // Письмо о смене почты: на прежний адрес (если он известен) и на новый.
       const was = await emailOf(q, cfg, uid);
-      if (was !== em) { const lang = await userLang(q, uid), m = MAIL[lang].emailChanged(maskEmail(em)); setImmediate(() => { if (was) mailAddress(app, was, m, lang); mailAddress(app, em, m, lang); }); }
+      if (was !== em) { const lang = await userLang(q, uid), m = MAIL[lang].emailChanged(maskEmail(em)); afterCommit(q, () => { if (was) mailAddress(app, was, m, lang); mailAddress(app, em, m, lang); }); }
       await q.query('UPDATE users SET email_hash = $2, email_enc = $3, email_mask = $4, email_owner_enc = $5 WHERE id = $1', [uid, eh, encrypt(em, cfg.encPublicKey, 'users.email'), maskEmail(em), sealServer(em, cfg.hmacKey, 'users.email')]);
     }
     // Новое фото заменяет прежнее везде: старое фото страницы профиля удаляется, иначе оно показывалось бы вместо нового.

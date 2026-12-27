@@ -5,6 +5,7 @@ import { tx, HttpError } from './lib.js';
 import { daysOf, weekOf } from './branch-hours.js';
 import { ACTIVE_SQL } from './clinic-book.js';
 import { branchScope, seesDoctor } from './clinic.js';
+import { scheduleChanged } from './schedule-notice.js';
 import { addDays, dowOf, hmOf, localDay, localTime, momentOf, toMin } from './zone.js';
 
 export const HORIZON = 90;
@@ -52,7 +53,7 @@ export function needRoom(br, room) {
 
 export const span = (s) => ({ a: +momentOf(s.day, s.from_min, s.tz), b: +momentOf(s.day, s.to_min, s.tz) });
 /** Всё, что может пересечься со сменами с from по to. Соседние дни нужны: у филиалов бывают разные пояса. */
-export const taken = async (q, clinic, from, to) => (await q.query(`SELECT s.id, s.doctor_id, s.branch_id, s.room_id, to_char(s.day, 'YYYY-MM-DD') AS day, s.from_min, s.to_min, s.auto, coalesce(b.timezone, c.timezone) AS tz
+export const taken = async (q, clinic, from, to) => (await q.query(`SELECT s.id, s.doctor_id, s.ex_doctor_id, s.branch_id, s.room_id, to_char(s.day, 'YYYY-MM-DD') AS day, s.from_min, s.to_min, s.auto, coalesce(b.timezone, c.timezone) AS tz
   FROM clinic_shifts s JOIN clinic_branches b ON b.id = s.branch_id JOIN clinics c ON c.user_id = s.clinic_id WHERE s.clinic_id = $1 AND s.day BETWEEN $2::date - 1 AND $3::date + 1`, [clinic, from, to])).rows.map((s) => ({ ...s, ...span(s) }));
 /** Почему смену поставить нельзя: врач или кабинет уже заняты. by: смена, которая мешает. */
 export function clash(s, list) {
@@ -117,13 +118,16 @@ export async function applyHours(q, h, { from, to, skip = false, hours, req }) {
   if (drop.length) await q.query('DELETE FROM clinic_shifts WHERE id = ANY($1)', [drop]);
   await insertShifts(q, clinic, add, true);
   for (const day of kept) await pin(q, { clinic, doctor, branch: br.id, day });
-  return { kept, skipped: busy.map((x) => x.day) };
+  return { kept, skipped: busy.map((x) => x.day), changed: drop.length + add.length > 0 };
 }
 
 /** Изменились часы филиалов: обычные часы врачей в них подстраиваются сами, а то, что поставлено руками или с записями, остаётся. Возвращает, сколько такого вне нового графика. */
 export async function clinicChanged(q, clinic, branches) {
   const all = (await q.query('SELECT h.*, coalesce(b.timezone, c.timezone) AS tz FROM clinic_doctor_hours h JOIN clinic_branches b ON b.id = h.branch_id AND b.archived_at IS NULL JOIN clinics c ON c.user_id = h.clinic_id WHERE h.clinic_id = $1 AND h.branch_id = ANY($2) ORDER BY h.doctor_id, h.branch_id', [clinic, branches])).rows;
-  for (const h of all) { const today = localDay(new Date(), h.tz); await applyHours(q, h, { from: today, to: addDays(today, HORIZON), skip: true }); }
+  for (const h of all) {
+    const today = localDay(new Date(), h.tz), { changed } = await applyHours(q, h, { from: today, to: addDays(today, HORIZON), skip: true });
+    if (changed) await scheduleChanged(q, clinic, [h.doctor_id]);
+  }
   return outside(q, clinic, branches);
 }
 /** Будущие смены вне часов этих филиалов и записи в них. */

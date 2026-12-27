@@ -31,16 +31,29 @@ export const WIDE = `(m.role = 'owner' OR m.branch_ids = '{}' OR NOT EXISTS (SEL
 
 /** Кого можно замещать на время. */
 export const ACTS = ['manager', 'chief', 'head', 'admin'];
+/** Замещение x ещё в силе. Срок и запись о конце мало что значат сами по себе, поэтому при каждом запросе проверяются и люди: тот, кого замещают, на той же должности и с доступом,
+ * общий филиал у них остался, а врач с временным входом по-прежнему работает в медцентре и его аккаунт не закрыт. */
+const LIVE = `(x.ended_at IS NULL AND x.until > now() AND EXISTS (SELECT 1 FROM clinic_members f WHERE f.id = x.for_id AND f.status <> 'dismissed' AND f.post = x.post AND (f.access_until IS NULL OR f.access_until > now())
+    AND (x.branch_ids = '{}' OR f.branch_ids = '{}' OR x.branch_ids && f.branch_ids))
+  AND (NOT x.temp OR EXISTS (SELECT 1 FROM clinic_members w JOIN clinic_staff s ON s.clinic_id = w.clinic_id AND s.doctor_id = w.doctor_id JOIN users u ON u.id = w.doctor_id WHERE w.id = x.member_id AND u.status NOT IN ('suspended','deleted','revoked'))))`;
 /** Действующее замещение: m замещает кого-то (member_id) или замещают его (for_id). */
-export const acting = (col, as) => `LEFT JOIN LATERAL (SELECT * FROM clinic_acting x WHERE x.${col} = m.id AND x.ended_at IS NULL AND x.until > now() ORDER BY x.until DESC LIMIT 1) ${as} ON true`;
+export const acting = (col, as) => `LEFT JOIN LATERAL (SELECT * FROM clinic_acting x WHERE x.${col} = m.id AND ${LIVE} ORDER BY x.until DESC LIMIT 1) ${as} ON true`;
 /** Временный вход врача m уже закончился. Запись остаётся, чтобы в следующий раз не выдавать новый ключ, но сотрудником отделения такой врач не считается. */
 export const TEMP_OVER = `(m.access_until <= now() AND EXISTS (SELECT 1 FROM clinic_acting x WHERE x.member_id = m.id AND x.temp))`;
-/** Сотрудник m с учётом замещения: филиалы, отделения и граница своей должности и временной вместе. Лишнего не открывается: за этим следит stands. */
+/** Сотруднику m сегодня открыт вход: срок не вышел, а временный вход врача держится только на действующем замещении. */
+export const ENTRY = `((m.access_until IS NULL OR m.access_until > now()) AND NOT EXISTS (SELECT 1 FROM clinic_acting x WHERE x.member_id = m.id AND x.temp AND x.ended_at IS NULL AND x.until > now() AND NOT ${LIVE}))`;
+/** Что из записанного в замещении a действует сегодня: не больше, чем сейчас есть у того, кого замещают. Пустой список филиалов значит «все». */
+const NOW_ACT = `LEFT JOIN LATERAL (SELECT CASE WHEN a.branch_ids = '{}' THEN f.branch_ids WHEN f.branch_ids = '{}' THEN a.branch_ids ELSE ARRAY(SELECT unnest(a.branch_ids) INTERSECT SELECT unnest(f.branch_ids)) END AS branch_ids,
+      CASE WHEN a.reach = 'clinic' THEN f.reach ELSE a.reach END AS reach, CASE WHEN f.reach = 'clinic' THEN a.department_ids WHEN a.reach = 'clinic' THEN f.depts ELSE ARRAY(SELECT unnest(a.department_ids) INTERSECT SELECT unnest(f.depts)) END AS department_ids,
+      ARRAY(SELECT unnest(a.permissions) INTERSECT SELECT unnest(f.permissions)) AS permissions
+    FROM (SELECT m.branch_ids, m.reach, m.permissions, ${DEPTS} AS depts FROM clinic_members m WHERE m.id = a.for_id) f) n ON true`;
+/** Сотрудник m с учётом замещения: филиалы, отделения и граница своей должности и временной вместе. Лишнего не открывается: за этим следит stands.
+ * У временного входа своего нет ничего, вся его граница взята из замещения. */
 export const CURRENT = `(SELECT m.id, m.clinic_id, m.role, m.status, m.access_until, m.pin_hash, m.permissions, m.full_name, m.position, m.post, m.doctor_id, m.reach AS own_reach,
-    a.post AS act_post, a.reach AS act_reach, a.permissions AS act_permissions,
-    CASE WHEN a.id IS NULL THEN m.branch_ids WHEN m.branch_ids = '{}' OR a.branch_ids = '{}' THEN '{}' ELSE ARRAY(SELECT DISTINCT unnest(m.branch_ids || a.branch_ids)) END AS branch_ids,
-    CASE WHEN a.reach = 'clinic' THEN a.reach ELSE m.reach END AS reach, m.department_ids || coalesce(a.department_ids, '{}') AS department_ids
-  FROM clinic_members m ${acting('member_id', 'a')})`;
+    a.post AS act_post, n.reach AS act_reach, n.permissions AS act_permissions,
+    CASE WHEN a.id IS NULL THEN m.branch_ids WHEN a.temp THEN n.branch_ids WHEN m.branch_ids = '{}' OR n.branch_ids = '{}' THEN '{}' ELSE ARRAY(SELECT DISTINCT unnest(m.branch_ids || n.branch_ids)) END AS branch_ids,
+    CASE WHEN a.temp OR n.reach = 'clinic' THEN n.reach ELSE m.reach END AS reach, CASE WHEN a.temp THEN n.department_ids ELSE m.department_ids || coalesce(n.department_ids, '{}') END AS department_ids
+  FROM clinic_members m ${acting('member_id', 'a')} ${NOW_ACT})`;
 
 const inside = (list, all) => list.length > 0 && list.every((x) => all.includes(x));
 /** Своя должность и та, которую сотрудник сейчас замещает. */

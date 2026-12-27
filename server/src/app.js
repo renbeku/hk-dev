@@ -52,6 +52,7 @@ import clinicDoctorHours from './routes/clinic-doctor-hours.js';
 import clinicPeople from './routes/clinic-people.js';
 import clinicPay from './routes/clinic-pay.js';
 import { hoursTick } from './clinic-hours.js';
+import { scheduleTick } from './schedule-notice.js';
 import clinicDepartments from './routes/clinic-departments.js';
 import clinicAppts from './routes/clinic-appts.js';
 import clinicRooms from './routes/clinic-rooms.js';
@@ -255,6 +256,12 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
     const run = async () => { if (busy) return; busy = true; try { await hoursTick(app); } catch (e) { app.log.error({ err: e.message }, 'doctor hours'); } finally { busy = false; } };
     app.addHook('onReady', async () => { first = setTimeout(run, 60e3); timer = setInterval(run, 300e3); first.unref(); timer.unref(); });
     app.addHook('onClose', async () => { clearTimeout(first); clearInterval(timer); });
+  }
+  // Врачу о новом графике: проверяем раз в минуту.
+  if (cfg.scheduleNoticeJob !== false) {
+    let timer;
+    app.addHook('onReady', async () => { timer = setInterval(() => scheduleTick(app).catch((e) => app.log.error({ err: e.message }, 'schedule notice')), 60e3); timer.unref(); });
+    app.addHook('onClose', async () => clearInterval(timer));
   }
   // Напоминания пациентам о записи за сутки — письмом (раз в 10 минут, только если почта настроена).
   if (cfg.remindJob !== false && cfg.smtpUrl) {

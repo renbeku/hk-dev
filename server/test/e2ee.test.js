@@ -98,7 +98,7 @@ test('зашифрованные сообщения, вложения, пере�
   const up = await P.upload(`/api/app/chats/${cid}/media?enc=1&kind=image`, Buffer.from('not-a-real-image-just-bytes'));
   assert.equal(up.status, 200); assert.equal(up.json.enc, true);
   assert.equal((await P.upload(`/api/app/chats/${cid}/media?enc=1`, Buffer.from('x'))).status, 400, 'без вида нельзя');
-  assert.equal((await P.post(`/api/app/chats/${cid}/messages`, { type: 'photo', mediaId: up.json.id })).json.error, 'bad_media', 'зашифрованный файл — только в зашифрованном сообщении');
+  assert.equal((await P.post(`/api/app/chats/${cid}/messages`, { type: 'photo', mediaId: up.json.id })).json.error, 'e2ee_required', 'открытых сообщений больше нет');
   const ph = await P.post(`/api/app/chats/${cid}/messages`, { type: 'photo', mediaId: up.json.id, enc: ENC });
   assert.equal(ph.status, 200); assert.equal(ph.json.media.enc, true);
   const f = await D.get(`/api/app/chats/media/${up.json.id}`);
@@ -110,9 +110,11 @@ test('зашифрованные сообщения, вложения, пере�
   assert.equal(fw.json.sent, 1); assert.equal(fw.json.results[0].message.enc, ENC + 'B'); assert.equal(fw.json.results[0].message.media.enc, true);
 
   // старое открытое сообщение с фото: врач (второй участник) шифрует его, открытые копии стираются
-  const pu = await P.upload(`/api/app/chats/${cid}/media?name=a.png`, PNG);
-  const old = await P.post(`/api/app/chats/${cid}/messages`, { type: 'photo', mediaId: pu.json.id, body: 'подпись' });
-  const oldT = await P.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'старый текст', reply: { who: 'Я', text: 'x' } });
+  assert.equal((await P.upload(`/api/app/chats/${cid}/media?name=a.png`, PNG)).json.error, 'e2ee_required');
+  const row1 = async (sql, args) => ({ json: (await db.query(sql + ' RETURNING id', args)).rows[0] });
+  const pu = await row1(`INSERT INTO chat_media(chat_id, owner_id, kind, mime, name, size, data) VALUES($1,$2,'image','image/png','a.png',$3,$4)`, [cid, U.P.id, PNG.length, PNG]);
+  const old = await row1(`INSERT INTO chat_messages(chat_id, sender_id, type, body, media_id) VALUES($1,$2,'photo','подпись',$3)`, [cid, U.P.id, pu.json.id]);
+  const oldT = await row1(`INSERT INTO chat_messages(chat_id, sender_id, type, body, reply) VALUES($1,$2,'text','старый текст','{"who":"Я","text":"x"}')`, [cid, U.P.id]);
   assert.equal((await D.post(`/api/app/chats/${cid}/messages/${oldT.json.id}/seal`, { enc: ENC })).status, 200);
   assert.equal((await D.post(`/api/app/chats/${cid}/messages/${oldT.json.id}/seal`, { enc: ENC })).json.error, 'already_sealed');
   assert.equal((await D.post(`/api/app/chats/${cid}/messages/${old.json.id}/seal`, { enc: ENC })).json.error, 'media_required');

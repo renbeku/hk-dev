@@ -111,17 +111,18 @@ export default async function (app) {
   });
 
   // ---- Пациент: свободные окна врача и запись ----
-  app.get('/app/doctors/:id/slots', { preHandler: auth(), schema: { params: { type: 'object', properties: { id: uuid } }, querystring: { type: 'object', properties: { ...rangeQ.properties, clinic: uuid } } } }, async (req) => {
+  app.get('/app/doctors/:id/slots', { preHandler: auth(), schema: { params: { type: 'object', properties: { id: uuid } }, querystring: { type: 'object', properties: { ...rangeQ.properties, days: { type: 'integer', minimum: 1, maximum: 181 }, clinic: uuid } } } }, async (req) => {
     const t = await target(db, req.params.id, req.query.clinic).catch((e) => { if (e.status !== 409) throw e; return { no: e.code }; });
     if (t.no) return { booking: false, reason: t.no, days: [] };   // врач не подключён к медцентру или нужно выбрать врача
     const from = await startDay(req.query.from, t.id);
     if (!(await openFor(db, t))) return { booking: false, days: [] };
-    const days = req.query.days || 14, open = (c) => c.days.filter((d) => d.slots.some((s) => s.status === 'free'));
+    // Приложение просит дни с запасом, считаем не дальше, чем открыта запись: у медцентра до 90 дней, у личного графика сколько поставил врач.
+    const most = Math.max(90, (await rulesOf(db, t.id)).horizon) + 1, days = Math.min(req.query.days || 14, most), open = (c) => c.days.filter((d) => d.slots.some((s) => s.status === 'free'));
     let cal = await offer(db, t, from, days), list = open(cal);
     const why = reason(cal.days, list[0]?.day, cal.rules);
     const booked = req.auth.user.role === 'patient' && (await bookedTo(db, req.auth.user.id, t.id));   // к одному врачу одна предстоящая запись
     // Ближайшие недели заняты: ищем дальше, пока открыта запись, чтобы сразу показать первый свободный день.
-    for (let next = days; !list.length && next < 90; next += 31) list = open(await offer(db, t, addDays(from, next), 31));
+    for (let next = days; !list.length && next < most; next += 31) list = open(await offer(db, t, addDays(from, next), 31));
     // Пациенту только дни со свободным временем и только свободные окна: занятые он всё равно выбрать не может.
     // share: медцентр, которому пациент ещё не разрешал видеть дату рождения, пол и город. Приложение покажет галочку.
     const share = t.place?.cabinet && req.auth.user.role === 'patient' && await askShare(db, req.auth.user.id, t.place.id) ? { share: { id: t.place.id, name: (await db.query('SELECT display_name FROM users WHERE id = $1', [t.place.id])).rows[0].display_name } } : {};
@@ -152,11 +153,11 @@ export default async function (app) {
   });
   // day и t — день и время приёма у врача: пациент в другом часовом поясе должен видеть именно их.
   app.get('/app/appointments', { preHandler: auth() }, async (req) => (await db.query(
-    `SELECT a.id, a.starts_at, a.minutes, a.service, a.status, a.doctor_id, hk_pub_name(u.display_name, u.role) AS doctor_name, u.role AS doctor_role, coalesce((SELECT timezone FROM clinic_branches WHERE id = a.branch_id), (SELECT timezone FROM clinics WHERE user_id = coalesce(a.clinic_id, a.doctor_id))) AS tz,
+    `SELECT a.id, a.starts_at, a.minutes, a.service, a.status, a.doctor_id, hk_pub_name(coalesce(u.display_name, e.name), coalesce(u.role, 'doctor')) AS doctor_name, coalesce(u.role, 'doctor') AS doctor_role, coalesce((SELECT timezone FROM clinic_branches WHERE id = a.branch_id), (SELECT timezone FROM clinics WHERE user_id = coalesce(a.clinic_id, a.doctor_id))) AS tz,
             (SELECT display_name FROM users WHERE id = a.clinic_id) AS clinic, (SELECT nullif(CASE WHEN b.main THEN (SELECT address FROM profiles WHERE user_id = b.clinic_id) ELSE b.address END, '') FROM clinic_branches b WHERE b.id = a.branch_id) AS address,
             a.clinic_id IS NULL AND (u.role = 'clinic' OR EXISTS (SELECT 1 FROM clinic_staff s JOIN users c ON c.id = s.clinic_id AND c.status = 'active' WHERE s.doctor_id = a.doctor_id AND NOT EXISTS (SELECT 1 FROM clinics k WHERE k.user_id = s.clinic_id))) AS movable,
             (SELECT json_build_object('rating', r.rating, 'status', r.status) FROM reviews r WHERE r.appointment_id = a.id AND r.status <> 'rejected' LIMIT 1) AS review
-       FROM appointments a JOIN users u ON u.id = a.doctor_id WHERE a.patient_id = $1 ORDER BY a.starts_at DESC LIMIT 200`, [req.auth.user.id])).rows
+       FROM appointments a LEFT JOIN users u ON u.id = a.doctor_id LEFT JOIN clinic_ex_doctors e ON e.id = a.ex_doctor_id WHERE a.patient_id = $1 ORDER BY a.starts_at DESC LIMIT 200`, [req.auth.user.id])).rows
     .map((a) => ({ id: a.id, at: a.starts_at, day: localDay(a.starts_at, a.tz || TZ), t: localTime(a.starts_at, a.tz || TZ), minutes: a.minutes, service: a.service, clinic: a.clinic || null, address: a.address || null, movable: a.movable, wait: ['new', 'pending'].includes(a.status), status: ['cancelled', 'no_show'].includes(a.status) ? 'cancelled' : a.status === 'done' ? 'done' : 'booked', past: +a.starts_at < Date.now(), finished: a.status === 'done' || (ACTIVE.includes(a.status) && !a.clinic && +a.starts_at + a.minutes * 60000 < Date.now()), review: a.review || null, doctor: { id: a.doctor_id, name: a.doctor_name, role: a.doctor_role } })));
   const mine = async (q, id, u) => {
     await lockAppt(q, id);

@@ -2,10 +2,12 @@
 // Пересечения проверяет сервер внутри транзакции под одним замком на медцентр: два администратора не займут одного врача или кабинет.
 import { tx, HttpError, PHONE_PATTERN } from '../lib.js';
 import { branchScope as scope, clinicAudit, doctorScope, seesDoctor } from '../clinic.js';
+import { TEMP_OVER } from '../clinic-posts.js';
 import { ACTIVE_SQL, AWAY_SQL, stranded } from '../clinic-book.js';
 import { branchHours, clash, cut, insertShifts, needRoom, pin, refuse, span, taken, within } from '../clinic-hours.js';
 import { copyHours } from '../branch-hours.js';
 import { AVATAR_URL } from './app-avatar.js';
+import { scheduleChanged } from '../schedule-notice.js';
 import { addDays, dowOf, hmOf, localDay, momentOf, toMin, validDay, validZone } from '../zone.js';
 
 const uuid = { type: 'string', format: 'uuid' };
@@ -16,7 +18,7 @@ const DAY = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' };
 const HM = { type: 'string', pattern: '^(([01]\\d|2[0-3]):[0-5]\\d|24:00)$' };
 const roomId = { anyOf: [uuid, { type: 'null' }] };
 const MAX_SPAN = 366, MAX_NEW = 400;
-const SHIFT = `SELECT s.id, s.doctor_id, s.branch_id, s.room_id, to_char(s.day, 'YYYY-MM-DD') AS day, s.from_min, s.to_min, coalesce(b.timezone, c.timezone) AS tz
+const SHIFT = `SELECT s.id, s.doctor_id, s.ex_doctor_id, s.branch_id, s.room_id, to_char(s.day, 'YYYY-MM-DD') AS day, s.from_min, s.to_min, coalesce(b.timezone, c.timezone) AS tz
   FROM clinic_shifts s JOIN clinic_branches b ON b.id = s.branch_id JOIN clinics c ON c.user_id = s.clinic_id`;
 
 export default async function (app) {
@@ -69,7 +71,7 @@ export default async function (app) {
     if (b.main) throw new HttpError(409, 'main_branch');
     if (b.doctors) throw new HttpError(409, 'branch_in_use');
     // Сотрудник только этого филиала иначе остался бы с пустым списком, то есть с доступом ко всем.
-    if ((await q.query(`SELECT 1 FROM clinic_members WHERE clinic_id = $1 AND status <> 'dismissed' AND $2 = ANY(branch_ids) LIMIT 1`, [cid(req), b.id])).rowCount) throw new HttpError(409, 'branch_has_staff');
+    if ((await q.query(`SELECT 1 FROM clinic_members m WHERE m.clinic_id = $1 AND m.status <> 'dismissed' AND $2 = ANY(m.branch_ids) AND NOT ${TEMP_OVER} LIMIT 1`, [cid(req), b.id])).rowCount) throw new HttpError(409, 'branch_has_staff');
     // Человек без входа тоже числится в филиале, даже если он там не один: иначе он остался бы в закрытом.
     if ((await q.query('SELECT 1 FROM clinic_people WHERE clinic_id = $1 AND plain AND ended_on IS NULL AND $2 = ANY(branch_ids) LIMIT 1', [cid(req), b.id])).rowCount) throw new HttpError(409, 'branch_has_staff');
     if ((await q.query('SELECT 1 FROM clinic_departments WHERE branch_id = $1 AND archived_at IS NULL LIMIT 1', [b.id])).rowCount) throw new HttpError(409, 'branch_has_departments');
@@ -140,14 +142,14 @@ export default async function (app) {
   const keepAppts = async (q, req, s) => { const n = await stranded(q, { clinic: cid(req), doctor: s.doctor_id, branch: s.branch_id, tz: s.tz, day: s.day }); if (n) throw new HttpError(409, 'shift_has_appts', { count: n }); };
   const shiftOf = async (q, req) => {
     const s = (await q.query(`${SHIFT} WHERE s.id = $1 AND s.clinic_id = $2`, [req.params.id, cid(req)])).rows[0], allowed = scope(req);
-    if (!s || !seesDoctor(req, s.doctor_id) || (allowed && !allowed.includes(s.branch_id))) throw new HttpError(404, 'not_found');
+    if (!s?.doctor_id || !seesDoctor(req, s.doctor_id) || (allowed && !allowed.includes(s.branch_id))) throw new HttpError(404, 'not_found');
     if (s.day < localDay(new Date(), s.tz)) throw new HttpError(400, 'bad_day');   // прошлое не переписываем
     return s;
   };
 
   app.get('/shifts', staff({ schema: { querystring: obj({ from: DAY, days: { type: 'integer', minimum: 1, maximum: 42 } }, ['from']) } }), async (req) => {
     const from = day(req.query.from), to = addDays(from, (req.query.days || 7) - 1), allowed = scope(req);
-    const [docs, rows, away, places] = await Promise.all([
+    const [docs, rows, away, places, gone] = await Promise.all([
       // off: врач ушёл из медцентра (left) или его аккаунт не работает (away). Ушедший виден, пока на этих днях есть его записи: иначе пациенты потерялись бы.
       db.query(`SELECT u.id, hk_pub_name(u.display_name, u.role) AS name, coalesce(p.specialty, '') AS specialty, ${AVATAR_URL('u')} AS avatar, CASE WHEN s.doctor_id IS NULL THEN 'left' WHEN u.status IN ${AWAY_SQL} THEN 'away' END AS off
         FROM users u LEFT JOIN clinic_staff s ON s.doctor_id = u.id AND s.clinic_id = $1 LEFT JOIN profiles p ON p.user_id = u.id
@@ -156,14 +158,17 @@ export default async function (app) {
       db.query(`${SHIFT} WHERE s.clinic_id = $1 AND s.day BETWEEN $2 AND $3 ORDER BY s.day, s.from_min`, [cid(req), from, to]),
       db.query(`SELECT id, doctor_id AS "doctorId", kind, to_char(from_day, 'YYYY-MM-DD') AS "from", to_char(to_day, 'YYYY-MM-DD') AS "to" FROM clinic_absences WHERE clinic_id = $1 AND from_day <= $3 AND to_day >= $2`, [cid(req), from, to]),
       allowed ? placesOf(db, req, null) : [],
+      // Аккаунт врача стёрт, а записи в эти дни есть.
+      db.query(`SELECT e.id, hk_pub_name(e.name, 'doctor') AS name, e.specialty, NULL AS avatar, 'left' AS off FROM clinic_ex_doctors e WHERE e.clinic_id = $1
+        AND EXISTS (SELECT 1 FROM appointments a WHERE a.ex_doctor_id = e.id AND (a.status = 'done' OR a.status IN ${ACTIVE_SQL}) AND a.starts_at >= $2::date - 1 AND a.starts_at < $3::date + 2) ORDER BY e.name`, [cid(req), from, to]),
     ]);
     const open = new Map(); for (const b of (await db.query('SELECT id, clinic_id, main FROM clinic_branches WHERE clinic_id = $1 AND id = ANY($2)', [cid(req), [...new Set(rows.rows.map((s) => s.branch_id))]])).rows) open.set(b.id, await branchHours(db, b, from, to));
     const inBranch = (s) => !allowed || allowed.includes(s.branch_id);
     const here = (id) => worksHere(req, places.find((p) => p.doctor_id === id)?.branches || []);
     // here: врач работает в филиалах сотрудника, значит, ему можно отметить отсутствие.
-    return { doctors: docs.rows.filter((d) => seesDoctor(req, d.id)).map((d) => ({ ...d, here: here(d.id) })), absences: away.rows.filter((a) => seesDoctor(req, a.doctorId)),
+    return { doctors: [...docs.rows, ...gone.rows].filter((d) => seesDoctor(req, d.id)).map((d) => ({ ...d, here: here(d.id) })), absences: away.rows.filter((a) => seesDoctor(req, a.doctorId)),
       // Чужой филиал: видно только, что врач занят. Врач чужого отделения: только что занят кабинет, без имени.
-      shifts: rows.rows.filter((s) => seesDoctor(req, s.doctor_id) || (s.room_id && inBranch(s))).map((s) => { const own = inBranch(s); if (!seesDoctor(req, s.doctor_id)) { s.id = null; s.doctor_id = null; } return { id: own ? s.id : null, doctorId: s.doctor_id, branchId: own ? s.branch_id : null, roomId: own ? s.room_id : null, day: s.day, from: hmOf(s.from_min), to: hmOf(s.to_min), ...(own && !within(open.get(s.branch_id).open(s.day), s.from_min, s.to_min) ? { outside: true } : {}), at: momentOf(s.day, s.from_min, s.tz), till: momentOf(s.day, s.to_min, s.tz) }; }) };
+      shifts: rows.rows.filter((s) => seesDoctor(req, s.doctor_id) || (s.room_id && inBranch(s))).map((s) => { const own = inBranch(s); if (!seesDoctor(req, s.doctor_id)) { s.id = null; s.doctor_id = null; s.ex_doctor_id = null; } return { id: own ? s.id : null, doctorId: s.doctor_id || s.ex_doctor_id, branchId: own ? s.branch_id : null, roomId: own ? s.room_id : null, day: s.day, from: hmOf(s.from_min), to: hmOf(s.to_min), ...(own && !within(open.get(s.branch_id).open(s.day), s.from_min, s.to_min) ? { outside: true } : {}), at: momentOf(s.day, s.from_min, s.tz), till: momentOf(s.day, s.to_min, s.tz) }; }) };
   });
   // Смены на один день или повтором по дням недели до даты. Либо ставятся все, либо ни одной.
   app.post('/shifts', staff({ schema: { body: obj({ doctorId: uuid, branchId: uuid, roomId, from: DAY, until: DAY, dows: { type: 'array', maxItems: 7, uniqueItems: true, items: { type: 'integer', minimum: 0, maximum: 6 } }, start: HM, end: HM, breakStart: HM, breakEnd: HM }, ['doctorId', 'branchId', 'from', 'start', 'end']) } }), (req) => tx(db, async (q) => {
@@ -183,6 +188,7 @@ export default async function (app) {
     if (fresh.length > MAX_NEW) throw new HttpError(400, 'too_many');
     for (const s of fresh) { const c = clash(s, list); if (c) await refuse(q, req, c, { day: s.day }); }
     await insertShifts(q, cid(req), fresh.map(row));
+    await scheduleChanged(q, cid(req), [d.id]);
     await clinicAudit(q, { req, action: 'shift.create', target: d.name, doctor: d.id, branch: b.branchId, after: { from: first, to: last, count: fresh.length } });
     return { created: fresh.length };
   }));
@@ -198,6 +204,7 @@ export default async function (app) {
     await insertShifts(q, cid(req), parts.slice(1).map(row));
     await pin(q, { clinic: cid(req), doctor: s.doctor_id, branch: s.branch_id, day: s.day });
     await keepAppts(q, req, s);
+    await scheduleChanged(q, cid(req), [s.doctor_id]);
     await clinicAudit(q, { req, action: 'shift.edit', target: s.day, doctor: s.doctor_id, branch: s.branch_id, before: { time: `${hmOf(s.from_min)} ${hmOf(s.to_min)}` }, after: { time: `${hmOf(a)} ${hmOf(b)}` } });
     return { ok: true };
   }));
@@ -207,6 +214,7 @@ export default async function (app) {
     await q.query('DELETE FROM clinic_shifts WHERE id = $1', [s.id]);
     await pin(q, { clinic: cid(req), doctor: s.doctor_id, branch: s.branch_id, day: s.day });
     await keepAppts(q, req, s);
+    await scheduleChanged(q, cid(req), [s.doctor_id]);
     await clinicAudit(q, { req, action: 'shift.delete', target: s.day, doctor: s.doctor_id, branch: s.branch_id, before: { time: `${hmOf(s.from_min)} ${hmOf(s.to_min)}` } });
     return { ok: true };
   }));
@@ -226,6 +234,7 @@ export default async function (app) {
       for (const x of parts) { fresh.push(row(x)); list.push({ ...x, ...span(x) }); created++; }
     }
     await insertShifts(q, cid(req), fresh);
+    await scheduleChanged(q, cid(req), fresh.map((s) => s.doctor_id));
     await clinicAudit(q, { req, action: 'shift.copy', target: br.name, branch: br.id, after: { from, weeks, count: created } });
     return { created, skipped };
   }));
@@ -238,6 +247,7 @@ export default async function (app) {
     const d = await doctor(q, req, b.doctorId), branches = await placed(q, req, d.id);
     if ((await q.query('SELECT 1 FROM clinic_absences WHERE clinic_id = $1 AND doctor_id = $2 AND from_day <= $4 AND to_day >= $3', [cid(req), d.id, b.from, b.to])).rowCount) throw new HttpError(409, 'absence_exists');
     const id = (await q.query('INSERT INTO clinic_absences(clinic_id, doctor_id, kind, from_day, to_day) VALUES($1,$2,$3,$4,$5) RETURNING id', [cid(req), d.id, b.kind, b.from, b.to])).rows[0].id;
+    await scheduleChanged(q, cid(req), [d.id]);
     await clinicAudit(q, { req, action: 'absence.create', target: d.name, doctor: d.id, branches, after: { from: b.from, to: b.to } });
     // Больничный записей не ждёт: отсутствие ставится всегда, а сколько записей нужно перенести, говорим сразу.
     const appts = (await q.query(`SELECT count(*)::int AS n FROM appointments a LEFT JOIN clinic_branches b ON b.id = a.branch_id JOIN clinics c ON c.user_id = a.clinic_id
@@ -247,6 +257,7 @@ export default async function (app) {
   app.delete('/absences/:id', staff({ schema: byId }), (req) => tx(db, async (q) => {
     const a = (await q.query(`DELETE FROM clinic_absences a USING users u WHERE a.id = $1 AND a.clinic_id = $2 AND u.id = a.doctor_id AND ($3::uuid[] IS NULL OR a.doctor_id = ANY($3)) RETURNING a.doctor_id, hk_pub_name(u.display_name, u.role) AS name`, [req.params.id, cid(req), doctorScope(req)])).rows[0];
     if (!a) throw new HttpError(404, 'not_found');
+    await scheduleChanged(q, cid(req), [a.doctor_id]);
     await clinicAudit(q, { req, action: 'absence.delete', target: a.name, doctor: a.doctor_id, branches: await placed(q, req, a.doctor_id) });   // чужой филиал: ошибка отменит и удаление
     return { ok: true };
   }));

@@ -1,6 +1,7 @@
 // График врача и запись пациентов: правила, выходные, закрытые окна, запись только пациентом, перенос и отмена.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { setup, Client, ENV } from './helpers.js';
 import { hmac } from '../src/crypto.js';
 
@@ -192,4 +193,12 @@ test('время записи приходит по часам врача, а н
   const id = (await db.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, minutes, service, kind, status) VALUES($1,$2, '2031-03-04T21:30:00Z', 30, '', 'offline', 'confirmed') RETURNING id`, [U['Врач2'].id, U['Пациент'].id])).rows[0].id;
   const a = (await U['Пациент'].c.get('/api/app/appointments')).json.find((x) => x.id === id);
   assert.deepEqual([a.day, a.t], ['2031-03-05', '01:30']);
+});
+
+test('пациент видит свободные дни до конца открытой записи и может записаться на последний', async () => {
+  const D = U['Врач2'], P = U['Пациент2'].c, ask = readFileSync(new URL('../../cabinet.js', import.meta.url), 'utf8').match(/slots\?days=(\d+)/)[1];   // сколько дней просит приложение
+  const last = async (n) => { assert.equal((await D.c.put('/api/app/schedule/rules', { rules: { ...rules, horizon: n } })).status, 200); const r = await P.get(`/api/app/doctors/${D.id}/slots?days=${ask}`); assert.equal(r.status, 200); return r.json.days; };
+  const on = (n) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Yerevan' }).format(new Date(Date.now() + n * 864e5));
+  for (const n of [14, 90, 180]) { const d = await last(n); assert.equal(d.at(-1).day, on(n)); assert.ok(d.length >= n, 'без пропусков'); }
+  const d = await last(90); assert.equal((await P.post('/api/app/appointments', { doctorId: D.id, at: d.at(-1).slots[0].at, service: 'Консультация' })).status, 200);
 });
