@@ -5,7 +5,6 @@ import { tx, HttpError, ONLINE } from '../lib.js';
 import { sendStored } from '../media.js';
 import { pushToUsers } from '../push.js';
 import { entitlements } from './billing.js';
-import { sniff } from './hk-messages.js';
 import { AVATAR_URL } from './app-avatar.js';
 import { careName, pubName } from '../names.js';
 
@@ -13,7 +12,6 @@ const uuid = { type: 'string', format: 'uuid' };
 const APP_ROLES = ['patient', 'doctor', 'clinic'];
 const MAX = { image: 10, video: 25, audio: 15, document: 15 }; // МБ
 const INLINE = new Set(['image', 'video', 'audio']);
-const cleanName = (n) => String(n || 'file').replace(/[\u0000-\u001f\u007f<>:"/\\|?*]/g, '').trim().slice(0, 120) || 'file';
 // Какие вложения подходят к какому типу сообщения. Голосовое записывается браузером в audio/* или в контейнер видео (webm/mp4).
 const MEDIA_FOR = { photo: ['image'], video: ['video'], voice: ['audio', 'video'], doc: ['document', 'image', 'video', 'audio'] };
 
@@ -289,11 +287,9 @@ export default async function (app) {
     },
   }, async (req) => {
     const me = req.auth.user.id, b = req.body;
-    const body = (b.body || '').trim();
-    // Зашифрованное сообщение: всё содержимое внутри enc, открытых полей быть не должно.
-    if (b.enc && (body || b.reply || b.location)) throw new HttpError(400, 'plain_with_enc');
-    if (b.type === 'text' && !body && !b.enc) throw new HttpError(400, 'empty_message');
-    if (b.type === 'geo' && !b.location && !b.enc) throw new HttpError(400, 'location_required');
+    // Новые сообщения только зашифрованные: всё содержимое внутри enc. Открытыми остаются лишь прежние, отправленные до шифрования.
+    if (!b.enc) throw new HttpError(400, 'e2ee_required');
+    if (b.body || b.reply || b.location) throw new HttpError(400, 'plain_with_enc');
     const needsMedia = !!MEDIA_FOR[b.type];
     if (needsMedia !== !!b.mediaId) throw new HttpError(400, needsMedia ? 'media_required' : 'unexpected_media');
     const out = await tx(db, async (q) => {
@@ -306,12 +302,11 @@ export default async function (app) {
       if (b.mediaId) {
         const m = (await q.query(`SELECT kind, enc FROM chat_media WHERE id = $1 AND chat_id = $2 AND owner_id = $3
           AND NOT EXISTS (SELECT 1 FROM chat_messages x WHERE x.media_id = $1)`, [b.mediaId, c.id, me])).rows[0];
-        if (!m || !MEDIA_FOR[b.type].includes(m.kind) || m.enc !== !!b.enc) throw new HttpError(400, 'bad_media');
+        if (!m || !MEDIA_FOR[b.type].includes(m.kind) || !m.enc) throw new HttpError(400, 'bad_media');
       }
-      const loc = b.location ? { lat: +b.location.lat.toFixed(6), lng: +b.location.lng.toFixed(6), label: (b.location.label || '').slice(0, 200), live: !!b.location.live } : null;
       const r = (await q.query(
-        `INSERT INTO chat_messages(chat_id, sender_id, type, body, reply, location, duration, media_id, enc) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
-        [c.id, me, b.type, body, b.reply ? { who: b.reply.who || '', text: b.reply.text || '' } : null, loc, b.duration ?? null, b.mediaId || null, b.enc || null])).rows[0];
+        `INSERT INTO chat_messages(chat_id, sender_id, type, duration, media_id, enc) VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,
+        [c.id, me, b.type, b.duration ?? null, b.mediaId || null, b.enc])).rows[0];
       await q.query('UPDATE chats SET last_at = now() WHERE id = $1', [c.id]);
       const m = (await q.query(`SELECT ${MSG_COLS} FROM chat_messages m LEFT JOIN chat_media md ON md.id = m.media_id WHERE m.id = $1`, [r.id])).rows[0];
       return { msg: msgOut(m, me), peerId };
@@ -323,7 +318,7 @@ export default async function (app) {
 
   // Переслать сообщение (текст, фото, видео, голосовое, документ, геолокацию) в другие свои переписки.
   // В каждую копируется и вложение: у каждой переписки свои файлы, доступные только её участникам. Звонки не пересылаются.
-  // Зашифрованное сообщение сервер прочитать не может: телефон присылает для каждой переписки своё enc (для её собеседника),
+  // Сервер сообщение не читает: телефон присылает для каждой переписки своё enc (для её собеседника), и для прежних открытых сообщений тоже;
   // зашифрованное вложение копируется как есть (его ключ — внутри нового enc).
   app.post('/app/chats/:id/messages/:mid/forward', {
     preHandler: auth(), config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
@@ -348,15 +343,13 @@ export default async function (app) {
           // Пересланное сообщение не может быть первым запросом: пересылать можно в принятую переписку.
           if (t.kind === 'peer' && !t.accepted_at && t.starter_id === me) throw new HttpError(403, 'request_pending');
           if (await peerGate(q, t, me, src.type)) await accept(q, t.id);
-          const enc = src.enc ? (req.body.enc || {})[to] : null;
-          if (src.enc && !enc) throw new HttpError(400, 'enc_required');
+          const enc = (req.body.enc || {})[to];
+          if (!enc) throw new HttpError(400, 'enc_required');
           const media = src.media_id ? (await q.query(`INSERT INTO chat_media(chat_id, owner_id, kind, mime, name, size, data, enc)
-              SELECT $2, $3, kind, mime, name, size, data, enc FROM chat_media WHERE id = $1 RETURNING id`, [src.media_id, t.id, me])).rows[0] : null;
-          if (src.media_id && !media) throw new HttpError(404, 'not_found');
-          // Живая геолокация пересылается как обычная точка: обновлять её будет только исходная переписка.
-          const loc = src.location ? { ...src.location, live: false } : null;
-          const r = (await q.query(`INSERT INTO chat_messages(chat_id, sender_id, type, body, location, duration, media_id, forwarded, enc)
-              VALUES($1,$2,$3,$4,$5,$6,$7,true,$8) RETURNING id`, [t.id, me, src.type, enc ? '' : src.body, enc ? null : loc, src.duration, media ? media.id : null, enc])).rows[0];
+              SELECT $2, $3, kind, mime, name, size, data, enc FROM chat_media WHERE id = $1 AND enc RETURNING id`, [src.media_id, t.id, me])).rows[0] : null;
+          if (src.media_id && !media) throw new HttpError(400, 'enc_required');   // прежний открытый файл сначала шифруют (seal)
+          const r = (await q.query(`INSERT INTO chat_messages(chat_id, sender_id, type, duration, media_id, forwarded, enc)
+              VALUES($1,$2,$3,$4,$5,true,$6) RETURNING id`, [t.id, me, src.type, src.duration, media ? media.id : null, enc])).rows[0];
           await q.query('UPDATE chats SET last_at = now() WHERE id = $1', [t.id]);
           const m = (await q.query(`SELECT ${MSG_COLS} FROM chat_messages m LEFT JOIN chat_media md ON md.id = m.media_id WHERE m.id = $1`, [r.id])).rows[0];
           return { msg: msgOut(m, me), peerId };
@@ -369,7 +362,7 @@ export default async function (app) {
   });
 
   // Вложение: «сырое» тело. Сначала загружается файл, затем отправляется сообщение с его id.
-  // enc=1 — файл зашифрован на телефоне: сервер не может узнать его тип, поэтому вид (kind) называет телефон, имя и тип — внутри сообщения.
+  // Только зашифрованный на телефоне файл (enc=1): сервер не может узнать его тип, поэтому вид (kind) называет телефон, имя и тип — внутри сообщения.
   app.post('/app/chats/:id/media', {
     onRequest: auth(), bodyLimit: 26 * 1024 * 1024, config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
     schema: { ...idParams, querystring: { type: 'object', properties: { name: { type: 'string', maxLength: 200 }, enc: { type: 'string', enum: ['1'] }, kind: { enum: ['image', 'video', 'audio', 'document'] } } } },
@@ -379,20 +372,13 @@ export default async function (app) {
     if (!Buffer.isBuffer(req.body)) throw new HttpError(400, 'bad_media');
     // Пока запрос не принят, начавший переписку пациент вложения не отправляет; заблокированным — тоже нельзя.
     await peerGate(db, c, me, 'media');
-    if (req.query.enc) {
-      const kind = req.query.kind;
-      // AES-GCM добавляет к файлу 16 байт метки, допуск — 1 КБ.
-      if (!kind || !req.body.length || req.body.length > MAX[kind] * 1024 * 1024 + 1024) throw new HttpError(400, 'bad_media');
-      const r = await db.query(`INSERT INTO chat_media(chat_id, owner_id, kind, mime, name, size, data, enc) VALUES($1,$2,$3,'application/octet-stream','file',$4,$5,true) RETURNING id`,
-        [c.id, me, kind, req.body.length, req.body]);
-      return { id: r.rows[0].id, kind, name: 'file', size: req.body.length, enc: true };
-    }
-    const name = cleanName(req.query.name);
-    const t = sniff(req.body, name);
-    if (!t || req.body.length > MAX[t.kind] * 1024 * 1024) throw new HttpError(400, 'bad_media');
-    const r = await db.query('INSERT INTO chat_media(chat_id, owner_id, kind, mime, name, size, data) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id',
-      [c.id, me, t.kind, t.mime, name, req.body.length, req.body]);
-    return { id: r.rows[0].id, kind: t.kind, name, size: req.body.length };
+    if (!req.query.enc) throw new HttpError(400, 'e2ee_required');
+    const kind = req.query.kind;
+    // AES-GCM добавляет к файлу 16 байт метки, допуск — 1 КБ.
+    if (!kind || !req.body.length || req.body.length > MAX[kind] * 1024 * 1024 + 1024) throw new HttpError(400, 'bad_media');
+    const r = await db.query(`INSERT INTO chat_media(chat_id, owner_id, kind, mime, name, size, data, enc) VALUES($1,$2,$3,'application/octet-stream','file',$4,$5,true) RETURNING id`,
+      [c.id, me, kind, req.body.length, req.body]);
+    return { id: r.rows[0].id, kind, name: 'file', size: req.body.length, enc: true };
   });
 
   // Файл из переписки: только участникам этой переписки.
