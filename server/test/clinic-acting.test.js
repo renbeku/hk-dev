@@ -236,6 +236,9 @@ test('у замещающего не больше прав, чем сейчас 
   await stand(); const all = (await me(C.boss)).permissions; assert.ok((await me(C.clerk)).permissions.includes('schedule.edit'));
   await edit('boss', { permissions: all.filter((p) => p !== 'schedule.edit') }); assert.ok(!(await me(C.clerk)).permissions.includes('schedule.edit')); assert.equal((await me(C.clerk)).post, 'manager');
   await edit('boss', { permissions: all }); assert.ok((await me(C.clerk)).permissions.includes('schedule.edit'));
+  // Своё право замещающего тоже не действует на чужую границу, если у замещаемого его забрали; потом оно возвращается.
+  await edit('boss', { permissions: all.filter((p) => p !== 'patients') }); assert.ok(!(await me(C.clerk)).permissions.includes('patients'));
+  await edit('boss', { permissions: all }); assert.ok((await me(C.clerk)).permissions.includes('patients'));
   // Понизили: замещение закончилось и не оживает, когда должность вернули.
   await edit('boss', { post: 'admin' }); let m = await me(C.clerk); assert.deepEqual([m.post, m.acting], ['reception', null]); assert.ok(!m.permissions.includes('staff.manage'));
   await unlock(C.clerk); bad(await C.clerk.post(`${A}/members/${ID.head}/suspend`), 403); await edit('boss', { post: 'manager' }); assert.equal((await me(C.clerk)).post, 'reception');

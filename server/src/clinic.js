@@ -20,7 +20,13 @@ export const permsOf = (m) => (m.role === 'owner' ? [...CLINIC_PERMISSIONS] : fi
 /** Список кабинетов ведут владелец, управляющий и главврач, в том числе замещающие: каждый в своих филиалах. */
 export const keepsRooms = (m) => m.role === 'owner' || ['manager', 'chief'].includes(postNow(m));
 /** Права сегодня: свои и временные, каждые по своей должности. m: строка CURRENT. */
-const permsNow = (m) => (m.act_post ? [...new Set([...permsOf({ ...m, reach: m.own_reach }), ...fitPost(known(m.act_permissions), m.act_post, m.act_reach)])] : permsOf(m));
+function permsNow(m) {
+  if (!m.act_post) return permsOf(m);
+  // Граница на время замещения одна на все права. Поэтому право, которое у замещаемой должности обычно есть, а у этого человека забрано, не действует и у замещающего: иначе он видел бы больше того, кого замещает.
+  // Зарплаты замещение не передаёт никому, их границу проверяет сам раздел зарплат: своё право на них остаётся.
+  const act = fitPost(known(m.act_permissions), m.act_post, m.act_reach), taken = POST_RIGHTS[m.act_post].filter((p) => !SHARED.includes(p) && p !== 'pay' && !act.includes(p));
+  return [...new Set([...permsOf({ ...m, reach: m.own_reach }).filter((p) => !taken.includes(p)), ...act])];
+}
 
 /**
  * Граница доступа. Филиалы и врачи, которых видит сотрудник: null означает всех, пустой список никого.
