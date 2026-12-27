@@ -283,8 +283,8 @@ test('удаление данных: заявка со сроком, одобр�
 test('гибридное шифрование: телефон в базе зашифрован, расшифровка только приватным ключом', async () => {
   const row = (await db.query(`SELECT phone_enc FROM users WHERE phone_hash IS NOT NULL LIMIT 1`)).rows[0];
   assert.match(row.phone_enc, /^v1\./);
-  assert.ok(!row.phone_enc.includes('374'));
-  assert.match(decrypt(row.phone_enc, ENV.HK_ENC_PRIVATE_KEY, 'users.phone'), /^\+374\d{8}$/);
+  const phone = decrypt(row.phone_enc, ENV.HK_ENC_PRIVATE_KEY, 'users.phone');
+  assert.match(phone, /^\+374\d{8}$/); assert.ok(!row.phone_enc.includes(phone.slice(1)));   // номер целиком: три цифры в шифротексте случайны
   assert.throws(() => decrypt(row.phone_enc, ENV.HK_ENC_PRIVATE_KEY, 'other'));
   const t = encrypt('секрет', ENV.HK_ENC_PUBLIC_KEY);
   const tampered = t.slice(0, -2) + (t.endsWith('AA') ? 'BB' : 'AA');
