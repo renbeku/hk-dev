@@ -146,6 +146,11 @@ export default async function (app) {
 
   // ---- Стирание по просьбе пациента: только владелец и со свежей проверкой личности ----
   const owned = (extra) => { const o = staff(extra); return { ...o, preHandler: [...o.preHandler, async (req) => needStepup(req)] }; };
+  /** Убрать имя из уведомлений медцентра, их видят все сотрудники. Ищем по номеру записи, а из листа ожидания, где номера нет, по аккаунту или имени, если оно в медцентре одно. */
+  async function forget(q, p, numbers) {
+    await q.query(`DELETE FROM notifications WHERE user_id = $1 AND kind LIKE 'appt%' AND (body LIKE ANY($2) OR (kind = 'appt_free' AND (actor_id = $3 OR (starts_with(body, $4 || ' · ') AND NOT EXISTS (SELECT 1 FROM clinic_patients o WHERE o.clinic_id = $1 AND o.name = $4 AND o.id <> $5)))))`,
+      [p.clinic_id, numbers.map((n) => `№ ${n} · %`), p.user_id, p.name, p.id]);
+  }
   /** Карточка со всем, что к ней относится: записи, лист ожидания и уведомления, где стоит имя. */
   async function erase(q, p) {
     const rows = (await q.query(`SELECT a.number, a.doctor_id, b.timezone AS tz, array_remove(array_agg(DISTINCT l.at) || a.starts_at, NULL) AS times
@@ -156,9 +161,7 @@ export default async function (app) {
       const times = [...new Set(r.times.flatMap((at) => [when(at, TZ), when(at, r.tz || TZ)]))];
       await q.query(`DELETE FROM notifications WHERE user_id = $1 AND kind LIKE 'appt%' AND EXISTS (SELECT 1 FROM unnest($2::text[]) t WHERE starts_with(body, $3 || ' · ' || t) OR (actor_id = $4 AND strpos(body, ' · ' || t) > 0))`, [r.doctor_id, times, p.name, p.user_id]);
     }
-    // Уведомления медцентра: по номеру записи, а из листа ожидания, где номера нет, по аккаунту или имени, если оно в медцентре одно.
-    await q.query(`DELETE FROM notifications WHERE user_id = $1 AND kind LIKE 'appt%' AND (body LIKE ANY($2) OR (kind = 'appt_free' AND (actor_id = $3 OR (starts_with(body, $4 || ' · ') AND NOT EXISTS (SELECT 1 FROM clinic_patients o WHERE o.clinic_id = $1 AND o.name = $4 AND o.id <> $5)))))`,
-      [p.clinic_id, rows.map((r) => `№ ${r.number} · %`), p.user_id, p.name, p.id]);
+    await forget(q, p, rows.map((r) => r.number));
     await q.query('DELETE FROM clinic_patients WHERE id = $1', [p.id]);
   }
   app.get('/patients/closed', staff(), async (req) => (await db.query(`SELECT p.id, p.number::int AS number, p.name, p.closed_at AS "closedAt", p.closed_by AS by, (SELECT max(a.starts_at) FROM appointments a WHERE a.clinic_patient_id = p.id AND a.status = 'done') AS last
@@ -172,6 +175,7 @@ export default async function (app) {
     if (n.done) {
       await q.query('DELETE FROM clinic_waits WHERE clinic_patient_id = $1', [p.id]);
       await q.query('UPDATE clinic_patients SET closed_at = now(), closed_by = $2 WHERE id = $1', [p.id, req.auth.member.full_name]);
+      await forget(q, p, (await q.query('SELECT number FROM appointments WHERE clinic_patient_id = $1', [p.id])).rows.map((r) => r.number));   // у врача уведомления остаются: это его приёмы
     } else await erase(q, p);
     await clinicAudit(q, { req, action: n.done ? 'patient.close' : 'patient.erase', target: '№ ' + p.number });
     return { closed: n.done > 0 };
@@ -288,7 +292,7 @@ export default async function (app) {
     return { id: a.id, number: Number(a.number), v: a.ver, status: a.status, at: a.starts_at, minutes: a.minutes, tz: a.tz, doctorId: a.doctor_id, doctor: a.doctor_name, branchId: a.branch_id, roomId: a.room_id,
       service: a.service, serviceId: a.service_id, price: Number(a.clinic_price), discount: Number(a.clinic_discount), currency: a.currency, source: a.source, member: a.member_name, createdAt: a.created_at, comment: open ? box.open(a.comment_enc, `appt_comment|${a.id}`) : '',
       patient: shut ? { closed: true, name: closedName(req, a.patient_name), number: open ? a.patient_number : null } : { id: p.id, number: p.number, name: p.name, nick: p.login || null, phone: may(req, 'patients') ? t : maskPhone(t) || '' },
-      log: log.map((l) => ({ ts: l.ts, who: l.who, action: l.action, before: l.before, after: l.after, reason: open ? box.open(l.reason_enc, `appt_reason|${a.id}`) : '' })) };
+      log: log.map((l) => ({ ts: l.ts, who: open ? l.who : l.who.replace(/^Пациент .*/s, 'Пациент'), action: l.action, before: l.before, after: l.after, reason: open ? box.open(l.reason_enc, `appt_reason|${a.id}`) : '' })) };
   });
 
   // Кабинеты филиала на время записи: свободен или кем занят. stop: почему столько времени врач принять не может.

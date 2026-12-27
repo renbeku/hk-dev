@@ -2,7 +2,7 @@
 import { accountNote, cityField, cityOf, sexField } from './patient-filters.mjs';
 import { $, api, confirmDialog, dayLong, dayShort, dialog, draw, errText, get, html, post, run, tag, timeField, timeOf, toast } from './core.mjs';
 import { hm, local, min, moment } from './day.mjs';
-import { serviceText, tr } from './i18n.mjs';
+import { serviceText, tr, word } from './i18n.mjs';
 
 export const ST = { new: tr('Новая'), pending: tr('Ожидает подтверждения'), confirmed: tr('Подтверждена'), arrived: tr('Пациент прибыл'), started: tr('Приём начат'), done: tr('Приём завершён'), cancelled: tr('Отменена'), no_show: tr('Пациент не явился') };
 export const SRC = { phone: tr('Телефонный звонок'), visit: tr('Личное обращение'), referral: tr('Направление врача'), site: tr('Сайт'), other: tr('Другой источник'), app: tr('Приложение HealKap') };
@@ -157,7 +157,7 @@ export async function openAppt(ctx, id) {
     <dl><dt>Когда</dt><dd class="cap">${dayLong(t.day)}, ${tr`${hm(t.min)} до ${hm(end.min)}`}</dd>${row(tr('Врач'), a.doctor)}${ctx.branches.length > 1 && row(tr('Филиал'), br?.name)}${row(tr('Кабинет'), br?.rooms.find((r) => r.id === a.roomId)?.name)}${row(tr('Услуга'), serviceText(a.service))}
       ${a.price > 0 && row(tr('Стоимость'), money(a.price, a.currency))}${a.discount > 0 && html`${row(tr('Скидка'), money(a.discount, a.currency))}${row(tr('Итого'), money(a.price - a.discount, a.currency))}`}${row(tr('Источник записи'), SRC[a.source])}${row(tr('Записал'), a.member)}${row(tr('Комментарий'), a.comment)}</dl>
     ${edit && html`<div class="actions wrap">${step && html`<button type="button" class="btn primary" data-k="next">${step[1]}</button>`}${live && html`<button type="button" class="btn" data-k="edit">Изменить или перенести</button>`}${live && new Date(a.at) < new Date() && html`<button type="button" class="btn" data-k="noshow">Не явился</button>`}${live && html`<button type="button" class="btn danger" data-k="cancel">Отменить запись</button>`}</div>`}
-    <details class="log"><summary>История записи</summary><ul class="rows">${a.log.map((l) => html`<li><div><b>${DID[l.action]}</b>${change(l).map((x) => html`<small>${x}</small>`)}${l.reason && html`<small>${tr('Причина')}: ${l.reason}</small>`}<small>${l.who}</small></div><small>${at(l.ts, a.tz).text}</small></li>`)}</ul></details>`, {
+    <details class="log"><summary>История записи</summary><ul class="rows">${a.log.map((l) => html`<li><div><b>${DID[l.action]}</b>${change(l).map((x) => html`<small>${x}</small>`)}${l.reason && html`<small>${tr('Причина')}: ${l.reason}</small>`}<small>${word(l.who)}</small></div><small>${at(l.ts, a.tz).text}</small></li>`)}</ul></details>`, {
     onClick: (b, close) => {
       const k = b.dataset.k;
       if (k === 'next' && step[0] === 'confirmed') return run(b, () => confirmAppt(ctx, id));
