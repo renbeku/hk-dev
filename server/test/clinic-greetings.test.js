@@ -173,7 +173,7 @@ test('карточка по просьбе пациента: без приёмо
   assert.deepEqual([own1, his].map((x) => x.log.map((l) => l.who)), [['x', 'Пациент close_p'], ['x', 'Пациент']]);
   // Уведомления медцентра с именем пропали уже при закрытии, соседний номер и уведомление врача остались.
   assert.deepEqual((await db.query("SELECT body FROM notifications WHERE title = 'Закрытие' ORDER BY body")).rows.map((r) => r.body), ['close_p · приём', `№ ${lastNo}1 · other_p`].sort());
-  assert.ok(!JSON.stringify(good(await N.get('/clinic/api/app/notifications'))).includes('close_p'));
+  assert.ok(!JSON.stringify(good(await O.get('/clinic/api/app/notifications'))).includes('close_p'));
   await db.query("DELETE FROM notifications WHERE title = 'Закрытие'");
   await db.query("UPDATE appointments SET status = 'no_show' WHERE id = $1", [gone.id]); bad(await O.post(`${A}/appts/${gone.id}/status`, { v: gone.ver, status: 'arrived' }), 409, 'patient_closed'); await db.query("UPDATE appointments SET status = 'done' WHERE id = $1", [gone.id]);
   // Уведомления врача: стираются этого пациента, нынешнее и прежнее время, а у полного тёзки остаются.
