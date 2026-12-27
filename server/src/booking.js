@@ -56,7 +56,10 @@ export async function calendar(q, uid, from, days, { own = false, except = null,
      WHERE a.doctor_id = $1 AND a.status IN ${ACTIVE_SQL} AND a.starts_at >= $2 AND a.starts_at < $3
        AND ($4::uuid IS NULL OR a.id <> $4)`, [uid, t0, t1, except])).rows, roomAt = await roomPicker(q, uid, shifts, except);
   const appts = taken.filter((a) => !(own && a.gone)), seen = own ? appts.filter((a) => !unconfirmed(a)) : appts, byTime = new Map(seen.map((a) => [+a.starts_at, a]));
-  const hits = (list, at, len) => list.some((a) => +a.starts_at < at + len && +a.starts_at + a.minutes * 60000 > at);
+  // Записи разложены по суткам UTC, поэтому окно сверяется только с соседними, а не со всеми за полгода.
+  const near24 = new Map();
+  for (const a of appts) for (let k = Math.floor(+a.starts_at / 864e5); k * 864e5 < +a.starts_at + a.minutes * 60000; k++) near24.set(k, [...(near24.get(k) || []), a]);
+  const hits = (at, len) => { for (let k = Math.floor(at / 864e5); k * 864e5 < at + len; k++) if (near24.get(k)?.some((a) => +a.starts_at < at + len && +a.starts_at + a.minutes * 60000 > at)) return true; return false; };
   const now = Date.now();
   const grid = new Map();   // начало окна -> { day, t, sh: смена }
   if (base) for (let i = 0; i < days; i++) {
@@ -72,13 +75,17 @@ export async function calendar(q, uid, from, days, { own = false, except = null,
   }
   // Запись, сделанная до смены правил, остаётся видна врачу в своё время.
   if (own || base) for (const a of seen) if (!grid.has(+a.starts_at)) grid.set(+a.starts_at, { day: localDay(a.starts_at, tz), t: localTime(a.starts_at, tz) });
-  const out = [];
+  // Местный день считается один раз на запись и на срок, а не на каждое окно: дней может быть до 181.
+  const out = [], busyOn = new Map(), byDay = new Map(), lastDay = new Map();
+  for (const a of appts) { const k = `${a.clinic_id || ''} ${localDay(a.starts_at, tz)}`; busyOn.set(k, (busyOn.get(k) || 0) + 1); }
+  for (const e of grid) { const l = byDay.get(e[1].day); if (l) l.push(e); else byDay.set(e[1].day, [e]); }
+  const until = (horizon) => { if (!lastDay.has(horizon)) lastDay.set(horizon, localDay(new Date(now + horizon * 864e5), tz)); return lastDay.get(horizon); };
   for (let i = 0; i < days; i++) {
     const day = addDays(from, i), sp = (base && special.get(day)) || null;
-    const count = (clinic) => appts.filter((a) => (a.clinic_id || null) === clinic && localDay(a.starts_at, tz) === day).length;
-    const slots = [...grid].filter(([, g]) => g.day === day).sort((x, y) => x[0] - y[0]).map(([at, g]) => {
+    const count = (clinic) => busyOn.get(`${clinic || ''} ${day}`) || 0;
+    const slots = (byDay.get(day) || []).sort((x, y) => x[0] - y[0]).map(([at, g]) => {
       const a = byTime.get(at), r = rulesAt(g.sh), len = lenAt(g.sh), room = g.sh ? roomAt(g.sh, at, len) : null;
-      const status = a ? 'booked' : hits(appts, at, len) || room === undefined ? 'busy' : !g.sh && blocks.has(at) ? 'closed' : at < now ? 'past' : day > localDay(new Date(now + r.horizon * 864e5), tz) ? 'later' : at < now + r.notice * 3600e3 ? 'past'
+      const status = a ? 'booked' : hits(at, len) || room === undefined ? 'busy' : !g.sh && blocks.has(at) ? 'closed' : at < now ? 'past' : day > until(r.horizon) ? 'later' : at < now + r.notice * 3600e3 ? 'past'
         : r.maxPerDay && count(g.sh?.clinic_id || null) >= r.maxPerDay ? 'full' : 'free';
       const s = { t: g.t, at: new Date(at).toISOString(), status, sh: g.sh, roomId: room };
       if (own && a) s.appt = { id: a.id, patient: a.patient || 'Пациент', service: a.service, minutes: a.minutes, wait: ['new', 'pending'].includes(a.status), ...(a.ask ? { ask: a.ask } : {}) };
