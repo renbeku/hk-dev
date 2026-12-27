@@ -50,7 +50,7 @@ export default async function (el, { me, can, go, arg, alive }) {
   function remove(p) {
     const seen = p.appts.some((a) => a.status === 'done');
     confirmDialog(seen ? tr('Закрыть карточку?') : tr('Стереть карточку?'), seen ? tr`${p.name}: приёмы уже были, поэтому карточка закроется. Она исчезнет из списков и поздравлений, а стереть её можно, когда закончится срок хранения по закону.`
-      : tr`${p.name}: приёмов не было, карточка сотрётся вместе с отменёнными записями. Вернуть её нельзя.`, seen ? tr('Закрыть') : tr('Стереть'), async () => { const r = await post(`/app/clinic/patients/${p.id}/remove`); toast(r.closed ? tr('Карточка закрыта') : tr('Карточка стёрта')); await load(); });
+      : tr`${p.name}: приёмов не было, карточка сотрётся вместе с отменёнными записями. Вернуть её нельзя.`, seen ? tr('Закрыть карточку') : tr('Стереть'), async () => { const r = await post(`/app/clinic/patients/${p.id}/remove`); toast(r.closed ? tr('Карточка закрыта') : tr('Карточка стёрта')); await load(); });
   }
   /** Закрытые карточки, отдельной страницей: стереть, когда закончился срок хранения. */
   async function closed() {

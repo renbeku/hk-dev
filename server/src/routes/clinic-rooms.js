@@ -1,7 +1,7 @@
 // Кабинет медцентра, раздел «Кабинеты»: кто и когда занимает каждый кабинет и закрытие кабинета на время.
 // Закрывает и открывает тот, кто ведёт записи. На закрытое время в кабинет не записать, врач при этом может принять в другом.
 import { tx, HttpError } from '../lib.js';
-import { branchScope as scope, clinicAudit, seesDoctor, viewScope } from '../clinic.js';
+import { branchScope as scope, clinicAudit, closedName, seesDoctor, viewScope } from '../clinic.js';
 import { ACTIVE_SQL, lockAppts, secret } from '../clinic-book.js';
 import { taken } from '../clinic-hours.js';
 import { addDays, localDay, localTime, momentOf, toMin, validDay } from '../zone.js';
@@ -24,10 +24,10 @@ export default async function (app) {
     if (!r || (scope(req) && !scope(req).includes(r.branch_id))) throw new HttpError(404, 'room_not_found');
     return r;
   };
-  const APPTS = `SELECT a.id, a.room_id, a.branch_id, a.doctor_id, a.starts_at, a.minutes, a.status, cp.name AS patient, hk_pub_name(d.display_name, d.role) AS doctor FROM appointments a JOIN users d ON d.id = a.doctor_id LEFT JOIN clinic_patients cp ON cp.id = a.clinic_patient_id
+  const APPTS = `SELECT a.id, a.room_id, a.branch_id, a.doctor_id, a.starts_at, a.minutes, a.status, cp.name AS patient, cp.closed_at IS NOT NULL AS card_closed, hk_pub_name(d.display_name, d.role) AS doctor FROM appointments a JOIN users d ON d.id = a.doctor_id LEFT JOIN clinic_patients cp ON cp.id = a.clinic_patient_id
     WHERE a.clinic_id = $1 AND a.starts_at < $4 AND a.starts_at > $3::timestamptz - interval '1 day' AND a.starts_at + make_interval(mins => a.minutes) > $3 AND a.room_id = ANY($2)`;
   /** Запись к врачу, которого сотрудник не видит: только занятое время. */
-  const shown = (req, a) => (seesDoctor(req, a.doctor_id) ? { id: a.id, patient: a.patient || '', doctor: a.doctor, status: a.status } : {});
+  const shown = (req, a) => (seesDoctor(req, a.doctor_id) ? { id: a.id, patient: (a.card_closed ? closedName(req, a.patient) : a.patient) || '', ...(a.card_closed ? { cardClosed: true } : {}), doctor: a.doctor, status: a.status } : {});
 
   // День по кабинетам: часы врачей, записи и закрытое время. Минуты местные для филиала.
   app.get('/rooms', staff({ schema: { querystring: obj({ day: DAY, branch: uuid }, ['day']) } }), async (req) => {

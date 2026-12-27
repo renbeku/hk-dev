@@ -1,7 +1,7 @@
 // «Кабинеты»: день по кабинетам. Видно часы врачей, записи и закрытое время. Тот, кто ведёт записи, закрывает кабинет на время и открывает обратно.
 // Кого можно показать сотруднику, решает сервер (routes/clinic-rooms.js).
 import { $, $$, addDays, confirmDialog, dayLong, dayShort, dialog, draw, empty, errText, get, getBranches, html, icon, inPlace, loading, localDay, place as here, plural, post, run, timeField, timeOf, toast } from '../core.mjs';
-import { ST, watch } from '../appts.mjs';
+import { ST, nameIn, watch } from '../appts.mjs';
 import { hm, local, min, place } from '../day.mjs';
 import { tr, word } from '../i18n.mjs';
 
@@ -15,7 +15,7 @@ export default async function (el, { can, go, arg, alive }) {
   const load = async () => {
     const my = ++turn, r = (await get(inPlace('/app/clinic/rooms?day=' + day))).rooms;
     if (!alive() || my !== turn) return;
-    rooms = r; render();
+    rooms = r.map((x) => ({ ...x, appts: x.appts.map(nameIn) })); render();
   };
   const today = () => rooms[0]?.today || localDay();
   const title = (r) => (many ? `${r.name}, ${word(r.branch)}` : r.name);

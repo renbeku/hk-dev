@@ -1,5 +1,6 @@
 import { $, clock, dayLong, draw, empty, get, html, loading, localDay, place, plural, setTz, when } from '../core.mjs';
 import { LANG, serviceText, tr } from '../i18n.mjs';
+import { nameIn } from '../appts.mjs';
 import { askCount, loadAsks, loadWaiting } from '../asks.mjs';
 import { day } from '../member.mjs';
 import { skipTeam, teamCard, teamSkipped, teamSteps } from '../team.mjs';
@@ -10,7 +11,7 @@ export default async function (el, { me, can, go, alive, openNotice }) {
   const branches = me.branches || [], one = place();
   const [cal, chats, sales, links, notes] = await Promise.all([can('general') ? get(`/app/schedule/calendar?from=${s.today}&days=7`) : null, can('chats') ? get('/app/chats') : [], can('orders') ? get('/app/sales') : { orders: [] }, get('/app/workplaces'), can('notices') ? get('/app/notifications?lang=' + LANG) : null]);
   // Записи к врачам есть только у сотрудников: у общего входа этого раздела нет.
-  const ahead = me.member && can('appts.view') ? (await get(`/app/clinic/appts?from=${s.today}&days=7`)).appts.filter((a) => a.status !== 'cancelled' && (!one || a.branchId === one)) : null, seen = ahead && ahead.filter((a) => localDay(a.at) === s.today), asked = seen ? (await loadAsks()).length : 0, waiting = seen && can('appts.manage') ? (await loadWaiting()).length : 0;
+  const ahead = me.member && can('appts.view') ? (await get(`/app/clinic/appts?from=${s.today}&days=7`)).appts.map(nameIn).filter((a) => a.status !== 'cancelled' && (!one || a.branchId === one)) : null, seen = ahead && ahead.filter((a) => localDay(a.at) === s.today), asked = seen ? (await loadAsks()).length : 0, waiting = seen && can('appts.manage') ? (await loadWaiting()).length : 0;
   // Владельцу, пока команда не собрана: с чего начать. Отложить можно, те же шаги остаются в «Сотрудниках».
   const team = me.member?.role === 'owner' && !teamSkipped() ? teamSteps(...await Promise.all([get('/app/clinic/members'), get('/app/clinic/departments').then((d) => d.departments), branches])) : [];
   if (team.length && team.every((x) => x[2])) { skipTeam(); team.length = 0; }

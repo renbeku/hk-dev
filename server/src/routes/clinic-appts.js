@@ -2,7 +2,7 @@
 // Записи лежат в общей таблице appointments, поэтому врач, пациент с аккаунтом и панель видят их сразу.
 import { tx, HttpError, PHONE_PATTERN, maskPhone } from '../lib.js';
 import { hmac } from '../crypto.js';
-import { booksAny, branchScope as scope, clinicAudit, doctorScope, needStepup, patientScope, seesDoctor, viewScope } from '../clinic.js';
+import { booksAny, branchScope as scope, clinicAudit, closedName, doctorScope, needStepup, patientScope, seesDoctor, viewScope } from '../clinic.js';
 import { ACTIVE, ACTIVE_SQL, AWAY_SQL, apptLog, blocked, doctorHeld, lockAppts, roomHeld, secret, unconfirmed } from '../clinic-book.js';
 import { onConfirmed } from '../booking.js';
 import { branchHours, branchOf, heldBy, needRoom, refuse, within } from '../clinic-hours.js';
@@ -28,7 +28,7 @@ const SOURCES = ['phone', 'visit', 'referral', 'site', 'other'];
 const NEXT = { arrived: 1, started: 1, done: 1 };   // эти статусы ставятся только в день приёма или позже
 const when = (d, tz) => new Date(d).toLocaleString('ru-RU', { timeZone: tz, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-const APPT = `SELECT a.*, coalesce(b.timezone, c.timezone) AS tz, cp.name AS patient_name, cp.user_id AS patient_user, c.currency,
+const APPT = `SELECT a.*, coalesce(b.timezone, c.timezone) AS tz, cp.name AS patient_name, cp.user_id AS patient_user, cp.closed_at IS NOT NULL AS card_closed, cp.number::int AS patient_number, c.currency,
     hk_pub_name(d.display_name, d.role) AS doctor_name, m.full_name AS member_name, (SELECT name FROM clinic_rooms WHERE id = a.room_id) AS room_name
   FROM appointments a JOIN clinics c ON c.user_id = a.clinic_id JOIN clinic_patients cp ON cp.id = a.clinic_patient_id JOIN users d ON d.id = a.doctor_id
   LEFT JOIN clinic_branches b ON b.id = a.branch_id LEFT JOIN clinic_members m ON m.id = a.member_id`;
@@ -228,7 +228,7 @@ export default async function (app) {
     // Чужого отделения здесь нет вовсе; у своего врача чужой филиал и другой медцентр видны только как занятое время.
     own.rows = own.rows.filter((x) => seesDoctor(req, x.doctor_id)); other.rows = other.rows.filter((x) => seesDoctor(req, x.doctorId));
     const mine = (x) => !allowed || allowed.includes(x.branch_id);
-    return { appts: own.rows.filter(mine).map((x) => ({ id: x.id, number: Number(x.number), v: x.ver, doctorId: x.doctor_id, branchId: x.branch_id, roomId: x.room_id, at: x.starts_at, minutes: x.minutes, status: x.status, patient: x.patient_name, doctor: x.doctor_name, service: x.service })),
+    return { appts: own.rows.filter(mine).map((x) => ({ id: x.id, number: Number(x.number), v: x.ver, doctorId: x.doctor_id, branchId: x.branch_id, roomId: x.room_id, at: x.starts_at, minutes: x.minutes, status: x.status, patient: x.card_closed ? closedName(req, x.patient_name) : x.patient_name, ...(x.card_closed ? { cardClosed: true } : {}), doctor: x.doctor_name, service: x.service })),
       busy: [...other.rows, ...own.rows.filter((x) => !mine(x) && ACTIVE.includes(x.status)).map((x) => ({ doctorId: x.doctor_id, at: x.starts_at, minutes: x.minutes }))] };
   });
   // Записи пациентов из приложения, которые ждут подтверждения медцентра. Сами они не отменяются: если время прошло, медцентр их переносит или отменяет.
@@ -281,12 +281,14 @@ export default async function (app) {
     return a;
   };
   app.get('/appts/:id', staff({ schema: byId }), async (req) => {
-    const a = await apptOf(db, req, req.params.id, false), p = await patientOf(db, req, a.clinic_patient_id), t = fieldOf(p, 'phone');
+    const a = await apptOf(db, req, req.params.id, false), shut = a.card_closed, p = shut ? null : await patientOf(db, req, a.clinic_patient_id), t = p && fieldOf(p, 'phone');
+    // Карточка закрыта по просьбе пациента: приём виден, а имя, комментарий и причины, где его могли назвать, только владельцу. Телефона и ника нет ни у кого.
+    const open = !shut || req.auth.member.role === 'owner';
     const log = (await db.query('SELECT ts, who, action, before, after, reason_enc FROM clinic_appt_log WHERE appt_id = $1 ORDER BY id DESC LIMIT 100', [a.id])).rows;
     return { id: a.id, number: Number(a.number), v: a.ver, status: a.status, at: a.starts_at, minutes: a.minutes, tz: a.tz, doctorId: a.doctor_id, doctor: a.doctor_name, branchId: a.branch_id, roomId: a.room_id,
-      service: a.service, serviceId: a.service_id, price: Number(a.clinic_price), discount: Number(a.clinic_discount), currency: a.currency, source: a.source, member: a.member_name, createdAt: a.created_at, comment: box.open(a.comment_enc, `appt_comment|${a.id}`),
-      patient: { id: p.id, number: p.number, name: p.name, nick: p.login || null, phone: may(req, 'patients') ? t : maskPhone(t) || '' },
-      log: log.map((l) => ({ ts: l.ts, who: l.who, action: l.action, before: l.before, after: l.after, reason: box.open(l.reason_enc, `appt_reason|${a.id}`) })) };
+      service: a.service, serviceId: a.service_id, price: Number(a.clinic_price), discount: Number(a.clinic_discount), currency: a.currency, source: a.source, member: a.member_name, createdAt: a.created_at, comment: open ? box.open(a.comment_enc, `appt_comment|${a.id}`) : '',
+      patient: shut ? { closed: true, name: closedName(req, a.patient_name), number: open ? a.patient_number : null } : { id: p.id, number: p.number, name: p.name, nick: p.login || null, phone: may(req, 'patients') ? t : maskPhone(t) || '' },
+      log: log.map((l) => ({ ts: l.ts, who: l.who, action: l.action, before: l.before, after: l.after, reason: open ? box.open(l.reason_enc, `appt_reason|${a.id}`) : '' })) };
   });
 
   // Кабинеты филиала на время записи: свободен или кем занят. stop: почему столько времени врач принять не может.
@@ -376,6 +378,7 @@ export default async function (app) {
     const a = await apptOf(q, req, req.params.id), today = localDay(new Date(), a.tz);
     if (a.ver !== b.v) throw new HttpError(409, 'changed');
     if (a.status === b.status) return { v: a.ver };
+    if (a.card_closed) throw new HttpError(409, 'patient_closed');
     // Отмена и завершение окончательные. «Не явился» можно исправить: пациент опоздал.
     if (!ACTIVE.includes(a.status) && !(a.status === 'no_show' && b.status === 'arrived')) throw new HttpError(409, 'appt_closed');
     if (NEXT[b.status] && localDay(a.starts_at, a.tz) > today) throw new HttpError(409, 'too_early');

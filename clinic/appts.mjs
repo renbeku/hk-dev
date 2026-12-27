@@ -6,6 +6,8 @@ import { serviceText, tr } from './i18n.mjs';
 
 export const ST = { new: tr('Новая'), pending: tr('Ожидает подтверждения'), confirmed: tr('Подтверждена'), arrived: tr('Пациент прибыл'), started: tr('Приём начат'), done: tr('Приём завершён'), cancelled: tr('Отменена'), no_show: tr('Пациент не явился') };
 export const SRC = { phone: tr('Телефонный звонок'), visit: tr('Личное обращение'), referral: tr('Направление врача'), site: tr('Сайт'), other: tr('Другой источник'), app: tr('Приложение HealKap') };
+/** Имя в списке записей. У закрытой карточки сервер его не присылает никому, кроме владельца. */
+export const nameIn = (a) => (a.cardClosed && !a.patient ? { ...a, patient: tr('Карточка закрыта') } : a);
 export const OPEN = ['new', 'pending', 'confirmed', 'arrived', 'started'];
 const NEXT = { new: ['confirmed', tr('Подтвердить')], pending: ['confirmed', tr('Подтвердить')], confirmed: ['arrived', tr('Пациент прибыл')], arrived: ['started', tr('Начать приём')], started: ['done', tr('Завершить приём')], no_show: ['arrived', tr('Пациент всё же прибыл')] };
 const LENGTHS = [5, 10, 15, 20, 30, 45, 60, 90, 120];
@@ -142,14 +144,16 @@ const DID = { create: tr('Запись создана'), edit: tr('Запись 
 /** Карточка записи. */
 export async function openAppt(ctx, id) {
   const a = await get('/app/clinic/appts/' + id), t = at(a.at, a.tz), end = at(new Date(+new Date(a.at) + a.minutes * 60000), a.tz);
-  const br = ctx.branches.find((b) => b.id === a.branchId), edit = ctx.can('appts.manage') && !!br, live = OPEN.includes(a.status), next = NEXT[a.status];
+  const br = ctx.branches.find((b) => b.id === a.branchId), shut = a.patient.closed, edit = ctx.can('appts.manage') && !!br && !shut, live = OPEN.includes(a.status), next = NEXT[a.status];
   const show = (k, v) => (v === undefined ? '' : k === 'at' ? at(v, a.tz).text : k === 'status' ? ST[v] : k === 'price' || k === 'discount' ? money(v, a.currency) : k === 'minutes' ? tr`${v} мин` : (k === 'service' ? serviceText(v) : v) || tr('нет'));
   const change = (l) => Object.keys({ ...l.before, ...l.after }).filter((k) => NAMES[k]).map((k) => `${NAMES[k]}: ${l.before?.[k] !== undefined ? show(k, l.before[k]) + ' → ' : ''}${show(k, l.after?.[k])}`);
   const row = (k, v) => v && html`<dt>${k}</dt><dd>${v}</dd>`;
   const set = async (status, reason) => { await post(`/app/clinic/appts/${id}/status`, { v: a.v, status, ...(reason ? { reason } : {}) }); toast(ST[status]); await ctx.done(); };
   // До дня приёма отметить приход нельзя, а подтвердить можно только будущее время: сервер откажет, поэтому и кнопки нет.
   const step = next && (next[0] === 'confirmed' ? new Date(a.at) > new Date() : local(new Date(), a.tz).day >= t.day) ? next : null;
-  dialog(tr`Запись № ${a.number}`, html`<div class="split"><div><b>${a.patient.name}</b><small class="muted">${[a.patient.phone, a.patient.nick && '@' + a.patient.nick].filter(Boolean).join(', ')}</small></div>${statusTag(a.status)}</div>
+  const who = shut ? html`<b>${a.patient.name || tr('Карточка закрыта')}</b><small class="muted">${a.patient.name ? tr`Карточка закрыта, пациент № ${a.patient.number}` : tr('По просьбе пациента. Его данные здесь не показываются')}</small>`
+    : html`<b>${a.patient.name}</b><small class="muted">${[a.patient.phone, a.patient.nick && '@' + a.patient.nick].filter(Boolean).join(', ')}</small>`;
+  dialog(tr`Запись № ${a.number}`, html`<div class="split"><div>${who}</div>${statusTag(a.status)}</div>
     <dl><dt>Когда</dt><dd class="cap">${dayLong(t.day)}, ${tr`${hm(t.min)} до ${hm(end.min)}`}</dd>${row(tr('Врач'), a.doctor)}${ctx.branches.length > 1 && row(tr('Филиал'), br?.name)}${row(tr('Кабинет'), br?.rooms.find((r) => r.id === a.roomId)?.name)}${row(tr('Услуга'), serviceText(a.service))}
       ${a.price > 0 && row(tr('Стоимость'), money(a.price, a.currency))}${a.discount > 0 && html`${row(tr('Скидка'), money(a.discount, a.currency))}${row(tr('Итого'), money(a.price - a.discount, a.currency))}`}${row(tr('Источник записи'), SRC[a.source])}${row(tr('Записал'), a.member)}${row(tr('Комментарий'), a.comment)}</dl>
     ${edit && html`<div class="actions wrap">${step && html`<button type="button" class="btn primary" data-k="next">${step[1]}</button>`}${live && html`<button type="button" class="btn" data-k="edit">Изменить или перенести</button>`}${live && new Date(a.at) < new Date() && html`<button type="button" class="btn" data-k="noshow">Не явился</button>`}${live && html`<button type="button" class="btn danger" data-k="cancel">Отменить запись</button>`}</div>`}
