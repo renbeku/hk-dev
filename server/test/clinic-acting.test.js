@@ -255,3 +255,26 @@ test('временный вход врача сужается вместе с т
   good(await C.owner.post(`${A}/members/${ID.head}/dismiss`)); await shut(x);
   const spare = good(await C.owner.post(A + '/branches', { name: 'Запасной', tz: T })).id; await db.query('UPDATE clinic_members SET branch_ids = $2 WHERE id = $1', [x.id, [spare]]); await unlock(C.owner); good(await C.owner.post(`${A}/branches/${spare}/archive`));
 });
+
+test('свои права замещающего действуют в его границах, временные в границах того, кого он замещает', async () => {
+  await free(); await unlock(C.owner);
+  const patient = async (name, d, b, room, hm) => { good(await C.owner.post(A + '/shifts', { doctorId: d, branchId: b, roomId: room, from: mon, start: '09:00', end: '18:00' })); await unlock(C.owner); return good(await C.owner.post(A + '/appts', { doctorId: d, branchId: b, at: momentOf(mon, hm, T).toISOString(), minutes: 30, patient: { name } })); };
+  const room = good(await C.owner.post(`${A}/branches/${main}/rooms`, { name: 'Второй' })).id, dX = (await db.query(`INSERT INTO users(role, status, display_name, login, city) VALUES('doctor','active','Врач Другой','drugoy','Ереван') RETURNING id`)).rows[0].id;
+  await db.query(`INSERT INTO profiles(user_id, kind, published) VALUES($1,'doctor',true)`, [dX]); await db.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2)', [clinic, dX]); await openAlways(db, clinic); await patient('Пациент Другого Врача', dX, main, room, 660);
+  await add('ruler', C.owner, { post: 'manager', branchIds: [main] }); await add('cardio', C.owner, { post: 'head', departmentIds: [heart] }); await add('rulerN', C.owner, { post: 'manager', branchIds: [north] });
+  const list = async (c, q = '') => good(await c.post(A + '/patients/search' + q, {})).map((p) => p.name).sort(), seen = async (c) => good(await c.get(`${A}/appts?from=${mon}&to=${mon}`)), set = async (who, permissions) => { await unlock(C.owner); good(await C.owner.patch(`${A}/members/${ID[who]}`, { permissions })); };
+  const before = await list(C.cardio), all = (await me(C.ruler)).permissions, whole = await list(C.ruler); assert.deepEqual(before, ['Пациент Главного']); assert.ok(whole.includes('Пациент Другого Врача'));
+  // У управляющего права на пациентов нет: заведующий видит только своих, хотя записи ему открыты по всему филиалу.
+  await unlock(C.owner); good(await act(C.owner, 'cardio', 'ruler')); await set('ruler', all.filter((p) => p !== 'patients'));
+  const m = await me(C.cardio); assert.equal(m.post, 'manager'); assert.ok(m.permissions.includes('patients') && m.permissions.includes('staff.manage')); assert.deepEqual(await list(C.cardio), before);
+  const text = JSON.stringify(await seen(C.cardio)); assert.ok(text.includes(dX), 'записи всего филиала');
+  const other = (await db.query(`SELECT id FROM clinic_patients WHERE name = 'Пациент Другого Врача'`)).rows[0].id, own = (await db.query(`SELECT id FROM clinic_patients WHERE name = 'Пациент Главного'`)).rows[0].id;
+  bad(await C.cardio.get(`${A}/patients/${other}`), 404); good(await C.cardio.get(`${A}/patients/${own}`));
+  await set('ruler', all); assert.deepEqual(await list(C.cardio), whole); good(await C.cardio.get(`${A}/patients/${other}`));
+  // Второй филиал: своё право там не действует, временное не действует в своём.
+  await unlock(C.owner); good(await end(C.owner, 'ruler')); const north0 = (await me(C.rulerN)).permissions; good(await act(C.owner, 'rulerN', 'ruler')); await set('ruler', all.filter((p) => p !== 'patients'));
+  assert.deepEqual((await me(C.rulerN)).branchIds.sort(), [main, north].sort()); assert.deepEqual(await list(C.rulerN), ['Пациент Севера']); assert.deepEqual(await list(C.rulerN, '?branch=' + main), []); bad(await C.rulerN.get(`${A}/patients/${own}`), 404);
+  await set('ruler', all); await set('rulerN', north0.filter((p) => p !== 'patients'));
+  const now = await list(C.rulerN); assert.ok(now.includes('Пациент Главного') && !now.includes('Пациент Севера')); await set('rulerN', north0); assert.ok((await list(C.rulerN)).includes('Пациент Севера'));
+  await unlock(C.owner); good(await end(C.owner, 'ruler'));
+});

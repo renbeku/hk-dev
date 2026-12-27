@@ -534,7 +534,7 @@ export default async function (app) {
       FROM clinic_audit a
       WHERE clinic_id = $1 AND (action NOT LIKE 'pay.%' OR $9 OR ($10 AND (after->'lead') IS NULL)) AND ($2::bigint IS NULL OR id < $2) AND ($3::uuid IS NULL OR member_id = $3) AND (member_id = $5 OR (($4::uuid[] IS NULL OR doctor_id = ANY($4)) AND ($6::uuid[] IS NULL OR branch_id = ANY($6) OR (branch_id IS NULL AND (member_id = ANY($7) OR after->'branches' ?| $6::text[])))))
         AND ($8::uuid IS NULL OR branch_id = $8 OR (branch_id IS NULL AND (NOT coalesce(after, '{}') ? 'branches' OR after->'branches' ? $8::text))) ORDER BY id DESC LIMIT 50`,
-      [mid(req), req.query.before ?? null, req.query.member ?? null, doctorScope(req), me.id, branchScope(req), team, req.query.branch ? viewScope(req)[0] : null, me.role === 'owner', me.permissions.includes('pay')])).rows;
+      [mid(req), req.query.before ?? null, req.query.member ?? null, doctorScope(req), me.id, branchScope(req), team, viewScope(req) && (req.query.branch ?? null), me.role === 'owner', me.permissions.includes('pay')])).rows;
   });
 
   // ---- Безопасность организации ----

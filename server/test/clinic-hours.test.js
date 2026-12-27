@@ -222,4 +222,11 @@ test('график изменили: врачу одно уведомление 
   await day(C.owner, d1, on, w('07:00', '08:00')); await pass(); await scheduleTick(app); assert.equal(await n(d1), a + 1, 'отклонённая правка не считается');
   const id = good(await C.owner.post(A + '/absences', { doctorId: d2, kind: 'off', from: on, to: on })).id; good(await C.owner.req('DELETE', `${A}/absences/${id}`));
   await pass(); await scheduleTick(app); assert.equal(await n(d2), b + 1);
+  // Тот же день сохранили без изменений: писать не о чем.
+  good(await day(C.owner, d1, on, w('10:00', '11:00'))); await pass(); await scheduleTick(app); assert.equal(await n(d1), a + 1, 'день не изменился');
+  // Смена поставлена руками, обычных часов у врача нет, а медцентр в этот день закрылся: врач должен узнать. Кого это не касается, тому не пишем.
+  const off = `/clinic/api/app/schedule/days/${on}`, other = await n(d2);
+  good(await C.owner.put(off, { off: true })); await pass(); await scheduleTick(app); assert.deepEqual([await n(d1), await n(d2)], [a + 2, other]);
+  good(await C.owner.put(off, { off: true })); await pass(); await scheduleTick(app); assert.equal(await n(d1), a + 2, 'закрыт и так');
+  good(await C.owner.post(off + '/reset')); await pass(); await scheduleTick(app); assert.equal(await n(d1), a + 3);
 });

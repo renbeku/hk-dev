@@ -1,7 +1,7 @@
 // «Запись»: записи пациентов по врачам. День со шкалой времени и переносом мышью или неделя. Отсюда же выходной и часы медцентра в отдельный день и печать.
 // Время показано в поясе выбранного филиала. Пересечения и смены проверяет сервер.
 import { $, $$, addDays, avatar, dayLong, dayShort, draw, empty, get, getBranches, html, icon, loading, monday, place as here, plural, run, weekday, tzText } from '../core.mjs';
-import { OPEN, ST, confirmAppt, moveAppt, newAppt, openAppt, watch } from '../appts.mjs';
+import { OPEN, ST, confirmAppt, moveAppt, newAppt, openAppt, watch, nameIn } from '../appts.mjs';
 import { asksCard, loadAsks, loadWaiting, onAsk, waitingCard } from '../asks.mjs';
 import { hm, local, min, place } from '../day.mjs';
 import { dayIn, openDay, openOwn } from '../day-hours.mjs';
@@ -33,7 +33,7 @@ export default async function (el, { me, can, go, arg, alive, refreshCounts }) {
     const my = ++turn, q = `from=${addDays(first(), -1)}&days=${span() + 2}`;
     const [s, a, lost, asks, waiting, cal, open] = await Promise.all([get('/app/clinic/shifts?' + q), get('/app/clinic/appts?' + q), get('/app/clinic/appts/lost'), loadAsks(), loadWaiting(), can('general') ? get(`/app/schedule/calendar?from=${first()}&days=${span()}`) : null, get(`/app/clinic/branch-hours?from=${first()}&days=${span()}`)]);
     if (!alive() || my !== turn || drag) return;
-    const spot = (x) => { const l = local(x.at, br.tz); return { ...x, day: l.day, a: l.min, b: l.min + x.minutes }; };
+    const spot = (x) => { const l = local(x.at, br.tz); return { ...nameIn(x), day: l.day, a: l.min, b: l.min + x.minutes }; };
     const appts = a.appts.map(spot);
     const days = cal?.days || [];
     // own: записи в сам медцентр, без врача; open: часы филиалов, которые сейчас на экране.
