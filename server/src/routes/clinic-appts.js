@@ -2,7 +2,7 @@
 // Записи лежат в общей таблице appointments, поэтому врач, пациент с аккаунтом и панель видят их сразу.
 import { tx, HttpError, PHONE_PATTERN, maskPhone } from '../lib.js';
 import { hmac } from '../crypto.js';
-import { booksAny, branchScope as scope, clinicAudit, doctorScope, needStepup, patientScope, seesDoctor, viewScope } from '../clinic.js';
+import { booksAny, branchScope as scope, clinicAudit, closedName, doctorScope, needStepup, patientScope, seesDoctor, viewScope } from '../clinic.js';
 import { ACTIVE, ACTIVE_SQL, AWAY_SQL, apptLog, blocked, doctorHeld, lockAppts, roomHeld, secret, unconfirmed } from '../clinic-book.js';
 import { onConfirmed } from '../booking.js';
 import { branchHours, branchOf, heldBy, needRoom, refuse, within } from '../clinic-hours.js';
@@ -29,7 +29,7 @@ const NEXT = { arrived: 1, started: 1, done: 1 };   // эти статусы с�
 const when = (d, tz) => new Date(d).toLocaleString('ru-RU', { timeZone: tz, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 // Аккаунт врача могли стереть: тогда doctor_id пуст, имя берётся из clinic_ex_doctors. doctor_key: номер врача для экрана, он есть всегда.
-const APPT = `SELECT a.*, coalesce(b.timezone, c.timezone) AS tz, cp.name AS patient_name, cp.user_id AS patient_user, c.currency,
+const APPT = `SELECT a.*, coalesce(b.timezone, c.timezone) AS tz, cp.name AS patient_name, cp.user_id AS patient_user, cp.closed_at IS NOT NULL AS card_closed, cp.number::int AS patient_number, c.currency,
     hk_pub_name(coalesce(d.display_name, e.name), coalesce(d.role, 'doctor')) AS doctor_name, coalesce(a.doctor_id, a.ex_doctor_id) AS doctor_key, m.full_name AS member_name, (SELECT name FROM clinic_rooms WHERE id = a.room_id) AS room_name
   FROM appointments a JOIN clinics c ON c.user_id = a.clinic_id JOIN clinic_patients cp ON cp.id = a.clinic_patient_id LEFT JOIN users d ON d.id = a.doctor_id LEFT JOIN clinic_ex_doctors e ON e.id = a.ex_doctor_id
   LEFT JOIN clinic_branches b ON b.id = a.branch_id LEFT JOIN clinic_members m ON m.id = a.member_id`;
@@ -147,6 +147,11 @@ export default async function (app) {
 
   // ---- Стирание по просьбе пациента: только владелец и со свежей проверкой личности ----
   const owned = (extra) => { const o = staff(extra); return { ...o, preHandler: [...o.preHandler, async (req) => needStepup(req)] }; };
+  /** Убрать имя из уведомлений медцентра, их видят все сотрудники. Ищем по номеру записи, а из листа ожидания, где номера нет, по аккаунту или имени, если оно в медцентре одно. */
+  async function forget(q, p, numbers) {
+    await q.query(`DELETE FROM notifications WHERE user_id = $1 AND kind LIKE 'appt%' AND (body LIKE ANY($2) OR (kind = 'appt_free' AND (actor_id = $3 OR (starts_with(body, $4 || ' · ') AND NOT EXISTS (SELECT 1 FROM clinic_patients o WHERE o.clinic_id = $1 AND o.name = $4 AND o.id <> $5)))))`,
+      [p.clinic_id, numbers.map((n) => `№ ${n} · %`), p.user_id, p.name, p.id]);
+  }
   /** Карточка со всем, что к ней относится: записи, лист ожидания и уведомления, где стоит имя. */
   async function erase(q, p) {
     const rows = (await q.query(`SELECT a.number, a.doctor_id, b.timezone AS tz, array_remove(array_agg(DISTINCT l.at) || a.starts_at, NULL) AS times
@@ -157,9 +162,7 @@ export default async function (app) {
       const times = [...new Set(r.times.flatMap((at) => [when(at, TZ), when(at, r.tz || TZ)]))];
       await q.query(`DELETE FROM notifications WHERE user_id = $1 AND kind LIKE 'appt%' AND EXISTS (SELECT 1 FROM unnest($2::text[]) t WHERE starts_with(body, $3 || ' · ' || t) OR (actor_id = $4 AND strpos(body, ' · ' || t) > 0))`, [r.doctor_id, times, p.name, p.user_id]);
     }
-    // Уведомления медцентра: по номеру записи, а из листа ожидания, где номера нет, по аккаунту или имени, если оно в медцентре одно.
-    await q.query(`DELETE FROM notifications WHERE user_id = $1 AND kind LIKE 'appt%' AND (body LIKE ANY($2) OR (kind = 'appt_free' AND (actor_id = $3 OR (starts_with(body, $4 || ' · ') AND NOT EXISTS (SELECT 1 FROM clinic_patients o WHERE o.clinic_id = $1 AND o.name = $4 AND o.id <> $5)))))`,
-      [p.clinic_id, rows.map((r) => `№ ${r.number} · %`), p.user_id, p.name, p.id]);
+    await forget(q, p, rows.map((r) => r.number));
     await q.query('DELETE FROM clinic_patients WHERE id = $1', [p.id]);
   }
   app.get('/patients/closed', staff(), async (req) => (await db.query(`SELECT p.id, p.number::int AS number, p.name, p.closed_at AS "closedAt", p.closed_by AS by, (SELECT max(a.starts_at) FROM appointments a WHERE a.clinic_patient_id = p.id AND a.status = 'done') AS last
@@ -173,6 +176,7 @@ export default async function (app) {
     if (n.done) {
       await q.query('DELETE FROM clinic_waits WHERE clinic_patient_id = $1', [p.id]);
       await q.query('UPDATE clinic_patients SET closed_at = now(), closed_by = $2 WHERE id = $1', [p.id, req.auth.member.full_name]);
+      await forget(q, p, (await q.query('SELECT number FROM appointments WHERE clinic_patient_id = $1', [p.id])).rows.map((r) => r.number));   // у врача уведомления остаются: это его приёмы
     } else await erase(q, p);
     await clinicAudit(q, { req, action: n.done ? 'patient.close' : 'patient.erase', target: '№ ' + p.number });
     return { closed: n.done > 0 };
@@ -229,7 +233,7 @@ export default async function (app) {
     // Чужого отделения здесь нет вовсе; у своего врача чужой филиал и другой медцентр видны только как занятое время.
     own.rows = own.rows.filter((x) => seesDoctor(req, x.doctor_id)); other.rows = other.rows.filter((x) => seesDoctor(req, x.doctorId));
     const mine = (x) => !allowed || allowed.includes(x.branch_id);
-    return { appts: own.rows.filter(mine).map((x) => ({ id: x.id, number: Number(x.number), v: x.ver, doctorId: x.doctor_key, branchId: x.branch_id, roomId: x.room_id, at: x.starts_at, minutes: x.minutes, status: x.status, patient: x.patient_name, doctor: x.doctor_name, service: x.service })),
+    return { appts: own.rows.filter(mine).map((x) => ({ id: x.id, number: Number(x.number), v: x.ver, doctorId: x.doctor_key, branchId: x.branch_id, roomId: x.room_id, at: x.starts_at, minutes: x.minutes, status: x.status, patient: x.card_closed ? closedName(req, x.patient_name) : x.patient_name, ...(x.card_closed ? { cardClosed: true } : {}), doctor: x.doctor_name, service: x.service })),
       busy: [...other.rows, ...own.rows.filter((x) => !mine(x) && ACTIVE.includes(x.status)).map((x) => ({ doctorId: x.doctor_id, at: x.starts_at, minutes: x.minutes }))] };
   });
   // Записи пациентов из приложения, которые ждут подтверждения медцентра. Сами они не отменяются: если время прошло, медцентр их переносит или отменяет.
@@ -282,12 +286,14 @@ export default async function (app) {
     return a;
   };
   app.get('/appts/:id', staff({ schema: byId }), async (req) => {
-    const a = await apptOf(db, req, req.params.id, false), p = await patientOf(db, req, a.clinic_patient_id), t = fieldOf(p, 'phone');
+    const a = await apptOf(db, req, req.params.id, false), shut = a.card_closed, p = shut ? null : await patientOf(db, req, a.clinic_patient_id), t = p && fieldOf(p, 'phone');
+    // Карточка закрыта по просьбе пациента: приём виден, а имя, комментарий и причины, где его могли назвать, только владельцу. Телефона и ника нет ни у кого.
+    const open = !shut || req.auth.member.role === 'owner';
     const log = (await db.query('SELECT ts, who, action, before, after, reason_enc FROM clinic_appt_log WHERE appt_id = $1 ORDER BY id DESC LIMIT 100', [a.id])).rows;
     return { id: a.id, number: Number(a.number), v: a.ver, status: a.status, at: a.starts_at, minutes: a.minutes, tz: a.tz, doctorId: a.doctor_key, doctor: a.doctor_name, branchId: a.branch_id, roomId: a.room_id,
-      service: a.service, serviceId: a.service_id, price: Number(a.clinic_price), discount: Number(a.clinic_discount), currency: a.currency, source: a.source, member: a.member_name, createdAt: a.created_at, comment: box.open(a.comment_enc, `appt_comment|${a.id}`),
-      patient: { id: p.id, number: p.number, name: p.name, nick: p.login || null, phone: may(req, 'patients') ? t : maskPhone(t) || '' },
-      log: log.map((l) => ({ ts: l.ts, who: l.who, action: l.action, before: l.before, after: l.after, reason: box.open(l.reason_enc, `appt_reason|${a.id}`) })) };
+      service: a.service, serviceId: a.service_id, price: Number(a.clinic_price), discount: Number(a.clinic_discount), currency: a.currency, source: a.source, member: a.member_name, createdAt: a.created_at, comment: open ? box.open(a.comment_enc, `appt_comment|${a.id}`) : '',
+      patient: shut ? { closed: true, name: closedName(req, a.patient_name), number: open ? a.patient_number : null } : { id: p.id, number: p.number, name: p.name, nick: p.login || null, phone: may(req, 'patients') ? t : maskPhone(t) || '' },
+      log: log.map((l) => ({ ts: l.ts, who: open ? l.who : l.who.replace(/^Пациент .*/s, 'Пациент'), action: l.action, before: l.before, after: l.after, reason: open ? box.open(l.reason_enc, `appt_reason|${a.id}`) : '' })) };
   });
 
   // Кабинеты филиала на время записи: свободен или кем занят. stop: почему столько времени врач принять не может.
@@ -377,6 +383,7 @@ export default async function (app) {
     const a = await apptOf(q, req, req.params.id), today = localDay(new Date(), a.tz);
     if (a.ver !== b.v) throw new HttpError(409, 'changed');
     if (a.status === b.status) return { v: a.ver };
+    if (a.card_closed) throw new HttpError(409, 'patient_closed');
     // Отмена и завершение окончательные. «Не явился» можно исправить: пациент опоздал.
     if (!ACTIVE.includes(a.status) && !(a.status === 'no_show' && b.status === 'arrived')) throw new HttpError(409, 'appt_closed');
     if (NEXT[b.status] && localDay(a.starts_at, a.tz) > today) throw new HttpError(409, 'too_early');

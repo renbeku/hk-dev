@@ -45,9 +45,9 @@ export default async function (app) {
   app.put('/branch-hours/:id', staff({ schema: { params: obj({ id: uuid }), body: obj({ week: obj(Object.fromEntries(WD.map((k) => [k, LIST]))), breaks: LIST }, ['week', 'breaks']) } }), (req) => tx(db, async (q) => {
     await lockAppts(q, [cid(req)]);
     const [b] = await own(q, req, [req.params.id]), was = await weekOf(q, b), next = { week: Object.fromEntries(WD.map((k) => [k, ranges(req.body.week[k] || [])])), breaks: ranges(req.body.breaks) };
-    await saveWeek(q, b, next);
+    const outside = await clinicChanged(q, cid(req), [b.id], () => saveWeek(q, b, next));
     await clinicAudit(q, { req, action: 'schedule.rules', target: b.name, branch: b.id, before: words(was), after: words(next) });
-    return { ...next, outside: await clinicChanged(q, cid(req), [b.id]) };
+    return { ...next, outside };
   }));
   // Один день сразу в нескольких филиалах: выходной, другие часы или снова обычный (usual).
   app.put('/branch-days/:day', staff({ schema: { params: obj({ day: DAY }), body: obj({ branchIds: { type: 'array', minItems: 1, maxItems: 50, uniqueItems: true, items: uuid }, off: { type: 'boolean' }, usual: { type: 'boolean' }, ranges: LIST }, ['branchIds']) } }), (req) => tx(db, async (q) => {
@@ -57,12 +57,12 @@ export default async function (app) {
     if (special && !off && !special.ranges.length) throw new HttpError(400, 'bad_schedule');
     await lockAppts(q, [cid(req)]);
     const branches = await own(q, req, req.body.branchIds);
-    for (const b of branches) {
+    const outside = await clinicChanged(q, cid(req), branches.map((b) => b.id), async () => { for (const b of branches) {
       if (day < localDay(new Date(), b.tz)) throw new HttpError(400, 'bad_day');
       const [was] = await daysOf(q, b, day, day);
       await saveDay(q, b, day, special);
       await clinicAudit(q, { req, action: 'schedule.day', target: `${b.name}, ${day.split('-').reverse().join('.')}`, branch: b.id, before: dayWords(was), after: dayWords(special) });
-    }
-    return { outside: await clinicChanged(q, cid(req), branches.map((b) => b.id)) };
+    } });
+    return { outside };
   }));
 }

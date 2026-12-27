@@ -51,8 +51,8 @@ export default async function (app) {
   const change = (u, fn) => tx(db, async (q) => {
     const main = u.role === 'clinic' && (await q.query('SELECT id FROM clinic_branches WHERE clinic_id = $1 AND main', [u.id])).rows[0]?.id;
     if (main) await lockAppts(q, [u.id]);
-    await fn(q);
-    return main ? { outside: await clinicChanged(q, u.id, [main]) } : {};
+    if (main) return { outside: await clinicChanged(q, u.id, [main], () => fn(q)) };
+    await fn(q); return {};
   });
   const rangeQ = { type: 'object', properties: { from: DAY, days: { type: 'integer', minimum: 1, maximum: 62 } } };
   const startDay = async (from, uid) => { if (!from) return localDay(new Date(), await zoneOf(db, uid)); if (!validDay(from)) throw new HttpError(400, 'bad_day'); return from; };

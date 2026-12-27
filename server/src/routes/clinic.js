@@ -5,7 +5,7 @@ import { hmac, sha256, newToken } from '../crypto.js';
 import { tx, HttpError, keyId, PHONE_PATTERN, validateReason } from '../lib.js';
 import { sealStr, openStr } from '../filekey.js';
 import { rotateDue } from './e2ee.js';
-import { CLINIC_COOKIE, CLINIC_PERMISSIONS, DEVICE_COOKIE, OPEN_STATUS, branchScope, clinicAudit, createClinicSession, viewScope, WHOLE_ONLY, doctorScope, endSessions, fitPost, needStepup, permsOf, rightsOf } from '../clinic.js';
+import { CLINIC_COOKIE, CLINIC_PERMISSIONS, DEVICE_COOKIE, OPEN_STATUS, branchScope, clinicAudit, createClinicSession, viewScope, WHOLE_ONLY, doctorScope, endSessions, fitPost, forRight, needStepup, permsOf, rightsOf } from '../clinic.js';
 import { BY_POST, DEPTS, POSTS, POST_REACH, SHARED, SINGLE, WIDE, acting, actions, bossOf, hires, over, postNow, stands, under, ENTRY } from '../clinic-posts.js';
 import { checkKey, issueKey, takeKey, revokeKeys } from '../clinic-keys.js';
 import { endActing, keepActing, staffOf } from '../clinic-acting.js';
@@ -243,7 +243,7 @@ export default async function (app) {
     const { member: m, device: d, session: s, user } = req.auth;
     await oldProgram(req);
     const c = (await db.query(`SELECT c.number, c.status, u.login, coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = u.id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') AS plan, (SELECT r.name FROM clinic_members x JOIN clinic_roles r ON r.id = x.role_id WHERE x.id = $2) AS role_name, (SELECT ${PHOTO_V('p.updated_at')} FROM clinic_photos p WHERE p.member_id = $2) AS photo_v, (SELECT json_build_object('name', f.full_name, 'until', to_char(a.until AT TIME ZONE c.timezone - interval '1 day', 'YYYY-MM-DD')) FROM clinic_members m ${acting('member_id', 'a')} JOIN clinic_members f ON f.id = a.for_id WHERE m.id = $2) AS acting, (SELECT coalesce(json_agg(d.name ORDER BY d.name), '[]') FROM clinic_departments d WHERE d.id = ANY($3)) AS departments FROM clinics c JOIN users u ON u.id = c.user_id WHERE c.user_id = $1`, [user.id, m.id, m.dept_ids])).rows[0];
-    return { member: { id: m.id, name: m.full_name, photo: photoUrl(m.id, c.photo_v), position: m.position, role: m.role, post: postNow(m), acting: c.acting, roleName: c.role_name, permissions: m.permissions, reach: m.reach, departments: m.reach === 'departments' ? c.departments : [], departmentIds: m.dept_ids, branchIds: m.branch_ids, wide: m.wide, doctorId: m.doctor_id, bounded: !!(doctorScope(req) || branchScope(req)) }, device: d, lockMinutes: s.lockMinutes, pin: s.pin, ways: await waysOf(db, m.id), clinic: { number: clinicNumber(c.number), status: c.status, plan: c.plan } };
+    return { member: { id: m.id, name: m.full_name, photo: photoUrl(m.id, c.photo_v), position: m.position, role: m.role, post: postNow(m), acting: c.acting, roleName: c.role_name, permissions: m.permissions, reach: m.reach, departments: m.reach === 'departments' ? c.departments : [], departmentIds: m.dept_ids, branchIds: m.branch_ids, wide: m.wide, doctorId: m.doctor_id, bounded: !!(doctorScope(req) || branchScope(req)), somePatients: (({ doctors, wide }) => !!doctors || !wide)(forRight(m, 'patients')) }, device: d, lockMinutes: s.lockMinutes, pin: s.pin, ways: await waysOf(db, m.id), clinic: { number: clinicNumber(c.number), status: c.status, plan: c.plan } };
   });
   app.post('/logout', staff(), async (req, reply) => {
     await db.query('UPDATE sessions SET revoked_at = now() WHERE id = $1', [req.auth.session.id]);
@@ -534,7 +534,7 @@ export default async function (app) {
       FROM clinic_audit a
       WHERE clinic_id = $1 AND (action NOT LIKE 'pay.%' OR $9 OR ($10 AND (after->'lead') IS NULL)) AND ($2::bigint IS NULL OR id < $2) AND ($3::uuid IS NULL OR member_id = $3) AND (member_id = $5 OR (($4::uuid[] IS NULL OR doctor_id = ANY($4)) AND ($6::uuid[] IS NULL OR branch_id = ANY($6) OR (branch_id IS NULL AND (member_id = ANY($7) OR after->'branches' ?| $6::text[])))))
         AND ($8::uuid IS NULL OR branch_id = $8 OR (branch_id IS NULL AND (NOT coalesce(after, '{}') ? 'branches' OR after->'branches' ? $8::text))) ORDER BY id DESC LIMIT 50`,
-      [mid(req), req.query.before ?? null, req.query.member ?? null, doctorScope(req), me.id, branchScope(req), team, req.query.branch ? viewScope(req)[0] : null, me.role === 'owner', me.permissions.includes('pay')])).rows;
+      [mid(req), req.query.before ?? null, req.query.member ?? null, doctorScope(req), me.id, branchScope(req), team, viewScope(req) && (req.query.branch ?? null), me.role === 'owner', me.permissions.includes('pay')])).rows;
   });
 
   // ---- Безопасность организации ----

@@ -154,12 +154,28 @@ test('карточка по просьбе пациента: без приёмо
   assert.equal((await db.query('SELECT 1 FROM appointments WHERE id = $1', [a.id])).rowCount, 0); assert.deepEqual((await db.query("SELECT body FROM notifications WHERE user_id = $1 AND title = 'Запись'", [clinic])).rows.map((r) => r.body), [`№ ${a.number}1 · other_p`]);
   assert.equal((await db.query('SELECT 1 FROM users WHERE id = $1', [e.id])).rowCount, 1, 'аккаунт пациента не тронут');
   // Приёмы были: карточка закрыта, её нет ни в списке, ни в поиске, ни в поздравлениях, разрешение отозвано.
+  const lastNo = (await db.query("SELECT number FROM appointments WHERE clinic_patient_id = $1 AND status = 'done'", [c.card])).rows[0].number;
+  await db.query("INSERT INTO notifications(user_id, kind, title, body) VALUES($1,'appt_new','Закрытие',$2), ($1,'appt_new','Закрытие',$3), ($4,'appt_new','Закрытие','close_p · приём')", [clinic, `№ ${lastNo} · close_p · 29 дек., 10:00`, `№ ${lastNo}1 · other_p`, doc]);
   const before = (await count()).to; assert.deepEqual(good(await rm(O, c.card)), { closed: true }); assert.ok((await row(c)).closed_at && (await row(c)).closed_by);
   assert.ok(!(await names()).includes('close_p')); bad(await O.get(`${A}/patients/${c.card}`), 404); bad(await O.req('PATCH', `${A}/patients/${c.card}`, { city: 'Гюмри' }), 404); bad(await rm(O, c.card), 404);
   bad(await O.post(A + '/patients', { name: 'Close', nick: 'close_p' }), 409, 'patient_closed'); bad(await O.post(A + '/greetings', { occasion: 'birthday', patientId: c.card }), 409, 'greet_not_now');
   assert.equal((await db.query('SELECT 1 FROM clinic_consents WHERE user_id = $1 AND revoked_at IS NULL', [c.id])).rowCount, 0);
   if (before > 1) { good(await O.post(A + '/greetings', { occasion: 'birthday' })); } assert.equal((await got(c)).length, 0, 'общее поздравление закрытому не уходит');
   const list1 = good(await O.get(A + '/patients/closed')); assert.deepEqual(list1.map((p) => p.name), ['close_p']); assert.ok(list1[0].last); assert.equal(good(await P.get(A + '/patients/closed')).length, 0);
+  // Прошлый приём в расписании остаётся. Имя, комментарий и причины видит только владелец, телефона и ника нет ни у кого.
+  const gone = (await db.query("SELECT id, ver, to_char(starts_at - interval '1 day', 'YYYY-MM-DD') AS day FROM appointments WHERE clinic_patient_id = $1 AND status = 'done'", [c.card])).rows[0], inList = async (w) => good(await w.get(`${A}/appts?from=${gone.day}&days=3`)).appts.find((x) => x.id === gone.id);
+  await db.query('UPDATE appointments SET branch_id = $2, comment_enc = $3 WHERE id = $1', [gone.id, main.id, secret(app.cfg).seal('Звонить close_p', `appt_comment|${gone.id}`)]);
+  await db.query("INSERT INTO clinic_appt_log(appt_id, who, action, reason_enc) VALUES($1,'Пациент close_p','create',NULL), ($1,'x','edit',$2)", [gone.id, secret(app.cfg).seal('Просил close_p', `appt_reason|${gone.id}`)]);
+  assert.deepEqual([(await inList(O)).patient, (await inList(O)).cardClosed], ['close_p', true]); assert.deepEqual([(await inList(S)).patient, (await inList(S)).cardClosed], ['', true]);
+  const own1 = good(await O.get(`${A}/appts/${gone.id}`)), his = good(await S.get(`${A}/appts/${gone.id}`));
+  assert.deepEqual(own1.patient, { closed: true, name: 'close_p', number: list1[0].number }); assert.equal(own1.comment, 'Звонить close_p');
+  assert.deepEqual(his.patient, { closed: true, name: '', number: null }); assert.ok(!JSON.stringify(his).includes('close_p')); assert.equal(his.status, 'done');
+  assert.deepEqual([own1, his].map((x) => x.log.map((l) => l.who)), [['x', 'Пациент close_p'], ['x', 'Пациент']]);
+  // Уведомления медцентра с именем пропали уже при закрытии, соседний номер и уведомление врача остались.
+  assert.deepEqual((await db.query("SELECT body FROM notifications WHERE title = 'Закрытие' ORDER BY body")).rows.map((r) => r.body), ['close_p · приём', `№ ${lastNo}1 · other_p`].sort());
+  assert.ok(!JSON.stringify(good(await O.get('/clinic/api/app/notifications'))).includes('close_p'));
+  await db.query("DELETE FROM notifications WHERE title = 'Закрытие'");
+  await db.query("UPDATE appointments SET status = 'no_show' WHERE id = $1", [gone.id]); bad(await O.post(`${A}/appts/${gone.id}/status`, { v: gone.ver, status: 'arrived' }), 409, 'patient_closed'); await db.query("UPDATE appointments SET status = 'done' WHERE id = $1", [gone.id]);
   // Уведомления врача: стираются этого пациента, нынешнее и прежнее время, а у полного тёзки остаются.
   const past = (await db.query("SELECT id, starts_at FROM appointments WHERE clinic_patient_id = $1 AND status = 'done'", [c.card])).rows[0], old = new Date(+past.starts_at - 864e5), alien = new Date(+past.starts_at - 5 * 864e5);
   await db.query("INSERT INTO clinic_appt_log(appt_id, who, action, before, after) VALUES($1,'x','move',$2,$3)", [past.id, { at: old }, { at: past.starts_at }]);
