@@ -111,7 +111,7 @@ async function main() {
   await colour('settings-light', '#EEF2F8');
   await js(`document.querySelector('#nav [data-go=home]').click()`); await wait(700); await colour('home-light', '#EEF2F8');
   await js(`document.querySelector('#nav [data-go=patients]').click()`); await wait(700);
-  await js(`document.querySelector('.page-patients .btn').click()`); await wait(700);
+  await js(`document.querySelector('.page-patients [data-new]').click()`); await wait(700);
   check('окно страницы открыто', await js(`!!document.querySelector('dialog[open]')`));
   await layout('открытое окно'); await colour('dialog-light', '#4D4E50');
   if (WIN) { const a = win.getBounds(); await drag(500, 12, -40, -20); const b = win.getBounds(); check('с открытым окном страницы программа двигается', b.x < a.x, JSON.stringify([a, b])); }
