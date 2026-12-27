@@ -58,6 +58,7 @@ const ipFailAdd = (k) => {
   return n;
 };
 
+const OLD_APP = { ru: 'Обновите приложение: закройте его полностью и откройте снова.', en: 'Update the app: close it completely and open it again.', hy: 'Թարմացրեք հավելվածը՝ ամբողջությամբ փակեք այն և նորից բացեք։' };
 export default async function (app) {
   const { db, cfg } = app;
   const appCookie = () => ({ httpOnly: true, secure: cfg.secureCookies, sameSite: 'lax', path: '/api', maxAge: cfg.appSessionDays * 86400 });
@@ -211,6 +212,8 @@ export default async function (app) {
     const am = (await db.query("SELECT value FROM platform_settings WHERE key = 'auth_methods'")).rows[0]?.value;
     if (am && am.phoneRegistration === false) throw new HttpError(403, 'registration_disabled');
     const need = (ok, code = 'bad_request') => { if (!ok) throw new HttpError(400, code); };
+    // Приложение, открытое ещё до согласия (#292), его не присылает. Текст ошибки оно показывает только с ответом 503, поэтому не 400.
+    if (!b.consent) throw new HttpError(503, 'app_old', { message: OLD_APP[langOf((req.headers['accept-language'] || 'ru').slice(0, 2).toLowerCase())] });
     need(validConsent(b.consent), 'consent_required');
     if (role === 'patient') {
       need(b.last && b.first && b.birth && b.sex);
