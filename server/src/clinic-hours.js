@@ -121,13 +121,27 @@ export async function applyHours(q, h, { from, to, skip = false, hours, req }) {
   return { kept, skipped: busy.map((x) => x.day), changed: drop.length + add.length > 0 };
 }
 
-/** Изменились часы филиалов: обычные часы врачей в них подстраиваются сами, а то, что поставлено руками или с записями, остаётся. Возвращает, сколько такого вне нового графика. */
-export async function clinicChanged(q, clinic, branches) {
+/** Когда врачи на самом деле принимают в этих филиалах: будущие смены внутри часов филиала. Врач и его приём строкой, чтобы сравнить до и после. */
+async function working(q, clinic, branches) {
+  const from = addDays(localDay(), -1), brs = new Map(); for (const id of branches) brs.set(id, await branchOf(q, id));
+  const list = (await taken(q, clinic, from, addDays(from, 372))).filter((s) => brs.has(s.branch_id) && s.day >= localDay(new Date(), s.tz)).sort((x, y) => x.day.localeCompare(y.day) || x.from_min - y.from_min || x.branch_id.localeCompare(y.branch_id));
+  const out = new Map();
+  for (const s of await openShifts(q, list.map((s) => ({ ...s, clinic_id: clinic, main: brs.get(s.branch_id).main })))) out.set(s.doctor_id, `${out.get(s.doctor_id) || ''}${s.day} ${s.from_min} ${s.to_min} ${s.room_id} ${s.branch_id};`);
+  return out;
+}
+
+/**
+ * Изменить часы филиалов (save): обычные часы врачей в них подстраиваются сами, а то, что поставлено руками или с записями, остаётся.
+ * Врачам, у которых изменилось время приёма, придёт уведомление, в том числе если смену поставили руками, а филиал в этот день закрыли.
+ * Возвращает, сколько смен и записей осталось вне часов.
+ */
+export async function clinicChanged(q, clinic, branches, save) {
+  const was = await working(q, clinic, branches);
+  await save();
   const all = (await q.query('SELECT h.*, coalesce(b.timezone, c.timezone) AS tz FROM clinic_doctor_hours h JOIN clinic_branches b ON b.id = h.branch_id AND b.archived_at IS NULL JOIN clinics c ON c.user_id = h.clinic_id WHERE h.clinic_id = $1 AND h.branch_id = ANY($2) ORDER BY h.doctor_id, h.branch_id', [clinic, branches])).rows;
-  for (const h of all) {
-    const today = localDay(new Date(), h.tz), { changed } = await applyHours(q, h, { from: today, to: addDays(today, HORIZON), skip: true });
-    if (changed) await scheduleChanged(q, clinic, [h.doctor_id]);
-  }
+  for (const h of all) { const today = localDay(new Date(), h.tz); await applyHours(q, h, { from: today, to: addDays(today, HORIZON), skip: true }); }
+  const now = await working(q, clinic, branches);
+  await scheduleChanged(q, clinic, [...new Set([...was.keys(), ...now.keys()])].filter((id) => was.get(id) !== now.get(id)));
   return outside(q, clinic, branches);
 }
 /** Будущие смены вне часов этих филиалов и записи в них. */
