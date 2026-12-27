@@ -42,6 +42,8 @@ export const patientScope = (req, n, branches = branchScope(req)) => ({ args: [d
     OR EXISTS (SELECT 1 FROM clinic_waits x WHERE x.clinic_patient_id = p.id AND x.status = 'waiting' AND ($${n}::uuid[] IS NULL OR x.doctor_id = ANY($${n})) AND ($${n + 1}::uuid[] IS NULL OR x.branch_id IS NULL OR x.branch_id = ANY($${n + 1})))
     OR ($${n}::uuid[] IS NULL AND p.branch_id = ANY($${n + 1}))
     OR (p.member_id = $${n + 2} AND ($${n + 1}::uuid[] IS NULL OR p.branch_id = ANY($${n + 1})) AND NOT EXISTS (SELECT 1 FROM appointments x WHERE x.clinic_patient_id = p.id))))` });
+/** Имя в прошлом приёме закрытой карточки видит только владелец: ему открыты «Закрытые карточки». Остальным приём виден без имени. */
+export const closedName = (req, name) => (req.auth.member.role === 'owner' ? name : '');
 /** Карточка пациента одна на все филиалы: сотрудник филиала записывает и того, кто раньше был в другом, если назвал его телефон или ник целиком. Заведующему чужие закрыты. */
 export const booksAny = (req) => !doctorScope(req);
 /** Врачи сотрудника m. Считается при каждом запросе: перевели врача в другое отделение, и доступ сменился сразу. */
