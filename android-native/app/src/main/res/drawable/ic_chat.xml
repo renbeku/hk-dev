@@ -1,0 +1,4 @@
+<!-- Собрано tools/assets.mjs, не править -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:pathData="M12 3.4a8.6 8.6 0 1 0 4.9 15.7l3.7 1.2-1.2-3.6A8.6 8.6 0 0 0 12 3.4z" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineJoin="round"/>
+</vector>

@@ -1,0 +1,5 @@
+.gradle/
+.kotlin/
+shots/
+build/
+local.properties

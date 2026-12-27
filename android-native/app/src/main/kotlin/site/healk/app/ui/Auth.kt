@@ -1,0 +1,247 @@
+package site.healk.app
+
+import android.graphics.BitmapFactory
+import android.util.Base64
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.time.LocalDate
+import kotlinx.coroutines.delay
+import kotlinx.serialization.json.JsonElement
+import site.healk.core.HkError
+import site.healk.core.at
+import site.healk.core.bool
+import site.healk.core.int
+import site.healk.core.obj
+import site.healk.core.str
+import site.healk.core.text
+
+private enum class Step { MAIL, CODE, PASSWORD, TWOFA, SIGNUP, FORGOT }
+
+/** Вход пациента: код из письма, пароль, код из приложения аутентификатора и анкета для новых людей. */
+@Composable fun AuthScreen() {
+    var step by rememberSaveable { mutableStateOf(Step.MAIL) }
+    var id by rememberSaveable { mutableStateOf("") }; var pass by remember { mutableStateOf("") }; var code by remember { mutableStateOf("") }
+    var ticket by rememberSaveable { mutableStateOf("") }; var signup by rememberSaveable { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }; var wait by rememberSaveable { mutableIntStateOf(0) }
+    var captcha by remember { mutableStateOf<JsonElement?>(null) }; var answer by remember { mutableStateOf("") }
+    var langs by remember { mutableStateOf(false) }; var doc by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(wait > 0) { while (wait > 0) { delay(1000); wait-- } }
+    fun to(s: Step) { step = s; error = null; code = "" }
+    BackHandler(step != Step.MAIL) { to(Step.MAIL) }
+
+    suspend fun picture() { captcha = Hk.api.get("/app/auth/captcha"); answer = "" }
+    fun run(f: suspend () -> Unit) {
+        if (busy) return
+        busy = true; error = null
+        Hk.scope.launch0({ busy = false }) {
+            try { f() } catch (e: HkError) {
+                val need = e.code.startsWith("captcha") || e.data.bool("captcha")
+                if (need) { val again = captcha == null; runCatching { picture() }; error = if (again) tr("Введите символы с картинки") else errText(e) } else { error = errText(e); if (captcha != null) runCatching { picture() } }
+                if (e.code == "ticket_expired" && step == Step.TWOFA) to(Step.PASSWORD)
+            }
+        }
+    }
+    fun human() = captcha?.let { arrayOf("captchaId" to it.text("id"), "captchaAnswer" to answer.trim()) } ?: emptyArray()
+    fun next(r: JsonElement) = when {
+        r.bool("twofa") -> { ticket = r.text("ticket"); to(Step.TWOFA) }
+        r.str("signup") != null -> { signup = r.text("signup"); to(Step.SIGNUP) }
+        else -> { captcha = null; Hk.enter(r.at("me") ?: r) }
+    }
+    fun ask() = run {
+        val r = Hk.api.post("/app/auth/code/request", obj("id" to id.trim(), "role" to "patient", "lang" to I18n.lang, *human()))
+        ticket = r.text("ticket"); wait = r.int("wait") ?: 60; captcha = null
+        if (step == Step.CODE) Hk.say(tr("Новый код отправлен")) else to(Step.CODE)
+    }
+
+    if (doc != null) { BackHandler { doc = null }; LegalView(doc!!) { doc = null }; return }
+    if (step == Step.SIGNUP) { SignupScreen(signup, id, { doc = it }, { to(Step.MAIL) }) { Hk.enter(it) }; return }
+
+    Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp).height(44.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            if (step != Step.MAIL) IconBtn(R.drawable.ic_back, tr("Назад")) { to(Step.MAIL) } else Spacer(Modifier.width(1.dp))
+            Row(Modifier.height(38.dp).tap { langs = true }.glass(Pill).padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Ic(R.drawable.ic_globe, 16.dp); Txt(I18n.LANGS.first { it.first == I18n.lang }.second, 14.sp, weight = FontWeight.Medium) }
+        }
+        Txt("HealKap", 44.sp, weight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
+        Gap(22.dp)
+        Txt(tr(when (step) { Step.CODE -> "Введите код из письма"; Step.TWOFA -> "Подтвердите вход"; Step.FORGOT -> "Восстановление пароля"; else -> "Вход для пациентов" }), 25.sp, weight = FontWeight.Bold)
+        Txt(when (step) {
+            Step.MAIL -> tr("Пришлём код на почту. Если аккаунта ещё нет, поможем его создать."); Step.PASSWORD -> tr("Введите логин и пароль.")
+            Step.CODE -> tr("Мы отправили 6 цифр на") + " " + (if ('@' in id) id.trim() else tr("почту аккаунта")) + ". " + tr("Код действует 10 минут.")
+            Step.TWOFA -> tr("Введите шестизначный код из приложения аутентификатора"); else -> tr("Отправим ссылку на почту аккаунта. Новый пароль вы зададите на странице по ссылке.")
+        }, 14.5.sp, Muted, modifier = Modifier.padding(top = 6.dp, bottom = 20.dp))
+
+        when (step) {
+            Step.MAIL -> {
+                Block { Field(tr("Почта или логин"), id, { id = it }, "name@example.com", type = KeyboardType.Email, action = ImeAction.Go, onDone = { if (id.isNotBlank()) ask() }) }
+                Human(captcha, answer, { answer = it }) { run { picture() } }; Fault(error)
+                Btn(tr("Получить код"), Modifier.fillMaxWidth(), busy = busy, enabled = id.isNotBlank()) { ask() }
+                Link(tr("Войти по паролю"), Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp)) { to(Step.PASSWORD) }
+            }
+            Step.CODE, Step.TWOFA -> {
+                fun check() = run { next(if (step == Step.CODE) Hk.api.post("/app/auth/code/verify", obj("ticket" to ticket, "code" to code)) else Hk.api.post("/app/auth/login/2fa", obj("ticket" to ticket, "code" to code.trim()))) }
+                Block { Field(tr(if (step == Step.CODE) "Код из письма" else "Код из приложения"), code, { v -> code = if (step == Step.CODE) v.filter(Char::isDigit).take(6) else v.take(12); if (step == Step.CODE && code.length == 6) check() }, "000000", type = if (step == Step.CODE) KeyboardType.Number else KeyboardType.Text, action = ImeAction.Go, onDone = ::check) }
+                Fault(error); Btn(tr("Войти"), Modifier.fillMaxWidth(), busy = busy, enabled = code.length >= 6, onClick = ::check)
+                if (step == Step.CODE) {
+                    Link(if (wait > 0) tr("Отправить снова через") + " " + mmss(wait) else tr("Отправить снова"), Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp), enabled = wait == 0) { ask() }
+                    Link(tr("Другая почта"), Modifier.align(Alignment.CenterHorizontally)) { to(Step.MAIL) }
+                    Txt(tr("Письма нет? Проверьте папку «Спам» и нет ли опечатки в почте или логине."), 13.sp, Muted, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                } else Txt(tr("Подойдёт и запасной код для входа"), 13.sp, Muted, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 14.dp))
+            }
+            Step.PASSWORD -> {
+                fun login() = run { next(Hk.api.post("/app/auth/login", obj("login" to id.trim(), "password" to pass, *human()))) }
+                Block {
+                    Field(tr("Логин"), id, { id = it }, tr("Ваш логин"), type = KeyboardType.Email); Line()
+                    Field(tr("Пароль"), pass, { pass = it }, tr("Пароль от аккаунта"), type = KeyboardType.Password, secret = true, action = ImeAction.Go, onDone = ::login)
+                }
+                Human(captcha, answer, { answer = it }) { run { picture() } }; Fault(error)
+                Btn(tr("Войти"), Modifier.fillMaxWidth(), busy = busy, enabled = id.isNotBlank() && pass.isNotEmpty(), onClick = ::login)
+                Link(tr("Войти по коду из письма"), Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp)) { to(Step.MAIL) }
+                Link(tr("Забыли пароль?"), Modifier.align(Alignment.CenterHorizontally)) { to(Step.FORGOT) }
+            }
+            else -> {
+                fun send() = run { Hk.api.post("/app/auth/reset/request", obj("email" to id.trim())); Hk.say(tr("Если такая почта есть у нас, письмо со ссылкой уже отправлено")); to(Step.PASSWORD) }
+                Block { Field(tr("Почта"), id, { id = it }, "name@example.com", type = KeyboardType.Email, action = ImeAction.Go, onDone = ::send) }
+                Fault(error); Btn(tr("Отправить ссылку"), Modifier.fillMaxWidth(), busy = busy, enabled = '@' in id, onClick = ::send)
+            }
+        }
+        Spacer(Modifier.weight(1f)); Gap(28.dp)
+        Txt(tr("Продолжая, вы соглашаетесь с условиями использования и политикой конфиденциальности."), 12.sp, Muted, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) { Link(tr("Условия использования"), size = 12.sp) { doc = "terms" }; Link(tr("Политика конфиденциальности"), size = 12.sp) { doc = "privacy" } }
+    }
+    if (langs) LangSheet { langs = false }
+}
+
+@Composable fun Fault(error: String?) = if (error != null) Txt(error, 13.5.sp, Red, modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp)) else Gap(16.dp)
+
+@Composable fun LangSheet(onClose: () -> Unit) = Sheet(onClose) {
+    Txt(tr("Язык"), 19.sp, weight = FontWeight.Bold, modifier = Modifier.padding(6.dp, 4.dp, 6.dp, 12.dp)); LangList(onClose)
+}
+
+@Composable fun LangList(onPick: () -> Unit = {}) = Block {
+    I18n.LANGS.forEachIndexed { i, (k, t) -> SetRow(null, t, last = i == I18n.LANGS.lastIndex, right = { if (k == I18n.lang) Ic(R.drawable.ic_check1, 20.dp, Blue) }) {
+        I18n.set(k); Hk.pref("lang", k); Cache.clear(); if (Hk.me.str("id") != null) Hk.go { Hk.api.post("/app/me/lang", obj("lang" to k)) }; onPick()
+    } }
+}
+
+/** Картинка с символами: сервер просит её после неудачных попыток. */
+@Composable private fun Human(c: JsonElement?, answer: String, onChange: (String) -> Unit, again: () -> Unit) {
+    if (c == null) return
+    Gap(12.dp)
+    Block {
+        val bmp = remember(c) { runCatching { Base64.decode(c.text("image").substringAfter("base64,"), Base64.DEFAULT).let { BitmapFactory.decodeByteArray(it, 0, it.size) } }.getOrNull() }
+        Row(Modifier.padding(14.dp, 14.dp, 14.dp, 2.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Box(Modifier.weight(1f).height(64.dp).clip(RoundedCornerShape(14.dp)).background(White), Alignment.Center) { if (bmp != null) Image(bmp.asImageBitmap(), tr("Символы для проверки"), Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+            IconBtn(R.drawable.ic_flip, tr("Другая картинка"), onClick = again)
+        }
+        Field(tr("Символы с картинки"), answer, onChange, type = KeyboardType.Password)
+    }
+}
+
+/** Анкета нового пациента. Почта к этому моменту уже подтверждена кодом. */
+@Composable private fun SignupScreen(ticket: String, mail: String, onDoc: (String) -> Unit, onBack: () -> Unit, onDone: (JsonElement) -> Unit) {
+    var login by rememberSaveable { mutableStateOf("") }; var free by remember { mutableStateOf<Boolean?>(null) }
+    var last by rememberSaveable { mutableStateOf("") }; var first by rememberSaveable { mutableStateOf("") }; var mid by rememberSaveable { mutableStateOf("") }
+    var birth by rememberSaveable { mutableStateOf("") }; var sex by rememberSaveable { mutableStateOf("") }; var city by rememberSaveable { mutableStateOf("") }
+    var agree by rememberSaveable { mutableStateOf(false) }; var error by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }
+    val good = Regex("^[A-Za-z0-9][A-Za-z0-9_]{2,15}$").matches(login)
+    LaunchedEffect(login) { free = null; if (good) { delay(450); free = runCatching { Hk.api.get("/app/auth/login-available?login=$login").bool("available") }.getOrNull() } }
+    fun latin(s: String) = s.filter { it in 'A'..'Z' || it in 'a'..'z' || it in " '’-" }.take(40)
+    fun send() {
+        val b = birthOf(birth)
+        error = when {
+            !good -> tr("Логин: от 3 до 16 символов, латиница, цифры и _, начинается с буквы или цифры"); free == false -> tr("Этот логин уже занят")
+            last.isBlank() || first.isBlank() -> tr("Укажите фамилию и имя"); b == null -> tr("Проверьте дату рождения"); b.plusYears(16) > LocalDate.now() -> tr("Регистрация доступна с 16 лет")
+            sex.isEmpty() -> tr("Выберите пол"); city.isBlank() -> tr("Выберите город"); !agree -> tr("Нужно согласие с документами HealKap"); else -> null
+        }
+        if (error != null || busy) return
+        busy = true
+        Hk.scope.launch0({ busy = false }) {
+            try {
+                onDone(Hk.api.post("/app/auth/register", obj("role" to "patient", "login" to login, "last" to last.trim(), "first" to first.trim(), "mid" to mid.trim().ifEmpty { null }, "birth" to b.toString(), "sex" to sex, "city" to city.trim(),
+                    "email" to mail.trim(), "signup" to ticket, "consent" to obj("version" to Legal.version, "lang" to I18n.lang))).let { it.at("me") ?: it })
+            } catch (e: HkError) { error = errText(e) }
+        }
+    }
+    Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
+        Gap(10.dp); IconBtn(R.drawable.ic_back, tr("Назад"), onClick = onBack); Gap(16.dp)
+        Txt(tr("Регистрация пациента"), 25.sp, weight = FontWeight.Bold)
+        Txt(tr("Почта подтверждена. Придумайте логин и расскажите немного о себе."), 14.5.sp, Muted, modifier = Modifier.padding(top = 6.dp, bottom = 20.dp))
+        Block {
+            Field(tr("Логин"), login, { v -> login = v.filter { it.isLetterOrDigit() && it.code < 128 || it == '_' }.take(16) }, tr("Латиница, цифры и _, от 3 до 16 символов"), type = KeyboardType.Ascii,
+                trailing = { if (free != null) Txt(tr(if (free == true) "Логин свободен" else "Логин занят"), 12.5.sp, if (free == true) Green else Red) })
+            Line(); Field(tr("Фамилия"), last, { last = latin(it) }, tr("Только латинские буквы"), type = KeyboardType.Ascii); Line(); Field(tr("Имя"), first, { first = latin(it) }, tr("Только латинские буквы"), type = KeyboardType.Ascii)
+            Line(); Field(tr("Отчество"), mid, { mid = latin(it) }, tr("Если есть, латиницей"), type = KeyboardType.Ascii)
+        }
+        Gap(12.dp)
+        Block {
+            DateField(tr("Дата рождения"), birth) { birth = it }; Line()
+            Column(Modifier.padding(18.dp, 11.dp)) { Txt(tr("Пол"), 12.5.sp, Muted, modifier = Modifier.padding(bottom = 8.dp)); Tabs(listOf(tr("Женский"), tr("Мужской")), listOf("Женский", "Мужской").indexOf(sex)) { sex = listOf("Женский", "Мужской")[it] } }
+            Line(); Field(tr("Город"), city, { city = it.take(80) }, tr("Ереван"), action = ImeAction.Done)
+        }
+        Gap(12.dp)
+        Block { SwitchRow(null, tr("Я принимаю документы HealKap"), tr("Условия использования и Политику конфиденциальности"), agree, last = true) { agree = it } }
+        Row(Modifier.fillMaxWidth(), Arrangement.Center) { Link(tr("Условия использования"), size = 12.5.sp) { onDoc("terms") }; Link(tr("Политика конфиденциальности"), size = 12.5.sp) { onDoc("privacy") } }
+        Fault(error); Btn(tr("Зарегистрироваться"), Modifier.fillMaxWidth(), busy = busy, onClick = ::send); Gap(24.dp)
+    }
+}
+
+fun birthOf(digits: String): LocalDate? = if (digits.length != 8) null else runCatching { LocalDate.of(digits.substring(4).toInt(), digits.substring(2, 4).toInt(), digits.take(2).toInt()) }.getOrNull()?.takeIf { it.year > 1900 && it < LocalDate.now() }
+
+/** Дата цифрами: точки ставятся сами. */
+@Composable fun DateField(label: String, digits: String, onChange: (String) -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 11.dp)) {
+    Column {
+        Txt(label, 12.5.sp, Muted, modifier = Modifier.padding(bottom = 3.dp))
+        androidx.compose.foundation.text.BasicTextField(digits, { v -> onChange(v.filter(Char::isDigit).take(8)) }, Modifier.fillMaxWidth(), textStyle = androidx.compose.ui.text.TextStyle(White, 16.sp), singleLine = true,
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(Blue), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+            visualTransformation = Dots, decorationBox = { inner -> Box { if (digits.isEmpty()) Txt(tr("ДД.ММ.ГГГГ"), 16.sp, Dim); inner() } })
+    }
+}
+
+private object Dots : androidx.compose.ui.text.input.VisualTransformation {
+    override fun filter(text: androidx.compose.ui.text.AnnotatedString): androidx.compose.ui.text.input.TransformedText {
+        val s = buildString { text.text.forEachIndexed { i, c -> if (i == 2 || i == 4) append('.'); append(c) } }
+        return androidx.compose.ui.text.input.TransformedText(androidx.compose.ui.text.AnnotatedString(s), object : androidx.compose.ui.text.input.OffsetMapping {
+            override fun originalToTransformed(offset: Int) = (offset + (if (offset > 2) 1 else 0) + (if (offset > 4) 1 else 0)).coerceAtMost(s.length)
+            override fun transformedToOriginal(offset: Int) = (offset - (if (offset > 2) 1 else 0) - (if (offset > 5) 1 else 0)).coerceIn(0, text.length)
+        })
+    }
+}
