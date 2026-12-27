@@ -27,7 +27,8 @@ const docTime = (a) => when(a.starts_at, TZ);   // врачу время в по
 
 /** Замки на всё, что связано с будущими записями человека. Брать до изменения его строки в users. */
 export async function lockUserAppts(q, id) {
-  const rows = (await q.query(`SELECT DISTINCT a.clinic_id, a.doctor_id FROM appointments a WHERE ${FUTURE} AND ${MINE}`, [id])).rows;
+  // Медцентры врача нужны все, где есть его записи: при стирании меняются и прошлые.
+  const rows = (await q.query(`SELECT a.clinic_id, a.doctor_id FROM appointments a WHERE (${FUTURE} AND ${MINE}) OR (a.doctor_id = $1 AND a.clinic_id IS NOT NULL) UNION SELECT clinic_id, doctor_id FROM clinic_staff WHERE doctor_id = $1`, [id])).rows;
   await lockAppts(q, rows.map((r) => r.clinic_id), [id, ...rows.map((r) => r.doctor_id)]);
   await list(q, MINE, [id]);   // и сами записи: их отмена из приложения идёт в том же порядке
 }

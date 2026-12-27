@@ -7,6 +7,7 @@ import { hmac } from '../src/crypto.js';
 
 let app, db;
 const U = {};
+const E = (s) => s.padEnd(40, '·');   // сервер содержимое не читает, ему важна только длина
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da6364f8ff3f0300050001ff0ad1a3b50000000049454e44ae426082', 'hex');
 before(async () => {
   ({ app, db } = await setup());
@@ -48,7 +49,7 @@ test('врач со страницей: по нику находится с им
   const pid = (await U.D.c.post('/api/app/chats', { to: U.A.id })).json.id;
   const m = (await U.D.c.get(`/api/app/chats/${pid}/messages`)).json;
   assert.equal(m.kind, 'peer'); assert.equal(m.pending, true);
-  assert.equal((await U.D.c.post(`/api/app/chats/${pid}/messages`, { type: 'text', body: 'Здравствуйте' })).status, 200);
+  assert.equal((await U.D.c.post(`/api/app/chats/${pid}/messages`, { type: 'text', enc: E('Здравствуйте') })).status, 200);
   const al = (await U.A.c.get('/api/app/chats')).json.find((x) => x.id === pid);
   assert.equal(al.request, true); assert.equal(al.peer.name, '@doc_d', 'имя врача до принятия тоже скрыто');
   await U.A.c.post(`/api/app/chats/${pid}/decline`, {});
@@ -59,11 +60,11 @@ test('запрос: одно текстовое сообщение, имя ск�
   const cid = (await A.post('/api/app/chats', { to: U.B.id })).json.id;
   assert.ok(cid);
   assert.equal((await B.post('/api/app/chats', { to: U.A.id })).json.id, cid, 'одна переписка на пару');
-  const up = await A.upload(`/api/app/chats/${cid}/media?name=a.png`, PNG);
+  const up = await A.upload(`/api/app/chats/${cid}/media?enc=1&kind=image`, PNG);
   assert.equal(up.json.error, 'request_pending', 'вложения до принятия не отправить');
-  assert.equal((await A.post(`/api/app/chats/${cid}/messages`, { type: 'geo', location: { lat: 40, lng: 44 } })).json.error, 'request_pending');
-  assert.equal((await A.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'Привет, это Анна' })).status, 200);
-  assert.equal((await A.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'Ещё одно' })).json.error, 'request_pending', 'второе сообщение — только после принятия');
+  assert.equal((await A.post(`/api/app/chats/${cid}/messages`, { type: 'geo', enc: E('точка') })).json.error, 'request_pending');
+  assert.equal((await A.post(`/api/app/chats/${cid}/messages`, { type: 'text', enc: E('Привет, это Анна') })).status, 200);
+  assert.equal((await A.post(`/api/app/chats/${cid}/messages`, { type: 'text', enc: E('Ещё одно') })).json.error, 'request_pending', 'второе сообщение — только после принятия');
   assert.equal((await A.post(`/api/app/chats/${cid}/calls`, { offer: 'v=0 test offer' })).json.error, 'request_pending', 'звонить до принятия нельзя');
 
   const bl = (await B.get('/api/app/chats')).json.find((x) => x.id === cid);
@@ -76,23 +77,23 @@ test('запрос: одно текстовое сообщение, имя ск�
   assert.equal(bm.request, true); assert.equal(bm.peerOnline, false); assert.equal(bm.peerLastSeen, null);
 
   // Ответ получателя принимает запрос: имена видны, ограничений больше нет.
-  assert.equal((await B.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'Привет!' })).status, 200);
+  assert.equal((await B.post(`/api/app/chats/${cid}/messages`, { type: 'text', enc: E('Привет!') })).status, 200);
   const al2 = (await A.get('/api/app/chats')).json.find((x) => x.id === cid);
   assert.equal(al2.pending, false); assert.equal(al2.peer.name, 'Борис Бабаян');
   assert.equal((await B.get('/api/app/chats')).json.find((x) => x.id === cid).peer.name, 'Анна Арутюнян');
-  assert.equal((await A.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'Как дела?' })).status, 200);
-  assert.equal((await A.upload(`/api/app/chats/${cid}/media?name=a.png`, PNG)).status, 200);
+  assert.equal((await A.post(`/api/app/chats/${cid}/messages`, { type: 'text', enc: E('Как дела?') })).status, 200);
+  assert.equal((await A.upload(`/api/app/chats/${cid}/media?enc=1&kind=image`, PNG)).status, 200);
 });
 
 test('принять и отклонить: отклонённый запрос скрыт у получателя, отправитель больше не пишет', async () => {
   const A = U.A.c, C = U.C.c;
   const cid = (await C.post('/api/app/chats', { to: U.A.id })).json.id;
-  assert.equal((await C.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'Здравствуйте' })).status, 200);
+  assert.equal((await C.post(`/api/app/chats/${cid}/messages`, { type: 'text', enc: E('Здравствуйте') })).status, 200);
   assert.equal((await C.post(`/api/app/chats/${cid}/accept`, {})).status, 404, 'принимает только получатель');
   assert.equal((await A.post(`/api/app/chats/${cid}/decline`, {})).status, 200);
   assert.equal((await A.get('/api/app/chats')).json.some((x) => x.id === cid), false, 'отклонённый запрос скрыт');
   assert.equal((await C.get('/api/app/chats')).json.find((x) => x.id === cid).pending, true, 'отправитель видит только «ожидает»');
-  assert.equal((await C.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'Ну ответьте' })).json.error, 'request_pending');
+  assert.equal((await C.post(`/api/app/chats/${cid}/messages`, { type: 'text', enc: E('Ну ответьте') })).json.error, 'request_pending');
   assert.equal((await C.post('/api/app/chats', { to: U.A.id })).json.id, cid, 'новый запрос не создаётся');
   // Передумала: нашла по нику и приняла.
   assert.equal((await A.post(`/api/app/chats/${cid}/accept`, {})).status, 200);
@@ -109,14 +110,14 @@ test('блокировка: нельзя найти, начать, написа�
   assert.equal(list.length, 1); assert.equal(list[0].id, U.A.id); assert.equal(list[0].nick, 'anna_a'); assert.equal(list[0].name, undefined);
   assert.equal((await A.get('/api/app/users/by-nick?nick=boris_b')).status, 404, 'заблокировавшего не найти');
   assert.equal((await B.get('/api/app/users/by-nick?nick=anna_a')).status, 404, 'и заблокированного тоже');
-  assert.equal((await A.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'Эй' })).json.error, 'blocked');
-  assert.equal((await B.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'Эй' })).json.error, 'blocked');
+  assert.equal((await A.post(`/api/app/chats/${cid}/messages`, { type: 'text', enc: E('Эй') })).json.error, 'blocked');
+  assert.equal((await B.post(`/api/app/chats/${cid}/messages`, { type: 'text', enc: E('Эй') })).json.error, 'blocked');
   assert.equal((await A.post(`/api/app/chats/${cid}/calls`, { offer: 'v=0 test offer' })).json.error, 'blocked');
   assert.equal((await B.get('/api/app/chats')).json.find((x) => x.id === cid).blocked, true);
   assert.equal((await B.get(`/api/app/chats/${cid}/messages`)).json.blocked, true);
   assert.equal((await B.req('DELETE', `/api/app/blocks/${U.A.id}`)).status, 200);
   assert.equal((await B.get('/api/app/blocks')).json.length, 0);
-  assert.equal((await A.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'Снова привет' })).status, 200);
+  assert.equal((await A.post(`/api/app/chats/${cid}/messages`, { type: 'text', enc: E('Снова привет') })).status, 200);
 });
 
 test('«Кто может мне писать»: никто по нику — не найти и не начать; врач пишет как раньше', async () => {
@@ -128,8 +129,8 @@ test('«Кто может мне писать»: никто по нику — н
   assert.equal((await C.post('/api/app/chats', { to: U.B.id })).json.error, 'recipient_not_found');
   const cid = (await B.post('/api/app/chats', { to: U.D.id })).json.id;
   assert.ok(cid, 'врачу пациент пишет');
-  assert.equal((await B.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'Доктор, вопрос' })).status, 200);
-  assert.equal((await U.D.c.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'Слушаю' })).status, 200);
+  assert.equal((await B.post(`/api/app/chats/${cid}/messages`, { type: 'text', enc: E('Доктор, вопрос') })).status, 200);
+  assert.equal((await U.D.c.post(`/api/app/chats/${cid}/messages`, { type: 'text', enc: E('Слушаю') })).status, 200);
   await B.put('/api/app/me/dm-policy', { policy: 'all' });
   assert.equal((await C.get('/api/app/users/by-nick?nick=boris_b')).status, 200);
 });
@@ -144,7 +145,7 @@ test('жалоба на пользователя и тариф: переписк
 test('звонки: после принятия звонят оба; «Входящие звонки» выключены — только писать; звонки от одного собеседника выключены', async () => {
   const B = U.B.c, C = U.C.c;
   const cid = (await C.post('/api/app/chats', { to: U.B.id })).json.id;
-  assert.equal((await C.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'Привет' })).status, 200);
+  assert.equal((await C.post(`/api/app/chats/${cid}/messages`, { type: 'text', enc: E('Привет') })).status, 200);
   assert.equal((await C.get(`/api/app/chats/${cid}/messages`)).json.canCall, false, 'до принятия звонить нельзя');
   assert.equal((await B.post(`/api/app/chats/${cid}/accept`, {})).status, 200);
   assert.equal((await C.get(`/api/app/chats/${cid}/messages`)).json.canCall, true);
@@ -158,7 +159,7 @@ test('звонки: после принятия звонят оба; «Вход�
   assert.equal((await B.put('/api/app/me/calls-policy', { policy: 'none' })).json.policy, 'none');
   assert.equal((await C.get(`/api/app/chats/${cid}/messages`)).json.canCall, false);
   assert.equal((await C.post(`/api/app/chats/${cid}/calls`, { offer: 'v=0 test offer' })).json.error, 'calls_off');
-  assert.equal((await C.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'Тогда пишу' })).status, 200);
+  assert.equal((await C.post(`/api/app/chats/${cid}/messages`, { type: 'text', enc: E('Тогда пишу') })).status, 200);
   assert.equal((await B.get(`/api/app/chats/${cid}/messages`)).json.canCall, true);
   await B.put('/api/app/me/calls-policy', { policy: 'all' });
 

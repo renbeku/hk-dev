@@ -8,6 +8,10 @@ import { PART } from '../src/media.js';
 
 let app, db;
 const U = {};
+const E = (s) => s.padEnd(40, '·');   // сервер содержимое не читает, ему важна только длина
+/** Сообщение, отправленное до шифрования: такие остались только в базе. */
+const old = async (chat, who, type, body, x = {}) => (await db.query('INSERT INTO chat_messages(chat_id, sender_id, type, body, location, media_id) VALUES($1,$2,$3,$4,$5,$6) RETURNING id', [chat, U[who].id, type, body, x.location || null, x.media || null])).rows[0].id;
+const oldFile = async (chat, who, kind, mime, name, data) => (await db.query('INSERT INTO chat_media(chat_id, owner_id, kind, mime, name, size, data) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id', [chat, U[who].id, kind, mime, name, data.length, data])).rows[0].id;
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da6364f8ff3f0300050001ff0ad1a3b50000000049454e44ae426082', 'hex');
 before(async () => {
   ({ app, db } = await setup());
@@ -33,13 +37,13 @@ test('переписка: пациент пишет врачу, врач отв�
   assert.equal((await D.post('/api/app/chats', { to: U['Пациент'].id })).json.id, cid, 'врач находит ту же переписку');
   assert.equal((await P.get('/api/app/chats')).json.length, 0, 'пустая переписка в списке не показывается');
 
-  const m1 = await P.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: '  Здравствуйте, болит голова  ' });
-  assert.equal(m1.status, 200); assert.equal(m1.json.body, 'Здравствуйте, болит голова'); assert.equal(m1.json.me, true);
-  assert.equal((await P.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: '   ' })).json.error, 'empty_message');
+  const m1 = await P.post(`/api/app/chats/${cid}/messages`, { type: 'text', enc: E('  Здравствуйте, болит голова  ') });
+  assert.equal(m1.status, 200); assert.equal(m1.json.enc, E('  Здравствуйте, болит голова  ')); assert.equal(m1.json.body, ''); assert.equal(m1.json.me, true);
+  assert.equal((await P.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'открыто' })).json.error, 'e2ee_required', 'открытый текст сервер не принимает');
 
   const dl = (await D.get('/api/app/chats')).json;
   assert.equal(dl.length, 1); assert.equal(dl[0].unread, 1); assert.equal(dl[0].iAmPro, true);
-  assert.equal(dl[0].peer.name, 'Пациент'); assert.equal(dl[0].peer.role, 'patient'); assert.equal(dl[0].last.body, 'Здравствуйте, болит голова');
+  assert.equal(dl[0].peer.name, 'Пациент'); assert.equal(dl[0].peer.role, 'patient'); assert.equal(dl[0].last.enc, m1.json.enc);
   assert.equal(dl[0].peer.phone, undefined);
 
   const dm = (await D.get(`/api/app/chats/${cid}/messages`)).json;
@@ -49,23 +53,27 @@ test('переписка: пациент пишет врачу, врач отв�
   const pm = (await P.get(`/api/app/chats/${cid}/messages`)).json;
   assert.ok(pm.peerReadAt, 'пациент видит, что врач прочитал');
 
-  const r = await D.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'Опишите подробнее', reply: { who: 'Пациент', text: 'Здравствуйте' } });
-  assert.equal(r.status, 200); assert.deepEqual(r.json.reply, { who: 'Пациент', text: 'Здравствуйте' });
+  const r = await D.post(`/api/app/chats/${cid}/messages`, { type: 'text', enc: E('Опишите подробнее') });
+  assert.equal(r.status, 200);
   const after1 = (await P.get(`/api/app/chats/${cid}/messages?after=${encodeURIComponent(m1.json.created_at)}`)).json.messages;
-  assert.equal(after1.length, 1); assert.equal(after1[0].body, 'Опишите подробнее');
+  assert.equal(after1.length, 1); assert.equal(after1[0].enc, E('Опишите подробнее'));
   const pl = (await P.get('/api/app/chats')).json[0];
   assert.equal(pl.peer.name, 'Dr Врач', 'врач в переписке — «Dr Имя Фамилия»'); assert.equal(pl.unread, 1); assert.equal(pl.iAmPro, false);
 
-  const g = await P.post(`/api/app/chats/${cid}/messages`, { type: 'geo', location: { lat: 40.1792, lng: 44.4991, label: 'Ереван' } });
-  assert.equal(g.status, 200); assert.equal(g.json.location.label, 'Ереван');
-  assert.equal((await P.post(`/api/app/chats/${cid}/messages`, { type: 'geo' })).json.error, 'location_required');
+  const point = { lat: 40.1792, lng: 44.4991, label: 'Ереван' };
+  assert.equal((await P.post(`/api/app/chats/${cid}/messages`, { type: 'geo', location: point })).json.error, 'e2ee_required');
+  assert.equal((await P.post(`/api/app/chats/${cid}/messages`, { type: 'geo', enc: E('точка') })).status, 200);
+  assert.equal((await db.query(`SELECT count(*)::int AS n FROM chat_messages WHERE chat_id = $1 AND (enc IS NULL OR body <> '' OR location IS NOT NULL)`, [cid])).rows[0].n, 0, 'открытого содержимого в базе нет');
+  // Прежние открытые сообщения читаются как раньше.
+  await old(cid, 'Врач', 'text', 'Старый ответ'); await old(cid, 'Врач', 'geo', '', { location: point });
+  const hist = (await P.get(`/api/app/chats/${cid}/messages`)).json.messages; assert.ok(hist.some((m) => m.body === 'Старый ответ' && !m.enc)); assert.ok(hist.some((m) => m.location?.label === 'Ереван'));
 });
 
 test('переписка: посторонний не видит чужую переписку и файлы; врач пишет незнакомому пациенту только запросом, никто не пишет самому себе', async () => {
   const P = U['Пациент'].c, X = U['Чужой'].c, D = U['Врач'].c;
   const cid = (await P.post('/api/app/chats', { to: U['Врач'].id })).json.id;
   assert.equal((await X.get(`/api/app/chats/${cid}/messages`)).status, 404);
-  assert.equal((await X.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'привет' })).status, 404);
+  assert.equal((await X.post(`/api/app/chats/${cid}/messages`, { type: 'text', enc: E('привет') })).status, 404);
   assert.equal((await X.post(`/api/app/chats/${cid}/read`, {})).status, 404);
   // Врач и медцентр могут написать пациенту первыми, но это запрос: имя видно после принятия.
   const dq = await D.post('/api/app/chats', { to: U['Чужой'].id });
@@ -77,18 +85,18 @@ test('переписка: посторонний не видит чужую пе
   assert.equal(noCsrf.statusCode, 403, 'без заголовка CSRF нельзя');
 
   // Вложение: загрузка, отправка, скачивание только участниками.
-  const up = await P.upload(`/api/app/chats/${cid}/media?name=snimok.png`, PNG);
+  const up = await P.upload(`/api/app/chats/${cid}/media?enc=1&kind=image`, PNG);
   assert.equal(up.status, 200); assert.equal(up.json.kind, 'image');
-  assert.equal((await X.upload(`/api/app/chats/${cid}/media?name=x.png`, PNG)).status, 404);
-  assert.equal((await P.upload(`/api/app/chats/${cid}/media?name=x.html`, Buffer.from('<html><script>alert(1)</script></html>'))).json.error, 'bad_media');
-  assert.equal((await P.post(`/api/app/chats/${cid}/messages`, { type: 'voice', mediaId: up.json.id, duration: 3 })).json.error, 'bad_media', 'картинка — не голосовое');
-  const ph = await P.post(`/api/app/chats/${cid}/messages`, { type: 'photo', mediaId: up.json.id });
+  assert.equal((await X.upload(`/api/app/chats/${cid}/media?enc=1&kind=image`, PNG)).status, 404);
+  assert.equal((await P.upload(`/api/app/chats/${cid}/media?name=x.png`, PNG)).json.error, 'e2ee_required', 'открытый файл сервер не принимает');
+  assert.equal((await P.post(`/api/app/chats/${cid}/messages`, { type: 'voice', mediaId: up.json.id, duration: 3, enc: E('звук') })).json.error, 'bad_media', 'картинка — не голосовое');
+  const ph = await P.post(`/api/app/chats/${cid}/messages`, { type: 'photo', mediaId: up.json.id, enc: E('фото') });
   assert.equal(ph.status, 200); assert.equal(ph.json.media.kind, 'image');
-  assert.equal((await P.post(`/api/app/chats/${cid}/messages`, { type: 'photo', mediaId: up.json.id })).json.error, 'bad_media', 'один файл — одно сообщение');
-  assert.equal((await P.post(`/api/app/chats/${cid}/messages`, { type: 'photo' })).json.error, 'media_required');
+  assert.equal((await P.post(`/api/app/chats/${cid}/messages`, { type: 'photo', mediaId: up.json.id, enc: E('фото') })).json.error, 'bad_media', 'один файл — одно сообщение');
+  assert.equal((await P.post(`/api/app/chats/${cid}/messages`, { type: 'photo', enc: E('фото') })).json.error, 'media_required');
   const get = (c) => app.inject({ method: 'GET', url: `/api/app/chats/media/${up.json.id}`, headers: { cookie: Object.entries(c.jar).map(([k, v]) => `${k}=${v}`).join('; ') } });
   const own = await get(D);
-  assert.equal(own.statusCode, 200); assert.equal(own.headers['content-type'], 'image/png'); assert.match(own.headers['content-security-policy'], /sandbox/);
+  assert.equal(own.statusCode, 200); assert.equal(own.headers['content-type'], 'application/octet-stream'); assert.match(own.headers['content-security-policy'], /sandbox/);
   assert.equal((await get(X)).statusCode, 404);
 });
 
@@ -96,49 +104,51 @@ test('переписка: врач без возможности «Перепи�
   const P = U['Пациент'].c, D = U['Врач'].c;
   const cid = (await P.post('/api/app/chats', { to: U['Врач'].id })).json.id;
   await db.query(`INSERT INTO account_feature_overrides(user_id, feature_key, value) VALUES($1, 'chat.reply', 'false')`, [U['Врач'].id]);
-  assert.equal((await D.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'ответ' })).json.error, 'reply_not_in_plan');
-  assert.equal((await P.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'ещё вопрос' })).status, 200, 'пациент пишет как прежде');
+  assert.equal((await D.post(`/api/app/chats/${cid}/messages`, { type: 'text', enc: E('ответ') })).json.error, 'reply_not_in_plan');
+  assert.equal((await P.post(`/api/app/chats/${cid}/messages`, { type: 'text', enc: E('ещё вопрос') })).status, 200, 'пациент пишет как прежде');
   await db.query(`DELETE FROM account_feature_overrides WHERE user_id = $1`, [U['Врач'].id]);
-  assert.equal((await D.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'ответ' })).status, 200);
+  assert.equal((await D.post(`/api/app/chats/${cid}/messages`, { type: 'text', enc: E('ответ') })).status, 200);
 
   const k = await P.post('/api/app/chats', { to: U['Клиника'].id });
   assert.equal(k.status, 200);
-  assert.equal((await U['Клиника'].c.post(`/api/app/chats/${k.json.id}/messages`, { type: 'text', body: 'Запишем на завтра' })).status, 200);
+  assert.equal((await U['Клиника'].c.post(`/api/app/chats/${k.json.id}/messages`, { type: 'text', enc: E('Запишем на завтра') })).status, 200);
   assert.equal((await P.get('/api/app/chats')).json.length, 2);
 
   // Заблокированному врачу написать нельзя, и новую переписку с ним не начать.
   await db.query(`UPDATE users SET status = 'suspended' WHERE id = $1`, [U['Врач'].id]);
-  assert.equal((await P.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'алло' })).json.error, 'peer_unavailable');
+  assert.equal((await P.post(`/api/app/chats/${cid}/messages`, { type: 'text', enc: E('алло') })).json.error, 'peer_unavailable');
   await db.query(`UPDATE users SET status = 'active' WHERE id = $1`, [U['Врач'].id]);
 });
 
 test('пересылка: текст, фото с подписью, голосовое и геолокация копируются в другие свои переписки; чужие и звонки — нет', async () => {
   const P = U['Пациент'].c, K = U['Клиника'].c, X = U['Чужой'].c;
   const cd = (await P.post('/api/app/chats', { to: U['Врач'].id })).json.id, ck = (await P.post('/api/app/chats', { to: U['Клиника'].id })).json.id;
-  const t = (await P.post(`/api/app/chats/${cd}/messages`, { type: 'text', body: 'Анализы готовы' })).json;
-  const up = (await P.upload(`/api/app/chats/${cd}/media?name=snimok.png`, PNG)).json;
-  const ph = (await P.post(`/api/app/chats/${cd}/messages`, { type: 'photo', body: 'Снимок', mediaId: up.id })).json;
-  const g = (await P.post(`/api/app/chats/${cd}/messages`, { type: 'geo', location: { lat: 40.1, lng: 44.5, label: 'Клиника', live: true } })).json;
+  const t = (await P.post(`/api/app/chats/${cd}/messages`, { type: 'text', enc: E('Анализы готовы') })).json;
+  const up = (await P.upload(`/api/app/chats/${cd}/media?enc=1&kind=image`, PNG)).json;
+  const ph = (await P.post(`/api/app/chats/${cd}/messages`, { type: 'photo', enc: E('Снимок'), mediaId: up.id })).json;
 
-  const f1 = await P.post(`/api/app/chats/${cd}/messages/${t.id}/forward`, { to: [ck] });
+  const f1 = await P.post(`/api/app/chats/${cd}/messages/${t.id}/forward`, { to: [ck], enc: { [ck]: E('Анализы') } });
   assert.equal(f1.status, 200); assert.equal(f1.json.sent, 1);
-  assert.equal(f1.json.results[0].message.body, 'Анализы готовы'); assert.equal(f1.json.results[0].message.fwd, true);
-  const f2 = (await P.post(`/api/app/chats/${cd}/messages/${ph.id}/forward`, { to: [ck, cd] })).json;
+  assert.equal(f1.json.results[0].message.enc, E('Анализы')); assert.equal(f1.json.results[0].message.fwd, true);
+  const f2 = (await P.post(`/api/app/chats/${cd}/messages/${ph.id}/forward`, { to: [ck, cd], enc: { [ck]: E('к'), [cd]: E('в') } })).json;
   assert.equal(f2.sent, 2, 'можно переслать и в ту же переписку');
   const copy = f2.results[0].message;
-  assert.equal(copy.type, 'photo'); assert.equal(copy.body, 'Снимок'); assert.notEqual(copy.media.id, up.id, 'у копии своё вложение');
+  assert.equal(copy.type, 'photo'); assert.notEqual(copy.media.id, up.id, 'у копии своё вложение');
   // Клиника видит пересланное фото и может его открыть; исходный файл ей недоступен.
   const km = (await K.get(`/api/app/chats/${ck}/messages`)).json.messages;
-  assert.ok(km.some((m) => m.fwd && m.type === 'photo' && m.media.name === 'snimok.png'));
+  assert.ok(km.some((m) => m.fwd && m.type === 'photo' && m.media.id === copy.media.id));
   assert.equal((await K.get(`/api/app/chats/media/${copy.media.id}`)).status, 200);
   assert.equal((await K.get(`/api/app/chats/media/${up.id}`)).status, 404);
-  const fg = (await P.post(`/api/app/chats/${cd}/messages/${g.id}/forward`, { to: [ck] })).json.results[0].message;
-  assert.equal(fg.location.live, false, 'живая геолокация пересылается как точка');
+  // Прежнее открытое сообщение: без шифрования не пересылается, а с ним уходит уже закрытым. Открытый файл сначала шифруют в своём чате.
+  const ot = await old(cd, 'Пациент', 'text', 'Старый текст'), op = await old(cd, 'Пациент', 'photo', '', { media: await oldFile(cd, 'Пациент', 'image', 'image/png', 'old.png', PNG) });
+  const fwd = async (id, enc) => (await P.post(`/api/app/chats/${cd}/messages/${id}/forward`, { to: [ck], ...(enc ? { enc: { [ck]: E(enc) } } : {}) })).json.results[0];
+  assert.equal((await fwd(ot)).error, 'enc_required'); assert.equal((await fwd(op, 'фото')).error, 'enc_required');
+  const sent = (await fwd(ot, 'заново')).message; assert.equal(sent.enc, E('заново')); assert.equal(sent.body, '');
 
   // Посторонний не может переслать чужое сообщение и не может переслать в чужую переписку.
-  assert.equal((await X.post(`/api/app/chats/${cd}/messages/${t.id}/forward`, { to: [ck] })).status, 404);
+  assert.equal((await X.post(`/api/app/chats/${cd}/messages/${t.id}/forward`, { to: [ck], enc: { [ck]: E('x') } })).status, 404);
   const xc = (await X.post('/api/app/chats', { to: U['Врач'].id })).json.id;
-  const r = (await P.post(`/api/app/chats/${cd}/messages/${t.id}/forward`, { to: [xc] })).json;
+  const r = (await P.post(`/api/app/chats/${cd}/messages/${t.id}/forward`, { to: [xc], enc: { [xc]: E('x') } })).json;
   assert.equal(r.sent, 0); assert.equal(r.results[0].error, 'not_found');
   assert.equal((await db.query('SELECT count(*)::int AS n FROM chat_messages WHERE chat_id = $1', [xc])).rows[0].n, 0);
   // Звонок не пересылается.
@@ -151,7 +161,7 @@ test('галочки: отправлено → доставлено (получ�
   const ck = (await P.post('/api/app/chats', { to: U['Клиника'].id })).json.id;
   assert.ok((await db.query('SELECT last_seen_at FROM users WHERE id = $1', [U['Клиника'].id])).rows[0].last_seen_at, 'обращения к приложению отмечают «был в сети»');
   await db.query(`UPDATE users SET last_seen_at = now() - interval '10 minutes' WHERE id = $1`, [U['Клиника'].id]);
-  const m = (await P.post(`/api/app/chats/${ck}/messages`, { type: 'text', body: 'Проверка галочек' })).json;
+  const m = (await P.post(`/api/app/chats/${ck}/messages`, { type: 'text', enc: E('Проверка галочек') })).json;
   let pl = (await P.get('/api/app/chats')).json.find((x) => x.id === ck);
   assert.equal(pl.last.delivered_at, null, 'одна серая: получатель ещё не получил');
   assert.equal(pl.peer.online, false);
@@ -164,7 +174,7 @@ test('галочки: отправлено → доставлено (получ�
   assert.ok(pl.last.delivered_at, 'две серые: доставлено'); assert.equal(pl.last.read_at, null);
   assert.equal(pl.peer.online, true, 'клиника только что обращалась к приложению — в сети');
   // Новое сообщение доставляется, когда получатель просто открывает список чатов.
-  await P.post(`/api/app/chats/${ck}/messages`, { type: 'text', body: 'Ещё одно' });
+  await P.post(`/api/app/chats/${ck}/messages`, { type: 'text', enc: E('Ещё одно') });
   assert.equal((await db.query('SELECT count(*)::int n FROM chat_messages WHERE chat_id = $1 AND delivered_at IS NULL', [ck])).rows[0].n, 1);
   await K.get('/api/app/chats');
   assert.equal((await db.query('SELECT count(*)::int n FROM chat_messages WHERE chat_id = $1 AND delivered_at IS NULL', [ck])).rows[0].n, 0);
@@ -179,7 +189,7 @@ test('галочки: отправлено → доставлено (получ�
   assert.equal((await K.post(`/api/app/chats/${ck}/typing`, {})).status, 200);
   assert.equal((await P.get(`/api/app/chats/${ck}/messages`)).json.peerTyping, true);
   assert.equal((await K.get(`/api/app/chats/${ck}/messages`)).json.peerTyping, false, 'себя не видно');
-  await K.post(`/api/app/chats/${ck}/messages`, { type: 'text', body: 'Готово' });
+  await K.post(`/api/app/chats/${ck}/messages`, { type: 'text', enc: E('Готово') });
   assert.equal((await P.get(`/api/app/chats/${ck}/messages`)).json.peerTyping, false);
   assert.equal((await U['Чужой'].c.post(`/api/app/chats/${ck}/typing`, {})).status, 404);
   // «Записывает аудио…»: тот же сигнал с kind voice; stop — запись удалена.
@@ -233,7 +243,7 @@ test('фото профиля из приложения: видно собесе
   // одобрение модератором (как в панели)
   await db.query(`INSERT INTO user_avatars(user_id, mime, data) SELECT user_id, photo_mime, photo FROM profile_change_requests WHERE user_id = $1 AND status = 'pending'`, [did]);
   const cid = (await P.post('/api/app/chats', { to: did })).json.id;
-  await P.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'Привет' });
+  await P.post(`/api/app/chats/${cid}/messages`, { type: 'text', enc: E('Привет') });
   assert.equal((await D.get('/api/app/chats')).json[0].peer.avatar, up.json.url, 'врач видит фото пациента');
   assert.match((await P.get('/api/app/chats')).json[0].peer.avatar, /user-avatar/, 'пациент видит фото врача');
   assert.match((await D.get('/api/app/directory')).json.find((d) => d.id === did).avatar, /user-avatar/);
@@ -256,7 +266,7 @@ test('реакция ❤️: ставят оба участника, видят 
   const [p, d, x, k] = [await mk('+37499600071'), await mk('+37499600072', 'doctor'), await mk('+37499600073'), await mk('+37499600074', 'clinic')];
   const P = p.c, D = d.c, X = x.c;
   const cid = (await P.post('/api/app/chats', { to: d.id })).json.id;
-  const mid = (await P.post(`/api/app/chats/${cid}/messages`, { type: 'text', body: 'Хорошо, жду' })).json.id;
+  const mid = (await P.post(`/api/app/chats/${cid}/messages`, { type: 'text', enc: E('Хорошо, жду') })).json.id;
   assert.deepEqual((await D.post(`/api/app/chats/${cid}/messages/${mid}/heart`, { on: true })).json, { id: mid, me: true, peer: false });
   assert.deepEqual((await P.get(`/api/app/chats/${cid}/messages`)).json.hearts.find((x) => x.id === mid), { id: mid, me: false, peer: true });
   // Опрос только новых сообщений тоже приносит реакции на старые.
@@ -273,7 +283,7 @@ test('видео отдаётся по частям (Range → 206), как тр
   const p = U['Чужой'], d = U['Клиника'];
   const cid = (await p.c.post('/api/app/chats', { to: d.id })).json.id;
   const mp4 = Buffer.concat([Buffer.from('000000186674797069736f6d0000020069736f6d69736f32', 'hex'), Buffer.alloc(1000, 7)]);
-  const mid = (await p.c.upload(`/api/app/chats/${cid}/media?name=v.mp4`, mp4)).json.id;
+  const mid = await oldFile(cid, 'Чужой', 'video', 'video/mp4', 'v.mp4', mp4);
   const get = (range) => app.inject({ method: 'GET', url: `/api/app/chats/media/${mid}`, headers: { cookie: Object.entries(p.c.jar).map(([k, v]) => `${k}=${v}`).join('; '), ...(range ? { range } : {}) } });
   const full = await get();
   assert.equal(full.statusCode, 200); assert.equal(full.headers['accept-ranges'], 'bytes'); assert.equal(full.rawPayload.length, mp4.length);
@@ -288,7 +298,7 @@ test('большое видео уходит частями: ни один за�
   const p = U['Чужой'], d = U['Клиника'];
   const cid = (await p.c.post('/api/app/chats', { to: d.id })).json.id;
   const mp4 = Buffer.concat([Buffer.from('000000186674797069736f6d0000020069736f6d69736f32', 'hex'), randomBytes(2 * PART + 500)]);
-  const mid = (await p.c.upload(`/api/app/chats/${cid}/media?name=big.mp4`, mp4)).json.id;
+  const mid = await oldFile(cid, 'Чужой', 'video', 'video/mp4', 'big.mp4', mp4);
   const cookie = Object.entries(p.c.jar).map(([k, v]) => `${k}=${v}`).join('; ');
   const sizes = [], real = db.query;
   db.query = async function (...a) { const r = await real.apply(this, a); for (const x of r?.rows || []) for (const v of Object.values(x)) if (Buffer.isBuffer(v)) sizes.push(v.length); return r; };
