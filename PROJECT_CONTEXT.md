@@ -66,7 +66,7 @@
   - Единственный шаг сборки — `python3 build.py`: собирает CSS приложения из `src/*.css` в корневые `*.css`,
     переводит `px` в `rem` (макет шириной 439 px). Заглавные `PX` не переводятся (так пишут неизменяемые пиксели).
   - Панель — ES-модуль `admin/panel.js`, стили `admin/panel.css` правятся напрямую (обычные `px`).
-  - PWA: сервис-воркер `sw.js` (кэш оболочки `SHELL = 'hk-shell-vNNN'`, сейчас **v387**), `manifest`, push-уведомления.
+  - PWA: сервис-воркер `sw.js` (кэш оболочки `SHELL = 'hk-shell-vNNN'`, сейчас **v388**), `manifest`, push-уведомления.
   - Сервис-воркер панели `admin/sw.js` только для push, файлы панели не кэширует.
   - Терминал в панели: xterm.js (`admin/vendor/`).
 - **Backend:** Node.js ≥ 22, Fastify 5 (`@fastify/cookie`, `@fastify/helmet`, `@fastify/rate-limit`),
@@ -109,7 +109,7 @@ maint.js                    экран обслуживания
 crop.js, crop.css           окно кадрирования фото (hkCrop) и вид фото другой формы в ленте; общее для приложения, панелей и кабинета
 phonecc.js                  коды стран для телефона (HK_PHONE: список, разбор ввода, подсказка, вид); общий для приложения и панели,
                             таблица совпадает с PHONE_CC в server/src/lib.js (проверяет test/phone.test.js)
-sw.js                       сервис-воркер приложения (SHELL hk-shell-v387)
+sw.js                       сервис-воркер приложения (SHELL hk-shell-v388)
 style.css, liquid.css,      СОБРАННЫЕ стили — не править вручную
 figma.css, responsive.css
 src/*.css                   ИСХОДНИКИ стилей приложения (править здесь, затем python3 build.py)
