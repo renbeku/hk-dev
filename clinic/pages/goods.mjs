@@ -42,7 +42,7 @@ export function goodsClick(b, my, load, open) {
 }
 
 // Несохранённый товар: если уйти в другой раздел или закроется экран, «Заказы» откроют его снова. Только в памяти: после выхода страница начинается заново.
-let kept = null;
+let kept = null, shown = null, late = false;   // shown: товар, открытый на экране; late: за это время список изменился
 /** Есть что продолжить: { p } (p: null у нового товара) или null. */
 export function goodsKept(my) {
   const p = kept?.id ? my.products.find((x) => x.id === kept.id) : null;
@@ -52,10 +52,11 @@ export function goodsKept(my) {
 
 /** Страница товара. p: товар или null для нового. close(изменилось) возвращает к списку. */
 export function goodsForm(el, my, p, done) {
-  const from = kept, close = (changed) => { if (kept?.f === f) kept = null; done(changed); };
+  const from = kept, close = (changed) => { if (kept?.f === f) kept = null; if (shown && shown !== f) { late = true; return; } shown = null; done(changed || late); late = false; };   // поздний ответ не закрывает уже открытый другой товар
   const d = p ? p.draft || p : null, was = d && (d.currency || p.currency) !== my.currency ? money(d.price, d.currency || p.currency) : '';
   const text = (n) => (n == null || was ? '' : String(n).replace('.', ','));   // цену в прежней валюте не подставляем
   const f = from?.f || { kind: d?.kind || 'product', photos: [...(d?.photos || [])], specs: (d?.specs || []).map((x) => [...x]) };
+  shown = f;
   let dirty = !!from;   // f.busy: идёт загрузка фото, f.sending: ждём ответа. Лежат в f, потому что ответ может прийти, когда страница товара уже открыта заново
   const box = () => html`${f.photos.map((id, i) => html`<span class="shot ${i ? '' : 'cover'}"><button type="button" class="pick" data-cover="${id}" title="Сделать обложкой" aria-label="Сделать обложкой"><img src="${own(id)}" alt=""></button>${!i && html`<em>обложка</em>`}<button type="button" class="round" data-rm="${id}" aria-label="Убрать фото">${icon('x')}</button></span>`)}${f.photos.length < MAX && html`<label class="btn small file">${f.busy ? tr('Загружаем…') : tr('Добавить фото')}<input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden></label>`}`;
   const specs = () => html`${f.specs.map(([k, v], i) => html`<div class="spec"><input data-sk="${i}" maxlength="80" placeholder="Параметр" aria-label="Параметр" value="${k}"><input data-sv="${i}" maxlength="80" placeholder="Значение" aria-label="Значение" value="${v}"><button type="button" class="round" data-spec-rm="${i}" aria-label="Убрать">${icon('x')}</button></div>`)}${f.specs.length < 12 && html`<button type="button" class="btn small" data-spec-add>Добавить характеристику</button>`}`;
