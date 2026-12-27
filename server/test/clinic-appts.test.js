@@ -241,6 +241,11 @@ test('данные аккаунта: только с разрешения пац
   const off = await row('nare'); assert.deepEqual([off.birth, off.sex, off.city, off.fromAccount], ['', '', 'Севан', []]);
   assert.equal((await slots(N.c)).share.name, 'Альфа'); good(await N.c.post(`/api/app/appointments/${shared}/cancel`)); good(await reserve(N.c, '11:00', { share: yes }));
   assert.equal((await db.query('SELECT count(*)::int n FROM clinic_consents WHERE user_id = $1', [N.id])).rows[0].n, 2, 'история согласия остаётся');
+
+  // Карточку закрыли по просьбе пациента: новая запись из приложения открывает её снова.
+  await db.query('UPDATE clinic_patients SET closed_at = now() WHERE id = $1', [n.id]); assert.equal(await row('nare'), undefined);
+  await db.query("UPDATE appointments SET status = 'cancelled' WHERE patient_id = $1", [N.id]); bad(await hk.post('/api/panel/records', { doctorId: d2, patientId: N.id, startsAt: at('12:00', day), kind: 'offline', reason: 'Просьба пациента' }), 409, 'patient_closed');
+  good(await reserve(N.c, '12:00')); assert.equal((await row('nare')).id, n.id);
 });
 
 test('фильтры пациентов: строгие, все сразу, только с правом «Пациенты»', async () => {
