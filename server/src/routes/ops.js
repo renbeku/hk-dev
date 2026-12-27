@@ -118,6 +118,7 @@ export default async function (app) {
   app.post('/accounts/:id/restore', { preHandler: owner(), schema: accSchema }, async (req) => {
     const reason = validateReason(req.body?.reason);
     return tx(db, async (q) => {
+      await lockUserAppts(q, req.params.id);   // тот же порядок замков, что у стирания: пройдёт либо одно, либо другое
       const r = (await q.query(`UPDATE users SET status = coalesce(status_before_delete, 'active'), status_before_delete = NULL, deleted_at = NULL, purge_at = NULL
         WHERE id = $1 AND status = 'deleted' RETURNING status`, [req.params.id])).rows[0];
       if (!r) throw new HttpError(404, 'not_found');
@@ -277,8 +278,8 @@ export default async function (app) {
 
   // ============ Записи на приём (только факт приёма) ============
   const recSel = `SELECT a.id, a.starts_at, a.kind, a.status, a.service, a.price_minor,
-      d.id doctor_id, d.display_name doctor_name, coalesce(p.specialty,'') specialty, pt.id patient_id, coalesce(pt.display_name, 'Пациент без аккаунта') patient_name, (SELECT display_name FROM users WHERE id = a.clinic_id) clinic_name
-    FROM appointments a JOIN users d ON d.id = a.doctor_id LEFT JOIN profiles p ON p.user_id = d.id LEFT JOIN users pt ON pt.id = a.patient_id`;
+      d.id doctor_id, coalesce(d.display_name, e.name) doctor_name, coalesce(p.specialty, e.specialty, '') specialty, pt.id patient_id, coalesce(pt.display_name, 'Пациент без аккаунта') patient_name, (SELECT display_name FROM users WHERE id = a.clinic_id) clinic_name
+    FROM appointments a LEFT JOIN users d ON d.id = a.doctor_id LEFT JOIN clinic_ex_doctors e ON e.id = a.ex_doctor_id LEFT JOIN profiles p ON p.user_id = d.id LEFT JOIN users pt ON pt.id = a.patient_id`;
   app.get('/records', { preHandler: perm('records'), schema: { querystring: { type: 'object', properties: { kind: { enum: ['online', 'offline'] }, status: { enum: ['waiting', 'new', 'pending', 'confirmed', 'arrived', 'started', 'done', 'cancelled', 'no_show'] }, q: str(80), limit: { type: 'integer', minimum: 1, maximum: 200 } } } } }, async (req) => {
     const pd = personSearch(cfg.hmacKey, req.query.q, 'd', 3), pp = personSearch(cfg.hmacKey, req.query.q, 'pt', 7);
     return (await db.query(`${recSel} WHERE ($1::text IS NULL OR a.kind = $1) AND ($2::text IS NULL OR CASE WHEN $2 = 'waiting' THEN a.status IN ('new', 'pending') AND a.starts_at >= now() ELSE a.status = $2 END) AND (${pd.sql} OR ${pp.sql}) ORDER BY a.starts_at DESC LIMIT $11`,
@@ -317,8 +318,8 @@ export default async function (app) {
     const reason = validateReason(req.body.reason);
     return tx(db, async (q) => {
       await lockAppt(q, req.params.id);
-      const cur = (await q.query(`SELECT a.id, a.status, a.starts_at, a.clinic_id, a.member_id, a.number, a.doctor_id, a.patient_id, b.timezone AS branch_tz, d.display_name AS doctor, d.role AS doctor_role, p.display_name AS patient
-        FROM appointments a LEFT JOIN clinic_branches b ON b.id = a.branch_id LEFT JOIN users d ON d.id = a.doctor_id LEFT JOIN users p ON p.id = a.patient_id WHERE a.id = $1 FOR UPDATE OF a`, [req.params.id])).rows[0];
+      const cur = (await q.query(`SELECT a.id, a.status, a.starts_at, a.clinic_id, a.member_id, a.number, a.doctor_id, a.patient_id, b.timezone AS branch_tz, coalesce(d.display_name, e.name) AS doctor, coalesce(d.role, 'doctor') AS doctor_role, p.display_name AS patient
+        FROM appointments a LEFT JOIN clinic_ex_doctors e ON e.id = a.ex_doctor_id LEFT JOIN clinic_branches b ON b.id = a.branch_id LEFT JOIN users d ON d.id = a.doctor_id LEFT JOIN users p ON p.id = a.patient_id WHERE a.id = $1 FOR UPDATE OF a`, [req.params.id])).rows[0];
       if (!cur) throw new HttpError(404, 'not_found');
       if (['done', 'cancelled', 'no_show'].includes(cur.status)) throw new HttpError(409, 'bad_transition');
       // Время врача в медцентре задают его смены, поэтому переносит такую запись сам медцентр.
@@ -416,12 +417,12 @@ export default async function (app) {
     const money = (await db.query(`SELECT currency, sum(amount)::float8 AS "revenueMinor", round(avg(amount))::float8 AS "avgMinor", count(*)::int AS n
         FROM (SELECT ${PAID} FROM appointments a LEFT JOIN clinics c ON c.user_id = a.clinic_id WHERE ${w} AND a.status = 'done') x WHERE amount > 0 GROUP BY 1`)).rows.sort(byCur(currency));
     const users = (await db.query(`SELECT role, count(*)::int n FROM users WHERE status = 'active' AND role IN ('patient','doctor','clinic') GROUP BY role`)).rows;
-    const popular = (await db.query(`SELECT coalesce(nullif(p.specialty,''),'Без специальности') name, count(*)::int n FROM appointments a JOIN profiles p ON p.user_id = a.doctor_id WHERE ${w} GROUP BY 1 ORDER BY n DESC LIMIT 5`)).rows;
+    const popular = (await db.query(`SELECT coalesce(nullif(coalesce(p.specialty, e.specialty),''),'Без специальности') name, count(*)::int n FROM appointments a LEFT JOIN profiles p ON p.user_id = a.doctor_id LEFT JOIN clinic_ex_doctors e ON e.id = a.ex_doctor_id WHERE ${w} GROUP BY 1 ORDER BY n DESC LIMIT 5`)).rows;
     const series = (await db.query(`SELECT to_char(starts_at AT TIME ZONE ${TZ_SQL}, 'YYYY-MM-DD') AS day, count(*)::int n FROM appointments a WHERE a.status IN ('confirmed','arrived','started','done') AND starts_at >= now() - interval '30 days' GROUP BY 1 ORDER BY 1`)).rows;
     return { money, currency, consultations: tot.n, online: tot.online, offline: tot.offline, users: Object.fromEntries(users.map((u) => [u.role, u.n])), popular, series };
   });
   app.get('/stats/report', { preHandler: perm('stats') }, async (req, reply) => {
-    const rows = (await db.query(`SELECT to_char(a.starts_at AT TIME ZONE ${TZ_SQL},'YYYY-MM-DD HH24:MI') starts, a.kind, a.status, ${PAID}, coalesce(p.specialty,'') specialty FROM appointments a JOIN profiles p ON p.user_id = a.doctor_id LEFT JOIN clinics c ON c.user_id = a.clinic_id ORDER BY a.starts_at DESC LIMIT 5000`)).rows;
+    const rows = (await db.query(`SELECT to_char(a.starts_at AT TIME ZONE ${TZ_SQL},'YYYY-MM-DD HH24:MI') starts, a.kind, a.status, ${PAID}, coalesce(p.specialty, e.specialty, '') specialty FROM appointments a LEFT JOIN profiles p ON p.user_id = a.doctor_id LEFT JOIN clinic_ex_doctors e ON e.id = a.ex_doctor_id LEFT JOIN clinics c ON c.user_id = a.clinic_id ORDER BY a.starts_at DESC LIMIT 5000`)).rows;
     await audit(db, { req, action: 'stats.report', reason: 'export' });
     reply.header('content-type', 'text/csv; charset=utf-8').header('content-disposition', 'attachment; filename="healkap-report.csv"');
     return ['Дата;Тип;Статус;Цена (в сотых);Валюта;Специальность', ...rows.map((r) => [r.starts, r.kind, r.status, r.amount, r.currency, csvSafe(r.specialty)].join(';'))].join('\n');

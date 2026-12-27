@@ -18,7 +18,7 @@ export default async function (el, ctx) {
     // Сверху выбран филиал: сначала его врачи. Остальные рядом: любому можно поставить часы и здесь.
     const br = own && place() && me.branches.find((b) => b.id === place()), here = list.filter((p) => p.here), other = list.filter((p) => !p.here);
     if (br) return html`<section class="card"><h2>${tr`Врачи, ${br.name}`}</h2>${here.length ? html`<ul class="rows docs">${here.map(item)}</ul>` : empty(tr('В этом филиале пока никто не принимает'))}</section>${other.length > 0 && html`<section class="card"><h2>Остальные врачи медцентра</h2><p class="muted small">Чтобы врач принимал и в этом филиале, откройте его и поставьте часы</p><ul class="rows docs">${other.map(item)}</ul></section>`}`;
-    return html`<section class="card"><h2>Врачи медцентра</h2>${list.length ? html`<ul class="rows docs">${list.map(item)}</ul>` : empty(all.length ? tr('Среди ваших врачей таких нет') : invites ? tr('Пока нет врачей. Найдите врача и отправьте приглашение') : tr('Здесь пока нет ваших врачей. Врачей принимает управляющий, главврач или владелец медцентра'))}</section>`;
+    return html`<section class="card"><h2>Врачи медцентра</h2>${list.length ? html`<ul class="rows docs">${list.map(item)}</ul>` : empty(all.length ? tr('Среди ваших врачей таких нет') : invites ? tr('Пока нет врачей. Найдите врача и отправьте приглашение') : tr('Здесь пока нет ваших врачей. Врачей принимает главврач или владелец медцентра'))}</section>`;
   }
   function render() {
     const asks = d.links.filter((l) => l.status === 'awaiting' && !l.mine), sent = d.links.filter((l) => !asks.includes(l));
@@ -44,7 +44,7 @@ export default async function (el, ctx) {
     const mineIds = d.current.map((p) => p.id), list = found?.filter((p) => !mineIds.includes(p.id)), busy = new Set(d.links.filter((l) => ['awaiting', 'moderation'].includes(l.status)).map((l) => l.peer.id));
     draw($('#found', el), found && (list.length || !found.length) && html`<section class="card"><h2>Пригласить из HealKap</h2>${list.length ? html`<ul class="rows">${list.map((p) => person(p, [word(p.specialty), word(p.city)].filter(Boolean).join(', '), busy.has(p.id) ? tag(tr('Уже в списке')) : html`<button class="btn small primary" data-ask="${p.id}">Пригласить</button>`))}</ul>` : empty(tr('Никого не нашли'))}</section>`);
   };
-  draw(el, html`<header class="head"><div><h1>Врачи</h1><p class="muted">${me.member ? (invites ? tr('Нажмите на врача, чтобы настроить дни, часы приёма и кабинет') : tr('Нажмите на врача, чтобы открыть его график. Новых врачей принимает управляющий, главврач или владелец')) : tr('После согласия врача и проверки HealKap он появится на вашей странице')}</p></div></header>
+  draw(el, html`<header class="head"><div><h1>Врачи</h1><p class="muted">${me.member ? (invites ? tr('Нажмите на врача, чтобы настроить дни, часы приёма и кабинет') : tr('Нажмите на врача, чтобы открыть его график. Новых врачей принимает главврач или владелец')) : tr('После согласия врача и проверки HealKap он появится на вашей странице')}</p></div></header>
     <input type="search" class="search" placeholder="Найти врача по ФИО или нику" maxlength="80" aria-label="Найти врача"><div id="lists">${loading}</div><div id="found"></div>`);
   await load();
   $('.search', el).oninput = (e) => {

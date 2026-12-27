@@ -24,7 +24,7 @@ export default async function (app) {
     if (!r || (scope(req) && !scope(req).includes(r.branch_id))) throw new HttpError(404, 'room_not_found');
     return r;
   };
-  const APPTS = `SELECT a.id, a.room_id, a.branch_id, a.doctor_id, a.starts_at, a.minutes, a.status, cp.name AS patient, cp.closed_at IS NOT NULL AS card_closed, hk_pub_name(d.display_name, d.role) AS doctor FROM appointments a JOIN users d ON d.id = a.doctor_id LEFT JOIN clinic_patients cp ON cp.id = a.clinic_patient_id
+  const APPTS = `SELECT a.id, a.room_id, a.branch_id, a.doctor_id, a.starts_at, a.minutes, a.status, cp.name AS patient, cp.closed_at IS NOT NULL AS card_closed, hk_pub_name(coalesce(d.display_name, e.name), coalesce(d.role, 'doctor')) AS doctor FROM appointments a LEFT JOIN users d ON d.id = a.doctor_id LEFT JOIN clinic_ex_doctors e ON e.id = a.ex_doctor_id LEFT JOIN clinic_patients cp ON cp.id = a.clinic_patient_id
     WHERE a.clinic_id = $1 AND a.starts_at < $4 AND a.starts_at > $3::timestamptz - interval '1 day' AND a.starts_at + make_interval(mins => a.minutes) > $3 AND a.room_id = ANY($2)`;
   /** Запись к врачу, которого сотрудник не видит: только занятое время. */
   const shown = (req, a) => (seesDoctor(req, a.doctor_id) ? { id: a.id, patient: (a.card_closed ? closedName(req, a.patient) : a.patient) || '', ...(a.card_closed ? { cardClosed: true } : {}), doctor: a.doctor, status: a.status } : {});
@@ -34,7 +34,7 @@ export default async function (app) {
     const { day } = req.query, one = viewScope(req); if (!validDay(day)) throw new HttpError(400, 'bad_day');
     const rooms = (await db.query(`${ROOM} AND ($2::uuid[] IS NULL OR b.id = ANY($2)) ORDER BY b.main DESC, b.name, b.id, r.name, r.id`, [cid(req), one])).rows, ids = rooms.map((r) => r.id);
     const from = new Date(addDays(day, -1) + 'T00:00:00Z'), to = new Date(addDays(day, 2) + 'T00:00:00Z');   // у филиалов бывают разные пояса
-    const shifts = await taken(db, cid(req), day, day), names = new Map((await db.query('SELECT id, hk_pub_name(display_name, role) AS name FROM users WHERE id = ANY($1)', [shifts.map((s) => s.doctor_id)])).rows.map((u) => [u.id, u.name]));
+    const shifts = await taken(db, cid(req), day, day), names = new Map((await db.query(`SELECT id, hk_pub_name(display_name, role) AS name FROM users WHERE id = ANY($1) UNION ALL SELECT id, hk_pub_name(name, 'doctor') FROM clinic_ex_doctors WHERE id = ANY($1)`, [shifts.map((s) => s.doctor_id || s.ex_doctor_id)])).rows.map((u) => [u.id, u.name]));
     const away = new Set((await db.query('SELECT doctor_id FROM clinic_absences WHERE clinic_id = $1 AND $2::date BETWEEN from_day AND to_day', [cid(req), day])).rows.map((x) => x.doctor_id));
     const appts = (await db.query(`${APPTS} AND (a.status IN ${ACTIVE_SQL} OR a.status = 'done') ORDER BY a.starts_at`, [cid(req), ids, from, to])).rows;
     const blocks = (await db.query('SELECT * FROM clinic_room_blocks WHERE room_id = ANY($1) AND starts_at < $3 AND ends_at > $2 ORDER BY starts_at', [ids, from, to])).rows;
@@ -44,7 +44,7 @@ export default async function (app) {
       const part = (a, b) => (a < b0 && b > a0 ? { from: a <= a0 ? 0 : toMin(localTime(a, r.tz)), to: b >= b0 ? 1440 : toMin(localTime(b, r.tz)) } : null);
       const list = (rows, span, body) => rows.filter((x) => x.room_id === r.id).flatMap((x) => { const p = part(...span(x)); return p ? [{ ...p, ...body(x) }] : []; });
       return { id: r.id, name: r.name, branchId: r.branch_id, branch: r.branch, tz: r.tz, today: localDay(new Date(), r.tz),
-        shifts: list(shifts.filter((s) => s.day === day && !away.has(s.doctor_id)), (s) => [s.a, s.b], (s) => (seesDoctor(req, s.doctor_id) ? { doctor: names.get(s.doctor_id) } : {})),
+        shifts: list(shifts.filter((s) => s.day === day && !away.has(s.doctor_id)), (s) => [s.a, s.b], (s) => (seesDoctor(req, s.doctor_id) ? { doctor: names.get(s.doctor_id || s.ex_doctor_id) } : {})),
         appts: list(appts, (a) => [+a.starts_at, +a.starts_at + a.minutes * 60000], (a) => shown(req, a)),
         blocks: list(blocks, (b) => [+b.starts_at, +b.ends_at], (b) => ({ id: b.id, at: b.starts_at, till: b.ends_at, reason: box.open(b.reason_enc, `room_block|${b.id}`), who: b.who })) };
     }) };
