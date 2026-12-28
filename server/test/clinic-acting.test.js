@@ -285,5 +285,9 @@ test('свои права замещающего действуют в его г
   await unlock(C.owner); good(await end(C.owner, 'ruler')); good(await act(C.owner, 'chief', 'ruler')); await unlock(C.chief);
   assert.ok((await me(C.chief)).permissions.includes('patients')); const hire = (permissions) => C.chief.post(A + '/members', { name: 'Стойка Вторая', post: 'reception', branchIds: [main], permissions });
   bad(await hire(['appts.view', 'patients']), 403, 'rights_exceed'); const { id } = good(await hire(['appts.view'])); bad(await C.chief.patch(`${A}/members/${id}`, { permissions: ['appts.view', 'patients'] }), 403, 'rights_exceed');
+  // Во время замещения владелец открыл второй филиал и управляющему, и главврачу: сотрудников замещающий принимает по-прежнему, но только в филиале замещения.
+  const both = async (who) => { await unlock(C.owner); good(await C.owner.patch(`${A}/members/${ID[who]}`, { branchIds: [main, north] })); }, at = (name, b) => C.chief.post(A + '/members', { name, post: 'reception', branchIds: [b], permissions: ['appts.view'] });
+  await unlock(C.owner); good(await C.owner.post(`${A}/members/${ID.rulerN}/suspend`)); await both('ruler'); await both('chief'); assert.equal((await me(C.chief)).post, 'manager');
+  good(await at('Стойка Третья', main)); assert.equal((await at('Стойка Севера', north)).status, 403);
   await unlock(C.owner); good(await end(C.owner, 'ruler'));
 });
