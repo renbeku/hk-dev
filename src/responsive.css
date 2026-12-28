@@ -2703,3 +2703,7 @@ html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#
 html.patient-app:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .au-step [data-au=home],html.patient-app:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #installRow{display:none!important}
 /* Демо аккаунт: записаться, позвонить и написать нельзя, поэтому кнопок нет. */
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #screen-profile.demo .actions,html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) #screen-profile.demo .svc-book{display:none!important}
+
+/* Карточки врачей и медцентров в списках одной высоты и с фото одного размера: без ника строк на одну меньше, но место под неё остаётся.
+   68PX: отступы и три строки по 16, 24px: имя и промежутки. Фото подгоняет под высоту app.js (--avs). */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) .doc{min-height:calc(68PX + 24px)}
