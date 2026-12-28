@@ -1,7 +1,7 @@
 // Кабинет медцентра: что закрыто и что видно сотруднику, которому открыт один из двух филиалов.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { setup, cli, tokenFrom, Authenticator, Client } from './helpers.js';
+import { setup, cli, tokenFrom, Authenticator, Client, openAlways } from './helpers.js';
 
 let app, db, hk, clinic, solo, dA, dN, dBoth, dNone, main, north, heart, eye;
 const C = {}, ID = {}, A = '/clinic/api/app/clinic', P = '/clinic/api/app', T = 'Asia/Yerevan';
@@ -32,6 +32,7 @@ before(async () => {
   const x = await clinicOf('Альфа', 'a@clinic.am'); clinic = x.id; C.owner = x.c; solo = await clinicOf('Бета', 'b@clinic.am');
   dA = await doctor(clinic, 'Врач Главного'); dN = await doctor(clinic, 'Врач Севера'); dBoth = await doctor(clinic, 'Врач Обоих'); dNone = await doctor(clinic, 'Врач Новый'); solo.doctor = await doctor(solo.id, 'Врач Беты');
   main = good(await C.owner.get(A + '/branches'))[0].id; north = good(await C.owner.post(A + '/branches', { name: 'Север', tz: T })).id;
+  await openAlways(db, clinic, solo.id);   // смены ставятся через несколько дней: выходной по графику не должен мешать
   heart = good(await C.owner.post(A + '/departments', { name: 'Кардиология', doctorIds: [dA, dBoth] })).id; eye = good(await C.owner.post(A + '/departments', { name: 'Глазное', doctorIds: [] })).id;
   good(await C.owner.post(A + '/departments', { name: 'Лор', branchId: north, doctorIds: [dN] })); good(await C.owner.post(A + '/shifts', { doctorId: dBoth, branchId: north, from: day(5), start: '09:00', end: '12:00' }));
   await person(C.owner, { post: 'manager', branchIds: [main] }, 'manager'); await person(C.owner, { post: 'manager', branchIds: [north] }, 'managerN');
