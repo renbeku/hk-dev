@@ -1041,24 +1041,27 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
     // Ширина у капсул разная: после перевода, загрузки шрифта и поворота экрана длину ряда меряем заново.
     const ro=new ResizeObserver(()=>build());
     ro.observe(el);
-    new MutationObserver(()=>{ if(!s.busy){ ro.disconnect(); ro.observe(el); build(); } }).observe(el,{childList:true});
+    new MutationObserver(()=>{ if(!s.busy){ ro.disconnect(); ro.observe(el); build(); if(s.paused) go(900); } }).observe(el,{childList:true});
     el.addEventListener('click',e=>{
       const c=e.target.closest('[data-clone]'); if(!c||e.__fwd) return;
       const idx=[...el.children].indexOf(c)%s.n, o=el.children[idx];
       if(o){e.stopPropagation(); o.click();}
     },true);
     const stop=()=>{s.paused=true;clearTimeout(s.t)};
-    const go=(d)=>{clearTimeout(s.t);s.t=setTimeout(()=>{s.pos=el.scrollLeft;s.paused=false},d)};
+    const go=(d)=>{clearTimeout(s.t);s.t=setTimeout(()=>{if(el.offsetParent)s.pos=el.scrollLeft;s.paused=false},d)};
     el.addEventListener('touchstart',stop,{passive:true});
     el.addEventListener('touchend',()=>go(900),{passive:true});
     el.addEventListener('touchcancel',()=>go(900),{passive:true});
     el.addEventListener('wheel',()=>{stop();go(900)},{passive:true});
-    el.addEventListener('mouseenter',stop);
-    el.addEventListener('mouseleave',()=>go(300));
+    // Только настоящая мышь: iPhone после касания тоже присылает mouseenter, а mouseleave нет, и ряд вставал навсегда.
+    el.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')stop()});
+    el.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')go(300)});
     build();
     // на случай, если рендер был позже
     setTimeout(()=>{if(!el.querySelector('[data-clone]'))build()},800);
   });
+  // Вернулись на экран: пауза от прошлого касания снята, ряд едет с того же места.
+  addEventListener('screen',()=>st.forEach(s=>{clearTimeout(s.t);s.paused=false}));
   const calm=matchMedia('(prefers-reduced-motion: reduce)');   // «Уменьшение движения»: лента стоит, листают её пальцем
   let last=performance.now();
   function tick(now){
