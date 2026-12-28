@@ -90,7 +90,7 @@ class Walk(private val ui: ComposeTestRule, private val base: String, private va
         val n = System.nanoTime() % 100_000_000; val mail = "new$n@example.com"
         see("Вход для пациентов"); type("Почта или логин", mail); tap("Получить код"); see("Введите код из письма"); type("Код из письма", tool("mail", "to" to mail).text("code"))
         see("Регистрация пациента"); shot("50-анкета"); shown("Зарегистрироваться"); press2("Зарегистрироваться"); see("Логин: от 3 до 16"); shown("Логин: от 3 до 16")
-        type("Логин", "new$n"); see("Логин свободен"); type("Фамилия", "Asatryan "); type("Имя", "Anna’"); type("Дата рождения", "03031991"); tap("Мужской"); type("Город", "Erevan")
+        type("Логин", "new$n"); see("Логин свободен"); type("Фамилия", "Asatryan "); type("Имя", "Anna’"); type("Дата рождения", "03031991"); tap("Мужской"); see("Yerevan"); type("Город", "Ереван"); see("Город: только латинские буквы"); shown("Город: только латинские буквы"); check(!find(hasText("Ереван"))); shot("53-не-латиница"); type("Город", "Erevan")
         press2("Зарегистрироваться"); see("Нужно согласие с документами"); shown("Нужно согласие с документами"); shot("51-анкета-ошибка")
         tap("Политика конфиденциальности"); see("Редакция"); back(); see("Логин свободен"); see("Asatryan"); see("03.03.1991"); see("Erevan")
         ui.onAllNodes(hasText("Я принимаю документы HealKap", substring = true)).onLast().let { runCatching { it.performScrollTo() }; it.performClick() }; gone("Нужно согласие с документами"); shot("52-анкета-готова")

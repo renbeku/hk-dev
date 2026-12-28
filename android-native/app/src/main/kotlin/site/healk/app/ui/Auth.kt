@@ -189,20 +189,25 @@ private enum class Step { MAIL, CODE, PASSWORD, TWOFA, SIGNUP, FORGOT }
     var agree by rememberSaveable { mutableStateOf(false) }; var error by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }
     val good = Regex("^[A-Za-z0-9][A-Za-z0-9_]{2,15}$").matches(login)
     LaunchedEffect(login) { free = null; if (good) { delay(450); free = runCatching { Hk.api.get("/app/auth/login-available?login=$login").bool("available") }.getOrNull() } }
-    fun latin(s: String) = s.filter { it in 'A'..'Z' || it in 'a'..'z' || it in " '’-" }.take(40)
+    var odd by remember { mutableStateOf("") }   // поле, куда ввели не латиницу: сами буквы не появляются, поэтому внизу пишем почему
+    /** Оставить только латиницу, у логина ещё цифры и _. */
+    fun latin(field: String, s: String, max: Int = 40): String {
+        val ok = s.filter { it in 'A'..'Z' || it in 'a'..'z' || if (field == "Логин") it in '0'..'9' || it == '_' else it in " '’-" }
+        odd = if (ok != s) field else ""; return ok.take(max)
+    }
     LaunchedEffect(login, last, first, birth, sex, city, agree) { error = null }
     fun send() {
         val b = birthOf(birth); val l = cleanName(last); val f = cleanName(first)
         error = when {
             !good -> tr("Логин: от 3 до 16 символов, латиница, цифры и _, начинается с буквы или цифры"); free == false -> tr("Этот логин уже занят")
             l.isEmpty() || f.isEmpty() -> tr("Укажите фамилию и имя"); b == null -> tr("Проверьте дату рождения"); b.plusYears(16) > LocalDate.now() -> tr("Регистрация доступна с 16 лет")
-            sex.isEmpty() -> tr("Выберите пол"); city.isBlank() -> tr("Выберите город"); !agree -> tr("Нужно согласие с документами HealKap"); else -> null
+            sex.isEmpty() -> tr("Выберите пол"); cleanName(city).isEmpty() -> tr("Выберите город"); !agree -> tr("Нужно согласие с документами HealKap"); else -> null
         }
         if (error != null || busy) return
         busy = true
         Hk.scope.launch0({ busy = false }) {
             try {
-                onDone(Hk.api.post("/app/auth/register", obj("role" to "patient", "login" to login, "last" to l, "first" to f, "mid" to cleanName(mid).ifEmpty { null }, "birth" to b.toString(), "sex" to sex, "city" to city.trim(),
+                onDone(Hk.api.post("/app/auth/register", obj("role" to "patient", "login" to login, "last" to l, "first" to f, "mid" to cleanName(mid).ifEmpty { null }, "birth" to b.toString(), "sex" to sex, "city" to cleanName(city),
                     "email" to mail.trim(), "signup" to ticket, "consent" to obj("version" to Legal.version, "lang" to I18n.lang))).let { it.at("me") ?: it })
             } catch (e: HkError) { error = errText(e) }
         }
@@ -214,16 +219,16 @@ private enum class Step { MAIL, CODE, PASSWORD, TWOFA, SIGNUP, FORGOT }
         Txt(tr("Регистрация пациента"), 25.sp, weight = FontWeight.Bold)
         Txt(tr("Почта подтверждена. Придумайте логин и расскажите немного о себе."), 14.5.sp, Muted, modifier = Modifier.padding(top = 6.dp, bottom = 20.dp))
         Block {
-            Field(tr("Логин"), login, { v -> login = v.filter { it.isLetterOrDigit() && it.code < 128 || it == '_' }.take(16) }, tr("Латиница, цифры и _, от 3 до 16 символов"), type = KeyboardType.Ascii,
+            Field(tr("Логин"), login, { login = latin("Логин", it, 16) }, tr("Латиница, цифры и _, от 3 до 16 символов"), type = KeyboardType.Ascii,
                 trailing = { if (free != null) Txt(tr(if (free == true) "Логин свободен" else "Логин занят"), 12.5.sp, if (free == true) Green else Red) })
-            Line(); Field(tr("Фамилия"), last, { last = latin(it) }, tr("Только латинские буквы"), type = KeyboardType.Ascii); Line(); Field(tr("Имя"), first, { first = latin(it) }, tr("Только латинские буквы"), type = KeyboardType.Ascii)
-            Line(); Field(tr("Отчество"), mid, { mid = latin(it) }, tr("Если есть, латиницей"), type = KeyboardType.Ascii)
+            Line(); Field(tr("Фамилия"), last, { last = latin("Фамилия", it) }, tr("Только латинские буквы"), type = KeyboardType.Ascii); Line(); Field(tr("Имя"), first, { first = latin("Имя", it) }, tr("Только латинские буквы"), type = KeyboardType.Ascii)
+            Line(); Field(tr("Отчество"), mid, { mid = latin("Отчество", it) }, tr("Если есть, латиницей"), type = KeyboardType.Ascii)
         }
         Gap(12.dp)
         Block {
             DateField(tr("Дата рождения"), birth) { birth = it }; Line()
             Column(Modifier.padding(18.dp, 11.dp)) { Txt(tr("Пол"), 12.5.sp, Muted, modifier = Modifier.padding(bottom = 8.dp)); Tabs(listOf(tr("Женский"), tr("Мужской")), listOf("Женский", "Мужской").indexOf(sex)) { sex = listOf("Женский", "Мужской")[it] } }
-            Line(); Field(tr("Город"), city, { city = it.filter { c -> c !in "<>{}[]\\" }.take(80) }, tr("Ереван"), action = ImeAction.Done)
+            Line(); Field(tr("Город"), city, { city = latin("Город", it, 80) }, "Yerevan", type = KeyboardType.Ascii, action = ImeAction.Done)
         }
         Gap(12.dp)
         Block { SwitchRow(null, tr("Я принимаю документы HealKap"), tr("Условия использования и Политику конфиденциальности"), agree, last = true) { agree = it } }
@@ -232,7 +237,8 @@ private enum class Step { MAIL, CODE, PASSWORD, TWOFA, SIGNUP, FORGOT }
       }
       Line()
       Column(Modifier.fillMaxWidth().padding(18.dp, 0.dp, 18.dp, 12.dp)) {
-        if (error == null) Gap(12.dp) else Fault(error)
+        val note = error ?: if (odd.isEmpty()) null else tr(odd) + ": " + tr(if (odd == "Логин") "Латиница, цифры и _, от 3 до 16 символов" else "Только латинские буквы").replaceFirstChar { it.lowercase() }
+        if (note == null) Gap(12.dp) else Fault(note)
         Btn(tr("Зарегистрироваться"), Modifier.fillMaxWidth(), busy = busy, onClick = { send() })
       }
     }
