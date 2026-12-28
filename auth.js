@@ -44,7 +44,7 @@
     const all = LS.get('hk_accts', {}); if (all[cur] && String(cur).startsWith('@')) { delete all[cur]; LS.set('hk_accts', all); LS.set('hk_session', own = a.phone); }
   };
   const telOf = a => String(a.phone).startsWith('@') ? (a.tel ? full(a.tel) : '') : full(a.phone);
-  const CITIES = ['Ереван', 'Гюмри', 'Ванадзор', 'Вагаршапат', 'Абовян', 'Капан', 'Раздан', 'Армавир', 'Гавар', 'Артик', 'Чаренцаван', 'Севан', 'Масис', 'Арташат', 'Иджеван', 'Горис', 'Аштарак', 'Дилижан', 'Джермук'];
+  const CITIES = ['Yerevan', 'Gyumri', 'Vanadzor', 'Vagharshapat', 'Abovyan', 'Kapan', 'Hrazdan', 'Armavir', 'Gavar', 'Artik', 'Charentsavan', 'Sevan', 'Masis', 'Artashat', 'Ijevan', 'Goris', 'Ashtarak', 'Dilijan', 'Jermuk'];   // латиницей, как в clinic/words-dict.mjs
   const NAME_RE = /^[A-Za-z]+(?:[ '\-][A-Za-z]+)*$/;
   const ageOk = dt => { const lim = new Date(); lim.setFullYear(lim.getFullYear() - 16); return dt <= lim; };
   // Личные данные (почта, телефон, дата рождения) на устройство не пишем: они только в памяти до перезапуска,

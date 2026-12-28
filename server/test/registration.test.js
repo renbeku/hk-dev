@@ -78,7 +78,7 @@ test('врач: заявка на проверке, войти нельзя; о�
   const list = (await S.mod.get('/api/panel/registrations?status=pending')).json;
   assert.equal(list.length, 1);
   assert.equal(list[0].id, u.id); assert.equal(list[0].login, 'dr_house');
-  assert.deepEqual(list[0].data, { name: 'House Greg', city: 'Ереван', email: 'dr@example.com', birth: '1980-04-02', license: 'AM-123', about: 'Терапия', specialty: 'Терапевт', experience: 12 });
+  assert.deepEqual(list[0].data, { name: 'House Greg', city: 'Yerevan', email: 'dr@example.com', birth: '1980-04-02', license: 'AM-123', about: 'Терапия', specialty: 'Терапевт', experience: 12 });
 
   // В базе почта анкеты только зашифрована; чужая заявка этим шифром не откроется
   const raw = (await db.query('SELECT data FROM registration_requests WHERE user_id = $1', [u.id])).rows[0].data;
@@ -172,10 +172,10 @@ test('данные врача меняются только через моде�
   assert.equal((await D.upload('/api/app/me/avatar', PNG)).json.pending, true);
   const list = (await S.owner.get('/api/panel/profile-changes')).json;
   const req = list.find((x) => x.user_id === id);
-  assert.deepEqual([req.data.name, req.data.city, req.has_photo], ['House Gregory', 'Гюмри', true], 'фото и данные — в одной заявке');
+  assert.deepEqual([req.data.name, req.data.city, req.has_photo], ['House Gregory', 'Gyumri', true], 'фото и данные — в одной заявке');
   assert.equal((await S.owner.post(`/api/panel/profile-changes/${req.id}/approve`, {})).status, 200);
   const me = (await D.get('/api/app/me')).json;
-  assert.deepEqual([me.name, me.city, me.birth], ['House Gregory', 'Гюмри', '1980-04-02']);
+  assert.deepEqual([me.name, me.city, me.birth], ['House Gregory', 'Gyumri', '1980-04-02']);
   assert.match(me.photo, /user-avatar/);
   // отклонение с причиной
   await D.post('/api/app/me/profile-change', { city: 'Ванадзор' });
@@ -184,7 +184,7 @@ test('данные врача меняются только через моде�
   assert.equal((await S.owner.post(`/api/panel/profile-changes/${r2.id}/reject`, { reason: 'Город не подтверждён' })).status, 200);
   const st = (await D.get('/api/app/me/profile-change')).json.request;
   assert.deepEqual([st.status, st.note], ['rejected', 'Город не подтверждён']);
-  assert.equal((await D.get('/api/app/me')).json.city, 'Гюмри');
+  assert.equal((await D.get('/api/app/me')).json.city, 'Gyumri');
   const nt = (await D.get('/api/app/notifications')).json.items;
   assert.deepEqual(nt.map((n) => n.kind), ['profile_rejected', 'profile_approved', 'registration_approved'], 'решения модерации приходят в уведомления');
   assert.equal(nt[0].body, 'Причина: Город не подтверждён');
@@ -222,7 +222,7 @@ test('владелец и админ с правом «Аккаунты» мен
   const r = await S.owner.post(`/api/panel/accounts/${id}/edit`, { name: 'Sargsyan Anna', birth: '1994-02-03', sex: 'Женский', city: 'Гюмри', email: 'anna@example.com', photo: png, reason: 'Исправление по документам' });
   assert.equal(r.status, 200, JSON.stringify(r.json));
   const me = (await pat.get('/api/app/me')).json;
-  assert.equal(me.name, 'Sargsyan Anna'); assert.equal(me.birth, '1994-02-03'); assert.equal(me.city, 'Гюмри'); assert.match(me.photo, /user-avatar/);
+  assert.equal(me.name, 'Sargsyan Anna'); assert.equal(me.birth, '1994-02-03'); assert.equal(me.city, 'Gyumri'); assert.match(me.photo, /user-avatar/);
   const d = (await S.owner.get(`/api/panel/accounts/${id}/data`)).json;
   assert.equal(d.birth, '1994-02-03'); assert.equal(d.has_email, true); assert.ok(d.photo);
   assert.equal((await S.owner.post(`/api/panel/accounts/${id}/edit`, { birth: '2999-01-01', reason: 'Проверка даты' })).json.error, 'bad_birth');

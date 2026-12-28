@@ -1,5 +1,6 @@
 // Кабинет медцентра: записи к врачам и база пациентов.
 // Записи лежат в общей таблице appointments, поэтому врач, пациент с аккаунтом и панель видят их сразу.
+import { cityName } from '../../../clinic/words-dict.mjs';   // город всегда латиницей
 import { tx, HttpError, PHONE_PATTERN, maskPhone } from '../lib.js';
 import { hmac } from '../crypto.js';
 import { booksAny, branchScope as scope, clinicAudit, closedName, doctorScope, needStepup, patientScope, seesDoctor, viewScope } from '../clinic.js';
@@ -77,7 +78,7 @@ export default async function (app) {
 
   // ---- Пациенты ----
   async function savePatient(q, req, id, b) {
-    for (const [f, v] of [['phone', b.phone], ['birth', b.birth], ['sex', b.sex], ['city', b.city?.trim()], ['note', b.note]]) if (v !== undefined) await q.query(`UPDATE clinic_patients SET ${f}_enc = $2, updated_at = now() WHERE id = $1`, [id, box.seal(v, `clinic_patient|${id}|${f}`)]);
+    for (const [f, v] of [['phone', b.phone], ['birth', b.birth], ['sex', b.sex], ['city', b.city === undefined ? undefined : cityName(b.city)], ['note', b.note]]) if (v !== undefined) await q.query(`UPDATE clinic_patients SET ${f}_enc = $2, updated_at = now() WHERE id = $1`, [id, box.seal(v, `clinic_patient|${id}|${f}`)]);
     if (b.phone !== undefined) await q.query('UPDATE clinic_patients SET phone_hash = $2 WHERE id = $1', [id, phoneHash(cid(req), b.phone)]);
   }
   /** Аккаунт по точному имени в HealKap. Тех, кто закрыл аккаунт от сообщений или заблокировал медцентр, не находим. */
@@ -139,7 +140,7 @@ export default async function (app) {
   // Города пациентов, которых видит сотрудник: для выбора в фильтре.
   app.get('/patients/cities', staff({ schema: { querystring: obj({ branch: uuid }) } }), async (req) => {
     const s = patientScope(req, 2, viewScope(req)), rows = (await db.query(`SELECT p.id, p.city_enc, ${ACCOUNT} FROM clinic_patients p LEFT JOIN users u ON u.id = p.user_id AND u.status = 'active' WHERE p.clinic_id = $1 AND ${s.sql}`, [cid(req), ...s.args])).rows, seen = new Map();
-    for (const p of rows) { const c = (fieldOf(p, 'city') || p.account_data?.city || '').trim(), k = c.toLowerCase(); if (c) seen.set(k, { name: seen.get(k)?.name || c, count: (seen.get(k)?.count || 0) + 1 }); }
+    for (const p of rows) { const c = cityName(fieldOf(p, 'city') || p.account_data?.city), k = c.toLowerCase(); if (c) seen.set(k, { name: seen.get(k)?.name || c, count: (seen.get(k)?.count || 0) + 1 }); }
     return [...seen.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'ru'));
   });
   /** С чем его можно поздравить сегодня. Спрашиваем только о том, кто разрешил показывать данные аккаунта. Отказ кнопку не прячет, иначе её отсутствие его выдало бы: при отправке ответ общий. */
@@ -212,7 +213,7 @@ export default async function (app) {
     }
     if (b.name) await q.query('UPDATE clinic_patients SET name = $2, updated_at = now() WHERE id = $1', [p.id, b.name.trim()]);
     // Форма присылает и то, что взято из аккаунта: эти поля себе не переписываем, пусть обновляются вместе с аккаунтом.
-    const seen = { ...b }; for (const k of ['birth', 'sex', 'city']) if (p.account_data?.[k] && b[k] === p.account_data[k] && !fieldOf(p, k)) delete seen[k];
+    const seen = { ...b }; for (const k of ['birth', 'sex', 'city']) if (p.account_data?.[k] && (k === 'city' ? cityName(b[k]) === cityName(p.account_data[k]) : b[k] === p.account_data[k]) && !fieldOf(p, k)) delete seen[k];
     await savePatient(q, req, p.id, seen);
     await clinicAudit(q, { req, action: 'patient.edit', target: p.id });   // какие именно данные, в журнал не попадает
     return { ok: true };

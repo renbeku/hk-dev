@@ -1,5 +1,6 @@
 // Медцентры в панели: создание, данные организации, статус, владелец, одноразовые ключи, устройства, история действий.
 // Доступ: супер админ и главный админ. Если владелец уже подключался, сменить его, сбросить ему вход и выдать ключ может только супер админ. Переписки и пациентов здесь нет.
+import { cityName } from '../../../clinic/words-dict.mjs';   // город всегда латиницей
 import { lockUserAppts, pauseAppts, resumeAppts } from '../appt-care.js';
 import { hmac, encrypt, sealServer } from '../crypto.js';
 import { audit, tx, HttpError, maskEmail, personSearch, validateReason, PHONE_PATTERN, claimEmail } from '../lib.js';
@@ -72,7 +73,7 @@ export default async function (app) {
     reachable(b.owner);
     await claimEmail(q, eh, 'clinic');
     const id = (await q.query(`INSERT INTO users(role, display_name, city, email_hash, email_enc, email_mask, email_owner_enc) VALUES('clinic',$1,$2,$3,$4,$5,$6) RETURNING id`,
-      [b.name.trim(), b.city.trim(), eh, encrypt(em, cfg.encPublicKey, 'users.email'), maskEmail(em), sealServer(em, cfg.hmacKey, 'users.email')])).rows[0].id;
+      [b.name.trim(), cityName(b.city), eh, encrypt(em, cfg.encPublicKey, 'users.email'), maskEmail(em), sealServer(em, cfg.hmacKey, 'users.email')])).rows[0].id;
     await q.query(`INSERT INTO profiles(user_id, kind, address, public_phone) VALUES($1,'clinic',$2,$3)`, [id, (b.actualAddress || '').trim(), b.publicPhone || '']);
     await saveOrg(q, id, b, req.auth.user.id);
     if (b.plan && b.plan !== 'free') {
