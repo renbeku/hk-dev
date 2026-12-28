@@ -52,14 +52,14 @@ private fun Chat.title() = docName(role, name)
     if (m < 1) tr("был(а) только что") else if (m < 60) tr("был(а) {1} мин назад", m) else if (d == now) tr("был(а) в {1}", clock(t)) else if (d == now.minusDays(1)) tr("был(а) вчера в {1}", clock(t)) else tr("был(а) {1}", shortDay(t)) }
 
 @Composable fun ChatsScreen() {
-    val list by Hk.chats.list.collectAsState(); var calls by remember { mutableStateOf(false) }; var q by remember { mutableStateOf("") }; var new by remember { mutableStateOf(false) }; val st by Hk.e2ee.state.collectAsState()
+    val list by Hk.chats.list.collectAsState(); var calls by remember { mutableStateOf(false) }; var q by remember { mutableStateOf("") }; val st by Hk.e2ee.state.collectAsState()
     val hk = load("hkbox") { Hk.api.get("/app/hk/inbox").items() }; val dir = load("dir") { directory() }; LaunchedEffect(Unit) { runCatching { Hk.chats.refresh() } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 110.dp)) {
-        item { Top(tr("Сообщения"), false) { Bell(); IconBtn(R.drawable.ic_plus, tr("Новая переписка")) { new = true }
-            Row(Modifier.glass(Pill).padding(3.dp)) { listOf(R.drawable.ic_chat to tr("Чаты"), R.drawable.ic_phone to tr("Звонки")).forEachIndexed { i, (ic, t) -> Box(Modifier.size(40.dp, 36.dp).tap(label = t) { calls = i == 1 }.clip(Pill).background(if ((i == 1) == calls) Color(0xFF2A2A2D) else Color.Transparent), Alignment.Center) { Ic(ic, 19.dp, if ((i == 1) == calls) Blue else White) } } } } }
+        item { Top(tr("Сообщения"), false) { Bell()
+            Row(Modifier.height(44.dp).glass(Pill)) { listOf(R.drawable.ic_chat to tr("Чаты"), R.drawable.ic_phone to tr("Звонки")).forEachIndexed { i, (ic, t) -> Box(Modifier.size(53.dp, 44.dp).tap(label = t) { calls = i == 1 }, Alignment.Center) { Ic(ic, 25.dp, if ((i == 1) == calls) Blue else White) } } } } }
         if (st == E2ee.State.RESTORE) item { Block(Modifier.padding(14.dp, 0.dp, 14.dp, 10.dp)) { SetRow(R.drawable.ic_lock, tr("Откройте переписку на этом устройстве"), note = tr("Ключ переписки остался на другом устройстве"), last = true) { Nav.go(Route.Encryption) } } }
         if (calls) item { Calls(list.orEmpty()) } else {
-            item { SearchField(q, tr("Поиск по чатам"), Modifier.padding(14.dp, 0.dp, 14.dp, 10.dp)) { q = it } }
+            item { SearchField(q, tr("Поиск по чатам"), Modifier.padding(14.dp, 6.dp, 14.dp, 14.dp)) { q = it } }
             val found = list.orEmpty().filter { q.isBlank() || it.title().contains(q.trim(), true) || it.nick.contains(q.trim().removePrefix("@"), true) }
             hk.value?.firstOrNull()?.takeIf { q.isBlank() }?.let { m -> item { ChatRow("HealKap", null, false, false, tr("Официальный аккаунт"), m.text("body"), instant(m.str("created_at")), hk.value.count { it.str("read_at") == null }, null, badge = { Badge(true, "pro", false) }) { Nav.go(Route.Hk) } } }
             if (list == null) item { Box(Modifier.fillMaxWidth().padding(60.dp), Alignment.Center) { Spin() } } else if (found.isEmpty() && (q.isNotBlank() || hk.value.isNullOrEmpty())) item { if (q.isBlank()) Empty(tr("Чатов пока нет"), tr("Напишите врачу или медцентру из их профиля"), action = tr("Найти врача")) { Nav.tab(1) } else Empty(tr("Ничего не найдено")) }
@@ -67,31 +67,19 @@ private fun Chat.title() = docName(role, name)
                 ChatRow(if (c.hidden) "@" + c.nick else c.title(), c.avatar, c.role != "patient", c.online, "", if (c.request) tr("Запрос на переписку") else c.last?.let { (if (it.me && it.type != "call") tr("Вы") + ": " else "") + preview(it) }.orEmpty(), c.at, c.unread, if (c.last?.me == true) c.last else null, badge = { d?.let { Badge(it.bool("verified"), it.text("plan"), it.bool("celebrity"), 15.dp) } }) { Nav.go(Route.Room(c.id)) } }
         }
     }
-    if (new) NickSheet { new = false }
 }
 
 @Composable private fun ChatRow(name: String, avatar: String?, pro: Boolean, online: Boolean, sub: String, last: String, at: Instant?, unread: Int, mine: Msg?, badge: @Composable () -> Unit = {}, onClick: () -> Unit) =
-    Row(Modifier.fillMaxWidth().tap(onClick = onClick).padding(16.dp, 9.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Avatar(name.removePrefix("@"), avatar, 56.dp, pro, online)
+    Row(Modifier.padding(horizontal = 14.dp).padding(bottom = 9.dp).fillMaxWidth().heightIn(min = 85.dp).tap(onClick = onClick).glass(RoundedCornerShape(43.dp)).padding(11.dp, 11.dp, 22.dp, 11.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Avatar(name.removePrefix("@"), avatar, 62.dp, pro, online)
         Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { Txt(name, 16.sp, weight = FontWeight.SemiBold, lines = 1, modifier = Modifier.weight(1f, false)); badge(); Spacer(Modifier.width(8.dp)) }; if (sub.isNotEmpty()) Txt(sub, 12.sp, Blue, lines = 1); Txt(last, 14.sp, Muted, lines = if (sub.isEmpty()) 2 else 1) }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) { Txt(at?.let { shortDay(it) }.orEmpty(), 12.sp, Muted); if (unread > 0) Count(unread) else if (mine != null) Ic(R.drawable.ic_check1, 14.dp, Muted) else Spacer(Modifier.height(14.dp)) }
     }
 
 @Composable private fun Calls(chats: List<Chat>) = load("calls") { Hk.api.get("/app/calls").items() }.Show { l -> if (l.isEmpty()) Empty(tr("Звонков пока нет"), tr("Позвонить можно из профиля врача или из чата")) else Column { l.forEach { c ->
     val chat = chats.find { it.id == c.str("chatId") }; val bad = !c.bool("me") && c.at("call").str("result") != "answered"
-    if (chat != null) Row(Modifier.fillMaxWidth().tap { Nav.go(Route.Room(chat.id)) }.padding(16.dp, 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Avatar(chat.name, chat.avatar, 48.dp, chat.role != "patient"); Column(Modifier.weight(1f)) { Txt(chat.title(), 15.5.sp, if (bad) Red else White, FontWeight.SemiBold, lines = 1); Txt(callName(c.bool("me"), c.at("call")) + ((c.int("duration") ?: 0).takeIf { it > 0 }?.let { " · " + mmss(it) } ?: ""), 13.sp, Muted, lines = 1) }; Txt(instant(c.str("created_at"))?.let { shortDay(it) }.orEmpty(), 12.sp, Muted); Ic(if (c.at("call").bool("video")) R.drawable.ic_video else R.drawable.ic_phone, 20.dp, Blue) }
+    if (chat != null) Row(Modifier.padding(horizontal = 14.dp).padding(bottom = 9.dp).fillMaxWidth().heightIn(min = 85.dp).tap { Nav.go(Route.Room(chat.id)) }.glass(RoundedCornerShape(43.dp)).padding(11.dp, 11.dp, 22.dp, 11.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Avatar(chat.name, chat.avatar, 62.dp, chat.role != "patient"); Column(Modifier.weight(1f)) { Txt(chat.title(), 15.5.sp, if (bad) Red else White, FontWeight.SemiBold, lines = 1); Txt(callName(c.bool("me"), c.at("call")) + ((c.int("duration") ?: 0).takeIf { it > 0 }?.let { " · " + mmss(it) } ?: ""), 13.sp, Muted, lines = 1) }; Txt(instant(c.str("created_at"))?.let { shortDay(it) }.orEmpty(), 12.sp, Muted); Ic(if (c.at("call").bool("video")) R.drawable.ic_video else R.drawable.ic_phone, 20.dp, Blue) }
 } } }
-
-/** Написать другому человеку по нику: до ответа он видит только ник и фото. */
-@Composable private fun NickSheet(onClose: () -> Unit) = Sheet(onClose) {
-    var nick by remember { mutableStateOf("") }; var who by remember { mutableStateOf<JsonElement?>(null) }; var note by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }
-    fun find() { val n = nick.trim().removePrefix("@").lowercase(); if (n.length < 3 || busy) return; busy = true; note = ""; who = null; Hk.scope.launch0({ busy = false }) { try { who = Hk.api.get("/app/users/by-nick?nick=" + android.net.Uri.encode(n)) } catch (e: HkError) { if (e.status == 404) note = tr("Никого не нашли") else throw e } } }
-    Txt(tr("Новая переписка"), 19.sp, weight = FontWeight.Bold); Txt(tr("Введите ник собеседника. Первое сообщение станет запросом, пока он его не примет."), 14.sp, Muted, modifier = Modifier.padding(vertical = 8.dp))
-    Block { Field(tr("Ник"), nick, { nick = it.filter { c -> c.isLetterOrDigit() || c in "_@." }.take(33); who = null }, "@nick", action = ImeAction.Search, onDone = { find() }) }
-    if (note.isNotEmpty()) Txt(note, 14.sp, Muted, modifier = Modifier.padding(6.dp, 10.dp)); Gap(12.dp)
-    who?.let { w -> Row(Modifier.padding(bottom = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Avatar(w.text("nick"), w.str("avatar"), 48.dp); Txt("@" + w.text("nick"), 16.sp, weight = FontWeight.SemiBold) } }
-    Btn(tr(if (who == null) "Найти" else "Написать"), Modifier.fillMaxWidth(), busy = busy, enabled = nick.length >= 3) { val w = who; if (w == null) find() else { busy = true; Hk.act({ busy = false }) { val c = Hk.chats.start(w.text("id")); onClose(); Nav.go(Route.Room(c)) } } }
-}
 
 /* ---------- переписка ---------- */
 
