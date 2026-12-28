@@ -203,6 +203,7 @@ export default async function (app) {
       if (!u) throw new HttpError(404, 'not_found');
       // По почте восстанавливают общий пароль медцентра: сменивший её админ мог бы войти вместо медцентра.
       if (b.email && u.role === 'clinic' && req.auth.user.role !== 'superadmin' && !req.auth.head) throw new HttpError(403, 'clinic_email_locked');
+      if (b.email && u.demo) throw new HttpError(409, 'demo_account');   // с почтой в демо аккаунт можно было бы войти
       if (b.sex && u.role !== 'patient') throw new HttpError(400, 'sex_patient_only');
       if (b.birth && u.role === 'clinic') throw new HttpError(400, 'clinic_no_birth');
       const changed = [];

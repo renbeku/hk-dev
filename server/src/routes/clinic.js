@@ -193,7 +193,7 @@ export default async function (app) {
   });
   const canWork = async (memberId) => (await db.query(
     `SELECT m.* FROM clinic_members m JOIN clinics c ON c.user_id = m.clinic_id JOIN users u ON u.id = c.user_id
-      WHERE m.id = $1 AND m.status = 'active' AND ${ENTRY} AND c.status = ANY($2) AND u.status = 'active'`, [memberId, OPEN_STATUS])).rows[0];
+      WHERE m.id = $1 AND m.status = 'active' AND ${ENTRY} AND c.status = ANY($2) AND u.status = 'active' AND NOT u.demo`, [memberId, OPEN_STATUS])).rows[0];
   const known = async (req, memberId) => (await db.query(`SELECT * FROM clinic_devices WHERE token_hash = $1 AND member_id = $2 AND status <> 'removed'`, [sha256(req.cookies?.[DEVICE_COOKIE] || ''), memberId])).rows[0];
   app.post('/login', { ...open, schema: { body: obj({ challengeId: uuid, response: { type: 'object' } }, ['challengeId', 'response']) } }, async (req) => {
     const id = await checkAssertion(req.body.response, await takeChallenge(req.body.challengeId, 'clinic-login'));

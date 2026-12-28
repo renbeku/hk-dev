@@ -82,7 +82,7 @@ export default async function (app) {
 
   // Скрытые отзывы в публичный профиль не попадают.
 
-  // Бегущая строка капсул: аккаунты с возможностью capsule.priority идут первыми. Тариф на отметку проверки не влияет.
+  // Бегущая строка капсул: настоящие идут раньше демо, среди них первыми аккаунты с возможностью capsule.priority. Тариф на отметку проверки не влияет.
   app.get('/public/capsules', async () => {
     const off = ((await db.query(`SELECT value FROM platform_settings WHERE key='disabled_features'`)).rows[0]?.value || []).includes('capsule.priority');   // настройки может не быть
     return (await db.query(
@@ -94,7 +94,7 @@ export default async function (app) {
          LEFT JOIN plan_features pf ON pf.plan_id = coalesce(cur.plan_id, 'free') AND pf.feature_key = 'capsule.priority'
          LEFT JOIN account_feature_overrides o ON o.user_id = p.user_id AND o.feature_key = 'capsule.priority' AND (o.until IS NULL OR o.until > now())
         WHERE NOT EXISTS (SELECT 1 FROM clinics hc WHERE hc.user_id = u.id AND hc.status <> 'active')
-        ORDER BY priority DESC, p.created_at DESC LIMIT 100`, [off])).rows;
+        ORDER BY u.demo, priority DESC, p.created_at DESC LIMIT 100`, [off])).rows;
   });
 
   // ---- Капча: нужна при любой регистрации. Картинка PNG, ответ проверяется один раз, живёт 10 минут. ----

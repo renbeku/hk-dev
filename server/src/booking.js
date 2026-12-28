@@ -148,6 +148,7 @@ async function patientFree(q, patient, at, minutes, except = null) {
  */
 export async function createAppt(q, app, { patient, doctorId, clinicId, at, service: text = '', kind = 'offline', price = 0, by = 'app' }) {
   const own = by === 'app';
+  await notDemo(q, patient.id);   // демо врача и медцентр не пропускает target
   let t = await target(q, doctorId, clinicId);
   const clinic = t.place?.cabinet ? t.place.id : null;
   await lockAppts(q, clinic ? [clinic] : [], [doctorId, patient.id]);
