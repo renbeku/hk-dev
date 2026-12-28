@@ -63,7 +63,7 @@ export default async function (app) {
   app.get('/users', { preHandler: owner(), schema: { querystring: { type: 'object', required: ['q'], properties: { q: { type: 'string', minLength: 2, maxLength: 80 } } } } }, async (req) => {
     const s = personSearch(app.cfg.hmacKey, req.query.q);
     return (await db.query(`SELECT u.id, u.display_name AS name, u.role, (SELECT coalesce(sum(amount), 0)::int FROM healkoin_ledger l WHERE l.user_id = u.id) AS balance
-      FROM users u WHERE u.role IN ('patient','doctor') AND u.status = 'active' AND ${s.sql} ORDER BY u.display_name, u.id LIMIT 20`, s.args)).rows;
+      FROM users u WHERE u.role IN ('patient','doctor') AND u.status = 'active' AND NOT u.demo AND ${s.sql} ORDER BY u.display_name, u.id LIMIT 20`, s.args)).rows;
   });
 
   // Исправление: новая запись в журнале с причиной. Сам баланс не меняет никто. opId: повтор того же запроса второй раз не запишется.

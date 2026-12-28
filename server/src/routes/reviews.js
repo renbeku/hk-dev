@@ -14,6 +14,7 @@ import { sniff } from './hk-messages.js';
 import { randomUUID } from 'node:crypto';
 import { sealBuf, openBuf, sealStr, openStr } from '../filekey.js';
 import { firstName } from '../names.js';
+import { notDemo } from '../demo.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const idParams = { type: 'object', properties: { id: uuid } };
@@ -126,6 +127,7 @@ export default async function (app) {
   // Отзыв о приёме вне платформы: врач или медцентр, дата приёма и хотя бы один подтверждающий документ.
   async function offlineReview(req, { me, profileId, rating, body }) {
     const { visitDate } = req.body, docIds = req.body.docIds || [];
+    await notDemo(db, profileId);
     if (!docIds.length) throw new HttpError(400, 'docs_required');
     if (profileId === me) throw new HttpError(400, 'bad_target');
     const today = localDay(new Date(), await zoneOf(db, profileId)), min = addDays(today, -3 * 365);   // день у врача, а не по UTC

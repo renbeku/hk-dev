@@ -101,7 +101,7 @@ export default async function (app) {
                  AND (SELECT s.source FROM subscriptions s WHERE s.user_id = p.user_id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1) = 'trial') AS trial_until
          FROM profiles p JOIN users u ON u.id = p.user_id
         WHERE (${ps.sql} OR ($2::text IS NOT NULL AND p.nick ILIKE ltrim($2, '@') || '%' ESCAPE '\\'))
-          AND u.status <> 'deleted' ORDER BY u.display_name LIMIT 100`, ps.args)).rows;
+          AND u.status <> 'deleted' ORDER BY u.demo, u.display_name LIMIT 100`, ps.args)).rows;
   });
 
   app.get('/accounts/:id/entitlements', { preHandler: owner(), schema: { params: { type: 'object', properties: { id: uuid } } } }, async (req) => entitlements(db, req.params.id));

@@ -7,6 +7,7 @@ import { notify } from '../notify.js';
 import { leaveClinic } from '../appt-care.js';
 import { branchScope, seesDoctor } from '../clinic.js';
 import { AVATAR_URL } from './app-avatar.js';
+import { notDemo } from '../demo.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const idParams = { type: 'object', properties: { id: uuid } };
@@ -34,7 +35,7 @@ export default async function (app) {
     const role = pro(req), want = role === 'doctor' ? 'clinic' : 'doctor', q = String(req.query.q || '').trim();
     if (q.length < 2) return { items: [] };
     return { items: (await db.query(`SELECT u.id, hk_pub_name(u.display_name, u.role) AS name, u.city, p.specialty, ${AVATAR_URL('u')} AS avatar FROM users u JOIN profiles p ON p.user_id = u.id
-      WHERE u.role = $1 AND u.status = 'active' AND u.id <> $2 AND (${nameHas('u.display_name', '$4')} OR p.nick ILIKE $3 || '%' OR u.login ILIKE $3 || '%')
+      WHERE u.role = $1 AND u.status = 'active' AND NOT u.demo AND u.id <> $2 AND (${nameHas('u.display_name', '$4')} OR p.nick ILIKE $3 || '%' OR u.login ILIKE $3 || '%')
       ORDER BY u.display_name LIMIT 20`, [want, req.auth.user.id, q.replace(/^@/, '').replace(/[%_\\]/g, ''), nameWords(q)])).rows };
   });
 
@@ -44,6 +45,7 @@ export default async function (app) {
     return tx(db, async (q) => {
       const p = (await q.query(`SELECT u.role FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = $1 AND u.status = 'active'`, [peer])).rows[0];
       if (!p || p.role === role || !['doctor', 'clinic'].includes(p.role)) throw new HttpError(400, 'bad_peer');
+      await notDemo(q, peer);
       const clinic = role === 'clinic' ? me : peer, doctor = role === 'doctor' ? me : peer;
       if ((await q.query('SELECT 1 FROM clinic_staff WHERE clinic_id = $1 AND doctor_id = $2', [clinic, doctor])).rowCount) throw new HttpError(409, 'already_linked');
       let id;

@@ -52,7 +52,9 @@ test('пациент без аккаунта: телефон зашифрова�
   pat = good(await O.post(A + '/patients', { name: 'Иван 50% Петров', phone: PHONE, birth: '1980-05-01' })).id;
   assert.equal((await db.query('SELECT count(*)::int n FROM users')).rows[0].n, before, 'аккаунт не создаётся');
   const row = (await db.query('SELECT * FROM clinic_patients WHERE id = $1', [pat])).rows[0];
-  assert.match(row.phone_enc, /^fk1\./); assert.ok(!JSON.stringify(row).includes('700088') && !JSON.stringify(row).includes('1980'));
+  for (const k of ['phone_enc', 'birth_enc']) assert.match(row[k], /^fk1\./);
+  // Ищем значения целиком: короткие цифры случайно встречаются в номерах, хешах и шифротексте.
+  assert.ok(!JSON.stringify(row).includes(PHONE.slice(1)) && !JSON.stringify(row).includes('1980-05-01'));
   for (const q of ['петров', '50%', PHONE, '+374 99 700088']) assert.equal(good(await O.get(`${A}/patients?q=${encodeURIComponent(q)}`))[0]?.phone, PHONE, q);
   assert.equal(good(await O.get(`${A}/patients?q=${encodeURIComponent('5_%')}`)).length, 0);
   const c = good(await O.get(`${A}/patients/${pat}`)); assert.equal(c.birth, '1980-05-01'); assert.deepEqual(c.appts, []);

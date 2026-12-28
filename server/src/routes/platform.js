@@ -273,7 +273,7 @@ export default async function (app) {
   const audiences = { all: `role IN ('patient','doctor','clinic')`, patients: `role = 'patient'`, doctors: `role = 'doctor'`, clinics: `role = 'clinic'` };
   const bSchema = { type: 'object', required: ['body', 'audience'], properties: { body: { type: 'string', minLength: 1, maxLength: 2000 }, audience: { enum: Object.keys(audiences) } } };
   const sign = (b, a, n, exp) => hmac(cfg.hmacKey, `${b}|${a}|${n}|${exp}`);
-  async function count(a) { return (await db.query(`SELECT count(*)::int n FROM users WHERE status = 'active' AND ${audiences[a]}`)).rows[0].n; }
+  async function count(a) { return (await db.query(`SELECT count(*)::int n FROM users WHERE status = 'active' AND NOT demo AND ${audiences[a]}`)).rows[0].n; }
 
   app.post('/broadcast/preview', { preHandler: owner(), schema: { body: bSchema } }, async (req) => {
     const n = await count(req.body.audience);

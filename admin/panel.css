@@ -1554,3 +1554,13 @@ html:not(#_x1):not(#_x2):not(#_x3) .mon-tile-foot > :first-child { min-width:0; 
 /* HealKoin: приглашение внутри блока со своими полями */
 html:not(#_x1):not(#_x2) .blk .card.coin-inv { padding:14px 18px; }
 html:not(#_x1):not(#_x2) .blk .card.coin-inv .acts { margin-top:10px; }
+/* «Уведомления» у владельца: капсула «Очистить» рядом с шестерёнкой. Заголовок по центру, пока хватает места, иначе чуть левее */
+html:not(#_x1):not(#_x2) .m-head:has(.inbox-clear) { grid-template-columns:minmax(44px,1fr) minmax(0,auto) minmax(max-content,1fr); }
+html:not(#_x1):not(#_x2) .m-head:has(.inbox-clear) .m-side { display:flex; align-items:center; justify-content:flex-end; gap:6px; }
+html:not(#_x1):not(#_x2) .m-head .inbox-clear { position:relative; min-height:36px; padding:0 11px; border-radius:18px; font-size:13.5px; white-space:nowrap; }
+html:not(#_x1):not(#_x2) .m-head .inbox-clear::before { content:''; position:absolute; inset:-4px 0; }
+html:not(#_x1):not(#_x2) .m-head .inbox-clear:disabled { opacity:.45; }
+@media (max-width:359px) {
+  html:not(#_m1):not(#_m2):not(#_m3):not(#_m4):not(#_m5):not(#_m6):not(#_m7):not(#_m8):not(#_m9):not(#_x1) .m-head:has(.inbox-clear) h2 { font-size:13px; }
+  html:not(#_x1):not(#_x2) .m-head .inbox-clear { padding:0 8px; }
+}
