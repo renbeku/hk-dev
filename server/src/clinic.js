@@ -66,11 +66,10 @@ export function forRight(m, perm) {
   const has = (x) => (perm === 'rooms' ? keepsRooms(x) : x.permissions.includes(perm)), as = (x) => ({ ...m, ...x, every: m.wide || m.branch_ids });
   const own = has(m.own) && as(m.own), act = has(m.act) && as(m.act);
   if (!own || !act) return own || act || m;
-  // Управляя людьми и кабинетами по старшей должности, раздают только её права: свои с ней не складываются.
-  const lead = m.post !== m.act_post && ['staff.manage', 'rooms'].includes(perm);
-  if (within(own, act)) return within(act, own) && !lead ? { ...act, permissions: m.permissions } : act;   // границы одинаковые: права просто складываются
+  // Людьми и кабинетами по старшей должности управляют только в её границах и только с её правами.
+  if (m.post !== m.act_post && ['staff.manage', 'rooms'].includes(perm)) return act;
+  if (within(own, act)) return within(act, own) ? { ...act, permissions: m.permissions } : act;   // границы одинаковые: права просто складываются
   if (within(act, own)) return own;
-  if (lead) return act;   // и только в её границах
   return { ...m, permissions: own.permissions.filter((p) => act.permissions.includes(p)) };
 }
 
