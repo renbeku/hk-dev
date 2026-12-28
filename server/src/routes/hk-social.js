@@ -4,7 +4,7 @@ import { audit, tx, HttpError, validateReason } from '../lib.js';
 import { AVATAR_URL, PANEL_PHOTO } from './app-avatar.js';
 import { notify } from '../notify.js';
 import { withRatio } from '../image-ratio.js';
-import { pubName } from '../names.js';
+import { DEMO, pubName } from '../names.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const idParams = { schema: { params: { type: 'object', properties: { id: uuid } } } };
@@ -30,7 +30,7 @@ export default async function (app) {
   const owner = (o = {}) => app.panel({ owner: true, ...o });
   const visible = async (q, postId, uid) => (await q.query(`SELECT 1 FROM hk_posts p WHERE p.id = $1 AND ${VISIBLE('p', '$2')}`, [postId, uid])).rowCount > 0;
   const counts = async (q, postId, uid) => (await q.query(`SELECT ${COUNTS('p')} FROM hk_posts p WHERE p.id = $1`, [postId, uid])).rows[0];
-  const ini = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  const ini = (n) => String(n || '?').replace(DEMO, '').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
   // Комментарии поста. $3 — кто смотрит (для отметки «я лайкнул»): участник приложения или администратор панели.
   // Автор-врач или медцентр — публичная страница: отдаём его id, чтобы по аве и имени открывалась страница.
   // Пациенты и администраторы публичных страниц не имеют: их id в приложение не уходит.

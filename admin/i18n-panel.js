@@ -169,6 +169,8 @@
   T.push.apply(T, L === 'en' ? ["Patient card closed at the patient’s request", "Patient card erased"] : ["Պացիենտի քարտը փակվել է նրա խնդրանքով", "Պացիենտի քարտը ջնջվել է"]);
   K.push("Пациентам отправлено поздравление", "Поздравлять пациентов");
   T.push.apply(T, L === 'en' ? ["Greeting sent to patients", "Send greetings to patients"] : ["Պացիենտներին ուղարկվել է շնորհավորանք", "Շնորհավորել պացիենտներին"]);
+  K.push("Созданы демо данные", "Стёрты демо данные");
+  T.push.apply(T, L === 'en' ? ["Demo data created", "Demo data erased"] : ["Դեմո տվյալները ստեղծվել են", "Դեմո տվյալները ջնջվել են"]);
   K.push("Кабинет закрыт на время", "Кабинет открыт");
   T.push.apply(T, L === 'en' ? ["Room closed for a time", "Room opened"] : ["Կաբինետը ժամանակավոր փակվել է", "Կաբինետը բացվել է"]);
   // Журналы словами вместо кодов
