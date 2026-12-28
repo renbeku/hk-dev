@@ -37,6 +37,7 @@ test('каждое право по отдельности и без прав: н
     const inbox = await admin.get('/api/panel/inbox');
     assert.equal(inbox.status, 200);
     assert.equal(inbox.json.items.some((x) => x.sub === 'complaints'), perm === 'complaints', name);
+    assert.equal((await admin.post('/api/panel/inbox/clear', { ids: [] })).status, 403, name);   // «Очистить» только у владельца
   }
 });
 
