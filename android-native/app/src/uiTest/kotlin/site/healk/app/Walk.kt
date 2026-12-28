@@ -1,0 +1,91 @@
+package site.healk.app
+
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import kotlinx.serialization.json.JsonElement
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import site.healk.core.J
+import site.healk.core.list
+import site.healk.core.obj
+import site.healk.core.items
+import site.healk.core.at
+import site.healk.core.str
+import site.healk.core.text
+
+/** Путь пациента по приложению против настоящего сервера (test-server). Один и тот же на компьютере и на эмуляторе. */
+class Walk(private val ui: ComposeTestRule, private val base: String, private val limit: Long = 25_000, private val shot: (String) -> Unit) {
+    fun tool(name: String, vararg a: Pair<String, Any?>): JsonElement = okhttp3.OkHttpClient.Builder().readTimeout(java.time.Duration.ofSeconds(60)).build()
+        .newCall(Request.Builder().url("$base/test/$name").post(obj(*a).toString().toRequestBody("application/json".toMediaType())).build()).execute().use { check(it.isSuccessful) { "$name ${it.code}" }; J.parseToJsonElement(it.body.string()) }
+
+    private fun find(m: SemanticsMatcher) = ui.onAllNodes(m).fetchSemanticsNodes(false).isNotEmpty()
+    fun wait(what: String, ok: () -> Boolean) = try { ui.waitUntil(limit) { ui.waitForIdle(); ok() } } catch (e: Throwable) { shot("fail"); throw AssertionError("не дождались: $what", e) }
+    fun see(t: String) = wait(t) { find(hasText(t, substring = true, ignoreCase = true)) }
+    fun gone(t: String) = wait("исчезло: $t") { !find(hasText(t, substring = true)) }
+    /** Нажать на надпись: сначала ищется точная, потом часть. */
+    fun tap(t: String) {
+        see(t); val n = listOf(hasText(t) and hasClickAction(), hasText(t, substring = true) and hasClickAction(), hasText(t, substring = true)).first { find(it) }
+        ui.onAllNodes(n).onLast().let { x -> runCatching { x.performScrollTo() }; if (under(x)) { ui.onAllNodes(hasScrollAction()).onLast().performTouchInput { swipeUp(centerY, centerY - 240 * density) }; ui.waitForIdle() }; x.performClick() }; ui.waitForIdle()
+    }
+    /** Надпись под нижней панелью вкладок: человек сначала подвинул бы список. */
+    private fun under(x: SemanticsNodeInteraction): Boolean {
+        val bar = ui.onAllNodes(hasContentDescription("Маркетплейс") and hasClickAction()).fetchSemanticsNodes(false).firstOrNull() ?: return false
+        return x.fetchSemanticsNode().boundsInRoot.let { it.bottom > bar.boundsInRoot.top && it.height > 0 && it.top < bar.boundsInRoot.bottom }
+    }
+    fun press(d: String) { wait(d) { find(hasContentDescription(d)) }; ui.onAllNodes(hasContentDescription(d)).onLast().let { n -> runCatching { n.performScrollTo() }; n.performClick() }; ui.waitForIdle() }
+    fun type(field: String, t: String) { val m = hasSetTextAction() and hasContentDescription(field); wait(field) { find(m) }; ui.onAllNodes(m).onFirst().performTextInput(t); ui.waitForIdle() }
+    private fun clear(field: String) { ui.onNode(hasSetTextAction() and hasContentDescription(field)).performTextClearance(); ui.waitForIdle() }
+    private fun code(c: String) = c.forEach { tap("$it") }
+    private fun back() = press("Назад")
+    /** Вернуться к вкладкам, как бы глубоко ни ушли. */
+    private fun home() { while (!find(hasContentDescription("Маркетплейс"))) back() }
+
+    fun all() {
+        val me = tool("person", "role" to "patient"); val login = me.text("login"); val ids = tool("ids")
+        // Вход
+        see("Вход для пациентов"); shot("01-вход"); tap("Войти по паролю"); type("Логин", login); type("Пароль", "Secret12"); shot("02-пароль"); tap("Войти")
+        see("Создайте код пароль"); shot("03-код-пароль"); code("258025"); see("Повторите код пароль"); code("258025")
+        // Лента
+        wait("лента") { find(hasText("Измеряйте давление", substring = true)) || find(hasText("Не сейчас")) }; if (find(hasText("Не сейчас"))) tap("Не сейчас")
+        see("Измеряйте давление"); shot("04-лента"); press("Комментарии"); see("Комментарии"); val word = "Спасибо, " + login; type("Добавить комментарий…", word); press("Отправить"); wait("комментарий") { find(hasText(word) and !hasSetTextAction()) }; shot("05-пост"); back()
+        // Поиск, страница врача и запись
+        press("Поиск"); see("Найдено:"); shot("06-поиск"); type("Врач, клиника, город или @ник", "Aram"); see("Найдено: 1"); tap("Dr Aram"); see("Документы проверены!"); press("В избранное"); shot("07-врач")
+        tap("Отзывы"); see("Внимательный врач"); shot("08-отзывы"); tap("Услуги"); see("ЭКГ с расшифровкой"); tap("Запись на приём"); see("День"); shot("09-запись"); val free = wait { times() }; tap(free); shot("10-запись-время"); tap("Записаться на")
+        see("Мои записи"); see("Подтверждена"); shot("11-мои-записи"); tap("Отменить"); see("Отменить запись?"); shot("12-отмена"); ui.onAllNodes(hasText("Отменить запись") and hasClickAction()).onLast().performClick(); see("Предстоящих записей нет"); home()
+        // Врач медцентра с кабинетом: запись ждёт подтверждения
+        clear("Врач, клиника, город или @ник"); type("Врач, клиника, город или @ник", "David"); see("Найдено: 1"); tap("Dr David"); tap("Запись на приём"); see("День"); tap(wait { times() }); tap("Записаться на"); see("Мои записи"); see("Ожидает подтверждения"); shot("12-ожидает"); home()
+        // Маркет
+        press("Маркетплейс"); see("Тонометр автоматический"); shot("13-маркет"); tap("Тонометр автоматический"); see("Продавец"); shot("14-товар"); tap("В корзину ·"); tap("Перейти в корзину"); see("Оформить заказ"); shot("15-корзина"); tap("Оформить заказ"); see("Получение"); type("Адрес", "Ереван, улица Абовяна, 1"); shot("16-оформление"); tap("Подтвердить заказ"); see("Заказ оформлен"); tap("Мои заказы"); see("Ждёт продавца"); tap("Подробнее"); shot("17-заказы"); home()
+        // Переписка с врачом, у которого открыто веб приложение
+        tool("state", "login" to "aram")
+        press("Поиск"); clear("Врач, клиника, город или @ник"); type("Врач, клиника, город или @ник", "Aram"); see("Найдено: 1"); tap("Dr Aram"); press("Написать"); see("сквозным шифрованием"); type("Сообщение", "Здравствуйте! Давление 135 на 85."); press("Отправить"); wait("доставка") { Thread.sleep(700); runCatching { tool("read", "login" to "aram", "peer" to login).items().any { it.at("p").text("body").startsWith("Здравствуйте") } }.getOrDefault(false) }
+        tool("send", "from" to "aram", "to" to login, "body" to "Добрый день. Измеряйте утром и вечером, запишите значения."); see("Добрый день"); shot("18-чат"); press("Открыть собеседника"); see("Код безопасности"); shot("19-собеседник"); home()
+        press("Сообщения"); see("Добрый день"); shot("20-чаты"); press("Звонки"); see("Звонков пока нет")
+        // Уведомления и настройки
+        press("Уведомления"); see("Уведомления"); shot("21-уведомления"); back()
+        press("Профиль и настройки"); see("Моё"); shot("22-настройки")
+        for ((row, seen, name) in listOf(Triple("Мои документы", "Документов пока нет", "23-документы"), Triple("Избранные врачи", "Dr Aram", "24-избранные"), Triple("Изменить данные", "Отправить на проверку", "25-данные"), Triple("Пароль и безопасность", "Сохранить пароль", "26-безопасность"), Triple("Шифрование переписки", "Создать код восстановления", "27-шифрование"), Triple("Конфиденциальность", "Писать мне по нику", "28-конфиденциальность"), Triple("Связанные устройства", "Это устройство", "29-устройства"), Triple("Язык", "English", "30-язык"))) { tap(row); see(seen); shot(name); back() }
+        tap("Язык"); tap("Հայերեն"); wait("армянский") { find(hasText("Լեզու")) }; press("Հետ"); shot("32-настройки-hy"); tap("Լեզու"); tap("Русский"); back()
+        // Блокировка экрана и выход
+        ui.runOnUiThread { Hk.stage = Hk.Stage.LOCKED }; see("Введите код пароль"); shot("33-блокировка"); code("111222"); see("Неверный код пароль"); code("258025"); press("Профиль и настройки"); tap("Выйти из аккаунта"); see("Вы сможете войти снова"); ui.onAllNodes(hasText("Выйти") and hasClickAction()).onLast().performClick(); see("Вход для пациентов")
+    }
+
+    private fun wait(f: () -> List<String>): String { var l = emptyList<String>(); wait("свободное время") { l = f(); l.isNotEmpty() }; return l.first() }
+    /** Свободное время в окне записи. */
+    private fun times() = ui.onAllNodes(SemanticsMatcher("время") { n -> n.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Text) { emptyList() }.any { Regex("\\d\\d:\\d\\d").matches(it.text) } && !n.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) && n.config.contains(androidx.compose.ui.semantics.SemanticsActions.OnClick) }).fetchSemanticsNodes(false).map { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text].first().text }
+}

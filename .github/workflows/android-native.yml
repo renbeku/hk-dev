@@ -1,0 +1,151 @@
+name: Android native
+
+# Нативное приложение пациента: тесты, сборка и путь пациента на эмуляторе против настоящего backend с выдуманными данными.
+# Тестовый файл лежит в разделе Artifacts запуска. После слияния в master новая версия (android-native/version.txt) выходит в Releases,
+# и приложение само предлагает её поставить (Update.kt). Ссылка не меняется: https://github.com/renbeku/hk-dev/releases/download/android-native/HK.apk
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: &paths ['android-native/**', '.github/workflows/android-native.yml', 'e2ee.js', 'i18n.js', 'legal.js']
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-native-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    defaults:
+      run:
+        working-directory: android-native
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - id: v
+        run: |
+          version=$(cat version.txt)
+          [[ $version =~ ^[0-9]+\.[0-9]{1,2}\.[0-9]{1,2}$ ]] || { echo "::error::Непонятный номер версии: $version"; exit 1; }
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+      - name: Значки, переводы и документы совпадают с сайтом
+        run: node tools/assets.mjs --check
+      - name: Тестовый сервер
+        run: |
+          sudo systemctl start postgresql.service
+          timeout 60 sh -c 'until pg_isready -h localhost; do sleep 1; done'
+          sudo -u postgres psql -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE hk LOGIN SUPERUSER PASSWORD 'hk_test'" \
+            -c "CREATE DATABASE hk_test OWNER hk" \
+            -c "CREATE ROLE hk_app LOGIN PASSWORD 'hk_app'"
+          (cd ../server && npm ci)
+          nohup node test-server/server.mjs 8787 >"$RUNNER_TEMP/server.log" 2>&1 &
+          timeout 60 sh -c 'until curl -fs localhost:8787/api/health; do sleep 1; done' || { cat "$RUNNER_TEMP/server.log"; exit 1; }
+      - name: Тесты ядра и экранов
+        run: ./gradlew :core:test :app:testDebugUnitTest -Proborazzi.test.record=true
+      - name: Сборка
+        run: |
+          ./gradlew :app:lintDebug :app:assembleDebug :app:assembleRelease
+          mkdir -p out && cp app/build/outputs/apk/debug/app-debug.apk out/HK.apk
+          mkdir -p unsigned && cp app/build/outputs/apk/release/app-release-unsigned.apk unsigned/unsigned.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HealKap-Android-native
+          path: android-native/out
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HealKap-Android-native-unsigned
+          path: android-native/unsigned
+          if-no-files-found: error
+          retention-days: 7
+      - name: Путь пациента и обновление по кнопке на эмуляторе
+        timeout-minutes: 25
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          to="-PhkServer=http://10.0.2.2:8787 -PhkUpdates=http://10.0.2.2:8099/"
+          ./gradlew :app:assembleDebug $to -PhkVersion=9.9.9 && cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/new.apk"
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest $to
+          bash test-emulator.sh app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/new.apk" 9.9.9
+      - name: Журнал сервера
+        if: failure()
+        run: tail -50 "$RUNNER_TEMP/server.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: HealKap-Android-native-screens
+          path: |
+            android-native/shots
+            android-native/app/build/screens
+          if-no-files-found: ignore
+          retention-days: 7
+
+  release:
+    # Только master и только после проверок. Ключ подписи видит один этот шаг, код репозитория он не запускает.
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: HealKap-Android-native-unsigned
+          path: in
+      - name: Подписать и выложить в Releases
+        env:
+          ANDROID_KEY: ${{ secrets.ANDROID_KEY }}
+        run: |
+          if [ -z "$ANDROID_KEY" ]; then echo "::warning::Нет секрета ANDROID_KEY, релиза не будет. Как его создать: android-native/README.md"; exit 0; fi
+          title="HealKap для Android, приложение $VERSION"
+          if now=$(gh release view android-native --json name -q .name 2>err.txt); then
+            if [ "$now" = "$title" ]; then echo "::warning::Версия $VERSION уже выложена. Чтобы изменения попали к людям, поднимите android-native/version.txt"; exit 0; fi
+          elif ! grep -q 'release not found' err.txt; then cat err.txt; exit 1; fi
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/3[5-9]* | sort -V | tail -1)
+          trap 'rm -f "$RUNNER_TEMP/k.p12"' EXIT
+          (umask 077; tr -d '[:space:]' <<<"$ANDROID_KEY" | base64 -d >"$RUNNER_TEMP/k.p12")
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/k.p12" --ks-type PKCS12 --ks-pass pass:healkap --out HK.apk in/unsigned.apk
+          "$tools/apksigner" verify --print-certs HK.apk
+          sum=$(sha256sum HK.apk | cut -d' ' -f1)
+          jq -nc --arg v "$VERSION" --argjson n "$(stat -c %s HK.apk)" --arg s "$sum" '{version: $v, size: $n, sha256: $s}' >latest.json
+          cat >notes.md <<EOF
+          Приложение HealKap для пациентов, Android 8 и новее.
+
+          1. Откройте эту страницу на телефоне и скачайте \`HK.apk\`.
+          2. Телефон спросит разрешение на установку из этого источника. Разрешите и нажмите «Установить».
+          3. О следующих версиях приложение сообщает само и ставит их по кнопке.
+          4. Файл \`latest.json\` нужен приложению для проверки обновлений, скачивать его не нужно.
+
+          Контрольная сумма SHA-256 файла \`HK.apk\`: \`$sum\`
+          EOF
+          # Не --latest: на «последнем» релизе держатся ссылка и обновление программы для Windows. Сначала файл, потом его описание, название последним:
+          # если выпуск прервётся, повторный запуск доделает его.
+          if [ -n "$now" ]; then
+            gh release upload android-native HK.apk --clobber
+            gh release upload android-native latest.json --clobber
+            gh release edit android-native --title "$title" --notes-file notes.md --latest=false
+          else
+            gh release create android-native HK.apk latest.json --target "$GITHUB_SHA" --title "$title" --notes-file notes.md --latest=false
+          fi
