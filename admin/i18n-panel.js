@@ -27,6 +27,9 @@
   K.push("Почта в заявке не открывается. Отклоните заявку и попросите отправить её снова.");
   T.push(L === 'en' ? "The email in this request cannot be opened. Reject the request and ask the person to send it again."
     : "Հայտում նշված էլ. փոստը չի բացվում։ Մերժեք հայտը և խնդրեք այն նորից ուղարկել։");
+  // «Очистить» в «Уведомлениях» владельца.
+  K.push("Новых уведомлений нет. Заявки остались в своих разделах.");
+  T.push(L === 'en' ? "No new notifications. The requests are still in their sections." : "Նոր ծանուցումներ չկան։ Հայտերը մնացել են իրենց բաժիններում։");
   // Названия действий журнала, которых не было в словаре.
   K.push("Размытие", "Затемнение", "Блики", "Пароль изменён в приложении", "Пароль восстановлен по почте", "Запрошено восстановление пароля", "Сеанс в приложении завершён", "Завершены другие сеансы в приложении", "База откатена к резервной копии", "Запущен откат базы к резервной копии", "Включены уведомления панели", "Оставлен отзыв", "Просмотрен документ отзыва", "Сотрудник запросил изменение своих данных", "Изменение данных сотрудника одобрено", "Изменение данных сотрудника отклонено", "Сотрудник отменил запрос изменения");
   T.push.apply(T, L === 'en' ? ["Blur", "Dimming", "Glints", "Password changed in the app", "Password restored by email", "Password recovery requested", "App session ended", "Other app sessions ended", "Database rolled back to a backup", "Database rollback to a backup started", "Panel notifications turned on", "Review left", "Review document viewed", "Staff member requested a change to their data", "Staff data change approved", "Staff data change rejected", "Staff member cancelled the change request"]

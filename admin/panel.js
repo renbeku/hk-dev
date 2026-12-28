@@ -199,21 +199,30 @@ function topActions() {
 }
 
 // Колокольчик: всё, что ждёт решения по правам этого админа (владелец видит всё). Число — сколько всего ждёт.
-var inboxState = { at: 0, total: 0, items: [] };
+var inboxState = { at: 0, total: 0, items: [], ids: [], hidden: 0 };
 function bellBtn() {
   const badge = h('span', { class: 'top-badge' + (inboxState.total ? '' : ' off') }, inboxState.total > 99 ? '99+' : String(inboxState.total || ''));
   if (Date.now() - inboxState.at > 30000) { inboxState.at = Date.now(); inboxLoad().catch(() => {}); }
   return h('button', { class: 'top-btn', title: 'Уведомления', 'aria-label': 'Уведомления', onclick: openInbox }, icon('bell', 22), badge);
 }
-function inboxLoad() { return api('GET', '/inbox').then((r) => { inboxState = { at: Date.now(), total: r.total, items: r.items }; document.querySelectorAll('.top-badge').forEach((b) => { b.textContent = inboxState.total > 99 ? '99+' : String(inboxState.total || ''); b.classList.toggle('off', !inboxState.total); }); return r; }); }
+function inboxLoad() { return api('GET', '/inbox').then((r) => { inboxState = { at: Date.now(), total: r.total, items: r.items, ids: r.ids || [], hidden: r.hidden || 0 }; document.querySelectorAll('.top-badge').forEach((b) => { b.textContent = inboxState.total > 99 ? '99+' : String(inboxState.total || ''); b.classList.toggle('off', !inboxState.total); }); return r; }); }
 async function openInbox() {
     let r = inboxState; try { r = await inboxLoad(); } catch (_) {}
-    modal((close) => [h('div', { class: 'modal-head' }, h('h2', {}, 'Уведомления'),
+    const none = (hidden) => h('p', { class: 'muted' }, hidden ? 'Новых уведомлений нет. Заявки остались в своих разделах.' : 'Всё проверено: сейчас ничего не ждёт вашего решения.');
+    // «Очистить» есть только у владельца: убирает строки из колокольчика, сами заявки остаются в своих разделах.
+    const clear = own(state.me) && h('button', { class: 'btn inbox-clear', type: 'button', disabled: !r.items.length, onclick: async () => {
+      clear.disabled = true;
+      try { await api('POST', '/inbox/clear', { ids: r.ids }); } catch (e) { clear.disabled = false; return toast(e.message || 'Не удалось'); }
+      hap('success'); document.querySelector('.modal .inbox')?.replaceWith(none(true));
+      inboxLoad().catch(() => {});
+      navigator.serviceWorker?.getRegistration().then((s) => s?.getNotifications()).then((l) => l?.forEach((n) => n.close())).catch(() => {});   // и пришедшие push на этом телефоне
+    } }, 'Очистить');
+    modal((close) => [h('div', { class: 'modal-head' }, h('h2', {}, 'Уведомления'), clear || null,
         h('button', { class: 'top-btn ps-gear', title: 'Настройки уведомлений', 'aria-label': 'Настройки уведомлений', onclick: () => { close(null); pushSettings(); } }, icon('gearApp', 24))),
       r.items.length
         ? h('div', { class: 'inbox' }, r.items.map((it) => h('button', { class: 'inbox-row', onclick: () => { close(null); go(it.page, it.sub); } },
             h('b', { class: 'inbox-n' }, it.n > 99 ? '99+' : String(it.n)), h('span', {}, it.title), icon('chev', 18))))
-        : h('p', { class: 'muted' }, 'Всё проверено: сейчас ничего не ждёт вашего решения.'),
+        : none(r.hidden),
       h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => close(null) }, 'Закрыть'))]);
 }
 
