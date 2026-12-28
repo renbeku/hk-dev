@@ -11,7 +11,7 @@
 | Панель суперадмина `/garant/` и админов `/master/` | `admin/` | чистый JS, вход только по passkey |
 | Кабинет медцентра `/clinic/` | `clinic/` | чистый JS; план: [docs/CLINIC_PLAN.md](docs/CLINIC_PLAN.md) |
 | Он же программой для компьютера | `desktop/` | Electron; см. [desktop/README.md](desktop/README.md) |
-| Приложение пациента для Android | `android/` | Trusted Web Activity; см. [android/README.md](android/README.md) |
+| Приложение пациента для Android | `android/` | Trusted Web Activity, не выпускается; см. [android/README.md](android/README.md) |
 | Backend `/api` | `server/` | Node.js 22, Fastify, PostgreSQL |
 | Установка и перенос | `install.sh`, `scripts/`, `server/deploy/` | bash |
 
