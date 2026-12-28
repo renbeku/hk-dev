@@ -2,8 +2,14 @@ package site.healk.app
 
 import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,17 +39,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -114,6 +130,10 @@ private fun JsonElement.with(vararg f: Pair<String, Any?>) = JsonObject((this as
 
 @Composable fun PostCard(p: JsonElement, dir: List<JsonElement>, full: Boolean = false, onChange: (JsonElement) -> Unit, onOpen: () -> Unit) {
     val a = p.at("author"); val who = dir.find { it.str("id") == a.str("id") }; val media = p.list("media").filter { it.str("kind") in listOf("image", "video") }; val body = p.text("body"); var menu by remember { mutableStateOf(false) }
+    fun like() {
+        val on = !p.bool("liked"); onChange(p.with("liked" to on, "likes" to (p.int("likes") ?: 0) + if (on) 1 else -1))
+        Hk.scope.launch0({}) { try { Hk.api.post("/app/hk/posts/${p.text("id")}/like", obj("on" to on)) } catch (e: Exception) { onChange(p); throw e } }
+    }
     Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 14.dp).fillMaxWidth().glass(), Arrangement.Top) {
         Row(Modifier.fillMaxWidth().background(if (media.isEmpty()) Color(0xFF0D1524) else Color.Transparent).tap(enabled = who != null) { Nav.go(Route.Person(a.text("id"))) }.padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Avatar(if (a == null) "HealKap" else a.text("name"), a.str("avatar"), 42.dp, a != null)
@@ -123,14 +143,12 @@ private fun JsonElement.with(vararg f: Pair<String, Any?>) = JsonObject((this as
             }
             Box(Modifier.size(36.dp).tap(label = tr("Действия")) { menu = true }, Alignment.Center) { Ic(R.drawable.ic_more, 20.dp) }
         }
-        if (media.isNotEmpty()) Gallery(media)
+        if (media.isNotEmpty()) Gallery(media) { if (!p.bool("liked")) like() }
         if (body.isNotEmpty()) Box(Modifier.fillMaxWidth().then(if (media.isEmpty()) Modifier.background(Brush.verticalGradient(listOf(Color(0xFF0D1524), Color(0xFF14203A)))) else Modifier).tap(!full, onClick = onOpen).padding(20.dp, if (media.isEmpty()) 12.dp else 14.dp, 20.dp, if (media.isEmpty()) 26.dp else 8.dp)) { Txt(body, if (media.isEmpty()) 17.sp else 15.sp, lines = if (full) Int.MAX_VALUE else 9) }
         p.at("location")?.let { l -> Row(Modifier.tap { link("geo:${l.str("lat")},${l.str("lng")}?q=${l.str("lat")},${l.str("lng")}") }.padding(18.dp, 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Ic(R.drawable.ic_pin, 17.dp, Blue); Txt(l.text("label").ifEmpty { tr("Геолокация") }, 13.5.sp, Blue, lines = 1) } }
         Row(Modifier.padding(start = 10.dp, top = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-            val liked = p.bool("liked"); val likes = p.int("likes") ?: 0
-            Act(if (liked) R.drawable.ic_heartf else R.drawable.ic_heart, "$likes", tr("Нравится"), if (liked) Red else White) {
-                onChange(p.with("liked" to !liked, "likes" to likes + if (liked) -1 else 1)); Hk.scope.launch0({}) { try { Hk.api.post("/app/hk/posts/${p.text("id")}/like", obj("on" to !liked)) } catch (e: Exception) { onChange(p); throw e } }
-            }
+            val liked = p.bool("liked")
+            Act(if (liked) R.drawable.ic_heartf else R.drawable.ic_heart, "${p.int("likes") ?: 0}", tr("Нравится"), if (liked) Red else White) { like() }
             Act(R.drawable.ic_comment, p.text("comments"), tr("Комментарии"), White, onOpen)
         }
         Row(Modifier.fillMaxWidth().padding(20.dp, 2.dp, 20.dp, 14.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) { Ic(R.drawable.ic_eye, 15.dp, Muted); Txt(p.text("views"), 12.sp, Muted) }; Txt(instant(p.str("created_at"))?.let { ago(it) }.orEmpty(), 12.sp, Muted) }
@@ -144,14 +162,34 @@ private fun JsonElement.with(vararg f: Pair<String, Any?>) = JsonObject((this as
 @Composable private fun Act(ic: Int, n: String, label: String, color: Color, onClick: () -> Unit) = Row(Modifier.height(44.dp).tap(label = label, onClick = onClick).padding(horizontal = 9.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Ic(ic, 23.dp, color); Txt(n, 15.sp, weight = FontWeight.Medium) }
 
 @kotlin.OptIn(ExperimentalFoundationApi::class)
-@Composable private fun Gallery(media: List<JsonElement>) {
-    val pager = rememberPagerState { media.size }
+@Composable private fun Gallery(media: List<JsonElement>, onLike: (() -> Unit)? = null) {
+    val pager = rememberPagerState { media.size }; var beat by remember { mutableIntStateOf(0) }
     Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Color(0xFF111113))) {
         HorizontalPager(pager, Modifier.fillMaxSize()) { i -> val u = Hk.url("/api/app/hk/media/" + media[i].text("id"))!!
-            if (media[i].str("kind") == "video") Video(u, null, Modifier.fillMaxSize()) else AsyncImage(u, tr("Фото"), Modifier.fillMaxSize().tap { Nav.go(Route.Photo(u)) }, contentScale = ContentScale.Crop)
+            if (media[i].str("kind") == "video") Video(u, null, Modifier.fillMaxSize()) else FeedPhoto(u, onLike?.let { f -> { beat++; f() } }) { Nav.go(Route.Photo(u)) }
         }
         if (media.size > 1) Row(Modifier.align(Alignment.BottomCenter).padding(10.dp), Arrangement.spacedBy(5.dp)) { repeat(media.size) { Box(Modifier.size(6.dp).clip(CircleShape).background(if (it == pager.currentPage) White else Color(0x66FFFFFF))) } }
+        if (beat > 0) key(beat) { BigHeart(Modifier.align(Alignment.Center)) }
     }
+}
+
+/** Фото в посте: касание открывает на весь экран, двойное ставит «Нравится», удержание увеличивает под пальцем, пока его не отпустят. */
+@Composable private fun FeedPhoto(url: String, onDouble: (() -> Unit)?, onOpen: () -> Unit) {
+    var held by remember { mutableStateOf(false) }; var at by remember { mutableStateOf(TransformOrigin.Center) }
+    val zoom by animateFloatAsState(if (held) 2.2f else 1f, tween(180), label = "zoom"); val like by rememberUpdatedState(onDouble); val open by rememberUpdatedState(onOpen)
+    Box(Modifier.fillMaxSize().clipToBounds()
+        .semantics { contentDescription = tr("Фото"); onClick { open(); true } }
+        .pointerInput(Unit) { detectTapGestures(onDoubleTap = if (onDouble == null) null else { _ -> Hk.tick(); like?.invoke() }, onTap = { Hk.tick(); open() }) }
+        .pointerInput(Unit) {
+            fun move(p: Offset) { at = TransformOrigin((p.x / size.width).coerceIn(0f, 1f), (p.y / size.height).coerceIn(0f, 1f)) }
+            detectDragGesturesAfterLongPress(onDragStart = { Hk.tick(); move(it); held = true }, onDragEnd = { held = false }, onDragCancel = { held = false }) { c, _ -> c.consume(); move(c.position) }
+        }) { AsyncImage(url, null, Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom; transformOrigin = at }, contentScale = ContentScale.Crop) }
+}
+
+/** Сердце поверх фото после двойного касания: появилось, постояло и погасло. */
+@Composable private fun BigHeart(modifier: Modifier) {
+    val t = remember { Animatable(0f) }; LaunchedEffect(Unit) { t.animateTo(1f, tween(700, easing = LinearEasing)) }
+    if (t.value < 1f) Box(modifier.graphicsLayer { val v = t.value; val a = (v / .25f).coerceAtMost(1f); scaleX = .6f + .4f * a; scaleY = scaleX; alpha = if (v < .7f) a else (1f - v) / .3f }) { Ic(R.drawable.ic_heartf, 104.dp, Red) }
 }
 
 @OptIn(UnstableApi::class)

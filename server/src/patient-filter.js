@@ -2,6 +2,7 @@
 // Сначала берём то, что внёс медцентр. Если он не заполнил, а пациент при записи разрешил, берём из его аккаунта (clinic-consent.js).
 // Привязка по нику, которую сделал сотрудник, ничего не открывает: иначе по чужому нику можно было бы узнать возраст и пол.
 // В базе медцентра эти поля зашифрованы, поэтому отбор идёт здесь, а не в SQL.
+import { cityName } from '../../clinic/words-dict.mjs';   // город всегда латиницей
 import { SHARED } from './clinic-consent.js';
 import { HttpError } from './lib.js';
 import { addDays } from './zone.js';
@@ -12,7 +13,7 @@ export const ACCOUNT = `CASE WHEN ${SHARED('p.clinic_id')}
   THEN json_build_object('birth', to_char(u.birth, 'YYYY-MM-DD'), 'sex', u.sex, 'city', nullif(u.city, '')) END AS account_data`;
 const FIELDS = ['birth', 'sex', 'city'];
 /** own: расшифрованные поля медцентра. fromAccount: что взято из аккаунта пациента. */
-export const personOf = (own, account) => ({ ...Object.fromEntries(FIELDS.map((k) => [k, own[k] || account?.[k] || ''])), fromAccount: FIELDS.filter((k) => !own[k] && account?.[k]) });
+export const personOf = (own, account) => ({ ...Object.fromEntries(FIELDS.map((k) => [k, (k === 'city' ? cityName(own[k] || account?.[k]) : own[k] || account?.[k]) || ''])), fromAccount: FIELDS.filter((k) => !own[k] && account?.[k]) });
 
 /** Полных лет на этот день. */
 export const ageOn = (birth, today) => (birth ? +today.slice(0, 4) - +birth.slice(0, 4) - (today.slice(5) < birth.slice(5) ? 1 : 0) : null);
@@ -37,7 +38,7 @@ export function matcher(f, today, now = Date.now()) {
   return (p) => {
     const age = ageOn(p.birth, today), last = p.last && +new Date(p.last);
     if (f.sex && p.sex !== f.sex) return false;
-    if (f.city && !same(p.city, f.city)) return false;
+    if (f.city && !same(p.city, cityName(f.city))) return false;
     if (f.ageFrom !== undefined && (age === null || age < f.ageFrom)) return false;
     if (f.ageTo !== undefined && (age === null || age > f.ageTo)) return false;
     if (f.birthday && !(p.birth && (days ? days.has(p.birth.slice(5)) : +p.birth.slice(5, 7) === +f.birthday))) return false;

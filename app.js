@@ -245,8 +245,8 @@ const rub = (n, cur) => (n = Math.round(n * 100) / 100).toLocaleString('ru-RU', 
 /* суммы в разных валютах не складываются: «32 100 ₽ + 14,99 $» */
 const rubAll = by => Object.keys(by).filter(c => by[c]).map(c => rub(by[c], c)).join(' + ') || rub(0, Object.keys(by)[0]);
 
-const UNI = { 'Ереван': 'Ереванский государственный медицинский университет им. М. Гераци', 'Москва': 'Первый МГМУ им. И. М. Сеченова',
-  'Санкт-Петербург': 'ПСПбГМУ им. акад. И. П. Павлова', 'Рига': 'Рижский университет им. П. Страдыня' };
+const UNI = { 'Yerevan': 'Ереванский государственный медицинский университет им. М. Гераци', 'Moscow': 'Первый МГМУ им. И. М. Сеченова',
+  'Saint Petersburg': 'ПСПбГМУ им. акад. И. П. Павлова', 'Riga': 'Рижский университет им. П. Страдыня' };
 const FIELD = { 'Стоматолог': 'Стоматология общей практики', 'Ортодонт': 'Ортодонтия', 'Кардиолог': 'Кардиология', 'Терапевт': 'Терапия', 'Хирург': 'Хирургия', 'Дерматолог': 'Дерматовенерология',
   'Косметолог': 'Косметология', 'Невролог': 'Неврология', 'Педиатр': 'Педиатрия', 'Офтальмолог': 'Офтальмология', 'Гинеколог': 'Акушерство и гинекология', 'Эндокринолог': 'Эндокринология' };
 const gradYear = d => 2026 - d.exp - 2;
@@ -271,8 +271,8 @@ const fold = s => String(s || '').toLowerCase().replace(/&#39;|['’`ʼ]/g, '').
 /** Все слова запроса есть в тексте. */
 const matches = (q, text) => { const t = fold(text); return fold(q).split(' ').every(w => t.includes(w)); };
 const TR = s => (window.HK_T ? window.HK_T(s) : s);
-/** Всё, по чему находится врач или медцентр: имя, как бы его ни показали, специальность и город на языке интерфейса и по-русски. */
-const findable = d => d.find || (d.find = fold([d.org ? 'Клиника Медцентр Медицинский центр Clinic Medical center Բժշկական կենտրոն ' + TR('Медцентр') : 'Dr Doctor Doktor Врач Բժիշկ ' + TR('Врач'), d.full, ...specsOf(d), ...specsOf(d).map(TR), d.city, TR(d.city), /^Е/.test(d.city || '') ? 'Y' + d.city : '', '@' + d.nick, d.address || ''].join(' ')));
+/** Всё, по чему находится врач или медцентр: имя, как бы его ни показали, специальность на языке интерфейса и по-русски, город на разных языках. */
+const findable = d => d.find || (d.find = fold([d.org ? 'Клиника Медцентр Медицинский центр Clinic Medical center Բժշկական կենտրոն ' + TR('Медцентр') : 'Dr Doctor Doktor Врач Բժիշկ ' + TR('Врач'), d.full, ...specsOf(d), ...specsOf(d).map(TR), d.city, d.cityWords || '', '@' + d.nick, d.address || ''].join(' ')));
 const specs = ['Все', 'Клиники', ...new Set(DOCS.filter(d => !d.org).flatMap(specsOf))];
 const rebuildSpecs = () => { specs.length = 0; specs.push('Все', 'Клиники', ...[...new Set(DOCS.filter(d => !d.org).flatMap(specsOf))].sort((a, b) => a.localeCompare(b, 'ru'))); if (!specs.includes(activeSpec)) activeSpec = 'Все'; };
 let activeSpec = 'Все';
@@ -358,7 +358,7 @@ async function loadDirectory(force) {
   rows.forEach((x, i) => {
     const w = String(x.name || '').trim().split(/\s+/), clinic = x.kind === 'clinic';
     DOCS.push({ id: i, uid: x.id, org: clinic, kind: x.kind, full: x.name || 'Без имени', short: clinic ? x.name : (w.length > 1 ? `Dr ${w[1]} ${w[0]}` : w[0] ? `Dr ${w[0]}` : 'Врач'),   // врач везде — «Dr Имя Фамилия», полное ФИО только на его странице
-      spec: clinic ? 'Медцентр' : (x.specialty || 'Врач'), specs: clinic ? [] : [x.specialty || 'Врач', ...(x.extra || [])], city: x.city, exp: x.experience || 0, nick: x.nick, page: x.page, plan: PLAN_MAP[x.plan] || 'free',
+      spec: clinic ? 'Медцентр' : (x.specialty || 'Врач'), specs: clinic ? [] : [x.specialty || 'Врач', ...(x.extra || [])], city: x.city, cityWords: x.cityWords || '', exp: x.experience || 0, nick: x.nick, page: x.page, plan: PLAN_MAP[x.plan] || 'free',
       rating: x.rating || 0, reviews: x.reviews || 0, address: x.address, phone: x.phone, hours: x.hours, bio: x.bio, education: x.education || [],
       verified: x.verified, celebrity: x.celebrity, photo: x.avatar, staffU: x.staff || [], staff: [], cabinet: !!x.cabinet, hasPosts: !!x.hasPosts, hasSvc: !!x.hasServices, hasGal: !!x.hasGallery, me: !!x.me, online: !!x.online });
     idx.set(x.id, i);

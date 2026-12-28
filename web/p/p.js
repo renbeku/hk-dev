@@ -64,7 +64,7 @@ function render(d) {
   tabs.push(['reviews', 'Отзывы']);
 
   // «О враче» / «О нас»: о себе → контакты → место работы → образование. Город не повторяется, если он уже есть в адресе.
-  const addr = d.address && d.city && String(d.address).toLowerCase().includes(String(d.city).toLowerCase()) ? d.address : [d.city, d.address].filter(Boolean).join(', ');
+  const addr = d.cityInAddress ? d.address : [d.city, d.address].filter(Boolean).join(', ');
   const about = [];
   if (d.bio) about.push(sec(org ? 'О нас' : 'О себе', `<p class="desc p-desc frost">${esc(d.bio).replace(/\n/g, '<br>')}</p>`));
   const contacts = [];

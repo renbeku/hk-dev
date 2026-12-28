@@ -1,5 +1,6 @@
 // Публичные страницы врачей и медцентров: поля страницы, фото и галерея, врачи медцентра.
 // Сейчас страницу заполняет владелец платформы в панели; позже эти же методы вызовет кабинет самого врача или медцентра.
+import { cityInside, cityName, cityWords } from '../../../clinic/words-dict.mjs';   // город всегда латиницей
 import { leaveClinic } from '../appt-care.js';
 import { diplomaEdu } from './diplomas.js';
 import { audit, tx, HttpError, validateReason, ONLINE } from '../lib.js';
@@ -82,7 +83,7 @@ export default async function (app) {
           [p.user_id, nick, clean(b.bio), b.experienceYears ?? null, clean(b.address), clean(b.publicPhone), clean(b.hours), (b.languages || []).map(clean), JSON.stringify(b.education || []), JSON.stringify(b.services || []), !!b.published, clean(b.specialty ?? p.specialty), typeof b.celebrity === 'boolean' ? b.celebrity : null,
             has('bio'), has('experienceYears'), has('address'), has('publicPhone'), has('hours'), has('languages'), has('education'), has('services')]);
       } catch (e) { if (e.code === '23505') throw new HttpError(409, 'nick_taken'); throw e; }
-      if (b.city != null) await q.query('UPDATE users SET city = $2 WHERE id = $1', [p.user_id, clean(b.city)]);
+      if (b.city != null) await q.query('UPDATE users SET city = $2 WHERE id = $1', [p.user_id, clean(cityName(b.city))]);
       await audit(q, { req, action: 'profile.page_update', targetType: 'profile', targetId: p.user_id, before: { nick: p.nick, published: p.published, celebrity: p.celebrity }, after: { nick, published: !!b.published, celebrity: typeof b.celebrity === 'boolean' ? b.celebrity : p.celebrity }, reason });
       return { ok: true };
     });
@@ -153,10 +154,10 @@ export default async function (app) {
     const clinics = p.kind === 'doctor' ? (await db.query(
       `SELECT cp.nick, u.display_name AS name, u.city, cp.address
          FROM clinic_staff s JOIN profiles cp ON cp.user_id = s.clinic_id JOIN users u ON u.id = cp.user_id
-        WHERE s.doctor_id = $1 AND cp.published AND cp.nick IS NOT NULL AND u.status = 'active' ORDER BY u.display_name`, [p.user_id])).rows : [];
+        WHERE s.doctor_id = $1 AND cp.published AND cp.nick IS NOT NULL AND u.status = 'active' ORDER BY u.display_name`, [p.user_id])).rows.map((c) => (cityInside(c.address, c.city) ? { ...c, city: '' } : c)) : [];
     const reviews = (await db.query(`SELECT rating, left(body, 600) AS body, created_at FROM reviews WHERE profile_id = $1 AND status = 'published' ORDER BY created_at DESC LIMIT 20`, [p.user_id])).rows;
     reply.header('Cache-Control', 'public, max-age=60');
-    return { kind: p.kind, nick: p.nick, name: p.display_name, plan: p.plan, verified: p.verified, celebrity: p.celebrity, specialty: p.specialty, specialtiesExtra: p.specialties_extra || [], city: p.city, experienceYears: p.experience_years,
+    return { kind: p.kind, nick: p.nick, name: p.display_name, plan: p.plan, verified: p.verified, celebrity: p.celebrity, specialty: p.specialty, specialtiesExtra: p.specialties_extra || [], city: p.city, cityInAddress: cityInside(p.address, p.city), experienceYears: p.experience_years,
       bio: p.bio, address: p.address, phone: p.kind === 'clinic' ? p.public_phone : null, hours: p.hours, languages: p.languages, education: p.edu_all, services: p.services,
       rating: p.rating ? Number(p.rating) : null, reviewsCount: p.reviews, reviews,
       avatar: m.find((x) => x.kind === 'avatar')?.url ?? null, gallery: m.filter((x) => x.kind === 'gallery').map((x) => x.url), staff, clinics };
@@ -226,7 +227,7 @@ export default async function (app) {
         ORDER BY (p.user_id = $1) DESC, coalesce(pl.rank, 0) DESC, p.verified DESC, p.celebrity DESC,
                  coalesce(rv.avg, 0) DESC, coalesce(rv.n, 0) DESC, u.display_name LIMIT 2000`, [req.auth.user.id])).rows;
     reply.header('Cache-Control', 'no-store');
-    return rows.map((r) => ({ id: r.id, kind: r.kind, name: r.name, city: r.city || '', nick: r.nick || '', page: !!(r.published && r.nick), specialty: r.specialty || '', specialtiesExtra: r.specialties_extra || [], experience: r.experience_years,
+    return rows.map((r) => ({ id: r.id, kind: r.kind, name: r.name, city: r.city || '', cityWords: cityWords(r.city), nick: r.nick || '', page: !!(r.published && r.nick), specialty: r.specialty || '', specialtiesExtra: r.specialties_extra || [], experience: r.experience_years,
       address: r.address || '', phone: r.kind === 'clinic' ? r.public_phone || '' : '', hours: r.hours || '', bio: r.bio || '', education: r.education || [], verified: r.verified, celebrity: r.celebrity, plan: r.plan,
       reviews: r.reviews, rating: r.rating, avatar: r.avatar || null, staff: r.staff || [], cabinet: r.cabinet, hasPosts: r.has_posts, hasServices: r.has_services, hasGallery: r.has_gallery, me: r.id === req.auth.user.id, online: !!r.online }));
   });

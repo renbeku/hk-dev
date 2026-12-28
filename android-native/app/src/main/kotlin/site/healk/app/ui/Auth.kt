@@ -191,9 +191,10 @@ private enum class Step { MAIL, CODE, PASSWORD, TWOFA, SIGNUP, FORGOT }
     LaunchedEffect(login) { free = null; if (good) { delay(450); free = runCatching { Hk.api.get("/app/auth/login-available?login=$login").bool("available") }.getOrNull() } }
     var odd by remember { mutableStateOf("") }   // поле, куда ввели не латиницу: сами буквы не появляются, поэтому внизу пишем почему
     /** Оставить только латиницу, у логина ещё цифры и _. */
-    fun latin(field: String, s: String, max: Int = 40): String {
+    fun latin(field: String, s: String, now: String, max: Int = 40): String {
         val ok = s.filter { it in 'A'..'Z' || it in 'a'..'z' || if (field == "Логин") it in '0'..'9' || it == '_' else it in " '’-" }
-        odd = if (ok != s) field else ""; return ok.take(max)
+        if (ok != s) odd = field else if (s != now) odd = ""   // клавиатура может прислать прежний текст ещё раз: подсказка остаётся
+        return ok.take(max)
     }
     LaunchedEffect(login, last, first, birth, sex, city, agree) { error = null }
     fun send() {
@@ -219,16 +220,16 @@ private enum class Step { MAIL, CODE, PASSWORD, TWOFA, SIGNUP, FORGOT }
         Txt(tr("Регистрация пациента"), 25.sp, weight = FontWeight.Bold)
         Txt(tr("Почта подтверждена. Придумайте логин и расскажите немного о себе."), 14.5.sp, Muted, modifier = Modifier.padding(top = 6.dp, bottom = 20.dp))
         Block {
-            Field(tr("Логин"), login, { login = latin("Логин", it, 16) }, tr("Латиница, цифры и _, от 3 до 16 символов"), type = KeyboardType.Ascii,
+            Field(tr("Логин"), login, { login = latin("Логин", it, login, 16) }, tr("Латиница, цифры и _, от 3 до 16 символов"), type = KeyboardType.Ascii,
                 trailing = { if (free != null) Txt(tr(if (free == true) "Логин свободен" else "Логин занят"), 12.5.sp, if (free == true) Green else Red) })
-            Line(); Field(tr("Фамилия"), last, { last = latin("Фамилия", it) }, tr("Только латинские буквы"), type = KeyboardType.Ascii); Line(); Field(tr("Имя"), first, { first = latin("Имя", it) }, tr("Только латинские буквы"), type = KeyboardType.Ascii)
-            Line(); Field(tr("Отчество"), mid, { mid = latin("Отчество", it) }, tr("Если есть, латиницей"), type = KeyboardType.Ascii)
+            Line(); Field(tr("Фамилия"), last, { last = latin("Фамилия", it, last) }, tr("Только латинские буквы"), type = KeyboardType.Ascii); Line(); Field(tr("Имя"), first, { first = latin("Имя", it, first) }, tr("Только латинские буквы"), type = KeyboardType.Ascii)
+            Line(); Field(tr("Отчество"), mid, { mid = latin("Отчество", it, mid) }, tr("Если есть, латиницей"), type = KeyboardType.Ascii)
         }
         Gap(12.dp)
         Block {
             DateField(tr("Дата рождения"), birth) { birth = it }; Line()
             Column(Modifier.padding(18.dp, 11.dp)) { Txt(tr("Пол"), 12.5.sp, Muted, modifier = Modifier.padding(bottom = 8.dp)); Tabs(listOf(tr("Женский"), tr("Мужской")), listOf("Женский", "Мужской").indexOf(sex)) { sex = listOf("Женский", "Мужской")[it] } }
-            Line(); Field(tr("Город"), city, { city = latin("Город", it, 80) }, "Yerevan", type = KeyboardType.Ascii, action = ImeAction.Done)
+            Line(); Field(tr("Город"), city, { city = latin("Город", it, city, 80) }, "Yerevan", type = KeyboardType.Ascii, action = ImeAction.Done)
         }
         Gap(12.dp)
         Block { SwitchRow(null, tr("Я принимаю документы HealKap"), tr("Условия использования и Политику конфиденциальности"), agree, last = true) { agree = it } }

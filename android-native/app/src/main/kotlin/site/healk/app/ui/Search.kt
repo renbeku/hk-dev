@@ -56,7 +56,7 @@ private fun JsonElement.specs() = (listOf(text("specialty")) + strings("specialt
     val dir = load("dir") { directory() }; var q by remember { mutableStateOf("") }; var spec by remember { mutableStateOf("") }
     val all = dir.value.orEmpty(); val specs = remember(all) { all.filter { it.str("kind") == "doctor" }.flatMap { it.specs() }.distinct().sorted() }
     val words = q.trim().lowercase().removePrefix("@").split(' ').filter { it.isNotEmpty() }
-    val found = all.filter { d -> (spec.isEmpty() || (if (spec == "*") d.str("kind") == "clinic" else spec in d.specs())) && words.all { w -> (listOf(d.text("name"), d.text("nick"), d.text("city"), I18n[d.text("city")]) + d.specs() + d.specs().map { I18n[it] }).any { it.lowercase().contains(w) } } }
+    val found = all.filter { d -> (spec.isEmpty() || (if (spec == "*") d.str("kind") == "clinic" else spec in d.specs())) && words.all { w -> (listOf(d.text("name"), d.text("nick"), d.text("city"), d.text("cityWords")) + d.specs() + d.specs().map { I18n[it] }).any { it.lowercase().contains(w) } } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 110.dp)) {
         item { Spacer(Modifier.statusBarsPadding().height(10.dp)); Clinics(all) }
         item { Row(Modifier.padding(horizontal = 14.dp).padding(bottom = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { SearchField(q, tr("Врач, клиника, город или @ник"), Modifier.weight(1f)) { q = it }; Bell() } }
