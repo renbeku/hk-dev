@@ -32,7 +32,7 @@ python3 -m http.server 8099 --bind 127.0.0.1 --directory feed >shots/feed.log 2>
 FEED=$!; trap 'timeout 20 adb logcat -d >shots/logcat.txt 2>/dev/null || true; kill $FEED $EMU 2>/dev/null || true' EXIT
 version() { adb shell dumpsys package $PKG | sed -n 's/.*versionName=//p' | head -1 | tr -d '\r'; }
 click() {   # нажать на кнопку с такой надписью, ждём её до минуты
-  for _ in $(seq 20); do
+  for _ in $(seq "${2:-20}"); do
     adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/u.xml >shots/ui.xml
     at=$(python3 - "$1" <<'P'
 import re, sys, xml.etree.ElementTree as E
@@ -46,6 +46,7 @@ P
     [ -n "$at" ] && { adb shell input tap $at; return 0; }
     sleep 3
   done
+  [ -n "${2:-}" ] && return 0
   adb exec-out screencap -p >shots/40-сбой.png; echo "Нет кнопки: $1"; return 1
 }
 WAS=$(version); [ "$WAS" != "$NEXT" ]
@@ -53,10 +54,15 @@ adb shell appops set $PKG REQUEST_INSTALL_PACKAGES allow   # это разреш
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/site.healk.app.MainActivity
 click 'Обновить|Update'; adb exec-out screencap -p >shots/41-обновить.png
 click 'Установить|Install'
-click 'Update|Обновить|Install' ; adb exec-out screencap -p >shots/42-android.png
-for _ in $(seq 30); do [ "$(version)" = "$NEXT" ] && break; sleep 2; done
+# С Android 12 приложение обновляет само себя без вопросов, раньше Android показывает своё окно: если оно есть, соглашаемся
+for i in $(seq 20); do
+  [ "$(version)" = "$NEXT" ] && break
+  [ "$i" != 3 ] || adb exec-out screencap -p >shots/42-android.png
+  [ "$i" -lt 3 ] || click 'Update|Обновить|Install' 1
+  sleep 3
+done
 [ "$(version)" = "$NEXT" ] || { adb exec-out screencap -p >shots/40-сбой.png; echo "Обновление не встало: было $WAS, сейчас $(version)"; exit 1; }
-sleep 3; adb shell dumpsys notification --noredact | grep -q "$NEXT" || { echo "Нет уведомления об обновлении"; exit 1; }
+sleep 5; adb shell dumpsys notification --noredact >shots/notification.txt; grep -q "$NEXT" shots/notification.txt || { echo "Нет уведомления об обновлении"; exit 1; }
 adb shell am start -W -n $PKG/site.healk.app.MainActivity; sleep 4; adb exec-out screencap -p >shots/43-после.png
 adb shell pidof $PKG >/dev/null || { echo "После обновления приложение не открылось"; exit 1; }
 echo "Обновление с $WAS до $NEXT прошло"
