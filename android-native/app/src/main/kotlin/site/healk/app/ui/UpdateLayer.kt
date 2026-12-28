@@ -34,7 +34,7 @@ val updateBar get() = line() != null && Calls.now == null
 @Composable fun UpdateBar() {
     if (updateBar) Row(Modifier.fillMaxWidth().background(Blue).statusBarsPadding().heightIn(min = 46.dp).padding(start = 16.dp, end = 8.dp, top = 5.dp, bottom = 5.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { Txt(line().orEmpty(), 14.sp, weight = FontWeight.SemiBold); failure()?.let { Txt(it, 12.sp) } }
-        if (!Update.busy) Box(Modifier.heightIn(min = 36.dp).tap(onClick = ::press).background(Color(0x40000000), RoundedCornerShape(50)).padding(horizontal = 14.dp), Alignment.Center) { Txt(tr(if (Update.status == Update.Status.READY) "Установить" else "Обновить"), 14.sp, weight = FontWeight.SemiBold, lines = 1) }
+        if (!Update.busy) Box(Modifier.heightIn(min = 36.dp).tap(onClick = { press() }).background(Color(0x40000000), RoundedCornerShape(50)).padding(horizontal = 14.dp), Alignment.Center) { Txt(tr(if (Update.status == Update.Status.READY) "Установить" else "Обновить"), 14.sp, weight = FontWeight.SemiBold, lines = 1) }
     }
 }
 

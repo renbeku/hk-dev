@@ -35,7 +35,7 @@ fun Hk.sure(done: () -> Unit = {}, f: suspend () -> Unit) = act(done) { try { f(
     val (f, done) = Confirm.next ?: return; var ways by remember { mutableStateOf<JsonElement?>(null) }; var mail by remember { mutableStateOf(false) }; var ticket by remember { mutableStateOf<String?>(null) }; var pw by remember { mutableStateOf("") }; var code by remember { mutableStateOf("") }; var totp by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }
     fun close() { Confirm.next = null }
     LaunchedEffect(f) { try { ways = Hk.api.get("/app/me/confirm").at("ways"); mail = !ways.bool("password") } catch (e: Exception) { Hk.say(errText(e)); close() } }
-    Sheet(::close) {
+    Sheet({ close() }) {
         Txt(tr("Подтвердите, что это вы"), 19.sp, weight = FontWeight.Bold); Gap(12.dp); val w = ways
         if (w == null) Box(Modifier.fillMaxWidth().padding(30.dp), Alignment.Center) { Spin() }
         else if (!w.bool("password") && !w.bool("mail")) Txt(tr("Выйдите из аккаунта, войдите снова и повторите."), 14.5.sp, Muted)
