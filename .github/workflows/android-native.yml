@@ -54,7 +54,7 @@ jobs:
       - name: Сборка
         run: |
           ./gradlew :app:lintDebug :app:assembleDebug :app:assembleRelease
-          mkdir -p out && cp app/build/outputs/apk/debug/app-debug.apk out/HealKap-native-test.apk
+          mkdir -p out && cp app/build/outputs/apk/debug/app-debug.apk out/HK.apk
       - uses: actions/upload-artifact@v4
         with:
           name: HealKap-Android-native
