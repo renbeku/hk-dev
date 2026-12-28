@@ -51,8 +51,9 @@ import java.time.LocalDate
                 SwitchRow(R.drawable.ic_haptic, tr("Виброотклик"), on = Hk.haptics, last = true) { Hk.haptics = it; Hk.pref("haptics", if (it) null else "off") }
             }
             Title(tr("Документы")); Block { SetRow(R.drawable.ic_file, tr("Условия использования")) { Nav.go(Route.Legal("terms")) }; SetRow(R.drawable.ic_file, tr("Политика конфиденциальности"), last = true) { Nav.go(Route.Legal("privacy")) } }
+            AboutBlock()
             Gap(22.dp); Btn(tr("Выйти из аккаунта"), Modifier.fillMaxWidth(), Kind.GLASS) { out = true }; Gap(6.dp); Link(tr("Удалить аккаунт"), Modifier.fillMaxWidth(), Red) { del = true }
-            Txt("HealKap " + BuildConfig.VERSION_NAME, 12.sp, Dim, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 110.dp))
+            Gap(118.dp)
         }
     }
     if (out) Ask(tr("Выйти из аккаунта?"), tr("Вы сможете войти снова в любое время."), tr("Выйти"), onNo = { out = false }) { Hk.act { Hk.signOut() } }

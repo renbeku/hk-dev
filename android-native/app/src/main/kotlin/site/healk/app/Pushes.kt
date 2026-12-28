@@ -31,6 +31,13 @@ private fun channel(id: String, name: String, level: Int, quiet: Boolean = false
 private fun open(to: String, more: Intent.() -> Unit = {}): PendingIntent = PendingIntent.getActivity(Hk.ctx, to.hashCode(), Intent(Hk.ctx, MainActivity::class.java).setAction(to).putExtra("open", to).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP).apply(more), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 private fun front() = ActivityManager.RunningAppProcessInfo().also { ActivityManager.getMyMemoryState(it) }.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
 
+/** Приложение обновилось: нажатие открывает его снова. */
+internal fun updatedNote() {
+    if (Build.VERSION.SDK_INT >= 33 && !allowed(Manifest.permission.POST_NOTIFICATIONS)) return
+    channel("hk", tr("Уведомления"), NotificationManager.IMPORTANCE_HIGH)
+    notes.notify("updated", 1, NotificationCompat.Builder(Hk.ctx, "hk").setSmallIcon(R.drawable.ic_notify).setColor(0xFF0D8AF7.toInt()).setContentTitle(tr("Приложение обновлено до версии {1}", BuildConfig.VERSION_NAME)).setContentText(tr("Нажмите, чтобы открыть")).setAutoCancel(true).setContentIntent(open("")).build())
+}
+
 /** Уведомления: тот же Web Push, что у сайта. Сообщение расшифровывается на телефоне, доставляют его службы Google Play. Текста переписки в нём нет. */
 class Pushes : PushService() {
     override fun onNewEndpoint(endpoint: PushEndpoint, instance: String) {

@@ -5,7 +5,7 @@ plugins {
 }
 
 // Номер версии один на всё: version.txt. 1.2.3 превращается в versionCode 10203.
-val ver = rootProject.file("version.txt").readText().trim()
+val ver = (findProperty("hkVersion") as String?) ?: rootProject.file("version.txt").readText().trim()
 val code = ver.split('.').map(String::toInt).let { (a, b, c) -> a * 10000 + b * 100 + c }
 
 android {
@@ -24,8 +24,9 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     buildTypes {
         // Проверочная сборка ставится рядом с настоящей и подписана временным ключом.
-        debug { applicationIdSuffix = ".native" }
-        release { isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") }
+        // Временный ключ у каждой сборки свой, обновить её нечем, поэтому новые версии она не ищет. Адрес -PhkUpdates нужен проверке на эмуляторе.
+        debug { applicationIdSuffix = ".native"; buildConfigField("String", "UPDATES", "\"${project.findProperty("hkUpdates") ?: ""}\"") }
+        release { buildConfigField("String", "UPDATES", "\"https://github.com/renbeku/hk-dev/releases/download/android-native/\""); isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") }
     }
     sourceSets { for (t in listOf("test", "androidTest")) getByName(t).kotlin.srcDir("src/uiTest/kotlin") }   // один путь по экранам для компьютера и эмулятора
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

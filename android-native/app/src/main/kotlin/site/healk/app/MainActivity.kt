@@ -20,7 +20,11 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -81,7 +85,7 @@ class MainActivity : FragmentActivity() {
 }
 
 @Composable fun Root() = MaterialTheme(darkColorScheme(primary = Blue, background = Color.Black, surface = Color.Black, onSurface = White)) {
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Column(Modifier.fillMaxSize().background(Color.Black)) { UpdateBar(); Box(Modifier.fillMaxWidth().weight(1f).then(if (updateBar) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)) {
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { Lock.tick() }
         LaunchedEffect(Unit) { while (true) { delay(5000); Lock.tick() } }
         when (Hk.stage) {
@@ -91,8 +95,8 @@ class MainActivity : FragmentActivity() {
             Hk.Stage.OPEN -> Shell()
         }
         if (Hk.stage != Hk.Stage.AUTH) CallLayer()
-        Toast(Modifier.align(Alignment.TopCenter))
-    }
+        Toast(Modifier.align(Alignment.TopCenter)); UpdateLayer()
+    } }
 }
 
 @Composable private fun Toast(modifier: Modifier) {
