@@ -2,6 +2,8 @@ package site.healk.app
 
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
@@ -40,14 +42,15 @@ class Walk(private val ui: ComposeTestRule, private val base: String, private va
     /** Нажать на надпись: сначала ищется точная, потом часть. */
     fun tap(t: String) {
         see(t); val n = listOf(hasText(t) and hasClickAction(), hasText(t, substring = true) and hasClickAction(), hasText(t, substring = true)).first { find(it) }
-        ui.onAllNodes(n).onLast().let { x -> runCatching { x.performScrollTo() }; if (under(x)) { ui.onAllNodes(hasScrollAction()).onLast().performTouchInput { swipeUp(centerY, centerY - 240 * density) }; ui.waitForIdle() }; x.performClick() }; ui.waitForIdle()
+        ui.onAllNodes(n).onLast().let { x -> runCatching { x.performScrollTo() }; lift(x); x.performClick() }; ui.waitForIdle()
     }
+    private fun lift(x: SemanticsNodeInteraction) { if (under(x)) { ui.onAllNodes(hasScrollAction()).onLast().performTouchInput { swipeUp(centerY, centerY - 240 * density) }; ui.waitForIdle() } }
     /** Надпись под нижней панелью вкладок: человек сначала подвинул бы список. */
     private fun under(x: SemanticsNodeInteraction): Boolean {
         val bar = ui.onAllNodes(hasContentDescription("Маркетплейс") and hasClickAction()).fetchSemanticsNodes(false).firstOrNull() ?: return false
         return x.fetchSemanticsNode().boundsInRoot.let { it.bottom > bar.boundsInRoot.top && it.height > 0 && it.top < bar.boundsInRoot.bottom }
     }
-    fun press(d: String) { wait(d) { find(hasContentDescription(d)) }; ui.onAllNodes(hasContentDescription(d)).onLast().let { n -> runCatching { n.performScrollTo() }; n.performClick() }; ui.waitForIdle() }
+    fun press(d: String) { wait(d) { find(hasContentDescription(d)) }; ui.onAllNodes(hasContentDescription(d)).onLast().let { n -> runCatching { n.performScrollTo() }; if (d == "Комментарии") lift(n); n.performClick() }; ui.waitForIdle() }
     fun type(field: String, t: String) { val m = hasSetTextAction() and hasContentDescription(field); wait(field) { find(m) }; ui.onAllNodes(m).onFirst().performTextInput(t); ui.waitForIdle() }
     private fun clear(field: String) { ui.onNode(hasSetTextAction() and hasContentDescription(field)).performTextClearance(); ui.waitForIdle() }
     private fun code(c: String) = c.forEach { tap("$it") }
@@ -63,6 +66,11 @@ class Walk(private val ui: ComposeTestRule, private val base: String, private va
         // Лента
         wait("лента") { find(hasText("Измеряйте давление", substring = true)) || find(hasText("Не сейчас")) }; if (find(hasText("Не сейчас"))) tap("Не сейчас")
         see("Измеряйте давление"); shot("04-лента"); press("Комментарии"); see("Комментарии"); val word = "Спасибо, " + login; type("Добавить комментарий…", word); press("Отправить"); wait("комментарий") { find(hasText(word) and !hasSetTextAction()) }; shot("05-пост"); back()
+        // Фото в посте: двойное касание ставит отметку и второй раз её не снимает, удержание увеличивает, касание открывает
+        see("Измеряйте давление"); val likes = { tool("sql", "q" to "SELECT l.post_id FROM hk_post_likes l JOIN users u ON u.id = l.user_id WHERE u.login = '$login'").toString().contains("post_id") }
+        photo { doubleClick() }; wait("отметка") { likes() }; photo { doubleClick() }; Thread.sleep(700); check(likes()) { "двойное касание сняло отметку" }
+        photo { down(center); advanceEventTime(900); moveBy(androidx.compose.ui.geometry.Offset(60f, 60f)) }; shot("05-фото-увеличено"); photo { up() }; check(!find(hasContentDescription("Назад"))) { "удержание открыло фото" }
+        photo { click() }; wait("фото на весь экран") { find(hasContentDescription("Назад")) }; shot("05-фото"); back()
         // Поиск, страница врача и запись
         press("Поиск"); see("Найдено:"); shot("06-поиск"); type("Врач, клиника, город или @ник", "Aram"); see("Найдено: 1"); tap("Dr Aram"); see("Документы проверены!"); press("В избранное"); shot("07-врач")
         tap("Отзывы"); see("Внимательный врач"); shot("08-отзывы"); tap("Услуги"); see("ЭКГ с расшифровкой"); tap("Запись на приём"); see("День"); shot("09-запись"); val free = wait { times() }; tap(free); shot("10-запись-время"); tap("Записаться на")
@@ -99,6 +107,7 @@ class Walk(private val ui: ComposeTestRule, private val base: String, private va
         check(tool("sql", "q" to "SELECT display_name FROM users WHERE login = 'new$n'").toString().contains("Asatryan Anna"))
     }
     private fun shown(t: String) { val r = ui.onAllNodes(hasText(t, substring = true)).onLast().fetchSemanticsNode(); val h = ui.onAllNodes(androidx.compose.ui.test.isRoot()).onFirst().fetchSemanticsNode().size.height; check(r.boundsInRoot.height >= r.size.height - 1 && r.positionInRoot.y + r.size.height <= h) { "не видно без прокрутки: $t" } }
+    private fun photo(f: androidx.compose.ui.test.TouchInjectionScope.() -> Unit) { wait("фото") { find(hasContentDescription("Фото")) }; ui.onAllNodes(hasContentDescription("Фото")).onFirst().performTouchInput(f); ui.waitForIdle() }
     /** Нажать без прокрутки, как человек. */
     private fun press2(t: String) { ui.onAllNodes(hasText(t) and hasClickAction()).onLast().performClick(); ui.waitForIdle() }
 

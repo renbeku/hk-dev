@@ -87,7 +87,10 @@ const post = async (author, body, mins) => {
   const k = Object.keys(f).filter((x) => cols.includes(x) && f[x] !== null);
   return (await db.query(`INSERT INTO hk_posts(${k.join(',')}) VALUES(${k.map((_, i) => '$' + (i + 1)).join(',')}) RETURNING id`, k.map((x) => (x === 'audience' ? JSON.stringify(f[x]) : f[x])))).rows[0].id;
 };
-await post(ID.aram, 'Измеряйте давление утром и вечером, сидя, после пяти минут отдыха. Записи за неделю помогут врачу точнее подобрать лечение.', 50);
+const pic = readFileSync(path.join(ROOT, 'assets/icons/icon-512.png'));
+const shot = (await db.query("INSERT INTO hk_media(kind, mime, name, size, data) VALUES('image','image/png','photo.png',$1,$2) RETURNING id", [pic.length, pic])).rows[0].id;
+const first = await post(ID.aram, 'Измеряйте давление утром и вечером, сидя, после пяти минут отдыха. Записи за неделю помогут врачу точнее подобрать лечение.', 50);
+await db.query('INSERT INTO hk_post_media(post_id, media_id, pos) VALUES($1,$2,0)', [first, shot]);
 await post(ID.mariam, 'Профессиональная чистка зубов нужна раз в полгода, даже если ничего не беспокоит.', 60 * 26);
 const good = async (title, price, category, descr) => db.query(`INSERT INTO products(seller_id, kind, title, category, price, descr, specs, in_stock, delivery, pickup, currency, status, published_at) VALUES($1,'product',$2,$3,$4,$5,$6,true,true,true,'USD','published', now())`, [ID.clinic, title, category, price, descr, JSON.stringify([['Гарантия', '2 года']])]);
 const cats = (await (await new Client(app)).get('/api/public/market')).json.categories;
