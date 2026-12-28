@@ -213,7 +213,7 @@ test('данные аккаунта: только с разрешения пац
   const linked = good(await O.post(A + '/patients', { name: 'Сона', nick: 'sona' })).id;
   const s1 = good(await O.get(`${A}/patients/${linked}`)); assert.deepEqual([s1.birth, s1.sex, s1.city, s1.fromAccount], ['', '', '', []]);
   assert.equal(good(await O.post(A + '/patients/search', { birthday: '7' })).length, 0);
-  assert.ok(!good(await O.get(A + '/patients/cities')).some((x) => x.name === 'Гюмри'));
+  assert.ok(!good(await O.get(A + '/patients/cities')).some((x) => x.name === 'Gyumri'));
 
   // Записался без галочки: запись есть, данных нет. С галочкой: видно и помечено, что из аккаунта.
   assert.equal((await slots(N.c)).share.name, 'Альфа'); const plain = good(await reserve(N.c, '09:00')).id; assert.equal((await row('nare')).birth, '');
@@ -221,14 +221,14 @@ test('данные аккаунта: только с разрешения пац
   bad(await reserve(N.c, '09:30', { share: { ...yes, version: addDays(today, 9) } }), 400, 'consent_required');
   good(await reserve(S.c, '14:30', { share: { ...yes, clinicId: other } })); assert.equal((await row('sona')).birth, '', 'галочка была для другого медцентра');
   const shared = good(await reserve(N.c, '09:30', { share: yes })).id;
-  const n = await row('nare'); assert.deepEqual([n.birth, n.sex, n.city, n.fromAccount], ['1990-03-05', 'Женский', 'Гюмри', ['birth', 'sex', 'city']]);
+  const n = await row('nare'); assert.deepEqual([n.birth, n.sex, n.city, n.fromAccount], ['1990-03-05', 'Женский', 'Gyumri', ['birth', 'sex', 'city']]);
   assert.equal((await slots(N.c)).share, undefined, 'второй раз не спрашиваем');
   assert.equal(good(await P.post(A + '/patients/search', {})).length, 0, 'другой медцентр не видит');
   const kept = (await db.query('SELECT version::text, lang FROM clinic_consents WHERE user_id = $1', [N.id])).rows; assert.deepEqual(kept, [{ version: VER, lang: 'ru' }]);
   // Форма вернула значения аккаунта как есть: себе медцентр их не копирует. Своё значение важнее.
   good(await O.patch(`${A}/patients/${n.id}`, { birth: n.birth, sex: n.sex, city: 'Севан' }));
   const raw = (await db.query('SELECT birth_enc, sex_enc, city_enc FROM clinic_patients WHERE id = $1', [n.id])).rows[0]; assert.ok(!raw.birth_enc && !raw.sex_enc && /^fk1\./.test(raw.city_enc));
-  assert.deepEqual([(await row('nare')).city, (await row('nare')).fromAccount], ['Севан', ['birth', 'sex']]);
+  assert.deepEqual([(await row('nare')).city, (await row('nare')).fromAccount], ['Sevan', ['birth', 'sex']]);
 
   // До 16 лет не спрашиваем и не отдаём, даже если приложение прислало разрешение.
   assert.equal((await slots(K.c)).share, undefined); good(await reserve(K.c, '10:00', { share: yes })); assert.equal((await row('karen')).birth, '');
@@ -238,7 +238,7 @@ test('данные аккаунта: только с разрешения пац
   assert.deepEqual(good(await N.c.get('/api/app/me/clinic-access')).map((x) => x.name), ['Альфа']);
   bad(await S.c.req('DELETE', '/api/app/me/clinic-access/' + clinic), 404, 'not_found');
   good(await N.c.req('DELETE', '/api/app/me/clinic-access/' + clinic));
-  const off = await row('nare'); assert.deepEqual([off.birth, off.sex, off.city, off.fromAccount], ['', '', 'Севан', []]);
+  const off = await row('nare'); assert.deepEqual([off.birth, off.sex, off.city, off.fromAccount], ['', '', 'Sevan', []]);
   assert.equal((await slots(N.c)).share.name, 'Альфа'); good(await N.c.post(`/api/app/appointments/${shared}/cancel`)); good(await reserve(N.c, '11:00', { share: yes }));
   assert.equal((await db.query('SELECT count(*)::int n FROM clinic_consents WHERE user_id = $1', [N.id])).rows[0].n, 2, 'история согласия остаётся');
 
@@ -257,7 +257,7 @@ test('фильтры пациентов: строгие, все сразу, то
   assert.equal(await seek({ visit: 'never', booked: 'no', account: 'no' }), 'АБВ'); assert.equal(await seek({ visit: 'month' }), ''); assert.equal(await seek({ doctor: d1 }), '');
   assert.ok(good(await O.post(A + '/patients/search', { booked: 'yes', doctor: d2 })).every((p) => p.next || p.last));
   bad(await O.post(A + '/patients/search', { ageFrom: 40, ageTo: 20 }), 400, 'bad_age');
-  assert.deepEqual(good(await O.get(A + '/patients/cities')).filter((x) => x.name.toLowerCase() === 'капан').map((x) => x.count), [2]);
+  assert.deepEqual(good(await O.get(A + '/patients/cities')).filter((x) => x.name.toLowerCase() === 'kapan').map((x) => x.count), [2]);
   bad(await R.post(A + '/patients/search', { sex: 'Женский' }), 403); bad(await R.get(A + '/patients/cities'), 403);
 });
 

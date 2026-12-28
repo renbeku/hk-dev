@@ -1,6 +1,6 @@
 // Стандартные слова, которые приходят в данных по-русски: специальности из справочника, города, название основного филиала.
 // [русский, английский, армянский]. Чего здесь нет (своя специальность, своё название филиала), кабинет показывает как есть.
-export default [
+const ROWS = [
   // Специальности
   ["Терапевт", "General practitioner", "Թերապևտ"],
   ["Педиатр", "Pediatrician", "Մանկաբույժ"],
@@ -88,6 +88,16 @@ export default [
   ["Женский", "Female", "Իգական"],
   ["Мужской", "Male", "Արական"],
 ];
-// Для выбора в карточке пациента. Значения те же, что в аккаунтах HealKap.
+// Для выбора в карточке пациента. Пол: значения те же, что в аккаунтах HealKap.
 export const SEX = ['Женский', 'Мужской'];
-export const CITIES = ['Ереван', 'Гюмри', 'Ванадзор', 'Вагаршапат', 'Абовян', 'Капан', 'Раздан', 'Армавир', 'Гавар', 'Артик', 'Чаренцаван', 'Севан', 'Масис', 'Арташат', 'Иджеван', 'Горис', 'Аштарак', 'Дилижан', 'Джермук'];
+// Город везде хранится и показывается латиницей (решение владельца от 28.12.2026). Тот же список в auth.js, сверяет test/city.test.js.
+export const CITIES = ['Yerevan', 'Gyumri', 'Vanadzor', 'Vagharshapat', 'Abovyan', 'Kapan', 'Hrazdan', 'Armavir', 'Gavar', 'Artik', 'Charentsavan', 'Sevan', 'Masis', 'Artashat', 'Ijevan', 'Goris', 'Ashtarak', 'Dilijan', 'Jermuk'];
+const TOWN = new Map([['erevan', 'Yerevan'], ['эчмиадзин', 'Vagharshapat'], ['էջմիածին', 'Vagharshapat'], ['echmiadzin', 'Vagharshapat'], ['ejmiatsin', 'Vagharshapat']]);
+for (const row of ROWS) if (CITIES.includes(row[1]) || ['Moscow', 'Saint Petersburg', 'Riga'].includes(row[1])) for (const w of row) TOWN.set(w.toLowerCase(), row[1]);
+/** Город латиницей, на каком бы языке его ни ввели. Незнакомый остаётся как есть. */
+export const cityName = (s) => { const v = String(s ?? '').trim(); return TOWN.get(v.toLowerCase()) ?? v; };
+/** Все написания города: по ним его находит поиск. */
+export const cityWords = (city) => [...TOWN].filter(([, en]) => en === city).map(([w]) => w).join(' ');
+/** Город уже назван в адресе, пусть и на другом языке: второй раз его не показывают. */
+export const cityInside = (address, city) => { const a = String(address ?? '').toLowerCase(); return !!city && [city.toLowerCase(), ...[...TOWN].filter(([, en]) => en === city).map(([w]) => w)].some((w) => a.includes(w)); };
+export default ROWS;
