@@ -7,7 +7,7 @@ function hapticPaint() { const r = $id('hapticRow'); if (!r || !window.hkHaptic)
 document.addEventListener('DOMContentLoaded', hapticPaint);
 function toast(t) { const el = $id('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2200); }
 
-/* Справочник врачей и медцентров. Демо-данных нет: список заполнится реальными аккаунтами с сервера. */
+/* Справочник врачей и медцентров. Список приходит с сервера, у демо аккаунтов в имени метка «· Демо». */
 const DOCS = [];
 
 /* подписки врачей и центров: чем выше тариф, тем выше и чаще показ в лентах */
@@ -20,7 +20,7 @@ const planW = d => PLANS[d.plan].w;
 const ORGS = DOCS.filter(d => d.org);
 const clinicOf = d => ORGS.find(c => c.staff.includes(d.id));
 /* Записаться можно к врачу, который подключён к медцентру, или в медцентр, где есть такие врачи. То же правило проверяет сервер. */
-const canBook = d => !d.uid || (d.org ? d.staff.length > 0 : !!clinicOf(d));
+const canBook = d => !d.uid || (!d.demo && (d.org ? d.staff.length > 0 : !!clinicOf(d)));   // к демо аккаунту записаться нельзя, сервер тоже не даст
 /* Своя страница врача или медцентра в справочнике (у пациента её нет). */
 const myDoc = () => DOCS.find(d => d.uid && (d.me || (window.HK_UID && d.uid === window.HK_UID))) || null;
 const phoneOf = d => d.phone || '';
@@ -356,8 +356,8 @@ async function loadDirectory(force) {
   rows = rows.map(x => ({ ...x, name: H(x.name), specialty: H(x.specialty), extra: (x.specialtiesExtra || []).map(H), city: H(x.city), address: H(x.address), phone: H(x.phone), hours: H(x.hours), nick: H(x.nick),
     education: (x.education || []).map(e => ({ title: H(e.title), place: H(e.place), year: e.year, photo: /^\/api\/app\/diplomas\/[0-9a-f-]{36}$/.test(e.photo || '') ? e.photo : '', pdf: !!e.pdf })) }));
   rows.forEach((x, i) => {
-    const w = String(x.name || '').trim().split(/\s+/), clinic = x.kind === 'clinic';
-    DOCS.push({ id: i, uid: x.id, org: clinic, kind: x.kind, full: x.name || 'Без имени', short: clinic ? x.name : (w.length > 1 ? `Dr ${w[1]} ${w[0]}` : w[0] ? `Dr ${w[0]}` : 'Врач'),   // врач везде — «Dr Имя Фамилия», полное ФИО только на его странице
+    const mark = x.demo ? ' · Демо' : '', w = String(x.name || '').replace(/ · Демо$/, '').trim().split(/\s+/), clinic = x.kind === 'clinic';   // короткое имя метку «Демо» не теряет
+    DOCS.push({ id: i, uid: x.id, org: clinic, kind: x.kind, full: x.name || 'Без имени', short: clinic ? x.name : (w.length > 1 ? `Dr ${w[1]} ${w[0]}` : w[0] ? `Dr ${w[0]}` : 'Врач') + mark, demo: !!x.demo,   // врач везде — «Dr Имя Фамилия», полное ФИО только на его странице
       spec: clinic ? 'Медцентр' : (x.specialty || 'Врач'), specs: clinic ? [] : [x.specialty || 'Врач', ...(x.extra || [])], city: x.city, cityWords: x.cityWords || '', exp: x.experience || 0, nick: x.nick, page: x.page, plan: PLAN_MAP[x.plan] || 'free',
       rating: x.rating || 0, reviews: x.reviews || 0, address: x.address, phone: x.phone, hours: x.hours, bio: x.bio, education: x.education || [],
       verified: x.verified, celebrity: x.celebrity, photo: x.avatar, staffU: x.staff || [], staff: [], cabinet: !!x.cabinet, hasPosts: !!x.hasPosts, hasSvc: !!x.hasServices, hasGal: !!x.hasGallery, me: !!x.me, online: !!x.online });
@@ -434,6 +434,7 @@ function fillProfile(d) {
   const own = !!(d.uid && (d.uid === window.HK_UID || (d.nick && window.PATIENT && d.nick === window.PATIENT.login)));
   $id('screen-profile').classList.toggle('own', own);
   $id('screen-profile').classList.toggle('nobook', !canBook(d));
+  $id('screen-profile').classList.toggle('demo', !!d.demo);   // без кнопок записи, звонка и сообщения
   $id('pFav').classList.toggle('liked', FAV.has(d.id));
   curDoc = d;
   $id('pAvatar').innerHTML = avaHTML(d) + (d.online ? '<i class="dot-online"></i>' : '');
@@ -445,7 +446,7 @@ function fillProfile(d) {
   $id('pBadge').innerHTML = tickOf(d) && `<use href="#i-verified-${tickOf(d)}"/>`;
   $id('pNick').textContent = d.nick ? '@' + d.nick : '';   // без значка тарифа
   $id('pSub').innerHTML = `<span class="sub-spec">${subOf(d)}</span><span class="sub-rate">${rateLine(d)}</span>`;
-  $id('pVerified').textContent = d.uid && !d.verified ? 'Документы ещё не проверены HealKap' : d.org ? 'Лицензия проверена!' : 'Документы проверены!';
+  $id('pVerified').textContent = d.demo ? 'Демо аккаунт. Запись, переписка и звонки отключены' : d.uid && !d.verified ? 'Документы ещё не проверены HealKap' : d.org ? 'Лицензия проверена!' : 'Документы проверены!';
   $id('pVerified').classList.toggle('unverified', !!(d.uid && !d.verified));
   $id('pRating').innerHTML = d.reviews ? `<b>${d.reviews.toLocaleString('en-US')} ${revWord(d.reviews)}</b><small>Средний рейтинг: <em>${d.rating} ${icon('star')}</em></small>` : `<b>Отзывов пока нет</b><small>Отзыв можно оставить после приёма или заказа</small>`;
 
@@ -866,7 +867,7 @@ function renderMarket() {
         <p class="p-title">${pEsc(p.title)}</p>
         <div class="p-foot">
           <button class="p-fav${FAVP.has(p.id) ? ' on' : ''}" data-pfav="${p.id}" aria-label="В избранное">${icon('heart')}</button>
-          ${p.inStock ? `<button class="add-cart" data-pid="${p.id}" aria-label="В корзину">${icon('bag')}</button>` : '<span class="p-out">Нет в наличии</span>'}
+          ${p.inStock ? `<button class="add-cart" data-pid="${p.id}" aria-label="В корзину">${icon('bag')}</button>` : `<span class="p-out">${p.demo ? 'Не продаётся' : 'Нет в наличии'}</span>`}
         </div>
       </div>
     </article>`;

@@ -63,7 +63,7 @@ export default async function (app) {
               (SELECT count(*)::int FROM clinic_members m WHERE m.clinic_id = u.id AND m.status = 'active') AS members,
               (SELECT count(*)::int FROM clinic_members m WHERE m.clinic_id = u.id AND m.role = 'owner' AND m.status = 'invited') AS waiting
          FROM users u LEFT JOIN clinics c ON c.user_id = u.id
-        WHERE u.role = 'clinic' AND u.status IN ('active','suspended') AND ${ps.sql} ORDER BY coalesce(c.status IN ('pending','review'), false) DESC, waiting DESC, u.created_at DESC LIMIT 200`, ps.args)).rows
+        WHERE u.role = 'clinic' AND u.status IN ('active','suspended') AND ${ps.sql} ORDER BY coalesce(c.status IN ('pending','review'), false) DESC, waiting DESC, u.demo, u.created_at DESC LIMIT 200`, ps.args)).rows
       .map((r) => ({ ...r, number: r.number && clinicNumber(r.number) }));
   });
 

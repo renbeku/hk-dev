@@ -8,7 +8,7 @@ import { dropAppts, lockUserAppts } from './appt-care.js';
 const ident = (s) => { if (!/^[a-z_][a-z0-9_]*$/.test(s)) throw new Error('bad identifier ' + s); return `"${s}"`; };
 
 let FKS = null;
-async function foreignKeys(q) {
+export async function foreignKeys(q) {
   if (FKS) return FKS;
   FKS = (await q.query(`
     SELECT c.conrelid::regclass::text AS tbl, a.attname AS col, c.confrelid::regclass::text AS ref, ra.attname AS refcol,
@@ -21,7 +21,7 @@ async function foreignKeys(q) {
 }
 
 /** Удаляет строки table, где col = ANY(ids), предварительно разобравшись со всеми строками, которые на них ссылаются. */
-async function del(q, fks, table, col, ids, depth = 0) {
+export async function del(q, fks, table, col, ids, depth = 0) {
   if (!ids.length) return;
   if (depth > 8) throw new Error('purge: too deep at ' + table);
   for (const fk of fks.filter((f) => f.ref === table)) {

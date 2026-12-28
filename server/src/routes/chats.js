@@ -7,6 +7,7 @@ import { pushToUsers } from '../push.js';
 import { entitlements } from './billing.js';
 import { AVATAR_URL } from './app-avatar.js';
 import { careName, pubName } from '../names.js';
+import { notDemo } from '../demo.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const APP_ROLES = ['patient', 'doctor', 'clinic'];
@@ -148,7 +149,7 @@ export default async function (app) {
     const u = (await db.query(`SELECT u.id, u.login, u.role, ${AVATAR_URL('u')} AS avatar, hk_care_name(u.display_name, u.role) AS name,
         (u.role IN ('doctor','clinic') AND EXISTS (SELECT 1 FROM profiles p WHERE p.user_id = u.id)) AS pro
       FROM users u
-      WHERE u.login = $1 AND u.id <> $2 AND u.role = ANY($3) AND u.status = 'active'
+      WHERE u.login = $1 AND u.id <> $2 AND u.role = ANY($3) AND u.status = 'active' AND NOT u.demo
         AND (u.dm_policy = 'all' OR (u.role IN ('doctor','clinic') AND EXISTS (SELECT 1 FROM profiles p WHERE p.user_id = u.id)))
         AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.blocker_id = $2 AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = $2))`, [nick, me.id, APP_ROLES])).rows[0];
     if (!u) throw new HttpError(404, 'user_not_found');
@@ -178,6 +179,7 @@ export default async function (app) {
       const ex = (await q.query('SELECT id FROM chats WHERE (starter_id = $1 AND pro_id = $2) OR (starter_id = $2 AND pro_id = $1) ORDER BY last_at DESC LIMIT 1', [me, to])).rows[0];
       if (ex) return { id: ex.id };
       if (await blockedBetween(q, me, to)) throw new HttpError(404, 'recipient_not_found');
+      await notDemo(q, to);
       const t = (await q.query(`SELECT u.role, u.dm_policy, EXISTS (SELECT 1 FROM profiles p WHERE p.user_id = u.id) AS has_page FROM users u WHERE u.id = $1 AND u.status = 'active'`, [to])).rows[0];
       const pro = t && ['doctor', 'clinic'].includes(t.role) && t.has_page;
       const peer = !pro && t && APP_ROLES.includes(t.role) && APP_ROLES.includes(req.auth.user.role) && t.dm_policy === 'all';
