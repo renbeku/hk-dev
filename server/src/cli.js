@@ -6,6 +6,8 @@ import { generateEncKeyPair, sha256, newToken } from './crypto.js';
 import { audit, revokeUserSessions, tx } from './lib.js';
 import { genVapidKeys } from './push.js';
 import { createInterface } from 'node:readline/promises';
+import { COUNT_RU, countDemo, createDemo, deleteDemo, listDemo } from './demo.js';
+import { writeFileSync } from 'node:fs';
 import { initKeys, trustKeys, listKeys } from './console-keys.js';
 
 const [cmd, ...args] = process.argv.slice(2);
@@ -30,6 +32,10 @@ if (cmd === 'migrate') {
 const db = makePool(cfg.databaseUrl);
 const link = (t) => `${cfg.origin}/${cfg.panelPath}/#enroll=${t}`;
 const cli = { role: 'superadmin', id: null };
+const ask = async (q) => { const rl = createInterface({ input: process.stdin, output: process.stdout }); try { return /^\s*(да|yes|y)\s*$/i.test(await rl.question(q)); } finally { rl.close(); } };
+const demoText = (n) => Object.entries(COUNT_RU).map(([k, v]) => `${v}: ${n[k]}`).join('\n');
+/** Список демо данных в файл (по умолчанию /root/healkap-demo-list.csv). */
+const demoFile = async () => { const f = args[0] || '/root/healkap-demo-list.csv'; writeFileSync(f, await listDemo(db, cfg.origin), { mode: 0o600 }); console.log(`Полный список: ${f}`); };
 
 try {
   if (cmd === 'owner-init') {
@@ -76,14 +82,26 @@ try {
   } else if (cmd === 'console-keys' && args[0] === 'init') {
     await initKeys(db, cfg);   // вызывает install.sh
   } else if (cmd === 'console-keys' && args[0] === 'trust') {
-    const ok = await trustKeys(db, cfg, async (q) => {
-      const rl = createInterface({ input: process.stdin, output: process.stdout });
-      try { return /^\s*(да|yes|y)\s*$/i.test(await rl.question(q)); } finally { rl.close(); }
-    });
+    const ok = await trustKeys(db, cfg, ask);
     if (!ok) process.exitCode = 1;
   } else if (cmd === 'console-keys' && args[0] === 'list') {
     listKeys();
+  } else if (cmd === 'demo-create') {
+    const n = await createDemo(db, { actor: cli });
+    console.log(n ? `Демо данные созданы.\n${demoText(n)}` : 'Демо данные уже есть, ничего не добавлено.');
+    await demoFile();
+  } else if (cmd === 'demo-list') {
+    console.log(demoText(await countDemo(db)));
+    await demoFile();
+  } else if (cmd === 'demo-delete') {
+    const now = await countDemo(db);
+    if (!now.clinics && !now.doctors && !now.patients) console.log('Демо данных нет.');
+    else {
+      console.log(`Будут стёрты только демо данные:\n${demoText(now)}`);
+      if (await ask('Стереть без возможности вернуть? Напишите «да»: ')) { await deleteDemo(db, { actor: cli }); console.log('Демо данные стёрты. Настоящие аккаунты не изменены.'); }
+      else console.log('Отменено, ничего не стёрто.');
+    }
   } else {
-    console.log('Команды: gen-keys | gen-vapid | migrate | owner-init [имя] | recovery-start <код> | recovery-complete | console-keys trust|list');
+    console.log('Команды: gen-keys | gen-vapid | migrate | owner-init [имя] | recovery-start <код> | recovery-complete | console-keys trust|list | demo-create | demo-list | demo-delete');
   }
 } finally { await db.end(); }

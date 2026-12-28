@@ -15,7 +15,7 @@ import { lockUserAppts, pauseAppts, resumeAppts } from '../appt-care.js';
 import { localDay, TODAY_SQL, TZ, TZ_SQL, validDay, zoneOf } from '../zone.js';
 import { byCur, platformCurrency } from '../currency.js';
 import { AUDIT_COLS, AUDIT_FROM, describeAudit } from '../audit-view.js';
-import { careName } from '../names.js';
+import { DEMO, careName } from '../names.js';
 import { PANEL_PHOTO } from './app-avatar.js';
 
 const uuid = { type: 'string', format: 'uuid' };
@@ -45,13 +45,13 @@ export default async function (app) {
   app.get('/accounts', { preHandler: perm('accounts'), schema: { querystring: { type: 'object', properties: { kind: { enum: ['doctor', 'patient', 'clinic'] }, q: str(80), limit: { type: 'integer', minimum: 1, maximum: 200 } } } } }, async (req) => {
     const ps = personSearch(cfg.hmacKey, req.query.q, 'u', 2);
     return (await db.query(
-      `SELECT u.id, u.display_name, u.role, u.status, u.created_at, u.deleted_at, u.purge_at, p.verified, p.verify_status, u.totp_secret IS NOT NULL AS twofa, ${PANEL_PHOTO('u')} AS photo,
+      `SELECT u.id, u.display_name, u.role, u.status, u.demo, u.created_at, u.deleted_at, u.purge_at, p.verified, p.verify_status, u.totp_secret IS NOT NULL AS twofa, ${PANEL_PHOTO('u')} AS photo,
               (SELECT c.status FROM clinics c WHERE c.user_id = u.id) AS clinic_status,
               CASE WHEN u.role IN ('doctor','clinic') THEN coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = u.id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') END AS plan
          FROM users u LEFT JOIN profiles p ON p.user_id = u.id
         WHERE u.role NOT IN ('superadmin','admin') AND ($1::text IS NULL OR u.role = $1)
           AND ${ps.sql}
-        ORDER BY u.created_at DESC LIMIT $6`,
+        ORDER BY u.demo, u.created_at DESC LIMIT $6`,
       [req.query.kind ?? null, ...ps.args, req.query.limit ?? 100])).rows;
   });
 
@@ -198,14 +198,15 @@ export default async function (app) {
     }
     if (b.birth) { const d = new Date(b.birth + 'T00:00:00Z'); if (isNaN(d) || d > new Date() || d.getUTCFullYear() < 1900) throw new HttpError(400, 'bad_birth'); }
     return tx(db, async (q) => {
-      const u = (await q.query(`SELECT role, login, display_name, city, birth, sex FROM users WHERE id = $1 AND role IN ('patient','doctor','clinic') FOR UPDATE`, [uid])).rows[0];
+      const u = (await q.query(`SELECT role, login, display_name, demo, city, birth, sex FROM users WHERE id = $1 AND role IN ('patient','doctor','clinic') FOR UPDATE`, [uid])).rows[0];
       if (!u) throw new HttpError(404, 'not_found');
       // По почте восстанавливают общий пароль медцентра: сменивший её админ мог бы войти вместо медцентра.
       if (b.email && u.role === 'clinic' && req.auth.user.role !== 'superadmin' && !req.auth.head) throw new HttpError(403, 'clinic_email_locked');
       if (b.sex && u.role !== 'patient') throw new HttpError(400, 'sex_patient_only');
       if (b.birth && u.role === 'clinic') throw new HttpError(400, 'clinic_no_birth');
       const changed = [];
-      if (b.name && b.name.trim() !== u.display_name) { await q.query('UPDATE users SET display_name = $2 WHERE id = $1', [uid, b.name.trim()]); changed.push('name'); }
+      const name = b.name && (u.demo ? b.name.replace(DEMO, '').trim() + DEMO : b.name.trim());   // демо аккаунт метку не теряет
+      if (name && name !== u.display_name) { await q.query('UPDATE users SET display_name = $2 WHERE id = $1', [uid, name]); changed.push('name'); }
       if (b.city && b.city.trim() !== u.city) { await q.query('UPDATE users SET city = $2 WHERE id = $1', [uid, b.city.trim()]); changed.push('city'); }
       if (b.birth) { await q.query('UPDATE users SET birth = $2 WHERE id = $1', [uid, b.birth]); changed.push('birth'); }
       if (b.sex && b.sex !== u.sex) { await q.query('UPDATE users SET sex = $2 WHERE id = $1', [uid, b.sex]); changed.push('sex'); }
@@ -288,7 +289,7 @@ export default async function (app) {
   // Выбор участников для новой записи: только имена и id активных врачей и пациентов.
   app.get('/records/participants', { preHandler: perm('records'), schema: { querystring: { type: 'object', required: ['role'], properties: { role: { enum: ['doctor', 'patient'] }, q: str(80) } } } }, async (req) => {
     const ps = personSearch(cfg.hmacKey, req.query.q, 'u', 2);
-    return (await db.query(`SELECT u.id, u.display_name FROM users u WHERE u.role = $1 AND u.status = 'active' AND ${ps.sql} ORDER BY u.display_name LIMIT 30`, [req.query.role, ...ps.args])).rows;
+    return (await db.query(`SELECT u.id, u.display_name FROM users u WHERE u.role = $1 AND u.status = 'active' AND NOT u.demo AND ${ps.sql} ORDER BY u.display_name LIMIT 30`, [req.query.role, ...ps.args])).rows;
   });
   // Свободное время для записи (doctor) или переноса (record): те же окна, что видит пациент в приложении.
   app.get('/records/slots', { preHandler: perm('records'), schema: { querystring: { type: 'object', properties: { doctor: uuid, clinic: uuid, record: uuid, from: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' } } } } }, async (req) => {
@@ -416,7 +417,7 @@ export default async function (app) {
     const currency = await platformCurrency(db);
     const money = (await db.query(`SELECT currency, sum(amount)::float8 AS "revenueMinor", round(avg(amount))::float8 AS "avgMinor", count(*)::int AS n
         FROM (SELECT ${PAID} FROM appointments a LEFT JOIN clinics c ON c.user_id = a.clinic_id WHERE ${w} AND a.status = 'done') x WHERE amount > 0 GROUP BY 1`)).rows.sort(byCur(currency));
-    const users = (await db.query(`SELECT role, count(*)::int n FROM users WHERE status = 'active' AND role IN ('patient','doctor','clinic') GROUP BY role`)).rows;
+    const users = (await db.query(`SELECT role, count(*)::int n FROM users WHERE status = 'active' AND NOT demo AND role IN ('patient','doctor','clinic') GROUP BY role`)).rows;
     const popular = (await db.query(`SELECT coalesce(nullif(coalesce(p.specialty, e.specialty),''),'Без специальности') name, count(*)::int n FROM appointments a LEFT JOIN profiles p ON p.user_id = a.doctor_id LEFT JOIN clinic_ex_doctors e ON e.id = a.ex_doctor_id WHERE ${w} GROUP BY 1 ORDER BY n DESC LIMIT 5`)).rows;
     const series = (await db.query(`SELECT to_char(starts_at AT TIME ZONE ${TZ_SQL}, 'YYYY-MM-DD') AS day, count(*)::int n FROM appointments a WHERE a.status IN ('confirmed','arrived','started','done') AND starts_at >= now() - interval '30 days' GROUP BY 1 ORDER BY 1`)).rows;
     return { money, currency, consultations: tot.n, online: tot.online, offline: tot.offline, users: Object.fromEntries(users.map((u) => [u.role, u.n])), popular, series };

@@ -88,7 +88,7 @@ private fun JsonElement.specs() = (listOf(text("specialty")) + strings("specialt
     val clinic = d.str("kind") == "clinic"; val all = dir.value.orEmpty(); var tab by remember { mutableStateOf("about") }; var book by remember { mutableStateOf(false) }
     val page = load("page$id") { Hk.api.get("/app/profiles/$id/page") }; val reviews = load("rev$id") { Hk.api.get("/public/profiles/$id/reviews").items() }
     val posts = load("feed") { Hk.api.get("/app/hk/feed?limit=20").items() }; val work = all.filter { it.str("kind") == "clinic" && id in it.strings("staff") }
-    val canBook = if (clinic) d.strings("staff").isNotEmpty() || !d.bool("cabinet") else work.isNotEmpty()
+    val demo = d.bool("demo"); val canBook = if (demo) false else if (clinic) d.strings("staff").isNotEmpty() || !d.bool("cabinet") else work.isNotEmpty()
     fun write(call: Boolean? = null) = Hk.act { val c = Hk.chats.start(id); if (call == null) Nav.go(Route.Room(c)) else { Hk.chats.open(c); Calls.start(c, id, d.title(), d.str("avatar"), call) } }
     val mic = permission(android.Manifest.permission.RECORD_AUDIO) { ok -> if (ok) write(false) else Hk.say(tr("Нет доступа к микрофону")) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
@@ -103,12 +103,12 @@ private fun JsonElement.specs() = (listOf(text("specialty")) + strings("specialt
             d.str("nick")?.let { Txt("@$it", 14.5.sp, Blue) }
             Txt(if (clinic) tr("Медцентр") + d.text("city").let { if (it.isEmpty()) "" else ", " + tr("г. {1}", tr(it)) } else (d.specs().ifEmpty { listOf("Врач") }).map { tr(it) }.joinToString(", "), 14.5.sp, Muted, align = TextAlign.Center)
             if (!clinic) Txt(listOfNotNull(d.int("experience")?.takeIf { it > 0 }?.let { plural(it, "стаж {1} год", "стаж {1} года", "стаж {1} лет") }, d.text("city").ifEmpty { null }?.let { tr(it) }).joinToString(" · "), 14.sp, Muted)
-            Txt(if ((d.int("reviews") ?: 0) == 0) tr("Рейтинга пока нет") else rate(d), 14.sp, Muted); Gap(16.dp)
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Txt(if ((d.int("reviews") ?: 0) == 0) tr("Рейтинга пока нет") else rate(d), 14.sp, Muted); Gap(if (demo) 4.dp else 16.dp)
+            if (!demo) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 if (canBook) Btn(tr("Запись на приём"), Modifier.weight(1f)) { book = true } else Btn(tr("Написать"), Modifier.weight(1f), icon = R.drawable.ic_chat) { write() }
                 IconBtn(R.drawable.ic_phonef, tr("Позвонить"), 50.dp) { mic() }; if (canBook) IconBtn(R.drawable.ic_chat, tr("Написать"), 50.dp) { write() }
             }
-            Gap(12.dp); Txt(tr(if (!d.bool("verified")) "Документы ещё не проверены HealKap" else if (clinic) "Лицензия проверена!" else "Документы проверены!"), 14.sp, if (d.bool("verified")) Green else Muted, FontWeight.Medium)
+            Gap(12.dp); Txt(tr(if (demo) "Демо аккаунт. Запись, переписка и звонки отключены" else if (!d.bool("verified")) "Документы ещё не проверены HealKap" else if (clinic) "Лицензия проверена!" else "Документы проверены!"), 14.sp, if (d.bool("verified")) Green else Muted, FontWeight.Medium)
             Gap(14.dp)
             Chips(listOfNotNull("about" to tr(if (clinic) "О нас" else "О враче"), if (d.bool("hasServices")) "services" to tr("Услуги") else null, if (d.bool("hasGallery")) "gallery" to tr("Галерея") else null, if (d.bool("hasPosts")) "posts" to tr("Посты") else null, "reviews" to tr("Отзывы")), tab) { tab = it }
         } }

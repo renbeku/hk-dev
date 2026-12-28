@@ -134,7 +134,7 @@ export default async function (app) {
   // ---- Публичная часть (без входа) ----
   app.get('/public/profile/:nick', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } }, schema: { params: { type: 'object', properties: { nick: { type: 'string', pattern: '^[A-Za-z0-9_.]{3,30}$' } } } } }, async (req, reply) => {
     const p = (await db.query(
-      `SELECT p.*, u.display_name, u.city,
+      `SELECT p.*, u.display_name, u.city, u.demo,
               coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = p.user_id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') AS plan,
               (SELECT round(avg(rating)::numeric, 1) FROM reviews r WHERE r.profile_id = p.user_id AND r.status = 'published') AS rating,
               (SELECT count(*)::int FROM reviews r WHERE r.profile_id = p.user_id AND r.status = 'published') AS reviews,
@@ -156,7 +156,8 @@ export default async function (app) {
         WHERE s.doctor_id = $1 AND cp.published AND cp.nick IS NOT NULL AND u.status = 'active' ORDER BY u.display_name`, [p.user_id])).rows : [];
     const reviews = (await db.query(`SELECT rating, left(body, 600) AS body, created_at FROM reviews WHERE profile_id = $1 AND status = 'published' ORDER BY created_at DESC LIMIT 20`, [p.user_id])).rows;
     reply.header('Cache-Control', 'public, max-age=60');
-    return { kind: p.kind, nick: p.nick, name: p.display_name, plan: p.plan, verified: p.verified, celebrity: p.celebrity, specialty: p.specialty, specialtiesExtra: p.specialties_extra || [], city: p.city, experienceYears: p.experience_years,
+    if (p.demo) reply.header('X-Robots-Tag', 'noindex');
+    return { kind: p.kind, nick: p.nick, name: p.display_name, demo: p.demo, plan: p.plan, verified: p.verified, celebrity: p.celebrity, specialty: p.specialty, specialtiesExtra: p.specialties_extra || [], city: p.city, experienceYears: p.experience_years,
       bio: p.bio, address: p.address, phone: p.kind === 'clinic' ? p.public_phone : null, hours: p.hours, languages: p.languages, education: p.edu_all, services: p.services,
       rating: p.rating ? Number(p.rating) : null, reviewsCount: p.reviews, reviews,
       avatar: m.find((x) => x.kind === 'avatar')?.url ?? null, gallery: m.filter((x) => x.kind === 'gallery').map((x) => x.url), staff, clinics };
@@ -169,7 +170,7 @@ export default async function (app) {
     if (!html) throw new HttpError(404, 'not_found');
     const nick = /^[A-Za-z0-9_.]{3,30}$/.test(req.params.nick) ? req.params.nick : null;
     const p = nick && (await db.query(
-      `SELECT p.kind, p.nick, p.specialty, p.bio, u.id AS uid, u.display_name, u.city,
+      `SELECT p.kind, p.nick, p.specialty, p.bio, u.id AS uid, u.display_name, u.city, u.demo,
               (SELECT id FROM profile_media m WHERE m.profile_id = p.user_id AND m.kind = 'avatar' ORDER BY pos, created_at LIMIT 1) AS avatar_id,
               (SELECT extract(epoch FROM ua.updated_at)::bigint FROM user_avatars ua WHERE ua.user_id = p.user_id) AS ua_v
          FROM profiles p JOIN users u ON u.id = p.user_id WHERE lower(p.nick) = lower($1) AND p.published AND u.status = 'active'`, [nick])).rows[0];
@@ -181,7 +182,9 @@ export default async function (app) {
     // Та же аватарка, что в приложении: фото страницы профиля, иначе фото, которое человек поставил себе в приложении.
     const img = p.avatar_id ? `${app.cfg.origin}/api/public/profile-media/${p.avatar_id}`
       : p.ua_v ? `${app.cfg.origin}/api/public/user-avatar/${p.uid}?v=${p.ua_v}` : `${app.cfg.origin}/p/app/assets/icons/heart-share.jpg`;
+    if (p.demo) reply.header('X-Robots-Tag', 'noindex');   // вымышленные врачи не попадают в поисковики
     const meta = [
+      ...(p.demo ? ['<meta name="robots" content="noindex">'] : []),
       `<meta name="description" content="${attr(desc)}">`,
       `<meta property="og:type" content="profile">`, `<meta property="og:site_name" content="HealKap">`,
       `<meta property="og:title" content="${attr(`${name} · ${what}`)}">`, `<meta property="og:description" content="${attr(desc)}">`,
@@ -209,7 +212,7 @@ export default async function (app) {
     const rows = (await db.query(
       `WITH cur AS (SELECT DISTINCT ON (user_id) user_id, plan_id FROM subscriptions WHERE effective_at <= now() ORDER BY user_id, effective_at DESC),
             rv AS (SELECT profile_id, count(*)::int n, round(avg(rating)::numeric, 1)::float avg FROM reviews WHERE status = 'published' GROUP BY profile_id)
-       SELECT p.user_id AS id, p.kind, u.display_name AS name, u.city, ${ONLINE('u')} AS online, p.nick, p.published, p.specialty, p.specialties_extra, p.experience_years, p.address, p.public_phone, p.hours, p.bio, p.education || ${diplomaEdu('p', '/api/app/diplomas/')} AS education,
+       SELECT p.user_id AS id, p.kind, u.display_name AS name, u.demo, u.city, ${ONLINE('u')} AS online, p.nick, p.published, p.specialty, p.specialties_extra, p.experience_years, p.address, p.public_phone, p.hours, p.bio, p.education || ${diplomaEdu('p', '/api/app/diplomas/')} AS education,
               p.verified, p.celebrity, coalesce(cur.plan_id, 'free') AS plan, coalesce(rv.n, 0) AS reviews, coalesce(rv.avg, 0) AS rating,
               ${AVATAR_URL('u')} AS avatar, jsonb_array_length(p.services) > 0 AS has_services,
               EXISTS (SELECT 1 FROM profile_media m WHERE m.profile_id = p.user_id AND m.kind = 'gallery') AS has_gallery,
@@ -222,11 +225,11 @@ export default async function (app) {
         WHERE u.status = 'active' AND u.role IN ('doctor', 'clinic')
           AND NOT EXISTS (SELECT 1 FROM clinics hc WHERE hc.user_id = u.id AND hc.status <> 'active')   -- новый медцентр виден после подтверждения HealKap
         -- Порядок в поиске: сам врач (медцентр) — всегда первым у себя; дальше — логика платформы:
-        -- выше тариф, отметка «Проверено», «Знаменитость», рейтинг, число отзывов; при равенстве — по имени.
-        ORDER BY (p.user_id = $1) DESC, coalesce(pl.rank, 0) DESC, p.verified DESC, p.celebrity DESC,
+        -- настоящие раньше демо, выше тариф, отметка «Проверено», «Знаменитость», рейтинг, число отзывов; при равенстве — по имени.
+        ORDER BY (p.user_id = $1) DESC, u.demo, coalesce(pl.rank, 0) DESC, p.verified DESC, p.celebrity DESC,
                  coalesce(rv.avg, 0) DESC, coalesce(rv.n, 0) DESC, u.display_name LIMIT 2000`, [req.auth.user.id])).rows;
     reply.header('Cache-Control', 'no-store');
-    return rows.map((r) => ({ id: r.id, kind: r.kind, name: r.name, city: r.city || '', nick: r.nick || '', page: !!(r.published && r.nick), specialty: r.specialty || '', specialtiesExtra: r.specialties_extra || [], experience: r.experience_years,
+    return rows.map((r) => ({ id: r.id, kind: r.kind, name: r.name, demo: r.demo, city: r.city || '', nick: r.nick || '', page: !!(r.published && r.nick), specialty: r.specialty || '', specialtiesExtra: r.specialties_extra || [], experience: r.experience_years,
       address: r.address || '', phone: r.kind === 'clinic' ? r.public_phone || '' : '', hours: r.hours || '', bio: r.bio || '', education: r.education || [], verified: r.verified, celebrity: r.celebrity, plan: r.plan,
       reviews: r.reviews, rating: r.rating, avatar: r.avatar || null, staff: r.staff || [], cabinet: r.cabinet, hasPosts: r.has_posts, hasServices: r.has_services, hasGallery: r.has_gallery, me: r.id === req.auth.user.id, online: !!r.online }));
   });

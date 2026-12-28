@@ -14,6 +14,7 @@ import { audit, tx, HttpError, validateReason } from '../lib.js';
 import { notify } from '../notify.js';
 import { sniff } from './hk-messages.js';
 import { AVATAR_URL } from './app-avatar.js';
+import { DEMO } from '../names.js';
 import { CURRENCIES, platformCurrency, roundTo } from '../currency.js';
 import { SAVED_BODY, savedApply, savedClean, savedOf } from '../market-saved.js';
 
@@ -114,11 +115,12 @@ export default async function (app) {
 
   // Карточка товара для витрины и списков.
   const SELLER = `u.id AS seller_uid, hk_pub_name(u.display_name, u.role) AS seller_name, u.login AS seller_login, ${AVATAR_URL('u')} AS seller_avatar,
-    coalesce(pr.verified, false) AS seller_verified, hk_feature(p.seller_id, 'capsule.priority') = 'true'::jsonb AS promo`;
+    coalesce(pr.verified, false) AS seller_verified, u.demo, NOT u.demo AND hk_feature(p.seller_id, 'capsule.priority') = 'true'::jsonb AS promo`;
   const photosOf = (p, live = true) => `coalesce((SELECT json_agg(ph.id ORDER BY ph.pos) FROM product_photos ph WHERE ph.product_id = ${p}.id AND ph.live = ${live}), '[]')`;
   const card = (r) => ({
     id: r.id, kind: r.kind, title: r.title, category: r.category, price: +r.price, oldPrice: r.old_price && +r.old_price, currency: r.currency, descr: r.descr, specs: r.specs,
-    inStock: r.in_stock, delivery: r.delivery, pickup: r.pickup, photos: r.photos, publishedAt: r.published_at,
+    inStock: r.in_stock && !r.demo, demo: !!r.demo,   // демо товар купить нельзя, и прежние версии приложений видят его как «Нет в наличии»
+    delivery: r.delivery, pickup: r.pickup, photos: r.photos, publishedAt: r.published_at,
     seller: { uid: r.seller_uid, name: r.seller_name, login: r.seller_login, avatar: r.seller_avatar, verified: r.seller_verified }, promo: r.promo,
   });
 
@@ -126,7 +128,7 @@ export default async function (app) {
   app.get('/public/market', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async () => {
     const rows = (await db.query(`SELECT p.*, ${SELLER}, ${photosOf('p')} AS photos
       FROM products p JOIN users u ON u.id = p.seller_id LEFT JOIN profiles pr ON pr.user_id = u.id
-      WHERE ${LIVE()} ORDER BY p.published_at DESC LIMIT 500`)).rows;
+      WHERE ${LIVE()} ORDER BY u.demo, p.published_at DESC LIMIT 500`)).rows;
     return { categories: CATEGORIES, products: rows.map(card) };
   });
   app.get('/public/market/rules', async () => ({ rules: MARKET_RULES, categories: CATEGORIES }));
@@ -265,11 +267,12 @@ export default async function (app) {
     const seen = new Map(b.items.filter((it) => it.price !== undefined).map((it) => [it.id, it]));   // цена, которую видел покупатель
     for (const it of b.items) qty.set(it.id, Math.min(9, (qty.get(it.id) || 0) + it.qty));
     return tx(db, async (q) => {
-      const rows = (await q.query(`SELECT p.id, p.title, p.price::float8, p.currency, p.kind, p.seller_id, p.in_stock, p.delivery, p.pickup, hk_pub_name(u.display_name, u.role) AS seller_name
+      const rows = (await q.query(`SELECT p.id, p.title, p.price::float8, p.currency, p.kind, p.seller_id, p.in_stock, p.delivery, p.pickup, u.demo, hk_pub_name(u.display_name, u.role) AS seller_name
         FROM products p JOIN users u ON u.id = p.seller_id WHERE p.id = ANY($1) AND ${LIVE()}`, [[...qty.keys()]])).rows;
       if (rows.length !== qty.size) throw new HttpError(409, 'product_unavailable');
       for (const p of rows) {
         if (p.seller_id === uid) throw new HttpError(400, 'own_product', { title: p.title });
+        if (p.demo) throw new HttpError(409, 'demo_product', { title: p.title.replace(DEMO, '') });
         if (!p.in_stock) throw new HttpError(409, 'out_of_stock', { title: p.title });
         if (seen.has(p.id) && (seen.get(p.id).price !== p.price || (seen.get(p.id).currency || 'RUB') !== p.currency)) throw new HttpError(409, 'price_changed', { title: p.title });
         if (!p[b.ship]) throw new HttpError(409, b.ship === 'delivery' ? 'no_delivery' : 'no_pickup', { title: p.title });

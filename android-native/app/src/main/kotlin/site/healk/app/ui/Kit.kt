@@ -111,7 +111,7 @@ fun Modifier.tap(enabled: Boolean = true, label: String? = null, role: Role = Ro
 }
 
 @Composable fun Txt(s: String, size: TextUnit = 15.sp, color: Color = White, weight: FontWeight = FontWeight.Normal, modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE, align: TextAlign = TextAlign.Start, italic: Boolean = false) =
-    Text(s, modifier, color = color, fontSize = size, lineHeight = size * 1.32f, letterSpacing = 0.sp, fontWeight = weight, fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align)
+    Text(s, modifier, color = color, fontSize = size, lineHeight = size * 1.32f, letterSpacing = 0.sp, fontWeight = weight, fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal, maxLines = lines, overflow = if (lines == 1 && s.endsWith(DEMO)) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis, textAlign = align)   // длинное имя сокращается в середине, метка «Демо» видна всегда
 
 @Composable fun Ic(@DrawableRes id: Int, size: Dp = 22.dp, color: Color = White, desc: String? = null, modifier: Modifier = Modifier) = Icon(painterResource(id), desc, modifier.size(size), tint = color)
 
@@ -184,7 +184,9 @@ enum class Kind { BLUE, GLASS, RED }
 /* ---------- люди ---------- */
 
 /** Имя врача на экране: «Dr Имя Фамилия». Каталог присылает «Фамилия Имя Отчество». */
-fun docName(kind: String, name: String): String = if (kind != "doctor" || name.startsWith("Dr ")) name else name.trim().split(Regex("\\s+")).let { p -> "Dr " + if (p.size > 1) p[1] + " " + p[0] else p[0] }
+/** Метка демо аккаунта в конце имени, короткое имя её не теряет. */
+const val DEMO = " · Демо"
+fun docName(kind: String, name: String): String = if (kind != "doctor" || name.startsWith("Dr ")) name else name.removeSuffix(DEMO).trim().split(Regex("\\s+")).let { p -> "Dr " + if (p.size > 1) p[1] + " " + p[0] else p[0] } + if (name.endsWith(DEMO)) DEMO else ""
 fun initials(name: String): String = name.removePrefix("Dr ").split(' ').filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1).uppercase() }
 
 @Composable fun Avatar(name: String, url: String?, size: Dp = 46.dp, ring: Boolean = false, online: Boolean = false) = Box(Modifier.size(size)) {
