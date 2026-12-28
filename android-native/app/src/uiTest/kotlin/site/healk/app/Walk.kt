@@ -30,7 +30,7 @@ import site.healk.core.at
 import site.healk.core.str
 import site.healk.core.text
 
-/** Путь пациента по приложению против настоящего сервера (test-server). Один и тот же на компьютере и на эмуляторе. */
+/** Путь пациента и врача по приложению против настоящего сервера (test-server). Один и тот же на компьютере и на эмуляторе. */
 class Walk(private val ui: ComposeTestRule, private val base: String, private val limit: Long = 25_000, private val shot: (String) -> Unit) {
     fun tool(name: String, vararg a: Pair<String, Any?>): JsonElement = okhttp3.OkHttpClient.Builder().readTimeout(java.time.Duration.ofSeconds(60)).build()
         .newCall(Request.Builder().url("$base/test/$name").post(obj(*a).toString().toRequestBody("application/json".toMediaType())).build()).execute().use { check(it.isSuccessful) { "$name ${it.code}" }; J.parseToJsonElement(it.body.string()) }
@@ -56,15 +56,19 @@ class Walk(private val ui: ComposeTestRule, private val base: String, private va
     private fun code(c: String) = c.forEach { tap("$it") }
     private fun back() = press("Назад")
     /** Вернуться к вкладкам, как бы глубоко ни ушли. */
-    private fun home() { while (!find(hasContentDescription("Маркетплейс"))) back() }
+    private fun home() { while (find(hasContentDescription("Назад"))) back() }
+    /** Вход по паролю и первый код пароль, до ленты. */
+    private fun enter(role: String, login: String) {
+        see("Добро пожаловать"); tap(role); see(if (role == "Врач") "Вход для врачей" else "Вход для пациентов"); tap("Войти по паролю"); type("Логин", login); type("Пароль", "Secret12"); tap("Войти")
+        see("Создайте код пароль"); code("258025"); see("Повторите код пароль"); code("258025")
+        wait("лента") { find(hasText("Измеряйте давление", substring = true)) || find(hasText("Не сейчас")) }; if (find(hasText("Не сейчас"))) tap("Не сейчас")
+    }
 
     fun all() {
         val me = tool("person", "role" to "patient"); val login = me.text("login"); val ids = tool("ids")
         // Вход
-        see("Вход для пациентов"); shot("01-вход"); tap("Войти по паролю"); type("Логин", login); type("Пароль", "Secret12"); shot("02-пароль"); tap("Войти")
-        see("Создайте код пароль"); shot("03-код-пароль"); code("258025"); see("Повторите код пароль"); code("258025")
+        see("Добро пожаловать"); shot("01-вход"); press("Меню"); see("Вход для медцентров"); shot("02-меню"); press("Закрыть"); enter("Пациент", login)
         // Лента
-        wait("лента") { find(hasText("Измеряйте давление", substring = true)) || find(hasText("Не сейчас")) }; if (find(hasText("Не сейчас"))) tap("Не сейчас")
         see("Измеряйте давление"); shot("04-лента"); press("Комментарии"); see("Комментарии"); val word = "Спасибо, " + login; type("Добавить комментарий…", word); press("Отправить"); wait("комментарий") { find(hasText(word) and !hasSetTextAction()) }; shot("05-пост"); back()
         // Фото в посте: двойное касание ставит отметку и второй раз её не снимает, удержание увеличивает, касание открывает
         see("Измеряйте давление"); val likes = { tool("sql", "q" to "SELECT l.post_id FROM hk_post_likes l JOIN users u ON u.id = l.user_id WHERE u.login = '$login'").toString().contains("post_id") }
@@ -90,21 +94,40 @@ class Walk(private val ui: ComposeTestRule, private val base: String, private va
         for ((row, seen, name) in listOf(Triple("Мои документы", "Документов пока нет", "23-документы"), Triple("Избранные врачи", "Dr Aram", "24-избранные"), Triple("Изменить данные", "Отправить на проверку", "25-данные"), Triple("Пароль и безопасность", "Сохранить пароль", "26-безопасность"), Triple("Шифрование переписки", "Создать код восстановления", "27-шифрование"), Triple("Конфиденциальность", "Писать мне по нику", "28-конфиденциальность"), Triple("Связанные устройства", "Это устройство", "29-устройства"), Triple("Язык", "English", "30-язык"))) { tap(row); see(seen); shot(name); back() }
         tap("Язык"); tap("Հայերեն"); wait("армянский") { find(hasText("Լեզու")) }; press("Հետ"); shot("32-настройки-hy"); tap("Լեզու"); tap("Русский"); back()
         // Блокировка экрана и выход
-        ui.runOnUiThread { Hk.stage = Hk.Stage.LOCKED }; see("Введите код пароль"); shot("33-блокировка"); code("111222"); see("Неверный код пароль"); code("258025"); press("Профиль и настройки"); tap("Выйти из аккаунта"); see("Вы сможете войти снова"); ui.onAllNodes(hasText("Выйти") and hasClickAction()).onLast().performClick(); see("Вход для пациентов")
+        ui.runOnUiThread { Hk.stage = Hk.Stage.LOCKED }; see("Введите код пароль"); shot("33-блокировка"); code("111222"); see("Неверный код пароль"); code("258025"); leave()
     }
+    fun leave() { press("Профиль и настройки"); tap("Выйти из аккаунта"); see("Вы сможете войти снова"); ui.onAllNodes(hasText("Выйти") and hasClickAction()).onLast().performClick(); see("Добро пожаловать") }
 
     /** Новый человек: почта, код из письма, анкета. Кнопка внизу видна без прокрутки, причина отказа рядом с ней, анкета не теряется. */
     fun signup() {
         val n = System.nanoTime() % 100_000_000; val mail = "new$n@example.com"
-        see("Вход для пациентов"); type("Почта или логин", mail); tap("Получить код"); see("Введите код из письма"); type("Код из письма", tool("mail", "to" to mail).text("code"))
+        see("Добро пожаловать"); tap("Пациент"); see("Вход для пациентов"); shot("49-почта"); type("Почта или логин", mail); tap("Получить код"); see("Введите код из письма"); type("Код из письма", tool("mail", "to" to mail).text("code"))
         see("Регистрация пациента"); shot("50-анкета"); shown("Зарегистрироваться"); press2("Зарегистрироваться"); see("Логин: от 3 до 16"); shown("Логин: от 3 до 16")
-        type("Логин", "new$n"); see("Логин свободен"); type("Фамилия", "Asatryan "); type("Имя", "Anna’"); type("Дата рождения", "03031991"); tap("Мужской"); see("Yerevan"); type("Город", "Ереван"); see("Город: только латинские буквы"); clear("Город"); shown("Город: только латинские буквы"); check(!find(hasText("Ереван"))); shot("53-не-латиница"); type("Город", "Erevan")
+        type("Логин", "new$n"); see("Логин свободен"); type("Фамилия", "Asatryan "); type("Имя", "Анна"); see("Имя: только латинские буквы"); clear("Имя"); check(!find(hasText("Анна"))); shot("53-не-латиница"); type("Имя", "Anna’"); type("Дата рождения", "03031991"); tap("Пол"); tap("Мужской"); tap("Город"); tap("Gyumri")
         press2("Зарегистрироваться"); see("Нужно согласие с документами"); shown("Нужно согласие с документами"); shot("51-анкета-ошибка")
-        tap("Политика конфиденциальности"); see("Редакция"); back(); see("Логин свободен"); see("Asatryan"); see("03.03.1991"); see("Erevan")
+        tap("Политика конфиденциальности"); see("Редакция"); back(); see("Логин свободен"); see("Asatryan"); see("03.03.1991"); see("Gyumri")
         ui.onAllNodes(hasText("Я принимаю документы HealKap", substring = true)).onLast().let { runCatching { it.performScrollTo() }; it.performClick() }; gone("Нужно согласие с документами"); shot("52-анкета-готова")
         press2("Зарегистрироваться"); see("Создайте код пароль"); code("258025"); see("Повторите код пароль"); code("258025")
         wait("лента") { find(hasText("Измеряйте давление", substring = true)) || find(hasText("Не сейчас")) }
         check(tool("sql", "q" to "SELECT display_name FROM users WHERE login = 'new$n'").toString().contains("Asatryan Anna"))
+    }
+
+    /** Врач: заявка нового врача, затем кабинет готового. */
+    fun doctor() {
+        val n = System.nanoTime() % 100_000_000; val mail = "dr$n@example.com"
+        see("Добро пожаловать"); tap("Врач"); see("Вход для врачей"); type("Почта или логин", mail); tap("Получить код"); see("Введите код из письма"); type("Код из письма", tool("mail", "to" to mail).text("code"))
+        see("Регистрация врача"); type("Логин", "dr$n"); see("Логин свободен"); type("Фамилия", "Asatryan"); type("Имя", "Anna"); type("Дата рождения", "03031981"); tap("Город"); tap("Gyumri"); tap("Специальность"); tap("Терапевт"); type("Стаж, лет", "12"); shot("60-анкета-врача")
+        ui.onAllNodes(hasText("Я принимаю документы HealKap", substring = true)).onLast().let { runCatching { it.performScrollTo() }; it.performClick() }; press2("Зарегистрироваться"); see("Заявка отправлена"); shot("61-заявка"); tap("Понятно")
+        enter("Врач", tool("person", "role" to "doctor", "pro" to true).text("login")); shot("62-лента")
+        press("Новый пост"); see("Отправить на проверку"); shot("63-новый-пост"); back()
+        press("Профиль и настройки"); see("Работа"); see("Терапевт, стаж 8 лет"); shot("64-настройки")
+        for ((row, seen, name) in listOf(Triple("Моя страница", "Услуги", "65-страница"), Triple("Мой график", "Календарь", "66-график"), Triple("Дипломы и сертификаты", "Пока ничего нет", "67-дипломы"), Triple("Мои посты", "Постов пока нет", "68-посты"), Triple("Мои товары", "товаров по вашему тарифу", "69-товары"), Triple("Заказы покупателей", "Активных заказов нет", "70-заказы"), Triple("Изменить данные", "Дополнительные специальности", "71-данные"), Triple("Подписка", "Pro", "72-подписка"))) { tap(row); see(seen); shot(name); back() }
+        // Врач отправляет пост, меняет описание и добавляет специальность, закрывает день для записи
+        tap("Мои посты"); press("Новый пост"); type("О чём хотите рассказать?", "Приём по субботам с девяти утра"); tap("Отправить на проверку"); see("Приём по субботам"); see("На проверке"); shot("75-пост-на-проверке"); home()
+        tap("Моя страница"); type("О себе", "Принимаю взрослых."); tap("Отправить на проверку"); see("Изменения на проверке"); shot("76-страница-на-проверке"); back()
+        tap("Изменить данные"); tap("Добавить специальность"); tap("Кардиолог"); shot("77-специальность"); tap("Отправить на проверку"); see("Специальности: Терапевт, Кардиолог"); back()
+        tap("Мой график"); tap("Выходной"); see("День отмечен выходным"); shot("78-выходной"); back()
+        press("Поиск"); see("Это вы"); shot("73-поиск"); tap("Dr Aram"); see("Документы проверены!"); check(!find(hasText("Запись на приём"))) { "врач видит запись" }; shot("74-чужая-страница"); home(); leave()
     }
     private fun shown(t: String) { val r = ui.onAllNodes(hasText(t, substring = true)).onLast().fetchSemanticsNode(); val h = ui.onAllNodes(androidx.compose.ui.test.isRoot()).onFirst().fetchSemanticsNode().size.height; check(r.boundsInRoot.height >= r.size.height - 1 && r.positionInRoot.y + r.size.height <= h) { "не видно без прокрутки: $t" } }
     private fun photo(f: androidx.compose.ui.test.TouchInjectionScope.() -> Unit) { wait("фото") { find(hasContentDescription("Фото")) }; ui.onAllNodes(hasContentDescription("Фото")).onFirst().performTouchInput(f); ui.waitForIdle() }

@@ -54,6 +54,8 @@ object Hk {
 
     var stage by mutableStateOf(Stage.AUTH)
     var me by mutableStateOf<JsonElement>(EMPTY); private set
+    /** Врач: свой кабинет вместо записей и избранного пациента. */
+    val pro: Boolean get() = me.str("role") == "doctor" || me.str("role") == "clinic"
     var toast by mutableStateOf<Pair<String, Long>?>(null)
     var unreadNotes by mutableStateOf(0)
     var haptics by mutableStateOf(true)
@@ -103,9 +105,9 @@ object Hk {
     /** Действие без показа ошибки: фоновое обновление. */
     fun go(f: suspend () -> Unit) = scope.launch { try { f() } catch (e: CancellationException) { throw e } catch (_: Exception) {} }
 
-    /** Действие человека: ошибка показывается словами. */
-    fun act(done: () -> Unit = {}, f: suspend () -> Unit) = scope.launch {
-        try { f() } catch (e: CancellationException) { throw e } catch (e: Exception) { say(errText(e)) } finally { done() }
+    /** Действие человека: ошибка показывается словами. [words]: что значат ответы сервера именно на этом экране. */
+    fun act(done: () -> Unit = {}, words: Map<String, String> = emptyMap(), f: suspend () -> Unit) = scope.launch {
+        try { f() } catch (e: CancellationException) { throw e } catch (e: Exception) { say(errText(e, words)) } finally { done() }
     }
 
     fun tick(strong: Boolean = false) {
@@ -126,7 +128,8 @@ object Cache {
     fun clear() = map.clear()
 }
 
-fun errText(e: Throwable): String {
+fun errText(e: Throwable, words: Map<String, String> = emptyMap()): String {
+    words[(e as? HkError)?.code]?.let { return tr(it) }
     val c = (e as? HkError) ?: return tr("Не получилось. Попробуйте ещё раз")
     if (c.net) return tr("Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.")
     return when (c.code) {
