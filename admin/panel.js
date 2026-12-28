@@ -572,6 +572,7 @@ const can = (m, p) => own(m) || m.permissions.includes(p);
 const staffOk = (m) => own(m) || !!m.head;
 // Каждая функция живёт на одной странице. Страница = набор одинаковых блоков (заголовок, пояснение, содержимое, кнопки внизу).
 const PAGE_DEFS = {
+  demo776: { title: 'Демо-аккаунты', icon: 'users', ok: own },
   accounts: { title: 'Аккаунты', icon: 'users', ok: (m) => can(m, 'accounts') },
   clinics: { title: 'Медцентры', icon: 'doc', ok: staffOk },
   records: { title: 'Записи', icon: 'calendar', ok: (m) => can(m, 'records') },
@@ -610,7 +611,7 @@ const PAGE_ALIAS = { settings: 'platform', security: 'profile' };
 // Нижнее меню. Группы с top: true открываются кнопками в шапке и в меню не показываются.
 const GROUPS = [
   { id: 'home', label: 'Главная', icon: 'home', pages: ['home'] },
-  { id: 'people', label: 'Люди', icon: 'users', pages: ['accounts', 'clinics', 'records'] },
+  { id: 'people', label: 'Люди', icon: 'users', pages: ['accounts', 'clinics', 'records', 'demo776'] },
   { id: 'team', label: 'Команда', icon: 'shield', pages: ['admins', 'roles', 'payroll', 'staffchat'] },
   { id: 'moderation', label: 'Проверка', icon: 'check', pages: ['moderation', 'licenses', 'catalog'] },
   { id: 'finance', label: 'Финансы', icon: 'finance', pages: ['tariffs', 'subs', 'coins', 'stats'] },
@@ -638,7 +639,7 @@ function fitTitle() {   // длинный заголовок страницы у
   while ((t.scrollWidth > t.clientWidth + 0.5 || t.scrollHeight > t.clientHeight + 1) && fs > 13) { fs -= 1; t.style.setProperty('font-size', fs + 'px', 'important'); }
   t.style.overflowWrap = t.scrollWidth > t.clientWidth + 0.5 ? 'anywhere' : '';   // слово длиннее строки даже мелким шрифтом (армянский)
 }
-const PAGES = { notes: pgNotes, note: pgNote, mailsent: pgMailSent, mailview: pgMailView, event: pgEvent, home: pgHome, accounts: pgAccounts, clinics: pgClinics, records: pgRecords, admins: pgAdmins, roles: pgRoles, payroll: pgPayroll, staffchat: pgStaffChat, moderation: pgModeration, licenses: pgLicenses, catalog: pgCatalog, tariffs: pgTariffs, subs: pgSubs, coins: pgCoins, stats: pgStats, platform: pgPlatform, look: pgLook, audit: pgAudit, seclog: pgSecLog, emergency: pgEmergency, hkmsg: pgHkMsg, hkpush: pgHkPush, feed: pgFeed, hkpage: pgHkPage, monitor: pgMonitor, profile: pgProfile, mypay: pgMyPay };
+const PAGES = { notes: pgNotes, note: pgNote, mailsent: pgMailSent, mailview: pgMailView, event: pgEvent, home: pgHome, demo776: pgDemo776, accounts: pgAccounts, clinics: pgClinics, records: pgRecords, admins: pgAdmins, roles: pgRoles, payroll: pgPayroll, staffchat: pgStaffChat, moderation: pgModeration, licenses: pgLicenses, catalog: pgCatalog, tariffs: pgTariffs, subs: pgSubs, coins: pgCoins, stats: pgStats, platform: pgPlatform, look: pgLook, audit: pgAudit, seclog: pgSecLog, emergency: pgEmergency, hkmsg: pgHkMsg, hkpush: pgHkPush, feed: pgFeed, hkpage: pgHkPage, monitor: pgMonitor, profile: pgProfile, mypay: pgMyPay };
 const visible = (id) => id === 'home' || PAGE_DEFS[id].ok(state.me);
 const groupOf = (page) => GROUPS.find((g) => g.pages.includes(page));
 let depth = 0; // сколько шагов вглубь сделано внутри панели (для «назад»)
@@ -772,6 +773,58 @@ const foldList = (items, open = false) => {
   const btn = h('button', { class: 'btn sm fold-btn', onclick: () => { btn.textContent = list.classList.toggle('folded') ? more : 'Свернуть'; } }, open ? 'Свернуть' : more);
   return h('div', {}, list, btn);
 };
+async function pgDemo776(el) {
+  const d = await api('GET', '/demo776');
+  const box = h('div', { class: 'card' });
+  const active = d.profiles.length > 0;
+  let busy = false;
+  const control = (action, label, explanation) => h('button', {
+    class: 'btn ' + (action === 'remove' ? 'danger' : 'primary'),
+    onclick: async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const reason = await askReason(label, explanation, { danger: action === 'remove', okLabel: label });
+        if (!reason) return;
+        await act(() => api('POST', '/demo776', {
+          batch: d.batch, revision: d.revision, action, confirm: true, reason
+        }), 'Сохранено');
+        if (state.page === 'demo776' && state.me) await render();
+      } finally { busy = false; }
+    }
+  }, label);
+  box.append(h('h2', {}, 'Демо-аккаунты'), pill(!active ? 'Не созданы' : d.visible ? 'Видны в поиске' : 'Скрыты', d.visible ? 'green' : 'gray'),
+    h('p', { class: 'muted' }, d.batch + ' · 16 медцентров, 160 врачей, 600 пациентов'),
+    h('p', {}, 'В поиске отображаются только врачи и медцентры с пометкой «Демо». Пациенты видны только здесь. Вход, запись, переписка, уведомления и HealKoin отключены. Статистика платформы не меняется.'));
+  const actions = h('div', { class: 'row', style: 'flex-wrap:wrap;gap:8px' });
+  if (!active) actions.append(control('create', 'Создать 776 профилей', 'Группа будет скрыта до включения показа.'));
+  else actions.append(d.visible ? control('hide', 'Скрыть из поиска', 'Все демо-профили останутся в панели.') :
+    control('show', 'Показать в поиске', 'Пользователи приложения увидят 176 демонстрационных профилей.'),
+    control('remove', 'Удалить группу', 'Будут удалены только 776 демо-профилей ' + d.batch + '. Настоящие аккаунты сохранятся.'));
+  box.append(actions);
+  el.append(box);
+  if (!active) return;
+  const filter = h('select', { 'aria-label': 'Тип профиля' }, ...[['','Все'],['clinic','Медцентры'],['doctor','Врачи'],['patient','Пациенты']].map(([value,label]) => h('option',{ value },label)));
+  const query = h('input', { type: 'search', placeholder: 'Имя, город, специальность или ID' });
+  const list = h('div', { class: 'list' }), nav = h('div', { class: 'row sp' });
+  el.append(h('div', { class: 'card' }, query, filter, nav, list));
+  function draw(page = 0) {
+    const term = query.value.toLowerCase().trim();
+    const rows = d.profiles.filter(p => (!filter.value || filter.value === p.role) &&
+      [p.name,p.city,p.specialty,p.workplace,p.id].join(' ').toLowerCase().includes(term));
+    const offset = page * 20;
+    nav.replaceChildren(h('button', { class: 'btn', disabled: !page, onclick: () => draw(page - 1) }, 'Назад'),
+      h('small', {}, rows.length ? (offset + 1) + '-' + Math.min(rows.length, offset + 20) + ' из ' + rows.length : 'Нет совпадений'),
+      h('button', { class: 'btn', disabled: offset + 20 >= rows.length, onclick: () => draw(page + 1) }, 'Далее'));
+    list.replaceChildren(...rows.slice(offset, offset + 20).map(p => h('details', { style: 'padding:12px 0;overflow-wrap:anywhere' },
+      h('summary', { style: 'cursor:pointer' }, h('img', { src: API + '/demo776/' + p.id + '/avatar', alt: '', loading: 'lazy', style: 'width:42px;height:42px;border-radius:50%;vertical-align:middle;margin-right:8px' }), p.name,
+        h('div',{ class:'muted' }, [p.specialty || ROLE_RU[p.role],p.city,p.workplace].filter(Boolean).join(' · '))),
+      h('p', {}, [p.bio,p.hours,p.years && 'Стаж (лет) - ' + p.years].filter(Boolean).join(' ')), h('small',{},p.id))));
+  }
+  query.oninput = filter.onchange = () => draw();
+  draw();
+}
+
 async function pgHome(el) {
   const d = await api('GET', '/dashboard');
   if (!own(state.me)) return pgAdminHome(el, d);
