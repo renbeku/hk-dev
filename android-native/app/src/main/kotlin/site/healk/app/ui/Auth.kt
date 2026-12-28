@@ -29,6 +29,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +37,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -64,6 +67,7 @@ private enum class Step { MAIL, CODE, PASSWORD, TWOFA, SIGNUP, FORGOT }
     var captcha by remember { mutableStateOf<JsonElement?>(null) }; var answer by remember { mutableStateOf("") }
     var langs by remember { mutableStateOf(false) }; var doc by remember { mutableStateOf<String?>(null) }
 
+    val keep = rememberSaveableStateHolder()   // анкета цела, пока человек читает документы или заново подтверждает почту
     LaunchedEffect(wait > 0) { while (wait > 0) { delay(1000); wait-- } }
     fun to(s: Step) { step = s; error = null; code = "" }
     BackHandler(step != Step.MAIL) { to(Step.MAIL) }
@@ -93,7 +97,7 @@ private enum class Step { MAIL, CODE, PASSWORD, TWOFA, SIGNUP, FORGOT }
     }
 
     if (doc != null) { BackHandler { doc = null }; LegalView(doc!!) { doc = null }; return }
-    if (step == Step.SIGNUP) { SignupScreen(signup, id, { doc = it }, { to(Step.MAIL) }) { Hk.enter(it) }; return }
+    if (step == Step.SIGNUP) { keep.SaveableStateProvider("signup") { SignupScreen(signup, id, { doc = it }, { to(Step.MAIL) }) { Hk.enter(it) } }; return }
 
     Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 10.dp).height(44.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -118,8 +122,8 @@ private enum class Step { MAIL, CODE, PASSWORD, TWOFA, SIGNUP, FORGOT }
             }
             Step.CODE, Step.TWOFA -> {
                 fun check() = run { next(if (step == Step.CODE) Hk.api.post("/app/auth/code/verify", obj("ticket" to ticket, "code" to code)) else Hk.api.post("/app/auth/login/2fa", obj("ticket" to ticket, "code" to code.trim()))) }
-                Block { Field(tr(if (step == Step.CODE) "Код из письма" else "Код из приложения"), code, { v -> code = if (step == Step.CODE) v.filter(Char::isDigit).take(6) else v.take(12); if (step == Step.CODE && code.length == 6) check() }, "000000", type = if (step == Step.CODE) KeyboardType.Number else KeyboardType.Text, action = ImeAction.Go, onDone = ::check) }
-                Fault(error); Btn(tr("Войти"), Modifier.fillMaxWidth(), busy = busy, enabled = code.length >= 6, onClick = ::check)
+                Block { Field(tr(if (step == Step.CODE) "Код из письма" else "Код из приложения"), code, { v -> code = if (step == Step.CODE) v.filter(Char::isDigit).take(6) else v.take(12); if (step == Step.CODE && code.length == 6) check() }, "000000", type = if (step == Step.CODE) KeyboardType.Number else KeyboardType.Text, action = ImeAction.Go, onDone = { check() }) }
+                Fault(error); Btn(tr("Войти"), Modifier.fillMaxWidth(), busy = busy, enabled = code.length >= 6, onClick = { check() })
                 if (step == Step.CODE) {
                     Link(if (wait > 0) tr("Отправить снова через") + " " + mmss(wait) else tr("Отправить снова"), Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp), enabled = wait == 0) { ask() }
                     Link(tr("Другая почта"), Modifier.align(Alignment.CenterHorizontally)) { to(Step.MAIL) }
@@ -130,17 +134,17 @@ private enum class Step { MAIL, CODE, PASSWORD, TWOFA, SIGNUP, FORGOT }
                 fun login() = run { next(Hk.api.post("/app/auth/login", obj("login" to id.trim(), "password" to pass, *human()))) }
                 Block {
                     Field(tr("Логин"), id, { id = it }, tr("Ваш логин"), type = KeyboardType.Email); Line()
-                    Field(tr("Пароль"), pass, { pass = it }, tr("Пароль от аккаунта"), type = KeyboardType.Password, secret = true, action = ImeAction.Go, onDone = ::login)
+                    Field(tr("Пароль"), pass, { pass = it }, tr("Пароль от аккаунта"), type = KeyboardType.Password, secret = true, action = ImeAction.Go, onDone = { login() })
                 }
                 Human(captcha, answer, { answer = it }) { run { picture() } }; Fault(error)
-                Btn(tr("Войти"), Modifier.fillMaxWidth(), busy = busy, enabled = id.isNotBlank() && pass.isNotEmpty(), onClick = ::login)
+                Btn(tr("Войти"), Modifier.fillMaxWidth(), busy = busy, enabled = id.isNotBlank() && pass.isNotEmpty(), onClick = { login() })
                 Link(tr("Войти по коду из письма"), Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp)) { to(Step.MAIL) }
                 Link(tr("Забыли пароль?"), Modifier.align(Alignment.CenterHorizontally)) { to(Step.FORGOT) }
             }
             else -> {
                 fun send() = run { Hk.api.post("/app/auth/reset/request", obj("email" to id.trim())); Hk.say(tr("Если такая почта есть у нас, письмо со ссылкой уже отправлено")); to(Step.PASSWORD) }
-                Block { Field(tr("Почта"), id, { id = it }, "name@example.com", type = KeyboardType.Email, action = ImeAction.Go, onDone = ::send) }
-                Fault(error); Btn(tr("Отправить ссылку"), Modifier.fillMaxWidth(), busy = busy, enabled = '@' in id, onClick = ::send)
+                Block { Field(tr("Почта"), id, { id = it }, "name@example.com", type = KeyboardType.Email, action = ImeAction.Go, onDone = { send() }) }
+                Fault(error); Btn(tr("Отправить ссылку"), Modifier.fillMaxWidth(), busy = busy, enabled = '@' in id, onClick = { send() })
             }
         }
         Spacer(Modifier.weight(1f)); Gap(28.dp)
@@ -177,6 +181,7 @@ private enum class Step { MAIL, CODE, PASSWORD, TWOFA, SIGNUP, FORGOT }
 }
 
 /** Анкета нового пациента. Почта к этому моменту уже подтверждена кодом. */
+// Не писать onClick = ::send: такая ссылка равна прежней, Compose оставляет старую с пустыми значениями, и кнопка всегда отвечает ошибкой.
 @Composable private fun SignupScreen(ticket: String, mail: String, onDoc: (String) -> Unit, onBack: () -> Unit, onDone: (JsonElement) -> Unit) {
     var login by rememberSaveable { mutableStateOf("") }; var free by remember { mutableStateOf<Boolean?>(null) }
     var last by rememberSaveable { mutableStateOf("") }; var first by rememberSaveable { mutableStateOf("") }; var mid by rememberSaveable { mutableStateOf("") }
@@ -185,23 +190,26 @@ private enum class Step { MAIL, CODE, PASSWORD, TWOFA, SIGNUP, FORGOT }
     val good = Regex("^[A-Za-z0-9][A-Za-z0-9_]{2,15}$").matches(login)
     LaunchedEffect(login) { free = null; if (good) { delay(450); free = runCatching { Hk.api.get("/app/auth/login-available?login=$login").bool("available") }.getOrNull() } }
     fun latin(s: String) = s.filter { it in 'A'..'Z' || it in 'a'..'z' || it in " '’-" }.take(40)
+    LaunchedEffect(login, last, first, birth, sex, city, agree) { error = null }
     fun send() {
-        val b = birthOf(birth)
+        val b = birthOf(birth); val l = cleanName(last); val f = cleanName(first)
         error = when {
             !good -> tr("Логин: от 3 до 16 символов, латиница, цифры и _, начинается с буквы или цифры"); free == false -> tr("Этот логин уже занят")
-            last.isBlank() || first.isBlank() -> tr("Укажите фамилию и имя"); b == null -> tr("Проверьте дату рождения"); b.plusYears(16) > LocalDate.now() -> tr("Регистрация доступна с 16 лет")
+            l.isEmpty() || f.isEmpty() -> tr("Укажите фамилию и имя"); b == null -> tr("Проверьте дату рождения"); b.plusYears(16) > LocalDate.now() -> tr("Регистрация доступна с 16 лет")
             sex.isEmpty() -> tr("Выберите пол"); city.isBlank() -> tr("Выберите город"); !agree -> tr("Нужно согласие с документами HealKap"); else -> null
         }
         if (error != null || busy) return
         busy = true
         Hk.scope.launch0({ busy = false }) {
             try {
-                onDone(Hk.api.post("/app/auth/register", obj("role" to "patient", "login" to login, "last" to last.trim(), "first" to first.trim(), "mid" to mid.trim().ifEmpty { null }, "birth" to b.toString(), "sex" to sex, "city" to city.trim(),
+                onDone(Hk.api.post("/app/auth/register", obj("role" to "patient", "login" to login, "last" to l, "first" to f, "mid" to cleanName(mid).ifEmpty { null }, "birth" to b.toString(), "sex" to sex, "city" to city.trim(),
                     "email" to mail.trim(), "signup" to ticket, "consent" to obj("version" to Legal.version, "lang" to I18n.lang))).let { it.at("me") ?: it })
             } catch (e: HkError) { error = errText(e) }
         }
     }
-    Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
+    // Кнопка стоит внизу всегда: на невысоком экране анкета длиннее его, и под краем кнопку не искали бы.
+    Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding().imePadding()) {
+      Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
         Gap(10.dp); IconBtn(R.drawable.ic_back, tr("Назад"), onClick = onBack); Gap(16.dp)
         Txt(tr("Регистрация пациента"), 25.sp, weight = FontWeight.Bold)
         Txt(tr("Почта подтверждена. Придумайте логин и расскажите немного о себе."), 14.5.sp, Muted, modifier = Modifier.padding(top = 6.dp, bottom = 20.dp))
@@ -215,14 +223,23 @@ private enum class Step { MAIL, CODE, PASSWORD, TWOFA, SIGNUP, FORGOT }
         Block {
             DateField(tr("Дата рождения"), birth) { birth = it }; Line()
             Column(Modifier.padding(18.dp, 11.dp)) { Txt(tr("Пол"), 12.5.sp, Muted, modifier = Modifier.padding(bottom = 8.dp)); Tabs(listOf(tr("Женский"), tr("Мужской")), listOf("Женский", "Мужской").indexOf(sex)) { sex = listOf("Женский", "Мужской")[it] } }
-            Line(); Field(tr("Город"), city, { city = it.take(80) }, tr("Ереван"), action = ImeAction.Done)
+            Line(); Field(tr("Город"), city, { city = it.filter { c -> c !in "<>{}[]\\" }.take(80) }, tr("Ереван"), action = ImeAction.Done)
         }
         Gap(12.dp)
         Block { SwitchRow(null, tr("Я принимаю документы HealKap"), tr("Условия использования и Политику конфиденциальности"), agree, last = true) { agree = it } }
-        Row(Modifier.fillMaxWidth(), Arrangement.Center) { Link(tr("Условия использования"), size = 12.5.sp) { onDoc("terms") }; Link(tr("Политика конфиденциальности"), size = 12.5.sp) { onDoc("privacy") } }
-        Fault(error); Btn(tr("Зарегистрироваться"), Modifier.fillMaxWidth(), busy = busy, onClick = ::send); Gap(24.dp)
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) { Link(tr("Условия использования"), size = 12.5.sp) { onDoc("terms") }; Link(tr("Политика конфиденциальности"), size = 12.5.sp) { onDoc("privacy") } }
+        Gap(8.dp)
+      }
+      Line()
+      Column(Modifier.fillMaxWidth().padding(18.dp, 0.dp, 18.dp, 12.dp)) {
+        if (error == null) Gap(12.dp) else Fault(error)
+        Btn(tr("Зарегистрироваться"), Modifier.fillMaxWidth(), busy = busy, onClick = { send() })
+      }
     }
 }
+
+/** Имя так, как его принимает сервер: между словами один пробел, дефис или апостроф, по краям только буквы. */
+private fun cleanName(s: String) = s.replace('’', '\'').replace(Regex("([ '-])[ '-]+"), "$1").trim(' ', '\'', '-')
 
 fun birthOf(digits: String): LocalDate? = if (digits.length != 8) null else runCatching { LocalDate.of(digits.substring(4).toInt(), digits.substring(2, 4).toInt(), digits.take(2).toInt()) }.getOrNull()?.takeIf { it.year > 1900 && it < LocalDate.now() }
 
@@ -230,7 +247,7 @@ fun birthOf(digits: String): LocalDate? = if (digits.length != 8) null else runC
 @Composable fun DateField(label: String, digits: String, onChange: (String) -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 11.dp)) {
     Column {
         Txt(label, 12.5.sp, Muted, modifier = Modifier.padding(bottom = 3.dp))
-        androidx.compose.foundation.text.BasicTextField(digits, { v -> onChange(v.filter(Char::isDigit).take(8)) }, Modifier.fillMaxWidth(), textStyle = androidx.compose.ui.text.TextStyle(White, 16.sp), singleLine = true,
+        androidx.compose.foundation.text.BasicTextField(digits, { v -> onChange(v.filter(Char::isDigit).take(8)) }, Modifier.fillMaxWidth().semantics { contentDescription = label }, textStyle = androidx.compose.ui.text.TextStyle(White, 16.sp), singleLine = true,
             cursorBrush = androidx.compose.ui.graphics.SolidColor(Blue), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
             visualTransformation = Dots, decorationBox = { inner -> Box { if (digits.isEmpty()) Txt(tr("ДД.ММ.ГГГГ"), 16.sp, Dim); inner() } })
     }

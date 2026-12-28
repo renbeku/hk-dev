@@ -85,6 +85,23 @@ class Walk(private val ui: ComposeTestRule, private val base: String, private va
         ui.runOnUiThread { Hk.stage = Hk.Stage.LOCKED }; see("Введите код пароль"); shot("33-блокировка"); code("111222"); see("Неверный код пароль"); code("258025"); press("Профиль и настройки"); tap("Выйти из аккаунта"); see("Вы сможете войти снова"); ui.onAllNodes(hasText("Выйти") and hasClickAction()).onLast().performClick(); see("Вход для пациентов")
     }
 
+    /** Новый человек: почта, код из письма, анкета. Кнопка внизу видна без прокрутки, причина отказа рядом с ней, анкета не теряется. */
+    fun signup() {
+        val n = System.nanoTime() % 100_000_000; val mail = "new$n@example.com"
+        see("Вход для пациентов"); type("Почта или логин", mail); tap("Получить код"); see("Введите код из письма"); type("Код из письма", tool("mail", "to" to mail).text("code"))
+        see("Регистрация пациента"); shot("50-анкета"); shown("Зарегистрироваться"); press2("Зарегистрироваться"); see("Логин: от 3 до 16"); shown("Логин: от 3 до 16")
+        type("Логин", "new$n"); see("Логин свободен"); type("Фамилия", "Asatryan "); type("Имя", "Anna’"); type("Дата рождения", "03031991"); tap("Мужской"); type("Город", "Erevan")
+        press2("Зарегистрироваться"); see("Нужно согласие с документами"); shown("Нужно согласие с документами"); shot("51-анкета-ошибка")
+        tap("Политика конфиденциальности"); see("Редакция"); back(); see("Логин свободен"); see("Asatryan"); see("03.03.1991"); see("Erevan")
+        ui.onAllNodes(hasText("Я принимаю документы HealKap", substring = true)).onLast().let { runCatching { it.performScrollTo() }; it.performClick() }; gone("Нужно согласие с документами"); shot("52-анкета-готова")
+        press2("Зарегистрироваться"); see("Создайте код пароль"); code("258025"); see("Повторите код пароль"); code("258025")
+        wait("лента") { find(hasText("Измеряйте давление", substring = true)) || find(hasText("Не сейчас")) }
+        check(tool("sql", "q" to "SELECT display_name FROM users WHERE login = 'new$n'").toString().contains("Asatryan Anna"))
+    }
+    private fun shown(t: String) { val r = ui.onAllNodes(hasText(t, substring = true)).onLast().fetchSemanticsNode(); val h = ui.onAllNodes(androidx.compose.ui.test.isRoot()).onFirst().fetchSemanticsNode().size.height; check(r.boundsInRoot.height >= r.size.height - 1 && r.positionInRoot.y + r.size.height <= h) { "не видно без прокрутки: $t" } }
+    /** Нажать без прокрутки, как человек. */
+    private fun press2(t: String) { ui.onAllNodes(hasText(t) and hasClickAction()).onLast().performClick(); ui.waitForIdle() }
+
     private fun wait(f: () -> List<String>): String { var l = emptyList<String>(); wait("свободное время") { l = f(); l.isNotEmpty() }; return l.first() }
     /** Свободное время в окне записи. */
     private fun times() = ui.onAllNodes(SemanticsMatcher("время") { n -> n.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Text) { emptyList() }.any { Regex("\\d\\d:\\d\\d").matches(it.text) } && !n.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) && n.config.contains(androidx.compose.ui.semantics.SemanticsActions.OnClick) }).fetchSemanticsNodes(false).map { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text].first().text }

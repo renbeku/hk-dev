@@ -21,4 +21,6 @@ class TestApp : HkApp() { override fun start() { setTheme(R.style.App); Hk.start
 class ScreensTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
     @Test fun walk() = Walk(ui, SERVER, 10_000) { captureScreenRoboImage("build/screens/$it.png") }.all()
+    /** Экран ниже, буквы крупнее: на таком телефоне кнопка регистрации раньше уходила под край. */
+    @Test @Config(qualifiers = "w360dp-h720dp-420dpi", fontScale = 1.15f) fun signup() = Walk(ui, SERVER, 10_000) { captureScreenRoboImage("build/screens/$it.png") }.signup()
 }

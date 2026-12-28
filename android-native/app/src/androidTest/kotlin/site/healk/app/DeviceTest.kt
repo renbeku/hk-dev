@@ -15,6 +15,7 @@ class DeviceTest {
     @Test fun walk() {
         ui.runOnUiThread { I18n.set("ru") }   // эмулятор по умолчанию английский
         val dir = File(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null), "screens").apply { mkdirs() }
-        Walk(ui, BuildConfig.SERVER, 60_000) { n -> InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.let { b -> File(dir, "$n.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } } }.all()
+        val w = Walk(ui, BuildConfig.SERVER, 60_000) { n -> InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.let { b -> File(dir, "$n.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } } }
+        w.all(); w.signup()
     }
 }

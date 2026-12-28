@@ -179,7 +179,7 @@ private fun JsonElement.with(vararg f: Pair<String, Any?>) = JsonObject((this as
         if (reply != null) Row(Modifier.fillMaxWidth().padding(20.dp, 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Txt(tr("Ответ для") + " " + reply.at("author").text("name"), 13.sp, Muted); Box(Modifier.size(32.dp).tap(label = tr("Отменить ответ")) { reply = null }, Alignment.Center) { Ic(R.drawable.ic_close, 16.dp, Muted) } }
         Row(Modifier.navigationBarsPadding().padding(12.dp, 8.dp), Arrangement.spacedBy(8.dp), Alignment.Bottom) {
             Box(Modifier.weight(1f).glass()) { Field("", text, { text = it.take(1000) }, tr("Добавить комментарий…"), single = false) }
-            IconBtn(R.drawable.ic_sendup, tr("Отправить"), 46.dp, fill = Blue, enabled = text.isNotBlank() && !busy, onClick = ::send)
+            IconBtn(R.drawable.ic_sendup, tr("Отправить"), 46.dp, fill = Blue, enabled = text.isNotBlank() && !busy, onClick = { send() })
         }
     }
 }
