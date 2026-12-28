@@ -99,3 +99,5 @@ html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6) .cdoc .who b{ov
 #pRoot{padding-bottom:0}
 .p-logo{display:block;width:104PX;margin:28PX auto 0;padding:10PX 0 calc(env(safe-area-inset-bottom) + 28PX)}
 .p-logo img{display:block;width:100%;height:auto}
+/* Эмблема медцентра целиком: без размера картинка показывалась увеличенным углом. */
+html:not(#_x1) .logo-ava img{width:100%!important;height:100%!important;object-fit:cover!important}

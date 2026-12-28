@@ -31,7 +31,7 @@ import java.time.LocalDate
     var out by remember { mutableStateOf(false) }; var del by remember { mutableStateOf(false) }; var photo by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().scroll()) {
         val m = fresh.value ?: me; val card = dir.value?.find { it.str("id") == me.str("id") }
-        Top(tr("Настройки"), false) { Bell(); if (pro) IconBtn(R.drawable.ic_share, tr("Поделиться")) { sharePage(me) } }
+        Top(tr("Настройки"), false) { if (pro) IconBtn(R.drawable.ic_share, tr("Поделиться")) { sharePage(me) } }
         Column(Modifier.fillMaxWidth().padding(23.dp, 24.dp, 23.dp, 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.tap(label = tr("Фото профиля")) { photo = true }) { Avatar(m.text("name"), m.str("photo"), 167.dp, pro, online = true) }; Gap(11.dp)
             Row(verticalAlignment = Alignment.CenterVertically) { Txt(m.text("name"), 21.sp, weight = FontWeight.Bold, align = TextAlign.Center, modifier = Modifier.weight(1f, false)); card?.let { Badge(it.bool("verified"), it.text("plan"), it.bool("celebrity"), 27.dp) } }

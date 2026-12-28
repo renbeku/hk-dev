@@ -95,7 +95,7 @@ export default async function (app) {
     const email = /^[^@\s]+@[^@\s]+$/.test(q) ? hmac(cfg.hmacKey, 'email:' + q.toLowerCase()) : null;
     return (await db.query(
       `SELECT u.id, u.display_name AS name, u.role, u.city, coalesce(p.specialty, '') AS specialty FROM users u LEFT JOIN profiles p ON p.user_id = u.id
-        WHERE u.status = 'active' AND u.role = ANY($1::text[])
+        WHERE u.status = 'active' AND NOT u.demo AND u.role = ANY($1::text[])
           AND (${nameHas('u.display_name', '$5')} OR u.id::text ILIKE $2 || '%' OR u.phone_hash = $3 OR u.email_hash = $4)
         ORDER BY u.display_name LIMIT 20`,
       [req.query.role ? [req.query.role] : ROLES, esc, phone, email, nameWords(q)])).rows;
@@ -104,8 +104,8 @@ export default async function (app) {
   // Списки для кнопок «Специальность» и «Город».
   app.get('/panel/hk/facets', { preHandler: owner() }, async () => ({
     adminRoles: (await db.query(`SELECT r.id, r.name, count(u.id)::int n FROM admin_roles r LEFT JOIN admin_profiles ap ON ap.role_id = r.id LEFT JOIN users u ON u.id = ap.user_id AND u.status = 'active' GROUP BY r.id ORDER BY r.name`)).rows,
-    specialties: (await db.query(`SELECT s AS name, count(DISTINCT p.user_id)::int n FROM profiles p JOIN users u ON u.id = p.user_id, unnest(array_prepend(p.specialty, p.specialties_extra)) s WHERE u.status = 'active' AND s <> '' GROUP BY 1 ORDER BY 1`)).rows,
-    cities: (await db.query(`SELECT city AS name, count(*)::int n FROM users WHERE status = 'active' AND city <> '' GROUP BY 1 ORDER BY 1`)).rows,
+    specialties: (await db.query(`SELECT s AS name, count(DISTINCT p.user_id)::int n FROM profiles p JOIN users u ON u.id = p.user_id, unnest(array_prepend(p.specialty, p.specialties_extra)) s WHERE u.status = 'active' AND NOT u.demo AND s <> '' GROUP BY 1 ORDER BY 1`)).rows,
+    cities: (await db.query(`SELECT city AS name, count(*)::int n FROM users WHERE status = 'active' AND NOT demo AND city <> '' GROUP BY 1 ORDER BY 1`)).rows,
   }));
 
   // ---- Разбор и проверка отправки ----
@@ -147,7 +147,7 @@ export default async function (app) {
     }
     return { channels: [...b.channels].sort(), text, mediaIds, location, audience, important: !!b.important };
   }
-  const WHERE = `u.status = 'active' AND u.role IN ('patient','doctor','clinic','admin')`;
+  const WHERE = `u.status = 'active' AND NOT u.demo AND u.role IN ('patient','doctor','clinic','admin')`;
   const audSql = (a) => {
     if (a.type === 'all') return { sql: WHERE, args: [] };
     if (a.type === 'users') return { sql: `${WHERE} AND u.id = ANY($1::uuid[])`, args: [a.ids] };

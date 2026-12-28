@@ -293,7 +293,7 @@
   };
   const ORDER_ERR = {
     addr_required: 'Укажите адрес доставки', product_unavailable: 'Часть товаров уже не продаётся, корзина обновлена',
-    price_changed: 'Цена изменилась. Проверьте корзину', own_product: 'Свой товар заказать нельзя', out_of_stock: 'Товара нет в наличии', no_delivery: 'Этот товар нельзя доставить, выберите самовывоз',
+    price_changed: 'Цена изменилась. Проверьте корзину', own_product: 'Свой товар заказать нельзя', demo_product: 'Демо товар, купить нельзя', out_of_stock: 'Товара нет в наличии', no_delivery: 'Этот товар нельзя доставить, выберите самовывоз',
     no_pickup: 'Этот товар только с доставкой, выберите доставку', unauthorized: 'Войдите в аккаунт, чтобы оформить заказ',
   };
   const orderErr = e => (ORDER_ERR[e.code] || 'Не удалось оформить заказ. Проверьте интернет') + (e.data && e.data.title ? `: «${e.data.title}»` : '');
@@ -444,7 +444,7 @@
   function pdBar(i) {
     const p = pById(i), q = CART.get(i);
     const fav = `<button class="pd-fav${FAVP.has(i) ? ' on' : ''}" data-pd-fav="${i}" aria-label="В избранное">${icon('heart')}</button>`;
-    if (!p || !p.inStock) return fav + '<button class="pd-buy" disabled>Нет в наличии</button>';
+    if (!p || !p.inStock) return fav + `<button class="pd-buy" disabled>${p && p.demo ? 'Не продаётся' : 'Нет в наличии'}</button>`;
     return q ? `${fav}<div class="pd-step"><button data-pd-q="${i}" data-d="-1">−</button><b>${q}</b><button data-pd-q="${i}" data-d="1">+</button></div>
       <button class="pd-buy go" data-pd-cart="1">Перейти в корзину</button>`
     : `${fav}<button class="pd-buy" data-pd-add="${i}">В корзину · ${rub(p.price, p.currency)}</button>`;
@@ -464,12 +464,12 @@
         ${p.photos.length > 1 ? `<div class="pd-dots">${p.photos.map((_, k) => `<i${k ? '' : ' class="on"'}></i>`).join('')}</div>` : ''}</div>
         <div class="pd-price"><b>${rub(p.price, p.currency)}</b>${p.oldPrice ? `<s>${rub(p.oldPrice, p.currency)}</s><span class="pd-off">−${Math.round((1 - p.price / p.oldPrice) * 100)}%</span>` : ''}</div>
         <h3 class="pd-title">${safe(p.title)}</h3>
-        <div class="pd-meta"><span class="pd-stock${p.inStock ? '' : ' off'}">${p.inStock ? icon('check1') : ''}<span>${!p.inStock ? 'Нет в наличии' : checkup ? 'Можно записаться' : 'В наличии'}</span></span><span>${icon('shield')}<span>Проверено HealKap</span></span></div>
+        <div class="pd-meta"><span class="pd-stock${p.inStock ? '' : ' off'}">${p.inStock ? icon('check1') : ''}<span>${p.demo ? 'Демо товар, купить нельзя' : !p.inStock ? 'Нет в наличии' : checkup ? 'Можно записаться' : 'В наличии'}</span></span>${p.demo ? '' : `<span>${icon('shield')}<span>Проверено HealKap</span></span>`}</div>
         <div class="set-group glass pd-group">
           <div class="pd-row" role="button" ${sellerAttrs(sel)}><span class="ava">${avaHTML(sel)}</span><span class="pd-t"><small>${checkup ? 'Проводит' : 'Продавец'}</small><b>${sel.full}</b>${sel.reviews ? `<small>${rateLine(sel)}</small>` : ''}</span>${icon('chev')}</div>
-          <button class="pd-row" type="button" data-pd-chat="${p.seller.uid}"><span class="set-ico">${icon('chat')}</span><span class="pd-t"><b>Написать продавцу</b></span>${icon('chev')}</button>
+          ${p.demo ? '' : `<button class="pd-row" type="button" data-pd-chat="${p.seller.uid}"><span class="set-ico">${icon('chat')}</span><span class="pd-t"><b>Написать продавцу</b></span>${icon('chev')}</button>`}
         </div>
-        <div class="set-group glass pd-group">${ships}</div>
+        ${p.demo ? '' : `<div class="set-group glass pd-group">${ships}</div>`}
         ${p.descr ? `<h4>Описание</h4><p class="pd-desc" data-no-i18n>${safe(p.descr)}</p>` : ''}
         ${p.specs && p.specs.length ? `<h4>Характеристики</h4><dl class="pd-specs">${p.specs.map(([k, v]) => `<div><dt>${safe(k)}</dt><dd>${safe(v)}</dd></div>`).join('')}</dl>` : ''}
         <button class="pd-report" data-pd-report="${p.id}">Пожаловаться на товар</button>
@@ -521,7 +521,7 @@
     return '<div class="fav-list">' + list.map(p => `
       <div class="fav-row" data-fav-open="${p.id}">
         <img src="${pImg(p)}" alt="">
-        <div><b>${rub(p.price, p.currency)}</b>${p.oldPrice ? `<s>${rub(p.oldPrice, p.currency)}</s>` : ''}<p>${safe(p.title)}</p>${p.inStock ? '' : '<small>Нет в наличии</small>'}</div>
+        <div><b>${rub(p.price, p.currency)}</b>${p.oldPrice ? `<s>${rub(p.oldPrice, p.currency)}</s>` : ''}<p>${safe(p.title)}</p>${p.inStock ? '' : `<small>${p.demo ? 'Не продаётся' : 'Нет в наличии'}</small>`}</div>
         <button class="p-fav on" data-fav-rm="${p.id}" aria-label="Убрать">${icon('heart')}</button>
       </div>`).join('') + '</div>';
   }

@@ -3,6 +3,8 @@ import { audit, tx, HttpError, validateReason, personSearch } from '../lib.js';
 import { softDeleteUser } from '../purge.js';
 import { AUDIT_COLS, AUDIT_FROM, describeAudit } from '../audit-view.js';
 
+/** Графики и счётчики считают только настоящих: демо аккаунты сюда не входят. */
+const REAL = (col) => `NOT EXISTS (SELECT 1 FROM users du WHERE du.id = ${col} AND du.demo)`;
 const uuid = { type: 'string', format: 'uuid' };
 const VERIFY_SQL = `
   SELECT id FROM (
@@ -33,8 +35,8 @@ export default async function (app) {
     }
     if (owner) {
       out.stats = {
-        newProfiles7d: await one(`SELECT count(*)::int n FROM profiles WHERE created_at > now() - interval '7 days'`),
-        publishedReviews: await one(`SELECT count(*)::int n FROM reviews WHERE status = 'published'`),
+        newProfiles7d: await one(`SELECT count(*)::int n FROM profiles WHERE created_at > now() - interval '7 days' AND ${REAL('user_id')}`),
+        publishedReviews: await one(`SELECT count(*)::int n FROM reviews WHERE status = 'published' AND ${REAL('author_id')}`),
         openComplaints: await one(`SELECT count(*)::int n FROM complaints WHERE status IN ('open','appeal')`),
       };
       out.verificationRequests = await one(`SELECT count(*)::int n FROM profiles WHERE verify_status IN ('requested','recommended')`);
@@ -45,9 +47,9 @@ export default async function (app) {
            FROM generate_series(${TODAY_SQL} - 13, ${TODAY_SQL}, interval '1 day') d
            LEFT JOIN (SELECT (${col} AT TIME ZONE ${TZ_SQL})::date AS dd, count(*) n FROM ${tbl} WHERE ${where} AND ${col} >= now() - interval '15 days' GROUP BY 1) c ON c.dd = d::date ORDER BY d`)).rows;
       out.charts = {
-        profiles: await day('profiles', 'created_at'),
+        profiles: await day('profiles', 'created_at', REAL('user_id')),
         appointments: await day('appointments', 'starts_at', `status <> 'cancelled'`),
-        reviews: await day('reviews', 'created_at'),
+        reviews: await day('reviews', 'created_at', REAL('author_id')),
       };
       out.recent = await describeAudit(db, (await db.query(
         `SELECT ${AUDIT_COLS} FROM ${AUDIT_FROM}

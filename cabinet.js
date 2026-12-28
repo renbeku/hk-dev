@@ -224,7 +224,7 @@
       if (!r) { toast('Нет связи с сервером'); renderSrvBooking(); return; }
       if (!r.ok) {
         const e2 = (await r.json().catch(() => ({}))).error;
-        toast(e2 === 'not_connected' ? 'К этому врачу сейчас нельзя записаться: он не подключён к медцентру' : e2 === 'booking_off' ? 'Запись онлайн сейчас недоступна' : e2 === 'slot_unavailable' ? 'Это время уже заняли. Выберите другое' : e2 === 'already_booked' ? 'У вас уже есть запись к этому врачу. Сначала отмените её' : e2 === 'patient_busy' ? 'На это время вы уже записаны к другому врачу' : e2 === 'pro_cannot_book' ? 'Врач и медцентр не записываются на приём к другим врачам' : 'Не удалось записаться');
+        toast(e2 === 'demo_account' ? 'Демо аккаунт. Запись, переписка и звонки отключены' : e2 === 'not_connected' ? 'К этому врачу сейчас нельзя записаться: он не подключён к медцентру' : e2 === 'booking_off' ? 'Запись онлайн сейчас недоступна' : e2 === 'slot_unavailable' ? 'Это время уже заняли. Выберите другое' : e2 === 'already_booked' ? 'У вас уже есть запись к этому врачу. Сначала отмените её' : e2 === 'patient_busy' ? 'На это время вы уже записаны к другому врачу' : e2 === 'pro_cannot_book' ? 'Врач и медцентр не записываются на приём к другим врачам' : 'Не удалось записаться');
         bk.at = bk.time = null; bk.loading = true; renderSrvBooking(); loadSrvSlots(); return;
       }
       const sent = await r.json().catch(() => ({}));   // wait: запись ждёт подтверждения медцентра
@@ -836,7 +836,7 @@
   window.hkOfflineReview = {
     // Можно ли оставить отзыв: вошёл, это врач или медцентр и это не своя страница.
     can(d) {
-      if (!d || !d.uid || !signedIn()) return false;
+      if (!d || !d.uid || d.demo || !signedIn()) return false;
       try { const a = JSON.parse(localStorage.getItem('hk_accts') || '{}')[JSON.parse(localStorage.getItem('hk_session'))]; return !a || a.uid !== d.uid; } catch { return true; }
     },
     open(d) {

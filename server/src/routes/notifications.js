@@ -61,8 +61,17 @@ export default async function (app) {
 
   // Панель: что ждёт решения. Владелец видит всё, админ — только по своим правам.
   app.get('/panel/inbox', { preHandler: app.panel() }, async (req) => {
-    const items = await inboxItems(db, req.auth.user.role === 'superadmin', req.auth.perms || [], req.auth.user.role === 'superadmin' || !!req.auth.head);
-    return { items: items.map(({ key, ...it }) => it), total: items.reduce((s, x) => s + x.n, 0) };
+    const owner = req.auth.user.role === 'superadmin', items = await inboxItems(db, owner, req.auth.perms || [], owner || !!req.auth.head);
+    const off = owner ? await inboxCleared(db, req.auth.user.id, items) : new Set();
+    const left = items.map(({ key, ids, ...it }) => ({ ...it, ids: ids.filter((i) => !off.has(i)) })).filter((it) => (it.n = it.ids.length));
+    return { items: left.map(({ ids, ...it }) => it), total: left.reduce((s, x) => s + x.n, 0), ...(owner && { ids: left.flatMap((it) => it.ids), hidden: off.size }) };
+  });
+  // «Очистить» у владельца: убирает из колокольчика ровно то, что было на экране. Заявки ждут в своих разделах, новые появятся снова.
+  app.post('/panel/inbox/clear', { preHandler: app.panel({ owner: true }), schema: { body: { type: 'object', required: ['ids'], additionalProperties: false, properties: {
+    ids: { type: 'array', maxItems: 10000, items: { type: 'string', pattern: '^[0-9a-f]{16}$' } } } } } }, async (req) => {
+    await db.query(`INSERT INTO panel_inbox_cleared(user_id, ids) VALUES($1, $2)
+      ON CONFLICT (user_id) DO UPDATE SET ids = ARRAY(SELECT unnest(panel_inbox_cleared.ids) UNION SELECT unnest(EXCLUDED.ids)), updated_at = now()`, [req.auth.user.id, req.body.ids]);
+    return { ok: true };
   });
 
   // ---- Push-уведомления панели: телефон админа сообщает адрес подписки. ----
@@ -114,30 +123,38 @@ export default async function (app) {
   });
 }
 
-/** Что ждёт решения: [{ key, n, title, page, sub }]. Владелец видит всё, админ — только по своим правам. */
+/** Что ждёт решения: [{ key, n, ids, title, page, sub }]; ids: короткие отметки заявок, по ним работает «Очистить». Владелец видит всё, админ — только по своим правам. */
 export async function inboxItems(db, owner, perms, staff = owner) {
   const can = (p) => owner || perms.includes(p);
-  const one = async (sql) => (await db.query(sql)).rows[0].n;
+  const marks = async (mark, from) => (await db.query(`SELECT coalesce(array_agg(left(md5(concat_ws(' ', ${mark})), 16)), '{}') ids FROM ${from}`)).rows[0].ids;
   const items = [];
-  const add = (n, title, page, sub) => { if (n) items.push({ key: sub || page, n, title, page, sub: sub || null }); };
+  const add = (ids, title, page, sub) => { if (ids.length) items.push({ key: sub || page, n: ids.length, ids, title, page, sub: sub || null }); };
   if (can('verify_review')) {
-    add(await one(`SELECT count(*)::int n FROM registration_requests WHERE status = 'pending'`), 'Новые регистрации врачей', 'moderation', 'registrations');
-    add(await one(`SELECT count(*)::int n FROM profile_change_requests WHERE status = 'pending'`), 'Изменения данных и фото на проверку', 'moderation', 'changes');
-    add(await one(`SELECT count(*)::int n FROM profiles WHERE verify_status = 'requested'`), 'Заявки на верификацию', 'moderation', 'profiles');
-    add(await one(`SELECT count(*)::int n FROM clinic_links WHERE status = 'moderation'`), 'Место работы врачей на проверку', 'moderation', 'workplaces');
-    add(await one(`SELECT count(*)::int n FROM diplomas WHERE status = 'pending'`), 'Дипломы на проверку', 'moderation', 'diplomas');
+    add(await marks('user_id, created_at', `registration_requests WHERE status = 'pending'`), 'Новые регистрации врачей', 'moderation', 'registrations');
+    add(await marks('id, created_at', `profile_change_requests WHERE status = 'pending'`), 'Изменения данных и фото на проверку', 'moderation', 'changes');
+    add(await marks('user_id', `profiles WHERE verify_status = 'requested'`), 'Заявки на верификацию', 'moderation', 'profiles');
+    add(await marks('id, created_at', `clinic_links WHERE status = 'moderation'`), 'Место работы врачей на проверку', 'moderation', 'workplaces');
+    add(await marks('id, created_at', `diplomas WHERE status = 'pending'`), 'Дипломы на проверку', 'moderation', 'diplomas');
   }
-  if (can('moderate')) add(await one(`SELECT count(*)::int n FROM reviews WHERE status = 'pending'`), 'Отзывы на проверку', 'moderation', 'reviews');
-  if (can('moderate')) add(await one(`SELECT count(*)::int n FROM products WHERE status = 'pending' OR draft IS NOT NULL`), 'Товары маркетплейса на проверку', 'moderation', 'market');
-  if (can('moderate')) add(await one(`SELECT count(*)::int n FROM user_posts WHERE status = 'pending'`), 'Посты на проверку', 'moderation', 'posts');
-  if (can('complaints')) add(await one(`SELECT count(*)::int n FROM complaints WHERE status IN ('open','appeal')`), 'Открытые жалобы', 'moderation', 'complaints');
-  if (can('licenses')) add(await one(`SELECT count(*)::int n FROM license_docs WHERE status = 'pending'`), 'Лицензии и документы на проверку', 'licenses');
-  if (staff) add(await one(`SELECT count(*)::int n FROM clinic_members m JOIN clinics c ON c.user_id = m.clinic_id WHERE m.role = 'owner' AND m.status = 'invited' AND c.status IN ('created','pending','review','active')`), 'Владельцы медцентров ждут ключ', 'clinics');
-  if (staff) add(await one(`SELECT count(*)::int n FROM clinics WHERE status IN ('pending','review')`), 'Медцентры ждут подтверждения', 'clinics', 'confirm');
-  if (owner) add(await one(`SELECT count(*)::int n FROM recovery_requests WHERE status = 'pending'`), 'Запросы на восстановление доступа', 'security');
+  if (can('moderate')) add(await marks('id, created_at', `reviews WHERE status = 'pending'`), 'Отзывы на проверку', 'moderation', 'reviews');
+  if (can('moderate')) add(await marks('id, submitted_at', `products WHERE status = 'pending' OR draft IS NOT NULL`), 'Товары маркетплейса на проверку', 'moderation', 'market');
+  if (can('moderate')) add(await marks('id, submitted_at', `user_posts WHERE status = 'pending'`), 'Посты на проверку', 'moderation', 'posts');
+  if (can('complaints')) add(await marks('id, status', `complaints WHERE status IN ('open','appeal')`), 'Открытые жалобы', 'moderation', 'complaints');
+  if (can('licenses')) add(await marks('id, created_at', `license_docs WHERE status = 'pending'`), 'Лицензии и документы на проверку', 'licenses');
+  if (staff) add(await marks('m.id', `clinic_members m JOIN clinics c ON c.user_id = m.clinic_id WHERE m.role = 'owner' AND m.status = 'invited' AND c.status IN ('created','pending','review','active')`), 'Владельцы медцентров ждут ключ', 'clinics');
+  if (staff) add(await marks('user_id, status', `clinics WHERE status IN ('pending','review')`), 'Медцентры ждут подтверждения', 'clinics', 'confirm');
+  if (owner) add(await marks('id', `recovery_requests WHERE status = 'pending'`), 'Запросы на восстановление доступа', 'security');
   // Заявка на удаление ждёт владельца, пока он её не отклонит или не отметит исполненной.
-  if (owner) add(await one(`SELECT count(*)::int n FROM deletion_requests WHERE status IN ('received','verifying','approved')`), 'Заявки на удаление аккаунта', 'moderation', 'deletion');
+  if (owner) add(await marks('id', `deletion_requests WHERE status IN ('received','verifying','approved')`), 'Заявки на удаление аккаунта', 'moderation', 'deletion');
   return items;
+}
+
+/** Что владелец уже убрал кнопкой «Очистить». Отметки решённых заявок стираем: если заявка вернётся, её снова видно. */
+async function inboxCleared(db, uid, items) {
+  const had = (await db.query('SELECT ids FROM panel_inbox_cleared WHERE user_id = $1', [uid])).rows[0]?.ids || [], now = new Set(items.flatMap((it) => it.ids));
+  const gone = had.filter((i) => !now.has(i));
+  if (gone.length) await db.query('UPDATE panel_inbox_cleared SET ids = ARRAY(SELECT unnest(ids) EXCEPT SELECT unnest($2::text[])) WHERE user_id = $1', [uid, gone]);
+  return new Set(had.filter((i) => now.has(i)));
 }
 
 /** Виды push в приложении по роли. locked — приходят всегда (записи, заказы, аккаунт, важное от HealKap). */

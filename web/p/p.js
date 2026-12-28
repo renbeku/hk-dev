@@ -81,13 +81,13 @@ function render(d) {
     return `<article class="review cdoc glass"><a class="review-head" href="/${encodeURIComponent(s.nick)}">
         <span class="ava">${ava(s.name, s.avatar, false, sp)}</span>
         <span class="who"><b>${esc(s.name)}${tk ? ` <svg class="tick" role="img" aria-label="${tk[1]}"><use href="#b-${tk[0]}"/></svg>` : ''}</b><small>${esc(sub2)}</small><small class="rate">${s.rating != null ? `${s.rating} ${icon('star')}` : 'Оценок пока нет'}</small></span>
-      </a><a class="svc-book glass" href="/${encodeURIComponent(s.nick)}">Записаться</a></article>`;
+      </a>${d.demo ? '' : `<a class="svc-book glass" href="/${encodeURIComponent(s.nick)}">Записаться</a>`}</article>`;
   }).join('') : '<div class="empty glass"><b>Врачи пока не добавлены</b></div>') : '';
 
   const services = d.services.map((c) => `
     <section class="svc frost"><h3>${esc(c.title)}</h3>
       ${c.items.map((i) => `<div class="svc-item"><span><b>${esc(i.name)}</b>${i.note ? `<small>${esc(i.note)}</small>` : ''}</span>${i.price != null ? `<em>${i.old ? `<s>${rub(i.old, esc(i.cur))}</s> ` : ''}${i.price === 0 ? "Бесплатно" : (i.from ? 'Цена от ' : '') + rub(i.price, esc(i.cur))}</em>` : ''}</div>`).join('')}
-      <a class="svc-book glass" href="${APP}">Записаться</a>
+      ${d.demo ? '' : `<a class="svc-book glass" href="${APP}">Записаться</a>`}
     </section>`).join('') || '<div class="empty glass"><b>Услуги пока не добавлены</b></div>';
 
   const reviews = d.reviews.length ? d.reviews.map((r) => `
@@ -105,12 +105,12 @@ function render(d) {
       <p class="profile-nick">@${esc(d.nick)}</p>
       <p class="profile-sub">${esc(sub)}, ${d.rating != null ? `рейтинг <em class="rate">${d.rating} ${icon('star')}</em>` : '<em class="rate none">рейтинга пока нет</em>'}</p>
     </div>
-    <div class="actions">
+    ${d.demo ? '' : `<div class="actions">
       <a class="pill glass primary" data-action="book" href="${APP}">Запись на приём</a>
       ${d.phone ? `<a class="round glass" data-action="call-profile" href="tel:${esc(d.phone.replace(/[^\d+]/g, ''))}" aria-label="Позвонить">${icon('phone')}</a>` : ''}
       <a class="round glass" data-action="chat-profile" href="${APP}" aria-label="Написать в приложении">${icon('chat')}</a>
-    </div>
-    <div class="verified frost${d.verified ? '' : ' pending'}">${icon('shield')}<span>${d.verified ? (org ? 'Лицензия проверена!' : 'Документы проверены!') : (org ? 'Лицензия ещё не проверена' : 'Документы ещё не проверены')}</span></div>
+    </div>`}
+    <div class="verified frost${d.verified ? '' : ' pending'}">${icon('shield')}<span>${d.demo ? 'Демо аккаунт. Запись, переписка и звонки отключены' : d.verified ? (org ? 'Лицензия проверена!' : 'Документы проверены!') : (org ? 'Лицензия ещё не проверена' : 'Документы ещё не проверены')}</span></div>
     </div>
     <div class="p-right">
     <nav class="tabs glass" id="pTabs" role="tablist">${tabs.map(([k, l]) => `<button class="tab" data-tab="${k}" role="tab" type="button">${l}</button>`).join('')}</nav>

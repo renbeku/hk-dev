@@ -1,5 +1,6 @@
 // Запись на приём: свободное время врача и сама запись. Правила одни для приложения (routes/schedule.js) и панели (routes/ops.js).
 import { HttpError } from './lib.js';
+import { notDemo } from './demo.js';
 import { mailLater } from './mail-notify.js';
 import { MAIL } from './mail-texts.js';
 import { closeWaits } from './routes/clinic-waits.js';
@@ -105,6 +106,7 @@ export const near = (from, days) => [addDays(from, -1), addDays(from, days + 1)]
 export async function target(q, id, clinicId) {
   const u = (await q.query(`SELECT u.id, u.role FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = $1 AND u.status = 'active' AND u.role IN ('doctor','clinic')`, [id])).rows[0];
   if (!u) throw new HttpError(404, 'not_found');
+  await notDemo(q, id, clinicId);
   if (u.role === 'clinic') {
     if ((await q.query('SELECT 1 FROM clinics WHERE user_id = $1', [id])).rowCount) throw new HttpError(409, 'choose_doctor');
     if (!(await q.query(`SELECT 1 FROM clinic_staff s JOIN users d ON d.id = s.doctor_id AND d.status = 'active' WHERE s.clinic_id = $1`, [id])).rowCount) throw new HttpError(409, 'not_connected');

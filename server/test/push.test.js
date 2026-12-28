@@ -311,3 +311,22 @@ test('настройки уведомлений в приложении: вык�
   await wait();
   assert.deepEqual(titles(), ['Важно'], 'важное — пришло');
 });
+
+test('«Очистить» в уведомлениях панели: заявки остаются в разделах, новые и повторные видны снова', async () => {
+  const uid = (await db.query("SELECT id FROM users WHERE login = 'push_user2'")).rows[0].id, inbox = async () => (await owner.get('/api/panel/inbox')).json;
+  const add = async () => (await db.query(`INSERT INTO complaints(reporter_id, target_type, target_id, text) VALUES($1, 'profile', 'x', 'y') RETURNING id`, [uid])).rows[0].id;
+  const first = await add(), seen = await inbox();
+  assert.ok(seen.total > 0); assert.equal(seen.ids.length, seen.total);
+  const later = await add();   // пришла, пока окно уже открыто: очищается только показанное
+  assert.equal((await owner.post('/api/panel/inbox/clear', { ids: seen.ids })).status, 200);
+  assert.deepEqual((await inbox()).items.map((i) => [i.sub, i.n]), [['complaints', 1]]);
+  assert.equal((await owner.post('/api/panel/inbox/clear', { ids: (await inbox()).ids })).status, 200);
+  assert.deepEqual(await inbox(), { items: [], total: 0, ids: [], hidden: seen.total + 1 });
+  assert.equal((await db.query("SELECT count(*)::int n FROM complaints WHERE id = ANY($1) AND status = 'open'", [[first, later]])).rows[0].n, 2, 'сами жалобы не тронуты');
+  // Решили, а потом обжаловали или открыли снова: опять видно.
+  await db.query("UPDATE complaints SET status = 'appeal' WHERE id = $1", [first]); assert.equal((await inbox()).total, 1);
+  await db.query("UPDATE complaints SET status = 'resolved' WHERE id = $1", [later]); await inbox();
+  await db.query("UPDATE complaints SET status = 'open' WHERE id = $1", [later]); assert.equal((await inbox()).total, 2);
+  assert.equal((await owner.post('/api/panel/inbox/clear', { ids: ['x'] })).status, 400);
+  assert.equal((await new Client(app).post('/api/panel/inbox/clear', { ids: [] })).status, 401);
+});
