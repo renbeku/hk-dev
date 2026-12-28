@@ -5,6 +5,8 @@ import android.util.Base64
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -182,7 +184,7 @@ private enum class Step { WELCOME, MAIL, CODE, PASSWORD, TWOFA, SIGNUP, FORGOT, 
     Block {
         val bmp = remember(c) { runCatching { Base64.decode(c.text("image").substringAfter("base64,"), Base64.DEFAULT).let { BitmapFactory.decodeByteArray(it, 0, it.size) } }.getOrNull() }
         Row(Modifier.padding(14.dp, 14.dp, 14.dp, 2.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Box(Modifier.weight(1f).height(64.dp).clip(RoundedCornerShape(14.dp)).background(White), Alignment.Center) { if (bmp != null) Image(bmp.asImageBitmap(), tr("Символы для проверки"), Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+            Box(Modifier.weight(1f, false).widthIn(max = 220.dp).fillMaxWidth().aspectRatio(220f / 76f).clip(RoundedCornerShape(14.dp)).background(Color(0xFFF4F1EA)), Alignment.Center) { if (bmp != null) Image(bmp.asImageBitmap(), tr("Символы для проверки"), Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
             IconBtn(R.drawable.ic_flip, tr("Другая картинка"), onClick = again)
         }
         Field(tr("Символы с картинки"), answer, onChange, type = KeyboardType.Password)

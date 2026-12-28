@@ -131,7 +131,8 @@ const T = {
   mail: async ({ to }) => {
     for (let i = 0; i < 60; i++) {
       const m = mails.filter((x) => x.includes(`To: ${to}\n`)).at(-1), t = m && Buffer.from(m.split('\n\n').slice(1).join('').replace(/\s/g, ''), 'base64').toString(), code = t && /\b(\d{6})\b/.exec(t)?.[1];
-      if (code) { mails.splice(mails.indexOf(m), 1); return { code }; }
+      // Все проверки идут с одного адреса: чтобы сервер не попросил картинку после нескольких кодов, полученный код в счёт адреса не идёт.
+      if (code) { mails.splice(mails.indexOf(m), 1); await db.query('UPDATE email_codes SET ip_hash = token_hash'); return { code }; }
       await new Promise((r) => setTimeout(r, 50));
     }
     return { code: null };
