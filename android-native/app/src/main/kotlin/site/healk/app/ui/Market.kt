@@ -64,30 +64,30 @@ private fun JsonElement.photo(i: Int = 0) = (list("photos").getOrNull(i) as? Jso
 @Composable private fun Old(p: JsonElement) = p.num("oldPrice")?.let { androidx.compose.material3.Text(money(it, p.text("currency")), color = Muted, fontSize = 12.sp, textDecoration = TextDecoration.LineThrough) }
 
 @Composable fun MarketScreen() {
-    val m = load("market") { market() }; LaunchedEffect(Unit) { runCatching { Cart.refresh() } }
+    val m = load("market") { market() }; val dir = load("dir") { directory() }; val who = remember(dir.value) { dir.value.orEmpty().associateBy { it.str("id") } }; LaunchedEffect(Unit) { runCatching { Cart.refresh() } }
     var cat by remember { mutableStateOf("") }; var liked by remember { mutableStateOf(false) }; var filter by remember { mutableStateOf(false) }
     val all = m.value.list("products"); val shown = all.filter { (cat.isEmpty() || it.str("category") == cat) && (!liked || it.str("id") in Cart.favs) }
-    LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp, 0.dp, 12.dp, 110.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp, 0.dp, 14.dp, 130.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item(span = { GridItemSpan(2) }) { Box(Modifier.wide()) { Top(tr("Маркетплейс"), false) {
             Bell(); IconBtn(R.drawable.ic_filter, tr("Категории"), color = if (cat.isEmpty()) White else Blue) { filter = true }
-            IconBtn(if (liked) R.drawable.ic_heartf else R.drawable.ic_heart, tr("Избранные товары"), color = if (liked) Red else White, dot = Cart.favs.count { f -> all.any { it.str("id") == f } }) { liked = !liked }
+            if (!Hk.pro) IconBtn(if (liked) R.drawable.ic_heartf else R.drawable.ic_heart, tr("Избранные товары"), color = if (liked) Red else White, dot = Cart.favs.count { f -> all.any { it.str("id") == f } }) { liked = !liked }
             IconBtn(R.drawable.ic_bag, tr("Корзина"), dot = Cart.qty.values.sum()) { Nav.go(Route.Cart) }
         } } }
         val promo = all.filter { it.bool("promo") }
-        if (promo.isNotEmpty() && cat.isEmpty() && !liked) item(span = { GridItemSpan(2) }) { LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(promo) { p -> Row(Modifier.tap { Nav.go(Route.Product(p.text("id"))) }.glass(Pill).padding(5.dp, 5.dp, 16.dp, 5.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { Photo(p, 0, Modifier.size(36.dp).clip(CircleShape)); Column { Txt(p.text("title"), 13.sp, weight = FontWeight.SemiBold, lines = 1, modifier = Modifier.widthIn(max = 180.dp)); Txt(money(p.num("price") ?: 0.0, p.text("currency")), 11.5.sp, Muted) } } } } }
+        if (promo.isNotEmpty() && cat.isEmpty() && !liked) item(span = { GridItemSpan(2) }) { LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(promo) { p -> Row(Modifier.tap { Nav.go(Route.Product(p.text("id"))) }.glass(Pill).padding(6.dp, 5.dp, 17.dp, 5.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Photo(p, 0, Modifier.size(38.dp).clip(CircleShape)); Column { Txt(p.text("title"), 15.sp, weight = FontWeight.SemiBold, lines = 1, modifier = Modifier.widthIn(max = 180.dp)); Txt(money(p.num("price") ?: 0.0, p.text("currency")), 13.sp, weight = FontWeight.SemiBold) } } } } }
         if (cat.isNotEmpty()) item(span = { GridItemSpan(2) }) { Row(verticalAlignment = Alignment.CenterVertically) { Txt(tr(cat), 15.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 6.dp)); Link(tr("Показать все"), size = 13.5.sp) { cat = "" } } }
         if (shown.isEmpty()) item(span = { GridItemSpan(2) }) { m.Show { if (liked) Empty(tr("В избранном пока пусто"), tr("Нажмите на сердечко у товара, чтобы сохранить его")) else if (cat.isEmpty()) Empty(tr("Пока нет товаров"), tr("Здесь появятся товары и чекапы врачей и медцентров. Каждый проверен HealKap")) else Empty(tr("В этой категории пока нет товаров"), tr("Выберите другую категорию в фильтрах")) } }
-        items(shown, { it.text("id") }) { p -> Column(Modifier.tap { Nav.go(Route.Product(p.text("id"))) }.glass()) {
+        items(shown, { it.text("id") }) { p -> Column(Modifier.tap { Nav.go(Route.Product(p.text("id"))) }.glass(RoundedCornerShape(31.dp))) {
             val s = p.at("seller")
-            Row(Modifier.padding(9.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { Avatar(s.text("name"), s.str("avatar"), 26.dp, true); Txt(s.text("name"), 12.5.sp, weight = FontWeight.SemiBold, lines = 1, modifier = Modifier.weight(1f, false)) }
-            Box { Photo(p, 0, Modifier.fillMaxWidth().aspectRatio(1f)); val old = p.num("oldPrice"); val pr = p.num("price") ?: 0.0
-                (if (old != null) "−${Math.round((1 - pr / old) * 100)}%" else if (p.str("kind") == "checkup") tr("Чекап") else null)?.let { Box(Modifier.padding(8.dp).clip(Pill).background(if (old != null) RedBtn else Blue).padding(9.dp, 3.dp)) { Txt(it, 11.5.sp, weight = FontWeight.Bold) } } }
-            Column(Modifier.padding(12.dp, 9.dp, 12.dp, 10.dp)) {
+            Box { Photo(p, 0, Modifier.fillMaxWidth().aspectRatio(1f / 1.2f)); val old = p.num("oldPrice"); val pr = p.num("price") ?: 0.0; val by = who[s.str("uid")]
+                Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent))).tap(by != null) { Nav.go(Route.Person(s.text("uid"))) }.padding(12.dp, 11.dp, 10.dp, 24.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Avatar(s.text("name"), s.str("avatar"), 26.dp, true); Txt(s.text("name"), 13.sp, weight = FontWeight.SemiBold, lines = 1, modifier = Modifier.weight(1f, false)); by?.let { Badge(it.bool("verified"), it.text("plan"), it.bool("celebrity"), 16.dp) } }
+                (if (old != null) "−${Math.round((1 - pr / old) * 100)}%" else if (p.str("kind") == "checkup") tr("Чекап") else null)?.let { Box(Modifier.align(Alignment.BottomStart).padding(10.dp).clip(Pill).background(if (old != null) RedBtn else Blue).padding(9.dp, 3.dp)) { Txt(it, 12.sp, weight = FontWeight.Bold) } } }
+            Column(Modifier.padding(12.dp, 10.dp, 12.dp, 12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) { Txt(money(p.num("price") ?: 0.0, p.text("currency")), 16.sp, weight = FontWeight.Bold); Old(p) }
-                Box(Modifier.height(40.dp)) { Txt(p.text("title"), 13.sp, Color(0xFFD6D6DA), lines = 2) }; Gap(8.dp)
+                Box(Modifier.height(40.dp)) { Txt(p.text("title"), 13.sp, Color(0xD1FFFFFF), lines = 2) }; Gap(8.dp)
                 val id = p.text("id"); val on = id in Cart.qty
-                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { IconBtn(if (id in Cart.favs) R.drawable.ic_heartf else R.drawable.ic_heart, tr("В избранное"), 40.dp, if (id in Cart.favs) Red else White) { Cart.fav(id) }
-                    if (p.bool("inStock")) IconBtn(if (on) R.drawable.ic_check1 else R.drawable.ic_bag, tr(if (on) "Убрать из корзины" else "В корзину"), 40.dp, fill = if (on) Blue else Glass) { Cart.set(p, if (on) 0 else 1) } else Txt(tr(if (p.bool("demo")) "Не продаётся" else "Нет в наличии"), 12.sp, Muted) }
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { IconBtn(if (id in Cart.favs) R.drawable.ic_heartf else R.drawable.ic_heart, tr("В избранное"), 45.dp, if (id in Cart.favs) Red else White) { Cart.fav(id) }
+                    if (p.bool("inStock")) IconBtn(if (on) R.drawable.ic_check1 else R.drawable.ic_bag, tr(if (on) "Убрать из корзины" else "В корзину"), 45.dp, fill = if (on) Blue else Glass) { Cart.set(p, if (on) 0 else 1) } else Txt(tr(if (p.bool("demo")) "Не продаётся" else "Нет в наличии"), 12.sp, Muted) }
             }
         } }
     }
@@ -171,7 +171,7 @@ private val ORDER = mapOf("new" to ("Ждёт продавца" to Muted), "acce
 
 @Composable fun OrdersScreen() {
     val box = load("orders") { Hk.api.get("/app/orders").list("orders") }; val m = load("market") { market() }; var open by remember { mutableStateOf("") }; var cancel by remember { mutableStateOf<JsonElement?>(null) }
-    Column(Modifier.fillMaxSize()) { Top(tr("Мои заказы")); box.Show { l -> if (l.isEmpty()) Empty(tr("Заказов пока нет"), tr("Выберите товары в маркетплейсе"), action = tr("Перейти к товарам")) { Nav.tab(2) } else LazyColumn(contentPadding = PaddingValues(14.dp, 6.dp, 14.dp, 50.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { items(l, { it.text("id") }) { o ->
+    Column(Modifier.fillMaxSize()) { Top(tr("Мои заказы")); box.Show { l -> if (l.isEmpty()) Box(Modifier.padding(horizontal = 23.dp)) { Nothing(tr("Заказов пока нет"), tr("Выберите товары в маркетплейсе"), tr("Перейти к товарам")) { Nav.tab(2) } } else LazyColumn(contentPadding = PaddingValues(23.dp, 6.dp, 23.dp, 130.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { items(l, { it.text("id") }) { o ->
         val (st, col) = ORDER[o.text("status")] ?: ("" to Muted); val its = o.list("items"); val n = its.sumOf { it.int("qty") ?: 1 }; val peer = o.at("peer"); val cur = o.text("currency"); val more = open == o.text("id")
         Block { Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Txt(tr("Заказ {1}", "HK-" + o.text("no")), 16.sp, weight = FontWeight.Bold); Txt(listOfNotNull(instant(o.str("createdAt"))?.let { dayName(it.day()) + ", " + clock(it) }, peer.str("name")).joinToString(" · "), 12.5.sp, Muted, lines = 1) }; if (st.isNotEmpty()) Txt(tr(st), 13.sp, col, FontWeight.SemiBold) }

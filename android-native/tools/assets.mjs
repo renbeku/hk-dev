@@ -26,6 +26,10 @@ const EXTRA = {
   copy: line('M9 9h9.500a1.500 1.500 0 0 1 1.500 1.500V19a1.500 1.500 0 0 1-1.500 1.500H9.500A1.500 1.500 0 0 1 8 19V10A1 1 0 0 1 9 9zM5 15.500H4.500A1.500 1.500 0 0 1 3 14V4.500A1.500 1.500 0 0 1 4.500 3H14a1.500 1.500 0 0 1 1.500 1.500V5', 1.7),
   down: line('M12 4v12M7 11l5 5 5-5M5 20h14', 1.9), flip: line('M4 9a8.500 8.500 0 0 1 14.500-3L20 7.500M20 3v4.500h-4.500M20 15a8.500 8.500 0 0 1-14.500 3L4 16.500M4 21v-4.500h4.500', 1.8),
   camoff: line('M3 3l18 18M9.500 6h3a3 3 0 0 1 3 3v1.500l6-3.500v10l-2.500-1.500M15.500 15.500a3 3 0 0 1-3 2.500h-7a3 3 0 0 1-3-3V9a3 3 0 0 1 2.300-2.900', 1.8),
+  person: '<g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.8"/><path d="M4.8 20c.6-3.9 3.5-6 7.2-6s6.600 2.100 7.200 6"/></g>',
+  steth: '<g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.500H4.800v5a4.700 4.700 0 0 0 9.400 0v-5H13"/><path d="M9.500 13.200v2.300a4.700 4.700 0 0 0 9.400 0v-2"/><circle cx="18.900" cy="11.300" r="2.200"/></g>',
+  clinic: line('M5 20.500V6.500A2 2 0 0 1 7 4.500h10a2 2 0 0 1 2 2v14M3 20.500h18M12 8v5M9.500 10.500h5M10 20.500v-3.500h4v3.500', 1.7),
+  badge: line('M12 4l2.4 5 5.600.8-4 3.900.9 5.500-4.900-2.600-4.900 2.600.9-5.500-4-3.900 5.600-.8z', 1.7),
   minus: line('M5 12h14', 2.2), back0: line('M9 5H20a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9L2.500 12zM12 9.500l5 5M17 9.500l-5 5', 1.7), finger: line('M7 19c1.500-2 2-4 2-7a3 3 0 0 1 6 0c0 3-.3 5.500-1.500 8.500M4.500 16c.8-1.500 1-2.700 1-4a6.500 6.500 0 0 1 11-4.700M18.300 10c.2.700.2 1.300.2 2 0 2.500-.2 4.800-.8 7M12 12c0 4-.7 6.500-2.200 9', 1.6),
 };
 const attrs = (s) => Object.fromEntries([...s.matchAll(/([\w-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
@@ -58,6 +62,8 @@ function vector(box, body) {
 }
 for (const m of read('index.html').matchAll(/<symbol id="i-([\w-]+)" viewBox="([^"]+)">([\s\S]*?)<\/symbol>/g)) if (!m[3].includes('<image')) put(`res/drawable/ic_${m[1].replace(/-/g, '_')}.xml`, vector(m[2], m[3]));
 for (const [k, v] of Object.entries(EXTRA)) put(`res/drawable/ic_${k}.xml`, vector('0 0 24 24', v));
+put('res/drawable/logo.xml', vector(...(({ 1: box, 2: body }) => [box, body.replace(/url\(#g\)/g, 'currentColor')])(/viewBox="([^"]+)"[^>]*>([\s\S]*)<\/svg>/.exec(read('assets/icons/logo.svg')))).replace('android:width="24dp" android:height="24dp"', 'android:width="128dp" android:height="31dp"'));
+for (const f of ['heart-live', 'heart-line']) put(`res/drawable-nodpi/${f.replace('-', '_')}.webp`, readFileSync(path.join(ROOT, 'assets/icons', f + '.webp')));
 for (const b of ['free', 'standard', 'pro', 'media']) put(`res/drawable-nodpi/badge_${b}.png`, readFileSync(path.join(ROOT, 'assets/badges', b + '.png')));
 
 // ---- Строки: русский текст в коде и есть ключ. Перевод берётся с сайта, чего там нет, лежит в tools/strings.json. ----

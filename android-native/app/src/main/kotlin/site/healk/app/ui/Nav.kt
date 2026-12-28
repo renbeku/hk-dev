@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.setValue
+import kotlinx.serialization.json.JsonElement
+import site.healk.core.str
 
 sealed interface Route {
     data class Person(val id: String) : Route
@@ -14,7 +16,15 @@ sealed interface Route {
     data class Legal(val kind: String) : Route
     data class Review(val type: String, val id: String, val name: String) : Route
     data class Photo(val url: String?, val bytes: ByteArray? = null) : Route
+    data class PostForm(val post: JsonElement? = null) : Route
     data object Hk : Route
+    data object MyPage : Route
+    data object Schedule : Route
+    data object Diplomas : Route
+    data object MyPosts : Route
+    data object MyGoods : Route
+    data object Sales : Route
+    data object Subscription : Route
     data object Notes : Route
     data object Appts : Route
     data object Docs : Route
@@ -30,6 +40,9 @@ sealed interface Route {
     data object Language : Route
 }
 
+/** Страницы без нижней панели: переписка, просмотр фото, экраны со своей кнопкой или строкой ввода внизу. */
+fun Route.withBar() = when (this) { is Route.Room, is Route.PeerInfo, is Route.Photo, is Route.Product, is Route.Review, is Route.Post, is Route.PostForm, is Route.Legal, Route.Hk, Route.Cart -> false; else -> true }
+
 /** Пять вкладок снизу и стопка страниц поверх них. У каждой страницы есть выход назад: кнопка сверху, жест или кнопка телефона. */
 object Nav {
     var tab by mutableIntStateOf(0)
@@ -39,6 +52,8 @@ object Nav {
     fun tab(i: Int) { stack.clear(); tab = i }
     fun reset() { stack.clear(); tab = 0 }
 
+    private fun page(r: Route) { tab(4); if (Hk.pro) go(r) }
+
     /** Куда ведёт уведомление (поле open). */
     fun open(to: String) {
         val id = to.substringAfter(':', "")
@@ -46,10 +61,19 @@ object Nav {
             "chat" -> { tab(3); if (id.isNotEmpty()) go(Route.Room(id)) }
             "appointments", "appointment" -> { tab(4); go(Route.Appts) }
             "orders", "order" -> { tab(4); go(Route.Orders) }
-            "post" -> { tab(0); go(Route.Post(id)) }
+            "post" -> { tab(0); go(Route.Post(id.substringBefore(':'))) }
             "feed" -> tab(0)
             "hk" -> { tab(3); go(Route.Hk) }
-            "settings", "profile" -> tab(4)
+            "schedule" -> page(Route.Schedule)
+            "myproducts" -> page(Route.MyGoods)
+            "myposts" -> page(Route.MyPosts)
+            "sales" -> page(Route.Sales)
+            "mypage" -> page(Route.MyPage)
+            "diplomas" -> page(Route.Diplomas)
+            "subscription" -> page(Route.Subscription)
+            "personal" -> { tab(4); go(Route.Edit) }
+            "profile" -> { tab(4); if (Hk.pro) Hk.me.str("id")?.let { go(Route.Person(it)) } }
+            "settings" -> tab(4)
             "market", "product" -> { tab(2); if (id.isNotEmpty()) go(Route.Product(id)) }
         }
     }

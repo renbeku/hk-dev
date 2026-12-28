@@ -125,11 +125,14 @@ const T = {
   session: async ({ login }) => ({ token: (await as(ID[login])).jar.hk_app, id: ID[login] }),
   ids: async () => ID,
   /** Новый человек: у каждой проверки свой, чтобы они не мешали друг другу. */
-  person: async ({ role = 'patient' }) => { const login = 't' + randomBytes(5).toString('hex'); ID[login] = await person(login, role === 'patient' ? 'Test Patient' : 'Test Doctor', role, role === 'patient' ? {} : { spec: 'Терапевт' }); return { login, id: ID[login], token: (await as(ID[login])).jar.hk_app }; },
+  person: async ({ role = 'patient', pro = false }) => { const login = 't' + randomBytes(5).toString('hex'); ID[login] = await person(login, role === 'patient' ? 'Test Patient' : 'Test Doctor', role, role === 'patient' ? {} : { spec: 'Терапевт', exp: pro ? 8 : undefined, verified: pro });
+    if (pro) { await db.query("INSERT INTO subscriptions(user_id, plan_id, effective_at) VALUES($1,'pro', now() - interval '1 day')", [ID[login]]); await db.query('INSERT INTO doctor_schedules(user_id, rules) VALUES($1,$2)', [ID[login], JSON.stringify({ slot: 30, week, breaks: [['13:00', '14:00']], horizon: 30, notice: 2, maxPerDay: 0 })]); }
+    return { login, id: ID[login], token: (await as(ID[login])).jar.hk_app }; },
   mail: async ({ to }) => {
     for (let i = 0; i < 60; i++) {
       const m = mails.filter((x) => x.includes(`To: ${to}\n`)).at(-1), t = m && Buffer.from(m.split('\n\n').slice(1).join('').replace(/\s/g, ''), 'base64').toString(), code = t && /\b(\d{6})\b/.exec(t)?.[1];
-      if (code) { mails.splice(mails.indexOf(m), 1); return { code }; }
+      // Все проверки идут с одного адреса: чтобы сервер не попросил картинку после нескольких кодов, полученный код в счёт адреса не идёт.
+      if (code) { mails.splice(mails.indexOf(m), 1); await db.query('UPDATE email_codes SET ip_hash = token_hash'); return { code }; }
       await new Promise((r) => setTimeout(r, 50));
     }
     return { code: null };
