@@ -1,4 +1,5 @@
 // Публичные эндпоинты и эндпоинты приложения (сеанс приложения, не панели).
+import { cityName } from '../../../clinic/words-dict.mjs';   // город всегда латиницей
 import { CONSENT, validConsent } from '../clinic-consent.js';
 import { passwordChanged, sessionsCut } from './e2ee.js';
 import { scrypt as scryptCb, randomBytes, timingSafeEqual } from 'node:crypto';
@@ -142,7 +143,7 @@ export default async function (app) {
         const role = 'patient';
         const em = req.body.email ? req.body.email.trim().toLowerCase() : null;
         u = await tx(db, async (q) => {
-          const r = (await q.query(`INSERT INTO users(role, display_name, phone_hash, phone_enc, email_hash, email_enc, city, phone_mask, email_mask, email_owner_enc) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id, status`, [role, req.body.name || '', ph, encrypt(req.body.phone, cfg.encPublicKey, 'users.phone'), em ? hmac(cfg.hmacKey, 'email:' + em) : null, em ? encrypt(em, cfg.encPublicKey, 'users.email') : null, (req.body.city || '').trim(), maskPhone(req.body.phone), maskEmail(em), em ? sealServer(em, cfg.hmacKey, 'users.email') : null])).rows[0];
+          const r = (await q.query(`INSERT INTO users(role, display_name, phone_hash, phone_enc, email_hash, email_enc, city, phone_mask, email_mask, email_owner_enc) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id, status`, [role, req.body.name || '', ph, encrypt(req.body.phone, cfg.encPublicKey, 'users.phone'), em ? hmac(cfg.hmacKey, 'email:' + em) : null, em ? encrypt(em, cfg.encPublicKey, 'users.email') : null, cityName(req.body.city), maskPhone(req.body.phone), maskEmail(em), em ? sealServer(em, cfg.hmacKey, 'users.email') : null])).rows[0];
           return r;
         });
       }
@@ -241,7 +242,7 @@ export default async function (app) {
       const r = (await q.query(
         `INSERT INTO users(role, status, display_name, login, pw_hash, birth, sex, city, email_hash, email_enc, email_mask, email_owner_enc)
          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING ${ME_COLS}`,
-        [role, pro ? 'pending' : 'active', name, b.login, pwHash, b.birth, role === 'patient' ? b.sex : null, b.city.trim(),
+        [role, pro ? 'pending' : 'active', name, b.login, pwHash, b.birth, role === 'patient' ? b.sex : null, cityName(b.city),
           eh, encrypt(em, cfg.encPublicKey, 'users.email'), maskEmail(em), sealServer(em, cfg.hmacKey, 'users.email')])).rows[0];
       await q.query('INSERT INTO user_consents(user_id, version, lang) VALUES($1,$2,$3)', [r.id, b.consent.version, b.consent.lang]);
       await recordInvite(q, r.id, b.ref);   // пришёл по приглашению: HealKoin, если функция включена
@@ -249,7 +250,7 @@ export default async function (app) {
         // «О себе» из анкеты сразу становится описанием в профиле; лицензия только для модератора.
         await q.query('INSERT INTO profiles(user_id, kind, specialty, experience_years, nick, bio) VALUES($1,$2,$3,$4,$5,$6)',
           [r.id, role, b.specialty.trim(), Number.isInteger(b.experience) ? b.experience : null, nickAllowed(b.login) ? b.login : null, (b.about || '').trim()]);
-        const data = { name, city: b.city.trim(), email: em, birth: b.birth, license: (b.license || '').trim(), about: (b.about || '').trim(), specialty: b.specialty.trim(), experience: b.experience ?? null };
+        const data = { name, city: cityName(b.city), email: em, birth: b.birth, license: (b.license || '').trim(), about: (b.about || '').trim(), specialty: b.specialty.trim(), experience: b.experience ?? null };
         await q.query('INSERT INTO registration_requests(user_id, role, data) VALUES($1,$2,$3)', [r.id, role, JSON.stringify(sealRequest(cfg, r.id, data))]);
       }
       await audit(q, { req, actor: r.id, action: 'app.register', targetType: 'user', targetId: r.id, after: { login: b.login, method: 'login', role, pending: pro, consent: b.consent.version, consentLang: b.consent.lang } });

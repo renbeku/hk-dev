@@ -1,15 +1,15 @@
 // Пациенты: поля города и пола, возраст и форма фильтров. Отбирает сервер (server/src/patient-filter.js).
 import { html, plural } from './core.mjs';
 import { tr, word } from './i18n.mjs';
-import { CITIES, SEX } from './words-dict.mjs';
+import { CITIES, SEX, cityName } from './words-dict.mjs';
 
 const MONTHS = [tr('Январь'), tr('Февраль'), tr('Март'), tr('Апрель'), tr('Май'), tr('Июнь'), tr('Июль'), tr('Август'), tr('Сентябрь'), tr('Октябрь'), tr('Ноябрь'), tr('Декабрь')];
 export const numeric = (day) => day.split('-').reverse().join('.');
 export const ageText = (birth, today) => { const n = +today.slice(0, 4) - +birth.slice(0, 4) - (today.slice(5) < birth.slice(5) ? 1 : 0); return plural(n, tr('год'), tr('года'), tr('лет')); };
 
-/** Город и пол в карточке. Город хранится по русски, как в аккаунтах, а показывается на языке кабинета; своё название можно вписать. */
-export const cityField = (v) => html`<label>Город<input name="city" maxlength="80" value="${word(v)}" data-raw="${v || ''}" list="cities" autocomplete="off"></label><datalist id="cities">${CITIES.map((c) => html`<option value="${word(c)}"></option>`)}</datalist>`;
-export const cityOf = (input) => { const v = input.value.trim(); return v === word(input.dataset.raw) ? input.dataset.raw : CITIES.find((c) => word(c).toLowerCase() === v.toLowerCase()) || v; };
+/** Город и пол в карточке. Город латиницей, как в аккаунтах; своё название можно вписать, а знакомое на любом языке станет латиницей. */
+export const cityField = (v) => html`<label>Город<input name="city" maxlength="80" value="${v || ''}" list="cities" autocomplete="off"></label><datalist id="cities">${CITIES.map((c) => html`<option value="${c}"></option>`)}</datalist>`;
+export const cityOf = (input) => cityName(input.value);
 export const sexField = (v) => html`<label>Пол<select name="sex"><option value="">${tr('Не указан')}</option>${SEX.map((s) => html`<option value="${s}" ${s === v ? 'selected' : ''}>${word(s)}</option>`)}</select></label>`;
 
 const NAMES = { birth: tr('дата рождения'), sex: tr('пол'), city: tr('город') };

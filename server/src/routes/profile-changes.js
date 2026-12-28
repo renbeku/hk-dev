@@ -2,6 +2,7 @@
 // Человек отправляет заявку: новый логин (ник), имя, город, телефон, почту, пол (пациент), фото (или убрать фото). Пока заявка на проверке,
 // везде остаются прежние данные. Модератор с правом «verify_review» одобряет (данные меняются) или отклоняет с причиной.
 // Дату рождения человек не меняет: она задаётся при регистрации. Исправить её может только владелец или админ с правом «accounts».
+import { cityName } from '../../../clinic/words-dict.mjs';   // город всегда латиницей
 import { hmac, encrypt, sealServer } from '../crypto.js';
 import { emailOf, mailAddress } from '../mail-notify.js';
 import { freshIfNoPw } from '../fresh.js';
@@ -108,6 +109,7 @@ export default async function (app) {
     if ('sex' in req.body && req.auth.user.role !== 'patient') throw new HttpError(400, 'sex_patient_only');
     const { specialties, page, phone: _oldPhone, ...rest } = req.body;
     const patch = Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, String(v).trim()]).filter(([, v]) => v));
+    if (patch.city) patch.city = cityName(patch.city);
     if (page) {
       if (!isPro(req.auth.user)) throw new HttpError(400, 'pro_only');
       const cur = (await db.query('SELECT * FROM profiles WHERE user_id = $1', [req.auth.user.id])).rows[0];
@@ -197,7 +199,7 @@ export default async function (app) {
     if (d.login && d.login !== before.login) await applyLogin(q, uid, d.login);
     if (d.sex) await q.query(`UPDATE users SET sex = $2 WHERE id = $1 AND role = 'patient'`, [uid, d.sex]);
     if (d.name) await q.query('UPDATE users SET display_name = $2 WHERE id = $1', [uid, d.name]);
-    if (d.city) await q.query('UPDATE users SET city = $2 WHERE id = $1', [uid, d.city]);
+    if (d.city) await q.query('UPDATE users SET city = $2 WHERE id = $1', [uid, cityName(d.city)]);
     const specsBefore = Array.isArray(d.specialties) ? await mySpecs(q, uid) : null;
     if (Array.isArray(d.specialties) && d.specialties.length) await q.query('UPDATE profiles SET specialty = $2, specialties_extra = $3, updated_at = now() WHERE user_id = $1', [uid, d.specialties[0], d.specialties.slice(1, 5)]);
     if (d.page && typeof d.page === 'object') {

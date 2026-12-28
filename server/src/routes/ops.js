@@ -1,5 +1,6 @@
 // Этап 2: аккаунты, роли админов, записи, тарифы услуг и акции, статистика, лицензии, экстренные действия.
 // Все права проверяются на сервере при каждом запросе (app.panel). Содержимого приёмов, чатов и файлов здесь нет.
+import { cityName } from '../../../clinic/words-dict.mjs';   // город всегда латиницей
 import { afterCommit, audit, tx, HttpError, ADMIN_PERMISSIONS, revokeUserSessions, validateReason, personSearch, maskEmail, PHONE_PATTERN, claimEmail } from '../lib.js';
 import { requireConfirm } from '../guards.js';
 import { hmac, encrypt, sealServer, openServer } from '../crypto.js';
@@ -62,7 +63,7 @@ export default async function (app) {
       if (req.body.phone && req.body.role !== 'clinic') throw new HttpError(400, 'phone_clinic_only');
       const em = req.body.email.trim().toLowerCase();
       await claimEmail(q, hmac(cfg.hmacKey, 'email:' + em), req.body.role);
-      const u = (await q.query('INSERT INTO users(role, display_name, email_hash, email_enc, city, email_mask, email_owner_enc) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id', [req.body.role, req.body.name, hmac(cfg.hmacKey, 'email:' + em), encrypt(em, cfg.encPublicKey, 'users.email'), (req.body.city || '').trim(), maskEmail(em), sealServer(em, cfg.hmacKey, 'users.email')])).rows[0];
+      const u = (await q.query('INSERT INTO users(role, display_name, email_hash, email_enc, city, email_mask, email_owner_enc) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id', [req.body.role, req.body.name, hmac(cfg.hmacKey, 'email:' + em), encrypt(em, cfg.encPublicKey, 'users.email'), cityName(req.body.city), maskEmail(em), sealServer(em, cfg.hmacKey, 'users.email')])).rows[0];
       if (req.body.role !== 'patient') await q.query('INSERT INTO profiles(user_id, kind, specialty, public_phone) VALUES($1,$2,$3,$4)', [u.id, req.body.role, req.body.specialty || '', req.body.role === 'clinic' ? req.body.phone || '' : '']);
       await audit(q, { req, action: 'account.create', targetType: 'user', targetId: u.id, after: { role: req.body.role, name: req.body.name }, reason });
       return { id: u.id };
@@ -206,7 +207,7 @@ export default async function (app) {
       if (b.birth && u.role === 'clinic') throw new HttpError(400, 'clinic_no_birth');
       const changed = [];
       if (b.name && b.name.trim() !== u.display_name) { await q.query('UPDATE users SET display_name = $2 WHERE id = $1', [uid, b.name.trim()]); changed.push('name'); }
-      if (b.city && b.city.trim() !== u.city) { await q.query('UPDATE users SET city = $2 WHERE id = $1', [uid, b.city.trim()]); changed.push('city'); }
+      if (b.city && cityName(b.city) !== u.city) { await q.query('UPDATE users SET city = $2 WHERE id = $1', [uid, cityName(b.city)]); changed.push('city'); }
       if (b.birth) { await q.query('UPDATE users SET birth = $2 WHERE id = $1', [uid, b.birth]); changed.push('birth'); }
       if (b.sex && b.sex !== u.sex) { await q.query('UPDATE users SET sex = $2 WHERE id = $1', [uid, b.sex]); changed.push('sex'); }
       if (b.email) {
