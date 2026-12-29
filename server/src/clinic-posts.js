@@ -5,10 +5,10 @@ export { isClinic };
 
 export const POSTS = ['manager', 'chief', 'head', 'admin', 'reception', 'other'];
 export const POST_RIGHTS = {
-  manager: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'profile.edit', 'goods', 'orders', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage', 'pay'],
-  chief: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage'],
+  manager: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'notices', 'profile.edit', 'goods', 'orders', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage', 'pay'],
+  chief: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'notices', 'doctors.manage', 'profile.edit', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage'],
   head: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'audit.view', 'staff.view'],
-  admin: ['appts.view', 'appts.manage', 'patients', 'greet', 'chats', 'notices', 'orders', 'staff.view', 'staff.manage'],
+  admin: ['appts.view', 'appts.manage', 'patients', 'greet', 'notices', 'orders', 'staff.view', 'staff.manage'],
   reception: ['appts.view', 'appts.manage', 'patients', 'notices'],
   other: [],
 };
@@ -19,7 +19,7 @@ export const POST_REACH = { manager: 'clinic', chief: 'clinic', head: 'departmen
 /** Права, которые имеют смысл только у руководителей: остальным сервер их не даёт, даже если они записаны в базе. */
 export const LEAD_ONLY = { greet: ['admin'], 'doctors.manage': ['chief'], 'schedule.edit': ['manager', 'chief', 'head'], 'staff.view': ['manager', 'chief', 'head', 'admin'], 'staff.manage': ['manager', 'chief', 'admin'], 'departments.manage': ['manager', 'chief'], pay: ['manager'] };
 /** Общее для всех филиалов, по филиалам его не разделить. Тому, кому открыты не все филиалы, эти права даёт только владелец. */
-export const SHARED = ['chats', 'notices', 'profile.edit', 'goods'];
+export const SHARED = ['notices', 'profile.edit', 'goods'];
 /** Права, которые даёт сама должность: врачей принимает только главврач, пациентов поздравляет администратор. Назначить на неё или замещающим может и тот, у кого этого права нет. */
 export const BY_POST = ['doctors.manage', 'greet'];
 /** Кого принимает на работу каждая должность. Врачей принимают главврач и владелец (doctors.manage), остальных управляющий и владелец. */

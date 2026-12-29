@@ -90,7 +90,7 @@ function createWindow(resume = false) {
     width: 1360, height: 860, minWidth: 980, minHeight: 640, backgroundColor: LOOK[look].color, title: 'HealKap Медцентр', autoHideMenuBar: true, show: false,
     titleBarStyle: 'hidden', titleBarOverlay: overlay(false),
     icon: path.join(SITE, 'assets/icons', process.platform === 'win32' ? 'clinic.ico' : 'clinic-512.png'),
-    webPreferences: { partition: 'persist:healkap', preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, devTools: !app.isPackaged },
+    webPreferences: { partition: 'persist:healkap', preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required', devTools: !app.isPackaged },
   });
   // Окно показываем, когда страница уже в своей теме. Если она не ответила, всё равно показываем.
   const late = setTimeout(() => shown(), 4000);
@@ -138,8 +138,10 @@ else {
     const ses = session.fromPartition('persist:healkap');
     const os = { win32: 'Windows NT 10.0; Win64; x64', darwin: 'Macintosh', linux: 'X11; Linux' }[process.platform] || process.platform;
     ses.setUserAgent(`Mozilla/5.0 (${os}) HealKapDesktop/${app.getVersion()} SelfUpdate`);   // без «SelfUpdate» сервер один раз подскажет, что программу пора обновить вручную
-    ses.setPermissionRequestHandler((_wc, perm, done) => done(perm === 'clipboard-sanitized-write'));
-    ses.setPermissionCheckHandler((_wc, perm) => perm === 'clipboard-sanitized-write');
+    // Микрофон и камера нужны для звонков пациентов, и только странице кабинета.
+    const allowed = (wc, perm, url) => !!win && wc === win.webContents && (perm === 'clipboard-sanitized-write' || (perm === 'media' && String(url || '').startsWith(`https://${HOST}/`)));
+    ses.setPermissionRequestHandler((wc, perm, done, d) => done(allowed(wc, perm, d.requestingUrl)));
+    ses.setPermissionCheckHandler((wc, perm, origin) => allowed(wc, perm, origin.replace(/\/?$/, '/')));
     ses.protocol.handle('https', (req) => serve(ses, req));
     update.start((s) => win?.webContents.send('update', s));
     // На ключе безопасности или телефоне может лежать несколько Passkey: без этого обработчика вход отменяется.

@@ -21,6 +21,8 @@ const MEDIA_FOR = { photo: ['image'], video: ['video'], voice: ['audio', 'video'
 const PEER = (me) => `CASE WHEN c.starter_id = ${me} THEN c.pro_id ELSE c.starter_id END`;
 const MSG_COLS = `m.id, m.sender_id, m.type, m.body, m.reply, m.location, m.duration, m.call, m.forwarded, m.created_at, m.read_at, m.listened_at, m.enc,
   md.id AS media_id, md.kind AS media_kind, md.name AS media_name, md.size AS media_size, md.enc AS media_enc`;
+// Кто в учреждении ответил на звонок: видит только само учреждение ($3: кто читает). Пусто: ответили через общий вход.
+const ANSWERED_BY = `(SELECT coalesce(cm.full_name, '') FROM chat_calls k JOIN users ku ON ku.id = k.callee_id AND ku.role = 'clinic' LEFT JOIN clinic_members cm ON cm.id = k.answered_member WHERE m.type = 'call' AND k.message_id = m.id AND k.callee_id = $3 AND k.answered_at IS NOT NULL)`;
 // Сквозное шифрование (E2EE): у зашифрованного сообщения текст, ответ, геолокация и ключ вложения лежат в enc — сервер их не видит.
 const ENC = { type: 'string', minLength: 40, maxLength: 32000 };
 
@@ -86,7 +88,7 @@ export default async function (app) {
     return c;
   }
   const msgOut = (m, me) => ({
-    id: m.id, me: m.sender_id === me, type: m.type, body: m.body, reply: m.reply, location: m.location, duration: m.duration, call: m.call || null, fwd: !!m.forwarded,
+    id: m.id, me: m.sender_id === me, type: m.type, body: m.body, reply: m.reply, location: m.location, duration: m.duration, call: m.call || null, ...(m.answered_by != null ? { answeredBy: m.answered_by } : {}), fwd: !!m.forwarded,
     created_at: m.created_at, read_at: m.read_at, listened_at: m.listened_at || null, enc: m.enc || null,
     media: m.media_id ? { id: m.media_id, kind: m.media_kind, name: m.media_name, size: m.media_size, enc: !!m.media_enc } : null,
   });
@@ -257,9 +259,9 @@ export default async function (app) {
     await markDelivered(me, c.id);
     // Время в ответе — с точностью до миллисекунд, поэтому и с after сравниваем так же.
     const rows = (await db.query(
-      `SELECT * FROM (SELECT ${MSG_COLS} FROM chat_messages m LEFT JOIN chat_media md ON md.id = m.media_id
+      `SELECT * FROM (SELECT ${MSG_COLS}, ${ANSWERED_BY} AS answered_by FROM chat_messages m LEFT JOIN chat_media md ON md.id = m.media_id
          WHERE m.chat_id = $1 AND ($2::timestamptz IS NULL OR date_trunc('milliseconds', m.created_at) > $2) ORDER BY m.created_at DESC LIMIT 300) t ORDER BY created_at`,
-      [c.id, after])).rows;
+      [c.id, after, me])).rows;
     // Когда собеседник последний раз прочитал мои сообщения: для отметки «Прочитано».
     const st = (await db.query(`SELECT max(m.read_at) AS rd, max(m.delivered_at) AS dl, (SELECT ${ONLINE('u')} FROM users u WHERE u.id = $3) AS online,
         (SELECT last_seen_at FROM users WHERE id = $3) AS last_seen FROM chat_messages m WHERE m.chat_id = $1 AND m.sender_id = $2`, [c.id, me, peerId])).rows[0];

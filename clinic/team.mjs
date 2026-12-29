@@ -1,5 +1,5 @@
 // Команда медцентра: дерево подчинения и подсказка владельцу, с чего начать.
-import { avatar, html, tag } from './core.mjs';
+import { avatar, html, icon, tag } from './core.mjs';
 import { positionOf, postOf, hires } from './perms.mjs';
 import { standLine, status } from './member.mjs';
 import { center, tr, word } from './i18n.mjs';
@@ -21,8 +21,12 @@ export const teamCard = (steps, later = false) => html`<section class="card team
 /** Дерево: кто кому подчиняется. me: сам смотрящий, его в списке сотрудников нет (кроме владельца). Врачи без входа тоже стоят в своих отделениях. */
 export function tree({ me, members, branches, depts, doctors }) {
   const list = members.filter(on), many = branches.length > 1, by = (p, branch) => list.filter((m) => m.post === p && (!branch || at(m, branch)));
-  const node = (name, sub, extra, photo) => html`${avatar(name, photo)}<span class="nm"><b>${name}</b><small>${sub}</small></span>${extra}`;
-  const row = (m) => html`<button class="node" data-m="${m.id}">${node(m.name, [postOf(m), positionOf(m), standLine(m)].filter(Boolean).join(', '), m.role !== 'owner' && m.status !== 'active' && tag(...status(m)), m.photo)}</button>`;
+  const node = (name, sub, extra, photo, set) => html`${avatar(name, photo)}<span class="nm"><b class="${set ? 'geared' : ''}">${name}${set && icon('gear')}</b><small>${sub}</small></span>${extra}`;
+  // Шестерёнка у имени: страница настроек сотрудника. У владельца её нет, у остальных она там, где человеком можно управлять.
+  const row = (m) => { const sub = [postOf(m), positionOf(m), standLine(m)].filter(Boolean).join(', ');
+    if (m.role === 'owner') return html`<div class="node">${node(m.name, sub, m.id === me.id && tag(tr('Это вы')), m.photo)}</div>`;
+    const set = m.can.length > 0, body = node(m.name, sub, m.status !== 'active' && tag(...status(m)), m.photo, set);
+    return set ? html`<button class="node" data-m="${m.id}" title="${tr('Настройки сотрудника')}">${body}</button>` : html`<div class="node">${body}</div>`; };
   const gap = (text, step) => html`<div class="node gap"><span class="nm"><b>${text}</b></span>${step && hires(me).includes(step.split(':')[1]) && html`<button class="btn small" data-step="${step}">Назначить</button>`}</div>`;
   const li = (head, kids = []) => html`<li>${head}${kids.length > 0 && html`<ul>${kids}</ul>`}</li>`;
   const group = (title, sub, kids) => html`<li><details open><summary><b>${title}</b><small>${sub}</small></summary><ul>${kids}</ul></details></li>`;
