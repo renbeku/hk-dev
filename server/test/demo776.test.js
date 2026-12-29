@@ -21,6 +21,16 @@ after(async () => { await app.close(); });
 const clinic = data.find((x) => x.role === 'clinic'), doctor = data.find((x) => x.role === 'doctor'), patient = data.find((x) => x.role === 'patient');
 const ava = (p) => c.get(`/api/app/demo776/${p.id}/avatar?v=2`);
 
+test('Pro у демо только для вида: подписок в базе нет, маленькое фото для капсул легче большого', async () => {
+  await db.query('UPDATE hk_demo_group SET visible = true');
+  const x = (await dir()).find((d) => d.id === clinic.id);
+  assert.equal((await db.query('SELECT count(*)::int n FROM subscriptions s JOIN hk_demo_profiles p ON p.id = s.user_id')).rows[0].n, 0);
+  const small = await c.get(x.thumb), big = await c.get(x.avatar);
+  assert.deepEqual([small.status, big.status], [200, 200]);
+  assert.ok(small.raw.length * 3 < big.raw.length);
+  await db.query('UPDATE hk_demo_group SET visible = false');
+});
+
 test('пока группа скрыта, её нет ни в справочнике, ни по прямой ссылке на фото', async () => {
   assert.equal((await dir()).length, 0);
   assert.equal((await ava(clinic)).status, 404);
@@ -32,7 +42,7 @@ test('показанная группа идёт строками справоч
   assert.deepEqual([clinics.length, docs.length, list.length], [16, 160, 176]);
   assert.ok(!JSON.stringify(list).includes(patient.id), 'пациентов в приложении нет');
   for (const x of list) {
-    assert.ok(x.demo && / · Демо$/.test(x.name) && !x.verified && !x.reviews, x.name);
+    assert.ok(x.demo && / · Демо$/.test(x.name) && !x.verified && !x.reviews && x.plan === 'pro', x.name);
     assert.match(x.city, /^[A-Z][A-Za-z ]+$/);
     assert.doesNotMatch(x.bio + x.hours, /[-–—]|Место работы|ториноларинголог/, x.name);
     assert.match(x.hours, x.kind === 'clinic' ? /^((Пн|Вт|Ср|Чт|Пт|Сб|Ежедневно), )+с \d+:\d\d до \d+:\d\d( · Сб, с \d+:\d\d до \d+:\d\d)?$/ : /^$/);

@@ -67,7 +67,7 @@ fun JsonElement.specs() = (listOf(text("specialty")) + strings("specialtiesExtra
     LaunchedEffect(nick) { hit = null; if (Regex("[a-z0-9][a-z0-9_.]{2,29}").matches(nick)) { kotlinx.coroutines.delay(350); hit = try { Hk.api.get("/app/users/by-nick?nick=" + android.net.Uri.encode(nick)) } catch (_: site.healk.core.HkError) { null } } }
     val extra = hit?.takeIf { h -> found.none { it.str("id") == h.str("id") } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 130.dp)) {
-        item { Spacer(Modifier.statusBarsPadding().height(10.dp)); Clinics(all) }
+        item { Spacer(Modifier.statusBarsPadding().height(10.dp)); People(all) }
         item { Row(Modifier.padding(horizontal = 14.dp).padding(bottom = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { SearchField(q, tr("Врач, клиника, город или @ник"), Modifier.weight(1f)) { q = it } } }
         item { Chips(listOf("" to tr("Все"), "*" to tr("Клиники")) + listOf("*pharmacy" to tr("Аптеки"), "*lab" to tr("Лаборатории")).filter { (k, _) -> all.any { it.str("org") == k.drop(1) } } + specs.map { it to tr(it) }, spec) { spec = it } }
         item { if (found.isNotEmpty() && extra == null) Txt(tr("Найдено: {1}", found.size), 13.sp, Muted, modifier = Modifier.padding(20.dp, 14.dp, 20.dp, 10.dp)) }

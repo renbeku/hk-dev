@@ -1306,7 +1306,7 @@ select.mf-in{-webkit-appearance:none;appearance:none}
 select.mf-in option{color:#000}
 .mf-in:focus{border-color:rgba(255,170,100,.55)}
 .mf-2{display:grid;grid-template-columns:1fr 1fr;gap:10PX}
-#ptAdd[hidden],#mpAdd[hidden]{display:none!important}
+#ptAdd[hidden],#mpAdd[hidden],#slGoods[hidden]{display:none!important}
 .mp-row .pt-text{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
 .mf-photos{display:flex;gap:8PX;flex-wrap:wrap}
 .mf-ph{position:relative;width:84PX;height:84PX;border-radius:18PX;overflow:hidden;background:rgba(255,255,255,.07);display:grid;place-items:center;cursor:pointer}
@@ -2722,3 +2722,7 @@ html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#
 /* Фото в круге (phAva): пока грузится, видны буквы под ним; уже загруженное показывается сразу, без мелькания букв. */
 [data-ph="wait"]{position:absolute!important;width:1PX!important;height:1PX!important;min-width:0!important;opacity:0!important;pointer-events:none!important}
 [data-ph="ok"]+*{display:none!important}
+/* HealMarket: поиск под бегущими капсулами и строки сортировки без значков. */
+html:not(#_x1):not(#_x2) #screen-market .search-row{margin-top:12PX}
+html:not(#_x1):not(#_x2) #screen-market .search-count:empty{display:none}
+html:not(#_x1):not(#_x2) .filt-group .set-row:not(:has(.set-ico))::after{left:20PX}

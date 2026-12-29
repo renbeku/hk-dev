@@ -73,16 +73,16 @@ import java.time.LocalDate
 
 @Composable private fun Danger(t: String, onClick: () -> Unit) = Block { Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).tap(onClick = onClick), Alignment.Center) { Txt(t, 16.sp, Red, FontWeight.Medium) } }
 
-/** Работа врача: страница, график, дипломы, посты, товары и заказы покупателей. */
+/** Работа врача: страница, график, дипломы, посты и прежние заказы покупателей, если они есть. */
 @Composable private fun WorkRows() {
-    val cal = load("cal") { calendar() }; val posts = load("myposts") { myPosts() }; val goods = load("mygoods") { myGoods() }; val sales = load("sales") { mySales() }
+    val cal = load("cal") { calendar() }; val posts = load("myposts") { myPosts() }; val sales = load("sales") { mySales() }
+    val writes = posts.value.bool("can") || posts.value.list("items").isNotEmpty(); val sold = !sales.value.isNullOrEmpty()
     Title(tr("Работа")); Block {
         SetRow(R.drawable.ic_user, tr("Моя страница")) { Nav.go(Route.MyPage) }
         SetRow(R.drawable.ic_clock, tr("Мой график"), value = bookedAhead(cal.value).takeIf { it > 0 }?.let { plural(it, "{1} запись", "{1} записи", "{1} записей") }.orEmpty()) { Nav.go(Route.Schedule) }
-        SetRow(R.drawable.ic_docs, tr("Дипломы и сертификаты")) { Nav.go(Route.Diplomas) }
-        if (posts.value.bool("can") || posts.value.list("items").isNotEmpty()) SetRow(R.drawable.ic_comment, tr("Мои посты"), value = posts.value.list("items").size.takeIf { it > 0 }?.toString().orEmpty()) { Nav.go(Route.MyPosts) }
-        SetRow(R.drawable.ic_grid, tr("Мои товары"), value = goods.value.list("products").size.takeIf { it > 0 }?.toString().orEmpty()) { Nav.go(Route.MyGoods) }
-        SetRow(R.drawable.ic_truck, tr("Заказы покупателей"), value = sales.value.orEmpty().count { it.str("status") == "new" }.takeIf { it > 0 }?.let { plural(it, "{1} новый", "{1} новых", "{1} новых") }.orEmpty(), last = true) { Nav.go(Route.Sales) }
+        SetRow(R.drawable.ic_docs, tr("Дипломы и сертификаты"), last = !writes && !sold) { Nav.go(Route.Diplomas) }
+        if (writes) SetRow(R.drawable.ic_comment, tr("Мои посты"), value = posts.value.list("items").size.takeIf { it > 0 }?.toString().orEmpty(), last = !sold) { Nav.go(Route.MyPosts) }
+        if (sold) SetRow(R.drawable.ic_truck, tr("Заказы покупателей"), value = sales.value.orEmpty().count { it.str("status") == "new" }.takeIf { it > 0 }?.let { plural(it, "{1} новый", "{1} новых", "{1} новых") }.orEmpty(), last = true) { Nav.go(Route.Sales) }
     }
 }
 

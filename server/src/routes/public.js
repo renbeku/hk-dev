@@ -1,4 +1,5 @@
 // Публичные эндпоинты и эндпоинты приложения (сеанс приложения, не панели).
+import { notDemo } from '../demo.js';
 import { cityName } from '../../../clinic/words-dict.mjs';   // город всегда латиницей
 import { CONSENT, validConsent } from '../clinic-consent.js';
 import { passwordChanged, sessionsCut } from './e2ee.js';
@@ -70,7 +71,7 @@ export default async function (app) {
   app.get('/public/config', async () => {
     const s = Object.fromEntries((await db.query('SELECT key, value FROM platform_settings')).rows.map((r) => [r.key, r.value]));
     const ann = (await db.query('SELECT id, title, body, created_at FROM announcements WHERE active ORDER BY created_at DESC LIMIT 5')).rows;
-    return { ...(s.healkoin?.enabled ? { coins: true } : {}), passwordReset: mailEnabled(cfg), emailCode: mailEnabled(cfg), maintenance: { enabled: !!s.maintenance?.enabled, message: s.maintenance?.message || '' }, platform: s.platform ?? { enabled: true, message: '' }, disabledFeatures: s.disabled_features, authMethods: s.auth_methods ?? { phoneRegistration: true }, theme: s.theme, scrim: s.scrim?.pct ?? null, blur: Number(s.blur?.px) || 0, dim: s.dim?.pct ?? 58, glint: s.glint?.pct ?? 100, announcements: ann };
+    return { ...(s.healkoin?.enabled ? { coins: true } : {}), passwordReset: mailEnabled(cfg), emailCode: mailEnabled(cfg), maintenance: { enabled: !!s.maintenance?.enabled, message: s.maintenance?.message || '' }, platform: s.platform ?? { enabled: true, message: '' }, disabledFeatures: s.disabled_features, authMethods: s.auth_methods ?? { phoneRegistration: true }, theme: s.theme, scrim: s.scrim?.pct ?? null, blur: Number(s.blur?.px) || 0, dim: s.dim?.pct ?? 58, glint: s.glint?.pct ?? 100, rowSpeed: s.row_speed?.pct ?? 100, announcements: ann };
   });
 
   // Фоновое изображение платформы (то, что загружено в панели). Адрес содержит случайный id, поэтому кэш безопасен.
@@ -169,6 +170,7 @@ export default async function (app) {
   const ME_COLS = `id, login, display_name, city, birth, sex, role, status, phone_mask, email_mask, phone_hash IS NOT NULL AS has_phone, email_hash IS NOT NULL AS has_email, ${AVATAR_URL('users')} AS photo`;
   // Вход только для активных. Заявка врача или медцентра на проверке / отклонена — понятная причина вместо «заблокирован».
   async function statusGate(u) {
+    await notDemo(db, u.id);   // в демо аккаунт не входят, даже если у него откуда то есть почта, пароль или ключ
     if (u.status === 'active') return;
     if (u.status === 'pending') throw new HttpError(403, 'pending_review');
     if (u.status === 'rejected') {

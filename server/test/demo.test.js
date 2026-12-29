@@ -16,11 +16,12 @@ const one = async (sql, a) => (await db.query(sql, a)).rows[0];
 /** Число строк во всех таблицах: после удаления демо всё должно вернуться как было. */
 const sizes = async () => {
   const o = {};
-  const names = (await db.query(`SELECT tablename AS t FROM pg_tables WHERE schemaname = 'public' ORDER BY 1`)).rows.map((r) => r.t).filter((t) => !['audit_log', 'sessions', 'schema_migrations'].includes(t));
+  const names = (await db.query(`SELECT tablename AS t FROM pg_tables WHERE schemaname = 'public' ORDER BY 1`)).rows.map((r) => r.t).filter((t) => !['audit_log', 'sessions', 'schema_migrations', 'captchas'].includes(t));
   for (const t of names) o[t] = (await one(`SELECT count(*)::int n FROM "${t}"`)).n;
   return o;
 };
 before(async () => {
+  process.env.HK_SMTP_URL = 'smtp://u:p@127.0.0.1:9';   // коды на почту включены, но письмам уходить некуда
   ({ app, db } = await setup());
   for (const [name, phone, role] of [['Пациент', '+37499820001'], ['Врач', '+37499820002', 'doctor']]) {
     const c = new Client(app);
@@ -34,7 +35,7 @@ before(async () => {
   admin = new Client(app); await admin.login(k); await admin.stepup(k);
   before0 = await sizes();
 });
-after(async () => { await app.close(); });
+after(async () => { delete process.env.HK_SMTP_URL; await app.close(); });
 
 test('набор всегда одинаковый, у каждой картинки есть файл, в текстах нет тире и дефисов', () => {
   const now = new Date(), a = build({ now }), b = build({ now });
@@ -54,7 +55,7 @@ test('метка остаётся в коротких именах', async () =>
 
 test('создаётся один раз, числа как заказаны, ник человека не занят', async () => {
   const n = await createDemo(db, { actor });
-  assert.deepEqual([n.clinics, n.doctors, n.patients, n.products], [16, 160, 600, 290]);
+  assert.deepEqual([n.clinics, n.doctors, n.patients, n.products], [16, 160, 600, 248]);
   assert.ok(n.posts > 250 && n.likes > 10000 && n.views > n.likes && n.comments > 500 && n.reviews > 1000);
   assert.equal(await createDemo(db, { actor }), null);
   assert.equal((await one('SELECT login FROM users WHERE id = $1', [U['Пациент'].id])).login, PEOPLE[0].login);
@@ -69,7 +70,7 @@ test('демо видны с меткой: справочник, лента, т�
   const feed = (await c.get('/api/app/hk/feed')).json, posts = feed.posts || feed.items || feed;
   assert.ok(posts.length && posts.every((p) => JSON.stringify(p).includes('· Демо')));
   const items = (await c.get('/api/public/market')).json, goods = Array.isArray(items) ? items : items.items || items.products;
-  assert.equal(goods.length, 290); assert.ok(goods.every((p) => p.demo && !p.inStock && !p.promo && p.title.endsWith(DEMO)));
+  assert.equal(goods.length, 248); assert.ok(goods.every((p) => p.demo && !p.inStock && !p.promo && p.title.endsWith(DEMO)));
   const page = await c.get('/api/public/profile/' + demo[0].nick);
   assert.equal(page.json.demo, true); assert.equal(page.headers['x-robots-tag'], 'noindex');
 });
@@ -119,8 +120,25 @@ test('настоящие впереди демо: лента до конца б�
   const mine = (await c.get('/api/app/hk/feed?author=' + author)).json; assert.equal(mine.length, 3);
   const small = (await c.get('/api/app/hk/feed?limit=2')).json, next = (await c.get('/api/app/hk/feed?limit=4&before=' + encodeURIComponent(small[1].created_at))).json;
   assert.deepEqual([...small, ...next].map((p) => p.id), all.slice(0, 6).map((p) => p.id), 'страница, где настоящие кончаются и начинаются демо');
+  // Пост не для ленты с тем же временем, что у последнего показанного демо, границу не сбивает.
+  const last = all[10], chat = (await one(`INSERT INTO hk_posts(channels, body, audience, recipients, created_at) VALUES('{chat}', 'Письмо', '{"type":"all"}', 0, $1) RETURNING id`, [last.created_at])).id; real.push(chat);
+  assert.deepEqual((await c.get('/api/app/hk/feed?limit=5&before=' + encodeURIComponent(last.created_at))).json.map((p) => p.id), all.slice(11, 16).map((p) => p.id));
   const caps = (await c.get('/api/public/capsules')).json; assert.equal(caps[0].id, author); assert.equal(caps.length, 100); assert.ok(caps.slice(1).every((x) => x.display_name.endsWith(DEMO)));
   for (const id of real) await db.query('SELECT hk_delete_post($1)', [id]);
+});
+
+test('в демо аккаунт не войти, даже если у него есть почта, телефон или сеанс', async () => {
+  const p = await one(`SELECT id FROM users WHERE demo AND role = 'patient' LIMIT 1`), phone = '+37499820009', email = 'demo.person@example.com';
+  await db.query('UPDATE users SET phone_hash = $2, email_hash = $3 WHERE id = $1', [p.id, hmac(ENV.HK_HMAC_KEY, phone), hmac(ENV.HK_HMAC_KEY, 'email:' + email)]);
+  assert.equal((await new Client(app).post('/api/app/auth/sms/verify', { phone, code: '123456', role: 'patient' })).json.error, 'demo_account');
+  // Ответ обычный, но кода нет и письмо не уходит.
+  assert.equal((await new Client(app).post('/api/app/auth/code/request', { id: email, role: 'patient' })).status, 200);
+  assert.deepEqual(await one('SELECT user_id, code_hash FROM email_codes'), { user_id: p.id, code_hash: null });
+  const c = new Client(app); await c.post('/api/app/auth/sms/verify', { phone: '+37499820001', code: '123456', role: 'patient' });
+  assert.equal((await c.get('/api/app/me')).status, 200);
+  const s = await one(`UPDATE sessions SET user_id = $1 WHERE id = (SELECT id FROM sessions WHERE kind = 'app' ORDER BY created_at DESC LIMIT 1) RETURNING id`, [p.id]);
+  assert.equal((await c.get('/api/app/me')).status, 401);
+  await db.query('DELETE FROM sessions WHERE id = $1', [s.id]); await db.query('DELETE FROM email_codes');
 });
 
 test('полный список: каждая строка из базы, ссылки на страницы', async () => {

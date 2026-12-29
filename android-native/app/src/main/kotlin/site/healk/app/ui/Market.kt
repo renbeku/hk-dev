@@ -3,7 +3,6 @@ package site.healk.app
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,17 +65,23 @@ private fun JsonElement.photo(i: Int = 0) = (list("photos").getOrNull(i) as? Jso
 @Composable fun MarketScreen() {
     val m = load("market") { market() }; val dir = load("dir") { directory() }; val who = remember(dir.value) { dir.value.orEmpty().associateBy { it.str("id") } }; LaunchedEffect(Unit) { runCatching { Cart.refresh() } }
     var cat by remember { mutableStateOf("") }; var liked by remember { mutableStateOf(false) }; var filter by remember { mutableStateOf(false) }
-    val all = m.value.list("products"); val shown = all.filter { (cat.isEmpty() || it.str("category") == cat) && (!liked || it.str("id") in Cart.favs) }
+    var q by remember { mutableStateOf("") }; var sort by remember { mutableStateOf("new") }; val words = q.trim().lowercase().removePrefix("@").split(' ').filter { it.isNotEmpty() }
+    // Ищем по названию, категории, продавцу и его городу. Сервер отдаёт новые первыми, демо товары последними; по цене сравниваем внутри одной валюты.
+    val all = m.value.list("products"); val shown = all.filter { p -> (cat.isEmpty() || p.str("category") == cat) && (!liked || p.str("id") in Cart.favs) && (words.isEmpty() || p.at("seller").let { s -> val by = who[s.str("uid")]
+        listOf(p.text("title"), p.text("category"), tr(p.text("category")), if (p.str("kind") == "checkup") tr("Чекап") else "", s.text("name"), s.text("login"), by.text("city"), by.text("cityWords")) }.let { t -> words.all { w -> t.any { it.lowercase().contains(w) } } }) }
+        .let { l -> if (sort == "new") l else l.sortedWith(compareBy<JsonElement>({ it.bool("demo") }, { it.text("currency") }).thenBy { (it.num("price") ?: 0.0) * if (sort == "high") -1 else 1 }) }
+    val promo = remember(all) { all.filter { it.bool("promo") }.groupBy { it.at("seller").str("uid") }.values.flatMap { it.take(3) }.toSet().let { keep -> all.filter { it in keep } } }   // не больше трёх от одного продавца, как на сайте
     LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp, 0.dp, 14.dp, 130.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item(span = { GridItemSpan(2) }) { Box(Modifier.wide()) { Top(tr("HealMarket"), false) {
-            Bell(); IconBtn(R.drawable.ic_filter, tr("Категории"), color = if (cat.isEmpty()) White else Blue) { filter = true }
+            Bell(); IconBtn(R.drawable.ic_filter, tr("Категории"), color = if (cat.isEmpty() && sort == "new") White else Blue) { filter = true }
             if (!Hk.pro) IconBtn(if (liked) R.drawable.ic_heartf else R.drawable.ic_heart, tr("Избранные товары"), color = if (liked) Red else White, dot = Cart.favs.count { f -> all.any { it.str("id") == f } }) { liked = !liked }
             IconBtn(R.drawable.ic_bag, tr("Корзина"), dot = Cart.qty.values.sum()) { Nav.go(Route.Cart) }
         } } }
-        val promo = all.filter { it.bool("promo") }
-        if (promo.isNotEmpty() && cat.isEmpty() && !liked) item(span = { GridItemSpan(2) }) { LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(promo) { p -> Row(Modifier.tap { Nav.go(Route.Product(p.text("id"))) }.glass(Pill).padding(6.dp, 5.dp, 17.dp, 5.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Photo(p, 0, Modifier.size(38.dp).clip(CircleShape)); Column { Txt(p.text("title"), 15.sp, weight = FontWeight.SemiBold, lines = 1, modifier = Modifier.widthIn(max = 180.dp)); Txt(money(p.num("price") ?: 0.0, p.text("currency")), 13.sp, weight = FontWeight.SemiBold) } } } } }
+        if (promo.isNotEmpty() && cat.isEmpty() && !liked) item(span = { GridItemSpan(2) }) { Capsules(promo, CAPS_MARKET, { it.text("id") }, Modifier.wide(14.dp)) { p -> Row(Modifier.tap { Nav.go(Route.Product(p.text("id"))) }.glass(Pill).padding(6.dp, 5.dp, 17.dp, 5.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Photo(p, 0, Modifier.size(38.dp).clip(CircleShape)); Column { Txt(p.text("title"), 15.sp, weight = FontWeight.SemiBold, lines = 1, modifier = Modifier.widthIn(max = 180.dp)); Txt(money(p.num("price") ?: 0.0, p.text("currency")), 13.sp, weight = FontWeight.SemiBold) } } } }
+        item(span = { GridItemSpan(2) }) { SearchField(q, tr("Товар, категория или продавец"), Modifier.fillMaxWidth()) { q = it } }
+        if (words.isNotEmpty() && shown.isNotEmpty()) item(span = { GridItemSpan(2) }) { Txt(tr("Найдено: {1}", shown.size), 13.sp, Muted, modifier = Modifier.padding(start = 6.dp)) }
         if (cat.isNotEmpty()) item(span = { GridItemSpan(2) }) { Row(verticalAlignment = Alignment.CenterVertically) { Txt(tr(cat), 15.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 6.dp)); Link(tr("Показать все"), size = 13.5.sp) { cat = "" } } }
-        if (shown.isEmpty()) item(span = { GridItemSpan(2) }) { m.Show { if (liked) Empty(tr("В избранном пока пусто"), tr("Нажмите на сердечко у товара, чтобы сохранить его")) else if (cat.isEmpty()) Empty(tr("Пока нет товаров"), tr("Здесь появятся товары и чекапы врачей и медцентров. Каждый проверен HealKap")) else Empty(tr("В этой категории пока нет товаров"), tr("Выберите другую категорию в фильтрах")) } }
+        if (shown.isEmpty()) item(span = { GridItemSpan(2) }) { m.Show { if (words.isNotEmpty()) Empty(tr("Ничего не нашли"), tr("Попробуйте другое слово или сбросьте фильтры"), action = tr("Сбросить фильтры")) { q = ""; cat = ""; sort = "new"; liked = false } else if (liked) Empty(tr("В избранном пока пусто"), tr("Нажмите на сердечко у товара, чтобы сохранить его")) else if (cat.isEmpty()) Empty(tr("Пока нет товаров"), tr("Здесь появятся товары и чекапы медцентров. Каждый проверен HealKap")) else Empty(tr("В этой категории пока нет товаров"), tr("Выберите другую категорию в фильтрах")) } }
         items(shown, { it.text("id") }) { p -> Column(Modifier.tap { Nav.go(Route.Product(p.text("id"))) }.glass(RoundedCornerShape(31.dp))) {
             val s = p.at("seller")
             Box { Photo(p, 0, Modifier.fillMaxWidth().aspectRatio(1f / 1.2f)); val old = p.num("oldPrice"); val pr = p.num("price") ?: 0.0; val by = who[s.str("uid")]
@@ -91,7 +96,7 @@ private fun JsonElement.photo(i: Int = 0) = (list("photos").getOrNull(i) as? Jso
             }
         } }
     }
-    if (filter) Sheet({ filter = false }) { Title(tr("Категории")); Column(Modifier.scroll()) { Block { val l = listOf("") + m.value.list("categories").map { (it as JsonPrimitive).content }; l.forEachIndexed { i, c -> SetRow(null, tr(c.ifEmpty { "Все" }), last = i == l.lastIndex, right = { if (c == cat) Ic(R.drawable.ic_check1, 18.dp, Blue) }) { cat = c; filter = false } } } } }
+    if (filter) Sheet({ filter = false }) { Column(Modifier.scroll()) { Title(tr("Сортировка")); Block { val l = listOf("new" to "Сначала новые", "low" to "Сначала дешевле", "high" to "Сначала дороже"); l.forEachIndexed { i, (k, t) -> SetRow(null, tr(t), last = i == l.lastIndex, right = { if (k == sort) Ic(R.drawable.ic_check1, 18.dp, Blue) }) { sort = k; filter = false } } }; Title(tr("Категории")); Block { val l = listOf("") + m.value.list("categories").map { (it as JsonPrimitive).content }; l.forEachIndexed { i, c -> SetRow(null, tr(c.ifEmpty { "Все" }), last = i == l.lastIndex, right = { if (c == cat) Ic(R.drawable.ic_check1, 18.dp, Blue) }) { cat = c; filter = false } } } } }
 }
 
 @Composable fun Stepper(n: Int, onChange: (Int) -> Unit) = Row(Modifier.height(40.dp).glass(Pill), verticalAlignment = Alignment.CenterVertically) {

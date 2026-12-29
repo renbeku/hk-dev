@@ -1,5 +1,6 @@
 // HealPay: всё о HealKoin. Раздел есть у всех сотрудников, прав не требует. Своих монет у медцентра нет.
 import { draw, get, html, loading } from '../core.mjs';
+import { center, tr } from '../i18n.mjs';
 
 export default async function (el, { alive }) {
   draw(el, loading);

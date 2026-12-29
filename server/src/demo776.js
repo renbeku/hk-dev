@@ -26,22 +26,24 @@ const view = (p) => ({ ...p, city: CITY[p.city] || p.city, cityWords: p.city, sp
 
 /** Фото медцентров лежат файлами: в самом наборе вместо них буквы. Набор в базе при этом не меняется. */
 const photos = new Map();
-async function photo(reply, p) {
-  if (p.role === 'clinic' && !photos.has(p.id)) photos.set(p.id, await readFile(new URL(`./demo776/${p.id}.webp`, import.meta.url)).catch(() => null));
-  const own = p.role === 'clinic' && photos.get(p.id);
+async function photo(reply, p, small) {
+  const key = (small ? 's/' : '') + p.id;   // s: 104 точки, для бегущих капсул; у врачей фото и так такое
+  if (p.role === 'clinic' && !photos.has(key)) photos.set(key, await readFile(new URL(`./demo776/${key}.webp`, import.meta.url)).catch(() => null));
+  const own = p.role === 'clinic' && photos.get(key);
   return reply.type(own ? 'image/webp' : 'image/jpeg').header('X-Content-Type-Options', 'nosniff').header('Cache-Control', 'private, max-age=86400')
     .send(own || Buffer.from(p.img, 'base64'));
 }
 
 /** Врачи и медцентры набора строками справочника: карточка и страница в приложении те же, что у настоящих.
+ *  Тариф Pro только для вида (просьба владельца от 29.12.2026: едут в бегущих строках, золотые галочка и кольцо): подписки в базе нет, в доходы и статистику они не попадают.
  *  Метка «Демо» в имени обязательна, отметки о проверке, отзывов и рейтинга у них нет. Аккаунтов за ними нет, поэтому запись и переписка невозможны. */
 export async function demoDirectory(db) {
   const { rows } = await db.query(`SELECT p.id,p.role,p.name,p.city,p.specialty,p.bio,p.hours,p.years,p.clinic
     FROM hk_demo_profiles p JOIN hk_demo_group g USING(batch)
     WHERE g.batch=$1 AND g.visible AND p.role IN ('doctor','clinic') ORDER BY p.role,p.name`, [batch]);
   return rows.map((r) => { const p = view(r); return { id: p.id, kind: p.role, name: `${p.name} · Демо`, demo: true, city: p.city, cityWords: r.city, nick: '', page: false,
-    specialty: p.specialty || '', specialtiesExtra: [], experience: p.years, address: '', phone: '', hours: p.hours, bio: p.bio, education: [], verified: false, celebrity: false, plan: 'free',
-    reviews: 0, rating: 0, avatar: `${directory}/${p.id}/avatar?v=2`, staff: p.role === 'clinic' ? rows.filter((d) => d.clinic === p.id).map((d) => d.id) : [],
+    specialty: p.specialty || '', specialtiesExtra: [], experience: p.years, address: '', phone: '', hours: p.hours, bio: p.bio, education: [], verified: false, celebrity: false, plan: 'pro',
+    reviews: 0, rating: 0, avatar: `${directory}/${p.id}/avatar?v=2`, thumb: `${directory}/${p.id}/avatar?v=2&s=1`, staff: p.role === 'clinic' ? rows.filter((d) => d.clinic === p.id).map((d) => d.id) : [],
     cabinet: false, hasPosts: false, hasServices: false, hasGallery: false, me: false, online: false }; });
 }
 
@@ -63,7 +65,7 @@ export default async function demo776(app) {
   }, async (req, reply) => {
     const p = (await db.query('SELECT id,role,img FROM hk_demo_profiles WHERE batch=$1 AND id=$2', [batch, req.params.id])).rows[0];
     if (!p) throw new HttpError(404, 'not_found');
-    return photo(reply, p);
+    return photo(reply, p, req.query.s);
   });
 
   app.post(panel, { preHandler: app.panel({ owner: true, stepup: true, noCooldown: true }),
@@ -110,6 +112,13 @@ export default async function demo776(app) {
     const p = (await db.query(`SELECT p.id,p.role,p.img FROM hk_demo_profiles p JOIN hk_demo_group g USING(batch)
       WHERE g.batch=$1 AND g.visible AND p.id=$2 AND p.role IN ('doctor','clinic')`, [batch, req.params.id])).rows[0];
     if (!p) throw new HttpError(404, 'not_found');
-    return photo(reply, p);
+    return photo(reply, p, req.query.s);
   });
+}
+
+/** Врачи и медцентры набора для образца бегущих строк в панели; пока группа скрыта, их нет, как и в приложении. */
+export async function demoRow(db, role, limit) {
+  const { rows } = await db.query(`SELECT p.id,p.role,CASE WHEN p.role='doctor' THEN hk_dr_name(p.name) ELSE p.name END AS name,p.city,p.specialty,p.bio FROM hk_demo_profiles p JOIN hk_demo_group g USING(batch)
+    WHERE g.batch=$1 AND g.visible AND p.role=$2 ORDER BY p.name LIMIT $3`, [batch, role, limit]);
+  return rows.map((r) => { const p = view(r); return { name: p.name, sub: role === 'clinic' ? p.city : p.specialty || '', photo: `/demo776/${p.id}/avatar?s=1`, demo: true }; });
 }

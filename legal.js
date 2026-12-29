@@ -28,7 +28,7 @@
         'HealKap не оказывает медицинских услуг. Услуги оказывают врачи и медицинские центры, и они отвечают за их качество.',
         'Материалы в приложении не заменяют очной консультации врача. В экстренной ситуации сразу звоните в службу экстренной помощи.']],
       ['5. Записи и заказы', [
-        'Запись на приём и заказ в HealMarket оформляются между вами и врачом, медицинским центром или продавцом. Перенос и отмена проходят по их правилам, указанным в приложении.']],
+        'Запись на приём оформляется между вами и врачом или медицинским центром, заказ в HealMarket между вами и медицинским центром, который продаёт товар. Врачи в HealMarket не продают. Перенос и отмена проходят по их правилам, указанным в приложении.']],
       ['6. Подписка врача и медицинского центра', [
         'Врач и медицинский центр могут выбрать подписку в разделе «Настройки» → «Подписка». Что входит в каждую подписку и цены указаны там же. Пациенты пользуются HealKap без подписки.',
         'Бесплатный пробный период даётся один раз на аккаунт. Его срок указан в приложении перед началом, карта для него не нужна, и деньги за него не списываются. Закончить его можно раньше в том же разделе.',
@@ -66,7 +66,7 @@
         'HealKap does not provide medical services. Services are provided by doctors and medical centers, who are responsible for their quality.',
         'Content in the app does not replace an in person consultation with a doctor. In an emergency, call emergency services right away.']],
       ['5. Appointments and orders', [
-        'An appointment or a HealMarket order is made between you and the doctor, medical center or seller. Rescheduling and cancellation follow their rules shown in the app.']],
+        'An appointment is made between you and the doctor or medical center, and a HealMarket order between you and the medical center selling the product. Doctors do not sell in HealMarket. Rescheduling and cancellation follow their rules shown in the app.']],
       ['6. Doctor and medical center subscription', [
         'A doctor or medical center can choose a subscription in Settings → Subscription. What each subscription includes and its prices are shown there. Patients use HealKap without a subscription.',
         'The free trial is given once per account. Its length is shown in the app before it starts, no card is needed and no money is charged for it. You can end it early in the same section.',
@@ -104,7 +104,7 @@
         'HealKap-ը բժշկական ծառայություններ չի մատուցում։ Ծառայությունները մատուցում են բժիշկները և բժշկական կենտրոնները, և նրանք են պատասխանատու դրանց որակի համար։',
         'Հավելվածի նյութերը չեն փոխարինում բժշկի առկա խորհրդատվությանը։ Արտակարգ իրավիճակում անմիջապես զանգահարեք շտապ օգնության ծառայություն։']],
       ['5. Գրանցումներ և պատվերներ', [
-        'Ընդունելության գրանցումը և HealMarket-ի պատվերը ձևակերպվում են ձեր և բժշկի, բժշկական կենտրոնի կամ վաճառողի միջև։ Տեղափոխումը և չեղարկումը կատարվում են նրանց կանոններով, որոնք նշված են հավելվածում։']],
+        'Ընդունելության գրանցումը ձևակերպվում է ձեր և բժշկի կամ բժշկական կենտրոնի միջև, իսկ HealMarket-ի պատվերը՝ ձեր և ապրանքը վաճառող բժշկական կենտրոնի միջև։ Բժիշկները HealMarket-ում չեն վաճառում։ Տեղափոխումը և չեղարկումը կատարվում են նրանց կանոններով, որոնք նշված են հավելվածում։']],
       ['6. Բժշկի և բժշկական կենտրոնի բաժանորդագրություն', [
         'Բժիշկն ու բժշկական կենտրոնը կարող են ընտրել բաժանորդագրություն «Կարգավորումներ» → «Բաժանորդագրություն» բաժնում։ Այնտեղ նշված է, թե ինչ է ներառում յուրաքանչյուրը, և գները։ Պացիենտներն օգտվում են HealKap-ից առանց բաժանորդագրության։',
         'Անվճար փորձաշրջանը տրվում է մեկ անգամ մեկ հաշվի համար։ Դրա ժամկետը նշված է հավելվածում մինչև սկսելը, քարտ պետք չէ, և դրա համար գումար չի գանձվում։ Այն կարելի է ավելի շուտ ավարտել նույն բաժնում։',
