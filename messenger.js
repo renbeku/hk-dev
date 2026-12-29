@@ -772,19 +772,20 @@
   function authorHead(a) {
     postAuthors[a.id] = a;
     const doc = DOCS.find(x => x.uid === a.id), name = esc(a.name || '');
-    return `<span class="ava">${doc ? avaHTML(doc) : (i => (a.avatar ? phAva(esc(a.avatar), ' alt=""', i) : i))(`<span class="ini">${esc((a.name || '?').replace(/^Dr /, '').slice(0, 1))}</span>`)}</span><span class="who"><b data-no-i18n>${name}${doc ? ' ' + badgeOf(doc) : ''}</b><small>${a.role === 'clinic' ? orgName(a.org) : 'Врач'}</small></span>`;
+    return `<span class="ava">${doc ? avaHTML(doc) : (i => (a.avatar ? phAva(esc(a.avatar), ' alt=""', i) : i))(`<span class="ini">${esc((a.name || '?').replace(/^Dr /, '').slice(0, 1))}</span>`)}</span><span class="who"><b${doc && doc.demo ? '' : ' data-no-i18n'}>${doc ? nameTag(doc, name) : name}${doc ? ' ' + badgeOf(doc) : ''}</b><small>${a.role === 'clinic' ? orgName(a.org) : 'Врач'}</small></span>`;
   }
   window.hkAuthorHeads = () => document.querySelectorAll('[data-post-by]').forEach(el => { const a = postAuthors[el.dataset.postBy]; if (a) el.innerHTML = authorHead(a); });
   function hkPostHTML(p) {
+      if (p.tr) p = { ...p, body: p.tr[{ ru: 'ru', hy: 'hy' }[window.HK_LANG || 'ru'] || 'en'] };   // демо пост на языке меню
       const media = (p.media || []).filter(m => m.kind === 'image' || m.kind === 'video');
       const files = (p.media || []).filter(m => m.kind !== 'image' && m.kind !== 'video');
       const slide = m => m.kind === 'image' ? `<img src="/api/app/hk/media/${m.id}" alt="Фото" loading="lazy">`
         : `<span class="hk-vbox reel"><video src="/api/app/hk/media/${m.id}#t=0.1" muted playsinline webkit-playsinline preload="metadata" loop></video>${REEL_BTNS}</span>`;
       // Автор: HealKap либо врач или медцентр; нажатие открывает его страницу.
-      const a = p.author, name = a ? esc(a.name || '') : 'HealKap';
+      const a = p.author, name = a ? esc((a.name || '').replace(/ · Демо$/, '')) : 'HealKap';
       const go = a ? `data-post-by="${a.id}"` : 'data-action="hk-page"';
       const head = a ? authorHead(a)
-        : `<span class="ava brand"><img src="${HK_AVA}" alt="HealKap"></span><span class="who"><b>HealKap ${badgeOf(null)}</b><small class="blue">Официальный аккаунт</small></span>`;
+        : `<span class="ava brand"><img src="${HK_AVA}" alt="HealKap"></span><span class="who"><b>${p.demo ? '<span class="nm-demo"><span>HealKap</span><i class="me-tag">Демо</i></span>' : 'HealKap'} ${badgeOf(null)}</b><small class="blue">Официальный аккаунт</small></span>`;
       const d = new Date(p.created_at);
       return `<article class="post glass hk-post" data-hk-post="${p.id}">
         ${media.length ? `<div class="media" style="aspect-ratio:${hkFrame(media)}"><div class="slides">${media.map(slide).join('')}</div><div class="media-head" ${go}>${head}</div></div>
@@ -792,7 +793,7 @@
         : `<div class="media hk-text"><div class="hk-text-body" data-no-i18n>${esc(p.body || '')}</div><div class="media-head" ${go}>${head}</div></div><div class="dots"></div>`}
         <div class="post-bar">
           <button class="like hk-like${p.liked ? ' liked' : ''}" data-hk-like="${p.id}" data-likes="${p.likes - (p.liked ? 1 : 0)}" aria-label="Нравится">${icon('heart')}<span>${(p.likes || 0).toLocaleString('en-US')}</span></button>
-          <button data-hk-comments="${p.id}" aria-label="Комментарии">${icon('comment')}<span>${p.comments || 0}</span></button>
+          ${p.demo ? '' : `<button data-hk-comments="${p.id}" aria-label="Комментарии">${icon('comment')}<span>${p.comments || 0}</span></button>`}
           <button class="share" data-action="share" aria-label="Поделиться">${icon('share')}</button>
         </div>
         ${p.body && media.length ? `<p class="caption hk-caption clamp"><b>${name}</b><span data-no-i18n>${esc(p.body)}</span></p><button class="cap-more" type="button" hidden>ещё</button>` : ''}

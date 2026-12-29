@@ -1,0 +1,4142 @@
+[
+{
+"id": "f299d314-726b-5f5b-b257-c7a231a7f4ae",
+"seller": "38c25ec1-f4d1-5388-8ebf-4fff5d1686ed",
+"kind": "product",
+"category": "Ортопедия",
+"price": 9,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Латексная лента для упражнений, 2 шт.",
+"en": "Latex exercise band, 2 pcs",
+"hy": "Լատեքսե ժապավեն վարժությունների համար, 2 հատ"
+},
+"descr": {
+"ru": "Две эластичные ленты для мягкой нагрузки. Не подходят при аллергии на латекс.",
+"en": "Two elastic bands for gentle resistance. Not suitable if you are allergic to latex.",
+"hy": "Երկու առաձգական ժապավեն մեղմ ծանրաբեռնվածության համար։ Հարմար չեն լատեքսի ալերգիայի դեպքում։"
+},
+"specs": {
+"ru": [
+[
+"Количество",
+"2 шт."
+],
+[
+"Материал",
+"Латекс"
+],
+[
+"Цвет",
+"Синий"
+]
+],
+"en": [
+[
+"Quantity",
+"2 pcs"
+],
+[
+"Material",
+"Latex"
+],
+[
+"Colour",
+"Blue"
+]
+],
+"hy": [
+[
+"Քանակ",
+"2 հատ"
+],
+[
+"Նյութ",
+"Լատեքս"
+],
+[
+"Գույն",
+"Կապույտ"
+]
+]
+},
+"ago": 877,
+"views": 416,
+"likes": 34
+},
+{
+"id": "4b508eb2-8c5e-5ee5-8b31-b3dc1a39e627",
+"seller": "f5985548-ae3a-5d49-b116-007699a5d317",
+"kind": "product",
+"category": "Гигиена",
+"price": 7,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Мыло ручной работы с лавандой",
+"en": "Handmade soap with lavender",
+"hy": "Ձեռագործ օճառ նարդոսով"
+},
+"descr": {
+"ru": "Твёрдое мыло на растительных маслах с запахом лаванды. Каждый кусок завёрнут в бумагу.",
+"en": "Solid soap made with plant oils and a lavender scent. Each bar is wrapped in paper.",
+"hy": "Պինդ օճառ բուսական յուղերով և նարդոսի բույրով։ Յուրաքանչյուր կտոր փաթաթված է թղթով։"
+},
+"specs": {
+"ru": [
+[
+"Вес",
+"100 г"
+],
+[
+"Аромат",
+"Лаванда"
+],
+[
+"Основа",
+"Растительные масла"
+]
+],
+"en": [
+[
+"Weight",
+"100 g"
+],
+[
+"Scent",
+"Lavender"
+],
+[
+"Base",
+"Plant oils"
+]
+],
+"hy": [
+[
+"Քաշ",
+"100 գ"
+],
+[
+"Բույր",
+"Նարդոս"
+],
+[
+"Հիմք",
+"Բուսական յուղեր"
+]
+]
+},
+"ago": 1987,
+"views": 511,
+"likes": 34
+},
+{
+"id": "0d28a6f8-3f5e-5c2c-9f25-9754e4964c9d",
+"seller": "38c25ec1-f4d1-5388-8ebf-4fff5d1686ed",
+"kind": "product",
+"category": "Медтехника",
+"price": 12,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Латексные перчатки, 100 шт.",
+"en": "Latex gloves, 100 pcs",
+"hy": "Լատեքսե ձեռնոցներ, 100 հատ"
+},
+"descr": {
+"ru": "Одноразовые смотровые перчатки без пудры. Не подходят при аллергии на латекс.",
+"en": "Disposable powder free examination gloves. Not suitable if you are allergic to latex.",
+"hy": "Մեկանգամյա զննման ձեռնոցներ առանց փոշու։ Հարմար չեն լատեքսի ալերգիայի դեպքում։"
+},
+"specs": {
+"ru": [
+[
+"Количество",
+"100 шт."
+],
+[
+"Размер",
+"M"
+],
+[
+"Пудра",
+"Нет"
+]
+],
+"en": [
+[
+"Quantity",
+"100 pcs"
+],
+[
+"Size",
+"M"
+],
+[
+"Powder",
+"No"
+]
+],
+"hy": [
+[
+"Քանակ",
+"100 հատ"
+],
+[
+"Չափս",
+"M"
+],
+[
+"Փոշի",
+"Չկա"
+]
+]
+},
+"ago": 3660,
+"views": 166,
+"likes": 41
+},
+{
+"id": "f03d18da-78a5-569a-a269-49be548c572c",
+"seller": "d80e8ca5-f05f-509b-8dfc-59fde142bbc1",
+"kind": "product",
+"category": "Витамины",
+"price": 15,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Спирулина в порошке, 200 г",
+"en": "Spirulina powder, 200 g",
+"hy": "Սպիրուլինայի փոշի, 200 գ"
+},
+"descr": {
+"ru": "Порошок из водорослей для смузи и каш. Добавка к питанию, не лекарство. Вкус выраженный, начните с половины ложки.",
+"en": "Algae powder for smoothies and porridge. A food supplement, not a medicine. The taste is strong, so start with half a spoon.",
+"hy": "Ջրիմուռների փոշի սմուզիի և շիլայի համար։ Սննդային հավելում է, դեղ չէ։ Համն ուժեղ է, սկսեք կես գդալից։"
+},
+"specs": {
+"ru": [
+[
+"Вес",
+"200 г"
+],
+[
+"Состав",
+"Спирулина"
+],
+[
+"Порция",
+"3 г"
+]
+],
+"en": [
+[
+"Weight",
+"200 g"
+],
+[
+"Contents",
+"Spirulina"
+],
+[
+"Serving",
+"3 g"
+]
+],
+"hy": [
+[
+"Քաշ",
+"200 գ"
+],
+[
+"Բաղադրություն",
+"Սպիրուլինա"
+],
+[
+"Չափաբաժին",
+"3 գ"
+]
+]
+},
+"ago": 4873,
+"views": 241,
+"likes": 62
+},
+{
+"id": "c0093280-5422-5880-9d9e-d23ebd16bcfb",
+"seller": "ff275c32-6d86-500e-adae-e44545c34ee9",
+"kind": "product",
+"category": "Витамины",
+"price": 14,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Жевательные витамины с малиной",
+"en": "Raspberry gummy vitamins",
+"hy": "Ծամվող վիտամիններ ազնվամորիով"
+},
+"descr": {
+"ru": "Мармелад с витамином C и вкусом малины. Добавка к питанию, не лекарство. Держите банку подальше от детей.",
+"en": "Gummies with vitamin C and a raspberry taste. A food supplement, not a medicine. Keep the jar out of reach of children.",
+"hy": "Մարմելադ C վիտամինով և ազնվամորու համով։ Սննդային հավելում է, դեղ չէ։ Տարան պահեք երեխաներից հեռու։"
+},
+"specs": {
+"ru": [
+[
+"Количество",
+"60 шт."
+],
+[
+"Вкус",
+"Малина"
+],
+[
+"Возраст",
+"С 12 лет"
+]
+],
+"en": [
+[
+"Quantity",
+"60 pcs"
+],
+[
+"Flavour",
+"Raspberry"
+],
+[
+"Age",
+"From 12 years"
+]
+],
+"hy": [
+[
+"Քանակ",
+"60 հատ"
+],
+[
+"Համ",
+"Ազնվամորի"
+],
+[
+"Տարիք",
+"12 տարեկանից"
+]
+]
+},
+"ago": 5879,
+"views": 385,
+"likes": 22
+},
+{
+"id": "586d3ccd-d9f6-5a50-871a-8c4af5c89c71",
+"seller": "ff275c32-6d86-500e-adae-e44545c34ee9",
+"kind": "product",
+"category": "Медтехника",
+"price": 240,
+"oldPrice": 280,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Складная кресло коляска",
+"en": "Folding wheelchair",
+"hy": "Ծալվող անվասայլակ"
+},
+"descr": {
+"ru": "Коляска со съёмными подножками и мягкими подлокотниками. Складывается и помещается в багажник.",
+"en": "A wheelchair with removable footrests and padded armrests. It folds and fits in a car boot.",
+"hy": "Անվասայլակ հանվող ոտնակներով և փափուկ բազկաթոռներով։ Ծալվում է և տեղավորվում մեքենայի բեռնախցիկում։"
+},
+"specs": {
+"ru": [
+[
+"Нагрузка",
+"До 110 кг"
+],
+[
+"Ширина сиденья",
+"46 см"
+],
+[
+"Вес",
+"17 кг"
+]
+],
+"en": [
+[
+"Load",
+"Up to 110 kg"
+],
+[
+"Seat width",
+"46 cm"
+],
+[
+"Weight",
+"17 kg"
+]
+],
+"hy": [
+[
+"Ծանրաբեռնվածություն",
+"Մինչև 110 կգ"
+],
+[
+"Նստատեղի լայնություն",
+"46 սմ"
+],
+[
+"Քաշ",
+"17 կգ"
+]
+]
+},
+"ago": 7363,
+"views": 322,
+"likes": 17
+},
+{
+"id": "e030ed1f-17cb-552a-9bc7-9c49d4e22ab0",
+"seller": "c63e2d87-fbd7-57a1-9b15-f4f03bb71d38",
+"kind": "product",
+"category": "Витамины",
+"price": 26,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Коллаген в порошке, 300 г",
+"en": "Collagen powder, 300 g",
+"hy": "Կոլագենի փոշի, 300 գ"
+},
+"descr": {
+"ru": "Порошок без вкуса, растворяется в тёплых напитках. Добавка к питанию, не лекарство.",
+"en": "Unflavoured powder that dissolves in warm drinks. A food supplement, not a medicine.",
+"hy": "Անհամ փոշի, լուծվում է տաք ըմպելիքներում։ Սննդային հավելում է, դեղ չէ։"
+},
+"specs": {
+"ru": [
+[
+"Вес",
+"300 г"
+],
+[
+"Порция",
+"10 г"
+],
+[
+"Вкус",
+"Без вкуса"
+]
+],
+"en": [
+[
+"Weight",
+"300 g"
+],
+[
+"Serving",
+"10 g"
+],
+[
+"Flavour",
+"Unflavoured"
+]
+],
+"hy": [
+[
+"Քաշ",
+"300 գ"
+],
+[
+"Չափաբաժին",
+"10 գ"
+],
+[
+"Համ",
+"Առանց համի"
+]
+]
+},
+"ago": 8907,
+"views": 502,
+"likes": 142
+},
+{
+"id": "dab2c10a-a460-58fe-88b4-9301ba0b87ef",
+"seller": "d40328b8-8987-5066-ba05-1ab920dbdbe0",
+"kind": "product",
+"category": "Уход за кожей",
+"price": 7,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Сахарный скраб для губ",
+"en": "Sugar lip scrub",
+"hy": "Շաքարային սկրաբ շուրթերի համար"
+},
+"descr": {
+"ru": "Мелкий сахар с маслами в стеклянной баночке. Помассируйте губы минуту и смойте водой.",
+"en": "Fine sugar with oils in a glass jar. Massage your lips for a minute and rinse with water.",
+"hy": "Մանր շաքար յուղերով՝ ապակե տարայով։ Մեկ րոպե մերսեք շուրթերը և լվացեք ջրով։"
+},
+"specs": {
+"ru": [
+[
+"Вес",
+"15 г"
+],
+[
+"Состав",
+"Сахар и масла"
+],
+[
+"Банка",
+"Стекло"
+]
+],
+"en": [
+[
+"Weight",
+"15 g"
+],
+[
+"Contents",
+"Sugar and oils"
+],
+[
+"Jar",
+"Glass"
+]
+],
+"hy": [
+[
+"Քաշ",
+"15 գ"
+],
+[
+"Բաղադրություն",
+"Շաքար և յուղեր"
+],
+[
+"Տարա",
+"Ապակի"
+]
+]
+},
+"ago": 10751,
+"views": 306,
+"likes": 75
+},
+{
+"id": "7195436a-6e6f-5c68-b0ed-6f3622ed89db",
+"seller": "554dee5c-4508-5bbd-ac64-bd119455601e",
+"kind": "product",
+"category": "Ортопедия",
+"price": 6,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Массажный мяч, красный с серым",
+"en": "Massage ball, red and grey",
+"hy": "Մերսման գնդակ, կարմիր և մոխրագույն"
+},
+"descr": {
+"ru": "Упругий резиновый мяч для стоп, плеч и спины. Удобно катать у стены или под ногой.",
+"en": "A firm rubber ball for feet, shoulders and back. Roll it against a wall or under your foot.",
+"hy": "Առաձգական ռետինե գնդակ ոտնաթաթերի, ուսերի և մեջքի համար։ Հարմար է գլորել պատի մոտ կամ ոտքի տակ։"
+},
+"specs": {
+"ru": [
+[
+"Диаметр",
+"6,5 см"
+],
+[
+"Материал",
+"Резина"
+],
+[
+"Жёсткость",
+"Средняя"
+]
+],
+"en": [
+[
+"Diameter",
+"6.5 cm"
+],
+[
+"Material",
+"Rubber"
+],
+[
+"Firmness",
+"Medium"
+]
+],
+"hy": [
+[
+"Տրամագիծ",
+"6,5 սմ"
+],
+[
+"Նյութ",
+"Ռետին"
+],
+[
+"Կոշտություն",
+"Միջին"
+]
+]
+},
+"ago": 11831,
+"views": 133,
+"likes": 34
+},
+{
+"id": "faf6fc25-cac5-50e8-8f4e-635cf8f8f856",
+"seller": "12cafb77-c902-5a98-a457-540f23dc6123",
+"kind": "product",
+"category": "Другое",
+"price": 20,
+"oldPrice": 25,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Термобутылка для воды, зелёная",
+"en": "Insulated water bottle, green",
+"hy": "Ջերմապահպան շիշ ջրի համար, կանաչ"
+},
+"descr": {
+"ru": "Стальная бутылка с двойными стенками. Держит холод и тепло, не протекает в сумке.",
+"en": "A steel bottle with double walls. It keeps drinks cold or hot and does not leak in a bag.",
+"hy": "Պողպատե շիշ կրկնակի պատերով։ Պահպանում է սառն ու տաքը, պայուսակում չի հոսում։"
+},
+"specs": {
+"ru": [
+[
+"Объём",
+"500 мл"
+],
+[
+"Материал",
+"Нержавеющая сталь"
+],
+[
+"Цвет",
+"Зелёный"
+]
+],
+"en": [
+[
+"Volume",
+"500 ml"
+],
+[
+"Material",
+"Stainless steel"
+],
+[
+"Colour",
+"Green"
+]
+],
+"hy": [
+[
+"Ծավալ",
+"500 մլ"
+],
+[
+"Նյութ",
+"Չժանգոտվող պողպատ"
+],
+[
+"Գույն",
+"Կանաչ"
+]
+]
+},
+"ago": 13289,
+"views": 90,
+"likes": 8
+},
+{
+"id": "c90ff468-9f1a-558f-a15f-0591b7ce36a7",
+"seller": "15e1113a-8362-5340-848c-e68cccee35d4",
+"kind": "product",
+"category": "Ортопедия",
+"price": 16,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Эспандер с ручками",
+"en": "Resistance tube with handles",
+"hy": "Էսպանդեր բռնակներով"
+},
+"descr": {
+"ru": "Трубчатый эспандер с мягкими ручками для упражнений дома. Перед занятием проверьте, что на резине нет трещин.",
+"en": "A resistance tube with soft handles for exercises at home. Check the rubber for cracks before each session.",
+"hy": "Խողովակավոր էսպանդեր փափուկ բռնակներով՝ տնային վարժությունների համար։ Մարզումից առաջ ստուգեք, որ ռետինը ճաքեր չունի։"
+},
+"specs": {
+"ru": [
+[
+"Нагрузка",
+"До 9 кг"
+],
+[
+"Длина",
+"120 см"
+],
+[
+"Материал",
+"Латекс"
+]
+],
+"en": [
+[
+"Resistance",
+"Up to 9 kg"
+],
+[
+"Length",
+"120 cm"
+],
+[
+"Material",
+"Latex"
+]
+],
+"hy": [
+[
+"Ծանրաբեռնվածություն",
+"Մինչև 9 կգ"
+],
+[
+"Երկարություն",
+"120 սմ"
+],
+[
+"Նյութ",
+"Լատեքս"
+]
+]
+},
+"ago": 14272,
+"views": 312,
+"likes": 101
+},
+{
+"id": "b090d5ec-5052-508e-bbc0-8b9d0c1e90d0",
+"seller": "414cbe24-a515-5368-969c-00ac9d31e72c",
+"kind": "product",
+"category": "Приборы",
+"price": 38,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Увлажнитель воздуха для стола",
+"en": "Desktop humidifier",
+"hy": "Սեղանի օդի խոնավացուցիչ"
+},
+"descr": {
+"ru": "Тихий увлажнитель с мягкой подсветкой. Меняйте воду каждый день и мойте резервуар раз в неделю.",
+"en": "A quiet humidifier with a soft light. Change the water every day and wash the tank once a week.",
+"hy": "Հանգիստ խոնավացուցիչ մեղմ լույսով։ Ջուրը փոխեք ամեն օր, տարան լվացեք շաբաթը մեկ։"
+},
+"specs": {
+"ru": [
+[
+"Резервуар",
+"800 мл"
+],
+[
+"Питание",
+"USB"
+],
+[
+"Подсветка",
+"Есть"
+]
+],
+"en": [
+[
+"Tank",
+"800 ml"
+],
+[
+"Power",
+"USB"
+],
+[
+"Light",
+"Yes"
+]
+],
+"hy": [
+[
+"Տարա",
+"800 մլ"
+],
+[
+"Սնուցում",
+"USB"
+],
+[
+"Լույս",
+"Կա"
+]
+]
+},
+"ago": 16197,
+"views": 140,
+"likes": 34
+},
+{
+"id": "3a3b34e6-864d-50b5-a477-a2e82cb2622e",
+"seller": "414cbe24-a515-5368-969c-00ac9d31e72c",
+"kind": "product",
+"category": "Гигиена",
+"price": 2.5,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Ватные палочки, 200 шт.",
+"en": "Cotton swabs, 200 pcs",
+"hy": "Բամբակյա փայտիկներ, 200 հատ"
+},
+"descr": {
+"ru": "Палочки с мягкими хлопковыми наконечниками для макияжа и гигиены. Не вводите их глубоко в ухо.",
+"en": "Swabs with soft cotton tips for make up and hygiene. Do not push them deep into the ear.",
+"hy": "Փափուկ բամբակյա ծայրերով փայտիկներ դիմահարդարման և հիգիենայի համար։ Մի՛ մտցրեք ականջի խորքը։"
+},
+"specs": {
+"ru": [
+[
+"Количество",
+"200 шт."
+],
+[
+"Наконечник",
+"Хлопок"
+],
+[
+"Цвет",
+"Белый"
+]
+],
+"en": [
+[
+"Quantity",
+"200 pcs"
+],
+[
+"Tip",
+"Cotton"
+],
+[
+"Colour",
+"White"
+]
+],
+"hy": [
+[
+"Քանակ",
+"200 հատ"
+],
+[
+"Ծայր",
+"Բամբակ"
+],
+[
+"Գույն",
+"Սպիտակ"
+]
+]
+},
+"ago": 17745,
+"views": 453,
+"likes": 129
+},
+{
+"id": "fc6ec935-a4d6-5aca-b279-d1fe9603f29c",
+"seller": "453e327d-551d-53ec-8c76-de580b6a8f44",
+"kind": "product",
+"category": "Гигиена",
+"price": 4.9,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Жидкое мыло с дозатором",
+"en": "Liquid soap with a pump",
+"hy": "Հեղուկ օճառ դոզատորով"
+},
+"descr": {
+"ru": "Мягкое мыло для частого мытья рук. Удобный дозатор, флакон можно наполнить снова.",
+"en": "Gentle soap for frequent hand washing. Handy pump, and the bottle can be refilled.",
+"hy": "Մեղմ օճառ ձեռքերը հաճախ լվանալու համար։ Հարմար դոզատոր, սրվակը կարելի է նորից լցնել։"
+},
+"specs": {
+"ru": [
+[
+"Объём",
+"300 мл"
+],
+[
+"Аромат",
+"Без запаха"
+],
+[
+"Дозатор",
+"Есть"
+]
+],
+"en": [
+[
+"Volume",
+"300 ml"
+],
+[
+"Scent",
+"Unscented"
+],
+[
+"Pump",
+"Yes"
+]
+],
+"hy": [
+[
+"Ծավալ",
+"300 մլ"
+],
+[
+"Բույր",
+"Առանց բույրի"
+],
+[
+"Դոզատոր",
+"Կա"
+]
+]
+},
+"ago": 19082,
+"views": 103,
+"likes": 26
+},
+{
+"id": "9b7b9e92-203c-5272-ab4c-c702473a4d6f",
+"seller": "24901ee9-ded1-565b-9ef8-74f7f58a038a",
+"kind": "product",
+"category": "Другое",
+"price": 8,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Таблетница на неделю, утро и вечер",
+"en": "Weekly pill organiser, morning and evening",
+"hy": "Դեղատուփ մեկ շաբաթվա համար, առավոտ և երեկո"
+},
+"descr": {
+"ru": "Ячейки на каждый день недели, отдельно для утра и вечера. Продаётся пустой, подписи на английском.",
+"en": "Compartments for each day of the week, separate for morning and evening. Sold empty, labels in English.",
+"hy": "Խցիկներ շաբաթվա ամեն օրվա համար՝ առանձին առավոտվա և երեկոյի։ Վաճառվում է դատարկ, գրությունները անգլերեն են։"
+},
+"specs": {
+"ru": [
+[
+"Ячеек",
+"14"
+],
+[
+"Материал",
+"Пластик"
+],
+[
+"Цвет",
+"Оранжевый"
+]
+],
+"en": [
+[
+"Compartments",
+"14"
+],
+[
+"Material",
+"Plastic"
+],
+[
+"Colour",
+"Orange"
+]
+],
+"hy": [
+[
+"Խցիկներ",
+"14"
+],
+[
+"Նյութ",
+"Պլաստիկ"
+],
+[
+"Գույն",
+"Նարնջագույն"
+]
+]
+},
+"ago": 20521,
+"views": 281,
+"likes": 40
+},
+{
+"id": "d656d650-7ce3-5c50-ab23-aa747a78a600",
+"seller": "f5985548-ae3a-5d49-b116-007699a5d317",
+"kind": "product",
+"category": "Приборы",
+"price": 24,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Пульсоксиметр на палец",
+"en": "Fingertip pulse oximeter",
+"hy": "Պուլսօքսիմետր մատի համար"
+},
+"descr": {
+"ru": "Показывает пульс и насыщение крови кислородом за несколько секунд. Если показания вас беспокоят, обратитесь к врачу.",
+"en": "Shows pulse and blood oxygen level in a few seconds. If the readings worry you, contact a doctor.",
+"hy": "Մի քանի վայրկյանում ցույց է տալիս զարկերակը և արյան թթվածնի մակարդակը։ Եթե ցուցմունքներն անհանգստացնում են, դիմեք բժշկի։"
+},
+"specs": {
+"ru": [
+[
+"Питание",
+"2 батарейки AAA"
+],
+[
+"Экран",
+"Цветной"
+],
+[
+"Вес",
+"50 г"
+]
+],
+"en": [
+[
+"Power",
+"2 AAA batteries"
+],
+[
+"Screen",
+"Colour"
+],
+[
+"Weight",
+"50 g"
+]
+],
+"hy": [
+[
+"Սնուցում",
+"2 մարտկոց AAA"
+],
+[
+"Էկրան",
+"Գունավոր"
+],
+[
+"Քաշ",
+"50 գ"
+]
+]
+},
+"ago": 21947,
+"views": 204,
+"likes": 26
+},
+{
+"id": "10abc9bb-96e1-55bb-9e87-4f9618da129e",
+"seller": "414cbe24-a515-5368-969c-00ac9d31e72c",
+"kind": "product",
+"category": "Другое",
+"price": 42,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Чемоданчик для аптечки",
+"en": "First aid case",
+"hy": "Առաջին օգնության ճամպրուկ"
+},
+"descr": {
+"ru": "Прочный пластиковый чемоданчик с замками и ручкой. Для дома, офиса или машины. Надпись на немецком: первая помощь.",
+"en": "A sturdy plastic case with latches and a handle. For home, office or car. The German words on it mean first aid.",
+"hy": "Ամուր պլաստիկե ճամպրուկ փականներով և բռնակով։ Տան, գրասենյակի կամ մեքենայի համար։ Գերմաներեն գրությունը նշանակում է առաջին օգնություն։"
+},
+"specs": {
+"ru": [
+[
+"Размер",
+"31 на 21 на 13 см"
+],
+[
+"Материал",
+"Пластик"
+],
+[
+"Содержимое",
+"Продаётся пустым"
+]
+],
+"en": [
+[
+"Size",
+"31 x 21 x 13 cm"
+],
+[
+"Material",
+"Plastic"
+],
+[
+"Contents",
+"Sold empty"
+]
+],
+"hy": [
+[
+"Չափս",
+"31 x 21 x 13 սմ"
+],
+[
+"Նյութ",
+"Պլաստիկ"
+],
+[
+"Պարունակություն",
+"Վաճառվում է դատարկ"
+]
+]
+},
+"ago": 22560,
+"views": 205,
+"likes": 40
+},
+{
+"id": "c222f592-a28d-5f6a-9f86-0bb467ebba5a",
+"seller": "c63e2d87-fbd7-57a1-9b15-f4f03bb71d38",
+"kind": "product",
+"category": "Уход за кожей",
+"price": 15,
+"oldPrice": 19,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Роликовый массажёр для лица, белый",
+"en": "Face roller, white",
+"hy": "Դեմքի գլանաձև մերսիչ, սպիտակ"
+},
+"descr": {
+"ru": "Гладкий ролик из натурального камня. Приятно холодит кожу, если подержать его в холодильнике.",
+"en": "A smooth natural stone roller. It feels pleasantly cool if you keep it in the fridge.",
+"hy": "Հարթ գլանիկ բնական քարից։ Հաճելի զովացնում է մաշկը, եթե պահեք սառնարանում։"
+},
+"specs": {
+"ru": [
+[
+"Материал",
+"Натуральный камень"
+],
+[
+"Цвет",
+"Белый"
+],
+[
+"Длина",
+"14 см"
+]
+],
+"en": [
+[
+"Material",
+"Natural stone"
+],
+[
+"Colour",
+"White"
+],
+[
+"Length",
+"14 cm"
+]
+],
+"hy": [
+[
+"Նյութ",
+"Բնական քար"
+],
+[
+"Գույն",
+"Սպիտակ"
+],
+[
+"Երկարություն",
+"14 սմ"
+]
+]
+},
+"ago": 24734,
+"views": 279,
+"likes": 65
+},
+{
+"id": "baa72f86-ae7c-5f4b-9a79-03fd482b9451",
+"seller": "d80e8ca5-f05f-509b-8dfc-59fde142bbc1",
+"kind": "product",
+"category": "Другое",
+"price": 18,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Грелка в вязаном чехле",
+"en": "Hot water bottle with a knitted cover",
+"hy": "Ջեռակ գործած պատյանով"
+},
+"descr": {
+"ru": "Резиновая грелка для горячей воды в тёплом чехле. Не наливайте кипяток и не прикладывайте к голой коже.",
+"en": "A rubber hot water bottle in a warm cover. Do not fill it with boiling water or place it on bare skin.",
+"hy": "Ռետինե ջեռակ տաք ջրի համար՝ տաք պատյանով։ Եռման ջուր մի՛ լցրեք և մի՛ դրեք մերկ մաշկին։"
+},
+"specs": {
+"ru": [
+[
+"Объём",
+"2 л"
+],
+[
+"Чехол",
+"Вязаный, съёмный"
+],
+[
+"Материал",
+"Резина"
+]
+],
+"en": [
+[
+"Volume",
+"2 l"
+],
+[
+"Cover",
+"Knitted, removable"
+],
+[
+"Material",
+"Rubber"
+]
+],
+"hy": [
+[
+"Ծավալ",
+"2 լ"
+],
+[
+"Պատյան",
+"Գործած, հանվող"
+],
+[
+"Նյութ",
+"Ռետին"
+]
+]
+},
+"ago": 25687,
+"views": 273,
+"likes": 59
+},
+{
+"id": "55453473-035f-59d6-8f04-5bc3cf4a939d",
+"seller": "2572a731-83ff-54e6-845a-23208fe6b788",
+"kind": "product",
+"category": "Другое",
+"price": 3,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Контейнер для контактных линз",
+"en": "Contact lens case",
+"hy": "Տարա կոնտակտային լինզաների համար"
+},
+"descr": {
+"ru": "Контейнер с отдельными крышками для левой и правой линзы. Меняйте его раз в три месяца. Цвет крышек может отличаться.",
+"en": "A case with separate lids for the left and right lens. Replace it every three months. Lid colours may vary.",
+"hy": "Տարա առանձին կափարիչներով՝ ձախ և աջ լինզայի համար։ Փոխեք երեք ամիսը մեկ։ Կափարիչների գույնը կարող է տարբերվել։"
+},
+"specs": {
+"ru": [
+[
+"Количество",
+"1 шт."
+],
+[
+"Материал",
+"Пластик"
+],
+[
+"Ячеек",
+"2"
+]
+],
+"en": [
+[
+"Quantity",
+"1 pc"
+],
+[
+"Material",
+"Plastic"
+],
+[
+"Compartments",
+"2"
+]
+],
+"hy": [
+[
+"Քանակ",
+"1 հատ"
+],
+[
+"Նյութ",
+"Պլաստիկ"
+],
+[
+"Խցիկներ",
+"2"
+]
+]
+},
+"ago": 26964,
+"views": 91,
+"likes": 11
+},
+{
+"id": "89b754c0-761b-533d-9be2-3a46d7b2d742",
+"seller": "24901ee9-ded1-565b-9ef8-74f7f58a038a",
+"kind": "product",
+"category": "Гигиена",
+"price": 18,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Стеклянный дозатор для мыла",
+"en": "Glass soap dispenser",
+"hy": "Ապակե դոզատոր օճառի համար"
+},
+"descr": {
+"ru": "Рифлёное тёмное стекло и металлический носик. Подходит для жидкого мыла и лосьона, продаётся пустым.",
+"en": "Ribbed dark glass with a metal pump. Suitable for liquid soap and lotion, sold empty.",
+"hy": "Ալիքավոր մուգ ապակի և մետաղական ծորակ։ Հարմար է հեղուկ օճառի և լոսյոնի համար, վաճառվում է դատարկ։"
+},
+"specs": {
+"ru": [
+[
+"Объём",
+"350 мл"
+],
+[
+"Материал",
+"Стекло и металл"
+],
+[
+"Цвет",
+"Дымчатый"
+]
+],
+"en": [
+[
+"Volume",
+"350 ml"
+],
+[
+"Material",
+"Glass and metal"
+],
+[
+"Colour",
+"Smoky"
+]
+],
+"hy": [
+[
+"Ծավալ",
+"350 մլ"
+],
+[
+"Նյութ",
+"Ապակի և մետաղ"
+],
+[
+"Գույն",
+"Ծխագույն"
+]
+]
+},
+"ago": 28285,
+"views": 281,
+"likes": 102
+},
+{
+"id": "2aa535c5-9e4c-5fd8-a879-c45d3b26c948",
+"seller": "614ce0e2-e476-5d7c-b527-9758e864ad51",
+"kind": "product",
+"category": "Медтехника",
+"price": 2.5,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Марлевый бинт",
+"en": "Gauze bandage",
+"hy": "Թանզիֆե վիրակապ"
+},
+"descr": {
+"ru": "Мягкий хлопковый бинт для повязок. Нестерильный, для открытых ран не подходит.",
+"en": "A soft cotton bandage for dressings. Not sterile and not suitable for open wounds.",
+"hy": "Փափուկ բամբակյա վիրակապ։ Ստերիլ չէ, բաց վերքերի համար հարմար չէ։"
+},
+"specs": {
+"ru": [
+[
+"Размер",
+"5 м на 10 см"
+],
+[
+"Материал",
+"Хлопок"
+],
+[
+"Стерильный",
+"Нет"
+]
+],
+"en": [
+[
+"Size",
+"5 m x 10 cm"
+],
+[
+"Material",
+"Cotton"
+],
+[
+"Sterile",
+"No"
+]
+],
+"hy": [
+[
+"Չափս",
+"5 մ x 10 սմ"
+],
+[
+"Նյութ",
+"Բամբակ"
+],
+[
+"Ստերիլ",
+"Ոչ"
+]
+]
+},
+"ago": 29722,
+"views": 228,
+"likes": 44
+},
+{
+"id": "507ec53d-ee60-56ac-afc3-970a39f35f3b",
+"seller": "e8a6ff28-f297-55a3-b49e-da8badcf15e5",
+"kind": "product",
+"category": "Уход за кожей",
+"price": 22,
+"oldPrice": 27,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Увлажняющий крем для лица",
+"en": "Moisturising face cream",
+"hy": "Խոնավեցնող դեմքի քսուք"
+},
+"descr": {
+"ru": "Крем с лёгкой текстурой на каждый день. Подходит для нормальной и сухой кожи. Сначала проверьте его на небольшом участке.",
+"en": "A light cream for every day. Suits normal and dry skin. Try it on a small area first.",
+"hy": "Թեթև քսուք ամեն օրվա համար։ Հարմար է նորմալ և չոր մաշկին։ Սկզբում փորձեք մաշկի փոքր հատվածի վրա։"
+},
+"specs": {
+"ru": [
+[
+"Объём",
+"50 мл"
+],
+[
+"Тип кожи",
+"Нормальная и сухая"
+],
+[
+"Аромат",
+"Без отдушек"
+]
+],
+"en": [
+[
+"Volume",
+"50 ml"
+],
+[
+"Skin type",
+"Normal and dry"
+],
+[
+"Scent",
+"Fragrance free"
+]
+],
+"hy": [
+[
+"Ծավալ",
+"50 մլ"
+],
+[
+"Մաշկի տեսակ",
+"Նորմալ և չոր"
+],
+[
+"Բույր",
+"Առանց բուրանյութի"
+]
+]
+},
+"ago": 31191,
+"views": 157,
+"likes": 56
+},
+{
+"id": "99f87010-3843-542d-8699-3fd40626becd",
+"seller": "614ce0e2-e476-5d7c-b527-9758e864ad51",
+"kind": "product",
+"category": "Гигиена",
+"price": 6,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Одноразовые маски, 50 шт.",
+"en": "Disposable face masks, 50 pcs",
+"hy": "Մեկանգամյա դիմակներ, 50 հատ"
+},
+"descr": {
+"ru": "Трёхслойные маски на мягких резинках с гибкой вставкой для носа. Меняйте маску каждые два или три часа.",
+"en": "Three layer masks with soft ear loops and a flexible nose strip. Change the mask every two to three hours.",
+"hy": "Եռաշերտ դիմակներ փափուկ ռետիններով և քթի ճկուն ներդիրով։ Փոխեք դիմակը երկու կամ երեք ժամը մեկ։"
+},
+"specs": {
+"ru": [
+[
+"Количество",
+"50 шт."
+],
+[
+"Слои",
+"3"
+],
+[
+"Цвет",
+"Зелёный"
+]
+],
+"en": [
+[
+"Quantity",
+"50 pcs"
+],
+[
+"Layers",
+"3"
+],
+[
+"Colour",
+"Green"
+]
+],
+"hy": [
+[
+"Քանակ",
+"50 հատ"
+],
+[
+"Շերտեր",
+"3"
+],
+[
+"Գույն",
+"Կանաչ"
+]
+]
+},
+"ago": 33035,
+"views": 321,
+"likes": 18
+},
+{
+"id": "3e2cccc6-4b75-593a-a89b-b39105dd32e2",
+"seller": "453e327d-551d-53ec-8c76-de580b6a8f44",
+"kind": "product",
+"category": "Приборы",
+"price": 33,
+"oldPrice": 39,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Инфракрасный термометр",
+"en": "Infrared thermometer",
+"hy": "Ինֆրակարմիր ջերմաչափ"
+},
+"descr": {
+"ru": "Показывает температуру за секунду и помнит прошлые измерения. Удобно для маленьких детей.",
+"en": "Shows the temperature in a second and remembers past readings. Handy for small children.",
+"hy": "Ջերմությունը ցույց է տալիս մեկ վայրկյանում և հիշում է նախորդ չափումները։ Հարմար է փոքր երեխաների համար։"
+},
+"specs": {
+"ru": [
+[
+"Время",
+"1 секунда"
+],
+[
+"Память",
+"Есть"
+],
+[
+"Точность",
+"0,2 °C"
+]
+],
+"en": [
+[
+"Time",
+"1 second"
+],
+[
+"Memory",
+"Yes"
+],
+[
+"Accuracy",
+"0.2 °C"
+]
+],
+"hy": [
+[
+"Ժամանակ",
+"1 վայրկյան"
+],
+[
+"Հիշողություն",
+"Կա"
+],
+[
+"Ճշգրտություն",
+"0,2 °C"
+]
+]
+},
+"ago": 34301,
+"views": 185,
+"likes": 47
+},
+{
+"id": "8e369783-1563-594f-9063-d2ccf0ac53e0",
+"seller": "2572a731-83ff-54e6-845a-23208fe6b788",
+"kind": "product",
+"category": "Уход за кожей",
+"price": 14,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Лосьон для тела, розовый",
+"en": "Pink body lotion",
+"hy": "Մարմնի լոսյոն, վարդագույն"
+},
+"descr": {
+"ru": "Лёгкий лосьон после душа. Быстро впитывается и не оставляет жирных следов.",
+"en": "A light lotion for after a shower. It absorbs quickly and leaves no greasy marks.",
+"hy": "Թեթև լոսյոն ցնցուղից հետո։ Արագ ներծծվում է և յուղոտ հետք չի թողնում։"
+},
+"specs": {
+"ru": [
+[
+"Объём",
+"100 мл"
+],
+[
+"Дозатор",
+"Есть"
+],
+[
+"Тип кожи",
+"Любой"
+]
+],
+"en": [
+[
+"Volume",
+"100 ml"
+],
+[
+"Pump",
+"Yes"
+],
+[
+"Skin type",
+"Any"
+]
+],
+"hy": [
+[
+"Ծավալ",
+"100 մլ"
+],
+[
+"Դոզատոր",
+"Կա"
+],
+[
+"Մաշկի տեսակ",
+"Ցանկացած"
+]
+]
+},
+"ago": 35113,
+"views": 219,
+"likes": 30
+},
+{
+"id": "0ab58ee2-e0f8-5256-91e2-0d5296a1455f",
+"seller": "ff275c32-6d86-500e-adae-e44545c34ee9",
+"kind": "product",
+"category": "Ортопедия",
+"price": 34,
+"oldPrice": 42,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Подушка для сна средней высоты",
+"en": "Medium height sleeping pillow",
+"hy": "Միջին բարձրության բարձ քնի համար"
+},
+"descr": {
+"ru": "Упругая подушка из микрофибры. Держит форму, можно стирать дома.",
+"en": "A springy microfibre pillow. It keeps its shape and can be washed at home.",
+"hy": "Առաձգական բարձ միկրոմանրաթելից։ Պահպանում է ձևը, կարելի է լվանալ տանը։"
+},
+"specs": {
+"ru": [
+[
+"Размер",
+"50 на 70 см"
+],
+[
+"Высота",
+"14 см"
+],
+[
+"Наполнитель",
+"Микрофибра"
+]
+],
+"en": [
+[
+"Size",
+"50 x 70 cm"
+],
+[
+"Height",
+"14 cm"
+],
+[
+"Filling",
+"Microfibre"
+]
+],
+"hy": [
+[
+"Չափս",
+"50 x 70 սմ"
+],
+[
+"Բարձրություն",
+"14 սմ"
+],
+[
+"Լցոն",
+"Միկրոմանրաթել"
+]
+]
+},
+"ago": 36649,
+"views": 561,
+"likes": 36
+},
+{
+"id": "f2656962-e96c-5a39-92c9-009fab1f1d3d",
+"seller": "d80e8ca5-f05f-509b-8dfc-59fde142bbc1",
+"kind": "product",
+"category": "Уход за кожей",
+"price": 12,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Соль для ванны с лепестками",
+"en": "Bath salt with petals",
+"hy": "Լոգանքի աղ թերթիկներով"
+},
+"descr": {
+"ru": "Крупная морская соль с сухими лепестками. Двух ложек хватает на ванну. Не используйте на повреждённой коже.",
+"en": "Coarse sea salt with dried petals. Two spoons are enough for a bath. Do not use on broken skin.",
+"hy": "Խոշոր ծովային աղ չորացրած թերթիկներով։ Երկու գդալը բավական է լոգանքին։ Մի՛ օգտագործեք վնասված մաշկի վրա։"
+},
+"specs": {
+"ru": [
+[
+"Вес",
+"250 г"
+],
+[
+"Основа",
+"Морская соль"
+],
+[
+"Банка",
+"Стекло"
+]
+],
+"en": [
+[
+"Weight",
+"250 g"
+],
+[
+"Base",
+"Sea salt"
+],
+[
+"Jar",
+"Glass"
+]
+],
+"hy": [
+[
+"Քաշ",
+"250 գ"
+],
+[
+"Հիմք",
+"Ծովային աղ"
+],
+[
+"Տարա",
+"Ապակի"
+]
+]
+},
+"ago": 38013,
+"views": 263,
+"likes": 61
+},
+{
+"id": "85baf778-a87c-53c1-a0cc-e0ccf5550cf0",
+"seller": "c63e2d87-fbd7-57a1-9b15-f4f03bb71d38",
+"kind": "product",
+"category": "Гигиена",
+"price": 3.9,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Прокладки с крылышками, 10 шт.",
+"en": "Sanitary pads with wings, 10 pcs",
+"hy": "Միջադիրներ թևիկներով, 10 հատ"
+},
+"descr": {
+"ru": "Тонкие прокладки с мягкой поверхностью. Каждая в отдельной упаковке.",
+"en": "Thin pads with a soft surface. Each one is wrapped separately.",
+"hy": "Բարակ միջադիրներ փափուկ մակերեսով։ Յուրաքանչյուրն առանձին փաթեթով է։"
+},
+"specs": {
+"ru": [
+[
+"Количество",
+"10 шт."
+],
+[
+"Впитываемость",
+"4 капли"
+],
+[
+"Аромат",
+"Без запаха"
+]
+],
+"en": [
+[
+"Quantity",
+"10 pcs"
+],
+[
+"Absorbency",
+"4 drops"
+],
+[
+"Scent",
+"Unscented"
+]
+],
+"hy": [
+[
+"Քանակ",
+"10 հատ"
+],
+[
+"Ներծծում",
+"4 կաթիլ"
+],
+[
+"Բույր",
+"Առանց բույրի"
+]
+]
+},
+"ago": 39297,
+"views": 305,
+"likes": 75
+},
+{
+"id": "0ce2b594-3fdd-5a3d-a831-067d46374bca",
+"seller": "f5985548-ae3a-5d49-b116-007699a5d317",
+"kind": "product",
+"category": "Медтехника",
+"price": 11,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Медицинские ножницы, прямые",
+"en": "Medical scissors, straight",
+"hy": "Բժշկական մկրատ, ուղիղ"
+},
+"descr": {
+"ru": "Ножницы из нержавеющей стали для бинтов и пластыря. Можно стерилизовать.",
+"en": "Stainless steel scissors for bandages and plasters. Can be sterilised.",
+"hy": "Չժանգոտվող պողպատից մկրատ վիրակապի և սպեղանու համար։ Կարելի է ստերիլիզացնել։"
+},
+"specs": {
+"ru": [
+[
+"Материал",
+"Нержавеющая сталь"
+],
+[
+"Длина",
+"14 см"
+],
+[
+"Стерилизация",
+"Можно"
+]
+],
+"en": [
+[
+"Material",
+"Stainless steel"
+],
+[
+"Length",
+"14 cm"
+],
+[
+"Sterilising",
+"Possible"
+]
+],
+"hy": [
+[
+"Նյութ",
+"Չժանգոտվող պողպատ"
+],
+[
+"Երկարություն",
+"14 սմ"
+],
+[
+"Ստերիլիզացում",
+"Կարելի է"
+]
+]
+},
+"ago": 41221,
+"views": 282,
+"likes": 84
+},
+{
+"id": "28025e08-55e8-5b87-be61-bf2460a4f2c9",
+"seller": "e8a6ff28-f297-55a3-b49e-da8badcf15e5",
+"kind": "product",
+"category": "Медтехника",
+"price": 5,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Шприцы без иглы, 10 шт.",
+"en": "Syringes without needles, 10 pcs",
+"hy": "Ներարկիչներ առանց ասեղի, 10 հատ"
+},
+"descr": {
+"ru": "Одноразовые шприцы с чёткой шкалой, чтобы отмерять жидкость. Иглы в комплект не входят.",
+"en": "Disposable syringes with a clear scale for measuring liquids. Needles are not included.",
+"hy": "Մեկանգամյա ներարկիչներ հստակ սանդղակով՝ հեղուկ չափելու համար։ Ասեղները ներառված չեն։"
+},
+"specs": {
+"ru": [
+[
+"Объём",
+"10 мл"
+],
+[
+"Количество",
+"10 шт."
+],
+[
+"Иглы",
+"Нет"
+]
+],
+"en": [
+[
+"Volume",
+"10 ml"
+],
+[
+"Quantity",
+"10 pcs"
+],
+[
+"Needles",
+"No"
+]
+],
+"hy": [
+[
+"Ծավալ",
+"10 մլ"
+],
+[
+"Քանակ",
+"10 հատ"
+],
+[
+"Ասեղներ",
+"Չկան"
+]
+]
+},
+"ago": 42666,
+"views": 245,
+"likes": 59
+},
+{
+"id": "f4f43691-8245-5248-86c5-acdd227deabc",
+"seller": "15e1113a-8362-5340-848c-e68cccee35d4",
+"kind": "product",
+"category": "Уход за зубами",
+"price": 5.5,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Зубная паста с мятой, зелёная",
+"en": "Green mint toothpaste",
+"hy": "Անանուխի կանաչ ատամի մածուկ"
+},
+"descr": {
+"ru": "Паста со вкусом мяты для ежедневной чистки. Щётка на фото показана для примера и продаётся отдельно.",
+"en": "Mint flavoured toothpaste for daily brushing. The toothbrush in the photo is shown as an example and is sold separately.",
+"hy": "Անանուխի համով մածուկ ամենօրյա խնամքի համար։ Լուսանկարի խոզանակը ցուցադրված է որպես օրինակ և վաճառվում է առանձին։"
+},
+"specs": {
+"ru": [
+[
+"Объём",
+"75 мл"
+],
+[
+"Вкус",
+"Мята"
+],
+[
+"Возраст",
+"С 12 лет"
+]
+],
+"en": [
+[
+"Volume",
+"75 ml"
+],
+[
+"Flavour",
+"Mint"
+],
+[
+"Age",
+"From 12 years"
+]
+],
+"hy": [
+[
+"Ծավալ",
+"75 մլ"
+],
+[
+"Համ",
+"Անանուխ"
+],
+[
+"Տարիք",
+"12 տարեկանից"
+]
+]
+},
+"ago": 44017,
+"views": 541,
+"likes": 205
+},
+{
+"id": "90d3cafc-c870-53e7-944f-1c4519959e2b",
+"seller": "2572a731-83ff-54e6-845a-23208fe6b788",
+"kind": "product",
+"category": "Витамины",
+"price": 10,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Травяной чай с ягодами, 100 г",
+"en": "Herbal tea with berries, 100 g",
+"hy": "Բուսական թեյ հատապտուղներով, 100 գ"
+},
+"descr": {
+"ru": "Листовой сбор с кусочками ягод и цветами. Заваривайте 5 минут. Без кофеина.",
+"en": "A loose blend with pieces of berries and flowers. Brew for 5 minutes. Caffeine free.",
+"hy": "Տերևային խառնուրդ հատապտուղների կտորներով և ծաղիկներով։ Թրմեք 5 րոպե։ Առանց կոֆեինի։"
+},
+"specs": {
+"ru": [
+[
+"Вес",
+"100 г"
+],
+[
+"Кофеин",
+"Нет"
+],
+[
+"Заваривание",
+"5 минут"
+]
+],
+"en": [
+[
+"Weight",
+"100 g"
+],
+[
+"Caffeine",
+"No"
+],
+[
+"Brewing",
+"5 minutes"
+]
+],
+"hy": [
+[
+"Քաշ",
+"100 գ"
+],
+[
+"Կոֆեին",
+"Չկա"
+],
+[
+"Թրմում",
+"5 րոպե"
+]
+]
+},
+"ago": 45775,
+"views": 121,
+"likes": 23
+},
+{
+"id": "eb71acbb-3a27-57a5-93c7-31ab05ea5828",
+"seller": "d80e8ca5-f05f-509b-8dfc-59fde142bbc1",
+"kind": "product",
+"category": "Гигиена",
+"price": 19,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Менструальная чаша, фиолетовая",
+"en": "Menstrual cup, purple",
+"hy": "Դաշտանային գավաթ, մանուշակագույն"
+},
+"descr": {
+"ru": "Многоразовая чаша из медицинского силикона. Перед первым применением прокипятите её и прочитайте инструкцию. Остальные предметы на фото не входят в комплект.",
+"en": "A reusable cup made of medical grade silicone. Boil it and read the instructions before first use. Other items in the photo are not included.",
+"hy": "Բազմակի օգտագործման գավաթ բժշկական սիլիկոնից։ Առաջին անգամ օգտագործելուց առաջ եռացրեք և կարդացեք հրահանգը։ Լուսանկարի մյուս իրերը ներառված չեն։"
+},
+"specs": {
+"ru": [
+[
+"Размер",
+"M"
+],
+[
+"Материал",
+"Медицинский силикон"
+],
+[
+"Объём",
+"25 мл"
+]
+],
+"en": [
+[
+"Size",
+"M"
+],
+[
+"Material",
+"Medical grade silicone"
+],
+[
+"Volume",
+"25 ml"
+]
+],
+"hy": [
+[
+"Չափս",
+"M"
+],
+[
+"Նյութ",
+"Բժշկական սիլիկոն"
+],
+[
+"Ծավալ",
+"25 մլ"
+]
+]
+},
+"ago": 46937,
+"views": 573,
+"likes": 96
+},
+{
+"id": "9e9d3ef0-e232-58ad-89f5-2f9ca7aab886",
+"seller": "f5985548-ae3a-5d49-b116-007699a5d317",
+"kind": "product",
+"category": "Гигиена",
+"price": 4.5,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Одноразовые бритвы, 3 шт.",
+"en": "Disposable razors, 3 pcs",
+"hy": "Մեկանգամյա ածելիներ, 3 հատ"
+},
+"descr": {
+"ru": "Лёгкие бритвы с двумя лезвиями и защитными колпачками. Удобно взять в поездку.",
+"en": "Light razors with two blades and protective caps. Easy to take on a trip.",
+"hy": "Թեթև ածելիներ երկու շեղբով և պաշտպանիչ կափարիչներով։ Հարմար է ճանապարհին։"
+},
+"specs": {
+"ru": [
+[
+"Количество",
+"3 шт."
+],
+[
+"Лезвия",
+"2"
+],
+[
+"Цвет",
+"Синий"
+]
+],
+"en": [
+[
+"Quantity",
+"3 pcs"
+],
+[
+"Blades",
+"2"
+],
+[
+"Colour",
+"Blue"
+]
+],
+"hy": [
+[
+"Քանակ",
+"3 հատ"
+],
+[
+"Շեղբեր",
+"2"
+],
+[
+"Գույն",
+"Կապույտ"
+]
+]
+},
+"ago": 48042,
+"views": 339,
+"likes": 73
+},
+{
+"id": "aeda2197-27b8-5541-9b08-de6f4779e73e",
+"seller": "f86a25bd-67e7-58df-aac9-63097b43549b",
+"kind": "product",
+"category": "Уход за кожей",
+"price": 8,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Крем для рук в тюбике",
+"en": "Hand cream in a tube",
+"hy": "Ձեռքի քսուք պարկուճով"
+},
+"descr": {
+"ru": "Плотный крем для сухих рук. Небольшой тюбик легко помещается в сумку.",
+"en": "A rich cream for dry hands. The small tube fits easily in a bag.",
+"hy": "Խիտ քսուք չոր ձեռքերի համար։ Փոքր պարկուճը հեշտ տեղավորվում է պայուսակում։"
+},
+"specs": {
+"ru": [
+[
+"Объём",
+"50 мл"
+],
+[
+"Тип кожи",
+"Сухая"
+],
+[
+"Аромат",
+"Без отдушек"
+]
+],
+"en": [
+[
+"Volume",
+"50 ml"
+],
+[
+"Skin type",
+"Dry"
+],
+[
+"Scent",
+"Fragrance free"
+]
+],
+"hy": [
+[
+"Ծավալ",
+"50 մլ"
+],
+[
+"Մաշկի տեսակ",
+"Չոր"
+],
+[
+"Բույր",
+"Առանց բուրանյութի"
+]
+]
+},
+"ago": 49200,
+"views": 537,
+"likes": 157
+},
+{
+"id": "1b732f71-6f53-5192-bf3d-4d695b781be4",
+"seller": "c63e2d87-fbd7-57a1-9b15-f4f03bb71d38",
+"kind": "product",
+"category": "Другое",
+"price": 11,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Маска для сна, розовая",
+"en": "Sleep mask, pink",
+"hy": "Քնի դիմակ, վարդագույն"
+},
+"descr": {
+"ru": "Мягкая маска на резинке, не давит на глаза и закрывает свет. Остальные предметы на фото не входят в комплект.",
+"en": "A soft mask with an elastic band that blocks light and does not press on the eyes. Other items in the photo are not included.",
+"hy": "Փափուկ դիմակ ռետինով, չի սեղմում աչքերը և փակում է լույսը։ Լուսանկարի մյուս իրերը ներառված չեն։"
+},
+"specs": {
+"ru": [
+[
+"Материал",
+"Сатин"
+],
+[
+"Цвет",
+"Розовый"
+],
+[
+"Стирка",
+"Ручная"
+]
+],
+"en": [
+[
+"Material",
+"Satin"
+],
+[
+"Colour",
+"Pink"
+],
+[
+"Washing",
+"By hand"
+]
+],
+"hy": [
+[
+"Նյութ",
+"Սատին"
+],
+[
+"Գույն",
+"Վարդագույն"
+],
+[
+"Լվացք",
+"Ձեռքով"
+]
+]
+},
+"ago": 51071,
+"views": 251,
+"likes": 40
+},
+{
+"id": "ee47547a-81d3-584e-8f34-2fc77dedf9a5",
+"seller": "12cafb77-c902-5a98-a457-540f23dc6123",
+"kind": "product",
+"category": "Уход за кожей",
+"price": 13,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Маска для лица из зелёной глины",
+"en": "Green clay face mask",
+"hy": "Կանաչ կավի դիմակ դեմքի համար"
+},
+"descr": {
+"ru": "Готовая маска, разводить не нужно. Нанесите на 10 минут и смойте тёплой водой. Кисточка на фото не входит в комплект.",
+"en": "A ready to use mask, no mixing needed. Apply for 10 minutes and rinse with warm water. The brush in the photo is not included.",
+"hy": "Պատրաստի դիմակ, խառնել պետք չէ։ Քսեք 10 րոպե և լվացեք տաք ջրով։ Լուսանկարի վրձինը ներառված չէ։"
+},
+"specs": {
+"ru": [
+[
+"Объём",
+"75 мл"
+],
+[
+"Основа",
+"Зелёная глина"
+],
+[
+"Время",
+"10 минут"
+]
+],
+"en": [
+[
+"Volume",
+"75 ml"
+],
+[
+"Base",
+"Green clay"
+],
+[
+"Time",
+"10 minutes"
+]
+],
+"hy": [
+[
+"Ծավալ",
+"75 մլ"
+],
+[
+"Հիմք",
+"Կանաչ կավ"
+],
+[
+"Ժամանակ",
+"10 րոպե"
+]
+]
+},
+"ago": 52393,
+"views": 232,
+"likes": 80
+},
+{
+"id": "7330ded1-01e1-582e-981c-85e258b0bf90",
+"seller": "554dee5c-4508-5bbd-ac64-bd119455601e",
+"kind": "product",
+"category": "Уход за зубами",
+"price": 2.9,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Зубная щётка с мягкой щетиной, красная",
+"en": "Soft toothbrush, red",
+"hy": "Փափուկ ատամի խոզանակ, կարմիր"
+},
+"descr": {
+"ru": "Классическая щётка с мягкой щетиной и небольшой головкой. Менять её лучше раз в три месяца.",
+"en": "A classic toothbrush with soft bristles and a small head. It is best to change it every three months.",
+"hy": "Դասական խոզանակ փափուկ մազիկներով և փոքր գլխիկով։ Խորհուրդ է տրվում փոխել երեք ամիսը մեկ։"
+},
+"specs": {
+"ru": [
+[
+"Жёсткость",
+"Мягкая"
+],
+[
+"Цвет",
+"Красный"
+],
+[
+"В упаковке",
+"1 шт."
+]
+],
+"en": [
+[
+"Bristles",
+"Soft"
+],
+[
+"Colour",
+"Red"
+],
+[
+"In the pack",
+"1 pc"
+]
+],
+"hy": [
+[
+"Կոշտություն",
+"Փափուկ"
+],
+[
+"Գույն",
+"Կարմիր"
+],
+[
+"Փաթեթում",
+"1 հատ"
+]
+]
+},
+"ago": 53637,
+"views": 242,
+"likes": 41
+},
+{
+"id": "82dae9cb-af20-5542-a895-8b95e4c6c432",
+"seller": "ff275c32-6d86-500e-adae-e44545c34ee9",
+"kind": "product",
+"category": "Уход за зубами",
+"price": 6.9,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Гель для чистки зубов без фтора, 2 тюбика",
+"en": "Fluoride free tooth gel, 2 tubes",
+"hy": "Ատամի գել առանց ֆտորի, 2 պարկուճ"
+},
+"descr": {
+"ru": "Гель с мягким вкусом в двух тюбиках: один домой, второй в дорогу.",
+"en": "A mild tasting gel in two tubes: one for home and one for travel.",
+"hy": "Մեղմ համով գել երկու պարկուճով՝ մեկը տան, մյուսը ճանապարհի համար։"
+},
+"specs": {
+"ru": [
+[
+"Объём",
+"2 по 50 мл"
+],
+[
+"Фтор",
+"Нет"
+],
+[
+"Возраст",
+"С 6 лет"
+]
+],
+"en": [
+[
+"Volume",
+"2 x 50 ml"
+],
+[
+"Fluoride",
+"No"
+],
+[
+"Age",
+"From 6 years"
+]
+],
+"hy": [
+[
+"Ծավալ",
+"2 x 50 մլ"
+],
+[
+"Ֆտոր",
+"Չկա"
+],
+[
+"Տարիք",
+"6 տարեկանից"
+]
+]
+},
+"ago": 54956,
+"views": 462,
+"likes": 27
+},
+{
+"id": "42acacf2-d50d-5b59-b870-85381a4b8f0f",
+"seller": "614ce0e2-e476-5d7c-b527-9758e864ad51",
+"kind": "product",
+"category": "Приборы",
+"price": 45,
+"oldPrice": 54,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Автоматический тонометр на плечо",
+"en": "Automatic upper arm blood pressure monitor",
+"hy": "Ավտոմատ ճնշաչափ բազկի համար"
+},
+"descr": {
+"ru": "Измеряет давление и пульс одной кнопкой, крупные цифры на экране. Диагноз ставит врач, а не прибор.",
+"en": "Measures blood pressure and pulse at the press of a button, with large digits. A diagnosis is made by a doctor, not by the device.",
+"hy": "Չափում է ճնշումն ու զարկերակը մեկ կոճակով, էկրանին խոշոր թվեր են։ Ախտորոշումը դնում է բժիշկը, ոչ թե սարքը։"
+},
+"specs": {
+"ru": [
+[
+"Манжета",
+"От 22 до 42 см"
+],
+[
+"Питание",
+"4 батарейки AA"
+],
+[
+"Память",
+"90 измерений"
+]
+],
+"en": [
+[
+"Cuff",
+"22 to 42 cm"
+],
+[
+"Power",
+"4 AA batteries"
+],
+[
+"Memory",
+"90 readings"
+]
+],
+"hy": [
+[
+"Բազկակապ",
+"22-42 սմ"
+],
+[
+"Սնուցում",
+"4 մարտկոց AA"
+],
+[
+"Հիշողություն",
+"90 չափում"
+]
+]
+},
+"ago": 56933,
+"views": 235,
+"likes": 63
+},
+{
+"id": "98d0a987-7c29-5f2f-b3e7-15e227321557",
+"seller": "15e1113a-8362-5340-848c-e68cccee35d4",
+"kind": "product",
+"category": "Витамины",
+"price": 21,
+"oldPrice": 26,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Омега 3, 120 капсул",
+"en": "Omega 3, 120 capsules",
+"hy": "Օմեգա 3, 120 պատիճ"
+},
+"descr": {
+"ru": "Рыбий жир в мягких капсулах как добавка к питанию. Это не лекарство. Не подходит при аллергии на рыбу.",
+"en": "Fish oil in soft capsules as a food supplement. It is not a medicine. Not suitable if you are allergic to fish.",
+"hy": "Ձկան յուղ փափուկ պատիճներով՝ որպես սննդային հավելում։ Դեղ չէ։ Հարմար չէ ձկան ալերգիայի դեպքում։"
+},
+"specs": {
+"ru": [
+[
+"Количество",
+"120 капсул"
+],
+[
+"Состав",
+"Рыбий жир"
+],
+[
+"Возраст",
+"С 18 лет"
+]
+],
+"en": [
+[
+"Quantity",
+"120 capsules"
+],
+[
+"Contents",
+"Fish oil"
+],
+[
+"Age",
+"From 18 years"
+]
+],
+"hy": [
+[
+"Քանակ",
+"120 պատիճ"
+],
+[
+"Բաղադրություն",
+"Ձկան յուղ"
+],
+[
+"Տարիք",
+"18 տարեկանից"
+]
+]
+},
+"ago": 58070,
+"views": 516,
+"likes": 127
+},
+{
+"id": "575fc6f4-d62d-5e0d-816b-167c08d091d0",
+"seller": "12cafb77-c902-5a98-a457-540f23dc6123",
+"kind": "product",
+"category": "Медтехника",
+"price": 36,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Стетоскоп двусторонний, чёрный",
+"en": "Double sided stethoscope, black",
+"hy": "Երկկողմանի ստետոսկոպ, սև"
+},
+"descr": {
+"ru": "Классический стетоскоп с мембраной и воронкой. Для студентов, врачей и медсестёр.",
+"en": "A classic stethoscope with a diaphragm and a bell. For students, doctors and nurses.",
+"hy": "Դասական ստետոսկոպ թաղանթով և ձագարով։ Ուսանողների, բժիշկների և բուժքույրերի համար։"
+},
+"specs": {
+"ru": [
+[
+"Головка",
+"Двусторонняя"
+],
+[
+"Длина",
+"75 см"
+],
+[
+"Цвет",
+"Чёрный"
+]
+],
+"en": [
+[
+"Chest piece",
+"Double sided"
+],
+[
+"Length",
+"75 cm"
+],
+[
+"Colour",
+"Black"
+]
+],
+"hy": [
+[
+"Գլխիկ",
+"Երկկողմանի"
+],
+[
+"Երկարություն",
+"75 սմ"
+],
+[
+"Գույն",
+"Սև"
+]
+]
+},
+"ago": 59704,
+"views": 512,
+"likes": 174
+},
+{
+"id": "99571722-2f95-5e2f-ae21-b8950d87ea0a",
+"seller": "414cbe24-a515-5368-969c-00ac9d31e72c",
+"kind": "product",
+"category": "Уход за кожей",
+"price": 25,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Флюид для лица в тёмном флаконе",
+"en": "Face fluid in a dark bottle",
+"hy": "Դեմքի ֆլյուիդ մուգ սրվակով"
+},
+"descr": {
+"ru": "Невесомый флюид с витамином E. Тёмное стекло бережёт состав от света.",
+"en": "A weightless fluid with vitamin E. The dark glass protects it from light.",
+"hy": "Թեթև ֆլյուիդ E վիտամինով։ Մուգ ապակին բաղադրությունը պաշտպանում է լույսից։"
+},
+"specs": {
+"ru": [
+[
+"Объём",
+"30 мл"
+],
+[
+"Флакон",
+"Стекло"
+],
+[
+"Тип кожи",
+"Комбинированная"
+]
+],
+"en": [
+[
+"Volume",
+"30 ml"
+],
+[
+"Bottle",
+"Glass"
+],
+[
+"Skin type",
+"Combination"
+]
+],
+"hy": [
+[
+"Ծավալ",
+"30 մլ"
+],
+[
+"Սրվակ",
+"Ապակի"
+],
+[
+"Մաշկի տեսակ",
+"Խառը"
+]
+]
+},
+"ago": 60354,
+"views": 344,
+"likes": 133
+},
+{
+"id": "efabf2cc-324c-50d1-a47e-12968253c553",
+"seller": "24901ee9-ded1-565b-9ef8-74f7f58a038a",
+"kind": "product",
+"category": "Уход за кожей",
+"price": 28,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Сыворотка с гиалуроновой кислотой",
+"en": "Hyaluronic acid serum",
+"hy": "Շիճուկ հիալուրոնաթթվով"
+},
+"descr": {
+"ru": "Лёгкая увлажняющая сыворотка. Наносите под крем утром или вечером.",
+"en": "A light hydrating serum. Apply under your cream in the morning or evening.",
+"hy": "Թեթև խոնավեցնող շիճուկ։ Քսեք քսուքից առաջ՝ առավոտյան կամ երեկոյան։"
+},
+"specs": {
+"ru": [
+[
+"Объём",
+"30 мл"
+],
+[
+"Основа",
+"Вода"
+],
+[
+"Тип кожи",
+"Любой"
+]
+],
+"en": [
+[
+"Volume",
+"30 ml"
+],
+[
+"Base",
+"Water"
+],
+[
+"Skin type",
+"Any"
+]
+],
+"hy": [
+[
+"Ծավալ",
+"30 մլ"
+],
+[
+"Հիմք",
+"Ջուր"
+],
+[
+"Մաշկի տեսակ",
+"Ցանկացած"
+]
+]
+},
+"ago": 62049,
+"views": 241,
+"likes": 90
+},
+{
+"id": "db6e1b33-d2bd-5c07-81d9-26bd84d1280c",
+"seller": "f86a25bd-67e7-58df-aac9-63097b43549b",
+"kind": "product",
+"category": "Ортопедия",
+"price": 23,
+"oldPrice": 28,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Массажный ролик с рельефом",
+"en": "Textured foam roller",
+"hy": "Ռելիեֆային մերսման գլան"
+},
+"descr": {
+"ru": "Плотный ролик для разминки мышц до и после занятий. Не прокатывайте поясницу и свежие травмы.",
+"en": "A firm roller for warming up muscles before and after exercise. Do not roll the lower back or fresh injuries.",
+"hy": "Ամուր գլան մկանները տաքացնելու համար՝ մարզումից առաջ և հետո։ Մի՛ գլորեք գոտկատեղի և թարմ վնասվածքների վրա։"
+},
+"specs": {
+"ru": [
+[
+"Длина",
+"33 см"
+],
+[
+"Диаметр",
+"14 см"
+],
+[
+"Нагрузка",
+"До 120 кг"
+]
+],
+"en": [
+[
+"Length",
+"33 cm"
+],
+[
+"Diameter",
+"14 cm"
+],
+[
+"Load",
+"Up to 120 kg"
+]
+],
+"hy": [
+[
+"Երկարություն",
+"33 սմ"
+],
+[
+"Տրամագիծ",
+"14 սմ"
+],
+[
+"Ծանրաբեռնվածություն",
+"Մինչև 120 կգ"
+]
+]
+},
+"ago": 63404,
+"views": 515,
+"likes": 53
+},
+{
+"id": "d8905e19-f00e-59ba-8fc4-882523fb1a44",
+"seller": "2572a731-83ff-54e6-845a-23208fe6b788",
+"kind": "product",
+"category": "Уход за зубами",
+"price": 9.9,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Бамбуковые зубные щётки, набор 4 шт.",
+"en": "Bamboo toothbrushes, set of 4",
+"hy": "Բամբուկե ատամի խոզանակներ, 4 հատ"
+},
+"descr": {
+"ru": "Ручки из бамбука, щетина средней жёсткости. Хватает на семью или на год одному человеку, если менять щётку раз в три месяца.",
+"en": "Bamboo handles with medium bristles. Enough for a family, or for one person for a year if you change the brush every three months.",
+"hy": "Բամբուկե բռնակներ, միջին կոշտության մազիկներ։ Բավական է ընտանիքին կամ մեկ մարդուն մեկ տարի, եթե խոզանակը փոխեք երեք ամիսը մեկ։"
+},
+"specs": {
+"ru": [
+[
+"Материал",
+"Бамбук"
+],
+[
+"Жёсткость",
+"Средняя"
+],
+[
+"В наборе",
+"4 шт."
+]
+],
+"en": [
+[
+"Material",
+"Bamboo"
+],
+[
+"Bristles",
+"Medium"
+],
+[
+"In the set",
+"4 pcs"
+]
+],
+"hy": [
+[
+"Նյութ",
+"Բամբուկ"
+],
+[
+"Կոշտություն",
+"Միջին"
+],
+[
+"Հավաքածուում",
+"4 հատ"
+]
+]
+},
+"ago": 65069,
+"views": 469,
+"likes": 137
+},
+{
+"id": "8c7df370-eccf-5543-9b87-577c852413d5",
+"seller": "d40328b8-8987-5066-ba05-1ab920dbdbe0",
+"kind": "product",
+"category": "Уход за зубами",
+"price": 49,
+"oldPrice": 59,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Электрическая зубная щётка, сиреневая",
+"en": "Electric toothbrush, lilac",
+"hy": "Էլեկտրական ատամի խոզանակ, յասամանագույն"
+},
+"descr": {
+"ru": "Щётка с аккумулятором и сменной насадкой. Таймер на две минуты помогает чистить зубы равномерно.",
+"en": "A rechargeable toothbrush with a replaceable head. The two minute timer helps you brush evenly.",
+"hy": "Լիցքավորվող խոզանակ փոխվող գլխիկով։ Երկու րոպեի ժամաչափն օգնում է ատամները հավասար մաքրել։"
+},
+"specs": {
+"ru": [
+[
+"Питание",
+"Аккумулятор"
+],
+[
+"Таймер",
+"2 минуты"
+],
+[
+"Насадки",
+"1 шт."
+]
+],
+"en": [
+[
+"Power",
+"Rechargeable battery"
+],
+[
+"Timer",
+"2 minutes"
+],
+[
+"Brush heads",
+"1 pc"
+]
+],
+"hy": [
+[
+"Սնուցում",
+"Մարտկոց"
+],
+[
+"Ժամաչափ",
+"2 րոպե"
+],
+[
+"Գլխիկներ",
+"1 հատ"
+]
+]
+},
+"ago": 66754,
+"views": 467,
+"likes": 113
+},
+{
+"id": "b7b81d08-a949-523b-b9ae-9658c0098d3d",
+"seller": "12cafb77-c902-5a98-a457-540f23dc6123",
+"kind": "product",
+"category": "Гигиена",
+"price": 24,
+"oldPrice": 29,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Махровые полотенца, 2 шт.",
+"en": "Terry towels, set of 2",
+"hy": "Մախրե սրբիչներ, 2 հատ"
+},
+"descr": {
+"ru": "Два плотных хлопковых полотенца, бордовое и бирюзовое. Хорошо впитывают воду, стирка при 60 градусах.",
+"en": "Two thick cotton towels, burgundy and turquoise. They absorb water well and can be washed at 60 degrees.",
+"hy": "Երկու խիտ բամբակյա սրբիչ՝ բորդո և փիրուզագույն։ Լավ են ներծծում ջուրը, լվացվում են 60 աստիճանում։"
+},
+"specs": {
+"ru": [
+[
+"Размер",
+"70 на 140 см"
+],
+[
+"Материал",
+"Хлопок"
+],
+[
+"Стирка",
+"60 °C"
+]
+],
+"en": [
+[
+"Size",
+"70 x 140 cm"
+],
+[
+"Material",
+"Cotton"
+],
+[
+"Washing",
+"60 °C"
+]
+],
+"hy": [
+[
+"Չափս",
+"70 x 140 սմ"
+],
+[
+"Նյութ",
+"Բամբակ"
+],
+[
+"Լվացք",
+"60 °C"
+]
+]
+},
+"ago": 68019,
+"views": 574,
+"likes": 57
+},
+{
+"id": "d85e8712-add8-58fb-9d4e-de52380cf50b",
+"seller": "e8a6ff28-f297-55a3-b49e-da8badcf15e5",
+"kind": "product",
+"category": "Приборы",
+"price": 7,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Электронный термометр",
+"en": "Digital thermometer",
+"hy": "Էլեկտրոնային ջերմաչափ"
+},
+"descr": {
+"ru": "Измеряет температуру примерно за минуту и подаёт сигнал. Без ртути и стекла.",
+"en": "Takes the temperature in about a minute and beeps when ready. No mercury and no glass.",
+"hy": "Չափում է ջերմությունը մոտ մեկ րոպեում և ազդանշան է տալիս։ Առանց սնդիկի և ապակու։"
+},
+"specs": {
+"ru": [
+[
+"Точность",
+"0,1 °C"
+],
+[
+"Время",
+"60 секунд"
+],
+[
+"Питание",
+"Батарейка"
+]
+],
+"en": [
+[
+"Accuracy",
+"0.1 °C"
+],
+[
+"Time",
+"60 seconds"
+],
+[
+"Power",
+"Battery"
+]
+],
+"hy": [
+[
+"Ճշգրտություն",
+"0,1 °C"
+],
+[
+"Ժամանակ",
+"60 վայրկյան"
+],
+[
+"Սնուցում",
+"Մարտկոց"
+]
+]
+},
+"ago": 69345,
+"views": 528,
+"likes": 74
+},
+{
+"id": "156d4203-ede3-52a1-afd6-93c3ceedf47f",
+"seller": "f86a25bd-67e7-58df-aac9-63097b43549b",
+"kind": "product",
+"category": "Уход за зубами",
+"price": 3.5,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Бамбуковая щётка с чёрной щетиной",
+"en": "Bamboo toothbrush with black bristles",
+"hy": "Բամբուկե խոզանակ սև մազիկներով"
+},
+"descr": {
+"ru": "Мягкая щётка с тёмной щетиной и лёгкой бамбуковой ручкой. Паста и ёршики на фото в комплект не входят.",
+"en": "A soft toothbrush with dark bristles and a light bamboo handle. The toothpaste and interdental brushes in the photo are not included.",
+"hy": "Փափուկ խոզանակ մուգ մազիկներով և թեթև բամբուկե բռնակով։ Լուսանկարի մածուկն ու միջատամնային խոզանակները ներառված չեն։"
+},
+"specs": {
+"ru": [
+[
+"Материал ручки",
+"Бамбук"
+],
+[
+"Жёсткость",
+"Мягкая"
+],
+[
+"В упаковке",
+"1 шт."
+]
+],
+"en": [
+[
+"Handle",
+"Bamboo"
+],
+[
+"Bristles",
+"Soft"
+],
+[
+"In the pack",
+"1 pc"
+]
+],
+"hy": [
+[
+"Բռնակ",
+"Բամբուկ"
+],
+[
+"Կոշտություն",
+"Փափուկ"
+],
+[
+"Փաթեթում",
+"1 հատ"
+]
+]
+},
+"ago": 70893,
+"views": 468,
+"likes": 184
+},
+{
+"id": "34302140-a9fe-535a-92ba-bcc1d140ea14",
+"seller": "453e327d-551d-53ec-8c76-de580b6a8f44",
+"kind": "product",
+"category": "Медтехника",
+"price": 39,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Учебная модель челюсти",
+"en": "Teaching model of teeth",
+"hy": "Ատամների ուսումնական մոդել"
+},
+"descr": {
+"ru": "Модель в натуральную величину. На ней удобно показать ребёнку или пациенту, как чистить зубы.",
+"en": "A life size model. Use it to show a child or a patient how to brush their teeth.",
+"hy": "Իրական չափի մոդել։ Հարմար է երեխային կամ պացիենտին ցույց տալու, թե ինչպես մաքրել ատամները։"
+},
+"specs": {
+"ru": [
+[
+"Масштаб",
+"1 к 1"
+],
+[
+"Материал",
+"Пластик"
+],
+[
+"Зубов",
+"28"
+]
+],
+"en": [
+[
+"Scale",
+"1 to 1"
+],
+[
+"Material",
+"Plastic"
+],
+[
+"Teeth",
+"28"
+]
+],
+"hy": [
+[
+"Մասշտաբ",
+"1:1"
+],
+[
+"Նյութ",
+"Պլաստիկ"
+],
+[
+"Ատամներ",
+"28"
+]
+]
+},
+"ago": 71997,
+"views": 165,
+"likes": 12
+},
+{
+"id": "1cbe9ffb-d964-5e6c-bb9d-b88ecb98d88a",
+"seller": "453e327d-551d-53ec-8c76-de580b6a8f44",
+"kind": "product",
+"category": "Уход за кожей",
+"price": 16,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Масло для лица с пипеткой",
+"en": "Face oil with a dropper",
+"hy": "Դեմքի յուղ կաթոցիկով"
+},
+"descr": {
+"ru": "Смесь лёгких растительных масел. Двух или трёх капель хватает на лицо и шею.",
+"en": "A blend of light plant oils. Two or three drops are enough for the face and neck.",
+"hy": "Թեթև բուսական յուղերի խառնուրդ։ Երկու կամ երեք կաթիլը բավական է դեմքին և պարանոցին։"
+},
+"specs": {
+"ru": [
+[
+"Объём",
+"30 мл"
+],
+[
+"Состав",
+"Растительные масла"
+],
+[
+"Тип кожи",
+"Сухая"
+]
+],
+"en": [
+[
+"Volume",
+"30 ml"
+],
+[
+"Contents",
+"Plant oils"
+],
+[
+"Skin type",
+"Dry"
+]
+],
+"hy": [
+[
+"Ծավալ",
+"30 մլ"
+],
+[
+"Բաղադրություն",
+"Բուսական յուղեր"
+],
+[
+"Մաշկի տեսակ",
+"Չոր"
+]
+]
+},
+"ago": 73460,
+"views": 418,
+"likes": 55
+},
+{
+"id": "2b51ea59-c1ba-552a-97fb-94e7cf0612f9",
+"seller": "38c25ec1-f4d1-5388-8ebf-4fff5d1686ed",
+"kind": "product",
+"category": "Отбеливание",
+"price": 11,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Угольный порошок для чистки зубов",
+"en": "Charcoal tooth powder",
+"hy": "Ածխի փոշի ատամների համար"
+},
+"descr": {
+"ru": "Мелкий порошок из активированного угля. Удаляет поверхностный налёт. Не используйте чаще двух раз в неделю и посоветуйтесь со стоматологом, если зубы чувствительные.",
+"en": "Fine activated charcoal powder. Removes surface plaque. Use no more than twice a week, and ask your dentist first if your teeth are sensitive.",
+"hy": "Ակտիվացված ածխի մանր փոշի։ Հեռացնում է մակերեսային փառը։ Օգտագործեք շաբաթական ոչ ավելի, քան երկու անգամ, իսկ զգայուն ատամների դեպքում խորհրդակցեք ատամնաբույժի հետ։"
+},
+"specs": {
+"ru": [
+[
+"Вес",
+"30 г"
+],
+[
+"Состав",
+"Активированный уголь"
+],
+[
+"Применение",
+"До 2 раз в неделю"
+]
+],
+"en": [
+[
+"Weight",
+"30 g"
+],
+[
+"Contents",
+"Activated charcoal"
+],
+[
+"Use",
+"Up to 2 times a week"
+]
+],
+"hy": [
+[
+"Քաշ",
+"30 գ"
+],
+[
+"Բաղադրություն",
+"Ակտիվացված ածուխ"
+],
+[
+"Կիրառում",
+"Շաբաթական մինչև 2 անգամ"
+]
+]
+},
+"ago": 75123,
+"views": 206,
+"likes": 18
+},
+{
+"id": "c0ef7ab0-5697-55ff-9dde-1919fe08074b",
+"seller": "614ce0e2-e476-5d7c-b527-9758e864ad51",
+"kind": "product",
+"category": "Отбеливание",
+"price": 8.5,
+"oldPrice": 10,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Отбеливающая зубная паста",
+"en": "Whitening toothpaste",
+"hy": "Սպիտակեցնող ատամի մածուկ"
+},
+"descr": {
+"ru": "Паста с мягкими полирующими частицами против налёта от чая и кофе. Природный цвет эмали не меняет.",
+"en": "Toothpaste with gentle polishing particles for tea and coffee stains. It does not change the natural colour of enamel.",
+"hy": "Մածուկ մեղմ փայլեցնող մասնիկներով՝ թեյի և սուրճի հետքերի դեմ։ Էմալի բնական գույնը չի փոխում։"
+},
+"specs": {
+"ru": [
+[
+"Объём",
+"75 мл"
+],
+[
+"Вкус",
+"Мята"
+],
+[
+"Возраст",
+"С 14 лет"
+]
+],
+"en": [
+[
+"Volume",
+"75 ml"
+],
+[
+"Flavour",
+"Mint"
+],
+[
+"Age",
+"From 14 years"
+]
+],
+"hy": [
+[
+"Ծավալ",
+"75 մլ"
+],
+[
+"Համ",
+"Անանուխ"
+],
+[
+"Տարիք",
+"14 տարեկանից"
+]
+]
+},
+"ago": 75785,
+"views": 300,
+"likes": 59
+},
+{
+"id": "893d1378-878f-5fd7-8f11-ce889af6bf1e",
+"seller": "e8a6ff28-f297-55a3-b49e-da8badcf15e5",
+"kind": "product",
+"category": "Гигиена",
+"price": 6.5,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Травяное мыло, зелёное",
+"en": "Green herbal soap",
+"hy": "Բուսական կանաչ օճառ"
+},
+"descr": {
+"ru": "Мыло с экстрактом трав для рук и тела. Перевязано шнурком, подойдёт и как небольшой подарок.",
+"en": "Soap with herbal extract for hands and body. Tied with a cord, it also makes a small gift.",
+"hy": "Օճառ խոտաբույսերի մզվածքով՝ ձեռքերի և մարմնի համար։ Կապված է թելով, հարմար է նաև որպես փոքրիկ նվեր։"
+},
+"specs": {
+"ru": [
+[
+"Вес",
+"110 г"
+],
+[
+"Аромат",
+"Травы"
+],
+[
+"Для чего",
+"Руки и тело"
+]
+],
+"en": [
+[
+"Weight",
+"110 g"
+],
+[
+"Scent",
+"Herbs"
+],
+[
+"For",
+"Hands and body"
+]
+],
+"hy": [
+[
+"Քաշ",
+"110 գ"
+],
+[
+"Բույր",
+"Խոտաբույսեր"
+],
+[
+"Ինչի համար",
+"Ձեռքեր և մարմին"
+]
+]
+},
+"ago": 77205,
+"views": 86,
+"likes": 17
+},
+{
+"id": "d121f63a-3d06-5705-b09a-3be874b2e189",
+"seller": "24901ee9-ded1-565b-9ef8-74f7f58a038a",
+"kind": "product",
+"category": "Приборы",
+"price": 29,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Механические напольные весы",
+"en": "Mechanical bathroom scale",
+"hy": "Մեխանիկական հատակի կշեռք"
+},
+"descr": {
+"ru": "Весы без батареек с крупной шкалой и нескользящей поверхностью.",
+"en": "A scale that needs no batteries, with a large dial and a non slip surface.",
+"hy": "Կշեռք առանց մարտկոցի՝ խոշոր սանդղակով և չսահող մակերեսով։"
+},
+"specs": {
+"ru": [
+[
+"Предел",
+"120 кг"
+],
+[
+"Деление",
+"1 кг"
+],
+[
+"Питание",
+"Не нужно"
+]
+],
+"en": [
+[
+"Limit",
+"120 kg"
+],
+[
+"Division",
+"1 kg"
+],
+[
+"Power",
+"Not needed"
+]
+],
+"hy": [
+[
+"Սահման",
+"120 կգ"
+],
+[
+"Բաժանում",
+"1 կգ"
+],
+[
+"Սնուցում",
+"Պետք չէ"
+]
+]
+},
+"ago": 79109,
+"views": 313,
+"likes": 71
+},
+{
+"id": "418d49fe-ddcf-564a-ac8b-4d07432e5e17",
+"seller": "38c25ec1-f4d1-5388-8ebf-4fff5d1686ed",
+"kind": "product",
+"category": "Витамины",
+"price": 32,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Протеин со вкусом ванили, 900 г",
+"en": "Vanilla protein powder, 900 g",
+"hy": "Վանիլային պրոտեին, 900 գ"
+},
+"descr": {
+"ru": "Сывороточный протеин, мерная ложка внутри. Смешайте порцию с водой или молоком. Содержит молоко.",
+"en": "Whey protein with a scoop inside. Mix one serving with water or milk. Contains milk.",
+"hy": "Շիճուկային պրոտեին, չափիչ գդալը ներսում է։ Մեկ չափաբաժինը խառնեք ջրի կամ կաթի հետ։ Պարունակում է կաթ։"
+},
+"specs": {
+"ru": [
+[
+"Вес",
+"900 г"
+],
+[
+"Порция",
+"30 г"
+],
+[
+"Аллергены",
+"Молоко"
+]
+],
+"en": [
+[
+"Weight",
+"900 g"
+],
+[
+"Serving",
+"30 g"
+],
+[
+"Allergens",
+"Milk"
+]
+],
+"hy": [
+[
+"Քաշ",
+"900 գ"
+],
+[
+"Չափաբաժին",
+"30 գ"
+],
+[
+"Ալերգեններ",
+"Կաթ"
+]
+]
+},
+"ago": 80353,
+"views": 442,
+"likes": 80
+},
+{
+"id": "e0d8a110-32ed-5ee4-ad04-ec705412dc45",
+"seller": "554dee5c-4508-5bbd-ac64-bd119455601e",
+"kind": "product",
+"category": "Витамины",
+"price": 17,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Растительная клетчатка, 90 капсул",
+"en": "Plant fibre, 90 capsules",
+"hy": "Բուսական թելքեր, 90 պատիճ"
+},
+"descr": {
+"ru": "Клетчатка в капсулах как добавка к питанию. Это не лекарство. Посоветуйтесь с врачом перед приёмом.",
+"en": "Plant fibre in capsules as a food supplement. It is not a medicine. Ask your doctor before taking it.",
+"hy": "Թելքեր պատիճներով՝ որպես սննդային հավելում։ Դեղ չէ։ Ընդունելուց առաջ խորհրդակցեք բժշկի հետ։"
+},
+"specs": {
+"ru": [
+[
+"Количество",
+"90 капсул"
+],
+[
+"Возраст",
+"С 18 лет"
+],
+[
+"Хранение",
+"До 25 °C"
+]
+],
+"en": [
+[
+"Quantity",
+"90 capsules"
+],
+[
+"Age",
+"From 18 years"
+],
+[
+"Storage",
+"Up to 25 °C"
+]
+],
+"hy": [
+[
+"Քանակ",
+"90 պատիճ"
+],
+[
+"Տարիք",
+"18 տարեկանից"
+],
+[
+"Պահպանում",
+"Մինչև 25 °C"
+]
+]
+},
+"ago": 82136,
+"views": 317,
+"likes": 63
+},
+{
+"id": "3b0c7ff1-4839-5008-9600-5bd062080f4a",
+"seller": "d40328b8-8987-5066-ba05-1ab920dbdbe0",
+"kind": "product",
+"category": "Ортопедия",
+"price": 27,
+"oldPrice": null,
+"currency": "USD",
+"inStock": true,
+"delivery": true,
+"pickup": true,
+"title": {
+"ru": "Коврик для лечебной гимнастики",
+"en": "Mat for physical therapy exercises",
+"hy": "Գորգիկ բուժական մարմնամարզության համար"
+},
+"descr": {
+"ru": "Нескользящий коврик толщиной 6 мм. Цена за один коврик, цвет на выбор: розовый или зелёный.",
+"en": "A non slip mat, 6 mm thick. The price is for one mat, pink or green.",
+"hy": "Չսահող գորգիկ 6 մմ հաստությամբ։ Գինը մեկ գորգիկի համար է, գույնը՝ վարդագույն կամ կանաչ։"
+},
+"specs": {
+"ru": [
+[
+"Размер",
+"183 на 61 см"
+],
+[
+"Толщина",
+"6 мм"
+],
+[
+"Цвет",
+"Розовый или зелёный"
+]
+],
+"en": [
+[
+"Size",
+"183 x 61 cm"
+],
+[
+"Thickness",
+"6 mm"
+],
+[
+"Colour",
+"Pink or green"
+]
+],
+"hy": [
+[
+"Չափս",
+"183 x 61 սմ"
+],
+[
+"Հաստություն",
+"6 մմ"
+],
+[
+"Գույն",
+"Վարդագույն կամ կանաչ"
+]
+]
+},
+"ago": 82727,
+"views": 519,
+"likes": 119
+}
+]
