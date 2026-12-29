@@ -22,7 +22,7 @@ export async function issueKey(q, cfg, member, createdBy) {
 }
 
 const LIVE = `k.used_at IS NULL AND k.revoked_at IS NULL AND k.expires_at > now() AND k.attempts < ${MAX_ATTEMPTS}
-  AND m.status IN ('invited','active') AND ${ENTRY} AND c.status = ANY($2) AND u.status = 'active'`;
+  AND m.status IN ('invited','active') AND ${ENTRY} AND c.status = ANY($2) AND u.status = 'active' AND NOT u.demo`;
 const FROM = `FROM clinic_keys k JOIN clinic_members m ON m.id = k.member_id JOIN clinics c ON c.user_id = k.clinic_id JOIN users u ON u.id = c.user_id`;
 const COLS = 'k.id AS key_id, k.code_hash, m.*, u.display_name AS clinic_name';
 

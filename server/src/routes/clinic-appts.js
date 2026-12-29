@@ -81,9 +81,9 @@ export default async function (app) {
     for (const [f, v] of [['phone', b.phone], ['birth', b.birth], ['sex', b.sex], ['city', b.city === undefined ? undefined : cityName(b.city)], ['note', b.note]]) if (v !== undefined) await q.query(`UPDATE clinic_patients SET ${f}_enc = $2, updated_at = now() WHERE id = $1`, [id, box.seal(v, `clinic_patient|${id}|${f}`)]);
     if (b.phone !== undefined) await q.query('UPDATE clinic_patients SET phone_hash = $2 WHERE id = $1', [id, phoneHash(cid(req), b.phone)]);
   }
-  /** Аккаунт по точному имени в HealKap. Тех, кто закрыл аккаунт от сообщений или заблокировал медцентр, не находим. */
+  /** Аккаунт по точному имени в HealKap. Демо и тех, кто закрыл аккаунт от сообщений или заблокировал медцентр, не находим. */
   async function account(q, req, nick) {
-    const u = (await q.query(`SELECT u.id FROM users u WHERE u.login = $1 AND u.role = 'patient' AND u.status = 'active' AND u.dm_policy = 'all'
+    const u = (await q.query(`SELECT u.id FROM users u WHERE u.login = $1 AND u.role = 'patient' AND u.status = 'active' AND NOT u.demo AND u.dm_policy = 'all'
       AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.blocker_id = $2 AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = $2))`, [nick.trim().replace(/^@/, '').toLowerCase(), cid(req)])).rows[0];
     if (!u) throw new HttpError(404, 'user_not_found');
     const s = patientScope(req, 3), known = (await q.query(`SELECT ${s.sql} AS mine, p.closed_at FROM clinic_patients p WHERE p.clinic_id = $1 AND p.user_id = $2`, [cid(req), u.id, ...s.args])).rows[0];

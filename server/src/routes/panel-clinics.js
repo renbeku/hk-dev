@@ -5,6 +5,7 @@ import { lockUserAppts, pauseAppts, resumeAppts } from '../appt-care.js';
 import { hmac, encrypt, sealServer } from '../crypto.js';
 import { audit, tx, HttpError, maskEmail, personSearch, validateReason, PHONE_PATTERN, claimEmail } from '../lib.js';
 import { OPEN_STATUS, clinicAudit } from '../clinic.js';
+import { notDemo } from '../demo.js';
 import { validZone } from '../zone.js';
 import { PANEL_PHOTO } from './app-avatar.js';
 import { issueKey, revokeKeys } from '../clinic-keys.js';
@@ -88,10 +89,10 @@ export default async function (app) {
   }));
 
   app.get('/:id', { ...staff(), schema: params('id') }, async (req) => {
-    const u = (await db.query(`SELECT u.id, u.display_name, u.city, u.login, u.email_mask, u.status, p.address, p.public_phone, c.*, to_char(c.license_until, 'YYYY-MM-DD') AS lic_until FROM users u LEFT JOIN clinics c ON c.user_id = u.id LEFT JOIN profiles p ON p.user_id = u.id WHERE u.id = $1 AND u.role = 'clinic'`, [req.params.id])).rows[0];
+    const u = (await db.query(`SELECT u.id, u.display_name, u.demo, u.city, u.login, u.email_mask, u.status, p.address, p.public_phone, c.*, to_char(c.license_until, 'YYYY-MM-DD') AS lic_until FROM users u LEFT JOIN clinics c ON c.user_id = u.id LEFT JOIN profiles p ON p.user_id = u.id WHERE u.id = $1 AND u.role = 'clinic'`, [req.params.id])).rows[0];
     if (!u) throw new HttpError(404, 'not_found');
     const st = (await db.query('SELECT status FROM users WHERE id = $1', [u.id])).rows[0].status, on = !!u.user_id;
-    return { id: u.id, name: u.display_name, city: u.city, login: u.login, emailMask: u.email_mask, account: st, connected: on, number: on ? clinicNumber(u.number) : null, status: u.user_id ? u.status : null,
+    return { id: u.id, name: u.display_name, demo: u.demo, city: u.city, login: u.login, emailMask: u.email_mask, account: st, connected: on, number: on ? clinicNumber(u.number) : null, status: u.user_id ? u.status : null,
       plan: (await db.query(`SELECT plan_id FROM subscriptions WHERE user_id = $1 AND effective_at <= now() ORDER BY effective_at DESC LIMIT 1`, [u.id])).rows[0]?.plan_id || 'free',
       photo: (await db.query(`SELECT ${PANEL_PHOTO('u')} AS url FROM users u WHERE u.id = $1`, [u.id])).rows[0].url,
       publicPhone: u.public_phone || '', ownerLocked: on && await ownerLocked(db, req, u.id),
@@ -105,6 +106,7 @@ export default async function (app) {
   app.put('/:id', { ...staff({ noCooldown: true }), schema: { ...params('id'), body: obj(ORG, ORG_REQ) } }, async (req) => tx(db, async (q) => {
     const { id } = req.params;
     if (!(await q.query(`SELECT 1 FROM users WHERE id = $1 AND role = 'clinic' AND status IN ('active','suspended') FOR UPDATE`, [id])).rowCount) throw new HttpError(404, 'not_found');
+    await notDemo(q, id);   // у демо медцентра кабинета не бывает: ни подключения, ни владельца, ни ключа
     const was = (await q.query('SELECT * FROM clinics WHERE user_id = $1', [id])).rows[0];
     await saveOrg(q, id, req.body, req.auth.user.id);
     if (!was) await q.query(`UPDATE clinics SET status = 'active' WHERE user_id = $1`, [id]);   // этот медцентр уже проверен и работает
@@ -134,6 +136,7 @@ export default async function (app) {
     const why = validateReason(req.body.reason); reachable(req.body);
     return tx(db, async (q) => {
       const c = await clinicRow(q, req.params.id, true);
+      await notDemo(q, c.user_id);
       await ownerGuard(q, req, c.user_id);
       const old = (await q.query(`SELECT * FROM clinic_members WHERE clinic_id = $1 AND role = 'owner' AND status <> 'dismissed' FOR UPDATE`, [c.user_id])).rows[0];
       if (old) {
@@ -160,6 +163,7 @@ export default async function (app) {
   // Первый ключ владельцу выдают только после проверки личности: способ проверки попадает в журнал.
   app.get('/:id/members/:mid/photo', { ...staff(), schema: params('id', 'mid') }, (req, reply) => sendPhoto(app, reply, req.params.id, req.params.mid));
   app.post('/:id/members/:mid/key', { ...sure(), schema: { ...params('id', 'mid'), body: obj({ identity: { enum: IDENTITY } }) } }, async (req) => tx(db, async (q) => {
+    await notDemo(q, req.params.id);
     const m = await member(q, req), identity = m.status === 'invited' ? req.body?.identity : undefined;
     if (m.status === 'invited' && !identity) throw new HttpError(400, 'identity_required');
     if (!OPEN_STATUS.includes((await clinicRow(q, req.params.id)).status)) throw new HttpError(409, 'clinic_closed');
