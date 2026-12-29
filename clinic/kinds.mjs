@@ -18,8 +18,8 @@ export const fitKind = (perms, kind) => perms.filter((p) => !RIGHT_NEEDS[p] || h
 export const POSTS_OF = { clinic: ['manager', 'chief', 'head', 'admin', 'reception', 'other'], pharmacy: ['manager', 'admin'], lab: ['manager', 'admin'] };
 /** Права должностей в аптеке и лаборатории. Страницу, услуги и посты открывает владелец, товары без его разрешения меняет только управляющий. */
 export const KIND_RIGHTS = {
-  pharmacy: { manager: ['schedule.edit', 'chats', 'notices', 'orders', 'audit.view', 'staff.view', 'staff.manage', 'pay'], admin: ['chats', 'notices'] },
-  lab: { manager: ['appts.view', 'patients', 'schedule.edit', 'chats', 'notices', 'orders', 'audit.view', 'staff.view', 'staff.manage', 'pay'], admin: ['appts.view', 'patients', 'greet', 'chats', 'notices'] },
+  pharmacy: { manager: ['schedule.edit', 'notices', 'orders', 'audit.view', 'staff.view', 'staff.manage', 'pay'], admin: ['notices'] },
+  lab: { manager: ['appts.view', 'patients', 'schedule.edit', 'notices', 'orders', 'audit.view', 'staff.view', 'staff.manage', 'pay'], admin: ['appts.view', 'patients', 'greet', 'notices'] },
 };
 export const isClinic = (kind) => (kind || 'clinic') === 'clinic';
 

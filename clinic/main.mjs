@@ -31,6 +31,7 @@ import { langLine, setSlim, slim } from './look.mjs';
 import { search } from './search.mjs';
 import './update.mjs';
 import { offerPin } from './pin.mjs';
+import { askAccess, hangUp, listen, talking } from './calls.mjs';
 import { linkResume, lostBackup, showAsks } from './secure.mjs';
 
 // «Запись» у сотрудника это записи по врачам; у общего входа, которому они закрыты, общий график медцентра.
@@ -95,6 +96,7 @@ async function go(name, arg) {
 }
 function openNotice(open) {
   const o = String(open || '');
+  if (o === 'call') return;   // нажали на уведомление о звонке: окно звонка уже на экране
   if (o.startsWith('chat:')) return go('chats', o.slice(5));
   go(OPEN[o] || 'notices');
 }
@@ -114,7 +116,7 @@ function shell() {
       <div class="now-at" title="Время медцентра"><b id="time"></b><small id="date"></small></div><div class="net" id="net" role="status"></div>
       ${visible('notices') && html`<button class="round" data-go="notices" aria-label="Уведомления" title="Уведомления">${icon('bell')}<i class="cnt" data-cnt="notices" hidden></i></button>`}${visible('chats') && html`<button class="round" data-go="chats" aria-label="Непрочитанные сообщения" title="Непрочитанные сообщения">${icon('chat')}<i class="cnt" data-cnt="chats" hidden></i></button>`}
       <button class="me" data-go="settings" title="${m ? [m.name, jobOf(m), me.device.name].join(', ') : me.name}">${m ? avatar(m.name, m.photo) : avatar(me.name, me.photo)}<span><b>${m ? m.name : me.name}</b><small>${m ? jobOf(m) : html`Общий вход`}</small><small>${m ? me.device.name : '@' + me.login}</small></span></button>
-      ${m && html`<button class="round" data-lock aria-label="Закрыть экран" title="Закрыть экран">${icon('lock')}</button>`}</header><div id="asks" role="status"></div>
+      ${m && html`<button class="round" data-lock aria-label="Закрыть экран" title="Закрыть экран">${icon('lock')}</button>`}</header><div id="asks" role="status"></div>${can('chats') && html`<div id="callask"></div>`}
     <main id="view" tabindex="-1"></main></div><button class="shade" tabindex="-1" aria-label="Закрыть меню"></button></div>`);
   // Меню на телефоне: открывается кнопкой, закрывается выбором раздела, нажатием рядом, клавишей Esc или свайпом влево.
   const menu = (on) => { $('.shell').classList.toggle('menu', on); $('[data-menu]').setAttribute('aria-expanded', on); if (on) $('#nav .on')?.scrollIntoView({ block: 'nearest' }); };
@@ -133,7 +135,7 @@ function shell() {
     if ('lock' in b.dataset) run(b, lock);
   };
   find = search($('#find'), { can, go, nav: NAV.filter(([k]) => visible(k)) });
-  tick(); showNet(online); showCounts(); asks();
+  tick(); showNet(online); showCounts(); asks(); askAccess($('#callask')).catch(() => {});
 }
 const asks = () => { const who = me, el = $('#asks'); if (el && can('chats') && !locked) showAsks(el, () => me === who && !locked); };
 // Часы идут в поясе медцентра, как и график.
@@ -155,7 +157,7 @@ const ACTIVE = 'hk_clinic_active', whoAmI = () => String(me?.member?.id || me?.l
 function touch() { active = Date.now(); if (me && active - marked > 3000) { marked = active; localStorage.setItem(ACTIVE, whoAmI() + '|' + active); } }
 function last() { const [who, at] = (localStorage.getItem(ACTIVE) || '').split('|'); return me && who === whoAmI() && +at <= Date.now() ? Math.max(active, +at) : active; }
 /** Время без действий вышло: закрываем. Проверяем и по часам, и при первом движении: после сна компьютера часы страницы отстают. */
-const idle = () => { if (!me?.lockMinutes || locked || Date.now() - last() <= me.lockMinutes * 60000) return false; (me.member ? lock() : lockShared()).catch(() => {}); return true; };
+const idle = () => { if (talking()) { touch(); return false; } if (!me?.lockMinutes || locked || Date.now() - last() <= me.lockMinutes * 60000) return false; (me.member ? lock() : lockShared()).catch(() => {}); return true; };
 for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(ev, () => { if (!idle()) touch(); }, { passive: true, capture: true });
 for (const ev of ['focus', 'pageshow']) addEventListener(ev, idle);
 document.addEventListener('visibilitychange', idle);
@@ -169,7 +171,7 @@ async function cut(name = null) {
   localStorage.removeItem(LOCKED);
 }
 let closing = Promise.resolve();   // войти снова можно только после того, как прежний сеанс закрыт
-async function lock() { if (locked) return; localStorage.setItem(LOCKED, '1'); showLock(); await cut(); }
+async function lock() { if (locked) return; await hangUp(); localStorage.setItem(LOCKED, '1'); showLock(); await cut(); }
 
 // Начатая форма: если в ней что то ввели, раздел и окно снимаются со страницы как есть и вернутся после входа того же человека.
 let typed = null, kept = null;
@@ -246,6 +248,7 @@ function start(user) {
   localStorage.setItem('hk_session', whoKey(me));   // по этому имени e2ee.js видит, что вошли; ключи лежат под номером аккаунта
   // Язык писем медцентру: какой выбрал владелец (или кто вошёл с общим паролем).
   if (!me.member || me.member.role === 'owner') post('/app/me/lang', { lang: LANG }).catch(() => {});
+  listen(can('chats') ? { go } : null);
   shell(); go('home'); poll(); offerPin(user, () => me === user && !locked);
   clearInterval(timer); let n = 0; timer = setInterval(() => { asks(); if (++n % 36 === 0 && !locked) rekey(user); if (online && ++beat % 4) return; poll().catch(() => {}); }, 5000);
   if (can('chats')) window.HKE2EE?.init().then(() => { if (me === user) linkResume(); return rekey(user); }).catch(() => {});
@@ -254,7 +257,7 @@ function start(user) {
 const rekey = (user) => Promise.resolve(me === user && can('chats') && (!me.member || me.member.role === 'owner') ? window.HKE2EE?.rotateIfDue() : null).catch(() => {}).then(() => { if (me === user && !locked && !$('#dlg').open) lostBackup(); });
 function stop() {
   if (!me && !locked) return;
-  me = null; clearInterval(timer);
+  me = null; clearInterval(timer); listen(null);
   counts.chats = counts.notices = 0; showCounts();
   localStorage.removeItem('hk_session'); localStorage.removeItem(LOCKED); localStorage.removeItem(NAME);
   if (!staffMode) sessionStorage.setItem(SHARED, '1');
@@ -271,8 +274,8 @@ addEventListener('storage', (e) => { if (e.key === 'hk_session' && e.newValue &&
   if (e.key === MEMBER && e.newValue && me?.member && e.newValue !== String(me.member.id)) restart(); });
 const whoKey = (u) => JSON.stringify('@' + (u.login || u.id));
 // Сеанс закрыли. Общий вход при этом мог закрыть себя сам: тогда на экране уже стоит вопрос о пароле.
-setHooks({ logout: () => { if (!locked || staffMode) stop(); }, lock: () => showLock(), confirm: confirmIdentity, net: showNet, idle: () => locked || Date.now() - last() > 30000 });
-export async function logout() { await post(staffMode ? '/app/clinic/logout' : '/app/auth/logout'); stop(); }
+setHooks({ logout: () => { if (!locked || staffMode) stop(); }, lock: () => showLock(), confirm: confirmIdentity, net: showNet, idle: () => locked || (!talking() && Date.now() - last() > 30000) });
+export async function logout() { await hangUp(); await post(staffMode ? '/app/clinic/logout' : '/app/auth/logout'); stop(); }
 
 // ---- Сотрудник ----
 let staffMode = false;

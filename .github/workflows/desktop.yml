@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: [master]
-    paths: &paths ['desktop/**', 'clinic/**', 'e2ee.js', 'crop.js', 'crop.css', '.github/workflows/desktop.yml']
+    paths: &paths ['desktop/**', 'clinic/**', 'e2ee.js', 'callsound.js', 'crop.js', 'crop.css', '.github/workflows/desktop.yml']
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths: *paths

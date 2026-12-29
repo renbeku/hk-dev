@@ -1,14 +1,14 @@
 // Персонал: структура, список всех, кто работает в центре, отделения, зарплаты и расходы. Менять можно только своих подчинённых. Наборы прав у владельца.
-import { $, api, avatar, dialog, draw, empty, get, getBranches, html, loading, place, post, putJson, run, tag, toast } from '../core.mjs';
+import { $, api, avatar, dialog, draw, empty, get, getBranches, html, icon, loading, place, post, putJson, run, tag, toast } from '../core.mjs';
 import { departments } from './departments.mjs';
-import { cutNote, day, lost, memberCard, memberForm, standLine, status, unlogin, warnKey } from '../member.mjs';
+import { day, memberForm, standLine, status, unlogin } from '../member.mjs';
 import { PERM, POST, POSTS, appoints, hires, permBoxes, postOf, readPerms, workOf } from '../perms.mjs';
-import { afterCut } from '../secure.mjs';
 import { teamCard, teamSteps, tree } from '../team.mjs';
 import { personForm } from '../people.mjs';
 import { center, tr, word } from '../i18n.mjs';
 import { costs, salaries } from './pay.mjs';
 import personPage from './person.mjs';
+import memberPage from './member.mjs';
 
 // Медсестре вход не нужен: владельцу предлагаем перевести её в персонал без входа.
 const NURSE = /медсестр|медбрат|сестра|nurse|բուժք/i;
@@ -16,6 +16,8 @@ const STATUS = { work: tr('Кроме уволенных'), active: tr('Рабо
 
 export default async function (el, page) {
   const { me: { member: me }, alive, go, can, arg } = page;
+  if (typeof arg === 'string' && !/^(departments|new:)/.test(arg)) return memberPage(el, { ...page, arg: { member: arg } });
+  if (arg?.member) return memberPage(el, page);
   if (arg?.person) return personPage(el, page);
   draw(el, loading);
   const owner = me.role === 'owner', edits = can('staff.manage') && hires(me).length > 0, builds = can('departments.manage');
@@ -59,21 +61,19 @@ export default async function (el, page) {
     const q = want.q.trim().toLowerCase(), of = (p) => ctx.members.find((m) => m.id === p.memberId), state = (p) => (p.over ? 'dismissed' : of(p)?.status || 'active');
     const list = ctx.people.filter((p) => (want.status === 'work' ? !p.over : state(p) === want.status) && (!want.branch || !p.branchIds.length || p.branchIds.includes(want.branch)) && (!want.post || (p.kind === 'login' ? p.post : p.kind) === want.post) && (!want.dept || p.departmentIds.includes(want.dept)) && (!q || p.name.toLowerCase().includes(q)));
     const sign = (p, m) => (p.over ? tag(tr('Уволен')) : m ? html`${m.rightsChanged && tag(tr('Права изменены'), 'yellow')}${tag(...status(m))}` : p.kind === 'login' ? tag(tr('Есть вход')) : p.kind === 'doctor' ? tag(tr('В телефоне')) : tag(tr('Без входа')));
-    const row = (p) => { const m = of(p); return html`<li><button data-open data-p="${p.key}">${avatar(p.name, p.photo)}<div><b>${p.name}</b><small>${[workOf(p), ...new Set(p.departments), m?.accessUntil && tr('доступ до ') + day(m.accessUntil), p.over && p.endedOn && tr`до ${day(p.endedOn)}`].filter(Boolean).join(', ')}</small>${m?.boss && !p.over && html`<small>${tr`Подчиняется: ${m.boss}`}</small>`}${m && standLine(m) && html`<small class="cap">${standLine(m)}</small>`}</div>${sign(p, m)}</button></li>`; };
+    const row = (p) => { const m = of(p), set = m ? m.can.length > 0 || (owner && m.role !== 'owner') : p.edit || p.kind === 'doctor' || can('pay'), box = (x) => (m && !set ? html`<li>${x}</li>` : html`<li><button data-open data-p="${p.key}" ${set && html`title="${tr('Настройки сотрудника')}"`}>${x}</button></li>`);
+      return box(html`${avatar(p.name, p.photo)}<div><b class="${set ? 'geared' : ''}">${p.name}${set && icon('gear')}</b><small>${[workOf(p), ...new Set(p.departments), m?.accessUntil && tr('доступ до ') + day(m.accessUntil), p.over && p.endedOn && tr`до ${day(p.endedOn)}`].filter(Boolean).join(', ')}</small>${m?.boss && !p.over && html`<small>${tr`Подчиняется: ${m.boss}`}</small>`}${m && standLine(m) && html`<small class="cap">${standLine(m)}</small>`}</div>${sign(p, m)}`); };
     draw($('#people', el), list.length ? html`<ul class="rows">${list.map(row)}</ul>` : empty(ctx.people.length ? tr('Никого не нашли') : tr('Здесь пока никого нет')));
   }
   function roleForm(r) {
-    const had = r?.members > 0 && r.permissions.includes('chats');
-    const dlg = dialog(r ? tr('Набор прав') : tr('Новый набор прав'), html`<label>Название<input name="name" minlength="2" maxlength="60" value="${r?.name || ''}" placeholder="Например: Бухгалтер" required></label>${permBoxes(r?.permissions || [])}
-      ${r?.members > 0 && html`<p class="muted small">Права всех, кому назначен этот набор, изменятся сразу.</p>`}${cutNote()}<div class="actions">${r && html`<button type="button" class="btn" data-k="del">Удалить</button>`}<button type="button" class="btn primary" data-k="save">Сохранить</button></div>`, {
+    dialog(r ? tr('Набор прав') : tr('Новый набор прав'), html`<label>Название<input name="name" minlength="2" maxlength="60" value="${r?.name || ''}" placeholder="Например: Бухгалтер" required></label>${permBoxes(r?.permissions || [])}
+      ${r?.members > 0 && html`<p class="muted small">Права всех, кому назначен этот набор, изменятся сразу.</p>`}<div class="actions">${r && html`<button type="button" class="btn" data-k="del">Удалить</button>`}<button type="button" class="btn primary" data-k="save">Сохранить</button></div>`, {
       onClick: (b, close, d) => run(b, async () => {
         if (b.dataset.k === 'del') { await api('DELETE', '/app/clinic/roles/' + r.id); close(); return ctx.done(tr('Набор удалён')); }
         if (!$('form', d).reportValidity()) return;
-        const body = { name: $('[name=name]', d).value.trim(), permissions: readPerms(d) }, cut = lost(had, d);
+        const body = { name: $('[name=name]', d).value.trim(), permissions: readPerms(d) };
         await (r ? putJson('/app/clinic/roles/' + r.id, body) : post('/app/clinic/roles', body)); close(); await ctx.done(tr('Сохранено'));
-        if (cut) setTimeout(afterCut, 300);
       }) });
-    $('form', dlg).addEventListener('change', () => warnKey(had, dlg));
   }
   /** Шаг настройки команды: «departments» или «new:должность:филиал». */
   async function step(k) {
@@ -88,13 +88,12 @@ export default async function (el, page) {
     if ('newdept' in d) return box?.form();
     if ('newplain' in d) return personForm({ branches: ctx.branches, depts: ctx.depts, done: ctx.done });
     if (d.plain) return unlogin(ctx.members.find((m) => m.id === d.plain), ctx.done);
-    if (d.p) { const p = ctx.people.find((x) => x.key === d.p), m = ctx.members.find((x) => x.id === p.memberId); return m ? memberCard(ctx, m) : go('staff', { person: p.key, tab: 'list' }); }
+    if (d.p) { const p = ctx.people.find((x) => x.key === d.p), m = ctx.members.find((x) => x.id === p.memberId); return go('staff', m ? { member: m.id, tab: 'list' } : { person: p.key, tab: 'list' }); }
     if ('new' in d) memberForm(ctx); if ('newrole' in d) roleForm();
-    if (d.m) memberCard(ctx, ctx.members.find((m) => m.id === d.m)); if (d.r) roleForm(ctx.roles.find((r) => r.id === d.r));
+    if (d.m) return go('staff', { member: d.m, tab: 'tree' }); if (d.r) roleForm(ctx.roles.find((r) => r.id === d.r));
   };
   if (arg?.tab && TABS.some((t) => t[0] === arg.tab)) return show(arg.tab);
   await load();
   if (!arg || !alive()) return;
-  const who = ctx.members.find((m) => m.id === arg);
-  if (who) memberCard(ctx, who); else if (owner && typeof arg === 'string' && /^(departments|new:)/.test(arg)) await step(arg);
+  if (owner && typeof arg === 'string' && /^(departments|new:)/.test(arg)) await step(arg);
 }

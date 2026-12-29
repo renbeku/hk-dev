@@ -8,6 +8,7 @@ import { iceFor } from '../ice.js';
 import { peerGate, replyAllowed, callsOff } from './chats.js';
 import { AVATAR_URL } from './app-avatar.js';
 import { careName, pubName } from '../names.js';
+import { cannotRing, heard, logCall, isOrg, phonesOf, seatOf, seats, talking } from '../clinic-calls.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const sdp = { type: 'string', minLength: 10, maxLength: 20000, pattern: '^v=0' };
@@ -20,11 +21,13 @@ const idParams = { type: 'object', properties: { id: uuid } };
 async function finish(q, where, args, reason) {
   const rows = (await q.query(`UPDATE chat_calls SET status = 'ended', ended_at = now(),
       end_reason = ${reason} WHERE status <> 'ended' AND (${where})
-    RETURNING id, chat_id, caller_id, video, answered_at, end_reason, extract(epoch FROM (now() - answered_at))::int AS dur`, args)).rows;
+    RETURNING id, chat_id, caller_id, callee_id, answered_member, video, answered_at, end_reason, extract(epoch FROM (now() - answered_at))::int AS dur`, args)).rows;
   for (const c of rows) {
-    await q.query(`INSERT INTO chat_messages(chat_id, sender_id, type, duration, call, created_at) VALUES($1,$2,'call',$3,$4, now())`,
-      [c.chat_id, c.caller_id, c.answered_at ? c.dur : 0, { video: c.video, result: c.answered_at ? 'answered' : c.end_reason }]);
+    const m = (await q.query(`INSERT INTO chat_messages(chat_id, sender_id, type, duration, call, created_at) VALUES($1,$2,'call',$3,$4, now()) RETURNING id`,
+      [c.chat_id, c.caller_id, c.answered_at ? c.dur : 0, { video: c.video, result: c.answered_at ? 'answered' : c.end_reason }])).rows[0];
+    await q.query('UPDATE chat_calls SET message_id = $2 WHERE id = $1', [c.id, m.id]);
     await q.query('UPDATE chats SET last_at = now() WHERE id = $1', [c.chat_id]);
+    await logCall(q, { org: c.callee_id, patient: c.caller_id, video: c.video, member: c.answered_member, seconds: c.answered_at ? c.dur : null, why: c.end_reason });
   }
   return rows;
 }
@@ -71,30 +74,37 @@ export default async function (app) {
       await finish(q, 'caller_id = $1', [me], `CASE WHEN status = 'ringing' THEN 'cancelled' ELSE 'hangup' END`);
       await expire(q, peer);
       // Занято: вызов не создаётся, а в переписке остаётся отметка (ошибку отдаём после записи, иначе запись откатится).
-      if (await busy(q, peer)) {
-        await q.query(`INSERT INTO chat_messages(chat_id, sender_id, type, duration, call) VALUES($1,$2,'call',0,$3)`, [c.id, me, { video: !!req.body.video, result: 'busy' }]);
+      // В учреждении отвечает любой свободный сотрудник. Если ответить некому, пациент сразу видит это и номер телефона.
+      const org = await isOrg(q, peer), no = org ? await cannotRing(q, peer) : (await busy(q, peer)) && 'busy';
+      if (no) {
+        await q.query(`INSERT INTO chat_messages(chat_id, sender_id, type, duration, call) VALUES($1,$2,'call',0,$3)`, [c.id, me, { video: !!req.body.video, result: no === 'busy' ? 'busy' : 'missed' }]);
         await q.query('UPDATE chats SET last_at = now() WHERE id = $1', [c.id]);
-        return { busy: true };
+        if (org) await logCall(q, { org: peer, patient: me, video: !!req.body.video, seconds: null, why: no });
+        return { no, phones: org ? await phonesOf(q, peer, me) : undefined };
       }
       const r = (await q.query(`INSERT INTO chat_calls(chat_id, caller_id, callee_id, video, offer) VALUES($1,$2,$3,$4,$5) RETURNING id`,
         [c.id, me, peer, !!req.body.video, req.body.offer])).rows[0];
       return { id: r.id, peer };
     });
-    if (out.busy) throw new HttpError(409, 'busy');
+    if (out.no) throw new HttpError(409, out.no, out.phones ? { phones: out.phones } : {});
     pushToUsers(app, [out.peer], (lang) => ({ title: careName(req.auth.user.display_name, req.auth.user.role) || 'HealKap', body: word(req.body.video ? 'Входящий видеозвонок' : 'Входящий звонок', lang), tag: 'call-' + out.id, open: 'call' }))
       .catch((e) => app.log.warn({ err: e.message }, 'call push'));
     return { id: out.id, ringSeconds: RING_SEC, maxSeconds: MAX_SEC, iceServers: iceFor(cfg, req.auth.user.id) };
   });
 
   // Есть ли входящий звонок: приложение спрашивает раз в несколько секунд и сразу после push.
-  app.get('/app/calls/incoming', { preHandler: auth(), config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {
-    const me = req.auth.user.id;
+  app.get('/app/calls/incoming', { preHandler: auth(), config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req) => {
+    const me = req.auth.user.id, seat = req.auth.user.role === 'clinic' ? seatOf(req.auth) : null;
+    if (seat) await heard(db, req.auth);
     await tx(db, (q) => expire(q, me));
+    if (seat && await talking(db, me, seat)) return {};
     const c = (await db.query(
       `SELECT k.id, k.chat_id, k.video, k.offer, u.id AS from_id, hk_care_name(u.display_name, u.role) AS from_name,
               ${AVATAR_URL('u')} AS avatar
          FROM chat_calls k JOIN users u ON u.id = k.caller_id
-        WHERE k.callee_id = $1 AND k.status = 'ringing' ORDER BY k.created_at DESC LIMIT 1`, [me])).rows[0];
+        WHERE k.callee_id = $1 AND k.status = 'ringing' AND ($2::uuid IS NULL OR $2 <> ALL(k.declined_by)) ORDER BY CASE WHEN $2::uuid IS NULL THEN k.created_at END DESC, k.created_at LIMIT 1`, [me, seat])).rows[0];
+    // Экран кабинета закрыт: звонок слышен, но кто звонит, видно только после входа.
+    if (c && req.auth.session.locked) return { id: c.id, video: c.video, locked: true };
     return c ? { id: c.id, chatId: c.chat_id, video: c.video, offer: c.offer, ringSeconds: RING_SEC, maxSeconds: MAX_SEC, iceServers: iceFor(cfg, req.auth.user.id),
       from: { id: c.from_id, name: c.from_name || 'Пользователь', avatar: c.avatar || null } } : {};
   });
@@ -112,17 +122,21 @@ export default async function (app) {
   app.get('/app/calls/:id', { preHandler: auth(), config: { rateLimit: { max: 90, timeWindow: '1 minute' } }, schema: { params: idParams } }, async (req) => {
     const me = req.auth.user.id;
     const c = (await db.query(`UPDATE chat_calls SET caller_seen = CASE WHEN caller_id = $2 THEN now() ELSE caller_seen END,
-        callee_seen = CASE WHEN callee_id = $2 THEN now() ELSE callee_seen END
-      WHERE id = $1 AND $2 IN (caller_id, callee_id) RETURNING caller_id`, [req.params.id, me])).rows[0];
+        callee_seen = CASE WHEN callee_id = $2 AND (answered_session IS NULL OR answered_session = $3) THEN now() ELSE callee_seen END
+      WHERE id = $1 AND $2 IN (caller_id, callee_id) RETURNING caller_id, callee_id`, [req.params.id, me, req.auth.session.id])).rows[0];
     if (!c) throw new HttpError(404, 'not_found');
     await tx(db, (q) => expire(q, me));
     const s = (await db.query('SELECT status, answer, end_reason, answered_at FROM chat_calls WHERE id = $1', [req.params.id])).rows[0];
-    return { status: s.status, answer: s.status === 'active' && c.caller_id === me ? s.answer : null, endReason: s.end_reason, answeredAt: s.answered_at };
+    return { status: s.status, answer: s.status === 'active' && c.caller_id === me ? s.answer : null, endReason: s.end_reason, answeredAt: s.answered_at,
+      ...(s.status === 'ended' && !s.answered_at && c.caller_id === me && await isOrg(db, c.callee_id) ? { phones: await phonesOf(db, c.callee_id, me) } : {}) };
   });
 
   app.post('/app/calls/:id/answer', { preHandler: auth(), schema: { params: idParams, body: { type: 'object', required: ['answer'], additionalProperties: false, properties: { answer: sdp } } } }, async (req) => {
-    const r = await db.query(`UPDATE chat_calls SET status = 'active', answer = $3, answered_session = $4, answered_at = now(), callee_seen = now(), caller_seen = now()
-      WHERE id = $1 AND callee_id = $2 AND status = 'ringing' RETURNING id`, [req.params.id, req.auth.user.id, req.body.answer, req.auth.session.id]);
+    const member = req.auth.member?.id || null;
+    // Один человек не ведёт два разговора: второй звонок возьмёт свободный.
+    if (req.auth.user.role === 'clinic' && await talking(db, req.auth.user.id, seatOf(req.auth))) throw new HttpError(409, 'busy');
+    const r = await db.query(`UPDATE chat_calls SET status = 'active', answer = $3, answered_session = $4, answered_member = $5, answered_at = now(), callee_seen = now(), caller_seen = now()
+      WHERE id = $1 AND callee_id = $2 AND status = 'ringing' RETURNING id`, [req.params.id, req.auth.user.id, req.body.answer, req.auth.session.id, member]);
     if (!r.rowCount) throw new HttpError(409, 'call_ended');
     return { ok: true };
   });
@@ -131,11 +145,18 @@ export default async function (app) {
   // Звонят все устройства принимающего. Когда одно ответило, остальные разговор не завершают: их запрос ничего не меняет.
   app.post('/app/calls/:id/end', { preHandler: auth(), schema: { params: idParams, body: { type: 'object', additionalProperties: false, properties: { reason: { enum: ['declined', 'hangup', 'failed', 'cancelled', 'limit'] } } } } }, async (req) => {
     const me = req.auth.user.id, reason = req.body?.reason || 'hangup';
-    const rows = await tx(db, (q) => finish(q,
-      `id = $1 AND (caller_id = $2 OR (callee_id = $2 AND (status = 'ringing' OR ($3 <> 'declined' AND coalesce(answered_session = $4, true)))))`,
-      [req.params.id, me, reason, req.auth.session.id],
-      `CASE WHEN status = 'active' AND $3 = 'limit' AND answered_at < now() - make_interval(secs => ${MAX_SEC - 30}) THEN 'limit'
-        WHEN status = 'active' THEN 'hangup' WHEN callee_id = $2 AND $3 = 'declined' THEN 'declined' WHEN caller_id = $2 THEN 'cancelled' ELSE $3 END`));
+    const rows = await tx(db, async (q) => {
+      // Сотрудник отклонил: звонок умолкает только у него. Для пациента он закончится, когда отклонят все, кто его слышит.
+      if (req.auth.user.role === 'clinic') {
+        const k = (await q.query(`UPDATE chat_calls SET declined_by = CASE WHEN $3 = ANY(declined_by) THEN declined_by ELSE declined_by || $3::uuid END WHERE id = $1 AND callee_id = $2 AND status = 'ringing' RETURNING declined_by`, [req.params.id, me, seatOf(req.auth)])).rows[0];
+        if (k && (await seats(q, me, k.declined_by)).free) return [1];
+      }
+      return finish(q,
+        `id = $1 AND (caller_id = $2 OR (callee_id = $2 AND (status = 'ringing' OR ($3 <> 'declined' AND coalesce(answered_session = $4, true)))))`,
+        [req.params.id, me, reason, req.auth.session.id],
+        `CASE WHEN status = 'active' AND $3 = 'limit' AND answered_at < now() - make_interval(secs => ${MAX_SEC - 30}) THEN 'limit'
+        WHEN status = 'active' THEN 'hangup' WHEN callee_id = $2 AND $3 = 'declined' THEN 'declined' WHEN caller_id = $2 THEN 'cancelled' ELSE $3 END`);
+    });
     if (!rows.length && !(await db.query('SELECT 1 FROM chat_calls WHERE id = $1 AND $2 IN (caller_id, callee_id)', [req.params.id, me])).rowCount) throw new HttpError(404, 'not_found');
     return { ok: true };
   });

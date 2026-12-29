@@ -96,6 +96,8 @@ test('сотрудник: создаёт владелец, важные дейс
   assert.equal((await ed(head, { email: 'line3@example.com' })).status, 200);
   assert.equal((await ed(owner, { email: 'line2@example.com', city: 'Ереван' })).status, 200);
   const a = S.admin.c, P = '/clinic/api/app';
+  assert.equal((await a.get(P + '/chats')).status, 403, 'звонки и сообщения включает владелец');
+  assert.equal((await o.patch(`${A}/members/${S.adminId}`, { permissions: [...m.permissions, 'chats'] })).status, 200);
   for (const u of ['/schedule', '/schedule/calendar?from=2099-01-01&days=7', '/chats', '/notifications', '/workplaces', '/me/page', '/e2ee/me']) assert.equal((await a.get(P + u)).status, 200, u);
   for (const u of ['/sales', '/market/my', '/clinic/roles', '/clinic/audit', '/clinic/settings', '/me/sessions', '/me/documents', '/me/2fa', '/hk/feed']) assert.equal((await a.get(P + u)).status, 403, u);
   assert.equal((await a.post(P + '/workplaces', { peerId: S.id })).status, 403);
@@ -153,8 +155,11 @@ test('свой набор прав действует сразу', async () => {
   const role = (await o.post(A + '/roles', { name: 'Заказы', permissions: ['orders'] })).json.id;
   assert.equal((await o.patch(`${A}/members/${S.adminId}`, { role: 'custom', roleId: role })).status, 200);
   assert.equal((await S.admin.c.get('/clinic/api/app/sales')).status, 200);
-  assert.equal((await S.admin.c.get('/clinic/api/app/chats')).status, 403);
+  assert.equal((await S.admin.c.get('/clinic/api/app/chats')).status, 200, 'включённую переписку набор прав не забирает');
+  assert.equal((await o.patch(`${A}/members/${S.adminId}`, { permissions: ['orders'] })).status, 200);
   assert.equal((await o.put(`${A}/roles/${role}`, { name: 'Заказы', permissions: ['chats'] })).status, 200);
+  assert.equal((await S.admin.c.get('/clinic/api/app/chats')).status, 403, 'набор прав переписку не открывает');
+  assert.equal((await o.patch(`${A}/members/${S.adminId}`, { permissions: ['chats'] })).status, 200);
   assert.equal((await S.admin.c.get('/clinic/api/app/sales')).status, 403);
   assert.equal((await S.admin.c.get('/clinic/api/app/chats')).status, 200);
   assert.equal((await o.req('DELETE', `${A}/roles/${role}`)).status, 409);

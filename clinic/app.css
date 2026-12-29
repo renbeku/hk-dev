@@ -341,3 +341,23 @@ body:has(>#upd>*) .login{align-items:flex-start;padding:76px 0 16px}body:has(>#u
 /* Фото ещё грузится: видна буква рядом; уже загруженное показывается сразу. */
 [data-ph="wait"]{position:absolute!important;width:1px!important;height:1px!important;opacity:0!important;pointer-events:none}
 [data-ph="ok"]+*{display:none!important}
+
+/* Страница сотрудника: шестерёнка у имени и переключатель звонков */
+.geared svg{width:17px;height:17px;margin-left:7px;vertical-align:-3px;color:var(--muted)}button:hover .geared svg{color:var(--link)}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:20px;cursor:pointer;color:inherit;font-size:15px}.switch b,.switch small{display:block}.switch b{font-size:17px}.switch small{margin-top:6px;font-size:13px;line-height:1.45;max-width:760px}
+.switch input{-webkit-appearance:none;appearance:none;flex:none;width:52px;height:32px;margin:0;border:0;border-radius:16px;background:rgb(var(--ink)/.2);cursor:pointer;transition:background .2s}
+.switch input::before{content:"";display:block;width:28px;height:28px;margin:2px;border-radius:50%;background:#fff;transition:transform .2s}
+.switch input:checked{background:var(--accent)}.switch input:checked::before{transform:translateX(20px)}.switch input:disabled{opacity:.5}
+.calls-on{margin-bottom:16px}.pane .actions{margin-top:14px}
+
+/* Звонок пациента: входящий поверх всего, разговор в углу, чтобы кабинетом можно было пользоваться */
+#call{position:fixed;margin:0;padding:0;color:inherit;background:var(--pane);border:1px solid var(--line);border-radius:28px;outline:0;overflow:hidden;z-index:60}
+#call.in{inset:0;margin:auto;width:min(380px,calc(100vw - 32px));height:max-content}.call-in{padding:30px 26px 26px;text-align:center}.call-in .ava{width:88px;height:88px;font-size:34px;margin:0 auto 14px}.call-in h2{margin:0 0 4px;overflow-wrap:anywhere}
+.btn.go{background:var(--green);border-color:transparent;color:#000;display:inline-flex;align-items:center;justify-content:center;gap:8px}.btn.go svg{width:20px;height:20px}:root[data-theme=light] .btn.go{color:#fff}
+#call.shut{top:calc(var(--bar) + 16px);left:0;right:0;margin:0 auto;width:min(360px,calc(100vw - 32px))}#call.shut .call-in{padding:18px}
+#call.talk{inset:auto 24px 24px auto;width:min(360px,calc(100vw - 32px))}#call.talk.sees{width:min(480px,calc(100vw - 32px))}#call.talk.big{inset:calc(var(--bar) + 16px) 16px 16px;width:auto;height:auto;display:flex;flex-direction:column}
+#call.talk header{display:flex;align-items:center;gap:12px;padding:14px 16px}#call.talk header>div{flex:1;min-width:0}#call.talk header b,#call.talk header small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#call.talk header small{color:var(--muted);font-variant-numeric:tabular-nums}
+#call .screen{position:relative;background:#000;display:none}#call.sees .screen,#call.shown .screen{display:block}#call.big .screen{flex:1;min-height:0}#call-you{display:block;width:100%;max-height:60vh;min-height:200px}#call.big #call-you{height:100%;max-height:none}
+#call-me{position:absolute;right:12px;bottom:12px;width:27%;border-radius:14px;transform:scaleX(-1);background:#111}#call:not(.shown) #call-me{display:none}#call:not(.sees) #call-you{visibility:hidden}
+#call .keys{display:flex;align-items:center;gap:10px;padding:14px 16px 16px}#call .keys .btn{flex:1}#call .round.on{color:var(--link)}#call .round.off{color:var(--err)}
+.callbar{display:flex;align-items:center;gap:12px;padding:12px 28px;border-bottom:1px solid var(--line);font-size:14px}.callbar span{flex:1}.callbar svg{width:20px;height:20px;color:var(--link);flex:none}

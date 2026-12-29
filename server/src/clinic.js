@@ -9,8 +9,11 @@ export const CLINIC_COOKIE = 'hk_clinic', DEVICE_COOKIE = 'hk_clinic_dev';
 // Статусы медцентра, при которых сотрудники могут работать.
 export const OPEN_STATUS = ['created', 'pending', 'review', 'active'];
 export const CLINIC_PERMISSIONS = ['appts.view', 'appts.manage', 'patients', 'greet', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'posts', 'orders', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage', 'pay'];
-// Переписка и уведомления у медцентра общие, по отделениям их не разделить: сотруднику с границей они закрыты.
-export const WHOLE_ONLY = ['chats', 'notices'];
+// «Звонки и сообщения от пациентов» (chats) владелец включает отдельно, любому сотруднику: ни должность, ни набор прав, ни замещение их не дают.
+export const BY_OWNER = 'chats';
+export const withoutChats = (perms) => perms.filter((p) => p !== BY_OWNER);
+// Уведомления у медцентра общие, по отделениям их не разделить: сотруднику с границей они закрыты.
+export const WHOLE_ONLY = ['notices'];
 export const fitReach = (perms, reach) => (reach === 'clinic' ? perms : perms.filter((p) => !WHOLE_ONLY.includes(p)));
 /** Права, которые возможны при этой должности и границе. kind: вид учреждения, чужих ему прав нет ни у кого; персонал в аптеке и лаборатории ведёт только управляющий. */
 export const fitPost = (perms, post, reach, kind) => fitKind(fitReach(perms, reach), kind).filter((p) => (!LEAD_ONLY[p] || LEAD_ONLY[p].includes(post)) && (isClinic(kind) || !p.startsWith('staff.') || post === 'manager'));
@@ -110,6 +113,8 @@ const ROUTES = new Map(Object.entries({
   'GET /app/chats/:id/messages': ['chats'], 'POST /app/chats/:id/messages': ['chats'], 'POST /app/chats/:id/media': ['chats'], 'GET /app/chats/media/:id': ['chats'],
   'POST /app/chats/:id/messages/:mid/seal': ['chats'], 'POST /app/chats/:id/messages/:mid/heart': ['chats'], 'POST /app/chats/:id/messages/:mid/listened': ['chats'],
   'POST /app/chats/:id/typing': ['chats'], 'POST /app/chats/:id/read': ['chats'],
+  // Звонки пациентов. Начать звонок из кабинета пока нельзя, поэтому POST /app/chats/:id/calls здесь нет.
+  'GET /app/ice': ['chats'], 'GET /app/calls/incoming': ['chats'], 'GET /app/calls/:id': ['chats'], 'POST /app/calls/:id/answer': ['chats'], 'POST /app/calls/:id/end': ['chats'],
   'GET /app/blocks': ['chats'], 'POST /app/blocks': ['chats', 'chat.block'], 'DELETE /app/blocks/:id': ['chats', 'chat.unblock'],
   'GET /app/e2ee/me': ['chats'], 'PUT /app/e2ee/key': ['chats', 'e2ee.key'], 'GET /app/e2ee/rotate': ['owner'], 'POST /app/e2ee/rotate': ['owner', 'e2ee.rotate'], 'GET /app/e2ee/rekey/:id': ['chats'], 'GET /app/e2ee/backup': ['chats'], 'PUT /app/e2ee/backup': ['owner', 'e2ee.backup'],
   'GET /app/e2ee/keys/:id': ['chats'], 'POST /app/e2ee/link': ['chats'], 'GET /app/e2ee/link': ['chats'], 'POST /app/e2ee/link/:id': ['chats', 'e2ee.link'],
@@ -159,6 +164,7 @@ const closedFor = (kind, key) => { const url = key.split(' ')[1]; return CLOSED.
 export const closedRoutes = (kind) => [...ROUTES.keys()].filter((key) => closedFor(kind, key));
 // Общий график медцентра: в нём записи не к врачам, а к самому медцентру, без филиала и отделения. Он один на все филиалы.
 const NO_BOUNDS = new Set(['GET /app/schedule/calendar', 'POST /app/appointments/:id/cancel', 'PUT /app/schedule/rules', 'PUT /app/schedule/days/:day', 'POST /app/schedule/days/:day/reset', 'POST /app/schedule/blocks']);
+const RING = 'GET /app/calls/incoming';
 // Что доступно с закрытого экрана.
 const WHEN_LOCKED = new Set(['POST /app/clinic/lock', 'POST /app/clinic/unlock', 'POST /app/clinic/unlock/options', 'POST /app/clinic/logout', 'GET /app/clinic/state']);
 
@@ -217,6 +223,7 @@ export async function clinicGuard(app, req) {
   if (auth.session.locked) {
     // Рабочее место простояло без дела (или страница была закрыта): до подтверждения личности данных не отдаём.
     await app.db.query('UPDATE sessions SET locked_at = coalesce(locked_at, now()) WHERE id = $1', [auth.session.id]);
+    if (key === RING && auth.member.permissions.includes(BY_OWNER)) return;   // звонок слышен и с закрытым экраном, без имени (routes/chat-calls.js)
     if (!WHEN_LOCKED.has(key)) throw new HttpError(423, 'locked');
     return;
   }
