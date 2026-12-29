@@ -3,13 +3,13 @@ name: Android native
 # Нативное приложение пациента: тесты, сборка и путь пациента на эмуляторе против настоящего backend с выдуманными данными.
 # Тестовый файл лежит в разделе Artifacts запуска. После слияния в master новая версия (android-native/version.txt) выходит в Releases,
 # и приложение само предлагает её поставить (Update.kt). Ссылка не меняется: https://github.com/renbeku/hk-dev/releases/download/android-native/HK.apk
+# На PR сборка сама не запускается (решение владельца от 29.12.2026: экономим минуты Actions, один запуск идёт 10–13 минут).
+# Проверить ветку PR можно вручную: Actions → Android native → Run workflow → выбрать ветку.
 on:
   workflow_dispatch:
   push:
     branches: [master]
-    paths: &paths ['android-native/**', '.github/workflows/android-native.yml', 'e2ee.js', 'i18n.js', 'legal.js']
-  pull_request:
-    paths: *paths
+    paths: ['android-native/**', '.github/workflows/android-native.yml', 'e2ee.js', 'i18n.js', 'legal.js']
 
 permissions:
   contents: read
