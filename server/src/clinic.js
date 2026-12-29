@@ -81,7 +81,7 @@ export function forRight(m, perm) {
 const ROUTES = new Map(Object.entries({
   'GET /app/me': [null], 'POST /app/me/lang': ['owner'],
   'GET /app/me/page': [null], 'GET /app/me/profile-change': [null], 'GET /app/me/entitlements': [null],
-  'GET /app/user-avatar/:id': [null], 'GET /app/profile-media/:id': [null], 'GET /app/directory': [null], 'GET /app/demo776/:id/avatar': [null],
+  'GET /app/user-avatar/:id': [null], 'GET /app/profile-media/:id': [null], 'GET /app/directory': [null], 'GET /app/demo776/:id/avatar': [null], 'POST /app/demo776/goods/:id/view': [null],
   'GET /app/schedule': [null], 'GET /app/doctors/:id/slots': [null], 'GET /app/workplaces': [null],
   'GET /app/market/photo/:id': [null],
 
