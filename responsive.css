@@ -2719,3 +2719,7 @@ html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10):not(#_x11) .nm-demo>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10):not(#_x11) .nm-demo>.me-tag{flex:none;margin:0;padding:0 7PX;font-size:11PX;line-height:14PX}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10):not(#_x11) #screen-profile.demo .verified{height:auto;min-height:44PX;padding-block:7PX;border-radius:28PX}
+/* HealMarket: поиск под бегущими капсулами и строки сортировки без значков. */
+html:not(#_x1):not(#_x2) #screen-market .search-row{margin-top:12PX}
+html:not(#_x1):not(#_x2) #screen-market .search-count:empty{display:none}
+html:not(#_x1):not(#_x2) .filt-group .set-row:not(:has(.set-ico))::after{left:20PX}
