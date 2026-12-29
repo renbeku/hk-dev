@@ -274,65 +274,7 @@ const TR = s => (window.HK_T ? window.HK_T(s) : s);
 /** Всё, по чему находится врач или медцентр: имя, как бы его ни показали, специальность на языке интерфейса и по-русски, город на разных языках. */
 const findable = d => d.find || (d.find = fold([d.org ? 'Клиника Медцентр Медицинский центр Clinic Medical center Բժշկական կենտրոն ' + TR('Медцентр') : 'Dr Doctor Doktor Врач Բժիշկ ' + TR('Врач'), d.full, ...specsOf(d), ...specsOf(d).map(TR), d.city, d.cityWords || '', '@' + d.nick, d.address || ''].join(' ')));
 const specs = ['Все', 'Клиники', ...new Set(DOCS.filter(d => !d.org).flatMap(specsOf))];
-// Демонстрационные карточки не входят в DOCS и не имеют маршрутов для записи или чата.
-let demoCards = [], demoRevision = null, demoRequest = 0, demoTimer;
-async function refreshDemo() {
-  const ticket = ++demoRequest;
-  try {
-    const r = await fetch('/api/app/demo776' + (demoRevision ? '?revision=' + encodeURIComponent(demoRevision) : ''),
-      { cache: 'no-store', credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } });
-    const data = r.ok ? await r.json() : {};
-    if (ticket !== demoRequest || (data.revision && data.revision === demoRevision)) return;
-    if (!data.revision && !demoRevision) return;
-    demoCards = (data.profiles || []).map(p => ({ ...p, org: p.role === 'clinic', spec: esc(p.specialty || 'Клиники') }));
-    demoRevision = data.revision || null;
-  } catch {
-    if (ticket !== demoRequest || !demoRevision) return;
-    demoCards = []; demoRevision = null;
-  }
-  rebuildSpecs(); renderChips(); renderDoctors();
-}
-function watchDemo() {
-  clearInterval(demoTimer);
-  if (document.hidden || !$id('screen-search')?.classList.contains('active')) return;
-  refreshDemo();
-  demoTimer = setInterval(refreshDemo, 30000);
-}
-window.addEventListener('screen', watchDemo);
-document.addEventListener('visibilitychange', watchDemo);
-function demoResults(q) {
-  return demoCards.filter(p => (activeSpec === 'Все' || (activeSpec === 'Клиники' ? p.org : activeSpec === p.spec)) &&
-    (!q || matches(q, fold([p.name,p.city,p.specialty,p.org ? 'Клиника Медцентр' : 'Врач'].join(' ')))));
-}
-function appendDemo(rows) {
-  const parent = $id('doctorList');
-  const fragment = document.createDocumentFragment();
-  for (const p of rows) {
-    const card = document.createElement('details');
-    card.className = 'glass';
-    card.style.cssText = 'border-radius:24px;overflow:hidden';
-    const summary = document.createElement('summary');
-    summary.className = 'doc';
-    summary.style.cursor = 'pointer';
-    const avatar = document.createElement('span');
-    avatar.className = 'doc-ava';
-    const image = new Image();
-    image.loading = 'lazy'; image.alt = ''; image.src = 'data:image/jpeg;base64,' + p.img;
-    avatar.append(image);
-    const info = document.createElement('span');
-    info.className = 'doc-info';
-    const line = (tag, text) => { const el = document.createElement(tag); el.textContent = text; return el; };
-    info.append(line('b',p.name),line('small',[p.specialty,p.city].filter(Boolean).join(' · ')),line('small','Демо · Только просмотр'));
-    summary.append(avatar,info);
-    const detail = document.createElement('div');
-    detail.style.cssText = 'padding:0 18px 16px;font-size:14px;line-height:1.5';
-    detail.append(line('p',p.bio),line('p',p.org ? p.hours : 'Стаж (лет) - ' + p.years));
-    if (p.org) for (const doctor of demoCards.filter(d => d.clinic === p.id)) detail.append(line('div',doctor.specialty + ' · ' + doctor.name));
-    card.append(summary,detail); fragment.append(card);
-  }
-  parent.append(fragment);
-}
-const rebuildSpecs = () => { specs.length = 0; specs.push('Все', 'Клиники', ...[...new Set(DOCS.concat(demoCards).filter(d => !d.org).flatMap(specsOf))].sort((a, b) => a.localeCompare(b, 'ru'))); if (!specs.includes(activeSpec)) activeSpec = 'Все'; };
+const rebuildSpecs = () => { specs.length = 0; specs.push('Все', 'Клиники', ...[...new Set(DOCS.filter(d => !d.org).flatMap(specsOf))].sort((a, b) => a.localeCompare(b, 'ru'))); if (!specs.includes(activeSpec)) activeSpec = 'Все'; };
 let activeSpec = 'Все';
 const chipsEl = $id('specChips');
 const input = $id('searchInput');
@@ -345,8 +287,7 @@ function renderDoctors() {
   const list = DOCS.filter(d =>
     (activeSpec === 'Все' || (activeSpec === 'Клиники' ? d.org : hasSpec(d, activeSpec))) &&
     (!q || matches(q, findable(d))));
-  const demo = demoResults(q), total = list.length + demo.length;
-  $id('searchCount').textContent = total ? `Найдено: ${total}` : '';
+  $id('searchCount').textContent = list.length ? `Найдено: ${list.length}` : '';
   $id('searchClear').style.visibility = input.value ? 'visible' : 'hidden';
   // Аккаунт, найденный по точному нику: по нажатию — переписка. У пациента (и врача без страницы) только ник и фото,
   // первое сообщение станет запросом. Врач или медцентр, который уже есть в списке выше, второй раз не показывается.
@@ -368,9 +309,8 @@ function renderDoctors() {
       </span>
       ${icon('chev', 'row-chev')}
     </button>`).join('')
-    : hit || DOCS.length || demoCards.length || q ? ''   // ничего не нашли — пусто, без плашки
+    : hit || DOCS.length || q ? ''   // ничего не нашли — пусто, без плашки
     : `<div class="empty glass"><b>Пока здесь пусто</b><small>Врачи и медцентры появятся, как только подключатся к HealKap</small></div>`);
-  if (demo.length) appendDemo(demo);
 }
 // Поиск пациента по нику: только точное совпадение, только для пациентов с входом через сервер.
 let nickHit = null, nickQ = '', nickT = 0;
