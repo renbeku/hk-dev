@@ -45,7 +45,7 @@
     const goods = f['marketplace.publish'] === true ? +f['marketplace.items'] || 0 : 0;
     return [
       [f.booking === true, 'Запись на приём'], [f['chat.reply'] === true, 'Переписка с пациентами'], [f['feed.publish'] === true, 'Посты в ленте'],
-      [goods > 0, `Товары в маркетплейсе: до ${goods}`], [f['capsule.priority'] === true, 'Приоритет в бегущей строке'],
+      [goods > 0, `Товары в MARKET: до ${goods}`], [f['capsule.priority'] === true, 'Приоритет в бегущей строке'],
     ].filter(x => x[0]).map(x => `<li>${icon('check1')}<span>${x[1]}</span></li>`).join('');
   }
   function button(p) {

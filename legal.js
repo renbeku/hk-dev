@@ -4,13 +4,13 @@
 (function () {
   'use strict';
   // Редакция документов: сервер хранит её вместе с согласием. Меняется вместе с DATE при каждой правке текстов.
-  const VERSION = '2027-01-01';
-  const DATE = { ru: 'Редакция от 1 января 2027 года', en: 'Version of 1 January 2027', hy: 'Խմբագրություն՝ 2027 թվականի հունվարի 1' };
+  const VERSION = '2027-01-02';
+  const DATE = { ru: 'Редакция от 2 января 2027 года', en: 'Version of 2 January 2027', hy: 'Խմբագրություն՝ 2027 թվականի հունվարի 2' };
 
   const TERMS = {
     ru: { t: 'Условия использования', s: [
       ['1. Общие положения', [
-        'HealKap объединяет пациентов, врачей и медицинские центры: запись на приём, переписка, отзывы, публикации и маркетплейс товаров и чекапов.',
+        'HealKap объединяет пациентов, врачей и медицинские центры: запись на приём, переписка, отзывы, публикации и раздел MARKET с товарами и чекапами.',
         'Регистрируясь в HealKap или пользуясь приложением, вы принимаете эти условия. Если вы с ними не согласны, не пользуйтесь приложением.']],
       ['2. Регистрация и аккаунт', [
         'Для регистрации нужны логин и адрес электронной почты, который мы подтверждаем кодом из письма. Войти можно по коду из письма, по ключу входа на вашем устройстве или по паролю, если он у вас есть. Почта обязательна для всех: пациентов, врачей и медицинских центров, в том числе когда аккаунт создаёт администрация HealKap. Почта должна принадлежать вам и быть действующей. На одну почту можно завести по одному аккаунту каждого вида: пациент, врач, медицинский центр.',
@@ -27,7 +27,7 @@
         'HealKap не оказывает медицинских услуг. Услуги оказывают врачи и медицинские центры, и они отвечают за их качество.',
         'Материалы в приложении не заменяют очной консультации врача. В экстренной ситуации сразу звоните в службу экстренной помощи.']],
       ['5. Записи и заказы', [
-        'Запись на приём и заказ в маркетплейсе оформляются между вами и врачом, медицинским центром или продавцом. Перенос и отмена проходят по их правилам, указанным в приложении.']],
+        'Запись на приём и заказ в MARKET оформляются между вами и врачом, медицинским центром или продавцом. Перенос и отмена проходят по их правилам, указанным в приложении.']],
       ['6. Подписка врача и медицинского центра', [
         'Врач и медицинский центр могут выбрать подписку в разделе «Настройки» → «Подписка». Что входит в каждую подписку и цены указаны там же. Пациенты пользуются HealKap без подписки.',
         'Бесплатный пробный период даётся один раз на аккаунт. Его срок указан в приложении перед началом, карта для него не нужна, и деньги за него не списываются. Закончить его можно раньше в том же разделе.',
@@ -47,7 +47,7 @@
     ] },
     en: { t: 'Terms of Use', s: [
       ['1. General', [
-        'HealKap brings patients, doctors and medical centers together: appointments, messaging, reviews, posts and a marketplace of products and checkups.',
+        'HealKap brings patients, doctors and medical centers together: appointments, messaging, reviews, posts and the MARKET section with products and checkups.',
         'By signing up for HealKap or using the app you accept these terms. If you do not agree with them, please do not use the app.']],
       ['2. Sign up and account', [
         'To sign up you need a login and an email address, which we confirm with a code sent to it. You can sign in with a code from the email, with a sign in key on your device, or with a password if you have one. Email is required for everyone: patients, doctors and medical centers, including when the account is created by the HealKap administration. The email must belong to you and be valid. One email can have one account of each kind: patient, doctor, medical center.',
@@ -64,7 +64,7 @@
         'HealKap does not provide medical services. Services are provided by doctors and medical centers, who are responsible for their quality.',
         'Content in the app does not replace an in person consultation with a doctor. In an emergency, call emergency services right away.']],
       ['5. Appointments and orders', [
-        'An appointment or a marketplace order is made between you and the doctor, medical center or seller. Rescheduling and cancellation follow their rules shown in the app.']],
+        'An appointment or a MARKET order is made between you and the doctor, medical center or seller. Rescheduling and cancellation follow their rules shown in the app.']],
       ['6. Doctor and medical center subscription', [
         'A doctor or medical center can choose a subscription in Settings → Subscription. What each subscription includes and its prices are shown there. Patients use HealKap without a subscription.',
         'The free trial is given once per account. Its length is shown in the app before it starts, no card is needed and no money is charged for it. You can end it early in the same section.',
@@ -84,7 +84,7 @@
     ] },
     hy: { t: 'Օգտագործման պայմաններ', s: [
       ['1. Ընդհանուր դրույթներ', [
-        'HealKap-ը միավորում է պացիենտներին, բժիշկներին և բժշկական կենտրոններին՝ ընդունելության գրանցում, նամակագրություն, կարծիքներ, հրապարակումներ և ապրանքների ու չեկափերի շուկա։',
+        'HealKap-ը միավորում է պացիենտներին, բժիշկներին և բժշկական կենտրոններին՝ ընդունելության գրանցում, նամակագրություն, կարծիքներ, հրապարակումներ և MARKET բաժինը՝ ապրանքներով ու չեկափերով։',
         'Գրանցվելով HealKap-ում կամ օգտվելով հավելվածից՝ դուք ընդունում եք այս պայմանները։ Եթե համաձայն չեք, մի օգտվեք հավելվածից։']],
       ['2. Գրանցում և հաշիվ', [
         'Գրանցվելու համար անհրաժեշտ են մուտքանուն և էլ. փոստի հասցե, որը մենք հաստատում ենք նամակի կոդով։ Մուտք գործել կարելի է նամակի կոդով, ձեր սարքի մուտքի բանալիով կամ գաղտնաբառով, եթե այն ունեք։ Էլ. փոստը պարտադիր է բոլորի համար՝ պացիենտների, բժիշկների և բժշկական կենտրոնների, այդ թվում, երբ հաշիվը ստեղծում է HealKap-ի ադմինիստրացիան։ Էլ. փոստը պետք է պատկանի ձեզ և լինի գործող։ Մեկ էլ. փոստով կարելի է ունենալ յուրաքանչյուր տեսակի մեկ հաշիվ՝ պացիենտ, բժիշկ, բժշկական կենտրոն։',
@@ -101,7 +101,7 @@
         'HealKap-ը բժշկական ծառայություններ չի մատուցում։ Ծառայությունները մատուցում են բժիշկները և բժշկական կենտրոնները, և նրանք են պատասխանատու դրանց որակի համար։',
         'Հավելվածի նյութերը չեն փոխարինում բժշկի առկա խորհրդատվությանը։ Արտակարգ իրավիճակում անմիջապես զանգահարեք շտապ օգնության ծառայություն։']],
       ['5. Գրանցումներ և պատվերներ', [
-        'Ընդունելության գրանցումը և շուկայի պատվերը ձևակերպվում են ձեր և բժշկի, բժշկական կենտրոնի կամ վաճառողի միջև։ Տեղափոխումը և չեղարկումը կատարվում են նրանց կանոններով, որոնք նշված են հավելվածում։']],
+        'Ընդունելության գրանցումը և MARKET-ի պատվերը ձևակերպվում են ձեր և բժշկի, բժշկական կենտրոնի կամ վաճառողի միջև։ Տեղափոխումը և չեղարկումը կատարվում են նրանց կանոններով, որոնք նշված են հավելվածում։']],
       ['6. Բժշկի և բժշկական կենտրոնի բաժանորդագրություն', [
         'Բժիշկն ու բժշկական կենտրոնը կարող են ընտրել բաժանորդագրություն «Կարգավորումներ» → «Բաժանորդագրություն» բաժնում։ Այնտեղ նշված է, թե ինչ է ներառում յուրաքանչյուրը, և գները։ Պացիենտներն օգտվում են HealKap-ից առանց բաժանորդագրության։',
         'Անվճար փորձաշրջանը տրվում է մեկ անգամ մեկ հաշվի համար։ Դրա ժամկետը նշված է հավելվածում մինչև սկսելը, քարտ պետք չէ, և դրա համար գումար չի գանձվում։ Այն կարելի է ավելի շուտ ավարտել նույն բաժնում։',
@@ -131,7 +131,7 @@
         'О своих сотрудниках медицинский центр хранит имя, должность, телефон, почту и фото. Телефон, почта и фото хранятся в зашифрованном виде. Фото видят только сотрудники этого центра и HealKap. Когда сотрудника увольняют, фото удаляется. Для входа сотрудника мы храним открытую часть его ключа входа или, если он выбрал приложение аутентификатор, секрет этого приложения в зашифрованном виде. Секрет удаляется, когда вход по коду отключают или сбрасывают и при увольнении.',
         'Медицинский центр может вести учёт всего персонала, в том числе людей без входа в HealKap: медсестёр, уборщиков, охраны. Он сам вносит имя, должность, филиал, отделение, даты приёма и увольнения, телефон, почту, оклад, начисления, выплаты и примечания к ним, и сам отвечает за то, чтобы вносить их законно и предупредить своих людей. Телефон, почта, все суммы и примечания хранятся в зашифрованном виде, ключ находится на сервере HealKap. Суммы видят владелец центра и управляющий в пределах своих филиалов, кроме окладов владельца, других управляющих и своего, сотрудникам HealKap они в панели не показываются. После увольнения карточка уходит в архив, телефон и почту владелец центра может стереть. Записи об окладах и выплатах остаются для учёта и стираются вместе с аккаунтом медицинского центра. В истории действий центра имя человека и вид действия, без сумм, остаются и после этого.',
         'Пациенты также указывают дату рождения и пол. Врачи указывают специальность и загружают документы о квалификации. Медицинские центры указывают сведения об услугах и адресах.',
-        'По желанию: фото профиля, публикации, отзывы. При пользовании приложением появляются записи на приём, заказы, сообщения, а также сведения об устройствах и входах для защиты аккаунта. Корзина и избранные товары маркетплейса хранятся в аккаунте, чтобы они были одинаковыми на всех ваших устройствах. Продавцы их не видят. Мы запоминаем язык, выбранный в приложении, чтобы присылать уведомления и письма на нём.',
+        'По желанию: фото профиля, публикации, отзывы. При пользовании приложением появляются записи на приём, заказы, сообщения, а также сведения об устройствах и входах для защиты аккаунта. Корзина и избранные товары MARKET хранятся в аккаунте, чтобы они были одинаковыми на всех ваших устройствах. Продавцы их не видят. Мы запоминаем язык, выбранный в приложении, чтобы присылать уведомления и письма на нём.',
         'У врачей и медицинских центров мы храним, какая подписка действует, её историю и даты пробного периода. Данные банковских карт HealKap не собирает.',
         'Когда вы регистрируетесь и даёте согласие на обработку персональных данных, мы сохраняем его дату и время, редакцию этой политики и язык, на котором она была показана.']],
       ['2. Зачем нужна почта', [
@@ -169,7 +169,7 @@
         'About its staff, a medical center keeps a name, position, phone number, email and photo. The phone number, email and photo are stored encrypted. The photo is visible only to that center’s staff and to HealKap. It is deleted when the person leaves the center. For staff sign in we store the public part of their sign in key or, if they chose an authenticator app, the secret of that app in encrypted form. The secret is deleted when code sign in is turned off or reset and when the person leaves the center.',
         'A medical center can keep records of all its personnel, including people without a HealKap sign in: nurses, cleaners, guards. The center itself enters the name, position, branch, department, hiring and leaving dates, phone number, email, salary, accruals, payouts and notes to them, and it is the center that is responsible for entering them lawfully and informing its people. The phone number, email, all amounts and notes are stored encrypted, the key is on the HealKap server. The amounts are visible to the center’s owner and to a manager within their own branches, except the salaries of the owner, of other managers and their own. HealKap staff do not see them in the panel. After a person leaves, the card goes to the archive and the center’s owner can erase the phone number and email. Salary and payout records stay for accounting and are erased together with the medical center’s account. The center’s activity history keeps the person’s name and the type of action, without amounts, even after that.',
         'Patients also provide date of birth and sex. Doctors provide their specialty and upload qualification documents. Medical centers provide details of their services and addresses.',
-        'Optional: profile photo, posts, reviews. While you use the app, appointments, orders, messages and information about devices and sign ins are created to protect your account. The marketplace cart and favourite products are stored in your account so that they are the same on all your devices. Sellers do not see them. We remember the language chosen in the app so that notifications and emails arrive in it.',
+        'Optional: profile photo, posts, reviews. While you use the app, appointments, orders, messages and information about devices and sign ins are created to protect your account. The MARKET cart and favourite products are stored in your account so that they are the same on all your devices. Sellers do not see them. We remember the language chosen in the app so that notifications and emails arrive in it.',
         'For doctors and medical centers we keep the current subscription, its history and the trial dates. HealKap does not collect bank card details.',
         'When you sign up and agree to the processing of your personal data, we store the date and time of your consent, the version of this policy and the language it was shown in.']],
       ['2. Why email is required', [
@@ -207,7 +207,7 @@
         'Իր աշխատակիցների մասին բժշկական կենտրոնը պահում է անունը, պաշտոնը, հեռախոսահամարը, էլ. փոստը և լուսանկարը։ Հեռախոսահամարը, էլ. փոստը և լուսանկարը պահվում են գաղտնագրված։ Լուսանկարը տեսնում են միայն այդ կենտրոնի աշխատակիցները և HealKap-ը։ Աշխատակցի ազատման դեպքում լուսանկարը ջնջվում է։ Աշխատակցի մուտքի համար մենք պահում ենք նրա մուտքի բանալու բաց մասը կամ, եթե նա ընտրել է նույնականացման հավելված, այդ հավելվածի գաղտնի բանալին՝ գաղտնագրված։ Այն ջնջվում է, երբ կոդով մուտքն անջատում կամ զրոյացնում են, ինչպես նաև աշխատակցի ազատման դեպքում։',
         'Բժշկական կենտրոնը կարող է վարել ամբողջ անձնակազմի հաշվառումը, այդ թվում՝ HealKap մուտք չունեցող մարդկանց՝ բուժքույրերի, հավաքարարների, պահակների։ Կենտրոնն ինքն է մուտքագրում անունը, պաշտոնը, մասնաճյուղը, բաժանմունքը, աշխատանքի ընդունման և ազատման օրերը, հեռախոսահամարը, էլ. փոստը, աշխատավարձը, հաշվարկները, վճարումները և դրանց նշումները, և ինքն է պատասխանատու, որ դրանք մուտքագրվեն օրինական կերպով, և որ իր մարդիկ տեղեկացված լինեն։ Հեռախոսահամարը, էլ. փոստը, բոլոր գումարները և նշումները պահվում են գաղտնագրված, բանալին HealKap-ի սերվերում է։ Գումարները տեսնում են կենտրոնի սեփականատերը և կառավարիչը՝ իր մասնաճյուղերի սահմաններում, բացի սեփականատիրոջ, մյուս կառավարիչների և իր սեփական աշխատավարձից։ HealKap-ի աշխատակիցներին դրանք վահանակում չեն ցուցադրվում։ Ազատումից հետո քարտը տեղափոխվում է արխիվ, իսկ հեռախոսահամարն ու էլ. փոստը կենտրոնի սեփականատերը կարող է ջնջել։ Աշխատավարձի և վճարումների գրառումները մնում են հաշվառման համար և ջնջվում են բժշկական կենտրոնի հաշվի հետ միասին։ Կենտրոնի գործողությունների պատմության մեջ անձի անունը և գործողության տեսակը, առանց գումարների, մնում են նաև դրանից հետո։',
         'Պացիենտները նշում են նաև ծննդյան ամսաթիվը և սեռը։ Բժիշկները նշում են մասնագիտությունը և վերբեռնում որակավորման փաստաթղթերը։ Բժշկական կենտրոնները նշում են ծառայությունների և հասցեների մասին տեղեկություններ։',
-        'Ըստ ցանկության՝ պրոֆիլի լուսանկար, հրապարակումներ, կարծիքներ։ Հավելվածից օգտվելիս ստեղծվում են ընդունելության գրանցումներ, պատվերներ, հաղորդագրություններ, ինչպես նաև սարքերի և մուտքերի մասին տեղեկություններ՝ հաշիվը պաշտպանելու համար։ Մարքեթփլեյսի զամբյուղը և ընտրված ապրանքները պահվում են հաշվում, որպեսզի նույնը լինեն ձեր բոլոր սարքերում։ Վաճառողները դրանք չեն տեսնում։ Մենք հիշում ենք հավելվածում ընտրված լեզուն՝ ծանուցումներն ու նամակներն այդ լեզվով ուղարկելու համար։',
+        'Ըստ ցանկության՝ պրոֆիլի լուսանկար, հրապարակումներ, կարծիքներ։ Հավելվածից օգտվելիս ստեղծվում են ընդունելության գրանցումներ, պատվերներ, հաղորդագրություններ, ինչպես նաև սարքերի և մուտքերի մասին տեղեկություններ՝ հաշիվը պաշտպանելու համար։ MARKET-ի զամբյուղը և ընտրված ապրանքները պահվում են հաշվում, որպեսզի նույնը լինեն ձեր բոլոր սարքերում։ Վաճառողները դրանք չեն տեսնում։ Մենք հիշում ենք հավելվածում ընտրված լեզուն՝ ծանուցումներն ու նամակներն այդ լեզվով ուղարկելու համար։',
         'Բժիշկների և բժշկական կենտրոնների համար մենք պահում ենք գործող բաժանորդագրությունը, դրա պատմությունը և փորձաշրջանի ամսաթվերը։ Բանկային քարտերի տվյալներ HealKap-ը չի հավաքում։',
         'Երբ գրանցվում եք և տալիս անձնական տվյալների մշակման համաձայնություն, մենք պահպանում ենք դրա ամսաթիվն ու ժամը, այս քաղաքականության խմբագրությունը և այն լեզուն, որով այն ցուցադրվել է։']],
       ['2. Ինչու է պարտադիր էլ. փոստը', [

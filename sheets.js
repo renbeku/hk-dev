@@ -334,7 +334,7 @@
     if (!window.HK_MARKET_LOADED && CART.size) { $('shTitle').textContent = 'Корзина'; body.innerHTML = marketWait(); return; }
     if (!list.length && !off.length && !gone.length) {
       $('shTitle').textContent = 'Корзина';
-      body.innerHTML = `<div class="sh-empty"><b>В корзине пока пусто</b><small>Добавьте товары в маркетплейсе</small>
+      body.innerHTML = `<div class="sh-empty"><b>В корзине пока пусто</b><small>Добавьте товары в MARKET</small>
         <button class="appt-btn glass blue ct-go" data-cart-act="close">Перейти к товарам</button></div>`;
       return;
     }
@@ -508,7 +508,7 @@
     if (rp) {
       if (!signed()) { toast('Войдите в аккаунт, чтобы пожаловаться'); return; }
       if (rp.dataset.armed !== '1') { rp.dataset.armed = '1'; rp.textContent = 'Отправить жалобу в HealKap?'; return; }
-      try { await mApi('POST', '/app/complaints', { targetType: 'product', targetId: rp.dataset.pdReport, text: 'Жалоба на товар из маркетплейса' }); rp.textContent = 'Жалоба отправлена в HealKap'; rp.disabled = true; }
+      try { await mApi('POST', '/app/complaints', { targetType: 'product', targetId: rp.dataset.pdReport, text: 'Жалоба на товар из MARKET' }); rp.textContent = 'Жалоба отправлена в HealKap'; rp.disabled = true; }
       catch (_) { toast('Не удалось отправить жалобу'); }
     }
   });

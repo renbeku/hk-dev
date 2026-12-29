@@ -68,7 +68,7 @@ private fun JsonElement.photo(i: Int = 0) = (list("photos").getOrNull(i) as? Jso
     var cat by remember { mutableStateOf("") }; var liked by remember { mutableStateOf(false) }; var filter by remember { mutableStateOf(false) }
     val all = m.value.list("products"); val shown = all.filter { (cat.isEmpty() || it.str("category") == cat) && (!liked || it.str("id") in Cart.favs) }
     LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp, 0.dp, 14.dp, 130.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item(span = { GridItemSpan(2) }) { Box(Modifier.wide()) { Top(tr("Маркетплейс"), false) {
+        item(span = { GridItemSpan(2) }) { Box(Modifier.wide()) { Top(tr("MARKET"), false) {
             Bell(); IconBtn(R.drawable.ic_filter, tr("Категории"), color = if (cat.isEmpty()) White else Blue) { filter = true }
             if (!Hk.pro) IconBtn(if (liked) R.drawable.ic_heartf else R.drawable.ic_heart, tr("Избранные товары"), color = if (liked) Red else White, dot = Cart.favs.count { f -> all.any { it.str("id") == f } }) { liked = !liked }
             IconBtn(R.drawable.ic_bag, tr("Корзина"), dot = Cart.qty.values.sum()) { Nav.go(Route.Cart) }
@@ -142,7 +142,7 @@ private fun JsonElement.photo(i: Int = 0) = (list("photos").getOrNull(i) as? Jso
         Empty(tr(if (l.size > 1) "Заказы оформлены" else "Заказ оформлен") + " " + l.joinToString(", ") { "HK-" + it.text("no") }, tr("Продавец получил уведомление. Детали доставки и оплаты обсудите в чате."))
         Btn(tr("Мои заказы"), Modifier.fillMaxWidth()) { Nav.back(); Nav.go(Route.Orders) }; Gap(9.dp); Btn(tr("Вернуться к покупкам"), Modifier.fillMaxWidth(), Kind.GLASS) { Nav.back() } }; return }
     androidx.activity.compose.BackHandler(pay) { pay = false }
-    if (ok.isEmpty() && off.isEmpty() && gone.isEmpty()) { Page(tr("Корзина")) { if (m.value == null) m.Show { } else Empty(tr("В корзине пока пусто"), tr("Добавьте товары в маркетплейсе"), action = tr("Перейти к товарам")) { Nav.tab(2) } }; return }
+    if (ok.isEmpty() && off.isEmpty() && gone.isEmpty()) { Page(tr("Корзина")) { if (m.value == null) m.Show { } else Empty(tr("В корзине пока пусто"), tr("Добавьте товары в MARKET"), action = tr("Перейти к товарам")) { Nav.tab(2) } }; return }
     if (!pay) Page(tr("Корзина") + if (count > 0) " · $count" else "", bottom = if (ok.isEmpty()) null else ({ if (orders > 1) Txt(tr("Отдельных заказов: {1}. Товары от разных продавцов или в разных валютах.", orders), 13.sp, Muted, modifier = Modifier.padding(4.dp, 0.dp, 4.dp, 10.dp)); Btn(tr("Оформить заказ") + " · " + total, Modifier.fillMaxWidth()) { pay = true } })) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             (ok + off).forEach { p -> val stock = p.bool("inStock"); Row(Modifier.fillMaxWidth().alpha(if (stock) 1f else .6f).glass().padding(10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Photo(p, 0, Modifier.size(84.dp).clip(RoundedCornerShape(18.dp)).tap { Nav.go(Route.Product(p.text("id"))) })
@@ -171,7 +171,7 @@ private val ORDER = mapOf("new" to ("Ждёт продавца" to Muted), "acce
 
 @Composable fun OrdersScreen() {
     val box = load("orders") { Hk.api.get("/app/orders").list("orders") }; val m = load("market") { market() }; var open by remember { mutableStateOf("") }; var cancel by remember { mutableStateOf<JsonElement?>(null) }
-    Column(Modifier.fillMaxSize()) { Top(tr("Мои заказы")); box.Show { l -> if (l.isEmpty()) Box(Modifier.padding(horizontal = 23.dp)) { Nothing(tr("Заказов пока нет"), tr("Выберите товары в маркетплейсе"), tr("Перейти к товарам")) { Nav.tab(2) } } else LazyColumn(contentPadding = PaddingValues(23.dp, 6.dp, 23.dp, 130.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { items(l, { it.text("id") }) { o ->
+    Column(Modifier.fillMaxSize()) { Top(tr("Мои заказы")); box.Show { l -> if (l.isEmpty()) Box(Modifier.padding(horizontal = 23.dp)) { Nothing(tr("Заказов пока нет"), tr("Выберите товары в MARKET"), tr("Перейти к товарам")) { Nav.tab(2) } } else LazyColumn(contentPadding = PaddingValues(23.dp, 6.dp, 23.dp, 130.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { items(l, { it.text("id") }) { o ->
         val (st, col) = ORDER[o.text("status")] ?: ("" to Muted); val its = o.list("items"); val n = its.sumOf { it.int("qty") ?: 1 }; val peer = o.at("peer"); val cur = o.text("currency"); val more = open == o.text("id")
         Block { Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Txt(tr("Заказ {1}", "HK-" + o.text("no")), 16.sp, weight = FontWeight.Bold); Txt(listOfNotNull(instant(o.str("createdAt"))?.let { dayName(it.day()) + ", " + clock(it) }, peer.str("name")).joinToString(" · "), 12.5.sp, Muted, lines = 1) }; if (st.isNotEmpty()) Txt(tr(st), 13.sp, col, FontWeight.SemiBold) }

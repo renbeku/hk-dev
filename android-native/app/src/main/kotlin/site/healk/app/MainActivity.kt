@@ -144,7 +144,7 @@ class MainActivity : FragmentActivity() {
         val page = Nav.stack.lastOrNull(); val here = if (page is Route.Person) -1 else Nav.tab
         if (page == null || page.withBar()) Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 26.dp, vertical = 14.dp).fillMaxWidth().height(74.dp).glass(RoundedCornerShape(50), Color(0xF20B0B0C)).padding(horizontal = 9.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             val unread = list?.sumOf { it.unread } ?: 0
-            listOf(R.drawable.ic_nav_menu to tr("Лента"), R.drawable.ic_nav_search to tr("Поиск"), R.drawable.ic_nav_grid to tr("Маркетплейс"), R.drawable.ic_nav_chat to tr("Сообщения"), R.drawable.ic_nav_user to tr("Профиль и настройки")).forEachIndexed { i, (ic, t) ->
+            listOf(R.drawable.ic_nav_menu to tr("Лента"), R.drawable.ic_nav_search to tr("Поиск"), R.drawable.ic_nav_grid to tr("MARKET"), R.drawable.ic_nav_chat to tr("Сообщения"), R.drawable.ic_nav_user to tr("Профиль и настройки")).forEachIndexed { i, (ic, t) ->
                 Box(Modifier.size(70.dp, 58.dp).tap(label = t) { Nav.tab(i) }, Alignment.Center) { Ic(ic, 34.dp, if (here == i) Blue else White); if (i == 3 && unread > 0) Count(unread, Modifier.align(Alignment.TopEnd).offset((-9).dp, 5.dp)) }
             }
         }

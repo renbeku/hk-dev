@@ -47,7 +47,7 @@ class Walk(private val ui: ComposeTestRule, private val base: String, private va
     private fun lift(x: SemanticsNodeInteraction) { if (under(x)) { ui.onAllNodes(hasScrollAction()).onLast().performTouchInput { swipeUp(centerY, centerY - 240 * density) }; ui.waitForIdle() } }
     /** Надпись под нижней панелью вкладок: человек сначала подвинул бы список. */
     private fun under(x: SemanticsNodeInteraction): Boolean {
-        val bar = ui.onAllNodes(hasContentDescription("Маркетплейс") and hasClickAction()).fetchSemanticsNodes(false).firstOrNull() ?: return false
+        val bar = ui.onAllNodes(hasContentDescription("MARKET") and hasClickAction()).fetchSemanticsNodes(false).firstOrNull() ?: return false
         return x.fetchSemanticsNode().boundsInRoot.let { it.bottom > bar.boundsInRoot.top && it.height > 0 && it.top < bar.boundsInRoot.bottom }
     }
     fun press(d: String) { wait(d) { find(hasContentDescription(d)) }; ui.onAllNodes(hasContentDescription(d)).onLast().let { n -> runCatching { n.performScrollTo() }; if (d == "Комментарии") lift(n); n.performClick() }; ui.waitForIdle() }
@@ -82,7 +82,7 @@ class Walk(private val ui: ComposeTestRule, private val base: String, private va
         // Врач медцентра с кабинетом: запись ждёт подтверждения
         clear("Врач, клиника, город или @ник"); type("Врач, клиника, город или @ник", "David"); see("Найдено: 1"); tap("Dr David"); tap("Запись на приём"); see("День"); tap(wait { times() }); tap("Записаться на"); see("Мои записи"); see("Ожидает подтверждения"); shot("12-ожидает"); home()
         // Маркет
-        press("Маркетплейс"); see("Тонометр автоматический"); shot("13-маркет"); tap("Тонометр автоматический"); see("Продавец"); shot("14-товар"); tap("В корзину ·"); tap("Перейти в корзину"); see("Оформить заказ"); shot("15-корзина"); tap("Оформить заказ"); see("Получение"); type("Адрес", "Ереван, улица Абовяна, 1"); shot("16-оформление"); tap("Подтвердить заказ"); see("Заказ оформлен"); tap("Мои заказы"); see("Ждёт продавца"); tap("Подробнее"); shot("17-заказы"); home()
+        press("MARKET"); see("Тонометр автоматический"); shot("13-маркет"); tap("Тонометр автоматический"); see("Продавец"); shot("14-товар"); tap("В корзину ·"); tap("Перейти в корзину"); see("Оформить заказ"); shot("15-корзина"); tap("Оформить заказ"); see("Получение"); type("Адрес", "Ереван, улица Абовяна, 1"); shot("16-оформление"); tap("Подтвердить заказ"); see("Заказ оформлен"); tap("Мои заказы"); see("Ждёт продавца"); tap("Подробнее"); shot("17-заказы"); home()
         // Переписка с врачом, у которого открыто веб приложение
         tool("state", "login" to "aram")
         press("Поиск"); clear("Врач, клиника, город или @ник"); type("Врач, клиника, город или @ник", "Aram"); see("Найдено: 1"); tap("Dr Aram"); press("Написать"); see("сквозным шифрованием"); type("Сообщение", "Здравствуйте! Давление 135 на 85."); press("Отправить"); wait("доставка") { Thread.sleep(700); runCatching { tool("read", "login" to "aram", "peer" to login).items().any { it.at("p").text("body").startsWith("Здравствуйте") } }.getOrDefault(false) }

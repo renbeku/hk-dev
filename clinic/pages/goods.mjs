@@ -38,7 +38,7 @@ export function goodsClick(b, my, load, open) {
   if (edit) open(find(edit));
   if (hide) run(b, async () => { await post(U + hide + '/hide', { hidden: !!b.dataset.on }); toast(b.dataset.on ? tr('Товар снят с продажи') : tr('Товар снова в продаже')); await load(); });
   if (undraft) run(b, async () => { await post(U + undraft + '/draft/cancel'); toast(tr('Изменения отменены')); await load(); });
-  if (del) confirmDialog(tr('Удалить товар?'), find(del).openOrders ? tr('Он пропадёт из маркетплейса. Заказы, которые уже есть, останутся.') : tr('Он пропадёт из маркетплейса. Вернуть его нельзя.'), tr('Удалить'), async () => { await post(U + del + '/delete'); toast(tr('Товар удалён')); await load(); });
+  if (del) confirmDialog(tr('Удалить товар?'), find(del).openOrders ? tr('Он пропадёт из MARKET. Заказы, которые уже есть, останутся.') : tr('Он пропадёт из MARKET. Вернуть его нельзя.'), tr('Удалить'), async () => { await post(U + del + '/delete'); toast(tr('Товар удалён')); await load(); });
 }
 
 // Несохранённый товар: если уйти в другой раздел или закроется экран, «Заказы» откроют его снова. Только в памяти: после выхода страница начинается заново.
