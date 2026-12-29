@@ -1,5 +1,5 @@
 import { $, dialog, draw, empty, get, html, inPlace, loading, money, post, run, tag, toast, when } from '../core.mjs';
-import { tr } from '../i18n.mjs';
+import { tr, word } from '../i18n.mjs';
 
 const ST = { new: [tr('Новый'), 'blue'], accepted: [tr('Принят'), 'blue'], sent: [tr('Отправлен'), 'blue'], ready: [tr('Готов к получению'), 'blue'], done: [tr('Выполнен'), 'green'], cancelled: [tr('Отменён'), 'red'] };
 
@@ -11,7 +11,7 @@ export default async function (el, { alive }) {
   const isOpen = (o) => !['done', 'cancelled'].includes(o.status);
   const order = (o) => { const n = next(o); return html`<article class="card order"><header><div><b>HK ${o.no}</b><small>${when(o.createdAt)}</small></div>${tag(...ST[o.status])}</header>
     <p><b>${o.peer?.name || tr('Покупатель')}</b></p><ul>${o.items.map((i) => html`<li>${i.title}${i.qty > 1 ? ' × ' + i.qty : ''}<span>${money(i.price * i.qty, o.currency)}</span></li>`)}</ul>
-    <p class="muted">${o.ship === 'delivery' ? tr('Доставка: ') + (o.addr || '') : tr('Самовывоз') + (o.place && !o.place.only ? ': ' + o.place.name : '')}${o.comment ? '. ' + o.comment : ''}${o.cancelReason ? tr('. Причина отмены: ') + o.cancelReason : ''}</p>
+    <p class="muted">${o.ship === 'delivery' ? tr('Доставка: ') + (o.addr || '') : tr('Самовывоз') + (o.place && !o.place.only ? ': ' + word(o.place.name) : '')}${o.comment ? '. ' + o.comment : ''}${o.cancelReason ? tr('. Причина отмены: ') + o.cancelReason : ''}</p>
     <footer><b>${money(o.total, o.currency)}</b>${isOpen(o) && html`<button class="btn small" data-cancel="${o.id}">Отменить</button>`}${n && html`<button class="btn small primary" data-to="${n[0]}" data-id="${o.id}">${n[1]}</button>`}</footer></article>`; };
   function render() {
     const open = orders.filter(isOpen), done = orders.filter((o) => !isOpen(o));
