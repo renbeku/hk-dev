@@ -502,6 +502,8 @@
   window.addEventListener('hk-role', loadOrders);
   let ordOpen = null, ordCancel = null;
   const thumb = it => { const p = typeof pById === 'function' ? pById(it.id) : null; return p ? `<img src="${pImg(p)}" alt="${safe(it.title)}">` : `<span class="ord-ph">${icon(it.kind === 'checkup' ? 'calendar' : 'bag')}</span>`; };
+  // Где забрать заказ: название филиала нужно, только если их у продавца несколько.
+  const placeLine = p => (p ? [p.only ? '' : p.name, p.address].filter(Boolean).map(t => `<span class="ord-place">${safe(t)}</span>`).join('') : '');
   function renderOrders() {
     $('ordList').innerHTML = ORDERS.length ? ORDERS.map(o => {
       const [st, cls] = ORD_ST[o.status] || ['', ''], n = o.items.reduce((s, x) => s + x.qty, 0), open = ordOpen === o.id, when = new Date(o.createdAt);
@@ -512,7 +514,7 @@
           <em>${n} ${plural(n, 'товар', 'товара', 'товаров')}<b>${rub(o.total, o.currency)}</b></em></div>
         ${open ? `<div class="ord-det">
           ${o.items.map(x => `<p><span data-no-i18n>${safe(x.title)}${x.qty > 1 ? ` × ${x.qty}` : ''}</span><b>${rub(x.price * x.qty, o.currency)}</b></p>`).join('')}
-          <p class="ord-meta">${icon('pinf')}<span>${o.ship === 'pickup' ? 'Самовывоз у продавца' : 'Доставка: ' + safe(o.addr || '')}</span></p>
+          <p class="ord-meta">${icon('pinf')}<span>${o.ship === 'pickup' ? 'Самовывоз у продавца' + placeLine(o.place) : 'Доставка: ' + safe(o.addr || '')}</span></p>
           <p class="ord-meta">${icon('wallet')}<span>Оплата при получении</span></p>
           ${o.comment ? `<p class="ord-meta">${icon('chat')}<span data-no-i18n>${safe(o.comment)}</span></p>` : ''}
           ${o.status === 'cancelled' ? `<p class="ord-meta">${icon('end')}<span>${o.cancelledBy === 'buyer' ? 'Вы отменили заказ' : 'Отменён продавцом' + (o.cancelReason ? ': ' + safe(o.cancelReason) : '')}</span></p>` : ''}

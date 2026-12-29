@@ -969,7 +969,7 @@ async function fetchMarket() {
     const r = await fetch('/api/public/market', { credentials: 'same-origin', signal: stop.signal });
     if (!r.ok) return;
     const j = await r.json();
-    PRODUCTS = j.products || []; window.HK_MARKET_LOADED = true;
+    PRODUCTS = j.products || []; window.HK_PLACES = j.places || {}; window.HK_MARKET_LOADED = true;
     if (j.categories) cats = ['Все', ...j.categories];
     marketAt = Date.now();
     renderPromo(); renderMarket();

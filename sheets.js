@@ -294,7 +294,7 @@
   const ORDER_ERR = {
     addr_required: 'Укажите адрес доставки', product_unavailable: 'Часть товаров уже не продаётся, корзина обновлена',
     price_changed: 'Цена изменилась. Проверьте корзину', own_product: 'Свой товар заказать нельзя', demo_product: 'Демо товар, купить нельзя', out_of_stock: 'Товара нет в наличии', no_delivery: 'Этот товар нельзя доставить, выберите самовывоз',
-    no_pickup: 'Этот товар только с доставкой, выберите доставку', unauthorized: 'Войдите в аккаунт, чтобы оформить заказ',
+    no_pickup: 'Этот товар только с доставкой, выберите доставку', place_closed: 'Этот филиал закрыт, выберите другой', unauthorized: 'Войдите в аккаунт, чтобы оформить заказ',
   };
   const orderErr = e => (ORDER_ERR[e.code] || 'Не удалось оформить заказ. Проверьте интернет') + (e.data && e.data.title ? `: «${e.data.title}»` : '');
   function totals() {
@@ -305,6 +305,10 @@
   }
   // Какие способы получения подходят всем товарам корзины.
   const shipOk = k => items().every(({ p }) => p[k]);
+  // Филиалы для самовывоза: у продавца, у которого их несколько, покупатель выбирает сам. Один филиал сервер ставит без вопроса.
+  const placeOf = {};   // продавец: выбранный филиал
+  const placed = () => [...new Map(items().map(({ p }) => [p.seller.uid, p])).values()].map(p => ({ p, uid: p.seller.uid, list: (window.HK_PLACES || {})[p.seller.uid] || [] })).filter(x => x.list.length > 1);
+  const placeNeed = () => ship === 'pickup' && placed().some(x => !x.list.some(b => b.id === placeOf[x.uid]));
   const sellersN = () => new Set(items().map(x => x.p.seller.uid)).size, ordersN = () => new Set(items().map(x => x.p.seller.uid + x.p.currency)).size;
   const sumRows = t => `
     <div class="ct-sum frost">
@@ -370,12 +374,15 @@
       $('shTitle').textContent = 'Оформление';
       const grp = (rows) => `<div class="set-group glass co-group">${rows}</div>`;
       const opt = (k, ico, l, ok) => `<button class="set-row${ship === k ? ' on' : ''}${ok ? '' : ' off'}" data-seg-set="ship:${k}"${ok ? '' : ' disabled'}><span class="set-ico">${icon(ico)}</span><b>${l}</b>${ok ? (ship === k ? `<span class="co-on">${icon('check1')}</span>` : '') : '<small>недоступно для товаров в корзине</small>'}</button>`;
-      const need = ship === 'delivery' && addr.trim().length < 5;
+      const need = ship === 'delivery' ? (addr.trim().length < 5 ? 'Укажите адрес доставки' : '') : placeNeed() ? 'Выберите филиал' : '';
+      const from = placed(), one = sellersN() === 1;
+      const places = from.map(x => `<div class="set-row co-info"><span class="set-ico">${icon('pinf')}</span><b>Выберите филиал${one ? '' : `<span class="co-sel">${sellerOf(x.p).short}</span>`}</b></div>` +
+        x.list.map(b => { const on = placeOf[x.uid] === b.id; return `<button class="set-row co-place${on ? ' on' : ''}" data-place="${x.uid}:${b.id}" aria-pressed="${on}"><span class="co-pl"><b>${safe(b.name)}</b>${b.address ? `<small>${safe(b.address)}</small>` : ''}</span>${on ? `<span class="co-on">${icon('check1')}</span>` : ''}</button>`; }).join('')).join('');
       body.innerHTML = `<h4 class="tg-h">Получение</h4>${grp(opt('delivery', 'truck', 'Доставка', shipOk('delivery')) + opt('pickup', 'pin', 'Самовывоз у продавца', shipOk('pickup')) +
         (ship === 'delivery'
           ? `<label class="set-row co-field"><span class="set-ico">${icon('pinf')}</span><input id="ctAddr" type="text" maxlength="300" placeholder="Город, улица, дом, квартира" value="${safe(addr)}" autocomplete="street-address"></label>
              <div class="set-row co-info"><span class="set-ico">${icon('chat')}</span><b>Стоимость и срок доставки продавец сообщит в чате</b></div>`
-          : `<div class="set-row co-info"><span class="set-ico">${icon('pinf')}</span><b>Адрес и время получения продавец сообщит в чате</b></div>`))}
+          : places + `<div class="set-row co-info"><span class="set-ico">${icon('chat')}</span><b>${from.length === sellersN() ? 'Время получения продавец сообщит в чате' : 'Адрес и время получения продавец сообщит в чате'}</b></div>`))}
         <h4 class="tg-h">Комментарий продавцу</h4>${grp(`<label class="set-row co-field"><span class="set-ico">${icon('edit')}</span><input id="ctComment" type="text" maxlength="500" placeholder="Например, удобное время" value="${safe(comment)}"></label>`)}
         <h4 class="tg-h">Оплата</h4>${grp(`<div class="set-row co-info"><span class="set-ico">${icon('wallet')}</span><b>При получении наличными или картой продавцу</b></div>`)}
         <h4 class="tg-h">Итого</h4>${grp(`
@@ -383,7 +390,7 @@
           ${t.save ? `<div class="set-row"><b>Скидка</b><small class="green">−${rubAll(t.save)}</small></div>` : ''}
           <div class="set-row co-total"><b>Итого</b><small>${rubAll(t.total)}${ship === 'delivery' ? ' + доставка' : ''}</small></div>`)}
         <div class="co-btns">
-          <button class="appt-btn glass blue ct-main" id="ctConfirm" data-cart-act="confirm"${need || sending ? ' disabled' : ''}>${sending ? 'Отправляем…' : need ? 'Укажите адрес доставки' : 'Подтвердить заказ'}</button>
+          <button class="appt-btn glass blue ct-main" id="ctConfirm" data-cart-act="confirm"${need || sending ? ' disabled' : ''}>${sending ? 'Отправляем…' : need || 'Подтвердить заказ'}</button>
           <button class="appt-btn glass ct-back" data-cart-act="back">Назад в корзину</button>
         </div>`;
     }
@@ -413,6 +420,8 @@
     if (rm) { (rm.dataset.cartRm === 'gone' ? goneIds() : [rm.dataset.cartRm]).forEach(i => CART.delete(i)); cartSync(); renderCart(); return; }
     const sg = e.target.closest('[data-seg-set]');
     if (sg && !sg.disabled) { ship = sg.dataset.segSet.split(':')[1]; renderCart(); return; }
+    const pl = e.target.closest('[data-place]');
+    if (pl) { const [uid, id] = pl.dataset.place.split(':'); placeOf[uid] = id; renderCart(); return; }
     const a = e.target.closest('[data-cart-act]');
     if (!a) return;
     const act = a.dataset.cartAct;
@@ -427,14 +436,14 @@
       sending = true; renderCart();
       const list = items();
       try {
-        const r = await mApi('POST', '/app/orders', { items: list.map(({ p, i, q }) => ({ id: i, qty: q, price: p.price, currency: p.currency })), ship, addr: ship === 'delivery' ? addr.trim() : undefined, comment: comment.trim() || undefined });
+        const r = await mApi('POST', '/app/orders', { items: list.map(({ p, i, q }) => ({ id: i, qty: q, price: p.price, currency: p.currency })), ship, addr: ship === 'delivery' ? addr.trim() : undefined, places: ship === 'pickup' && placed().length ? placed().map(x => ({ seller: x.uid, branch: placeOf[x.uid] })) : undefined, comment: comment.trim() || undefined });
         done = r.orders; list.forEach(x => CART.delete(x.i)); comment = ''; step = 'cart'; cartSync();
         try { window.hkHaptic && hkHaptic('success'); } catch (_) {}
         window.dispatchEvent(new Event('hk-orders'));
       } catch (err) {
         toast(orderErr(err));
         if (err.code === 'price_changed') { step = 'cart'; SAVED.saw(list.filter(x => !SAVED.was(x.i)).map(x => [x.i, { price: x.p.price, currency: x.p.currency }])); }   // там видны прежняя и новая цена
-        if (['product_unavailable', 'price_changed', 'out_of_stock', 'no_delivery', 'no_pickup'].includes(err.code) && window.hkLoadMarket) await hkLoadMarket(true);
+        if (['product_unavailable', 'price_changed', 'out_of_stock', 'no_delivery', 'no_pickup', 'place_closed'].includes(err.code) && window.hkLoadMarket) await hkLoadMarket(true);
       }
       sending = false; renderCart();
     }
