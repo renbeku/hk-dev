@@ -2,6 +2,7 @@
 import { $, draw, empty, get, html, inPlace, loading, run } from '../core.mjs';
 import { tr, word } from '../i18n.mjs';
 import { writeXlsx } from '../xlsx.mjs';
+import { goodsStats } from './stats-goods.mjs';
 
 /** Что считаем: код с сервера и название. Чего у учреждения нет, того сервер не присылает. */
 const NAME = {
@@ -39,7 +40,8 @@ export default async function (el, { me, can, alive }) {
         ${lines.length > 0 && html`<div class="stat-table"><table class="list money"><thead><tr><th>Подробнее</th><th>Этот период</th><th>Прошлый период</th></tr></thead><tbody>${lines.map((k) => html`<tr><td>${NAME[k]}</td><td>${d.total[k]}</td><td>${d.before[k]}</td></tr>`)}</tbody></table></div>`}
         ${d.branches.length > 1 && html`<div class="stat-table"><table class="list money"><thead><tr><th>Филиал</th>${parts.map((k) => html`<th>${NAME[k]}</th>`)}</tr></thead><tbody>${d.branches.map((b) => html`<tr><td>${place(b)}</td>${parts.map((k) => html`<td>${b[k]}</td>`)}</tr>`)}</tbody></table></div>`}
         ${!d.shared && (keys().length ? html`<p class="muted small">${shared()}</p>` : empty(shared()))}
-        <p class="muted small">Прошлый период такой же длины и идёт сразу перед выбранным. Имён в статистике и в файле нет.</p></section>`);
+        <p class="muted small">Прошлый период такой же длины и идёт сразу перед выбранным. Имён в статистике и в файле нет.</p></section><section class="card stat" id="goods"></section>`);
+    const my = turn; goodsStats($('#goods', el), { can, from: d.from, to: d.to, alive: () => alive() && my === turn });
   }
   const place = (b) => [b.id ? word(b.name) : tr('Без филиала'), b.closed && tr('закрыт')].filter(Boolean).join(', ');
   const shared = () => (can('owner') ? tr('Заказы, отзывы и переписка общие для всех филиалов. Чтобы их увидеть, выберите «Все филиалы».') : tr('Заказы, отзывы и переписка общие для всех филиалов, их статистику видит владелец.'));

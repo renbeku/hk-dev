@@ -1,6 +1,6 @@
-// Товары медцентра в маркетплейсе: список и отдельная страница товара. Правила те же, что в приложении (seller.js) и на сервере:
+// «Мои товары» в HealMarket: список и отдельная страница товара. Правила те же, что в приложении (seller.js) и на сервере:
 // новый товар и каждое изменение проверяет HealKap, пока изменения на проверке, покупатели видят прежнюю версию.
-import { $, $$, confirmDialog, crop, empty, draw, errText, fileUrl, html, icon, money, post, putJson, run, tag, toast } from '../core.mjs';
+import { $, $$, confirmDialog, crop, draw, empty, errText, fileUrl, get, html, icon, loading, money, post, putJson, run, tag, toast } from '../core.mjs';
 import { tr, word } from '../i18n.mjs';
 
 const own = (id) => fileUrl('/api/app/market/photo/' + id), MAX = 6;
@@ -19,39 +19,43 @@ function state(p, my) {
   return [tr('В продаже'), 'green', p.note ? tr`Изменения отклонены: ${p.note}` : ''];
 }
 
-export function goodsList(my) {
+function goodsList(my, edits) {
   const left = my.limit - my.used;
   const item = (p) => {
     const d = p.draft || p, [st, color, note] = state(p, my), ph = d.photos?.[0] || p.photos[0], cur = d.currency || p.currency;
+    const stock = p.in_stock ?? p.inStock, live = p.status === 'published' && !p.hidden;
     return html`<article class="card order goods"><header>${ph ? html`<img class="thumb" src="${own(ph)}" alt="">` : html`<span class="thumb"></span>`}<div><b>${d.title}</b><small>${word(d.category)}, ${money(d.price, cur)}</small></div>${tag(st, color)}</header>
-      ${note && html`<p class="muted">${note}</p>`}${my.can && cur !== my.currency && html`<p class="muted">Укажите цену в новой валюте</p>`}
-      <footer>${my.can && html`<button class="btn small primary" data-edit="${p.id}">Изменить</button>`}${p.draft && html`<button class="btn small" data-undraft="${p.id}">Отменить изменения</button>`}${p.status === 'published' && html`<button class="btn small" data-hide="${p.id}" data-on="${p.hidden ? '' : '1'}">${p.hidden ? tr('Вернуть в продажу') : tr('Снять с продажи')}</button>`}<button class="btn small" data-del="${p.id}">Удалить</button></footer></article>`;
+      ${!stock && html`<p class="muted">Нет в наличии: товар виден, но заказать его нельзя</p>`}
+      ${note && html`<p class="muted">${note}</p>`}${edits && my.can && cur !== my.currency && html`<p class="muted">Укажите цену в новой валюте</p>`}
+      <footer>${edits && my.can && html`<button class="btn small primary" data-edit="${p.id}">Изменить</button>`}${live && html`<button class="btn small" data-stock="${p.id}" data-on="${stock ? '' : '1'}">${stock ? tr('Товар закончился') : tr('Снова в наличии')}</button>`}${edits && p.draft && html`<button class="btn small" data-undraft="${p.id}">Отменить изменения</button>`}${edits && p.status === 'published' && html`<button class="btn small" data-hide="${p.id}" data-on="${p.hidden ? '' : '1'}">${p.hidden ? tr('Вернуть в продажу') : tr('Снять с продажи')}</button>`}${edits && html`<button class="btn small" data-del="${p.id}">Удалить</button>`}</footer></article>`;
   };
-  return html`<section class="card banner-row"><div><b>${tr`Занято ${my.used} из ${my.limit}`}</b><small class="muted">${my.can ? left > 0 ? tr('Столько товаров и чекапов входит в подписку медцентра') : tr('Лимит исчерпан. Удалите лишний товар или смените подписку.') : WHY[my.reason] || ''}</small></div>${my.can && html`<button class="btn primary" data-add ${left > 0 ? '' : 'disabled'}>Добавить товар</button>`}</section>
+  return html`<header class="head"><div><h1>Мои товары</h1><p class="muted">${edits ? tr('Товары и чекапы, которые медцентр продаёт в HealMarket') : tr('Вы отмечаете наличие. Менять товары и цены может владелец и те, кому он это разрешил.')}</p></div>${edits && my.can && html`<button class="btn primary" data-add ${left > 0 ? '' : 'disabled'}>Добавить товар</button>`}</header>
+    <section class="card banner-row"><div><b>${tr`Занято ${my.used} из ${my.limit}`}</b><small class="muted">${my.can ? left > 0 ? tr('Столько товаров и чекапов входит в подписку медцентра') : tr('Лимит исчерпан. Удалите лишний товар или смените подписку.') : WHY[my.reason] || ''}</small></div></section>
     ${my.products.length ? html`<div class="orders">${my.products.map(item)}</div>` : html`<section class="card">${empty(tr('Товаров пока нет'))}</section>`}`;
 }
 
 /** Нажатия в списке. open(товар или null) открывает страницу товара. */
-export function goodsClick(b, my, load, open) {
-  const { edit, undraft, hide, del } = b.dataset, U = '/app/market/products/', find = (id) => my.products.find((p) => p.id === id);
+function goodsClick(b, my, load, open) {
+  const { edit, undraft, hide, del, stock } = b.dataset, U = '/app/market/products/', find = (id) => my.products.find((p) => p.id === id);
   if ('add' in b.dataset) open(null);
   if (edit) open(find(edit));
   if (hide) run(b, async () => { await post(U + hide + '/hide', { hidden: !!b.dataset.on }); toast(b.dataset.on ? tr('Товар снят с продажи') : tr('Товар снова в продаже')); await load(); });
+  if (stock) run(b, async () => { await post(U + stock + '/stock', { inStock: !!b.dataset.on }); toast(b.dataset.on ? tr('Товар есть в наличии') : tr('Товара нет в наличии')); await load(); });
   if (undraft) run(b, async () => { await post(U + undraft + '/draft/cancel'); toast(tr('Изменения отменены')); await load(); });
   if (del) confirmDialog(tr('Удалить товар?'), find(del).openOrders ? tr('Он пропадёт из HealMarket. Заказы, которые уже есть, останутся.') : tr('Он пропадёт из HealMarket. Вернуть его нельзя.'), tr('Удалить'), async () => { await post(U + del + '/delete'); toast(tr('Товар удалён')); await load(); });
 }
 
-// Несохранённый товар: если уйти в другой раздел или закроется экран, «Заказы» откроют его снова. Только в памяти: после выхода страница начинается заново.
+// Несохранённый товар: если уйти в другой раздел или закроется экран, «Мои товары» откроют его снова. Только в памяти: после выхода страница начинается заново.
 let kept = null, shown = null, late = false;   // shown: товар, открытый на экране; late: за это время список изменился
 /** Есть что продолжить: { p } (p: null у нового товара) или null. */
-export function goodsKept(my) {
+function goodsKept(my) {
   const p = kept?.id ? my.products.find((x) => x.id === kept.id) : null;
   if (kept && (!my.can || (kept.id && !p))) kept = null;
   return kept && { p };
 }
 
 /** Страница товара. p: товар или null для нового. close(изменилось) возвращает к списку. */
-export function goodsForm(el, my, p, done) {
+function goodsForm(el, my, p, done) {
   const from = kept, close = (changed) => { if (kept?.f === f) kept = null; if (shown && shown !== f) { late = true; return; } shown = null; done(changed || late); late = false; };   // поздний ответ не закрывает уже открытый другой товар
   const d = p ? p.draft || p : null, was = d && (d.currency || p.currency) !== my.currency ? money(d.price, d.currency || p.currency) : '';
   const text = (n) => (n == null || was ? '' : String(n).replace('.', ','));   // цену в прежней валюте не подставляем
@@ -136,4 +140,16 @@ export function goodsForm(el, my, p, done) {
       .then((r) => { toast(r.draft ? tr('Изменения отправлены на проверку') : tr('Товар отправлен на проверку в HealKap')); f.close(true); })
       .catch((z) => { f.sending = false; f.failed(z); });
   };
+}
+
+export default async function (el, { can, alive }) {
+  draw(el, loading);
+  const edits = can('goods');
+  let my = null, form = false;   // form: открыта страница товара, список под ней не перерисовываем
+  const render = () => draw(el, goodsList(my, edits));
+  const load = async () => { const x = await get('/app/market/my'); if (!alive()) return; my = x; if (!form) render(); };
+  const open = (p) => { form = true; goodsForm(el, my, p, (changed) => { form = false; if (!alive()) return; render(); if (changed) load().catch(() => {}); }); $('#view').scrollTop = 0; };
+  el.onclick = (e) => { const b = e.target.closest('button'); if (b && !form) goodsClick(b, my, load, open); };
+  await load(); if (!alive()) return;
+  const back = edits && goodsKept(my); if (back) open(back.p);   // товар, который не успели отправить
 }

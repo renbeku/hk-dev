@@ -2727,6 +2727,13 @@ html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#
 html:not(#_x1):not(#_x2) #screen-market .search-row{margin-top:12PX}
 html:not(#_x1):not(#_x2) #screen-market .search-count:empty{display:none}
 html:not(#_x1):not(#_x2) .filt-group .set-row:not(:has(.set-ico))::after{left:20PX}
+/* HealMarket: выбор филиала при самовывозе и строка с филиалом в заказе. */
+html:not(#_x1):not(#_x2) .co-group .set-row.co-place{height:auto;min-height:44PX;padding-left:4.125rem;text-align:left}
+html:not(#_x1):not(#_x2) .co-place .co-pl{flex:1;min-width:0;display:block}
+html:not(#_x1):not(#_x2) .co-place .co-pl b,html:not(#_x1):not(#_x2) .co-place .co-pl small{display:block;margin:0;white-space:normal;overflow-wrap:anywhere}
+html:not(#_x1):not(#_x2) .co-place .co-pl small{font-size:13PX;line-height:17PX;color:rgba(255,255,255,.6)}
+html:not(#_x1):not(#_x2) .co-info .co-sel{display:block;font-weight:400;color:rgba(255,255,255,.6)}
+html:not(#_x1):not(#_x2) .ord-meta .ord-place{display:block}
 
 /* Режим чтения (readonly.js): карточка «Что осталось» в «Ленте», список шагов в шторке, анкета врача. */
 html:not(#_x1) .rz{padding:18PX 16PX 8PX;border-radius:26PX;margin:14PX 0 14PX}

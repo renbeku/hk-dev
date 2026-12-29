@@ -89,10 +89,10 @@ test('кого нельзя: себя, старшего над младшим, �
 
 test('переписка и чужие права не передаются', async () => {
   await unlock(C.owner); await unlock(C.manager);
-  good(await C.owner.patch(`${A}/members/${ID.admin}`, { permissions: ['appts.view', 'appts.manage', 'patients', 'chats', 'notices', 'orders', 'staff.view', 'staff.manage'] }));
+  good(await C.owner.patch(`${A}/members/${ID.admin}`, { permissions: ['appts.view', 'appts.manage', 'patients', 'chats', 'notices', 'goods', 'orders', 'staff.view', 'staff.manage'] }));
   good(await act(C.manager, 'reception', 'admin')); let p = (await me(C.reception)).permissions;
-  assert.ok(!p.includes('chats') && !p.includes('orders') && !p.includes('notices') && p.includes('staff.manage')); bad(await C.reception.get('/clinic/api/app/chats'), 403);
-  good(await end(C.owner, 'admin')); good(await act(C.owner, 'reception', 'admin')); p = (await me(C.reception)).permissions; assert.ok(p.includes('orders') && p.includes('notices') && !p.includes('chats'));
+  assert.ok(!p.includes('chats') && !p.includes('goods') && !p.includes('notices') && p.includes('orders') && p.includes('staff.manage')); bad(await C.reception.get('/clinic/api/app/chats'), 403);
+  good(await end(C.owner, 'admin')); good(await act(C.owner, 'reception', 'admin')); p = (await me(C.reception)).permissions; assert.ok(p.includes('goods') && p.includes('notices') && !p.includes('chats'));
   assert.deepEqual((await db.query('SELECT permissions FROM clinic_members WHERE id = $1', [ID.reception])).rows[0].permissions.sort(), ['appts.manage', 'appts.view', 'patients'], 'в карточке права прежние');
   good(await end(C.owner, 'admin'));
 });
