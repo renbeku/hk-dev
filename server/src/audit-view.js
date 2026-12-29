@@ -52,6 +52,7 @@ export async function describeAudit(db, rows) {
     }
     const x = found.get(`${r.target_type}:${r.target_id}`);
     if (x) return Object.fromEntries(PEOPLE.filter((k) => x[k]).map((k) => [k, x[k]]));
+    if (r.action === 'market.delete' && r.before) return { seller: r.before.seller };
     if (r.action === 'review.delete' && r.before) return { about: r.before.profile_id, author: r.before.author_id };   // отзыв стёрт, но известно, чей он
     return {};
   };

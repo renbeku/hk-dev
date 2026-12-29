@@ -13,6 +13,7 @@
 // Заказ: один продавец и одна валюта — один заказ, позиции хранятся снимком, оплата при получении (онлайн-оплаты на платформе нет).
 import { audit, tx, HttpError, validateReason } from '../lib.js';
 import { notify } from '../notify.js';
+import { requireConfirm } from '../guards.js';
 import { sniff } from './hk-messages.js';
 import { AVATAR_URL } from './app-avatar.js';
 import { DEMO } from '../names.js';
@@ -416,6 +417,18 @@ export default async function (app) {
       await q.query(`UPDATE products SET status = 'published', note = NULL, published_at = coalesce(published_at, now()), decided_at = now(), decided_by = $2 WHERE id = $1`, [p.id, req.auth.user.id]);
       await notify(q, app, p.seller_id, { kind: 'product_approved', title: 'Товар снова в продаже', body: `«${p.title}». Блокировка снята.`, open: 'myproducts', product: p.id });
       await audit(q, { req, action: 'market.unblock', targetType: 'product', targetId: p.id, reason });
+      return { ok: true };
+    });
+  });
+  // Удалить навсегда: супер админ и главный админ (решение от 29.12.2026), с причиной и свежей проверкой ключом. Заказы остаются, в них снимок названия и цены.
+  app.post('/panel/market/:id/delete', { preHandler: app.panel({ staff: true, stepup: true }), schema: { params: idParams, body: { type: 'object', additionalProperties: false, properties: { confirm: { type: 'boolean' }, reason: { type: 'string', maxLength: 1000 } } } } }, async (req) => {
+    const reason = requireConfirm(req.body);
+    return tx(db, async (q) => {
+      const p = await lock(q, req.params.id);
+      await q.query('DELETE FROM products WHERE id = $1', [p.id]);   // фото, корзины и избранное стираются вместе с товаром
+      await q.query(`UPDATE complaints SET status = 'resolved', resolution = 'Товар удалён' WHERE target_type = 'product' AND target_id = $1 AND status <> 'resolved'`, [p.id]);
+      await notify(q, app, p.seller_id, { kind: 'product_deleted', title: 'HealKap удалил товар', body: `«${p.title}». Причина: ${reason}`, open: 'myproducts' });
+      await audit(q, { req, action: 'market.delete', targetType: 'product', targetId: p.id, before: { title: p.title, seller: p.seller_id, status: p.status, price: +p.price, currency: p.currency }, reason });
       return { ok: true };
     });
   });

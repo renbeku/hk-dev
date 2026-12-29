@@ -365,9 +365,12 @@
   K.push("Кадрирование", "Переместите и увеличьте", "Масштаб", "Повернуть", "Оригинал", "Компьютер", "Это не похоже на фото. Подойдёт JPG, PNG или WebP");
   T.push.apply(T, L === 'en' ? ["Crop photo", "Drag and zoom", "Zoom", "Rotate", "Original", "Computer", "This does not look like a photo. Use JPG, PNG or WebP"]
     : ["Լուսանկարի կտրում", "Տեղաշարժեք և մեծացրեք", "Մասշտաբ", "Պտտել", "Բնօրինակ", "Համակարգիչ", "Սա լուսանկարի նման չէ։ Հարմար է JPG, PNG կամ WebP"]);
-  K.push("Публикация товаров и чекапов в MARKET (только медцентры)", "Сколько товаров медцентр может держать в MARKET", "Товары врачей удалены из MARKET", "Врачи больше не продают в MARKET", "Товар удалён: врачи больше не продают в MARKET");
-  T.push.apply(T, L === 'en' ? ["Publishing products and checkups in MARKET (medical centers only)", "How many products a medical center can keep in MARKET", "Doctors’ products removed from MARKET", "Doctors no longer sell in MARKET", "Product removed: doctors no longer sell in MARKET"]
-    : ["Ապրանքների և չեկափերի հրապարակում MARKET-ում (միայն բժշկական կենտրոններ)", "Քանի ապրանք կարող է պահել բժշկական կենտրոնը MARKET-ում", "Բժիշկների ապրանքները հեռացվել են MARKET-ից", "Բժիշկներն այլևս չեն վաճառում MARKET-ում", "Ապրանքը հեռացված է. բժիշկներն այլևս չեն վաճառում MARKET-ում"]);
+  K.push("Публикация товаров и чекапов в MARKET (только медцентры)", "Сколько товаров медцентр может держать в MARKET", "Товары врачей удалены из MARKET", "Врачи больше не продают в MARKET", "Товар удалён: врачи больше не продают в MARKET",
+    "Товар удалён", "Товар удалён навсегда", "Удалить товар навсегда", "«{1}» исчезнет из MARKET, корзин и избранного и не восстановится. Заказы сохранятся. Продавец увидит причину.");
+  T.push.apply(T, L === 'en' ? ["Publishing products and checkups in MARKET (medical centers only)", "How many products a medical center can keep in MARKET", "Doctors’ products removed from MARKET", "Doctors no longer sell in MARKET", "Product removed: doctors no longer sell in MARKET",
+      "Product deleted", "Product deleted permanently", "Delete the product permanently", "“{1}” will disappear from MARKET, carts and favourites and can’t be restored. Orders will stay. The seller will see the reason."]
+    : ["Ապրանքների և չեկափերի հրապարակում MARKET-ում (միայն բժշկական կենտրոններ)", "Քանի ապրանք կարող է պահել բժշկական կենտրոնը MARKET-ում", "Բժիշկների ապրանքները հեռացվել են MARKET-ից", "Բժիշկներն այլևս չեն վաճառում MARKET-ում", "Ապրանքը հեռացված է. բժիշկներն այլևս չեն վաճառում MARKET-ում",
+      "Ապրանքը ջնջված է", "Ապրանքը ջնջված է ընդմիշտ", "Ջնջել ապրանքն ընդմիշտ", "«{1}»-ը կանհետանա MARKET-ից, զամբյուղներից և ընտրվածներից և չի վերականգնվի։ Պատվերները կպահպանվեն։ Վաճառողը կտեսնի պատճառը։"]);
   var EXACT = new Map(), TRIM = new Map(), PAT = [];
   var esc = function (s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); };
   K.forEach(function (k, i) {

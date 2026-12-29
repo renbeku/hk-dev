@@ -25,7 +25,7 @@ before(async () => {
   await mk('КлиникаFree', '+37499800005', 'clinic');
   await mk('ВрачPro', '+37499800006', 'doctor');
   const token = tokenFrom(cli('owner-init', 'Gor'));
-  const k1 = new Authenticator();
+  const k1 = S.key = new Authenticator();
   const c = new Client(app); await c.enroll(token, k1); await c.enroll(token, new Authenticator());
   S.owner = new Client(app); await S.owner.login(k1); await S.owner.stepup(k1);
   for (const [name, perms] of [['mod', ['moderate']], ['other', ['records']]]) {
@@ -299,4 +299,32 @@ test('корзина и избранное: не больше 500 товаров
   assert.equal(r.json.fav.length, 500); assert.equal(r.json.fav.at(-1), ids.at(-1), 'остаются последние');
   await tx(db, (q) => purgeUser(q, id));
   assert.equal((await db.query('SELECT 1 FROM market_saved WHERE user_id = $1', [id])).rowCount, 0);
+});
+
+test('удалить товар навсегда могут супер админ и главный админ, обычный админ нет: с причиной и подтверждением, заказы остаются, продавец узнаёт', async () => {
+  const { c: C, id: seller } = U['Медцентр'], P = U['Пациент'], O = S.owner;
+  const id = (await db.query(`INSERT INTO products(seller_id, title, category, price, status, published_at) VALUES($1,'Лишний товар','Приборы',10,'published',now()) RETURNING id`, [seller])).rows[0].id, url = `/api/panel/market/${id}/delete`;
+  await db.query(`INSERT INTO product_photos(owner_id, product_id, mime, data, live) VALUES($1,$2,'image/png','x',true)`, [seller, id]);
+  await P.c.post('/api/app/market/saved', { items: [{ id, qty: 1 }] });
+  await db.query(`INSERT INTO orders(buyer_id, seller_id, items, total, ship) VALUES($1,$2,$3,10,'pickup')`, [P.id, seller, JSON.stringify([{ id, title: 'Лишний товар', price: 10, qty: 1 }])]);
+  await db.query(`INSERT INTO complaints(reporter_id, target_type, target_id, text) VALUES($1,'product',$2,'Плохо')`, [P.id, id]);
+  const body = { reason: 'Запрещённый товар', confirm: true };
+  assert.equal((await S.mod.post(url, body)).json.error, 'staff_only');
+  await db.query(`UPDATE sessions SET stepup_until = NULL WHERE user_id = (SELECT id FROM users WHERE role = 'superadmin')`);
+  assert.equal((await O.post(url, body)).json.error, 'stepup_required'); await O.stepup(S.key);
+  assert.equal((await O.post(url, { confirm: true })).json.error, 'reason_required'); assert.equal((await O.post(url, { reason: 'Причина' })).json.error, 'confirm_required');
+  assert.equal((await O.post(url, body)).status, 200); assert.equal((await O.post(url, body)).status, 404);
+  for (const [t, k] of [['products', 'id'], ['product_photos', 'product_id'], ['market_saved', 'product_id']]) assert.equal((await db.query(`SELECT 1 FROM ${t} WHERE ${k} = $1`, [id])).rowCount, 0, t);
+  assert.ok((await C.get('/api/app/sales')).json.orders.some((o) => o.items[0].title === 'Лишний товар'));
+  const n = (await C.get('/api/app/notifications?lang=en')).json.items[0]; assert.deepEqual([n.kind, n.title, n.body], ['product_deleted', 'Product deleted by HealKap', '“Лишний товар”. Reason: Запрещённый товар']);
+  assert.equal((await db.query('SELECT status FROM complaints WHERE target_id = $1', [id])).rows[0].status, 'resolved');
+  const a = (await db.query(`SELECT before, reason FROM audit_log WHERE action = 'market.delete'`)).rows; assert.equal(a.length, 1); assert.equal(a[0].before.title, 'Лишний товар'); assert.equal(a[0].before.seller, seller);
+  const inv = await O.post('/api/panel/admins/invite', { name: 'Главный', head: true }), hk = new Authenticator(), H = new Client(app);
+  await H.enroll(tokenFrom(inv.json.inviteLink), hk); await H.login(hk);
+  const id2 = (await db.query(`INSERT INTO products(seller_id, title, category, price, status) VALUES($1,'Второй','Приборы',10,'blocked') RETURNING id`, [seller])).rows[0].id, url2 = `/api/panel/market/${id2}/delete`;
+  assert.equal((await H.get('/api/panel/market?status=blocked')).status, 200, 'главный админ видит товары');
+  await db.query(`UPDATE sessions SET stepup_until = NULL WHERE user_id = (SELECT id FROM users WHERE display_name = 'Главный')`);
+  assert.equal((await H.post(url2, body)).json.error, 'stepup_required'); await H.stepup(hk);
+  assert.equal((await H.post(url2, body)).status, 200);
+  assert.equal((await db.query('SELECT 1 FROM products WHERE id = $1', [id2])).rowCount, 0);
 });
