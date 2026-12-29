@@ -1,7 +1,7 @@
 // Зарплаты и расходы: месяц по людям и отчёт. Считает всё сервер, суммы в сотых долях. Чьи оклады видны, решает он же (server/src/routes/clinic-pay.js).
 import { $, dialog, draw, empty, get, getBranches, html, inPlace, loading, money, place, plural, post, run, tag, toast } from '../core.mjs';
 import { POST, ROLE, workOf } from '../perms.mjs';
-import { monthText, tr, word } from '../i18n.mjs';
+import { center, monthText, tr, word } from '../i18n.mjs';
 import { writeXlsx } from '../xlsx.mjs';
 
 export const cash = (amount, currency) => money(amount / 100, currency);
@@ -51,7 +51,7 @@ export async function costs(box, { alive, month, setMonth }) {
   const branches = await getBranches(); let d = null;
   async function load() { const x = await get(inPlace('/app/clinic/pay/report' + (month ? '?month=' + month : ''))); if (alive()) { d = x; month = x.month; setMonth(month); render(); } }
   const diff = (x) => (x.amount === x.before ? tr('без изменений') : !x.before ? tr('в прошлом месяце не было') : x.amount > x.before ? tr`больше на ${cash(x.amount - x.before, x.currency)}` : tr`меньше на ${cash(x.before - x.amount, x.currency)}`);
-  const cuts = () => [branches.length > 1 && [tr('Филиалы'), d.branches, (x) => word(x.name)], [tr('Отделения'), d.departments, (x) => (x.name ? [x.name, branches.length > 1 && word(branches.find((b) => b.id === x.branchId)?.name)].filter(Boolean).join(', ') : tr('Без отделения'))], [tr('Должности'), d.positions, (x) => jobName(x.id)]].filter(Boolean);
+  const cuts = () => [branches.length > 1 && [tr('Филиалы'), d.branches, (x) => word(x.name)], center && [tr('Отделения'), d.departments, (x) => (x.name ? [x.name, branches.length > 1 && word(branches.find((b) => b.id === x.branchId)?.name)].filter(Boolean).join(', ') : tr('Без отделения'))], [tr('Должности'), d.positions, (x) => jobName(x.id)]].filter(Boolean);
   function render() {
     const table = ([t, list, name]) => html`<section class="card table-wrap"><h2>${t}</h2><table class="list money"><thead><tr><th>Название</th><th>Этот месяц</th><th>Прошлый месяц</th><th>Разница</th></tr></thead><tbody>${list.map((x) => html`<tr><td>${name(x)}</td><td>${cash(x.amount, x.currency)}</td><td>${cash(x.before, x.currency)}</td><td>${diff(x)}</td></tr>`)}</tbody></table></section>`;
     draw(box, html`<div class="bar">${monthSelect(months(yearAgo(d.now), d.now), month)}${d.total.length > 0 && html`<div class="tools"><button class="btn" data-file>Скачать в Excel</button></div>`}</div>

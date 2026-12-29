@@ -3,7 +3,7 @@
 import { $, $$, dayLong, dialog, draw, empty, get, getBranches, html, icon, loading, localDay, place as here, putJson, run, timeField, timeOf, toast } from '../core.mjs';
 import { branchPicks, dayFields, dayIn, dayText, pickedBranches, saveDay } from '../day-hours.mjs';
 import { warnOutside } from '../doctor-hours.mjs';
-import { tr } from '../i18n.mjs';
+import { center, tr } from '../i18n.mjs';
 
 const WD = [[1, tr('Понедельник')], [2, tr('Вторник')], [3, tr('Среда')], [4, tr('Четверг')], [5, tr('Пятница')], [6, tr('Суббота')], [0, tr('Воскресенье')]];
 const range = (r) => html`<span class="range">${timeField(r[0], tr('Начало'))}<i>до</i>${timeField(r[1], tr('Конец'))}<button type="button" class="round" data-del aria-label="Убрать промежуток">${icon('x')}</button></span>`;
@@ -22,8 +22,8 @@ export default async function (el, { alive, go, can, me }) {
   const days = () => html`<section class="card"><div class="split"><h2>Особые дни</h2><button type="button" class="btn small" data-day>Добавить день</button></div><p class="muted small">Праздники, выходные и дни с другими часами</p>
     ${cur.special.length ? html`<ul class="rows">${cur.special.map((d) => html`<li><button type="button" data-day="${d.day}"><div><b class="cap">${dayLong(d.day)}</b><small>${dayText({ off: d.off, ranges: d.ranges })}</small></div></button></li>`)}</ul>` : empty(tr('Особых дней нет'))}</section>`;
   function render() {
-    draw(el, html`<header class="head"><div><h1>График</h1><p class="muted">${staff && list.length > 1 ? tr`${cur.name}. Врачи филиала принимают только в эти часы, график каждого врача в разделе «Врачи»` : tr('Врачи принимают только в эти часы, график каждого врача в разделе «Врачи»')}</p></div>
-      <div class="tools">${staff && list.length > 1 && !here() && html`<select name="branch" aria-label="Филиал">${list.map((b) => html`<option value="${b.id}" ${b.id === cur.id ? 'selected' : ''}>${b.name}</option>`)}</select>`}<button class="btn primary" form="hours">Сохранить</button></div></header>
+    draw(el, html`<header class="head"><div><h1>График</h1><p class="muted">${!center ? (list.length > 1 ? tr`${cur.name}. Эти часы видят на вашей странице` : tr('Эти часы видят на вашей странице')) : staff && list.length > 1 ? tr`${cur.name}. Врачи филиала принимают только в эти часы, график каждого врача в разделе «Врачи»` : tr('Врачи принимают только в эти часы, график каждого врача в разделе «Врачи»')}</p></div>
+      <div class="tools">${!center && html`<button type="button" class="btn" data-round>Круглосуточно</button>`}${staff && list.length > 1 && !here() && html`<select name="branch" aria-label="Филиал">${list.map((b) => html`<option value="${b.id}" ${b.id === cur.id ? 'selected' : ''}>${b.name}</option>`)}</select>`}<button class="btn primary" form="hours">Сохранить</button></div></header>
     <form id="hours" class="cols"><section class="card"><h2>Часы работы</h2>${WD.map(([d, t]) => html`<div class="wd"><b>${t}</b><div data-wd="${d}">${(cur.week[d] || []).map(range)}</div><button type="button" class="btn small" data-add="${d}">Добавить часы</button></div>`)}
       <div class="wd"><b>Перерывы</b><div data-wd="breaks">${cur.breaks.map(range)}</div><button type="button" class="btn small" data-add="breaks">Добавить перерыв</button></div></section>
     ${staff ? days() : html`<section class="card form"><h2>Правила записи</h2>
@@ -57,6 +57,7 @@ export default async function (el, { alive, go, can, me }) {
   el.onclick = (e) => {
     const add = e.target.closest('[data-add]'), del = e.target.closest('[data-del]'), day = e.target.closest('[data-day]');
     if (day) return openSpecial(day.dataset.day);
+    if (e.target.closest('[data-round]')) { cur = { ...cur, week: Object.fromEntries(WD.map(([d]) => [d, [['00:00', '24:00']]])), breaks: [] }; return render(); }   // сохраняет человек сам
     if (del) del.closest('.range').remove();
     if (add) {
       const box = $(`[data-wd="${add.dataset.add}"]`, el), t = document.createElement('template');

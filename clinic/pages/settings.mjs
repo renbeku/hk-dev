@@ -8,7 +8,7 @@ import { staffPhoto } from '../photo.mjs';
 import { lookCard } from '../look.mjs';
 import { programCard } from '../update.mjs';
 import { badge, subscriptionCard } from '../subscription.mjs';
-import { tr } from '../i18n.mjs';
+import { center, tr } from '../i18n.mjs';
 
 const planName = (id) => html`<span class="plan-in">${badge(id)}${PLAN[id] || id}</span>`;
 
@@ -54,8 +54,8 @@ export default async function (el, { me, can, alive }) {
   async function security() {
     const s = await get('/app/clinic/settings'); if (!alive()) return;
     draw($('#ses', el), html`<h2>Безопасность медцентра</h2><form class="form"><label>Закрывать экран через, минут<input name="lock" type="number" min="1" max="60" value="${s.lockMinutes}" required></label>
-      <label class="check"><input type="checkbox" name="shared" ${s.sharedLogin ? 'checked' : ''}><span>Разрешить общий вход по логину и паролю медцентра</span></label><p class="muted small">${s.hasPassword ? tr('По общему логину видно всё, кто именно работал, неизвестно. Когда все сотрудники подключатся, выключите его. Приложение на телефоне тоже выйдет из аккаунта медцентра.') : tr('У этого медцентра нет общего пароля, вход возможен только для сотрудников.')}</p><button class="btn primary">Сохранить</button></form>`);
-    $('#ses form', el).onsubmit = (e) => { e.preventDefault(); const f = e.target; run($('.primary', f), async () => { const r = await putJson('/app/clinic/settings', { lockMinutes: +f.lock.value, sharedLogin: f.shared.checked }); me.lockMinutes = r.lockMinutes; toast(tr('Сохранено')); if (s.sharedLogin && !r.sharedLogin && can('chats')) setTimeout(afterCut, 300); s.sharedLogin = r.sharedLogin; }); };
+      ${center && html`<label class="check"><input type="checkbox" name="shared" ${s.sharedLogin ? 'checked' : ''}><span>Разрешить общий вход по логину и паролю медцентра</span></label><p class="muted small">${s.hasPassword ? tr('По общему логину видно всё, кто именно работал, неизвестно. Когда все сотрудники подключатся, выключите его. Приложение на телефоне тоже выйдет из аккаунта медцентра.') : tr('У этого медцентра нет общего пароля, вход возможен только для сотрудников.')}</p>`}<button class="btn primary">Сохранить</button></form>`);
+    $('#ses form', el).onsubmit = (e) => { e.preventDefault(); const f = e.target; run($('.primary', f), async () => { const r = await putJson('/app/clinic/settings', { lockMinutes: +f.lock.value, sharedLogin: !!f.shared?.checked }); me.lockMinutes = r.lockMinutes; toast(tr('Сохранено')); if (s.sharedLogin && !r.sharedLogin && can('chats')) setTimeout(afterCut, 300); s.sharedLogin = r.sharedLogin; }); };
   }
   const pinSet = (on) => { if (!alive()) return; $('#pinst', el).textContent = pinState(); $('[data-pin]', el).textContent = on ? tr('Изменить код пароль') : tr('Создать код пароль'); };
   const setWays = (w) => { me.ways = w; if (alive()) { $('#ways', el).textContent = waysText(); draw($('#wayb', el), wayButtons()); } };

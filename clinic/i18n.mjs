@@ -1,5 +1,7 @@
 // Языки кабинета: русский в коде, английский и армянский в dict.mjs. Переводятся только наши тексты:
 // строки в tr(…) и неизменяемые части шаблонов html`…`. Имена, сообщения и другие данные сюда не попадают.
+import { has as hasIn, isClinic, kindText } from './kinds.mjs';
+
 export const LANGS = { ru: 'Русский', en: 'English', hy: 'Հայերեն' };
 const KEY = 'hk_clinic_lang';
 const saved = globalThis.localStorage?.getItem(KEY);
@@ -8,6 +10,16 @@ const system = String(globalThis.navigator?.language || 'ru').slice(0, 2);
 export const LANG = LANGS[saved] ? saved : LANGS[system] ? system : 'ru';
 export const setLang = (l) => { localStorage.setItem(KEY, l); location.reload(); };
 if (globalThis.document) document.documentElement.lang = LANG;
+
+// Вид учреждения последнего вошедшего на этом компьютере: тексты про медцентр в аптеке и лаборатории говорят своё слово. Меняется вместе со страницей (main.mjs).
+const KIND_KEY = 'hk_clinic_kind', known = globalThis.localStorage?.getItem(KIND_KEY);
+export const KIND = ['pharmacy', 'lab'].includes(known) ? known : 'clinic';
+/** true: вид другой, и страницу нужно открыть заново. */
+export const setKind = (k = 'clinic') => { if (k === KIND) return false; localStorage.setItem(KIND_KEY, k); return localStorage.getItem(KIND_KEY) === k; };
+/** Есть ли у этого учреждения врачи, запись, пациенты, услуги. */
+export const has = (what) => hasIn(KIND, what);
+export const center = isClinic(KIND);
+const plain = LANG === 'ru' && center;   // тексты в коде уже такие, какие нужны
 
 const dict = new Map(), words = new Map();
 if (LANG !== 'ru') {
@@ -42,12 +54,12 @@ const split = (s) => { const parts = [], order = []; let at = 0; for (const m of
 export const markup = (src, fn) => src
   .replace(/(\s(?:placeholder|aria-label|title|alt)=")([^"]*)(")/g, (all, a, s, b) => (CYR.test(s) ? a + fn(s) + b : all))
   .replace(/(^|>)([^<>]+)(?=<|$)/g, (all, a, s) => { const k = s.trim(); return CYR.test(k) ? a + s.replace(k, () => fn(k)) : all; });
-const one = (k) => dict.get(k) ?? k;
+const one = (k) => kindText(dict.get(k) ?? k, KIND);
 
 const cache = new WeakMap();
 /** Части шаблона html`…` на выбранном языке. */
 export function parts(p) {
-  if (LANG === 'ru') return null;
+  if (plain) return null;
   let r = cache.get(p);
   if (!r) {
     // Скобки из самой разметки, например pattern="[0-9]{6}", это не подстановки: прячем их на время разбора.
@@ -60,7 +72,7 @@ export function parts(p) {
 /** Перевод строки: tr('Сегодня') или tr`Осталось ${n}`. */
 export function tr(s, ...vals) {
   if (typeof s === 'string') return one(s);
-  if (LANG === 'ru') return s.reduce((r, p, i) => r + vals[i - 1] + p);
+  if (plain) return s.reduce((r, p, i) => r + vals[i - 1] + p);
   return one(join(s)).replace(/\{(\d+)\}/g, (_, n) => vals[n - 1]);
 }
 

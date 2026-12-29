@@ -1,6 +1,6 @@
 // Страница медцентра: текст, контакты и услуги. Изменения проверяет модератор.
 import { $, $$, avatar, confirmDialog, crop, dialog, draw, fileUrl, get, html, icon, loading, post, run, toast, viewer } from '../core.mjs';
-import { tr } from '../i18n.mjs';
+import { has, tr } from '../i18n.mjs';
 
 const item = (i = {}) => html`<div class="svc"><input name="n" placeholder="Услуга" maxlength="160" value="${i.name || ''}" aria-label="Услуга"><input name="c" placeholder="Пояснение" maxlength="200" value="${i.note || ''}" aria-label="Пояснение"><input name="p" type="number" min="0" max="100000000" placeholder="Цена" value="${i.price ?? ''}" aria-label="Цена"><button type="button" class="round" data-del=".svc" aria-label="Убрать услугу">${icon('x')}</button></div>`;
 const group = (g = { items: [{}] }) => html`<div class="svc-group"><div class="svc-head"><input name="t" placeholder="Раздел услуг" maxlength="120" value="${g.title || ''}" aria-label="Раздел услуг"><button type="button" class="btn small" data-add-item>Добавить услугу</button><button type="button" class="round" data-del=".svc-group" aria-label="Убрать раздел">${icon('x')}</button></div><div class="svc-items">${g.items.map(item)}</div></div>`;
@@ -18,7 +18,7 @@ export default async function (el, { me, alive, go }) {
     <section class="card photo"><button type="button" data-view aria-label="Посмотреть фото" ${me.photo ? '' : 'disabled'}>${avatar(me.name, me.photo)}</button><div><h2>Фото медцентра</h2><p class="muted">${wait && req.request.photo ? tr('Новое фото на проверке у HealKap.') : tr('Его видят пациенты в поиске, на странице и в чатах. Новое фото появится после проверки HealKap.')}</p></div><label class="btn">${me.photo ? tr('Заменить фото') : tr('Добавить фото')}<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label></section>
     <form id="pg"><section class="card form"><h2>О нас</h2><label>Описание<textarea name="bio" rows="6" maxlength="3000">${p.bio}</textarea></label>
       <div class="two">${inp('address', tr('Адрес'), 200)}${inp('publicPhone', tr('Телефон для пациентов'), 40)}${inp('hours', tr('Часы работы (текстом)'), 120)}<label>Языки через запятую<input name="languages" maxlength="300" value="${p.languages.join(', ')}"></label></div></section>
-    <section class="card"><h2>Услуги и цены</h2>${me.member ? html`<p class="muted">Услуги и цены ведутся в своём разделе. Оттуда они после проверки попадают на эту страницу.</p><button type="button" class="btn" data-services>Открыть «Услуги и цены»</button></section></form>` : html`<div id="svcs">${p.services.map(group)}</div><button type="button" class="btn" data-add-group>Добавить раздел</button></section></form>`}`);
+    ${!has('services') ? html`</form>` : html`<section class="card"><h2>Услуги и цены</h2>${me.member ? html`<p class="muted">Услуги и цены ведутся в своём разделе. Оттуда они после проверки попадают на эту страницу.</p><button type="button" class="btn" data-services>Открыть «Услуги и цены»</button></section></form>` : html`<div id="svcs">${p.services.map(group)}</div><button type="button" class="btn" data-add-group>Добавить раздел</button></section></form>`}`}`);
   const form = $('#pg', el);
   $('[name=photo]', el).onchange = (e) => {
     const files = [...e.target.files]; e.target.value = '';

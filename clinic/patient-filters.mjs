@@ -1,6 +1,6 @@
 // Пациенты: поля города и пола, возраст и форма фильтров. Отбирает сервер (server/src/patient-filter.js).
 import { html, plural } from './core.mjs';
-import { tr, word } from './i18n.mjs';
+import { has, tr, word } from './i18n.mjs';
 import { CITIES, SEX, cityName } from './words-dict.mjs';
 
 const MONTHS = [tr('Январь'), tr('Февраль'), tr('Март'), tr('Апрель'), tr('Май'), tr('Июнь'), tr('Июль'), tr('Август'), tr('Сентябрь'), tr('Октябрь'), tr('Ноябрь'), tr('Декабрь')];
@@ -23,8 +23,8 @@ export const filterForm = (cities, doctors, branches) => html`<div class="pgrid"
     ${select('sex', tr('Пол'), SEX.map((s) => [s, word(s)]))}
     <div class="two"><label>Возраст от<input type="number" name="ageFrom" min="0" max="130"></label><label>Возраст до<input type="number" name="ageTo" min="0" max="130"></label></div>
     ${select('city', tr('Город'), cities.map((c) => [c.name, `${word(c.name)}, ${c.count}`]))}
-    ${select('doctor', tr('Врач'), doctors.map((d) => [d.id, d.name]))}
-    ${select('visit', tr('Последнее посещение'), [['month', tr('За последние 30 дней')], ['half', tr('За последние полгода')], ['long', tr('Больше полугода назад')], ['never', tr('Ещё не был')]])}
-    ${select('booked', tr('Предстоящая запись'), [['yes', tr('Есть')], ['no', tr('Нет')]])}
+    ${doctors.length > 0 && select('doctor', tr('Врач'), doctors.map((d) => [d.id, d.name]))}
+    ${has('booking') && select('visit', tr('Последнее посещение'), [['month', tr('За последние 30 дней')], ['half', tr('За последние полгода')], ['long', tr('Больше полугода назад')], ['never', tr('Ещё не был')]])}
+    ${has('booking') && select('booked', tr('Предстоящая запись'), [['yes', tr('Есть')], ['no', tr('Нет')]])}
     ${select('account', tr('Аккаунт HealKap'), [['yes', tr('Есть')], ['no', tr('Нет')]])}</div>
   <div class="split"><p class="muted small">Подходят только пациенты, у которых это поле заполнено</p><button type="button" class="btn small" data-reset>Сбросить</button></div>`;

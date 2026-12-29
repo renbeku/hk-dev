@@ -1,7 +1,7 @@
 // Подписка медцентра в «Настройках» владельца: что входит, цены за срок по числу филиалов и пробный период. Оплата пока не подключена.
 import { confirmDialog, draw, get, html, icon, money, post, tag, toast } from './core.mjs';
 import { PLAN } from './perms.mjs';
-import { dateText, tr } from './i18n.mjs';
+import { dateText, has, tr } from './i18n.mjs';
 
 const TERM = { 1: tr('1 месяц'), 3: tr('3 месяца'), 6: tr('6 месяцев'), 12: tr('1 год') };
 const SIZE = { 1: tr('1 филиал'), 2: tr('2 филиала'), 3: tr('3 филиала и больше') };
@@ -13,7 +13,7 @@ const day = (d) => dateText(new Date(d), { day: 'numeric', month: 'long' });
 
 function features(f) {
   const goods = f['marketplace.publish'] === true ? +f['marketplace.items'] || 0 : 0;
-  return [f.booking === true && tr('Запись на приём'), f['chat.reply'] === true && tr('Переписка с пациентами'), f['feed.publish'] === true && tr('Посты в ленте'),
+  return [f.booking === true && has('booking') && tr('Запись на приём'), f['chat.reply'] === true && tr('Переписка с пациентами'), f['feed.publish'] === true && tr('Посты в ленте'),
     goods > 0 && tr`Товары в HealMarket: до ${goods}`, f['capsule.priority'] === true && tr('Приоритет в бегущей строке')].filter(Boolean).map((t) => html`<li>${icon('ok')}<span>${t}</span></li>`);
 }
 
