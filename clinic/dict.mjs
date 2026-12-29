@@ -1781,4 +1781,12 @@ export default [
   ["Стереть навсегда?", "Erase for good?", "Ջնջե՞լ ընդմիշտ"],
   ["{1}: карточка сотрётся вместе с записями и приёмами. Вернуть их нельзя.", "{1}: the card will be erased together with appointments and visits. They cannot be restored.", "{1}․ քարտը կջնջվի գրանցումների և ընդունելությունների հետ միասին։ Դրանք հնարավոր չէ վերականգնել։"],
   ["Срок хранения по закону закончился", "The retention period set by law has ended", "Օրենքով սահմանված պահպանման ժամկետն ավարտվել է"],
+  ["HealKoin ещё не запущен", "HealKoin has not launched yet", "HealKoin-ը դեռ չի գործարկվել"],
+  ["Монеты пока не начисляются.", "Coins are not being credited yet.", "Մետաղադրամները դեռ չեն հաշվեգրվում։"],
+  ["Что такое HealKoin", "What is HealKoin", "Ի՞նչ է HealKoin-ը"],
+  ["Это бонусные монеты HealKap. Их нельзя купить, передать другому или вывести деньгами.", "These are HealKap bonus coins. They cannot be bought, transferred to someone else or withdrawn as money.", "Դրանք HealKap-ի բոնուսային մետաղադրամներն են։ Դրանք հնարավոր չէ գնել, փոխանցել ուրիշին կամ կանխիկացնել։"],
+  ["Как получить монеты", "How to get coins", "Ինչպես ստանալ մետաղադրամներ"],
+  ["Монеты получают пациенты и врачи. Медцентрам они пока не начисляются.", "Patients and doctors receive coins. Medical centers do not receive them yet.", "Մետաղադրամներ ստանում են պացիենտներն ու բժիշկները։ Բժշկական կենտրոններին դրանք դեռ չեն հաշվեգրվում։"],
+  ["На что потратить", "What to spend them on", "Ինչի վրա ծախսել"],
+  ["Пока не на что: варианты ещё обсуждаются.", "Nothing yet: the options are still being discussed.", "Առայժմ ոչնչի. տարբերակները դեռ քննարկվում են։"],
 ];

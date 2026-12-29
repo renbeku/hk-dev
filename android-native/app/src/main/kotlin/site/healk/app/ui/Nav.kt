@@ -30,6 +30,7 @@ sealed interface Route {
     data object Docs : Route
     data object Favs : Route
     data object Orders : Route
+    data object HealPay : Route
     data object Cart : Route
     data object Edit : Route
     data object Security : Route
@@ -61,6 +62,7 @@ object Nav {
             "chat" -> { tab(3); if (id.isNotEmpty()) go(Route.Room(id)) }
             "appointments", "appointment" -> { tab(4); go(Route.Appts) }
             "orders", "order" -> { tab(4); go(Route.Orders) }
+            "coins" -> { tab(4); go(Route.HealPay) }
             "post" -> { tab(0); go(Route.Post(id.substringBefore(':'))) }
             "feed" -> tab(0)
             "hk" -> { tab(3); go(Route.Hk) }

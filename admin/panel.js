@@ -2795,8 +2795,8 @@ async function pgCoins(el) {
   const who = (n) => (n ? h('span', { 'data-no-i18n': '' }, n) : h('span', {}, 'Стёртый аккаунт'));
   const save = async (over, title, text, danger) => { const r = await askReason(title, text, danger ? { danger: true, okLabel: 'Выключить' } : { okLabel: over.enabled === undefined ? 'Сохранить' : 'Включить' }); if (r && await act(() => api('PUT', '/healkoin', { ...R, ...over, reason: r }), 'Сохранено')) reload(); };
   el.append(block('HealKoin', { aside: pill(R.enabled ? 'Включено' : 'Выключено', R.enabled ? 'green' : ''),
-    desc: R.enabled ? 'Пациенты и врачи видят свой баланс и приглашают людей по ссылке.' : 'Сейчас в приложении нет ни слова о монетах, и ничего не начисляется.',
-    actions: [R.enabled ? btnD('Выключить', () => save({ enabled: false }, 'Выключить HealKoin', 'Монеты исчезнут из приложения, начисления остановятся. Журнал и балансы сохранятся.', true))
+    desc: R.enabled ? 'Пациенты и врачи видят свой баланс и приглашают людей по ссылке.' : 'На странице HealPay люди видят, что монеты ещё не запущены. Ничего не начисляется.',
+    actions: [R.enabled ? btnD('Выключить', () => save({ enabled: false }, 'Выключить HealKoin', 'Баланс и приглашения исчезнут со страницы HealPay, начисления остановятся. Журнал и балансы сохранятся.', true))
       : d.legalReady && btnP('Включить', () => save({ enabled: true }, 'Включить HealKoin', 'До включения нужны: решение, на что тратить монеты, проверка юристом и бухгалтером. Почта подтверждена письмом у тех, кто регистрировался по коду.'))] },
   h('div', { class: 'grid' }, [['Монет у людей', d.totals.balance], ['Людей с монетами', d.totals.people], ['Ждут проверки', d.waiting]].map(([k, v]) => h('div', { class: 'card stat' }, h('b', {}, String(v)), h('span', { class: 'muted' }, k)))),
   R.enabled || d.legalReady ? null : h('p', { class: 'muted' }, 'Включить нельзя: в документах приложения ещё нет правил о монетах.')));
