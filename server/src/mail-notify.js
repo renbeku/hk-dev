@@ -79,7 +79,7 @@ export async function remindTick(app) {
           AND n.starts_at > now() + CASE WHEN n.remind_tries = 0 THEN interval '2 hours' ELSE interval '0' END AND n.starts_at <= now() + interval '24 hours'
           AND EXISTS (SELECT 1 FROM users d WHERE d.id = n.doctor_id AND d.status = 'active')   -- врач заблокирован: пациента уже предупредили
         ORDER BY n.starts_at LIMIT 1 FOR UPDATE SKIP LOCKED)
-      RETURNING a.id, a.patient_id, a.starts_at, a.service, (SELECT hk_pub_name(u.display_name, u.role) FROM users u WHERE u.id = a.doctor_id) AS doctor,
+      RETURNING a.id, a.patient_id, a.starts_at, a.service, a.doctor_id = a.clinic_id AS lab, (SELECT hk_pub_name(u.display_name, u.role) FROM users u WHERE u.id = a.doctor_id) AS doctor,
         coalesce((SELECT b.address FROM clinic_branches b WHERE b.id = a.branch_id AND NOT b.main), (SELECT p.address FROM profiles p WHERE p.user_id = coalesce(a.clinic_id, a.doctor_id))) AS address,
         coalesce((SELECT b.timezone FROM clinic_branches b WHERE b.id = a.branch_id), (SELECT c.timezone FROM clinics c WHERE c.user_id = coalesce(a.clinic_id, a.doctor_id))) AS tz`)).rows[0];
     if (!a) break;

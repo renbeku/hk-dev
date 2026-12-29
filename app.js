@@ -24,7 +24,8 @@ const orgName = k => ORG_NAME[k] || ORG_NAME.clinic;
 const isCenter = d => !!d && !!d.org && (d.okind || 'clinic') === 'clinic';
 const clinicOf = d => ORGS.find(c => c.staff.includes(d.id));
 /* Записаться можно к врачу, который подключён к медцентру, или в медцентр, где есть такие врачи. То же правило проверяет сервер. */
-const canBook = d => !d.uid || (!d.demo && (d.org ? isCenter(d) && d.staff.length > 0 : !!clinicOf(d)));   // к демо аккаунту записаться нельзя, сервер тоже не даст
+const isLab = d => !!d && !!d.org && d.okind === 'lab';
+const canBook = d => !d.uid || (!d.demo && (isLab(d) ? !!d.hasSvc : d.org ? isCenter(d) && d.staff.length > 0 : !!clinicOf(d)));   // к демо аккаунту записаться нельзя, сервер тоже не даст
 /* Своя страница врача или медцентра в справочнике (у пациента её нет). */
 const myDoc = () => DOCS.find(d => d.uid && (d.me || (window.HK_UID && d.uid === window.HK_UID))) || null;
 const phoneOf = d => d.phone || '';
@@ -474,6 +475,7 @@ function fillProfile(d) {
   $id('screen-profile').classList.toggle('own', own);
   $id('screen-profile').classList.toggle('nobook', !canBook(d));
   $id('screen-profile').classList.toggle('demo', !!d.demo);   // без кнопок записи, звонка и сообщения
+  $id('screen-profile').querySelector('[data-action="book"]').textContent = isLab(d) ? 'Запись на анализы' : 'Запись на приём';
   $id('pFav').classList.toggle('liked', FAV.has(d.id));
   curDoc = d;
   $id('pAvatar').innerHTML = avaHTML(d) + (d.online ? '<i class="dot-online"></i>' : '');
@@ -487,7 +489,7 @@ function fillProfile(d) {
   $id('pSub').innerHTML = `<span class="sub-spec">${subOf(d)}</span><span class="sub-rate">${rateLine(d)}</span>`;
   $id('pVerified').textContent = d.demo ? 'Демо аккаунт. Запись, переписка и звонки отключены' : d.uid && !d.verified ? 'Документы ещё не проверены HealKap' : d.org ? 'Лицензия проверена!' : 'Документы проверены!';
   $id('pVerified').classList.toggle('unverified', !!(d.uid && !d.verified));
-  $id('pRating').innerHTML = d.reviews ? `<b>${d.reviews.toLocaleString('en-US')} ${revWord(d.reviews)}</b><small>Средний рейтинг: <em>${d.rating} ${icon('star')}</em></small>` : `<b>Отзывов пока нет</b><small>${d.org && !isCenter(d) ? 'Отзыв можно оставить после заказа' : 'Отзыв можно оставить после приёма или заказа'}</small>`;
+  $id('pRating').innerHTML = d.reviews ? `<b>${d.reviews.toLocaleString('en-US')} ${revWord(d.reviews)}</b><small>Средний рейтинг: <em>${d.rating} ${icon('star')}</em></small>` : `<b>Отзывов пока нет</b><small>${isLab(d) ? 'Отзыв можно оставить после визита или заказа' : d.org && !isCenter(d) ? 'Отзыв можно оставить после заказа' : 'Отзыв можно оставить после приёма или заказа'}</small>`;
 
   // Сначала «О враче» / «О нас». Услуги, галерея и посты — только когда в них что-то есть: пустых вкладок не показываем.
   const tabs = [['about', d.org ? 'О нас' : 'О враче'], d.hasSvc && ['services', d.okind === 'lab' ? 'Анализы' : 'Услуги'], d.hasGal && ['gallery', 'Галерея'], d.hasPosts && ['posts', 'Посты'], ['reviews', 'Отзывы']].filter(Boolean);
@@ -517,11 +519,11 @@ function fillProfile(d) {
     <article class="review glass" data-review="${r.id}">
       <div class="review-head">
         <span class="ava">${(i => (RV_PHOTO.test(r.photo || '') ? phAva(r.photo, ' alt="" loading="lazy"', i) : i))(`<i class="rv-ini">${E((r.author || '?')[0])}</i>`)}</span>
-        <span class="who"><b>${E(r.author)}</b><small>${r.kind === 'order' ? 'Покупка в HealMarket' : r.kind === 'visit' ? 'Приём подтверждён документом' : r.kind === 'appointment' ? (d.org ? 'Визит в медцентр' : 'Приём у врача') : 'Отзыв'}</small></span>
+        <span class="who"><b>${E(r.author)}</b><small>${r.kind === 'order' ? 'Покупка в HealMarket' : r.kind === 'visit' ? 'Приём подтверждён документом' : r.kind === 'appointment' ? (isLab(d) ? 'Визит в лабораторию' : d.org ? 'Визит в медцентр' : 'Приём у врача') : 'Отзыв'}</small></span>
       </div>
       <p data-no-i18n>${E(r.body).replace(/\n/g, '<br>')}</p>
       <div class="review-foot"><span>${ago(r.created_at)}</span>${stars(r.rating, 'Оценка:')}</div>
-    </article>`).join('') : `<div class="empty glass"><b>Отзывов пока нет</b><small>${d.org && !isCenter(d) ? 'Отзыв появится после заказа и проверки HealKap' : 'Отзыв появится после приёма или заказа и проверки HealKap'}</small></div>`);
+    </article>`).join('') : `<div class="empty glass"><b>Отзывов пока нет</b><small>${isLab(d) ? 'Отзыв появится после визита или заказа и проверки HealKap' : d.org && !isCenter(d) ? 'Отзыв появится после заказа и проверки HealKap' : 'Отзыв появится после приёма или заказа и проверки HealKap'}</small></div>`);
     const ob = $id('rvoOpen'); if (ob) ob.onclick = () => window.hkOfflineReview.open(d);
   });
 
@@ -575,6 +577,8 @@ $id('aboutPanel').addEventListener('click', e => {
   const line = (name, body) => `<div class="row frost"><span class="row-text"><b>${name}</b><small>${body}</small></span></div>`;
   window.openSheet('График работы', pgrp([...[1, 2, 3, 4, 5, 6, 0].map(d => line(['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'][d], (b.week[d] || []).map(span).join(', ') || 'Выходной')), ...((b.breaks || []).length ? [line('Перерыв', b.breaks.map(span).join(', '))] : [])]));
 });
+/* Анализ лаборатории: как подготовиться, когда готов результат и можно ли прийти без записи. Подготовку пишет лаборатория, её не переводим. */
+const testHints = (i, E) => [i.prep && `<small data-no-i18n>${E(TR('Подготовка'))}: ${E(i.prep)}</small>`, i.ready != null && `<small>${i.ready ? `Результат через ${+i.ready} дн.` : 'Результат в тот же день'}</small>`, i.walkIn && '<small>Можно прийти без записи</small>'].filter(Boolean).join('');
 /* Услуги с ценами и галерея: загружаются при открытии профиля, те же данные, что на открытой странице healk.site/ник. */
 async function loadPage(d) {
   const svc = $id('servicesPanel'), gal = $id('gallery');
@@ -588,10 +592,11 @@ async function loadPage(d) {
   if (!r) return say('Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.');
   const E = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   if (places) renderBranches(r.branches || [], E);
+  const lab = isLab(d) ? ' data-no-i18n' : '';   // названия анализов не переводим и не пишем латиницей
   svc.innerHTML = r.services.map(c => `
     <section class="svc frost">
-      <h3>${E(c.title)}</h3>
-      ${c.items.map(i => `<div class="svc-item"><span><b>${E(i.name)}</b>${i.note ? `<small>${E(i.note)}</small>` : ''}</span>${i.price == null ? '' : `<em>${i.old ? `<s>${rub(i.old, E(i.cur))}</s> ` : ''}<span>${i.price === 0 ? 'Бесплатно' : i.from ? `Цена от ${rub(i.price, E(i.cur))}` : rub(i.price, E(i.cur))}</span></em>`}</div>`).join('')}
+      <h3${lab}>${E(c.title)}</h3>
+      ${c.items.map(i => `<div class="svc-item"><span><b${lab}>${E(i.name)}</b>${i.note ? `<small${lab}>${E(i.note)}</small>` : ''}${testHints(i, E)}</span>${i.price == null ? '' : `<em>${i.old ? `<s>${rub(i.old, E(i.cur))}</s> ` : ''}<span>${i.price === 0 ? 'Бесплатно' : i.from ? `Цена от ${rub(i.price, E(i.cur))}` : rub(i.price, E(i.cur))}</span></em>`}</div>`).join('')}
       ${canBook(d) ? '<button class="svc-book glass" data-action="book">Записаться</button>' : ''}
     </section>`).join('');
   gal.innerHTML = r.gallery.filter(u => /^\/api\/app\/profile-media\/[0-9a-f-]{36}$/.test(u))

@@ -29,7 +29,7 @@ import stats from './pages/stats.mjs';
 import devices from './pages/devices.mjs';
 import history from './pages/history.mjs';
 import { PAGE_NEEDS } from './kinds.mjs';
-import { LANG, center, has, setKind, tr } from './i18n.mjs';
+import { LAB, LANG, center, has, setKind, tr } from './i18n.mjs';
 import { langLine, setSlim, slim } from './look.mjs';
 import { search } from './search.mjs';
 import './update.mjs';
@@ -44,7 +44,7 @@ const PAGES = { home, rooms, board: (el, ctx) => (me.member ? board : calendar)(
 const NAV = [['home', 'home', tr('Главная')], ['board', 'board', tr('Запись'), 'appts.view'], ['rooms', 'door', tr('Кабинеты'), 'appts.view', true], ['patients', 'user', tr('Пациенты'), 'patients', true], ['waits', 'queue', tr('Лист ожидания'), 'appts.view', true], ['greetings', 'gift', tr('Поздравления'), 'greet', true], ['hours', 'clock', tr('График'), 'branch.hours'], ['shifts', 'plan', tr('Смены'), 'appts.view', true], ['chats', 'chat', tr('Сообщения'), 'chats'], ['crew', 'chat', tr('Сотрудники'), 'staff'], ['doctors', 'doc', tr('Врачи'), 'doctors'], ['branches', 'pin', tr('Филиалы'), 'staff'], ['page', 'page', tr('Страница'), 'profile.edit'], ['services', 'price', tr('Услуги и цены'), 'profile.edit', true], ['posts', 'post', tr('Посты'), 'posts'], ['orders', 'bag', tr('Заказы'), 'orders'], ['goods', 'bag', tr('Мои товары'), 'market'], ['reviews', 'star', tr('Отзывы')], ['notices', 'bell', tr('Уведомления'), 'notices'],
   ['stats', 'chart', tr('Статистика'), 'stats', true], ['staff', 'team', tr('Персонал'), 'staff.view'], ['devices', 'screen', tr('Устройства'), 'staff'], ['history', 'log', tr('История'), 'audit.view'], ['healpay', 'coin', 'HealPay'], ['settings', 'gear', tr('Настройки')]];
 /** Есть ли право. Общий вход медцентра может всё, кроме сотрудников, отделений и истории. general: записи в сам медцентр, у них нет ни филиала, ни отделения. branch.hours: часы своего филиала, заведующему они закрыты. market: товары видят и те, кто ведёт только заказы, менять их может право goods. */
-const can = (p) => !p || (p === 'general' ? has('booking') && can('appts.view') && !me.member?.bounded : p === 'branch.hours' ? can('schedule.edit') && me.member?.reach !== 'departments' : p === 'doctors' ? has('doctors') && ((!!me.member && can('appts.view')) || can('doctors.manage')) : p === 'market' ? can('goods') || can('orders') : p === 'staff' ? !!me.member : p === 'owner' ? me.member?.role === 'owner' : p === 'stats' ? me.member?.role === 'owner' || me.member?.post === 'manager' : p === 'rooms' ? has('booking') && (me.member?.role === 'owner' || ['manager', 'chief'].includes(me.member?.post)) : !me.member && /^(audit|staff|departments)\.|^pay$/.test(p) ? false : !me.member || me.member.permissions.includes(p));
+const can = (p) => !p || (p === 'general' ? has('doctors') && can('appts.view') && !me.member?.bounded : p === 'branch.hours' ? can('schedule.edit') && me.member?.reach !== 'departments' : p === 'doctors' ? has('doctors') && ((!!me.member && can('appts.view')) || can('doctors.manage')) : p === 'market' ? can('goods') || can('orders') : p === 'staff' ? !!me.member : p === 'owner' ? me.member?.role === 'owner' : p === 'stats' ? me.member?.role === 'owner' || me.member?.post === 'manager' : p === 'rooms' ? has('booking') && (me.member?.role === 'owner' || ['manager', 'chief'].includes(me.member?.post)) : !me.member && /^(audit|staff|departments)\.|^pay$/.test(p) ? false : !me.member || me.member.permissions.includes(p));
 const visible = (name) => { const n = NAV.find((x) => x[0] === name); return !!n && (!PAGE_NEEDS[name] || has(PAGE_NEEDS[name])) && can(n[3]) && (!n[4] || !!me.member); };
 // Разделы с вкладками: в меню один пункт, у каждой вкладки своё право.
 const TABS = { chats: ['chats', 'crew'], patients: ['patients', 'waits', 'greetings'], doctors: ['doctors', 'shifts'], branches: ['branches', 'hours'], page: ['page', 'posts', 'reviews'], orders: ['orders', 'goods'] };
@@ -230,9 +230,9 @@ async function poll() {
   if (!me || locked) return;
   const who = me;
   const watching = me.member && has('booking') && can('appts.view');
-  const [n, list, asked, wait, team] = await Promise.all([can('notices') ? get('/app/notifications?lang=' + LANG).catch(() => null) : null, can('chats') ? get('/app/chats').catch(() => null) : null, watching ? get('/app/clinic/asks').catch(() => null) : null, watching && can('appts.manage') ? get('/app/clinic/appts/waiting').catch(() => null) : null, me.member ? get('/app/clinic/chat/unread').catch(() => null) : null]);
+  const [n, list, asked, wait, team] = await Promise.all([can('notices') ? get('/app/notifications?lang=' + LANG).catch(() => null) : null, can('chats') ? get('/app/chats').catch(() => null) : null, watching && has('doctors') ? get('/app/clinic/asks').catch(() => null) : null, watching && can('appts.manage') ? get('/app/clinic/appts/waiting').catch(() => null) : null, me.member ? get('/app/clinic/chat/unread').catch(() => null) : null]);
   if (me !== who) return;
-  if (asked) counts.board = asked.length + (wait || []).length;
+  if (asked || wait) counts.board = (asked || []).length + (wait || []).length;
   if (n) counts.notices = n.unread;
   if (list) counts.chats = list.reduce((s, c) => s + c.unread, 0);
   if (team) { counts.crew = team.unread; pass(team.wait); }
@@ -245,7 +245,7 @@ async function poll() {
     ...(team?.last || []).map((m) => ['t' + m.id, { title: m.name, body: m.all ? tr('Новое сообщение в общем чате') : tr('Новое сообщение от коллеги'), page: 'crew:' + m.chat }]),
     // У кого раздела «Уведомления» нет, тот узнаёт о просьбе врача и о новой записи отсюда.
     ...(can('notices') ? [] : asked || []).map((k) => ['a' + k.id, { title: tr('Просьба врача'), body: k.doctor, page: 'board' }]),
-    ...(can('notices') ? [] : wait || []).map((a) => ['w' + a.id, { title: tr('Новая запись ждёт подтверждения'), body: a.doctor, page: 'board' }])]);
+    ...(can('notices') ? [] : wait || []).map((a) => ['w' + a.id, { title: tr('Новая запись ждёт подтверждения'), body: LAB ? a.patient : a.doctor, page: 'board' }])]);
   if (seen) for (const [k, v] of fresh) if (!seen.has(k)) tell(v);
   seen = new Set([...(seen || []), ...fresh.keys()].slice(-500));
 }

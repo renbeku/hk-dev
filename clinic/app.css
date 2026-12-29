@@ -367,6 +367,9 @@ body:has(>#upd>*) .login{align-items:flex-start;padding:76px 0 16px}body:has(>#u
 .tabs .cnt{display:inline-block;margin-left:7px}.tabs .cnt[hidden]{display:none}#view:has(>.page-chats){display:flex;flex-direction:column}#view>.page-chats{flex:1;min-height:0;height:auto;width:100%}#view:has(>.page-chats)>.tabs{width:100%;max-width:none;padding-bottom:0}
 .page-crew .chat-list .banner,.page-crew #fresh .banner{margin:0 0 8px;text-align:left}#fresh:not(:empty){padding-top:10px}.page-crew .chat .ava svg,.page-crew .thread .ava svg{width:20px;height:20px}.msg .from{display:block;font-weight:600;margin-bottom:2px;color:var(--link)}.msg em{font-style:normal;opacity:.75}
 .msg [data-del]{font-size:11px;color:inherit;margin-right:8px;text-decoration:underline;opacity:0}.msg:hover [data-del],.msg [data-del]:focus-visible{opacity:1}@media (hover:none){.msg [data-del]{opacity:1}}.older{align-self:center;margin-bottom:10px}.mono{font-size:17px;letter-spacing:.04em;font-variant-numeric:tabular-nums;user-select:text}
+/* Запись на анализы: список с поиском внутри окна. */
+.tests{border:0;margin:0 0 6px}.tests legend{color:var(--muted);font-size:13px;margin-bottom:6px}.tests input[type=search]{margin-bottom:10px}.tests .picks{max-height:230px;overflow:auto;padding:2px 2px 6px}.tests .check[hidden]{display:none}.tests .check small{display:block;color:var(--muted)}
+.plain{list-style:none;margin:0;padding:0}.plain li+li{margin-top:6px}.plain small{display:block}
 /* Во время разговора в переписке окно звонка наверху: строка ввода внизу свободна. Просьба о разрешениях ждёт конца разговора. */
 @media (min-width:761px){body:has(.page-chats) #call.talk:not(.big){inset:calc(var(--bar) + 172px) 48px auto auto}}body:has(#call.talk[open]) #callask{display:none}
 @media (min-width:761px){body:has(#view>.tabs):has(.page-chats) #call.talk:not(.big){inset-block-start:calc(var(--bar) + 244px)}}

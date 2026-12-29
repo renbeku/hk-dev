@@ -202,7 +202,7 @@
       <div class="st-row"><div><b>Входящие звонки</b></div><i class="switch${cpol === 'all' ? ' on' : ''}" data-calls-sw></i></div>` : ''}
       </div>
       ${open ? `<h4 class="st-h">Доступ медцентров к моим данным</h4>
-      <div class="st-list">${open.length ? open.map(c => `<div class="st-row"><div><b data-no-i18n>${H(c.name)}</b><small>Видит дату рождения, пол и город</small></div><button class="st-out" data-unshare="${H(c.id)}" data-name="${H(c.name)}">Отозвать</button></div>`).join('')
+      <div class="st-list">${open.length ? open.map(c => `<div class="st-row"><div><b data-no-i18n>${H(c.name)}</b><small>Видит дату рождения, пол и город</small></div><button class="st-out" data-unshare="${H(c.id)}" data-org="${H(c.org || '')}" data-name="${H(c.name)}">Отозвать</button></div>`).join('')
         : '<div class="st-row"><div><small>Вы никому не открыли эти данные</small></div></div>'}</div>` : ''}
       ${quiet.length ? `<h4 class="st-h">Поздравления от медцентров</h4>
       <div class="st-list">${quiet.map(c => `<div class="st-row"><div><b data-no-i18n>${H(c.name)}</b><small>Вы отказались от поздравлений</small></div><button class="st-out" data-greet-on="${H(c.id)}">Снова получать</button></div>`).join('')}</div>` : ''}
@@ -237,7 +237,7 @@
     if (gr) { try { await srvApi('PUT', '/app/me/greetings/' + gr.dataset.greetOn, { on: true }); toast('Поздравления снова включены'); privacySheet(); } catch (er) { toast(errText(er)); } return; }
     const us = e.target.closest('[data-unshare]');
     if (us) {
-      window.openSheet('Отозвать доступ', `<p class="sh-note">Медцентр «${H(us.dataset.name)}» больше не увидит дату рождения, пол и город из вашего аккаунта. Записи на приём останутся.</p>
+      window.openSheet('Отозвать доступ', `<p class="sh-note">${us.dataset.org === 'lab' ? `Лаборатория «${H(us.dataset.name)}» больше не увидит дату рождения, пол и город из вашего аккаунта. Записи на анализы останутся.` : `Медцентр «${H(us.dataset.name)}» больше не увидит дату рождения, пол и город из вашего аккаунта. Записи на приём останутся.`}</p>
         <div class="sh-acts"><button type="button" class="st-btn st-red" data-unshare-ok="${H(us.dataset.unshare)}">Отозвать</button><button type="button" class="st-btn" data-privacy>Отмена</button></div>`, 'privacy'); return;
     }
     const uo = e.target.closest('[data-unshare-ok]');

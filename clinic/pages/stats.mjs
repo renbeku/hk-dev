@@ -39,12 +39,13 @@ export default async function (el, { me, can, alive }) {
         ${main.length > 0 && html`<div class="tiles-box"><div class="tiles">${main.map((k) => tile(k, k === 'reviews' && mark !== '' && tr`средняя оценка ${mark}`))}</div></div>`}
         ${lines.length > 0 && html`<div class="stat-table"><table class="list money"><thead><tr><th>Подробнее</th><th>Этот период</th><th>Прошлый период</th></tr></thead><tbody>${lines.map((k) => html`<tr><td>${NAME[k]}</td><td>${d.total[k]}</td><td>${d.before[k]}</td></tr>`)}</tbody></table></div>`}
         ${d.branches.length > 1 && html`<div class="stat-table"><table class="list money"><thead><tr><th>Филиал</th>${parts.map((k) => html`<th>${NAME[k]}</th>`)}</tr></thead><tbody>${d.branches.map((b) => html`<tr><td>${place(b)}</td>${parts.map((k) => html`<td>${b[k]}</td>`)}</tr>`)}</tbody></table></div>`}
+        ${d.branches.length > 1 && d.branches.some((b) => !b.id && b.orders) && html`<p class="muted small">Заказы с доставкой к филиалу не относятся, они в строке «Без филиала».</p>`}
         ${!d.shared && (keys().length ? html`<p class="muted small">${shared()}</p>` : empty(shared()))}
         <p class="muted small">Прошлый период такой же длины и идёт сразу перед выбранным. Имён в статистике и в файле нет.</p></section><section class="card stat" id="goods"></section>`);
     const my = turn; goodsStats($('#goods', el), { can, from: d.from, to: d.to, alive: () => alive() && my === turn });
   }
   const place = (b) => [b.id ? word(b.name) : tr('Без филиала'), b.closed && tr('закрыт')].filter(Boolean).join(', ');
-  const shared = () => (can('owner') ? tr('Заказы, отзывы и переписка общие для всех филиалов. Чтобы их увидеть, выберите «Все филиалы».') : tr('Заказы, отзывы и переписка общие для всех филиалов, их статистику видит владелец.'));
+  const shared = () => (can('owner') ? tr('Отзывы и переписка общие для всех филиалов. Чтобы их увидеть, выберите «Все филиалы».') : tr('Отзывы и переписка общие для всех филиалов, их статистику видит владелец.'));
   function file() {
     const ks = keys(), cell = (x, k) => x[k], withMark = (x) => ('reviews' in d.total ? [rating(x)] : []), mark = 'reviews' in d.total ? [tr('Средняя оценка')] : [];
     const rows = [[tr('Статистика'), me.name], [tr('Период'), dots(d.from), dots(d.to)], [], [tr('Показатель'), tr('Этот период'), tr('Прошлый период')], ...ks.map((k) => [NAME[k], d.total[k], d.before[k]]), ...(mark.length ? [[mark[0], rating(d.total), rating(d.before)]] : []), []];
