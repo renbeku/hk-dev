@@ -1566,8 +1566,6 @@ html:not(#_x1):not(#_x2) .m-head .inbox-clear:disabled { opacity:.45; }
 }
 /* Фото ещё грузится: в круге видна буква, фото появится целиком. */
 .avimg.av-wait, .avatar .avimg.av-wait, .avatar.pv-ava .avimg.av-wait, .fp-ava .avimg.av-wait { position:absolute; width:1px; height:1px; opacity:0; pointer-events:none; }
-/* Узкий экран: пометка карточки стоит под названием, иначе длинная выталкивает карточку за край. */
-@media (max-width:400px) { html:not(#_x1):not(#_x2) .reg-card > .row:has(> .status) { display:grid; justify-items:start; } }
 
 /* «Бегущие строки»: окошко с капсулами приложения над ползунком скорости */
 .rs-pv { display:flex; flex-direction:column; gap:8px; margin-top:12px; padding:16px 0; border-radius:22px; background:#000; box-shadow:inset 0 0 0 1px var(--line, rgba(255,255,255,.12)); overflow:hidden; }
@@ -1583,3 +1581,5 @@ html:not(#_x1):not(#_x2) .m-head .inbox-clear:disabled { opacity:.45; }
 .rs-t small { display:block; font-size:13px; line-height:16px; color:rgba(235,235,245,.6); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .rs .rs-mid { color:var(--hk-accent); font-weight:600; white-space:nowrap; }
 .rs-norm { margin-top:12px; }
+/* Узкий экран: пометка карточки стоит под названием, иначе длинная выталкивает карточку за край. */
+@media (max-width:400px) { html:not(#_x1):not(#_x2) .reg-card > .row:has(> .status) { display:grid; justify-items:start; } }
