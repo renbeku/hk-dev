@@ -59,7 +59,7 @@ class Walk(private val ui: ComposeTestRule, private val base: String, private va
         val bar = ui.onAllNodes(hasContentDescription("HealMarket") and hasClickAction()).fetchSemanticsNodes(false).firstOrNull() ?: return false
         return x.fetchSemanticsNode().boundsInRoot.let { it.bottom > bar.boundsInRoot.top && it.height > 0 && it.top < bar.boundsInRoot.bottom }
     }
-    fun press(d: String) { wait(d) { find(hasContentDescription(d)) }; ui.onAllNodes(hasContentDescription(d)).onLast().let { n -> runCatching { n.performScrollTo() }; if (d == "Комментарии") lift(n); n.performClick() }; ui.waitForIdle() }
+    fun press(d: String) { wait(d) { find(hasContentDescription(d)) }; ui.onAllNodes(hasContentDescription(d)).onLast().let { n -> runCatching { n.performScrollTo() }; still(n); if (d == "Комментарии") lift(n); n.performClick() }; ui.waitForIdle() }
     fun type(field: String, t: String) { val m = hasSetTextAction() and hasContentDescription(field); wait(field) { find(m) }; ui.onAllNodes(m).onFirst().performTextInput(t); ui.waitForIdle() }
     private fun clear(field: String) { ui.onNode(hasSetTextAction() and hasContentDescription(field)).performTextClearance(); ui.waitForIdle() }
     private fun code(c: String) = c.forEach { tap("$it") }
@@ -94,7 +94,7 @@ class Walk(private val ui: ComposeTestRule, private val base: String, private va
         press("HealMarket"); see("Тонометр автоматический"); shot("13-маркет"); type("Товар, категория или продавец", "zzz"); see("Ничего не нашли"); shot("13-поиск-пусто"); tap("Сбросить фильтры"); see("Тонометр автоматический"); tap("Тонометр автоматический"); see("Продавец"); shot("14-товар"); tap("В корзину ·"); tap("Перейти в корзину"); see("Оформить заказ"); shot("15-корзина"); tap("Оформить заказ"); see("Получение"); type("Адрес", "Ереван, улица Абовяна, 1"); shot("16-оформление"); tap("Подтвердить заказ"); see("Заказ оформлен"); tap("Мои заказы"); see("Ждёт продавца"); tap("Подробнее"); shot("17-заказы"); home()
         // Переписка с врачом, у которого открыто веб приложение
         tool("state", "login" to "aram")
-        press("Поиск"); clear("Врач, клиника, город или @ник"); type("Врач, клиника, город или @ник", "Aram"); see("Найдено: 1"); tap("Dr Aram"); press("Написать"); see("сквозным шифрованием"); type("Сообщение", "Здравствуйте! Давление 135 на 85."); press("Отправить"); wait("доставка") { Thread.sleep(700); runCatching { tool("read", "login" to "aram", "peer" to login).items().any { it.at("p").text("body").startsWith("Здравствуйте") } }.getOrDefault(false) }
+        press("Поиск"); clear("Врач, клиника, город или @ник"); type("Врач, клиника, город или @ник", "Aram"); see("Найдено: 1"); tap("Dr Aram"); press("Написать"); see("сквозным шифрованием"); type("Сообщение", "Здравствуйте! Давление 135 на 85."); press("Отправить"); shot("18-отправлено"); wait("доставка") { Thread.sleep(700); runCatching { tool("read", "login" to "aram", "peer" to login).items().any { it.at("p").text("body").startsWith("Здравствуйте") } }.getOrDefault(false) }
         tool("send", "from" to "aram", "to" to login, "body" to "Добрый день. Измеряйте утром и вечером, запишите значения."); see("Добрый день"); shot("18-чат"); press("Открыть собеседника"); see("Код безопасности"); shot("19-собеседник"); home()
         press("Сообщения"); see("Добрый день"); shot("20-чаты"); press("Звонки"); see("Звонков пока нет")
         // Уведомления и настройки
