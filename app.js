@@ -772,7 +772,7 @@ function renderPromo() {
   $id('marketStories').innerHTML = list.map(p => `
   <button class="story glass promo" data-promo="${p.id}">
     <span class="s-ava"><img src="${pImg(p)}" alt=""></span>
-    <span class="s-txt"><b>${pEsc(p.title)}</b><small><em>${rub(p.price, p.currency)}</em>${p.oldPrice ? ` <s>${rub(p.oldPrice, p.currency)}</s>` : ''}</small></span>
+    <span class="s-txt"><b data-no-i18n>${pEsc(p.title)}</b><small><em>${rub(p.price, p.currency)}</em>${p.oldPrice ? ` <s>${rub(p.oldPrice, p.currency)}</s>` : ''}</small></span>
   </button>`).join('');
 }
 // Категории маркетплейса приходят с сервера (те же, что в форме товара).
@@ -944,7 +944,7 @@ function renderMarket() {
       </div>
       <div class="p-body">
         <div class="p-price"><b>${rub(p.price, p.currency)}</b>${p.oldPrice ? `<s>${rub(p.oldPrice, p.currency)}</s>` : ''}</div>
-        <p class="p-title">${pEsc(p.title)}</p>
+        <p class="p-title" data-no-i18n>${pEsc(p.title)}</p>
         <div class="p-foot">
           <button class="p-fav${FAVP.has(p.id) ? ' on' : ''}" data-pfav="${p.id}" aria-label="В избранное">${icon('heart')}</button>
           ${p.inStock ? `<button class="add-cart" data-pid="${p.id}" aria-label="В корзину">${icon('bag')}</button>` : `<span class="p-out">${p.demo ? 'Не продаётся' : 'Нет в наличии'}</span>`}

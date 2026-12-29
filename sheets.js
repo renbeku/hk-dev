@@ -346,7 +346,7 @@
         <div class="ct-item frost">
           <img src="${pImg(p)}" alt="${safe(p.title)}">
           <div class="ct-info">
-            <p class="ct-title">${safe(p.title)}</p>
+            <p class="ct-title" data-no-i18n>${safe(p.title)}</p>
             <small>${sellerOf(p).short}</small>
             <div class="ct-row">
               <b>${rub(p.price * q, p.currency)}${wasPrice(p, i, q)}</b>
@@ -360,7 +360,7 @@
         </div>`).join('') + off.map(p => `
         <div class="ct-item frost ct-off">
           <img src="${pImg(p)}" alt="${safe(p.title)}">
-          <div class="ct-info"><p class="ct-title">${safe(p.title)}</p><small>${sellerOf(p).short}</small>
+          <div class="ct-info"><p class="ct-title" data-no-i18n>${safe(p.title)}</p><small>${sellerOf(p).short}</small>
             <div class="ct-row"><b>Нет в наличии</b><span class="ct-step"><button data-cart-rm="${p.id}" aria-label="Убрать из корзины">${icon('trash')}</button></span></div></div>
         </div>`).join('') + (gone.length ? `<div class="ct-item frost ct-gone"><b>Больше не продаётся: ${gone.length}</b><span class="ct-step"><button data-cart-rm="gone" aria-label="Убрать из корзины">${icon('trash')}</button></span></div>` : '') +
         (!list.length ? '' : sumRows(t) +
@@ -463,7 +463,7 @@
         <div class="pd-media"><div class="pd-img pd-gal">${p.photos.map((ph, k) => `<img src="${pImg(p, k)}" alt="${safe(p.title)}"${k ? ' loading="lazy"' : ''}>`).join('')}</div>
         ${p.photos.length > 1 ? `<div class="pd-dots">${p.photos.map((_, k) => `<i${k ? '' : ' class="on"'}></i>`).join('')}</div>` : ''}</div>
         <div class="pd-price"><b>${rub(p.price, p.currency)}</b>${p.oldPrice ? `<s>${rub(p.oldPrice, p.currency)}</s><span class="pd-off">−${Math.round((1 - p.price / p.oldPrice) * 100)}%</span>` : ''}</div>
-        <h3 class="pd-title">${safe(p.title)}</h3>
+        <h3 class="pd-title" data-no-i18n>${safe(p.title)}</h3>
         <div class="pd-meta"><span class="pd-stock${p.inStock ? '' : ' off'}">${p.inStock ? icon('check1') : ''}<span>${p.demo ? 'Демо товар, купить нельзя' : !p.inStock ? 'Нет в наличии' : checkup ? 'Можно записаться' : 'В наличии'}</span></span>${p.demo ? '' : `<span>${icon('shield')}<span>Проверено HealKap</span></span>`}</div>
         <div class="set-group glass pd-group">
           <div class="pd-row" role="button" ${sellerAttrs(sel)}><span class="ava">${avaHTML(sel)}</span><span class="pd-t"><small>${checkup ? 'Проводит' : 'Продавец'}</small><b>${sel.full}</b>${sel.reviews ? `<small>${rateLine(sel)}</small>` : ''}</span>${icon('chev')}</div>
@@ -521,7 +521,7 @@
     return '<div class="fav-list">' + list.map(p => `
       <div class="fav-row" data-fav-open="${p.id}">
         <img src="${pImg(p)}" alt="">
-        <div><b>${rub(p.price, p.currency)}</b>${p.oldPrice ? `<s>${rub(p.oldPrice, p.currency)}</s>` : ''}<p>${safe(p.title)}</p>${p.inStock ? '' : `<small>${p.demo ? 'Не продаётся' : 'Нет в наличии'}</small>`}</div>
+        <div><b>${rub(p.price, p.currency)}</b>${p.oldPrice ? `<s>${rub(p.oldPrice, p.currency)}</s>` : ''}<p data-no-i18n>${safe(p.title)}</p>${p.inStock ? '' : `<small>${p.demo ? 'Не продаётся' : 'Нет в наличии'}</small>`}</div>
         <button class="p-fav on" data-fav-rm="${p.id}" aria-label="Убрать">${icon('heart')}</button>
       </div>`).join('') + '</div>';
   }
