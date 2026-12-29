@@ -45,7 +45,7 @@ fun Hk.sure(done: () -> Unit = {}, f: suspend () -> Unit) = act(done) { try { f(
             Gap(14.dp); Btn(tr(if (ask) "Получить код на почту" else "Подтвердить"), Modifier.fillMaxWidth(), busy = busy, enabled = ask || (if (mail) code.isNotBlank() else pw.isNotEmpty()) && (!w.bool("twofa") || totp.isNotBlank())) { busy = true; Hk.act({ busy = false }) {
                 if (ask) ticket = Hk.api.post("/app/me/confirm/code").text("ticket") else {
                     try { Hk.api.post("/app/me/confirm", obj("password" to pw.takeIf { !mail }, "ticket" to ticket.takeIf { mail }, "code" to code.trim().takeIf { mail }, "totp" to totp.trim().takeIf { w.bool("twofa") })) } catch (e: HkError) { if (e.code == "ticket_expired") ticket = null; throw if (e.code == "bad_2fa_code") HkError("bad_code", e.status) else e }
-                    close(); Hk.act(done, f)
+                    close(); Hk.act(done, f = f)
                 } } }
             if (w.bool("password") && w.bool("mail")) Link(tr(if (mail) "Подтвердить паролем" else "Подтвердить кодом из письма"), Modifier.fillMaxWidth()) { mail = !mail }
         }

@@ -20,7 +20,10 @@ class TestApp : HkApp() { override fun start() { setTheme(R.style.App); Hk.start
 @RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [36], qualifiers = "w393dp-h852dp-420dpi", application = TestApp::class)
 class ScreensTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
+    /** Проверки идут в одном процессе: прошлая могла уйти на другую вкладку. */
+    @org.junit.Before fun fresh() { Nav.reset(); Cache.clear() }
     @Test fun walk() = Walk(ui, SERVER, 10_000) { captureScreenRoboImage("build/screens/$it.png") }.all()
+    @Test fun doctor() = Walk(ui, SERVER, 10_000) { captureScreenRoboImage("build/screens/$it.png") }.doctor()
     /** Экран ниже, буквы крупнее: на таком телефоне кнопка регистрации раньше уходила под край. */
     @Test @Config(qualifiers = "w360dp-h720dp-420dpi", fontScale = 1.15f) fun signup() = Walk(ui, SERVER, 10_000) { captureScreenRoboImage("build/screens/$it.png") }.signup()
 }
