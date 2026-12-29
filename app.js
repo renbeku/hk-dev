@@ -182,6 +182,8 @@ const hasSpec = (d, s) => specsOf(d).includes(s);
 const subOf = d => d.org ? `${d.spec}${d.city ? `, г. ${d.city}` : ''}` : `${specsOf(d).join(', ')}${d.exp ? `, стаж ${d.exp} ${yrs(d.exp)}` : ''}`;
 // Галочка у имени: синяя у медийной личности при любой подписке; у остальных врачей и медцентров с сервера только после проверки документов, цвет по подписке.
 const tickOf = d => !d || d.celebrity ? 'media' : d.uid && !d.verified ? '' : d.plan || 'media';
+// Метка «Демо» стоит отдельно от имени: длинное имя обрезается многоточием, метка видна всегда.
+const nameTag = (d, name = d.org ? d.full : d.short) => d.demo ? `<span class="nm-demo"><span>${name.replace(/ · Демо$/, '')}</span><i class="me-tag">Демо</i></span>` : name;
 const badgeOf = d => tickOf(d) && icon('verified-' + tickOf(d), 'badge');
 const stars = (n, label) => `<span class="stars"><span class="lbl">${label}</span>${icon('star').repeat(n)}${icon('star', 'off').repeat(5 - n)}</span>`;
 /* text clipped to n chars with the blue «... ещё» that expands it */
@@ -194,7 +196,7 @@ function renderStories() {
   const row = org => DOCS.filter(d => !!d.org === org && planW(d) > 0).sort((x, y) => planW(y) - planW(x) || x.id - y.id).map(d => `
   <button class="story glass" data-action="profile" data-doc="${d.id}">
     <span class="s-ava">${avaHTML(d)}</span>
-    <span class="s-txt"><b>${org ? d.full : d.short}</b><small>${org ? d.city || d.spec : d.spec}</small></span>
+    <span class="s-txt"><b>${nameTag(d)}</b><small>${org ? d.city || d.spec : d.spec}</small></span>
   </button>`).join('');
   $id('stories').innerHTML = $id('chips').innerHTML = row(true);
   $id('storiesDoc').innerHTML = $id('chipsDoc').innerHTML = row(false);
@@ -221,7 +223,7 @@ function post(p) {
       <div class="slides">${p.imgs.map(f => `<img src="${A + f}.jpg" alt="${IMG_ALT[f] || 'Фото из поста'}" loading="lazy">`).join('')}</div>
       <div class="media-head" ${by ? `data-action="profile" data-doc="${by.id}"` : ''}>
         <span class="ava${by ? '' : ' brand'}">${by ? avaHTML(by) : `<img src="${HK_AVA}" alt="HealKap">`}</span>
-        <span class="who"><b>${by ? (by.org ? by.full : by.short) : 'HealKap'} ${badgeOf(by)}</b><small${by ? '' : ' class="blue"'}>${by ? subOf(by) : 'Официальный аккаунт'}</small></span>
+        <span class="who"><b>${by ? nameTag(by) : 'HealKap'} ${badgeOf(by)}</b><small${by ? '' : ' class="blue"'}>${by ? subOf(by) : 'Официальный аккаунт'}</small></span>
         
       </div>
     </div>
@@ -251,11 +253,12 @@ const FIELD = { 'Стоматолог': 'Стоматология общей п�
   'Косметолог': 'Косметология', 'Невролог': 'Неврология', 'Педиатр': 'Педиатрия', 'Офтальмолог': 'Офтальмология', 'Гинеколог': 'Акушерство и гинекология', 'Эндокринолог': 'Эндокринология' };
 const gradYear = d => 2026 - d.exp - 2;
 const own = s => `<span data-no-i18n>${esc(s).replace(/\n/g, '<br>')}</span>`;   // текст самого врача или медцентра: словарь его не переводит
-const orgDesc = d => d.bio ? own(d.bio) : `${d.full}${d.city ? ', ' + d.city : ''}. Врачей в HealKap: ${d.staff.length}.${d.address ? ' Адрес: ' + d.address + '.' : ''}`;
+const bioText = d => d.demo ? esc(d.bio) : own(d.bio);   // описание демо аккаунта пишет HealKap, его словарь переводит
+const orgDesc = d => d.bio ? bioText(d) : `${d.full}${d.city ? ', ' + d.city : ''}. Врачей в HealKap: ${d.staff.length}.${d.address ? ' Адрес: ' + d.address + '.' : ''}`;
 function bioOf(d) {
   // Настоящий врач: только то, что он сам или HealKap указали в профиле — ничего не выдумываем.
   // Место работы показано отдельным блоком под «О себе», здесь его не повторяем.
-  if (d.uid) return d.bio ? own(d.bio) : `${d.full}, ${d.spec.toLowerCase()}${d.exp ? `, стаж ${d.exp} ${yrs(d.exp)}` : ''}. Врач пока не добавил описание.`;
+  if (d.uid) return d.bio ? bioText(d) : `${d.full}, ${d.spec.toLowerCase()}${d.exp ? `, стаж ${d.exp} ${yrs(d.exp)}` : ''}. Врач пока не добавил описание.`;
   const f = d.g === 'f', c = clinicOf(d);
   return `${d.full}, ${d.spec.toLowerCase()} с опытом работы ${d.exp} ${yrs(d.exp)}. ${f ? 'Окончила' : 'Окончил'} ${UNI[d.city]} в ${gradYear(d)} году, затем ${f ? 'прошла' : 'прошёл'} клиническую ординатуру по специальности «${FIELD[d.spec]}». ` +
     `${c ? `Место работы: ${c.full}, ${c.city}.` : d.address ? `Ведёт приём в частном кабинете: ${d.address}.` : 'Ведёт консультации онлайн.'} ` +
@@ -302,7 +305,7 @@ function renderDoctors() {
     <button class="doc glass" data-action="profile" data-doc="${d.id}">
       <span class="doc-ava${d.online ? ' has-dot' : ''}">${avaHTML(d)}${d.online ? '<i class="dot-online"></i>' : ''}</span>
       <span class="doc-info">
-        <b><span>${d.org ? d.full : d.short}</span> ${badgeOf(d)}${d.me ? '<i class="me-tag">Это вы</i>' : ''}</b>
+        <b>${d.demo ? nameTag(d) : `<span>${d.org ? d.full : d.short}</span>`} ${badgeOf(d)}${d.me ? '<i class="me-tag">Это вы</i>' : ''}</b>
         ${d.nick ? `<small class="nick">@${d.nick}</small>` : ''}
         <small>${subOf(d)}${d.org || !d.city ? '' : ' · ' + d.city}</small>
         <span class="doc-rate">${d.reviews ? `<em>★ ${d.rating.toFixed(1)}</em> · ${d.reviews.toLocaleString('en-US')} ${revWord(d.reviews)}` : 'Отзывов пока нет'}</span>
@@ -403,7 +406,7 @@ function renderStaff() {
     <article class="review cdoc glass">
       <div class="review-head" data-action="profile" data-doc="${d.id}">
         <span class="ava">${avaHTML(d)}</span>
-        <span class="who"><b>${d.short} ${badgeOf(d)}</b><small>${icon('shield')} ${[d.spec, d.city, d.exp && `стаж ${d.exp} ${yrs(d.exp)}`].filter(Boolean).join(', ')}</small></span>
+        <span class="who"><b>${nameTag(d)} ${badgeOf(d)}</b><small>${icon('shield')} ${[d.spec, d.city, d.exp && `стаж ${d.exp} ${yrs(d.exp)}`].filter(Boolean).join(', ')}</small></span>
         <button class="more" aria-label="Ещё">${icon('more')}</button>
       </div>
       <div class="review-foot">
@@ -440,7 +443,7 @@ function fillProfile(d) {
   $id('pAvatar').innerHTML = avaHTML(d) + (d.online ? '<i class="dot-online"></i>' : '');
   // Имя переносится по словам, а галочка «приклеена» к последнему слову — не уезжает к краю экрана.
   const pb = $id('pBadge'), nm = $id('pName'); nm.parentNode.appendChild(pb);
-  const words = String(d.full).trim().split(/\s+/), last = words.pop();   // уже экранировано при загрузке справочника
+  const words = d.demo ? [d.full.replace(/ · Демо$/, '')] : String(d.full).trim().split(/\s+/), last = d.demo ? '<i class="me-tag">Демо</i>' : words.pop();   // уже экранировано при загрузке справочника
   nm.innerHTML = (words.length ? words.join(' ') + ' ' : '') + `<span class="nm-last">${last}</span>`;
   nm.querySelector('.nm-last').appendChild(pb);
   $id('pBadge').innerHTML = tickOf(d) && `<use href="#i-verified-${tickOf(d)}"/>`;
@@ -509,7 +512,7 @@ function fillProfile(d) {
       // Место работы — клиники, к которым врач привязан; нажатие открывает страницу клиники. Нет привязки — блока нет.
       (work.length ? psec('Место работы', work.map(c => `<button class="doc glass" data-action="profile" data-doc="${c.id}">
         <span class="doc-ava">${avaHTML(c)}</span>
-        <span class="doc-info"><b><span>${c.full}</span> ${badgeOf(c)}</b><small>${subOf(c)}</small>
+        <span class="doc-info"><b>${c.demo ? nameTag(c) : `<span>${c.full}</span>`} ${badgeOf(c)}</b><small>${subOf(c)}</small>
           <span class="doc-rate">${c.reviews ? `<em>★ ${c.rating.toFixed(1)}</em> · ${c.reviews.toLocaleString('en-US')} ${revWord(c.reviews)}` : 'Отзывов пока нет'}</span></span>
         ${icon('chev', 'row-chev')}
       </button>`).join('')) : '') +
@@ -858,7 +861,7 @@ function renderMarket() {
       <div class="p-media">
         <img src="${pImg(p)}" alt="${pEsc(p.title)}" loading="lazy">
         <div class="p-head" ${sellerAttrs(s)}>
-          <span class="ava">${avaHTML(s)}</span><b>${s.short}</b>${badgeOf(s)}
+          <span class="ava">${avaHTML(s)}</span><b>${nameTag(s, s.short)}</b>${badgeOf(s)}
         </div>
         ${p.oldPrice ? `<span class="p-sale">−${Math.round((1 - p.price / p.oldPrice) * 100)}%</span>` : p.kind === 'checkup' ? '<span class="p-sale p-kind">Чекап</span>' : ''}
       </div>

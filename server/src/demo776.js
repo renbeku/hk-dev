@@ -17,11 +17,12 @@ async function fixture() {
 const CITY = { Краснодар: 'Krasnodar', Новосибирск: 'Novosibirsk', Сочи: 'Sochi', 'Ростов-на-Дону': 'Rostov on Don', Екатеринбург: 'Yekaterinburg',
   Москва: 'Moscow', Казань: 'Kazan', 'Санкт-Петербург': 'Saint Petersburg' };
 // Тексты набора приводятся к правилам интерфейса: без тире и дефисов, город латиницей.
-const text = (s) => String(s ?? '').replace(/ - /g, ': ').replace(/врач узи/g, 'врач УЗИ');
-const DAYS = { 'Пн-Пт': 'Пн, Вт, Ср, Чт, Пт:', 'Пн-Сб': 'Пн, Вт, Ср, Чт, Пт, Сб:', 'Сб': 'Сб:' };
-const hours = (s) => String(s ?? '').replace(/(^|, )(Пн-Пт|Пн-Сб|Сб)(?= )/g, (_, sep, d) => (sep ? '. ' : '') + DAYS[d]).replace(/0?(\d{1,2}:\d\d)-0?(\d{1,2}:\d\d)/g, 'с $1 до $2');
+const text = (s) => String(s ?? '').replace(/ - /g, ': ').replace(/врач узи/g, 'врач УЗИ').replace(/оториноларинголог/g, 'отоларинголог (ЛОР)');
+const SPEC = { 'Оториноларинголог': 'Отоларинголог (ЛОР)' };   // так специальность называется на платформе
+const DAYS = { 'Пн-Пт': 'Пн, Вт, Ср, Чт, Пт,', 'Пн-Сб': 'Пн, Вт, Ср, Чт, Пт, Сб,', 'Сб': 'Сб,', 'Ежедневно': 'Ежедневно,' };   // дни и время через запятую: словарь переводит их по частям
+const hours = (s) => String(s ?? '').replace(/(^|, )(Пн-Пт|Пн-Сб|Сб|Ежедневно)(?= )/g, (_, sep, d) => (sep ? ' · ' : '') + DAYS[d]).replace(/0?(\d{1,2}:\d\d)-0?(\d{1,2}:\d\d)/g, 'с $1 до $2');
 const about = (p) => (p.role === 'clinic' ? text(p.bio).replace(/^Направления центра: /, 'Многопрофильный медцентр. Приём ведут ') : text(p.bio).replace(/ Место работы: .*$/, ''));
-const view = (p) => ({ ...p, city: CITY[p.city] || p.city, bio: about(p), hours: hours(p.hours) });
+const view = (p) => ({ ...p, city: CITY[p.city] || p.city, cityWords: p.city, specialty: SPEC[p.specialty] || p.specialty, bio: about(p), hours: hours(p.hours) });
 
 /** Фото медцентров лежат файлами: в самом наборе вместо них буквы. Набор в базе при этом не меняется. */
 const photos = new Map();

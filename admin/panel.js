@@ -815,7 +815,7 @@ async function pgDemo776(el) {
     h('div', { class: 'pv-foot' }, h('button', { class: 'btn', onclick: () => close(true) }, 'Закрыть'))]);
   const draw = (page = 0) => {
     const q = f.q.toLowerCase(), at = page * PER;
-    const rows = d.profiles.filter((p) => (!f.kind || f.kind === p.role) && (!q || [p.name, p.city, p.specialty, p.workplace].join(' ').toLowerCase().includes(q)));
+    const rows = d.profiles.filter((p) => (!f.kind || f.kind === p.role) && (!q || [p.name, p.city, p.cityWords, p.specialty, p.workplace].join(' ').toLowerCase().includes(q)));
     out.replaceChildren(...(rows.length ? [
       h('div', { class: 'cards' }, rows.slice(at, at + PER).map((p) => listRow({ avatar: photo(p), title: p.name, sub: sub(p), badge: pill('Демо', 'gray'), onclick: () => open(p) }))),
       rows.length > PER ? h('div', { class: 'row sp', style: 'margin-top:14px;flex-wrap:nowrap' }, h('button', { class: 'btn', disabled: !page, onclick: () => turn(page - 1) }, 'Назад'),
