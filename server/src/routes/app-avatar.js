@@ -11,6 +11,10 @@ const MAX = 2 * 1024 * 1024;
 export const AVATAR_URL = (u) => `coalesce(
   (SELECT '/api/app/profile-media/' || pm.id FROM profile_media pm WHERE pm.profile_id = ${u}.id AND pm.kind = 'avatar' ORDER BY pm.pos, pm.created_at LIMIT 1),
   (SELECT '/api/app/user-avatar/' || ua.user_id || '?v=' || extract(epoch FROM ua.updated_at)::bigint FROM user_avatars ua WHERE ua.user_id = ${u}.id))`;
+/** То же фото для открытой страницы /ник и превью ссылки: сначала фото страницы, иначе то, которое человек поставил в приложении. id: выражение SQL с номером аккаунта. */
+export const PUBLIC_AVATAR = (id) => `coalesce(
+  (SELECT '/api/public/profile-media/' || pm.id FROM profile_media pm WHERE pm.profile_id = ${id} AND pm.kind = 'avatar' ORDER BY pm.pos, pm.created_at LIMIT 1),
+  (SELECT '/api/public/user-avatar/' || ua.user_id || '?v=' || extract(epoch FROM ua.updated_at)::bigint FROM user_avatars ua WHERE ua.user_id = ${id}))`;
 
 /** SQL: то же фото для панели (маршрут /accounts/:id/photo, право «accounts»); v меняется вместе с фото, поэтому кэш не показывает прежнее. */
 export const PANEL_PHOTO = (u) => `coalesce(
