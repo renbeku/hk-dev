@@ -96,8 +96,8 @@ test('сотрудник: создаёт владелец, важные дейс
   assert.equal((await ed(head, { email: 'line3@example.com' })).status, 200);
   assert.equal((await ed(owner, { email: 'line2@example.com', city: 'Ереван' })).status, 200);
   const a = S.admin.c, P = '/clinic/api/app';
-  for (const u of ['/schedule', '/schedule/calendar?from=2099-01-01&days=7', '/chats', '/notifications', '/workplaces', '/me/page', '/e2ee/me']) assert.equal((await a.get(P + u)).status, 200, u);
-  for (const u of ['/sales', '/market/my', '/clinic/roles', '/clinic/audit', '/clinic/settings', '/me/sessions', '/me/documents', '/me/2fa', '/hk/feed']) assert.equal((await a.get(P + u)).status, 403, u);
+  for (const u of ['/schedule', '/schedule/calendar?from=2099-01-01&days=7', '/chats', '/notifications', '/workplaces', '/me/page', '/e2ee/me', '/sales', '/market/my']) assert.equal((await a.get(P + u)).status, 200, u);
+  for (const u of ['/clinic/roles', '/clinic/audit', '/clinic/settings', '/me/sessions', '/me/documents', '/me/2fa', '/hk/feed']) assert.equal((await a.get(P + u)).status, 403, u);
   assert.equal((await a.post(P + '/workplaces', { peerId: S.id })).status, 403);
   assert.equal((await a.post(P + '/me/profile-change', { changes: {} })).status, 403);
   assert.equal((await a.post(P + '/me/password', {})).status, 403);
@@ -163,14 +163,14 @@ test('свой набор прав действует сразу', async () => {
   assert.equal((await o.patch(`${A}/members/${S.ownerId}`, { role: 'admin' })).status, 403, 'владельца меняет только HealKap');
 });
 
-test('товары медцентра: добавляет и меняет сотрудник с правом «Заказы и товары», в истории видно название', async () => {
+test('товары медцентра: добавляет и меняет сотрудник с правом «Товары и цены», в истории видно название', async () => {
   const o = S.owner.c, a = S.admin.c, M = '/clinic/api/app/market', U = M + '/products/';
   const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(64, 1)]);
   await confirm(S.owner);
   const role = (await o.post(A + '/roles', { name: 'Без товаров', permissions: ['chats'] })).json.id;
   await o.patch(`${A}/members/${S.adminId}`, { role: 'custom', roleId: role });
   assert.equal((await a.upload(M + '/photos', PNG)).status, 403); assert.equal((await a.get(M + '/my')).status, 403);
-  await o.put(`${A}/roles/${role}`, { name: 'Товары', permissions: ['orders'] });
+  await o.put(`${A}/roles/${role}`, { name: 'Товары', permissions: ['goods'] });
   const uid = (await db.query('SELECT clinic_id FROM clinic_members WHERE id = $1', [S.adminId])).rows[0].clinic_id;
   await db.query(`INSERT INTO subscriptions(user_id, plan_id, effective_at) VALUES($1, 'pro', now())`, [uid]);
   const item = async (over) => ({ title: 'Тонометр', category: 'Приборы', price: 1490, photos: [(await a.upload(M + '/photos', PNG)).json.id], ...over });

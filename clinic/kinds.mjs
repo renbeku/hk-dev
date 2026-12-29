@@ -16,10 +16,10 @@ export const fitKind = (perms, kind) => perms.filter((p) => !RIGHT_NEEDS[p] || h
 
 /** Должности. В аптеке и лаборатории управляющий и один администратор на филиал: врачей там нет, поэтому нет и главврача, заведующих и регистраторов. */
 export const POSTS_OF = { clinic: ['manager', 'chief', 'head', 'admin', 'reception', 'other'], pharmacy: ['manager', 'admin'], lab: ['manager', 'admin'] };
-/** Права должностей в аптеке и лаборатории. Страницу, услуги и посты открывает владелец, товары без его разрешения меняет только управляющий. */
+/** Права должностей в аптеке и лаборатории. Страницу, услуги и посты открывает владелец, товары и цены без его разрешения меняет только управляющий, заказы ведёт и администратор. */
 export const KIND_RIGHTS = {
-  pharmacy: { manager: ['schedule.edit', 'chats', 'notices', 'orders', 'audit.view', 'staff.view', 'staff.manage', 'pay'], admin: ['chats', 'notices'] },
-  lab: { manager: ['appts.view', 'patients', 'schedule.edit', 'chats', 'notices', 'orders', 'audit.view', 'staff.view', 'staff.manage', 'pay'], admin: ['appts.view', 'patients', 'greet', 'chats', 'notices'] },
+  pharmacy: { manager: ['schedule.edit', 'chats', 'notices', 'goods', 'orders', 'audit.view', 'staff.view', 'staff.manage', 'pay'], admin: ['chats', 'notices', 'orders'] },
+  lab: { manager: ['appts.view', 'patients', 'schedule.edit', 'chats', 'notices', 'goods', 'orders', 'audit.view', 'staff.view', 'staff.manage', 'pay'], admin: ['appts.view', 'patients', 'greet', 'chats', 'notices', 'orders'] },
 };
 export const isClinic = (kind) => (kind || 'clinic') === 'clinic';
 
