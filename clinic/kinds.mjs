@@ -4,14 +4,14 @@
 export const KINDS = ['clinic', 'pharmacy', 'lab'];
 export const KIND_NAME = { clinic: 'Медцентр', pharmacy: 'Аптека', lab: 'Лаборатория' };
 
-/** Возможности: врачи (приглашения, смены, отделения, график врача), запись на приём (календарь, лист ожидания, кабинеты), пациенты (база и поздравления), услуги с ценами. */
-const HAS = { clinic: ['doctors', 'booking', 'patients', 'services'], pharmacy: [], lab: ['booking', 'patients', 'services'] };
+/** Возможности: врачи (приглашения, смены, отделения, график врача), запись на приём (календарь, лист ожидания, кабинеты), пациенты (база и поздравления), услуги с ценами, результаты анализов. */
+const HAS = { clinic: ['doctors', 'booking', 'patients', 'services'], pharmacy: [], lab: ['booking', 'patients', 'services', 'results'] };
 export const has = (kind, what) => HAS[kind || 'clinic'].includes(what);
 
 /** Какой возможности нужен раздел кабинета. Остальные разделы есть у всех. */
 export const PAGE_NEEDS = { board: 'booking', rooms: 'booking', waits: 'doctors', shifts: 'doctors', doctors: 'doctors', patients: 'patients', greetings: 'patients', services: 'services' };
 /** Права, у которых без этой возможности нет смысла. */
-const RIGHT_NEEDS = { 'appts.view': 'patients', 'appts.manage': 'booking', patients: 'patients', greet: 'patients', 'doctors.manage': 'doctors', 'departments.manage': 'doctors' };
+const RIGHT_NEEDS = { 'appts.view': 'patients', 'appts.manage': 'booking', patients: 'patients', greet: 'patients', results: 'results', 'doctors.manage': 'doctors', 'departments.manage': 'doctors' };
 export const fitKind = (perms, kind) => perms.filter((p) => !RIGHT_NEEDS[p] || has(kind, RIGHT_NEEDS[p]));
 
 /** Должности. В аптеке и лаборатории управляющий и один администратор на филиал: врачей там нет, поэтому нет и главврача, заведующих и регистраторов. */

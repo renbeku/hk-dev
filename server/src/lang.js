@@ -49,6 +49,10 @@ const TITLE = [
   ['Запись перенесена', 'Appointment rescheduled', 'Գրանցումը տեղափոխվել է'],
   ['Запись передана другому врачу', 'Appointment moved to another doctor', 'Գրանցումը փոխանցվել է այլ բժշկի'],
   ['Запись подтверждена', 'Appointment confirmed', 'Գրանցումը հաստատված է'],
+  // Результаты анализов: без названий анализов и имени лаборатории
+  ['Результат готов', 'Your result is ready', 'Արդյունքը պատրաստ է'],
+  ['Лаборатория прислала исправленный результат', 'The laboratory sent a corrected result', 'Լաբորատորիան ուղարկել է ուղղված արդյունք'],
+  ['Лаборатория отозвала результат', 'The laboratory withdrew a result', 'Լաբորատորիան հետ է կանչել արդյունքը'],
   ['Освободилось время для записи', 'A time slot is available', 'Գրանցման համար ժամ է ազատվել'],
   ['Есть время для пациента из листа ожидания', 'A slot is available for a patient on the waiting list', 'Սպասման ցուցակի պացիենտի համար ազատ ժամ կա'],
   ['Врач просит перенести запись', 'The doctor asks to reschedule an appointment', 'Բժիշկը խնդրում է տեղափոխել գրանցումը'],
@@ -149,6 +153,8 @@ const TITLE = [
 // {1} — имя, название или причина, как есть; {p} — название тарифа (Free, Light, Pro одинаковы на всех языках).
 const REASON = ['Причина: {1}', 'Reason: {1}', 'Պատճառը՝ {1}'];
 const BODY = [
+  [/^result_ready$/, 'Откройте его в разделе «Мои записи».', 'Open it in “My appointments”.', 'Բացեք այն «Իմ գրանցումները» բաժնում։'],
+  [/^result_stopped$/, 'Причина указана в разделе «Мои записи».', 'The reason is in “My appointments”.', 'Պատճառը նշված է «Իմ գրանցումները» բաժնում։'],
   [/^(registration_rejected|account_blocked|profile_rejected|comment_hidden|post_rejected|order_)/, ...REASON],
   [/^review_rejected$/, 'Причина: {1}. Напишите отзыв заново.', 'Reason: {1}. Please write the review again.', 'Պատճառը՝ {1}։ Գրեք կարծիքը նորից։'],
   [/^product_removed$/, 'Теперь там продают только медцентры. Завершите оставшиеся заказы покупателей. Удалено товаров: {1}.', 'Only medical centers sell there now. Please complete the remaining customer orders. Products removed: {1}.', 'Այժմ այնտեղ վաճառում են միայն բժշկական կենտրոնները։ Ավարտեք գնորդների մնացած պատվերները։ Հեռացված ապրանքներ՝ {1}։'],

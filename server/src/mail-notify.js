@@ -51,7 +51,7 @@ export const mailLater = (q, app, userId, m) => { if (mailEnabled(app.cfg)) afte
 // Уведомления приложения, которые дублируются письмом: записи, отзывы, решения модерации, безопасность.
 const MAIL_KINDS = new Set(['appt_new', 'appt_cancelled', 'appt_moved', 'appt_free', 'appt_paused', 'appt_resumed', 'review_new', 'review_published', 'review_rejected',
   'registration_approved', 'registration_rejected', 'twofa_reset', 'account_e2ee_reset', 'account_e2ee_cut', 'account_unblocked', 'verified', 'diploma_approved', 'diploma_rejected',
-  'workplace_invite', 'workplace_request', 'order_new', 'order_cancelled']);
+  'workplace_invite', 'workplace_request', 'order_new', 'order_cancelled', 'result_ready']);
 export const mailForKind = (kind) => MAIL_KINDS.has(kind);
 
 /** Важное сообщение от HealKap многим: по очереди, по 4 письма одновременно. */

@@ -403,6 +403,66 @@
     return new Blob([await S.decrypt({ name: 'AES-GCM', iv: unb64(env.iv), additionalData: DAD }, ck, buf)], { type: meta.mime || 'application/octet-stream' });
   }
 
+  /* ---------- результаты анализов ----------
+     Лаборатория шифрует файл на своём компьютере (clinic/result-keys.mjs): ключ файла упакован для ключа HKS пациента и отдельно для лаборатории.
+     Подписывает она отдельным ключом результатов. Какие ключи результатов настоящие, говорит список st, подписанный ключом HKS лаборатории:
+     пациент верит только ему и ключу лаборатории, который запомнил (peerKey), а не серверу. Тексты подписей общие для кабинета и приложения. */
+  const sha = async x => b64(await S.digest('SHA-256', typeof x === 'string' ? te.encode(x) : x));
+  const RES = {
+    // st: { n, keys: [{ n, sig }], members: [номера сотрудников], signer, proof }
+    keys: (lab, st) => ['hk-res', 'keys', lab, st.signer, st.n, st.keys.map(k => k.n + ':' + k.sig).join(','), [...st.members].sort().join(',')].join('|'),
+    // r: { id, appt, v, prev, n, at, tests: [[номер, название]], env, hash: отпечаток шифра }
+    file: async (lab, patient, r) => ['hk-res', 'file', lab, patient, r.appt, r.id, r.v, r.prev || '', r.n, r.at, await sha(JSON.stringify(r.tests)), r.hash, await sha(r.env)].join('|'),
+    // s: { reason, n, at }
+    stop: (lab, id, s) => ['hk-res', 'stop', lab, id, s.reason, s.n, s.at].join('|'),
+    ad: id => 'hk-res|data|' + id, meta: id => 'hk-res|meta|' + id,
+  };
+  async function openWithAd(ck, iv, data, ad) { return S.decrypt({ name: 'AES-GCM', iv: unb64(iv), additionalData: te.encode(ad) }, ck, data); }
+  // Ключи результатов лаборатории, которым можно верить: Map(номер -> ключ подписи). Ошибка res_key_changed: ключ лаборатории сменился без подписи прежним.
+  async function resultKeys(lab, st, gone) {
+    if (!st || !Array.isArray(st.keys) || !Array.isArray(st.members)) throw err('res_forged');
+    let c = gone ? null : await peerKey(lab);
+    if (c && c.key && c.key.sigPub !== st.signer) c = await peerKey(lab, true);   // ключ могли сменить минуту назад
+    const pin = pinOf(lab);
+    if (c && c.changed) throw err('res_key_changed');
+    // Лаборатории в HealKap уже нет: сверяем с ключом, который запомнили, а если не встречались, верим первому, как и при любой первой встрече.
+    const trusted = c ? c.key && c.key.sigPub : pin && typeof pin === 'object' ? pin.sigPub : st.signer;
+    if (!trusted) throw err('res_forged');
+    if (st.signer !== trusted) throw err('res_key_wait');   // лаборатория сменила ключ, а список ещё не подписала заново
+    if (!(await verifyStr(trusted, RES.keys(lab, st), st.proof))) throw err('res_forged');
+    return new Map(st.keys.map(k => [k.n, k.sig]));
+  }
+  // Владелец лаборатории подписывает список ключей результатов ключом HKS лаборатории.
+  async function signResultKeys(st) {
+    await syncKey(); if (state !== 'ready' || !K) throw err('e2ee_restore');
+    const full = { ...st, signer: K.rec.sigPub }; return { ...full, proof: await signStr(RES.keys(me, full)) };
+  }
+  // Проверить строку результата и, если дан шифр, отпечаток файла. Отозванный: { stop: true } только с верной подписью отзыва.
+  async function checkResult(r, keys, buf) {
+    if (r.stop) { const sig = keys.get(r.stop.n); if (!sig || !(await verifyStr(sig, RES.stop(r.lab, r.id, r.stop), r.stop.sig))) throw err('res_forged'); return { stop: true }; }
+    const sig = keys.get(r.n);
+    if (!sig || !(await verifyStr(sig, await RES.file(r.lab, me, r), r.sig))) throw err('res_forged');
+    if (buf && await sha(buf) !== r.hash) throw err('res_forged');
+    return { ok: true };
+  }
+  async function resultKey(r) {
+    if (!K) throw err('e2ee_restore');
+    const env = JSON.parse(r.env), raw = unb64(env.w), eB = unb64(env.e);
+    for (const cand of [K, ...K.olds]) {
+      try {
+        const wk = await wrapKey(cand.encPriv, env.e, eB, me, 'decrypt');
+        return { env, ck: await S.importKey('raw', new Uint8Array(await S.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12) }, wk, raw.slice(12))), 'AES-GCM', false, ['decrypt']) };
+      } catch {}
+    }
+    throw err('res_no_key');   // пациент создал новый ключ: лаборатория отправляет файл ещё раз
+  }
+  async function resultMeta(r) { const { env, ck } = await resultKey(r); return JSON.parse(td.decode(await openWithAd(ck, env.miv, unb64(env.m), RES.meta(r.id)))); }
+  async function openResult(r, st, buf) {
+    if ((await checkResult(r, await resultKeys(r.lab, st, r.gone), buf)).stop) throw err('res_stopped');
+    const { env, ck } = await resultKey(r), meta = await resultMeta(r);
+    return { meta, blob: new Blob([await openWithAd(ck, env.iv, buf, RES.ad(r.id))], { type: meta.mime || 'application/octet-stream' }) };
+  }
+
   /* ---------- код безопасности (сверить с собеседником) ---------- */
   async function safetyCode(peerUid, key) {
     const pk = key || (await peerKey(peerUid)).key; if (!pk || !K) return null;
@@ -1071,6 +1131,7 @@
   window.HKE2EE = {
     init, state: () => state, me: () => me, server: () => srv, on: f => { listeners.add(f); return () => listeners.delete(f); },
     peerKey, peerReady, trustPeer, seal, open, encFile, fileURL, fileReady, fileSet, safetyCode, sealDoc, docMeta, openDoc,
+    RES, resultKeys, signResultKeys, checkResult, resultMeta, openResult,
     makeBackup, restoreWithCode, resetKey, requestLink, pendingLinks, approveLink, declineLink, gather, resumeLink, linkNow: () => linkJob && linkJob.now, outbox,
     encrypt, keep, cached: recGet, histFetch, rotateIfDue, takeLostBackup, myDevices, revokeDevice, deviceFull: () => full && state === 'ready', deviceId: () => DEV && DEV.id,
   };

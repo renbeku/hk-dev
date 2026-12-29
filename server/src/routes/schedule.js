@@ -9,7 +9,8 @@ import { tx, HttpError } from '../lib.js';
 import { notify } from '../notify.js';
 import { DEFAULT_RULES, bookedTo, bookingOn, calendar, createAppt, moveTime, near, offer, openFor, rulesOf, target, when } from '../booking.js';
 import { ACTIVE, CONSULT, PLACE, apptLog, blocked, lockAppt, lockAppts, placesOf, shiftsOf, unconfirmed } from '../clinic-book.js';
-import { SHARE, askShare, grantShare } from '../clinic-consent.js';
+import { CONSENT, SHARE, askShare, grantShare } from '../clinic-consent.js';
+import { askResults, grantResults, resultsOn } from '../lab-results.js';
 import { clinicChanged } from '../clinic-hours.js';
 import { MAX_TESTS, createLabAppt, labMenu, labSlots, toLab } from '../lab-book.js';
 import { careName } from '../names.js';
@@ -157,19 +158,21 @@ export default async function (app) {
   app.get('/app/labs/:id', { preHandler: auth(), schema: { params: LAB } }, async (req) => {
     const m = await labMenu(db, req.params.id), me = req.auth.user;
     const share = m.booking && me.role === 'patient' && await askShare(db, me.id, req.params.id);
-    return { ...m, ...(share ? { share: { id: req.params.id, name: m.name } } : {}) };
+    const results = m.booking && me.role === 'patient' && await askResults(db, me.id, req.params.id);
+    return { ...m, ...(share ? { share: { id: req.params.id, name: m.name } } : {}), ...(results ? { results: true } : {}) };
   });
   app.post('/app/labs/:id/slots', { preHandler: auth(), schema: { params: LAB, body: { type: 'object', required: ['branchId', 'tests'], additionalProperties: false, properties: { branchId: uuid, tests: IDS } } } }, (req) =>
     labSlots(db, req.params.id, { branch: req.body.branchId, tests: req.body.tests, patient: req.auth.user.role === 'patient' ? req.auth.user.id : null }));
   app.post('/app/labs/:id/appointments', {
     preHandler: auth(), config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
-    schema: { params: LAB, body: { type: 'object', required: ['branchId', 'tests', 'at'], additionalProperties: false, properties: { branchId: uuid, tests: IDS, at: book.properties.at, share: SHARE } } },
+    schema: { params: LAB, body: { type: 'object', required: ['branchId', 'tests', 'at'], additionalProperties: false, properties: { branchId: uuid, tests: IDS, at: book.properties.at, share: SHARE, results: CONSENT } } },
   }, async (req) => {
     patientOnly(req.auth.user);
-    const at = new Date(req.body.at), me = req.auth.user, { branchId, tests, share } = req.body;
+    const at = new Date(req.body.at), me = req.auth.user, { branchId, tests, share, results } = req.body;
     return tx(db, async (q) => {
       const r = await createLabAppt(q, app, { patient: { id: me.id, name: me.display_name }, lab: req.params.id, branch: branchId, tests, at });
       if (share && share.clinicId === req.params.id) await grantShare(q, me.id, req.params.id, share);
+      if (results && await resultsOn(q)) await grantResults(q, me.id, req.params.id, results);
       return { ...r, at: at.toISOString() };
     });
   });

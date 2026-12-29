@@ -61,6 +61,7 @@ export async function purgeUser(q, userId, app, req, { expired = false } = {}) {
   // Записи медцентра остаются в его учёте уже без связи с аккаунтом, личные записи пациента и врача стираются.
   await q.query('DELETE FROM appointments WHERE ($1 IN (patient_id, doctor_id) AND clinic_id IS NULL) OR (doctor_id = $1 AND clinic_id = $1)', [userId]);
   await keepForClinics(q, app, userId);
+  await q.query('UPDATE lab_results SET lk = NULL, ln = NULL WHERE lab_id = $1', [userId]);   // лаборатории больше нет: файлы остаются только у пациентов
   await q.query('SELECT hk_delete_post(id) FROM hk_posts WHERE author_id = $1', [userId]);   // свои посты в ленте: таблица только для добавления, удаляет функция
   await del(q, await foreignKeys(q), 'users', 'id', [userId]);
   return true;

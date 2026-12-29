@@ -10,10 +10,10 @@ const list = (s) => new Set(s.trim().split('\n').flatMap((l) => { const [m, ...u
 export const ALLOWED = list(`
   POST auth/logout me/lang me/password me/2fa/setup me/2fa/enable me/2fa/backup me/2fa/disable me/sessions/:id/revoke me/sessions/revoke-others
   POST me/confirm/options me/confirm/code me/confirm me/passkeys/options me/passkeys me/no-key me/avatar me/avatar/delete me/registration
-  DELETE me/passkeys/:id me/diplomas/:id me/documents/:id me/clinic-access/:id
+  DELETE me/passkeys/:id me/diplomas/:id me/documents/:id me/clinic-access/:id me/results/:id me/result-access/:id
   POST labs/:id/slots
   POST me/profile-change me/profile-change/cancel me/diplomas me/documents me/deletion-request complaints
-  PUT me/documents/:id me/greetings/:id me/calls-policy me/dm-policy chats/:id/calls push/prefs
+  PUT me/documents/:id me/result-access/:id me/greetings/:id me/calls-policy me/dm-policy chats/:id/calls push/prefs
   POST push/subscribe push/unsubscribe notifications/read notifications/delete hk/inbox/:id/read hk/posts/views demo776/goods/:id/view chats/delivered chats/:id/read
   POST blocks chats/:id/decline chats/:id/messages/:mid/listened chats/:id/messages/:mid/seal calls/:id/end hk/call/:id/answer hk/call/:id/end
   DELETE blocks/:id

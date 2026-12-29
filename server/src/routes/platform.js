@@ -6,6 +6,7 @@ import { demoRow } from '../demo776.js';
 import { PANEL_PHOTO } from './app-avatar.js';
 import { mailEnabled } from '../mail.js';
 import { readOnlyOn } from '../read-only.js';
+import { resultsOn } from '../lab-results.js';
 
 const BG = /^(#[0-9a-fA-F]{3,8}|(linear|radial)-gradient\([#0-9a-zA-Z%.,() -]{1,200}\))$/;
 const bgSchema = {
@@ -52,6 +53,7 @@ export default async function (app) {
     disabledFeatures: await getSetting(db, 'disabled_features'),
     authMethods: (await getSetting(db, 'auth_methods')) ?? { phoneRegistration: true },
     readOnly: { enabled: await readOnlyOn(db), mail: mailEnabled(cfg), waiting: (await db.query(`SELECT count(*)::int n FROM users WHERE ${WAITING}`)).rows[0].n },
+    labResults: { enabled: await resultsOn(db) },
     theme: await getSetting(db, 'theme'),
     blur: Number((await getSetting(db, 'blur'))?.px) || 0,
     dim: (await getSetting(db, 'dim'))?.pct ?? 58,
@@ -287,6 +289,16 @@ export default async function (app) {
       const opened = after.enabled ? 0 : (await q.query(`UPDATE users SET opened_at = now() WHERE ${WAITING}`)).rowCount;
       await audit(q, { req, action: 'settings.read_only', targetType: 'setting', targetId: 'read_only', before, after: { ...after, ...(opened ? { opened } : {}) }, reason });
       return { ...after, opened };
+    });
+  });
+  // Результаты анализов (lab-results.js). Выключили: новые не отправить, а уже отправленные пациенты открывают как прежде.
+  app.put('/lab-results', { preHandler: owner({ stepup: true, noCooldown: true }), schema: { body: { type: 'object', required: ['enabled', 'reason'], additionalProperties: false, properties: { enabled: { type: 'boolean' }, reason: { type: 'string' } } } } }, async (req) => {
+    const reason = validateReason(req.body.reason), after = { enabled: req.body.enabled };
+    return tx(db, async (q) => {
+      const before = { enabled: await resultsOn(q) };
+      await putSetting(q, 'lab_results', after, req.auth.user.id);
+      await audit(q, { req, action: 'settings.lab_results', targetType: 'setting', targetId: 'lab_results', before, after, reason });
+      return after;
     });
   });
   app.put('/auth-methods', { preHandler: owner({ stepup: true, noCooldown: true }), schema: { body: { type: 'object', required: ['phoneRegistration', 'reason'], additionalProperties: false, properties: { phoneRegistration: { type: 'boolean' }, reason: { type: 'string' } } } } }, async (req) => {

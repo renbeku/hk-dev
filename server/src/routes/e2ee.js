@@ -246,7 +246,8 @@ export default async function (app) {
   // Открытые ключи собеседника: только того, с кем есть переписка. Ключа ещё нет — key: null.
   app.get('/app/e2ee/keys/:id', { preHandler: auth(), schema: { params: { type: 'object', properties: { id: uuid } } } }, async (req) => {
     const me = req.auth.user.id, peer = req.params.id;
-    const ok = peer === me || (await db.query(`SELECT 1 FROM chats WHERE (starter_id = $1 AND pro_id = $2) OR (starter_id = $2 AND pro_id = $1)`, [me, peer])).rowCount;
+    const ok = peer === me || (await db.query(`SELECT 1 FROM chats WHERE (starter_id = $1 AND pro_id = $2) OR (starter_id = $2 AND pro_id = $1)
+      UNION ALL SELECT 1 FROM lab_results WHERE patient_id = $1 AND lab_id = $2 LIMIT 1`, [me, peer])).rowCount;   // от лаборатории есть результат: его подпись проверяют её ключом
     if (!ok) throw new HttpError(404, 'not_found');
     const r = (await db.query('SELECT * FROM e2ee_keys WHERE user_id = $1', [peer])).rows[0];
     const chain = r ? await chainOf(peer) : [];

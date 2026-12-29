@@ -78,11 +78,15 @@ async function load(chat, rev) {
   const epochs = new Map();
   for (const w of d.wraps) {
     const was = old?.epochs.get(w.n); if (was) { epochs.set(w.n, was); continue; }
-    const by = keys.get(w.by), text = wrapText(chat, w.n, me.id); if (!trusted.has(w.by) || !await verified(by.sig, w.sig, text + '|' + w.wrap)) continue;
-    try { const u = unb64(w.wrap), eph = u.slice(0, 65), raw = new Uint8Array(await unshut(await wrapKey(me.priv, eph, eph, text), u.slice(65))); epochs.set(w.n, { raw, key: await aes(raw) }); } catch { /* ключ не для этого компьютера */ }
+    const raw = await unwrap(chat, w, { keys, trusted }); if (raw) epochs.set(w.n, { raw, key: await aes(raw) });
   }
   const c = { rev: d.rev, n: d.n, fits: d.fits, closed: d.closed, moved: [...keys.values()].some((k) => k.member === me.member && k.id !== me.id), pair: d.pair, members: d.members, keys, epochs, trusted, fresh: [...keys.values()].filter((k) => k.live && !trusted.has(k.id) && d.members.includes(k.member)) };
   chats.set(chat, c); return c;
+}
+/** Открыть то, что передали этому компьютеру. c: { keys, trusted }. Нет, если передал не тот, кому доверяем, или ключ не для этого места. */
+async function unwrap(chat, w, c) {
+  const by = c.keys.get(w.by), text = wrapText(chat, w.n, me.id); if (!c.trusted.has(w.by) || !await verified(by.sig, w.sig, text + '|' + w.wrap)) return null;
+  try { const u = unb64(w.wrap), eph = u.slice(0, 65); return new Uint8Array(await unshut(await wrapKey(me.priv, eph, eph, text), u.slice(65))); } catch { return null; }
 }
 async function wrapFor(chat, n, raw, k) {
   const e = await S.generateKey(EC, true, ['deriveBits']), eph = new Uint8Array(await S.exportKey('raw', e.publicKey)), text = wrapText(chat, n, k.id);
@@ -149,4 +153,4 @@ function fileUrl(id, info) {
 }
 const keepFile = (id, file) => urls.set(id, Promise.resolve(URL.createObjectURL(new Blob([file], { type: isPlay(file.type) ? file.type : 'application/octet-stream' }))));
 
-export const Crew = { id: () => me?.id, start, load, send, open, share, trust, code, sealFile, fileUrl, keepFile, isPlay };
+export const Crew = { id: () => me?.id, start, load, send, open, share, trust, code, sealFile, fileUrl, keepFile, isPlay, wrapFor, unwrap };
