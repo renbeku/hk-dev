@@ -84,7 +84,6 @@ export const PRODUCTS = GOODS.flatMap(([title, category, shape, price, descr, sp
     num: shape === 'device' ? String(sys) : shape === 'gun' || shape === 'thermo' ? '36.6' : title === 'Пульсоксиметр' ? '98' : '5.' + int(r, 0, 6), num2: String(int(r, 70, 84)),
     title: category === 'Чекапы' ? `${title}, ${v}` : `${title} ${brand}, ${v}`, specs: [...(category === 'Чекапы' ? [] : [['Марка', brand]]), ['Вариант', v], ...specs] };
 }));
-const SELLS = { 'Стоматолог': ['Уход за зубами', 'Отбеливание'], 'Дерматолог': ['Уход за кожей'], 'Ортопед': ['Ортопедия'], 'Кардиолог': ['Приборы', 'Медтехника'], 'Эндокринолог': ['Приборы', 'Витамины'], 'Педиатр': ['Гигиена', 'Приборы'] };
 
 /* ---------- обложки постов ---------- */
 const topics = [...Object.entries(SPECS).flatMap(([s, v]) => v.topics.map((t, j) => ({ key: `s${S.indexOf(s)}_${j}`, color: v.color, sign: v.sign, title: t[0], points: t.slice(1), spec: s }))),
@@ -128,11 +127,10 @@ export function build({ now = new Date(), currency = 'USD', taken = new Set() } 
   }
   const users = [...byId.values()], docs = users.filter((u) => u.role === 'doctor'), clinics = users.filter((u) => u.role === 'clinic'), patients = users.filter((u) => u.role === 'patient');
 
-  // Товары: медцентр на Pro по 20, на Light по 8, врач на Pro по 3 (14 врачей).
-  const rp = rng('products'), sellers = [...clinics.map((c) => [c, c.plan === 'pro' ? 20 : 8]), ...docs.filter((x) => x.plan === 'pro' && SELLS[x.specialty]).slice(0, 14).map((x) => [x, 3])];
+  // Товары: медцентр на Pro по 20, на Light по 8. Врачи не продают.
+  const rp = rng('products'), sellers = clinics.map((c) => [c, c.plan === 'pro' ? 20 : 8]);
   for (const [s, n] of sellers) {
-    const own = s.role === 'doctor' ? PRODUCTS.filter((p) => SELLS[s.specialty].includes(p.category)) : PRODUCTS;
-    for (const p of shuffle(rp, own).slice(0, n)) {
+    for (const p of shuffle(rp, PRODUCTS).slice(0, n)) {
       const id = uid(`product:${s.id}:${p.pic}`), price = nice(p.price * (.9 + rp() * .25)), old = nice(price / usd * 1.25), when = T - rp() * 60 * DAY, check = p.category === 'Чекапы';
       d.products.push({ id, seller_id: s.id, kind: check ? 'checkup' : 'product', title: p.title + DEMO, category: p.category, price, old_price: rp() < .25 && old > price ? old : null, currency, descr: p.descr, specs: p.specs,
         in_stock: true, delivery: !check, pickup: true, status: 'published', hidden: false, created_at: at(when), updated_at: at(when), submitted_at: at(when), published_at: at(when) });

@@ -21,7 +21,7 @@ async function loadAuth(app, req, cookieName, kind) {
     `SELECT s.id sid, s.stepup_until, s.expires_at, u.id, u.role, u.status, u.display_name,
             coalesce(a.permissions, '{}') perms, coalesce(a.head, false) AS head, a.deleted_at
        FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN admin_profiles a ON a.user_id = u.id
-      WHERE s.token_hash = $1 AND s.kind = $2 AND s.revoked_at IS NULL AND s.expires_at > now()`,
+      WHERE s.token_hash = $1 AND s.kind = $2 AND s.revoked_at IS NULL AND s.expires_at > now() AND NOT u.demo`,
     [sha256(token), kind]);
   const r = rows[0];
   if (!r || r.status !== 'active' || r.deleted_at) return null;

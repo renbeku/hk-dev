@@ -132,9 +132,12 @@ const TITLE = [
   ['Товар не прошёл проверку', 'Product not approved', 'Ապրանքը չի անցել ստուգումը'],
   ['Изменения товара одобрены', 'Product changes approved', 'Ապրանքի փոփոխությունները հաստատված են'],
   ['Изменения товара отклонены', 'Product changes declined', 'Ապրանքի փոփոխությունները մերժված են'],
+  ['HealKap удалил товар', 'Product deleted by HealKap', 'HealKap-ը ջնջել է ապրանքը'],
   ['HealKap снял товар', 'Product removed by HealKap', 'HealKap-ը հանել է ապրանքը'],
   ['Цены ваших товаров переведены в другую валюту', 'The prices of your products were converted to another currency', 'Ձեր ապրանքների գները փոխարկվել են այլ արժույթի'],
   ['Товар снова в продаже', 'Product is back on sale', 'Ապրանքը կրկին վաճառքում է'],
+  ['Ваши товары удалены из HealMarket', 'Your products were removed from HealMarket', 'Ձեր ապրանքները հեռացվել են HealMarket-ից'],
+  ['Товары убраны из корзины и избранного', 'Products removed from your cart and favourites', 'Ապրանքները հեռացվել են զամբյուղից և ընտրվածներից'],
 ];
 
 // Тексты уведомлений: вид, русский, английский, армянский. Вид нужен, чтобы не принять за наш текст то, что написал человек.
@@ -143,6 +146,10 @@ const REASON = ['Причина: {1}', 'Reason: {1}', 'Պատճառը՝ {1}'];
 const BODY = [
   [/^(registration_rejected|account_blocked|profile_rejected|comment_hidden|post_rejected|order_)/, ...REASON],
   [/^review_rejected$/, 'Причина: {1}. Напишите отзыв заново.', 'Reason: {1}. Please write the review again.', 'Պատճառը՝ {1}։ Գրեք կարծիքը նորից։'],
+  [/^product_removed$/, 'Теперь там продают только медцентры. Завершите оставшиеся заказы покупателей. Удалено товаров: {1}.', 'Only medical centers sell there now. Please complete the remaining customer orders. Products removed: {1}.', 'Այժմ այնտեղ վաճառում են միայն բժշկական կենտրոնները։ Ավարտեք գնորդների մնացած պատվերները։ Հեռացված ապրանքներ՝ {1}։'],
+  [/^product_removed$/, 'Теперь там продают только медцентры. Удалено товаров: {1}.', 'Only medical centers sell there now. Products removed: {1}.', 'Այժմ այնտեղ վաճառում են միայն բժշկական կենտրոնները։ Հեռացված ապրանքներ՝ {1}։'],
+  [/^product_gone$/, 'Теперь в HealMarket продают только медцентры. Убраны: {1} и ещё {2}.', 'Only medical centers sell in HealMarket now. Removed: {1} and {2} more.', 'Այժմ HealMarket-ում վաճառում են միայն բժշկական կենտրոնները։ Հեռացվել են՝ {1} և ևս {2}։'],
+  [/^product_gone$/, 'Теперь в HealMarket продают только медцентры. Убраны: {1}.', 'Only medical centers sell in HealMarket now. Removed: {1}.', 'Այժմ HealMarket-ում վաճառում են միայն բժշկական կենտրոնները։ Հեռացվել են՝ {1}։'],
   [/^review_published$/, 'Спасибо! Ваш отзыв прошёл проверку и виден всем.', 'Thank you! Your review passed the check and is visible to everyone.', 'Շնորհակալություն։ Ձեր կարծիքն անցել է ստուգումը և տեսանելի է բոլորին։'],
   [/^registration_approved$/, 'Добро пожаловать в HealKap! Ваш профиль проверен и виден пациентам.', 'Welcome to HealKap! Your profile is verified and visible to patients.', 'Բարի գալուստ HealKap։ Ձեր պրոֆիլը ստուգված է և տեսանելի է պացիենտներին։'],
   [/^account_unblocked$/, 'Вы снова можете пользоваться HealKap.', 'You can use HealKap again.', 'Դուք կրկին կարող եք օգտվել HealKap-ից։'],
@@ -164,7 +171,7 @@ const BODY = [
   [/^plan_changed$/, 'Ваш тариф: «{p}» с {1}.', 'Your plan: “{p}” from {1}.', 'Ձեր սակագինը՝ «{p}», սկսած {1}։'],
   [/^plan_changed$/, 'Ваш тариф: «{p}».', 'Your plan: “{p}”.', 'Ձեր սակագինը՝ «{p}»։'],
   [/^diploma_approved$/, '«{1}» теперь виден пациентам на вашей странице.', '“{1}” is now visible to patients on your page.', '«{1}» այժմ տեսանելի է պացիենտներին ձեր էջում։'],
-  [/^(diploma_rejected|product_rejected)$/, '«{1}». Причина: {2}', '“{1}”. Reason: {2}', '«{1}»։ Պատճառը՝ {2}'],
+  [/^(diploma_rejected|product_rejected|product_deleted)$/, '«{1}». Причина: {2}', '“{1}”. Reason: {2}', '«{1}»։ Պատճառը՝ {2}'],
   [/^clinic_prices$/, 'Новые цены уже действуют в записях. На странице медцентра они появятся после проверки.', 'The new prices already apply to appointments. They will appear on the medical center page after a check.', 'Նոր գներն արդեն գործում են գրանցումներում։ Բժշկական կենտրոնի էջում դրանք կհայտնվեն ստուգումից հետո։'],
   [/^clinic_services$/, '{1}. Всего услуг: {2}. Врач, который их оказывал, больше не работает в медцентре. Назначьте другого в разделе «Услуги и цены».', '{1}. Services in total: {2}. The doctor who provided them no longer works at the medical center. Assign another one in “Services and prices”.', '{1}։ Ընդհանուր ծառայություններ՝ {2}։ Դրանք մատուցող բժիշկն այլևս չի աշխատում բժշկական կենտրոնում։ Նշանակեք մեկ ուրիշին «Ծառայություններ և գներ» բաժնում։'],
   [/^workplace_(request|invite)$/, '{1}. Подтвердите или отклоните в разделе «Моя страница».', '{1}. Confirm or decline in “My page”.', '{1}։ Հաստատեք կամ մերժեք «Իմ էջը» բաժնում։'],

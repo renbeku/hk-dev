@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -92,16 +91,6 @@ suspend fun directory(): List<JsonElement> = Hk.api.get("/app/directory").items(
 
 @Composable fun Bell() = IconBtn(R.drawable.ic_bell, tr("Уведомления"), dot = Hk.unreadNotes) { Nav.go(Route.Notes) }
 
-/** Бегущая строка медцентров вверху ленты и поиска. */
-@Composable fun Clinics(all: List<JsonElement>) {
-    val list = all.filter { it.str("kind") == "clinic" }
-    if (list.isNotEmpty()) LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 24.dp)) {
-        items(list, { it.text("id") }) { c -> Row(Modifier.tap { Nav.go(Route.Person(c.text("id"))) }.glass(Pill).padding(6.dp, 5.dp, 17.dp, 5.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Avatar(c.text("name"), c.str("avatar"), 36.dp, true); Column { Txt(c.text("name"), 15.sp, weight = FontWeight.SemiBold, lines = 1); Txt(tr(c.text("city")), 13.sp, Muted, lines = 1) }
-        } }
-    }
-}
-
 @kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable fun FeedScreen() {
     var posts by remember { mutableStateOf(Cache.get<List<JsonElement>>("feed")) }; var error by remember { mutableStateOf<String?>(null) }; var end by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }; var n by remember { mutableIntStateOf(0) }
@@ -116,7 +105,7 @@ suspend fun directory(): List<JsonElement> = Hk.api.get("/app/directory").items(
     PullToRefreshBox(busy, { busy = true; n++; dir.reload() }, Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(bottom = 110.dp)) {
             item { Row(Modifier.fillMaxWidth().statusBarsPadding().padding(12.dp, 14.dp, 14.dp, 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Ic(R.drawable.logo, 0.dp, desc = "HealKap", modifier = Modifier.size(143.dp, 35.dp)); Spacer(Modifier.weight(1f)); if (canPost) IconBtn(R.drawable.ic_plus, tr("Новый пост")) { Nav.go(Route.PostForm()) }; Bell() } }
-            item { Clinics(dir.value.orEmpty()) }
+            item { People(dir.value.orEmpty()) }
             val list = posts
             if (list == null) item { if (error != null) Empty(tr("Не удалось загрузить"), error!!, action = tr("Повторить")) { n++ } else Box(Modifier.fillMaxWidth().padding(60.dp), Alignment.Center) { Spin() } }
             else if (list.isEmpty()) item { Empty(tr("Пока нет публикаций"), tr("Новости HealKap, врачей и медцентров появятся здесь")) }

@@ -819,7 +819,8 @@
       const r = await hkApi('GET', '/app/hk/feed?before=' + encodeURIComponent(hkFeedLast)); if (!r.ok) return;
       const posts = await r.json().catch(() => []);
       hkFeedEnd = posts.length < 20; if (posts.length) hkFeedLast = posts[posts.length - 1].created_at;
-      const tmp = document.createElement('div'); tmp.innerHTML = posts.map(hkPostHTML).join('');
+      const have = new Set([...box.querySelectorAll('[data-hk-post]')].map(e => e.dataset.hkPost));   // последний показанный пост могли удалить: повторы не показываем
+      const tmp = document.createElement('div'); tmp.innerHTML = posts.filter(p => !have.has(p.id)).map(hkPostHTML).join('');
       const tail = $('hkFeedMore'); [...tmp.children].forEach(el => { box.insertBefore(el, tail); if (hkViewObs) hkViewObs.observe(el); });
       reelScan(box); hkTail(box);
     } catch { } finally { hkFeedBusy = false; }
